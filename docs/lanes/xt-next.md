@@ -37,6 +37,8 @@ Status: resumes after the starred feature cards (F20, F25, F31) are released (2 
 
 - DL15 Assistant tools (v0.739): `XTAW`, `xtAw*`, tools write_rules, write_macro, write_script (cards with Accept/Undo in the chat, `find` for ids); test taskXT_DL15.py. Next: `@asks net` card (K8b), rest of the plan.
 
+- 5 Dec: all steps through DL15 are done. K8b (`@asks net` card) is NOT built: it conflicts with the no-network sandbox rule; it waits for the user's decision.
+
 ## Next (next week, in this order; plan: docs/extensions-plan.md 9.7 and 8)
 - EX4, EX6 to EX10 (user device frame and My devices, the safety-stage worklet BEFORE any user device makes sound, script devices)
 - DL9 files (settings.json, project layer), DL10 other Workshop tabs, DL11 CSS, DL13 to DL15, Assistant tools, import card, script instruments

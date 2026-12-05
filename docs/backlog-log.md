@@ -12296,3 +12296,11 @@ Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -
 - Review: task TH's visible rename (421Brain to 421Thalamus, v0.741) broke the packaged-app check (nb_electron_check.js 'the report names the engine's output device': it looked for "421Brain"); fixed to accept either name. The same check runs in native-app.yml's linux-packaged job, so TH's 21:31 UTC request would fail there; this request replaces it.
 - ci_local: 33/33 checks pass; the packaged app FAIL 3/3 before the fix, PASS 3/3 runs (42/42 each) after it. Build requested on v0.742+ (NP 21's 'NB: please request a build', alengine 0.69 and the shell's 'xsg' event).
 - Summary line: task NB build 7: native-app-87 out; TH's rename broke the app check's "421Brain" match (fixed, app 3/3); ci_local 33/33; build requested for NP 21's alengine 0.69.
+
+## 5 December 2026: task FX, features and extensions complete (no version, docs only)
+- Part 1 (starred feature cards and the groups after them): released; F36 is gated on the native track, F27b and X11 and F8, F7, F33, F28, F22, F39, F37, F34, F32, F23 went to lane I2 (FT2).
+- Part 2 (task FH H36 Fit to headroom): released in v0.529, v0.533 and v0.535.
+- Part 3 (extensions): EX2 to EX10 and DL6 to DL15 released (last: v0.739, task XT-DL15).
+- Not built on purpose: the `@asks net` card (K8b). This task says the script sandbox rules stay exactly as they are (no network), and K8b would allow network per script and site. It needs the user's decision first.
+- Test: nothing new to try; the last release to check is v0.739 (Workshop > Scripts, Assistant cards write_rules, write_macro, write_script).
+- Summary: task FX: features and extensions complete (K8b network card left for the user's decision, F36 gated); this scheduled task has nothing more to build and can be switched off.
