@@ -125,6 +125,7 @@ macros (DL8), toolbars, scripts (DL13) and the Assistant (DL15); docs/extensions
 | `theme.openFile` | Open a theme file |  |  | 0.666 |
 | `device.import` | Add a device from a file |  |  | 0.687 |
 | `device.new` | New device in My devices |  |  | 0.687 |
+| `share.sign` | Sign the files I save (on or off) |  |  | 0.703 |
 | `ref.loopLoud` | Loop the loudest 8 bars (and cue each reference at its loudest part) |  |  | 0.673 |
 | `view.themeNext` | Next theme (lane S, task TM1) |  |  | 0.342 |
 | `view.themePick` | Choose a theme… (opens Settings, Appearance, at the Theme block) (lane S, task TM1) |  |  | 0.342 |

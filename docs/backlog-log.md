@@ -11766,3 +11766,12 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. Select a track with a Compressor while playing: its gain reduction still moves.
   3. Turn the click on: it still ticks.
 - Summary line: task PW 1 v0.702: while 421Brain plays the web engine gets no notes (except the selected track's path for its displays) and no background renders; notes 233 -> 0, nodes 490 -> 6 per 4 s; taskPW_1 12/12.
+## 5 December 2026, v0.703: task XT-EX9, import card, checksum, optional signature (extensions, Part 3 of task FX)
+- Built: theme files and device files saved here now carry a SHA-256 checksum ("integrity"), so a file changed after it was saved says so. Opening a device file shows an import card first (what it is, what it does, checksum, signature) and adds nothing until Add is pressed; a changed or damaged file cannot be added, a hand-written file without checksum still works. Optional signing: command "Sign the files I save" makes an Ed25519 key in this browser (WebCrypto, private key stays here) and signs saved files; the card shows the key's short code. Opening a theme file with a bad checksum is refused. Devices stored in the project file were already done in EX4 (fx.xd). Left: the .audiolabdevice file association in desktop/ (needs the shell's open-file path; later).
+- Code: block "SHARING: IMPORT CARD, CHECKSUM, OPTIONAL SIGNATURE" before FT_HOOKS.snapshots (`XTIC`, `xtIc*`, `XT_HOOKS.share`, command share.sign + docs/commands.md row); wraps xtuImport, xtuFile, xtThSave, xtThFile; `integrity` added to both known-key lists; script tools/edits/taskXT_EX9.py + block; test taskXT_EX9.py 18/18; EX2, EX4, EX7, EX8, DL2 pass; lint clean; Electron smoke hangs in this container (as before), app start-up in the tests has no page errors.
+### Test: task XT-EX9
+1. Workshop or Add device from a file: pick a .audiolabdevice; the card appears and nothing is added until you press Add to My devices.
+2. On a device's Save file button, then open that file again: the card says "Checksum matches".
+3. Open the saved file in a text editor, change the author, open it again: the card says the checksum does not match and has no Add button.
+4. Run "Sign the files I save" from the command palette, save a device again: the card shows "Signed with key xxxx-xxxx".
+- Summary: task XT-EX9 released v0.703 (import card, checksums, optional Ed25519 signing for device and theme files); next EX10 (script instruments), then DL9 to DL15.
