@@ -12088,3 +12088,23 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - Duplicate top-level names: only the known bpmAt and hsh. No index.html change, no release.
 - Counts: 5 tests passed (2 updated, 3 load), 0 app fixes, the rest of docs/lanes/qa-queue.md still to do (next: taskNI_2a).
 - Summary: task QA 16 (tests only): taskMD1, taskMX_5 updated to the live fixes v0.359/v0.418/v0.455 and SC H31 f, LT_5b2, MX_2, MX_3 pass alone; no app change.
+
+## 5 December 2026: task PW 2c (v0.728): the web engine's AudioContext rests while 421Brain plays
+- What: about 1 s into a playback 421Brain plays, the page suspends the web AudioContext; the transport keeps its own clock
+  (performance.now(), continuous with the audio clock; output latency kept), so playhead, scheduler, follow and MIDI clock carry on.
+  Nothing is scheduled into it while it rests; parameter moves are mapped onto the stopped audio clock (offline renders' own times
+  are left alone). Wakes (transport moved by the rest, no jump) on Stop, 421Brain off, a preview/key/pad/sound the page starts
+  itself. Never rests with: click or count-in, recording or an armed track, MIDI clock out, Sing Synth live input or input retro
+  source, the master selected, or the devices panel showing a Compressor/Limiter/OTT/multiband/Ducker/Gate/EQ of the selected
+  path (their displays still read the web engine: PW 3 brings them from 421Brain). UI.pwSusp=false: as before. tools/perf/pw/pw2c.py.
+- Before -> after (headless, stand-in 421Brain, Fractals playing, devices panel hidden): live worklet processors 5 -> 0, audio-thread
+  processor time 115-250 -> 0 ms per 3 s, AudioContext running -> suspended; playhead speed 1.001 of the song's. 421Brain's load
+  unchanged (its renders untouched). taskPW_2c 17/17, taskPW_1 12/12, taskPW_2 13/13, taskPW_4a 11/11, lint clean.
+- Test on your Mac:
+  1. Fractals, close the devices panel, Play: the performance report's web engine load drops to about 0 after a second; sound as before.
+  2. Watch the playhead and follow for a minute: no drift against what you hear; Stop and Play again: starts where it should.
+  3. Turn the click on while playing: the click is heard within a moment. Arm a track and record: works as before.
+  4. Preview a sample in the browser while playing: it sounds.
+  5. Open the devices panel on a track with a Compressor: its gain reduction still moves (the engine keeps running for it).
+- NB needs: nothing now; PW 3 will need per-device gain reduction and an EQ spectrum tap in the meter line.
+- Summary: task PW 2c released v0.728 (the web AudioContext is suspended while 421Brain plays: 5 -> 0 live worklet processors).

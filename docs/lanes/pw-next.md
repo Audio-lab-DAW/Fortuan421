@@ -23,11 +23,13 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   in their Float64 states, likely denormals): lane L/E hint, logged.
 - PW 4a v0.716: nbKnobs gated (changed, input, ctlMsg, 400 ms after; 200 ms fallback that self-heals to 25 ms for 2 s).
   State PWKN (PWK is a temp name in taskPW_1). 20 -> 4.5 ms/s. taskPW_4a 11/11.
+- PW 2c v0.728: AudioContext suspended while 421Brain plays (state PWZ; PWC is a temp name in taskPW_1): instance overrides of
+  currentTime/state/getOutputTimestamp/resume, AudioParam times mapped, source start outside tick/start/syncGraph wakes, pwWake
+  shifts play.t0/CLK/DISP_T. Guards in pwcWhy (click, rec, armed, midiclock, mic, master, 'display'). taskPW_2c 17/17. 5 -> 0 live.
 ## Next
 - PW 2b: worklets not even BUILT for resting tracks (syncGraph is lane K's: hook PW_HOOKS.graph, not a rewrite); rebuild on
   421Brain off or when selected. Lower value now that they sleep; do after 2c.
-- PW 2c: clock from 421Brain's play position (status/meter line), then suspend the AudioContext while playing if the click is off
-  (or ask NB for a click in 421Brain); keep it running when recording through the web input, Sing Synth page mic, Mouth Kit.
-- PW 3: GR per device and the EQ spectrum from 421Brain (native: meter line per device), then PW 1's selected-path exception goes.
+- PW 3 (next): GR per device and the EQ spectrum from 421Brain (native: a new 'gr' part in the meter line, noted in
+  docs/native-mac-build.md), then pwcWhy's 'display' and PW 1's selected-path exception go. Later: a click in 421Brain.
 - PW 4b: paApply writes no web params for lanes 421Brain plays (paTick is lane PM's PM1: hook only); automated values still
   reach nbKnobs' diff as 'params' the engine overrides: skip ids in NBA's auto list (lane NB's diff: hook).
