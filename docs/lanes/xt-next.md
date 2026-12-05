@@ -35,6 +35,8 @@ Status: resumes after the starred feature cards (F20, F25, F31) are released (2 
 
 - DL14 scripts that stay (v0.736): `XTSY`, `xtSandboxStay`, `xtSy*`, `XT_CMD_DYN`, `XT_HOOKS.scriptStay`, asks events/commands/panel/project; test taskXT_DL14.py. Next: DL15 (Assistant tools write_rules, write_macro, write_script with Accept; generated reference), then `@asks net` card (K8b).
 
+- DL15 Assistant tools (v0.739): `XTAW`, `xtAw*`, tools write_rules, write_macro, write_script (cards with Accept/Undo in the chat, `find` for ids); test taskXT_DL15.py. Next: `@asks net` card (K8b), rest of the plan.
+
 ## Next (next week, in this order; plan: docs/extensions-plan.md 9.7 and 8)
 - EX4, EX6 to EX10 (user device frame and My devices, the safety-stage worklet BEFORE any user device makes sound, script devices)
 - DL9 files (settings.json, project layer), DL10 other Workshop tabs, DL11 CSS, DL13 to DL15, Assistant tools, import card, script instruments

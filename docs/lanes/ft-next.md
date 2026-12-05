@@ -40,7 +40,7 @@ Status: running (2 Dec 2026: the user, "anything planned for next week we can do
 - (F25b done) Reference A/B part 2 (spectra overlaid, listening modes mono/side/sub/small speaker on one monitor stage for mix and reference, X21 difference line, X22 target curve; build on `FTR` and `FT_HOOKS.reference`; reference audio goes MON.out -> mixG -> destination, reference path bypasses MON today)
 - F36 is gated on the native track. Then the rest in table order: F27, F28; F33, F32, F34; F37, F39, F40; F8, F7, F35
 
-- Part 3: EX10 done (v0.711), DL9 v0.717, DL10 v0.726, DL11 v0.729, DL13 v0.732, DL14 v0.736; xt-next.md has the rest. Parts 1 and 2 are complete (F36 gated).
+- Part 3: EX10 done (v0.711), DL9 v0.717, DL10 v0.726, DL11 v0.729, DL13 v0.732, DL14 v0.736, DL15 v0.739; xt-next.md has the rest. Parts 1 and 2 are complete (F36 gated).
 
 ## Rules of the lane
 - Edit scripts `tools/feature-lab/ft/ftXX.py` + `ftXX_block.js` (asserted anchors, re-runnable), tests `tools/ui-tests/taskFT_XX.py` with `# for: task FT-XX`
