@@ -12336,3 +12336,9 @@ Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -
 ## 6 December 2026, 00:20 Brussels: task BH, the Black Hole device: design and four lanes (scheduling chat, docs only)
 The user's new device (5 Dec 23:54, 6 Dec 00:01): Black Hole ('bhole'), built only in 421Thalamus: makes long sounds short per frequency band while keeping their texture, with Mass, Horizon, Redshift, Tidal, Spin, Disk, Photon ring, Hawking, Orbit, Freeze, White hole and a reverb section (Space). The contract (ids, ranges, defaults, signal flow, display, lanes) is docs/black-hole-device.md. Lanes: BH1 sound lab (Fable, at most 6 runs), BH2 engine (Opus), BH3 display design (Fable, at most 4 runs), BH4 panel (Opus). NB: BH2 adds native/engine/core/dev_blackhole.h and one registry line; please keep it building.
 Summary: task BH: Black Hole device designed (docs/black-hole-device.md); lanes BH1 to BH4 start tonight.
+
+## 6 December 2026: task NB build 8 (tag check, PW 3's native change reviewed)
+- Tag check: native-app-90 is out (build 7, my 22:10 UTC request: NP 21's alengine 0.69 and the 421Thalamus app-check fix). PW 3's request (v0.744+, alengine 0.70) is 45 minutes old: not retried yet.
+- Review of PW 3's alengine 0.70 ("dr" in the meter line): ci_local PASS 34/34 checks + the packaged app 3/3 runs on 2 cores; fx_check 347/347 (a first pass missed pcorr_hard's real-time margin once on the busy 2-core box, level fine; clean on the rerun).
+- Run ids: gh api is refused for the renamed repository from here, so none can be read this run.
+- Summary line: task NB build 8: native-app-90 out (build 7); PW 3's alengine 0.70 passes ci_local 34/34 + app 3/3 and fx_check 347/347; no request (PW 3's is under 60 minutes old).
