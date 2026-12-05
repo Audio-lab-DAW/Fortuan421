@@ -11967,3 +11967,18 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. In the rack's Compressor card, the second knob row's names stand clear of the values above.
   3. Switch to Light: the rack's power button and lit M/S read white on blue.
 - Summary line: task UP v0.718 area 8 (round 2): rack Pan chip off the centre line, knob rows spaced, Light lit buttons AA; taskUP_16 all ok. Next: round 3 from area 1.
+
+## 5 December 2026, v0.719: task NP 19 (lane V): script devices play in 421Brain (XT-EX6), alengine 0.66
+- Before: with 421Brain on, a script effect (a device file with a "script", e.g. Soft clip, Bit crusher, Comb echo, Phaser) was left out and the track played dry.
+- Now: the page compiles the script (its own xtScLex and xtScParser, same rules as xtScCompile) into a list of numbers for a small stack machine and sends it as the engine's new device "xs" (native/engine/core/dev_xs.h) with the knob values and the Reset safety count. The engine checks the program before running it (no user text, no JavaScript in the engine; a refused program passes the sound dry), runs it as the page's worklet does (128-frame blocks, knob smoothing, init/block/sample, NaN = silence and restart, clamp at 8, the watchdog), then its safety stage (always on). A knob turn goes by the live knob path; another script reloads the project. 'caps' answers scriptDev. Script INSTRUMENTS (XT-EX10) are not in 421Brain yet (next).
+- Code: native/engine/core/dev_xs.h, core/devices.cpp (registry), engine_main.cpp (0.66, caps); page block 'task NP 19' (npXsGen, npXsFx, wraps npXuFx and npXuSig; tools/feature-lab/np/np19.py + np19_block.js). New device only, no message changed (docs/native-mac-build.md).
+- Checks: tools/native-lab/np_script_check.py 34/34 (in ci_local): the four example scripts follow the page's own compiled kernel bit for bit (difference 0.0), no NaN, no click, a knob changes the sound, byte-identical twice, a NaN script restarts, a 100x script held under -1 dB and muted, a tampered program refused; tools/ui-tests/taskNP_19.py 16/16 (stand-in engine); lint clean.
+- Also: build/ (about 100 MB of build output, 447 files) had been committed by accident in 15116b0; it is untracked now and in .gitignore (the next pull deletes a local build/ once: ci_local.sh builds it again). The same commit also added the check outputs (out-*/, chk-*.txt, app-check*.txt, cmake.txt, pkg.txt, npm-ci.txt); they are still tracked (left for NB: untrack them and add them to .gitignore).
+- NB needs: the export lead and the delay compensation count a grid device's most possible latency (bus_graph.h lat(): maxAddedLatency, 128 frames) while on the 128 grid it adds none, so a track with a grid device (xs, xu, the WaveShaper-based ones) comes out 128 frames (2.7 ms) early in a bounce, and early against other tracks. Measured with np_script_check (it allows the 128 and says so).
+- NB: please request a build (alengine 0.66).
+### Test on your Mac: task NP 19
+1. Workshop > Make > Script, paste the Bit crusher example (docs/script-language.md), Add to My devices; put it on a drum track with 421Brain on: it crushes (before: dry).
+2. Turn Bits and Hold while playing: the sound follows, no reload, no click.
+3. Export the song: the crushed drums are in the file.
+4. Put the Phaser example on a pad and Save, reopen: it still plays through 421Brain.
+- Summary line: task NP 19 v0.719: script effects (XT-EX6) play in 421Brain as device "xs" (alengine 0.66, the page compiles to a checked stack program), bit-exact to the web kernel; np_script_check 34/34, taskNP_19 16/16; build/ untracked; NB needs: grid devices 128 frames early in exports; NB: please request a build.

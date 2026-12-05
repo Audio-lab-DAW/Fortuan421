@@ -18,21 +18,18 @@ Voice instruments (VX) complete: keep vxsyn/vxkit working. Never request builds:
     engine master (NBMC), holds while muted. 15b DONE v0.697, alengine 0.62: 'listen' (np_listen.h): MON's Mono/Swap/Dim/bal/DC
     + the panel's modes on the engine output (npLs*).
 16. DONE v0.691, alengine 0.60: user devices (XT-EX4) as device "xu" (dev_xu.h; page npXuFx works out the formulas, engine runs
-    no user text; safety stage ported). Left: frame display/safety read-out (web analyser). 17. Script devices (XT-EX6): still dry.
+    no user text; safety stage ported). Left: frame display/safety read-out (web analyser).
+17. DONE v0.719, alengine 0.66: script EFFECTS (XT-EX6) as device "xs" (dev_xs.h stack machine, page npXsGen compiles; bit-exact to
+    the page kernel). 17b next: script INSTRUMENTS (XT-EX10, v0.712): voices in an instrument, same VM (note:/block:/sample:).
 Works already (no change): take lanes and loop recording (FT-F7a/b), mastering export (FT-F28b), export to loudness (FT-F26:
 postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros (F33b lanes), OSC (F39b), Step FX and Multi Shaper
 (NB), Push pitch bend to VST3 (NB P1F), the Assistant's tools (act through the page's functions).
 ## Done
-- Runs 1-7 (4-5 Dec): items 1-3, 5-8 (npXfScene, npZnInst, NxLane, npStemCut, npBxScene, npTmApi = nbApi wrapped once, npAlScene);
-  scripts npN.py + npN_block.js, checks np_*_check.py in ci_local, tests taskNP_N.py.
-- Run 8 (5 Dec): item 9 (np9.py + np9_block.js; np_racks_check 16/16, taskNP_9 16/16; no native code).
-- Run 9 (5 Dec): item 13 Sing Synth (native: instrument.h, vx_synth.cpp tracker, bus_graph.h inst input, engine 'caps'; np13.py +
-  np13_block.js wrap nbMonMode, vxnSend, vxsListen, vxsStop; np_vxin_check 10/10, inst_check, taskNP_13 16/16). Needs a build.
-  Next: Mouth Kit in 421Brain (port vxk detector/classifier to vx_kit.cpp, same hook) or 11 (MIDI clock, ask lane J); 12 after NB.
-- Run 9b: dup dropped. Run 10: 15 (np15.py). Run 11: 16 (np16.py). Run 12: 13b (np13b.py; np_vxk_check, AL_NULL_INPUT_HITS).
-- Run 13 (5 Dec): item 15b (np15b.py + np15b_block.js; np_listen_check 14/14, taskNP_15b 14/14).
-- Run 14 (5 Dec): item 18 safety ceiling (np18.py; 'listen' "ceil", alengine 0.65; np_ceil_check 16/16, taskNP_18 10/10). 12 done by NB
-  (0.63). App check Record fails 2/3 since 0.696/0.697 (NB 0a). Next: 11 (MIDI clock, ask lane J); 16's frame read-out.
+- Runs 1-14 (4-5 Dec): items 1-3, 5-9, 13, 13b, 15, 15b, 16, 18 (scripts tools/feature-lab/np/npN.py + npN_block.js, checks
+  tools/native-lab/np_*_check.py in ci_local.sh, page tests tools/ui-tests/taskNP_N.py). 12 done by NB (0.63).
+- Run 15 (5 Dec): item 17 (np19.py + np19_block.js; np_script_check 34/34 incl. bit-exact vs the page kernel, taskNP_19 16/16).
+  Untracked build/ (NB's 15116b0 committed it). NB needs: export lead uses maxAddedLatency (grid devices 128 frames early).
+  Next: 17b script instruments; 11 (MIDI clock, ask lane J); 16's frame read-out.
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).

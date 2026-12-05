@@ -111,6 +111,12 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - NB scopes (5 Dec, alengine 0.63, task UF3's 'NB needs'): the meter line gains "ts":[[node index, scale, base64 of 256 interleaved
   L R signed bytes]] about 20 times a second for each sounding node (after fader and pan); {"cmd":"meters","scopes":false} leaves
   them out. Page: nbMIn keeps them (NBM.ts), nbMTD hands them to the track's analysers while fresh (160 ms). Check: nb_meters_check.py.
+- NP 19 (5 Dec, alengine 0.66): script devices (XT-EX6, a device file with a "script") play in 421Brain. No message changed: a NEW
+  device type "xs" (engine/core/dev_xs.h) with p = {c: the script compiled BY THE PAGE into numbers for a small stack machine (JSON
+  text {nv, np, k, i, b, s}), v: knob values, rs: Reset safety count}. The engine checks the program before it runs it (ops,
+  operands, stack, forward jumps, loops 1..64 and 3 deep, at most 4000 steps a sample) and runs no user text; a refused program
+  passes the sound dry; the safety stage (dev_xu.h's Safety) is always on. 'caps' answers "scriptDev":true. Script instruments
+  (XT-EX10) are not in yet. Page block 'task NP 19' (npXsGen, npXsFx; wraps npXuFx and npXuSig). Check: np_script_check.py.
 - NP 18 (5 Dec, alengine 0.65): the safety limiter's ceiling in 421Brain. No message changed. NEW: 'listen' takes "ceil": dB -24..0
   (left out or null = off; else refused): the web's safety limiter (Settings > Audio, UI.limiter and UI.ceil) as a soft curve on what
   the project plays, before the listening stage: unity below 82 % of the ceiling (same float), tanh up to the ceiling above it (no

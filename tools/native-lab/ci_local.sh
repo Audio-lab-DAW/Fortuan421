@@ -53,6 +53,7 @@ CHECKS=(
   "np_listen_check:out-nplisten"  # task NP 15b: the listening stage (Mono, Side, Swap, Dim, balance, Sub, Small speaker) on what the project plays, plain = bit for bit
   "nb_slicepad_check:out-nbslicepad"  # task NB slice pads (alengine 0.63): the Drum kit's 'smp' pads play s to e of their own file, Decay, Tune, Pan, Level, no click
   "np_ceil_check:out-npceil"  # task NP 18: the safety limiter's ceiling on what the project plays: under the ceiling, untouched below its knee, off = bit for bit, no click
+  "np_script_check:out-npscript"  # task NP 19: script devices (XT-EX6) as the engine's "xs": follows the page's own kernel, NaN, safety, a refused program
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check"   # timing checks on the null device: one more try each
