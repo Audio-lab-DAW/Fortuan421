@@ -111,6 +111,14 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - NB scopes (5 Dec, alengine 0.63, task UF3's 'NB needs'): the meter line gains "ts":[[node index, scale, base64 of 256 interleaved
   L R signed bytes]] about 20 times a second for each sounding node (after fader and pan); {"cmd":"meters","scopes":false} leaves
   them out. Page: nbMIn keeps them (NBM.ts), nbMTD hands them to the track's analysers while fresh (160 ms). Check: nb_meters_check.py.
+- NP 20 (5 Dec, alengine 0.68): script INSTRUMENTS (XT-EX10, "kind instrument") play in 421Brain. No message changed: a NEW
+  instrument preset "xsi" (instruments/xs_inst.cpp) with {c: the script compiled BY THE PAGE (NP 19's stack machine, JSON text
+  {nv, np, k, i = note:, b, s, inst:1, mono, voices, tail, pn: knob ids}; op 44 reads freq pitch vel gate age rel), _k0.._k15: knob
+  values (numbers: the live 'params' path), _rs: Reset safety count; an automation lane names a knob by its id}. Voices as the
+  page's xtSiHost (steal a released or the oldest in 10 ms, pool voices+4, block: every 128 frames, release then tail, NaN ends the
+  voice, watchdog), the safety stage always on. The program checker and the machine moved to core/xs_prog.h, the safety stage to
+  core/xu_safety.h (dev_xs.h and dev_xu.h include them; effects unchanged, np_script_check still bit-exact). 'caps' answers
+  "scriptInst":true. Page block 'task NP 20' (npXsiGen, npXsiInst; wraps niSmpInst and xsiReset). Check: np_scriptinst_check.py.
 - NP 19 (5 Dec, alengine 0.66): script devices (XT-EX6, a device file with a "script") play in 421Brain. No message changed: a NEW
   device type "xs" (engine/core/dev_xs.h) with p = {c: the script compiled BY THE PAGE into numbers for a small stack machine (JSON
   text {nv, np, k, i, b, s}), v: knob values, rs: Reset safety count}. The engine checks the program before it runs it (ops,

@@ -20,7 +20,8 @@ Voice instruments (VX) complete: keep vxsyn/vxkit working. Never request builds:
 16. DONE v0.691, alengine 0.60: user devices (XT-EX4) as device "xu" (dev_xu.h; page npXuFx works out the formulas, engine runs
     no user text; safety stage ported). Left: frame display/safety read-out (web analyser).
 17. DONE v0.719, alengine 0.66: script EFFECTS (XT-EX6) as device "xs" (dev_xs.h stack machine, page npXsGen compiles; bit-exact to
-    the page kernel). 17b next: script INSTRUMENTS (XT-EX10, v0.712): voices in an instrument, same VM (note:/block:/sample:).
+    the page kernel). 17b DONE v0.730, alengine 0.68: script INSTRUMENTS (XT-EX10) as instrument "xsi" (xs_inst.cpp; VM in
+    core/xs_prog.h, safety in core/xu_safety.h; page npXsiGen/npXsiInst). Left: the frame's cost/voices read-out (web numbers).
 Works already (no change): take lanes and loop recording (FT-F7a/b), mastering export (FT-F28b), export to loudness (FT-F26:
 postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros (F33b lanes), OSC (F39b), Step FX and Multi Shaper
 (NB), Push pitch bend to VST3 (NB P1F), the Assistant's tools (act through the page's functions).
@@ -29,7 +30,8 @@ postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros
   tools/native-lab/np_*_check.py in ci_local.sh, page tests tools/ui-tests/taskNP_N.py). 12 done by NB (0.63).
 - Run 15 (5 Dec): item 17 (np19.py + np19_block.js; np_script_check 34/34 incl. bit-exact vs the page kernel, taskNP_19 16/16).
   Untracked build/ (NB's 15116b0 committed it). NB needs: export lead uses maxAddedLatency (grid devices 128 frames early).
-  Next: 17b script instruments; 11 (MIDI clock, ask lane J); 16's frame read-out.
+  Next: 11 (MIDI clock, ask lane J); 16's/17's frame read-outs (meters of xu/xs/xsi on the meter line); 14 native STFT (last).
+- Run 16 (5 Dec): item 17b (np20.py + np20_block.js; np_scriptinst_check 32/32: bell = the page's own worklet within 6e-8, taskNP_20 17/17).
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).
