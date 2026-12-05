@@ -12238,3 +12238,14 @@ Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -
 3. Ask "make a macro that plays from the start": a card lists the steps; Accept adds it under Workshop > Commands.
 4. Ask for a small script that shows a message on play: Accept adds it to Workshop > Scripts; it does not run until you press Run or Start.
 - Summary line: task XT-DL15: v0.739, Assistant tools write_rules, write_macro, write_script with Accept and Undo cards (nothing applied before a click); next: the `@asks net` card (K8b) and the rest of docs/lanes/xt-next.md.
+
+## 5 December 2026, v0.740: task PM 2a: the Compressor's display keeps its still picture
+- Found (tools/perf/pm/pm_prof.py --root drawViz..., 4k playing, Fractals): the devices panel's draw time is almost all ingComp (the Compressor's display, 14.7 of 16 ms a second); 7.8 of it is canvas font changes, i.e. the forced style recalculation its first font change pays because frame0 already changed the page (style_trace: 'FORCED style set < ingComp').
+- Built: ingComp draws its still part (grid, scale numbers, unity and threshold lines, the curve) once into a canvas of its own (same pixel size and transform; key = threshold, ratio, knee, size, zoom, look) and copies it in with one drawImage; the live part is drawn on top as before (pm2Q/pm2Put, PM2A; tools/perf/pm/pm2a.py; UI.pm2a=false = as before). Pixel for pixel the same picture (test taskPM_2a, 7/7).
+- Before -> after: one Compressor draw incl. raster 0.56 -> 0.33 ms (4k), 0.42 -> 0.30 ms (2194x1139 at 1.75x), in-page, interleaved; ingComp in the profiler 10.7 -> 9.7 ms a second (4k, 4 rounds, noisy: the forced restyle stays).
+- Tried and dropped (no gain, for task PX): drawing the displays in PX's read phase removes ingComp's forced restyle, but the restyle moves to the next canvas font change (the meters' dsT2Mtr, 2 -> 15 ms a second); a twin canvas in a display:none box still forces; one outside the page draws Inter digits differently (tabular-nums comes from the page's style). Every canvas font change after a DOM write in a frame forces a restyle of ~1-2 ms fixed cost in the cloud: only all canvas text before all writes removes it (PX's read/write phases).
+- Test on your Mac:
+  1. A track with a Compressor, devices panel open: play; the display (curve, dots, history, numbers) looks and moves as before.
+  2. Turn Threshold, Ratio and Knee while playing: the curve and the red line follow at once.
+  3. Zoom the app (Cmd + / -) and switch themes: the display redraws sharp, as before.
+- Summary: task PM 2a released v0.740 (Compressor display: still part drawn once; a draw 0.56 -> 0.33 ms at 4k, same pixels).

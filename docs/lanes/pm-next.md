@@ -11,30 +11,29 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: 
   pictures + hold, strips and veils stop; wake on busy/LINT/FITV/MXV/classes, probe every 4th pass. pm3a.py, taskPM_3a.
   Idle drawMixer 8.4 -> 4.9 ms/s (4k), 9.1 -> 4.4 (gate). Still at rest: cs2Tick (cable dots, PX asks the user), mxsTick,
   abxTick, w9PanTick, the probe.
+- PM 2a v0.740: ingComp's still part (grid, labels, curve) in a canvas of its own (pm2Q/pm2Put, PM2A, pm2a.py, taskPM_2a).
+  A draw 0.56 -> 0.33 ms (4k, incl. raster; time with getImageData(0,0,1,1) after each draw, else the GPU raster is unseen).
+  Dropped: viz in PX's read phase (forced restyle moves to the meters), display:none twin (forces), detached twin for Inter.
 
 ## Next (in order)
 0. PM3b: at rest also w9PanTick/mxsTick/abxTick when PM3A.rest (check each draws nothing new); then PM3 playing:
    drawMixer only for strips whose level changed (ltMxQuiet does wave/meter quiet strips only).
-1. PM2 devices panel displays + meters draw on change (hash of level/params; plan.md item 6).
-   Profile first (cpuprof below) with the root = the devices panel's draw function.
+1. PM2b the same still-part cache for the other displays with a heavy background (EQ vizEQ2, Limiter ingLimit, Pro EQ
+   and VIZX in Fractals). Cached part: mono text only (a detached canvas draws Inter digits differently); check with SAME.
 2. PM3 drawMixer only for strips whose level changed; w9PanTick (~19500, called every 4th drawMixer) keeps its
    element list and draws visible strips into one canvas (plan.md item 7).
 3. lfMvTick playing (on the Mac 0.84 ms/frame): FFT (getFloatFrequencyData, 8192) is 30 %, NI_hrDraw redraws a static
-   keyboard each draw (cache it in an offscreen at the same device offset), lfMvWave 10 %. Only pixel-identical changes.
-4. If PX1's scheduler (pxFrame) has landed, move lfMvTick onto it.
+   keyboard each draw (semi-transparent over the spectrum: cache not exact), lfMvWave 10 %. NI_hrFind/Rest: exact rewrites
+   save only ~0.06 ms a run (tried, not worth it). 4. When PX's scheduler lands, move lfMvTick onto it.
 
 ## How to measure (cloud is noisy: whole-page A/B swings +-60 %)
 - Best: tools/perf/pm/pm_prof.py [index] --root drawMixer --phase idle|playing --wait S (self + inclusive under the root),
   --ab OLD NEW --rounds 2. Things that rest after N passes need a long --wait in the cloud (4k: 150 s, gate: 90 s).
-- tools/perf/pm/pm_ab.py OLD NEW --names fn --idle-wait 30 (harness measure(), interleaved): only for big changes.
-- In-page microbench: AudioLab.run(code), loop a function 150 to 400 times old vs new, interleaved.
-- Setup once a session: npm install --prefix tools/release-gate/.deps acorn@8.14.0; (cd desktop && npm ci);
-  printf electron > desktop/node_modules/electron/path.txt if missing; node desktop/scripts/sync-app.js BEFORE the smoke
-  (desktop/app/ is what the shell loads; without it the smoke times out).
+- pm_ab.py OLD NEW --names fn (big changes only). In-page microbench via AudioLab.run, old vs new interleaved.
+- Setup: npm install --prefix tools/release-gate/.deps acorn@8.14.0; (cd desktop && npm ci); path.txt; sync-app.js BEFORE smoke.
 - Smoke: xvfb-run -a -s "-screen 0 4000x2200x24" node tools/release-gate/smoke_electron.js --secs 20 --scen none,keyboard
 
 ## Rules I keep forgetting
 - Never touch desktop/app-version.json or the release branch; RN names final. VERSION = main + 0.001; sync-app.js; 1 update-notes line.
 - bpmAt and hsh are known duplicate names; pmSetOn etc. are performance mode's (not mine): my names pm1b*, PM1B*, pmMv*.
-- Append to docs/backlog-log.md only. No attribution lines in commits.
-- If the newest 'task PM' commit is under 20 minutes old: end at once.
+- Append to backlog-log only; no attribution lines. If the newest 'task PM' commit is under 20 minutes old: end at once.

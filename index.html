@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.739',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.740',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -28004,7 +28004,19 @@ function ingBarLab(g,xc,y,gr,col,edge,fs){const L=INS.look();g.textAlign='center
   if(edge){g.font='6.5px '+L.mono;g.fillStyle=L.mut;g.fillText(edge,xc,y+8)}g.textAlign='left'}
 const ingHz=f=>f>=1000?INS.num(f/1000,f<10000?1:0).replace(/\.0$/,'')+'k':String(Math.round(f));
 /* ---------- Compressor (vizComp): G3 curve and G1 history ---------- */
+/* ===== task PM 2a (lane PM): a display's still picture, drawn once. tools/perf/pm/pm2a.py, docs/backlog-log.md 'task PM 2a' =====
+   pm2Q(g,key,w,h,L): a canvas of the shown canvas's pixel size and transform that keeps the still part of a display; .fresh = it has
+   to be drawn now (first time, or the key, size, zoom or look changed); null when switched off (UI.pm2a===false).
+   pm2Put(g,q): copies it into the shown canvas (identity transform, 'copy': exactly its pixels). */
+const PM2A={c:new WeakMap(),draws:0,puts:0};
+function pm2Q(g,key,w,h,L){if(UI.pm2a===false)return null;const cv=g.canvas,t=g.getTransform(),k=key+'|'+cv.width+'x'+cv.height+'|'+w+'x'+h+'|'+t.a+','+t.b+','+t.c+','+t.d+','+t.e+','+t.f+'|'+L.gMid+'|'+L.mut+'|'+L.mono+'|'+L.lwGrid;
+  let q=PM2A.c.get(cv);if(!q){const c=document.createElement('canvas');q={c,g:null,k:''};PM2A.c.set(cv,q)}
+  if(q.k===k){q.fresh=false;return q}if(q.c.width!==cv.width||q.c.height!==cv.height){q.c.width=cv.width;q.c.height=cv.height}
+  q.g=q.c.getContext('2d');q.g.setTransform(1,0,0,1,0,0);q.g.clearRect(0,0,q.c.width,q.c.height);q.g.setTransform(t);q.k=k;q.fresh=true;PM2A.draws++;return q}
+function pm2Put(g,q){g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='copy';g.globalAlpha=1;g.drawImage(q.c,0,0);g.restore();PM2A.puts++}
+/* ===== end of task PM 2a ===== */
 function ingComp(g,w,h,f,X){const L=INS.look(),p=f.p,G=compGeo(w,h),{S2,ox,oy,mx,my}=G,T=p.threshold,R=Math.max(1,p.ratio),K=p.knee!=null?+p.knee:INSG.KNEE,lw=INS.hair(g,L.lwGrid),now=performance.now(),st=ingSt(f.id,'c');
+  const pmQ=pm2Q(g,'comp|'+T+'|'+R+'|'+K,w,h,L),pmG=g;/* task PM 2a: the still part below is drawn into pmQ only when it changed */if(pmQ)g=pmQ.g;if(!pmQ||pmQ.fresh){
   g.fillStyle='#07070a';g.fillRect(0,0,w,h);
   g.lineWidth=lw;for(const m of[0,1]){g.strokeStyle=m?'rgba(255,255,255,.1)':L.gMid;g.beginPath();for(let d=-60;d<=0;d+=6){if((d%12===0)!==!!m)continue;const a=INS.px(g,mx(d)),b=INS.px(g,my(d));g.moveTo(a,oy);g.lineTo(a,oy+S2);g.moveTo(ox,b);g.lineTo(ox+S2,b)}g.stroke()}
   g.font='6.5px '+L.mono;g.fillStyle=L.mut;g.textBaseline='bottom';g.textAlign='center';for(const d of[-48,-36,-24,-12])g.fillText(INS.num(d,0),mx(d),oy+S2-2);
@@ -28014,6 +28026,7 @@ function ingComp(g,w,h,f,X){const L=INS.look(),p=f.p,G=compGeo(w,h),{S2,ox,oy,mx
   g.strokeStyle='rgba(255,107,107,.7)';g.beginPath();g.moveTo(INS.px(g,mx(T)),oy);g.lineTo(INS.px(g,mx(T)),oy+S2);g.stroke();g.setLineDash([]);
   let cv=st.cv;if(!cv||cv.key!==T+'|'+R+'|'+K){cv=st.cv={key:T+'|'+R+'|'+K,y:new Float32Array(121)};for(let i=0;i<=120;i++){const d=-60+i/2;cv.y[i]=d+ingRed(d,T,R,K)}}/* the curve once per setting */
   g.strokeStyle='#ffd27a';g.lineWidth=2;g.beginPath();for(let i=0;i<=120;i++){const d=-60+i/2,y=my(cv.y[i]);i?g.lineTo(mx(d),y):g.moveTo(mx(d),y)}g.stroke();g.lineWidth=1;
+  }if(pmQ){g=pmG;pm2Put(g,pmQ);g.lineWidth=1;g.strokeStyle='#ffd27a';g.fillStyle=L.mut;g.textAlign='left';g.textBaseline='alphabetic';g.setLineDash([])}/* task PM 2a: the state the still part leaves */
   /* the live point: the input's peak over the analyser's window (the compressor reads the peak), the reduction it reports */
   let pk=0;if(X&&X.an){const a=INS.td(X.an);for(let i=0;i<a.length;i++){const v=a[i]<0?-a[i]:a[i];if(v>pk)pk=v}}
   const xin=pk>1e-6?20*Math.log10(pk):-120,gr=X&&X.k?Math.min(0,X.k.reduction):0,live=xin>-60;
