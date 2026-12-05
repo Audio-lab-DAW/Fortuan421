@@ -11859,3 +11859,15 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   3. Arm a track and record: it records as before.
   4. Turn 421Brain off while playing: the web engine plays every track again.
 - Summary line: task PW 2 v0.709: tracks 421Brain plays sleep in the web engine; live processors 8 -> 5, load 31 -> 12 % (headless); taskPW_2 13/13.
+
+## 5 December 2026, v0.710: task PM 1 (paTick by subscription)
+- Found: paTick (30 times a second, playing or not) rebuilt the list of every parameter of the song (paEnum: 203 entries in Fractals, three closures each) and then read them all; the rebuild and its garbage were 85 % of its cost (in-page: 0.39 ms a tick, 0.06 with the list kept).
+- Built (tools/perf/pm/pm1.py): `pmScan` keeps the list; `pmSig` compares the song's structure (tracks, names, instruments, devices and their parameter counts, macros, the selected track, the device panel's controls) without allocating, and a change, or one second gone, rebuilds it exactly as before. The value loop (recording an armed track, macro learn and follow, automation playback) is paScan's own, asserted by the script; paScan stays for its other callers.
+- Measured (the app's recorder, paTick by name, glass solid, 3 interleaved rounds, medians): 4k zoom 1.5 playing 9.2 -> 2.7 ms a second (0.98 -> 0.27 ms a frame), idle 5.1 -> 3.8; gate 2194x1139 at 1.75x playing 7.0 -> 2.9, idle 10.1 -> 3.8. Whole-page A/B is within the cloud's noise.
+- Screenshots old/new (dark and Light): identical except the live animations (empty device slot, CPU read-out).
+- Checks: taskPM_1 13/13 (list equals paEnum after add, rename, remove; armed recording; lane playback; meters move playing and settle stopped; idle rebuilds 2 in 3 s, was about 90), lint clean, smoke none+keyboard clean.
+- Test on your Mac:
+  1. Play Fractals with mixer and devices open, Performance > Record: 'paTick' under 'other' well below 1.69 ms.
+  2. Arm a track, move its volume while playing: the automation is recorded as before; play it back.
+  3. Add an effect, then automate one of its knobs right away: it records.
+- Summary line: task PM 1 v0.710: paTick keeps its parameter list (rebuilt on structure change or once a second): 9.2 -> 2.7 ms a second playing at 4k, taskPM_1 13/13.

@@ -6989,7 +6989,28 @@ function paApply(now,E){const b=curDisp();let touched=false;
     const n=envAt(pts,b,.5),cur=e.spec.n(e.get());if(Math.abs(cur-n)<.0005)continue;
     e.set(e.spec.v(n));PALAST.set(e.id,n);touched=true}
   if(touched){paintAll(document);changed(false)}}
-function paTick(now){if(now-PAT<33)return;PAT=now;const E=paScan(now);if(play.on&&S.pauto&&Object.keys(S.pauto).length)paApply(now,E)}
+function paTick(now){if(now-PAT<33)return;PAT=now;const E=pmScan(now);if(play.on&&S.pauto&&Object.keys(S.pauto).length)paApply(now,E)}
+/* task PM1: paTick's list of parameters is reused between ticks (paEnum built 200+ entries with three closures each, 30
+   times a second). pmSig compares the song's structure with the last tick's, without allocating: tracks, names,
+   instruments, devices and their parameter counts, macros, the selected track and the device panel's controls (CT). A
+   change, a first call or one second gone rebuilds the list exactly as paScan does; the value loop is paScan's own. */
+const PM1={E:null,sig:[],t:-1e9,n:0};
+function pmSig(){const s=PM1.sig;let i=0,ch=false;const p=v=>{if(s[i]!==v){s[i]=v;ch=true}i++};
+  p(S);p(S.tracks);p(S.tracks.length);
+  for(const t of S.tracks){p(t);p(t.id);p(t.name);const I=t.inst;p(I);if(I){p(I.preset);if(I.preset==='venom'){let n=0;for(const k in I)if(typeof I[k]==='number')n++;p(n)}}
+    const F=t.fx;p(F);if(F){p(F.length);for(const m of F){p(m);p(m&&m.type);p(m&&m.id);const P=m&&m.p;p(P);let n=0;if(P)for(const k in P)if(typeof P[k]==='number')n++;p(n)}}
+    const M=t.macro;p(M);if(M&&M.items){p(M.items.length);for(const it of M.items){p(it);p(it.kind);p(it.name)}}}
+  let ct=null;try{ct=curT()}catch(e){}p(ct);p(ct&&ct.inst);p(CT.size);CT.forEach(p);
+  if(s.length!==i){s.length=i;ch=true}return ch}
+function pmScan(now){const P=PM1,d=pmSig();
+  if(!P.E||d||now-P.t>1000||now<P.t){P.E=paEnum();P.t=now;P.n++;PAREG.clear();for(const e of P.E)PAREG.set(e.id,e)}
+  const E=P.E;
+  for(const e of E){let raw;try{raw=e.get()}catch(err){continue}if(typeof raw!=='number'||!isFinite(raw))continue;
+    const n=e.spec.n(raw),last=PALAST.get(e.id);PALAST.set(e.id,n);
+    if(last===undefined||Math.abs(n-last)<1e-4)continue;
+    if(MAC.learn)macLearn(e,last,n);if(!e.id.startsWith('x:'))macFollow(e,n);
+    if(paArmed(e.owner))paRec(e.id,n,now)}
+  return E}
 function laneInfo(k){if(k.startsWith('p:')){const id=k.slice(2),e=PAREG.get(id);return{name:paLabel(id),col:dsAutoCol(k),ic:paIc(),def:e?e.spec.n(e.get()):.5,pts:(S.pauto||{})[id]||[],id}}
   return{name:ENVNAME[k],col:dsAutoCol(k),ic:EVIC[k],def:ENVDEF[k],pts:null,id:null}}
 function paSyncBtn(){const b=$('#bAR');if(b){b.classList.toggle('on',!!UI.autoRec);b.setAttribute('aria-pressed',!!UI.autoRec)}}
@@ -8210,7 +8231,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.709',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.710',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}

@@ -21,3 +21,4 @@ v0.706: DAWproject export keeps curved automation (other apps play the same move
 v0.707: the desktop app no longer asks for the Fractals test song at every start (no 404 in the console; task QA 13)
 v0.708: faster while playing: when the view follows the playhead (Center), the arrangement no longer copies its whole picture every frame.
 v0.709: with 421Brain playing, the web engine's tracks rest (their instruments and effects stop computing silence).
+v0.710: smoother while playing: parameter automation no longer rebuilds the list of every parameter 30 times a second (task PM1).
