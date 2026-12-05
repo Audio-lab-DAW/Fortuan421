@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.733',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.734',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -51548,6 +51548,13 @@ async function ftF32iImport(c){const Z=c.Z;if(!Z||!Z.has(FTF32I.path)||Z.size(FT
 {const _r=ftF32ImpReport;ftF32ImpReport=function(R){const L=_r.apply(this,arguments);try{if(R&&R.mods)L.push(R.mods===1?'1 modulator came back with its targets.':R.mods+' modulators came back with their targets.');
   if(R&&R.modLost)L.push((R.modLost===1?'1 modulator target':R.modLost+' modulator targets')+' found nothing to move and were left out.')}catch(e){}return L}}
 Object.assign(FT_HOOKS.dawproject,{report:ftF32Report,importReport:ftF32ImpReport,mods:{read:ftF32iImport,plain:ftF32iPlain}});
+/* ===== (the Newest tile) the update window's 'Newest' is the highest of the release branch's page, the newest native build's page and the
+   installed page (the user, 5 Dec: 'installed 0.721, newest 0.690 cannot be'); see tools/perf/px/upn_edit.py. Decisions unchanged. ===== */
+function upnNewest(){const dl=document.getElementById('updDlg');if(!dl||UPD.busy)return;const g=dl.querySelector('.updg>div:nth-child(2)>b');if(!g)return;
+  const r=UPD.r||{},o=typeof NBU!=='undefined'&&NBU.r&&NBU.r.offered;let v=r.latest?updV(r.latest):'';
+  for(const c of[o&&o.page,r.installed||VERSION]){const x=c?updV(String(c)):'';if(/^\d+\.\d+/.test(x)&&(!v||updCmp(x,v)>0))v=x}
+  if(v&&g.textContent!==v)g.textContent=v}
+try{const _upN=updPaint;updPaint=function(){const ret=_upN.apply(this,arguments);try{upnNewest()}catch(e){}return ret}}catch(e){console.error('Newest tile',e)}
 /* ===== (task PX 1a) the frame scheduler, step 1: the idle frame (see tools/perf/px/px1a_edit.py). At rest (not playing, no held note, nothing
    to redraw, silent, no input for 3 s) a frame keeps only the counters and the logo's animation going; four full frames every 400 ms; any
    input, MIDI, script call, redraw request or sound brings the full rate back at once. UI.pxIdle=false = every frame in full, as before. ===== */

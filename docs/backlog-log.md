@@ -12167,3 +12167,9 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   3. Monitor a microphone or an input on a track while stopped: its strip meter moves (within about 30 ms).
   4. Record a performance report at rest with the mixer open (stopped, hands off for 15 s): 'mixer' should be close to 0.
 - Summary line: task PM 3a v0.733: the mixer rests when everything is silent and settled (pm3Rest); idle drawMixer 8.4 -> 4.9 ms a second (4k), 9.1 -> 4.4 (gate); taskPM_3a 13/13.
+
+## 5 December 2026, v0.734: the update window's 'Newest' tile (the user, 20:31: "installed 0.721 but newest 0.690 cannot be")
+- Cause: 'Newest' showed only the page the release gate last promoted (the release branch: 0.690 from the 11:30 gate), while the native app had come with a newer page (0.721) from its native build. The window did check at every opening ('Last checked: just now'); it just read one channel.
+- Built (tools/perf/px/upn_edit.py, block '(the Newest tile)'): 'Newest' = the highest of the release branch's page, the newest native build's page (the Offered column) and the installed page. What is offered and installed is decided as before. Lint clean; checked in headless Chromium (0.690 + native 0.721 -> 0.721; 0.740 offered -> 0.740; no page errors).
+- Test on your Mac: open Check for updates: Newest is never lower than Installed; when a newer page or native build exists, it shows that number.
+- Summary line: v0.734: the update window's Newest is the highest of the gate's page, the newest native build's page and the installed page.
