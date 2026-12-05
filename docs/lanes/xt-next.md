@@ -29,6 +29,8 @@ Status: resumes after the starred feature cards (F20, F25, F31) are released (2 
 
 - DL10 command console (v0.726): `XTCN`, `xtCn*`, `XT_HOOKS.console`, strip `.xtcn` (order:99) in every Workshop tab; test taskXT_DL10.py. Next: DL11 (CSS snippets), DL13 to DL15.
 
+- DL11 CSS snippets (v0.729): `XTSN`, `xtSn*`, `UI.xtCss` [{id,n,css,on,why}], `XT_HOOKS.snippets`, Workshop tab Snippets (`view.snippetsTab`); rules rewritten to `body ...` + !important in layer xtsnip; guard tries each snippet alone against Play/Stop/Record/Tempo/Workshop tabs; `.al-clip` matches nothing yet (clips are canvas). test taskXT_DL11.py. Next: DL13 to DL15 (scripts run once, on `xtSandboxRun`).
+
 ## Next (next week, in this order; plan: docs/extensions-plan.md 9.7 and 8)
 - EX4, EX6 to EX10 (user device frame and My devices, the safety-stage worklet BEFORE any user device makes sound, script devices)
 - DL9 files (settings.json, project layer), DL10 other Workshop tabs, DL11 CSS, DL13 to DL15, Assistant tools, import card, script instruments

@@ -12108,3 +12108,11 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   5. Open the devices panel on a track with a Compressor: its gain reduction still moves (the engine keeps running for it).
 - NB needs: nothing now; PW 3 will need per-device gain reduction and an EQ spectrum tap in the meter line.
 - Summary: task PW 2c released v0.728 (the web AudioContext is suspended while 421Brain plays: 5 -> 0 live worklet processors).
+## 5 December 2026, v0.729: task XT-DL11: CSS snippets with guard rails
+- Built: Workshop tab "Snippets" (command view.snippetsTab): up to 12 snippets of your own CSS, each with its own switch, a text box, three examples and a live report of what is left out. Every rule is limited to this window and wins over the app's; @import, @font-face, url(), position: fixed and other at-rules are left out and listed. Name parts .al-strip, .al-track, .al-device, .al-panel, .al-meter, [al="control.id"] and the --tm-* colours work. After a snippet is switched on, Fortuan 4:2:1 tries it alone: if Play, Stop, Record, Tempo or the Workshop tabs get hidden or shrink under 4 px, it is switched off with a sentence. Safe mode ignores snippets; the one-file export carries them. One stylesheet only while a snippet is on. `.al-clip` matches nothing yet (clips are drawn on a canvas). Edit script tools/edits/taskXT_DL11.py; test taskXT_DL11.py (25 checks, for: task XT-DL11); lint clean; DL2, DL4, DL10 tests pass. The gate's quick smoke timed out in the cloud again.
+### Test: task XT-DL11
+- Logo menu, Workshop, tab Snippets. Add the example "Quieter meters" and press its switch to On: the meters look dimmer. Switch it Off: they come back.
+- New snippet with `#bPlay { display: none }`, Save, switch On: it switches itself off and says it hides the Play button.
+- Type `@import url(a.css);` in a snippet: the report lists it as left out.
+- Restart in safe mode: no snippet is applied.
+- Summary line: task XT-DL11: v0.729, CSS snippets with guard rails in the Workshop; next DL13 to DL15.
