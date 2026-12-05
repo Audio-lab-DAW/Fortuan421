@@ -57,3 +57,4 @@ v0.681+: task RN (the one app Fortuan 4:2:1 Alpha: com.fortuan.421, zip + DMG, f
 v0.683+: task RN fix (CFBundleName stays the productName, Electron's helpers; build 79 stopped at start); task RN 5 Dec rename 2
 v0.692+: task NB win-cmake (Windows job picks the image's Visual Studio; NP 16 alengine 0.60, FT-F32d .dawproject open); ci_local PASS 26/26 + app 3/3; task NB 5 Dec build
 v0.701+: task NB slice pads (alengine 0.64; also NP 13b 0.61, NP 15b 0.62, NB scopes 0.63); ci_local PASS 29/29 + app 3/3; task NB 5 Dec build 2
+v0.714+: retry 1 of v0.701+ (no tag 100 min after the 14:09 UTC request; run not readable from here) plus NP 18 alengine 0.65; ci_local PASS 30/30 + app 3/3; task NB 5 Dec build 3

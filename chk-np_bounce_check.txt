@@ -1,0 +1,26 @@
+ok   in: the clip at beat 0
+ok   in: no NaN
+ok   in: not silent  0.0873
+ok   in: sane level  0.163
+ok   in: no click  1.1
+ok   d:c1: the clip at beat 0
+ok   d:c1: no NaN
+ok   d:c1: not silent  0.17299
+ok   d:c1: sane level  0.325
+ok   d:c1: no click  1.1
+ok   fx: the clip at beat 0
+ok   fx: no NaN
+ok   fx: not silent  0.19681
+ok   fx: sane level  0.519
+ok   fx: no click  1.2
+ok   fader: the clip at beat 0
+ok   fader: no NaN
+ok   fader: not silent  0.09841
+ok   fader: sane level  0.26
+ok   fader: no click  1.2
+ok   after the Compressor differs from before effects
+ok   after effects (the Delay too) differs from after the Compressor
+ok   after the fader = after effects at the fader's level (0.5, the pan law at the centre)  [0.5, 0.0]
+ok   the clip moved to beat 0 = the same clip bounced from beat 8, bit for bit
+ok   byte-identical twice
+np_bounce_check: 25/25

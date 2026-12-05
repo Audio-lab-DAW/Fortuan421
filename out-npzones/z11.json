@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 144000, "master": 1, "masterFx": [], "nodes": [{"id": "s", "kind": "midi", "inst": {"preset": "sampler", "mode": "grain"}, "clips": [{"s": 0, "l": 64, "off": 0, "notes": [{"p": 60, "s": 0, "l": 0.5, "v": 0.8}, {"p": 64, "s": 1, "l": 0.5, "v": 0.8}]}], "vol": 1, "pan": 0, "fx": []}], "inputs": {"@master": [{"from": "s"}]}}

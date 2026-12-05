@@ -1,0 +1,17 @@
+ok   device opens (128 frames)
+ok   'caps' answers listenCeil (alengine 0.65)  {"re": "caps", "ok": true, "instIn": true, "userDev": true, "vxk": true, "listen": true, "listenCeil": true}
+ok   a ceiling above 0 dB, below -24 dB or not a number is refused  [{"re": "listen", "ok": false, "error": "ceil is -24 to 0 dB (null or left out: off)"}, {"re": "listen", "ok": false, "error": "ceil is -24 to 0 dB (null or left out: off)"}, {"re": "listen", "ok": false, "error": "ceil is -24 to 0 dB (null or left out: off)"}]
+ok   left out or null: off  [{"re": "listen", "ok": true, "word": 25600, "ceil": null}, {"re": "listen", "ok": true, "word": 25600, "ceil": null}]
+ok   the song loads
+ok   every change answered with its ceiling, no reload  [-1, -6, -1, null]
+ok   no NaN in the engine  {"nonFinite": 0, "clipped": 0}
+ok   the play is recorded  202240
+ok   no NaN
+ok   not silent, sane level  0.95
+ok   each ceiling holds the loud tone under it, in order (then Mono check, then off)  ["off", "-1", "-6", "mono", "off"]
+ok   -1 dBFS: never past the ceiling, below its knee the song sample for sample, the peaks bent, the quiet tone untouched  {"under": true, "below": true, "bent": 12120, "quiet": true}
+ok   -6 dBFS: never past the ceiling, below its knee the song sample for sample, the peaks bent, the quiet tone untouched  {"under": true, "below": true, "bent": 20328, "quiet": true}
+ok   off again: the song bit for bit (the stage touches nothing)
+ok   off at the start: the song bit for bit
+ok   no click at any change (the largest step is the tones' own; a jump of the ceiling would be 0.39)  {"maxStep": 0.03916, "toneStep": 0.03927}
+16/16

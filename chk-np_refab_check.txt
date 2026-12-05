@@ -1,0 +1,12 @@
+ok   the page's npRfScene: reference heard 0, mix/engine off/export the project's master  {"ref": 0, "mix": 0.8, "off": 0.8, "exp": 0.8}
+ok   device opens (128 frames)
+ok   the song loads
+ok   both switches by 'params', no reload  {"a1": {"re": "params", "ok": true, "seq": 1, "queued": 1, "missing": []}, "a2": {"re": "params", "ok": true, "seq": 2, "queued": 1, "missing": []}}
+ok   no NaN in the engine  {"nonFinite": 0, "clipped": 0}
+ok   the play is recorded  226176
+ok   no NaN
+ok   not silent, sane level  0.1724
+ok   silent while the reference is heard (about 1.5 s)  1.49
+ok   back to the mix at the same level
+ok   no click at either switch (the largest step is the tone's own)  {"maxStep": 0.00694, "toneStep": 0.00691}
+11/11

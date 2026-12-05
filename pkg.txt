@@ -1,0 +1,12 @@
+Fortuan 4:2:1 Alpha (Fortuan 4-2-1 Alpha, com.fortuan.421) 0.713: Fortuan-4-2-1-Alpha-0.713-${arch}.${ext}
+AudioLab version 0.713 -> app version 0.713.0
+Not promoted: installed apps keep their version until the release gate promotes one.
+Synced index.html (7.98 MB)
+  • electron-builder  version=25.1.8 os=6.18.44-fc-v1252
+  • loaded configuration  file=package.json ("build" field)
+  • executing @electron/rebuild  electronVersion=45.4.1 arch=x64 buildFromSource=false appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=linux arch=x64 electron=45.4.1 appOutDir=dist/linux-unpacked
+  • downloading     url=https://github.com/electron/electron/releases/download/v45.4.1/electron-v45.4.1-linux-x64.zip size=124 MB parts=4
+  • downloaded      url=https://github.com/electron/electron/releases/download/v45.4.1/electron-v45.4.1-linux-x64.zip duration=2.114s

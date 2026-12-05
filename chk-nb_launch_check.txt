@@ -1,0 +1,17 @@
+ok   the clips command is taken  {"re": "clips", "ok": true, "notes": 128, "audioClips": 0}
+ok   no reload  {"answer": {"re": "clips", "ok": true, "notes": 128, "audioClips": 0}, "reloads": 0, "launch": {"in": 1, "applied": 1, "waiting": 0, "late": 0, "ended": 0, "dropped": 0, "refused": 0}}
+ok   it is swapped in once, before its point  {"in": 1, "applied": 1, "waiting": 0, "late": 0, "ended": 0, "dropped": 0, "refused": 0}
+ok   a launch before its point plays sample for sample like the new clips from the start (6 s, past the point)  {"maxDiff": 0.0, "rms": 0.04357524779178066}
+ok   without it the song is the same before the point and differs after it (the check can see a switch)
+ok   the same with two buffers (H26: the playback path's thread swaps it)  {"launch": {"in": 1, "applied": 1, "waiting": 0, "late": 0, "ended": 0, "dropped": 0, "refused": 0}}
+ok   the held note the new clips do not hold is ended  {"in": 1, "applied": 1, "waiting": 0, "late": 1, "ended": 1, "dropped": 0, "refused": 0}
+ok   a launch sent after its point is counted late  {"in": 1, "applied": 1, "waiting": 0, "late": 1, "ended": 1, "dropped": 0, "refused": 0}
+ok   it sounded before and nothing hangs after (still playing)  {"before": 0.0548543912661748, "after": 0.0}
+ok   an audio track's clips swap by the page's key (the shell's safeKey rule)  {"re": "clips", "ok": true, "notes": 0, "audioClips": 2}
+ok   a track with slides, clips with slides, an unknown track, a missing sound: refused with reload  {"slide": {"re": "clips", "ok": false, "reload": true, "error": "the track plays slides or pressure lanes"}, "nex": {"re": "clips", "ok": false, "reload": true, "error": "the clips have slides or pressure"}, "unknown": {"re": "clips", "ok": false, "reload": true, "error": "no track nobody"}, "missing": {"re": "clips", "ok": false, "reload": true, "error": "cannot open /home/claude/audio-lab-beta/o
+ok   the refusals are counted  {"in": 1, "applied": 1, "waiting": 0, "late": 0, "ended": 0, "dropped": 0, "refused": 4}
+ok   the new audio clip plays at beat 4  {"rms": 0.21212944433789446}
+ok   stopped, a swap waits; a reload drops it  {"w1": 1, "launch": {"in": 1, "applied": 0, "waiting": 0, "late": 0, "ended": 0, "dropped": 1, "refused": 0}}
+ok   the export and albus run  {"bounce": {"re": "bounce", "ok": true, "path": "/home/claude/audio-lab-beta/out-launch/b1.wav", "frames": 312000, "rate": 48000, "latencyFrames": 0, "peak": 0.1572162211, "nonFinite": 0, "loadMs": 0.1, "renderMs": 22.4, "realtime": 290.7, "skipped": [], "autoMissing": []}, "albus": ""}
+ok   the offline render of the old clips is unchanged (export = albus, sample for sample)  {"n": 624000, "m": 3840000}
+nb_launch_check: 16/16 ok

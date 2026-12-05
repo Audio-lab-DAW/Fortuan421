@@ -1,0 +1,23 @@
+ok   the reference renders  {"frames": 158896}
+ok   device opens (128 frames)
+ok   the pad loads
+ok   a volume lane is taken  {"re": "auto", "ok": true, "lanes": 1, "missing": []}
+ok   the device's thread reads the lane every quantum  {"autoQuanta": 1431}
+ok   the song loads (the lane's pad track is in it too)
+ok   a reloaded project keeps the lanes  {"autoLanes": 1}
+ok   effect, instrument and master lanes are taken; unknown ones and points out of order are named  {"re": "auto", "ok": true, "lanes": 4, "missing": ["nosuch", "pad fx 5", "pad vol points out of order"]}
+ok   the song plays with them  {"autoQuanta": 2181, "beat": 4.833333333}
+ok   an empty list clears the lanes
+ok   no NaN  {"nonFinite": 0, "clipped": 0}
+ok   a step is heard within half a quantum of its beat (64 frames, 1.3 ms)  {"frames": 19, "ms": 0.4}
+ok   a ramp follows the line (within 0.003)  {"worst": 0.0, "points": 34044}
+ok   no click: even the 1 -> 0.3 step glides over one quantum  {"largestGainStepPerFrame": 0.0055, "stepWithoutGlide": 0.7}
+ok   a song with the pad only through a send at 0 loads
+ok   a send lane is taken, a send the project lacks is named  {"re": "auto", "ok": true, "lanes": 1, "missing": ["ret send nosuch"]}
+ok   a send level from the page is queued as a value (no reload); a send the project lacks is named  {"re": "params", "ok": true, "seq": 7, "queued": 1, "missing": ["ret send acid"]}
+ok   send lanes: no NaN  {"nonFinite": 0, "clipped": 0}
+ok   a send lane's step is heard within half a quantum of its beat  {"frames": 19}
+ok   a send lane's ramp follows the line (within 0.003)  {"worst": 0.0, "points": 34044}
+ok   no click on a send: the 1 -> 0.3 step glides over one quantum  {"largestGainStepPerFrame": 0.0055}
+{"before": "page tick every 33 ms (paApply) + params trip: 0 to 33 ms late plus 2.8 to 24 ms IPC, in 33 ms steps", "after": {"stepFrames": 19, "stepMs": 0.4, "quantumMs": 2.67}}
+{"passed": 21, "of": 21}

@@ -1,0 +1,16 @@
+ok   device opens
+ok   the song loads  {"tracks": ["kick", "bass", "acid", "drums", "pad"], "instruments": ["kick", "bass", "acid", "drums", "pad"], "devices": {"bass": ["fx-bass-0"], "acid": ["fx-acid-0"], "drums": ["fx-drums-0"], "pad": ["fx-pad-0"]}}
+ok   status has a costs list before playing  []
+ok   while playing, status lists costs  {"n": 14}
+ok   every entry has track, device and a finite us within reason  [{"track": "kick", "device": "instrument", "us": 3.31}, {"track": "kick", "device": "track", "us": 2.64}, {"track": "bass", "device": "instrument", "us": 83.26}, {"track": "bass", "device": "fx-bass-0", "us": 20.16}, {"track": "bass", "device": "track", "us": 1.37}, {"track": "acid", "device": "instrument", "us": 49.48}]
+ok   every entry names a track of the scene
+ok   each instrument track has its instrument's time  {"kick": 3.31, "bass": 83.26, "acid": 49.48, "drums": 9.6, "pad": 22.17}
+ok   each device is named by the page's fx id with its time  {"bass": {"fx-bass-0": 20.16}, "acid": {"fx-acid-0": 22.04}, "drums": {"fx-drums-0": 3.53}, "pad": {"fx-pad-0": 5.44}}
+ok   each track has its rest ('track')
+ok   the total is above 0 and not absurd  {"totalUs": 226.96, "bufferUs": 5333.3}
+ok   a second status covers its own window (still sane)  {"n": 14}
+ok   stopped (nothing renders): an empty list  []
+ok   the song loads again
+ok   after a reload the values start again (no wrap)  {"n": 14, "max": 74.5}
+ok   an export while costs are read is byte-identical twice
+nb_costs_check: 15/15 ok

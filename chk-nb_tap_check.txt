@@ -1,0 +1,18 @@
+ok   device opens
+ok   the song with the four analysis devices loads, none left out  {"skipped": []}
+ok   the lines carry the three devices with an id (the Tuner without one sends nothing)  ["fxL", "fxM", "fxS"]
+ok   each with its kind  {"fxL": 1, "fxM": 4, "fxS": 2}
+ok   Loudness and Meter: a reading every 100 ms, the Spectrum none  {"fxL": 35, "fxM": 35, "fxS": 0}
+ok   every reading has all its numbers
+ok   momentary and short-term read the music  {"kickM": -7.46, "masterM": -9.58, "masterS": -9.85}
+ok   true peak >= sample peak in every reading
+ok   the Meter's integrated value, goniometer points and waveform  {"I": -9.9, "pts": 40, "wv": 20}
+ok   the Meter on the master reads the master's momentary loudness (within 1.5 LU: other windows)  {"device": -9.58, "master": -9.6}
+ok   the Spectrum's and Meter's frames add up to the time played, every frame sent  {"spec": 172032, "specSent": 172032, "meter": 172032, "master": 172288}
+ok   the Meter's samples are the master's own (the same 16-bit frames)  {"foundAt": 86272}
+ok   the 'tap' reset command is answered and readings go on  {"answer": {"re": "tap", "ok": true}, "readings": 8}
+ok   after Reset the loudness range starts from nothing (it needs 10 short-term values), integrated reads the music again  {"LRA": [0, 0, 0], "Ibefore": -9.9, "Iafter": -9.88}
+ok   'tap' without an id is refused
+ok   after a reload the readings go on from where they were (not reset)  {"before": -9.88, "after": -10.15}
+ok   'meters' off: no lines, no device readings
+{"passed": 17, "of": 17}

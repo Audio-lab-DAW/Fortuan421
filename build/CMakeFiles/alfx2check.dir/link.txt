@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alfx2check.dir/tests/fx2_check.cpp.o -o alfx2check  libal_fdlibm.a 

@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alstftcheck.dir/tests/stft_check.cpp.o -o alstftcheck  libal_fdlibm.a 

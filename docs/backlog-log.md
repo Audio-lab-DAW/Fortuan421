@@ -11910,3 +11910,9 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   4. Mod+K, "Open a DAWproject" on that file: the new tab has the send lane and the Venom knob lane as drawn.
 - NB needs: nothing (song data only).
 - Summary: task FT-F32g (lane I2) released v0.714 (send automation goes across to other apps, instrument knob lanes round-trip in Fortuan; only macro lanes still left out); lane I's list used up, still waiting on the scheduling chat for new cards.
+
+## 5 December 2026: task NB build retry 1 of v0.701+ (with NP 18's alengine 0.65)
+- Tag check 15:41 UTC: newest is still native-app-81; my 14:09 UTC request (alengine 0.61 to 0.64) has no tag after more than 60 minutes. The run cannot be read from here (gh api refused for every repository name), so the run id is unknown: the scheduling chat can find it with 'gh run list --workflow native-app.yml'.
+- ci_local.sh --app: PASS 30/30 checks + the packaged app 3/3 runs (Record step 3/3).
+- Requested again (retry 1 of v0.701+), now on v0.714 with NP 18's safety ceiling (alengine 0.65).
+- Summary line: task NB build retry: no tag for the 14:09 UTC request; ci_local 30/30 + app 3/3; build requested again on v0.714 (retry 1, also NP 18's 0.65).

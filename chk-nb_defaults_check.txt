@@ -1,0 +1,14 @@
+ok   reverb with only mix: no NaN
+ok   reverb with only mix: sound  0.1305
+ok   reverb with no knobs: no NaN
+ok   reverb with no knobs: sound  0.1115
+ok   compressor with unknown keys: no NaN
+ok   compressor with unknown keys: sound  0.2796
+ok   delay without p: no NaN
+ok   delay without p: sound  0.1303
+ok   analog beside acid: same first frame as alone  [0, 0]
+ok   analog beside acid: same samples as alone
+ok   acid beside analog: same first frame as alone  [0, 0]
+ok   acid beside analog: same samples as alone
+ok   an all-latent song: the export cuts the instrument's 20 frames  [20, 0]
+nb_defaults_check: 13/13

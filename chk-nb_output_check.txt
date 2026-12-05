@@ -1,0 +1,13 @@
+ok   the chosen output (al-null-2) plays although the system default is al-null-1
+ok   a change of the system default does not move it
+ok   a rate change on the chosen device keeps it there (status shows 96 kHz)
+ok   a new choice is followed at once
+ok   and back while it plays
+ok   the chosen output unplugged: refused in one sentence, the old output closed, never the default
+ok   plugged in again: it plays there
+ok   a device 421Brain does not see: refused by name, nothing plays on another device
+ok   no uid: the system default is the choice and the status says so
+ok   an open without strict works as before
+ok   the page has akNorm, akMatch and nbOutSure
+ok   Chromium's labels (USB ids, Built-in, Bluetooth, Virtual, Default -) find the engine's device, an unknown one none
+nb_output_check: 12/12

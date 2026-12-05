@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/almbcheck.dir/tests/mb_check.cpp.o -o almbcheck  libal_fdlibm.a 

@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 60, "master": 0.8, "masterFx": [], "frames": 480000, "nodes": [{"id": "mix", "kind": "audio", "vol": 1, "pan": 0, "fx": [], "aclips": [{"file": "/home/claude/audio-lab-beta/out-nprefab/tone.wav", "at": 0, "off": 0, "dur": 10, "gain": 1}]}], "inputs": {"@master": [{"from": "mix"}]}}

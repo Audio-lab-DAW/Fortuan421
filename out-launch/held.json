@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 1920000, "master": 1, "masterFx": [], "nodes": [{"id": "lead", "kind": "midi", "inst": {"preset": "pad"}, "clips": [{"s": 0, "l": 64, "off": 0, "notes": [{"p": 48, "s": 1, "l": 60, "v": 0.9}]}], "vol": 0.5, "pan": 0, "fx": []}], "inputs": {"@master": [{"from": "lead"}]}}

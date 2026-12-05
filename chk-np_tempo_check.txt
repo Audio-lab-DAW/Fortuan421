@@ -1,0 +1,15 @@
+ok   w(b): straight to beat 4, then two engine beats a beat  [0, 1, 2, 3, 4, 6, 8, 10, 12]
+ok   the clip 12 engine beats long, its controller point and the audio clip at engine beat 8  [12, {"1": [{"b": 8, "v": 0.5}]}, 8]
+ok   no NaN
+ok   not silent  0.19801
+ok   sane level  0.513
+ok   no click  4.5
+ok   the export lasts the map's 6 s + the tail  6.5
+ok   every kick at its tempo-map second (1 ms)  [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
+ok   the warped song = the notes placed by hand, bit for bit
+ok   differs from the song at one tempo
+ok   byte-identical twice
+ok   a ramp: notes in order and inside the clip  [0, 1.068, 2.301, 3.76, 5.545, 7.545, 9.545, 11.545]
+ok   a ramp renders: sound, no NaN, sane level
+ok   no tempo map: the scene as it is
+np_tempo_check: 14/14

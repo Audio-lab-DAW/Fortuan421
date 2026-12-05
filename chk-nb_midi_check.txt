@@ -1,0 +1,20 @@
+ok   the instrument sounds without a Chord  0.04248400050570782
+ok   pad: a major chord renders bit for bit like the chord written out  {"maxDiff": 0.0, "rms": 0.06636524224954995}
+ok   pad: a strummed minor 7 (1500 frames apart: across quantum edges) renders bit for bit like the chord written out  {"maxDiff": 0.0, "rms": 0.07507711461072121}
+ok   pad: the added notes at 50 % renders bit for bit like the chord written out  {"maxDiff": 0.0, "rms": 0.054561343902736745}
+ok   pad: an octave stack, notes past 127 left out renders bit for bit like the chord written out  {"maxDiff": 0.0, "rms": 0.07260084687803989}
+ok   psyb: a major chord renders bit for bit like the chord written out  {"maxDiff": 0.0, "rms": 0.02389682272455834}
+ok   psyb: a strummed minor 7 (1500 frames apart: across quantum edges) renders bit for bit like the chord written out  {"maxDiff": 0.0, "rms": 0.04680219872716348}
+ok   psyb: the added notes at 50 % renders bit for bit like the chord written out  {"maxDiff": 0.0, "rms": 0.019868536765434666}
+ok   psyb: an octave stack, notes past 127 left out renders bit for bit like the chord written out  {"maxDiff": 0.0, "rms": 0.042486900699077165}
+ok   a Chord of one note changes nothing
+ok   a Chord with no settings plays the note itself
+ok   arp passes the sound bit for bit (its notes come from the page)
+ok   mutil passes the sound bit for bit (its notes come from the page)
+ok   bnotes passes the sound bit for bit (its notes come from the page)
+ok   a key sounds with a one-note Chord  0.04010952489183301
+ok   a key played live becomes the chord  {"rms1": 0.04010952489183301, "rmsChord": 0.07797163878914193}
+ok   a changed chord reaches the playing project with no reload  {"ok": true, "missing": [], "reloads": 0}
+ok   and the next key plays the new chord  {"rms": 0.07615809664469304, "rms1": 0.04010952489183301}
+ok   a panic while strummed notes still wait: nothing hangs on  {"tailRms": 0.0, "frames": 161920}
+nb_midi_check: PASS 19/19

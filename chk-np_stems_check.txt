@@ -1,0 +1,17 @@
+ok   stem a keeps its node and its rack node only  ["a", "a~rk0"]
+ok   stem a: sends left out, the group bypassed  {"@master": [{"from": "a~rk0"}], "a~rk0": [{"from": "a"}]}
+ok   the master's devices and level stay
+ok   stem b: one node to the master  {"@master": [{"from": "b"}]}
+ok   stem a: no NaN
+ok   stem a: not silent  0.07934
+ok   stem a: sane level  0.365
+ok   stem a: no click  1.4
+ok   stem b: no NaN
+ok   stem b: not silent  0.06757
+ok   stem b: sane level  0.14
+ok   stem b: no click  1.1
+ok   stem a differs from the mix
+ok   stem a = track a alone to the master, bit for bit
+ok   stem a: byte-identical twice
+ok   linear song: stem a + stem b = the mix  5.587935447692871e-08
+np_stems_check: 16/16

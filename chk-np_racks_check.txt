@@ -1,0 +1,17 @@
+ok   the page's split: the track, two chain nodes, the after-rack node  ["t1", "t1~rk0", "t1~rk0c0", "t1~rk0c1"]
+ok   no Output lane: no lanes
+ok   no NaN
+ok   not silent  0.2654
+ok   sane level  0.375
+ok   no click  1.0
+ok   the two chains add up (0 dB + -6 dB = 1.5 x)  1.5012
+ok   a muted chain is left out (1 x)  1.0
+ok   the Output lane: a volume lane on each chain node  [["t1~rk0c0", "vol"], ["t1~rk0c1", "vol"]]
+ok   its map: -24 to +12 dB, times the chain's level  [0.063096, 3.981072, 1.995262]
+ok   with the lane: no NaN, no click  1.0
+ok   before 2 s: as without the lane (0 dB)  1.0005
+ok   after 2.5 s: 6 dB down (the lane changes the sound)  0.5012
+ok   byte-identical twice
+ok   an empty rack: the lane on its dry node  ["t1~rk0c"]
+ok   an empty rack plays dry, its Output lane 6 dB down after 2.5 s  [1.0005, 0.5012]
+np_racks_check: 16/16

@@ -1,0 +1,44 @@
+ok   packaged app: 'al:native-available' says engine, bridge and feeder  {"av":{"mac":false,"engine":true,"bridge":true,"feeder":true},"name":"Fortuan 4:2:1 Alpha","packaged":true}
+ok   the settings folder is <appData>/Fortuan 4-2-1 Alpha (task RN: Fortuan 4-2-1 Alpha for the new app, AudioLab Studio before)  {"userData":"/tmp/alnb-jWKB4d/Fortuan 4-2-1 Alpha","appData":"/tmp/alnb-jWKB4d","name":"Fortuan 4:2:1 Alpha","packaged":true,"resources":"/home/claude/audio-lab-beta/desktop/dist/linux-unpacked/resources"}
+ok   the shell offers the native engine (test mode)
+ok   the switch: the engine starts and takes the song  {"re":"project","ok":true,"nodes":31,"devices":48,"instruments":25,"audioClips":10,"rate":44100,"latencyFrames":128,"loadMs":118.038968,"skipped":[]}
+ok   Play: the engine plays the song from the playhead  {"playing":true,"beat":25.30102041,"peak":0.3379911184,"source":4}
+ok   the web output is muted while the engine plays
+ok   meters from the engine: a track's analysers read its engine peak, the master's read the engine's samples and spectrum, LUFS comes through  {"lines":303,"live":true,"track":"txxvd042","enginePk":0.6405,"readL":0.640500009059906,"readR":0.640500009059906,"wantL":0.6405,"wantR":0.6405,"masterRead":0.2710654139518738,"specMaxDb":-43,"hook":{"peakL":0.2711,"peakR":0.2198,"rmsL":0.08413,"rmsR":0.08197,"corr":0.933,"truePeakDb":-11.337409648390288,"lufsM":-19.7,"lufsS":-21.1,"playing":true},"lufsM":-19.7,"tp":-11.337409648390288}
+ok   timing nudge: 5 ms early gives the others 5000 us and the lead, 3 ms late gives that track 3000 us  {"a":5000,"lead":5000,"late":3000}
+     the knob check costs 1.00 ms on the page per run (Fractals)
+ok   a knob reaches the engine without a reload: a track volume  {"ms":97,"limitMs":400,"pageToSendMs":2,"sendToQueuedMs":30,"paramsDone":1,"loads":[3,3]}
+ok   a knob reaches the engine without a reload: an effect knob  {"ms":103,"limitMs":400,"pageToSendMs":1.7,"sendToQueuedMs":5.4,"paramsDone":2,"loads":[3,3]}
+ok   a knob reaches the engine without a reload: an instrument knob  {"ms":104,"limitMs":400,"pageToSendMs":1,"sendToQueuedMs":30.5,"paramsDone":3,"loads":[3,3]}
+ok   automation lanes from the page play in the engine (no reload)  {"made":2,"autoLanes":2,"ms":176,"quanta":[17,167],"loads":[3,3]}
+ok   removing the lanes clears them in the engine  {"autoLanes":0}
+ok   the report names the engine's output device and its slow blocks  {"out":"Output device (421Brain): AudioLab null output at 44.1 kHz, buffer 128, output latency 128 frames (3 ms)","dev":"AudioLab null output","slow":["slow blocks in the engine: 12 (last: 1.7 ms of 2.9 ms during knobs, 1 s ago"]}
+ok   Stop: the engine stops  {"playing":false}
+ok   the web output is back when stopped
+ok   live notes: a key on an armed instrument track sounds in the engine with the transport standing (no reload)  {"track":"e58s6h27","applied":2,"peak":0.3410693407,"live":{"in":2,"applied":2,"unknown":0,"dropped":0,"waitMaxUs":1929,"waitAvgUs":1276}}
+ok   Export renders through the native engine at 48000 Hz  {"len":182897,"sr":48000,"pk":0.38850638270378113,"nan":0,"ms":979,"last":{"at":1796485855583,"frames":182897,"rate":48000,"renderMs":759,"realtime":5,"skipped":[],"vst":false},"want":182897}
+ok   Export renders through the native engine at 44100 Hz  {"len":168036,"sr":44100,"pk":0.3980804681777954,"nan":0,"ms":909,"last":{"at":1796485856570,"frames":168036,"rate":44100,"renderMs":708.2,"realtime":5.4,"skipped":[],"vst":false},"want":168037}
+ok   Record: the take shows at once and its waveform grows while recording (R7 count 0)  {"on":true,"tiles":1,"lastB":13.064724438254725,"err":0,"why":{"drop":0,"input":0,"stall":0,"rs":0,"wait":0,"err":0,"disk":0,"ls":[],"eng":{"drop":0,"disk":0,"stall":0,"input":0},"u":220,"u0":220,"cpu":3,"d0":3}}
+ok   Record (R1): the take was closed on disk (nothing to put back)  {"ok":true,"takes":[]}
+ok   Record (R1): a take a crash left open is offered, read back whole (its sizes unwritten), then not again  {"list":[{"wav":"/tmp/alnb-jWKB4d/Fortuan 4-2-1 Alpha/Recordings/crashed/take-1-x.wav","id":"x","name":"Vocal","project":"","beat":4,"rate":48000,"frames":48000,"time":0}],"load":{"ok":true,"n":48000,"v":0.25},"after":0}
+ok   Record: an armed audio track records a take through the native engine, at the play's beat  {"clips":1,"start":7.986326857,"len":7.694754346182918,"dur":3.1840362811791385,"pk":0.30775323510169983,"buf":true,"takes":1,"recFrames":140416}
+ok   Pre-roll (R4): the engine plays a bar earlier, the take starts at the record point, Stop returns there  {"clips":1,"start":8,"dur":2.9069614512471653,"pos":8,"playing":false,"from":4,"at":8,"on":true}
+ok   Loop recording (R2): every pass through the engine is a take lane, the comp plays the last full pass  {"clips":1,"lanes":4,"rows":4,"comp":[{"x0":0,"x1":4,"k":2}],"n":2,"pass":2,"start":0,"len":4,"L":4}
+ok   Monitoring (R3): a track set to In hears its input through the engine; Off ends it  {"on":{"hook":true,"ms":14.5},"live1":{"live":true,"want":true,"drop":0,"under":0,"skip":0,"marginFrames":384},"off":{"hook":false},"live2":{"live":false,"want":false,"drop":0,"under":0,"skip":0,"marginFrames":384}}
+ok   N2: in the Native Test app the old switch does not turn 421Brain off
+ok   N2: 421Brain cannot start: the web engine plays, one sentence why and a Retry  {"on":false,"failed":true,"mute":1,"card":"421Brain could not start (test: no engine), so the web engine plays for now.","retry":true}
+ok   N2: after a failure it does not start again by itself
+ok   N2: Retry starts 421Brain again
+ok   N2: off for the checks below
+ok   VST3: a scanned instrument is in the instrument browser (search by maker) and becomes a VST3 track  {"instRows":["Zeta Synth"],"instGrp":1,"desc":"Acme Audio · VST3 instrument. VST3 plug-ins play only through 421Brain: it is not running, View > Start 421Brain Again.","added":1,"preset":"vst3","key":true,"name":"Zeta Synth","panel":true,"stand":false,"fxGrp":1,"fxType":"vst3","fxName":"Wide Verb","fxPanel":true,"byp":true,"skel":true}
+ok   VST3: a scanned effect is in the effects browser and goes into the chain  {"instRows":["Zeta Synth"],"instGrp":1,"desc":"Acme Audio · VST3 instrument. VST3 plug-ins play only through 421Brain: it is not running, View > Start 421Brain Again.","added":1,"preset":"vst3","key":true,"name":"Zeta Synth","panel":true,"stand":false,"fxGrp":1,"fxType":"vst3","fxName":"Wide Verb","fxPanel":true,"byp":true,"skel":true}
+ok   VST3 device panel: name, maker, Open window, Bypass (sent to the engine), no stand-in synth knobs  {"instRows":["Zeta Synth"],"instGrp":1,"desc":"Acme Audio · VST3 instrument. VST3 plug-ins play only through 421Brain: it is not running, View > Start 421Brain Again.","added":1,"preset":"vst3","key":true,"name":"Zeta Synth","panel":true,"stand":false,"fxGrp":1,"fxType":"vst3","fxName":"Wide Verb","fxPanel":true,"byp":true,"skel":true}
+ok   VST3 panel (RL1): "Plays in the native engine" only when the engine reports the instance processing, else "Not processing yet: <reason>" with Try again  {"ok":{"t":"Plays in 421Brain.","tip":"Instance 3 in the engine · active yes · processing yes · 900 blocks"},"off":{"t":"Not processing yet: the plug-in refused setProcessing(true): kResultFalse","bad":true,"tip":"Instance 3 in the engine · active yes · processing no · 0 blocks"},"idle":{"t":"Not processing yet: the engine has not called it for 5 s.","bad":true,"tip":"Instance 3 in the engine · active yes · processing yes · 10 blocks"},"miss":{"t":"Not processing yet: Zeta (track 4): could not l
+ok   no page errors  []
+ok   Quit while the engine plays: the app and the engine end  {"playing":true,"engines":1,"ms":402,"main":false,"engine":[]}
+ok   quit with unsaved changes: the save question is shown
+ok   Quit again while the save question is open: both end  {"playing":true,"engines":1,"ms":129,"main":false,"engine":[]}
+ok   Quit with a hung engine: the engine is killed, both end  {"playing":true,"engines":1,"ms":1210,"main":false,"engine":[]}
+ok   Quit with a page that does not answer: both end  {"playing":true,"engines":1,"ms":1912,"main":false,"engine":[]}
+ok   closing the last window: the app and the engine end  {"playing":true,"engines":1,"ms":394,"main":false,"engine":[]}
+{"passed":42,"of":42}

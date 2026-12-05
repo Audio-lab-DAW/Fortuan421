@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "master": 1, "masterFx": [], "frames": 5760000, "nodes": [{"id": "mon1", "kind": "audio", "vol": 1, "pan": 0, "fx": []}, {"id": "other", "kind": "audio", "vol": 1, "pan": 0, "fx": []}], "inputs": {"@master": [{"from": "mon1"}, {"from": "other"}]}}
