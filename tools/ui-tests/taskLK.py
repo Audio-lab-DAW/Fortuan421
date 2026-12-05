@@ -18,7 +18,7 @@ def ok(c, m, d=''):
 HAIR = r"""(()=>{V.ppb=40;V.x=128;V.y=0;clampV();drawArr();const c=arr,g=c.getContext('2d'),d=devicePixelRatio*ZOOM;
   const xb=X0+(132-V.x)*V.ppb,row=S.tracks.findIndex(t=>!t.clips.some(q=>q.start<=133&&q.start+q.len>131));if(row<0)return null;
   const y=Math.round((AY+TRY[row]-V.y+V.th*.4)*d),x0=Math.round(xb*d)-6,im=g.getImageData(x0,y,13,1).data,v=[];for(let i=0;i<13;i++)v.push(im[i*4]+im[i*4+1]+im[i*4+2]);
-  const base=Math.min(...v),hot=v.map(q=>q-base>6?1:0);return{v,hot:hot.join(''),n:hot.reduce((a,b)=>a+b,0)}})()"""
+  const base=Math.max(v[0],v[12]),hot=v.map(q=>q-base>6?1:0);/* task QA 14: DS-A1 (v0.458) shades the bar after the line (the bar band), so the line is measured against the brighter side */return{v,hot:hot.join(''),n:hot.reduce((a,b)=>a+b,0)}})()"""
 
 def load(p, w, h, dsf, logs):
     ctx = p.chromium.launch(args=ARGS).new_context(viewport={'width': w, 'height': h}, device_scale_factor=dsf); pg = ctx.new_page()
@@ -41,7 +41,7 @@ with sync_playwright() as p:
     ok(t['o'], 'LOOK is one plain object (the Settings sliders are LOOK_SL)', t['sl'])
     ok(all(k in t['k'] for k in ['grid','lines','labels','accent','motion','density','gr','pr','gMaj','gMid','gMin','lwGrid','lwLine','lwCurve','unit','meas','sel','warn','over','ink','mut','mono','ui']), 'LOOK has grid, line weights, label style, accent roles, motion and density')
     ok([t['g'], t['l'], t['lb'], t['a'], t['m'], t['d']] == ['G3', 'W1', 'L2', 'A1', 'ambient', 'dense'], 'the picked values: G3 W1 L2 A1 M3 (Ambient) N3 (Dense)', [t['g'], t['l'], t['lb'], t['a'], t['m'], t['d']])
-    ok(t['ins'] and t['il'] == '#f5c84c', 'INS (lane E) reads LOOK', t['il'])
+    ok(t['ins'] and t['il'] == R("LOOK.sel"), 'INS (lane E) reads LOOK', t['il'])  # task QA 14: LOOK.sel is blue since the v0.358 live fix (new standard values); INS follows it
     c = J("(()=>{const s=getComputedStyle(document.documentElement);return['--sel','--meas','--unit','--lk-hair','--lk-row'].map(k=>s.getPropertyValue(k).trim())})()")
     ok(c[0] == '#f5c84c' and c[1] == '#ffb547' and c[2] == '#ffb547', 'CSS tokens: --sel yellow, --meas and --unit amber', c)
     ok(abs(float(c[3][:-2]) - 1 / 1.75) < 1e-3, 'CSS hairline is one device pixel at 1.75x', c[3])
@@ -89,14 +89,16 @@ with sync_playwright() as p:
     a = J("(()=>{selT=S.tracks.find(t=>/^bass/i.test(t.name)).id;renderHdr&&renderHdr();const h=document.querySelector('.hdr.sel');return{h:h&&getComputedStyle(h).boxShadow}})()") if R("typeof renderHdr==='function'") else J("{h:(document.querySelector('.hdr.sel')?getComputedStyle(document.querySelector('.hdr.sel')).boxShadow:null)}")
     ok(a['h'] and '245, 200, 76' in a['h'], 'the selected track header is marked in yellow', a['h'])
     R("openMixer()"); pg.wait_for_timeout(1500)
-    mx = J("(()=>{const m=document.querySelector('#mixWin .mx.sel')||(()=>{const x=document.querySelector('#mixWin .mx:not(.master)');x.classList.add('sel');return x})();return getComputedStyle(m).borderLeftColor})()")
-    ok('245, 200, 76' in mx, 'the selected mixer strip is marked in yellow', mx)
+    # task QA 14: since the v0.370 live fix and IN H11 the selected channel is a raised card with a ring (::after) in the selection colour
+    # (--lfsel3, Settings > Appearance, yellow by default, v0.385 live fix); its side borders are transparent
+    mx = J("(()=>{const m=document.querySelector('#mixWin .mx.sel')||(()=>{const x=document.querySelector('#mixWin .mx:not(.master)');x.classList.add('sel');return x})();return getComputedStyle(m,'::after').boxShadow})()")
+    ok('245, 200, 76' in mx, 'the selected mixer strip is marked in yellow (its ring)', mx)
     tk = J("(()=>{const s=document.querySelector('#mixWin .fsc span');return s?getComputedStyle(s,'::after').height:null})()")
     ok(tk and abs(float(tk[:-2]) - 1 / 1.75) < .01, 'mixer scale ticks are hairlines', tk)
     R("(()=>{const w=document.getElementById('mixWin');if(w)w.hidden=true})()")
     cl = J("""(()=>{V.ppb=40;V.x=128;V.y=0;clampV();const i=S.tracks.findIndex(t=>t.clips.some(c=>c.start<=136&&c.start+c.len>136));const t=S.tracks[i],c=t.clips.find(c=>c.start<=136&&c.start+c.len>136);selC=c.id;drawArr();
-      const G=clipGeom(i,c),d=devicePixelRatio*ZOOM,g=arr.getContext('2d'),x=Math.round((Math.max(G.x,X0)+60)*d),y=Math.round((G.y+G.h-.7)*d);let best=null;for(let k=-3;k<=3;k++){const p=g.getImageData(x,y+k,1,1).data;if(p[0]>200&&p[1]>160&&p[2]<120)best=[p[0],p[1],p[2]]}selC=null;drawArr();return best})()""")
-    ok(cl is not None, 'a selected clip is outlined in yellow', cl)
+      const G=clipGeom(i,c),d=devicePixelRatio*ZOOM,g=arr.getContext('2d'),x=Math.round((Math.max(G.x,X0)+60)*d),y=Math.round((G.y+G.h-.7)*d);const sc=parseInt(LOOK.sel.slice(1),16),S3=[sc>>16,(sc>>8)&255,sc&255];let best=null;for(let k=-3;k<=3;k++){const p=g.getImageData(x,y+k,1,1).data;if(Math.abs(p[0]-S3[0])<45&&Math.abs(p[1]-S3[1])<45&&Math.abs(p[2]-S3[2])<45)best=[p[0],p[1],p[2]]}selC=null;drawArr();for(let k=-3;k<=3;k++){const p=g.getImageData(x,y+k,1,1).data;if(Math.abs(p[0]-S3[0])<45&&Math.abs(p[1]-S3[1])<45&&Math.abs(p[2]-S3[2])<45)best=null}return best})()""")
+    ok(cl is not None, 'a selected clip is outlined in the selection accent (LOOK.sel, blue since the v0.358 live fix)', cl)
     # ---- 6. W1 hairlines on device pixels ----
     hh = J(HAIR)
     ok(hh and hh['n'] >= 1 and '11' not in hh['hot'], 'G3 grid lines are single device pixels at 1.75x', hh)

@@ -25,6 +25,9 @@ ERR = []; pg.on('console', lambda m: ERR.append(m.text) if m.type == 'error' els
 R = al.run
 print('version', al.version)
 R("UI.lite=false;0")  # the headless app starts at the Light level; the normal level first
+# task QA 14: the full level chosen (the live fix's first-start glass check turns on light glass on a slow runner), and the map strip's level view
+# off (the v0.456 live fix draws its spectrum through INS.spec too, so it would be counted with the Visualizer and the device)
+R("UI.glassChecked=1;UI.pm={...UI.pm,user:true};UI.lite=false;UI.lfMapV=false;lfMvVis();0")
 ck('IN-S is there (INS.spec, INS.an; the overlay and the Visualizer draw through it)', R("typeof INS.spec==='function'&&typeof INS.an==='function'&&ANZD.spec===insSpoSpec&&((VZD.fft.__sc||VZD.fft)===insVzSpec||typeof INV==='object'&&(VZD.fft.__sc||VZD.fft)===INV.fft)/* task QA 2: SC-E v0.459 wraps the drawers, __sc is the drawer inside *//* IN-V draws the same panel through INV.fft, with the menu tilt and hold */"))
 
 # ---------- 1. the drawer with a made-up analyser ----------

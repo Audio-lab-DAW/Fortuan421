@@ -98,6 +98,8 @@ ck('Reset in the pop-up clears the history', RS['seen'] and RS['n'] <= RS['dt'] 
 R("lmClose();__pc=0;0"); pg.wait_for_timeout(1000)
 ck('pop-up closed: its graph is not drawn', R("__pc") == 0, R("__pc"))
 R("inlPop=__op;0")
+# the v0.456 live fix (Map strip with its level view) hides the top-bar loudness box while the map shows its level view; the box shows with that view off (task QA 14)
+R("UI.lfMapV=false;lfMvVis();0")
 pg.wait_for_timeout(6000)
 TB = json.loads(R(r"""(()=>{const cv=document.querySelector('#lufsB .lfgr');if(!cv||!cv.offsetParent)return JSON.stringify(null);const g=cv.getContext('2d'),d=g.getImageData(0,0,cv.width,cv.height).data;let c=0,gr=0;for(let i=0;i<d.length;i+=4){if(d[i+2]>180&&d[i+1]>150&&d[i]<130)c++;if(d[i+1]>d[i]+10&&d[i+1]>20)gr++}return JSON.stringify({c,gr})})()"""))
 ck('top-bar graph: the band and the cyan short-term line', TB is not None and TB['c'] > 3 and TB['gr'] > 10, TB)

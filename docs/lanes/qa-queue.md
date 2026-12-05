@@ -6,12 +6,7 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - glass_gs2.py: (QA 5: GV switches off, Settings text; 48 checks, 3 fail: display flats upload 25280 px (limit size/16), rectangle list resent while scrolling and playing, mixer drag flat pyramids rebuilt each frame)
 - taskAO.py: (QA 9: logos follow SM and FB, passes alone but for "restored: the first frame starts after 23.1 ms" (limit 20, one sample, 2 cores); rerun alone)
 - taskFT_F7b.py: (QA 10: no TypeError now; 6 fail) a note played at beat 1.70 (240 bpm) is recorded at beat 3.11 (about 350 ms late), so the take range is wrong and Take 3 is not made; look at the recording compensation (ltRecSec reads CPU.pdc after syncGraph, lane J) against FT-F7b (lane C); also warnings "context is closed" counted as console errors
-- taskIN_E.py: FAIL two calipers with their widths, the boost one above its bell, the cut one below []
-- taskIN_G.py: FAIL the drawn curve (Chromium's knee and ratio) equals Chromium's reduction within 2.29 dB at 3 settings and 
-- taskIN_L.py: FAIL top-bar graph: the band and the cyan short-term line None
-- taskIN_S.py: FAIL IN-S is there (INS.spec, INS.an; the overlay and the Visualizer draw through it)
-- taskLK.py: FAIL INS (lane E) reads LOOK #4c8dff
-- taskLT_1.py: FAIL defaults: 128 samples, the check on {'a': True, 'c': True, 'av': '-1', 'cc': True, 'at': 'Live buffer: th
+- taskLT_1.py: FAIL defaults: 128 samples, the check on {'a': True, 'c': True, 'av': '-1', 'cc': True, 'at': 'Live buffer: th (QA 14: the Live buffer's default is Auto (-1) since LT H26 v0.452/v0.461 and the rows were renamed (Song buffer, Dual buffer, v0.455 live fix); the LT_1 to LT_5b2 tests likely follow H26 as a group: read the lane J log first)
 - taskLT_2.py: FAIL recording Fractals as built (compensation 6.0 ms): notes land -317.38 ms from what was heard (median), wo
 - taskLT_3a_electron.js: FAIL the armed Lead (plant) is played by the worklet {"on":true,"tracks":[{"id":"8971sy33","ready":false,"kind
 - taskLT_4.py: FAIL the Peak: no more dropouts (247 to 412), load 0.601 to 0.601

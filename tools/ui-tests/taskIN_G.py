@@ -25,18 +25,25 @@ def R(c):
     v = R0(c)
     return v.replace(' ', ' ') if isinstance(v, str) else v
 print('version', al.version)
-R("UI.lite=false;0")
+# the full level, chosen (task QA 14): the live fix's first-start glass check turns on light glass on a slow computer (the 2-core runner) unless a level was chosen
+R("UI.glassChecked=1;UI.pm={...UI.pm,user:true};UI.lite=false;0")
 ck('IN-G is there', R("typeof INS.grh==='function'&&typeof ingBar==='function'&&vizComp.toString().includes('ingComp')&&vizOTT.toString().includes('ingOTT')"))
 
-# 1. the drawn curve against Chromium's compressor, measured offline (square waves: the level is the peak and the mean)
-CUR = r"""(async()=>{const out=[];for(const[T,Rt]of[[-18,4],[-30,8],[-10,2]]){for(const lv of[-40,-24,-18,-16,-14,-12,-9,-6,-3,0]){const sr=48000,c=new OfflineAudioContext(1,sr*2,sr);const o=c.createOscillator();o.type='square';o.frequency.value=500;const g=c.createGain();g.gain.value=Math.pow(10,lv/20)/1.18;const k=c.createDynamicsCompressor();k.threshold.value=T;k.ratio.value=Rt;k.knee.value=6;k.attack.value=.01;k.release.value=.2;o.connect(g);g.connect(k);k.connect(c.destination);o.start();const b=await c.startRendering();const d=b.getChannelData(0);let mi=0,mo=0;for(let i=sr;i<2*sr;i++){mo=Math.max(mo,Math.abs(d[i]))}
-  const c2=new OfflineAudioContext(1,sr,sr),o2=c2.createOscillator();o2.type='square';o2.frequency.value=500;const g2=c2.createGain();g2.gain.value=Math.pow(10,lv/20)/1.18;o2.connect(g2);g2.connect(c2.destination);o2.start();const b2=await c2.startRendering(),d2=b2.getChannelData(0);for(let i=sr/2;i<sr;i++)mi=Math.max(mi,Math.abs(d2[i]));
-  const xin=20*Math.log10(mi),red=k.reduction,mk=-.6*ingRed(0,T,Rt,6);out.push([T,Rt,lv,+xin.toFixed(2),+red.toFixed(2),+ingRed(xin,T,Rt,6).toFixed(2),+(20*Math.log10(mo)).toFixed(2),+(xin+ingRed(xin,T,Rt,6)+mk).toFixed(2)])}}return JSON.stringify(out)})()"""
-C = json.loads(pg.evaluate("async c=>await eval(c)", CUR))
+# 1. the drawn curve against the device's own compressor. Since task SND-2 (v0.367) the Compressor is the worklet compressor (sndCompCore,
+# Giannoulis soft knee, its own auto make-up of 0.6 of the full-scale reduction) and the curve is drawn from it (SND_HOOKS.compRed);
+# Chromium's DynamicsCompressor is no longer used, so the engine itself is run here on square waves (the level is the peak and the mean).
+# The detector's high-pass is set to its lowest (5 Hz) so the square's peak is the level. (task QA 14: was measured against Chromium's node)
+CUR = r"""(()=>{const C=sndCompCore(sndKitCore()),out=[],sr=48000,n=128;for(const[T,Rt]of[[-18,4],[-30,8],[-10,2]]){for(const lv of[-40,-24,-18,-16,-14,-12,-9,-6,-3,0]){
+  const e=new C.Engine(sr),a=Math.pow(10,lv/20)/1.18,P={threshold:[T],ratio:[Rt],attack:[10],release:[200],makeup:[0],knee:[6],mix:[1],rms:[0],hpf:[5]};
+  const iL=new Float32Array(n),oL=new Float32Array(n),oR=new Float32Array(n);let ph=0,mo=0,mi=0;
+  for(let b=0;b<2*sr/n;b++){for(let i=0;i<n;i++){iL[i]=(ph<sr/1000?a:-a);ph=(ph+1)%(sr/500)}e.block(iL,iL,null,null,oL,oR,n,P);if(b===Math.floor(sr/n))e.report();
+    if(b>=sr/n){for(let i=0;i<n;i++){mo=Math.max(mo,Math.abs(oL[i]));mi=Math.max(mi,Math.abs(iL[i]))}}}
+  const xin=20*Math.log10(mi),red=e.report(),mk=-.6*ingRed(0,T,Rt,6);out.push([T,Rt,lv,+xin.toFixed(2),+red.toFixed(2),+ingRed(xin,T,Rt,6).toFixed(2),+(20*Math.log10(mo)).toFixed(2),+(xin+ingRed(xin,T,Rt,6)+mk).toFixed(2)])}}return JSON.stringify(out)})()"""
+C = json.loads(R(CUR))
 dred = max(abs(r[4] - r[5]) for r in C); dout = max(abs(r[6] - r[7]) for r in C)
 for r in C: print('    T %d R %g in %.2f: reduction %.2f, drawn %.2f; out %.2f, drawn %.2f' % (r[0], r[1], r[3], r[4], r[5], r[6], r[7]))
-ck('the drawn curve (Chromium\'s knee and ratio) equals Chromium\'s reduction within %.2f dB at 3 settings and 10 levels (the knee within 0.05; above it the reported reduction is 1 to 2 %% shallower)' % dred, dred < .35, dred)
-ck('the history\'s output (input + reduction + Chromium\'s own make-up) equals the measured output within %.2f dB' % dout, dout < .45, dout)
+ck('the drawn curve equals the Compressor\'s own reduction within %.2f dB at 3 settings and 10 levels' % dred, dred < .35, dred)
+ck('the history\'s output (input + reduction + the Compressor\'s own make-up) equals the measured output within %.2f dB' % dout, dout < .45, dout)
 
 # test signals
 SR = int(R('ctx.sampleRate')); n = int(30 * SR); t = np.arange(n) / SR
