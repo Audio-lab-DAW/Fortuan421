@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alvoicecheck.dir/tests/voice_check.cpp.o -o alvoicecheck  libal_fdlibm.a 

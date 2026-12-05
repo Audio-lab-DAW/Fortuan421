@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alsatcheck.dir/tests/sat_check.cpp.o -o alsatcheck  libal_fdlibm.a 

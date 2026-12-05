@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alhallcheck.dir/tests/hall_check.cpp.o -o alhallcheck  libal_fdlibm.a 

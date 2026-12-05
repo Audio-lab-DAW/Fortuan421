@@ -1,2 +1,0 @@
-/usr/bin/ar qc libal_fdlibm.a CMakeFiles/al_fdlibm.dir/third_party/fdlibm/ieee754.cc.o
-/usr/bin/ranlib libal_fdlibm.a

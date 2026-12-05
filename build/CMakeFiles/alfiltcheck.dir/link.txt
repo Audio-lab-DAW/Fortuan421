@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alfiltcheck.dir/tests/filt_check.cpp.o -o alfiltcheck  libal_fdlibm.a 

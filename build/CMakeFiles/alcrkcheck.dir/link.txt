@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alcrkcheck.dir/tests/crk_check.cpp.o -o alcrkcheck  libal_fdlibm.a 

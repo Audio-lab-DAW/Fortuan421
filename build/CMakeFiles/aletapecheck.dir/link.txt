@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/aletapecheck.dir/tests/echotape_check.cpp.o -o aletapecheck  libal_fdlibm.a 

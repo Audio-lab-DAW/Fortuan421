@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alrender_fused.dir/engine/alrender.cpp.o CMakeFiles/alrender_fused.dir/engine/core/devices.cpp.o -o alrender_fused  libal_fdlibm.a cargo/release/librustfft_ffi.a -ldl -lm 

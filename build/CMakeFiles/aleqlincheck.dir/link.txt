@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/aleqlincheck.dir/tests/eqlin_check.cpp.o -o aleqlincheck  libal_fdlibm.a 

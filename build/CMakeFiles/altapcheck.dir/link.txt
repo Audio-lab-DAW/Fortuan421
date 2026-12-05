@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/altapcheck.dir/tests/tap_check.cpp.o -o altapcheck  libal_fdlibm.a 

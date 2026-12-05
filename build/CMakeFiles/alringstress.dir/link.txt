@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/alringstress.dir/tests/ring_stress.cpp.o -o alringstress  -lpthread 

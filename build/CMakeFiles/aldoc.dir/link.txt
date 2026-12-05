@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/aldoc.dir/engine/doc/aldoc.cpp.o -o aldoc 
