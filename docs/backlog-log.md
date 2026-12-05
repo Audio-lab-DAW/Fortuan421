@@ -11835,3 +11835,15 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - Also pass: taskRN_icons_electron, taskRN_app_electron, taskAO_electron (gives the songs, unaffected). taskLT_3b_electron opens Fractals in the desktop app without the songs, so it never loaded there since WS-F: noted in its queue line.
 - Counts: 2 queue tests looked at; 2 pass (taskIC4_electron, taskIC6_electron), 1 app fault fixed (start-up 404 in the desktop app); no duplicate function names but bpmAt and hsh; lint clean, smoke none clean.
 - Summary line: QA 13 v0.707: the desktop app no longer logs a 404 for the Fractals test song at every start (lane Q's WS-F code, marked block); taskIC4 and taskIC6 follow IC14 and RN 2 (default from icons.json, RN's v: 3 rule, folded picker) and pass; next: queue from taskIN_E.
+
+## 5 December 2026, v0.708: task PA 1a (the arrangement while following: no per-frame tile copy)
+- Found: in Center (the default) and Stay follow the view moves every frame, the scroll tiles (UV-2a) refuse to shift, yet every frame still built their signature and clip list and, where a graphics card draws (the Mac), copied the whole arrangement canvas into the kept copy (uvKeep): the "89 % copied every frame" of the report, for a copy no frame could use.
+- Built (tools/perf/pa/pa1.py): `paFollowMoves()`; uvPrep returns at once while that follow runs; uvKeep is skipped then. Lead, Edge and Page follow and scrolling keep the tiles; the first scroll after playing draws in full once and keeps a copy, as after any edit. Nothing drawn changes.
+- Measured (frame_budget --ab, glass solid, tiles on as with a graphics card, 2 rounds): 4k zoom 1.5: arrangement 19.51 -> 2.18 ms a frame, scripts 42.8 -> 25.7, page work 842 -> 762 ms a second; gate 2194x1139 at 1.75x: arrangement 22.67 -> 4.23 ms a frame, page work 833 -> 730 ms a second. Without tiles (the cloud default) only the signature is saved.
+- Screenshots old/new after playing, Orbit night and Chart paper: the arrangement identical (only the animated device panel differs).
+- Checks: taskPA_1 10/10, lint clean, smoke none+keyboard clean.
+- Test on your Mac:
+  1. Play Fractals with follow Center at 16 bars across: the view and playhead move as before; Performance > Record: 'arrangement' lower than 6.0 ms.
+  2. Stop, scroll sideways: smooth as before.
+  3. Follow Lead: plays and scrolls as before.
+- Summary line: task PA 1a v0.708: no whole-canvas copy every frame while following Center/Stay; arrangement 19.5 -> 2.2 ms a frame (4k, tiles on), taskPA_1 10/10.

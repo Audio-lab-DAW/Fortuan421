@@ -19,3 +19,4 @@ v0.704: polish: in Settings the Glass choices no longer run into their labels, t
 v0.705: 421Brain: the headphone safety ceiling (Settings > Audio) now protects your ears while the native engine plays too (needs the next native build).
 v0.706: DAWproject export keeps curved automation (other apps play the same move); Fortuan reopens it as drawn.
 v0.707: the desktop app no longer asks for the Fractals test song at every start (no 404 in the console; task QA 13)
+v0.708: faster while playing: when the view follows the playhead (Center), the arrangement no longer copies its whole picture every frame.

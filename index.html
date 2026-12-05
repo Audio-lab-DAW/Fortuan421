@@ -8210,7 +8210,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.707',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.708',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -35440,6 +35440,8 @@ setTimeout(()=>{try{const s=ST11.S();if(s.on==='rec'&&s.auto&&!S.tracks.some(q=>
 const UVT={why:'',on:'auto',gpu:null,bb:null,bbOk:'',base:null,clip:0,force:0,tm:0,insnap:0,bad:0,last:{mode:'full',dx:0,dy:0,rects:null},n:{full:0,shift:0,edit:0},px:{drawn:0,all:0},maxF:.6,sticky:4};
 UV_HOOKS.bump=()=>{UV.ver++;UVT.base=null;dirty=true};
 UV_HOOKS.tiles=()=>UVT.last;
+/* task PA 1: the view follows the playhead every frame (Center, Stay): no scroll tile can be used, so none is prepared or kept */
+function paFollowMoves(){return!!(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))}
 /* what decides the whole picture, besides the view's position: any change draws in full */
 function uvSig(w,h){const L=typeof loopShow==='function'?loopShow():null,T=S.tracks,o=[UV.ver,w,h,arr.width,arr.height,DPX,X0,AY,TY,BY,HDRW,arrW,V.ppb,V.th,TOTH,LH,TRY.join(','),selT,T.length,songEnd(),
   L?L.a+':'+L.b+':'+L.on:0,S.bpm,UI.lite,UI.clipA,UI.gridB,UI.subTicks,UI.bars4,UI.tempoLane,UI.mapView,UI.tracksRight,TH.bg,TH.lane0,TH.lane1,TH.laneSel,TH.under,thUnder.k,
@@ -35459,6 +35461,7 @@ function uvDedup(rs){const k=new Set(),o=[];for(const r of rs){const s=r.join(',
 function uvPrep(){const UAL=uvATake();UVT.last={mode:'full',dx:0,dy:0,rects:null};
   DPX=(window.devicePixelRatio||1)*ZOOM;const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;TY=$('#dockT').offsetHeight;BY=$('#dockB').offsetHeight;AY=TY+RUL+SECH+TMPH();arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
   if(!initFit){UVT.why='fit';return null}clampV();layoutRows();
+  if(paFollowMoves()){UVT.why='follow';UVT.force=0;UVT.next=null;return null}/* task PA 1: refused below anyway; no signature, no clip list */
   const D=(window.devicePixelRatio||1)*ZOOM,W=arr.width,H=arr.height,sig=uvSig(w,h),cl=uvClips(w,h,V.x,V.y),pre={X0,AY,TY,BY,arrW,w,h};
   /* the picture kept: while the playhead has its own layer (PHL) the canvas holds no playhead: an edit paints over the canvas itself,
      a scroll copies from UVT.bb (a copy taken after frames that moved; copying the canvas onto itself costs three times as much). Else lane A's snapshot ARRC. */
@@ -35536,7 +35539,7 @@ function uvUnclip(){if(UVT.clip){UVT.clip=0;arr.getContext('2d').restore()}}
   const B0=UVT.base;
   if(N&&q&&!(typeof OVW==='object'&&(OVW.on||OVW.a))&&q.X0===X0&&q.AY===AY&&q.TY===TY&&q.BY===BY&&q.arrW===arrW&&N.wh===arr.width+'x'+arr.height){UVT.base={vx:N.vx,vy:N.vy,sig:N.sig,cl:N.cl,S:N.S,wh:N.wh};
     /* the view moved (or this was a scroll frame) and the tiles are on here: keep a copy for the next one */
-    const mv=UVT.last.mode==='shift'||(B0&&(B0.vx!==V.x||B0.vy!==V.y));if(mv&&!ad&&!RS&&uvShift()&&typeof PHL==='object'&&PHL.on&&!PHL.keep)uvKeep();else UVT.bbOk=''}
+    const mv=UVT.last.mode==='shift'||(B0&&(B0.vx!==V.x||B0.vy!==V.y));if(mv&&!ad&&!RS&&!paFollowMoves()/* task PA 1 */&&uvShift()&&typeof PHL==='object'&&PHL.on&&!PHL.keep)uvKeep();else UVT.bbOk=''}
   else{UVT.base=null;UVT.bbOk='';if(p)dirty=true}/* drawArr laid out differently than the preparation: this frame may be stale, draw again in full */
   UVT.next=null;UVT.px.all+=W*H;
   if(p){UVT.n[UVT.last.mode]++;UVT.px.drawn+=p.area;if(UVT.tm)clearTimeout(UVT.tm);UVT.tm=setTimeout(()=>{UVT.tm=0;UVT.force=1;dirty=true},UV.rest)}

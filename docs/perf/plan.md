@@ -67,4 +67,5 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 
 ## What each lane did
 - PX (5 Dec, plan): harness, budget check, this plan. Next: PX1 the scheduler (first step: idle frames, see docs/lanes/px-next.md).
-- PA, PM, PW: nothing logged yet. Each writes one line here per release (item, before -> after, version).
+- PA 1a v0.708: no whole-canvas kept copy (uvKeep) and no tile preparation while Center/Stay follow plays: arrangement 19.5 -> 2.2 ms a frame (4k, tiles on as on the Mac), 22.7 -> 4.2 (gate). Next: PA 1b follow by compositor (docs/lanes/pa-next.md).
+- PM, PW: each writes one line here per release (item, before -> after, version).
