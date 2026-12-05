@@ -112,6 +112,10 @@ struct Processor {
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
     virtual void flushTiny() = 0;
     virtual std::vector<std::pair<std::string, double>> meters() const { return {}; }
+    // task PW 3 (alengine 0.70): what the page's display of this device reads (the numbers its web worklet posts), for the meter
+    // line's "dr". Writes at most 8 numbers into o and returns how many (0: nothing to report); seq counts the device's report
+    // windows (one per window, so the page adds as many history entries as the web worklet would have posted). Read-only, no allocation.
+    virtual int drRead(float* o, uint32_t& seq) const { (void)o; (void)seq; return 0; }
     // A worklet whose dnGuard has run=true (the meter, tape stop) keeps running on silence.
     virtual bool runsOnSilence() const { return false; }
     // A device the web engine builds from browser nodes (the Pro EQ, task NB-N3e), not an AudioWorklet: the

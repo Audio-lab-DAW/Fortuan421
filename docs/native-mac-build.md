@@ -111,6 +111,14 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - NB scopes (5 Dec, alengine 0.63, task UF3's 'NB needs'): the meter line gains "ts":[[node index, scale, base64 of 256 interleaved
   L R signed bytes]] about 20 times a second for each sounding node (after fader and pan); {"cmd":"meters","scopes":false} leaves
   them out. Page: nbMIn keeps them (NBM.ts), nbMTD hands them to the track's analysers while fresh (160 ms). Check: nb_meters_check.py.
+- PW 3 (5 Dec, alengine 0.70, task PW): the displays of Compressor, Limiter, Gate, OTT and Multiband from the engine. No message
+  changed, no new event: the existing {"ev":"meters"} line gains an optional "dr":{"<fx id>":[n, v...]} for each such device whose
+  scene entry has an id, sent only when the device finished n new report windows since the last line (n at most 16): comp
+  [reduction dB, input peak] per 1024 frames, limit [i, o, g] per 1024, gate [lv dB, g, open] per 512, ott/mband [g1 g2 g3 mean gain
+  dB, lv1 lv2 lv3 band peaks] per 2048 (the web worklets' own messages). Processor::drRead (core/device.h), read at the meter
+  hand-over (no lock, no allocation); ids from BusNode::slotIds copied at load (Eng::drIds). Live only, exports never report.
+  'caps' answers "devGr":true. Page block 'task PW 3' (pwgIn: each report into the device's own port.onmessage while the web engine
+  rests; pwcWhy's 'display' no longer counts these five). Check: tools/native-lab/pw_devgr_check.py (in ci_local).
 - NP 21 (5 Dec, alengine 0.69): the read-outs of user devices ("xu"), script devices ("xs") and script instruments ("xsi") reach
   the page. No message changed; one NEW event (added to the shell's EVENTS): {"ev":"xsg","d":"<sid>","gr","nan","trips","muted",
   "held","off","cpu","voices"[,"sr","w":[512 frames, mid]]}, at most 10 a second when something is to say (a script always: its

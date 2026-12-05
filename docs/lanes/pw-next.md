@@ -1,6 +1,6 @@
 # Lane PW (task PW): the web engine rests while 421Brain plays - cheat sheet, at most 40 lines
 Prefix pw/PW_HOOKS (PW, PWL taken: state is PWR, PWLV). Scripts tools/perf/pw/pwN.py + pwN_block.js (block after 'window.nbToggle=nbToggle;'),
-tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.md (task PX) not on main yet (5 Dec 15:00).
+tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.md (PX) has PW lines.
 ## PW 1 inventory (5 Dec): what of the web engine works while 421Brain plays, and why
 1. AudioContext runs: the transport clock (play.t0, curDisp, clockTick) is ctx.currentTime; the click and count-in (clickOut ->
    destination) exist only there (not in 421Brain). Suspending needs 421Brain's position as the clock first.
@@ -13,7 +13,6 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
 7. Timers while playing: tick 25 ms + worker 20 ms, ngcSweep 500, underrun 1000, DBUF 500, nbTick 30, nbKnobs 25, nbSend idle 1000, LTP 500.
 8. Displays that still read web nodes: Compressor/Limiter gain reduction (.reduction), OTT/multiband bars (ingComp, ingOTT, 43608),
    an EQ's per-track spectrum. That is why PW 1 keeps the selected track (+ what flows into it, + sidechain keys) in the web engine.
-9. Meters: one batched 'meters' line (nbMIn, NBM); NB scopes v0.701 adds 'ts' per-track samples. Report says 9 lines/s: check rate.
 ## Done
 - PW 1 v0.702: pwNeed/pwWeb hook in schedule(), bgfTick renders nothing while on, PW_HOOKS.levels (one shared Float32Array per
   meter line, for lane PM), PW_HOOKS.stat/pwStat. UI.pwRest=false = old behaviour. taskPW_1 12/12.
@@ -29,9 +28,13 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
 - PW 4b v0.735: paApply wrapper (state PWAU): engine lanes (per-id nbAutoList) -> pwauPaint (changed controls only), no changed();
   sgSoon only for pwNeed's path while not resting; flush changed(false) via paTick wrapper on stop/off. nbVals masked on PW 4a's
   unsignalled check (PWAU.mask). ~150 -> ~27 ms/s. Remaining 1 params/s = NB's idle resync. taskPW_4b 12/12.
+- PW 3 v0.744 (alengine 0.70): meter line "dr" {fxid:[n,v..]} for comp/limit/gate/ott/mband (Processor::drRead), page pwgIn feeds each
+  device's port.onmessage n times while PWZ.on; pwgFed(f) lifts pwcWhy's 'display' for them when caps devGr (state PWG). taskPW_3 14/14,
+  native pw_devgr_check 18/18. Shown displays: live processors 10 -> 0. Needs the native build (requested).
 ## Next
 - PW 2b: worklets not even BUILT for resting tracks (syncGraph is lane K's: hook PW_HOOKS.graph, not a rewrite); rebuild on
   421Brain off or when selected. Lower value now that they sleep; do after 2c.
-- PW 3 (next): GR per device and the EQ spectrum from 421Brain (native: a new 'gr' part in the meter line, noted in
-  docs/native-mac-build.md), then pwcWhy's 'display' and PW 1's selected-path exception go. Later: a click in 421Brain.
-- The engine's shown name is 421Thalamus (the user, 5 Dec 2026, 21:44; earlier 421Brain): scheduled-task prompts that say 421Brain mean the same engine; new visible text says 421Thalamus; code names stay.
+- PW 3b (next): Ducker (dev_nb.h Duck: key level + gain ring, page H.k/H.g) and the EQ's spectrum (needs per-track samples:
+  'ts' is 256 frames only) via drRead / a tapped block; then pwcWhy's 'display' and PW 1's selected-path exception go.
+  Later: a click in 421Thalamus. Native edits: tools/perf/pw/pw3_native.py pattern (anchors, re-runnable).
+- Engine shown as 421Thalamus (5 Dec 21:44); code names stay.

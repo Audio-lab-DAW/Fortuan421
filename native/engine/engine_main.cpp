@@ -87,6 +87,11 @@
 // alengine 0.31 (task NB run 34): the Pro EQ on lane L's SND-4 matched filters and true Butterworth cuts (dev_eq.h, written fresh).
 // alengine 0.29 (task NB, Next 2): the playback thread joins the device's audio workgroup while it plays (macOS: real-time policy
 // and os_workgroup of kAudioDevicePropertyIOThreadOSWorkgroup); status twoBuf.workgroup {joined,device,realtime,joins,leaves,rejoins,fails,why}.
+// alengine 0.70 (task PW 3, the web engine rests while 421Brain plays): the meter line also carries "dr":{"<fx id>":[n, v...], ...}
+//   for the Compressor, Limiter, Gate, OTT and Multiband of every track whose page entry has an id: what each device's web worklet
+//   would have posted for its display (comp: reduction dB, input peak; limit: i, o, g; gate: lv, g, open; ott/mband: g1..g3 mean
+//   gain dB, lv1..lv3 band peaks), only when the device finished a new window since the last line (n: how many windows, at most 16).
+//   Live path only (an export never reports). 'caps' also answers "devGr":true. No message changed.
 // alengine 0.69 (task NP 21, the read-outs of user and script devices in 421Brain): a user device ("xu"), script device ("xs")
 //   or script instrument ("xsi") whose page entry carries "sid" (its id; "tp" 1 / "_tp" 1 while the page draws its display) sends
 //   new event lines {"ev":"xsg","d":"<sid>","gr","nan","trips","muted","held","off","cpu","voices"[,"sr","w":[512 frames]]} at most
@@ -510,6 +515,12 @@ struct Eng {
     struct ScSlot { float L[BusNode::SCN], R[BusNode::SCN]; float pk; uint8_t ok; };
     ScSlot sc[MTN]; std::atomic<uint32_t> scPub{0}; uint32_t scSeen = 0; std::atomic<bool> scWanted{true};
     std::atomic<uint64_t> mtMsgs{0}, mtUsSum{0}, mtUsMax{0}, mtPubNs{0}, mtPubs{0};
+    // task PW 3 (alengine 0.70): at each hand-over the device's thread copies each chain slot's display report (Processor::drRead)
+    // here (no lock, no allocation); the meter thread sends the new ones as "dr" under the page's fx ids (drIds, made at load)
+    struct DrSlot { uint32_t seq; uint16_t node, slot; uint8_t n; float v[8]; };
+    static constexpr int DRN = 256;
+    DrSlot dr[DRN]; std::atomic<uint32_t> drN{0}; std::atomic<uint64_t> drSent{0};
+    std::vector<std::vector<std::string>> drIds;   // under mtIdM: node -> chain slot -> the page's fx id ('' = none)
     // task NB H26, two buffers (the user's yes, 1 Dec 13:00): a LIVE PATH on the device's thread at the device's small buffer
     // (tracks armed, monitored or played, and what they feed) and a PLAYBACK PATH, everything else, rendered ahead on its own
     // thread (tbThread) into a queue of tbD quanta. tbState: 0 off (one path, as before), 1 idle (the device's thread owns
@@ -834,6 +845,14 @@ static void renderProject(float* L, float* R, int frames) {
                 nd.mtPkL = nd.mtPkR = 0; nd.mtSsL = nd.mtSsR = nd.mtSlr = 0; nd.mtN = 0;
             }
             E.mtNodes.store((uint32_t)n, std::memory_order_relaxed);
+            {   // task PW 3: the devices' display reports (read-only calls, a few per track)
+                uint32_t dn = 0;
+                for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.chain) continue;
+                    for (size_t k = 0; k < nd.chain->size() && k < 65535 && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = nd.chain->slot(k); if (!s.on) continue;
+                        Eng::DrSlot& d = E.dr[dn]; uint32_t sq = 0; const int m = s.dev->proc().drRead(d.v, sq);
+                        if (m <= 0) continue; d.n = (uint8_t)std::min(m, 8); d.seq = sq; d.node = (uint16_t)i; d.slot = (uint16_t)k; dn++; } }
+                E.drN.store(dn, std::memory_order_relaxed);
+            }
             if (tk % 3 == 0 && E.scWanted.load(std::memory_order_relaxed)) E.scPub.store(tk, std::memory_order_release);   // task NB scopes
             E.mtPubGen.store(E.gen, std::memory_order_release);
             E.mtPubNs += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); E.mtPubs++;
@@ -1047,6 +1066,7 @@ static void meterLoop() {
     auto idT = std::chrono::steady_clock::now(); auto next = std::chrono::steady_clock::now();
     std::vector<int16_t> pcm; std::string line; line.reserve(16384);
     TapRead taps;   // task NB FX run 47
+    std::vector<std::vector<std::string>> drIdsL; uint64_t drGen = UINT64_MAX; std::map<uint32_t, uint32_t> drSeen;   // task PW 3
     auto f4 = [](double v) { char b[24]; if (!(v > 1e-7)) return std::string("0"); snprintf(b, sizeof b, "%.4g", v); return std::string(b); };
     while (E.mtRun.load()) {
         next += std::chrono::microseconds(16667);
@@ -1109,6 +1129,19 @@ static void meterLoop() {
         if (!ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
         if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
         line += taps.line(rate);   // task NB FX run 47: the analysis devices
+        if (pg == gen) {   // task PW 3 (alengine 0.70): the devices' display reports that are new since the last line
+            if (drGen != gen) { std::lock_guard<std::mutex> l(E.mtIdM); drIdsL = E.drIds; drGen = gen; drSeen.clear(); }
+            std::string dr; const uint32_t dn = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
+            for (uint32_t j = 0; j < dn; j++) { const Eng::DrSlot& d = E.dr[j];
+                if (d.node >= drIdsL.size() || d.slot >= drIdsL[d.node].size()) continue; const std::string& id = drIdsL[d.node][d.slot];
+                if (id.empty() || !al::npsg::idOk(id)) continue;
+                const uint32_t key = (uint32_t)d.node << 16 | d.slot; auto it = drSeen.find(key);
+                const uint32_t was = it == drSeen.end() ? d.seq - 1 : it->second, dd = d.seq - was; if (!dd) continue; drSeen[key] = d.seq;
+                dr += (dr.empty() ? "" : ",") + std::string("\"") + id + "\":[" + std::to_string(std::min<uint32_t>(dd, 16));
+                for (int q = 0; q < d.n; q++) { char b[24]; snprintf(b, sizeof b, ",%.4g", std::isfinite(d.v[q]) ? (double)d.v[q] : 0.0); dr += b; }
+                dr += "]"; }
+            if (!dr.empty()) { line += ",\"dr\":{" + dr + "}"; E.drSent++; }
+        }
         // ==== task MD native: the headroom guard (H35) ====
         { static uint64_t hgSeen = 0; const md::HgOut& ho = md::hgOut(); const uint64_t lv = ho.live.load();
           if (lv != hgSeen) { hgSeen = lv; line += ",\"mdhg\":[" + jnum(std::round(ho.t.load() * 1000) / 1000) + "," + jnum(std::round(ho.g.load() * 1000) / 1000) + "," + std::to_string(ho.id.load()) + "]"; } }
@@ -1484,7 +1517,8 @@ static std::string loadProject(const std::string& path) {
     { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear(); }   // the new project has every value already
     {   // task NB, meters: which node is which slot in this project
         std::string ids = "["; for (size_t i = 0; i < E.graph->nodes.size() && i < (size_t)Eng::MTN; i++) ids += (i ? "," : "") + jstr(E.graph->nodes[i].id);
-        std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = ids + "]"; E.mtGen = E.gen;
+        std::vector<std::vector<std::string>> di; for (size_t i = 0; i < E.graph->nodes.size() && i < (size_t)Eng::MTN; i++) di.push_back(E.graph->nodes[i].slotIds);   // task PW 3
+        std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = ids + "]"; E.mtGen = E.gen; E.drIds.swap(di);
     }
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
@@ -2185,7 +2219,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.69\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.70\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2320,7 +2354,7 @@ static int run() {
         }   // task NB, automation in the engine
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true}");
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true}");   // task PW 3: devGr
         else if (c == "listen") {   // task NP 15b (alengine 0.62): the listening stage on what the project plays
             const int md = al::np::listenMode(m.has("mode") ? m.str("mode") : std::string("stereo")); const double bal = m.num("bal", 0); double npCe = NAN;
             if (md < 0) say(re + "\"ok\":false,\"error\":\"mode is stereo, mono, side, sub or small\"}");

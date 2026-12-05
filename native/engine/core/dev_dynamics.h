@@ -97,9 +97,11 @@ struct Lim : Processor {
             nn++;
         }
         c += n;
-        if (c >= 1024) { c = 0; lastIn = ip; lastOut = op; lastGain = mn; ip = op = 0; mn = 1; }
+        if (c >= 1024) { c = 0; lastIn = ip; lastOut = op; lastGain = mn; ip = op = 0; mn = 1; drSeq++; }
     }
     double lastIn = 0, lastOut = 0, lastGain = 1;
+    uint32_t drSeq = 0;   // task PW 3: Lim: the worklet's {i,o,g} every 1024 frames
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)lastIn; o[1] = (float)lastOut; o[2] = (float)lastGain; return 3; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"i", lastIn}, {"o", lastOut}, {"g", lastGain}}; }
     void flushTiny() override {
         for (auto& hh : h) for (double& v : hh) z(v);
@@ -157,9 +159,11 @@ struct Gate : Processor {
             if (open) mo = 1;
         }
         c += n;
-        if (c >= 512) { c = 0; lastLv = ml; lastG = mg; lastOpen = mo; mg = 1; ml = -120; mo = 0; }
+        if (c >= 512) { c = 0; lastLv = ml; lastG = mg; lastOpen = mo; mg = 1; ml = -120; mo = 0; drSeq++; }
     }
     double lastLv = -120, lastG = 1, lastOpen = 0;
+    uint32_t drSeq = 0;   // task PW 3: Gate: the worklet's {lv,g,open} every 512 frames
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)lastLv; o[1] = (float)lastG; o[2] = (float)lastOpen; return 3; }
     bool runsOnSilence() const override { return keyL != nullptr; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"lv", lastLv}, {"g", lastG}, {"open", lastOpen}}; }
     void flushTiny() override { z(lv); z(g); z(hold); z(hp[0]); z(hp[1]); z(lp[0]); z(lp[1]); z(c); z(mg); z(ml); z(mo); }

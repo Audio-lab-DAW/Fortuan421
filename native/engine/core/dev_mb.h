@@ -170,8 +170,10 @@ struct Dyn : Processor {
             oL[i] = (float)((dL + X * (wl - dL)) * O); oR[i] = (float)((dR + X * (wr - dR)) * O);
         }
         cnt += n;
-        if (cnt >= 2048) { for (int b = 0; b < 3; b++) { mG[b] = sumG[b] / cnt; mL[b] = pk[b]; sumG[b] = 0; pk[b] = 0; } cnt = 0; }
+        if (cnt >= 2048) { for (int b = 0; b < 3; b++) { mG[b] = sumG[b] / cnt; mL[b] = pk[b]; sumG[b] = 0; pk[b] = 0; } cnt = 0; drSeq++; }
     }
+    uint32_t drSeq = 0;   // task PW 3: OTT / Multiband: the worklet's report {g:[3] mean gain dB, lv:[3] band peaks}, every 2048 frames here
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; for (int b = 0; b < 3; b++) { o[b] = (float)mG[b]; o[3 + b] = (float)mL[b]; } return 6; }
     void flushTiny() override { for (int b = 0; b < 3; b++) { z(env[b]); z(y[b]); } }
     std::vector<std::pair<std::string, double>> meters() const override {
         return {{"g1", mG[0]}, {"g2", mG[1]}, {"g3", mG[2]}, {"lv1", mL[0]}, {"lv2", mL[1]}, {"lv3", mL[2]}, {"latency", (double)dl}};

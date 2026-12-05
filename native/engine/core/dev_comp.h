@@ -45,7 +45,13 @@ struct Comp : Processor {
         monoOut = false;
         // GainNode: exactly 1 copies, anything else multiplies (gainFixed: 0 writes silence)
         if (makeup != 1.f) { gainFixed(makeup, oL, oL, n); gainFixed(makeup, oR, oR, n); }
+        {   // task PW 3: the input's peak per 1024 frames for the page's display (its analyser's live point); the sound is untouched
+            float m = drPk; for (int i = 0; i < n; i++) { const float a = std::fabs(L[i]), b = (monoIn || !R) ? a : std::fabs(R[i]); if (a > m) m = a; if (b > m) m = b; }
+            drPk = m; drC += n; if (drC >= 1024) { drC = 0; drLast = drPk; drPk = 0; drSeq++; }
+        }
     }
+    float drPk = 0, drLast = 0; int drC = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)k.reduction(); o[1] = drLast; return 2; }
     bool runsOnSilence() const override { return keyL != nullptr; }   // a key reads on while this track is silent
     void flushTiny() override {}
     std::vector<std::pair<std::string, double>> meters() const override {
