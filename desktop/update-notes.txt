@@ -36,3 +36,4 @@ v0.722: at rest (nothing playing, nobody touching it) the app no longer runs its
 v0.723: the mixer's cables sit on their own layer, so their moving dots no longer make the mixer under them draw again (task PX 2b).
 v0.724: task QA 15: no 'worklet failed' warning when an audio engine closes while its sounds load (fast buffer switches)
 v0.725: smoother arrangement while playing: the track header column is placed without looking its parts up and rewriting unchanged styles every frame (task PA 3).
+v0.727: DAWproject export and import keep track modulators (LFO, Envelope, Sidechain, Steps) for Fortuan 4:2:1.

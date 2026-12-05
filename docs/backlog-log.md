@@ -12064,3 +12064,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - Not logged: buttons that click directly without runCommand (only the one door and keys are seen).
 - Test: 1. Open the Workshop (logo menu) and look at the strip at the bottom. 2. Press a shortcut such as Shift+L: its id appears. 3. Type transport.metronome in the box and press Enter: it runs and is listed. 4. Type nonsense: it says no such command. 5. Click Clear.
 - Summary line: task XT-DL10 v0.726: Workshop command console (log of commands that ran, run by id); Make tab mount bug fixed; taskXT_DL10 17/17.
+
+## 5 December 2026, v0.727: task FT-F32i (lane I2): modulators in DAWproject export and import
+- Built: DAWproject export no longer drops a track's modulators (LFO, Envelope, Sidechain, Steps, particles). DAWproject 1.0 has no place for them, so other apps play those controls at their set value; for Fortuan every modulator, its settings, on/off and targets (device knobs, volume, instrument knobs, macro controls) go into fortuan/mods.json, and a Sidechain keeps its source track. Opening the file in Fortuan 4:2:1 puts them back on the new tracks; targets not in the file are counted in the report. The open song is never changed.
+- Code: block '(task FT-F32i, lane I2)' after F32h's hook line, `FTF32I`, `ftF32i*`; no hook lines (wraps ftF32Build, FT32B.ext after F32h's so macro targets resolve, both reports); FT_HOOKS.dawproject.mods. Script tools/feature-lab/ft2/ftF32i.py; test tools/ui-tests/taskFT_F32i.py 17/17 (XSD validates); taskFT_F32a 34/34, F32b 31/31, F32h 17/17; lint clean, smoke none+keyboard clean.
+- Test:
+  1. On a track add an LFO and aim it at a Compressor's Threshold; on another track add a Sidechain that follows the first track.
+  2. Mod+K, "Export as DAWproject": the dialog says 2 modulators are kept for Fortuan 4:2:1 with their targets.
+  3. Mod+K, "Open a DAWproject" on that file: the new tab has both modulators, the LFO moves Threshold, the Sidechain follows the right track.
+  4. Save it as .421 and reopen: the modulators are still there.
+- NB needs: nothing (song data; 421Brain runs modulators as before).
+- Summary: task FT-F32i (lane I2) released v0.727 (modulators survive DAWproject export and import in Fortuan; DAWproject has no modulators, so other apps play the set values); lane I's list used up, still waiting on the scheduling chat for new cards.
