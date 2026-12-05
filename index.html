@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.745',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.746',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -28595,6 +28595,21 @@ const ST9={last:null,
   st.addEventListener('mouseleave',()=>ST9.show(null));
   st.addEventListener('focusin',e=>{const t=e.target;ST9.show(t);if(t&&t.matches&&t.matches('input,select,button,textarea')&&!t.getAttribute('aria-describedby'))t.setAttribute('aria-describedby','st9Help')})}};
 const ST_HOOKS={helpFor:el=>{try{return ST9.helpFor(el)}catch(e){return null}}};
+/* task QA 19 (lane A, in lane B's help lines; owners: B for st15cap/st16rt/st18k, G for the glass switches, O for uvAGo, J for the Dual buffer switch):
+   help lines for Settings controls added after ST-S9, so the help line and Tab read them too (tools/ui-tests/taskST_S9.py) */
+try{const lt=el=>{const l=el.closest('label,.cprow');return l?l.textContent.replace(/\s+/g,' ').trim():''};
+ const CAPH={capGap:'Capture keeps what you played as one phrase until you stop playing for this long.',capMax:'How far back Capture looks for what you played.',
+  capQ:'Moves the captured notes onto the grid, or keeps your own timing.',capPlace:'Where the captured clip goes: where you played it in the song, or at the playhead.',
+  buf:'How much of the recent sound Capture keeps ready to take.'};
+ Object.assign(ST9C,{
+  gvGo:'Scrolls and zooms the open song for about 10 seconds, then shows the frame times, the frames per second and how far the glass fell behind. For developers.',
+  uvAGo:'Drags an automation point for about 4 seconds, then shows how long each frame took to draw. For developers.',
+  lfDualChk:'A second, small buffer for the notes you play, so they sound sooner while the song keeps the steadier Song buffer.',
+  '[data-gv]':el=>{const t=lt(el);return t?t+': a switch for the measurement above. Untick it to measure the old way.':''},
+  '[data-st16rt]':el=>{const p=lt(el).split('·').map(x=>x.trim());return p[0]?p[0]+(p[1]?': '+p[1].replace(/\.$/,'')+'.':'.')+' Untick to turn this shortcut off.':''},
+  '[data-st18k]':el=>{const t=lt(el).replace(/\s*\(\d+ settings?\)$/,'');return t?'Ticked: the '+t+' settings go into the file you export, and are taken over from a file you import.':''},
+  '[data-st15cap]':el=>CAPH[el.dataset.st15cap]||''})}catch(e){console.error('Fortuan 4:2:1 help lines (QA 19)',e)}
+/* end of task QA 19 help lines */
 try{ST9.fill()}catch(e){console.warn('settings help line (ST-S9)',e)}
 {const _o9=openSettings;openSettings=function(){const x=_o9.apply(this,arguments);try{ST9.fill();ST9.build();ST9.last=undefined;ST9.show(null)}catch(e){console.warn('settings help line (ST-S9)',e)}return x}}
 /* ==LM4a-js== */
@@ -35501,8 +35516,7 @@ const QA18_ROWS=[
  {id:'pfPngNext',l:'Also save the picture next to the song as a .png file',pg:'files',b:'Autosave',sc:'app',k:'UI.pfPngNext',c:'#pfPngNext',t:'check',d:false,h:'Writes the song\'s picture as a .png beside the song file.',w:'png picture next to song'},
  {id:'pfUndoKeep',l:'Undo steps kept in the file',pg:'files',b:'Autosave',sc:'app',k:'UI.pfUndoKeep',c:'#pfUndoKeep',t:'select',d:'40',h:'How many undo steps the song file keeps.',w:'undo steps history file'},
  {id:'clockFmt',l:'Time clock shows',pg:'nav',b:'Clock',sc:'app',k:'UI.clkF',c:'#st17Clk',t:'select',d:'hms',h:'How the time clock in the transport bar is written.',w:'clock time format timecode minutes seconds'},
- {id:'arrSnap',l:'Arrangement snap',pg:'editing',b:'Snap',sc:'app',k:'UI.arSnap',c:'#st17Snap',t:'select',d:'auto',h:'The grid that clips, loop edges and the playhead lock to in the arrangement.',w:'snap grid arrangement bar beat quantize'},
- {id:'playBufSw',l:'Dual buffer',pg:'audio',b:'Audio driver',sc:'app',k:'UI.ltPlayBuf',c:'#lfDualChk',t:'check',same:'playBuf',w:'dual buffer live buffer'}];
+ {id:'arrSnap',l:'Arrangement snap',pg:'editing',b:'Snap',sc:'app',k:'UI.arSnap',c:'#st17Snap',t:'select',d:'auto',h:'The grid that clips, loop edges and the playhead lock to in the arrangement.',w:'snap grid arrangement bar beat quantize'}];/* task QA 19: no row for the Dual buffer switch: it writes the Live buffer row's key (playBuf), and ST-S10 keeps one row per key */
 try{for(const r of QA18_ROWS)if(!STX.has(r.id)){STT.push(r);STX.set(r.id,r)}
  if(typeof XT_SET_NS==='object'&&XT_SET_NS)Object.assign(XT_SET_NS,{metroOn:'recording.metronomeOn',countIn:'recording.countIn',countBars:'metronome.countInBars',clickPlay:'recording.clickPlay',clickRec:'recording.clickRec',clickCount:'recording.clickCount',
   pfBakApp:'project.backupsInApp',pfHist:'project.saveHistory',pfSamples:'project.samples',pfPics:'project.pictures',pfFicon:'project.finderIcon',pfPngNext:'project.pngNext',pfUndoKeep:'project.undoKept',clockFmt:'navigation.clockFormat',arrSnap:'editing.arrangementSnap'});

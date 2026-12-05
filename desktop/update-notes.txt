@@ -8,3 +8,4 @@ v0.658: the Mastering page's album plays through 421Brain on your chosen output 
 v0.657 live fix: Track controls editor reworked (grid with snapping and make-room, Pan and Volume picture menus, Mute and Solo resizable from the corner, Normal and Compact tabs, tray reorder, colour strip snaps to the sides); undo history shows an icon and the track; Settings link opens Track controls with a glow.
 Clicking automation right next to the playhead adds or grabs a point instead of the playhead (v0.407).
 Dragging or drawing automation points repaints only that lane, not the whole arrangement (v0.406).
+v0.746: task QA 19: Settings help lines for 30 newer controls; one table row per setting (Dual buffer switch)

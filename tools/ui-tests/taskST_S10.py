@@ -40,11 +40,15 @@ with sync_playwright() as p:
         st=J(pg,"{o:UI.recOff,k:UI.keepAwake,h:UI.headroom,hq:!!UI.hq,ro:document.getElementById('recOff').value,ka:document.getElementById('kaChk').checked,hd:document.getElementById('hdSel').value}")
         ck(f'{L}: an older profile still loads (offset, keep awake, headroom shown on Audio)',st=={'o':7,'k':True,'h':-3,'hq':False,'ro':'7','ka':True,'hd':'-3'},st)
         R(pg,"ST5.show('audio')");pg.wait_for_timeout(300)
-        need=['#outSel','#bufSel','#hqChk','#srSel','#rqSel','#hdSel','#recOff','#kaChk','#findDev']
-        ck(f'{L}: Audio shows device, buffer, larger buffer, rate, blocks, headroom, offset, keep awake on the page',all(vis(pg,s) for s in need),[s for s in need if not vis(pg,s)])
+        # task QA 19: the buffer-rows live fix (lfBufUi, lanes B and J) shows the larger (browser) buffer only with "Browser default" (bufSel 0), where it changes anything
+        need=['#outSel','#bufSel','#srSel','#rqSel','#hdSel','#recOff','#kaChk','#findDev']
+        ck(f'{L}: Audio shows device, buffer, rate, blocks, headroom, offset, keep awake on the page',all(vis(pg,s) for s in need),[s for s in need if not vis(pg,s)])
+        hq=pg.evaluate("()=>{const l=document.getElementById('hqChk').closest('label');return {sel:document.getElementById('bufSel').value,shown:!l.hidden&&!!l.closest('#set')}}")
+        ck(f'{L}: the larger playback buffer is on Audio and shows only with Browser default',hq['shown']==(hq['sel']=='0') and R(pg,"!!document.getElementById('hqChk').closest('#setBody>section[data-page=\"audio\"]')"),hq)
         ck(f'{L}: the Control Panel pop-up and its button are gone from Settings',not vis(pg,'#cpBtn') and R(pg,"!document.querySelector('#set #cp')"))
+        # task QA 19: Safe volume is task ST-S13's card; the Dual Path Latency card (lane K) is hidden since the live fix moved its switch into Audio driver
         cards=J(pg,"[...document.querySelectorAll('#setBody>section[data-page=\"audio\"] .sbox>h4')].map(h=>h.childNodes[0].textContent.trim())")
-        ck(f'{L}: the cards are Audio driver, Running now, Advanced, Test tone (after Devices from v0.315)',[x for x in cards if x not in('Devices','Signal path')][:4]==['Audio driver','Running now','Advanced','Test tone'],cards)
+        ck(f'{L}: the cards are Audio driver, Running now, Advanced, Test tone (after Devices from v0.315)',[x for x in cards if x not in('Devices','Signal path','Safe volume','Dual Path Latency')][:4]==['Audio driver','Running now','Advanced','Test tone'],cards)
         pg.wait_for_timeout(700)
         rn=J(pg,"['st10Sr','st10Buf','st10Lat','st10Dev','st10Drop'].map(i=>document.getElementById(i).textContent)")
         ck(f'{L}: Running now shows rate, buffer, latency, device and dropouts',('kHz' in rn[0]) and ('samples' in rn[1] or 'not reported' in rn[1]) and rn[3] and rn[4]!='–',rn)
@@ -72,7 +76,8 @@ with sync_playwright() as p:
         # help line, search
         pg.hover('#srSel');h=pg.evaluate("()=>document.getElementById('st9Help').textContent")
         ck(f'{L}: the help line says a change stays and Undo goes back',"Undo" in h,h)
-        for q,want in (('lock to dac rate','Sample rate'),('steadier playback','Larger playback buffer'),('control panel','Buffer size'),('play through','Output device'),('speed and delay recording latency','Recording latency offset')):
+        # task QA 19: the buffer-rows live fix names the rows Song buffer (was Buffer size) and Bigger browser buffer (was Larger playback buffer)
+        for q,want in (('lock to dac rate','Sample rate'),('steadier playback','Bigger browser buffer'),('control panel','Song buffer'),('play through','Output device'),('speed and delay recording latency','Recording latency offset')):
             r=search(pg,q);ck(f'{L}: search "{q}" finds {want}',any(want in x for x in r),r)
         ck(f'{L}: search shows no DAC-page copies any more',not any('(DAC page' in x for x in search(pg,'buffer')+search(pg,'sample rate')))
         R(pg,"closeSet();0");pg.wait_for_timeout(200)

@@ -57,7 +57,8 @@ with sync_playwright() as p:
         R(pg,"ST5.show('files')");pg.wait_for_timeout(300)
         pg.hover('#st8Lufs');h=HL(pg);ck(f'{L}: a song setting says it is kept with this song',h['on'] and 'Kept with this song' in h['t'],h)
         pg.locator('#set .setw').screenshot(path=f'{OUT}/s9_project_lufs_{L}.png')
-        pg.hover('#pfSaveAs');h=HL(pg);ck(f'{L}: a button gets its line too',h['on'] and 'new .audiolab file' in h['t'],h)
+        # task QA 19: songs are .421 files since the project file v2 (H37); the Save as line says so
+        pg.hover('#pfSaveAs');h=HL(pg);ck(f'{L}: a button gets its line too',h['on'] and 'new .421 file' in h['t'],h)
         pg.hover('#setNav [data-tab="dac"]');h=HL(pg);ck(f'{L}: the sidebar pages speak too',h['on'] and len(h['t'])>5,h)
         pg.mouse.move(5,5);pg.wait_for_timeout(100);h=HL(pg);ck(f'{L}: leaving the window brings back the idle line',not h['on'] and 'Point at a setting' in h['t'],h)
         # keyboard
@@ -71,7 +72,8 @@ with sync_playwright() as p:
         r=pg.evaluate("q=>{const e=document.getElementById('setQ');e.focus();e.value=q;e.dispatchEvent(new Event('input'));return[...document.querySelectorAll('#setQR button')].map(b=>b.querySelector('b').textContent)}",'first note is not cut off')
         ck(f'{L}: search finds a setting by its new help line',any('awake' in x.lower() for x in r),r)
         pg.evaluate("()=>{const e=document.getElementById('setQ');e.value='';e.dispatchEvent(new Event('input'))}")
-        x=J(pg,"ST_HOOKS.helpFor(document.getElementById('bufSel'))");ck(f'{L}: ST_HOOKS.helpFor gives label, text, default and scope',x and x['label']=='Buffer size' and x['text'] and x['scope'],x)
+        # task QA 19: the buffer-rows live fix (lfBufUi) names the row Song buffer (was Buffer size)
+        x=J(pg,"ST_HOOKS.helpFor(document.getElementById('bufSel'))");ck(f'{L}: ST_HOOKS.helpFor gives label, text, default and scope',x and x['label']=='Song buffer' and x['text'] and x['scope'],x)
         R(pg,"closeSet();0");pg.wait_for_timeout(200)
         ck(f'{L}: no console errors',not errs,errs)
         c.close()

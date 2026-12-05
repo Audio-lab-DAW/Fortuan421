@@ -39,7 +39,8 @@ STRUCT=r"""()=>{const o={};for(const sec of document.querySelectorAll('#setBody 
   const at=[...n.attributes].filter(x=>!/^(data-stid|data-stsc|style|value|data-tip|title)$/.test(x.name)&&!/^aria-valuenow/.test(x.name)).map(x=>x.name+'='+(x.name==='class'?x.value.split(' ').filter(c=>!/^(on|sflash|hot|act)$/.test(c)).sort().join('.'):x.value.replace(/[\d.]+/g,'#'))).sort().join(' ');a.push('<'+n.tagName+' '+at);for(const ch of n.childNodes)walk(ch)};
  walk(sec);o[sec.dataset.page]=a}return o}"""
 EXCL={'ttFn','scQ','phCC','pmEdge','pmAnim','setRefr','fxRefr','st7BkSel'}  # st7BkSel (v0.262): picks which backup to restore, not a setting
-EXCL|={'lfOn','st18File'}  # task QA 18: lfOn (Load from folder) is kept by the desktop shell (D.set), not in UI; st18File picks a settings file to import, not a setting
+EXCL|={'lfOn','st18File'}
+EXCL|={'lfDualChk'}  # task QA 19: the Dual buffer switch (live fix lfBufUi) writes the Live buffer row's key UI.ltPlayBuf (row playBuf); one row per key (task ST-S10)  # task QA 18: lfOn (Load from folder) is kept by the desktop shell (D.set), not in UI; st18File picks a settings file to import, not a setting
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     for lite in (False,True):
