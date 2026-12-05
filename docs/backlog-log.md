@@ -11711,3 +11711,10 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 3. With the full Assistant connected, ask "write a script device that soft clips" : the Script text comes up in Make; press Test run.
 4. Ask it to "make the drive default 9 dB": the box changes in that one place.
 - Summary: task XT-EX8 released v0.698 (Assistant tools make_theme, make_device, edit_device fill the Make tab only, nothing added without a click; offline colour-word themes); next EX9 (import card), EX10, then DL9 to DL15.
+
+## 5 December 2026, task UP piano roll and takes (lane U, polish pass round 2, area 5), v0.699
+- Looked at the piano roll (melodic and drums), Sing to notes, the clip launcher, take lanes and the spectral editor at 2194x1139 at 1.75x, dark and Light.
+- Fixed: the piano roll's lane picker ("Velocity") sat on the velocity lane's right end and hid the tops of the last bars (loud notes could not be grabbed there); it now sits in the piano roll's tool bar after Feel (a marked wrap of prLanePos, lane A's code untouched). Light: take and automation lane header names were #c9ccd4 on their darkened row (3.5:1), now white; the header's lanes button when on ("5" takes) was light yellow on cream (1.3:1), now a dark chip like the other header buttons.
+- Block #upCss13 (tools/feature-lab/up/up13_block.js). Test taskUP_13.py all ok (fails 6 on v0.696), taskUP_5 all ok, lint clean, smoke none+keyboard.
+- Test: 1. Open a MIDI clip: the "Velocity" picker is in the tool bar next to Sing, and every velocity bar can be dragged. 2. Switch to a Light theme, record a loop take: the Take 1..n lane names read clearly. 3. The track's lanes button (with the take count) is a dark chip with yellow text in Light.
+- Summary line: task UP 13 v0.699: round 2 area 5 (piano roll, takes): lane picker no longer covers velocity bars, Light take lane names and lanes button readable. Next: round 2 area 6.

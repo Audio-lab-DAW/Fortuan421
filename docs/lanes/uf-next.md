@@ -10,14 +10,10 @@ Areas: 1 transport+top bar, Settings mark, Performance; 2 headers/arrangement/cl
 takes, spectral; 6 Settings tabs; 7 About, start screen, update window, notifications, dialogs, menus, palette; 8 mastering, export, racks.
 
 ## Checked
-- 1 v0.634 (UP1): clock sub-line cut by 5 px, dsBeat 4.4:1, bell count 4.0:1, MIXER 3.1:1 in Light, compact tempo cut to "14" at 1280 wide,
-  Performance: Copy report 3.2:1, red numbers 2.3:1 and link 4.2:1 in Light. All CSS in #upCss1. Test taskUP_1.py. No AudioLab text, focus rings ok.
-- 2 v0.638 (UP2): Light clip names 1.3:1 (dsClipName light tint, now upClipInk), empty-lane hint #55555f 2.3:1 in dark (upHint: TH.hint
-  or LOOK.tm.mut), group fold arrow on yellow, cut names get a tooltip. Headers 46 to 160 px ok. up2_edit.py. Test taskUP_2.py.
-- 3 v0.641 (UP3): Master strip 8 px short of the right edge (strips showed past it), instrument names cut mid-letter (flex box: no ellipsis),
-  Sends 4.3:1, fader scale 3.5:1, white names on grey/yellow slots 4.4:1, "10 in" 4.1:1. CSS #upCss3. Test taskUP_3.py. Light: mixer stays dark (left).
-- 4 v0.647 (UP4): all FXDEF effects + all PRESETS instruments swept (ex: sweep script = taskUP_4.py cases). Bass mono cut, blue seg .on 4.2:1
-  (#fxin --blu1 #326cd4), drum pad notes 3.4:1, Sampler Loop 2.8:1, One-shot wrapped. CSS #upCss4. Devices stay dark in Light (fine).
+- 1 v0.634 (UP1): clock sub-line cut by 5 px, dsBeat 4.4:1, bell count 4.0:1, MIXER 3.1:1 in Light, compact tempo cut to "14" at 1280 wide,  Performance: Copy report 3.2:1, red numbers 2.3:1 and link 4.2:1 in Light. All CSS in #upCss1. Test taskUP_1.py. No AudioLab text, focus rings ok.
+- 2 v0.638 (UP2): Light clip names 1.3:1 (dsClipName light tint, now upClipInk), empty-lane hint #55555f 2.3:1 in dark (upHint: TH.hint or LOOK.tm.mut), group fold arrow on yellow, cut names get a tooltip. Headers 46 to 160 px ok. up2_edit.py. Test taskUP_2.py.
+- 3 v0.641 (UP3): Master strip 8 px short of the right edge (strips showed past it), instrument names cut mid-letter (flex box: no ellipsis), Sends 4.3:1, fader scale 3.5:1, white names on grey/yellow slots 4.4:1, "10 in" 4.1:1. CSS #upCss3. Test taskUP_3.py. Light: mixer stays dark (left).
+- 4 v0.647 (UP4): all FXDEF effects + all PRESETS instruments swept (ex: sweep script = taskUP_4.py cases). Bass mono cut, blue seg .on 4.2:1 (#fxin --blu1 #326cd4), drum pad notes 3.4:1, Sampler Loop 2.8:1, One-shot wrapped. CSS #upCss4. Devices stay dark in Light (fine).
 - 5 v0.651 (UP5): clip launcher scene names cut (arrow span got flex:1, now 14 px), columns 96 px fixed (now share free width up to 132),
   clip second line cut / 4.3:1 on red. CSS #upCss5 + up5Cols after ftF8Paint (lane I2 code untouched). PR, Sing to notes, spectral clean.
 - 6 v0.659 (UP6): 13 tabs + Assistant settings: navh heads, Project/Export chosen row (dark ink on orange), .seg/.zsseg .on blue deeper,
@@ -31,11 +27,13 @@ takes, spectral; 6 Settings tabs; 7 About, start screen, update window, notifica
 - R2 area 2 v0.686 (UP10): Light header pan/knob read-outs #cfd3db on cream (1.3:1) now follow uvink like the name (#upCss10). Test taskUP_10.py. bHcz 'Controls' fades by proximity (live fix lfCtlFade): by design.
 - R2 area 3 v0.689 (UP11): master .fhrow unstyled until fhOpen (stacked 26 px buttons) now a wrapping 18 px row; .mxlu LUFS/Peak numbers shrank under units (140 px in 124). #upCss11, taskUP_11.py. Cable labels 7.5 px (live fix) left.
 - R2 area 4 v0.696 (UP12): all 90 devices swept; knob names ran together in the 8-col .emk grid (10.5 px, 1 px gap, fixed panel), Growl cols, fader names (.vb width auto +4 px), cut preset names get a tooltip (up12PreTip). #upCss12, taskUP_12.py.
+- R2 area 5 v0.699 (UP13): PR lane picker (#prLane) covered the velocity lane's right end, now in the PR tool bar (wrap of prLanePos); Light: take/automation lane
+  headers (.lhd) 3.5:1 now white, header lanes button .lnb.on 1.3:1 now a dark chip. #upCss13, taskUP_13.py. Launcher, Sing to notes, spectral clean.
 ## Left / for other lanes
 - Light: top bar (#ptabs) stays dark, transport and ruler cream (lane S: --gtr2 not themed).
 - Idle redraws: arrangement fine; rAF loops lfMvTick, s1Loop, loop, frame run at 60 fps while idle (early returns?): check in their areas.
 - Light: bottom strip under the transport and the mixer stay dark (K/S); take lanes a dark band (ltTkDraw, J); spectral map blue/brown on cream (I2).
 - The Assistant panel's glass shows clip names through its text (task AS / GL engine).
 - Export file name default 'Fortuan Pro mix' (not 4:2:1; ':' is not file-safe): ask the user. Lane F: some palette commands put a sentence in their key field (ovKeyTx). Lane A: group lane hint runs across summary bars. Lane E: Auto Filter corner read-out doubled, Limiter ceiling label under its dot.
-## Next: round 2, area 5 (piano roll, Sing to notes, launcher, take lanes, spectral). Check the gate's newest 'task RG' entry for taskUP_* first.
+## Next: round 2, area 6 (Settings, every tab, P1G MIDI controllers, Assistant). Check the gate's newest 'task RG' entry for taskUP_* first.
 - task RN (5 Dec): the product is "Fortuan 4:2:1 Alpha" (one app, 421Brain always on; bundle id com.fortuan.421, productName/files "Fortuan 4-2-1 Alpha", settings '<appData>/Fortuan 4-2-1 Alpha'); the repo will be Audio-lab-DAW/Fortuan421 (fetch with the new name first, see CLAUDE.md). Old Native Test / AudioLab Pro names are superseded.
