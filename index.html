@@ -8210,7 +8210,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.706',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.707',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -23133,6 +23133,8 @@ async function frxVox(P,M){if(P.tracks.some(t=>t.name==='Vocals (original)'))ret
   const t=mkTrack('audio',null,'Vocals (original)','#ffd166');t.vol=.8;t.icon='i:mic-vocal';const rv=P.tracks.find(x=>x.kind==='return'&&/[Rr]everb/.test(x.name));if(rv)t.sends={[rv.id]:.15};
   V.forEach(([b],i)=>{const buf=BUFS.get(ids[i]).buf;t.clips.push(mkClip({start:b,len:buf.duration*P.bpm/60,name:'Vocal '+(b/4+1),buf:ids[i],dur:buf.duration,gain:0,fi:0,fo:.25}))});P.tracks.push(t)}
 async function frxProject(){const M=await wsfSong(),J=await unpackProject(new File([await wsfGet(M.file)],FRX_FILE));try{await frxVox(J.project,M)}catch(e){console.error('AudioLab Fractals vocals',e)}return J}
+/* task QA 13 (lane A, for lane Q): the desktop app ships no test songs (WS-F), so without window.AL_TEST_SONGS it does not ask for them: no 404 in the console at every start; the song is not here, as before */
+{const _wg=wsfGet;wsfGet=function(p){const T=window.AL_TEST_SONGS;if(window.audiolabDesktop&&!(T&&T[p]!=null))return Promise.reject(new Error('the test song file '+p+' is not here'));return _wg.apply(this,arguments)}}
 async function openDemoFractals(){const ex=PJ.list.find(p=>p.file===FRX_FILE&&!p.dirty);if(ex){switchProject(ex.id);toast('The Fractals song is already open.');return}if(pFull())return;
   let J=null;try{J=await frxProject()}catch(e){toast('The Fractals song is a test song and is not part of the app.');return}const id='p'+rid();PJ.list.push({openedAt:Date.now(),id,name:FRX_NAME,S:J.project,view:J.view,file:FRX_FILE,dirty:false});saveProjects();withSplash(()=>{switchProject(id);toast('Opened the Fractals song.')})}
 /* A restored tab counts as changed work when it is marked unsaved (playing a song also marks it: the work timer) and, for the Fractals song,

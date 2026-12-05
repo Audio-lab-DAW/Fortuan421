@@ -6,8 +6,6 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - glass_gs2.py: (QA 5: GV switches off, Settings text; 48 checks, 3 fail: display flats upload 25280 px (limit size/16), rectangle list resent while scrolling and playing, mixer drag flat pyramids rebuilt each frame)
 - taskAO.py: (QA 9: logos follow SM and FB, passes alone but for "restored: the first frame starts after 23.1 ms" (limit 20, one sample, 2 cores); rerun alone)
 - taskFT_F7b.py: (QA 10: no TypeError now; 6 fail) a note played at beat 1.70 (240 bpm) is recorded at beat 3.11 (about 350 ms late), so the take range is wrong and Take 3 is not made; look at the recording compensation (ltRecSec reads CPU.pdc after syncGraph, lane J) against FT-F7b (lane C); also warnings "context is closed" counted as console errors
-- taskIC4_electron.js: FAIL icons.json: the default is dipole-field (J3), the one before was ocean-yellow
-- taskIC6_electron.js: FAIL icon.icns: 128 pt and up are J3 as shipped in v0.270, byte for byte
 - taskIN_E.py: FAIL two calipers with their widths, the boost one above its bell, the cut one below []
 - taskIN_G.py: FAIL the drawn curve (Chromium's knee and ratio) equals Chromium's reduction within 2.29 dB at 3 settings and 
 - taskIN_L.py: FAIL top-bar graph: the band and the cyan short-term line None
@@ -17,7 +15,7 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - taskLT_2.py: FAIL recording Fractals as built (compensation 6.0 ms): notes land -317.38 ms from what was heard (median), wo
 - taskLT_3a_electron.js: FAIL the armed Lead (plant) is played by the worklet {"on":true,"tracks":[{"id":"8971sy33","ready":false,"kind
 - taskLT_4.py: FAIL the Peak: no more dropouts (247 to 412), load 0.601 to 0.601
-- taskLT_3b_electron.js: FAIL Bouncing ball: left to the page, which plays it as before {"pk":0}
+- taskLT_3b_electron.js: FAIL Bouncing ball: left to the page, which plays it as before {"pk":0} (QA 13: it opens Fractals in the desktop app without window.AL_TEST_SONGS, so the song never loads there since WS-F; give it the songs as taskAO_electron does, then read what is left)
 - taskLT_5b.py: FAIL playing with automated tracks rendered ahead: windows 0, errors 0, automated tracks handed over 0
 - taskLT_H14.py: FAIL the two buttons in the Performance panel
 - taskLT_5b2.py: FAIL level per half beat with windows equals live (92 half beats, median 1.14 dB, worst 10.62 dB, gaps [])
