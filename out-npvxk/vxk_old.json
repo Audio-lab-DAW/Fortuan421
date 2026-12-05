@@ -1,1 +1,0 @@
-{"sr": 48000, "quantum": 128, "bpm": 120, "master": 1, "masterFx": [], "frames": 5760000, "nodes": [{"id": "beat", "kind": "midi", "inst": {"preset": "vxkit", "gain": 0.9}, "clips": [], "vol": 1, "pan": 0, "fx": []}], "inputs": {"@master": [{"from": "beat"}]}}

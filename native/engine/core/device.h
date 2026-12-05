@@ -121,6 +121,9 @@ struct Processor {
     // browser's grid (task NB-N3g, dev_shape.h); maxAddedLatency: the most it can be (known before the first call).
     virtual int addedLatency() const { return 0; }
     virtual int maxAddedLatency() const { return 0; }
+    // task NB (NP 19's 'NB needs', 5 Dec): the bus graph counts a source track's devices at maxAddedLatency in its delay
+    // compensation, so it asks them to add exactly that, on the grid too (GridDevice: hold a sub-block from the first call)
+    bool gridHold = false;
     bool monoIn = false, monoOut = false;   // channel count in and out of this call (browser-node devices only)
     // Where the current call sits on the web engine's 128-frame grid (set by WorkletShell before each call):
     // currentTime in the worklet is winStart / sampleRate, and the call's first frame is frame winOff of it.

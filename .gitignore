@@ -4,3 +4,10 @@ __pycache__/
 /build/
 # the lint's local acorn (npm i --prefix .deps acorn@8.14.0)
 /.deps/
+# check outputs of tools/native-lab/ci_local.sh at the root (15116b0 committed them by accident; untracked by task NB, 5 Dec)
+/out-*/
+/chk-*.txt
+/app-check*.txt
+/cmake.txt
+/pkg.txt
+/npm-ci.txt

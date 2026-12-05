@@ -1,1 +1,0 @@
-{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 144000, "master": 0.8, "masterFx": [], "nodes": [{"id": "t", "kind": "midi", "inst": {"preset": "psyb", "gt": 95, "as": 0.9, "fe": 0, "cut": 2500, "sub": 0}, "clips": [{"s": 0, "l": 4, "off": 0, "notes": [{"p": 45, "s": 0, "l": 4, "v": 0.8, "nex": {}}]}], "vol": 0.8, "pan": 0, "fx": []}], "inputs": {"@master": [{"from": "t"}]}}

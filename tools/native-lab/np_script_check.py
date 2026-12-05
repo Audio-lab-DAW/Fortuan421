@@ -117,8 +117,8 @@ if P:
     g = rms(seg(D, .5, 1.5)) / rms(seg(L0, .5, 1.5)) if D else 1
     check(D is not None and abs(g - 1) < .01, "dry: the track passes the tone at unity", round(g, 4))
     # a program the engine refuses passes the sound dry; it also shows where the export puts a grid device's output: the bounce
-    # lead counts the device's most possible latency (128 frames, maxAddedLatency) while on the grid it adds none, so a single
-    # track with a grid device (xs here, xu, the WaveShaper's) comes out 128 frames early (bus_graph.h's lat(): reported for NB)
+    # lead counts the device's most possible latency (128 frames, maxAddedLatency) and, since alengine 0.67 (task NB grid hold),
+    # a source track's grid device holds exactly that, so the output lines up with the dry export (lag 0; 128 was the old bug)
     bad = json.loads(json.dumps(ent["comb"][0])); c = json.loads(bad["p"]["c"]); c["s"] = c["s"] + [41, 0]; bad["p"]["c"] = json.dumps(c)
     TL, TR, _ = bounce("tampered", [bad])
     LAG = 0
@@ -126,7 +126,7 @@ if P:
         dd = {lag: max(abs(TL[i] - D[i + lag]) for i in range(int(.02 * SR), len(TL) - 256)) for lag in (0, 128)}
         LAG = min(dd, key=dd.get)
         check(dd[LAG] < 1e-6, "a tampered program (a jump backward) is refused: the sound passes dry", {"lag": LAG, "diff": dd[LAG]})
-        if LAG: print("note: the export puts a grid device's output %d frames early (bus_graph.h's lead uses maxAddedLatency): NB needs" % LAG)
+        check(LAG == 0, "the export puts the grid device's output in time with the dry export (task NB grid hold, alengine 0.67)", LAG)
     for k in ("clip", "crush", "comb", "phaser"):
         e, rL, rR = ent[k]
         L, R, b1 = bounce(k, [e])

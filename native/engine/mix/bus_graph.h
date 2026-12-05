@@ -242,6 +242,9 @@ struct BusGraph {
             if (n.chain) for (size_t k = 0; k < n.chain->size(); k++) if (n.chain->slot(k).on) l += n.chain->slot(k).dev->proc().maxAddedLatency();
             return l;
         };
+        // task NB (NP 19's 'NB needs', 5 Dec): a source's grid device added none when the render started on the grid (an export
+        // from 0) while lat() counted its maxAddedLatency, so that track came out 128 frames early; its devices now hold exactly that
+        for (auto& n : nodes) if (n.isSource() && n.chain) for (size_t k = 0; k < n.chain->size(); k++) n.chain->slot(k).dev->proc().gridHold = true;
         int maxLat = 0;
         for (auto& n : nodes) if (n.isSource()) maxLat = std::max(maxLat, lat(n));
         for (auto& n : nodes) {

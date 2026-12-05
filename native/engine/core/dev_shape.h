@@ -62,7 +62,7 @@ struct GridDevice : Processor {
         ensure();
         const double f0 = ctx.currentFrame;
         if (!mode) {
-            mode = (std::fmod(f0, (double)sub) == 0 && n % (int)sub == 0) ? 1 : 2;
+            mode = (!gridHold && std::fmod(f0, (double)sub) == 0 && n % (int)sub == 0) ? 1 : 2;   // gridHold: task NB, bus graph sources
             if (mode == 2) {   // the frames of the first sub-block before f0 are silence; the output starts sub later
                 const int pre = (int)std::fmod(f0, (double)sub);
                 inL_.assign(pre, 0.f); inR_.assign(pre, 0.f);

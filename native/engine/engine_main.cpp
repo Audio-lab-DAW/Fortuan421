@@ -87,6 +87,9 @@
 // alengine 0.31 (task NB run 34): the Pro EQ on lane L's SND-4 matched filters and true Butterworth cuts (dev_eq.h, written fresh).
 // alengine 0.29 (task NB, Next 2): the playback thread joins the device's audio workgroup while it plays (macOS: real-time policy
 // and os_workgroup of kAudioDevicePropertyIOThreadOSWorkgroup); status twoBuf.workgroup {joined,device,realtime,joins,leaves,rejoins,fails,why}.
+// alengine 0.67 (task NB grid hold, NP 19's 'NB needs'): a source track's grid devices (xs, xu, the WaveShaper's, delays, reverbs)
+//   hold exactly the latency the delay compensation counts for them, on the grid too: such a track no longer comes out 128
+//   frames early in an export or against other tracks. No message changed.
 // alengine 0.66 (task NP 19, script devices in 421Brain): the device "xs" (core/dev_xs.h) runs a script device (XT-EX6) from a
 //   checked list of numbers the page compiles (no user text, no JavaScript in the engine), behind its safety stage. 'caps' also
 //   answers "scriptDev":true. No message changed.
@@ -2171,7 +2174,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.66\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.67\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

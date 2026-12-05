@@ -12005,3 +12005,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   4. Mod+K, "Open a DAWproject" on that file: the new tab has the Macros panel, its link and the macro lane, and no extra Threshold lane.
 - NB needs: nothing (song data only; 421Brain plays macro lanes as before).
 - Summary: task FT-F32h (lane I2) released v0.721 (track macro panels and macro lanes survive DAWproject export and import; other apps hear the move on the linked controls); lane I's list used up, still waiting on the scheduling chat for new cards.
+
+## 5 December 2026: task NB grid hold (NP 19's 'NB needs'), alengine 0.67
+- Before: a source track's grid device (xs, xu, the WaveShaper-based devices, the delays and reverbs on the grid) added no latency when the render started on the 128 grid (an export from 0), while the delay compensation and the export lead counted its maxAddedLatency (128 frames): that track came out 2.7 ms early in an export and against other tracks.
+- Now: the bus graph marks every source track's devices gridHold (core/device.h); GridDevice (core/dev_shape.h) then holds one sub-block from its first call, so it adds exactly what is counted. Groups, returns and the master are unchanged (not counted, so not held). No message changed; live latency unchanged (it already counted the 128).
+- Checks: np_script_check 35/35 (new line: the grid device's export lines up with the dry export, lag 0; was 128). ci_local PASS 31/31 checks + the packaged app 3/3 runs.
+- Also: the check outputs 15116b0 committed by accident (out-*/, chk-*.txt, app-check*.txt, cmake.txt, pkg.txt, npm-ci.txt at the root, 548 files) are untracked and in .gitignore.
+- Tag check: newest native-app-81; the scheduling chat requested a build at 16:55 UTC, so no request this run; 0.67 goes with the next one.
+### Test on your Mac: task NB grid hold
+1. (RL1 first) Add a VST3 instrument into an open song while it plays: it sounds.
+2. Put a script effect (Bit crusher) or the Soft Clipper on one drum track, leave the other drums dry, export: the two tracks' hits line up (no flam).
+- Summary line: task NB grid hold: grid devices on a source track now add exactly the latency 421Brain compensates (no 128-frame early track in exports; alengine 0.67); ci_local PASS 31/31 + app 3/3; check outputs untracked.

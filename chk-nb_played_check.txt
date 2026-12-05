@@ -1,8 +1,0 @@
-ok   not played: a 336 samples after b (96 hold + 240 shift)  [50864, 50528]
-ok   the engine finds the played track (unknown ids ignored)  {"re": "played", "ok": true, "played": 1}
-ok   a played: no hold, no early shift: a with b  [50528, 50528]
-ok   a nudged 5 ms late and played: it keeps its own 240 samples  [50768, 50528]
-ok   the status counts the played track  1
-ok   switching a sine track to played and back: no click (largest step under 0.03, sine 0.014)  0.0288
-ok   an export with a played track: byte for byte the same
-7/7
