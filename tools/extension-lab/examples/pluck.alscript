@@ -1,0 +1,18 @@
+name Pluck
+kind instrument
+voices 8
+tail 0.4
+param damp 0..100 = 40 %
+param level 0..100 = 80 %
+
+note:
+  i = 0;
+
+sample:                // Karplus-Strong: a burst of noise goes round a delay
+  n = floor(sr / freq);
+  x = 0;
+  if (i < n) { x = noise() * 0.6; }
+  y = x + (0.999 - damp / 100 * 0.012) * 0.5 * (mem[i - n] + mem[i - n - 1]);
+  mem[i] = y;
+  i = i + 1;
+  out0 = y * vel * level / 100 * (1 - clamp(rel / 0.4, 0, 1));

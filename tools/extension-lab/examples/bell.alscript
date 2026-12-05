@@ -1,0 +1,17 @@
+name Soft bell
+kind instrument
+voices 8
+tail 2
+param bright 0..8 = 3
+param decay 0.2..6 = 2.5 s
+param level 0..100 = 70 %
+
+note:                  // when a key goes down: variables start at 0
+  ph = 0; ph2 = 0;
+
+sample:                // for every sample of every sounding voice
+  ph = ph + freq / sr;  ph = ph - floor(ph);
+  ph2 = ph2 + freq * 3.5 / sr;  ph2 = ph2 - floor(ph2);
+  env = exp(-age * 3 / decay) * exp(-rel * 6 / 2);
+  a = sin(2 * pi * ph + bright * env * sin(2 * pi * ph2));
+  out0 = a * env * vel * level / 100;

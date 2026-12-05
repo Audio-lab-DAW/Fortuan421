@@ -11880,3 +11880,12 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. Open the Instrument Browser and point at Venom's description: the whole sentence appears.
   3. Open the metronome pattern setup and press Start: the chosen button reads clearly.
 - Summary line: task UP v0.711 area 7 (round 2): notification list shows whole messages with AA times, cut browser descriptions get tooltips, metronome setup chosen button AA; taskUP_15 all ok.
+## 5 December 2026, v0.712: task XT-EX10, script instruments (extensions, Part 3 of task FX)
+- Built: the script language now also makes instruments (notes in, voices out). A script that says "kind instrument" (header lines voices 1 to 16 and tail) is given freq, pitch, vel, gate, age, rel and has a note: section; it shows up in the instrument browser under "My instruments" with its knobs, a cost display (steps, test, live, voices sounding) and Reset safety. One worklet holds all voices: notes start on their sample, key up releases, the oldest voice fades in 10 ms when there are too many, bad numbers silence a voice, a slow script is switched off by the watchdog, and all sound passes the safety stage (EX5) first. Same sandbox as effects (no network, no files, no page). Two examples: bell.alscript, pluck.alscript (Karplus-Strong). Command "New script instrument in My devices". Projects keep the script with the track and rebuild a missing instrument.
+- Code: block "SCRIPT INSTRUMENTS" before xtuLoad (`XTSI`, `xsi*`, `xtSi*`, `XT_SIV`, `XT_HOOKS.scripts.instrument`), edits in xtScCompile (instrument kernel; effect kernel unchanged), pvAny, xtDvCheck; script tools/edits/taskXT_EX10.py + block; test taskXT_EX10.py 53/53; EX4, EX5, EX6, EX7, EX9, DL2 pass; lint clean. Not in 421Brain, no fast MIDI path (the page plays it), no automation of its knobs yet.
+### Test: task XT-EX10
+1. Command palette: "New script instrument in My devices"; open the instrument browser, group "My instruments", add it to a track and play a key.
+2. Workshop > Make > Script: paste the Soft bell example (Help text in docs/script-language.md), check it says "instrument, 8 voices", press Add to My devices.
+3. Turn the Bright and Decay knobs while holding a note; the sound follows. The display shows Steps, Test and Live bars.
+4. Save the project, reopen: the bell track still plays.
+- Summary: task XT-EX10 released v0.712 (script instruments: notes in, voices out, behind the safety stage); next DL9 (settings.json and project layer), then DL10 to DL15.

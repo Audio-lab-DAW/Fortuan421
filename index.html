@@ -8231,7 +8231,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.711',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.712',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -12987,7 +12987,7 @@ const PVN={n:0};let PVTAG=1;
 /* ----- grain engine (v0.146): the Sampler's granular mode runs inside one worklet per track (see GWL) ----- */
 const GVS=new WeakMap(),GVF={off:0,lowpass:1,highpass:2,bandpass:3,notch:4};
 const gvOK=I=>!!I&&UI.poly!==false&&I.preset==='sampler'&&I.mode==='grain';
-const pvAny=I=>pvOK(I)||gvOK(I)||emOK(I)||vgOK(I)||vfmOK(I)||fm6OK(I)||(typeof grwOK==='function'&&grwOK(I))||orbOK(I)||(typeof sbsOK==='function'&&sbsOK(I))||(typeof bbiOK==='function'&&bbiOK(I))||(typeof psbOK==='function'&&psbOK(I))||(typeof crkOK==='function'&&crkOK(I));
+const pvAny=I=>pvOK(I)||gvOK(I)||emOK(I)||vgOK(I)||vfmOK(I)||fm6OK(I)||(typeof grwOK==='function'&&grwOK(I))||orbOK(I)||(typeof sbsOK==='function'&&sbsOK(I))||(typeof bbiOK==='function'&&bbiOK(I))||(typeof psbOK==='function'&&psbOK(I))||(typeof crkOK==='function'&&crkOK(I))||(typeof xsiOK==='function'&&xsiOK(I));
 /* the grain engine's parameter set (H21: also built for the live pass; `tn` = the Tune the set was made with, so a waiting or sounding note can be re-pitched) */
 function gvPar(I,bid,rv,og){const ft=I.ftype||'lowpass',A=I.a,DD=I.d??.3,fe=I.fenv||0;og=og??(I.og?Math.pow(10,I.og/20):1);const off0=ft==='off',cut=off0?20000:I.cut;
   return{buf:bid,rv:rv?1:0,gain:I.gain*og,a:A,dtc:DD/3+.001,s:I.s??1,rtc:I.r/3+.001,rend:I.r*3+.05,tail:I.r*2,ft:GVF[ft]||0,fc:cut,fe:fe>0&&!off0?Math.min(18000,cut*Math.pow(2,fe/100*5)):cut,ftc:DD/3+.001,q:I.res??.7,lfor:I.lfor||4,lfoa:off0?0:(I.lfoa||0)/100*2400,
@@ -43008,7 +43008,7 @@ function xtDvCheck(o){const E=[],W=[];if(!o||typeof o!=='object'||Array.isArray(
   const d={format:'audiolab.device',formatVersion:XT_DV.FM,id:String(o.id||'user.device').toLowerCase().replace(/[^a-z0-9._-]/g,'-').slice(0,60),name:String(o.name||'My device').slice(0,40),kind:'effect',author:String(o.author||'').slice(0,48),
     version:/^\d+\.\d+\.\d+$/.test(o.version)?o.version:'1.0.0',params:[],blocks:[],wires:[],presets:{}};
   if(o.id===undefined)W.push('The file has no "id"; "user.device" was used. Ids never change after a device is shared, so give it one.');
-  if(o.kind&&o.kind!=='effect')W.push('Only "effect" devices work in this version; instruments come later.');
+  if(o.kind&&o.kind!=='effect'&&!(o.kind==='instrument'&&typeof o.script==='string'))W.push('Only "effect" devices and script instruments work in this version.');
   if(typeof o.script==='string')return xtScPart(o,d,E,W);
   if(!Array.isArray(o.params))E.push('"params" must be a list.');
   else{if(o.params.length>XT_DV.MAXP)W.push('Only the first '+XT_DV.MAXP+' knobs are used.');
@@ -43166,7 +43166,9 @@ XT_HOOKS.safety={build:xtSgBuild,test:xtSgTest,limits:XT_SG};XT_HOOKS.devices.bu
    On the audio thread xtScHost times each block: 6 blocks over 1.5 times the block's duration and the script is bypassed (sound passes untouched);
    bad numbers clear its memory and start it again. The sound then passes the safety stage (EX5) like every user device: xtSgBuild builds it.
    The worklet module is added per script and per context (live and offline alike), so a bounce equals what was heard. Hook XT_HOOKS.scripts. */
-const XT_SC={MEM:131072,MAXOPS:2000,MAXPRE:25,MAXSRC:20000,RES:[],comp:new Map(),pre:new Map(),n:0};
+const XT_SC={MEM:131072,MEMI:16384,MAXOPS:2000,MAXPRE:25,MAXSRC:20000,RES:[],comp:new Map(),pre:new Map(),n:0};
+/* task XT-EX10: what an instrument script is given: [name in the kernel, only after the note started] */
+const XT_SIV=Object.assign(Object.create(null),{freq:['fq',0],pitch:['pt',0],vel:['vl',0],gate:['gt',1],age:['ag',1],rel:['rl',1]});
 function xtScLex(src,line0){const out=[];let i=0,line=line0||1;const n=src.length;
  while(i<n){const ch=src[i];if(ch==='\n'){line++;i++;continue}if(ch===' '||ch==='\t'||ch==='\r'){i++;continue}
   if(ch==='/'&&src[i+1]==='/'){while(i<n&&src[i]!=='\n')i++;continue}
@@ -43191,40 +43193,50 @@ const XT_SCFN={sin:[1,Math.sin],cos:[1,Math.cos],tan:[1,Math.tan],tanh:[1,Math.t
 XT_SC.RES=['in0','in1','out0','out1','sr','pi','mem','if','else','loop','name','param','init','block','sample','window','self','globalThis','this','process','require','import','eval','Function','fetch','document'];
 function xtScCompile(src){const errs=[],res={ok:false,errs,name:'Script device',params:[],ops:0};const lines=src.split('\n');let i=0;
  const fail=(line,msg)=>{errs.push(`Line ${line}: ${msg}.`)};
- for(;i<lines.length;i++){const raw=lines[i].replace(/\/\/.*$/,'').trim();if(!raw)continue;if(/^(init|block|sample)\s*:$/.test(raw))break;let m;
-  if((m=/^name\s+(.+)$/.exec(raw)))res.name=m[1].slice(0,40);
+ for(;i<lines.length;i++){const raw=lines[i].replace(/\/\/.*$/,'').trim();if(!raw)continue;if(/^(init|block|sample|note)\s*:$/.test(raw))break;let m;
+  if((m=/^kind\s+(\S+)$/i.exec(raw))){const k=m[1].toLowerCase();if(k==='instrument')res.inst=true;else if(k!=='effect')fail(i+1,'"kind" is effect or instrument')}
+  else if((m=/^voices\s+(\d+)$/.exec(raw))){res.voices=clamp(+m[1],1,16);if(+m[1]<1||+m[1]>16)fail(i+1,'voices goes from 1 to 16')}
+  else if((m=/^tail\s+(\d*\.?\d+)$/.exec(raw))){res.tail=clamp(+m[1],.01,8);if(+m[1]<.01||+m[1]>8)fail(i+1,'tail goes from 0.01 to 8 seconds')}
+  else if((m=/^name\s+(.+)$/.exec(raw)))res.name=m[1].slice(0,40);
   else if((m=/^param\s+([a-z][a-z0-9_]*)\s+(-?[\d.]+)\s*\.\.\s*(-?[\d.]+)\s*=\s*(-?[\d.]+)\s*([^\s]*)?\s*(log)?$/i.exec(raw))){const[,id,a,b,d,u,lg]=m,mn=+a,mx=+b;let df=+d,unit=u||'',cv=lg?'log':'lin';if(unit==='log'&&!lg){unit='';cv='log'}
    if(XT_SC.RES.includes(id)||XT_SCFN[id])fail(i+1,`"${id}" is a reserved word and cannot be a knob name`);else if(res.params.some(p=>p.id===id))fail(i+1,`two knobs are called "${id}"`);else if(!(mx>mn))fail(i+1,'the range must go from low to high, like 0..100');else if(res.params.length>=16)fail(i+1,'a script can have at most 16 knobs');
    else{if(cv==='log'&&mn<=0)cv='lin';res.params.push({id,name:id[0].toUpperCase()+id.slice(1),min:mn,max:mx,default:clamp(df,mn,mx),unit:unit.slice(0,5),curve:cv})}}
   else fail(i+1,`expected "name …", "param id low..high = start unit" or a section (init: block: sample:), found "${raw.slice(0,30)}"`)}
- const secs={init:'',block:'',sample:''},start={};let cur=null;
- for(;i<lines.length;i++){const m=/^\s*(init|block|sample)\s*:\s*(\/\/.*)?$/.exec(lines[i]);if(m){cur=m[1];if(start[cur]){fail(i+1,`there are two "${cur}:" sections`)}start[cur]=i+2;continue}secs[cur]+=lines[i]+'\n'}
+ if(res.inst){res.voices=res.voices||8;res.tail=res.tail==null?.3:res.tail;if(res.params.some(p=>XT_SIV[p.id]))fail(1,'a knob in an instrument cannot be called '+res.params.find(p=>XT_SIV[p.id]).id+' (freq, pitch, vel, gate, age and rel are given to the script)')}
+ else if(res.voices!=null||res.tail!=null)fail(1,'"voices" and "tail" are only for "kind instrument"');
+ const secs={init:'',block:'',sample:'',note:''},start={};let cur=null;
+ for(;i<lines.length;i++){const m=/^\s*(init|block|sample|note)\s*:\s*(\/\/.*)?$/.exec(lines[i]);if(m){cur=m[1];if(start[cur]){fail(i+1,`there are two "${cur}:" sections`)}start[cur]=i+2;continue}secs[cur]+=lines[i]+'\n'}
  if(!start.sample)errs.push('The script needs a "sample:" section.');
+ if(res.inst&&start.init)fail(start.init-1,'an instrument starts its variables in "note:" (when a key goes down), not in "init:"');
+ if(!res.inst&&start.note)fail(start.note-1,'"note:" is for instruments: add the line "kind instrument" at the top');
  const pidx=Object.assign(Object.create(null),Object.fromEntries(res.params.map((p,k)=>[p.id,k]))),vars=Object.create(null);let nv=0;
  const vref=(n,line)=>{if(!(n in vars)){if(nv>=256)throw{line,msg:'too many variables (256 at most)'};vars[n]=nv++}return`v[${vars[n]}]`};
  function gen(sec){const P=xtScParser(xtScLex(secs[sec],start[sec]||1));let ops=0,depth=0;const inS=sec==='sample';
   const ex=a=>{switch(a.t){case'num':return'('+String(a.v)+')';
-    case'id':{const n=a.n;if(n in pidx)return`p[${pidx[n]}]`;if(n==='sr')return'sr';if(n==='pi')return'3.141592653589793';if(n==='in0'||n==='in1'||n==='out0'||n==='out1'){if(!inS)throw{line:a.line,msg:`${n} only exists in the sample: section`};return n}
+    case'id':{const n=a.n;if(n in pidx)return`p[${pidx[n]}]`;if(res.inst&&XT_SIV[n]){if(XT_SIV[n][1]&&sec==='note')throw{line:a.line,msg:`${n} is not known yet in the note: section (the key only just went down)`};return XT_SIV[n][0]}if(n==='sr')return'sr';if(res.inst&&(n==='in0'||n==='in1'))throw{line:a.line,msg:`${n} does not exist in an instrument: it makes sound, it does not take sound in`};if(n==='pi')return'3.141592653589793';if(n==='in0'||n==='in1'||n==='out0'||n==='out1'){if(!inS)throw{line:a.line,msg:`${n} only exists in the sample: section`};return n}
       if(XT_SC.RES.includes(n)||XT_SCFN[n])throw{line:a.line,msg:`"${n}" is not something a script can use`};return vref(n,a.line)}
     case'un':ops++;return a.op==='-'?`(-${ex(a.a)})`:`(${ex(a.a)}===0?1:0)`;
-    case'mem':ops+=2;return`m[(${ex(a.a)})&${XT_SC.MEM-1}]`;
+    case'mem':ops+=2;return`m[(${ex(a.a)})&${(res.inst?XT_SC.MEMI:XT_SC.MEM)-1}]`;
     case'call':{const f=XT_SCFN[a.n];if(!f)throw{line:a.line,msg:`there is no function ${a.n}(). Functions: ${Object.keys(XT_SCFN).join(', ')}`};if(a.args.length!==f[0])throw{line:a.line,msg:`${a.n}() takes ${f[0]} value${f[0]===1?'':'s'}`};ops+=['sin','cos','tan','tanh','exp','log','pow','atan','db','noise'].includes(a.n)?6:2;return`f_${a.n}(${a.args.map(ex).join(',')})`}
     case'bin':{ops++;const x=ex(a.a),y=ex(a.b);switch(a.op){case'+':case'-':case'*':case'/':case'%':return`(${x}${a.op}${y})`;case'==':return`(${x}===${y}?1:0)`;case'!=':return`(${x}!==${y}?1:0)`;case'&&':return`((${x}!==0&&${y}!==0)?1:0)`;case'||':return`((${x}!==0||${y}!==0)?1:0)`;default:return`(${x}${a.op}${y}?1:0)`}}}};
   const block=()=>{P.eat('{');let s='',o0=ops;while(!P.is('}')){if(P.is('end'))throw{line:P.peek().line,msg:'a "{" is never closed'};s+=stmt()}P.eat('}');return s};
   const stmt=()=>{const k=P.peek();if(k.t!=='id')throw{line:k.line,msg:`expected a statement, found "${k.v??k.t}"`};
    if(k.v==='if'){P.next();P.eat('(');const c=ex(P.expr());P.eat(')');ops++;const o0=ops;let s=`if(${c}!==0){${block()}}`;const oa=ops-o0;if(P.is('id')&&P.peek().v==='else'){P.next();ops=o0;s+=`else{${P.is('id')&&P.peek().v==='if'?stmt():block()}}`;ops=o0+Math.max(oa,ops-o0)}return s}
    if(k.v==='loop'){P.next();P.eat('(');const n=P.next();if(n.t!=='num'||n.v!==Math.floor(n.v)||n.v<1||n.v>64)throw{line:n.line,msg:'loop(…) needs a whole number from 1 to 64 written out, so the cost is known before it runs'};P.eat(')');if(++depth>3)throw{line:k.line,msg:'loops can be nested 3 deep at most'};const o0=ops,L='q'+depth,body=block();depth--;ops=o0+(ops-o0+1)*n.v;return`for(let ${L}=0;${L}<${n.v};${L}++){${body}}`}
-   if(k.v==='mem'){P.next();P.eat('[');const a=ex(P.expr());P.eat(']');P.eat('=');const e=ex(P.expr());P.eat(';');ops+=3;return`m[(${a})&${XT_SC.MEM-1}]=${e};`}
+   if(k.v==='mem'){P.next();P.eat('[');const a=ex(P.expr());P.eat(']');P.eat('=');const e=ex(P.expr());P.eat(';');ops+=3;return`m[(${a})&${(res.inst?XT_SC.MEMI:XT_SC.MEM)-1}]=${e};`}
    P.next();const n=k.v;if(!P.is('='))throw{line:k.line,msg:P.is('(')?`"${n}(…)" cannot stand alone; a script can only set its own variables`:`expected "=" after "${n}"`};P.next();
-   let lhs;if(n==='out0'||n==='out1'){if(!inS)throw{line:k.line,msg:`${n} only exists in the sample: section`};lhs=n}else if(n in pidx)throw{line:k.line,msg:`"${n}" is a knob; a script reads knobs but cannot move them`};else if(XT_SC.RES.includes(n)||XT_SCFN[n])throw{line:k.line,msg:`"${n}" cannot be set by a script`};else lhs=vref(n,k.line);
+   let lhs;if(n==='out0'||n==='out1'){if(!inS)throw{line:k.line,msg:`${n} only exists in the sample: section`};lhs=n}else if(n in pidx)throw{line:k.line,msg:`"${n}" is a knob; a script reads knobs but cannot move them`};else if(res.inst&&XT_SIV[n])throw{line:k.line,msg:`"${n}" is given to the script by the key that was played; it cannot be changed`};else if(XT_SC.RES.includes(n)||XT_SCFN[n])throw{line:k.line,msg:`"${n}" cannot be set by a script`};else lhs=vref(n,k.line);
    const e=ex(P.expr());P.eat(';');ops++;return`${lhs}=${e};`};
   let out='';while(!P.is('end'))out+=stmt();return{js:out,ops}}
- const js={};for(const s of['init','block','sample']){try{const r=gen(s);js[s]=r.js;if(s==='sample')res.ops=r.ops;if(s==='block')res.blockOps=r.ops}catch(e){if(e&&e.msg)fail(e.line||start[s]||1,e.msg);else throw e;js[s]=''}}
+ const js={};for(const s of res.inst?['note','block','sample']:['init','block','sample']){try{const r=gen(s);js[s]=r.js;if(s==='sample')res.ops=r.ops;if(s==='block')res.blockOps=r.ops}catch(e){if(e&&e.msg)fail(e.line||start[s]||1,e.msg);else throw e;js[s]=''}}
  if(errs.length)return res;
  res.opsTotal=res.ops+Math.ceil((res.blockOps||0)/128);
  if(res.opsTotal>XT_SC.MAXOPS){errs.push(`Too heavy: up to ${res.opsTotal.toLocaleString('en')} steps for every sample; the limit is ${XT_SC.MAXOPS.toLocaleString('en')}. Use smaller loops.`);res.tooHeavy=true;return res}
+ if(res.inst)res.noteOps=0;
  const helpers=Object.keys(XT_SCFN).map(k=>({clamp:'function f_clamp(x,a,b){return x<a?a:x>b?b:x}',blend:'function f_blend(a,b,t){return a+(b-a)*t}',db:'function f_db(x){return Math.pow(10,x/20)}',noise:'function f_noise(){return Math.random()*2-1}'}[k]||`const f_${k}=Math.${k};`)).join('');
- res.kernel=`"use strict";${helpers}function makeKernel(sr){const v=new Float64Array(${Math.max(1,nv)}),m=new Float32Array(${XT_SC.MEM}),p=new Float64Array(${Math.max(1,res.params.length)});return{v,m,p,init(){${js.init}},block(){${js.block}},run(I0,I1,O0,O1,n){let nan=0;for(let i=0;i<n;i++){const in0=I0[i],in1=I1[i];let out0=in0,out1=in1;${js.sample}if(out0===out0&&out1===out1){O0[i]=out0>8?8:out0<-8?-8:out0;O1[i]=out1>8?8:out1<-8?-8:out1}else{nan++;O0[i]=0;O1[i]=0}}return nan}}}`;
+ if(!res.inst)res.kernel=`"use strict";${helpers}function makeKernel(sr){const v=new Float64Array(${Math.max(1,nv)}),m=new Float32Array(${XT_SC.MEM}),p=new Float64Array(${Math.max(1,res.params.length)});return{v,m,p,init(){${js.init}},block(){${js.block}},run(I0,I1,O0,O1,n){let nan=0;for(let i=0;i<n;i++){const in0=I0[i],in1=I1[i];let out0=in0,out1=in1;${js.sample}if(out0===out0&&out1===out1){O0[i]=out0>8?8:out0<-8?-8:out0;O1[i]=out1>8?8:out1<-8?-8:out1}else{nan++;O0[i]=0;O1[i]=0}}return nan}}}`;
+ if(res.inst){const NV=res.voices,POOL=NV+4,np=Math.max(1,res.params.length),nvv=Math.max(1,nv),mono=!/\bout1\s*=/.test(secs.sample);
+  res.kernel=`"use strict";${helpers}function makeKernel(sr){const NV=${NV},POOL=${POOL},p=new Float64Array(${np}),V=[],M=[];for(let k=0;k<POOL;k++){V.push(new Float64Array(${nvv}));M.push(new Float32Array(${XT_SC.MEMI}))}return{NV,POOL,p,V,M,tail:${res.tail},note(k,fq,pt,vl){const v=V[k],m=M[k];v.fill(0);m.fill(0);${js.note}},block(k,fq,pt,vl,gt,ag,rl){const v=V[k],m=M[k];${js.block}},run(k,fq,pt,vl,gt,ag,rl,O0,O1,i0,i1,tl){const v=V[k],m=M[k];let nan=0;const dt=1/sr;for(let i=i0;i<i1;i++){let out0=0,out1=0;${js.sample}${mono?'out1=out0;':''}if(out0-out0===0&&out1-out1===0){let g=1;if(gt===0){const r=tl-rl;g=r<=0?0:r<.01?r*100:1}O0[i]+=(out0>8?8:out0<-8?-8:out0)*g;O1[i]+=(out1>8?8:out1<-8?-8:out1)*g}else nan++;ag+=dt;if(gt===0)rl+=dt}return nan}}}`}
  res.ok=true;return res}
 /* the processor that hosts a compiled script inside the audio thread: timing, watchdog, reset on bad numbers */
 function xtScHost(NAME,PD){const now=(typeof performance!=='undefined'&&performance.now)?()=>performance.now():()=>Date.now(),coarse=!(typeof performance!=='undefined'&&performance.now);
@@ -43256,6 +43268,7 @@ function xtScPart(o,d,E,W){const r=xtScGet(o.script);
   for(const e of r.errs||[])E.push(e);
   if(r.ok){d.params=r.params.map(p=>Object.assign({},p));if(o.name===undefined)d.name=String(r.name||'Script device').slice(0,40);
     if(o.id===undefined){d.id='user.'+String(d.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);const i=W.findIndex(x=>/has no "id"/.test(x));if(i>=0)W.splice(i,1)}}
+  if(r.ok&&r.inst){d.kind='instrument';d.voices=r.voices;d.tail=r.tail;if(o.kind==='effect')E.push('The file says "effect" but the script says "kind instrument".')}else if(r.ok&&o.kind==='instrument')E.push('The file says "instrument": the script needs the line "kind instrument" at the top.');
   d.script=String(o.script);d.blocks=[];d.wires=[];
   const names=d.params.map(p=>p.id),ds=o.display||{};d.display={type:XT_DV.DISP.includes(ds.type)?ds.type:'scope'};
   const ly=o.layout||{},lst=a=>(Array.isArray(a)?a:[]).filter(x=>names.includes(x));d.layout={style:'dock',dock:lst(ly.dock).slice(0,8),more:lst(ly.more)};
@@ -43265,12 +43278,12 @@ function xtScPart(o,d,E,W){const r=xtScGet(o.script);
   return{d,errs:E,warns:W}}
 /* the module of one script: the kernel and the host, registered under a name made from the text */
 const xtScName=src=>'al-xs-'+xtScHash(src);
-function xtScModule(r,name){return r.kernel+';('+xtScHost.toString()+')('+JSON.stringify(name)+','+JSON.stringify(r.params.map((p,i)=>({name:'p'+i,defaultValue:p.default,minValue:p.min,maxValue:p.max,automationRate:'k-rate'})))+')'}
+function xtScModule(r,name){if(r.inst)return r.kernel+';('+xtSiHost.toString()+')('+JSON.stringify(name)+')';return r.kernel+';('+xtScHost.toString()+')('+JSON.stringify(name)+','+JSON.stringify(r.params.map((p,i)=>({name:'p'+i,defaultValue:p.default,minValue:p.min,maxValue:p.max,automationRate:'k-rate'})))+')'}
 /* test run in a Worker, off the audio thread; result cached for the session. {ms,nan,peak,pct} or {timeout} or {err} */
 function xtScBench(src,vals){const r=xtScGet(src);if(!r.ok)return Promise.resolve({err:'does not compile'});
   const key=xtScHash(src)+':'+JSON.stringify(vals||{}),hit=XT_SC.pre.get(key);if(hit)return hit;
   const pv=r.params.map(p=>{const g=vals&&typeof vals[p.id]==='number'&&isFinite(vals[p.id])?vals[p.id]:p.default;return clamp(g,p.min,p.max)});
-  const pr=new Promise(res=>{let w,u;try{u=URL.createObjectURL(new Blob([r.kernel+';('+xtScBenchBody.toString()+')()'],{type:'text/javascript'}));w=new Worker(u)}catch(e){res({err:'no-worker'});return}
+  const pr=new Promise(res=>{let w,u;try{u=URL.createObjectURL(new Blob([r.kernel+';('+(r.inst?xtSiBenchBody:xtScBenchBody).toString()+')()'],{type:'text/javascript'}));w=new Worker(u)}catch(e){res({err:'no-worker'});return}
     const to=setTimeout(()=>{w.terminate();URL.revokeObjectURL(u);res({timeout:true})},4000);
     w.onmessage=e=>{clearTimeout(to);w.terminate();URL.revokeObjectURL(u);const x=e.data||{};x.pct=x.ms!=null?x.ms/10:null;res(x)};
     w.onerror=e=>{clearTimeout(to);w.terminate();URL.revokeObjectURL(u);res({err:e.message||'error'})};w.postMessage({p:pv})});
@@ -43296,7 +43309,7 @@ async function xtScBuild(c,d,vals){const r=xtScGet(d.script);if(!r.ok)throw new 
     dispose(){try{nd.port.onmessage=null;nd.disconnect();i.disconnect();o.disconnect()}catch(e){}}}}
 /* wrap a plain script text (.alscript) as a device file; a file that already is JSON stays as it is */
 function xtScWrap(text,fname){text=String(text);if(/^\s*\{/.test(text))return text;const r=xtScGet(text),nm=r.name&&r.name!=='Script device'?r.name:String(fname||'script').replace(/\.[^.]*$/,'');
-  return JSON.stringify({format:'audiolab.device',formatVersion:XT_DV.FM,id:'user.'+nm.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40),name:nm.slice(0,40),kind:'effect',script:text})}
+  return JSON.stringify({format:'audiolab.device',formatVersion:XT_DV.FM,id:'user.'+nm.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40),name:nm.slice(0,40),kind:r.inst?'instrument':'effect',script:text})}
 /* the cost meter of the device display: steps per sample, the test run, live; drawn only when the device frame draws */
 function xtScMeter(g,w,h,d,X){const L=lkT(),r=xtScGet(d.script),c=X&&X.dv&&X.dv.cost,rows=[['Steps',(c?c.ops:r.opsTotal||0)/XT_SC.MAXOPS,((c?c.ops:r.opsTotal||0)).toLocaleString('en')],
   ['Test',c&&c.pre!=null?c.pre/XT_SC.MAXPRE:0,c&&c.pre!=null?(c.pre<.1?'<0.1%':c.pre.toFixed(1)+'%'):'-'],['Live',c&&c.live!=null?c.live/XT_SC.MAXPRE:0,c&&c.live!=null?(c.live<.1?'<0.1%':c.live.toFixed(1)+'%')+(c.coarse?' ~':''):'-']];
@@ -43323,7 +43336,7 @@ function xtMkCheck(kind,txt){const R={errs:[],warns:[],info:[],acts:[],kind};
     if(r.d){const d=r.d;R.dev=d;R.info.push(d.script?'A script device with '+d.params.length+' knob'+(d.params.length===1?'':'s')+'.':d.params.length+' knobs, '+d.blocks.length+' blocks, '+d.wires.length+' wires.');
       if(!R.errs.length)R.acts.push(['dev','Add to My devices'])}return R}
   const r=xtScGet(txt);R.errs=r.errs.slice();R.sc=r;
-  if(r.ok){R.info.push('"'+r.name+'": '+r.params.length+' knob'+(r.params.length===1?'':'s')+', '+(r.opsTotal||0)+' of '+XT_SC.MAXOPS+' steps per sample.');R.acts.push(['test','Test run'],['dev','Add to My devices'])}return R}
+  if(r.ok){R.info.push('"'+r.name+'"'+(r.inst?' (instrument, '+r.voices+' voices)':'')+': '+r.params.length+' knob'+(r.params.length===1?'':'s')+', '+(r.opsTotal||0)+' of '+XT_SC.MAXOPS+' steps per sample.');R.acts.push(['test','Test run'],['dev','Add to My devices'])}return R}
 function xtMkHtml(R,bench){const L=a=>a.map(x=>'<li>'+esc(x)+'</li>').join('');let h='';
   h+='<div class="xtmks '+(R.errs.length?'no':R.info.length&&R.acts.length?'ok':'')+'" role="status">'+(R.errs.length?R.errs.length+' problem'+(R.errs.length===1?'':'s')+' to fix':R.acts.length?'It reads. Nothing is added until you press a button.':'Waiting for text')+'</div>';
   if(R.errs.length)h+='<ul class="xtmke">'+L(R.errs.slice(0,12))+(R.errs.length>12?'<li>and '+(R.errs.length-12)+' more.</li>':'')+'</ul>';
@@ -43433,6 +43446,144 @@ function xtuHeal(St){try{const T=(St&&St.tracks||[]).concat(St&&St.mfx?[{fx:St.m
   return n}catch(e){return 0}}
 {const _mk=mkFx;mkFx=function(type){const f=_mk.apply(this,arguments);if(f&&XTU.src[type])f.xd=JSON.parse(JSON.stringify(XTU.src[type]));return f}}
 try{const _ch=changed;changed=function(){try{xtuHeal(S)}catch(e){}return _ch.apply(this,arguments)}}catch(e){}
+/* ===================== SCRIPT INSTRUMENTS (v0.712, task XT-EX10) =====================
+   A device file whose script says "kind instrument" is an instrument: notes in, voices out (docs/script-language.md). The same small language and the same
+   compiler as script effects (xtScCompile), so nothing outside the documented names can be reached: no network, no files, no page. Differences:
+   given to the script: freq, pitch, vel (every section), gate, age, rel (block: and sample:); sections note: (a key goes down), block:, sample:; header lines
+   voices (1 to 16) and tail (seconds the voice goes on after the key is up). Variables and mem[] belong to one voice (mem is 16384 slots).
+   One worklet per script and track input holds all voices (xtSiHost): notes start on their sample, a key up releases, the oldest voice is faded out in 10 ms when
+   there are too many, bad numbers silence that voice, 6 blocks over 1.5 times a block's duration switch the instrument off (Reset). Its sound always passes the safety
+   stage (al-xtsg, EX5) before it reaches the track. The test run plays every voice at once in a Worker (refused above 25% of one core). Hook XT_HOOKS.scripts.instrument. */
+const XTSI={later:[],ready:false,PRE:'xi_',COL:'#b583ff',dev:{},GRP:'My instruments'};
+const XSIM=new WeakMap(),XSIN=new WeakMap();
+const xsiOK=I=>!!I&&typeof I.xs==='string'&&typeof I.preset==='string'&&I.preset.startsWith('xi_');
+function xtSiHost(NAME){const now=(typeof performance!=='undefined'&&performance.now)?()=>performance.now():()=>Date.now(),coarse=!(typeof performance!=='undefined'&&performance.now);
+ registerProcessor(NAME,class extends AudioWorkletProcessor{
+  constructor(o){super();const K=this.k=makeKernel(sampleRate),po=(o&&o.processorOptions)||{};this.t=new Float64Array(K.p.length);for(let i=0;i<this.t.length;i++)this.t[i]=K.p[i]=po.def&&typeof po.def[i]==='number'?po.def[i]:0;
+   this.vs=[];this.pend=[];this.seq=0;this.acc=0;this.nb=0;this.strk=0;this.byp=false;this.nan=0;this.dead=false;this.rebuild();
+   this.port.onmessage=e=>this.msg(e.data);if(po.msgs)for(const m of po.msgs)this.msg(m)}
+  rebuild(){this.free=[];for(let i=this.k.POOL-1;i>=0;i--)this.free.push(i)}
+  msg(d){if(!d)return;const K=this.k;
+   if(d.p){for(let i=0;i<this.t.length;i++)if(typeof d.p[i]==='number'&&isFinite(d.p[i]))this.t[i]=d.p[i];if(d.sw)for(let i=0;i<this.t.length;i++)K.p[i]=this.t[i]}
+   if(d.n)for(const q of d.n)this.pend.push({w:q[0],end:q[0]+q[1],pt:q[2],vl:q[3],tag:q[4]|0});
+   if(d.off){const tag=d.off[0],fast=d.off[1];for(const v of this.vs)if(v.tag===tag&&v.gt===1){v.end=-1;if(fast)v.fast=1}for(const q of this.pend)if(q.tag===tag)q.end=-1}
+   if(d.x){this.pend.length=0;for(const v of this.vs)if(v.gt===1){v.end=-1;v.fast=1}}
+   if(d.reset){this.byp=false;this.strk=0;this.nan=0;this.vs.length=0;this.rebuild()}
+   if(d.die)this.dead=true}
+  start(q,T){const K=this.k;let act=0;for(const v of this.vs)if(!v.dying)act++;
+   while(act>=K.NV){let b=null;for(const v of this.vs){if(v.dying)continue;if(!b||(v.gt===0&&b.gt!==0)||((v.gt===0)===(b.gt===0)&&v.born<b.born))b=v}if(!b)break;b.dying=true;b.gt=0;b.rl=0;b.tl=.01;act--}
+   if(!this.free.length){let o=0;for(let i=1;i<this.vs.length;i++)if(this.vs[i].born<this.vs[o].born)o=i;this.free.push(this.vs.splice(o,1)[0].k)}
+   const k=this.free.pop(),fq=440*Math.pow(2,(q.pt-69)/12);K.note(k,fq,q.pt,q.vl);
+   this.vs.push({k,tag:q.tag,fq,pt:q.pt,vl:q.vl,ag:0,rl:0,gt:1,end:q.end,tl:K.tail,s0:Math.max(0,Math.round((q.w-T)*sampleRate)),born:++this.seq,dying:false,fast:0})}
+  process(ins,outs){if(this.dead)return false;const O=outs[0],O0=O[0],O1=O[1]||O[0],n=O0.length,K=this.k,sr=sampleRate,T=currentTime,T1=T+n/sr;O0.fill(0);if(O[1])O1.fill(0);
+   if(this.byp)return true;
+   const t0=now(),t=this.t,p=K.p;for(let i=0;i<t.length;i++)p[i]+=(t[i]-p[i])*.3;
+   if(this.pend.length){this.pend.sort((a,b)=>a.w-b.w);while(this.pend.length&&this.pend[0].w<T1)this.start(this.pend.shift(),T)}
+   let nan=0;
+   for(let j=this.vs.length-1;j>=0;j--){const v=this.vs[j];let i0=v.s0|0;v.s0=0;if(i0>=n)i0=n-1;let q=0;
+    K.block(v.k,v.fq,v.pt,v.vl,v.gt,v.ag,v.rl);
+    if(v.gt===1){let so=n;if(v.end<T1)so=Math.max(i0,Math.min(n,Math.round((v.end-T)*sr)));
+     q+=K.run(v.k,v.fq,v.pt,v.vl,1,v.ag,0,O0,O1,i0,so,v.tl);v.ag+=(so-i0)/sr;if(so<n){v.gt=0;v.rl=0;v.tl=v.fast?.03:K.tail;i0=so}}
+    if(v.gt===0&&i0<n){q+=K.run(v.k,v.fq,v.pt,v.vl,0,v.ag,v.rl,O0,O1,i0,n,v.tl);v.ag+=(n-i0)/sr;v.rl+=(n-i0)/sr}
+    if(q){nan+=q;this.vs.splice(j,1);this.free.push(v.k)}else if(v.gt===0&&v.rl>=v.tl){this.vs.splice(j,1);this.free.push(v.k)}}
+   if(nan)this.nan+=nan;
+   const dt=now()-t0,blk=n/sr*1000;
+   if(dt>blk*1.5){this.strk+=1;if(this.strk>=6){this.byp=true;this.vs.length=0;this.rebuild();this.port.postMessage({trip:true})}}else if(this.strk>0)this.strk-=.02;
+   this.acc+=dt;this.nb++;if(this.nb>=96){this.port.postMessage({cpu:this.acc/(this.nb*blk),nan:this.nan,coarse,voices:this.vs.length});this.acc=0;this.nb=0}
+   return true}})}
+/* the test run: every voice at once for one second, off the audio thread */
+function xtSiBenchBody(){self.onmessage=e=>{const sr=48000,k=makeKernel(sr);k.p.set(e.data.p);const n=128,O0=new Float32Array(n),O1=new Float32Array(n),NV=k.NV,ag=new Float64Array(NV);let best=1e9,nan=0,peak=0;
+  for(let pass=0;pass<3;pass++){const t0=performance.now();for(let q=0;q<NV;q++){const pt=36+q*3;k.note(q,440*Math.pow(2,(pt-69)/12),pt,.8);ag[q]=0}
+   for(let b=0;b<375;b++){O0.fill(0);O1.fill(0);for(let q=0;q<NV;q++){const pt=36+q*3,fq=440*Math.pow(2,(pt-69)/12);k.block(q,fq,pt,.8,1,ag[q],0);const r=k.run(q,fq,pt,.8,1,ag[q],0,O0,O1,0,n,k.tail);ag[q]+=n/sr;if(pass===2)nan+=r}
+    if(pass===2)for(let i=0;i<n;i++){const a=O0[i]<0?-O0[i]:O0[i];if(a>peak)peak=a}}
+   best=Math.min(best,performance.now()-t0)}
+  postMessage({ms:best,nan,peak})}}
+/* knob values of an instrument in the order of the script's param lines */
+function xsiVec(I,r){return r.params.map(p=>{const g=I.xv&&typeof I.xv[p.id]==='number'&&isFinite(I.xv[p.id])?I.xv[p.id]:p.default;return clamp(g,p.min,p.max)})}
+function xsiSend(st,m){if(st.node&&!st.dead)st.node.port.postMessage(m);else if(!st.dead)st.q.push(m)}
+function xsiFlush(st){const nb=st.nb;if(!nb)return;st.nb=null;xsiSend(st,{n:nb})}
+function xsiDrop(c,st){st.dead=true;try{const m=XSIM.get(c);if(m&&m.get(st.key)===st)m.delete(st.key);if(st.node){st.node.port.postMessage({die:1});st.node.disconnect()}if(st.snode)st.snode.disconnect();st.out.disconnect()}catch(e){}}
+/* the engine of one script on one track input: a worklet with all its voices, then the safety stage, then the input */
+function xsiState(c,key,I){let m=XSIM.get(c);if(!m){m=new Map();XSIM.set(c,m)}const sig=xtScName(I.xs);let st=m.get(key);if(st&&st.sig===sig)return st;if(st)xsiDrop(c,st);
+ const r=xtScGet(I.xs);if(!r.ok||!r.inst||!c.audioWorklet||typeof AudioWorkletNode==='undefined')return null;
+ const _nr=NREC;NREC=null;let out;try{out=c.createGain();out.connect(key)}finally{NREC=_nr}
+ st={q:[],node:null,snode:null,out,sig,r,key,nb:null,dead:false,I,vs:'',sg:{gr:1,nan:0,trips:0,muted:false,held:false},cost:{live:null,coarse:false,trip:false,nan:0,pre:null,ops:r.opsTotal||0,voices:0,peak:null}};m.set(key,st);
+ const off=typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext;
+ const mk=async()=>{try{await wlLoad(c);const pre=await xtScBench(I.xs,null);st.cost.pre=pre.pct!=null?pre.pct:null;st.cost.peak=pre.peak;
+   if(pre.timeout||(pre.pct!=null&&pre.pct>XT_SC.MAXPRE)){st.fail='This instrument is too heavy: one second with every voice sounding took '+(pre.timeout?'more than 4 seconds':Math.round(pre.ms)+' ms')+' to work out.';if(c===ctx)toast('"'+(PRESETS[I.preset]?PRESETS[I.preset].name:'Script instrument')+'": '+st.fail);return}
+   c._xtScP=c._xtScP||{};if(!c._xtScP[sig]){const u=URL.createObjectURL(new Blob([xtScModule(r,sig)],{type:'text/javascript'}));c._xtScP[sig]=c.audioWorklet.addModule(u).then(()=>URL.revokeObjectURL(u),e=>{URL.revokeObjectURL(u);delete c._xtScP[sig];throw e})}
+   await c._xtScP[sig];if(st.dead)return;
+   const n=new AudioWorkletNode(c,sig,{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{def:xsiVec(I,r),msgs:off?st.q.splice(0):[]}}),
+    s=new AudioWorkletNode(c,'al-xtsg',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'});
+   n.port.onmessage=e=>{const x=e.data||{};if(x.cpu!=null){st.cost.live=x.cpu*100;st.cost.coarse=!!x.coarse;st.cost.nan=x.nan|0;st.cost.voices=x.voices|0}if(x.trip&&!st.cost.trip){st.cost.trip=true;if(c===ctx)toast('"'+(PRESETS[I.preset]?PRESETS[I.preset].name:'Script instrument')+'" was switched off: it kept taking longer than one block. Press Reset safety to try again.')}};
+   s.port.onmessage=e=>{Object.assign(st.sg,e.data||{})};
+   n.connect(s);s.connect(out);st.node=n;st.snode=s;for(const q of st.q.splice(0))n.port.postMessage(q)}catch(e){st.fail=String(e&&e.message||e)}};
+ const pr=mk();if(off)(c._xtuQ=c._xtuQ||[]).push(pr);return st}
+function xsiPlay(c,I,ch,p,w,dur,v,tag){const key=ch.triv?ch.dest:ch.in,st=xsiState(c,key,I);if(!st)return null;
+ const vec=xsiVec(I,st.r),vs=vec.join(',');if(vs!==st.vs){st.vs=vs;xsiSend(st,{p:vec,sw:c===ctx?0:1})}
+ const note=[w,Math.max(.005,dur),p,Math.max(0,Math.min(1.5,v)),tag||0];
+ if(c===ctx){st.I=I;XSIN.set(I,p);if(!st.nb){st.nb=[];queueMicrotask(()=>xsiFlush(st))}st.nb.push(note);reg(c,st.stub||(st.stub={stop(){st.nb=null;xsiSend(st,{x:1})},onended:null}));
+  if(!ch.triv&&!st.tmo)st.tmo=setTimeout(()=>xsiDrop(c,st),Math.max(0,(ch.end-c.currentTime)*1000)+20000)}
+ else xsiSend(st,{n:[note]});
+ hitMark(c,I,w,p,tag?.3:dur);return st}
+/* a knob moved: held notes follow */
+function xsiPush(I){if(!ctx)return;const m=XSIM.get(ctx);if(!m)return;for(const st of m.values())if(st.I===I){const vec=xsiVec(I,st.r);st.vs=vec.join(',');xsiSend(st,{p:vec})}}
+/* the Reset safety button: switches the instrument and its safety stage on again */
+function xsiReset(I){if(!ctx)return;const m=XSIM.get(ctx);if(!m)return;for(const st of m.values())if(st.I===I){st.cost.trip=false;if(st.node)st.node.port.postMessage({reset:1});if(st.snode)st.snode.port.postMessage({reset:1})}}
+/* the instrument in the device frame: the cost bars, the knobs from the script's param lines */
+function xsiDev(t,I,kn){const r=xtScGet(I.xs),P=PRESETS[I.preset]||{name:'Script instrument'},thumb=typeof IBCTX!=='undefined'&&!!IBCTX;
+ const knobs=r.ok?r.params.map(p=>kn('xs:'+p.id,p.name,specD(p.curve==='log'?[p.min,p.max,p.default,p.unit,1]:[p.min,p.max,p.default,p.unit]),()=>I.xv&&typeof I.xv[p.id]==='number'?I.xv[p.id]:p.default,v=>{(I.xv=I.xv||{})[p.id]=v;xsiPush(I);changed(false)})).join(''):'';
+ const msg=r.ok?'':'<div class="xsie" style="color:#ff7a59;font-size:11px;padding:4px 8px">'+esc((r.errs&&r.errs[0])||'The script does not compile.')+'</div>';
+ const rst=r.ok&&!thumb?'<button class="smtg" data-xsi="reset" title="Let the instrument sound again after the safety stage or the watchdog switched it off">Reset safety</button>':'';
+ return instShell(t,I,esc(P.name),`<div class="pzc"><canvas class="ivz" data-k="xsi_main" title="The cost of this script: steps per sample, the test run, and live. Click to hear a note." style="width:${thumb?560:380}px;height:${thumb?150:96}px"></canvas></div>${msg}<div class="pzks"><div class="pars p6 pzk">${knobs}</div>${rst}</div>`,'pzd xsid')}
+function xsiFind(I){try{const m=XSIM.get(ctx);if(m)for(const s of m.values())if(s.I===I||s.sig===xtScName(I.xs))return s}catch(e){}return null}
+function xsiDraw(g,w,h,I){const L=lkT(),st=xsiFind(I);g.fillStyle='#0a0b0f';g.fillRect(0,0,w,h);txt(g,'SCRIPT INSTRUMENT',10,14,XTSI.COL,9);
+ if(st&&st.fail)txt(g,st.fail.slice(0,60),w/2,h/2,'#ff7a59',9,'center');
+ else if(st&&st.sg&&st.sg.held)txt(g,'Muted until you press Reset safety',w-8,14,'#ff7a59',9,'right');else if(st&&st.sg&&st.sg.muted)txt(g,'The safety stage muted this instrument',w-8,14,'#ff7a59',9,'right');
+ else txt(g,(st?st.cost.voices:0)+' voices sounding',w-8,14,L.mut,9,'right');
+ xtScMeter(g,w,h,{script:I.xs},{dv:{cost:st?st.cost:null}})}
+/* the file of an instrument becomes an instrument in the browser (group My instruments); the key is xi_<id> */
+function xtSiKey(d){return XTSI.PRE+String(d.id).replace(/[^a-z0-9]/g,'_')}
+function xtSiReg(d,o){const key=xtSiKey(d);if(!XTSI.ready){XTSI.later.push([d,o]);return key}
+ const xv={};for(const p of d.params)xv[p.id]=p.default;const pre={default:{n:'Default',xv:Object.assign({},xv)}};
+ for(const[k,v]of Object.entries(d.presets||{}))pre['p_'+k]={n:String(v[0]).slice(0,30),xv:xtDvVals(d,v[1])};
+ PRESETS[key]={name:d.name,cat:'Synths',desc:(d.author?'By '+d.author+'. ':'')+'A script instrument from a file (version '+d.version+'). Every sound passes the safety limiter.',gain:1,a:.005,d:.2,s:.7,r:Math.min(4,d.tail||.3),xs:d.script,xv:Object.assign({},xv),ipk:'default'};
+ IPRE[key]=[pre,k=>({xv:Object.assign({},pre[k]?pre[k].xv:xv)})];
+ LOGO[key]=[XTSI.COL,'#4cc9f0','<path d="M6 30c5-14 9-14 14 0s9 14 14 0" stroke-width="2.2" fill="none"/><path d="M10 38h28" stroke-width="2"/>','MINE'];
+ PZDEV[key]=xsiDev;XTSI.dev[key]=d;
+ let g=IBG.find(x=>x[0]===XTSI.GRP);if(!g){g=[XTSI.GRP,XTSI.COL,[]];IBG.push(g)}if(!g[2].includes(key))g[2].push(key);return key}
+/* a project that holds an instrument this browser has not got: it is made again from the script saved with the track */
+function xsiHeal(St){let n=0;for(const t of(St&&St.tracks)||[]){const I=t&&t.inst;if(!I||typeof I.preset!=='string'||!I.preset.startsWith('xi_')||PRESETS[I.preset]||typeof I.xs!=='string')continue;
+  const r=xtScGet(I.xs);if(!r.ok||!r.inst)continue;xtSiReg({id:I.preset.slice(3),name:String(r.name||'Script instrument').slice(0,40),author:'',version:'1.0.0',params:r.params.map(p=>Object.assign({},p)),presets:{},script:I.xs,tail:r.tail,voices:r.voices},null);n++}return n}
+/* the test run in words: plays a chord through the real engine and the safety stage off the audio thread */
+async function xtSiTest(src,vals){const r=xtScGet(src);if(!r||!r.ok||!r.inst)return{ok:false,level:'broken',sentence:'The script does not compile as an instrument.'};
+ const sr=44100,c=new OfflineAudioContext(2,sr*1.5,sr),I={preset:'xi_test',xs:src,xv:vals||{},name:'Test'},ch={triv:false,dest:c.destination,in:c.destination,end:9};
+ for(const p of[48,55,60,64])xsiPlay(c,I,ch,p,.05,.8,.8,0);
+ let o;try{o=await c.startRendering()}catch(e){return{ok:false,level:'broken',sentence:'The instrument could not be built: '+(e&&e.message||e)}}
+ const st=XSIM.get(c)&&XSIM.get(c).get(c.destination);if(st&&st.fail)return{ok:false,level:'broken',sentence:st.fail};
+ const L=o.getChannelData(0);let pk=0,nan=0;for(let i=0;i<L.length;i++){const a=L[i];if(!(a>-1e9&&a<1e9)){nan++;continue}const m=a<0?-a:a;if(m>pk)pk=m}
+ const pdb=pk>1e-9?20*Math.log10(pk):-Infinity,round=x=>Math.round(x*10)/10,pr=await xtScBench(src,null);let level,sentence;
+ if(nan){level='broken';sentence='The instrument makes broken numbers ('+nan+' in the test).'}else if(pk<1e-6){level='silent';sentence='The instrument made no sound in the test.'}
+ else if(pk>Math.pow(10,XT_SG.CEIL_DB/20)-1e-4){level='loud';sentence='The instrument is loud ('+round(pdb)+' dB in the test). The safety limiter holds it at '+XT_SG.CEIL_DB+' dB.'}else{level='ok';sentence='The instrument passed the test (a four-note chord, loudest '+round(pdb)+' dB).'}
+ sentence+=' Script: '+(r.opsTotal||0)+' steps per sample and voice, '+r.voices+' voices, test run '+(pr&&pr.pct!=null?(pr.pct<.1?'under 0.1':pr.pct.toFixed(1))+'% of one core with every voice sounding.':'not measured.');
+ return{ok:level==='ok'||level==='loud'||level==='silent',level,sentence,peakDb:pdb,nan}}
+const XTSI_STARTER='name My instrument\nkind instrument\nvoices 8\ntail 0.4\nparam tone 0..100 = 40 %\nparam level 0..100 = 70 %\n\nnote:\n  ph = 0;\n\nsample:\n  ph = ph + freq / sr;  ph = ph - floor(ph);\n  s = sin(2 * pi * ph) + tone / 100 * sin(4 * pi * ph);\n  e = exp(-rel * 8);\n  out0 = s * 0.5 * e * vel * level / 100;\n';
+/* the library: an instrument file is kept with the others in My devices, but it is made as an instrument, not as an effect */
+{const _r=xtuReg;xtuReg=function(d,o){if(d&&d.kind==='instrument')return xtSiReg(d,o);return _r.apply(this,arguments)}}
+{const _h=xtuHeal;xtuHeal=function(St){const n=_h.apply(this,arguments);try{return n+(XTSI.ready?xsiHeal(St):0)}catch(e){return n}}}
+{const _w=xtIcWhat;xtIcWhat=function(d){if(d&&d.kind==='instrument')return'A script instrument: '+d.params.length+' knob'+(d.params.length===1?'':'s')+', '+d.voices+' voices, a small script in the safe language (no network, no files, no access to the page).';return _w.apply(this,arguments)}}
+function xtSiInit(){if(XTSI.ready)return true;XTSI.ready=true;
+ PL2.xsi_main=(g,w,h,I)=>{if(xsiOK(I))xsiDraw(g,w,h,I)};
+ const _s=synth0;synth0=function(c,I,dest,p,w,dur,v){if(xsiOK(I)){if(c.audioWorklet){if(PVCH&&!CAPTS)xsiPlay(c,I,PVCH,p,w,dur,v);else xsiPlay(c,I,{triv:false,dest,in:dest,end:w+dur+(I.r||1)+9},p,w,dur,v,0)}return}return _s.apply(this,arguments)};
+ const _v=voiceOn;voiceOn=function(t,p,v){if(t&&xsiOK(t.inst)){ensureCtx();if(ctx.state!=='running')ctx.resume();let N=NODES.get(t.id);if(!N){syncGraph();N=NODES.get(t.id)}if(!N)return null;
+   const tag=PVTAG++,st=xsiPlay(ctx,t.inst,{triv:true,dest:N.in,in:N.in,end:0},p,ctx.currentTime+.003,3600,v||.85,tag);if(!st)return null;xsiFlush(st);return{off(fast){xsiSend(st,{off:[tag,fast?1:0]})}}}return _v.apply(this,arguments)};
+ const _pv=preview;preview=function(t,p,v){if(t&&t.inst&&xsiOK(t.inst)&&(p==null||p===60))return _pv.call(this,t,XSIN.get(t.inst)??60,v);return _pv.apply(this,arguments)};
+ fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-xsi]');if(!b)return;const t=curT();if(!t||!xsiOK(t.inst))return;if(b.dataset.xsi==='reset'){xsiReset(t.inst);toast('Instrument and safety stage reset')}});
+ fxin.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('canvas.ivz[data-k=xsi_main]');if(!cv||e.button!==0)return;const t=curT();if(!t||!xsiOK(t.inst))return;e.stopImmediatePropagation();e.preventDefault();preview(t,60,.9)},true);
+ for(const[d,o]of XTSI.later.splice(0))xtSiReg(d,o);try{xsiHeal(S)}catch(e){}
+ try{SCA.push({id:'device.newInstrument',g:'view',l:'New script instrument in My devices',d:'',ic:'M10 4v12M4 10h12',run:()=>{xtuAdd(JSON.stringify({format:'audiolab.device',formatVersion:1,id:'user.my-instrument',name:'My instrument',kind:'instrument',script:XTSI_STARTER}),true);toast('"My instrument" is in the instrument browser, group My instruments.');return true}});SCM.set('device.newInstrument',SCA[SCA.length-1])}catch(e){}
+ XT_HOOKS.scripts.instrument={test:xtSiTest,play:xsiPlay,state:xsiState,heal:xsiHeal,starter:XTSI_STARTER,key:xtSiKey,limits:XTSI};
+ return true}
 xtuLoad();for(const e of XTU.lib){try{const r=XT_HOOKS.devices.check(e.o);if(r.d&&!r.errs.length)xtuReg(r.d,e.o)}catch(x){}}
 xtuHeal(S);
 try{SCA.push({id:'device.import',g:'view',l:'Add a device from a file',d:'',ic:'M3 6h5l2 2h7v8H3z',run:()=>{xtuImport();return true}});SCM.set('device.import',SCA[SCA.length-1]);
@@ -44231,6 +44382,7 @@ tfInit();/* task F: Bouncy Notes chord steps and rhythm per ball, Orbit throw, r
 msuInit();/* Meter, the measuring device (defined before askChoice) */
 psbInit();/* Psy Bass, the rolling bass instrument (defined before askChoice) */
 crkInit();/* Fractal, the pulse-pattern synth and effect (defined before askChoice) */
+xtSiInit();/* task XT-EX10: script instruments (defined before askChoice) */
 vxInit();/* Voice, the voice changer with note editing (defined before askChoice) */
 abxInit();/* Ducker and the mixer sidechain window (task AB, defined before askChoice) */
 /* v0.615 (task VX-1, lane V): Sing Synth, the voice-driven synth. Hum or sing into the microphone and a synth plays your voice live, kept in key.

@@ -23,6 +23,8 @@ Status: resumes after the starred feature cards (F20, F25, F31) are released (2 
 
 - EX8 Assistant tools (v0.698): `XTAI`, `xtAi*`, tools make_theme/make_device/edit_device fill the Make box only (nothing added by the Assistant); offline colour-word theme via `xtAiRule`; test taskXT_EX8.py. Next: EX9 (import card), EX10, DL9 to DL15.
 
+- EX10 script instruments (v0.712): `XTSI`, `xsi*`, `xtSi*`, `XT_SIV`, `XT_HOOKS.scripts.instrument`; preset key `xi_<id>` (I.xs script, I.xv knob values); not in 421Brain/fast MIDI path; knob automation left; test taskXT_EX10.py. Next: DL9, DL10, DL11, DL13 to DL15.
+
 ## Next (next week, in this order; plan: docs/extensions-plan.md 9.7 and 8)
 - EX4, EX6 to EX10 (user device frame and My devices, the safety-stage worklet BEFORE any user device makes sound, script devices)
 - DL9 files (settings.json, project layer), DL10 other Workshop tabs, DL11 CSS, DL13 to DL15, Assistant tools, import card, script instruments
