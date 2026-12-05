@@ -37,6 +37,7 @@
 #include "dev_xu.h"
 #include "device.h"
 #include "json_value.h"
+#include "np_sg_out.h"   // task NP 21: the frame's read-outs (safety, cost, scope) go to the page
 #include "xs_prog.h"   // task NP 20: Prog and the stack machine (Vm), shared with the script instrument
 
 namespace al {
@@ -53,8 +54,9 @@ struct XsDevice : shape::GridDevice {
     double strk = 0, rs_ = 0;
     long nan_ = 0, trips_ = 0;
     xu::Safety sg;
+    npsg::Reporter rep;   // task NP 21
 
-    explicit XsDevice(RenderContext& c) : GridDevice(c, (unsigned)Q) { sg.prepare(c.sampleRate); vm.sr = c.sampleRate; }
+    explicit XsDevice(RenderContext& c) : GridDevice(c, (unsigned)Q) { sg.prepare(c.sampleRate); vm.sr = c.sampleRate; rep.prepare(c.sampleRate); }
     bool keepsMono() const override { return false; }
     bool built = false;
     void ready() override { built = true; apply(); }
@@ -76,6 +78,8 @@ struct XsDevice : shape::GridDevice {
         if (vv.t == JValue::Array) for (size_t j = 0; j < vv.a.size() && j < pTgt.size(); j++) { const double x = vv.a[j].num(0); if (std::isfinite(x)) pTgt[j] = x; }
         const double r = p.nnNum("rs", 0);
         if (r != rs_) { rs_ = r; sg.reset(); byp = false; strk = 0; nan_ = 0; }
+        const JValue& sid = p.at("sid"); if (sid.t == JValue::String) rep.setId(sid.s);   // task NP 21
+        rep.setTap(p.nnNum("tp", 0) > 0);
     }
     void exec(const std::vector<int>& c) { vm.V = v.data(); vm.Pp = pCur.data(); vm.M = m.data(); vm.exec(c, P.k.data()); }
     void restart() { std::fill(v.begin(), v.end(), 0.0); std::fill(m.begin(), m.end(), 0.f); exec(P.sec[0]); }
@@ -99,8 +103,10 @@ struct XsDevice : shape::GridDevice {
             const double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), blk = Q / ctx.sampleRate;
             if (dt > blk * 1.5) { strk += 1; if (strk >= 6) { byp = true; trips_++; } }
             else if (strk > 0) strk -= .02;
+            rep.spent(dt, Q);
         }
         sg.run(L, R, Q);
+        rep.run(L, R, Q, sg, nan_, byp, 0);   // task NP 21
     }
 };
 

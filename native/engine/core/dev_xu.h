@@ -40,6 +40,7 @@
 #include "dyncomp.h"
 #include "json_value.h"
 #include "xu_safety.h"
+#include "np_sg_out.h"   // task NP 21: the frame's read-outs go to the page
 
 namespace al {
 namespace xu {
@@ -100,7 +101,8 @@ struct XuDevice : shape::GridDevice {
     Safety sg;
     std::vector<float> mod_ = std::vector<float>(Q, 0.f), tL_ = std::vector<float>(Q, 0.f), tR_ = std::vector<float>(Q, 0.f);
 
-    explicit XuDevice(RenderContext& c) : GridDevice(c, (unsigned)Q) { sg.prepare(c.sampleRate); }
+    npsg::Reporter rep;   // task NP 21
+    explicit XuDevice(RenderContext& c) : GridDevice(c, (unsigned)Q) { sg.prepare(c.sampleRate); rep.prepare(c.sampleRate); }
     bool keepsMono() const override { return false; }
     void ready() override { built = true; apply(); }
     void ensure() override { if (!built) { built = true; apply(); } }
@@ -173,6 +175,7 @@ struct XuDevice : shape::GridDevice {
         }
         const double r = p.nnNum("rs", 0);
         if (r != rs_) { rs_ = r; sg.reset(); }
+        { const JValue& sid = p.at("sid"); if (sid.t == JValue::String) rep.setId(sid.s); rep.setTap(p.nnNum("tp", 0) > 0); }   // task NP 21
         if (!inited_) { inited_ = true; for (Blk& b : B) for (int k = 0; k < 4; k++) b.cur[k] = b.tgt[k]; }
     }
     bool inited_ = false;
@@ -270,6 +273,7 @@ struct XuDevice : shape::GridDevice {
         for (Blk& b : B) if (b.t == DELAY) b.w = (b.w + Q) % b.rL.size();
         gather(-2, inL.data(), inR.data(), L, R);
         sg.run(L, R, Q);
+        rep.run(L, R, Q, sg, 0, false, 0);   // task NP 21
     }
     std::vector<float> tmpIL_ = std::vector<float>(Q), tmpIR_ = std::vector<float>(Q);
 };

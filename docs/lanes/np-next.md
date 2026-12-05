@@ -21,17 +21,16 @@ Voice instruments (VX) complete: keep vxsyn/vxkit working. Never request builds:
     no user text; safety stage ported). Left: frame display/safety read-out (web analyser).
 17. DONE v0.719, alengine 0.66: script EFFECTS (XT-EX6) as device "xs" (dev_xs.h stack machine, page npXsGen compiles; bit-exact to
     the page kernel). 17b DONE v0.730, alengine 0.68: script INSTRUMENTS (XT-EX10) as instrument "xsi" (xs_inst.cpp; VM in
-    core/xs_prog.h, safety in core/xu_safety.h; page npXsiGen/npXsiInst). Left: the frame's cost/voices read-out (web numbers).
+    core/xs_prog.h, safety in core/xu_safety.h; page npXsiGen/npXsiInst). 17c DONE v0.742, alengine 0.69: the frames' read-outs
+    (safety, Live cost, voices, scope/spectrum) from 421Brain: event 'xsg' (core/np_sg_out.h), sid/tp keys; page npSg*.
 Works already (no change): take lanes and loop recording (FT-F7a/b), mastering export (FT-F28b), export to loudness (FT-F26:
 postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros (F33b lanes), OSC (F39b), Step FX and Multi Shaper
 (NB), Push pitch bend to VST3 (NB P1F), the Assistant's tools (act through the page's functions).
 ## Done
 - Runs 1-14 (4-5 Dec): items 1-3, 5-9, 13, 13b, 15, 15b, 16, 18 (scripts tools/feature-lab/np/npN.py + npN_block.js, checks
   tools/native-lab/np_*_check.py in ci_local.sh, page tests tools/ui-tests/taskNP_N.py). 12 done by NB (0.63).
-- Run 15 (5 Dec): item 17 (np19.py + np19_block.js; np_script_check 34/34 incl. bit-exact vs the page kernel, taskNP_19 16/16).
-  Untracked build/ (NB's 15116b0 committed it). NB needs: export lead uses maxAddedLatency (grid devices 128 frames early).
-  Next: 11 (MIDI clock, ask lane J); 16's/17's frame read-outs (meters of xu/xs/xsi on the meter line); 14 native STFT (last).
-- Run 16 (5 Dec): item 17b (np20.py + np20_block.js; np_scriptinst_check 32/32: bell = the page's own worklet within 6e-8, taskNP_20 17/17).
+- Runs 15-17 (5 Dec): items 17, 17b, 17c (np19-21.py + blocks; np_script/scriptinst/devread checks; taskNP_19-21). Untracked build/.
+  Next: 11 (MIDI clock, ask lane J); racks' meters per chain; 14 native STFT (last).
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).

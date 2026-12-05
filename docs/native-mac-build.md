@@ -111,6 +111,13 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - NB scopes (5 Dec, alengine 0.63, task UF3's 'NB needs'): the meter line gains "ts":[[node index, scale, base64 of 256 interleaved
   L R signed bytes]] about 20 times a second for each sounding node (after fader and pan); {"cmd":"meters","scopes":false} leaves
   them out. Page: nbMIn keeps them (NBM.ts), nbMTD hands them to the track's analysers while fresh (160 ms). Check: nb_meters_check.py.
+- NP 21 (5 Dec, alengine 0.69): the read-outs of user devices ("xu"), script devices ("xs") and script instruments ("xsi") reach
+  the page. No message changed; one NEW event (added to the shell's EVENTS): {"ev":"xsg","d":"<sid>","gr","nan","trips","muted",
+  "held","off","cpu","voices"[,"sr","w":[512 frames, mid]]}, at most 10 a second when something is to say (a script always: its
+  cpu), the 512-frame snapshot about 15 a second while the page draws the display. New keys in the entries: fx p "sid" (the
+  device's id) and "tp" (1 = display drawn); instrument "sid" ('i<n>') and "_tp"; tp goes by the live 'params' path. Exports never
+  report (the bounce thread is quiet). core/np_sg_out.h (Reporter, queue, drain in the meter thread). 'caps' answers "devRead":true.
+  Page block 'task NP 21' (npSg*; wraps npXuFx, npXsiInst, xtuDraw, xsiDraw). Check: np_devread_check.py.
 - NP 20 (5 Dec, alengine 0.68): script INSTRUMENTS (XT-EX10, "kind instrument") play in 421Brain. No message changed: a NEW
   instrument preset "xsi" (instruments/xs_inst.cpp) with {c: the script compiled BY THE PAGE (NP 19's stack machine, JSON text
   {nv, np, k, i = note:, b, s, inst:1, mono, voices, tail, pn: knob ids}; op 44 reads freq pitch vel gate age rel), _k0.._k15: knob

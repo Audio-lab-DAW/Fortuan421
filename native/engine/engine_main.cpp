@@ -87,6 +87,11 @@
 // alengine 0.31 (task NB run 34): the Pro EQ on lane L's SND-4 matched filters and true Butterworth cuts (dev_eq.h, written fresh).
 // alengine 0.29 (task NB, Next 2): the playback thread joins the device's audio workgroup while it plays (macOS: real-time policy
 // and os_workgroup of kAudioDevicePropertyIOThreadOSWorkgroup); status twoBuf.workgroup {joined,device,realtime,joins,leaves,rejoins,fails,why}.
+// alengine 0.69 (task NP 21, the read-outs of user and script devices in 421Brain): a user device ("xu"), script device ("xs")
+//   or script instrument ("xsi") whose page entry carries "sid" (its id; "tp" 1 / "_tp" 1 while the page draws its display) sends
+//   new event lines {"ev":"xsg","d":"<sid>","gr","nan","trips","muted","held","off","cpu","voices"[,"sr","w":[512 frames]]} at most
+//   10 a second when there is something to say, the snapshot about 15 a second while tapped (core/np_sg_out.h; live path only,
+//   never an export). 'caps' also answers "devRead":true. No message changed.
 // alengine 0.68 (task NP 20, script instruments in 421Brain): the instrument "xsi" (instruments/xs_inst.cpp) plays a script
 //   instrument (XT-EX10) from the checked list of numbers the page compiles (the stack machine of 0.66, now core/xs_prog.h, with
 //   the note's values; the safety stage, now core/xu_safety.h, always on). 'caps' also answers "scriptInst":true. No message changed.
@@ -195,6 +200,7 @@
 #include "mix/scene_load.h"   // task NB: the engine plays the project (the bridge)
 #include "mix/meters.h"       // task NB, meters from the engine
 #include "core/dev_tap.h"     // task NB FX run 47, the analysis devices
+#include "core/np_sg_out.h"   // task NP 21: the read-outs of user and script devices
 #include "core/dev_md.h"   // task MD native: the headroom guard's read-out
 #include "../instruments/vx_kit_io.h"   // task NP 13b: the Mouth Kit's settings in, its hits out
 #include "mix/np_listen.h"   // task NP 15b: the listening stage (Mono, Side, Swap, Dim...) on what the project plays
@@ -1048,6 +1054,7 @@ static void meterLoop() {
         const auto now = std::chrono::steady_clock::now();
         if (now - next > std::chrono::milliseconds(100)) next = now;
         al::inst::vxkDrain([](const std::string& l) { say(l); });   // task NP 13b: the Mouth Kit's hits (playing or not)
+        al::npsg::drain([](const std::string& l) { say(l); }, E.rate.load());   // task NP 21: user and script devices' read-outs
         if (E.source.load() != 4 || !E.mtWanted.load()) { rd = E.mrW.load(std::memory_order_acquire); quietN = 0; continue; }
         const auto t0 = std::chrono::steady_clock::now();
         // the nodes' last period (handed over at the callback after the previous tick), then ask for the next one
@@ -1540,6 +1547,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
     std::string sk = "["; for (size_t i = 0; i < skipped.size(); i++) sk += (i ? "," : "") + jstr(skipped[i]); sk += "]";
     BusGraph* G = g.release();
     E.bounceThread = std::thread([G, AS, f, f0, n, re, outp, sk, amiss, loadMs]() {
+        al::npsg::quiet() = true;   // task NP 21: an export never reports read-outs
         auto t1 = std::chrono::steady_clock::now(), tp = t1;
         const int Q = G->quantum; const long long lat = G->sourceDelay();
         std::vector<float> qL(Q), qR(Q), io; io.reserve(8192 * 2);
@@ -2177,7 +2185,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.68\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.69\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2312,7 +2320,7 @@ static int run() {
         }   // task NB, automation in the engine
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true}");
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true}");
         else if (c == "listen") {   // task NP 15b (alengine 0.62): the listening stage on what the project plays
             const int md = al::np::listenMode(m.has("mode") ? m.str("mode") : std::string("stereo")); const double bal = m.num("bal", 0); double npCe = NAN;
             if (md < 0) say(re + "\"ok\":false,\"error\":\"mode is stereo, mono, side, sub or small\"}");

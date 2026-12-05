@@ -31,6 +31,7 @@
 #include "../engine/core/xs_prog.h"
 #include "../engine/core/xu_safety.h"
 #include "instrument.h"
+#include "../engine/core/np_sg_out.h"   // task NP 21: the frame's read-outs (safety, cost, voices, scope) go to the page
 
 namespace al {
 namespace inst {
@@ -40,8 +41,9 @@ namespace {
 class XsInst : public Instrument {
 public:
     const std::vector<ParamInfo>& params() const override { static const std::vector<ParamInfo> none; return none; }
-    void prepare(double sampleRate) override { Instrument::prepare(sampleRate); sg_.prepare(sampleRate); sg_.reset(); vm_.sr = sampleRate; }
+    void prepare(double sampleRate) override { Instrument::prepare(sampleRate); sg_.prepare(sampleRate); sg_.reset(); vm_.sr = sampleRate; rep_.prepare(sampleRate); }
     void setText(const std::string& key, const std::string& v) override {
+        if (key == "sid") { rep_.setId(v); return; }   // task NP 21
         if (key != "c" || v == cs_) return;
         cs_ = v; P_.parse(v); if (!P_.inst) P_.ok = false;
         JValue g; std::string err; NV_ = 8; tail_ = .3;
@@ -65,6 +67,8 @@ protected:
         if (key.size() >= 3 && key[0] == '_' && key[1] == 'k' && key[2] >= '0' && key[2] <= '9') {   // the page's knob i
             const int j = std::atoi(key.c_str() + 2);
             if (j >= 0 && j < 16 && std::isfinite(v)) tgt_[j] = v;
+        } else if (key == "_tp") {   // task NP 21: the page draws this instrument's display
+            rep_.setTap(v > 0);
         } else if (key == "_rs") {   // Reset safety: the instrument and its safety stage sound again
             if (v != rs_) { rs_ = v; sg_.reset(); byp_ = false; strk_ = 0; nan_ = 0; vs_.clear(); rebuild(); }
         } else {                     // an automation lane names the knob by the script's own id (param lines; never "_...")
@@ -133,6 +137,7 @@ protected:
         const double spent = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         blkT_ += spent - counted_; counted_ = 0;
         sg_.run(L, R, n);
+        rep_.spent(spent, n); rep_.run(L, R, n, sg_, nan_, byp_, (int)vs_.size());   // task NP 21
     }
 
 private:
@@ -147,6 +152,7 @@ private:
     double tgt_[16] = {0}, cur_[16] = {0}, iv_[6] = {0};
     xs::Vm vm_;
     xu::Safety sg_;
+    npsg::Reporter rep_;   // task NP 21
     long seq_ = 0, nan_ = 0;
     int ph_ = 0;
     double rs_ = 0, strk_ = 0, blkT_ = 0, counted_ = 0;
