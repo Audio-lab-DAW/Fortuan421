@@ -11775,3 +11775,9 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 3. Open the saved file in a text editor, change the author, open it again: the card says the checksum does not match and has no Add button.
 4. Run "Sign the files I save" from the command palette, save a device again: the card shows "Signed with key xxxx-xxxx".
 - Summary: task XT-EX9 released v0.703 (import card, checksums, optional Ed25519 signing for device and theme files); next EX10 (script instruments), then DL9 to DL15.
+
+## task UP Settings (round 2, area 6), v0.704 (lane U, 5 Dec 2026)
+- Fixed: Appearance > Glass: the Diffraction (lens) and Frosting choices spilled left over their own labels ("Diffraction (lens)Off": the three-cell glass rows sat in the .pmr grid's 34 px column), now a fitting column. Layout > Panels: the visualizer place menu read "Docked at the botto" (held at 150 px), now fits. Light: the little track header in Appearance > Track controls and in the Track controls window had navy name and pan ink on its dark strip (about 1.1:1; the header editor copies #hdrin's Light rules), now light ink; the chosen ready-made layout there 3.2:1, now the deeper Settings blue. The other 12 tabs, MIDI controllers and the Assistant stay clean (taskUP_6 all ok).
+- Block #upCss14 (tools/feature-lab/up/up14_block.js). Test taskUP_14.py all ok (8 fails on v0.701), taskUP_6 all ok, lint clean, smoke none+keyboard clean.
+- Test: 1. Settings > Appearance > Glass: "Off Fine Apple Wide" sit clear of "Diffraction (lens)". 2. Layout > Panels: the visualizer menu shows "Docked at the bottom" whole. 3. Light theme: Track controls window, the track name "Kick" and pan "C" are readable.
+- Summary: task UP v0.704 Settings polish: Glass rows no longer overlap their labels, visualizer menu whole, Light track-header previews readable.

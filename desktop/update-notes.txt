@@ -15,3 +15,4 @@ v0.697: 421Brain: Mono, Swap, Dim and the balance on the master strip, and the R
 v0.699: polish: the piano roll's Velocity picker moved into its tool bar (it no longer hides the last velocity bars), and in Light themes the take lane names and the lanes button are easy to read.
 v0.700: DAWproject export and import keep VCA faders (folded for other apps, restored in Fortuan 4:2:1).
 v0.702: faster with 421Brain: the web engine no longer plays a muted copy of the song beside it (first step)
+v0.704: polish: in Settings the Glass choices no longer run into their labels, the visualizer place menu shows its whole choice, and in Light themes the little track header in Track controls is easy to read.

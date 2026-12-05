@@ -8210,7 +8210,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.703',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.704',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -47918,6 +47918,21 @@ document.head.appendChild(st)}
   if(s.parentElement!==bar){const sp=bar.querySelector(':scope>.sp');bar.insertBefore(s,sp||null);s.classList.add('up13tb')}
   if(s.value!==(PR.lane||'vel'))s.value=PR.lane||'vel'}}
 /* ===== end of task UP13 ===== */
+
+/* ===== v0.704 (task UP14, lane U, polish pass round 2, area 6: Settings, every tab, the MIDI controllers tab, the Assistant).
+   Found at 2194x1139 at 1.75x, dark and Light: Appearance > Glass: the Diffraction (lens) and Frosting choices sat in the 34 px third
+   column of the .pmr grid (the glass rows have three cells, not four) and spilled left over their own label ("Diffraction (lens)Off");
+   the glass rows now get a column that fits them. Layout > Panels: the visualizer place menu was held at 150 px and read
+   "Docked at the botto"; it now fits its choice. Light: the little track header in Appearance > Track controls and in the Track
+   controls window kept the Light theme's navy name and pan ink (copied from #hdrin by the header editor) on its dark #17181d strip,
+   about 1.1:1, now light ink; the chosen ready-made layout there (white on #4c8dff, 3.2:1) is the deeper Settings blue. */
+{const st=document.createElement('style');st.id='upCss14';st.textContent=
+'#glBox .pmr.glr{grid-template-columns:28px minmax(0,1fr) auto}'+
+'#setBody .stfv select#layVizDock{flex:0 0 auto;width:auto;min-width:150px;max-width:100%}'+
+':is(html.uvink,html.uvinks) body:not(.thx) :is(#hczNone,.hczM).hczM .hdr.hdr :is(.nm,output){color:#e6e8ee!important}'+
+'html body #hczEd#hczEd#hczEd .zpg.lfhgtabs .zpb.on{background:#326cd4!important}';
+document.head.appendChild(st)}
+/* ===== end of task UP14 ===== */
 
 
 /* ===== task UPD (the user, 4 Dec 02:43 Brussels: "it says it's updated, but then it isn't"; his yes 03:18). What was wrong: the full
