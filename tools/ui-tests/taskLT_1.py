@@ -47,7 +47,7 @@ with sync_playwright() as p:
       def:[SETT.isDefault('playBuf'),SETT.isDefault('outCheck')],auto:document.querySelector('#bufSel option[value="-1"]').textContent,
       em:[...document.querySelectorAll('#ltPbSel option')].map(o=>o.textContent).concat([c.closest('label').textContent,a.closest('.cprow').title]).some(t=>/—/.test(t))}})()""")
     ok(r['a'] and r['c'] and r['after'], 'the Playing buffer and Check the output device rows sit under Render blocks', r)
-    ok(r['av'] == '128' and r['cc'], 'defaults: 128 samples, the check on', r)
+    ok(r['av'] == '-1' and r['cc'], 'defaults: Auto (LT H26: 128, more after dropouts), the check on', r)
     ok(bool(r['at']) and bool(r['ct']), 'both rows have tooltips')
     ok(r['stt'] and r['hook'] and r['find'] and r['def'] == [True, True], 'rows in the settings table (STT), LT_HOOKS.audioRows, found by search, at default', r)
     ok('back down' in r['auto'], 'the Auto option says it comes back down', r['auto'])
@@ -68,9 +68,11 @@ with sync_playwright() as p:
     r = R("""(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const c0=ctx;pos=0;start();await w(1500);const a={cur:LT.cur,same:ctx===c0,on:play.on};stop();await w(1200);a.after=LT.cur;a.same2=ctx===c0;return a})()""")
     ok(r['cur'] == 'play' and r['same'] and r['on'], 'Play keeps the playing buffer (no restart at Play)', r)
     ok(r['after'] == 'play' and r['same2'], 'Stop keeps it too', r)
-    r = R("""(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const ab=UI.abuf;pos=0;start();await w(1300);URS.total+=3;await w(1500);const a={cur:LT.cur,on:play.on,heavy:LT.heavy,abuf:UI.abuf,ab0:ab,n:URS.n};
+    # task QA 15: since LT H26 (v0.452) the Live buffer defaults to Auto (taskLT_H26 checks Auto's dropouts) and dropouts never restart the
+    # engine while the song plays; at a fixed 128 they mark the next Play for the mixing buffer. This block now sets 128 itself.
+    r = R("""(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const s=document.getElementById('ltPbSel');s.value='128';s.dispatchEvent(new Event('change'));await w(900);const ab=UI.abuf;pos=0;start();await w(1300);URS.total+=3;await w(1500);const a={cur:LT.cur,on:play.on,heavy:LT.heavy,abuf:UI.abuf,ab0:ab,n:URS.n};
       stop();await w(1300);a.back=LT.cur;start();a.atPlay=LT.cur;await w(600);stop();await w(1300);a.end=LT.cur;LT.heavy=false;return a})()""")
-    ok(r['cur'] == 'mix' and r['on'] and r['heavy'], 'dropouts at the playing buffer switch to the mixing buffer and keep playing', r)
+    ok(r['cur'] == 'play' and r['on'] and r['heavy'], 'dropouts at a fixed 128 while playing: no restart while playing (LT H26), the next Play is marked for the mixing buffer', r)
     ok(r['abuf'] == r['ab0'], 'and do not raise the Auto buffer', r)
     ok(r['back'] == 'play' and r['atPlay'] == 'mix' and r['end'] == 'play', 'after that: the playing buffer while stopped, the mixing buffer from Play on', r)
     r = R("""(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const s=document.getElementById('ltPbSel');s.value='0';s.dispatchEvent(new Event('change'));await w(900);

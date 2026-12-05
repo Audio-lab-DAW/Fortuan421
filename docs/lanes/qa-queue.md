@@ -6,13 +6,10 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - glass_gs2.py: (QA 5: GV switches off, Settings text; 48 checks, 3 fail: display flats upload 25280 px (limit size/16), rectangle list resent while scrolling and playing, mixer drag flat pyramids rebuilt each frame)
 - taskAO.py: (QA 9: logos follow SM and FB, passes alone but for "restored: the first frame starts after 23.1 ms" (limit 20, one sample, 2 cores); rerun alone)
 - taskFT_F7b.py: (QA 10: no TypeError now; 6 fail) a note played at beat 1.70 (240 bpm) is recorded at beat 3.11 (about 350 ms late), so the take range is wrong and Take 3 is not made; look at the recording compensation (ltRecSec reads CPU.pdc after syncGraph, lane J) against FT-F7b (lane C); also warnings "context is closed" counted as console errors
-- taskLT_1.py: FAIL defaults: 128 samples, the check on {'a': True, 'c': True, 'av': '-1', 'cc': True, 'at': 'Live buffer: th (QA 14: the Live buffer's default is Auto (-1) since LT H26 v0.452/v0.461 and the rows were renamed (Song buffer, Dual buffer, v0.455 live fix); the LT_1 to LT_5b2 tests likely follow H26 as a group: read the lane J log first)
-- taskLT_2.py: FAIL recording Fractals as built (compensation 6.0 ms): notes land -317.38 ms from what was heard (median), wo
 - taskLT_3a_electron.js: FAIL the armed Lead (plant) is played by the worklet {"on":true,"tracks":[{"id":"8971sy33","ready":false,"kind
-- taskLT_4.py: FAIL the Peak: no more dropouts (247 to 412), load 0.601 to 0.601
+- taskLT_4.py: FAIL the Peak: no more dropouts (247 to 412), load 0.601 to 0.601 (QA 15: alone too, 64 to 322; by clips and by notes swap places between runs (sparse 313 to 201): headless underruns at random, the test's own comment in taskLT_1; no app fault found)
 - taskLT_3b_electron.js: FAIL Bouncing ball: left to the page, which plays it as before {"pk":0} (QA 13: it opens Fractals in the desktop app without window.AL_TEST_SONGS, so the song never loads there since WS-F; give it the songs as taskAO_electron does, then read what is left)
-- taskLT_5b.py: FAIL playing with automated tracks rendered ahead: windows 0, errors 0, automated tracks handed over 0
-- taskLT_H14.py: FAIL the two buttons in the Performance panel
+- taskLT_5b.py: FAIL playing with automated tracks rendered ahead: windows 0, errors 0, automated tracks handed over 0 (QA 15: not stuck: a 32-beat window of an automated track takes 6.7 s to render on 2 cores while playing, so it is late and the 9 s play ends before the next one; rerun on a faster runner)
 - taskLT_5b2.py: FAIL level per half beat with windows equals live (92 half beats, median 1.14 dB, worst 10.62 dB, gaps [])
 - taskMD1.py: FAIL a fine tick scale under the position read-outs (CSS only) ['""', '4px', False]
 - taskMX_2.py: FAIL playback follows the same automation: within 0.11 dB (median of 10 ms windows) when live is taken 150 ms 
