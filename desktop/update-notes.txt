@@ -44,3 +44,4 @@ v0.734: the update window's Newest now shows the newest version you can get (the
 v0.735: smoother playback with automation while 421Brain plays: the page no longer repaints every knob 30 times a second (task PW 4b).
 v0.736: scripts of your own can now stay running: buttons on your toolbar, a small panel, and reactions to play, stop and edits, after you answer a permission card (task XT-DL14).
 v0.737: task QA 17: the key sheet no longer lists a command's description as its key (timing nudge); the hum-cut hint's high-pass is a flat Butterworth (Q 0.71) since SND-4
+v0.738: smoother playback with the devices panel open: its glass no longer makes the page re-measure itself four times a second (task PX 2c).

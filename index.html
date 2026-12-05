@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.737',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.738',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -51775,7 +51775,7 @@ try{const _upN=updPaint;updPaint=function(){const ret=_upN.apply(this,arguments)
    to redraw, silent, no input for 3 s) a frame keeps only the counters and the logo's animation going; four full frames every 400 ms; any
    input, MIDI, script call, redraw request or sound brings the full rate back at once. UI.pxIdle=false = every frame in full, as before. ===== */
 const PXF={rest:3000,beat:400,burst:4,left:0,hb:0,loud:0,wake:0,mods:false,idle:false,full:0,skip:0};
-const PX_HOOKS={busy:[],wake:pxWake,stat:pxStat};window.PX_HOOKS=PX_HOOKS;/* window.PX_HOOKS.stat() reads the numbers without waking the app (AudioLab.run wakes it) */
+const PX_HOOKS={busy:[],read:[],wake:pxWake,stat:pxStat};window.PX_HOOKS=PX_HOOKS;/* window.PX_HOOKS.stat() reads the numbers without waking the app (AudioLab.run wakes it) */
 function pxWake(){PXF.wake=performance.now()}
 function pxRest(now){if(dirty||play.on||LIVE.size||EXFZ||PXF.mods||SZraf||md||ad||GVX.run||UI.pxIdle===false)return false;
   const r=PXF.rest;if(now-LACT<r||now-LINT<r||now-PXF.wake<r||now-PXF.loud<r)return false;
@@ -51789,7 +51789,7 @@ function pxDecide(now){if(PXF.dt===now)return PXF.dv;PXF.dt=now;let v=false;
   return PXF.dv=v}
 {const _f0=frame0;frame0=function(now){
   if(pxDecide(now)){/* the idle frame */PXF.idle=true;PXF.skip++;FRN+=4;fpsTrack(now);if(now-LATM>=33){LATM=now;hxTick()}cpuFrame(0);return}
-  PXF.full++;const r=_f0.apply(this,arguments);
+  PXF.full++;pxReadPhase(now);const r=_f0.apply(this,arguments);
   if(MT2.l>-80||MT2.r>-80)PXF.loud=now;PXF.mods=S.tracks.some(t=>t.mods&&t.mods.length);return r}}
 {const _cm=ctlMsg;ctlMsg=function(){PXF.wake=performance.now();return _cm.apply(this,arguments)}}
 try{const _run=AudioLab.run;AudioLab.run=function(code){PXF.wake=performance.now();return _run.call(this,code)}}catch(e){console.error('task PX 1a',e)}
@@ -51808,6 +51808,16 @@ PXF.dt=-1;PXF.dv=false;PXF.gs=0;
 {const st=document.createElement('style');st.textContent='body.pxcab #mixWin svg.cabs{will-change:transform}';document.head.appendChild(st)}
 function pxCabSync(){const on=!(typeof UI!=='undefined'&&UI.pxCab===false),b=document.body;if(b.classList.contains('pxcab')!==on)b.classList.toggle('pxcab',on)}
 try{pxCabSync()}catch(e){console.error("task PX 2b",e)}
+/* ===== (task PX 2c) the frame scheduler, step 3: the frame's read phase (see tools/perf/px/px2c_edit.py). A stale ltOP entry (other than a
+   canvas) keeps its value for the rest of the frame and is read again first thing in the next full frame, before anything writes, so
+   the devices panel's glass no longer forces a page layout 4 times a second. PX_HOOKS.read: reads other areas want there. ===== */
+const PXR={q:new Set(),reads:0,late:0,now:0};
+function pxReadPhase(now){if(PXR.q.size){const t=performance.now();for(const el of PXR.q){LTOP.set(el,{t,v:el.offsetParent});PXR.reads++}PXR.q.clear()}
+  for(const f of PX_HOOKS.read){try{f(now)}catch(e){}}}
+{const _op=ltOP;ltOP=function(el){if(el&&el.tagName!=='CANVAS'&&!(typeof UI!=='undefined'&&UI.pxRead===false)){const c=LTOP.get(el),n=performance.now();
+    if(c&&n>=c.t&&n-c.t>250&&n-c.t<1000){PXR.q.add(el);PXR.late++;return c.v}}
+  return _op(el)}}
+{const _st=pxStat;pxStat=function(){const r=_st();r.reads=PXR.reads;r.late=PXR.late;return r};PX_HOOKS.stat=pxStat}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}

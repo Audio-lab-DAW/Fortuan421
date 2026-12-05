@@ -6,20 +6,20 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (the ranked li
 ## Done
 - Run 1 (5 Dec): tools/perf/frame_budget.py + px_measure.js + frame_budget_electron.js, budget.json, baseline.json (v0.701),
   .github/workflows/perf-budget.yml (warns only), docs/perf/report-2026-12-05.txt, docs/perf/plan.md.
-- PX 2a v0.713: style_trace.py; body:has() rule -> body.pxex (pxExSync, px2a_edit.py, test taskPX_2a). Style 273 -> 52 ms/s.
-- Run 3, PX 1a v0.722: tools/perf/raf_census.py (loops and timers by name, --cpu profile); the idle frame: `PXF`, `pxRest`,
-  `PX_HOOKS.busy/.wake/.stat` (block '(task PX 1a)' at the END OF THE MAIN BLOCK: code after '/* ===== end task RN' cannot see
-  the app's names); px1a_edit.py; test taskPX_1a.
-- PX 2b v0.723: svg.cabs is its own layer (body.pxcab, tools/perf/px/px2b_edit.py); raster -30 % at rest (cloud).
-- Run 4, PX 1b v0.731: `pxDecide` (one rest decision a frame, cached by time stamp; frame0 uses it); lfMvTick and s1Loop wrapped
-  (block '(task PX 1b)', tools/perf/px/px1b_edit.py, test taskPX_1b); stat().loops counts their skips. Wrappers must request
-  the shared name (ltpWN wraps lfMvTick LATER in a setTimeout); smStill keeps one MediaQueryList. Idle loops 1.52 -> 1.10 ms.
+- PX 2a v0.713 body:has() -> body.pxex; PX 2b v0.723 svg.cabs own layer (px2a/px2b_edit.py).
+- PX 1a v0.722: raf_census.py; idle frame `PXF`, `pxRest`, `PX_HOOKS` (PX blocks sit at the END OF THE MAIN BLOCK: code after
+  '/* ===== end task RN' cannot see the app's names).
+- PX 1b v0.731: `pxDecide` (one rest decision a frame); lfMvTick, s1Loop wrapped (px1b_edit.py). Wrappers must request the
+  shared name (ltpWN wraps lfMvTick LATER in a setTimeout).
+- Run 5, PX 2c v0.738: `pxReadPhase` + `PX_HOOKS.read` (block '(task PX 2c)', px2c_edit.py, test taskPX_2c): stale ltOP reads
+  (dvgTick's #fxin) at the start of the next full frame. tools/perf/layer_census.py (layers; commit is software-canvas bound in cloud).
 
-## Next (run 5), in this order
+## Next (run 6), in this order
 1. ASK (in the log, waiting): may the logo and the cable dots stand still after N s at rest? Only then is a rest frame free.
    Until answered leave them. The dots' 34 inline style writes stay (a custom property would restyle the whole svg).
 2. PX 1c: playing side: the same loops under one callback (order: s1Loop, lfMvTick before frame); smTick only after the answer.
-3. PX 2c: forced layout ltOP < dvgTick < glfTick, ufScTick, lfT1Fade, place:36458 (style_trace rows); meter bars
+3. PX 2d: remaining forced rows: ufScTick getBoundingClientRect (lane U: offer PX_HOOKS.read), inlMx cv.offsetParent 4 ms
+   spikes (26962), inmVis (26893), lfT1Fade; first canvas font set per frame pays the frame's style (ingComp, drawArr); meter bars
    (trackMeters ~9813, veil ~26848) inline styles; canvas font changes (set:30370).
 4. PX4 Electron flags for 240 Hz: desktop/main.js lines 57 to 63; needs 'NB: please request a build' + native/app-build-request.txt.
 
