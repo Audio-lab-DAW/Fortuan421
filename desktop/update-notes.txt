@@ -9,3 +9,4 @@ v0.657 live fix: Track controls editor reworked (grid with snapping and make-roo
 Clicking automation right next to the playhead adds or grabs a point instead of the playhead (v0.407).
 Dragging or drawing automation points repaints only that lane, not the whole arrangement (v0.406).
 v0.746: task QA 19: Settings help lines for 30 newer controls; one table row per setting (Dual buffer switch)
+v0.747: calmer at rest: with the mixer open and stopped, its read-outs, pans and meter positions stop rechecking every frame (task PM 3b).

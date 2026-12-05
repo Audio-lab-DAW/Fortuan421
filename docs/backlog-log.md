@@ -12354,3 +12354,14 @@ Summary: task QS: Quasar instrument designed (docs/quasar-instrument.md); lanes 
 - Tests: taskST_S10 follows the buffer-rows live fix (Song buffer, the Bigger browser buffer row shows only with Browser default), ST-S13's Safe volume card and lane K's hidden Dual Path Latency card; taskST_S9 follows .421 files (H37) and Song buffer.
 - Counts: 4 of 4 queue tests pass (ST_S10, ST_S9, ST_S4 fixed; ST_S11 passes alone, load). Still failing: SG2_2 and SG2_3 hang in the stand-in neural split for over 10 minutes; next run takes them alone.
 - Summary line: QA 19 v0.746: Settings help lines for 30 newer controls, one row per setting (QA 18's Dual buffer row dropped); ST_S10, S9, S4 pass, S11 passes alone. Next: SG2_2, SG2_3 alone.
+
+## 6 December 2026, v0.747: task PM 3b: the mixer's other ticks rest with it
+- Found (pm_prof.py --root drawMixer, 4k, idle 150 s after stop, PM 3a at rest): of ~4.4 ms a second still spent under drawMixer, mxsTick (re-applying frozen levels per strip, w9VOf's track search per strip, reading the master's analysers for the silent correlation read-outs), inmVis (strip positions re-measured every ~60 frames for inmMixer, which already rests) and w9PanTick (listing every strip to skip every faded pan) worked for nothing.
+- Built: while PM3A.rest, mxsTick keeps only its slow change-only master read-outs and fader colours, w9PanTick and inmVis return; mxsMaster (every 8th pass, playing too) writes text and classes only when the shown text changes (tools/perf/pm/pm3b.py; UI.pm3a=false = as before). Everything wakes with PM 3a.
+- Before -> after, a mixer pass at rest (tools/perf/pm/pm3b_bench.py, in-page, interleaved): mxsTick 0.061 -> 0.004 ms, w9PanTick 0.021 -> 0.004, inmVis 0.0135 -> 0.0005 (4k); 0.049 -> 0.004, 0.023 -> 0.002, 0.004 -> 0.0005 (2194x1139 at 1.75x). About 0.08 ms a pass, ~10 ms a second at 240 Hz (cloud CPU). Whole-page drawMixer profile at rest 3.46 -> 3.25 ms a second (4k, 2 rounds, within the cloud's noise).
+- Tests: taskPM_3b 9/9 (read-outs, peak numbers and pans at rest equal a full pass; playing wakes and moves them), taskPM_3a 13/13, lint clean, smoke none+keyboard clean.
+- Test on your Mac:
+  1. Mixer open, play then stop: meters, peak numbers, True peak, Target and Stereo read-outs, pans settle as before.
+  2. Wait 15 s, then press play (or touch a key): everything moves again at once.
+  3. Click True peak to reset it while stopped: it shows – at once.
+- Summary: task PM 3b released v0.747 (mixer at rest: its side ticks rest too; ~0.08 ms less a mixer pass, read-outs only written on change).

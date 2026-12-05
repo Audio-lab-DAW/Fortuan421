@@ -7717,7 +7717,7 @@ function peakOld(an){if(!an)return 0;const n=an.fftSize;an.getFloatTimeDomainDat
 /* ===== task PM 3a (lane PM): the mixer at rest. tools/perf/pm/pm3a.py, docs/backlog-log.md 'task PM 3a' =====
    pm3Rest(w) is asked by drawMixer before the strips' pictures: true = everything they show is settled and silent, skip them
    (and inmMixer's veils). PM3A counts what happened (rest passes, draws, probes, wakes) for the test. */
-const PM3A={rest:0,q:0,qt:0,sig:'',mxv:null,k:0,skip:0,draws:0,probes:0,wakes:0,inm:0};
+const PM3A={rest:0,q:0,qt:0,sig:'',mxv:null,k:0,skip:0,draws:0,probes:0,wakes:0,inm:0,mxs:0,pan:0,vis:0};/* mxs, pan, vis: task PM 3b */
 function pm3Ans(cv){const id=cv.dataset.id;if(id==='master')return typeof anL!=='undefined'?[anL,anR]:[];const N=NODES.get(id);return N?[N.aL,N.aR]:[]}
 function pm3Cvs(){return W9.pv?MXV.concat(W9.pv):MXV}
 function pm3Busy(now){return play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0)||now-LINT<2500||!!(ctx&&ctx.currentTime-LHIT<3)}
@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.746',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.747',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -13154,9 +13154,10 @@ function mxsMount(){const w=document.getElementById('mixWin');if(!w||w.hidden)re
   for(const mx of w.querySelectorAll('.mx[data-id]')){const f=mx.querySelector('.mxf');if(f&&!f.querySelector('.mxpkr'))f.insertAdjacentHTML('beforeend',`<small class="mxpkr" data-pk="${mx.dataset.id}" title="Highest peak of this channel in dB. Click to reset, Shift and click to reset all.">–</small>`)}
   MXPKE=[...w.querySelectorAll('.mxpkr')];mxsApply();mxsMaster()}
 function mxsMaster(){const w=document.getElementById('mixWin');if(!w||w.hidden)return;const me=w.querySelector('.mxme');if(!me)return;const o=mxsO(),T=lmTarget();
-  if(o.mTp){const el=me.querySelector('.mxtp'),v=LM.tpMax;el.querySelector('b').textContent=v>-89?(v>0?'+':'')+v.toFixed(1):'–';el.classList.toggle('ov',v>T[3]);el.classList.toggle('near',v<=T[3]&&v>T[3]-1)}
-  if(o.mTgt){const el=me.querySelector('.mxtg'),s=LM.S,on=s>-69,d=s-T[2];el.querySelector('small').textContent='Target '+T[2];el.querySelector('b').textContent=on?(d>=0?'+':'')+d.toFixed(1)+' LU':'–';el.classList.toggle('ok',on&&Math.abs(d)<=1);el.classList.toggle('hot',on&&d>1&&d<=3);el.classList.toggle('over',on&&d>3);const em=el.querySelector('em');em.style.display=on?'block':'none';if(on)em.style.left=(clamp((d+12)/18,0,1)*100).toFixed(1)+'%'}}
+  if(o.mTp){const el=me.querySelector('.mxtp'),v=LM.tpMax,t=v>-89?(v>0?'+':'')+v.toFixed(1):'–',k=t+'|'+T[3];if(el._pm3!==k){el._pm3=k;/* task PM 3b: only when the shown text changes */el.querySelector('b').textContent=t;el.classList.toggle('ov',v>T[3]);el.classList.toggle('near',v<=T[3]&&v>T[3]-1)}}
+  if(o.mTgt){const el=me.querySelector('.mxtg'),s=LM.S,on=s>-69,d=s-T[2],t=on?(d>=0?'+':'')+d.toFixed(1)+' LU':'–',k=t+'|'+T[2];if(el._pm3!==k){el._pm3=k;el.querySelector('small').textContent='Target '+T[2];el.querySelector('b').textContent=t;el.classList.toggle('ok',on&&Math.abs(d)<=1);el.classList.toggle('hot',on&&d>1&&d<=3);el.classList.toggle('over',on&&d>3);const em=el.querySelector('em');em.style.display=on?'block':'none';if(on)em.style.left=(clamp((d+12)/18,0,1)*100).toFixed(1)+'%'}}}
 function mxsTick(){const w=document.getElementById('mixWin');if(!w||w.hidden||!MXV)return;if(FRN%2)return;const o=mxsO(),slow=!(mxsTick.k=((mxsTick.k|0)+1)%8),view=UI.mxView||'wave',dyn=!!(FDS[o.fd-1]&&FDS[o.fd-1].dyn);
+  if(PM3A.rest){PM3A.mxs++;if(slow){mxsMaster();fdCssUp()}return}/* task PM 3b: at rest levels, peaks and correlation are frozen */
   for(const cv of MXV){if(!cv.isConnected)continue;const id=cv.dataset.id,H0=MXH.get(id);if(!H0)continue;const pl=H0.l[H0.i],pr=H0.r[H0.i];if(o.pkr)H0.pkm=Math.max(H0.pkm||0,pl,pr);
     /* the side meters of the master (its picture sits in a wrapper, so the mixer's own drawing never found them) and, when the picture is hidden in the meter view, of every channel are driven here */
     const own=w9VOf(id)==='meter'?!o.view:id==='master';if(!dyn&&!own)continue;
@@ -19529,7 +19530,7 @@ function w9PanDraw(p,F,col,fa){fa=fa==null?1:fa;const cv=p._w9c;if(!cv)return;le
       c.globalAlpha=fa*((out?.16:.14)+v*.3);c.fillStyle=out?'#ff4d6d':col;c.beginPath();c.moveTo(cx+Math.cos(an-da/2)*r0,cy+Math.sin(an-da/2)*r0);c.arc(cx,cy,rr,an-da/2,an+da/2);c.arc(cx,cy,r0,an+da/2,an-da/2,true);c.closePath();c.fill()}}
   c.globalAlpha=1}
 /* every fourth mixer frame, visible channels only, only while something plays (a silent channel fades out once and is then left alone) */
-function w9PanTick(w){if(UI.w9pf===false||!mxsO().pan)return;const ms=w.querySelector('.mxs');if(!ms)return;const sl=ltMxOn()?0:ms.scrollLeft,cw=ltMxOn()?0:ms.clientWidth,run=!!(ctx&&ctx.state==='running');
+function w9PanTick(w){if(UI.w9pf===false||!mxsO().pan)return;if(PM3A.rest){PM3A.pan++;return}/* task PM 3b: at rest every pan has faded */const ms=w.querySelector('.mxs');if(!ms)return;const sl=ltMxOn()?0:ms.scrollLeft,cw=ltMxOn()?0:ms.clientWidth,run=!!(ctx&&ctx.state==='running');
   for(const mx of w.querySelectorAll('.mx[data-id]:not(.master)')){if(ltMxOff(mx,sl,cw))continue;/* task LT H15 A */const p=mx.querySelector('.mxp');if(!p||!p._w9c||!p._w9c.isConnected)continue;
     const id=mx.dataset.id,N=NODES.get(id);let F=p._w9f;if(!F)F=p._w9f=new Float32Array(40);let live=false;
     if(run&&N&&N.aL&&N.aR)live=s1Field(N.aL,N.aR,F);else for(let k=0;k<40;k++)F[k]*=.7;
@@ -26888,7 +26889,7 @@ const INM={faint:.38,/* how bright the peak part above the RMS core is on canvas
 /* mixer: the fader meters of the strips on screen (and the master), after the mixer's own drawing */
 {const _dmM=drawMixer;drawMixer=function(){let v=null;try{v=inmVis()}catch(e){}const r=_dmM.apply(this,arguments);try{inmMixer(v)}catch(e){}return r}}
 function inmVis(){/* which strips are on screen, from positions read about every 60 frames (and when the mixer is rebuilt) and the scroll position
-   kept by a scroll listener: no layout read on most frames */const w=document.getElementById('mixWin');if(!w||w.hidden||!MXV||FRN%2)return null;const ms=w.querySelector('.mxs');if(!ms)return null;
+   kept by a scroll listener: no layout read on most frames */const w=document.getElementById('mixWin');if(!w||w.hidden||!MXV||FRN%2)return null;if(PM3A.rest){PM3A.vis++;return null}/* task PM 3b */const ms=w.querySelector('.mxs');if(!ms)return null;
   if(!ms._inmS){ms._inmS=1;ms._inmSL=ms.scrollLeft;ms.addEventListener('scroll',()=>{ms._inmSL=ms.scrollLeft},{passive:true})}
   let G=ms._inmG;if(!G||FRN-G.f>60||FRN<G.f||G.n!==ms.childElementCount||G.v!==MXV){G=ms._inmG={f:FRN,n:ms.childElementCount,v:MXV,cw:ms.clientWidth,a:[]};ms._inmSL=ms.scrollLeft;for(const mx of ms.children)G.a.push([mx,mx.offsetLeft,mx.offsetWidth])}
   const sl=ms._inmSL,f=FRN;for(const[mx,l,wd] of G.a){const x=l-sl;mx._inmOff=x+wd<-20||x>G.cw+20?f:-1}return f}
