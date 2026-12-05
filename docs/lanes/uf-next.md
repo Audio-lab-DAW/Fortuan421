@@ -23,19 +23,19 @@ takes, spectral; 6 Settings tabs; 7 About, start screen, update window, notifica
   update window 4:2:1 in Light, menu kbd chips/chevrons, .ovkh hint, palette names cut (680 px, sentence kbd shrinks). CSS #upCss7. Test taskUP_7.py.
 - 8 v0.672 (UP8): export preset row wrapped Delete, 7 px under format cards, export pill (#exTop) over the status line and ruler,
   Mastering page number heads misaligned (lane I2), rack chain names cut without tooltip (up8RkTip). CSS #upCss8. Test taskUP_8.py.
-- R2 area 1 v0.679 (UP9): "(task FT-F37)" in the Performance screen head (wrap of ftF37Costs), gate fix: .pmoff slider .45 -> .82 (#upCss9), taskUP_7 screenshot timeout 120 s. lfMv ticks faint until hover: by design.
-- R2 area 2 v0.686 (UP10): Light header pan/knob read-outs #cfd3db on cream (1.3:1) now follow uvink like the name (#upCss10). Test taskUP_10.py. bHcz 'Controls' fades by proximity (live fix lfCtlFade): by design.
+- R2 area 1 v0.679 (UP9): "(task FT-F37)" in the Performance screen head (wrap of ftF37Costs), gate fix: .pmoff slider .45 -> .82 (#upCss9), taskUP_7 screenshot timeout 120 s. lfMv ticks faint until hover: by design. R2 area 2 v0.686 (UP10): Light header pan/knob read-outs #cfd3db on cream (1.3:1) now follow uvink like the name (#upCss10). Test taskUP_10.py. bHcz 'Controls' fades by proximity (live fix lfCtlFade): by design.
 - R2 area 3 v0.689 (UP11): master .fhrow unstyled until fhOpen (stacked 26 px buttons) now a wrapping 18 px row; .mxlu LUFS/Peak numbers shrank under units (140 px in 124). #upCss11, taskUP_11.py. Cable labels 7.5 px (live fix) left.
 - R2 area 4 v0.696 (UP12): all 90 devices swept; knob names ran together in the 8-col .emk grid (10.5 px, 1 px gap, fixed panel), Growl cols, fader names (.vb width auto +4 px), cut preset names get a tooltip (up12PreTip). #upCss12, taskUP_12.py.
 - R2 area 5 v0.699 (UP13): PR lane picker (#prLane) covered the velocity lane's right end, now in the PR tool bar (wrap of prLanePos); Light: take/automation lane
   headers (.lhd) 3.5:1 now white, header lanes button .lnb.on 1.3:1 now a dark chip. #upCss13, taskUP_13.py. Launcher, Sing to notes, spectral clean.
 - R2 area 6 v0.704 (UP14): Glass rows (.glr, 3 cells in the 4-col .pmr grid) overlapped labels, #layVizDock cut, Light: .hczM mini header kept #hdrin's navy ink on #17181d (Settings preview + Track controls window), hczEd chosen preset 3.2:1. #upCss14, taskUP_14.py.
 - R2 area 7 v0.711 (UP15): bell list cut messages at 90 chars (wrap of ovnLog fills OVN.log text), times 2.8:1 / read rows 1.7:1 (lfSeen), #ib cut descriptions no tooltip (pointerover title), #ib chosen count, #mset .seg .on blue. #upCss15, taskUP_15.py. Clip menu, New project, keys sheet clean.
+- R2 area 8 v0.718 (UP16): rack chain Pan chip on the centre tick (now right end), .ftrk-kn rows 2 px apart (now 7), Light .ftrk button.on 3.8:1 (white). #upCss16, taskUP_16.py. Mastering/export clean.
 ## Left / for other lanes
 - Light: top bar (#ptabs) stays dark, transport and ruler cream (lane S: --gtr2 not themed).
 - Idle redraws: arrangement fine; rAF loops lfMvTick, s1Loop, loop, frame run at 60 fps while idle (early returns?): check in their areas.
 - Light: bottom strip under the transport and the mixer stay dark (K/S); take lanes a dark band (ltTkDraw, J); spectral map blue/brown on cream (I2).
 - The Assistant panel's glass shows clip names through its text (task AS / GL engine).
 - Export file name default 'Fortuan Pro mix' (not 4:2:1; ':' is not file-safe): ask the user. Lane F: some palette commands put a sentence in their key field (ovKeyTx). Lane A: group lane hint runs across summary bars. Lane E: Auto Filter corner read-out doubled, Limiter ceiling label under its dot.
-## Next: round 2, area 8 (mastering page, export windows, racks), then round 3 from area 1. Check the gate's newest 'task RG' entry for taskUP_* first.
-- task RN (5 Dec): the product is "Fortuan 4:2:1 Alpha" (one app, 421Brain always on; bundle id com.fortuan.421, productName/files "Fortuan 4-2-1 Alpha", settings '<appData>/Fortuan 4-2-1 Alpha'); the repo will be Audio-lab-DAW/Fortuan421 (fetch with the new name first, see CLAUDE.md). Old Native Test / AudioLab Pro names are superseded.
+## Next: round 3 from area 1 (transport, top bar, Settings mark, Performance). Check the gate's newest 'task RG' entry for taskUP_* first.
+- task RN: names in CLAUDE.md / desktop/rn-rename.js are final (Fortuan 4:2:1 Alpha, com.fortuan.421); repo Audio-lab-DAW/Fortuan421.

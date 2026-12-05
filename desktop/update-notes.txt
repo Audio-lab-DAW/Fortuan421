@@ -29,3 +29,4 @@ v0.714: DAWproject export keeps send automation for other apps and instrument kn
 v0.715: smoother while playing: the arrangement no longer measures the docks on every frame (task PA 2).
 v0.716: smoother with 421Brain on: the page no longer rebuilds the knob list 40 times a second to find a moved knob (task PW 4a).
 v0.717: Workshop > What is changed: save every customisation as one file and open it again (task XT-DL9).
+v0.718: polish: in a rack the chain's Pan value no longer sits on the centre line, the device cards' knob rows have room, and in Light themes the rack's lit buttons are easy to read.

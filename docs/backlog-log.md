@@ -11958,3 +11958,12 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   3. Edit one value in the file by hand and open it: it is refused (checksum).
   4. "Bring them back" restores what you had before the open.
 - Summary line: task XT-DL9 v0.717: save and open all customisations as one checksummed file (no devices or locked values), backup + undo; desktop folder left; taskXT_DL9 18/18.
+
+## 5 December 2026, v0.718: task UP mastering page, export windows, racks (lane U, polish pass round 2, area 8)
+- Fixed: Rack: the chosen chain's Pan bar put its value chip ("C") right on the bar's centre line, so the white zero tick stuck out above and below the letter; the chip now sits at the bar's right end (the Level chip sits at its left). The rack's device cards had 2 px between a knob's value and the next row's name ("-10.0 dB" on "Release"), now 7 px. Light: the rack's lit buttons (device power, chain M/S) had dark ink on the deeper Light blue (3.8:1), now white (5.2:1). Mastering page, album export menu, export page (top and bottom, Fast render, Export stems/mix) and the export pill stay clean (taskUP_8 all ok).
+- Block #upCss16 (tools/feature-lab/up/up16_block.js). Test taskUP_16.py all ok (fails on v0.716), taskUP_8 all ok, lint clean, smoke none+keyboard.
+- Test:
+  1. Pick a track with effects, wrap them in a rack: the chain's Pan bar shows "C" at its right end, the centre line clear.
+  2. In the rack's Compressor card, the second knob row's names stand clear of the values above.
+  3. Switch to Light: the rack's power button and lit M/S read white on blue.
+- Summary line: task UP v0.718 area 8 (round 2): rack Pan chip off the centre line, knob rows spaced, Light lit buttons AA; taskUP_16 all ok. Next: round 3 from area 1.
