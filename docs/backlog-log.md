@@ -12141,3 +12141,8 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. Play Fractals: the analysers and the width field move every frame as before.
   3. Record a performance report while playing Fractals, and one at rest (stopped, hands off for 10 s).
 - Summary line: task PX 1b v0.731: the Map strip's analysers and the width field rest with the frame function (one rest decision a frame); idle frame loops 1.52 -> 1.10 ms a frame (cloud); taskPX_1b 10/10.
+
+## 5 December 2026: task NB build 5 (retry 1 of build 4, plus NP 20's alengine 0.68)
+- Tag check: newest is still native-app-84 (cut before alengine 0.67); no tag 65 minutes after the 17:53 UTC request; the run cannot be read from here (gh api refused through the proxy), so this is retry 1 of that build, which now also carries NP 20's 'NB: please request a build' (alengine 0.68, script instruments "xsi").
+- ci_local: the first full run failed only on nb_meters_check's render-time comparison (lines on 243 us vs off 190 us per callback, the cloud's cores busy); alone it passed (202 vs 208). It is a timing check on the null device like nb_twobuf and nb_live, so ci_local.sh now gives it one more try too. Second run: PASS 32/32 checks + the packaged app 3/3 runs. The Windows MinGW check skipped (toolchain not installed in this cloud run).
+- Summary line: task NB build 5: retry 1 of build 4 (no native-app tag after alengine 0.67's request) plus alengine 0.68 (NP 20); ci_local PASS 32/32 + app 3/3 (nb_meters_check joins the one-retry timing checks).
