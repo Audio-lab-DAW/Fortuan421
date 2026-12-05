@@ -12192,3 +12192,8 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   3. Automate a macro: still moves and is heard as before.
   4. Turn 421Brain off and play: as before.
 - Summary: task PW 4b released v0.735 (automation 421Brain plays: paApply ~150 -> ~27 ms a second, no changed() or 'params' per tick).
+
+## 5 Dec 2026, 21:25 Brussels: note from the scheduling chat for task NB (why builds 4 and 5 made no tag)
+- Native builds 47550440379 (17:53 UTC) and 47556834366 (18:58 UTC) failed only in the Mac job's engine checks: fx_check 346 of 347, the one failing check is `reverb_duck_lowers_the_tail_under_a_pad (dB)` = -1.79 dB on the Mac mini (passes on Linux). Windows and Linux jobs passed. Likely a threshold too tight for the Mac's float path, or the duck's depth changed with alengine 0.66 to 0.68. NB: fix the check or the duck, then request the build again.
+- Also on the Mac mini: the Icon Composer step fails because Xcode 27.2 needs `sudo xcodebuild -runFirstLaunch` once (asked of the user); the build goes on without Assets.car.
+Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -1.79 dB); NB to fix and re-request.
