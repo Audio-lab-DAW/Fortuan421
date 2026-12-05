@@ -75,13 +75,13 @@ with sync_playwright() as p:
     for l in lanes.findall('Lanes'):
         for P in l.findall('Points'):
             pts[P.find('Target').get('parameter')] = [(q.get('time'), q.get('value')) for q in P.findall('RealPoint')]
-    vid = pc.find('Volume').get('id'); ok(vid in pts and pts[vid][0] == ('0', '0') and abs(float(pts[vid][1][1]) - 1.9952623) < 1e-6, 'volume automation as linear gain', pts.get(vid))
+    vid = pc.find('Volume').get('id'); ok(vid in pts and pts[vid][0] == ('0', '0') and pts[vid][-1][0] == '8' and abs(float(pts[vid][-1][1]) - 1.9952623) < 1e-6, 'volume automation as linear gain (FT-F32f: with pieces in between)', pts.get(vid))
     th = [x for x in cp.find('Parameters') if x.get('name') == 'threshold'][0]
     ok(th.get('id') in pts and len(pts[th.get('id')]) == 2, 'device knob automation targets the device parameter')
     ok(mst.find('Volume').get('id') in pts, 'master volume automation')
     mk = [(m.get('time'), m.get('name')) for m in doc.findall('Arrangement/Markers/Marker')]; ok(mk == [('0', 'Intro'), ('16', 'Drop')], 'sections become markers', mk)
     rep = J(R, "FT_HOOKS.dawproject.report(window.__rep)")
-    ok(any('Soft pad' in x for x in rep) and any('Echo delay' in x for x in rep) and any('curved' in x for x in rep) and any('clip gain' in x for x in rep) and any('instrument knob' in x for x in rep), 'the report names what other apps will not get', rep)
+    ok(any('Soft pad' in x for x in rep) and any('Echo delay' in x for x in rep) and any('curve' in x for x in rep) and any('clip gain' in x for x in rep) and any('instrument knob' in x for x in rep), 'the report names what other apps will not get', rep)
     ok(R("JSON.stringify(S.tracks.map(t=>t.name))") == '["Pad","Bus","Vox","Verb"]', 'the song itself is unchanged')
     # the export as the user runs it (no save window here: the browser download), and the report dialog
     R("window.showSaveFilePicker=undefined;ftF32Export();1")

@@ -11810,3 +11810,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. Switch the Safety limiter off: loud peaks pass up to full scale; on again: held under the ceiling.
   3. Export the song: the file is not limited (as before).
 - Summary line: task NP 18 v0.705: the headphone safety ceiling works in 421Brain (alengine 0.65, 'listen' "ceil"); np_ceil_check 16/16, taskNP_18 10/10, ci_local 30/30 + app 3/3, lint and smoke clean; NB: please request a build.
+
+## 5 December 2026, v0.706: task FT-F32f (lane I2): curved automation in DAWproject export and import
+- Built: DAWproject export no longer turns curved automation into straight lines. DAWproject 1.0 points are only straight or hold, and other apps draw the line between parameter values (gain, hertz) where Fortuan draws it on the knob's scale; so curved segments (F3's shapes, the S-curve, the steep steps) and straight segments on a bent scale (volume, frequency) are written as short straight pieces within 0.2% of the knob's travel. Other apps play the same move. The lanes as drawn go into fortuan/curves.json; opening the file in Fortuan brings back the original points and shapes. A file from another app with 'hold' points opens with those points as steps. Both reports say so. The open song is never changed.
+- Code: block '(task FT-F32f, lane I2)' after F32e's hook line, `FTF32F`, `ftF32f*`; marked hook lines in ftF32Build's points (FT32.pts), ftF32Import (hold points, PM passed to FT32B.ext); FT_HOOKS.dawproject.curves. Script tools/feature-lab/ft2/ftF32f.py; test tools/ui-tests/taskFT_F32f.py 17/17 (XSD validates); taskFT_F32a 34/34 (its volume-lane check now allows the pieces), taskFT_F32b 31/31, taskFT_F32e 17/17; lint clean, smoke none+keyboard clean.
+- Test:
+  1. Draw a volume lane with a curved segment (right-click the line, Slow start) and an S-curve.
+  2. Mod+K, "Export as DAWproject": the dialog says the segments were written as short straight pieces.
+  3. Open the file in Bitwig or Studio One: the volume moves along the curve, not a straight line.
+  4. Mod+K, "Open a DAWproject" on that file: the new tab has the same points and curve shapes as drawn.
+- NB needs: nothing (song data only).
+- Summary: task FT-F32f (lane I2) released v0.706 (curved automation and volume/frequency lanes keep their shape in DAWproject export; Fortuan reopens them as drawn); lane I's list used up, still waiting on the scheduling chat for new cards.

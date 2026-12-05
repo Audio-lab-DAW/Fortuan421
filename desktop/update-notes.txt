@@ -17,3 +17,4 @@ v0.700: DAWproject export and import keep VCA faders (folded for other apps, res
 v0.702: faster with 421Brain: the web engine no longer plays a muted copy of the song beside it (first step)
 v0.704: polish: in Settings the Glass choices no longer run into their labels, the visualizer place menu shows its whole choice, and in Light themes the little track header in Track controls is easy to read.
 v0.705: 421Brain: the headphone safety ceiling (Settings > Audio) now protects your ears while the native engine plays too (needs the next native build).
+v0.706: DAWproject export keeps curved automation (other apps play the same move); Fortuan reopens it as drawn.

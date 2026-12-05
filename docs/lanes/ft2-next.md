@@ -31,10 +31,10 @@ Never: F35, F40, F36, Push or controllers, extensions. Never fire a scheduled ta
   F32d (v0.692): `FTF32D`, `ftF32dPath` after F32c's hook line; wraps pfOpenPath, openProjectBlob; desktop main.js/pf-files.js/package.json (Mac Alternate, no Windows assoc). Test taskFT_F32d.py.
 - F23n (v0.695): `FTF23N`, `ftF23n*` after F32d's `Object.assign(FT_HOOKS.dawproject,{openPath:` line; wraps niSmpInst (slices -> 128 npz zones, drum 'smp' pads get f). Test taskFT_F23n.py; engine check ftF23n_engine_check.py (albus).
 - F32e (v0.700): `FTF32E`, `ftF32e*` after F23n's `FT_HOOKS.slicer.nb=` line; hook lines in ftF32Build (o.song/o.ext) and ftF32Import (FT32B.ext); fortuan/vca.json. Test taskFT_F32e.py.
+- F32f (v0.706): `FTF32F`, `ftF32f*` after F32e's `Object.assign(FT_HOOKS.dawproject,{report:...vca:` line; FT32.pts hook in ftF32Build's points, hold read in ftF32Import, PM in FT32B.ext; fortuan/curves.json. Test taskFT_F32f.py.
 ## Next
 - Lane I's list is used up (all cards built or forbidden); F3 S-curve done. Next: ask the scheduling chat for cards (log it once); meanwhile only small follow-ups. Never F35, F40, F36, Push, extensions. Dropped and Finder-opened .dawproject done (F32c, F32d).
 ## Rules (with lane I's in ft-next.md)
-- Lint: `NODE_PATH=tools/release-gate/.deps/node_modules node tools/release-gate/lint.js index.html`. Smoke: `python3 tools/release-gate/gate.py
-  --here --quick --skip-ui --only c --scen none,keyboard --ref <desktop/app-version.json version>` (about 3 min; run with a long timeout).
+- Lint: `NODE_PATH=tools/release-gate/.deps/node_modules node tools/release-gate/lint.js index.html`. Smoke: `python3 tools/release-gate/gate.py --here --quick --skip-ui --only c --scen none,keyboard --ref <desktop/app-version.json version>` (about 3 min; run with a long timeout).
 - Tests reuse taskFT_F25a.py's head (boot; run from tools/ui-tests). Light screenshots: emulate_media light + `UI.tmFollow=true;tmApply('blueprint')`. - .421 round trip in tests: `pfPack(curP())` then `unpackProject(new File([blob],'x.421')).project`.
 - task RN (5 Dec): the product is "Fortuan 4:2:1 Alpha" (one app, 421Brain always on; bundle id com.fortuan.421, productName/files "Fortuan 4-2-1 Alpha", settings '<appData>/Fortuan 4-2-1 Alpha'); the repo will be Audio-lab-DAW/Fortuan421 (fetch with the new name first, see CLAUDE.md). Old Native Test / AudioLab Pro names are superseded.

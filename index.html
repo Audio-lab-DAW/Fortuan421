@@ -8210,7 +8210,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.705',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.706',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -49892,7 +49892,7 @@ async function ftF32Build(o){o=o||{};const PS=o.song||S/* task FT-F32e */,R={dev
     const W=c.warp&&c.warp.on&&Array.isArray(c.warp.pts)&&c.warp.pts.length>1?c.warp.pts.map(q=>ftF32E('Warp',{time:+q.b,contentTime:+q.s})):[ftF32E('Warp',{time:0,contentTime:0}),ftF32E('Warp',{time:A.dur*bpm/60,contentTime:A.dur})];
     R.clips++;return ftF32E('Clip',at,ftF32E('Warps',{id:ID(),timeUnit:'beats',contentTimeUnit:'seconds'},ftF32E('Audio',{id:ID(),timeUnit:'seconds',channels:A.ch,sampleRate:A.sr,duration:A.dur},ftF32E('File',{path:A.path})),W))};
   const points=(aid)=>{const P=(PS.pauto||{})[aid],T=pid.get(aid);if(!Array.isArray(P)||!P.length)return null;if(!T){const k=aid.split(':')[0];R.autoSkip[k]=(R.autoSkip[k]||0)+1;return null}
-    const pts=P.slice().sort((a,b)=>a.b-b.b).map(q=>{if(q.c)R.curves++;R.points++;return ftF32E('RealPoint',{time:+q.b||0,value:T.v(+q.v||0),interpolation:'linear'})});
+    const pts=FT32.pts?FT32.pts(P,T,R,o.keepCurves)/* task FT-F32f */:P.slice().sort((a,b)=>a.b-b.b).map(q=>{if(q.c)R.curves++;R.points++;return ftF32E('RealPoint',{time:+q.b||0,value:T.v(+q.v||0),interpolation:'linear'})});
     return ftF32E('Points',{id:ID(),timeUnit:'beats'},ftF32E('Target',{parameter:T.id}),pts)};
   const lanes=[];
   for(const t of PS.tracks){const C=[];for(const c of(t.clips||[]).slice().sort((a,b)=>a.start-b.start)){const e=await clipE(t,c);if(e)C.push(e)}
@@ -50052,7 +50052,7 @@ async function ftF32Import(file){const R={version:'',tracks:0,clips:0,notes:0,au
     const AR=ftF32bKid(P,'Arrangement'),AL=ftF32bKid(AR,'Lanes'),AU=str(AL,'timeUnit')||'beats';if(AL)lanes(AL,null,AU);
     for(const{e,unit}of autoQ){const tg=ftF32bKid(e,'Target'),M=PM.get(str(tg,'parameter'));if(!M){R.skipAuto++;continue}const u=str(e,'timeUnit')||unit,pts=[];
       for(const q of ftF32bKids(e)){if(!/Point$/.test(q.tagName))continue;const s=q.getAttribute('value');let v=s==='true'?1:s==='false'?0:parseFloat(s);if(!isFinite(v))continue;
-        pts.push({b:Math.max(0,cv(num(q,'time',0),u)),v:clamp(M.n(v),0,1)})}
+        pts.push(Object.assign({b:Math.max(0,cv(num(q,'time',0),u)),v:clamp(M.n(v),0,1)},str(q,'interpolation')==='hold'?(R.holdPts=(R.holdPts||0)+1,{c:5}):{}))/* task FT-F32f */}
       if(!pts.length)continue;pts.sort((a,b)=>a.b-b.b);const A=NS.pauto[M.aid]=(NS.pauto[M.aid]||[]).concat(pts);A.sort((a,b)=>a.b-b.b);R.points+=pts.length}
     const TA=ftF32bKid(AR,'TempoAutomation');if(TA){const u=str(TA,'timeUnit')||AU,pts=ftF32bKids(TA).filter(q=>/Point$/.test(q.tagName)).map(q=>({b:Math.max(0,cv(num(q,'time',0),u)),bpm:clamp(num(q,'value',bpm),20,999),ramp:str(q,'interpolation')==='linear'})).sort((a,b)=>a.b-b.b);
       if(pts.length&&pts[0].b<1e-6){NS.bpm=pts[0].bpm;if(pts[0].ramp)NS.tempoRamp0=true;pts.shift()}if(pts.length)NS.tempo=pts}
@@ -50061,7 +50061,7 @@ async function ftF32Import(file){const R={version:'',tracks:0,clips:0,notes:0,au
     const marks=ftF32bKids(MK,'Marker').map(m=>({b:Math.max(0,cv(num(m,'time',0),mu)),name:str(m,'name')||'Marker',color:ftF32Col(str(m,'color'))})).sort((a,b)=>a.b-b.b);
     marks.forEach((m,i)=>{const nx=i+1<marks.length?marks[i+1].b:m.b+Math.ceil(Math.max(end-m.b,16)/4)*4;if(nx-m.b>1e-6)NS.sections.push({id:rid(),name:m.name.slice(0,60),start:m.b,len:nx-m.b,color:m.color||'#4cc9f0'})});
   }finally{S=keep}
-  try{if(FT32B.ext)await FT32B.ext({P,Z,NS,TRM,R})}catch(e){console.error('Fortuan 4:2:1 DAWproject extras',e)}/* task FT-F32e */
+  try{if(FT32B.ext)await FT32B.ext({P,Z,NS,TRM,R,PM/* task FT-F32f */})}catch(e){console.error('Fortuan 4:2:1 DAWproject extras',e)}/* task FT-F32e */
   const tx=n=>{const e=MD&&ftF32bKid(MD,n);return e?String(e.textContent||'').trim():''},info={};
   if(tx('Title'))info.title=tx('Title').slice(0,200);if(tx('Artist'))info.artist=tx('Artist').slice(0,200);if(tx('Album'))info.album=tx('Album').slice(0,200);
   if(tx('Genre'))info.tags=tx('Genre').split(/\s*[,;]\s*/).filter(Boolean).slice(0,24);
@@ -50501,6 +50501,51 @@ FT32B.ext=ftF32eImport;
 {const _r=ftF32ImpReport;ftF32ImpReport=function(R){const L=_r.apply(this,arguments);try{if(R&&R.vca)L.push((R.vca===1?'1 VCA fader came':R.vca+' VCA faders came')+' back with '+
   (R.vcaMembers===1?'its member':'their '+R.vcaMembers+' members')+' and automation.')}catch(e){}return L}}
 Object.assign(FT_HOOKS.dawproject,{report:ftF32Report,importReport:ftF32ImpReport,vca:{fold:ftF32eFold,read:ftF32eImport}});
+/* v0.706 (task FT-F32f, lane I2): curved automation survives DAWproject export and import (F32a wrote every segment as a straight line).
+   DAWproject 1.0 points are only 'linear' or 'hold', and other apps draw the line between parameter values (gain, hertz) where Fortuan
+   draws it on the knob's own scale; so a curved segment (FT-F3's shapes, the S-curve's halves, the steep steps) and a straight one on a
+   bent scale (volume, frequency) is written as short straight pieces that stay within 0.2% of the knob's travel (up to 256 a segment). The lanes as drawn go into fortuan/curves.json (other apps ignore it): Fortuan puts the original points and shapes back. Importing a
+   file from another app reads its 'hold' points as steps. The open song is never changed.
+   Names ftF32f*, FTF32F; hook lines marked task FT-F32f in ftF32Build's points (FT32.pts) and ftF32Import (hold points, PM to FT32B.ext).
+   NB needs: nothing (song data; 421Brain reads the restored lanes as before). */
+const FTF32F={path:'fortuan/curves.json',tol:.002,depth:8};
+/* the normalized value whose parameter value is y (tv is monotonic on 0..1): bisection */
+function ftF32fInv(tv,y){let lo=0,hi=1;const up=tv(1)>=tv(0);for(let k=0;k<30;k++){const m=(lo+hi)/2;if((tv(m)<y)===up)lo=m;else hi=m}return(lo+hi)/2}
+/* pieces of one segment a->z: adaptive halving until the straight line other apps draw between parameter values (tv) is within tol
+   of what Fortuan plays (the curve in normalized values), measured in normalized values */
+function ftF32fBake(a,z,tv){const out=[],c=+a.c||0,f=t=>a.v+(z.v-a.v)*crvF(t,c);tv=tv||(x=>x);
+  const err=(t0,v0,t1,v1,u)=>{const y0=tv(v0),y1=tv(v1);return Math.abs(ftF32fInv(tv,y0+(y1-y0)*u)-f(t0+(t1-t0)*u))};
+  const rec=(t0,v0,t1,v1,d)=>{const tm=(t0+t1)/2,vm=f(tm);
+    if(d<FTF32F.depth&&Math.max(err(t0,v0,t1,v1,.5),err(t0,v0,t1,v1,.25),err(t0,v0,t1,v1,.75))>FTF32F.tol){rec(t0,v0,tm,vm,d+1);out.push({t:tm,v:vm});rec(tm,vm,t1,v1,d+1)}};
+  rec(0,a.v,1,z.v,0);return out.map(q=>({b:a.b+(z.b-a.b)*q.t,v:q.v}))}
+/* the points of one lane for DAWproject: [{b,v}] (linear); R.curvesBaked counts the segments written as pieces */
+function ftF32fPts(P,R,tv){const L=P.filter(q=>q&&isFinite(+q.b)&&isFinite(+q.v)).slice().sort((a,b)=>a.b-b.b),o=[];
+  for(let k=0;k<L.length;k++){const a=L[k],z=L[k+1];o.push({b:+a.b,v:+a.v});
+    if(!z||Math.abs(z.v-a.v)<1e-9||z.b-a.b<1e-9)continue;const B=ftF32fBake(a,z,tv);if(B.length)R.curvesBaked=(R.curvesBaked||0)+1;
+    for(const q of B)o.push({b:q.b,v:clamp(q.v,0,1)})}
+  R.points+=o.length;return o}
+/* export: FT32.pts writes the points; the curved lanes as drawn go into fortuan/curves.json by DAWproject parameter id */
+FT32.pts=(P,T,R,keep)=>{let tv=T.v;try{const a=tv(0),z=tv(1);if(!isFinite(a)||!isFinite(z)||a===z)tv=null}catch(e){tv=null}
+  const o=ftF32fPts(P,R,tv);if(keep&&(o.length>P.length||P.some(q=>q&&q.c)))keep.set(T.id,P.map(q=>({b:+q.b,v:+q.v,...(q.c?{c:+q.c}:{})})));
+  return o.map(q=>ftF32E('RealPoint',{time:q.b,value:T.v(q.v),interpolation:'linear'}))};
+{const _b=ftF32Build;ftF32Build=async function(o){o=Object.assign({},o||{});const K=new Map(),ex=o.ext;o.keepCurves=K;
+  o.ext=c=>{try{if(ex)ex(c)}catch(e){console.error('Fortuan 4:2:1 DAWproject extras',e)}
+    if(K.size){const J={v:1,lanes:Object.fromEntries(K)};c.files.push({path:FTF32F.path,bytes:new TextEncoder().encode(JSON.stringify(J)),deflate:true});c.R.curveLanes=K.size}};
+  return _b.call(this,o)}}
+FT_HOOKS.dawproject.build=ftF32Build;
+/* import: a Fortuan-made file brings its curved lanes back exactly (then FT-F32e's VCA lanes, which win for VCA members) */
+async function ftF32fImport(c){const Z=c.Z;if(!Z||!c.PM||!Z.has(FTF32F.path)||Z.size(FTF32F.path)>2**22)return;let J=null;try{J=JSON.parse(await Z.text(FTF32F.path))}catch(e){return}
+  if(!J||J.v!==1||!J.lanes||typeof J.lanes!=='object')return;let n=0;c.NS.pauto=c.NS.pauto||{};
+  for(const[pid,P]of Object.entries(J.lanes)){const M=c.PM.get(pid);if(!M||!Array.isArray(P))continue;
+    const L=P.filter(q=>q&&isFinite(+q.b)&&isFinite(+q.v)).slice(0,20000).map(q=>{const r={b:Math.max(0,+q.b),v:clamp(+q.v,0,1)};if(isFinite(+q.c)&&+q.c)r.c=clamp(+q.c,-5,5);return r}).sort((a,z)=>a.b-z.b);
+    if(L.length){c.NS.pauto[M.aid]=L;n++}}
+  c.R.curveLanes=n}
+{const _x=FT32B.ext;FT32B.ext=async function(c){try{await ftF32fImport(c)}catch(e){console.error('Fortuan 4:2:1 DAWproject curves',e)}if(_x)return _x.apply(this,arguments)}}
+{const _r=ftF32Report;ftF32Report=function(R){const L=_r.apply(this,arguments);try{if(R&&R.curvesBaked)L.push((R.curvesBaked===1?'1 automation segment (a curve, or a line on a volume or frequency scale) was':R.curvesBaked+' automation segments (curves, or lines on a volume or frequency scale) were')+
+  ' written as short straight pieces so other apps play the same move; Fortuan 4:2:1 opens them as drawn.')}catch(e){}return L}}
+{const _r=ftF32ImpReport;ftF32ImpReport=function(R){const L=_r.apply(this,arguments);try{if(R&&R.curveLanes)L.push(R.curveLanes===1?'1 automation lane came back as drawn, with its curves.':R.curveLanes+' automation lanes came back as drawn, with their curves.');
+  if(R&&R.holdPts&&!R.curveLanes)L.push(R.holdPts+(R.holdPts===1?' step point (hold) was':' step points (hold) were')+' read as steps.')}catch(e){}return L}}
+Object.assign(FT_HOOKS.dawproject,{report:ftF32Report,importReport:ftF32ImpReport,curves:{points:ftF32fPts,bake:ftF32fBake,read:ftF32fImport}});
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
