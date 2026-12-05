@@ -12342,3 +12342,7 @@ Summary: task BH: Black Hole device designed (docs/black-hole-device.md); lanes 
 - Review of PW 3's alengine 0.70 ("dr" in the meter line): ci_local PASS 34/34 checks + the packaged app 3/3 runs on 2 cores; fx_check 347/347 (a first pass missed pcorr_hard's real-time margin once on the busy 2-core box, level fine; clean on the rerun).
 - Run ids: gh api is refused for the renamed repository from here, so none can be read this run.
 - Summary line: task NB build 8: native-app-90 out (build 7); PW 3's alengine 0.70 passes ci_local 34/34 + app 3/3 and fx_check 347/347; no request (PW 3's is under 60 minutes old).
+
+## 6 December 2026, 00:35 Brussels: task QS, Quasar, the black hole instrument: design and three lanes (scheduling chat, docs only)
+The user (6 Dec 00:09, 00:14): an instrument beside the Black Hole effect, "Quasar" ('quasar'), a one-shot designer that is also playable: generators from real black hole signals (Binary chirp, Ring, the Perseus Drone, the Disk, plus Matter = oscillator and wavetable), a Fate per note (Collapse, Orbit, Merge, Flyby, Drone, Event), the effect's sections with the same ids behind them, Real scale, Render. Contract: docs/quasar-instrument.md. Lanes from Mon 7 Dec: QS1 physics and sound lab (Fable, at most 5 runs), QS2 engine (Opus), QS3 panel (Opus). BH2: keep the effect's sections reusable by an instrument (QS2 will include them).
+Summary: task QS: Quasar instrument designed (docs/quasar-instrument.md); lanes QS1 to QS3 start Monday 7 Dec.
