@@ -60,8 +60,8 @@ Not one volume curve. The sound is split into bands (Grain: 8 to 256 [guess]); e
 - **Onset** in band k: e_k rises more than Sense dB above its slow follower inside 10 ms [guess]. In Grid and Sidechain trigger modes the grid tick or the key's onset restarts all bands together.
 - **Fall**: after Hold, the band's "radius" r_k goes from 1 to 0 in time T_k = Horizon x tidal_k. Shape (knob Plunge): 0 % = exponential, 50 % = straight line, 100 % = free fall from rest, t/T = (2/pi) (acos(sqrt(r)) + sqrt(r (1 - r))). Gain g_k = r_k ^ p, floored at Depth dB; Edge sets how sharp the last part is.
 - **Texture** (knob): 100 % = the gain multiplies the band (its inner movement stays); 0 % = the band is pressed onto the falling curve (min(1, peak_k g_k / e_k)), which also flattens tremolo and room wash. In between: a blend.
-- A band stays swallowed until its next onset: a held pad chord gives one stab per trigger. Mass scales the pull: at Mass 0 nothing falls; above 100 % the Hold shrinks and the fall starts inside the attack.
-- **Two engines** [BH1 decides after prototypes]: "Live" (a minimum-phase filter bank, 24 to 32 bands, no latency) and "Deep" (STFT 2048 / hop 256, the kit in native/engine/core/dev_stft.h; latency reported to the delay compensation). Knob Quality picks.
+- A band stays swallowed until its next onset: a held pad chord gives one stab per trigger. Mass scales the pull: at Mass 0 nothing falls; above 100 % the Hold shrinks and the fall starts inside the attack. Exactly (BH1 run 1): the floor is Depth x min(Mass, 100 %) in dB (default Mass 60 %, Depth -90 dB: the tail goes 54 dB down); from 100 to 150 % Stable orbit shrinks to 0 and the fall to 0.4 x Horizon.
+- **Two engines** (decided by BH1 run 1, exact form in docs/black-hole-dsp.md section 1): "Live" = a two-pass exact filter bank with min(Grain, 24) bands, no latency, the input untouched when all gains are equal; "Deep" = STFT 1024 / hop 256 with Grain 8 to 256 bin groups, latency 1024 samples reported to the delay compensation. Both take their onsets from one detector in the time domain (a Linkwitz-Riley ladder used only for measuring); a broad hit pulls in the bands around it. Knob Quality picks.
 
 ### 2.2 Redshift and time dilation
 
@@ -69,7 +69,7 @@ The falling part, not the kept part, is bent down. Ratio at radius r: 2^(-Shift/
 
 ### 2.3 Tidal
 
-tidal_k = 2^(Tilt x (2 x pos_k - 1) x Stretch), pos_k = the band's place from low (0) to high (1): Tilt > 0 lets highs fall first, < 0 lows first; Stretch = how many octaves of time lie between the fastest and slowest band. Smear blurs the falling part in time (phase randomising in Deep, short diffusers in Live). Tear detunes neighbouring bands against each other as they fall (up to +-50 cents [guess]).
+tidal_k = 2^(-Tilt x (2 x pos_k - 1) x Stretch / 2) (corrected by BH1 run 1: the sign, and Stretch is now the whole spread), pos_k = the band's place from low (0) to high (1): Tilt > 0 lets highs fall first, < 0 lows first; Stretch = how many octaves of time lie between the fastest and slowest band. Smear blurs the falling part in time (phase randomising in Deep, short diffusers in Live). Tear detunes neighbouring bands against each other as they fall (up to +-50 cents [guess]).
 
 ### 2.4 Spin
 
