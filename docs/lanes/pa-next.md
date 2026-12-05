@@ -9,6 +9,7 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 ## Done
 - PA 1a v0.708: paFollowMoves(); no uvPrep work and no uvKeep whole-canvas copy while Center/Stay follow plays (arr 19.5 -> 2.2 ms 4k).
 - PA 2 v0.715: paDockH()/PADH: dock heights from a ResizeObserver, no offsetHeight per frame (arr -22 % 4k, -15 % gate).
+- PA 3 v0.725: paDomQ()/paSet(): drawArr's tail keeps #hdrcol/#hglass/.cap/.mhdr and skips unchanged style writes (arr -9 % 4k, -7 % gate).
 
 ## Where things are (index.html)
 - lane A drawArr ~line 6461 (full draw; fit(arr), paDockH()), drawClipC (clip picture cache CLC), drawClip (sticky names lx=max(G.x,X0)+5).
@@ -26,7 +27,9 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Things that are NOT a pure translation and need a per-frame band or layer: sticky clip and section names at the left edge,
   group lane bars from the edge, empty-track hints, the master lane (live MPK peaks, per-column sampling), automation written live, REC.
   Keep the glass fed (gleFeed/glePh) on strip frames. Fallback: any doubt -> today's full draw.
-- Then: ruler and overview the same way. Small left-overs in drawArr's profile: songEnd() (loops every clip, 4 % of drawArr), grpOf/drawGroupLanes.
+- Then: ruler and overview the same way. Small left-overs in drawArr's profile: 5 canvas font sets a frame (the first one forces a
+  small style recalc: frame0 writes arr.style.transform (SUBPX) just before drawArr), songEnd(), grpOf/drawGroupLanes.
+- Measure: profile script idea = CDP Profiler over 6 s playing, self time under drawArr (drawArr ~2.4 ms a frame cloud 4k).
 
 ## Rules
 - Edit scripts in tools/perf/pa/ (asserted anchors); a test tools/ui-tests/taskPA_<n>.py with '# for: task PA <n>'.

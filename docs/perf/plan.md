@@ -81,6 +81,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - PX 2b v0.723: the mixer's cables (svg.cabs) on their own compositor layer: the dots' 30 steps a second no longer raster the mixer under them; raster 159 -> 107 and 195 -> 136 ms a second at rest, 91 -> 67 and 133 -> 116 playing (4k, cloud, software raster, 2 rounds); same pixels.
 - PA 1a v0.708: no whole-canvas kept copy (uvKeep) and no tile preparation while Center/Stay follow plays: arrangement 19.5 -> 2.2 ms a frame (4k, tiles on as on the Mac), 22.7 -> 4.2 (gate). Next: PA 1b follow by compositor (docs/lanes/pa-next.md).
 - PA 2 v0.715: dock heights kept (ResizeObserver) instead of read every frame: arrangement 2.60 -> 2.03 ms a frame (4k), 1.63 -> 1.39 (gate); page total within noise. Next: PA 1b follow by compositor.
+- PA 3 v0.725: drawArr's header column placing keeps its elements and skips unchanged style writes: arrangement 2.60 -> 2.36 ms a frame (4k), 1.80 -> 1.67 (gate). Next: PA 1b follow by compositor.
 - PM 1 v0.710: paTick keeps its parameter list (rebuilt on a structure change or once a second): paTick 9.2 -> 2.7 ms a second playing (4k), 7.0 -> 2.9 (gate). Next: lfMvTick, then PM2 (docs/lanes/pm-next.md).
 - PM 1b v0.720: lfMvTick at rest: the Map strip's analysers stop redrawing once nothing shown changes, no forced layout from lfMvVis, stereo dots in one pass: lfMvTick at rest 8.4 -> 2.8 ms a second (4k, profiler). Next: PM2 (docs/lanes/pm-next.md).
 - PW: each writes one line here per release (item, before -> after, version).
