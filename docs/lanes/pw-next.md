@@ -17,9 +17,13 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
 ## Done
 - PW 1 v0.702: pwNeed/pwWeb hook in schedule(), bgfTick renders nothing while on, PW_HOOKS.levels (one shared Float32Array per
   meter line, for lane PM), PW_HOOKS.stat/pwStat. UI.pwRest=false = old behaviour. taskPW_1 12/12.
+- PW 2 v0.709: tracks 421Brain plays sleep in the web engine (pwSleep hook in v0.201's slpTick + pwKeep: groups, outputs, returns
+  of the needed path stay awake). Armed/rec/monitored/woken/changed tracks stay awake. taskPW_2 13/13. Live processors 8 -> 5,
+  load 31 -> 12 % headless. Seen: ~8 s after the switch, al-mdclip (master clipper) and al-meter cost 3-7x (cut tails decaying
+  in their Float64 states, likely denormals): lane L/E hint, logged.
 ## Next
-- PW 2b: no worklets for tracks 421Brain plays and nothing reads (syncGraph skip or disconnect + suspend their worklets); rebuild
-  on 421Brain off or when selected. Needs lane K (syncGraph owner): add a hook PW_HOOKS.graph, not a rewrite.
+- PW 2b: worklets not even BUILT for resting tracks (syncGraph is lane K's: hook PW_HOOKS.graph, not a rewrite); rebuild on
+  421Brain off or when selected. Lower value now that they sleep; do after 2c.
 - PW 2c: clock from 421Brain's play position (status/meter line), then suspend the AudioContext while playing if the click is off
   (or ask NB for a click in 421Brain); keep it running when recording through the web input, Sing Synth page mic, Mouth Kit.
 - PW 3: GR per device and the EQ spectrum from 421Brain (native: meter line per device), then PW 1's selected-path exception goes.

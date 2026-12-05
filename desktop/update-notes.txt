@@ -20,3 +20,4 @@ v0.705: 421Brain: the headphone safety ceiling (Settings > Audio) now protects y
 v0.706: DAWproject export keeps curved automation (other apps play the same move); Fortuan reopens it as drawn.
 v0.707: the desktop app no longer asks for the Fractals test song at every start (no 404 in the console; task QA 13)
 v0.708: faster while playing: when the view follows the playhead (Center), the arrangement no longer copies its whole picture every frame.
+v0.709: with 421Brain playing, the web engine's tracks rest (their instruments and effects stop computing silence).

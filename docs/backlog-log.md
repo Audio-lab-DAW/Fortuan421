@@ -11847,3 +11847,15 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. Stop, scroll sideways: smooth as before.
   3. Follow Lead: plays and scrolls as before.
 - Summary line: task PA 1a v0.708: no whole-canvas copy every frame while following Center/Stay; arrangement 19.5 -> 2.2 ms a frame (4k, tiles on), taskPA_1 10/10.
+
+## 5 December 2026, v0.709: task PW 2 (tracks 421Brain plays sleep in the web engine)
+- Built: while 421Brain is on, every track it plays that nothing on screen reads from the web engine sleeps there (the sleeping tracks of v0.137/v0.201: unplugged from the mix, analyser sinks pulled, so their worklets stop), playing or stopped. Stay awake: the selected track's path (pwNeed) and the groups, outputs and returns it plays into; armed, recording and monitored tracks; a track woken by a key, pad or preview. Master selected, UI.pwRest=false or 421Brain off: as before (tracks wake within 200 ms). One marked line in slpTick + block after PW 1 (tools/perf/pw/pw2.py); PW_HOOKS.sleep, pwStat().restingTracks.
+- Measured (headless, stand-in 421Brain, Fractals bar 9, a synth track selected, 3 s after settling): live worklet processors 8 -> 5, web engine load 31 -> 12 %, audio-thread ms 148 -> 99; 421Brain off unchanged (8 processors). 421Brain's own load untouched (no native change).
+- Seen (for lanes L and E): for about 8 s after tracks are cut, the master clipper (al-mdclip) and the meter (al-meter) cost 3 to 7 times more (decaying Float64 states, probably denormals); a flush of tiny states would remove it.
+- Checks: taskPW_2 13/13, taskPW_1 12/12, lint clean; Electron smoke not runnable here (Electron download blocked), app start and play in Chromium with no console errors.
+- Test on your Mac:
+  1. Play Fractals with 421Brain: it sounds exactly as before; Performance report: web engine load and live processors lower than with v0.702.
+  2. Select another track while playing: its device displays (gain reduction, EQ spectrum) come alive within a moment.
+  3. Arm a track and record: it records as before.
+  4. Turn 421Brain off while playing: the web engine plays every track again.
+- Summary line: task PW 2 v0.709: tracks 421Brain plays sleep in the web engine; live processors 8 -> 5, load 31 -> 12 % (headless); taskPW_2 13/13.
