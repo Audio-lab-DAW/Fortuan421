@@ -10,3 +10,4 @@ Clicking automation right next to the playhead adds or grabs a point instead of 
 Dragging or drawing automation points repaints only that lane, not the whole arrangement (v0.406).
 v0.746: task QA 19: Settings help lines for 30 newer controls; one table row per setting (Dual buffer switch)
 v0.747: calmer at rest: with the mixer open and stopped, its read-outs, pans and meter positions stop rechecking every frame (task PM 3b).
+v0.748: DAWproject export and import keep the Clip launcher's scenes and clips (task FT-F32j).

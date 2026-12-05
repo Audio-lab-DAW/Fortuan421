@@ -12373,3 +12373,14 @@ Summary: task AS: Alpha Centauri synth designed (docs/alpha-centauri-instrument.
 ## 6 December 2026, 00:36 Brussels: task AS: the synth's shown name is Proxima Centauri (was Alpha Centauri; docs only)
 The user, 00:33: "let's call it Proxima Centauri instead of Alpha Centauri". Visible text says Proxima Centauri; the id 'acen', the docs/alpha-centauri-* file names and the lane prompts' wording stay (CLAUDE.md and the contract say so).
 Summary: task AS: shown name is now Proxima Centauri.
+
+## 6 December 2026, v0.748: task FT-F32j (lane I2): Clip launcher scenes in DAWproject export and import
+- Built: DAWproject export no longer drops the Clip launcher. Every scene goes into the file as a DAWproject Scene with one clip slot per launcher track (an empty slot has a stop button); slot clips loop over their own length, so Bitwig and Studio One get the same launcher clips. Follow actions and the launch quantise go into fortuan/scenes.json. Opening a DAWproject (from Fortuan or another app) rebuilds the scenes and slot clips on the new tracks; from Fortuan the follow actions and quantise come back too. Both reports name the scenes and clips. The open song is never changed; slot clips stay out of the arrangement, so playback is unchanged.
+- Code: block '(task FT-F32j, lane I2)' after F32i's hook line, `FTF32J`, `ftF32j*`; marked hook lines in ftF32Build (FT32.scenes, the Scenes element after the Arrangement) and ftF32Import (FT32B.scenes after the markers); FT_HOOKS.dawproject.scenes. Script tools/feature-lab/ft2/ftF32j.py; test tools/ui-tests/taskFT_F32j.py 20/20 (XSD validates); taskFT_F32a 34/34, F32b 31/31, F32i 17/17; lint clean, smoke none+keyboard clean.
+- Test:
+  1. Open the Clip launcher (Mod+K, "Clip launcher"), press From sections, set Launch to 2 bars and give one clip a follow action Next.
+  2. Mod+K, "Export as DAWproject": the dialog says the scenes and clips go across.
+  3. Mod+K, "Open a DAWproject" on that file: the new tab's Clip launcher has the same scenes, clips, 2 bars and the follow action.
+  4. Open the file in Bitwig: the launcher shows the scenes with their clips.
+- NB needs: nothing (song data; 421Thalamus plays launched slots through nbScene as before).
+- Summary: task FT-F32j (lane I2) released v0.748 (Clip launcher scenes and slot clips survive DAWproject export and import; follow actions and quantise kept for Fortuan); lane I's list used up, still waiting on the scheduling chat for new cards.

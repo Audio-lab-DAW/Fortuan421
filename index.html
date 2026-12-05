@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.747',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.748',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -51168,7 +51168,8 @@ async function ftF32Build(o){o=o||{};const PS=o.song||S/* task FT-F32e */,R={dev
   let tempoAuto=null;try{if(typeof tmapOn==='function'&&tmapOn()){const G=tmapSegs();tempoAuto=ftF32E('TempoAutomation',{id:ID(),timeUnit:'beats',unit:'bpm'},ftF32E('Target',{parameter:tempoId}),
     G.map((g,i)=>ftF32E('RealPoint',{time:g.b,value:g.bpm,interpolation:g.ramp?'linear':'hold'})))}}catch(e){}
   const arr=ftF32E('Arrangement',{id:ID()},ftF32E('Lanes',{id:ID(),timeUnit:'beats'},lanes),marks.length?ftF32E('Markers',{id:ID()},marks):null,tempoAuto);
-  const proj=ftF32E('Project',{version:FT32.V},ftF32E('Application',{name:'Fortuan 4:2:1',version:typeof VERSION==='string'?VERSION:'0'}),ftF32E('Transport',{},tempo,sigE),ftF32E('Structure',{},struct),arr);
+  const scn=FT32.scenes?await FT32.scenes({PS,TR,clipE,ID,R,files}):null;/* task FT-F32j */
+  const proj=ftF32E('Project',{version:FT32.V},ftF32E('Application',{name:'Fortuan 4:2:1',version:typeof VERSION==='string'?VERSION:'0'}),ftF32E('Transport',{},tempo,sigE),ftF32E('Structure',{},struct),arr,scn);
   const I=PF_HOOKS.songInfo?PF_HOOKS.songInfo(PS):{},tx=(n,v)=>{if(!v)return null;const e=ftF32E(n,{});e.t=String(v);return e};
   const cmt=[I.key?'Key: '+I.key:'',I.notes||''].filter(Boolean).join('\n');
   const meta=ftF32E('MetaData',{},tx('Title',I.title||(curP()&&curP().name)||''),tx('Artist',I.artist),tx('Album',I.album),tx('Genre',(I.tags||[]).join(', ')),tx('Comment',cmt));
@@ -51324,6 +51325,7 @@ async function ftF32Import(file){const R={version:'',tracks:0,clips:0,notes:0,au
     const end=Math.max(16,...NS.tracks.flatMap(t=>t.clips.map(c=>c.start+c.len))),MK=ftF32bKid(AR,'Markers'),mu=str(MK,'timeUnit')||AU;
     const marks=ftF32bKids(MK,'Marker').map(m=>({b:Math.max(0,cv(num(m,'time',0),mu)),name:str(m,'name')||'Marker',color:ftF32Col(str(m,'color'))})).sort((a,b)=>a.b-b.b);
     marks.forEach((m,i)=>{const nx=i+1<marks.length?marks[i+1].b:m.b+Math.ceil(Math.max(end-m.b,16)/4)*4;if(nx-m.b>1e-6)NS.sections.push({id:rid(),name:m.name.slice(0,60),start:m.b,len:nx-m.b,color:m.color||'#4cc9f0'})});
+    if(FT32B.scenes)try{await FT32B.scenes({P,Z,NS,TRM,R,clipIn,AU})}catch(e){console.error('Fortuan 4:2:1 DAWproject scenes',e)}/* task FT-F32j */
   }finally{S=keep}
   try{if(FT32B.ext)await FT32B.ext({P,Z,NS,TRM,R,PM/* task FT-F32f */})}catch(e){console.error('Fortuan 4:2:1 DAWproject extras',e)}/* task FT-F32e */
   const tx=n=>{const e=MD&&ftF32bKid(MD,n);return e?String(e.textContent||'').trim():''},info={};
@@ -51966,6 +51968,43 @@ async function ftF32iImport(c){const Z=c.Z;if(!Z||!Z.has(FTF32I.path)||Z.size(FT
 {const _r=ftF32ImpReport;ftF32ImpReport=function(R){const L=_r.apply(this,arguments);try{if(R&&R.mods)L.push(R.mods===1?'1 modulator came back with its targets.':R.mods+' modulators came back with their targets.');
   if(R&&R.modLost)L.push((R.modLost===1?'1 modulator target':R.modLost+' modulator targets')+' found nothing to move and were left out.')}catch(e){}return L}}
 Object.assign(FT_HOOKS.dawproject,{report:ftF32Report,importReport:ftF32ImpReport,mods:{read:ftF32iImport,plain:ftF32iPlain}});
+/* v0.748 (task FT-F32j, lane I2): the Clip launcher's scenes and clip slots in DAWproject export and import (F32a to F32i left them out).
+   Export: every scene becomes a DAWproject Scene, one ClipSlot per launcher track (an empty slot has a stop button, as in Fortuan where a
+   scene stops the tracks it has no clip for); slot clips loop over their own length. Fortuan-only parts (follow actions, launch quantise)
+   go into fortuan/scenes.json. Import: Scenes and ClipSlots from Bitwig, Studio One or Fortuan become the new project's launcher (S.ses);
+   with fortuan/scenes.json the follow actions and quantise come back too. Slot clips never play in the arrangement, so playback is unchanged.
+   Names ftF32j*, FTF32J; two marked hook lines (ftF32Build before the Project element, ftF32Import after the markers).
+   NB needs: nothing (song data; 421Brain plays launched slots through nbScene as before). */
+const FTF32J={path:'fortuan/scenes.json',FA:new Set(['next','prev','rand','other','again','stop'])};
+async function ftF32jScenes(c){const PS=c.PS,s=PS&&PS.ses,R=c.R;if(!s||!Array.isArray(s.sc)||!s.sc.length)return null;
+  const sl=s.sl&&typeof s.sl==='object'?s.sl:{},used=PS.tracks.filter(t=>(t.kind==='inst'||t.kind==='audio')&&c.TR.has(t.id)&&sl[String(t.id)]&&Object.keys(sl[String(t.id)]).length);
+  const out=[],J={v:1,sc:[]};let n=0;
+  for(const sc of s.sc){if(!sc||!sc.id)continue;const slots=[],fa={};
+    for(const t of used){const cl=sl[String(t.id)][sc.id],tid=c.TR.get(t.id);let e=null;
+      if(cl&&ftF8Fits(t,cl)){e=await c.clipE(t,Object.assign({},cl,{start:0}));
+        if(e){R.clips--;n++;const o=+cl.off||0;e.a.loopStart=o;e.a.loopEnd=o+(+cl.len||0);if(cl.fa&&FTF32J.FA.has(cl.fa.a))fa[tid]={a:cl.fa.a,n:Math.max(1,Math.round(+cl.fa.n||1))}}}
+      slots.push(ftF32E('ClipSlot',{id:c.ID(),track:tid,hasStop:e?undefined:'true'},e))}
+    out.push(ftF32E('Scene',{id:c.ID(),name:String(sc.n||'Scene').slice(0,200)},ftF32E('Lanes',{id:c.ID(),timeUnit:'beats'},slots)));J.sc.push({fa})}
+  if(!out.length)return null;if(s.q!=null)J.q=+s.q;R.scenes=out.length;R.slots=n;
+  if(c.files)c.files.push({path:FTF32J.path,bytes:new TextEncoder().encode(JSON.stringify(J)),deflate:true});
+  return ftF32E('Scenes',{},out)}
+async function ftF32jImport(c){const SC=ftF32bKid(c.P,'Scenes');if(!SC)return;const R=c.R,NS=c.NS;let J=null;
+  if(c.Z&&c.Z.has(FTF32J.path)&&c.Z.size(FTF32J.path)<2**20){try{J=JSON.parse(await c.Z.text(FTF32J.path))}catch(e){J=null}}
+  const ses={v:1,sc:[],sl:{}};let i=0;
+  for(const se of ftF32bKids(SC,'Scene')){const scid=rid(),jx=J&&Array.isArray(J.sc)&&J.sc[i]||null;i++;
+    ses.sc.push({id:scid,n:(ftF32bStr(se,'name')||'Scene '+i).slice(0,60)});
+    const slots=[],find=(el,u)=>{for(const k of el.children){if(k.tagName==='ClipSlot')slots.push({e:k,u:ftF32bStr(k,'timeUnit')||u});else if(k.tagName==='Lanes')find(k,ftF32bStr(k,'timeUnit')||u)}};
+    find(se,ftF32bStr(se,'timeUnit')||c.AU);
+    for(const{e,u}of slots){const tref=ftF32bStr(e,'track'),tk=c.TRM.get(tref),cl=ftF32bKid(e,'Clip');if(!cl||!tk||tk==='master')continue;
+      const before=new Map(NS.tracks.map(t=>[t,t.clips.length])),nc=R.clips;c.clipIn(cl,tk,u);R.clips=nc;
+      for(const t of NS.tracks){if(t.clips.length<=(before.get(t)||0))continue;const x=t.clips.pop();x.start=0;
+        const fa=jx&&jx.fa&&jx.fa[tref];if(fa&&FTF32J.FA.has(fa.a))x.fa={a:fa.a,n:Math.max(1,Math.min(64,Math.round(+fa.n||1)))};
+        (ses.sl[String(t.id)]=ses.sl[String(t.id)]||{})[scid]=x;R.slots=(R.slots||0)+1;break}}}
+  if(!ses.sc.length)return;if(J&&J.q!=null&&FTF8B_Q.some(o=>o[0]===+J.q)&&+J.q!==1)ses.q=+J.q;NS.ses=ses;R.scenes=ses.sc.length}
+FT32.scenes=ftF32jScenes;FT32B.scenes=ftF32jImport;
+{const _r=ftF32Report;ftF32Report=function(R){const L=_r.apply(this,arguments);try{if(R&&R.scenes)L.push('Clip launcher: '+R.scenes+(R.scenes===1?' scene':' scenes')+' with '+(R.slots||0)+((R.slots||0)===1?' clip':' clips')+' go across as scenes and clip slots; follow actions and launch quantise are kept for Fortuan 4:2:1.')}catch(e){}return L}}
+{const _r=ftF32ImpReport;ftF32ImpReport=function(R){const L=_r.apply(this,arguments);try{if(R&&R.scenes)L.push('Clip launcher: '+R.scenes+(R.scenes===1?' scene':' scenes')+' with '+(R.slots||0)+((R.slots||0)===1?' clip':' clips')+' (open it from the command palette: Clip launcher).')}catch(e){}return L}}
+Object.assign(FT_HOOKS.dawproject,{report:ftF32Report,importReport:ftF32ImpReport,scenes:{build:ftF32jScenes,read:ftF32jImport}});
 /* ===== (the Newest tile) the update window's 'Newest' is the highest of the release branch's page, the newest native build's page and the
    installed page (the user, 5 Dec: 'installed 0.721, newest 0.690 cannot be'); see tools/perf/px/upn_edit.py. Decisions unchanged. ===== */
 function upnNewest(){const dl=document.getElementById('updDlg');if(!dl||UPD.busy)return;const g=dl.querySelector('.updg>div:nth-child(2)>b');if(!g)return;
