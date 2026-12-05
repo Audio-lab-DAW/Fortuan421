@@ -12224,3 +12224,7 @@ Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -
   1. Fractals, devices panel and mixer open, glass on: play; the panel's glass looks as before; record a performance report while playing Fractals.
   2. Close and reopen the devices panel while playing, and move it: the glass follows within a moment, as before.
 - Summary: task PX 2c released v0.738 (frame read phase: no forced layout from the devices glass; glass 3.01 -> 0.14 ms a frame, forced style/layout -12 ms a second, cloud).
+
+## 5 Dec 2026, 22:10 Brussels: task NB build 6 (retry 2 of build 4)
+- Runs 47550440379 and 47556834366 failed on fx_check `reverb_duck_lowers_the_tail_under_a_pad` (-1.79 dB). Not Mac-only: it fails on Linux too. Cause: my grid hold (alengine 0.67) makes a grid device's whole output, dry included, one quantum (128 frames) late, which the engine compensates; the check subtracted the dry at lag 0. The duck itself works (-9.06 dB once aligned). The check now finds the dry's lag and subtracts it there; fx_check 347/347. ci_local.sh --app: PASS 32/32 checks + the packaged app 3/3 runs on 2 cores. Build requested (retry 2 of 3 for alengine 0.67/0.68).
+- Summary line: task NB build 6: reverb-duck check aligned to the grid hold's 128-frame lag (fx_check 347/347, ci_local PASS 32/32 + app 3/3); build re-requested.

@@ -61,3 +61,4 @@ v0.714+: retry 1 of v0.701+ (no tag 100 min after the 14:09 UTC request; run not
 v+: scheduling chat build request 5 Dec 17:55 Brussels (build/ untracked by NP at 17:27; the 15:53 request failed on it; perf lanes PX PA PM PW, NP, NB slice pads)
 v0.727+: task NB 5 Dec build 4 (alengine 0.67 grid hold, NP 19's xs 0.66; native-app-84 was cut before 0.67); ci_local PASS 31/31 + app 3/3
 v0.731+: task NB 5 Dec build 5 = retry 1 of build 4 (alengine 0.67, no tag 65 min after the 17:53 UTC request; run not readable from here) plus NP 20's alengine 0.68 (xsi); ci_local PASS 32/32 + app 3/3
+v0.738+: task NB 5 Dec build 6 = retry 2 of build 4 (alengine 0.68; builds 47550440379 and 47556834366 stopped on fx_check reverb_duck: the check now subtracts the dry at the grid hold's one-quantum lag); fx_check 347/347, ci_local PASS 32/32 + app 3/3

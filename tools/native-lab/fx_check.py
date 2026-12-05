@@ -405,7 +405,10 @@ check("reverb_predelay_sync_1/8_at_120_starts_250ms_late (ms)", 245 <= on * 1000
 npad = [0.3 * (rnd.random() * 2 - 1) for i in range(2 * SR)]; wav_write(os.path.join(OUT, 'npad.wav'), npad)   # broadband: a random impulse's level at one tone varies
 Rd0, _, _ = render([track("a", "npad.wav", [{"type": "reverb", "p": RV(mix=100, duck=0)}])], 2 * SR)
 Rd1, _, _ = render([track("a", "npad.wav", [{"type": "reverb", "p": RV(mix=100, duck=80)}])], 2 * SR)
-rwet = lambda x: db(rms([x[i] - 0.5 * npad[i] for i in range(SR // 2, int(1.5 * SR))]))   # the dry is 1 - mix/200
+# task NB (5 Dec): since the grid hold (alengine 0.67) a grid device's output, dry included, comes one quantum late (the engine
+# compensates it): find the dry's lag on the plain render and subtract the dry there (builds 4 and 5 stopped on this check)
+rlag = max(range(0, 600), key=lambda s: sum(Rd0[i + s] * npad[i] for i in range(SR // 2, SR // 2 + 4000)))
+rwet = lambda x: db(rms([x[i + rlag] - 0.5 * npad[i] for i in range(SR // 2, int(1.5 * SR))]))   # the dry is 1 - mix/200
 check("reverb_duck_lowers_the_tail_under_a_pad (dB)", rwet(Rd1) - rwet(Rd0) < -6, rwet(Rd1) - rwet(Rd0))
 
 # task NB FX run 41: Fractal ('crk', dev_crk.h; its own checks: build/alcrkcheck) through the bus graph, three presets of the page
