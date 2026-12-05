@@ -14,9 +14,9 @@ function npXuFx(f){if(!f||typeof f.type!=='string'||f.type.slice(0,3)!=='xu_'||t
   return{type:'xu',id:f.id,p:{g:npXuG(d),v:npXuV(d,xtDvVals(d,f.p||{})),rs:NP_XU.rs[f.id]|0,xu:f.type}}}
 function npXuScene(sc){if(!sc)return sc;const m=L=>Array.isArray(L)?L.map(npXuFx):L;sc.masterFx=m(sc.masterFx);for(const n of sc.nodes||[])n.fx=m(n.fx);return sc}
 function npXuSig(sc){let s='';const a=L=>{for(const f of L||[])if(f&&f.type==='xu')s+='|'+f.p.xu+':'+f.p.g};a(sc&&sc.masterFx);for(const n of(sc&&sc.nodes)||[])a(n.fx);return s?'#xu'+s:''}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npXuScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 user devices (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npXuScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 user devices (421Thalamus)',e)}return r}}
 {const _sk=nbSkel;nbSkel=function(sc){const s=_sk.apply(this,arguments);try{return s+npXuSig(sc)}catch(e){return s}}}
 /* Reset safety also resets the engine's safety stage: the device's count goes up, the knob path sends it */
 function npXuRst(type){const A=typeof NACT!=='undefined'&&NACT[type];if(!A||!A.rst||A.rst._np)return;const o=A.rst;A.rst=function(f){if(f&&f.id!=null)NP_XU.rs[f.id]=(NP_XU.rs[f.id]|0)+1;try{if(typeof nbKnobs==='function')nbKnobs()}catch(e){}return o.apply(this,arguments)};A.rst._np=1}
-try{const _rg=xtuReg;xtuReg=function(){const t=_rg.apply(this,arguments);try{npXuRst(t)}catch(e){}return t};for(const t of Object.keys(XTU.dev))npXuRst(t)}catch(e){console.warn('Fortuan 4:2:1 user devices (421Brain)',e)}
+try{const _rg=xtuReg;xtuReg=function(){const t=_rg.apply(this,arguments);try{npXuRst(t)}catch(e){}return t};for(const t of Object.keys(XTU.dev))npXuRst(t)}catch(e){console.warn('Fortuan 4:2:1 user devices (421Thalamus)',e)}
 /* end of task NP 16 */

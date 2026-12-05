@@ -25,5 +25,5 @@ function ftF23nInst(I,bufs,r){if(!r||!I)return r;
   const o=Object.assign({},r);delete o.slices;delete o.zones;o.npz=[];
   for(let p=0;p<128;p++){const i=((p-ftSlNote0)%n+n)%n;if(keys[i])o.npz.push({f:keys[i],lo:p,hi:p,root:p,vlo:1,vhi:127})}
   Object.assign(o,{mode:'oneshot',loop:false,rev:false,start:0,end:1});return o}
-{const _ni=niSmpInst;niSmpInst=function(I,bufs){const r=_ni.apply(this,arguments);try{return ftF23nInst(I,bufs,r)}catch(e){console.error('Fortuan 4:2:1 slices (421Brain)',e);return r}}}
+{const _ni=niSmpInst;niSmpInst=function(I,bufs){const r=_ni.apply(this,arguments);try{return ftF23nInst(I,bufs,r)}catch(e){console.error('Fortuan 4:2:1 slices (421Thalamus)',e);return r}}}
 if(FT_HOOKS.slicer)FT_HOOKS.slicer.nb=ftF23nInst;

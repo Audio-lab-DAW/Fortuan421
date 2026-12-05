@@ -21,14 +21,14 @@ async function npBxRender(x,b0,b1,tail,sr,prog){const A=nbApi();await NBE.q;cons
   const vst=sc.scene.nodes.some(n=>(n.inst&&n.inst.preset==='vst3')||(n.fx||[]).some(f=>f.type==='vst3')),rate=vst&&ctx?ctx.sampleRate:sr;
   const off=A.on(e=>{if(e&&e.ev==='bounce'&&prog)try{prog(Math.min(.99,+e.done||0))}catch(q){}});
   NBX.busy=true;let r;try{r=await A.bounce(sc.scene,sc.bufs,{from:b0,to:b1,tail:tail||0,rate,auto:'[]'})}finally{off();NBX.busy=false;NBE.last={on:false,pass:-1}}
-  if(!r||!r.ok)throw new Error('421Brain could not render it ('+((r&&r.error)||'no answer')+')');
+  if(!r||!r.ok)throw new Error('421Thalamus could not render it ('+((r&&r.error)||'no answer')+')');
   for(const b of sc.bufs)NBE.sentKeys.add(b.key);
   let buf=new AudioBuffer({numberOfChannels:2,length:Math.max(1,r.L.length),sampleRate:r.rate});buf.copyToChannel(r.L,0);buf.copyToChannel(r.R,1);
   if(r.rate!==sr){const oc=new OfflineAudioContext(2,Math.max(1,Math.round(r.L.length*sr/r.rate)),sr),s=oc.createBufferSource();s.buffer=buf;s.connect(oc.destination);s.start(0);buf=await oc.startRendering()}
   NPBX.n++;NPBX.last={id:String(x.id),nodes:sc.scene.nodes.length,fx:(sc.scene.nodes[0]&&sc.scene.nodes[0].fx||[]).length,rate:r.rate,frames:r.L.length};return buf}
 function npBxFit(buf,pre,len){const n=Math.max(1,len==null?buf.length+pre:len),o=new AudioBuffer({numberOfChannels:2,length:n,sampleRate:buf.sampleRate});
   for(let k=0;k<2;k++){const d=buf.getChannelData(Math.min(k,buf.numberOfChannels-1)),m=Math.max(0,Math.min(d.length,n-pre));if(m>0)o.copyToChannel(d.subarray(0,m),k,pre)}return o}
-const npBxWarn=e=>{console.warn('Fortuan 4:2:1 native bounce',e);toast(((e&&e.message)||'421Brain could not render it')+'; the web engine renders it instead.')};
+const npBxWarn=e=>{console.warn('Fortuan 4:2:1 native bounce',e);toast(((e&&e.message)||'421Thalamus could not render it')+'; the web engine renders it instead.')};
 try{const _br=bounceRender;bounceRender=async function(t,c,prog,rq,seed,tail0,tap){
   if(!npBxOn()||!t||!t.inst||!c||!c.notes)return _br.apply(this,arguments);
   const sr=44100,tail=tail0>0?tail0:3;

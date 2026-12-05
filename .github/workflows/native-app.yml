@@ -244,7 +244,7 @@ jobs:
           N=$(node -p "const p=require('./desktop/package.json'); p.rnDisplayName||p.productName")
           V=$(sed -n "s/.*const VERSION='\([0-9.]*\)'.*/\1/p" index.html | head -1)
           W=$([ "$MACHINE" = own ] && echo "the Mac mini" || echo "GitHub's hosted Mac")
-          printf '%s %s, build %s: the app with 421Brain, the native engine, inside. Install: open the DMG and drag the app to Applications; the first time right-click it, Open, then Open (unsigned, ad hoc). Your settings from AudioLab Pro come along. Built from %s on %s.\n' "$N" "$V" "${{ github.run_number }}" "${GITHUB_SHA::10}" "$W" > publish/notes.txt
+          printf '%s %s, build %s: the app with 421Thalamus, the native engine, inside. Install: open the DMG and drag the app to Applications; the first time right-click it, Open, then Open (unsigned, ad hoc). Your settings from AudioLab Pro come along. Built from %s on %s.\n' "$N" "$V" "${{ github.run_number }}" "${GITHUB_SHA::10}" "$W" > publish/notes.txt
           # task NB H25 step 1: the feed of the Native Test app's updater (desktop/native-update.js)
           # task RN: the app 'Fortuan 4:2:1 Alpha' has its own feed (fortuan-manifest.json); Native Test apps installed before it read only the old name
           MF=$(node -p "/fortuan 4[-:]2[-:]1 alpha/i.test(require('./desktop/package.json').productName)?'fortuan-manifest.json':'native-test-manifest.json'")
@@ -410,7 +410,7 @@ jobs:
           W=""; for f in ../publish-win/*Setup*.exe; do [ -f "$f" ] && cp "$f" . && W=$(basename "$f"); done
           # task NB N3 W7: and in the updater's feed, as the manifest's 'win' entry (the Mac's fields stay as they are)
           if [ -n "$W" ]; then node ../src/tools/native-lab/native_manifest.js --win "$M" "$W" || { echo "::warning title=windows feed::the installer is published but not in the updater's feed"; }; fi
-          if [ -n "$W" ]; then printf 'Windows (test, unsigned): %s, a normal installer with 421Brain inside; Windows SmartScreen asks first: More info, then Run anyway.\n' "$W" >> notes.txt
+          if [ -n "$W" ]; then printf 'Windows (test, unsigned): %s, a normal installer with 421Thalamus inside; Windows SmartScreen asks first: More info, then Run anyway.\n' "$W" >> notes.txt
           else echo "no Windows installer in this build (its job failed or did not run): the Mac app is published alone"; fi
           S=$(cat sha.txt 2>/dev/null || echo "$GITHUB_SHA")
           # task NB, 30 Nov: every native test build is a pre-release that is never "Latest" (the normal app's updater

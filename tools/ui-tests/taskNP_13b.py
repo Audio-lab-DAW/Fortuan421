@@ -72,7 +72,7 @@ with sync_playwright() as sync:
     ok(J("VXKT.live") is None and J("nbMonMode(NKT)") == 'off', 'Listen again stops; the track leaves the monitor list')
     R("NBE.on=false")
     ok(J("(()=>{const r=niSmpInst(NKT.inst,null);return !!(r&&r.npvk)})()") is False, '421Brain off: the scene carries no npvk')
-    errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l and '421Brain' not in l and 'microphone' not in l.lower()]
+    errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l and '421Brain' not in l and '421Thalamus' not in l and 'microphone' not in l.lower()]
     ok(not errs, 'no console errors', errs[:3])
     b.close()
 print('%d checks, %d failed' % (N[0], len(FAIL)))

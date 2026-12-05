@@ -126,7 +126,7 @@ function decide(installed, build, page) {
   const kind = fullAny ? 'full' : pageOnly ? 'page' : 'none';
   let label = '', sub = '';
   if (kind === 'full') {
-    label = 'FULL UPDATE: new 421Brain engine ' + build.engineVersion + ' + new app + new page; the app restarts and reinstalls itself';
+    label = 'FULL UPDATE: new 421Thalamus engine ' + build.engineVersion + ' + new app + new page; the app restarts and reinstalls itself';
     if (pageOnly) sub = 'A page-only update (' + page.version + ') is also there: it is smaller but does not bring the new engine.';
     else if (pageNeedsEngine) sub = 'The newer page (' + page.version + ') needs a newer engine or app than this one, so it comes only with the full update.';
   } else if (kind === 'page') label = 'PAGE UPDATE: only the page changes; your engine and app stay as they are';
@@ -139,7 +139,7 @@ function lines(installed, build, page) {
   const I = installed || {};
   return [
     ['Page (index.html)', I.page || '?', build ? build.page : page ? page.version : ''],
-    ['Engine (421Brain)', (I.engineVersion ? I.engineVersion : '?') + (I.protocol ? ', protocol ' + I.protocol : ''), build ? build.engineVersion + ', protocol ' + build.protocol : ''],
+    ['Engine (421Thalamus)', (I.engineVersion ? I.engineVersion : '?') + (I.protocol ? ', protocol ' + I.protocol : ''), build ? build.engineVersion + ', protocol ' + build.protocol : ''],
     ['App shell', I.shell || '?', build ? build.shell : ''],
   ];
 }

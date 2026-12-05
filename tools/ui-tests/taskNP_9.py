@@ -36,7 +36,7 @@ with sync_playwright() as sync:
     R("""window.NP9ST={rate:48000,buffer:480,costs:[{track:%s,device:'instrument',us:100},{track:%s,device:'track',us:50},{track:%s,device:'track',us:30},{track:%s,device:'track',us:20},{track:%s,device:'instrument',us:200}]};NBE.st=NP9ST;window.NP9C0=NP9ST.costs""" % (json.dumps(tid), json.dumps(fin + 'c0'), json.dumps(fin + 'c1'), json.dumps(fin), json.dumps(other)))
     o = J("(()=>{NBE.st=NP9ST;const o=ftF37Nat();return o&&{tr:o.tr,fx:o.fx,inst:o.inst,src:o.src}})()")
     blk = 480 / 48000 * 1e6
-    ok(o and o['src'] == '421Brain' and abs(o['tr'][tid] - 200 / blk * 100) < 1e-6, 'costs: the chains and the after-rack node count for the track', o)
+    ok(o and o['src'] == '421Thalamus' and abs(o['tr'][tid] - 200 / blk * 100) < 1e-6, 'costs: the chains and the after-rack node count for the track', o)
     ok(o and abs(o['fx'].get(J("NPR.id"), 0) - 80 / blk * 100) < 1e-6, 'costs: the chains count for the Rack\'s badge', o and o['fx'])
     ok(o and abs(o['tr'][other] - 200 / blk * 100) < 1e-6 and abs(o['inst'][other] - 200 / blk * 100) < 1e-6, 'costs: the other track as before')
     ok(R("NBE.st=NP9ST;ftF37Nat();NP9ST.costs===NP9C0&&NP9ST.costs[1].track.indexOf('~rk')>0"), 'the engine\'s status is left as it came')
@@ -56,7 +56,7 @@ with sync_playwright() as sync:
     R("NPR.on=false")
     ok(J("npRkOutLanes()") == [], 'a rack switched off: no lane')
     R("NPR.on=true;NBE.on=false")
-    errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l and '421Brain' not in l]
+    errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l and '421Brain' not in l and '421Thalamus' not in l]
     ok(not errs, 'no console errors', errs[:3])
     b.close()
 print('%d checks, %d failed' % (N[0], len(FAIL)))

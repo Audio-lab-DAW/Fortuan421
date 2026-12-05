@@ -55,7 +55,7 @@ function ftF27bNb(L){if(!S.vca||!S.vca.length||!Array.isArray(L))return L;const 
     if(i<0)L.push({n:nd,k:'vol',map:map(n=>{if(v.mute)return 0;const db=nDb(n);return db<=-60?0:fv*Math.pow(10,db/20)}),pts:flat(P)});
     else{L[i].pts=flat(ftF27bBaked(t,v));L[i].map=map(SPEC_VOL.v)}}
   return L}
-{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{return ftF27bNb(L)}catch(e){console.error('Fortuan 4:2:1 VCA automation (421Brain)',e);return L}}}
+{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{return ftF27bNb(L)}catch(e){console.error('Fortuan 4:2:1 VCA automation (421Thalamus)',e);return L}}}
 {const _as=nbAutoSync;nbAutoSync=function(force){try{if(S.vca&&S.vca.length||FT27B.nk){const k=JSON.stringify(S.vca||[])+S.tracks.map(t=>t.vca||'').join(',')+'|'+S.tracks.map(t=>t.vol).join(',');if(k!==FT27B.nk){FT27B.nk=k;force=true}}}catch(e){}return _as.call(this,force)}}
 /* the grey line on a member's volume lane: what it really plays at */
 function ftF27bGrey(g,w,top,vy,LI){const m=/^t:(.+):vol$/.exec(LI.id||'');if(!m)return;const t=S.tracks.find(q=>String(q.id)===m[1]);if(!t||!t.vca)return;const v=ftF27Get(t.vca);if(!v)return;

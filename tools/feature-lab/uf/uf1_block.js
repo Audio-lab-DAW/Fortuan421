@@ -44,7 +44,7 @@ function ufpN(){const N=ufpNat();if(!N)return null;const s=N.st;if(!s)return{on:
   devMs:r?(+s.deviceLatencyFrames||+s.latencyFrames||0)/r*1000:0,ringMs:r?(+s.ringLatencyFrames||0)/r*1000:0,playing:!!s.playing,nonFinite:s.protect?+s.protect.nonFinite||0:0,clipped:s.protect?+s.protect.clipped||0:0}}
 /* the heaviest tracks and devices of the last 10 s (the audio thread's times per processor from task LT H14) */
 function ufpCosts(){try{const h=window.UF_HOOKS.costs;if(typeof h==='function'){const r=h();if(r&&(r.tracks||r.devices))return{tracks:r.tracks||[],devices:r.devices||[],src:r.src||'hook'}}}catch(e){}
- const out={tracks:[],devices:[],src:ufpNat()?'web engine (421Brain does not report per track yet)':'web engine, audio thread'};
+ const out={tracks:[],devices:[],src:ufpNat()?'web engine (421Thalamus does not report per track yet)':'web engine, audio thread'};
  try{const t1=performance.now(),P=LTP.snd.filter(s=>s.at>=t1-10000);if(!P.length)return out;const span=Math.max(.5,(P[P.length-1].at-(P[0].at-500))/1000),ms={},nm={};
   for(const s of P)for(const id in s.t){ms[id]=(ms[id]||0)+s.t[id];nm[id]=s.n[id]}
   const M=ltpMapIds(),byT={},byD={};for(const id in ms){const n=M.get(+id)||('('+nm[id]+')');const tr=n.includes(' > ')?n.split(' > ')[0]:'(not tied to a track)';byT[tr]=(byT[tr]||0)+ms[id];byD[n]=(byD[n]||0)+ms[id]}
@@ -62,7 +62,7 @@ addEventListener('keydown',e=>{try{if(e.repeat)return;const tg=e.target,txt=tg&&
 function ufpWatch(){const w=ufpWeb(),n=ufpN(),now=performance.now(),cur={drop:w.drop,late:w.late,ur:w.ur,over:n&&!n.none?n.over:null,empty:n&&!n.none?n.empty:null,dropped:n&&!n.none?n.dropped:null},L=UFP.last;UFP.last=cur;
  UFP.hist.push([now,w.load,n&&!n.none?n.load:null]);while(UFP.hist.length>120)UFP.hist.shift();
  if(!L)return;const what=[];const d=(k,lab)=>{if(cur[k]!=null&&L[k]!=null&&cur[k]>L[k])what.push(lab+(cur[k]-L[k]>1?' ×'+(cur[k]-L[k]):''))};
- d('drop','web engine dropout');d('late','late note');d('ur','output underrun');d('over','421Brain overload');d('empty','421Brain ran empty');d('dropped','421Brain dropped sound');
+ d('drop','web engine dropout');d('late','late note');d('ur','output underrun');d('over','421Thalamus overload');d('empty','421Thalamus ran empty');d('dropped','421Thalamus dropped sound');
  if(!what.length)return;let pl=false;try{pl=!!play.on}catch(e){}
  const before=UFP.acts.filter(a=>a[0]>=now-6000).map(a=>((a[0]-now)/1000).toFixed(1)+' s '+a[1]);
  UFP.drops.push({at:Date.now(),what:what.join(', '),pl,load:w.load,nload:n&&!n.none?n.worstLoad:null,before:before.slice(-4)});while(UFP.drops.length>20)UFP.drops.shift()}
@@ -70,13 +70,13 @@ setInterval(()=>{try{ufpWatch()}catch(e){}},1000);
 /* the plain-text report: one setup line, the numbers, the 5 heaviest tracks and devices, the recent dropouts */
 function ufpReportText(){const w=ufpWeb(),n=ufpN(),sc=ufpScreen(),m=ufpMem(),c=ufpCosts(),D=window.audiolabDesktop,L=[];
  let dev='';try{const o=typeof adCur==='function'?adCur():null;if(o)dev=o.label}catch(e){}if(n&&!n.none)dev=n.dev;
- const eng=n?'421Brain '+(n.ver||'?')+' (native)':'web engine (Web Audio)';
+ const eng=n?'421Thalamus '+(n.ver||'?')+' (native)':'web engine (Web Audio)';
  const rate=n&&!n.none?n.rate:w.sr,buf=n&&!n.none?n.buf:w.buf;
  L.push('FORTUAN 4:2:1 PERFORMANCE REPORT · '+new Date().toLocaleString());
  L.push('Setup: Fortuan 4:2:1 '+VERSION+(D?' desktop':' browser')+' · '+eng+' · device '+(dev||'system default')+' · '+(rate?rate/1000+' kHz':'– kHz')+' · buffer '+(buf||'–')+' · '+ufpOs()+(UFP.si&&UFP.si.cpu?' · '+UFP.si.cpu+(UFP.si.cores?' ('+UFP.si.cores+' cores)':''):'')+(UFP.si&&UFP.si.model?' · '+UFP.si.model:''));
  let pl=false;try{pl=!!play.on}catch(e){}L.push('Song: '+S.tracks.length+' tracks · '+(pl?'playing':'stopped')+' · '+w.voices+' voices sounding');
- if(n){if(n.none)L.push('421Brain: on, no numbers yet');else{L.push('421Brain: load '+ufpF(n.load*100,0)+' % avg, worst block '+ufpF(n.worst/1000,2)+' ms of '+ufpF(n.blkMs,2)+' ms ('+ufpF(n.worstLoad*100,0)+' %) · overloads '+n.over+' · ran empty '+n.empty+' · dropped '+n.dropped+(n.nonFinite?' · bad samples caught '+n.nonFinite:''));
-  L.push('421Brain latency: device '+ufpF(n.devMs,1)+' ms + ring '+ufpF(n.ringMs,1)+' ms = '+ufpF(n.devMs+n.ringMs,1)+' ms · '+n.rate+' Hz, buffer '+n.buf+' ('+ufpF(n.blkMs,1)+' ms)'+(n.ex?' · exclusive':''))}}
+ if(n){if(n.none)L.push('421Thalamus: on, no numbers yet');else{L.push('421Thalamus: load '+ufpF(n.load*100,0)+' % avg, worst block '+ufpF(n.worst/1000,2)+' ms of '+ufpF(n.blkMs,2)+' ms ('+ufpF(n.worstLoad*100,0)+' %) · overloads '+n.over+' · ran empty '+n.empty+' · dropped '+n.dropped+(n.nonFinite?' · bad samples caught '+n.nonFinite:''));
+  L.push('421Thalamus latency: device '+ufpF(n.devMs,1)+' ms + ring '+ufpF(n.ringMs,1)+' ms = '+ufpF(n.devMs+n.ringMs,1)+' ms · '+n.rate+' Hz, buffer '+n.buf+' ('+ufpF(n.blkMs,1)+' ms)'+(n.ex?' · exclusive':''))}}
  L.push('Web engine: '+w.state+' · load '+(w.load==null?'not measured':ufpF(w.load*100,0)+' % avg, '+ufpF(w.pk*100,0)+' % peak, highest '+ufpF(w.pkMax*100,0)+' %')+' · worst block '+(w.worst==null?'–':ufpF(w.worst,2)+' of '+ufpF(w.blk,2)+' ms')+' · dropouts '+w.drop+' · late notes '+w.late+' · underruns '+(w.ur<0?'not reported':w.ur));
  L.push('Web latency: buffer '+ufpF(w.bl,1)+' ms + system and device '+ufpF(Math.max(0,w.ol-w.bl),1)+' ms = '+ufpF(Math.max(w.ol,w.bl),1)+' ms · look-ahead '+ufpF(w.la,0)+' ms · delay compensation '+(w.pdc==null?'off':ufpF(w.pdc,1)+' ms'));
  L.push('Screen: '+(sc.fps||'–')+' of '+(sc.hz||'?')+' fps · frame median '+ufpF(sc.med,1)+' ms, worst '+ufpF(sc.worst,0)+' ms (10 s) · scripts median '+ufpF(sc.js,1)+' ms · interface '+ufpF(sc.ui*100,0)+' %');
@@ -84,7 +84,7 @@ function ufpReportText(){const w=ufpWeb(),n=ufpN(),sc=ufpScreen(),m=ufpMem(),c=u
  L.push('Heaviest tracks ('+c.src+', % of real time):');if(!c.tracks.length)L.push('  none measured yet (play the song for a few seconds)');c.tracks.forEach((t,i)=>L.push('  '+(i+1)+'. '+ufpF(t[1],2)+' %  '+t[0]));
  L.push('Heaviest devices:');if(!c.devices.length)L.push('  none measured yet');c.devices.forEach((t,i)=>L.push('  '+(i+1)+'. '+ufpF(t[1],2)+' %  '+t[0]));
  L.push('Recent dropouts ('+UFP.drops.length+'):');if(!UFP.drops.length)L.push('  none since the app started');
- UFP.drops.slice(-8).forEach(x=>L.push('  '+new Date(x.at).toLocaleTimeString()+' '+x.what+' · '+(x.pl?'playing':'stopped')+' · load '+ufpF((x.load||0)*100,0)+' %'+(x.nload!=null?', 421Brain worst '+ufpF(x.nload*100,0)+' %':'')+(x.before.length?' · before: '+x.before.join('; '):' · nothing pressed in the 6 s before')));
+ UFP.drops.slice(-8).forEach(x=>L.push('  '+new Date(x.at).toLocaleTimeString()+' '+x.what+' · '+(x.pl?'playing':'stopped')+' · load '+ufpF((x.load||0)*100,0)+' %'+(x.nload!=null?', 421Thalamus worst '+ufpF(x.nload*100,0)+' %':'')+(x.before.length?' · before: '+x.before.join('; '):' · nothing pressed in the 6 s before')));
  return L.join('\n')}
 /* ---- the screen ---- */
 function ufpBuild(){let d=document.getElementById('ufPerf');if(d)return d;d=document.createElement('div');d.id='ufPerf';d.className='lg';d.setAttribute('role','dialog');d.setAttribute('aria-label','Performance');d.hidden=true;
@@ -106,17 +106,17 @@ function ufpBar(p){const v=p==null?0:Math.max(0,Math.min(1,p));return '<b class=
 function ufpSpark(k){const H=UFP.hist.slice(-60);if(H.length<2)return '';const w=180,h=28,pts=H.map((x,i)=>x[k]==null?null:[i/(H.length-1)*w,h-Math.min(1,x[k])*h]).filter(Boolean);if(pts.length<2)return '';
  return '<svg class="ufpsp" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')+'"/></svg>'}
 function ufpFill(){const d=UFP.el;if(!d||d.hidden)return;const w=ufpWeb(),n=ufpN(),sc=ufpScreen(),m=ufpMem(),c=ufpCosts();
- const E=d.querySelector('#ufpEng');const et=n?'421Brain'+(n.ver?' '+n.ver:'')+' plays':'web engine plays';if(E.textContent!==et)E.textContent=et;E.classList.toggle('nat',!!n);
+ const E=d.querySelector('#ufpEng');const et=n?'421Thalamus'+(n.ver?' '+n.ver:'')+' plays':'web engine plays';if(E.textContent!==et)E.textContent=et;E.classList.toggle('nat',!!n);
  const put=(id,h)=>{const s=d.querySelector(id);if(s&&s._h!==h){s._h=h;s.innerHTML=h}};
- let a='<h4>421Brain <small>native engine</small></h4>';
+ let a='<h4>421Thalamus <small>native engine</small></h4>';
  if(!n)a+='<p class="ufpm">Off: the web engine plays. Turn it on in Settings › Audio.</p><a href="#" data-ufgo="lat">Audio settings…</a>';
  else if(n.none)a+='<p class="ufpm">On, waiting for its first numbers (every 2 s).</p>';
  else a+=ufpBar(n.load)+'<div class="ufpk">'+ufpRow('Audio thread',ufpF(n.load*100,0)+' % avg')+ufpRow('Worst block',ufpF(n.worst/1000,2)+' ms · '+ufpF(n.worstLoad*100,0)+' %',n.worstLoad>.85?'bad':'','The slowest block since the engine started, against the time one block may take')
   +ufpRow('Overloads',n.over,n.over?'bad':'')+ufpRow('Ran empty',n.empty,n.empty?'bad':'','The ring between the page and the engine ran out of sound')+ufpRow('Dropped',n.dropped,n.dropped?'bad':'')
   +ufpRow('Device',esc(n.dev)+(n.ex?' · exclusive':''))+ufpRow('Rate · buffer',n.rate/1000+' kHz · '+n.buf+' ('+ufpF(n.blkMs,1)+' ms)')
-  +ufpRow('Latency',ufpF(n.devMs,1)+' + '+ufpF(n.ringMs,1)+' = <b>'+ufpF(n.devMs+n.ringMs,1)+' ms</b>','','The device part (buffer, device, safety) plus the ring between the page and 421Brain')+'</div>'+ufpSpark(2);
+  +ufpRow('Latency',ufpF(n.devMs,1)+' + '+ufpF(n.ringMs,1)+' = <b>'+ufpF(n.devMs+n.ringMs,1)+' ms</b>','','The device part (buffer, device, safety) plus the ring between the page and 421Thalamus')+'</div>'+ufpSpark(2);
  put('#ufpA',a);
- put('#ufpB','<h4>Web engine <small>'+esc(w.state)+(n?' · feeds 421Brain':'')+'</small></h4>'+ufpBar(w.load)+'<div class="ufpk">'
+ put('#ufpB','<h4>Web engine <small>'+esc(w.state)+(n?' · feeds 421Thalamus':'')+'</small></h4>'+ufpBar(w.load)+'<div class="ufpk">'
   +ufpRow('Audio thread',w.load==null?'not measured':ufpF(w.load*100,0)+' % avg · '+ufpF(w.pk*100,0)+' % peak')+ufpRow('Highest peak',ufpF(w.pkMax*100,0)+' %',w.pkMax>.9?'bad':'')
   +ufpRow('Worst block',w.worst==null?'–':ufpF(w.worst,2)+' of '+ufpF(w.blk,2)+' ms')+ufpRow('Dropouts',w.drop,w.drop?'bad':'')+ufpRow('Late notes',w.late,w.late?'bad':'')+ufpRow('Underruns',w.ur<0?'not reported':w.ur,w.ur>0?'bad':'')
   +ufpRow('Buffer',(w.buf||'–')+' samples · blocks '+w.rq)+ufpRow('Latency',ufpF(w.bl,1)+' + '+ufpF(Math.max(0,w.ol-w.bl),1)+' = <b>'+ufpF(Math.max(w.ol,w.bl),1)+' ms</b>','','The engine buffer plus what the system and the device add')

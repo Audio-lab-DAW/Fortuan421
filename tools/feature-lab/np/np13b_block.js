@@ -11,7 +11,7 @@ const NPVK={caps:null,busy:null,eng:null,off:null,sig:{},cur:null,mute:false,pl:
 function npVkId(t){const s=t&&t.id!=null?String(t.id):'';return s&&s.length<48&&!/["\\\u0000-\u001f]/.test(s)?s:''}
 function npVkApi(){if(!(typeof NBE!=='undefined'&&NBE.on&&NBE.ready))return null;let A=null;try{A=nbApi()}catch(e){}return A&&A.cmd?A:null}
 function npVkHook(A){if(NPVK.eng!==A){try{if(NPVK.off)NPVK.off()}catch(e){}NPVK.eng=A;NPVK.caps=null;NPVK.busy=null;NPVK.sig={};NPVK.off=null}
-  if(!NPVK.off&&A.on)NPVK.off=A.on(e=>{if(!e)return;if(e.ev==='vxk'){try{npVkIn(e)}catch(er){console.warn('Mouth Kit in 421Brain',er)}}
+  if(!NPVK.off&&A.on)NPVK.off=A.on(e=>{if(!e)return;if(e.ev==='vxk'){try{npVkIn(e)}catch(er){console.warn('Mouth Kit in 421Thalamus',er)}}
     else if(e.ev==='restarted'||e.ev==='rate'){NPVK.sig={};NPVK.caps=null}})}
 /* true when the engine runs the Mouth Kit's detector (asks 'caps' once per engine) */
 async function npVkReady(t){const A=npVkApi();if(!A||!npVkId(t)||!vxnOn(t))return false;npVkHook(A);
@@ -43,12 +43,12 @@ function npVkIn(e){const L=VXKT.live;if(!L||!L.np||npVkId(L.t)!==String(e.n))ret
   if(e.tl!=null){NPVK.mute=!!NPVK.pl.get(+e.tl);try{vxkFrame(L,{tl:+e.tl,r:+e.r})}finally{NPVK.mute=false}}}
 {const _c=vxkClass;vxkClass=function(){if(NPVK.cur)return{cls:NPVK.cur.cls,conf:NPVK.cur.conf};return _c.apply(this,arguments)}}
 {const _p=vxkPad;vxkPad=function(){if(NPVK.mute)return;return _p.apply(this,arguments)}}
-{const _l=vxkListen;vxkListen=async function(t){try{if(t&&vxkOK(t.inst)&&!(VXKT.live&&VXKT.live.t===t)&&await npVkReady(t))return npVkListen(t)}catch(e){console.warn('Mouth Kit in 421Brain',e)}
+{const _l=vxkListen;vxkListen=async function(t){try{if(t&&vxkOK(t.inst)&&!(VXKT.live&&VXKT.live.t===t)&&await npVkReady(t))return npVkListen(t)}catch(e){console.warn('Mouth Kit in 421Thalamus',e)}
   return _l.apply(this,arguments)}}
 {const _s=vxkStop;vxkStop=function(){const L=VXKT.live;const r=_s.apply(this,arguments);try{if(L&&L.np)setTimeout(()=>{try{nbMonSync(false)}catch(e){}},0)}catch(e){}return r}}
 {const _v=vxkSend;vxkSend=function(I){const r=_v.apply(this,arguments);try{const L=VXKT.live;if(L&&L.np&&L.t.inst===I)npVkSend(L.t)}catch(e){}return r}}
 {const _m=nbMonMode;nbMonMode=function(t){const r=_m.apply(this,arguments);try{if(r==='off'&&npVkHeard(t))return'in'}catch(e){}return r}}
-try{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(r&&I&&r.preset==='vxkit'&&typeof NBE!=='undefined'&&NBE.on){const t=S.tracks.find(x=>x.inst===I),id=npVkId(t);if(id)return Object.assign({},r,{npvk:id})}}catch(e){}return r}}catch(e){console.warn('Mouth Kit in 421Brain',e)}
+try{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(r&&I&&r.preset==='vxkit'&&typeof NBE!=='undefined'&&NBE.on){const t=S.tracks.find(x=>x.inst===I),id=npVkId(t);if(id)return Object.assign({},r,{npvk:id})}}catch(e){}return r}}catch(e){console.warn('Mouth Kit in 421Thalamus',e)}
 /* Forget, a pad choice, a new target track: the next level line sends the new examples */
 fxin.addEventListener('click',e=>{try{if(e.target.closest&&e.target.closest('[data-vkb]')&&VXKT.live&&VXKT.live.np){NPVK.ver++;setTimeout(()=>{try{if(VXKT.live&&VXKT.live.np)npVkSend(VXKT.live.t)}catch(er){}},0)}}catch(er){}});
 fxin.addEventListener('change',e=>{try{if(e.target.closest&&e.target.closest('select[data-vxkt]')&&VXKT.live&&VXKT.live.np)setTimeout(()=>{try{if(VXKT.live&&VXKT.live.np)npVkSend(VXKT.live.t,true)}catch(er){}},0)}catch(er){}});

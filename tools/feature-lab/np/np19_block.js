@@ -40,12 +40,12 @@ function npXsGen(src){src=String(src);if(NP_XS.code.has(src))return NP_XS.code.g
     const I=gen('init'),B=gen('block'),Sx=gen('sample');
     if(K.some(x=>!isFinite(x)))throw new Error('const');
     out=JSON.stringify({nv:Math.max(1,nv),np:r.params.length,k:K,i:I,b:B,s:Sx})}}
-  catch(e){console.warn('Fortuan 4:2:1 script device (421Brain): not converted',e&&e.message||e);out=''}
+  catch(e){console.warn('Fortuan 4:2:1 script device (421Thalamus): not converted',e&&e.message||e);out=''}
   if(NP_XS.code.size>64)NP_XS.code.clear();NP_XS.code.set(src,out);return out}
 function npXsFx(f){if(!f||typeof f.type!=='string'||f.type.slice(0,3)!=='xu_'||typeof XTU==='undefined')return f;const d=XTU.dev[f.type];
   if(!d||typeof d.script!=='string'||d.kind==='instrument')return f;const c=npXsGen(d.script);if(!c)return f;const v=xtDvVals(d,f.p||{});
   return{type:'xs',id:f.id,p:{c,v:d.params.map(q=>Math.round(v[q.id]*1e9)/1e9),rs:NP_XU.rs[f.id]|0,xu:f.type}}}
-{const _x=npXuFx;npXuFx=function(f){const r=_x.apply(this,arguments);if(r!==f)return r;try{return npXsFx(f)}catch(e){console.warn('Fortuan 4:2:1 script device (421Brain)',e);return f}}}
+{const _x=npXuFx;npXuFx=function(f){const r=_x.apply(this,arguments);if(r!==f)return r;try{return npXsFx(f)}catch(e){console.warn('Fortuan 4:2:1 script device (421Thalamus)',e);return f}}}
 {const _g=npXuSig;npXuSig=function(sc){let s='';const a=L=>{for(const f of L||[])if(f&&f.type==='xs')s+='|'+f.p.xu+':'+xtScHash(f.p.c)};
   try{a(sc&&sc.masterFx);for(const n of(sc&&sc.nodes)||[])a(n.fx)}catch(e){}return _g.apply(this,arguments)+(s?'#xs'+s:'')}}
 /* end of task NP 19 */

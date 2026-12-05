@@ -7,5 +7,5 @@ function npXfScene(sc){if(!sc||!Array.isArray(sc.nodes)||typeof FTXF==='undefine
   for(const t of S.tracks){const g=ftXfG(t);if(!(g>0)||g===1)continue;const id=String(t.id);let best=null,bi=-1;
     for(const n of sc.nodes){if(!n)continue;if(n.id===id){if(bi<0)best=n;continue}const m=/^(.*)~rk(\d+)$/.exec(String(n.id));if(m&&m[1]===id&&+m[2]>bi){bi=+m[2];best=n}}
     if(best&&isFinite(+best.vol))best.vol=+best.vol*g}}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npXfScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 fair compare (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npXfScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 fair compare (421Thalamus)',e)}return r}}
 /* end of task NP 1 */

@@ -40,11 +40,11 @@ function npXsiGen(src){src=String(src);if(NP_XSI.code.has(src))return NP_XSI.cod
     const I=gen('note'),B=gen('block'),Sx=gen('sample');
     if(K.some(x=>!isFinite(x)))throw new Error('const');
     out=JSON.stringify({nv:Math.max(1,nv),np:r.params.length,k:K,i:I,b:B,s:Sx,inst:1,mono:/\bout1\s*=/.test(secs.sample)?0:1,voices:r.voices,tail:r.tail,pn:r.params.map(p=>p.id)})}}
-  catch(e){console.warn('Fortuan 4:2:1 script instrument (421Brain): not converted',e&&e.message||e);out=''}
+  catch(e){console.warn('Fortuan 4:2:1 script instrument (421Thalamus): not converted',e&&e.message||e);out=''}
   if(NP_XSI.code.size>64)NP_XSI.code.clear();NP_XSI.code.set(src,out);return out}
 /* the engine's object for a script instrument (the same in the lite and the full scene), or I itself */
 function npXsiInst(I){if(!I||typeof xsiOK!=='function'||!xsiOK(I))return I;const r=xtScGet(I.xs);if(!r||!r.ok||!r.inst)return I;const c=npXsiGen(I.xs);if(!c)return I;
   const o={preset:'xsi',c,xi:I.preset,_rs:NP_XSI.rs.get(I)|0};if(I.byp)o.byp=true;xsiVec(I,r).forEach((v,j)=>{o['_k'+j]=Math.round(v*1e9)/1e9});return o}
-{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(I&&r&&typeof I.preset==='string'&&I.preset.startsWith('xi_')&&r.preset===I.preset)return npXsiInst(I)}catch(e){console.warn('Fortuan 4:2:1 script instrument (421Brain)',e)}return r}}
+{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(I&&r&&typeof I.preset==='string'&&I.preset.startsWith('xi_')&&r.preset===I.preset)return npXsiInst(I)}catch(e){console.warn('Fortuan 4:2:1 script instrument (421Thalamus)',e)}return r}}
 {const _r=xsiReset;xsiReset=function(I){try{if(I){NP_XSI.rs.set(I,(NP_XSI.rs.get(I)|0)+1);if(typeof nbKnobs==='function')nbKnobs()}}catch(e){}return _r.apply(this,arguments)}}
 /* end of task NP 20 */

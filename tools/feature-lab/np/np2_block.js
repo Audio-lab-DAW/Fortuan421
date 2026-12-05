@@ -14,5 +14,5 @@ function npZnInst(I,bufs,r){if(!I||I.preset!=='sampler'||!Array.isArray(I.zones)
         if(bufs&&!NBE.sentKeys.has(key)&&!bufs.some(b=>b.key===key)){const ch=[];for(let i=0;i<Math.min(2,B.numberOfChannels);i++)ch.push(B.getChannelData(i));bufs.push({key,sr:B.sampleRate,ch})}}}
     o.npz.push(e)}
   return o}
-{const _ni=niSmpInst;niSmpInst=function(I,bufs){const r=_ni.apply(this,arguments);try{return npZnInst(I,bufs,r)}catch(e){console.error('Fortuan 4:2:1 sampler zones (421Brain)',e);return r}}}
+{const _ni=niSmpInst;niSmpInst=function(I,bufs){const r=_ni.apply(this,arguments);try{return npZnInst(I,bufs,r)}catch(e){console.error('Fortuan 4:2:1 sampler zones (421Thalamus)',e);return r}}}
 /* end of task NP 2 */

@@ -18,7 +18,7 @@ function npLsSync(){const A=npLsApi();if(!A)return false;
   if(NPLS.caps===null){if(!NPLS.busy)NPLS.busy=Promise.resolve().then(()=>A.cmd('caps')).then(r=>{NPLS.caps=!!(r&&r.ok&&r.listen)}).catch(()=>{NPLS.caps=false}).finally(()=>{NPLS.busy=null;if(NPLS.caps)npLsSync()});return false}
   if(!NPLS.caps)return false;const w=npLsWant(),k=JSON.stringify(w);if(k===NPLS.sig)return true;NPLS.sig=k;NPLS.sent++;
   Promise.resolve().then(()=>A.cmd('listen',w)).then(r=>{if(!r||!r.ok)NPLS.sig=''}).catch(()=>{NPLS.sig=''});return true}
-{const _m=monSet;monSet=function(){const r=_m.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Brain)',e)}return r}}
-{const _f=ftrMode;ftrMode=function(){const r=_f.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Brain)',e)}return r}}
+{const _m=monSet;monSet=function(){const r=_m.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Thalamus)',e)}return r}}
+{const _f=ftrMode;ftrMode=function(){const r=_f.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Thalamus)',e)}return r}}
 setInterval(()=>{try{npLsSync()}catch(e){}},500);
 /* end of task NP 15b */

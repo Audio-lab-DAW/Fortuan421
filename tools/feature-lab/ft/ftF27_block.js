@@ -23,7 +23,7 @@ function ftF27Scene(sc){if(!sc||!Array.isArray(sc.nodes)||!S.vca||!S.vca.length)
   for(const t of S.tracks){const g=ftF27G(t);if(g===1)continue;const id=String(t.id);let best=null,bi=-1;
     for(const n of sc.nodes){if(!n)continue;if(n.id===id){if(bi<0)best=n;continue}const m=/^(.*)~rk(\d+)$/.exec(String(n.id));if(m&&m[1]===id&&+m[2]>bi){bi=+m[2];best=n}}
     if(best&&isFinite(+best.vol))best.vol=+best.vol*g}}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{ftF27Scene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 VCA faders (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{ftF27Scene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 VCA faders (421Thalamus)',e)}return r}}
 function ftF27Css(){if(document.getElementById('ftF27Css'))return;const st=document.createElement('style');st.id='ftF27Css';st.textContent=`
 .ft27{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;box-sizing:border-box;padding:6px 10px 8px;gap:6px;font:var(--fw5,500) var(--fs2,11px)/1.3 var(--ffu,Inter,system-ui,sans-serif);color:var(--tm-ink,#ececf1)}
 .ft27 .r1{display:flex;gap:6px}.ft27 input[type=text]{flex:1;min-width:0;height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--tm-line,rgba(255,255,255,.18));background:rgba(255,255,255,.05);color:inherit;font:inherit}

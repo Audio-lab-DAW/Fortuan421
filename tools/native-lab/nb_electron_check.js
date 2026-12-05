@@ -209,7 +209,7 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
       await page.evaluate(() => window.nbToggle()); await sleep(800);
       check(await R('NBE.on?1:0'), 'N2: in the Native Test app the old switch does not turn 421Brain off');
       const f = JSON.parse(await R("(()=>{const na=nbApi,A=Object.assign({},na());A.start=async()=>({ok:false,error:'test: no engine'});const o={};return nbSet(false).then(()=>{nbApi=()=>A;return nbN2Retry()}).then(()=>{nbApi=na;o.on=NBE.on;o.failed=NBE.failed;o.mute=MON.out.gain.value;const c=OVN.list.find(x=>x.id==='nb-n2');o.card=c&&c.text;o.retry=!!(c&&c.el&&[...c.el.querySelectorAll('button')].some(b=>b.textContent==='Retry'));return JSON.stringify(o)})})()"));
-      check(!f.on && f.failed && /^421Brain could not start \(test: no engine\), so the web engine plays for now\.$/.test(f.card || '') && f.retry && f.mute > 0.01, 'N2: 421Brain cannot start: the web engine plays, one sentence why and a Retry', f);
+      check(!f.on && f.failed && /^421Thalamus could not start \(test: no engine\), so the web engine plays for now\.$/.test(f.card || '') && f.retry && f.mute > 0.01, 'N2: 421Brain cannot start: the web engine plays, one sentence why and a Retry', f);
       await sleep(1600);
       check(!(await R('NBE.on?1:0')), 'N2: after a failure it does not start again by itself');
       await R("(()=>{const c=OVN.list.find(x=>x.id==='nb-n2');const b=c&&[...c.el.querySelectorAll('button')].find(b=>b.textContent==='Retry');if(b)b.click();return 1})()");
@@ -233,7 +233,7 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
         + "const fh=fxDevHtml(t,f,null);o.fxPanel=/Wide Verb/.test(fh)&&/Echo Co/.test(fh)&&/Bypass/.test(fh);"
         + "selT=t.id;renderFx();const bb=document.querySelector('[data-nbvb][data-nbvf=\"inst\"]');if(bb)bb.click();o.byp=!!t.inst.byp;o.skel=/\"byp\":true/.test(nbSkel(nbScene(true).scene));"
         + "S.tracks=S.tracks.filter(x=>x!==t);NBV.list=keep;nbVbSync();changed(true);DSB.q='';return JSON.stringify(o)})()"));
-      check(x.instGrp === 1 && x.instRows.includes('Zeta Synth') && /only through 421Brain/.test(x.desc) && x.added === 1 && x.preset === 'vst3' && x.key && x.name === 'Zeta Synth', 'VST3: a scanned instrument is in the instrument browser (search by maker) and becomes a VST3 track', x);
+      check(x.instGrp === 1 && x.instRows.includes('Zeta Synth') && /only through 421Thalamus/.test(x.desc) && x.added === 1 && x.preset === 'vst3' && x.key && x.name === 'Zeta Synth', 'VST3: a scanned instrument is in the instrument browser (search by maker) and becomes a VST3 track', x);
       check(x.fxGrp === 1 && x.fxType === 'vst3' && x.fxName === 'Wide Verb', 'VST3: a scanned effect is in the effects browser and goes into the chain', x);
       check(x.panel && !x.stand && x.fxPanel && x.byp && x.skel, 'VST3 device panel: name, maker, Open window, Bypass (sent to the engine), no stand-in synth knobs', x);
       // task NB RL1: the panel says 'Plays in the native engine' only when the engine reports that instance processing
@@ -243,7 +243,7 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
         + "NBE.st={plugins:[{key:'a',instance:3,active:true,processing:true,blocks:10,idleMs:5000}]};o.idle=nbVbRun('a',sp,true);"
         + "NBE.st={plugins:[]};NBE.info={skipped:['plug-in Zeta (track 4): could not load Zeta']};o.miss=nbVbRun('a',sp,true);"
         + "Object.assign(NBE,k);return JSON.stringify(o)})()"));
-      check(y.ok.t === 'Plays in 421Brain.' && !y.ok.bad && /Instance 3/.test(y.ok.tip) && y.off.bad && /^Not processing yet: the plug-in refused/.test(y.off.t)
+      check(y.ok.t === 'Plays in 421Thalamus.' && !y.ok.bad && /Instance 3/.test(y.ok.tip) && y.off.bad && /^Not processing yet: the plug-in refused/.test(y.off.t)
         && y.idle.bad && /has not called it for 5 s/.test(y.idle.t) && y.miss.bad && /could not load Zeta/.test(y.miss.t),
         'VST3 panel (RL1): "Plays in the native engine" only when the engine reports the instance processing, else "Not processing yet: <reason>" with Try again', y);
     }

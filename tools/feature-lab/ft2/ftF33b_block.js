@@ -83,7 +83,7 @@ function ftF33NbMacLanes(){const out=[],pa=S.pauto||{},M=65;
         const map=[];for(let x=0;x<M;x++){const mv=clamp((+ms.v(x/(M-1))||0)/100,0,1);let v=+s.v(clamp((+q.lo||0)+((+q.hi||0)-(+q.lo||0))*mv,0,1));if(!isFinite(v))v=0;map.push(Math.round(v*1e6)/1e6)}
         out.push({n:String(t.id)+'~rk'+i+'c'+j,k:'fx',i:di,key:q.k,map,pts})})}}})}
   return out}
-{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=ftF33NbMacLanes();if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 rack macros (421Brain lanes)',e)}return L}}
+{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=ftF33NbMacLanes();if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 rack macros (421Thalamus lanes)',e)}return L}}
 function ftF33MapSig(){let s='';for(const t of S.tracks)for(const f of t.fx||[])if(f&&f.type===FTR33.TYPE&&f.p&&Array.isArray(f.p.mm)&&f.p.mm.length)s+=f.id+JSON.stringify(f.p.mm)+';';return s}
 {const _as=nbAutoSync;nbAutoSync=function(force){try{if(NBE.on&&NBE.ready&&!NBA.busy){const g=ftF33MapSig();if(g!==FTR33B.sig){FTR33B.sig=g;force=true}}}catch(e){}return _as.call(this,force)}}
 FT_HOOKS.racks.macros={count:FTR33B.N,get:(f,m)=>+(f.p['m'+m]||0),set:(f,m,v)=>{if(!(m>=1&&m<=FTR33B.N))return;f.p['m'+m]=clamp(+v||0,0,100);changed(false)},name:(f,m)=>ftF33MacName(f.p,m),

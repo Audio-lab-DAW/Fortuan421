@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.740',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.741',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -24506,7 +24506,7 @@ const AB2D=(()=>{let D=null,U=null;const n={build:0,tree:0,decode:0};
    ['How it is built','#4cc9f0',[
     ['Worklet engine','Sound runs apart from the screen'],
     ['Dual Path Latency','Slow effects stay on while you play (coming soon)',1],
-    ['421Brain, the native engine','A C++ engine, in progress'],
+    ['421Thalamus, the native engine','A C++ engine, in progress'],
     ['Pooled voices','Voices are ready before you play',0,'32 voices a track'],
     ['Sample-exact timing','Notes land on the exact sample',0,'Note moved 293 samples: difference 0'],
     ['Look-ahead clock','Keeps time in the background',0,'Tick every 20 ms']]],
@@ -29659,7 +29659,7 @@ function ltpOutDev(){try{const o=typeof adCur==='function'?adCur():null;if(o)ret
 async function ltpSetup(){const L=[],D=window.audiolabDesktop;let dv='',pv='',si=null,mt=null;
  try{if(D&&D.version)dv=await D.version()}catch(e){}try{if(D&&D.programVersion)pv=await D.programVersion()}catch(e){}try{if(D&&D.sysInfo)si=await D.sysInfo()}catch(e){}try{if(D&&D.metrics)mt=await D.metrics()}catch(e){}
  const ua=navigator.userAgent,ch=(ua.match(/Chrome\/([\d.]+)/)||[])[1],el=(ua.match(/Electron\/([\d.]+)/)||[])[1];
- let eng='web (Web Audio in the page)';try{if(typeof NBE!=='undefined'&&NBE.on)eng='421Brain'+(NBE.info&&NBE.info.version?' '+NBE.info.version:'')+', the native engine (test), plays'+(NBE.info&&NBE.info.skipped?', left out '+NBE.info.skipped.length:'');else if(typeof nbApi==='function'&&nbApi())eng+='; 421Brain (the native engine) available but off'}catch(e){}
+ let eng='web (Web Audio in the page)';try{if(typeof NBE!=='undefined'&&NBE.on)eng='421Thalamus'+(NBE.info&&NBE.info.version?' '+NBE.info.version:'')+', the native engine (test), plays'+(NBE.info&&NBE.info.skipped?', left out '+NBE.info.skipped.length:'');else if(typeof nbApi==='function'&&nbApi())eng+='; 421Thalamus (the native engine) available but off'}catch(e){}
  L.push('Fortuan 4:2:1 '+VERSION+' ('+BUILD+') · sound engine: '+eng);
  L.push(D?'Desktop app '+(dv||'?')+(pv&&pv!==dv?' (page '+pv+')':'')+' · Electron '+(el||'?')+' · Chromium '+(ch||'?'):'Browser: '+(ch?'Chrome '+ch:ua.slice(0,80)));
  L.push('Computer: '+(si?(si.model||'')+' · '+(si.cpu||'')+' · '+(si.cores||navigator.hardwareConcurrency)+' cores · '+(si.mem?Math.round(si.mem/1073741824)+' GB':''):(/Mac/.test(navigator.platform||ua)?'Mac · ':'')+navigator.hardwareConcurrency+' cores (model not known: needs a newer desktop app)'+(navigator.deviceMemory?' · at least '+navigator.deviceMemory+' GB':'')));
@@ -29714,7 +29714,7 @@ function ltpMore(mt){const L=[];try{const m=performance.memory;if(m)L.push('Memo
  try{L.push('Page: '+document.getElementsByTagName('*').length+' elements · '+document.getElementsByTagName('canvas').length+' canvases · '+LTP.idn+' worklet nodes made since start')}catch(e){}
  if(mt&&mt.procs&&mt.procs.length)L.push('Processes (desktop app, CPU % of one core): '+mt.procs.map(p=>(p.type==='GPU'?'GPU':p.type==='Tab'||p.type==='Renderer'?'page':p.type)+(p.name&&p.type!=='GPU'?' ('+String(p.name).slice(0,24)+')':'')+' '+Math.round(p.cpu)+'%').join(' · ')+(mt.power?' · kept awake while playing':''));
  try{L.push('Watchdog: '+(WD.log.length?WD.log.slice(-8).map(l=>new Date(l.t).toLocaleTimeString()+' '+l.msg).join(' | '):'nothing repaired'))}catch(e){}
- try{const NH=typeof NB_HOOKS!=='undefined'?NB_HOOKS:window.NB_HOOKS,H=NH&&NH.report;if(typeof H==='function'){const r=H();if(r)L.push('421Brain: '+(Array.isArray(r)?r.join(' · '):typeof r==='string'?r:JSON.stringify(r).slice(0,600)))}else L.push('421Brain numbers: none yet (NB_HOOKS.report, task NB)')}catch(e){L.push('421Brain numbers: error '+e.message)}
+ try{const NH=typeof NB_HOOKS!=='undefined'?NB_HOOKS:window.NB_HOOKS,H=NH&&NH.report;if(typeof H==='function'){const r=H();if(r)L.push('421Thalamus: '+(Array.isArray(r)?r.join(' · '):typeof r==='string'?r:JSON.stringify(r).slice(0,600)))}else L.push('421Thalamus numbers: none yet (NB_HOOKS.report, task NB)')}catch(e){L.push('421Thalamus numbers: error '+e.message)}
  L.push('Scrolling and zooming measure (task GV, Settings > General > Developer): '+(typeof GVX==='object'&&GVX.txt?'last result:\n  '+GVX.txt.split('\n').join('\n  '):'not run since the app started'));
  const c=ltpCost(),pf=LTP.n?ltpAvg(ltpFrames(performance.now()-10000,performance.now()).map(k=>LTP.Q[k])):0;
  L.push('Cost of this report\'s timers: about '+Math.round(pf)+' timer calls a frame x '+ltpF(c.pn*1000,0)+' ns = '+ltpF(pf*c.pn,1)+' µs a frame (the 240 Hz budget is 4167 µs); audio thread: 2 clock reads per processor per block x '+ltpF(c.dn*1000,0)+' ns. Timed functions: '+LTP.wrapped.length+'.');
@@ -42843,7 +42843,7 @@ function ftF27Scene(sc){if(!sc||!Array.isArray(sc.nodes)||!S.vca||!S.vca.length)
   for(const t of S.tracks){const g=ftF27G(t);if(g===1)continue;const id=String(t.id);let best=null,bi=-1;
     for(const n of sc.nodes){if(!n)continue;if(n.id===id){if(bi<0)best=n;continue}const m=/^(.*)~rk(\d+)$/.exec(String(n.id));if(m&&m[1]===id&&+m[2]>bi){bi=+m[2];best=n}}
     if(best&&isFinite(+best.vol))best.vol=+best.vol*g}}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{ftF27Scene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 VCA faders (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{ftF27Scene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 VCA faders (421Thalamus)',e)}return r}}
 function ftF27Css(){if(document.getElementById('ftF27Css'))return;const st=document.createElement('style');st.id='ftF27Css';st.textContent=`
 .ft27{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;box-sizing:border-box;padding:6px 10px 8px;gap:6px;font:var(--fw5,500) var(--fs2,11px)/1.3 var(--ffu,Inter,system-ui,sans-serif);color:var(--tm-ink,#ececf1)}
 .ft27 .r1{display:flex;gap:6px}.ft27 input[type=text]{flex:1;min-width:0;height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--tm-line,rgba(255,255,255,.18));background:rgba(255,255,255,.05);color:inherit;font:inherit}
@@ -45432,7 +45432,7 @@ fxin.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('s
    classifier stay in the page and each hit goes to 421Brain as a live note (the open/closed hat fix as a nearly silent closed hat, which
    chokes the open one). The resolved key goes in the scene as kr (root, -1 free) and ks (scale). With 421Brain off nothing changes. */
 function vxnKeyOf(I){const K=vxsKey(I);let ks='chrom';for(const k in VXS_SC)if(VXS_SC[k]&&VXS_SC[k]===K.sc)ks=k;return{kr:K.root<0||!K.sc?-1:K.root,ks}}
-try{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(r&&r.preset==='vxsyn'){const k=vxnKeyOf(I);return Object.assign({},r,k)}}catch(e){}return r}}catch(e){console.warn('Sing Synth 421Brain key',e)}
+try{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(r&&r.preset==='vxsyn'){const k=vxnKeyOf(I);return Object.assign({},r,k)}}catch(e){}return r}}catch(e){console.warn('Sing Synth 421Thalamus key',e)}
 function vxnOn(t){try{return typeof nbLiveOk==='function'&&!!nbLiveOk(t)&&!!nbApi()}catch(e){return false}}
 function vxnSend(t,d){const A=nbApi(),n=String(t.id),q=x=>Math.max(0,Math.min(255,Math.round((+x||0)*255)));
   A.live({n,t:'cc',p:102,v:d[8]?Math.max(0,Math.min(1,d[1]/128)):0});A.live({n,t:'cc',p:103,v:(q(d[5])*65536+q(d[6])*256+q(d[7]))/16777216})}
@@ -46285,7 +46285,7 @@ function niGridInst(I){const G=I&&I.g;if(!G||!Array.isArray(G.mods))return I;con
   G.mods.forEach((m,i)=>{const p={};for(const k in(m.p||{})){const v=m.p[k];if(typeof v==='number')o['g'+i+'_'+k]=v;else p[k]=v}mods.push({id:m.id,type:m.type,p})});
   o.g={mods,cables:(G.cables||[]).map(c=>({a:c.a,ao:c.ao,b:c.b,bi:c.bi}))};return o}
 /* ---- end task NI ---- */
-function nbRun(f){NBE.q=NBE.q.then(f).catch(e=>console.warn('421Brain',e));return NBE.q}
+function nbRun(f){NBE.q=NBE.q.then(f).catch(e=>console.warn('421Thalamus',e));return NBE.q}
 /* task NB, live knobs (the user, 30 Nov 05:56: knobs and automation lag): a scene is split into its structure (tracks,
    devices and their order, instruments' kind and nested settings, clips) and its values (volumes, pans, effects' knobs,
    instruments' number and on/off knobs, the master). Same structure: only the changed values go, as the engine's
@@ -46353,8 +46353,8 @@ function nbSend(force){const A=nbApi();if(!A||!NBE.ready||NBX.busy)return Promis
   const js=JSON.stringify(sc.scene);if(!force&&js===NBE.sent&&!sc.bufs.length)return Promise.resolve();NBE.sent=js;
   const lite=(()=>{try{return nbSkel(nbScene(true).scene)}catch(e){return''}})();
   return A.project(sc.scene,sc.bufs).then(r=>{if(r&&r.ok){for(const b of sc.bufs)NBE.sentKeys.add(b.key);NBP.sk=sk;NBP.skLite=lite;NBP.vals=P;NBE.loads=(NBE.loads||0)+1;NBA.pre='';queueMicrotask(()=>nbAutoSync(true));const first=!NBE.info;NBE.info=r;
-    if(first){const sk=(r.skipped||[]).map(s=>s.replace(/^device /,'').replace(/^instrument /,'').replace(/ \(track [^)]*\)$/,'')),u=[...new Set(sk)];toast('421Brain plays this song'+(u.length?' (not yet native, left out: '+u.slice(0,6).join(', ')+(u.length>6?' and '+(u.length-6)+' more':'')+')':'')+'.',{settings:'audio'})}}
-    else{NBE.sent='';toast('421Brain could not take this song: '+((r&&r.error)||'no answer'),{settings:'audio'})}})}
+    if(first){const sk=(r.skipped||[]).map(s=>s.replace(/^device /,'').replace(/^instrument /,'').replace(/ \(track [^)]*\)$/,'')),u=[...new Set(sk)];toast('421Thalamus plays this song'+(u.length?' (not yet native, left out: '+u.slice(0,6).join(', ')+(u.length>6?' and '+(u.length-6)+' more':'')+')':'')+'.',{settings:'audio'})}}
+    else{NBE.sent='';toast('421Thalamus could not take this song: '+((r&&r.error)||'no answer'),{settings:'audio'})}})}
 function nbMute(m){try{if(MON&&MON.out&&ctx)MON.out.gain.setTargetAtTime(m?0:1,ctx.currentTime,.005)}catch(e){}}
 function nbTick(){if(!NBE.on||!NBE.ready||!ctx||NBX.busy)return;const A=nbApi();if(!A)return;
   const on=!!play.on,lo=S.loop?loopA().toFixed(6)+':'+loopB().toFixed(6):'';
@@ -46367,16 +46367,16 @@ function nbTick(){if(!NBE.on||!NBE.ready||!ctx||NBX.busy)return;const A=nbApi();
    the engine loops by itself, and a play sent at a wrap cut every loop take into short takes (R2) and re-seeked the song */
 try{const _sN=start;start=function(){const r=_sN.apply(this,arguments);NBE.starts++;return r}}catch(e){}
 async function nbSet(want){const A=nbApi();if(NBE.busy)return;
-  if(want&&!A){toast('421Brain is in the Mac desktop app only.',{settings:'audio'});return}
+  if(want&&!A){toast('421Thalamus is in the Mac desktop app only.',{settings:'audio'});return}
   NBE.busy=true;try{
-  if(want&&!NBE.on){NBE.failed=false;ensureCtx();const r=await A.start();if(!r||!r.ok){NBE.failed=true;if(typeof nbN2Nt==='function'&&nbN2Nt())nbN2Fail((r&&r.error)||'no answer');else toast('421Brain did not start: '+((r&&r.error)||'no answer'),{settings:'audio'});return}   /* task NB N2: the card with Retry in the Native Test app */
-    const o=await A.cmd('open',Object.assign({rate:ctx.sampleRate},typeof akNbDev==='function'?await akNbDev(A):{}));/* task AK hook: the chosen output, not the system default */if(!o||!o.ok){if(typeof nbN2Nt==='function'&&nbN2Nt())nbN2Out(o);else{toast('421Brain could not open the output: '+((o&&o.error)||'no answer'),{settings:'audio'});NBE.failed=true;await A.stop();return}}   /* task NB N2: in the Native Test app 421Brain stays on and plays nowhere (N0: never another device) */
-    if(!NBE.off)NBE.off=A.on(e=>{if(!e)return;if(e.ev==='gave-up'){if(typeof nbN2Nt==='function'&&nbN2Nt()){NBN2.quiet=true;nbSet(false).then(()=>nbN2Fail('it stopped and could not restart'+(e.error?': '+e.error:'')))}else{toast('421Brain stopped; the web engine plays again.',{settings:'audio'});nbSet(false)}}else if(e.ev==='restarted'||e.ev==='rate'){NBE.sent='';NBA.pre=NBA.sent='';NBE.last={on:false,pass:-1}}});
+  if(want&&!NBE.on){NBE.failed=false;ensureCtx();const r=await A.start();if(!r||!r.ok){NBE.failed=true;if(typeof nbN2Nt==='function'&&nbN2Nt())nbN2Fail((r&&r.error)||'no answer');else toast('421Thalamus did not start: '+((r&&r.error)||'no answer'),{settings:'audio'});return}   /* task NB N2: the card with Retry in the Native Test app */
+    const o=await A.cmd('open',Object.assign({rate:ctx.sampleRate},typeof akNbDev==='function'?await akNbDev(A):{}));/* task AK hook: the chosen output, not the system default */if(!o||!o.ok){if(typeof nbN2Nt==='function'&&nbN2Nt())nbN2Out(o);else{toast('421Thalamus could not open the output: '+((o&&o.error)||'no answer'),{settings:'audio'});NBE.failed=true;await A.stop();return}}   /* task NB N2: in the Native Test app 421Brain stays on and plays nowhere (N0: never another device) */
+    if(!NBE.off)NBE.off=A.on(e=>{if(!e)return;if(e.ev==='gave-up'){if(typeof nbN2Nt==='function'&&nbN2Nt()){NBN2.quiet=true;nbSet(false).then(()=>nbN2Fail('it stopped and could not restart'+(e.error?': '+e.error:'')))}else{toast('421Thalamus stopped; the web engine plays again.',{settings:'audio'});nbSet(false)}}else if(e.ev==='restarted'||e.ev==='rate'){NBE.sent='';NBA.pre=NBA.sent='';NBE.last={on:false,pass:-1}}});
     NBE.on=NBE.ready=true;NBE.sent='';NBE.info=null;NBE.loop='\u0000';NBE.last={on:false,pass:NBE.starts};await nbSend(true);
     NBE.timer=setInterval(nbTick,30);NBE.knobT=setInterval(nbKnobs,25);NBE.idle=setInterval(()=>{if(NBE.on&&NBE.ready){nbRun(()=>nbSend(false));nbAutoSync(false)}},1000);UI.nbNative=true;try{saveUI()}catch(e){}}
   else if(!want&&NBE.on){NBE.on=NBE.ready=false;clearInterval(NBE.timer);clearInterval(NBE.knobT);NBP.sk=NBP.skLite='';NBP.vals={};NBA.pre=NBA.sent='';clearInterval(NBE.idle);try{await A.cmd('stop')}catch(e){}try{await A.stop()}catch(e){}nbMute(false);NBE.sentKeys.clear();UI.nbNative=false;try{saveUI()}catch(e){}if(typeof NBN2==='object'&&NBN2.quiet)NBN2.quiet=false;else toast('The web engine plays again.')}
   }finally{NBE.busy=false}}
-function nbToggle(){if(typeof nbN2Nt==='function'&&nbN2Nt()){if(NBE.on){toast('In this app 421Brain always plays; the web engine takes over only when 421Brain cannot start.');return Promise.resolve()}return NBE.busy?Promise.resolve():nbN2Retry()}return nbSet(!NBE.on)}   /* task NB N2: no switch in the Native Test app */
+function nbToggle(){if(typeof nbN2Nt==='function'&&nbN2Nt()){if(NBE.on){toast('In this app 421Thalamus always plays; the web engine takes over only when 421Thalamus cannot start.');return Promise.resolve()}return NBE.busy?Promise.resolve():nbN2Retry()}return nbSet(!NBE.on)}   /* task NB N2: no switch in the Native Test app */
 window.nbToggle=nbToggle;
 /* ---- v0.702 (task PW 1): the web engine rests while 421Brain plays (the user, 5 Dec 14:44: "I want this software to run at
    240 frames plus"). Before: with 421Brain on and playing, the page still built every clip chain and scheduled every note into
@@ -46578,7 +46578,7 @@ function pwauFlush(){if(!PWAU.stale)return;PWAU.stale=false;PWAU.gs=false;PWAU.f
 PW_HOOKS.auto=()=>({on:pwauOn(),ids:[...PWAU.ids],stale:PWAU.stale});
 /* ---- end task PW 4b ---- */
 /* the command palette: "Play through 421Brain, the native engine" (desktop app on the Mac) */
-try{if(nbApi()&&typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('nb.native')){SCA.push({id:'nb.native',g:'help',l:'Play through 421Brain, the native engine (on/off)',d:'test: 421Brain plays the song, the web engine stays as the way back',ic:'M5 4l10 6-10 6z',run:()=>nbToggle()});SCM.set('nb.native',SCA[SCA.length-1])}}catch(e){}
+try{if(nbApi()&&typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('nb.native')){SCA.push({id:'nb.native',g:'help',l:'Play through 421Thalamus, the native engine (on/off)',d:'test: 421Thalamus plays the song, the web engine stays as the way back',ic:'M5 4l10 6-10 6z',run:()=>nbToggle()});SCM.set('nb.native',SCA[SCA.length-1])}}catch(e){}
 /* the switch stays where the user left it: on again after the first Play of the next start (the page's sound starts then) */
 setInterval(()=>{if(UI.nbNative&&!NBE.on&&!NBE.busy&&!NBE.failed&&ctx&&nbApi())nbSet(true)},1500);
 /* --- VST3 plug-ins (task NB, N4 part 2): played by the native engine only. The command palette's "VST3 plug-ins…"
@@ -46590,17 +46590,17 @@ setInterval(()=>{if(UI.nbNative&&!NBE.on&&!NBE.busy&&!NBE.failed&&ctx&&nbApi())n
    keeps them). */
 const NBV={list:null,scanning:false};
 try{NBV.list=JSON.parse(localStorage.getItem('audiolab-nb-vst3')||'null')}catch(e){}
-try{if(typeof ND==='function'&&!FXDEF.vst3)ND('vst3',{name:'VST3 plug-in',p:{},hint:'Played by 421Brain, the native engine (Mac desktop app); the web engine lets the sound through untouched',desc:'A VST3 plug-in, played by 421Brain, the native engine',
+try{if(typeof ND==='function'&&!FXDEF.vst3)ND('vst3',{name:'VST3 plug-in',p:{},hint:'Played by 421Thalamus, the native engine (Mac desktop app); the web engine lets the sound through untouched',desc:'A VST3 plug-in, played by 421Thalamus, the native engine',
   node:c=>{const g=c.createGain();return{in:g,out:g,set(){}}},
-  draw:(g,w,h,f)=>{try{g.clearRect(0,0,w,h);g.fillStyle='rgba(255,255,255,.75)';g.font='600 13px system-ui';g.textAlign='center';g.fillText((f&&f.p&&f.p.name)||'VST3 plug-in',w/2,h/2-6);g.font='11px system-ui';g.fillStyle='rgba(255,255,255,.45)';g.fillText(NBE.on?'plays in 421Brain':'421Brain off: passes the sound through',w/2,h/2+12)}catch(e){}}})}catch(e){console.warn('AudioLab VST3 device',e)}
-try{if(typeof PRESETS!=='undefined'&&!PRESETS.vst3&&PRESETS.sub)PRESETS.vst3=Object.assign(JSON.parse(JSON.stringify(PRESETS.sub)),{name:'VST3 plug-in',cat:'Plug-ins',desc:'A VST3 instrument, played by 421Brain, the native engine (silent in the web engine)',gain:0})}catch(e){}   /* not in the instrument browser (IBG lists its own) */
+  draw:(g,w,h,f)=>{try{g.clearRect(0,0,w,h);g.fillStyle='rgba(255,255,255,.75)';g.font='600 13px system-ui';g.textAlign='center';g.fillText((f&&f.p&&f.p.name)||'VST3 plug-in',w/2,h/2-6);g.font='11px system-ui';g.fillStyle='rgba(255,255,255,.45)';g.fillText(NBE.on?'plays in 421Thalamus':'421Thalamus off: passes the sound through',w/2,h/2+12)}catch(e){}}})}catch(e){console.warn('AudioLab VST3 device',e)}
+try{if(typeof PRESETS!=='undefined'&&!PRESETS.vst3&&PRESETS.sub)PRESETS.vst3=Object.assign(JSON.parse(JSON.stringify(PRESETS.sub)),{name:'VST3 plug-in',cat:'Plug-ins',desc:'A VST3 instrument, played by 421Thalamus, the native engine (silent in the web engine)',gain:0})}catch(e){}   /* not in the instrument browser (IBG lists its own) */
 /* the web engine keeps a VST3 instrument silent (it has no sound of its own there) */
 try{if(typeof synth0==='function'){const _nbS0=synth0;synth0=function(c,I,dest,p,w,dur,v){if(I&&(I.preset==='vst3'||I.nbv))return;return _nbS0.apply(this,arguments)}}}catch(e){}
 function nbVstKey(){return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function nbVstSpec(pl){return{path:pl.path,uid:pl.uid,name:pl.name,vendor:pl.vendor||'',key:nbVstKey()}}
 async function nbVstScan(){const A=nbApi();if(!A){toast('VST3 plug-ins play in the Mac desktop app only.');return null}if(NBV.scanning)return null;NBV.scanning=true;
   toast('Looking for VST3 plug-ins (this can take a minute)…');let started=false;
-  try{if(!NBE.on){const r=await A.start();if(!r||!r.ok){toast('421Brain did not start: '+((r&&r.error)||'no answer'),{settings:'audio'});return null}started=true}
+  try{if(!NBE.on){const r=await A.start();if(!r||!r.ok){toast('421Thalamus did not start: '+((r&&r.error)||'no answer'),{settings:'audio'});return null}started=true}
     const r=await A.cmd('plugins',{});if(!r||!r.ok){toast('The plug-in scan failed: '+((r&&r.error)||'no answer'));return null}
     const L=[],bad=[];for(const b of r.bundles||[]){if(!b.ok){bad.push((b.path||'').split('/').pop()+': '+(b.error||'not loaded'));continue}for(const pl of b.plugins||[])L.push({name:pl.name,vendor:pl.vendor,uid:pl.uid,path:b.path,instrument:!!pl.instrument,effect:!!pl.effect})}
     L.sort((a,b)=>a.name.localeCompare(b.name));NBV.list={at:Date.now(),plugins:L,bad};try{localStorage.setItem('audiolab-nb-vst3',JSON.stringify(NBV.list))}catch(e){}try{nbVbSync()}catch(e){}
@@ -46611,14 +46611,14 @@ function nbVstAdd(pl,asFx){if(!pl)return;try{pushUndo()}catch(e){}const spec=nbV
     const i=S.tracks.findIndex(x=>x.id===selT);S.tracks.splice(i>=0?i+1:S.tracks.length,0,t);selT=t.id}
   else{const t=S.tracks.find(x=>x.id===selT)||S.tracks[0];if(!t){toast('Select a track first.');return}t.fx=t.fx||[];t.fx.push({id:nbVstKey(),type:'vst3',on:true,p:spec});}
   try{changed(true)}catch(e){}try{renderHeaders()}catch(e){}try{renderFx()}catch(e){}
-  toast(pl.name+(asFx?' added as an effect.':' added as a new instrument track.')+(NBE.on?'':' VST3 plug-ins play through 421Brain only: turn it on in View > Play Through 421Brain.'));
+  toast(pl.name+(asFx?' added as an effect.':' added as a new instrument track.')+(NBE.on?'':' VST3 plug-ins play through 421Thalamus only: turn it on in View > Play Through 421Thalamus.'));
   if(NBE.on)nbRun(()=>nbSend(false))}
 function nbVstOpen(){let m=document.getElementById('nbVst');if(m){m.remove();return}
   m=document.createElement('div');m.id='nbVst';m.className='modal';m.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)!important;z-index:9650';
   m.innerHTML='<div class="sheet" style="width:min(520px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:8px;padding:16px"><b style="font-size:15px">VST3 plug-ins</b><small class="nbvi" style="opacity:.7"></small><input class="nbvq" placeholder="Search" style="padding:6px 8px"><div class="nbvl" style="overflow:auto;flex:1;min-height:120px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="nbvs">Scan again</button><button class="nbvc">Close</button></div></div>';
   document.body.appendChild(m);const q=m.querySelector('.nbvq'),list=m.querySelector('.nbvl'),info=m.querySelector('.nbvi');
   const paint=()=>{const L=(NBV.list&&NBV.list.plugins)||[],f=q.value.trim().toLowerCase(),sel=S.tracks.find(x=>x.id===selT);
-    info.textContent=NBV.list?(L.length+' found on '+new Date(NBV.list.at).toLocaleDateString()+'. Played by 421Brain, the native engine only.'+(NBV.list.bad&&NBV.list.bad.length?' Not opened: '+NBV.list.bad.slice(0,3).join('; '):'')):'No scan yet: press Scan again.';
+    info.textContent=NBV.list?(L.length+' found on '+new Date(NBV.list.at).toLocaleDateString()+'. Played by 421Thalamus, the native engine only.'+(NBV.list.bad&&NBV.list.bad.length?' Not opened: '+NBV.list.bad.slice(0,3).join('; '):'')):'No scan yet: press Scan again.';
     const row=(pl,i,fx)=>'<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="flex:1">'+esc(pl.name)+' <small style="opacity:.6">'+esc(pl.vendor||'')+'</small></span><button data-i="'+i+'" data-fx="'+(fx?1:0)+'">'+(fx?'On '+esc(sel?sel.name:'the track'):'New track')+'</button></div>';
     const hit=L.map((pl,i)=>[pl,i]).filter(([pl])=>!f||(pl.name+' '+(pl.vendor||'')).toLowerCase().includes(f));
     const ins=hit.filter(([pl])=>pl.instrument),fxs=hit.filter(([pl])=>pl.effect||!pl.instrument);
@@ -46634,8 +46634,8 @@ function nbVstOpen(){let m=document.getElementById('nbVst');if(m){m.remove();ret
 function nbVstInProject(){const R=[];for(const t of S.tracks){if(t.inst&&t.inst.preset==='vst3'&&t.inst.vst3)R.push({sp:t.inst.vst3,where:t.name,t});for(const f of t.fx||[])if(f&&f.type==='vst3'&&f.p&&f.p.key)R.push({sp:f.p,where:'on '+t.name,t})}
   for(const f of S.mfx||[])if(f&&f.type==='vst3'&&f.p&&f.p.key)R.push({sp:f.p,where:'on the master',t:null});return R}
 async function nbVstWin(sp){const A=nbApi();if(!A){toast('VST3 plug-ins play in the Mac desktop app only.');return}
-  if(!NBE.on){toast('Turn on View > Play Through 421Brain first: the engine opens the plug-in\'s window.');return}
-  if(!NBE.ready){toast('421Brain is still starting.',{settings:'audio'});return}
+  if(!NBE.on){toast('Turn on View > Play Through 421Thalamus first: the engine opens the plug-in\'s window.');return}
+  if(!NBE.ready){toast('421Thalamus is still starting.',{settings:'audio'});return}
   let r=await A.cmd('editor',{key:sp.key,action:'open',inapp:true});   /* task NB N1 part 3: inside the app (alengine 0.52); an older engine opens its floating window */
   if(r&&!r.ok&&/not loaded/.test(r.error||'')){await nbRun(()=>nbSend(true));r=await A.cmd('editor',{key:sp.key,action:'open',inapp:true})}
   if(!r||!r.ok){toast((sp.name||'The plug-in')+': '+((r&&r.error)||'its window did not open')+'.');return}
@@ -46643,7 +46643,7 @@ async function nbVstWin(sp){const A=nbApi();if(!A){toast('VST3 plug-ins play in 
 function nbVstWinSel(){const L=nbVstInProject(),x=L.find(y=>y.t&&y.t.id===selT)||(L.length===1?L[0]:null);
   if(!x){toast(L.length?'Select the track with the plug-in first (or use View > VST3 Plug-ins…).':'No VST3 plug-in in this project.');return}nbVstWin(x.sp)}
 window.nbVstWin=nbVstWin;window.nbVstWinSel=nbVstWinSel;
-try{if(nbApi()&&typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('nb.vst3win')){SCA.push({id:'nb.vst3win',g:'help',l:'Open the plug-in\'s window',d:'the VST3 plug-in on the selected track (421Brain)',ic:'M4 4h16v16H4zM4 8h16',run:()=>nbVstWinSel()});SCM.set('nb.vst3win',SCA[SCA.length-1])}}catch(e){}
+try{if(nbApi()&&typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('nb.vst3win')){SCA.push({id:'nb.vst3win',g:'help',l:'Open the plug-in\'s window',d:'the VST3 plug-in on the selected track (421Thalamus)',ic:'M4 4h16v16H4zM4 8h16',run:()=>nbVstWinSel()});SCM.set('nb.vst3win',SCA[SCA.length-1])}}catch(e){}
 /* the plug-ins' states back into the project (the engine answers only for instances it plays) */
 async function nbVstStates(){const A=nbApi();if(!A||!NBE.on||!NBE.ready)return 0;let n=0;const specs=[];
   for(const t of S.tracks){if(t.inst&&t.inst.preset==='vst3'&&t.inst.vst3)specs.push(t.inst.vst3);for(const f of t.fx||[])if(f&&f.type==='vst3'&&f.p&&f.p.key)specs.push(f.p)}
@@ -46652,7 +46652,7 @@ async function nbVstStates(){const A=nbApi();if(!A||!NBE.on||!NBE.ready)return 0
   for(const sp of specs){const x=st[sp.key];if(x&&x.state&&x.state!==sp.state){sp.state=x.state;n++}}return n}
 setInterval(()=>{if(NBE.on&&NBE.ready&&!NBE.busy)nbRun(()=>nbVstStates())},5000);
 window.nbVstOpen=nbVstOpen;
-try{if(nbApi()&&typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('nb.vst3')){SCA.push({id:'nb.vst3',g:'help',l:'VST3 plug-ins…',d:'add a VST3 instrument or effect (played by 421Brain, the native engine)',ic:'M4 4h16v16H4z',run:()=>nbVstOpen()});SCM.set('nb.vst3',SCA[SCA.length-1])}}catch(e){}
+try{if(nbApi()&&typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('nb.vst3')){SCA.push({id:'nb.vst3',g:'help',l:'VST3 plug-ins…',d:'add a VST3 instrument or effect (played by 421Thalamus, the native engine)',ic:'M4 4h16v16H4z',run:()=>nbVstOpen()});SCM.set('nb.vst3',SCA[SCA.length-1])}}catch(e){}
 /* the performance report (task LT H14's hook): the engine's own numbers, read every 2 s while it is on */
 NBE.st=null;setInterval(()=>{const A=nbApi();if(NBE.on&&NBE.ready&&A)A.cmd('status').then(r=>{if(r&&r.ok!==false)NBE.st=r;try{nbVbRefresh()}catch(e){}}).catch(()=>{});else NBE.st=null},2000);
 try{window.NB_HOOKS=window.NB_HOOKS||{};window.NB_HOOKS.report=()=>{if(!NBE.on)return 'off (the web engine plays)';const s=NBE.st;if(!s)return 'on, no numbers yet';const r=+s.rate||0,b=+s.buffer||0,blk=r&&b?b/r*1e6:0,f=x=>Math.round(x*10)/10;
@@ -46673,13 +46673,13 @@ async function nbBounce(sr,b0,b1,tail,prog){const A=nbApi();await NBE.q;const sc
   const cw=setInterval(()=>{if(EXCANCEL)A.cmd('bouncecancel').catch(()=>{})},150);
   NBX.busy=true;let r;try{r=await A.bounce(sc.scene,sc.bufs,{from:b0,to:b1,tail:tail||0,rate,auto})}finally{clearInterval(cw);off();NBX.busy=false;NBE.last={on:false,pass:-1}}
   if(r&&r.cancelled||EXCANCEL)throw new Error('cancelled');
-  if(!r||!r.ok)throw new Error('421Brain could not export ('+((r&&r.error)||'no answer')+')');
+  if(!r||!r.ok)throw new Error('421Thalamus could not export ('+((r&&r.error)||'no answer')+')');
   for(const b of sc.bufs)NBE.sentKeys.add(b.key);
   let buf=new AudioBuffer({numberOfChannels:2,length:Math.max(1,r.L.length),sampleRate:r.rate});buf.copyToChannel(r.L,0);buf.copyToChannel(r.R,1);
   if(r.rate!==sr){const oc=new OfflineAudioContext(2,Math.max(1,Math.round(r.L.length*sr/r.rate)),sr),x=oc.createBufferSource();x.buffer=buf;x.connect(oc.destination);x.start(0);buf=await oc.startRendering()}
   NBX.last={at:Date.now(),frames:r.frames,rate:r.rate,renderMs:r.renderMs,realtime:r.realtime,skipped:r.skipped||[],vst};
   const sk=[...new Set((r.skipped||[]).map(s=>s.replace(/^device /,'').replace(/^instrument /,'').replace(/ \(track [^)]*\)$/,'')))];
-  toast('Rendered by 421Brain'+(r.realtime?' ('+r.realtime+'× real time)':'')+(sk.length?'; not yet native, left out: '+sk.slice(0,6).join(', '):'')+'.');
+  toast('Rendered by 421Thalamus'+(r.realtime?' ('+r.realtime+'× real time)':'')+(sk.length?'; not yet native, left out: '+sk.slice(0,6).join(', '):'')+'.');
   return buf}
 try{const _nbRMC=renderMixChunked;renderMixChunked=async function(sr,b0,b1,tail,lim,only,prog,fastMode){
   if(EXR&&nbBounceOk(b0,b1,only)){try{return await nbBounce(sr,b0,b1,tail,prog)}catch(e){if(e&&e.message==='cancelled')throw e;console.warn('AudioLab native export',e);toast(e.message+'; the web engine renders it instead.')}}
@@ -46769,7 +46769,7 @@ try{const _rsN=recStart;recStart=function(){const A=nbApi(),aud=S.tracks.filter(
   const ch=UI.inCh==='r'?[1]:UI.inCh==='l'?[0]:[0,1];NBR.on=true;NBR.k.clear();NBR.cnt={drop:0,disk:0,stall:0,input:0};NBR.names=aud.map(t=>t.name);
   NBR.ready=nbInName().then(name=>A.record({on:true,name,project:String(S.name||''),tracks:aud.map(t=>({id:String(t.id),name:String(t.name||''),ch}))})).catch(e=>({ok:false,error:String(e&&e.message||e)}));
   NBR.ready.then(r=>{const ok=r&&r.ok;if(ok&&!NBR.on)return;   /* stopped before the engine was ready: recStop ends it */
-    if(!ok){NBR.on=false;toast('421Brain could not record ('+((r&&r.error)||'no answer')+'): the browser records instead.')}
+    if(!ok){NBR.on=false;toast('421Thalamus could not record ('+((r&&r.error)||'no answer')+'): the browser records instead.')}
     const hide=ok?aud.map(t=>[t,t._mic]):[];for(const[t]of hide)t._mic=null;   /* the engine records these, not the browser */
     try{_rsN.apply(self,args)}finally{for(const[t,m]of hide)t._mic=m}
     /* lane J's R7 start marks a track without a browser input as "has no input": these record in the engine */
@@ -46792,12 +46792,12 @@ try{const _rpN=recStop;recStop=async function(){const was=NBR.on;if(!was)return 
   if(r&&r.ok)nbRecCount(r);
   let cap=null,res;const _t=toast;toast=function(m){if(cap===null&&/^Nothing was recorded\./.test(String(m))){cap=String(m).replace(/^Nothing was recorded\./,'');return}return _t.apply(this,arguments)};
   try{res=await _rpN.apply(this,arguments)}finally{toast=_t;NBR.on=false;NBR.k.clear()}
-  if(!r||!r.ok){toast('421Brain\'s recording failed: '+((r&&r.error)||'no answer')+(cap||''));return res}
+  if(!r||!r.ok){toast('421Thalamus\'s recording failed: '+((r&&r.error)||'no answer')+(cap||''));return res}
   let made=0,first=true,passes=1;
   for(const k of r.takes||[]){const t=S.tracks.find(x=>String(x.id)===k.id);if(!t||!k.L||!k.L.length||!(k.rate>0))continue;
     if(first){pushUndo();first=false}const p=nbRecClip(t,k);if(p){made++;passes=Math.max(passes,p)}}
   if(made)changed(true);
-  toast((made?'Recorded '+made+' audio take'+(made>1?'s':'')+' through 421Brain.':'Nothing was recorded.')+(passes>1?' '+passes+' loop passes: each is a take lane under the track, the last full pass plays. Drag across a take lane to use that part, click it to use all of it.':'')+(r.fromDisk?' The engine had stopped: the takes were read back from the disk.':'')+(cap||''));
+  toast((made?'Recorded '+made+' audio take'+(made>1?'s':'')+' through 421Thalamus.':'Nothing was recorded.')+(passes>1?' '+passes+' loop passes: each is a take lane under the track, the last full pass plays. Drag across a take lane to use that part, click it to use all of it.':'')+(r.fromDisk?' The engine had stopped: the takes were read back from the disk.':'')+(cap||''));
   return res}}catch(e){}
 /* R1: takes a crash left on disk, offered once at start: Put back adds each to its track (same id and name) or a new audio track */
 async function nbRecRecover(){const A=nbApi();if(!A||!A.recList)return;let r;try{r=await A.recList()}catch(e){return}const L=r&&r.takes||[];if(!L.length)return;
@@ -46918,7 +46918,7 @@ try{window.NB_HOOKS=window.NB_HOOKS||{};window.NB_HOOKS.meters=()=>{if(!nbMLive(
 const NBVB={inst:[],fx:[],pl:new Map(),grp:'VST3 plug-ins',col:'#8fa6c4',
   logo:['#5d7391','#2a3446','<rect x="9" y="12" width="30" height="24" rx="3" stroke-width="2.6"/><path d="M17 12V6M31 12V6M24 36v6" stroke-width="2.6"/><path d="M16 24h4l2-5 4 10 2-5h4" stroke-width="2.2"/>','VST3']};
 function nbVbKey(pl){const s=(pl.path||'')+'|'+(pl.uid||pl.name||'');let h=5381;for(let i=0;i<s.length;i++)h=(((h*33)>>>0)^s.charCodeAt(i))>>>0;return'nbv'+h.toString(36)}
-function nbVbEng(){return NBE.on?'Plays in 421Brain.':(typeof nbN2Nt==='function'&&nbN2Nt())?'VST3 plug-ins play only through 421Brain: it is not running, View > Start 421Brain Again.':'VST3 plug-ins play only through 421Brain: turn it on in View > Play Through 421Brain.'}
+function nbVbEng(){return NBE.on?'Plays in 421Thalamus.':(typeof nbN2Nt==='function'&&nbN2Nt())?'VST3 plug-ins play only through 421Thalamus: it is not running, View > Start 421Thalamus Again.':'VST3 plug-ins play only through 421Thalamus: turn it on in View > Play Through 421Thalamus.'}
 function nbVbSync(){const L=(NBV.list&&NBV.list.plugins)||[];
   for(const k of NBVB.inst){delete PRESETS[k];try{delete LOGO[k]}catch(e){}}
   for(const k of NBVB.fx){for(const o of[FXDEF,NDN,VIZX,FXDESC,FXXTRA,vizHelp])try{delete o[k]}catch(e){}try{delete LOGO[k]}catch(e){}}
@@ -46945,10 +46945,10 @@ try{const _cbNB=chooseIB;chooseIB=function(){const k=ib&&ib.sel,pl=k&&NBVB.pl.ge
    'Plays in 421Brain' only when the engine reports that instance switched on (active, processing) and called
    in the last second and a half; otherwise what is wrong, in plain words, with Try again (the engine switches it off and
    on again, and the song is sent again). The status (every 2 s) refreshes the line in place. */
-function nbVbRun(key,sp,on){if(!nbApi())return{t:'VST3 plug-ins play in the desktop app with 421Brain.'};
-  if(!NBE.on)return{t:'421Brain is off, so this plug-in is silent (an effect lets the sound through). Turn it on in View > Play Through 421Brain.'};
-  if(!on)return{t:'Bypassed: the sound goes past it.'};const s=NBE.st;if(!NBE.ready||!s)return{t:'Starting in 421Brain…'};
-  const L=Array.isArray(s.plugins)?s.plugins:null;if(!L)return{t:'Plays in 421Brain.'};   /* an engine before 0.21 does not report it */
+function nbVbRun(key,sp,on){if(!nbApi())return{t:'VST3 plug-ins play in the desktop app with 421Thalamus.'};
+  if(!NBE.on)return{t:'421Thalamus is off, so this plug-in is silent (an effect lets the sound through). Turn it on in View > Play Through 421Thalamus.'};
+  if(!on)return{t:'Bypassed: the sound goes past it.'};const s=NBE.st;if(!NBE.ready||!s)return{t:'Starting in 421Thalamus…'};
+  const L=Array.isArray(s.plugins)?s.plugins:null;if(!L)return{t:'Plays in 421Thalamus.'};   /* an engine before 0.21 does not report it */
   const x=L.find(y=>y&&y.key===key),nm=(sp&&sp.name)||'',why=w=>({t:'Not processing yet: '+w,bad:true});
   if(!x){const sk=((NBE.info&&NBE.info.skipped)||[]).find(y=>nm&&String(y).includes(nm));return why(sk?String(sk).replace(/^plug-in /,''):'the engine has not loaded it yet (the song is sent again within a second).')}
   const tip='Instance '+x.instance+' in the engine · active '+(x.active?'yes':'no')+' · processing '+(x.processing?'yes':'no')+' · '+x.blocks+' blocks';
@@ -46957,21 +46957,21 @@ function nbVbRun(key,sp,on){if(!nbApi())return{t:'VST3 plug-ins play in the desk
   if(s.exporting)return{t:'Paused while the export runs.',tip};
   if(!(x.idleMs>=0))return Object.assign(why('the engine has not called it yet.'),{tip});
   if(x.idleMs>1500)return Object.assign(why('the engine has not called it for '+Math.round(x.idleMs/1000)+' s.'),{tip});
-  return{t:'Plays in 421Brain.',tip}}
+  return{t:'Plays in 421Thalamus.',tip}}
 function nbVbRefresh(){try{for(const el of document.querySelectorAll('[data-nbvs]')){const key=el.dataset.nbvs;if(!key)continue;let sp=null,on=true;
     for(const t of S.tracks){if(t.inst&&t.inst.vst3&&t.inst.vst3.key===key){sp=t.inst.vst3;on=!t.inst.byp}for(const f of t.fx||[])if(f&&f.type==='vst3'&&f.p&&f.p.key===key){sp=f.p;on=f.on!==false}}
     const r=nbVbRun(key,sp,on);if(el.textContent!==r.t)el.textContent=r.t;el.title=r.tip||'';const b=el.parentElement&&el.parentElement.querySelector('[data-nbvr]');if(b)b.hidden=!r.bad}}catch(e){}}
-async function nbVbRetry(key){const A=nbApi();if(!A||!NBE.on||!NBE.ready){toast('Turn on View > Play Through 421Brain first.');return}
+async function nbVbRetry(key){const A=nbApi();if(!A||!NBE.on||!NBE.ready){toast('Turn on View > Play Through 421Thalamus first.');return}
   const L=(NBE.st&&NBE.st.plugins)||[];let r=null;if(L.some(y=>y&&y.key===key))r=await nbRun(()=>A.cmd('plugrenew',{key}));
   NBE.sent='';await nbRun(()=>nbSend(true));try{const s=await A.cmd('status');if(s&&s.ok!==false)NBE.st=s}catch(e){}nbVbRefresh();
   const x=((NBE.st&&NBE.st.plugins)||[]).find(y=>y&&y.key===key);
-  toast(x&&x.active&&x.processing?'The plug-in is switched on again in 421Brain.':'It is still not processing'+((r&&r.error)?': '+r.error:'')+'. Remove it and add it again, or restart 421Brain (View > Play Through 421Brain, off and on).')}
+  toast(x&&x.active&&x.processing?'The plug-in is switched on again in 421Thalamus.':'It is still not processing'+((r&&r.error)?': '+r.error:'')+'. Remove it and add it again, or restart 421Thalamus (View > Play Through 421Thalamus, off and on).')}
 /* the device panel of a VST3 instrument or effect */
 function nbVbPanel(t,sp,fxId,on){const key=sp&&sp.key,inProj=!!(key&&t&&S.tracks.includes(t)),id=esc(String(t&&t.id||'')),fi=esc(String(fxId||'inst'));
   const rs=nbVbRun(key,sp,on),st=rs.t;
   return`<div class="nbvp" style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;min-width:220px;max-width:320px"><b style="font-size:13px">${esc((sp&&sp.name)||'VST3 plug-in')}</b>`
    +`<small style="opacity:.7">${esc((sp&&sp.vendor)||'Unknown maker')} · VST3 ${fxId?'effect':'instrument'}</small><small style="opacity:.6" data-nbvs="${esc(key||'')}" title="${esc(rs.tip||'')}">${esc(st)}</small>`
-   +`<div style="display:flex;gap:6px;flex-wrap:wrap">${inProj?`<button data-nbvw="${id}" data-nbvf="${fi}" title="Open the plug-in's own window (421Brain)"${NBE.on?'':' disabled'}>Open window</button>`:''}`
+   +`<div style="display:flex;gap:6px;flex-wrap:wrap">${inProj?`<button data-nbvw="${id}" data-nbvf="${fi}" title="Open the plug-in's own window (421Thalamus)"${NBE.on?'':' disabled'}>Open window</button>`:''}`
    +`${inProj&&key?`<button data-nbvr="${esc(key)}" title="Switch the plug-in off and on again in the engine, and send the song again"${rs.bad?'':' hidden'}>Try again</button>`:''}`
    +`${inProj?`<button data-nbvb="${id}" data-nbvf="${fi}" aria-pressed="${!on}" class="${on?'':'on'}" title="Bypass: ${fxId?'the sound goes past the plug-in':'the instrument stays loaded but silent'}">Bypass</button>`:''}</div></div>`}
 try{const _idNB=instDevHtml;instDevHtml=function(t,kn0){const I=t&&t.inst;if(!I||!(I.preset==='vst3'||I.nbv))return _idNB.apply(this,arguments);const sp=I.vst3||{},on=!I.byp;
@@ -46991,10 +46991,10 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
    engine on, the performance report and Settings' read-out strip name the engine's own output device, rate and buffer */
 function nbOutName(){const s=NBE.on&&NBE.st;return s&&s.device?String(s.device):''}
 try{if(typeof ltpOutDev==='function'){const _loNB=ltpOutDev;ltpOutDev=function(){const n=nbOutName();if(!n)return _loNB.apply(this,arguments);const s=NBE.st;
-  return'Output device (421Brain): '+n+(s.rate?' at '+(+s.rate/1000)+' kHz':'')+(s.buffer?', buffer '+s.buffer:'')+(s.latencyFrames?', output latency '+s.latencyFrames+' frames ('+Math.round(s.latencyFrames/(+s.rate||48000)*1000)+' ms)':'')}}}catch(e){}
+  return'Output device (421Thalamus): '+n+(s.rate?' at '+(+s.rate/1000)+' kHz':'')+(s.buffer?', buffer '+s.buffer:'')+(s.latencyFrames?', output latency '+s.latencyFrames+' frames ('+Math.round(s.latencyFrames/(+s.rate||48000)*1000)+' ms)':'')}}}catch(e){}
 try{if(typeof ST5==='object'&&ST5.tick){const _tkNB=ST5.tick;ST5.tick=function(){const r=_tkNB.apply(this,arguments);try{const n=nbOutName(),st=document.getElementById('st5Strip');if(n&&st){const s=NBE.st;
   const put=(k,v,tip)=>{const b=st.querySelector('[data-st5r="'+k+'"] span');if(b&&b.textContent!==v)b.textContent=v;if(tip){const bb=b&&b.parentNode;if(bb)bb.dataset.full=tip}};
-  put('out',n.length>30?n.slice(0,29)+'…':n,n+' (421Brain)');if(s.rate)put('rate',(+s.rate/1000)+' kHz · native');if(s.buffer&&s.rate)put('buf',s.buffer+' smp · '+(s.buffer/s.rate*1000).toFixed(1)+' ms')}}catch(e){}return r}}}catch(e){}
+  put('out',n.length>30?n.slice(0,29)+'…':n,n+' (421Thalamus)');if(s.rate)put('rate',(+s.rate/1000)+' kHz · native');if(s.buffer&&s.rate)put('buf',s.buffer+' smp · '+(s.buffer/s.rate*1000).toFixed(1)+' ms')}}catch(e){}return r}}}catch(e){}
 /* task NB, item 6: the report names the engine's slow blocks (over half the buffer's time) and what was going on then */
 try{const _rpSl=window.NB_HOOKS.report;window.NB_HOOKS.report=function(){let r=_rpSl?_rpSl.apply(this,arguments):'';try{const s=NBE.on&&NBE.st;if(s&&Array.isArray(s.slow)){
   const L=s.slow.slice(-4).map(x=>Math.round(x.us/100)/10+' ms of '+Math.round(x.budgetUs/100)/10+' ms'+(x.why&&x.why.length?' during '+x.why.join(' + '):' (nothing else going on: the plug-ins or the system)')+', '+Math.round(x.agoMs/1000)+' s ago');
@@ -47015,7 +47015,7 @@ async function nbMonSync(force){const A=nbApi();if(!A||!A.monitor||NBMO.busy)ret
   NBMO.busy=true;NBMO.sig=sig;const was=NBMO.ids.size;
   try{const name=L.length?await nbInName():'';const r=await A.monitor({tracks:L,name});const ok=!!(r&&r.ok);
     NBMO.ids=new Set(ok?L.map(x=>x.id):[]);NBMO.ms=ok?+r.latencyMs||0:0;
-    if(L.length&&!ok){const e=(r&&r.error)||'no answer';if(e!==NBMO.err)toast('421Brain could not play the input ('+e+').');NBMO.err=e}else NBMO.err=''}
+    if(L.length&&!ok){const e=(r&&r.error)||'no answer';if(e!==NBMO.err)toast('421Thalamus could not play the input ('+e+').');NBMO.err=e}else NBMO.err=''}
   catch(e){NBMO.ids=new Set()}finally{NBMO.busy=false}
   if(was||NBMO.ids.size){try{if(typeof inWireAll==='function')inWireAll()}catch(e){}}}
 setInterval(()=>{try{nbMonSync(false)}catch(e){}},300);
@@ -47052,11 +47052,11 @@ try{const _upNB=updPaint;updPaint=function(){const ret=_upNB.apply(this,argument
     const d=r.decision||{},cb=dl.querySelector('.cdb');if(UPD.busy||!cb)return ret;
     const B0=(k,t,p,ti)=>'<button data-up="'+k+'"'+(p?' class="pri"':'')+(ti?' title="'+esc(ti)+'"':'')+'>'+t+'</button>';
     const I=NBU.ist;if(I){cb.innerHTML=I.stage==='download'?B0('nbcancel','Cancel'):I.stage==='failed'?B0('x','Close')+B0('nbfull','Try again',1):'';return ret}
-    const back=r.previous&&r.previous.path?B0('nbback','Go back to the previous app','','Opens the kept app '+(r.previous.engine?'(engine '+String(r.previous.engine).replace(/^alengine\b/i,'421Brain')+') ':'')+'in place of this one; this one is kept as the previous app.'):'';
+    const back=r.previous&&r.previous.path?B0('nbback','Go back to the previous app','','Opens the kept app '+(r.previous.engine?'(engine '+String(r.previous.engine).replace(/^alengine\b/i,'421Thalamus')+') ':'')+'in place of this one; this one is kept as the previous app.'):'';
     const go=cb.querySelector('[data-up="go"]');
     if(d.kind==='full'){const sp=dl.querySelector('.upds>span:last-child'),o=r.offered||{},lat=UPD.r&&UPD.r.latest?updV(UPD.r.latest):'';if(sp&&!UPD.msg)sp.textContent='Full update: engine '+o.engineVersion+', app '+String(o.shell||'').replace(/\.0$/,'')+' and page '+o.page+(d.pageOnly&&lat?'. Or only the page '+lat+', without the new engine.':'.')+' Settings and projects stay.';
       const B=(k,t,p,ti)=>'<button data-up="'+k+'"'+(p?' class="pri"':'')+(ti?' title="'+esc(ti)+'"':'')+'>'+t+'</button>';
-      cb.innerHTML=B('x','Later')+(d.pageOnly&&go?B('go','Page update only','', 'Smaller: only the page changes. It does not bring the new engine '+(r.offered&&r.offered.engineVersion||'')+'.'):'')+B('nbfull','Full update (restarts)',1,'New 421Brain engine, app and page; the app reinstalls itself and restarts. Settings and projects stay.')+back}
+      cb.innerHTML=B('x','Later')+(d.pageOnly&&go?B('go','Page update only','', 'Smaller: only the page changes. It does not bring the new engine '+(r.offered&&r.offered.engineVersion||'')+'.'):'')+B('nbfull','Full update (restarts)',1,'New 421Thalamus engine, app and page; the app reinstalls itself and restarts. Settings and projects stay.')+back}
     else{if(d.kind==='page'&&go)go.textContent='Page update now';if(back&&!cb.querySelector('[data-up="nbback"]'))cb.insertAdjacentHTML('afterbegin',back)}}catch(e){}return ret}}catch(e){}
 /* H25 step 3: the full update installs inside the app (desktop/native-update.js al:nu-install): download with progress, size and sha256
    checked, unpacked and checked again; the app then quits (asking to save first), a small script swaps the apps and opens the new one;
@@ -47089,7 +47089,7 @@ try{const _uaNB=updAct;updAct=async function(k){if(k==='x'&&NBU.ist&&/failed|res
   window.open('https://github.com/Audio-lab-DAW/Audio-Lab-Pro-Alpha/releases/tag/'+encodeURIComponent(b.tag),'_blank');
   UPD.msg='The full update opens on GitHub: download '+(b.file||'the zip')+', unzip it and put the app in place of this one (right-click, Open). This app build cannot install it by itself; the next one does.';updPaint()}}catch(e){}
 /* About and Settings > General: the three versions of the running Native Test app */
-function nbuVers(){const r=NBU.r;if(!r||!r.nativeTest||!r.installed)return null;const I=r.installed;return[['Page',I.page],['Engine','421Brain '+(I.engineVersion||'?')+(I.protocol?' · protocol '+I.protocol:'')],['App shell',String(I.shell||'').replace(/\.0$/,'')]]}
+function nbuVers(){const r=NBU.r;if(!r||!r.nativeTest||!r.installed)return null;const I=r.installed;return[['Page',I.page],['Engine','421Thalamus '+(I.engineVersion||'?')+(I.protocol?' · protocol '+I.protocol:'')],['App shell',String(I.shell||'').replace(/\.0$/,'')]]}
 setInterval(()=>{try{const D=window.audiolabDesktop;if(!D||!D.nativeUpdateCheck)return;
   if(!NBU.r&&!NBU.busy&&!NBU.tried){NBU.tried=true;nbuGet(false);return}const V=nbuVers();if(!V)return;
   for(const box of document.querySelectorAll('.abI:not([data-nbu])')){box.dataset.nbu='1';box.insertAdjacentHTML('beforeend',V.map(([a,b])=>'<div><span>'+esc(a)+'</span><span class="v">'+esc(String(b))+'</span></div>').join(''))}
@@ -47135,8 +47135,8 @@ async function nbPlayedSync(){const A=nbApi();if(!A||!A.cmd||!NBE.on||!NBE.ready
 setInterval(()=>{nbPlayedSync().catch(e=>console.warn('AudioLab native played tracks',e))},300);
 /* the line under Live buffer: the engine's real paths while it plays the song */
 function nbTwoLine(){const st=NBE.st,s=st&&st.twoBuf;if(!s)return null;const f=x=>Math.round(x*10)/10+' ms',sr=st.rate||48000;let a;
-  if(!s.on)a='421Brain: Song '+f((+st.buffer||0)/sr*1000)+' for everything (Dual buffer is off'+(ltPbAuto()&&LT2.heavyA&&NBT.on===false?' for now: the live path ran out':'')+')';
-  else{a='421Brain: Live '+f(s.live_ms)+' · Song '+f(s.playback_ms);if(s.state==='run')a+=' · '+s.rendered+(s.rendered===1?' track':' tracks')+' rendered ahead, '+s.liveNodes+' live'}
+  if(!s.on)a='421Thalamus: Song '+f((+st.buffer||0)/sr*1000)+' for everything (Dual buffer is off'+(ltPbAuto()&&LT2.heavyA&&NBT.on===false?' for now: the live path ran out':'')+')';
+  else{a='421Thalamus: Live '+f(s.live_ms)+' · Song '+f(s.playback_ms);if(s.state==='run')a+=' · '+s.rendered+(s.rendered===1?' track':' tracks')+' rendered ahead, '+s.liveNodes+' live'}
   const n=[];if(s.liveRuns)n.push('Live ran out '+s.liveRuns+(s.liveRuns===1?' time':' times'));if(s.late)n.push(s.late+' rendered '+(s.late===1?'block was':'blocks were')+' late');
   if(NBT.err)n.push(NBT.err);return a+(n.length?' — '+n.join(', '):'')}
 try{const _l=ltTwoLine;ltTwoLine=function(){if(NBE.on&&NBE.ready){const t=nbTwoLine();if(t)return t}return _l.apply(this,arguments)}}catch(e){}
@@ -47152,7 +47152,7 @@ function nbTwoTick(){const s=NBE.st&&NBE.st.twoBuf,on=NBE.on&&NBE.ready&&play.on
 setInterval(()=>{try{nbTwoTick()}catch(e){}},1000);
 try{const _t=ltTick;ltTick=function(){if(NBE.on&&NBE.ready)return;return _t.apply(this,arguments)}}catch(e){}
 try{const _s=ltTwoStep;ltTwoStep=function(){if(!(NBE.on&&NBE.ready))return _s.apply(this,arguments);if(play.on||!ltPbAuto())return;let msg='';
-  if(LT2.up){LT2.up=false;LT2.down=false;LT2.clean=0;if(LT2.pbA<256){LT2.pbA=256;msg='421Brain\'s live path ran out while the song played, so the automatic Live buffer went up to 256 samples. It comes back down after a clean minute.'}
+  if(LT2.up){LT2.up=false;LT2.down=false;LT2.clean=0;if(LT2.pbA<256){LT2.pbA=256;msg='421Thalamus\'s live path ran out while the song played, so the automatic Live buffer went up to 256 samples. It comes back down after a clean minute.'}
     else if(!LT2.heavyA){LT2.heavyA=true;msg='The live path ran out at 256 samples too, so Dual buffer is off for now: the whole song plays at the Song buffer. A clean minute of playing turns it back on.'}}
   else if(LT2.down){LT2.down=false;LT2.clean=0;if(LT2.heavyA){LT2.heavyA=false;msg='A clean minute of playing: Dual buffer is on again.'}else if(LT2.pbA>128){LT2.pbA=128;msg='A clean minute of playing, so the automatic Live buffer came back down to 128 samples.'}}
   if(msg){try{toast(msg)}catch(e){}try{ltTwoPaint()}catch(e){}}}}catch(e){}
@@ -47234,8 +47234,8 @@ function nbEtDraw(g,w,h,f){const p=f.p||{};vbg(g,w,h,'#0d0c0a');const G=nbEtGeo(
   if(two){txt(g,'L',4,G.top+8,'rgba(255,255,255,.35)',9);txt(g,'R',4,G.bot-2,'rgba(255,255,255,.35)',9)}
   const sy=String(p.sync||'note').toLowerCase(),tl=p.mode==='Pattern'?(clamp(+p.patlen||2,1,8)+' beats'):sy==='free'?Math.round(nbEtSecs(p,0)*1000)+' ms':(p.note||'1/8')+(sy==='dotted'?' dotted':sy==='triplet'?' triplet':'')+' · '+Math.round(nbEtSecs(p,0)*1000)+' ms';
   txt(g,tl,w-10,G.top+6,'rgba(255,255,255,.55)',10,'right');
-  if(!(nbApi()&&NBE.on)){g.fillStyle='rgba(13,12,10,.72)';g.fillRect(0,h/2-22,w,40);txt(g,'Echo Tape plays in 421Brain only',w/2,h/2-6,'rgba(255,255,255,.85)',12,'center');
-    txt(g,nbApi()?'Turn it on in View > Play Through 421Brain. Until then the sound passes through.':'It plays in the desktop app with 421Brain. Here the sound passes through.',w/2,h/2+10,'rgba(255,255,255,.5)',10,'center')}}
+  if(!(nbApi()&&NBE.on)){g.fillStyle='rgba(13,12,10,.72)';g.fillRect(0,h/2-22,w,40);txt(g,'Echo Tape plays in 421Thalamus only',w/2,h/2-6,'rgba(255,255,255,.85)',12,'center');
+    txt(g,nbApi()?'Turn it on in View > Play Through 421Thalamus. Until then the sound passes through.':'It plays in the desktop app with 421Thalamus. Here the sound passes through.',w/2,h/2+10,'rgba(255,255,255,.5)',10,'center')}}
 /* handles: Time on the first echo, Repeats on the second, Cut high at the bottom right; Pattern: every tap (sideways = place, up and down = level) */
 function nbEtHnd(p,w,h){const G=nbEtGeo(p,w,h),{tr,ax,amp,X}=G,H=[];
   if(p.mode==='Pattern'){const bpm=Math.max(20,+S.bpm||120),T=nbEtTaps(p);T.forEach((q,i)=>{const x=X(q[0]/16*60/bpm),y=ax-q[1]/100*amp;
@@ -47275,7 +47275,7 @@ try{if(typeof ND==='function'&&!FXDEF.etape){
      ['falling','Falling away',nbEtP({mode:'Bounce',mach:'Haze',sync:'note',note:'1/4',noteR:'1/8',rep:62,warm:30,tone:-2,drag:20,blend:30,spread:100,duck:60,smear:55,splace:'Loop'})]])),
    node:c=>{const g=c.createGain();return{in:g,out:g,set(){}}},
    draw:(g,w,h,f)=>{try{nbEtDraw(g,w,h,f)}catch(e){}},hnd:nbEtHnd});
-  Object.defineProperty(FXDESC,'etape',{get:()=>'Tape and analogue echo: seven machines, four modes. '+(NBE.on?'Plays in 421Brain.':'Plays in 421Brain only (desktop app); the web engine lets the sound through.'),enumerable:true,configurable:true});
+  Object.defineProperty(FXDESC,'etape',{get:()=>'Tape and analogue echo: seven machines, four modes. '+(NBE.on?'Plays in 421Thalamus.':'Plays in 421Thalamus only (desktop app); the web engine lets the sound through.'),enumerable:true,configurable:true});
   try{const c=FXCAT.find(x=>x[0]==='Space & time');if(c&&!c[1].includes('etape'))c[1].splice(c[1].indexOf('tdelay')+1,0,'etape')}catch(e){}
   try{FXIC.etape='<circle cx="7.5" cy="11" r="4"/><circle cx="16.5" cy="11" r="4"/><path d="M3 19h18"/>'}catch(e){}
   try{DVDOCK.add('etape');DVSTART.etape={open:false}}catch(e){}
@@ -47362,8 +47362,8 @@ try{const P=AnalyserNode.prototype,oF=P.getFloatTimeDomainData,oB=P.getByteTimeD
   P.getFloatTimeDomainData=function(a){const s=nbTpUse(this);if(!s)return oF.call(this,a);nbTpTD(this,s,a)};
   P.getByteTimeDomainData=function(a){const s=nbTpUse(this);if(!s)return oB.call(this,a);const t=new Float32Array(Math.min(a.length,this.fftSize));nbTpTD(this,s,t);for(let i=0;i<t.length;i++)a[i]=Math.max(0,Math.min(255,Math.floor(128*(1+t[i]))))};
   P.getFloatFrequencyData=function(a){const s=nbTpUse(this);if(!s)return oFF.call(this,a);const d=nbTpSpec(this,s),n=Math.min(a.length,d.length);for(let i=0;i<n;i++)a[i]=d[i]};
-  P.getByteFrequencyData=function(a){const s=nbTpUse(this);if(!s)return oBF.call(this,a);const d=nbTpSpec(this,s),n=Math.min(a.length,d.length),lo=this.minDecibels,k=255/(this.maxDecibels-lo);for(let i=0;i<n;i++)a[i]=Math.max(0,Math.min(255,Math.floor((d[i]-lo)*k)))}}catch(e){console.warn('421Brain analysis devices',e)}
-try{const A=nbApi();if(A&&A.on)A.on(e=>{if(e&&e.ev==='meters'&&e.tap)try{nbTpIn(e)}catch(er){console.warn('421Brain analysis devices',er)}})}catch(e){}
+  P.getByteFrequencyData=function(a){const s=nbTpUse(this);if(!s)return oBF.call(this,a);const d=nbTpSpec(this,s),n=Math.min(a.length,d.length),lo=this.minDecibels,k=255/(this.maxDecibels-lo);for(let i=0;i<n;i++)a[i]=Math.max(0,Math.min(255,Math.floor((d[i]-lo)*k)))}}catch(e){console.warn('421Thalamus analysis devices',e)}
+try{const A=nbApi();if(A&&A.on)A.on(e=>{if(e&&e.ev==='meters'&&e.tap)try{nbTpIn(e)}catch(er){console.warn('421Thalamus analysis devices',er)}})}catch(e){}
 /* end task NB FX run 47 */
 /* ===== task NB N1 part 1 (the user, 3 Dec 22:51: "when you have a VST open and you press the window of the VST, the QWERTY keyboard
    doesn't respond anymore to play"): a key pressed while a plug-in's window has the keyboard comes from 421Brain as {ev:'key'} and is
@@ -47371,7 +47371,7 @@ try{const A=nbApi();if(A&&A.on)A.on(e=>{if(e&&e.ev==='meters'&&e.tap)try{nbTpIn(
    the plug-in needs for its own text fields stay its own (421Brain sends none of them); Command-W closes the plug-in window. */
 function nbKeyIn(e){if(!e||!e.code)return;const m=+e.mods||0,t=document.body;if(!t)return;
   const o={key:e.key||'',code:e.code,shiftKey:!!(m&1),ctrlKey:!!(m&2),altKey:!!(m&4),metaKey:!!(m&8),repeat:!!e.rep,modifierCapsLock:!!(m&16),bubbles:true,cancelable:true,composed:true};
-  try{t.dispatchEvent(new KeyboardEvent(e.down?'keydown':'keyup',o))}catch(x){console.warn('421Brain plug-in key',x)}}
+  try{t.dispatchEvent(new KeyboardEvent(e.down?'keydown':'keyup',o))}catch(x){console.warn('421Thalamus plug-in key',x)}}
 try{const A=nbApi();if(A&&A.on)A.on(e=>{if(e&&e.ev==='key')nbKeyIn(e)})}catch(e){}
 /* end task NB N1 part 1 */
 /* ===== task NB N0 (the user, 3 Dec 23:26: "It plays through my main speakers when the Zoom is selected"): 421Brain plays on
@@ -47398,7 +47398,7 @@ setInterval(()=>{try{const st=NBE.on&&NBE.st;if(st&&st.uid&&st.uid!==NBO.uid){if
   const sel=document.getElementById('outSel');let el=document.getElementById('nbOutLine');
   if(!sel||!NBE.on||!st){if(el)el.remove();return}
   if(!el){el=document.createElement('small');el.id='nbOutLine';el.style.cssText='display:block;opacity:.75;margin-top:4px';sel.insertAdjacentElement('afterend',el)}
-  const t=st.open?'421Brain plays through '+(st.device||'?')+(st.rate?' at '+st.rate+' Hz':'')+(st.onChosen===false?' (not the chosen output)':'')+'.':'421Brain plays nowhere: the chosen output is not open.';
+  const t=st.open?'421Thalamus plays through '+(st.device||'?')+(st.rate?' at '+st.rate+' Hz':'')+(st.onChosen===false?' (not the chosen output)':'')+'.':'421Thalamus plays nowhere: the chosen output is not open.';
   if(el.textContent!==t)el.textContent=t;el.title=st.uid?'Device UID: '+st.uid:''}catch(e){}},1000);
 /* end task NB N0 */
 /* ===== task NB N1 parts 2 and 3 (the user, 3 Dec 22:55: plug-in windows "Inside the app, mixer style": "the window is windowless,
@@ -47488,15 +47488,15 @@ setInterval(()=>{if(NBF.m.size&&(!NBE.on||!NBE.ready))for(const k of[...NBF.m.ke
    Developer Release keeps its switch. ===== */
 const NBN2={nt:null,why:'',fails:0,quiet:false};
 function nbN2Nt(){if(NBN2.nt===null&&NBN.name)NBN2.nt=/Native Test|Fortuan 4[-:]2[-:]1 Alpha/i.test(NBN.name)/* task RN: the one app is native only too */;return NBN2.nt===true}
-function nbN2Fail(why){NBN2.why=String(why||'no answer');NBE.failed=true;NBN2.fails++;const t='421Brain could not start ('+NBN2.why+'), so the web engine plays for now.';
+function nbN2Fail(why){NBN2.why=String(why||'no answer');NBE.failed=true;NBN2.fails++;const t='421Thalamus could not start ('+NBN2.why+'), so the web engine plays for now.';
   try{notify({id:'nb-n2',kind:'warn',keep:true,text:t,action:{label:'Retry',run:nbN2Retry}})}catch(e){toast(t,{settings:'audio'})}}
 function nbN2Out(o){const n=(typeof akSinkName==='function'&&akSinkName(UI.sink||''))||(UI.sink?'the chosen output':'the system output');
   try{if(typeof AK==='object'){AK.failSink=UI.sink||'';AK.sent=null}}catch(e){}
-  const t='421Brain could not open '+n+((o&&o.error)?' ('+o.error+')':'')+', so it plays nowhere until that output is back or you choose another.';
+  const t='421Thalamus could not open '+n+((o&&o.error)?' ('+o.error+')':'')+', so it plays nowhere until that output is back or you choose another.';
   try{notify({id:'nb-n2out',kind:'warn',keep:true,text:t,go:{settings:'audio'}})}catch(e){toast(t,{settings:'audio'})}}
 function nbN2Retry(){NBE.failed=false;NBN2.why='';try{const c=OVN.list.find(x=>x.id==='nb-n2');if(c)ovnDrop(c)}catch(e){}try{ensureCtx()}catch(e){}return nbSet(true)}
 window.nbN2Retry=nbN2Retry;
-try{nbAppName().then(()=>{if(!nbN2Nt())return;const c=typeof SCM!=='undefined'&&SCM.get('nb.native');if(c){c.l='Start 421Brain again (Retry)';c.d='421Brain always plays in this app; this starts it again after it could not start'}})}catch(e){}
+try{nbAppName().then(()=>{if(!nbN2Nt())return;const c=typeof SCM!=='undefined'&&SCM.get('nb.native');if(c){c.l='Start 421Thalamus again (Retry)';c.d='421Thalamus always plays in this app; this starts it again after it could not start'}})}catch(e){}
 /* on at the page's first sound, and again after a reload; never again by itself after a failure (Retry does that) */
 setInterval(()=>{try{if(nbN2Nt()&&!NBE.on&&!NBE.busy&&!NBE.failed&&ctx&&nbApi())nbSet(true)}catch(e){}},700);
 /* end task NB N2 */
@@ -47514,18 +47514,18 @@ function nbW9Wire(){if(NBW9.wired||!(typeof NBO==='object'&&NBO.wired)||typeof a
 setTimeout(nbW9Wire,0);setInterval(nbW9Wire,2000);
 function nbW9Set(on){UI.nbExcl=!!on;try{saveUI()}catch(e){}nbW9Wire();
   try{if(typeof AK==='object')AK.sent=null;if(typeof akNbOut==='function')akNbOut()}catch(e){}
-  try{toast(on?'421Brain takes the output for itself ('+nbW9Name()+'); other programs are not heard through it.':'421Brain shares the output with other programs again.')}catch(e){}
+  try{toast(on?'421Thalamus takes the output for itself ('+nbW9Name()+'); other programs are not heard through it.':'421Thalamus shares the output with other programs again.')}catch(e){}
   setTimeout(()=>{try{ifdPaint()}catch(e){}},2500)}
 window.nbW9Set=nbW9Set;
 function nbW9Paint(){const h=document.getElementById('ifdHog');if(!h||!(typeof NBE==='object'&&NBE.on&&NBE.ready))return;
   const st=NBE.st||{},win=nbW9Os()==='win',nm=nbW9Name(),own=!!st.exclusive,other=!own&&(+st.exclusiveOwner|0)>0;
-  h.innerHTML='<label class="chk" title="'+(win?'Opens the device in WASAPI exclusive mode: 421Brain sets its format and rate, nothing else is heard through it. Windows must allow it: Sound settings, the device, Advanced, Allow applications to take exclusive control.':'Takes the device for 421Brain alone (hog mode): system sounds and other programs are not heard through it until you turn this off or quit.')+'"><input type="checkbox" id="nbW9Chk"'+(UI.nbExcl?' checked':'')+'> '+nm+': only 421Brain plays through this output</label>'+
-    '<p class="ifdinfo">'+(UI.nbExcl?(own?'421Brain has the device for itself now.':other?'<b>Another program holds the device, so 421Brain could not take it.</b>':'421Brain asked for the device; it is not exclusive yet.'):(other?'<b>Right now another program has taken this device for itself.</b> ':'')+'Off: 421Brain shares the device with the system and other programs.')+
+  h.innerHTML='<label class="chk" title="'+(win?'Opens the device in WASAPI exclusive mode: 421Thalamus sets its format and rate, nothing else is heard through it. Windows must allow it: Sound settings, the device, Advanced, Allow applications to take exclusive control.':'Takes the device for 421Thalamus alone (hog mode): system sounds and other programs are not heard through it until you turn this off or quit.')+'"><input type="checkbox" id="nbW9Chk"'+(UI.nbExcl?' checked':'')+'> '+nm+': only 421Thalamus plays through this output</label>'+
+    '<p class="ifdinfo">'+(UI.nbExcl?(own?'421Thalamus has the device for itself now.':other?'<b>Another program holds the device, so 421Thalamus could not take it.</b>':'421Thalamus asked for the device; it is not exclusive yet.'):(other?'<b>Right now another program has taken this device for itself.</b> ':'')+'Off: 421Thalamus shares the device with the system and other programs.')+
     (win?' If the output does not open with it on, Windows may not allow exclusive control for this device (Sound settings, the device, Advanced).':'')+'</p>';
   const c=document.getElementById('nbW9Chk');if(c)c.onchange=e=>nbW9Set(e.target.checked);
-  const r=document.getElementById('ifdRate');if(r&&win&&!own&&!r.querySelector('.nbW9r'))r.insertAdjacentHTML('beforeend','<p class="ifdinfo nbW9r">In shared mode Windows sets the device\'s rate: Sound settings, the device, Advanced, Format. '+nm+' lets 421Brain set it.</p>')}
+  const r=document.getElementById('ifdRate');if(r&&win&&!own&&!r.querySelector('.nbW9r'))r.insertAdjacentHTML('beforeend','<p class="ifdinfo nbW9r">In shared mode Windows sets the device\'s rate: Sound settings, the device, Advanced, Format. '+nm+' lets 421Thalamus set it.</p>')}
 setInterval(()=>{try{const e=document.querySelector('#set .st10ex');if(!e)return;if(!e.dataset.nbW9o)e.dataset.nbW9o=e.textContent;const on=typeof NBE==='object'&&NBE.on&&NBE.ready,st=(on&&NBE.st)||{};
-  const t=on?'421Brain plays '+(st.exclusive?'with the output to itself ('+nbW9Name()+').':'through the system\'s shared mixer; '+nbW9Name()+' is on DAC and audio interface.'):e.dataset.nbW9o;if(e.textContent!==t)e.textContent=t}catch(x){}},1500);   /* the 'Running now' line: no "not built yet" while 421Brain plays */
+  const t=on?'421Thalamus plays '+(st.exclusive?'with the output to itself ('+nbW9Name()+').':'through the system\'s shared mixer; '+nbW9Name()+' is on DAC and audio interface.'):e.dataset.nbW9o;if(e.textContent!==t)e.textContent=t}catch(x){}},1500);   /* the 'Running now' line: no "not built yet" while 421Brain plays */
 (function(){if(typeof ifdPaint!=='function')return;const p=ifdPaint;ifdPaint=function(){const r=p.apply(this,arguments);try{nbW9Paint()}catch(e){}return r}})();
 /* end task NB W9 */
 /* ===== task NB launch (alengine 0.56, FT-F8b's 'NB needs'): the clip launcher switches on the frame in 421Brain. Before, every
@@ -47586,7 +47586,7 @@ function nbDpPlug(dev,role,R,on){if(!dev||dev.tagName!=='Vst3Plugin'||!R)return 
 function nbDpHook(){try{if(typeof FT_HOOKS==='object'&&FT_HOOKS.dawproject&&FT_HOOKS.dawproject.plug!==nbDpPlug)Object.assign(FT_HOOKS.dawproject,{plugPre:nbDpPre,plug:nbDpPlug})}catch(e){}}
 nbDpHook();setTimeout(nbDpHook,0);   /* FT_HOOKS.dawproject is made later in the file */
 try{if(typeof ftF32ImpReport==='function'){const _r=ftF32ImpReport;ftF32ImpReport=function(R){const L=_r.apply(this,arguments);try{const X=R&&R.nbDp;if(X){
-  const ok=Object.entries(X.ok).map(([k,n])=>n>1?k+' ×'+n:k);if(ok.length)L.splice(1,0,'VST3 plug-ins loaded for 421Brain: '+ok.join(', ')+'.');
+  const ok=Object.entries(X.ok).map(([k,n])=>n>1?k+' ×'+n:k);if(ok.length)L.splice(1,0,'VST3 plug-ins loaded for 421Thalamus: '+ok.join(', ')+'.');
   if(X.noScan)L.push('VST3 plug-ins come in only after a VST3 scan on this computer (command VST3 plug-ins…, Scan again); scan, then open the file again.')}}catch(e){}return L};
   if(FT_HOOKS.dawproject&&FT_HOOKS.dawproject.importReport===_r)FT_HOOKS.dawproject.importReport=ftF32ImpReport}}catch(e){}
 /* end task NB dawproject */
@@ -47607,13 +47607,13 @@ function akMatch(name,L){const n=akNorm(name);if(!n)return null;const G=new Set(
 async function akNbDev(A){/* {uid} of the chosen output in 421Brain's list, or {} for the system default (or when no name matches) */
  const sink=UI.sink||'',name=akSinkName(sink);AK.last={sink,name,uid:null,match:''};if(!sink)return{};
  let d=null;try{d=await A.cmd('devices')}catch(e){}const L=((d&&d.devices)||[]).filter(x=>x&&x.uid&&(x.outChannels|0)>0);const hit=akMatch(name,L);
- if(hit){AK.last.uid=hit.uid;AK.last.match=hit.name;return{uid:hit.uid}}AK.last.miss=true;console.warn('421Brain: no device named like "'+name+'"; it plays through the system output');return{}}
+ if(hit){AK.last.uid=hit.uid;AK.last.match=hit.name;return{uid:hit.uid}}AK.last.miss=true;console.warn('421Thalamus: no device named like "'+name+'"; it plays through the system output');return{}}
 function akNbOut(){/* after an output change: the same device to 421Brain */
  if(!(typeof NBE==='object'&&NBE.on&&NBE.ready)||typeof nbApi!=='function')return;const A=nbApi();if(!A||!A.cmd)return;if(AK.busy){AK.again=true;return}
  AK.busy=true;const want=UI.sink||'',before=AK.sent;
  nbRun(async()=>{const a=await akNbDev(A),msg=Object.assign({rate:ctx?ctx.sampleRate:undefined},a);const o=await A.cmd('open',msg);AK.n++;AK.msgs.push(Object.assign({cmd:'open'},msg));if(AK.msgs.length>20)AK.msgs.shift();
-   if(o&&o.ok!==false){AK.sent=want;AK.failSink=null;if(AK.last&&AK.last.miss)akSay('421Brain did not find '+(AK.last.name||'this device')+' in its list, so it plays through the system output.',null)}
-   else{AK.failSink=want;akSay('421Brain could not open '+(akSinkName(want)||'this output')+(o&&o.error?' ('+o.error+')':'')+'.',before)}})
+   if(o&&o.ok!==false){AK.sent=want;AK.failSink=null;if(AK.last&&AK.last.miss)akSay('421Thalamus did not find '+(AK.last.name||'this device')+' in its list, so it plays through the system output.',null)}
+   else{AK.failSink=want;akSay('421Thalamus could not open '+(akSinkName(want)||'this output')+(o&&o.error?' ('+o.error+')':'')+'.',before)}})
  .finally(()=>{AK.busy=false;if(AK.again){AK.again=false;akNbOut()}})}
 function akSay(text,prev){/* one sentence in the Settings line (a notice when Settings is closed), and the device before as a button */
  const k=document.getElementById('st10Keep'),pn=prev===null||prev===undefined?null:(akSinkName(prev)||'System default');
@@ -47672,7 +47672,7 @@ function ufpN(){const N=ufpNat();if(!N)return null;const s=N.st;if(!s)return{on:
   devMs:r?(+s.deviceLatencyFrames||+s.latencyFrames||0)/r*1000:0,ringMs:r?(+s.ringLatencyFrames||0)/r*1000:0,playing:!!s.playing,nonFinite:s.protect?+s.protect.nonFinite||0:0,clipped:s.protect?+s.protect.clipped||0:0}}
 /* the heaviest tracks and devices of the last 10 s (the audio thread's times per processor from task LT H14) */
 function ufpCosts(){try{const h=window.UF_HOOKS.costs;if(typeof h==='function'){const r=h();if(r&&(r.tracks||r.devices))return{tracks:r.tracks||[],devices:r.devices||[],src:r.src||'hook'}}}catch(e){}
- const out={tracks:[],devices:[],src:ufpNat()?'web engine (421Brain does not report per track yet)':'web engine, audio thread'};
+ const out={tracks:[],devices:[],src:ufpNat()?'web engine (421Thalamus does not report per track yet)':'web engine, audio thread'};
  try{const t1=performance.now(),P=LTP.snd.filter(s=>s.at>=t1-10000);if(!P.length)return out;const span=Math.max(.5,(P[P.length-1].at-(P[0].at-500))/1000),ms={},nm={};
   for(const s of P)for(const id in s.t){ms[id]=(ms[id]||0)+s.t[id];nm[id]=s.n[id]}
   const M=ltpMapIds(),byT={},byD={};for(const id in ms){const n=M.get(+id)||('('+nm[id]+')');const tr=n.includes(' > ')?n.split(' > ')[0]:'(not tied to a track)';byT[tr]=(byT[tr]||0)+ms[id];byD[n]=(byD[n]||0)+ms[id]}
@@ -47690,7 +47690,7 @@ addEventListener('keydown',e=>{try{if(e.repeat)return;const tg=e.target,txt=tg&&
 function ufpWatch(){const w=ufpWeb(),n=ufpN(),now=performance.now(),cur={drop:w.drop,late:w.late,ur:w.ur,over:n&&!n.none?n.over:null,empty:n&&!n.none?n.empty:null,dropped:n&&!n.none?n.dropped:null},L=UFP.last;UFP.last=cur;
  UFP.hist.push([now,w.load,n&&!n.none?n.load:null]);while(UFP.hist.length>120)UFP.hist.shift();
  if(!L)return;const what=[];const d=(k,lab)=>{if(cur[k]!=null&&L[k]!=null&&cur[k]>L[k])what.push(lab+(cur[k]-L[k]>1?' ×'+(cur[k]-L[k]):''))};
- d('drop','web engine dropout');d('late','late note');d('ur','output underrun');d('over','421Brain overload');d('empty','421Brain ran empty');d('dropped','421Brain dropped sound');
+ d('drop','web engine dropout');d('late','late note');d('ur','output underrun');d('over','421Thalamus overload');d('empty','421Thalamus ran empty');d('dropped','421Thalamus dropped sound');
  if(!what.length)return;let pl=false;try{pl=!!play.on}catch(e){}
  const before=UFP.acts.filter(a=>a[0]>=now-6000).map(a=>((a[0]-now)/1000).toFixed(1)+' s '+a[1]);
  UFP.drops.push({at:Date.now(),what:what.join(', '),pl,load:w.load,nload:n&&!n.none?n.worstLoad:null,before:before.slice(-4)});while(UFP.drops.length>20)UFP.drops.shift()}
@@ -47698,13 +47698,13 @@ setInterval(()=>{try{ufpWatch()}catch(e){}},1000);
 /* the plain-text report: one setup line, the numbers, the 5 heaviest tracks and devices, the recent dropouts */
 function ufpReportText(){const w=ufpWeb(),n=ufpN(),sc=ufpScreen(),m=ufpMem(),c=ufpCosts(),D=window.audiolabDesktop,L=[];
  let dev='';try{const o=typeof adCur==='function'?adCur():null;if(o)dev=o.label}catch(e){}if(n&&!n.none)dev=n.dev;
- const eng=n?'421Brain '+(n.ver||'?')+' (native)':'web engine (Web Audio)';
+ const eng=n?'421Thalamus '+(n.ver||'?')+' (native)':'web engine (Web Audio)';
  const rate=n&&!n.none?n.rate:w.sr,buf=n&&!n.none?n.buf:w.buf;
  L.push('FORTUAN 4:2:1 PERFORMANCE REPORT · '+new Date().toLocaleString());
  L.push('Setup: Fortuan 4:2:1 '+VERSION+(D?' desktop':' browser')+' · '+eng+' · device '+(dev||'system default')+' · '+(rate?rate/1000+' kHz':'– kHz')+' · buffer '+(buf||'–')+' · '+ufpOs()+(UFP.si&&UFP.si.cpu?' · '+UFP.si.cpu+(UFP.si.cores?' ('+UFP.si.cores+' cores)':''):'')+(UFP.si&&UFP.si.model?' · '+UFP.si.model:''));
  let pl=false;try{pl=!!play.on}catch(e){}L.push('Song: '+S.tracks.length+' tracks · '+(pl?'playing':'stopped')+' · '+w.voices+' voices sounding');
- if(n){if(n.none)L.push('421Brain: on, no numbers yet');else{L.push('421Brain: load '+ufpF(n.load*100,0)+' % avg, worst block '+ufpF(n.worst/1000,2)+' ms of '+ufpF(n.blkMs,2)+' ms ('+ufpF(n.worstLoad*100,0)+' %) · overloads '+n.over+' · ran empty '+n.empty+' · dropped '+n.dropped+(n.nonFinite?' · bad samples caught '+n.nonFinite:''));
-  L.push('421Brain latency: device '+ufpF(n.devMs,1)+' ms + ring '+ufpF(n.ringMs,1)+' ms = '+ufpF(n.devMs+n.ringMs,1)+' ms · '+n.rate+' Hz, buffer '+n.buf+' ('+ufpF(n.blkMs,1)+' ms)'+(n.ex?' · exclusive':''))}}
+ if(n){if(n.none)L.push('421Thalamus: on, no numbers yet');else{L.push('421Thalamus: load '+ufpF(n.load*100,0)+' % avg, worst block '+ufpF(n.worst/1000,2)+' ms of '+ufpF(n.blkMs,2)+' ms ('+ufpF(n.worstLoad*100,0)+' %) · overloads '+n.over+' · ran empty '+n.empty+' · dropped '+n.dropped+(n.nonFinite?' · bad samples caught '+n.nonFinite:''));
+  L.push('421Thalamus latency: device '+ufpF(n.devMs,1)+' ms + ring '+ufpF(n.ringMs,1)+' ms = '+ufpF(n.devMs+n.ringMs,1)+' ms · '+n.rate+' Hz, buffer '+n.buf+' ('+ufpF(n.blkMs,1)+' ms)'+(n.ex?' · exclusive':''))}}
  L.push('Web engine: '+w.state+' · load '+(w.load==null?'not measured':ufpF(w.load*100,0)+' % avg, '+ufpF(w.pk*100,0)+' % peak, highest '+ufpF(w.pkMax*100,0)+' %')+' · worst block '+(w.worst==null?'–':ufpF(w.worst,2)+' of '+ufpF(w.blk,2)+' ms')+' · dropouts '+w.drop+' · late notes '+w.late+' · underruns '+(w.ur<0?'not reported':w.ur));
  L.push('Web latency: buffer '+ufpF(w.bl,1)+' ms + system and device '+ufpF(Math.max(0,w.ol-w.bl),1)+' ms = '+ufpF(Math.max(w.ol,w.bl),1)+' ms · look-ahead '+ufpF(w.la,0)+' ms · delay compensation '+(w.pdc==null?'off':ufpF(w.pdc,1)+' ms'));
  L.push('Screen: '+(sc.fps||'–')+' of '+(sc.hz||'?')+' fps · frame median '+ufpF(sc.med,1)+' ms, worst '+ufpF(sc.worst,0)+' ms (10 s) · scripts median '+ufpF(sc.js,1)+' ms · interface '+ufpF(sc.ui*100,0)+' %');
@@ -47712,7 +47712,7 @@ function ufpReportText(){const w=ufpWeb(),n=ufpN(),sc=ufpScreen(),m=ufpMem(),c=u
  L.push('Heaviest tracks ('+c.src+', % of real time):');if(!c.tracks.length)L.push('  none measured yet (play the song for a few seconds)');c.tracks.forEach((t,i)=>L.push('  '+(i+1)+'. '+ufpF(t[1],2)+' %  '+t[0]));
  L.push('Heaviest devices:');if(!c.devices.length)L.push('  none measured yet');c.devices.forEach((t,i)=>L.push('  '+(i+1)+'. '+ufpF(t[1],2)+' %  '+t[0]));
  L.push('Recent dropouts ('+UFP.drops.length+'):');if(!UFP.drops.length)L.push('  none since the app started');
- UFP.drops.slice(-8).forEach(x=>L.push('  '+new Date(x.at).toLocaleTimeString()+' '+x.what+' · '+(x.pl?'playing':'stopped')+' · load '+ufpF((x.load||0)*100,0)+' %'+(x.nload!=null?', 421Brain worst '+ufpF(x.nload*100,0)+' %':'')+(x.before.length?' · before: '+x.before.join('; '):' · nothing pressed in the 6 s before')));
+ UFP.drops.slice(-8).forEach(x=>L.push('  '+new Date(x.at).toLocaleTimeString()+' '+x.what+' · '+(x.pl?'playing':'stopped')+' · load '+ufpF((x.load||0)*100,0)+' %'+(x.nload!=null?', 421Thalamus worst '+ufpF(x.nload*100,0)+' %':'')+(x.before.length?' · before: '+x.before.join('; '):' · nothing pressed in the 6 s before')));
  return L.join('\n')}
 /* ---- the screen ---- */
 function ufpBuild(){let d=document.getElementById('ufPerf');if(d)return d;d=document.createElement('div');d.id='ufPerf';d.className='lg';d.setAttribute('role','dialog');d.setAttribute('aria-label','Performance');d.hidden=true;
@@ -47734,17 +47734,17 @@ function ufpBar(p){const v=p==null?0:Math.max(0,Math.min(1,p));return '<b class=
 function ufpSpark(k){const H=UFP.hist.slice(-60);if(H.length<2)return '';const w=180,h=28,pts=H.map((x,i)=>x[k]==null?null:[i/(H.length-1)*w,h-Math.min(1,x[k])*h]).filter(Boolean);if(pts.length<2)return '';
  return '<svg class="ufpsp" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')+'"/></svg>'}
 function ufpFill(){const d=UFP.el;if(!d||d.hidden)return;const w=ufpWeb(),n=ufpN(),sc=ufpScreen(),m=ufpMem(),c=ufpCosts();
- const E=d.querySelector('#ufpEng');const et=n?'421Brain'+(n.ver?' '+n.ver:'')+' plays':'web engine plays';if(E.textContent!==et)E.textContent=et;E.classList.toggle('nat',!!n);
+ const E=d.querySelector('#ufpEng');const et=n?'421Thalamus'+(n.ver?' '+n.ver:'')+' plays':'web engine plays';if(E.textContent!==et)E.textContent=et;E.classList.toggle('nat',!!n);
  const put=(id,h)=>{const s=d.querySelector(id);if(s&&s._h!==h){s._h=h;s.innerHTML=h}};
- let a='<h4>421Brain <small>native engine</small></h4>';
+ let a='<h4>421Thalamus <small>native engine</small></h4>';
  if(!n)a+='<p class="ufpm">Off: the web engine plays. Turn it on in Settings › Audio.</p><a href="#" data-ufgo="lat">Audio settings…</a>';
  else if(n.none)a+='<p class="ufpm">On, waiting for its first numbers (every 2 s).</p>';
  else a+=ufpBar(n.load)+'<div class="ufpk">'+ufpRow('Audio thread',ufpF(n.load*100,0)+' % avg')+ufpRow('Worst block',ufpF(n.worst/1000,2)+' ms · '+ufpF(n.worstLoad*100,0)+' %',n.worstLoad>.85?'bad':'','The slowest block since the engine started, against the time one block may take')
   +ufpRow('Overloads',n.over,n.over?'bad':'')+ufpRow('Ran empty',n.empty,n.empty?'bad':'','The ring between the page and the engine ran out of sound')+ufpRow('Dropped',n.dropped,n.dropped?'bad':'')
   +ufpRow('Device',esc(n.dev)+(n.ex?' · exclusive':''))+ufpRow('Rate · buffer',n.rate/1000+' kHz · '+n.buf+' ('+ufpF(n.blkMs,1)+' ms)')
-  +ufpRow('Latency',ufpF(n.devMs,1)+' + '+ufpF(n.ringMs,1)+' = <b>'+ufpF(n.devMs+n.ringMs,1)+' ms</b>','','The device part (buffer, device, safety) plus the ring between the page and 421Brain')+'</div>'+ufpSpark(2);
+  +ufpRow('Latency',ufpF(n.devMs,1)+' + '+ufpF(n.ringMs,1)+' = <b>'+ufpF(n.devMs+n.ringMs,1)+' ms</b>','','The device part (buffer, device, safety) plus the ring between the page and 421Thalamus')+'</div>'+ufpSpark(2);
  put('#ufpA',a);
- put('#ufpB','<h4>Web engine <small>'+esc(w.state)+(n?' · feeds 421Brain':'')+'</small></h4>'+ufpBar(w.load)+'<div class="ufpk">'
+ put('#ufpB','<h4>Web engine <small>'+esc(w.state)+(n?' · feeds 421Thalamus':'')+'</small></h4>'+ufpBar(w.load)+'<div class="ufpk">'
   +ufpRow('Audio thread',w.load==null?'not measured':ufpF(w.load*100,0)+' % avg · '+ufpF(w.pk*100,0)+' % peak')+ufpRow('Highest peak',ufpF(w.pkMax*100,0)+' %',w.pkMax>.9?'bad':'')
   +ufpRow('Worst block',w.worst==null?'–':ufpF(w.worst,2)+' of '+ufpF(w.blk,2)+' ms')+ufpRow('Dropouts',w.drop,w.drop?'bad':'')+ufpRow('Late notes',w.late,w.late?'bad':'')+ufpRow('Underruns',w.ur<0?'not reported':w.ur,w.ur>0?'bad':'')
   +ufpRow('Buffer',(w.buf||'–')+' samples · blocks '+w.rq)+ufpRow('Latency',ufpF(w.bl,1)+' + '+ufpF(Math.max(0,w.ol-w.bl),1)+' = <b>'+ufpF(Math.max(w.ol,w.bl),1)+' ms</b>','','The engine buffer plus what the system and the device add')
@@ -49212,7 +49212,7 @@ function ftF33NbSplit(sc,n,tid,off){const fx=n.fx||[],k=fx.findIndex(f=>f&&f.typ
   sc.nodes.push(F);ftF33NbSplit(sc,F,tid,off+k+1);return true}
 function ftF33NbScene(sc){if(!sc||!Array.isArray(sc.nodes))return;let any=false;for(const n of sc.nodes.slice()){if(!(n.fx||[]).some(f=>f&&f.type===FTR33.TYPE))continue;sc.inputs=sc.inputs||{};if(ftF33NbSplit(sc,n,String(n.id),0))any=true}
   if(any)try{mdShNbFx(sc)}catch(e){}}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{ftF33NbScene(r&&r.scene)}catch(e){console.error('AudioLab racks (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{ftF33NbScene(r&&r.scene)}catch(e){console.error('AudioLab racks (421Thalamus)',e)}return r}}
 /* v0.632 (task NP 1, lane V): fair compare (FT-X20) in 421Brain. The matched gain of a fair compare (FTXF, ftXfG) lived only in the web
    engine's volume node; the scene sent to 421Brain carried the plain fader, so with 421Brain playing the switched-off device was compared
    at the wrong level. Here the scene's fader node of that track (the track's node, or with a rack the last '<track>~rk<i>' node, which
@@ -49222,7 +49222,7 @@ function npXfScene(sc){if(!sc||!Array.isArray(sc.nodes)||typeof FTXF==='undefine
   for(const t of S.tracks){const g=ftXfG(t);if(!(g>0)||g===1)continue;const id=String(t.id);let best=null,bi=-1;
     for(const n of sc.nodes){if(!n)continue;if(n.id===id){if(bi<0)best=n;continue}const m=/^(.*)~rk(\d+)$/.exec(String(n.id));if(m&&m[1]===id&&+m[2]>bi){bi=+m[2];best=n}}
     if(best&&isFinite(+best.vol))best.vol=+best.vol*g}}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npXfScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 fair compare (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npXfScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 fair compare (421Thalamus)',e)}return r}}
 /* end of task NP 1 */
 /* v0.636 (task NP 2, lane V): Sampler zones and round robin (FT-F24) in 421Brain. The zones (I.zones, ftZnPick) played only in the web
    engine: 421Brain's Sampler got the plain sample. Here the instrument sent to 421Brain carries "npz": one entry per zone in the same
@@ -49240,7 +49240,7 @@ function npZnInst(I,bufs,r){if(!I||I.preset!=='sampler'||!Array.isArray(I.zones)
         if(bufs&&!NBE.sentKeys.has(key)&&!bufs.some(b=>b.key===key)){const ch=[];for(let i=0;i<Math.min(2,B.numberOfChannels);i++)ch.push(B.getChannelData(i));bufs.push({key,sr:B.sampleRate,ch})}}}
     o.npz.push(e)}
   return o}
-{const _ni=niSmpInst;niSmpInst=function(I,bufs){const r=_ni.apply(this,arguments);try{return npZnInst(I,bufs,r)}catch(e){console.error('Fortuan 4:2:1 sampler zones (421Brain)',e);return r}}}
+{const _ni=niSmpInst;niSmpInst=function(I,bufs){const r=_ni.apply(this,arguments);try{return npZnInst(I,bufs,r)}catch(e){console.error('Fortuan 4:2:1 sampler zones (421Thalamus)',e);return r}}}
 /* end of task NP 2 */
 /* v0.646 (task NP 5, lane V): stems (File > Export > Stems, one file per track) are rendered by 421Brain too. NB's export path
    (nbBounceOk) took only the whole mix; every stem went to the web engine. Now, while the native engine is on and the Export
@@ -49264,7 +49264,7 @@ try{const _rmc=renderMixChunked;renderMixChunked=async function(sr,b0,b1,tail,li
   const id=String(only),A=nbApi(),sv=S.tracks.some(t=>t.solo)?S.tracks.map(t=>[t,t.solo]):null,_api=nbApi;
   const P=new Proxy(A,{get(o,k){if(k==='bounce')return(scene,bufs,opt)=>{const c=npStemCut(scene,id);NPST.last={id,nodes:c.nodes.length};return o.bounce(c,npStemBufs(c.nodes,bufs),opt)};const v=o[k];return typeof v==='function'?v.bind(o):v}});
   try{if(sv)for(const[t]of sv)t.solo=String(t.id)===id;nbApi=()=>P;const b=await nbBounce(sr,b0,b1,tail,prog);NPST.n++;return b}
-  catch(e){if(e&&e.message==='cancelled')throw e;console.warn('Fortuan 4:2:1 native stem',e);toast(((e&&e.message)||'421Brain could not render the stem')+'; the web engine renders this stem instead.')}
+  catch(e){if(e&&e.message==='cancelled')throw e;console.warn('Fortuan 4:2:1 native stem',e);toast(((e&&e.message)||'421Thalamus could not render the stem')+'; the web engine renders this stem instead.')}
   finally{nbApi=_api;if(sv)for(const[t,v]of sv)t.solo=v}
   return _rmc.apply(this,arguments)}}catch(e){}
 /* end of task NP 5 */
@@ -49291,14 +49291,14 @@ async function npBxRender(x,b0,b1,tail,sr,prog){const A=nbApi();await NBE.q;cons
   const vst=sc.scene.nodes.some(n=>(n.inst&&n.inst.preset==='vst3')||(n.fx||[]).some(f=>f.type==='vst3')),rate=vst&&ctx?ctx.sampleRate:sr;
   const off=A.on(e=>{if(e&&e.ev==='bounce'&&prog)try{prog(Math.min(.99,+e.done||0))}catch(q){}});
   NBX.busy=true;let r;try{r=await A.bounce(sc.scene,sc.bufs,{from:b0,to:b1,tail:tail||0,rate,auto:'[]'})}finally{off();NBX.busy=false;NBE.last={on:false,pass:-1}}
-  if(!r||!r.ok)throw new Error('421Brain could not render it ('+((r&&r.error)||'no answer')+')');
+  if(!r||!r.ok)throw new Error('421Thalamus could not render it ('+((r&&r.error)||'no answer')+')');
   for(const b of sc.bufs)NBE.sentKeys.add(b.key);
   let buf=new AudioBuffer({numberOfChannels:2,length:Math.max(1,r.L.length),sampleRate:r.rate});buf.copyToChannel(r.L,0);buf.copyToChannel(r.R,1);
   if(r.rate!==sr){const oc=new OfflineAudioContext(2,Math.max(1,Math.round(r.L.length*sr/r.rate)),sr),s=oc.createBufferSource();s.buffer=buf;s.connect(oc.destination);s.start(0);buf=await oc.startRendering()}
   NPBX.n++;NPBX.last={id:String(x.id),nodes:sc.scene.nodes.length,fx:(sc.scene.nodes[0]&&sc.scene.nodes[0].fx||[]).length,rate:r.rate,frames:r.L.length};return buf}
 function npBxFit(buf,pre,len){const n=Math.max(1,len==null?buf.length+pre:len),o=new AudioBuffer({numberOfChannels:2,length:n,sampleRate:buf.sampleRate});
   for(let k=0;k<2;k++){const d=buf.getChannelData(Math.min(k,buf.numberOfChannels-1)),m=Math.max(0,Math.min(d.length,n-pre));if(m>0)o.copyToChannel(d.subarray(0,m),k,pre)}return o}
-const npBxWarn=e=>{console.warn('Fortuan 4:2:1 native bounce',e);toast(((e&&e.message)||'421Brain could not render it')+'; the web engine renders it instead.')};
+const npBxWarn=e=>{console.warn('Fortuan 4:2:1 native bounce',e);toast(((e&&e.message)||'421Thalamus could not render it')+'; the web engine renders it instead.')};
 try{const _br=bounceRender;bounceRender=async function(t,c,prog,rq,seed,tail0,tap){
   if(!npBxOn()||!t||!t.inst||!c||!c.notes)return _br.apply(this,arguments);
   const sr=44100,tail=tail0>0?tail0:3;
@@ -49415,7 +49415,7 @@ function npAlPlay(T,web){const{L,total}=ftF28Layout();if(!L.length)return false;
       if(tok!==NPAL.tok){await npAlRaw(A=>A.cmd('stop'));return}
       p.t0=ctx.currentTime-T;NPAL.n++;NPAL.err='';NPAL.last={songs:sc.nodes.length,T,bufs:bufs.length}}
     catch(e){if(tok!==NPAL.tok)return;NPAL.tok++;NPAL.err=String((e&&e.message)||e);if(FT28.pl===p)FT28.pl=null;npAlBack();
-      toast('421Brain could not play the album ('+NPAL.err+'); the web engine plays it instead.');try{web(T)}catch(x){}}});
+      toast('421Thalamus could not play the album ('+NPAL.err+'); the web engine plays it instead.');try{web(T)}catch(x){}}});
   return true}
 try{const _pl=ftF28Play;ftF28Play=function(T){if(!npAlOn())return _pl.apply(this,arguments);ftF28Stop();return npAlPlay(T,x=>_pl.call(this,x))}}catch(e){}
 try{const _st=ftF28Stop;ftF28Stop=function(){const p=FT28.pl;if(!p||!p.np)return _st.apply(this,arguments);
@@ -49459,7 +49459,7 @@ function npRkOutLanes(){const out=[],pa=S.pauto||{},M=65;
     const base=String(t.id)+'~rk'+i;
     if(!ch.length)lane(base+'c',1);else ch.forEach((q,j)=>{if(act[j])lane(base+'c'+j,ftF33Db(q.g??0))})})}
   return out}
-{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=npRkOutLanes();NPRK.lanes=X.length;if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 rack Output lane (421Brain)',e)}return L}}
+{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=npRkOutLanes();NPRK.lanes=X.length;if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 rack Output lane (421Thalamus)',e)}return L}}
 /* end of task NP 9 */
 /* v0.671 (task NP 13, lane V): the Sing Synth's microphone in 421Brain (alengine 0.57). With 421Brain on and an engine that answers
    'caps' with instIn, a Sing Synth track that is Listening goes in the engine's input monitoring list (mode In, Settings' input
@@ -49492,13 +49492,13 @@ function npViHeard(t){try{return!!(t&&typeof NBMO!=='undefined'&&NBMO.ids.has(St
 const NPRF={bounce:0,held:false};
 function npRfMute(){try{return!!(typeof NBE!=='undefined'&&NBE.on&&NBE.ready&&!NPRF.bounce&&typeof FTR!=='undefined'&&FTR&&FTR.mixG&&FTR.act>=0)}catch(e){return false}}
 function npRfScene(sc){if(!sc||!npRfMute())return sc;if(isFinite(+sc.master))sc.master=0;return sc}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npRfScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 reference A/B (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npRfScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 reference A/B (421Thalamus)',e)}return r}}
 {const _b=nbBounce;nbBounce=async function(){NPRF.bounce++;try{return await _b.apply(this,arguments)}finally{NPRF.bounce--}}}
 {const _x=npBxScene;npBxScene=function(){NPRF.bounce++;try{return _x.apply(this,arguments)}finally{NPRF.bounce--}}}
 {const _f=ftrFade;ftrFade=function(){const r=_f.apply(this,arguments);try{if(typeof NBE!=='undefined'&&NBE.on)nbKnobs()}catch(e){}return r}}
 {const _a=ftr2Analyser;ftr2Analyser=function(){const a=_a.apply(this,arguments);try{if(a&&outBus&&!a._npRf){a._npRf=1;NBMC.set(a,[outBus,0])}}catch(e){}return a}}
 try{const P=AnalyserNode.prototype,oF=P.getFloatTimeDomainData;P.getFloatTimeDomainData=function(a){
-  try{if(this._npRf&&npRfMute()&&nbMLive()){NPRF.held=true;return}}catch(e){}NPRF.held=false;return oF.apply(this,arguments)}}catch(e){console.warn('Fortuan 4:2:1 reference A/B (421Brain)',e)}
+  try{if(this._npRf&&npRfMute()&&nbMLive()){NPRF.held=true;return}}catch(e){}NPRF.held=false;return oF.apply(this,arguments)}}catch(e){console.warn('Fortuan 4:2:1 reference A/B (421Thalamus)',e)}
 /* end of task NP 15 */
 /* v0.691 (task NP 16, lane V): user devices (XT-EX4's 'xu_<id>' devices from .audiolabdevice files) play in 421Brain. Before, the
    engine left them out (they played dry). Now every user device in the scene (tracks, returns, groups, the master, rack chains)
@@ -49516,11 +49516,11 @@ function npXuFx(f){if(!f||typeof f.type!=='string'||f.type.slice(0,3)!=='xu_'||t
   return{type:'xu',id:f.id,p:{g:npXuG(d),v:npXuV(d,xtDvVals(d,f.p||{})),rs:NP_XU.rs[f.id]|0,xu:f.type}}}
 function npXuScene(sc){if(!sc)return sc;const m=L=>Array.isArray(L)?L.map(npXuFx):L;sc.masterFx=m(sc.masterFx);for(const n of sc.nodes||[])n.fx=m(n.fx);return sc}
 function npXuSig(sc){let s='';const a=L=>{for(const f of L||[])if(f&&f.type==='xu')s+='|'+f.p.xu+':'+f.p.g};a(sc&&sc.masterFx);for(const n of(sc&&sc.nodes)||[])a(n.fx);return s?'#xu'+s:''}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npXuScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 user devices (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npXuScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 user devices (421Thalamus)',e)}return r}}
 {const _sk=nbSkel;nbSkel=function(sc){const s=_sk.apply(this,arguments);try{return s+npXuSig(sc)}catch(e){return s}}}
 /* Reset safety also resets the engine's safety stage: the device's count goes up, the knob path sends it */
 function npXuRst(type){const A=typeof NACT!=='undefined'&&NACT[type];if(!A||!A.rst||A.rst._np)return;const o=A.rst;A.rst=function(f){if(f&&f.id!=null)NP_XU.rs[f.id]=(NP_XU.rs[f.id]|0)+1;try{if(typeof nbKnobs==='function')nbKnobs()}catch(e){}return o.apply(this,arguments)};A.rst._np=1}
-try{const _rg=xtuReg;xtuReg=function(){const t=_rg.apply(this,arguments);try{npXuRst(t)}catch(e){}return t};for(const t of Object.keys(XTU.dev))npXuRst(t)}catch(e){console.warn('Fortuan 4:2:1 user devices (421Brain)',e)}
+try{const _rg=xtuReg;xtuReg=function(){const t=_rg.apply(this,arguments);try{npXuRst(t)}catch(e){}return t};for(const t of Object.keys(XTU.dev))npXuRst(t)}catch(e){console.warn('Fortuan 4:2:1 user devices (421Thalamus)',e)}
 /* end of task NP 16 */
 /* v0.694 (task NP 13b, lane V): the Mouth Kit listens in 421Brain. With 421Brain on and an engine that answers 'caps' with vxk
    (alengine 0.61), Listen opens no microphone and no worklet in the page: the Mouth Kit's track goes in the engine's input
@@ -49535,7 +49535,7 @@ const NPVK={caps:null,busy:null,eng:null,off:null,sig:{},cur:null,mute:false,pl:
 function npVkId(t){const s=t&&t.id!=null?String(t.id):'';return s&&s.length<48&&!/["\\\u0000-\u001f]/.test(s)?s:''}
 function npVkApi(){if(!(typeof NBE!=='undefined'&&NBE.on&&NBE.ready))return null;let A=null;try{A=nbApi()}catch(e){}return A&&A.cmd?A:null}
 function npVkHook(A){if(NPVK.eng!==A){try{if(NPVK.off)NPVK.off()}catch(e){}NPVK.eng=A;NPVK.caps=null;NPVK.busy=null;NPVK.sig={};NPVK.off=null}
-  if(!NPVK.off&&A.on)NPVK.off=A.on(e=>{if(!e)return;if(e.ev==='vxk'){try{npVkIn(e)}catch(er){console.warn('Mouth Kit in 421Brain',er)}}
+  if(!NPVK.off&&A.on)NPVK.off=A.on(e=>{if(!e)return;if(e.ev==='vxk'){try{npVkIn(e)}catch(er){console.warn('Mouth Kit in 421Thalamus',er)}}
     else if(e.ev==='restarted'||e.ev==='rate'){NPVK.sig={};NPVK.caps=null}})}
 /* true when the engine runs the Mouth Kit's detector (asks 'caps' once per engine) */
 async function npVkReady(t){const A=npVkApi();if(!A||!npVkId(t)||!vxnOn(t))return false;npVkHook(A);
@@ -49567,12 +49567,12 @@ function npVkIn(e){const L=VXKT.live;if(!L||!L.np||npVkId(L.t)!==String(e.n))ret
   if(e.tl!=null){NPVK.mute=!!NPVK.pl.get(+e.tl);try{vxkFrame(L,{tl:+e.tl,r:+e.r})}finally{NPVK.mute=false}}}
 {const _c=vxkClass;vxkClass=function(){if(NPVK.cur)return{cls:NPVK.cur.cls,conf:NPVK.cur.conf};return _c.apply(this,arguments)}}
 {const _p=vxkPad;vxkPad=function(){if(NPVK.mute)return;return _p.apply(this,arguments)}}
-{const _l=vxkListen;vxkListen=async function(t){try{if(t&&vxkOK(t.inst)&&!(VXKT.live&&VXKT.live.t===t)&&await npVkReady(t))return npVkListen(t)}catch(e){console.warn('Mouth Kit in 421Brain',e)}
+{const _l=vxkListen;vxkListen=async function(t){try{if(t&&vxkOK(t.inst)&&!(VXKT.live&&VXKT.live.t===t)&&await npVkReady(t))return npVkListen(t)}catch(e){console.warn('Mouth Kit in 421Thalamus',e)}
   return _l.apply(this,arguments)}}
 {const _s=vxkStop;vxkStop=function(){const L=VXKT.live;const r=_s.apply(this,arguments);try{if(L&&L.np)setTimeout(()=>{try{nbMonSync(false)}catch(e){}},0)}catch(e){}return r}}
 {const _v=vxkSend;vxkSend=function(I){const r=_v.apply(this,arguments);try{const L=VXKT.live;if(L&&L.np&&L.t.inst===I)npVkSend(L.t)}catch(e){}return r}}
 {const _m=nbMonMode;nbMonMode=function(t){const r=_m.apply(this,arguments);try{if(r==='off'&&npVkHeard(t))return'in'}catch(e){}return r}}
-try{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(r&&I&&r.preset==='vxkit'&&typeof NBE!=='undefined'&&NBE.on){const t=S.tracks.find(x=>x.inst===I),id=npVkId(t);if(id)return Object.assign({},r,{npvk:id})}}catch(e){}return r}}catch(e){console.warn('Mouth Kit in 421Brain',e)}
+try{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(r&&I&&r.preset==='vxkit'&&typeof NBE!=='undefined'&&NBE.on){const t=S.tracks.find(x=>x.inst===I),id=npVkId(t);if(id)return Object.assign({},r,{npvk:id})}}catch(e){}return r}}catch(e){console.warn('Mouth Kit in 421Thalamus',e)}
 /* Forget, a pad choice, a new target track: the next level line sends the new examples */
 fxin.addEventListener('click',e=>{try{if(e.target.closest&&e.target.closest('[data-vkb]')&&VXKT.live&&VXKT.live.np){NPVK.ver++;setTimeout(()=>{try{if(VXKT.live&&VXKT.live.np)npVkSend(VXKT.live.t)}catch(er){}},0)}}catch(er){}});
 fxin.addEventListener('change',e=>{try{if(e.target.closest&&e.target.closest('select[data-vxkt]')&&VXKT.live&&VXKT.live.np)setTimeout(()=>{try{if(VXKT.live&&VXKT.live.np)npVkSend(VXKT.live.t,true)}catch(er){}},0)}catch(er){}});
@@ -49597,8 +49597,8 @@ function npLsSync(){const A=npLsApi();if(!A)return false;
   if(NPLS.caps===null){if(!NPLS.busy)NPLS.busy=Promise.resolve().then(()=>A.cmd('caps')).then(r=>{NPLS.caps=!!(r&&r.ok&&r.listen)}).catch(()=>{NPLS.caps=false}).finally(()=>{NPLS.busy=null;if(NPLS.caps)npLsSync()});return false}
   if(!NPLS.caps)return false;const w=npLsWant(),k=JSON.stringify(w);if(k===NPLS.sig)return true;NPLS.sig=k;NPLS.sent++;
   Promise.resolve().then(()=>A.cmd('listen',w)).then(r=>{if(!r||!r.ok)NPLS.sig=''}).catch(()=>{NPLS.sig=''});return true}
-{const _m=monSet;monSet=function(){const r=_m.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Brain)',e)}return r}}
-{const _f=ftrMode;ftrMode=function(){const r=_f.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Brain)',e)}return r}}
+{const _m=monSet;monSet=function(){const r=_m.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Thalamus)',e)}return r}}
+{const _f=ftrMode;ftrMode=function(){const r=_f.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Thalamus)',e)}return r}}
 setInterval(()=>{try{npLsSync()}catch(e){}},500);
 /* end of task NP 15b */
 /* v0.705 (task NP 18, lane V): the safety limiter's ceiling in 421Brain. In the web engine every sound passes the safety limiter
@@ -49610,7 +49610,7 @@ setInterval(()=>{try{npLsSync()}catch(e){}},500);
    (as in the web engine). An older engine ignores the field. The web engine is unchanged. Names npCl..., NPCL. */
 const NPCL={lo:-24,hi:0};
 function npClWant(){if(typeof UI==='undefined'||!UI||UI.bitPerfect||UI.limiter===false)return null;const c=Number(UI.ceil??-1);return isFinite(c)?Math.max(NPCL.lo,Math.min(NPCL.hi,c)):-1}
-{const _w=npLsWant;npLsWant=function(){const r=_w.apply(this,arguments);try{const c=npClWant();if(c!=null&&r)r.ceil=c}catch(e){console.warn('Fortuan 4:2:1 safety ceiling (421Brain)',e)}return r}}
+{const _w=npLsWant;npLsWant=function(){const r=_w.apply(this,arguments);try{const c=npClWant();if(c!=null&&r)r.ceil=c}catch(e){console.warn('Fortuan 4:2:1 safety ceiling (421Thalamus)',e)}return r}}
 /* end of task NP 18 */
 /* v0.719 (task NP 19, lane V): script devices (XT-EX6: a device file with a "script" in the small language) play in 421Brain.
    Before, npXuFx left them out (they played dry with 421Brain on). Now a script EFFECT goes to the engine as its device "xs"
@@ -49654,12 +49654,12 @@ function npXsGen(src){src=String(src);if(NP_XS.code.has(src))return NP_XS.code.g
     const I=gen('init'),B=gen('block'),Sx=gen('sample');
     if(K.some(x=>!isFinite(x)))throw new Error('const');
     out=JSON.stringify({nv:Math.max(1,nv),np:r.params.length,k:K,i:I,b:B,s:Sx})}}
-  catch(e){console.warn('Fortuan 4:2:1 script device (421Brain): not converted',e&&e.message||e);out=''}
+  catch(e){console.warn('Fortuan 4:2:1 script device (421Thalamus): not converted',e&&e.message||e);out=''}
   if(NP_XS.code.size>64)NP_XS.code.clear();NP_XS.code.set(src,out);return out}
 function npXsFx(f){if(!f||typeof f.type!=='string'||f.type.slice(0,3)!=='xu_'||typeof XTU==='undefined')return f;const d=XTU.dev[f.type];
   if(!d||typeof d.script!=='string'||d.kind==='instrument')return f;const c=npXsGen(d.script);if(!c)return f;const v=xtDvVals(d,f.p||{});
   return{type:'xs',id:f.id,p:{c,v:d.params.map(q=>Math.round(v[q.id]*1e9)/1e9),rs:NP_XU.rs[f.id]|0,xu:f.type}}}
-{const _x=npXuFx;npXuFx=function(f){const r=_x.apply(this,arguments);if(r!==f)return r;try{return npXsFx(f)}catch(e){console.warn('Fortuan 4:2:1 script device (421Brain)',e);return f}}}
+{const _x=npXuFx;npXuFx=function(f){const r=_x.apply(this,arguments);if(r!==f)return r;try{return npXsFx(f)}catch(e){console.warn('Fortuan 4:2:1 script device (421Thalamus)',e);return f}}}
 {const _g=npXuSig;npXuSig=function(sc){let s='';const a=L=>{for(const f of L||[])if(f&&f.type==='xs')s+='|'+f.p.xu+':'+xtScHash(f.p.c)};
   try{a(sc&&sc.masterFx);for(const n of(sc&&sc.nodes)||[])a(n.fx)}catch(e){}return _g.apply(this,arguments)+(s?'#xs'+s:'')}}
 /* end of task NP 19 */
@@ -49705,19 +49705,19 @@ function npXsiGen(src){src=String(src);if(NP_XSI.code.has(src))return NP_XSI.cod
     const I=gen('note'),B=gen('block'),Sx=gen('sample');
     if(K.some(x=>!isFinite(x)))throw new Error('const');
     out=JSON.stringify({nv:Math.max(1,nv),np:r.params.length,k:K,i:I,b:B,s:Sx,inst:1,mono:/\bout1\s*=/.test(secs.sample)?0:1,voices:r.voices,tail:r.tail,pn:r.params.map(p=>p.id)})}}
-  catch(e){console.warn('Fortuan 4:2:1 script instrument (421Brain): not converted',e&&e.message||e);out=''}
+  catch(e){console.warn('Fortuan 4:2:1 script instrument (421Thalamus): not converted',e&&e.message||e);out=''}
   if(NP_XSI.code.size>64)NP_XSI.code.clear();NP_XSI.code.set(src,out);return out}
 /* the engine's object for a script instrument (the same in the lite and the full scene), or I itself */
 function npXsiInst(I){if(!I||typeof xsiOK!=='function'||!xsiOK(I))return I;const r=xtScGet(I.xs);if(!r||!r.ok||!r.inst)return I;const c=npXsiGen(I.xs);if(!c)return I;
   const o={preset:'xsi',c,xi:I.preset,_rs:NP_XSI.rs.get(I)|0};if(I.byp)o.byp=true;xsiVec(I,r).forEach((v,j)=>{o['_k'+j]=Math.round(v*1e9)/1e9});return o}
-{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(I&&r&&typeof I.preset==='string'&&I.preset.startsWith('xi_')&&r.preset===I.preset)return npXsiInst(I)}catch(e){console.warn('Fortuan 4:2:1 script instrument (421Brain)',e)}return r}}
+{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(I&&r&&typeof I.preset==='string'&&I.preset.startsWith('xi_')&&r.preset===I.preset)return npXsiInst(I)}catch(e){console.warn('Fortuan 4:2:1 script instrument (421Thalamus)',e)}return r}}
 {const _r=xsiReset;xsiReset=function(I){try{if(I){NP_XSI.rs.set(I,(NP_XSI.rs.get(I)|0)+1);if(typeof nbKnobs==='function')nbKnobs()}}catch(e){}return _r.apply(this,arguments)}}
 /* end of task NP 20 */
 function ftF33NbPlan(t){const fl=(t.fx||[]).filter(f=>f&&f.on!==false&&f.type),tid=String(t.id);let node=tid,st=0;const at=[];
   fl.forEach((f,i)=>{if(f.type===FTR33.TYPE){at.push(null);node=tid+'~rk'+i;st=i+1}else at.push({n:node,i:i-st})});return{fin:node,at,any:node!==tid}}
 {const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const P=new Map();for(const t of S.tracks)if((t.fx||[]).some(f=>f&&f.type===FTR33.TYPE&&f.on!==false))P.set(String(t.id),ftF33NbPlan(t));if(!P.size)return L;
     return L.filter(o=>{if(!o)return false;const pl=P.get(o.k==='send'?o.from:o.n);if(!pl)return true;if(o.k==='vol'||o.k==='pan'){o.n=pl.fin;return true}if(o.k==='send'){o.from=pl.fin;return true}
-      if(o.k==='fx'){const m=pl.at[o.i];if(!m)return false;o.n=m.n;o.i=m.i;return true}return true})}catch(e){console.error('AudioLab racks (421Brain lanes)',e);return L}}}
+      if(o.k==='fx'){const m=pl.at[o.i];if(!m)return false;o.n=m.n;o.i=m.i;return true}return true})}catch(e){console.error('AudioLab racks (421Thalamus lanes)',e);return L}}}
 FT_HOOKS.racks={type:FTR33.TYPE,chains:f=>ftF33Chains(f&&f.p),active:f=>ftF33Act(f&&f.p),latency:(f,sr)=>ftF33Lat(f&&f.p,sr||48000),wrap:ftF33Wrap,addChain:(f,name)=>{pushUndo();const c=ftF33Chain(name||'Chain '+(ftF33Chains(f.p).length+1));ftF33Chains(f.p).push(c);ftF33Done(false);return c},
   addDevice:(t,f,type)=>ftF33AddDev(t,f,type),moveIn:ftF33MoveIn,moveOut:ftF33MoveOut,select:(f,id)=>{FTR33.sel.set(f.id,id);renderFx()},canHold:ftF33Ok,nbSplit:ftF33NbScene,nbPlan:ftF33NbPlan};
 {const st=document.createElement('style');st.textContent=`div.ftrk.ftrk{flex-direction:row!important;align-items:stretch!important}
@@ -49980,7 +49980,7 @@ function ftF33NbMacLanes(){const out=[],pa=S.pauto||{},M=65;
         const map=[];for(let x=0;x<M;x++){const mv=clamp((+ms.v(x/(M-1))||0)/100,0,1);let v=+s.v(clamp((+q.lo||0)+((+q.hi||0)-(+q.lo||0))*mv,0,1));if(!isFinite(v))v=0;map.push(Math.round(v*1e6)/1e6)}
         out.push({n:String(t.id)+'~rk'+i+'c'+j,k:'fx',i:di,key:q.k,map,pts})})}}})}
   return out}
-{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=ftF33NbMacLanes();if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 rack macros (421Brain lanes)',e)}return L}}
+{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=ftF33NbMacLanes();if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 rack macros (421Thalamus lanes)',e)}return L}}
 function ftF33MapSig(){let s='';for(const t of S.tracks)for(const f of t.fx||[])if(f&&f.type===FTR33.TYPE&&f.p&&Array.isArray(f.p.mm)&&f.p.mm.length)s+=f.id+JSON.stringify(f.p.mm)+';';return s}
 {const _as=nbAutoSync;nbAutoSync=function(force){try{if(NBE.on&&NBE.ready&&!NBA.busy){const g=ftF33MapSig();if(g!==FTR33B.sig){FTR33B.sig=g;force=true}}}catch(e){}return _as.call(this,force)}}
 FT_HOOKS.racks.macros={count:FTR33B.N,get:(f,m)=>+(f.p['m'+m]||0),set:(f,m,v)=>{if(!(m>=1&&m<=FTR33B.N))return;f.p['m'+m]=clamp(+v||0,0,100);changed(false)},name:(f,m)=>ftF33MacName(f.p,m),
@@ -50832,7 +50832,7 @@ function ftF37Map(){const M=new Map();const find=(x,d,seen)=>{const out=[];if(!x
  return M}
 /* the numbers: {src, tr:{trackId:percent}, fx:{deviceId:percent}, inst:{trackId:percent}, timed:Set of track ids with any timed node} */
 function ftF37Nat(){try{if(!(typeof NBE==='object'&&NBE.on&&NBE.st&&Array.isArray(NBE.st.costs)))return null;const s=NBE.st,r=+s.rate||0,b=+s.buffer||0,blk=r&&b?b/r*1e6:0;if(!blk)return null;
-  const o={src:'421Brain',tr:{},fx:{},inst:{},timed:new Set()};
+  const o={src:'421Thalamus',tr:{},fx:{},inst:{},timed:new Set()};
   for(const c of s.costs){const t=S.tracks.find(x=>x.id===c.track||String(x.id)===String(c.track)||x.name===c.track);if(!t)continue;const p=(+c.us||0)/blk*100;o.tr[t.id]=(o.tr[t.id]||0)+p;o.timed.add(t.id);
    const f=(t.fx||[]).find(x=>x.id===c.device||String(x.id)===String(c.device));if(f)o.fx[f.id]=(o.fx[f.id]||0)+p;else if(c.device==='instrument'||c.device==='i')o.inst[t.id]=(o.inst[t.id]||0)+p}
   return o}catch(e){return null}}
@@ -50855,14 +50855,14 @@ function ftF37Badge(host,cls,p,tip){const nm=cls==='nm'&&host.querySelector('.nm
   else{const x=host.querySelector(':scope>.x');host.insertBefore(b,x||null)}}
  const t=ftF37Txt(p);if(b.textContent!==t)b.textContent=t;const l=ftF37Lvl(p);b.classList.toggle('warm',l==='warm');b.classList.toggle('hot',l==='hot');if(b.title!==tip)b.title=tip;return b}
 function ftF37Clear(){for(const b of document.querySelectorAll('.ftcpu'))b.remove();for(const h of document.querySelectorAll('.ftcpuR'))h.classList.remove('ftcpuR')}
-function ftF37Paint(){if(!ftF37On()||document.hidden)return;ftF37Css();const o=ftF37Calc(3000);FT37.last=o;const src=o.src==='421Brain'?'421Brain':'the web engine';
- const nat=typeof NBE==='object'&&NBE.on&&o.src!=='421Brain'&&!o.timed.size;
- const why=nat?'421Brain does not report per-track costs yet':'nothing timed on this track (built-in browser nodes are not timed)';
+function ftF37Paint(){if(!ftF37On()||document.hidden)return;ftF37Css();const o=ftF37Calc(3000);FT37.last=o;const src=o.src==='421Thalamus'?'421Thalamus':'the web engine';
+ const nat=typeof NBE==='object'&&NBE.on&&o.src!=='421Thalamus'&&!o.timed.size;
+ const why=nat?'421Thalamus does not report per-track costs yet':'nothing timed on this track (built-in browser nodes are not timed)';
  for(const t of S.tracks){const p=o.timed.has(t.id)?(o.tr[t.id]||0):null,tip=p==null?'CPU: '+why:'CPU: '+ftF37Txt(p)+' of real time, measured by '+src+' over the last 3 s (instrument, devices and the track)';
   for(const h of document.querySelectorAll('#hdrin .hdr[data-id="'+t.id+'"]'))ftF37Badge(h,'nm',p,tip);
   for(const h of document.querySelectorAll('#mixWin .mx[data-id="'+t.id+'"]'))ftF37Badge(h,'abs',p,tip)}
  for(const d of document.querySelectorAll('#fxin .dev[data-d="fx"][data-id]')){const id=d.dataset.id,h=d.querySelector(':scope>.devh');if(!h)continue;
-  const p=o.fx[id]!=null?o.fx[id]:null;ftF37Badge(h,'in',p,p==null?'CPU: not measured (this device is made of built-in browser nodes, or '+(nat?'421Brain does not report per device yet':'it was not running')+')':'CPU of this device: '+ftF37Txt(p)+' of real time ('+src+', last 3 s)')}
+  const p=o.fx[id]!=null?o.fx[id]:null;ftF37Badge(h,'in',p,p==null?'CPU: not measured (this device is made of built-in browser nodes, or '+(nat?'421Thalamus does not report per device yet':'it was not running')+')':'CPU of this device: '+ftF37Txt(p)+' of real time ('+src+', last 3 s)')}
  try{const t=S.tracks.find(x=>x.id===selT);const d=t&&document.querySelector('#fxin .dev[data-d="inst"]');const h=d&&d.querySelector(':scope>.devh');
   if(h){const p=o.inst[t.id]!=null?o.inst[t.id]:null;ftF37Badge(h,'in',p,p==null?'CPU: the instrument is not timed':'CPU of the instrument: '+ftF37Txt(p)+' of real time ('+src+', last 3 s)')}}catch(e){}}
 function ftF37Set(on,quiet){UI.ftCpu=!!on;try{saveUI()}catch(e){}clearInterval(FT37.iv);FT37.iv=0;
@@ -50874,7 +50874,7 @@ function ftF37Toggle(){return ftF37Set(!ftF37On())}
 function ftF37Costs(){const o=ftF37Calc(10000);if(!o.timed.size)return null;const nm=id=>{const t=S.tracks.find(x=>x.id===id);return t?t.name:'?'};
  const tr=Object.keys(o.tr).map(k=>{const t=S.tracks.find(x=>String(x.id)===k);return[t?t.name:k,o.tr[k]]}).sort((a,b)=>b[1]-a[1]).slice(0,5);
  const dv=[];for(const t of S.tracks){if(o.inst[t.id]!=null)dv.push([t.name+' > instrument',o.inst[t.id]]);for(const f of t.fx||[])if(o.fx[f.id]!=null)dv.push([nm(t.id)+' > '+((FXDEF[f.type]&&FXDEF[f.type].name)||f.type),o.fx[f.id]])}
- dv.sort((a,b)=>b[1]-a[1]);return{tracks:tr,devices:dv.slice(0,5),src:o.src==='421Brain'?'421Brain, per track':'web engine, per track (task FT-F37)'}}
+ dv.sort((a,b)=>b[1]-a[1]);return{tracks:tr,devices:dv.slice(0,5),src:o.src==='421Thalamus'?'421Thalamus, per track':'web engine, per track (task FT-F37)'}}
 try{const prev=window.UF_HOOKS.costs;window.UF_HOOKS.costs=function(){const r=ftF37Costs();if(r)return r;return typeof prev==='function'?prev.apply(this,arguments):null}}catch(e){}
 /* a button in the Performance screen's title strip */
 {const _b=ufpBuild;ufpBuild=function(){const had=!!document.getElementById('ufPerf'),d=_b.apply(this,arguments);try{if(!had&&d&&!d.querySelector('[data-a="ftcpu"]')){const s=d.querySelector('#ufpSet');const b=document.createElement('button');b.type='button';b.dataset.a='ftcpu';
@@ -51393,7 +51393,7 @@ function ftF27bNb(L){if(!S.vca||!S.vca.length||!Array.isArray(L))return L;const 
     if(i<0)L.push({n:nd,k:'vol',map:map(n=>{if(v.mute)return 0;const db=nDb(n);return db<=-60?0:fv*Math.pow(10,db/20)}),pts:flat(P)});
     else{L[i].pts=flat(ftF27bBaked(t,v));L[i].map=map(SPEC_VOL.v)}}
   return L}
-{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{return ftF27bNb(L)}catch(e){console.error('Fortuan 4:2:1 VCA automation (421Brain)',e);return L}}}
+{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{return ftF27bNb(L)}catch(e){console.error('Fortuan 4:2:1 VCA automation (421Thalamus)',e);return L}}}
 {const _as=nbAutoSync;nbAutoSync=function(force){try{if(S.vca&&S.vca.length||FT27B.nk){const k=JSON.stringify(S.vca||[])+S.tracks.map(t=>t.vca||'').join(',')+'|'+S.tracks.map(t=>t.vol).join(',');if(k!==FT27B.nk){FT27B.nk=k;force=true}}}catch(e){}return _as.call(this,force)}}
 /* the grey line on a member's volume lane: what it really plays at */
 function ftF27bGrey(g,w,top,vy,LI){const m=/^t:(.+):vol$/.exec(LI.id||'');if(!m)return;const t=S.tracks.find(q=>String(q.id)===m[1]);if(!t||!t.vca)return;const v=ftF27Get(t.vca);if(!v)return;
@@ -51584,7 +51584,7 @@ function ftF23nInst(I,bufs,r){if(!r||!I)return r;
   const o=Object.assign({},r);delete o.slices;delete o.zones;o.npz=[];
   for(let p=0;p<128;p++){const i=((p-ftSlNote0)%n+n)%n;if(keys[i])o.npz.push({f:keys[i],lo:p,hi:p,root:p,vlo:1,vhi:127})}
   Object.assign(o,{mode:'oneshot',loop:false,rev:false,start:0,end:1});return o}
-{const _ni=niSmpInst;niSmpInst=function(I,bufs){const r=_ni.apply(this,arguments);try{return ftF23nInst(I,bufs,r)}catch(e){console.error('Fortuan 4:2:1 slices (421Brain)',e);return r}}}
+{const _ni=niSmpInst;niSmpInst=function(I,bufs){const r=_ni.apply(this,arguments);try{return ftF23nInst(I,bufs,r)}catch(e){console.error('Fortuan 4:2:1 slices (421Thalamus)',e);return r}}}
 if(FT_HOOKS.slicer)FT_HOOKS.slicer.nb=ftF23nInst;
 /* v0.700 (task FT-F32e, lane I2): VCA faders in DAWproject export and import (F32a left them out). DAWproject 1.0 has a 'vca' channel role
    but no way to say which channels a VCA moves, so other apps get each member's real level: the VCA's level and mute are folded into

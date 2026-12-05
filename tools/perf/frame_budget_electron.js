@@ -57,7 +57,7 @@ async function measure(size) {
   const sz = opt('size', 'both'), list = sz === 'both' ? ['4k', 'gate'] : [sz], R = { tool: 'tools/perf/frame_budget_electron.js', when: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC', secs, sizes: {} };
   for (const k of list) { const o = await measure(k); R.sizes[k] = o; R.version = o.setup && o.setup.version;
     for (const ph of ['playing', 'idle']) { const p = o[ph] || {}; if (p.error) { console.log(k + ' ' + ph + ': ' + p.error); continue; }
-      console.log('== ' + k + ' ' + ph.toUpperCase() + ' (Electron' + (o.setup.brain ? ', 421Brain plays' : ', web engine') + '): ' + p.fps + ' fps · page work ' + p.pageWork + ' ms a frame (scripts ' + p.scripts.avg + ' + style/layout/paint ' + p.stylePaint.avg + ') = ' + p.pageWorkPerSec + ' ms a second');
+      console.log('== ' + k + ' ' + ph.toUpperCase() + ' (Electron' + (o.setup.brain ? ', 421Thalamus plays' : ', web engine') + '): ' + p.fps + ' fps · page work ' + p.pageWork + ' ms a frame (scripts ' + p.scripts.avg + ' + style/layout/paint ' + p.stylePaint.avg + ') = ' + p.pageWorkPerSec + ' ms a second');
       console.log('   areas: ' + Object.entries(p.areas).sort((a, b) => b[1] - a[1]).map(([n, v]) => n + ' ' + v).join(' · '));
       console.log('   other: ' + Object.entries(p.other || {}).slice(0, 8).map(([n, v]) => n + ' ' + v).join(' · '));
       console.log('   page: ' + p.elements + ' elements · ' + p.canvases + ' canvases · web engine ' + JSON.stringify(p.webEngine) + (p.processes ? ' · processes ' + p.processes.map((x) => x.type + ' ' + x.cpu + '%').join(' ') : '')); }

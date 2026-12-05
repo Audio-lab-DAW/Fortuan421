@@ -20,3 +20,4 @@ Numbers (dark mixer in all eight themes, `--lfsel3` is the selection colour): fa
 Anchors: CSS block starts "task IN H11" near the other `#mixWin .mx.sel` rules; `lfPrev` (class on the left neighbour) is set in the drawMixer wrapper of lane A's live fix. Script: tools/design-lab/in/h11.py (already applied; do not re-run).
 
 - task RN (5 Dec): the product is "Fortuan 4:2:1 Alpha" (one app, 421Brain always on; bundle id com.fortuan.421, productName/files "Fortuan 4-2-1 Alpha", settings '<appData>/Fortuan 4-2-1 Alpha'); the repo will be Audio-lab-DAW/Fortuan421 (fetch with the new name first, see CLAUDE.md). Old Native Test / AudioLab Pro names are superseded.
+- The engine's shown name is 421Thalamus (the user, 5 Dec 2026, 21:44; earlier 421Brain): scheduled-task prompts that say 421Brain mean the same engine; new visible text says 421Thalamus; code names stay.

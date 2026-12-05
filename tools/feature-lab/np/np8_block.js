@@ -37,7 +37,7 @@ function npAlPlay(T,web){const{L,total}=ftF28Layout();if(!L.length)return false;
       if(tok!==NPAL.tok){await npAlRaw(A=>A.cmd('stop'));return}
       p.t0=ctx.currentTime-T;NPAL.n++;NPAL.err='';NPAL.last={songs:sc.nodes.length,T,bufs:bufs.length}}
     catch(e){if(tok!==NPAL.tok)return;NPAL.tok++;NPAL.err=String((e&&e.message)||e);if(FT28.pl===p)FT28.pl=null;npAlBack();
-      toast('421Brain could not play the album ('+NPAL.err+'); the web engine plays it instead.');try{web(T)}catch(x){}}});
+      toast('421Thalamus could not play the album ('+NPAL.err+'); the web engine plays it instead.');try{web(T)}catch(x){}}});
   return true}
 try{const _pl=ftF28Play;ftF28Play=function(T){if(!npAlOn())return _pl.apply(this,arguments);ftF28Stop();return npAlPlay(T,x=>_pl.call(this,x))}}catch(e){}
 try{const _st=ftF28Stop;ftF28Stop=function(){const p=FT28.pl;if(!p||!p.np)return _st.apply(this,arguments);

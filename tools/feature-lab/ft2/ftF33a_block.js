@@ -97,12 +97,12 @@ function ftF33NbSplit(sc,n,tid,off){const fx=n.fx||[],k=fx.findIndex(f=>f&&f.typ
   sc.nodes.push(F);ftF33NbSplit(sc,F,tid,off+k+1);return true}
 function ftF33NbScene(sc){if(!sc||!Array.isArray(sc.nodes))return;let any=false;for(const n of sc.nodes.slice()){if(!(n.fx||[]).some(f=>f&&f.type===FTR33.TYPE))continue;sc.inputs=sc.inputs||{};if(ftF33NbSplit(sc,n,String(n.id),0))any=true}
   if(any)try{mdShNbFx(sc)}catch(e){}}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{ftF33NbScene(r&&r.scene)}catch(e){console.error('AudioLab racks (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{ftF33NbScene(r&&r.scene)}catch(e){console.error('AudioLab racks (421Thalamus)',e)}return r}}
 function ftF33NbPlan(t){const fl=(t.fx||[]).filter(f=>f&&f.on!==false&&f.type),tid=String(t.id);let node=tid,st=0;const at=[];
   fl.forEach((f,i)=>{if(f.type===FTR33.TYPE){at.push(null);node=tid+'~rk'+i;st=i+1}else at.push({n:node,i:i-st})});return{fin:node,at,any:node!==tid}}
 {const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const P=new Map();for(const t of S.tracks)if((t.fx||[]).some(f=>f&&f.type===FTR33.TYPE&&f.on!==false))P.set(String(t.id),ftF33NbPlan(t));if(!P.size)return L;
     return L.filter(o=>{if(!o)return false;const pl=P.get(o.k==='send'?o.from:o.n);if(!pl)return true;if(o.k==='vol'||o.k==='pan'){o.n=pl.fin;return true}if(o.k==='send'){o.from=pl.fin;return true}
-      if(o.k==='fx'){const m=pl.at[o.i];if(!m)return false;o.n=m.n;o.i=m.i;return true}return true})}catch(e){console.error('AudioLab racks (421Brain lanes)',e);return L}}}
+      if(o.k==='fx'){const m=pl.at[o.i];if(!m)return false;o.n=m.n;o.i=m.i;return true}return true})}catch(e){console.error('AudioLab racks (421Thalamus lanes)',e);return L}}}
 FT_HOOKS.racks={type:FTR33.TYPE,chains:f=>ftF33Chains(f&&f.p),active:f=>ftF33Act(f&&f.p),latency:(f,sr)=>ftF33Lat(f&&f.p,sr||48000),wrap:ftF33Wrap,addChain:(f,name)=>{pushUndo();const c=ftF33Chain(name||'Chain '+(ftF33Chains(f.p).length+1));ftF33Chains(f.p).push(c);ftF33Done(false);return c},
   addDevice:(t,f,type)=>ftF33AddDev(t,f,type),moveIn:ftF33MoveIn,moveOut:ftF33MoveOut,select:(f,id)=>{FTR33.sel.set(f.id,id);renderFx()},canHold:ftF33Ok,nbSplit:ftF33NbScene,nbPlan:ftF33NbPlan};
 {const st=document.createElement('style');st.textContent=`.ftrk.ftrk{flex-direction:row!important;align-items:stretch!important}

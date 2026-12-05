@@ -12,12 +12,12 @@ run() { NU_T="$T" NU_OUT="$T/out-$1.json" MODE=$1 AL_NU_SELF="$A" AL_NU_DIR="$T/
   timeout 120 xvfb-run -a "$ELECTRON" --no-sandbox "$D/nu_window_rig.js" > "$T/log-$1.txt" 2>&1; }
 run page
 ok 'page: label says PAGE UPDATE' "grep -q 'PAGE UPDATE: only the page changes' '$T/out-page.json'"
-ok 'page: three lines Page / Engine / App shell' "grep -q 'Page (index.html)' '$T/out-page.json' && grep -q 'Engine (421Brain) 0.21, protocol 1' '$T/out-page.json' && grep -q 'App shell' '$T/out-page.json'"
+ok 'page: three lines Page / Engine / App shell' "grep -q 'Page (index.html)' '$T/out-page.json' && grep -q 'Engine (421Thalamus) 0.21, protocol 1' '$T/out-page.json' && grep -q 'App shell' '$T/out-page.json'"
 ok 'page: no full update button' "! grep -q 'Full update' '$T/out-page.json'"
-ok 'page: About shows the three versions' "grep -q '\"about\": \"Page .*Engine 421Brain 0.21.*App shell' '$T/out-page.json'"
+ok 'page: About shows the three versions' "grep -q '\"about\": \"Page .*Engine 421Thalamus 0.21.*App shell' '$T/out-page.json'"
 ok 'page: the window says Fortuan Pro Native Test (H31 b)' "grep -q '\"head\": \"Updates: Fortuan Pro Native Test ' '$T/out-page.json'"
 run full
-ok 'full: label says FULL UPDATE with engine 0.22' "grep -q 'FULL UPDATE: new 421Brain engine 0.22' '$T/out-full.json'"
+ok 'full: label says FULL UPDATE with engine 0.22' "grep -q 'FULL UPDATE: new 421Thalamus engine 0.22' '$T/out-full.json'"
 ok 'full: buttons Later / Full update (restarts)' "grep -q 'Full update (restarts)' '$T/out-full.json'"
 ok 'full: after the click: Ready, the app quits' "grep -q 'Ready. The app now quits' '$T/out-full.json'"
 for i in $(seq 1 40); do [ -f "$T/work-full/swap.log" ] && break; sleep 0.5; done

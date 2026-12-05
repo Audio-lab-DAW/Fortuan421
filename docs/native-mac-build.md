@@ -286,6 +286,8 @@ The user's choices A to C of 'Native only' are made: the native app (421Brain al
 
 ## Renaming the engine (task NB 421Brain, 3 December 2026)
 
+The engine's shown name is 421Thalamus (the user, 5 Dec 2026, 21:44; earlier 421Brain): scheduled-task prompts that say 421Brain mean the same engine; new visible text says 421Thalamus; code names stay. (task TH: index.html, desktop/ menus and update window, the engine's one shown error text, the native app's release notes; tools/feature-lab/th/th_edit.js.)
+
 The user (3 Dec, 05:01 Brussels): "The engine right now is called alengine and I'd like to change it to 421Brain". Step 1 (done, v0.541): every name the user can see says 421Brain (About and the update window, Settings > Audio lines, device panels, messages, the performance report, the View menu item "Play Through 421Brain", release notes). Step 2 (not done; the user decides): the names below stay `alengine`. A code name cannot start with a digit, so it would be `brain421`.
 
 | Place | Now | What renaming it would break |

@@ -2059,7 +2059,7 @@ static std::string openDevice(const Msg& m) {
     if (strict && !want) {
         E.strictRefusals++; stopRamp(); closeDeviceLocked(true); E.dev = 0;
         const std::string nm = m.str("name").empty() ? m.str("uid") : m.str("name");
-        return "\"ok\":false,\"error\":" + jstr(m.has("uid") && !m.str("uid").empty() ? "the chosen output \u201c" + nm + "\u201d is not connected or is switched off, so 421Brain plays nowhere until it is back or another output is chosen" : "this computer has no output device") + "," + statusJson();
+        return "\"ok\":false,\"error\":" + jstr(m.has("uid") && !m.str("uid").empty() ? "the chosen output \u201c" + nm + "\u201d is not connected or is switched off, so 421Thalamus plays nowhere until it is back or another output is chosen" : "this computer has no output device") + "," + statusJson();
     }
     if (!want) return "\"ok\":false,\"error\":\"no such device\"";
     std::string notes, err;

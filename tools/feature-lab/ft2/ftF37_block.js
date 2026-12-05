@@ -22,7 +22,7 @@ function ftF37Map(){const M=new Map();const find=(x,d,seen)=>{const out=[];if(!x
  return M}
 /* the numbers: {src, tr:{trackId:percent}, fx:{deviceId:percent}, inst:{trackId:percent}, timed:Set of track ids with any timed node} */
 function ftF37Nat(){try{if(!(typeof NBE==='object'&&NBE.on&&NBE.st&&Array.isArray(NBE.st.costs)))return null;const s=NBE.st,r=+s.rate||0,b=+s.buffer||0,blk=r&&b?b/r*1e6:0;if(!blk)return null;
-  const o={src:'421Brain',tr:{},fx:{},inst:{},timed:new Set()};
+  const o={src:'421Thalamus',tr:{},fx:{},inst:{},timed:new Set()};
   for(const c of s.costs){const t=S.tracks.find(x=>x.id===c.track||String(x.id)===String(c.track)||x.name===c.track);if(!t)continue;const p=(+c.us||0)/blk*100;o.tr[t.id]=(o.tr[t.id]||0)+p;o.timed.add(t.id);
    const f=(t.fx||[]).find(x=>x.id===c.device||String(x.id)===String(c.device));if(f)o.fx[f.id]=(o.fx[f.id]||0)+p;else if(c.device==='instrument'||c.device==='i')o.inst[t.id]=(o.inst[t.id]||0)+p}
   return o}catch(e){return null}}
@@ -45,14 +45,14 @@ function ftF37Badge(host,cls,p,tip){const nm=cls==='nm'&&host.querySelector('.nm
   else{const x=host.querySelector(':scope>.x');host.insertBefore(b,x||null)}}
  const t=ftF37Txt(p);if(b.textContent!==t)b.textContent=t;const l=ftF37Lvl(p);b.classList.toggle('warm',l==='warm');b.classList.toggle('hot',l==='hot');if(b.title!==tip)b.title=tip;return b}
 function ftF37Clear(){for(const b of document.querySelectorAll('.ftcpu'))b.remove();for(const h of document.querySelectorAll('.ftcpuR'))h.classList.remove('ftcpuR')}
-function ftF37Paint(){if(!ftF37On()||document.hidden)return;ftF37Css();const o=ftF37Calc(3000);FT37.last=o;const src=o.src==='421Brain'?'421Brain':'the web engine';
- const nat=typeof NBE==='object'&&NBE.on&&o.src!=='421Brain'&&!o.timed.size;
- const why=nat?'421Brain does not report per-track costs yet':'nothing timed on this track (built-in browser nodes are not timed)';
+function ftF37Paint(){if(!ftF37On()||document.hidden)return;ftF37Css();const o=ftF37Calc(3000);FT37.last=o;const src=o.src==='421Thalamus'?'421Thalamus':'the web engine';
+ const nat=typeof NBE==='object'&&NBE.on&&o.src!=='421Thalamus'&&!o.timed.size;
+ const why=nat?'421Thalamus does not report per-track costs yet':'nothing timed on this track (built-in browser nodes are not timed)';
  for(const t of S.tracks){const p=o.timed.has(t.id)?(o.tr[t.id]||0):null,tip=p==null?'CPU: '+why:'CPU: '+ftF37Txt(p)+' of real time, measured by '+src+' over the last 3 s (instrument, devices and the track)';
   for(const h of document.querySelectorAll('#hdrin .hdr[data-id="'+t.id+'"]'))ftF37Badge(h,'nm',p,tip);
   for(const h of document.querySelectorAll('#mixWin .mx[data-id="'+t.id+'"]'))ftF37Badge(h,'abs',p,tip)}
  for(const d of document.querySelectorAll('#fxin .dev[data-d="fx"][data-id]')){const id=d.dataset.id,h=d.querySelector(':scope>.devh');if(!h)continue;
-  const p=o.fx[id]!=null?o.fx[id]:null;ftF37Badge(h,'in',p,p==null?'CPU: not measured (this device is made of built-in browser nodes, or '+(nat?'421Brain does not report per device yet':'it was not running')+')':'CPU of this device: '+ftF37Txt(p)+' of real time ('+src+', last 3 s)')}
+  const p=o.fx[id]!=null?o.fx[id]:null;ftF37Badge(h,'in',p,p==null?'CPU: not measured (this device is made of built-in browser nodes, or '+(nat?'421Thalamus does not report per device yet':'it was not running')+')':'CPU of this device: '+ftF37Txt(p)+' of real time ('+src+', last 3 s)')}
  try{const t=S.tracks.find(x=>x.id===selT);const d=t&&document.querySelector('#fxin .dev[data-d="inst"]');const h=d&&d.querySelector(':scope>.devh');
   if(h){const p=o.inst[t.id]!=null?o.inst[t.id]:null;ftF37Badge(h,'in',p,p==null?'CPU: the instrument is not timed':'CPU of the instrument: '+ftF37Txt(p)+' of real time ('+src+', last 3 s)')}}catch(e){}}
 function ftF37Set(on,quiet){UI.ftCpu=!!on;try{saveUI()}catch(e){}clearInterval(FT37.iv);FT37.iv=0;
@@ -64,7 +64,7 @@ function ftF37Toggle(){return ftF37Set(!ftF37On())}
 function ftF37Costs(){const o=ftF37Calc(10000);if(!o.timed.size)return null;const nm=id=>{const t=S.tracks.find(x=>x.id===id);return t?t.name:'?'};
  const tr=Object.keys(o.tr).map(k=>{const t=S.tracks.find(x=>String(x.id)===k);return[t?t.name:k,o.tr[k]]}).sort((a,b)=>b[1]-a[1]).slice(0,5);
  const dv=[];for(const t of S.tracks){if(o.inst[t.id]!=null)dv.push([t.name+' > instrument',o.inst[t.id]]);for(const f of t.fx||[])if(o.fx[f.id]!=null)dv.push([nm(t.id)+' > '+((FXDEF[f.type]&&FXDEF[f.type].name)||f.type),o.fx[f.id]])}
- dv.sort((a,b)=>b[1]-a[1]);return{tracks:tr,devices:dv.slice(0,5),src:o.src==='421Brain'?'421Brain, per track':'web engine, per track (task FT-F37)'}}
+ dv.sort((a,b)=>b[1]-a[1]);return{tracks:tr,devices:dv.slice(0,5),src:o.src==='421Thalamus'?'421Thalamus, per track':'web engine, per track (task FT-F37)'}}
 try{const prev=window.UF_HOOKS.costs;window.UF_HOOKS.costs=function(){const r=ftF37Costs();if(r)return r;return typeof prev==='function'?prev.apply(this,arguments):null}}catch(e){}
 /* a button in the Performance screen's title strip */
 {const _b=ufpBuild;ufpBuild=function(){const had=!!document.getElementById('ufPerf'),d=_b.apply(this,arguments);try{if(!had&&d&&!d.querySelector('[data-a="ftcpu"]')){const s=d.querySelector('#ufpSet');const b=document.createElement('button');b.type='button';b.dataset.a='ftcpu';

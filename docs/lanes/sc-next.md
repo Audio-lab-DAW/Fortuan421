@@ -11,3 +11,4 @@ Rules: faint/normal per SCI_DEF; motion only on empty and waiting states; still 
 Anchors: `SCI` block (before askChoice), `SCI_HOOKS`, `sciAboutPick`, `scDevField` (wraps renderFx/devHide), `scLane` in drawArr, `scClip` in drawClip. Edit scripts tools/design-lab/sc/. Lint needs `npm install --prefix tools/release-gate/.deps acorn@8.14.0`; Electron smoke cannot install in the cloud box.
 
 - task RN (5 Dec): the product is "Fortuan 4:2:1 Alpha" (one app, 421Brain always on; bundle id com.fortuan.421, productName/files "Fortuan 4-2-1 Alpha", settings '<appData>/Fortuan 4-2-1 Alpha'); the repo will be Audio-lab-DAW/Fortuan421 (fetch with the new name first, see CLAUDE.md). Old Native Test / AudioLab Pro names are superseded.
+- The engine's shown name is 421Thalamus (the user, 5 Dec 2026, 21:44; earlier 421Brain): scheduled-task prompts that say 421Brain mean the same engine; new visible text says 421Thalamus; code names stay.

@@ -76,7 +76,7 @@ def table(name, o):
     st = o['setup']; L = []
     L.append('== %s: Fortuan 4:2:1 %s, %s, window %sx%s css px, pixel ratio %s, zoom %s, %.1f million pixels' % (name, st['version'], st['label'], st['win'][0], st['win'][1], st['dpr'], st['zoom'], st['drawnMP']))
     L.append('   song %d tracks, %d clips, %d notes · %.0f bars across, follow %s · mixer %s · devices %s (%d shown) · %s' % (st['tracks'], st['clips'], st['notes'], st['barsAcross'], st['follow'], 'open' if st['mixer'] else 'closed', 'open' if st['devices'] else 'closed', st['devicesShown'], st['settings']))
-    L.append('   graphics: %s · bench %.1f ms · 421Brain %s' % (st['gpu'][:70], st['bench'], 'plays' if st['brain'] else 'off (web engine)'))
+    L.append('   graphics: %s · bench %.1f ms · 421Thalamus %s' % (st['gpu'][:70], st['bench'], 'plays' if st['brain'] else 'off (web engine)'))
     for ph in ('playing', 'idle'):
         p = o.get(ph) or {}
         if p.get('error'): L.append('   %s: %s' % (ph, p['error'])); continue
@@ -108,7 +108,7 @@ def check(res, strict=False):
             if p['pageWork'] > bud.get('pageWork', 1e9): warns.append('%s %s: page work %.2f ms a frame is over the budget %.2f ms' % (name, ph, p['pageWork'], bud['pageWork']))
             for k, lim in (bud.get('areas') or {}).items():
                 if p['areas'].get(k, 0) > lim: warns.append('%s %s: %s %.2f ms a frame is over its budget %.2f ms' % (name, ph, k, p['areas'][k], lim))
-            if ph == 'playing' and p.get('webEngine', {}).get('processors') and o['setup'].get('brain'): warns.append('%s: %d web worklet processors live while 421Brain plays' % (name, p['webEngine']['processors']))
+            if ph == 'playing' and p.get('webEngine', {}).get('processors') and o['setup'].get('brain'): warns.append('%s: %d web worklet processors live while 421Thalamus plays' % (name, p['webEngine']['processors']))
             bp = ((base.get('sizes') or {}).get(name) or {}).get(ph)
             if bp and not bp.get('error'):
                 k = o['setup']['bench'] / max(.01, base['sizes'][name]['setup']['bench']); tol = B.get('regression', 1.15)

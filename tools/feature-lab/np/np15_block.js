@@ -10,11 +10,11 @@
 const NPRF={bounce:0,held:false};
 function npRfMute(){try{return!!(typeof NBE!=='undefined'&&NBE.on&&NBE.ready&&!NPRF.bounce&&typeof FTR!=='undefined'&&FTR&&FTR.mixG&&FTR.act>=0)}catch(e){return false}}
 function npRfScene(sc){if(!sc||!npRfMute())return sc;if(isFinite(+sc.master))sc.master=0;return sc}
-{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npRfScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 reference A/B (421Brain)',e)}return r}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npRfScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 reference A/B (421Thalamus)',e)}return r}}
 {const _b=nbBounce;nbBounce=async function(){NPRF.bounce++;try{return await _b.apply(this,arguments)}finally{NPRF.bounce--}}}
 {const _x=npBxScene;npBxScene=function(){NPRF.bounce++;try{return _x.apply(this,arguments)}finally{NPRF.bounce--}}}
 {const _f=ftrFade;ftrFade=function(){const r=_f.apply(this,arguments);try{if(typeof NBE!=='undefined'&&NBE.on)nbKnobs()}catch(e){}return r}}
 {const _a=ftr2Analyser;ftr2Analyser=function(){const a=_a.apply(this,arguments);try{if(a&&outBus&&!a._npRf){a._npRf=1;NBMC.set(a,[outBus,0])}}catch(e){}return a}}
 try{const P=AnalyserNode.prototype,oF=P.getFloatTimeDomainData;P.getFloatTimeDomainData=function(a){
-  try{if(this._npRf&&npRfMute()&&nbMLive()){NPRF.held=true;return}}catch(e){}NPRF.held=false;return oF.apply(this,arguments)}}catch(e){console.warn('Fortuan 4:2:1 reference A/B (421Brain)',e)}
+  try{if(this._npRf&&npRfMute()&&nbMLive()){NPRF.held=true;return}}catch(e){}NPRF.held=false;return oF.apply(this,arguments)}}catch(e){console.warn('Fortuan 4:2:1 reference A/B (421Thalamus)',e)}
 /* end of task NP 15 */

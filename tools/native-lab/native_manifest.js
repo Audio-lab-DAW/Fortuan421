@@ -41,7 +41,7 @@ const m = {
   version: page, page, engine: 'alengine ' + ready[1], engineVersion: ready[1], protocol: +ready[2], shell: String(pkg.version || page),
   tag, build: +run || 0, platform: 'darwin-arm64', file, size: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex'),
   url: 'https://github.com/' + repo + '/releases/download/' + tag + '/' + encodeURIComponent(file),
-  notes: process.env.NB_NOTES || ('421Brain ' + ready[1] + ' (the native engine) with page ' + page + '. Unsigned test build: the app reinstalls itself and restarts.'),
+  notes: process.env.NB_NOTES || ('421Thalamus ' + ready[1] + ' (the native engine) with page ' + page + '. Unsigned test build: the app reinstalls itself and restarts.'),
   released: new Date().toISOString(), complete: true,
 };
 const txt = JSON.stringify(m, null, 1) + '\n';

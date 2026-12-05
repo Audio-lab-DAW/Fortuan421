@@ -29,7 +29,7 @@ with sync_playwright() as p:
     nat = R("""(()=>{const k=['on','st'],sv={on:NBE.on,st:NBE.st};const a=S.tracks[0],f=a.fx[1];
       NBE.on=true;NBE.st={rate:48000,buffer:480,costs:[{track:a.id,device:f.id,us:500},{track:a.id,device:'instrument',us:1000}]};
       let o;try{o=FT_HOOKS.cpu.calc(3000)}finally{NBE.on=sv.on;NBE.st=sv.st}return{src:o.src,t:o.tr[a.id],f:o.fx[f.id],i:o.inst[a.id]}})()""")
-    ok(nat['src'] == '421Brain' and abs(nat['t'] - 15) < 1e-6 and abs(nat['f'] - 5) < 1e-6 and abs(nat['i'] - 10) < 1e-6, "421Brain's per-node costs are used when its status reports them", nat)
+    ok(nat['src'] == '421Thalamus' and abs(nat['t'] - 15) < 1e-6 and abs(nat['f'] - 5) < 1e-6 and abs(nat['i'] - 10) < 1e-6, "421Brain's per-node costs are used when its status reports them", nat)
     pg.screenshot(path=os.path.join(OUTD, 'ftF37_dark.png'))
     pg.emulate_media(color_scheme='light'); R("(()=>{UI.tmFollow=true;try{tmApply('blueprint')}catch(e){}})()"); pg.wait_for_timeout(1500)
     pg.screenshot(path=os.path.join(OUTD, 'ftF37_light.png'), clip={'x': 0, 'y': 0, 'width': 700, 'height': 200})

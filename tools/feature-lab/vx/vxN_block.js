@@ -6,7 +6,7 @@
    classifier stay in the page and each hit goes to 421Brain as a live note (the open/closed hat fix as a nearly silent closed hat, which
    chokes the open one). The resolved key goes in the scene as kr (root, -1 free) and ks (scale). With 421Brain off nothing changes. */
 function vxnKeyOf(I){const K=vxsKey(I);let ks='chrom';for(const k in VXS_SC)if(VXS_SC[k]&&VXS_SC[k]===K.sc)ks=k;return{kr:K.root<0||!K.sc?-1:K.root,ks}}
-try{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(r&&r.preset==='vxsyn'){const k=vxnKeyOf(I);return Object.assign({},r,k)}}catch(e){}return r}}catch(e){console.warn('Sing Synth 421Brain key',e)}
+try{const _ni=niSmpInst;niSmpInst=function(I){const r=_ni.apply(this,arguments);try{if(r&&r.preset==='vxsyn'){const k=vxnKeyOf(I);return Object.assign({},r,k)}}catch(e){}return r}}catch(e){console.warn('Sing Synth 421Thalamus key',e)}
 function vxnOn(t){try{return typeof nbLiveOk==='function'&&!!nbLiveOk(t)&&!!nbApi()}catch(e){return false}}
 function vxnSend(t,d){const A=nbApi(),n=String(t.id),q=x=>Math.max(0,Math.min(255,Math.round((+x||0)*255)));
   A.live({n,t:'cc',p:102,v:d[8]?Math.max(0,Math.min(1,d[1]/128)):0});A.live({n,t:'cc',p:103,v:(q(d[5])*65536+q(d[6])*256+q(d[7]))/16777216})}

@@ -34,3 +34,4 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   421Brain off or when selected. Lower value now that they sleep; do after 2c.
 - PW 3 (next): GR per device and the EQ spectrum from 421Brain (native: a new 'gr' part in the meter line, noted in
   docs/native-mac-build.md), then pwcWhy's 'display' and PW 1's selected-path exception go. Later: a click in 421Brain.
+- The engine's shown name is 421Thalamus (the user, 5 Dec 2026, 21:44; earlier 421Brain): scheduled-task prompts that say 421Brain mean the same engine; new visible text says 421Thalamus; code names stay.

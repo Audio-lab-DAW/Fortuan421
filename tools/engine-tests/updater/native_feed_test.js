@@ -49,7 +49,7 @@ srv.listen(0, '127.0.0.1', async () => {
   await t('no native build at all: none', async () => { routes = { 'releases.json': [{ tag_name: 'v1', assets: [] }] }; assert.strictEqual((await NU.feed()).status, 'none'); });
   await t('decide: new engine -> FULL, page-only also mentioned', async () => {
     const d = NU.decide(inst, man(), { version: '0.446', needsProtocol: 1 });
-    assert.strictEqual(d.kind, 'full'); assert.ok(/^FULL UPDATE: new 421Brain engine 0\.22/.test(d.label)); assert.ok(/smaller but does not bring the new engine/.test(d.sub));
+    assert.strictEqual(d.kind, 'full'); assert.ok(/^FULL UPDATE: new 421Thalamus engine 0\.22/.test(d.label)); assert.ok(/smaller but does not bring the new engine/.test(d.sub));
   });
   await t('decide: same engine and shell, newer page -> PAGE', async () => {
     const d = NU.decide(inst, man({ engineVersion: '0.21', shell: '0.444.0' }), { version: '0.446', needsProtocol: 1 });
@@ -63,7 +63,7 @@ srv.listen(0, '127.0.0.1', async () => {
   });
   await t('decide: nothing new -> none', async () => { assert.strictEqual(NU.decide(inst, man({ engineVersion: '0.21', shell: '0.444.0' }), null).kind, 'none'); });
   await t('three lines: page, engine with protocol, shell', async () => {
-    const L = NU.lines(inst, man(), null); assert.deepStrictEqual(L.map((x) => x[0]), ['Page (index.html)', 'Engine (421Brain)', 'App shell']); assert.strictEqual(L[1][1], '0.21, protocol 1'); assert.strictEqual(L[1][2], '0.22, protocol 1');
+    const L = NU.lines(inst, man(), null); assert.deepStrictEqual(L.map((x) => x[0]), ['Page (index.html)', 'Engine (421Thalamus)', 'App shell']); assert.strictEqual(L[1][1], '0.21, protocol 1'); assert.strictEqual(L[1][2], '0.22, protocol 1');
   });
   // task NB N3 W7: the Windows app reads only the manifest's 'win' entry
   const W = { platform: 'win32-x64', file: 'AudioLab-Pro-Native-Test-Setup-0.450.exe', size: 999, sha256: 'b'.repeat(64), url: 'https://github.com/x/y/releases/download/native-app-30/s.exe' };

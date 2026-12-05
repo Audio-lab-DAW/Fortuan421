@@ -20,7 +20,7 @@ try{const _rmc=renderMixChunked;renderMixChunked=async function(sr,b0,b1,tail,li
   const id=String(only),A=nbApi(),sv=S.tracks.some(t=>t.solo)?S.tracks.map(t=>[t,t.solo]):null,_api=nbApi;
   const P=new Proxy(A,{get(o,k){if(k==='bounce')return(scene,bufs,opt)=>{const c=npStemCut(scene,id);NPST.last={id,nodes:c.nodes.length};return o.bounce(c,npStemBufs(c.nodes,bufs),opt)};const v=o[k];return typeof v==='function'?v.bind(o):v}});
   try{if(sv)for(const[t]of sv)t.solo=String(t.id)===id;nbApi=()=>P;const b=await nbBounce(sr,b0,b1,tail,prog);NPST.n++;return b}
-  catch(e){if(e&&e.message==='cancelled')throw e;console.warn('Fortuan 4:2:1 native stem',e);toast(((e&&e.message)||'421Brain could not render the stem')+'; the web engine renders this stem instead.')}
+  catch(e){if(e&&e.message==='cancelled')throw e;console.warn('Fortuan 4:2:1 native stem',e);toast(((e&&e.message)||'421Thalamus could not render the stem')+'; the web engine renders this stem instead.')}
   finally{nbApi=_api;if(sv)for(const[t,v]of sv)t.solo=v}
   return _rmc.apply(this,arguments)}}catch(e){}
 /* end of task NP 5 */

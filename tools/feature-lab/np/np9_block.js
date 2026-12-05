@@ -32,5 +32,5 @@ function npRkOutLanes(){const out=[],pa=S.pauto||{},M=65;
     const base=String(t.id)+'~rk'+i;
     if(!ch.length)lane(base+'c',1);else ch.forEach((q,j)=>{if(act[j])lane(base+'c'+j,ftF33Db(q.g??0))})})}
   return out}
-{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=npRkOutLanes();NPRK.lanes=X.length;if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 rack Output lane (421Brain)',e)}return L}}
+{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=npRkOutLanes();NPRK.lanes=X.length;if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 rack Output lane (421Thalamus)',e)}return L}}
 /* end of task NP 9 */

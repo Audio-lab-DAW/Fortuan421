@@ -77,7 +77,7 @@ with sync_playwright() as sync:
     pg.wait_for_timeout(300)
     ok(R("!!FT28.pl&&!FT28.pl.np") and J("NPC") == [], '421Brain off: the web engine plays it, nothing to 421Brain')
     R("ftF28Stop()")
-    errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l and '421Brain' not in l]
+    errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l and '421Brain' not in l and '421Thalamus' not in l]
     ok(not errs, 'no console errors', errs[:3])
     b.close()
 print('%d checks, %d failed' % (N[0], len(FAIL)))

@@ -45,7 +45,7 @@ with sync_playwright() as p:
     ok(v.get('state') == ALV3, 'its .vstpreset becomes the engine state (ALV3: Comp and Cont)', [str(v.get('state'))[:40], ALV3[:40]])
     ok(len(c['fx']) == 1 and c['fx'][0]['type'] == 'vst3' and c['fx'][0]['on'] is False and c['fx'][0]['p'].get('path') == '/x/Verb.vst3' and 'state' not in c['fx'][0]['p'], 'the effect comes in, switched off as saved, default state', c['fx'])
     rep = ' '.join(c['rep'])
-    ok('VST3 plug-ins loaded for 421Brain: Big Synth, Space Verb (default sound)' in rep and 'Not Here (VST3)' in rep and 'Clappy (CLAP)' in rep and 'VST3 scan' not in rep, 'report: loaded ones, the missing one and CLAP', c['rep'])
+    ok('VST3 plug-ins loaded for 421Thalamus: Big Synth, Space Verb (default sound)' in rep and 'Not Here (VST3)' in rep and 'Clappy (CLAP)' in rep and 'VST3 scan' not in rep, 'report: loaded ones, the missing one and CLAP', c['rep'])
     ok(R("nbDpPreset(new Uint8Array([1,2,3]))===null&&nbDpPreset(new TextEncoder().encode('VST3'+'0'.repeat(60))).alv3===null"), 'damaged presets are refused without an error')
     ok(R("(()=>{const t=mkTrack('inst','vst3','x');return t.inst.preset==='vst3'})()"), 'a vst3 instrument track can be made')
     ok(not logs, 'no page errors', logs[:3])

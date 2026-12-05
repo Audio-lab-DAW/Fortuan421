@@ -58,7 +58,7 @@ with sync_playwright() as sync:
     R("NBE.on=true;NVT.inst.preset='acid'")
     ok(J("nbMonMode(NVT)") == 'off', 'another instrument while Listen is somehow set: not monitored')
     R("NVT.inst.preset='vxsyn';VXS.live=null;NBE.on=false")
-    errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l and '421Brain' not in l]
+    errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l and '421Brain' not in l and '421Thalamus' not in l]
     ok(not errs, 'no console errors', errs[:3])
     b.close()
 print('%d checks, %d failed' % (N[0], len(FAIL)))
