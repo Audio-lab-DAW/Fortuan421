@@ -36,7 +36,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
    Suspend the AudioContext (or never build the graph) when NBE.on; meters, scopes and the report read 421Brain.
 4. **PM1 paTick by subscription (-1.6 ms).** Read only parameters with an automation lane, an armed owner or a macro;
    the full scan only on a change of the song (changed()), never per frame. Unchanged values = unchanged playback.
-5. **PX2 style and layout (-3 ms; 2a done in v0.713).** No rule may anchor `:has()` on body or html (test taskPX_2a checks it). No layout read after a write in a frame (389 getBoundingClientRect and 74
+5. **PX2 style, layout and paint (-3 ms; 2a done in v0.713, 2b in v0.723: the mixer's cables are their own layer).** No rule may anchor `:has()` on body or html (test taskPX_2a checks it). No layout read after a write in a frame (389 getBoundingClientRect and 74
    getComputedStyle call sites: cache per frame in the scheduler); text and meter updates only when the value changed;
    `content-visibility:auto` + `contain:strict` for hidden or off-screen panels, mixer strips, device cards.
 6. **PM2 devices panel and meters draw on change (-2.5 ms).** A display redraws when its input moved (hash of the level
@@ -78,6 +78,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - PX (5 Dec, plan): harness, budget check, this plan.
 - PX 2a v0.713: one `body:has()` rule made Chromium restyle every span and select of the page (1400 elements) about 14 times a second, paid inside the next canvas font change (device displays, meters): style 273 -> 52 ms a second playing (4k trace), scripts 30.2 -> 10.8 ms a frame. Tool: tools/perf/style_trace.py. Next: PX 2b (what still restyles each frame: 34 cable-dot paths 30 times a second, meter bars; canvas font changes still force a small restyle), then PX1 the scheduler (docs/lanes/px-next.md).
 - PX 1a v0.722: the idle frame (the scheduler's first step): at rest most frames skip the frame function; an idle frame 1.53 -> 0.14 ms (cloud, 1600x900), frame function 57 -> 35 ms a second at 40 fps. Tool: tools/perf/raf_census.py. Found on the way: at rest the page still draws frames for the mixer's cable dots (34 paths restyled 30 times a second) and the logo, and lfMvTick costs 0.6 to 0.9 ms a frame idle (PM). Next: PX 2b cable dots, PX 1b the other loops.
+- PX 2b v0.723: the mixer's cables (svg.cabs) on their own compositor layer: the dots' 30 steps a second no longer raster the mixer under them; raster 159 -> 107 and 195 -> 136 ms a second at rest, 91 -> 67 and 133 -> 116 playing (4k, cloud, software raster, 2 rounds); same pixels.
 - PA 1a v0.708: no whole-canvas kept copy (uvKeep) and no tile preparation while Center/Stay follow plays: arrangement 19.5 -> 2.2 ms a frame (4k, tiles on as on the Mac), 22.7 -> 4.2 (gate). Next: PA 1b follow by compositor (docs/lanes/pa-next.md).
 - PA 2 v0.715: dock heights kept (ResizeObserver) instead of read every frame: arrangement 2.60 -> 2.03 ms a frame (4k), 1.63 -> 1.39 (gate); page total within noise. Next: PA 1b follow by compositor.
 - PM 1 v0.710: paTick keeps its parameter list (rebuilt on a structure change or once a second): paTick 9.2 -> 2.7 ms a second playing (4k), 7.0 -> 2.9 (gate). Next: lfMvTick, then PM2 (docs/lanes/pm-next.md).

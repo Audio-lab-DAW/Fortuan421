@@ -12028,3 +12028,15 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. Move the mouse, press a key, turn a controller knob or press Play: everything reacts at once, as before.
   3. Play Fractals and record a report: the same numbers as before this release (this step changes nothing while playing).
 - Summary line: task PX 1a v0.722: the idle frame: at rest most frames skip the frame function (an idle frame 1.53 -> 0.14 ms, 57 -> 35 ms a second at 40 fps in the cloud; 92 of 96 frames at 240 Hz); taskPX_1a 17/17.
+
+## 5 December 2026, v0.723: task PX 2b (the mixer's cables on their own layer)
+- Found (Chromium trace of the app at rest): the cables' direction dots move 30 times a second, and the cable drawing was painted into the same layer as the mixer, so every step rastered the mixer's strips under every cable again, at rest and while playing.
+- Built (tools/perf/px/px2b_edit.py): the cable drawing (svg.cabs) is its own compositor layer (`body.pxcab #mixWin svg.cabs{will-change:transform}`); a step rasters only the thin cable layer. Switch: UI.pxCab=false then pxCabSync(). No script change to the dots (lane J's ltCdTick as it was).
+- Measured (4k zoom 1.5, mixer and devices open, cloud with software raster, 2 rounds each, old -> new): raster time at rest 159 -> 107 and 195 -> 136 ms a second (about -30 %), layerize 37 -> 21 and 34 -> 22, commit 264 -> 247 and 260 -> 225; playing: raster 91 -> 67 and 133 -> 116. On the Mac the raster runs on the GPU: expect 'unseen (compositor, GPU)' a little lower, not more.
+- Same picture: screenshots of the mixer old against new differ by 1 pixel, two shots of the same build by 9 (moving read-outs).
+- A QUESTION FOR THE USER (nothing changed for it): at rest the page still has to draw 30 frames a second for two things that move by themselves, the cable dots and the small logo. A rest frame can only cost nothing if they may stand still after some seconds without input (they would move again at the first touch or at Play). Yes or no?
+- Checks: taskPX_1a 17/17, taskPX_2a 9/9, lint clean, no new duplicate names; Electron smoke not runnable here (Electron download blocked), start and play in Chromium with no console errors.
+- Test on your Mac:
+  1. Open the mixer with cables shown: the dots move along the cables as before, labels and cables look the same, hover and click on cables work as before.
+  2. Record a performance report playing Fractals with the mixer open: 'unseen (compositor, GPU)' the same or lower than before.
+- Summary line: task PX 2b v0.723: the mixer's cables are their own layer; raster at rest about -30 % (159 -> 107 ms a second, cloud), playing -13 to -26 %; same pixels; question open: may dots and logo stand still at rest?

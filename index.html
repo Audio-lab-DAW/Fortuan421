@@ -8231,7 +8231,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.722',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.723',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -51075,6 +51075,11 @@ function pxStat(){const n=PXF.full+PXF.skip;return{idle:PXF.idle,full:PXF.full,s
 try{const _run=AudioLab.run;AudioLab.run=function(code){PXF.wake=performance.now();return _run.call(this,code)}}catch(e){console.error('task PX 1a',e)}
 for(const ev of['keyup','input','change','dragover','drop','touchstart','resize','focus'])addEventListener(ev,pxWake,{passive:true,capture:true});
 document.addEventListener('visibilitychange',pxWake);
+/* ===== (task PX 2b) the mixer's cables on their own compositor layer: the dots' 30 steps a second no longer raster the mixer under them
+   again (see tools/perf/px/px2b_edit.py). Same pixels. UI.pxCab=false = one layer with the mixer, as before. ===== */
+{const st=document.createElement('style');st.textContent='body.pxcab #mixWin svg.cabs{will-change:transform}';document.head.appendChild(st)}
+function pxCabSync(){const on=!(typeof UI!=='undefined'&&UI.pxCab===false),b=document.body;if(b.classList.contains('pxcab')!==on)b.classList.toggle('pxcab',on)}
+try{pxCabSync()}catch(e){console.error("task PX 2b",e)}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}

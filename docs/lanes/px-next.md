@@ -12,13 +12,14 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (the ranked li
   `PX_HOOKS.busy/.wake/.stat` (block '(task PX 1a)' at the END OF THE MAIN BLOCK: the app's names live in one big block, code after
   '/* ===== end task RN' cannot see them); tools/perf/px/px1a_edit.py; test taskPX_1a.
 
+- Run 3, PX 2b v0.723: svg.cabs is its own layer (body.pxcab, tools/perf/px/px2b_edit.py); raster -30 % at rest (cloud).
+
 ## Next (run 4), in this order
-1. PX 2b cable dots (ltCdTick ~30460): 34 .cdir paths get an inline stroke-dashoffset 30 times a second, idle too; it is what
-   still makes the page draw 30 frames a second at rest. Try: one custom property on svg.cabs, and the dots' <g> on its own
-   layer (will-change) so the mixer under them is not rastered again; measure RasterTask + style in style_trace (--idle).
+1. ASK (in the log, waiting): may the logo and the cable dots stand still after N s at rest? Only then is a rest frame free.
+   Until answered leave them. The dots' 34 inline style writes stay (a custom property would restyle the whole svg).
 2. PX 1b: the other every-frame loops into the scheduler with their own rest rule: g = lfMvTick (PM did 1b at rest: check),
    smTick, s1Loop, lfTk, loop/bgfWatch (raf_census shows them). One requestAnimationFrame = `frame`; move one loop a release.
-3. PX 2b rest: forced layout ltOP < dvgTick < glfTick, ufScTick, lfT1Fade, place:36458 (style_trace rows); meter bars
+3. PX 2c: forced layout ltOP < dvgTick < glfTick, ufScTick, lfT1Fade, place:36458 (style_trace rows); meter bars
    (trackMeters ~9813, veil ~26848) inline styles; canvas font changes (set:30370).
 4. PX4 Electron flags for 240 Hz: desktop/main.js lines 57 to 63; needs 'NB: please request a build' + native/app-build-request.txt.
 
@@ -35,5 +36,5 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (the ranked li
 - bpmAt and hsh are known duplicate names. Append to docs/backlog-log.md only. No attribution lines in commits.
 - No rule may anchor :has() on body or html (taskPX_2a checks). If the newest 'task PX' commit is under 20 min old: end.
 - The cloud draws 4k at 10 to 15 fps: per-frame gains hide there; measure ms per call, or `PXSIZE=small` (40 fps).
-- A fresh install asks for a redraw every frame for 4 s (glass check, ~17026): set UI.glassChecked=1 in idle tests.
-- The Electron binary cannot be downloaded here: no Electron smoke; say so in the log.
+- A fresh install asks for a redraw every frame for 4 s (glass check, ~17026): set UI.glassChecked=1 in idle tests. No Electron
+  binary here (download blocked): no Electron smoke; say so in the log.
