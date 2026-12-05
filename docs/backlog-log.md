@@ -11821,3 +11821,8 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   4. Mod+K, "Open a DAWproject" on that file: the new tab has the same points and curve shapes as drawn.
 - NB needs: nothing (song data only).
 - Summary: task FT-F32f (lane I2) released v0.706 (curved automation and volume/frequency lanes keep their shape in DAWproject export; Fortuan reopens them as drawn); lane I's list used up, still waiting on the scheduling chat for new cards.
+
+## 5 December 2026: task NB win-mingw (Windows quick check, no page or engine change)
+- Tag check: newest is still native-app-81; my 14:09 UTC request (alengine 0.61 to 0.64) is under 60 minutes old, so no retry and no new request this run; NP 18's 'NB: please request a build' (alengine 0.65) goes with the next run's request. No open 'NB needs' left in the log (bounce latency and knob defaults fixed in 0.55, Reference in NP 15, .dawproject opening in FT-F32d); the page's worklets under 421Brain are now lane PW's.
+- Built: tools/native-lab/win_mingw_check.sh: configures native/ with MinGW and a cargo wrapper for the Windows Rust target and builds every target, so a change that would break GitHub's 'windows' job shows here first (that job with clang-cl still decides). Result on main (alengine 0.65, with today's Mouth Kit detector, listening stage, safety ceiling, scopes and slice pads): win-mingw PASS 25 programs.
+- Summary line: task NB win-mingw: 421Brain 0.65 builds and links for Windows (new quick check win_mingw_check.sh, 25 of 25); build for 0.65 is requested next run (60-minute rule).

@@ -13,12 +13,12 @@ packaging, bridge, build for everyone; reviews other lanes' native changes when 
   task VF (0.59, 5 Dec): one unit, page px (nbVfPut/nbVfClamp, tab inside, nbVfBack), 'size' + resizable; vf_frame_check.js. Scopes (0.63, v0.701, UF3's 'NB needs'): meter line "ts" (256 frames per sounding track, 20/s), page nbMIn/nbMTD (NBM.ts); nb_meters_check 26. native-app-81 = first Windows installer.
 - N2 (v0.602, block 'task NB N2', nbN2*; choices A-E logged). N1 part 1 (0.49): plug_keys.h. N2 rest (0.53, 4 Dec): FT-F17 Multi Shaper 'ftms' + FT-F19 Step FX 'ftsf' (core/dev_ftseq.h; fx_check 13 new lines). No tag for v0.592/v0.602 requests; native-app-68 = N2 rest (0.53). Build retry: ci_retry.sh, publish_from_run. 
 ## Next (the user's new direction, 3 Dec 22:51: fully native, Electron only the UI); N0 done 4 Dec, await his Zoom test
-0a. 5 Dec 15:09: app_check's Record step flaked 1/3 once, then 3/3 twice (busy 2 cores); build for 0.61-0.64 requested. If it fails again, bisect v0.695..
+0a. 5 Dec 15:09 (14:09 UTC): build for 0.61-0.64 requested. NP 18 (alengine 0.65) asks a build: request it once that one is > 60 min old. Windows quick check: tools/native-lab/win_mingw_check.sh (MinGW, 25 programs; PASS at 0.65, 5 Dec).
 0. Each run: git ls-remote --tags origin 'native-app-*'; no new tag and the last request (native/app-build-request.txt) > 60 min old:
    ci_local.sh --app, then the retry rules (3 retries per version, then one line for the scheduling chat).
 1. N1 part 4 (after the user's test of 0.52): page overlays over a frame hide its panel, overlapping panels raise with their
    frame, resizable plug-ins (corner grip), Spaces/full screen checks; then drop the old floating window.
-2. N2 rest: no worklets in the page once 421Brain runs (Fortuan app; scopes done 0.63).
+2. N2 rest: no worklets in the page once 421Brain runs: now lane PW's (PW 1 v0.702, PW 2b next); NB only answers its 'NB needs'.
 3. N3 Windows (docs/native-windows-build.md W1-W8, all 4 Dec): W1 core clang-cl, alengine+aldoc (plat_win.*); W2 wasapi.cpp
    (alengine_null = null device for checks); W3 exclusive via setHog. gh api cannot read runs from here: if a log
    line reports the 'windows' job failing, fix that first. Local check: apt mingw-w64 + rustup target x86_64-pc-windows-gnu
