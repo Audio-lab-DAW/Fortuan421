@@ -32,3 +32,4 @@ v0.717: Workshop > What is changed: save every customisation as one file and ope
 v0.718: polish: in a rack the chain's Pan value no longer sits on the centre line, the device cards' knob rows have room, and in Light themes the rack's lit buttons are easy to read.
 v0.720: calmer at rest: the analyser views beside the Map stop redrawing when nothing they show changes, and no longer force a layout 4 times a second (task PM 1b).
 v0.721: DAWproject export and import keep a track's Macros panel and its automation; other apps hear the move on the linked controls (task FT-F32h).
+v0.722: at rest (nothing playing, nobody touching it) the app no longer runs its whole screen update on every frame (task PX 1a).

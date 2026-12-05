@@ -8231,7 +8231,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.721',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.722',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -51054,6 +51054,27 @@ async function ftF32hImport(c){const Z=c.Z;if(!Z||!Z.has(FTF32H.path)||Z.size(FT
 {const _r=ftF32ImpReport;ftF32ImpReport=function(R){const L=_r.apply(this,arguments);try{if(R&&R.macros)L.push((R.macros===1?'1 macro control came back with its links':R.macros+' macro controls came back with their links')+(R.macroLanes?' and '+(R.macroLanes===1?'1 automation lane':R.macroLanes+' automation lanes'):'')+'.');
   if(R&&R.macroLost)L.push((R.macroLost===1?'1 macro link':R.macroLost+' macro links')+' found no control to move and were left out.')}catch(e){}return L}}
 Object.assign(FT_HOOKS.dawproject,{report:ftF32Report,importReport:ftF32ImpReport,macros:{fold:ftF32hFold,read:ftF32hImport}});
+/* ===== (task PX 1a) the frame scheduler, step 1: the idle frame (see tools/perf/px/px1a_edit.py). At rest (not playing, no held note, nothing
+   to redraw, silent, no input for 3 s) a frame keeps only the counters and the logo's animation going; four full frames every 400 ms; any
+   input, MIDI, script call, redraw request or sound brings the full rate back at once. UI.pxIdle=false = every frame in full, as before. ===== */
+const PXF={rest:3000,beat:400,burst:4,left:0,hb:0,loud:0,wake:0,mods:false,idle:false,full:0,skip:0};
+const PX_HOOKS={busy:[],wake:pxWake,stat:pxStat};window.PX_HOOKS=PX_HOOKS;/* window.PX_HOOKS.stat() reads the numbers without waking the app (AudioLab.run wakes it) */
+function pxWake(){PXF.wake=performance.now()}
+function pxRest(now){if(dirty||play.on||LIVE.size||EXFZ||PXF.mods||SZraf||md||ad||GVX.run||UI.pxIdle===false)return false;
+  const r=PXF.rest;if(now-LACT<r||now-LINT<r||now-PXF.wake<r||now-PXF.loud<r)return false;
+  for(const f of PX_HOOKS.busy){try{if(f(now))return false}catch(e){}}return true}
+function pxStat(){const n=PXF.full+PXF.skip;return{idle:PXF.idle,full:PXF.full,skipped:PXF.skip,share:n?PXF.skip/n:0}}
+{const _f0=frame0;frame0=function(now){
+  if(PXF.left>0)PXF.left--;
+  else if(pxRest(now)){if(now-PXF.hb<PXF.beat&&now>=PXF.hb){/* the idle frame */PXF.idle=true;PXF.skip++;FRN+=4;fpsTrack(now);if(now-LATM>=33){LATM=now;hxTick()}cpuFrame(0);return}
+    PXF.hb=now;PXF.left=PXF.burst-1}
+  else{PXF.hb=now;if(PXF.idle){PXF.idle=false;PXF.left=PXF.burst-1}}
+  PXF.full++;const r=_f0.apply(this,arguments);
+  if(MT2.l>-80||MT2.r>-80)PXF.loud=now;PXF.mods=S.tracks.some(t=>t.mods&&t.mods.length);return r}}
+{const _cm=ctlMsg;ctlMsg=function(){PXF.wake=performance.now();return _cm.apply(this,arguments)}}
+try{const _run=AudioLab.run;AudioLab.run=function(code){PXF.wake=performance.now();return _run.call(this,code)}}catch(e){console.error('task PX 1a',e)}
+for(const ev of['keyup','input','change','dragover','drop','touchstart','resize','focus'])addEventListener(ev,pxWake,{passive:true,capture:true});
+document.addEventListener('visibilitychange',pxWake);
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}

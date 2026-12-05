@@ -29,6 +29,9 @@ Rule for every item: what is seen and heard stays the same; measure before and a
    requestAnimationFrame. Areas register {name, dirty, budget, read(), write()}; all reads run before all writes; a clean
    area is skipped; over budget, heavy areas draw every other frame. The existing loops (frame0's parts, lfMvTick, smTick,
    lfTk, s1Loop, glfTick, the 30/60/120 Hz gates) move in one by one, each its own release. Idle: no area dirty, no work.
+   **1a done (v0.722): the idle frame.** `PXF`/`pxRest`: at rest (stopped, silent, nothing to redraw, no input for 3 s) a frame
+   skips the frame function (only counters + the logo's 30 Hz animation); 4 full frames every 400 ms; `PX_HOOKS.busy`/`.wake`.
+   Next 1b: the other five loops (lfMvTick, smTick, s1Loop, lfTk, bgfWatch) into the same callback, each with its own rest rule.
 3. **PW1 the web engine stops while 421Brain plays (-38 % of a core, and the audio thread stops fighting the page).**
    Suspend the AudioContext (or never build the graph) when NBE.on; meters, scopes and the report read 421Brain.
 4. **PM1 paTick by subscription (-1.6 ms).** Read only parameters with an automation lane, an armed owner or a macro;
@@ -53,6 +56,8 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - **Before/after of one change: `--ab old.html new.html`** (interleaved rounds, medians). Use this, not two single runs.
 - **Who restyles the page: `python3 tools/perf/style_trace.py [--idle] [--why]`** (a Chromium trace): style and layout in ms a
   second by the code that FORCED them (box read or canvas font change after a write), elements restyled, and why. Use it before guessing.
+- **Who asks for frames: `python3 tools/perf/raf_census.py [--play] [--cpu 40]`**: every animation-frame loop and timer by name
+  (calls a frame, ms a frame) and a CPU profile by function. Six loops run every frame today, idle too.
 - `--check` prints 'PERF WARN' lines (budget.json, and more than 15 % over tools/perf/baseline.json, scaled by 'bench');
   exit 0 always. `.github/workflows/perf-budget.yml` runs it twice a day and by hand; it never blocks the gate.
 - `node tools/perf/frame_budget_electron.js [--engine build/alengine]`: the same in the real shell, with 421Brain (PW).
@@ -67,10 +72,12 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 | 5 Dec 14:33 UTC | 0.701 | cloud harness, 4k | 164 ms a frame = 886 ms a second | 58 ms a frame = 493 ms a second | baseline.json; 7.3 style recalcs a frame |
 | 5 Dec 14:33 UTC | 0.701 | cloud harness, gate | 227 ms a frame = 943 ms a second | 39 ms a frame = 700 ms a second | the idle app keeps a core busy |
 | 5 Dec 15:50 UTC | 0.713 | cloud harness, 4k, glass solid, A/B of the change alone | scripts 30.2 -> 10.8 ms a frame (devices panel 14.1 -> 1.1, meters 7.1 -> 1.8) | scripts 7.6 -> 4.4 | PX 2a; trace: style 273 -> 52 ms a second |
+| 5 Dec 17:20 UTC | 0.722 | cloud, idle 8 s, the frame function alone, A/B | (playing unchanged) | 1600x900 at 40 fps: 57.2 -> 35.0 ms a second, an idle frame 1.53 -> 0.14 ms; 4k at 15 fps: 38.3 -> 34.7 | PX 1a; the cloud is too slow to show it at 4k (only 3 of 7 frames can rest; at 240 Hz 92 of 96) |
 
 ## What each lane did
 - PX (5 Dec, plan): harness, budget check, this plan.
 - PX 2a v0.713: one `body:has()` rule made Chromium restyle every span and select of the page (1400 elements) about 14 times a second, paid inside the next canvas font change (device displays, meters): style 273 -> 52 ms a second playing (4k trace), scripts 30.2 -> 10.8 ms a frame. Tool: tools/perf/style_trace.py. Next: PX 2b (what still restyles each frame: 34 cable-dot paths 30 times a second, meter bars; canvas font changes still force a small restyle), then PX1 the scheduler (docs/lanes/px-next.md).
+- PX 1a v0.722: the idle frame (the scheduler's first step): at rest most frames skip the frame function; an idle frame 1.53 -> 0.14 ms (cloud, 1600x900), frame function 57 -> 35 ms a second at 40 fps. Tool: tools/perf/raf_census.py. Found on the way: at rest the page still draws frames for the mixer's cable dots (34 paths restyled 30 times a second) and the logo, and lfMvTick costs 0.6 to 0.9 ms a frame idle (PM). Next: PX 2b cable dots, PX 1b the other loops.
 - PA 1a v0.708: no whole-canvas kept copy (uvKeep) and no tile preparation while Center/Stay follow plays: arrangement 19.5 -> 2.2 ms a frame (4k, tiles on as on the Mac), 22.7 -> 4.2 (gate). Next: PA 1b follow by compositor (docs/lanes/pa-next.md).
 - PA 2 v0.715: dock heights kept (ResizeObserver) instead of read every frame: arrangement 2.60 -> 2.03 ms a frame (4k), 1.63 -> 1.39 (gate); page total within noise. Next: PA 1b follow by compositor.
 - PM 1 v0.710: paTick keeps its parameter list (rebuilt on a structure change or once a second): paTick 9.2 -> 2.7 ms a second playing (4k), 7.0 -> 2.9 (gate). Next: lfMvTick, then PM2 (docs/lanes/pm-next.md).
