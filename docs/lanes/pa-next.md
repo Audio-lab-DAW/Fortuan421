@@ -18,9 +18,11 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - UVT scroll tiles (search 'const UVT='): uvPrep/uvKeep/uvShift; frame0 follow math (search 'function frame0').
 - Wrappers of drawArr: glass GB/GLE (gleFeed every full draw), OVW overview, LT REC, md caliper, gv, uf, UVT, ltpW (the 'arrangement' meter).
 - 19:40 UTC (follow, cloud 4k): drawArr 1.3-1.5 ms a call, no part above the ~10 % noise (ruler .25, fonts .26, clip() .23); see git 57dbfa2.
-- Measured 5 Dec 21:45 UTC, scroll with follow off, tiles forced on (tools/perf/pa/pa_scroll.py, --mode zoom too): drawArr ~1.1-1.4 ms,
-  but the two whole-area copies per scroll frame (UVT shift from UVT.bb + LT's kept copy, ~88 % of the canvas each) dominate (17 ms in software).
-  Clips crossing the left edge are redrawn whole (uvPrep 'clips crossing the left edge'). drawGroupLanes' trkById walk: only 0.03 ms (tried, reverted).
+- 6 Dec 00:00 UTC (v0.748, follow, 4k, tools/perf/pa/pa_spikes.py): drawArr median 1.1 ms but mean 2.0-2.6: spikes of 3-15 ms in 1 frame of 5,
+  NOT clip-picture misses (CLC unchanged): style_trace --why puts them on the forced restyle at drawArr's first font set (L6473, 6.8 ms a second,
+  max 9.8 ms; dirtied by frame0's SUBPX arr.style.transform and earlier DOM writes). Only PX's write phase or PA 1b (no drawArr while following) removes it. drawMap runs every frame while following (full=dirty; ~0.2 ms, mapKey half): a skip helps only at 240 Hz.
+- 5 Dec 21:45 UTC, scroll (follow off, tiles forced on, pa_scroll.py): drawArr ~1.1-1.4 ms; the two ~88 % canvas copies per scroll frame (UVT.bb shift +
+  LT's kept copy) dominate (17 ms in software). Edge-crossing clips redrawn whole; drawGroupLanes' trkById walk only 0.03 ms (tried, reverted).
 ## Next: PA 1b, follow by compositor (the main item)
 - Plan: strip canvas over the scroll area [X0, X0+arrW] (wrapper like #arrPhW, same GB.clip cut-out, under #arrPhW),
   rendered by lane A's base drawArr into a wider offscreen target (wrap fit(arr) while PAS.render; save/restore X0,TY,BY,AY,arrW,laneH,V;
@@ -28,9 +30,7 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Things that are NOT a pure translation and need a per-frame band or layer: sticky clip and section names at the left edge,
   group lane bars from the edge, empty-track hints, the master lane (live MPK peaks, per-column sampling), automation written live, REC.
   Keep the glass fed (gleFeed/glePh) on strip frames. Fallback: any doubt -> today's full draw. Build it behind a flag over several runs.
-- Then: ruler and overview the same way. Small left-overs in drawArr's profile: 5 canvas font sets a frame (the first one forces a
-  small style recalc: frame0 writes arr.style.transform (SUBPX) just before drawArr), songEnd(), grpOf/drawGroupLanes.
-
+- Then: ruler and overview the same way. Left-overs: 5 canvas font sets a frame (first one forces a restyle), songEnd(), grpOf/drawGroupLanes.
 - Design B (simpler, reuses UVT): strip canvas UNDER arr moved by translate3d; arr becomes the overlay holding only uvPrep's non-translating
   rects (outside kept box, master lane, edge-crossing clips, group bars from the edge, hints, live lanes), the rest cleared transparent.
   Serves follow AND scroll (no blits). Needs: arr transparent where kept (uvOpaque false path), wrappers that paint on arr stay above.
