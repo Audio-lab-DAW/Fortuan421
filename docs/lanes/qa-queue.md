@@ -16,7 +16,7 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - taskOV2b.py: FAIL open calls in the range of the track menu limit (6.9 ms; printed, software renderer) [16.799999999813735,
 - taskPF_P4.py: playwright._impl._errors.Error: Page.evaluate: Target crashed
 - taskPF_P5.py: FAIL pictures drawn in 4237 ms (cloud), icon 36 KB, wide 62 KB; whole Save 9486 ms {'icon': 37565, 'wide': 637
-- taskSC_B.py: (QA 17: alone, the orbit draws 13 pictures a second (wants 18 to 32), arcs pass; look whether a PM/SC H31 f change slowed the orbit or the 2-core software renderer)
+- taskSC_B.py: (QA 18: machine-bound: here every About picture draws 11 to 18 a second, v0.332 itself 11 to 23; idle frames 45/s now vs 54/s at v0.332, a page-wide cost for the performance lanes PX/PA/PM, not About) the orbit check wants 18 to 32
 - taskRG2_electron.js: FAIL crashed: electron.launch: Timeout 120000ms exceeded.
 - taskSG2_2.py: playwright._impl._errors.TimeoutError: Page.screenshot: Timeout 30000ms exceeded.
 - taskSG2_1.py: FAIL the idle page is quiet (no long task in 3 s) before the measurement None
@@ -27,13 +27,7 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - taskSP1.py: FAIL 1280x720 moons: forced picture shown, one canvas, drawn ['fg3', [382, 283], 5048]
 - taskSQ3b.py: FAIL light: live, the first note plays as before and asks the worker; the next one plays the copy ({'miss': 1,
 - taskST_S10.py: FAIL dark: Audio shows device, buffer, larger buffer, rate, blocks, headroom, offset, keep awake on the page [
-- taskST_S1.py: FAIL dark: Save, Save as, Open appear once in Settings
 - taskST_S11.py: playwright._impl._errors.TimeoutError: Page.click: Timeout 30000ms exceeded.
-- taskST_S3.py: FAIL dark: the menu switch refreshes Settings False
-- taskST_S5.py: FAIL dark: 13 pages in four groups, in the audit order ['h:Program', 'b:general:General', 'b:appearance:Appear
-- taskST_S6.py: FAIL dark: "latency" finds Buffer size under Sound › Audio [{'t': 'Latency', 'p': 'Sound › Recording and metro
-- taskST_S4.py: FAIL dark: every stored control in the window is in the table ['lfOn', 'st18File', 'lfDualChk', 'st15On', 'st1
-- taskST_S7.py: FAIL dark: clipA is marked changed with a ↺ that names the default {'chg': False, 'rs': False, 'tip': ''}
 - taskST_S9.py: (QA 4: exPre help line added) still: controls without a help line on General (gvGo, uvAGo, gv, st16rt, st18k inputs: lanes G, O, B), "a button gets its line too" and helpFor default/scope text
 - taskU.py: playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
 - taskUF_3.py: FAIL one scope frame for all headers on screen stays cheap 6.85 ms
@@ -45,4 +39,3 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - taskWS_F.py: FAIL the file is under 5 MB (was 7.09 MB) 7.85 MB
 - taskXT_DL1.py: FAIL every control in the transport bar, the track headers and the mixer has an id ['track: button.ltmon in .z (QA 3: still; ltmon, ltngE/L, ftth, mdhgS/R, .fhrow buttons have no id: lanes J, C, G, F)
 - taskXT_DL12.py: FAIL the local server saw no request from the sandbox ['/tools/test-songs/fractals.json', '/tools/test-songs/f
-- taskXT_DL4.py: FAIL with nothing customised, What is changed is empty (but for what AudioLab sets itself on a weak computer: 

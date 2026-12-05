@@ -43,7 +43,8 @@ with sync_playwright() as p:
         ck(f'{L}: version',float(R(pg,"VERSION"))>=0.251)
         R(pg,"openSettings('general')");pg.wait_for_timeout(500)
         # synonyms and help lines from the table, with the whole path
-        for q,label,path in [('latency','Buffer size','Sound › Audio'),('sound card','Output device','Sound › Audio'),('crackle','Buffer size','Sound › Audio'),
+        # task QA 18: Buffer size is named Song buffer since the v0.455 live fix (the old name stays a search word)
+        for q,label,path in [('latency','Song buffer','Sound › Audio'),('sound card','Output device','Sound › Audio'),('crackle','Song buffer','Sound › Audio'),
                              ('hotkeys','Keyboard shortcuts','Program › Keyboard shortcuts'),('chase','Pick up notes','Working › Editing'),('speakers','Output device','Sound › Audio'),
                              ('khz','Sample rate','Sound › Audio')]:
             h=search(pg,q);hit=[x for x in h if x['t'].lower().startswith(label.lower()) and x['p'].startswith(path)]
@@ -55,7 +56,7 @@ with sync_playwright() as p:
             h=search(pg,q);ck(f'{L}: "{q}" still finds {w}',any(w in x['p'] or x['t']==w for x in h),h[:4])
         # in-place options
         for q,label in [('metronome','Metronome on or off'),('count-in','Count-in on or off'),('capture','Capture'),('lufs','Loudness read-out and target'),('follow','Follow the playhead on or off'),
-                        ('compact','Compact channels'),('cables','Cables'),('dim','Mono, Dim and swap'),('snap','Snap in the piano roll'),('scale','Scale and root'),('cpu','CPU read-out and the performance panel')]:
+                        ('cables','Cables'),('dim','Mono, Dim and swap'),('snap','Snap in the piano roll'),('scale','Scale and root'),('cpu','CPU read-out and the performance panel')]:
             h=search(pg,q);hit=[x for x in h if x['t']==label and x['ip']]
             ck(f'{L}: "{q}" finds the in-place {label} with Show me',bool(hit) and hit[0]['ip'] and 'Show me' in hit[0]['p'] and hit[0]['p'].startswith('In place:'),h[:5])
         if not lite:
@@ -68,20 +69,21 @@ with sync_playwright() as p:
         ck(f'{L}: the metronome itself was not switched',R(pg,"!!(document.getElementById('bClick').getAttribute('aria-pressed')==='true')")==False)
         # Show me: in the mixer (opens it)
         R(pg,"openSettings('general')");pg.wait_for_timeout(300)
-        ok=pick(pg,'compact','Compact channels');pg.wait_for_timeout(500)
-        st=pg.evaluate("()=>{const s=document.getElementById('st6Spot'),m=document.getElementById('mixWin'),b=document.getElementById('mxCmp');return{mix:!!m&&!m.hidden,on:!!s&&s.classList.contains('on'),b:!!b}}")
-        ck(f'{L}: Show me opens the mixer and lights Compact channels',ok and st['mix'] and st['b'] and st['on'],st)
+        # task QA 18: Compact channels is no in-place option since the v0.358 live fix (the mixer goes compact by itself); Cables opens the mixer the same way
+        ok=pick(pg,'cables','Cables');pg.wait_for_timeout(500)
+        st=pg.evaluate("()=>{const s=document.getElementById('st6Spot'),m=document.getElementById('mixWin'),b=document.getElementById('mxCab');return{mix:!!m&&!m.hidden,on:!!s&&s.classList.contains('on'),b:!!b}}")
+        ck(f'{L}: Show me opens the mixer and lights Cables',ok and st['mix'] and st['b'] and st['on'],st)
         if not lite: pg.screenshot(path=f'{OUT}/s6_show_compact_{L}.png')
         R(pg,"(()=>{const w=document.getElementById('mixWin');if(w)w.hidden=true;return 1})()")
         # Show me where the place is not open: the piano roll says where
         R(pg,"openSettings('general')");pg.wait_for_timeout(300)
         ok=pick(pg,'snap','Snap in the piano roll');pg.wait_for_timeout(300)
-        t=pg.evaluate("()=>{const t=document.getElementById('toast');return t?t.textContent:''}")
+        t=pg.evaluate("()=>{const t=document.getElementById('toast');return (t?t.textContent:'')+' '+[...document.querySelectorAll('.ovn .ovnT')].map(e=>e.textContent).join(' ')}")  # task QA 18: toast() goes to the notification stack since OV5 (v0.348)
         ck(f'{L}: Snap with the piano roll closed says where it is',ok and 'piano roll' in t.lower(),t)
         # the Follow chip (drawn on the ruler)
         R(pg,"openSettings('general')");pg.wait_for_timeout(300)
         ok=pick(pg,'follow','Follow the playhead on or off');pg.wait_for_timeout(300)
-        st=pg.evaluate("()=>{const s=document.getElementById('st6Spot'),t=document.getElementById('toast');return{on:!!s&&s.classList.contains('on'),t:t?t.textContent:''}}")
+        st=pg.evaluate("()=>{const s=document.getElementById('st6Spot'),t=document.getElementById('toast');return{on:!!s&&s.classList.contains('on'),t:(t?t.textContent:'')+' '+[...document.querySelectorAll('.ovn .ovnT')].map(e=>e.textContent).join(' ')}}")
         ck(f'{L}: Follow chip is lit, or Settings says where it is',ok and (st['on'] or 'ruler' in st['t']),st)
         if not lite: pg.screenshot(path=f'{OUT}/s6_show_follow_{L}.png',clip={'x':0,'y':0,'width':900,'height':120})
         # a normal result still opens its page and flashes the row; keyboard choice

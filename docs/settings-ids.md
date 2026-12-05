@@ -138,6 +138,21 @@ Every setting of AudioLab has one stable id, shown in the Workshop's settings li
 | `audio.setupNow` | Setup in use (Listening or Recording; task ST-S11) | `setupNow` | 0.339 |
 | `audio.armSwitch` | Switch to Recording when I arm (task ST-S11) | `armSwitch` | 0.339 |
 | `audio.fastMidi` | Fast MIDI notes (desktop app only) | `fastMidi` | 0.315 |
+| `recording.metronomeOn` | Metronome on (kept in the project) | `metroOn` | 0.743 |
+| `recording.countIn` | Count-in before playing and recording | `countIn` | 0.743 |
+| `metronome.countInBars` | Count-in length (was an else id; on its table row from task QA 18) | `countBars` | 0.743 |
+| `recording.clickPlay` | Click while the song plays | `clickPlay` | 0.743 |
+| `recording.clickRec` | Click while recording | `clickRec` | 0.743 |
+| `recording.clickCount` | Click during the count-in | `clickCount` | 0.743 |
+| `project.backupsInApp` | Keep the backups of earlier saves in the app's folder | `pfBakApp` | 0.743 |
+| `project.saveHistory` | Save the undo history and the Time Machine's versions in the file | `pfHist` | 0.743 |
+| `project.samples` | Samples from files | `pfSamples` | 0.743 |
+| `project.pictures` | Save a picture of the song into the file | `pfPics` | 0.743 |
+| `project.finderIcon` | Song icon in Finder | `pfFicon` | 0.743 |
+| `project.pngNext` | Also save the picture next to the song as a .png file | `pfPngNext` | 0.743 |
+| `project.undoKept` | Undo steps kept in the file | `pfUndoKeep` | 0.743 |
+| `navigation.clockFormat` | Time clock shows | `clockFmt` | 0.743 |
+| `editing.arrangementSnap` | Arrangement snap | `arrSnap` | 0.743 |
 
 ## Not in the Settings window
 
@@ -148,7 +163,6 @@ Every setting of AudioLab has one stable id, shown in the Workshop's settings li
 | `workshop.consoleLines` | Commands kept in the run log | none | 0.295 |
 | `capture.phraseGapS` | Capture: a phrase ends after a silence of | else | 0.295 |
 | `capture.maxMinutes` | Capture: longest phrase kept | else | 0.295 |
-| `metronome.countInBars` | Count-in length | else | 0.295 |
 | `arrange.mapHeight` | Height of the Map | else | 0.295 |
 | `pianoRoll.velocityHeight` | Height of the velocity lane in the piano roll | else | 0.295 |
 | `scripts.timeLimitMs` | Time a script may run before you are asked to wait or stop it | lock | 0.295 |

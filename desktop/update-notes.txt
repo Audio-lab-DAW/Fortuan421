@@ -48,3 +48,4 @@ v0.738: smoother playback with the devices panel open: its glass no longer makes
 v0.740: the Compressor's display draws its still background once and copies it in (smoother with devices open).
 v0.741: the native engine is now called 421Thalamus everywhere you can read it (was 421Brain); settings and projects stay as they are (task TH).
 v0.742: with 421Thalamus playing, the displays of your own devices and scripts move again and show the safety stage, cost and voices (task NP 21).
+v0.743: the Settings search, reset and the Workshop now know the metronome, project file, clock and snap options (task QA 18).

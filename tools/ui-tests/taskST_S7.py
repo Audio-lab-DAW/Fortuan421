@@ -19,7 +19,8 @@ def serve(route):
     route.fulfill(status=200,body=open(f,'rb').read(),content_type='text/html' if f.endswith('.html') else (mimetypes.guess_type(f)[0] or 'application/octet-stream'))
 R=lambda pg,c:pg.evaluate("c=>window.AudioLab.run(c)",c)
 J=lambda pg,c:json.loads(R(pg,"JSON.stringify("+c+")"))
-OLDP={'chase':False,'limiter':False,'clipA':60,'asMin':5,'autosave':True,'followMode':'lead','gridB':70,'clickLvl':70}
+# task QA 18: the v0.358 live fix made 60 the standard Clip transparency (std2: 36 -> 60), so the older profile keeps a changed 45
+OLDP={'chase':False,'limiter':False,'clipA':45,'asMin':5,'autosave':True,'followMode':'lead','gridB':70,'clickLvl':70}
 def ctx(b,lite):
     c=b.new_context(viewport={'width':1600,'height':1000},accept_downloads=True);pg=c.new_page();errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e)[:300]));pg.on('console',lambda m:m.type=='error' and 'fetching the script' not in m.text and 'net::' not in m.text and 'icons.json' not in m.text and errs.append('console '+m.text[:200]))
@@ -45,7 +46,7 @@ with sync_playwright() as p:
         # the older profile still loads
         openS(pg,'editing')
         st=J(pg,"{chase:SETT.val('chase'),clipA:SETT.val('clipA'),grid:SETT.val('grid'),asMin:SETT.val('asMin'),follow:SETT.val('follow'),lim:SETT.val('limiter')}")
-        ck(f'{L}: an older profile loads into the controls',st=={'chase':False,'clipA':'60','grid':'70','asMin':'5','follow':'lead','lim':False},st)
+        ck(f'{L}: an older profile loads into the controls',st=={'chase':False,'clipA':'45','grid':'70','asMin':'5','follow':'lead','lim':False},st)
         # marks
         for i in ['chase','clipA','grid','asMin','follow','limiter']:
             openS(pg,J(pg,"SETT.get(%s).pg"%json.dumps(i)));pg.wait_for_timeout(150)
@@ -68,8 +69,8 @@ with sync_playwright() as p:
         openS(pg,'appearance')
         if not lite: pg.locator('#set .sheet').screenshot(path=f'{OUT}/s7_marks_appearance_{L}.png')
         pg.locator('.st7rs[data-st7="clipA"]').click();pg.wait_for_timeout(300)
-        t=R(pg,"document.getElementById('toast').textContent")
-        ck(f'{L}: ↺ on Clip transparency sets 36, stores it, drops the mark and says so',R(pg,"SETT.val('clipA')")=='36' and R(pg,"UI.clipA")==36 and not mk(pg,'clipA')['chg'] and 'Clip transparency' in t,[R(pg,"UI.clipA"),t])
+        t=R(pg,"((document.getElementById('toast')||{}).textContent||'')+' '+[...document.querySelectorAll('.ovn .ovnT')].map(e=>e.textContent).join(' ')")  # toast() goes to the notification stack since OV5
+        ck(f'{L}: ↺ on Clip transparency sets 60, stores it, drops the mark and says so',R(pg,"SETT.val('clipA')")=='60' and R(pg,"UI.clipA")==60 and not mk(pg,'clipA')['chg'] and 'Clip transparency' in t,[R(pg,"UI.clipA"),t])
         # reset this page, then undo
         openS(pg,'nav');pg.wait_for_timeout(200)
         pb=J(pg,"{t:document.getElementById('st7Pg').textContent,d:document.getElementById('st7Pg').disabled,h:document.getElementById('st7Pg').hidden}")
@@ -93,7 +94,7 @@ with sync_playwright() as p:
         ck(f'{L}: Back up now keeps one backup with every setting',R(pg,"ST7.backups().length")==1 and R(pg,"ST7.backups()[0].UI.chase")==False and R(pg,"document.getElementById('st7BkSel').options.length")==1)
         with pg.expect_download() as dl:pg.click('#st7BkFile')
         d=dl.value;path=d.path();data=json.load(open(path))
-        ck(f'{L}: Save as a file gives the backup as JSON',d.suggested_filename.startswith('Fortuan Pro settings backup') and data.get('kind')=='audiolab-settings-backup' and data['UI'].get('clipA')==36,d.suggested_filename)
+        ck(f'{L}: Save as a file gives the backup as JSON',d.suggested_filename.startswith('Fortuan Pro settings backup') and data.get('kind')=='audiolab-settings-backup' and data['UI'].get('clipA')==60,d.suggested_filename)
         if not lite: pg.evaluate("()=>document.getElementById('st7Bk').scrollIntoView()");pg.locator('#st7Bk').screenshot(path=f'{OUT}/s7_backup_card_{L}.png')
         # Reset all: the list, cancel
         keys0=R(pg,"JSON.stringify(UI.keys||{})")
@@ -109,8 +110,8 @@ with sync_playwright() as p:
         pg.click('#genReset');pg.wait_for_timeout(300)
         with pg.expect_navigation():pg.click('#cdB button[data-i="1"]')
         ready(pg)
-        st=J(pg,"{chase:UI.chase!==false,clipA:(UI.clipA??36),f:UI.followMode,keys:JSON.stringify(UI.keys||{}),bk:ST7.backups().map(b=>[b.why,b.UI.chase,b.UI.followMode])}")
-        ck(f'{L}: Reset all reset every setting and kept the shortcuts',st['chase']==True and st['clipA']==36 and st['f']=='center' and st['keys']==keys0,st)
+        st=J(pg,"{chase:UI.chase!==false,clipA:(UI.clipA??60),f:UI.followMode,keys:JSON.stringify(UI.keys||{}),bk:ST7.backups().map(b=>[b.why,b.UI.chase,b.UI.followMode])}")
+        ck(f'{L}: Reset all reset every setting and kept the shortcuts',st['chase']==True and st['clipA']==60 and st['f']=='center' and st['keys']==keys0,st)
         ck(f'{L}: the backup from before Reset all holds the old settings',st['bk'][:1]==[['before Reset all',False,'lead']] and len(st['bk'])==2,st['bk'])
         openS(pg,'editing');ck(f'{L}: after the reset nothing is marked',cnt(pg,'editing')==0 and cnt(pg,'nav')==0 and not mk(pg,'chase')['chg'])
         # restore it

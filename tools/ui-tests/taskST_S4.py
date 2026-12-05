@@ -24,7 +24,7 @@ def ctx(b,lite,old,page='index.html'):
     c=b.new_context(viewport={'width':1600,'height':1000});pg=c.new_page();errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e)[:300]));pg.on('console',lambda m:m.type=='error' and 'fetching the script' not in m.text and 'net::' not in m.text and errs.append('console '+m.text[:200]))
     pg.route('https://app.test/**',alsong(serve))
-    u=dict(old,order=['arr','fx','tr','map'],splash=False,lat3=1,lite=lite,liteMan=lite)
+    u=dict(old,order=['arr','fx','tr','map'],splash=False,lat3=1,lite=lite,liteMan=lite,glassChecked=1)  # task QA 18: no first-start glass check (it goes light on a 2-core runner)
     pg.add_init_script("if(!sessionStorage.getItem('t4')){sessionStorage.setItem('t4','1');localStorage.setItem('audiolab-ui',JSON.stringify(%s))}"%json.dumps(u))
     pg.goto('https://app.test/'+page);pg.wait_for_function("()=>window.AudioLab&&window.AudioLab.version",timeout=90000);pg.wait_for_timeout(3000)
     pg.evaluate("()=>{const n=document.getElementById('liteNote');n&&n.remove()}")
@@ -39,6 +39,7 @@ STRUCT=r"""()=>{const o={};for(const sec of document.querySelectorAll('#setBody 
   const at=[...n.attributes].filter(x=>!/^(data-stid|data-stsc|style|value|data-tip|title)$/.test(x.name)&&!/^aria-valuenow/.test(x.name)).map(x=>x.name+'='+(x.name==='class'?x.value.split(' ').filter(c=>!/^(on|sflash|hot|act)$/.test(c)).sort().join('.'):x.value.replace(/[\d.]+/g,'#'))).sort().join(' ');a.push('<'+n.tagName+' '+at);for(const ch of n.childNodes)walk(ch)};
  walk(sec);o[sec.dataset.page]=a}return o}"""
 EXCL={'ttFn','scQ','phCC','pmEdge','pmAnim','setRefr','fxRefr','st7BkSel'}  # st7BkSel (v0.262): picks which backup to restore, not a setting
+EXCL|={'lfOn','st18File'}  # task QA 18: lfOn (Load from folder) is kept by the desktop shell (D.set), not in UI; st18File picks a settings file to import, not a setting
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     for lite in (False,True):
@@ -80,7 +81,7 @@ with sync_playwright() as p:
           const s=SETT.draw('ceiling');document.body.appendChild(s);const sel=s.querySelector('select');a.push([...sel.options].map(o=>o.value).join()===[...$('#ceilSel').options].map(o=>o.value).join());
           sel.value='-6';sel.dispatchEvent(new Event('input'));a.push(UI.ceil,$('#ceilSel').value);SETT.set('ceiling','-1');a.push(sel.value);s.remove();return a})()""")
         ck(f'{L}: draw() makes a working row in step with the window',d==[True,True,'LABEL',True,'mono',False,True,-6,'-6','-1'],d)
-        ck(f'{L}: reset() puts a row back to its default',R(pg,"(()=>{SETT.set('grid','80');const a=SETT.isDefault('grid');SETT.reset('grid');return [a,SETT.isDefault('grid'),UI.gridB].join()})()")=='false,true,50')
+        ck(f'{L}: reset() puts a row back to its default',R(pg,"(()=>{SETT.set('grid','80');const a=SETT.isDefault('grid');SETT.reset('grid');return [a,SETT.isDefault('grid'),UI.gridB].join()})()")=='false,true,30')  # task QA 18: grid brightness 30 is the standard since the v0.358 live fix (std2)
         ck(f'{L}: glass rows are not reset here',R(pg,"SETT.reset('glassTrans')")==False)
         ck(f'{L}: no console errors',not errs,errs)
         pg.click('#setNav [data-tab=dac]');pg.wait_for_timeout(300);pg.locator('#set .sheet').screenshot(path=f'{OUT}/s4_dac_{L}.png')

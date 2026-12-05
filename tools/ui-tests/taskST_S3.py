@@ -28,7 +28,10 @@ def ctx(b,lite,old):
     pg.goto('https://app.test/index.html');pg.wait_for_function("()=>window.AudioLab&&window.AudioLab.version",timeout=90000);pg.wait_for_timeout(3000)
     pg.evaluate("()=>{const n=document.getElementById('liteNote');n&&n.remove()}")
     return c,pg,errs
-def tab(pg,t):R(pg,"openSettings('%s')"%t);pg.click('#setNav [data-tab=%s]'%t);pg.wait_for_timeout(400)
+def tab(pg,t):
+    R(pg,"openSettings('%s')"%t)
+    t=R(pg,"typeof ST5==='object'?ST5.alias('%s')[0]:'%s'"%(t,t))  # task QA 18: the v0.358 live fix removed the Layout page; its blocks live on Appearance (ST5A alias)
+    pg.click('#setNav [data-tab=%s]'%t);pg.wait_for_timeout(400)
 STRIP="(()=>{const o={};for(const b of document.querySelectorAll('#mixWin [data-mon]'))o[b.dataset.mon]=b.classList.contains('on');return o})()"
 LIT="[...document.querySelectorAll('#setFollowC .on')].map(b=>b.dataset.fm)"
 with sync_playwright() as p:
@@ -71,7 +74,7 @@ with sync_playwright() as p:
         R(pg,"SCM.get('follow').run()");pg.wait_for_timeout(100)
         ck(f'{L}: command again: back to Push at the edge',J(pg,LIT)==['edge'])
         R(pg,"followMenu(400,300)");pg.wait_for_timeout(200)
-        clicked=pg.evaluate("()=>{const it=[...document.querySelectorAll('#ctxm *')].find(e=>e.children.length<4&&/Follow again 3 s/.test(e.textContent));if(!it)return false;it.click();return true}")
+        clicked=pg.evaluate("()=>{const it=[...document.querySelectorAll('#ctxm *')].find(e=>e.children.length<4&&/Follow again (after )?3 s/.test(e.textContent));if(!it)return false;it.click();return true}")
         pg.wait_for_timeout(150);pg.keyboard.press('Escape')
         ck(f'{L}: the menu switch refreshes Settings',clicked and R(pg,"UI.followResume")==False and R(pg,"$('#setFollowRes').checked")==False,clicked)
         R(pg,"followMenu(400,300)");pg.wait_for_timeout(200)

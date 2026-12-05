@@ -27,10 +27,11 @@ def ctx(b,lite,old,vw=1600,vh=1000):
     pg.goto('https://app.test/index.html');pg.wait_for_function("()=>window.AudioLab&&window.AudioLab.version",timeout=90000);pg.wait_for_timeout(3000)
     pg.evaluate("()=>{const n=document.getElementById('liteNote');n&&n.remove()}")
     return c,pg,errs
-PAGES=['general','appearance','perf','layout','keys','nav','editing','mixer','audio','dac','recording','files','export']
-NAMES=['General','Appearance','Performance','Layout','Keyboard shortcuts','Navigation','Editing','Mixer and meters','Audio','DAC and audio interface','Recording and metronome','Project','Export']
+# task QA 18: the v0.358 live fix moved the Layout page into Appearance (ST5A alias 'layout'); P1G (v0.598) added MIDI controllers after Recording
+PAGES=['general','appearance','perf','keys','nav','editing','mixer','audio','dac','recording','midi','files','export']
+NAMES=['General','Appearance','Performance','Keyboard shortcuts','Navigation','Editing','Mixer and meters','Audio','DAC and audio interface','Recording and metronome','MIDI controllers','Project','Export']
 HOME={'tips':'general','askClose':'general','dawLook':'appearance','scale':'appearance','glassTrans':'appearance','bg':'appearance','clipA':'appearance','grid':'appearance',
- 'layout':'layout','map':'layout','viz':'layout','zsPreset':'nav','zoomStyle':'nav','follow':'nav','phShape':'nav','chase':'editing','mixer':'mixer','meters':'mixer',
+ 'layout':'appearance','map':'appearance','viz':'appearance','zsPreset':'nav','zoomStyle':'nav','follow':'nav','phShape':'nav','chase':'editing','mixer':'mixer','meters':'mixer',
  'outDev':'audio','buffer':'audio','rate':'audio','ttKind':'audio','ifMode':'dac','devProfile':'dac','limiter':'dac','mono':'dac','autosave':'files','exFmt':'export','keys':'keys','density':'appearance','motion':'appearance'}
 OLDP={'mono':False,'chase':False,'limiter':False,'clipA':60,'asMin':5,'autosave':True,'mtr':{'spd':'smooth','alg':'rms','hold':'3','col':'heat'},'dac':'gryphon','followMode':'ahead','gridB':70}
 with sync_playwright() as p:
@@ -41,7 +42,7 @@ with sync_playwright() as p:
         ck(f'{L}: version',float(R(pg,"VERSION"))>=0.250)
         R(pg,"openSettings('general')");pg.wait_for_timeout(600)
         nav=pg.evaluate("()=>[...document.querySelectorAll('#setNav [data-tab],#setNav .navh')].map(e=>e.dataset.tab?'b:'+e.dataset.tab+':'+e.textContent.trim():'h:'+e.textContent.trim())")
-        want=['h:Program']+['b:%s:%s'%(a,n) for a,n in zip(PAGES[:5],NAMES[:5])]+['h:Working']+['b:%s:%s'%(a,n) for a,n in zip(PAGES[5:8],NAMES[5:8])]+['h:Sound']+['b:%s:%s'%(a,n) for a,n in zip(PAGES[8:11],NAMES[8:11])]+['h:Project']+['b:%s:%s'%(a,n) for a,n in zip(PAGES[11:],NAMES[11:])]
+        want=['h:Program']+['b:%s:%s'%(a,n) for a,n in zip(PAGES[:4],NAMES[:4])]+['h:Working']+['b:%s:%s'%(a,n) for a,n in zip(PAGES[4:7],NAMES[4:7])]+['h:Sound']+['b:%s:%s'%(a,n) for a,n in zip(PAGES[7:11],NAMES[7:11])]+['h:Project']+['b:%s:%s'%(a,n) for a,n in zip(PAGES[11:],NAMES[11:])]
         ck(f'{L}: 13 pages in four groups, in the audit order',nav==want,nav)
         ck(f'{L}: every page button has a tooltip and an icon',pg.evaluate("()=>[...document.querySelectorAll('#setNav [data-tab]')].every(b=>b.title&&b.querySelector('.nic svg'))"))
         bad=[];over=[]
@@ -75,7 +76,7 @@ with sync_playwright() as p:
         ck(f'{L}: the limiter still stores from its new page',ok)
         # old page ids
         olds=[]
-        for o,np in [('glass','appearance'),('colors','appearance'),('layout','layout'),('nav','nav'),('dac','dac'),('files','files'),('export','export'),('perf','perf'),('keys','keys'),('audio','audio'),('general','general')]:
+        for o,np in [('glass','appearance'),('colors','appearance'),('layout','appearance'),('nav','nav'),('dac','dac'),('files','files'),('export','export'),('perf','perf'),('keys','keys'),('audio','audio'),('general','general')]:
             R(pg,"openSettings('%s')"%o);pg.wait_for_timeout(250)
             v=pg.evaluate("()=>[...document.querySelectorAll('#setBody>section[data-page]')].filter(s=>!s.hidden).map(s=>s.dataset.page).join()")
             if v!=np:olds.append((o,v))
@@ -90,7 +91,8 @@ with sync_playwright() as p:
         ck(f'{L}: the read-outs show numbers',all(x[2] and x[2]!='–' for x in sv if x[0] in('rate','cpu','fps','glass','out')) and sv[0][2].endswith('kHz') and sv[3][2].endswith('fps'),sv)
         ck(f'{L}: Engine shows the context rate, Glass the glass level',J(pg,"[document.querySelector('[data-st5r=rate] span').textContent.startsWith(String(ctx.sampleRate/1000)),document.querySelector('[data-st5r=glass] span').textContent==={glass:'Glass',light:'Light',solid:'Solid'}[GLE.lv]]")==[True,True])
         routes=[]
-        for k,pgw in [('rate','audio'),('buf','audio'),('cpu','perf'),('fps','perf'),('glass','perf'),('out','dac' if float(R(pg,"VERSION"))<0.289 else 'audio')]:  # from S10 (v0.289) the output is chosen on Audio
+        # task QA 18: the Glass read-out opens Appearance at Glass since the v0.358 live fix; ST5 is read through AudioLab.run (not a window property)
+        for k,pgw in [('rate','audio'),('buf','audio'),('cpu','perf'),('fps','perf'),('glass','appearance'),('out','dac' if float(R(pg,"VERSION"))<0.289 else 'audio')]:  # from S10 (v0.289) the output is chosen on Audio
             pg.click('#st5Strip [data-st5r=%s]'%k);pg.wait_for_timeout(200)
             v=pg.evaluate("()=>document.querySelector('#setNav [data-tab].on').dataset.tab")
             if v!=pgw:routes.append((k,v))
@@ -124,7 +126,7 @@ with sync_playwright() as p:
         R(pg,"(()=>{document.getElementById('mset').hidden=true;return 1})()")
         if R(pg,"typeof FT_HOOKS==='object'&&!!FT_HOOKS.controllersPage"):
             R(pg,"openSettings('recording')");pg.wait_for_timeout(200);pg.click('#st5CtlB');pg.wait_for_timeout(700)
-            ck(f'{L}: MIDI controllers leads to its own Settings tab (task P1G)',pg.evaluate("()=>!document.getElementById('set').hidden&&ST5.cur==='midi'&&!!document.querySelector('#setBody section[data-page=midi] #ctlWin')"))
+            ck(f'{L}: MIDI controllers leads to its own Settings tab (task P1G)',R(pg,"!document.getElementById('set').hidden&&ST5.cur==='midi'&&!!document.querySelector('#setBody section[data-page=midi] #ctlWin')"))
             R(pg,"(()=>{const w=document.getElementById('ctlWin');if(w)w.remove();return 1})()")
         R(pg,"openSettings('mixer')");pg.wait_for_timeout(300)
         if True: pg.locator('#set .sheet').screenshot(path=f'{OUT}/s5_mixer_{L}.png')

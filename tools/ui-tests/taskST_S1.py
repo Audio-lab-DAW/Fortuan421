@@ -82,7 +82,7 @@ with sync_playwright() as p:
         pg.locator('#set .sheet').screenshot(path=f'{OUT}/s1_export_{L}.png')
         pg.click('#setBody section[data-page=export] .pmlink button');pg.wait_for_timeout(400)
         ck(f'{L}: the link opens Project file with Save, Save as and Open',tab(pg)=='files' and pg.evaluate("()=>['pfSave','pfSaveAs','pfOpen'].every(i=>!!document.getElementById(i).offsetParent)"),tab(pg))
-        ck(f'{L}: Save, Save as, Open appear once in Settings',pg.evaluate("()=>[...document.querySelectorAll('#setBody .pfbtns button')].filter(b=>/^(Save|Save as|Open)/.test(b.textContent.trim())&&!/template/.test(b.textContent)).length")==3)
+        ck(f'{L}: Save, Save as, Open appear once in Settings',pg.evaluate("()=>[...document.querySelectorAll('#setBody .pfbtns button')].filter(b=>/^(Save|Save as|Open)/.test(b.textContent.trim())&&!/template|copy|backup/.test(b.textContent)).length")==3)  # task QA 18: PF P3 (v0.553) added 'Save a copy…' and 'Open a backup…' beside them
         # 4. search still finds the moved names
         for q,want in [('peak hold','Interface'),('speed','Interface'),('level meters','Interface'),('audio devices','Audio'),('change output','Interface and DAC'),('profile','Interface and DAC'),('save as','Project'),('open','Project'),('gryphon','Interface and DAC')]:
             h=search(pg,q);W2={'Interface':'Mixer and meters','Interface and DAC':'DAC and audio interface'}.get(want,'@');ck(f'{L}: search "{q}" finds it ({want})',any(want.lower() in x.lower() or W2.lower() in x.lower() for x in h),h[:4])  # v0.250 (ST-S5): new page names
