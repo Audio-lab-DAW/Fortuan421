@@ -108,6 +108,9 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
   vxkit carries "npvk" (its track id; without it the kit does not listen). The shell's lists gain 'caps' and 'vxk' (commands) and
   'vxk' (events): 'caps' was missing there, so NP 13's Sing Synth input only works from this build on. Null device: AL_NULL_INPUT_HITS=<ms>
   (a boom / ts / tsss pattern) for checks. Page block 'task NP 13b' (npVk*). Check: tools/native-lab/np_vxk_check.py (in ci_local.sh).
+- NB scopes (5 Dec, alengine 0.63, task UF3's 'NB needs'): the meter line gains "ts":[[node index, scale, base64 of 256 interleaved
+  L R signed bytes]] about 20 times a second for each sounding node (after fader and pan); {"cmd":"meters","scopes":false} leaves
+  them out. Page: nbMIn keeps them (NBM.ts), nbMTD hands them to the track's analysers while fresh (160 ms). Check: nb_meters_check.py.
 - NP 15b (5 Dec, alengine 0.62): the listening stage in 421Brain. No message changed. NEW: command {"cmd":"listen","mode":"stereo|
   mono|side|sub|small","mono":b,"swap":b,"bal":-100..100,"dim":b,"dc":b} (engine/mix/np_listen.h): the master strip's Mono, Swap, Dim,
   the balance and DC blocker (the web's MON) and the Reference panel's modes, on the device's thread after the master's meter samples;

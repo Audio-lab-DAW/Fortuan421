@@ -8209,7 +8209,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.700',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.701',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -45770,9 +45770,12 @@ try{new MutationObserver(ms=>{for(const r of ms)if(r.target.classList&&r.target.
    track's buffer rebuilt to have exactly its peak, RMS and correlation. So every meter, the mixer's stereo fields, the
    Spectrum and Stereo field views, LUFS and true peak draw with their own code, unchanged. Not yet: displays inside
    devices and a single track's spectrum (they keep the web engine's data). Engine off: nothing changes. */
-const NBM={at:0,ids:[],t:new Map(),m:null,sr:48000,playing:false,L:new Float32Array(32768),R:new Float32Array(32768),w:0,tick:0,map:null,mapAt:0,lines:0,ms:0,t0:0};
+const NBM={at:0,ids:[],t:new Map(),ts:new Map(),m:null,sr:48000,playing:false,L:new Float32Array(32768),R:new Float32Array(32768),w:0,tick:0,map:null,mapAt:0,lines:0,ms:0,t0:0};
 function nbMIn(e){const t0=performance.now();if(e.ids)NBM.ids=e.ids;const ids=NBM.ids,n=ids.length;
   if(e.t&&e.t.length===5*n)for(let i=0;i<n;i++)NBM.t.set(ids[i],e.t.slice(5*i,5*i+5));
+  /* task NB scopes (alengine 0.63, task UF3's 'NB needs'): each sounding track's last 256 frames (signed bytes of a scale) */
+  if(e.ts)for(const x of e.ts){const id=ids[x[0]];if(id==null||typeof x[2]!=='string')continue;const b=atob(x[2]),f=b.length>>1,sc=(+x[1]||0)/127,L=new Float32Array(f),R=new Float32Array(f);
+    for(let i=0;i<f;i++){let l=b.charCodeAt(2*i),r=b.charCodeAt(2*i+1);if(l&128)l-=256;if(r&128)r-=256;L[i]=l*sc;R[i]=r*sc}NBM.ts.set(id,{at:performance.now(),L,R})}
   NBM.m=e.m||null;NBM.sr=+e.sr||48000;NBM.playing=!!e.playing;
   if(e.s){const b=atob(e.s),f=b.length>>2,L=NBM.L,R=NBM.R;let w=NBM.w;
     for(let i=0,o=0;i<f;i++,o+=4){let l=b.charCodeAt(o)|b.charCodeAt(o+1)<<8,r=b.charCodeAt(o+2)|b.charCodeAt(o+3)<<8;if(l&32768)l-=65536;if(r&32768)r-=65536;L[w&32767]=l/32767;R[w&32767]=r/32767;w++}NBM.w=w}
@@ -45796,6 +45799,10 @@ function nbMVal(s){return s.id==='@m'?NBM.m:NBM.t.get(s.id)}
 function nbMUse(an){if(!nbMLive())return null;const s=nbMSrc(an);if(!s)return null;const v=nbMVal(s);if(!v)return null;if(!NBM.playing&&!(v[0]>1e-6||v[1]>1e-6))return null;return s}
 function nbMTD(an,s,a){const n=Math.min(a.length,an.fftSize);if(s.id==='@m'){const L=NBM.L,R=NBM.R,w=NBM.w;
     for(let i=0;i<n;i++){const k=(w-n+i)&32767;a[i]=s.c===0?L[k]:s.c===1?R[k]:(L[k]+R[k])/2}return n}
+  {const sn=NBM.ts.get(s.id),F=sn?sn.L.length:0,v=NBM.t.get(s.id);if(F&&v&&performance.now()-sn.at<160){/* task NB scopes: the track's own samples, while fresh;
+     its loudest sample carries the line's peak and none goes above it, so every meter reads the engine's peak exactly */
+    const ch=(S,pk,u)=>{let o=NBM[u];if(!o||o.length<n)o=NBM[u]=new Float32Array(Math.max(n,256));let j=0,m=-1;for(let i=0;i<n;i++){const x=S[((F-n+i)%F+F)%F];o[i]=Math.max(-pk,Math.min(pk,x));if(Math.abs(x)>m){m=Math.abs(x);j=i}}if(n)o[j]=(S[((F-n+j)%F+F)%F]<0?-1:1)*pk;return o};
+    const l=s.c===1?null:ch(sn.L,v[0],'sa'),r=s.c===0?null:ch(sn.R,v[1],'sb');for(let i=0;i<n;i++)a[i]=s.c===0?l[i]:s.c===1?r[i]:(l[i]+r[i])/2;return n}}
   const v=NBM.t.get(s.id),mk=(pk,rms)=>Math.min(pk,n>1?Math.sqrt(Math.max(0,(n*rms*rms-pk*pk)/(n-1))):pk);
   const aL=mk(v[0],v[2]),aR=mk(v[1],v[3]),rho=Math.max(-1,Math.min(1,v[4]||0)),q=Math.sqrt(1-rho*rho);
   for(let i=0;i<n;i++){const u=i&1?-1:1,w=i&2?-1:1;let l=aL*u,r=Math.max(-v[1],Math.min(v[1],aR*(rho*u+q*w)));if(i===0){l=v[0];r=rho<0?-v[1]:v[1]}

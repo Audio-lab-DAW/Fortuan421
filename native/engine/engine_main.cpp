@@ -87,6 +87,9 @@
 // alengine 0.31 (task NB run 34): the Pro EQ on lane L's SND-4 matched filters and true Butterworth cuts (dev_eq.h, written fresh).
 // alengine 0.29 (task NB, Next 2): the playback thread joins the device's audio workgroup while it plays (macOS: real-time policy
 // and os_workgroup of kAudioDevicePropertyIOThreadOSWorkgroup); status twoBuf.workgroup {joined,device,realtime,joins,leaves,rejoins,fails,why}.
+// alengine 0.63 (task NB scopes, task UF3's 'NB needs'): the meter line also carries "ts":[[node index, scale, base64 of 256
+//   interleaved L R signed bytes], ...] about 20 times a second, for each sounding node: its last 256 frames after the fader and
+//   pan, so the header and mixer scopes draw a cloud of dots. {"cmd":"meters","scopes":false} leaves them out. No message changed.
 // alengine 0.62 (task NP 15b, the listening stage in 421Brain): new command {"cmd":"listen","mode":"stereo|mono|side|sub|small",
 //   "mono":b,"swap":b,"bal":-100..100,"dim":b,"dc":b} (mix/np_listen.h): the master strip's Mono, Swap, Dim, balance, DC blocker and
 //   the Reference panel's listening modes on what the project plays (live only, after the meters' samples; exports untouched;
@@ -483,6 +486,10 @@ struct Eng {
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
     std::mutex mtIdM; std::string mtIds = "[]"; uint64_t mtGen = 0;
     std::atomic<bool> mtRun{false}, mtWanted{true}; std::thread mtThread;
+    // task NB scopes (alengine 0.63): every third hand-over the device's thread also copies each sounding node's last
+    // BusNode::SCN frames here (oldest first; ok 0 = silent) and raises scPub; the meter thread sends them as "ts"
+    struct ScSlot { float L[BusNode::SCN], R[BusNode::SCN]; float pk; uint8_t ok; };
+    ScSlot sc[MTN]; std::atomic<uint32_t> scPub{0}; uint32_t scSeen = 0; std::atomic<bool> scWanted{true};
     std::atomic<uint64_t> mtMsgs{0}, mtUsSum{0}, mtUsMax{0}, mtPubNs{0}, mtPubs{0};
     // task NB H26, two buffers (the user's yes, 1 Dec 13:00): a LIVE PATH on the device's thread at the device's small buffer
     // (tracks armed, monitored or played, and what they feed) and a PLAYBACK PATH, everything else, rendered ahead on its own
@@ -801,9 +808,14 @@ static void renderProject(float* L, float* R, int frames) {
                 m.pkL.store(nd.mtPkL, std::memory_order_relaxed); m.pkR.store(nd.mtPkR, std::memory_order_relaxed);
                 m.rmsL.store((float)std::sqrt(el), std::memory_order_relaxed); m.rmsR.store((float)std::sqrt(er), std::memory_order_relaxed);
                 m.corr.store(el * er > 1e-14 ? (float)(nd.mtSlr * k / std::sqrt(el * er)) : 0.f, std::memory_order_relaxed);
+                if (tk % 3 == 0 && E.scWanted.load(std::memory_order_relaxed)) {   // task NB scopes: about 20 times a second
+                    Eng::ScSlot& c = E.sc[i]; const float pk = std::max(nd.mtPkL, nd.mtPkR); c.ok = pk > 1e-5f ? 1 : 0; c.pk = pk;
+                    if (c.ok) { const uint32_t w = nd.scW; for (int f = 0; f < BusNode::SCN; f++) { const uint32_t k = (w + (uint32_t)f) & (BusNode::SCN - 1); c.L[f] = nd.scL[k]; c.R[f] = nd.scR[k]; } }
+                }
                 nd.mtPkL = nd.mtPkR = 0; nd.mtSsL = nd.mtSsR = nd.mtSlr = 0; nd.mtN = 0;
             }
             E.mtNodes.store((uint32_t)n, std::memory_order_relaxed);
+            if (tk % 3 == 0 && E.scWanted.load(std::memory_order_relaxed)) E.scPub.store(tk, std::memory_order_release);   // task NB scopes
             E.mtPubGen.store(E.gen, std::memory_order_release);
             E.mtPubNs += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); E.mtPubs++;
         }
@@ -1038,6 +1050,17 @@ static void meterLoop() {
             t += (i ? "," : "") + f4(a) + "," + f4(b) + "," + f4(m.rmsL.load(std::memory_order_relaxed)) + "," + f4(m.rmsR.load(std::memory_order_relaxed)) + "," + jnum(std::round(m.corr.load(std::memory_order_relaxed) * 1000) / 1000);
         }
         t += "]";
+        // task NB scopes (alengine 0.63): the sounding nodes' last 256 frames, about 20 times a second, as "ts":[[node index,
+        // scale, base64 of 256 interleaved L R signed bytes (sample / scale * 127)], ...]; read before mtTick moves on
+        std::string ts;
+        { const uint32_t sp = E.scPub.load(std::memory_order_acquire);
+          if (pg == gen && sp != E.scSeen) { E.scSeen = sp; uint8_t q[2 * BusNode::SCN];
+            for (uint32_t i = 0; i < nn; i++) { const Eng::ScSlot& c = E.sc[i]; if (!c.ok) continue;
+                float m = 1e-9f; for (int f = 0; f < BusNode::SCN; f++) m = std::max(m, std::max(std::fabs(c.L[f]), std::fabs(c.R[f])));
+                const float k = 127.f / m;
+                for (int f = 0; f < BusNode::SCN; f++) { q[2 * f] = (uint8_t)(int8_t)std::lrint(std::max(-127.f, std::min(127.f, c.L[f] * k))); q[2 * f + 1] = (uint8_t)(int8_t)std::lrint(std::max(-127.f, std::min(127.f, c.R[f] * k))); }
+                ts += (ts.empty() ? "" : ",") + std::string("[") + std::to_string(i) + "," + f4(m) + ",\"" + base64(q, sizeof q) + "\"]";
+            } } }
         E.mtTick.fetch_add(1, std::memory_order_release);
         // the master's new samples
         const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
@@ -1064,6 +1087,7 @@ static void meterLoop() {
                ",\"m\":[" + f4(pkL) + "," + f4(pkR) + "," + f4(std::sqrt(el)) + "," + f4(std::sqrt(er)) + "," + jnum(el * er > 1e-14 ? std::round(slr * k / std::sqrt(el * er) * 1000) / 1000 : 0) + "," +
                f4(tpL) + "," + f4(tpR) + "," + jnum(std::round(lu.over(4) * 10) / 10) + "," + jnum(std::round(lu.over(30) * 10) / 10) + "]";
         if (!ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
+        if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
         line += taps.line(rate);   // task NB FX run 47: the analysis devices
         // ==== task MD native: the headroom guard (H35) ====
         { static uint64_t hgSeen = 0; const md::HgOut& ho = md::hgOut(); const uint64_t lv = ho.live.load();
@@ -2140,7 +2164,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.62\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.63\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2366,7 +2390,7 @@ static int run() {
             if (m.str("id").empty()) say(re + "\"ok\":false,\"error\":\"id is missing\"}");
             else { { auto& tg = tap::registry(); std::lock_guard<std::mutex> l(tg.m); if (tg.resets.size() < 64) tg.resets.push_back(m.str("id")); } say(re + "\"ok\":true}"); }
         }
-        else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
+        else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
         else if (c == "quit") { say(re + "\"ok\":true}"); break; }
         else say(re + "\"ok\":false,\"error\":\"unknown command\"}");
     }

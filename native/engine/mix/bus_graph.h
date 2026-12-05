@@ -108,6 +108,10 @@ struct BusNode {
     std::vector<float> oL, oR;
     // task NB, meters: sums since the meter thread last asked (device's thread only; engine_main.cpp publishes them)
     float mtPkL = 0, mtPkR = 0; double mtSsL = 0, mtSsR = 0, mtSlr = 0; uint32_t mtN = 0;
+    // task NB scopes (alengine 0.62, task UF3's 'NB needs'): the last SCN frames after the fader and pan, for the page's
+    // header and mixer scopes (a cloud of dots, not a few points); written beside the sums, read at the meter hand-over
+    static constexpr int SCN = 256;
+    float scL[SCN] = {}, scR[SCN] = {}; uint32_t scW = 0;
     // task NB, input monitoring (alengine 0.17, the user's H22 pick R3): the engine sets monOn (device's thread) from the
     // track's mode; the input's channels monC0/monC1 replace the track's source, crossfaded over 64 frames (monG)
     bool monOn = false; int monC0 = 0, monC1 = 0; float monG = 0;
@@ -373,7 +377,14 @@ struct BusGraph {
     const float* monIn = nullptr; int monCh = 0, monStride = 8;
 
     // task NB, meters: the sums the page's track meters read (after the fader and the pan)
+    // task NB scopes: keep the node's last BusNode::SCN frames (no allocation, the device's or the playback path's thread)
+    static void scopeAdd(BusNode& nd, const float* a, const float* b, int Q) {
+        const int n = std::min(Q, BusNode::SCN); const float* pa = a + (Q - n); const float* pb = b + (Q - n); uint32_t w = nd.scW;
+        for (int i = 0; i < n; i++) { const uint32_t k = w++ & (BusNode::SCN - 1); nd.scL[k] = pa[i]; nd.scR[k] = pb[i]; }
+        nd.scW = w;
+    }
     static void meterAdd(BusNode& nd, const float* a, const float* b, int Q) {
+        scopeAdd(nd, a, b, Q);   // task NB scopes
         float pl = nd.mtPkL, pr = nd.mtPkR; double sl = 0, sr2 = 0, slr = 0;
         for (int i = 0; i < Q; i++) { const float x = a[i], y = b[i]; pl = std::max(pl, std::fabs(x)); pr = std::max(pr, std::fabs(y)); sl += (double)x * x; sr2 += (double)y * y; slr += (double)x * y; }
         nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;
@@ -523,6 +534,7 @@ struct BusGraph {
             const float* a = nd.oL.data(); const float* b = nd.oR.data(); float pl = nd.mtPkL, pr = nd.mtPkR; double sl = 0, sr2 = 0, slr = 0;
             for (int i = 0; i < Q; i++) { const float x = a[i], y = b[i]; pl = std::max(pl, std::fabs(x)); pr = std::max(pr, std::fabs(y)); sl += (double)x * x; sr2 += (double)y * y; slr += (double)x * y; }
             nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;
+            scopeAdd(nd, a, b, Q);   // task NB scopes
         }
     }
 

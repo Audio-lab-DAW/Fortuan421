@@ -7,7 +7,8 @@ Checks: about 60 {"ev":"meters"} lines a second while the song plays, ids in the
 a correlation in -1..1, the track meters sit after the fader (volume 0 -> silent within a line or two) and the pan (hard
 left -> right side silent), the master's samples in the lines are exactly what the device played (16-bit), with no gap
 between lines, the master's true peak >= its sample peak, momentary and short-term LUFS in range, few lines while silent,
-'meters off' stops them, and the cost (meter thread per line, the device thread's hand-over, render time on/off).
+'meters off' stops them, the tracks' scope snapshots (alengine 0.63: 256 frames each, about 20 a second, after
+the fader and pan, none while silent, 'scopes' false leaves them out), and the cost (meter thread per line, the device thread's hand-over, render time on/off).
 """
 import base64, json, os, struct, subprocess, sys, tempfile, threading, time
 
@@ -82,6 +83,22 @@ fr = sum(m["n"] for m in L[1:])
 span = L[-1]["_t"] - L[0]["_t"]
 check(abs(fr / SR - span) < 0.15, "no gap between lines: the frames in the lines add up to the time", {"framesSec": round(fr / SR, 3), "wallSec": round(span, 3)})
 
+# task NB scopes (alengine 0.63, task UF3's 'NB needs'): each sounding track's last 256 frames, about 20 times a second
+def scopes(m):
+    out = {}
+    for i, sc, b in m.get("ts", []):
+        raw = base64.b64decode(b); v = struct.unpack("<%db" % len(raw), raw)
+        out[ids[i]] = (sc, [x * sc / 127 for x in v[0::2]], [x * sc / 127 for x in v[1::2]])
+    return out
+withTs = [m for m in L if m.get("ts")]
+check(10 <= len(withTs) / 3.0 <= 30, "scopes: about 20 lines a second carry the tracks' samples", {"perSecond": round(len(withTs) / 3.0, 1)})
+allTs = [scopes(m) for m in withTs]
+okLen = all(len(x[1]) == 256 and len(x[2]) == 256 for d in allTs for x in d.values())
+check(allTs and okLen, "scopes: 256 frames per sounding track", {"tracks": sorted({k for d in allTs for k in d})})
+okPk = all(max(max(abs(v) for v in x[1]), max(abs(v) for v in x[2])) <= x[0] * 1.001 + 1e-6 and x[0] <= 1.5 for d in allTs for x in d.values())
+check(okPk, "scopes: the samples stay within the scale sent")
+kd = [d["kick"] for d in allTs if "kick" in d]
+check(len(kd) > 5 and any(max(abs(v) for v in x[1]) > 0.02 for x in kd), "scopes: the kick's snapshot carries its sound", {"lines": len(kd)})
 # post-fader and post-pan
 P = lambda lst: E.cmd(cmd="params", seq=int(time.time() * 1000) % 100000000, list=json.dumps(lst))
 k = ids.index("kick"); b = ids.index("bass")
@@ -90,6 +107,13 @@ L2 = [m for m in E.take() if len(m["t"]) == 5 * len(ids)]
 kmax = max(max(node(m, k)[:2]) for m in L2); bl = max(node(m, b)[2] for m in L2); br = max(node(m, b)[3] for m in L2)
 check(kmax < 1e-4, "after the fader: the kick at volume 0 reads silence", {"kickPeak": kmax})
 check(bl > 0.005 and br < bl * 0.02, "after the pan: the bass hard left reads on the left only", {"rmsL": bl, "rmsR": br})
+bs = [scopes(m).get("bass") for m in L2 if m.get("ts")]; bs = [x for x in bs if x]
+check(bs and all(max(abs(v) for v in x[2]) <= max(1e-3, 0.02 * max(abs(v) for v in x[1])) for x in bs[2:]), "scopes: after the pan, the bass hard left has no right side", {"lines": len(bs)})
+ks = [scopes(m).get("kick") for m in L2[3:] if m.get("ts")]
+check(not any(ks), "scopes: a silent track (kick at volume 0) sends no snapshot")
+E.cmd(cmd="meters", scopes=False); time.sleep(0.1); E.take(); time.sleep(0.4)
+check(not any(m.get("ts") for m in E.take()), "'meters' scopes false: no snapshots")
+E.cmd(cmd="meters", scopes=True)
 P([{"n": "kick", "k": "vol", "v": 0.9}, {"n": "bass", "k": "pan", "v": 0}]); time.sleep(0.3)
 
 # cost: render time with the meter lines on and off, alternating (the song's sections differ); the sums are always
