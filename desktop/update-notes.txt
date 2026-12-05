@@ -22,3 +22,4 @@ v0.707: the desktop app no longer asks for the Fractals test song at every start
 v0.708: faster while playing: when the view follows the playhead (Center), the arrangement no longer copies its whole picture every frame.
 v0.709: with 421Brain playing, the web engine's tracks rest (their instruments and effects stop computing silence).
 v0.710: smoother while playing: parameter automation no longer rebuilds the list of every parameter 30 times a second (task PM1).
+v0.711: polish: the notification list (bell) shows each message whole with a readable time, long descriptions in the Instrument and Effects Browsers show whole when you point at them, and the metronome setup's chosen button is easier to read.

@@ -11871,3 +11871,12 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. Arm a track, move its volume while playing: the automation is recorded as before; play it back.
   3. Add an effect, then automate one of its knobs right away: it records.
 - Summary line: task PM 1 v0.710: paTick keeps its parameter list (rebuilt on structure change or once a second): 9.2 -> 2.7 ms a second playing at 4k, taskPM_1 13/13.
+
+## 5 December 2026, v0.711: task UP notifications, dialogs and menus (lane U, polish pass round 2, area 7)
+- Fixed: the bell's Recent notifications list cut every message at 90 characters mid-word with no ellipsis ("Lighter graphics keep Fo"); rows now show the whole message (lane F's ovnLog wrapped, it keeps the full text in OVN.log). Its times were 2.8:1 and on read rows 1.7:1 (live fix lfSeen dims to .5): read rows stay quieter (no card fill, softer name, brighter on hover) but every text is AA. Instrument and Effects Browsers: long descriptions were cut with no way to read them, a cut one now shows whole as a tooltip (set on pointerover); the chosen category's count 4.1:1 now AA. Metronome setup: chosen Start/Stop 4.2:1 now the Settings blue (5.4:1). About, start screen, update window, notification cards, Ask dialogs, Quick actions, track and clip menus, New project, keys sheet and palette clean (taskUP_7 all ok).
+- Block #upCss15 (tools/feature-lab/up/up15_block.js). Test taskUP_15.py all ok (15 fails on v0.710), taskUP_7 all ok, lint clean, smoke none+keyboard.
+- Test:
+  1. Click the bell top right: every notification shows its whole message with its time under it.
+  2. Open the Instrument Browser and point at Venom's description: the whole sentence appears.
+  3. Open the metronome pattern setup and press Start: the chosen button reads clearly.
+- Summary line: task UP v0.711 area 7 (round 2): notification list shows whole messages with AA times, cut browser descriptions get tooltips, metronome setup chosen button AA; taskUP_15 all ok.
