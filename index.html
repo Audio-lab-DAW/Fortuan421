@@ -8231,7 +8231,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.719',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.720',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9086,9 +9086,20 @@ function lfMapClipAt(p){const M=mapGeom(p.W,p.H),b=M.xb(p.x),t=S.tracks[Math.flo
 const LFHT=[[0,[28,48,255]],[.22,[0,176,255]],[.45,[40,215,110]],[.66,[250,225,50]],[.84,[255,110,25]],[1,[150,0,28]]];
 function lfHeatRGB(t){t=t<0?0:t>1?1:t;for(let i=1;i<LFHT.length;i++){if(t<=LFHT[i][0]){const a=LFHT[i-1],b=LFHT[i],f=(t-a[0])/(b[0]-a[0]);return[Math.round(a[1][0]+(b[1][0]-a[1][0])*f),Math.round(a[1][1]+(b[1][1]-a[1][1])*f),Math.round(a[1][2]+(b[1][2]-a[1][2])*f)]}}return LFHT[LFHT.length-1][1]}
 const LFHC=Array.from({length:24},(_,i)=>{const c=lfHeatRGB((i+.5)/24);return'rgb('+c[0]+','+c[1]+','+c[2]+')'});
-function lfMvDots(g,L,R,o,len,cx,cy,r,k,M,st){const n=len-o;if(!M.lfb||M.lfb.length<n)M.lfb=new Uint8Array(Math.max(n,1024));const B=M.lfb;
-  for(let i=0;i<n;i++){const l=L[o+i],rr=R[o+i],sd=(rr-l)*.7071,m=(l+rr)*.7071,a=Math.max(sd<0?-sd:sd,m<0?-m:m);B[i]=a<1e-4?255:Math.min(23,Math.floor(Math.pow(Math.min(1,a),.7)*24))}
-  for(let q=0;q<24;q++){g.fillStyle=st.noHeat?'#e8ecf4':LFHC[q];for(let i=0;i<n;i++){if(B[i]!==q)continue;const l=L[o+i],rr=R[o+i],sd=(rr-l)*.7071,m=(l+rr)*.7071;g.fillRect(cx+clamp(sd*k,-r,r)-.6,cy-clamp(m*k,-r,r)-.6,1.3,1.3)}}}
+function lfMvDots(g,L,R,o,len,cx,cy,r,k,M,st){const n=len-o;if(!M.lfb||M.lfb.length<n){const N=Math.max(n,1024);M.lfb=new Uint8Array(N);M.lfx=new Float64Array(N);M.lfy=new Float64Array(N);M.lfo=new Int32Array(N)}const B=M.lfb,X=M.lfx,Y=M.lfy,O=M.lfo,C=new Int32Array(25);
+  /* task PM 1b: one pass sorts the dots by colour (ascending index inside each colour, the same coordinates as before), then each colour draws its own; it used to go over every sample once per colour */
+  for(let i=0;i<n;i++){const l=L[o+i],rr=R[o+i],sd=(rr-l)*.7071,m=(l+rr)*.7071,a=Math.max(sd<0?-sd:sd,m<0?-m:m),q=a<1e-4?255:Math.min(23,Math.floor(Math.pow(Math.min(1,a),.7)*24));B[i]=q;if(q<24){C[q+1]++;X[i]=cx+clamp(sd*k,-r,r)-.6;Y[i]=cy-clamp(m*k,-r,r)-.6}}
+  for(let q=0;q<24;q++)C[q+1]+=C[q];const P=C.slice(0,24);for(let i=0;i<n;i++){const q=B[i];if(q<24)O[P[q]++]=i}
+  for(let q=0;q<24;q++){g.fillStyle=st.noHeat?'#e8ecf4':LFHC[q];for(let j=C[q],e=C[q+1];j<e;j++){const i=O[j];g.fillRect(X[i],Y[i],1.3,1.3)}}}
+/* task PM 1b: lfMvFrame at rest. pmMvSig is everything the four views show when no sound plays; pmMvRest lets 60 rest redraws
+   (300 ms apart, as before) through after any change, so fades and holds finish, then skips until the signature changes */
+const PM1B={s:'',n:0,skip:0,draws:0};
+function pmMvSig(ov){const w=ov.ms&&ov.ms.wave,T=typeof lmTarget==='function'?lmTarget():[],I=typeof INL==='object'?INL:{};let ac='';try{ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||''}catch(e){}let sc='';try{sc=spoCol('master')}catch(e){}
+  return[LFMV.sig,FITV,ZOOM,MT2.l,MT2.r,MT2.hl,MT2.hr,MT2.over,MT2.max,LM.M,LM.S,LM.I,LM.tpMax,LM.LRA,I.i,I.n,T.join(':'),ov.src.join('+'),LFMV.wo,sc,ac,w?w.tot:-1,w?w.n:-1,play.on,typeof LIVE==='object'&&LIVE?LIVE.size:0,UI.lfMapV,JSON.stringify([UI.lfLv,UI.lfT,UI.lfWv])].join('|')}
+/* task PM 1b: the strip's size (clientWidth, clientHeight), kept by a ResizeObserver; read directly where it cannot observe */
+const PM1BV={cv:null,w:0,h:0,ro:null};
+function pmMvSize(cv){const P=PM1BV;if(P.cv!==cv){P.cv=cv;try{if(P.ro)P.ro.disconnect();P.ro=new ResizeObserver(()=>{P.w=cv.clientWidth;P.h=cv.clientHeight});P.ro.observe(cv,{box:'border-box'})}catch(e){P.ro=null}P.w=cv.clientWidth;P.h=cv.clientHeight}else if(!P.ro){P.w=cv.clientWidth;P.h=cv.clientHeight}return P}
+function pmMvRest(ov){const P=PM1B,s=pmMvSig(ov);if(s!==P.s){P.s=s;P.n=0}if(P.n>=60){P.skip++;return true}P.n++;P.draws++;return false}
 /* the automation history: a small strip under the Map with the live value of every automated parameter, newest on the right (about 20 s). It moves while the song plays or a value changes, and rests (no drawing) otherwise */
 const LFAU={ids:[],sh:new Map(),t:0,act:0,dirty:true,on:false,last:new Map()};
 function lfAuIds(){const o=S.pauto||{};return Object.keys(o).filter(id=>o[id]&&o[id].length&&PAREG.get(id)).slice(0,8)}
@@ -9139,14 +9150,14 @@ function lfMvLay(C,H){const P=UI.lfMv||{},sW=Math.round(clamp(H,40,C*.25));let m
   if(R-sW<260){mapW=Math.max(100,C-sW-260);R=C-mapW}
   let rest=R-sW,spW=clamp(P.sp||Math.round(rest*.34),60,400);lvW=Math.min(lvW,Math.max(34,rest-60-80));spW=Math.min(spW,Math.max(60,rest-lvW-80));
   return[sW,spW,rest-spW-lvW,lvW,0,R]}
-function lfMvVis(){const mw=document.getElementById('mapw'),cv=mw&&mw.querySelector('.cv');{const ids=cv?lfAuIds():[],au=!!cv&&cv.clientHeight>=70&&cv.clientWidth>=200&&ids.length>0;LFAU.ids=ids;if(au!==LFAU.on){LFAU.on=au;mw.classList.toggle('lfauOn',au);LFAU.dirty=true;FITV++;MAPK='';dirty=true}}const on=!!cv&&UI.lfMapV!==false&&cv.clientWidth>=420&&cv.clientHeight>=50&&!document.body.classList.contains('split');
-  if(on){const L=lfMvLay(cv.clientWidth,cv.clientHeight),sig=L.join(',');if(sig!==LFMV.sig){LFMV.sig=sig;LFMV.L=L;[...LFMV.el.querySelector('.anzb').children].forEach((c,i)=>c.style.width=L[i<3?i:3]+'px');const hs=LFMV.el.querySelectorAll('.lfh');hs[0].style.left=(L[0]+L[1])+'px';hs[1].style.left=(L[0]+L[1]+L[2])+'px';hs[2].style.left=L[5]+'px';mw.style.setProperty('--lfmw',L[5]+'px');FITV++;MAPK='';dirty=true}}
+function lfMvVis(){const mw=document.getElementById('mapw'),cv=mw&&mw.querySelector('.cv');if(cv)pmMvSize(cv);/* task PM 1b: sizes from a ResizeObserver, no forced layout */{const ids=cv?lfAuIds():[],au=!!cv&&PM1BV.h>=70&&PM1BV.w>=200&&ids.length>0;LFAU.ids=ids;if(au!==LFAU.on){LFAU.on=au;mw.classList.toggle('lfauOn',au);LFAU.dirty=true;FITV++;MAPK='';dirty=true}}const on=!!cv&&UI.lfMapV!==false&&PM1BV.w>=420&&PM1BV.h>=50&&!document.body.classList.contains('split');
+  if(on){const L=lfMvLay(PM1BV.w,PM1BV.h),sig=L.join(',');if(sig!==LFMV.sig){LFMV.sig=sig;LFMV.L=L;[...LFMV.el.querySelector('.anzb').children].forEach((c,i)=>c.style.width=L[i<3?i:3]+'px');const hs=LFMV.el.querySelectorAll('.lfh');hs[0].style.left=(L[0]+L[1])+'px';hs[1].style.left=(L[0]+L[1]+L[2])+'px';hs[2].style.left=L[5]+'px';mw.style.setProperty('--lfmw',L[5]+'px');FITV++;MAPK='';dirty=true}}
   if(on!==LFMV.on){LFMV.on=on;mw.classList.toggle('lfmvOn',on);document.body.classList.toggle('lfmv',on);if(!on)LFMV.sig='';FITV++;MAPK='';dirty=true;try{trFit()}catch(e){}}}
 /* the analyser's frame loop (anzFrame) with a per-view 'micro' flag: small views draw only the data; everything uses the heat map */
 function lfMvFrame(ov,now,dt){const el=ov.el;let sig=false;
   if(ctx&&ctx.state==='running'){const p=anzPair('master');if(p&&(mtrPeak(p[0])>1e-4||mtrPeak(p[1])>1e-4))sig=true}
   if(LFMV.fu&&now<LFMV.fu)LFMV.force=Math.max(LFMV.force||0,2);if(play.on)LFMV.wo=0;/* playing: the waveform is live again */
-  if(sig)ov.act=now;const active=now-(ov.act||-1e9)<1800;if(!active&&!LFMV.force){if(now-(ov.idle||0)<300)return;ov.idle=now}
+  if(sig)ov.act=now;const active=now-(ov.act||-1e9)<1800;if(!active&&!LFMV.force){if(now-(ov.idle||0)<300)return;ov.idle=now;if(pmMvRest(ov))return}else PM1B.n=0;/* task PM 1b: at rest, no redraw once nothing shown changes */
   {/* the spectrum shows the master in white plus the tracks of the selected clips in their own colours */const ids=new Set(SELCS.size?SELCS:(selC?[selC]:[])),tr=[],st0=S.tracks.find(t=>t.id===selT);if(st0&&st0.kind!=='master')tr.push(st0.id);if(ids.size)for(const t of S.tracks){if(t.kind!=='master'&&!tr.includes(t.id)&&t.clips.some(c=>ids.has(c.id))&&tr.length<4)tr.push(t.id)}if(!lfTk('spec','sel'))tr.length=0;const sg=tr.join(',');if(sg!==ov._sg){ov._sg=sg;ov.src=['master',...tr]}}
   const st={now,dt,active,sig,cm:'heat',col:spoCol('master'),k:'master',pair:anzPair('master'),solid:false,micro:false};
   for(const c of el.querySelector('.anzb').children){const k=c.dataset.m,{g,w,h}=fit(c.firstChild);const fn=k==='level'?lfMvLevel:ANZD[k];if(w<6||h<6||!fn)continue;if(!active&&LFMV.force===1&&k!=='wave')continue;/* paused: a zoom redraws only the waveform, at once */let M=ov.ms[k];if(k==='wave'&&M){M.w=w;M.h=h}/* the waveform keeps its history when the strip is resized or re-laid out */else if(!M||M.w!==w||M.h!==h)M=ov.ms[k]={w,h};

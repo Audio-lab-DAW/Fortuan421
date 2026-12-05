@@ -11982,3 +11982,15 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 3. Export the song: the crushed drums are in the file.
 4. Put the Phaser example on a pad and Save, reopen: it still plays through 421Brain.
 - Summary line: task NP 19 v0.719: script effects (XT-EX6) play in 421Brain as device "xs" (alengine 0.66, the page compiles to a checked stack program), bit-exact to the web kernel; np_script_check 34/34, taskNP_19 16/16; build/ untracked; NB needs: grid devices 128 frames early in exports; NB: please request a build.
+
+## 5 December 2026, v0.720: task PM 1b (lfMvTick: the Map strip's analyser views at rest)
+- At rest (no sound for 1.8 s) the four views (stereo field, spectrum, waveform, level) were drawn again every 300 ms forever. Now, after 60 such redraws with nothing shown changing (pmMvSig: sizes, zoom, meter and loudness values and holds, sources, accent, waveform history and offset, playing, held keys, the views' own settings), they stop until something changes; a change draws at once. The settled picture equals a fresh redraw pixel for pixel (test).
+- lfMvVis (4 times a second) read the strip's clientWidth/clientHeight, forcing a layout mid-frame; a ResizeObserver now keeps the two numbers (pmMvSize, PM1BV).
+- lfMvDots (stereo field dots) sorts by colour in one pass instead of 24 passes: same rectangles in the same order (pixel-identical, test).
+- Before/after (cloud, CPU profiler under lfMvTick, 4k, 30 s after stop): at rest 8.4 / 12.1 -> 2.8 / 4.4 ms a second (-65 %). Dots: 0.66 / 0.90 -> 0.58 / 0.65 ms a call. Playing: within the cloud's noise (no forced layout from lfMvVis any more); the harness's whole-page A/B swung +-60 % between rounds, so it is not quoted.
+- Script tools/perf/pm/pm1b.py; A/B tool tools/perf/pm/pm_ab.py (--idle-wait); test tools/ui-tests/taskPM_1b.py 10/10, taskPM_1 13/13, lint clean, smoke none+keyboard clean.
+### Test on your Mac: task PM 1b
+1. Play Fractals with the Map strip's analysers showing: the stereo field, spectrum, waveform and level move as before.
+2. Stop and wait 20 s: the views look exactly as before; Settings > Performance > Record at rest: lfMvTick near 0.
+3. Click the level view (peak reset) or resize the strip at rest: the views redraw at once.
+- Summary line: task PM 1b v0.720: Map strip analysers stop redrawing at rest once settled (-65 % at rest), no forced layout from lfMvVis, stereo dots in one pass (pixel-identical); taskPM_1b 10/10.
