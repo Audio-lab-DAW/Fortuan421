@@ -11755,3 +11755,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   3. Turn a slice pad's Decay down: the slice is cut shorter; Tune +12: an octave up; Pan: it moves.
   4. Play the slices fast in a row: no clicks at the starts or ends.
 - Summary line: task NB slice pads: the Drum kit's slice pads play in 421Brain (alengine 0.64); nb_slicepad_check 10/10, ci_local 29/29 + app 3/3 (the Record flake passed 3/3 twice); build requested for alengine 0.61 to 0.64.
+
+## 5 December 2026, v0.702: task PW 1 (the web engine rests while 421Brain plays: inventory, no notes or background renders into it)
+- Inventory (docs/lanes/pw-next.md): with 421Brain playing, the page still built every clip chain and scheduled every note into the web engine (only muted at its output), its background freezer kept rendering clips offline, every track's worklets stayed built, the automation and the timers ran, and the AudioContext stayed on because the playhead clock and the click live in it.
+- Built: the scheduler now gives the web engine only the selected track and what flows into it (group members, a return's senders, sidechain keys), because those device displays (gain reduction, multiband bars, an EQ's spectrum) still read web nodes; the master selected keeps everything. The background freezer renders nothing while 421Brain is on. PW_HOOKS.levels for lane PM: 421Brain's meter line as one shared buffer (5 values per track + master), rebuilt once per line. UI.pwRest=false gives the old behaviour. 421Brain off: unchanged.
+- Measured (headless, stand-in 421Brain, Fractals bar 9, 4 s, a plain synth track selected): notes scheduled into the web engine 233 -> 0, audio nodes made 490 -> 6, scheduler time 17.9 -> 14.5 ms; live worklet processors 8 -> 7 (the worklets themselves rest in PW 2b). 421Brain's own load untouched (no native change).
+- Checks: taskPW_1 12/12, lint clean, smoke none+keyboard clean.
+- Test on your Mac:
+  1. Play Fractals with 421Brain: it sounds exactly as before; Performance report: web engine load lower than 38 %.
+  2. Select a track with a Compressor while playing: its gain reduction still moves.
+  3. Turn the click on: it still ticks.
+- Summary line: task PW 1 v0.702: while 421Brain plays the web engine gets no notes (except the selected track's path for its displays) and no background renders; notes 233 -> 0, nodes 490 -> 6 per 4 s; taskPW_1 12/12.
