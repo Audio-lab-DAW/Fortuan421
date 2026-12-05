@@ -30,6 +30,7 @@ Never: F35, F40, F36, Push or controllers, extensions. Never fire a scheduled ta
 - F32c (v0.688): `FTF32C`, `ftF32c*` after F3b's `Object.assign(FT_HOOKS.curveShapes,` line; wraps importFiles (.dawproject opens new, other files first), document drop listener; FT_HOOKS.dawproject.drop/isFile. Test taskFT_F32c.py.
   F32d (v0.692): `FTF32D`, `ftF32dPath` after F32c's hook line; wraps pfOpenPath, openProjectBlob; desktop main.js/pf-files.js/package.json (Mac Alternate, no Windows assoc). Test taskFT_F32d.py.
 - F23n (v0.695): `FTF23N`, `ftF23n*` after F32d's `Object.assign(FT_HOOKS.dawproject,{openPath:` line; wraps niSmpInst (slices -> 128 npz zones, drum 'smp' pads get f). Test taskFT_F23n.py; engine check ftF23n_engine_check.py (albus).
+- F32e (v0.700): `FTF32E`, `ftF32e*` after F23n's `FT_HOOKS.slicer.nb=` line; hook lines in ftF32Build (o.song/o.ext) and ftF32Import (FT32B.ext); fortuan/vca.json. Test taskFT_F32e.py.
 ## Next
 - Lane I's list is used up (all cards built or forbidden); F3 S-curve done. Next: ask the scheduling chat for cards (log it once); meanwhile only small follow-ups. Never F35, F40, F36, Push, extensions. Dropped and Finder-opened .dawproject done (F32c, F32d).
 ## Rules (with lane I's in ft-next.md)

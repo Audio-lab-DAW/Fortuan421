@@ -11718,3 +11718,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - Block #upCss13 (tools/feature-lab/up/up13_block.js). Test taskUP_13.py all ok (fails 6 on v0.696), taskUP_5 all ok, lint clean, smoke none+keyboard.
 - Test: 1. Open a MIDI clip: the "Velocity" picker is in the tool bar next to Sing, and every velocity bar can be dragged. 2. Switch to a Light theme, record a loop take: the Take 1..n lane names read clearly. 3. The track's lanes button (with the take count) is a dark chip with yellow text in Light.
 - Summary line: task UP 13 v0.699: round 2 area 5 (piano roll, takes): lane picker no longer covers velocity bars, Light take lane names and lanes button readable. Next: round 2 area 6.
+
+## 5 December 2026, v0.700: task FT-F32e (lane I2): VCA faders in DAWproject export and import
+- Built: DAWproject export no longer loses VCA faders (FT-F27, F27b). DAWproject 1.0 cannot say which channels a VCA moves, so other apps get each member's real level: the VCA's level and mute are folded into the member's channel volume, and where the VCA or the member has automation the member's volume lane is the level it really plays at (F27b's bake). The VCAs go into fortuan/vca.json inside the file (other apps ignore it); opening the file in Fortuan brings back each VCA, its lane, its members and their own faders and lanes exactly. Both reports say so. The open song is never changed.
+- Code: block '(task FT-F32e, lane I2)' after F23n's hook line, `FTF32E`, `ftF32e*`; marked hook lines in ftF32Build (o.song, o.ext) and ftF32Import (FT32B.ext, after S is restored); wraps ftF32Build, ftF32Report, ftF32ImpReport; FT_HOOKS.dawproject.vca. Script tools/feature-lab/ft2/ftF32e.py; test tools/ui-tests/taskFT_F32e.py 17/17 (XSD still validates); taskFT_F32a 34/34 and taskFT_F32b 31/31 still pass; lint clean, smoke none+keyboard clean.
+- Test:
+  1. Make a VCA (Mixer, VCA), give it two tracks, set it to -6 dB and draw a lane on it.
+  2. Mod+K, "Export as DAWproject": the dialog says the VCA was folded into its members' levels.
+  3. Mod+K, "Open a DAWproject" on that file: the new tab has the same VCA, lane and members; the members' own faders are where they were (not 6 dB lower).
+  4. Open the file in Bitwig or Studio One: the member tracks play at the level they had with the VCA.
+- NB needs: nothing (song data only; 421Brain plays the restored VCAs as before).
+- Summary: task FT-F32e (lane I2) released v0.700 (VCA faders survive DAWproject export and import: folded for other apps, restored exactly in Fortuan); lane I's list used up, still waiting on the scheduling chat for new cards.
