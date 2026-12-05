@@ -121,7 +121,7 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
     // task NB, item 6: the performance report and Settings' strip name the engine's own output device; the report its slow blocks
     { let o = ''; for (let i = 0; i < 30; i++) { o = await R("(()=>NBE.st&&NBE.st.device?JSON.stringify({out:ltpOutDev(),rep:window.NB_HOOKS.report(),dev:NBE.st.device}):'')()"); if (o) break; await sleep(100); }
       const x = o ? JSON.parse(o) : {};
-      check(x.dev && x.out.includes(x.dev) && /421Brain/.test(x.out) && /slow blocks in the engine: \d+/.test(x.rep), 'the report names the engine\'s output device and its slow blocks', { out: x.out, dev: x.dev, slow: (x.rep || '').match(/slow blocks[^;]*/) }); }
+      check(x.dev && x.out.includes(x.dev) && /421(Brain|Thalamus)/.test(x.out) && /slow blocks in the engine: \d+/.test(x.rep), 'the report names the engine\'s output device and its slow blocks', { out: x.out, dev: x.dev, slow: (x.rep || '').match(/slow blocks[^;]*/) }); }
     await R('toggle()'); await sleep(600);
     const st2 = await page.evaluate(() => window.audiolabDesktop.nativeEngine.cmd('status'));
     check(st2 && !st2.playing, 'Stop: the engine stops', st2 && { playing: st2.playing });

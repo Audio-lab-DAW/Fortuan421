@@ -12290,3 +12290,9 @@ Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -
 2. Make a script "out0 = in0 * 100; out1 = in1 * 100;" and play through it: the display says the safety stage muted it, then "Muted until you press Reset safety"; press Reset safety: it sounds again.
 3. A script instrument (Soft bell) on a track, open it, play a chord: "3 voices sounding" and a moving line.
 - Summary line: task NP 21 v0.742: user/script device and script instrument displays read 421Brain (event 'xsg', alengine 0.69: safety, cost, voices, scope); np_devread_check 25/25, taskNP_21 18/18; NB: please request a build.
+
+## 5 December 2026: task NB build 7 (NP 21's alengine 0.69, TH's rename check fix)
+- Tag check: native-app-87 is out (build 6, my 21:08 UTC request: alengine 0.68 with the reverb_duck check fix). Build hardening stays done ('task NB build retry', 4 Dec).
+- Review: task TH's visible rename (421Brain to 421Thalamus, v0.741) broke the packaged-app check (nb_electron_check.js 'the report names the engine's output device': it looked for "421Brain"); fixed to accept either name. The same check runs in native-app.yml's linux-packaged job, so TH's 21:31 UTC request would fail there; this request replaces it.
+- ci_local: 33/33 checks pass; the packaged app FAIL 3/3 before the fix, PASS 3/3 runs (42/42 each) after it. Build requested on v0.742+ (NP 21's 'NB: please request a build', alengine 0.69 and the shell's 'xsg' event).
+- Summary line: task NB build 7: native-app-87 out; TH's rename broke the app check's "421Brain" match (fixed, app 3/3); ci_local 33/33; build requested for NP 21's alengine 0.69.
