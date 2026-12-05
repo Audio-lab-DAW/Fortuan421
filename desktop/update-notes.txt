@@ -42,3 +42,4 @@ v0.731: calmer at rest: the analysers beside the Map and the device strip's widt
 v0.733: calmer at rest: with the mixer open and nothing playing, the strips stop redrawing pictures that no longer change (task PM 3a).
 v0.734: the update window's Newest now shows the newest version you can get (the newest native build's page counts too), never one older than the installed version.
 v0.735: smoother playback with automation while 421Brain plays: the page no longer repaints every knob 30 times a second (task PW 4b).
+v0.736: scripts of your own can now stay running: buttons on your toolbar, a small panel, and reactions to play, stop and edits, after you answer a permission card (task XT-DL14).

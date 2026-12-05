@@ -55,7 +55,7 @@ with sync_playwright() as p:
     r = A("return await xtSrRun('al.project.tracks[0].setVolume(99)',{})")
     ok(r['applied'] == 0 and R("UNDO.length") == u1, 'nothing applied means no undo step')
     # check only
-    pg.wait_for_timeout(800); snap = R("JSON.stringify(S)")
+    pg.wait_for_timeout(2500); snap = R("JSON.stringify(S)")
     u2 = R("UNDO.length")
     r = A("return await xtSrRun('al.project.tracks[0].setName(\"Dry\"); al.project.setTempo(100)',{dry:true})")
     s2 = R("JSON.stringify(S)")
@@ -90,7 +90,7 @@ with sync_playwright() as p:
     r = A("return await xtSrRun('al.project.tracks[0].volume = 12; al.project.tracks.push(1)',{})")
     ok(R("S.tracks[0].vol") != 10 ** (12 / 20), 'the copy is frozen: writing to it does nothing to the project')
     r = A("return await xtSrRun('// @runs at start\\nconsole.log(1)',{})")
-    ok(not r['ok'] and 'later step' in r['error'], 'a script that wants to stay is not run')
+    ok(not r['ok'] and 'not known' in r['error'], 'a script that wants to stay is not run')
     # the tab
     R("xtSrOpen()"); pg.wait_for_timeout(300)
     ok(R("!!document.querySelector('#xtWs .xtsr') && document.querySelector('#xtWs .xtwb').classList.contains('xtscron')"), 'Scripts tab opens')
