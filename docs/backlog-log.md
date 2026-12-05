@@ -12075,3 +12075,8 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   4. Save it as .421 and reopen: the modulators are still there.
 - NB needs: nothing (song data; 421Brain runs modulators as before).
 - Summary: task FT-F32i (lane I2) released v0.727 (modulators survive DAWproject export and import in Fortuan; DAWproject has no modulators, so other apps play the set values); lane I's list used up, still waiting on the scheduling chat for new cards.
+
+## 5 December 2026: task NB build 4
+- Tag check: native-app-84 is out (the scheduling chat's 16:53 UTC request, commit 9917e83); it was cut just before alengine 0.67 (grid hold).
+- ci_local: PASS 31/31 checks + the packaged app 3/3 runs. Build requested for v0.727+ (alengine 0.67, NP 19's 0.66). No open 'NB needs' or 'NB: please request a build' left.
+- Summary line: task NB build 4: native-app-84 out; ci_local PASS 31/31 + app 3/3; build requested for alengine 0.67 (grid hold).
