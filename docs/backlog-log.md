@@ -12384,3 +12384,8 @@ Summary: task AS: shown name is now Proxima Centauri.
   4. Open the file in Bitwig: the launcher shows the scenes with their clips.
 - NB needs: nothing (song data; 421Thalamus plays launched slots through nbScene as before).
 - Summary: task FT-F32j (lane I2) released v0.748 (Clip launcher scenes and slot clips survive DAWproject export and import; follow actions and quantise kept for Fortuan); lane I's list used up, still waiting on the scheduling chat for new cards.
+
+## 6 December 2026: task NB build 9 (tag check, Windows check)
+- Tag check: native-app-91 is out (PW 3's request, v0.744+, alengine 0.70 "dr" display reports). No build request is open; no new 'NB needs' or 'NB: please request a build' lines since build 8.
+- Windows: tools/native-lab/win_mingw_check.sh PASS 25 programs on alengine 0.70 (NP 19 to 21's script devices, the grid hold and PW 3's "dr" still build and link for Windows).
+- Summary line: task NB build 9: native-app-91 out (PW 3, alengine 0.70); Windows mingw check PASS 25/25; nothing to request.
