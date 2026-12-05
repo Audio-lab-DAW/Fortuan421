@@ -11947,3 +11947,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   2. Undo and redo a knob move, load a preset: 421Brain follows.
   3. Performance report: less main-thread time while idle with 421Brain on.
 - Summary line: task PW 4a v0.716: 421Brain's knob check runs on change only; nbKnobs 20 -> 4.5 ms a second (headless); taskPW_4a 11/11.
+
+## 5 December 2026, v0.717: task XT-DL9 (customisations as one file)
+- Built: Workshop > What is changed has two new buttons, "Save as a file…" and "Open a file…" (commands customise.save, customise.open). The file `fortuan-customisations.json` holds every customisation that differs from the defaults (settings, Workshop values, shortcuts, layout, UI rules, commands and macros) with a checksum. Audio devices, buffer, interface size, safety limiter and locked values are never in it. Opening shows what the file holds first, refuses a wrong, newer or tampered file, then replaces your customisations after a backup ("Bring them back" undoes it) and restarts. Block "CUSTOMISATION FILE" (`XTCF`, `xtCf*`, `XT_HOOKS.customise`); script tools/edits/taskXT_DL9.py.
+- Left: the desktop app's own folder with separate files and "Show folder" (needs desktop/ main process; DL9's second half).
+- Checks: taskXT_DL9 18/18, taskXT_DL2 24/24, taskXT_EX9 18/18, lint clean. Electron smoke not runnable in this container.
+- Test on your Mac:
+  1. Workshop > What is changed: press "Save as a file…"; a fortuan-customisations.json downloads.
+  2. Change a shortcut, then "Open a file…" with the saved file: the card lists what it holds; Replace restarts with the saved values.
+  3. Edit one value in the file by hand and open it: it is refused (checksum).
+  4. "Bring them back" restores what you had before the open.
+- Summary line: task XT-DL9 v0.717: save and open all customisations as one checksummed file (no devices or locked values), backup + undo; desktop folder left; taskXT_DL9 18/18.

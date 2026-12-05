@@ -25,6 +25,8 @@ Status: resumes after the starred feature cards (F20, F25, F31) are released (2 
 
 - EX10 script instruments (v0.712): `XTSI`, `xsi*`, `xtSi*`, `XT_SIV`, `XT_HOOKS.scripts.instrument`; preset key `xi_<id>` (I.xs script, I.xv knob values); not in 421Brain/fast MIDI path; knob automation left; test taskXT_EX10.py. Next: DL9, DL10, DL11, DL13 to DL15.
 
+- DL9 one-file export/import (v0.717): `XTCF`, `xtCf*`, `XT_HOOKS.customise`, commands customise.save/open; buttons in What is changed; test taskXT_DL9.py; desktop folder + Show folder left. Next: DL10, DL11, DL13 to DL15.
+
 ## Next (next week, in this order; plan: docs/extensions-plan.md 9.7 and 8)
 - EX4, EX6 to EX10 (user device frame and My devices, the safety-stage worklet BEFORE any user device makes sound, script devices)
 - DL9 files (settings.json, project layer), DL10 other Workshop tabs, DL11 CSS, DL13 to DL15, Assistant tools, import card, script instruments
