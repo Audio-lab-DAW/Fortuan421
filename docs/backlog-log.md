@@ -12332,3 +12332,7 @@ Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -
 1. Open Fractals, the mixer, Settings and the devices panel, and play: record a performance report (15 s) and paste it into the scheduling chat; compare 'other' and 'Style, layout and paint' with the 21:47 report (6.13 and 9.24 ms).
 2. The Settings card still shows the Fortuan mark as before.
 - Summary line: task PX 2d v0.745: with Settings open the About card no longer forces a page layout every frame (it measured its hidden canvas): scripts 15.6 -> 12.1 ms a frame with mixer + Settings open (cloud, 4k); harness gets --settings.
+
+## 6 December 2026, 00:20 Brussels: task BH, the Black Hole device: design and four lanes (scheduling chat, docs only)
+The user's new device (5 Dec 23:54, 6 Dec 00:01): Black Hole ('bhole'), built only in 421Thalamus: makes long sounds short per frequency band while keeping their texture, with Mass, Horizon, Redshift, Tidal, Spin, Disk, Photon ring, Hawking, Orbit, Freeze, White hole and a reverb section (Space). The contract (ids, ranges, defaults, signal flow, display, lanes) is docs/black-hole-device.md. Lanes: BH1 sound lab (Fable, at most 6 runs), BH2 engine (Opus), BH3 display design (Fable, at most 4 runs), BH4 panel (Opus). NB: BH2 adds native/engine/core/dev_blackhole.h and one registry line; please keep it building.
+Summary: task BH: Black Hole device designed (docs/black-hole-device.md); lanes BH1 to BH4 start tonight.
