@@ -21,10 +21,13 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   of the needed path stay awake). Armed/rec/monitored/woken/changed tracks stay awake. taskPW_2 13/13. Live processors 8 -> 5,
   load 31 -> 12 % headless. Seen: ~8 s after the switch, al-mdclip (master clipper) and al-meter cost 3-7x (cut tails decaying
   in their Float64 states, likely denormals): lane L/E hint, logged.
+- PW 4a v0.716: nbKnobs gated (changed, input, ctlMsg, 400 ms after; 200 ms fallback that self-heals to 25 ms for 2 s).
+  State PWKN (PWK is a temp name in taskPW_1). 20 -> 4.5 ms/s. taskPW_4a 11/11.
 ## Next
 - PW 2b: worklets not even BUILT for resting tracks (syncGraph is lane K's: hook PW_HOOKS.graph, not a rewrite); rebuild on
   421Brain off or when selected. Lower value now that they sleep; do after 2c.
 - PW 2c: clock from 421Brain's play position (status/meter line), then suspend the AudioContext while playing if the click is off
   (or ask NB for a click in 421Brain); keep it running when recording through the web input, Sing Synth page mic, Mouth Kit.
 - PW 3: GR per device and the EQ spectrum from 421Brain (native: meter line per device), then PW 1's selected-path exception goes.
-- PW 4: paApply writes no web params for lanes 421Brain plays; nbKnobs' 25 ms scene build -> on change only.
+- PW 4b: paApply writes no web params for lanes 421Brain plays (paTick is lane PM's PM1: hook only); automated values still
+  reach nbKnobs' diff as 'params' the engine overrides: skip ids in NBA's auto list (lane NB's diff: hook).

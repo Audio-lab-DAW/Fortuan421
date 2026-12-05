@@ -11937,3 +11937,13 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - taskLK (32/32): LOOK.sel is blue since the v0.358 live fix, so INS is checked against LOOK.sel and the selected clip's outline against the LOOK.sel colour (and absent when not selected); the selected mixer channel is a ring (::after) in the selection colour since the v0.370 and v0.385 live fixes (yellow by default); the hairline check measures the line against the brighter side, as DS-A1 (v0.458) shades the bar after the line.
 - Counts: 5 tests run, 5 fixed (tests only), 0 still failing among them. Duplicate top-level names: only bpmAt and hsh (known). Next: queue from taskLT_1 (lane J's LT H26 changed the buffer rows and defaults; likely a group).
 - Summary line: QA 14 (tests only): taskIN_E, IN_G, IN_L, IN_S, LK pass (follow the v0.358/v0.370/v0.385/v0.456 live fixes, SND-2's worklet compressor and DS-A1's bar band); next taskLT_1 group.
+
+## 5 December 2026, v0.716: task PW 4a (421Brain's knob check runs on change only)
+- Built: nbKnobs (421Brain's 25 ms check for moved knobs) built the whole light scene 40 times a second, playing or stopped. Now it runs on changed(), mouse, wheel, keys, form inputs and controller MIDI (ctlMsg), and for 400 ms after each; every 200 ms it checks anyway, and if that finds a value moved with no signal it goes back to every 25 ms for 2 s. UI.pwKnobs=false or 421Brain off: as before. Block after PW 2 (tools/perf/pw/pw4.py, wraps nbKnobs, changed, ctlMsg); pwStat().knobChecks/knobSkips/knobHeals.
+- Measured (headless, stand-in 421Brain, Fractals): nbKnobs main thread 20 -> 4.5 ms a second stopped, 20 -> 4 playing; scene builds 30-40 -> about 5 a second; an edit reaches 421Brain in 1-2 ms, a value moved with no signal within 80-170 ms then at once. Web engine load, worklet count and 421Brain load unchanged by this step (no audio change). Sound unchanged (same params, same values).
+- Checks: taskPW_4a 11/11, taskPW_1 12/12, taskPW_2 13/13, lint clean; Electron smoke not runnable here (Electron download blocked), app start and play in Chromium with no console errors.
+- Test on your Mac:
+  1. With 421Brain on, turn a knob, a fader and a controller knob: the sound follows at once, as before.
+  2. Undo and redo a knob move, load a preset: 421Brain follows.
+  3. Performance report: less main-thread time while idle with 421Brain on.
+- Summary line: task PW 4a v0.716: 421Brain's knob check runs on change only; nbKnobs 20 -> 4.5 ms a second (headless); taskPW_4a 11/11.

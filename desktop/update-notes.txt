@@ -27,3 +27,4 @@ v0.712: script instruments in My devices: write an instrument as a small script 
 v0.713: smoother while playing: the page no longer restyles every label about 14 times a second (one style rule did it); device displays and meters cost far less (task PX 2a).
 v0.714: DAWproject export keeps send automation for other apps and instrument knob automation for Fortuan 4:2:1.
 v0.715: smoother while playing: the arrangement no longer measures the docks on every frame (task PA 2).
+v0.716: smoother with 421Brain on: the page no longer rebuilds the knob list 40 times a second to find a moved knob (task PW 4a).

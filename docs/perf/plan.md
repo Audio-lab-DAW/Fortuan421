@@ -77,3 +77,4 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - PW: each writes one line here per release (item, before -> after, version).
 - PW 1 v0.702: no notes or background renders into the web engine while 421Brain plays: notes 233 -> 0, audio nodes 490 -> 6 per 4 s.
 - PW 2 v0.709: tracks 421Brain plays sleep in the web engine: live worklet processors 8 -> 5, web engine load 31 -> 12 % (headless, stand-in 421Brain). Next: PW 2c clock from 421Brain, suspend the AudioContext.
+- PW 4a v0.716: 421Brain's knob check (nbKnobs) runs on change only: main thread 20 -> 4.5 ms a second, scene builds 40 -> 5 a second (headless).
