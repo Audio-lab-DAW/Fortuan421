@@ -12249,3 +12249,23 @@ Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -
   2. Turn Threshold, Ratio and Knee while playing: the curve and the red line follow at once.
   3. Zoom the app (Cmd + / -) and switch themes: the display redraws sharp, as before.
 - Summary: task PM 2a released v0.740 (Compressor display: still part drawn once; a draw 0.56 -> 0.33 ms at 4k, same pixels).
+
+## 5 December 2026: task RI, the round icon (the user, 22:04 Brussels: "as big as" Orion's purple circle)
+- Research (sources):
+  - heise, "Icons in macOS 26: Fighting the Squircle Prison" (heise.de/-11075561): macOS 26 shrinks every bundle icon that is not a squircle and puts it on a grey shape; custom icons (Get Info) are left as they are.
+  - Apple Developer Forums 797971 (developer.apple.com/forums/thread/797971): the grey plate comes for a legacy icns whose edge pixels are below alpha 253, i.e. anything not a full squircle; no opt-out.
+  - Rogue Amoeba, "Free the Icons" (weblog.rogueamoeba.com/2026/06/26/free-the-icons/): macOS 27 still makes every third-party icon a squircle.
+  - WWDC26 8012 (developer.apple.com/videos/play/wwdc2026/8012/) and Apple's Icon Composer page: one document adapts to each platform's shape; circles are only for watchOS; on macOS the system shape always applies; clear is a system appearance, not a see-through background.
+  - iDrop News, "macOS Tahoe Doesn't Like Oddly Shaped App Icons" and TidBITS Talk "Squircle-free app icon on the Dock?": round icons come back only through custom icons, or through what the app sets while it runs (Dock tile).
+  - Granola, "So, you think it's easy to change an app icon?" (granola.ai/blog): app.dock.setIcon changes only the running app's Dock icon; the closed-app Dock and Finder keep the bundle icon.
+  - Orion feedback 12329 and help.kagi.com/orion/features/app-icons: Orion's round icon is a choice in its settings, applied by the running app (and on Tahoe sometimes flips small). So Orion's full-size circle is a picture set at run time, not a bundle icon.
+  - Microsoft Learn, "App icon construction" (learn.microsoft.com/windows/apps/design/style/iconography/app-icon-construction): the .ico holds 16 to 256 px with transparency, used as is by the taskbar, Start menu and shortcuts; draw small sizes for their pixel grid.
+- Answer: on macOS 27 a bundle icon (icon.icns or Assets.car) is always a squircle; a round bundle icon gets the grey plate. Only the picture the app sets while it runs is drawn round and at full size. main.js already sets dock-icon.png at run time, but only when the app has no Assets.car.
+- Shipped: dock-icon.png = navy disc 868 of 1024 px (about 5 % more than the 824 px squircle, so it looks as big), marks scaled with it, transparent corners. build-mac-icon.sh compiles no Assets.car by default (deletes an old one; FORTUAN_GLASS_ICON=1 brings it back), package.json drops CFBundleIconName and the Assets.car entry, afterPack checks icon.icns and no Assets.car. icon.icns stays RN's navy squircle (Finder, Launchpad, Dock while closed). Windows icon.ico 16 to 256: the disc edge to edge, transparent corners, 16 to 32 pixel-fitted (app, taskbar, Start menu, shortcuts, installer). Picker default round; other picker icons and song icons unchanged. Tools: tools/icon-lab/ri/ri.py, check.py (all pass), taskRN icons test passes, lint clean; no Electron here, so no smoke (index.html and main.js not changed).
+- Previews: tools/icon-lab/ri/previews/mac-sheet-light.png, mac-sheet-dark.png, mac-16|32|128|512|1024-light|dark.png (squircle app, Orion-size purple disc, the new disc, the closed-app squircle), win-light.png, win-dark.png (16, 32, 48, 256), win-actual-light.png, win-actual-dark.png.
+- Test on your Mac:
+  1. Install the new build by hand from the DMG (drag to Applications, replace), open it: in the Dock beside Orion, Cubase and Logic the Fortuan icon is a full-size navy circle.
+  2. Quit it: the closed-app Dock icon and Finder show the navy squircle (macOS allows no round bundle icon). Keep it in the Dock and reopen: round again.
+  3. Cmd-Tab while it runs: round. If it ever turns small, quit and reopen and tell me.
+  4. Windows: install; taskbar, Start menu and desktop shortcut show the round disc on a clear background, edges touching.
+- Summary line: task RI: round full-size Dock icon (navy disc 868/1024, set while the app runs; no Assets.car any more) and a round, edge-to-edge Windows icon.ico 16 to 256; Finder keeps the squircle because macOS 27 allows no round bundle icon.

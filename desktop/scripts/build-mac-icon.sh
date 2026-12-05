@@ -4,6 +4,16 @@
 # The app then carries BOTH icons: Assets.car + CFBundleIconName=AppIcon (macOS 26 and later) and icon.icns + CFBundleIconFile (older).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# task RI (5 Dec 2026, the user: a round icon "as big as" Orion's in the Dock). macOS 26 and 27 always draw a bundle icon (Assets.car or
+# icon.icns) as a squircle; a round one is shrunk onto a grey plate. Only a picture the app sets while it runs is drawn as given, and
+# main.js sets dock-icon.png (the round disc) only when the app has NO Assets.car. So by default this script compiles nothing and removes
+# any old build/Assets.car; the app ships icon.icns (task RN's navy squircle) for Finder and the closed-app Dock.
+# FORTUAN_GLASS_ICON=1 brings back the Liquid Glass squircle (Assets.car); add CFBundleIconName=AppIcon and the Assets.car entry back to package.json too.
+if [ "${FORTUAN_GLASS_ICON:-0}" != 1 ]; then
+  rm -f build/Assets.car
+  echo "task RI: no Assets.car (the Dock shows the round dock-icon.png while the app runs; icon.icns elsewhere). FORTUAN_GLASS_ICON=1 compiles it."
+  exit 0
+fi
 ICON=icon-assets/mac-icon/AppIcon.icon
 OUT=build/mac-icon
 [ -f "$ICON/icon.json" ] || { echo "missing $ICON/icon.json"; exit 1; }

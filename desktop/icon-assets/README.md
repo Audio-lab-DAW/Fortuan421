@@ -1,3 +1,19 @@
+# Task RI (5 Dec 2026): the round icon, as big as Orion's
+
+The user (22:04 Brussels): the logo as a full-size circle in the Dock like Orion's, and on Windows a transparent background with the circle
+touching the sides. `python3 tools/icon-lab/ri/ri.py` writes it (marks from `tools/icon-lab/fortuan/geom.py` on a navy disc);
+`python3 tools/icon-lab/ri/check.py` checks it.
+- **Mac, app running:** `dock-icon.png` (desktop/ and here) is the disc, 868 of 1024 px wide, transparent corners (a circle needs about 5 %
+  more than the 824 px squircle to look as big). main.js sets it at run time; a picture set at run time is drawn as given.
+- **Mac, bundle (Finder, Launchpad, the Dock while closed):** `icon.icns` stays task RN's navy squircle. macOS 26 and 27 draw every bundle
+  icon as a squircle and put a round one, shrunk, on a grey plate; Icon Composer offers circles only for watchOS.
+- **No Assets.car by default:** main.js sets the Dock picture only when the app has no Assets.car, so `scripts/build-mac-icon.sh` now compiles
+  nothing (and deletes an old build/Assets.car) unless `FORTUAN_GLASS_ICON=1`; package.json no longer names Assets.car or CFBundleIconName.
+  `mac-icon/AppIcon.icon` is kept for that opt-in.
+- **Windows:** `icon.ico` (here and build/: app, taskbar, Start menu, shortcuts, installer, uninstaller) 16 to 256, the disc edge to edge,
+  transparent corners, 16 to 32 pixel-fitted. Picker default `fortuan` round too; the other picker icons and `doc.*` unchanged.
+- Previews: `tools/icon-lab/ri/previews/`.
+
 # Fortuan 4:2:1 icon assets (task RN, 5 December 2026)
 
 The user (5 Dec, 03:55 Brussels): "we're using this exact logo for all our shortcut icons on Mac and Windows for the app". The reference

@@ -20,8 +20,11 @@ exports.default = async function (context) {
   const key = (k) => { try { return execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :' + k, plist], { encoding: 'utf8' }).trim(); } catch (e) { return ''; } };
   const car = fs.existsSync(path.join(res, 'Assets.car')), icns = fs.existsSync(path.join(res, 'icon.icns'));
   console.log('  • icon: CFBundleIconName=' + key('CFBundleIconName') + ' CFBundleIconFile=' + key('CFBundleIconFile') + ' Assets.car ' + (car ? 'present' : 'MISSING') + ' icon.icns ' + (icns ? 'present' : 'MISSING'));
-  if (process.env.CI && !(car && icns && key('CFBundleIconName') === 'AppIcon' && /^icon(\.icns)?$/.test(key('CFBundleIconFile')))) {
-    throw new Error('Mac icon incomplete: the app needs Resources/Assets.car + CFBundleIconName=AppIcon and Resources/icon.icns + CFBundleIconFile (run scripts/build-mac-icon.sh before the build)');
+  // task RI: the round Dock icon needs NO Assets.car (main.js sets the round dock-icon.png only without one); FORTUAN_GLASS_ICON=1 brings it back.
+  const glass = process.env.FORTUAN_GLASS_ICON === '1';
+  if (process.env.CI && !(icns && /^icon(\.icns)?$/.test(key('CFBundleIconFile')) && (glass ? (car && key('CFBundleIconName') === 'AppIcon') : !car))) {
+    throw new Error(glass ? 'Mac icon incomplete: FORTUAN_GLASS_ICON=1 needs Resources/Assets.car + CFBundleIconName=AppIcon and Resources/icon.icns + CFBundleIconFile'
+      : 'Mac icon: Resources/icon.icns + CFBundleIconFile needed, and no Assets.car (task RI: it would hide the round Dock icon)');
   }
   // task PF P7 (H37): the Quick Look extensions (Finder thumbnail and space-bar preview of .421 songs), when scripts/build-mac-thumb.sh built them.
   // Optional: without them Finder shows the document icon, and the app can set each song's own icon after a Save (desktop/pf-thumb.js).
