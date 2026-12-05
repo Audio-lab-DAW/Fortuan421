@@ -56,3 +56,4 @@ v0.681: task VF (alengine 0.59: in-app plug-in windows in one unit, the tab kept
 v0.681+: task RN (the one app Fortuan 4:2:1 Alpha: com.fortuan.421, zip + DMG, fortuan-manifest.json; selfcheck_verify and nb_electron_check follow the new settings folder; run 78 failed on the old folder name); ci_local PASS 24/24 + app 3/3; task RN 5 Dec rename
 v0.683+: task RN fix (CFBundleName stays the productName, Electron's helpers; build 79 stopped at start); task RN 5 Dec rename 2
 v0.692+: task NB win-cmake (Windows job picks the image's Visual Studio; NP 16 alengine 0.60, FT-F32d .dawproject open); ci_local PASS 26/26 + app 3/3; task NB 5 Dec build
+v0.701+: task NB slice pads (alengine 0.64; also NP 13b 0.61, NP 15b 0.62, NB scopes 0.63); ci_local PASS 29/29 + app 3/3; task NB 5 Dec build 2

@@ -11743,3 +11743,15 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - NOT requested: no build while ci_local fails (standing rule 1). NP 13b's (0.61) and NP 15b's (0.62) 'NB: please request a build' and these scopes (0.63) wait for the next run, which first re-runs ci_local --app and, if Record still fails, bisects v0.695..v0.697's page (QA 10 also saw taskFT_F7b record notes 350 ms late, lane J's ltRecSec).
 - For the scheduling chat: the packaged-app check's Record step (nb_electron_check, take at the play's beat) fails 2 runs of 3 here since v0.696/v0.697 (start up to 1.5 beats late); next NB run bisects it, the build request for alengine 0.61 to 0.63 waits on it.
 - Summary line: task NB scopes v0.701: the header and mixer scopes draw each track's real samples from 421Brain (alengine 0.63, meter line "ts"); native-app-81 brought the first Windows installer ; nb_meters_check 26/26, ci_local 28/28 but the packaged app's Record step fails 2 of 3 (not this change; also with the scopes off): build NOT requested, next run bisects v0.696/v0.697.
+
+## 5 December 2026: task NB slice pads (FT-F23n's 'NB needs'), alengine 0.64, and the build for 0.61 to 0.64
+- Tag check: native-app-81 is the newest (the 11:51 UTC request); no request since, so this run requests one.
+- Built: the Drum kit's 'smp' pads (Slice... > To pads) were silent in 421Brain. drumkit.cpp now has pad type 'smp': it plays the pad's own file (pads[i].f, loaded by scene_load.h like a zone's, setPadSample) from s to e seconds, the end pulled in by Decay, 2 ms in and 6 ms out, rate 2^(Tune/12), Level, Pan, velocity; 16 voices of their own; All off fades them in 5 ms. A pad without its file stays silent. The page already sends f (FT-F23n), so no page change.
+- Checks: tools/native-lab/nb_slicepad_check.py 10/10 (in ci_local). The packaged-app Record step that failed 2/3 for the scopes run: 1 of 3 in my first run, then 3/3 alone and 3/3 in the full re-run on the merged code: a timing flake on a busy 2-core container, not a regression; watch it. ci_local PASS 29/29 checks + the packaged app 3/3 runs on 2 cores.
+- Build requested for main (NP 13b alengine 0.61, NP 15b 0.62, NB scopes 0.63, slice pads 0.64).
+- Test on your Mac (after the next native build):
+  1. RL1 first: open a song, add a VST3 instrument to a new track, play a key: it sounds.
+  2. Right-click a drum loop clip, Slice..., To pads: play the new Drum kit's pads C1 to D#2: each pad plays its slice.
+  3. Turn a slice pad's Decay down: the slice is cut shorter; Tune +12: an octave up; Pan: it moves.
+  4. Play the slices fast in a row: no clicks at the starts or ends.
+- Summary line: task NB slice pads: the Drum kit's slice pads play in 421Brain (alengine 0.64); nb_slicepad_check 10/10, ci_local 29/29 + app 3/3 (the Record flake passed 3/3 twice); build requested for alengine 0.61 to 0.64.

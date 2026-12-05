@@ -3,6 +3,8 @@
 // designer pad, empty) with Tune, Decay, Tone, Level and Pan, and the Level of the whole kit. Written fresh in C++
 // after the app's padPlay recipes (the same parts: noise, band-limited squares, filters, the same times), so a
 // kit sounds like the app's without matching it sample for sample. Kick pads play the Kick designer's hit.
+// Task NB slice pads (FT-F23n's 'NB needs'): pad type 'smp' (Slice... > To pads) plays its own sample "f" (scene_load hands it
+// over with setPadSample) from s to e seconds, the end pulled in by Decay, 2 ms in and 6 ms out, rate 2^(Tune/12), Level, Pan.
 // The cowbell's Tone moves its band (the app's has no tone). A closed or open hat chokes an open hat that still rings (6 ms), as in the app. Notes outside 36..51: silent.
 #include <cstdio>
 #include <map>
@@ -14,11 +16,11 @@ namespace al {
 namespace inst {
 
 namespace {
-enum Ty { tOff, tKick, tSnare, tClap, tRim, tChat, tOhat, tShaker, tTom, tKd, tPerc, tCowbell, tCrash, tRide };
+enum Ty { tOff, tKick, tSnare, tClap, tRim, tChat, tOhat, tShaker, tTom, tKd, tPerc, tCowbell, tCrash, tRide, tSmp };
 Ty tyOf(const std::string& s) {
     static const std::map<std::string, Ty> m = {{"off", tOff}, {"kick", tKick}, {"snare", tSnare}, {"clap", tClap}, {"rim", tRim},
         {"chat", tChat}, {"ohat", tOhat}, {"shaker", tShaker}, {"tom", tTom}, {"kd", tKd}, {"perc", tPerc}, {"cowbell", tCowbell},
-        {"crash", tCrash}, {"ride", tRide}};
+        {"crash", tCrash}, {"ride", tRide}, {"smp", tSmp}};
     auto it = m.find(s);
     return it == m.end() ? tOff : it->second;
 }
@@ -46,6 +48,7 @@ public:
         Ty type = tOff; std::string kp = "house"; kick::KickParams k = kpre("psyzap");
         double tune = 0, dec = 1, tone = .5, lvl = .8, pan = 0; bool mute = false;
         Hit hit; bool dirty = true;
+        double s = 0, e = 0; std::shared_ptr<const std::vector<float>> sL, sR;   // task NB slice pads: 'smp'
     };
     DrumKit() {
         const char* types[16] = {"kick", "rim", "snare", "clap", "snare", "tom", "chat", "tom", "chat", "tom", "ohat", "perc", "shaker", "crash", "cowbell", "ride"};
@@ -88,6 +91,7 @@ public:
                 const std::string b = "p" + std::to_string(i) + ".";
                 setText(b + "type", q["type"].str("off"));
                 if (q["kp"].t == JValue::String) setText(b + "kp", q["kp"].s);
+                pad_[i].s = std::max(0.0, q["s"].num(0)); pad_[i].e = q["e"].num(0);   // task NB slice pads (seconds)
                 for (const char* k : kPadKeys) {
                     const JValue& x = q[k];
                     if (x.t == JValue::Number) set(b + k, x.n); else if (x.t == JValue::Bool) set(b + k, x.b ? 1 : 0);
@@ -104,9 +108,15 @@ public:
         for (int i = 0; i < 16; i++) if (pad_[i].dirty) renderPad(i);   // control side: the kick pads' hits now
     }
 
+    // task NB slice pads: pad i's own sample (the page's pads[i].f), read by scene_load at the engine's rate, before the song plays
+    void setPadSample(size_t i, std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) override {
+        if (i < 16 && L && !L->empty()) { pad_[i].sL = L; pad_[i].sR = R && R->size() == L->size() ? R : L; }
+    }
+
 protected:
     void reset() override {
         hits_.clear();
+        for (SV& v : sv_) v.on = false;
         for (DV& v : dv_) v.on = false;
         gS_.init(5, sr_); gS_.snap(p("gain"));
         for (int i = 0; i < 16; i++) { pad_[i].dirty = true; renderPad(i); }
@@ -134,6 +144,7 @@ protected:
             hits_.start(d.hit, gl * 1.1, gr * 1.1, (int)(.004 * sr_));
             return;
         }
+        if (d.type == tSmp) { startSmp(d, gl, gr); return; }
         if (d.type == tChat || d.type == tOhat)   // hats choke the open hat
             for (DV& v : dv_) if (v.on && v.ty == tOhat && !v.fade) { v.fade = v.fadeN = (int)(.006 * sr_); }
         start(pickVoice(), d, i, gl, gr);
@@ -142,11 +153,13 @@ protected:
     void onAllOff() override {
         for (DV& v : dv_) if (v.on && !v.fade) v.fade = v.fadeN = (int)(.005 * sr_);
         for (auto& x : hits_.v) if (x.on && !x.fade) x.fade = x.fadeN = (int)(.005 * sr_);
+        for (SV& v : sv_) if (v.on && !v.fade) v.fade = v.fadeN = (int)(.005 * sr_);
     }
     void renderSpan(float* L, float* R, int n) override {
         for (int i = 0; i < n; i++) L[i] = R[i] = 0;
         for (DV& v : dv_) if (v.on) run(v, L, R, n);
         hits_.add(L, R, n);
+        for (SV& v : sv_) if (v.on) runSmp(v, L, R, n);
         for (int i = 0; i < n; i++) { const double g = gS_.tick(); L[i] = (float)(L[i] * g); R[i] = (float)(R[i] * g); }
     }
     dsp::Smooth gS_;
@@ -268,6 +281,41 @@ private:
         }
     }
     static double hp(dsp::Svf& f, double x) { f.tick(x); return f.hp; }
+
+    // ---- task NB slice pads: one sounding slice (pos and end in sample frames of the pad's file, at the engine's rate)
+    struct SV {
+        bool on = false; std::shared_ptr<const std::vector<float>> L, R; double pos = 0, end = 0, rate = 1, gl = 0, gr = 0;
+        long n = 0, nLen = 0, nIn = 1, nOut = 1; int fade = 0, fadeN = 0;
+    };
+    static constexpr int kSmpVoices = 16;
+    void startSmp(const Pad& d, double gl, double gr) {
+        if (!d.sL) return;
+        const double len = (double)d.sL->size(), s0 = std::min(len, d.s * sr_);
+        const double s1 = std::min(len, d.e > 0 ? d.e * sr_ : len), end = std::min(s1, s0 + (s1 - s0) * std::max(.05, d.dec));
+        if (!(end > s0 + 1)) return;
+        SV* v = &sv_[0];
+        for (SV& x : sv_) { if (!x.on) { v = &x; break; } if (x.n > v->n) v = &x; }   // a free voice, else the oldest
+        *v = SV();
+        v->on = true; v->L = d.sL; v->R = d.sR; v->pos = s0; v->end = end; v->rate = std::pow(2.0, d.tune / 12.0); v->gl = gl; v->gr = gr;
+        v->nLen = std::max(1L, (long)((end - s0) / v->rate));
+        v->nIn = std::max(1L, (long)(.002 * sr_)); v->nOut = std::max(1L, std::min(v->nLen / 2, (long)(.006 * sr_)));
+    }
+    void runSmp(SV& v, float* L, float* R, int n) {
+        const std::vector<float>& a = *v.L; const std::vector<float>& b = *v.R; const size_t last = a.size() - 1;
+        for (int i = 0; i < n; i++) {
+            if (v.n >= v.nLen || v.pos >= v.end) { v.on = false; return; }
+            const size_t k = (size_t)v.pos; const double f = v.pos - (double)k; const size_t k1 = std::min(last, k + 1);
+            const double l = a[k] + (a[k1] - a[k]) * f, r = b[k] + (b[k1] - b[k]) * f;
+            double g = std::min(1.0, (double)(v.n + 1) / v.nIn);
+            g = std::min(g, (double)(v.nLen - v.n) / v.nOut);
+            if (v.fade) { g *= (double)v.fade / v.fadeN; if (--v.fade == 0) v.on = false; }
+            L[i] += (float)(l * g * v.gl); R[i] += (float)(r * g * v.gr);
+            v.pos += v.rate; v.n++;
+            if (!v.on) return;
+        }
+    }
+    SV sv_[kSmpVoices];
+    // ---- end task NB slice pads
 
     Pad pad_[16];
     DV dv_[kVoices];

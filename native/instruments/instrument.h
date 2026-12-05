@@ -57,6 +57,8 @@ public:
     // task NP 2: zone i's sample of the Sampler's key and velocity zones ("npz" in the project: scene_load reads zone i's
     // file "f" the same way as "sfile" and hands it here, after setJson; built-in zones "b" the Sampler makes itself)
     virtual void setZoneSample(size_t i, std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) { (void)i; (void)L; (void)R; }
+    // task NB slice pads: the Drum kit's pad i of type 'smp' (FT-F23's To pads) plays its own file "f" (pads[i].f), read like a zone's
+    virtual void setPadSample(size_t i, std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) { (void)i; (void)L; (void)R; }
     // the instrument's object from the project: numbers, booleans and texts by key (instruments with nested
     // settings, the Drum kit's pads, read those themselves)
     virtual void setJson(const JValue& o) {

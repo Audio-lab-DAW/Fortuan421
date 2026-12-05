@@ -229,6 +229,21 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                 }
             }
             // ---- end task NP 2 ----
+            // ---- task NB slice pads: the Drum kit's 'smp' pads (pads[i].f, the page's buffer key, written as <safe key>.wav like a zone's)
+            std::vector<std::pair<size_t, SceneOpts::Buf>> nbP;
+            if (n["inst"]["pads"].t == JValue::Array) {
+                const auto& P = n["inst"]["pads"].a;
+                for (size_t pi = 0; pi < P.size() && pi < 16; pi++) {
+                    if (P[pi]["f"].t != JValue::String) continue;
+                    std::string k = P[pi]["f"].s;
+                    for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
+                    if (k.size() > 80) k.resize(80);
+                    SceneOpts::Buf pb; std::string pe;
+                    if (loadAudioFile(sceneRel(dir, k + ".wav"), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
+                    else if (opt.skipped) opt.skipped->push_back("pad sample " + k + " (track " + b.id + "): " + pe);
+                }
+            }
+            // ---- end task NB slice pads ----
             const double fpb = g.sr * 60.0 / g.ctx.lineBpm();   // frames per beat
             // task NP 3: the notes with a slide or pressure (nex), for the expression lanes below (not on a plug-in)
             // (task NB launch: the notes are read by sceneClipNotes, above loadScene)
@@ -255,6 +270,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                         if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]);
                             if (npS.L) L.inst->setSample(npS.L, npS.R);
                             for (auto& z : npZ) L.inst->setZoneSample(z.first, z.second.L, z.second.R);
+                            for (auto& z : nbP) L.inst->setPadSample(z.first, z.second.L, z.second.R);   // task NB slice pads
                             b.nx.push_back(std::move(L)); ends.push_back(0); li = (int)ends.size() - 1; }
                     }
                     if (li < 0) { size_t m = 0; for (size_t k = 1; k < ends.size(); k++) if (ends[k] < ends[m]) m = k; if (ends.empty()) { NoteEv a; a.frame = x.on; a.on = 1; a.pitch = x.pitch; a.vel = x.vel; a.len = x.len; NoteEv z = a; z.on = 0; z.frame = x.off; b.notes.push_back(a); b.notes.push_back(z); continue; } li = (int)m; }
