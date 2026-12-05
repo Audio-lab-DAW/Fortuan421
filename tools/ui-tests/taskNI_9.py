@@ -20,6 +20,9 @@ def ck(name, ok, info=''):
     if ok: N[1] += 1; print('  ok  ', name, info if info != '' else '')
     else: FAIL.append(name); print('  FAIL', name, info)
 al = AudioLab(os.path.join(ROOT, 'index.html')); al.start(); pg = al.page; R = al.run
+# QA 17: the live fix's map level view (lfMv) draws a second live spectrum of the selected track through INS.spec, with its own
+# ruler state; the counts below are for one view (the Spectrum device), so the map's view is switched off
+R("UI.lfMapV=false;lfMvVis();0")
 print('version', al.version)
 AMBER, RED, INK = '#ffb547', '#ff6b6b', '#ececf1'
 

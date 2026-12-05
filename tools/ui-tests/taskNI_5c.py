@@ -41,6 +41,8 @@ R("for(const[k,c] of Object.entries(%s)){const t=S.tracks.find(x=>x.name===k);t.
 x0, _ = al.render(b0=0, b1=8, only='Bass'); h0 = hashlib.md5(x0.tobytes()).hexdigest()
 u0 = R("UNDO.length+'|'+JSON.stringify(S.tracks.map(t=>[t.id,t.vol,t.fx,t.clips.map(c=>[c.start,c.len])]))")
 R("(()=>{const c=document.getElementById('liteNote');if(c)c.remove()})();SCM.get('ni.clashes').run();0")
+# QA 17: since the v0.385 live fix the cable lane never grows by itself for the clashes, so the labels get room from a lane set taller by hand
+R("mxsSet('cabH',120);cabSoon();0"); pg.wait_for_timeout(400)
 pg.wait_for_function("()=>NI.clash.beat===5&&!NI.clash.meas&&NI.clash.list.length>=2&&NI.clash.list.every(c=>c.gate||c.duck)&&!NI.cg.busy", timeout=300000); pg.wait_for_timeout(500)
 L = R("NI.clash.list.map(c=>({a:c.a.name,b:c.b.name,r:c.range,s:c.s,share:c.gate&&c.gate.share,turns:c.turns}))")
 print('    clashes at beat 5:', L)

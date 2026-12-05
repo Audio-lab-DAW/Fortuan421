@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.736',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.737',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -26354,7 +26354,7 @@ async function NI_hpMeasure(o){o=o||{};const hints=[],skipped=[],cand=[];
 function NI_hpCut(id,hz){const t=trkById(id);if(!t||!(hz>0))return null;let f=(t.fx||[]).find(x=>x.type==='eq'&&x.on&&x.p&&Array.isArray(x.p.bands)&&x.p.bands.some(b=>b.t==='highpass')),made=false;
   {const o=f&&f.p.bands.find(q=>q.t==='highpass');if(o&&o.on&&o.f>=hz){toast(`${t.name} is already cut under ${NI_fmtHz(o.f)}.`);return{f,band:o,same:true}}}
   pushUndo();if(!f){f=mkFx('eq');t.fx=t.fx||[];t.fx.unshift(f);made=true}const b=f.p.bands.find(q=>q.t==='highpass');
-  Object.assign(b,{on:true,f:Math.round(hz),q:.3,sl:12})/* the Pro EQ's lowest Q: the least rise above the cut */;NI.hp.cuts++;changed(true);try{renderFx()}catch(e){}try{renderMixer()}catch(e){}
+  Object.assign(b,{on:true,f:Math.round(hz),q:.7071,sl:12})/* task QA 17 (lane D's NI-31): since SND-4 the cut's Q is linear (no dB-Q quirk), so the flat, gentle cut is Butterworth .7071; .3 now sagged 3 dB at three times the corner */;NI.hp.cuts++;changed(true);try{renderFx()}catch(e){}try{renderMixer()}catch(e){}
   toast(`${t.name}: a gentle high-pass at ${NI_fmtHz(hz)} (12 dB per octave) on ${made?'a new Pro EQ':'its Pro EQ'}. Undo takes it back.`,{device:[t.id,null]});return{f,band:b,made}}
 const NI_hpPct=v=>v>=.095?Math.round(v*100)+' %':(Math.round(v*1000)/10).toString()+' %';
 function NI_hpShow(res){const w=NI.hp.w,g=w.querySelector('.nhg'),sk=w.querySelector('.nhs');
@@ -40405,7 +40405,10 @@ function ftSqCmdConv(dir){const f=selC&&findClip(selC);if(!f||!f.c.notes){toast(
 try{for(const k of['nch','stepsOld'])if(Array.isArray(LK.MIDI)&&!LK.MIDI.includes(k))LK.MIDI.push(k)}catch(e){}
 FT_HOOKS.stepConvert={toSteps:id=>{const f=findClip(id);return f?ftSqToSteps(f.t,f.c):false},toNotes:id=>{const f=findClip(id);return f?ftSqToNotes(f.t,f.c):false},
   preset:(id,p)=>{const f=findClip(id);return f&&f.c.steps?ftSqPreset(f,p):false},presets:mode=>(FTSQP[mode]||[]).map(p=>({id:p[0],name:p[1],tip:p[2]}))};
-const scBind=a=>{const k=UI.keys&&UI.keys[a.id];return k===undefined?a.d:k};
+const scBind=a=>{const k=UI.keys&&UI.keys[a.id];return k===undefined?qaDefKey(a.d):k};
+/* task QA 17: a default key is one word ('Mod+Shift+A', 'Space', '?'); some commands pushed later carry a sentence or a command id in d
+   (LT H29's timing nudge, NB's), which the key sheet listed as their key. Those have no default key. */
+function qaDefKey(d){return typeof d==='string'&&/^\S+$/.test(d)&&!/^[a-z][\w-]*\.[\w.-]+$/.test(d)?d:''}
 const scCombo=e=>{const k=e.key;if(['Shift','Control','Alt','Meta','CapsLock'].includes(k))return null;let n=k===' '?'Space':k.length===1?k.toUpperCase():k;const p=[];if(e.metaKey||e.ctrlKey)p.push('Mod');if(e.altKey)p.push('Alt');if(e.shiftKey&&!(k.length===1&&!/[a-z]/i.test(k)&&k!==' '))p.push('Shift');if(e.altKey&&/^Key/.test(e.code))n=e.code.slice(3);return p.concat(n).join('+')};
 const scShow=c=>!c?[]:c.split('+').map(x=>({Mod:'⌘',Shift:'⇧',Alt:'⌥',Delete:'⌫',Backspace:'⌫',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Escape:'Esc'})[x]||x);
 let SCCAP=null;

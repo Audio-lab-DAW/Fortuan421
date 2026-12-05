@@ -30,6 +30,10 @@ SJ = "JSON.stringify(S,function(k,v){return this===S&&k==='work'?undefined:v})"
 
 # 1. the Fractals demo while it plays
 pg.set_default_timeout(600000)
+# QA 17: the first render of a Drum kit track without pads (any render: playing, the map's idle analysis, this analysis) fills
+# its 16 default pads (kitPlay -> ensurePads, sound unchanged). Fractals' Crash track has none in the file, and start-up no
+# longer renders it before the test starts, so fill them here as any render does; every other change still counts.
+R("S.tracks.forEach(t=>{if(t.inst&&t.inst.preset==='drums')ensurePads(t.inst)});0")
 before = R(SJ)
 # a baseline: 45 s of playing without the analysis (this machine may drop now and then by itself)
 R("stop();S.loop=false;pos=64;toggle();0"); pg.wait_for_timeout(1500); b0_ = R("CPU.drop"); pg.wait_for_timeout(45000); base = R("CPU.drop") - b0_; R("stop();0")

@@ -109,7 +109,8 @@ st = {q['p']: q['pair'] for q in r['bass']['notes']}
 ck('F#1 and F#2 in tune, G1 beating at 2.75 Hz, G2 at 5.51 Hz, C#2 and B1 apart',
    st[30]['state'] == st[42]['state'] == 'tuned' and st[31]['state'] == st[43]['state'] == 'clash' and abs(st[31]['beatHz'] - (hz(31) - hz(30))) < 1e-9 and abs(st[43]['beatHz'] - (hz(43) - 2 * hz(30))) < 1e-9 and st[37]['state'] == st[35]['state'] == 'apart',
    {p: (v['state'], round(v['beatHz'], 2)) for p, v in st.items()})
-ck('key from the piano roll: F# minor, the kick in key, G not in key', r['key']['name'] == 'F♯ minor' and r['key']['from'] == 'piano roll' and r['kick']['inKey'] and not [q for q in r['bass']['notes'] if q['p'] == 31][0]['inKey'], (r['key'], r['kick']['inKey']))
+# QA 17: since FT-F11 (v0.568) the piano roll's key is the project key (FT_HOOKS.projectKey reads S.prKey), so NI_key names it 'project key'
+ck('key from the piano roll: F# minor, the kick in key, G not in key', r['key']['name'] == 'F♯ minor' and r['key']['from'] in ('piano roll', 'project key') and r['kick']['inKey'] and not [q for q in r['bass']['notes'] if q['p'] == 31][0]['inKey'], (r['key'], r['kick']['inKey']))
 ck('kick in tune with the root: "tune to root" is 0 semitones', abs(r['suggest']['tuneTo']['semis']) < 1e-9, r['suggest'])
 ov = r['overlap']
 ck('four kick hits in bar 3 at 8, 9, 10, 11', [round(o['b'], 3) for o in ov] == [8, 9, 10, 11], [o['b'] for o in ov])

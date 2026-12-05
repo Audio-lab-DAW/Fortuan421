@@ -29,7 +29,7 @@ PX = r"""(n)=>{const c=document.querySelector('#sciT canvas[data-k="'+n+'"]');if
 with sync_playwright() as p:
     src = open(F, encoding='utf-8').read(); logs = []
     ctx = p.chromium.launch(args=ARGS).new_context(viewport={'width': 1400, 'height': 860}, device_scale_factor=2); pg = ctx.new_page()
-    pg.on('console', lambda m: logs.append(m.text[:300]) if m.type == 'error' and 'fetching the script' not in m.text and 'icons.json' not in m.text else None)
+    pg.on('console', lambda m: logs.append(m.text[:300]) if m.type == 'error' and 'fetching the script' not in m.text and 'icons.json' not in m.text and 'icons.json' not in (m.location or {}).get('url', '') else None)
     pg.on('pageerror', lambda e: logs.append('pageerror: ' + str(e)[:300]))
     pg.route('https://app.test/**', alsong(lambda r: r.fulfill(status=200, content_type='text/html', body=src) if r.request.url.endswith('.html') else r.fulfill(status=404, body='')))
     pg.add_init_script(INIT); pg.goto('https://app.test/index.html'); pg.wait_for_function("()=>window.AudioLab&&window.AudioLab.version", timeout=90000); pg.wait_for_timeout(3000)
@@ -49,8 +49,9 @@ with sync_playwright() as p:
     f0 = J("[SCI.views(),SCI.running(),SCI.watching(),SCI.frames()]"); pg.wait_for_timeout(1500); f1 = J("[SCI.views(),SCI.running(),SCI.watching(),SCI.frames()]")
     ok(f0 == [0, False, False, 0] and f1 == f0, 'no view: no timer, no observer, no frames', [f0, f1])
     # ---------- the setting ----------
-    st = J("(()=>{const c=document.getElementById('scOnChk'),r=STX.get('scOn');return{el:!!c,chk:c&&c.checked,page:c&&c.closest('#setBody section[data-page]')?c.closest('#setBody section[data-page]').dataset.page:null,row:!!r,tip:c&&c.closest('.row').title,cal:!!document.getElementById('mdCalChk')&&document.getElementById('mdCalChk').closest('.row').nextElementSibling===c.closest('.row')}})()")
+    st = J("(()=>{const c=document.getElementById('scOnChk'),r=STX.get('scOn');return{el:!!c,chk:c&&c.checked,page:(()=>{let q=c&&c.closest('#setBody section[data-page]'),o=null;while(q){o=q;q=q.parentElement&&q.parentElement.closest('#setBody section[data-page]')}return o?o.dataset.page:null})(),row:!!r,tip:c&&c.closest('.row').title,cal:!!document.getElementById('mdCalChk')&&document.getElementById('mdCalChk').closest('.row').nextElementSibling===c.closest('.row')}})()")
     ok(st['el'] and st['chk'] and st['row'] and st['cal'], 'Science drawings: a checkbox, on by default, under Caliper while dragging, in the settings table', st)
+    # QA 17: lane B's ST5 moved the Colours section into the Appearance page, so the outermost section counts
     ok(st['page'] == 'appearance', 'it sits on the Appearance page (Interface size, Density and motion)', st['page'])
     ok(st['tip'] and '—' not in st['tip'] and 'Light mode' in st['tip'], 'its tooltip in plain language, no em dash', st['tip'])
     # ---------- a moving view ----------
@@ -94,7 +95,7 @@ with sync_playwright() as p:
         r = J("(()=>{const b=document.getElementById('scOnChk').closest('.row').getBoundingClientRect();return[b.x,b.y,b.width,b.height]})()")
         pg.screenshot(path=os.path.join(SH, 'scA_setting.png'), clip={'x': max(0, r[0] - 20), 'y': max(0, r[1] - 120), 'width': 560, 'height': 200})
     pg.wait_for_timeout(500); ok(json.loads(R("localStorage.getItem('audiolab-ui')")).get('scOn') is False, 'the setting is stored')
-    pg.click('#scOnChk'); pg.wait_for_timeout(500); R("closeSettings&&closeSettings()") if J("typeof closeSettings==='function'") else None
+    pg.click('#scOnChk'); pg.wait_for_timeout(500); R("closeSet()")  # QA 17: the window closes with closeSet (closeSettings never existed; since SC's W4 the open sheet has a view of its own)
     ok(J("[UI.scOn,SCI.running()]") == [True, True], 'on again: moving again')
     # ---------- a still view (working surfaces) ----------
     R("__sci.mv.stop()")
@@ -104,7 +105,9 @@ with sync_playwright() as p:
     E("()=>dispatchEvent(new Event('resize'))"); pg.wait_for_timeout(500)
     ok(J("SCI.frames()") == b + 1, 'a resize draws it once more', J("SCI.frames()") - b)
     R("__sci.st.stop()"); pg.wait_for_timeout(200)
-    ok(J("[SCI.views(),SCI.running(),SCI.watching()]") == [0, False, False], 'all views stopped: no timer, no observer, no resize listener')
+    # QA 17: since the SC W4 step the Settings sheet keeps its corner drawing (scStV, a still view, hidden with the window); the test's own views are all stopped
+    av = J("(typeof scStV==='object'&&scStV&&scStV.cv.isConnected)?1:0")
+    ok(J("[SCI.views(),SCI.running(),SCI.watching()]") == [av, False, av == 1], 'all the test\'s views stopped: no timer; no observer, no resize listener unless the Settings sheet\'s still view exists', [av, J("[SCI.views(),SCI.running(),SCI.watching()]")])
     # ---------- k = 0 draws nothing ----------
     z = J("(()=>{const c=document.createElement('canvas');c.width=200;c.height=200;const g=c.getContext('2d'),D=SCI.D;D.orbits(g,100,100,50,1,0,{ticks:1,cross:1});D.corner(g,0,0,100,0,1);D.field(g,100,100,80,0,1,0);D.lissa(g,100,100,40,40,3,2,0,0);D.harm(g,0,0,200,50,1,0);D.comb(g,0,0,200,50,100,1000,0);D.lab(g,'X',10,10,.45);const d=g.getImageData(0,0,200,200).data;let s=0;for(let i=3;i<d.length;i+=4)if(d[i])s++;return s})()")
     ok(z == 0, 'strength 0 draws nothing, labels only at normal', z)

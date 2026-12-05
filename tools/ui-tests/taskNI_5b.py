@@ -44,6 +44,8 @@ print('    bass heard before: 100 Hz %.2f dB, 1 kHz %.2f dB' % (lo0, hi0))
 
 R("(()=>{const c=document.getElementById('liteNote');if(c)c.remove();openMixer()})()"); pg.wait_for_timeout(800)
 R("SCM.get('ni.clashes').run();0")
+# QA 17: since the v0.385 live fix the cable lane never grows by itself for the clashes, so the labels get room from a lane set taller by hand
+R("mxsSet('cabH',120);cabSoon();0"); pg.wait_for_timeout(400)
 pg.wait_for_function("()=>NI.clash.list.length>0&&!NI.clash.meas", timeout=120000); pg.wait_for_timeout(400)
 L = R("NI.clash.list.map(c=>({a:c.a.name,b:c.b.name,s:c.s,r:c.range}))"); print('    clash:', L)
 ck('one clash: Kick louder, Bass covered', len(L) == 1 and L[0]['a'] == 'Kick' and L[0]['b'] == 'Bass', L)

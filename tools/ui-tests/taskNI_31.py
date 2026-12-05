@@ -78,7 +78,7 @@ u0 = R("UNDO.length"); n0 = R("NI.hp.runs")
 R("document.querySelector('#niHp [data-nhc]').click();0")
 f = json.loads(R("JSON.stringify((()=>{const t=S.tracks.find(t=>t.name==='Pad');const e=t.fx[0];const b=e&&e.type==='eq'&&e.p.bands.find(q=>q.t==='highpass');return{n:t.fx.length,type:e&&e.type,b}})())"))
 ck('one undo step', R("UNDO.length") == u0 + 1, (u0, R("UNDO.length")))
-ck('a Pro EQ first in Pad\'s chain with a 12 dB/oct high-pass at 150 Hz', f['type'] == 'eq' and f['b'] and f['b']['on'] and f['b']['f'] == 150 and f['b']['sl'] == 12 and f['b']['q'] == .3, f)
+ck('a Pro EQ first in Pad\'s chain with a 12 dB/oct high-pass at 150 Hz', f['type'] == 'eq' and f['b'] and f['b']['on'] and f['b']['f'] == 150 and f['b']['sl'] == 12 and f['b']['q'] == .7071, f)  # QA 17: q .7071 (Butterworth) since SND-4 made the cut's Q linear
 x1, _ = al.render(b0=0, b1=16, only='Pad')
 def lev(x, fr):
     m = (x[0].astype(np.float64) + x[1]) / 2; m = m[SR:]; w = np.hanning(len(m)); X = np.abs(np.fft.rfft(m * w)); fq = np.fft.rfftfreq(len(m), 1 / SR); k = np.argmin(abs(fq - fr))
@@ -86,7 +86,7 @@ def lev(x, fr):
 d50 = lev(x1, 50) - lev(x0, 50); d440 = lev(x1, 440) - lev(x0, 440)
 print('    after the cut: 50 Hz %.2f dB, 440 Hz %.2f dB' % (d50, d440))
 ck('the 50 Hz rumble is 15 dB or more lower', d50 <= -15, d50)
-ck('the 440 Hz tone changes by under 0.6 dB (the Pro EQ high-pass rises a little above its corner, at its lowest Q)', abs(d440) < .6, d440)
+ck('the 440 Hz tone changes by under 0.6 dB (a Butterworth cut is flat above its corner)', abs(d440) < .6, d440)
 wait_runs(n0); r = res()
 ck('after the cut the hint is gone', not any(h['name'] == 'Pad' for h in r['h']), r['h'])
 u1 = R("UNDO.length"); R("NI_hpCut(S.tracks.find(t=>t.name==='Pad').id,150);0")

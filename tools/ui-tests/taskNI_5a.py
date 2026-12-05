@@ -54,10 +54,17 @@ ck('beat 4: Bass at 100 Hz and Kick at 106 Hz (one 1/3-octave band) give exactly
 ck('the band of the clash holds 100 Hz', len(L) == 1 and R("(()=>{const c=NI.clash.list[0],a=NI_clEdges(c.m0)[0],b=NI_clEdges(c.m1)[1];return a<=100&&b>=106})()"), L and L[0]['r'])
 drawn = R("[...document.querySelectorAll('#mixWin svg.cabs .nicg .nicc')].length")
 lab = R("[...document.querySelectorAll('#mixWin svg.cabs .nicg .nicl')].map(x=>x.textContent)")
-ck('one magenta cable is drawn in the cable lane, labelled with both names and the band', drawn == 1 and len(lab) == 1 and 'Bass' in lab[0] and 'Kick' in lab[0] and ' vs ' in lab[0] and 'Hz' in lab[0], (drawn, lab))
+# QA 17: since the v0.385 live fix the lane never grows past the height it has (the cables are not pushed up over the channels), so in
+# this 52 px lane the label has no room and is left to the cable's tooltip; the label itself is checked below with a lane set taller by hand
+tip = R("[...document.querySelectorAll('#mixWin svg.cabs .nicg .nich title')].map(x=>x.textContent)")
+ck('one magenta cable is drawn in the cable lane, its tooltip names both channels and the band', drawn == 1 and len(tip) == 1 and 'Bass' in tip[0] and 'Kick' in tip[0] and 'Hz' in tip[0], (drawn, lab, tip))
 ck('the legend shows the count (1)', R("document.querySelector('#mixWin .cablg .niclb b').textContent") == '1', R("document.querySelector('#mixWin .cablg .niclb').textContent"))
 ck('the normal cables are all still drawn, same cables and colours (the lane is taller, so their paths sit lower)', R("[...document.querySelectorAll('#mixWin svg.cabs .cfg .cfr')].map(e=>e.dataset.i+e.getAttribute('stroke')).join()") == cfi0)
-ck('with Clashes on the lane is taller (two rows more) when the channels leave room', R("cs2T()") > T0, (T0, R("cs2T()")))
+ck('with Clashes on the lane keeps its height (v0.385 live fix: never more than the room it already has)', R("cs2T()") == T0, (T0, R("cs2T()")))
+R("mxsSet('cabH',120);cabSoon();0"); pg.wait_for_timeout(700)
+lab = R("[...document.querySelectorAll('#mixWin svg.cabs .nicg .nicl')].map(x=>x.textContent)")
+ck('in a lane with room (set by hand) the cable is labelled with both names and the band', len(lab) == 1 and 'Bass' in lab[0] and 'Kick' in lab[0] and ' vs ' in lab[0] and 'Hz' in lab[0], lab)
+R("mxsSet('cabH',0);cabSoon();0"); pg.wait_for_timeout(500)
 ck('the normal legend buttons are unchanged', R("[...document.querySelectorAll('#mixWin .cablg [data-cl]')].map(b=>b.dataset.cl+(b.classList.contains('on')?1:0)).join()") == lg0)
 # direct calculation: the strength from the levels
 FLr = R("NI_clashAt(4).floor")
