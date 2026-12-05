@@ -12365,3 +12365,7 @@ Summary: task QS: Quasar instrument designed (docs/quasar-instrument.md); lanes 
   2. Wait 15 s, then press play (or touch a key): everything moves again at once.
   3. Click True peak to reset it while stopped: it shows – at once.
 - Summary: task PM 3b released v0.747 (mixer at rest: its side ticks rest too; ~0.08 ms less a mixer pass, read-outs only written on change).
+
+## 6 December 2026, 00:50 Brussels: task AS, Alpha Centauri, the alien spaceship synth: design and four lanes (scheduling chat, docs only)
+The user (6 Dec 00:16, 00:27): a playable and one-shot instrument for modern alien sounds (ticks, metallic hits, beams and zaps, short psy bass, humming and deep bass), with our own algorithm (isotope synthesis: a reactor firing one burst per cycle from a wavetable or a dropped sample; three amplifiers Bend, Lattice, Beam; Focus; Emitters; modes Hover, Pulse, Tick, Beam, Warp, Talk; Transmission with typed text or random syllables; Abduction; Element 115 as the fuel) and its own cockpit look (Lazar-style moulded metal, crystals, beams, a hologram; plain words, glyphs as decoration; everything that moves shows the sound). Working name Alpha Centauri, type 'acen'. Contract: docs/alpha-centauri-instrument.md. Lanes from Tue 8 Dec: AS1 sound lab (Fable, at most 5 runs), AS2 cockpit design (Fable, at most 4 runs), AS3 engine (Opus), AS4 panel (Opus).
+Summary: task AS: Alpha Centauri synth designed (docs/alpha-centauri-instrument.md); lanes AS1 to AS4 start Tuesday 8 Dec.

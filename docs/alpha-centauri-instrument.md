@@ -1,0 +1,146 @@
+# Alpha Centauri: the alien spaceship synth (task AS), design by the scheduling chat, 6 December 2026
+
+The user (6 Dec 00:16 and 00:27 Brussels), in his words: "another device ... an instrument. We're calling this alien spaceship. It's going to look like the inside of the cockpit of an alien spaceship. I want you to be really creative with the buttons and the shapes and the way you can visually change the instrument ... crazy effects and weird sounding sounds ... like Bob Lazar". His answers: controls "a mix"; "normal words and some glyphs as decoration"; the look "a mix of Lazar style, crystals and lights with beams and holograms. No organic stuff"; "its own look that you can design yourself"; sounds "more modern and advanced. Like in modern EDM and psytrance and drum and bass: small little ticks, metallic sounds, beams and zaps. Humming bass or very short acting psy bass ... deep bass lines"; "a playable synth, but also one shot like Quasar"; "drop in samples or generate your own sound with wavetables ... let's make our own algorithm to make the weird sounds"; "a talk feature: type in text or some random alien syllables"; "everything that moves on a panel should make sense and should be tied to the sound it makes. There can be some things moving by themselves, but more subtle"; keep "reactor, focus, emitters ... different modes, transmission, abduction"; the name "something like Alpha Centauri"; "element 115 is interesting. I think we should put that somewhere inside, and more stuff like this"; "when it doesn't matter, just build it".
+
+**Working name: Alpha Centauri** (the user's; other candidates for him: Zeta Reticuli, Proxima, Sport Model, Element 115). Instrument type id **`acen`** (stays whatever the shown name becomes). Built **only in 421Thalamus**. This document is the contract for the engine lane (AS3) and the panel lane (AS4). `[guess]` = lane AS1 tunes by ear and writes the final numbers in docs/alpha-centauri-dsp.md. The craft described by Bob Lazar is an unproven story: it is used here only as a design brief (reactor in the middle, three gravity amplifiers, emitters that swing, no right angles, metal like set wax, parts turning clear blue, element 115, the two flight set-ups he called omicron and delta). No film ship, creature or logo is copied: the look is our own.
+
+---
+
+## 1. The sound: our own algorithm, "isotope synthesis"
+
+```
+ note --> MODE (what kind of sound a note is)
+            |
+ REACTOR  : each cycle of the pitch fires one short burst (an "emission") cut from the ISOTOPE
+            (a wavetable frame, or a slice of a sample the user dropped in)
+            |
+ 3 AMPLIFIERS (each takes the reactor's wave and reshapes it its own way)
+   Bend    : bends the wave's time axis (a gravity lens for the waveform)
+   Lattice : rings a crystal: a bank of resonators on a crystal's ratios
+   Beam    : a tight, swept comb: lasers, zaps, hollow metal
+            |  FOCUS: the three on one point (one hard tone) ... or spread apart (wide, detuned, intervals)
+ 3 EMITTERS : where each amplifier's sound is sent (drag them: left/right, dark/bright, near/far)
+            |
+ TRANSMISSION (talk)   ABDUCTION (the pull)   FIELD (space)   --> Level --> out
+```
+
+### 1.1 Reactor (the core) [the formulas are AS1's to finalise]
+The pitch is a train of emissions, one per cycle. What is inside each emission and how reliably it fires is the whole character. This is in the family of pulsar and formant-grain synthesis, pushed further:
+- **Isotope**: the burst's waveform: a wavetable (position morphs) or a sample slice (drop a sample on the reactor: Start and Size choose the slice).
+- **Charge** (formant): how fast the burst plays inside the cycle, independent of the note: the sound's vowel or colour; sweeping it is the classic psy squelch without a filter.
+- **Half-life**: how fast the burst dies inside its cycle: long = full tone, short = thin, hollow, ticking.
+- **Stability**: 100 % = every cycle fires the same (a clean tone). Lower: emissions are skipped, jittered and varied by chance: from tone to crackle to single random ticks (a Geiger counter). Seeded per note so a note repeats the same way (Seed).
+- **Fission**: splits each emission into 2 to 8 smaller ones inside the cycle (metallic, comb-like, a higher "ghost" pitch).
+- **Fusion**: each emission is bent by the one before it (feedback in phase): from clean to growl to noise, never the same twice at high values.
+- **Element 115** (fuel): the energy fed in: drive into a soft saturator after the reactor and, above 100 %, "critical": the Half-life lengthens and Fusion rises by themselves with level. A second reactor one or two octaves down (Sub, a clean sine or the same isotope) for bass weight, always phase-locked to the note start.
+- **Phase lock**: every note starts the cycle at the same point (needed for a tight psy or drum and bass bass: every hit identical).
+
+### 1.2 The three amplifiers
+Each has its own Level and Amount and is fed by the reactor; Config picks how many work: **Omicron** (one amplifier: the selected one alone) or **Delta** (all three).
+- **Bend**: phase distortion and folding driven by a curve "Mass" (how strongly the wave's time axis is pulled toward a point) with Lens (where in the cycle the pull sits) and Folds: from sine-like to hard, vocal, laser-bright, with almost no aliasing (band-limited by oversampling).
+- **Lattice**: a bank of 12 resonators whose frequencies follow a crystal's geometry instead of the harmonic series: Shape morphs Cubic (ratios of square roots: 1, 1.41, 1.73, 2 ...), Hex, Quasi (golden-ratio steps, never repeating) and Harmonic; Size tunes it to the note or leaves it fixed (a struck object), Ring = decay, Strike = how much of the note's start excites it: metallic ticks, bells, glass, tuned percussion, shimmering pads.
+- **Beam**: a tuned comb (a very short delay with feedback) whose pitch is swept by its own fast envelope: Sweep (how far, up or down, in octaves), Time (5 ms zaps to 2 s rises), Feedback (hollow to screaming), Polarity (odd or all harmonics): lasers, zaps, flanged metal, risers.
+
+### 1.3 Focus
+One control, 0 to 100 %. At 100 % the three amplifiers sit on the same pitch and phase and add up to one hard tone (mono, powerful: bass). Below: they drift apart by Spread shape: Detune (cents), Interval (octaves and fifths), Time (each a little later: a flam, a zap fan) and stereo. The emitters' beams on the panel visibly meet in one point or fan out.
+
+### 1.4 Emitters
+Three points in a round field, one per amplifier. Left and right = pan; up and down = a tilt filter (dark to bright); distance from the centre = how much goes to Field (the space). "Belly first" (a switch): all three snap under the craft: mono below 150 Hz [guess] and everything centred: club-safe bass.
+
+### 1.5 Modes (what a note is)
+| Mode | For | What it sets |
+|---|---|---|
+| Hover | humming and deep bass lines, pads | sustained, glide, slow drift of Charge |
+| Pulse | very short psy bass | fixed short length (in ms or 1/16 parts), phase lock on, a Charge sweep per note, no tail |
+| Tick | small ticks, clicks, metallic percussion | one to N emissions per note and no more; Lattice rings |
+| Beam | zaps, lasers, falls and rises | Beam's sweep is the note; one-shot |
+| Warp | risers, drops, transitions | everything sweeps over a set time (sync), then cuts or holds |
+| Talk | the Transmission speaks on each note | see 1.6 |
+One-shot or Gate, 1 to 8 voices, Mono with glide for bass. Render writes a one-shot as a sample (as the Kick designer does).
+
+### 1.6 Transmission (talk)
+The reactor's burst is shaped by a moving vowel filter set (reuse the formant code of the voice instruments, task VX: native/instruments/vx_*). Text: the user types words: letters map to a simple phoneme set, one syllable per note or per grid step. Language (0 to 100 %): from understandable to alien (vowel shapes pulled toward non-human positions, consonants turned into ticks and beam chirps). Random: invented syllables from a Seed, in rhythm (sync). Tongue sets how fast it moves between sounds; Throat shifts all formants (small being to giant).
+
+### 1.7 Abduction
+A pull you can play (a button, the mod wheel or a key switch, and automation): while held, pitch, Charge and the emitters are drawn toward a target (Up or Down, Depth in octaves, Time, synced or free) with a growing wobble (Wobble rate and amount); on release everything snaps back (Snap time) or stays (Hold). The tractor-beam riser, the dive bomb, the "sucked away" fill.
+
+### 1.8 Field and motion
+Field: a short, glassy space (a small diffuse reverb with a pitch-shimmer option) and a synced echo. Two Waves (LFOs with sync, shapes, and a "Flight" random walk) and two envelopes can each be aimed at any three controls (drag from the source to a control). Pitch bend, mod wheel, pressure.
+
+---
+
+## 2. Parameters (the contract)
+
+| Section | id | Shown name | Range | Default |
+|---|---|---|---|---|
+| Mode | mode | Mode | 'Hover' 'Pulse' 'Tick' 'Beam' 'Warp' 'Talk' | Pulse |
+| | shot, voices, mono, glide | One-shot, Voices, Mono, Glide | 0/1, 1..8, 0/1, 0..2000 ms | 0, 4, 1, 0 |
+| | tune, fine | Tune, Fine | -36..36 st, -100..100 cents | 0, 0 |
+| | len, lsync, lnote | Length (Pulse, Warp) | 5..8000 ms, sync, note | 90, Free, 1/16 |
+| | ticks | Emissions (Tick) | 1..32 | 1 |
+| Reactor | iso, ipos | Isotope, Position | a table name or 'sample', 0..100 % | the first table, 0 |
+| | sstart, ssize | Sample start, Size | 0..100 %, 1..100 % | 0, 10 |
+| | charge, ctrack | Charge, Key follow | 0.25..32 (times the note), 0..100 % | 2, 100 |
+| | half | Half-life | 2..100 % of the cycle | 60 |
+| | stab, seed | Stability, Seed | 0..100 %, 0..999 | 100, 115 |
+| | fiss | Fission | 1..8 | 1 |
+| | fus | Fusion | 0..100 % | 0 |
+| | e115 | Element 115 | 0..150 % | 50 |
+| | sub, suboct, subiso | Sub, Octave, Same isotope | -90..0 dB, -1 or -2, 0/1 | -90, -1, 0 |
+| | plock | Phase lock | 0/1 | 1 |
+| | cenv, ctime | Charge sweep, Sweep time | -4..4 octaves, 5..2000 ms | 1.5, 60 |
+| Amplifiers | config, asel | Config, Selected | 'Omicron' 'Delta', 1..3 | Delta, 1 |
+| Bend | a1, a1amt | Bend level, Mass | -90..0 dB, 0..100 % | 0, 30 |
+| | lens, folds | Lens, Folds | 0..100 %, 0..8 | 50, 0 |
+| Lattice | a2, a2amt | Lattice level, Strike | -90..0 dB, 0..100 % | -90, 50 |
+| | lshape, lsize, lfix, lring | Shape, Size, Fixed, Ring | 0..100 % (Cubic, Hex, Quasi, Harmonic), 0.25..8, 0/1, 10..8000 ms | 0, 1, 0, 400 |
+| Beam | a3, a3amt | Beam level, Feedback | -90..0 dB, 0..99 % | -90, 60 |
+| | bsweep, btime, bpol | Sweep, Time, Polarity | -5..5 octaves, 5..2000 ms, 'Odd' 'All' | 2, 80, All |
+| Focus | focus, fshape | Focus, Spread | 0..100 %, 'Detune' 'Interval' 'Time' | 100, Detune |
+| Emitters | e1x, e1y, e2x, e2y, e3x, e3y | Emitter 1 to 3 | -100..100 each | 0, 0 (all) |
+| | belly | Belly first | 0/1 | 1 |
+| Transmission | text, rand, tseed | Text, Random, Seed | a string (up to 200 letters), 0/1, 0..999 | '', 1, 51 |
+| | lang, tongue, throat | Language, Tongue, Throat | 0..100 %, 5..500 ms, -12..12 st | 70, 60, 0 |
+| | tstep, tsync | Step | note, sync | 1/8, Note |
+| | talk | Talk amount (any mode) | 0..100 % | 0 |
+| Abduction | abd | Abduct (held) | 0/1 (also mod wheel when abmw = 1) | 0 |
+| | abdir, abdep, abtime, absync, abnote | Direction, Depth, Time | 'Up' 'Down', 0.5..5 octaves, 50..8000 ms, sync, note | Up, 2, 1000, Note, 1/1 |
+| | abwob, abrate, absnap, abhold, abmw | Wobble, Rate, Snap, Hold, Mod wheel | 0..100 %, 1..40 Hz, 0..1000 ms, 0/1, 0/1 | 40, 8, 30, 0, 0 |
+| Field | space, shim, echo, enote, efb | Space, Shimmer, Echo, Echo time, Echo feedback | 0..100 %, 0..100 %, 0..100 %, note, 0..90 % | 10, 0, 0, 1/8 dotted, 30 |
+| Motion | w1rate, w1sync, w1shape, w1to, w1amt (and w2...) | Wave 1, 2 | 0.02..40 Hz, sync, 'Sine' 'Triangle' 'Saw' 'Square' 'Flight', up to three targets, -100..100 % | 1 Hz, Free, Sine, none, 0 |
+| | env attack, hold, decay, sustain, release (amp: aa ah ad as ar; second: ma mh md ms mr, mto, mamt) | Envelopes | 0..10 s, 0..100 % | fast pluck |
+| Global | level, morph, b | Level, Morph, State B | -24..12 dB, 0..100 %, an object | -6, 0, {} |
+
+Every knob is smoothed; no clicks; band-limited where it would alias. **Display report** (engine to page, only while the panel is shown): 256 samples of one cycle of the summed wave (the hologram), the reactor's emission flags of the last cycle (which fired), the three amplifiers' levels, the focus error (0 = on one point), abduction amount 0..1, the current vowel (two formant frequencies), voices sounding.
+
+---
+
+## 3. The cockpit (its own look; lane AS2 designs it)
+
+Not the scientific line style: this one device has a look of its own, designed in code (canvas and WebGL through the existing GL engine, no photographs), still inside the standard device frame so it docks and folds like every device.
+- **The shape**: one moulded console with no right angles and no seams, like metal that set like wax; dark, liquid, softly reflecting; three small "seats" worth of space: the three amplifier bays around the middle.
+- **The reactor** in the centre: a half-sphere. It shows the real emissions: each cycle's burst as a pulse of light; skipped emissions are visibly missing; Fission splits the pulse; Fusion makes it turbulent; Element 115 is a small glowing wedge of fuel that sinks in as the value rises. Drag on the sphere: Charge (up and down) and Half-life (left and right).
+- **Crystals** for the big controls (Charge, Half-life, Stability, Focus, the three amplifier amounts): faceted crystals that fill with light to their value and turn clear blue while they are being moved or modulated; smaller values are normal knobs in the console's skin, with plain words.
+- **Beams and the hologram**: three beams rise from the amplifier bays through the emitters and meet above the reactor; where they meet floats a hologram of the actual waveform (from the report), sharp when Focus is 100 %, split into three ghost images as Focus falls. The emitter field is a round glass plate: drag the three lights.
+- **Transmission**: glyphs scroll across a clear-blue strip of the console as it speaks (decoration: an invented alphabet, one glyph per syllable); the typed text sits under it in plain letters.
+- **Abduction**: a cone of light from above that tightens and wobbles with the pull.
+- **Labels**: plain words; glyphs only as decoration beside section names. WCAG AA for the words.
+- **Rule from the user**: everything that moves shows the sound. Idle: nothing is drawn per frame; at most one slow glow done by the compositor alone. With sound: one canvas layer, registered with task PX's frame scheduler (PX_HOOKS), drawn only when the report changed, a cheaper level of detail when the frame is over budget. Target under 0.5 ms a frame at 3840x2160 zoom 1.5 with the panel shown [guess]; 240 fps with the mixer open stays the first priority.
+
+---
+
+## 4. Who builds what (from Tuesday 8 Dec, after Quasar's first day)
+
+| Lane | Model | Job |
+|---|---|---|
+| AS1 sound lab | Fable, at most 5 runs | invents and proves isotope synthesis in Python (tools/as-lab/), the three amplifiers, Focus, the modes (above all a tight Pulse psy bass, deep Hover bass, Ticks, Beams), Transmission, Abduction; docs/alpha-centauri-dsp.md with exact formulas; sound examples; 20 preset recipes |
+| AS2 cockpit design | Fable, at most 4 runs | the look as a working stand-alone prototype (tools/as-lab/cockpit.html) with every alien control usable, the hologram, the beams, the frame cost measured; docs/alpha-centauri-cockpit.md with drop-in drawing code |
+| AS3 engine | Opus, 5 runs a day | the native instrument 'acen' in 421Thalamus, in steps: R1 reactor, modes Hover and Pulse, envelopes, Sub; R2 the three amplifiers, Focus, Emitters; R3 Tick, Beam, Warp, Abduction, Field, Motion; R4 Transmission (reusing vx formants), sample isotope, Render, report, Morph; then AS1's tuning |
+| AS4 panel | Opus, 5 runs a day | the page side: instrument entry, every parameter, a plain working panel first, then AS2's cockpit, presets, sample drop, text box, tests |
+
+Logged as 'task AS1 ...' to 'task AS4 ...'; cheat sheets docs/lanes/as1-next.md to as4-next.md.
+
+## Sources
+- Bob Lazar's account of the "Sport Model" (unproven; design brief only): https://en.wikipedia.org/wiki/Bob_Lazar ; https://ufologie.patrickgross.org/htm/sportsmodel.htm
+- Spaceship and alien sound design: https://asoundeffect.com/stellar-spaceship-sound-effects ; https://www.asoundeffect.com/arrival-sound ; https://www.mixonline.com/sfp/prometheus-369319
+- To read for the algorithm (AS1 adds links): Curtis Roads, Microsound (pulsar synthesis); formant-grain (FOF) synthesis; phase distortion; modal and comb synthesis.
