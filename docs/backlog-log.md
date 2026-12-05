@@ -11916,3 +11916,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - ci_local.sh --app: PASS 30/30 checks + the packaged app 3/3 runs (Record step 3/3).
 - Requested again (retry 1 of v0.701+), now on v0.714 with NP 18's safety ceiling (alengine 0.65).
 - Summary line: task NB build retry: no tag for the 14:09 UTC request; ci_local 30/30 + app 3/3; build requested again on v0.714 (retry 1, also NP 18's 0.65).
+
+## 5 December 2026, v0.715: task PA 2 (the arrangement keeps the docks' heights)
+- Found (profile while following Center at 4k): drawArr, the scroll tiles' uvPrep and the overview each read `#dockT`/`#dockB` offsetHeight every frame they draw (up to 4 reads and 4 querySelector calls a frame); after another lane's DOM write such a read forces a layout inside the arrangement's frame time (uvPrep's self time was 18 % of the arrangement).
+- Built (tools/perf/pa/pa2.py): `paDockH()` + `PADH`: the heights are kept and read again only when a ResizeObserver (border box, after layout) sees a dock change size; if the arrangement already drew in that frame it draws again right there, before paint (a change made after the arrangement's frame no longer shows for one frame). Nothing drawn changes.
+- Measured (frame_budget --ab, glass solid, tiles on, 3 rounds): 4k zoom 1.5: arrangement 2.60 -> 2.03 ms a frame (-22 %); gate 2194x1139 at 1.75x: 1.63 -> 1.39 (-15 %), page work 62.6 -> 60.9 ms a frame. Whole-page work is within noise at 4k (+2 %): part of the saved layout moves to the frame's own layout pass, so the gain is the arrangement's, not yet the page's.
+- Screenshots old/new (Orbit night, Chart paper): the arrangement identical; differences only in animated parts (a fading toast, the device panel, the visualizer, the CPU graph).
+- Checks: taskPA_2 11/11, lint clean, smoke none+keyboard clean.
+- Test on your Mac:
+  1. Play Fractals with follow Center: playhead and view move as before; Performance > Record: 'arrangement' a little lower.
+  2. Open and close the mixer or devices dock while playing: the arrangement's bottom edge follows at once, no jump.
+- Summary line: task PA 2 v0.715: dock heights kept (ResizeObserver) instead of read every frame; arrangement -22 % (4k) / -15 % (gate), taskPA_2 11/11.

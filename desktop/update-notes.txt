@@ -26,3 +26,4 @@ v0.711: polish: the notification list (bell) shows each message whole with a rea
 v0.712: script instruments in My devices: write an instrument as a small script (notes in, voices out), always behind the safety stage (task XT-EX10).
 v0.713: smoother while playing: the page no longer restyles every label about 14 times a second (one style rule did it); device displays and meters cost far less (task PX 2a).
 v0.714: DAWproject export keeps send automation for other apps and instrument knob automation for Fortuan 4:2:1.
+v0.715: smoother while playing: the arrangement no longer measures the docks on every frame (task PA 2).

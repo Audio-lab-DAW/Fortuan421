@@ -6460,7 +6460,7 @@ function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine
 /* ==/DSA1-js== */
 function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(phOnly&&ARRC&&ARRWH===arr.width+'x'+arr.height&&!(REC.on&&ltRecFull())){const g=arr.getContext('2d'),d=window.devicePixelRatio||1,z=ZOOM;g.setTransform(1,0,0,1,0,0);g.drawImage(ARRC,0,0);g.setTransform(d*z,0,0,d*z,0,0);const ww=arr.width/(d*z);arrPH(g,ww,arr.height/(d*z));tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,ww);return}
-  const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;TY=$('#dockT').offsetHeight;BY=$('#dockB').offsetHeight;AY=TY+RUL+SECH+TMPH();arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
+  const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;paDockH();/* task PA 2 */AY=TY+RUL+SECH+TMPH();arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
   if(!initFit&&w>HDRW+10){V.ppb=arrW/(loopEnd()+8);initFit=true}
   clampV();
   g.fillStyle=TH.bg;g.fillRect(0,0,w,h);
@@ -8231,7 +8231,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.714',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.715',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -13656,7 +13656,7 @@ function ovwFrame(ph){const now=performance.now(),d=window.devicePixelRatio||1,z
   const ok=!A&&ARRC&&ARRWH===arr.width+'x'+arr.height&&OVW.e>=1;
   if(ok&&!ph&&play.on&&now-OVW.full<100){ph=true;OVW.late=true}
   if(ok&&ph&&!(OVW.late&&now-OVW.full>=100)){const g=arr.getContext('2d');g.setTransform(1,0,0,1,0,0);g.drawImage(ARRC,0,0);g.setTransform(d*z,0,0,d*z,0,0);ovwPH(g,arr.width/(d*z),arr.height/(d*z));return}
-  DPX=d*z;const{g,w,h}=fit(arr);OVW.w=w;OVW.h=h;TY=$('#dockT').offsetHeight;BY=$('#dockB').offsetHeight;layoutRows();OVW.late=false;OVW.full=now;
+  DPX=d*z;const{g,w,h}=fit(arr);OVW.w=w;OVW.h=h;paDockH();/* task PA 2 */layoutRows();OVW.late=false;OVW.full=now;
   if(now-OVW.botT>300){/* how much of the canvas is hidden under the device panel and the transport */OVW.botT=now;let bot=0;const a=arr.getBoundingClientRect();for(const id of['tr','fx']){const el=document.getElementById(id);if(!el||el.offsetHeight<5)continue;const r=el.getBoundingClientRect();if(r.width<a.width*.7)continue;if((r.top+r.bottom)/2>(a.top+a.bottom)/2)bot=Math.max(bot,a.bottom-r.top)}OVW.bot=bot/z}
   ovwPaint(g,w,h,OVW.e);
   if(A&&OVW.snap&&OVW.snap.width===arr.width&&OVW.snap.height===arr.height){const al=clamp(1-OVW.e/.45,0,1);if(al>0){g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=al;g.drawImage(OVW.snap,0,0);g.restore()}}
@@ -35462,6 +35462,17 @@ setTimeout(()=>{try{const s=ST11.S();if(s.on==='rec'&&s.auto&&!S.tracks.some(q=>
 const UVT={why:'',on:'auto',gpu:null,bb:null,bbOk:'',base:null,clip:0,force:0,tm:0,insnap:0,bad:0,last:{mode:'full',dx:0,dy:0,rects:null},n:{full:0,shift:0,edit:0},px:{drawn:0,all:0},maxF:.6,sticky:4};
 UV_HOOKS.bump=()=>{UV.ver++;UVT.base=null;dirty=true};
 UV_HOOKS.tiles=()=>UVT.last;
+/* (task PA 2) the docks' heights (TY, BY), kept: read again only after a dock changed size (a ResizeObserver, after layout, where
+   the read costs nothing), not on every frame (reading offsetHeight in the frame forces a layout). If the arrangement was drawn in
+   this frame before the change was seen, it is drawn again right away, before the frame is painted. */
+const PADH={T:null,B:null,t:0,b:0,ok:0,f:-1,n:0,re:0};
+function paDockH(){const K=PADH;if(!K.ok||!K.T||!K.T.isConnected||!K.B||!K.B.isConnected){const T=document.getElementById('dockT'),B=document.getElementById('dockB');
+    K.t=T?T.offsetHeight:0;K.b=B?B.offsetHeight:0;K.n++;
+    if(T&&B&&typeof ResizeObserver==='function'&&(K.T!==T||K.B!==B)){if(K.ro)K.ro.disconnect();K.T=T;K.B=B;
+      K.ro=new ResizeObserver(()=>{const t=K.T.offsetHeight,b=K.B.offsetHeight;if(t===K.t&&b===K.b)return;K.t=t;K.b=b;dirty=true;
+        if(K.f===FRN){K.re++;K.f=-1;try{drawArr()}catch(e){console.warn('Fortuan PA 2',e)}}});K.ro.observe(T,{box:'border-box'});K.ro.observe(B,{box:'border-box'})}
+    K.ok=!!K.ro}
+  K.f=FRN;TY=K.t;BY=K.b}
 /* task PA 1: the view follows the playhead every frame (Center, Stay): no scroll tile can be used, so none is prepared or kept */
 function paFollowMoves(){return!!(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))}
 /* what decides the whole picture, besides the view's position: any change draws in full */
@@ -35481,7 +35492,7 @@ function uvArea(rs){let a=0;for(const r of rs)a+=r[2]*r[3];return a}
 function uvDedup(rs){const k=new Set(),o=[];for(const r of rs){const s=r.join(',');if(!k.has(s)){k.add(s);o.push(r)}}return o}
 /* decide, before lane A's drawArr paints: full, shift (the view moved) or edit (clips changed); sets the clip region for the last two */
 function uvPrep(){const UAL=uvATake();UVT.last={mode:'full',dx:0,dy:0,rects:null};
-  DPX=(window.devicePixelRatio||1)*ZOOM;const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;TY=$('#dockT').offsetHeight;BY=$('#dockB').offsetHeight;AY=TY+RUL+SECH+TMPH();arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
+  DPX=(window.devicePixelRatio||1)*ZOOM;const{g,w,h}=fit(arr);X0=UI.tracksRight?0:HDRW;paDockH();/* task PA 2 */AY=TY+RUL+SECH+TMPH();arrW=Math.max(10,w-HDRW);laneH=Math.max(40,h-AY-BY);
   if(!initFit){UVT.why='fit';return null}clampV();layoutRows();
   if(paFollowMoves()){UVT.why='follow';UVT.force=0;UVT.next=null;return null}/* task PA 1: refused below anyway; no signature, no clip list */
   const D=(window.devicePixelRatio||1)*ZOOM,W=arr.width,H=arr.height,sig=uvSig(w,h),cl=uvClips(w,h,V.x,V.y),pre={X0,AY,TY,BY,arrW,w,h};

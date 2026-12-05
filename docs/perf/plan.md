@@ -72,6 +72,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - PX (5 Dec, plan): harness, budget check, this plan.
 - PX 2a v0.713: one `body:has()` rule made Chromium restyle every span and select of the page (1400 elements) about 14 times a second, paid inside the next canvas font change (device displays, meters): style 273 -> 52 ms a second playing (4k trace), scripts 30.2 -> 10.8 ms a frame. Tool: tools/perf/style_trace.py. Next: PX 2b (what still restyles each frame: 34 cable-dot paths 30 times a second, meter bars; canvas font changes still force a small restyle), then PX1 the scheduler (docs/lanes/px-next.md).
 - PA 1a v0.708: no whole-canvas kept copy (uvKeep) and no tile preparation while Center/Stay follow plays: arrangement 19.5 -> 2.2 ms a frame (4k, tiles on as on the Mac), 22.7 -> 4.2 (gate). Next: PA 1b follow by compositor (docs/lanes/pa-next.md).
+- PA 2 v0.715: dock heights kept (ResizeObserver) instead of read every frame: arrangement 2.60 -> 2.03 ms a frame (4k), 1.63 -> 1.39 (gate); page total within noise. Next: PA 1b follow by compositor.
 - PM 1 v0.710: paTick keeps its parameter list (rebuilt on a structure change or once a second): paTick 9.2 -> 2.7 ms a second playing (4k), 7.0 -> 2.9 (gate). Next: lfMvTick, then PM2 (docs/lanes/pm-next.md).
 - PW: each writes one line here per release (item, before -> after, version).
 - PW 1 v0.702: no notes or background renders into the web engine while 421Brain plays: notes 233 -> 0, audio nodes 490 -> 6 per 4 s.

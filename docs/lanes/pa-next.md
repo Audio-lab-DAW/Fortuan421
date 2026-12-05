@@ -8,9 +8,10 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 
 ## Done
 - PA 1a v0.708: paFollowMoves(); no uvPrep work and no uvKeep whole-canvas copy while Center/Stay follow plays (arr 19.5 -> 2.2 ms 4k).
+- PA 2 v0.715: paDockH()/PADH: dock heights from a ResizeObserver, no offsetHeight per frame (arr -22 % 4k, -15 % gate).
 
 ## Where things are (index.html)
-- lane A drawArr ~line 6461 (full draw; fit(arr), dockT/dockB offsetHeight reads), drawClipC (clip picture cache CLC), drawClip (sticky names lx=max(G.x,X0)+5).
+- lane A drawArr ~line 6461 (full draw; fit(arr), paDockH()), drawClipC (clip picture cache CLC), drawClip (sticky names lx=max(G.x,X0)+5).
 - PHL playhead layer (#arrPhW, search 'the playhead as its own layer'): playhead is already a transform.
 - UVT scroll tiles (search 'const UVT='): uvPrep/uvKeep/uvShift; frame0 follow math (search 'function frame0').
 - Wrappers of drawArr: glass GB/GLE (gleFeed every full draw), OVW overview, LT REC, md caliper, gv, uf, UVT, ltpW (the 'arrangement' meter).
@@ -25,7 +26,7 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Things that are NOT a pure translation and need a per-frame band or layer: sticky clip and section names at the left edge,
   group lane bars from the edge, empty-track hints, the master lane (live MPK peaks, per-column sampling), automation written live, REC.
   Keep the glass fed (gleFeed/glePh) on strip frames. Fallback: any doubt -> today's full draw.
-- Then: ruler and overview the same way; dock height reads cached (no forced layout in drawArr).
+- Then: ruler and overview the same way. Small left-overs in drawArr's profile: songEnd() (loops every clip, 4 % of drawArr), grpOf/drawGroupLanes.
 
 ## Rules
 - Edit scripts in tools/perf/pa/ (asserted anchors); a test tools/ui-tests/taskPA_<n>.py with '# for: task PA <n>'.
