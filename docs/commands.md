@@ -122,6 +122,7 @@ macros (DL8), toolbars, scripts (DL13) and the Assistant (DL15); docs/extensions
 | `view.commandsTab` | Workshop: commands, macros and my toolbar |  |  | 0.660 |
 | `view.makeTab` | Workshop: make a theme, device or script from text |  |  | 0.693 |
 | `view.snippetsTab` | Workshop: my CSS snippets |  |  | 0.729 |
+| `view.scriptsTab` | Workshop: my scripts (run once) |  |  | 0.732 |
 | `theme.saveFile` | Save my look as a theme file |  |  | 0.666 |
 | `theme.openFile` | Open a theme file |  |  | 0.666 |
 | `device.import` | Add a device from a file |  |  | 0.687 |
