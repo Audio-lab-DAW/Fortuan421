@@ -1,0 +1,118 @@
+AUDIOLAB PERFORMANCE REPORT · recording of 15 s · 12/5/2026, 9:43:56 PM
+
+== SETUP
+Fortuan 4:2:1 0.721 (5 December 2026) · sound engine: 421Brain, the native engine (test), plays, left out 0
+Desktop app 0.721.0 · Electron 45.4.1 · Chromium 156.0.8078.100
+Computer: Mac16,10 · Apple M4 · 10 cores · 16 GB
+Screen: 3840x2160 at 240 Hz (from the system) · window 3840x2160 css px · pixel ratio 1 · zoom 1.65 · drawn pixels about 8.3 million
+Settings: performance mode on, level Optimised · glass glass (engine on) · frame limit none · savers note cache on, sleeping tracks on, background freeze on, freeze when hidden on, render ahead off, fast MIDI on · buffer setting automatic (now 512) · sample rate setting device rate
+Switches: scroll tiles auto (graphics card: on) · kept copy scrolling area only · clip picture budget on · GV switches h2 new, h7 new, h4 new · renderer ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Ve
+Open now: devices panel
+GPU process: 10 % of one core over the last 18 s (it composites the page's layers and runs the canvases' drawing on the graphics card; near 100 % it is the limit)
+
+== SONG
+Song: "Fractals v9" · 14 tracks · 55 clips (0 audio) · 2402 notes · 20 devices on tracks (per track: 1 1 5 0 5 1 1 3 1 1 1 0 0 0) · 2 on the master · tempo 145
+Transport: PLAYING at bar 14 (beat 54.00) · loop off · follow off
+
+== SCREEN
+Frames: 2798 in 15.0 s = 187 fps (screen 240 Hz, budget 4.2 ms a frame)
+Frame interval: median 4.17 ms · worst 1 % 12.5 ms · worst 20.8 ms · average 5.36 ms
+Screen refreshes missed: 801 (frames on time 73 %, one refresh late 26 %, two or more 1 %; gaps over 250 ms counted below)
+Page scripts in animation frames: median 1.59 ms · average 2.04 ms · worst 1 % 6.3 ms
+Style, layout and paint after the scripts (main thread, estimated): median 2.81 ms · average 2.88 ms · worst 1 % 5.0 ms
+WHERE THE FRAME GOES (page scripts, average ms a frame, share of the scripts):
+  other                 1.15 ms   56 %
+    other, by name: lfMvTick 0.47 · paTick 0.29 · unnamed (own animation frame) 0.12 · NI_hrAfter 0.10 · place (own animation frame) 0.06 · s1Loop (own animation frame) 0.03 · smTick (own animation frame) 0.02 · frame loop (rest) 0.02
+  devices panel         0.30 ms   15 %
+  arrangement           0.29 ms   14 %
+  meters and scopes     0.17 ms    8 %
+  glass                 0.07 ms    4 %
+  playhead and clock    0.03 ms    1 %
+  mixer                 0.02 ms    1 %
+  overview              0.01 ms    0 %
+  piano roll            0.00 ms    0 %
+Time the page cannot see: 0.43 ms a frame (average interval 5.36 minus scripts 2.04 minus style and paint 2.88). This is the compositor, the GPU (glass, blur, layers) and idle waiting for the next screen refresh.
+=> Below the screen rate and the page's own work (4.4 ms) uses most of the budget (4.2 ms): the biggest parts above are where to start.
+Long frames (over 12 ms; times from the start of the window): 40, the worst 10:
+  at 2.45 s: 13.0 ms (scripts 11.1, style/paint 2.8, most in devices panel 9.5)
+  at 4.28 s: 16.7 ms (scripts 12.7, style/paint 2.7, most in other 10.6)
+  at 5.19 s: 16.7 ms (scripts 13.2, style/paint 3.0, most in other 10.7)
+  at 7.08 s: 13.0 ms (scripts 1.4, style/paint 3.4, most in other 1.3)
+  at 9.85 s: 17.2 ms (scripts 14.6, style/paint 2.6, most in arrangement 7.5)
+  at 9.89 s: 12.6 ms (scripts 4.9, style/paint 2.9, most in other 2.0)
+  at 10.75 s: 20.8 ms (scripts 12.2, style/paint 3.0, most in arrangement 6.3)
+  at 12.31 s: 12.9 ms (scripts 6.4, style/paint 3.2, most in other 3.8)
+  at 12.59 s: 16.5 ms (scripts 11.6, style/paint 2.4, most in other 9.9)
+  at 14.31 s: 16.6 ms (scripts 12.4, style/paint 3.2, most in meters and scopes 6.3)
+Gaps over 250 ms (no frame drawn): 0
+Transport over the whole window: PLAYING all the time
+Kept copy for scroll frames: 88 % of the canvas copied (was 100 %)
+
+== SOUND
+Engine: running at 44.1 kHz · voices now 3 · tracks asleep 13 of 14 · frozen 0
+Engine load: average 11 % · peak 17 % · highest since reset 88 % · render time per 256-sample block about 0.62 ms of 5.80 ms (peak 1.00 ms)
+Problems in this time: dropouts 0 (total 5) · late notes 0 (total 0) · output underruns 0 (total 0)
+Buffer: 512 samples (11.6 ms) · render blocks 256 samples · look-ahead 184 ms · delay compensation 6.0 ms
+Output latency: 218 ms as the browser reports it = the engine buffer 11.6 ms + 206 ms from the system and the device (Core Audio buffers, the device itself; Bluetooth outputs add 150 to 250 ms; some browsers report a rough value here) · what you hear when you play a key: about 218 ms
+Output device (421Brain): Bose Mini II SoundLink (eqMac) at 44.1 kHz, buffer 512, output latency 9117 frames (207 ms)
+Audio thread per processor (9 live worklet processors, 14.6 s, all together 2.9 % of real time; timed in whole ms, so small ones read 0):
+    1.75 %  Master > Clipper  [al-mdclip] · 2618 blocks
+    0.53 %  Master > loudness and load meter  [al-meter] · 2618 blocks
+    0.25 %  Kick > Pro EQ  [al-snd-eq] · 2618 blocks
+    0.21 %  Master > Pro EQ  [al-snd-eq] · 2618 blocks
+    0.06 %  al-venom · 2618 blocks
+    0.04 %  al-retro · 2618 blocks
+    0.03 %  al-snd-eq · 2618 blocks
+    0.00 %  al-mdclip · 2618 blocks
+    0.00 %  al-poly · 1 blocks
+  The engine load (11 %) minus these processors (2.9 %) is the browser's own audio nodes (oscillators, filters, convolution, gains, the voices of the basic synths): they cannot be timed one by one.
+Per track (its instrument, devices and utility):
+    2.49 %  Master
+    0.25 %  Kick
+    0.13 %  (not tied to a track)
+
+== MEMORY, PROCESSES, REPAIRS
+Memory: page heap 202 MB used of 247 MB (limit 4192 MB)
+Page: 8880 elements · 127 canvases · 53 worklet nodes made since start
+Processes (desktop app, CPU % of one core): Browser 0% · GPU 10% · Utility (Network Service) 0% · page 14% · Utility (Audio Service) 0% · Utility (Video Capture) 0% · kept awake while playing
+Watchdog: nothing repaired
+421Brain: on, playing,output Bose Mini II SoundLink (eqMac),44100 Hz, buffer 512 frames (11.6 ms),render 198.4 µs a block avg, worst 26229 µs (load 1.7 %, worst 225.9 %),underruns/overloads 7,latency 9117 frames,callbacks 300796,automation lanes in the engine 2; meters from the engine: 5 lines/s, page 19 µs a line, engine 93.2 µs a line (hand-over 1353 ns a block); slow blocks in the engine: 8 (last: 22.4 ms of 11.6 ms during automation, 3401 s ago; 24.2 ms of 11.6 ms (nothing else going on: the plug-ins or the system), 3399 s ago; 22.4 ms of 11.6 ms during automation, 3396 s ago; 23 ms of 11.6 ms during automation, 3395 s ago)
+Scrolling and zooming measure (task GV, Settings > General > Developer): not run since the app started
+Cost of this report's timers: about 60 timer calls a frame x 81 ns = 4.9 µs a frame (the 240 Hz budget is 4167 µs); audio thread: 2 clock reads per processor per block x 28 ns. Timed functions: 46.
+
+== WHAT YOU DID (time from the start of the recording)
+    0.00 s  (recording starts while playing)
+
+== TIMELINE (every 0.5 s: fps, frame interval median/worst, scripts, style/paint, unseen, audio load, playing, what you did)
+    0.0 s  194 fps    4.2/  9 ms  js 1.9  paint 2.8  unseen 0.4  audio 9/12%  PLAY  | (recording starts while playing)
+    0.5 s  182 fps    4.2/ 13 ms  js 2.1  paint 2.9  unseen 0.5  audio 9/12%  PLAY
+    1.0 s  192 fps    4.2/ 13 ms  js 2.0  paint 2.9  unseen 0.4  audio 11/14%  PLAY
+    1.5 s  180 fps    4.2/ 13 ms  js 2.1  paint 2.9  unseen 0.4  audio 11/14%  PLAY
+    2.0 s  190 fps    4.2/ 13 ms  js 2.1  paint 2.8  unseen 0.4  audio 11/14%  PLAY
+    2.5 s  186 fps    4.2/ 13 ms  js 2.0  paint 3.0  unseen 0.4  audio 12/14%  PLAY
+    3.0 s  180 fps    4.2/ 13 ms  js 2.1  paint 2.9  unseen 0.5  audio 12/14%  PLAY
+    3.5 s  190 fps    4.2/ 13 ms  js 2.0  paint 2.8  unseen 0.4  audio 11/14%  PLAY
+    4.0 s  180 fps    4.2/ 17 ms  js 2.1  paint 3.0  unseen 0.4  audio 11/14%  PLAY
+    4.5 s  196 fps    4.2/  9 ms  js 1.9  paint 2.8  unseen 0.4  audio 11/14%  PLAY
+    5.0 s  182 fps    4.2/ 17 ms  js 2.1  paint 3.0  unseen 0.4  audio 11/14%  PLAY
+    5.5 s  190 fps    4.2/ 13 ms  js 2.0  paint 2.9  unseen 0.4  audio 11/17%  PLAY
+    6.0 s  180 fps    4.2/ 13 ms  js 2.1  paint 3.1  unseen 0.4  audio 11/17%  PLAY
+    6.5 s  196 fps    4.2/  9 ms  js 1.9  paint 2.8  unseen 0.4  audio 11/16%  PLAY
+    7.0 s  182 fps    4.2/ 13 ms  js 2.0  paint 3.0  unseen 0.5  audio 11/16%  PLAY
+    7.5 s  180 fps    4.2/  9 ms  js 2.1  paint 2.9  unseen 0.6  audio 10/14%  PLAY
+    8.0 s  192 fps    4.2/  9 ms  js 2.0  paint 2.8  unseen 0.4  audio 11/17%  PLAY
+    8.5 s  180 fps    4.2/ 13 ms  js 2.1  paint 2.9  unseen 0.6  audio 11/17%  PLAY
+    9.0 s  192 fps    4.2/ 13 ms  js 1.9  paint 2.8  unseen 0.4  audio 10/16%  PLAY
+    9.5 s  178 fps    4.2/ 17 ms  js 2.3  paint 2.9  unseen 0.5  audio 10/16%  PLAY
+   10.0 s  198 fps    4.2/  9 ms  js 1.9  paint 2.8  unseen 0.4  audio 11/14%  PLAY
+   10.5 s  182 fps    4.2/ 21 ms  js 2.1  paint 3.0  unseen 0.4  audio 11/14%  PLAY
+   11.0 s  196 fps    4.2/  9 ms  js 1.9  paint 2.9  unseen 0.3  audio 11/14%  PLAY
+   11.5 s  182 fps    4.2/ 13 ms  js 2.2  paint 2.8  unseen 0.5  audio 11/14%  PLAY
+   12.0 s  192 fps    4.2/ 13 ms  js 2.0  paint 2.8  unseen 0.4  audio 10/14%  PLAY
+   12.5 s  180 fps    4.2/ 16 ms  js 2.2  paint 2.8  unseen 0.6  audio 10/14%  PLAY
+   13.0 s  184 fps    4.2/ 12 ms  js 2.1  paint 2.9  unseen 0.3  audio 11/14%  PLAY
+   13.5 s  190 fps    4.2/  9 ms  js 2.0  paint 2.8  unseen 0.5  audio 11/14%  PLAY
+   14.0 s  180 fps    4.2/ 17 ms  js 2.1  paint 3.0  unseen 0.4  audio 11/14%  PLAY
+   14.5 s  190 fps    4.2/  9 ms  js 2.0  paint 2.8  unseen 0.5  audio 10/14%  PLAY
+
+(Numbers come from this computer. Paste the whole report into the scheduling chat.)
