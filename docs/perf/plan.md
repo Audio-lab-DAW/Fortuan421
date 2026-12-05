@@ -87,6 +87,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - PA 3 v0.725: drawArr's header column placing keeps its elements and skips unchanged style writes: arrangement 2.60 -> 2.36 ms a frame (4k), 1.80 -> 1.67 (gate). Next: PA 1b follow by compositor.
 - PM 1 v0.710: paTick keeps its parameter list (rebuilt on a structure change or once a second): paTick 9.2 -> 2.7 ms a second playing (4k), 7.0 -> 2.9 (gate). Next: lfMvTick, then PM2 (docs/lanes/pm-next.md).
 - PM 1b v0.720: lfMvTick at rest: the Map strip's analysers stop redrawing once nothing shown changes, no forced layout from lfMvVis, stereo dots in one pass: lfMvTick at rest 8.4 -> 2.8 ms a second (4k, profiler). Next: PM2 (docs/lanes/pm-next.md).
+- PM 3a v0.733: the mixer at rest: once every strip is silent and settled, drawMixer skips the strips' pictures and the fader veils (wake on sound, input, resize, rebuild): idle drawMixer 8.4 -> 4.9 ms a second (4k), 9.1 -> 4.4 (gate), cloud profile. Next: PM3b the rest of the mixer's ticks at rest, then PM2.
 - PW: each writes one line here per release (item, before -> after, version).
 - PW 1 v0.702: no notes or background renders into the web engine while 421Brain plays: notes 233 -> 0, audio nodes 490 -> 6 per 4 s.
 - PW 2 v0.709: tracks 421Brain plays sleep in the web engine: live worklet processors 8 -> 5, web engine load 31 -> 12 % (headless, stand-in 421Brain). Next: PW 2c clock from 421Brain, suspend the AudioContext.

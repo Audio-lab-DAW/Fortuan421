@@ -39,3 +39,4 @@ v0.725: smoother arrangement while playing: the track header column is placed wi
 v0.727: DAWproject export and import keep track modulators (LFO, Envelope, Sidechain, Steps) for Fortuan 4:2:1.
 v0.728: while 421Brain plays, the web audio engine now pauses completely (less CPU); it wakes for the click, recording and previews (task PW 2c).
 v0.731: calmer at rest: the analysers beside the Map and the device strip's width field now rest with the screen update, and the logo asks one question less each frame (task PX 1b).
+v0.733: calmer at rest: with the mixer open and nothing playing, the strips stop redrawing pictures that no longer change (task PM 3a).

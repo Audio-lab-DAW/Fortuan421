@@ -7714,10 +7714,31 @@ function heatCol(v){const S0=[[0,[27,42,107]],[.22,[47,107,255]],[.45,[37,208,20
 const mxBuf=new Float32Array(2048),mxF=new Uint8Array(1024);
 function peakOf(an){return mtrPeak(an)}
 function peakOld(an){if(!an)return 0;const n=an.fftSize;an.getFloatTimeDomainData(mxBuf.subarray(0,n));let p=0;for(let i=0;i<n;i++){const a=Math.abs(mxBuf[i]);if(a>p)p=a}return p}
+/* ===== task PM 3a (lane PM): the mixer at rest. tools/perf/pm/pm3a.py, docs/backlog-log.md 'task PM 3a' =====
+   pm3Rest(w) is asked by drawMixer before the strips' pictures: true = everything they show is settled and silent, skip them
+   (and inmMixer's veils). PM3A counts what happened (rest passes, draws, probes, wakes) for the test. */
+const PM3A={rest:0,q:0,qt:0,sig:'',mxv:null,k:0,skip:0,draws:0,probes:0,wakes:0,inm:0};
+function pm3Ans(cv){const id=cv.dataset.id;if(id==='master')return typeof anL!=='undefined'?[anL,anR]:[];const N=NODES.get(id);return N?[N.aL,N.aR]:[]}
+function pm3Cvs(){return W9.pv?MXV.concat(W9.pv):MXV}
+function pm3Busy(now){return play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0)||now-LINT<2500||!!(ctx&&ctx.currentTime-LHIT<3)}
+function pm3Sig(w){return[FITV,ZOOM,MXV.length,W9.pv?W9.pv.length:0,w.className,document.body.className,document.documentElement.className,UI.mxView,S.mxvM,UI.lite?1:0].join('|')}
+function pm3Rest(w){const P=PM3A,now=performance.now();
+  if(UI.pm3a===false||!ctx){P.rest=0;P.q=0;return false}
+  if(P.rest){/* resting: wake on anything that can change the pictures */let wake=pm3Busy(now)||P.mxv!==MXV||pm3Sig(w)!==P.sig;
+    if(!wake&&++P.k%4===0){P.probes++;for(const cv of pm3Cvs()){for(const an of pm3Ans(cv))if(an&&peakOf(an)>0){wake=true;break}if(wake)break}}
+    if(!wake){P.skip++;return true}P.rest=0;P.q=0;P.wakes++;P.draws++;return false}
+  /* drawing: was the last pass silent everywhere? (the peaks it read are kept on each analyser; no new read here) */
+  let quiet=!pm3Busy(now)&&P.mxv===MXV;if(quiet)for(const cv of pm3Cvs()){for(const an of pm3Ans(cv)){const m=an&&an._ms;if(m&&m.lin>0){quiet=false;break}}if(!quiet)break}
+  if(!quiet){P.q=0;P.mxv=MXV;P.draws++;return false}
+  if(!P.q)P.qt=now;P.q++;
+  if(P.q>=220&&now-P.qt>=Math.min(mtrHold(),10000)+500){let fun=false;for(const cv of pm3Cvs())if((cv.dataset.v||w9VOf(cv.dataset.id))==='fun'){fun=true;break}
+    if(!fun){P.rest=1;P.k=0;P.sig=pm3Sig(w);P.skip++;return true}}
+  P.draws++;return false}
+/* ===== end of task PM 3a ===== */
 function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;if(FRN%2)return;{const ms=w.querySelector('.mxs');if(ms&&ms.classList.contains('nobgm'))ms.classList.remove('nobgm')}
   const slow=!(drawMixer.k=((drawMixer.k|0)+1)%8);/* number read-outs and knob pictures: 8 times less often than the level pictures */
   if(slow)mxNums(w);
-  if(slow)ltMxCtl(w);/* task LT H15 A: knob pictures only when the value changed */
+  if(slow)ltMxCtl(w);/* task LT H15 A: knob pictures only when the value changed */if(pm3Rest(w))return;/* task PM 3a: settled and silent: no pictures */
   const ltA=ltMxOn(),msr=ltA?true:(()=>{const ms=w.querySelector('.mxs');return ms?ms.getBoundingClientRect():null})();
   for(const cv of (W9.pv&&!(FRN%4)?MXV.concat(W9.pv):MXV)){if(!cv.isConnected)continue;const id=cv.dataset.id,view=cv.dataset.v||w9VOf(id),isM=id==='master',t=isM?null:S.tracks.find(x=>x.id===id),N=t&&NODES.get(t.id),aL=isM?anL:N&&N.aL,aR=isM?anR:N&&N.aR,col=isM?'#cfe0ff':t?t.color:'#888';
     const live=ctx&&aL;if(!cv.dataset.v){const st=cv._st||(cv._st=cv.closest('.mx'));if(st&&st._w9v!==view){st._w9v=view;st.classList.toggle('nobgm',view==='meter')}}const hk=cv.dataset.hk||id;let H0=MXH.get(hk);if(!H0){H0={l:new Float32Array(200),r:new Float32Array(200),i:0,pl:-90,pr:-90,hl:-90,hr:-90,ht:0};MXH.set(hk,H0)}
@@ -8231,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.732',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.733',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -26871,7 +26892,7 @@ function inmVis(){/* which strips are on screen, from positions read about every
   if(!ms._inmS){ms._inmS=1;ms._inmSL=ms.scrollLeft;ms.addEventListener('scroll',()=>{ms._inmSL=ms.scrollLeft},{passive:true})}
   let G=ms._inmG;if(!G||FRN-G.f>60||FRN<G.f||G.n!==ms.childElementCount||G.v!==MXV){G=ms._inmG={f:FRN,n:ms.childElementCount,v:MXV,cw:ms.clientWidth,a:[]};ms._inmSL=ms.scrollLeft;for(const mx of ms.children)G.a.push([mx,mx.offsetLeft,mx.offsetWidth])}
   const sl=ms._inmSL,f=FRN;for(const[mx,l,wd] of G.a){const x=l-sl;mx._inmOff=x+wd<-20||x>G.cw+20?f:-1}return f}
-function inmMixer(off){const w=document.getElementById('mixWin');if(!w||w.hidden||!MXV||FRN%2)return;INM.nm++;const slow=!((inmMixer.k=((inmMixer.k|0)+1))%(INS.lite()?16:8));
+function inmMixer(off){const w=document.getElementById('mixWin');if(!w||w.hidden||!MXV||FRN%2)return;if(PM3A.rest){PM3A.inm++;return}/* task PM 3a */INM.nm++;const slow=!((inmMixer.k=((inmMixer.k|0)+1))%(INS.lite()?16:8));
   for(const cv of MXV){if(!cv.isConnected)continue;const id=cv.dataset.id;if(cv.dataset.hk&&cv.dataset.hk!==id)continue;const isM=id==='master',N=!isM&&NODES.get(id),aL=isM?anL:N&&N.aL,aR=isM?anR:N&&N.aR;
     let mx=cv._inmMx;if(!mx||!mx.isConnected||!mx.contains(cv))mx=cv._inmMx=cv.closest('.mx');if(!mx)continue;if(!isM&&off!=null&&mx._inmOff===off)continue;/* off screen: nothing (as the mixer's own drawing) */
     let fm=mx._inmU;if(!fm||FRN-mx._inmUf>120||(fm.length&&!fm[0].isConnected)){fm=mx._inmU=[...mx.querySelectorAll('.fm u')];mx._inmUf=FRN}/* looked up again every 120 frames, not on every frame (strips without fader meters too) */if(fm.length===2){INM.fmVeil(fm[0],aL);INM.fmVeil(fm[1],aR)}

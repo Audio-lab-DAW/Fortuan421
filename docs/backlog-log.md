@@ -12156,3 +12156,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - Type `al.project.tracks[0].setVolume(40)` in a new script and Run: nothing changes and the list says the volume must be between -60 and +6 dB. Press Check only on the first example: it lists the changes and the faders stay.
 - Type `while(true){}` and Run: after 2 s a card asks wait or stop; Stop ends it and the window stays alive.
 - Summary line: task XT-DL13: v0.732, scripts that run once in the Workshop (checked changes, one undo step, console); next DL14, DL15.
+
+## 5 December 2026, v0.733: task PM 3a (the mixer at rest)
+- Built (tools/perf/pm/pm3a.py, block 'task PM 3a' before drawMixer): while nothing plays, the mixer drew every strip's picture every second frame, read every strip's analysers and restyled the fader veils, for pictures that no longer change. Now `pm3Rest(w)`: once every strip has been silent for 220 pictures (waveform and spectrogram histories scrolled empty, stereo trails faded) and for the peak hold time (at most 10 s) + 0.5 s, and no strip shows a fun view, the strips' pictures and the veils (inmMixer) stop. They wake at once on playing, held notes, a hit, any pointer/key/wheel input, a resize or zoom, a rebuilt mixer, a class change (theme, modes) or a mixer view setting; a sound probe every 4th rest pass reads the analysers (input monitoring wakes it). Read-outs, knob pictures, cables, pans and the sidechain window run as before. Switch: UI.pm3a=false.
+- Before -> after (cloud, idle after playing, CPU profile under drawMixer, 2 interleaved rounds, tools/perf/pm/pm_prof.py): 4k 8.4 -> 4.9 ms a second (2.6 in the round that had reached rest), gate 9.1 -> 4.4. Playing: unchanged (the gate returns at its first check; the cloud's two rounds 14.7 vs 18.1 are noise: old alone 11.5 to 18.0).
+- Same pixels: the test compares the resting pictures with fresh drawings (identical). Tests: taskPM_3a 13/13 (new, '# for: task PM'), lint clean, no duplicate top-level names (bpmAt, hsh known). No Electron binary in the cloud: the start-up check ran in headless Chromium (boot, play, stop, no page errors).
+- Test on your Mac:
+  1. Open the mixer, play Fractals: every strip moves as before. Stop: the strips settle exactly as before (peak lines fall after the hold).
+  2. Wait a few seconds, then press play, touch a fader or resize the window: the strips draw at once.
+  3. Monitor a microphone or an input on a track while stopped: its strip meter moves (within about 30 ms).
+  4. Record a performance report at rest with the mixer open (stopped, hands off for 15 s): 'mixer' should be close to 0.
+- Summary line: task PM 3a v0.733: the mixer rests when everything is silent and settled (pm3Rest); idle drawMixer 8.4 -> 4.9 ms a second (4k), 9.1 -> 4.4 (gate); taskPM_3a 13/13.
