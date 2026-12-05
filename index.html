@@ -8231,7 +8231,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.730',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.731',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -51382,18 +51382,29 @@ function pxWake(){PXF.wake=performance.now()}
 function pxRest(now){if(dirty||play.on||LIVE.size||EXFZ||PXF.mods||SZraf||md||ad||GVX.run||UI.pxIdle===false)return false;
   const r=PXF.rest;if(now-LACT<r||now-LINT<r||now-PXF.wake<r||now-PXF.loud<r)return false;
   for(const f of PX_HOOKS.busy){try{if(f(now))return false}catch(e){}}return true}
-function pxStat(){const n=PXF.full+PXF.skip;return{idle:PXF.idle,full:PXF.full,skipped:PXF.skip,share:n?PXF.skip/n:0}}
-{const _f0=frame0;frame0=function(now){
+function pxStat(){const n=PXF.full+PXF.skip;return{idle:PXF.idle,full:PXF.full,skipped:PXF.skip,share:n?PXF.skip/n:0,loops:PXF.gs|0}}
+/* (task PX 1b) the rest decision once per frame, shared by every loop of that frame (see tools/perf/px/px1b_edit.py) */
+function pxDecide(now){if(PXF.dt===now)return PXF.dv;PXF.dt=now;let v=false;
   if(PXF.left>0)PXF.left--;
-  else if(pxRest(now)){if(now-PXF.hb<PXF.beat&&now>=PXF.hb){/* the idle frame */PXF.idle=true;PXF.skip++;FRN+=4;fpsTrack(now);if(now-LATM>=33){LATM=now;hxTick()}cpuFrame(0);return}
-    PXF.hb=now;PXF.left=PXF.burst-1}
+  else if(pxRest(now)){if(now-PXF.hb<PXF.beat&&now>=PXF.hb)v=true;else{PXF.hb=now;PXF.left=PXF.burst-1}}
   else{PXF.hb=now;if(PXF.idle){PXF.idle=false;PXF.left=PXF.burst-1}}
+  return PXF.dv=v}
+{const _f0=frame0;frame0=function(now){
+  if(pxDecide(now)){/* the idle frame */PXF.idle=true;PXF.skip++;FRN+=4;fpsTrack(now);if(now-LATM>=33){LATM=now;hxTick()}cpuFrame(0);return}
   PXF.full++;const r=_f0.apply(this,arguments);
   if(MT2.l>-80||MT2.r>-80)PXF.loud=now;PXF.mods=S.tracks.some(t=>t.mods&&t.mods.length);return r}}
 {const _cm=ctlMsg;ctlMsg=function(){PXF.wake=performance.now();return _cm.apply(this,arguments)}}
 try{const _run=AudioLab.run;AudioLab.run=function(code){PXF.wake=performance.now();return _run.call(this,code)}}catch(e){console.error('task PX 1a',e)}
 for(const ev of['keyup','input','change','dragover','drop','touchstart','resize','focus'])addEventListener(ev,pxWake,{passive:true,capture:true});
 document.addEventListener('visibilitychange',pxWake);
+/* ===== (task PX 1b) the frame scheduler, step 2: the Map strip's analysers (lfMvTick) and the device strip's width field (s1Loop) rest
+   with the frame function: on a rest frame they only keep their loop going. smStill keeps one live MediaQueryList. ===== */
+PXF.dt=-1;PXF.dv=false;PXF.gs=0;
+/* the wrappers ask for the next frame through the shared name (not their own), so a later wrapper (the recorder's ltpWN) stays in the loop */
+{const _l=lfMvTick;lfMvTick=function(now){if(typeof now==='number'&&pxDecide(now)){PXF.gs++;requestAnimationFrame(lfMvTick);return}return _l.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}
+{const _l=s1Loop;s1Loop=function(now){if(typeof now==='number'&&pxDecide(now)){PXF.gs++;requestAnimationFrame(s1Loop);return}return _l.apply(this,arguments)};try{Object.defineProperty(s1Loop,'name',{value:'s1Loop'})}catch(e){}}
+{let mq=null;try{mq=matchMedia('(prefers-reduced-motion: reduce)')}catch(e){}
+ if(mq)smStill=function smStill(){let r=!!mq.matches;try{if(typeof aoStill==='function'&&aoStill())r=true}catch(e){}return r}}
 /* ===== (task PX 2b) the mixer's cables on their own compositor layer: the dots' 30 steps a second no longer raster the mixer under them
    again (see tools/perf/px/px2b_edit.py). Same pixels. UI.pxCab=false = one layer with the mixer, as before. ===== */
 {const st=document.createElement('style');st.textContent='body.pxcab #mixWin svg.cabs{will-change:transform}';document.head.appendChild(st)}

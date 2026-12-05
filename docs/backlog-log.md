@@ -12130,3 +12130,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 3. Turn Bright and Level while it plays: the sound follows, no reload, no click.
 4. Export the song: the bell is in the file. Save, reopen: it still plays through 421Brain.
 - Summary line: task NP 20 v0.730: script instruments (XT-EX10) play in 421Brain as instrument "xsi" (alengine 0.68, the page compiles to the checked stack program), following the web worklet within 6e-8; np_scriptinst_check 32/32, taskNP_20 17/17; NB: please request a build.
+
+## 5 December 2026, v0.731: task PX 1b (the frame scheduler, step 2: the other loops rest too)
+- Built (tools/perf/px/px1b_edit.py, block '(task PX 1b)'): `pxDecide(now)` makes the rest decision once a frame (cached by the frame's time stamp, so every loop of that frame gets the same answer whichever runs first); frame0 uses it, and the Map strip's analysers (lfMvTick) and the device strip's width field and pan marker (s1Loop), which had their own animation frames, now skip rest frames too and keep their loop going. smStill (the logo's reduced-motion question, asked twice a frame) keeps one live MediaQueryList instead of building one each call. `PX_HOOKS.stat().loops` counts the loops' skips. Nothing changes while playing or touched; the four full frames every 400 ms still run everything. Switch: UI.pxIdle=false.
+- Before -> after (cloud, 1600x900, idle after playing, all animation-frame loops, raf_census.py, 3 interleaved rounds, medians): 1.52 -> 1.10 ms a frame, 62 -> 50 ms a second; lfMvTick 0.45 -> 0.19 ms a frame, smTick 0.16 -> 0.08. Playing: unchanged (no rest frames while playing).
+- Tests: taskPX_1b 10/10 (new, '# for: task PX'), taskPX_1a 17/17, lint clean, no duplicate top-level names (bpmAt, hsh known). No Electron binary in the cloud: the start-up check ran in headless Chromium (boot, play, no page errors).
+- Still open (asked in PX 2b): may the cable dots and the logo stand still after some seconds at rest? Only then can a rest frame cost nothing.
+- Test on your Mac:
+  1. Stop playback, leave the mouse still for 5 s, then move it: the analysers beside the Map and the device strip's width field react at once, as before.
+  2. Play Fractals: the analysers and the width field move every frame as before.
+  3. Record a performance report while playing Fractals, and one at rest (stopped, hands off for 10 s).
+- Summary line: task PX 1b v0.731: the Map strip's analysers and the width field rest with the frame function (one rest decision a frame); idle frame loops 1.52 -> 1.10 ms a frame (cloud); taskPX_1b 10/10.
