@@ -12057,3 +12057,10 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   1. Play Fractals with follow Center: the track headers stay locked to their lanes; scroll up and down while playing: headers follow at once.
   2. Change the track height (zoom tracks) while playing: the headers and the master header resize with the lanes.
 - Summary line: task PA 3 v0.725: header column elements kept and unchanged style writes skipped in drawArr; arrangement -9 % (4k) / -7 % (gate), taskPA_3 10/10.
+
+## 5 December 2026, v0.726: task XT-DL10 (Workshop command console)
+- Built: a Command console strip at the foot of every Workshop tab (`XTCN`, `xtCn*`, `XT_HOOKS.console`): each command that ran, newest last, with time, id, name, where it came from (key, palette, toolbar, macro, lesson, console) and the reason when it did not run. A box runs a command by id (old ids work too, ids offered as you type); a click on a line copies its id; Clear and a hide toggle. Shortcut-list keys are noted too (one call in the key handler). Draws only while the Workshop is open.
+- Fixed on the way: the Make tab never mounted after the Controls tab had been shown (a Controls row also has class `xtmk`); the five lookups now use `.xtwb>.xtmk`.
+- Not logged: buttons that click directly without runCommand (only the one door and keys are seen).
+- Test: 1. Open the Workshop (logo menu) and look at the strip at the bottom. 2. Press a shortcut such as Shift+L: its id appears. 3. Type transport.metronome in the box and press Enter: it runs and is listed. 4. Type nonsense: it says no such command. 5. Click Clear.
+- Summary line: task XT-DL10 v0.726: Workshop command console (log of commands that ran, run by id); Make tab mount bug fixed; taskXT_DL10 17/17.

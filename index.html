@@ -8231,7 +8231,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.725',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.726',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -27694,7 +27694,7 @@ function xtCommandId(id){id=String(id||'');const M=xtCommands();for(let i=0;i<8&
 /* the one door: runs a command by any of its ids; false (with the reason in XT_CMD_LOG) when it is unknown, a gesture or fails */
 function runCommand(id,src){const cid=xtCommandId(id),c=cid&&xtCommands().get(cid),e={id:cid||String(id),t:Date.now(),src:src||'',ok:false};
   if(!c)e.why='unknown';else if(c.gesture)e.why='gesture';else try{c.run();e.ok=true}catch(err){e.why='error';console.error('AudioLab command '+cid,err)}
-  XT_CMD_LOG.push(e);while(XT_CMD_LOG.length>xtV('workshop.consoleLines',50))XT_CMD_LOG.shift();return e.ok}
+  XT_CMD_LOG.push(e);while(XT_CMD_LOG.length>xtV('workshop.consoleLines',50))XT_CMD_LOG.shift();if(typeof xtCnPing==='function')xtCnPing();return e.ok}
 /* ===== v0.274: display-first devices, the shared frame (task DV-1) =====
    docs/devices-display-first.md sections 7 and 10. Every device in the devices panel (#fxin; pinned windows keep their own look) gets one frame:
    - the sideways title strip on the left stays as it is (v0.196);
@@ -40389,7 +40389,7 @@ const scShow=c=>!c?[]:c.split('+').map(x=>({Mod:'⌘',Shift:'⇧',Alt:'⌥',Dele
 let SCCAP=null;
 document.addEventListener('keydown',e=>{if(SCCAP||e.repeat&&false)return;if(!$('#set').hidden&&!e.metaKey&&!e.ctrlKey)return;if(typeof typing==='function'&&typing(e))return;if(!$('#ib').hidden||!$('#dlg').hidden||!$('#np').hidden||!$('#cdlg').hidden||EXFZ)return;
   const c=scCombo(e);if(!c)return;if(typeof kbOn==='function'&&kbOn()&&/^[A-Z0-9;',./\[\]=-]$/.test(c)&&c!=='M')return;
-  for(const a of SCA){if(a.lock)continue;const b=scBind(a);if(b&&b===c){if(a.nat&&b===a.d)return;e.preventDefault();e.stopImmediatePropagation();a.run();return}}
+  for(const a of SCA){if(a.lock)continue;const b=scBind(a);if(b&&b===c){if(a.nat&&b===a.d)return;e.preventDefault();e.stopImmediatePropagation();a.run();if(typeof xtCnNote==='function')xtCnNote(a,'key');return}}
   for(const a of SCA){if(a.lock||!a.nat)continue;if(a.d===c&&scBind(a)!==a.d){e.preventDefault();e.stopImmediatePropagation();return}}
 },true);
 const SCRES=['Mod+C','Mod+X','Mod+V','Mod+A','Mod+Q','Mod+W','Mod+R','Mod+T','Mod+L','Escape','Delete','Backspace','Enter','Tab'];
@@ -43355,7 +43355,7 @@ const XTMK={kind:'theme',t:null,sel:null,busy:0,last:null,KINDS:[['theme','Theme
 function xtMkGet(k){const o=UI.xtMk&&typeof UI.xtMk==='object'?UI.xtMk:{};return typeof o[k]==='string'?o[k]:null}
 function xtMkPut(k,v){if(!UI.xtMk||typeof UI.xtMk!=='object')UI.xtMk={};UI.xtMk[k]=String(v).slice(0,40000);saveUI()}
 function xtMkStart(k){if(k==='theme'){try{return JSON.stringify(xtThLook(),null,2)+'\n'}catch(e){return'{\n}\n'}}if(k==='device')return JSON.stringify(XTU_STARTER,null,2)+'\n';return XTMK.START.script}
-function xtMkText(){const p=XT_WS.el&&XT_WS.el.querySelector('.xtmk');const ta=p&&p.querySelector('.xtmkta');return ta?ta.value:''}
+function xtMkText(){const p=XT_WS.el&&XT_WS.el.querySelector('.xtwb>.xtmk');const ta=p&&p.querySelector('.xtmkta');return ta?ta.value:''}
 /* what the checkers say about the text: {errs,warns,info:[…],acts:[…]} (no side effects) */
 function xtMkCheck(kind,txt){const R={errs:[],warns:[],info:[],acts:[],kind};
   if(!txt.trim()){R.info.push('Empty. Write or open a file on the left.');return R}
@@ -43377,12 +43377,12 @@ function xtMkHtml(R,bench){const L=a=>a.map(x=>'<li>'+esc(x)+'</li>').join('');l
   if(R.info.length)h+='<p class="xtmki">'+R.info.map(esc).join(' ')+'</p>';
   if(R.warns.length)h+='<p class="xtmki"><b>Changed while reading:</b></p><ul class="xtmkw">'+L(R.warns.slice(0,8))+(R.warns.length>8?'<li>and '+(R.warns.length-8)+' more.</li>':'')+'</ul>';
   h+='<div class="xtmkact">'+R.acts.map(a=>'<button type="button" data-xk2="'+a[0]+'">'+esc(a[1])+'</button>').join('')+'</div>';return h}
-function xtMkDraw(bench){const w=XT_WS.el,p=w&&w.querySelector('.xtmk');if(!p||w.hidden)return null;const R=xtMkCheck(XTMK.kind,xtMkText());XTMK.last=R;p.querySelector('.xtmkr').innerHTML=xtMkHtml(R,bench||'');return R}
-function xtMkKind(k){if(!XTMK.KINDS.some(x=>x[0]===k))return;const w=XT_WS.el,p=w&&w.querySelector('.xtmk');if(!p)return;
+function xtMkDraw(bench){const w=XT_WS.el,p=w&&w.querySelector('.xtwb>.xtmk');if(!p||w.hidden)return null;const R=xtMkCheck(XTMK.kind,xtMkText());XTMK.last=R;p.querySelector('.xtmkr').innerHTML=xtMkHtml(R,bench||'');return R}
+function xtMkKind(k){if(!XTMK.KINDS.some(x=>x[0]===k))return;const w=XT_WS.el,p=w&&w.querySelector('.xtwb>.xtmk');if(!p)return;
   const ta=p.querySelector('.xtmkta');if(ta.dataset.k)xtMkPut(ta.dataset.k,ta.value);XTMK.kind=k;ta.dataset.k=k;let v=xtMkGet(k);if(v===null)v=xtMkStart(k);ta.value=v;
   for(const b of p.querySelectorAll('.xtmkt [data-xk]')){const on=b.dataset.xk===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)}xtMkDraw()}
 const XTMK_CSS='#xtWs .xtmk{display:none}#xtWs .xtwb.xtmkon>.xtfirst,#xtWs .xtwb.xtmkon>.xtbar,#xtWs .xtwb.xtmkon>.xtmain,#xtWs .xtwb.xtmkon>.xtchg,#xtWs .xtwb.xtmkon>.xtctl,#xtWs .xtwb.xtmkon>.xtmc{display:none!important}\n#xtWs .xtwb.xtmkon>.xtmk{display:flex;flex:1;min-height:0;gap:12px;flex-wrap:wrap;overflow:auto;padding:4px 0}\n#xtWs .xtmkl{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:8px;min-height:260px}#xtWs .xtmkr{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid var(--tm-line,rgba(255,255,255,.12));background:var(--tm-card,rgba(255,255,255,.04))}\n#xtWs .xtmkt{display:flex;gap:4px}#xtWs .xtmkt button,#xtWs .xtmkbar button,#xtWs .xtmkact button{font:var(--fw6) var(--fs2) var(--ffu);padding:5px 12px;border-radius:8px;border:1px solid var(--tm-line,rgba(255,255,255,.14));background:var(--tm-card,rgba(255,255,255,.06));color:var(--ink)}\n#xtWs .xtmkt button.on{background:var(--tm-acc,#b583ff);color:var(--tm-onacc,#14101c);border-color:transparent}#xtWs .xtmkt button:focus-visible,#xtWs .xtmkbar button:focus-visible,#xtWs .xtmkact button:focus-visible{outline:2px solid var(--tm-acc,#b583ff);outline-offset:1px}\n#xtWs .xtmkta{flex:1;min-height:200px;resize:none;font:var(--fs2) var(--ffm,monospace);background:rgba(0,0,0,.25);color:var(--ink);border:1px solid var(--tm-line,rgba(255,255,255,.12));border-radius:8px;padding:8px;white-space:pre;tab-size:2}\n#xtWs .xtmkbar,#xtWs .xtmkact{display:flex;gap:6px;flex-wrap:wrap}#xtWs .xtmks{font:var(--fw6) var(--fs2) var(--ffu);color:var(--mut)}#xtWs .xtmks.ok{color:#3ecf8e}#xtWs .xtmks.no{color:#ff8a7a}\n#xtWs .xtmke,#xtWs .xtmkw{margin:0;padding-left:18px;font-size:var(--fs2);color:#ff8a7a}#xtWs .xtmkw{color:var(--mut)}#xtWs .xtmki,#xtWs .xtmkb{margin:0;font-size:var(--fs2);color:var(--mut)}#xtWs .xtmkb{color:var(--ink)}\n#xtWs .xtmksw{display:flex;gap:4px}#xtWs .xtmksw i{width:26px;height:18px;border-radius:5px;border:1px solid rgba(127,127,127,.4)}\n#xtWs .xtmkp{display:flex;flex-wrap:wrap;gap:4px}#xtWs .xtmkp span{font-size:var(--fs1);padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--mut)}#xtWs .xtmkp b{color:var(--ink)}\n#xtWs .xtmkc{display:flex;align-items:center;gap:8px;font-size:var(--fs2);color:var(--mut)}#xtWs .xtmkc i{flex:1;height:5px;border-radius:3px;background:rgba(181,131,255,.15);overflow:hidden}#xtWs .xtmkc u{display:block;height:100%}';
-function xtMkMount(){const w=XT_WS.el;if(!w||w.querySelector('.xtmk'))return;xtChgMount();if(!document.getElementById('xtMkCss')){const st=document.createElement('style');st.id='xtMkCss';st.textContent=XTMK_CSS;document.head.appendChild(st)}const tabs=w.querySelector('.xttabs');
+function xtMkMount(){const w=XT_WS.el;if(!w||w.querySelector('.xtwb>.xtmk'))return;xtChgMount();if(!document.getElementById('xtMkCss')){const st=document.createElement('style');st.id='xtMkCss';st.textContent=XTMK_CSS;document.head.appendChild(st)}const tabs=w.querySelector('.xttabs');
   const b=document.createElement('button');b.setAttribute('role','tab');b.setAttribute('aria-selected','false');b.dataset.xt='mk';b.textContent='Make';
   b.title='Write a theme, a device or a script as text; see what the checker says; add it when it reads';b.addEventListener('click',()=>xtChgTab('mk'));tabs.appendChild(b);
   const p=document.createElement('div');p.className='xtmk';p.setAttribute('role','tabpanel');p.setAttribute('aria-label','Make');
@@ -43393,7 +43393,7 @@ function xtMkMount(){const w=XT_WS.el;if(!w||w.querySelector('.xtmk'))return;xtC
   w.querySelector('.xtwb').appendChild(p);let tm=0;
   p.querySelector('.xtmkta').addEventListener('input',e=>{clearTimeout(tm);tm=setTimeout(()=>{xtMkPut(XTMK.kind,e.target.value);xtMkDraw()},250)});
   p.addEventListener('click',e=>{const k=e.target.closest('[data-xk]');if(k)return xtMkKind(k.dataset.xk);const a=e.target.closest('[data-xk2]');if(a)xtMkAct(a.dataset.xk2)})}
-async function xtMkAct(a){const kind=XTMK.kind,txt=xtMkText(),w=XT_WS.el,p=w&&w.querySelector('.xtmk');if(!p)return;const R=xtMkCheck(kind,txt);
+async function xtMkAct(a){const kind=XTMK.kind,txt=xtMkText(),w=XT_WS.el,p=w&&w.querySelector('.xtwb>.xtmk');if(!p)return;const R=xtMkCheck(kind,txt);
   if(a==='new'){p.querySelector('.xtmkta').value=xtMkStart(kind);xtMkPut(kind,p.querySelector('.xtmkta').value);return xtMkDraw()}
   if(a==='open'){const i=document.createElement('input');i.type='file';i.accept=XTMK.KINDS.find(x=>x[0]===kind)[2];i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;if(f.size>200000){xtMkDraw('That file is over 200 KB: too big for a file of this kind.');return}
       p.querySelector('.xtmkta').value=await f.text();xtMkPut(kind,p.querySelector('.xtmkta').value);xtMkDraw()};i.click();return}
@@ -43747,6 +43747,47 @@ function xtCfApply(R){if(!R||R.errs.length||!R.ui)return false;let b=null;try{b=
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.xtchg [data-xcf]');if(!b)return;if(b.dataset.xcf==='save')xtCfSave();else xtCfOpen()});
 try{SCA.push({id:'customise.save',g:'view',l:'Save my customisations as one file',d:'',ic:'M4 3h9l3 3v11H4zM7 3v4h5V3',run:()=>{xtCfSave();return true}},{id:'customise.open',g:'view',l:'Open a customisations file',d:'',ic:'M3 6h5l1.5 2H17v8H3z',run:()=>{xtCfOpen();return true}});SCM.set('customise.save',SCA[SCA.length-2]);SCM.set('customise.open',SCA[SCA.length-1])}catch(e){}
 XT_HOOKS.customise={build:xtCfBuild,read:xtCfRead,save:xtCfSave,open:xtCfOpen,apply:xtCfApply,keys:xtCfKeys};
+/* ===================== WORKSHOP COMMAND CONSOLE (v0.725, task XT-DL10) =====================
+   A strip at the foot of every Workshop tab: each command that ran (by key, palette, toolbar, macro, lesson or this box) with its id, so a click
+   on a button teaches its name. One line per command, newest last; a box runs a command by id (or by its old id). Clear empties it.
+   Reads XT_CMD_LOG (the one door, runCommand); keys of the shortcut list are noted by xtCnNote. Draws only while the Workshop is open. */
+const XTCN={sel:-1,css:false};
+function xtCnTime(t){const d=new Date(t),p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
+function xtCnNote(a,src){/* a shortcut-list entry that a key ran outside runCommand */
+  const cid=(typeof xtCommandId==='function'&&a&&xtCommandId(a.id))||(a&&a.id)||'?';XT_CMD_LOG.push({id:cid,t:Date.now(),src:src||'key',ok:true});
+  while(XT_CMD_LOG.length>xtV('workshop.consoleLines',50))XT_CMD_LOG.shift();xtCnPing()}
+function xtCnPing(){if(XTCN.raf||!XT_WS.el||XT_WS.el.hidden)return;XTCN.raf=requestAnimationFrame(()=>{XTCN.raf=0;xtCnDraw()})}
+function xtCnWhy(e){return e.ok?'':e.why==='unknown'?'no such command':e.why==='gesture'?'needs the mouse, so it cannot run from here':'it failed (see the browser console)'}
+function xtCnDraw(){const w=XT_WS.el;if(!w)return;const p=w.querySelector('.xtcn');if(!p)return;const open=UI.xtCn!==false;p.classList.toggle('shut',!open);
+  const tg=p.querySelector('.xtcnt');tg.setAttribute('aria-expanded',open);tg.querySelector('i').textContent=XT_CMD_LOG.length?'('+XT_CMD_LOG.length+')':'';
+  if(!open)return;const L=p.querySelector('.xtcnl'),M=xtCommands();
+  L.innerHTML=XT_CMD_LOG.length?XT_CMD_LOG.map((e,i)=>{const c=M.get(e.id);return `<div class="xtcnr${e.ok?'':' bad'}" data-i="${i}" role="listitem" title="Click to put the id in the box"><time>${xtCnTime(e.t)}</time><b>${esc(e.id)}</b><span>${esc(c?c.name:'')}</span><em>${esc(e.src||'')}</em>${e.ok?'':'<u>'+esc(xtCnWhy(e))+'</u>'}</div>`}).join(''):'<div class="xtcne">Nothing has run yet. Press a key, use the palette or run a command below: its id appears here.</div>';
+  L.scrollTop=L.scrollHeight}
+function xtCnRun(txt){txt=String(txt||'').trim();if(!txt)return null;const ok=runCommand(txt,'console');return ok}
+function xtCnMount(){const w=XT_WS.el;if(!w)return;const wb=w.querySelector('.xtwb');if(!wb||wb.querySelector('.xtcn'))return;
+  if(!XTCN.css){XTCN.css=true;const st=document.createElement('style');st.textContent=XTCN_CSS;document.head.appendChild(st)}
+  const p=document.createElement('div');p.className='xtcn';p.setAttribute('role','region');p.setAttribute('aria-label','Command console');
+  p.innerHTML=`<div class="xtcnh"><button class="xtcnt" aria-expanded="true" title="Show or hide the list of commands that ran">Command console <i></i></button><span class="xtcnm"></span>
+    <input type="text" class="xtcni" list="xtcnd" placeholder="Run a command by id, e.g. transport.play" aria-label="Run a command by id" spellcheck="false" autocomplete="off" title="Type an id and press Enter. Ids are in the Commands tab">
+    <datalist id="xtcnd"></datalist><button class="xtcnx" title="Run the command in the box">Run</button><button class="xtcnc" title="Empty the list">Clear</button></div><div class="xtcnl" role="list" aria-live="off"></div>`;
+  wb.appendChild(p);
+  const inp=p.querySelector('.xtcni'),msg=p.querySelector('.xtcnm');
+  const run=()=>{const v=inp.value.trim();if(!v)return;const ok=xtCnRun(v);const cid=xtCommandId(v);msg.textContent=ok?'Ran '+cid+'.':cid?'It did not run: '+xtCnWhy(XT_CMD_LOG[XT_CMD_LOG.length-1]||{})+'.':'No command has the id “'+v+'”.';msg.classList.toggle('bad',!ok);if(ok)inp.value='';xtCnDraw()};
+  inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();run()}});
+  inp.addEventListener('focus',()=>{const dl=p.querySelector('datalist');if(!dl.firstChild){dl.innerHTML=[...xtCommands().keys()].sort().map(k=>`<option value="${esc(k)}">`).join('')}});
+  p.querySelector('.xtcnx').addEventListener('click',run);
+  p.querySelector('.xtcnc').addEventListener('click',()=>{XT_CMD_LOG.length=0;msg.textContent='';xtCnDraw()});
+  p.querySelector('.xtcnt').addEventListener('click',()=>{UI.xtCn=UI.xtCn===false;saveUI();xtCnDraw()});
+  p.querySelector('.xtcnl').addEventListener('click',e=>{const r=e.target.closest('.xtcnr');if(!r)return;const x=XT_CMD_LOG[+r.dataset.i];if(x){inp.value=x.id;inp.focus()}});
+  xtCnDraw()}
+const XTCN_CSS='#xtWs .xtcn{order:99;flex:0 0 auto;display:flex;flex-direction:column;border-top:1px solid var(--tm-hair,rgba(255,255,255,.1));background:rgba(0,0,0,.18);max-height:38%}\n'+
+'#xtWs .xtcnh{display:flex;align-items:center;gap:6px;padding:5px 12px;flex-wrap:wrap}#xtWs .xtcnt{font:var(--fw6) var(--fs1) var(--ffu);background:none;border:0;color:var(--ink);padding:2px 4px;cursor:pointer}#xtWs .xtcnt i{font-style:normal;color:var(--mut);font-weight:400}\n'+
+'#xtWs .xtcnm{flex:1 1 120px;min-width:0;font-size:var(--fs1);color:var(--mut)}#xtWs .xtcnm.bad{color:#ff8c8c}#xtWs .xtcni{flex:1 1 220px;min-width:0;height:24px;padding:0 8px;border-radius:7px;font:var(--fs1) var(--fft)}#xtWs .xtcnh button:not(.xtcnt){font-size:var(--fs1);padding:3px 10px}\n'+
+'#xtWs .xtcn.shut .xtcnl{display:none}#xtWs .xtcnl{overflow:auto;min-height:0;max-height:120px;padding:0 12px 6px;font:11px/1.5 var(--fft)}\n'+
+'#xtWs .xtcnr{display:grid;grid-template-columns:62px minmax(0,auto) minmax(0,1fr) auto auto;gap:0 10px;cursor:pointer;color:var(--mut)}#xtWs .xtcnr:hover{background:rgba(255,255,255,.05)}#xtWs .xtcnr b{color:var(--ink);font-weight:500}#xtWs .xtcnr span,#xtWs .xtcnr em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#xtWs .xtcnr em{font-style:normal}#xtWs .xtcnr u{text-decoration:none;color:#ff8c8c}\n'+
+'#xtWs .xtcne{color:var(--mut);padding:2px 0}@container (max-width:620px){#xtWs .xtcnr span{display:none}#xtWs .xtcnr{grid-template-columns:62px minmax(0,1fr) auto auto}}';
+(()=>{const o=xtWsOpen;xtWsOpen=function(q){const w=o.apply(this,arguments);try{xtCnMount();xtCnDraw()}catch(e){console.error(e)}return w}})();
+XT_HOOKS.console={mount:xtCnMount,draw:xtCnDraw,run:xtCnRun,note:xtCnNote,log:()=>XT_CMD_LOG.slice()};
 FT_HOOKS.snapshots={list:ftsnList,get:ftsnGet,save:ftsnSave,update:ftsnUpdate,recall:ftsnRecall,del:ftsnDel,open:ftsnOpen,capture:ftsnCap};
 /* v0.628 (task FT-X10): group stems with their share of the returns. One checkbox in the Export page, under the safety limiter (Stems by group, off by default, kept out of the way).
    With it on, "Export stems" makes one file for each group (a group, the tracks inside it and the tracks that send their output into it) and one for each track outside any group,
