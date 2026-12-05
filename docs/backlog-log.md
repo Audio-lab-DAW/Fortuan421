@@ -11889,3 +11889,13 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 3. Turn the Bright and Decay knobs while holding a note; the sound follows. The display shows Steps, Test and Live bars.
 4. Save the project, reopen: the bell track still plays.
 - Summary: task XT-EX10 released v0.712 (script instruments: notes in, voices out, behind the safety stage); next DL9 (settings.json and project layer), then DL10 to DL15.
+
+## 5 December 2026, v0.713: task PX 2a (no page-wide restyle)
+- Found (new tool tools/perf/style_trace.py, a Chromium trace read by who forced each restyle): one rule, `body:has(#exTop:not([hidden])) #dsStat` (the status line steps aside for the export pill), made <body> a :has() anchor. Chromium keeps one invalidation set for all :has() rules, with the tag names span and select in it, so about 14 times a second while playing every span and select of the page (1400 elements) was restyled, and the next canvas font change in the frame (device displays in ingComp, the meters in dsT2Mtr) or box read (ufScTick) paid for it at once. This was most of 'devices panel' and 'meters and scopes'.
+- Built (tools/perf/px/px2a_edit.py): the rule is `body.pxex #dsStat` now; `pxExSync` sets the class from the pill's hidden attribute (a small observer). Same picture.
+- Measured, playing Fractals at 4k zoom 1.5, mixer and devices open, cloud, glass solid. Trace: style recalculation 273 -> 52 ms a second; elements per forced restyle 1403 -> 2; script time 405 -> 207 ms a second. Harness A/B (2 rounds, medians): scripts 30.2 -> 10.8 ms a frame (devices panel 14.1 -> 1.1, meters and scopes 7.1 -> 1.8, mixer 1.75 -> 1.15); idle scripts 7.6 -> 4.4. Page work a second is unchanged in the cloud (its software painting fills the freed time with more frames).
+- Checks: taskPX_2a 9/9 (4 fail on v0.712), lint clean, no new duplicate names, smoke none+keyboard clean.
+- Test on your Mac:
+  1. Play Fractals with mixer and devices open, Settings > Performance > Record: 'devices panel', 'meters and scopes' and 'style, layout and paint' should be clearly lower than in your report of 14:44 (1.89, 1.23 and 7.0 ms).
+  2. Export a song: while the export pill shows at the top, the status line under the tabs is hidden; it comes back when the pill goes.
+- Summary line: task PX 2a v0.713: a body:has() rule restyled 1400 elements 14 times a second; style 273 -> 52 ms a second, scripts 30.2 -> 10.8 ms a frame playing at 4k (cloud); taskPX_2a 9/9.

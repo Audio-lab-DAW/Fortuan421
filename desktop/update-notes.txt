@@ -24,3 +24,4 @@ v0.709: with 421Brain playing, the web engine's tracks rest (their instruments a
 v0.710: smoother while playing: parameter automation no longer rebuilds the list of every parameter 30 times a second (task PM1).
 v0.711: polish: the notification list (bell) shows each message whole with a readable time, long descriptions in the Instrument and Effects Browsers show whole when you point at them, and the metronome setup's chosen button is easier to read.
 v0.712: script instruments in My devices: write an instrument as a small script (notes in, voices out), always behind the safety stage (task XT-EX10).
+v0.713: smoother while playing: the page no longer restyles every label about 14 times a second (one style rule did it); device displays and meters cost far less (task PX 2a).

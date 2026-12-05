@@ -33,7 +33,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
    Suspend the AudioContext (or never build the graph) when NBE.on; meters, scopes and the report read 421Brain.
 4. **PM1 paTick by subscription (-1.6 ms).** Read only parameters with an automation lane, an armed owner or a macro;
    the full scan only on a change of the song (changed()), never per frame. Unchanged values = unchanged playback.
-5. **PX2 style and layout (-3 ms).** No layout read after a write in a frame (389 getBoundingClientRect and 74
+5. **PX2 style and layout (-3 ms; 2a done in v0.713).** No rule may anchor `:has()` on body or html (test taskPX_2a checks it). No layout read after a write in a frame (389 getBoundingClientRect and 74
    getComputedStyle call sites: cache per frame in the scheduler); text and meter updates only when the value changed;
    `content-visibility:auto` + `contain:strict` for hidden or off-screen panels, mixer strips, device cards.
 6. **PM2 devices panel and meters draw on change (-2.5 ms).** A display redraws when its input moved (hash of the level
@@ -51,6 +51,8 @@ Rule for every item: what is seen and heard stays the same; measure before and a
   follow on, mixer + devices open, plays 10 s then idles: ms a frame per area (the app's recorder), style/layout/paint,
   Chromium's own counters, elements, canvases, web engine load; JSON in tools/perf/out/. `--size small` is a quick look.
 - **Before/after of one change: `--ab old.html new.html`** (interleaved rounds, medians). Use this, not two single runs.
+- **Who restyles the page: `python3 tools/perf/style_trace.py [--idle] [--why]`** (a Chromium trace): style and layout in ms a
+  second by the code that FORCED them (box read or canvas font change after a write), elements restyled, and why. Use it before guessing.
 - `--check` prints 'PERF WARN' lines (budget.json, and more than 15 % over tools/perf/baseline.json, scaled by 'bench');
   exit 0 always. `.github/workflows/perf-budget.yml` runs it twice a day and by hand; it never blocks the gate.
 - `node tools/perf/frame_budget_electron.js [--engine build/alengine]`: the same in the real shell, with 421Brain (PW).
@@ -64,9 +66,11 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 | 5 Dec 14:44 | 0.692 | the user's Mac, 4K | 22.1 ms a frame, 40 fps | not recorded | the start |
 | 5 Dec 14:33 UTC | 0.701 | cloud harness, 4k | 164 ms a frame = 886 ms a second | 58 ms a frame = 493 ms a second | baseline.json; 7.3 style recalcs a frame |
 | 5 Dec 14:33 UTC | 0.701 | cloud harness, gate | 227 ms a frame = 943 ms a second | 39 ms a frame = 700 ms a second | the idle app keeps a core busy |
+| 5 Dec 15:50 UTC | 0.713 | cloud harness, 4k, glass solid, A/B of the change alone | scripts 30.2 -> 10.8 ms a frame (devices panel 14.1 -> 1.1, meters 7.1 -> 1.8) | scripts 7.6 -> 4.4 | PX 2a; trace: style 273 -> 52 ms a second |
 
 ## What each lane did
-- PX (5 Dec, plan): harness, budget check, this plan. Next: PX1 the scheduler (first step: idle frames, see docs/lanes/px-next.md).
+- PX (5 Dec, plan): harness, budget check, this plan.
+- PX 2a v0.713: one `body:has()` rule made Chromium restyle every span and select of the page (1400 elements) about 14 times a second, paid inside the next canvas font change (device displays, meters): style 273 -> 52 ms a second playing (4k trace), scripts 30.2 -> 10.8 ms a frame. Tool: tools/perf/style_trace.py. Next: PX 2b (what still restyles each frame: 34 cable-dot paths 30 times a second, meter bars; canvas font changes still force a small restyle), then PX1 the scheduler (docs/lanes/px-next.md).
 - PA 1a v0.708: no whole-canvas kept copy (uvKeep) and no tile preparation while Center/Stay follow plays: arrangement 19.5 -> 2.2 ms a frame (4k, tiles on as on the Mac), 22.7 -> 4.2 (gate). Next: PA 1b follow by compositor (docs/lanes/pa-next.md).
 - PM 1 v0.710: paTick keeps its parameter list (rebuilt on a structure change or once a second): paTick 9.2 -> 2.7 ms a second playing (4k), 7.0 -> 2.9 (gate). Next: lfMvTick, then PM2 (docs/lanes/pm-next.md).
 - PW: each writes one line here per release (item, before -> after, version).
