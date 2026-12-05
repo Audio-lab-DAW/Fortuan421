@@ -26,10 +26,11 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
 - PW 2c v0.728: AudioContext suspended while 421Brain plays (state PWZ; PWC is a temp name in taskPW_1): instance overrides of
   currentTime/state/getOutputTimestamp/resume, AudioParam times mapped, source start outside tick/start/syncGraph wakes, pwWake
   shifts play.t0/CLK/DISP_T. Guards in pwcWhy (click, rec, armed, midiclock, mic, master, 'display'). taskPW_2c 17/17. 5 -> 0 live.
+- PW 4b v0.735: paApply wrapper (state PWAU): engine lanes (per-id nbAutoList) -> pwauPaint (changed controls only), no changed();
+  sgSoon only for pwNeed's path while not resting; flush changed(false) via paTick wrapper on stop/off. nbVals masked on PW 4a's
+  unsignalled check (PWAU.mask). ~150 -> ~27 ms/s. Remaining 1 params/s = NB's idle resync. taskPW_4b 12/12.
 ## Next
 - PW 2b: worklets not even BUILT for resting tracks (syncGraph is lane K's: hook PW_HOOKS.graph, not a rewrite); rebuild on
   421Brain off or when selected. Lower value now that they sleep; do after 2c.
 - PW 3 (next): GR per device and the EQ spectrum from 421Brain (native: a new 'gr' part in the meter line, noted in
   docs/native-mac-build.md), then pwcWhy's 'display' and PW 1's selected-path exception go. Later: a click in 421Brain.
-- PW 4b: paApply writes no web params for lanes 421Brain plays (paTick is lane PM's PM1: hook only); automated values still
-  reach nbKnobs' diff as 'params' the engine overrides: skip ids in NBA's auto list (lane NB's diff: hook).

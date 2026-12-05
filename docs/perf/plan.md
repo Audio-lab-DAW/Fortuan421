@@ -93,3 +93,4 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - PW 2 v0.709: tracks 421Brain plays sleep in the web engine: live worklet processors 8 -> 5, web engine load 31 -> 12 % (headless, stand-in 421Brain). Next: PW 2c clock from 421Brain, suspend the AudioContext.
 - PW 4a v0.716: 421Brain's knob check (nbKnobs) runs on change only: main thread 20 -> 4.5 ms a second, scene builds 40 -> 5 a second (headless).
 - PW 2c v0.728: the web AudioContext is suspended while 421Brain plays (own transport clock): live worklet processors 5 -> 0, web engine load ~12 % -> 0 (headless; kept running while a GR/EQ display of the selected path is shown, until PW 3).
+- PW 4b v0.735: automation 421Brain plays: paApply repaints only moved controls and calls no changed(): ~150 -> ~27 ms a second, 'params' 20 -> 1 a second (headless).

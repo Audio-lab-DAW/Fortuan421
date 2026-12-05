@@ -12173,3 +12173,22 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - Built (tools/perf/px/upn_edit.py, block '(the Newest tile)'): 'Newest' = the highest of the release branch's page, the newest native build's page (the Offered column) and the installed page. What is offered and installed is decided as before. Lint clean; checked in headless Chromium (0.690 + native 0.721 -> 0.721; 0.740 offered -> 0.740; no page errors).
 - Test on your Mac: open Check for updates: Newest is never lower than Installed; when a newer page or native build exists, it shows that number.
 - Summary line: v0.734: the update window's Newest is the highest of the gate's page, the newest native build's page and the installed page.
+
+## 5 December 2026: task PW 4b (v0.735): automation 421Brain plays costs the page only the moving knobs
+- What: while 421Brain is on and playing, paApply (every 33 ms) still moves each automated value (knobs and the saved song as
+  before), but for the lanes 421Brain plays itself (its 'auto' list, nothing missing) it repaints only the controls whose value
+  changed (not all 140 of the page), calls no changed() (no web graph sync for resting tracks, no save timer, no knob check) and
+  sends nothing: 421Brain's 'auto' list plays them. The web graph still follows for the path it plays (PW 1's selected path, the
+  master) while it runs; Stop, 421Brain off or UI.pwAuto=false: one changed() catches up and everything is as before. A lane
+  421Brain does not play (macros, VST3, pads) goes the old way. PW 4a's 200 ms check no longer counts automated parts as a move.
+  tools/perf/pw/pw4b.py (wraps paApply, paTick, nbKnobs, nbVals; no other lane's lines edited).
+- Before -> after (headless, stand-in 421Brain, Fractals with 3 lanes: a volume, a pan, an EQ's output, playing): paApply
+  ~150 -> ~27 ms a second of main thread; changed() 20 -> 0 a second; 'params' messages 20 -> 1 a second (421Brain's own idle
+  resync); web graph syncs 0 while the web engine rests. 421Brain's load and renders unchanged; 421Brain off: unchanged.
+  taskPW_4b 12/12, taskPW_4a 11/11, taskPW_2c 17/17, taskPW_1 12/12, lint clean, headless start-up and play clean (the Electron smoke cannot start in this cloud container: main unchanged times out the same).
+- Test on your Mac:
+  1. A song with volume, pan and effect automation, 421Brain on, Play: the knobs and faders move with their lanes as before; sound as before.
+  2. Stop: the knobs keep the last value; Play again from the start: they follow again.
+  3. Automate a macro: still moves and is heard as before.
+  4. Turn 421Brain off and play: as before.
+- Summary: task PW 4b released v0.735 (automation 421Brain plays: paApply ~150 -> ~27 ms a second, no changed() or 'params' per tick).
