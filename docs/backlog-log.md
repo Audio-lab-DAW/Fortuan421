@@ -11994,3 +11994,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 2. Stop and wait 20 s: the views look exactly as before; Settings > Performance > Record at rest: lfMvTick near 0.
 3. Click the level view (peak reset) or resize the strip at rest: the views redraw at once.
 - Summary line: task PM 1b v0.720: Map strip analysers stop redrawing at rest once settled (-65 % at rest), no forced layout from lfMvVis, stereo dots in one pass (pixel-identical); taskPM_1b 10/10.
+
+## 5 December 2026, v0.721: task FT-F32h (lane I2): macro panels and macro automation in DAWproject export and import
+- Built: DAWproject export no longer drops a track's Macros panel or its automation. Other apps: where a macro lane moves a control that has no lane of its own, that control gets the move the macro plays (in the link's range, upside down when inverted, curves kept as short pieces), so Bitwig, Studio One and Cubase hear the same thing. Fortuan: the panel (every control, its links and ranges) and the macro lanes go into fortuan/macros.json; opening the file in Fortuan 4:2:1 puts them back on the new tracks and devices and removes the lanes written only for other apps. Links to controls that are not in the file are left out and the report says how many. Modulators are not in the file yet. The open song is never changed.
+- Code: block '(task FT-F32h, lane I2)' after F32g's hook line, `FTF32H`, `ftF32h*`; marked hook lines in ftF32Build (pid passed to o.ext) and FT-F32e's wrapper (the VCA fold also folds o.song); FT_HOOKS.dawproject.macros. Script tools/feature-lab/ft2/ftF32h.py; test tools/ui-tests/taskFT_F32h.py 17/17 (XSD validates); taskFT_F32a 34/34, F32b 31/31, F32e 17/17, F32f 17/17, F32g 18/18; lint clean, smoke none+keyboard clean.
+- Test:
+  1. On a track with a Compressor open Macros, link a macro to Threshold and draw a lane for the macro.
+  2. Mod+K, "Export as DAWproject": the dialog says the macro control and its lane are kept for Fortuan 4:2:1 and that 1 control gets the move as its own lane.
+  3. Open the file in Bitwig or Studio One: the Threshold moves as the macro moved it.
+  4. Mod+K, "Open a DAWproject" on that file: the new tab has the Macros panel, its link and the macro lane, and no extra Threshold lane.
+- NB needs: nothing (song data only; 421Brain plays macro lanes as before).
+- Summary: task FT-F32h (lane I2) released v0.721 (track macro panels and macro lanes survive DAWproject export and import; other apps hear the move on the linked controls); lane I's list used up, still waiting on the scheduling chat for new cards.
