@@ -6,7 +6,6 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - glass_gs2.py: (QA 5: GV switches off, Settings text; 48 checks, 3 fail: display flats upload 25280 px (limit size/16), rectangle list resent while scrolling and playing, mixer drag flat pyramids rebuilt each frame)
 - taskAO.py: (QA 9: logos follow SM and FB, passes alone but for "restored: the first frame starts after 23.1 ms" (limit 20, one sample, 2 cores); rerun alone)
 - taskFT_F7b.py: (QA 10: no TypeError now; 6 fail) a note played at beat 1.70 (240 bpm) is recorded at beat 3.11 (about 350 ms late), so the take range is wrong and Take 3 is not made; look at the recording compensation (ltRecSec reads CPU.pdc after syncGraph, lane J) against FT-F7b (lane C); also warnings "context is closed" counted as console errors
-- taskGS4.py: (QA 11: 9 of its checks fail, all glass geometry: corners 12/12/11 px, gap 7 px against GS4.gap 4, tab band 20, engine draws nothing under glass-left/middle/right, Light has a lens band, scrolling sends rectangle lists; likely the v0.385 live fix (device panels) and task GV v0.377 (H2/H4): run it with the GV switches off as glass_gs1 does, then read what is left)
 - taskIC4_electron.js: FAIL icons.json: the default is dipole-field (J3), the one before was ocean-yellow
 - taskIC6_electron.js: FAIL icon.icns: 128 pt and up are J3 as shipped in v0.270, byte for byte
 - taskIN_E.py: FAIL two calipers with their widths, the boost one above its bell, the cut one below []
