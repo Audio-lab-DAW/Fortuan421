@@ -12080,3 +12080,11 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
 - Tag check: native-app-84 is out (the scheduling chat's 16:53 UTC request, commit 9917e83); it was cut just before alengine 0.67 (grid hold).
 - ci_local: PASS 31/31 checks + the packaged app 3/3 runs. Build requested for v0.727+ (alengine 0.67, NP 19's 0.66). No open 'NB needs' or 'NB: please request a build' left.
 - Summary line: task NB build 4: native-app-84 out; ci_local PASS 31/31 + app 3/3; build requested for alengine 0.67 (grid hold).
+## 5 December 2026: task QA 16 (lane A, tests only)
+- Gate repairs: no new 'task RG' entry after 'gate fix 5', nothing to repair.
+- taskMD1 33/33 (was 4 fails), the test follows changes made on purpose: the tick scale under the position read-outs is the scrolling lines of the v0.418 live fix (plain linear-gradient ticks, repeat-x); the orbit loader runs one CSS animation (the dot), and the canvas orbit draws an amber arc and dot, both since SC H31 f (v0.490); the caliper is grey since the v0.359 live fix, so the test counts light pixels with the caliper on minus off (197 here).
+- taskMX_5 39/39 (was a crash): Drive has no delay since SND-16a (v0.535), so Dual Path rightly does not split it (new check); the Mix checks run on the Vocoder (4.45 ms, in the split list). The Settings checks follow the v0.455 live fix (the switch row sits in the Audio driver card, lane K's card is hidden, the tag stays in About) and click the toggle; the not-played check gets the same Saturate IIR allowance as the off check (identical chain).
+- taskLT_5b2 10/10, taskMX_2 41/41, taskMX_3 40/40 pass alone (earlier fails were two tests sharing 2 cores).
+- Duplicate top-level names: only the known bpmAt and hsh. No index.html change, no release.
+- Counts: 5 tests passed (2 updated, 3 load), 0 app fixes, the rest of docs/lanes/qa-queue.md still to do (next: taskNI_2a).
+- Summary: task QA 16 (tests only): taskMD1, taskMX_5 updated to the live fixes v0.359/v0.418/v0.455 and SC H31 f, LT_5b2, MX_2, MX_3 pass alone; no app change.

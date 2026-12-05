@@ -51,7 +51,9 @@ with sync_playwright() as p:
     ok([l.split(':')[0] for l in t['labs']] == ['bpm', 'bar', 't+'] and all(':all-small-caps:11px:rgb(255, 181, 71)' in l for l in t['labs']), 'transport labels BPM, BAR, T+ as amber small capitals at 11 px (on the type scale)', t['labs'])
     ok('lku' in t['pk'] and 'lku' in t['cpu'] and 'lku' in t['lat'], 'peak, CPU and latency show their unit apart (dB, %, ms)', [t['pk'], t['cpu'], t['lat']])
     tk = J("(()=>{const s=getComputedStyle(document.querySelector('#posBars').closest('.lcd'),'::after');return[s.content,s.height,s.backgroundImage.includes('repeating-linear-gradient')]})()")
-    ok(tk[0] == '""' and tk[2], 'a fine tick scale under the position read-outs (CSS only)', tk)
+    # the v0.418 live fix turned the fixed scale into scrolling lines: plain linear-gradient ticks repeated along x (repeat-x), still CSS only
+    tk = J("(()=>{const s=getComputedStyle(document.querySelector('#posBars').closest('.lcd'),'::after');return[s.content,s.height,(s.backgroundImage.match(/linear-gradient/g)||[]).length>=2&&(s.backgroundImage.includes('repeating-linear-gradient')||s.backgroundRepeat.includes('repeat-x')),s.display]})()")
+    ok(tk[0] == '""' and tk[2] and tk[3] != 'none', 'a fine tick scale under the position read-outs (CSS only)', tk)
     lt = R("document.getElementById('latV').textContent")
     ok(lt.endswith(' ms') and (lt.startswith('–') or '.' in lt), 'latency with one decimal always', lt)
     # digits do not jump: widths of the read-outs and their boxes stay the same while values change (playing)
@@ -90,7 +92,7 @@ with sync_playwright() as p:
     # ---------- M2 ----------
     o = J("(()=>{const d=document.createElement('div');document.body.appendChild(d);d.innerHTML=mdOrb(16)+mdOrb(24)+mdOrb(40)+mdOrb(24,.3);const s=[...d.querySelectorAll('.mdorb')].map(e=>{const r=e.getBoundingClientRect();return[r.width,r.height,e.getAnimations({subtree:true}).length,e.getAttribute('role')]});const pr=d.querySelectorAll('.mdorb')[3],v0=pr.getAttribute('aria-valuenow');mdOrbSet(pr,.75);const v1=pr.getAttribute('aria-valuenow'),da=pr.querySelector('.o1').style.strokeDasharray;mdOrbSet(d.querySelector('.mdorb'),.5);const sw=[d.querySelector('.mdorb').classList.contains('mdp'),d.querySelector('.mdorb').getAnimations({subtree:true}).filter(a=>a instanceof CSSAnimation).length];d.style.display='none';const hid=document.getAnimations().filter(a=>d.contains(a.effect&&a.effect.target)).length;d.remove();return{s,v0,v1,da,sw,hid}})()")
     ok([x[:2] for x in o['s']] == [[16, 16], [24, 24], [40, 40], [24, 24]], 'orbit loader in 16, 24 and 40 px', o['s'])
-    ok(o['s'][0][2] == 2 and o['s'][3][2] == 0 and o['s'][3][3] == 'progressbar', 'orbiting runs on CSS animations only (two per loader); with progress it does not animate on its own', o['s'])
+    ok(o['s'][0][2] == 1 and o['s'][1][2] == 1 and o['s'][2][2] == 1 and o['s'][3][2] == 0 and o['s'][3][3] == 'progressbar', 'orbiting runs on CSS animations only (one per loader since SC H31 f v0.490: the dot circles the orbit); with progress it does not animate on its own', o['s'])
     ok(o['v0'] == '30' and o['v1'] == '75' and o['da'].startswith('75'), 'the orbit fills with the progress', [o['v0'], o['v1'], o['da']])
     ok(o['sw'] == [True, 0], 'an orbiting loader turns into a filling one when progress becomes known', o['sw'])
     ok(o['hid'] == 0, 'hidden loaders run no animation (paused when hidden)', o['hid'])
@@ -101,8 +103,8 @@ with sync_playwright() as p:
     up = J("(()=>{updOpen();UPD.busy='check';updPaint();const s=document.querySelector('#updDlg .upds'),r={orb:!!s.querySelector('svg.mdorb'),bar:!!s.querySelector('.updbar')};UPD.busy='';updClose&&updClose();return r})()")
     ok(up['orb'] and not up['bar'], 'the update window shows the orbit while it looks for a version', up)
     pg.wait_for_timeout(500)
-    cd = J("(()=>{const c=document.createElement('canvas');c.width=60;c.height=60;const g=c.getContext('2d');mdOrbDraw(g,30,30,40,.5,0);const d=g.getImageData(0,0,60,60).data;let n=0,cy=0;for(let i=0;i<d.length;i+=4){if(d[i+3]>40)n++;if(d[i]<120&&d[i+1]>170&&d[i+2]>200&&d[i+3]>150)cy++}return{n,cy}})()")
-    ok(cd['n'] > 100 and cd['cy'] > 10, 'the canvas orbit (busy bounce clip) draws orbit, arc and nucleus', cd)
+    cd = J("(()=>{const c=document.createElement('canvas');c.width=60;c.height=60;const g=c.getContext('2d');mdOrbDraw(g,30,30,40,.5,0);const d=g.getImageData(0,0,60,60).data;let n=0,cy=0;for(let i=0;i<d.length;i+=4){if(d[i+3]>40)n++;if(d[i]>200&&d[i+1]>130&&d[i+2]<130&&d[i+3]>150)cy++}return{n,cy}})()")
+    ok(cd['n'] > 100 and cd['cy'] > 10, 'the canvas orbit (busy bounce clip) draws ring, amber arc and dot (SC H31 f, v0.490)', cd)
     # the quick stem split shows its progress in the job pill
     sj = J("(()=>{const r=[];mdJob('t','Splitting into stems',0);r.push(document.querySelector('#mdJob span').textContent+document.querySelector('#mdJob b').textContent);mdJob('t','Splitting into stems',.42);r.push(document.querySelector('#mdJob .mdorb').getAttribute('aria-valuenow'));mdJobEnd('t');r.push(document.getElementById('mdJob').hidden);return r})()")
     ok(sj == ['Splitting into stems0%', '42', True], 'the job pill (stem splitter) shows text, orbit and percent, and goes away', sj)
@@ -124,10 +126,10 @@ with sync_playwright() as p:
     ok(st is not None, 'a clip to drag', st)
     if st:
         pg.mouse.move(st['x'], st['y']); pg.mouse.down(); pg.mouse.move(st['x'] + 30, st['y'], steps=4); pg.mouse.move(st['x'] + 72, st['y'], steps=4); pg.wait_for_timeout(300)
-        cs = J("mdCalSpan()"); px = J("(()=>{const d=devicePixelRatio*ZOOM,g=arr.getContext('2d'),C=mdCalSpan(),x0=Math.round((X0+(C.a-V.x)*V.ppb)*d),w=Math.round((C.b-C.a)*V.ppb*d),y0=Math.round((Math.max(AY+9,C.y0-8)-24)*d),im=g.getImageData(x0-4,y0,w+8,Math.round(40*d)).data;let n=0;for(let i=0;i<im.length;i+=4)if(im[i]>220&&im[i+1]>150&&im[i+1]<200&&im[i+2]<110)n++;return n})()")
+        cs = J("mdCalSpan()"); px = J("(()=>{const d=devicePixelRatio*ZOOM,g=arr.getContext('2d'),C=mdCalSpan(),x0=Math.round((X0+(C.a-V.x)*V.ppb)*d),w=Math.round((C.b-C.a)*V.ppb*d),y0=Math.round((Math.max(AY+9,C.y0-8)-24)*d),cnt=()=>{const im=g.getImageData(x0-4,y0,w+8,Math.round(40*d)).data;let n=0;for(let i=0;i<im.length;i+=4)if(im[i]>140&&im[i+1]>145&&im[i+2]>155&&Math.abs(im[i]-im[i+2])<45&&Math.abs(im[i]-im[i+1])<30)n++;return n},on=cnt(),k=UI.mdCal;UI.mdCal=false;dirty=true;drawArr();const off=cnt();UI.mdCal=k;dirty=true;drawArr();return on-off})()")
         moved = J("(()=>{const c=S.tracks.flatMap(t=>t.clips).find(c=>c.id==='%s');return c.start})()" % st['id'])
         ok(cs and abs(cs['b'] - cs['a'] - st['l']) < 1e-9 and abs(cs['a'] - moved) < 1e-9, 'moving a clip: the caliper spans the clip (start and length)', [cs, moved, st['l']])
-        ok(px > 40, 'the amber dimension line and label are drawn', px)
+        ok(px > 40, 'the dimension line and label are drawn (grey since the v0.359 live fix; light pixels with the caliper on minus off)', px)
         shot(pg, 'caliper_move', clip={'x': max(0, st['x'] - 260), 'y': max(0, st['y'] - 110), 'width': 700, 'height': 170})
         pg.mouse.up(); pg.wait_for_timeout(200)
         ok(J("mdCalSpan()") is None, 'gone when the drag ends')

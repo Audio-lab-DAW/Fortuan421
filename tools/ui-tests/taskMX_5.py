@@ -97,15 +97,22 @@ with sync_playwright() as p:
     c = meas(pg, R, LIM_DRV, True, True); print('on:', c['out'])
     ok(len(c['out']) == 3 and all(0 <= o[0] <= 2 for o in c['out']), 'on: the dry part arrives at once (%s samples: the Limiter\'s stand-in is 1 sample)' % [o[0] for o in c['out']], c['out'])
     ok(len(c['out']) == 3 and all(abs(o[1] - (o[0] + DRV)) <= 3 or o[1] <= 2 for o in c['out']), 'on: the wet part of Drive joins %d samples later (largest peaks %s)' % (DRV, [o[1] for o in c['out']]), c['out'])
+    # task QA 16: since SND-16a (v0.535) Drive has no delay, so Dual Path does not split it (mxDplSplitOk needs fxLat > 0, lane K's rule);
+    # the Vocoder is the split device that still has a delay (4.45 ms), so the Mix checks below run on Limiter + Vocoder
+    if DRV == 0:
+        ok(J(R, "(()=>{const N=NODES.get(M5.t.id);return!(N.mxDS&&N.mxDS.get(M5.t.fx[1].id))})()"), 'on: Drive (no delay since SND-16a) is not split into two paths')
+    R("(()=>{UI.mxDpl=true;return(%s)(%s,true)})()" % (SCENE, json.dumps([['limit', {'look': 5}], ['vocoder', {'mix': 50}]]))); pg.wait_for_timeout(300)
+    ok(J(R, "fxLat({on:true,type:'vocoder',p:mkFx('vocoder').p},ctx.sampleRate)>0&&MXDPL.split.has('vocoder')"), 'the Vocoder is a split device with a delay of its own')
     late = J(R, r"""(()=>{const w=[];const N=NODES.get(M5.t.id),D=N.mxDS&&N.mxDS.get(M5.t.fx[1].id);return D?[+D.dg.gain.value.toFixed(3),+D.wg.gain.value.toFixed(3)]:null})()""")
-    ok(late == [0.5, 0.5], 'on: the two paths follow Mix 50 %% (dry %s, wet %s)' % tuple(late or [None, None]))
+    ok(late == [0.5, 0.5], 'on: the Vocoder\'s two paths follow Mix 50 %% (dry %s, wet %s)' % tuple(late or [None, None]))
     R("(()=>{const f=M5.t.fx[1];f.p.mix=20;NODES.get(M5.t.id).fxm.get(f.id).set(f.p);return 1})()"); pg.wait_for_timeout(150)
     g2 = J(R, "(()=>{const D=NODES.get(M5.t.id).mxDS.get(M5.t.fx[1].id);return[+D.dg.gain.value.toFixed(2),+D.wg.gain.value.toFixed(2)]})()")
     ok(g2 == [0.8, 0.2], 'turning the Mix knob moves the two paths at once (Mix 20 %%: dry %s, wet %s)' % tuple(g2))
     ok(J(R, "M5.t.fx[0].p.look===5&&M5.t.fx[1].p.mix===20"), 'the devices\' own settings are never changed (Limiter look-ahead still 5 ms)')
     ok(J(R, "MX_HOOKS.dpl&&MX_HOOKS.dpl.on(M5.t)&&MX_HOOKS.dpl.lat(M5.t)===1"), 'MX_HOOKS.dpl: on for the played track, 1 sample while playing')
     d = meas(pg, R, LIM_DRV, False, True); print('on, not played:', d['out'])
-    ok(len(d['out']) == 3 and all(exp_off - 40 <= o[0] <= exp_off and near(o[1], exp_off, 3) for o in d['out']), 'on, a track you do not play: the exact version (%d samples)' % exp_off, d['out'])
+    # task QA 16: the same Saturate-core IIR allowance as the off check (same chain, same measurement)
+    ok(len(d['out']) == 3 and all(exp_off - 40 <= o[0] <= exp_off + IIR and near(o[1], exp_off, 3 + IIR) for o in d['out']), 'on, a track you do not play: the exact version (%d samples)' % exp_off, d['out'])
     GC = [['gate', {'look': 10, 'thr': -80, 'floor': 0}], ['clip', {}]]
     e = meas(pg, R, GC, True, False); f2 = meas(pg, R, GC, True, True); print('gate and clipper off', e['out'], 'on', f2['out'])
     G10 = int(10 * sr / 1000 + .5)
@@ -119,37 +126,40 @@ with sync_playwright() as p:
     # ---- Settings, Audio ----
     R("(()=>{delete UI.mxDpl;delete UI.mxDplSeen;S.tracks.forEach(t=>t.arm=false);openSettings('audio');return 1})()"); pg.wait_for_timeout(900)
     R("(()=>{try{ST5.show('audio')}catch(e){}return 1})()"); pg.wait_for_timeout(400)
-    card = J(R, r"""(()=>{const c=document.getElementById('mxDplCard');if(!c)return null;const h=c.querySelector('h4'),t=c.querySelector('.mxtag'),k=document.getElementById('mxDplChk');
-     const hr=h.getBoundingClientRect(),tr=t.getBoundingClientRect(),cr=c.getBoundingClientRect(),kr=k.closest('label').getBoundingClientRect();
-     return{tag:t.textContent,atom:!!t.querySelector('svg.mxatom'),tip:t.title,h:h.textContent,al:k.dataset.al,ktip:k.closest('label').title,hidden:document.getElementById('mxDplFirst').hidden,
-      inH:tr.top>=hr.top-1&&tr.bottom<=hr.bottom+1&&tr.left>=hr.left,inC:cr.width>200&&kr.right<=cr.right+1&&tr.right<=cr.right+1,vis:cr.height>20&&getComputedStyle(c).display!=='none',
-      tcol:getComputedStyle(t).color,hcol:getComputedStyle(h).color,tq:[parseFloat(getComputedStyle(t).fontSize),parseFloat(getComputedStyle(h).fontSize),+getComputedStyle(t).opacity],page:c.closest('section')&&c.closest('section').dataset.page}})()""")
+    # task QA 16: the v0.455 live fix moved the switch (same element and handler) into the Audio driver card (.lfbuf, row .lfdpl, under the
+    # buffers) and hides lane K's own card; the tag "Fortuan 4:2:1 Technology" is now only in About (checked below). The checks follow the row.
+    card = J(R, r"""(()=>{const k=document.getElementById('mxDplChk'),row=k&&k.closest('.lfdpl'),c=row&&row.closest('.lfbuf'),t=document.querySelector('#mxDplCard .mxtag');if(!row||!c)return null;
+     const rr=row.getBoundingClientRect(),cr=c.getBoundingClientRect(),kr=k.closest('label').getBoundingClientRect(),sp=row.querySelector('span'),s=getComputedStyle(sp);
+     return{tag:t?t.textContent:'',atom:!!(t&&t.querySelector('svg.mxatom')),name:sp.textContent,al:k.dataset.al,ktip:row.title,hidden:document.getElementById('mxDplFirst').hidden,
+      inC:rr.left>=cr.left-1&&rr.right<=cr.right+1&&kr.right<=cr.right+1&&kr.left>=rr.left,vis:rr.height>12&&rr.width>150&&getComputedStyle(row).display!=='none',old:getComputedStyle(document.getElementById('mxDplCard')).display,
+      fs:parseFloat(s.fontSize),op:+s.opacity,page:c.closest('section')&&c.closest('section').dataset.page}})()""")
     print('card', card)
-    ok(card is not None and card['vis'] and card['page'] == 'audio', 'Settings, Audio has the Dual Path Latency card')
-    ok(card and card['tag'] == 'Fortuan 4:2:1 Technology' and card['atom'], 'the tag reads "Fortuan 4:2:1 Technology" with the atom mark', card and card['tag'])
-    ok(card and card['inH'] and card['inC'], 'layout: the tag sits on the heading line next to the name, everything inside the card')
-    ok(card and card['tq'][0] < card['tq'][1] and card['tq'][2] < 1, 'the tag is small and grey, quieter than the heading (%s px against %s px, opacity %s, colour %s)' % (card['tq'][0], card['tq'][1], card['tq'][2], card['tcol']))
-    ok(card and card['tip'].startswith('Fortuan 4:2:1 Technology. Other DAWs turn slow devices off') and len(card['ktip']) > 40, 'tooltips on the tag and the switch')
+    ok(card is not None and card['vis'] and card['page'] == 'audio' and card['old'] == 'none', 'Settings, Audio: the Dual Path Latency switch is in the Audio driver card (v0.455 live fix; its own card is hidden)', card)
+    ok(card and card['tag'] == 'Fortuan 4:2:1 Technology' and card['atom'], 'the tag still reads "Fortuan 4:2:1 Technology" with the atom mark', card and card['tag'])
+    ok(card and card['inC'] and card['name'] == 'Dual Path Latency', 'layout: the row names Dual Path Latency, the switch and row inside the card')
+    ok(card and card['fs'] >= 10 and card['op'] > .5, 'the row is readable (%s px, opacity %s)' % (card and card['fs'], card and card['op']))
+    ok(card and card['ktip'].startswith('While you play a track') and len(card['ktip']) > 40, 'tooltip on the switch row (lane K\'s help)')
     ok(card and card['al'] == 'settings.dualPath', 'the switch has a stable id (data-al settings.dualPath)')
     ok(card and card['hidden'], 'the first-use card is not shown before it is turned on')
-    el = pg.query_selector('#mxDplCard')
+    el = pg.query_selector('#mxDplChk')
+    el = el and el.evaluate_handle("k=>k.closest('.lfbuf')").as_element()
     if el: el.screenshot(path=os.path.join(OUT, 'mx5_card_dark.png'))
-    pg.click('#mxDplChk'); pg.wait_for_timeout(300)
+    pg.click('.lfdpl label.tgl'); pg.wait_for_timeout(300)
     st = J(R, "[UI.mxDpl===true,!document.getElementById('mxDplFirst').hidden,UI.mxDplSeen===1,document.getElementById('mxDplLine').textContent]")
     ok(st[0] and st[1] and st[2], 'turning it on shows the first-use card once', st)
-    fr = J(R, r"""(()=>{const f=document.getElementById('mxDplFirst'),c=document.getElementById('mxDplCard'),p=f.querySelector('svg.mxdplpic'),a=f.getBoundingClientRect(),b=c.getBoundingClientRect(),q=p.getBoundingClientRect();return{t:f.textContent,inC:a.left>=b.left&&a.right<=b.right+1,pic:q.width>100&&q.height>20&&q.right<=a.right+1}})()""")
+    fr = J(R, r"""(()=>{const f=document.getElementById('mxDplFirst'),c=document.getElementById('mxDplChk').closest('.lfbuf'),p=f.querySelector('svg.mxdplpic'),a=f.getBoundingClientRect(),b=c.getBoundingClientRect(),q=p.getBoundingClientRect();return{t:f.textContent,inC:a.left>=b.left&&a.right<=b.right+1,pic:q.width>100&&q.height>20&&q.right<=a.right+1}})()""")
     ok(fr['inC'] and fr['pic'], 'layout: the first-use card and its drawing fit inside the card', fr)
     ok('Other DAWs turn slow devices off to cut latency; Dual Path Latency keeps them and brings them back in sync.' in fr['t'], 'the first-use card says the user\'s line')
     if el: el.screenshot(path=os.path.join(OUT, 'mx5_card_first_dark.png'))
     # Dark (the plain level) and Light (the Light glass level, UI.fx): the tag keeps its place and stays readable
     R("(()=>{window.__fx0=UI.fx;UI.fx=fxPre('light');applyTrans();return 1})()"); pg.wait_for_timeout(700)
     if el: el.screenshot(path=os.path.join(OUT, 'mx5_card_first_light.png'))
-    lt = J(R, r"""(()=>{const t=document.querySelector('#mxDplCard .mxtag'),h=document.querySelector('#mxDplCard h4'),tr=t.getBoundingClientRect(),hr=h.getBoundingClientRect(),s=getComputedStyle(t);return{col:s.color,op:+s.opacity,w:tr.width,inH:tr.top>=hr.top-1&&tr.bottom<=hr.bottom+1,lv:fxLevel()}})()""")
-    ok(lt['inH'] and lt['w'] > 60 and 0.5 < lt['op'] < 1, 'Light level: the tag keeps its place on the heading line, grey and readable (%s, opacity %s, level %s)' % (lt['col'], lt['op'], lt['lv']))
+    lt = J(R, r"""(()=>{const row=document.getElementById('mxDplChk').closest('.lfdpl'),c=row.closest('.lfbuf'),rr=row.getBoundingClientRect(),cr=c.getBoundingClientRect(),s=getComputedStyle(row.querySelector('span'));return{col:s.color,op:+s.opacity,w:rr.width,inC:rr.left>=cr.left-1&&rr.right<=cr.right+1,lv:fxLevel()}})()""")
+    ok(lt['inC'] and lt['w'] > 150 and lt['op'] > 0.5, 'Light level: the switch row keeps its place in the card and stays readable (%s, opacity %s, level %s)' % (lt['col'], lt['op'], lt['lv']))
     R("(()=>{UI.fx=window.__fx0;applyTrans();return 1})()"); pg.wait_for_timeout(300)
-    pg.click('#mxDplOk'); pg.wait_for_timeout(150); pg.click('#mxDplChk'); pg.wait_for_timeout(150); pg.click('#mxDplChk'); pg.wait_for_timeout(200)
+    pg.click('#mxDplOk'); pg.wait_for_timeout(150); pg.click('.lfdpl label.tgl'); pg.wait_for_timeout(150); pg.click('.lfdpl label.tgl'); pg.wait_for_timeout(200)
     ok(J(R, "UI.mxDpl===true&&document.getElementById('mxDplFirst').hidden"), 'Got it hides it, and it does not come back the next time')
-    pg.click('#mxDplChk'); pg.wait_for_timeout(150)
+    pg.click('.lfdpl label.tgl'); pg.wait_for_timeout(150)
     ok(J(R, "UI.mxDpl!==true"), 'the switch turns it off again')
     # ---- About ----
     ab = J(R, "ahfHtml()")
