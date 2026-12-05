@@ -1,0 +1,39 @@
+THE USER'S PERFORMANCE REPORT, 5 December 2026, 14:44 Brussels (the starting point of task PX)
+Written from the task PX prompt (the numbers the scheduling chat passed on from the report recorded in the app:
+Settings > Performance > Record). When the user pastes the whole report text, put it below the line at the end.
+
+The user: "the performance is pretty bad ... performance is one of the most important things. I want this software
+to run at 240 frames plus."
+
+== SETUP
+Fortuan 4:2:1 Alpha 0.692, the native app, 421Brain playing
+Computer: Mac mini M4, 16 GB
+Screen: 3840x2160 at 240 Hz · window 3840x2160 css px · pixel ratio 1 · zoom 1.5 · about 8.3 million pixels drawn
+
+== SONG
+"Fractals v9" · 14 tracks · 2402 notes · mixer open · devices panel open · PLAYING
+
+== SCREEN
+40 fps (screen 240 Hz, budget 4.2 ms a frame)
+Frame interval: median 25 ms
+Page scripts in animation frames: 15.1 ms a frame
+  arrangement           6.0 ms
+  other                 5.0 ms   (by name: paTick 1.69 · w9PanTick 1.02 · lfMvTick 0.84 · uvPRun 0.23)
+  devices panel         1.89 ms
+  meters and scopes     1.23 ms
+  mixer                 0.62 ms
+  glass                 0.57 ms
+Style, layout and paint: 7.0 ms a frame
+Time the page cannot see (compositor, GPU): 2.5 ms a frame
+Long frames: 589 in 15 s
+Page: 8853 elements · 128 canvases
+
+== SOUND
+The web audio engine still runs while 421Brain plays: 20 live worklet processors, web engine load 38 %, peak 74 %.
+421Brain itself: 1.3 %.
+
+== WHAT IT ADDS UP TO
+15.1 (scripts) + 7.0 (style, layout, paint) + 2.5 (unseen) = 24.6 ms a frame = the 25 ms interval = 40 fps.
+For 240 fps all three together must fit 4.17 ms: the goal is page work (scripts + style/layout/paint) under 2.5 ms.
+
+----- the whole report text, when the user pastes it, goes below this line -----

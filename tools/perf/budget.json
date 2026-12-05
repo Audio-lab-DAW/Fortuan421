@@ -1,0 +1,6 @@
+{
+ "_": "Task PX: the frame budget on the user's Mac at 240 Hz (4.17 ms a frame). Page work = scripts + style/layout/paint, ms a frame. docs/perf/plan.md. The check warns only.",
+ "playing": {"pageWork": 2.5, "areas": {"arrangement": 0.7, "playhead and clock": 0.1, "meters and scopes": 0.35, "glass": 0.1, "devices panel": 0.25, "mixer": 0.2, "overview": 0.05, "piano roll": 0.1, "other": 0.25}},
+ "idle": {"pageWork": 0.15, "areas": {}},
+ "regression": 1.15
+}

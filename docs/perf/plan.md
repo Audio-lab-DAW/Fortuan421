@@ -1,0 +1,70 @@
+# Performance plan: 240 fps (task PX, the performance lead)
+
+The user, 5 Dec 2026: "performance is one of the most important things. I want this software to run at 240 frames plus."
+Start: 40 fps on his Mac (docs/perf/report-2026-12-05.txt). Goal while playing at 4K, zoom 1.5, mixer and devices open:
+**page work (scripts + style/layout/paint) under 2.5 ms a frame; an idle frame costs nothing.** Budget file: tools/perf/budget.json.
+Rule for every item: what is seen and heard stays the same; measure before and after; a change that does not help is reverted.
+
+## Where every millisecond goes (the Mac, v0.692, 24.6 ms a frame) and where it must end
+| Part | Now | Budget | Why it costs | Lane |
+|---|---|---|---|---|
+| arrangement | 6.0 | 0.7 | the view follows the playhead, so the whole 8.3 million pixel canvas is drawn again every frame | PA |
+| other: paTick | 1.69 | 0.05 | every 33 ms it lists and reads EVERY parameter of the song (paEnum + get), playing or not | PM |
+| other: w9PanTick | 1.02 | 0.1 | the mixer's pan stereoscopes: querySelectorAll + one small canvas per strip | PM |
+| other: lfMvTick | 0.84 | 0.05 | its own animation frame, runs when nothing moves too | PM |
+| other: the rest | 1.45 | 0.05 | uvPRun, NI_hrAfter, hxTick, smTick, dsT1Tick: many small loops, 179 requestAnimationFrame call sites | PX |
+| devices panel | 1.89 | 0.25 | every device display redrawn 30 times a second, changed or not | PM |
+| meters and scopes | 1.23 | 0.35 | one canvas per meter, drawn up to 120 times a second | PM |
+| mixer | 0.62 | 0.2 | drawMixer every other frame, idle too (1.4 to 1.8 ms an idle frame in the harness) | PM |
+| glass | 0.57 | 0.1 | glfTick each frame; every change under a glass panel repaints its blur | PX |
+| style, layout, paint | 7.0 | 0.6 | 8853 elements, 3 to 7 style recalcs and 3 layouts A FRAME (harness), reads after writes, 128 canvases as layers | PX |
+| unseen (compositor, GPU) | 2.5 | 1.5 | 128 canvases + blur at 4K: fewer layers, smaller damage | PX, PA |
+| web engine (audio thread) | 38 % | 0 | 20 worklet processors render sound nobody hears while 421Brain plays; analysers feed the meters | PW |
+
+## The ranked list (biggest first; each item is one release with before/after numbers)
+1. **PA1 arrangement scrolls on the compositor (about -5.5 ms).** Draw the clips once into a strip wider than the view
+   (lane O's tile cache); following = one transform a frame; redraw only when zoom, data or the strip's edge changes.
+   The playhead is its own composited line moved by a transform, never a canvas redraw. Same for ruler and overview.
+2. **PX1 one frame scheduler (about -1.5 ms scripts, -3 ms style/layout).** `pxFrame`: the page's only
+   requestAnimationFrame. Areas register {name, dirty, budget, read(), write()}; all reads run before all writes; a clean
+   area is skipped; over budget, heavy areas draw every other frame. The existing loops (frame0's parts, lfMvTick, smTick,
+   lfTk, s1Loop, glfTick, the 30/60/120 Hz gates) move in one by one, each its own release. Idle: no area dirty, no work.
+3. **PW1 the web engine stops while 421Brain plays (-38 % of a core, and the audio thread stops fighting the page).**
+   Suspend the AudioContext (or never build the graph) when NBE.on; meters, scopes and the report read 421Brain.
+4. **PM1 paTick by subscription (-1.6 ms).** Read only parameters with an automation lane, an armed owner or a macro;
+   the full scan only on a change of the song (changed()), never per frame. Unchanged values = unchanged playback.
+5. **PX2 style and layout (-3 ms).** No layout read after a write in a frame (389 getBoundingClientRect and 74
+   getComputedStyle call sites: cache per frame in the scheduler); text and meter updates only when the value changed;
+   `content-visibility:auto` + `contain:strict` for hidden or off-screen panels, mixer strips, device cards.
+6. **PM2 devices panel and meters draw on change (-2.5 ms).** A display redraws when its input moved (hash of the level
+   or the parameter), meters share one canvas per panel (a meter is two rects), peak lines as transforms.
+7. **PM3 mixer + pans (-1.4 ms).** drawMixer only for strips whose level changed; w9PanTick keeps its element list
+   and draws the visible strips into one canvas layer; nothing at all when the mixer is silent.
+8. **PX3 fewer canvases (unseen -1 ms).** 128 on the Mac (197 with the harness's 31 tracks, 82 shown, 17 million canvas
+   pixels at 4K): one canvas layer per area (headers' meters, mixer strips, device displays).
+9. **PX4 Electron and Chromium at 240 Hz.** Check that the Mac shell really presents at 240 (CVDisplayLink rate, no 120 cap),
+   frame rate switches, GPU rasterisation and zero copy are already on (desktop/main.js 57 to 63). Needs a native build.
+10. **PX5 glass.** A glass panel's blur is redone only when what lies under it changed: with 1, 6 and 7 this falls away.
+
+## The harness (every lane uses it; numbers go into each log entry)
+- `python3 tools/perf/frame_budget.py` : Fractals, 3840x2160 zoom 1.5 and 2194x1139 at 1.75x, 16 bars across with
+  follow on, mixer + devices open, plays 10 s then idles: ms a frame per area (the app's recorder), style/layout/paint,
+  Chromium's own counters, elements, canvases, web engine load; JSON in tools/perf/out/. `--size small` is a quick look.
+- **Before/after of one change: `--ab old.html new.html`** (interleaved rounds, medians). Use this, not two single runs.
+- `--check` prints 'PERF WARN' lines (budget.json, and more than 15 % over tools/perf/baseline.json, scaled by 'bench');
+  exit 0 always. `.github/workflows/perf-budget.yml` runs it twice a day and by hand; it never blocks the gate.
+- `node tools/perf/frame_budget_electron.js [--engine build/alengine]`: the same in the real shell, with 421Brain (PW).
+- **Read it right:** the cloud has no GPU (software glass) and 2 slow cores, so fps, style/paint and 'unseen' there are not
+  the Mac's, and time-gated work (30/60/120 times a second) looks bigger per frame at 5 fps. Compare ms a SECOND and use
+  `--glass solid` when you measure script areas. The truth is a report recorded on the Mac after each native build.
+
+## Latest numbers
+| When | Version | Where | Playing: page work | Idle: page work | Notes |
+|---|---|---|---|---|---|
+| 5 Dec 14:44 | 0.692 | the user's Mac, 4K | 22.1 ms a frame, 40 fps | not recorded | the start |
+| 5 Dec 14:33 UTC | 0.701 | cloud harness, 4k | 164 ms a frame = 886 ms a second | 58 ms a frame = 493 ms a second | baseline.json; 7.3 style recalcs a frame |
+| 5 Dec 14:33 UTC | 0.701 | cloud harness, gate | 227 ms a frame = 943 ms a second | 39 ms a frame = 700 ms a second | the idle app keeps a core busy |
+
+## What each lane did
+- PX (5 Dec, plan): harness, budget check, this plan. Next: PX1 the scheduler (first step: idle frames, see docs/lanes/px-next.md).
+- PA, PM, PW: nothing logged yet. Each writes one line here per release (item, before -> after, version).

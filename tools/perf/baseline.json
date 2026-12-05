@@ -1,0 +1,386 @@
+{
+ "version": "0.701",
+ "when": "2026-12-05 14:23 UTC",
+ "sizes": {
+  "4k": {
+   "setup": {
+    "bench": 41.7,
+    "win": [
+     3840,
+     2160
+    ],
+    "dpr": 1,
+    "zoom": 1.5,
+    "tracks": 31,
+    "notes": 12752,
+    "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+    "settings": "performance mode off (full effects) \u00b7 glass glass (engine on) \u00b7 frame limit none \u00b7 savers note cache on, sleeping tracks on, background freeze on, freeze when hidden on, render ahead off, fast MIDI on \u00b7 buffer setting automatic (now 256) \u00b7 sample rate setting device rate"
+   },
+   "playing": {
+    "frames": 54,
+    "secs": 10.021,
+    "fps": 5.389,
+    "interval": {
+     "median": 183.3,
+     "p99": 233.3,
+     "worst": 250
+    },
+    "scripts": {
+     "avg": 43.583,
+     "median": 40.8,
+     "p99": 96.1
+    },
+    "stylePaint": {
+     "avg": 116.111,
+     "median": 114.7,
+     "p99": 142.2
+    },
+    "eventDrawing": 4.635,
+    "pageWork": 164.329,
+    "unseen": 20.849,
+    "pageWorkPerSec": 885.529,
+    "areas": {
+     "arrangement": 1.83,
+     "playhead and clock": 0.044,
+     "meters and scopes": 4.913,
+     "glass": 23.356,
+     "devices panel": 9.739,
+     "mixer": 1.444,
+     "overview": 0.248,
+     "piano roll": 0.013,
+     "other": 6.631
+    },
+    "areasPerSec": {
+     "arrangement": 9.859,
+     "playhead and clock": 0.239,
+     "meters and scopes": 26.475,
+     "glass": 125.857,
+     "devices panel": 52.48,
+     "mixer": 7.784,
+     "overview": 1.337,
+     "piano roll": 0.07,
+     "other": 35.735
+    },
+    "other": {
+     "uvPRun": 4.398,
+     "lfMvTick": 1.55,
+     "NI_hrAfter": 1.087,
+     "hxTick": 0.506,
+     "paTick": 0.391,
+     "frame loop (rest)": 0.285,
+     "dsT1Tick": 0.128,
+     "smTick (own animation frame)": 0.109,
+     "cs2Tick": 0.054,
+     "s1MixTick": 0.046,
+     "tmFlag": 0.035,
+     "lfTk (own animation frame)": 0.03,
+     "fpsTrack": 0.011,
+     "s1Loop (own animation frame)": 0.007
+    },
+    "longFrames": 54,
+    "elements": 10250,
+    "canvases": 197,
+    "canvasesShown": 82,
+    "canvasMP": 21.278,
+    "canvasShownMP": 17.296,
+    "webEngine": {
+     "state": "running",
+     "loadAvg": 0.256,
+     "loadPeak": 0.544,
+     "processors": 8,
+     "processorsPct": 4.461
+    },
+    "heapMB": 125,
+    "playing": true,
+    "brain": false,
+    "chromium": {
+     "script": 36.258,
+     "style": 24.71,
+     "layout": 1.156,
+     "task": 180.305,
+     "styleCount": 7.3,
+     "layoutCount": 3.5,
+     "mainThreadBusy": 0.972
+    },
+    "started": "playing"
+   },
+   "idle": {
+    "frames": 43,
+    "secs": 5.035,
+    "fps": 8.54,
+    "interval": {
+     "median": 116.7,
+     "p99": 216.6,
+     "worst": 216.7
+    },
+    "scripts": {
+     "avg": 12.926,
+     "median": 9.9,
+     "p99": 44
+    },
+    "stylePaint": {
+     "avg": 43.188,
+     "median": 30.3,
+     "p99": 131.7
+    },
+    "eventDrawing": 1.628,
+    "pageWork": 57.742,
+    "unseen": 62.018,
+    "pageWorkPerSec": 493.128,
+    "areas": {
+     "arrangement": 0.249,
+     "playhead and clock": 0.005,
+     "meters and scopes": 0.351,
+     "glass": 8.14,
+     "devices panel": 0.377,
+     "mixer": 1.777,
+     "overview": 0.016,
+     "piano roll": 0,
+     "other": 3.64
+    },
+    "areasPerSec": {
+     "arrangement": 2.125,
+     "playhead and clock": 0.04,
+     "meters and scopes": 2.999,
+     "glass": 69.513,
+     "devices panel": 3.217,
+     "mixer": 15.174,
+     "overview": 0.139,
+     "piano roll": 0,
+     "other": 31.082
+    },
+    "other": {
+     "paTick": 1.57,
+     "lfMvTick": 1.391,
+     "frame loop (rest)": 0.307,
+     "hxTick": 0.23,
+     "smTick (own animation frame)": 0.191,
+     "dsT1Tick": 0.088,
+     "cs2Tick": 0.033,
+     "s1MixTick": 0.026,
+     "lfTk (own animation frame)": 0.016,
+     "fpsTrack": 0.016,
+     "s1Loop (own animation frame)": 0.012,
+     "loop (own animation frame)": 0.007,
+     "g (own animation frame)": 0.005,
+     "w9PanTick": 0.005
+    },
+    "longFrames": 43,
+    "elements": 10251,
+    "canvases": 197,
+    "canvasesShown": 82,
+    "canvasMP": 21.278,
+    "canvasShownMP": 17.296,
+    "webEngine": {
+     "state": "running",
+     "loadAvg": 0.343,
+     "loadPeak": 0.689,
+     "processors": 5,
+     "processorsPct": 22.616
+    },
+    "heapMB": 125,
+    "playing": false,
+    "brain": false,
+    "chromium": {
+     "script": 11.334,
+     "style": 17.451,
+     "layout": 1.089,
+     "task": 84.186,
+     "styleCount": 2.33,
+     "layoutCount": 1.0,
+     "mainThreadBusy": 0.719
+    }
+   }
+  },
+  "gate": {
+   "setup": {
+    "bench": 45,
+    "win": [
+     2194,
+     1139
+    ],
+    "dpr": 1.75,
+    "zoom": 1,
+    "tracks": 31,
+    "notes": 12752,
+    "gpu": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+    "settings": "performance mode off (full effects) \u00b7 glass glass (engine on) \u00b7 frame limit none \u00b7 savers note cache on, sleeping tracks on, background freeze on, freeze when hidden on, render ahead off, fast MIDI on \u00b7 buffer setting automatic (now 256) \u00b7 sample rate setting device rate"
+   },
+   "playing": {
+    "frames": 42,
+    "secs": 10.104,
+    "fps": 4.157,
+    "interval": {
+     "median": 233.3,
+     "p99": 283.3,
+     "worst": 283.4
+    },
+    "scripts": {
+     "avg": 36.179,
+     "median": 32.4,
+     "p99": 74.1
+    },
+    "stylePaint": {
+     "avg": 188.183,
+     "median": 183.8,
+     "p99": 213.7
+    },
+    "eventDrawing": 2.462,
+    "pageWork": 226.824,
+    "unseen": 8.088,
+    "pageWorkPerSec": 942.892,
+    "areas": {
+     "arrangement": 2.231,
+     "playhead and clock": 0.031,
+     "meters and scopes": 4.502,
+     "glass": 18.379,
+     "devices panel": 8.205,
+     "mixer": 0.79,
+     "overview": 0.117,
+     "piano roll": 0.007,
+     "other": 4.379
+    },
+    "areasPerSec": {
+     "arrangement": 9.274,
+     "playhead and clock": 0.129,
+     "meters and scopes": 18.716,
+     "glass": 76.399,
+     "devices panel": 34.107,
+     "mixer": 3.286,
+     "overview": 0.485,
+     "piano roll": 0.03,
+     "other": 18.201
+    },
+    "other": {
+     "uvPRun": 2.2,
+     "lfMvTick": 1.117,
+     "dsT1Tick": 0.367,
+     "paTick": 0.35,
+     "NI_hrAfter": 0.326,
+     "hxTick": 0.3,
+     "frame loop (rest)": 0.229,
+     "smTick (own animation frame)": 0.081,
+     "s1MixTick": 0.038,
+     "cs2Tick": 0.031,
+     "lfTk (own animation frame)": 0.026,
+     "tmFlag": 0.024,
+     "lfT1Fade (own animation frame)": 0.019,
+     "fpsTrack": 0.019
+    },
+    "longFrames": 42,
+    "elements": 10250,
+    "canvases": 197,
+    "canvasesShown": 82,
+    "canvasMP": 29.326,
+    "canvasShownMP": 25.161,
+    "webEngine": {
+     "state": "running",
+     "loadAvg": 0.219,
+     "loadPeak": 0.672,
+     "processors": 8,
+     "processorsPct": 5.619
+    },
+    "heapMB": 98,
+    "playing": true,
+    "brain": false,
+    "chromium": {
+     "script": 28.738,
+     "style": 22.784,
+     "layout": 1.272,
+     "task": 244.998,
+     "styleCount": 6.79,
+     "layoutCount": 3.5,
+     "mainThreadBusy": 1.018
+    },
+    "started": "playing"
+   },
+   "idle": {
+    "frames": 92,
+    "secs": 5.133,
+    "fps": 17.922,
+    "interval": {
+     "median": 49.9,
+     "p99": 216.6,
+     "worst": 250
+    },
+    "scripts": {
+     "avg": 7.568,
+     "median": 2.7,
+     "p99": 45.6
+    },
+    "stylePaint": {
+     "avg": 31.315,
+     "median": 17.8,
+     "p99": 167.9
+    },
+    "eventDrawing": 0.175,
+    "pageWork": 39.058,
+    "unseen": 16.374,
+    "pageWorkPerSec": 700.018,
+    "areas": {
+     "arrangement": 0.132,
+     "playhead and clock": 0.009,
+     "meters and scopes": 0.397,
+     "glass": 3.151,
+     "devices panel": 0.158,
+     "mixer": 1.842,
+     "overview": 0.008,
+     "piano roll": 0.001,
+     "other": 2.047
+    },
+    "areasPerSec": {
+     "arrangement": 2.357,
+     "playhead and clock": 0.156,
+     "meters and scopes": 7.11,
+     "glass": 56.474,
+     "devices panel": 2.825,
+     "mixer": 33.02,
+     "overview": 0.136,
+     "piano roll": 0.019,
+     "other": 36.682
+    },
+    "other": {
+     "lfMvTick": 1.389,
+     "paTick": 0.377,
+     "smTick (own animation frame)": 0.247,
+     "hxTick": 0.127,
+     "frame loop (rest)": 0.105,
+     "s1MixTick": 0.073,
+     "s1Loop (own animation frame)": 0.046,
+     "cs2Tick": 0.025,
+     "fpsTrack": 0.011,
+     "g (own animation frame)": 0.007,
+     "lfTk (own animation frame)": 0.005,
+     "loop (own animation frame)": 0.004,
+     "dsT1Tick": 0.003,
+     "w9PanTick": 0.003
+    },
+    "longFrames": 75,
+    "elements": 10251,
+    "canvases": 197,
+    "canvasesShown": 82,
+    "canvasMP": 29.326,
+    "canvasShownMP": 25.161,
+    "webEngine": {
+     "state": "running",
+     "loadAvg": 0.361,
+     "loadPeak": 0.603,
+     "processors": 5,
+     "processorsPct": 35.68
+    },
+    "heapMB": 98,
+    "playing": false,
+    "brain": false,
+    "chromium": {
+     "script": 5.822,
+     "style": 8.266,
+     "layout": 0.325,
+     "task": 48.553,
+     "styleCount": 1.74,
+     "layoutCount": 0.73,
+     "mainThreadBusy": 0.87
+    }
+   }
+  }
+ }
+}
