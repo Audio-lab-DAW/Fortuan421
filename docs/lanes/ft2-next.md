@@ -27,11 +27,11 @@ Never: F35, F40, F36, Push or controllers, extensions. Never fire a scheduled ta
 - F25c (v0.673): `FTF25C`, `ftF25c*` after X11b's `Object.assign(FT_HOOKS.routing,` line; wraps ftr2Build/Step/Paint; punch needle (.ftp25), Loop the loudest 8 bars
   (MAP.d.ms, ref cue); command ref.loopLoud; FT_HOOKS.reference.punch/loopLoudest. Test taskFT_F25c.py.
 - F3b (v0.682): `FTF3B`, `ftF3b*` after F25c's `Object.assign(FT_HOOKS.reference,` line; FT_SHAPES gets {k:'s',c:'s'}; wraps ftcApply (c==='s') and fts4Draw (shape 's'); middle point, c .5 / -.5. Test taskFT_F3b.py.
-- F32c (v0.688): `FTF32C`, `ftF32c*` after F3b's `Object.assign(FT_HOOKS.curveShapes,` line; wraps importFiles (.dawproject opens new, other files first), document drop listener; FT_HOOKS.dawproject.drop/isFile. Test taskFT_F32c.py.
-  F32d (v0.692): `FTF32D`, `ftF32dPath` after F32c's hook line; wraps pfOpenPath, openProjectBlob; desktop main.js/pf-files.js/package.json (Mac Alternate, no Windows assoc). Test taskFT_F32d.py.
+- F32c (v0.688): `FTF32C`, `ftF32c*` after F3b's `Object.assign(FT_HOOKS.curveShapes,` line; wraps importFiles (.dawproject opens new, other files first), document drop listener; FT_HOOKS.dawproject.drop/isFile. Test taskFT_F32c.py. F32d (v0.692): `FTF32D`, `ftF32dPath` after F32c's hook line; wraps pfOpenPath, openProjectBlob; desktop main.js/pf-files.js/package.json (Mac Alternate, no Windows assoc). Test taskFT_F32d.py.
 - F23n (v0.695): `FTF23N`, `ftF23n*` after F32d's `Object.assign(FT_HOOKS.dawproject,{openPath:` line; wraps niSmpInst (slices -> 128 npz zones, drum 'smp' pads get f). Test taskFT_F23n.py; engine check ftF23n_engine_check.py (albus).
 - F32e (v0.700): `FTF32E`, `ftF32e*` after F23n's `FT_HOOKS.slicer.nb=` line; hook lines in ftF32Build (o.song/o.ext) and ftF32Import (FT32B.ext); fortuan/vca.json. Test taskFT_F32e.py.
 - F32f (v0.706): `FTF32F`, `ftF32f*` after F32e's `Object.assign(FT_HOOKS.dawproject,{report:...vca:` line; FT32.pts hook in ftF32Build's points, hold read in ftF32Import, PM in FT32B.ext; fortuan/curves.json. Test taskFT_F32f.py.
+- F32g (v0.714): `FTF32G`, `ftF32g*` after F32f's `Object.assign(FT_HOOKS.dawproject,{report:...curves:` line; FT32.sends/sendId hooks in chan, send PM in ftF32Import's sendQ; fortuan/lanes.json (i:, c:). Test taskFT_F32g.py.
 ## Next
 - Lane I's list is used up (all cards built or forbidden); F3 S-curve done. Next: ask the scheduling chat for cards (log it once); meanwhile only small follow-ups. Never F35, F40, F36, Push, extensions. Dropped and Finder-opened .dawproject done (F32c, F32d).
 ## Rules (with lane I's in ft-next.md)

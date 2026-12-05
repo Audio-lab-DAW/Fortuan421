@@ -11899,3 +11899,14 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   1. Play Fractals with mixer and devices open, Settings > Performance > Record: 'devices panel', 'meters and scopes' and 'style, layout and paint' should be clearly lower than in your report of 14:44 (1.89, 1.23 and 7.0 ms).
   2. Export a song: while the export pill shows at the top, the status line under the tabs is hidden; it comes back when the pill goes.
 - Summary line: task PX 2a v0.713: a body:has() rule restyled 1400 elements 14 times a second; style 273 -> 52 ms a second, scripts 30.2 -> 10.8 ms a frame playing at 4k (cloud); taskPX_2a 9/9.
+
+## 5 December 2026, v0.714: task FT-F32g (lane I2): send and instrument knob automation in DAWproject export and import
+- Built: DAWproject export no longer drops send automation and instrument knob automation. A send lane (FX throws, F21) now points at the Send's own level in the file, so Bitwig, Studio One and Cubase play the send moving; a send that is only automated (knob at 0) is written too. Opening a DAWproject from any app reads send lanes back. Instrument knob lanes (Venom's knobs and the instrument controls) have no place in another app's file, so they go into fortuan/lanes.json and Fortuan puts them back exactly. Macro lanes are still left out, and the report now says exactly that. The open song is never changed.
+- Code: block '(task FT-F32g, lane I2)' after F32f's hook line, `FTF32G`, `ftF32g*`; marked hook lines in ftF32Build's chan (FT32.sends, FT32.sendId) and ftF32Import (the send's Volume id mapped once its return is known); FT_HOOKS.dawproject.lanes. Script tools/feature-lab/ft2/ftF32g.py; test tools/ui-tests/taskFT_F32g.py 18/18 (XSD validates); taskFT_F32a 34/34, taskFT_F32b 31/31, taskFT_F32e 17/17, taskFT_F32f 17/17; lint clean, smoke none+keyboard clean.
+- Test:
+  1. Add a return, right-click a track's Throw and draw a send lane; on a Venom track draw a knob lane.
+  2. Mod+K, "Export as DAWproject": the dialog says the send lane came across and the knob lane is kept for Fortuan 4:2:1 only.
+  3. Open the file in Bitwig or Studio One: the send level moves as drawn.
+  4. Mod+K, "Open a DAWproject" on that file: the new tab has the send lane and the Venom knob lane as drawn.
+- NB needs: nothing (song data only).
+- Summary: task FT-F32g (lane I2) released v0.714 (send automation goes across to other apps, instrument knob lanes round-trip in Fortuan; only macro lanes still left out); lane I's list used up, still waiting on the scheduling chat for new cards.
