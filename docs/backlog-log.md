@@ -11701,3 +11701,13 @@ Summary line: v0.689 UP mixer released (master button row styled from the start,
   3. Open the Reference panel, pick Side, then Sub only, then Small speaker: each sounds as named; Stereo brings the mix back.
   4. Export the song with Mono on: the file is still stereo and untouched.
 - Summary line: task NP 15b v0.697: Mono, Swap, Dim, balance and the Reference panel's listening modes work in 421Brain (alengine 0.62, new 'listen' command); np_listen_check 14/14, taskNP_15b 14/14, ci_local 28/28 + app 3/3, lint and smoke clean; NB: please request a build.
+
+## 5 December 2026, v0.698: task XT-EX8, Assistant tools for themes, devices and scripts (extensions, Part 3 of task FX)
+- Built: the Assistant gets three tools, `make_theme`, `make_device` (device file or script) and `edit_device` (change one place of the draft, or read it). They only fill the Workshop's Make tab, after the same checkers as a file from disk say it reads; they never add, apply or run anything, the user presses the button there. Text that does not read is not written (the problems go back to the Assistant), and the box keeps the previous draft under `UI.xtMk.<kind>Prev`. Offline, the built-in rules make a theme from a colour word ("make a purple theme"). The system text tells the Assistant to say the user presses the button. No sandbox rule changed.
+- Code: block "ASSISTANT TOOLS FOR THEMES, DEVICES AND SCRIPTS" before `aiGetSample` (`XTAI`, `xtAi*`, entries pushed to `AITOOLS`/`AIT`, `aiLocal` wrapped); script `tools/edits/taskXT_EX8.py` + block; test `taskXT_EX8.py` 27/27 (`# for: task XT-EX8`); EX6, EX7, DL2 tests pass; lint clean. Electron smoke hangs in this container (as before).
+### Test: task XT-EX8
+1. Open the Assistant and type "make a purple theme": the Workshop opens on Make with a "Purple look" text and "It reads".
+2. Press Add to My themes: it appears in My themes (not before).
+3. With the full Assistant connected, ask "write a script device that soft clips" : the Script text comes up in Make; press Test run.
+4. Ask it to "make the drive default 9 dB": the box changes in that one place.
+- Summary: task XT-EX8 released v0.698 (Assistant tools make_theme, make_device, edit_device fill the Make tab only, nothing added without a click; offline colour-word themes); next EX9 (import card), EX10, then DL9 to DL15.

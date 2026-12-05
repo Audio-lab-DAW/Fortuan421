@@ -21,6 +21,8 @@ Status: resumes after the starred feature cards (F20, F25, F31) are released (2 
 
 - EX4 user device frame, My devices (v0.687): `XTU`, `xtu*`, `XT_HOOKS.userDevices`, commands device.import, device.new, type `xu_<id>`, `fx.xd` holds the file; test taskXT_EX4.py. Next: EX6 to EX10 are script-related (streamline L1, next week); DL9, DL10.
 
+- EX8 Assistant tools (v0.698): `XTAI`, `xtAi*`, tools make_theme/make_device/edit_device fill the Make box only (nothing added by the Assistant); offline colour-word theme via `xtAiRule`; test taskXT_EX8.py. Next: EX9 (import card), EX10, DL9 to DL15.
+
 ## Next (next week, in this order; plan: docs/extensions-plan.md 9.7 and 8)
 - EX4, EX6 to EX10 (user device frame and My devices, the safety-stage worklet BEFORE any user device makes sound, script devices)
 - DL9 files (settings.json, project layer), DL10 other Workshop tabs, DL11 CSS, DL13 to DL15, Assistant tools, import card, script instruments
