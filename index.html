@@ -8210,7 +8210,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.704',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.705',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -48578,6 +48578,17 @@ function npLsSync(){const A=npLsApi();if(!A)return false;
 {const _f=ftrMode;ftrMode=function(){const r=_f.apply(this,arguments);try{npLsSync()}catch(e){console.warn('Fortuan 4:2:1 listening stage (421Brain)',e)}return r}}
 setInterval(()=>{try{npLsSync()}catch(e){}},500);
 /* end of task NP 15b */
+/* v0.705 (task NP 18, lane V): the safety limiter's ceiling in 421Brain. In the web engine every sound passes the safety limiter
+   (Settings > Audio, 'Safety limiter on the master' and 'Headphone safety ceiling', UI.limiter and UI.ceil: limSet's soft curve)
+   before it reaches the output. With 421Brain playing, the mix never passes it: only the engine's hard stop at full scale was left.
+   Now the ceiling goes to the engine with the listening settings ('listen' gains "ceil": dB, alengine 0.65, np_listen.h): a soft
+   curve, the sound below 82 % of the ceiling untouched sample for sample, peaks bent smoothly up to the ceiling and never past it.
+   The limiter switched off or bit-perfect output: no "ceil" (the engine's stage off). Live sound only; exports are never touched
+   (as in the web engine). An older engine ignores the field. The web engine is unchanged. Names npCl..., NPCL. */
+const NPCL={lo:-24,hi:0};
+function npClWant(){if(typeof UI==='undefined'||!UI||UI.bitPerfect||UI.limiter===false)return null;const c=Number(UI.ceil??-1);return isFinite(c)?Math.max(NPCL.lo,Math.min(NPCL.hi,c)):-1}
+{const _w=npLsWant;npLsWant=function(){const r=_w.apply(this,arguments);try{const c=npClWant();if(c!=null&&r)r.ceil=c}catch(e){console.warn('Fortuan 4:2:1 safety ceiling (421Brain)',e)}return r}}
+/* end of task NP 18 */
 function ftF33NbPlan(t){const fl=(t.fx||[]).filter(f=>f&&f.on!==false&&f.type),tid=String(t.id);let node=tid,st=0;const at=[];
   fl.forEach((f,i)=>{if(f.type===FTR33.TYPE){at.push(null);node=tid+'~rk'+i;st=i+1}else at.push({n:node,i:i-st})});return{fin:node,at,any:node!==tid}}
 {const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const P=new Map();for(const t of S.tracks)if((t.fx||[]).some(f=>f&&f.type===FTR33.TYPE&&f.on!==false))P.set(String(t.id),ftF33NbPlan(t));if(!P.size)return L;

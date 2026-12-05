@@ -16,7 +16,7 @@ with sync_playwright() as sync:
     J = lambda c: json.loads(R("JSON.stringify(" + c + ")"))
     pg.evaluate('r => AudioLab.build(r)', {'tracks': [{'name': 'Lead', 'preset': 'acid', 'clips': []}]})
     pg.wait_for_timeout(600)
-    R("UI.monoChk=false;UI.swapChk=false;UI.bal=0;UI.dcBlock=false;UI.bitPerfect=false;MONDIM=false")
+    R("UI.monoChk=false;UI.swapChk=false;UI.bal=0;UI.dcBlock=false;UI.bitPerfect=false;UI.limiter=false;MONDIM=false")
     R(STUB)
     R("ensureCtx()")
     ok(R("typeof npLsSync==='function'&&typeof NPLS==='object'"), 'the block is in the page')

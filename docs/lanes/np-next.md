@@ -29,10 +29,10 @@ postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros
 - Run 9 (5 Dec): item 13 Sing Synth (native: instrument.h, vx_synth.cpp tracker, bus_graph.h inst input, engine 'caps'; np13.py +
   np13_block.js wrap nbMonMode, vxnSend, vxsListen, vxsStop; np_vxin_check 10/10, inst_check, taskNP_13 16/16). Needs a build.
   Next: Mouth Kit in 421Brain (port vxk detector/classifier to vx_kit.cpp, same hook) or 11 (MIDI clock, ask lane J); 12 after NB.
-- Run 9b: duplicate dropped. 13c (idea): no page mic for the Sing Synth. Run 10: item 15 (np15.py). Run 11: item 16 (np16.py).
-- Run 12 (5 Dec): item 13b (np13b.py + np13b_block.js; np_vxk_check 17/17, taskNP_13b 19/19; null device AL_NULL_INPUT_HITS).
-- Run 13 (5 Dec): item 15b (np15b.py + np15b_block.js; np_listen_check 14/14, taskNP_15b 14/14). Next: 11 (MIDI clock, ask lane J);
-  12 after NB; output ceiling limiter (UI.ceil, web limSet) on the engine output is not ported either (check first).
+- Run 9b: dup dropped. Run 10: 15 (np15.py). Run 11: 16 (np16.py). Run 12: 13b (np13b.py; np_vxk_check, AL_NULL_INPUT_HITS).
+- Run 13 (5 Dec): item 15b (np15b.py + np15b_block.js; np_listen_check 14/14, taskNP_15b 14/14).
+- Run 14 (5 Dec): item 18 safety ceiling (np18.py; 'listen' "ceil", alengine 0.65; np_ceil_check 16/16, taskNP_18 10/10). 12 done by NB
+  (0.63). App check Record fails 2/3 since 0.696/0.697 (NB 0a). Next: 11 (MIDI clock, ask lane J); 16's frame read-out.
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).

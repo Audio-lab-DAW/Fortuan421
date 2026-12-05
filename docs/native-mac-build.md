@@ -111,6 +111,11 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - NB scopes (5 Dec, alengine 0.63, task UF3's 'NB needs'): the meter line gains "ts":[[node index, scale, base64 of 256 interleaved
   L R signed bytes]] about 20 times a second for each sounding node (after fader and pan); {"cmd":"meters","scopes":false} leaves
   them out. Page: nbMIn keeps them (NBM.ts), nbMTD hands them to the track's analysers while fresh (160 ms). Check: nb_meters_check.py.
+- NP 18 (5 Dec, alengine 0.65): the safety limiter's ceiling in 421Brain. No message changed. NEW: 'listen' takes "ceil": dB -24..0
+  (left out or null = off; else refused): the web's safety limiter (Settings > Audio, UI.limiter and UI.ceil) as a soft curve on what
+  the project plays, before the listening stage: unity below 82 % of the ceiling (same float), tanh up to the ceiling above it (no
+  6 dB table gain as the web's limSet); a change glides (5 ms). 'caps' answers "listenCeil":true. Page block 'task NP 18' (npCl*,
+  wraps npLsWant). Check: tools/native-lab/np_ceil_check.py (in ci_local.sh).
 - NP 15b (5 Dec, alengine 0.62): the listening stage in 421Brain. No message changed. NEW: command {"cmd":"listen","mode":"stereo|
   mono|side|sub|small","mono":b,"swap":b,"bal":-100..100,"dim":b,"dc":b} (engine/mix/np_listen.h): the master strip's Mono, Swap, Dim,
   the balance and DC blocker (the web's MON) and the Reference panel's modes, on the device's thread after the master's meter samples;

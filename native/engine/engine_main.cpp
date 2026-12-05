@@ -87,6 +87,9 @@
 // alengine 0.31 (task NB run 34): the Pro EQ on lane L's SND-4 matched filters and true Butterworth cuts (dev_eq.h, written fresh).
 // alengine 0.29 (task NB, Next 2): the playback thread joins the device's audio workgroup while it plays (macOS: real-time policy
 // and os_workgroup of kAudioDevicePropertyIOThreadOSWorkgroup); status twoBuf.workgroup {joined,device,realtime,joins,leaves,rejoins,fails,why}.
+// alengine 0.65 (task NP 18, the safety ceiling in 421Brain): 'listen' takes "ceil": dB -24..0 (absent or null = off): the
+//   web engine's safety limiter (Settings > Audio) as a soft curve on what the project plays, before the listening stage, unity
+//   below 82 % of the ceiling (mix/np_listen.h). 'caps' also answers "listenCeil":true. No message changed.
 // alengine 0.64 (task NB slice pads, 5 Dec): the Drum kit's 'smp' pads (FT-F23's Slice > To pads) play their own file pads[i].f; no message changed.
 // alengine 0.63 (task NB scopes, task UF3's 'NB needs'): the meter line also carries "ts":[[node index, scale, base64 of 256
 //   interleaved L R signed bytes], ...] about 20 times a second, for each sounding node: its last 256 frames after the fader and
@@ -2165,7 +2168,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.64\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.65\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2300,13 +2303,15 @@ static int run() {
         }   // task NB, automation in the engine
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true}");
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true}");
         else if (c == "listen") {   // task NP 15b (alengine 0.62): the listening stage on what the project plays
-            const int md = al::np::listenMode(m.has("mode") ? m.str("mode") : std::string("stereo")); const double bal = m.num("bal", 0);
+            const int md = al::np::listenMode(m.has("mode") ? m.str("mode") : std::string("stereo")); const double bal = m.num("bal", 0); double npCe = NAN;
             if (md < 0) say(re + "\"ok\":false,\"error\":\"mode is stereo, mono, side, sub or small\"}");
             else if (!std::isfinite(bal) || bal < -100 || bal > 100) say(re + "\"ok\":false,\"error\":\"bal is -100 to 100\"}");
+            else if (!al::np::ceilParse(m.has("ceil"), m.str("ceil"), npCe)) say(re + "\"ok\":false,\"error\":\"ceil is -24 to 0 dB (null or left out: off)\"}");   // task NP 18
             else { NPL.want.store(al::np::listenPack(md, m.flag("mono"), m.flag("swap"), m.flag("dim"), m.flag("dc"), (int)std::lround(bal)));
-                   NPL.changes++; say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + "}"); } }
+                   NPL.ceilWant.store(std::isfinite(npCe) ? (int)std::lround(npCe * 100) : al::np::kCeilOff);   // task NP 18 (alengine 0.65): the safety ceiling
+                   NPL.changes++; say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + (std::isfinite(npCe) ? jnum(npCe) : std::string("null")) + "}"); } }
         else if (c == "vxk") {   // task NP 13b (alengine 0.61): a Mouth Kit track's gate, window, teaching and examples
             al::JValue v; std::string e; const bool ok = al::parseJson(m.str("cfg"), v, e) && v.t == al::JValue::Object && al::inst::vxkSetCfg(m.str("track"), v, e);
             say(re + (ok ? std::string("\"ok\":true}") : "\"ok\":false,\"error\":" + jstr(e.empty() ? "cfg is not an object" : e) + "}")); }   // task NP 13 (alengine 0.57): what this engine can do

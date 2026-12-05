@@ -9,10 +9,18 @@
 // "dim":b,"dc":b}. Stereo with nothing else on returns at once and touches no sample (bit for bit as before).
 // A change dips the sound out and back in over 5 ms each way (no click; filters start fresh at the bottom of the dip).
 // Written fresh (streamline N5/N6): RBJ biquads in double, the web's corner frequencies.
+//
+// task NP 18 (alengine 0.65): the safety limiter's ceiling (Settings > Audio: UI.limiter, UI.ceil; the web's limSet curve) runs
+// first, as in the web engine (limiter, then MON): "ceil":dB in -24..0 with 'listen'; absent or null = off. A soft curve per
+// sample: |x| up to k = 0.82 * ceiling passes untouched (the very same float), above it k + (c - k) * tanh((|x| - k) / (c - k)),
+// so a peak bends smoothly towards the ceiling and never passes it. Unlike the web's table (which spans twice the input range and
+// so also plays 6 dB louder), unity below the knee: the engine's level is not changed. A new ceiling, on or off, glides there
+// (5 ms time constant; off = a ceiling of +12 dB that nothing reaches, then the stage stops), so a change never clicks.
 #pragma once
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 namespace al {
@@ -49,8 +57,26 @@ inline uint32_t listenPack(int mode, bool mono, bool swap, bool dim, bool dc, in
 }
 constexpr uint32_t kListenPlain = 100u << 8;   // stereo, nothing on, balance centre
 
+// task NP 18: "ceil" of 'listen' as text (minijson keeps numbers as text): absent, null or false = off (NaN); else -24..0 dB
+inline bool ceilParse(bool has, const std::string& t, double& out) {
+    out = NAN; if (!has || t == "null" || t == "false") return true;
+    char* e = nullptr; const double v = std::strtod(t.c_str(), &e);
+    if (e == t.c_str() || *e || !(v >= -24 && v <= 0)) return false;
+    out = v; return true;
+}
+constexpr int kCeilOff = 1;   // ceilWant: 1 = off, else the ceiling in hundredths of a dB (-2400..0)
+
 struct Listen {
     std::atomic<uint32_t> want{kListenPlain};
+    std::atomic<int> ceilWant{kCeilOff};
+    static constexpr double kOffLvl = 4;               // "off" while gliding: +12 dB, far above anything that reaches the output
+    int ceilCur = kCeilOff; bool lim = false;           // the device's thread only; lim: shaping (on, or gliding to off)
+    double cc = kOffLvl, ccT = kOffLvl, ck = .82 * kOffLvl, rc = 0;   // the ceiling, its target and the knee, as linear levels
+    inline void glide() { if (cc != ccT) { cc += (ccT - cc) * rc; if (std::fabs(cc - ccT) < 1e-7) cc = ccT; ck = .82 * cc; } }
+    inline double shape(double x) const {
+        const double a = std::fabs(x); if (a <= ck) return x;
+        const double y = ck + (cc - ck) * std::tanh((a - ck) / (cc - ck)); return x < 0 ? -y : y;
+    }
     std::atomic<uint64_t> changes{0};
     uint32_t cur = kListenPlain, next = kListenPlain;   // the device's thread only
     double env = 1; int phase = 0;                      // 0 steady, 1 dipping out, 2 coming back
@@ -70,13 +96,27 @@ struct Listen {
     void process(float* L, float* R, int n, double rate) {
         const uint32_t w = want.load(std::memory_order_relaxed);
         if (w != next) { next = w; if (phase == 0 && w != cur) phase = 1; else if (phase == 2) phase = 1; }
-        if (phase == 0 && cur == kListenPlain) return;   // nothing on: not one sample touched
+        const int cw = ceilWant.load(std::memory_order_relaxed);
+        if (cw != ceilCur) { ceilCur = cw; ccT = cw == kCeilOff ? kOffLvl : std::pow(10.0, cw / 2000.0); lim = true; }
+        rc = 1 - std::exp(-1 / (0.005 * rate));
+        if (phase == 0 && cur == kListenPlain) {   // nothing on: not one sample touched (with the ceiling: only the peaks above its knee)
+            if (lim) {
+                for (int i = 0; i < n; i++) {
+                    glide();
+                    if (std::fabs(L[i]) > ck) L[i] = (float)shape(L[i]);
+                    if (std::fabs(R[i]) > ck) R[i] = (float)shape(R[i]);
+                }
+                if (ceilCur == kCeilOff && cc == ccT) lim = false;
+            }
+            return;
+        }
         if (rate != sr) setup(rate);
         const double step = 1.0 / (0.005 * rate);
         for (int i = 0; i < n; i++) {
             if (phase == 1) { env -= step; if (env <= 0) { env = 0; cur = next; resetAll(); phase = 2; } }
             else if (phase == 2) { if (next != cur) phase = 1; else { env += step; if (env >= 1) { env = 1; phase = 0; } } }
             double l = L[i], r = R[i];
+            if (lim) { glide(); l = shape(l); r = shape(r); }   // task NP 18: the safety ceiling first, as the web engine's limiter before MON
             const uint32_t c = cur; const int mode = (int)(c & 7);
             if (c & 64) { l = dcL.run(l); r = dcR.run(r); }
             const double bal = ((int)((c >> 8) & 255) - 100) / 100.0, gl = std::fmin(1.0, 1 - bal), gr = std::fmin(1.0, 1 + bal);
@@ -91,6 +131,7 @@ struct Listen {
             if (phase) { l *= env; r *= env; }
             L[i] = (float)(l > 1 ? 1 : l < -1 ? -1 : l); R[i] = (float)(r > 1 ? 1 : r < -1 ? -1 : r);   // the small speaker's +4 dB may pass full scale
         }
+        if (lim && ceilCur == kCeilOff && cc == ccT) lim = false;
     }
 };
 
