@@ -8,7 +8,7 @@
   const q = (a, p) => { if (!a.length) return 0; const s = Float64Array.from(a).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1))))]; };
   const r3 = (v) => Math.round(v * 1000) / 1000;
   const PX = {};
-  /* o: {zoom: 1.5, full: true (performance mode off, the full look), mixer: true, devices: true} */
+  /* o: {zoom: 1.5, full: true (performance mode off, the full look), mixer: true, devices: true, settings: false (true or a tab name opens the Settings window)} */
   PX.setup = async function (o) {
     const w = (ms) => new Promise((r) => setTimeout(r, ms));
     const n = $id('liteNote'); if (n) n.remove();
@@ -18,6 +18,7 @@
     try { if (o.zoom) { UI.scale = Math.round(o.zoom * 100); applyScale(); } } catch (e) {}
     await w(300);
     try { const mw = $id('mixWin'); if (o.mixer && (!mw || mw.hidden)) openMixer(); if (!o.mixer && mw && !mw.hidden) mw.hidden = true; } catch (e) {}
+    try { if (o.settings && $id('set') && $id('set').hidden) openSettings(typeof o.settings === 'string' ? o.settings : undefined); } catch (e) {}
     try { const b = $id('fxHide'); if (b && (b.getAttribute('aria-expanded') === 'true') !== !!o.devices) b.click(); } catch (e) {}
     /* a track with devices in the panel: the one with the most */
     try { const t = S.tracks.filter((t) => t.kind !== 'group').sort((a, b) => (b.fx || []).length - (a.fx || []).length)[0]; if (t && o.devices && typeof selTrack === 'function') selTrack(t.id); } catch (e) {}
@@ -32,7 +33,7 @@
     let notes = 0, clips = 0; try { for (const t of S.tracks) for (const k of t.clips || []) { clips++; if (k.notes) notes += k.notes.length; } } catch (e) {}
     const mw = $id('mixWin'), fb = $id('fxHide');
     return { version: typeof VERSION !== 'undefined' ? VERSION : '?', ua: navigator.userAgent, win: [innerWidth, innerHeight], dpr: devicePixelRatio, zoom: typeof ZOOM !== 'undefined' ? ZOOM : 1,
-      drawnMP: r3(innerWidth * innerHeight * devicePixelRatio * devicePixelRatio / 1e6), tracks: S.tracks.length, clips, notes, mixer: !!(mw && !mw.hidden), devices: !!(fb && fb.getAttribute('aria-expanded') === 'true'),
+      drawnMP: r3(innerWidth * innerHeight * devicePixelRatio * devicePixelRatio / 1e6), tracks: S.tracks.length, clips, notes, mixer: !!(mw && !mw.hidden), settingsOpen: !!($id('set') && !$id('set').hidden), devices: !!(fb && fb.getAttribute('aria-expanded') === 'true'),
       barsAcross: (typeof arrW !== 'undefined' && V.ppb) ? r3(arrW / V.ppb / 4) : 0, follow: UI.follow ? (UI.followMode || 'on') : 'off', devicesShown: (typeof fxin !== 'undefined' && fxin) ? fxin.querySelectorAll(':scope>.dev').length : 0, settings, gpu: gl, brain: !!(typeof NBE !== 'undefined' && NBE.on), hz: (typeof FPS !== 'undefined' && (FPS.real || FPS.hz)) || 0, cores: navigator.hardwareConcurrency };
   };
   /* a fixed piece of work (script and 2D canvas) to compare machines: ms, lower is faster */

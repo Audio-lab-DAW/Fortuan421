@@ -43,7 +43,7 @@ def measure(pw, idx, size, a):
         pg.route('https://app.test/**', alsong(lambda r: r.fulfill(body=src, content_type='text/html')))
         pg.goto('https://app.test/'); pg.wait_for_function('()=>window.AudioLab&&window.AudioLab.version', timeout=180000); pg.wait_for_timeout(7000)
         pg.evaluate('c=>{AudioLab.run(c)}', open(os.path.join(HERE, 'px_measure.js'), encoding='utf-8').read())   # eval in the app's own scope
-        st = pg.evaluate('o=>__PX.setup(o)', dict(zoom=s['zoom'], full=not a.auto_mode, mixer=not a.no_mixer, devices=not a.no_devices, bars=a.bars, beat=a.beat, glass=a.glass))
+        st = pg.evaluate('o=>__PX.setup(o)', dict(zoom=s['zoom'], full=not a.auto_mode, mixer=not a.no_mixer, devices=not a.no_devices, settings=a.settings, bars=a.bars, beat=a.beat, glass=a.glass))
         st['bench'] = pg.evaluate('__PX.bench()'); st['size'] = size; st['label'] = s['label']
         cdp = None
         try: cdp = cx.new_cdp_session(pg); cdp.send('Performance.enable')
@@ -130,6 +130,7 @@ def main():
     ap.add_argument('--bars', type=float, default=16, help='bars across the arrangement (the view then follows the playhead); 0 = as the song opens (whole song, only the playhead moves)')
     ap.add_argument('--glass', choices=['glass', 'light', 'solid'], help='pin the glass level (default: as the app starts). In the cloud the software blur starves the frame: solid shows the script areas more steadily')
     ap.add_argument('--no-mixer', action='store_true'); ap.add_argument('--no-devices', action='store_true')
+    ap.add_argument('--settings', action='store_true', help='also open the Settings window (the user\'s 21:47 report: mixer + Settings + devices open while playing)')
     ap.add_argument('--check', action='store_true'); ap.add_argument('--strict', action='store_true'); ap.add_argument('--save-baseline', action='store_true')
     ap.add_argument('--check-json', metavar='FILE', help='check a JSON written earlier (also frame_budget_electron.js) against the budget, measure nothing')
     ap.add_argument('--ab', nargs=2, metavar=('OLD', 'NEW'), help='before/after: two index.html files, interleaved'); ap.add_argument('--rounds', type=int, default=2)

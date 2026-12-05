@@ -12322,3 +12322,13 @@ Summary line: builds 4 and 5 stopped on one Mac-only engine check (reverb duck -
 2. Same with a Gate (green open shading) and OTT/Multiband (the band bars move).
 3. Performance screen while playing with those displays open: the web engine load stays near 0 % (before: it ran while a display was shown).
 - Summary line: task PW 3 v0.744: Compressor/Limiter/Gate/OTT/Multiband displays from 421Thalamus ("dr" in the meter line, alengine 0.70), the web engine rests with them shown (live processors 10 -> 0); build requested.
+
+## 5 December 2026, v0.745: task PX 2d: no page layout a frame while Settings is open
+- Found with the harness's new `--settings` (the user's 21:47 report: mixer + Settings + devices open, 41 fps): the Settings window's frame loop calls AB2.tick (the About card's drawing) every frame. Since task FB the card shows the Fortuan mark and hides AB2's canvas (display:none), so AB2 measured a 0 px canvas every frame, never cleared its dirty flag, drew nothing, and forced a whole-page layout each frame (style_trace: 'FORCED layout measure < tick < setLoop', 24 ms a second).
+- Now: while the card shows the mark (fbmOn), AB2.tick returns at once (a class check). Same pixels (the hidden canvas was never drawn). Switch UI.pxSetCard=false. Block '(task PX 2d)', tools/perf/px/px2d_edit.py.
+- Numbers (cloud, 4k zoom 1.5, glass solid, mixer + Settings + devices open, A/B 2 rounds, medians): playing scripts 15.6 -> 12.1 ms a frame ('other' 7.6 -> 5.3), page work 77.4 -> 72.3 ms a frame; idle 'other' 2.7 -> 2.1. Trace: style 80 -> 57, layout 29 -> 25 ms a second.
+- Checks: lint clean, no new duplicate names (bpmAt, hsh known); headless smoke (mixer + Settings + devices open, playing 6 s): no new page errors. No Electron binary here, so no Electron smoke.
+### Test on your Mac: task PX 2d
+1. Open Fractals, the mixer, Settings and the devices panel, and play: record a performance report (15 s) and paste it into the scheduling chat; compare 'other' and 'Style, layout and paint' with the 21:47 report (6.13 and 9.24 ms).
+2. The Settings card still shows the Fortuan mark as before.
+- Summary line: task PX 2d v0.745: with Settings open the About card no longer forces a page layout every frame (it measured its hidden canvas): scripts 15.6 -> 12.1 ms a frame with mixer + Settings open (cloud, 4k); harness gets --settings.

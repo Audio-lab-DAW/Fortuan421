@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.744',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.745',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -51995,6 +51995,11 @@ PXF.dt=-1;PXF.dv=false;PXF.gs=0;
 {const st=document.createElement('style');st.textContent='body.pxcab #mixWin svg.cabs{will-change:transform}';document.head.appendChild(st)}
 function pxCabSync(){const on=!(typeof UI!=='undefined'&&UI.pxCab===false),b=document.body;if(b.classList.contains('pxcab')!==on)b.classList.toggle('pxcab',on)}
 try{pxCabSync()}catch(e){console.error("task PX 2b",e)}
+/* ===== (task PX 2d) no page layout a frame while Settings is open (see tools/perf/px/px2d_edit.py): the About card shows the Fortuan
+   mark (fbmOn hides AB2's canvas), so AB2.tick, which measured that 0 px canvas every frame and drew nothing, now returns at once. ===== */
+const pxSetCard={skips:0};
+{const _t=AB2.tick;AB2.tick=function(now){if(!(typeof UI!=='undefined'&&UI.pxSetCard===false)){const el=document.querySelector('#setNav .navAtom');
+    if(el&&el.classList.contains('fbmOn')){pxSetCard.skips++;return}}return _t.apply(this,arguments)}}
 /* ===== (task PX 2c) the frame scheduler, step 3: the frame's read phase (see tools/perf/px/px2c_edit.py). A stale ltOP entry (other than a
    canvas) keeps its value for the rest of the frame and is read again first thing in the next full frame, before anything writes, so
    the devices panel's glass no longer forces a page layout 4 times a second. PX_HOOKS.read: reads other areas want there. ===== */

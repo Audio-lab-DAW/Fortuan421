@@ -50,3 +50,4 @@ v0.741: the native engine is now called 421Thalamus everywhere you can read it (
 v0.742: with 421Thalamus playing, the displays of your own devices and scripts move again and show the safety stage, cost and voices (task NP 21).
 v0.743: the Settings search, reset and the Workshop now know the metronome, project file, clock and snap options (task QA 18).
 v0.744: with 421Thalamus playing, the Compressor, Limiter, Gate, OTT and Multiband displays move from the engine and the web engine stays asleep (task PW 3; needs the next native build).
+v0.745: with Settings open, the page no longer measures the hidden About-card picture every frame: smoother while playing (task PX 2d).

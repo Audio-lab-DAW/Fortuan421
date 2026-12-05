@@ -61,6 +61,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - **What the compositor carries: `python3 tools/perf/layer_census.py [--idle]`**: layers by reason and element, pixels.
 - **Who asks for frames: `python3 tools/perf/raf_census.py [--play] [--cpu 40]`**: every animation-frame loop and timer by name
   (calls a frame, ms a frame) and a CPU profile by function. Six loops run every frame today, idle too.
+- `--settings` (frame_budget.py, style_trace.py) also opens the Settings window: the user's 21:47 report (mixer + Settings open: 41 fps).
 - `--check` prints 'PERF WARN' lines (budget.json, and more than 15 % over tools/perf/baseline.json, scaled by 'bench');
   exit 0 always. `.github/workflows/perf-budget.yml` runs it twice a day and by hand; it never blocks the gate.
 - `node tools/perf/frame_budget_electron.js [--engine build/alengine]`: the same in the real shell, with 421Brain (PW).
@@ -77,6 +78,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 | 5 Dec 15:50 UTC | 0.713 | cloud harness, 4k, glass solid, A/B of the change alone | scripts 30.2 -> 10.8 ms a frame (devices panel 14.1 -> 1.1, meters 7.1 -> 1.8) | scripts 7.6 -> 4.4 | PX 2a; trace: style 273 -> 52 ms a second |
 | 5 Dec 18:50 UTC | 0.731 | cloud, idle, 1600x900, all frame loops, A/B 3 rounds (medians) | (playing unchanged) | 1.52 -> 1.10 ms a frame, 62 -> 50 ms a second; lfMvTick 0.45 -> 0.19, smTick 0.16 -> 0.08 | PX 1b |
 | 5 Dec 20:50 UTC | 0.738 | cloud, 4k playing, glass solid, A/B 2 rounds | 753 -> 724 ms a second; glass 3.01 -> 0.14 ms a frame | | PX 2c |
+| 5 Dec 22:35 UTC | 0.745 | cloud, 4k playing, glass solid, MIXER + SETTINGS + devices open, A/B 2 rounds | scripts 15.6 -> 12.1 ms a frame (other 7.6 -> 5.3); page work 77.4 -> 72.3 ms a frame | other 2.7 -> 2.1 | PX 2d; trace: FORCED layout from setLoop gone (24 ms a second) |
 | 5 Dec 17:20 UTC | 0.722 | cloud, idle 8 s, the frame function alone, A/B | (playing unchanged) | 1600x900 at 40 fps: 57.2 -> 35.0 ms a second, an idle frame 1.53 -> 0.14 ms; 4k at 15 fps: 38.3 -> 34.7 | PX 1a; the cloud is too slow to show it at 4k (only 3 of 7 frames can rest; at 240 Hz 92 of 96) |
 
 ## What each lane did
@@ -85,6 +87,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - PX 1a v0.722: the idle frame (the scheduler's first step): at rest most frames skip the frame function; an idle frame 1.53 -> 0.14 ms (cloud, 1600x900), frame function 57 -> 35 ms a second at 40 fps. Tool: tools/perf/raf_census.py. Found on the way: at rest the page still draws frames for the mixer's cable dots (34 paths restyled 30 times a second) and the logo, and lfMvTick costs 0.6 to 0.9 ms a frame idle (PM). Next: PX 2b cable dots, PX 1b the other loops.
 - PX 2b v0.723: the mixer's cables (svg.cabs) on their own compositor layer: the dots' 30 steps a second no longer raster the mixer under them; raster 159 -> 107 and 195 -> 136 ms a second at rest, 91 -> 67 and 133 -> 116 playing (4k, cloud, software raster, 2 rounds); same pixels.
 - PX 2c v0.738: the frame's read phase: the devices glass's offsetParent read no longer forces a page layout ~3 times a second: glass 3.01 -> 0.14 ms a frame, forced style/layout in scripts 39 -> 27 ms a second (cloud, 4k). Tool: tools/perf/layer_census.py.
+- PX 2d v0.745: with Settings open, AB2.tick measured its hidden About-card canvas every frame (the card shows the FB mark, the canvas is display:none, so it never cleared its dirty flag) and forced a page layout each frame: now it returns while the mark is shown. Scripts 15.6 -> 12.1 ms a frame with mixer + Settings + devices open (cloud, 4k). Harness: `--settings` opens the Settings window (frame_budget.py, style_trace.py).
 - PX 1b v0.731: the Map strip's analysers (lfMvTick) and the device strip's width field (s1Loop) rest with the frame function (one decision a frame, `pxDecide`); smStill keeps one MediaQueryList: idle frame loops 1.52 -> 1.10 ms a frame (cloud, 3 rounds).
 - PA 1a v0.708: no whole-canvas kept copy (uvKeep) and no tile preparation while Center/Stay follow plays: arrangement 19.5 -> 2.2 ms a frame (4k, tiles on as on the Mac), 22.7 -> 4.2 (gate). Next: PA 1b follow by compositor (docs/lanes/pa-next.md).
 - PA 2 v0.715: dock heights kept (ResizeObserver) instead of read every frame: arrangement 2.60 -> 2.03 ms a frame (4k), 1.63 -> 1.39 (gate); page total within noise. Next: PA 1b follow by compositor.

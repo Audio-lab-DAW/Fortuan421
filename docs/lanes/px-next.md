@@ -1,34 +1,32 @@
 # Lane PX (performance lead) cheat sheet
 
 Goal: 240 fps on the user's Mac (4K, zoom 1.5): page work under 2.5 ms a frame while playing, idle frames cost nothing.
+The user's 21:47 report: with MIXER + SETTINGS + devices open: 41 fps, scripts 11.9, style/paint 9.8 ms (docs/perf/note-...-scheduling-chat.md).
 Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (the ranked list), this file.
 
 ## Done
-- Run 1 (5 Dec): tools/perf/frame_budget.py + px_measure.js + frame_budget_electron.js, budget.json, baseline.json (v0.701),
-  .github/workflows/perf-budget.yml (warns only), docs/perf/report-2026-12-05.txt, docs/perf/plan.md.
-- PX 2a v0.713 body:has() -> body.pxex; PX 2b v0.723 svg.cabs own layer (px2a/px2b_edit.py).
-- PX 1a v0.722: raf_census.py; idle frame `PXF`, `pxRest`, `PX_HOOKS` (PX blocks sit at the END OF THE MAIN BLOCK: code after
-  '/* ===== end task RN' cannot see the app's names).
-- PX 1b v0.731: `pxDecide` (one rest decision a frame); lfMvTick, s1Loop wrapped (px1b_edit.py). Wrappers must request the
-  shared name (ltpWN wraps lfMvTick LATER in a setTimeout).
-- Run 5, PX 2c v0.738: `pxReadPhase` + `PX_HOOKS.read` (block '(task PX 2c)', px2c_edit.py, test taskPX_2c): stale ltOP reads
-  (dvgTick's #fxin) at the start of the next full frame. tools/perf/layer_census.py (layers; commit is software-canvas bound in cloud).
+- Run 1: harness (frame_budget.py, px_measure.js, frame_budget_electron.js), budget.json, baseline.json, perf-budget.yml, plan.md.
+- PX 2a v0.713 body:has() -> body.pxex; PX 2b v0.723 svg.cabs own layer. PX 1a v0.722 idle frame `PXF`, `pxRest`, `PX_HOOKS`
+  (PX blocks sit at the END OF THE MAIN BLOCK, before '/* ===== end task RN'). PX 1b v0.731 `pxDecide`. PX 2c v0.738 `pxReadPhase`.
+- Run 7, PX 2d v0.745: AB2.tick returns while the Settings card shows the FB mark (it measured a display:none canvas every frame
+  and forced a layout): scripts 15.6 -> 12.1 ms a frame, mixer + Settings open. `--settings` in frame_budget.py and style_trace.py.
 
-## Next (run 6), in this order
-1. ASK (in the log, waiting): may the logo and the cable dots stand still after N s at rest? Only then is a rest frame free.
-   Until answered leave them. The dots' 34 inline style writes stay (a custom property would restyle the whole svg).
-2. PX 1c: playing side: the same loops under one callback (order: s1Loop, lfMvTick before frame); smTick only after the answer.
-3. PX 2d: remaining forced rows: ufScTick getBoundingClientRect (lane U: offer PX_HOOKS.read), inlMx cv.offsetParent 4 ms
-   spikes (26962), inmVis (26893), lfT1Fade; first canvas font set per frame pays the frame's style (ingComp, drawArr); meter bars
-   (trackMeters ~9813, veil ~26848) inline styles; canvas font changes (set:30370).
+## Next (run 8), in this order
+1. With mixer + Settings open, trace again (`style_trace.py --settings --why`): what is left: ufScTick getBoundingClientRect
+   (lane U; offer PX_HOOKS.read), drawArr/dsT2Mtr/ingComp canvas font set after writes (set:30416), lfT1Fade, lfFxBar place:36511.
+   Commit + Layerize are 360 ms a second in the cloud: layer_census.py with the Settings window open (is it one big layer?
+   content-visibility / contain:strict on #set .sheet pages that are hidden, on mixer strips off screen).
+2. ASK (in the log, waiting): may the logo and the cable dots stand still after N s at rest? Until answered leave them.
+3. PX 1c: playing side: the same loops under one callback (s1Loop, lfMvTick before frame); smTick only after the answer.
 4. PX4 Electron flags for 240 Hz: desktop/main.js lines 57 to 63; needs 'NB: please request a build' + native/app-build-request.txt.
 
 ## How to measure
-- `python3 tools/perf/frame_budget.py --ab old.html new.html --size 4k --secs 6 --glass solid` (about 4 min for 2 rounds).
+- `python3 tools/perf/frame_budget.py --ab old.html new.html --size 4k --secs 6 --glass solid [--settings]` (about 4 min, 2 rounds).
 - The app's code sits inside one block: tools reach it through AudioLab.run(code).
-- Setup once a session: npm install --prefix tools/release-gate/.deps acorn@8.14.0; (cd desktop && npm ci) for the smoke;
-  lint: NODE_PATH=tools/release-gate/.deps/node_modules node tools/release-gate/lint.js; Bash calls end after 2 min:
-  run long things with nohup in the background and poll.
+- Setup once a session: npm install --prefix tools/release-gate/.deps acorn@8.14.0; lint:
+  NODE_PATH=tools/release-gate/.deps/node_modules node tools/release-gate/lint.js; Bash calls end after 2 min: nohup + poll.
+- Headless smoke: load, open mixer + Settings + devices, play 6 s, no page errors ('An unknown error occurred when fetching
+  the script' is the harness's own, old builds show it too). No Electron binary here (download blocked): say so in the log.
 
 ## Rules I keep forgetting
 - Never touch desktop/app-version.json or the release branch; names of task RN are final.
@@ -36,5 +34,4 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (the ranked li
 - bpmAt and hsh are known duplicate names. Append to docs/backlog-log.md only. No attribution lines in commits.
 - No rule may anchor :has() on body or html (taskPX_2a checks). If the newest 'task PX' commit is under 20 min old: end.
 - The cloud draws 4k at 10 to 15 fps: per-frame gains hide there; measure ms per call, or `PXSIZE=small` (40 fps).
-- A fresh install asks for a redraw every frame for 4 s (glass check, ~17026): set UI.glassChecked=1 in idle tests. No Electron
-  binary here (download blocked): no Electron smoke; say so in the log.
+- A fresh install asks for a redraw every frame for 4 s (glass check): set UI.glassChecked=1 in idle tests.
