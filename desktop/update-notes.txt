@@ -17,3 +17,4 @@ v0.795: the Map strip's spectrum no longer redraws between 421Thalamus's meter l
 v0.796: Proxima Centauri shows its cockpit (reactor, beams, hologram, crystals) that moves with 421Thalamus's sound, with a Plain switch and a Larger button (task AS4 C3).
 v0.797: Black Hole has twelve presets, a Key track for Trigger Sidechain and 'Hawking to' to put the radiation on its own track (task BH4 P5).
 v0.798: an audio engine restart (Auto buffer, Settings) no longer keeps the web engine running beside 421Thalamus (task PW 12).
+v0.802: spectra stop re-reading the resting web engine's analysers while 421Thalamus plays: the Map strip's spectrum costs less, same picture (task PM 6a).

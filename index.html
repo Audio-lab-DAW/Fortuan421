@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.801',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.802',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -25387,6 +25387,17 @@ const INS_LOOK0={/* the user's design-direction picks (DR3: G3 drafting grid, W1
   unit:'#ffb547',sel:'#f5c84c',/* L2 amber units, A1 yellow selection */
   ink:'#ececf1',mut:'#8b8b97',lab:'#b7b7c2',tick:'rgba(255,255,255,.32)',tickHi:'rgba(255,255,255,.5)',
   mono:'"JetBrains Mono",ui-monospace,Menlo,monospace',dense:true};
+/* ===== task PM 6a (lane PM): an analyser's bins are not read again while its AudioContext stands still (tools/perf/pm/pm6a.py).
+   pm6aSame(an,k) is true when the read would go to Chromium's own analyser (no 421Thalamus master samples: nbMUse, no analysis-device
+   tap: nbTpUse), the context is not running and its currentTime is the one of this analyser's last native read: Chromium then does
+   no new FFT and would return the same values, which INS.fft keeps. Otherwise it notes the time (or forgets it) and the read happens. ===== */
+const PM6A={same:0,reads:0,d:null};
+function pm6aSame(an,k){let nat=true;try{if(typeof nbTpUse==='function'&&nbTpUse(an))nat=false;else if(typeof nbMUse==='function'){const u=nbMUse(an);if(u&&u.id==='@m')nat=false}}catch(e){nat=false}
+  const x=an.context;let t=0,st='';try{if(!PM6A.d){const P=BaseAudioContext.prototype;PM6A.d=[Object.getOwnPropertyDescriptor(P,'currentTime').get,Object.getOwnPropertyDescriptor(P,'state').get]}
+    t=PM6A.d[0].call(x);st=PM6A.d[1].call(x)}catch(e){nat=false}/* the context's own clock and state: task PW's rest shows a moving clock and 'running' */
+  if(!nat||!x||st==='running'||UI.pm6a===false){an[k]=null;PM6A.reads++;return false}
+  const f=an.fftSize+'|'+an.smoothingTimeConstant+'|'+an.minDecibels+'|'+an.maxDecibels;if(an[k]&&an[k][0]===t&&an[k][1]===f){PM6A.same++;return true}an[k]=[t,f];PM6A.reads++;return false}
+/* ===== end of task PM 6a ===== */
 const INS={nfft:0,ntd:0,
   _src(){/* LK's look tokens. Note: the name LOOK is already taken by the Settings look sliders (an array), so only a plain object counts; LK points this line at its object if it picks another name */try{return typeof LOOK==='object'&&LOOK&&!Array.isArray(LOOK)?LOOK:null}catch(e){return null}},
   look(){const L=INS._src();if(this._lk&&this._lk.src===L&&this._lk.f===FRN)return this._lk.v;const v=Object.assign({},INS_LOOK0);if(L)for(const k in INS_LOOK0)if(L[k]!=null)v[k]=L[k];this._lk={src:L,f:FRN,v};return v},
@@ -25485,9 +25496,9 @@ const INS={nfft:0,ntd:0,
   /* ---------- analyser reads: once per analyser per frame ---------- */
   _ok(an,k,now){return an[k+'f']===FRN&&now-an[k+'t']<12},
   fft(an,buf){/* dB per bin (getFloatFrequencyData), read once per frame and shared by every drawer of this analyser */const n=an.frequencyBinCount,now=performance.now();let c=an._insF;if(!c||c.length!==n){c=an._insF=new Float32Array(n);an._insFf=-1}
-    if(!INS._ok(an,'_insF',now)){an.getFloatFrequencyData(c);an._insFf=FRN;an._insFt=now;INS.nfft++}if(buf&&buf!==c){if(buf.length>=n)buf.set(c);else buf.set(c.subarray(0,buf.length))}return buf||c},
+    if(!INS._ok(an,'_insF',now)){if(!pm6aSame(an,'_pmF'))an.getFloatFrequencyData(c);an._insFf=FRN;an._insFt=now;INS.nfft++}/* task PM 6a */if(buf&&buf!==c){if(buf.length>=n)buf.set(c);else buf.set(c.subarray(0,buf.length))}return buf||c},
   fftB(an,buf){const n=an.frequencyBinCount,now=performance.now();let c=an._insB;if(!c||c.length!==n){c=an._insB=new Uint8Array(n);an._insBf=-1}
-    if(!INS._ok(an,'_insB',now)){an.getByteFrequencyData(c);an._insBf=FRN;an._insBt=now;INS.nfft++}if(buf&&buf!==c){if(buf.length>=n)buf.set(c);else buf.set(c.subarray(0,buf.length))}return buf||c},
+    if(!INS._ok(an,'_insB',now)){if(!pm6aSame(an,'_pmB'))an.getByteFrequencyData(c);an._insBf=FRN;an._insBt=now;INS.nfft++}/* task PM 6a */if(buf&&buf!==c){if(buf.length>=n)buf.set(c);else buf.set(c.subarray(0,buf.length))}return buf||c},
   td(an){/* the time-domain samples (getFloatTimeDomainData), read once per frame */const n=an.fftSize,now=performance.now();let c=an._insT;if(!c||c.length!==n){c=an._insT=new Float32Array(n);an._insTf=-1}
     if(!INS._ok(an,'_insT',now)){an.getFloatTimeDomainData(c);an._insTf=FRN;an._insTt=now;INS.ntd++}return c},
   fresh(a,st,exp){/* where the samples that arrived since this reader's last look start in a (the analyser's latest fftSize samples): the last four samples seen are found again,
