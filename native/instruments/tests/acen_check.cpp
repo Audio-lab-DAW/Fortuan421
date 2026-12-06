@@ -10,7 +10,11 @@
 //   clicks   no step at note on, note off and voice stealing
 //   blocks   the same bits at 1, 37 and 512 frames per call; Phase lock off still sounds
 //   rates    44.1, 96 and 192 kHz; every knob at both ends: finite, no runaway level
-//   cpu      4 held voices (Fission 4, Fusion 30 %, Stability 80 %, Sub on) at 48 kHz: percent of one core (target < 3 %)
+//   amps     R2 (dsp doc 2): one reader for a plain patch; Mass, Lens and Folds; the Lattice rings on the crystal's ratios and
+//            rings out after the note; the Beam rings on its pitch; Pulse cuts both at Length (bit-identical hits); Omicron
+//            plays only the selected one; Focus Detune, Interval and Time; the Emitters' tilt and pan; Belly first
+//   cpu      4 held voices (Fission 4, Fusion 30 %, Stability 80 %, Sub on) at 48 kHz: percent of one core (target < 3 %);
+//            and with all three amplifiers on, Focus 50 % (three readers)
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -21,7 +25,7 @@
 
 using namespace al::inst;
 using al::JValue; using al::parseJson;
-namespace al { namespace inst { void acenPattern(uint32_t seed, uint32_t key, uint32_t n, double u[4]); long acenCycles(Instrument* I, bool fired); } }
+namespace al { namespace inst { void acenPattern(uint32_t seed, uint32_t key, uint32_t n, double u[4]); long acenCycles(Instrument* I, bool fired); long acenReaders(Instrument* I); } }
 namespace {
 int fails = 0;
 void ok(bool c, const std::string& what) { std::printf("%-6s %s\n", c ? "ok" : "FAIL", what.c_str()); if (!c) fails++; }
@@ -253,6 +257,93 @@ int main() {
         const Out x = run("\"mode\":\"Hover\",\"charge\":32,\"ctrack\":0,\"fiss\":8,\"fus\":100,\"e115\":150,\"stab\":0,\"half\":2,\"cenv\":-4,\"sub\":0,\"subiso\":1,\"tune\":36", {{0.02, 0.3, 120}, {0.02, 0.3, 0}}, 0.5);
         ok(finite(x) && peak(x.L) < 4, "extremes: everything at once on the highest and lowest notes");
     }
+
+    // ---- amps (R2): the three amplifiers, Focus, the Emitters, Belly first ----
+    {
+        char b[260];
+        const std::string ho = "\"mode\":\"Hover\",\"cenv\":0,\"drift\":0,\"e115\":0,\"aa\":0.005,\"ad\":0.1,\"as\":100,\"ar\":0.05";
+        auto rd = [&](const std::string& j, double len = 0.5) { auto I = make(SR, j); render(*I, SR, {{0.0, len, 45}}, len); return (double)acenReaders(I.get()) / (len * SR); };
+        const double r0 = rd(ho), r1 = rd(ho + ",\"a2\":0"), r2 = rd(ho + ",\"a2\":0,\"a1amt\":40"), r3 = rd(ho + ",\"a2\":0,\"a3\":0,\"focus\":50");
+        std::snprintf(b, sizeof b, "amps: readers per sample: plain %.2f, + Lattice %.2f, + Mass %.2f, Lattice and Beam at Focus 50 %% %.2f", r0, r1, r2, r3);
+        ok(std::fabs(r0 - 1) < 0.01 && std::fabs(r1 - 1) < 0.01 && std::fabs(r2 - 2) < 0.01 && std::fabs(r3 - 3) < 0.01, b);
+        // Bend: Mass on a 55 Hz note, Lens moves the whip (lab at Mass 70 %: Lens 0 brightest, 50 % darkest), Folds brighten
+        const double f55 = mtof(33);
+        auto cen = [&](const std::string& x) { const Out y = held(",\"charge\":2" + x, 33); return centroid(y.L, A, B, f55, SR); };
+        const double m0 = cen(""), mL0 = cen(",\"a1amt\":70,\"lens\":0"), mL5 = cen(",\"a1amt\":70,\"lens\":50"), fo = cen(",\"folds\":3");
+        std::snprintf(b, sizeof b, "amps: Bend: Mass 70 %% Lens 0 %% %.0f Hz, Lens 50 %% %.0f Hz (plain %.0f); Folds 3 brighten to %.0f Hz", mL0, mL5, m0, fo);
+        ok(mL0 > mL5 && std::fabs(mL0 - m0) > 5 && fo > 1.3 * m0, b);
+        const Out mx = held(",\"charge\":4,\"a1amt\":100,\"lens\":0,\"folds\":8", 96);
+        ok(finite(mx) && peak(mx.L) < 2 && peak(mx.L) > 0.01, "amps: Bend at its ends on a high note: finite, sane level");
+        // Lattice: Cubic, Fixed, base 500 Hz, struck (Strike 0), rings at 500, 707.1, 866.0, 1000 Hz
+        const std::string lat = ho + ",\"a1\":-90,\"a2\":0,\"a2amt\":0,\"lfix\":1,\"lsize\":" + std::to_string(500 / 261.626) + ",\"lring\":3000";
+        const Out lo = run(lat, {{0.05, 1.5, 57}}, 1.6);
+        const long la = (long)(0.3 * SR), lb = (long)(1.3 * SR);
+        bool ring = true; std::string rs;
+        for (double r : {1.0, 1.4142135623730951, 1.7320508075688772, 2.0}) {
+            const double f = 500 * r, pk = powAt(lo.L, la, lb, f, SR), off = std::max(powAt(lo.L, la, lb, f * 1.02, SR), powAt(lo.L, la, lb, f / 1.02, SR));
+            rs += " " + std::to_string((int)std::lround(f)) + ":" + std::to_string((int)std::lround(10 * std::log10(pk / (off + 1e-30))));
+            ring = ring && pk > 100 * off;
+        }
+        std::snprintf(b, sizeof b, "amps: Lattice Cubic at 500 Hz rings on its modes (dB over 2 %% away:%s)", rs.c_str()); ok(ring && finite(lo), b);
+        // it rings out after the note, then the voice ends
+        auto IL = make(SR, ho + ",\"a1\":-90,\"a2\":0,\"lring\":400"); const Out lt = render(*IL, SR, {{0.05, 0.2, 57}}, 3.0);
+        const double after = rms(lt.L, (long)(0.33 * SR), (long)(0.4 * SR));
+        std::snprintf(b, sizeof b, "amps: the crystal rings out after the note (%.1f dB at 80 ms after the release), then ends", 20 * std::log10(after + 1e-12));
+        ok(after > 1e-4 && peak(lt.L, (long)(2.5 * SR)) == 0, b);
+        // Beam: Feedback 95 %, All, on A4 (440 Hz): a short feed, then the comb rings at 440 Hz
+        const Out bo = run(ho + ",\"a1\":-90,\"a3\":0,\"a3amt\":95,\"bsweep\":0,\"ar\":0.002,\"ad\":0.01,\"as\":0", {{0.05, 0.02, 69}}, 1.2);
+        const long ba = (long)(0.1 * SR), bb = (long)(0.35 * SR);
+        const double b440 = powAt(bo.L, ba, bb, 440, SR), bOff = std::max(powAt(bo.L, ba, bb, 440 * 1.03, SR), powAt(bo.L, ba, bb, 440 / 1.03, SR));
+        long t60 = 0; { const double p0 = peak(bo.L, (long)(0.08 * SR), (long)(0.1 * SR)); for (long i = (long)(0.1 * SR); i < (long)bo.L.size(); i++) if (std::fabs(bo.L[i]) > p0 * 1e-3) t60 = i; }
+        std::snprintf(b, sizeof b, "amps: Beam rings at 440 Hz (%.0f dB over 3 %% away), -60 dB after %.0f ms (lab 230 to 310)", 10 * std::log10(b440 / (bOff + 1e-30)), (t60 / SR - 0.08) * 1000);
+        ok(b440 > 100 * bOff && t60 / SR - 0.08 > 0.15 && t60 / SR - 0.08 < 0.45, b);
+        // Pulse: the crystal (2 s) and the comb are cut at Length; hits stay bit-identical
+        const std::string pl = psy + ",\"a2\":0,\"lring\":2000,\"a2amt\":90,\"a3\":-4";
+        const Out pq = run(pl, {{0.05, 0.1, 28}, {0.55, 0.1, 28}}, 1.0);
+        const long p0 = (long)(0.05 * SR), n85 = (long)(0.085 * SR);
+        ok(peak(pq.L, p0 + n85, (long)(0.55 * SR)) == 0 && peak(pq.L, p0, p0 + n85) > 0.01 && sameBits(pq.L, p0, (long)(0.55 * SR), (long)(0.3 * SR)),
+           "amps: Pulse with a 2 s crystal and the comb: silent from Length on, hits bit-identical");
+        // Omicron plays only the selected amplifier (the same bits as Delta with the others off)
+        const Out om = run(ho + ",\"config\":\"Omicron\",\"asel\":2,\"a2\":0,\"a3\":0", {{0.05, 0.5, 45}}, 0.7);
+        const Out de = run(ho + ",\"a1\":-90,\"a2\":0", {{0.05, 0.5, 45}}, 0.7);
+        ok(sameBits(om.L, 0, 0, (long)om.L.size()) && [&] { for (size_t i = 0; i < om.L.size(); i++) if (om.L[i] != de.L[i]) return false; return peak(om.L) > 0.001; }(),
+           "amps: Omicron with Lattice selected = Delta with Lattice alone (same bits)");
+        // Focus: Beam alone, Feedback 0 (a plain second voice), on A3 (220 Hz)
+        const std::string bm = ho + ",\"charge\":1,\"a1\":-90,\"a3\":0,\"a3amt\":0,\"bsweep\":0";
+        const double fD = zcFreq(run(bm + ",\"focus\":50", {{0.05, 1.0, 57}}, 1.1), 0.3, 1.0), fI = zcFreq(run(bm + ",\"focus\":50,\"fshape\":\"Interval\"", {{0.05, 1.0, 57}}, 1.1), 0.3, 1.0);
+        std::snprintf(b, sizeof b, "amps: Focus 50 %%: Detune moves Beam by %.1f cents (12.4), Interval by %.0f cents (700)", 1200 * std::log2(fD / 220), 1200 * std::log2(fI / 220));
+        ok(std::fabs(1200 * std::log2(fD / 220) - 12.4) < 0.5 && std::fabs(1200 * std::log2(fI / 220) - 700) < 2, b);
+        auto onset = [&](const Out& o) { for (long i = 0; i < (long)o.L.size(); i++) if (std::fabs(o.L[i]) > 1e-4) return i / SR; return -1.0; };
+        const double t0 = onset(run(bm, {{0.05, 0.5, 57}}, 0.4)), t1 = onset(run(bm + ",\"focus\":0,\"fshape\":\"Time\"", {{0.05, 0.5, 57}}, 0.4));
+        std::snprintf(b, sizeof b, "amps: Focus 0 %% Time: Beam starts %.1f ms later (90)", (t1 - t0) * 1000); ok(std::fabs((t1 - t0) * 1000 - 90) < 1.5, b);
+        // the Emitters: tilt up brightens, down darkens; Belly first keeps L = R; without it a pan moves the highs, not the lows
+        auto tl = [&](const std::string& x) { const Out y = held(",\"charge\":6" + x, 45); return 10 * std::log10(powAt(y.L, A, B, 1100, SR) / (powAt(y.L, A, B, 110, SR) + 1e-30)); };
+        const double cU = tl(",\"e1y\":100"), cD = tl(",\"e1y\":-100"), cM = tl("");
+        std::snprintf(b, sizeof b, "amps: Emitter 1 up/down tilts (10th harmonic over the 1st: %.1f / %.1f / %.1f dB)", cU, cM, cD); ok(cU > cM + 6 && cD < cM - 2, b);   // dsp doc 2.6: up -10 dB at 100 Hz, +2.5 at 1 kHz; down +6, +3
+        const Out bl = held(",\"charge\":3,\"e1x\":-100,\"e1y\":40", 31), nb = held(",\"charge\":3,\"e1x\":-100,\"belly\":0", 31);
+        bool same = true; for (size_t i = 0; i < bl.L.size(); i++) if (bl.L[i] != bl.R[i]) { same = false; break; }
+        const double f49 = mtof(31);
+        const double lowL = powAt(nb.L, A, B, f49, SR), lowR = powAt(nb.R, A, B, f49, SR), hiL = powAt(nb.L, A, B, 16 * f49, SR), hiR = powAt(nb.R, A, B, 16 * f49, SR);
+        std::snprintf(b, sizeof b, "amps: Belly first: L = R %s; off, panned left: 49 Hz L/R %.1f dB, 784 Hz L/R %.1f dB", same ? "exactly" : "NOT", 10 * std::log10(lowL / (lowR + 1e-30)), 10 * std::log10(hiL / (hiR + 1e-30)));
+        ok(same && std::fabs(10 * std::log10(lowL / (lowR + 1e-30))) < 2.5 && 10 * std::log10(hiL / (hiR + 1e-30)) > 15, b);
+        // no clicks when the amplifiers come in: a Lattice and Beam patch at note on, off and stealing
+        const std::string cl = ho + ",\"charge\":1,\"ar\":0.01,\"aa\":0,\"a2\":-6,\"a3\":-6,\"a3amt\":30,\"lring\":100";
+        const Out co = run(cl, {{0.1, 0.3, 45}, {0.6, 0.3, 57}, {0.75, 0.3, 64}}, 1.4);
+        const double st = std::max(maxD2(co.L, (long)(0.25 * SR), (long)(0.38 * SR)), maxD2(co.L, (long)(0.85 * SR), (long)(1.0 * SR)));
+        double wo = 0; for (double t : {0.1, 0.4, 0.6, 0.75, 1.05}) wo = std::max(wo, maxD2(co.L, (long)((t - 0.002) * SR), (long)((t + 0.006) * SR)));
+        std::snprintf(b, sizeof b, "amps: no clicks with Lattice and Beam on (worst step %.2g, the held tone's %.2g)", wo, st); ok(wo < 2.5 * st && finite(co), b);
+        // every amplifier knob at both ends with all three on, at 44.1 and 192 kHz
+        int nbad = 0; std::string wk;
+        for (const char* k : {"a1amt", "lens", "folds", "a2amt", "lshape", "lsize", "lfix", "lring", "a3amt", "bsweep", "btime", "focus", "e1x", "e1y", "e2x", "e2y", "e3x", "e3y", "belly", "asel"})
+            for (double sr : {44100.0, 192000.0}) for (int e = 0; e < 2; e++) {
+                auto I0 = makeInstrument("acen"); double lo2 = 0, hi2 = 1;
+                for (const ParamInfo& pi : I0->params()) if (pi.key == k) { lo2 = pi.min; hi2 = pi.max; }
+                char js[300]; std::snprintf(js, sizeof js, "\"mode\":\"Hover\",\"mono\":0,\"a2\":0,\"a3\":0,\"belly\":0,\"bpol\":\"%s\",\"fshape\":\"%s\",\"%s\":%.6g", e ? "Odd" : "All", e ? "Interval" : "Time", k, e ? hi2 : lo2);
+                const Out o = run(js, {{0.02, 0.3, 24}, {0.05, 0.3, 108}, {0.1, 0.2, 60}}, 0.6, sr);
+                if (!finite(o) || peak(o.L) > 4 || peak(o.R) > 4) { nbad++; wk += std::string(" ") + k + (e ? "=max" : "=min") + "@" + std::to_string((int)sr); }
+            }
+        ok(nbad == 0, "amps: every amplifier knob at both ends (all three on, 44.1 and 192 kHz): finite, peak under +12 dB" + wk);
+    }
     // ---- cpu: 4 held voices ----
     {
         auto I = make(48000, "\"mode\":\"Hover\",\"mono\":0,\"fiss\":4,\"fus\":30,\"stab\":80,\"sub\":-6,\"charge\":3,\"as\":100");
@@ -266,8 +357,14 @@ int main() {
         const auto t1 = std::chrono::steady_clock::now();
         for (long f = 0; f < (long)q.L.size(); f += 128) { if (f % 4800 < 128) I1->noteOn(0, 28 + (int)(f / 4800) % 5, 0.9); I1->process(q.L.data() + f, q.R.data() + f, 128); }
         const double s1 = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
-        char b[200]; std::snprintf(b, sizeof b, "cpu: 4 held voices at 48 kHz: %.2f %% of one core (target under 3 %%); a Pulse bass line: %.2f %%", s / sec * 100, s1 / 4 * 100);
-        ok(s / sec * 100 < 8 && peak(o.L) > 0.01, b);
+        auto I3 = make(48000, "\"mode\":\"Hover\",\"mono\":0,\"fiss\":2,\"fus\":30,\"sub\":-6,\"charge\":3,\"as\":100,\"a1amt\":40,\"folds\":1,\"a2\":-6,\"a3\":-6,\"focus\":50,\"belly\":0,\"e2x\":-50,\"e3x\":50,\"e3y\":30");
+        Out r3; r3.L.assign((size_t)(4 * 48000), 0); r3.R = r3.L;
+        for (int p : {36, 43, 48, 55}) I3->noteOn(0, p, 0.8);
+        const auto t3 = std::chrono::steady_clock::now();
+        for (long f = 0; f < (long)r3.L.size(); f += 128) I3->process(r3.L.data() + f, r3.R.data() + f, 128);
+        const double s3 = std::chrono::duration<double>(std::chrono::steady_clock::now() - t3).count();
+        char b[260]; std::snprintf(b, sizeof b, "cpu: 4 held voices at 48 kHz: %.2f %% of one core (target under 3 %%); a Pulse bass line: %.2f %%; all three amplifiers, three readers: %.2f %%", s / sec * 100, s1 / 4 * 100, s3 / 4 * 100);
+        ok(s / sec * 100 < 8 && peak(o.L) > 0.01 && finite(r3) && peak(r3.L) > 0.01, b);
     }
     std::printf("acen_check: %s\n", fails ? ("FAIL " + std::to_string(fails)).c_str() : "PASS");
     return fails ? 1 : 0;
