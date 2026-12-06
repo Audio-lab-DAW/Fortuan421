@@ -7,16 +7,8 @@ name: API lane (Sonnet)
 # Pause it: repository variable API_LANE_PAUSED = true. Change the cap per run: variable API_LANE_BUDGET (dollars, default 20: a safety net only).
 on:
   schedule:
-    # The user, 6 Dec 05:24: more runs so the credit gets used. Every 3 hours, 8 runs a day (Brussels, winter):
-    - cron: '40 0 * * *'    # 01:40 (6 Dec 15:49: every 2 to 3 hours, the lane took over UP, FT2 and QA)
-    - cron: '40 2 * * *'    # 03:40
-    - cron: '40 5 * * *'    # 06:40
-    - cron: '40 8 * * *'    # 09:40
-    - cron: '50 11 * * *'   # 12:50 (after the 11:30 gate)
-    - cron: '40 14 * * *'   # 15:40
-    - cron: '40 17 * * *'   # 18:40
-    - cron: '40 20 * * *'   # 21:40
-    - cron: '50 23 * * *'   # 00:50 (after the 23:00 gate)
+    # the user, 6 Dec 19:46: "it's not using it enough": every hour; a run keeps going (several sessions) until 75 min or the cap.
+    - cron: '40 * * * *'
   workflow_dispatch:
     inputs:
       task:
@@ -97,19 +89,34 @@ jobs:
           set +e
           date +%s > "$RUNNER_TEMP/api-start"; export API_LANE_START_FILE="$RUNNER_TEMP/api-start"
           echo "Safety cap for this run: \$$BUDGET (Sonnet); no new task after 75 min" | tee -a "$GITHUB_STEP_SUMMARY"
-          claude -p "$(cat docs/lanes/api-lane-prompt.md)" \
-            --model sonnet \
-            --max-budget-usd "$BUDGET" \
-            --permission-mode bypassPermissions \
-            --output-format json > "$RUNNER_TEMP/api-lane.json"
-          rc=$?
-          python3 - "$RUNNER_TEMP/api-lane.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          # keep starting fresh sessions until 75 minutes or the cap; stop on "nothing to do" or two quick failures
+          spent=0; quick=0; n=0
+          while [ $(( ( $(date +%s) - $(cat "$API_LANE_START_FILE") ) / 60 )) -lt 75 ]; do
+            n=$((n+1)); left=$(python3 -c "print(round(max(0.5, $BUDGET - $spent), 2))")
+            t1=$(date +%s)
+            claude -p "$(cat docs/lanes/api-lane-prompt.md)" \
+              --model sonnet \
+              --max-budget-usd "$left" \
+              --permission-mode bypassPermissions \
+              --output-format json > "$RUNNER_TEMP/api-lane.json" 2> "$RUNNER_TEMP/api-lane.err"
+            rc=$?; dt=$(( $(date +%s) - t1 ))
+            out=$(python3 - "$RUNNER_TEMP/api-lane.json" <<'PY2'
           import json, sys
           try:
               r = json.load(open(sys.argv[1]))
+              print(f"{r.get('total_cost_usd', 0):.4f}|turns {r.get('num_turns')}, status {r.get('subtype')}|" + str(r.get('result', ''))[:1500].replace('\n', ' '))
           except Exception as e:
-              print(f"(no result file: {e})"); sys.exit(0)
-          print(f"Cost of this run: ${r.get('total_cost_usd', 0):.2f}, turns: {r.get('num_turns')}, status: {r.get('subtype')}")
-          print(""); print(str(r.get('result', ''))[:3000])
-          PY
+              print(f"0|no result file ({e})|")
+          PY2
+          )
+            c=${out%%|*}; spent=$(python3 -c "print($spent + $c)")
+            { echo ""; echo "**Session $n** ($dt s, exit $rc, \$$c): ${out#*|}"; } | tee -a "$GITHUB_STEP_SUMMARY"
+            tail -c 1500 "$RUNNER_TEMP/api-lane.err"
+            case "$out" in *"nothing to do"*) echo "nothing left: the run ends." | tee -a "$GITHUB_STEP_SUMMARY"; break;; esac
+            if [ $dt -lt 60 ]; then quick=$((quick+1)); else quick=0; fi
+            [ $quick -ge 2 ] && { echo "two quick failures in a row: the run ends." | tee -a "$GITHUB_STEP_SUMMARY"; break; }
+            [ -n "$RUN_TASK" ] && break
+            python3 -c "import sys; sys.exit(0 if $spent < $BUDGET - 0.5 else 1)" || { echo "cap reached." | tee -a "$GITHUB_STEP_SUMMARY"; break; }
+          done
+          echo "Cost of this run: \$$spent in $n sessions" | tee -a "$GITHUB_STEP_SUMMARY"
           exit 0
