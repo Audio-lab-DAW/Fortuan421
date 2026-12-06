@@ -13343,3 +13343,6 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - Examples: six new pairs in tools/bh-lab/out/ (5.88 MB, 3.7 s, six of the presets) and docs/black-hole-listen.html; artifact 'Black Hole: listening page' updated: https://claude.ai/artifact/4irS3RZJNaKfuEqdBqaJiy . Nobody has listened yet: the numbers and the spectrograms are checked, the ear is the user's.
 - Next: run 6 only if BH2's log asks ('BH1 needs') or the user sends listening notes; otherwise the next start logs 'task BH1 complete' and switches the task off. docs/lanes/bh1-next.md.
 - Summary line: task BH1 run 5: Black Hole's sound is put together: the default fall now clearly sinks in pitch (Redshift 12, Bend 1.0; Fade 13.6 dB), the physics is checked against sources and corrected, 12 presets (docs/black-hole-presets.json) and reference numbers for the engine (tools/bh-lab/reference.json) are in; listening page updated with six presets.
+
+## 6 December 2026, 11:45 UTC: task NB tag check
+- Summary line: task NB tag check: native-app-101 is out (build 13: BH2 E4, alengine 0.91 with AS3 R1 0.88, NP 25 0.89); QS2 T4 requested build 14 (alengine 0.93/0.94) at 11:21 UTC, under 60 minutes old: nothing to retry; no open NB needs (N1 part 4, W5 ASIO and CLAP wait for the user).
