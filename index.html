@@ -8488,7 +8488,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.842',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.843',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56188,8 +56188,12 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
     for(const L of Ls){const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0);if(Math.hypot(dx,dy)<REACH){near=true;break}}
     if(near){R0.el=el;R0.H=lspHeight(el);C.push(R0)}}
    /* the pool of each lamp: wide lamps spread and soften, small ones stay tight; the lamp itself is cut out */
-   for(const L of Ls){const e=38+L.span*.28,a=Math.max(19,33-L.span*.07),kf=Math.max(2.7,4.3-L.span*.011),g={x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e};
-    out.push('<i class="lspP" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+hole(g,L,0,0,g.w,g.h)+'\')"></i>')}
+   /* task LSP 6: light shows only where it lands. Every control (and the lamp's whole group) is cut out of the pool, largest first, never two holes over each other */
+   const lspCuts=(g,a0,b0,a1,b1)=>{let cp='';const done=new Set(),gb=[];
+    for(const l of Ls)if(l.grp&&!done.has(l.grp)){done.add(l.grp);const b=Object.assign(loc(l.grp.getBoundingClientRect()),{el:l.grp});gb.push(b);cp+=hole(g,b,a0,b0,a1,b1)}
+    for(const b of C.concat(Ls).sort((p,q)=>q.w*q.h-p.w*p.h)){if(done.has(b.el))continue;let inner=false;for(const o of gb)if(b.x<o.x+o.w&&o.x<b.x+b.w&&b.y<o.y+o.h&&o.y<b.y+b.h){inner=true;break}if(inner)continue;done.add(b.el);gb.push(b);cp+=hole(g,b,a0,b0,a1,b1)}return cp};
+   for(const L of Ls){const e=38+L.span*.28,a=Math.max(19,33-L.span*.07)*(L.bulb?1:.4),kf=Math.max(2.7,4.3-L.span*.011)+(L.bulb?0:.5),g={x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e};
+    out.push('<i class="lspP" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+(L.bulb?hole(g,L,0,0,g.w,g.h):lspCuts(g,0,0,g.w,g.h))+'\')"></i>')}
    for(const R0 of C){const el=R0.el,H=R0.H,near=[],cx=R0.x+R0.w/2,cy=R0.y+R0.h/2;if(!H||lit.has(el))continue;
     for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp)continue;/* one body with the lamp */
      const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0),d=Math.hypot(dx,dy);if(d>=REACH)continue;
@@ -56205,7 +56209,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
        sh+=(sh?',':'')+px(-q.vx*len*.5)+' '+px(-q.vy*len*.5)+' '+px(pen*.7)+' rgba(0,0,0,'+al.toFixed(3)+'),'+px(-q.vx*len)+' '+px(-q.vy*len)+' '+px(pen)+' rgba(0,0,0,'+(al*.5).toFixed(3)+')'}
       else sh+=(sh?',':'')+'inset '+px(-q.vx*A*(.7+q.I))+' '+px(-q.vy*A*(.7+q.I))+' '+px(A+.5)+' rgba(0,0,0,'+(.42*q.I).toFixed(3)+')'}
     const n0=near[0],n1=near[1],ra=up?84:50,rim=q=>lspGrad(q.L,{x:R.x-1.25,y:R.y-1.25},ra*Math.min(1,q.I/Math.exp(-q.d/LAM)),45,RIM,2.5),an=q=>(up?q.ang:q.ang+180).toFixed(0)+'deg';
-    out.push('<i class="lspR" style="'+n0.L.col+pos(R)+';border-color:'+side.join(' ')+(up?';--f:'+near.map(q=>lspGrad(q.L,R,11*Math.min(1,q.I/Math.exp(-q.d/LAM)),0,REACH)).join(','):'')+';--r:'+rim(n0)+';--a:'+an(n0)+(n1?';--r2:'+rim(n1)+';--a2:'+an(n1):'')+';box-shadow:'+sh+'"></i>')}
+    out.push('<i class="lspR" style="'+n0.L.col+pos(R)+';border-color:'+side.join(' ')+';--r:'+rim(n0)+';--a:'+an(n0)+(n1?';--r2:'+rim(n1)+';--a2:'+an(n1):'')+';box-shadow:'+sh+'"></i>')}
    /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
    for(const L of Ls){if(L.bulb)continue;const M=lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx?null:loc(M[1].getBoundingClientRect()),e=34+L.span*.2,
      g=glass?{x:L.x,y:L.y+L.h+2,w:L.w,h:Math.min(26,L.h*1.3)}:{x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e},
