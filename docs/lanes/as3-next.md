@@ -5,30 +5,30 @@ Proxima Centauri; id 'acen' and docs/alpha-centauri-* names stay. Contract: docs
 exact DSP: docs/alpha-centauri-dsp.md (AS1; wins over [guess]; read its newest sections each run).
 
 ## Done
-- R1 (alengine 0.88): every id read, voices 1..8 (12 slots, 3 ms steal fade), Mono legato + Glide, amp env, the Reactor at 2x
-  (dsp 1.3 to 1.7), Drift (Hover), Pulse (exactly Length, ms or lsync+lnote). Output x 0.5 x Level.
-- R2 (alengine 0.95): three readers (struct Rd, src[] aliases, split by copying), Bend warp + Folds, Lattice 12 biquads,
-  Beam comb (Lagrange, 2 ms log glide), Omicron/Delta, Focus Detune/Interval/Time, tilt + pan, side HPF 150 Hz, Belly.
-- R3 (alengine 1.00): Tick (Rd.lim/done, Phase lock forced, flat level, no DC blocker, n_exc in latCoefs, halfband flush 48
-  then ring-out or off), Beam (win of Time, po += bsweep x bE, comb bsw 0, d = 0.4/ad), Warp (win with One-shot,
-  (t/attN)^2, the pull per voice), Abduction (abTick per sample; abd, abmw via control(), abhold, Snap, abIgnore_),
-  emitTargets every 16 samples, Field + Echo (as3::Field/Echo after Belly, x Level, skipped at 0), Waves + env 2 (MT mt_[9],
-  q(key) in targets(), updateMods every 32 samples; env 2 of the newest voice; w1note/w2note read).
-- acen_check 78. CPU: plain 4 voices 2.6 %, Pulse line 0.6 %, 3 readers 9 to 11 %, 4 voices + Field/Echo/Wave/Abduction 3.7 %.
+- R1 0.88 reactor, voices, Mono, Glide, Pulse, Hover. R2 0.95 Bend, Lattice, Beam, Omicron/Delta, Focus, Emitters, Belly.
+- R3 1.00 Tick, Beam, Warp, Abduction, Field + Echo, Waves + env 2.
+- R4a 1.05: Transmission (as3::Syl/Seg/Spk/Tk; talkNote picks the syllable, talkStart builds segments and sparks, talkTick
+  per sample; three formant emissions per reader in rdInner via TkF; Fusion push shared), isotopes Core/Hollow/Prime/Shard
+  (isoTable, Core default), display report "di" (report(), 61 numbers, every 2048 samples).
+- R4b 1.07: Morph and State B (setJson override reads "b" into bk_[], q() lerps, log for charge lring btime ctime lsize;
+  Warp: newest Warp voice's progress every 32 samples), presets check against tools/as-lab/reference.json (17 of 20 within
+  1.5 dB once the engine's 6 dB of headroom is added back; Cubic Strike -1.9, Quasi Glass -2.0, Hollow Laser +1.7).
+- acen_check 100. CPU: plain 4 voices 2.6 %, talking 4 voices 3.6 %, Pulse line 0.6 %, 3 readers 9 to 10 %.
 
 ## Next
-- R4: Transmission (dsp 3.2 to 3.4; vx has no formant code: the table is in the dsp doc and talk.py), sample isotope
-  (setSample, "sfile", iso 'sample': slice Start/Size, mips off the audio thread), Render, display report "di" (AS4 C3:
-  [voices, focus error, abduction, F1, F2, Bend, Lattice, Beam levels, emissions per cycle, fired bits, level, syllables,
-  Beam sweep 1..0, then up to 48 points of one cycle], only while shown), Morph and State B (Warp's Morph too), the four
-  isotopes of dsp 4.4 (Core default), presets (docs/alpha-centauri-presets.json), reference.json checks (dsp 4.6).
-- Proposals of dsp 4.7 (penv, accent, tloop, retrig) only once the scheduling chat accepts them.
+- R4c: the sample isotope (setSample from "sfile", iso 'sample': slice Start/Size; mip copies made off the audio thread,
+  e.g. 9 band-limited resamplings of the slice to 1024 points when the sample or Start/Size change; swap by pointer).
+- Then AS1's proposed extras (the user's prompt lists them after R4): penv/ptime (pitch snap), accent, tloop, w1retrig,
+  w2retrig (AS4 already sends them; dsp 4.7 has the formulas). Then AS1's tuning and the user's test notes; then log
+  'task AS3 complete'.
+- Levels: the engine plays 6.0 dB under the lab (its 0.5 headroom; inst_check's runaway test needs it). AS1 or AS4 may raise
+  preset Levels by 6 dB (asked in the R4b log).
 - AS1: Hex Hat sets lsize 20 but the contract's range is 0.25..8 (the engine holds it at 8).
-- CPU ideas if needed: Bend's warp as a 257-point table; the shimmer windows as a table.
 
 ## Anchors and notes
 - Build alone: cmake -S native/instruments -B <dir> && cmake --build <dir> --target acen_check inst_check && <dir>/acen_check
+  (run from the repository root: the presets check reads docs/ and tools/as-lab/).
 - Instrument API: native/instruments/instrument.h (setJson -> set/setText, control() bend/mod/pressure, songPos, drRead).
-- Tables: wt_tables.h (12 built-in, 8 frames x 9 levels). Halfband latency 19.5 frames, latency() still 0 (0.4 ms).
-- AS4: envelope defaults chosen here (aa 0.002 s, ah 0, ad 0.4 s, as 30 %, ar 0.15 s; env 2: 0.002, 0, 0.3, 0, 0.1).
-- alengine version: native/engine/engine_main.cpp 'ready' line + a comment above 'alengine 0.99'.
+- Tables: wt_tables.h (buildTable from harmonic levels, 8 frames x 9 levels). Halfband latency 19.5 frames, latency() 0.
+- alengine version: native/engine/engine_main.cpp 'ready' line + a comment above the newest 'alengine' comment.
+- This machine has 2 cores: ci_local --app takes about 20 minutes; start it in the background right after the code is done.

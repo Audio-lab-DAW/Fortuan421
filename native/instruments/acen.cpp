@@ -8,8 +8,8 @@
 // Element 115 with 'critical', Sub, Phase lock), modes Hover and Pulse with Length and sync. R2 the amplifiers Bend,
 // Lattice and Beam, Omicron and Delta, Focus, the Emitters and Belly first. R3 Tick, Beam, Warp, Abduction, the Field, the
 // Waves and the second envelope. R4 Transmission, the sample isotope, Render, the display report, Morph and State B.
-// Done: R1, R2, R3. Until their step, the other ids are read and kept (main = false); mode Talk plays like Hover until R4,
-// and Warp's Morph to State B waits for R4 (Warp runs its Abduction pull and its level now).
+// Done: R1, R2, R3, R4a (Transmission and mode Talk, the isotopes Core, Hollow, Prime, Shard, the display report), R4b
+// (Morph and State B, Warp's morph over Length). Next: the sample isotope ('sample', sstart, ssize read and kept until then).
 //
 // R3 (dsp doc 2.7, 2.8, 3.5 to 3.8, 4.1): Tick fires exactly Emissions cycles (skipped ones count), Phase lock forced, flat
 // level, no DC blocker (a single cycle needs none and the blocker would leave a 12 Hz tail), the crystal fed for at most
@@ -538,6 +538,30 @@ public:
         else if (key == "tsync") stepNote_ = v < 0.5;   // 0 Note, 1 Free (the menu's order)
     }
 
+    // R4b: State B ("b", an object of the contract's ids and values): Morph and mode Warp move every continuous control
+    // toward it (dsp doc 3.6). Read on the control side into fixed slots (the audio thread only reads them).
+    void setJson(const JValue& o) override {
+        Instrument::setJson(o);
+        const JValue* b = o.get("b");
+        if (b && b->t == JValue::Object) { setStateB(*b); settle(); }
+    }
+    void setStateB(const JValue& b) {
+        int n = 0;
+        for (const auto& kv : b.o) {
+            if (n >= kB) break;
+            double v;
+            if (kv.second.t == JValue::Number) v = kv.second.n; else if (kv.second.t == JValue::Bool) v = kv.second.b ? 1 : 0; else continue;
+            if (kv.first.size() >= sizeof(BK::key) || kv.first == "morph" || kv.first == "level" || noMorph(kv.first.c_str())) continue;
+            const ParamInfo* pi = nullptr; for (const ParamInfo& x : params()) if (x.key == kv.first) pi = &x;
+            if (!pi) continue;
+            BK& e = bk_[n++]; std::strncpy(e.key, kv.first.c_str(), sizeof e.key - 1); e.key[sizeof e.key - 1] = 0;
+            e.v = as3::clampd(v, pi->min, pi->max);
+            static const char* const lg[] = {"charge", "lring", "btime", "ctime", "lsize"};
+            e.log = false; for (const char* x : lg) if (kv.first == x && pi->min > 0) e.log = true;
+        }
+        nB_ = n;
+        targets();
+    }
     // the mod wheel is the Abduction's pull while abmw is on (then it gives no vibrato)
     bool control(int kind, int num, double v) override {
         if (kind == 1 && num == 1 && k_.abmw) { abWheel_ = as3::clampd(v, 0, 1); return true; }
@@ -685,6 +709,12 @@ protected:
         const long song0 = songF_;
         for (int j = 0; j < n; j++) {
             if ((modCnt_++ & 31) == 0 && (nMt_ > 0 || modWas_)) updateMods(playing_ ? (double)(song0 + j) : (double)wclk_, playing_);
+            if ((modCnt_ & 31) == 5 && nB_ > 0 && (mode_ == as3::Warp || warpOn_)) {   // R4b: mode Warp morphs to State B over Length
+                const V* wv = nullptr;
+                for (const V& v : v_) if (v.on && !v.fade && !v.tail && v.kind == as3::Warp && (!wv || v.born > wv->born)) wv = &v;
+                const double w = wv ? std::min(1.0, (double)wv->nOut / std::max(1L, wv->lenN)) : 0;
+                if ((wv != nullptr) != warpOn_ || w != warpW_) { warpOn_ = wv != nullptr; warpW_ = w; targets(); }
+            }
             // R4, Step = a note value: syllable = floor(song position / Step), restarted on each step while a note sounds
             if (!stepNote_) {
                 curBeat_ = playing_ ? (double)(song0 + j) / sr_ * bpm_ / 60 + beat0_ : (double)wclk_ / sr_ * bpm_ / 60;
@@ -879,8 +909,19 @@ private:
     } k_;
     // a control's value with the Waves and env 2 on it (dsp doc 3.8): the target moves by amount x value x half of its
     // range, in octaves for Charge, Size, times and rates, in its own units for the rest, then it is held in its range
+    static bool noMorph(const char* k) {   // switches and lists keep the patch's value (dsp doc 3.6)
+        static const char* const no[] = {"shot", "voices", "mono", "plock", "belly", "lfix", "subiso", "abhold", "abmw", "rand", "abd", "seed", "tseed", "suboct", "asel"};
+        for (const char* s : no) if (std::strcmp(k, s) == 0) return true;
+        return false;
+    }
     double q(const char* key) const {
-        const double b = p(key);
+        double b = p(key);
+        if (morphW_ > 0 && nB_ > 0) for (int i = 0; i < nB_; i++) if (std::strcmp(bk_[i].key, key) == 0) {   // R4b: Morph toward State B
+            const BK& e = bk_[i]; const double w = morphW_;
+            b = e.log && b > 0 ? b * std::pow(e.v / b, w) : b + (e.v - b) * w;
+            if (w >= 1) b = e.v;
+            break;
+        }
         if (nMt_ == 0) return b;
         double off = 0; int at = -1;
         for (int i = 0; i < nMt_; i++) if (std::strcmp(mt_[i].key, key) == 0) { off += mtOff_[i]; at = i; }
@@ -890,6 +931,11 @@ private:
     }
     double q(const std::string& key) const { return q(key.c_str()); }
     void targets() {
+        {   // R4b: how far toward State B: the newest Warp note's progress, otherwise Morph (a Wave may move Morph)
+            morphW_ = 0;
+            const double mk = as3::clampd(q("morph") / 100, 0, 1);
+            morphW_ = warpOn_ ? warpW_ : mk;
+        }
         k_.cenv = q("cenv"); k_.drift = q("drift") / 100; k_.stab = as3::clampd(q("stab") / 100, 0, 1); k_.fiss = q("fiss");
         k_.half = as3::clampd(q("half") / 100, 0.02, 1); k_.fus = as3::clampd(q("fus") / 100, 0, 1); k_.ipos = as3::clampd(q("ipos") / 100, 0, 1);
         k_.subOct = std::exp2((double)std::lround(p("suboct"))); k_.subiso = p("subiso"); k_.ctime = q("ctime"); k_.ar = q("ar");
@@ -928,7 +974,7 @@ private:
         const char* ex[3] = {"e1x", "e2x", "e3x"}; const char* ey[3] = {"e1y", "e2y", "e3y"};
         for (int a = 0; a < 3; a++) { k_.ex[a] = as3::clampd(q(ex[a]) / 100, -1, 1); k_.ey[a] = as3::clampd(q(ey[a]) / 100, -1, 1); }
         emitTargets();
-        sLevel_.t = 0.5 * dsp::dbToGain(q("level"));   // 6 dB of headroom: the DC blocker and the halfband lift an asymmetric emission's peak
+        sLevel_.t = 0.5 * dsp::dbToGain(q("level"));   // 6 dB of headroom: the DC blocker and the halfband lift an asymmetric emission's peak (the lab has none: its presets play 6.0 dB louder there)
         // R3: the Field, the Echo, the Abduction, the modes' numbers
         sSpace_.t = as3::clampd(q("space") / 100, 0, 1); sShim_.t = as3::clampd(q("shim") / 100, 0, 1);
         sEcho_.t = as3::clampd(q("echo") / 100, 0, 1); sEfb_.t = as3::clampd(q("efb") / 100, 0, 0.9);
@@ -1629,6 +1675,10 @@ private:
     bool stepNote_ = true; double tstepBeats_ = 0.5, curBeat_ = 0, kG_ = 0.1; long stepIdx_ = -1; bool prevPlay_ = false;
     double lastLf_[3] = {0, 0, 0}; long lastEnd_ = -1000000; bool lastHas_ = false;
     as3::Sm sTalk_;
+    // R4b: State B and how far toward it
+    static constexpr int kB = 96;
+    struct BK { char key[12]; double v; bool log; };
+    BK bk_[kB]; int nB_ = 0; double morphW_ = 0, warpW_ = 0; bool warpOn_ = false;
     static constexpr int kRing = 4096;
     float drRing_[kRing] = {0}; int drW_ = 0; long drC_ = 0; double drAmp_[3] = {0, 0, 0}; float drV_[61] = {0}; uint32_t drSeq_ = 0; long sylSpoken_ = 0;
     int heldK_[kHeld]; int held_ = 0;

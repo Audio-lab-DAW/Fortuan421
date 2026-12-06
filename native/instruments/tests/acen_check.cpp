@@ -26,6 +26,8 @@
 //   cpu      4 held voices (Fission 4, Fusion 30 %, Stability 80 %, Sub on) at 48 kHz: percent of one core (target < 3 %);
 //            and with all three amplifiers on, Focus 50 % (three readers)
 #include <chrono>
+#include <fstream>
+#include <sstream>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -614,6 +616,48 @@ int main() {
             for (long f = 0; f < (long)o.L.size(); f += 128) I->process(o.L.data() + f, o.R.data() + f, 128);
             const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             std::snprintf(b, sizeof b, "R4a cpu: 4 talking voices at 48 kHz: %.2f %% of one core", s / 4 * 100); ok(s / 4 * 100 < 12 && finite(o) && peak(o.L) > 0.01, b);
+        }
+    }
+    // ---- R4b: Morph and State B ----
+    {
+        const std::string hv = "\"mode\":\"Hover\",\"cenv\":0,\"drift\":0,\"e115\":0,\"aa\":0.005,\"ad\":0.1,\"as\":100,\"ar\":0.05,\"charge\":1";
+        const long A = (long)(0.2 * SR), B = (long)(0.7 * SR); const double f45 = mtof(45);
+        auto cen = [&](const Out& o, long a, long b) { double s = 0, t = 0; for (int k = 1; k * f45 < 12000; k++) { const double q = powAt(o.L, a, b, k * f45, SR); s += q * k * f45; t += q; } return t > 0 ? s / t : 0; };
+        const Out m0 = run(hv + ",\"b\":{\"charge\":8,\"mono\":0}", {{0.05, 0.8, 45}}, 0.9), pl = run(hv, {{0.05, 0.8, 45}}, 0.9);
+        const Out m1 = run(hv + ",\"morph\":100,\"b\":{\"charge\":8}", {{0.05, 0.8, 45}}, 0.9), c8 = run(hv + ",\"charge\":8", {{0.05, 0.8, 45}}, 0.9);
+        const Out mh = run(hv + ",\"morph\":50,\"b\":{\"charge\":8}", {{0.05, 0.8, 45}}, 0.9), c3 = run(hv + ",\"charge\":2.8284271247461903", {{0.05, 0.8, 45}}, 0.9);
+        ok(m0.L == pl.L && m1.L == c8.L, "R4b morph: Morph 0 plays the patch, Morph 100 plays State B exactly");
+        char b[200]; std::snprintf(b, sizeof b, "R4b morph: Morph 50 takes Charge halfway on a log scale (centroid %.0f, Charge 2.83 alone %.0f)", cen(mh, A, B), cen(c3, A, B));
+        ok(std::fabs(cen(mh, A, B) - cen(c3, A, B)) < 0.02 * cen(c3, A, B) && cen(mh, A, B) > cen(pl, A, B) * 1.3, b);
+        // mode Warp: the note moves to State B over Length
+        const Out w = run("\"mode\":\"Warp\",\"len\":600,\"shot\":1,\"aa\":0.001,\"e115\":0,\"charge\":1,\"b\":{\"charge\":8},\"abdep\":0.5,\"abwob\":0", {{0.05, 0.7, 45}}, 0.8);
+        const double e = cen(w, (long)(0.08 * SR), (long)(0.18 * SR)), l = cen(w, (long)(0.5 * SR), (long)(0.6 * SR));
+        std::snprintf(b, sizeof b, "R4b warp: the Warp note moves toward State B (centroid %.0f Hz early, %.0f Hz late)", e, l); ok(finite(w) && l > 1.5 * e, b);
+    }
+    // ---- R4b: AS1's 20 presets (docs/alpha-centauri-presets.json) on their test notes against tools/as-lab/reference.json ----
+    {
+        auto slurp = [](const char* p) { std::ifstream f(p); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
+        std::string ps = slurp("docs/alpha-centauri-presets.json"), rs = slurp("tools/as-lab/reference.json");
+        if (ps.empty()) { ps = slurp("../docs/alpha-centauri-presets.json"); rs = slurp("../tools/as-lab/reference.json"); }
+        JValue P, Rf; std::string err;
+        if (ps.empty() || !parseJson(ps, P, err) || !parseJson(rs, Rf, err)) ok(true, "R4b presets: the preset files are not here (run from the repository's root): skipped");
+        else {
+            const double sr = 44100; int n = 0, near = 0, bad = 0; std::string far;
+            for (const JValue& pr : P["presets"].a) {
+                JValue o = P["defaults"];
+                for (const auto& kv : pr["set"].o) { bool hit = false; for (auto& d : o.o) if (d.first == kv.first) { d.second = kv.second; hit = true; } if (!hit) o.o.push_back(kv); }
+                const std::string name = pr["name"].str();
+                const JValue& t = Rf["presets"][name]["test"]; const double ref = Rf["presets"][name]["numbers"]["peak_db"].num(0);
+                auto I = makeInstrument("acen"); I->prepare(sr); I->setJson(o); I->setTempo(t["bpm"].num(145));
+                const bool warp = o["mode"].str() == "Warp", held = t["hold"].t == JValue::Number;
+                const double dur = held ? t["hold"].n : warp ? 6.0 : 0.1, len = std::min(8.0, dur + 3.0);
+                const Out r = render(*I, sr, {{0.01, dur, (int)t["key"].num(48), t["velocity"].num(127) / 127.0}}, len, 256);
+                const double pk = 20 * std::log10(std::max(peak(r.L), peak(r.R)) + 1e-12) + 6.0206;   // the engine's 6 dB of headroom (the lab has none)
+                n++; if (!finite(r) || pk < -40 || pk > 3) bad++;
+                if (std::fabs(pk - ref) <= 1.5) near++; else { char b[96]; std::snprintf(b, sizeof b, "%s%s %+.1f dB", far.empty() ? "" : ", ", name.c_str(), pk - ref); far += b; }
+            }
+            char b[900]; std::snprintf(b, sizeof b, "R4b presets: %d presets play, finite and audible (%d bad); %d of them peak within 1.5 dB of the lab (AS1's tolerance; the engine's 6 dB of headroom added back)%s%s", n, bad, near, far.empty() ? "" : "; off: ", far.c_str());
+            ok(n == 20 && bad == 0 && near >= 15, b);
         }
     }
     // ---- cpu: 4 held voices ----

@@ -138,6 +138,9 @@
 // alengine 1.01 (task BH2 tuning): Black Hole in line with BH1's six reference settings: the gain, the head's ratio, the Smear
 //   lag and the Orbit feed move in straight lines between control steps (no zipper above 4 kHz), and a splice is weighed where the
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
+// alengine 1.07 (task AS3 R4b): Proxima Centauri's Morph to State B ("b" in its object: every continuous control moves toward
+//   it, Charge, Ring, the Beam's Time, the sweep time and Size on a log scale; switches and lists stay) and mode Warp's
+//   morph over Length. No message changed.
 // alengine 1.06 (task BH2, AGC review 2, 6, 7, 10): Black Hole's Smear, Turbulence, Doppler and Mass glide over 20 ms; Inspiral
 //   moved while a loop rings goes on from the loop's length (no jump to merged); synced times follow a tempo change once (White's
 //   tables and Space's design only when their knobs moved); a new Space Light delay waits for the crossfade. No message changed.
@@ -2490,7 +2493,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.06\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.07\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
