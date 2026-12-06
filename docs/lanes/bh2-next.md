@@ -24,8 +24,12 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
 - E5b (6 Dec, 0.97): Deep in dev_blackhole_deep.h (BhDeep: N by rate, groups(), tick() with aux delay, feed() in Live);
   deepHop per group (dq onset queues, look N/4); qt = core^(1/4) sqrt(dim); dipHold N on entering Deep.
 
+- Tuning (6 Dec, 1.01): qr/qd, fwC/fwD ramps, rhoC/lagC extrapolated (rhoP, lagP, ctlDt); spliceTo(off) weighs at the read point,
+  whole-sample jump. All six reference settings strict (BH_REF_OPEN empty). BH1 is complete (no more tuning runs).
+
 ## Next
-- Tuning: bring BH_REF_OPEN in line with BH1 (tidal centroid +15 %, grid ring/orbit brighter), then BH1's later runs.
+- AGC review docs/lanes/agc-review-black-hole.md: needs 1 to 10 (grid beat winStart+winOff, tempo-only targets, White LA, Morph
+  pol/q/trig for latency, sHor snap at Mass 0, knob smoothing of Smear/Turb/Dopp/Mass, Inspiral change, aux dip+guard, emergency).
 - CPU: cheaper reads for swallowed bands, SIMD across bands (defaults about 5 %; speed check: best of three).
 
 ## Open (needs from others)

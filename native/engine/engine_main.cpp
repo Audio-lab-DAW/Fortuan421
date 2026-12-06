@@ -132,6 +132,9 @@
 // alengine 0.96 (task BH2 E5a): Black Hole's tuned defaults (Redshift 12, Bend 1.0, Fade 13.6 dB), Morph and State B as BH1 read
 //   them, switches (Place, Blueshift, Direction, To output 2) change under a 10 ms dip, and its display report: 56 numbers in the
 //   meter line's "dr" about 48 times a second, none while p.dshow is 0. fx_defaults.h now holds Black Hole's knobs. No message changed.
+// alengine 1.01 (task BH2 tuning): Black Hole in line with BH1's six reference settings: the gain, the head's ratio, the Smear
+//   lag and the Orbit feed move in straight lines between control steps (no zipper above 4 kHz), and a splice is weighed where the
+//   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.00 (task AS3 R3): Proxima Centauri's modes Tick, Beam and Warp, Abduction (button, mod wheel with abmw), the Field
 //   and the Echo, the Waves and the second envelope with their targets (docs/alpha-centauri-dsp.md 2.7, 2.8, 3.5 to 3.8). No
 //   message changed.
@@ -2378,7 +2381,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.00\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.01\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

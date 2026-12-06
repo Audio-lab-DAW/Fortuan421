@@ -440,7 +440,7 @@ if np is not None and os.path.exists(REFP):
         n10 = max(1, int(sr * 0.01)); e = np.sqrt(np.convolve(m * m, np.ones(n10) / n10, mode="same"))[int(0.1 * sr):int(1.58 * sr)]
         ab = np.nonzero(e > e[:int(0.05 * sr)].max() * 10 ** (-2))[0]
         return lv, ce, ((ab[-1] + 1) / sr if len(ab) else 0.0)
-    BH_REF_OPEN = ("deep_redshift", "tidal", "grid_ring_orbit")   # BH2 tuning step: bring these in line (log 'task BH2 E5a')
+    BH_REF_OPEN = ()   # task BH2 tuning: all six settings in line with BH1 (control values ramped between steps, splices weighed where the head reads)
     sc_sr = SR
     try:
         globals()["SR"] = rsr
