@@ -8486,7 +8486,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.840',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.841',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56084,7 +56084,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   'radial-gradient(20% 30% at 40% 44%,rgba(255,255,255,.2),transparent 70%),radial-gradient(30% 18% at 64% 40%,rgba(255,110,200,.25),transparent 70%),'+
   'radial-gradient(24% 24% at 30% 62%,rgba(110,255,215,.24),transparent 70%),radial-gradient(28% 20% at 62% 66%,rgba(110,170,255,.26),transparent 70%),'+
   'radial-gradient(40% 30% at 50% 10%,rgba(0,0,0,.14),transparent 70%)'];
- let c=S+'{box-shadow:0 0 2px 0 '+mix(40)+',0 0 5px 0 '+mix(16)+','+
+ let c=S+'{box-shadow:'+/* task LSP 5: no glow halo round the button, the light engine shows that it is lit */
   'inset 0 1px 0 rgba(255,255,255,.6),inset 0 9px 9px -7px rgba(255,255,255,.38),inset 0 -8px 9px -6px rgba(0,0,0,.32)!important}'+
   A+'{animation-delay:calc(var(--lspP,0s) + var(--lspK,0s));animation-direction:var(--lspR,alternate)}'+
   '@keyframes lspSwirl{0%{transform:translate(-3%,2%) rotate(0deg) scale(1.02)}50%{transform:translate(3%,-2%) rotate(180deg) scale(.95)}100%{transform:translate(-2%,-3%) rotate(360deg) scale(1.04)}}'+
