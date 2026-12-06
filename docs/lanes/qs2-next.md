@@ -29,7 +29,8 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
   16 presets checked (tests/presets_qs.h from make_presets_qs.py; the engine carries no presets, QS3 loads them). quasar_check 97.
 
 ## Next
-- dsp 14 cheap forms 1 to 6 (per-sample only), then dsp 18.5 (checks from reference.json). Then 'task QS2 complete'.
+- T6: dsp 14 forms measured: no gain (the hole is 70 % of CPU, BH2 needs logged); not built. Next: dsp 18.5 (checks from
+  reference.json), then 'task QS2 complete' (QS1 is complete; presets are QS3's).
 
 ## Open (needs from others)
 - BH2: noteTrigger() no longer needed (trigger(b, false) is the attack).

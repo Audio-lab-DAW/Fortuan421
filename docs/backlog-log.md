@@ -13533,3 +13533,9 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 2. The same while playing: the song plays on without a jump; the Ducker-style devices still pump in time.
 3. After that, click a clip or press a key: the instrument sounds at once, as before.
 - Summary: task PW 12: an audio engine restart no longer keeps the web engine running beside 421Thalamus (12 s stopped / 2.75 s playing -> 0); taskPW_12 13/13.
+
+## 6 December 2026, 15:25 Brussels: task QS2 T6 (measured, no release): QS1's cheap forms do not pay; the hole is where Quasar's time goes
+- Tried dsp 14 items 1 to 6 (sine table for the orbit, Flare, Tidal, Evaporation and Jet; the eccentric factor and the Drone's scan sine kept per change; the escape's fade once per note; the fall's level on an 8-frame grid). Sound: unchanged (largest difference -65 dB under the peak, Oval Orbit Pluck). CPU over QS1's 16 presets as played (44.1 kHz, best of 3): 61.8 % summed before, 62.0 % after: nothing. Not released.
+- Profile (callgrind, First Chirp + Torn Star Kick + Accretion Pad): the hole (bh2::BlackHole::process 59 %, control 4 %, BhSpace::tick 6 %) is about 70 % of Quasar's time; Quasar's own voices, Disk and Drone about 9 %, libm pow/sin/exp about 7 %. So the 3 % target for 4 voices can only come from the hole.
+- BH2 needs: a cheaper BlackHole::process for Quasar's use (it runs on every frame once a note has sounded): for example skip the bands and Space when Mass is 0 and Space is off (identity), or a lighter path when no band is splicing. Measured numbers above; QS2 already sleeps the hole 0.5 s after the last voice.
+- Summary: task QS2 T6: QS1's per-sample cheap forms measured on the 16 presets: same sound, no CPU gain (61.8 % vs 62.0 % summed), not released; profile shows the hole is 70 % of Quasar's time: 'BH2 needs' a cheaper process path.
