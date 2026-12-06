@@ -13,3 +13,5 @@
 - 6 Dec 7th run: UP round 4 first part (new device panels, dark+Light) clean except onAccent text 3.7:1 (note for lane S in log). Next: round 4 rest (EQ spectrum menu, notifications, Settings Audio, areas 1-8), speed/NP lines have nothing to take.
 - 6 Dec 8th run: UP round 4: Pro EQ menus + Settings Audio clean (scratch sweep, no app change). Next standing: round 4 areas 1 to 8, then FT2/QA.
 - 6 Dec 9th run: QA favicon line (IC4/IC6) noted for lane IC/RI; nothing else new.
+- 6 Dec 10th run (Opus): Black Hole line already done by BH2 (3 waits for BH1/user). Quasar review: 3 fixes, alengine 1.10, quasar_check +4, quasar_ref 36/36. Proxima: 2 'AS3 needs' (file was AS3's). docs/perf/later.md written (nothing startable). UP round 4 areas 1-5 (taskUP_12 fixed; taskUP_4 = live fix's tinted text, user decides). Next standing: UP area 6.
+- Build tip (x86 runner): llvm-libc lacks x86_64/nearest_integer.h; configure with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2 (bhole speed check then 13x < 20x: flag artefact). Screenshots: timeout=240000, animations='disabled', scale='css' in scratch copies.

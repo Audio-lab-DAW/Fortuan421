@@ -13996,3 +13996,7 @@ Mixer resize: .ovGh and .lfThr hidden; ovH27Fit wrapped to return the dragged si
 - AS1 needs: Rubber Hull and Critical Line come out darker in the engine than in the lab (centroid about half); please say whether the lab or the engine is right.
 - NB needs: please request a build (alengine 1.11; the newest request, 22:18, is under 60 minutes old). The as_ref_dump target is in "all": its mkdir(path, 0755) does not build with MinGW; EXCLUDE_FROM_ALL or an #ifdef _WIN32 if the Windows build compiles native/instruments.
 - Summary line: task AS3 R4c (alengine 1.11): Proxima Centauri's steal never cuts a playing voice and fades what it takes; the Echo's time crossfades on tempo or note changes; Echo and Field restart without clearing memory; acen_check 103/103, ci_local 46/46 + app 3/3.
+
+## 6 December 2026: task UP round 4 area 5 (API)
+- Piano roll, launcher, takes, dark and Light: taskUP_5 and taskUP_13 pass; screenshots looked at: clean, no app change.
+- Summary line: UP round 4 area 5 clean; next area 6 (Settings tabs).
