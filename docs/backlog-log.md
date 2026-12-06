@@ -12412,3 +12412,8 @@ Summary: task AS: shown name is now Proxima Centauri.
 - Checks: pw_devgr_check 21/21, taskPW_3b 11/11, taskPW_3 14/14, ci_local 34/34 + app 3/3, lint clean, smoke none clean.
 - Test on your Mac (after the native build with alengine 0.71): 421Thalamus on, play Fractals, select a track with a Ducker and open its device: the trigger and ducking lines move; the performance report shows web engine load near 0 while it plays; switch 421Thalamus off: the Ducker draws as before.
 - Summary line: task PW 3b v0.749: the Ducker's display reads 421Thalamus (alengine 0.71), so a shown Ducker no longer keeps the web engine awake: live worklet processors 7 -> 0.
+
+## 6 December 2026: task API (more runs)
+- The user, 01:12: more runs, everything automatic. The API lane now runs four times a day (03:40, 09:40, 15:40, 20:40 Brussels) with a $5 cap each (at most about $20 a day). The secret is CLAUDE_API_KEY. The first test run ($2 cap) ran 10 minutes and stopped at its cap without a push.
+- **Scheduling chat:** please add tasks to docs/lanes/api-queue.md (one line each, `- [ ] ...`): self-contained work that fits about $5 of Sonnet. Without lines it works on docs/lanes/qa-queue.md.
+- Summary line: task API: four Sonnet runs a day at $5 each, fully automatic; scheduling chat fills docs/lanes/api-queue.md.
