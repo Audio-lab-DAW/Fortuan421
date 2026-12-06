@@ -34,7 +34,10 @@ const med = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? +
     ctlStart();await w(300);const g=CTL.profs.find(p=>p.id==='generic');window.__D={id:'lt-test',name:'LT Test Keys',man:'',inp:{name:'LT Test Keys'},out:null,prof:g,base:'LT Test Keys'};CTL.devs.set('lt-test',window.__D);
     voiceOn(lead,48,.01).off(true);await w(600);ltFastEval();await w(900);ltFastEval();await w(300);
     return JSON.stringify({preset:lead.inst.preset,kind:ltFastKind(lead.inst),fast:LT_HOOKS.fastNotes(),pdc:CPU.pdc})})()`);
-  const S0 = JSON.parse(setup); console.log('setup', S0);
+  /* task QA 24: since LT H26 a MIDI input switches the engine to the playing buffer (an engine restart, from its 2 s poll); wait until the
+     buffer is settled and the fast path is set up on the new context before measuring (a fixed wait raced the restart) */
+  const settled = await R(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));for(let i=0;i<50;i++){if(ltWant()===LT.cur&&LTF.ctx===ctx){const f=LT_HOOKS.fastNotes();if(f.tracks.length&&f.tracks.every(x=>x.ready))return JSON.stringify(f)}ltFastSoon();await w(300)}return JSON.stringify(LT_HOOKS.fastNotes())})()`);
+  const S0 = JSON.parse(setup); S0.fast = JSON.parse(settled); console.log('setup', S0);
   ok(S0.kind && S0.fast.tracks.length === 1 && S0.fast.tracks[0].ready, 'the armed Lead (' + S0.preset + ') is played by the worklet', S0.fast);
   const wins = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ url: w.webContents.getURL(), pid: w.webContents.getOSProcessId(), shown: w.isVisible() })));
   const lw = wins.find((w) => /lt-midi/.test(w.url)), mw = wins.find((w) => /index\.html/.test(w.url));

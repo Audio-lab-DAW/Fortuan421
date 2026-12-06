@@ -8266,7 +8266,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.770',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.771',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -29464,6 +29464,8 @@ function ltFastWrap(){if(voiceOn.__lt)return;const _v=voiceOn;voiceOn=function(t
  voiceOn.__lt=1;if(_v.__e)voiceOn.__e=1}
 ltFastWrap();
 {const _n=noteOn;noteOn=function(){const r=_n.apply(this,arguments);if(LTF.from&&!LTF.tgt.size)ltFastSoon();return r}}
+/* task QA 24 (lane A, for lane J): an engine restart replaces ctx; the fast MIDI targets of the old context are dropped and set up again */
+{const _r=restartAudio;restartAudio=function(){const r=_r.apply(this,arguments);try{if(LTF.ctx!==ctx){LTF.tgt.clear();LTF.ctx=null;LTF.chan=0;LTF.cfg=''}ltFastSoon()}catch(e){}return r}}
 LT_HOOKS.fastNotes=()=>({on:ltFastOK(),tracks:[...LTF.tgt].map(([id,o])=>({id,ready:!!o.ack,kind:o.kit?'kit':o.E[1],pads:o.kit?[...o.pads]:undefined})),page:[...LTF.why].map(([id,w])=>({id,why:w})),ports:[...LTF.allow],seen:LTF.ins?[...LTF.ins]:[],played:LTF.n,skipped:LTF.skip});
 /* the Settings row (desktop only; lane B places it for good through LT_HOOKS.audioRows) */
 if(window.audiolabLtMidi){const R={"id":"fastMidi","l":"Fast MIDI notes","pg":"audio","b":"Audio driver","sc":"app","k":"UI.ltFast","c":"#ltFmChk","t":"check","d":true,"h":"Notes from a MIDI keyboard go straight to the armed track's instrument, so they sound on time even while the screen is busy. Desktop app only.","w":"fast midi notes keyboard latency late busy worklet desktop push nanokey"};

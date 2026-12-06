@@ -32,6 +32,7 @@ const HELP = `(()=>{window.__tapN=null;window.__A=null;
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|fetching the script/.test(m.text())) errs.push('console: ' + m.text().slice(0, 300)); });
   await page.waitForFunction(() => window.AudioLab && window.AudioLab.version, null, { timeout: 90000 }); await sleep(3000);
   const R = (c) => page.evaluate((c) => AudioLab.run(c), c);
+  await page.evaluate((T) => { window.AL_TEST_SONGS = T; }, require(path.join(__dirname, '..', 'test-songs', 'alsong.js')).songs()); /* task WS-F: the test song from tools/test-songs (task QA 24) */
   const LTM = path.join(DIR, 'lt-midi.js'); const inject = (b) => app.evaluate((x, [f, b]) => process.mainModule.require(f).inject(b), [LTM, b]);
   ok(await R("!!document.getElementById('ltFmChk')&&STX.has('fastMidi')&&document.getElementById('ltFmChk').checked&&!!document.getElementById('ltFmChk').closest('label').title"), 'the Settings row "Fast MIDI notes" is there in the desktop app, on, with a tooltip');
   await R(`(async()=>{const r=document.getElementById('liteNote');if(r)r.remove();await openDemoFractals();return 1})()`); await sleep(2500);
@@ -139,6 +140,7 @@ const HELP = `(()=>{window.__tapN=null;window.__A=null;
   for (const [lbl, file] of [['after', path.join(DIR, 'app', 'index.html')]].concat(BEFORE ? [['before', path.resolve(BEFORE)]] : [])) {
     const pg = await b.newPage(); const we = []; pg.on('pageerror', (e) => we.push(String(e).slice(0, 200)));
     await pg.goto('file://' + file); await pg.waitForFunction(() => window.AudioLab && window.AudioLab.version, null, { timeout: 90000 }); await sleep(2500);
+    await pg.evaluate((T) => { window.AL_TEST_SONGS = T; }, require(path.join(__dirname, '..', 'test-songs', 'alsong.js')).songs()); /* task WS-F (task QA 24) */
     const r = await pg.evaluate((c) => AudioLab.run(c), REC); const m = r.e ? med(r.e.map(Math.abs)) : null;
     OUT.rec[lbl] = { ...r, medAbs: m, worst: r.e ? Math.max(...r.e.map(Math.abs)) : null };
     console.log('recording, ' + lbl + ': notes land (ms from what was heard at the press; the page busy for 150 ms after each press):', JSON.stringify(OUT.rec[lbl]));
