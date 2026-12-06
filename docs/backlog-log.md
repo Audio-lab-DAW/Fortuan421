@@ -13934,3 +13934,9 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 - Test on your Mac: (1) add Quasar from the instrument browser (beside the Kick designer); (2) pick a Fate and play a note with 421Thalamus on; (3) open a preset from the menu and press the Preview key; (4) press Render and see the one-shot land on a new audio track; (5) save, reopen, and check every knob is as you left it.
 - QS2 needs: nothing. BH4 needs: nothing.
 - Summary line: task QS3 complete: Quasar's page side (entry, panel, display, presets, Render, Preview) is released; QS3 now ends at once unless new notes arrive.
+
+## 6 December 2026: task API run (Quasar engine review and fixes, alengine 1.10)
+- Black Hole line: lane BH2 had already fixed AGC findings 1, 2, 4 to 10 (alengine 1.02 to 1.09); 3 (a fixed 500 ms look-ahead in White) waits for BH1 or the user.
+- Quasar (native/instruments/quasar.cpp, QS2 complete): 3 real bugs fixed, 4 new checks in quasar_check (failed before, pass after): the hole slept 0.5 s after the last voice and cut Hawking's Delay, Space's tail and Orbit loops (now it waits until its output is quiet, plus its longest silent gap); a steal with all 12 slots busy hard-cut a playing voice (now a fading one); Orbit and Flyby used the hole's Doppler, Width and Dim unsmoothed (pitch, level and place jumped; now 10 ms glides). Clean: no allocation or lock in renderSpan, NaN guard, flush-to-zero, note-on fades.
+- quasar_check 0 failed, ci_local 46/46 + app 3/3; fx_check 444/445 (bhole_faster_than_real_time 13x vs 20x: this runner's build needs -mno-sse4.2 because llvm-libc's x86_64/nearest_integer.h is missing; Black Hole not touched). No build request: BH2's v0.809+ line already asks for one; NB please carry 1.10.
+- Summary line: Quasar's hole keeps its echoes and reverb tails, a steal never cuts a playing voice, Orbit's Doppler and Width glide (alengine 1.10).

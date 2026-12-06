@@ -229,6 +229,7 @@ public:
     double probe(int k) const {
         // and of the instrument: [10] Spiral time used (s), [11] Real scale's octaves, [12] the real seconds of the spiral,
         // [13] the ring at middle C, [14] [15] the 3:2 pair at middle C, [16] the disk's inner edge at middle C; [4] the drone's pitch
+        if (k == 17) { int c = 0; for (const V& v : v_) if (v.on && !v.fade) c++; return c; }   // task API: voices sounding and not fading out
         if (k >= 10) {
             const double rc = freqOf(60, 0, 1);
             return k == 10 ? spiralSec() : k == 11 ? realOctaves() : k == 12 ? realTs_ : k == 13 ? rc : k == 14 ? rc * fifR_[0] : k == 15 ? rc * fifR_[1] : rc * diskR_;
@@ -253,13 +254,15 @@ protected:
         gBin_.init(10, sr_); gRng_.init(10, sr_); gMat_.init(10, sr_); gSub_.init(10, sr_); gNoi_.init(10, sr_);
         sTilt_.init(10, sr_); sHarm_.init(10, sr_); sWave_.init(10, sr_); sEcc_.init(10, sr_);
         sTune_.init(8, sr_); sCut_.init(10, sr_); sRes_.init(10, sr_); sPos_.init(10, sr_); sWarp_.init(10, sr_);
+        sDop_.init(10, sr_); sWid_.init(10, sr_); sDim_.init(10, sr_);   // task API
         gDrn_.init(10, sr_); gDsk_.init(10, sr_); sScan_.init(10, sr_); sMoan_.init(10, sr_); sCav_.init(10, sr_); sHeat_.init(10, sr_); sFlick_.init(10, sr_); sFifth_.init(10, sr_); sVisc_.init(10, sr_);
         settle();
         frame_ = 0; idle_ = 0; skip_ = false; age_ = 0; lastSemi_ = -1;
     }
     void settle() override {
         targets();
-        for (dsp::Smooth* s : {&gBin_, &gRng_, &gMat_, &gSub_, &gNoi_, &sTilt_, &sHarm_, &sWave_, &sEcc_, &sTune_, &sCut_, &sRes_, &sPos_, &sWarp_, &gDrn_, &gDsk_, &sScan_, &sMoan_, &sCav_, &sHeat_, &sFlick_, &sFifth_, &sVisc_}) s->snap(s->t);
+        if (hole_) { sDop_.t = hole_->s.dopp; sWid_.t = hole_->s.swid; sDim_.t = hole_->s.dim; }   // task API
+        for (dsp::Smooth* s : {&sDop_, &sWid_, &sDim_, &gBin_, &gRng_, &gMat_, &gSub_, &gNoi_, &sTilt_, &sHarm_, &sWave_, &sEcc_, &sTune_, &sCut_, &sRes_, &sPos_, &sWarp_, &gDrn_, &gDsk_, &sScan_, &sMoan_, &sCav_, &sHeat_, &sFlick_, &sFifth_, &sVisc_}) s->snap(s->t);
     }
     void changed(const std::string& key) override {
         targets();
@@ -274,13 +277,14 @@ protected:
         const int poly = (int)std::lround(p("voices"));
         for (V& v : v_) if (v.on && !v.fade) live++;
         for (V& v : v_) if (!v.on) { slot = &v; break; }
-        if (live >= poly || !slot) {   // too many: the oldest fades in 3 ms
+        if (live >= poly) {   // too many: the oldest fades in 3 ms
             V* old = nullptr;
             for (V& v : v_) if (v.on && !v.fade && (!old || v.born < old->born)) old = &v;
             if (old) old->fade = old->fadeN = std::max(1, (int)(.003 * sr_));
-            if (!slot) {   // every slot busy: the one nearest its end
-                for (V& v : v_) if (v.on && (!slot || v.fade < slot->fade)) slot = &v;
-            }
+        }
+        if (!slot) {   // every slot busy: the fading voice nearest its end (task API: never one that is still playing)
+            for (V& v : v_) if (v.on && v.fade && (!slot || v.fade < slot->fade)) slot = &v;
+            if (!slot) for (V& v : v_) if (!slot || v.born < slot->born) slot = &v;   // nobody fading (cannot happen with 8 voices in 12 slots)
         }
         V& v = *slot;
         v = V();
@@ -382,10 +386,15 @@ protected:
             const int m = std::min(n - i, toGrid);
             if (frame_ % qs2::kGrid == 0) {
                 for (const V& v : v_) if (holdsOpen(v)) { triggerHole(); break; }
-                skip_ = idle_ >= (long)(0.5 * sr_);   // the hole sleeps after half a second with no voice (its filters have rung out)
+                skip_ = idle_ >= (long)((0.5 + holeGapSec()) * sr_);   // the hole sleeps after half a second with no voice and no sound (task API: plus its longest silent gap)
             }
             renderVoices(L + i, R + i, m);
-            if (hole_ && !skip_) hole_->process(L + i, R + i, L + i, R + i, m);
+            if (hole_ && !skip_) {
+                hole_->process(L + i, R + i, L + i, R + i, m);
+                // task API: the hole sleeps only once its own tail is quiet too (Hawking delay, Space, Orbit loops, Hang ring on
+                // long after the voices; cutting them was a click and a lost echo)
+                for (int j = i; j < i + m; j++) if (std::fabs(L[j]) > 1e-5f || std::fabs(R[j]) > 1e-5f) { idle_ = 0; break; }
+            }
             for (int j = i; j < i + m; j++) { if (!std::isfinite(L[j]) || !std::isfinite(R[j])) { L[j] = R[j] = 0; panic(); } }
             frame_ += m; i += m;
         }
@@ -461,6 +470,18 @@ private:
         zeros_.assign(8192, 0.f);
         hole_->keyL = hole_->keyR = zeros_.data(); hole_->keyPos = 0;
         float d = 0; hole_->process(&d, &d, &d, &d, 0);
+        sDop_.snap(hole_->s.dopp); sWid_.snap(hole_->s.swid); sDim_.snap(hole_->s.dim);   // task API: the glides start on the new settings
+    }
+    // task API: the longest stretch the hole can be silent with sound still inside it (Hawking's Delay, then Space's Pre-delay,
+    // and the gap between two Orbit loops); the sleep waits this long on top of its half second
+    double holeGapSec() const {
+        if (!hole_) return 0;
+        const bh2::S& s = hole_->s; const double bs = 60 / std::max(1.0, bpm_);
+        double g = 0;
+        if (s.hawk > -89.9) g += s.hdfree ? s.hdel / 1000 : s.hdbeats * bs;
+        if (s.sp > 0) g += s.pdfree ? s.pdel / 1000 : s.pdbeats * bs;
+        if (s.cap > 0) g += s.ofree ? s.oper / 1000 : s.obeats * bs;
+        return g;
     }
     int kGridLeft() const { return qs2::kGrid - (int)(frame_ % qs2::kGrid); }
     int sdir() const { return hole_ ? hole_->s.sdir : 1; }
@@ -831,11 +852,14 @@ private:
         const double pe = 1.5 * std::pow(3.0, (50 - hs.edge) / 50), pa = hs.plunge / 50;
         const double orbitSec = hs.ofree ? hs.oper / 1000 : hs.obeats * 60 / bpm_;
         const double lingerC = std::exp(std::log(1e-5) / (std::max(0.1, hs.linger) * sr));
+        // task API: the hole's Doppler, Width and Dim glide here like Quasar's own knobs (a step jumped the Fate's pitch, level and place)
+        sDop_.t = hs.dopp; sWid_.t = hs.swid; sDim_.t = hs.dim;
         for (int i = 0; i < n; i++) {
             const double gB = gBin_.tick(), gR = gRng_.tick(), gM = gMat_.tick(), gS = gSub_.tick(), gNz = gNoi_.tick();
             const double tilt = sTilt_.tick(), harm = sHarm_.tick(), wave = sWave_.tick(); sEcc_.tick();   // Eccentric: read at the note-on
             sTune_.tick(); const double cut = sCut_.tick(), res = sRes_.tick(), pos = sPos_.tick(), warp = sWarp_.tick();
             const double pm = pitchMod(sr);
+            const double kDop = sDop_.tick(), kWid = sWid_.tick(), kDim = sDim_.tick();   // task API
             const bool grid = ((frame_ + i) & 7) == 0;
             const double ci = std::cos(tilt), aP = (1 + ci * ci) / 2, aX = ci;   // the two polarisations seen at Tilt
             const bool matOn = gM + gS + gNz > 1e-7;
@@ -854,24 +878,25 @@ private:
                     if (t >= v.tFall) { const double y = qs2::clampd((t - v.tFall - v.holdN) / v.fallN, 0, 1); P = std::max(0.025, orbitSec * std::pow(std::max(0.0, 1 - hs.insp / 100 * y), 0.375)); }
                     v.th += v.dir * qs2::kTau / (P * sr); if (v.th > qs2::kTau) v.th -= qs2::kTau; if (v.th < 0) v.th += qs2::kTau;
                     const double c = std::cos(v.th), st = std::sin(tilt), sv = std::min(1.0, std::sqrt(st * st + 0.09));
-                    const double b = std::min(0.6, 0.5 * hs.dopp / 100 * sv * std::cbrt(orbitSec / P)), tune = 0.5 * (1 + std::sqrt(1 - b * b)), bm = (1 - b) / (1 - b * c);
+                    const double b = std::min(0.6, 0.5 * kDop / 100 * sv * std::cbrt(orbitSec / P)), tune = 0.5 * (1 + std::sqrt(1 - b * b)), bm = (1 - b) / (1 - b * c);
                     fateSt = 12 * std::log2(tune / (1 - b * c));   // Doppler: the average pitch stays on the note
                     fateG = bm * bm;                               // beaming: louder coming toward you
                     v.fSt = fateSt;
-                    pan = std::sin(v.th) * std::min(1.0, hs.swid / 100);
+                    pan = std::sin(v.th) * std::min(1.0, kWid / 100);
                 } else if (v.fate == Flyby) {   // QS1 run 3 (9.2): a parabola, Barker's equation solved exactly, on the 8-frame grid
                     if (grid || v.n == 0) {
                         const double We = 12 / std::sqrt(std::max(0.05, hs.bend) / 1.5), W = We * (2 * t / std::max(1.0, v.Tf) - 1);
                         auto Dof = [](double w) { const double y = std::cbrt(1.5 * w + std::sqrt(2.25 * w * w + 1)); return y - 1 / y; };
                         const double D = Dof(W), De = Dof(We), Le = 1 / (1 + De * De);
                         const double Lf = std::max(0.0, (1 / (1 + D * D) - Le) / (1 - Le));
-                        const double k = 1 - std::exp2(-std::min(hs.shift, 12.0) / 12), b = hs.dopp / 100 * 0.5 * std::sqrt(k);
+                        const double k = 1 - std::exp2(-std::min(hs.shift, 12.0) / 12), b = kDop / 100 * 0.5 * std::sqrt(k);
                         v.fSt = 12 * std::log2(std::max(1e-3, (1 - k * Lf) / (1 + 2 * b * D * Lf)));
-                        v.fG = 1 - 0.8 * hs.dim / 100 * Lf;
-                        v.fPan = v.dir * D / std::sqrt(1 + D * D) * std::min(1.0, hs.swid / 100);
+                        v.fG = 1 - 0.8 * kDim / 100 * Lf;
+                        v.fPan = v.dir * D / std::sqrt(1 + D * D) * std::min(1.0, kWid / 100);
                     }
                     fateSt = v.fSt; fateG = v.fG; pan = v.fPan;
                 }
+
                 // ---- the note's frequency (glide, Tune and Fine, bend and vibrato, the Fate's pitch) ----
                 if (v.semi != v.tgt) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.semi - v.tgt) < 1e-6) v.semi = v.tgt; }
                 if (grid || v.n == 0) {
@@ -1030,6 +1055,7 @@ private:
     std::vector<float> zeros_;
     bh2::S sDef_;
     dsp::Smooth gBin_, gRng_, gMat_, gSub_, gNoi_, sTilt_, sHarm_, sWave_, sEcc_, sTune_, sCut_, sRes_, sPos_, sWarp_;
+    dsp::Smooth sDop_, sWid_, sDim_;   // task API
     dsp::Smooth gDrn_, gDsk_, sScan_, sMoan_, sCav_, sHeat_, sFlick_, sFifth_, sVisc_;
     unsigned long long frame_ = 0; long idle_ = 0; bool skip_ = false; unsigned long age_ = 0; double lastSemi_ = -1;
 };

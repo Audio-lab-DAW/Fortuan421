@@ -140,6 +140,9 @@
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.09 (task BH2, AGC review 10b): Black Hole's Space crossfades its swell tap bank (Curve below 0) and its diffusers
 //   (Expanse) over 30 ms when they change, a newer change waits for the fade. No message changed.
+// alengine 1.10 (task API, Quasar engine review): Quasar's hole sleeps only once its own tail is quiet (Hawking's Delay, Space's
+//   Pre-delay and Orbit loops were cut off), a steal with every slot busy takes a fading voice (never a playing one), and the
+//   hole's Doppler, Width and Dim glide for the Fates Orbit and Flyby (a step jumped pitch, level and place). No message changed.
 // alengine 1.08 (task BH2, AGC review 4): Black Hole's reported latency reads Polarity, Quality, Trigger and Horizon's sync as the
 //   sound does (State B's from Morph 50 % on): Morph into White or Deep is compensated. No message changed.
 // alengine 1.07 (task AS3 R4b): Proxima Centauri's Morph to State B ("b" in its object: every continuous control moves toward
@@ -2497,7 +2500,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.09\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.10\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

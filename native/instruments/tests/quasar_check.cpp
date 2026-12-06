@@ -423,6 +423,38 @@ int main() {
         ok(good == all, "QS1's presets play as measured (finite, under full scale, peak within 2 dB, same end; Morph 100 % finite): " +
            std::to_string(good) + " of " + std::to_string(all) + bad);
     }
+    // ---- task API (engine review, 6 Dec): the hole keeps sounding while its own tail rings (Hawking 1.5 s later, Space),
+    //      and a steal with every slot busy never cuts a voice that is still playing ----
+    {
+        auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Collapse\",\"shot\":1,\"hawk\":0,\"hdel\":1500,\"mass\":100,\"depth\":-6}");
+        Out o = render(*I, SR, {{0.02, 0, 57}}, 2.2);
+        const double pk = peak(o.L), late = peak(o.L, (long)(1.45 * SR), (long)(2.2 * SR));
+        ok(finite(o) && late > 1e-3 * pk, "API: the hole's Hawking echo 1.5 s after a short note still sounds: " + std::to_string(late) + " of " + std::to_string(pk));
+        auto S = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Collapse\",\"shot\":1,\"sp\":100,\"exp\":100,\"mix\":100}");
+        Out s = render(*S, SR, {{0.02, 0, 57}}, 1.6);
+        double cut = 0; for (long i = (long)(0.3 * SR); i < (long)s.L.size(); i++) if (std::fabs(s.L[i - 1]) > 1e-3 * peak(s.L) && s.L[i] == 0 && s.R[i] == 0) cut = i / SR;
+        ok(cut == 0, "API: Space's tail is not cut off when the voices end (cut at " + std::to_string(cut) + " s)");
+    }
+    {
+        auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"voices\":8,\"drn\":-12}");
+        std::vector<Note> ns; for (int k = 0; k < 8; k++) ns.push_back({0.01, 2, 48 + k});
+        for (int k = 0; k < 5; k++) ns.push_back({0.3, 2, 60 + k});
+        render(*I, SR, ns, 0.3 + 64 / SR);
+        const int live = (int)qs2Probe(I.get(), 17);
+        ok(live == 8, "API: 8 voices, 8 held and a chord of 5 on every busy slot: 8 keep playing (" + std::to_string(live) + "), none cut");
+    }
+    {   // task API: Orbit's Doppler and Width are knobs of the hole; a step must not jump the voice's level or place
+        auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Orbit\",\"shot\":0,\"bin\":-90,\"rng\":-90,\"mat\":-6,\"mcut\":20000,\"mass\":0,\"dopp\":0,\"swid\":0,\"oper\":400}");
+        Out o; o.sr = SR; const long N = (long)(1.0 * SR); o.L.assign(N, 0); o.R.assign(N, 0);
+        for (long f = 0; f < N; f += 128) {
+            if (f == 0) I->noteOn(0, 45, 0.9);
+            if (f == (long)(0.5 * SR) / 128 * 128) { I->set("dopp", 100); I->set("swid", 200); }
+            I->process(o.L.data() + f, o.R.data() + f, (int)std::min<long>(128, N - f));
+        }
+        const long c = (long)(0.5 * SR) / 128 * 128;
+        const double before = maxD2(o, c - 4800, c - 8), at = maxD2(o, c - 8, c + 480);
+        ok(at < 1.5 * before + 1e-4, "API: Orbit, Doppler 0 -> 100 and Width 0 -> 200 on a held note: no jump (" + std::to_string(at) + " vs " + std::to_string(before) + ")");
+    }
     // ---- CPU: 4 held voices, everything on ----
     {
         auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"mat\":-12,\"msub\":-18,\"mnoise\":-30,\"bharm\":50,\"bwave\":30,\"becc\":40,\"btime\":4}");
