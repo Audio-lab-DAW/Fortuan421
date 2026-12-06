@@ -25,10 +25,14 @@ Top-level names start with bh; the block's object is BH4.
   OffscreenCanvas per display (BHP4.cache), copied each frame; k=2 redraws capped 60/s; bhp4Busy; lod by own cost; bhp4Hole
   (BH_HOOKS.hole) for QS3. Test taskBH4_4.py (11). Edit: p4.py (runs p3.py only when P3 is missing) + p4_block.js.
 
+- P5 (v0.797): FXPRE.bhole from the json (BH5.pre, slugs from names; 0/1 switches as booleans), FXMETA tips; Key track (f.p.src,
+  bhPickSrc) in Horizon, Hawking to (f.p.hto, bhPickHto, bhHtoNew) in Hawking, nbScene wrap adds {from,dev}; nbFxP wrap sends dshow
+  (bhShown: VIZ + cvVis). Defaults 12/1/13.6 in P1 (p5.py swaps them). Test taskBH4_5.py (17). Edit: p5.py + p5_block.js.
+
 ## Next
-- P5 presets (docs/black-hole-presets.json), sidechain picker, Hawking out.
+- P1 to P5 released: next run logs 'task BH4 complete' unless the log has notes for BH4 (fixes, polish at the user's size).
 
 ## Notes
-- Sidechain key: the engine reads f.p.sc.src (lane K's row) or f.p.src (Ducker style); P5 picks one (tell BH2).
+- Sidechain key: P5 uses f.p.src (Ducker style).
 - Screenshots: devices panel shows after AudioLab.build with fx [{type:'bhole'}] (do not click #fxHide: it hides it).
 - Smoke: xvfb-run ... smoke_electron.js --secs 20 --scen none,keyboard (run in background, several minutes).
