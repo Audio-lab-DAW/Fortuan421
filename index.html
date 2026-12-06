@@ -7841,7 +7841,7 @@ function lfMxAuto(){const w=document.getElementById('mixWin');if(!w||w.hidden)re
   const cs=getComputedStyle(ms),chrome=w.offsetHeight-ms.clientHeight,pad=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0),hOf=(el,q)=>{const e=el.querySelector(q);return e&&getComputedStyle(e).display!=='none'?e.offsetHeight:0};
   /* the master's full height, with its meters and monitor buttons, whether or not they show right now (name 15, meters 103, monitor 20, buttons 43) */
   const minH=Math.round(Math.min(innerHeight/ZOOM-24,chrome+pad+[['.mxn',15],['.mxme',103],['.mxmon',20],['.mxb',43]].reduce((a,[q,d])=>a+Math.max(hOf(M,q),d),0)+hOf(M,'.mxp')+62+96+44));
-  if(Math.abs((parseFloat(w.style.minHeight)||0)-minH)>1)w.style.setProperty('min-height',minH+'px','important');{let mw=320;try{const nd=mxrNeed(w,ms);if(nd>0)mw=Math.min(320,nd-12)}catch(e){}if(Math.abs((parseFloat(w.style.minWidth)||0)-mw)>1)w.style.setProperty('min-width',mw+'px','important')}/* live fix: never wider than the channels need, or the auto width and this fight and the window walks sideways */
+  if(Math.abs((parseFloat(w.style.minHeight)||0)-minH)>1)w.style.setProperty('min-height',minH+'px','important');{let mw=200;/* live fix: a fixed floor under any channel width; a wider floor fought the auto width (the window walked and flipped compact and full) */if(Math.abs((parseFloat(w.style.minWidth)||0)-mw)>1)w.style.setProperty('min-width',mw+'px','important')}/* live fix: never wider than the channels need, or the auto width and this fight and the window walks sideways */
   const strips=ms.querySelectorAll('.mx:not(.master)'),n=strips.length,pr=strips[0];if(!pr)return;
   const slots=Math.max(1,...[...strips].map(t=>t.querySelectorAll('.slot').length)),fixed=['.mxn','.mxp','.mxb','.mxout'].reduce((a,q)=>a+hOf(pr,q),0)+60;
   const needH=chrome+pad+fixed+(mxsO().fx?slots*22+4:0)+40+64,needW=w.offsetWidth-ms.clientWidth+M.offsetWidth+Math.min(n,6)*(mxsO().w+6);
@@ -8459,7 +8459,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.830',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.831',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55781,12 +55781,13 @@ function lfLoudCol(f,pd){/* green for most levels; blue only in quiet parts (bel
 {const _o=ovH27Fit;ovH27Fit=function(w,rw,rh,k){_o.apply(this,arguments);OVH27.hold=false;return lfMxClampRz(w,rw,rh,k)}}
 /* live fix (6 Dec, the user): the Mixer stays inside the screen when moved or resized, and cannot be made wider than all its channels */
 const LFMXR={};document.addEventListener('pointerdown',e=>{const h=e.target.closest&&e.target.closest('#mixWin .rzh');if(!h)return;const w=h.parentElement;LFMXR.l=w.offsetLeft;LFMXR.r=w.offsetLeft+w.offsetWidth;LFMXR.t=w.offsetTop;LFMXR.b=w.offsetTop+w.offsetHeight},true);
+{const _o=mxAutoW;mxAutoW=function(){const r=_o.apply(this,arguments);try{const w=document.getElementById('mixWin');if(w&&!w.hidden&&!MXR.rz){const vw=innerWidth/ZOOM,W=w.offsetWidth,l=w.offsetLeft;if(W<=vw&&(l+W>vw+1||l<-1))w.style.left=Math.round(clamp(l,0,vw-W))+'px'}}catch(e){}return r}}/* a window past the right edge (a saved place, a smaller screen) is brought back once; no loop: once inside nothing changes */
 function lfMxClampRz(w,rw,rh,k){const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM;if(k.includes('e'))rw=Math.min(rw,vw-LFMXR.l);if(k.includes('w'))rw=Math.min(rw,LFMXR.r);if(k.includes('s'))rh=Math.min(rh,vh-LFMXR.t);if(k.includes('n'))rh=Math.min(rh,LFMXR.b);
   try{const ms=w.querySelector('.mxs'),nd=ms&&mxrNeed(w,ms);if(nd>0)rw=Math.min(rw,Math.max(nd,parseFloat(getComputedStyle(w).minWidth)||0))}catch(e){}return[rw,rh]}
-function lfMxIn(w){const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,l=w.offsetLeft,t=w.offsetTop,L=clamp(l,0,Math.max(0,vw-w.offsetWidth)),T=clamp(t,0,Math.max(0,vh-w.offsetHeight));if(L!==l)w.style.left=L+'px';if(T!==t)w.style.top=T+'px'}
+function lfMxIn(w){/* sideways fully inside; up and down only so the title bar stays reachable (a window taller than the screen is left where its pin puts it) */const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,l=w.offsetLeft,t=w.offsetTop,L=Math.round(clamp(l,0,Math.max(0,vw-w.offsetWidth))),T=Math.round(clamp(t,0,Math.max(0,vh-60)));if(Math.abs(L-l)>1)w.style.left=L+'px';if(Math.abs(T-t)>1)w.style.top=T+'px'}
 {const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{const w=document.getElementById('mixWin');if(w&&!w._lfIn){w._lfIn=1;const od=w._onDrag;w._onDrag=ev=>{od&&od(ev);const tr=(w.style.translate||'0px 0px').split(' ').map(parseFloat),vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,l=w.offsetLeft,t=w.offsetTop,
       dx=clamp(tr[0]||0,-l,Math.max(-l,vw-w.offsetWidth-l)),dy=clamp(tr[1]||0,-t,Math.max(-t,vh-w.offsetHeight-t));w.style.translate=dx.toFixed(1)+'px '+dy.toFixed(1)+'px'};
-    addEventListener('pointerup',()=>setTimeout(()=>{if(!w.hidden)lfMxIn(w)},0))}if(w)setTimeout(()=>lfMxIn(w),120)}catch(e){}return r}}
+    w._lfMv=0;const od2=w._onDrag;w._onDrag=ev=>{w._lfMv=1;od2(ev)};addEventListener('pointerup',()=>{if(!w._lfMv)return;w._lfMv=0;setTimeout(()=>{if(!w.hidden)lfMxIn(w)},0)})}if(w)setTimeout(()=>lfMxIn(w),120)}catch(e){}return r}}
 /* live fix (6 Dec, the user): the Track controls window opens at full size (moved up if needed, never squeezed into a scrolling box),
    stays over the devices, the transport bar and the Map, and goes under Settings while Settings is open. */
 function lfHczFit(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1;

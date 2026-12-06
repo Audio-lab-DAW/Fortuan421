@@ -14021,3 +14021,6 @@ Mixer: lfMxAuto's min-width (320) is kept under the channels' width (mxrNeed - 1
 - All 13 Settings tabs, Assistant settings, Appearance glass rows and track-controls preview, dark and Light: taskUP_6 and taskUP_14 pass; screenshots looked at, clean. taskUP_6 now waits for the change marks (it caught the Audio reset button mid-fade); screenshots in both tests get the slow-machine timeout.
 - ST needs: the 'steady' row (Larger playback buffer) says default off, but a fresh install turns it on, so Audio always shows 1 changed setting (qa-queue line).
 - Summary line: UP round 4 area 6 clean; one test made steadier; the fresh-install default mismatch noted for lane B.
+
+## v0.831 live fix (6 Dec 2026)
+Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact channels, so mxAutoW and the compact/full switch kept undoing each other every second). mxAutoW wrapped: a window past the screen edge is moved back once. The keep-inside after a move runs only after a real title-bar drag and leaves the top alone unless the title bar would be off screen.
