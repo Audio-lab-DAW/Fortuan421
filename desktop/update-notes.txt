@@ -11,3 +11,4 @@ v0.812 live fix: the Map wave scrolls smoothly; the playhead on it sits near the
 v0.841: the chosen glass buttons in devices have no glow halo any more; the light they cast shows that they are lit (task LSP 5).
 v0.842: keyboard piano: compact sizes resize too; corners make the strip and the small Pads and QWERTY larger or smaller, keeping their shape (task KBR 5).
 v0.843: light engine: less of a glow. The coloured haze on the panel is much fainter and no longer lies over or inside the buttons next to a lit one; they catch light on their facing edges only (task LSP 6).
+v0.844: light engine: lit controls are shaded as bevelled bodies: a thin highlight on the side that faces the light, following the control's own shape, instead of a line round it; no dark squares round framed button groups (task LSP 7).
