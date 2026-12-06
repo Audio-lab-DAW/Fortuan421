@@ -9114,7 +9114,7 @@ function lfSgRec(L,R,o,use,sr){const K=LFSG.K,len=L.length,bN=curDisp();let bS;t
   if(c0<s.lo)s.lo=c0;if(cE>s.hi)s.hi=cE}
 /* called each Map frame before the rest check: a playhead moved while paused, or the switch between the song view and the live-keys view, redraws the waveform once; nothing else at rest */
 function lfSgWatch(){if(play.on){LFMV.so=0;/* a quiet part of the song: the analyser rests, but the playhead still moves */if(LFMV.ov&&performance.now()-(LFMV.ov.act||-1e9)>=1800)LFMV.force=Math.max(LFMV.force||0,1)}else{const pb=curDisp();if(pb!==LFMV.pb){if(LFMV.pb!==undefined)LFMV.so=0;LFMV.pb=pb;LFMV.force=Math.max(LFMV.force||0,1)}}const md=lfSgOn();if(md!==LFMV.md){LFMV.md=md;LFMV.force=Math.max(LFMV.force||0,1)}}
-function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,s=lfSgSt(),mid=h/2,mic=!!st.micro,pb=curDisp(),bpp=lfSgBpp(z),cpp=bpp*K,ax=Math.round(w*.8),
+function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,s=lfSgSt(),mid=h/2,mic=!!st.micro,pb=curDisp(),bpp=lfSgBpp(z),cpp=bpp*K,ax=Math.round(w*lfSgAx()),
    A=lfSgFol()?pb+(LFMV.so||0):(LFMV.sa!=null?LFMV.sa:pb),bx=x=>A+(x-ax)*bpp,xb=b=>ax+(b-A)/bpp,showB=U.beat!==false&&!mic,showR=U.bars!==false&&!mic,showC=U.clip!==false,
    sty=U.style==='bars'||U.style==='outline'?U.style:'line',ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||'#f5c84c';
   g.clearRect(0,0,w,h);g.font=ANZF;g.lineWidth=1;g.lineJoin='round';
@@ -9138,23 +9138,30 @@ function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,
   if(!mic&&h>=34){const sec=w*bpp*60/(+S.bpm||120);g.fillStyle='rgba(255,255,255,.4)';g.textAlign='right';g.fillText(sec.toFixed(sec<10?(sec<1?2:1):0)+' s',w-4,h-4);g.textAlign='left';
     if(!(s.hi>s.lo)){g.fillStyle='rgba(255,255,255,.35)';g.textAlign='center';g.fillText('Play the song to draw its wave',w/2,mid-4);g.textAlign='left'}}}
 function lfMvWz(f,xp){const U=UI.lfWv=UI.lfWv||{},m=LFMV.ov&&LFMV.ov.ms.wave,z0=clamp(U.z||1,.08,60);U.z=clamp(z0*f,.08,60);
-  if(lfSgOn()){if(xp!=null&&m&&(!play.on||!lfSgFol())){const d=(xp-Math.round(m.w*.8))*(lfSgBpp(z0)-lfSgBpp(U.z));if(lfSgFol())LFMV.so=(LFMV.so||0)+d;else LFMV.sa=(LFMV.sa!=null?LFMV.sa:curDisp())+d}}
+  if(lfSgOn()){if(xp!=null&&m&&(!play.on||!lfSgFol())){const d=(xp-Math.round(m.w*lfSgAx()))*(lfSgBpp(z0)-lfSgBpp(U.z));if(lfSgFol())LFMV.so=(LFMV.so||0)+d;else LFMV.sa=(LFMV.sa!=null?LFMV.sa:curDisp())+d}}
   else if(xp!=null&&m&&m.n&&!play.on){/* paused: zoom around the pointer, the moment under it stays under it */const w=m.w,n=m.n,cpp0=LFWC/z0,cpp1=LFWC/U.z,off0=clamp(LFMV.wo||0,0,Math.max(0,n-Math.min(n,w*cpp0))),cp=n-off0-1-(w-xp)*cpp0;LFMV.wo=clamp(n-cp-1-(w-xp)*cpp1,0,Math.max(0,n-Math.min(n,w*cpp1)))}
   LFMV.t=0;LFMV.force=Math.max(LFMV.force||0,1);if(LFMV.ov&&LFMV.ov.ms.wave)LFMV.ov.ms.wave.zz=U.z;LFMV.zd=1}
 /* the little tick boxes on each view: grey and faint until the pointer is over the view, then the accent colour when on. Choices live in UI.lfT[view] (the waveform also keeps its zoom in UI.lfWv) */
 const LFTK={stereo:[['heat','Heat','H','Heat map colours (off: white)'],['grid','Grid','G','The cross, the L and R marks and the scale marks'],['nums','Nums','N','Correlation and balance numbers (when big)']],
   spec:[['grid','Grid','G','The grid, the scale and the read-outs'],['hold','Avg','A','The dotted average and hold line'],['sel','Track','T','The spectrum of the selected track (and of the tracks of selected clips) in its own colour, drawn under the master line so you can see the difference']],
-  wave:[['heat','Heat','H','Heat map colours (off: white)'],['beat','Beat','B','The beat lines'],['bars','Bars','R','The bar lines and bar numbers'],['clip','Clip','C','Mark where the sound clips'],['fol','Follow','F','Follow the playhead: the wave scrolls with it, also when you move it or jump back (off: the view stays put; drag to move it)'],['ph','Playhead','P','Show the playhead as a green line on the wave']]};
+  wave:[['heat','Heat','H','Heat map colours (off: white)'],['beat','Beat','B','The beat lines'],['bars','Bars','R','The bar lines and bar numbers'],['clip','Clip','C','Mark where the sound clips'],['fol','Follow','F','Follow the playhead: the wave scrolls with it, also when you move it or jump back (off: the view stays put; drag to move it)']]};
 const lfTk=(k,n)=>{const o=k==='wave'?UI.lfWv:(UI.lfT||{})[k];return!o||o[n]!==false};
 function lfTkSet(k,n,v){if(k==='wave'){UI.lfWv=UI.lfWv||{};UI.lfWv[n]=v;if(n==='fol'){if(!v)LFMV.sa=curDisp()+(LFMV.so||0);LFMV.so=0}}else{UI.lfT=UI.lfT||{};UI.lfT[k]=UI.lfT[k]||{};UI.lfT[k][n]=v}saveUI();LFMV.t=0;LFMV.force=2;if(k==='stereo')LFMV.fu=performance.now()+800}
 const LFWS=[['line','Line','One line going up and down'],['bars','Bars','Small vertical bars'],['outline','Outline','A hairline outline of the wave']];
 function lfWvStyle(){const k=(UI.lfWv||{}).style;return LFWS.find(q=>q[0]===k)||LFWS[0]}
+/* live fix (6 Dec, the user): where the playhead sits on the Map wave, from a drop-down: End (the default, near the right), Middle,
+   Beginning, or Off (no playhead line; the wave keeps scrolling with the end position). UI.lfWv.ph: 'end' | 'mid' | 'start' | false */
+const LFPH=[['end','End','Near the right edge: most of the strip shows what just played'],['mid','Middle','In the middle'],['start','Beginning','Near the left edge'],['off','Off','No playhead line on the wave']];
+function lfPhKey(){const v=(UI.lfWv||{}).ph;return v===false?'off':v==='mid'||v==='start'?v:'end'}
+function lfPhName(){return'Playhead '+LFPH.find(q=>q[0]===lfPhKey())[1]}
+function lfSgAx(){const k=lfPhKey();return k==='mid'?.5:k==='start'?.12:.93}
+function lfPhMenu(btn){const r=btn.getBoundingClientRect(),cur=lfPhKey();openMenu(r.left,r.bottom+4,[{head:'Playhead on the wave'},...LFPH.map(([k,l,sub])=>({label:l,sub,check:cur===k,act:()=>{UI.lfWv=Object.assign({},UI.lfWv||{},{ph:k==='off'?false:k});saveUI();btn.dataset.l=lfPhName()+' \u25BE';LFSG.eA=undefined;LFMV.t=0;LFMV.force=2}}))])}
 function lfWvMenu(btn){const r=btn.getBoundingClientRect(),cur=lfWvStyle()[0];openMenu(r.left,r.bottom+4,[{head:'Waveform style'},...LFWS.map(([k,l,sub])=>({label:l,sub,check:cur===k,act:()=>{UI.lfWv=Object.assign({},UI.lfWv||{},{style:k});saveUI();btn.dataset.l=l+' \u25BE';LFMV.t=0;LFMV.force=2}}))])}
 function lfMvTicks(el){for(const k in LFTK){const pn=el.querySelector('[data-m='+k+']');
     pn.insertAdjacentHTML('beforeend','<div class="lfwb">'+LFTK[k].map(([n,l,sh,t])=>'<button type="button" data-w="'+n+'" data-l="'+l+'" data-s="'+sh+'" title="'+t+'"><i></i></button>').join('')+'</div>');
     const bar=pn.querySelector('.lfwb'),sync=()=>{for(const b of bar.querySelectorAll('button:not(.dd)'))b.classList.toggle('on',lfTk(k,b.dataset.w))};
-    if(k==='wave'){const sn=lfWvStyle();bar.insertAdjacentHTML('beforeend','<button type="button" class="dd" data-w="style" data-l="'+sn[1]+' \u25BE" data-s="\u25BE" title="Waveform style: line, small bars or a hairline outline (the heat map stays on all of them)"><i></i></button>')}sync();
-    bar.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();if(b.classList.contains('dd')){lfWvMenu(b);return}lfTkSet(k,b.dataset.w,!lfTk(k,b.dataset.w));sync()});bar.addEventListener('pointerdown',e=>e.stopPropagation())}
+    if(k==='wave'){const sn=lfWvStyle();bar.insertAdjacentHTML('beforeend','<button type="button" class="dd" data-w="ph" data-l="'+lfPhName()+' \u25BE" data-s="\u25BE" title="Where the playhead sits on the wave: at the end, in the middle or at the beginning, or hidden"><i></i></button>');bar.insertAdjacentHTML('beforeend','<button type="button" class="dd" data-w="style" data-l="'+sn[1]+' \u25BE" data-s="\u25BE" title="Waveform style: line, small bars or a hairline outline (the heat map stays on all of them)"><i></i></button>')}sync();
+    bar.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();if(b.classList.contains('dd')){if(b.dataset.w==='ph')lfPhMenu(b);else lfWvMenu(b);return}lfTkSet(k,b.dataset.w,!lfTk(k,b.dataset.w));sync()});bar.addEventListener('pointerdown',e=>e.stopPropagation())}
   {const lp=el.querySelector('[data-m=level]');lp.insertAdjacentHTML('beforeend','<div class="lfwb"><button type="button" class="dd" data-w="set" data-l="Settings" data-s="" title="Settings of the level view: dBFS peak and LUFS loudness, what to show, how to measure, colours"><i><svg viewBox="0 0 20 20" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M16 4l-2.1 2.1M6.1 13.9L4 16"/></svg></i></button></div>');
     const bar=lp.querySelector('.lfwb');bar.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();lfLvPanel(b)});bar.addEventListener('pointerdown',e=>e.stopPropagation())}
   const pn=el.querySelector('[data-m=wave]'),U=()=>UI.lfWv=UI.lfWv||{};
@@ -55475,6 +55482,26 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
   const G=ovwGeo(),ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||'#7fb0ff';g.save();g.beginPath();g.rect(G.X,G.AY,G.aw,Math.max(0,h-G.AY));g.clip();g.lineWidth=1.5;g.strokeStyle=ac;g.fillStyle='rgba(255,255,255,.22)';
   for(let j=0;j<G.n;j++){const t=S.tracks[G.vis[j]],y=Math.round(G.AY+j*G.rh-G.y);if(y>h||y+G.rh<G.AY)continue;for(const c of t.clips){if(!ids.has(c.id))continue;const x=OVW.xo+c.start*OVW.pe,cw=Math.max(3,c.len*OVW.pe-1);g.fillRect(x,y+1,cw,G.rh-2);g.strokeRect(x+.75,y+1.75,Math.max(1.5,cw-1.5),Math.max(1.5,G.rh-3.5))}}
   g.restore()}catch(x){}return r}}
+/* live fix (6 Dec, the user): the Map wave scrolls smoothly, like the lines in the BAR and T+ boxes. A jump of the view (moving the
+   playhead, a click in the arrangement, a loop jump) glides there in about 200 ms instead of snapping; while playing, the wave is
+   redrawn every screen frame (the strip's other views keep their own rate). */
+{const _d=lfSgDraw;lfSgDraw=function(g,w,h,st){LFSG.lst=st;LFSG.cv=g.canvas;const fol=lfSgFol();if(!fol)return _d.apply(this,arguments);
+  const pb=curDisp(),so0=LFMV.so||0,T=pb+so0,now=performance.now(),bpp=lfSgBpp(clamp((UI.lfWv||{}).z||1,.08,60));let e=LFSG.eA;
+  const dt=Math.min(.034,(now-(LFSG.eT||now))/1000);LFSG.eT=now;const exp=play.on&&LFSG.eP!=null?pb-LFSG.eP:0;LFSG.eP=pb;
+  if(e==null||!isFinite(e))e=T;else{e+=exp;const d=T-e;if(Math.abs(d)/bpp<.75)e=T;else{e+=d*(1-Math.exp(-dt/.06));LFMV.force=Math.max(LFMV.force||0,1)}}
+  LFSG.eA=e;LFMV.so=e-pb;try{return _d.apply(this,arguments)}finally{LFMV.so=so0}}}
+{const _t=lfMvTick;lfMvTick=function(now){const t0=LFMV.t;const r=_t.apply(this,arguments);try{if(LFMV.t===t0&&LFMV.on&&!document.hidden&&LFSG.cv&&LFSG.lst&&LFSG.cv.isConnected&&(play.on||(LFSG.eA!=null&&Math.abs((curDisp()+(LFMV.so||0))-LFSG.eA)>1e-6))&&lfSgOn()){
+  const{g,w,h}=fit(LFSG.cv);if(w>=6&&h>=6)lfSgDraw(g,w,h,LFSG.lst)}}catch(e){}return r}}
+/* live fix (6 Dec, the user): drop-down and context menus everywhere show the picked item clearly: no empty boxes for the items not
+   picked, a check mark for the picked one, and its row lit with a thin bar on the left; and menus are only as wide as their items need. */
+{const st=document.createElement('style');const M='html body #ctxm#ctxm:not(#_a)';
+ st.textContent=`${M}{min-width:0!important;width:max-content!important;max-width:min(300px,92vw)!important}`+
+ `${M} i.ck{border:0!important;background:none!important;position:relative;opacity:1}`+
+ `${M} i.ck.on::after{content:'';position:absolute;inset:-1px;background:var(--c,#ddd);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.4l2.4 2.4 5.2-5.6' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.4l2.4 2.4 5.2-5.6' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}`+
+ `${M}>button[aria-checked="true"]:not(:has(.swt)){position:relative;background:rgba(255,255,255,.09);color:#fff}`+
+ `${M}>button[aria-checked="true"]:not(:has(.swt))::before{content:'';position:absolute;left:1px;top:5px;bottom:5px;width:2px;border-radius:1px;background:var(--tm-accent,#7fb0ff)}`+
+ `${M}>button[aria-checked="true"]:not(:has(.swt)) .mlab{font-weight:600}`;
+ document.head.appendChild(st)}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
