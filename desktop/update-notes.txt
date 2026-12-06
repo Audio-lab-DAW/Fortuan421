@@ -37,3 +37,4 @@ v0.773: smoother playing with the mixer open: the meters' RMS veils no longer ma
 v0.774: Play and Stop no longer mark the project as changed; glass refreshes less after Stop (task QA 25)
 v0.775: Black Hole's display moves with 421Thalamus's report: bands fall into the hole, redden, and the ring flashes on hits (task BH4 P3).
 v0.776: smoother follow while playing: the arrangement is redrawn about a third as often at 240 Hz, the screen moves it in between (task PA 6).
+v0.777: the web engine stays at rest while 421Thalamus plays a loop, instead of waking at every loop pass (task PW 8).

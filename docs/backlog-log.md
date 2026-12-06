@@ -13079,3 +13079,10 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Test on your Mac: play Fractals with follow (Center) at 240 Hz: clips, grid and ruler glide as before; clip names pinned at the left edge and the scale bar may shift by at most one screen pixel; edit a clip while playing: shown at once.
 - Checks: taskPA_6 8/8, lint clean, no new duplicate names, smoke none+keyboard clean.
 - Summary: the arrangement redraws about a third as often while following at 240 Hz (task PA 6).
+## task PW 8 (v0.777): a looped playback no longer wakes the web engine at every loop pass
+- Found with a scenario sweep (devices shown, mixer, settings, selection, volume and effect changes, loop): only the loop woke the web engine. pwcWhy's 'count' (count-in and the first 0.6 s after Play) compared the audio clock with play.t0, which every loop pass moves to the loop start's time, so each pass woke it ('count') and the 3 s 'woken' hold kept it running.
+- Fix: 'count' only within the pass Play started (PWZ.p1, stamped by a start() wrapper; PW_HOOKS.passAtPlay). Count-in unchanged; 421Thalamus off: unchanged.
+- Before -> after (Fractals, 8-bar loop, 20 s, headless, stand-in engine): wakes {count:4} -> {}, resting 29 % -> 100 %, live worklet processors 4 -> 0.
+- Checks: taskPW_8 9/9, taskPW_7 9/9, taskPW_5 10/10, lint clean, no new duplicate names, smoke none+keyboard clean. (taskPW_2c's 2 'keeps running' checks fail before and after: superseded by PW 3.) Edit: tools/perf/pw/pw8.py.
+- Test on your Mac: loop 8 bars of Fractals with 421Thalamus on for a minute; the Performance screen's web engine load stays near 0 and its worklet list stays empty at every loop pass; a count-in still clicks.
+- Summary: looping a section with 421Thalamus no longer wakes the web engine at every loop pass.

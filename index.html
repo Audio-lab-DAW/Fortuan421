@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.776',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.777',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -46574,7 +46574,7 @@ function pwcMapT(t,own){if(!PWZ.on||!(t>0))return t;if(!own&&PWZ.off.size){/* an
   return Math.max(0,t-(pwcV()-pwcCT()))}
 /* why the web engine must keep running now ('' = it may rest) */
 function pwcWhy(){if(UI.pwSusp===false)return'off';if(!ctx)return'ctx';if(!pwOn())return'brain';if(!play.on)return'stopped';
-  if(play.counting||ctx.currentTime<play.t0+.6)return'count';if(S.click&&UI.clickPlay!==false&&!pwkLive())return'click';/* task PW 5 */
+  if(play.counting||(play.pass===PWZ.p1&&ctx.currentTime<play.t0+.6))return'count';/* task PW 8: only in the pass Play started */if(S.click&&UI.clickPlay!==false&&!pwkLive())return'click';/* task PW 5 */
   const now=performance.now();if(now-PWZ.wakeAt<3000)return'woken';if(PWZ.src.size){for(const x of PWZ.src)if(x.until<now)PWZ.src.delete(x);if(PWZ.src.size)return'sound'}
   try{if(REC.on||(typeof NBR==='object'&&NBR.on))return'rec'}catch(e){}
   for(const t of S.tracks)if((t.arm||t.rec)&&!pwaEng(t))return'armed';/* task PW 6 */
@@ -46954,6 +46954,14 @@ const PWY={mapped:0};
   P.start=function(w){if(!PWZ.on||!PWZ.ins||this.context!==PWZ.c||!(w>0))return f.apply(this,arguments);const a=[...arguments];a[0]=pwcMapT(a[0],true);PWY.mapped++;return f.apply(this,a)}}}
 PW_HOOKS.graphStarts=()=>PWY.mapped;
 /* ---- end task PW 7 ---- */
+/* ---- v0.777 (task PW 8): a looped playback no longer wakes the web engine at every loop pass. pwcWhy's 'count' (the count-in and the
+   first 0.6 s after Play) compared the audio clock with play.t0, which every loop pass moves ahead to the loop start's time: so for
+   0.6 s after each pass the web engine counted as 'counting', woke and stayed awake 3 s (PW 2c's 'woken' hold). Fractals, an 8-bar loop,
+   20 s with the stand-in 421Thalamus: 4 wakes, resting 29 % of the time. Now 'count' holds only within the pass Play started (PWZ.p1,
+   play.pass stamped by this start() wrapper). 421Thalamus off: nothing changes. ---- */
+{const _st=start;start=function(){try{return _st.apply(this,arguments)}finally{PWZ.p1=play.pass}}}
+PW_HOOKS.passAtPlay=()=>PWZ.p1;
+/* ---- end task PW 8 ---- */
 /* the command palette: "Play through 421Brain, the native engine" (desktop app on the Mac) */
 try{if(nbApi()&&typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('nb.native')){SCA.push({id:'nb.native',g:'help',l:'Play through 421Thalamus, the native engine (on/off)',d:'test: 421Thalamus plays the song, the web engine stays as the way back',ic:'M5 4l10 6-10 6z',run:()=>nbToggle()});SCM.set('nb.native',SCA[SCA.length-1])}}catch(e){}
 /* the switch stays where the user left it: on again after the first Play of the next start (the page's sound starts then) */
