@@ -55373,11 +55373,19 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  document.addEventListener('pointerleave',()=>{ev=null;const b=document.getElementById('bHcz');if(b)b.style.setProperty('--lfp',0)});})();
 /* live fix: in every device, the chosen button of a choice group (Kick designer Pitch / Amp, Pro EQ Off / Post / Pre+Post, A / B, mode tabs,
    filter types) glows: a bright edge, a soft halo in the accent colour and lighter text, so the choice reads at a glance. Single toggles
-   (power, eye, piano keys, quality chip) keep their own look. A plain list of groups: a :has() rule over every device crashed the desktop app. */
+   (power, eye, piano keys, quality chip) keep their own look. A plain list of groups: a :has() rule over every device crashed the desktop app.
+   live fix (6 Dec): a subtle 3D glass look instead of a big halo. The button keeps its own fill (the theme's colour or gradient); a ::before layer on
+   top adds a glossy top half, a faint prism band (light split into colours inside the glass) and a darker lower rim; the glow is small and tight
+   (about 4 px) so it no longer spills onto the labels around it. Only white/black tints and the theme's accent, so it works on every theme. */
 (function lfDevGlow(){const st=document.createElement('style'),G='var(--lfGlow,var(--tm-accent,#4c8dff))',
- S=['.seg','.abt','.etm','.ndtb','.eqty'].map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(',');
- st.textContent=S+'{box-shadow:0 0 0 1px color-mix(in srgb,'+G+' 70%,#fff),0 0 8px 1px color-mix(in srgb,'+G+' 80%,transparent),0 0 18px 3px color-mix(in srgb,'+G+' 40%,transparent),inset 0 1px 0 rgba(255,255,255,.35)!important;'+
-  'filter:brightness(1.22) saturate(1.15);text-shadow:0 0 6px rgba(255,255,255,.6);position:relative;z-index:2}';
+ grp=['.seg','.abt','.etm','.ndtb','.eqty'],S=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
+ B=grp.map(g=>'.dev '+g+'>button.on::before,.dev '+g+'>button[aria-pressed="true"]::before').join(','),A=B.replace(/::before/g,'::after');
+ st.textContent=S+'{box-shadow:0 0 0 1px color-mix(in srgb,'+G+' 55%,rgba(255,255,255,.7)),0 0 4px 0 color-mix(in srgb,'+G+' 55%,transparent),'+
+  'inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 1px rgba(0,0,0,.28)!important;'+
+  'filter:brightness(1.05) saturate(1.06);text-shadow:0 1px 1px rgba(0,0,0,.22);position:relative;z-index:2;isolation:isolate}'+
+  B+','+A+'{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1}'+
+  B+'{background:linear-gradient(115deg,transparent 15%,rgba(255,60,170,.3) 30%,rgba(255,220,70,.3) 40%,rgba(80,255,200,.3) 50%,rgba(70,150,255,.33) 60%,rgba(180,90,255,.28) 70%,transparent 85%);mix-blend-mode:overlay}'+
+  A+'{background:linear-gradient(180deg,rgba(255,255,255,.4) 0%,rgba(255,255,255,.12) 46%,rgba(255,255,255,0) 54%,rgba(0,0,0,0) 72%,rgba(0,0,0,.16) 100%),radial-gradient(90% 60% at 50% 115%,rgba(255,255,255,.22),transparent 70%)}';
  document.head.appendChild(st)})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
