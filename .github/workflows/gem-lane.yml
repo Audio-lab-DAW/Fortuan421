@@ -9,6 +9,7 @@ name: Gemini lane
 # until 75 minutes have passed or nothing is left. Changes to index.html, desktop/ or native/ are thrown away (no smoke test here).
 # What it does: docs/lanes/gem-lane-prompt.md (GEMINI.md points it to CLAUDE.md). Its to-do list: docs/lanes/gem-queue.md.
 # The plan's quota refreshes every five hours and has a weekly limit: each run prints `agy usage` before and after.
+# Tasks per run: variable GEM_LANE_TASKS (default 2; one task is about 3 % of the plan's weekly limit).
 # Pause: repository variable GEM_LANE_PAUSED = true. Other model: variable GEM_LANE_MODEL (a name from `agy models`).
 # Only a schedule or a hand start by someone with write access runs this (never a pull request).
 on:
@@ -86,8 +87,11 @@ jobs:
           date +%s > "$RUNNER_TEMP/gem-start"; export API_LANE_START_FILE="$RUNNER_TEMP/gem-start"
           M=""; [ -n "$MODEL" ] && M="--model $MODEL"
           { echo "agy $(agy --version 2>&1 | head -1), model ${MODEL:-plan default}; sandbox; one task per start, no new task after 75 min"; echo '```'; echo "quota before:"; agy usage 2>&1 | head -4; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          n=0
-          while [ $(( ( $(date +%s) - $(cat "$API_LANE_START_FILE") ) / 60 )) -lt 75 ] && [ $n -lt 12 ]; do
+          # other lanes add to these two files all day: keep both sides' lines when a rebase meets them (this checkout only)
+          mkdir -p .git/info; printf 'docs/backlog-log.md merge=union\ndocs/lanes/qa-queue.md merge=union\n' > .git/info/attributes
+          # measured 04:38: one task takes about 3 % of the plan's weekly limit and 13 % of the five-hour limit
+          MAXT="${{ vars.GEM_LANE_TASKS || '2' }}"; n=0
+          while [ $(( ( $(date +%s) - $(cat "$API_LANE_START_FILE") ) / 60 )) -lt 75 ] && [ $n -lt $MAXT ]; do
             n=$((n+1)); rm -f .gem-commit
             agy -p "$(cat docs/lanes/gem-lane-prompt.md)" $M --sandbox --print-timeout 60m > "$RUNNER_TEMP/gem-out.txt" 2> "$RUNNER_TEMP/gem-err.txt"
             { echo ""; echo "**Task $n** (agy exit $?)"; tail -c 1500 "$RUNNER_TEMP/gem-out.txt"; echo ""; } | tee -a "$GITHUB_STEP_SUMMARY"
