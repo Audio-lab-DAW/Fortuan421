@@ -34,9 +34,10 @@ def run(reduce, tag):
         J = lambda c: json.loads(R('JSON.stringify(' + c + ')'))
         pg.goto('https://app.test/'); pg.wait_for_function('()=>window.AudioLab&&window.AudioLab.version', timeout=120000)
         pg.wait_for_function("()=>AudioLab.run('WS.on||!WS.pend')", timeout=30000); pg.wait_for_timeout(1500)
-        if not reduce: R("UI.lkMotion='ambient';lkApply();UI.lite=false;applyLite();if(typeof AT==='object')AT.reduce=false;0")  # Motion: Ambient, Dark, no Reduce motion (headless starts in Light with reduce on)
+        if not reduce: R("UI.glassChecked=1;UI.pm={...UI.pm,user:true};UI.lkMotion='ambient';lkApply();UI.lite=false;applyLite();if(typeof AT==='object')AT.reduce=false;0")  # Motion: Ambient, Dark, no Reduce motion (headless starts in Light with reduce on); task QA 22: glassChecked and pm.user keep the first-start glass check from going light on a 2-core runner a few seconds in
         S = J('WS.SET')
-        if not reduce: ck('the set: 22 drawings of WS-2, the Mandelbrot zoom among them, and the 4 of WS-3 (26)', len(S) in (22, 26) and 'phFrac' in S and 'dipole' not in S and 'vdp' not in S and 'four' not in S and (len(S) == 22 or all(k in S for k in ('drum3', 'string3', 'hydro3', 'rose'))), len(S))
+        FG8 = ('fg1', 'fg2', 'fg3', 'fg4', 'fg5', 'fg6', 'fw1', 'fw2')  # task QA 22: SC H31 g put the eight Fortuan splash drawings on the list too (34)
+        if not reduce: ck('the set: 22 drawings of WS-2, the Mandelbrot zoom among them, the 4 of WS-3 (26) and the 8 Fortuan drawings of SC H31 g (34)', (len(S) in (22, 26) or (len(S) == 34 and all(k in S for k in FG8))) and 'phFrac' in S and 'dipole' not in S and 'vdp' not in S and 'four' not in S and (len(S) == 22 or all(k in S for k in ('drum3', 'string3', 'hydro3', 'rose'))), len(S))
         bad = []
         for k in S:
             R(f"wsClose();localStorage.setItem('audiolab-ws-kind','{k}');wsOpen({{}});0"); pg.wait_for_timeout(1300 if not reduce else 400)

@@ -12619,3 +12619,12 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 - QS2's 'NB needs' 2: ci_local.sh builds quasar_check and inst_check and runs tools/native-lab/nb_quasar_check.py (quasar_check, then inst_check quasar wtab; one more try on its CPU timing, said out loud). Left: the display report path for instruments (G4), BH2 E3.
 - ci_local: PASS 37/37 checks + the packaged app 3/3 runs on 2 cores.
 - Summary line: task NB QS2 needs: one shared wavetable header for Wavetable and Quasar (bit for bit), Quasar's checks in ci_local (37/37 + app 3/3).
+
+## 6 December 2026: task QA 22 (lane A, tests only)
+- Gate repairs: no new 'task RG' entry after 'gate fix 5', nothing to repair.
+- taskU: its glass part clicked the Glass and light preview's buttons (#gpvCh), which task GS3 removed on purpose (v0.228, "the Glass preview that imitated the old levels"); that part now runs only when named, the viz, menu and zoom parts pass.
+- taskWS_2 (11/11): the start screen's set is 34 since SC H31 g (the eight Fortuan splash drawings fg1 to fg6, fw1, fw2 joined the 26); the test also sets glassChecked and pm.user, because the first-start glass check turned Light mode on a few seconds in on a 2-core runner and every drawing went still.
+- taskWS_F (22/22): toasts are read from the notification stack (.ovn .ovnT, OV5 v0.348); the failed-open message names Fortuan 4:2:1 (FB v0.610); the 'under 5 MB' check measured WS-F's cut, but the file is 8.58 MB from other lanes' code with no song data in it, so it now checks that no data block is 1 MB or more (the biggest is the 0.6 MB About design data); the 2-core 'Light mode is on' note is not counted as a song toast.
+- taskVX_2, taskVX_4 and taskXT_DL1 pass alone (their queue failures were load from a second test).
+- Counts: 6 passed (3 fixed in the test), 0 still failing among them. Top-level duplicates: only bpmAt and hsh (known).
+- Summary: task QA 22: taskU, WS_2, WS_F follow GS3, SC H31 g, OV5 and FB (tests updated, all pass); VX_2, VX_4, XT_DL1 pass alone; no app fault found.

@@ -27,12 +27,16 @@ ck('no DEMO_FRACTALS, DEMO_VOX or DEMO_VOX_FLAC', not re.search(r'DEMO_(FRACTALS
 ck('no FLAC data (fLaC in base64) and no vocal sample path', 'ZkxhQw' not in SRC and 'vox/fractals_vox_' not in SRC)
 big = [len(x) for x in re.findall(r"'([A-Za-z0-9+/=]{100000,})'", SRC)]
 ck('no base64 string over 100 kB', not big, big)
-ck('the file is under 5 MB (was 7.09 MB)', len(SRC.encode('utf-8')) < 5e6, '%.2f MB' % (len(SRC.encode('utf-8')) / 1e6))
+# task QA 22: the 5 MB limit measured WS-F's cut (7.09 MB with the song, under 5 MB without); the file is 8.6 MB on 6 Dec from other lanes'
+# code (52,000 lines; the largest piece a 0.6 MB design-lab data block), with no song data in it, which the checks above and below test.
+# What stays of the size check: no data block of 1 MB or more (the song was over 2 MB), and the size is printed.
+blocks = [len(x) for x in re.findall(r'^<script type="text/plain"[^>]*>(.*?)</script>', SRC, re.S | re.M)] + [len(x) for x in re.findall(r"'([^'\n]{1000000,})'", SRC)]
+ck('no data block of 1 MB or more (file %.2f MB, was 7.09 MB with the song)' % (len(SRC.encode('utf-8')) / 1e6), all(b < 1e6 for b in blocks), max(blocks or [0]))
 M = json.load(open(os.path.join(TS, 'fractals.json')))
 ck('tools/test-songs has the project, fractals.json and 10 FLACs', os.path.isfile(os.path.join(TS, M['file'])) and len(M['vox']) == 10 and all(os.path.isfile(os.path.join(TS, p)) and open(os.path.join(TS, p), 'rb').read(4) == b'fLaC' for _, p in M['vox']))
 
 PLAIN = lambda r: r.fulfill(body=SRC, content_type='text/html') if r.request.url.endswith('/') else r.fulfill(status=404, body='')
-TOASTS = "window.__toasts=[];new MutationObserver(()=>{const t=document.getElementById('toast');if(t&&t.textContent&&__toasts[__toasts.length-1]!==t.textContent)__toasts.push(t.textContent)}).observe(document,{subtree:true,childList:true,characterData:true});"
+TOASTS = "window.__toasts=[];new MutationObserver(()=>{const t=document.getElementById('toast');const L=[t&&t.classList.contains('show')?t.textContent:''].concat([...document.querySelectorAll('.ovn .ovnT')].map(e=>e.textContent));for(const x of L)if(x&&!__toasts.includes(x))__toasts.push(x)}).observe(document,{subtree:true,childList:true,characterData:true});"  # task QA 22: toast() goes to the notification stack (.ovn .ovnT) since OV5 (v0.348)
 
 def run(p, label, handler, init='', wait_song=True):
     ctx = p.new_context(viewport={'width': 1254, 'height': 651}, device_scale_factor=1.75)
@@ -77,10 +81,11 @@ with sync_playwright() as p:
     st = J("({tabs:PJ.list.map(p=>p.name),n:S.tracks.length,hold:PJ.list.some(p=>p.frxHold)})")
     ck('an empty project instead (one tab, no tracks, no placeholder left)', st['tabs'] == ['Untitled'] and st['n'] == 0 and not st['hold'], st)
     OLD = 'Demo song loaded. Press space to play. Right-click a clip, a track or empty space for options.'   # the automation start's own toast (firstRun, unchanged)
-    T0 = [t for t in J('__toasts') if t != OLD]
+    LITE = lambda L: [t for t in L if not t.startswith('Light mode is on')]   # task QA 22: the first-start glass check's note on a 2-core runner (not about the song)
+    T0 = [t for t in LITE(J('__toasts')) if t != OLD]
     ck('no toast at start about the song (only the automation start\'s usual one)', not T0, J('__toasts'))
     R("openDemoFractals();0"); pg.wait_for_timeout(1500)
-    ck('openDemoFractals() shows a plain message and opens nothing', [t for t in J('__toasts') if t != OLD] == ['The Fractals song is a test song and is not part of the app.'] and J('PJ.list.length') == 1, (J('__toasts'), J('PJ.list.length')))
+    ck('openDemoFractals() shows a plain message and opens nothing', [t for t in LITE(J('__toasts')) if t != OLD] == ['The Fractals song is a test song and is not part of the app.'] and J('PJ.list.length') == 1, (J('__toasts'), J('PJ.list.length')))
     ck('no page or console errors', not errs and not cons, errs + cons); ctx.close()
 
     print('the real start (fresh profile)')
@@ -96,7 +101,8 @@ with sync_playwright() as p:
     R("window.__sp=switchProject;switchProject=()=>{throw new Error('broken project')};window.__nt=wsNewTab;wsNewTab=()=>{throw new Error('broken project')};0")
     R("wsGo(wsRecent().find(r=>r.name==='Good one'));0"); pg.wait_for_timeout(600)
     R("switchProject=window.__sp;wsNewTab=window.__nt;0")
-    ck('R0: a project that fails to open gets a plain message, no page error', 'This project could not be opened. It was made with an older AudioLab.' in J('__toasts') and not errs, (J('__toasts'), errs))
+    # task QA 22: the message names Fortuan 4:2:1 since task FB (v0.610)
+    ck('R0: a project that fails to open gets a plain message, no page error', 'This project could not be opened. It was made with an older Fortuan 4:2:1.' in J('__toasts') and not errs, (J('__toasts'), errs))
     ck('no page or console errors', not errs and not cons, errs + cons); ctx.close()
     b.close()
 

@@ -43,7 +43,9 @@ with sync_playwright() as p:
         v=pg.locator('#vizp canvas').bounding_box();pg.mouse.click(v['x']+200,v['y']+40,button='right');pg.wait_for_timeout(200);pg.locator('#ctxm button',has_text='Map').first.click();pg.wait_for_timeout(300)
         print('map back on:',R("!UI.mapOff&&!document.getElementById('mapw').hidden"),'| settings boxes follow:',R("$('#layMap').checked&&$('#layViz').checked&&$('#layVizDock').value==='top'"))
         print('page errors',errs);b.close()
-    if want('glass'):
+    # task QA 22: the Glass and light preview (#gpv loops, #gpvCh buttons, GPVV) was removed on purpose in task GS3 (v0.228, 'the Glass preview
+    # that imitated the old levels'); its part only runs when asked by name and is not part of the default run.
+    if 'glass' in parts:
         b,pg,errs,R=boot(p,2)
         R("openSettings('glass')");pg.wait_for_timeout(800)
         for k in ('now','3','2','1','0'):
