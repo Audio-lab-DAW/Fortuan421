@@ -13671,3 +13671,4 @@ Summary: task PA complete; arrangement while following 19.5 -> about 2 ms a fram
 - BH4 needs: nothing. BH1 needs: nothing.
 - AGC's review (docs/lanes/agc-review-black-hole.md, 10 BH2 needs) is next on the list.
 - Summary line: task BH2 tuning: Black Hole matches all six of BH1's reference settings (zipper noise from the control steps and out-of-phase splices with Smear fixed), alengine 1.01; fx_check 443/443, ci_local 45/45 + app 3/3.
+- 16:50, the user: "this is going to be general for everybody using this app, so not just me." The fix must work for ANY output on any computer (USB, Bluetooth, virtual, built-in, the system default; Mac and later Windows): no device names or special cases in the code; the stand-in check covers a late device, a device whose uid changed, and the system default.
