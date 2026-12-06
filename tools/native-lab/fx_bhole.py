@@ -1,4 +1,4 @@
-# task BH2: Black Hole ('bhole') 'does it work' checks (E1 the core, E2 Redshift, Tidal, Spin, E3 Disk, Photon ring, Hawking, Orbit), run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
+# task BH2: Black Hole ('bhole') 'does it work' checks (E1 the core, E2 Redshift, Tidal, Spin, E3 Disk, Photon ring, Hawking, Orbit, Freeze, White hole), run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
 # wav_write, OUT and AL_RT come from it). Plain Python, no numpy. Step E1: the collapse core in Live (docs/black-hole-dsp.md 1).
 import math, os, random
 
@@ -254,6 +254,51 @@ for rate in (44100, 48000, 192000):
     finally:
         globals()["SR"] = sc_sr
 check("bhole_e3b_extremes_finite_and_bounded_44k_48k_192k (peak; Ring +12 dB allows up to 12)", all(math.isfinite(v) for v in Lx) and max(abs(v) for v in Lx) < 12, max(abs(v) for v in Lx))
+# ---- E3c: Freeze and White hole (BH1 2.7.4) ----
+fz = dict(trig="Grid", gnote="1/1", gsync="Dotted", hor=150, mass=100, tex=100, shift=0, dim=0, smear=0, turb=0)
+wav_write(os.path.join(OUT, "bh_sine2.wav"), [0.5 * math.sin(2 * math.pi * 1000 * i / SR) for i in range(2 * SR)])
+Lf = render([track("a", "bh_sine2.wav", BH(hang=-20, linger=4, **fz))], int(1.7 * SR))[0]
+fzf = bh_zc(Lf, int(0.6 * SR), int(1.6 * SR))
+ev = bh_env(Lf, int(0.6 * SR), int(1.6 * SR), 120); W = 30
+sm = [sum(ev[max(0, i - W):i + W + 1]) / len(ev[max(0, i - W):i + W + 1]) for i in range(len(ev))]
+rip = math.sqrt(sum((a - b) ** 2 for a, b in zip(ev[W:-W], sm[W:-W])) / len(ev[W:-W]))
+fall = sum(ev[:40]) / 40 - sum(ev[-40:]) / 40
+check("bhole_freeze_ghost_1000Hz_ripple_under_1dB_60dB_over_Linger (Hz, ripple dB rms, dB fall in 0.9 s, want 13.5)", abs(fzf - 1000) < 2 and rip < 1 and abs(fall - 13.5) < 3, [round(fzf, 2), round(rip, 2), round(fall, 1)])
+Lf0 = render([track("a", "bh_sine2.wav", BH(**fz))], int(1.7 * SR))[0]
+check("bhole_freeze_hang_off_no_ghost (dB on, dB off)", db(rms(Lf0, int(0.6 * SR), int(1.6 * SR))) < max(ev) - 40, [round(max(ev), 1), round(db(rms(Lf0, int(0.6 * SR), int(1.6 * SR))), 1)])
+Lfs = render([track("a", "bh_sine2.wav", BH(hang=-20, linger=1, **dict(fz, shift=12)))], int(0.98 * SR))[0]
+f1, f2 = bh_zc(Lfs, int(0.55 * SR), int(0.65 * SR)), bh_zc(Lfs, int(0.85 * SR), int(0.95 * SR))
+check("bhole_freeze_ghost_sinks_with_redshift (Hz early, late)", f2 < f1 - 50, [round(f1, 1), round(f2, 1)])
+# White: the snare's attack is kept and it stops dead; the output is the look-ahead (Horizon 180 ms) late
+LA = int(0.18 * SR)
+Lw2 = render([track("a", "bh_snare.wav", BH(pol="White"))], 3 * SR)[0]
+pd_ = max(abs(v) for v in sn[:int(0.03 * SR)]); pw_ = max(abs(v) for v in Lw2[LA:LA + int(0.03 * SR)])
+ih = max(range(int(0.03 * SR)), key=lambda i: abs(sn[i])); iw = max(range(LA, LA + int(0.03 * SR)), key=lambda i: abs(Lw2[i]))
+pre = db(rms(Lw2, 0, LA)); h10 = db(rms(Lw2, LA + o4, LA + o4 + int(0.01 * SR))); a60 = db(rms(Lw2, LA + o4 + int(0.06 * SR), LA + o4 + int(0.07 * SR)))
+check("bhole_white_snare_attack_kept_180ms_late (peak dB, peak shift frames)", abs(db(pw_) - db(pd_)) < 0.2 and iw - ih == LA, [round(db(pw_) - db(pd_), 3), iw - ih])
+check("bhole_white_stops_dead_60ms_after_the_hit (dB under the hit)", a60 < h10 - 40 and pre < -100, [round(a60 - h10, 1), round(pre, 1)])
+# White with Grid: no look-ahead, each tick of a pad swells in
+Lg = render([track("a", "bh_pad.wav", BH(pol="White", trig="Grid", gnote="1/4", gsync="Note"))], 2 * SR)[0]
+t1 = int(1.5 * SR); near = db(rms(Lg, t1 - int(0.04 * SR), t1 - int(0.02 * SR))); far = db(rms(Lg, t1 - int(0.17 * SR), t1 - int(0.15 * SR)))
+aft = db(rms(Lg, t1 + int(0.1 * SR), t1 + int(0.12 * SR))); top = db(rms(Lg, t1, t1 + int(0.015 * SR)))
+check("bhole_white_grid_swells_into_the_tick (dB 30 ms before, 160 ms before, 110 ms after, under the tick)", near > far + 10 and aft < top - 40, [round(near - top, 1), round(far - top, 1), round(aft - top, 1)])
+# White with Redshift: the pitch rises into the hit (Trigger Both: the grid ticks wait in the look-ahead with the onsets)
+Lr = render([track("a", "bh_sine2.wav", BH(pol="White", trig="Both", gnote="1/2", gsync="Note", hor=400, mass=100, shift=12, dim=0, smear=0, turb=0, hold=20))], 2 * SR)[0]
+t2 = int(1.4 * SR); fa_, fb2 = bh_zc(Lr, t2 - int(0.2 * SR), t2 - int(0.15 * SR)), bh_zc(Lr, t2 - int(0.03 * SR), t2 - int(0.005 * SR))
+check("bhole_white_redshift_pitch_rises_into_the_hit (Hz 175 ms, 15 ms before)", fa_ < fb2 - 30 and abs(fb2 - 1000) < 30, [round(fa_, 1), round(fb2, 1)])
+Lz3, Rz3, _ = render([track("a", "bh_zero.wav", BH(pol="White", hang=-12, linger=20, shift=36))], SR)
+Lz4, Rz4, _ = render([track("a", "bh_zero.wav", BH(hang=-12, linger=20, shift=36))], SR)
+check("bhole_e3c_silence_in_silence_out (White, Freeze)", max(abs(v) for v in Lz3 + Rz3 + Lz4 + Rz4) == 0, max(abs(v) for v in Lz3 + Rz3 + Lz4 + Rz4))
+Lx = []
+for rate in (44100, 192000):
+    sc_sr = SR
+    try:
+        globals()["SR"] = rate
+        Lx += render([track("a", "bh_snare.wav", BH(pol="White", hor=4000, hang=-12, linger=0.1, shift=36, mass=150, tilt=100, tstr=4))], rate)[0]
+        Lx += render([track("a", "bh_snare.wav", BH(hang=-12, linger=0.1, shift=36, blue=1, mass=150, hor=5, grain=8))], rate)[0]
+    finally:
+        globals()["SR"] = sc_sr
+check("bhole_e3c_extremes_finite_and_bounded_44k_192k (peak)", all(math.isfinite(v) for v in Lx) and max(abs(v) for v in Lx) < 4, max(abs(v) for v in Lx))
 # speed on 9 s (the snare three times, so the start-up of albus weighs less), the defaults
 wav_write(os.path.join(OUT, "bh_snare3.wav"), sn * 3)
 _, _, info = render([track("a", "bh_snare3.wav", BH())], 9 * SR); bh_cpu = 100.0 / max(1e-9, info["timesRealTime"])
