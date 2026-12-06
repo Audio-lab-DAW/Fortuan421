@@ -55206,11 +55206,11 @@ function pxAnonTag(cb){try{const src=String(cb).slice(0,400),re=/([A-Za-z_$][\w$
    Track pan dial (headers): about 30 % larger, ticks outside the arc (centre, the quarters and the ends), a thinner, see-through needle. */
 function lfWsDots(cv,L,R,col,n){const r=cv.getBoundingClientRect();if(r.width<4)return;const d=Math.min(2,devicePixelRatio||1),W=Math.round(r.width*d),H=Math.round(r.height*d);
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const g=cv.getContext('2d');
-  g.globalCompositeOperation='destination-out';g.fillStyle='rgba(0,0,0,.42)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
-  let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]+R[i]);if(a>pk)pk=a}cv._lfpk=Math.max(pk*.7071,(cv._lfpk||0)*.9);const gain=Math.min(6,.9/Math.max(.03,cv._lfpk));
-  const ds=Math.max(1,d*1.1);g.fillStyle=col;
+  g.globalCompositeOperation='destination-out';g.fillStyle='rgba(0,0,0,.3)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
+  let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]+R[i]);if(a>pk)pk=a}cv._lfpk=Math.max(pk*.7071,(cv._lfpk||0)*.9);const gain=Math.min(8,.92/Math.max(.02,cv._lfpk));
+  const ds=Math.max(1.5,d*1.6);g.fillStyle=col;
   for(let i=0;i<n;i++){const l=L[i],rr=R[i];let m=(l+rr)*.7071,s=(rr-l)*.7071;const m0=m;if(m<0){m=-m;s=-s}if(m+Math.abs(s)<1e-5)continue;
-    const a=Math.atan2(s,m)/(Math.PI/2),x=W/2+a*(W/2-ds),y=H/2-Math.max(-1,Math.min(1,m0*gain))*(H/2-ds);g.globalAlpha=Math.abs(a)>.5?.35:.7;g.fillRect(x-ds/2,y-ds/2,ds,ds)}
+    const a=Math.atan2(s,m)/(Math.PI/2),x=W/2+a*(W/2-ds),y=H/2-Math.max(-1,Math.min(1,m0*gain))*(H/2-ds);g.globalAlpha=Math.abs(a)>.5?.6:.95;g.fillRect(x-ds/2,y-ds/2,ds,ds)}
   g.globalAlpha=1}
 try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.wsDots=(cv,L,R,col)=>lfWsDots(cv,L,R,col,L.length)}catch(e){}
 function lfWsClear(cv){cv._lfpk=0;const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height)}
@@ -55219,7 +55219,18 @@ function lfWsClear(cv){cv._lfpk=0;const g=cv.getContext('2d');g.setTransform(1,0
 const LF_HPTK=(()=>{let h='';for(const a of[-90,-45,0,45,90]){const t=(a-90)*Math.PI/180,r1=a===0?20.2:20.6,r2=a===0?23.4:22.6;
   h+=`<line class="lfTk${a===0?' c':''}" x1="${(24+r1*Math.cos(t)).toFixed(2)}" y1="${(24+r1*Math.sin(t)).toFixed(2)}" x2="${(24+r2*Math.cos(t)).toFixed(2)}" y2="${(24+r2*Math.sin(t)).toFixed(2)}"/>`}return h})();
 function lfHpTicks(el){const sv=el&&el.querySelector&&el.querySelector('svg');if(!sv||sv.querySelector('.lfTk'))return;const b=sv.querySelector('.hpb');if(b)b.insertAdjacentHTML('beforebegin',LF_HPTK)}
-{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{if(el&&el.classList&&el.classList.contains('hpd'))lfHpTicks(el)}catch(e){}return r}}
+/* the track header's half dial: its control id may be registered under another kind (the controls editor's copy or a full dial), and then
+   paintCtl's 'hp' branch never ran, so the needle stood still. The needle and arc are drawn from the element's own kind here. With no
+   sound the "where the sound sits" marker sits at the pan setting (centre when centred) and stays visible. */
+function lfHpPaint(el){const C=CT.get(el.dataset.c);if(!C)return;const n=C.spec.n(C.get()),a=(n-.5)*180,rad=(a-90)*Math.PI/180,nd=el.querySelector('.hpn'),v=el.querySelector('.hpv');
+  if(nd){nd.setAttribute('x2',(24+15*Math.cos(rad)).toFixed(2));nd.setAttribute('y2',(24+15*Math.sin(rad)).toFixed(2))}
+  if(v){const p0=g=>[24+18*Math.cos((g-90)*Math.PI/180),24+18*Math.sin((g-90)*Math.PI/180)],[ax,ay]=p0(0),[bx,by]=p0(a);v.setAttribute('d',Math.abs(a)<.5?'':`M${ax.toFixed(2)} ${ay.toFixed(2)}A18 18 0 0 ${a>0?1:0} ${bx.toFixed(2)} ${by.toFixed(2)}`)}
+  lfPbmRest(el.closest('.lfpw')||el,el,n)}
+function lfPbmRest(host,el,n){if(!host)return;if(!host.classList.contains('pbs')&&host._bk!==undefined&&Date.now()-(host._lfLv||0)<600)return;if(n==null){const C=CT.get(el.dataset.c);if(!C)return;n=C.spec.n(C.get())}const m=el.querySelector('.pbm');if(!m)return;const p=(n-.5)*2;
+  if(m.tagName==='circle'){const kn=el.classList.contains('kn'),a=p*(kn?135:90)*Math.PI/180,r=kn?19.3:23.3,c=kn?18:24;m.setAttribute('cx',(c+r*Math.sin(a)).toFixed(2));m.setAttribute('cy',(c-r*Math.cos(a)).toFixed(2))}
+  else m.style.setProperty('--b',((p+1)/2).toFixed(4))}
+{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{if(el&&el.classList){if(el.classList.contains('hpd')){lfHpTicks(el);lfHpPaint(el)}else if(el.classList.contains('pan'))lfPbmRest(el,el)}}catch(e){}return r}}
+{const _m=s1Mark;s1Mark=function(host,el,p){if(host&&p!==null)host._lfLv=Date.now();const r=_m.apply(this,arguments);try{if(p===null)lfPbmRest(host,el)}catch(e){}return r}}
 setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e)}catch(e){}},0);
 (function lfPanWidthCss(){const st=document.createElement('style');st.textContent=
  '.wsl2 .wst:not(#_a):not(#_b){background:#0b0c10}'+
@@ -55227,7 +55238,7 @@ setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e
  '.wsl2 .wst:not(#_a):not(#_b) b{background:rgba(255,255,255,.12)}'+
  '.wsl2 .wst:not(#_a):not(#_b) i{background:none;border-left:1px solid rgba(255,255,255,.42);border-right:1px solid rgba(255,255,255,.42);box-shadow:none;z-index:1}'+
  '.hb.pan:not(#_a):not(#_b) .hk{width:1.5px;margin-left:-.75px;background:rgba(255,255,255,.55);box-shadow:none}'+
- '.hb.pan:not(#_a):not(#_b) .pbm{width:9px;height:5px;margin-left:-4.5px;bottom:0;z-index:6;transition:left .28s cubic-bezier(.25,.7,.35,1),background-color .3s}'+
+ '.hb.pan.pan:not(#_a):not(#_b) .pbm{display:block!important;width:8px;height:4.5px;margin-left:-4px;bottom:0;z-index:6;transition:left .28s cubic-bezier(.25,.7,.35,1),background-color .3s}'+
  'html body #hdrin#hdrin .lfpw .hpd svg{zoom:1.3}'+
  '.hpd svg .lfTk{stroke:var(--tm-mut,#9f9fab);stroke-width:1;stroke-linecap:round;opacity:.65}.hpd svg .lfTk.c{stroke:var(--tm-ink,#ececf1);opacity:.8}'+
  '.hpd:not(#_a) svg .hpn{stroke-width:1;opacity:.55}'+
