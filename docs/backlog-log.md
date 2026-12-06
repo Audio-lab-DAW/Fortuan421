@@ -13850,3 +13850,6 @@ Summary line: the new devices' panel tests all pass; nothing to fix.
 - Test on your Mac: 1. Drag a track fader: the map moves with it (dim), then turns bright piece by piece. 2. Press Play and mute a track: the map still updates. 3. Turn an effect knob: the label stays "up to date". 4. Undo a change: the map is bright again at once.
 - For later: the map's render has no effects (a limiter or EQ does not show); a second render in parallel while stopped would halve the 12 to 15 s.
 - Summary: task MQ 1: the master loudness map follows edits at once, keeps measuring while playing, and says "updating n %" or "up to date".
+## 2026-12-06: task API run (UP round 4: the three new device panels)
+Contrast and cut-off sweep of Black Hole, Quasar and Proxima Centauri panels, dark and Light, no page errors. Only hits: the A/B button's active "A" (3.67:1 dark, 3.39:1 Light) and Black Hole's active "Pitch" switch (3.94:1): both use the theme's light-blue onAccent text on #2f6fe6. For lane S (themes): the onAccent token on accentFill is under 4.5:1 for 11 px text; plain white would pass. No app change.
+Summary line: the new device panels are clean except the active-button text colour (note for lane S).
