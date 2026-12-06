@@ -6,16 +6,16 @@ import base64, os, subprocess, sys, wave
 import numpy as np
 from scipy import signal
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import reactor as R, amps as A
+import reactor as R, amps as A, talk as T, space as S
 
 SR = R.SR
 OUT = os.path.join(HERE, 'out'); DOC = os.path.join(HERE, '..', '..', 'docs', 'alpha-centauri-listen.html')
-RUN = 'Run 2: the three amplifiers (Bend, Lattice, Beam), Focus, the Emitters, modes Tick and Beam'
-INTRO = ('Eight short sounds made in code. New in this run: Bend pulls the wave toward one point of its cycle, Lattice rings a '
-         'crystal of twelve resonators (cubic, hexagonal, quasicrystal or harmonic), Beam is a swept comb; Focus spreads the '
-         'three apart and the Emitters place them left and right. Mode Tick fires a few emissions and lets the crystal ring; '
-         'mode Beam sweeps the note itself. Every tick, hit and zap here is the instrument; only the kick and the snare are '
-         'plain lab drums. Examples 2, 4 and 8 are stereo. The talking, the pull (Abduction) and the space come in run 3.')
+RUN = 'Run 3: Transmission (the talking), Abduction, mode Warp, the Field, the Waves'
+INTRO = ('Eight short sounds made in code. New in this run: the reactor speaks (it fires three emissions per cycle, one per '
+         'formant of a vowel, so the voice stays locked to the note and runs through everything else); Language goes from '
+         'understandable to alien; Abduction pulls pitch, Charge and the emitters toward a target with a growing wobble; mode '
+         'Warp is a riser or a drop in one note; the Field is a small glassy room with a shimmer and an echo; the Waves move '
+         'controls. Only the kick, the snare and the plain hat are lab drums. Not tuned by ear yet: run 4 does that.')
 
 # ---------- the run's presets (the measurements use the same ideas) ----------
 PSY = A.P_(iso='Core', ipos=0.35, charge=1.0, cenv=3.0, ctime=50, half=1.0, e115=0.6, len=85, aa=0.5, ar=4)
@@ -79,11 +79,140 @@ def space(sec):
     return [np.zeros(int(sec * SR)), np.zeros(int(sec * SR))]
 
 
+def talk_pulse(P, key, syl, amt, lang=0.7, tongue=40.0, throat=0.0):
+    """One Pulse note that speaks one syllable (Talk amount amt)."""
+    n = int(round(P['len'] / 1000.0 * SR)) * R.OS; tk = T.curves([syl], [0.0], [P['len'] / 1000.0], n, SR * R.OS, lang, tongue, throat); tk['amt'] = amt
+    return A.pulse_note(dict(P, _talk=tk), key)
+
+
+def talk_line(P, notes, sylls, total, lang, tongue=60.0, throat=0.0, amt=1.0, **kw):
+    """A Hover line that speaks: one syllable per note."""
+    n = int(total * SR) * R.OS; tk = T.curves(sylls, [a for a, b, k, v in notes], [b - a for a, b, k, v in notes], n, SR * R.OS, lang, tongue, throat); tk['amt'] = amt
+    return A.hover_line(dict(P, _talk=tk), notes, total, **kw)
+
+
+def drums174(mix, bars, rng, hat_g=0.12):
+    b = 60.0 / 174; k, sn, h = kick(), snare(rng), hat(rng)
+    for bar in range(bars):
+        t0 = bar * 4 * b
+        put2(mix, k, t0, 0.8); put2(mix, k, t0 + 2.5 * b, 0.8); put2(mix, sn, t0 + b, 0.45); put2(mix, sn, t0 + 3 * b, 0.45)
+        for e in range(8):
+            put2(mix, h, t0 + e * b / 2, hat_g)
+
+
 def ex1():
-    """Psy bass (run 1's) with the instrument's own ticks, 145 bpm."""
-    s16 = 60.0 / 145 / 4; mix = space(64 * s16 + 0.3); k = kick()
+    """The psy bass learns to talk, 145 bpm: Talk amount 0, 35, 60 %, then typed syllables."""
+    s16 = 60.0 / 145 / 4; mix = space(64 * s16 + 0.3); k = kick(); P = dict(PSY, sub=-8.0, suboct=0); n = 0
+    typed = T.syllables('zu ki ra ko zi ka ru ko za ki ro ku')
+    for i in range(64):
+        t = i * s16; bar = i // 16
+        if i % 4 == 0:
+            put2(mix, k, t, 0.9); continue
+        if bar == 0:
+            put2(mix, A.pulse_note(P, 31), t)
+        elif bar < 3:
+            put2(mix, talk_pulse(P, 31, T.random_syllable(51, n % 6), [0.35, 0.6][bar - 1]), t); n += 1
+        else:
+            put2(mix, talk_pulse(P, 31, typed[n % 12], 0.6, lang=0.3), t); n += 1
+    return mix
+
+
+SPEAK = A.P_(iso='Core', ipos=0.45, charge=1.0, cenv=0.0, half=1.0, e115=0.45, drift=0.0, glide=25)
+PHRASE = 'proxima centauri calling'
+
+
+def ex2():
+    """Typed text at 174 bpm: one syllable per 1/8 note, Language 0, 50 and 100 %."""
+    b = 60.0 / 174; total = 12 * b + 0.5; rng = np.random.default_rng(3); mix = space(total); drums174(mix, 3, rng, 0.08)
+    sy = T.syllables(PHRASE); keys = [43, 43, 46, 43, 41, 43, 48, 46]
+    for bar, lang in enumerate((0.0, 0.5, 1.0)):
+        notes = [(bar * 4 * b + i * b / 2, bar * 4 * b + (i + 0.92) * b / 2, keys[i], 1.0) for i in range(8)]
+        put2(mix, talk_line(SPEAK, notes, sy, total, lang, tongue=50.0, adsr=(0.003, 0, 1, 0.02)), 0, 1.3)
+    return mix
+
+
+def ex3():
+    """Five syllables, six ways: Language 0, 35, 70, 100 %, then Throat down and up."""
+    s8 = 60.0 / 145 / 2; mix = space(8.0); sy = T.syllables('ka zu mi no ra'); t0 = 0.0
+    for lang, throat in ((0.0, 0), (0.35, 0), (0.7, 0), (1.0, 0), (0.35, -7), (0.35, 7)):
+        notes = [(i * s8, (i + 0.9) * s8, [45, 45, 48, 43, 45][i], 1.0) for i in range(5)]
+        put2(mix, talk_line(SPEAK, notes, sy, 5 * s8 + 0.1, lang, throat=throat, adsr=(0.003, 0, 1, 0.02)), t0); t0 += 5 * s8 + 0.2
+    return mix
+
+
+def ex4():
+    """Abduction: the humming bass is pulled up two octaves over two bars, wobbling, then snaps back into the psy bass (stereo)."""
+    bar = 4 * 60.0 / 145; total = 4 * bar + 0.3; mix = space(total); k = kick(); n = int(total * SR) * R.OS; fs = SR * R.OS
+    ab = S.abduct(n, fs, bar, 3 * bar, 'Up', 2.0, 2 * bar * 1000.0, 0.6, 8.0, 30.0)
+    P = dict(HUM, a2=-12.0, a2amt=0.98, lshape=2 / 3, lring=300.0, a3=-9.0, a3amt=0.5, bsweep=0.0, focus=0.6, belly=0, e1x=0, e2x=-50, e2y=20, e3x=50, e3y=20, e1y=0)
+    P = S.emitters(P, ab['c'], 'Up'); P['charge'] = P['charge'] * 2.0 ** ab['charge']; P['_pitch_oct'] = ab['pitch']
+    b = bar / 4; notes = [(0, 1.9 * b, 31, 1), (2 * b, 2.9 * b, 34, 1), (3 * b, 3.95 * b, 31, 1), (4 * b, 12 * b, 31, 1)]
+    send = []; dry = A.hover_line(P, notes, 3 * bar + 0.05, sends=send)
+    put2(mix, S.space_out(dry, send[0], dict(space=0.45, shim=0.3), 145), 0, 1.5)
+    for i in range(16):
+        put2(mix, k, i * b, 0.9 if i < 4 or i >= 12 else 0.0)
+    psy = A.pulse_note(PSY, 31)
+    for i in range(16):
+        if i % 4:
+            put2(mix, psy, 3 * bar + i * b / 4)
+    return mix
+
+
+def ex5():
+    """Mode Warp at 174 bpm: a two-bar riser that is cut on the bar, a bar of bass, then a one-bar drop."""
+    b = 60.0 / 174; bar = 4 * b; total = 4 * bar + 0.4; rng = np.random.default_rng(5); mix = space(total); fs = SR * R.OS
+    PA = A.P_(iso='Core', ipos=0.5, charge=2.0, cenv=0.0, half=1.0, stab=1.0, fus=0.0, e115=0.5, drift=0.0, a1amt=0.0, lens=0.3, folds=0.0, a3=-8.0, a3amt=0.8, bsweep=0.0, belly=0, e3x=40, e1x=-20)
+    PB = dict(stab=0.82, fus=0.5, a1amt=0.7, folds=2.5, charge=6.0)
+    L = 2 * bar; pull = S.abduct(int(L * fs), fs, 0.0, None, 'Up', 2.5, L * 1000.0, 0.5, 6.0)
+    send = []; dry = A.warp_note(PA, PB, 43, L, pull, sends=send)
+    put2(mix, S.space_out(dry, send[0], dict(space=0.4, shim=0.5, echo=0.0), 174), 0, 0.9)
+    one = space(bar + 0.2); drums174(one, 1, rng); put2(mix, tuple(one), 2 * bar)
+    put2(mix, A.hover_line(dict(HUM, drift=0.5), [(0, 1.4 * b, 41, 1), (1.5 * b, 2.4 * b, 41, 1), (2.5 * b, 3.9 * b, 44, 1)], bar + 0.1), 2 * bar, 1.5)
+    L = bar; pull = S.abduct(int(L * fs), fs, 0.0, None, 'Down', 3.0, L * 1000.0, 0.7, 5.0)
+    send = []; dry = A.warp_note(dict(PA, charge=4.0), dict(fus=0.6, a1amt=0.5, charge=1.0), 65, L, pull, attack_s=0.005, sends=send)
+    put2(mix, S.space_out(dry, send[0], dict(space=0.5, shim=0.0, echo=0.3, ebeats=0.75, efb=0.4), 174), 3 * bar, 0.9)
+    put2(mix, kick(), 3 * bar, 0.8)
+    return mix
+
+
+def ex6():
+    """The Field on the glass phrase: one bar dry, then the space, the shimmer and the echo (stereo)."""
+    s8 = 60.0 / 145 / 2; mix = space(8.0)
+    P = dict(GLASS, a3=-10.0, a3amt=0.85, bsweep=1.0, btime=30.0, bpol='Odd', focus=0.45, fshape='Time', belly=0, e1y=-30, e2y=40, e2x=-40, e3y=60, e3x=40)
+    keys = [72, 79, 75, 84, 82, 79, 87, 84]
+    dry = space(8 * s8 + 1.5); send = space(8 * s8 + 1.5)
+    for i, key in enumerate(keys):
+        s = []; y = A.tick_note(dict(P, lring=800.0), key, sends=s); g = 0.5 / (max(np.abs(y[0]).max(), np.abs(y[1]).max()) + 1e-12)
+        put2(dry, y, i * s8, g); put2(send, s[0], i * s8, g)
+    put2(mix, tuple(dry), 0)
+    put2(mix, S.space_out(tuple(dry), tuple(send), dict(space=0.6, shim=0.0, echo=0.0), 145), 8 * s8)
+    put2(mix, S.space_out(tuple(dry), tuple(send), dict(space=0.6, shim=0.8, echo=0.35, ebeats=0.75, efb=0.45), 145), 16 * s8)
+    return mix
+
+
+MOVE = A.P_(iso='Core', ipos=0.5, charge=2.0, cenv=0.0, half=1.0, e115=0.5, drift=0.0, glide=50, a1=-2.0, lens=0.35, a3=-7.0, a3amt=0.0, bsweep=0.0,
+            focus=0.5, fshape='Detune', belly=0, sub=-3.0, suboct=-1, e1x=-25, e3x=10)
+
+
+def ex7():
+    """A deep, moving bass at 174 bpm: Wave 1 (Flight) on Charge, Wave 2 (Triangle, 1/4 note) on Mass (stereo)."""
+    b = 60.0 / 174; total = 16 * b + 0.4; rng = np.random.default_rng(2); mix = space(total); drums174(mix, 4, rng)
+    n = int(total * SR) * R.OS; fs = SR * R.OS
+    w1 = S.wave(n, fs, 1.1, 'Flight', 115, 1); w2 = S.wave(n, fs, 174 / 60.0, 'Triangle')
+    P = dict(MOVE, charge=2.0 * 2.0 ** (1.4 * w1), a1amt=0.35 + 0.35 * w2)
+    notes = [(0, 3.9 * b, 41, 1), (4 * b, 6 * b, 41, 1), (6 * b, 7.9 * b, 39, 1), (8 * b, 11 * b, 44, 1), (11 * b, 11.9 * b, 43, 1), (12 * b, 15.8 * b, 41, 1)]
+    put2(mix, A.hover_line(P, notes, total), 0, 1.5)
+    return mix
+
+
+def ex8():
+    """The plain psy bass stays dry and identical; the tick kit sits in the Field with a dotted echo, 145 bpm (stereo)."""
+    s16 = 60.0 / 145 / 4; total = 64 * s16 + 0.3; mix = space(total); k = kick(); dry = space(total); send = space(total)
     bass = {key: A.pulse_note(PSY, key) for key in (31, 34, 36)}; keys = [31] * 48 + [31] * 8 + [34] * 4 + [36] * 4
-    hat = nrm(A.tick_note(HAT, 96)); tick = nrm(A.tick_note(TICK, 91)); metal = nrm(A.tick_note(METAL, 86)); ping = nrm(A.tick_note(dict(GLASS, lring=500.0), 79))
+
+    def hit(P, key, t, g):
+        s = []; y = A.tick_note(dict(P, belly=0), key, sends=s); q = g / (max(np.abs(y[0]).max(), np.abs(y[1]).max()) + 1e-12)
+        put2(dry, y, t, q); put2(send, s[0], t, q)
     for i in range(64):
         t = i * s16; st = i % 16
         if st % 4 == 0:
@@ -91,123 +220,34 @@ def ex1():
         else:
             put2(mix, bass[keys[i]], t)
         if st % 4 == 2:
-            put2(mix, hat, t, 0.30)
+            hit(dict(HAT, e1x=20, e2x=20), 96, t, 0.30)
         if st in (3, 6, 9, 11, 14):
-            put2(mix, tick, t, 0.22)
+            hit(dict(TICK, e1x=-60 if st % 2 else 60, e1y=40), 91, t, 0.22)
         if st in (4, 12):
-            put2(mix, metal, t, 0.28)
+            hit(dict(METAL, e2x=-30, e2y=50), 86, t, 0.28)
         if i in (15, 31, 47, 58, 61):
-            put2(mix, ping, t, 0.25)
-    return mix
-
-
-def ex2():
-    """174 bpm: the humming bass with a tick kit placed by the emitters (stereo)."""
-    b = 60.0 / 174; total = 16 * b + 0.4; rng = np.random.default_rng(1); mix = space(total); k, sn = kick(), snare(rng)
-    wide = lambda P, x: dict(P, belly=0, e1x=x, e2x=x)
-    hat = [nrm(A.tick_note(wide(HAT, x), 96)) for x in (-35, 35)]; tick = [nrm(A.tick_note(wide(dict(TICK, ticks=3), x), 93)) for x in (60, -60)]
-    rim = nrm(A.tick_note(wide(RIM, 20), 74)); metal = nrm(A.tick_note(wide(dict(METAL, lshape=0.5, lring=160.0), -25), 81))
-    for bar in range(4):
-        t0 = bar * 4 * b
-        put2(mix, k, t0, 0.8); put2(mix, k, t0 + 2.5 * b, 0.8); put2(mix, sn, t0 + b, 0.45); put2(mix, sn, t0 + 3 * b, 0.45)
-        put2(mix, rim, t0 + b, 0.3); put2(mix, rim, t0 + 3 * b, 0.3); put2(mix, metal, t0 + 1.75 * b, 0.25); put2(mix, metal, t0 + 3.5 * b, 0.18)
-        for e in range(16):
-            put2(mix, hat[e % 2], t0 + e * b / 4, 0.26 if e % 4 == 2 else 0.12)
-            if e in (3, 7, 10, 13, 15):
-                put2(mix, tick[e % 2], t0 + e * b / 4, 0.2)
-    notes = [(0, 3 * b, 41, 1), (3 * b, 4 * b, 44, 1), (4 * b, 7.5 * b, 41, 1), (8 * b, 10 * b, 39, 1), (10 * b, 12 * b, 36, 1),
-             (12 * b, 14.5 * b, 41, 1), (14.5 * b, 15.8 * b, 53, 0.9)]
-    put2(mix, A.hover_line(HUM, notes, total), 0, 1.6)
-    return mix
-
-
-def ex3():
-    """One strike, four crystals, then the morph."""
-    mix = space(8.0); P = dict(GLASS, lring=700.0)
-    for i, sh in enumerate((0.0, 1 / 3, 2 / 3, 1.0)):
-        put2(mix, nrm(A.tick_note(dict(P, lshape=sh), 60)), i * 0.85)
-    for i in range(9):
-        put2(mix, nrm(A.tick_note(dict(P, lshape=i / 8.0, lring=350.0), 60)), 3.5 + i * 0.45)
-    return mix
-
-
-def ex4():
-    """A glass phrase: Tick mode played as a tuned instrument, the three amplifiers fanned in time (stereo)."""
-    s8 = 60.0 / 145 / 2; mix = space(8.0)
-    P = dict(GLASS, a3=-10.0, a3amt=0.85, bsweep=1.0, btime=30.0, bpol='Odd', focus=0.45, fshape='Time', belly=0, e1y=-30, e2y=40, e3y=60)
-    for i, key in enumerate([72, 79, 75, 84, 82, 79, 87, 84, 72, 79, 75, 84, 91, 87, 84, 79]):
-        put2(mix, nrm(A.tick_note(dict(P, lring=1400.0 if i == 15 else 800.0), key)), i * s8, 0.5)
-    return mix
-
-
-def ex5():
-    """Mode Beam: lasers and zaps."""
-    mix = space(7.6); t = 0.15
-    shots = [(ZAP, 48, 0.5), (ZAP, 48, 0.5), (dict(ZAP, bsweep=5.0, btime=40.0), 60, 0.22), (dict(ZAP, bsweep=5.0, btime=40.0), 60, 0.22), (dict(ZAP, bsweep=5.0, btime=40.0), 63, 0.4),
-             (dict(ZAP, ipos=1.0, bsweep=3.0, btime=80.0, a3=-6.0, a3amt=0.9, bpol='Odd'), 60, 0.5), (dict(ZAP, a1amt=0.75, lens=0.2, bsweep=3.0, btime=220.0), 43, 0.6),
-             (dict(ZAP, ipos=0.7, bsweep=-3.0, btime=400.0, bdecay=0.2), 72, 0.7), (dict(ZAP, fiss=3, bsweep=4.0, btime=120.0, a2=-6.0, lring=200.0, a2amt=0.3), 55, 0.6),
-             (dict(ZAP, stab=0.7, bsweep=2.0, btime=300.0, charge=4.0, a3=-6.0, a3amt=0.93), 50, 0.7), (dict(ZAP, ipos=0.5, bsweep=4.5, btime=1200.0, a1amt=0.5, folds=1.5), 36, 1.4)]
-    for P, key, gap in shots:
-        put2(mix, nrm(A.beam_note(P, key)), t, 0.7); t += gap
-    return mix
-
-
-def ex6():
-    """Bend alone on one low note: Mass, then Lens, then Folds."""
-    n = int(7.6 * SR) * R.OS; t = np.arange(n) / (SR * R.OS)
-    mass = np.where(t < 2.6, np.clip(t / 2.4, 0, 1), np.where(t < 5.0, 0.8, np.clip((5.6 - t) / 0.5, 0, 1) * 0.8))
-    lens = np.where(t < 2.6, 0.5, np.clip((t - 2.8) / 2.0, 0, 1)); folds = np.clip((t - 5.2) / 2.1, 0, 1) * 8.0
-    P = A.P_(iso='Core', ipos=0.25, charge=1.0, cenv=0.0, e115=0.3, drift=0.0, a1amt=mass, lens=lens, folds=folds)
-    return A.hover_line(P, [(0, 7.4, 31, 1)], 7.6, adsr=(0.03, 0, 1, 0.1))
-
-
-def ex7():
-    """The psy bass with Beam on it: a zap on every note, 145 bpm."""
-    s16 = 60.0 / 145 / 4; mix = space(64 * s16 + 0.3); k = kick(); memo = {}
-    for i in range(64):
-        t = i * s16; bar = i // 16
-        if i % 4 == 0:
-            put2(mix, k, t, 0.9); continue
-        P = dict(PSY, cenv=2.0, a3=[-90.0, -8.0, -4.0, -4.0][bar], a3amt=[0.6, 0.7, 0.85, 0.85][bar], bsweep=[2.0, 2.0, 3.0, -2.0][bar], btime=[60.0, 60.0, 70.0, 80.0][bar], bpol=['All', 'All', 'All', 'Odd'][bar])
-        if bar not in memo:
-            memo[bar] = A.pulse_note(P, 31)
-        put2(mix, memo[bar], t)
-    return mix
-
-
-def ex8():
-    """A wide, deep bass at 174 bpm: Focus opens from one point to a detuned fan; under 150 Hz it stays mono (stereo)."""
-    b = 60.0 / 174; total = 16 * b + 0.4; rng = np.random.default_rng(2); mix = space(total); k, sn = kick(), snare(rng)
-    tick = nrm(A.tick_note(dict(HAT, belly=0, e1x=30, e2x=30), 96))
-    for bar in range(4):
-        t0 = bar * 4 * b
-        put2(mix, k, t0, 0.8); put2(mix, k, t0 + 2.5 * b, 0.8); put2(mix, sn, t0 + b, 0.5); put2(mix, sn, t0 + 3 * b, 0.5)
-        for e in range(8):
-            put2(mix, tick, t0 + e * b / 2, 0.14)
-    n = int(total * SR) * R.OS; t = np.arange(n) / (SR * R.OS)
-    P = dict(REESE, focus=np.clip(1.0 - 0.75 * t / (8 * b), 0.25, 1.0))
-    notes = [(0, 3.9 * b, 41, 1), (4 * b, 6 * b, 41, 1), (6 * b, 7.9 * b, 39, 1), (8 * b, 11 * b, 44, 1), (11 * b, 11.9 * b, 43, 1), (12 * b, 15.8 * b, 41, 1)]
-    put2(mix, A.hover_line(P, notes, total), 0, 1.5)
+            hit(dict(GLASS, lring=500.0, e2x=70, e2y=70), 79, t, 0.25)
+    put2(mix, S.space_out(tuple(dry), tuple(send), dict(space=0.35, shim=0.2, echo=0.25, ebeats=0.75, efb=0.35), 145), 0)
     return mix
 
 
 EX = [
-    ('1-psy-bass-and-ticks-145', 'Psy bass with the instrument\'s own ticks, 145 bpm', ex1,
-     'The bass is run 1\'s (mode Pulse, 85 ms, G1). On top, mode Tick: a bare tick of one emission at G6 (0.6 ms long), a two-emission tick with a tiny hexagonal crystal fixed near 5 kHz (the hat on the off-beat), a struck cubic crystal (Ring 70 ms) on beats 2 and 4, and a quasicrystal ping (Ring 500 ms) at the end of each bar. Every hit of a kind is the same, sample for sample.'),
-    ('2-ticks-and-hum-174', 'Humming bass with a tick kit, 174 bpm (stereo)', ex2,
-     'Run 1\'s humming bass (mode Hover, Fusion 42 %, Sub at 44 Hz) with a kit of ticks: hats left and right, three-emission ticks far out, a hexagonal rim hit with the snare, a half cubic, half hexagonal clank. Belly first is off for the ticks so the emitters can place them; the bass stays in the middle.'),
-    ('3-four-crystals', 'One strike, four crystals, then the morph', ex3,
-     'Mode Tick, one emission on C4, Lattice Ring 700 ms. Shape at Cubic (square roots: 1, 1.41, 1.73, 2 ...), Hex (1, 1.73, 2, 2.65 ...), Quasi (golden steps: 1, 1.62, 2, 2.62 ...) and Harmonic (1, 2, 3 ...). Then nine strikes while Shape moves from 0 to 100 %.'),
-    ('4-glass-phrase', 'A glass phrase, 145 bpm (stereo)', ex4,
-     'Mode Tick played as a tuned instrument: Quasi crystal, Ring 800 ms, a little Beam (Odd, Feedback 85 %) for a hollow edge. Focus 45 % with Spread Time: the crystal answers 14 ms after the tick and the beam 27 ms after, fanned left and right. Emitters: tick dark, crystal and beam bright.'),
-    ('5-lasers-and-zaps', 'Lasers and zaps (mode Beam)', ex5,
-     'Eleven shots. Two falls of 4 octaves in 150 ms; three of 5 octaves in 40 ms; a bright one through the comb (Odd, Feedback 90 %); one with Mass 75 % (the hard, vocal edge); a rise of 3 octaves in 400 ms; one with Fission 3 into a crystal; a crackling one (Stability 70 %, Feedback 93 %); a long fall of 4.5 octaves in 1.2 s with Mass and Folds.'),
-    ('6-bend-mass-lens-folds', 'Bend alone: Mass, then Lens, then Folds', ex6,
-     'One held G1 (49 Hz), a soft isotope, no filter. Mass rises from 0 to 100 % (the wave is pulled toward one point of its cycle: round, then hard and bright), then Lens moves the point from the start of the cycle to its end at Mass 80 %, then Mass goes back and Folds rise from 0 to 8.'),
-    ('7-zap-bass-145', 'The psy bass with Beam on it, 145 bpm', ex7,
-     'One bar each: the plain bass (Charge sweep 2 octaves); Beam added at -8 dB, sweeping 2 octaves down onto the note in 60 ms (a small zap on every hit); stronger (-4 dB, 3 octaves, Feedback 85 %); then Polarity Odd, sweeping up from below (hollow). Still exactly 85 ms, still identical on every hit.'),
-    ('8-wide-deep-bass-174', 'A wide, deep bass, 174 bpm (stereo)', ex8,
-     'Mode Hover, F2 with the Sub at 44 Hz. Bend holds the note a little to the left; Beam is used as a second voice (Feedback 0). Focus falls from 100 % to 25 % over two bars with Spread Detune: the second voice drifts up to 23 cents away and out to the right. Belly first is off, yet everything under 150 Hz stays mono: that part of the rule is always on.'),
+    ('1-talking-psy-bass-145', 'The psy bass learns to talk, 145 bpm', ex1,
+     'Mode Pulse, 85 ms, G1, with the Sub on the note at -8 dB. Bar 1: Talk 0 %. Bar 2: Talk 35 %, random syllables from Seed 51 (a loop of six), Language 70 %. Bar 3: Talk 60 %. Bar 4: typed text "zu ki ra ko zi ka ru ko za ki ro ku", Language 30 %. Every note is still exactly 85 ms and the same syllable is the same sound every time.'),
+    ('2-typed-text-174', 'Typed text, 174 bpm: "proxima centauri calling"', ex2,
+     'One syllable per 1/8 note (prok si ma sen tau ri kal lin), played around G2, Tongue 50 ms. Bar 1: Language 0 % (as understandable as it gets). Bar 2: Language 50 %. Bar 3: Language 100 % (the alien mouth: three resonances in equal golden steps, consonants turned into ticks and small beam chirps).'),
+    ('3-language-and-throat', 'Language and Throat: "ka zu mi no ra" six ways', ex3,
+     'The same five syllables: Language 0, 35, 70, 100 %; then Language 35 % with Throat -7 (a giant) and +7 (a small being).'),
+    ('4-abduction-145', 'Abduction: pulled up, then snapped back, 145 bpm (stereo)', ex4,
+     'Bar 1: the humming bass with a quasicrystal and a comb beside it, a little Field. Bars 2 and 3: Abduct is held: Up, Depth 2 octaves, Time 2 bars, Wobble 60 % at 8 Hz (growing to 16 Hz); the three emitters are drawn to the top of the plate, so the sound gets brighter, narrower and further into the space. Bar 4: released with Snap 30 ms, straight into the plain psy bass.'),
+    ('5-warp-riser-and-drop-174', 'Mode Warp: a riser and a drop, 174 bpm (stereo)', ex5,
+     'Two bars: one Warp note, Up 2.5 octaves, morphing from a clean tone to State B (Stability 82 %, Fusion 50 %, Mass 70 %, Folds 2.5, Charge 6), Shimmer on; cut exactly on the bar. One bar of humming bass. Then a one-bar Warp drop: Down 3 octaves with a wobble and an echo.'),
+    ('6-field-on-glass-145', 'The Field on glass, 145 bpm (stereo)', ex6,
+     'The glass phrase of run 2 three times: dry; with Space 60 % (a glassy room of about one second); with Shimmer 80 % (the room feeds itself one octave up) and the Echo at 35 % on dotted 1/8 notes, left then right.'),
+    ('7-moving-deep-bass-174', 'A deep, moving bass, 174 bpm (stereo)', ex7,
+     'Mode Hover, F2 with the Sub at 44 Hz. Wave 1 (Flight, 1.1 Hz) moves Charge by up to 1.4 octaves on a seeded random path; Wave 2 (Triangle, one per beat) moves Mass between 0 and 70 %. Beam is a second, detuned voice (Focus 50 %). Everything under 150 Hz stays mono.'),
+    ('8-dry-bass-ticks-in-space-145', 'Dry psy bass, ticks in the Field, 145 bpm (stereo)', ex8,
+     'Two copies of the instrument. The bass: Space 0 %, so it stays tight and identical. The tick kit of run 2 (tick, hat, struck cubic crystal, quasicrystal ping), each emitter moved away from the centre: the further out, the more of it reaches the Field (Space 35 %, Shimmer 20 %, Echo 25 % dotted 1/8).'),
 ]
 
 

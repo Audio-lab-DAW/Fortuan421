@@ -1,8 +1,8 @@
 # Proxima Centauri: the exact DSP (task AS1, sound lab)
 
-The contract is docs/alpha-centauri-instrument.md. This file gives the formulas and constants lane AS3 builds from. Every number comes from the prototypes in tools/as-lab/ (Python; `reactor.py` and `amps.py` are the reference code, `run1_measure.py` and `run2_measure.py` write `run1_numbers.json` and `run2_numbers.json`, `make_examples.py` renders the examples). Listening page: docs/alpha-centauri-listen.html.
+The contract is docs/alpha-centauri-instrument.md. This file gives the formulas and constants lane AS3 builds from. Every number comes from the prototypes in tools/as-lab/ (Python; `reactor.py` and `amps.py` are the reference code, `talk.py` and `space.py` since run 3; `run1_measure.py` to `run3_measure.py` write `run1_numbers.json` to `run3_numbers.json`, `make_examples.py` renders the examples). Listening page: docs/alpha-centauri-listen.html.
 
-Sections: 1 the Reactor, modes Pulse and Hover (run 1, done). 2 the three amplifiers, Focus, Emitters, modes Tick and Beam (run 2, done). 3 Transmission, Abduction, Warp, Field, Waves (run 3). 4 final tuning, presets, reference numbers (run 4).
+Sections: 1 the Reactor, modes Pulse and Hover (run 1, done). 2 the three amplifiers, Focus, Emitters, modes Tick and Beam (run 2, done). 3 Transmission, Abduction, Warp, Field, Waves (run 3, done; not tuned by ear). 4 final tuning, presets, reference numbers (run 4).
 
 Symbols: sr = the output sample rate. f0 = the note's pitch in Hz (after Tune, Fine, Glide, bend). phi = the place in the current cycle, 0..1. All percentages are used as 0..1 in the formulas.
 
@@ -216,7 +216,7 @@ y[n] = x[n] + s x y(n - D)                    Beam out = Beam level x sqrt(1 - F
 Per amplifier, in this order:
 - **Up and down** (ey, -100..100, ty = ey / 100): a tilt. lp = one-pole low pass at 1 kHz (k = 1 - e^(-2 pi 1000 / sr)); out = 10^(-3 |ty| / 20) x (10^(-9 ty / 20) lp + 10^(9 ty / 20) (x - lp)). Measured at ty = 1: -10 dB at 100 Hz, +2.5 dB at 1 kHz, +5.4 dB at 10 kHz; at ty = -1: +6, +3, -8 dB.
 - **Left and right** (ex): pan p = clamp(ex / 100 + the Focus fan, -1, 1), equal power: left = sqrt(2) cos((p + 1) pi / 4), right = sqrt(2) sin((p + 1) pi / 4) (the centre is 1 and 1, so a centred patch is exactly run 1's level).
-- **Distance from the centre** sets the send to the Field: run 3 (planned: send = min(1, sqrt(ex^2 + ey^2) / 100)^2).
+- **Distance from the centre** sets the send to the Field: send = 0.3 + 0.7 x min(1, (ex^2 + ey^2) / 100^2) (run 3, section 3.7).
 - **The Sub** goes straight to the centre, past the amplifiers and emitters, times the amp envelope.
 - **Belly first**: (1) always, on the instrument's sum: mid = (L + R) / 2, side = (L - R) / 2 through a two-pole Butterworth high pass at 150 Hz, L = mid + side, R = mid - side. One biquad for the whole instrument, not per voice. (2) the switch on: every pan is 0 (the tilt and the Field send still act).
 
@@ -252,6 +252,100 @@ Per amplifier, in this order:
 
 `tools/as-lab/run2_numbers.json`. The simplest: with the amplifiers at their defaults the output equals section 1's; the 48 ratios of 2.3 to four decimals; an impulse into the Lattice (Cubic, base 500 Hz) rings at 500, 707.1, 866.0, 1000 Hz within 1 cent; an impulse into Beam (Feedback 95 %, All) at 440 Hz rings at 440 Hz within 1 cent and reaches -60 dB after 230 to 310 ms; a Tick of one emission on C7 is silent after 0.5 ms with Lattice and Beam off; a Beam note of 150 ms is silent from 150 ms on; a Pulse note stays silent after Length with Lattice Ring at 2 s; left equals right exactly with Belly first on; Focus 50 % Detune moves Beam by 12.4 cents.
 
+## 3. Transmission, Abduction, mode Warp, the Field, the Waves (contract 1.6 to 1.8)
+
+Reference code: `tools/as-lab/talk.py` (Transmission), `tools/as-lab/space.py` (Abduction, Waves, Morph, Field, Echo), `warp_note` in `amps.py`. Numbers: `run3_numbers.json`. Nothing here was tuned by ear yet: every level and time in this section is a [guess] for run 4 unless a measurement is named.
+
+### 3.1 What was decided, in short
+
+| Choice | Decision | Why (measured) |
+|---|---|---|
+| Who speaks | **the reactor itself**: while talking, every cycle fires three emissions on top of each other, one per formant: Charge_k = F_k / pitch, Half-life_k from the formant's width (3.2). No filter bank | the voice stays phase-locked (two hits differ by exactly 0), runs through Element 115, Bend, Lattice, Beam, Focus and the Emitters like any sound, and is as clean as the reactor: 2 x against 16 x: -77 to -79 dB. A band-pass bank after the amplifiers was the other candidate: it needs a bright source to work on (a Charge 1 bass has almost nothing at 2 kHz for it to shape) and costs 3 filters per channel; the speaking reactor makes its own energy at each formant |
+| vx code | nothing to reuse: native/instruments/vx_synth.cpp and vx_kit.cpp have no formant filter (they are a pitch corrector with a plain synth, and a drum kit) | so the formant table and the rules below are written here |
+| Talk amount | the reactor's output = (1 - Talk) x the patch's emission + Talk x (0.6 x the three formant emissions + the sparks), before Element 115. Mode Talk = Talk 100 %; the `talk` control is for the other modes | a psy bass (85 ms, G1, Sub on the note at -8 dB): fundamental 78 % of the energy at Talk 0, 79 % at 35, 76 % at 60, 34 % at 100; without the Sub 71 % at 60 and 2 % at 100. So a talking bass uses Talk up to about 60 % or the Sub |
+| Consonants | 'sparks' added to the reactor's output: band-passed noise for bursts and hisses at Language 0; at Language 100 a burst is one Tick (one sine cycle at 2 to 6 kHz) and a hiss is a small Beam chirp (3.3) | they pass through the amplifiers too (a crystal rings on every t and k) |
+| Language | formants move on a log scale from the human table to an 'alien mouth': F1 stays, F2 = F1 x s, F3 = F1 x s^2, s = golden ratio^(0.5 + 1.5 v), v = how bright the human vowel is (3.2); widths halve; sparks cross-fade with equal power | F1 keeps open and closed syllables readable; three resonances in equal steps is something no human mouth makes (i: 270, 676, 1693 Hz; u: 300, 461, 707 Hz) |
+| Abduction | pull c = (time / Time)^2; pitch += Direction x Depth x c octaves; Charge += half of that; emitters drawn to the top (Up) or bottom (Down) of the plate; a wobble that grows and speeds up (3.5) | pitch at Time = Depth exactly (2.00 octaves); back at zero 30.0 ms after release with Snap 30 |
+| Mode Warp | one note = Morph from the patch to State B over Length + the Abduction pull run by itself over Length; One-shot cuts at Length, otherwise it holds at the target while the key is down (3.6) | no new controls; a 600 ms Warp with a 2 s crystal and a comb on it is silent from 600.0 ms |
+| Field | 8 delay lines on golden steps with a Householder mix, 3 all-passes in front, a 150 Hz high-pass at the input; Shimmer = the space fed back one octave up (3.7) | T60 0.32 s (Space 10 %), 0.71 s (50 %), 1.98 s (100 %); tail centroid 6.9 to 8.5 kHz (glassy); left and right uncorrelated (-0.01); nothing under 150 Hz; stable at every Space with Shimmer 100 % |
+| Space default | **0** (was 10) | the default psy bass with Space 10 % leaves a tail at -32.5 dB after its 85 ms; at 0 it is silent. 'No tail' is the point of mode Pulse |
+| Field send | per emitter: 30 % in the centre to 100 % at the rim: send = 0.3 + 0.7 x min(1, (ex^2 + ey^2) / 100^2); the Sub never goes to the Field | with the contract's 'distance only' a centred patch could not use Space at all |
+| Waves | phase counted from the song's start, free or synced; Flight = a seeded smooth random path (3.8) | a bar repeats exactly in an export; the moving bass of example 7 loses 0.01 dB under 150 Hz in mono (correlation 0.99) |
+
+### 3.2 The speaking reactor
+
+- Per reader (2.1), per cycle, while Talk > 0: three more emissions with the formulas of 1.3, on the same cycle clock, the same isotope and mip rule, the same Bend warp and Folds, the same Stability pattern and Fission. For formant k: Charge = F_k / pitch (held to 0.25 .. 0.18 sr / pitch as always; the Charge sweep, Key follow and Drift do not act on it); Half-life = clamp(0.2206 x pitch / (W x B_k), 0.02, 1) with B = 80, 100, 140 Hz and W = 1 - 0.5 x Language (this is the emission's decay e^(-pi B t) written as a half-life in cycles); level G_k. Sum x 0.6. Fusion acts on each formant emission by itself (its own last emission).
+- Vowels (F1, F2, F3 in Hz), levels G = 1, 0.5, 0.3: a 730 1090 2440; e 530 1840 2480; i 270 2290 3010; o 570 840 2410; u 300 870 2240; neutral 500 1500 2500.
+- Language L (0..1) and Throat (st): v = clamp(ln(F2 / 600) / ln(2500 / 600), 0, 1); s = 1.618034^(0.5 + 1.5 v); alien = (F1, F1 s, F1 s^2); F_k = human_k^(1 - L) x alien_k^L x 2^(Throat / 12), clamped to 150 .. 7000 Hz. The same map is used for the consonants' formants.
+- Tongue: formants glide to a new target with a one-pole in log frequency, time constant Tongue / 3. Levels G are smoothed with a 4 ms one-pole (time constant 4 / 3 ms). After a silence of more than 30 ms the formants start at the new syllable's first place (no glide from the old one).
+- Measured: the spectrum's peaks sit within 34 cents (median) of the targets; they can only sit on harmonics of the note, and where two formants are close (alien o and u) they merge into one peak (worst 385 cents). Above a note of about 300 Hz the first formant is under the note and vowels blur, as in singing.
+
+### 3.3 Letters, syllables, consonants
+
+- Letters to phonemes (lower case, letters only): groups first: tch > t sh; sch, sh > sh; ch > t sh; th, ph > f; ng > n; qu > k w; ck > k; wh > w; rh > r; oo, uu > u; ee, ea, ii > i; ou, ow > a u; ai, ay > e i; oy > o i; aa > a. Then single letters: c > s before e, i, y, else k; q > k; x > k s; j > d zh; y > the glide y before a vowel, else i; a e i o u as written (a as in 'father', e as in 'bed', i as in 'see', o as in 'more', u as in 'moon'); b d f g h k l m n p r s t v w z as written. A final e after a consonant is silent when the word has another vowel. It is a simple reader, not English spelling: 'calling' is kal lin, 'down' is daun.
+- Syllables: onset consonants, one vowel or two side by side (the second takes over halfway through the vowel's time), coda consonants. Between two vowels a single consonant starts the next syllable; of two or more the first closes this syllable. A word without a vowel gets the neutral vowel. '.', ',' or '-' typed between words = one silent step (ignored when Step is Note).
+- Which syllable: Step = Note: every note-on takes the next syllable (the counter goes to 0 at the transport's start and when the text changes). Step = a note value: syllable number = floor(song position / Step), restarted on each step while a note sounds. The text loops. Random on: syllable n = `random_syllable(tseed, n)`: four numbers from the pattern hash of 1.5 with key 7 pick an onset from (none, none, k, k, t, z, z, r, n, v, sh, g, m, l, ks, kr, zr, f, d, h), a vowel from (a, a, e, i, i, o, u, u), a coda from (six times none, n, k, sh, r, ks, m), and with chance 0.2 a second vowel. Seed 51 starts: kra di muim foin shum zruks ke ksa mur ho zik ne. The lab loops six syllables in example 1; a loop length control is a proposal for run 4.
+- Timing inside a syllable of length Ls (the note's or step's length): onset consonants start at the note start, one after the other; the coda ends at Ls; the onset is shortened to fit 40 % of Ls, the coda to 35 %.
+- Plosives p b t d k g: a closure (28 ms, voiced 14 ms; silent, voiced: F1 only at 0.25), then a burst of 10 ms, then the formants start from the consonant's place and glide to the vowel: place (F1, F2, F3) p b 250 900 2200; t d 250 1800 2700; k g 250 2400 2600. Burst at Language 0: white noise through a band-pass (p b 1 kHz, t d 4.5 kHz, k g 2.2 kHz, Q 1.5) x e^(-3 t / 10 ms), level 0.7; at Language 100: one tick: sin(2 pi f t) x sin^2(pi f t) for one cycle, f = 2 kHz (p b), 6 kHz (t d), 3.5 kHz (k g).
+- Fricatives (band Hz, Q, ms, level; alien chirp from > to Hz in ms): s 6500, 3, 70, 0.2; 9000 > 3000 in 45. z 6500, 3, 60, 0.14, voiced; 2000 > 7000 in 45. sh 3200, 2.5, 70, 0.2; 5000 > 1500 in 45. zh 3200, 2.5, 60, 0.14, voiced; 1500 > 5000 in 45. f 5000, 0.7, 55, 0.1; 7000 > 5000 in 25. v 5000, 0.7, 50, 0.08, voiced; 5000 > 7000 in 25. h 1500, 1, 50, 0.12; 1200 > 2400 in 40. Noise with 5 ms fades; voiced ones keep the formants at 0.35, 0.12, 0.05. The chirp: a sine sweeping on a log path x e^(-3 t / length), level 3.5 x the fricative's. Human and alien versions are mixed cos(pi L / 2) and sin(pi L / 2).
+- Nasals and glides (formants; levels; ms): m 250 1000 2200; 0.6 0.1 0.03; 55. n 250 1500 2600; the same; 55. l 350 1100 2700; 0.7 0.35 0.2; 45. r 350 1250 1600; 45. w 300 650 2300; 45. y 270 2250 3000; 45.
+- The noise must repeat: restart its generator from (Seed, syllable number, consonant number). Throat moves the sparks' bands with the formants.
+- Measured at 110 Hz against the vowel that follows: the s of 'sa' is 3 dB quieter (RMS) at Language 0 and its chirp 2.6 dB quieter at Language 100; the burst of 'ta' peaks 2 dB over the vowel at Language 0 and 1.6 dB under it as a tick. During a voiced burst the formants sound at 0.3, 0.15, 0.1. The display report's 'current vowel' is F1 and F2 after Language and Throat.
+
+### 3.4 Mode Talk
+
+Mode Talk plays like Hover (held, glide, Mono) with Talk at 100 % and no Charge sweep. In every other mode Transmission runs the same way at the `talk` amount: a Pulse note speaks one syllable in its Length (example 1), a Tick with Talk makes consonant-only clicks.
+
+### 3.5 Abduction
+
+While Abduct is held, with p = clamp((t - press) / Time, 0, 1):
+- pull c = p^2; wobble depth w = Wobble x p^1.5; wobble phase = 2 pi x Rate x the integral of (1 + p) dt (the rate doubles on the way).
+- pitch += s x Depth x c + 0.25 x w x sin(phase) octaves (s = +1 Up, -1 Down). Charge += s x 0.5 x Depth x c + 1.0 x w x sin(phase - pi / 2) octaves (on top of following the pitch).
+- emitters: ex' = ex x (1 - c); ey' = ey + (s x 100 - ey) x c. So Up makes the sound brighter, centred and (by the send rule) deeper in the Field; Down darker.
+- release: c and w go to 0 in a straight line over Snap (0 ms = the next block). Hold on: c stays, w goes to 0 over Snap; pressing again lets go (then it snaps back).
+- The pull is one per instrument (all voices move together). With the mod wheel (abmw) p is the wheel's value itself and Time is not used.
+- Measured: c = 0.06, 0.25, 0.56 at a quarter, half and three quarters of Time; Wobble 40 % swings the pitch +-0.10 octave when it has arrived.
+
+### 3.6 Mode Warp
+
+One note of Length (free or synced): w = t / Length.
+- Morph: every continuous control goes from its value to State B's value along w (Charge, Ring, the Beam's Time, the sweep time and Size on a log scale, the rest in their own units). Switches and lists keep the patch's value. Fission moves in whole steps. A control missing in State B does not move.
+- The Abduction settings (Direction, Depth, Wobble, Rate) run by themselves with p = w: the Warp's pitch path. Depth is what the riser or the drop covers. The Abduct button still works on top.
+- One-shot on: the note is cut at Length with a 3 ms fade, the crystal and the comb too (as in Pulse); the Field rings on. One-shot off: it stays at the target (w = 1) while the key is held, then the release.
+- The level is the amp envelope's: for a riser that swells set Attack near Length (the lab uses (t / Attack)^2).
+- Recipes (example 5): riser: Core 50 %, Charge 2, Beam -8 dB Feedback 80 % Sweep 0, State B: Stability 82 %, Fusion 50 %, Mass 70 %, Folds 2.5, Charge 6; Up 2.5 octaves, Wobble 50 % at 6 Hz, Length 2 bars, on G2, Space 40 %, Shimmer 50 %. Drop: the same patch at Charge 4, State B: Fusion 60 %, Mass 50 %, Charge 1; Down 3 octaves, Wobble 70 % at 5 Hz, Length 1 bar, Attack 5 ms, on F4, Echo 30 %.
+
+### 3.7 The Field and the Echo (one per instrument, stereo)
+
+- Input: the sum over the emitters of send x the emitter's panned signal (3.1), plus 30 % of the Echo's output; through a two-pole 150 Hz high-pass; then three all-pass stages (5.3, 7.9, 3.1 ms; gains 0.6, 0.6, 0.5; the right channel's are 7 % longer).
+- Eight delay lines of 19 ms x 1.618034^(k / 3.5), k = 0..7, rounded to an odd number of samples with no common divisor (at 44.1 kHz: 839, 961, 1103, 1267, 1453, 1667, 1913, 2195). Left feeds the even lines, right the odd ones. Each line's output v_k: loss g_k = 10^(-3 d_k / (T60 sr)), T60 = 0.3 x 8^Space seconds; top loss: v = h x v + (1 - h) x lowpass(v) with a one-pole at 5 kHz and h = g_k^(1 / 0.6 - 1) (above 5 kHz it dies in 60 % of the time). Mix: fb_k = v_k - (2 / 8) x the sum of all v. Line input = its channel's input + shimmer + g_k x fb_k.
+- Output: left = 0.75 x (v0 - v1 + v2 - v3 + v4 - v5 + v6 - v7), right = 0.75 x (v0 + v1 - v2 - v3 + v4 + v5 - v6 - v7); wet level = Space x 0.5.
+- Shimmer: mono = 0.25 x (left + right) before the 0.75; an octave-up shifter (two read taps with sin^2 windows of 80 ms, half a window apart, each running twice as fast as the write point, at least 19 ms behind it); a one-pole 5 kHz low-pass; x 0.6 x Shimmer x (1 - 0.5 x Space) into every line's input. Measured stable for Space 5 to 100 % at Shimmer 100 %: T60 becomes 0.72, 0.82, 1.06, 1.54, 2.36 s.
+- Echo: input = the same send sum, mono, 150 Hz high-pass. Repeat r (1, 2, 3 ...) comes r x time later at Feedback^(r - 1), to the left when r is odd, to the right when even, x 1.41; each pass goes through a 6 kHz one-pole low-pass and a 200 Hz one-pole high-pass. Level = Echo. Time from `enote` at the song's tempo. Measured at 250 ms, Feedback 50 %: left at 250, 750, 1250 ms, right at 500, 1000 ms.
+- Cost: 8 delay reads, 8 one-poles, 16 adds, 2 shifter taps per sample for the whole instrument; skip the Field when Space is 0 and its tail is under -90 dB.
+
+### 3.8 The Waves and Flight
+
+- Phase = phase0 + song time x rate (free: Hz; synced: one cycle per note value); when the transport is stopped it runs from the note that woke the instrument. Shapes over the phase fraction x: Sine sin(2 pi x); Triangle 4x, 2 - 4x, 4x - 4 (starts at 0, rises first); Saw 1 - 2x (falls: a pump); Square +1 then -1; the jumps of Saw and Square pass a 1 ms one-pole.
+- Flight: a new place in -1..1 at every whole phase, value j = 2 x pattern(seed, 200 + wave number, 100000 + j)[0] - 1, joined by half-cosine paths (`reactor.flight`; Hover's Drift is the same thing with key = the note). Seeded, so it repeats from the song's start.
+- A target moves by amount x wave x half of the control's range, on the control's own scale (dB for levels, octaves for Charge, Size, times and rates, semitones for Tune), then clamped. Example 7: Flight at 1.1 Hz on Charge with 1.4 octaves (amount 40 %), Triangle one per beat on Mass +-35 %.
+- The second envelope (ma..mr, mto, mamt) uses the same target rule, one-sided (0..1).
+
+### 3.9 Contract changes made in run 3 (docs/alpha-centauri-instrument.md)
+
+| id | was | now |
+|---|---|---|
+| space | default 10 | default 0 (3.1) |
+| talk, mode Talk | Talk amount (any mode) | mode Talk speaks at 100 %; `talk` is the amount in the other modes |
+| text | a string | '.', ',' and '-' between words give one silent step |
+| e1x..e3y (Field send) | distance from the centre | 30 % in the centre to 100 % at the rim; the Sub never goes to the Field |
+| mode Warp | everything sweeps | Morph to State B plus the Abduction pull over Length; One-shot cuts, otherwise it holds |
+| abhold | stays | stays; pressing Abduct again lets go |
+
+### 3.10 For AS3: checks the engine can run against the lab
+
+`tools/as-lab/run3_numbers.json`. The simplest: Talk 0 % changes nothing (bit for bit the output of section 2); a held 'a' on A2 (110 Hz) at Language 0 has its three strongest envelope peaks within one harmonic of 730, 1090 and 2440 Hz; the same Pulse note with the same syllable twice differs by 0; 'proxima centauri calling' splits into prok si ma sen tau ri kal lin; random syllables of Seed 51 start kra di muim foin; Abduct Up, Depth 2, Time 1 s, Wobble 0: +2.00 octaves after 1 s, +0.50 after 0.5 s, back at 0 within Snap after release; a one-shot Warp of 600 ms is silent from 600 ms (Space 0); the Field's impulse response at Space 50 % falls 60 dB in 0.6 to 0.85 s and has nothing under 150 Hz; left and right of the Field correlate under 0.1; the Echo's repeats alternate left, right; Space 0 and Echo 0 leave the output untouched.
+
 ## Sources
 - Curtis Roads, Microsound (MIT Press, 2001), chapter on pulsar synthesis; Roads, "Sound Composition with Pulsars", Journal of the Audio Engineering Society 49 (3), 2001: https://secure.aes.org/forum/pubs/journal/?elib=10198
 - Xavier Rodet, "Time-Domain Formant-Wave-Function Synthesis", Computer Music Journal 8 (3), 1984; an overview of formant models: https://ccrma.stanford.edu/~jos/pasp/Formant_Synthesis_Models.html
@@ -260,3 +354,5 @@ Per amplifier, in this order:
 - Crystal ratios: allowed reflections of a simple cubic and a hexagonal lattice: https://en.wikipedia.org/wiki/Miller_index ; the Fibonacci chain as a one-dimensional quasicrystal: https://en.wikipedia.org/wiki/Fibonacci_quasicrystal
 - Modal (resonator bank) synthesis and comb filters: https://ccrma.stanford.edu/~jos/pasp/Modal_Expansion.html ; https://ccrma.stanford.edu/~jos/pasp/Feedback_Comb_Filters.html ; Lagrange interpolation for a moving delay: https://ccrma.stanford.edu/~jos/pasp/Lagrange_Interpolation.html
 - Wave folding: https://ccrma.stanford.edu/~jatin/ComplexNonlinearities/Wavefolder.html
+- Vowel formants (run 3): G. Peterson, H. Barney, "Control methods used in a study of the vowels", Journal of the Acoustical Society of America 24, 1952: https://en.wikipedia.org/wiki/Formant ; consonant places (locus): https://en.wikipedia.org/wiki/Locus_equation
+- Feedback delay networks and the Householder mix: https://ccrma.stanford.edu/~jos/pasp/Feedback_Delay_Networks_FDN.html ; https://ccrma.stanford.edu/~jos/pasp/Householder_Feedback_Matrix.html ; all-pass diffusers: https://ccrma.stanford.edu/~jos/pasp/Schroeder_Allpass_Sections.html

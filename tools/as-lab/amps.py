@@ -1,9 +1,11 @@
 # task AS1 run 2: the three amplifiers of Proxima Centauri (Bend, Lattice, Beam), Omicron and Delta, Focus, the Emitters,
 # Belly first, and the modes Tick and Beam. docs/alpha-centauri-dsp.md section 2 describes exactly what this file does.
+# Run 3 added: the speaking reactor (talk.py) inside the readers, emitters as curves, the Field sends (sends=), warp_note.
 #   Bend lives inside the emission (reactor.py: bend_warp, fold). Here: lattice(), beam(), render(), the mode functions.
 import numpy as np
 from scipy import signal
 import reactor as R
+import talk as T
 
 SR = R.SR
 # ---------- constants tuned in run 2 (every one is in the doc) ----------
@@ -28,6 +30,7 @@ TILT_HZ = 1000.0       # the emitters' tilt filter turns around 1 kHz
 TILT_DB = 9.0          # ... by up to 9 dB each way
 TILT_TRIM = 3.0        # ... and the whole emitter comes down by up to 3 dB so the middle does not get louder
 BELLY_HZ = 150.0       # below this the output is mono (the side signal is high-passed, 12 dB an octave)
+SEND_MIN = 0.3         # an emitter in the centre still sends 30 % to the Field; at the rim 100 % (run 3)
 BEAM_LEN = 1.0         # mode Beam: the note lasts Time x 1.0
 
 DEFAULTS2 = dict(config='Delta', asel=1, a1=0.0, a1amt=0.0, lens=0.5, folds=0.0, a2=-90.0, a2amt=0.5, lshape=0.0, lsize=1.0, lfix=0,
@@ -76,8 +79,8 @@ def beam(x, f_hz, fb, pol='All', sr=SR):
 
 
 def tilt(x, ty, sr=SR):
-    """Emitter up and down: ty -1..1. One one-pole split at 1 kHz; lows and highs move by -+9 dB."""
-    if ty == 0:
+    """Emitter up and down: ty -1..1 (a number or a curve). One one-pole split at 1 kHz; lows and highs move by -+9 dB."""
+    if not isinstance(ty, np.ndarray) and ty == 0:
         return x
     k = 1 - np.exp(-2 * np.pi * TILT_HZ / sr); lp = signal.lfilter([k], [1, k - 1], x)
     return 10 ** (-TILT_TRIM * abs(ty) / 20.0) * (10 ** (-TILT_DB * ty / 20.0) * lp + 10 ** (TILT_DB * ty / 20.0) * (x - lp))
@@ -104,11 +107,13 @@ def focus_plan(P):
     return rat, dly, [0.0, -FOCUS_FAN * u, FOCUS_FAN * u]
 
 
-def render(P, f, lvl, tn, key, base_hz, sr=SR, os_=R.OS, max_n=None, gate=None, sample=None, beam_follows=False, tail_s=0.0, parts=None):
+def render(P, f, lvl, tn, key, base_hz, sr=SR, os_=R.OS, max_n=None, gate=None, sample=None, beam_follows=False, tail_s=0.0, parts=None, sends=None):
     """One voice through everything of run 2. f, lvl, tn: pitch, level (velocity x amp envelope) and seconds since the
     note start, at the oversampled rate. base_hz: the note's pitch for the Lattice. Returns left and right at sr."""
+    P = {k: (v[:len(f)] if isinstance(v, np.ndarray) and len(v) > len(f) else v) for k, v in P.items()}     # the lab's curves may be longer than the note
     if tail_s > 0:                                              # room for the crystal and the comb to ring out
-        n = int(tail_s * sr) * os_
+        n = int(tail_s * sr) * os_; n0 = len(f)
+        P = {k: (np.concatenate([v, np.full(n, v[-1])]) if isinstance(v, np.ndarray) and len(v) == n0 else v) for k, v in P.items()}
         f = np.concatenate([f, np.full(n, f[-1])]); lvl = np.concatenate([lvl, np.zeros(n)]); tn = np.concatenate([tn, tn[-1] + np.arange(1, n + 1) / (sr * os_)])
     on = [P['a1'] > -90, P['a2'] > -90, P['a3'] > -90]
     if P['config'] == 'Omicron':
@@ -120,6 +125,8 @@ def render(P, f, lvl, tn, key, base_hz, sr=SR, os_=R.OS, max_n=None, gate=None, 
         if k not in memo:
             w = dict(m=P['a1amt'], lens=P['lens']) if bent else None
             x = R.reactor(P, f * ratio, lvl, key, sr, os_, 0.0, tn, sample, None, w, P['folds'] if bent else 0.0, max_n)
+            if P.get('_talk') is not None:                      # run 3: the reactor speaks (talk.py)
+                x = T.speak(P, x, f * ratio, lvl, key, tn, P['_talk'], sr, os_, w, P['folds'] if bent else 0.0, sample)
             memo[k] = R.dc_block(R.down(R.saturate(x, P['e115'], lvl), os_), sr)[:N] * amp
         return memo[k]
 
@@ -144,19 +151,25 @@ def render(P, f, lvl, tn, key, base_hz, sr=SR, os_=R.OS, max_n=None, gate=None, 
         gg = np.concatenate([gate, np.zeros(max(0, N - len(gate)))])[:N]; outs[1] = outs[1] * gg; outs[2] = outs[2] * gg
     if parts is not None:
         parts.extend(outs)
-    L = np.zeros(N); Rr = np.zeros(N)
+    L = np.zeros(N); Rr = np.zeros(N); SL = np.zeros(N); SR_ = np.zeros(N)
+    cv = lambda v: v[::os_][:N] if isinstance(v, np.ndarray) else v          # a curve (oversampled) or a number
     for i in range(3):
         if not on[i]:
             continue
         y = outs[i]
         if dly[i] > 0:
             d = int(round(dly[i] * sr)); y = np.concatenate([np.zeros(d), y[:N - d]])
-        y = tilt(y, P['e%dy' % (i + 1)] / 100.0, sr)
-        fn_ = fan[i][::os_][:N] if isinstance(fan[i], np.ndarray) else fan[i]
-        pan = 0.0 if P['belly'] else np.clip(P['e%dx' % (i + 1)] / 100.0 + fn_, -1, 1)
-        th = (pan + 1) * np.pi / 4; L += np.sqrt(2) * np.cos(th) * y; Rr += np.sqrt(2) * np.sin(th) * y
+        ex, ey = cv(P['e%dx' % (i + 1)]) / 100.0, cv(P['e%dy' % (i + 1)]) / 100.0
+        y = tilt(y, ey, sr)
+        pan = 0.0 if P['belly'] else np.clip(ex + cv(fan[i]), -1, 1)
+        th = (pan + 1) * np.pi / 4; yl, yr = np.sqrt(2) * np.cos(th) * y, np.sqrt(2) * np.sin(th) * y
+        L += yl; Rr += yr
+        s = SEND_MIN + (1 - SEND_MIN) * np.minimum(1.0, ex * ex + ey * ey)   # run 3: how much of this emitter reaches the Field
+        SL += s * yl; SR_ += s * yr
+    if sends is not None:                                       # the Field's input (the Sub never goes there)
+        gg = 10 ** (P['level'] / 20.0); sends.append((SL * gg, SR_ * gg))
     if P['sub'] > -90:                                          # the Sub: straight to the centre, past the amplifiers
-        fo = f[::os_][:N] * 2.0 ** P['suboct']; s = 10 ** (P['sub'] / 20.0) * np.sin(2 * np.pi * (np.cumsum(fo) / sr - fo[0] / sr)) * amp
+        fo = f[::os_][:N] * 2.0 ** P['suboct'] * P.get('_subrat', 1.0); s = 10 ** (P['sub'] / 20.0) * np.sin(2 * np.pi * (np.cumsum(fo) / sr - fo[0] / sr)) * amp
         L += s; Rr += s
     L, Rr = belly_mono(L, Rr, sr)
     g = 10 ** (P['level'] / 20.0)
@@ -209,9 +222,23 @@ def hover_line(P, notes, total_s, sr=SR, os_=R.OS, adsr=(0.004, 0.0, 1.0, 0.06),
     g = P.get('glide', 0.0) / 1000.0
     if g > 0:
         q = np.exp(-3.0 / (g * fs)); target = signal.lfilter([1 - q], [1, -q], target, zi=[target[0] * q])[0]
+    if P.get('_pitch_oct') is not None:                         # run 3: Abduction's pull on the pitch (octaves, a curve)
+        target = target + P['_pitch_oct'][:N]
     A, D, S, Rl = adsr; ca, cr = 1 - np.exp(-1 / (A * fs / 3)), 1 - np.exp(-1 / (Rl * fs / 3))
     env = np.zeros(N); e = 0.0; gl = gate.tolist()
     for i in range(N):
         e += ((1.0 - e) * ca) if gl[i] else (-e * cr); env[i] = e
     Q = dict(P); Q['_hover'] = True
     return render(Q, 2.0 ** target, env * vel, tn, notes[0][2], R.key_hz(notes[0][2]), sr, os_, **kw)
+
+
+def warp_note(P, B, key, length_s, pull, shot=True, vel=1.0, sr=SR, os_=R.OS, attack_s=None, hold_s=0.0, **kw):
+    """Mode Warp (run 3): over Length the note goes from the patch to State B (Morph 0 to 100 %) and the Abduction pull runs
+    by itself (pull = space.abduct's curves over the note). One-shot: cut at Length (3 ms). Else it holds at the target."""
+    import space as S
+    n = int((length_s + (0.0 if shot else hold_s)) * sr); N = n * os_; tt = np.arange(N) / (sr * os_); w = np.clip(tt / length_s, 0.0, 1.0)
+    Q = S.morph(P, B, w); Q['charge'] = Q['charge'] * 2.0 ** pull['charge'][:N]
+    att = length_s if attack_s is None else attack_s; env = np.minimum(1.0, (np.arange(n) / sr) / max(att, 1e-4)) ** 2
+    nr = int(0.003 * sr); env[n - nr:] *= R._rc(nr)[::-1]
+    f = R.key_hz(key) * 2.0 ** pull['pitch'][:N]
+    return render(Q, np.minimum(f, 0.2 * sr), np.repeat(env, os_) * vel, tt, key, R.key_hz(key), sr, os_, gate=env, **kw)

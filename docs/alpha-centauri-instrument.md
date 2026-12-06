@@ -103,11 +103,11 @@ Field: a short, glassy space (a small diffuse reverb with a pitch-shimmer option
 | Transmission | text, rand, tseed | Text, Random, Seed | a string (up to 200 letters), 0/1, 0..999 | '', 1, 51 |
 | | lang, tongue, throat | Language, Tongue, Throat | 0..100 %, 5..500 ms, -12..12 st | 70, 60, 0 |
 | | tstep, tsync | Step | note, sync | 1/8, Note |
-| | talk | Talk amount (any mode) | 0..100 % | 0 |
+| | talk | Talk amount (the modes other than Talk; mode Talk speaks at 100 %) | 0..100 % | 0 |
 | Abduction | abd | Abduct (held) | 0/1 (also mod wheel when abmw = 1) | 0 |
 | | abdir, abdep, abtime, absync, abnote | Direction, Depth, Time | 'Up' 'Down', 0.5..5 octaves, 50..8000 ms, sync, note | Up, 2, 1000, Note, 1/1 |
 | | abwob, abrate, absnap, abhold, abmw | Wobble, Rate, Snap, Hold, Mod wheel | 0..100 %, 1..40 Hz, 0..1000 ms, 0/1, 0/1 | 40, 8, 30, 0, 0 |
-| Field | space, shim, echo, enote, efb | Space, Shimmer, Echo, Echo time, Echo feedback | 0..100 %, 0..100 %, 0..100 %, note, 0..90 % | 10, 0, 0, 1/8 dotted, 30 |
+| Field | space, shim, echo, enote, efb | Space, Shimmer, Echo, Echo time, Echo feedback | 0..100 %, 0..100 %, 0..100 %, note, 0..90 % | 0, 0, 0, 1/8 dotted, 30 |
 | Motion | w1rate, w1sync, w1shape, w1to, w1amt (and w2...) | Wave 1, 2 | 0.02..40 Hz, sync, 'Sine' 'Triangle' 'Saw' 'Square' 'Flight', up to three targets, -100..100 % | 1 Hz, Free, Sine, none, 0 |
 | | env attack, hold, decay, sustain, release (amp: aa ah ad as ar; second: ma mh md ms mr, mto, mamt) | Envelopes | 0..10 s, 0..100 % | fast pluck |
 | Global | level, morph, b | Level, Morph, State B | -24..12 dB, 0..100 %, an object | -6, 0, {} |
@@ -115,6 +115,8 @@ Field: a short, glassy space (a small diffuse reverb with a pitch-shimmer option
 Changed by AS1 run 1 (measured, docs/alpha-centauri-dsp.md 1.10): Charge default 1 (was 2: at 2 a bass has almost no fundamental), Half-life default 100 (was 60), Charge sweep 3 octaves in 50 ms (was 1.5 in 60), Sub octave may be 0, new id `drift`. Fusion repeats exactly from hit to hit when Phase lock is on ('never the same twice' means from cycle to cycle).
 
 Changed by AS1 run 2 (measured, docs/alpha-centauri-dsp.md 2.10): Mass default 0 (was 30: at 0 Bend passes the reactor through, so the default sound is the measured psy bass); Folds is continuous; Strike is the time the reactor feeds the crystal (2 ms at 0 % to 2 s, always from 98 %); Belly first: the switch centres the three emitters, and mono below 150 Hz is always on (a wide bass stays club-safe with the switch off); Focus: Bend stays on the note with the Sub, Lattice and Beam move apart (Detune up to 35 cents each way, Interval in octaves and fifths, Time 45 and 90 ms); mode Beam: the note's own pitch makes the sweep and the note lasts exactly Time; mode Tick: Emissions counts cycles; in mode Pulse the crystal and the comb are cut at Length too.
+
+Changed by AS1 run 3 (measured, docs/alpha-centauri-dsp.md 3.9): Space default 0 (was 10: at 10 the default psy bass leaves a tail at -32 dB after its Length); Transmission is the reactor itself speaking (three emissions per cycle, one per formant), so it runs through the amplifiers; mode Talk speaks at 100 % and `talk` is the amount in the other modes; in the text '.', ',' and '-' between words give one silent step; the Field send of an emitter is 30 % in the centre to 100 % at the rim and the Sub never goes to the Field; mode Warp = Morph from the patch to State B plus the Abduction pull (Direction, Depth, Wobble, Rate) run over Length, One-shot cuts at Length, otherwise it holds; with Hold on, pressing Abduct again lets go; the Waves' phase counts from the song's start. No id was added or renamed.
 
 Every knob is smoothed; no clicks; band-limited where it would alias. **Display report** (engine to page, only while the panel is shown): 256 samples of one cycle of the summed wave (the hologram), the reactor's emission flags of the last cycle (which fired), the three amplifiers' levels, the focus error (0 = on one point), abduction amount 0..1, the current vowel (two formant frequencies), voices sounding.
 
