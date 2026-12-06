@@ -13577,3 +13577,10 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - Test: 1. Add a Quasar track and open its preset menu: groups from Real numbers to Strange effects. 2. Hover a preset: it says what it is and how to play it. 3. Pick The First Chirp and play middle C in 421Thalamus: a short low whoop ending near 250 Hz. 4. Pick Accretion Pad and turn Morph: the disk heats and brightens toward State B. 5. Save, reopen: the preset's knobs are back.
 - QS2 needs: nothing new (the presets are plain ids). BH4 needs: nothing.
 - Summary line: task QS3 Q4c v0.800: Quasar's preset menu has QS1's 16 measured presets in groups with plain tooltips and State B; Q1 to Q4 are released.
+
+## 6 December 2026, 15:55: scheduling chat: slower Claude lanes, the API lane takes over (the user, 15:49)
+- The user: Claude usage 47 % on Sunday afternoon (pace runs out Monday night), "we can slow down", the API credit ($198 left) "you can really use that much more".
+- Switched off: lanes U (task UP), I2 (task FT2), A (task QA) and EQS (complete). Their work is now the API lane's: standing lines in docs/lanes/api-queue.md, rules in docs/lanes/api-takeover.md; its entries carry "(API)".
+- Slower: PX every 4 hours; PA, PM, PW and NP every 6 hours. The new-device lanes (BH2, BH4, QS2, QS3, AS3, AS4) and NB keep their schedules until they log complete.
+- API lane: 9 runs a day (01:40 added), up to 75 minutes each.
+- Summary line: Claude lanes cut by about two thirds; UP, FT2 and QA move to the API lane.

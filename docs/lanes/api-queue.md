@@ -9,3 +9,8 @@ The scheduling chat or the user may add lines; the lane marks a line `- [x]` wit
 - [x] Review of index.html (24 h): no real bug found in the parts read; lint clean; the two repeated names (bpmAt, hsh) sit inside worker/worklet strings
 - [x] User guides written: docs/manual/black-hole.md, quasar.md, proxima-centauri.md (from the contracts; one push each)
 - [x] (6 Dec, all lines noted) Then work through docs/lanes/qa-queue.md line by line (see the prompt).
+
+## Standing lines (the user, 6 Dec 15:49: use the API credit much more). Never mark these done; take them in turn, one item per task, read docs/lanes/api-takeover.md first.
+- [ ] (standing) task UP: the next area of the polish pass (docs/lanes/uf-next.md)
+- [ ] (standing) task FT2: the next step of the next feature card (docs/lanes/ft2-next.md)
+- [ ] (standing) task QA: the next failing test on docs/lanes/qa-queue.md or the newest gate failure in the log
