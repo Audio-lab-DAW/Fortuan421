@@ -7499,7 +7499,7 @@ function kbInit(ov){ov._init=1;ov.innerHTML=`<div class="kbh"><button class="kbp
   let d=null;ov.querySelector('.kbh').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;d={x0:e.clientX,y0:e.clientY,l:ov.offsetLeft,t:ov.offsetTop};ov.setPointerCapture(e.pointerId);e.preventDefault()});
   ov.addEventListener('pointermove',e=>{if(!d)return;const z=ZOOM,vw=innerWidth/z,vh=innerHeight/z,W=ov.offsetWidth,H=ov.offsetHeight,G=14;let L=clamp(d.l+(e.clientX-d.x0)/z,0,Math.max(0,vw-W)),T0=UI.kbPin?24:0,T=clamp(d.t+(e.clientY-d.y0)/z,T0,Math.max(T0,vh-H));if(L<G)L=0;else if(Math.abs(L+W-vw)<G)L=vw-W;if(T<G+T0)T=T0;else if(Math.abs(T+H-vh)<G)T=vh-H;ov.style.left=L+'px';ov.style.top=T+'px'});
   ov.addEventListener('pointerup',()=>{if(d){d=null;kbSave()}});
-  ov.addEventListener('click',e=>{const m=e.target.closest('[data-km]');if(m){UI.kbMode=m.dataset.km;saveUI();if(UI.kbCompact&&UI.kbMode==='piano'&&ov.offsetWidth<460)ov.style.width='460px';kbDraw();kbApply(ov);return}if(e.target.closest('[data-kc]')){UI.kbCompact=!UI.kbCompact;saveUI();if(UI.kbCompact&&kbMd()==='piano'){ov._h=ov.offsetHeight;ov.style.height='auto';if(ov.offsetWidth<460)ov.style.width='460px'}kbDraw();kbApply(ov);return}const ko=e.target.closest('[data-ko]');if(ko){kbOct=clamp(kbOct+(+ko.dataset.ko),0,7);kbDraw();return}if(e.target.closest('.kbrows')){UI.kbRows=kbNR()>1?1:2;saveUI();kbDraw();kbApply(ov);return}if(e.target.closest('.kbpow')){kbPower(!!UI.kbOff);return}if(e.target.closest('.kbpin')){UI.kbPin=!UI.kbPin;saveUI();kbGlass();kbDraw();kbApply(ov);return}if(e.target.closest('.kbhide'))kbHide()});
+  ov.addEventListener('click',e=>{const m=e.target.closest('[data-km]');if(m){UI.kbMode=m.dataset.km;saveUI();kbDraw();kbApply(ov);return}if(e.target.closest('[data-kc]')){UI.kbCompact=!UI.kbCompact;saveUI();kbDraw();kbApply(ov);return}const ko=e.target.closest('[data-ko]');if(ko){kbOct=clamp(kbOct+(+ko.dataset.ko),0,7);kbDraw();return}if(e.target.closest('.kbrows')){UI.kbRows=kbNR()>1?1:2;saveUI();kbDraw();kbApply(ov);return}if(e.target.closest('.kbpow')){kbPower(!!UI.kbOff);return}if(e.target.closest('.kbpin')){UI.kbPin=!UI.kbPin;saveUI();kbGlass();kbDraw();kbApply(ov);return}if(e.target.closest('.kbhide'))kbHide()});
   let held=null;ov.addEventListener('pointerdown',e=>{if(UI.kbOff&&e.target.closest('.kbbody'))return;const pd=e.target.closest('[data-pad]');if(pd){e.preventDefault();held='m:p'+pd.dataset.pad;noteOn(clamp(12+(+pd.dataset.pad),0,127),.9,held);kbDraw();return}const k=e.target.closest('[data-o]');if(!k)return;e.preventDefault();held='m:'+k.dataset.o;noteOn(kbOct*12+(+k.dataset.o),.85,held);kbDraw()});
   const rel=()=>{if(held){noteOff(held);held=null;kbDraw()}};ov.addEventListener('pointerup',rel);ov.addEventListener('pointerleave',rel);
   let tm=0;new ResizeObserver(()=>{if(ov.hidden)return;clearTimeout(tm);tm=setTimeout(()=>{kbSave();kbDraw()},120)}).observe(ov)}
@@ -7523,7 +7523,7 @@ function kbHide(){const ov=$('#kbov');UI.kbHidden=true;saveUI();
   const a=ov.animate(genieFrames(ov),{duration:560});a.onfinish=()=>{ov.hidden=true};kbGlow(true)}
 function kbUnhide(){const ov=$('#kbov');UI.kbHidden=false;saveUI();ov.hidden=false;kbDraw();kbGlow(false);ov.animate(genieFrames(ov).reverse().map(k=>({...k,offset:1-k.offset,easing:'cubic-bezier(.2,.4,.5,1)'})),{duration:500})}
 function kbDraw(){const ov=$('#kbov');if(!ov._init)kbInit(ov);const base=kbOct*12,lit=new Set([...LIVE.values()].map(l=>l.p)),mode=UI.kbMode||'piano',cmp=!!UI.kbCompact,H=ov.clientHeight,dbl=mode==='piano'&&!cmp&&kbNR()===2,nr=mode==='piano'&&!cmp?kbNR():1,t=liveTracks()[0];
-  ov.classList.toggle('cmp',cmp&&mode==='piano');ov.classList.toggle('kbmini',cmp&&mode!=='piano');ov.classList.toggle('qw',mode==='qwerty');for(const b of ov.querySelectorAll('[data-km]'))b.classList.toggle('on',b.dataset.km===mode);
+  ov.classList.toggle('kbstrip',cmp&&mode==='piano');ov.classList.toggle('kbmini',cmp&&mode!=='piano');ov.classList.toggle('qw',mode==='qwerty');for(const b of ov.querySelectorAll('[data-km]'))b.classList.toggle('on',b.dataset.km===mode);
   ov.querySelector('.kbinfo').textContent=UI.kbOff?'off: keys play nothing':`${t?t.name:'select an instrument track'} · ${nname(base)}–${nname(base+31)}${CAPS?' · Caps Lock':''}`;kbHead(ov,base);
   const body=ov.querySelector('.kbbody');if(mode==='pads')body.innerHTML=kbPadsHTML(lit);else if(mode==='qwerty')body.innerHTML=kbQwertyHTML(base,lit);else if(nr>2)body.innerHTML=kbRowsHTML(nr,base,lit);
   else if(dbl)body.innerHTML=`<div class="kbk2 up">${kbPianoHTML(12,31,base,lit,kbLab(c=>UPPER.has(c)))}</div><div class="kbk2 lo">${kbPianoHTML(0,16,base,lit,kbLab(c=>!UPPER.has(c)))}</div>`;
@@ -7533,24 +7533,24 @@ function kbDraw(){const ov=$('#kbov');if(!ov._init)kbInit(ov);const base=kbOct*1
    its own) and resizing only scales it; dragging the Piano's top or bottom edge snaps between one and two rows. Power switch at the far
    left (computer keys on/off, the window stays), icons on the modes, the ↑ ↓ octave keys in the head, a clearer compact/full icon, and a
    pin that turns the window into frameless glass with only a drag grip and the pin. Sizes per mode in UI.kbSz, rows in UI.kbRows. ===== */
-const KBF={piano:{min:22,max:60,def:34},qwerty:{min:300,max:1100,def:640},pads:{min:326,max:620,def:330}};
+const KBF={pianoC:{min:18,max:48,def:24},qwertyC:{min:300,max:760,def:340},padsC:{min:256,max:440,def:256},piano:{min:22,max:60,def:34},qwerty:{min:300,max:1100,def:640},pads:{min:326,max:620,def:330}};
 const KBCMP='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v5.2M5.4 4.3 8 6.9l2.6-2.6"/><rect x="1.5" y="9.5" width="13" height="4" rx="1" fill="currentColor" stroke="none"/></svg>',
   KBFULL='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.6" stroke-dasharray="2.2 1.6" opacity=".7"/><path d="M8 11.5V4.5M5.4 7.1 8 4.5l2.6 2.6"/></svg>';
-const kbMd=()=>UI.kbMode||'piano';
-function kbBody(m,u,rows){if(m==='piano'){const kh=u*3.1;return rows===2?[12*u,2*kh+6]:rows>2?[10*u,rows*kh+(rows-1)*6]:[19*u,kh]}if(m==='qwerty')return[u,u/3.3];return[u,u]}
+const kbMd=()=>UI.kbMode||'piano',kbMK=()=>kbMd()+(UI.kbCompact?'C':'');
+function kbBody(m,u,rows){if(m==='pianoC')return[19*u,u*1.25];if(m==='qwertyC')return[u,u/3.3];if(m==='padsC')return[u,u];if(m==='piano'){const kh=u*3.1;return rows===2?[12*u,2*kh+6]:rows>2?[10*u,rows*kh+(rows-1)*6]:[19*u,kh]}if(m==='qwerty')return[u,u/3.3];return[u,u]}
 function kbUnit(m){const f=KBF[m],s=UI.kbSz||{};return clamp(+s[m]||f.def,f.min,f.max)}
 function kbChrome(ov){const b=ov.querySelector('.kbbody');if(!b||!ov.offsetWidth||!b.offsetWidth)return[22,UI.kbPin?36:52];return[ov.offsetWidth-b.offsetWidth,ov.offsetHeight-b.offsetHeight]}
-function kbDims(ov,m,u,rows,ch){const f=UI.kbCompact&&m!=='piano'?{min:KBMINI[m],max:KBMINI[m]}:m==='piano'&&rows>=2?{min:rows>2?34:28,max:KBF.piano.max}:KBF[m],[cx,cy]=ch||kbChrome(ov),z=ZOOM||1,vw=innerWidth/z-12,vh=innerHeight/z-12;u=clamp(u,f.min,f.max);let[bw,bh]=kbBody(m,u,rows);
+function kbDims(ov,m,u,rows,ch){const f=m==='piano'&&rows>=2?{min:rows>2?34:28,max:KBF.piano.max}:KBF[m],[cx,cy]=ch||kbChrome(ov),z=ZOOM||1,vw=innerWidth/z-12,vh=innerHeight/z-12;u=clamp(u,f.min,f.max);let[bw,bh]=kbBody(m,u,rows);
   const k=Math.min(1,(vw-cx)/bw,(vh-cy)/bh);if(k<1){u=Math.max(f.min,u*k);[bw,bh]=kbBody(m,u,rows)}return{u,w:Math.round(bw+cx),h:Math.round(bh+cy)}}
 function kbKeep(ov){const z=ZOOM||1,vw=innerWidth/z,vh=innerHeight/z,l=ov.offsetLeft,t=ov.offsetTop,W=ov.offsetWidth,H=ov.offsetHeight;
   if(l+W>vw)ov.style.left=Math.max(0,vw-W)+'px';if(t+H>vh)ov.style.top=Math.max(0,vh-H)+'px'}
-function kbApply(ov){ov=ov||$('#kbov');if(!ov)return;const m=kbMd();if(UI.kbCompact&&m==='piano')return;const rows=m==='piano'&&!UI.kbCompact?kbNR():1,ch=kbChrome(ov),d=kbDims(ov,m,UI.kbCompact?KBMINI[m]:kbUnit(m),rows,ch);
+function kbApply(ov){ov=ov||$('#kbov');if(!ov)return;const m=kbMK(),rows=m==='piano'?kbNR():1,ch=kbChrome(ov),d=kbDims(ov,m,kbUnit(m),rows,ch);
   ov.style.width=d.w+'px';ov.style.height=d.h+'px';const c2=kbChrome(ov);if(Math.abs(c2[1]-ch[1])>1||Math.abs(c2[0]-ch[0])>1){const d2=kbDims(ov,m,d.u,rows,c2);ov.style.width=d2.w+'px';ov.style.height=d2.h+'px'}kbKeep(ov)}
 /* the shared resize handles ask this for the size: the unit comes from the dragged side, the shape from the mode */
-function kbFit(ov,w,h,k){const m=kbMd();if(UI.kbCompact)return m==='piano'?[Math.max(460,w),ov.offsetHeight]:[ov.offsetWidth,ov.offsetHeight];const ch=kbChrome(ov),[cx,cy]=ch;
+function kbFit(ov,w,h,k){/* task KBR 5: the compact sizes scale too, each with its own shape and size */const m=kbMK(),ch=kbChrome(ov),[cx,cy]=ch;
   let S=ov._rzS;if(!S)S=ov._rzS={w:ov.offsetWidth,h:ov.offsetHeight,rows:m==='piano'?kbNR():1,u:kbUnit(m)};
   let rows=S.rows,u=S.u;const horz=!/[ns]/.test(k),vert=!/[ew]/.test(k),cols=rows===2?12:rows>2?10:19;
-  const uW=x=>m==='piano'?(x-cx)/cols:(x-cx),uH=y=>m==='piano'?(y-cy-(rows-1)*6)/(3.1*rows):m==='qwerty'?(y-cy)*3.3:(y-cy);
+  const uW=x=>m==='piano'?(x-cx)/cols:m==='pianoC'?(x-cx)/19:(x-cx),uH=y=>m==='piano'?(y-cy-(rows-1)*6)/(3.1*rows):m==='pianoC'?(y-cy)/1.25:/^qwerty/.test(m)?(y-cy)*3.3:(y-cy);
   /* task KBR 4: resizing only resizes; only the Piano's bottom edge snaps rows (down: two rows, up: one row less) */
   if(m==='piano'&&k==='s'){const SN=34;if(h>S.h+SN&&S.rows<2)rows=2;else if(h<S.h-SN&&S.rows>1)rows=S.rows-1;else rows=S.rows}
   else if(horz)u=uW(w);else if(vert)u=uH(h);else{const a=uW(w)/S.u,b=uH(h)/S.u;u=S.u*(Math.abs(a-1)>Math.abs(b-1)?a:b)}
@@ -7614,6 +7614,8 @@ function kbRowsMenu(b){const old=document.querySelector('.kbrm');if(old)old.remo
   m.onclick=e=>{const x=e.target.closest('[data-rn]');if(!x)return;UI.kbRows=+x.dataset.rn;saveUI();m.remove();document.removeEventListener('pointerdown',off,true);const ov=$('#kbov');kbDraw();kbApply(ov)}}
 document.addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.closest('#kbov .kbrows');if(!b)return;e.preventDefault();e.stopPropagation();kbRowsMenu(b)},true);
 const KBMINI={qwerty:340,pads:256};
+{const st=document.createElement('style');st.textContent='#kbov.kbstrip .kbinfo{display:none}#kbov.kbstrip .kbk2 i em{font-size:var(--fs1);margin-bottom:1px}#kbov.kbstrip .kbk2 i small{display:none}';document.head.appendChild(st)}
+
 {const st=document.createElement('style');st.textContent=[
  '#kbov .kbrows{all:unset;box-sizing:border-box;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:none;cursor:pointer;padding:0 3px;height:26px}',
  '#kbov .kbrows small{font:var(--fw6) 8.5px/1 var(--ffu);letter-spacing:.06em;text-transform:uppercase;color:#8a8e99}',
@@ -8486,7 +8488,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.841',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.842',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
