@@ -55440,6 +55440,12 @@ setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e
  '.hpd svg .lfTk{stroke:var(--tm-mut,#9f9fab);stroke-width:1;stroke-linecap:round;opacity:.65}.hpd svg .lfTk.c{stroke:var(--tm-ink,#ececf1);opacity:.8}'+
  '.hpd:not(#_a) svg .hpn{stroke-width:1;opacity:.55}'+
  '@media (prefers-reduced-motion:reduce){.hb.pan .pbm{transition:none!important}}';document.head.appendChild(st)})();
+/* live fix (6 Dec): the Pro EQ's analyser stays empty in an app whose 421Thalamus is older than alengine 0.80 (no 'eqSpec' in caps): the
+   tracks play in the engine and the web analysers hear nothing. The graph then says so while the song plays, instead of staying blank. */
+{const _v=vizEQ2;vizEQ2=function(g,w,h,f){const r=_v.apply(this,arguments);try{if(f&&f.p&&f.p.an!=='off'&&typeof NBE==='object'&&NBE.on&&EQSN.caps===false&&(play.on||(LIVE&&LIVE.size))){
+  g.save();g.font='600 10px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';const t1='Spectrum needs the newer app',t2='this 421Thalamus is too old for the live analyser (install the latest build)';
+  g.fillStyle='rgba(8,9,12,.72)';const tw=Math.max(g.measureText(t1).width,(g.font='9px Inter,system-ui,sans-serif',g.measureText(t2).width))+16;rr(g,w/2-tw/2,h-46,tw,32,6);g.fill();
+  g.fillStyle='rgba(236,236,241,.9)';g.font='600 10px Inter,system-ui,sans-serif';g.fillText(t1,w/2,h-36);g.fillStyle='rgba(236,236,241,.6)';g.font='9px Inter,system-ui,sans-serif';g.fillText(t2,w/2,h-23);g.restore()}}catch(e){}return r}}
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it
