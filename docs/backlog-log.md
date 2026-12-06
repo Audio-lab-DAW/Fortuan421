@@ -13957,3 +13957,8 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 - Black Hole (fx_bhole) and Quasar (quasar_check, quasar_ref.py) already compare their references; Proxima Centauri compared only the peak of 20 presets.
 - Wrote tools/native-lab/as_ref_dump.cpp (renders the 20 presets, syntax-checked) and as_ref_more.py (rms, length, centroid, low share, on-the-note, left/right, click); not run here (no build). NB: add the CMake target (new queue line).
 - Summary line: the missing Proxima Centauri reference checks are written; NB must build and run them.
+
+## 2026-12-06: task AGC run (as_ref_dump target, not doable here)
+- The only open line needs a change in native/instruments/CMakeLists.txt, which this lane may not edit, and a build, which the sandbox blocks.
+- For NB (exact change, after the acen_check lines, about line 34): add_executable(as_ref_dump ../../tools/native-lab/as_ref_dump.cpp $<TARGET_OBJECTS:al_instruments>), with the same target_include_directories and target_compile_definitions (LIBC_NAMESPACE=__llvm_libc_al) as acen_check; then run it, run tools/native-lab/as_ref_more.py on its output, put the result in ci_local.
+- Summary line: nothing changed; the as_ref_dump CMake target stays open for NB.

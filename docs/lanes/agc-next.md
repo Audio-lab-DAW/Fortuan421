@@ -9,7 +9,10 @@ Finish: queue line `- [x]` + result, one short backlog-log entry (2-4 lines, "Su
 
 - 6 Dec: engine checks: AS reference only had the peak compared; tools/native-lab/as_ref_dump.cpp + as_ref_more.py (unrun) cover the rest. BH/QS already covered.
 
+- 6 Dec (late): only open queue line is the NB CMake target (native/, off limits): left open with a note; with it the queue is empty, so next start goes to qa-queue.md lines without a note (all have notes now: likely "nothing to do").
+
 ## Next (agc-queue.md)
+(the three review/perf lines below were moved to the API lane)
 - Quasar review (native/instruments/quasar*.h against docs/quasar-dsp.md): 'QS2 needs' lines, same form (a review file + short log entry).
 - Proxima Centauri review (acen*.h against docs/alpha-centauri-dsp.md): 'AS3 needs'.
 - docs/perf/later.md from docs/perf/plan.md and the speed lanes' cheat sheets.
