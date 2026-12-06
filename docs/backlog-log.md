@@ -13676,3 +13676,7 @@ Summary: task PA complete; arrangement while following 19.5 -> about 2 ms a fram
 ## 6 December 2026, 16:50: scheduling chat: PA reopened for its four items (the user, 16:45)
 - The user read PA's 'complete' entry: "let it do these important things and finish them. Just be efficient with the usage." PA keeps its schedule (every 6 hours) and does the four 'for later' items, one per run (culling to dirty rectangles, then PA 1b, the ruler and overview, the forced restyle and the scroll copies); then complete. See CLAUDE.md, wind-down.
 - Summary line: PA does its last four items, one per run, then stops.
+
+## 6 December 2026, 16:58: scheduling chat: notification history and icons to the API lane (the user, 16:54)
+- The user: the update's 'what's new' notice is missing from the notification history once it disappears; every notice should stay there with its action (arrow to Settings, Audio for audio; the 'see what's new' button for updates), and notices should get icons that show where they come from. First line of docs/lanes/api-queue.md.
+- Summary line: notification history keeps everything with its button, plus source icons (API lane).
