@@ -14135,3 +14135,6 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 - Standing work (QA list checked first: all 20 lines in `docs/lanes/qa-queue.md` already carry `(API` or `(GEM` notes, so rotated to user manual): wrote `docs/manual/fractal.md` covering both the Fractal instrument and effect in plain language (direct handle editing and freehand Draw mode, Pattern/Feel/Sound/After controls in sound terms, presets, three recipes, and troubleshooting), verified against `index.html`, `native/engine/core/dev_crk.h`, and `native/instruments/fractal.cpp`.
 - Added Fractal to `docs/manual/index.md` under both Instruments and Effects.
 - Summary line: task GEM wrote the plain-language Fractal manual page (`docs/manual/fractal.md`) and updated `docs/manual/index.md`.
+
+## v0.846 live fix (7 Dec 2026)
+Mixer flip loop (third report): lfMxAuto may change compact/full only through lfMxMayFlip(): during an edge drag (MXR.rz or OVH27.on), within 1.2 s of opening, or when the viewport size changes. A switch then cannot start another. Measured at 1500x1100: Untitled 3 drags across the switch point and Fractal v1.1 2 drags, 4-8 s idle after each, 0 flips while idle.

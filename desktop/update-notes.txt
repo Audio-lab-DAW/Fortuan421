@@ -1,3 +1,4 @@
+v0.846 live fix: the Mixer only switches between compact and full while you drag its edge (or just after opening, or when the screen size changes), so it can no longer flip back and forth by itself.
 v0.831 live fix: the Mixer no longer flips between compact and full or jumps sideways by itself; a mixer past the screen edge is brought back once.
 v0.828 live fix: the Mixer no longer walks sideways after a resize (on a small project), stays inside the screen when moved or resized, and cannot be made wider than its channels.
 v0.827 live fix: the Mixer's compact and full layouts follow the window edge while resizing, with no ghost picture, no threshold marker and no snapping.
