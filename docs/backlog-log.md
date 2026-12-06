@@ -13737,3 +13737,6 @@ Summary line: notification history keeps all notices with actions plus source ic
 - Settings, glass level to the lowest (Animations off); play Fractals with the mixer and devices open; record a performance report: meters, playhead, clock and the Play button look and move as before; compare fps with the report before.
 - Put the glass level back: nothing changes there.
 - Summary line: task PX 2k v0.806: with Animations off the meters, arrangement, clock, Play button and time flag stop starting a CSS transition every frame: main thread -11 % a frame (cloud 4k), same look.
+
+## 6 December 2026: task NB tag check (17:45 Brussels)
+- Summary line: task NB tag check: native-app-106 is out (the start-up output build: alengine 1.03, v0.803, carries BH2 1.01/1.02 and AS3 R3 1.00); no newer 'NB needs' or 'NB: please request a build'; nothing to retry (N1 part 4, W5 ASIO and CLAP wait for the user).
