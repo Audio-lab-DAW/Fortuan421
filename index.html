@@ -5595,7 +5595,8 @@ function awTouch(t,k,val){if(!t.aw||!play.on)return;if(!t._awBase)t._awBase={vol
   const from=L&&L.b<=rel?L.b:rel;for(let i=pts.length-1;i>=0;i--)if(pts[i].b>from&&pts[i].b<=rel+.001)pts.splice(i,1);
   if(L&&rel-L.b<.05&&L.q&&pts.includes(L.q)){L.q.v=v;L.q.b=rel}else{const q={b:rel,v};pts.push(q);AWL.set(c.id+k,{b:rel,q})}pts.sort((a,z)=>a.b-z.b);if(AWL.get(c.id+k))AWL.get(c.id+k).b=rel;
   t.lanes=t.lanes||[];if(!t.lanes.includes(k)){t.lanes.push(k);renderHeaders()}if(!t._awUndo){pushUndo();t._awUndo=1}dirty=true}
-function awStop(){AWL.clear();for(const t of S.tracks){if(t._awBase){t.vol=t._awBase.vol;t.pan=t._awBase.pan;delete t._awBase}delete t._awUndo}paintAll(document);changed(false)}
+/* task QA 25: changed() only when this playback wrote automation (it used to mark the project modified at every Stop) */
+function awStop(){const w=AWL.size>0||S.tracks.some(t=>t._awBase||t._awUndo);AWL.clear();for(const t of S.tracks){if(t._awBase){t.vol=t._awBase.vol;t.pan=t._awBase.pan;delete t._awBase}delete t._awUndo}paintAll(document);if(w)changed(false)}
 {const idle=window.requestIdleCallback||(f=>setTimeout(f,1));setTimeout(()=>{let k=0;const ids=['@choir','@glass'];const go=()=>{if(k<ids.length){try{sampleBuf(ids[k++])}catch(e){}idle(go)}};idle(go)},3500)}
 function warmSounds(){/* build generated samples and reverb spaces before they are needed, so the first time a section plays never stalls the scheduler */try{for(const t of S.tracks){const I=t.inst;if(!I)continue;if(I.preset==='sampler'&&I.buf){const B=sampleBuf(I.buf);if(B&&I.rev)sampRev(B)}}if(ctx)irFor(ctx,3)}catch(e){}}
 setTimeout(()=>{try{(window.requestIdleCallback||setTimeout)(()=>warmSounds())}catch(e){}},3000);
@@ -8273,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.773',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.774',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -37460,7 +37461,8 @@ function uvXTop(L){const BIG=1e6,out=[],P=loopShow();
   L.clips=L.clips.concat(out);return out.length}
 {const _sig=gleSig;gleSig=function(){let h=_sig.apply(this,arguments);if(!UVX.on)return h;const P=loopShow(),D=MAP.d;if(D&&!D._uvx)D._uvx=++UVXM.id;
   return gleStr(h,'uvt'+(P?P.a+','+P.b+','+(P.on?1:0):'-')+'|'+(UI.mapView||'loud')+'|'+mshOf()+'|'+Math.round(masterGain()*1000)+'|'+(D?D._uvx+':'+D.N:'-'))}}
-{const _q=uvXQuick;uvXQuick=function(){let h=_q.apply(this,arguments);const D=MAP.d;if(D&&D.st&&!play.on){let m=0;for(let i=0;i<D.N;i+=4)if(D.st[i]===2)m++;h=gleStr(h,'m'+m)}return h}}
+/* task QA 25 (lane A, for lane O): the measured count is kept while playing, so Play and Stop alone do not change the hash */
+{const _q=uvXQuick;uvXQuick=function(){let h=_q.apply(this,arguments);const D=MAP.d;if(D&&D.st){if(!play.on||UVXM.md!==D){let m=0;for(let i=0;i<D.N;i+=4)if(D.st[i]===2)m++;UVXM.m=m;UVXM.md=D}h=gleStr(h,'m'+UVXM.m)}return h}}
 {const _b=gleBuild;gleBuild=function(){const L=_b.apply(this,arguments);if(UVX.on&&L&&L.clips)try{uvXTop(L)}catch(e){console.error('AudioLab glass content (top)',e)}return L}}
 /* the ruler strip: where it is on the page (with GLF's slow read), its copy after the frame */
 function uvRRect(){UVR.R=null;if(!UVR.on||!arr||!arr.isConnected||!arr.width||!arr.height||AY-TY<4)return;const r=arr.getBoundingClientRect();if(r.width<8||r.height<8)return;
@@ -37468,8 +37470,8 @@ function uvRRect(){UVR.R=null;if(!UVR.on||!arr||!arr.isConnected||!arr.width||!a
   UVR.src=[x0*DPX,TY*DPX,ww*DPX,(AY-TY)*DPX];UVR.R=glfR({left:r.left+x0*kx,top:r.top+TY*ky,width:ww*kx,height:(AY-TY)*ky})}
 function uvRSig(){const P=loopShow();return [V.x.toFixed(3),V.ppb.toFixed(3),UVR.R.join(','),TY,AY,P?P.a+','+P.b+','+P.on:'-',UVX.ver,TH.ruler,LPV?1:0,ad&&ad.k||''].join('|')}
 function uvRPaint(){UVR.want=false;const R=UVR.R,S0=UVR.src;if(!R||!S0)return;const t0=performance.now(),w=Math.max(2,Math.ceil(R[2]*UVR.s)),h=Math.max(2,Math.ceil(R[3]*UVR.s));
-  let cv=UVR.cv;if(!cv){cv=UVR.cv=document.createElement('canvas');UVR.g=cv.getContext('2d')}if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
-  const g=UVR.g;g.clearRect(0,0,w,h);try{g.drawImage(arr,S0[0],S0[1],S0[2],S0[3],0,0,w,h)}catch(e){}UVR.ver++;UVR.t=t0;UVR.n.paint++;UVR.n.ms=+(UVR.n.ms+performance.now()-t0).toFixed(2)}
+  let cv=UVR.cv;if(!cv){cv=UVR.cv=document.createElement('canvas');UVR.g=cv.getContext('2d',{willReadFrequently:true});UVR.hs=null}if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const g=UVR.g;g.clearRect(0,0,w,h);try{g.drawImage(arr,S0[0],S0[1],S0[2],S0[3],0,0,w,h)}catch(e){}/* task QA 25: a new version only when the copy changed */{let hs=w*31+h;try{const d=new Uint32Array(g.getImageData(0,0,w,h).data.buffer);for(let i=0;i<d.length;i++)hs=(Math.imul(hs,0x01000193)^d[i])|0}catch(e){hs=NaN}if(hs!==UVR.hs||hs!==hs){UVR.hs=hs;UVR.ver++}}UVR.t=t0;UVR.n.paint++;UVR.n.ms=+(UVR.n.ms+performance.now()-t0).toFixed(2)}
 {const _s=uvPSlow;uvPSlow=function(n){_s.apply(this,arguments);try{uvRRect()}catch(e){UVR.R=null}}}
 {const _f=uvPFlats;uvPFlats=function(L,items,seen){_f.apply(this,arguments);
   const R=UVR.R,now=performance.now();if(R&&UVR.on){const W=items.filter(it=>it.lv===L.i&&!it.opaque);if(W.some(it=>glfOvl(it.R,R))){UVR.hit=true;UVR.covT=now;const sg=uvRSig();

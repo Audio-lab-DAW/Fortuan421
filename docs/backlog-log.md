@@ -13035,3 +13035,12 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 2. Resize the mixer taller and shorter while playing: the veils follow the new height at once.
 3. The master's Stereo box and its LOW read-out update as before; stop: the mixer comes to rest.
 - Summary line: task PM 3d v0.773: the meters' RMS veils stop forcing a page re-measure mid-frame (4k: 0.2 fewer layouts and 0.8 fewer restyles a frame).
+
+## 6 December 2026, 08:45 Brussels: task QA 25 (lane A), v0.774
+- Gate repairs: no new 'task RG' entry after 'gate fix 6', nothing to repair.
+- glass_gs2.py: 45/48 -> 48/48. Two app faults (tools/edits/taskQA_25.py, marked 'task QA 25'):
+  - awStop (automation write, core code; lane C) ran changed(false) at every Stop even when nothing was written: every Play/Stop marked the open project as modified (checked: dirty true, chg 1 after a plain play and stop; now false, 0), saved it, re-ran the map analysis and rebuilt the glass scene. Now only when the playback wrote automation.
+  - Lane O (UV H28 part 2 blocks, please take them over): uvXQuick counted the measured map columns only while stopped, so its hash changed at every Play and every Stop (one glass scene rebuild each); the count is now kept while playing. The ruler copy UVR repainted once a second while stopped and each repaint was a new flat for the glass (an upload and a flat pyramid a second under any window over the ruler); the repaint stays, its version only moves when the pixels changed.
+  - Test updated (behaviour that changed on purpose): UV H23/H28 page copies (p:fi, p:hd, p:rul) count in the upload limit at a quarter of the copy (displays still at 1/16, never a full display); waits for the map analysis (states 1 and 3) and lets uvXSig see the finished map; waits for the header meters to settle after the playback and moves the mouse once before the drag (the live fix lfCtlFade sets --lfp on the first pointer move).
+- Counts: 1 test fixed (48/48 twice), 0 still failing in this item; lint clean, smoke none clean, top-level duplicates only bpmAt and hsh.
+- Summary line: task QA 25 v0.774: Play/Stop no longer mark the project modified (awStop), glass refreshes less after Stop (lane O blocks); glass_gs2 48/48.

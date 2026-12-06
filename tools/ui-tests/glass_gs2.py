@@ -82,7 +82,11 @@ with sync_playwright() as p:
     flat_src = [x for l in src for x in l]
     ok(flat_src and all('glfCv' not in x[1] and x[0] != 'glassCv' for x in flat_src), 'glass never samples glass: no flat source is an engine canvas', flat_src[:4])
     up = json.loads(R("JSON.stringify(GLF.L[0].g.stats)"))
-    ok(up['uploadPixels'] <= max(x[2] for x in flat_src) // 16 + 64, 'displays go up as small copies (largest copy %d px, display %d px)' % (up['uploadPixels'], max(x[2] for x in flat_src)), up['uploadPixels'])
+    # QA 25: since UV H23/H28 (lane O) the layer also gets half-size copies of page parts (p:hd headers, p:rul ruler), uploaded at a quarter of
+    # the copy; the largest upload may be one of those. Displays must still go up at 1/16: the limit is the larger of the two, never a full display.
+    pc = json.loads(R("JSON.stringify([...UVP.T.filter(T=>T.cv).map(T=>Math.ceil(T.cv.width/2)*Math.ceil(T.cv.height/2)),UVR.cv?Math.ceil(UVR.cv.width/2)*Math.ceil(UVR.cv.height/2):0])"))
+    lim = max(max(x[2] for x in flat_src) // 16, max(pc + [0])) + 64
+    ok(up['uploadPixels'] <= lim, 'displays go up as small copies (largest copy %d px, display %d px, page copies at a quarter %s)' % (up['uploadPixels'], max(x[2] for x in flat_src), pc), up['uploadPixels'])
     r = pg.evaluate("()=>GT.bf()")
     ok(r['n'] == 0, 'mixer open: no backdrop-filter anywhere (the tab .fwh and the pan handles .ck included)', r)
     r = pg.evaluate("()=>{const c=getComputedStyle(document.querySelector('#mixWin .mxp .cs .ck')||document.body),t=getComputedStyle(document.querySelector('#mixWin>.fwh'));return [c.backdropFilter,t.backdropFilter]}")
@@ -107,6 +111,10 @@ with sync_playwright() as p:
     pg.screenshot(path=OUT + '/gs2-mixer-glass.png')
 
     # ---- uploads 0 while scrolling and playing; the list is not sent again ----
+    # QA 25: the Master lane behind the glass (UV H28) follows the map analysis as it fills, a new list each time: wait until it is done (states 1 and 3: first pass and re-measure), as taskGS4
+    pg.wait_for_function("()=>AudioLab.run('(()=>{const D=MAP.d;if(!D||!D.st)return true;for(let i=0;i<D.N;i++)if(D.st[i]===1||D.st[i]===3)return false;return true})()')", timeout=90000, polling=500); pg.wait_for_timeout(1500)
+    # the glass content's slow check (uvXSig, once a second, only when the scene is asked for) last ran while the map was filling: let it see the finished map
+    R("(()=>{UVX.pt=0;uvXSig();dirty=true})()"); pg.wait_for_timeout(500)
     s0 = pg.evaluate("()=>GT.stats()")[0]; g0 = json.loads(R("JSON.stringify(GLE.g.stats)"))
     for i in range(30):
         R("(()=>{V.x+=0.5;dirty=true})()"); pg.wait_for_timeout(30)
@@ -118,7 +126,14 @@ with sync_playwright() as p:
     # ---- dragging the mixer: one quad redraw per move, no scene, no backdrop, no pyramid ----
     # over the arrangement, away from the device displays (they are refreshed under glass on their own)
     R("(()=>{const w=document.getElementById('mixWin');w.style.left='40px';w.style.top='50px'})()"); pg.wait_for_timeout(600)
+    # QA 25: the mixer now covers the header column, whose copy (UV H23 p:hd) is painted again when the headers change; after the playback
+    # above the header meters and peak holds still fall for a few seconds: wait until the headers are quiet for 1.5 s (at most 12 s)
+    pg.evaluate("""()=>new Promise(r=>{let t=performance.now();const t0=t,mo=new MutationObserver(()=>{t=performance.now()});mo.observe(document.getElementById('hdrcol'),{subtree:true,childList:true,attributes:true,characterData:true});
+       const k=setInterval(()=>{const n=performance.now();if(n-t>1500||n-t0>12000){clearInterval(k);mo.disconnect();r()}},100)})"""); pg.wait_for_timeout(300)
     h = pg.evaluate("()=>{const t=document.querySelector('#mixWin>.fwh'),r=t.getBoundingClientRect();for(let x=r.left+3;x<r.right;x+=4){const e=document.elementFromPoint(x,r.top+r.height/2);if(e&&t.contains(e)&&!e.closest('button,select,input,.seg'))return [x,r.top+r.height/2]}return [r.left+5,r.top+r.height/2]}")
+    # QA 25: the page's first pointer move sets the live fix lfCtlFade's --lfp on the header button #bHcz (unset -> 0.00, the same look), a change
+    # in the header copy: the mouse goes to the handle first, as a real pointer has long been on the page
+    pg.mouse.move(h[0], h[1]); pg.wait_for_timeout(500)
     r0 = pg.evaluate("()=>document.getElementById('mixWin').getBoundingClientRect().left")
     s0 = pg.evaluate("()=>GT.stats()")[0]; n0 = json.loads(R("JSON.stringify(GLF.n)"))
     pg.mouse.move(h[0], h[1]); pg.mouse.down()
