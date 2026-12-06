@@ -17,11 +17,16 @@
 // level; Turbulence moves each band's gain and lag slowly at random. All of it is weighted by the band's fall weight, which is
 // exactly 0 while the band is kept. The heads' sum goes through pass 2 as before. Listen Swallowed plays each raw band x (1 - G).
 //
+// E3c: Freeze (dsp 2.3: a looped grain per band, Hang under the band's peak, sinking over Linger) and White hole (2.4: the sound
+// runs late by a look-ahead of up to 500 ms, reported as latency; each hit swells along the mirrored fall and stops dead).
+// E4: Space, the reverb (dsp 4, dev_blackhole_space.h), placed Before, After or on Hawking (4.8), crossed at equal power.
+//
 // Real-time rules: no allocation, locks or system calls in process() (all state is fixed arrays sized for 24 bands; settings are
 // read only when a new message arrived, pv); every knob moves through a smoother; tiny values are flushed in every recursive state.
 #pragma once
 #include "device.h"
 #include "../../dsp/al_dsp.h"
+#include "dev_blackhole_space.h"
 #include <array>
 #include <vector>
 #include <cstring>
@@ -202,6 +207,8 @@ struct BlackHole : Processor {
     long long qT[kMaxK][kQ]; bool qO[kMaxK][kQ]; int qH[kMaxK] = {}, qN[kMaxK] = {};
     long long lastDet[kMaxK]; double gridNext = -1, holdCur = 0, Tcur = 1, closeS[kMaxK] = {};
     double Ik[kMaxK][kShapeN];
+    // ---- E4: Space, the reverb (dsp 4); Place Before, After or Hawking (4.8) ----
+    BhSpace spc; Smoother sSp; bool spRun = false;
 
     explicit BlackHole(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
         buildShape();
@@ -230,6 +237,7 @@ struct BlackHole : Processor {
         win8 = 0.008 * sr; win32 = 0.032 * sr; c10 = 1 / (0.010 * sr); cHu = cof(0.005); cHd = cof(0.050);
         { long m = 1; while (m < (long)(0.62 * sr) + 64) m <<= 1; rgMask = m - 1; rgL.assign((size_t)m, 0.f); rgR.assign((size_t)m, 0.f); }
         { long m = 1; while (m < (long)(2.05 * sr) + 64) m <<= 1; hwMask = obMask = m - 1; hwL.assign((size_t)m, 0.f); hwR.assign((size_t)m, 0.f); obL.assign((size_t)m, 0.f); obR.assign((size_t)m, 0.f); }
+        spc.prepare(sr); sSp.setTime(20, sr);
         build(24);
         resetBands();
     }
@@ -245,7 +253,7 @@ struct BlackHole : Processor {
     double cof(double t) const { return 1 - std::exp(-1 / (t * sr)); }   // dsp 1.4: c(t) = 1 - exp(-1 / (t fs))
     long steps(double secs) const { return std::max(1L, (long)std::lround(secs * sr)); }
     // a key reads on while this track is silent; long tails (Freeze's ghosts, Orbit) keep it running past the engine's 3 s of silence
-    bool runsOnSilence() const override { return (keyL != nullptr && s.trig == 2) || nGhost > 0 || oLive > 1e-9; }
+    bool runsOnSilence() const override { return (keyL != nullptr && s.trig == 2) || nGhost > 0 || oLive > 1e-9 || (spRun && spc.quiet < (long)(0.5 * sr)); }
     void nextTurb(int k) { tLast[k] = tNew[k]; tSeed[k] = tSeed[k] * 1664525u + 1013904223u; tNew[k] = tSeed[k] / 4294967296.0; }
 
     // ---- the shape table (dsp 1.5) ----
@@ -397,6 +405,11 @@ struct BlackHole : Processor {
         hangG = s.hang <= -90 ? 0.0 : dbToGain(s.hang); fzOn = hangG > 0 && !s.white;
         laWant = laFromP();
         if (s.white) buildIk();
+        // E4: Space
+        sSp.set(s.sp / 100); if (snap) sSp.snap(sSp.target);
+        if (snap) { spc.curve = s.curve; spc.expn = s.expn; spc.pdelS = s.pdfree ? s.pdel / 1000 : s.pdbeats * 60 / bpm(); spc.lo = s.lo; spc.hi = s.hi; spc.res = s.res;
+            spc.drift = s.drift; spc.drate = s.drate; spc.loop = s.loop; spc.hold = s.shold; spc.mute = s.smute; spc.design(true); }
+        else spc.set(s.curve, s.expn, s.pdfree ? s.pdel / 1000 : s.pdbeats * 60 / bpm(), s.lo, s.hi, s.res, s.drift, s.drate, s.loop, s.shold, s.smute);
     }
     // dsp 2.4: I_k(u) = integral from 0 to u of (1 - rho_k(shape(u'))) du', 257 points a band (u' = 0 at the onset, 1 a fall away)
     void buildIk() {
@@ -844,6 +857,16 @@ struct BlackHole : Processor {
         frzLvl += (0.5 * (gh[0] * gh[0] + gh[1] * gh[1]) - frzLvl) * 0.0004;
     }
 
+    // E4: the Space knob crosses dry and wet at equal power (dsp 4.2); x is replaced by the mix. Space 0 (and its tail gone): not run
+    void spaceMix(double* x, double a) {
+        if (!spRun) return;
+        const bool up = sSp.target > 0;
+        double in[2] = {up || a > 0 ? x[0] : 0.0, up || a > 0 ? x[1] : 0.0}, w[2];
+        spc.tick(in, w, up);
+        const double th = a * 1.5707963267948966, cg = bhSin(1.5707963267948966 - th), sg = bhSin(th);
+        x[0] = cg * x[0] + sg * w[0]; x[1] = cg * x[1] + sg * w[1];
+    }
+
     void process(const float* IL, const float* IR, float* oL, float* oR, int n) override {
         NodeFloatState fz;   // flush-to-zero and denormals-are-zero for this call (restored on return): no denormal stalls
         const bool first = lastPv < 0;
@@ -864,7 +887,13 @@ struct BlackHole : Processor {
         const double beatPerFrame = bpm() / 60 / sr, gstep = std::max(1e-6, s.gbeats);
         const long peakN = std::max(minPeak, steps(0.005));
         for (int i = 0; i < n; i++) {
-            const double xl = IL[i], xr = IR[i];
+            const double xl0 = IL[i], xr0 = IR[i];
+            // ---- E4: Space runs while it is up or its tail still sounds (half a second of silence ends it) ----
+            const double spA = sSp.tick();
+            spRun = sSp.target > 0 || spA > 0 || (spRun && spc.quiet < (long)(0.5 * sr));
+            double xb[2] = {xl0, xr0};
+            if (s.place == 0) spaceMix(xb, spA);   // Before: the whole device works on the mix (the detector hears the space too)
+            const double xl = xb[0], xr = xb[1];
             // ---- Grain changed: the bank is rebuilt at the bottom of a 5 ms dip ----
             double dip = 1;
             if (fadeLeft > 0) {
@@ -984,14 +1013,19 @@ struct BlackHole : Processor {
             if (fzOn || nGhost > 0) freeze(ex);   // the ghosts belong to the falling part (with Orbit)
             // White: the dry sound for Mix runs as late as the wet
             double dr[2] = {xl, xr};
-            dlyW++; dlyL[dlyW & dlyMask] = (float)xl; dlyR[dlyW & dlyMask] = (float)xr;
+            dr[0] = xl0; dr[1] = xr0;   // the dry sound for Mix is the input as it came (before Space)
+            dlyW++; dlyL[dlyW & dlyMask] = (float)xl0; dlyR[dlyW & dlyMask] = (float)xr0;
             if (laCur > 0) { dr[0] = dlyL[(dlyW - laCur) & dlyMask]; dr[1] = dlyR[(dlyW - laCur) & dlyMask]; }
+            // ---- E4: Place After (main = core + ring + ghost + orbit gets the space, Hawking is added dry) or Hawking (only it) ----
+            if (s.place == 2) spaceMix(hk2, spA);
             float* aoL = s.hout ? auxOutL() : nullptr; float* aoR = s.hout ? auxOutR() : nullptr;
             if (aoL) { aoL[i] += (float)hk2[0]; if (aoR) aoR[i] += (float)hk2[1]; }
             // ---- Listen, Mix, Level ----
             const double kept = sKept.tick(), swal = sSwal.tick(), all = sAll.tick(), mix = sMix.tick(), lev = sLevel.tick();
+            double mn[2] = {kept * y[0] + all * ex[0] + swal * swv[0], kept * y[1] + all * ex[1] + swal * swv[1]};
+            if (s.place == 1) spaceMix(mn, spA);
             for (int ch = 0; ch < 2; ch++) {
-                const double wet = kept * y[ch] + all * (ex[ch] + (s.hout ? 0.0 : hk2[ch])) + swal * swv[ch];
+                const double wet = mn[ch] + all * (s.hout ? 0.0 : hk2[ch]);
                 double o = (dr[ch] + (wet - dr[ch]) * mix) * lev * dip;
                 if (!std::isfinite(o)) { o = 0; emergency(); }
                 (ch ? oR : oL)[i] = (float)o;
@@ -1005,6 +1039,7 @@ struct BlackHole : Processor {
         for (auto* v : {&rgL, &rgR, &hwL, &hwR, &obL, &obR, &dlyL, &dlyR}) std::fill(v->begin(), v->end(), 0.0f);
         for (auto& b : glowF) b.reset();
         for (auto& b : hhp) b.reset();
+        spc.reset();
         hEnv = 0; oLive = 0; oMerged = false; oGold = 0; oGnew = 1; oMg = oMgT = 1; hTauC = -1;
         snapCtl = true;
     }

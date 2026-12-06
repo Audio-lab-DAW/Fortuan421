@@ -1,0 +1,231 @@
+// Black Hole ('bhole'), task BH2 step E4: Space, the reverb part (contract section 3; the exact form is docs/black-hole-dsp.md
+// section 4, BH1 run 4, reference tools/bh-lab/bhspace.py with the constants C4). Stereo in, the wet signal out, no latency.
+//
+//   in -> Mute gate -> + Loop return -> 20 Hz high pass -> Light delay -> [Curve < 0: 48 rising taps] -> 4 diffusers a channel
+//      -> Hold gate -> 16 lines (drifting all-pass read, one all-pass, low and high shelf, two resonance bells, gain), Hadamard mix
+//      -> two output sums x kout -> (the Loop return is taken here, through a limiter at -6 dB) -> colour shelves -> limiter 0 dB
+//
+// Not prototyped by BH1 and built with care here: the line lengths glide through a 150 ms smoother when Expanse moves (the
+// filters follow every 32 samples while they glide); the Light delay crossfades to a new tap over 30 ms; crossing Curve's sign
+// crossfades the tap bank in or out over 10 ms (the output gain and the diffusers' coefficient move through 10 ms smoothers).
+// Real-time: every buffer is sized in prepare() for the longest setting; nothing allocates in tick().
+#pragma once
+#include <cmath>
+#include <vector>
+#include <algorithm>
+
+namespace al {
+namespace bh2 {
+
+constexpr double kPiS = 3.14159265358979323846;
+
+struct BhSpace {
+    static constexpr int N = 16;
+    double sr = 48000;
+    // the knobs (contract units)
+    double curve = 50, expn = 60, pdelS = 0, lo = 0, hi = 0, res = 0, drift = 20, drate = 0.5, loop = 0; bool hold = false, mute = false;
+    // the 16 lines
+    std::vector<float> buf[N]; long nbMask = 0, wp = 0;
+    std::vector<double> apb[N]; long apCap = 0; long apl[N] = {}, api[N] = {};
+    double Lc[N] = {}, Lt[N] = {}, apz[N] = {}, ph[N] = {}, rate[N] = {}, depth[N] = {}, dOff[N] = {}, dInc[N] = {};
+    double g[N] = {}, FL[N][3], FH[N][3], B1[N][5], B2[N][5], zl[N] = {}, zh[N] = {}, z1[N][2] = {}, z2[N][2] = {};
+    double rr[N] = {}, f[N] = {}, s[N] = {}, hin[2][N], hout[2][N];
+    double cL = 0; int dCnt = 0, fCnt = 0; bool gliding = false;
+    // the input side
+    std::vector<double> pre[2]; long preMask = 0, pw = 0; double preOld = 0, preNew = 0, preX = 1, preStep = 0;
+    std::vector<double> tap[2]; long tapMask = 0, tw = 0; int tt[48] = {}; double tg[48] = {}; double invMix = 0, invT = 0;
+    std::vector<double> dbuf[2][4]; long dif[2][4] = {}, di[2][4] = {}; double dg = 0.45, dgT = 0.45, kout = 0.39, koutT = 0.39, c10 = 0;
+    double dcx[2] = {0, 0}, dcy[2] = {0, 0}, cDc = 0, fb[2] = {0, 0}, env = 0, env2 = 0, cRel = 0, lnorm = 1, lnormT = 1;
+    double hg = 0, mg = 1, nHold = 1, nMute = 1;
+    double cs[2][3] = {}, czl[2] = {0, 0}, czh[2] = {0, 0}, csh[2][3] = {};   // the colour shelves
+    double cGl = 0;   // 150 ms glide
+    bool inv = false; double T = 5.6, size = 1.05;
+    long quiet = 0;
+
+    static double clampd2(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
+    static int hb(int r, int i) { int b = r & i, c = 0; while (b) { c ^= b & 1; b >>= 1; } return c ? -1 : 1; }   // Sylvester Hadamard entry
+
+    void prepare(double rate_) {
+        sr = rate_;
+        // lines: the longest is 98.9 ms x 8 plus 4 ms of drift
+        long n = 1; while (n < (long)(0.0989 * 8 * sr + 0.005 * sr) + 16) n <<= 1; nbMask = n - 1;
+        for (auto& b : buf) b.assign((size_t)n, 0.f);
+        apCap = (long)(0.31 * 0.0989 * 8 * sr) + 4; for (auto& b : apb) b.assign((size_t)apCap, 0.0);
+        long m = 1; while (m < (long)(2.0 * sr) + 4) m <<= 1; preMask = m - 1; for (auto& b : pre) b.assign((size_t)m, 0.0);
+        m = 1; while (m < (long)(3.05 * sr) + 4) m <<= 1; tapMask = m - 1; for (auto& b : tap) b.assign((size_t)m, 0.0);
+        const long dmax = (long)(0.0137 * 2 * sr) + 4; for (auto& c : dbuf) for (auto& b : c) b.assign((size_t)dmax, 0.0);
+        for (int i = 0; i < N; i++) { hin[0][i] = hb(5, i) / 4.0; hin[1][i] = hb(10, i) / 4.0; hout[0][i] = hb(3, i); hout[1][i] = hb(12, i); }
+        cDc = 1 - 2 * kPiS * 20 / sr; cRel = std::exp(-1 / (0.2 * sr)); c10 = 1 - std::exp(-1 / (0.010 * sr)); cGl = 1 - std::exp(-1 / (0.150 * sr));
+        nHold = std::max(1.0, 0.050 * sr); nMute = std::max(1.0, 0.010 * sr); preStep = 1 / std::max(1.0, 0.030 * sr);
+        design(true);
+        reset();
+    }
+    void reset() {
+        for (auto& b : buf) std::fill(b.begin(), b.end(), 0.f);
+        for (auto& b : apb) std::fill(b.begin(), b.end(), 0.0);
+        for (auto& b : pre) std::fill(b.begin(), b.end(), 0.0);
+        for (auto& b : tap) std::fill(b.begin(), b.end(), 0.0);
+        for (auto& c : dbuf) for (auto& b : c) std::fill(b.begin(), b.end(), 0.0);
+        for (int i = 0; i < N; i++) { apz[i] = zl[i] = zh[i] = 0; z1[i][0] = z1[i][1] = z2[i][0] = z2[i][1] = 0; api[i] = 0; ph[i] = 2 * kPiS * frac(i * 0.7548776662); dOff[i] = depth[i] * std::sin(ph[i]); dInc[i] = 0; }
+        for (int c = 0; c < 2; c++) { for (int k = 0; k < 4; k++) di[c][k] = 0; dcx[c] = dcy[c] = fb[c] = czl[c] = czh[c] = 0; }
+        env = env2 = 0; dCnt = 0; quiet = 0;
+    }
+    static double frac(double x) { return x - std::floor(x); }
+    double sizeOf() const { return 0.05 * std::pow(160.0, expn / 100); }
+    double swellLen() const { return -curve / 100 * 2.0 * clampd2(std::sqrt(sizeOf()), 0.5, 1.5); }
+    static double bandTime(double T, double db) { return db <= 0 ? T * std::exp2(db / 6) : T * (1 + 0.5 / 12 * db); }
+    static void shelfLo(double V, double fc, double sr, double* o) { const double K = std::tan(kPiS * fc / sr), s = std::sqrt(V), a0 = 1 + K / s; o[0] = (1 + K * s) / a0; o[1] = (K * s - 1) / a0; o[2] = (K / s - 1) / a0; }
+    static void shelfHi(double V, double fc, double sr, double* o) { const double K = std::tan(kPiS * fc / sr), s = std::sqrt(V), a0 = 1 / s + K; o[0] = (s + K) / a0; o[1] = (K - s) / a0; o[2] = (K - 1 / s) / a0; }
+    static void bell(double V, double f0, double Q, double sr, double* o) {
+        const double A = std::sqrt(V), w = 2 * kPiS * f0 / sr, al = std::sin(w) / (2 * Q), a0 = 1 + al / A;
+        o[0] = (1 + al * A) / a0; o[1] = -2 * std::cos(w) / a0; o[2] = (1 - al * A) / a0; o[3] = -2 * std::cos(w) / a0; o[4] = (1 - al / A) / a0;
+    }
+    // the knobs moved: targets of everything (dsp 4.2 to 4.6). snap: jump there (the first block)
+    void design(bool snap) {
+        size = sizeOf(); const bool nInv = curve < 0;
+        T = nInv ? clampd2(0.2 * swellLen(), 0.25, 0.6) : 0.5 * std::pow(120.0, curve / 100) * std::sqrt(size);
+        const double lsize = nInv ? std::min(size, 1.0) : size;
+        static const double ms[N] = {20.3, 22.9, 25.1, 28.3, 31.9, 35.3, 39.7, 43.1, 48.7, 53.9, 59.3, 66.1, 72.7, 80.9, 89.3, 98.9};
+        for (int i = 0; i < N; i++) {
+            Lt[i] = ms[i] * 1e-3 * lsize * sr; if (snap) Lc[i] = Lt[i];
+            const double h = frac(i * 0.6180339887);
+            rate[i] = drate * (0.7 + 0.6 * h);
+            depth[i] = std::min((drift / 100) * std::min(0.007 / (2 * kPiS * rate[i]), 0.004) * sr, 0.25 * Lt[i]);
+        }
+        const double ds = clampd2(std::sqrt(size), 0.5, 2.0);
+        static const double dm[2][4] = {{3.1, 5.3, 8.9, 13.7}, {3.7, 5.9, 9.7, 12.1}};
+        for (int c = 0; c < 2; c++) for (int k = 0; k < 4; k++) { dif[c][k] = std::max(1L, std::lround(dm[c][k] * 1e-3 * ds * sr)); if (di[c][k] >= dif[c][k]) di[c][k] = 0; }
+        const double cv = curve / 100;
+        dgT = nInv ? 0.70 : 0.45 + 0.25 * cv;
+        if (nInv) {
+            const double W = swellLen() * sr; double e2 = 0;
+            for (int j = 1; j <= 48; j++) {
+                const long t = std::lround(W * (j - 0.5 + 0.7 * (frac(j * 0.6180339887) - 0.5)) / 48);
+                tt[j - 1] = (int)clampd2((double)t, 0, (double)tapMask - 2); const double gg = std::pow(tt[j - 1] / std::max(1.0, W), 2.0); tg[j - 1] = gg; e2 += gg * gg;
+            }
+            const double nr = 1 / std::sqrt(std::max(e2, 1e-30));
+            for (int j = 1; j <= 48; j++) tg[j - 1] *= nr * (j % 2 == 0 ? 1.0 : -1.0);
+            koutT = 0.7;
+        } else koutT = 0.5 * std::pow(size * 2.0 / (0.5 * std::pow(120.0, cv)), 0.25);
+        invT = nInv ? 1 : 0; inv = nInv;
+        const long np = std::lround(clampd2(pdelS, 0, 2) * sr);
+        if (snap) { preNew = preOld = (double)np; preX = 1; dg = dgT; kout = koutT; invMix = invT; }
+        else if ((double)np != preNew) { preOld = preX >= 1 ? preNew : preOld; preNew = (double)np; preX = 0; }
+        // the colour shelves on the wet output, at half the dB of Low and High
+        shelfLo(std::pow(10.0, 0.5 * lo / 20), 350, sr, csh[0]); shelfHi(std::pow(10.0, 0.5 * hi / 20), 2000, sr, csh[1]);
+        filters();
+        if (snap) lnorm = lnormT;
+    }
+    // per line: the gain and the four filters, from the current (gliding) lengths (dsp 4.4); the Loop's norm (4.6)
+    void filters() {
+        double Tlo = bandTime(T, lo), Thi = bandTime(T, hi); Thi = 1 / (1 / Thi + 1 / 10.0);
+        double tm = 0;
+        for (int i = 0; i < N; i++) {
+            apl[i] = std::min(apCap - 1, std::max(1L, std::lround(0.31 * Lc[i]))); if (api[i] >= apl[i]) api[i] = 0;
+            const double tau = (Lc[i] + apl[i]) / sr; tm += tau;
+            g[i] = std::pow(10.0, -3 * tau / T);
+            shelfLo(std::pow(10.0, -3 * tau * (1 / Tlo - 1 / T)), 350, sr, FL[i]);
+            shelfHi(std::pow(10.0, -3 * tau * (1 / Thi - 1 / T)), 2000, sr, FH[i]);
+            const double vpk = std::pow(10.0, 3 * tau * 0.5 * (res / 100) / T);
+            bell(vpk, 350, 3, sr, B1[i]); bell(vpk, 2000, 3, sr, B2[i]);
+        }
+        const double q = 1 - std::pow(10.0, -6 * (tm / N) / T);
+        lnormT = std::sqrt(q / 2) / std::max(1e-6, koutT);
+    }
+    static void fwht16(double* v) {
+        for (int h = 1; h < 16; h *= 2)
+            for (int i = 0; i < 16; i += 2 * h)
+                for (int j = i; j < i + h; j++) { const double a = v[j], b = v[j + h]; v[j] = a + b; v[j + h] = a - b; }
+        for (int i = 0; i < 16; i++) v[i] *= 0.25;
+    }
+    // one sample: x in (two channels), the wet out. loopOn: Loop and Hold only act while Space is up
+    void tick(const double* x, double* y, bool live) {
+        const double lp = live ? loop / 100 : 0.0; const bool hd = live && hold;
+        hg = hd ? std::min(1.0, hg + 1 / nHold) : std::max(0.0, hg - 1 / nHold);
+        mg = mute ? std::max(0.0, mg - 1 / nMute) : std::min(1.0, mg + 1 / nMute);
+        dg += (dgT - dg) * c10; kout += (koutT - kout) * c10; lnorm += (lnormT - lnorm) * c10;
+        if (invMix != invT) { invMix += invT > invMix ? 1 / nMute : -1 / nMute; if (invMix < 0) invMix = 0; if (invMix > 1) invMix = 1; }
+        // the Light delay: whole samples; a new value crossfades over 30 ms
+        double pxo = 1, pxn = 0;
+        if (preX < 1) { preX = std::min(1.0, preX + preStep); pxn = preX; pxo = 1 - preX; } else pxn = 1, pxo = 0;
+        double d[2];
+        for (int c = 0; c < 2; c++) {
+            double u = x[c] * mg + lp * fb[c];
+            const double h = u - dcx[c] + cDc * dcy[c]; dcx[c] = u; dcy[c] = h; u = h;
+            pre[c][pw & preMask] = u;
+            double v = pxn * pre[c][(pw - (long)preNew) & preMask];
+            if (pxo > 0) v += pxo * pre[c][(pw - (long)preOld) & preMask];
+            if (invMix > 0) {
+                tap[c][tw & tapMask] = v; double a = 0;
+                for (int j = 0; j < 48; j++) a += tg[j] * tap[c][(tw - tt[j]) & tapMask];
+                v = (1 - invMix) * v + invMix * a;
+            } else tap[c][tw & tapMask] = v;
+            for (int k = 0; k < 4; k++) {
+                double* B = dbuf[c][k].data(); const long idx = di[c][k];
+                const double dl = B[idx], w = v - dg * dl; v = dg * w + dl; B[idx] = w;
+                di[c][k] = idx + 1 < dif[c][k] ? idx + 1 : 0;
+            }
+            d[c] = v * (1 - hg);
+        }
+        pw++; tw++;
+        // the line lengths glide (Expanse), the filters follow every 32 samples while they do
+        if (gliding) {
+            bool mv = false;
+            for (int i = 0; i < N; i++) { Lc[i] += (Lt[i] - Lc[i]) * cGl; if (std::fabs(Lt[i] - Lc[i]) > 0.01) mv = true; else Lc[i] = Lt[i]; }
+            if (++fCnt >= 32 || !mv) { fCnt = 0; filters(); }
+            gliding = mv;
+        }
+        // Drift: the sine of each line every 16 samples, ramped between (it stands still in Hold)
+        if (dCnt-- <= 0) {
+            dCnt = 15;
+            for (int i = 0; i < N; i++) {
+                ph[i] += 2 * kPiS * rate[i] / sr * 16 * (1 - hg); if (ph[i] > 2 * kPiS) ph[i] -= 2 * kPiS;
+                dInc[i] = (depth[i] * std::sin(ph[i]) - dOff[i]) / 16;
+            }
+        }
+        const float* bb;
+        for (int i = 0; i < N; i++) {
+            dOff[i] += dInc[i];
+            const double dd = Lc[i] + dOff[i] - 0.1; const long m = (long)std::floor(dd); const double fr = dd - m + 0.1, a = (1 - fr) / (1 + fr);
+            bb = buf[i].data();
+            double r = a * (bb[(wp - m) & nbMask] - apz[i]) + bb[(wp - m - 1) & nbMask];
+            apz[i] = r;
+            { double* A = apb[i].data(); const long idx = api[i]; const double dl = A[idx], w = r - 0.5 * dl; r = 0.5 * w + dl; A[idx] = w; api[i] = idx + 1 < apl[i] ? idx + 1 : 0; }
+            rr[i] = r;
+            double t = FL[i][0] * r + zl[i]; zl[i] = FL[i][1] * r - FL[i][2] * t;
+            double u = FH[i][0] * t + zh[i]; zh[i] = FH[i][1] * t - FH[i][2] * u;
+            t = B1[i][0] * u + z1[i][0]; z1[i][0] = B1[i][1] * u - B1[i][3] * t + z1[i][1]; z1[i][1] = B1[i][2] * u - B1[i][4] * t;
+            u = B2[i][0] * t + z2[i][0]; z2[i][0] = B2[i][1] * t - B2[i][3] * u + z2[i][1]; z2[i][1] = B2[i][2] * t - B2[i][4] * u;
+            s[i] = (1 - hg) * g[i] * u + hg * r;
+        }
+        double o0 = 0, o1 = 0;
+        for (int i = 0; i < N; i++) { o0 += hout[0][i] * rr[i]; o1 += hout[1][i] * rr[i]; }
+        fwht16(s);
+        for (int i = 0; i < N; i++) buf[i][wp & nbMask] = (float)(s[i] + hin[0][i] * d[0] + hin[1][i] * d[1]);
+        wp++;
+        const double w0 = kout * o0, w1 = kout * o1;
+        // the Loop return: one turn's energy x Loop, through a limiter at -6 dB (both channels share the gain)
+        const double e = std::max(std::fabs(w0), std::fabs(w1)) * std::max(1.0, lnorm);
+        env = std::max(e, env * cRel); const double gr = std::min(1.0, 0.5 / (env + 1e-30));
+        fb[0] = w0 * lnorm * gr; fb[1] = w1 * lnorm * gr;
+        // the colour shelves, then the safety limiter at 0 dB
+        const double ww[2] = {w0, w1};
+        for (int c = 0; c < 2; c++) {
+            const double t = csh[0][0] * ww[c] + czl[c]; czl[c] = csh[0][1] * ww[c] - csh[0][2] * t;
+            y[c] = csh[1][0] * t + czh[c]; czh[c] = csh[1][1] * t - csh[1][2] * y[c];
+        }
+        env2 = std::max(std::max(std::fabs(y[0]), std::fabs(y[1])), env2 * cRel);
+        if (env2 > 1) { const double gl = 1 / env2; y[0] *= gl; y[1] *= gl; }
+        quiet = (std::fabs(y[0]) + std::fabs(y[1]) < 1e-9 && std::fabs(x[0]) + std::fabs(x[1]) == 0) ? quiet + 1 : 0;
+    }
+    // the knobs changed (a message arrived)
+    void set(double cv, double ex, double pd, double l, double h, double rs, double dr, double drt, double lp, bool ho, bool mu) {
+        const bool lenMove = ex != expn || (cv < 0) != (curve < 0) || (cv < 0 && cv != curve);
+        curve = cv; expn = ex; pdelS = pd; lo = l; hi = h; res = rs; drift = dr; drate = drt; loop = lp; hold = ho; mute = mu;
+        design(false);
+        if (lenMove) gliding = true;
+    }
+};
+
+}  // namespace bh2
+}  // namespace al

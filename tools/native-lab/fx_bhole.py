@@ -1,4 +1,4 @@
-# task BH2: Black Hole ('bhole') 'does it work' checks (E1 the core, E2 Redshift, Tidal, Spin, E3 Disk, Photon ring, Hawking, Orbit, Freeze, White hole), run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
+# task BH2: Black Hole ('bhole') 'does it work' checks (E1 the core, E2 Redshift, Tidal, Spin, E3 Disk, Photon ring, Hawking, Orbit, Freeze, White hole, E4 Space), run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
 # wav_write, OUT and AL_RT come from it). Plain Python, no numpy. Step E1: the collapse core in Live (docs/black-hole-dsp.md 1).
 import math, os, random
 
@@ -299,6 +299,70 @@ for rate in (44100, 192000):
     finally:
         globals()["SR"] = sc_sr
 check("bhole_e3c_extremes_finite_and_bounded_44k_192k (peak)", all(math.isfinite(v) for v in Lx) and max(abs(v) for v in Lx) < 4, max(abs(v) for v in Lx))
+# ---- E4: Space, the reverb (BH1 4.10.2; an impulse on both channels, Space 100 %, Place After, Mass 0 so the device passes its input) ----
+wav_write(os.path.join(OUT, "bh_snare3.wav"), sn * 3)
+def bh_bp(x, f, Q):   # an RBJ band pass (0 dB peak)
+    w = 2 * math.pi * f / SR; al = math.sin(w) / (2 * Q); a0 = 1 + al
+    b0, b2, a1, a2 = al / a0, -al / a0, -2 * math.cos(w) / a0, (1 - al) / a0; z1 = z2 = 0.0; y = []
+    for v in x: o = b0 * v + z1; z1 = -a1 * o + z2; z2 = b2 * v - a2 * o; y.append(o)
+    return y
+def bh_t60(x, f, Q, a, b, w=None):   # the decay time from a line fitted to the band's level (dB) between a and b seconds
+    y = bh_bp(bh_bp(x, f, Q), f, Q); w = w or int(0.05 * SR)
+    pts = [(i / SR, db(rms(y, i, i + w))) for i in range(int(a * SR), int(b * SR) - w, w)]
+    n_ = len(pts); mx = sum(p[0] for p in pts) / n_; my = sum(p[1] for p in pts) / n_
+    sl_ = sum((p[0] - mx) * (p[1] - my) for p in pts) / sum((p[0] - mx) ** 2 for p in pts)
+    return -60 / sl_ if sl_ < 0 else 1e9
+imp = [0.0] * (6 * SR); imp[0] = 1.0
+wav_write(os.path.join(OUT, "bh_imp.wav"), imp)
+SPD = dict(mass=0, sp=100, place="After")
+def bh_sp(src, secs, **kw): d = dict(SPD); d.update(kw); return render([track("a", src, BH(**d))], int(secs * SR))
+Ls, Rs, _ = bh_sp("bh_imp.wav", 3.2, curve=50, exp=60, drift=0)
+t50 = bh_t60(Ls, 230, 1.15, 0.3, 3.0)
+Ls0, Rs0, _ = bh_sp("bh_imp.wav", 0.6, curve=0, exp=60, drift=0)
+t0 = bh_t60(Ls0, 230, 1.6, 0.1, 0.4, int(0.02 * SR))
+check("bhole_space_decay_150_350Hz_5.5s_at_curve_50_0.51s_at_0 (s)", abs(t50 - 5.5) < 0.5 and abs(t0 - 0.51) < 0.06, [round(t50, 2), round(t0, 3)])
+cor = sum(a * b for a, b in zip(Ls[SR:], Rs[SR:])) / math.sqrt(sum(a * a for a in Ls[SR:]) * sum(b * b for b in Rs[SR:]))
+check("bhole_space_left_right_uncorrelated_after_1s", abs(cor) < 0.15, cor)
+Ll, _, _ = bh_sp("bh_imp.wav", 3.2, curve=50, exp=60, drift=0, lo=-18)
+tl = bh_t60(Ll, 113, 2.0, 0.05, 0.5, int(0.02 * SR))
+check("bhole_space_low_-18_decay_80_160Hz_under_1.1s (s)", tl < 1.1, round(tl, 3))
+Lp_, _, _ = bh_sp("bh_imp.wav", 0.8, pdel=500)
+fs_ = next((i for i, v in enumerate(Lp_) if abs(v) > 1e-6), -1)
+check("bhole_space_light_delay_500ms_first_sound_at_521ms (ms)", 520 <= fs_ * 1000 / SR <= 523, round(fs_ * 1000 / SR, 2))
+Lv, _, _ = bh_sp("bh_imp.wav", 2.2, curve=-50)
+e30 = bh_env(Lv, 0, len(Lv), int(0.03 * SR)); ip = max(range(len(e30)), key=lambda i: e30[i]); tp = (ip + 0.5) * 0.03
+k4 = ip + int(0.4 / 0.03)
+check("bhole_space_inverse_-50_peaks_at_1.06s_30dB_down_0.4s_later (s, dB)", abs(tp - 1.06) < 0.1 and e30[k4] < e30[ip] - 30, [round(tp, 3), round(e30[k4] - e30[ip], 1)])
+nz = [0.3 * (rnd.random() * 2 - 1) for _ in range(3 * SR)]; wav_write(os.path.join(OUT, "bh_noise.wav"), nz)
+Ln, _, _ = bh_sp("bh_noise.wav", 3)
+lw = db(rms(Ln, SR, 3 * SR)) - db(rms(nz, SR, 3 * SR))
+check("bhole_space_steady_noise_wet_within_3dB_of_dry (dB)", abs(lw) < 3, lw)
+ns = (nz * 4)[:10 * SR] + [0.0] * (12 * SR); wav_write(os.path.join(OUT, "bh_noise2.wav"), ns)
+Lo, _, _ = bh_sp("bh_noise2.wav", 22, loop=100)
+dl_ = db(rms(Lo, 20 * SR, 22 * SR)) - db(rms(Lo, 14 * SR, 16 * SR))
+check("bhole_space_loop_100_holds_the_level_after_the_input_stops (dB 20 to 22 s against 14 to 16 s, dB at 20 s)", abs(dl_) < 1.5 and -12 < db(rms(Lo, 20 * SR, 22 * SR)) < -3, [round(dl_, 2), round(db(rms(Lo, 20 * SR, 22 * SR)), 1)])
+Lq, Rq, _ = bh_sp("bh_snare3.wav", 9, loop=100, curve=100, exp=100, lo=12, hi=12, res=100)
+pq = max(abs(v) for v in Lq + Rq)
+check("bhole_space_pushed_never_above_0dB (peak)", pq <= 1.0001 and all(math.isfinite(v) for v in Lq + Rq), pq)
+Lh0 = render([track("a", "bh_snare.wav", BH())], 3 * SR)[0]
+Lh1 = render([track("a", "bh_snare.wav", BH(sp=100, place="Hawking"))], 3 * SR)[0]
+check("bhole_space_place_hawking_leaves_the_stab_dry (max difference dB, Hawking off)", db(max(abs(a - b) for a, b in zip(Lh0, Lh1))) < -120, db(max(abs(a - b) for a, b in zip(Lh0, Lh1))))
+Lb1 = render([track("a", "bh_snare.wav", BH(sp=100, place="Before", trig="Grid", gnote="1/1", gsync="Dotted"))], 3 * SR)[0]
+Lb0 = render([track("a", "bh_snare.wav", BH(sp=100, place="After", trig="Grid", gnote="1/1", gsync="Dotted"))], 3 * SR)[0]
+tb, ta = bh_tail(Lb1, 0, max(bh_env(Lb1, 0, SR)), floor=-30), bh_tail(Lb0, 0, max(bh_env(Lb0, 0, SR)), floor=-30)
+check("bhole_space_before_is_swallowed_after_rings (s to -30 dB, Before, After)", tb < ta - 0.5, [round(tb, 2), round(ta, 2)])
+Lz5, Rz5, _ = render([track("a", "bh_zero.wav", BH(sp=100, loop=100, curve=-100, res=100, lo=12, hi=12))], SR)
+check("bhole_space_silence_in_silence_out", max(abs(v) for v in Lz5 + Rz5) == 0, max(abs(v) for v in Lz5 + Rz5))
+Lx = []
+for rate in (44100, 192000):
+    sc_sr = SR
+    try:
+        globals()["SR"] = rate
+        for kw in (dict(curve=-100, exp=100, pdel=2000, loop=100), dict(curve=100, exp=0, drift=100, drate=10, res=100, lo=-18, hi=-18, shold=1), dict(curve=100, exp=100, loop=100, smute=1)):
+            Lx += render([track("a", "bh_snare.wav", BH(sp=100, **kw))], rate)[0]
+    finally:
+        globals()["SR"] = sc_sr
+check("bhole_space_extremes_finite_and_bounded_44k_192k (peak)", all(math.isfinite(v) for v in Lx) and max(abs(v) for v in Lx) <= 1.5, max(abs(v) for v in Lx))
 # speed on 9 s (the snare three times, so the start-up of albus weighs less), the defaults
 wav_write(os.path.join(OUT, "bh_snare3.wav"), sn * 3)
 _, _, info = render([track("a", "bh_snare3.wav", BH())], 9 * SR); bh_cpu = 100.0 / max(1e-9, info["timesRealTime"])

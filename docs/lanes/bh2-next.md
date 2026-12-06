@@ -10,19 +10,20 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
   triggers Onsets, Grid, Sidechain (key), Both; Listen, Mix, Level; Grain under a 5 ms dip. Every id read in struct S.
   Runs under NodeFloatState (FTZ). Deep (q) runs Live until E5.
 - E2 (0.78): fall bank (Redshift way B), Tear, Dim, Smear, Spin, Dilate. Replaced in E3a.
-
 - E3a (6 Dec, alengine 0.85): in line with dsp 2.2 and 3.2-3.6: per band line + heads A/B (fk 1 onset, 2 outside, 3 splice,
   pendOut waits for a splice), Dcap = Dilate limit, spliceTo phase search, r', Dim as gain, Spin per band (ws, Kepler, Doppler lag +
   beam, Haas), Heat, Turbulence; control cache per band (cR/cD/cPe/epoch). fx_bhole 37 checks. CPU about 4 % (target 2).
-
 - E3b (6 Dec, alengine 0.86): Photon ring + Glow, Hawking (+ auxOutL/R when hout), Orbit + Inspiral in extras(); idle fast path
   (exAct/exQuiet). fx_bhole 47 checks. Listen: Kept = y + ring; All adds orbit + hawk.
-
 - E3c (6 Dec, alengine 0.89): Freeze (takeGrain/freeze(), ghosts into ex), White (laFromP = latency, onsets queued per band qT/qO,
   arrive() at the late time, nextOn/twOf, Ik tables, lines 1.15 s, dry delay dly). runsOnSilence while ghosts or Orbit sound.
 
+- E4 (6 Dec, alengine 0.91): Space in dev_blackhole_space.h (BhSpace: prepare/design/filters/tick, C4 constants of dsp 4),
+  spaceMix() at Place Before (input), After (main), Hawking (hk2); runsOnSilence while its tail sounds. Hold checked by a C++
+  bench (0.6 dB over 35 s): albus cannot switch a knob mid-render.
+
 ## Next
-- E4 Space: dev_blackhole_space.h (BhSpace), Place Before/After/Hawking (spaceMix). E5 Deep (2.5), Morph, report (DR_MAX 64), presets.
+- E5 Deep (2.5), Morph and State B (crossfade switches 10 ms, Curve's sign), the display report (DR_MAX 64), fx_defaults, presets.
 - CPU: cheaper reads for swallowed bands, SIMD across bands (defaults about 5 % on the 2-core cloud box; speed check at the edge).
 
 ## Open (needs from others)
