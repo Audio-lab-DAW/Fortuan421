@@ -28,8 +28,8 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
   whole-sample jump. All six reference settings strict (BH_REF_OPEN empty). BH1 is complete (no more tuning runs).
 
 ## Next
-- AGC review docs/lanes/agc-review-black-hole.md: needs 1 to 10 (grid beat winStart+winOff, tempo-only targets, White LA, Morph
-  pol/q/trig for latency, sHor snap at Mass 0, knob smoothing of Smear/Turb/Dopp/Mass, Inspiral change, aux dip+guard, emergency).
+- AGC review docs/lanes/agc-review-black-hole.md: 1, 5, 8, 9 done (1.02). Left: 2 tempo-only targets, 3 White LA, 4 Morph
+  pol/q/trig for latency, 6 knob smoothing of Smear/Turb/Dopp/Mass, 7 Inspiral change, 10 Space Light delay xfade.
 - CPU: cheaper reads for swallowed bands, SIMD across bands (defaults about 5 %; speed check: best of three).
 
 ## Open (needs from others)

@@ -421,6 +421,7 @@ struct BlackHole : Processor {
         const double T = m <= 0 ? 1e30 : std::max(1.0, horS * sr * (1 - 0.6 * over));
         const double hold = s.hold / 1000 * sr * (1 - over);
         const double pEdge = 1.5 * std::pow(3.0, (50 - s.edge) / 50);
+        if ((T >= 1e29) != (sHor.v >= 1e29)) sHor.snap(T);   // AGC 5: Mass leaving 0 does not glide down from 'never'
         sFloor.set(d); sTex.set(tex); sHor.set(T); sHold.set(hold); sPlunge.set(s.plunge / 50); sP.set(pEdge);
         sMix.set(s.mix / 100); sLevel.set(dbToGain(s.level)); sSpin.set(s.spin / 100); sWid.set(s.swid / 100); sHeat.set(6 * s.heat / 100);
         sRingE.set(dbToGain(s.ring)); sFade.set(dbToGain(-s.pfade)); sOrb.set(s.orbits); sGap.set(s.pgap / 1000 * sr); sGlow.set(s.glow / 100 * 8);
@@ -973,8 +974,10 @@ struct BlackHole : Processor {
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : kL;
         const double beatPerFrame = bpm() / 60 / sr, gstep = std::max(1e-6, s.gbeats);
         const long peakN = std::max(minPeak, steps(0.005));
+        emDone = false;
         for (int i = 0; i < n; i++) {
-            const double xl0 = IL[i], xr0 = IR[i];
+            double xl0 = IL[i], xr0 = IR[i];
+            if (!std::isfinite(xl0) || !std::isfinite(xr0)) { xl0 = std::isfinite(xl0) ? xl0 : 0.0; xr0 = std::isfinite(xr0) ? xr0 : 0.0; }   // AGC 9
             // ---- E4: Space runs while it is up or its tail still sounds (half a second of silence ends it) ----
             if (plR < 1) plR = std::min(1.0, plR + iMs10);
             const double spA = sSp.tick() * plR;
@@ -998,7 +1001,7 @@ struct BlackHole : Processor {
             // ---- outside triggers: the grid tick, the key's onset ----
             bool outside = false; anyTrig = false; nTrig = 0; now++;
             if (grid) {
-                const double beat = (double)c.beat0 + ((double)c.currentFrame + i) * beatPerFrame;
+                const double beat = (double)c.beat0 + (winStart + winOff + i) * beatPerFrame;   // AGC 1: where this call sits in its 128-frame window
                 const double idx = std::floor(beat / gstep + 1e-9);
                 if (std::isnan(gridIdx)) { gridIdx = idx; if (beat / gstep - idx < beatPerFrame / gstep) outside = true; }
                 else if (idx != gridIdx) { gridIdx = idx; outside = true; }
@@ -1136,7 +1139,10 @@ struct BlackHole : Processor {
             // ---- E4: Place After (main = core + ring + ghost + orbit gets the space, Hawking is added dry) or Hawking (only it) ----
             if (s.place == 2) spaceMix(hk2, spA);
             float* aoL = s.hout ? auxOutL() : nullptr; float* aoR = s.hout ? auxOutR() : nullptr;
-            if (aoL) { aoL[i] += (float)hk2[0]; if (aoR) aoR[i] += (float)hk2[1]; }
+            if (aoL) {   // AGC 8: the second output goes through the same dip and guard as the main one
+                const double a0 = hk2[0] * dip, a1 = hk2[1] * dip;
+                aoL[i] += std::isfinite(a0) ? (float)a0 : 0.f; if (aoR) aoR[i] += std::isfinite(a1) ? (float)a1 : 0.f;
+            }
             // ---- Listen, Mix, Level ----
             const double kept = sKept.tick(), swal = sSwal.tick(), all = sAll.tick(), mix = sMix.tick(), lev = sLevel.tick();
             double mn[2] = {kept * y[0] + all * ex[0] + swal * swv[0], kept * y[1] + all * ex[1] + swal * swv[1]};
@@ -1144,7 +1150,7 @@ struct BlackHole : Processor {
             for (int ch = 0; ch < 2; ch++) {
                 const double wet = mn[ch] + all * (s.hout ? 0.0 : hk2[ch]);
                 double o = (dr[ch] + (wet - dr[ch]) * mix) * lev * dip;
-                if (!std::isfinite(o)) { o = 0; emergency(); }
+                if (!std::isfinite(o)) { o = 0; if (!emDone) { emDone = true; emergency(); } }   // AGC 9: once a block
                 (ch ? oR : oL)[i] = (float)o;
             }
             // ---- E5: the display report ----
@@ -1179,6 +1185,7 @@ struct BlackHole : Processor {
         if (!s.dshow || drSeq == 0) return 0;
         seq = drSeq; for (int k = 0; k < kDrN; k++) o[k] = drV[k]; return kDrN;
     }
+    bool emDone = false;
     void emergency() {
         for (int i = 0; i < kMaxK - 1; i++) { det[i][0].reset(); det[i][1].reset(); p1[i].reset(); p2[i].reset(); }
         resetBands();
@@ -1186,7 +1193,7 @@ struct BlackHole : Processor {
         for (auto* v : {&rgL, &rgR, &hwL, &hwR, &obL, &obR, &dlyL, &dlyR}) std::fill(v->begin(), v->end(), 0.0f);
         for (auto& b : glowF) b.reset();
         for (auto& b : hhp) b.reset();
-        spc.reset(); dp.reset();
+        spc.reset(); dp.reset(); if (deepCur) deepGroups();   // AGC 9: the group state too
         hEnv = 0; oLive = 0; oMerged = false; oGold = 0; oGnew = 1; oMg = oMgT = 1; hTauC = -1;
         snapCtl = true;
     }

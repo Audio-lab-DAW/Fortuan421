@@ -496,3 +496,20 @@ for rate in (44100, 96000, 192000):
         globals()["SR"] = sc_sr
 check("bhole_deep_extremes_finite_44k_96k_192k (peak)", all(math.isfinite(v) for v in Lx6) and max(abs(v) for v in Lx6) < 4, max(abs(v) for v in Lx6))
 print("bhole: Deep, 32 groups at 48 kHz: %.2f %% of one core" % (100.0 / max(1e-9, idp["timesRealTime"])), file=__import__("sys").stderr)
+
+# ---- AGC review (6 Dec): a NaN at the input does not stick; Grid ticks land the same at any call size ----
+nanw = [0.0] * SR
+for i in range(int(0.1 * SR), SR): nanw[i] = sn[i - int(0.1 * SR)]
+nanw[int(0.05 * SR)] = float("nan")
+wav_write(os.path.join(OUT, "bh_nan.wav"), nanw)
+Ln, Rn, _ = render([track("a", "bh_nan.wav", BH(q="Deep"))], SR)
+check("bhole_nan_in_does_not_stick (finite, peak after)", all(math.isfinite(v) for v in Ln + Rn) and max(abs(v) for v in Ln[int(0.15 * SR):]) > 0.05, max(abs(v) for v in Ln[int(0.15 * SR):]))
+def bh_render_q(nodes, frames, quantum):
+    p = os.path.join(OUT, "bhq%d.json" % quantum); w = os.path.join(OUT, "bhq%d.wav" % quantum)
+    json.dump({"sr": SR, "quantum": quantum, "bpm": 120, "frames": frames, "master": 1, "masterFx": [], "nodes": nodes,
+               "inputs": {"@master": [{"from": x["id"]} for x in nodes]}}, open(p, "w"))
+    r = __import__("subprocess").run([ALBUS, p, w], capture_output=True, text=True)
+    return wav_read(w)[0] if r.returncode == 0 else []
+gq = [bh_render_q([track("a", "bh_pad.wav", BH(trig="Grid", gnote="1/16", gsync="Note", hor=40, turb=0))], SR, qn) for qn in (128, 1024)]
+check("bhole_grid_same_at_quantum_128_and_1024_guard (max difference; albus already cuts calls at 128, the live case needs a device buffer over 128)", gq[0] and len(gq[0]) == len(gq[1]) and max(abs(a - b) for a, b in zip(gq[0], gq[1])) < 1e-6,
+      max(abs(a - b) for a, b in zip(gq[0], gq[1])) if gq[0] and gq[1] else -1)
