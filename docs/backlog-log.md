@@ -13437,3 +13437,15 @@ Summary line: no code changed, QA list annotated.
 
 ## 6 December 2026, 12:45 UTC: task NB tag check
 - Summary line: task NB tag check: native-app-102 is out (build 14: QS2 T4, alengine 0.94); AS3 R2 requested build 15 (alengine 0.95) at 12:22 UTC, under 60 minutes old: nothing to retry; BH2 E5a's 'NB: please request a build' (alengine 0.96) goes into my next run's request after 13:22 UTC unless a newer request carries it.
+
+## 6 December 2026, v0.793: task PX 3a: the playhead and its time flag moved by the compositor
+- Found (PX 2j probe, PA 8): the playhead layer (#arrPhC, a transform written each frame) and the time flag over it (#phFlag, 'left' each frame) each made Chromium redo its whole layer list (Layerize) on every commit while the playhead travels across the view.
+- Now: while it travels (follow off, Edge or page-turn follow between turns) each gets ONE Web Animation per stretch (`pxGlide`, `pxPhMove`, `pxFlMove`): steps of one whole device pixel (the same pixels the old rounding chose), linear in song time (tempo from secOf), retargeted only on a jump (loop, scroll, zoom, tempo, resize). Center/Stay/Lead follow, stopped, count-in, the overview and a flag near a tab: the old way. Switch UI.pxPh=false. Block '(task PX 3a)', tools/perf/px/px3a_edit.py.
+- Numbers (cloud, 4k zoom 1.5, Settings + devices, playing, follow off, layerize_bisect; ms a second, 2 rounds): the playing frame with only the playhead moving: Layerize 88/102 -> 12/11, Layerize + Commit 334/337 -> 267/270. The full page: unchanged within noise (Layerize 91/83 -> 82/86), because other parts still trigger it every frame: the Play button's glow writes 'filter' each frame (knocked out: Layerize 6.4 -> 2.3 ms a commit) and the meters (px2h/px2j, not applied yet). Center follow: unchanged (the playhead stands still there; arr's SUBPX transform is that mode's trigger).
+- Found on the way: every transform write on #arrPhC starts a 0.01 ms CSS transition (a global transition rule): the old path pays it each frame.
+- Checks: taskPX_3a 10/10, taskPX_1a 17/17, lint clean, no new duplicate names; smoke none,keyboard clean.
+### Test on your Mac: task PX 3a
+1. Open Fractals, turn Follow off, play: the playhead line and the time over it move as before (smoother when the page is busy), stay on the beat, jump back at the loop end, follow a scroll or zoom.
+2. Follow on (Center): nothing changes. Stop: the line stays where it stopped.
+3. Record a performance report while playing Fractals with Follow off (and once with Follow on).
+- Summary line: task PX 3a v0.793: the playhead and its time flag glide by the compositor while they travel (follow off, Edge): Layerize 88 -> 12 ms a second on the playhead's frame (cloud, 4k); the Play button's glow is the next trigger.

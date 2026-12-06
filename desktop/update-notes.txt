@@ -11,3 +11,4 @@ Dragging or drawing automation points repaints only that lane, not the whole arr
 v0.790: pressing Play (button or Space) no longer wakes the resting web engine while 421Thalamus plays (task PW 10).
 v0.791: stopping no longer wakes the resting web engine while 421Thalamus plays, and it rests again after an audio engine restart (task PW 11).
 v0.792: test fixes: hidden wrappers of automation and script displays stay reachable for checks (task QA 29)
+v0.793: the playhead and the time over it glide by the compositor while they travel across the view (task PX 3a).

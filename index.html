@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.792',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.793',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -11490,7 +11490,7 @@ let TMF=null,TMFT='',TMFX=-1;
 function dsA2Txt(b){let bar,bt,six;if(!sigFlat()){const P=barPos(b),u=4/P.sig.d,x=P.inBar/u,fr=x%1;bar=P.bar+1;bt=Math.floor(x)+1;six=Math.floor(fr*4)+1}else{bar=Math.floor(b/4)+1;bt=Math.floor(b%4)+1;six=Math.floor((b%1)*4)+1}
   const ms=Math.max(0,Math.floor(secOf(b)*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms/60000)%60,sc=Math.floor(ms/1000)%60,r=ms%1000;
   return(h?h+':'+String(m).padStart(2,'0'):m)+' '+String(sc).padStart(2,'0')}/* live fix: minutes and seconds only, no bar position and no milliseconds */
-function tmFlag(x,w){const f=TMF||(TMF=$('#phFlag'));if(!f)return;if(!(x>=X0&&x<=w)||(UI.ph&&UI.ph.t===false)){if(!f.hidden)f.hidden=true;return}if(f.hidden){f.hidden=false;TMFX=-1e9}const t=dsA2Txt(curDisp());if(t!==TMFT){TMFT=t;const k=t.indexOf(' ');f.querySelector('b').textContent=t.slice(0,k);f.querySelector('u').textContent=t.slice(k+1)}if(Math.abs(x-TMFX)>.25){TMFX=x;f.style.left=x.toFixed(1)+'px';tmClip(f,x)}}
+function tmFlag(x,w){const f=TMF||(TMF=$('#phFlag'));if(!f)return;if(!(x>=X0&&x<=w)||(UI.ph&&UI.ph.t===false)){if(!f.hidden)f.hidden=true;return}if(f.hidden){f.hidden=false;TMFX=-1e9}const t=dsA2Txt(curDisp());if(t!==TMFT){TMFT=t;const k=t.indexOf(' ');f.querySelector('b').textContent=t.slice(0,k);f.querySelector('u').textContent=t.slice(k+1)}if(pxFlMove(f,x,w)){/* task PX 3a: moved by the compositor */}else if(Math.abs(x-TMFX)>.25){TMFX=x;f.style.left=x.toFixed(1)+'px';tmClip(f,x)}}
 function tmFlagPaint(){const f=$('#phFlag');if(!f)return;f.classList.toggle('pend',!!TM.pending&&!TM.err);f.classList.toggle('bad',!!TM.err);f.title=TM.err?'Time Machine problem: '+TM.err:TM.pending?'Changes are waiting for the next automatic save. Click to open the Time Machine.':'Everything is saved to the Time Machine. Click to go back in time.'}
 {const f=$('#phFlag');if(f)f.onclick=()=>tmOpenWin();const l=document.querySelector('#tr .lcd .c-clk');if(l&&l.parentElement){l.parentElement.style.cursor='pointer';l.parentElement.dataset.tip='Song time|Where the playhead is, in hours, minutes and seconds. It counts the song, not the clock. Clicking it is a quick way into the Time Machine, where earlier versions of the project live.|tmclock';l.parentElement.addEventListener('click',()=>tmOpenWin())}}
 
@@ -24240,9 +24240,9 @@ function phlMake(){if(PHL.w&&PHL.w.isConnected)return;const w=document.createEle
       if(vis){if(fl){x.fillStyle='rgba(120,255,190,.55)';x.fillRect(pad-1.5,0,4.5+P.w,H)}phDraw(x,pad,0,H,fl?'#ffffff':P.c,P.s,P.w)}
       if(FB)fbDraw(x,{x:pad+rel,y:3,w:bw,h:13},P);PHL.n.paint++}
     const tx=Math.round((px-pad-(SUBAP||0))*d)/d,ts='translate3d('+tx+'px,'+TY+'px,0)';
-    if(ts!==PHL.tx){PHL.tx=ts;c.style.transform=ts;PHL.n.move++}
+    if(pxPhMove(c,px-pad-(SUBAP||0),d,TY,w))PHL.tx='';/* task PX 3a: moved by the compositor */else if(ts!==PHL.tx){PHL.tx=ts;c.style.transform=ts;PHL.n.move++}
     if(c.style.display==='none')c.style.display=''}
-  else if(c.style.display!=='none')c.style.display='none';
+  else{pxPhStop(c);if(c.style.display!=='none')c.style.display='none'}
   if(FBJ){const jk=FBJ.left+'|'+d;if(jk!==PHL.jk){PHL.jk=jk;j.width=Math.round(14*d);j.height=Math.round(15*d);j.style.width='14px';j.style.height='15px';const x=j.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,14,15);
       x.fillStyle='rgba(62,207,142,.85)';rr(x,0,0,14,15,3);x.fill();x.fillStyle='#04140c';x.beginPath();if(FBJ.left){x.moveTo(3,7.5);x.lineTo(9.5,3);x.lineTo(9.5,12)}else{x.moveTo(11,7.5);x.lineTo(4.5,3);x.lineTo(4.5,12)}x.fill()}
     const js='translate3d('+FBJ.x+'px,'+FBJ.y+'px,0)';if(js!==PHL.jt){PHL.jt=js;j.style.transform=js}if(j.style.display==='none')j.style.display=''}
@@ -53988,6 +53988,46 @@ window.pxSoon=pxSoon;
 {const _rp=pxReadPhase;pxReadPhase=function(now){PXQ.last=performance.now();_rp.apply(this,arguments);if(PXQ.m.size){const L=[...PXQ.m.values()];PXQ.m.clear();
     for(const q of L){PXQ.ran++;try{q.fn()}catch(e){console.error('task PX 2e',e)}}}}}
 {const _st=pxStat;pxStat=function(){const r=_st();r.soon=PXQ.ran;r.soonNow=PXQ.now;return r};PX_HOOKS.stat=pxStat}
+/* ===== (task PX 3a) the playhead layer and the time flag over it moved by the compositor (see tools/perf/px/px3a_edit.py): while
+   the playhead travels across the view, one Web Animation per stretch (steps of one device pixel, linear in song time) instead of a
+   transform (#arrPhC) or a 'left' (#phFlag) written each frame: each of the two made Chromium redo its layer list every commit.
+   pxGlide(S, el, a, lim, key, T): a = the position now in device px, lim = where the stretch ends, T(n) = the style at whole pixel n;
+   true = the animation shows it (nothing to write). UI.pxPh=false = as before. ===== */
+const PXPH={a:null,el:null,n0:0,t0:0,v:0,key:'',end:0,starts:0,keep:0,rt:[],hold:0,why:'',log:null};
+const PXFL={a:null,el:null,n0:0,t0:0,v:0,key:'',end:0,starts:0,keep:0,rt:[],hold:0,why:'',log:null};
+const PXV={t:-1,v:0};
+function pxPhVel(){/* css px a millisecond at the playhead, once a frame; 0 = not travelling */const now=performance.now();if(now-PXV.t<1)return PXV.v;PXV.t=now;
+  let v=0;if(UI.pxPh!==false&&play.on&&!play.counting&&!paFollowMoves()){const b=curDisp(),e=.01,sp=secOf(b+e)-secOf(b);v=sp>0?e/sp/1000*V.ppb:0;if(!(v>1e-6&&v<50))v=0}
+  return PXV.v=v}
+function pxGlideStop(S){const A=S.a;if(!A)return false;S.a=null;S.el=null;try{A.cancel()}catch(e){}return true}
+function pxGlide(S,el,a,lim,key,T,v){const now=performance.now();
+  if(!(v>0)||now<S.hold||!el.animate||!isFinite(a)){pxGlideStop(S);return false}
+  const n=Math.round(a);
+  if(S.a&&S.el===el&&S.key===key&&Math.abs(v-S.v)<=S.v*.003){const k=S.n0+Math.floor((now-S.t0)*S.v);
+    if(Math.abs(k-n)<=Math.max(2,S.v*25)&&k<S.end){S.keep++;return true}S.why=k>=S.end?'end':'jump '+(k-n)}else S.why=!S.a?'new':S.el!==el?'element':S.key!==key?'box':'tempo';
+  if(S.log)S.log.push(S.why);
+  const D=Math.min(40000,Math.floor(lim-n));if(D<3){pxGlideStop(S);return false}
+  const rt=S.rt;rt.push(now);while(rt.length&&now-rt[0]>250)rt.shift();if(rt.length>4){S.hold=now+400;rt.length=0;pxGlideStop(S);return false}
+  pxGlideStop(S);const t0=now-(a-(n-.5))/v;
+  let A;try{A=el.animate([{transform:T(n,n)},{transform:T(n+D,n)}],{duration:D/v,easing:'steps('+D+',end)',fill:'forwards'});A.startTime=t0}
+  catch(err){if(A)try{A.cancel()}catch(_){}S.hold=now+2000;return false}
+  Object.assign(S,{a:A,el,n0:n,t0,v,key,end:n+D});S.starts++;return true}
+/* the playhead layer: x = the line's left edge in css px before rounding (as PHL computes it), w = the view's width */
+function pxPhMove(c,x,d,ty,w){const v=pxPhVel()*d;if(!v&&!PXPH.a)return false;
+  const T=y=>'translate3d('+(y/d)+'px,'+ty+'px,0)',was=PXPH.a;
+  if(!pxGlide(PXPH,c,x*d,(w+40)*d,ty+'|'+d,T,v)){if(was)PHL.tx='';return false}
+  if(PXPH.a!==was)c.style.transform=T(PXPH.n0);/* where it shows if the animation ends */return true}
+function pxPhStop(c){if(pxGlideStop(PXPH)&&typeof PHL==='object')PHL.tx=''}
+/* the time flag: x = its centre in css px, w = the view's width; only while it is clear of the tabs (no clip) */
+function pxFlMove(f,x,w){const d=(window.devicePixelRatio||1)*ZOOM,v=pxPhVel()*d;if(!v&&!PXFL.a)return false;
+  let lim=-1;if(v&&!f.style.clipPath&&!f.style.visibility){const R=tmRects(),h=56;let lo=-1e9,hi=1e9,inside=false;for(const[a,b] of R){if(x>=a-1&&x<=b+1){inside=true;break}if(b<=x&&b>lo)lo=b;if(a>=x&&a<hi)hi=a}
+    if(!inside&&x-h>=lo&&x+h<=hi)lim=Math.min(hi-h,w)*d}
+  const was=PXFL.a;let ok=lim>0&&pxGlide(PXFL,f,x*d,lim,String(d),(y,n0)=>'translateX(-50%) translateX('+((y-n0)/d)+'px)',v);
+  if(!ok){if(lim<=0)pxGlideStop(PXFL);if(was)TMFX=-1e9;return false}
+  if(PXFL.a!==was){f.style.left=(PXFL.n0/d)+'px';TMFX=-1e9}return true}
+/* the travel ended (Stop, a follow mode that holds the playhead, count-in): end both animations at the start of the next frame and draw */
+{const _f=frame0;frame0=function(now){if((PXPH.a||PXFL.a)&&!pxPhVel()){pxPhStop(PHL.c);if(pxGlideStop(PXFL))TMFX=-1e9;dirty=true}return _f.apply(this,arguments)}}
+{const _st=pxStat;pxStat=function(){const r=_st();r.phStarts=PXPH.starts;r.phKeep=PXPH.keep;r.flStarts=PXFL.starts;r.flKeep=PXFL.keep;return r};PX_HOOKS.stat=pxStat}
 /* ===== (task PX 2f) the report names anonymous animation-frame callbacks (see tools/perf/px/px2f_edit.py): only while a report
    records (LTP.rec), an arrow function given to requestAnimationFrame is named after the first function it calls ('anon: lfFoldPaint'),
    so 'unnamed (own animation frame)' in the report says who it is. No recording: nothing happens. ===== */

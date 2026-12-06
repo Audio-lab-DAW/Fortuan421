@@ -8,20 +8,21 @@ Mac 21:47: MIXER + SETTINGS + devices open: 41 fps, scripts 11.9, style/paint 9.
 - PX 2a v0.713 body:has() -> body.pxex; PX 2b v0.723 svg.cabs own layer. PX 1a v0.722 idle frame `PXF`, `pxRest`, `PX_HOOKS`
   (PX blocks sit at the END OF THE MAIN BLOCK, before '/* ===== end task RN'). PX 1b v0.731 `pxDecide`. PX 2c v0.738 `pxReadPhase`. 2d v0.745 AB2.tick.
 - Run 8, PX 2e v0.751: `pxSoon(key,fn[,ok])` = run a box-reading call in the next read phase (ufScTick, ovReach 1 s, lfCtlFade).
-- Run 10, PX 2g (tools only): mut_census.py, layer_census --paints/--eval. Run 12, PX 2i: layerize_bisect.py. Run 13, PX 2j: px2j_probe.py.
+- Run 10-13 (tools only): mut_census.py, layer_census --paints, layerize_bisect.py, px2j_probe.py.
 - Run 9, PX 2f v0.757: the report names anon rAF callbacks (`pxAnonTag`); style_trace `--eval CODE`.
-- Run 11, PX 2h (tools only, NOT applied): px2h_edit.py gives the header meters fixed boxes (level, veil, peak as custom
-  properties); alone (frame0 = trackMeters only) Layerize 8.0 -> 1.4 ms a commit; full page unchanged (other parts still trigger it).
+- PX 2h/2j (NOT applied): px2h_edit.py header meters, px2j_edit.py fader meters in fixed boxes (ready, re-runnable).
 - No gain (do not retry): pan-scope canvases hidden (run 8); hiding canvases, dock, Settings, cabs (run 10); composited or
   border-width meter moves, will-change on the playhead (run 13: worse).
 
-## Next (run 14), in this order
-1. Playhead by compositor (PX 2j proved it, px2j_probe.py playhead): PHL's canvas transform and #phFlag's `left` (tmFlag) each
-   force Layerize every commit; a Web Animation costs nothing. Build pxPh: element.animate(linear translateX over the time to the
-   view's edge), retarget on tempo/zoom/scroll/play/resize only; then the follow scroll (arr SUBPX). Agree with PA (pa-next.md).
-2. Then apply px2h + px2j (fader meters, ready, re-runnable) + 1 together; measure the page (frame_budget --ab, --settings).
-3. paTick/clockTick/refSync/drawAtom/hxTick restyle 3.7 ms each (others 1.0): style_trace --why.
-4. The Mac's next report: reads into pxSoon: s1Loop, lfT1Fade, lfFxBar, ltTwoPaint, hpx. 5. ASK: logo/cable dots rest? 6. PX4 flags.
+## Next (run 15), in this order
+1. PX 3b the Play button's glow (playGlow, lane A's transport): it writes 'filter' each frame = a Layerize trigger (knocked out
+   6.4 -> 2.3 ms a commit, follow off, 3a + px2h + px2j). Keep the look: e.g. one filter Web Animation per beat (exp decay keyframes),
+   box-shadow stays (paint only). Probe: layerize_bisect on a copy with 3a+2h+2j, pre "mixWin hidden; UI.follow=false".
+2. Then apply px2h + px2j (ready); find what is left (cNoD 3.6: arr; ~2 ms); measure the page (Commit grew ~2 ms with 2h+2j: check).
+3. Center follow (the default): arr's SUBPX transform written each frame (frame0) = the trigger there -> PA 1b / a Web Animation.
+4. Each transform write on #arrPhC starts a 0.01 ms CSS transition (a global transition rule): find the rule, exclude canvases?
+5. paTick/clockTick/refSync/drawAtom/hxTick restyle 3.7 ms each; the Mac's next report: reads into pxSoon. 6. PX4 flags.
+- Run 14 done: PX 3a v0.793 (pxGlide/pxPhMove/pxFlMove, px3a_edit.py, taskPX_3a).
 
 ## How to measure
 - `python3 tools/perf/frame_budget.py --ab old.html new.html --size 4k --secs 6 --glass solid [--settings]` (about 4 min, 2 rounds).
