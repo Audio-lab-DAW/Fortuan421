@@ -13507,3 +13507,19 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - Investigated `tools/ui-tests/taskPA_1.py` (QA 29 fail on `'Lead: the scroll tiles still keep their copy'`, `keep 0`, `why 'follow'`): confirmed no app fault — task PA 7 (v0.782, commit `6af9004`) intentionally extended `paFollowMoves()` (`index.html` line 35629) to include `lead` and chasing `edge`, and `tools/ui-tests/taskPA_7.py` pins that Lead now skips scroll-tile copies like Center and Stay.
 - Updated `tools/ui-tests/taskPA_1.py` (docstring and Lead assertion) to verify Lead's PA 7 behavior (`pl`, `dx > 0.5`, `keep == 0`, `why == 'follow'`, `full > 5`) while preserving the post-play scroll tile `'shift'` check; verified Python syntax with `py_compile` and annotated `docs/lanes/qa-queue.md` for QA / lane PA to rerun in a browser.
 - Summary line: task GEM: updated stale `tools/ui-tests/taskPA_1.py` Lead assertion to match task PA 7's intentional `paFollowMoves()` change (v0.782) and noted it in `docs/lanes/qa-queue.md` for QA/lane PA rerun.
+
+## 6 December 2026, 15:05 Brussels: task QS2 T5: Quasar's note start through the hole, Wave's saw, QS1's presets checked (alengine 0.99)
+- Built (docs/quasar-dsp.md 15, 16, QS1 run 4): a note now opens the hole as an attack (0.5 ms instead of the band's 4 to 8 ms close time), so short sounds keep their start; the voice's 2 ms fade-in now applies only to Matter, Drone and Disk (Binary, Ring and the Events keep their own short fades); Wave's saw at gain 1.0 (Wave 100 % no longer turns the Binary down).
+- Measured (48 kHz, Ring alone, Mass 60): A1 -2.4, A3 -5.5, A5 -15.8 dB peak (before -14.6, -18.7, -37.8; QS1's target -2.4, -5.5, -14.7). Wave 100 % against 0 %: -1.8 dB RMS (before -6.3). Torn Star Kick's two hits 1.1 dB apart, peak -1.0 dB.
+- Checks: quasar_check 97/97 (5 new: the Ring's start at three keys, Torn Star Kick even and under full scale, Wave's level, and all 16 presets of docs/quasar-presets.json playing as QS1 measured them, Morph 100 % too, via tests/presets_qs.h made by tests/make_presets_qs.py), inst_check quasar ok, fx_check 443/443, ci_local 45/45 + app 3/3 (nb_twobuf_check passed on its timing retry).
+- CPU (48 kHz, busy cloud box): 4 voices at defaults 4.0 to 5.0 %, Drone + Disk all on 5.8 % (unchanged by this step; QS1's cheap forms of dsp 14 are next).
+### Test on your Mac: task QS2 T5
+1. Quasar, Binary off, Ring 0 dB, play short notes high up the keyboard: each pluck now starts with a clear knock instead of fading in.
+2. Load the kick idea (Event Tidal disruption, Spiral time 0.45 s, Mass 20) and hit the same key twice after a pause: both hits equally loud.
+3. Binary on, turn Wave from 0 to 100 %: the sound gets brighter but stays about as loud.
+4. Hold a chord and play a new note: listen for any small tick in the notes already falling into the hole (the price QS1 named; tell me if you hear it).
+- QS3 needs: the 16 presets of docs/quasar-presets.json (the engine plays them as measured; tests/presets_qs.h is the same list).
+- QS1 needs: nothing; note tools/qs-lab/qsengine.build_alt() now finds its two replaced strings gone (the change is in quasar.cpp itself; play the normal build).
+- BH2 needs: nothing for this step (trigger(b, false) does it); a public noteTrigger() stays welcome but is no longer needed.
+- NB needs: build requested in this push (alengine 0.99).
+- Summary: task QS2 T5: Quasar's note opens the hole as an attack and short sounds keep their start (dsp 15), Wave's saw at 1.0 (dsp 16), QS1's 16 presets checked in the engine (alengine 0.99); quasar_check 97/97, fx_check 443/443, ci_local 45/45 + app 3/3; build requested.

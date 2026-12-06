@@ -489,7 +489,8 @@ private:
     }
     void triggerHole() {
         if (!hole_) return;
-        for (int b = 0; b < hole_->K; b++) hole_->trigger(b, true);
+        // T5 (dsp 15 a): the note IS the attack: open every band in 0.5 ms (kind 1), not with the band's 4 to 8 ms close time
+        for (int b = 0; b < hole_->K; b++) hole_->trigger(b, false);
         hole_->ctl = hole_->kCtl;   // the radius and gains are worked out at the next frame (the trigger is exact)
     }
     bool holdsOpen(const V& v) const {
@@ -941,7 +942,7 @@ private:
                         double p2 = 2 * v.ph; p2 -= std::floor(p2); double p2q = p2 + 0.25; if (p2q >= 1) p2q -= 1;
                         p2 += 0.25; if (p2 >= 1) p2 -= 1;
                         const double saw = -(2 * p2 - 1 - dsp::blep(p2, dt)), sawq = -(2 * p2q - 1 - dsp::blep(p2q, dt));
-                        plus += wave * (0.6 * aP * sawq - plus); cross += wave * (0.6 * aX * saw - cross);
+                        plus += wave * (aP * sawq - plus); cross += wave * (aX * saw - cross);   // T5 (dsp 16): the saw at gain 1.0
                     }
                     const double ge = (1 - e * e) / (1 + 1.5 * e);   // the close passes peak at the round orbit's level
                     const double fin = t < v.fiN ? 0.5 - 0.5 * std::cos(qs2::kPi * t / v.fiN) : 1;   // the note-on fade: one starting period
@@ -982,9 +983,12 @@ private:
                 }
                 if (drOn) drone(v, grid, v.fDr, gDr, scanA, moanA, cavA, M, S);
                 if (dkOn) disk(v, grid, v.fDk, gDk, heat, flick, fifthA, visc, tilt, M, S);
+                if (t < 0.002 * sr) {   // T5 (dsp 15 b): the 2 ms fade-in only on Matter, Drone and Disk (Binary, Ring, Events keep their own)
+                    const double fi = (t + 1) / (0.002 * sr); M = M0 + (M - M0) * fi; S = S0 + (S - S0) * fi;
+                }
                 if (v.ev > qs2::EvMerge) { double Me = 0, Se = 0; const double eo = eventLayer(v, grid, v.fEv, tilt, Me, Se); M = M0 + (M - M0) * eo + Me; S = S0 + (S - S0) * eo + Se; }
-                // ---- the voice's level: 2 ms in, the Fate, its own fall into the hole, linger, escape, steal ----
-                double env = std::min(1.0, (t + 1) / (0.002 * sr)) * fateG;
+                // ---- the voice's level: the Fate, its own fall into the hole, linger, escape, steal ----
+                double env = fateG;
                 bool done = false;
                 if (t >= v.tFall) {
                     const double u = (t - v.tFall - v.holdN) / v.fallN;

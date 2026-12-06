@@ -1,5 +1,4 @@
 # QS2 (Quasar engine, 'quasar', 421Thalamus) cheat sheet (at most 40 lines)
-
 Owns: native/instruments/quasar.cpp, quasar_wt.h, tests/quasar_check.cpp, the quasar lines in native/instruments/CMakeLists.txt.
 Never index.html (QS3), never BH2's dev_blackhole*.h (write 'BH2 needs'), never NB's files except the alengine bump.
 Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md (QS1) wins over [guess] when it exists: read its newest sections.
@@ -23,16 +22,17 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
 - T2 (6 Dec, alengine 0.87): QS1 run 2 (dsp 5 to 7) done: Drone bands k+1 x note, Q 60+8k, 1/(k+1), bend with th, Cavities at
   four fixed bubbles, Moan band 0..hi; Disk fadeLow, real heat, turbulence inward (dkTbC/dkRate), width, Flicker drift (flkT/flkW)
   + 2nd harmonic, Fifth at note/3 and /2, hot spots at note/(k+1) with light curve and Tilt (disk() takes tilt). quasar_check 77.
-
 - T3 (6 Dec, alengine 0.93): QS1 run 3 Events (8) and Fates Orbit/Flyby (9); qs2Probe(I, k) for checks (Quasar::probe). quasar_check 87.
 - T4 (6 Dec, alengine 0.94): Real scale of dsp 11 (diskR_, fifR_, evapR_, v.fDk/fFi0/fFi1/fDr/fEv per voice). quasar_check 92.
 
+- T5 (6 Dec, alengine 0.99): dsp 15 (note = attack: trigger(b, false); 2 ms fade only on Matter/Drone/Disk) and 16 (saw gain 1.0);
+  16 presets checked (tests/presets_qs.h from make_presets_qs.py; the engine carries no presets, QS3 loads them). quasar_check 97.
+
 ## Next
-- QS1 run 4: presets (docs/quasar-presets.json), CPU forms.
-- Presets from docs/quasar-presets.json (QS1) when written.
+- dsp 14 cheap forms 1 to 6 (per-sample only), then dsp 18.5 (checks from reference.json). Then 'task QS2 complete'.
 
 ## Open (needs from others)
-- BH2 needs: a public noteTrigger() (trigger every band + ctl = kCtl) and a trig mode 'Note' (no key buffer needed).
+- BH2: noteTrigger() no longer needed (trigger(b, false) is the attack).
 
 ## Anchors
 - Quick build: cmake -S native/instruments -B /tmp/bi && cmake --build /tmp/bi -j2 && /tmp/bi/inst_check quasar && /tmp/bi/quasar_check

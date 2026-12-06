@@ -132,6 +132,8 @@
 // alengine 0.96 (task BH2 E5a): Black Hole's tuned defaults (Redshift 12, Bend 1.0, Fade 13.6 dB), Morph and State B as BH1 read
 //   them, switches (Place, Blueshift, Direction, To output 2) change under a 10 ms dip, and its display report: 56 numbers in the
 //   meter line's "dr" about 48 times a second, none while p.dshow is 0. fx_defaults.h now holds Black Hole's knobs. No message changed.
+// alengine 0.99 (task QS2 T5): Quasar's note opens the hole as an attack, the 2 ms fade only on Matter, Drone and Disk, Wave's
+//   saw at gain 1.0 (docs/quasar-dsp.md 15, 16). No message changed.
 // alengine 0.98 (task NP 26, lane V): the Capture panel's sound buffer on what the project plays. NEW command {"cmd":"retro",
 //   "sec":0..600,"peaks":B,"out":path,"n":frames} (mix/np_retro.h): sec sets a ring of the last sec seconds taken at the meters'
 //   point (0 = off), peaks answers B peaks oldest to newest with "fill", out writes the last n frames as a 32-bit float stereo
@@ -2373,7 +2375,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.98\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.99\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

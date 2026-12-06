@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include "../instrument.h"
+#include "presets_qs.h"
 
 using namespace al::inst;
 using al::JValue; using al::parseJson;
@@ -367,6 +368,54 @@ int main() {
               I->noteOn(0, 70, 0.9); I->process(L, R, 64);
               ok(std::fabs(al::inst::qs2Probe(I.get(), 4) / 475.7 - 1) < 0.002, "Real scale, Drone: B flat 4 = " + std::to_string(al::inst::qs2Probe(I.get(), 4)) + " Hz (475.7, raised 57 octaves)"); }
         }
+    // ---- T5: QS1 run 4 (docs/quasar-dsp.md 15 and 16): the note's start through the hole, Wave's saw gain ----
+    {
+        auto pkDb = [&](const std::string& extra, int key, std::vector<Note> ns = {}) {
+            auto I = make(SR, "{\"preset\":\"quasar\",\"bin\":-90,\"rng\":0" + extra + "}");
+            if (ns.empty()) ns = {{0.05, 0, key}};
+            Out o = render(*I, SR, ns, 0.6); return std::make_pair(o, 20 * std::log10(peak(o.L) + 1e-12));
+        };
+        const double a1 = pkDb("", 33).second, a3 = pkDb("", 57).second, a5 = pkDb("", 81).second;
+        ok(a1 > -6 && a3 > -9 && a5 > -20, "the Ring alone keeps its start through the hole (Mass 60): A1 " + std::to_string(a1) + ", A3 " +
+           std::to_string(a3) + ", A5 " + std::to_string(a5) + " dB (were -13.2, -18.4, -37.3; QS1's fix -2.4, -5.5, -14.7)");
+        {   // Torn Star Kick (docs/quasar-presets.json), two hits 0.7 s apart: QS1 measured 6.4 dB apart before, 1.3 after
+            auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Event\",\"event\":\"Tidal disruption\",\"btime\":0.45,\"bin\":-90,"
+                              "\"rng\":-5,\"rspin\":0.5,\"rmodes\":1,\"rover\":60,\"rstrike\":90,\"rlen\":300,\"mass\":20,\"hor\":250,\"level\":-2}");
+            Out o = render(*I, SR, {{0.05, 0, 33}, {0.75, 0, 33}}, 1.6); const long h = (long)(0.75 * SR);
+            const double k1 = 20 * std::log10(peak(o.L, 0, h) + 1e-12), k2 = 20 * std::log10(peak(o.L, h) + 1e-12);
+            ok(std::fabs(k1 - k2) < 2.5, "Torn Star Kick: the first hit after a pause is as loud as the next: " + std::to_string(k1) + " / " + std::to_string(k2) + " dB");
+            ok(peak(o.L) < 1.0 && peak(o.R) < 1.0, "Torn Star Kick stays under full scale: " + std::to_string(20 * std::log10(peak(o.L))) + " dB (QS1: -0.6)");
+        }
+        auto rms = [&](double w) {
+            auto I = make(SR, "{" + pure + ",\"rng\":-90,\"bwave\":" + std::to_string(w) + "}");
+            Out o = render(*I, SR, {{0.0, 0, 57}}, 1.0); double e = 0; long n0 = (long)(0.5 * SR);
+            for (long i = n0; i < (long)o.L.size(); i++) e += o.L[i] * o.L[i] + o.R[i] * o.R[i];
+            return 10 * std::log10(e / (o.L.size() - n0) + 1e-20);
+        };
+        const double w0 = rms(0), w1 = rms(100);
+        ok(w1 - w0 > -3.5 && w1 - w0 < 1, "Wave 100 % keeps the Binary's level (saw gain 1.0): " + std::to_string(w1 - w0) + " dB RMS (was -12.1)");
+    }
+    // ---- T6: QS1's 16 presets (docs/quasar-presets.json via presets_qs.h) as QS1 played them, 44.1 kHz, block 128 ----
+    {
+        int good = 0; std::string bad;
+        for (const QsPreset& q : kQsPresets) {
+            std::vector<Note> ns; { std::string x = q.notes; size_t a0 = 0;
+                while (a0 < x.size()) { size_t c = x.find(',', a0); if (c == std::string::npos) c = x.size(); double t, d; int k;
+                    if (std::sscanf(x.substr(a0, c - a0).c_str(), "%lf:%lf:%d", &t, &d, &k) == 3) ns.push_back({t, d, k}); a0 = c + 1; } }
+            bool fine = true;
+            for (int mo = 0; mo < 2; mo++) {
+                std::string js = q.json; if (mo) { if (js.find("\"b\":{}") != std::string::npos) continue; js.insert(1, "\"morph\":100,"); }
+                auto I = make(44100, js); Out o = render(*I, 44100, ns, q.secs);
+                const double pk = 20 * std::log10(std::max(peak(o.L), peak(o.R)) + 1e-12), en = endSec(o);
+                const bool f = finite(o) && pk < -0.1 && pk > -14 && (mo || std::fabs(pk - q.peak15) < 2.0) && (mo || std::fabs(en - q.ends) < 0.35 || en > q.secs - 0.1);
+                if (!f) { fine = false; char b[200]; std::snprintf(b, sizeof b, " [%s%s: peak %.1f (QS1 %.1f), ends %.2f (QS1 %.2f)]", q.name, mo ? " Morph" : "", pk, q.peak15, en, q.ends); bad += b; }
+            }
+            good += fine;
+        }
+        const int all = (int)(sizeof(kQsPresets) / sizeof(kQsPresets[0]));
+        ok(good == all, "QS1's presets play as measured (finite, under full scale, peak within 2 dB, same end; Morph 100 % finite): " +
+           std::to_string(good) + " of " + std::to_string(all) + bad);
+    }
     // ---- CPU: 4 held voices, everything on ----
     {
         auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"mat\":-12,\"msub\":-18,\"mnoise\":-30,\"bharm\":50,\"bwave\":30,\"becc\":40,\"btime\":4}");
