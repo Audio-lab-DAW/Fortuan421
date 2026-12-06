@@ -8,20 +8,20 @@ Mac 21:47: MIXER + SETTINGS + devices open: 41 fps, scripts 11.9, style/paint 9.
 - PX 2a v0.713 body:has() -> body.pxex; PX 2b v0.723 svg.cabs own layer. PX 1a v0.722 idle frame `PXF`, `pxRest`, `PX_HOOKS`
   (PX blocks sit at the END OF THE MAIN BLOCK, before '/* ===== end task RN'). PX 1b v0.731 `pxDecide`. PX 2c v0.738 `pxReadPhase`. 2d v0.745 AB2.tick.
 - Run 8, PX 2e v0.751: `pxSoon(key,fn[,ok])` = run a box-reading call in the next read phase (ufScTick, ovReach 1 s, lfCtlFade).
-- Run 10, PX 2g (tools only): mut_census.py (DOM writes a frame, frame0 or other, scroll writes), layer_census --paints/--eval.
+- Run 10, PX 2g (tools only): mut_census.py (DOM writes a frame), layer_census --paints/--eval. Run 12, PX 2i: layerize_bisect.py.
 - Run 9, PX 2f v0.757: the report names anon rAF callbacks (`pxAnonTag`); style_trace `--eval CODE`.
 - Run 11, PX 2h (tools only, NOT applied): px2h_edit.py gives the header meters fixed boxes (level, veil, peak as custom
   properties); alone (frame0 = trackMeters only) Layerize 8.0 -> 1.4 ms a commit; full page unchanged (other parts still trigger it).
 - No gain (do not retry): pan-scope canvases hidden/willReadFrequently (run 8); hiding canvases, dock, Settings, cabs (run 10).
 
-## Next (run 12), in this order
-1. Layerize: frame0 EMPTY = 0.4 ms a commit, so every trigger is inside frame0. With px2h applied to a copy, bisect
-   style_trace --settings --eval "frame0=function(){trackMeters(.008);X()}" for X = drawMixer, meters, drawViz, drawArr,
-   read-outs, playGlow, miniMeter... (old: trackMeters alone 164 ms a second). Apply px2h only together with fixes for ALL triggers.
-   Mixer fader meters: clip-path + s peaks; NOT a mask (fader designs already use -webkit-mask on .fm u), s height varies by design.
-   Chromium's trace gives no reason for PaintArtifactCompositor::Update (blink, cc, blink.debug tried).
-2. The Mac's next report: 'anon: X (own animation frame)' names the old 'unnamed 0.71 ms': make X cheaper or move it to pxSoon.
-3. More reads into pxSoon: s1Loop, lfT1Fade, place:36580 (lfFxBar), ltTwoPaint, hpx (ltMh: FORCED layout in trackMeters).
+## Next (run 13), in this order
+1. Layerize (PX 2i, tools/perf/layerize_bisect.py): the mixer's fader meters trigger it (u clip-path AND s bottom/display;
+   mask no better; composited s only 5.1). Idea: u in a wrapper span (overflow hidden) moved by a composited transform, u
+   counter-moved (same pixels, fast path); s by composited translateY (px from pm3dH heights). With the mixer closed the
+   PLAYING branch of frame0 still costs ~7 ms (play.on off inside frame0: 1.3): knock out pairs (no single part does it).
+   Apply px2h only together with all of these.
+2. paTick/clockTick/refSync/drawAtom/hxTick restyle 3.7 ms each (others 1.0): find which (style_trace --why).
+3. The Mac's next report: 'anon: X (own animation frame)'; reads into pxSoon: s1Loop, lfT1Fade, lfFxBar, ltTwoPaint, hpx.
 4. ASK (waiting): may the logo and cable dots rest after N s? 5. PX4 Electron 240 Hz flags (desktop/main.js 57-63): later.
 
 ## How to measure
