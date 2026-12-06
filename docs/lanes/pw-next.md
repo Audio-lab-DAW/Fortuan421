@@ -1,10 +1,7 @@
 # Lane PW (task PW): the web engine rests while 421Brain plays - cheat sheet, at most 40 lines
 Prefix pw/PW_HOOKS (PW, PWL taken: state is PWR, PWLV). Scripts tools/perf/pw/pwN.py + pwN_block.js (block after 'window.nbToggle=nbToggle;'),
 tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.md (PX) has PW lines.
-## PW 1 inventory (5 Dec), condensed: what of the web engine works while 421Brain plays
-- Clock (ctx.currentTime, now PWZ's own clock), click/count-in, syncGraph's worklets for every track, schedule(), BGF, master chain,
-  MON, meter worklets, analysers, paApply, timers (tick 25, worker 20, ngcSweep 500, DBUF 500, nbTick 30, nbKnobs 25, LTP 500),
-  device displays reading web nodes. Most handled by PW 1 to PW 5 below; still web: count-in, rec/armed, mic, EQ spectrum (EQS).
+## PW 1 inventory (5 Dec): clock, click, worklets, schedule(), BGF, master chain, meters, analysers, paApply, timers: handled by PW 1-9.
 ## Done
 - PW 1 v0.702: pwNeed/pwWeb hook in schedule(), bgfTick renders nothing while on, PW_HOOKS.levels (one shared Float32Array per
   meter line, for lane PM), PW_HOOKS.stat/pwStat. UI.pwRest=false = old behaviour. taskPW_1 12/12.
@@ -32,9 +29,11 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   woke the context 30 s ('sound'), ~10 s into Fractals. Graph sources started while resting are mapped (pwcMapT). taskPW_7 9/9. Live 6 -> 0.
 - PW 8 v0.777: pwcWhy 'count' only in the pass Play started (PWZ.p1 stamped by a start() wrapper): every loop pass woke the web
   engine 0.6 s + 3 s hold. 8-bar loop 20 s: wakes 4 -> 0, resting 29 -> 100 %. taskPW_8 9/9. Stand-ins need caps eqSpec (task EQS).
+- PW 9 v0.783: rests while STOPPED too (PWI, pwiWhy wraps pwcWhy's 'stopped'): 5 s hold after click/key/Stop, held notes, #ib open, page-started
+  sources, LM.M>-70, PW 2c reasons keep it awake; pointerdown/keydown wake. UI.pwIdle=false = old. taskPW_9 12/12. Stopped: live 5 -> 0.
 ## Next
 - Left awake reasons: count-in ('count'), rec, audio arm/mic, LTF fast MIDI (lane J hint logged); midiclock done by NP 24. Resting main-thread audio
-  work is small (tick+schedule ~5, bgfTick ~2.5 ms/s cloud): PW 4c could gate tick to the loop/stop checks while PWZ.on.
+  work is small (all timers ~5 ms/s while resting, census 6 Dec): PW 4c not worth it. Stopped right after load: mapAnalyze renders the map (lane A/NI), one-off.
 - PW 3c (next): the EQ's spectrum (needs per-track samples: 'ts' is 256 frames only) via a tapped block; then pwcWhy's
   'display' and PW 1's selected-path exception go. Ducker 'spec' focus (32 bands, X.mxSB) still web.
 - NOTE (scheduling chat, 6 Dec 02:20): PW 3c (EQ spectrum) is task EQS's; skip it, never touch vizEQ2 or dev_eq.h's spectrum.

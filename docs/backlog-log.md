@@ -13227,3 +13227,11 @@ Test on your Mac:
 - Same with Lead: the playhead stays at the left quarter, scrolling smooth; edit a clip while playing: it redraws at once.
 - Stop: nothing jumps more than a pixel; seek far ahead while playing in Edge: the view jumps to it as before.
 Summary: Lead and Edge follow redraw the arrangement less than half as often while playing (Edge 6.5 -> 2.1 ms a frame at 4K).
+
+## task PW 9 (v0.783): the web engine rests while stopped too
+- Before: with 421Thalamus on and the song stopped, pwcWhy said 'stopped' and the web AudioContext ran on (meters, master chain, tails rendering silence).
+- Fix (block 'task PW 9', tools/perf/pw/pw9.py + pw9_block.js; state PWI, pwiAct/pwiWhy, PW_HOOKS.idle): stopped, it rests 5 s after the last click, key or Stop when no note is held (keys, pads, piano-roll preview), the instrument browser is closed, no sound the page started is still sounding (buffers started while stopped are watched), the web master is below -70 LUFS and none of PW 2c's reasons hold (rec, armed web track, MIDI clock, mic). pointerdown/keydown wake it at once; preview, audition, voiceOn, Play and resume() wake as before. UI.pwIdle=false or 421Thalamus off: unchanged.
+- Numbers (headless, stand-in engine, Fractals, 15 s after Stop, no input; tools/perf/pw/pw_census.py variant): live worklet processors 5 -> 0, context running -> suspended, timers 1.0 -> 0.5 ms a second.
+- Checks: taskPW_9 12/12, taskPW_8 9/9, lint clean, no new duplicate names, smoke none clean.
+- Test on your Mac: 1) 421Thalamus on, play Fractals, Stop, leave the mouse for 10 s: the Performance window's web engine load drops to 0. 2) Then click a piano-roll key or a browser preview: it sounds at once. 3) Play again: starts on time. 4) 421Thalamus off: everything as before.
+- Summary: with 421Thalamus on, the web engine also sleeps while the song is stopped and the page is idle.

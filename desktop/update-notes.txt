@@ -42,3 +42,4 @@ v0.779: smoother playing with 421Thalamus: the spectra drawn from its sound (Map
 v0.780: Quasar's display moves with 421Thalamus's report: the second hole circles in, wave fronts wind out, the merge flashes, hot spots and the jet show (task QS3 Q3).
 v0.781: the Voice device's Live button sings through 421Thalamus, playing or stopped (task NP 25; needs the next Fortuan build, alengine 0.89).
 v0.782: smoother Lead and Edge follow while playing: the arrangement is redrawn about half as often and without the extra full-screen copy, the screen moves it in between (task PA 7).
+v0.783: with 421Thalamus on, the web audio engine also rests while the song is stopped and you are idle; a click or key wakes it at once (task PW 9).
