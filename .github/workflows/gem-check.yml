@@ -1,0 +1,29 @@
+name: Gemini lane check (Mac mini)
+
+# Task GEM: a hand-started check only. Does the Mac mini's runner see the agy (Antigravity CLI) sign-in?
+# It asks agy for a three-word greeting and prints where the runner runs. No repository work, no permissions flags.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 5
+    steps:
+      - name: Where the runner runs, and whether agy is signed in
+        run: |
+          set +e
+          export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+          echo "user: $(whoami)   HOME: $HOME"
+          echo "session: $(launchctl managername 2>&1)"
+          echo "terminal: $(tty 2>&1)"
+          echo "keychains: $(security list-keychains 2>&1 | tr '\n' ' ')"
+          echo "default keychain: $(security default-keychain 2>&1)"
+          echo "login keychain locked? $(security show-keychain-info ~/Library/Keychains/login.keychain-db 2>&1)"
+          echo "agy files:"; ls -la "$HOME/.gemini/antigravity-cli" 2>&1 | head -20
+          echo "--- agy usage ---"; agy usage 2>&1 | head -8
+          echo "--- agy -p ---"; agy -p "Say hi in three words" --print-timeout 60s 2>&1 | tail -5
+          echo "exit: $?"
