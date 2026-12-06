@@ -8,14 +8,14 @@ const QSP={
   fate:{Collapse:'Collapse: the note sounds and falls into the hole in the Horizon time, however long you hold the key.',
     Orbit:'Orbit: the note circles the hole fast while the key is held; when you let go it falls in.',
     Merge:'Merge: two holes spiral in during Spiral time, merge at the note\'s pitch and ring down.',
-    Flyby:'Flyby: the note swings past the hole and escapes: pitch and level dip and bend back, a slingshot.',
+    Flyby:'Flyby: the note swings past the hole and escapes: pitch and level dip and bend back, a slingshot. One octave is the deepest dip a real flyby can come back from.',
     Drone:'Drone: the note sounds freely until you let go, then lingers (Freeze).',
     Event:'Event: every note plays the chosen Event once, a one-shot gesture from a real process.'},
   ev:{'Merge':'Merge: the Binary chirp, then the Ring, then silence. A riser and an impact.',
-    'Tidal disruption':'Tidal disruption: a star is torn apart. A bright burst, then a long glow that fades and bends.',
+    'Tidal disruption':'Tidal disruption: a star is torn apart. A bright burst, then a long glow that fades as time to the power -5/3; the pitch sinks with the glow.',
     'Flare':'Flare: a hot spot lights up and circles a few times before it falls in. A rising, pulsing sweep.',
-    'Jet':'Jet: a narrow beam shot out along the axis. A hard, bright burst upward.',
-    'Evaporation':'Evaporation: a tiny hole radiates faster and faster and ends in a flash. Pitch and brightness run away upward and pop.'},
+    'Jet':'Jet: a narrow beam shot out along the axis. A hard, bright burst upward. Tilt 0 points the beam at you; from the side you hear both beams sink.',
+    'Evaporation':'Evaporation: a tiny hole radiates faster and faster and ends in a flash. Pitch and brightness run away upward and pop. The hole is gone after the flash: nothing rings.'},
   tip:{voices:'Voices: how many notes can sound at once. The oldest fades out when you play more.',
     glide:'Glide: how long a new note slides from the last pitch.',tune:'Tune: moves every pitch in semitones (ignored with Real scale on).',fine:'Fine: moves every pitch in cents.',
     bin:'Binary: two black holes circling each other and spiralling in. The rising chirp before the merge; off at -90 dB.',
@@ -56,6 +56,9 @@ const QSP={
     mix:'Mix: how much of the hole\'s sections you hear against the generators as they are.',
     setb:'Set B: store the knobs as they are now as state B. Morph moves toward it.',ab:'A/B: jump between the knobs as they are (A) and state B.',
     render:'Render: write this one-shot into the song as a sample, as the Kick designer does.'},
+  /* with the Fate Event the Binary's path knobs shape the Event (docs/quasar-dsp.md 8.1): they stay live and say so */
+  evk:{btime:'With an Event: the Event\'s length.',bstart:'With an Event: how many octaves the pitch travels (Flare, Jet, Evaporation).',
+    bcurve:'With an Event: from the real law to an even climb (Evaporation).',btilt:'With an Event: the angle you see it from (Flare, Jet).'},
   /* the Binary's own sync: which knob it replaces and its note picker */
   syn:{bsync:['btime','bnote']}};
 function qsTip(k){return QSP.tip[k]||(typeof BH4P==='object'&&BH4P.tip[k])||''}
@@ -63,12 +66,12 @@ function qsTip(k){return QSP.tip[k]||(typeof BH4P==='object'&&BH4P.tip[k])||''}
 function qsOpen(id){const F=UI.qsFold||{};if(id in F)return F[id]!==false;if(id==='hole')return false;return!(id[0]==='h'&&typeof BH4P==='object'&&BH4P.fold0.includes(id.slice(1)))}
 function qsSyn(){return Object.assign({},QSP.syn,typeof BH4P==='object'?BH4P.syn:{})}
 /* a knob with its plain tooltip, dimmed when a Sync replaces it by a note */
-function qsK(I,k,cls){let h=qsKn(I,k);if(!h)return'';const tp=qsTip(k);if(tp)h=h.replace(/title="[^"]*"/,'title="'+esc(tp+' Drag up or down, shift for fine, double-click to reset.')+'"');
+function qsK(I,k,cls){let h=qsKn(I,k);if(!h)return'';const ev=I.fate==='Event'&&QSP.evk[k],tp=qsTip(k)+(ev?' '+QSP.evk[k]:'');if(ev)cls=(cls||'')+' qsevk';if(tp)h=h.replace(/title="[^"]*"/,'title="'+esc(tp+' Drag up or down, shift for fine, double-click to reset.')+'"');
   const sy=Object.entries(qsSyn()).find(([s,[kn]])=>kn===k);if(sy&&String(I[sy[0]]||'Free')!=='Free')cls=(cls||'')+' qsoff';return cls?h.replace('class="kn"','class="kn '+cls.trim()+'"'):h}
 function qsS(I,k){const sy=Object.entries(qsSyn()).find(([s,[,nt]])=>nt===k);if(sy&&String(I[sy[0]]||'Free')==='Free')return'';
   let h=qsSw(I,k);const tp=qsTip(k);if(tp)h=h.startsWith('<button')?h.replace(/title="[^"]*"/,'title="'+esc(tp)+'"'):h.replace('<label ','<label title="'+esc(tp)+'" ');return h}
 function qsSec(id,name,inner,lvl){const o=qsOpen(id);return`<section class="qssec${o?'':' qsf'}${lvl?' qslv':''}" data-qsec="${id}"><button class="qsh" data-qsb="fold:${id}" aria-expanded="${o}" title="${o?'Fold ':'Open '}${esc(name)}">${esc(name)}</button>${o?`<div class="qsk">${inner}</div>`:''}</section>`}
-function qsPanel(t,I){const fl=I.fate||'Merge',ev=I.event||'Merge',ro=qsRaise(I);
+function qsPanel(t,I){const fl=I.fate||'Merge',ev=I.event||'Merge';
   const fate=`<section class="qsfate" aria-label="Fate: what a note does"><span class="qsh0">Fate: what a note does</span><div class="qsfg" role="group" aria-label="Fate">${QS.fates.map(f=>`<button class="smtg${fl===f?' on':''}" data-qsb="fate:${f}" aria-pressed="${fl===f}" title="${esc(QSP.fate[f])}">${f}</button>`).join('')}</div>
 <p class="qswhat">${esc(fl==='Event'?QSP.ev[ev]||QSP.fate.Event:QSP.fate[fl])}</p><div class="qsrow"><label class="qssel qsev${fl==='Event'?' on':''}" title="${esc(QSP.ev[ev]||'')}"><span>Event</span><select data-qss="event" aria-label="Event">${QS.events.map(x=>`<option${x===ev?' selected':''}>${esc(x)}</option>`).join('')}</select></label>
 <button class="smtg qsshot${+I.shot?' on':''}" data-qsb="shot" aria-pressed="${!!+I.shot}" title="${esc(QSP.tip.shot)}">${+I.shot?'One-shot':'Gate'}</button></div></section>`;
@@ -79,8 +82,10 @@ function qsPanel(t,I){const fl=I.fate||'Merge',ev=I.event||'Merge',ro=qsRaise(I)
     (ho?HS.map(([n,ks,cs])=>qsSec('h'+n,n,ks.map(k=>qsK(I,k)).join('')+(cs.length?`<div class="qssw">${cs.map(k=>qsS(I,k)).join('')}</div>`:''))).join(''):'');
   const glob=`<section class="qssec qsglob" data-qsec="glob"><span class="qsh0">Quasar</span><div class="qsk">${['level','morph','mix'].map(k=>qsK(I,k)).join('')}
 <div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button></div>
-<div class="qsscale">${qsK(I,'msun')}<button class="smtg${+I.real?' on':''}" data-qsb="real" aria-pressed="${!!+I.real}" title="${esc(QSP.tip.real)}">Real scale</button><span class="qsro" title="${esc(QSP.tip.real)}">${+I.real?'raised '+ro.n+' octaves':'off: Tune sets the pitch'}</span></div></div></section>`;
+<div class="qsscale">${qsK(I,'msun')}<button class="smtg${+I.real?' on':''}" data-qsb="real" aria-pressed="${!!+I.real}" title="${esc(QSP.tip.real)}">Real scale</button><span class="qsro" title="${esc(QSP.tip.real)}">${+I.real?esc(qsRealTxt(I,qsRepK(t))):'off: Tune sets the pitch'}</span></div></div></section>`;
   return instShell(t,I,'Quasar',`<div class="qsd0">${typeof qsvHtml==='function'?qsvHtml(t,I):qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${hole}${glob}</div>`,'qsd')}
+/* the engine's own Real scale octaves for a track, when 421Thalamus reported in the last few seconds (else undefined) */
+function qsRepK(t){try{const s=typeof QSV==='object'&&QSV.st.get(String(t.id));if(s&&qsNative()&&performance.now()-s.at<5000)return s.v[7]}catch(e){}return undefined}
 /* Render is wired to 421Thalamus in Q4; until then it says so */
 function qsRender(t){try{toast(qsNative()?'Quasar: Render arrives with the next Quasar update.':'Quasar plays in 421Thalamus only, so Render needs it on.')}catch(e){}return false}
 {const st=document.createElement('style');st.textContent=`.qsd .qsd0{padding:2px 0}.qsd .qspic{display:block;width:320px;max-width:100%;height:auto}
@@ -97,7 +102,7 @@ function qsRender(t){try{toast(qsNative()?'Quasar: Render arrives with the next 
 /* the frame's preset bar floats over the top right corner: the last column starts below it */
 .qsd .qsscale{grid-row:1/-1;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:34px;width:112px}.qsd .qsscale>.smtg{height:22px;min-height:22px;font-size:11px;padding:0 8px;margin:0}.qsd .qsscale>.qsro{text-align:center}
 .qsd .qsk{display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:3px 4px;align-content:start}
-.qsd .qsk>.kn{margin:0!important}.qsd .qsk>.qsoff{opacity:.38}.qsd .qsk>.qslev output{color:#e8a255}
+.qsd .qsk>.kn{margin:0!important}.qsd .qsk>.qsoff{opacity:.38}.qsd .qsk>.qsevk>label,.qsd .qsk>.qsevk span{color:#e8a255}.qsd .qsk>.qslev output{color:#e8a255}
 .qsd .qssw{grid-row:1/-1;display:grid;grid-template-rows:repeat(4,auto);grid-auto-flow:column;grid-auto-columns:minmax(84px,112px);gap:3px 6px;padding-top:2px;align-content:start}
 .qsd .qssel{display:flex;flex-direction:column;align-items:stretch;gap:1px;font-size:10px;color:color-mix(in srgb,currentColor 74%,transparent);white-space:nowrap;margin:0}
 .qsd select{height:22px;font-size:11px;padding:0 4px;width:100%;color:#dcdee6}.qsd select option{color:initial}

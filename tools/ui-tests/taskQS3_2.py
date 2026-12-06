@@ -51,7 +51,7 @@ with sync_playwright() as sync:
     ok('rings longer' in J("fxin.querySelector('[data-c=\"fx:qs:rspin\"]').title"), 'Hole spin says what it is and what you hear')
     R("fxin.querySelector('[data-qsb=\"real\"]').click()")
     ro = J("fxin.querySelector('.qsglob .qsro').textContent")
-    ok(J("S.tracks[1].inst.real") == 1 and re.fullmatch(r'raised -?\d+ octaves', ro), 'Real scale turns on and the read-out says how many octaves it is raised', ro)
+    ok(J("S.tracks[1].inst.real") == 1 and re.fullmatch(r'(raised \d+ octaves?|lowered \d+ octaves?|real pitch), ring: [0-9.]+ k?Hz', ro), 'Real scale turns on and the read-out says how many octaves it is raised', ro)
     G = J("[...fxin.querySelectorAll('.qsglob [data-c],.qsglob [data-qsb]')].map(e=>e.dataset.c||e.dataset.qsb)")
     ok(all(x in G for x in ['fx:qs:level', 'fx:qs:morph', 'fx:qs:msun', 'setb', 'ab', 'render', 'real']), 'the global row: Level, Morph, Solar masses, Set B, A/B, Render, Real scale', G)
     R(STUB + "NBE.on=true;NBE.ready=true")

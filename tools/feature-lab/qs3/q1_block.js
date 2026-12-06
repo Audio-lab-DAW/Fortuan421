@@ -55,9 +55,16 @@ function qsFmt(v,u){if(u==='qs:x')return v.toFixed(2);if(u==='qs:below')return v
 function qsOK(I){return!!(I&&I.preset==='quasar')}
 function qsNative(){return!!(typeof nbApi==='function'&&nbApi()&&typeof NBE==='object'&&NBE.on)}
 function qsEng(){return qsNative()?'Plays in 421Thalamus.':'Plays in 421Thalamus only'+(typeof nbApi==='function'&&nbApi()?': turn it on in View > Play Through 421Thalamus.':' (the Fortuan 4:2:1 desktop app); the web engine stays silent.')}
-/* Real scale: how many whole octaves the real pitch is raised to be heard (the read-out says it, as NASA does). The ringdown of a
-   hole of M Suns rings at about 12 kHz / M [check: QS1]; folded into 40 Hz .. 4 kHz */
-function qsRaise(I){const f0=12000/Math.max(1,+I.msun||65);let n=0,f=f0;while(f<40&&n<80){f*=2;n++}while(f>4000&&n>-10){f/=2;n--}return{n,f}}
+/* Real scale (docs/quasar-dsp.md 11): one fold for every pitch. ref = 17285.5 / Solar masses; nothing moves while 30..4000 Hz,
+   else whole octaves into 220..440 Hz (k up, or down when negative). The ring: 32312.5 F_220(spin) Hz per Sun (Berti's fit),
+   times 2^k. The report's [7] (Quasar::realOctaves) is the engine's own k and wins when it is there. */
+function qsF220(a){a=Math.max(0,Math.min(.998,+a||0));return 1.5251-1.1568*Math.pow(1-a,.1292)}
+function qsRaise(I){const m=Math.max(1,+I.msun||65),ref=17285.5/m,n=ref>=30&&ref<=4000?0:Math.ceil(Math.log2(220/ref));return{n,f:32312.5*qsF220(I.rspin??.7)/m*Math.pow(2,n)}}
+function qsHz(f){return f>=1000?(f/1000).toFixed(f>=1e4?1:2)+' kHz':(f<10?f.toFixed(1):Math.round(f))+' Hz'}
+function qsOct(n){n=Math.round(n);const a=Math.abs(n);return n?(n>0?'raised ':'lowered ')+a+(a>1?' octaves':' octave'):'real pitch'}
+/* the read-out: 'raised k octaves, ring: X Hz' ('real pitch' when nothing moves); the Drone: B flat on the Perseus wave */
+function qsRealTxt(I,k){if(I.fate==='Drone')return'B flat = '+qsOct(57+Math.round(+I.doct||0));const r=qsRaise(I);if(Number.isFinite(k)&&Math.round(k)!==r.n){r.f*=Math.pow(2,Math.round(k)-r.n);r.n=Math.round(k)}
+  return qsOct(r.n)+', ring: '+qsHz(r.f)}
 /* State B: every knob and switch of Quasar and the hole (not Morph, not B itself) */
 function qsSnap(I){const o={},P=qsAllP();for(const k in P)if(k!=='morph'&&I[k]!==undefined)o[k]=I[k];for(const k of Object.keys(Object.assign({},qsHoleInit(),QS.init)))if(I[k]!==undefined)o[k]=I[k];return JSON.parse(JSON.stringify(o))}
 function qsSetB(t){const I=t&&t.inst;if(!qsOK(I))return false;try{pushUndo()}catch(e){}I.b=qsSnap(I);changed(false);try{toast('Quasar: state B stored. Morph moves toward it, A/B jumps.')}catch(e){}return true}
@@ -79,7 +86,7 @@ function qsPic(I){const T=(window.LOOK&&LOOK.tm)||{},bg=T.display||'#07080c',un=
   for(let i=0;i<sp;i++){const a=i/sp*Math.PI*2+.4;s+=`<circle cx="${(280+Math.cos(a)*R*2.9).toFixed(1)}" cy="${(75+Math.sin(a)*R*.53).toFixed(1)}" r="2.2" fill="${un}"/>`}
   s+=`<circle cx="280" cy="75" r="${R}" fill="#000"/><circle cx="280" cy="75" r="${(R*1.07).toFixed(1)}" fill="none" stroke="${un}" stroke-width="1.5"/>`;
   if(bin)s+=`<circle cx="${280+R*2.1}" cy="${75-R*.9}" r="${(R*.42*(+I.bratio||.8)).toFixed(1)}" fill="#000" stroke="${un}" stroke-width="1"/><path d="M${280+R*1.5} ${75-R*1.4}a${R*1.6} ${R*1.6} 0 0 1 ${R*1.3} ${R*1.1}" fill="none" stroke="${mut}" stroke-width="1" stroke-dasharray="2 3"/>`;
-  s+=`<text x="12" y="20" fill="${ink}" font-size="11">Fate: ${esc(fl)}</text><text x="548" y="20" fill="${ink}" font-size="11" text-anchor="end">${+I.real?esc(qsSun(I.msun)+' · raised '+ro.n+' octaves'):'Mass '+Math.round(+I.mass||0)+' %'}</text>`;
+  s+=`<text x="12" y="20" fill="${ink}" font-size="11">Fate: ${esc(fl)}</text><text x="548" y="20" fill="${ink}" font-size="11" text-anchor="end">${+I.real?esc(qsSun(I.msun)+' · '+qsOct(ro.n)):'Mass '+Math.round(+I.mass||0)+' %'}</text>`;
   if(!qsNative())s+=`<rect x="0" y="56" width="560" height="40" fill="rgba(7,8,12,.78)"/><text x="280" y="72" fill="rgba(255,255,255,.9)" font-size="12" text-anchor="middle">Quasar plays in 421Thalamus only</text><text x="280" y="88" fill="rgba(255,255,255,.66)" font-size="10" text-anchor="middle">${typeof nbApi==='function'&&nbApi()?'Turn it on in View &gt; Play Through 421Thalamus. Until then it is silent.':'It plays in the Fortuan 4:2:1 desktop app. Here it is silent.'}</text>`;
   return s+'</svg>'}
 /* Q1's panel (Q2 lays it out properly): the picture, Fate and Event, the voice, the five generators, Real scale, the hole's

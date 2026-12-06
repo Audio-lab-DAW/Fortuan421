@@ -69,7 +69,7 @@ function qsvMove(g,w,h,I,sc,v,s,now){const L=window.LOOK||{},T=L.tm||{},ink=T.in
       g.moveTo(cx,cy-R*1.1);g.lineTo(cx,cy-R*1.1-(cy-R*1.1-4)*jl);g.moveTo(cx,cy+R*1.1);g.lineTo(cx,cy+R*1.1+(h-4-cy-R*1.1)*jl*.8);g.stroke()}}
   g.restore();
   if(v){const n=Math.round(v[0]);txt(g,n?n+(n>1?' voices':' voice'):'Silent',10,h-8,n?ink:mut,10);
-    if(v[7]>0)txt(g,'raised '+Math.round(v[7])+' octaves',w-10,h-8,ink,10,'right');else if(+I.morph>0)txt(g,'Morph '+Math.round(+I.morph)+' % to B',w-10,h-8,mut,9,'right')}
+    if(+I.real)txt(g,qsRealTxt(I,v[7]),w-10,h-8,ink,10,'right');else if(+I.morph>0)txt(g,'Morph '+Math.round(+I.morph)+' % to B',w-10,h-8,mut,9,'right')}
   else if(qsNative())txt(g,'Play a note',w/2,h-8,mut,9,'center')}
 /* one canvas: nothing to do when the report and the knobs are as last drawn; else the still part from its cache and the moving part */
 function qsvOne(cv,t){const I=t.inst,now=performance.now(),nat=qsNative(),s=QSV.st.get(String(t.id)),live=!!(nat&&s&&now-s.at<1500),r=fitRect(cv);
