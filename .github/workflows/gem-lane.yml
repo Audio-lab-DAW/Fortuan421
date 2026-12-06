@@ -90,7 +90,7 @@ jobs:
           set +e
           date +%s > "$RUNNER_TEMP/gem-start"; export API_LANE_START_FILE="$RUNNER_TEMP/gem-start"
           M=""; [ -n "$MODEL" ] && M="--model $MODEL"
-          { echo "agy $(agy --version 2>&1 | head -1), model ${MODEL:-the plan's default}; sandbox, auto mode; no new task after 75 min"; echo '```'; echo "quota before:"; agy usage 2>&1 | head -30; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "agy $(agy --version 2>&1 | head -1), model ${MODEL:-plan default}; sandbox, auto mode; no new task after 75 min"; echo '```'; echo "quota before:"; agy usage 2>&1 | head -30; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           agy -p "$(cat docs/lanes/gem-lane-prompt.md)" $M --sandbox --mode auto --print-timeout 100m --output-format json > "$RUNNER_TEMP/gem-lane.json" 2> "$RUNNER_TEMP/gem-lane.err"
           rc=$?
           { echo "exit code: $rc"; echo '```'; echo "quota after:"; agy usage 2>&1 | head -30; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
