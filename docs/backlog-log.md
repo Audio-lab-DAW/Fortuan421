@@ -13282,3 +13282,10 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - Checks: taskBH4_4 11/11, taskBH4_3 12/12 (its burst check now allows drawn frames between reports), taskBH4_2 15/15, taskBH4_1 16/16, lint clean, no new duplicate names, smoke none+keyboard. Screenshots dark and Chart paper looked at.
 - BH2 needs: drRead for bhole (still not seen in dev_blackhole.h): the 56 numbers under the fx id in "dr". BH3 needs: nothing. QS3: BH_HOOKS.hole / bhp4Hole is there to swap qsvStill's hole.
 - Summary line: task BH4 P4 v0.786: Black Hole's display is BH3's look A (bhDisplay, 0.29 ms script a drawn frame, nothing idle); BH_HOOKS.hole for Quasar; BH2 still needs drRead.
+
+## task PX 2j (6 Dec 2026, tools only, no release): the fader meters fixed, and the playhead found as the last Layerize trigger
+- Tools: tools/perf/px/px2j_probe.py (experiment sets meters, knockin, knockout, playhead over layerize_bisect.py), tools/perf/px/px2j_edit.py (ready, not applied).
+- Fader meters (px2j_edit.py on a copy with px2h, trackMeters + drawMixer only, cloud 4k, 2 rounds): Layerize 6.0 / 6.4 -> 2.8 / 2.8 ms a commit; the bar is cut by a mask edge (a custom property), the peak line is a band in a fixed box; designs with their own bar mask or rounded peak lines keep the old way. Tried and worse: composited wrappers or peak layers moved by transforms, border-width cuts (16 to 25 ms a commit).
+- With the mixer closed, the playing frame's last triggers are the playhead layer (PHL, a transform written each frame, even with will-change) AND the time flag (#phFlag, left): both off 9.0 -> 0.4 ms a commit. A line moved by a Web Animation: 0.6; the same line moved by a transform written each frame: 9.6. Next: the playhead, the flag and the follow scroll as compositor animations (with PA), then px2h + px2j + that together.
+- Nothing in index.html changed, so nothing to test on the Mac.
+- Summary: task PX 2j: fader meters fix built and measured (Layerize 6.2 -> 2.8 ms a commit on their own), and the playhead's per-frame transform proved to be the last trigger (a Web Animation avoids it); applied together next (no app change).
