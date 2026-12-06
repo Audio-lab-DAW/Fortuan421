@@ -12,3 +12,4 @@
 - 6 Dec 6th run: AS4/BH4/QS3 panel tests rerun, all pass (117 checks). UP round 4 not started (needs a long run).
 - 6 Dec 7th run: UP round 4 first part (new device panels, dark+Light) clean except onAccent text 3.7:1 (note for lane S in log). Next: round 4 rest (EQ spectrum menu, notifications, Settings Audio, areas 1-8), speed/NP lines have nothing to take.
 - 6 Dec 8th run: UP round 4: Pro EQ menus + Settings Audio clean (scratch sweep, no app change). Next standing: round 4 areas 1 to 8, then FT2/QA.
+- 6 Dec 9th run: QA favicon line (IC4/IC6) noted for lane IC/RI; nothing else new.
