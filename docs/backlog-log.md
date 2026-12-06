@@ -14080,3 +14080,8 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 ## 6 December 2026: task UP round 5 area 5 (API)
 - Piano roll, launcher, takes, dark and Light: taskUP_5 and taskUP_13 pass, no app change. taskUP_13's element screenshot timed out waiting for the element to settle on this runner: it now waits up to 240 s with animations off (same for its page screenshots and taskUP_5's).
 - Summary line: UP round 5 area 5 clean; next area 6 (Settings tabs).
+## 6 December 2026: task NB tag check and Proxima Centauri's Field level in ci_local
+- Tag: native-app-110 is out (my 23:19 Brussels request: alengine 1.11 AS3 R4c and 1.12 BH2 T6). No newer 'NB: please request a build'; no build requested (nothing native changed for the app).
+- Done (task API-2's 'NB needs'): CMake target as_field_level (native/instruments, like as_ref_dump) and the counted check nb_asfield_check in ci_local: Space 10/25/50/75/100 wet -21.9/-14.3/-8.5/-5.0/-2.7 dB against the lab's -21.7/-14.1/-8.6/-5.4/-3.0, PASS. ci_local 47/47 + app 3/3.
+- Test on your Mac (after native-app-110): 1. RL1: add a VST3 instrument into an open song and play a note: it sounds. 2. Proxima Centauri: fast chords past the voice limit, no clicks. 3. Black Hole at Mass 0 sounds like the dry track; Mass up starts the fall without a click.
+- Summary line: task NB: native-app-110 out (1.11 + 1.12); Proxima Centauri's Field level is now a counted ci_local check (47/47 + app 3/3).
