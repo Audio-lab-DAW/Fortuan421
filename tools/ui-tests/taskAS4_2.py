@@ -38,6 +38,8 @@ with sync_playwright() as sync:
     ok(J("fxin.querySelector('[data-c=\"fx:acen:a1amt\"]').classList.contains('as4off')&&!fxin.querySelector('[data-c=\"fx:acen:a3amt\"]').classList.contains('as4off')"), 'in Omicron the amplifiers not selected are dimmed')
     # emitters: drag and keys
     def box(sel):
+        # API (6 Dec): since the live fix 'the devices panel never scrolls by itself' a scroll counts only right after the user's wheel
+        R("fxin.dispatchEvent(new WheelEvent('wheel',{bubbles:true}))")
         l = pg.locator(sel); l.scroll_into_view_if_needed(); pg.wait_for_timeout(100); return l.bounding_box()
     ok(J("S.tracks[1].inst.belly") == 1, 'Belly first starts on')
     db = box('#fxin .as4d [data-as4e="2"]'); pg.mouse.move(db['x'] + db['width'] / 2, db['y'] + db['height'] / 2); pg.mouse.down(); pg.mouse.up(); pg.wait_for_timeout(200)

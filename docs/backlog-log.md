@@ -14048,3 +14048,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 - Black Hole, Quasar (sections open and folded) and Proxima Centauri (cockpit and Plain), dark and Light: Proxima's Plain view squeezed the Cockpit / Plain switch to "Co" / "Pl" with Preview running into the 421Thalamus note, and cut "Lattice" in the amplifiers' Selected row. Block UP20 (override, AS4 complete): the row wraps, the buttons keep their words. Test taskUP_20.py (# for: task API-3) passes; taskAS4_3 passes; lint and smoke pass.
 - taskAS4_2 fails on its pointer drags (knobs off screen at x 3632), also without UP20: qa-queue line.
 - Summary line: UP round 5 started: Proxima Centauri's Plain view top row and Selected buttons readable (v0.839); BH and Quasar clean.
+
+## 6 December 2026: task API run (QA: taskAS4_2 repaired)
+- taskAS4_2's emitter drags and Wave-onto-Space aim missed because the live fix 'the devices panel never scrolls by itself' (lfFxScroll) put the test's scroll-into-view back; the test now sends a wheel event first (counts as the user's scroll): 20/20. BH4_2, BH4_5, QS3_2, AS4_3, AS4_4 pass as they are. No app change.
+- Summary line: taskAS4_2 passes again (test followed the newer panel scroll rule).
