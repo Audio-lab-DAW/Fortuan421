@@ -12570,3 +12570,9 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 - QS3 needs: nothing new (the ids of the contract).
 - NB needs: build requested (this push, alengine 0.75 with Quasar G1 to G3).
 - Summary: task QS2 G3: Quasar's Drone and Disk generators (alengine 0.75), quasar_check 43/43, 2.9 % CPU at defaults, 6.6 % with everything on; build requested.
+
+## task UP area 1 (round 3), v0.755 (lane U, polish pass)
+- Fixed: Performance screen: until the screen's refresh rate is measured (first seconds after opening, or while the page rests), "Frames" read "7 of ? fps" and the copied report "Screen: 7 of ? fps"; now "7 fps" until the rate is known, then "7 of 240 fps" as before. Transport bar, top bar (playhead time flag, history/undo/help/bell), the Settings mark, clock, tempo, level and CPU boxes re-checked dark and Light: clean (taskUP_1 and taskUP_9 all ok).
+- Block #UP17 (tools/feature-lab/up/up17_block.js, wraps ufpFill and ufpReportText). Test taskUP_17.py all ok (5 fail on v0.754), lint clean, smoke none+keyboard.
+- Test: 1) open the app and at once open Performance (click the CPU box); 2) "Frames" shows "N fps" without a question mark; 3) after a few seconds it shows "N of <your screen rate> fps", and Copy report has the same line.
+- Summary line: task UP v0.755 area 1 (round 3): Performance "Frames" no longer shows "of ? fps" before the screen rate is known; area 1 otherwise clean; taskUP_17 all ok.

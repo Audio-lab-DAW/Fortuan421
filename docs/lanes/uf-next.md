@@ -4,8 +4,7 @@ Each run: next area, screenshots at 2194x1139 at 1.75x dark + Light (light: `lfT
 fix in a block, release. Block: tools/feature-lab/up/up<n>_block.js, `python3 tools/feature-lab/up/up_edit.py <n> [index.html] [version]`
 (goes after task UF8's block / the last UP block, re-runnable, bumps VERSION). Contrast + cut-off finder: tools/feature-lab/up/up_contrast.js
 (page.evaluate(js, 'selectors') -> rows under AA or clipped). Test tools/ui-tests/taskUP_<n>.py ('# for: task UP').
-Lint: `npm install --prefix tools/release-gate/.deps acorn@8.14.0` first. Smoke (electron needs `node node_modules/electron/install.js`): electron@45.4.1 in a scratch dir, `cd desktop && node scripts/sync-app.js`,
-NODE_PATH=<scratch>/node_modules:/opt/npm-tools/node_modules ELECTRON=.../dist/electron xvfb-run ... smoke_electron.js --secs 20 --scen none,keyboard (over 2 min: background).
+Lint: `npm install --prefix tools/release-gate/.deps acorn@8.14.0` first. Smoke (electron needs `node node_modules/electron/install.js`): electron@45.4.1 in a scratch dir, `cd desktop && node scripts/sync-app.js`, NODE_PATH=<scratch>/node_modules:/opt/npm-tools/node_modules ELECTRON=.../dist/electron xvfb-run ... smoke_electron.js --secs 20 --scen none,keyboard (over 2 min: background).
 Areas: 1 transport+top bar, Settings mark, Performance; 2 headers/arrangement/clips; 3 mixer; 4 devices; 5 piano roll, Sing to notes, launcher,
 takes, spectral; 6 Settings tabs; 7 About, start screen, update window, notifications, dialogs, menus, palette; 8 mastering, export, racks.
 
@@ -31,11 +30,11 @@ takes, spectral; 6 Settings tabs; 7 About, start screen, update window, notifica
 - R2 area 6 v0.704 (UP14): Glass rows (.glr, 3 cells in the 4-col .pmr grid) overlapped labels, #layVizDock cut, Light: .hczM mini header kept #hdrin's navy ink on #17181d (Settings preview + Track controls window), hczEd chosen preset 3.2:1. #upCss14, taskUP_14.py.
 - R2 area 7 v0.711 (UP15): bell list cut messages at 90 chars (wrap of ovnLog fills OVN.log text), times 2.8:1 / read rows 1.7:1 (lfSeen), #ib cut descriptions no tooltip (pointerover title), #ib chosen count, #mset .seg .on blue. #upCss15, taskUP_15.py. Clip menu, New project, keys sheet clean.
 - R2 area 8 v0.718 (UP16): rack chain Pan chip on the centre tick (now right end), .ftrk-kn rows 2 px apart (now 7), Light .ftrk button.on 3.8:1 (white). #upCss16, taskUP_16.py. Mastering/export clean.
+- R3 area 1 v0.755 (UP17): Performance Frames "7 of ? fps" before the rate is measured (also in the report), now "7 fps" (wrap of ufpFill/ufpReportText). Test taskUP_17.py. Bottom lfMv option row (.lfwb op .3) faint until hover: live fix, by design; #phFlag 0:00 in the top bar is the playhead time flag.
 ## Left / for other lanes
 - Light: top bar (#ptabs) stays dark, transport and ruler cream (lane S: --gtr2 not themed).
 - Idle redraws: arrangement fine; rAF loops lfMvTick, s1Loop, loop, frame run at 60 fps while idle (early returns?): check in their areas.
 - Light: bottom strip under the transport and the mixer stay dark (K/S); take lanes a dark band (ltTkDraw, J); spectral map blue/brown on cream (I2).
 - The Assistant panel's glass shows clip names through its text (task AS / GL engine).
 - Export file name default 'Fortuan Pro mix' (not 4:2:1; ':' is not file-safe): ask the user. Lane F: some palette commands put a sentence in their key field (ovKeyTx). Lane A: group lane hint runs across summary bars. Lane E: Auto Filter corner read-out doubled, Limiter ceiling label under its dot.
-## Next: round 3 from area 1 (transport, top bar, Settings mark, Performance). Check the gate's newest 'task RG' entry for taskUP_* first.
-- task RN: names in CLAUDE.md / desktop/rn-rename.js are final (Fortuan 4:2:1 Alpha, com.fortuan.421); repo Audio-lab-DAW/Fortuan421.
+## Next: round 3 area 2 (track headers, arrangement, clips). Check the gate's newest 'task RG' entry for taskUP_* first. Names: task RN (CLAUDE.md, desktop/rn-rename.js) are final.

@@ -17,3 +17,4 @@ v0.751: smoother while you move the mouse: the Controls button's fade, the pans'
 v0.752: the Pro EQ's display draws its grid and labels once and reuses them, about a quarter less work a frame (task PM 2b).
 v0.753 live fix: chosen buttons in devices glow (Kick designer Pitch/Amp, Pro EQ Off/Post/Pre+Post, A/B, modes); Track controls follows the selected track with Per track on or off, and with Per track on other tracks can be selected again.
 v0.754: Black Hole, a new effect that makes long sounds short as they fall into a black hole, is in the effects list (Space & time); it plays in 421Thalamus (task BH4 P1).
+v0.755: the Performance screen says "20 fps" until it knows your screen's rate, instead of "20 of ? fps" (task UP).
