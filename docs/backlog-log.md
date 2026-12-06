@@ -13839,6 +13839,9 @@ Summary line: the new devices' panel tests all pass; nothing to fix.
 - NB needs: a build is requested in this push (carries BH2 1.06, 1.08, 1.09 and AS3 1.05, 1.07). BH4 needs: nothing new. BH1 or the user: decide on AGC 3 (a fixed 500 ms latency in White).
 - Summary line: task BH2 AGC 4 (alengine 1.09): Space's tap bank and diffusers crossfade when Curve or Expanse moves (no clicks); fx_check 446/446, ci_local 46/46 + app 3/3; only AGC 3 left (needs a decision).
 
+## v0.810 live fix (6 December 2026)
+- Song overview: faint waveforms and MIDI notes in the clips, automation (clip envelopes and device automation) as hairlines in their colours over each other.
+
 ## task MQ 1 (6 Dec 2026): the master loudness map answers at once and says when it is up to date
 - The user: "improve it so it's basically instant ... now it's just loading all the time and you don't really know if it's already loaded ... it needs to be dynamic", without much CPU.
 - Found: measuring stopped while the song played and for 0.6 s after every mouse move; turning any effect knob put the whole song out of date although the map's fast render has no effects; after an undo a piece could stay dim for ever; "analysing…" was the only state.
