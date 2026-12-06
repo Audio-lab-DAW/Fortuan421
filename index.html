@@ -55392,10 +55392,14 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   B+','+A+'{content:"";position:absolute;pointer-events:none;z-index:-1}'+
   B+'{inset:0;border-radius:inherit;padding:1px;background:conic-gradient(from 200deg,rgba(255,255,255,.85),rgba(255,120,200,.55),rgba(255,225,120,.6),rgba(255,255,255,.35),rgba(110,255,215,.55),rgba(110,170,255,.6),rgba(200,140,255,.5),rgba(255,255,255,.85));'+
   '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.75}'+
-  A+'{top:0;bottom:0;left:-60%;width:60%;background:linear-gradient(105deg,transparent 10%,rgba(255,255,255,.16) 30%,rgba(255,120,200,.14) 42%,rgba(255,230,120,.14) 50%,rgba(120,255,220,.14) 58%,rgba(120,170,255,.16) 66%,rgba(255,255,255,.12) 76%,transparent 90%);'+
-  'transform:translateX(0);animation:lfGlassSheen 7s ease-in-out infinite;will-change:transform}'+
-  '@keyframes lfGlassSheen{0%,62%{transform:translateX(0)}100%{transform:translateX(370%)}}'+
-  '@media (prefers-reduced-motion:reduce){'+A+'{animation:none;display:none}}';
+  A+'{inset:-60%;opacity:.9;background:radial-gradient(28% 22% at 30% 38%,rgba(255,255,255,.16),transparent 70%),'+
+  'radial-gradient(26% 20% at 68% 58%,rgba(255,130,210,.13),transparent 70%),radial-gradient(30% 24% at 45% 70%,rgba(110,230,255,.13),transparent 70%),'+
+  'radial-gradient(24% 18% at 62% 30%,rgba(255,230,140,.12),transparent 70%),radial-gradient(22% 18% at 38% 60%,rgba(190,150,255,.12),transparent 70%);'+
+  'animation:lfGlassSmoke 19s ease-in-out infinite alternate;will-change:transform}'+
+  '@keyframes lfGlassSmoke{0%{transform:translate(-6%,-4%) rotate(0deg) scale(1)}33%{transform:translate(5%,3%) rotate(40deg) scale(1.08)}66%{transform:translate(-3%,5%) rotate(85deg) scale(.96)}100%{transform:translate(6%,-3%) rotate(130deg) scale(1.05)}}'+
+  /* the A / B pair sits flush inside a rounded box that clips: a 2 px inner margin and rounded corners keep the glass and its glow whole */
+  '.dev .abx .abt{padding:2px;gap:2px}.dev .abx .abt>button{border-radius:6px}'+
+  '@media (prefers-reduced-motion:reduce){'+A+'{animation:none}}';
  document.head.appendChild(st)})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
