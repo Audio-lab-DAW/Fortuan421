@@ -66,6 +66,7 @@ CHECKS=(
   "nb_aux_check:out-aux"  # task NB 0.84: a device's second output to another track (BH2 E3's Hawking 'hout'): bits as a plain connection, sends, loops, two buffers
   "np_voicein_check:out-npvoicein"  # task NP 25: the Voice's Live in the engine ('vxin', mode "add"): the input added before the chain, gain, the Voice changes it, the Sing Synth unaffected, no click
   "as3_acen_check:out-acen"  # task AS3 R1 (alengine 0.88): Proxima Centauri's own checks (acen_check) + inst_check acen
+  "nb_devlat_check:out-devlat"  # task NB 0.92 (BH2 E3c's 'NB needs'): a device's latency that follows a knob (Black Hole White's Horizon) re-runs the delay compensation once the knob stops, no reload
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check"   # (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

@@ -126,6 +126,10 @@
 //   the mirrored fall with a look-ahead of up to 500 ms, reported as the device's added latency, dsp 2.4). No message changed.
 // alengine 0.91 (task BH2 E4): Black Hole's Space, the reverb (16 lines, Curve forward and inverse, Expanse, Light delay, Low,
 //   High, Resonance, Drift, Loop with a limiter, Hold, Mute; Place Before, After, Hawking; dsp 4). No message changed.
+// alengine 0.92 (task NB, BH2 E3c's 'NB needs'): a built-in device whose latency changes with a knob (Black Hole in White:
+//   Horizon, Tilt, Mass) gets the scene's delay compensation again, about a quarter second after the knob stops (live knobs
+//   and automation alike; never during an export): {"ev":"devlatency","latencyFrames":N,"nodes":changed}. The other tracks
+//   stay in time with the late one; no reload, no notes cut.
 // alengine 0.85 (task BH2 E3a): Black Hole in line with BH1's runs 2 and 3 (one falling read head per band with Dilate's limit
 //   and in-phase splices, Dim as a gain, r' with Mass, Spin per band with Kepler, Doppler and Haas lags), Disk Heat and Turbulence. No message changed.
 // alengine 0.76 (task PW 5): {"cmd":"click","on":true,"hi":b64,"lo":b64,"at":"beat:1|2,...","gain":g} the metronome's click
@@ -512,6 +516,7 @@ struct Eng {
     std::string selfExe;   // task NB, N4: the scanner child is this program
     std::mutex cmdM;       // task NB, 0.9: one command at a time, and the latency watcher's project reload between them
     std::atomic<bool> latRun{false}; std::thread latThread;
+    std::atomic<uint64_t> devLatSeq{0}, devLatDone{0}, devLatRuns{0};   // task NB 0.91: a source's device latency changed (the audio threads count it)
     // task NB, export (the 'bounce' command): one at a time, on its own thread
     std::atomic<bool> bouncing{false}, bounceCancel{false}; std::thread bounceThread; std::atomic<uint64_t> bounces{0};
     // task NB, recording (alengine 0.12): the input's thread writes into inRing (frames of inCh samples, single producer)
@@ -638,6 +643,14 @@ static int sendSlot(const BusGraph* g, int t, const std::string& from) {
 // task NB H26: each path applies the values of its own nodes (owns); the others stay queued for the other path
 static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live);
 static void applyParams(BusGraph* g) { applyParamsOwn(g, false, nullptr); }
+// task NB 0.91: after a knob reached a source track's device, does that track's latency still match the delay compensation?
+// (the audio thread that just set it: the device's values are read on their own thread)
+static inline void devLatCheck(BusGraph* g, int node) {
+    if (!g || g != E.graph || node < 0 || node >= (int)g->nodes.size()) return;   // an export's own graph: never
+    BusNode& nd = g->nodes[node];
+    if (!nd.isSource() || !nd.chain) return;
+    if (BusGraph::ownLatOf(nd) != nd.ownLat) E.devLatSeq.fetch_add(1, std::memory_order_relaxed);
+}
 static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {
     std::unique_lock<std::mutex> l(E.parM, std::try_to_lock);
     if (!l.owns_lock() || E.parQ.empty()) return;
@@ -658,7 +671,7 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
         if (m.kind == PK_VOL) nd.vol = (float)m.v;
         else if (m.kind == PK_PAN) nd.pan = (float)m.v;
         else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else continue; }
-        else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) c->slot(m.slot).dev->proc().set(m.p); else continue; }
+        else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else continue; }
         else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
             for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0); }
         } else continue;
@@ -1497,7 +1510,7 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         BusNode& nd = g->nodes[L.node];
         if (L.kind == PK_VOL) nd.vol = (float)v;
         else if (L.kind == PK_PAN) nd.pan = (float)std::max(-1.0, std::min(1.0, v));
-        else if (L.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).dev->proc().set(L.obj); } }
+        else if (L.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).dev->proc().set(L.obj); devLatCheck(g, L.node); } }
         else if (L.kind == PK_INST && nd.inst) nd.inst->set(L.key, v);
         else if (L.kind == PK_SEND) { if (L.slot >= 0 && L.slot < (int)nd.in.size()) nd.in[L.slot].level = (float)std::max(0.0, std::min(4.0, v)); }   // glides over the quantum (BusConn::levelNow)
     }
@@ -1613,6 +1626,7 @@ static std::string loadProject(const std::string& path) {
     g->seek((size_t)std::max(0LL, pf));
     E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0;
     g->costsInit();   // task NB costs: the live graph times its nodes and devices
+    E.devLatDone = E.devLatSeq.load();   // task NB 0.91: the new graph counts every device's latency as it stands now
     E.graph = g.release(); E.projPath = path; E.loads++; E.graphLead = (double)lat;   // task NB, recording: takes are placed without the lead
     { std::lock_guard<std::mutex> cl(E.clipM); for (auto& o : E.clipQ) if (o->state == 0) { o->state = 2; E.clipDropped++; } E.clipPend.store(0); }   // task NB launch: the new project has its clips
     { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear(); }   // the new project has every value already
@@ -2322,7 +2336,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.91\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.92\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2335,14 +2349,28 @@ static int run() {
         std::thread([parent] { for (;;) { std::this_thread::sleep_for(std::chrono::milliseconds(250)); if (getppid() != parent) _exit(0); } }).detach();
     }
 #endif
-#ifdef AL_WITH_VST3
     // task NB, 0.9: a plug-in that changed its latency (its window, a mode switch) gets delay compensation again
+    // (0.91: and a built-in device whose latency follows a knob, on every build, not only with VST3)
     E.latRun = true;
     E.latThread = std::thread([] {
+        uint64_t devSeen = 0;
         while (E.latRun.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
             std::lock_guard<std::mutex> g(E.cmdM);
             if (!E.latRun.load() || !E.graph || E.projPath.empty()) continue;
+            {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
+                const uint64_t sq = E.devLatSeq.load();
+                if (sq != E.devLatDone.load() && sq == devSeen && !E.bouncing.load() && E.source.load() == 4) {
+                    const int was = E.source.load(); quiesce();
+                    const int ch = E.graph->relatency();
+                    E.graphLead = (double)E.graph->sourceDelay();
+                    if (E.tbOn.load()) { tbAlloc(); if (E.playing.load()) E.seekReq = E.playFrame.load(); }   // as 'twobuf': the playback path was ahead
+                    E.source = was; E.devLatDone = sq; E.devLatRuns++;
+                    say("{\"ev\":\"devlatency\",\"latencyFrames\":" + std::to_string(E.graph->sourceDelay()) + ",\"nodes\":" + std::to_string(ch) + "}");
+                }
+                devSeen = sq;
+            }
+#ifdef AL_WITH_VST3
             const std::vector<std::string> rl = vst3TakeReload();   // task NB RL1: restartComponent(kReloadComponent)
             if (!rl.empty() && !E.bouncing.load()) {
                 const int was = E.source.load(); quiesce(); std::string rs;
@@ -2354,9 +2382,9 @@ static int run() {
             if (ch.empty()) continue;
             const std::string r = loadProject(E.projPath);
             say("{\"ev\":\"pluglatency\",\"changed\":" + ch + ",\"latencyFrames\":" + std::to_string(E.graph ? E.graph->sourceDelay() : 0) + ",\"reloaded\":" + tf(r.compare(0, 9, "\"ok\":true") == 0) + "}");
+#endif
         }
     });
-#endif
     std::string line;
     while (std::getline(std::cin, line)) {
         if (line.empty()) continue;
@@ -2583,10 +2611,10 @@ static int run() {
         else say(re + "\"ok\":false,\"error\":\"unknown command\"}");
     }
     std::thread([] { std::this_thread::sleep_for(std::chrono::milliseconds(1500)); _exit(0); }).detach();   // task NB: a shutdown never hangs
-#ifdef AL_WITH_VST3
-    E.latRun = false;
+    E.latRun = false;   // task NB 0.91: the latency watcher runs on every build
     { std::lock_guard<std::mutex> g(E.cmdM); }
     if (E.latThread.joinable()) E.latThread.join();
+#ifdef AL_WITH_VST3
     vst3CloseAllWindows();
 #endif
     E.bounceCancel = true; if (E.bounceThread.joinable()) E.bounceThread.join();   // task NB, export: a running export stops

@@ -338,6 +338,41 @@ struct BusGraph {
     // (task NB, NP 5's 'NB needs' 1, 4 Dec: plus the source's own latency: every source is heard maxLat after its notes, so a
     // song whose instruments all report latency (Acid, Psy Bass: 20) is late by that much too, and a track beside a latent one
     // was cut 20 frames early in an export: the lead is the alignment target, not the largest added delay)
+    // task NB 0.91 (BH2 E3c's 'NB needs'): a source's own latency exactly as prepare() counts it (instrument + its devices' most)
+    static int ownLatOf(BusNode& n) {
+        int l = n.inst ? n.inst->latency() : 0;
+        if (n.chain) for (size_t k = 0; k < n.chain->size(); k++) if (n.chain->slot(k).on) l += n.chain->slot(k).dev->proc().maxAddedLatency();
+        return l;
+    }
+    // task NB 0.91: delay compensation again after a device changed its latency with a knob (Black Hole's White look-ahead
+    // follows Horizon, Tilt and Mass). The command thread, with every audio thread off the graph (quiesce). Each node whose
+    // delay changes gets a new line that keeps what it already held (the newest min(old, new) frames, so the sound goes on;
+    // a longer delay starts with that many frames of its past, a shorter one skips ahead). Returns how many nodes changed.
+    int relatency() {
+        int maxLat = 0;
+        for (auto& n : nodes) if (n.isSource()) maxLat = std::max(maxLat, ownLatOf(n));
+        int changed = 0;
+        for (auto& n : nodes) {
+            const bool source = n.isSource();
+            const int ol = source ? ownLatOf(n) : 0;
+            if (n.userDelay < 0) n.userDelay = n.delay;
+            const int d = std::max(0, n.userDelay + (source ? maxLat - ol : 0) + std::max(0, n.nudge));
+            n.ownLat = ol;
+            if (d == n.delay) continue;
+            changed++;
+            std::vector<float> nl((size_t)d, 0.f), nr((size_t)d, 0.f);
+            const size_t D = (size_t)std::max(0, n.delay);
+            if (d > 0 && D > 0 && n.dlL.size() >= D && n.dlR.size() >= D) {
+                const size_t keep = std::min(D, (size_t)d);
+                for (size_t j = 1; j <= keep; j++) { const size_t a = (n.dlPos + D - j) % D; nl[(size_t)d - j] = n.dlL[a]; nr[(size_t)d - j] = n.dlR[a]; }
+            }
+            n.dlL.swap(nl); n.dlR.swap(nr); n.dlPos = 0;
+            n.delay = d;
+            n.playedDelay = source ? std::min(n.delay, std::max(0, n.nudge - std::max(0, nudgeLead))) : n.delay;   // as prepare()
+            n.dlCur = n.delay; n.dlNext = n.delay; n.dlFade = 0;   // a played track fades to its own tap again (H29)
+        }
+        return changed;
+    }
     int sourceDelay() const { int d = 0; for (auto& n : nodes) if (n.isSource()) d = std::max(d, n.delay - std::max(0, n.nudge) + n.ownLat); return d + std::max(0, nudgeLead); }
 
     // task NB, the bridge: jump to a frame while the engine plays. Notes before it are skipped, every instrument is
