@@ -8,13 +8,14 @@
 // tidal times (1.5); triggers Onsets, Grid, Sidechain (the key input, as the Ducker) and Both; Mix, Level, Listen. Every other id
 // of the contract is read and clamped already (S below) and acts from its step on (E2 Redshift, Tidal smear and tear, Spin;
 // E3 Photon ring, Disk, Hawking, Orbit, Freeze, White hole; E4 Space; E5 Deep, Morph, the display report).
-// E2 (this): the band's gain is split into a kept part, G r, through the two-pass exact bank, and a falling part, G (1 - r),
-// taken from pass 1 alone (it sums to its input as well) in two streams, the even and the odd bands. Each stream: a read head
-// that falls behind (Redshift way B of contract 2.2: the pitch sinks and time slows in one move; two heads crossfade when a new
-// hit comes), Tear (the two streams detuned against each other), Dim (a low pass closing with the fall), Smear (four short
-// all-pass diffusers), Spin (an equal-power circle with a little Haas delay and a Doppler shelf, faster as it falls (Kepler),
-// Direction Both turns the two streams against each other). Dilate slows the band's clock near the horizon. With Redshift,
-// Smear, Dim and Spin at 0 the falling part is the input's own (kept + falling = G x input).
+// E2 and E3a (this, in line with BH1's runs 2 and 3, docs/black-hole-dsp.md 2.2 and 3.2 to 3.6): the fall bank. Each raw band of
+// pass 1 goes into its own line, read by a head that falls behind (Redshift way B: pitch and time sink together; Tear detunes the
+// bands + and - in turn; Dilate is how far a head may fall behind before it jumps forward by whole periods, in phase). A trigger
+// starts a new head at delay 0 (the attack is never touched). Dim is a gain inside the band's gain; Smear a small extra lag per
+// band. r' = 1 - Mass (1 - r) is what all of this reads. Spin turns each band's falling share on an equal-power circle (Kepler:
+// faster near the horizon; Doppler: a lag and a beam gain; Haas: the far ear a little later); Heat saturates per band at its own
+// level; Turbulence moves each band's gain and lag slowly at random. All of it is weighted by the band's fall weight, which is
+// exactly 0 while the band is kept. The heads' sum goes through pass 2 as before. Listen Swallowed plays each raw band x (1 - G).
 //
 // Real-time rules: no allocation, locks or system calls in process() (all state is fixed arrays sized for 24 bands; settings are
 // read only when a new message arrived, pv); every knob moves through a smoother; tiny values are flushed in every recursive state.
@@ -29,10 +30,13 @@ namespace al {
 namespace bh2 {
 
 using namespace al::dsp;
+#if defined(__GNUC__) || defined(__clang__)
+#define BH_INLINE inline __attribute__((always_inline))
+#else
+#define BH_INLINE inline
+#endif
 constexpr int kMaxK = 24;          // Live: min(Grain, 24) bands (dsp 1.3)
 constexpr int kShapeN = 257;       // the fall's shape table (dsp 1.5)
-constexpr int kAp = 4, kApN = 2048, kHzN = 256;   // Smear: 4 all-pass diffusers a stream and channel; the Haas line of Spin
-constexpr double kDil = 0.85;      // Dilate 100 %: the band's clock runs at 15 % at the horizon [guess, BH1 tunes]
 
 // a 2nd-order Butterworth low or high pass (RBJ, Q = 1/sqrt 2), transposed direct form II, double state
 struct Bq {
@@ -109,6 +113,23 @@ struct S {
     double mix = 100, level = 0, morph = 0;
 };
 
+// tanh to about 1e-4 inside +-4.97 (a rational form), exactly +-1 outside: Heat's saturation (dsp 3.5) without a library call
+inline double bhTanh(double x) {
+    if (x > 4.97) return 1; if (x < -4.97) return -1;
+    const double x2 = x * x;
+    return x * (135135 + x2 * (17325 + x2 * (378 + x2))) / (135135 + x2 * (62370 + x2 * (3150 + x2 * 28)));
+}
+// e^y for |y| under about 1.5 (10^(dB / 20) of Turbulence and the beam, at most 12 dB) to about 1e-6: e^(y/4) by Taylor, squared twice
+inline double bhExp(double y) {
+    const double z = 0.25 * y, e4 = 1 + z * (1 + z * (0.5 + z * (1.0 / 6 + z * (1.0 / 24 + z * (1.0 / 120 + z * (1.0 / 720)))))), e2 = e4 * e4;
+    return e2 * e2;
+}
+// sin on 0 .. pi/2 to about 6e-8 (Taylor to x^11): the Spin circle's pan law per sample, the same rounding for Left and Right
+inline double bhSin(double x) {
+    const double x2 = x * x;
+    return x * (1 + x2 * (-1.0 / 6 + x2 * (1.0 / 120 + x2 * (-1.0 / 5040 + x2 * (1.0 / 362880 + x2 * (-1.0 / 39916800))))));
+}
+
 struct BlackHole : Processor {
     RenderContext& c;
     double sr;
@@ -121,7 +142,7 @@ struct BlackHole : Processor {
     Bq2 p1[kMaxK - 1], p2[kMaxK - 1];              // the two passes, lane = channel
     // the control law per band (dsp 1.4)
     double cAtt[kMaxK], cRel[kMaxK], cClose[kMaxK];
-    double e[kMaxK], sl[kMaxK], pk[kMaxK], gt[kMaxK], qt[kMaxK], q[kMaxK], r[kMaxK], tidal[kMaxK];   // band gain = q^2
+    double e[kMaxK], sl[kMaxK], pk[kMaxK], gt[kMaxK], qt[kMaxK], q[kMaxK], r[kMaxK], tidal[kMaxK];   // band gain G = q^2 (Dim included)
     int kCtl = 8, ctl = 0; bool anyTrig = false;   // the control step: every kCtl samples (about 170 us), at once on a trigger
     long long since[kMaxK], tOwn[kMaxK], tTrig[kMaxK], now = 0; bool ext[kMaxK];   // since: counted up; own onset and trigger: the step they came at
     double cUp = 0, cDown = 0, cOpen = 0, thr = 0;
@@ -129,46 +150,56 @@ struct BlackHole : Processor {
     // the fall's shape (dsp 1.5): three curves, blended by Plunge
     double tExp[kShapeN], tLin[kShapeN], tFall[kShapeN];
     // smoothed knobs
-    Smoother sFloor, sTex, sHold, sHor, sPlunge, sP, sMix, sLevel, sKept, sSwal;
+    Smoother sFloor, sTex, sHold, sHor, sPlunge, sP, sMix, sLevel, sKept, sSwal, sSpin, sWid, sHeat;
     // the grid and the key
     double gridIdx = NAN; double keyE = 0, keyS = 0, cKeyA = 0, cKeyR = 0; long keyLock = 0;
     // Grain changes: the bank is rebuilt under a short dip (5 ms out, 5 ms in), never a click
     int fadeLeft = 0, fadeLen = 240; bool rebuildPending = false;
     // read-outs (the display report comes with E5)
-    long triggers = 0; double redNow = 0;
-    // ---- E2: the falling part ----
-    double sq[kMaxK], sqT[kMaxK], ph[kMaxK], qk[kMaxK] = {}, gf[kMaxK] = {};         // sqrt(r) smoothed and its target; the band's fall clock (u, with Dilate)
-    long long lastCtl = 0; bool snapCtl = true;
-    std::vector<float> fb[2][2]; long fbMask = 0, fbW = 0; double Dmax = 0, Dblue = 0;   // [stream][channel]
-    double Dh[2][2] = {{0, 0}, {0, 0}}; int cur[2] = {0, 0}, xfLeft[2] = {0, 0}, xfLen = 480; long resetLock = 0;
-    double rat[2] = {1, 1}, ratT[2] = {1, 1}, cRat = 0, rbar[2] = {1, 1};
-    long long dimDt = -1; double cDim = 1, dimLast[2] = {-1, -1}, dimF[2] = {0, 0}, dimT[2] = {0, 0}, dimG[2] = {1, 1}, lpz[2][2][2] = {};
-    float ap[2][2][kAp][kApN] = {}; int apLen[2][kAp] = {}; int apPos = 0;
-    float hz[2][2][kHzN] = {}; int hzPos = 0;
-    double sph[2] = {0, 0}, spT[2][5] = {{1, 1, 0, 0, 1}, {1, 1, 0, 0, 1}}, spS[2][5] = {{1, 1, 0, 0, 1}, {1, 1, 0, 0, 1}};   // gL gR haasL haasR shelf
-    double shz[2][2] = {}, cShelf = 0, cSp = 0;
-    Smoother sSmear, sSpin;
+    long triggers = 0; double redNow = 0; long splices = 0;
+    long long lastCtl = 0; bool snapCtl = true; int nTrig = 0;
+
+    // ---- the fall bank (dsp 2.2): per band and input channel a line of the raw band of pass 1, read by two heads A and B ----
+    std::vector<float> ln[kMaxK][2]; long lnMask = 0, lnW = 0; double lnMax = 0;
+    double bk[kMaxK][2] = {};                       // this sample's raw bands
+    double DA[kMaxK], DB[kMaxK], rho[kMaxK], rhoB[kMaxK], per[kMaxK], Wk[kMaxK], cents[kMaxK];
+    double oA[kMaxK][2] = {}, oB[kMaxK][2] = {};    // the lags on top of the head's delay, per output channel (Smear, Doppler, Haas, Turbulence)
+    int fk[kMaxK] = {}; long ft[kMaxK] = {}; double fLa[kMaxK] = {}, fLb[kMaxK] = {}; bool bLive[kMaxK] = {}, pendOut[kMaxK] = {};
+    double Dcap = 480, ms5 = 240, ms05 = 24, ms025 = 12;
+    // dsp 3.2 and 3.3: r' (Mass scales the depth of the fall), the fall weight ws (raw and smoothed), the spin phase per band
+    double rP[kMaxK], wsRaw[kMaxK], ws[kMaxK], sph[kMaxK], sS[kMaxK], sZ[kMaxK], rotC[kMaxK], rotS[kMaxK], fSp[kMaxK], fRot[kMaxK];
+    double lagS[kMaxK], dopA[kMaxK], haasA[kMaxK], midT[kMaxK], mid[kMaxK], hk[kMaxK], beamF[kMaxK], dirK[kMaxK];
+    // dsp 3.5 Heat: a peak follower per band; 3.6 Turbulence: a slow random value per band (the same on every render)
+    double hen[kMaxK], cHen[kMaxK];
+    uint32_t tSeed[kMaxK]; double tLast[kMaxK], tNew[kMaxK], tProg[kMaxK], tN[kMaxK];
+    double cMid = 0;
+    double cR[kMaxK], cD[kMaxK], cPe[kMaxK], cG[kMaxK], cDim[kMaxK], cLg[kMaxK], cWs[kMaxK]; int cEp[kMaxK] = {}, epoch = 1;   // the control step's cache per band
 
     explicit BlackHole(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
         buildShape();
         for (Smoother* m : {&sFloor, &sTex, &sPlunge, &sP, &sKept, &sSwal}) m->setTime(10, sr);
-        sMix.setTime(5, sr); sLevel.setTime(5, sr); sHold.setTime(20, sr); sHor.setTime(20, sr);
-        sSmear.setTime(20, sr); sSpin.setTime(20, sr);
+        sMix.setTime(5, sr); sLevel.setTime(5, sr); sHold.setTime(20, sr); sHor.setTime(20, sr); sSpin.setTime(20, sr); sWid.setTime(20, sr); sHeat.setTime(20, sr);
         fadeLen = std::max(16, (int)(0.005 * sr)); kCtl = std::max(1, (int)std::lround(sr / 6000));
         cUp = cof(0.015); cDown = cof(0.100); cKeyA = cof(0.001); cKeyR = cof(0.020); cOpen = cof(0.0005); thr = dbToGain(-66);
         lockN = steps(0.040); linkWin = steps(0.008); spanWin = steps(0.020);
+        ms5 = 0.005 * sr; ms05 = 0.0005 * sr; ms025 = 0.00025 * sr;
+        cMid = 1 - std::exp(-1.0 / std::max(1, kCtl));
+        // the lines: 0.62 s (Dilate's 500 ms, Smear's 80 ms and the splice search fit), sized here, never in process()
+        long n = 1; while (n < (long)(0.62 * sr) + 64) n <<= 1; lnMask = n - 1; lnMax = (double)(n - 8);
+        for (auto& b : ln) for (auto& v : b) v.assign((size_t)n, 0.0f);
+        for (int k = 0; k < kMaxK; k++) {
+            hk[k] = k * 0.6180339887; hk[k] -= std::floor(hk[k]);
+            tSeed[k] = (uint32_t)((uint64_t)k * 2654435761u + 12345u);
+            tLast[k] = tNew[k] = tSeed[k] / 4294967296.0; tProg[k] = 0; tN[k] = tLast[k];
+            nextTurb(k);
+        }
         build(24);
         resetBands();
-        // the falling buffers: 2 s of fall behind, sized here (never in process)
-        Dmax = 2.0 * sr; long n = 1; while (n < (long)Dmax + 16) n <<= 1; fbMask = n - 1;
-        for (auto& st : fb) for (auto& v : st) v.assign((size_t)n, 0.0f);
-        xfLen = std::max(16, (int)(0.010 * sr)); cRat = cof(0.002); cSp = cof(0.0005); cShelf = 1 - std::exp(-kTau * 3000 / sr);
-        static const double apMs[kAp] = {1.3, 2.1, 3.4, 5.5};
-        for (int ch = 0; ch < 2; ch++) for (int a = 0; a < kAp; a++) apLen[ch][a] = std::max(1, std::min(kApN - 1, (int)std::lround(apMs[a] * (ch ? 1.09 : 1.0) * 0.001 * sr)));
     }
     double cof(double t) const { return 1 - std::exp(-1 / (t * sr)); }   // dsp 1.4: c(t) = 1 - exp(-1 / (t fs))
     long steps(double secs) const { return std::max(1L, (long)std::lround(secs * sr)); }
     bool runsOnSilence() const override { return keyL != nullptr && s.trig == 2; }   // a key reads on while this track is silent
+    void nextTurb(int k) { tLast[k] = tNew[k]; tSeed[k] = tSeed[k] * 1664525u + 1013904223u; tNew[k] = tSeed[k] / 4294967296.0; }
 
     // ---- the shape table (dsp 1.5) ----
     void buildShape() {
@@ -208,6 +239,10 @@ struct BlackHole : Processor {
             cAtt[b] = cof(clampd(0.35 / fc[b], 0.0002, 0.004));
             cRel[b] = cof(clampd(3 / fc[b], 0.003, 0.040));
             cClose[b] = cof(clampd(0.5 / fc[b], 0.004, 0.008));
+            cHen[b] = cof(clampd(4 / fc[b], 0.005, 0.060));
+            per[b] = sr / fc[b];
+            Wk[b] = std::max(1.0, (double)std::lround(0.012 * fc[b])) * per[b];   // whole periods, about 12 ms
+            beamF[b] = 1.5 + 3 * clampd(std::log2(fc[b] / 500) / 3, 0, 1);
         }
         for (int i = 0; i < K - 1; i++) {
             Bq lp, hp; lp.make(edges[i], sr, false); hp.make(edges[i], sr, true);
@@ -216,15 +251,21 @@ struct BlackHole : Processor {
             p1[i].reset(); p2[i].reset();
         }
         linkCount = std::max(3, (K + 7) / 8); reach = (int)std::lround(K / 8.0);
-        tidalTimes();
+        tidalTimes(); directions();
     }
+    void directions() { for (int b = 0; b < kMaxK; b++) dirK[b] = s.sdir == 0 ? -1.0 : s.sdir == 1 ? 1.0 : (b & 1 ? -1.0 : 1.0); }
     void resetBands() {
         const double d = sFloor.v > 0 ? sFloor.v : 1;   // a band starts swallowed (at the floor)
         for (int b = 0; b < kMaxK; b++) {
-            e[b] = sl[b] = pk[b] = 0; gt[b] = d; qt[b] = q[b] = std::sqrt(d); r[b] = 0; sq[b] = sqT[b] = 0; ph[b] = 2;
+            e[b] = sl[b] = pk[b] = 0; gt[b] = d; qt[b] = q[b] = std::sqrt(d); r[b] = 0; ph[b] = 2;
             since[b] = 1LL << 40; tOwn[b] = tTrig[b] = now - (1LL << 40); ext[b] = false;
+            DA[b] = DB[b] = 0; rho[b] = rhoB[b] = 1; cents[b] = 0; fk[b] = 0; ft[b] = 0; bLive[b] = pendOut[b] = false;
+            oA[b][0] = oA[b][1] = oB[b][0] = oB[b][1] = 0;
+            rP[b] = 1; wsRaw[b] = ws[b] = 0; sph[b] = 0; sS[b] = 0; sZ[b] = 1; rotC[b] = 1; rotS[b] = 0; fSp[b] = 0; fRot[b] = -1;
+            lagS[b] = dopA[b] = haasA[b] = 0; midT[b] = mid[b] = 1; cEp[b] = 0; hen[b] = 1e-6; bk[b][0] = bk[b][1] = 0;
         }
     }
+    double ph[kMaxK];   // the band's fall clock (u of dsp 1.5)
 
     // ---- settings: read only when a message arrived (pv) or before the first block ----
     const JValue& at(const char* k) const { return p.at(k); }
@@ -276,6 +317,7 @@ struct BlackHole : Processor {
         s.shold = flag("shold"); s.smute = flag("smute");
         s.listen = isStr("listen", "Kept") ? 1 : isStr("listen", "Swallowed") ? 2 : 0;
         s.mix = num("mix", 100, 0, 100); s.level = num("level", 0, -24, 12);
+        epoch++;
     }
     double bpm() const { const double b = c.bpm; return b > 1 ? b : 120; }
     // the targets of the smoothed knobs (dsp 1.5)
@@ -288,87 +330,205 @@ struct BlackHole : Processor {
         const double hold = s.hold / 1000 * sr * (1 - over);
         const double pEdge = 1.5 * std::pow(3.0, (50 - s.edge) / 50);
         sFloor.set(d); sTex.set(tex); sHor.set(T); sHold.set(hold); sPlunge.set(s.plunge / 50); sP.set(pEdge);
-        sMix.set(s.mix / 100); sLevel.set(dbToGain(s.level));
-        sSmear.set(s.smear / 100); sSpin.set(s.spin / 100 * s.swid / 100);
+        sMix.set(s.mix / 100); sLevel.set(dbToGain(s.level)); sSpin.set(s.spin / 100); sWid.set(s.swid / 100); sHeat.set(6 * s.heat / 100);
         sKept.set(s.listen == 2 ? 0 : 1); sSwal.set(s.listen == 2 ? 1 : 0);
-        if (snap) for (Smoother* x : {&sFloor, &sTex, &sHor, &sHold, &sPlunge, &sP, &sMix, &sLevel, &sKept, &sSwal, &sSmear, &sSpin}) x->snap(x->target);
+        if (snap) for (Smoother* x : {&sFloor, &sTex, &sHor, &sHold, &sPlunge, &sP, &sMix, &sLevel, &sKept, &sSwal, &sSpin, &sWid, &sHeat}) x->snap(x->target);
         Kwant = std::min(s.grain, kMaxK);
-        tidalTimes();
+        Dcap = 0.010 * sr * std::pow(50.0, s.dilate / 100);   // dsp 2.2 step 5: how far a head may fall behind
+        tidalTimes(); directions();
     }
 
     // dsp 1.5: tidal_k = 2^(-(Tilt / 100) (2 pos_k - 1) Stretch / 2)
     void tidalTimes() { const double tk = s.tilt / 100 * s.tstr / 2; for (int b = 0; b < kMaxK; b++) tidal[b] = std::exp2(-tk * (2 * pos[b] - 1)); }
+    // dsp 2.2 step 3: a trigger. If head A had fallen behind (or a fade runs), A becomes B and a new A starts at delay 0.
+    // kind 1: own or linked onset (A in over 0.5 ms, B out as fast as the gain opens, moving on at its last ratio);
+    // kind 2: an outside trigger (an equal-gain raised-cosine crossfade over the band's close time; waits for a splice to end)
+    void startSwitch(int b, int kind) {
+        if (!(DA[b] + std::max(oA[b][0], oA[b][1]) > 0.5 || fk[b])) return;
+        DB[b] = DA[b]; oB[b][0] = oA[b][0]; oB[b][1] = oA[b][1]; bLive[b] = false; rhoB[b] = rho[b];
+        DA[b] = 0; fk[b] = kind; ft[b] = 0; pendOut[b] = false;
+        if (kind == 1) { fLa[b] = ms05; fLb[b] = clampd((DB[b] + std::max(oB[b][0], oB[b][1])) / 2, ms025, ms05); }
+        else fLa[b] = clampd(0.5 / fc[b], 0.004, 0.008) * sr;
+    }
     void trigger(int b, bool outside) {
-        // a band whose falling part is quiet (under -40 dB) goes back to kept at once, so an attack never passes the falling path
-        if (q[b] * q[b] * (1 - sq[b] * sq[b]) < 0.01) sq[b] = 1;
-        since[b] = 0; ph[b] = 0; sl[b] = e[b]; pk[b] = e[b]; ext[b] = outside; anyTrig = true; nTrig++; }
-    int nTrig = 0;
-    // dsp 1.4 steps 4 and 5: the radius and the target gain of every band (the press of Texture included)
-    // dsp 1.4 steps 4 and 5: the radius and the target gain of every band (the press of Texture included); E2: the band's clock
-    // runs slower near the horizon with Dilate, then the falling streams' targets (pitch, Dim, Spin)
+        since[b] = 0; ph[b] = 0; sl[b] = e[b]; pk[b] = e[b]; ext[b] = outside; anyTrig = true; nTrig++;
+        if (outside && fk[b] == 3) pendOut[b] = true; else startSwitch(b, outside ? 2 : 1);
+    }
+    // dsp 2.2 step 5: the splice. The new read point is W_k + d nearer (Redshift) or further (Blueshift); d (within half a period)
+    // puts the two heads in phase: the largest sum(a b) / sqrt(sum(b b)) over the stretch the old head just played (a) and the same
+    // length before the new read point (b), on the mono sum, in steps of a 48th of a period. Returns the new delay, or -1.
+    double spliceTo(int k, bool blue, double maxNew) const {
+        const double P = per[k]; const int stp = P >= 96 ? (int)(P / 48) : 1, half = (int)(P / 2);
+        const int len = (int)std::max(P, 0.002 * sr);
+        const long ia = (long)std::lround(DA[k]);
+        const float* L0 = ln[k][0].data(); const float* L1 = ln[k][1].data();
+        double best = -1e300, bestD = -1;
+        for (int d = -half; d <= half; d += stp) {
+            const double nd = blue ? DA[k] + Wk[k] - d : DA[k] - Wk[k] - d;
+            if (nd < 0 || nd > maxNew) continue;
+            const long ib = (long)std::lround(nd);
+            double ab = 0, bb = 0;
+            for (int j = 0; j < len; j += stp) {
+                const long pa = (lnW - ia - j) & lnMask, pb = (lnW - ib - j) & lnMask;
+                const double a = (double)L0[pa] + L1[pa], bv = (double)L0[pb] + L1[pb];
+                ab += a * bv; bb += bv * bv;
+            }
+            const double sc = ab / std::sqrt(bb + 1e-30);
+            if (sc > best) { best = sc; bestD = nd; }
+        }
+        return bestD;
+    }
+    // a read of band k's line, 'del' samples behind the newest (4-point Catmull-Rom; a whole number returns the sample itself)
+    double rd(const float* v, double del) const {
+        del = clampd(del, 0, lnMax);
+        const long ip = (long)del; const double f = del - ip; const long i0 = lnW - ip;
+        const double p0 = v[i0 & lnMask];
+        if (f == 0) return p0;
+        const double p1 = v[(i0 - 1) & lnMask], p2 = v[(i0 - 2) & lnMask], pm = ip >= 1 ? (double)v[(i0 + 1) & lnMask] : p0;
+        return p0 + 0.5 * f * (p1 - pm + f * (2 * pm - 5 * p0 + 4 * p1 - p2 + f * (3 * (p0 - p1) + p2 - pm)));
+    }
+
+    // dsp 1.4 steps 4 and 5: the radius and the target gain of every band (the press of Texture included); then (dsp 2.2, 3.2 to
+    // 3.6) r', Dim inside the gain target, the head's ratio (Redshift, Tear), the fall weight, Turbulence, the spin's rate and lags
     void control(double d, double tex, double T, double hold, double pa, double pe) {
         const long long dt = now - lastCtl; lastCtl = now;
         const bool still = T >= 1e29;   // Mass 0: nothing falls
-        const double dil = kDil * s.dilate / 100;
-        double W[2] = {0, 0}, WR[2] = {0, 0}, tot = 0;
+        const double m = std::min(s.mass / 100, 1.0), sgn = s.blue ? 1.0 : -1.0, dimA = s.dim / 100, turbA = s.turb / 100;
+        const double smearL = (s.smear / 100) * (s.smear / 100) * 0.080 * sr;
+        const double spinV = sSpin.v, dg = std::min(1.0, spinV * 20) * s.dopp / 100;   // Doppler (lag and beam) is off with Spin at 0
+        const double rate = s.sfree ? s.srate : 1 / std::max(1e-3, s.sbeats * 60 / bpm());
+        double tot = 0, wsum = 0;
         for (int b = 0; b < K; b++) {
             if (still || since[b] <= hold) ph[b] = still ? 0 : std::min(ph[b], 0.0);
-            else ph[b] += (double)std::min<long long>(dt, (long long)(since[b] - hold)) / std::max(1.0, T * tidal[b]) * (1 - dil * (1 - r[b]));
+            else ph[b] += (double)std::min<long long>(dt, (long long)(since[b] - hold)) / std::max(1.0, T * tidal[b]);
             const double rr = still ? 1.0 : shape(ph[b], pa);
-            r[b] = rr; sqT[b] = std::sqrt(rr);
-            const double g = rr >= 1 ? 1.0 : rr <= 0 ? d : d + (1 - d) * std::pow(rr, pe);
-            if (tex >= 1 || pk[b] <= 0) { gt[b] = g; qt[b] = std::sqrt(g); }
+            r[b] = rr;
+            if (rr != cR[b] || d != cD[b] || pe != cPe[b] || cEp[b] != epoch) {
+                cR[b] = rr; cD[b] = d; cPe[b] = pe; cEp[b] = epoch;
+                cG[b] = rr >= 1 ? 1.0 : rr <= 0 ? d : d + (1 - d) * std::pow(rr, pe); cLg[b] = std::log(std::max(cG[b], 1e-12));
+                const double fl = m * (1 - rr);
+                cWs[b] = std::sqrt(fl);
+                cDim[b] = 1;
+                if (dimA > 0 && fl > 0) {
+                    const double x = dimA * fl;
+                    if (!s.blue) { const double cut = 18000 * std::exp(x * -5.703782474656201), a4 = fc[b] / 18000, c4 = fc[b] / cut; cDim[b] = std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
+                    else { const double cut = 20 * std::exp(x * 4.605170185988092), a4 = 20 / fc[b], c4 = cut / fc[b]; cDim[b] = std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
+                }
+                const double w = fl > 0 ? std::exp(s.bend * std::log(fl)) : 0.0;
+                cents[b] = w > 0 ? sgn * 100 * s.shift * w + (b & 1 ? -1.0 : 1.0) * 50 * (s.tear / 100) * w : 0.0;
+                rho[b] = cents[b] == 0 ? 1.0 : std::exp2(cents[b] / 1200);
+            }
+            const double g = cG[b];
+            double gg;
+            if (tex >= 1 || pk[b] <= 0) gg = g;
             else {
                 const double gp = e[b] > pk[b] * g ? pk[b] * g / e[b] : 1.0;
-                qt[b] = std::sqrt(gt[b] = gp >= 1 ? std::pow(g, tex) : tex <= 0 ? gp : std::exp(tex * std::log(std::max(g, 1e-12)) + (1 - tex) * std::log(std::max(gp, 1e-12))));
+                gg = gp >= 1 ? std::exp(tex * cLg[b]) : tex <= 0 ? gp : std::exp(tex * cLg[b] + (1 - tex) * std::log(std::max(gp, 1e-12)));
             }
-            const double ge = gt[b] * e[b], wf = ge * (1 - rr);
-            tot += ge; W[b & 1] += wf; WR[b & 1] += wf * rr;
+            // dsp 3.2: r' = 1 - m (1 - r) reads everywhere outside the gain law
+            const double rp = 1 - m * (1 - rr), fall = 1 - rp; rP[b] = rp;
+            // Dim (dsp 2.2): a gain per band from a 12 dB/octave low pass (Blueshift: a high pass) whose cutoff moves with the fall;
+            // the ratio of the head: Redshift (Blueshift) and Tear (dsp 2.2 step 1). Both in the cache above (they follow r' alone)
+            gg *= cDim[b];
+            gt[b] = gg; qt[b] = std::sqrt(gg);
+            const double lw = e[b] * gg; tot += lw * cents[b]; wsum += lw;
+            // the fall weight (dsp 3.3)
+            wsRaw[b] = cWs[b];
+            // Turbulence (dsp 3.6): a new value every 1 / (4 Hz (1 + 2 (1 - r'))), half-cosine between
+            tProg[b] += (double)dt * 4 * (1 + 2 * fall) / sr;
+            while (tProg[b] >= 1) { tProg[b] -= 1; nextTurb(b); }
+            const double n = tLast[b] + (tNew[b] - tLast[b]) * (0.5 - 0.5 * bhSin(1.5707963267948966 - kPi * tProg[b]));   // cos(pi t) on 0..1
+            tN[b] = n;
+            lagS[b] = smearL * hk[b] * fall + turbA * std::min(0.0015, 0.1 / fc[b]) * sr * wsRaw[b] * n;
+            double gdb = turbA * 6 * ws[b] * (2 * n - 1);
+            // Spin (dsp 3.3, 3.4): the rate (Kepler), the phase (held at the front while the band is kept), Doppler and Haas lags
+            if (spinV > 0) {
+                const double f = std::min(40.0, rate * (1 + s.kepler / 100 * (std::pow((rp + 0.5) / 1.5, -1.5) - 1)));
+                fSp[b] = f;
+                if (f != fRot[b]) { fRot[b] = f; rotC[b] = std::cos(kTau * f / sr); rotS[b] = std::sin(kTau * f / sr); }
+                if (ws[b] < 0.005) { sph[b] = 0; sS[b] = 0; sZ[b] = 1; }
+                else { sS[b] = std::sin(kTau * sph[b]); sZ[b] = std::cos(kTau * sph[b]); }
+                dopA[b] = dg * std::min(0.003, 0.0044 / std::max(f, 1e-6)) * sr * wsRaw[b];
+                haasA[b] = spinV * std::min(0.0004, 0.25 / fc[b]) * sr * wsRaw[b];
+                gdb += dg * ws[b] * (-sS[b]) * beamF[b];
+            } else { fSp[b] = 0; dopA[b] = haasA[b] = 0; sph[b] = 0; sS[b] = 0; sZ[b] = 1; }
+            midT[b] = gdb == 0 ? 1.0 : bhExp(gdb * 0.11512925464970229);
         }
-        // the falling streams (even, odd bands): the radius their sound is at, by level
-        const double spinD = sSpin.v, depthC = std::min(1.0, spinD), sgnDir[2] = {s.sdir == 0 ? -1.0 : 1.0, s.sdir == 1 ? 1.0 : -1.0};
-        const double rateBase = s.sfree ? s.srate : 1 / std::max(1e-3, s.sbeats * 60 / bpm());
-        if (dt != dimDt) { dimDt = dt; cDim = 1 - std::exp(-(double)std::max<long long>(1, dt) / (0.010 * sr)); }
-        for (int st = 0; st < 2; st++) {
-            const bool live = tot > 0 && W[st] > 0.01 * tot;
-            rbar[st] = live ? WR[st] / W[st] : 1;
-            const double w = rbar[st] >= 1 ? 0.0 : std::pow(1 - rbar[st], s.bend);
-            // Spin: the phase moves at Rate x (1 + Kepler (r^-1.5 - 1)), at most 40 Hz
-            if (spinD > 0) {
-                const double f = std::min(40.0, rateBase * (1 + (rbar[st] >= 1 ? 0.0 : s.kepler / 100 * (std::pow(std::max(0.1, rbar[st]), -1.5) - 1))));
-                sph[st] += sgnDir[st] * f * (double)dt / sr; sph[st] -= std::floor(sph[st]);
-            }
-            const double sn = spinD > 0 ? std::sin(kTau * sph[st]) : 0, vv = -sgnDir[st] * sn;   // Doppler: the side moving toward the listener (mirrors with Direction)
-            const double pp = clampd(spinD * sn, -1, 1), an = (pp + 1) * kPi / 4;
-            if (pp == 0) { spT[st][0] = spT[st][1] = 1; spT[st][2] = spT[st][3] = 0; }
-            else { spT[st][0] = std::cos(an) * 1.4142135623730951; spT[st][1] = std::sin(an) * 1.4142135623730951; }
-            if (pp != 0) { spT[st][2] = pp > 0 ? pp * 0.0005 * sr : 0; spT[st][3] = pp < 0 ? -pp * 0.0005 * sr : 0; }   // the far side a little later (Haas)
-            spT[st][4] = vv == 0 ? 1.0 : dbToGain(3 * s.dopp / 100 * vv * depthC);                         // Doppler: the approaching side brighter
-            // Redshift (way B): the pitch of the falling part, Tear (+-50 cents between the streams), Doppler (+-8 cents)
-            const double semis = (s.blue ? 1 : -1) * s.shift * w;
-            const double cents = (st ? -1 : 1) * s.tear / 100 * 50 * w + 8 * s.dopp / 100 * vv * depthC;
-            ratT[st] = semis == 0 && cents == 0 ? 1.0 : std::exp2((semis + cents / 100) / 12);
-            if (st == 0) redNow = semis;
-            // Dim: from half the sample rate (the filter open, exactly the input) down 7.2 octaves at the horizon
-            dimT[st] = s.dim / 100 * 7.2 * w;
-            dimF[st] += (dimT[st] - dimF[st]) * (snapCtl ? 1.0 : cDim);
-            if (dimF[st] < 1e-6) dimG[st] = 1;
-            else if (dimF[st] != dimLast[st]) { dimLast[st] = dimF[st]; const double gg = std::tan(kPi / 2 * std::exp2(-dimF[st])); dimG[st] = gg / (1 + gg); }
-        }
+        redNow = wsum > 0 ? tot / wsum / 100 : 0;
         if (snapCtl) {
             snapCtl = false;
-            for (int b = 0; b < K; b++) { q[b] = qt[b]; sq[b] = sqT[b]; }
-            for (int st = 0; st < 2; st++) { rat[st] = ratT[st]; for (int j = 0; j < 5; j++) spS[st][j] = spT[st][j]; }
+            for (int b = 0; b < K; b++) { q[b] = qt[b]; ws[b] = wsRaw[b]; mid[b] = midT[b]; }
         }
     }
-    // a read of a falling buffer, 'del' samples behind the newest (linear under 2 samples, else 4-point Hermite)
-    double readFb(const std::vector<float>& v, double del) const {
-        const long ip = (long)del; const double f = del - ip; const long i0 = fbW - ip;
-        const double x0 = v[i0 & fbMask], xm = v[(i0 - 1) & fbMask];
-        if (ip < 2) return x0 + (xm - x0) * f;
-        const double xp = v[(i0 + 1) & fbMask], xm2 = v[(i0 - 2) & fbMask];
-        const double c1 = 0.5 * (xm - xp), c2 = xp - 2.5 * x0 + 2 * xm - 0.5 * xm2, c3 = 0.5 * (xm2 - xp) + 1.5 * (x0 - xm);
-        return ((c3 * f + c2) * f + c1) * f + x0;
+
+    // ---- one band through the fall bank (dsp 2.2), Heat (3.5) and the Spin circle (3.4); writes the band's two outputs ----
+    BH_INLINE void fallBand(int k, double spinA, double wd, double wx, double heatK, bool spinOn, double& outL, double& outR) {
+        const double rk = rho[k];
+        DA[k] += 1 - rk;
+        if (fk[k] == 1) { DB[k] += 1 - rhoB[k]; if (DB[k] < 0) DB[k] = 0; }
+        else if (fk[k]) { DB[k] += 1 - rk; if (DB[k] < 0) DB[k] = 0; }
+        double gA = 1, gB = 0;
+        if (fk[k]) {
+            const double t = (double)++ft[k];
+            bool done;
+            if (fk[k] == 1) { gA = std::min(1.0, t / fLa[k]); gB = std::max(0.0, 1 - t / fLb[k]); done = t >= std::max(fLa[k], fLb[k]); }
+            else { const double u = std::min(1.0, t / fLa[k]); gA = 0.5 - 0.5 * std::cos(kPi * u); gB = 1 - gA; done = t >= fLa[k]; }
+            if (done) { const bool po = pendOut[k]; fk[k] = 0; pendOut[k] = false; gA = 1; gB = 0; if (po) { startSwitch(k, 2); if (fk[k]) { gA = 0; gB = 1; } } }
+            if (DA[k] < 0) DA[k] = 0;
+        } else if (DA[k] > 0 && DA[k] >= std::max(Dcap, Wk[k] + per[k])) {
+            // the limit (Dilate): jump forward by whole periods, in phase
+            const double nd = spliceTo(k, false, lnMax);
+            if (nd >= 0) { DB[k] = DA[k]; bLive[k] = true; DA[k] = nd; fk[k] = 3; ft[k] = 0; fLa[k] = std::max(1.0, std::min(0.008 * sr, Wk[k] / 2)); gA = 0; gB = 1; splices++; }
+        } else if (DA[k] < 0) {
+            // Blueshift: the head would read ahead of the input; splice the other way once the attack is far enough behind
+            const double maxNew = (double)since[k] - ms5;
+            double nd = -1;
+            if ((double)since[k] >= Wk[k] + per[k] + ms5) nd = spliceTo(k, true, std::min(maxNew, lnMax));
+            if (nd >= 0) { DB[k] = 0; bLive[k] = true; DA[k] = nd; fk[k] = 3; ft[k] = 0; fLa[k] = std::max(1.0, std::min(0.008 * sr, Wk[k] / 2)); gA = 0; gB = 1; splices++; }
+            else DA[k] = 0;
+        }
+        // the lags (dsp 3.4, 3.6): Smear and Turbulence (both outputs), Doppler (both), Haas (the far ear)
+        const double x = spinOn ? dirK[k] * sS[k] : 0.0;
+        const double base = lagS[k] + (spinOn ? dopA[k] * (1 - sZ[k]) * 0.5 : 0.0);
+        oA[k][0] = base + haasA[k] * std::max(0.0, x); oA[k][1] = base + haasA[k] * std::max(0.0, -x);
+        const double* ob = bLive[k] ? oA[k] : oB[k];
+        const float* LL = ln[k][0].data(); const float* LR = ln[k][1].data();
+        double hLL, hRR, hLR = 0, hRL = 0;
+        const bool direct = gB == 0 && DA[k] == 0 && oA[k][0] == 0 && oA[k][1] == 0;
+        if (direct) { hLL = bk[k][0]; hRR = bk[k][1]; if (spinOn) { hLR = bk[k][1]; hRL = bk[k][0]; } }
+        else {
+            const double dL = DA[k] + oA[k][0], dR = DA[k] + oA[k][1];
+            hLL = gA * rd(LL, dL); hRR = gA * rd(LR, dR);
+            if (spinOn) { hLR = gA * rd(LR, dL); hRL = gA * rd(LL, dR); }
+            if (gB > 0) {
+                const double eL = DB[k] + ob[0], eR = DB[k] + ob[1];
+                hLL += gB * rd(LL, eL); hRR += gB * rd(LR, eR);
+                if (spinOn) { hLR += gB * rd(LR, eL); hRL += gB * rd(LL, eR); }
+            }
+        }
+        // Heat: a saturation whose drive point follows the band's own envelope (the same colour at any level)
+        // (the follower rests while Heat is 0: it rises at once, so it is right from the first sample Heat acts)
+        const double D = heatK * ws[k];
+        if (D > 0) {
+            const double pkv = std::max(std::fabs(hLL), std::fabs(hRR));
+            hen[k] = pkv > hen[k] ? pkv : hen[k] + (pkv - hen[k]) * cHen[k]; if (hen[k] < 1e-6) hen[k] = 1e-6;
+            const double gD = D / hen[k], nrm = std::sqrt(1 + (D / 1.6) * (D / 1.6));
+            auto sat = [&](double h) { const double v = gD * h; return std::fabs(v) < 1e-4 ? h * nrm : h * (bhTanh(v) / v) * nrm; };
+            hLL = sat(hLL); hRR = sat(hRR); if (spinOn) { hLR = sat(hLR); hRL = sat(hRL); }
+        } else hen[k] = 1e-6;
+        // the circle on the band's mid: equal power, Width (over 100 % the far side gets a little of the near side, inverted)
+        const double md = mid[k];
+        if (spinOn) {
+            const double a = spinA * ws[k];
+            const double th = 0.7853981633974483 * (1 + wd * x);
+            double gl = 1.4142135623730951 * bhSin(1.5707963267948966 - th), gr = 1.4142135623730951 * bhSin(th);
+            if (wx > 0) { const double ax = wx * std::fabs(x), l0 = gl; gl -= ax * gr; gr -= ax * l0; }
+            outL = md * ((1 - a) * hLL + a * gl * (hLL + hLR) * 0.5);
+            outR = md * ((1 - a) * hRR + a * gr * (hRL + hRR) * 0.5);
+            // the phase moves on (it stays at the front while the band is kept)
+            if (ws[k] < 0.005) { sS[k] = 0; sZ[k] = 1; sph[k] = 0; }
+            else { const double s0 = sS[k]; sS[k] = s0 * rotC[k] + sZ[k] * rotS[k]; sZ[k] = sZ[k] * rotC[k] - s0 * rotS[k]; sph[k] += fSp[k] / sr; sph[k] -= std::floor(sph[k]); }
+        } else { outL = md * hLL; outR = md * hRR; }
     }
 
     void process(const float* IL, const float* IR, float* oL, float* oR, int n) override {
@@ -376,7 +536,6 @@ struct BlackHole : Processor {
         const bool first = lastPv < 0;
         if (pv != lastPv) {
             readSettings(); targets(first); lastPv = pv;
-            Dblue = std::min(Dmax - 2, std::min(1.0 * sr, (std::exp2(s.shift / 12) - 1) * (s.hfree ? s.hor / 1000 : s.hbeats * 60 / bpm()) * sr));
             if (first) { if (Kwant != K) build(Kwant); resetBands(); }
             else if (Kwant != K) { rebuildPending = true; if (fadeLeft <= 0) fadeLeft = 2 * fadeLen; }
         } else if (!s.hfree) targets(false);   // a synced Horizon follows the song's tempo
@@ -436,106 +595,60 @@ struct BlackHole : Processor {
                 }
             }
             // steps 3 to 5: follower and peak every sample; radius and target gain every kCtl samples (and at once on any
-            // trigger, so attacks stay exact); the smoothed gain moves every sample
+            // trigger, so attacks stay exact); the smoothed values move every sample
             const double d = sFloor.tick(), tex = sTex.tick(), T = sHor.tick(), hold = sHold.tick(), pa = sPlunge.tick(), pe = sP.tick();
+            const double spinA = sSpin.tick(), wid = sWid.tick(), heatK = sHeat.tick();
+            const bool spinOn = s.spin > 0 || spinA > 0;
             for (int b = 0; b < K; b++) {
                 if (since[b] < lockN && e[b] > sl[b]) sl[b] = e[b];
                 if (since[b] < hold + peakN && e[b] > pk[b]) pk[b] = e[b];
             }
-            sSpin.tick();
             if (anyTrig || snapCtl || ++ctl >= kCtl) { ctl = 0; control(d, tex, T, hold, pa, pe); }
-            // the smoother runs on q = sqrt(gain), the factor each of the two passes applies (no square root per sample)
+            // the smoothers run on q = sqrt(gain) (the factor each of the two passes applies) and on the fall weight, mirrored
             for (int b = 0; b < K; b++) {
                 const double cc = qt[b] > q[b] ? (ext[b] ? cClose[b] : cOpen) : cClose[b];
                 const double v = q[b] + (qt[b] - q[b]) * cc;
                 q[b] = std::fabs(v - qt[b]) < 1e-12 ? qt[b] : v;
-                if (sq[b] != sqT[b]) {
-                    const double cr = sqT[b] > sq[b] ? (ext[b] ? cClose[b] : cOpen) : cClose[b];
-                    const double u = sq[b] + (sqT[b] - sq[b]) * cr;
-                    sq[b] = std::fabs(u - sqT[b]) < 1e-12 ? sqT[b] : u;
+                if (ws[b] != wsRaw[b]) {
+                    const double cr = wsRaw[b] > ws[b] ? cClose[b] : (ext[b] ? cClose[b] : cOpen);
+                    const double u = ws[b] + (wsRaw[b] - ws[b]) * cr;
+                    ws[b] = std::fabs(u - wsRaw[b]) < 1e-12 ? wsRaw[b] : u;
                 }
-                qk[b] = q[b] * sq[b]; gf[b] = q[b] * q[b] - qk[b] * qk[b];   // kept factor sqrt(G r) a pass; falling weight G (1 - r)
+                if (mid[b] != midT[b] && !spinOn) mid[b] = midT[b];   // Turbulence alone moves slowly: steps at the control rate are far under hearing
+                else if (mid[b] != midT[b]) { const double u = mid[b] + (midT[b] - mid[b]) * cMid; mid[b] = std::fabs(u - midT[b]) < 1e-12 ? midT[b] : u; }
             }
-            // ---- the two-pass exact bank, both channels together (dsp 1.3): the kept part, G r, through both passes; the falling
-            // part, G (1 - r), from pass 1 alone, in two streams (even and odd bands) ----
-            double y[2], fs[2][2] = {{0, 0}, {0, 0}};
-            const double x[2] = {xl, xr};
+            // ---- pass 1: the raw bands into their lines; the swallowed sound (each raw band x (1 - its gain), dsp 3.8) ----
+            double y[2], swv[2] = {0, 0};
+            const double xx[2] = {xl, xr};
             {
-                const double xx[2] = {xl, xr};
-                double pv[2] = {0, 0}, ac[2] = {0, 0}, v[2];
-                double fe[2] = {0, 0}, fo[2] = {0, 0}, b0[2], b1[2];
-                int k = 0;
-                for (; k + 1 < K - 1; k += 2) {   // two bands a turn: an even one, then an odd one
-                    p1[k].t(xx, v); for (int l = 0; l < 2; l++) { b0[l] = v[l] - pv[l]; pv[l] = v[l]; }
-                    p1[k + 1].t(xx, v); for (int l = 0; l < 2; l++) { b1[l] = v[l] - pv[l]; pv[l] = v[l]; }
-                    for (int l = 0; l < 2; l++) { ac[l] += qk[k] * b0[l] + qk[k + 1] * b1[l]; fe[l] += gf[k] * b0[l]; fo[l] += gf[k + 1] * b1[l]; }
-                }
-                for (; k < K; k++) {
+                double pr[2] = {0, 0}, v[2];
+                lnW++;
+                const long wp = lnW & lnMask;
+                for (int k = 0; k < K; k++) {
                     if (k < K - 1) p1[k].t(xx, v); else { v[0] = xx[0]; v[1] = xx[1]; }
-                    for (int l = 0; l < 2; l++) { const double bk = v[l] - pv[l]; ac[l] += qk[k] * bk; (k & 1 ? fo : fe)[l] += gf[k] * bk; pv[l] = v[l]; }
+                    const double G = q[k] * q[k];
+                    for (int l = 0; l < 2; l++) { bk[k][l] = v[l] - pr[l]; pr[l] = v[l]; swv[l] += (1 - G) * bk[k][l]; }
+                    ln[k][0][wp] = (float)bk[k][0]; ln[k][1][wp] = (float)bk[k][1];
                 }
-                fs[0][0] = fe[0]; fs[0][1] = fe[1]; fs[1][0] = fo[0]; fs[1][1] = fo[1];
-                // pass 2: c_0 = y - H_0, c_i = H_(i-1) - H_i, c_(K-1) = H_(K-2)
+            }
+            // ---- the heads, Heat and Spin per band, x q, summed; then pass 2: c_0 = y - H_0, c_i = H_(i-1) - H_i, c_(K-1) = H_(K-2) ----
+            {
+                const double wd = std::min(wid, 1.0), wx = 0.3 * std::max(wid - 1, 0.0);
+                double ac[2] = {0, 0}, v[2];
+                for (int k = 0; k < K; k++) {
+                    double oLk, oRk; fallBand(k, spinA, wd, wx, heatK, spinOn, oLk, oRk);
+                    ac[0] += q[k] * oLk; ac[1] += q[k] * oRk;
+                }
                 double h[2] = {ac[0], ac[1]}, oo[2] = {0, 0};
-                for (int k = 0; k < K - 1; k++) { p2[k].t(ac, v); for (int l = 0; l < 2; l++) { oo[l] += qk[k] * (h[l] - v[l]); h[l] = v[l]; } }
-                const double qK = qk[K - 1];
+                for (int k = 0; k < K - 1; k++) { p2[k].t(ac, v); for (int l = 0; l < 2; l++) { oo[l] += q[k] * (h[l] - v[l]); h[l] = v[l]; } }
+                const double qK = q[K - 1];
                 y[0] = oo[0] + qK * h[0]; y[1] = oo[1] + qK * h[1];
             }
-            // ---- the falling part: Redshift (a read head that falls behind), Tear, Dim, Smear, Spin (E2) ----
-            fbW++;
-            const bool broad = (outside || nTrig >= linkCount) && resetLock <= 0;
-            if (resetLock > 0) resetLock--;
-            const double smear = sSmear.tick(), apg = 0.6;
-            for (int st = 0; st < 2; st++) {
-                fb[st][0][fbW & fbMask] = (float)fs[st][0]; fb[st][1][fbW & fbMask] = (float)fs[st][1];
-                if (rat[st] != ratT[st]) { rat[st] += (ratT[st] - rat[st]) * cRat; if (std::fabs(rat[st] - ratT[st]) < 1e-12) rat[st] = ratT[st]; }
-                const double step = 1 - rat[st];
-                for (int h = 0; h < 2; h++) Dh[st][h] = clampd(Dh[st][h] + step, 0, Dmax);
-                // a new hit (or the head at the end of its buffer): a new head starts, the old one fades out in 10 ms
-                if (xfLeft[st] <= 0 && (broad || Dh[st][cur[st]] >= Dmax - 1)) {
-                    const int nh = 1 - cur[st]; Dh[st][nh] = s.blue ? Dblue : 0; cur[st] = nh; xfLeft[st] = xfLen;
-                }
-                const double xo = xfLeft[st] > 0 ? (double)xfLeft[st] / xfLen : 0; if (xfLeft[st] > 0) xfLeft[st]--;
-                for (int ch = 0; ch < 2; ch++) {
-                    double o = readFb(fb[st][ch], Dh[st][cur[st]]);
-                    if (xo > 0) o += (readFb(fb[st][ch], Dh[st][1 - cur[st]]) - o) * xo;
-                    // Dim: two one-pole low passes (TPT)
-                    double* z = lpz[st][ch];
-                    if (dimG[st] < 1) {
-                        double vv = (o - z[0]) * dimG[st]; const double y1 = vv + z[0]; z[0] = y1 + vv;
-                        vv = (y1 - z[1]) * dimG[st]; o = vv + z[1]; z[1] = o + vv;
-                    } else z[0] = z[1] = o;
-                    // Smear: four short all-pass diffusers, blended in
-                    if (smear > 0) {   // off: the diffusers rest (they start again from a smoothed 0, so old sound in them stays inaudible)
-                        double a = o;
-                        for (int k = 0; k < kAp; k++) {
-                            float* buf = ap[st][ch][k];
-                            const double dd = buf[(apPos - apLen[ch][k]) & (kApN - 1)];
-                            const double yy = dd - apg * a; buf[apPos] = (float)(a + apg * yy); a = yy;
-                        }
-                        o += (a - o) * smear;
-                    }
-                    fs[st][ch] = o;
-                }
-                // Spin: equal-power circle, the far side a little later, the approaching side brighter
-                for (int j = 0; j < 5; j++) if (spS[st][j] != spT[st][j]) { spS[st][j] += (spT[st][j] - spS[st][j]) * cSp; if (std::fabs(spS[st][j] - spT[st][j]) < 1e-9) spS[st][j] = spT[st][j]; }
-                for (int ch = 0; ch < 2; ch++) {
-                    float* hb = hz[st][ch];
-                    const double hd = spS[st][2 + ch];
-                    if (hd > 0 || spT[st][2 + ch] > 0) hb[hzPos] = (float)fs[st][ch];
-                    double o = fs[st][ch];
-                    if (hd > 0) { const int ip = (int)hd; const double f = hd - ip; const double a0 = hb[(hzPos - ip) & (kHzN - 1)], a1 = hb[(hzPos - ip - 1) & (kHzN - 1)]; o = a0 + (a1 - a0) * f; }
-                    if (spS[st][4] != 1) { shz[st][ch] += (o - shz[st][ch]) * cShelf; o += (spS[st][4] - 1) * (o - shz[st][ch]); }
-                    else shz[st][ch] = o;
-                    y[ch] += o * spS[st][ch];
-                }
-            }
-            apPos = (apPos + 1) & (kApN - 1); hzPos = (hzPos + 1) & (kHzN - 1);
             // ---- Listen, Mix, Level ----
             const double kept = sKept.tick(), swal = sSwal.tick(), mix = sMix.tick(), lev = sLevel.tick();
             for (int ch = 0; ch < 2; ch++) {
-                const double wet = kept * y[ch] + swal * (x[ch] - y[ch]);
-                double o = (x[ch] + (wet - x[ch]) * mix) * lev * dip;
+                const double wet = kept * y[ch] + swal * swv[ch];
+                double o = (xx[ch] + (wet - xx[ch]) * mix) * lev * dip;
                 if (!std::isfinite(o)) { o = 0; emergency(); }
                 (ch ? oR : oL)[i] = (float)o;
             }
@@ -544,12 +657,10 @@ struct BlackHole : Processor {
     void emergency() {
         for (int i = 0; i < kMaxK - 1; i++) { det[i][0].reset(); det[i][1].reset(); p1[i].reset(); p2[i].reset(); }
         resetBands();
-        for (auto& st : fb) for (auto& v : st) std::fill(v.begin(), v.end(), 0.0f);
-        std::memset(ap, 0, sizeof ap); std::memset(hz, 0, sizeof hz); std::memset(lpz, 0, sizeof lpz); std::memset(shz, 0, sizeof shz);
-        for (auto& d : Dh) d[0] = d[1] = 0;
+        for (auto& b : ln) for (auto& v : b) std::fill(v.begin(), v.end(), 0.0f);
         snapCtl = true;
     }
-    std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)K}, {"triggers", (double)triggers}, {"redshift", redNow}}; }
+    std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)K}, {"triggers", (double)triggers}, {"redshift", redNow}, {"splices", (double)splices}}; }
     void flushTiny() override {}
 };
 

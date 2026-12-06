@@ -72,3 +72,4 @@ v0.754+: task QS2 G1-G3 (alengine 0.74 and 0.75: the new instrument Quasar 'quas
 v0.756+: task PW 5 (alengine 0.76: {"cmd":"click"}, the metronome's click in the engine, caps click; shell COMMANDS + click); ci_local 36/36 + app 3/3 (on 0.75's base; rebased on QS2 G3: pw_click_check 12/12)
 v0.762+: task EQS S1 (alengine 0.80: the Pro EQ's live spectrum, command eqspec, meter line "eqs", caps eqSpec; shell COMMANDS + eqspec; with NB 0.79 instDr); ci_local 40/40 + app 3/3, fx_check 367/367
 v0.765+: task QS2 G4 + T1 (alengine 0.82 and 0.83: Quasar Events, Real scale, Morph and State B, 14-number report; QS1 run 1 tuning: exact Binary law, one-carrier merge, Curve; with NB 0.81 drMax 64); ci_local 40/40 + app 3/3, fx_check 377/377, quasar_check 69/69
+v0.769+: task BH2 E3a (alengine 0.85: Black Hole in line with BH1 runs 2 and 3, one falling head per band, Spin per band, Heat, Turbulence); ci_local 41/41 + app 3/3, fx_check 384/384
