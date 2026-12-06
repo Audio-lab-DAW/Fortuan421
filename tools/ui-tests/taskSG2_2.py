@@ -66,7 +66,7 @@ with sync_playwright() as p:
     ok('backdrop-filter' not in SRC[SRC.index('/* task SG2-2 (lane R)'):SRC.index('.a2dbar{height:6px;')].replace('no backdrop-filter */',''), 'no backdrop-filter in the lanes\' CSS')
     R(CLIP + '(30)')
     # this test machine is slow, so AudioLab may turn Light mode or still effects on by itself: keep them off here (a fast computer)
-    R("(()=>{UI.lite=false;applyLite();const B=document.body,k=()=>B.classList.remove('lite','fxstill','lkm1');k();new MutationObserver(k).observe(B,{attributes:true,attributeFilter:['class']});return 1})()"); pg.wait_for_timeout(200)
+    R("(()=>{UI.lite=false;applyLite();const B=document.body,k=()=>{/* task QA 20: remove only what is there; classList.remove always rewrites the attribute, which would wake this observer again forever */for(const c of['lite','fxstill','lkm1'])if(B.classList.contains(c))B.classList.remove(c)};k();new MutationObserver(k).observe(B,{attributes:true,attributeFilter:['class']});return 1})()"); pg.wait_for_timeout(200)
     print('     body:', J('document.body.className'))
     # count putImageData on the lanes' canvases and requestAnimationFrame callbacks that come from the splitter
     R("""(()=>{window.sgPI=0;const f=CanvasRenderingContext2D.prototype.putImageData;CanvasRenderingContext2D.prototype.putImageData=function(){if(this.canvas.closest&&this.canvas.closest('.sgL'))sgPI++;return f.apply(this,arguments)};

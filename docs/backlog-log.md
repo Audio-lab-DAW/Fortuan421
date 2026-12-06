@@ -12447,3 +12447,9 @@ Summary: task AS: shown name is now Proxima Centauri.
 3. Turn on a loop: both jump back together. Stop: both stop.
 4. With Send MIDI time code ticked, a time code reader should show the same time as Fortuan's clock.
 - Summary line: task NP 22 v0.750: MIDI clock and time code follow 421Thalamus's sound ('where', alengine 0.73; page moves the Web MIDI time stamps by the measured shift); np_where_check 19/19, taskNP_22 14/14; NB: please request a build.
+## 6 December 2026: task QA 20 (lane A, tests only)
+- Gate repairs: no new 'task RG' entry after 'gate fix 5', nothing to repair.
+- taskSG2_2 and taskSG2_3 hung for over 10 minutes: not the app. Their own MutationObserver (keeping Light mode and still effects off) called classList.remove on the body, which rewrites the class attribute even when none of the classes is there, so the observer woke itself forever (a microtask loop: no frames, no screenshots, no evaluate). It starts once anything changes the body class during the split (pmApply's lite, for one). Now it removes only classes that are there; the checks are the same.
+- taskSG2_3 follows OV5c v0.424 (lane F): the Keep working card sits inside the notification stack, whose card has its own Dismiss ✕, so the stem card's buttons are Open and Stop, then Undo; the test now checks the Dismiss ✕ on the notification card instead.
+- Counts: 4 of 4 queue tests pass (SG2_2 42/42 and SG2_3 15/15 fixed; SG2_1 23/23 and SG2_4 17/17 pass as they are now). index.html unchanged, no release. Duplicate top-level names: only the known bpmAt and hsh. Lint clean on v0.748.
+- Summary line: QA 20 (tests only): SG2_2/SG2_3 hangs were the tests' own endless MutationObserver, fixed; SG2_3 follows OV5c's notification card; SG2_1 to SG2_4 pass. Next: SND_H21b, SQ1.
