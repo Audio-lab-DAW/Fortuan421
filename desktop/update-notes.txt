@@ -44,3 +44,4 @@ v0.781: the Voice device's Live button sings through 421Thalamus, playing or sto
 v0.782: smoother Lead and Edge follow while playing: the arrangement is redrawn about half as often and without the extra full-screen copy, the screen moves it in between (task PA 7).
 v0.783: with 421Thalamus on, the web audio engine also rests while the song is stopped and you are idle; a click or key wakes it at once (task PW 9).
 v0.784: new instrument Proxima Centauri, the alien spaceship synth (plays in 421Thalamus; first plain panel) (task AS4 C1).
+v0.785: Proxima Centauri's panel is complete: drag the emitter lights, drag a Wave onto a knob, plain tooltips everywhere (task AS4 C2).

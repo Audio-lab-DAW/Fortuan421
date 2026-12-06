@@ -5,8 +5,8 @@
    w1to w2to mto as comma lists of up to three ids); a dropped sample is t.inst.buf (saved in the .421 with the song, sent as
    "sfile" through niSmpInst) with its file name in sname. The web engine makes no sound for it and says so. Knobs are
    'fx:acen:<id>' controls: automation lanes 'c:<track>:acen:<id>' (NBA_INST gets 'acen'), device ids device.inst.acen.<id>.
-   The shown name is ACEN_NAME (one constant, so it can be renamed). C1: the entry, every parameter, a plain first panel, the
-   commands. C2 the complete plain panel, C3 the cockpit (lane AS2), C4 presets, sample drop on the reactor, preview, Render. ===== */
+   The shown name is ACEN_NAME (one constant, so it can be renamed). C1: the entry, every parameter, the
+   commands. C2 the plain panel (its own block), C3 the cockpit (lane AS2), C4 presets, sample drop on the reactor, preview, Render. ===== */
 const ACEN_NAME='Proxima Centauri';
 const AS4={
   notes:['1/64','1/32','1/16','1/16 dotted','1/16 triplet','1/8','1/8 dotted','1/8 triplet','1/4','1/4 dotted','1/4 triplet','1/2','1/2 dotted','1/1','2/1','4/1'],
@@ -80,7 +80,6 @@ function as4Add(){try{pushUndo()}catch(e){}const t=mkTrack('inst','acen');S.trac
 function as4Abduct(t,on){const I=t&&t.inst;if(!as4OK(I))return false;I.abd=on?1:0;changed(false);try{const b=fxin.querySelector('[data-as4b="abd"]');if(b){b.classList.toggle('on',!!on);b.setAttribute('aria-pressed',on?'true':'false')}}catch(e){}return true}
 /* the aims of a Wave or of envelope 2: a comma list of up to three knob ids */
 function as4Aims(I,k){return String(I[k]||'').split(',').map(s=>s.trim()).filter(s=>s&&AS4.p[s]).slice(0,3)}
-function as4SetAim(I,k,i,id){const a=as4Aims(I,k);if(id&&AS4.p[id])a[i]=id;else a.splice(i,1);I[k]=[...new Set(a.filter(Boolean))].slice(0,3).join(',')}
 /* a sample as the isotope: decoded once, kept in the song (t.inst.buf), its name shown */
 async function as4File(t,fl){const I=t&&t.inst;if(!as4OK(I)||!fl)return false;ensureCtx();try{const buf=await ctx.decodeAudioData(await fl.arrayBuffer()),id=addBuf(buf);pushUndo();
   I.buf=id;I.sname=String(fl.name||'sample').slice(0,80);I.iso='sample';changed(false);renderFx();toast(I.sname+' is the isotope of '+ACEN_NAME+'.');return true}catch(e){toast('Could not read that file. Try a WAV, AIFF, MP3 or FLAC.');return false}}
@@ -97,29 +96,6 @@ function as4Pic(I){const bg=(window.LOOK&&LOOK.tm&&LOOK.tm.display)||'#06080d',B
   s+=`<text x="12" y="20" fill="${ink}" font-size="11">Mode: ${esc(I.mode||'Pulse')}</text><text x="548" y="20" fill="${ink}" font-size="11" text-anchor="end">Focus ${Math.round(f*100)} %</text>`;
   if(!as4Native())s+=`<rect x="0" y="56" width="560" height="40" fill="rgba(6,8,13,.8)"/><text x="280" y="72" fill="rgba(255,255,255,.92)" font-size="12" text-anchor="middle">${esc(ACEN_NAME)} plays in 421Thalamus only</text><text x="280" y="88" fill="rgba(255,255,255,.68)" font-size="10" text-anchor="middle">${typeof nbApi==='function'&&nbApi()?'Turn it on in View &gt; Play Through 421Thalamus. Until then it is silent.':'It plays in the Fortuan 4:2:1 desktop app. Here it is silent.'}</text>`;
   return s+'</svg>'}
-/* C1's plain panel (C2 makes it complete: the emitter field, drag-to-aim, every tooltip) */
-function as4Kn(I,k){const d=AS4.p[k];if(!d)return'';return ctl('kn','fx:acen:'+k,AS4.lab[k]||k,as4Spec(k),()=>I[k]??d[2],v=>{I[k]=v;changed(false)})}
-function as4Sw(I,k){const L=AS4.lab[k]||k;if(k in AS4.sw)return`<button class="smtg as4sw${+I[k]?' on':''}" data-as4b="${k}" aria-pressed="${+I[k]?'true':'false'}">${esc(L)}</button>`;
-  let O=as4Choices(k)||[];if(k==='iso')O=O.concat([['sample',I.buf&&typeof BUFS!=='undefined'&&BUFS.has(I.buf)?'Sample: '+(I.sname||'dropped'):'Sample (load one)'],['@load','Load a sample…']]);
-  return`<label class="as4sel"><span>${esc(L)}</span><select data-as4s="${k}" aria-label="${esc(L)}">${O.map(([v,l])=>`<option value="${esc(v)}"${String(I[k])===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`}
-function as4AimSel(I,k){const a=as4Aims(I,k),O=Object.keys(AS4.p).filter(x=>!/^(morph|level|voices|seed|tseed|asel|w1|w2|m[ahdsr]$|mamt|a[ahdsr]$)/.test(x));
-  return`<div class="as4aim"><span>${esc(AS4.lab[k])}</span>${[0,1,2].map(i=>`<select data-as4a="${k}:${i}" aria-label="${esc(AS4.lab[k]+' '+(i+1))}"><option value="">none</option>${O.map(x=>`<option value="${x}"${a[i]===x?' selected':''}>${esc(AS4.lab[x]||x)}</option>`).join('')}</select>`).join('')}</div>`}
-function as4Open(id){const F=UI.as4Fold||{};if(id in F)return F[id]!==false;return['mode','reactor','amps','global'].includes(id)}
-function as4Sec(id,name,inner){const o=as4Open(id);return`<section class="as4sec${o?'':' as4f'}" data-as4sec="${id}"><button class="as4h" data-as4b="fold:${id}" aria-expanded="${o}">${esc(name)}</button>${o?`<div class="as4k">${inner}</div>`:''}</section>`}
-function as4Panel(t,I){const K=a=>a.map(k=>as4Kn(I,k)).join(''),W=a=>`<div class="as4ws">${a.map(k=>as4Sw(I,k)).join('')}</div>`,m=I.mode||'Pulse';
-  const mode=as4Sec('mode','Mode',`<div class="as4modes" role="group" aria-label="Mode">${AS4.modes.map(x=>`<button class="smtg${m===x?' on':''}" data-as4b="mode:${x}" aria-pressed="${m===x}">${x}</button>`).join('')}</div>`+
-    K(['voices','glide','tune','fine','len','ticks','drift'])+W(['shot','mono','lsync','lnote']));
-  const reac=as4Sec('reactor','Reactor',K(['charge','half','stab','fiss','fus','e115','ipos','sstart','ssize','ctrack','seed','cenv','ctime','sub','suboct'])+W(['iso','plock','subiso']));
-  const amps=as4Sec('amps','Amplifiers',K(['a1','a1amt','lens','folds','a2','a2amt','lshape','lsize','lring','a3','a3amt','bsweep','btime','asel'])+W(['config','lfix','bpol']));
-  const foc=as4Sec('focus','Focus and emitters',K(['focus','e1x','e1y','e2x','e2y','e3x','e3y'])+W(['fshape','belly']));
-  const tx=as4Sec('tx','Transmission',`<label class="as4txt"><span>Text</span><input type="text" data-as4t="text" maxlength="${AS4.TEXTMAX}" value="${esc(I.text||'')}" placeholder="Type words to speak" aria-label="Transmission text" spellcheck="false" autocomplete="off"></label>`+
-    K(['talk','lang','tongue','throat','tseed'])+W(['rand','tstep','tsync']));
-  const ab=as4Sec('abd','Abduction',`<button class="smtg as4abd${+I.abd?' on':''}" data-as4b="abd" aria-pressed="${+I.abd?'true':'false'}">Abduct</button>`+K(['abdep','abtime','abwob','abrate','absnap'])+W(['abdir','absync','abnote','abhold','abmw']));
-  const fld=as4Sec('field','Field',K(['space','shim','echo','efb'])+W(['enote']));
-  const mot=as4Sec('motion','Motion',K(['w1rate','w1amt','w2rate','w2amt','ma','mh','md','ms','mr','mamt'])+W(['w1sync','w1shape','w2sync','w2shape'])+AS4.AIM.map(k=>as4AimSel(I,k)).join(''));
-  const env=as4Sec('env','Envelope',K(['aa','ah','ad','as','ar']));
-  const glob=as4Sec('global','Global',K(['level','morph'])+`<div class="as4ws"><button class="smtg" data-as4b="setb">Set B</button><button class="smtg" data-as4b="ab">A/B</button><button class="smtg" data-as4b="render" title="${esc(as4Eng())}">Render</button></div>`);
-  return instShell(t,I,esc(ACEN_NAME),`<div class="as4d0">${as4Pic(I)}</div><div class="as4body">${mode}${reac}${amps}${foc}${tx}${ab}${fld}${mot}${env}${glob}</div>`,'as4d')}
 function as4Dev(t,I){if(typeof IBCTX!=='undefined'&&IBCTX)return instShell(t,I,esc(ACEN_NAME),`<div class="as4d0">${as4Pic(I)}</div>`,'as4d');return as4Panel(t,I)}
 /* Render arrives in C4 (as the Kick designer's) */
 function as4Render(t){try{toast(as4Native()?ACEN_NAME+': Render arrives with a coming update.':ACEN_NAME+' plays in 421Thalamus only, so Render needs it on.')}catch(e){}return false}
@@ -145,8 +121,7 @@ try{if(typeof PRESETS==='object'&&!PRESETS.acen){
     pushUndo();if(k==='mode')I.mode=v;else I[k]=+I[k]?0:1;changed(false);renderFx()});
   fxin.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('[data-as4b="abd"]');if(!b||e.button!==0)return;const t=curT();if(!t||!as4OK(t.inst)||+t.inst.abhold)return;
     pushUndo();as4Abduct(t,1);const up=()=>{removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true);as4Abduct(t,0)};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)});
-  fxin.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('select[data-as4s],select[data-as4a]');if(!s)return;const t=curT();if(!t||!as4OK(t.inst))return;const I=t.inst;
-    if(s.dataset.as4a){const[k,i]=s.dataset.as4a.split(':');pushUndo();as4SetAim(I,k,+i,s.value);changed(false);renderFx();return}
+  fxin.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('select[data-as4s]');if(!s)return;const t=curT();if(!t||!as4OK(t.inst))return;const I=t.inst;
     const k=s.dataset.as4s;if(k==='iso'&&s.value==='@load'){s.value=I.iso;as4Load(t);return}if(k==='iso'&&s.value==='sample'&&!(I.buf&&typeof BUFS!=='undefined'&&BUFS.has(I.buf))){s.value=I.iso;as4Load(t);return}
     pushUndo();I[k]=k==='suboct'?+s.value:s.value;changed(false);renderFx()},true);
   /* the text: kept as typed (up to 200 letters), one undo step per visit, keys stay in the box */
@@ -159,25 +134,4 @@ try{if(typeof PRESETS==='object'&&!PRESETS.acen){
   XT_CMD_DYN.set('inst.acen.abduct',{id:'inst.acen.abduct',g:'fx',l:ACEN_NAME+': start or stop the Abduction pull',run:()=>{const t=as4Cur();return t?as4Abduct(t,!+t.inst.abd):false}});
   XT_CMD_DYN.set('inst.acen.loadSample',{id:'inst.acen.loadSample',g:'fx',l:ACEN_NAME+': load a sample as the isotope',run:()=>{const t=as4Cur();if(t)as4Load(t);return!!t}});XT_CMD.n=-1;
 }}catch(e){console.warn('Fortuan 4:2:1 '+ACEN_NAME,e)}
-{const st=document.createElement('style');st.textContent=`.as4d .as4d0{padding:2px 0}.as4d .as4pic{display:block;width:300px;max-width:100%;height:auto}
-.as4d .as4body,#fxin .as4d .dfv>div.as4body{display:flex;flex-direction:row;align-items:stretch;gap:0}#fxin .as4d .dfv>div.as4d0{justify-content:center;width:300px;flex:none}
-.as4d .as4body>section{flex:none;display:flex;flex-direction:column;padding:0 8px;min-width:0;box-shadow:inset 1px 0 0 color-mix(in srgb,currentColor 14%,transparent)}
-.as4d .as4body>section:first-child{box-shadow:none;padding-left:2px}
-.as4d .as4h{height:18px;min-height:18px;padding:0 2px;border:0;background:none;text-align:left;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:color-mix(in srgb,currentColor 76%,transparent);white-space:nowrap;display:block;cursor:pointer}
-.as4d .as4h:hover{color:inherit}.as4d .as4h::before{content:'';display:inline-block;width:0;height:0;margin:0 5px 1px 0;border:3.5px solid transparent;border-top:4.5px solid currentColor;border-bottom:0;vertical-align:middle}
-.as4d .as4f{padding:0 2px!important}.as4d .as4f>.as4h{writing-mode:vertical-rl;height:auto;min-height:0;flex:1;width:18px;text-align:start;padding:4px 0}
-.as4d .as4f>.as4h::before{border:3.5px solid transparent;border-left:4.5px solid currentColor;border-right:0;margin:0 0 5px 0}
-.as4d .as4k{display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:3px 4px;align-content:start}.as4d .as4k>.kn{margin:0!important}
-.as4d .as4ws,.as4d .as4aim{grid-row:1/-1;display:grid;grid-template-rows:repeat(4,auto);grid-auto-flow:column;grid-auto-columns:minmax(84px,112px);gap:3px 6px;padding-top:2px;align-content:start}
-.as4d .as4aim{grid-template-rows:auto repeat(3,auto)}.as4d .as4aim>span{font-size:10px;color:color-mix(in srgb,currentColor 76%,transparent);white-space:nowrap}
-.as4d .as4sel{display:flex;flex-direction:column;align-items:stretch;gap:1px;font-size:10px;color:color-mix(in srgb,currentColor 76%,transparent);white-space:nowrap;margin:0}
-.as4d select{height:22px;font-size:11px;padding:0 4px;width:100%}.as4d .as4ws>.smtg{height:22px;min-height:22px;font-size:11px;padding:0 8px;margin:0}
-.as4d .as4modes{grid-row:1/-1;display:grid;grid-template-columns:repeat(2,64px);gap:4px;align-content:start;padding-top:2px}.as4d .as4modes .smtg{height:26px;font-size:12px;font-weight:600;padding:0 4px;margin:0}
-.as4d .as4txt{grid-row:1/-1;display:flex;flex-direction:column;gap:2px;font-size:10px;color:color-mix(in srgb,currentColor 76%,transparent);width:170px;padding-top:2px}
-.as4d .as4txt input{height:24px;font-size:12px;padding:0 6px;width:100%;box-sizing:border-box}
-.as4d .as4abd{grid-row:1/-1;align-self:start;width:76px;height:52px;font-size:12px;font-weight:600;margin:2px 0 0;touch-action:none}
-.as4d .as4eng{grid-row:1/-1;margin:0;font-size:11px;line-height:1.3;max-width:150px;white-space:normal;padding-top:2px}
-/* the frame's preset bar floats over the top right corner: the last column starts below it */
-.as4d [data-as4sec="global"] .as4ws{padding-top:32px}
-.as4d .smtg.on{background:#63ccff;color:#04121c;border-color:#63ccff}`;document.head.appendChild(st)}
 /* ===== end task AS4 C1 ===== */
