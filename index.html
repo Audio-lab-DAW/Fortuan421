@@ -55316,6 +55316,10 @@ setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof 
  B+' .uvewb{background:none!important;border-width:1px!important;border-color:color-mix(in srgb,var(--c) 75%,transparent)!important;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 10px color-mix(in srgb,var(--c) 22%,transparent)!important}'+
  B+'.hot .uvewb{box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 14px color-mix(in srgb,var(--c) 32%,transparent)!important}'+B+'.hot .uvewc{background:none!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)!important}'+
  B+'.pv .uvewb{box-shadow:0 0 0 1px rgba(0,0,0,.35)!important}';document.head.appendChild(st)}
+/* live fix (6 Dec, the user): the Fader and meter design drop-down stays open after a pick, so designs can be tried one after another;
+   it still closes on Escape, a click outside, the button again, or scrolling the Settings page */
+{let lfFdT=0;document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('#fdPop [data-fd]'))lfFdT=performance.now()},true);
+ const _c=fdPopClose;fdPopClose=function(){if(performance.now()-lfFdT<400)return;return _c.apply(this,arguments)}}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
