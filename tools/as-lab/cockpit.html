@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Proxima Centauri cockpit lab (task AS2)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- task AS2 run 1: three cockpit concepts for the instrument Proxima Centauri (type 'acen'), one file, no libraries.
+     A = Seat view (you sit at the console), B = Plan view (the craft from above), C = Light bench (the signal runs left to right).
+     All three read the same faked display report from a small built-in sound model (PART 2), so the lights move as they will in the app.
+     Open with ?c=a|b|c&theme=dark|light&size=900x420&play=1&mode=0..5&t=0.9&still=1 (a fixed frame for screenshots);
+     other settings by id, for example &focus=40&abd=1&stab=60&fiss=3. asBench() in the console gives the frame cost.
+     Layers: l0 the still console (drawn once), l1 the controls (drawn when a value changes), l2 the lights (drawn only while it sounds).
+     Notes: docs/alpha-centauri/README.md -->
+<style>
+:root{--bg:#0b0c10;--panel:#121216;--panel2:#18181d;--line:#25252c;--ink:#ececf1;--mut:#9F9FAB;--accent:#4c8dff}
+html.light{--bg:#E2D9C6;--panel:#FAF6EE;--panel2:#F0E9DB;--line:#CDC2AB;--ink:#1B2340;--mut:#575C72;--accent:#2A62F0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:12px/1.4 Inter,system-ui,sans-serif}
+.wrap{padding:16px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.dev{background:var(--panel2);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.bar{height:24px;display:flex;align-items:center;gap:8px;padding:0 8px;border-bottom:1px solid var(--line);font-size:11px}
+.bar b{font-weight:600}.bar #ro{color:var(--mut);font-variant-numeric:tabular-nums}.bar .sp{flex:1}
+.eye{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.cock{position:relative;background:#05060a;overflow:hidden;touch-action:none;user-select:none}
+.cock canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#glow{position:absolute;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(99,204,255,.20),rgba(99,204,255,0));animation:asGlow 6s ease-in-out infinite alternate;will-change:opacity}
+@keyframes asGlow{from{opacity:.25}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#glow{animation:none}}
+#ax input,#ax button{position:absolute;opacity:0;pointer-events:none;margin:0;padding:0;border:0}
+#ring{position:absolute;border:1.5px solid #63ccff;border-radius:14px;pointer-events:none;display:none}
+#txt{position:absolute;background:transparent;border:0;border-bottom:1px solid rgba(99,204,255,.45);color:#dfe6f5;font:11px Inter,system-ui,sans-serif;letter-spacing:.06em;outline:none;padding:0 4px;text-transform:uppercase}
+#txt:focus{border-bottom-color:#63ccff}
+.seg{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.seg button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:3px 8px;font:11px Inter,system-ui,sans-serif;cursor:pointer}
+.seg button.on{border-color:var(--accent);color:var(--accent)}.seg span{color:var(--mut);margin:0 4px 0 10px}
+#cost{font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--mut);white-space:pre}
+</style></head><body>
+<div class="wrap">
+ <div class="seg" id="tools"></div>
+ <div class="dev" id="dev">
+  <div class="bar"><span class="eye"></span><b>Proxima Centauri</b><span id="ro"></span><span class="sp"></span></div>
+  <div class="cock" id="cock" role="group" aria-label="Proxima Centauri cockpit">
+   <canvas id="l0" aria-hidden="true"></canvas><div id="glow"></div><canvas id="l1" aria-hidden="true"></canvas><canvas id="l2" aria-hidden="true"></canvas>
+   <div id="ax"></div><input id="txt" type="text" maxlength="200" aria-label="Transmission text" spellcheck="false"><div id="ring"></div>
+  </div>
+ </div>
+ <div id="cost"></div>
+</div>
+<script>
+'use strict';
+const TAU=Math.PI*2,BLUE='#63ccff',LILAC='#c4b5ff',AMB='#ff8a3c',AC=['#b68cff','#5ff0d0','#ffb45e'],INK='#c9d2e6',MUT='#8f9bb8';
+/* =====================================================================================================
+   PART 1. Settings (ids follow docs/alpha-centauri-instrument.md, section 2). [name, min, max, default, unit, log, step]
+   The lab's defaults open the Lattice and Beam amplifiers and move the emitters apart so all three beams show.
+   ===================================================================================================== */
+const AS_P={charge:['Charge',.25,32,2,'x',1],half:['Half-life',2,100,60,'%'],stab:['Stability',0,100,100,'%'],focus:['Focus',0,100,100,'%'],
+ a1amt:['Mass',0,100,45,'%'],a2amt:['Strike',0,100,50,'%'],a3amt:['Feedback',0,99,60,'%'],
+ lens:['Lens',0,100,40,'%'],folds:['Folds',0,8,0,''],lshape:['Shape',0,100,0,'%'],lsize:['Size',.25,8,1,'x',1],bsweep:['Sweep',-5,5,2,'oct'],btime:['Time',5,2000,80,'ms',1],
+ fiss:['Fission',1,8,1,'',0,1],fus:['Fusion',0,100,0,'%'],e115:['Element 115',0,150,50,'%'],ipos:['Position',0,100,20,'%'],space:['Space',0,100,10,'%'],level:['Level',-24,12,-6,'dB'],
+ e1x:['Emitter 1 left to right',-100,100,-55,''],e1y:['Emitter 1 dark to bright',-100,100,-20,''],e2x:['Emitter 2 left to right',-100,100,0,''],e2y:['Emitter 2 dark to bright',-100,100,45,''],
+ e3x:['Emitter 3 left to right',-100,100,55,''],e3y:['Emitter 3 dark to bright',-100,100,-20,'']};
+const P={mode:1,abd:0,text:'WE COME IN PEACE',a1:0,a2:-5,a3:-7,abwob:40,abrate:8,abtime:1000,len:90};
+for(const k in AS_P)P[k]=AS_P[k][3];
+const AS_MODES=['Hover','Pulse','Tick','Beam','Warp','Talk'];
+function asN(id){const d=AS_P[id],v=P[id];return d[5]?Math.log(v/d[1])/Math.log(d[2]/d[1]):(v-d[1])/(d[2]-d[1])}
+function asSetN(id,n){const d=AS_P[id];n=n<0?0:n>1?1:n;let v=d[5]?d[1]*Math.pow(d[2]/d[1],n):d[1]+(d[2]-d[1])*n;if(d[6])v=Math.round(v/d[6])*d[6];P[id]=v;asRead(id);asChanged()}
+function asFmt(id){const d=AS_P[id],v=P[id];return (Math.abs(v)>=100||d[6]?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2))+(d[4]?' '+d[4]:'')}
+function asRead(id){document.getElementById('ro').textContent=AS_P[id][0]+'  '+asFmt(id)}
+
+/* =====================================================================================================
+   PART 2. A small sound model and the faked display report (the app gets the report from 421Thalamus).
+   Report: wave (256 samples of one cycle of the summed sound), flags (which emissions of the last cycle fired),
+   nf (emissions per cycle), amp (the three amplifiers' levels), ferr (focus error, 0 = one point), abd 0..1,
+   f1 f2 (the vowel), voices. Lab extras the cockpit also uses: env (level of the voice), syl (the syllable being spoken),
+   benv (where the Beam's sweep is, 1 = start, 0 = at rest). AS2 asks AS3 for syl and benv in the real report.
+   ===================================================================================================== */
+const asRep={wave:new Float32Array(256),flags:new Uint8Array(8),nf:1,amp:new Float32Array(3),ferr:0,abd:0,f1:500,f2:1500,voices:0,env:0,syl:0,benv:0};
+const asSt={t:0,step:-1,env:0,age:9,abd:0,play:0,rng:115,benv:0,chg:0,ring:0,on:0};
+const asR=new Float32Array(256),asY=new Float32Array(256),AS_SPB=60/140/4;
+const AS_LR=[[1,1.414,1.732,2,2.236,2.449],[1,1.732,2,2.646,3,3.464],[1,1.618,2.618,3.236,4.236,5.236],[1,2,3,4,5,6]];
+const AS_VOW=[730,1090,270,2290,300,870,530,1840,570,840,440,1020];
+function asRand(){asSt.rng=(Math.imul(asSt.rng,1664525)+1013904223)>>>0;return asSt.rng/4294967296}
+function asLin(db){return db<=-60?0:Math.pow(10,db/20)}
+function asGate(st){const m=P.mode;return m===0?st%64===0:m===1?st%4!==0:m===2?((st*7+(st>>2)*3)%5)<2:m===3?st%8===0:m===4?st%32===0:st%2===0}
+function asNote(){const s=asSt;s.age=0;s.on=1;if(P.mode===5){asRep.syl++;const v=(asSyl.length?asSyl[asRep.syl%asSyl.length]:0)%6;asRep.f1=AS_VOW[v*2];asRep.f2=AS_VOW[v*2+1]}asAudioNote()}
+function asTick(dt){
+  const s=asSt,r=asRep,m=P.mode;s.t+=dt;s.age+=dt;
+  if(s.play){const st=Math.floor(s.t/AS_SPB);if(st!==s.step){s.step=st;if(asGate(st))asNote()}}
+  let e;
+  if(m===0)e=s.env+((s.play?1:0)-s.env)*Math.min(1,dt*8);
+  else{const L=m===1?P.len/1000:m===2?.035:m===3?P.btime/1000*1.6+.06:m===4?AS_SPB*30:.2,x=s.age/L;e=!s.on||x>=1?0:m===4?x*x:Math.pow(1-x,1.5)}
+  if(e<.002)e=0;
+  s.env=e;s.benv=Math.exp(-s.age/(P.btime/1000)*3);s.ring=Math.exp(-s.age/.4*3);
+  s.chg=m===1?Math.exp(-s.age/.06*3):m===4?Math.min(1,s.age/(AS_SPB*30))*2-1:m===0?Math.sin(s.t*.7)*.12:0;
+  if(P.abd)s.abd=Math.min(1,s.abd+dt/(P.abtime/1000));else s.abd=Math.max(0,s.abd-dt/.06);
+  r.abd=s.abd;r.env=e;r.benv=s.benv;r.ferr=Math.min(1,(1-P.focus/100)+s.abd*.12);r.voices=e>0?1:0;
+  const F=P.fiss|0,p=P.stab/100;r.nf=F;
+  for(let k=0;k<8;k++)r.flags[k]=k<F&&(e<=0||p>=1||asRand()<p)?1:0;
+}
+function asModel(){
+  const s=asSt,r=asRep,R=asR,Y=asY,W=r.wave,N=256,F=r.nf,h=P.half/100,fus=P.fus/100,ip=P.ipos/100;
+  const crit=Math.max(0,P.e115-100)/50*s.env,dr=1+P.e115/40;
+  const c=P.charge*Math.pow(2,s.chg*1.5+r.abd*1.2);let prev=0;
+  for(let i=0;i<N;i++){const ph=i/N*F,k=ph|0,sub=ph-k;let v=0;
+    if(r.flags[k]){const a=(sub*c+fus*.9*prev)*TAU;v=Math.sin(a)+ip*(.5*Math.sin(2*a)+.33*Math.sin(3*a));
+      v*=Math.exp(-sub/(h+crit*.4)*3.2)*Math.min(1,sub*40);v=Math.tanh(v*dr)}
+    R[i]=v;prev=v}
+  const m=P.a1amt/100,lp=P.lens/100,fo=P.folds,sk=P.a2amt/100,fb=P.a3amt/100*.9,l1=asLin(P.a1),l2=asLin(P.a2),l3=asLin(P.a3);
+  const sh=P.lshape/100*3,si=Math.min(2,sh|0),sf=sh-si,A=AS_LR[si],B=AS_LR[si+1];
+  let D=Math.round(64/Math.pow(2,P.bsweep*s.benv));D=D<2?2:D>200?200:D;
+  for(let i=0;i<N;i++)Y[i]=0;
+  for(let q=0;q<2;q++)for(let i=0;i<N;i++)Y[i]=R[i]+fb*Y[(i-D+N)&255];
+  let pk=1;
+  for(let i=0;i<N;i++){const ph=i/N,d=ph-lp;
+    let wp=(lp+d*(1-m*.85*Math.exp(-d*d*14)))*N;if(wp<0)wp+=N;const i0=wp|0,fr=wp-i0;
+    let y1=R[i0&255]*(1-fr)+R[(i0+1)&255]*fr;if(fo>0)y1=Math.sin(y1*(1+fo)*1.5708);
+    let y2=0;for(let j=0;j<6;j++){const rt=(A[j]*(1-sf)+B[j]*sf)*P.lsize;y2+=Math.sin(TAU*(rt*ph+(rt-Math.round(rt))*s.t*2.5))/(j+1)}
+    const v=l1*y1+l2*y2*sk*.7*(.25+.75*s.ring)+l3*Y[i]*(1-fb*.5);W[i]=v;const av=v<0?-v:v;if(av>pk)pk=av}
+  if(pk>1)for(let i=0;i<N;i++)W[i]/=pk;
+  r.amp[0]=l1*s.env;r.amp[1]=l2*Math.max(s.env,s.on?s.ring*.8:0);r.amp[2]=l3*s.env;
+}
+/* Optional sound (rough): one oscillator that plays the model's cycle. */
+let asAc=null,asOsc=null,asGn=null;const asRe=new Float32Array(33),asIm=new Float32Array(33);
+function asAudio(on){if(on&&!asAc){asAc=new (window.AudioContext||window.webkitAudioContext)();asOsc=asAc.createOscillator();asGn=asAc.createGain();asGn.gain.value=0;asOsc.connect(asGn).connect(asAc.destination);asOsc.start()}
+  if(asAc)on?asAc.resume():asAc.suspend()}
+function asAudioNote(){if(!asAc||asAc.state!=='running')return;const W=asRep.wave,m=P.mode,t=asAc.currentTime;
+  for(let k=1;k<33;k++){let a=0,b=0;for(let i=0;i<256;i++){const x=TAU*k*i/256;a+=W[i]*Math.cos(x);b+=W[i]*Math.sin(x)}asRe[k]=a/128;asIm[k]=b/128}
+  asOsc.setPeriodicWave(asAc.createPeriodicWave(asRe,asIm));const f=m===2?440:m===3?110:55,g=asGn.gain,L=m===0?4:m===1?P.len/1000:m===2?.04:m===3?.3:m===4?AS_SPB*30:.2;
+  asOsc.frequency.cancelScheduledValues(t);if(m===3){asOsc.frequency.setValueAtTime(f*Math.pow(2,P.bsweep),t);asOsc.frequency.exponentialRampToValueAtTime(f,t+P.btime/1000)}else asOsc.frequency.setValueAtTime(f,t);
+  g.cancelScheduledValues(t);g.setValueAtTime(m===4?0.0001:.25*asLin(P.level+6),t);g.linearRampToValueAtTime(m===4?.25:0,t+L);if(m===4)g.setValueAtTime(0,t+L+.01)}
+
+/* =====================================================================================================
+   PART 3. The glyph alphabet: 40 signs on a six-point ring (points 0..5, 0 on top, clockwise; 6 = the centre).
+   A sign is a few tokens: 'ab' a stroke from point a to b, 'aXY' an arc on the ring from X clockwise to Y,
+   'dX' a dot on point X, 'o' a small ring in the centre. Invented here; decoration only.
+   ===================================================================================================== */
+const AS_GL=['03 d1','06 62 64','01 12 63','a02 63','a04 d6','05 52 23','06 a24','o 03','o a13 a40','14 d0 d3',
+ '02 24 d6','36 61 65','a15 13 35','01 34 d6','06 61 a23','o 60 d3','25 a50 d1','04 46 62','a03 36','12 45 o',
+ '03 14 d5','06 a51','23 34 60','a24 a51 d6','05 01 63','o a02 a35','13 36 65','02 35 d6','a14 d0 46','50 01 12 d3',
+ '36 a50 a12','04 15 d2','o 61 63 65','a05 d6','03 a12 a45','24 46 d0 d1','06 63 a42','12 23 34 d0','a30 61','o d0 d2 d4'];
+function asGlyph(c,i,x,y,s){const t=AS_GL[i%40].split(' ');c.lineWidth=s*.16;c.lineCap='round';c.lineJoin='round';
+  const px=k=>k===6?x:x+s*Math.sin(k*TAU/6),py=k=>k===6?y:y-s*Math.cos(k*TAU/6);
+  for(const k of t){c.beginPath();
+    if(k==='o'){c.arc(x,y,s*.3,0,TAU);c.stroke()}
+    else if(k[0]==='a'){c.arc(x,y,s,-Math.PI/2+(+k[1])*TAU/6,-Math.PI/2+(+k[2])*TAU/6);c.stroke()}
+    else if(k[0]==='d'){c.arc(px(+k[1]),py(+k[1]),s*.15,0,TAU);c.fill()}
+    else{c.moveTo(px(+k[0]),py(+k[0]));c.lineTo(px(+k[1]),py(+k[1]));c.stroke()}}}
+let asSyl=[];
+function asSyls(){const t=P.text.toUpperCase().replace(/[^A-Z ]/g,'');asSyl=[];let n=0,h=0;
+  for(let i=0;i<=t.length;i++){const ch=t[i];if(ch&&ch!==' '){h=h*7+t.charCodeAt(i);n++}
+    if(n&&(!ch||ch===' '||n>=3||'AEIOUY'.indexOf(ch)>=0)){asSyl.push((h+n*13)%40);n=0;h=0}}
+  if(!asSyl.length)asSyl.push(0)}
+
+/* Sprites made once: soft lights, the glyph atlas, the cone of light. */
+const asSp=[];let asAtlas=null,asConeSp=null;
+function asSprites(){
+  for(const col of [BLUE,LILAC,AC[0],AC[1],AC[2],AMB,'#ffffff']){const cv=document.createElement('canvas');cv.width=cv.height=64;const c=cv.getContext('2d'),g=c.createRadialGradient(32,32,0,32,32,32);
+    g.addColorStop(0,'#fff');g.addColorStop(.18,col);g.addColorStop(1,'rgba(0,0,0,0)');c.globalAlpha=.9;c.fillStyle=g;c.fillRect(0,0,64,64);asSp.push(cv)}
+  asAtlas=document.createElement('canvas');asAtlas.width=48*40;asAtlas.height=48;let c=asAtlas.getContext('2d');c.strokeStyle=c.fillStyle='#a8e4ff';
+  for(let i=0;i<40;i++)asGlyph(c,i,i*48+24,24,15);
+  asConeSp=document.createElement('canvas');asConeSp.width=128;asConeSp.height=256;c=asConeSp.getContext('2d');
+  const g=c.createLinearGradient(0,0,0,256);g.addColorStop(0,'rgba(180,235,255,.95)');g.addColorStop(.7,'rgba(99,204,255,.35)');g.addColorStop(1,'rgba(99,204,255,0)');
+  c.filter='blur(3px)';c.fillStyle=g;c.beginPath();c.moveTo(60,0);c.lineTo(68,0);c.lineTo(122,256);c.lineTo(6,256);c.fill();
+}
+
+/* =====================================================================================================
+   PART 4. Drawing kit: the moulded skin, wells, the dome, crystals, knobs, the three bay controls.
+   ===================================================================================================== */
+let asS=1,asK=1,asFs=9.5;
+function asBlob(c,p){const n=p.length/2,t=1/6;c.beginPath();c.moveTo(p[0],p[1]);
+  for(let i=0;i<n;i++){const a=((i-1+n)%n)*2,b=i*2,d=((i+1)%n)*2,e=((i+2)%n)*2;
+    c.bezierCurveTo(p[b]+(p[d]-p[a])*t,p[b+1]+(p[d+1]-p[a+1])*t,p[d]-(p[e]-p[b])*t,p[d+1]-(p[e+1]-p[b+1])*t,p[d],p[d+1])}c.closePath()}
+function asBlur(c,px){c.filter='blur('+(px*asS).toFixed(1)+'px)'}
+function asSkin(c,p,y0,y1,lift){c.save();asBlob(c,p);const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,lift?'#2a3348':'#1a2030');g.addColorStop(.3,lift?'#141926':'#0e121c');g.addColorStop(1,'#06070c');
+  c.fillStyle=g;c.fill();c.clip();asBlur(c,5);c.lineWidth=6;c.strokeStyle='rgba(150,180,240,.45)';c.translate(0,5);asBlob(c,p);c.stroke();
+  c.translate(0,-12);c.lineWidth=12;c.strokeStyle='rgba(0,0,0,.8)';asBlob(c,p);c.stroke();c.restore()}
+function asSheen(c,x,y,rx,ry,rot,a){c.save();asBlur(c,9);c.fillStyle='rgba(140,170,240,'+a+')';c.beginPath();c.ellipse(x,y,rx,ry,rot,0,TAU);c.fill();c.restore()}
+function asWell(c,x,y,r){c.save();c.beginPath();c.arc(x,y,r,0,TAU);const g=c.createRadialGradient(x,y-r*.3,r*.2,x,y,r);g.addColorStop(0,'#030408');g.addColorStop(1,'#0a0d16');c.fillStyle=g;c.fill();c.clip();
+  asBlur(c,4);c.lineWidth=6;c.strokeStyle='rgba(0,0,0,.95)';c.beginPath();c.arc(x,y+4,r,0,TAU);c.stroke();c.strokeStyle='rgba(140,170,235,.4)';c.lineWidth=3;c.beginPath();c.arc(x,y-3,r,0,TAU);c.stroke();c.restore()}
+function asDome(c,g){const x=g.x,y=g.y,r=g.r;c.save();c.beginPath();if(g.full)c.arc(x,y,r,0,TAU);else{c.arc(x,y,r,Math.PI,0);c.ellipse(x,y,r,r*.2,0,0,Math.PI)}
+  const gr=c.createRadialGradient(x-r*.3,y-r*(g.full?.3:.6),r*.05,x,y-(g.full?0:r*.2),r*1.05);gr.addColorStop(0,'rgba(120,165,245,.26)');gr.addColorStop(.6,'rgba(28,38,66,.5)');gr.addColorStop(1,'rgba(6,8,16,.95)');
+  c.fillStyle=gr;c.fill();c.lineWidth=1;c.strokeStyle='rgba(150,195,255,.55)';c.stroke();c.clip();asBlur(c,3);c.fillStyle='rgba(225,238,255,.32)';
+  c.beginPath();c.ellipse(x-r*.4,y-r*(g.full?.45:.62),r*.24,r*.08,-.7,0,TAU);c.fill();c.restore()}
+function asLab(c,t,x,y,al,col){c.font='500 '+asFs.toFixed(1)+'px Inter,system-ui,sans-serif';c.textAlign=al||'center';c.textBaseline='middle';c.fillStyle=col||INK;c.fillText(t,x,y)}
+function asSec(c,t,x,y,gi){c.globalAlpha=.55;c.drawImage(asAtlas,gi*48,0,48,48,x-7,y-7,14,14);c.globalAlpha=1;asLab(c,t,x+11,y,'left',MUT)}
+const AS_CP=[-.42,0,-.5,.55,-.12,1,.3,.82,.5,.3,.38,0];
+function asCryPath(c,w,h){c.beginPath();for(let i=0;i<6;i++){const x=AS_CP[i*2]*w,y=-AS_CP[i*2+1]*h;i?c.lineTo(x,y):c.moveTo(x,y)}c.closePath()}
+function asCry(c,x,y,w,h,v,hot,rot){c.save();c.translate(x,y);if(rot)c.rotate(rot);
+  c.globalAlpha=.12+.5*v;c.drawImage(asSp[hot?0:1],-w*1.3,-w*.75,w*2.6,w*1.3);c.globalAlpha=1;
+  asCryPath(c,w,h);c.fillStyle='rgba(15,20,33,.95)';c.fill();c.save();c.clip();
+  if(v>.001){const g=c.createLinearGradient(0,0,0,-h*v);g.addColorStop(0,hot?BLUE:LILAC);g.addColorStop(1,hot?'rgba(99,204,255,.5)':'rgba(196,181,255,.45)');c.fillStyle=g;c.fillRect(-w,-h*v,2*w,h*v);
+    c.fillStyle='rgba(255,255,255,.85)';c.fillRect(-w,-h*v-.6,2*w,1.2)}
+  c.fillStyle='rgba(0,0,0,.30)';c.beginPath();c.moveTo(-.08*w,0);c.lineTo(-.12*w,-h);c.lineTo(.3*w,-.82*h);c.lineTo(.5*w,-.3*h);c.lineTo(.38*w,0);c.fill();
+  c.fillStyle='rgba(255,255,255,.12)';c.beginPath();c.moveTo(-.12*w,-h);c.lineTo(.3*w,-.82*h);c.lineTo(.1*w,-.58*h);c.fill();c.restore();
+  c.lineWidth=.6;c.strokeStyle='rgba(205,220,255,.3)';c.beginPath();c.moveTo(-.08*w,0);c.lineTo(-.12*w,-h);c.moveTo(.1*w,-.58*h);c.lineTo(.5*w,-.3*h);c.moveTo(.1*w,-.58*h);c.lineTo(-.12*w,-h);c.stroke();
+  asCryPath(c,w,h);c.lineWidth=.8;c.strokeStyle=hot?'rgba(160,225,255,.9)':'rgba(205,215,255,.55)';c.stroke();c.restore()}
+function asArcPath(c,cx,cy,r0,r1,a0,a1){const rm=(r0+r1)/2,d=Math.min(.05,(a1-a0)*.12);c.beginPath();c.arc(cx,cy,r1,a0+d,a1-d);c.lineTo(cx+rm*Math.cos(a1),cy+rm*Math.sin(a1));c.arc(cx,cy,r0,a1-d,a0+d,true);c.lineTo(cx+rm*Math.cos(a0),cy+rm*Math.sin(a0));c.closePath()}
+function asArc(c,cx,cy,r0,r1,a0,a1,v,hot){const rm=(r0+r1)/2,av=a0+(a1-a0)*v;c.save();asArcPath(c,cx,cy,r0,r1,a0,a1);c.fillStyle='rgba(15,20,33,.95)';c.fill();c.save();c.clip();
+  if(v>.001){c.beginPath();c.arc(cx,cy,r1+2,a0,av);c.arc(cx,cy,r0-2,av,a0,true);c.fillStyle=hot?BLUE:LILAC;c.globalAlpha=.85;c.fill();c.globalAlpha=1}
+  c.beginPath();c.arc(cx,cy,rm,a0,a1);c.arc(cx,cy,r0-2,a1,a0,true);c.fillStyle='rgba(0,0,0,.30)';c.fill();
+  c.lineWidth=.6;c.strokeStyle='rgba(215,228,255,.4)';c.beginPath();c.arc(cx,cy,rm,a0,a1);const n=Math.max(2,Math.round((a1-a0)*rm/16));
+  for(let i=1;i<n;i++){const a=a0+(a1-a0)*i/n;c.moveTo(cx+r0*Math.cos(a-.02),cy+r0*Math.sin(a-.02));c.lineTo(cx+rm*Math.cos(a),cy+rm*Math.sin(a));c.lineTo(cx+r1*Math.cos(a+.03),cy+r1*Math.sin(a+.03))}c.stroke();
+  c.restore();asArcPath(c,cx,cy,r0,r1,a0,a1);c.lineWidth=.8;c.strokeStyle=hot?'rgba(160,225,255,.9)':'rgba(205,215,255,.55)';c.stroke();
+  if(v>.001){c.globalAlpha=.5;const s=(r1-r0)*1.8;c.drawImage(asSp[hot?0:1],cx+rm*Math.cos(av)-s/2,cy+rm*Math.sin(av)-s/2,s,s)}c.restore()}
+function asKnob(c,x,y,r,v,hot){const g=c.createRadialGradient(x-r*.3,y-r*.45,r*.1,x,y,r);g.addColorStop(0,'#3d4866');g.addColorStop(.55,'#161b29');g.addColorStop(1,'#07080d');c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,TAU);c.fill();
+  const a0=.75*Math.PI,a=a0+1.5*Math.PI*v;c.lineWidth=1.6;c.lineCap='round';c.strokeStyle='rgba(125,140,180,.3)';c.beginPath();c.arc(x,y,r+3.2,a0,a0+1.5*Math.PI);c.stroke();
+  c.strokeStyle=hot?BLUE:LILAC;c.beginPath();c.arc(x,y,r+3.2,a0,a+.001);c.stroke();c.beginPath();c.moveTo(x+Math.cos(a)*r*.4,y+Math.sin(a)*r*.4);c.lineTo(x+Math.cos(a)*r*.82,y+Math.sin(a)*r*.82);c.stroke()}
+function asModeShape(c,i,x,y,s){c.beginPath();
+  if(i===0){c.moveTo(x-s,y);c.bezierCurveTo(x-s*.4,y-s*.6,x+s*.4,y+s*.6,x+s,y);c.stroke()}
+  else if(i===1){c.lineWidth*=2.8;c.moveTo(x-s*.3,y);c.lineTo(x+s*.3,y);c.stroke()}
+  else if(i===2){for(let j=0;j<3;j++){c.beginPath();c.arc(x-s*.7+j*s*.7,y+(1-j)*s*.3,s*(.3-j*.08),0,TAU);c.fill()}}
+  else if(i===3){c.moveTo(x-s*.85,y+s*.6);c.lineTo(x+s*.45,y-s*.35);c.stroke();c.beginPath();c.arc(x+s*.65,y-s*.5,s*.2,0,TAU);c.fill()}
+  else if(i===4){c.moveTo(x-s,y+s*.6);c.bezierCurveTo(x+s*.2,y+s*.6,x+s*.7,y+s*.1,x+s*.8,y-s*.8);c.stroke()}
+  else{c.arc(x-s*1.1,y,s*.9,-.75,.75);c.stroke();c.beginPath();c.arc(x+s*1.1,y,s*.9,Math.PI-.75,Math.PI+.75);c.stroke();c.beginPath();c.arc(x,y,s*.15,0,TAU);c.fill()}}
+/* The three bay controls: each draws what it does to the sound. a = brightness (resting line or lit by the amplifier). */
+function asBendLine(c,b,a,col){const r=b.r,m=P.a1amt/100,lx=(P.lens/100*2-1)*.6,fo=P.folds;c.beginPath();
+  for(let i=0;i<=28;i++){const u=-1+i/14,d=u-lx,y=b.y+r*.25-m*r*.8*Math.exp(-d*d*9)+(d>0?fo/8*r*.16*Math.sin(d*(2+fo)*4):0);i?c.lineTo(b.x+u*r*.86,y):c.moveTo(b.x+u*r*.86,y)}
+  c.strokeStyle=col;c.globalAlpha=a;c.lineWidth=1.2;c.stroke()}
+function asBendStill(c,b){const r=b.r,lx=b.x+(P.lens/100*2-1)*.6*r*.86,m=P.a1amt/100;c.save();c.beginPath();c.arc(b.x,b.y,r-2,0,TAU);c.clip();
+  c.strokeStyle='rgba(120,140,190,.25)';c.lineWidth=.6;c.beginPath();c.moveTo(b.x-r,b.y+r*.25);c.lineTo(b.x+r,b.y+r*.25);c.stroke();
+  const hw=r*(.1+.14*m),hh=r*.62;c.beginPath();c.moveTo(lx,b.y-hh);c.quadraticCurveTo(lx+hw*2,b.y,lx,b.y+hh);c.quadraticCurveTo(lx-hw*2,b.y,lx,b.y-hh);
+  c.fillStyle='rgba(150,200,255,.10)';c.fill();c.strokeStyle='rgba(170,215,255,.6)';c.lineWidth=.8;c.stroke();asBendLine(c,b,.55,AC[0]);c.restore();c.globalAlpha=1}
+let asLx=0,asLy=0;
+function asLatSet(i,s){if(s===0){asLx=((i&3)-1.5)*.42;asLy=((i>>2)-1)*.5}else if(s===1){const row=i>>2;asLx=((i&3)-1.5+(row&1?.25:-.25))*.42;asLy=(row-1)*.42}
+  else if(s===2){const r=Math.sqrt((i+.6)/12)*.82,a=i*2.39996;asLx=r*Math.cos(a);asLy=r*Math.sin(a)}else{const a=i/12*TAU-Math.PI/2;asLx=.74*Math.cos(a);asLy=.74*Math.sin(a)}}
+function asLat(i){const sh=P.lshape/100*3,s=Math.min(2,sh|0),f=sh-s;asLatSet(i,s);const x=asLx,y=asLy;asLatSet(i,s+1);const z=.6+.4*Math.min(1,Math.log2(P.lsize*4)/5+.3);asLx=(x+(asLx-x)*f)*z;asLy=(y+(asLy-y)*f)*z}
+function asLatStill(c,b){const r=b.r*.9;c.strokeStyle='rgba(95,240,208,.35)';c.lineWidth=.6;c.beginPath();
+  for(let i=0;i<12;i++){asLat(i);const x=b.x+asLx*r,y=b.y+asLy*r;if((i&3)<3){asLat(i+1);c.moveTo(x,y);c.lineTo(b.x+asLx*r,b.y+asLy*r)}if(i<8){asLat(i+4);c.moveTo(x,y);c.lineTo(b.x+asLx*r,b.y+asLy*r)}}c.stroke();
+  c.fillStyle='rgba(150,250,225,.8)';for(let i=0;i<12;i++){asLat(i);c.beginPath();c.arc(b.x+asLx*r,b.y+asLy*r,1.3,0,TAU);c.fill()}}
+function asSweepStill(c,b){const r=b.r,px=b.x,py=b.y+r*.6,th=P.bsweep/5*1.25,L=r*1.35,tl=Math.log(P.btime/5)/Math.log(400);c.save();c.beginPath();c.arc(b.x,b.y,r-2,0,TAU);c.clip();
+  c.fillStyle='rgba(255,180,94,.13)';c.beginPath();c.moveTo(px,py);c.arc(px,py,L,-Math.PI/2+Math.min(0,th),-Math.PI/2+Math.max(0,th));c.fill();
+  c.strokeStyle='rgba(255,180,94,.6)';c.lineWidth=.8;c.beginPath();c.moveTo(px,py);c.lineTo(px+Math.sin(th)*L,py-Math.cos(th)*L);c.stroke();
+  c.strokeStyle='rgba(200,210,235,.4)';c.setLineDash([1.5,2.5]);c.beginPath();c.moveTo(px,py);c.lineTo(px,py-L);c.stroke();c.setLineDash([]);
+  c.strokeStyle='rgba(255,180,94,.5)';c.beginPath();c.arc(px,py,r*(.35+.55*tl),-Math.PI/2+Math.min(0,th),-Math.PI/2+Math.max(0,th));c.stroke();
+  c.fillStyle=AC[2];c.beginPath();c.arc(px,py,2,0,TAU);c.fill();c.restore()}
+
+/* =====================================================================================================
+   PART 5. The three concepts. Each gives its geometry G (in a 900 x 420 layout), the still console, and the beam routes.
+   G: re reactor, ho hologram, fp where the beams meet, bay[3], em emitter plate, tx strip, ti text box, co cone, ab abduct button,
+      cry crystals, kn knobs, md mode shapes, rn points per beam, fi index of the meeting point, li index of the emitter light, fo spread directions.
+   ===================================================================================================== */
+const AS_BG=['lens','lshape','bsweep'],AS_BG2=['folds','lsize','btime'],AS_AMT=['a1amt','a2amt','a3amt'],AS_BN=['Bend','Lattice','Beam'];
+function asGeoA(){return{name:'A  Seat view',
+  re:{x:450,y:268,r:54,full:0},ho:{x:340,y:20,w:220,h:86},fp:{x:450,y:63},
+  bay:[{x:140,y:334,r:38},{x:450,y:372,r:34},{x:760,y:334,r:38}],em:{x:450,y:170,rx:118,ry:36},
+  tx:{x:612,y:132,w:250,h:30},ti:{x:612,y:168,w:250,h:20},co:{x:820,y:0,w:96,h:104,plan:0},ab:{x:820,y:98,r:15},
+  cry:[{id:'charge',x:314,y:306,w:26,h:70},{id:'half',x:362,y:296,w:26,h:64},{id:'stab',x:538,y:296,w:26,h:64},{id:'focus',x:586,y:306,w:26,h:70},
+       {id:'a1amt',x:208,y:322,w:24,h:58},{id:'a2amt',x:512,y:394,w:22,h:50},{id:'a3amt',x:692,y:322,w:24,h:58}],
+  kn:[{id:'fiss',x:244,y:376},{id:'fus',x:294,y:384},{id:'e115',x:346,y:388},{id:'ipos',x:562,y:388},{id:'space',x:610,y:384},{id:'level',x:660,y:376}],
+  md:[{x:50,y:150},{x:94,y:128},{x:140,y:112},{x:188,y:102},{x:236,y:98},{x:284,y:100}],
+  rn:3,fi:2,li:1,fo:[-1,0,0,0,1,0],
+  rt(k,p){const b=this.bay[k];p[0]=b.x;p[1]=b.y-b.r*.5;asEm(k);p[2]=asEx;p[3]=asEy;p[4]=this.fp.x;p[5]=this.fp.y},
+  base(c){
+    let g=c.createLinearGradient(0,0,0,420);g.addColorStop(0,'#04050a');g.addColorStop(1,'#0b0e18');c.fillStyle=g;c.fillRect(-200,-200,1300,820);
+    c.strokeStyle='rgba(95,115,175,.13)';c.lineWidth=1;for(let i=0;i<5;i++){c.beginPath();c.ellipse(450,300,200+i*150,330+i*36,0,Math.PI,TAU);c.stroke()}
+    asSkin(c,[-60,290,170,236,450,216,730,236,960,290,960,520,-60,520],200,420,0);
+    asSkin(c,[-60,318,150,258,450,240,750,258,960,318,960,520,-60,520],236,430,1);
+    asSheen(c,300,300,150,10,-.08,.10);asSheen(c,640,330,120,8,.1,.08);
+    for(const b of this.bay)asWell(c,b.x,b.y,b.r);
+    /* the glass plate of the emitters, floating over the reactor */
+    const e=this.em;c.beginPath();c.ellipse(e.x,e.y,e.rx,e.ry,0,0,TAU);g=c.createRadialGradient(e.x,e.y-e.ry,10,e.x,e.y,e.rx);g.addColorStop(0,'rgba(140,200,255,.10)');g.addColorStop(1,'rgba(60,100,180,.03)');c.fillStyle=g;c.fill();
+    c.lineWidth=1;c.strokeStyle='rgba(150,205,255,.45)';c.stroke();c.strokeStyle='rgba(150,205,255,.14)';c.beginPath();c.ellipse(e.x,e.y,e.rx*.5,e.ry*.5,0,0,TAU);c.moveTo(e.x-e.rx,e.y);c.lineTo(e.x+e.rx,e.y);c.stroke();
+    c.beginPath();c.ellipse(e.x,e.y+3,e.rx,e.ry,0,.15,Math.PI-.15);c.strokeStyle='rgba(150,205,255,.2)';c.stroke();
+    asDome(c,this.re);
+    c.strokeStyle='rgba(99,204,255,.22)';c.beginPath();c.ellipse(450,112,84,7,0,0,TAU);c.stroke();
+    asStripStill(c,this.tx);asConeStill(c,this);
+    asSec(c,'Mode',44,96,3);asSec(c,'Reactor',417,330,7);asSec(c,'Emitters',226,190,25);asSec(c,'Transmission',616,120,12);asSec(c,'Abduction',722,98,33);asSec(c,'Hologram',574,30,19);
+    asLabels(c,this)}}}
+function asGeoB(){const cx=450,cy=210,bp=a=>({x:cx+150*Math.cos(a),y:cy+150*Math.sin(a),r:24,a});
+  return{name:'B  Plan view',cx,cy,
+  re:{x:cx,y:cy,r:38,full:1},ho:{x:cx,y:cy,r:112,a:11,polar:1},fp:{x:cx,y:cy},
+  bay:[bp(TAU*210/360),bp(TAU*90/360),bp(TAU*330/360)],em:{x:cx,y:cy,rx:98,ry:98},
+  tx:{x:676,y:178,w:186,h:28},ti:{x:676,y:210,w:186,h:18},co:{x:122,y:296,w:36,h:36,plan:1},ab:{x:122,y:296,r:36},
+  cry:[{id:'charge',arc:1,r0:170,r1:190,a0:3.98,a1:4.64},{id:'half',arc:1,r0:170,r1:190,a0:4.78,a1:5.44},{id:'stab',arc:1,r0:170,r1:190,a0:6.04,a1:6.74},{id:'focus',arc:1,r0:170,r1:190,a0:2.69,a1:3.39},
+       {id:'a1amt',bay:0},{id:'a2amt',bay:1},{id:'a3amt',bay:2}],
+  kn:[{id:'fiss',x:196,y:92},{id:'fus',x:150,y:122},{id:'e115',x:232,y:356},{id:'ipos',x:704,y:92},{id:'space',x:750,y:122},{id:'level',x:668,y:356}],
+  md:[{x:62,y:178},{x:108,y:178},{x:154,y:178},{x:62,y:228},{x:108,y:228},{x:154,y:228}],
+  rn:3,fi:2,li:1,fo:[-.87,-.5,0,1,.87,-.5],
+  rt(k,p){const b=this.bay[k];p[0]=b.x-Math.cos(b.a)*b.r;p[1]=b.y-Math.sin(b.a)*b.r;asEm(k);p[2]=asEx;p[3]=asEy;p[4]=cx;p[5]=cy},
+  base(c){
+    let g=c.createLinearGradient(0,0,0,420);g.addColorStop(0,'#04050a');g.addColorStop(1,'#090c15');c.fillStyle=g;c.fillRect(-200,-200,1300,820);
+    asSkin(c,[6,210,110,56,450,-2,790,56,894,210,790,364,450,422,110,364],0,420,1);
+    asSheen(c,180,110,90,9,-.5,.10);asSheen(c,720,110,90,9,.5,.10);
+    c.save();c.beginPath();c.arc(cx,cy,198,0,TAU);g=c.createRadialGradient(cx,cy-60,20,cx,cy,198);g.addColorStop(0,'#0d111c');g.addColorStop(1,'#05060b');c.fillStyle=g;c.fill();c.clip();
+    asBlur(c,5);c.lineWidth=7;c.strokeStyle='rgba(0,0,0,.95)';c.beginPath();c.arc(cx,cy+5,198,0,TAU);c.stroke();c.strokeStyle='rgba(140,170,235,.35)';c.lineWidth=3;c.beginPath();c.arc(cx,cy-3,198,0,TAU);c.stroke();c.restore();
+    c.lineWidth=1;c.strokeStyle='rgba(95,115,175,.18)';for(const r of [164,128])  {c.beginPath();c.arc(cx,cy,r,0,TAU);c.stroke()}
+    for(let i=0;i<36;i++){const a=i/36*TAU;c.beginPath();c.moveTo(cx+126*Math.cos(a),cy+126*Math.sin(a));c.lineTo(cx+(i%3?123:119)*Math.cos(a),cy+(i%3?123:119)*Math.sin(a));c.stroke()}
+    for(const b of this.bay)asWell(c,b.x,b.y,b.r);
+    c.beginPath();c.arc(cx,cy,98,0,TAU);g=c.createRadialGradient(cx-30,cy-50,10,cx,cy,98);g.addColorStop(0,'rgba(140,200,255,.10)');g.addColorStop(1,'rgba(60,100,180,.03)');c.fillStyle=g;c.fill();c.strokeStyle='rgba(150,205,255,.45)';c.stroke();
+    c.strokeStyle='rgba(150,205,255,.13)';c.beginPath();c.arc(cx,cy,66,0,TAU);c.moveTo(cx-98,cy);c.lineTo(cx+98,cy);c.moveTo(cx,cy-98);c.lineTo(cx,cy+98);c.stroke();
+    asDome(c,this.re);asWell(c,122,296,37);asStripStill(c,this.tx);
+    asSec(c,'Mode',52,150,3);asSec(c,'Transmission',680,166,12);
+    asLab(c,'Charge',372,13);asLab(c,'Half-life',528,13);asLab(c,'Stability',662,250,'left');asLab(c,'Focus',238,250,'right');
+    asLabels(c,this)}}}
+function asGeoC(){const ly=[92,210,328];
+  return{name:'C  Light bench',
+  re:{x:206,y:226,r:52,full:0},ho:{x:568,y:150,w:144,h:120},fp:{x:640,y:210},
+  bay:[{x:396,y:ly[0],r:36},{x:396,y:ly[1],r:36},{x:396,y:ly[2],r:36}],em:{x:806,y:214,rx:66,ry:66},
+  tx:{x:604,y:328,w:270,h:28},ti:{x:604,y:360,w:270,h:18},co:{x:806,y:0,w:120,h:150,plan:0},ab:{x:874,y:104,r:14},
+  cry:[{id:'charge',x:150,y:330,w:26,h:62},{id:'half',x:206,y:330,w:26,h:62},{id:'stab',x:262,y:330,w:26,h:62},{id:'focus',x:640,y:124,w:28,h:66},
+       {id:'a1amt',x:448,y:ly[0],w:24,h:70,rot:Math.PI/2},{id:'a2amt',x:448,y:ly[1],w:24,h:70,rot:Math.PI/2},{id:'a3amt',x:448,y:ly[2],w:24,h:70,rot:Math.PI/2}],
+  kn:[{id:'fiss',x:148,y:372},{id:'fus',x:206,y:372},{id:'e115',x:264,y:372},{id:'ipos',x:62,y:270},{id:'space',x:566,y:60},{id:'level',x:716,y:60}],
+  md:[{x:40,y:76},{x:86,y:76},{x:40,y:130},{x:86,y:130},{x:40,y:184},{x:86,y:184}],
+  rn:6,fi:4,li:5,fo:[0,-1,0,0,0,1],
+  rt(k,p){const b=this.bay[k];p[0]=262;p[1]=210;p[2]=306;p[3]=210;p[4]=b.x;p[5]=b.y;p[6]=522;p[7]=b.y;p[8]=640;p[9]=210;asEm(k);p[10]=asEx;p[11]=asEy},
+  base(c){
+    let g=c.createLinearGradient(0,0,0,420);g.addColorStop(0,'#04050a');g.addColorStop(1,'#090c15');c.fillStyle=g;c.fillRect(-200,-200,1300,820);
+    asSkin(c,[6,210,22,40,220,16,450,24,680,16,878,40,894,210,878,380,680,404,450,396,220,404,22,380],10,410,1);
+    asSheen(c,300,44,200,7,0,.10);asSheen(c,680,386,150,7,0,.07);
+    /* three channels pressed into the metal: the lanes the light runs in */
+    c.save();asBlur(c,2);c.lineCap='round';c.lineJoin='round';for(const y of ly){c.strokeStyle='rgba(0,0,0,.75)';c.lineWidth=9;c.beginPath();c.moveTo(306,210);c.lineTo(396,y);c.lineTo(522,y);c.lineTo(640,210);c.stroke()}
+    c.strokeStyle='rgba(0,0,0,.75)';c.beginPath();c.moveTo(258,210);c.lineTo(306,210);c.stroke();c.restore();
+    for(const b of this.bay)asWell(c,b.x,b.y,b.r);
+    const e=this.em;asWell(c,e.x,e.y,e.rx+5);c.beginPath();c.arc(e.x,e.y,e.rx,0,TAU);g=c.createRadialGradient(e.x-20,e.y-30,6,e.x,e.y,e.rx);g.addColorStop(0,'rgba(140,200,255,.12)');g.addColorStop(1,'rgba(60,100,180,.03)');c.fillStyle=g;c.fill();
+    c.lineWidth=1;c.strokeStyle='rgba(150,205,255,.45)';c.stroke();c.strokeStyle='rgba(150,205,255,.13)';c.beginPath();c.arc(e.x,e.y,e.rx*.55,0,TAU);c.moveTo(e.x-e.rx,e.y);c.lineTo(e.x+e.rx,e.y);c.moveTo(e.x,e.y-e.rx);c.lineTo(e.x,e.y+e.rx);c.stroke();
+    asDome(c,this.re);
+    /* the splitter: a small clear wedge where the reactor's light divides */
+    c.beginPath();c.moveTo(296,196);c.lineTo(318,210);c.lineTo(296,224);c.closePath();c.fillStyle='rgba(150,205,255,.14)';c.fill();c.strokeStyle='rgba(170,215,255,.6)';c.lineWidth=.8;c.stroke();
+    c.strokeStyle='rgba(99,204,255,.22)';c.lineWidth=1;c.beginPath();c.ellipse(640,276,60,6,0,0,TAU);c.stroke();
+    asStripStill(c,this.tx);asConeStill(c,this);
+    asSec(c,'Mode',26,46,3);asSec(c,'Reactor',174,150,7);asSec(c,'Amplifiers',364,34,16);asSec(c,'Hologram',606,290,19);asSec(c,'Emitters',774,296,25);asSec(c,'Transmission',608,316,12);asSec(c,'Abduction',690,122,33);
+    asLabels(c,this)}}}
+function asStripStill(c,t){const r=t.h/2;c.beginPath();c.arc(t.x+r,t.y+r,r,Math.PI/2,Math.PI*1.5);c.arc(t.x+t.w-r,t.y+r,r,-Math.PI/2,Math.PI/2);c.closePath();
+  const g=c.createLinearGradient(0,t.y,0,t.y+t.h);g.addColorStop(0,'rgba(99,204,255,.20)');g.addColorStop(.5,'rgba(99,204,255,.07)');g.addColorStop(1,'rgba(99,204,255,.14)');c.fillStyle=g;c.fill();c.lineWidth=1;c.strokeStyle='rgba(140,215,255,.5)';c.stroke()}
+function asConeStill(c,g){const o=g.co;c.strokeStyle='rgba(99,204,255,.16)';c.lineWidth=1;c.setLineDash([2,4]);c.beginPath();c.moveTo(o.x-3,o.y);c.lineTo(o.x-o.w/2,o.y+o.h);c.moveTo(o.x+3,o.y);c.lineTo(o.x+o.w/2,o.y+o.h);c.stroke();c.setLineDash([])}
+function asLabels(c,g){
+  for(const k of g.kn)asLab(c,AS_P[k.id][0],k.x,k.y+24);
+  for(const q of g.cry){if(q.arc||q.bay!==undefined)continue;const n=AS_P[q.id][0];if(q.rot)asLab(c,n,q.x+q.h*.5,q.y+q.w*.5+10);else asLab(c,n,q.x,q.y+11)}
+  for(let i=0;i<6;i++)asLab(c,AS_MODES[i],g.md[i].x,g.md[i].y+23);
+  for(let i=0;i<3;i++){const b=g.bay[i];if(g.cx){const d=i===1?-1:1;asLab(c,AS_BN[i]+' · '+AS_P[AS_AMT[i]][0],b.x,b.y+(i===1?b.r+16:-b.r-16))}else asLab(c,AS_BN[i],b.x,b.y+b.r+10)}
+  if(!g.co.plan)asLab(c,'Abduct',g.ab.x,g.ab.y+g.ab.r+10);else asLab(c,'Abduct',g.ab.x,g.ab.y+g.ab.r+13)}
+let asEx=0,asEy=0;
+function asEm(k){const e=G.em;asEx=e.x+P['e'+(k+1)+'x']/100*e.rx*.84;asEy=e.y-P['e'+(k+1)+'y']/100*e.ry*.8}
+
+/* =====================================================================================================
+   PART 6. The control layer (l1): drawn only when a value, the focus or the hot control changes.
+   ===================================================================================================== */
+let G=null,asC0,asC1,asC2,asHot='',asHot2='',asCt=[];const asRt=[new Float32Array(12),new Float32Array(12),new Float32Array(12)];
+function asCtl(){const c=asC1,g=G;c.clearRect(asCl[0],asCl[1],asCl[2],asCl[3]);
+  for(let k=0;k<3;k++){g.rt(k,asRt[k]);const p=asRt[k];c.strokeStyle=AC[k];c.globalAlpha=.16;c.lineWidth=.8;c.beginPath();for(let j=0;j<g.rn;j++)j?c.lineTo(p[j*2],p[j*2+1]):c.moveTo(p[j*2],p[j*2+1]);c.stroke()}c.globalAlpha=1;
+  /* Element 115: the wedge of fuel sinks into the reactor as the value rises */
+  {const r=g.re,d=P.e115/150,ty=r.y-r.r*(g.re.full?.95:1.02)+d*r.r*(g.re.full?.8:.62),w=r.r*.15,h=r.r*.36,cr=P.e115>100;
+    c.globalAlpha=.25+.55*d;c.drawImage(asSp[5],r.x-h,ty-h*1.2,h*2,h*2);c.globalAlpha=1;
+    const gr=c.createLinearGradient(0,ty-h,0,ty);gr.addColorStop(0,'rgba(255,138,60,.35)');gr.addColorStop(1,cr?'#fff3d8':'#ffb070');c.fillStyle=gr;c.beginPath();c.moveTo(r.x-w,ty-h);c.lineTo(r.x+w,ty-h);c.lineTo(r.x,ty);c.closePath();c.fill();
+    c.strokeStyle=asHot==='e115'?BLUE:'rgba(255,200,150,.8)';c.lineWidth=.7;c.stroke()}
+  for(const q of g.cry){const v=asN(q.id),hot=asHot===q.id||asHot2===q.id;
+    if(q.arc)asArc(c,g.cx,g.cy,q.r0,q.r1,q.a0,q.a1,v,hot);else if(q.bay!==undefined){const b=g.bay[q.bay];asArc(c,b.x,b.y,b.r+4,b.r+11,b.a+.7,b.a+TAU-.7,v,hot)}
+    else asCry(c,q.x,q.y,q.w,q.h,v,hot,q.rot||0)}
+  for(const k of g.kn)asKnob(c,k.x,k.y,11,asN(k.id),asHot===k.id);
+  asBendStill(c,g.bay[0]);asLatStill(c,g.bay[1]);asSweepStill(c,g.bay[2]);
+  for(let k=0;k<3;k++){asEm(k);c.globalAlpha=.5;c.drawImage(asSp[k+2],asEx-9,asEy-9,18,18);c.globalAlpha=1;c.fillStyle=AC[k];c.beginPath();c.arc(asEx,asEy,3.2,0,TAU);c.fill();
+    c.strokeStyle=asHot==='e'+(k+1)+'x'?BLUE:'rgba(255,255,255,.75)';c.lineWidth=.9;c.beginPath();c.arc(asEx,asEy,6,0,TAU);c.stroke()}
+  for(let i=0;i<6;i++){const m=g.md[i],on=P.mode===i;c.beginPath();c.arc(m.x,m.y,14,0,TAU);const gr=c.createRadialGradient(m.x-4,m.y-6,2,m.x,m.y,14);gr.addColorStop(0,on?'#24507a':'#2c3550');gr.addColorStop(1,on?'#0c2238':'#090b12');c.fillStyle=gr;c.fill();
+    c.lineWidth=on?1.4:.8;c.strokeStyle=on?BLUE:'rgba(150,165,205,.45)';c.stroke();c.strokeStyle=c.fillStyle=on?'#e6f6ff':'#aab4cf';c.lineWidth=1.3;c.lineCap='round';asModeShape(c,i,m.x,m.y,7)}
+  {const a=g.ab,on=P.abd;if(!g.co.plan){c.beginPath();c.arc(a.x,a.y,a.r,0,TAU);const gr=c.createRadialGradient(a.x,a.y,2,a.x,a.y,a.r);gr.addColorStop(0,on?'#bfeaff':'#1b2740');gr.addColorStop(1,on?'#2a7fb0':'#080a11');c.fillStyle=gr;c.fill();c.lineWidth=1.2;c.strokeStyle=on||asHot==='abd'?BLUE:'rgba(140,215,255,.55)';c.stroke()}
+    else{c.strokeStyle=on||asHot==='abd'?BLUE:'rgba(140,215,255,.4)';c.lineWidth=.8;for(let j=1;j<=4;j++){c.beginPath();c.arc(a.x,a.y,a.r*j/4-2,0,TAU);c.stroke()}}}
+}
+/* =====================================================================================================
+   PART 7. The light layer (l2): what the sound is doing. Drawn only while a voice sounds or a value moved; no objects made here.
+   Level of detail asLod: 0 full, 1 cheaper (no wide glow strokes, the hologram at 64 points, no sparks).
+   ===================================================================================================== */
+let asLod=0;const asCl=[0,0,900,420];
+function asLine(c,a){if(!asLod){c.globalAlpha=a*.16;c.lineWidth=7;c.stroke()}c.globalAlpha=a*.45;c.lineWidth=2.4;c.stroke();c.globalAlpha=a;c.lineWidth=.8;c.stroke()}
+function asLive(){
+  const c=asC2,g=G,r=asRep,e=r.env,s=asSt;c.clearRect(asCl[0],asCl[1],asCl[2],asCl[3]);c.globalCompositeOperation='lighter';c.lineJoin='round';c.lineCap='round';
+  /* beams: bay, emitter light, meeting point (spread apart by the focus error) */
+  for(let k=0;k<3;k++){const a=r.amp[k];if(a<.01)continue;const p=asRt[k];c.strokeStyle=AC[k];c.beginPath();
+    for(let j=0;j<g.rn;j++){let x=p[j*2],y=p[j*2+1];if(j===g.fi){x+=g.fo[k*2]*r.ferr*24;y+=g.fo[k*2+1]*r.ferr*24}j?c.lineTo(x,y):c.moveTo(x,y)}
+    asLine(c,a);const z=12+16*a;c.globalAlpha=a;c.drawImage(asSp[k+2],p[g.li*2]-z,p[g.li*2+1]-z,z*2,z*2)}
+  /* reactor: one light per emission of the cycle; a skipped one leaves an empty ring; Fusion shakes them; Charge = rings inside */
+  {const q=g.re,F=r.nf,fus=P.fus/100,cy=q.y-(q.full?0:q.r*.36),sz=q.r*(.3+.75*P.half/100)/Math.sqrt(F),nr=Math.min(5,1+Math.round(Math.log2(P.charge*4)/1.4));
+    if(e>0)for(let k=0;k<F;k++){let x=q.x+((k+.5)/F-.5)*q.r*1.25,y=cy;
+      if(r.flags[k]){if(fus>0){x+=(asRand()-.5)*fus*q.r*.5;y+=(asRand()-.5)*fus*q.r*.4}
+        c.globalAlpha=e;c.drawImage(asSp[0],x-sz,y-sz,sz*2,sz*2);c.strokeStyle=BLUE;c.lineWidth=.7;c.globalAlpha=e*.6;
+        if(!asLod)for(let j=1;j<=nr;j++){c.beginPath();c.arc(x,y,sz*.75*j/nr,0,TAU);c.stroke()}
+        if(fus>.3&&!asLod)for(let j=0;j<4;j++){const a=asRand()*TAU,d=sz*(.6+asRand()*fus);c.globalAlpha=e*fus;c.drawImage(asSp[6],x+Math.cos(a)*d-2,y+Math.sin(a)*d-2,4,4)}}
+      else{c.globalAlpha=.5*e+.2;c.strokeStyle=LILAC;c.lineWidth=.7;c.setLineDash([1.5,2.5]);c.beginPath();c.arc(x,y,sz*.5,0,TAU);c.stroke();c.setLineDash([])}}}
+  /* bays */
+  if(r.amp[0]>.01){asBendLine(c,g.bay[0],r.amp[0],'#e2ccff');c.lineWidth=3.5;c.globalAlpha=r.amp[0]*.3;c.stroke()}
+  if(r.amp[1]>.01){const b=g.bay[1],R=b.r*.9,a=r.amp[1];for(let i=0;i<12;i++){asLat(i);const z=3+5*a*(.55+.45*Math.sin(s.t*31*(1+i*.37)));c.globalAlpha=a;c.drawImage(asSp[3],b.x+asLx*R-z,b.y+asLy*R-z,z*2,z*2)}}
+  if(r.amp[2]>.01){const b=g.bay[2],px=b.x,py=b.y+b.r*.6,th=P.bsweep/5*1.25*r.benv,L=b.r*1.3;c.strokeStyle=AC[2];c.beginPath();c.moveTo(px,py);c.lineTo(px+Math.sin(th)*L,py-Math.cos(th)*L);asLine(c,r.amp[2])}
+  /* hologram: the real cycle of the wave; one sharp line at full Focus, three ghosts as it falls */
+  {const h=g.ho,W=r.wave,st=asLod?4:2,fe=r.ferr,al=.3+.7*Math.min(1,e*1.5),n=fe<.012?1:3;
+    for(let k=0;k<n;k++){const o=n===1?0:k-1;c.strokeStyle=n===1?'#a8e4ff':AC[k];c.beginPath();
+      if(h.polar){const rr=h.r+o*fe*16,ro=o*fe*.5;for(let i=0;i<=256;i+=st){const a=i/256*TAU+ro-Math.PI/2,d=rr+W[i&255]*h.a;i?c.lineTo(h.x+d*Math.cos(a),h.y+d*Math.sin(a)):c.moveTo(h.x+d*Math.cos(a),h.y+d*Math.sin(a))}}
+      else{const dx=h.x+o*fe*h.w*.09,my=h.y+h.h/2+o*fe*h.h*.2,sx=h.w/256,sy=h.h*.42;for(let i=0;i<=256;i+=st){const y=my-W[i&255]*sy;i?c.lineTo(dx+i*sx,y):c.moveTo(dx+i*sx,y)}}
+      asLine(c,n===1?al:al*.8)}}
+  /* transmission: one glyph per syllable, the one being spoken bright */
+  {const t=g.tx,cs=t.h*.78,n=Math.floor((t.w-t.h*.6)/cs),mid=n>>1,L=asSyl.length,talk=P.mode===5&&e>0,sh=talk?Math.max(0,1-s.age/.07)*cs:0,x0=t.x+(t.w-n*cs)/2;
+    for(let i=0;i<n;i++){const gi=asSyl[(((r.syl-mid+i)%L)+L)%L];c.globalAlpha=i===mid?(talk?.55+.45*e:.75):.32;c.drawImage(asAtlas,gi*48,0,48,48,x0+i*cs+sh*(i===0?0:1),t.y+(t.h-cs)/2,cs,cs)}}
+  /* abduction: the cone tightens with the pull and wobbles */
+  if(r.abd>.004){const o=g.co,a=r.abd,wb=Math.sin(s.t*P.abrate*TAU)*a*P.abwob/100;c.globalAlpha=.25+.75*a;
+    if(o.plan){c.strokeStyle=BLUE;const R=o.w*(1-.6*a);for(let j=1;j<=4;j++){c.beginPath();c.arc(o.x+wb*o.w*.25*(j/4),o.y,R*j/4,0,TAU);c.lineWidth=1.4;c.stroke()}c.drawImage(asSp[0],o.x-R*.6,o.y-R*.6,R*1.2,R*1.2)}
+    else{const w=o.w*(1.5-1.1*a);c.drawImage(asConeSp,o.x-w/2+wb*o.w*.3,o.y,w,o.h)}}
+  c.globalAlpha=1;c.globalCompositeOperation='source-over';
+}
+
+/* =====================================================================================================
+   PART 8. The frame, input, keyboard and screen-reader names.
+   ===================================================================================================== */
+const cock=document.getElementById('cock'),ax=document.getElementById('ax'),ring=document.getElementById('ring'),txt=document.getElementById('txt'),Q=new URLSearchParams(location.search);
+let asW=900,asH=420,asWhich=(Q.get('c')||'a').toLowerCase(),asRaf=0,asDirty=1,asLast=0,asOx=0,asOy=0;
+function asBox(el,x,y,w,h){el.style.left=(asOx+x*asK)+'px';el.style.top=(asOy+y*asK)+'px';el.style.width=(w*asK)+'px';el.style.height=(h*asK)+'px'}
+function asSetup(){
+  G=asWhich==='b'?asGeoB():asWhich==='c'?asGeoC():asGeoA();
+  cock.style.width=asW+'px';cock.style.height=asH+'px';asK=Math.min(asW/900,asH/420);asOx=(asW-900*asK)/2;asOy=(asH-420*asK)/2;const d=window.devicePixelRatio||1;asS=d*asK;asFs=9.5*Math.max(1,.8/asK);
+  asCl[0]=-asOx/asK;asCl[1]=-asOy/asK;asCl[2]=asW/asK;asCl[3]=asH/asK;
+  const cs=['l0','l1','l2'].map(id=>{const cv=document.getElementById(id);cv.width=Math.round(asW*d);cv.height=Math.round(asH*d);const c=cv.getContext('2d');c.setTransform(asS,0,0,asS,asOx*d,asOy*d);return c});
+  asC0=cs[0];asC1=cs[1];asC2=cs[2];
+  /* controls: hit boxes and the hidden inputs that give every control a name and the arrow keys */
+  asCt=[];ax.textContent='';
+  const add=(o)=>{asCt.push(o);return o};
+  for(let k=0;k<3;k++)add({kind:'em',k,id:'e'+(k+1)+'x',id2:'e'+(k+1)+'y'});
+  for(const q of G.cry){let x,y,w,h;if(q.arc){const a=(q.a0+q.a1)/2;x=G.cx+180*Math.cos(a)-28;y=G.cy+180*Math.sin(a)-28;w=h=56}else if(q.bay!==undefined)continue;else if(q.rot){x=q.x;y=q.y-q.w/2-2;w=q.h;h=q.w+4}else{x=q.x-q.w/2-2;y=q.y-q.h-2;w=q.w+4;h=q.h+4}add({kind:'v',id:q.id,x,y,w,h})}
+  for(const k of G.kn)add({kind:'v',id:k.id,x:k.x-15,y:k.y-15,w:30,h:30});
+  for(let i=0;i<3;i++){const b=G.bay[i];add({kind:'xy',id:AS_BG[i],id2:AS_BG2[i],x:b.x-b.r,y:b.y-b.r,w:b.r*2,h:b.r*2,round:1});
+    if(G.cx)add({kind:'v',id:AS_AMT[i],x:b.x-b.r-12,y:b.y-b.r-12,w:b.r*2+24,h:b.r*2+24,round:1})}
+  {const q=G.re;add({kind:'xy',id:'half',id2:'charge',dome:1,x:q.x-q.r,y:q.y-q.r,w:q.r*2,h:q.full?q.r*2:q.r*1.2,round:1})}
+  for(let i=0;i<6;i++)add({kind:'mode',k:i,x:G.md[i].x-15,y:G.md[i].y-15,w:30,h:30});
+  add({kind:'hold',id:'abd',x:G.ab.x-G.ab.r,y:G.ab.y-G.ab.r,w:G.ab.r*2,h:G.ab.r*2});
+  for(const o of asCt){
+    if(o.kind==='mode'){const b=document.createElement('button');b.setAttribute('aria-label','Mode '+AS_MODES[o.k]);b.setAttribute('aria-pressed',P.mode===o.k);b.onclick=()=>asMode(o.k);asAx(b,o)}
+    else if(o.kind==='hold'){const b=document.createElement('button');b.setAttribute('aria-label','Abduct, hold');b.onkeydown=ev=>{if(ev.key===' '||ev.key==='Enter'){ev.preventDefault();asAbd(1)}};b.onkeyup=()=>asAbd(0);b.onblur=()=>asAbd(0);asAx(b,o)}
+    else if(o.dome)continue;
+    else for(const id of (o.kind==='v'?[o.id]:[o.id,o.id2])){const i=document.createElement('input');i.type='range';i.min=0;i.max=1000;i.step=AS_P[id][6]?Math.round(1000/(AS_P[id][2]-AS_P[id][1])):5;i.value=Math.round(asN(id)*1000);
+      i.setAttribute('aria-label',AS_P[id][0]);i.setAttribute('aria-valuetext',asFmt(id));i.dataset.id=id;i.oninput=()=>{asSetN(id,i.value/1000);i.setAttribute('aria-valuetext',asFmt(id))};asAx(i,o,id)}}
+  asBox(txt,G.ti.x,G.ti.y,G.ti.w,G.ti.h);txt.value=P.text;
+  const q=G.re,gl=document.getElementById('glow');asBox(gl,q.x-q.r*1.5,q.y-q.r*(q.full?1.5:1.9),q.r*3,q.r*3);
+  G.base(asC0);asDirty=1;asKick();
+}
+function asAx(el,o,id){if(o.kind==='em'){asEm(o.k);asBox(el,asEx-10,asEy-10,20,20)}else asBox(el,o.x,o.y,o.w,o.h);
+  el.onfocus=()=>{asHot=id||o.id||'';asBox(ring,parseFloat(el.style.left)/asK-asOx/asK-2,parseFloat(el.style.top)/asK-asOy/asK-2,parseFloat(el.style.width)/asK+4,parseFloat(el.style.height)/asK+4);ring.style.display='block';if(id)asRead(id);asChanged()};
+  const ob=el.onblur;el.onblur=()=>{asHot='';ring.style.display='none';if(ob)ob();asChanged()};ax.appendChild(el)}
+function asMode(k){P.mode=k;asSt.on=0;asSt.env=0;asSt.step=-1;document.getElementById('ro').textContent='Mode  '+AS_MODES[k];for(const b of ax.querySelectorAll('button[aria-pressed]'))b.setAttribute('aria-pressed',b.getAttribute('aria-label')==='Mode '+AS_MODES[k]);asChanged()}
+function asAbd(v){if(P.abd===v)return;P.abd=v;document.getElementById('ro').textContent=v?'Abduction  pulling':'Abduction  released';asChanged()}
+function asChanged(){asDirty=1;asKick()}
+function asKick(){if(!asRaf)asRaf=requestAnimationFrame(asFrame)}
+/* One frame. While nothing sounds and nothing changed, no frame is asked for: the page is still. */
+function asFrame(ts){asRaf=0;const dt=asLast?Math.min(.05,(ts-asLast)/1000):1/60;asLast=ts;
+  if(asDirty){asCtl();asDirty=0}
+  asTick(dt);asModel();asLive();
+  if(asSt.play||asSt.env>0||asSt.abd>0||P.abd){asRaf=requestAnimationFrame(asFrame)}else asLast=0}
+/* pointer input */
+function asPt(ev){const b=cock.getBoundingClientRect();return{x:(ev.clientX-b.left-asOx)/asK,y:(ev.clientY-b.top-asOy)/asK}}
+function asHit(x,y){for(const o of asCt){if(o.kind==='em'){asEm(o.k);if(Math.hypot(x-asEx,y-asEy)<11)return o}else if(o.round){const cx=o.x+o.w/2,cy=o.y+o.w/2;if(Math.hypot(x-cx,y-cy)<o.w/2)return o}else if(x>=o.x&&x<=o.x+o.w&&y>=o.y&&y<=o.y+o.h)return o}return null}
+let asDrag=null;
+cock.addEventListener('pointerdown',ev=>{if(ev.target===txt)return;const p=asPt(ev),o=asHit(p.x,p.y);if(!o)return;ev.preventDefault();cock.setPointerCapture(ev.pointerId);
+  if(o.kind==='mode'){asMode(o.k);return}if(o.kind==='hold'){asAbd(1);asDrag={o};return}
+  asDrag={o,x:p.x,y:p.y,n:asN(o.id),n2:o.id2?asN(o.id2):0};asHot=o.id;asHot2=o.dome?o.id2:'';asRead(o.id);asChanged()});
+cock.addEventListener('pointermove',ev=>{const d=asDrag;if(!d||d.o.kind==='hold')return;const p=asPt(ev),o=d.o,f=ev.shiftKey?.25:1;
+  if(o.kind==='em'){const e=G.em;asSetN(o.id,((p.x-e.x)/(e.rx*.84)+1)/2);asSetN(o.id2,((e.y-p.y)/(e.ry*.8)+1)/2)}
+  else if(o.kind==='v')asSetN(o.id,d.n+((d.y-p.y)+(p.x-d.x)*.3)/150*f);
+  else{asSetN(o.id2,d.n2+(d.y-p.y)/150*f);asSetN(o.id,d.n+(p.x-d.x)/150*f)}});
+const asUp=()=>{const d=asDrag;if(!d)return;asDrag=null;if(d.o.kind==='hold')asAbd(0);asHot=asHot2='';for(const i of ax.querySelectorAll('input')){i.value=Math.round(asN(i.dataset.id)*1000);i.setAttribute('aria-valuetext',asFmt(i.dataset.id))}asChanged()};
+cock.addEventListener('pointerup',asUp);cock.addEventListener('pointercancel',asUp);
+cock.addEventListener('dblclick',ev=>{const p=asPt(ev),o=asHit(p.x,p.y);if(o&&AS_P[o.id]){P[o.id]=AS_P[o.id][3];if(o.id2)P[o.id2]=AS_P[o.id2][3];asRead(o.id);asChanged()}});
+txt.addEventListener('input',()=>{P.text=txt.value;asSyls();asChanged()});
+
+/* The lab's own buttons, the URL settings, the still frame and the bench. */
+const tools=document.getElementById('tools');
+function asBtn(t,f,on){const b=document.createElement('button');b.textContent=t;if(on)b.className='on';b.onclick=()=>f(b);tools.appendChild(b);return b}
+function asSpan(t){const s=document.createElement('span');s.textContent=t;tools.appendChild(s)}
+function asGo(k,v){Q.set(k,v);location.search=Q.toString()}
+asSpan('Concept');for(const k of ['a','b','c'])asBtn(k.toUpperCase(),()=>asGo('c',k),asWhich===k);
+asSpan('Size');asBtn('Wide 900 x 420',()=>asGo('size','900x420'));asBtn('Compact 560 x 300',()=>asGo('size','560x300'));
+asSpan('Frame');asBtn('Dark',()=>asGo('theme','dark'));asBtn('Light',()=>asGo('theme','light'));
+asSpan('');const bPlay=asBtn('Play',b=>{asSt.play=!asSt.play;asSt.step=-1;b.classList.toggle('on',!!asSt.play);asKick()});
+asBtn('Sound',b=>{const on=!b.classList.contains('on');b.classList.toggle('on',on);asAudio(on)});
+asBtn('Measure',()=>{document.getElementById('cost').textContent='measuring...';setTimeout(()=>{document.getElementById('cost').textContent=asBenchText()},30)});
+function asBench(n,lod,flush){n=n||600;const keep=asLod,pl=asSt.play;asLod=lod|0;asSt.play=1;let sum=0,mx=0;
+  for(let i=0;i<60;i++){asTick(1/240);asModel();asLive()}
+  for(let i=0;i<n;i++){asTick(1/240);asModel();const t0=performance.now();asLive();if(flush)asC2.getImageData(0,0,1,1);const d=performance.now()-t0;sum+=d;if(d>mx)mx=d}
+  let ms=0;for(let i=0;i<n;i++){const t0=performance.now();asTick(1/240);asModel();ms+=performance.now()-t0}
+  let cs=0;for(let i=0;i<40;i++){const t0=performance.now();asCtl();cs+=performance.now()-t0}
+  asLod=keep;asSt.play=pl;return{draw:sum/n,max:mx,model:ms/n,controls:cs/40}}
+function asBenchText(){const a=asBench(600,0,0),b=asBench(600,1,0),f=asBench(200,0,1);
+  return 'concept '+asWhich.toUpperCase()+', mode '+AS_MODES[P.mode]+', canvas '+asC2.canvas.width+' x '+asC2.canvas.height+' px\n'+
+   'lights per frame, full detail   '+a.draw.toFixed(3)+' ms (worst '+a.max.toFixed(2)+')\nlights per frame, cheaper level '+b.draw.toFixed(3)+' ms\n'+
+   'with the pixels forced out      '+f.draw.toFixed(3)+' ms\nlab sound model (not in the app) '+a.model.toFixed(3)+' ms\ncontrols layer, on a change     '+a.controls.toFixed(3)+' ms'}
+window.asBench=asBench;window.asBenchText=asBenchText;
+{ if(Q.get('theme')==='light')document.documentElement.classList.add('light');
+  const sz=(Q.get('size')||'').split('x');if(sz.length===2){asW=+sz[0]||900;asH=+sz[1]||420}
+  for(const [k,v] of Q){if(AS_P[k])P[k]=+v;else if(k==='mode')P.mode=+v;else if(k==='abd')P.abd=+v;else if(k==='text')P.text=v;else if(k==='lod')asLod=+v}
+  asSprites();asSyls();
+  if(Q.get('play')==='1'){asSt.play=1;bPlay.classList.add('on')}
+  if(Q.get('still')==='1'){const T=+(Q.get('t')||1);asSetup();cancelAnimationFrame(asRaf);asRaf=1;for(let t=0;t<T;t+=1/120)asTick(1/120);asCtl();asModel();asLive();document.getElementById('glow').style.animation='none'}
+  else asSetup();
+}
+</script></body></html>
