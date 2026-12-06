@@ -11026,16 +11026,47 @@ function pfArr(g,PS,x,y,w,h,font){const T=(PS.tracks||[]).filter(t=>t&&!t.hidden
  for(let i=0;i<n;i++){const t=T[i],yy=y0+i*rh,col=typeof t.color==='string'&&/^#[0-9a-f]{3,8}$|^(rgb|hsl)a?\(/i.test(t.color)?t.color:'#6c7a92';g.fillStyle=col;
   for(const c of t.clips||[]){const s=(+c.start||0)/E,l=(+c.len||+c.dur||0)/E;if(!(l>0))continue;g.globalAlpha=.9;g.fillRect(x+8+s*(lw-16),yy+gap/2,Math.max(1.5,l*(lw-16)),rh-gap)}g.globalAlpha=1}
  if(more){g.fillStyle=PF_PIC.dim;g.font=font;g.textAlign='right';g.fillText('+'+(T.length-24),x+w-8,y+h/2+6);g.textAlign='left'}}
+/* the file's picture, redesigned (the user, 6 Dec 2026): the arrangement runs edge to edge under a time ruler that ends in the song's length,
+   clips show their notes (the track's pitch range stretched over the row) and clip envelopes as hairlines, the tempo sits in an outlined pill,
+   a faint sun with three planets (orbit periods 4:2:1) lies behind the top, one small line carries bars, signature, key and date; no footer. */
+function pfSun(g,cx,cy,R,a){g.save();g.translate(cx,cy);g.rotate(-.2);const k=.42,rs=[1,1.587,2.52].map(v=>v*R/2.52),col='rgba(190,200,215,';
+ g.lineWidth=2;for(const r of rs){g.strokeStyle=col+(a*1.5)+')';g.beginPath();g.ellipse(0,0,r,r*k,0,0,7);g.stroke()}
+ g.lineWidth=1;for(let i=1;i<=3;i++){g.strokeStyle=col+(a*.45/i)+')';g.beginPath();g.ellipse(0,0,R*(1+i*.32),R*(1+i*.32)*k,0,0,7);g.stroke()}
+ const gr=g.createRadialGradient(0,0,0,0,0,R*.3);gr.addColorStop(0,col+(a*.7)+')');gr.addColorStop(1,col+'0)');g.fillStyle=gr;g.beginPath();g.arc(0,0,R*.3,0,7);g.fill();
+ g.fillStyle=col+Math.min(1,a*2.2)+')';g.beginPath();g.arc(0,0,R*.1,0,7);g.fill();
+ const an=[2.6,.35,3.35],pr=[R*.035,R*.048,R*.062];rs.forEach((r,i)=>{g.fillStyle=col+Math.min(1,a*2.6)+')';g.beginPath();g.arc(Math.cos(an[i])*r,Math.sin(an[i])*r*k,pr[i],0,7);g.fill()});g.restore()}
+/* the tempo pill: right edge at xr, centred on cy; returns its left edge */
+function pfPill(g,xr,cy,bpm,F){const H=84,ns=60,ls=21,t=String(bpm);g.font='800 '+ns+'px '+F;const nw=g.measureText(t).width;g.font='700 '+ls+'px '+F;const lw=g.measureText('BPM').width,w=28+nw+8+lw+26,x=xr-w;
+ pfRR(g,x,cy-H/2,w,H,H/2);g.fillStyle='rgba(17,20,27,.6)';g.fill();g.strokeStyle='#ffcf3f';g.lineWidth=3;g.stroke();
+ g.font='800 '+ns+'px '+F;g.fillStyle=PF_PIC.ink;g.fillText(t,x+28,cy+ns*.36);g.font='700 '+ls+'px '+F;g.fillStyle='#ffcf3f';g.fillText('BPM',x+28+nw+8,cy+ns*.36);return x}
+/* the arrangement from x=0 to 512: a ruler of `top` px (ticks, times, the length at its end), then one row per track that has clips (at most 32) */
+function pfArrFull(g,PS,y,h,top,len,F){const T=(PS.tracks||[]).filter(t=>t&&!t.hidden&&(t.clips||[]).length),n=Math.min(32,T.length),E=pfEndBeat(PS)||1,W=512,rh=n?(h-top)/n:0,gap=rh>8?2:1;
+ g.fillStyle='#1b202b';g.fillRect(0,y,W,h);
+ const L=Math.max(1,len||0),end=pfMMSS(len);g.font='800 30px '+F;const ew=g.measureText(end).width;let st=600;for(const v of [15,30,60,120,300])if(L/v<=4){st=v;break}
+ g.fillStyle='#161a23';g.fillRect(0,y,W,top);
+ for(let s=0;s<L;s+=st/3){const x=Math.round(s/L*W),maj=Math.round(s)%st===0;g.fillStyle=maj?'#4a5466':'#333b4a';g.fillRect(x,y+top-(maj?top:9),2,maj?top:9);
+  if(maj){g.fillStyle='rgba(255,255,255,.05)';g.fillRect(x,y+top,2,h-top);if(x<W-ew-70){g.font='600 19px '+F;g.fillStyle=PF_PIC.dim;g.fillText(pfMMSS(s),x+7,y+top-11)}}}
+ g.font='800 30px '+F;g.fillStyle=PF_PIC.ink;g.textAlign='right';g.fillText(end,W-8,y+top-8);g.textAlign='left';
+ for(let i=0;i<n;i++){const t=T[i],yy=y+top+i*rh+gap/2,hh=rh-gap,col=typeof t.color==='string'&&/^#[0-9a-f]{3,8}$|^(rgb|hsl)a?\(/i.test(t.color)?t.color:'#6c7a92';
+  let lo=1e9,hi=-1e9;for(const c of t.clips)if(Array.isArray(c.notes))for(const q of c.notes){const p=+q.p;if(isFinite(p)){if(p<lo)lo=p;if(p>hi)hi=p}}
+  const span=hi-lo+1,nh=Math.max(1.5,Math.min(hh*.3,hh/span));
+  for(const c of t.clips){const cs=+c.start||0,cl=+c.len||+c.dur||0;if(!(cl>0))continue;const x=cs/E*W,w=Math.max(1.5,cl/E*W),nts=Array.isArray(c.notes)&&c.notes.length&&hi>=lo;g.fillStyle=col;
+   g.globalAlpha=nts?.3:.92;g.fillRect(x,yy,Math.max(1.5,w-1),hh);g.globalAlpha=1;
+   if(nts)for(const q of c.notes){const ns=+q.s||0,nl=+q.l||0,p=+q.p;if(!(ns<cl)||ns<0||!isFinite(p))continue;g.fillRect(x+ns/E*W,span===1?yy+(hh-nh)/2:yy+(hh-nh)*(1-(p-lo)/(span-1)),Math.max(1.6,Math.min(nl,cl-ns)/E*W-.6),nh)}
+   if(c.env&&typeof c.env==='object'&&hh>=6)for(const k in c.env){const P=c.env[k];if(!Array.isArray(P)||P.length<2||(c.envOff&&c.envOff[k]))continue;g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1.6;g.beginPath();let m=0;
+    for(const pt of P){const bb=Math.max(0,Math.min(+pt.b||0,cl)),v=Math.max(0,Math.min(1,+pt.v||0)),px=x+bb/E*W,py=yy+hh-2-v*(hh-4);m++?g.lineTo(px,py):g.moveTo(px,py)}g.stroke()}}}}
+function pfPicDate(d){return d.getDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]+' '+d.getFullYear()}
 async function pfDrawIcon(p,PS,cov){const D=pfPicData(p,PS),c=pfCanvas(512,512),g=c.getContext('2d'),F='system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif';
- g.fillStyle=PF_PIC.bg;g.fillRect(0,0,512,512);g.fillStyle=PF_PIC.bg2;g.fillRect(0,0,512,8);
- const cv=cov===undefined?await pfCovBitmap(D.coverId):cov,tw=cv?316:448;if(cv){g.save();pfRR(g,356,28,128,128,16);g.clip();const k=Math.max(128/cv.width,128/cv.height);g.drawImage(cv,356+(128-cv.width*k)/2,28+(128-cv.height*k)/2,cv.width*k,cv.height*k);g.restore()}
- g.fillStyle=PF_PIC.ink;g.font='700 40px '+F;g.textBaseline='alphabetic';const L=pfWrap(g,D.title,tw,2);L.forEach((l,i)=>g.fillText(l,32,72+i*46));
- if(D.artist){g.fillStyle=PF_PIC.dim;g.font='500 22px '+F;g.fillText(pfWrap(g,D.artist,tw,1)[0],32,72+L.length*46+2)}
- const yb=258;g.fillStyle=PF_PIC.acc;g.font='800 92px '+F;g.fillText(String(D.bpm),30,yb);const bw=g.measureText(String(D.bpm)).width;g.fillStyle=PF_PIC.dim;g.font='600 22px '+F;g.fillText('BPM',38+bw,yb);const av=480-(38+bw+g.measureText('BPM').width+18);
- g.fillStyle=D.key?PF_PIC.key:PF_PIC.line;let fs=60;g.font='800 60px '+F;while(fs>22&&g.measureText(D.key||'-').width>av){fs-=2;g.font='800 '+fs+'px '+F}g.textAlign='right';g.fillText(D.key||'-',480,yb);g.textAlign='left';
- g.fillStyle=PF_PIC.ink;g.font='700 34px '+F;g.fillText(pfMMSS(D.len),32,312);g.fillStyle=PF_PIC.dim;g.font='500 22px '+F;g.textAlign='right';g.fillText(D.tracks+(D.tracks===1?' track':' tracks'),480,312);g.textAlign='left';
- pfArr(g,PS,24,334,464,128,'600 18px '+F);
- g.fillStyle=PF_PIC.dim;g.font='700 18px '+F;g.fillText('4:2:1',32,494);g.fillStyle=PF_PIC.line;g.fillRect(96,487,384,2);
+ g.fillStyle=PF_PIC.bg;g.fillRect(0,0,512,512);g.textBaseline='alphabetic';pfSun(g,300,112,170,.13);
+ const cv=cov===undefined?await pfCovBitmap(D.coverId):cov,tw=cv?384:460;if(cv){g.save();pfRR(g,430,18,60,60,12);g.clip();const k=Math.max(60/cv.width,60/cv.height);g.drawImage(cv,430+(60-cv.width*k)/2,18+(60-cv.height*k)/2,cv.width*k,cv.height*k);g.restore()}
+ let fs=48;g.font='700 48px '+F;while(fs>38&&g.measureText(D.title).width>tw){fs-=2;g.font='700 '+fs+'px '+F}g.fillStyle=PF_PIC.ink;g.fillText(pfWrap(g,D.title,tw,1)[0]||'',26,64);
+ const px=pfPill(g,488,126,D.bpm,F),tn=String(D.tracks),tl=D.tracks===1?'track':'tracks';let ts=72,nw,lw;
+ for(;;){g.font='800 '+ts+'px '+F;nw=g.measureText(tn).width;g.font='600 '+Math.round(ts*.44)+'px '+F;lw=g.measureText(tl).width;if(26+nw+10+lw<=px-12||ts<=40)break;ts-=4}
+ g.font='800 '+ts+'px '+F;g.fillStyle=PF_PIC.ink;g.fillText(tn,26,152);g.font='600 '+Math.round(ts*.44)+'px '+F;g.fillStyle='#c9d0db';g.fillText(tl,36+nw,152);
+ const sn=+PS.sigN||0,sd=+PS.sigD||0,sig=(sn||4)+'/'+(sd||4),bars=Math.ceil(pfEndBeat(PS)/((sn||4)*4/(sd||4))-1e-6),parts=[];
+ if(D.artist)parts.push(D.artist);if(bars>0)parts.push(bars+(bars===1?' bar':' bars'));if(sig)parts.push(sig);if(D.key)parts.push(D.key);parts.push(pfPicDate(new Date()));
+ g.font='600 21px '+F;while(parts.length>1&&g.measureText(parts.join('  ·  ')).width>460)parts.shift();g.fillStyle='#b4bcc9';g.fillText(parts.join('  ·  '),28,194);
+ pfArrFull(g,PS,208,304,40,D.len,F);
  return pfPngTag(await pfCanvasBlob(c,'image/png'),D)}
 async function pfDrawWide(p,PS,cov){const D=pfPicData(p,PS),c=pfCanvas(1280,720),g=c.getContext('2d'),F='system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif';
  g.fillStyle=PF_PIC.bg;g.fillRect(0,0,1280,720);g.fillStyle=PF_PIC.bg2;g.fillRect(0,0,1280,10);
