@@ -13052,3 +13052,8 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Checks: taskBH4_3 12/12 (stand-in 421Thalamus and reports; every id reaches the engine message; rests when idle; nothing drawn hidden), taskBH4_1 16/16, taskBH4_2 15/15, lint clean, no new duplicate names, smoke none+keyboard clean. Screenshots dark and Chart paper at 2194x1139 at 1.75x looked at.
 - BH2 needs: Black Hole's drRead (dev_blackhole.h has none yet): the 56 numbers of docs/lanes/bh3-next.md under the device's fx id in "dr" (DR_MAX is 64 since alengine 0.81), only when changed; levels in dB, radii 0..1 (1 = in place), orbit and Hawking levels in dB, freeze 0..1, redshift now in semitones (positive = pitch down). BH3 needs: nothing (P4 puts in your drop-in function when docs/black-hole-display.md exists; it may use BH_HOOKS.feed and BHP3.st for the report).
 - Summary line: task BH4 P3 v0.775: Black Hole's display draws from 421Thalamus's report (cached, about 0.15 ms a frame while playing, nothing idle); BH2 needs drRead with the 56 numbers.
+
+## 6 December 2026, 08:15 UTC: task NB numpy, the native build unblocked
+- .github/workflows/native-app.yml, linux-packaged job: installs numpy (with the 3-try download retry) before ci_local.sh when python has none; NP 23's np_mpe_check failed the last 3 runs on "No module named 'numpy'" (run 47618390871).
+- ci_local: PASS 41/41 checks + the packaged app 3/3 runs on 2 cores (main at v0.775, alengine 0.86). Build requested (build 11): Black Hole E3a/E3b, Quasar G4/T1, EQS S1, the second output.
+- Summary line: task NB numpy: the native build's Linux job installs numpy for np_mpe_check; ci_local 41/41 + app 3/3; build requested.

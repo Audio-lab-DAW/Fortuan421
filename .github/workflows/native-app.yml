@@ -65,6 +65,9 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - name: Build the engine (Linux, its null device) and run every engine check (tools/native-lab/ci_local.sh)
         run: |
+          # task NB numpy (6 Dec): NP 23's np_mpe_check needs numpy; the hosted runner's python has none (3 builds failed, run 47618390871)
+          . tools/native-lab/ci_retry.sh
+          python3 -c 'import numpy' 2>/dev/null || al_retry_dl "pip numpy" "" sh -c 'python3 -m pip install --quiet --break-system-packages numpy || python3 -m pip install --quiet --user numpy'
           CI_JOBS=4 bash tools/native-lab/ci_local.sh
           mkdir -p desktop/bin && cp build/alengine desktop/bin/alengine
       - name: "npm ci (task NB build retry: 3 tries, 20 s and 60 s pauses, node_modules cleared between tries)"
