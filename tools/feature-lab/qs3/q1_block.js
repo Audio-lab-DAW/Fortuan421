@@ -117,7 +117,7 @@ try{if(typeof PRESETS==='object'&&!PRESETS.quasar){
       out.push({id,label:t.name+' · Quasar · '+qsLab(k),owner:t,spec:QS.INT.has(k)?specSnap(d,1):specD(d),get:()=>I[k]??d[2],set:v=>{I[k]=v}})}}}catch(e){}return out}}
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qsb]');if(!b)return;const t=curT();if(!t||!qsOK(t.inst))return;const I=t.inst,[k,v]=b.dataset.qsb.split(':');
     if(k==='fold'){UI.qsFold=UI.qsFold||{};UI.qsFold[v]=!qsOpen(v);try{saveUI()}catch(e){}renderFx();return}
-    if(k==='setb'){qsSetB(t);return}if(k==='render'){qsRender(t);return}if(k==='ab'){qsAB(t);return}
+    if(k==='hear')return;if(k==='setb'){qsSetB(t);return}if(k==='render'){qsRender(t);return}if(k==='ab'){qsAB(t);return}
     pushUndo();if(k==='fate')I.fate=v;else I[k]=+I[k]?0:1;changed(false);renderFx()});
   fxin.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('select[data-qss]');if(!s)return;const t=curT();if(!t||!qsOK(t.inst))return;pushUndo();t.inst[s.dataset.qss]=s.value;changed(false);renderFx()},true);
   XT_CMD_DYN.set('inst.quasar.add',{id:'inst.quasar.add',g:'fx',l:'Add a Quasar track (the black hole instrument)',run:()=>qsAdd()});

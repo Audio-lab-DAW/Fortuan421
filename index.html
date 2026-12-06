@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.788',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.789',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -48857,7 +48857,7 @@ try{if(typeof PRESETS==='object'&&!PRESETS.quasar){
       out.push({id,label:t.name+' · Quasar · '+qsLab(k),owner:t,spec:QS.INT.has(k)?specSnap(d,1):specD(d),get:()=>I[k]??d[2],set:v=>{I[k]=v}})}}}catch(e){}return out}}
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qsb]');if(!b)return;const t=curT();if(!t||!qsOK(t.inst))return;const I=t.inst,[k,v]=b.dataset.qsb.split(':');
     if(k==='fold'){UI.qsFold=UI.qsFold||{};UI.qsFold[v]=!qsOpen(v);try{saveUI()}catch(e){}renderFx();return}
-    if(k==='setb'){qsSetB(t);return}if(k==='render'){qsRender(t);return}if(k==='ab'){qsAB(t);return}
+    if(k==='hear')return;if(k==='setb'){qsSetB(t);return}if(k==='render'){qsRender(t);return}if(k==='ab'){qsAB(t);return}
     pushUndo();if(k==='fate')I.fate=v;else I[k]=+I[k]?0:1;changed(false);renderFx()});
   fxin.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('select[data-qss]');if(!s)return;const t=curT();if(!t||!qsOK(t.inst))return;pushUndo();t.inst[s.dataset.qss]=s.value;changed(false);renderFx()},true);
   XT_CMD_DYN.set('inst.quasar.add',{id:'inst.quasar.add',g:'fx',l:'Add a Quasar track (the black hole instrument)',run:()=>qsAdd()});
@@ -48922,7 +48922,8 @@ const QSP={
     level:'Level: Quasar\'s output level.',morph:'Morph: moves every knob from its value toward state B. Automate it or put it on a macro.',
     mix:'Mix: how much of the hole\'s sections you hear against the generators as they are.',
     setb:'Set B: store the knobs as they are now as state B. Morph moves toward it.',ab:'A/B: jump between the knobs as they are (A) and state B.',
-    render:'Render: write this one-shot into the song as a sample, as the Kick designer does.'},
+    render:'Render: 421Thalamus plays this one-shot once (middle C) and puts it on a new audio track under Quasar, at the play cursor.',
+    hear:'Preview: hold to hear middle C through 421Thalamus. With One-shot the whole sound plays.'},
   /* with the Fate Event the Binary's path knobs shape the Event (docs/quasar-dsp.md 8.1): they stay live and say so */
   evk:{btime:'With an Event: the Event\'s length.',bstart:'With an Event: how many octaves the pitch travels (Flare, Jet, Evaporation).',
     bcurve:'With an Event: from the real law to an even climb (Evaporation).',btilt:'With an Event: the angle you see it from (Flare, Jet).'},
@@ -48948,13 +48949,37 @@ function qsPanel(t,I){const fl=I.fate||'Merge',ev=I.event||'Merge';
   const ho=qsOpen('hole'),hole=`<section class="qssec qshole${ho?' on':' qsf'}" data-qsec="hole"><button class="qsh" data-qsb="fold:hole" aria-expanded="${ho}" title="${ho?'Fold':'Open'} the hole: the Black Hole effect's sections, played by the note">The hole</button></section>`+
     (ho?HS.map(([n,ks,cs])=>qsSec('h'+n,n,ks.map(k=>qsK(I,k)).join('')+(cs.length?`<div class="qssw">${cs.map(k=>qsS(I,k)).join('')}</div>`:''))).join(''):'');
   const glob=`<section class="qssec qsglob" data-qsec="glob"><span class="qsh0">Quasar</span><div class="qsk">${['level','morph','mix'].map(k=>qsK(I,k)).join('')}
-<div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button></div>
+<div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button><button class="smtg qshear" data-qsb="hear" title="${esc(QSP.tip.hear)}" aria-label="Preview: hold to hear middle C">Preview</button></div>
 <div class="qsscale">${qsK(I,'msun')}<button class="smtg${+I.real?' on':''}" data-qsb="real" aria-pressed="${!!+I.real}" title="${esc(QSP.tip.real)}">Real scale</button><span class="qsro" title="${esc(QSP.tip.real)}">${+I.real?esc(qsRealTxt(I,qsRepK(t))):'off: Tune sets the pitch'}</span></div></div></section>`;
   return instShell(t,I,'Quasar',`<div class="qsd0">${typeof qsvHtml==='function'?qsvHtml(t,I):qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${hole}${glob}</div>`,'qsd')}
 /* the engine's own Real scale octaves for a track, when 421Thalamus reported in the last few seconds (else undefined) */
 function qsRepK(t){try{const s=typeof QSV==='object'&&QSV.st.get(String(t.id));if(s&&qsNative()&&performance.now()-s.at<5000)return s.v[7]}catch(e){}return undefined}
-/* Render is wired to 421Thalamus in Q4; until then it says so */
-function qsRender(t){try{toast(qsNative()?'Quasar: Render arrives with the next Quasar update.':'Quasar plays in 421Thalamus only, so Render needs it on.')}catch(e){}return false}
+/* ===== Q4: Render and the preview key. Render: 421Thalamus renders a one-track copy of this Quasar (the instrument only, no
+   devices, fader at 0 dB) playing middle C at beat 0 (npBxRender, as Bounce does), held for a moment as One-shot or Spiral time
+   + 1 s as Gate, with Spiral time + 4 s of tail; the silence below -90 dB at the end is cut and the sample goes on a new audio
+   track right under Quasar at the play cursor's beat, as a bounce does (Quasar stays as it is). The preview key plays middle C
+   on 421Thalamus while it is held (the same path as a key on the keyboard). */
+const QSR={busy:false,n:0,last:null,hear:null};
+function qsHoldS(I){const ts=Math.max(.05,+I.btime||.8);return +I.shot?.25:ts+1}
+function qsTrim(buf,db){const th=Math.pow(10,(db||-90)/20);let e=0;for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);for(let i=d.length-1;i>=e;i--)if(Math.abs(d[i])>th){e=i+1;break}}
+  const n=Math.max(1,e),o=new AudioBuffer({numberOfChannels:buf.numberOfChannels,length:n,sampleRate:buf.sampleRate});for(let c=0;c<buf.numberOfChannels;c++)o.copyToChannel(buf.getChannelData(c).subarray(0,n),c);return o}
+async function qsRender(t){const I=t&&t.inst;if(!qsOK(I))return false;
+  if(!qsNative()||typeof npBxRender!=='function'){try{toast('Quasar plays in 421Thalamus only, so Render needs it on (View > Play Through 421Thalamus).')}catch(e){}return false}
+  if(QSR.busy||(typeof NBX==='object'&&NBX.busy)){try{toast('Quasar: 421Thalamus is still rendering.')}catch(e){}return false}
+  QSR.busy=true;try{const spb=60/S.bpm,hold=qsHoldS(I),Lb=hold/spb,tail=Math.max(.05,+I.btime||.8)+4,sr=typeof ctx==='object'&&ctx?ctx.sampleRate:48000;
+    try{toast('Quasar: rendering the one-shot in 421Thalamus…')}catch(e){}
+    const x=Object.assign({},t,{clips:[mkClip({start:0,len:Lb,name:'Quasar',notes:[{p:60,s:0,l:Lb,v:.85}]})],fx:[],vol:1,pan:0,mute:false,solo:false});
+    const raw=await npBxRender(x,0,Lb,tail,sr),buf=qsTrim(raw,-90);if(buf.length<=1)throw new Error('the render came back silent');
+    const id=addBuf(buf);try{pushUndo()}catch(e){}const fl=I.fate==='Event'?(I.event||'Merge'):(I.fate||'Merge'),nm='Quasar '+fl.toLowerCase(),at=Math.max(0,Math.floor(+pos||0));
+    const nt=mkTrack('audio',null,nm,t.color);nt.clips.push(mkClip({start:at,len:buf.duration/spb,name:nm,buf:id,dur:buf.duration,gain:0,fi:0,fo:0}));
+    S.tracks.splice(S.tracks.indexOf(t)+1,0,nt);changed(true);QSR.n++;QSR.last={id:nt.id,frames:buf.length,raw:raw.length,hold,tail};
+    try{toast('Quasar rendered: '+buf.duration.toFixed(2)+' s on the new track '+nm+'.',{track:nt.id})}catch(e){}return nt}
+  catch(e){console.warn('Quasar render',e);try{toast('Quasar could not render: '+((e&&e.message)||'no answer from 421Thalamus')+'.')}catch(x){}return false}
+  finally{QSR.busy=false}}
+function qsHearOn(t){if(!qsOK(t&&t.inst))return;qsHearOff();if(!qsNative()){qsWebNote();return}try{QSR.hear=voiceOn(t,60,.85)}catch(e){QSR.hear=null}}
+function qsHearOff(){const h=QSR.hear;QSR.hear=null;try{if(h&&h.off)h.off()}catch(e){}}
+{const fx=document.getElementById('fxin');if(fx){fx.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('[data-qsb="hear"]');if(!b||e.button)return;const t=curT();if(!t||!qsOK(t.inst))return;e.preventDefault();qsHearOn(t);b.classList.add('on')});
+  const up=()=>{if(!QSR.hear)return;qsHearOff();const b=document.querySelector('#fxin [data-qsb="hear"].on');if(b)b.classList.remove('on')};addEventListener('pointerup',up);addEventListener('pointercancel',up);addEventListener('blur',up)}}
 {const st=document.createElement('style');st.textContent=`.qsd .qsd0{padding:2px 0}.qsd .qspic{display:block;width:320px;max-width:100%;height:auto}
 .qsd .qsbody,#fxin .qsd .dfv>div.qsbody{display:flex;flex-direction:row;align-items:stretch;gap:0}#fxin .qsd .dfv>div.qsd0{justify-content:center;width:320px;flex:none}
 .qsd .qsbody>section{flex:none;display:flex;flex-direction:column;padding:0 8px;min-width:0;box-shadow:inset 1px 0 0 color-mix(in srgb,currentColor 14%,transparent)}
