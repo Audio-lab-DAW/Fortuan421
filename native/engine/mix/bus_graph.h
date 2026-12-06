@@ -157,6 +157,8 @@ struct BusNode {
     // task NB, input monitoring (alengine 0.17, the user's H22 pick R3): the engine sets monOn (device's thread) from the
     // track's mode; the input's channels monC0/monC1 replace the track's source, crossfaded over 64 frames (monG)
     bool monOn = false; int monC0 = 0, monC1 = 0; float monG = 0;
+    // task NP 25 (alengine 0.89): mode "add" (the Voice device's Live): the input times monGain is added to the track's sound
+    bool monAdd = false; float monGain = 1.f;
     bool instIn = false;   // task NP 13 (alengine 0.57): the instrument is being handed the input (Sing Synth)
     bool fresh = true;                       // task NB H26: this node's first quantum since prepare() (pans set, not glided)
     // ---- task NB costs (UF, FT-F37 'NB needs'): the scene's id of each chain slot's device (the page's fx id, '' when not
@@ -478,7 +480,7 @@ struct BusGraph {
             { if (!tmW.empty()) nd.inst->setTempo(ctx.bpm);   // task NB tempo
             nd.inst->songPos((long)pos, ctx.beat0);   // task NI run 6: the song's clock (the Fractal's pattern sits on the song's grid)
             if (nd.inst->wantsInput()) {   // task NP 13: a monitored instrument that listens (the Sing Synth): this quantum's input, mono
-                if (monIn && nd.monOn) {
+                if (monIn && nd.monOn && !nd.monAdd) {   // task NP 25: not in mode "add"
                     const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0; float* x = w[2];
                     for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[nd.monC0] + f[nd.monC1]) : k0 ? f[nd.monC0] : k1 ? f[nd.monC1] : 0.f; }
                     nd.inst->input(x, Q); nd.instIn = true;
@@ -548,6 +550,17 @@ struct BusGraph {
                 const BusNode::AuxOut& o = nodes[c.from].aux[c.aux]; const float g = c.send ? c.level : 1.f;
                 for (int i = 0; i < Q; i++) { L[i] += o.L[i] * g; R[i] += o.R[i] * g; }
             }
+        if (monIn && nd.monAdd && (nd.monOn || nd.monG > 0.f)) {   // task NP 25: mode "add": the input (mono) added to the track's sound
+            if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; }
+            const float tg = nd.monOn ? 1.f : 0.f; float gm = nd.monG; const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0;
+            for (int i = 0; i < Q; i++) {
+                gm = tg > gm ? std::min(tg, gm + 1.f / 64) : std::max(tg, gm - 1.f / 64);
+                const float* f = monIn + (size_t)i * monStride;
+                const float x = (k0 && k1 ? .5f * (f[nd.monC0] + f[nd.monC1]) : k0 ? f[nd.monC0] : k1 ? f[nd.monC1] : 0.f) * nd.monGain * gm;
+                L[i] += x; R[i] += x;
+            }
+            nd.monG = gm;
+        } else
         if (monIn && (nd.monOn || nd.monG > 0.f) && !nd.inst) {   // task NB, input monitoring: the input in place of the source
             if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; }
             const float tg = nd.monOn ? 1.f : 0.f; float gm = nd.monG; const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh;

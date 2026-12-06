@@ -115,6 +115,11 @@
 //   through it is refused; two buffers keep the source and its taker on one path. 'caps' answers devOut2:true. No message changed.
 // alengine 0.86 (task BH2 E3b): Black Hole's Photon ring and Glow, Hawking (with 'To output 2' on NB 0.84's second output), Orbit
 //   and Inspiral (dsp 3.7 to 3.9). No message changed.
+// alengine 0.89 (task NP 25, the Voice device's Live in 421Thalamus): {"cmd":"vxin",...} = 'monitor' (same list, same answer) that
+//   also takes mode "add" with "gain" (0..4): the input (ch: one channel, or two averaged) times gain is ADDED to the track's own
+//   sound before its chain, on audio and instrument tracks alike (an instrument that listens does not get it), crossfaded over
+//   64 frames. The page sends the whole list through 'vxin' only while a Voice is Live. 'caps' answers voiceIn:true. 'monitor'
+//   is unchanged (it skips "add").
 // alengine 0.87 (task QS2 T2): Quasar's Drone and Disk on QS1's run 2 numbers (docs/quasar-dsp.md 5 to 7). No message changed.
 // alengine 0.88 (task AS3 R1): the new instrument Proxima Centauri ('acen', native/instruments/acen.cpp): the Reactor, modes Hover and Pulse. No message changed.
 // alengine 0.85 (task BH2 E3a): Black Hole in line with BH1's runs 2 and 3 (one falling read head per band with Dilate's limit
@@ -529,7 +534,7 @@ struct Eng {
     static constexpr int MONS = 8; static constexpr size_t MONCAP = 16384;
     std::vector<float> monRing = std::vector<float>(MONCAP * MONS, 0.f), monBuf = std::vector<float>(4096 * MONS, 0.f);
     std::atomic<uint64_t> monW{0}, monR{0}, monDrop{0}, monUnder{0}, monSkip{0}; std::atomic<bool> monWant{false}, monLive{false}; std::atomic<int> monCh{0};
-    struct MonSlot { char id[48] = {}; int c0 = 0, c1 = 0, mode = 0; bool armed = false; };
+    struct MonSlot { char id[48] = {}; int c0 = 0, c1 = 0, mode = 0; bool armed = false; float gain = 1.f; };   // task NP 25: mode 3 = "add", gain
     MonSlot monCfg[2][64]; int monCnt[2] = {0, 0}; std::atomic<uint32_t> monGen{0}, monAck{0}; std::atomic<int> monMargin{384};
     uint32_t monSeen = 0; const void* monGraph = nullptr; int monMap[64] = {}; int monMapN = 0; bool monPrimed = false;
     // task NB, live notes (alengine 0.13, the 'live' command): keys, pitch bend and controllers played on the keyboard,
@@ -879,10 +884,11 @@ static void monApply(BusGraph* g) {
     for (int i = 0; i < E.monMapN; i++) {
         const int k = E.monMap[i]; if (k < 0 || k >= (int)g->nodes.size()) continue;
         const Eng::MonSlot& m = E.monCfg[b][i]; BusNode& nd = g->nodes[k];
-        const bool on = in && (m.mode == 1 || (m.mode == 2 && m.armed && (!play || rec)));
+        const bool on = in && (m.mode == 1 || m.mode == 3 || (m.mode == 2 && m.armed && (!play || rec)));   // task NP 25: 3 = "add"
         if (k < Eng::TBN && (on || m.armed)) E.tbDyn[k].store(1, std::memory_order_relaxed);   // task NB H26: armed or listening: the live path
         if (!cbOwns(k)) continue;
         nd.monOn = on; nd.monC0 = m.c0; nd.monC1 = m.c1;
+        if (on) { nd.monAdd = m.mode == 3; nd.monGain = m.gain; }   // task NP 25 (kept while fading out)
         any = any || nd.monOn || nd.monG > 0.f;
     }
     E.monLive.store(any, std::memory_order_relaxed);
@@ -1999,7 +2005,7 @@ static std::string inputCmd(const Msg& m) {
 // alengine 0.17 (task NB, input monitoring): {"cmd":"monitor","tracks":"[{\"id\":\"t3\",\"ch\":[0,1],\"mode\":\"in\"|\"auto\",
 // \"armed\":true}]","uid":"..."} the tracks that listen to the input (opened if needed, like record's); an empty list
 // ends monitoring (and closes the input when nothing records).
-static std::string monitorCmd(const Msg& m) {
+static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 25: addOk for 'vxin'
     JValue a; std::string err;
     const std::string ts = m.has("tracks") ? m.str("tracks") : "[]";
     if (!parseJson(ts, a, err) || a.t != JValue::Array) return "\"ok\":false,\"error\":\"tracks: a list of {id, ch, mode, armed}\"";
@@ -2007,8 +2013,9 @@ static std::string monitorCmd(const Msg& m) {
     for (auto& t : a.a) {
         Eng::MonSlot x; const std::string id = t["id"].str(), md = t["mode"].str("in");
         if (id.empty() || id.size() >= sizeof(x.id)) return "\"ok\":false,\"error\":\"a track without a usable id\"";
-        if (md != "in" && md != "auto") continue;   // "off": not listed
-        memcpy(x.id, id.c_str(), id.size() + 1); x.mode = md == "in" ? 1 : 2; x.armed = t["armed"].t == JValue::Bool ? t["armed"].b : false;
+        if (md != "in" && md != "auto" && !(addOk && md == "add")) continue;   // "off": not listed
+        if (t["gain"].t == JValue::Number) x.gain = (float)std::max(0.0, std::min(4.0, t["gain"].n));   // task NP 25
+        memcpy(x.id, id.c_str(), id.size() + 1); x.mode = md == "in" ? 1 : md == "add" ? 3 : 2; x.armed = t["armed"].t == JValue::Bool ? t["armed"].b : false;
         const JValue& ch = t["ch"]; int c0 = 0, c1 = -1;
         if (ch.t == JValue::Array && !ch.a.empty()) { c0 = (int)ch.a[0].num(0); c1 = ch.a.size() > 1 ? (int)ch.a[1].num(0) : -1; } else if (ch.t == JValue::Number) c0 = (int)ch.n;
         if (c1 < 0) c1 = c0;
@@ -2311,7 +2318,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.88\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.89\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2438,6 +2445,7 @@ static int run() {
         else if (c == "input") say(re + inputCmd(m) + "}");   // task NB, recording
         else if (c == "record") say(re + recordCmd(m) + "}");
         else if (c == "monitor") say(re + monitorCmd(m) + "}");   // alengine 0.17, input monitoring
+        else if (c == "vxin") say(re + monitorCmd(m, true) + "}");   // task NP 25 (alengine 0.89): monitoring with mode "add"
         else if (c == "rectest") {   // alengine 0.16: tests only (AL_REC_TEST=1): hold the input back for holdMs (a stall)
             double ms = 0; std::string e;
             if (!getenv("AL_REC_TEST")) say(re + "\"ok\":false,\"error\":\"tests only\"}");
@@ -2447,7 +2455,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true}");   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true}");   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "click") {   // task PW 5 (alengine 0.76): the metronome's click in the engine
             std::string e; bool ok = true;
             if (m.has("gain")) { const double gn = m.num("gain", -1); if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; } }

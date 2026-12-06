@@ -30,9 +30,9 @@ postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros
 - Runs 1-14 (4-5 Dec): items 1-3, 5-9, 13, 13b, 15, 15b, 16, 18 (scripts tools/feature-lab/np/npN.py + npN_block.js, checks
   tools/native-lab/np_*_check.py in ci_local.sh, page tests tools/ui-tests/taskNP_N.py). 12 done by NB (0.63).
 - Runs 15-17 (5 Dec): items 17, 17b, 17c (np19-21.py + blocks; np_script/scriptinst/devread checks; taskNP_19-21). Untracked build/.
-- Run 18 (6 Dec): item 11 (np22.py + block, np_where_check, taskNP_22). Run 19: live MPE (np23.py + np23_native.py, 'mpe' cmd,
-  scene "npmpe", np_mpe_check, taskNP_23; v0.760, alengine 0.77). Run 20: NP 24 MIDI clock lets the web engine rest
-  (np24.py, taskNP_24; v0.772, page only). Next: other PW 'awake' reasons NP can lift (ask PW); 14 native STFT (last); 'NB needs'.
+- Runs 18-21 (6 Dec): 11 (np22, 'where'); live MPE (np23, 'mpe', v0.760); NP 24 clock rests web (v0.772); NP 25 Voice Live in
+  421Thalamus ('vxin' = monitor + mode "add", alengine 0.89, np_voicein_check, taskNP_25, v0.781; PW 'mic' reason stays: the page
+  worklet reads pitch + records takes). Next: other PW awake reasons (rec, armed, display: ask PW); 14 native STFT (last); 'NB needs'.
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).

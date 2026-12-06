@@ -40,3 +40,4 @@ v0.776: smoother follow while playing: the arrangement is redrawn about a third 
 v0.777: the web engine stays at rest while 421Thalamus plays a loop, instead of waking at every loop pass (task PW 8).
 v0.779: smoother playing with 421Thalamus: the spectra drawn from its sound (Map strip, Visualizer, analysis devices) cost about half as much to compute, same picture (task PM 4b).
 v0.780: Quasar's display moves with 421Thalamus's report: the second hole circles in, wave fronts wind out, the merge flashes, hot spots and the jet show (task QS3 Q3).
+v0.781: the Voice device's Live button sings through 421Thalamus, playing or stopped (task NP 25; needs the next Fortuan build, alengine 0.89).

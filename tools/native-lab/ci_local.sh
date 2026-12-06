@@ -64,6 +64,7 @@ CHECKS=(
   "np_mpe_check:out-npmpe"  # task NP 23: live MPE (alengine 0.77): a finger's own bend and pressure on live lanes, the others untouched, no lanes = own instrument, idle lanes bit for bit
   "eqs_spec_check:out-eqspec"  # task EQS S1: the Pro EQ's live spectrum (alengine 0.80): only shown EQs, ~30 a second, the 1 kHz peak, pre vs post, none when stopped or hidden, exports bit for bit
   "nb_aux_check:out-aux"  # task NB 0.84: a device's second output to another track (BH2 E3's Hawking 'hout'): bits as a plain connection, sends, loops, two buffers
+  "np_voicein_check:out-npvoicein"  # task NP 25: the Voice's Live in the engine ('vxin', mode "add"): the input added before the chain, gain, the Voice changes it, the Sing Synth unaffected, no click
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check"   # (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

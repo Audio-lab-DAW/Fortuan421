@@ -64,6 +64,14 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - E. Whether the web fallback stays in the desktop app for good, or the app simply says 421Brain could not start and offers Retry only.
 
 ## Task NP additions to the scene (lane V, the native port; existing messages unchanged)
+- NP 25 (6 Dec, alengine 0.89): the Voice device's Live in 421Thalamus. No message changed. NEW: command {"cmd":"vxin","tracks":
+  "[{id, ch, mode, armed, gain}]","uid"} = 'monitor' (same list, same answer, same input opening) that also takes mode "add": the
+  input (ch: one channel, or two averaged) times gain (0..4) is ADDED to the track's own sound before its chain, on audio and
+  instrument tracks alike (an instrument that listens, the Sing Synth, does not get it), crossfaded over 64 frames. 'monitor' skips
+  "add" as before. 'caps' answers "voiceIn":true; the shell's command list gains 'vxin'. Page block 'task NP 25' (npVo*: wraps
+  nbMonMode and nbMonSync; the list goes through 'vxin' only while a Voice is Live; the web Voice's own output is 0 while the engine
+  hears it). Check: tools/native-lab/np_voicein_check.py (in ci_local.sh). The engine uses Settings' audio input (not the Voice's
+  own microphone menu).
 - NP 2 (4 Dec): a Sampler's `inst` may carry `npz`: [{f: a buffer key (its file comes with the scene's bufs, read as <safe key>.wav,
   the shell's safeKey rule, so the shell is unchanged) | b: '@choir'/'@glass'/'@rain', lo, hi, root, vlo, vhi}] and `zrr` ('cycle' or
   'rand'). scene_load hands zone files to the new `Instrument::setZoneSample(i, L, R)`; the Sampler picks per note (one zone per range,
