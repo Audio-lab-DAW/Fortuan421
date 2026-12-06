@@ -13928,3 +13928,9 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 ### Test on your Mac: task PX 2l
 - Nothing changed in the app this run.
 - Summary line: task PX 2l: the header pans' fan loop no longer forcing layouts was measured but gains nothing overall (the layout moves into the frame), so it stays unapplied.
+
+## 6 December 2026, 21:45 Brussels: task QS3 complete
+- Q1 to Q4 are released (v0.759 entry, v0.770 panel, v0.780 display, v0.788/v0.789/v0.800 Real scale, Render, Preview key, QS1's 16 presets), plus Q3b (v0.801) and Q5 (v0.808). The log holds no new notes for QS3 after Q5; no code changed in this run. From now on QS3 ends at once unless the log holds new notes for it.
+- Test on your Mac: (1) add Quasar from the instrument browser (beside the Kick designer); (2) pick a Fate and play a note with 421Thalamus on; (3) open a preset from the menu and press the Preview key; (4) press Render and see the one-shot land on a new audio track; (5) save, reopen, and check every knob is as you left it.
+- QS2 needs: nothing. BH4 needs: nothing.
+- Summary line: task QS3 complete: Quasar's page side (entry, panel, display, presets, Render, Preview) is released; QS3 now ends at once unless new notes arrive.

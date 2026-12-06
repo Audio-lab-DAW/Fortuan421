@@ -33,7 +33,7 @@ section 4 for the hole's ids, read from BH4.p / BH4.lab / BH4.init, never copied
 - The device frame (lane I) moves .devb's children into .dfv and forces flex column: '#fxin .qsd .dfv>div.qsbody' sets row.
 - Device strip is ~246 css px high at 2194x1139: sections are columns of knobs, 3 rows each (grid-auto-flow column).
 - In Light themes the device panel stays dark: use color inherit / var(--mut), not --tm-ink, inside the panel.
-- Next: nothing asked; log 'task QS3 complete' next run unless notes arrive.
+- task QS3 complete logged (6 Dec 21:45). From now on end at once unless the log holds new notes for QS3.
 ## Notes
 - Screenshots: AudioLab.build + runCommand('inst.quasar.add'); light theme via TM_HOOKS.list().find(light) and tmApply.
 - Smoke: NODE_PATH=.deps/node_modules xvfb-run -a -s "-screen 0 4000x2200x24" node tools/release-gate/smoke_electron.js
