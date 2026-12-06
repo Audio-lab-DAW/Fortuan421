@@ -88,6 +88,11 @@
 // alengine 0.29 (task NB, Next 2): the playback thread joins the device's audio workgroup while it plays (macOS: real-time policy
 // and os_workgroup of kAudioDevicePropertyIOThreadOSWorkgroup); status twoBuf.workgroup {joined,device,realtime,joins,leaves,rejoins,fails,why}.
 // alengine 0.72 (task BH2 E1): the new device Black Hole ("bhole", core/dev_blackhole.h), built only in 421Thalamus. No message changed.
+// alengine 0.73 (task NP 22, MIDI clock and time code in step with 421Brain's sound): {"cmd":"where"} answers {"ok":true,
+//   "playing":true,"heard":<the song's second coming out of the output now>,"frame":<the graph frame next handed to the device>,
+//   "ageUs":<since that hand-over>,"latencyFrames":<the output's latency>,"rate":<Hz>} (heard = (frame + age x rate - latency) / rate,
+//   the graph frame counts the song's seconds from 0 at the rate, with or without a tempo map); "heard":null while stopped, before the
+//   first quantum or when the device has not called for over half a second. 'caps' also answers "where":true. No message changed.
 // alengine 0.71 (task PW 3b): "dr" also carries the Ducker's display (duck: k the trigger's peak, linear, g the lowest gain, per
 //   512 frames, as its web worklet posts). 'caps' also answers "devDuck":true. No message changed.
 // alengine 0.70 (task PW 3, the web engine rests while 421Brain plays): the meter line also carries "dr":{"<fx id>":[n, v...], ...}
@@ -2222,7 +2227,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.72\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.73\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2357,7 +2362,17 @@ static int run() {
         }   // task NB, automation in the engine
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true}");   // task PW 3: devGr; PW 3b: devDuck
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true}");   // task PW 3: devGr; PW 3b: devDuck
+        else if (c == "where") {   // task NP 22 (alengine 0.73): the song's second heard now, for MIDI clock and time code sent by the page
+            const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
+            const long long lat = (long long)(d.latency + d.safetyOffset + d.streamLatency + d.buffer), pub = E.outPub.load();
+            const double rate = E.rate.load(); const bool pl = E.playing.load();
+            const double age = pub >= 0 ? (double)(steadyNs() - E.outPubNs.load()) * 1e-9 : 0;
+            if (!pl || pub < 0 || !(rate > 0) || age > 0.5 || age < 0)
+                say(re + "\"ok\":true,\"playing\":" + tf(pl) + ",\"heard\":null,\"latencyFrames\":" + std::to_string(lat) + ",\"rate\":" + jnum(rate) + "}");
+            else say(re + "\"ok\":true,\"playing\":true,\"heard\":" + jnum(((double)pub + age * rate - (double)lat) / rate) + ",\"frame\":" + std::to_string(pub) +
+                     ",\"ageUs\":" + std::to_string((long long)std::llround(age * 1e6)) + ",\"latencyFrames\":" + std::to_string(lat) + ",\"rate\":" + jnum(rate) + "}");
+        }
         else if (c == "listen") {   // task NP 15b (alengine 0.62): the listening stage on what the project plays
             const int md = al::np::listenMode(m.has("mode") ? m.str("mode") : std::string("stereo")); const double bal = m.num("bal", 0); double npCe = NAN;
             if (md < 0) say(re + "\"ok\":false,\"error\":\"mode is stereo, mono, side, sub or small\"}");

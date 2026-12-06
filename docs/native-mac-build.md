@@ -123,6 +123,13 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
   [k, g] per 512 frames (k the trigger's peak, linear, after its focus filter and gain; g the window's lowest gain), as the web
   worklet posts. 'caps' answers "devDuck":true. Page block 'task PW 3b' (pwdIn; pwcWhy's 'display' no longer counts a Ducker,
   except Focus 'spec'). Check: pw_devgr_check.py's duck case.
+- NP 22 (6 Dec, alengine 0.73): MIDI clock and MIDI time code (FT-F39a) in step with 421Brain's sound. No message changed; one NEW
+  command (added to the shell's COMMANDS): {"cmd":"where"} answers {"ok":true,"playing":true,"heard":<song second coming out now>,
+  "frame","ageUs","latencyFrames","rate"} (heard = (outPub + age x rate - output latency) / rate; graph frames count song seconds
+  from 0 with or without a tempo map), "heard":null while stopped, before the first quantum or when the device has not called for
+  0.5 s. 'caps' answers "where":true. The page still sends the MIDI itself (Web MIDI time stamps); page block 'task NP 22' (npMc*,
+  NPMC) asks 'where' every 100 to 250 ms while 421Brain plays and the clock or time code is sent or followed, keeps the median
+  difference to the web clock (folded by the loop) and moves ftF39Perf's time stamps and ftF39Lead by it. Check: np_where_check.py.
 - NP 21 (5 Dec, alengine 0.69): the read-outs of user devices ("xu"), script devices ("xs") and script instruments ("xsi") reach
   the page. No message changed; one NEW event (added to the shell's EVENTS): {"ev":"xsg","d":"<sid>","gr","nan","trips","muted",
   "held","off","cpu","voices"[,"sr","w":[512 frames, mid]]}, at most 10 a second when something is to say (a script always: its

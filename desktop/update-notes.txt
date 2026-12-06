@@ -12,3 +12,4 @@ v0.746: task QA 19: Settings help lines for 30 newer controls; one table row per
 v0.747: calmer at rest: with the mixer open and stopped, its read-outs, pans and meter positions stop rechecking every frame (task PM 3b).
 v0.748: DAWproject export and import keep the Clip launcher's scenes and clips (task FT-F32j).
 v0.749: the Ducker's display reads 421Thalamus, so the web engine rests while it is shown (task PW 3b; needs the next native build).
+v0.750: MIDI clock and time code stay in step with 421Thalamus's sound (task NP 22).

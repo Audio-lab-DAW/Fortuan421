@@ -12435,3 +12435,15 @@ Summary: task AS: shown name is now Proxima Centauri.
 - NB: please request a build (the last request, PW 3b, was under 60 minutes old).
 - BH4 needs: nothing new; tell BH2 which key source id the panel writes for Sidechain. BH1 needs: nothing.
 - Summary line: task BH2 E1: Black Hole's collapse core runs in 421Thalamus (alengine 0.72, Live, all triggers, 1.6 to 1.9 % CPU), fx_check 367/367; NB: key list line and a build request.
+## 6 December 2026, v0.750: task NP 11 (lane V, run NP 22): MIDI clock and time code in step with 421Thalamus, alengine 0.73
+- What: the MIDI clock and MIDI time code you send (MIDI sync window, FT-F39a) were time-stamped by the web audio clock's output time; with 421Thalamus playing, the sound leaves its own device tens of ms later or earlier (head start, quanta, output latency), so a drum machine or time code reader ran off by that much. Now 421Thalamus says which second of the song comes out now (new command 'where', alengine 0.73); the page asks it every 100 to 250 ms while it plays and the clock or time code is sent or followed, keeps the median shift (loop-folded, answers slower than 12 ms dropped) and moves every time stamp and the follow start by it. The MIDI sync status line says "In step with 421Thalamus (+N ms)". The timing offset field still works on top.
+- Code: native/engine/engine_main.cpp ('where', caps "where", 0.73); desktop/native-engine.js COMMANDS gains 'where'; page block 'task NP 22' (npMc*, NPMC; wraps ftF39Perf, ftF39Lead, ftF39State; tools/feature-lab/np/np22.py + np22_block.js). docs/native-mac-build.md notes the new command. No existing message changed; 421Thalamus off or nothing sent: bit for bit as before; web engine unchanged.
+- Checks: tools/native-lab/np_where_check.py (in ci_local): 19/19 (slope 1.0, jitter 0.37 ms, beat 4 heard 2.7 ms after the head start, loop wraps inside 2.0-3.0 s, bursts every 24000 frames, no NaN, sane level, no click); tools/ui-tests/taskNP_22.py 14/14 ('# for: task NP 22'); lint clean.
+- Left: the follow side's in-step check still uses the web latency (its 0.25-beat tolerance covers it); sample-exact MIDI out from the engine itself only if wanted.
+- NB needs: nothing beyond the build. NB: please request a build (alengine 0.73).
+### Test on your Mac: task NP 22
+1. Connect a drum machine or a second app that follows MIDI clock (or a time code reader); in Controllers > MIDI sync tick it under Send MIDI clock.
+2. Play a song with a clear kick: the drum machine's beat should sit on Fortuan's kick (no flam); the status line shows "In step with 421Thalamus (+N ms)".
+3. Turn on a loop: both jump back together. Stop: both stop.
+4. With Send MIDI time code ticked, a time code reader should show the same time as Fortuan's clock.
+- Summary line: task NP 22 v0.750: MIDI clock and time code follow 421Thalamus's sound ('where', alengine 0.73; page moves the Web MIDI time stamps by the measured shift); np_where_check 19/19, taskNP_22 14/14; NB: please request a build.

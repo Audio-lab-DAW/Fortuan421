@@ -1,14 +1,15 @@
 # Lane V, task NP: the native port (what still only works in the web engine) - cheat sheet, at most 40 lines
 Beside task NB (NB owns the build, the bridge protocol and Windows). Prefix np/NP_; scripts tools/feature-lab/np/; tests taskNP_*.py.
 Voice instruments (VX) complete: keep vxsyn/vxkit working. Never request builds: write 'NB: please request a build' in the log.
-
 ## The list (in the order the user hits it first; checked in the code 4 Dec)
 1-8 DONE (v0.632-v0.662): fair compare (1), Sampler zones (2), slides/pressure in clips (3; live MPE needs a live message from NB),
    launcher by NB (4), stems (5), Bounce tap/Freeze (6), tempo maps (7, npTmApi), Mastering album (8, npAlScene).
 9. DONE v0.664: racks read right (meters after the rack, CPU badges, the Rack's Output lane on the chain nodes). Left: meters
    per chain, lanes of devices inside a chain (the web engine has none either).
 10. DONE by NB (v0.644, alengine 0.54 costs); racks' chains fold into their track and Rack since NP 9.
-11. MIDI clock and time code (FT-F39a): timed by the page's transport, not 421Brain's render clock (needs the shell's MIDI, lane J).
+11. DONE v0.750, alengine 0.73: MIDI clock and time code (FT-F39a) in step with 421Brain: 'where' (heard second), page npMc* moves
+    ftF39Perf/ftF39Lead by the measured shift. Left: follow's in-step check still uses the web latency (small); sample-exact MIDI out
+    from the engine only if the user asks.
 12. Header and mixer scopes (UF3): a stereo sample snapshot per track in the meter line (also on NB's list: ask NB before taking it).
 13. DONE (Sing Synth) v0.671, alengine 0.57: input hook (wantsInput/input/inputEnd via 'monitor'), native tracker; 'caps'.
 13b. DONE v0.694, alengine 0.61: Mouth Kit detector+features+kNN in vx_kit.cpp ('vxk' cmd/event, npvk in the scene, npVk*); the
@@ -30,10 +31,10 @@ postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros
 - Runs 1-14 (4-5 Dec): items 1-3, 5-9, 13, 13b, 15, 15b, 16, 18 (scripts tools/feature-lab/np/npN.py + npN_block.js, checks
   tools/native-lab/np_*_check.py in ci_local.sh, page tests tools/ui-tests/taskNP_N.py). 12 done by NB (0.63).
 - Runs 15-17 (5 Dec): items 17, 17b, 17c (np19-21.py + blocks; np_script/scriptinst/devread checks; taskNP_19-21). Untracked build/.
-  Next: 11 (MIDI clock, ask lane J); racks' meters per chain; 14 native STFT (last).
+- Run 18 (6 Dec): item 11 (np22.py + block, np_where_check in ci_local, taskNP_22). Racks' meters per chain: the web engine has
+  none either (not a port item). Next: 14 native STFT (last); then new features' 'NB needs' (BH, QS, AS instruments when they land).
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).
 - Native: native/engine/mix/scene_load.h, native/instruments/ (sampler), tools/native-lab/ci_local.sh --app.
-- task RN (5 Dec): the product is "Fortuan 4:2:1 Alpha" (one app, 421Brain always on; bundle id com.fortuan.421, productName/files "Fortuan 4-2-1 Alpha", settings '<appData>/Fortuan 4-2-1 Alpha'); the repo will be Audio-lab-DAW/Fortuan421 (fetch with the new name first, see CLAUDE.md). Old Native Test / AudioLab Pro names are superseded.
-- The engine's shown name is 421Thalamus (the user, 5 Dec 2026, 21:44; earlier 421Brain): scheduled-task prompts that say 421Brain mean the same engine; new visible text says 421Thalamus; code names stay.
+- Task RN/TH (5 Dec): product "Fortuan 4:2:1 Alpha" (CLAUDE.md has the names); engine shown as 421Thalamus, code names stay.
