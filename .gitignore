@@ -11,3 +11,4 @@ __pycache__/
 /cmake.txt
 /pkg.txt
 /npm-ci.txt
+.gem-commit

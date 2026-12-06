@@ -4,8 +4,9 @@ name: Gemini lane
 # (self-hosted runner), signed in with his Google AI Pro plan (agy 1.5.25, Gemini 4 Neon). No API key, no extra cost.
 # The runner must be started from a Terminal window (cd ~/actions-runner; ./run.sh): as a background service it cannot
 # open the Keychain where agy keeps the sign-in (checked 04:15 with gem-check.yml).
-# It runs in agy's sandbox with its 'auto' mode (edits and safe commands approved, nothing else): this is the user's own Mac.
-# Long runs: one warm-up, several tasks, a push after each; no new task after 75 minutes; agy's own time limit is 100 minutes.
+# It runs in agy's sandbox: this is the user's own Mac. The sandbox blocks git writes, the network and the browser, so agy does
+# one task per start in docs/ and tools/ only, and this workflow commits and pushes after each task, then starts agy again
+# until 75 minutes have passed or nothing is left. Changes to index.html, desktop/ or native/ are thrown away (no smoke test here).
 # What it does: docs/lanes/gem-lane-prompt.md (GEMINI.md points it to CLAUDE.md). Its to-do list: docs/lanes/gem-queue.md.
 # The plan's quota refreshes every five hours and has a weekly limit: each run prints `agy usage` before and after.
 # Pause: repository variable GEM_LANE_PAUSED = true. Other model: variable GEM_LANE_MODEL (a name from `agy models`).
@@ -84,18 +85,22 @@ jobs:
           set +e
           date +%s > "$RUNNER_TEMP/gem-start"; export API_LANE_START_FILE="$RUNNER_TEMP/gem-start"
           M=""; [ -n "$MODEL" ] && M="--model $MODEL"
-          { echo "agy $(agy --version 2>&1 | head -1), model ${MODEL:-plan default}; sandbox, auto mode; no new task after 75 min"; echo '```'; echo "quota before:"; agy usage 2>&1 | head -8; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          agy -p "$(cat docs/lanes/gem-lane-prompt.md)" $M --sandbox --mode auto --print-timeout 100m --output-format json > "$RUNNER_TEMP/gem-lane.json" 2> "$RUNNER_TEMP/gem-lane.err"
-          rc=$?
-          { echo "exit code: $rc"; echo '```'; echo "quota after:"; agy usage 2>&1 | head -8; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "--- last lines of agy's messages ---"; tail -c 3000 "$RUNNER_TEMP/gem-lane.err"
-          python3 - "$RUNNER_TEMP/gem-lane.json" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, sys
-          t = open(sys.argv[1], errors='replace').read()
-          try:
-              r = json.loads(t); t = str(r.get('result') or r.get('response') or r)
-          except Exception:
-              pass
-          print(t[-3000:])
-          PY
+          { echo "agy $(agy --version 2>&1 | head -1), model ${MODEL:-plan default}; sandbox; one task per start, no new task after 75 min"; echo '```'; echo "quota before:"; agy usage 2>&1 | head -4; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          n=0
+          while [ $(( ( $(date +%s) - $(cat "$API_LANE_START_FILE") ) / 60 )) -lt 75 ] && [ $n -lt 12 ]; do
+            n=$((n+1)); rm -f .gem-commit
+            agy -p "$(cat docs/lanes/gem-lane-prompt.md)" $M --sandbox --print-timeout 60m > "$RUNNER_TEMP/gem-out.txt" 2> "$RUNNER_TEMP/gem-err.txt"
+            { echo ""; echo "**Task $n** (agy exit $?)"; tail -c 1500 "$RUNNER_TEMP/gem-out.txt"; echo ""; } | tee -a "$GITHUB_STEP_SUMMARY"
+            tail -c 800 "$RUNNER_TEMP/gem-err.txt"
+            MSG=$(head -1 .gem-commit 2>/dev/null); rm -f .gem-commit
+            # no smoke test on this lane: app files stay as they are
+            git checkout -q -- index.html desktop native 2>/dev/null; git clean -fdq -- desktop native 2>/dev/null
+            if [ -z "$(git status --porcelain)" ]; then echo "task $n changed nothing: the lane stops." | tee -a "$GITHUB_STEP_SUMMARY"; break; fi
+            case "$MSG" in "task GEM:"*) ;; *) MSG="task GEM: run $n (no commit line written)";; esac
+            git add -A && git commit -qm "$MSG" && git pull -q --rebase && git push -q origin HEAD:main
+            if [ $? -ne 0 ]; then echo "task $n: commit or push failed; the lane stops." | tee -a "$GITHUB_STEP_SUMMARY"; git rebase --abort 2>/dev/null; break; fi
+            echo "pushed: $MSG" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ -n "$RUN_TASK" ] && break
+          done
+          { echo '```'; echo "quota after:"; agy usage 2>&1 | head -4; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           exit 0
