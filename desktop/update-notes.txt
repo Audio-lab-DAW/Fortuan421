@@ -46,3 +46,5 @@ v0.826: devices: the hide and show motion is clean: everything slides as one blo
 v0.829: a light engine for the chosen glass buttons in devices: the glow falls off like an LED, nearby controls get a lit edge on the side facing the light and throw a soft shadow, and matte panels show a very fine paper grain in the light (glass surfaces mirror the lamp instead). The Settings sun lights up on hover, shines on the buttons next to it and is drawn smoother (task LSP 2).
 v0.830: Fractal: the graph's dots and lines are always there to drag (numbers show while dragging), and Draw lets you draw any shape from left to right, which is played as drawn (task CPD 2).
 v0.832: Fractal Draw keeps your drawing: drawing over a part changes only that part, Reset clears it; smoother while drawing (task CPD 3).
+v0.833: the arrow on a notification in the bell's list (it opens the setting the notice is about) is easier to see on the dark list (task API).
+v0.834: Fractal Draw: a click sets the line where you click, the line follows the pen at once, and a beat grid sits behind it in Draw mode (task CPD 4).
