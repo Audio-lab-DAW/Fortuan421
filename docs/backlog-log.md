@@ -14076,3 +14076,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 ## 6 December 2026: task UP round 5 area 4 (API)
 - All device panels: taskUP_12 passes (its screenshots get the slow-machine timeout); taskUP_4 still waits on the user's decision about the glass buttons' tinted text (qa-queue). No app change.
 - Summary line: UP round 5 area 4 clean apart from the open tinted-text decision; next area 5.
+
+## 6 December 2026: task UP round 5 area 5 (API)
+- Piano roll, launcher, takes, dark and Light: taskUP_5 and taskUP_13 pass, no app change. taskUP_13's element screenshot timed out waiting for the element to settle on this runner: it now waits up to 240 s with animations off (same for its page screenshots and taskUP_5's).
+- Summary line: UP round 5 area 5 clean; next area 6 (Settings tabs).

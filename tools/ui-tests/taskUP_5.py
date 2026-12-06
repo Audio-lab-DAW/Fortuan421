@@ -46,7 +46,7 @@ with sync_playwright() as p:
         bad = [x for x in con('.ftl8') if x[6] != 'CLIP' or x[1] not in ('', )]
         bad = [x for x in bad if not (x[6] == 'CLIP' and pg.evaluate("([x,y])=>{const e=document.elementFromPoint(x+2,y+2);return !!(e&&e.closest('.sh,.sl'))}", [x[7], x[8]]))]
         ok(not bad, m + ': launcher text AA', bad[:4])
-        pg.screenshot(path=os.path.join(OUT, 'up5_%s_launcher.png' % m)); R("ftF8Close()")
+        pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up5_%s_launcher.png' % m)); R("ftF8Close()")
         o = R("(()=>{const t=S.tracks.find(t=>t.clips.some(c=>c.buf&&BUFS.has(c.buf)&&BUFS.get(c.buf).buf));if(!t)return 0;return ftF22Open(t,t.clips.find(c=>c.buf&&BUFS.has(c.buf)))?1:0})()")
         if o:
             pg.wait_for_timeout(1500); bad = con('.ft22'); ok(not bad, m + ': spectral editor text AA, not cut off', bad[:4]); R("ftF22Close()")

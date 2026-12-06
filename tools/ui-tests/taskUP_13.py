@@ -41,13 +41,13 @@ with sync_playwright() as p:
         R("(()=>{closePR();const t=S.tracks.find(t=>t.clips.some(c=>c.notes&&c.notes.length>3));openPR(t,t.clips.find(c=>c.notes&&c.notes.length>3));return 1})()"); pg.wait_for_timeout(800)
         g = R("(()=>{const s=document.getElementById('prLane'),c=prc.getBoundingClientRect(),r=s.getBoundingClientRect(),bar=document.querySelector('#pr .prbar');return[!!s.closest('.prbar'),Math.round(r.bottom),Math.round(c.top),r.width>40&&r.height>12,getComputedStyle(s).display!=='none',s.value]})()")
         ok(g[0] and g[1] <= g[2] and g[3] and g[4] and g[5] == 'vel', m + ': the lane picker sits in the tool bar, above the grid and the velocity lane', g)
-        pg.screenshot(path=os.path.join(OUT, 'up13_%s_pr.png' % m)); R("closePR()"); pg.wait_for_timeout(500)
+        pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up13_%s_pr.png' % m)); R("closePR()"); pg.wait_for_timeout(500)
         hs = pg.query_selector_all('#hdrin .lhd')
         ok(len(hs) >= 4, m + ': the take lane headers are shown', len(hs))
         worst = 99
         for h in hs[:3]:
             fg = pg.evaluate("e=>{const c=getComputedStyle(e.querySelector('b')||e).color.match(/\\d+/g).map(Number);return c}", h)
-            im = Image.open(io.BytesIO(h.screenshot())).convert('RGB'); px = list(im.getdata())
+            im = Image.open(io.BytesIO(h.screenshot(timeout=240000, animations='disabled'))).convert('RGB'); px = list(im.getdata())
             bg = tuple(statistics.median(c[i] for c in px) for i in range(3))
             worst = min(worst, cr(fg, bg))
         ok(worst >= 4.5, m + ': take lane header text AA on the pixels behind it', round(worst, 2))
