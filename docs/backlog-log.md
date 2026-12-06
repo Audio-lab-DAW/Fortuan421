@@ -13899,3 +13899,6 @@ Summary line: QA favicon line noted for lane IC/RI, no app change.
 - Turn 421Thalamus off while playing: the web engine plays exactly as before.
 - Record an audio track and use count-in: both still work.
 - Summary: task PW complete: the web engine rests (0 processors, suspended) whenever 421Thalamus plays or stands still; only recording, count-in and audio inputs wake it.
+
+## v0.816 live fix (6 Dec 2026)
+Map wave: a note event while stopped (voiceOn, ibNoteOn wrapped by lfMvLiveNow) switches to the live view at once instead of waiting for detected sound.

@@ -8315,7 +8315,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.815',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.816',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55526,6 +55526,10 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
 /* live fix (6 Dec, the user): back to the song view of the Map wave on a click in the arrangement, its track headers or the Map, or on play */
 document.addEventListener('pointerdown',e=>{if(!LFMV.live)return;const t=e.target;if(t===arr||t===map||(t.closest&&t.closest('#hdrin,#ptabs')))
   {LFMV.live=false;LFMV.force=2;LFMV.t=0}},true);
+/* live fix (6 Dec, the user): a key or pad press on a device, the keyboard or MIDI while stopped switches the Map wave to the live view at once (on the note, not on detected sound) */
+function lfMvLiveNow(){if(play.on||LFMV.live)return;LFMV.live=true;LFMV.wo=0;LFMV.force=2;LFMV.t=0;if(LFMV.ov)LFMV.ov.act=performance.now()}
+{const _o=voiceOn;voiceOn=function(){const r=_o.apply(this,arguments);if(r)try{lfMvLiveNow()}catch(e){}return r}}
+{const _o=ibNoteOn;ibNoteOn=function(){const r=_o.apply(this,arguments);try{lfMvLiveNow()}catch(e){}return r}}
 /* live fix (6 Dec, the user): the Track controls window opens at full size (moved up if needed, never squeezed into a scrolling box),
    stays over the devices, the transport bar and the Map, and goes under Settings while Settings is open. */
 function lfHczFit(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1;
