@@ -12483,3 +12483,10 @@ Summary: task AS: shown name is now Proxima Centauri.
 1. Put a Pro EQ on a track, open its display (devices panel and popped out), play: the grid, frequency and gain labels look as before (Dark and Light), the spectrum moves.
 2. Resize the devices panel or change zoom: the grid follows at once, labels stay sharp.
 - Summary line: task PM 2b v0.752: the Pro EQ's display draws its grid and labels once; a draw 1.30 -> 0.92 ms (4k), same pixels.
+## 6 December 2026: task NB build 10
+- Tag check: native-app-91 is still the newest (PW 3), checked 01:08 UTC. PW 3b's request (v0.749, 00:08 UTC) had no tag yet but was under 60 minutes old; this request carries it too.
+- BH2 E1's 'NB needs': native/engine/mix/scene_load.h keyNames now gives Black Hole ('bhole') its key: lane K's row f.p.sc.src, or f.p.src like the Ducker, whichever the panel writes; so Trigger = Sidechain gets the key. Left for later (BH2 E3): the 56-number display report and Hawking's second output.
+- Checks: ci_local PASS 35/35 checks + the packaged app 3/3 runs on 2 cores; fx_check 367/367.
+- Build requested for PW 3b (alengine 0.71), BH2 E1 (0.72, Black Hole), NP 22 (0.73, 'where') and the key line.
+- Test on your Mac (after native-app-92): RL1 first (a VST3 instrument added into an open song plays); then the PW 3b, NP 22 and BH2 E1 lists above; Black Hole on a pad with Trigger = Sidechain and a kick as the key: the pad collapses on each kick.
+- Summary line: task NB build 10: Black Hole's sidechain key reaches 421Thalamus; ci_local 35/35 + app 3/3, fx_check 367/367; build requested (alengine 0.73).
