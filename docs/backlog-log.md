@@ -12609,3 +12609,7 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 2. Resize the mixer window and change the strip width in its settings: the pan fields follow their knobs at once.
 3. Stop: the pans fade and the mixer comes to rest as before.
 - Summary line: task PM 3c v0.758: the pans' stereoscope keeps its channel list and stops measuring the page each draw; 2.5 -> 0.6 ms a pass at 4k.
+
+## 6 December 2026: task GEM (back on GitHub's runner with the API key)
+- The Mac mini route with Antigravity CLI and the Google AI Pro plan did not work unattended: the runner's background service does not see the agy sign-in ("authentication required"), and agy's 'auto' mode is not available for the account. The lane is back on GitHub's runner with the key GEMENI_API (free tier, waits on the per-minute limit; billing on the key's project removes the waiting). The Mac runner is free again.
+- Summary line: task GEM: Gemini lane back on GitHub's runner with the API key; the Mac mini route is dropped.
