@@ -13866,3 +13866,6 @@ Summary line: the new device panels are clean except the active-button text colo
 ## v0.812 live fix (6 December 2026)
 - Map wave: jumps glide (about 200 ms), redrawn every frame while playing; playhead position drop-down (End default at 93%, Middle, Beginning, Off).
 - Menus (#ctxm) everywhere: no empty check boxes, a check mark and a lit row with an accent bar for the picked item, width fits the items.
+
+## v0.813 live fix (6 December 2026)
+- Map wave: any sound while stopped (not the 1.5 s tail after stopping) switches to the live rolling view; it stays until a click in the arrangement, headers, tabs or Map, or Play. The song wave history is kept.
