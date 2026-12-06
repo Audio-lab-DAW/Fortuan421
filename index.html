@@ -55290,6 +55290,13 @@ document.addEventListener('pointerup',lfScxOff);document.addEventListener('point
  '#lfScxL{position:fixed;z-index:99989;pointer-events:none;display:none}#lfScxL.on{display:block}#lfScxL.h{height:0;border-top:1px solid color-mix(in srgb,var(--tm-ink,#ececf1) 35%,transparent)}#lfScxL.v{width:0;border-left:1px solid color-mix(in srgb,var(--tm-ink,#ececf1) 35%,transparent)}'+
  '#scxTick.on.h:not(#_a){border-left:2px solid color-mix(in srgb,var(--tm-ink,#ececf1) 28%,transparent);margin-left:-1px}#scxTick.on.v:not(#_a){border-top:2px solid color-mix(in srgb,var(--tm-ink,#ececf1) 28%,transparent);margin-top:-1px}';
  document.head.appendChild(st)})();
+/* live fix (6 Dec, the user: the Clap's width shows on the mixer's pan but hardly on the track): the stereo field fan behind the header
+   pan dial is shown again (task UF3 had hidden it under its dot scope), as clear as the mixer's; it also runs while 421Thalamus plays */
+{const st=document.createElement('style');st.textContent='html body #hdrin#hdrin#hdrin#hdrin#hdrin:not(.ufsm) .lfpw .hpd .w9pf{display:block!important}';document.head.appendChild(st)}
+setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof nbMLive==='function'&&nbMLive()))||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H||H.classList.contains('small'))return;const hr=H.getBoundingClientRect();
+ for(const p of H.querySelectorAll('.lfpw')){const r=p.getBoundingClientRect();if(r.bottom<hr.top||r.top>hr.bottom||!r.width)continue;if(p.firstElementChild&&p.firstElementChild.classList.contains('ufsc'))p.append(p.firstElementChild);/* the dot scope's canvas after the dial, so the fan finds the dial */const N=NODES.get(p.dataset.id),el=p.firstElementChild;if(!el)continue;let F=p._w9f||(p._w9f=new Float32Array(40)),live=false;
+  if(N&&N.aL&&N.aR)live=s1Field(N.aL,N.aR,F);if(!live){for(let k=0;k<40;k++)F[k]*=.7;if(p._w9q>8)continue;p._w9q=(p._w9q|0)+1}else p._w9q=0;
+  w9PanDraw(p,F,'#d3e0ff',p._w9q>7?0:Math.pow(.62,p._w9q|0));s1Mark(p,el,live&&N?s1Bal(N.aL,N.aR):null)}}catch(e){}},80);
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -55322,10 +55329,6 @@ let DS17C=null;
 function dsH17Lane(g,y,w,h,dpx,hp){if(!DS17C){const v=(getComputedStyle(document.documentElement).getPropertyValue('--lfsel3')||'245,200,76').trim();DS17C={a:'rgba('+v+',.6)',b:'rgba('+v+',.12)'}}
  const t=Math.round(y*dpx)/dpx,b=Math.round((y+h)*dpx)/dpx-hp;g.fillStyle=DS17C.a;g.fillRect(0,t,w,hp);g.fillRect(0,b,w,hp);g.fillStyle='rgba(255,122,89,.22)';g.fillRect(0,t-hp,w,hp);g.fillStyle='rgba(90,169,255,.22)';g.fillRect(0,b+hp,w,hp)}
 /* live fix: the stereo field and balance marker on the track headers' pan dials (visible tracks, about 12 times a second while audio runs) */
-setInterval(()=>{try{if(document.hidden||!ctx||ctx.state!=='running'||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H||H.classList.contains('small'))return;const hr=H.getBoundingClientRect();
- for(const p of H.querySelectorAll('.lfpw')){const r=p.getBoundingClientRect();if(r.bottom<hr.top||r.top>hr.bottom||!r.width)continue;const N=NODES.get(p.dataset.id),el=p.firstElementChild;if(!el)continue;let F=p._w9f||(p._w9f=new Float32Array(40)),live=false;
-  if(N&&N.aL&&N.aR)live=s1Field(N.aL,N.aR,F);if(!live){for(let k=0;k<40;k++)F[k]*=.7;if(p._w9q>8)continue;p._w9q=(p._w9q|0)+1}else p._w9q=0;
-  w9PanDraw(p,F,'#d3e0ff',p._w9q>7?0:Math.pow(.62,p._w9q|0));s1Mark(p,el,live&&N?s1Bal(N.aL,N.aR):null)}}catch(e){}},80);
 /* live fix: no tooltip while a value is being changed: pressing (or scrolling on) anything hides it, none starts while the button is held, and it stays away until the pointer leaves that control */
 {const off=e=>{try{const el=ovT3Tgt(e.target);tipHide();if(el)OV_T3.dis=el}catch(x){}};
  addEventListener('pointerdown',e=>{if(!lfTipKeep(e.target))off(e);try{OV_T3.lfDown=true}catch(x){}},true);const up=()=>{try{OV_T3.lfDown=false}catch(x){}};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true);addEventListener('blur',up);
