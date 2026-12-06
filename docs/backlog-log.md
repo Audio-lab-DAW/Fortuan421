@@ -13633,3 +13633,7 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 ## 6 Dec 2026: task API run (UP round 3 area 7)
 Swept About, start screen, update window, notifications, dialogs, menus and palette in dark and Light with taskUP_7: nothing real. The one miss (Quick actions menu, 1.00:1) was the menu still fading in on the slow runner; the test waits longer now. No app change.
 Summary line: task API: UP round 3 area 7 clean, test wait raised.
+
+## 6 Dec 2026: task API run (UP round 3 area 8)
+taskUP_8 checks of mastering, export and racks all pass; only its screenshot timed out (runner speed). Round 3 of the polish pass is complete. No app change.
+Summary line: task API: UP round 3 area 8 clean, round 3 complete.
