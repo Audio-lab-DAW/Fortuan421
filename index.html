@@ -55406,6 +55406,40 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
 (function lfScaleTicks(){const st=document.createElement('style');
  st.textContent='.tvt .scS:not(#_a):not(#_b),.fd .scS:not(#_a):not(#_b){display:block;position:absolute;inset:0;height:auto;padding:0;gap:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none}';
  document.head.appendChild(st)})();
+/* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
+   Width (device strip): no red ends and no purple fill; behind the bracket the sound is drawn as a dot stereoscope (each sample pair a dot:
+   left to right by its angle between left and right, so 25 % / 75 % are left-only / right-only and the ends are out of phase; up and down by
+   its level, with a short afterglow). The bracket and the guide lines are thin and faint.
+   Pan (device strip): a thinner, softer white line; the triangle that shows where the sound sits is 1 px larger, sits on top and glides.
+   Track pan dial (headers): about 30 % larger, ticks outside the arc (centre, the quarters and the ends), a thinner, see-through needle. */
+function lfWsDots(cv,L,R,col,n){const r=cv.getBoundingClientRect();if(r.width<4)return;const d=Math.min(2,devicePixelRatio||1),W=Math.round(r.width*d),H=Math.round(r.height*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const g=cv.getContext('2d');
+  g.globalCompositeOperation='destination-out';g.fillStyle='rgba(0,0,0,.42)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
+  let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]+R[i]);if(a>pk)pk=a}cv._lfpk=Math.max(pk*.7071,(cv._lfpk||0)*.9);const gain=Math.min(6,.9/Math.max(.03,cv._lfpk));
+  const ds=Math.max(1,d*1.1);g.fillStyle=col;
+  for(let i=0;i<n;i++){const l=L[i],rr=R[i];let m=(l+rr)*.7071,s=(rr-l)*.7071;const m0=m;if(m<0){m=-m;s=-s}if(m+Math.abs(s)<1e-5)continue;
+    const a=Math.atan2(s,m)/(Math.PI/2),x=W/2+a*(W/2-ds),y=H/2-Math.max(-1,Math.min(1,m0*gain))*(H/2-ds);g.globalAlpha=Math.abs(a)>.5?.35:.7;g.fillRect(x-ds/2,y-ds/2,ds,ds)}
+  g.globalAlpha=1}
+try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.wsDots=(cv,L,R,col)=>lfWsDots(cv,L,R,col,L.length)}catch(e){}
+function lfWsClear(cv){cv._lfpk=0;const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height)}
+{const _o=s1FieldDraw;s1FieldDraw=function(cv,H,col){try{let any=false;for(let k=0;k<H.length;k++)if(H[k]>1e-4){any=true;break}
+  if(!any){lfWsClear(cv);return}lfWsDots(cv,S1BL,S1BR,col,512);return}catch(e){return _o.apply(this,arguments)}}}
+const LF_HPTK=(()=>{let h='';for(const a of[-90,-45,0,45,90]){const t=(a-90)*Math.PI/180,r1=a===0?20.2:20.6,r2=a===0?23.4:22.6;
+  h+=`<line class="lfTk${a===0?' c':''}" x1="${(24+r1*Math.cos(t)).toFixed(2)}" y1="${(24+r1*Math.sin(t)).toFixed(2)}" x2="${(24+r2*Math.cos(t)).toFixed(2)}" y2="${(24+r2*Math.sin(t)).toFixed(2)}"/>`}return h})();
+function lfHpTicks(el){const sv=el&&el.querySelector&&el.querySelector('svg');if(!sv||sv.querySelector('.lfTk'))return;const b=sv.querySelector('.hpb');if(b)b.insertAdjacentHTML('beforebegin',LF_HPTK)}
+{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{if(el&&el.classList&&el.classList.contains('hpd'))lfHpTicks(el)}catch(e){}return r}}
+setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e)}catch(e){}},0);
+(function lfPanWidthCss(){const st=document.createElement('style');st.textContent=
+ '.wsl2 .wst:not(#_a):not(#_b){background:#0b0c10}'+
+ '.wsl2 .wst:not(#_a):not(#_b)::before,.wsl2 .wst:not(#_a):not(#_b)::after{background:rgba(255,255,255,.07)}'+
+ '.wsl2 .wst:not(#_a):not(#_b) b{background:rgba(255,255,255,.12)}'+
+ '.wsl2 .wst:not(#_a):not(#_b) i{background:none;border-left:1px solid rgba(255,255,255,.42);border-right:1px solid rgba(255,255,255,.42);box-shadow:none;z-index:1}'+
+ '.hb.pan:not(#_a):not(#_b) .hk{width:1.5px;margin-left:-.75px;background:rgba(255,255,255,.55);box-shadow:none}'+
+ '.hb.pan:not(#_a):not(#_b) .pbm{width:9px;height:5px;margin-left:-4.5px;bottom:0;z-index:6;transition:left .28s cubic-bezier(.25,.7,.35,1),background-color .3s}'+
+ 'html body #hdrin#hdrin .lfpw .hpd svg{zoom:1.3}'+
+ '.hpd svg .lfTk{stroke:var(--tm-mut,#9f9fab);stroke-width:1;stroke-linecap:round;opacity:.65}.hpd svg .lfTk.c{stroke:var(--tm-ink,#ececf1);opacity:.8}'+
+ '.hpd:not(#_a) svg .hpn{stroke-width:1;opacity:.55}'+
+ '@media (prefers-reduced-motion:reduce){.hb.pan .pbm{transition:none!important}}';document.head.appendChild(st)})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it
