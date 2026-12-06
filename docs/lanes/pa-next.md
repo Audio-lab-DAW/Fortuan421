@@ -12,6 +12,8 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Tried 5 Dec 18:40 UTC, measured, REVERTED (do not retry): (a) arr.style.transform (SUBPX) written at the end of frame0: drawArr's forced
   restyle (first font set) just moves to the next canvas font set (meters +43 %); needs PX's write phase. (b) ruler copied from a strip
   3 views wide while following (fonts must resolve on a connected canvas: a detached one draws another '1'): no gain, the ruler is ~0.2 ms. Tools: pa/pa_prof.py, pa/pa_time.py.
+- Tried 6 Dec 03:40 UTC, REVERTED: paSet trusting kept values via a MutationObserver: arr 2.07 -> 2.12 ms (4k, 3 rounds, noise). pa_bench.js (stopped,
+  4k, software): a full lane-A draw 8.5 ms, of it dsA1Lines 3.1 and dsA1Ruler 1.4 (raster of tall alpha hairlines, not script): PA 1b needs Mac numbers.
 ## Where things are (index.html)
 - lane A drawArr ~line 6461 (full draw; fit(arr), paDockH()), drawClipC (clip picture cache CLC), drawClip (sticky names lx=max(G.x,X0)+5).
 - PHL playhead layer (#arrPhW, search 'the playhead as its own layer'): playhead is already a transform.
@@ -30,9 +32,8 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
   KEY FINDING: drawArr under a clip region costs the same script (0.8 ms median, pa_time.py): tiles only save raster. To cut script, lane A's
   drawing must skip what lies outside R (cull clips, grid, lanes by rect) and the box must not be cleared every frame (track outer painters).
   Tools: pa_run.py (load+play+JS, SLEEP:/SHOT:), pa_cpu.py (CPU per frame of renderer and gpu processes, A/B).
-- Design B (strip under arr, arr transparent where kept) is what pa4.py builds; next: cull drawArr to R so script drops too, then retry.
-- Not pure translation (uvPrep's R already covers them): sticky names, group bars, hints, master lane, live automation, REC. Fallback: full draw.
-- Then: ruler and overview the same way. Left-overs: 5 canvas font sets a frame (first one forces a restyle), songEnd(), grpOf/drawGroupLanes.
+- Design B (pa4.py: strip under arr, arr transparent where kept; not pure translation: sticky names, group bars, hints, master lane, live automation, REC -> full draw); next: cull drawArr to R so script drops too, then retry.
+- Then ruler/overview the same way. Left-overs: first canvas font set forces a restyle, songEnd(), grpOf/drawGroupLanes, gleSig per full draw.
 ## Rules
 - Edit scripts in tools/perf/pa/ (asserted anchors); a test tools/ui-tests/taskPA_<n>.py with '# for: task PA <n>'.
 - VERSION = highest on main + 0.001; update-notes one line; sync-app.js; lint; smoke none,keyboard (run in background, ~3 min).
