@@ -13921,3 +13921,10 @@ Splash: SP1.hold 2500 ms; sp1Ready wrapped to blank the 'Click to continue' line
 
 ## v0.822 live fix (6 Dec 2026)
 Loudness map colours (lfLoudCol): whole bar green for most levels, blue below about 30 %, orange within 3 dB of 0 dBFS peak, red on clipping. drawMasterLane wrapped (loud view redrawn on top), overview lane uses the same colours.
+## 6 December 2026: task PX 2l (no app change): the header pans' stereo fan, reads before writes, measured, NOT applied (wind-down run 2 of 3)
+- Found (style_trace --why, cloud 4k, Fractals playing, mixer + devices open): the biggest forced row of the frame is the live fix that draws the stereo fan behind each header pan dial every 80 ms: it read each pan's box right after drawing the previous one, 24.6 forced layouts and 20.6 ms a second.
+- Tried: all boxes read first, then every pan drawn exactly as before (tools/perf/px/px2l_edit.py, pxW9One). Before/after: forced layout from that loop 20.6 -> 0 ms a second, style + layout 125.5 -> 106.5 ms a second, BUT page work a second 725 -> 698 and, reversed (new first), 727 -> 700 ms: noise. The same layout just runs in the frame instead. Reverted (not applied), recorded so no lane retries it.
+- Next (run 3 of 3, the last): harness re-measure, final 'Latest numbers' row and 'what is left for later' in docs/perf/plan.md, 'task PX complete'.
+### Test on your Mac: task PX 2l
+- Nothing changed in the app this run.
+- Summary line: task PX 2l: the header pans' fan loop no longer forcing layouts was measured but gains nothing overall (the layout moves into the frame), so it stays unapplied.
