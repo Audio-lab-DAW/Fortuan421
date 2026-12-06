@@ -6060,7 +6060,7 @@ function clampV(){
 }
 /* unified view animator: every wheel / pinch / modifier-scroll input adds to a 'remaining' amount that is eased out
    with a frame-rate independent exponential (tau ~40ms), so zoom and scroll glide and react immediately. */
-const MSY0=78,mshOf=()=>clamp(Math.round(V.th*.5*(UI.mS||1)),16,260);const SZ=new Map();let SZraf=0,SZt=0;
+const MSY0=78,mshOf=()=>clamp(Math.round(V.th*.5*(UI.mS||1)),64/* live fix (6 Dec, the user): never shorter than all the master buttons need */,260);const SZ=new Map();let SZraf=0,SZt=0;
 function smoothAdd(key,amt,apply,add){let z=SZ.get(key);if(!z){z={rem:0};SZ.set(key,z)}z.rem+=amt;z.apply=apply;z.add=add;SZraf=1}
 const smoothZoom=(key,amt,apply)=>smoothAdd(key,amt,apply,0);
 const smoothPan=(key,amt,apply)=>smoothAdd(key,amt,apply,1);
