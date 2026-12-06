@@ -13249,3 +13249,8 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - Test on your Mac (after the next native build with alengine 0.91): 1) a drum loop, Space 60 %, Curve 50 %: a big hall after each swallowed hit. 2) Place Before with Trigger Grid: a huge gated room. 3) Curve -60 %: each hit gets a reverse swell. 4) Loop 100 %, then stop the loop: the space hangs at a steady level; Hold freezes it exactly. 5) Place Hawking with Radiation up: the stab stays dry, the ghost floats in the room.
 - BH4 needs: nothing new (every Space id was in the contract). NB needs: nothing (no new message; build requested in this push).
 - Summary line: task BH2 E4: Black Hole's Space (16-line reverb with Curve forward and inverse, Loop to infinite, Hold, Mute, Place Before, After, Hawking) in 421Thalamus (alengine 0.91); fx_bhole +12, fx_check 415/415, ci_local 42/42 + app 3/3; build requested.
+## 6 December 2026, 10:00 UTC: task NB build 13
+- native-app-100 is out (build 12: Quasar T2, alengine 0.87).
+- AS3 R1's 'NB needs': ci_local.sh builds acen_check and runs as3_acen_check (Proxima Centauri's own checks + inst_check acen; one timing retry like nb_quasar_check).
+- ci_local: PASS 43/43 checks + the packaged app 3/3 runs on 2 cores (main at v0.781, alengine 0.90). No request of mine: BH2 E4 requested the build at 10:15 UTC (alengine 0.91), which carries AS3 R1, NP 25 and BH2 E3c.
+- Summary line: task NB build 13: native-app-100 out; Proxima Centauri's checks in ci_local (43/43 + app 3/3); BH2 E4's build request carries AS3 R1, NP 25 and BH2 E3c.
