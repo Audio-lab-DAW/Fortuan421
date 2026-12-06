@@ -13434,3 +13434,6 @@ Summary line: no code changed, QA list annotated.
 - Still failing (queue): taskPW_2 (audio-thread time not lower, PW area), taskPA_1 (scroll tiles keep 0 copies while following), taskIC4/IC6 electron (website favicons square while task RI made icon.ico round). Known queue: AO, OV1, OV6a.
 - Duplicate top-level names: only bpmAt and hsh (known). Lint clean, smoke none clean.
 - For the scheduling chat: QA 29 v0.792: last 60 recent UI tests swept: 39 pass + 6 fixed (wrappers keep __ltp for checks: PW paTick, NP xtuDraw/xsiDraw; DV widths follow UP v0.696; IN_G follows PM 2a) + 8 load-only; PW_2, PA_1 and the IC favicons (RI) queued.
+
+## 6 December 2026, 12:45 UTC: task NB tag check
+- Summary line: task NB tag check: native-app-102 is out (build 14: QS2 T4, alengine 0.94); AS3 R2 requested build 15 (alengine 0.95) at 12:22 UTC, under 60 minutes old: nothing to retry; BH2 E5a's 'NB: please request a build' (alengine 0.96) goes into my next run's request after 13:22 UTC unless a newer request carries it.
