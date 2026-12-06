@@ -13905,3 +13905,16 @@ Map wave: a note event while stopped (voiceOn, ibNoteOn wrapped by lfMvLiveNow) 
 
 ## v0.817 live fix (6 Dec 2026)
 Overview: master loudness map lane at the bottom (lfOvwLoud wraps ovwPaint; ovwGeo wrapped so the rows make room, LFOVL 34 px).
+
+## 6 December 2026, 21:15: task API: Opus, big tasks, no idle runs (the user, 21:10)
+- The user: the credit goes down "really, really slow ... don't be scared to give it more usage ... give it big tasks". The 19:58 run did 5 sessions for $0.23: Sonnet judged the standing lines empty and said "nothing to do".
+- Now: the API lane runs Opus; "nothing to do" is not allowed while standing lines exist; four BIG jobs at the top: fix the 10 Black Hole review findings (BH2 skips them), review and fix Quasar's engine, the same for Proxima Centauri (findings for AS3 where AS3 is busy), docs/perf/later.md and its first item. The Quasar and Proxima reviews and the later list moved here from the Antigravity Claude lane (its quota is small).
+- Summary line: API lane on Opus with four big engine jobs; it should now spend several dollars an hour.
+
+## v0.819 live fix (6 Dec 2026)
+Splash: SP1.hold 2500 ms; sp1Ready wrapped to blank the 'Click to continue' line; click or key still skips.
+
+## 6 December 2026, 21:25: task GEM: more runs and standing work (the user, 21:12)
+- The Gemini week was barely used (88 % left): its to-do list was empty and it ran 3 times a day with 2 tasks. Now every 3 hours with 3 tasks, and three standing lines (the user manual per device, missing tests, the QA list).
+- Also: the Mac mini runner stopped (an "Unhandled exception" while writing its log, then "Exiting runner"), so the Gemini lane, the Antigravity Claude lane and the native builds wait (a build has been queued since 20:04) until the user starts ./run.sh again.
+- Summary line: Gemini lane every 3 hours with standing work; the Mac runner needs a restart.

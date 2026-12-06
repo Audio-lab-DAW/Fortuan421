@@ -1,4 +1,4 @@
-name: API lane (Sonnet)
+name: API lane (Opus)
 
 # Task API (the user, 6 Dec 2026, 00:58 Brussels): an extra lane paid from the user's API credit, not the weekly usage.
 # Claude Code with Sonnet on a GitHub runner, twice a day as LONG runs (the user, 01:14: 'as efficient as possible'): one warm-up, several tasks, a push after each. The lane starts no new task after 75 minutes (a soft stop, so a task in hand always finishes); the dollar cap is only a safety net against a stuck run.
@@ -78,7 +78,7 @@ jobs:
           git config user.name Audio-lab-DAW
           git config user.email 360039460+Audio-lab-DAW@users.noreply.github.com
 
-      - name: Run the lane (Sonnet, capped)
+      - name: Run the lane (Opus, capped)
         if: steps.chk.outputs.go == 'yes'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.CLAUDE_API_KEY }}
@@ -88,14 +88,14 @@ jobs:
         run: |
           set +e
           date +%s > "$RUNNER_TEMP/api-start"; export API_LANE_START_FILE="$RUNNER_TEMP/api-start"
-          echo "Safety cap for this run: \$$BUDGET (Sonnet); no new task after 75 min" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Safety cap for this run: \$$BUDGET (Opus); no new task after 75 min" | tee -a "$GITHUB_STEP_SUMMARY"
           # keep starting fresh sessions until 75 minutes or the cap; stop on "nothing to do" or two quick failures
           spent=0; quick=0; n=0
           while [ $(( ( $(date +%s) - $(cat "$API_LANE_START_FILE") ) / 60 )) -lt 75 ]; do
             n=$((n+1)); left=$(python3 -c "print(round(max(0.5, $BUDGET - $spent), 2))")
             t1=$(date +%s)
             claude -p "$(cat docs/lanes/api-lane-prompt.md)" \
-              --model sonnet \
+              --model opus \
               --max-budget-usd "$left" \
               --permission-mode bypassPermissions \
               --output-format json > "$RUNNER_TEMP/api-lane.json" 2> "$RUNNER_TEMP/api-lane.err"

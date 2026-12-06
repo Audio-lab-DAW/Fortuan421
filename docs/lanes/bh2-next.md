@@ -38,3 +38,4 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
 - Bench: a scratch .cpp including json_value.h then dev_blackhole.h (parseJson for p; callgrind works), -Inative/engine/core -Inative/third_party/llvm-libc{,/include}
   build/libal_fdlibm.a, times process() on noise (CPU), compares block sizes 1/37/128/4096 (identical) and rates.
 - Build request: one line in native/app-build-request.txt (none if the last is under 60 min old).
+- NOTE from the scheduling chat (6 Dec 21:15): the API lane fixes the 10 findings of the AGC Black Hole review; skip them.

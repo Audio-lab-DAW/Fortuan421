@@ -8434,7 +8434,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.819',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.820',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55662,6 +55662,9 @@ function lfOvwLoud(g,w,h,e){if(!(e>0))return;const right=!!UI.tracksRight,cw=HDR
     for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.st[i]===2)meas=true}const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;g.globalAlpha=e*(meas?1:.42);g.fillStyle=heatCol(f);g.fillRect(x,base-f*amp,colW,f*amp)}}
   g.restore();g.textBaseline='alphabetic'}
 {const _p=ovwPaint;ovwPaint=function(g,w,h,e){const r=_p.apply(this,arguments);try{lfOvwLoud(g,w,h,e)}catch(err){}return r}}
+/* live fix (6 Dec, the user): the start splash stays 2.5 s after loading, with no 'Click to continue' line (a click or key still skips it) */
+try{if(typeof SP1==='object'&&SP1)SP1.hold=2500}catch(e){}
+{const _o=sp1Ready;sp1Ready=function(el){const r=_o.apply(this,arguments);try{const p=el&&el.querySelector(':scope>p');if(p&&p.textContent==='Click to continue')p.textContent=''}catch(e){}return r}}
 /* live fix (6 Dec, the user): the Track controls window opens at full size (moved up if needed, never squeezed into a scrolling box),
    stays over the devices, the transport bar and the Map, and goes under Settings while Settings is open. */
 function lfHczFit(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1;
