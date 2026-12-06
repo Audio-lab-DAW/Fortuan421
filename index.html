@@ -8491,7 +8491,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.847',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.848',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55881,6 +55881,12 @@ function lfLoudCol(f,pd){/* green for most levels; blue only in quiet parts (bel
     g.restore();if(MH>=30){g.fillStyle='rgba(255,255,255,.22)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('MASTER · loudness map'+(MAP.busy?' · analysing…':''),Math.max(X0,0)+10,y+11);mpqState(g,w,h)}}catch(e){}return r}}
 /* live fix (6 Dec, the user): the Mixer's compact and full layouts follow the window edge as it is dragged: no ghost picture and no snapping to a held size */
 {const st=document.createElement('style');st.textContent='#mixWin .ovGh,#mixWin .lfThr{display:none!important}';document.head.appendChild(st)}
+/* live fix (7 Dec, the user): the Fader and meter design drop-down closed by itself while the song played: Settings' page moves a little as its live read-outs change,
+   and that scroll closed it. Now only a scroll you make (wheel, trackpad, touch, keys) closes it. */
+/* live fix (7 Dec, the user): the Level meters shortcut in Mixer settings drawn as a row with a small meter picture and 'Settings ›' */
+{const st=document.createElement('style');st.textContent="#mxsPop [data-mxsmtr]:not(#_a){position:relative;display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:46px;padding:7px 96px 7px 50px;text-align:left;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#eef1f6;font-weight:600}#mxsPop [data-mxsmtr]:not(#_a):hover{background:rgba(255,255,255,.08);border-color:rgba(76,201,240,.6)}#mxsPop [data-mxsmtr]:not(#_a)::before{content:'';position:absolute;left:12px;top:50%;width:26px;height:28px;transform:translateY(-50%);background:url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 30'><rect x='1' y='16' width='4' height='13' rx='1' fill='%233ecf8e'/><rect x='7' y='9' width='4' height='20' rx='1' fill='%233ecf8e'/><rect x='13' y='4' width='4' height='25' rx='1' fill='%23ffd24a'/><rect x='19' y='12' width='4' height='17' rx='1' fill='%233ecf8e'/><rect x='13' y='1' width='4' height='2' rx='1' fill='%23ff4d6a'/><rect x='25' y='20' width='2' height='9' rx='1' fill='%23ffffff' opacity='.35'/></svg>\") center/contain no-repeat}#mxsPop [data-mxsmtr]:not(#_a)::after{content:'Settings \\203A';position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:500;font-size:var(--fs1);color:#8f95a3}";document.head.appendChild(st)}
+const LFFDS={t:0};for(const k of['wheel','touchmove','keydown'])addEventListener(k,()=>{LFFDS.t=performance.now()},true);
+{const _o=fdPopClose;fdPopClose=function(){const ev=window.event;if(ev&&ev.type==='scroll'&&performance.now()-LFFDS.t>400)return;return _o.apply(this,arguments)}}
 {const _o=ovH27Fit;ovH27Fit=function(w,rw,rh,k){_o.apply(this,arguments);OVH27.hold=false;return lfMxClampRz(w,rw,rh,k)}}
 /* live fix (6 Dec, the user): the Mixer stays inside the screen when moved or resized, and cannot be made wider than all its channels */
 const LFMXR={};document.addEventListener('pointerdown',e=>{const h=e.target.closest&&e.target.closest('#mixWin .rzh');if(!h)return;const w=h.parentElement;LFMXR.l=w.offsetLeft;LFMXR.r=w.offsetLeft+w.offsetWidth;LFMXR.t=w.offsetTop;LFMXR.b=w.offsetTop+w.offsetHeight},true);

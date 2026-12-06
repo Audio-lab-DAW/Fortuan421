@@ -14151,3 +14151,6 @@ Mixer open: lfMxMayFlip no longer allows 1.2 s of free switching; a mode set in 
 - taskQS3_4b: the preview key's note on and off reached the stand-in engine later than the test's 120 ms wait on this runner; it now waits 700 ms and lets the scroll land first: 13/13.
 - taskAS4_2: the devices panel accepts a scroll only within 450 ms of a wheel (live fix lfFxScroll), and a frame here can take longer, so the test repeats the wheel while the scroll lands, centres the lights before dragging them, and holds the pointer a moment: 20/20. No app change.
 - Summary line: all 19 new-device panel tests pass on this runner.
+
+## v0.848 live fix (7 Dec 2026)
+fdPopClose wrapped: a scroll of #setBody closes the design drop-down only after a wheel, touch or key in the last 400 ms (live read-outs moved the page and closed it during playback). Mixer settings' Level meters shortcut ([data-mxsmtr]) restyled as a row with a meter icon and 'Settings ›'.
