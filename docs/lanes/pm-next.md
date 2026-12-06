@@ -4,9 +4,7 @@ Goal: 240 fps on the user's Mac (4K, zoom 1.5): my areas draw only when their va
 Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: PM1, PM2, PM3), this file.
 
 ## Done
-- PM 1 v0.710: paTick keeps its parameter list (pmScan/pmSig; tools/perf/pm/pm1.py). Test taskPM_1.py.
-- PM 1b v0.720: lfMvTick at rest stops after 60 unchanged redraws (pmMvSig/pmMvRest, PM1B), lfMvVis sizes from a
-  ResizeObserver (pmMvSize, PM1BV), lfMvDots one pass. tools/perf/pm/pm1b.py, test taskPM_1b.py. At rest -65 %.
+- PM 1 v0.710 paTick keeps its param list (pm1.py); PM 1b v0.720 lfMvTick rests after 60 unchanged redraws (pm1b.py).
 - PM 3a v0.733: the mixer at rest (pm3Rest, PM3A; gate in drawMixer after ltMxCtl, inmMixer skips): after 220 silent
   pictures + hold, strips and veils stop; wake on busy/LINT/FITV/MXV/classes, probe every 4th pass. pm3a.py, taskPM_3a.
   Idle drawMixer 8.4 -> 4.9 ms/s (4k), 9.1 -> 4.4 (gate). Still at rest: cs2Tick (cable dots, PX asks the user), mxsTick,
@@ -19,10 +17,12 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: 
 - PM 2b v0.752: vizEQ2's still part (gradient, grids, Inter labels) via pm2Q; cache canvases hosted in #pm2Host (pm2Host: a
   DETACHED canvas draws Inter in another face; attached = same pixels). pm2b.py, pm2b_bench.py, taskPM_2b. 1.30 -> 0.92 ms.
   Limiter left (grid inside INS.grh). Fractals shows no Pro EQ: the bench adds one.
+- PM 3c v0.758: w9PanTick keeps its list (pm3cList, PM3C.gen bumped by w9PanSync), w9PanDraw re-measures only on a
+  ResizeObserver mark (pm3cResized). pm3c.py, pm3c_bench.py (forces CVIS: cloud mixer too short for pictures), taskPM_3c.
 
 ## Next (in order)
-1. PM3 playing: drawMixer only for strips whose level changed (ltMxQuiet does wave/meter quiet strips only); w9PanTick
-   (~19530, every 4th drawMixer) keeps its element list, draws visible strips into one canvas (plan.md item 7).
+1. PM3 playing: drawMixer only for strips whose level changed (ltMxQuiet does wave/meter quiet strips only). Pans in one
+   canvas: skipped (z-order under the knob svg would change the look).
    Still at rest: cs2Tick (cable dots, PX), abxTick (cheap), the PM3A probe (pm3Ans allocs arrays: small).
 2. lfMvTick playing (on the Mac 0.84 ms/frame): FFT (getFloatFrequencyData, 8192) is 30 %, NI_hrDraw redraws a static
    keyboard each draw (semi-transparent over the spectrum: cache not exact), lfMvWave 10 %.

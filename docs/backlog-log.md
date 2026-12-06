@@ -12597,3 +12597,15 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 ### Test on your Mac: task PX 2f
 - Play Fractals with the mixer, Settings and devices open; record a performance report: 'other, by name' now says 'anon: <name> (own animation frame)' instead of 'unnamed'. Send the report.
 - Summary line: task PX 2f v0.757: the report names the anonymous frame callbacks (Mac's 'unnamed' 0.71 ms); found: Commit is the arrangement canvas (PA 1b), Layerize 8 ms a frame comes from frame0 (bisect next).
+
+## 6 December 2026: task PM 3c v0.758: the pans' stereoscope while playing
+- w9PanTick (every 4th mixer pass) listed every strip and searched each for its pan on every pass; now it keeps the list (pm3cList), rebuilt after the mixer is rebuilt (w9PanSync bumps PM3C.gen), a changed strip count or a removed pan.
+- w9PanDraw read the pan's clientWidth on every draw, which after the meters' style writes forced a style and layout pass mid-frame (so two a frame); now one shared ResizeObserver marks a pan whose box changed and only then is its geometry measured again. Drawing code untouched; UI.pm3c=false gives the old path.
+- Numbers (in-page, interleaved, playing, 31 strips, a frame-like sequence write, tick, write, layout; tools/perf/pm/pm3c_bench.py): 2.51 -> 0.56 ms at 3840x2160 zoom 1.5 (with layout writes 1.64 -> 0.45), 2.46 -> 0.63 ms at 2194x1139 1.75x (1.82 -> 0.46). Same pan pixels as the old path.
+- Found, not changed (lane LT H15 A): ltMxOff uses the strip's picture canvas as the visibility test, so when the mixer is too short to show the pictures (the cloud harness) the pans never draw. On the Mac they draw (w9PanTick 1.02 ms in the report).
+- Edit: tools/perf/pm/pm3c.py. Checks: taskPM_3c 9/9, taskPM_3b 9/9, lint clean, no new duplicate names, smoke none+keyboard clean.
+### Test on your Mac: task PM 3c
+1. Open the mixer and play Fractals: the stereo field behind each pan knob moves as before (Dark and Light), silent channels fade out.
+2. Resize the mixer window and change the strip width in its settings: the pan fields follow their knobs at once.
+3. Stop: the pans fade and the mixer comes to rest as before.
+- Summary line: task PM 3c v0.758: the pans' stereoscope keeps its channel list and stops measuring the page each draw; 2.5 -> 0.6 ms a pass at 4k.

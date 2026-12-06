@@ -20,3 +20,4 @@ v0.754: Black Hole, a new effect that makes long sounds short as they fall into 
 v0.755: the Performance screen says "20 fps" until it knows your screen's rate, instead of "20 of ? fps" (task UP).
 v0.756: the metronome's click plays in 421Thalamus, so the web engine can rest with the click on (task PW 5; needs the new native build).
 v0.757: the performance report names the small one-off drawing jobs it used to call 'unnamed', so the next report shows where they go (task PX 2f).
+v0.758: smoother playing with the mixer open: the pans' stereo scopes keep their channel list and stop measuring the page on every draw (task PM 3c).

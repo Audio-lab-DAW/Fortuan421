@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.757',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.758',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -19523,7 +19523,7 @@ function w9PanGeo(p){const el=p.firstElementChild,cv=p._w9c;if(!el||!cv)return n
     const vb=sv.viewBox.baseVal,s=Math.min(g.w/vb.width,g.h/vb.height);g.s=s;g.ox=(g.w-vb.width*s)/2-vb.x*s;g.oy=(g.h-vb.height*s)/2-vb.y*s;
     Object.assign(g,kind==='kn'?{cx:18,cy:18,r0:3,r1:11.2,A:135}:{cx:24,cy:24,r0:4,r1:15.2,A:90})}
   cv.style.width=g.w+'px';cv.style.height=g.h+'px';const d=Math.min(2,(devicePixelRatio||1))*(ZOOM||1),W=Math.max(1,Math.round(g.w*d)),H=Math.max(1,Math.round(g.h*d));if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}g.d=d;return g}
-function w9PanDraw(p,F,col,fa){fa=fa==null?1:fa;const cv=p._w9c;if(!cv)return;let g=p._w9g;if(!g||g.k!==p.dataset.k||g.pw!==p.clientWidth){g=w9PanGeo(p);if(!g)return;g.k=p.dataset.k;g.pw=p.clientWidth;p._w9g=g}
+function w9PanDraw(p,F,col,fa){fa=fa==null?1:fa;const cv=p._w9c;if(!cv)return;let g=p._w9g;if(!g||g.k!==p.dataset.k||pm3cResized(p,g)){g=w9PanGeo(p);if(!g)return;g.k=p.dataset.k;g.pw=PM3C.on()?-1:p.clientWidth;p._pm3cD=0;p._w9g=g}/* task PM 3c: no width read per draw */
   const c=cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);let mx=0;for(let k=0;k<F.length;k++)if(F[k]>mx)mx=F[k];if(mx<1e-4)return;c.setTransform(g.d,0,0,g.d,0,0);const n=F.length;
   if(g.kind==='cs'){const tw=g.w-2*g.edge,y=g.h/2;for(let k=0;k<n;k++){const v=Math.sqrt(F[k]/mx);if(v<.06)continue;const a=(k+.5)/n,pn=(a-.5)*4,out=Math.abs(pn)>1,x=g.edge+(clamp(pn,-1.2,1.2)+1)/2*tw,hh=2+v*(g.h/2-2),bw=Math.max(1,tw/n*2-.5);
       c.globalAlpha=fa*((out?.16:.12)+v*.24);c.fillStyle=out?'#ff4d6d':col;c.fillRect(x-bw/2,y-hh,bw,hh*2)}}
@@ -19533,11 +19533,23 @@ function w9PanDraw(p,F,col,fa){fa=fa==null?1:fa;const cv=p._w9c;if(!cv)return;le
   c.globalAlpha=1}
 /* every fourth mixer frame, visible channels only, only while something plays (a silent channel fades out once and is then left alone) */
 function w9PanTick(w){if(UI.w9pf===false||!mxsO().pan)return;if(PM3A.rest){PM3A.pan++;return}/* task PM 3b: at rest every pan has faded */const ms=w.querySelector('.mxs');if(!ms)return;const sl=ltMxOn()?0:ms.scrollLeft,cw=ltMxOn()?0:ms.clientWidth,run=!!(ctx&&ctx.state==='running');
-  for(const mx of w.querySelectorAll('.mx[data-id]:not(.master)')){if(ltMxOff(mx,sl,cw))continue;/* task LT H15 A */const p=mx.querySelector('.mxp');if(!p||!p._w9c||!p._w9c.isConnected)continue;
+  for(const [mx,p] of pm3cList(w,ms)){if(ltMxOff(mx,sl,cw))continue;/* task LT H15 A; task PM 3c: kept list */if(!p||!p._w9c||!p._w9c.isConnected)continue;
     const id=mx.dataset.id,N=NODES.get(id);let F=p._w9f;if(!F)F=p._w9f=new Float32Array(40);let live=false;
     if(run&&N&&N.aL&&N.aR)live=s1Field(N.aL,N.aR,F);else for(let k=0;k<40;k++)F[k]*=.7;
     if(!live){if(p._w9q>8)continue;p._w9q=(p._w9q|0)+1}else p._w9q=0;
     w9PanDraw(p,F,'#d3e0ff',p._w9q>7?0:Math.pow(.62,p._w9q|0))}}
+/* task PM 3c: the pans' strip list kept between passes; a pan's geometry measured again only when its box changed (ResizeObserver) */
+const PM3C={gen:0,L:null,lg:-1,ln:-1,ms:null,ro:null,obs:new Set(),builds:0,geo:0,on:()=>UI.pm3c!==false&&typeof ResizeObserver==='function'};
+function pm3cList(w,ms){const n=ms.childElementCount;let L=PM3C.L;
+  if(L&&PM3C.lg===PM3C.gen&&PM3C.ln===n&&PM3C.ms===ms){for(const e of L)if(!e[0].isConnected||(e[1]&&!e[1].isConnected)){L=null;break}}else L=null;
+  if(!L){L=[];for(const mx of w.querySelectorAll('.mx[data-id]:not(.master)'))L.push([mx,mx.querySelector('.mxp')]);PM3C.L=L;PM3C.lg=PM3C.gen;PM3C.ln=n;PM3C.ms=ms;PM3C.builds++;
+    for(const q of PM3C.obs)if(!q.isConnected){PM3C.obs.delete(q);q._pm3cO=0;try{PM3C.ro.unobserve(q)}catch(e){}}}
+  return L}
+function pm3cResized(p,g){if(!PM3C.on())return g.pw!==p.clientWidth;
+  if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es)e.target._pm3cD=1});
+  if(!p._pm3cO){p._pm3cO=1;PM3C.obs.add(p);PM3C.ro.observe(p);return true}
+  if(p._pm3cD){PM3C.geo++;return true}return false}
+{const _ps=w9PanSync;w9PanSync=function(){PM3C.gen++;return _ps.apply(this,arguments)}}
 {const _dm=drawMixer;drawMixer=function(){const r=_dm.apply(this,arguments);try{const w=document.getElementById('mixWin');if(w&&!w.hidden&&MXV&&!(FRN%4))w9PanTick(w);if(W9.m&&(!w||w.hidden))w9Close()}catch(e){console.error('AudioLab pan field',e)}return r}}
 {const _rm=renderMixer;renderMixer=function(){const r=_rm.apply(this,arguments);try{const w=document.getElementById('mixWin');if(w&&!w.hidden){w9Ret(w);w9PanSync(w);
     const vw=w.querySelector('#mxVw');if(vw&&!vw._w9){vw._w9=1;vw.title='What every channel shows: waveform, meters, spectrum, spectrogram, stereo field or a fun animation. Right-click a channel’s picture to change only that one.';vw.onclick=()=>{const q=vw.getBoundingClientRect();w9Menu(q.left,q.bottom+4,null)}}}}catch(e){console.error('AudioLab mixer menus',e)}return r}}
