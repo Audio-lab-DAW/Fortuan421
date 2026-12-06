@@ -132,6 +132,16 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
   'caps' answers "click":true. Page block 'task PW 5' (pwk*, PWCK): renders clickSound into an OfflineAudioContext, sends the
   bar pattern / odd-metre beats, leaves its own song clicks out, pwcWhy's 'click' no longer keeps the web engine awake.
   Check: tools/native-lab/pw_click_check.py (in ci_local).
+- NP 23 (6 Dec, alengine 0.77): live MPE (FT-F14b played live). No message changed; one NEW command and one NEW shell channel:
+  {"cmd":"mpe","n":"<track id>","t":"on"|"off"|"bend"|"press","c":channel 0..15,"p":pitch,"v":velocity, semitones (bend, +-48)
+  or pressure 0..1}, fire and forget like 'live' (answered only with "req"), through the same live queue (kinds LV_MON..LV_MPRESS,
+  e.a = pitch | channel << 8; the H26 hand-over defers them like live keys). Preload `nativeEngine.mpe(o)` sends ipc
+  'al:native-mpe', the shell posts it (not in COMMANDS: no answer wanted). NEW scene key on an instrument node: "npmpe": N (1..8),
+  N live lanes (BusNode::NpLv: copies of the instrument like NP 3's, not on VST3 or an instrument that listens); a channel's note
+  plays on a free lane (the oldest released), its bend is control kind 4 on that lane, its pressure the lane's gain (squared,
+  ~5 ms glide); no free lane or no lanes: the track's own instrument plays it without bend. Lanes released and quiet for 1 s are
+  not rendered; Panic clears them; the mod wheel reaches them. 'caps' answers "mpe":true. Page block 'task NP 23' (npMp*, NPMP)
+  sends "npmpe": 6 while MPE input is on. Check: np_mpe_check.py.
 - NP 22 (6 Dec, alengine 0.73): MIDI clock and MIDI time code (FT-F39a) in step with 421Brain's sound. No message changed; one NEW
   command (added to the shell's COMMANDS): {"cmd":"where"} answers {"ok":true,"playing":true,"heard":<song second coming out now>,
   "frame","ageUs","latencyFrames","rate"} (heard = (outPub + age x rate - output latency) / rate; graph frames count song seconds

@@ -2,7 +2,7 @@
 Beside task NB (NB owns the build, the bridge protocol and Windows). Prefix np/NP_; scripts tools/feature-lab/np/; tests taskNP_*.py.
 Voice instruments (VX) complete: keep vxsyn/vxkit working. Never request builds: write 'NB: please request a build' in the log.
 ## The list (in the order the user hits it first; checked in the code 4 Dec)
-1-8 DONE (v0.632-v0.662): fair compare (1), Sampler zones (2), slides/pressure in clips (3; live MPE needs a live message from NB),
+1-8 DONE (v0.632-v0.662): fair compare (1), Sampler zones (2), slides/pressure in clips (3; live MPE: NP 23, v0.760),
    launcher by NB (4), stems (5), Bounce tap/Freeze (6), tempo maps (7, npTmApi), Mastering album (8, npAlScene).
 9. DONE v0.664: racks read right (meters after the rack, CPU badges, the Rack's Output lane on the chain nodes). Left: meters
    per chain, lanes of devices inside a chain (the web engine has none either).
@@ -31,8 +31,8 @@ postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros
 - Runs 1-14 (4-5 Dec): items 1-3, 5-9, 13, 13b, 15, 15b, 16, 18 (scripts tools/feature-lab/np/npN.py + npN_block.js, checks
   tools/native-lab/np_*_check.py in ci_local.sh, page tests tools/ui-tests/taskNP_N.py). 12 done by NB (0.63).
 - Runs 15-17 (5 Dec): items 17, 17b, 17c (np19-21.py + blocks; np_script/scriptinst/devread checks; taskNP_19-21). Untracked build/.
-- Run 18 (6 Dec): item 11 (np22.py + block, np_where_check in ci_local, taskNP_22). Racks' meters per chain: the web engine has
-  none either (not a port item). Next: 14 native STFT (last); then new features' 'NB needs' (BH, QS, AS instruments when they land).
+- Run 18 (6 Dec): item 11 (np22.py + block, np_where_check, taskNP_22). Run 19: live MPE (np23.py + np23_native.py, 'mpe' cmd,
+  scene "npmpe", np_mpe_check, taskNP_23; v0.760, alengine 0.77). Next: 14 native STFT (last); new features' 'NB needs'.
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).

@@ -344,6 +344,13 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
     const t = String(o.t || ''); if (!/^(on|off|cc|bend|press|panic)$/.test(t)) return;
     eng.post({ cmd: 'live', n: String(o.n || '').slice(0, 47), t, p: +o.p || 0, v: Number.isFinite(+o.v) ? +o.v : 0 });
   });
+  // task NP 23 (alengine 0.77): live MPE, a channel's note with its own bend (semitones) and pressure, fire and forget
+  ipcMain.on('al:native-mpe', (e, o) => {
+    if (!eng || typeof eng.post !== 'function' || !o || typeof o !== 'object') return;
+    const t = String(o.t || ''); if (!/^(on|off|bend|press)$/.test(t)) return;
+    const c = Math.max(0, Math.min(15, Math.round(+o.c || 0)));
+    eng.post({ cmd: 'mpe', n: String(o.n || '').slice(0, 47), t, c, p: +o.p || 0, v: Number.isFinite(+o.v) ? +o.v : 0 });
+  });
   ipcMain.handle('al:native-cmd', async (e, name, o) => {
     if (!COMMANDS.has(name)) return { ok: false, error: 'unknown command' };
     if (!eng) return { ok: false, error: 'the engine is not running' };

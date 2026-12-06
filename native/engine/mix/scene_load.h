@@ -294,6 +294,21 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                 for (auto& L : b.nx) for (const NoteEv& e : b.notes) if (e.on == 2) L.notes.push_back(e);
             }
             // ---- end task NP 3 ----
+            // ---- task NP 23: live MPE lanes ("npmpe": N, 1..8; the page sends it while MPE input is on; see BusNode::NpLv).
+            // Not on a plug-in or an instrument that listens to the input.
+            if (npOk && n["npmpe"].t == JValue::Number && !b.inst->wantsInput()) {
+                const int nl = std::max(0, std::min(8, (int)n["npmpe"].num(0)));
+                for (int li = 0; li < nl; li++) {
+                    BusNode::NpLv L; L.inst = inst::makeInstrument(preset);
+                    if (!L.inst) break;
+                    L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]);
+                    if (npS.L) L.inst->setSample(npS.L, npS.R);
+                    for (auto& z : npZ) L.inst->setZoneSample(z.first, z.second.L, z.second.R);
+                    for (auto& z : nbP) L.inst->setPadSample(z.first, z.second.L, z.second.R);
+                    b.npLv.push_back(std::move(L));
+                }
+            }
+            // ---- end task NP 23 ----
         }
         }
         if (n["aclips"].t == JValue::Array) {   // audio clips (task NB, the bridge)
