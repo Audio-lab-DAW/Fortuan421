@@ -55309,6 +55309,13 @@ setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof 
    playhead): laneAt mapped a point above the track area (ruler, sections, tempo lane) to an automation lane scrolled under it. Above AY
    there is no lane. */
 {const _l=laneAt;laneAt=function(x,y){if(y<AY)return null;return _l.apply(this,arguments)}}
+/* live fix (6 Dec, the user: less glow in the centre of the envelope editor's box, the glow behind, more subtle): no fill over the clips,
+   no inner glow; a thin rim per copy and a soft glow only outside the box */
+{const st=document.createElement('style');const B='html body #uvEw#uvEw';st.textContent=
+ B+' .uvewc{background:none!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 38%,transparent)!important}'+
+ B+' .uvewb{background:none!important;border-width:1px!important;border-color:color-mix(in srgb,var(--c) 75%,transparent)!important;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 10px color-mix(in srgb,var(--c) 22%,transparent)!important}'+
+ B+'.hot .uvewb{box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 14px color-mix(in srgb,var(--c) 32%,transparent)!important}'+B+'.hot .uvewc{background:none!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)!important}'+
+ B+'.pv .uvewb{box-shadow:0 0 0 1px rgba(0,0,0,.35)!important}';document.head.appendChild(st)}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
