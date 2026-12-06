@@ -48,20 +48,21 @@ In the instrument: a bank of noise bands, one per ring from Inner edge to Outer 
 A wavetable oscillator (the app's own tables; position, Warp), a sub, and noise, with a simple filter. So normal synth tones can be fed to the hole too.
 
 ### 2.6 Events (one-shot gestures, each from a real process)
+Checked by QS1 (docs/quasar-dsp.md 8). Spiral time is the Event's length, Start is how many octaves its pitch travels (Flare, Jet, Evaporation), Curve bends the Evaporation's real law toward an even climb, Tilt is the viewing angle (Flare, Jet).
 - **Merge**: Binary, then Ring, then silence. The main riser-and-impact.
-- **Tidal disruption**: a star is torn apart: a bright burst, then the fall-back glow fading as t^(-5/3) [check]: an impact with a long, bending tail.
-- **Flare**: a hot spot lights up and circles a few times before falling in: a rising, pulsing sweep.
-- **Jet**: a narrow beam shot out along the axis: a hard, bright, upward burst (Doppler-boosted when it points at you).
-- **Evaporation**: a tiny hole radiates faster and faster and ends in a flash [check]: the pitch and brightness run away upward and pop.
+- **Tidal disruption**: a star is torn apart: the glow rises in a moment, then fades as t^(-5/3) (checked), and its pitch sinks with it (a glowing body cools as it dims: an octave for every 24 dB): an impact with a long, bending tail; on a low note a kick.
+- **Flare**: a hot spot lights up and circles five times, faster and higher as it sinks to the inner edge, louder and sharper each time it swings toward you (Tilt), then falls in and the hole rings: a rising, pulsing sweep. Such spots have been seen circling the hole in the centre of the Milky Way.
+- **Jet**: a beam shot out along the axis, and its twin the other way. Pointing at you (Tilt 0): a hard, bright burst upward. At an angle: up, then back down, with the twin sinking below. From the side (Tilt 90): both sink together, left and right.
+- **Evaporation**: a tiny hole glows hotter and brighter the smaller it gets (checked): the pitch and level run away upward (12 dB an octave) and end in a flash; after it no hole is left, so nothing rings.
 
 ## 3. Fate: what a note does
 
 | Fate | What happens |
 |---|---|
 | Collapse | the note sounds and falls into the hole in the time of Horizon, however long the key is held |
-| Orbit | the note stays while the key is held, circling fast (Spin, Kepler); on release it falls in |
+| Orbit | the note stays while the key is held, circling at the Orbit section's Period (Doppler and Tilt set how far the pitch and level swing); on release it falls in, spiralling faster with Inspiral |
 | Merge | two holes spiral in during Spiral time, merge at the note's pitch, ring down |
-| Flyby | the note swings past and escapes: the pitch and level dip and bend back (a slingshot) |
+| Flyby | the note swings past and escapes: the pitch and level dip and bend back (a slingshot); the dip is Redshift, at most one octave (closer than that the hole would keep it) |
 | Drone | free: it sounds until the key is released, then lingers (Freeze) |
 | Event | plays the chosen Event once |
 
@@ -114,7 +115,7 @@ All of docs/black-hole-device.md section 4, sections Mass, Horizon (without trig
 | Scale | real | Real scale | 0/1 | 0 |
 | | msun | Solar masses | 1..100 000 000 | 65 |
 
-**Real scale**: when on, Tune is ignored and the pitches and times come from Solar masses by the real formulas, folded into hearing by whole octaves (the read-out says how many octaves up, as NASA does). Presets with real numbers: the 2015 merger, the Perseus B flat, a 3:2 flickering disk.
+**Real scale**: when on, Tune is ignored and the pitches come from Solar masses by the real formulas, folded into hearing by whole octaves (the read-out says how many octaves up or down, as NASA does; holes of 4.3 to 576 Suns are already audible and are not moved). Solar masses is the mass of the hole itself (the one that rings and carries the disk; QS1 run 3). The Merge's time is the real time, sped up by the same factor; other times stay on their knobs. The Drone keeps its keys, 35 cents sharp, so that B flat is the real Perseus wave raised 57 octaves. Exact rules: docs/quasar-dsp.md 11. Presets with real numbers: the 2015 merger, the Perseus B flat, a 3:2 flickering disk.
 
 **Display**: the Black Hole drawing (docs/black-hole-display.md, lane BH3) plus: a second, smaller hole circling the first when Binary sounds (their distance shrinking by the real law), spiral wave fronts running outward, one flash and a ring that fades at the merge, the hot spots as dots on the disk, the jet as two thin lines. Report to the page: the Black Hole report plus binary phase, separation 0..1, ring level, drone scan angle, up to 6 hot-spot phases, jet level.
 
@@ -131,4 +132,4 @@ All of docs/black-hole-device.md section 4, sections Mass, Horizon (without trig
 Logged as 'task QS1 ...' to 'task QS3 ...'; cheat sheets docs/lanes/qs1-next.md to qs3-next.md.
 
 ## Sources to verify against (QS1 adds the links)
-LIGO, the first detection (GW150914) and its audio; NASA Chandra, the Perseus cluster sonification (2022, https://www.nasa.gov/missions/chandra/new-nasa-black-hole-sonifications-with-a-remix/) and the M87 sonification; Fabian et al. 2003 on the Perseus ripples (https://arxiv.org/abs/astro-ph/0306036); Echeverria 1989 and Berti et al. on ringdown frequencies; Remillard and McClintock 2006 on quasi-periodic oscillations (the 3:2 pairs, https://arxiv.org/abs/astro-ph/0606352); Rees 1988 and Phinney 1989 on tidal disruption (t^-5/3); Peters 1964 on the inspiral.
+LIGO, the first detection (GW150914) and its audio; NASA Chandra, the Perseus cluster sonification (2022, https://www.nasa.gov/missions/chandra/new-nasa-black-hole-sonifications-with-a-remix/) and the M87 sonification; Fabian et al. 2003 on the Perseus ripples (https://arxiv.org/abs/astro-ph/0306036); Echeverria 1989 and Berti et al. on ringdown frequencies; Remillard and McClintock 2006 on quasi-periodic oscillations (the 3:2 pairs, https://arxiv.org/abs/astro-ph/0606352); Rees 1988 and Phinney 1989 on tidal disruption (t^-5/3; review: Rossi et al. 2021, https://arxiv.org/abs/2005.12528); the GRAVITY Collaboration 2018 on the flares at the centre of the Milky Way (https://arxiv.org/abs/1810.12641); Linnemann et al. 2015 on evaporating holes (https://arxiv.org/abs/1507.01648); Peters 1964 on the inspiral.

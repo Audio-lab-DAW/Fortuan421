@@ -4,7 +4,7 @@ For the engine lane (QS2) and the panel lane (QS3). The contract is docs/quasar-
 
 Sources: the pages of Abbott 2016, Berti 2006 (tables VIII to X) and the audio page were opened and read in run 1. The other links (Peters, Blanchet, Pan, Martel and Poisson, Kamaretsos, McWilliams, Giesler, Barausse and Rezzolla) are given from memory and were not opened; their formulas were checked here by calculation where the table says so.
 
-Run 1 (6 Dec 2026): sections 0 to 4, Binary, Ring and the Fate Merge. Run 2 (6 Dec 2026): sections 5 to 7, Drone and Disk (reference code tools/qs-lab/qsgas.py, written in the order of quasar.cpp's drone() and disk(); numbers tools/qs-lab/run2_numbers.json). Events and Real scale follow in run 3, the CPU forms, presets and the display geometry in run 4.
+Run 1 (6 Dec 2026): sections 0 to 4, Binary, Ring and the Fate Merge. Run 2 (6 Dec 2026): sections 5 to 7, Drone and Disk (reference code tools/qs-lab/qsgas.py, written in the order of quasar.cpp's drone() and disk(); numbers tools/qs-lab/run2_numbers.json). Run 3 (6 Dec 2026): sections 8 to 13, the Events, the Fates Orbit and Flyby, Matter and Collapse through the effect, Real scale (reference code tools/qs-lab/qsevents.py, `_event()` in the order of quasar.cpp's eventLayer(); numbers tools/qs-lab/run3_numbers.json). The CPU forms, presets, reference numbers and the display geometry follow in run 4.
 
 ## 0. The contract's [check] statements for Binary and Ring: verdicts and sources
 
@@ -167,3 +167,91 @@ Spot k (0-based) sits on the orbit that takes `k + 1` times the inner edge's per
 5. Fifth at 1/3 and 1/2 of the note, lower one stronger; Flicker's drift and second harmonic (6.2, 6.3).
 6. Checks to add (tools/qs-lab/run2_numbers.json): Drone at 0 dB, note B flat 2, Ripples 1, 4, 12: -16.1, -18.3, -18.2 dB RMS (within 2 dB); spectrum peak of Ripples 1 at the note; Cavities 100 %, Scan 50 %: 11 dB down inside a large bubble (scan angle 0.20 or 0.72 of a turn); Disk with Fifth 100 %, note 220 Hz: peaks at 73.3 and 110 Hz; Flicker 100 % at 6 Hz: peak of the envelope's spectrum at 6 Hz with Q between 6 and 16; first hot spot, Tilt 90: pitch between 0.68 and 1.62 of the note.
 7. QS3: tooltips. Fifth: "a pure fifth measured in real black holes (300 and 450 Hz in one of them); why is not yet known". Hot spots: "seen from the side (Tilt) they sweep further and sound brighter". Cavities: "the bubbles the black hole has blown into the gas; the scan crosses four each turn". No id, range or default changed in run 2.
+
+## 8. Events (run 3)
+
+### 8.0 The contract's [check] statements for the Events: verdicts and sources
+
+Opened and read in run 3: Rossi et al. 2021 (review of tidal disruption), the GRAVITY Collaboration 2018 (the flares at the centre of the Milky Way), Linnemann et al. 2015 (evaporating holes). The Doppler formulas for jets (Urry and Padovani 1995) and the fall formulas are given from memory and were checked here by calculation.
+
+| Statement | Verdict | Source |
+|---|---|---|
+| Tidal disruption: "the fall-back glow fading as t^(-5/3)" | Right. A detail worth a tooltip: Rees's 1988 paper printed t^(-5/2); Phinney corrected it to t^(-5/3) in 1989. The law is for the late tail: first the glow rises (nothing falls back until the most tightly bound gas returns, about 40 days for a hole of a million Suns and a star like the Sun, growing as the square root of the hole's mass). Holes above about 40 million Suns swallow such a star whole, with no flare. | Rossi et al. 2021, https://arxiv.org/abs/2005.12528 ; Rees 1988, Nature 333, 523; Phinney 1989 |
+| Flare: "a hot spot lights up and circles a few times before falling in" | Right as a picture, and it has been seen: three flares at the centre of the Milky Way (4 million Suns) moved in a circle of 6 to 10 gravitational radii with a period of about 45 minutes at about 30 % of the speed of light. Not seen: the spot sinking inward; that part is our gesture. | GRAVITY Collaboration 2018, https://arxiv.org/abs/1810.12641 |
+| Jet: "Doppler-boosted when it points at you" | Right. Factor = 1 / (gamma (1 - speed cos angle)): pitch times it, brightness by its 3rd to 4th power. Two things the contract did not say: there is always a twin beam going the other way (factor with + instead of -: lower and far fainter), and at an angle the factor is largest when speed = cos angle and falls again when the beam gets faster (it outruns its own light). Seen from the side both beams are shifted DOWN by 1 / gamma. | Urry and Padovani 1995, https://arxiv.org/abs/astro-ph/9506063 (from memory); calculated here |
+| Evaporation: "a tiny hole radiates faster and faster and ends in a flash" | Right. Temperature = 6.17e-8 K divided by the mass in Suns; mass loss ~ 1 / mass^2, so mass ~ (time left)^(1/3): a hole with one second left weighs 1.36 million kg. A hole of one Sun would need 2.1e67 years. Two consequences for the sound: brightness ~ temperature^2 (12 dB per octave of pitch), and after the flash NO hole is left, so nothing rings. A number for Real scale: the glow of a hole of M Suns peaks at 3627 Hz / M (as radio waves, not sound): 1.7 octaves under its ring. | Linnemann et al. 2015, https://arxiv.org/abs/1507.01648 ; Hawking 1974, Nature 248, 30; calculated here |
+
+### 8.1 Three knobs of the Binary section shape every Event (no new ids)
+An Event brings its own sound, so the Binary's path knobs are free: **Spiral time = the Event's length `T`** (as QS2 has it), **Start = how many octaves the Event's pitch travels `S`** (Flare, Jet, Evaporation), **Curve = from the real law to an even climb** (Evaporation), **Tilt = the viewing angle** (Flare, Jet). `x = t / T`. Brightness is heard as level (amplitude) in all four. All control values on the 8-frame grid of eventLayer(); the 3 ms fade-in stays.
+
+### 8.2 Tidal disruption
+- Level: `tau = 171 t / T`, `a = tau^(-5/3) exp((5/3) (1 - 1 / tau))` (was `(1 + 62 x)^(-5/3)`, which has no rise). It rises in `T / 171` (4.7 ms at 0.8 s) to exactly 1, then falls: -6 dB after 14 ms, -20 dB after 46 ms, -40 dB after 197 ms, -60.0 dB at `T` (numbers at 0.8 s; the late slope is -1.64 and still nearing -5/3). Zero after `1.05 T` as now.
+- Pitch: **`f = f_note * max(a, 0.001)^(1/4)`** (was `u^(-1/8)`): a glowing body's colour follows its brightness (brightness ~ temperature^4). One octave down for every 24 dB: 6 semitones at -12 dB, 12 at -24, 24 at -48, 30 at the end. This is a kick's pitch envelope, made by the law itself; on a low note it IS a kick.
+- Sound: as QS2 has it (`0.6 sine + 0.4 narrow noise` at `f`, Q 8, times `a`); the burst (noise through the fixed band at 4 times the note, Q 1.5) decays with `clamp(6 T / 171, 3 ms, 60 ms)` (28 ms at 0.8 s; was 30 ms fixed, so a short event kept a long burst).
+- The Ring struck at once is our addition, not physics (a torn star hardly rings the hole): it gives the impact its body; Ring at -90 dB leaves the pure event.
+
+### 8.3 Flare
+One hot spot of the Disk (6.4) that sinks from `2^(2S/3)` inner-edge radii to the inner edge. `o = S (1 - x)` octaves below the note [tuned: no law fixes how fast gas sinks; an even climb].
+- Pitch `f = f_note 2^(-o)` (Start 3: three octaves up to the note; was one octave fixed). Speed `b = min(0.6, 0.408 * 2^(-o / 3) * s)`, `s = min(1, sqrt(sin^2(Tilt) + 0.09))` (Kepler: faster further in; the Disk's viewing factor).
+- The slow circle: `orb += 2 pi * cturn * 2^(-o) / sr`, `cturn = (5 / T) * S ln 2 / (1 - 2^(-S))`: exactly **5 turns**, the turn rate rising with the pitch (Start 3, 1 s: from 1.5 to 11.9 turns a second). With `cs = cos(orb)`: pitch factor `tune / (1 - b cs)`, `tune = (1 + sqrt(1 - b^2)) / 2`; level `((1 - b) / (1 - b cs))^2`; pan `sin(orb)`. At the end: +2.2 / -2.1 semitones and 4 dB seen from above, +4.5 / -3.9 and 8 dB at Tilt 30, +8.3 / -6.7 and 15 dB edge-on (was 3 % of pitch and a fixed beam, whatever Tilt said).
+- Tone: the knot's light curve of 6.4 (`u = (1 - b) / (1 - b c)`, `(u^4 - mean) * scale`) at the shifted pitch, level 0.5, plus QS2's noise band (Q 6 at `f`, 0.3). Envelope and the 15 ms end fade as now; the Ring is struck at `T` (real: something that falls in does make the hole ring, faintly).
+
+### 8.4 Jet
+The beam speeds up along the axis: rapidity `w = S ln 2 (1 - exp(-x / 0.3))` (so seen head-on the pitch is `2^(S (1 - exp(-x / 0.3)))`, exactly QS2's sweep at Start 3; Start 3 = 0.969 of light's speed, gamma 4.1).
+- **Beam** `d1 = 1 / (cosh w - sinh w cos Tilt)`, **twin** `d2 = 1 / (cosh w + sinh w cos Tilt)` (new). The two saws (left and right, 0.5 % apart) at `f_note d1`; a third saw at `f_note d2`.
+- Levels: `g1 = d1 / dmax`, `g2 = d2 / dmax`, `dmax` = the largest `d1` on the way (at the note-on: `1 / sin(Tilt)` if `cos(Tilt) < tanh(S ln 2)`, else `1 / (cosh - sinh cos Tilt)` at `w = S ln 2`). [tuned: the real brightness goes with the 3rd to 4th power, which would bury the twin.]
+- `mid = A (0.35 (jet g1 + twin g2) (0.7 + 0.3 boost) + 0.5 boost g1 noise)`, `side = A 0.35 (0.5 (sawL - sawR) g1 + 0.7 sin(Tilt) (jet g1 - twin g2))`: head-on the beam is in the middle; from the side the two beams stand left and right. Noise band at twice the beam's pitch (Q 2), `A = exp(-4 x)` until `1.5 T`, `boost = 0.5 + cos(Tilt)`: all as now. Report: jet level `A boost g1`.
+- What Tilt does (Start 3): 0: +36 semitones, twin -36 and 36 dB down (unheard). 15: +23. **30 (default): up 12 semitones by x = 0.3, then back to +7.5; twin sinks to -35 at -23 dB.** 60: +2.5, then down to -12.6; twin -31 at -17 dB. 90: both sink 24 semitones together (1 / gamma), left and right.
+
+### 8.5 Evaporation
+- Path (the Binary's form with exponent 1/3): `u = 1 + (T - t) (2^(3 S) - 1) / T`, `o = log2(u) / 3`, then Curve: `o += Curve (S (1 - x) - o)`. Pitch `f = f_note 2^(-o)`: from `S` octaves below to the note at exactly `T` (was `(1 - x)^(-1/3)` unbounded from the note upward, clamped). On the real law the first octave takes 88 % of the time (Start 3: octaves left 3, 2, 1 at 0, 87.7 %, 98.6 % of `T`): a long glow, then it runs away. Curve 80 to 100 % makes a riser.
+- Level **`a = 2^(-2 o)`**: 12 dB per octave, the real brightness law (was `0.1 (1 - x)^(-2/3)` capped). Start 3 begins at -36 dB.
+- Sound, the 3 ms end fade and the flash (white burst, 0.5 ms in, 8 ms decay) as now.
+- **No ring after it** (was: the hole rings): set `ringN = 0` for Evaporation. Nothing is left that could ring. This is the one Event that ends in silence.
+
+## 9. The Fates Orbit and Flyby (run 3)
+
+Both act on the voice as a pitch factor, a level factor and a place, per sample or on the 8-frame grid, for every generator in the voice (as QS2's `fateSt`, `fateG`, `pan` do now).
+
+### 9.1 Orbit
+- While held the orbit is steady: `P = Period` (the effect's Orbit section, free or synced). **Inspiral no longer shrinks the orbit while the key is held** (was `exp(-1.2 Inspiral t)`, so a held note sped up for ever): the Fate says the note stays.
+- Speed toward the listener `b = min(0.6, 0.5 * Doppler / 100 * s * (Period / P)^(1/3))`, `s` as in 8.3 (Tilt). With `c = cos(th)`: **pitch factor `tune / (1 - b c)`**, `tune = (1 + sqrt(1 - b^2)) / 2` (the average pitch in semitones stays exactly on the note); **level `((1 - b) / (1 - b c))^2`** (replaces the Kepler dimming); pan `sin(th) min(1, Width)`. Doppler 30 %, Tilt 30: +1.55 / -1.48 semitones, 3 dB. Doppler 100 %, Tilt 30: +5.6 / -4.8, 10 dB. Doppler 100 %, edge-on: +10.8 / -8.2, 19 dB (a siren). (Was 3 % of pitch at most.)
+- **On release (or at the end of Spiral time in One-shot) the orbit decays by the inspiral law during the voice's own fall:** with `y` = the fall's progress 0..1, `P = max(25 ms, Period (1 - Inspiral y)^(3/8))`, and `b` grows with `(Period / P)^(1/3)` as above. Inspiral 100 %, Period 250 ms, a fall of 225 ms: 12 turns instead of 0.9, ending at 40 turns a second. Inspiral 0: it falls in as it circles.
+
+### 9.2 Flyby
+A pass on an open path (a parabola), in closed form. `Tf` = Spiral time (or the key's length), `We = 12 / sqrt(Bend / 1.5)`.
+- `W = We (2 t / Tf - 1)`, `y = cbrt(1.5 W + sqrt(2.25 W^2 + 1))`, `D = y - 1 / y` (Barker's equation solved exactly: `D + D^3 / 3 = W`; `D` is the tangent of half the angle travelled). `L = (1 / (1 + D^2) - Le) / (1 - Le)` with `Le` its value at `W = We`, so the note starts and ends exactly in tune. One cube root and one square root per grid tick.
+- `k = 1 - 2^(-min(Redshift, 12) / 12)` (the horizon radius over the closest distance), `b = Doppler / 100 * 0.5 sqrt(k)`.
+- **Pitch factor `(1 - k L) / (1 + 2 b D L)`**: the dip is the slowed clock (on a fall from far away a clock runs at exactly `1 - horizon radius / distance`), the second term is the Doppler shift (sharp while coming, flat while going). Level `1 - 0.8 Dim / 100 * L`. Pan `direction * D / sqrt(1 + D^2) * min(1, Width)`.
+- **The dip stops at one octave (Redshift 12):** an open path cannot come closer than twice the horizon radius; any closer and the hole keeps the note. Redshift 7 (the default) = a fifth = closest approach at 3.0 horizon radii. Redshift above 12 changes nothing more for the Flyby (it still acts in the hole's chain). Tooltip: "one octave is the deepest dip a real flyby can come back from".
+- Numbers: the dip's width at half depth is 9.6 % of the length at Bend 1.5; Doppler 30 % at Redshift 7 makes the dip lopsided: +0.08 semitones on the way in, -7.22 at the lowest point, just after the closest approach.
+
+## 10. Collapse and Matter through the effect (run 3)
+- Collapse needs no law of its own: the note opens the hole and the effect's chain does the fall (QS2's structure is right). Checked with BH1's prototype (tools/bh-lab/bhorbit.py `live3`) on Quasar's bells and a Matter chord: example 7. Settings that make the fall heard on a note: Mass 100 %, Horizon 0.5 to 1 s, Stable orbit 40 to 80 ms, Redshift 12, Spin 60 to 80 % with Kepler up.
+- A fact for the Redshift tooltip (the effect's `w(r) = (1 - r)^Bend` is a design, this is the real law): a tone falling from far away is heard at `1 - sqrt(horizon radius / distance)` of its own pitch: a fourth down at 16 horizon radii, a fifth down at 9, an octave down at 4, silent at the horizon.
+- Matter: nothing to change. With the Fates above it is the plainest way to hear them (examples 5 and 6); QS2's tables stand.
+
+## 11. Real scale (run 3)
+
+- **Solar masses is the mass of THE hole** (the one that rings, carries the disk and glows), not the two holes together (QS2 had the sum). The two before the merger weighed `msun / final_mass(nu)` together (5 % more for equal masses); use that for the spiral's time. Why: the Disk and the measured pair belong to one hole, and "62 Suns rings at 272 Hz" is how the papers say it.
+- Per Sun (divide by the mass): ring `32312.5 F_220(a)` Hz (11.90 kHz at spin 0, 17.29 kHz at 0.7); Disk inner edge `32312.5 / (r_isco(a)^1.5 + a)` Hz (2198 at spin 0, 4649 at 0.7; `r_isco` by Bardeen's formula, tools/qs-lab/qsgas.py `isco_radius`); **the Fifth at 1862 and 2793 Hz** (instead of note / 3 and note / 2); the Evaporation's glow 3627 Hz.
+- **One fold for everything:** `ref = 17285.5 / msun`; `k = 0` when `30 <= ref <= 4000` Hz (the real pitch is audible: nothing is moved; holes of 4.3 to 576 Suns), else `k = ceil(log2(220 / ref))` (into 220 to 440 Hz). Every real pitch is multiplied by `2^k`: Binary, Ring, Disk, Fifth, Events. (Was: into 55 to 110 Hz or 880 to 1760 Hz, which put the disk's inner edge under hearing.) Keys transpose from middle C as now; Hole spin moves the pitch by the real amount; Tune is ignored.
+- **Times fold only for Merge:** Spiral time = the real time from Start to the merge, divided by `2^k`, clamped 0.02 to 60 s (as QS2 has it). The other Events and Fates keep the knob (their real times, days to 1e67 years, have no common factor with the pitch).
+- Which pitch is "the note" with Real scale on: Binary, Ring, Tidal disruption, Jet: the ring. Disk and Flare: the disk's inner edge (the Flare ends there). Evaporation: it BEGINS at the glow's pitch (3627 Hz / msun, folded) and climbs Start octaves from there (the hole shrinks; its end is not tied to the mass). Drone: the Perseus wave does not depend on the hole's mass: **keys stay, 35.06 cents sharp**, so that every B flat is a whole number of octaves above the real wave (B flat 4 = 475.7 Hz = raised 57 octaves).
+- Not applied (decided): the steady red shift of the hot spots' light (run 2's open point). The knot's pitch is how often it comes around, and that is not shifted. Hole spin is not tied to Ratio either: the real final spin for a Ratio is `final_spin(nu)` (0.686 for equal masses, 0.680 at Ratio 0.8) and the presets set it.
+- **Read-out** (QS3): "real pitch" when `k = 0`, else "raised k octaves" or "lowered k octaves", then "ring: X Hz"; with Fate Merge also "real spiral: Y" (s, min, hours); with Drone "B flat = raised 57 octaves" (the Octave knob adds to it).
+- The three presets with real numbers (run 4 writes them): **the 2015 merger**: Solar masses 68 (62 at the source; the stretch of the expanding universe, 9 %, makes it sound like 67.6 here), Ratio 0.81, Hole spin 0.67, Start 2.84: spiral 0.163 s, merge at 162 Hz, ring 250 Hz, nothing folded. **The Perseus B flat**: Drone, key B flat 4, Ripples 2. **A 3:2 flickering disk**: Solar masses 6.3, Fifth up: 296 and 443 Hz (measured: 300 and 450), inner edge 738 Hz at spin 0.7.
+- Cases (run3_numbers.json, real_scale.cases): 1 Sun: ring 17.3 kHz, lowered 6 octaves to 270 Hz. 10 Suns: 1729 Hz, real. 4.3 million Suns (the Milky Way's centre): ring 0.0040 Hz, raised 16 octaves to 263 Hz; the real spiral from Start 3 takes 3.7 hours, heard in 0.20 s. 100 million Suns: raised 21 octaves.
+
+## 12. Examples of run 3
+tools/qs-lab/out/ and docs/quasar-listen.html: Tidal disruption (alone, with the Ring, long), Flare (Tilt 30 and edge-on), Jet (Tilt 0, 30, 90), Evaporation (real law, then Curve 85 %), Flyby (Redshift 7, then 12 with Doppler 100 %), Orbit with the inspiral on release, Collapse through BH1's hole (dry, then falling in), Real scale (10 Suns, the 2015 merger as heard, 4.3 million Suns raised 16 octaves, a real disk).
+
+## 13. What QS2 changes after run 3 (in the order of value)
+1. Jet: the Doppler factors by Tilt, the twin beam (a third saw), `dmax`, the side signal (8.4).
+2. Tidal disruption: the level law with its rise, pitch = level^(1/4), the burst's decay (8.2).
+3. Evaporation: the path with Start and Curve ending on the note, level `2^(-2 o)`, **no ring after it** (8.5).
+4. Flare: Start as the span, the hot spot's tone with the real Doppler and beaming from Tilt, 5 turns tied to the pitch (8.3).
+5. Fate Flyby: the parabola (9.2). Fate Orbit: the Doppler and beaming law, steady while held, Inspiral on the fall (9.1).
+6. Real scale: Solar masses = the hole's mass; the fold rule; the Disk's inner edge and the Fifth from the mass; which pitch is the note per generator; the Drone 35.06 cents sharp (11).
+7. Checks to add (tools/qs-lab/run3_numbers.json): Tidal, 0.8 s: level -60.0 dB at the end, peak at 4.7 ms, pitch 12 semitones down where the level is -24 dB. Jet, Start 3, Tilt 0, note 220 Hz: 1634 Hz at `t = T`; Tilt 30: highest pitch +12.0 semitones near `x = 0.3`; Tilt 90: -24.0 at the end. Evaporation, Start 3, 2 s, note 440: 69.25 Hz at 1 s. Flare: 5.0 turns. Flyby, Redshift 7, Doppler 0: lowest point -7.00 semitones, 0 at both ends; Redshift 24: -12.00. Orbit, Doppler 100, Tilt 90: +10.8 / -8.2 semitones. Real scale: 67.6 Suns, Ratio 0.806, spin 0.67, Start 2.84: ring 249.8 Hz, spiral 0.163 s, 0 octaves; 4.3e6 Suns: 16 octaves; 1 Sun: -6; 6.3 Suns: pair 295.6 and 443.3 Hz.
+8. QS3: Spiral time, Start, Curve and Tilt stay live when the Fate is Event (they shape it: 8.1); the Real scale read-out (11); tooltips: Flyby ("one octave is the deepest dip a real flyby can come back from"), Evaporation ("the hole is gone after the flash: nothing rings"), Tidal disruption ("fades as time to the power -5/3; the pitch sinks with the glow"), Jet ("Tilt 0 points the beam at you; from the side you hear both beams sink"). No id, range or default changed in run 3.

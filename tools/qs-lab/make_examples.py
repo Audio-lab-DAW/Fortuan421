@@ -9,12 +9,11 @@ from make_examples import CSS, mp3_b64          # the Black Hole lab's
 
 SR = Q.SR
 OUT = os.path.join(HERE, 'out'); DOC = os.path.join(HERE, '..', '..', 'docs', 'quasar-listen.html')
-RUN_N = 2
-RUN = 'Run 2: Drone (the Perseus pressure waves) and Disk (the orbiting gas)'
-INTRO = ('Eight sounds made in code from the physics of hot gas around black holes. The Drone is the Perseus sound: pressure waves '
-         'in the gas of a galaxy cluster, read outward from the centre while the reading direction turns like a radar, as NASA did in 2022. '
-         'The Disk is gas in orbit: each ring has its own pitch (faster inside), it flickers, and bright knots circle in it. '
-         'No effects, no reverb: the raw generators, as the engine will make them. The examples of the earlier runs follow below the new ones.')
+RUN_N = 3
+RUN = 'Run 3: the Events, the Fates through the hole, and Real scale'
+INTRO = ('Eight sounds made in code from black hole physics. Four Events (a star torn apart, a hot spot falling in, a jet, a tiny hole evaporating), '
+         'three Fates (a note that swings past, one that circles and spirals in, notes that fall into the hole) and Real scale, where the pitch and the time come '
+         'from the mass. Each follows a real law; the text under each player says which. The examples of the earlier runs follow below the new ones.')
 
 
 def seq(items, dur):
@@ -40,57 +39,85 @@ def xf(a, b, t, w=0.25):     # a, then b from time t, cross-faded over w seconds
     return y
 
 
+def hole(y, P):                 # the Black Hole effect's prototype (BH1 run 3: collapse, redshift, spin), triggered by the note's own start
+    import bhorbit as B3
+    return B3.live3(np.ascontiguousarray(y.T), P).T
+
+
 def examples():
-    import qsgas as G
+    import qsgas as G, qsevents as E
     ex = []
-    bb = 440 * 2 ** (1 / 12)
-    f57 = G.PERSEUS_HZ * 2 ** 57
-    y = G.gate(G.drone(f57, 6.0, dict(dripple=2, dscan=55, dmoan=40, dcav=40), theta0=0.9), 0.4, 0.8)
-    ex.append(('1-perseus-57-and-58-octaves-up', 'The Perseus waves, raised 57 and 58 octaves', y,
-               'The gas of the Perseus cluster carries pressure waves about 11 thousand parsecs apart: one wave every 9.6 million years. '
-               'Raised 57 octaves (144 quadrillion times) that is 476 Hz, a slightly sharp B flat; NASA layered a second copy one octave higher. '
-               'Here both layers, each a wave train that is almost but not exactly regular, while the reading direction makes one turn: the pitch leans '
-               'as the spacing of the waves changes with direction, and the level drops where the scan crosses a bubble in the gas.',
-               'Physics: period 9.6 million years = 3.3e-15 Hz; x 2^57 = 475.7 Hz. Drone, note 475.7 Hz, Ripples 2, Scan 55 % (one turn in 6.4 s), Moan 40 %, Cavities 40 %.'))
-    y = G.gate(G.drone(bb / 8, 7.0, dict(dripple=6, dscan=50, dmoan=100, dcav=30), theta0=0.45, seed=77), 0.8, 1.0)
-    ex.append(('2-the-deep-moan', 'The deep moan', y,
-               'The same waves three octaves lower (raised 54 octaves): B flat 1, 58 Hz, with six bands: the wave and its overtones, as a pressure wave that steepens has. '
-               'Moan at 100 %: the pitch bends up to a semitone with the direction, and a vowel-like resonance wanders over the overtones. Needs speakers with bass.',
-               'Drone, note B flat 1, Ripples 6, Scan 50 %, Moan 100 %, Cavities 30 %.'))
-    y = G.gate(G.drone(bb / 4, 5.5, dict(dripple=8, dscan=70, dmoan=20, dcav=100), theta0=0.0, seed=5), 0.3, 0.6)
-    ex.append(('3-bubbles-and-the-scan', 'Bubbles: the scan crossing the hollows', y,
-               'The black hole has blown bubbles into the gas: two large ones close in, two older ones further out. With Cavities at 100 % the two lowest bands '
-               'almost vanish each time the scan crosses one (10 dB down), and the sound turns hollow. The scan also turns the sound from left to right. One turn takes 4.2 s here.',
-               'Drone, note B flat 2, Ripples 8, Scan 70 %, Moan 20 %, Cavities 100 %.'))
-    ch = sum(G.drone(f, 5.5, dict(dripple=5, dscan=35, dmoan=35, dcav=20), theta0=t0, seed=sd) for f, t0, sd in ((bb / 4, 0.0, 11), (bb / 4 * 1.5, 0.33, 12), (bb / 2 * 1.2, 0.66, 13)))
-    ex.append(('4-drone-chord', 'A pad: three drones as a chord', G.gate(ch, 1.0, 1.2),
-               'Three notes (B flat, F, D flat), each its own scan at its own angle. The slow swelling of every band is what a narrow band of noise does by itself; nothing is added.',
-               'Drone on three notes, Ripples 5, Scan 35 %, Moan 35 %, Cavities 20 %.'))
-    a = G.disk(440.0, 3.0, dict(dvisc=0, dflick=0)); b = G.disk(440.0, 2.7, dict(dvisc=100, dflick=0))
-    ex.append(('5-disk-smooth-to-rough', 'The disk: tuned rings, then turbulence', G.gate(xf(a, b, 2.8)[:int(5.5 * SR)], 0.05, 0.3),
-               'Eight rings of gas between the inner edge (the note, A 440) and 12 times that radius; each ring sounds at its orbit\'s pitch, which falls with distance by Kepler\'s law, '
-               'so the rings stand 9.2 semitones apart; the outer ones are below hearing. First Viscosity 0: narrow, steady bands. Then Viscosity 100: the rings smear into a rough hiss, '
-               'and slow swells from the outer rings ride inward on everything inside them, as in a real disk.',
-               'Physics: pitch ~ radius^(-3/2); loudness per ring by the real heat profile (brightest at 2.25 times the inner edge, not at the edge). Disk, note A4, Heat 60 %, Flicker 0, Viscosity 0 then 100 %.'))
-    y = G.disk(900.0, 4.5, dict(dsk=-14, dfifth=100, dflick=70, dfrate=6, dvisc=30), real_pair=(300.0, 450.0))
-    ex.append(('6-real-3-2-pair', 'A measured fifth: the black hole GRO J1655-40', G.gate(y, 0.05, 0.3),
-               'This black hole of about six Suns flickers at 300 and 450 times a second: a pure fifth, measured in its X-rays, and already in hearing range: nothing is transposed. '
-               'Under it the slow flicker (6 times a second, a little unsteady, as the real ones are). Nobody knows for certain what makes the pair; the lower tone is the stronger one.',
-               'Physics: the pairs of three black holes sit at 2 and 3 times 931 Hz divided by the mass in Suns (Remillard and McClintock 2006). Disk -14 dB, Fifth 100 %, Flicker 70 % at 6 Hz, note 900 Hz.'))
-    p1 = G.disk(220.0, 2.0, dict(dsk=-18, dspots=1, btilt=30, dflick=0, dfrate=8)); p2 = G.disk(220.0, 2.0, dict(dsk=-18, dspots=3, btilt=60, dflick=0, dfrate=8))
-    p3 = G.disk(220.0, 2.0, dict(dsk=-18, dspots=6, btilt=90, dflick=0, dfrate=8))
-    ex.append(('7-hot-spots', 'Hot spots: one, three, six bright knots circling', G.gate(xf(xf(p1, p2, 1.8), p3, 3.6)[:int(5.5 * SR)], 0.05, 0.3),
-               'A bright knot in the disk is seen moving toward us and away once a turn: its pitch rises and falls by the Doppler effect and it is much brighter while approaching. '
-               'One knot at the inner edge seen at 30 degrees (the pitch swings +4.5 and -3.9 semitones), then three at 60 degrees, then six seen edge-on (+8.3 and -6.7 semitones, 15 dB louder coming than going). '
-               'The knots sit on the orbits that take 1, 2, 3 ... times as long as the innermost: their pitches are the note, an octave below, a twelfth below, and so on.',
-               'Physics: speed at the inner edge 0.41 of light; pitch x 1 / (1 - speed toward you); brightness ~ that factor to the 4th power, which also shapes the tone itself. Disk -18 dB, note A3, Flicker rate 8 Hz (the first knot circles once a second).'))
-    dr = G.gate(G.drone(bb / 8, 4.5, dict(dripple=6, dscan=45, dmoan=70, dcav=20), theta0=0.3, seed=3), 0.3, 0.8)
-    dk = G.gate(G.disk(bb / 2, 4.5, dict(dsk=-8, dflick=50, dfrate=4, dvisc=30, dfifth=40, dspots=2, btilt=40)), 0.3, 0.8)
-    Pb = dict(rspin=0.998, rmodes=4, rlen=400, rstrike=40, rover=20, btilt=40, rng=0)
-    mel = seq([(0.3 + 0.5 * k, Q.voice(f, Pb, fate='Ring'), 0.35) for k, f in enumerate([bb / 2, bb / 2 * 1.2, bb / 2 * 1.5, bb / 2 * 1.8, bb, bb / 2 * 1.5, bb / 2 * 1.2])], 4.5)
-    ex.append(('8-together', 'Together: bells over the moan and a flickering disk', dr + 0.7 * dk + mel,
-               'The Drone on B flat 1, the Disk two octaves above it with its slow flicker, the 3:2 pair and two hot spots, and the Ring of run 1 playing a melody on top.',
-               'Drone (Ripples 6, Moan 70 %), Disk (Flicker 50 % at 4 Hz, Fifth 40 %, Hot spots 2, Viscosity 30 %), Ring (Hole spin 0.998, Modes 4).'))
+    A = 220.0
+    # 1 Tidal disruption
+    y = seq([(0.1, E.event('Tidal', 110.0, dict(btime=0.8, rng=-90)), 1.0), (1.2, E.event('Tidal', 110.0, dict(btime=0.8, rng=-6, rspin=0.3, rstrike=90, rover=60)), 1.0),
+             (2.4, E.event('Tidal', 440.0, dict(btime=3.0, rng=-10, rspin=0.95, rmodes=3, rlen=400)), 1.0)], 5.8)
+    ex.append(('1-tidal-disruption', 'Tidal disruption: a star torn apart', y,
+               'A star that comes too close is pulled apart; half of it falls back and lights up. The glow rises fast and then fades by a power law, time to the power -5/3: '
+               'steep at first, then a tail that never quite ends. As the glow fades it cools, so the pitch sinks with the level (one octave for every 24 dB). '
+               'First the event alone on a low A (a kick made by gravity), then with the Ring struck at the same moment, then a long one of 3 s two octaves higher.',
+               'Physics: brightness ~ t^(-5/3) (Rees 1988, corrected by Phinney 1989); colour ~ brightness^(1/4) (a glowing body). Event Tidal disruption, Spiral time 0.8 s and 3 s; the peak comes at 1/171 of the length (4.7 ms), -60 dB at the end.'))
+    # 2 Flare
+    y = seq([(0.1, E.event('Flare', 440.0, dict(btime=2.6, btilt=30, bstart=3, rng=-8, rspin=0.9, rmodes=3, rlen=300)), 1.0),
+             (3.3, E.event('Flare', 330.0, dict(btime=2.0, btilt=90, bstart=2, rng=-8, rspin=0.9, rmodes=3, rlen=300)), 0.8)], 6.3)
+    ex.append(('2-flare', 'Flare: a hot spot circles in and falls', y,
+               'A bright knot of gas lights up in the disk and circles the hole, faster and higher as it sinks toward the inner edge; each time it swings toward us it is louder and higher (Doppler), '
+               'and it moves left and right. Five turns, then it falls in and the hole rings. First seen at 30 degrees (three octaves of climb), then edge-on (two octaves): the swings are much larger.',
+               'Physics: orbit pitch ~ radius^(-3/2); speed 0.41 of light at the inner edge; seen in 2018 at the centre of the Milky Way (period about 45 minutes, 30 % of the speed of light). Event Flare, Spiral time 2.6 s and 2 s, Start 3 and 2, Tilt 30 and 90.'))
+    # 3 Jet
+    y = seq([(0.1, E.event('Jet', A, dict(btime=1.1, btilt=0, bstart=3)), 1.0), (1.9, E.event('Jet', A, dict(btime=1.1, btilt=30, bstart=3)), 1.0),
+             (3.7, E.event('Jet', A, dict(btime=1.1, btilt=90, bstart=3)), 1.0)], 5.6)
+    ex.append(('3-jet', 'Jet: the beam and its twin, from three sides', y,
+               'A black hole shoots two beams in opposite directions, nearly as fast as light. The one coming at us is shifted up and made brighter; its twin going away is shifted down and fades. '
+               'Pointing straight at us (Tilt 0): three octaves up, hard and bright. At 30 degrees: up one octave, then back down a fourth as the beam outruns its own light, with the twin sinking under it. '
+               'From the side (Tilt 90): both beams sink together, two octaves, one left and one right.',
+               'Physics: Doppler factor 1 / (gamma (1 - speed x cos Tilt)); the twin has + instead of -. Start 3 = final speed 0.969 of light (gamma 4.1). Event Jet, Spiral time 1.1 s, note A3.'))
+    # 4 Evaporation
+    y = seq([(0.1, E.event('Evaporation', 880.0, dict(btime=2.2, bstart=3, bcurve=0)), 1.0), (2.8, E.event('Evaporation', 880.0, dict(btime=2.6, bstart=4, bcurve=85)), 1.0)], 5.8)
+    ex.append(('4-evaporation', 'Evaporation: the last moments of a tiny hole', y,
+               'A black hole glows faintly, and the smaller it gets the hotter it glows, so it shrinks faster and faster and ends in a flash. After the flash there is no hole left, so nothing rings. '
+               'First the real law: almost nothing happens for 88 % of the time (the first of three octaves), then it runs away. Then the same with Curve at 85 %, which spreads the climb evenly: a riser.',
+               'Physics: temperature ~ 1 / mass, mass ~ (time left)^(1/3), brightness ~ temperature^2: 12 dB louder for every octave. Event Evaporation, Spiral time 2.2 s (Start 3, Curve 0) and 2.6 s (Start 4, Curve 85 %).'))
+    # 5 Flyby
+    n = int(2.6 * SR); t = np.arange(n) / SR; parts = []
+    for k, (sh, dp, f0) in enumerate(((7, 30, A), (12, 100, A * 1.5))):
+        pf, lv, pan, D = E.flyby_laws(t, 2.6, shift=sh, dopp=dp, dim=50)
+        parts.append((0.1 + 2.8 * k, G.gate(E.place(E.matter(f0 * pf, bright=0.7), pan, lv), 0.02, 0.15), 1.0))
+    ex.append(('5-flyby', 'Fate Flyby: a note swings past and escapes', seq(parts, 5.7),
+               'A plain bright tone (Matter) passes the hole on an open path. Its clock runs slow near the hole, so the pitch dips and comes back; before the closest point it moves toward us (a little sharp), after it away (flat), and it crosses from left to right. '
+               'First Redshift 7: a dip of a fifth, closest approach at three times the horizon radius. Then Redshift 12 with Doppler 100 %: one octave, the deepest dip a real flyby can come back from; any closer and the hole keeps it.',
+               'Physics: on a fall from far away the clock runs at 1 - (horizon radius / distance); the path is a parabola (Barker\'s equation, solved in closed form). Fate Flyby, Spiral time 2.6 s, Redshift 7 then 12, Doppler 30 then 100 %.'))
+    # 6 Orbit, then the fall
+    n = int(4.4 * SR); pf, lv, pan, th = E.orbit_laws(n, SR, 0.25, dopp=70, tilt=60, insp=100, t_fall=3.0, fall_s=1.2)
+    t = np.arange(n) / SR; yv = np.clip((t - 3.0) / 1.2, 0, 1); fall = (1 - yv) ** 2.0 * (yv < 1)
+    tone = E.matter(A * pf * 2.0 ** (-7 / 12 * yv ** 1.5), bright=0.5, sub=0.3)
+    ex.append(('6-orbit-and-fall', 'Fate Orbit: circling while held, spiralling in on release', G.gate(E.place(tone, pan, lv * fall), 0.03, 0.05),
+               'While the key is held the note circles the hole four times a second: toward us it is higher and louder, away from us lower and softer, and it turns left and right. '
+               'At 3 s the key is released: the orbit shrinks by the same law as the two holes of run 1, so the wobble speeds up (to 40 turns a second) and deepens as the note falls, sinks in pitch and is gone.',
+               'Physics: pitch x 1 / (1 - speed toward you), brightness by the square of that; on release the period shrinks as (1 - time)^(3/8) and the speed grows as period^(-1/3). Fate Orbit, Period 250 ms, Doppler 70 %, Tilt 60, Inspiral 100 %, Horizon about 1 s.'))
+    # 7 Collapse through the hole (BH1's prototype)
+    Pb = dict(rspin=0.998, rmodes=4, rlen=1200, rstrike=50, rover=20, btilt=40, rng=0)
+    dry = np.zeros((int(2.8 * SR), 2))
+    for k, f0 in enumerate((A, A * 1.5, A * 2)):
+        r = Q.voice(f0, Pb, fate='Ring')[:len(dry)]; dry[:len(r)] += 0.3 * r
+    ch = sum(E.matter(np.full(len(dry), f0), bright=0.8) for f0 in (A / 2, A * 0.75, A * 1.25))
+    dry += 0.25 * G.gate(np.stack([ch, ch], axis=1), 0.005, 0.3)
+    wet = hole(dry, dict(mass=100, hor=700, hold=60, shift=12, bend=1.5, dim=60, dilate=40, spin=70, srate=1.5, kepler=80, dopp=60, tear=30, smear=30))
+    ex.append(('7-collapse', 'Fate Collapse: bells and a chord fall into the hole', seq([(0.0, dry, 1.0), (2.9, wet, 1.0)], 5.8),
+               'Three long bells (the Ring at the fastest spin) over a bright chord (Matter). First as they are. Then the same notes with the Fate Collapse: each note opens the hole and falls in during the Horizon time (0.7 s), '
+               'sinking in pitch, slowing, darkening and circling faster as it goes, which is the Black Hole effect\'s own chain (its prototype by lane BH1) set off by the note instead of by a detector.',
+               'Ring: Hole spin 0.998, Modes 4, Length 1200 %. The hole: Mass 100 %, Horizon 700 ms, Stable orbit 60 ms, Redshift 12, Dim 60 %, Spin 70 % at 1.5 Hz, Kepler 80 %, Tear 30 %.'))
+    # 8 Real scale
+    def real_merge(M, a=0.67, q=0.806, st=2.84):
+        r = E.real_scale(M, q, a, st)
+        return Q.voice(r['ring_heard_hz'], dict(btime=r['spiral_heard_s'], bstart=st, bratio=q, rspin=a, bin=-3, rng=-3)), r
+    m1, r1 = real_merge(10.0); m2, r2 = real_merge(67.6); m3, r3 = real_merge(4.3e6)
+    dk = G.gate(G.disk(r1['disk_inner_hz'], 2.2, dict(dsk=-12, dfifth=100, dflick=40, dfrate=5, dvisc=30), real_pair=r1['pair_hz']), 0.05, 0.3)
+    ex.append(('8-real-scale', 'Real scale: three real holes, then a real disk', seq([(0.2, m1, 0.5), (1.0, m2, 1.0), (2.0, m3, 1.0), (3.0, dk, 1.0)], 5.4),
+               'With Real scale on, the pitch and the time come from the mass. A merger that leaves a hole of 10 Suns: a chirp of %.0f thousandths of a second ending at %.0f Hz, exactly as it would arrive, nothing moved. '
+               'The 2015 merger as the detectors heard it (67.6 Suns after the stretch of the expanding universe): %.2f s, ending at %.0f Hz. A hole like the one in the centre of the Milky Way (4.3 million Suns): '
+               'the real spiral over the same span takes %.1f hours and ends at %.4f Hz; raised 16 octaves it is %.2f s and %.0f Hz. Last, the disk of the 10 Sun hole at its real pitches: inner edge %.0f Hz, the 3:2 pair at %.0f and %.0f Hz.'
+               % (r1['spiral_s'] * 1000, r1['ring_hz'], r2['spiral_s'], r2['ring_hz'], r3['spiral_s'] / 3600, r3['ring_hz'], r3['spiral_heard_s'], r3['ring_heard_hz'], r1['disk_inner_hz'], r1['pair_hz'][0], r1['pair_hz'][1]),
+               'Physics: every pitch is a number divided by the mass in Suns (ring 17.3 kHz at spin 0.7, disk edge 4.65 kHz, pair 1862 and 2793 Hz); every time is multiplied by it. Folding by whole octaves keeps all intervals and speeds the time up by the same factor.'))
     return ex
 
 
