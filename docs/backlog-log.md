@@ -14097,3 +14097,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 - Test on your Mac (after the next native build): 1. Add Quasar, play The First Chirp: it sounds as before. 2. Hold a chord with Drone and Disk on: no clicks, the CPU meter a little lower. 3. The display still shows the real spiral's seconds with Real scale on.
 - QS3 needs: nothing. QS1 needs: nothing. BH2 needs: nothing. NB needs: please request a build (alengine 1.13; the last request, 23:18 Brussels, was under 60 minutes old at push time). Also for NB or the owner of measure/shaper/ftrot: fx_check fails 3 pass-through checks on this runner (not Quasar).
 - Summary line: task QS2 T8 (alengine 1.13): Quasar's inner hole skips the display report it never shows (sound unchanged, a little less CPU); quasar_check 0 failed, ci_local 46/46 + app 3/3; NB please request a build. QS2 stays complete.
+
+## 6 December 2026: task UP round 5 area 7 (API)
+- About, start screen, dialogs, menus, notifications and toasts, dark and Light: taskUP_7, taskUP_15, taskAPI_1 pass, screenshots looked at, clean. taskUP_15 read the bell list while it was still fading in (every ratio 1.00 on this runner); it now waits until the list is fully shown. No app change.
+- Summary line: UP round 5 area 7 clean; taskUP_15 steadier; next area 8.

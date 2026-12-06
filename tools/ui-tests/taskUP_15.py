@@ -37,6 +37,8 @@ with sync_playwright() as p:
             rows = R("(()=>{const L=OVN.log.slice(-12).reverse();return [...ctxm.querySelectorAll('[data-i]')].filter(b=>+b.dataset.i>0).map((b,i)=>[L[i]&&L[i].text,(b.querySelector('.mlab').firstChild||{}).textContent,!!b.querySelector('.msub')&&b.querySelector('.msub').textContent.trim().length>0,b.classList.contains('lfSeen')])})()")
             ok(rows and all(a == t and s for a, t, s, _ in rows), '%s: notification list: whole messages, each with its time (pass %d)' % (m, k), [r for r in rows if r[0] != r[1] or not r[2]][:2])
             if k: ok(any(r[3] for r in rows), m + ': some rows are read (lfSeen)')
+            try: pg.wait_for_function("()=>{let o=1;for(let n=document.getElementById('ctxm');n&&n.nodeType===1;n=n.parentElement)o*=+getComputedStyle(n).opacity;return o>0.99}", timeout=8000)  # slow runner: the list may still fade in
+            except Exception: pass
             bad = pg.evaluate(CON, '#ctxm')
             ok(not bad, '%s: notification list: text AA, not cut off (pass %d)' % (m, k), bad[:4])
             R("closeMenu()"); pg.wait_for_timeout(250)
