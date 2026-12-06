@@ -14,14 +14,15 @@ Contract: docs/alpha-centauri-instrument.md section 2; cockpit drop-in: tools/as
   as4cBusy; IntersectionObserver for on screen; opt.auto steps the level of detail. Dock: compact (aspect 560/300), window 900/420.
   Tests set UI.as4View='plain' in taskAS4_1/2.
 
+- C4 (v0.804): c4.py builds docs/alpha-centauri-presets.json in (AS4J; AS4.PRE keys = as4Key(name), 'init' Default); as4Params, as4Tabs,
+  as4cBar, as4Panel, as4Render reassigned in the C4 block; Preview data-as4h (AS4R.hear), plain drop zone [data-as4drop]; w1note/w2note.
+
 ## Next
-- C4: docs/alpha-centauri-presets.json (AS1, 20 presets) into AS4.PRE; isotope list Core, Hollow, Prime, Shard first (default
-  'basic' today); sample drop on the plain panel too (cockpit's reactor already drops); a preview key; Render (Kick designer's).
-- Then the user's notes; polish at 2194x1139 at 1.75x. Automation moving a value while the cockpit shows: call AS4CK.ck.changed(id)
-  (not done: the cockpit shows it at the next panel build).
+- C1 to C4 done. Only the user's notes from the log, then the polish pass at 2194x1139 at 1.75x; when nothing is asked, log 'task AS4 complete'.
+- Open: automation moving a value while the cockpit shows (AS4CK.ck.changed(id)); AS3 isotope names and report; AS2 Wave notes in the cockpit.
 
 ## Anchors
-- Edit: c1.py, c2.py, c3.py (python3 tools/feature-lab/as4/c3.py index.html [VERSION]); each goes after the previous block's end.
-- Tests: tools/ui-tests/taskAS4_1..3.py index.html <out>. Smoke: NODE_PATH=$(npm root -g) xvfb-run -a -s "-screen 0 4000x2200x24"
+- Edit: c1.py to c4.py (python3 tools/feature-lab/as4/c4.py index.html [VERSION]; c1.py cannot rerun once C3 is in); each goes after the previous block's end.
+- Tests: tools/ui-tests/taskAS4_1..4.py index.html <out>. Smoke: NODE_PATH=$(npm root -g) xvfb-run -a -s "-screen 0 4000x2200x24"
   node tools/release-gate/smoke_electron.js --secs 20 --scen none (needs npm ci in desktop/). Lint: .deps/node_modules acorn.
 - Perf: frame_budget.py --size gate --ab plain.html cockpit.html with an injected stand-in feed (see C3 log).

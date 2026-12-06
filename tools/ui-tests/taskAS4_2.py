@@ -23,7 +23,7 @@ with sync_playwright() as sync:
       for(const e of d.querySelectorAll('[data-as4s]'))o.add(e.dataset.as4s);for(const e of d.querySelectorAll('[data-as4b]'))o.add(e.dataset.as4b.split(':')[0]);
       for(const e of d.querySelectorAll('[data-as4e]'))o.add('e'+e.dataset.as4e+'x'),o.add('e'+e.dataset.as4e+'y');for(const e of d.querySelectorAll('[data-as4src]'))o.add(e.dataset.as4src);
       if(d.querySelector('[data-as4t]'))o.add('text');o.delete('cfg');if(d.querySelector('[data-as4b^="cfg:"]'))o.add('config');return[...o]})()""")
-    ids = [k for k in J("Object.keys(AS4.p).concat(Object.keys(AS4.sw),Object.keys(AS4.init))") if k not in ('sname', 'abnote')]  # abnote shows when its Sync is on (checked below)
+    ids = [k for k in J("Object.keys(AS4.p).concat(Object.keys(AS4.sw),Object.keys(AS4.init))") if k not in ('sname', 'abnote', 'w1note', 'w2note')]  # abnote shows when its Sync is on (checked below); w1note, w2note: taskAS4_4
     miss = [k for k in ids if k not in have]
     ok(not miss, 'every id of the contract has a control on the panel (%d ids)' % len(ids), miss)
     nt = J("[...fxin.querySelectorAll('.as4d [data-c^=\"fx:acen:\"],.as4d [data-as4s],.as4d [data-as4b]:not([data-as4b^=\"fold:\"]),.as4d [data-as4src],.as4d [data-as4e]')].filter(e=>{const t=e.getAttribute('title')||(e.closest('[title]')||{}).title||(e.querySelector&&e.querySelector('title')&&e.querySelector('title').textContent)||'';return t.length<12}).map(e=>e.dataset.c||e.dataset.as4s||e.dataset.as4b||e.dataset.as4src||e.dataset.as4e)")

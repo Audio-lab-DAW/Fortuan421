@@ -19,3 +19,4 @@ v0.797: Black Hole has twelve presets, a Key track for Trigger Sidechain and 'Ha
 v0.798: an audio engine restart (Auto buffer, Settings) no longer keeps the web engine running beside 421Thalamus (task PW 12).
 v0.802: spectra stop re-reading the resting web engine's analysers while 421Thalamus plays: the Map strip's spectrum costs less, same picture (task PM 6a).
 v0.803: the chosen output is found at every start again; 421Thalamus waits for an output that appears late and finds one whose id changed by its name (task NB).
+v0.804: Proxima Centauri has its 20 presets in groups, its own isotopes first, a Preview key and Render through 421Thalamus (task AS4 C4).

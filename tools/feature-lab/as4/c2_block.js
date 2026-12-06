@@ -106,7 +106,7 @@ function as4Panel(t,I){const K=(a,c)=>a.map(k=>as4Kn(I,k,c)).join(''),W=a=>`<div
     K(['talk','lang','tongue','throat','tseed'])+W(['rand','tsync','tstep']));
   const ab=as4Sec('abd','Abduction',`<button class="smtg as4abd${+I.abd?' on':''}" data-as4b="abd" aria-pressed="${+I.abd?'true':'false'}" title="${esc(as4Tip('abd'))}">${+I.abhold?'Abduct<br><small>press, press again</small>':'Abduct<br><small>hold</small>'}</button>`+K(['abdep','abtime','abwob','abrate','absnap'])+W(['abdir','absync','abnote','abhold','abmw']));
   const fld=as4Sec('field','Field',K(['space','shim','echo','efb'])+W(['enote']));
-  const mot=as4Sec('motion','Motion',`<div class="as4srcs">${AS4P.src.map(([k,n])=>as4Src(I,k,n)).join('')}</div>`+K(['w1rate','w1amt','w2rate','w2amt'])+W(['w1sync','w1shape','w2sync','w2shape'])+K(['ma','mh','md','ms','mr','mamt']));
+  const mot=as4Sec('motion','Motion',`<div class="as4srcs">${AS4P.src.map(([k,n])=>as4Src(I,k,n)).join('')}</div>`+K(['w1rate','w1amt','w2rate','w2amt'])+W(['w1sync','w1note','w1shape','w2sync','w2note','w2shape'])+K(['ma','mh','md','ms','mr','mamt']));
   const env=as4Sec('env','Envelope',K(['aa','ah','ad','as','ar']));
   const glob=as4Sec('global','Global',K(['level','morph'])+`<div class="as4ws"><button class="smtg" data-as4b="setb" title="${esc(as4Tip('setb'))}">Set B</button><button class="smtg" data-as4b="ab" title="${esc(as4Tip('ab'))}">A/B</button><button class="smtg" data-as4b="render" title="${esc(as4Tip('render')+' '+as4Eng())}">Render</button></div>`);
   return instShell(t,I,esc(ACEN_NAME),`<div class="as4d0">${as4Pic(I)}</div><div class="as4body">${mode}${reac}${amps}${foc}${tx}${ab}${fld}${mot}${env}${glob}</div>`,'as4d')}

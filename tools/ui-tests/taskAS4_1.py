@@ -28,7 +28,7 @@ for ln in doc.splitlines():
             m = re.match(r'(-?[\d.]+)\.\.(-?[\d.]+)', rngs[i])
             if m: RNG[k] = (float(m.group(1)), float(m.group(2)))
 for k in ('e1x', 'e1y', 'e2x', 'e2y', 'e3x', 'e3y'): RNG[k] = (-100, 100)
-WORDS = {'mode': 'Pulse', 'iso': 'basic', 'lsync': 'Free', 'lnote': '1/16', 'config': 'Delta', 'bpol': 'All', 'fshape': 'Detune', 'text': '', 'tstep': '1/8', 'tsync': 'Note',
+WORDS = {'mode': 'Pulse', 'iso': 'Core', 'lsync': 'Free', 'lnote': '1/16', 'config': 'Delta', 'bpol': 'All', 'fshape': 'Detune', 'text': '', 'tstep': '1/8', 'tsync': 'Note',
          'abdir': 'Up', 'absync': 'Note', 'abnote': '1/1', 'enote': '1/8 dotted', 'w1sync': 'Free', 'w1shape': 'Sine', 'w1to': '', 'w2sync': 'Free', 'w2shape': 'Sine', 'w2to': '', 'mto': ''}
 STUB = """window.AS4C=[];const ASAPI={live(){},cmd(c,o){AS4C.push([c,o]);return Promise.resolve({ok:true,lanes:1})},monitor(){return Promise.resolve({ok:true})},
   on(f){return()=>{}},project(scene,bufs){AS4C.push(['project',scene,bufs]);return Promise.resolve({ok:true})},bounce(){return Promise.resolve({ok:false})}};
