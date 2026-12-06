@@ -26,6 +26,7 @@ def run(pw, idx, a):
         return prof, st
     finally: b.close()
 
+CALLERS = None; CALL = collections.Counter()
 def under(prof, roots, secs):
     N = {n['id']: n for n in prof['nodes']}; par = {}
     for n in prof['nodes']:
@@ -39,6 +40,7 @@ def under(prof, roots, secs):
         names = [c['functionName'] for c in chain]
         if not any(r in names for r in roots): continue
         tot += ms; f = chain[0]; selfT['%s:%d' % (f['functionName'] or '?', f['lineNumber'] + 1)] += ms
+        if CALLERS and f['functionName'] == CALLERS and len(chain) > 1: CALL[' < '.join('%s:%d' % (c['functionName'] or '?', c['lineNumber'] + 1) for c in chain[1:4])] += ms / secs
         seen = set()
         for c in chain:
             k = '%s:%d' % (c['functionName'] or '?', c['lineNumber'] + 1)
@@ -49,8 +51,8 @@ def under(prof, roots, secs):
 ap = argparse.ArgumentParser(); ap.add_argument('index', nargs='?', default='index.html'); ap.add_argument('--root', default='drawMixer')
 ap.add_argument('--phase', default='idle'); ap.add_argument('--size', default='4k'); ap.add_argument('--secs', type=float, default=8)
 ap.add_argument('--wait', type=float, default=4.5); ap.add_argument('--top', type=int, default=25); ap.add_argument('--glass', default='solid')
-ap.add_argument('--ab', nargs=2); ap.add_argument('--rounds', type=int, default=2)
-a = ap.parse_args(); roots = a.root.split(',')
+ap.add_argument('--callers', help='also list who calls this function (self time by its three callers)'); ap.add_argument('--ab', nargs=2); ap.add_argument('--rounds', type=int, default=2)
+a = ap.parse_args(); roots = a.root.split(','); CALLERS = a.callers; CALL = collections.Counter()
 with sync_playwright() as pw:
     if a.ab:
         R = collections.defaultdict(list)
@@ -64,3 +66,4 @@ with sync_playwright() as pw:
         print('%s %s under %s: %.2f ms a second' % (a.size, a.phase, a.root, t), st or '')
         print('self:'); [print('  %7.2f  %s' % (v, k)) for k, v in sorted(sf.items(), key=lambda x: -x[1])[:a.top]]
         print('inclusive:'); [print('  %7.2f  %s' % (v, k)) for k, v in sorted(inc.items(), key=lambda x: -x[1])[:a.top]]
+        if CALLERS: print('callers of %s:' % CALLERS); [print('  %7.2f  %s' % (v, k)) for k, v in CALL.most_common(a.top)]

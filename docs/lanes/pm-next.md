@@ -4,11 +4,10 @@ Goal: 240 fps on the user's Mac (4K, zoom 1.5): my areas draw only when their va
 Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: PM1, PM2, PM3), this file.
 
 ## Done
-- PM 1 v0.710 paTick keeps its param list (pm1.py); PM 1b v0.720 lfMvTick rests after 60 unchanged redraws (pm1b.py).
+- PM 1 v0.710 paTick keeps its param list; PM 1b v0.720 lfMvTick rests after 60 unchanged redraws (pm1.py, pm1b.py).
 - PM 3a v0.733: the mixer at rest (pm3Rest, PM3A; gate in drawMixer after ltMxCtl, inmMixer skips): after 220 silent
-  pictures + hold, strips and veils stop; wake on busy/LINT/FITV/MXV/classes, probe every 4th pass. pm3a.py, taskPM_3a.
-  Idle drawMixer 8.4 -> 4.9 ms/s (4k), 9.1 -> 4.4 (gate). Still at rest: cs2Tick (cable dots, PX asks the user), mxsTick,
-  abxTick, w9PanTick, the probe.
+  pictures + hold, strips and veils stop; wake on busy/LINT/FITV/MXV/classes, probe every 4th pass. pm3a.py, taskPM_3a. Idle drawMixer 8.4 -> 4.9 ms/s (4k).
+  Still at rest: cs2Tick (cable dots, PX asks the user), mxsTick, abxTick, w9PanTick, the probe.
 - PM 2a v0.740: ingComp's still part (grid, labels, curve) in a canvas of its own (pm2Q/pm2Put, PM2A, pm2a.py, taskPM_2a).
   A draw 0.56 -> 0.33 ms (4k, incl. raster; time with getImageData(0,0,1,1) after each draw, else the GPU raster is unseen).
   Dropped: viz in PX's read phase (forced restyle moves to the meters), display:none twin (forces).
@@ -19,21 +18,21 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: 
   Limiter left (grid inside INS.grh). Fractals shows no Pro EQ: the bench adds one.
 - PM 3c v0.758: w9PanTick keeps its list (pm3cList, PM3C.gen bumped by w9PanSync), w9PanDraw re-measures only on a
   ResizeObserver mark (pm3cResized). pm3c.py, pm3c_bench.py (forces CVIS: cloud mixer too short for pictures), taskPM_3c.
+- PM 4a v0.765: lfMvInit returns first when built; pm4Q/pm4Mxs keep the mixer's row and master box (pm4a.py, taskPM_4a).
+  4k: lfMvTick -12 %, drawMixer -18 %. Fader meters' Layerize: no gain seen without Settings (PX does header meters).
 
 ## Next (in order)
-1. PM3 playing: drawMixer only for strips whose level changed (ltMxQuiet does wave/meter quiet strips only). Pans in one
-   canvas: skipped (z-order under the knob svg would change the look).
-   Still at rest: cs2Tick (cable dots, PX), abxTick (cheap), the PM3A probe (pm3Ans allocs arrays: small).
+1. PM3 playing: drawMixer only for strips whose level changed (ltMxQuiet: wave/meter quiet only); mxsTick's peak-box query.
 2. lfMvTick playing (on the Mac 0.84 ms/frame): FFT (getFloatFrequencyData, 8192) is 30 %, NI_hrDraw redraws a static
    keyboard each draw (semi-transparent over the spectrum: cache not exact), lfMvWave 10 %.
 3. Other displays with a big still part (VIZX in Fractals: check which are shown); pm2Q takes Inter now.
 4. When PX's scheduler lands, move lfMvTick onto it.
 ## How to measure (cloud is noisy: whole-page A/B swings +-60 %)
-- Best: tools/perf/pm/pm_prof.py [index] --root drawMixer --phase idle|playing --wait S (self + inclusive under the root),
+- Best: tools/perf/pm/pm_prof.py [index] [--callers querySelector] --root drawMixer --phase idle|playing --wait S (self + inclusive under the root),
   --ab OLD NEW --rounds 2. Things that rest after N passes need a long --wait in the cloud (4k: 150 s, gate: 90 s).
 - pm_ab.py OLD NEW --names fn (big changes only). Long runs: nohup in background (tool calls stop at 10 min). In-page microbench via AudioLab.run, old vs new interleaved.
 - Setup: npm install --prefix tools/release-gate/.deps acorn@8.14.0; (cd desktop && npm ci); path.txt; sync-app.js BEFORE smoke.
-- Smoke: xvfb-run -a -s "-screen 0 4000x2200x24" node tools/release-gate/smoke_electron.js --secs 20 --scen none,keyboard
+- Smoke (needs desktop/node_modules/electron/dist; if missing: style_trace --settings --mouse for page errors): xvfb-run -a -s "-screen 0 4000x2200x24" node tools/release-gate/smoke_electron.js --secs 20 --scen none,keyboard
 ## Rules I keep forgetting
 - Never touch desktop/app-version.json or the release branch; RN names final. VERSION = main + 0.001; sync-app.js; 1 update-notes line.
 - bpmAt and hsh are known duplicate names; pmSetOn etc. are performance mode's (not mine): my names pm1b*, PM1B*, pmMv*.

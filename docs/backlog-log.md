@@ -12830,3 +12830,14 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Display reports carry up to 64 numbers (was 8): Processor::DR_MAX = 64 (core/device.h), the engine's DrSlot and both copies ("dr" devices, "di" instruments) use it; Instrument::drRead too; 'caps' answers drMax:64. Black Hole's 56-number display (BH2 E3) can now report through drRead. Still open for BH2: Hawking's second device output.
 - ci_local: PASS 40/40 checks + the packaged app 3/3 runs (nb_instdr_check gains the drMax line).
 - Summary line: task NB BH2 needs: display reports up to 64 numbers (alengine 0.81, caps drMax), ci_local 40/40 + app 3/3; build waits for the 60-minute rule.
+
+## 6 December 2026: task PM 4a v0.765: the same element looked up every frame
+- lfMvInit (the Map strip's analysers, every animation frame) searched the page for '#mapw .cv' before checking it was already built; now it returns first when built. drawMixer and inmVis looked up the mixer's strip row (.mxs) every pass, inlMx its master box and canvas: now kept (pm4Q / pm4Mxs) and looked up again only when the kept element left the page or the window. Same elements, nothing drawn changes; UI.pm4a=false queries as before.
+- Numbers (cloud profile, playing, Fractals, mixer and devices open; pm_prof.py --ab, 3 rounds): 3840x2160 zoom 1.5: lfMvTick 29.2 -> 25.7 ms a second (-12 %), drawMixer 16.8 -> 13.7 (-18 %). 2194x1139 1.75x: within the cloud's noise (+-5 %); the profile's callers show what went: querySelector under the two ticks lfMvInit 1.10, inmVis 0.25, drawMixer 0.04 ms a second -> 0; both ticks together 51.3 -> 49.1 ms a second.
+- Mixer fader meters and Layerize (PX 2g asked): with the header meters hidden, hiding the fader meters' bars and peak lines changed Commit and paint within noise in this setup (no Settings), so not changed; PX keeps the header meters. Found for PX/LT: the rAF naming wrapper (line ~30492, ltpNm) costs ~1.5 ms a second for lfMvTick alone (a closure and defineProperty per call); remaining queries a pass: cs2Tick 0.9, mxsTick 0.6 (strip peak boxes) ms a second.
+- Tools: pm_prof.py --callers FN (who calls a function, by self time). Edit: tools/perf/pm/pm4a.py. Checks: taskPM_4a 10/10, lint clean, no new duplicate names, headless start-up (style_trace --settings --mouse) without page errors; no Electron binary in this run (download blocked), so no Electron smoke.
+### Test on your Mac: task PM 4a
+1. Play Fractals with the mixer and devices open: meters, the Map strip's analysers (spectrum, wave, stereo, level) move as before (Dark and Light).
+2. Close and reopen the mixer, change the mixer's view: the meters and the master's loudness target box keep working.
+3. Stop: everything settles and the mixer comes to rest as before.
+- Summary line: task PM 4a v0.765: the Map strip's analysers and the mixer stop searching the page for the same elements every frame; -12 % and -18 % of their time at 4k.

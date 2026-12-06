@@ -105,6 +105,7 @@ Rule for every item: what is seen and heard stays the same; measure before and a
 - PM 3b v0.747: the mixer's other ticks at rest (mxsTick, pans, inmVis) and change-only master read-outs: a mixer pass at rest ~0.08 ms cheaper (4k, in-page). Next: PM2b the other displays' still parts.
 - PM 2b v0.752: the Pro EQ's display keeps its still part (grid, labels) in the page-hosted still canvas (pm2Host: outside the page Inter draws differently): a draw 1.30 -> 0.92 ms at 4k incl. raster, same pixels. Next: PM3 playing (drawMixer per changed strip, w9PanTick).
 - PM 3c v0.758: the pans' stereoscope while playing keeps its strip list and measures a pan only when its box changed (ResizeObserver): a pass with the frame's layout 2.51 -> 0.56 ms at 4k, 2.46 -> 0.63 at the gate size, same pixels. Next: drawMixer per changed strip, then lfMvTick playing.
+- PM 4a v0.765: lfMvInit returns before its page search once built; the mixer's row and master box kept (pm4Q): at 4k lfMvTick -12 %, drawMixer -18 % (cloud profile). Next: drawMixer per changed strip, lfMvTick's FFT and keyboard.
 - PW: each writes one line here per release (item, before -> after, version).
 - PW 1 v0.702: no notes or background renders into the web engine while 421Brain plays: notes 233 -> 0, audio nodes 490 -> 6 per 4 s.
 - PW 2 v0.709: tracks 421Brain plays sleep in the web engine: live worklet processors 8 -> 5, web engine load 31 -> 12 % (headless, stand-in 421Brain). Next: PW 2c clock from 421Brain, suspend the AudioContext.
