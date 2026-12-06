@@ -26,7 +26,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if s.path == '/appi': s.send_header('Cross-Origin-Opener-Policy', 'same-origin'); s.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
             s.end_headers(); s.wfile.write(SRCB); return
         if s.path.startswith('/coi-serviceworker'): s.send_response(404); s.end_headers(); return   # the page's own request, not the sandbox's
-        HITS.append(s.path); s.send_response(200); s.send_header('Access-Control-Allow-Origin', '*'); s.send_header('Cross-Origin-Resource-Policy', 'cross-origin')
+        (s.path.startswith('/tools/test-songs/') or HITS.append(s.path)); s.send_response(200); s.send_header('Access-Control-Allow-Origin', '*'); s.send_header('Cross-Origin-Resource-Policy', 'cross-origin')
         s.send_header('Content-Type', 'text/javascript'); s.end_headers(); s.wfile.write(b'self.leak=1;')
     def log_message(s, *a): pass
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); U = 'http://127.0.0.1:%d' % srv.server_port

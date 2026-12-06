@@ -12863,3 +12863,7 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - QS1 needs: Events' numbers in run 3 (now: tidal t0 = Spiral time / 62, pitch (1 + t/t0)^-1/8; Flare 5 turns, Doppler 3 %; Jet 3 octaves, decay a quarter; Evaporation capped at 21.5 x the note, flash 8 ms); the final mass law 1 - 0.0484 (4 nu)^2.
 - NB needs: nb_instdr_check now accepts more than 2 report numbers (one line); no build request in this push: QS2's next step (QS1's tuning) requests one for both.
 - Summary: task QS2 G4: Quasar's Events, Real scale, Morph and State B, a 14-number display report (alengine 0.82), quasar_check 67/67; build comes with the next step.
+## 6 December 2026: task API run (QA list, first pass)
+- taskXT_DL12 fixed in the test (its local server counted the page's own test-song requests as sandbox hits since WS-F): 85 of 85, line removed. Notes with causes and the lane to act added for taskAO, taskFT_F7b, taskSP1, taskOV6a, taskOV2a.
+- Not rerun (machine-bound by QA's notes, or need Electron): taskLT_3a/3b_electron, RG2_electron, UV_1/3, UF_3, SC_B, PF_P5, OV1/OV2b, LT_4/5b.
+- Summary line: 1 test fixed, 5 lines got a cause and an owner.
