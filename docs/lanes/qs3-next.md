@@ -26,6 +26,8 @@ section 4 for the hole's ids, read from BH4.p / BH4.lab / BH4.init, never copied
 - In Light themes the device panel stays dark: use color inherit / var(--mut), not --tm-ink, inside the panel.
 
 ## Next
+- Waits (6 Dec 07:05): BH3's drawing is still only in tools/bh-lab/display.html (bha*; BH4 brings it into index.html) and
+  docs/quasar-presets.json (QS1) is not written yet. Q3 starts when BH4's display block lands; Q4's Render and preview key can go first.
 - Q3 display: PX_HOOKS frame scheduler, report from QS2 (NB needs an instrument report path, see qs2-next.md), BH3's drawing.
 - Q4 presets (docs/quasar-presets.json by QS1), Render (as the Kick designer), preview key.
 
