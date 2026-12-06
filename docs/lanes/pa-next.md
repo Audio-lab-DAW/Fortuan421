@@ -9,6 +9,7 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - PA 1a v0.708: paFollowMoves(); no uvPrep work and no uvKeep whole-canvas copy while Center/Stay follow plays (arr 19.5 -> 2.2 ms 4k).
 - PA 2 v0.715: paDockH() dock heights by ResizeObserver (arr -22 % 4k). PA 3 v0.725: paDomQ()/paSet() in drawArr's tail (arr -9 % 4k).
 - PA 5 v0.768: paMapSkip(): the Map skips follow-only frames until it moved 1 device px (30/s floor); 240 Hz in-page (pa_hz.py) drawMap 0.078 -> 0.018 ms a frame.
+- PA 6 v0.776: paFollowX(): Center/Stay follow keeps the drawn view within PAFX.h=1.5 device px of the true one (SUBPX transform carries it); 240 Hz in page (pa6_hz.py) full draws 0.46 -> 0.16 a frame, drawArr 2.9 -> 0.7 ms (4k).
 - Tried 5 Dec 18:40 UTC, measured, REVERTED (do not retry): (a) arr.style.transform (SUBPX) written at the end of frame0: drawArr's forced
   restyle (first font set) just moves to the next canvas font set (meters +43 %); needs PX's write phase. (b) ruler copied from a strip
   3 views wide while following (fonts must resolve on a connected canvas: a detached one draws another '1'): no gain, the ruler is ~0.2 ms. Tools: pa/pa_prof.py, pa/pa_time.py.
@@ -35,6 +36,5 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Design B (pa4.py: strip under arr, arr transparent where kept; not pure translation: sticky names, group bars, hints, master lane, live automation, REC -> full draw); next: cull drawArr to R so script drops too, then retry.
 - Then ruler/overview the same way. Left-overs: first canvas font set forces a restyle, songEnd(), grpOf/drawGroupLanes, gleSig per full draw.
 ## Rules
-- Edit scripts in tools/perf/pa/ (asserted anchors); a test tools/ui-tests/taskPA_<n>.py with '# for: task PA <n>'.
 - VERSION = highest on main + 0.001; update-notes one line; sync-app.js; lint; smoke none,keyboard (run in background, ~3 min).
-- If the newest 'task PA' commit is under 20 minutes old: end at once. Never fire tasks.
+- 20-minute rule, never fire tasks. Idea after PA 6: same keep-and-transform for Lead/Edge follow, then PA 1b.

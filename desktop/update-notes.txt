@@ -36,3 +36,4 @@ v0.772: sending MIDI clock or time code no longer keeps the old web engine runni
 v0.773: smoother playing with the mixer open: the meters' RMS veils no longer make the page re-measure itself mid-frame, and the master's Stereo box is kept instead of searched every frame (task PM 3d).
 v0.774: Play and Stop no longer mark the project as changed; glass refreshes less after Stop (task QA 25)
 v0.775: Black Hole's display moves with 421Thalamus's report: bands fall into the hole, redden, and the ring flashes on hits (task BH4 P3).
+v0.776: smoother follow while playing: the arrangement is redrawn about a third as often at 240 Hz, the screen moves it in between (task PA 6).

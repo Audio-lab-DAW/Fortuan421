@@ -13073,3 +13073,9 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - QS1 needs: nothing new; ready for run 3 (Events, Real scale incl. the Disk pair at 1862 / M and 2793 / M).
 - BH2 needs: as before (a public noteTrigger()).
 - Summary: task QS2 T2: Quasar's Drone and Disk on QS1's run 2 physics (alengine 0.87), quasar_check 77/77, ci_local 41/41 + app 3/3; the next build carries it.
+## task PA 6 (v0.776, 6 Dec 2026): Center and Stay follow redraw the arrangement a third as often
+- While following (Center or Stay), the drawn view stays put while the true view is within 1.5 device pixels of it; the canvas is moved by the rest with the transform frame0 already used for under-a-pixel offsets (SUBPX; the playhead layer already allows for it). Further, the view steps (h - 0.5) px ahead, so the next full draw comes after ~2.5 px of travel instead of 1; a jump over 8 px snaps as before (paFollowX, PAFX, PAFX.h=0 switches it off; tools/perf/pa/pa6.py).
+- Measured (tools/perf/pa/pa6_hz.py, 240 frames a second in page, 3 rounds, medians): 4k full arrangement draws 0.456 -> 0.156 a frame, drawArr 2.91 -> 0.68 ms a frame, frame0 3.86 -> 1.56 ms; 2194x1139 at 1.75x 0.458 -> 0.154, drawArr 2.64 -> 0.69 ms, frame0 3.45 -> 1.40 ms. The cloud's real ~10 fps moves more than 1.5 px a frame, so nothing changes there (as expected). Screenshots playing, dark and Light, look the same.
+- Test on your Mac: play Fractals with follow (Center) at 240 Hz: clips, grid and ruler glide as before; clip names pinned at the left edge and the scale bar may shift by at most one screen pixel; edit a clip while playing: shown at once.
+- Checks: taskPA_6 8/8, lint clean, no new duplicate names, smoke none+keyboard clean.
+- Summary: the arrangement redraws about a third as often while following at 240 Hz (task PA 6).
