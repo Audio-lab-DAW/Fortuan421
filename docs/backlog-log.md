@@ -12788,3 +12788,8 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 ### Test on your Mac: task PX 2g
 - Nothing to test (tools only). When convenient: play Fractals with mixer, Settings and devices open and record a performance report.
 - Summary line: task PX 2g: Layerize (8 to 13 ms a frame at 4k in the cloud) comes from the track header meters and the mixer's meters changing size every frame; fix next run; new tools mut_census and layer_census --paints.
+
+## 6 December 2026: task API run (nightly gate failures of v0.755)
+- Ran the ten failed tests here. Fixed in the tests: taskPM_2b (waits for enough frames), taskIN_E (uses the old draw path for the label check), taskPW_3b (waits for the rest); added lxml to ci_setup.sh so taskFT_F32j can run on GitHub.
+- Pass here (timing flakes): LM_4a, SND_12, F22b, H15b2. Machine speed: UP_17 (screenshot timeout), PX_2e (frame rate). Real finding for lane PW: pwcWhy keeps answering 'ctx' once the web context is replaced (see qa-queue, taskPW_3b).
+- Summary line: 3 tests fixed, 1 setup fix, 1 app finding for lane PW, 6 passing or machine-bound.

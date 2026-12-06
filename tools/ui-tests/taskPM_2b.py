@@ -23,6 +23,9 @@ with sync_playwright() as p:
     ok(R("!!" + CV + "&&typeof pm2Q==='function'&&/task PM 2b/.test(vizEQ2.toString())"), 'a Pro EQ display is shown and vizEQ2 uses pm2Q')
     R("(()=>{if(!play.on)document.getElementById('bPlay')?.click();return 1})()"); pg.wait_for_timeout(2500)
     d0, p0 = R("PM2A.draws"), R("PM2A.puts"); pg.wait_for_timeout(1500)
+    for _ in range(8):  # slow machines draw fewer frames: wait until enough copies were seen
+        if R("PM2A.puts") - p0 > 10: break
+        pg.wait_for_timeout(1000)
     ok(R("play.on") and R("PM2A.puts") - p0 > 10 and R("PM2A.draws") == d0, 'playing: the display keeps drawing; its still part is copied, not drawn again', [R("PM2A.puts") - p0, R("PM2A.draws") - d0])
     R("(()=>{document.getElementById('bPlay')?.click();return 1})()"); pg.wait_for_timeout(800)
     o = json.loads(R(SAME))

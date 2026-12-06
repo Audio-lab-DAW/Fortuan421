@@ -26,6 +26,9 @@ with sync_playwright() as sync:
     sel = "selT=" + json.dumps(plain) + ";PWR.needKey='';S.click=false"
     R("stop();NBE.on=NBE.ready=true;PWG.caps=null;PWD.caps=null;" + sel + ";pos=8*4;start()"); pg.wait_for_timeout(4500)
     M = "(()=>{const L=LTP.snd.filter(x=>performance.now()-x.at<2000);const ids=new Set();for(const x of L)for(const i in x.t)ids.add(i);return{live:ids.size,rest:PWZ.on,ctx:" + REAL + ",why:pwcWhy(),caps:PWD.caps,vis:PWZ.vis}})()"
+    for _ in range(20):  # a slow machine rests later: wait for the rest, then count
+        if R("PWZ.on"): break
+        pg.wait_for_timeout(500)
     R("LTP.snd.length=0"); pg.wait_for_timeout(2000); on = J(M); print('playing, a Ducker shown:', json.dumps(on))
     ok(on['caps'] is True and on['why'] != 'display', 'a shown Ducker no longer keeps the web engine awake (caps devDuck)', on)
     ok(on['rest'] and on['ctx'] == 'suspended' and on['live'] == 0, 'it rests: suspended, no worklet processor runs', on)

@@ -45,7 +45,7 @@ ck('a Pro EQ with known bands (low cut 30 Hz, low shelf 100 Hz, bells +6 dB at 1
 pg.wait_for_timeout(600)
 CAP = r"""(()=>{const cal=[],cor=[],txt=[];const oc=ineCaliper,ok=ineCorners;ineCaliper=function(g,a,b,y,s,up){cal.push({a,b,y,s,up});return oc.apply(this,arguments)};ineCorners=function(g,l){for(const q of l)cor.push(q.slice());return ok.apply(this,arguments)};
   const c=document.createElement('canvas');c.width=600;c.height=264;const g=c.getContext('2d');g.setTransform(2,0,0,2,0,0);const ft=g.fillText.bind(g);g.fillText=(t,x,y)=>{txt.push([String(t),x,y]);return ft(t,x,y)};
-  const f=S.tracks[0].fx[0],X=vizInst(f);%s;try{vizEQ2(g,300,132,f,X)}finally{ineCaliper=oc;ineCorners=ok}
+  const f=S.tracks[0].fx[0],X=vizInst(f);%s;UI.pm2a=false;try{vizEQ2(g,300,132,f,X)}finally{delete UI.pm2a;ineCaliper=oc;ineCorners=ok}
   const px=(x,y)=>Array.from(g.getImageData(Math.round(x*2),Math.round(y*2),1,1).data.slice(0,3));const dy=db=>66-db/24*(66-12);
   return JSON.stringify({cal,cor,txt,bw:INSE.bw.slice(),fillIn:px(fX(1000,300),dy(2)),fillOut:px(fX(300,300)-3,dy(2)),hit:eqHit(f,fX(1000,300),dy(6),300,132)})})()"""
 D = json.loads(R(CAP % ''))

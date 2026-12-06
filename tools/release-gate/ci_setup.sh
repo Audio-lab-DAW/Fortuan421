@@ -9,7 +9,7 @@ if [ "$(uname)" = "Linux" ]; then
   sudo apt-get install -y -qq xvfb libsndfile1 ffmpeg fonts-dejavu-core > /dev/null
   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 > /dev/null 2>&1 || true
 fi
-python3 -m pip install -q --disable-pip-version-check "playwright==$PW" numpy scipy soundfile soxr librosa pillow matplotlib pyloudnorm
+python3 -m pip install -q --disable-pip-version-check "playwright==$PW" numpy scipy soundfile soxr librosa pillow matplotlib pyloudnorm lxml
 if [ "$(uname)" = "Linux" ]; then python3 -m playwright install --with-deps chromium > /dev/null; else python3 -m playwright install chromium > /dev/null; fi
 npm install --silent --no-audit --no-fund --prefix tools/release-gate/.deps "playwright@$PW" acorn@8.14.0 acorn-walk@8.3.4
 ( cd desktop && npm ci --silent --no-audit --no-fund )
