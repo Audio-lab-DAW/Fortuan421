@@ -1,14 +1,11 @@
 # Lane PW (task PW): the web engine rests while 421Brain plays - cheat sheet, at most 40 lines
 Prefix pw/PW_HOOKS (PW, PWL taken: state is PWR, PWLV). Scripts tools/perf/pw/pwN.py + pwN_block.js (block after 'window.nbToggle=nbToggle;'),
 tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.md (PX) has PW lines.
-## PW 1 inventory (5 Dec): clock, click, worklets, schedule(), BGF, master chain, meters, analysers, paApply, timers: handled by PW 1-9.
 ## Done
 - PW 1 v0.702: pwNeed/pwWeb hook in schedule(), bgfTick renders nothing while on, PW_HOOKS.levels (one shared Float32Array per
   meter line, for lane PM), PW_HOOKS.stat/pwStat. UI.pwRest=false = old behaviour. taskPW_1 12/12.
 - PW 2 v0.709: tracks 421Brain plays sleep in the web engine (pwSleep hook in v0.201's slpTick + pwKeep: groups, outputs, returns
-  of the needed path stay awake). Armed/rec/monitored/woken/changed tracks stay awake. taskPW_2 13/13. Live processors 8 -> 5,
-  load 31 -> 12 % headless. Seen: ~8 s after the switch, al-mdclip (master clipper) and al-meter cost 3-7x (cut tails decaying
-  in their Float64 states, likely denormals): lane L/E hint, logged.
+  of the needed path stay awake). taskPW_2 13/13. Live 8 -> 5. al-mdclip/al-meter denormal hint logged (lane L/E).
 - PW 4a v0.716: nbKnobs gated on change (PWKN). 20 -> 4.5 ms/s. NOTE: others bump VERSION often: fetch, redo with next number.
 - PW 2c v0.728: AudioContext suspended while 421Brain plays (state PWZ; PWC is a temp name in taskPW_1): instance overrides of
   currentTime/state/getOutputTimestamp/resume, AudioParam times mapped, source start outside tick/start/syncGraph wakes, pwWake
@@ -34,7 +31,9 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
 - PW 10 v0.790: Play gesture (button/Space, no count-in) keeps a resting engine resting (PWP, pwpAct, start() wrapper). taskPW_10 16/16.
 - PW 11 v0.791: Stop while resting stays resting, no PW 9 hold (PWST; pwWake('stop') skipped); stale PWZ.c after restartAudio dropped
   (was 'ctx' for ever). First 5 s after Stop: running 4.6 -> 0 s. taskPW_11 15/15; taskPW_2c/9 use UI.pwStop=false for the old path.
+- PW 12 v0.798: restartAudio leaves the new context resting (PWRS): mkFxNode's timers on ctx run as graph work ('side' LFOs were 30 s 'sound'),
+  resting ctx woken first, PWI.act kept, 'count' dropped when playing. Stopped 12 -> 0 s, playing 2.75 -> 0 s running. taskPW_12 13/13.
 ## Next
-- Candidate PW 12: after restartAudio the new graph starts 3 sources PW 9 watches as page sounds (awake 30 s once). Left awake reasons: count-in ('count'), rec, audio arm/mic, LTF fast MIDI (lane J hint logged); midiclock done by NP 24. Resting main-thread audio
+- Left awake reasons: count-in ('count'), rec, audio arm/mic, LTF fast MIDI (lane J hint logged); midiclock done by NP 24. Resting main-thread audio
   work is small (all timers ~5 ms/s while resting, census 6 Dec): PW 4c not worth it. Stopped right after load: mapAnalyze renders the map (lane A/NI), one-off.
 - PW 3c (EQ spectrum, then 'display' goes) is task EQS's (scheduling chat, 6 Dec 02:20); skip it, never touch vizEQ2 or dev_eq.h's spectrum.

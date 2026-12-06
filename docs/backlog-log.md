@@ -13523,3 +13523,13 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - BH2 needs: nothing for this step (trigger(b, false) does it); a public noteTrigger() stays welcome but is no longer needed.
 - NB needs: build requested in this push (alengine 0.99).
 - Summary: task QS2 T5: Quasar's note opens the hole as an attack and short sounds keep their start (dsp 15), Wave's saw at 1.0 (dsp 16), QS1's 16 presets checked in the engine (alengine 0.99); quasar_check 97/97, fx_check 443/443, ci_local 45/45 + app 3/3; build requested.
+## 6 December 2026: task PW 12: an audio engine restart no longer keeps the web engine awake (v0.798)
+- Found: after restartAudio (Auto buffer, Settings, the watchdog) with 421Thalamus on, the new web AudioContext ran on rendering silence: the 'side' devices (three in Fractals) start their LFO from a timer set while mkFxNode builds them, and PW 9 took those oscillators for page sounds (30 s, 'sound'); restartAudio's own stop() counted as a click (5 s hold); while playing, its start() opened PW 8's 0.6 s 'count' window plus the 3 s hold; a context resting at the restart stayed marked resting on the closed context (parameter times on the new one mapped on the old clock).
+- Fix (block 'task PW 12', tools/perf/pw/pw12.py): timers a device build sets on the live context run as graph work (PWZ.ins, like PW 7's slpTick); a resting context is woken (no hold) before the restart; the restart keeps PW 9's last click time; a restart while playing (no count-in) drops the 'count' window like PW 10. UI.pwRestart=false or 421Thalamus off: as before. PWRS, pwrsOn, PW_HOOKS.restart, pwStat().restarts.
+- Before/after (tools/perf/pw/pw12_measure.py, Fractals, stand-in engine, headless, 12 s after restartAudio): stopped: web context running 12 s ('sound' all along) -> 0 s; playing: 2.75 s -> 0 s; live worklet processors after the first second 5 -> 0.
+- Checks: taskPW_12 13/13 (twice), taskPW_11 15/15, taskPW_10 16/16, taskPW_9 12/12, taskPW_2c 17/17, lint clean, no new duplicate names, smoke none clean.
+### Test on your Mac: task PW 12
+1. 421Thalamus on, Fractals stopped: open Settings and change the buffer size (an engine restart), close Settings, wait 2 s: the performance report's web engine load is 0.
+2. The same while playing: the song plays on without a jump; the Ducker-style devices still pump in time.
+3. After that, click a clip or press a key: the instrument sounds at once, as before.
+- Summary: task PW 12: an audio engine restart no longer keeps the web engine running beside 421Thalamus (12 s stopped / 2.75 s playing -> 0); taskPW_12 13/13.
