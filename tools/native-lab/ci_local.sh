@@ -70,7 +70,7 @@ CHECKS=(
   "nb_devlat_check:out-devlat"  # task NB 0.92 (BH2 E3c's 'NB needs'): a device's latency that follows a knob (Black Hole White's Horizon) re-runs the delay compensation once the knob stops, no reload
 )
 n=0; ok=0; failed=(); retried=()
-RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check"   # (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)
+RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)
 for c in "${CHECKS[@]}"; do
   name=${c%%:*}; dir=${c#*:}; n=$((n + 1))
   python3 "tools/native-lab/$name.py" build/alengine build/albus "$PWD/$dir" 2>&1 | tee "chk-$name.txt"; r=${PIPESTATUS[0]}

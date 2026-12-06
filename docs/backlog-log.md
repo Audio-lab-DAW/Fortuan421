@@ -13539,3 +13539,8 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - Profile (callgrind, First Chirp + Torn Star Kick + Accretion Pad): the hole (bh2::BlackHole::process 59 %, control 4 %, BhSpace::tick 6 %) is about 70 % of Quasar's time; Quasar's own voices, Disk and Drone about 9 %, libm pow/sin/exp about 7 %. So the 3 % target for 4 voices can only come from the hole.
 - BH2 needs: a cheaper BlackHole::process for Quasar's use (it runs on every frame once a note has sounded): for example skip the bands and Space when Mass is 0 and Space is off (identity), or a lighter path when no band is splicing. Measured numbers above; QS2 already sleeps the hole 0.5 s after the last voice.
 - Summary: task QS2 T6: QS1's per-sample cheap forms measured on the 16 presets: same sound, no CPU gain (61.8 % vs 62.0 % summed), not released; profile shows the hole is 70 % of Quasar's time: 'BH2 needs' a cheaper process path.
+
+## 6 December 2026, 14:15 UTC: task NB tag check and a timing retry for nb_record_check
+- native-app-103 is out (build 15: AS3 R2, alengine 0.95). QS2 T5 requested build 16 at 14:04 UTC (alengine 0.99); it carries BH2 E5a 0.96, E5b 0.97 and NP 26 0.98, so no request of mine this run.
+- ci_local.sh failed once 44/45 on nb_record_check (the second play's take 307 frames off under load on 2 cores); alone it passed 3 of 3, so it joins RETRY_TIMING (one more try, said out loud). ci_local: PASS 45/45 checks + the packaged app 3/3 runs on 2 cores.
+- Summary line: task NB tag check: native-app-103 out (build 15); build 16 (QS2 T5, alengine 0.99, carries 0.96-0.98) under 60 minutes old; nb_record_check gets one timing retry in ci_local; ci_local 45/45 + app 3/3.
