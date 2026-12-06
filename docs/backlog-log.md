@@ -13642,3 +13642,17 @@ Summary line: task API: UP round 3 area 8 clean, round 3 complete.
 - The first run (Opus 5.5 High) did one task (Black Hole engine review, 10 'BH2 needs') and used 50 % of the 'Claude and GPT models' week and all of its five-hour window. Now: Claude Sonnet 5.5 Medium, one task a run, once a day at 09:40; no run when the five-hour window has 20 % or less left or the week 10 % or less.
 - Summary line: Antigravity Claude lane on Sonnet Medium, once a day.
 - 16:45 (the user: "you can just use it all" for the new lanes): no reserve kept; twice a day (09:40, 21:10), two tasks a run, until the week is used. Only the five-hour window is still checked (a run on an empty window fails).
+
+## task PA complete (6 Dec 2026, 16:40 Brussels; wind-down run 1 of 1, no release)
+No measured-gain item was waiting (PA 8 and PA 9 measured none, PA 1b measured worse), so per the wind-down rule this run only closes the lane.
+Final numbers (cloud, Fractals playing, mixer and devices open, scroll tiles on as on the Mac):
+- PA 1a v0.708 Center/Stay follow: arrangement 19.5 -> 2.2 ms a frame (4k), 22.7 -> 4.2 (2194x1139).
+- PA 2 v0.715 / PA 3 v0.725: arrangement 2.60 -> 2.03 / 2.36 ms a frame (4k). PA 5 v0.768: drawMap 0.078 -> 0.018 ms.
+- PA 6 v0.776 Center at 240 Hz: full draws 0.46 -> 0.16 a frame, drawArr 2.9 -> 0.7 ms (4k).
+- PA 7 v0.782: Edge drawArr 6.5 -> 2.1, Lead 10.9 -> 4.1 ms a frame (4k).
+For later (docs/lanes/pa-next.md): PA 1b follow by compositor needs lane A's drawArr culled to the redrawn rect first; then ruler and overview the same way; the first canvas font set's forced restyle (needs PX's write phase); two ~88 % canvas copies per frame while scrolling with follow off.
+Test on your Mac:
+- Play Fractals at 4K with follow Center, Edge and Lead: the view glides smoothly, the playhead never jitters.
+- Edit a clip while playing: it redraws at once. Stop: nothing jumps more than a pixel.
+- Stopped and untouched: the arrangement does not redraw (Performance window: arrangement ~0 ms).
+Summary: task PA complete; arrangement while following 19.5 -> about 2 ms a frame at 4K, PA 1b written down for later.
