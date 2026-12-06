@@ -1,40 +1,36 @@
 # BH1 (Black Hole sound lab): cheat sheet
 
-At most 6 runs. Logged so far: run 1, run 2, run 3, run 4 (6 Dec). Next: **run 5** (everything together).
+At most 6 runs. Logged so far: run 1 to run 5 (6 Dec). **Run 5 was the last planned one.**
+
+## Next start
+- Count the 'task BH1' entries. Read the BH2 and BH4 entries after 'task BH1 run 5' for 'BH1 needs', and look for
+  listening notes of the user (the log, docs/lanes/bh2-next.md 'Open').
+- Nothing asked: log 'task BH1 complete', then list_triggers, the task whose name starts with 'Task BH1',
+  update_trigger enabled false, end. Do this in the first minutes, without renders.
+- Something asked: that is run 6 (the last). Then complete as above.
 
 ## Where things are
-- Contract: docs/black-hole-device.md. Exact DSP: docs/black-hole-dsp.md (sections 1 to 4 done).
-- Lab: tools/bh-lab/. `sounds.py` the six test sounds, `bhcore.py` the core (`C`), `bhfall.py` section 2 (`C2`), `bhorbit.py`
-  section 3 (`C3`; live3 = Live in stereo, want=True gives core, ring, ghost, orbit, hawk, sw), `bhspace.py` section 4
-  (`C4`; space(x[2, n], P, hold=, mute=) = the wet, live4(x, P) = the device with Space in its place; design(P) shows
-  every derived value), `measure.py`, `run1..4_measure.py` -> run*_numbers.json, `make_examples.py` -> out/*.wav (3.9 s,
-  5 mono sources shared, 6 stereo results, 5.85 MB) and docs/black-hole-listen.html (a path as argument writes the
-  artifact's copy).
-- Needs: numpy, scipy, numba (pip install --break-system-packages numba), ffmpeg. run4_measure.py takes 2 minutes.
-- Artifact 'Black Hole: listening page': https://claude.ai/artifact/4irS3RZJNaKfuEqdBqaJiy (publish with this url; if
-  refused: Read a few lines of the saved live copy it names, then the same publish goes through).
+- Contract: docs/black-hole-device.md. Exact DSP: docs/black-hole-dsp.md (sections 1 to 5).
+- Lab: tools/bh-lab/. `sounds.py`, `bhcore.py` (C), `bhfall.py` (C2), `bhorbit.py` (C3), `bhspace.py` (C4),
+  **`bhall.py`: device(x, P, bpm=, key_times=)** = the whole device from the contract's ids (DEFAULTS, RANGES,
+  check, morphed, resolved). `presets.py` -> docs/black-hole-presets.json. `run5_measure.py` (3 min) ->
+  run5_numbers.json. `make_reference.py` -> reference.json. `make_examples.py` -> out/*.wav (3.7 s, 6 mono sources,
+  6 stereo results, 5.88 MB) and docs/black-hole-listen.html (a path as argument writes the artifact's copy).
+- Needs: numpy, scipy, numba (pip install --break-system-packages numba), ffmpeg, matplotlib only for looking.
+- Artifact 'Black Hole: listening page': https://claude.ai/artifact/4irS3RZJNaKfuEqdBqaJiy (publish with this url;
+  it is refused twice: Read 28 lines of the saved live copy it names with the Read tool, then publish again).
 
-## Decided so far
-- Run 1: Live = two-pass exact bank; one time-domain detector + linked onsets; Deep STFT 1024 / 256.
-- Run 2: Redshift = way B (a falling read head per raw band); Dilate, Dim, Smear, Tear, Freeze, White hole.
-- Run 3: r' = 1 - min(Mass,1)(1 - r); Spin with Kepler and Doppler; Heat, Turbulence; Photon ring; Hawking; Orbit, Inspiral.
-- Run 4: Space = 16 lines, Hadamard, all-pass read (Hold is exact), one all-pass a line; T = 0.5 s x 120^c x sqrt(size);
-  Low / High / Resonance as decay times per band (cannot grow); 48 inverse taps; Loop = one turn's energy, limiter -6 dB,
-  wet limiter 0 dB; level law kout; equal-power Space mix. Drift 0 rings (18 dB against 10.2): keep the default 20.
+## Decided
+- Runs 1 to 4: see dsp 1.1, 2.1, 3.1, 4.1.
+- Run 5: defaults shift 12, bend 1.0, pfade 13.6; physics checked (P1 to P7 in the contract); Morph law (dsp 5.2);
+  12 presets; reference numbers with tolerances (dsp 5.5).
 
-## Run 5 (next): everything together
-- Tune every [guess] of the contract; verify every [check] with a link and correct the wording: shadow 2.6 r_s, 3 r_s,
-  photon ring e^-pi (13.6 dB as brightness), Hawking T ~ 1/M, chirp laws (f ~ tau^-3/8, amplitude ~ f^2/3), Blue for a
-  hovering watcher.
-- 12 preset recipes (full parameter sets, our own names) -> docs/black-hole-presets.json.
-- tools/bh-lab/reference.json + its generator: 6 fixed settings on a fixed signal: RMS per 50 ms, tail length, centroid.
-- Read BH2's log for 'BH1 needs'. Six new examples (whole-device presets).
+## If the user sends listening notes (run 6)
+- Pitch fall too strong or weak: Redshift and Bend are the only knobs that move it (dsp 5.1); re-run sink() in
+  run5_measure.py. A changed default goes into bhall.DEFAULTS, bhfall.D2 / bhorbit.D3, the contract's table,
+  presets.py (regenerate the JSON), reference.json (regenerate) and the log, in one push.
+- Preset notes: edit presets.py only, regenerate, re-run run5_measure.py and make_examples.py.
 
-## Open points to carry
-- Not prototyped: section 3 in Deep and White; stereo input with Spin (four reads); Expanse glide, Light delay crossfade,
-  Morph across Curve 0.
-- Space: Expanse 100 blooms for 1 s (density); under Expanse 15 % it rings like a small box (22 dB); Place Before makes
-  the detector hear the tail (presets with Before use Grid); Loop 100 with running input sits on the limiter.
-- Sense under 4 dB flickers; slow fade-ins give one stab with Onsets; Tear may want a softer pattern; Blueshift splices
-  are rougher; Dim does little on dark sounds under 50 %; Mass 60 sinks only 0.46 of Redshift: tune defaults by ear.
-- Ring -12 dB reads -13.6 on the attack. Orbit with Decay 6 hides the chirp's end: presets use 1 to 3.
+## Open points (not prototyped, the engine's own work)
+- Section 3 in Deep and White; stereo input with Spin; Expanse glide, Light delay crossfade, Morph across Curve 0.
+- Sense under 4 dB flickers; slow fade-ins give one stab with Onsets; Place Before wants Grid or Sidechain.

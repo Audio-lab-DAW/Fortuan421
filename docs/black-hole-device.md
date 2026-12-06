@@ -2,7 +2,7 @@
 
 The user (5 Dec 23:54 and 6 Dec 00:01 Brussels), in his words: "a new device effect ... the black hole ... make longer sounds much shorter ... by de-reverbing, by having not like an attack, but like a reverse attack where it becomes quieter, faster, but in a very sophisticated way, where it still keeps the texture of the sound ... a long trailing sound or even a pad ... short stabs ... like the sound is going inside the black hole, and it should visualize that as well." Then: "keep all your ideas"; "look online how the actual black hole VST works, that is reverb, and add those reverb features as well"; "we'll keep the name as black hole since it's just a device inside of this app"; "there should be dials to change all these parameters"; "main use: everything together. I just want a black hole effect and I want it to sound like a black hole"; "not actual NASA images, but you can base yourself on that"; "the scientific standard style that we have for all other devices"; "knobs for all the real things: mass, spaghettification, redshift, photon ring ... multiple parameters to each of those that sound like what they do".
 
-**This document is the contract**: the parameter ids, ranges and defaults in section 4 are shared by the engine lane (BH2) and the page lane (BH4). Change them only here, in the same push as the code, and say so in the log. `[guess]` = a starting value to tune by ear (lane BH1 tunes and writes the final numbers in docs/black-hole-dsp.md). `[check]` = physics stated from memory: lane BH1 verifies it against a source before it is shown in the app.
+**This document is the contract**: the parameter ids, ranges and defaults in section 4 are shared by the engine lane (BH2) and the page lane (BH4). Change them only here, in the same push as the code, and say so in the log. `[guess]` = a starting value to tune by ear (lane BH1 tunes and writes the final numbers in docs/black-hole-dsp.md). `[check]` = physics stated from memory: lane BH1 verifies it against a source before it is shown in the app. **BH1 run 5 (6 Dec) did both:** the sound's [guess] values are tuned (docs/black-hole-dsp.md section 5) and every [check] was read against a source and its wording corrected here (sources [P1] to [P7] at the end).
 
 **Rule for the reverb part (same as Echo Tape, docs/research-echo-tape.md):** the same set of functions and the same kind of signal flow as the well-known "massive reverb" plug-in of the same name, but our own layout, look, control names, preset names and wording. Nothing of its panel, graphics, presets or text is copied. Its maker's name appears only in this document as a source, never in the app.
 
@@ -14,18 +14,18 @@ Built **only in 421Thalamus** (like Echo Tape, 'etape'): the web engine lets the
 
 | Real thing | Physics (short) | In the device |
 |---|---|---|
-| Mass | everything scales with it: horizon radius r_s = 2GM/c^2, shadow about 2.6 r_s [check] | how hard the hole pulls; the drawing's shadow grows |
+| Mass | everything scales with it: horizon radius r_s = 2GM/c^2, the shadow we see is 2.6 r_s in radius (sqrt(27)/2, for a hole that does not spin) [P1] | how hard the hole pulls; the drawing's shadow grows |
 | Event horizon | the surface of no return | where a sound's tail is gone: the stab's length |
-| Innermost stable orbit | inside 3 r_s nothing can orbit, it plunges [check] | Hold: how long a sound stays whole before it falls |
+| Innermost stable orbit | inside 3 r_s (6GM/c^2, no spin) no orbit is stable: matter plunges [P2]; only light can still circle, at 1.5 r_s | Hold: how long a sound stays whole before it falls |
 | Free fall | slow at first, then faster and faster | the shape of the fade (the "reverse attack") |
 | Gravitational redshift, time dilation | seen from outside, falling things slow down, get redder and dimmer, and never quite arrive | the tail drops in pitch, slows, darkens; Freeze at the horizon |
 | Tidal force (spaghettification) | the near side is pulled harder than the far side | lows and highs fall at different speeds; the tail stretches and tears |
 | Spin (frame dragging) | a rotating hole drags space around with it; orbits speed up closer in | the tail circles the stereo field, faster as it falls |
 | Doppler beaming | the side of the disk moving toward us is brighter | one side of the swirl is brighter and louder |
 | Accretion disk | hot gas spiralling in, heated by friction, turbulent | the sound itself: per-band texture, Heat, Turbulence |
-| Photon ring | light that circled the hole n half-turns; each sub-ring far fainter (about e^-pi per half-turn [check]) | the attack: emphasis plus a few fast, fading echoes of it |
-| Hawking radiation | a faint glow; smaller holes are hotter [check] | what was swallowed comes back out, quietly; a separate output |
-| Orbit and inspiral | orbits decay; the chirp rises as f ~ (t_c - t)^(-3/8) [check] | the tail caught in a loop that shrinks and chirps |
+| Photon ring | light that circled the hole n half-turns; each further sub-ring is as bright but e^-pi (23 times) thinner, so it carries 23 times less light: 13.6 dB a half-turn (no spin) [P3] | the attack: emphasis plus a few fast, fading echoes of it |
+| Hawking radiation | a faint glow; its temperature is hbar c^3 / (8 pi G M k): half the mass, twice as hot [P4] | what was swallowed comes back out, quietly; a separate output |
+| Orbit and inspiral | orbits decay by gravitational waves; the chirp rises as f ~ (t_c - t)^(-3/8) and grows as f^(2/3) [P2, P5] | the tail caught in a loop that shrinks and chirps |
 | White hole | the time reverse: nothing can enter, everything comes out | reversed envelope: swells into each hit |
 | The space around it | huge, empty, echoing | the reverb section (section 3) |
 
@@ -55,9 +55,9 @@ in --+--> ANALYSIS (bands, onsets, envelopes) ......... key: internal | sidechai
 
 ### 2.1 The core: collapse per band (what keeps the texture)
 
-Not one volume curve. The sound is split into bands (Grain: 8 to 256 [guess]); each band k has its own envelope e_k, its own onset detector and its own fall.
+Not one volume curve. The sound is split into bands (Grain: 8 to 256, default 32; Live uses at most 24); each band k has its own envelope e_k, its own onset detector and its own fall.
 
-- **Onset** in band k: e_k rises more than Sense dB above its slow follower inside 10 ms [guess]. In Grid and Sidechain trigger modes the grid tick or the key's onset restarts all bands together.
+- **Onset** in band k: e_k rises more than Sense dB above its slow follower (the detector's exact times: dsp 1.2 and 1.4; under Sense 4 dB it can flicker on noisy tails). In Grid and Sidechain trigger modes the grid tick or the key's onset restarts all bands together.
 - **Fall**: after Hold, the band's "radius" r_k goes from 1 to 0 in time T_k = Horizon x tidal_k. Shape (knob Plunge): 0 % = exponential, 50 % = straight line, 100 % = free fall from rest, t/T = (2/pi) (acos(sqrt(r)) + sqrt(r (1 - r))). Gain g_k = r_k ^ p, floored at Depth dB; Edge sets how sharp the last part is.
 - **Texture** (knob): 100 % = the gain multiplies the band (its inner movement stays); 0 % = the band is pressed onto the falling curve (min(1, peak_k g_k / e_k)), which also flattens tremolo and room wash. In between: a blend.
 - A band stays swallowed until its next onset: a held pad chord gives one stab per trigger. Mass scales the pull: at Mass 0 nothing falls; above 100 % the Hold shrinks and the fall starts inside the attack. Exactly (BH1 run 1): the floor is Depth x min(Mass, 100 %) in dB (default Mass 60 %, Depth -90 dB: the tail goes 54 dB down); from 100 to 150 % Stable orbit shrinks to 0 and the fall to 0.4 x Horizon. Mass also scales how deep the fall goes for everything else (BH1 run 3, dsp 3.2): redshift, dim, tidal, spin, disk and the display use r' = 1 - min(Mass, 100 %) x (1 - r), so at Mass 60 % a band ends at radius 0.4 and at Mass 0 the output is the input.
@@ -65,7 +65,7 @@ Not one volume curve. The sound is split into bands (Grain: 8 to 256 [guess]); e
 
 ### 2.2 Redshift and time dilation
 
-The falling part, not the kept part, is bent down. Ratio at radius r: 2^(-Shift/12 x w(r)), w(r) = (1 - r)^Bend. **Decided by BH1 run 2: way B in both engines** (a read head per band that falls behind: a growing delay, pitch ratio = 1 - d(delay)/dt), which lowers the pitch and slows time in one move, as an outside watcher sees it; way A (a pitch shift per band in the STFT) was 11 cents off, rippled and smeared every transient in the fall. Dim closes a low pass with r (built as a gain per band, 18 kHz down to 60 Hz at Dim 100 %); Dilate sets how far the head may fall behind, so how much the tail is slowed on the way (10 ms at 0 % to 500 ms at 100 %; at the limit it jumps forward by whole periods and the pitch stays down); Blue flips the direction (pitch rises and the lows thin out: falling in as heard by the one who falls [check]; it starts 20 to 40 ms after the hit). Exact form: docs/black-hole-dsp.md 2.2.
+The falling part, not the kept part, is bent down. Ratio at radius r: 2^(-Shift/12 x w(r)), w(r) = (1 - r)^Bend. **Decided by BH1 run 2: way B in both engines** (a read head per band that falls behind: a growing delay, pitch ratio = 1 - d(delay)/dt), which lowers the pitch and slows time in one move, as an outside watcher sees it; way A (a pitch shift per band in the STFT) was 11 cents off, rippled and smeared every transient in the fall. Dim closes a low pass with r (built as a gain per band, 18 kHz down to 60 Hz at Dim 100 %); Dilate sets how far the head may fall behind, so how much the tail is slowed on the way (10 ms at 0 % to 500 ms at 100 %; at the limit it jumps forward by whole periods and the pitch stays down); Blue flips the direction (pitch rises and the lows thin out; it starts 20 to 40 ms after the hit). The physics, corrected in run 5: this is what a watcher who hovers just above the horizon sees of the light that falls in past him, it gains energy [P6]; one who falls freely sees a mix, redder straight behind and bluer from the sides [P7]. The defaults (run 5): Redshift 12 semitones with Bend 1.0, so at Mass 100 % a band is an octave down at the horizon, and at the default Mass the pitch is 2.3 semitones down when the tail has lost 12 dB and 3 when it has lost 20 dB (the first values, 7 and 1.5, gave 0.7 and 0.8: a plain fade to the ear). Exact form: docs/black-hole-dsp.md 2.2.
 
 ### 2.3 Tidal
 
@@ -77,7 +77,7 @@ The falling part pans in a circle (equal power, with a small Haas delay), rate =
 
 ### 2.5 Photon ring
 
-Works on the kept attack (the first 8 ms of each band after its trigger, faded out by 32 ms). Ring = transient emphasis (dB). Orbits = 0 to 6 extra copies of the attack at shrinking gaps (copy n comes Gap x 0.6^(n-1) after the one before, decided by BH1 run 3; never closer than 1 ms), each Fade dB below the last (default 12 dB; the real e^-pi per half-turn is 27 dB if it is an amplitude and 13.6 dB if it is a brightness [check, run 5]). Glow adds a thin ringing band pass on the attack and its copies, at 8 kHz x 2^(-Mass / 75): a bigger hole rings lower. Exact form: dsp 3.7.
+Works on the kept attack (the first 8 ms of each band after its trigger, faded out by 32 ms). Ring = transient emphasis (dB). Orbits = 0 to 6 extra copies of the attack at shrinking gaps (copy n comes Gap x 0.6^(n-1) after the one before, decided by BH1 run 3; never closer than 1 ms), each Fade dB below the last (default 13.6 dB: the real e^-pi a half-turn is a ratio of light, so of power [P3]). Glow adds a thin ringing band pass on the attack and its copies, at 8 kHz x 2^(-Mass / 75): a bigger hole rings lower. Exact form: dsp 3.7.
 
 ### 2.6 Hawking
 
@@ -125,8 +125,8 @@ Ids are the keys in f.p. % knobs 0..100 unless said. "sync" values: 'Free' | 'No
 | | pol | Polarity | 'Black' 'White' | Black |
 | Freeze | hang | Hang | -90..-12 dB (-90 = off) | -90 |
 | | linger | Linger | 0.1..20 s | 2 |
-| Redshift | shift | Redshift | 0..36 semitones | 7 |
-| | bend | Bend | 0.25..4 | 1.5 |
+| Redshift | shift | Redshift | 0..36 semitones | 12 |
+| | bend | Bend | 0.25..4 | 1.0 |
 | | dim | Dim | 0..100 % | 50 |
 | | dilate | Dilate | 0..100 % | 30 |
 | | blue | Blueshift | 0/1 | 0 |
@@ -147,7 +147,7 @@ Ids are the keys in f.p. % knobs 0..100 unless said. "sync" values: 'Free' | 'No
 | Photon ring | ring | Ring | -12..12 dB | 0 |
 | | orbits | Orbits | 0..6 | 0 |
 | | pgap | Gap | 5..250 ms | 40 |
-| | pfade | Fade | 3..30 dB | 12 |
+| | pfade | Fade | 3..30 dB | 13.6 |
 | | glow | Glow | 0..100 % | 0 |
 | Hawking | hawk | Radiation | -90..0 dB (-90 = off) | -90 |
 | | htemp | Temperature | 0..100 % | 50 |
@@ -217,4 +217,11 @@ Steps are logged in docs/backlog-log.md as 'task BH1 ...' to 'task BH4 ...'. Che
 - [S7] MusicRadar review: https://musicradar.com/reviews/tech/eventide-blackhole-556994 ; Sound On Sound review: https://www.soundonsound.com/reviews/eventide-blackhole
 - [S8] Bedroom Producers Blog review: https://bedroomproducersblog.com/?p=23179
 - [S9] Ask.Audio review: https://ask.audio/articles/review-eventide-blackhole-lost-in-space
+- [P1] Shadow 3 sqrt(3)/2 = 2.598 times the horizon: D. Jeffery, UNLV, black hole shadow: https://www.physics.unlv.edu/~jeffery/astro/black_hole/black_hole_shadow.html
+- [P2] Innermost stable circular orbit at 6GM/c^2 and the chirp law f^(-8/3) = const x (t_c - t) (equation 8): LIGO and Virgo, The basic physics of the binary black hole merger GW150914: https://arxiv.org/pdf/1608.01940
+- [P3] Photon ring: gamma = pi for Schwarzschild, a demagnification of e^-pi (about 4 %) per half-orbit, the flux falls by that factor while "the brightness remains approximately constant": Johnson et al., Universal interferometric signatures of a black hole's photon ring: https://arxiv.org/pdf/1907.04329
+- [P4] Hawking temperature hbar c^3 / (8 pi k G M), inversely proportional to the mass: https://arxiv.org/pdf/1904.02010
+- [P5] Strain against frequency (h ~ f^(2/3) at a fixed distance, from its equation 20): An analysis of the LIGO discovery based on introductory physics: https://arxiv.org/pdf/1609.09349.pdf
+- [P6] "an observer at rest in a gravitational potential will observe photons from outside to be blueshifted"; an object at the horizon looks infinitely redshifted and frozen from outside: A. Hamilton, JILA, More about the Schwarzschild geometry: https://jila.colorado.edu/~ajsh/courses/bh/schwp.html
+- [P7] What freely falling watchers see (blueshift of the light around the shadow at the horizon): Black hole shadow in the view of freely falling observers: https://arxiv.org/pdf/1911.02190
 - Similar tools looked at: SPL De-Verb Plus (one sustain knob), Zynaptiq Unveil (de-mixing de-reverb), Spectral Plugins Pancz (3-band transient and tail), HD Instruments Spectdrum (4-band rhythmic spectral gate). None does a per-band fall with pitch, spin and a capture loop.

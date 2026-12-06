@@ -29,7 +29,7 @@ C2 = dict(
     white_la=0.500,               # White hole: look-ahead = the longest fall time, at most 500 ms
 )
 
-D2 = dict(shift=7, bend=1.5, dim=50, dilate=30, blue=0, smear=20, tear=0, hang=-90, linger=2.0, pol='Black')
+D2 = dict(shift=12, bend=1.0, dim=50, dilate=30, blue=0, smear=20, tear=0, hang=-90, linger=2.0, pol='Black')
 
 
 @njit(cache=True)

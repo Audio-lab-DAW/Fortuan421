@@ -452,3 +452,58 @@ Cost a sample: 16 lines x (one all-pass read, one all-pass, two first-order shel
 1. The path of 4.2 to 4.8 with the constants as written (they are `C4` in bhspace.py). Changed against the contract's first sketch: decay time also scales with sqrt(size); 48 taps; the tap bank's length 2 s x clamp(sqrt(size), 0.5, 1.5); the all-pass read and the all-pass in each line; resonance as two bells in the loop; a 20 Hz high pass and two limiters; the level law kout.
 2. Checks that fit fx_check (prototype values, 44.1 kHz; an impulse on both channels unless said, Space 100 %, Place After with Mass 0 so the device passes its input): Curve 50, Expanse 60, Drift 0: decay time at 150 to 350 Hz 5.5 s within 0.5; Curve 0: 0.51 s within 0.06. Light delay 500 ms: nothing before 521 ms. Left and right correlate under 0.15 after the first second. Low -18: decay at 80 to 160 Hz under 1.1 s. Curve -50: the wet's loudest 30 ms lies at 1.06 s within 0.1, and 0.4 s later it is 30 dB down. Hold switched on at 3 s under a pad: the wet's level at 39 to 40 s within 1 dB of 4 to 5 s. Loop 100, Curve 100, Expanse 100, Low +12, High +12, Resonance 100, drums for 60 s: the wet never above 0 dB, no NaN. Loop 100 at the defaults, the input stopped at 10 s: the level at 55 to 60 s within 3 dB of 10 to 15 s. Steady noise at the defaults: wet within 3 dB of dry.
 3. Not prototyped, to build with care: gliding the line lengths when Expanse moves (4.3), the crossfade of the Light delay, Morph across Curve's sign (cross the two halves at 0 with the 10 ms switch crossfade).
+
+---
+
+## 5. Everything together: tuned defaults, the physics checked, presets, reference numbers (run 5)
+
+Lab: `tools/bh-lab/bhall.py` (`device(x, P, bpm=, key_times=)`: the whole device from the contract's ids, with note values, Trigger Sidechain, Polarity White, Morph with State B, Listen, Mix, Level; `check(P)` tests ids and ranges), `presets.py` -> docs/black-hole-presets.json, `run5_measure.py` -> run5_numbers.json, `make_reference.py` -> reference.json.
+
+### 5.1 Defaults that changed (contract section 4, changed in the same push)
+
+| id | was | is | Why (measured) |
+|---|---|---|---|
+| shift (Redshift) | 7 semitones | **12** | with the first values the pitch of a 1 kHz burst was only 0.67 semitones down when its tail had lost 12 dB and 0.83 when it had lost 20 dB: to the ear a plain fade. Now 2.3 and 3.0 semitones (1.6 at 6 dB, 3.9 at 30 dB), at the same times (98 and 118 ms). At Mass 100 % a band is one octave down at the horizon |
+| bend (Bend) | 1.5 | **1.0** | 1.5 keeps the pitch still while the sound is loud and bends it when it is already gone. Bend 1.0 alone gave 1.4 / 1.8 semitones at 12 / 20 dB with Redshift 7; both together give the numbers above. Higher values stay on the knob for a late dive |
+| pfade (Fade) | 12 dB | **13.6 dB** | the real ratio between two sub-rings is e^-pi of light, a power ratio: 13.6 dB (5.3). Orbits is 0 by default, so the default sound does not change |
+
+Nothing else moved. Checked with the tuned defaults on the lab sounds (Turbulence 0): attacks of snare, pluck and drums kept to 0.0 dB; tail of the snare and the pluck 2.0 s -> 0.20 and 0.25 s (as before); the kept part's spectral flatness within 2 dB of the source (snare -10.2 against -8.5, pluck -13.6 against -12.2, drums -8.5 against -7.2); the stab is darker 60 ms in, as it should be (snare centroid 3838 -> 3568 Hz, pluck 1314 -> 1018 Hz). Dim, Edge, Plunge, Dilate and Horizon do not change how far the pitch has sunk at a given loss (tested: within 0.3 semitones), so Redshift and Bend are the two knobs for it.
+
+The other [guess] values of the contract are final as built: Grain 8 to 256 (Live uses at most 24), the detector's times (1.2, 1.4), Sense 6 dB (under 4 dB it flickers), Stable orbit 20 ms, Horizon 180 ms, Texture 80 %, Dim 50 %, Dilate 30 %, Smear 20 %, Turbulence 10 %, Drift 20 %. The display's frame cost in contract section 5 is lane BH3's number, not checked here.
+
+### 5.2 Morph (contract section 4), as the lab reads it
+
+Numeric knobs: value = A + (B - A) x Morph / 100, whole-number knobs (Orbits, Grain) rounded. Switches, notes and sync modes take State B's value from Morph 50 % on. A synced knob is morphed as its knob value and then replaced by its note if its sync is on, so to morph a synced time change the note in State B (it jumps at 50 %). Ids missing in State B do not move.
+
+### 5.3 The physics, checked (the contract's wording is corrected; links in its Sources, P1 to P7)
+
+| Statement | Result |
+|---|---|
+| shadow about 2.6 r_s | right: sqrt(27)/2 = 2.598 r_s in radius for a hole without spin [P1] |
+| inside 3 r_s nothing can orbit | corrected: no STABLE orbit inside 3 r_s = 6GM/c^2 [P2]; light can still circle at 1.5 r_s. The device's reading (r' = 1 is 3 r_s, r' = 0 is r_s, section 3.3) stays |
+| photon ring, e^-pi per half-turn | right, and it is a ratio of light (flux): each sub-ring is about as bright but e^-pi = 1/23 as wide [P3]. In sound that is a power ratio: 13.6 dB, not 27. Fade's default is now 13.6 |
+| Hawking: smaller holes are hotter | right: T = hbar c^3 / (8 pi G M k), so half the mass is twice the temperature [P4], as Temperature already does |
+| chirp f ~ (t_c - t)^(-3/8), level ~ f^(2/3) | right [P2 equation 8, P5]: the loop law of 3.9 is the real one |
+| Blueshift: "as heard by the one who falls" | wrong, corrected: the plain blueshift is what a watcher HOVERING near the horizon sees of the light falling in [P6]. One who falls freely sees redder light straight behind and bluer light from the sides [P7]. Tooltip wording for BH4: "Blueshift: the fall as seen from just above the horizon: pitch rises, lows thin out" |
+| seen from outside, a falling thing reddens, dims, slows and never quite arrives | right [P6, and S4 of the contract] |
+
+### 5.4 The twelve presets (docs/black-hole-presets.json)
+
+The file holds `defaults` (the contract's, after 5.1) and `presets`: name, use, words (one plain description for the menu or a tooltip) and `p`, the FULL parameter set with the contract's ids; `p.b` is State B (only the ids that differ; empty in eight of them). Names are our own. All twelve were rendered in the lab at Morph 0 and, where State B is set, at Morph 100: no NaN, peaks between -1.8 and -5.2 dB for sources at -3 dB (Level is set to +3 or +4 dB in five of them).
+
+Pad to Stabs (Grid 1/8; B: 1/16); Tight Room Drums; Swallowed Snare; Horizon Gate 1/16 (B: open, sinking steps); Kick Is the Black Hole (Sidechain); Inspiral Riser (B: twice as fast); White Hole Swell; Ghost Tail (Place Hawking); Frozen at the Horizon; Spaghettified; Accretion Swirl; Endless Void (B: the inverse half).
+
+Not covered by the lab, so by the engine only: White Hole Swell was rendered on the section 2 path (White has no Spin, Ring, Hawking or Orbit in the prototype; the preset uses none of them). Kick Is the Black Hole was rendered with the kick's times given, not detected. Quality is Live in all twelve.
+
+### 5.5 Reference numbers for the engine's checks (tools/bh-lab/reference.json)
+
+One test signal, a formula (`test_signal()` in make_reference.py: two hits at 0.1 and 1.6 s, each 12 partials on 110 Hz x k^1.02 with level 1 / k and decay time 1.2 s / k^0.3, a 2 ms fade-in, a 2 kHz click dying in 3 ms, all x 0.25; 3 s, mono on both channels), 120 BPM, Live, six settings (Turbulence 0 in all, it is random): `defaults`, `gate`, `deep_redshift`, `tidal`, `grid_ring_orbit`, `space_after` (their ids are in the file). Per setting, on (left + right) / 2: `rms_db` per 50 ms window (60 values), `centroid_hz` per window (null under -70 dB), `tail_s` (first hit to 40 dB down for good; null with Trigger Grid). The source's own numbers are there too.
+
+How close the engine should come (it steps the control law at 6 kHz and smooths differently): level within 2 dB wherever the reference is above -50 dB, and under -44 dB where the reference is under -50; centroid within 12 % where the level is above -40 dB; tail within 15 % or 15 ms; for `space_after` 3 dB and 20 % (the reverb's drift phases are its own). Anchor values: defaults tail 0.210 s (source 1.480 s), gate 0.098 s, deep_redshift 0.613 s, tidal 0.827 s; defaults centroid 456, 367, 249, 182 Hz in the four windows after the hit (source 444, 430, 426, 420): the brightness sinks with the level.
+
+### 5.6 What BH2 and BH4 must do from this section
+
+1. **BH2 and BH4: three defaults** (5.1): shift 12, bend 1.0, pfade 13.6. If the panel's Fade knob has whole steps, 14 is fine.
+2. **BH2 (E5):** Morph as in 5.2; a check in fx_bhole.py against reference.json (the signal is numpy only; import make_reference or copy test_signal); load docs/black-hole-presets.json in a check: every id known, every value in range, each preset renders without NaN and under 0 dB on noise.
+3. **BH4 (P5):** the preset menu from docs/black-hole-presets.json (`name`, `words`, `p`); the Blueshift tooltip of 5.3; if section 1's physics lines are shown anywhere, take the corrected wording from the contract.
+4. Still not prototyped (unchanged): section 3 in Deep and in White, stereo input with Spin, the Expanse glide, the Light delay crossfade, Morph across Curve 0.

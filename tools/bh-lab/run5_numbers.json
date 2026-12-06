@@ -1,0 +1,338 @@
+{
+ "pitch_sink_first_defaults": {
+  "6_db": {
+   "ms": 80.61,
+   "semitones": -0.43
+  },
+  "12_db": {
+   "ms": 103.29,
+   "semitones": -0.67
+  },
+  "20_db": {
+   "ms": 119.55,
+   "semitones": -0.83
+  },
+  "30_db": {
+   "ms": 130.75,
+   "semitones": -0.75
+  }
+ },
+ "pitch_sink_tuned_defaults": {
+  "6_db": {
+   "ms": 75.92,
+   "semitones": -1.57
+  },
+  "12_db": {
+   "ms": 97.94,
+   "semitones": -2.3
+  },
+  "20_db": {
+   "ms": 117.57,
+   "semitones": -3.03
+  },
+  "30_db": {
+   "ms": 129.5,
+   "semitones": -3.85
+  }
+ },
+ "defaults_snare": {
+  "first": {
+   "tail_s": 0.2,
+   "attack_db": -0.0,
+   "rms_db": -29.09,
+   "centroid_60ms_hz": 3814,
+   "flat_kept_db": -10.41
+  },
+  "tuned": {
+   "tail_s": 0.2,
+   "attack_db": -0.0,
+   "rms_db": -28.81,
+   "centroid_60ms_hz": 3568,
+   "flat_kept_db": -10.24
+  },
+  "source": {
+   "tail_s": 2.0,
+   "rms_db": -23.11,
+   "centroid_60ms_hz": 3838,
+   "flat_kept_db": -8.5
+  }
+ },
+ "defaults_pluck": {
+  "first": {
+   "tail_s": 0.25,
+   "attack_db": -0.0,
+   "rms_db": -32.59,
+   "centroid_60ms_hz": 1228,
+   "flat_kept_db": -14.11
+  },
+  "tuned": {
+   "tail_s": 0.25,
+   "attack_db": -0.0,
+   "rms_db": -32.09,
+   "centroid_60ms_hz": 1018,
+   "flat_kept_db": -13.59
+  },
+  "source": {
+   "tail_s": 2.0,
+   "rms_db": -17.93,
+   "centroid_60ms_hz": 1314,
+   "flat_kept_db": -12.21
+  }
+ },
+ "defaults_vocal": {
+  "first": {
+   "tail_s": 1.57,
+   "attack_db": 0.34,
+   "rms_db": -29.72,
+   "centroid_60ms_hz": 968,
+   "flat_kept_db": -18.51
+  },
+  "tuned": {
+   "tail_s": 1.57,
+   "attack_db": 0.34,
+   "rms_db": -29.75,
+   "centroid_60ms_hz": 865,
+   "flat_kept_db": -17.06
+  },
+  "source": {
+   "tail_s": 2.0,
+   "rms_db": -15.54,
+   "centroid_60ms_hz": 1230,
+   "flat_kept_db": -15.21
+  }
+ },
+ "defaults_drums": {
+  "first": {
+   "tail_s": 2.0,
+   "attack_db": -0.0,
+   "rms_db": -19.08,
+   "centroid_60ms_hz": 4479,
+   "flat_kept_db": -9.03
+  },
+  "tuned": {
+   "tail_s": 2.0,
+   "attack_db": -0.0,
+   "rms_db": -18.99,
+   "centroid_60ms_hz": 4156,
+   "flat_kept_db": -8.51
+  },
+  "source": {
+   "tail_s": 2.0,
+   "rms_db": -17.09,
+   "centroid_60ms_hz": 4318,
+   "flat_kept_db": -7.22
+  }
+ },
+ "defaults_bass": {
+  "first": {
+   "tail_s": 2.0,
+   "attack_db": -5.55,
+   "rms_db": -16.42,
+   "centroid_60ms_hz": 291,
+   "flat_kept_db": -23.97
+  },
+  "tuned": {
+   "tail_s": 2.0,
+   "attack_db": -5.55,
+   "rms_db": -16.36,
+   "centroid_60ms_hz": 267,
+   "flat_kept_db": -24.24
+  },
+  "source": {
+   "tail_s": 2.0,
+   "rms_db": -15.33,
+   "centroid_60ms_hz": 390,
+   "flat_kept_db": -21.56
+  }
+ },
+ "defaults_pad": {
+  "first": {
+   "tail_s": 1.99,
+   "attack_db": 0.36,
+   "rms_db": -50.16,
+   "centroid_60ms_hz": 797,
+   "flat_kept_db": -20.94
+  },
+  "tuned": {
+   "tail_s": 1.99,
+   "attack_db": -1.35,
+   "rms_db": -50.64,
+   "centroid_60ms_hz": 848,
+   "flat_kept_db": -20.61
+  },
+  "source": {
+   "tail_s": 2.0,
+   "rms_db": -16.05,
+   "centroid_60ms_hz": 940,
+   "flat_kept_db": -14.47
+  }
+ },
+ "preset_Pad to Stabs": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -1.75,
+   "rms_db": -20.93,
+   "source_rms_db": -16.05,
+   "quiet_part": 0.21,
+   "side_db": -13.54,
+   "end_db": -24.93
+  },
+  "morph_100": {
+   "ok": true,
+   "peak_db": -2.08,
+   "rms_db": -21.56,
+   "source_rms_db": -16.05,
+   "quiet_part": 0.07,
+   "side_db": -13.39,
+   "end_db": -26.56
+  }
+ },
+ "preset_Tight Room Drums": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -3.0,
+   "rms_db": -19.67,
+   "source_rms_db": -17.09,
+   "quiet_part": 0.51,
+   "side_db": -240.0,
+   "end_db": -18.57
+  }
+ },
+ "preset_Swallowed Snare": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -2.75,
+   "rms_db": -25.27,
+   "source_rms_db": -23.11,
+   "quiet_part": 0.87,
+   "side_db": -20.39,
+   "end_db": -138.39
+  }
+ },
+ "preset_Horizon Gate 1/16": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -4.44,
+   "rms_db": -24.15,
+   "source_rms_db": -16.05,
+   "quiet_part": 0.18,
+   "side_db": -240.0,
+   "end_db": -29.56
+  },
+  "morph_100": {
+   "ok": true,
+   "peak_db": -3.07,
+   "rms_db": -19.01,
+   "source_rms_db": -16.05,
+   "quiet_part": 0.04,
+   "side_db": -240.0,
+   "end_db": -24.55
+  }
+ },
+ "preset_Kick Is the Black Hole": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -4.0,
+   "rms_db": -19.88,
+   "source_rms_db": -15.33,
+   "quiet_part": 0.37,
+   "side_db": -21.6,
+   "end_db": -23.82
+  }
+ },
+ "preset_Inspiral Riser": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -3.47,
+   "rms_db": -21.99,
+   "source_rms_db": -17.93,
+   "quiet_part": 0.25,
+   "side_db": -10.66,
+   "end_db": -41.34
+  },
+  "morph_100": {
+   "ok": true,
+   "peak_db": -3.47,
+   "rms_db": -22.22,
+   "source_rms_db": -17.93,
+   "quiet_part": 0.49,
+   "side_db": -10.8,
+   "end_db": -52.65
+  }
+ },
+ "preset_White Hole Swell": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -2.65,
+   "rms_db": -22.71,
+   "source_rms_db": -17.09,
+   "quiet_part": 0.26,
+   "side_db": -12.41,
+   "end_db": -39.34
+  }
+ },
+ "preset_Ghost Tail": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -4.73,
+   "rms_db": -26.45,
+   "source_rms_db": -23.11,
+   "quiet_part": 0.31,
+   "side_db": -5.35,
+   "end_db": -31.46
+  }
+ },
+ "preset_Frozen at the Horizon": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -4.23,
+   "rms_db": -20.58,
+   "source_rms_db": -15.54,
+   "quiet_part": 0.17,
+   "side_db": -7.28,
+   "end_db": -30.29
+  }
+ },
+ "preset_Spaghettified": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -3.92,
+   "rms_db": -17.25,
+   "source_rms_db": -15.54,
+   "quiet_part": 0.17,
+   "side_db": -240.0,
+   "end_db": -34.42
+  }
+ },
+ "preset_Accretion Swirl": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -5.22,
+   "rms_db": -21.38,
+   "source_rms_db": -16.05,
+   "quiet_part": 0.1,
+   "side_db": -10.35,
+   "end_db": -29.3
+  }
+ },
+ "preset_Endless Void": {
+  "morph_0": {
+   "ok": true,
+   "peak_db": -3.88,
+   "rms_db": -21.6,
+   "source_rms_db": -17.93,
+   "quiet_part": 0.02,
+   "side_db": -3.02,
+   "end_db": -23.9
+  },
+  "morph_100": {
+   "ok": true,
+   "peak_db": -3.88,
+   "rms_db": -23.07,
+   "source_rms_db": -17.93,
+   "quiet_part": 0.23,
+   "side_db": -4.2,
+   "end_db": -24.19
+  }
+ }
+}

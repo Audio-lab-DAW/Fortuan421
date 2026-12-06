@@ -33,7 +33,7 @@ C3 = dict(
 )
 
 D3 = dict(spin=0, srate=0.5, kepler=50, dopp=30, swid=100, sdir='Right', heat=0, turb=10, ring=0, orbits=0, pgap=40,
-          pfade=12, glow=0, hawk=-90, htemp=50, hdel=0, hout=0, cap=0, oper=250, odec=6, insp=0, listen='All')
+          pfade=13.6, glow=0, hawk=-90, htemp=50, hdel=0, hout=0, cap=0, oper=250, odec=6, insp=0, listen='All')
 
 
 @njit(cache=True)

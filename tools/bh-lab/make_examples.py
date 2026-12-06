@@ -1,43 +1,35 @@
-# task BH1: the six before/after examples and the listening page (run 4: Space, bhspace.live4).
+# task BH1: the six before/after examples and the listening page (run 5: presets, bhall.device).
 #   python3 tools/bh-lab/make_examples.py   -> tools/bh-lab/out/*.wav (16 bit, 44.1 kHz; sources mono, results stereo), docs/black-hole-listen.html
 # The page embeds MP3 (192 kbit/s, needs ffmpeg) to stay small; the WAV files in out/ are the exact renders.
 import base64, os, subprocess, sys, wave
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import sounds as S, bhcore as B, bhfall as F, bhorbit as O, bhspace as SP, measure as M
+import sounds as S, bhall as A, presets as PR, measure as M
 
 SR = 44100
 OUT = os.path.join(HERE, 'out'); DOC = os.path.join(HERE, '..', '..', 'docs', 'black-hole-listen.html')
-RUN = 'Run 4: Space, the reverb'
-DUR = 3.9
-INTRO = ('Six sounds made in code, each before and after. New in this run: Space, the reverb around the hole. It can sit '
-         'after the hole (the short stab rings out in a huge space), before it (the huge space itself is swallowed after '
-         'every hit), or only on the Hawking radiation (the stab stays dry and its ghost floats). Curve to the right makes '
-         'the space longer and denser; to the left it turns the tail round, so it swells and stops. Loop sends the tail '
-         'back in, Hold freezes it. Use headphones or speakers: every result is in stereo.')
-SRC = dict(snare=('Snare with a 3 s hall', S.snare_hall), drums=('Drum loop with room', lambda: S.drum_loop()[0]), pad=('Evolving pad chord', S.pad),
-           pluck=('Plucked chord, long release', S.pluck), vocal=('Vocal-like phrase', S.vocal))
+RUN = 'Run 5: everything together, six of the twelve presets'
+DUR = 3.7
+INTRO = ('Six sounds made in code, each before and after. This run puts the whole device together: these are six of the '
+         'twelve preset recipes of docs/black-hole-presets.json, played exactly as written. Also new: by default the pitch '
+         'now sinks much more clearly while the tail is still heard (Redshift 12 semitones, Bend 1.0), so a fall no longer '
+         'sounds like a plain fade. Use headphones or speakers: every result is in stereo.')
+SRC = dict(pad=('Evolving pad chord', S.pad, 140), snare=('Snare with a 3 s hall', S.snare_hall, 140), bass=('Psytrance bass line, 140 BPM', lambda: S.psy_bass()[0], 140),
+           pluck=('Plucked chord, long release', S.pluck, 140), drums=('Drum loop with room, 120 BPM', lambda: S.drum_loop()[0], 120), vocal=('Vocal-like phrase', S.vocal, 140))
 N = int(DUR * SR)
-HOLD = np.zeros(5 * SR, np.uint8); HOLD[int(1.45 * SR):] = 1
-EX = [  # file stem, title, source key, settings (over the defaults), extra arguments, the settings in plain words
-    ('1-snare-stab-in-the-void', 'Snare: a dry stab, then the void', 'snare',
-     dict(hor=150, mass=100, sp=42, place='After', curve=62, exp=82, drift=30), {},
-     'Horizon 150 ms, Mass 100 %: the snare\'s own hall is swallowed. Space 42 %, Place After, Curve 62 %, Expanse 82 % (3 times the middle size, a decay of 17 s). The stab is short and dry, and behind it a very large, slow space opens.'),
-    ('2-drums-huge-space-swallowed', 'Drums: a huge hall, swallowed after every hit', 'drums',
-     dict(hor=160, mass=100, shift=5, sp=55, place='Before', curve=55, exp=68), {},
-     'Space 55 %, Place Before, Curve 55 %, Expanse 68 %: the drums first get a hall of 9 s. Then the hole: Horizon 160 ms, Mass 100 %, Redshift 5 semitones. Each hit carries a burst of the big hall that sinks and is gone before the next one.'),
-    ('3-snare-ghost-floats', 'Snare: the stab stays dry, its ghost floats', 'snare',
-     dict(hor=150, mass=40, hawk=-2, htemp=45, hdel=120, sp=85, place='Hawking', curve=58, exp=75, hi=-6), {},
-     'Horizon 150 ms, Mass 40 %. Radiation -2 dB, Temperature 45 %, Delay 120 ms. Space 85 %, Place Hawking, Curve 58 %, Expanse 75 %, High -6 dB. Only what was swallowed gets the space: the hit is dry and tight, and a soft cloud of it hangs far behind.'),
-    ('4-pluck-swell-and-stop', 'Plucked chord: the tail turned round', 'pluck',
-     dict(hor=300, mass=100, sp=58, place='After', curve=-70, exp=60), {},
-     'Horizon 300 ms, Mass 100 %. Space 58 %, Place After, Curve -70 % (the inverse half), Expanse 60 %. After the short chord its echo swells for 1.4 s and stops, like a tape played backwards.'),
-    ('5-pad-stabs-loop', 'Pad to stabs, the space sent round again', 'pad',
-     dict(trig='Grid', grid_s=0.75, hor=200, mass=100, sp=40, place='After', curve=12, exp=45, pdel=375, loop=75), {},
-     'Trigger on the grid every 750 ms, Horizon 200 ms, Mass 100 %. Space 40 %, Place After, Curve 12 % (a short, tight room), Expanse 45 %, Light delay 375 ms, Loop 75 %. Each stab is answered by its room 375 ms later, and that answer comes round again and again, softer each time.'),
-    ('6-vocal-held', 'Vocal phrase: frozen with Hold', 'vocal',
-     dict(hor=260, mass=80, sp=50, place='After', curve=45, exp=66, drift=35), dict(hold=HOLD),
-     'Horizon 260 ms, Mass 80 %. Space 50 %, Place After, Curve 45 %, Expanse 66 %. At 1.45 s Hold is switched on: what is in the space at that moment stays for ever, without fading and without a click, and nothing new enters. The phrase goes on dry in front of it.'),
+EX = [  # file stem, title, source key, preset name, the settings in plain words
+    ('1-pad-to-stabs', 'Preset "Pad to Stabs": a held chord cut into sinking stabs', 'pad', 'Pad to Stabs',
+     'Trigger on the 1/8 grid (140 BPM), Mass 100 %, Horizon 140 ms, Redshift 12 semitones, Dim 55 %. Ring +3 dB with 2 Orbits 45 ms apart: two fast echoes of each attack. Space 20 %, a small room. Each stab sinks in pitch and darkens as it goes.'),
+    ('2-swallowed-snare', 'Preset "Swallowed Snare": the tail falls in and circles', 'snare', 'Swallowed Snare',
+     'Mass 100 %, Horizon 280 ms, Plunge 85 %. Redshift 18 semitones, Dim 75 %, Dilate 50 %. Tilt 40 % with Stretch 2 octaves: highs fall first. Spin 55 % at 1.5 Hz, Kepler 100 %, Doppler 50 %: the tail circles faster as it sinks. The 3 s hall is gone.'),
+    ('3-kick-is-the-black-hole', 'Preset "Kick Is the Black Hole": the bass is pulled in after every beat', 'bass', 'Kick Is the Black Hole',
+     'Trigger Sidechain: a kick on every beat is the key (not heard here). Mass 100 %, Horizon 230 ms, Stable orbit 50 ms, Redshift 12 semitones. Radiation -12 dB, delayed by a 1/8 note: what was swallowed comes back quietly between the beats. Level +3 dB.'),
+    ('4-inspiral-riser', 'Preset "Inspiral Riser": the tail caught in a shrinking orbit', 'pluck', 'Inspiral Riser',
+     'Mass 100 %, Horizon 320 ms. Capture 100 %, Period 1/8 note, Decay 1.5 dB a turn, Inspiral 45 %: the echoes of each chord come faster, higher and louder until they merge and stop. Space 22 %. Level +3 dB.'),
+    ('5-white-hole-swell', 'Preset "White Hole Swell": every drum hit swells out of nothing', 'drums', 'White Hole Swell',
+     'Polarity White, Mass 100 %, Horizon 320 ms, Redshift 12 semitones: time reversed. Each hit grows out of silence with its pitch rising into it, then stops dead. Space 22 %. (Shown in time with the source: in the app the look-ahead is made up for.)'),
+    ('6-frozen-at-the-horizon', 'Preset "Frozen at the Horizon": it never quite arrives', 'vocal', 'Frozen at the Horizon',
+     'Mass 100 %, Horizon 360 ms, Plunge 90 %, Redshift 12 semitones, Dim 65 %. Hang -16 dB, Linger 8 s: after each syllable falls, its last grain hangs at the edge, dim and low, slowly sinking. Space 28 %. Level +3 dB.'),
 ]
 
 def write_wav(path, x):
@@ -94,20 +86,21 @@ def main():
     for f in os.listdir(OUT):
         os.remove(os.path.join(OUT, f))
     rows = []; src = {}
-    for key, (label, fn) in SRC.items():
+    for key, (label, fn, bpm) in SRC.items():
         src[key] = fn(); write_wav(os.path.join(OUT, 'source-%s.wav' % key), cut(src[key]))
     b64 = {key: mp3_b64(os.path.join(OUT, 'source-%s.wav' % key)) for key in SRC}
-    for stem, title, key, P, kw, words in EX:
-        x = src[key]
-        y = SP.live4(x, P, **kw)
+    PS = {pr['name']: PR.full(pr) for pr in PR.PRESETS}
+    for stem, title, key, name, words in EX:
+        x = src[key]; bpm = SRC[key][2]
+        y = A.device(x, PS[name], bpm=bpm, key_times=np.arange(0, 5.0, 60.0 / bpm) if PS[name]['trig'] == 'Sidechain' else None)
         x = cut(x); y = cut(y)
         y = y * min(1.0, 0.98 / (np.max(np.abs(y)) + 1e-9))
         a, b = os.path.join(OUT, 'source-%s.wav' % key), os.path.join(OUT, stem + '-result.wav')
         write_wav(b, y)
         rx, ry = np.sqrt(np.mean(x ** 2)), np.sqrt(np.mean(y ** 2))
         rows.append('''<section class="row"><h2>%s</h2>
-<svg viewBox="0 0 560 64" preserveAspectRatio="none" role="img" aria-label="Level over 3.9 seconds, source and result"><path d="%s" fill="none" stroke="var(--src)" stroke-width="1"/><path d="%s" fill="none" stroke="var(--res)" stroke-width="1.3"/></svg>
-<div class="key"><span><i style="background:var(--src)"></i>source</span><span><i style="background:var(--res)"></i>result</span><span>level, 0 to -60 dB, 3.9 s</span></div>
+<svg viewBox="0 0 560 64" preserveAspectRatio="none" role="img" aria-label="Level over 3.7 seconds, source and result"><path d="%s" fill="none" stroke="var(--src)" stroke-width="1"/><path d="%s" fill="none" stroke="var(--res)" stroke-width="1.3"/></svg>
+<div class="key"><span><i style="background:var(--src)"></i>source</span><span><i style="background:var(--res)"></i>result</span><span>level, 0 to -60 dB, 3.7 s</span></div>
 <div class="players"><div><label for="%s-s">Source</label><audio id="%s-s" controls preload="none" src="data:audio/mpeg;base64,%s"></audio></div>
 <div><label for="%s-r">Result</label><audio id="%s-r" controls preload="none" src="data:audio/mpeg;base64,%s"></audio></div></div>
 <p>%s</p><div class="num">average level %.1f dB &rarr; %.1f dB</div></section>''' % (
