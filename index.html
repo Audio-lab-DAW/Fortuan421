@@ -8434,7 +8434,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.821',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.822',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55657,12 +55657,22 @@ function lfOvwLoud(g,w,h,e){if(!(e>0))return;const right=!!UI.tracksRight,cw=HDR
   g.beginPath();g.rect(Xc,y0+1,aw,LFOVL-1);g.clip();
   const MG=masterGain(),mgd=20*Math.log10(Math.max(1e-6,MG)),base=y1-3,amp=LFOVL-7;g.fillStyle='rgba(255,255,255,.07)';g.fillRect(Xc,base,aw,1);
   if(D){const colW=2,cells=Math.max(1,Math.round(4*colW/pe));for(let x=Xc;x<Xc+aw;x+=colW){const bb=(x-xo)/pe;if(bb<0)continue;const i0=Math.floor(bb*4);if(i0>=D.N)break;let lu=-120,meas=false;
-    for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.st[i]===2)meas=true}const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;g.globalAlpha=e*(meas?1:.42);g.fillStyle=heatCol(f);g.fillRect(x,base-f*amp,colW,f*amp)}}
+    let pk=0;for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]===2)meas=true}const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;g.globalAlpha=e*(meas?1:.42);g.fillStyle=lfLoudCol(f,pk>0?20*Math.log10(pk*MG):-120);g.fillRect(x,base-f*amp,colW,f*amp)}}
   g.restore();g.textBaseline='alphabetic'}
 {const _p=ovwPaint;ovwPaint=function(g,w,h,e){const r=_p.apply(this,arguments);try{lfOvwLoud(g,w,h,e)}catch(err){}return r}}
 /* live fix (6 Dec, the user): the start splash stays 2.5 s after loading, with no 'Click to continue' line (a click or key still skips it) */
 try{if(typeof SP1==='object'&&SP1)SP1.hold=2500}catch(e){}
 {const _o=sp1Ready;sp1Ready=function(el){const r=_o.apply(this,arguments);try{const p=el&&el.querySelector(':scope>p');if(p&&p.textContent==='Click to continue')p.textContent=''}catch(e){}return r}}
+/* live fix (6 Dec, the user): loudness map colours: the whole bar turns blue as it gets quiet, orange close to the limit and red where it clips (master lane and overview lane) */
+function lfLoudCol(f,pd){/* green for most levels; blue only in quiet parts (below about 30 %); orange only within 3 dB of the limit; red where it clips */
+  if(pd>=-.1)return'rgb(255,45,70)';const B=[52,110,235],G=[62,200,120],O=[255,140,30],q=clamp((f-.22)/.14,0,1),c=B.map((v,k)=>v+(G[k]-v)*q),o=Math.pow(clamp((pd+3)/2.9,0,1),1.3);return'rgb('+c.map((v,k)=>Math.round(v+(O[k]-v)*o)).join(',')+')'}
+{const _d=drawMasterLane;drawMasterLane=function(g,w,h){if((UI.mapView||'loud')!=='loud'||!MAP.d)return _d.apply(this,arguments);const hc=heatCol;heatCol=()=>'rgba(0,0,0,0)';let r;try{r=_d.apply(this,arguments)}finally{heatCol=hc}
+  try{const MH=mshOf(),y=AY+TOTH+MSY0-V.y;if(y>h||y+MH<AY)return r;const D=MAP.d,MG=masterGain(),mgd=20*Math.log10(Math.max(1e-6,MG)),pad=Math.max(3,Math.round(MH*.08)),base=y+MH-pad,amp=Math.max(6,MH-pad*2-8),colW=2,cells=Math.max(1,Math.round(4*colW/V.ppb));
+    g.save();g.beginPath();g.rect(X0,y+1,w-X0,MH-2);g.clip();
+    for(let x=X0;x<w;x+=colW){const bb=V.x+(x-X0)/V.ppb;if(bb<0)continue;const i0=Math.floor(bb*4);if(i0>=D.N)break;let lu=-120,pk=0,meas=false;for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]===2)meas=true}
+      const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;const hh2=f*amp,pd=pk>0?20*Math.log10(pk*MG):-120;g.globalAlpha=meas?1:.42;g.fillStyle=lfLoudCol(f,pd);g.fillRect(x,base-hh2,colW,hh2);
+      if(meas&&pd>-48){const clip=pd>=-.1,py=base-clamp((pd+48)/48,0,1)*amp;g.fillStyle=clip?'#ff1d6e':'rgba(235,240,250,.55)';g.fillRect(x,py,colW,clip?2:1)}}
+    g.restore();if(MH>=30){g.fillStyle='rgba(255,255,255,.22)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('MASTER · loudness map'+(MAP.busy?' · analysing…':''),Math.max(X0,0)+10,y+11);mpqState(g,w,h)}}catch(e){}return r}}
 /* live fix (6 Dec, the user): the Track controls window opens at full size (moved up if needed, never squeezed into a scrolling box),
    stays over the devices, the transport bar and the Map, and goes under Settings while Settings is open. */
 function lfHczFit(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1;

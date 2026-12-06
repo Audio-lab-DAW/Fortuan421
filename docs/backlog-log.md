@@ -13918,3 +13918,6 @@ Splash: SP1.hold 2500 ms; sp1Ready wrapped to blank the 'Click to continue' line
 - The Gemini week was barely used (88 % left): its to-do list was empty and it ran 3 times a day with 2 tasks. Now every 3 hours with 3 tasks, and three standing lines (the user manual per device, missing tests, the QA list).
 - Also: the Mac mini runner stopped (an "Unhandled exception" while writing its log, then "Exiting runner"), so the Gemini lane, the Antigravity Claude lane and the native builds wait (a build has been queued since 20:04) until the user starts ./run.sh again.
 - Summary line: Gemini lane every 3 hours with standing work; the Mac runner needs a restart.
+
+## v0.822 live fix (6 Dec 2026)
+Loudness map colours (lfLoudCol): whole bar green for most levels, blue below about 30 %, orange within 3 dB of 0 dBFS peak, red on clipping. drawMasterLane wrapped (loud view redrawn on top), overview lane uses the same colours.
