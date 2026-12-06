@@ -2,7 +2,7 @@
 
 The contract is docs/black-hole-device.md. This file gives the formulas and constants lane BH2 builds from. Every number comes from the prototypes in tools/bh-lab/ (Python; `bhcore.py` is the reference code, `run1_measure.py` writes `run1_numbers.json`). Listening page: docs/black-hole-listen.html.
 
-Sections: 1 the collapse core (run 1). 2 redshift, tidal, freeze, white hole (run 2, done; it changes two things in section 1, marked there). 3 spin, photon ring, disk, Hawking, orbit (run 3, done; it adds one rule to sections 1 and 2: Mass scales how deep the fall goes, 3.2). 4 Space (run 4). 5 final tuning, presets, reference numbers (run 5).
+Sections: 1 the collapse core (run 1). 2 redshift, tidal, freeze, white hole (run 2, done; it changes two things in section 1, marked there). 3 spin, photon ring, disk, Hawking, orbit (run 3, done; it adds one rule to sections 1 and 2: Mass scales how deep the fall goes, 3.2). 4 Space, the reverb (run 4, done; reference code `bhspace.py`, numbers `run4_numbers.json`). 5 final tuning, presets, reference numbers (run 5).
 
 ---
 
@@ -265,7 +265,7 @@ m = min(Mass / 100, 1). **r' = 1 - m (1 - r).** The gain law of 1.4 keeps r (its
 a = (Spin / 100) x ws. wd = min(Width / 100, 1). wx = 0.3 x max(Width / 100 - 1, 0). theta = (pi / 4)(1 + wd x). gl = sqrt(2) cos(theta), gr = sqrt(2) sin(theta); then, both from the old values: gl -= wx |x| gr, gr -= wx |x| gl (over 100 % the far side gets a little of the near side in opposite phase).
 
 - **Lags, added to the offset o_k of 2.2 (in seconds, x sample rate; they use ws_raw, so they are 0 at once at a trigger and the head switch of 2.2 step 3 handles the jump):**
-  - Doppler (both channels): (Doppler / 100) x min(3 ms, 4.4 ms Hz / f) x (1 - z) / 2 x ws_raw. Doppler is off when Spin is 0.
+  - Doppler (both channels): (Doppler / 100) x min(3 ms, 4.4 ms Hz / f) x (1 - z) / 2 x ws_raw. Doppler is off when Spin is 0 and fades in over the first 5 % of Spin: the lag and the beam gain are multiplied by min(1, Spin / 5 %) (asked by BH2 in E3a, agreed in run 4; nothing else changes).
   - Haas (the far ear): (Spin / 100) x min(0.4 ms, 0.25 / fc) x ws_raw x max(0, x) on the LEFT output's heads, x max(0, -x) on the RIGHT output's.
   - Turbulence: 3.6.
 - Each output channel reads BOTH input channels' band lines at its own lag when Spin > 0 (four reads per band instead of two; with a mono input two are enough): H_LL, H_LR for the left output, H_RL, H_RR for the right (first letter = whose lag, second = which input).
@@ -340,3 +340,115 @@ attack flash = the largest wa_k over the bands that triggered; spin phase = ph o
 2. **Change in E2 (Spin):** the doc's form replaces the two streams: fall weight ws (3.3), the circle on the band's mid (3.4), Kepler with (r' + 0.5) / 1.5 (no floor at r = 0.1 needed), Doppler as a lag on the heads plus the beam gain (not a shelf filter and a detune), Haas min(0.4 ms, a quarter period) on the heads, phase held at 0 while ws < 0.005. Constants of E2 that end here: Haas 0.5 ms, Doppler 3 dB and 8 cents, r at least 0.1. (Dilate, Dim, Tear and Smear are section 2's: way B as written there.)
 3. **E3:** Heat (3.5), Turbulence (3.6), Photon ring and Glow (3.7), Hawking (3.8), Orbit and Inspiral (3.9), the report values (3.10).
 4. Checks that fit fx_check (prototype values): one Grid trigger on a 1 kHz sine, Stable orbit 20 ms, Horizon 300 ms, Plunge 50, Mass 100, Depth -6, Texture 100, Redshift 0, Dim 0, Smear 0, Turbulence 0, measured from 1.5 s on (the band sits at the horizon): Spin 100 at 2 Hz, Kepler 0, Doppler 0: the balance crosses the middle 4 times a second, L^2 + R^2 ripples under 1.5 dB; Kepler 100: 10.4 Hz within 0.3; Doppler 100: the pitch swings +-24 cents within 3; Heat 100: third harmonic -21.4 dB within 2, the same with the input 20 dB lower; Direction Left = Right with the channels swapped. Snare: Ring +6 dB lifts the first 5 ms by 6.3 dB within 0.7; a single hit with Orbits 3, Gap 40, Fade 12 has copies at 40.0, 64.0 and 78.4 ms at -12, -24, -36 dB within 1 dB. Hawking: Mass 0 gives silence; Delay 500 ms is 500 ms. Orbit: Capture 100, Period 250 ms, Decay 6: each turn 6.0 dB under the last within 0.3; Inspiral 100: the loop falls silent 0.94 s after the hit within 0.03.
+
+---
+
+## 4. Space, the reverb (contract section 3; run 4)
+
+Reference code: tools/bh-lab/bhspace.py (constants `C4`; `space` = the wet signal, `live4` = the device with Space in its place). Stereo in, stereo out, no latency. All lengths are given in ms and turned into samples at the running rate.
+
+### 4.1 What was decided, in short
+
+- **A 16-line network with a Hadamard mix**, every line read through an all-pass interpolator (no loss at any length, so Hold is exactly endless) and followed by one fixed all-pass (0.31 x the line): echo density 0.9 after 60 ms at the default size, 0.23 s at Expanse 85 %, 1 s at 100 %.
+- **Decay time by Curve and by size:** T = 0.5 s x 120^(Curve / 100) x sqrt(size). At the default size this is the contract's 0.5 to 60 s; a tiny space decays faster (0.11 to 13 s), an enormous one slower (1.4 to 170 s). Measured within 5 % of the target up to 35 s.
+- **Low, High and Resonance change the decay time per band inside the loop**, built so that no setting can make the loop grow (every line's gain stays under 1 at every frequency). Low and High also colour the wet output at half their dB, so they are heard at once.
+- **Drift is needed, not decoration:** with Drift 0 the tail rings (18 dB on the ringing measure, where noise reads 10.2); the default 20 % gives 11.5, 100 % gives 10.4.
+- **The inverse half uses 48 taps, not 24** (24 left dips of 3 dB in a long swell; 48: under 0.4 dB), and lines no longer than size 1.
+- **Loop returns one turn's energy at 100 %** (measured within 0.5 dB at short decays), through a limiter at -6 dB; a second limiter at 0 dB guards the wet output. With everything pushed (Loop 100, Curve 100, both shelves +12, Resonance 100) and drums running for a minute the wet never passes 0 dB and holds no DC.
+- **Level:** steady sound comes out within -2 to +4.6 dB of the dry at every Expanse and Curve; a single hit's tail starts 4 to 14 dB under the hit (quieter for longer and larger spaces).
+
+### 4.2 The path
+
+```
+in -> Mute gate -> + Loop return -> 20 Hz high pass -> Light delay -> [Curve < 0: tap bank] -> 4 diffusers (per channel)
+   -> Hold gate -> the 16 lines -> two output sums x kout -> (Loop return taken here) -> colour shelves -> limiter 0 dB -> wet
+```
+
+- **Mute gate:** x (1 - mute), a linear ramp over 10 ms. **Hold gate:** x (1 - hg), hg = a linear ramp over 50 ms (0 = off, 1 = held).
+- **High pass:** first order, y = x - x1 + (1 - 2 pi 20 / sr) y1, per channel.
+- **Light delay:** 0 to 2000 ms (or a note), whole samples. A change crossfades to the new tap over 30 ms (not prototyped).
+- **size** = 0.05 x 160^(Expanse / 100) (0.05 at 0 %, 1.05 at the default 60 %, 8 at 100 %). c = Curve / 100.
+- **Diffusers:** 4 all-passes in a row per channel, lengths (ms) left 3.1, 5.3, 8.9, 13.7 and right 3.7, 5.9, 9.7, 12.1, each x clamp(sqrt(size), 0.5, 2), rounded to whole samples. Coefficient dg = 0.45 + 0.25 c for Curve >= 0, 0.70 for Curve < 0. Form (also for the all-pass inside a line, with 0.5): d = buffer out; w = x - dg d; y = dg w + d; buffer in = w.
+- **Mix law of the Space knob:** out = cos(a) x dry + sin(a) x wet, a = (Space / 100) x pi / 2. Space 0 = Space is not run.
+
+### 4.3 The 16 lines
+
+Lengths at size 1 (ms): 20.3, 22.9, 25.1, 28.3, 31.9, 35.3, 39.7, 43.1, 48.7, 53.9, 59.3, 66.1, 72.7, 80.9, 89.3, 98.9. L_i = that x size (fractional samples); in the inverse half x min(size, 1). When Expanse moves, L_i glides through a 150 ms smoother (the pitch bends for a moment, as on hardware; not prototyped).
+
+Per sample, for line i = 0..15:
+
+1. **Drift.** h_i = frac(i x 0.6180339887). rate_i = Drift rate x (0.7 + 0.6 h_i). depth_i = (Drift / 100) x min(0.007 / (2 pi rate_i), 4 ms), and never more than a quarter of L_i (12 cents at the peak at 100 %). Start phase 2 pi frac(i x 0.7548776662). The phase advances by 2 pi rate_i / sr x (1 - hg): it stands still in Hold. (A sine per line every sample is not needed: update every 16 samples and ramp.)
+2. **Read.** d = L_i + depth_i sin(phase_i) - 0.1; m = floor(d); fr = d - m + 0.1 (0.1 to 1.1); a = (1 - fr) / (1 + fr); r = a x (line[now - m] - r_before) + line[now - m - 1]. This all-pass read has gain 1 at every frequency for a fixed length.
+3. **All-pass inside the line:** length M_i = round(0.31 x L_i) samples, coefficient 0.5, form as above. r is its output. **The two output sums read r here.**
+4. **Filters and gain** (4.4): u = bell2(bell1(high shelf(low shelf(r)))); f_i = (1 - hg) x g_i x u + hg x r. So in Hold the line passes its read unchanged: gain exactly 1.
+5. **Mix and write.** s = H f / 4 (H = the 16 x 16 Hadamard matrix of the Sylvester form, entry (j, k) = +1 if the bits that j and k share are even in number, else -1; a fast transform of 64 adds). line_i in = s_i + (H(5, i) x dL + H(10, i) x dR) / 4, dL and dR = the diffusers' outputs after the Hold gate.
+
+**Output:** wetL = kout x sum of H(3, i) r_i, wetR = kout x sum of H(12, i) r_i. Left and right are uncorrelated (measured 0.02).
+
+**kout** (the level law): Curve >= 0: 0.5 x (size x 2 s / (0.5 s x 120^c))^0.25 (0.39 at the defaults, 0.18 at Expanse 0, 0.65 at Expanse 100, 0.22 at Curve 100). Curve < 0: 0.7.
+
+### 4.4 Decay, shelves, resonance (per line)
+
+- tau_i = (L_i + M_i) / sr (one turn of the line in seconds).
+- **T** (mid decay time): Curve >= 0: 0.5 x 120^c x sqrt(size) seconds. Curve < 0: clamp(0.2 x W, 0.25 s, 0.6 s), W of 4.5.
+- Band times: for dB <= 0: T x 2^(dB / 6) (-18 dB = an eighth); for dB > 0: T x (1 + 0.5 x dB / 12) (+12 dB = 1.5 times). T_lo from Low. T_hi from High, then air: 1 / T_hi = 1 / T_hi + 1 / 10 s (above 2 kHz the tail always loses at least 60 dB in 10 s; this is why a 60 s setting reads 35 s around 1 kHz).
+- g_i = 10^(-3 tau_i / T). V_lo = 10^(-3 tau_i (1 / T_lo - 1 / T)), V_hi = 10^(-3 tau_i (1 / T_hi - 1 / T)), V_pk = 10^(+3 tau_i x 0.5 x (Resonance / 100) / T).
+- **Low shelf**, first order, gain V at 0 Hz and 1 at the top, corner 350 Hz: K = tan(pi 350 / sr), s = sqrt(V), a0 = 1 + K / s; b0 = (1 + K s) / a0, b1 = (K s - 1) / a0, a1 = (K / s - 1) / a0.
+- **High shelf**, first order, gain V at the top, corner 2 kHz: K = tan(pi 2000 / sr), s = sqrt(V), a0 = 1 / s + K; b0 = (s + K) / a0, b1 = (K - s) / a0, a1 = (K - 1 / s) / a0.
+- **Two bells** (the usual peaking biquad), gain V_pk, Q 3, at 350 Hz and at 2 kHz: at Resonance 100 % the tail lasts twice as long at the two corners (measured 10.5 s and 7.2 s against 5.5 and 4.5), so a long tail thins out to those two notes.
+- **Why it cannot grow:** shelves of first order and bells never pass their own gain, and the largest product is 10^(-3 tau (1/T - 1/(3T) - 1/(2T))) = 10^(-0.5 tau / T) < 1. With the unit-gain mix that is enough.
+- **Colour** on the wet output: the same two shelf forms with V = 10^(0.5 x Low / 20) and 10^(0.5 x High / 20).
+- Coefficients are computed when a knob moves (16 lines x 4 small filters), not every sample.
+
+### 4.5 The inverse half (Curve < 0)
+
+- W = (|Curve| / 100) x 2 s x clamp(sqrt(size), 0.5, 1.5): the length of the swell (0.5 s at -25 %, 2.05 s at -100 % at the default size, 3 s at most).
+- 48 taps on the delayed input, per channel. Tap j = 1..48: time t_j = round(W x (j - 0.5 + 0.7 x (frac(j x 0.6180339887) - 0.5)) / 48), gain (t_j / W)^2, all gains scaled so the sum of their squares is 1, sign + for even j and - for odd j. The sum of the taps goes into the diffusers (dg 0.70), then the network with the short T of 4.4 and lines of at most size 1.
+- Measured: the wet peaks at W (0.55, 1.06, 2.03 s for -25, -50, -100 at the default size), rises without a dip (under 0.4 dB), and is 30 dB down 0.15 to 0.5 s after the peak.
+
+### 4.6 Loop, the limiters
+
+- q = 1 - 10^(-6 x mean(tau) / T); lnorm = sqrt(q / 2) / kout. The wet (before the colour shelves) x lnorm carries the energy of one full turn.
+- Follower, shared by both channels: e = max(|wetL|, |wetR|) x max(1, lnorm); env = max(e, env x exp(-1 / (0.2 s x sr))); gr = min(1, 0.5 / env). Return = wet x lnorm x gr x (Loop / 100), added to the input in front of the high pass and the Light delay, used one sample later.
+- So Loop 100 % sends everything round again: with Light delay it is an endless echo of the space; when the input goes on, the limiter holds the build-up (the return never passes -6 dB).
+- **Safety limiter on the wet output** (after the colour shelves): the same follower with ceiling 1.0: gain = min(1, 1 / env). It does nothing in normal use (a steady sound's wet sits within 5 dB of the dry).
+- Measured: Loop 100 after the input stops: -6.7 dB at 0 to 5 s, -5.7 dB 45 s later (it stays). Loop 70 with Light delay 400 ms on a short room: each echo about 4 to 5 dB under the last. Five pushed settings, a minute each: peak 0.0 dB, DC under -79 dB.
+
+### 4.7 Hold and Mute
+
+- **Hold** (hg to 1 over 50 ms): the Hold gate closes the network's input, every line's gain and filters cross to the plain read, Drift stands still. What is in the lines goes round for ever: the level over 36 s moved by 0.6 dB at most and the band above 8 kHz by 1.4 dB at most (0.3 dB at the defaults; 18 s windows). The Loop return, the Light delay and the diffusers keep running in front of the closed gate, so letting go continues cleanly. Switching: -54 dB of splatter on an 80 Hz sine (inaudible).
+- **Mute**: only the Mute gate closes; the Light delay's content and the tail ring out (-79 dB of splatter).
+
+### 4.8 The three places
+
+- **Before:** x' = mix(in, space(in)); the whole device then works on x' (the detector hears the reverb too, so long spaces want Trigger = Grid or Sidechain, or a higher Sense).
+- **After:** main = core + ring + ghost + orbit; out = mix(main, space(main)) + hawk.
+- **Hawking:** out = main + mix(hawk, space(hawk)); with 'To output 2' the mixed Hawking signal goes to output 2.
+- Space sits outside the bands, so it is the same in Live, in Deep and with Polarity White. Mix and Level of the device come after.
+
+### 4.9 Measured (tools/bh-lab/run4_numbers.json; 44.1 kHz)
+
+| Measure | Result |
+|---|---|
+| decay time at 150 to 350 Hz against T, default size, Curve 0 / 25 / 50 / 75 / 100 | 0.51 / 1.65 / 5.48 / 17.9 / 55.6 s against 0.51 / 1.70 / 5.61 / 18.6 / 61.5 (the last read from a 60 s render) |
+| the same at Expanse 0 and 100, Curve 50 | 1.20 against 1.22 s; 15.2 against 15.5 s |
+| Expanse 100, Curve 0 (lines longer than the decay) | 2.5 s against 1.4: the first echoes set the length |
+| echo density reaches 0.9 (of a noise's) at Expanse 0 / 60 / 85 / 100 | 0.02 / 0.06 / 0.23 / 1.0 s (without the all-pass in the lines: 0.01 / 0.08 / 0.36 / 0.9) |
+| ringing (noise = 10.2 dB): default / Drift 0 / Drift 100 / Curve 100 / Expanse 100 | 11.5 / 18.4 / 10.4 / 10.6 / 10.2 dB |
+| ringing at Expanse 0 (lines of 1 to 5 ms) | 22 dB: a small box rings by nature; under about Expanse 15 % Space is a colour, not a room |
+| steady noise, wet against dry, Expanse 0..100 x Curve 0, 50, 100 | -2.0 to +4.6 dB |
+| a snare hit, the wet's loudest 50 ms against the hit's | -4.4 to -13.9 dB |
+| Low -18 / +12: decay at 80 to 160 Hz (mid 5.6 s) | 0.84 / 8.1 s (target 0.70 / 8.4) |
+| High -18 / +12: decay at 6 to 10 kHz | 0.69 / 4.7 s (flat: 3.75, with the air term) |
+| Resonance 100: decay at 350 Hz / 2 kHz / between | 10.5 / 7.2 / 5.4 s |
+| Light delay 500 ms: first sound | 521.9 ms (500 + the shortest line) |
+| Drift 20 / 100: spread of a 1 kHz tone; noise above 6 kHz from the moving read | 4.5 / 21 to 22 cents; -99 / -80 dB |
+| Hold, Mute, Loop | see 4.6 and 4.7 |
+
+Cost a sample: 16 lines x (one all-pass read, one all-pass, two first-order shelves, two biquads) + 8 diffusers + 64 adds, plus 96 taps in the inverse half: about 700 multiply-adds, no transforms. Memory: lines up to 0.8 s x 16 (plus 0.25 s each for the all-pass), 2 s of Light delay and 3 s of taps per channel.
+
+### 4.10 What BH2 must build from this section (step E4)
+
+1. The path of 4.2 to 4.8 with the constants as written (they are `C4` in bhspace.py). Changed against the contract's first sketch: decay time also scales with sqrt(size); 48 taps; the tap bank's length 2 s x clamp(sqrt(size), 0.5, 1.5); the all-pass read and the all-pass in each line; resonance as two bells in the loop; a 20 Hz high pass and two limiters; the level law kout.
+2. Checks that fit fx_check (prototype values, 44.1 kHz; an impulse on both channels unless said, Space 100 %, Place After with Mass 0 so the device passes its input): Curve 50, Expanse 60, Drift 0: decay time at 150 to 350 Hz 5.5 s within 0.5; Curve 0: 0.51 s within 0.06. Light delay 500 ms: nothing before 521 ms. Left and right correlate under 0.15 after the first second. Low -18: decay at 80 to 160 Hz under 1.1 s. Curve -50: the wet's loudest 30 ms lies at 1.06 s within 0.1, and 0.4 s later it is 30 dB down. Hold switched on at 3 s under a pad: the wet's level at 39 to 40 s within 1 dB of 4 to 5 s. Loop 100, Curve 100, Expanse 100, Low +12, High +12, Resonance 100, drums for 60 s: the wet never above 0 dB, no NaN. Loop 100 at the defaults, the input stopped at 10 s: the level at 55 to 60 s within 3 dB of 10 to 15 s. Steady noise at the defaults: wet within 3 dB of dry.
+3. Not prototyped, to build with care: gliding the line lengths when Expanse moves (4.3), the crossfade of the Light delay, Morph across Curve's sign (cross the two halves at 0 with the 10 ms switch crossfade).
