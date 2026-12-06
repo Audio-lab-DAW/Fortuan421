@@ -81,3 +81,4 @@ v0.789+: task AS3 R2 (alengine 0.95: Proxima Centauri's Bend, Lattice, Beam, Omi
 v0.796+: task QS2 T5 (alengine 0.99: Quasar keeps a short note's start through the hole, Wave's saw at 1.0); ci_local 45/45 + app 3/3, fx_check 443/443
 v0.802+: task AS3 R3 (alengine 1.00: Proxima Centauri's Tick, Beam, Warp, Abduction, Field and Echo, Waves and env 2); ci_local 45/45 + app 3/3, fx_check 443/443
 v0.803: task NB start-up output (alengine 1.03: the chosen output waited for at start, a changed uid by name; carries BH2 1.01 and 1.02); ci_local 46/46 + app 3/3
+v0.808: task NB build for QS2 T7 (alengine 1.04: Quasar's report [14] = the real spiral's seconds; carries NP 27 v0.807 and QS3 Q5 v0.808); ci_local 46/46 + app 3/3

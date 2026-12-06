@@ -13765,3 +13765,7 @@ Summary line: notification history keeps all notices with actions plus source ic
 - Test: 1. Add Quasar, turn on Real scale, Solar masses 68, Hole spin 0.67, Fate Merge. 2. Play middle C (with a native build of alengine 1.04 or later): the display says 'real spiral: 0.16 s' above 'real pitch, ring: 248 Hz'. 3. Turn Real scale off: both read-outs go away. 4. Turn Mass: the hole, the second hole and the disk grow together and stay centred.
 - QS2 needs: nothing. BH4 needs: nothing (the bare option is used).
 - Summary line: task QS3 Q5 v0.808: Quasar's display paints BH4's bare hole with its own geometry and shows 'real spiral: Y' from QS2's report [14]; taskQS3_5 13/13.
+
+## task NB build request (6 Dec 2026, 19:05 Brussels)
+- QS2 T7 asked 'NB please request a build' (alengine 1.04); the last request (17:10) was over 60 minutes old; ci_local.sh --app PASS 46/46 checks + the packaged app 3/3 runs; build requested (v0.808, carries NP 27 and QS3 Q5). native-app-106 is still the newest tag.
+- Summary line: task NB build request: alengine 1.04 (QS2 T7) for v0.808, ci_local 46/46 + app 3/3.
