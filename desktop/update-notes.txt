@@ -14,3 +14,4 @@ v0.792: test fixes: hidden wrappers of automation and script displays stay reach
 v0.793: the playhead and the time over it glide by the compositor while they travel across the view (task PX 3a).
 v0.794: Capture's "keep what you just heard" keeps the mix that 421Thalamus plays (before: silence while 421Thalamus played) (task NP 26; needs the next Fortuan build, alengine 0.98).
 v0.795: the Map strip's spectrum no longer redraws between 421Thalamus's meter lines (task PM 5b).
+v0.796: Proxima Centauri shows its cockpit (reactor, beams, hologram, crystals) that moves with 421Thalamus's sound, with a Plain switch and a Larger button (task AS4 C3).

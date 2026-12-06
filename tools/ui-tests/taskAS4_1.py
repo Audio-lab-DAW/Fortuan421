@@ -62,7 +62,7 @@ with sync_playwright() as sync:
     M = J("nbScene(true).scene.nodes.find(n=>n.id===String(S.tracks[1].id)).inst")
     miss = [k for k in IDS if k not in (M or {})]
     ok(M and M.get('preset') == 'acen' and not miss, 'every id reaches the engine message (nbScene)', miss[:8])
-    R("renderFx();CT.get('fx:acen:charge').set(4);const I=S.tracks[1].inst;I.mode='Hover';I.text='take me to your leader';I.w1to='charge,a1amt';as4Abduct(S.tracks[1],1)")
+    R("UI.as4View='plain';renderFx();CT.get('fx:acen:charge').set(4);const I=S.tracks[1].inst;I.mode='Hover';I.text='take me to your leader';I.w1to='charge,a1amt';as4Abduct(S.tracks[1],1)")
     M = J("nbScene(true).scene.nodes.find(n=>n.id===String(S.tracks[1].id)).inst")
     ok(M['charge'] == 4 and M['mode'] == 'Hover' and M['text'] == 'take me to your leader' and M['w1to'] == 'charge,a1amt' and M['abd'] == 1, 'a knob, a mode, the text, the aims and Abduct reach the scene',
        {k: M.get(k) for k in ('charge', 'mode', 'text', 'w1to', 'abd')})
@@ -97,7 +97,7 @@ with sync_playwright() as sync:
     ok(r and not diff, 'saved as .421 and reopened: every value, the text and State B come back', diff[:6])
     ok(r and r['len'] == 4800, 'the dropped sample comes back with the song', r and r.get('len'))
     # the panel
-    R("NBE.on=false;renderFx()")
+    R("NBE.on=false;UI.as4View='plain';renderFx()")
     H = J("(()=>{const d=fxin.querySelector('.as4d');if(!d)return null;return{modes:[...d.querySelectorAll('[data-as4b^=\"mode:\"]')].map(b=>b.textContent),kn:d.querySelectorAll('[data-c^=\"fx:acen:\"]').length,note:d.textContent.includes('Proxima Centauri plays in 421Thalamus only'),txt:!!d.querySelector('input[data-as4t]')}})()")
     ok(H and H['modes'] == ['Hover', 'Pulse', 'Tick', 'Beam', 'Warp', 'Talk'], 'the panel starts with the six modes', H and H['modes'])
     ok(H and H['kn'] >= 30 and H['note'], 'knobs and the note for the web engine', H)
@@ -122,7 +122,7 @@ with sync_playwright() as sync:
         p2.evaluate('r => AudioLab.build(r)', {'tracks': [{'name': 'Lead', 'preset': 'acid', 'clips': []}]})
         R2 = lambda c: p2.evaluate("c=>AudioLab.run(c)", c)
         if mode == 'light': R2("(()=>{const l=(window.TM_HOOKS&&TM_HOOKS.list?TM_HOOKS.list():[]).find(x=>x.modes&&x.modes.includes('light'));if(l)tmApply(l.id)})()")
-        R2("runCommand('inst.acen.add');S.tracks[1].inst.text='hello';renderFx()"); p2.wait_for_timeout(1200)
+        R2("UI.as4View='plain';runCommand('inst.acen.add');S.tracks[1].inst.text='hello';renderFx()"); p2.wait_for_timeout(1200)
         path = os.path.join(OUT, 'as4_c1_%s.png' % mode); el = p2.query_selector('#fxin .as4d')
         (el or p2).screenshot(path=path); shots.append(path)
         p2.screenshot(path=os.path.join(OUT, 'as4_c1_%s_full.png' % mode)); c2.close()

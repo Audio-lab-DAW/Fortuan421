@@ -10,7 +10,7 @@
 import sys, os, json, re
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'taskFT_F14a.py'), encoding='utf-8').read()
 exec(compile(src.split("with sync_playwright() as p:")[0].replace('# for: task FT-F14a', ''), 'f14a_head', 'exec'))
-OPEN = "UI.as4Fold={mode:true,reactor:true,amps:true,focus:true,tx:true,abd:true,field:true,motion:true,env:true,global:true};"
+OPEN = "UI.as4View='plain';UI.as4Fold={mode:true,reactor:true,amps:true,focus:true,tx:true,abd:true,field:true,motion:true,env:true,global:true};"
 STUB = """const AS4API={live(){},cmd(){return Promise.resolve({ok:true,lanes:1})},monitor(){return Promise.resolve({ok:true})},on(f){return()=>{}},project(){return Promise.resolve({ok:true})},bounce(){return Promise.resolve({ok:false})}};
   window.audiolabDesktop=window.audiolabDesktop||{};window.audiolabDesktop.nativeEngine=AS4API;NBE.on=true;NBE.ready=true;"""
 with sync_playwright() as sync:
