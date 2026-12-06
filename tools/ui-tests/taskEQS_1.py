@@ -44,6 +44,7 @@ with sync_playwright() as sync:
             "const top=x=>{for(let y=0;y<200;y++){const i=(y*600+x)*4;if(d[i+2]-d[i]>70&&d[i+2]>150)return y}return 200};return{h:s,c1k:top(Math.round(fX(1000,600))),c100:top(Math.round(fX(100,600)))}})()")
     def feed(hz):
         R("nbMIn({ids:[],t:[],m:[.2,.2,.1,.1,1],playing:true,eqs:{" + json.dumps(str(fid)) + ":[" + json.dumps(curve(hz)) + "]}})")
+        pg.wait_for_timeout(35)  # task EQS S2: reports come about 30 a second; the picture glides between them
     R("stop()"); pg.wait_for_timeout(500); R("NBE.on=NBE.ready=true;EQSN.d.clear()")
     for k in range(8): feed(1000)
     g0 = J("EQSN.got"); a = J(DRAW); g1 = J("EQSN.got")
