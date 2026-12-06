@@ -51557,8 +51557,9 @@ function lfPtCls(h,c){h.classList.add('lfx');const s=c.order.includes('strip')&&
     if(h.dataset.id===selT){if(h.classList.contains('sel')){h.classList.remove('sel');rem.push(h)}}else if(!h.classList.contains('sel')){h.classList.add('sel');add.push(h)}}
   try{return _l.apply(this,arguments)}finally{for(const h of add)h.classList.remove('sel');for(const h of rem)h.classList.add('sel')}}}
 function lfPtFollow(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const h=(selT&&hdrin.querySelector('.hdr[data-id="'+selT+'"]'))||hdrin.querySelector('.hdr.sel'),fx=document.getElementById('fx');if(!h)return;
-  const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1,hr=h.getBoundingClientRect(),lim=fx&&fx.offsetParent!==null&&getComputedStyle(fx).display!=='none'?fx.getBoundingClientRect().top:innerHeight;
-  p.style.maxHeight='none';const nat=p.getBoundingClientRect().height,top=Math.max(6,Math.min(hr.top,lim-Math.min(nat,320)-6));p.style.maxHeight=Math.max(160,lim-top-6)/zf+'px';p.classList.add('lfptfol');p.style.top=top/zf+'px';clearTimeout(LFPT.ft);LFPT.ft=setTimeout(()=>p.classList.remove('lfptfol'),500)}
+  /* live fix (6 Dec, the user): full size always, over the devices, the transport and the Map; it never shrinks to a scrolling box */
+  const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1,hr=h.getBoundingClientRect(),lim=innerHeight;void fx;
+  p.style.maxHeight='none';const nat=p.getBoundingClientRect().height,top=Math.max(6,Math.min(hr.top,lim-nat-6));p.style.maxHeight='calc(100vh - 12px)';p.classList.add('lfptfol');p.style.top=top/zf+'px';clearTimeout(LFPT.ft);LFPT.ft=setTimeout(()=>p.classList.remove('lfptfol'),500)}
 /* the window follows the selected track with Per track on or off (live fix 6 Dec) */
 {const _s=selectTrack;selectTrack=function(){const r=_s.apply(this,arguments);try{if(lfHgEdOpen()){hczEdSync();lfPtFollow()}}catch(e){console.error(e)}return r}}
 {const _s=hczEdSync;hczEdSync=function(){try{lfPtSync()}catch(e){console.error(e)}const r=_s.apply(this,arguments),p=document.getElementById('hczEd');if(!p||p.hidden)return r;
@@ -55505,6 +55506,13 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
 /* live fix (6 Dec, the user): back to the song view of the Map wave on a click in the arrangement, its track headers or the Map, or on play */
 document.addEventListener('pointerdown',e=>{if(!LFMV.live)return;const t=e.target;if(t===arr||t===map||(t.closest&&t.closest('#hdrin,#ptabs')))
   {LFMV.live=false;LFMV.force=2;LFMV.t=0}},true);
+/* live fix (6 Dec, the user): the Track controls window opens at full size (moved up if needed, never squeezed into a scrolling box),
+   stays over the devices, the transport bar and the Map, and goes under Settings while Settings is open. */
+function lfHczFit(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1;
+  p.style.maxHeight='none';const nat=p.getBoundingClientRect().height,top=clamp(r.top,6,Math.max(6,innerHeight-nat-6));p.style.top=top/zf+'px';p.style.maxHeight='calc(100vh - 12px)'}
+{const _o=hczOpen;hczOpen=function(){const r=_o.apply(this,arguments);try{lfHczFit();requestAnimationFrame(lfHczFit)}catch(e){}return r}}
+addEventListener('pointerup',e=>{const p=document.getElementById('hczEd');if(p&&!p.hidden&&e.target&&e.target.closest&&e.target.closest('#hczEd .zeh'))setTimeout(lfHczFit,0)},true);addEventListener('resize',()=>{try{lfHczFit()}catch(e){}});
+{const st=document.createElement('style');st.textContent='html body #hczEd#hczEd{z-index:9790!important}html body:has(#set:not([hidden])) #hczEd#hczEd{z-index:8990!important}';document.head.appendChild(st)}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
