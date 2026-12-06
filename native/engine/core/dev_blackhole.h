@@ -24,12 +24,18 @@
 // whole-number knobs rounded, switches and notes take B's from 50 %); a switch that moves the sound at once (Place, Blueshift,
 // Direction, To output 2) changes at the bottom of a 10 ms dip, never a click; the display report (drRead, 56 numbers).
 //
+// E5b: Quality Deep (dsp 1.6, 2.5; dev_blackhole_deep.h): the Live path with fourth-root band gains, then an STFT 1024 / 256
+// whose Grain bin groups (8 to 256) run the control law per hop with the other half (sqrt of their gain); onsets come from the
+// Live detector through a look of N / 4. Everything else (ring, ghosts, Orbit, Hawking, the dry sound) is delayed by N, and N
+// is reported as latency. Deep works with Polarity Black; with White the device runs Live (not prototyped by BH1).
+// A switch into Deep holds the output down for N frames at the bottom of the dip (the rings are kept warm in Live).
 // Real-time rules: no allocation, locks or system calls in process() (all state is fixed arrays sized for 24 bands; settings are
 // read only when a new message arrived, pv); every knob moves through a smoother; tiny values are flushed in every recursive state.
 #pragma once
 #include "device.h"
 #include "../../dsp/al_dsp.h"
 #include "dev_blackhole_space.h"
+#include "dev_blackhole_deep.h"
 #include <array>
 #include <vector>
 #include <cstring>
@@ -220,6 +226,13 @@ struct BlackHole : Processor {
     BhSpace spc; Smoother sSp; bool spRun = false;
     // ---- E5: switches wait for the dip; the display report (contract 4, docs/black-hole-display.md: 56 numbers, a window of
     // about 21 ms; the meter thread reads the last one) ----
+    // ---- E5b: Deep ----
+    BhDeep dp; bool deepCur = false; int gCur = 0; long dipHold = 0;
+    static constexpr int kDq = 8;
+    long long dqT[kMaxK][kDq] = {}; int dqH[kMaxK] = {}, dqN[kMaxK] = {}; bool bTrig[kMaxK] = {};
+    double ge[BhDeep::kMaxG], gsl[BhDeep::kMaxG], gpk[BhDeep::kMaxG], gq[BhDeep::kMaxG], gTid[BhDeep::kMaxG];
+    double gcA[BhDeep::kMaxG], gcR[BhDeep::kMaxG], gcC[BhDeep::kMaxG]; long long gsince[BhDeep::kMaxG]; bool gext[BhDeep::kMaxG]; int gBand[BhDeep::kMaxG];
+    double hUp = 0, hDown = 0, hOpen = 1;
     Sw swNew; bool swPending = false; double plR = 1;   // plR: Space fades in at its new Place over 10 ms
     static constexpr int kDrN = 56;
     float drV[kDrN] = {}; uint32_t drSeq = 0; long drC = 0, drWin = 1000; double flash = 0, flashPk = 0, cFlash = 0; long drTrig = 0; long long drLastTrig = -(1LL << 40), drGap = 1920;
@@ -252,6 +265,8 @@ struct BlackHole : Processor {
         { long m = 1; while (m < (long)(0.62 * sr) + 64) m <<= 1; rgMask = m - 1; rgL.assign((size_t)m, 0.f); rgR.assign((size_t)m, 0.f); }
         { long m = 1; while (m < (long)(2.05 * sr) + 64) m <<= 1; hwMask = obMask = m - 1; hwL.assign((size_t)m, 0.f); hwR.assign((size_t)m, 0.f); obL.assign((size_t)m, 0.f); obR.assign((size_t)m, 0.f); }
         spc.prepare(sr); sSp.setTime(20, sr);
+        dp.prepare(sr);
+        { const double fsH = sr / dp.H; hUp = 1 - std::exp(-1 / (0.015 * fsH)); hDown = 1 - std::exp(-1 / (0.100 * fsH)); hOpen = 1 - std::exp(-1 / (0.0005 * fsH)); }
         drWin = std::max(64L, (long)std::lround(sr / 48)); cFlash = std::exp(-1 / (0.12 * sr)); drGap = (long long)(0.040 * sr);
         build(24);
         resetBands();
@@ -461,8 +476,50 @@ struct BlackHole : Processor {
         const double T = m <= 0 ? 1e9 : horS * (1 - 0.6 * over) * std::exp2(tk);
         return std::lround(std::min(T, 0.5) * sr);
     }
-    int addedLatency() const override { return (int)laFromP(); }
-    int maxAddedLatency() const override { return (int)laFromP(); }
+    bool deepFromP() const { return pIs("q", "Deep") && !pIs("pol", "White"); }
+    int addedLatency() const override { return (int)laFromP() + (deepFromP() ? dp.latency() : 0); }
+    int maxAddedLatency() const override { return addedLatency(); }
+    // E5b: the groups of Grain, the Live band that holds each group's centre, their constants at the hop rate; all start swallowed
+    void deepGroups() {
+        dp.groups(s.grain); gCur = s.grain;
+        const double fsH = sr / dp.H, d = sFloor.v > 0 ? sFloor.v : 1, tk = s.tilt / 100 * s.tstr / 2;
+        for (int j = 0; j < dp.G; j++) {
+            int b = 0; while (b < K - 1 && dp.gCen[j] > edges[b]) b++;
+            gBand[j] = b; const double f = dp.gCen[j];
+            gcA[j] = 1 - std::exp(-1 / (clampd(0.35 / f, 0.0002, 0.004) * fsH)); gcR[j] = 1 - std::exp(-1 / (clampd(3 / f, 0.003, 0.040) * fsH));
+            gcC[j] = 1 - std::exp(-1 / (clampd(0.5 / f, 0.004, 0.008) * fsH));
+            gTid[j] = std::exp2(-tk * (2 * dp.gPos[j] - 1));
+            ge[j] = gsl[j] = gpk[j] = 0; gq[j] = std::sqrt(d); dp.gain[j] = gq[j]; gsince[j] = 1LL << 40; gext[j] = false;
+        }
+        for (int b = 0; b < kMaxK; b++) dqH[b] = dqN[b] = 0;
+    }
+    // dsp 1.4 steps 1, 3, 4, 5 per group, once a hop (outside triggers only: the Live detector's onsets, Grid and the key, through the look)
+    void deepHop(const double* E, int G, double d, double tex, double T, double hold, double pa, double pe) {
+        const long long look = now - dp.N / 4;
+        for (int b = 0; b < K; b++) { bTrig[b] = false; while (dqN[b] > 0 && dqT[b][dqH[b]] <= look) { bTrig[b] = true; dqH[b] = (dqH[b] + 1) % kDq; dqN[b]--; } }
+        const bool still = T >= 1e29; const long peakN = std::max(minPeak, steps(0.005));
+        for (int j = 0; j < G; j++) {
+            const double a = E[j];
+            ge[j] += (a - ge[j]) * (a > ge[j] ? gcA[j] : gcR[j]);
+            gsl[j] += (ge[j] - gsl[j]) * (ge[j] > gsl[j] ? hUp : hDown);
+            if (gsince[j] < (1LL << 40)) gsince[j] += dp.H;
+            if (bTrig[gBand[j]]) { gsince[j] = 0; gsl[j] = ge[j]; gpk[j] = ge[j]; gext[j] = true; }
+            if (gsince[j] < lockN && ge[j] > gsl[j]) gsl[j] = ge[j];
+            if (gsince[j] < hold + peakN && ge[j] > gpk[j]) gpk[j] = ge[j];
+            double rr = 1;
+            if (!still) { const double u = ((double)gsince[j] - hold) / std::max((double)dp.H, T * gTid[j]); rr = u <= 0 ? 1.0 : u >= 1 ? 0.0 : shape(u, pa); }
+            const double g = rr >= 1 ? 1.0 : rr <= 0 ? d : d + (1 - d) * std::pow(rr, pe);
+            double gg = g;
+            if (tex < 1 && gpk[j] > 0) {
+                const double gp = ge[j] > gpk[j] * g ? gpk[j] * g / ge[j] : 1.0;
+                gg = gp >= 1 ? std::pow(g, tex) : std::pow(g, tex) * std::pow(std::max(gp, 1e-12), 1 - tex);
+            }
+            const double v = std::sqrt(gg);
+            gq[j] += (v - gq[j]) * (v > gq[j] ? (gext[j] ? gcC[j] : hOpen) : gcC[j]);
+            if (std::fabs(gq[j] - v) < 1e-12) gq[j] = v;
+            dp.gain[j] = gq[j];
+        }
+    }
 
     // dsp 1.5: tidal_k = 2^(-(Tilt / 100) (2 pos_k - 1) Stretch / 2)
     void tidalTimes() { const double tk = s.tilt / 100 * s.tstr / 2; for (int b = 0; b < kMaxK; b++) tidal[b] = std::exp2(-tk * (2 * pos[b] - 1)); }
@@ -487,6 +544,7 @@ struct BlackHole : Processor {
     // the trigger as the sound meets it (at once in Black; laCur later in White)
     void arrive(int b, bool outside) {
         since[b] = 0; ph[b] = 0; ext[b] = outside; anyTrig = true; nTrig++;
+        if (deepCur && dqN[b] < kDq) { dqT[b][(dqH[b] + dqN[b]) % kDq] = now; dqN[b]++; }
         fzPk[b] = 0; fzTaken[b] = false;
         if (whiteCur) return;   // White: the head reaches delay 0 exactly at the onset, no switch (dsp 2.4)
         if (outside && fk[b] == 3) pendOut[b] = true; else startSwitch(b, outside ? 2 : 1);
@@ -582,8 +640,9 @@ struct BlackHole : Processor {
             const double rp = 1 - m * (1 - rr), fall = 1 - rp; rP[b] = rp;
             // Dim (dsp 2.2): a gain per band from a 12 dB/octave low pass (Blueshift: a high pass) whose cutoff moves with the fall;
             // the ratio of the head: Redshift (Blueshift) and Tear (dsp 2.2 step 1). Both in the cache above (they follow r' alone)
+            const double core = gg;
             gg *= cDim[b];
-            gt[b] = gg; qt[b] = std::sqrt(gg);
+            gt[b] = gg; qt[b] = deepCur ? std::sqrt(std::sqrt(core) * cDim[b]) : std::sqrt(gg);   // Deep: half the fall in front (dsp 2.5)
             const double lw = e[b] * gg; tot += lw * cents[b]; wsum += lw;
             // the fall weight (dsp 3.3)
             wsRaw[b] = cWs[b];
@@ -894,10 +953,11 @@ struct BlackHole : Processor {
                 if (swDiff(nw, cur)) { swNew = nw; swPending = true; swTo(s, cur); } else swPending = false;
             }
             targets(first); lastPv = pv;
-            if (first) { whiteCur = s.white; laCur = laWant; if (Kwant != K) build(Kwant); resetBands(); }
+            if (first) { whiteCur = s.white; laCur = laWant; if (Kwant != K) build(Kwant); resetBands(); deepCur = s.deep && !s.white; if (deepCur) { dp.reset(); deepGroups(); } }
             else {
                 if (Kwant != K) rebuildPending = true;
-                if (s.white != whiteCur || laWant != laCur) modePending = true;   // White on or off, or its look-ahead moved
+                if (s.white != whiteCur || laWant != laCur || (s.deep && !s.white) != deepCur) modePending = true;   // White or Deep on or off, or the look-ahead moved
+                if (deepCur && s.grain != gCur) rebuildPending = true;
                 if ((rebuildPending || modePending || swPending) && fadeLeft <= 0) fadeLeft = 2 * fadeLen;
             }
         } else if (!s.hfree) targets(false);   // a synced Horizon follows the song's tempo
@@ -922,10 +982,12 @@ struct BlackHole : Processor {
             if (fadeLeft <= 0 && (rebuildPending || modePending || swPending)) fadeLeft = 2 * fadeLen;   // arrived while a dip was rising
             if (fadeLeft > 0) {
                 if (swPending && fadeLeft == fadeLen) { if (swNew.place != s.place) plR = 0; swTo(s, swNew); swPending = false; epoch++; targets(false); }
-                if (rebuildPending && fadeLeft == fadeLen) { build(Kwant); resetBands(); rebuildPending = false; }
-                if (modePending && fadeLeft == fadeLen) { whiteCur = s.white; laCur = laWant; resetBands(); modePending = false; }
+                if (rebuildPending && fadeLeft == fadeLen) { build(Kwant); resetBands(); rebuildPending = false; if (deepCur) deepGroups(); }
+                if (modePending && fadeLeft == fadeLen) { whiteCur = s.white; laCur = laWant; resetBands(); modePending = false;
+                    const bool dw = s.deep && !s.white; if (dw != deepCur || dw) { if (dw) { dp.clearOut(); dipHold = dp.latency(); deepGroups(); } deepCur = dw; } }
                 const double lin = fadeLeft > fadeLen ? (double)(fadeLeft - fadeLen) / fadeLen : 1 - (double)fadeLeft / fadeLen;
                 dip = lin * lin * (3 - 2 * lin);   // E5: an S curve, no corner at the ends
+                if (dipHold > 0) { dipHold--; dip = 0; fadeLeft++; }   // E5b: into Deep, silent while the overlap-add fills
                 fadeLeft--;
             }
             // ---- outside triggers: the grid tick, the key's onset ----
@@ -1004,7 +1066,7 @@ struct BlackHole : Processor {
                 const long wp = lnW & lnMask;
                 for (int k = 0; k < K; k++) {
                     if (k < K - 1) p1[k].t(xx, v); else { v[0] = xx[0]; v[1] = xx[1]; }
-                    const double G = q[k] * q[k];
+                    const double G = deepCur ? q[k] * q[k] * q[k] * q[k] : q[k] * q[k];   // Deep: the front holds half the fall
                     for (int l = 0; l < 2; l++) { bk[k][l] = v[l] - pr[l]; pr[l] = v[l]; }
                     if (laCur > 0) {   // White: the line takes the band as it arrives; everything else hears it laCur later
                         ln[k][0][wp] = (float)bk[k][0]; ln[k][1][wp] = (float)bk[k][1];
@@ -1042,6 +1104,15 @@ struct BlackHole : Processor {
             dr[0] = xl0; dr[1] = xr0;   // the dry sound for Mix is the input as it came (before Space)
             dlyW++; dlyL[dlyW & dlyMask] = (float)xl0; dlyR[dlyW & dlyMask] = (float)xr0;
             if (laCur > 0) { dr[0] = dlyL[(dlyW - laCur) & dlyMask]; dr[1] = dlyR[(dlyW - laCur) & dlyMask]; }
+            // ---- E5b: Deep: the kept sound through the STFT, everything else N frames late with it ----
+            if (deepCur) {
+                const double au[BhDeep::kAux] = {ex[0], ex[1], hk2[0], hk2[1], swv[0], swv[1], dr[0], dr[1]}; double ao[BhDeep::kAux];
+                dp.tick(y[0], y[1], 0.5 * (xl + xr), au, y[0], y[1], ao, [&](const double* E, int G) { deepHop(E, G, d, tex, T, hold, pa, pe); });
+                ex[0] = ao[0]; ex[1] = ao[1]; hk2[0] = ao[2]; hk2[1] = ao[3]; swv[0] = ao[4]; swv[1] = ao[5]; dr[0] = ao[6]; dr[1] = ao[7];
+            } else {   // Live: keep the rings warm, so a switch to Deep starts without a step
+                const double au[BhDeep::kAux] = {ex[0], ex[1], hk2[0], hk2[1], swv[0], swv[1], dr[0], dr[1]};
+                dp.feed(y[0], y[1], 0.5 * (xl + xr), au);
+            }
             // ---- E4: Place After (main = core + ring + ghost + orbit gets the space, Hawking is added dry) or Hawking (only it) ----
             if (s.place == 2) spaceMix(hk2, spA);
             float* aoL = s.hout ? auxOutL() : nullptr; float* aoR = s.hout ? auxOutR() : nullptr;
@@ -1095,7 +1166,7 @@ struct BlackHole : Processor {
         for (auto* v : {&rgL, &rgR, &hwL, &hwR, &obL, &obR, &dlyL, &dlyR}) std::fill(v->begin(), v->end(), 0.0f);
         for (auto& b : glowF) b.reset();
         for (auto& b : hhp) b.reset();
-        spc.reset();
+        spc.reset(); dp.reset();
         hEnv = 0; oLive = 0; oMerged = false; oGold = 0; oGnew = 1; oMg = oMgT = 1; hTauC = -1;
         snapCtl = true;
     }

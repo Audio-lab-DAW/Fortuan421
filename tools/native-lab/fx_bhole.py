@@ -463,3 +463,36 @@ if np is not None and os.path.exists(REFP):
         globals()["SR"] = sc_sr
 else:
     print("bhole: reference check skipped (numpy or tools/bh-lab/reference.json missing)", file=__import__("sys").stderr)
+
+# ---- E5b: Quality Deep (dsp 1.6, 2.5): the Live path at fourth-root gains, then an STFT 1024 / 256 at 48 kHz; N frames late ----
+DN = 1024
+Ld0 = render([track("a", "bh_snare.wav", BH(mass=0, q="Deep"))], 3 * SR)[0]
+e0 = max(abs(Ld0[i] - (sn[i - DN] if i >= DN else 0.0)) for i in range(len(Ld0)))
+check("bhole_deep_mass_0_is_the_input_1024_late (max error dB)", db(e0) < -120, db(e0))
+Ldp, _, idp = render([track("a", "bh_snare.wav", BH(q="Deep"))], 3 * SR); Ldp = Ldp[DN:]
+td = bh_tail(Ldp, 0, top); pkd = max(abs(v) for v in Ldp[:int(0.03 * SR)]); pks = max(abs(v) for v in sn[:int(0.03 * SR)])
+check("bhole_deep_snare_tail_shorter_attack_kept (s, attack dB)", td < 0.45 and abs(db(pkd) - db(pks)) < 1.0, [round(td, 3), round(db(pkd) - db(pks), 2)])
+t2 = [0.0] * (3 * SR)
+for h0 in (int(0.1 * SR), int(1.6 * SR)):
+    for i in range(int(1.2 * SR)):
+        if h0 + i < len(t2): t2[h0 + i] += sum(math.sin(2 * math.pi * 110 * k ** 1.02 * i / SR) / k * math.exp(-i / SR / (1.2 / k ** 0.3)) for k in (1, 2, 3, 5, 8)) * min(1, i / (0.002 * SR)) * 0.25
+wav_write(os.path.join(OUT, "bh_two_hits.wav"), t2)
+Lt2 = render([track("a", "bh_two_hits.wav", BH(q="Deep", turb=0))], 3 * SR)[0][DN:]
+h2 = int(1.6 * SR); pre = db(rms(Lt2, h2 - int(0.03 * SR), h2 - int(0.012 * SR))) - db(max(abs(v) for v in Lt2[h2:h2 + int(0.03 * SR)]))
+check("bhole_deep_pre_echo_before_a_hit_under_-40dB (dB under the hit's peak)", pre < -40, pre)
+gt = []
+for g in (8, 256):
+    Lg = render([track("a", "bh_snare.wav", BH(q="Deep", grain=g))], 3 * SR)[0][DN:]; gt.append(round(bh_tail(Lg, 0, top), 3))
+check("bhole_deep_grain_8_and_256_swallow_the_tail (s)", all(0 < t < 0.45 for t in gt), gt)
+Lz6, Rz6, _ = render([track("a", "bh_zero.wav", BH(q="Deep", mass=150, hor=5))], SR)
+check("bhole_deep_silence_in_silence_out", max(abs(v) for v in Lz6 + Rz6) == 0, max(abs(v) for v in Lz6 + Rz6))
+Lx6 = []
+for rate in (44100, 96000, 192000):
+    sc_sr = SR
+    try:
+        globals()["SR"] = rate
+        Lx6 += render([track("a", "bh_snare.wav", BH(q="Deep", grain=256, mass=150, hor=5, edge=100, spin=100, ring=12, orbits=6, cap=100, hawk=0))], rate)[0]
+    finally:
+        globals()["SR"] = sc_sr
+check("bhole_deep_extremes_finite_44k_96k_192k (peak)", all(math.isfinite(v) for v in Lx6) and max(abs(v) for v in Lx6) < 4, max(abs(v) for v in Lx6))
+print("bhole: Deep, 32 groups at 48 kHz: %.2f %% of one core" % (100.0 / max(1e-9, idp["timesRealTime"])), file=__import__("sys").stderr)

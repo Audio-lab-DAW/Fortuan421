@@ -15,17 +15,16 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
   (exAct/exQuiet). fx_bhole 47 checks. Listen: Kept = y + ring; All adds orbit + hawk.
 - E3c (6 Dec, alengine 0.89): Freeze (takeGrain/freeze(), ghosts into ex), White (laFromP = latency, onsets queued per band qT/qO,
   arrive() at the late time, nextOn/twOf, Ik tables, lines 1.15 s, dry delay dly). runsOnSilence while ghosts or Orbit sound.
-
 - E4 (6 Dec, alengine 0.91): Space in dev_blackhole_space.h (BhSpace: prepare/design/filters/tick, C4 constants of dsp 4),
   spaceMix() at Place Before (input), After (main), Hawking (hk2); runsOnSilence while its tail sounds. Hold checked by a C++
   bench (0.6 dB over 35 s): albus cannot switch a knob mid-render.
-
 - E5a (6 Dec, alengine 0.96): dsp 5.1 defaults; Morph 5.2 (num()/sw()); Sw switches (place, sdir, blue, hout) wait for the dip
   (S curve), plR fades Space in at a new Place; report() / drRead 56 numbers (p.dshow); fx_defaults.h from the page; fx_bhole:
   presets, reference.json (BH_REF_OPEN: deep_redshift, tidal, grid_ring_orbit only 'tail holds'). C++ bench in the log.
+- E5b (6 Dec, 0.97): Deep in dev_blackhole_deep.h (BhDeep: N by rate, groups(), tick() with aux delay, feed() in Live);
+  deepHop per group (dq onset queues, look N/4); qt = core^(1/4) sqrt(dim); dipHold N on entering Deep.
 
 ## Next
-- E5b Deep (2.5): an STFT 1024 / 256 after the Live path at fourth-root gains, groups per hop, everything else delayed N.
 - Tuning: bring BH_REF_OPEN in line with BH1 (tidal centroid +15 %, grid ring/orbit brighter), then BH1's later runs.
 - CPU: cheaper reads for swallowed bands, SIMD across bands (defaults about 5 %; speed check: best of three).
 
