@@ -13825,3 +13825,6 @@ Summary line: notification history keeps all notices with actions plus source ic
 
 ## v0.809 live fix (6 December 2026)
 - Live fix session batch: A/B button cluster rounded, Pro EQ analyser on (Post) unless Off is pressed, header pans show the stereo fan, selected track as a brighter lane (no yellow lines), ruler never an automation lane, envelope editor box without fill, fader design drop-down stays open, Glass fader as a 3D glass disc, LED ladder in 3D (lit recessed cells, cap lit by the LEDs), master track never shorter than its buttons (64), overview double-click zooms 6x and selects clips, the Map only shows selected clips.
+## 2026-12-06: task API run (new-device panel tests re-run)
+Reran the panel tests of Proxima Centauri (AS4_1 to 4), Black Hole (BH4_1) and Quasar (QS3_1): 117 checks, 0 failed. No new test needed; no code changed. Standing lines UP round 4 (large), speed, NP: not started (no 'complete' list item for NP; speed 'for later' items belong to other lanes' areas).
+Summary line: the new devices' panel tests all pass; nothing to fix.
