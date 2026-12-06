@@ -29,8 +29,10 @@ Top-level names start with bh; the block's object is BH4.
   bhPickSrc) in Horizon, Hawking to (f.p.hto, bhPickHto, bhHtoNew) in Hawking, nbScene wrap adds {from,dev}; nbFxP wrap sends dshow
   (bhShown: VIZ + cvVis). Defaults 12/1/13.6 in P1 (p5.py swaps them). Test taskBH4_5.py (17). Edit: p5.py + p5_block.js.
 
+- P6 (v0.805, QS3's request): bhp4Hole(g,w,h,p,sc,{bare:true}) without read-out rows; returns {cx,cy,shadow,horizon,top,bottom}
+  in points. Test taskBH4_6.py (11). Edit: p4_block.js, then p4.py and p5.py.
 ## Next
-- P1 to P5 released: next run logs 'task BH4 complete' unless the log has notes for BH4 (fixes, polish at the user's size).
+- P1 to P6 released: next run logs 'task BH4 complete' unless the log has new notes for BH4 after P6.
 
 ## Notes
 - Sidechain key: P5 uses f.p.src (Ducker style).

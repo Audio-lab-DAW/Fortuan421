@@ -13717,3 +13717,11 @@ Summary line: notification history keeps all notices with actions plus source ic
 - AS3 needs: the isotopes 'Core', 'Hollow', 'Prime', 'Shard' by these names (tableOf falls back to Basic shapes for them today; new songs start on Core); the report in "di" (C3 log) is still open.
 - AS2 needs: Wave 1 note and Wave 2 note in the cockpit (shown when that Wave's sync is on); the compact layout notes of C3 stay open.
 - Summary line: task AS4 C4 v0.804: Proxima Centauri has AS1's 20 presets in groups, its own isotopes first, Preview and Render through 421Thalamus, sample drop on the plain panel; C1 to C4 done, next the user's notes and the polish pass.
+
+## 6 December 2026: task BH4 P6 (v0.805): the resting hole for Quasar without read-outs, with its geometry
+- QS3's request (Q3b): BH_HOOKS.hole(g,w,h,p,sc,{bare:true}) paints the resting hole without the read-out rows (Horizon and Mass at the top; Redshift, the key and Swallowed at the bottom are filled with the display colour), kept apart from the plain picture. Every call now returns the geometry in points: {cx, cy, shadow (photon ring radius), horizon (1 r_s), top, bottom (the band between the read-out rows)}, read from bhDisplay.stat, so Quasar need not repeat bhDisplay's formula. The plain call paints as before. Edit: tools/feature-lab/bh4/p4_block.js (p4.py, then p5.py, re-put the blocks).
+- Speed: nothing per frame; the bare picture is made once per size and values (at most 4 kept, as before).
+- Checks: taskBH4_6 11/11 (geometry, bare rows empty, same hole, shadow follows Mass), taskBH4_4 11/11, taskBH4_5 17/17, taskQS3_3 20/20, lint clean, no new duplicate names; the Black Hole panel screenshot looked at (unchanged).
+- Test: 1. Add Black Hole and Quasar: both displays look as before. 2. Turn Mass on Black Hole: its display still follows. 3. Nothing else changes until QS3 uses the bare option.
+- QS3 needs: call BH_HOOKS.hole(g,w,h,I,sc,{bare:true}) and use its returned cx, cy, shadow, top, bottom instead of painting over the read-outs and recomputing the shadow. BH2 needs: nothing new. BH3 needs: nothing.
+- Summary line: task BH4 P6 v0.805: BH_HOOKS.hole gets a bare option (no read-outs) and returns the hole's centre, shadow radius and band for Quasar; taskBH4_6 11/11.

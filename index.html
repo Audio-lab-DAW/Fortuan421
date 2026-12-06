@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.804',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.805',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -48524,11 +48524,18 @@ function bhp4Draw(g,w,h,f){if(!(w>=8&&h>=8))return;const t0=performance.now(),cv
   if(k){BHP3.paints++;BHP3.pms+=t2-t0;BHP4.ms+=t1-t0;BHP4.n++;BHP4.dsum+=t1-t0;BHP4.dn++;BHP4.csum+=t2-t1;BHP4.cn++}else{BHP3.blits++;BHP3.bms+=t2-t1}
   if(BHP4.n>=120){const a=BHP4.ms/BHP4.n;if(!BHP4.lod&&a>.6)BHP4.lod=1;else if(BHP4.lod&&a<.25)BHP4.lod=0;BHP4.n=0;BHP4.ms=0}}
 /* the resting hole of any parameter object, painted at (0,0,w,h) of g (g in points, sc device pixels a point). Kept per size and values
-   (at most 4 kept). For task QS3 (Quasar's panel draws the very same hole). */
-function bhp4Hole(g,w,h,p,sc){if(!(w>=8&&h>=8))return;sc=sc||1;const key=w+'x'+h+'@'+sc+'|'+(p.mass??'')+'|'+(p.hor??'')+(p.hsync||'')+(p.hnote||'')+'|'+(p.shift??'')+(p.bend??'')+(p.blue?1:0)+(p.sdir||'')+(p.dopp??'')+(p.orbits??'')+(p.pol||'')+'|'+bhp4Tok().bg;
-  let c=BHP4.holes.get(key);if(!c){if(BHP4.holes.size>=4){const o=BHP4.holes.keys().next().value,oc=BHP4.holes.get(o);try{bhDisplay.forget(oc.o)}catch(e){}BHP4.holes.delete(o)}
-    c={o:bhp4Off(),set:{}};bhp4Set(c.set,w,h,sc,p);c.set.lod=0;bhDisplay(c.o,null,c.set,performance.now());BHP4.holes.set(key,c)}
-  g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(c.o,0,0);g.restore()}
+   (at most 4 kept). For task QS3 (Quasar's panel draws the very same hole). o.bare: without the read-out rows (Horizon, Mass at the top,
+   Redshift, the key, Swallowed at the bottom: filled with the display colour). Returns the picture's geometry in points:
+   {cx, cy, shadow (photon ring radius), horizon (1 r_s), top, bottom (the band between the read-out rows)}. */
+function bhp4Hole(g,w,h,p,sc,o){if(!(w>=8&&h>=8))return null;sc=sc||1;const bare=!!(o&&o.bare),key=w+'x'+h+'@'+sc+'|'+(p.mass??'')+'|'+(p.hor??'')+(p.hsync||'')+(p.hnote||'')+'|'+(p.shift??'')+(p.bend??'')+(p.blue?1:0)+(p.sdir||'')+(p.dopp??'')+(p.orbits??'')+(p.pol||'')+'|'+bhp4Tok().bg+(bare?'|bare':'');
+  let c=BHP4.holes.get(key);if(!c){if(BHP4.holes.size>=4){const k0=BHP4.holes.keys().next().value,oc=BHP4.holes.get(k0);try{bhDisplay.forget(oc.o)}catch(e){}BHP4.holes.delete(k0)}
+    c={o:bhp4Off(),set:{}};bhp4Set(c.set,w,h,sc,p);c.set.lod=0;bhDisplay(c.o,null,c.set,performance.now());
+    const st=bhDisplay.stat(c.o)||{};
+    c.geo={cx:st.cx/sc,cy:st.cy/sc,shadow:st.shadow/sc,horizon:st.shadow/sc/2.6,top:st.bandTop/sc,bottom:st.bandBottom/sc};
+    if(bare&&st.W){const x=c.o.getContext('2d');x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.fillStyle=bhp4Tok().bg;x.fillRect(0,0,st.W,st.bandTop);x.fillRect(0,st.bandBottom,st.W,st.H-st.bandBottom)}
+    BHP4.holes.set(key,c)}
+  g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(c.o,0,0);g.restore();
+  const r=c.geo;return{cx:r.cx,cy:r.cy,shadow:r.shadow,horizon:r.horizon,top:r.top,bottom:r.bottom}}
 try{if(typeof VIZX==='object'&&FXDEF.bhole)VIZX.bhole=(g,w,h,f)=>{try{bhp4Draw(g,w,h,f)}catch(e){if(!BHP4.err){BHP4.err=1;console.warn('Black Hole display',e)}try{bhp3Draw(g,w,h,f)}catch(e2){}}}}catch(e){console.warn('task BH4 P4',e)}
 setTimeout(()=>{try{if(typeof PX_HOOKS==='object'&&PX_HOOKS&&PX_HOOKS.busy&&!PX_HOOKS.busy.includes(bhp4Busy))PX_HOOKS.busy.push(bhp4Busy)}catch(e){console.error('task BH4 P4',e)}},0);
 window.BH_HOOKS=Object.assign(window.BH_HOOKS||{},{hole:bhp4Hole,stat4:()=>({lod:BHP4.lod,drawMs:BHP4.dn?BHP4.dsum/BHP4.dn:0,copyMs:BHP4.cn?BHP4.csum/BHP4.cn:0,k2:performance.now()-BHP4.k2At<120,display:typeof bhDisplay==='function'})});
