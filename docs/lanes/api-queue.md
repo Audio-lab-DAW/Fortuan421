@@ -7,5 +7,5 @@ The scheduling chat or the user may add lines; the lane marks a line `- [x]` wit
 - [x] Nightly gate 6 Dec: fixed taskPM_2b (waits for enough frames), taskIN_E (old draw path), taskPW_3b timing, lxml added to ci_setup.sh (F32j); LM_4a, SND_12, F22b, H15b2 pass here (flaky on slow machine); UP_17 and PX_2e are machine speed (screenshot timeout, frame rate); PW_3b stale PWZ.c noted in qa-queue for lane PW
 - [x] Review of native/ (24 h): no serious bug found; 3 small 'needs' lines in the log (partial read: EQS ring, BH2 falling buffers, PW5 click hand-over, block sizes)
 - [x] Review of index.html (24 h): no real bug found in the parts read; lint clean; the two repeated names (bpmAt, hsh) sit inside worker/worklet strings
-- [ ] A plain-language user guide docs/manual/black-hole.md, docs/manual/quasar.md and docs/manual/proxima-centauri.md from the contracts (docs/black-hole-device.md, docs/quasar-instrument.md, docs/alpha-centauri-instrument.md): what each knob does in sound terms, five quick recipes each, no code. One push per device.
+- [x] User guides written: docs/manual/black-hole.md, quasar.md, proxima-centauri.md (from the contracts; one push each)
 - [ ] Then work through docs/lanes/qa-queue.md line by line (see the prompt).

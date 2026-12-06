@@ -12820,3 +12820,7 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
   the Grid pickers show; 4) hover any knob: the tooltip says what it does.
 - BH2 needs: nothing new (the key source id comes with P5). BH3 needs: the display gets 560 x about 230 points at the user's size.
 - Summary line: task BH4 P2 v0.764: Black Hole's panel in folding sections with plain tooltips; device 2792 -> 1910 points wide.
+
+## 6 December 2026: task API run (user guides for Black Hole, Quasar, Proxima Centauri)
+- Wrote docs/manual/black-hole.md, quasar.md and proxima-centauri.md: what each knob does in sound terms, five recipes each, no code. Built from the contracts only; values are starting points, not tuned presets, and they were not checked against the built panels.
+- Summary line: three plain-language guides pushed (docs/manual/).
