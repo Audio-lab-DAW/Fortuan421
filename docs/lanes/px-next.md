@@ -15,10 +15,9 @@ Mac 21:47: MIXER + SETTINGS + devices open: 41 fps, scripts 11.9, style/paint 9.
   border-width meter moves, will-change on the playhead (run 13: worse).
 
 ## Next (run 15), in this order
-1. PX 3b the Play button's glow (playGlow, lane A's transport): it writes 'filter' each frame = a Layerize trigger (knocked out
-   6.4 -> 2.3 ms a commit, follow off, 3a + px2h + px2j). Keep the look: e.g. one filter Web Animation per beat (exp decay keyframes),
-   box-shadow stays (paint only). Probe: layerize_bisect on a copy with 3a+2h+2j, pre "mixWin hidden; UI.follow=false".
-2. Then apply px2h + px2j (ready); find what is left (cNoD 3.6: arr; ~2 ms); measure the page (Commit grew ~2 ms with 2h+2j: check).
+1. PX 3b the Play button's glow writes 'filter' each frame (a Layerize trigger: 6.4 -> 2.3 ms a commit knocked out). Draft:
+   tools/perf/px/px3b_edit.py (NOT applied): fix its restarts (beat index, not a .02 rise) and its lag, then measure.
+2. Commit grows with 2h+2j(+3b) (page, follow off: Commit 165 -> 230 ms a second while Layerize 111 -> 68): find why before applying.
 3. Center follow (the default): arr's SUBPX transform written each frame (frame0) = the trigger there -> PA 1b / a Web Animation.
 4. Each transform write on #arrPhC starts a 0.01 ms CSS transition (a global transition rule): find the rule, exclude canvases?
 5. paTick/clockTick/refSync/drawAtom/hxTick restyle 3.7 ms each; the Mac's next report: reads into pxSoon. 6. PX4 flags.
