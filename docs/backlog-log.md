@@ -14085,3 +14085,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 - Done (task API-2's 'NB needs'): CMake target as_field_level (native/instruments, like as_ref_dump) and the counted check nb_asfield_check in ci_local: Space 10/25/50/75/100 wet -21.9/-14.3/-8.5/-5.0/-2.7 dB against the lab's -21.7/-14.1/-8.6/-5.4/-3.0, PASS. ci_local 47/47 + app 3/3.
 - Test on your Mac (after native-app-110): 1. RL1: add a VST3 instrument into an open song and play a note: it sounds. 2. Proxima Centauri: fast chords past the voice limit, no clicks. 3. Black Hole at Mass 0 sounds like the dry track; Mass up starts the fall without a click.
 - Summary line: task NB: native-app-110 out (1.11 + 1.12); Proxima Centauri's Field level is now a counted ci_local check (47/47 + app 3/3).
+
+## 6 December 2026: task UP round 5 area 6 (API)
+- All Settings tabs, dark and Light: taskUP_6 and taskUP_14 pass, screenshots looked at (General, Appearance, layout map), clean. No app change.
+- Summary line: UP round 5 area 6 clean; next area 7.
