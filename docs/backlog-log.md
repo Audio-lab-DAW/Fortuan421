@@ -13980,3 +13980,8 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 
 ## v0.827 live fix (6 Dec 2026)
 Mixer resize: .ovGh and .lfThr hidden; ovH27Fit wrapped to return the dragged size (no hold/snap); the compact/full switch with its hysteresis stays.
+
+## 6 December 2026: task UP round 4 area 4 (API)
+- All device panels, dark and Light (taskUP_4, taskUP_12). taskUP_12: 'Soft smear' now fits its preset box, so the app rightly shows no tooltip; the test now asks for a tooltip only when the name is cut (fixed, passes).
+- taskUP_4: chosen segment buttons in devices have accent-tinted text since live fix f590d494 (17:17): 3.4 to 3.9:1 on the blue, under AA. Not changed (live fix); for the user: white text there would pass (4.6:1). Line added to docs/lanes/qa-queue.md.
+- Summary line: UP round 4 area 4: one test fixed; the glass buttons' tinted text is under AA contrast, the user decides.

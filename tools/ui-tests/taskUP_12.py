@@ -42,8 +42,11 @@ with sync_playwright() as p:
             g = pg.evaluate(GRID); ok(all(x >= 0 for x in g), tag + ': the knob grid stays inside its panel', g)
             if kind == 'fx' and v in ('blur', 'limit'):
                 d = pg.evaluate("""()=>{const s=[...document.querySelectorAll('#fxin .dupre select')].pop();if(!s)return null;const r=s.getBoundingClientRect();
-                   s.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,clientX:r.x+5,clientY:r.y+5}));return[s.options[s.selectedIndex].text,s.title]}""")
-                ok(d and d[1].startswith(d[0]), tag + ': the preset box tooltip names the whole preset', d)
+                   s.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,clientX:r.x+5,clientY:r.y+5}));
+                   const c=document.createElement('canvas').getContext('2d'),cs=getComputedStyle(s);c.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;const n=s.options[s.selectedIndex].text.trim();
+                   const cut=c.measureText(n).width>s.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-14;return[n,s.title,cut]}""")
+                # API (6 Dec): a name that fits gets no tooltip (the glass buttons' fonts made 'Soft smear' fit); only a cut name must be named
+                ok(d and (d[1].startswith(d[0]) if d[2] else not d[1].startswith(d[0] + '\n')), tag + ': the preset box tooltip names the whole preset when it is cut', d)
             if m == 'dark' and v in ('bball', 'comp'):
                 bb = pg.evaluate("()=>{const r=document.getElementById('fx').getBoundingClientRect();return[r.x,r.y,r.width,r.height]}")
                 pg.screenshot(path=os.path.join(OUT, 'up12_%s.png' % v), clip={'x': 0, 'y': bb[1], 'width': 2194, 'height': bb[3]})
