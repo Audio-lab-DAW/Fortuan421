@@ -67,6 +67,9 @@ function qsOct(n){n=Math.round(n);const a=Math.abs(n);return n?(n>0?'raised ':'l
 /* the read-out: 'raised k octaves, ring: X Hz' ('real pitch' when nothing moves); the Drone: B flat on the Perseus wave */
 function qsRealTxt(I,k){if(I.fate==='Drone')return'B flat = '+qsOct(57+Math.round(+I.doct||0));const r=qsRaise(I);if(Number.isFinite(k)&&Math.round(k)!==r.n){r.f*=Math.pow(2,Math.round(k)-r.n);r.n=Math.round(k)}
   return qsOct(r.n)+', ring: '+qsHz(r.f)}
+/* 'real spiral: Y' (dsp 11, the Fate Merge with Real scale): the report's [14], the real spiral's seconds, in s, min, hours or days */
+function qsSpTxt(I,sec){sec=+sec;if(!I||!+I.real||!(sec>0)||!Number.isFinite(sec))return'';const f=I.fate==='Event'?I.event:I.fate;if(f&&f!=='Merge')return'';
+  const n=(x,u)=>(x<10?x.toPrecision(2):String(Math.round(x)))+' '+u;return'real spiral: '+(sec<60?n(sec,'s'):sec<3600?n(sec/60,'min'):sec<172800?n(sec/3600,'hours'):n(sec/86400,'days'))}
 /* State B: every knob and switch of Quasar and the hole (not Morph, not B itself) */
 function qsSnap(I){const o={},P=qsAllP();for(const k in P)if(k!=='morph'&&I[k]!==undefined)o[k]=I[k];for(const k of Object.keys(Object.assign({},qsHoleInit(),QS.init)))if(I[k]!==undefined)o[k]=I[k];return JSON.parse(JSON.stringify(o))}
 function qsSetB(t){const I=t&&t.inst;if(!qsOK(I))return false;try{pushUndo()}catch(e){}I.b=qsSnap(I);changed(false);try{toast('Quasar: state B stored. Morph moves toward it, A/B jumps.')}catch(e){}return true}
