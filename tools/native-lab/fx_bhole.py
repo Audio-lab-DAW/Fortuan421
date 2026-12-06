@@ -1,4 +1,4 @@
-# task BH2: Black Hole ('bhole') 'does it work' checks (E1 the core, E2 Redshift, Tidal, Spin), run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
+# task BH2: Black Hole ('bhole') 'does it work' checks (E1 the core, E2 Redshift, Tidal, Spin, E3 Disk, Photon ring, Hawking, Orbit), run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
 # wav_write, OUT and AL_RT come from it). Plain Python, no numpy. Step E1: the collapse core in Live (docs/black-hole-dsp.md 1).
 import math, os, random
 
@@ -206,6 +206,54 @@ check("bhole_turbulence_moves_the_fall (difference dB under the fall, Turbulence
 Lh = render([track("a", "bh_snare.wav", BH(heat=100, spin=100, dopp=100, turb=100))], 3 * SR)[0]
 ka = db(max(abs(v) for v in Lh[:int(0.01 * SR)])) - db(max(abs(v) for v in Lw[:int(0.01 * SR)]))
 check("bhole_heat_spin_turbulence_leave_the_attack (snare peak dB against defaults)", abs(ka) < 0.5, ka)
+# ---- E3b: Photon ring, Hawking, Orbit and Inspiral (BH1 3.12.4) ----
+o4 = int(0.004 * SR)
+Lr0 = render([track("a", "bh_snare.wav", BH(ring=0))], SR)[0]; Lr6 = render([track("a", "bh_snare.wav", BH(ring=6))], SR)[0]
+rl = db(rms(Lr6, o4, o4 + int(0.005 * SR))) - db(rms(Lr0, o4, o4 + int(0.005 * SR)))
+check("bhole_ring_+6dB_lifts_the_attack_6.3dB (dB)", abs(rl - 6.3) < 0.7, rl)
+clk = [0.0] * int(0.1 * SR) + [0.8 * (rnd.random() * 2 - 1) for _ in range(48)] + [0.0] * SR
+wav_write(os.path.join(OUT, "bh_click.wav"), clk); c0 = int(0.1 * SR)
+Lc0 = render([track("a", "bh_click.wav", BH(orbits=0))], SR)[0]; Lc3 = render([track("a", "bh_click.wav", BH(orbits=3, pgap=40, pfade=12))], SR)[0]
+dc = [a - b for a, b in zip(Lc3, Lc0)]; top = db(rms(Lc0, c0, c0 + 48)); cps = []
+for tms in (40.0, 64.0, 78.4):
+    a = c0 + int(tms / 1000 * SR); cps.append(round(db(rms(dc, a, a + 48)) - top, 1))
+check("bhole_photon_ring_copies_at_40_64_78.4ms_-12_-24_-36dB (dB)", all(abs(v - w) < 1 for v, w in zip(cps, (-12, -24, -36))), cps)
+def bh_aux(src="bh_snare.wav", **kw):   # Black Hole on track a with Hawking to output 2, taken by a return R; returns (track out, return out)
+    nodes = [track("a", src, [{"type": "bhole", "id": "bh1", "p": dict(BH_DEF, **kw)}]), {"id": "R", "kind": "return", "vol": 1, "pan": 0}]
+    Ls, Rs, _ = render(nodes, 3 * SR, inputs={"R": [{"from": "a", "dev": "bh1"}], "@master": [{"from": "R"}]})
+    Lt, Rt, _ = render(nodes, 3 * SR, inputs={"R": [{"from": "a", "dev": "bh1"}], "@master": [{"from": "a"}]})
+    return Lt, Ls
+Lt0, H0 = bh_aux(hawk=0, hout=1, hdel=0); Lt5, H5 = bh_aux(hawk=0, hout=1, hdel=500); d5 = int(0.5 * SR)
+herr = max(abs(a - b) for a, b in zip(H5[d5:], H0[:-d5])); hpk = max(abs(v) for v in H0)
+check("bhole_hawking_to_output_2_delay_500ms_is_500ms (level dB, max error dB)", db(hpk) > -40 and db(herr) < -100, [round(db(hpk), 1), round(db(herr), 1)])
+Lnoh = render([track("a", "bh_snare.wav", BH())], 3 * SR)[0]
+check("bhole_hawking_to_output_2_leaves_the_track (max difference dB)", db(max(abs(a - b) for a, b in zip(Lt0, Lnoh))) < -120, db(max(abs(a - b) for a, b in zip(Lt0, Lnoh))))
+def bh_bright(x): return rms([x[i + 1] - x[i] for i in range(len(x) - 1)]) / max(1e-12, rms(x))
+_, Hc = bh_aux("bh_pad.wav", hawk=0, hout=1, htemp=0); _, Hh = bh_aux("bh_pad.wav", hawk=0, hout=1, htemp=100)
+check("bhole_hawking_hotter_brighter (brightness at Temperature 0, 100)", bh_bright(Hh) > 2 * bh_bright(Hc), [round(bh_bright(Hc), 3), round(bh_bright(Hh), 3)])
+Lm0 = render([track("a", "bh_snare.wav", BH(mass=0, hawk=0))], 3 * SR)[0]
+check("bhole_hawking_mass_0_is_silence (max difference to the input dB)", db(max(abs(a - b) for a, b in zip(Lm0, sn))) < -120, db(max(abs(a - b) for a, b in zip(Lm0, sn))))
+def bh_orb(**kw):
+    d = dict(mass=100, cap=100, osync="Free", oper=250, odec=6); d.update(kw)
+    A = render([track("a", "bh_snare.wav", BH(**d))], 3 * SR)[0]; K = render([track("a", "bh_snare.wav", BH(listen="Kept", **d))], 3 * SR)[0]
+    return [a - b for a, b in zip(A, K)]
+ob = bh_orb(); q4 = int(0.25 * SR)
+turns = [db(rms(ob, o4 + k * q4, o4 + (k + 1) * q4)) for k in range(1, 6)]; dd = [round(turns[k + 1] - turns[k], 2) for k in range(4)]
+check("bhole_orbit_decay_6_each_turn_6dB_down (dB turn to turn)", all(abs(v + 6) < 0.3 for v in dd), dd)
+oi = bh_orb(insp=100); opk = max(abs(v) for v in oi)
+lst = max(i for i, v in enumerate(oi) if abs(v) > 1e-4 * opk); tq = (lst - o4) / SR
+check("bhole_inspiral_100_merges_after_0.94s (s)", abs(tq - 0.94) < 0.03, round(tq, 3))
+Lz2, Rz2, _ = render([track("a", "bh_zero.wav", BH(ring=12, orbits=6, glow=100, hawk=0, cap=100, insp=50, odec=1))], SR)
+check("bhole_e3b_silence_in_silence_out", max(abs(v) for v in Lz2 + Rz2) == 0, max(abs(v) for v in Lz2 + Rz2))
+Lx = []
+for rate in (44100, 48000, 192000):
+    sc_sr = SR
+    try:
+        globals()["SR"] = rate
+        Lx += render([track("a", "bh_snare.wav", BH(ring=12, orbits=6, pgap=5, pfade=3, glow=100, hawk=0, htemp=100, cap=100, odec=1, insp=100, osync="Free", oper=20, mass=150))], rate)[0]
+    finally:
+        globals()["SR"] = sc_sr
+check("bhole_e3b_extremes_finite_and_bounded_44k_48k_192k (peak; Ring +12 dB allows up to 12)", all(math.isfinite(v) for v in Lx) and max(abs(v) for v in Lx) < 12, max(abs(v) for v in Lx))
 # speed on 9 s (the snare three times, so the start-up of albus weighs less), the defaults
 wav_write(os.path.join(OUT, "bh_snare3.wav"), sn * 3)
 _, _, info = render([track("a", "bh_snare3.wav", BH())], 9 * SR); bh_cpu = 100.0 / max(1e-9, info["timesRealTime"])

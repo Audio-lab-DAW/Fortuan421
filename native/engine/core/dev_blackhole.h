@@ -47,6 +47,11 @@ struct Bq {
         if (hp) { b0 = (1 + cs) / 2 / a0; b1 = -(1 + cs) / a0; } else { b0 = (1 - cs) / 2 / a0; b1 = (1 - cs) / a0; }
         b2 = b0; a1 = -2 * cs / a0; a2 = (1 - al) / a0;
     }
+    // a band pass with its peak at 1 (RBJ, constant 0 dB peak gain)
+    void makeBp(double f, double Q, double sr) {
+        const double w = kTau * clampd(f, 5.0, sr * 0.45) / sr, cs = std::cos(w), al = std::sin(w) / (2 * Q), a0 = 1 + al;
+        b0 = al / a0; b1 = 0; b2 = -al / a0; a1 = -2 * cs / a0; a2 = (1 - al) / a0;
+    }
     void reset() { z1 = z2 = 0; }
     // no flush here: process() runs under flush-to-zero (NodeFloatState), so tiny values cost nothing and end as zero
     double t(double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
@@ -173,6 +178,16 @@ struct BlackHole : Processor {
     double hen[kMaxK], cHen[kMaxK];
     uint32_t tSeed[kMaxK]; double tLast[kMaxK], tNew[kMaxK], tProg[kMaxK], tN[kMaxK];
     double cMid = 0;
+    // ---- E3b: Photon ring (dsp 3.7), Hawking (3.8), Orbit and Inspiral (3.9) ----
+    std::vector<float> rgL, rgR, hwL, hwR, obL, obR; long rgMask = 0, hwMask = 0, obMask = 0, xW = 0;
+    Smoother sRingE, sFade, sOrb, sGap, sGlow, sHawk, sHdel, sTau, sCap, sOper, sFb, sAll;
+    Bq glowF[2]; double glowHz = -1, win8 = 384, win32 = 1536;
+    Bq hhp[2]; double hTauC = -1, hEnv = 0, cHu = 0, cHd = 0, hNorm = 1, nHp[2] = {0, 0}, nLp[2] = {0, 0}, nHx[2] = {0, 0}, cNh = 0, cNl = 0; uint32_t hSeed[2] = {421u, 4242u};
+    bool hOn = false, rOn = false, oOn = false;
+    double oD = 0, oDold = 0, oGold = 0, oGnew = 1, oMg = 1, oMgT = 1, oTc = 0, oP0 = 0, oLive = 0, c10 = 0, oFeed[2] = {0, 0};
+    long long oT0 = 0, lastTrigNow = -(1LL << 40); bool oMerged = false;
+    double ringA[2] = {0, 0};
+    long hawkN = 0; double hawkLvl = 0, orbLvl = 0; bool exAct = false; long exQuiet = 0;
     double cR[kMaxK], cD[kMaxK], cPe[kMaxK], cG[kMaxK], cDim[kMaxK], cLg[kMaxK], cWs[kMaxK]; int cEp[kMaxK] = {}, epoch = 1;   // the control step's cache per band
 
     explicit BlackHole(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
@@ -193,8 +208,22 @@ struct BlackHole : Processor {
             tLast[k] = tNew[k] = tSeed[k] / 4294967296.0; tProg[k] = 0; tN[k] = tLast[k];
             nextTurb(k);
         }
+        for (Smoother* m : {&sRingE, &sFade, &sOrb, &sGlow, &sHawk, &sCap, &sFb, &sAll}) m->setTime(20, sr);
+        sGap.setTime(50, sr); sHdel.setTime(50, sr); sTau.setTime(30, sr); sOper.setTime(50, sr);
+        win8 = 0.008 * sr; win32 = 0.032 * sr; c10 = 1 / (0.010 * sr); cHu = cof(0.005); cHd = cof(0.050);
+        { long m = 1; while (m < (long)(0.62 * sr) + 64) m <<= 1; rgMask = m - 1; rgL.assign((size_t)m, 0.f); rgR.assign((size_t)m, 0.f); }
+        { long m = 1; while (m < (long)(2.05 * sr) + 64) m <<= 1; hwMask = obMask = m - 1; hwL.assign((size_t)m, 0.f); hwR.assign((size_t)m, 0.f); obL.assign((size_t)m, 0.f); obR.assign((size_t)m, 0.f); }
         build(24);
         resetBands();
+    }
+    // a 4-point Catmull-Rom read 'del' samples behind the newest of a ring line (whole numbers return the sample itself)
+    static double rdv(const float* v, long mask, long w, double del, double mx) {
+        del = clampd(del, 0, mx);
+        const long ip = (long)del; const double f = del - ip; const long i0 = w - ip;
+        const double p0 = v[i0 & mask];
+        if (f == 0) return p0;
+        const double p1 = v[(i0 - 1) & mask], p2 = v[(i0 - 2) & mask], pm = ip >= 1 ? (double)v[(i0 + 1) & mask] : p0;
+        return p0 + 0.5 * f * (p1 - pm + f * (2 * pm - 5 * p0 + 4 * p1 - p2 + f * (3 * (p0 - p1) + p2 - pm)));
     }
     double cof(double t) const { return 1 - std::exp(-1 / (t * sr)); }   // dsp 1.4: c(t) = 1 - exp(-1 / (t fs))
     long steps(double secs) const { return std::max(1L, (long)std::lround(secs * sr)); }
@@ -331,8 +360,15 @@ struct BlackHole : Processor {
         const double pEdge = 1.5 * std::pow(3.0, (50 - s.edge) / 50);
         sFloor.set(d); sTex.set(tex); sHor.set(T); sHold.set(hold); sPlunge.set(s.plunge / 50); sP.set(pEdge);
         sMix.set(s.mix / 100); sLevel.set(dbToGain(s.level)); sSpin.set(s.spin / 100); sWid.set(s.swid / 100); sHeat.set(6 * s.heat / 100);
+        sRingE.set(dbToGain(s.ring)); sFade.set(dbToGain(-s.pfade)); sOrb.set(s.orbits); sGap.set(s.pgap / 1000 * sr); sGlow.set(s.glow / 100 * 8);
+        sHawk.set(s.hawk <= -90 ? 0.0 : dbToGain(s.hawk)); sHdel.set(std::min(2.0, s.hdfree ? s.hdel / 1000 : s.hdbeats * 60 / bpm()) * sr);
+        sTau.set(clampd(s.htemp / 100 * std::exp2((60 - s.mass) / 60), 0, 1));
+        sCap.set(s.cap / 100); sOper.set(clampd(s.ofree ? s.oper / 1000 : s.obeats * 60 / bpm(), 0.002, 2.0) * sr); sFb.set(dbToGain(-s.odec));
+        sAll.set(s.listen == 0 ? 1 : 0);
+        { const bool a = s.ring != 0 || s.orbits > 0 || s.glow > 0 || s.hawk > -90 || s.cap > 0; if (exAct && !a) exQuiet = std::max(1L, (long)(0.6 * sr)); exAct = a; if (snap) exQuiet = a ? 0 : 1; }
+        { const double gh = 8000 * std::exp2(-s.mass / 75); if (gh != glowHz) { glowHz = gh; for (auto& b : glowF) { const double z1 = b.z1, z2 = b.z2; b.makeBp(gh, 10, sr); b.z1 = z1; b.z2 = z2; } } }
         sKept.set(s.listen == 2 ? 0 : 1); sSwal.set(s.listen == 2 ? 1 : 0);
-        if (snap) for (Smoother* x : {&sFloor, &sTex, &sHor, &sHold, &sPlunge, &sP, &sMix, &sLevel, &sKept, &sSwal, &sSpin, &sWid, &sHeat}) x->snap(x->target);
+        if (snap) for (Smoother* x : {&sFloor, &sTex, &sHor, &sHold, &sPlunge, &sP, &sMix, &sLevel, &sKept, &sSwal, &sSpin, &sWid, &sHeat, &sRingE, &sFade, &sOrb, &sGap, &sGlow, &sHawk, &sHdel, &sTau, &sCap, &sOper, &sFb, &sAll}) x->snap(x->target);
         Kwant = std::min(s.grain, kMaxK);
         Dcap = 0.010 * sr * std::pow(50.0, s.dilate / 100);   // dsp 2.2 step 5: how far a head may fall behind
         tidalTimes(); directions();
@@ -531,6 +567,111 @@ struct BlackHole : Processor {
         } else { outL = md * hLL; outR = md * hRR; }
     }
 
+    // ---- E3b, after pass 2 (dsp 3.7 to 3.9). y: the kept sound, gets the Photon ring added; ex: Orbit; hk: Hawking ----
+    void extras(double* y, const double* swv, double* ex, double* hk, bool trig) {
+        xW++;
+        // all four off and settled: the lines take silence, nothing else runs
+        if (!exAct) {
+            if (exQuiet > 0 && --exQuiet == 0) for (Smoother* x : {&sRingE, &sFade, &sOrb, &sGap, &sGlow, &sHawk, &sHdel, &sTau, &sCap, &sOper, &sFb}) x->snap(x->target);
+            if (exQuiet == 0 && oLive <= 1e-9) {
+                if (trig) lastTrigNow = now;
+                rgL[xW & rgMask] = rgR[xW & rgMask] = 0.f; obL[xW & obMask] = obR[xW & obMask] = 0.f; hwL[xW & hwMask] = hwR[xW & hwMask] = 0.f;
+                rOn = oOn = false; oLive = 0; if (hTauC >= 0) { hTauC = -1; hEnv = 0; for (auto& h : hhp) h.reset(); nHp[0] = nHp[1] = nLp[0] = nLp[1] = nHx[0] = nHx[1] = 0; }
+                for (auto& b : glowF) b.reset();
+                return;
+            }
+        }
+        // Photon ring and Glow: copies of the kept attack at shrinking gaps (Gap x 0.6^(n-1), at least 1 ms), Fade dB each
+        rOn = sRingE.target != 1 || sRingE.moving() || sOrb.target > 0 || sOrb.moving() || sGlow.target > 0 || sGlow.moving();
+        const double e = sRingE.tick(), f = sFade.tick(), orb = sOrb.tick(), gap = sGap.tick(), glow = sGlow.tick();
+        rgL[xW & rgMask] = (float)ringA[0]; rgR[xW & rgMask] = (float)ringA[1];
+        if (rOn) {
+            double sc[2] = {0, 0}, tn = 0, fn = 1, gk = gap;
+            const double mx = (double)rgMask - 4, ms1 = 0.001 * sr;
+            for (int n = 1; n <= 6; n++) {
+                tn += std::max(gk, ms1); gk *= 0.6; fn *= f;
+                const double w = clampd(orb - n + 1, 0, 1);
+                if (w > 0) { const double g = fn * w; sc[0] += g * rdv(rgL.data(), rgMask, xW, tn, mx); sc[1] += g * rdv(rgR.data(), rgMask, xW, tn, mx); }
+            }
+            for (int ch = 0; ch < 2; ch++) {
+                y[ch] += (e - 1) * ringA[ch] + e * sc[ch];
+                if (glow > 0) y[ch] += glow * glowF[ch].t(e * (ringA[ch] + sc[ch])); else glowF[ch].reset();
+            }
+        }
+        // Orbit: a feedback loop fed by the sound in mid-fall; Inspiral shortens it on the real law until it merges
+        const double cap = sCap.tick(), P0 = sOper.tick(), fb = sFb.tick();
+        oOn = cap > 0 || sCap.target > 0 || oLive > 1e-9;
+        if (trig) { if (now - lastTrigNow > (long long)(0.040 * sr)) orbitEvent(P0); lastTrigNow = now; }
+        if (oOn) {
+            const double m = std::min(s.mass / 100, 1.0), fd = cap * std::sqrt(std::max(0.0, 1 - fb * fb)) * m;
+            double D = P0, og = 1;
+            if (s.insp > 0) {
+                if (!oMerged) {
+                    const double x = (double)(now - oT0) / std::max(1.0, oTc);
+                    if (x < 1) {
+                        const double l1 = std::log(1 - x);
+                        D = oP0 * std::exp(0.375 * l1);
+                        const double ratio = 1 + 0.375 * (oP0 / oTc) * std::exp(-0.625 * l1);
+                        if (ratio >= 8 || D <= 0.001 * sr) { oMerged = true; oMgT = 0; }
+                    } else { oMerged = true; oMgT = 0; D = 0.001 * sr; }
+                } else D = std::max(oD, 0.001 * sr);
+                og = std::min(std::exp(2.0 / 3 * std::log(std::max(1e-9, oP0 / std::max(D, 1.0)))), 4.0);
+            }
+            oD = D;
+            if (oMg != oMgT) { oMg += oMgT > oMg ? c10 : -c10; if (oMg < 0) oMg = 0; if (oMg > 1) oMg = 1; if (std::fabs(oMg - oMgT) < c10) oMg = oMgT; }
+            if (oGold > 0) { oGold -= c10; if (oGold < 0) oGold = 0; }
+            if (oGnew < 1) { oGnew += c10; if (oGnew > 1) oGnew = 1; }
+            const double mx = (double)obMask - 4;
+            double lv = 0;
+            for (int ch = 0; ch < 2; ch++) {
+                std::vector<float>& L = ch ? obR : obL;
+                double rd2 = oGnew * rdv(L.data(), obMask, xW - 1, D - 1, mx);
+                if (oGold > 0) rd2 += oGold * rdv(L.data(), obMask, xW - 1, oDold - 1, mx);
+                rd2 *= oMg;
+                L[xW & obMask] = (float)(fd * oFeed[ch] + fb * rd2);
+                ex[ch] = rd2 * og; lv += std::fabs(rd2);
+            }
+            oLive += (lv - oLive) * 0.001;
+        } else { obL[xW & obMask] = 0.f; obR[xW & obMask] = 0.f; oLive = 0; }
+        // Hawking: the swallowed sound, high-passed by its temperature, with a noise shimmer, Radiation dB, Delay later
+        const double hg = sHawk.tick(), hd = sHdel.tick(), tau = sTau.tick();
+        hOn = hg > 0 || sHawk.target > 0;
+        if (hOn) {
+            if (std::fabs(tau - hTauC) > 1e-4) {
+                hTauC = tau;
+                Bq b; b.make(40 * std::pow(100.0, tau), sr, true);
+                for (auto& h : hhp) { const double z1 = h.z1, z2 = h.z2; h = b; h.z1 = z1; h.z2 = z2; }
+                const double fcn = 500 * std::pow(16.0, tau), a = fcn * 0.6484197773255048, bb = std::min(fcn * 1.5422108254079407, 0.45 * sr);
+                cNh = std::exp(-kTau * a / sr); cNl = 1 - std::exp(-kTau * bb / sr);
+                hNorm = 1 / std::sqrt((1.0 / 3) / (sr / 2) * (kPi / 2) * bb * bb / (a + bb));
+            }
+            const double h0 = hhp[0].t(swv[0]), h1 = hhp[1].t(swv[1]);
+            const double am = 0.5 * (std::fabs(h0) + std::fabs(h1));
+            hEnv += (am - hEnv) * (am > hEnv ? cHu : cHd);
+            double hv[2] = {h0, h1};
+            for (int ch = 0; ch < 2; ch++) {
+                hSeed[ch] = hSeed[ch] * 1664525u + 1013904223u;
+                const double w = hSeed[ch] / 2147483648.0 - 1;
+                const double hp = cNh * (nHp[ch] + w - nHx[ch]); nHx[ch] = w; nHp[ch] = hp;   // first-order high pass
+                nLp[ch] += (hp - nLp[ch]) * cNl;                                              // first-order low pass
+                hv[ch] += 0.7 * tau * hEnv * nLp[ch] * hNorm;
+            }
+            hwL[xW & hwMask] = (float)hv[0]; hwR[xW & hwMask] = (float)hv[1];
+            const double mx = (double)hwMask - 4;
+            hk[0] = hg * rdv(hwL.data(), hwMask, xW, hd, mx); hk[1] = hg * rdv(hwR.data(), hwMask, xW, hd, mx);
+            hawkLvl += (0.5 * (hk[0] * hk[0] + hk[1] * hk[1]) - hawkLvl) * 0.0004;
+        } else {
+            hwL[xW & hwMask] = 0.f; hwR[xW & hwMask] = 0.f;   // off: the delay line fills with silence
+            if (hTauC >= 0) { hTauC = -1; hEnv = 0; for (auto& h : hhp) h.reset(); nHp[0] = nHp[1] = nLp[0] = nLp[1] = nHx[0] = nHx[1] = 0; }
+        }
+    }
+    // dsp 3.9: an event (a trigger with no other in the 40 ms before) restarts the inspiral; a merged or shortened loop gets a new head at Period
+    void orbitEvent(double P0) {
+        oT0 = now; oP0 = P0; oTc = s.insp > 0 ? 3.75 * P0 / (s.insp / 100) : 0;
+        if (oMerged || std::fabs(oD - P0) > 0.5) { oDold = oD; oGold = oMerged ? 0.0 : oMg * oGnew; oGnew = 0; oD = P0; }
+        oMerged = false; oMgT = 1; oMg = 1;
+    }
+
     void process(const float* IL, const float* IR, float* oL, float* oR, int n) override {
         NodeFloatState fz;   // flush-to-zero and denormals-are-zero for this call (restored on return): no denormal stalls
         const bool first = lastPv < 0;
@@ -619,6 +760,7 @@ struct BlackHole : Processor {
             }
             // ---- pass 1: the raw bands into their lines; the swallowed sound (each raw band x (1 - its gain), dsp 3.8) ----
             double y[2], swv[2] = {0, 0};
+            ringA[0] = ringA[1] = 0; oFeed[0] = oFeed[1] = 0;
             const double xx[2] = {xl, xr};
             {
                 double pr[2] = {0, 0}, v[2];
@@ -628,6 +770,11 @@ struct BlackHole : Processor {
                     if (k < K - 1) p1[k].t(xx, v); else { v[0] = xx[0]; v[1] = xx[1]; }
                     const double G = q[k] * q[k];
                     for (int l = 0; l < 2; l++) { bk[k][l] = v[l] - pr[l]; pr[l] = v[l]; swv[l] += (1 - G) * bk[k][l]; }
+                    // the Photon ring's attack: each raw band x its full gain, for 8 ms after its trigger, faded out by 32 ms
+                    if (rOn && (double)since[k] < win32) {
+                        const double t = (double)since[k], wa = t < win8 ? 1.0 : 0.5 + 0.5 * bhSin(1.5707963267948966 - kPi * (t - win8) / (win32 - win8));
+                        ringA[0] += wa * G * bk[k][0]; ringA[1] += wa * G * bk[k][1];
+                    }
                     ln[k][0][wp] = (float)bk[k][0]; ln[k][1][wp] = (float)bk[k][1];
                 }
             }
@@ -637,6 +784,7 @@ struct BlackHole : Processor {
                 double ac[2] = {0, 0}, v[2];
                 for (int k = 0; k < K; k++) {
                     double oLk, oRk; fallBand(k, spinA, wd, wx, heatK, spinOn, oLk, oRk);
+                    if (oOn) { const double fw = 4 * r[k] * (1 - r[k]) * cDim[k]; oFeed[0] += fw * oLk; oFeed[1] += fw * oRk; }
                     ac[0] += q[k] * oLk; ac[1] += q[k] * oRk;
                 }
                 double h[2] = {ac[0], ac[1]}, oo[2] = {0, 0};
@@ -644,10 +792,15 @@ struct BlackHole : Processor {
                 const double qK = q[K - 1];
                 y[0] = oo[0] + qK * h[0]; y[1] = oo[1] + qK * h[1];
             }
+            // ---- E3b: Photon ring (kept), Orbit (falling), Hawking (the swallowed sound) ----
+            double ex[2] = {0, 0}, hk2[2] = {0, 0};
+            extras(y, swv, ex, hk2, anyTrig);
+            float* aoL = s.hout ? auxOutL() : nullptr; float* aoR = s.hout ? auxOutR() : nullptr;
+            if (aoL) { aoL[i] += (float)hk2[0]; if (aoR) aoR[i] += (float)hk2[1]; }
             // ---- Listen, Mix, Level ----
-            const double kept = sKept.tick(), swal = sSwal.tick(), mix = sMix.tick(), lev = sLevel.tick();
+            const double kept = sKept.tick(), swal = sSwal.tick(), all = sAll.tick(), mix = sMix.tick(), lev = sLevel.tick();
             for (int ch = 0; ch < 2; ch++) {
-                const double wet = kept * y[ch] + swal * swv[ch];
+                const double wet = kept * y[ch] + all * (ex[ch] + (s.hout ? 0.0 : hk2[ch])) + swal * swv[ch];
                 double o = (xx[ch] + (wet - xx[ch]) * mix) * lev * dip;
                 if (!std::isfinite(o)) { o = 0; emergency(); }
                 (ch ? oR : oL)[i] = (float)o;
@@ -658,9 +811,13 @@ struct BlackHole : Processor {
         for (int i = 0; i < kMaxK - 1; i++) { det[i][0].reset(); det[i][1].reset(); p1[i].reset(); p2[i].reset(); }
         resetBands();
         for (auto& b : ln) for (auto& v : b) std::fill(v.begin(), v.end(), 0.0f);
+        for (auto* v : {&rgL, &rgR, &hwL, &hwR, &obL, &obR}) std::fill(v->begin(), v->end(), 0.0f);
+        for (auto& b : glowF) b.reset();
+        for (auto& b : hhp) b.reset();
+        hEnv = 0; oLive = 0; oMerged = false; oGold = 0; oGnew = 1; oMg = oMgT = 1; hTauC = -1;
         snapCtl = true;
     }
-    std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)K}, {"triggers", (double)triggers}, {"redshift", redNow}, {"splices", (double)splices}}; }
+    std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)K}, {"triggers", (double)triggers}, {"redshift", redNow}, {"splices", (double)splices}, {"hawking", hawkLvl > 0 ? 10 * std::log10(hawkLvl) : -200}}; }
     void flushTiny() override {}
 };
 

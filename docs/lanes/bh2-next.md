@@ -21,8 +21,10 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
   pendOut waits for a splice), Dcap = Dilate limit, spliceTo phase search, r', Dim as gain, Spin per band (ws, Kepler, Doppler lag +
   beam, Haas), Heat, Turbulence; control cache per band (cR/cD/cPe/epoch). fx_bhole 37 checks. CPU about 4 % (target 2).
 
+- E3b (6 Dec, alengine 0.86): Photon ring + Glow, Hawking (+ auxOutL/R when hout), Orbit + Inspiral in extras(); idle fast path
+  (exAct/exQuiet). fx_bhole 47 checks. Listen: Kept = y + ring; All adds orbit + hawk.
+
 ## Next
-- E3b: Photon ring + Glow (3.7), Hawking (3.8; NB 0.84 gives Processor::auxOutL/R for 'hout'), Orbit + Inspiral (3.9).
 - E3c: Freeze (2.3), White hole (2.4, latency = addedLatency/maxAddedLatency, changes with Horizon).
 - CPU: cheaper reads for swallowed bands, SIMD across bands. E4 Space. E5 Deep (2.5), Morph, report (DR_MAX 64 now), presets.
 
