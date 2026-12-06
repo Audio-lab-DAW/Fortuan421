@@ -32,3 +32,4 @@ v0.767: the Pro EQ's analyser has its own settings (Speed, Resolution, Tilt, Ran
 v0.768: the overview strip no longer redraws on frames where following moved it less than a pixel, so playing with follow costs less at high refresh rates (task PA 5).
 v0.769: the web engine stays at rest while 421Thalamus plays, even when a track's effects resync their LFOs (task PW 7).
 v0.771: a MIDI keyboard's fast notes work again right after the audio engine restarts, not only after the next click (task QA 24).
+v0.772: sending MIDI clock or time code no longer keeps the old web engine running while 421Thalamus plays, and the clock stays steady when it wakes (task NP 24).

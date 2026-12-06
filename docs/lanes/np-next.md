@@ -5,8 +5,7 @@ Voice instruments (VX) complete: keep vxsyn/vxkit working. Never request builds:
 1-8 DONE (v0.632-v0.662): fair compare (1), Sampler zones (2), slides/pressure in clips (3; live MPE: NP 23, v0.760),
    launcher by NB (4), stems (5), Bounce tap/Freeze (6), tempo maps (7, npTmApi), Mastering album (8, npAlScene).
 9. DONE v0.664: racks read right (meters after the rack, CPU badges, the Rack's Output lane on the chain nodes). Left: meters
-   per chain, lanes of devices inside a chain (the web engine has none either).
-10. DONE by NB (v0.644, alengine 0.54 costs); racks' chains fold into their track and Rack since NP 9.
+   per chain, lanes of devices inside a chain (the web engine has none either). 10. DONE by NB (0.54 costs).
 11. DONE v0.750, alengine 0.73: MIDI clock and time code (FT-F39a) in step with 421Brain: 'where' (heard second), page npMc* moves
     ftF39Perf/ftF39Lead by the measured shift. Left: follow's in-step check still uses the web latency (small); sample-exact MIDI out
     from the engine only if the user asks.
@@ -32,7 +31,8 @@ postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros
   tools/native-lab/np_*_check.py in ci_local.sh, page tests tools/ui-tests/taskNP_N.py). 12 done by NB (0.63).
 - Runs 15-17 (5 Dec): items 17, 17b, 17c (np19-21.py + blocks; np_script/scriptinst/devread checks; taskNP_19-21). Untracked build/.
 - Run 18 (6 Dec): item 11 (np22.py + block, np_where_check, taskNP_22). Run 19: live MPE (np23.py + np23_native.py, 'mpe' cmd,
-  scene "npmpe", np_mpe_check, taskNP_23; v0.760, alengine 0.77). Next: 14 native STFT (last); new features' 'NB needs'.
+  scene "npmpe", np_mpe_check, taskNP_23; v0.760, alengine 0.77). Run 20: NP 24 MIDI clock lets the web engine rest
+  (np24.py, taskNP_24; v0.772, page only). Next: other PW 'awake' reasons NP can lift (ask PW); 14 native STFT (last); 'NB needs'.
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).
