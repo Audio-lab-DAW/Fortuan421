@@ -156,6 +156,37 @@ int main() {
         const double pk = std::max(peak(o.L), peak(o.R));
         ok(finite(o) && pk > 0.01 && pk < 2 && peak(o.L, (long)(2.6 * sr)) < 1e-5, "at " + std::to_string((int)sr) + " Hz, bright extremes: peak " + std::to_string(pk));
     }
+    // ---- G3: Drone and Disk ----
+    {
+        auto zc = [](const Out& o) { long n = 0; for (size_t i = 1; i < o.L.size(); i++) if ((o.L[i - 1] + o.R[i - 1] < 0) != (o.L[i] + o.R[i] < 0)) n++; return n / (o.L.size() / o.sr) / 2; };
+        auto side = [](const Out& o) { double a = 0, b = 0; for (size_t i = 0; i < o.L.size(); i++) { a += std::pow(o.L[i] - o.R[i], 2); b += std::pow(o.L[i] + o.R[i], 2); } return a / std::max(1e-12, b); };
+        auto rms = [](const Out& o, double a, double b) { double e = 0; long n = 0; for (long i = (long)(a * o.sr); i < (long)(b * o.sr); i++, n++) e += o.L[i] * o.L[i]; return std::sqrt(e / std::max(1L, n)); };
+        const std::string dr = "{\"preset\":\"quasar\",\"mass\":0,\"bin\":-90,\"rng\":-90,\"fate\":\"Drone\",\"shot\":0,\"drn\":-6,\"linger\":0.3";
+        auto D = [&](const std::string& x) { auto I = make(SR, dr + x + "}"); return render(*I, SR, {{0.0, 3.0, 46}}, 3.6); };
+        Out d0 = D(""), dOct = D(",\"doct\":2"), dScan = D(",\"dscan\":100"), dNoScan = D(",\"dscan\":0"), dR1 = D(",\"dripple\":1"), dR12 = D(",\"dripple\":12");
+        ok(finite(d0) && peak(d0.L) > 0.02 && peak(d0.L) < 2 && peak(d0.L, (long)(3.5 * SR)) < 1e-5, "Drone sounds, sane, ends after release: peak " + std::to_string(peak(d0.L)));
+        ok(zc(dOct) > 1.6 * zc(d0), "Drone Octave +2 is higher: " + std::to_string(zc(d0)) + " -> " + std::to_string(zc(dOct)) + " Hz");
+        ok(zc(dR12) > 1.5 * zc(dR1), "more Ripples reach higher: " + std::to_string(zc(dR1)) + " -> " + std::to_string(zc(dR12)) + " Hz");
+        ok(side(dScan) > 4 * side(dNoScan) + 1e-4, "Scan turns the drone left and right: side " + std::to_string(side(dNoScan)) + " -> " + std::to_string(side(dScan)));
+        Out dCav = D(",\"dcav\":100,\"dmoan\":0"), dNoCav = D(",\"dcav\":0,\"dmoan\":0");
+        auto spread = [&](const Out& o) { double lo = 1e9, hi = 0; for (double t = 0.3; t < 2.9; t += 0.05) { const double r = rms(o, t, t + 0.05); lo = std::min(lo, r); hi = std::max(hi, r); } return hi / std::max(1e-9, lo); };
+        ok(spread(dCav) > 1.5 * spread(dNoCav), "Cavities make hollow drops: level spread " + std::to_string(spread(dNoCav)) + " -> " + std::to_string(spread(dCav)));
+        const std::string dk = "{\"preset\":\"quasar\",\"mass\":0,\"bin\":-90,\"rng\":-90,\"fate\":\"Drone\",\"shot\":0,\"dsk\":-6,\"linger\":0.3";
+        auto K = [&](const std::string& x) { auto I = make(SR, dk + x + "}"); return render(*I, SR, {{0.0, 3.0, 69}}, 3.6); };
+        Out k0 = K(""), kCold = K(",\"dheat\":0"), kHot = K(",\"dheat\":100"), kSp = K(",\"dspots\":4,\"dfrate\":2"), kFl = K(",\"dflick\":100,\"dfrate\":4"), kFl0 = K(",\"dflick\":0");
+        ok(finite(k0) && peak(k0.L) > 0.02 && peak(k0.L) < 2 && peak(k0.L, (long)(3.5 * SR)) < 1e-5, "Disk sounds, sane, ends after release: peak " + std::to_string(peak(k0.L)));
+        ok(zc(kHot) > 1.08 * zc(kCold), "more Heat is brighter (the hot inside louder): " + std::to_string(zc(kCold)) + " -> " + std::to_string(zc(kHot)) + " Hz");
+        ok(side(kSp) > 4 * side(k0) + 1e-4, "Hot spots circle left and right: side " + std::to_string(side(k0)) + " -> " + std::to_string(side(kSp)));
+        ok(spread(kFl) > 1.5 * spread(kFl0), "Flicker pulses: level spread " + std::to_string(spread(kFl0)) + " -> " + std::to_string(spread(kFl)));
+        Out kF = K(",\"dfifth\":100,\"dvisc\":0");
+        ok(finite(kF) && peak(kF.L) < 2, "Fifth and Viscosity at the ends are finite and sane");
+        auto C = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"drn\":-6,\"dsk\":-6,\"dspots\":6,\"dfifth\":100,\"bin\":-90,\"rng\":-90}");
+        const auto t0 = std::chrono::steady_clock::now();
+        Out o = render(*C, SR, {{0, 10, 45}, {0, 10, 52}, {0, 10, 57}, {0, 10, 64}}, 10);
+        const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("cpu    4 voices of Drone (12 ripples) and Disk (6 hot spots, Fifth) at 48 kHz: %.2f %% of one core\n", sec / 10 * 100);
+        ok(finite(o), "drone and disk cpu render finite");
+    }
     // ---- CPU: 4 held voices, everything on ----
     {
         auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"mat\":-12,\"msub\":-18,\"mnoise\":-30,\"bharm\":50,\"bwave\":30,\"becc\":40,\"btime\":4}");

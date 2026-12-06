@@ -14,10 +14,10 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
 - The hole: ONE bh2::BlackHole after the voice sum (trig forced to Sidechain with a silent key = no own onsets); note-on and every
   32-frame grid point while a voice holds it open call hole->trigger(b, true) and set hole->ctl = kCtl. Each voice also falls
   on its own (1.25 x Horizon, the effect's shape(), Edge exponent). Hole sleeps after 0.5 s with no voice.
-- Checks: inst_check quasar (27 knobs), quasar_check (33 checks). CPU 2.7 to 2.9 % for 4 voices at 48 kHz.
+- G3 (6 Dec, alengine 0.75): drone() and disk() (qs2::Bp lean band passes, grid-tick counters v.rnd / v.dkT, own noise nz2).
+- Checks: inst_check quasar (29 knobs), quasar_check (43). CPU 4 voices 48 kHz: 2.9 % defaults, 6.6 % Drone+Disk all on.
 
 ## Next
-- G3 Drone (dripple, dscan, dmoan, dcav, doct) and Disk (din, dout, dheat, dflick, dfrate, dfifth, dspots, dvisc): set main=true.
 - G4 Events (event: Merge, Tidal disruption, Flare, Jet, Evaporation), Real scale + msun, Render (as the Kick designer), the
   display report (drRead does not exist for instruments: NB needs), Morph and State B for Quasar's own ids, fx/instrument
   defaults, presets from docs/quasar-presets.json (QS1).

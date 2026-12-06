@@ -12559,3 +12559,14 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 - BH2 needs: a public noteTrigger() (every band + an immediate control step) and a trig mode 'Note'; Quasar now uses trig Sidechain with a silent key and calls trigger(b, true).
 - NB needs: move wtab.cpp's table code to a shared header (quasar_wt.h is a copy); add quasar_check to ci_local.sh; a display report path for instruments (Instrument has no drRead; G4). Build: requested with G3 (same run), not here.
 - Summary: task QS2 G1+G2: Quasar plays in 421Thalamus (Matter, Binary chirp, Ring, Fates Collapse/Orbit/Merge/Flyby/Drone through the Black Hole's hole), 33 checks, 2.9 % CPU for 4 voices.
+
+## 6 December 2026, 03:14 Brussels: task QS2 G3: Quasar's Drone and Disk (alengine 0.75)
+- Drone (the Perseus moan): Ripples (1 to 12 noise bands stacked on the note, each swelling on its own slow ripple), Scan (a slow sweep across the stack and a turn from left to right, like NASA's radar read), Moan (a vowel-like band wandering over the stack), Cavities (hollow drops in level), Octave.
+- Disk (the accretion disk): one noise band per ring from Inner edge (the note) to Outer edge, pitched by the orbit law (f ~ r^-3/2); Heat makes the inside louder (T ~ r^-3/4); Flicker and Flicker rate (slow pulsing that wanders a little); Fifth (the 3:2 pair: the note and 1.5 x); Hot spots (0 to 6 knots circling: a tone each, Doppler bent, loud when coming toward you, left and right); Viscosity (smooth hiss to rough turbulence).
+- Checks: inst_check quasar ok (29 of 29 knobs); quasar_check 43 of 43 (new: Drone and Disk sound and end, Octave +2 is higher, more Ripples reach higher, Scan and Hot spots move left and right, Cavities and Flicker change the level over time, more Heat is brighter, extremes finite); fx_check 367 of 367; ci_local 35 of 35 + the packaged app 3 of 3.
+- CPU at 48 kHz, 4 voices: 2.9 % of one core with the defaults (Binary, Ring, Matter, the hole); 6.6 % with Drone (12 ripples) and Disk (6 hot spots, Fifth) all on.
+- Test on your Mac (after this build): 1. On a Quasar track set Drone to -6 dB, Fate Drone, hold a low B flat: a deep moving moan. 2. Turn Scan up: it sweeps and turns left and right. 3. Set Disk to -6 dB: a hiss with the note inside; turn Heat up and down. 4. Hot spots 3 and Flicker rate 2 Hz: knots circling and pulsing. 5. Fifth up: the note and its fifth ring out of the hiss.
+- QS1 needs: Drone's band ratios (now 1, 1.5, 2 ... x the note), ripple rates (0.07 Hz and up) and the Moan's range (2.8 to 6.5 x); Disk's band count (8), Heat exponent, hot-spot radii (1.3 + 0.7 k inner radii) and pulse speed.
+- QS3 needs: nothing new (the ids of the contract).
+- NB needs: build requested (this push, alengine 0.75 with Quasar G1 to G3).
+- Summary: task QS2 G3: Quasar's Drone and Disk generators (alengine 0.75), quasar_check 43/43, 2.9 % CPU at defaults, 6.6 % with everything on; build requested.

@@ -3,11 +3,12 @@
 // it is: native/engine/core/dev_blackhole.h). Contract: docs/quasar-instrument.md (ids, ranges, defaults); exact numbers:
 // docs/quasar-dsp.md (lane QS1, wins over the contract's [guess] values when it exists).
 //
-// Steps (docs/lanes/qs2-next.md): G1 (this) the skeleton reading every id, voices, Tune, Fine, Glide, One-shot and Gate,
+// Steps (docs/lanes/qs2-next.md): G1 the skeleton reading every id, voices, Tune, Fine, Glide, One-shot and Gate,
 // Matter (the app's 12 wavetables, sub, noise, low pass), the Fates Collapse, Orbit, Flyby and Drone, the hole chain;
-// G2 (this) Binary (the inspiral: Spiral time and sync, Ratio, Start, Eccentric, Tilt, Harmonics, Wave), Ring (Hole spin,
+// G2 Binary (the inspiral: Spiral time and sync, Ratio, Start, Eccentric, Tilt, Harmonics, Wave), Ring (Hole spin,
 // Modes, Overtones, Strike, Length) and the Fate Merge with a click-free hand-over; G3 Drone and Disk; G4 Events, Real
-// scale, Render, the display report, Morph and State B of Quasar's own ids, presets.
+// scale, Render, the display report, Morph and State B of Quasar's own ids, presets. Done: G1, G2 (alengine 0.74); G3 (alengine 0.75): Drone (Ripples, Scan,
+// Moan, Cavities, Octave) and Disk (Inner and Outer edge, Heat, Flicker and its rate, Fifth, Hot spots, Viscosity), drone() and disk().
 //
 // How a note goes: the generators of a voice (Binary, Ring, Matter) -> the voice's Fate (its level, pitch and place over
 // time) -> the sum of the voices -> ONE hole (bh2::BlackHole, the effect's own class) whose trigger is the note: a note-on
@@ -35,7 +36,7 @@ namespace inst {
 
 namespace qs2 {
 constexpr double kPi = 3.141592653589793, kTau = 6.283185307179586;
-constexpr int kSlots = 12, kGrid = 32, kModes = 6;
+constexpr int kSlots = 12, kGrid = 32, kModes = 6, kDr = 12, kDk = 8, kSp = 6;
 
 // Berti, Cardoso and Will 2006 (fits of the Kerr quasinormal modes): F = f1 + f2 (1 - a)^f3 (the frequency times 2 pi M),
 // Q = q1 + q2 (1 - a)^q3. [check] QS1: verify the 3,3,0 / 4,4,0 / 2,1,0 / 2,2,1 rows; the 2,2,2 row is a [guess].
@@ -56,6 +57,23 @@ inline double noteBeats(const std::string& s, double def) {
 inline double syncMul(const std::string& s) { return (s == "Dotted" || s == "dotted") ? 1.5 : (s == "Triplet" || s == "triplet") ? 2.0 / 3 : 1; }
 inline bool isFree(const std::string& s) { return s.empty() || s == "Free" || s == "free"; }
 inline double clampd(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
+// a noise band's level at the centre of a band pass of width f / Q: scaled so every band sounds about as loud (white noise rms 0.577)
+inline double bandNorm(double f, double Q, double sr) { return 0.25 / (0.577 * std::sqrt(std::max(1e-9, 2 * f / Q / sr))); }
+// a lean TPT band pass (the Svf of inst_dsp.h without the low and high outputs and the flushes: the call runs under
+// flush-to-zero); tick() gives the band at 0 dB at its centre
+struct Bp {
+    double a1 = 0, a2 = 0, a3 = 0, k = 1, ic1 = 0, ic2 = 0;
+    void set(double fc, double Q, double sr) {
+        const double g = std::tan(kPi * clampd(fc, 5.0, sr * 0.49) / sr);
+        k = 1.0 / clampd(Q, 0.025, 100.0); a1 = 1.0 / (1.0 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+    }
+    void reset() { ic1 = ic2 = 0; }
+    double tick(double x) {
+        const double v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+        return v1 * k;
+    }
+};
 inline double fadeTop(double f, double sr) { return clampd((0.45 * sr - f) / (0.08 * sr), 0, 1); }   // a harmonic fades out below 0.45 sr
 }  // namespace qs2
 
@@ -83,10 +101,10 @@ public:
             {"rng", "Ring", "dB", -90, 0, -6}, {"rspin", "Hole spin", "", 0, 0.998, 0.7}, {"rmodes", "Modes", "", 1, 4, 2},
             {"rover", "Overtones", "%", 0, 100, 30}, {"rstrike", "Strike", "%", 0, 100, 60}, {"rlen", "Length", "%", 25, 400, 100},
             // ---- Drone (G3) ----
-            {"drn", "Drone", "dB", -90, 0, -90, false}, {"dripple", "Ripples", "", 1, 12, 4, false}, {"dscan", "Scan", "%", 0, 100, 30, false},
+            {"drn", "Drone", "dB", -90, 0, -90}, {"dripple", "Ripples", "", 1, 12, 4, false}, {"dscan", "Scan", "%", 0, 100, 30, false},
             {"dmoan", "Moan", "%", 0, 100, 40, false}, {"dcav", "Cavities", "%", 0, 100, 20, false}, {"doct", "Octave", "", -3, 3, 0, false},
             // ---- Disk source (G3) ----
-            {"dsk", "Disk", "dB", -90, 0, -90, false}, {"din", "Inner edge", "", 1, 6, 1, false}, {"dout", "Outer edge", "", 2, 40, 12, false},
+            {"dsk", "Disk", "dB", -90, 0, -90}, {"din", "Inner edge", "", 1, 6, 1, false}, {"dout", "Outer edge", "", 2, 40, 12, false},
             {"dheat", "Heat", "%", 0, 100, 60, false}, {"dflick", "Flicker", "%", 0, 100, 20, false}, {"dfrate", "Flicker rate", "Hz", 0.1, 30, 6, false},
             {"dfifth", "Fifth", "%", 0, 100, 0, false}, {"dspots", "Hot spots", "", 0, 6, 0, false}, {"dvisc", "Viscosity", "%", 0, 100, 50, false},
             // ---- Matter ----
@@ -165,12 +183,13 @@ protected:
         gBin_.init(10, sr_); gRng_.init(10, sr_); gMat_.init(10, sr_); gSub_.init(10, sr_); gNoi_.init(10, sr_);
         sTilt_.init(10, sr_); sHarm_.init(10, sr_); sWave_.init(10, sr_); sEcc_.init(10, sr_);
         sTune_.init(8, sr_); sCut_.init(10, sr_); sRes_.init(10, sr_); sPos_.init(10, sr_); sWarp_.init(10, sr_);
+        gDrn_.init(10, sr_); gDsk_.init(10, sr_); sScan_.init(10, sr_); sMoan_.init(10, sr_); sCav_.init(10, sr_); sHeat_.init(10, sr_); sFlick_.init(10, sr_); sFifth_.init(10, sr_); sVisc_.init(10, sr_);
         settle();
         frame_ = 0; idle_ = 0; skip_ = false; age_ = 0; lastSemi_ = -1;
     }
     void settle() override {
         targets();
-        for (dsp::Smooth* s : {&gBin_, &gRng_, &gMat_, &gSub_, &gNoi_, &sTilt_, &sHarm_, &sWave_, &sEcc_, &sTune_, &sCut_, &sRes_, &sPos_, &sWarp_}) s->snap(s->t);
+        for (dsp::Smooth* s : {&gBin_, &gRng_, &gMat_, &gSub_, &gNoi_, &sTilt_, &sHarm_, &sWave_, &sEcc_, &sTune_, &sCut_, &sRes_, &sPos_, &sWarp_, &gDrn_, &gDsk_, &sScan_, &sMoan_, &sCav_, &sHeat_, &sFlick_, &sFifth_, &sVisc_}) s->snap(s->t);
     }
     void changed(const std::string& key) override {
         targets();
@@ -218,6 +237,11 @@ protected:
         v.ringN = v.mergeN; v.ringOn = p("rng") > -89.9; v.ringStarted = false;
         // ---- Matter
         v.wph = 0; v.sph = 0; v.nz.seed(0x51A7u + 977u * (unsigned)v.born); v.f.reset();
+        // ---- Drone and Disk: their own noise; ripples and hot spots start at spread phases
+        v.nz2.seed(0xD15Cu + 7919u * (unsigned)v.born);
+        for (int k = 0; k < qs2::kDr; k++) { v.drPh[k] = qs2::kTau * std::fmod(0.618034 * (k + 1), 1.0); v.drW[k] = k < (int)std::lround(p("dripple")) ? 1 : 0; }
+        for (int k = 0; k < qs2::kSp; k++) { v.spOrb[k] = qs2::kTau * k / qs2::kSp; v.spZr[k] = 1; v.spZi[k] = 0; }
+        v.moanW = v.moanT = 0; v.cav = v.cavT = 1; v.rnd = 0; v.dkT = 0; v.scan = 0; v.flk = 0; v.drF = v.dkF = 0;
         // ---- the Fate's times (frames from the note-on)
         const double hs = horizonSec();
         v.fallN = std::max(1.0, 1.25 * hs * sr_);
@@ -280,6 +304,12 @@ private:
         // the Fate
         double tFall = 1e300, fallN = 1, holdN = 0, lingerAt = 1e300, lingerG = 1, Tf = 1, endEsc = 1e300, escG = 1, th = 0;
         double fN = 440, fStrike = 440;   // the note's frequency now (on the 8-frame grid), and when the ring was struck
+        // Drone (G3): stacked noise ripples, the scan, the moan, the cavities
+        qs2::Bp dr[qs2::kDr]; double drPh[qs2::kDr] = {0}, drA[qs2::kDr] = {0}, drW[qs2::kDr] = {0}, drNorm[qs2::kDr] = {0};
+        qs2::Bp moan; double scan = 0, moanW = 0, moanT = 0, cav = 1, cavT = 1, drF = 0; long rnd = 0; dsp::Noise nz2; long dkT = 0;
+        // Disk (G3): orbit bands, the 3:2 pair, the flicker, the hot spots
+        qs2::Bp dk[qs2::kDk], fifth[2]; double dkA[qs2::kDk] = {0}, dkNorm[qs2::kDk] = {0}, dkTb[qs2::kDk] = {0}, dkTbT[qs2::kDk] = {0}, fiNorm[2] = {0};
+        double flk = 0, flkR = 1, spOrb[qs2::kSp] = {0}, spA[qs2::kSp] = {0}, spPan[qs2::kSp] = {0}, spZr[qs2::kSp] = {0}, spZi[qs2::kSp] = {0}, spCr[qs2::kSp] = {0}, spCi[qs2::kSp] = {0}, dkF = 0;
     };
 
     static void setStr(JValue& o, const char* k, const char* s) {
@@ -324,6 +354,8 @@ private:
         gBin_.t = lv(p("bin")); gRng_.t = lv(p("rng")); gMat_.t = lv(p("mat")); gSub_.t = lv(p("msub")); gNoi_.t = lv(p("mnoise"));
         sTilt_.t = p("btilt") * qs2::kPi / 180; sHarm_.t = p("bharm") / 100; sWave_.t = p("bwave") / 100; sEcc_.t = p("becc") / 100;
         sTune_.t = p("tune") + p("fine") / 100; sCut_.t = p("mcut"); sRes_.t = p("mres") / 100; sPos_.t = p("mpos") / 100; sWarp_.t = p("mwarp") / 100;
+        gDrn_.t = lv(p("drn")); gDsk_.t = lv(p("dsk")); sScan_.t = p("dscan") / 100; sMoan_.t = p("dmoan") / 100; sCav_.t = p("dcav") / 100;
+        sHeat_.t = p("dheat") / 100; sFlick_.t = p("dflick") / 100; sFifth_.t = p("dfifth") / 100; sVisc_.t = p("dvisc") / 100;
     }
     double noteFreq(const V& v, double pm) const { return dsp::mtof(v.semi + sTune_.v) * pm; }
     void panic() { for (V& v : v_) v.on = false; makeHoleSafe(); }
@@ -357,6 +389,98 @@ private:
         }
     }
 
+    // ---- Drone (G3): the Perseus moan. Ripples noise bands stacked on the note (1, 1.5, 2, 2.5 ... x the note, Octave
+    //      moves the stack), each swelling on its own slow ripple (0.07 Hz and up); Scan sweeps the stack like the radar read
+    //      of NASA's sonification (a slow emphasis running across the bands and a turn from left to right); Moan is a
+    //      vowel-like band wandering over the stack; Cavities are hollow drops in level, as the gas has bubbles [guess, QS1]
+    void drone(V& v, bool grid, double fN, double g, double scanA, double moanA, double cavA, double& M, double& S) {
+        const double sr = sr_;
+        const int N = (int)std::lround(p("dripple"));
+        if (grid) {
+            const double fd = fN * std::exp2(std::lround(p("doct"))), sRate = 0.02 + 0.45 * scanA * scanA, dtg = 8 / sr;
+            v.scan += qs2::kTau * sRate * dtg; if (v.scan > qs2::kTau) v.scan -= qs2::kTau;
+            const long tk = ++v.rnd;   // grid ticks of this voice (every 8 frames)
+            const bool reset = (tk & 7) == 1 || v.drF != fd;
+            for (int k = 0; k < qs2::kDr; k++) {
+                v.drW[k] += ((k < N ? 1.0 : 0.0) - v.drW[k]) * 0.02;   // Ripples: a band fades in or out over about 8 ms
+                if (v.drW[k] < 1e-5 && k >= N) { v.drW[k] = 0; v.drA[k] = 0; continue; }
+                const double f = fd * (1 + 0.5 * k) * (1 + 0.003 * std::sin(1.7 * k)), Q = 18 + 3 * k;
+                if (reset) { v.dr[k].set(std::min(f, 0.45 * sr), Q, sr); v.drNorm[k] = qs2::bandNorm(f, Q, sr) * qs2::fadeTop(f, sr) / std::pow(1 + k, 0.7); }
+                v.drPh[k] += qs2::kTau * 0.07 * (1 + 0.37 * k) * dtg;
+                const double rip = 0.55 + 0.45 * std::sin(v.drPh[k]);
+                const double sw = 1 - scanA * 0.75 * (0.5 - 0.5 * std::cos(v.scan - qs2::kTau * k / std::max(1, N)));
+                v.drA[k] = v.drW[k] * rip * sw * v.drNorm[k];
+            }
+            if (reset) v.drF = fd;
+            // Moan: a band wandering between about 2.8 and 6.5 x the drone's pitch; Cavities: a dip now and then
+            if (tk % 2400 == 1) v.moanT = v.nz2.next();
+            v.moanW += (v.moanT - v.moanW) * (8 / (0.6 * sr));
+            if (tk % 1600 == 1) v.cavT = (0.5 + 0.5 * v.nz2.next()) < 0.7 * cavA ? 1 - 0.9 * cavA : 1;
+            v.cav += (v.cavT - v.cav) * (8 / (0.08 * sr));
+            const double fm = std::min(0.4 * sr, fd * std::exp2(2.2 + 1.2 * v.moanW));
+            v.moan.set(fm, 7, sr);
+        }
+        const double x = v.nz2.next();
+        double sum = 0;
+        for (int k = 0; k < qs2::kDr; k++) { if (v.drA[k] == 0 && v.drW[k] == 0) continue; sum += v.dr[k].tick(x) * v.drA[k]; }
+        const double mo = v.moan.tick(sum);
+        const double d = (sum * (1 - 0.5 * moanA) + 2.5 * moanA * mo) * v.cav * g * v.vel / std::sqrt((double)std::max(1, N)) * 1.6;
+        M += d; S += d * 0.7 * scanA * std::sin(v.scan);
+    }
+    // ---- Disk (G3): the accretion disk. Gas orbits faster inside (f ~ r^-3/2) and is hotter there (T ~ r^-3/4): one noise
+    //      band per ring from Inner edge (the note) to Outer edge, Heat making the inside louder and brighter; Flicker the
+    //      slow quasi-periodic pulsing at Flicker rate (it wanders a little); Fifth the 3:2 pair (the note and 1.5 x);
+    //      Hot spots bright knots circling: each a tone at its ring's pitch, Doppler bent, beamed loud when it comes toward
+    //      you and turning left and right; Viscosity from a smooth hiss (narrow, steady bands) to rough turbulence [guess, QS1]
+    void disk(V& v, bool grid, double fN, double g, double heat, double flick, double fifthA, double visc, double& M, double& S) {
+        const double sr = sr_;
+        const int spots = (int)std::lround(p("dspots"));
+        if (grid) {
+            const double rin = p("din"), rout = std::max(rin * 1.2, p("dout")), dtg = 8 / sr;
+            const long tk = ++v.dkT;
+            const bool reset = (tk & 7) == 1 || v.dkF != fN;
+            const double Q = 3 + 40 * (1 - visc);
+            for (int j = 0; j < qs2::kDk; j++) {
+                const double r = rin * std::pow(rout / rin, (double)j / (qs2::kDk - 1)), x = r / rin;
+                const double f = fN * std::pow(x, -1.5);
+                if (reset) { v.dk[j].set(std::max(20.0, std::min(f, 0.45 * sr)), Q, sr); v.dkNorm[j] = qs2::bandNorm(f, Q, sr) * qs2::fadeTop(f, sr); }
+                if (tk % 64 == 1) v.dkTbT[j] = v.nz2.next();   // turbulence: a new random level about 90 times a second
+                v.dkTb[j] += (v.dkTbT[j] - v.dkTb[j]) * 0.08;
+                const double hot = std::pow(x, -0.75 * (0.3 + 2.7 * heat));
+                v.dkA[j] = v.dkNorm[j] * hot * (1 + 0.9 * visc * v.dkTb[j]) / 2.2;
+            }
+            if (reset) {
+                for (int q = 0; q < 2; q++) { const double f = fN * (q ? 1.5 : 1.0); v.fifth[q].set(std::min(f, 0.45 * sr), 60, sr); v.fiNorm[q] = qs2::bandNorm(f, 60, sr) * qs2::fadeTop(f, sr) * 0.5; }
+                v.dkF = fN;
+            }
+            // Flicker: the slow pulsing, its rate wandering by about 10 %
+            if (tk % 128 == 1) v.flkR = 1 + 0.1 * v.nz2.next();
+            v.flk += qs2::kTau * p("dfrate") * v.flkR * dtg; if (v.flk > qs2::kTau) v.flk -= qs2::kTau;
+            for (int k = 0; k < spots && k < qs2::kSp; k++) {
+                const double rs = rin * (1.3 + 0.7 * k), x = rs / rin, fo = fN * std::pow(x, -1.5);
+                v.spOrb[k] += qs2::kTau * std::max(0.1, p("dfrate")) * 0.5 * std::pow(x, -1.5) * dtg; if (v.spOrb[k] > qs2::kTau) v.spOrb[k] -= qs2::kTau;
+                const double c = std::cos(v.spOrb[k]), f = std::min(0.45 * sr, fo * (1 + 0.02 * c));
+                const double b = (1 + 0.8 * c) / 1.8;
+                v.spA[k] = b * b * b * 0.35 * qs2::fadeTop(f, sr); v.spPan[k] = std::sin(v.spOrb[k]);
+                const double m = 1 / std::max(1e-9, std::sqrt(v.spZr[k] * v.spZr[k] + v.spZi[k] * v.spZi[k]));
+                v.spZr[k] *= m; v.spZi[k] *= m;
+                v.spCr[k] = std::cos(qs2::kTau * f / sr); v.spCi[k] = std::sin(qs2::kTau * f / sr);
+            }
+        }
+        const double x = v.nz2.next();
+        double sum = 0;
+        for (int j = 0; j < qs2::kDk; j++) { sum += v.dk[j].tick(x) * v.dkA[j]; }
+        const double F = 1 - flick * (0.5 + 0.5 * std::sin(v.flk));
+        double mid = sum * F, side = 0;
+        if (fifthA > 0) { double fi = 0; for (int q = 0; q < 2; q++) { fi += v.fifth[q].tick(x) * v.fiNorm[q]; } mid += fifthA * fi * (0.6 + 0.4 * F); }
+        for (int k = 0; k < spots && k < qs2::kSp; k++) {
+            const double zr = v.spZr[k] * v.spCr[k] - v.spZi[k] * v.spCi[k], zi = v.spZr[k] * v.spCi[k] + v.spZi[k] * v.spCr[k];
+            v.spZr[k] = zr; v.spZi[k] = zi;
+            mid += v.spA[k] * zi; side += v.spA[k] * zi * v.spPan[k];
+        }
+        M += mid * g * v.vel; S += side * g * v.vel;
+    }
+
     // all voices into L and R (written, not added); true when a voice sounds
     bool renderVoices(float* L, float* R, int n) {
         bool any = false;
@@ -375,6 +499,9 @@ private:
             const bool grid = ((frame_ + i) & 7) == 0;
             const double ci = std::cos(tilt), aP = (1 + ci * ci) / 2, aX = ci;   // the two polarisations seen at Tilt
             const bool matOn = gM + gS + gNz > 1e-7;
+            const double gDr = gDrn_.tick(), gDk = gDsk_.tick(), scanA = sScan_.tick(), moanA = sMoan_.tick(), cavA = sCav_.tick();
+            const double heat = sHeat_.tick(), flick = sFlick_.tick(), fifthA = sFifth_.tick(), visc = sVisc_.tick();
+            const bool drOn = gDr > 1e-7, dkOn = gDk > 1e-7;
             double oL = 0, oR = 0; bool anyNow = false;
             for (V& v : v_) {
                 if (!v.on) continue;
@@ -471,6 +598,8 @@ private:
                     v.wph += dtw; if (v.wph >= 1) v.wph -= 1;
                     v.sph += 0.5 * dtw; if (v.sph >= 1) v.sph -= 1;
                 }
+                if (drOn) drone(v, grid, fN, gDr, scanA, moanA, cavA, M, S);
+                if (dkOn) disk(v, grid, fN, gDk, heat, flick, fifthA, visc, M, S);
                 // ---- the voice's level: 2 ms in, the Fate, its own fall into the hole, linger, escape, steal ----
                 double env = std::min(1.0, (t + 1) / (0.002 * sr)) * fateG;
                 bool done = false;
@@ -481,8 +610,8 @@ private:
                 }
                 if (t >= v.lingerAt) { v.lingerG *= lingerC; env *= v.lingerG; if (v.lingerG < 1e-5) done = true; }
                 if (t >= v.endEsc) { v.escG *= std::exp(std::log(1e-5) / (std::max(0.02, 0.3 * v.Tf / sr) * sr)); env *= v.escG; if (v.escG < 1e-5) done = true; }
-                if (v.fate == Merge && v.binOn && t > v.mergeN + v.xfN && !v.nModes && !matOn) done = true;   // rung out, nothing left
-                if (!v.binOn && !v.ringOn && !matOn && v.fate == Merge) done = true;
+                if (v.fate == Merge && v.binOn && t > v.mergeN + v.xfN && !v.nModes && !matOn && !drOn && !dkOn) done = true;   // rung out, nothing left
+                if (!v.binOn && !v.ringOn && !matOn && !drOn && !dkOn && v.fate == Merge) done = true;
                 if (v.fade) { env *= (double)v.fade / v.fadeN; if (--v.fade == 0) done = true; }
                 // stereo: middle and side, then the Fate's place (a balance)
                 double l = (M + S) * env, r = (M - S) * env;
@@ -508,6 +637,7 @@ private:
     std::vector<float> zeros_;
     bh2::S sDef_;
     dsp::Smooth gBin_, gRng_, gMat_, gSub_, gNoi_, sTilt_, sHarm_, sWave_, sEcc_, sTune_, sCut_, sRes_, sPos_, sWarp_;
+    dsp::Smooth gDrn_, gDsk_, sScan_, sMoan_, sCav_, sHeat_, sFlick_, sFifth_, sVisc_;
     unsigned long long frame_ = 0; long idle_ = 0; bool skip_ = false; unsigned long age_ = 0; double lastSemi_ = -1;
 };
 
