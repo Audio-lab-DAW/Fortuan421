@@ -152,7 +152,7 @@ struct Duck : Processor {
             double xl = kL ? kL[i] : 0.0, xr = kR ? kR[i] : 0.0;
             if (filt) { xl = kf[0].tickMode(xl, km); xr = kf[1].tickMode(xr, km); }
             xl *= kg; xr *= kg;
-            const double lev = gainToDb(det.tickPeak(std::max(std::fabs(xl), std::fabs(xr))));
+            const double kpk = det.tickPeak(std::max(std::fabs(xl), std::fabs(xr))), lev = gainToDb(kpk);
             const double target = clampd((lev - th + 3.0) / 6.0, 0, 1);   // 6 dB soft knee around the threshold
             if (target >= env) { env = std::min(target, env + up); holdLeft = hdS * sr; }
             else if (holdLeft > 0) holdLeft--;
@@ -161,6 +161,8 @@ struct Duck : Processor {
             const double shaped = std::pow(env, std::exp2(cv * 1.5));
             const double g = 1.0 - depth.tick() * shaped;
             maxGr = std::max(maxGr, 1 - g);
+            if (kpk > drK) drK = kpk; if (g < drG) drG = g;   // task PW 3b: the display's window (read only, the sound is untouched)
+            if (++drC >= 512) { drC = 0; drLK = drK; drLG = drG; drK = 0; drG = 1; drSeq++; }
             double sl = L[i], sr2 = R[i];
             if (la > 0) { dl[0].push(sl); dl[1].push(sr2); sl = dl[0].at((size_t)la); sr2 = dl[1].at((size_t)la); }
             if (listen) { oL[i] = (float)xl; oR[i] = (float)xr; }
@@ -169,6 +171,10 @@ struct Duck : Processor {
         gr = maxGr;
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"duck", gr}, {"env", env}}; }
+    // task PW 3b (alengine 0.71): what the web Ducker posts for its display every 512 frames: {k: the trigger's peak (linear, after
+    // its focus filter and gain), g: the lowest gain of the window}
+    double drK = 0, drG = 1, drLK = 0, drLG = 1; int drC = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)drLK; o[1] = (float)drLG; return 2; }
     void flushTiny() override {}
 };
 

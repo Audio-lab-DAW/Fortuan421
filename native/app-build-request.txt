@@ -66,3 +66,4 @@ v0.739+: task RI round icon (round Dock picture, no Assets.car, round Windows ic
 v0.741+: task TH: the engine's shown name 421Thalamus in the View menu, the update window and the engine's output error text (desktop/main.js, desktop/native-update.js, engine_main.cpp; no protocol change)
 v0.742+: task NB build 7 (NP 21's alengine 0.69, the xsg event; app check accepts 421Thalamus); ci_local 33/33 + app 3/3
 v0.744+: task PW 3 (alengine 0.70: "dr" device display reports in the meter line, caps devGr); ci_local 34/34 + app 3/3
+v0.749+: task PW 3b (alengine 0.71: the Ducker in "dr", caps devDuck); ci_local 34/34 + app 3/3

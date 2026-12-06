@@ -52,7 +52,8 @@ def scene(path):
              au("q", QUIET, [{"type": "gate", "id": "fx_q", "p": {"thr": -40}}]),
              au("o", LOUD, [{"type": "ott", "id": "fx_o", "p": {}}]),
              au("m", LOUD, [{"type": "mband", "id": "fx_m", "p": {"t1": -40, "t2": -40, "t3": -40, "r1": 6, "r2": 6, "r3": 6}}]),
-             au("n", LOUD, [{"type": "limit", "p": {}}])]
+             au("n", LOUD, [{"type": "limit", "p": {}}]),
+             au("d", LOUD, [{"type": "duck", "id": "fx_d", "p": {"src": "l", "amt": 100, "th": -30, "at": 1, "hd": 30, "rl": 150, "fo": "all"}}])]   # task PW 3b
     sc = {"sr": SR, "quantum": 128, "bpm": 120, "master": 1, "masterFx": [], "frames": int(T * SR), "nodes": nodes,
           "inputs": {"@master": [{"from": n["id"]} for n in nodes]}}
     json.dump(sc, open(path, "w"))
@@ -60,6 +61,7 @@ def scene(path):
 E = Engine(); time.sleep(.2)
 caps = E.cmd(cmd="caps")
 check(caps.get("ok") and caps.get("devGr") is True, "'caps' answers devGr (alengine 0.70)", caps)
+check(caps.get("devDuck") is True, "'caps' answers devDuck (alengine 0.71, task PW 3b)", caps)
 sp = os.path.join(out, "live.json"); scene(sp)
 E.cmd(cmd="open", rate=SR, buffer=128); r = E.cmd(cmd="project", path=sp)
 check(r.get("ok"), "the project loads", r)
@@ -71,10 +73,10 @@ for t, m in lines:
         frames += m.get("n", 0)
         for k, v in (m.get("dr") or {}).items(): D.setdefault(k, []).append(v)
 print("ids", sorted(D), "frames", frames)
-check(set(D) == {"fx_c", "fx_l", "fx_g", "fx_q", "fx_o", "fx_m"}, "every device with an id reports, the one without an id does not", sorted(D))
+check(set(D) == {"fx_c", "fx_l", "fx_g", "fx_q", "fx_o", "fx_m", "fx_d"}, "every device with an id reports, the one without an id does not", sorted(D))
 def cnt(k): return sum(v[0] for v in D.get(k, []))
 def last(k): return D[k][-1][1:] if D.get(k) else []
-for k, w in (("fx_l", 1024), ("fx_g", 512), ("fx_q", 512), ("fx_o", 2048), ("fx_m", 2048), ("fx_c", 1024)):
+for k, w in (("fx_l", 1024), ("fx_g", 512), ("fx_q", 512), ("fx_o", 2048), ("fx_m", 2048), ("fx_c", 1024), ("fx_d", 512)):
     want = frames / w; got = cnt(k)
     check(want > 0 and abs(got - want) <= .12 * want + 2, "%s: %d windows in %.0f frames (the worklet's %d-frame reports: %.1f)" % (k, got, frames, w, want), {"got": got, "want": want})
 c = last("fx_c"); check(len(c) == 2 and c[0] < -3 and .5 < c[1] < 1.0, "comp: reduction dB below -3, input peak the tone's (~0.9)", c)
@@ -83,6 +85,7 @@ gg = last("fx_g"); check(len(gg) == 3 and gg[2] == 1 and gg[1] > .99 and gg[0] >
 q = last("fx_q"); check(len(q) == 3 and q[2] == 0 and q[1] < .1, "gate on the quiet tone: closed, gain low", q)
 o = last("fx_o"); check(len(o) == 6 and all(math.isfinite(x) for x in o) and min(o[:3]) < -1 and max(o[3:]) > .05, "ott: 3 mean gains in dB (some reduce) and 3 band peaks", o)
 mb = last("fx_m"); check(len(mb) == 6 and min(mb[:3]) < -3 and max(mb[3:]) > .05, "mband: 3 mean gains in dB (threshold -40: reduces), band peaks", mb)
+dk = last("fx_d"); check(len(dk) == 2 and dk[0] > .1 and dk[1] < .05, "duck (task PW 3b): the trigger's peak (linear) and the lowest gain (amt 100 %: near 0)", dk)
 check(max([v[0] for vs in D.values() for v in vs] or [0]) <= 16, "no entry says more than 16 windows")
 after = [m for t, m in E.ev if t > t1 + .3 and m.get("dr")]
 check(len(after) <= 2, "after stop the reports stop (windows no longer finish)", len(after))

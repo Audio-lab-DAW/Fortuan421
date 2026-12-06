@@ -119,6 +119,10 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
   hand-over (no lock, no allocation); ids from BusNode::slotIds copied at load (Eng::drIds). Live only, exports never report.
   'caps' answers "devGr":true. Page block 'task PW 3' (pwgIn: each report into the device's own port.onmessage while the web engine
   rests; pwcWhy's 'display' no longer counts these five). Check: tools/native-lab/pw_devgr_check.py (in ci_local).
+- PW 3b (6 Dec, alengine 0.71, task PW): the Ducker's display from the engine. No message changed: "dr" also carries duck
+  [k, g] per 512 frames (k the trigger's peak, linear, after its focus filter and gain; g the window's lowest gain), as the web
+  worklet posts. 'caps' answers "devDuck":true. Page block 'task PW 3b' (pwdIn; pwcWhy's 'display' no longer counts a Ducker,
+  except Focus 'spec'). Check: pw_devgr_check.py's duck case.
 - NP 21 (5 Dec, alengine 0.69): the read-outs of user devices ("xu"), script devices ("xs") and script instruments ("xsi") reach
   the page. No message changed; one NEW event (added to the shell's EVENTS): {"ev":"xsg","d":"<sid>","gr","nan","trips","muted",
   "held","off","cpu","voices"[,"sr","w":[512 frames, mid]]}, at most 10 a second when something is to say (a script always: its

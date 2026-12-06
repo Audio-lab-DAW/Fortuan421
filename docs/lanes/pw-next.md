@@ -31,10 +31,10 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
 - PW 3 v0.744 (alengine 0.70): meter line "dr" {fxid:[n,v..]} for comp/limit/gate/ott/mband (Processor::drRead), page pwgIn feeds each
   device's port.onmessage n times while PWZ.on; pwgFed(f) lifts pwcWhy's 'display' for them when caps devGr (state PWG). taskPW_3 14/14,
   native pw_devgr_check 18/18. Shown displays: live processors 10 -> 0. Needs the native build (requested).
+- PW 3b v0.749 (alengine 0.71): Duck::drRead {k,g}/512 frames in "dr", caps devDuck; page pwdIn (state PWD), pwgFed wrapped
+  (duck fed unless fo 'spec'). taskPW_3b 11/11, pw_devgr_check 21/21. Live 7 -> 0 with a Ducker shown. Needs native build (requested).
 ## Next
-- PW 2b: worklets not even BUILT for resting tracks (syncGraph is lane K's: hook PW_HOOKS.graph, not a rewrite); rebuild on
-  421Brain off or when selected. Lower value now that they sleep; do after 2c.
-- PW 3b (next): Ducker (dev_nb.h Duck: key level + gain ring, page H.k/H.g) and the EQ's spectrum (needs per-track samples:
-  'ts' is 256 frames only) via drRead / a tapped block; then pwcWhy's 'display' and PW 1's selected-path exception go.
+- PW 2b: worklets not BUILT for resting tracks (hook PW_HOOKS.graph in lane K's syncGraph); rebuild on off/select. Low value.
+- PW 3c (next): the EQ's spectrum (needs per-track samples: 'ts' is 256 frames only) via a tapped block; then pwcWhy's
+  'display' and PW 1's selected-path exception go. Ducker 'spec' focus (32 bands, X.mxSB) still web.
   Later: a click in 421Thalamus. Native edits: tools/perf/pw/pw3_native.py pattern (anchors, re-runnable).
-- Engine shown as 421Thalamus (5 Dec 21:44); code names stay.

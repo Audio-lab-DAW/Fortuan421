@@ -12404,3 +12404,11 @@ Summary: task AS: shown name is now Proxima Centauri.
 - The user, 00:58 Brussels: an extra lane with Sonnet, paid from his API credit instead of the weekly usage. .github/workflows/api-lane.yml runs Claude Code on GitHub's runner at 03:40 and 15:40 Brussels with a cap of $4 per run (variable API_LANE_BUDGET; pause with API_LANE_PAUSED=true).
 - What it does: docs/lanes/api-lane-prompt.md. Its to-do list: docs/lanes/api-queue.md (the scheduling chat or the user adds lines); when empty it looks at docs/lanes/qa-queue.md. Needs the secret ANTHROPIC_API_KEY, which the user adds himself.
 - Summary line: task API: Sonnet lane on the API credit, twice a day, $4 cap per run; waits for the ANTHROPIC_API_KEY secret.
+
+## 6 December 2026: task PW 3b (v0.749, alengine 0.71): the Ducker's display reads 421Thalamus
+- Native: Duck::drRead (core/dev_nb.h) gives what the web Ducker posts for its display every 512 frames {k trigger peak, g lowest gain}, read only (sound untouched: ci_local's deterministic export checks pass); "dr" carries it, 'caps' says devDuck. tools/perf/pw/pw3b_native.py.
+- Page: block 'task PW 3b' (tools/perf/pw/pw3b.py): pwdIn feeds the Ducker's own handler while the web engine rests; pwgFed counts a Ducker as fed with devDuck (Focus 'spec' still keeps the web engine awake). PW_HOOKS.duck. UI.pwGr=false: as before.
+- Numbers (headless, stand-in engine, Fractals, a Ducker shown on the selected track): web context running -> suspended, live worklet processors 7 -> 0 (before: the shown Ducker kept the selected path awake). Needs the native build (requested).
+- Checks: pw_devgr_check 21/21, taskPW_3b 11/11, taskPW_3 14/14, ci_local 34/34 + app 3/3, lint clean, smoke none clean.
+- Test on your Mac (after the native build with alengine 0.71): 421Thalamus on, play Fractals, select a track with a Ducker and open its device: the trigger and ducking lines move; the performance report shows web engine load near 0 while it plays; switch 421Thalamus off: the Ducker draws as before.
+- Summary line: task PW 3b v0.749: the Ducker's display reads 421Thalamus (alengine 0.71), so a shown Ducker no longer keeps the web engine awake: live worklet processors 7 -> 0.
