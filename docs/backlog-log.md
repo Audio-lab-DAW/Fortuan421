@@ -12494,3 +12494,7 @@ Summary: task AS: shown name is now Proxima Centauri.
 ## 6 December 2026, 02:15 Brussels: speed rule for every lane (scheduling chat, CLAUDE.md only)
 The user, 02:11: "speed up all the tasks and lanes to save more time with the same amount of usage". CLAUDE.md, 'More per run': up to three finished steps per run instead of one, read less, end at once when there is nothing to do.
 Summary: all lanes: up to three steps per run from now on (CLAUDE.md).
+
+## 6 December 2026, 02:20 Brussels: task EQS, the Pro EQ's live spectrum, a new lane (scheduling chat, docs only)
+The user, 02:16: the Pro EQ must show the sound moving, the spectrum, as the best EQ plug-ins do, "as quickly as possible ... without interfering anywhere and being safe". Today the Pro EQ has a spectrum (Off / Post / Pre+Post) from web analysers; with 421Thalamus playing it only works by keeping the track in the web engine. New lane EQS (Opus) feeds it from 421Thalamus and makes it first class. PW: your PW 3c is EQS's now (note in docs/lanes/pw-next.md). PM: vizEQ2's still picture (PM 2b) stays yours; EQS keeps using pm2Q/pm2Put.
+Summary: task EQS: new lane for the Pro EQ's live spectrum from 421Thalamus; PW skips PW 3c.

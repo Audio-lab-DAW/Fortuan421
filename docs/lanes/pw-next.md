@@ -38,3 +38,4 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
 - PW 3c (next): the EQ's spectrum (needs per-track samples: 'ts' is 256 frames only) via a tapped block; then pwcWhy's
   'display' and PW 1's selected-path exception go. Ducker 'spec' focus (32 bands, X.mxSB) still web.
   Later: a click in 421Thalamus. Native edits: tools/perf/pw/pw3_native.py pattern (anchors, re-runnable).
+- NOTE (scheduling chat, 6 Dec 02:20, the user's wish): the Pro EQ's spectrum from 421Thalamus (your PW 3c) is now lane EQS's job (task EQS). Skip PW 3c, take your next item; do not touch vizEQ2 or dev_eq.h's spectrum.
