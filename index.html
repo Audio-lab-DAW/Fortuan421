@@ -55333,6 +55333,33 @@ setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof 
  'box-shadow:0 3px 7px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.34),inset 0 2px 2px rgba(255,255,255,.45),inset 0 -2px 3px rgba(150,200,255,.22)!important;'+
  'transform:perspective(70px) rotateX(calc((var(--lfg,.5) - .5) * -26deg))!important;transition:transform .12s linear}';
  document.head.appendChild(st)}
+/* live fix (6 Dec, the user): the LED ladder design (3) in 3D. Every LED sits in a small recessed cell: unlit cells are dark holes with
+   a lit lower lip, lit cells get bright walls round a hot core, and the ladder glows in the colour of its top LED. The fader cap is a
+   bevelled 3D block that is lit by the LEDs beside it (colour and strength follow the level against the cap's height). A light 66 ms
+   timer, only while the mixer is open in this design, reads the meters' own clip values and sets --lflc, --lftc and --lfli per strip. */
+{const st=document.createElement('style');const F='html body .fd3.fd3 .mxf';
+ const on=4,gp=1.5,P=on+gp,m=`repeating-linear-gradient(to top,#000 0 ${on}px,transparent ${on}px ${P}px)`;
+ st.textContent=`${F} .fm u{-webkit-mask-image:${m}!important;mask-image:${m}!important;filter:brightness(1.08) saturate(1.25)}`+
+ `${F} .fm u::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,.2),rgba(255,255,255,0) 30%,rgba(0,0,0,.06) 50%,rgba(255,255,255,0) 70%,rgba(255,255,255,.2)),`+
+ `repeating-linear-gradient(to top,rgba(255,255,255,.24) 0 .75px,rgba(255,255,255,0) 1.4px ${on-1.2}px,rgba(0,0,0,.22) ${on-.6}px ${on}px,transparent ${on}px ${P}px)}`+
+ `${F} .fm u{position:relative}`+
+ `${F} .fm{filter:drop-shadow(0 0 1.5px color-mix(in srgb,var(--lflc,transparent) 45%,transparent));`+
+ `background:repeating-linear-gradient(to top,rgba(255,255,255,.12) 0 .6px,rgba(0,0,0,.75) .6px ${on-.6}px,rgba(0,0,0,.95) ${on-.6}px ${on}px,rgba(255,255,255,.06) ${on}px ${P}px) left/6px 100% no-repeat,`+
+ `repeating-linear-gradient(to top,rgba(255,255,255,.12) 0 .6px,rgba(0,0,0,.75) .6px ${on-.6}px,rgba(0,0,0,.95) ${on-.6}px ${on}px,rgba(255,255,255,.06) ${on}px ${P}px) right/6px 100% no-repeat!important}`+
+ `${F} .fv i::after{background:linear-gradient(90deg,transparent 18%,color-mix(in srgb,#ff4d4d 85%,#fff) 18% 82%,transparent 82%) 0 50%/100% 1px no-repeat,`+
+ `radial-gradient(ellipse 90% 120% at 50% 0%,color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 38%),transparent),transparent 70%),`+
+ `linear-gradient(#4a4d57,#2a2c33 22%,#1a1b20 60%,#0b0c0f)!important;border-radius:3px!important;`+
+ `box-shadow:0 4px 6px rgba(0,0,0,.6),0 1px 1px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 2px rgba(0,0,0,.6),`+
+ `inset 4px 0 5px -3px color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 85%),transparent),inset -4px 0 5px -3px color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 85%),transparent),`+
+ `0 0 6px color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 30%),transparent)!important}`;
+ document.head.appendChild(st);
+ const col=n=>{const L=lvStops();for(let i=L.length-1;i>=0;i--)if(n>=dbN(L[i][0])-1e-4)return L[i][1];return L[0][1]};
+ const lv=u=>{const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0};
+ setInterval(()=>{try{const w=document.getElementById('mixWin');if(!w||!w.classList.contains('fd3')||document.hidden||!w.getClientRects().length)return;
+  for(const f of w.querySelectorAll('.mxf')){const us=f.querySelectorAll('.fm u'),i=f.querySelector('.fv i');if(!us.length||!i)continue;
+   const l=Math.max(lv(us[0]),us[1]?lv(us[1]):0),t=(parseFloat(i.style.height)||0)/100,k=l>=t?1:Math.max(0,1-(t-l)*6),
+   a=l>.002?col(l):'transparent',b=col(Math.min(t,l)),ki=(l>.002?k:0).toFixed(2);
+   if(f._lfa!==a){f._lfa=a;f.style.setProperty('--lflc',a)}if(f._lfb!==b){f._lfb=b;f.style.setProperty('--lftc',b)}if(f._lfk!==ki){f._lfk=ki;f.style.setProperty('--lfli',ki)}}}catch(e){}},66)}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
