@@ -55245,6 +55245,12 @@ setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e
  '@media (prefers-reduced-motion:reduce){.hb.pan .pbm{transition:none!important}}';document.head.appendChild(st)})();
 /* live fix (6 Dec): the Pro EQ's analyser stays empty in an app whose 421Thalamus is older than alengine 0.80 (no 'eqSpec' in caps): the
    tracks play in the engine and the web analysers hear nothing. The graph then says so while the song plays, instead of staying blank. */
+/* live fix (6 Dec, the user): Pro EQ's analyser is on (Post) unless the user pressed Off. A press marks p.anU (1 = Off pressed); an Off
+   without the mark (saved before this) is shown and played as Post. LF_HOOKS.eqAnOn */
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('.dev [data-eqa]');if(!b)return;const D=b.closest('.dev');
+  setTimeout(()=>{try{const f=dvOwnOf(D);if(f&&f.p)f.p.anU=f.p.an==='off'?1:0}catch(er){}},0)},true);
+{const _v=vizEQ2;vizEQ2=function(g,w,h,f){try{if(f&&f.p&&f.p.an==='off'&&!f.p.anU){f.p.an='post';if(!vizEQ2._lfR){vizEQ2._lfR=1;setTimeout(()=>{vizEQ2._lfR=0;try{renderFx()}catch(e){}},0)}}}catch(e){}return _v.apply(this,arguments)}}
+try{(window.LF_HOOKS=window.LF_HOOKS||{}).eqAnOn=true}catch(e){}
 {const _v=vizEQ2;vizEQ2=function(g,w,h,f){const r=_v.apply(this,arguments);try{if(f&&f.p&&f.p.an!=='off'&&typeof NBE==='object'&&NBE.on&&EQSN.caps===false&&(play.on||(LIVE&&LIVE.size))){
   g.save();g.font='600 10px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';const t1='Spectrum needs the newer app',t2='this 421Thalamus is too old for the live analyser (install the latest build)';
   g.fillStyle='rgba(8,9,12,.72)';const tw=Math.max(g.measureText(t1).width,(g.font='9px Inter,system-ui,sans-serif',g.measureText(t2).width))+16;rr(g,w/2-tw/2,h-46,tw,32,6);g.fill();
