@@ -81,6 +81,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_TASK: ${{ inputs.task }}
           MODEL: ${{ vars.GEM_LANE_MODEL }}
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
         run: |
           set +e
           date +%s > "$RUNNER_TEMP/gem-start"; export API_LANE_START_FILE="$RUNNER_TEMP/gem-start"
