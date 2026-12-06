@@ -13605,3 +13605,7 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 ## 6 December 2026: task API run (UP round 3 area 6, Settings tabs)
 - All 13 Settings tabs checked in dark and Light for low contrast and cut-off text: nothing real (only disabled states). No app change, no release.
 - Summary line: Settings tabs are clean; next polish area is 7 (About, start screen, dialogs, menus).
+
+## 6 December 2026, 16:10: task AGC: a lane with Claude Opus 5.5 inside Antigravity (scheduling chat)
+- The user (16:03): the Google AI Pro plan also has a separate, unused 'Claude and GPT models' quota in Antigravity ("can we use those as well?"). New workflow .github/workflows/agc-lane.yml: the same as the Gemini lane (Mac mini runner, sandbox, docs and tools only) with claude-opus-5-5-high, at 09:40, 17:40 and 01:40, two tasks a run, its own list docs/lanes/agc-queue.md (engine reviews of the three new devices, missing engine checks, the speed work left for later).
+- Summary line: a third extra lane on the plan's Claude quota; first run started by hand to measure its cost.

@@ -1,0 +1,10 @@
+# Task AGC: to-do list of the Antigravity Claude lane (Claude Opus 5.5 in agy on the user's Mac mini, Google AI Pro plan)
+
+Runs at 09:40, 17:40 and 01:40 Brussels, two tasks a run, by itself. Sandbox: docs/ and tools/ only (no app files). Add a task as one line: `- [ ] what to do`. When the list has no open line it works on docs/lanes/qa-queue.md.
+The lane takes the deeper jobs that need careful reading; the Gemini lane and the API lane take the rest.
+
+- [ ] Engine review of Black Hole (native/engine/core/dev_blackhole*.h) against docs/black-hole-dsp.md: real bugs only (audio-thread allocation or locks, missing smoothing, NaN or denormal risks, wrong buffer sizes, latency not reported, clicks at switches). Findings as 'BH2 needs' lines in one log entry; change no code.
+- [ ] The same review for Quasar (native/instruments/quasar*.h against docs/quasar-dsp.md): 'QS2 needs' lines.
+- [ ] The same review for Proxima Centauri (acen*.h against docs/alpha-centauri-dsp.md): 'AS3 needs' lines.
+- [ ] Engine checks: for each of the three, compare the engine's numbers with the lab's reference file (tools/bh-lab/reference.json, tools/qs-lab/reference.json, tools/as-lab/reference.json) where a check is missing, write the missing check in tools/native-lab/ (a script only) and note it for NB.
+- [ ] docs/perf/later.md: from docs/perf/plan.md and the speed lanes' cheat sheets, the plain list of speed work left for later (what, how much it would save, which lane), so it can be picked up next week.
