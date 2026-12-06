@@ -240,6 +240,24 @@ struct BlackHole : Processor {
     double gcA[BhDeep::kMaxG], gcR[BhDeep::kMaxG], gcC[BhDeep::kMaxG]; long long gsince[BhDeep::kMaxG]; bool gext[BhDeep::kMaxG]; int gBand[BhDeep::kMaxG];
     double hUp = 0, hDown = 0, hOpen = 1;
     Sw swNew; bool swPending = false; double plR = 1;   // plR: Space fades in at its new Place over 10 ms
+    // ---- task BH2 (QS2 T6): the identity path. Mass 0, Space off and quiet, no Photon ring, Hawking, Orbit, Freeze, White or
+    // Deep, no dip: the output is the input times Level, bit for bit (measured). Once that has held for 0.1 s of sound, a block
+    // runs only the detector ladder (so onsets, the display and a later fall stay right) and skips both passes, the heads, the
+    // extras and Space. Any message (or a tempo change) leaves it at once; leaving clears the newest 150 ms of the lines. A switch
+    // to White within the line's length after leaving stays silent until its look-ahead holds fresh sound (as on a fresh start) ----
+    bool idOn = false; long idN = 0; long long idLeftAt = -(1LL << 40);
+    bool idCalm() const {
+        return s.mass == 0 && kMs == 0 && !sMs.moving() && sHor.v >= 1e29 && s.sp == 0 && sSp.v == 0 && !spRun && !exAct && exQuiet == 0
+            && oLive <= 1e-9 && !fzOn && nGhost == 0 && laCur == 0 && !whiteCur && !deepCur && !s.deep && !s.white && fadeLeft <= 0
+            && !rebuildPending && !modePending && !swPending && dipHold == 0 && plR >= 1 && s.listen != 2
+            && !sKept.moving() && !sSwal.moving() && !sAll.moving() && !sMix.moving() && !sLevel.moving();
+    }
+    void idLeave() {
+        idOn = false; idN = 0; lastCtl = now; gridIdx = NAN; idLeftAt = now;
+        const long w = std::min<long>(lnMask + 1, (long)(0.150 * sr));
+        for (int k = 0; k < K; k++) for (int l = 0; l < 2; l++) { float* v = ln[k][l].data(); for (long j = 0; j < w; j++) v[(lnW - j) & lnMask] = 0.f; }
+        for (int i = 0; i < kMaxK - 1; i++) { p1[i].reset(); p2[i].reset(); }
+    }
     static constexpr int kDrN = 56;
     float drV[kDrN] = {}; uint32_t drSeq = 0; long drC = 0, drWin = 1000; double flash = 0, flashPk = 0, cFlash = 0; long drTrig = 0; long long drLastTrig = -(1LL << 40), drGap = 1920;
 
@@ -984,6 +1002,7 @@ struct BlackHole : Processor {
     void process(const float* IL, const float* IR, float* oL, float* oR, int n) override {
         NodeFloatState fz;   // flush-to-zero and denormals-are-zero for this call (restored on return): no denormal stalls
         const bool first = lastPv < 0;
+        const bool msgMoved = pv != lastPv;
         if (pv != lastPv) {
             const Sw cur = swOf(s);   // s always holds the switches that play
             const double inspOld = s.insp;
@@ -1001,7 +1020,9 @@ struct BlackHole : Processor {
                 if (deepCur && s.grain != gCur) rebuildPending = true;
                 if ((rebuildPending || modePending || swPending) && fadeLeft <= 0) fadeLeft = 2 * fadeLen;
             }
-        } else if ((!s.hfree || !s.hdfree || !s.ofree || !s.pdfree) && bpm() != lastBpm) targets(false);   // AGC 2: synced times follow a tempo change, once
+        } else if ((!s.hfree || !s.hdfree || !s.ofree || !s.pdfree) && bpm() != lastBpm) { targets(false); if (idOn) idLeave(); }   // AGC 2: synced times follow a tempo change, once
+        if (idOn && (msgMoved || !idCalm())) idLeave();   // QS2 T6: any message leaves the identity path
+        const bool idCand = !idOn && !first && idCalm();   // this block may count toward it
         const double senseF = dbToGain(s.sense), linkF = dbToGain(s.sense / 4);
         const bool onsets = s.trig == 0 || s.trig == 3 || (s.trig == 2 && !keyL);   // Sidechain with no key connected: own onsets
         const bool grid = s.trig == 1 || s.trig == 3;
@@ -1014,11 +1035,13 @@ struct BlackHole : Processor {
             double xl0 = IL[i], xr0 = IR[i];
             if (!std::isfinite(xl0) || !std::isfinite(xr0)) { xl0 = std::isfinite(xl0) ? xl0 : 0.0; xr0 = std::isfinite(xr0) ? xr0 : 0.0; }   // AGC 9
             // ---- E4: Space runs while it is up or its tail still sounds (half a second of silence ends it) ----
-            if (plR < 1) plR = std::min(1.0, plR + iMs10);
-            const double spA = sSp.tick() * plR;
-            spRun = sSp.target > 0 || spA > 0 || (spRun && spc.quiet < (long)(0.5 * sr));
-            double xb[2] = {xl0, xr0};
-            if (s.place == 0) spaceMix(xb, spA);   // Before: the whole device works on the mix (the detector hears the space too)
+            double spA = 0, xb[2] = {xl0, xr0};
+            if (!idOn) {
+                if (plR < 1) plR = std::min(1.0, plR + iMs10);
+                spA = sSp.tick() * plR;
+                spRun = sSp.target > 0 || spA > 0 || (spRun && spc.quiet < (long)(0.5 * sr));
+                if (s.place == 0) spaceMix(xb, spA);
+            }   // Before: the whole device works on the mix (the detector hears the space too)
             const double xl = xb[0], xr = xb[1];
             // ---- Grain changed: the bank is rebuilt at the bottom of a 5 ms dip ----
             double dip = 1;
@@ -1027,7 +1050,8 @@ struct BlackHole : Processor {
                 if (swPending && fadeLeft == fadeLen) { if (swNew.place != s.place) plR = 0; swTo(s, swNew); swPending = false; epoch++; targets(false); }
                 if (rebuildPending && fadeLeft == fadeLen) { build(Kwant); resetBands(); rebuildPending = false; if (deepCur) deepGroups(); }
                 if (modePending && fadeLeft == fadeLen) { whiteCur = s.white; laCur = laWant; resetBands(); modePending = false;
-                    const bool dw = s.deep && !s.white; if (dw != deepCur || dw) { if (dw) { dp.clearOut(); dipHold = dp.latency(); deepGroups(); } deepCur = dw; } }
+                    const bool dw = s.deep && !s.white; if (dw != deepCur || dw) { if (dw) { dp.clearOut(); dipHold = dp.latency(); deepGroups(); } deepCur = dw; }
+                    if (whiteCur && laCur > 0 && now - idLeftAt < lnMask) dipHold = std::max(dipHold, laCur + (long)(0.06 * sr)); }
                 const double lin = fadeLeft > fadeLen ? (double)(fadeLeft - fadeLen) / fadeLen : 1 - (double)fadeLeft / fadeLen;
                 dip = lin * lin * (3 - 2 * lin);   // E5: an S curve, no corner at the ends
                 if (dipHold > 0) { dipHold--; dip = 0; fadeLeft++; }   // E5b: into Deep, silent while the overlap-add fills
@@ -1072,6 +1096,17 @@ struct BlackHole : Processor {
                     if (detAge(b) < lockN || e[b] <= thr) continue;
                     if ((b >= kmin - reach && b <= kmax + reach) || e[b] > sl[b] * linkF) { trigger(b, false); tTrig[b] = now; }
                 }
+            }
+            if (idOn) {   // QS2 T6: the identity path (the input times Level, as the full path gives it here)
+                dlyW++; dlyL[dlyW & dlyMask] = (float)xl0; dlyR[dlyW & dlyMask] = (float)xr0;
+                const double lev = sLevel.tick() * dip;
+                double o0 = xl0 * lev, o1 = xr0 * lev;
+                if (!std::isfinite(o0)) o0 = 0; if (!std::isfinite(o1)) o1 = 0;
+                oL[i] = (float)o0; oR[i] = (float)o1;
+                if (anyTrig) { flash = 1; if (now - drLastTrig > drGap) drTrig++; drLastTrig = now; } else flash *= cFlash;
+                if (flash > flashPk) flashPk = flash;
+                if (s.dshow && ++drC >= drWin) { drC = 0; report(); }
+                continue;
             }
             // steps 3 to 5: follower and peak every sample; radius and target gain every kCtl samples (and at once on any
             // trigger, so attacks stay exact); the smoothed values move every sample
@@ -1183,6 +1218,10 @@ struct BlackHole : Processor {
             const double kept = sKept.tick(), swal = sSwal.tick(), all = sAll.tick(), mix = sMix.tick(), lev = sLevel.tick();
             double mn[2] = {kept * y[0] + all * ex[0] + swal * swv[0], kept * y[1] + all * ex[1] + swal * swv[1]};
             if (s.place == 1) spaceMix(mn, spA);
+            if (idCand) {   // QS2 T6: count samples of sound where the full path gave exactly the input
+                const double dv = std::max(std::fabs(mn[0] + all * hk2[0] - dr[0]), std::fabs(mn[1] + all * hk2[1] - dr[1])) + std::fabs(hk2[0]) + std::fabs(hk2[1]);
+                if (dv > 1e-12 || fadeLeft > 0) idN = 0; else if (std::fabs(dr[0]) + std::fabs(dr[1]) > 1e-6) idN++;
+            }
             for (int ch = 0; ch < 2; ch++) {
                 const double wet = mn[ch] + all * (s.hout ? 0.0 : hk2[ch]);
                 double o = (dr[ch] + (wet - dr[ch]) * mix) * lev * dip;
@@ -1194,6 +1233,8 @@ struct BlackHole : Processor {
             if (flash > flashPk) flashPk = flash;
             if (s.dshow && ++drC >= drWin) { drC = 0; report(); }
         }
+        if (idCand && idN >= (long)(0.1 * sr) && idCalm()) idOn = true;
+        else if (!idCand) idN = 0;
     }
     // contract 4 and docs/black-hole-display.md: 0..23 band levels in dB (what the band lets through, lows first), 24..47 the
     // radii r' (1 = in orbit), 48 attack flash, 49 spin phase, 50 orbit phase, 51 orbit level dB, 52 Hawking level dB, 53 freeze

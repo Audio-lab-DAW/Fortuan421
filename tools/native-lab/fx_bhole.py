@@ -513,3 +513,10 @@ def bh_render_q(nodes, frames, quantum):
 gq = [bh_render_q([track("a", "bh_pad.wav", BH(trig="Grid", gnote="1/16", gsync="Note", hor=40, turb=0))], SR, qn) for qn in (128, 1024)]
 check("bhole_grid_same_at_quantum_128_and_1024_guard (max difference; albus already cuts calls at 128, the live case needs a device buffer over 128)", gq[0] and len(gq[0]) == len(gq[1]) and max(abs(a - b) for a, b in zip(gq[0], gq[1])) < 1e-6,
       max(abs(a - b) for a, b in zip(gq[0], gq[1])) if gq[0] and gq[1] else -1)
+# ---- task BH2 (QS2 T6): the identity path. Mass 0 with Space off gives the input bit for bit and costs much less ----
+Lp0, Rp0, _ = render([track("a", "bh_pad.wav", BH(mass=0, spin=60, heat=50, turb=80))], 2 * SR)
+pdw = wav_read(os.path.join(OUT, "bh_pad.wav"))[0]
+check("bhole_identity_path_pad_is_the_input (max error, Mass 0 with Spin, Heat, Turbulence)", max(abs(a - b) for a, b in zip(Lp0, pdw[:len(Lp0)])) < 1e-7, max(abs(a - b) for a, b in zip(Lp0, pdw[:len(Lp0)])))
+info0 = max((render([track("a", "bh_snare3.wav", BH(mass=0))], 9 * SR)[2] for _ in range(3)), key=lambda q: q["timesRealTime"])
+check("bhole_identity_path_cheaper (times real time at Mass 0 against the defaults, at least 1.4 x)", info0["timesRealTime"] > 1.4 * info["timesRealTime"], [round(info0["timesRealTime"]), round(info["timesRealTime"])])
+print("bhole: Mass 0 (identity path) at 48 kHz: %.2f %% of one core" % (100.0 / max(1e-9, info0["timesRealTime"])), file=__import__("sys").stderr)
