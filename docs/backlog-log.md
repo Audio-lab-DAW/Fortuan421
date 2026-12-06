@@ -13884,3 +13884,6 @@ Summary line: UP round 4 Pro EQ menus and Settings Audio clean; next areas 1 to 
 ## 6 Dec: task API run (QA line IC4\/IC6 noted)
 Checked the QA list: only the favicon line had no API note; it needs lane IC/RI to decide (round favicons or change the test). Standing UP/test lines need a long machine run, nothing new taken.
 Summary line: QA favicon line noted for lane IC/RI, no app change.
+
+## v0.814 live fix (6 December 2026)
+- Track controls (#hczEd): full natural height, moved up to fit instead of shrunk (lfHczFit on open, after a title drag, on resize; lfPtFollow no longer stops at the devices panel); z 9790 over devices, transport and Map, 8990 while Settings is open.

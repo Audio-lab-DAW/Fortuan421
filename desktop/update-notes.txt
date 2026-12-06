@@ -1,3 +1,4 @@
+v0.814 live fix: the Track controls window opens at full size over the devices, the transport bar and the Map (never squeezed into a scrolling box); Settings stays on top of it.
 v0.813 live fix: sound made while the song is stopped (a device, keys, MIDI) switches the Map wave to a live view; a click in the arrangement or Play brings back the song's wave with its history.
 v0.812 live fix: the Map wave scrolls smoothly; the playhead on it sits near the right by default, with a drop-down for End, Middle, Beginning or Off; menus show the picked item with a check mark and a lit row, and are only as wide as they need.
 v0.810 live fix: the song overview shows faint waveforms and MIDI notes inside the clips and the automation as clear hairlines.
