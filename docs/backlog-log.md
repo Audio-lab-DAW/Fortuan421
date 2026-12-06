@@ -13128,3 +13128,8 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 ## 6 December 2026: task BH3 complete
 - Runs 1 to 3 done, nothing asked of BH3 in BH4's log; the scheduled task is switched off. The user can still pick look B or C (docs/black-hole/README.md); a change then needs a new run.
 - Summary line: task BH3 complete: Black Hole display designed, measured and handed to BH4 (docs/black-hole-display.md, tools/bh-lab/bh-display.js).
+
+## 6 December 2026, 09:00 UTC: task NB build 12
+- native-app-99 is out (build 11: numpy fix, Black Hole E3a/E3b, Quasar G4/T1, EQS S1, second output). No other open 'NB needs' (BH2's noteTrigger is BH2's own; bhole key and instdr done).
+- ci_local: PASS 41/41 checks + the packaged app 3/3 runs on 2 cores (main at v0.778, alengine 0.87). Build requested (build 12) for QS2 T2.
+- Summary line: task NB build 12: native-app-99 out; build requested for Quasar T2 (alengine 0.87); ci_local 41/41 + app 3/3.
