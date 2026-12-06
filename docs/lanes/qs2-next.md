@@ -26,10 +26,10 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
 - T4 (6 Dec, alengine 0.94): Real scale of dsp 11 (diskR_, fifR_, evapR_, v.fDk/fFi0/fFi1/fDr/fEv per voice). quasar_check 92.
 - T5 (6 Dec, alengine 0.99): dsp 15 (note = attack: trigger(b, false); 2 ms fade only on Matter/Drone/Disk) and 16 (saw gain 1.0);
   16 presets checked (tests/presets_qs.h from make_presets_qs.py; the engine carries no presets, QS3 loads them). quasar_check 97.
-
-- T6: dsp 14 forms measured: no gain (the hole is 70 % of CPU, BH2 needs logged); not built.
-- T7 (6 Dec, alengine 1.04): report [14] = real spiral seconds (QS3 asked; 15 numbers); dsp 18.5 done as
+- T6: dsp 14 forms measured, no gain (BH2 needs logged). T7 (6 Dec, alengine 1.04): report [14] = real spiral seconds (QS3 asked; 15 numbers); dsp 18.5 done as
   tests/quasar_ref.py (QS1's run4_measure on the current engine vs reference.json: 36/36; needs pip numba; not in ci_local).
+
+- T8 (6 Dec, alengine 1.13): BH2 T6's note: holeJ_ gets dshow false (setOff) in setJson and prepare; sound unchanged.
 
 ## Next
 - Nothing: 'task QS2 complete' logged at T7. Later runs end at once unless the log holds new 'QS2 needs' or user notes.

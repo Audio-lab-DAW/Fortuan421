@@ -198,6 +198,7 @@ public:
         holeJ_ = o; holeJ_.t = JValue::Object;
         for (const ParamInfo& pi : params()) if (!holeJ_.get(pi.key)) { JValue x; x.t = JValue::Number; x.n = pi.def; holeJ_.o.push_back({pi.key, x}); }
         setStr(holeJ_, "trig", "Sidechain");
+        setOff(holeJ_, "dshow");   // QS2 T8 (BH2 T6's note): Quasar never reads the hole's display report, so the hole skips it
         // G4 State B (the "b" object, the effect's form): Quasar's own numbers and switches; the hole reads its own ids from "b" itself
         const std::vector<ParamInfo>& P = params();
         for (size_t i = 0; i < P.size(); i++) bv_[i] = NAN;
@@ -246,6 +247,7 @@ protected:
         if (holeJ_.o.empty()) {   // no project yet: the contract's defaults
             for (const ParamInfo& pi : params()) { JValue x; x.t = JValue::Number; x.n = pi.def; holeJ_.o.push_back({pi.key, x}); }
             setStr(holeJ_, "trig", "Sidechain");
+            setOff(holeJ_, "dshow");
         }
         makeHole();
     }
@@ -458,6 +460,10 @@ private:
     static void setStr(JValue& o, const char* k, const char* s) {
         for (auto& kv : o.o) if (kv.first == k) { kv.second.t = JValue::String; kv.second.s = s; return; }
         JValue x; x.t = JValue::String; x.s = s; o.o.push_back({k, x});
+    }
+    static void setOff(JValue& o, const char* k) {
+        for (auto& kv : o.o) if (kv.first == k) { kv.second = JValue(); kv.second.t = JValue::Bool; return; }
+        JValue x; x.t = JValue::Bool; o.o.push_back({k, x});
     }
     static int fateOf(const std::string& s) {
         return (s == "Collapse" || s == "collapse") ? Collapse : (s == "Orbit" || s == "orbit") ? Orbit : (s == "Flyby" || s == "flyby") ? Flyby

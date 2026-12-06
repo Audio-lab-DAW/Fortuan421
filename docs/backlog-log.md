@@ -14089,3 +14089,11 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 ## 6 December 2026: task UP round 5 area 6 (API)
 - All Settings tabs, dark and Light: taskUP_6 and taskUP_14 pass, screenshots looked at (General, Appearance, layout map), clean. No app change.
 - Summary line: UP round 5 area 6 clean; next area 7.
+
+## 7 December 2026, 00:05 Brussels: task QS2 T8 (alengine 1.13): Quasar's hole skips its unused display report (BH2 T6's note)
+- Built (native/instruments/quasar.cpp only, plus the version line): the hole inside Quasar gets "dshow": false whenever its settings are made (a project, or the defaults), so it no longer works out the 56 display numbers nobody reads (Quasar's own report [0] to [14] is unchanged). The sound is unchanged: the report only fills display numbers.
+- Checks: quasar_check 0 failed, inst_check quasar PASS; ci_local 46/46 + app 3/3; fx_check 445/448 (the 3 failures are measure, shaper and ftrot pass-through checks; Quasar not involved, its code untouched by them).
+- CPU (4 voices, 48 kHz, this container): defaults 4.3 to 4.5 % (before 4.3 to 5.4 %), Drone + Disk 5.8 to 6.2 % (before 6.5 to 7.3 %): a small gain inside this runner's noise.
+- Test on your Mac (after the next native build): 1. Add Quasar, play The First Chirp: it sounds as before. 2. Hold a chord with Drone and Disk on: no clicks, the CPU meter a little lower. 3. The display still shows the real spiral's seconds with Real scale on.
+- QS3 needs: nothing. QS1 needs: nothing. BH2 needs: nothing. NB needs: please request a build (alengine 1.13; the last request, 23:18 Brussels, was under 60 minutes old at push time). Also for NB or the owner of measure/shaper/ftrot: fx_check fails 3 pass-through checks on this runner (not Quasar).
+- Summary line: task QS2 T8 (alengine 1.13): Quasar's inner hole skips the display report it never shows (sound unchanged, a little less CPU); quasar_check 0 failed, ci_local 46/46 + app 3/3; NB please request a build. QS2 stays complete.
