@@ -12746,3 +12746,7 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Test on your Mac: 1) 421Thalamus on, arm an instrument track, play: the performance report's web engine load stays near 0;
   2) play keys on that track while it plays and while stopped: they sound as before; 3) arm an audio track: input monitoring as before.
 - Summary: task PW 6 v0.761: an armed instrument track no longer keeps the web engine awake while 421Thalamus plays (live worklet processors 5 -> 0, headless).
+
+## 6 December 2026: task GEM (the whole week of the plan)
+- The user, 05:13: the Google AI Pro plan is only for the lanes, use all of it. Three runs a day (05:40, 13:40, 21:40 Brussels), two tasks each: about 6 tasks a day at about 2.5 % of the weekly limit each. A run is skipped when the week is used up. **Scheduling chat:** keep docs/lanes/gem-queue.md filled (docs, tests and tool scripts only; no app files).
+- Summary line: task GEM: three runs a day, two tasks each, to use the plan's whole week.

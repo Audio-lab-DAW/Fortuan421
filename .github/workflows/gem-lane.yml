@@ -13,8 +13,9 @@ name: Gemini lane
 # Pause: repository variable GEM_LANE_PAUSED = true. Other model: variable GEM_LANE_MODEL (a name from `agy models`).
 # Only a schedule or a hand start by someone with write access runs this (never a pull request).
 on:
-  schedule:
-    - cron: '40 8 * * *'    # 09:40 Brussels in winter (the API lane runs at 03:40 and 15:40)
+  schedule:      # the user, 05:13: use the plan's whole week for the lanes. About 6 tasks a day at 2.5 % each is the week.
+    - cron: '40 4 * * *'    # 05:40 Brussels in winter
+    - cron: '40 12 * * *'   # 13:40 Brussels
     - cron: '40 20 * * *'   # 21:40 Brussels
   workflow_dispatch:
     inputs:
@@ -42,6 +43,8 @@ jobs:
         run: |
           if [ "$PAUSED" = "true" ]; then echo "Gemini lane paused (GEM_LANE_PAUSED=true)." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
           export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+          W=$(agy usage 2>/dev/null | grep '^Gemini Models' | grep -i 'Weekly' | grep -o '[0-9]*%' | head -1 | tr -d '%')
+          if [ -n "$W" ] && [ "$W" -le 1 ]; then echo "The plan's week is used up ($W % left): no run until it refreshes." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
           if ! agy usage > /dev/null 2>&1; then echo "agy is not signed in for the runner (start the runner from Terminal: cd ~/actions-runner; ./run.sh): nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ -z "${{ inputs.task }}" ]; then
             Q=$(curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/main/docs/lanes/gem-queue.md" | grep -c '^- \[ \]' || true)
