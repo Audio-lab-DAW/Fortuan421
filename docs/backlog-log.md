@@ -13725,3 +13725,15 @@ Summary line: notification history keeps all notices with actions plus source ic
 - Test: 1. Add Black Hole and Quasar: both displays look as before. 2. Turn Mass on Black Hole: its display still follows. 3. Nothing else changes until QS3 uses the bare option.
 - QS3 needs: call BH_HOOKS.hole(g,w,h,I,sc,{bare:true}) and use its returned cx, cy, shadow, top, bottom instead of painting over the read-outs and recomputing the shadow. BH2 needs: nothing new. BH3 needs: nothing.
 - Summary line: task BH4 P6 v0.805: BH_HOOKS.hole gets a bare option (no read-outs) and returns the hole's centre, shadow radius and band for Quasar; taskBH4_6 11/11.
+- AS2 needs: Wave 1 note and Wave 2 note in the cockpit (shown when that Wave's sync is on); the compact layout notes of C3 stay open.
+- Summary line: task AS4 C4 v0.804: Proxima Centauri has AS1's 20 presets in groups, its own isotopes first, Preview and Render through 421Thalamus, sample drop on the plain panel; C1 to C4 done, next the user's notes and the polish pass.
+
+## 6 December 2026: task PX 2k v0.806: Animations off no longer starts a CSS transition per frame (wind-down run 1 of 3)
+- Found: with Animations off (glass level 'zero', and what a machine without a graphics card starts with) the rule `body.fxstill *{transition-duration:.01ms}` gives every element a transition of every property. The frame's own writes (header meter bars: height, box-shadow, bottom; the arrangement's SUBPX transform; the time display's background; the Play button's glow filter; the time flag's left) each started a CSS transition and its events: 81 a second in the cloud at 9 fps, one set every frame at 240 Hz.
+- Now: those elements (canvas, .vm meters, .lcd, #bPlay, #phFlag) get `transition:none` in that mode; none has a transition of its own (with Animations on none starts one), so the look is the same. Switch UI.pxTr=false. Block '(task PX 2k)', tools/perf/px/px2k_edit.py.
+- Before/after (cloud, 4k playing, mixer + devices, Animations off, style_trace A/B, 7 rounds, medians): main thread 94.8 -> 84.4 ms a frame, style 10.5 -> 8.1 ms a frame, fps 8.8 -> 10.4; transitions started 81 -> 2 a second (only the CPU button's colour change remains). With Animations on: no change (none were started).
+- Lint clean, no new duplicate names, smoke none,keyboard clean.
+### Test on your Mac: task PX 2k
+- Settings, glass level to the lowest (Animations off); play Fractals with the mixer and devices open; record a performance report: meters, playhead, clock and the Play button look and move as before; compare fps with the report before.
+- Put the glass level back: nothing changes there.
+- Summary line: task PX 2k v0.806: with Animations off the meters, arrangement, clock, Play button and time flag stop starting a CSS transition every frame: main thread -11 % a frame (cloud 4k), same look.
