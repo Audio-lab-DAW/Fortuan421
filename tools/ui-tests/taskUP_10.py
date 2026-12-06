@@ -38,7 +38,7 @@ with sync_playwright() as p:
     cr = R("(()=>{const cs=getComputedStyle(document.documentElement),L=uvLum(cs.getPropertyValue('--tm-lane0')),I=uvLum(cs.getPropertyValue('--tm-ink'));return (Math.max(L,I)+.05)/(Math.min(L,I)+.05)})()")
     ok(R("document.documentElement.classList.contains('uvink')") and cr >= 4.5, 'light: the ink is AA on the lane colour', cr)
     R("V.th=70;renderHeaders();drawArr()"); pg.wait_for_timeout(300)
-    pg.screenshot(path=os.path.join(OUT, 'up10_hdr_light.png'), clip={'x': 0, 'y': 60, 'width': 420, 'height': 420})
+    pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up10_hdr_light.png'), clip={'x': 0, 'y': 60, 'width': 420, 'height': 420})
     ok(not logs, 'no page errors', logs[:3])
     b.close()
 print('%d failed' % len(FAIL) if FAIL else 'all ok'); sys.exit(1 if FAIL else 0)

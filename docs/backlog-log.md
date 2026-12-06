@@ -14064,3 +14064,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 - The Pro EQ's analyser menu (18 rows), dark and Light: contrast and cut-off finder clean, screenshot looked at. Settings Audio was covered by taskUP_6 earlier in this run.
 - Area 1 (transport, top bar, Performance): taskUP_1, 9, 17 pass dark and Light, screenshots looked at, clean. Their screenshots get the slow-machine timeout (taskUP_17 timed out in the nightly gate on 6 Dec).
 - Summary line: UP round 5: EQ menu and area 1 clean; three tests made steadier; next area 2.
+
+## 6 December 2026: task UP round 5 area 2 (API), v0.840
+- Headers, arrangement, clips, dark and Light: taskUP_2 and taskUP_10 pass, screenshots looked at. taskUP_18 failed: focus on a header below the rows scrolled the header column (1353 px) and not the lanes; UP18's guard listened on #hdrclip at load, before that element existed. Block UP21: the guard listens on the document (capture). taskUP_18 passes; lint and smoke pass. Screenshots of taskUP_2/10/18 get the slow-machine timeout.
+- Summary line: UP round 5 area 2: headers and lanes stay together on keyboard focus again (v0.840).

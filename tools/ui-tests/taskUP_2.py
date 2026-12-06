@@ -47,7 +47,7 @@ with sync_playwright() as p:
                 ok(not bad, 'dark %d px: header text AA and not cut off' % th, bad[:4])
         R("V.th=114;V.y=0;renderHeaders();drawArr();for(let e=hdrin;e;e=e.parentElement)if(e.scrollTop)e.scrollTop=0;document.scrollingElement.scrollTop=0"); pg.wait_for_timeout(300)
         y = max(0, pg.evaluate("()=>document.getElementById('hdrin').parentElement.getBoundingClientRect().top"))
-        pg.screenshot(path=os.path.join(OUT, 'up2_arr_%s.png' % m), clip={'x': 0, 'y': y, 'width': 1300, 'height': 520})
+        pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up2_arr_%s.png' % m), clip={'x': 0, 'y': y, 'width': 1300, 'height': 520})
         fc = R("(()=>{const e=document.querySelector('#hdrin .gfold');return e?getComputedStyle(e).color:''})()")
         ok(fc.startswith('rgba(0, 0, 0'), m + ': the group fold arrow uses the strip ink', fc)
         if m == 'dark':

@@ -47,7 +47,7 @@ with sync_playwright() as p:
     ok(st[0] == 0 and st[1] > y0, 'focus below the rows scrolls the arrangement, not the header column', [y0, st])
     al = R("(()=>{const i=S.tracks.length-1,h=[...document.querySelectorAll('#hdrin .hdr')].pop().getBoundingClientRect(),c=document.getElementById('hdrclip').getBoundingClientRect();return [h.top,h.bottom,c.top,c.bottom]})()")
     ok(al[1] > al[2] and al[0] < al[3], 'the focused header is in view', al)
-    pg.screenshot(path=os.path.join(OUT, 'up18_focus.png'), clip={'x': 0, 'y': 0, 'width': 1100, 'height': 1139})
+    pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up18_focus.png'), clip={'x': 0, 'y': 0, 'width': 1100, 'height': 1139})
     ok(not logs, 'no page errors', logs[:3])
     b.close()
 print('%d failed' % len(FAIL) if FAIL else 'all ok'); sys.exit(1 if FAIL else 0)
