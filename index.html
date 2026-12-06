@@ -50295,6 +50295,40 @@ setInterval(()=>{const A=nbApi();if(!A||!A.on||NB102.off)return;NB102.off=A.on(e
   else if(e.state==='missing'){try{nbN2Out({error:e.error})}catch(x){}}})},1000);
 /* end task NB 1.03 */
 /* ===== end of task NB's block ===== */
+/* ===== task FS (H34, the user, 6 Dec 2026: "When you save fractals ... and open it with the native app, the riff doesn't sound
+   like it should sound anymore ... the bass also sounds different"; "mostly the same, not bit perfect").
+   A clip's own Filter cutoff and Resonance envelopes (c.env.cut, c.env.res; the web engine's clipChain: a 12 dB low pass, Q 0.9,
+   after the instrument) never reached 421Thalamus: the Fractals song's sweeps on Bass, Kick, Lead, Arp, Acid, Pad and the
+   Snare roll played wide open there. Now a track with such an envelope gets one more device at the END of its chain in the scene
+   (an Auto Filter 'afilt' lp12, open at 20 kHz outside its clips) and its clips' envelopes become that device's automation
+   lane (nbAutoList). At the end, so no index of the track's own devices moves; the chains in the song in front of it are
+   linear (EQ, delays, a pump), so the order hardly changes the sound. Not yet: clips' volume and pan envelopes.
+   tools/native-lab/fs_fractals_same_check.py compares the web engine and 421Thalamus on the song. ===== */
+const FSCE={ix:new Map(),RES0:Math.sqrt(.2/17)};   /* RES0: the res envelope's value for the web's fixed Q 0.9 */
+/* the lane of one envelope key over the whole song (beats), or null; outside the clips the filter is open */
+function fsCeLane(t,k){const out=k==='cut'?1:FSCE.RES0,e=1e-4,P=[];let any=false;
+  const cs=(t.clips||[]).filter(c=>!c.mute&&c.env&&(c.env.cut&&c.env.cut.length&&!(c.envOff&&c.envOff.cut)||c.env.res&&c.env.res.length&&!(c.envOff&&c.envOff.res))).sort((a,b)=>a.start-b.start);
+  const put=(b,v,c)=>{if(P.length&&b<=P[P.length-3]+1e-9)return;P.push(+b,clamp(+v,0,1),+c||0)};
+  for(const c of cs){const L=c.env[k],on=L&&L.length&&!(c.envOff&&c.envOff[k]),s=+c.start||0,len=+c.len||0,d=on?null:(k==='cut'?1:FSCE.RES0);
+    put(s-e,out,0);
+    if(on){any=true;put(s,envAt(L,0,ENVDEF[k]),0);for(let i=0;i<L.length;i++){const q=L[i];if(q.b>0&&q.b<len)put(s+q.b,q.v,q.c)}put(s+len,envAt(L,len,ENVDEF[k]),0)}
+    else{put(s,d,0);put(s+len,d,0)}
+    put(s+len+e,out,0)}
+  return any?P:null}
+function fsCeOf(t){if(!t||t.kind==='group'||t.kind==='return'||t.frz)return null;const cut=fsCeLane(t,'cut'),res=fsCeLane(t,'res');return cut||res?{cut,res}:null}
+function fsCeScene(sc){FSCE.ix.clear();if(!sc||!sc.nodes)return;
+  for(const n of sc.nodes){const t=S.tracks.find(x=>String(x.id)===String(n.id)),L=fsCeOf(t);if(!L)continue;n.fx=n.fx||[];FSCE.ix.set(String(n.id),n.fx.length);
+    n.fx.push({type:'afilt',id:'fsce_'+n.id,p:{type:'lp12',freq:20000,res:.9,drive:0,lamt:0,env:0,mix:100}});
+    n.fsce=JSON.stringify(L).length+':'+fsHash(JSON.stringify(L))}}   /* a changed envelope changes the scene, so it and the lanes are sent again */
+function fsHash(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return(h>>>0).toString(36)}
+function fsCeAuto(){const R=[],M=65,map=f=>{const r=[];for(let j=0;j<M;j++){const v=+f(j/(M-1));r.push(Math.round((isFinite(v)?v:0)*1e4)/1e4)}return r};
+  for(const t of S.tracks){const i=FSCE.ix.get(String(t.id));if(i==null)continue;const L=fsCeOf(t);if(!L)continue;
+    if(L.cut)R.push({n:String(t.id),k:'fx',i,key:'freq',pts:L.cut,map:map(v=>Math.min(20000,ENVMAP.cut(v)))});
+    if(L.res)R.push({n:String(t.id),k:'fx',i,key:'res',pts:L.res,map:map(ENVMAP.res)})}
+  return R}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{fsCeScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 clip envelopes (421Thalamus)',e)}return r}}
+{const _na=nbAutoList;nbAutoList=function(){const L=_na.apply(this,arguments);try{const X=fsCeAuto();if(X.length)return L.concat(X)}catch(e){console.error('Fortuan 4:2:1 clip envelope lanes (421Thalamus)',e)}return L}}
+/* ===== end of task FS ===== */
 /* ===== task AK (the user, 3 Dec 23:32): the chosen output goes to 421Brain every time =====
    Before: 421Brain was opened with {cmd:'open',rate} and no device, so it played through the system default (the Mac's speakers)
    while the Zoom AMS-24 was chosen, and an output change in Settings never reached it. Now the page matches its output's name to
