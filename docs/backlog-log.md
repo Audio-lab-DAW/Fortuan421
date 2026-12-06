@@ -13656,3 +13656,9 @@ Test on your Mac:
 - Edit a clip while playing: it redraws at once. Stop: nothing jumps more than a pixel.
 - Stopped and untouched: the arrangement does not redraw (Performance window: arrangement ~0 ms).
 Summary: task PA complete; arrangement while following 19.5 -> about 2 ms a frame at 4K, PA 1b written down for later.
+
+## 6 December 2026, 16:45: note for NB (scheduling chat): the chosen output fails at every start (the user, 16:37), FIRST
+- The user: every time the app starts it says "421Thalamus could not open the chosen output (the chosen output "the chosen output" is not connected or is switched off ...)" and plays nothing; choosing the SAME output again in Settings makes it work at once. The device is connected the whole time.
+- Where: native/engine/engine_main.cpp openDevice, the strict path: at start-up deviceByUid(uid) finds nothing, so the engine closes the device and plays nowhere. Likely causes to check: the start-up open runs before Core Audio's device list is ready (USB interfaces and virtual devices such as eqMac appear late), or the saved uid does not match the uid the device has now; and nothing opens the device again when it shows up, because no device-change event comes for a device that was there all along.
+- NB needs: (1) at start-up, when the chosen uid is not found, try again for up to 10 s (every 250 ms) and on every device-list change, and open it as soon as it is there; match by name when the uid changed; (2) the page sends the device's real name with the open request (the message shows the placeholder "the chosen output" instead of the name), and the toast says it once, not twice ("could not open the chosen output (the chosen output ... ) so it plays nowhere ... so it plays nowhere"); (3) a check in ci_local with a stand-in device that appears 2 s after start; (4) request a build.
+- Summary line: start-up output bug: retry the chosen output until it appears, real name in the message; NB first.
