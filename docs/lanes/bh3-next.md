@@ -20,6 +20,9 @@ Contract: docs/black-hole-device.md 4 and 5.
   settings; fold bhaMake/bhaLayout/bhaDraw behind one call that keeps its state on the canvas), a headless test page.
 - Decide: 10 ms table at first open, or a baked table (T1/T2 are 2 x 112 x 96 x 2 floats for one view angle).
 - Light theme: lanes in front of the dark shadow do not show (draw that part in the background colour?).
+- BH4's log (P2): the display gets 560 x about 230 points. Checked: it draws well, but the box is height-limited, so the
+  sides stay empty; try a flatter view (incl 83 to 84) for boxes wider than 2.2 : 1, and smooth the shadow's top edge
+  where fading inner lanes touch it (looks faceted).
 - Remove looks B and C from the drop-in (they stay in the lab page only).
 - Then log 'task BH3 complete' unless BH4's log has a 'BH3 needs' line, and switch the scheduled task off.
 
