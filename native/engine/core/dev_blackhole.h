@@ -20,6 +20,9 @@
 // E3c: Freeze (dsp 2.3: a looped grain per band, Hang under the band's peak, sinking over Linger) and White hole (2.4: the sound
 // runs late by a look-ahead of up to 500 ms, reported as latency; each hit swells along the mirrored fall and stops dead).
 // E4: Space, the reverb (dsp 4, dev_blackhole_space.h), placed Before, After or on Hawking (4.8), crossed at equal power.
+// E5a: the tuned defaults of dsp 5.1 (Redshift 12, Bend 1.0, Fade 13.6 dB); Morph as dsp 5.2 (numbers move to State B's,
+// whole-number knobs rounded, switches and notes take B's from 50 %); a switch that moves the sound at once (Place, Blueshift,
+// Direction, To output 2) changes at the bottom of a 10 ms dip, never a click; the display report (drRead, 56 numbers).
 //
 // Real-time rules: no allocation, locks or system calls in process() (all state is fixed arrays sized for 24 bands; settings are
 // read only when a new message arrived, pv); every knob moves through a smoother; tiny values are flushed in every recursive state.
@@ -102,7 +105,7 @@ struct S {
     // Freeze
     double hang = -90, linger = 2;
     // Redshift
-    double shift = 7, bend = 1.5, dim = 50, dilate = 30; bool blue = false;
+    double shift = 12, bend = 1.0, dim = 50, dilate = 30; bool blue = false;
     // Tidal
     double tilt = 0, tstr = 1, smear = 20, tear = 0;
     // Spin
@@ -110,7 +113,7 @@ struct S {
     // Disk
     int grain = 32; double heat = 0, turb = 10; bool deep = false;
     // Photon ring
-    double ring = 0; int orbits = 0; double pgap = 40, pfade = 12, glow = 0;
+    double ring = 0; int orbits = 0; double pgap = 40, pfade = 13.6, glow = 0;
     // Hawking
     double hawk = -90, htemp = 50, hdel = 0; bool hdfree = true; double hdbeats = 1; bool hout = false;
     // Orbit
@@ -121,7 +124,13 @@ struct S {
     // Global
     int listen = 0;               // 0 All, 1 Kept, 2 Swallowed
     double mix = 100, level = 0, morph = 0;
+    bool dshow = true;            // E5: the display report is made only while the page shows the panel (p.dshow, default on)
 };
+// E5: the switches that move the sound at once; a change (by hand or by Morph crossing 50 %) waits for the bottom of a 10 ms dip
+struct Sw { int place = 1, sdir = 1; bool blue = false, hout = false; };
+inline Sw swOf(const S& s) { Sw w; w.place = s.place; w.sdir = s.sdir; w.blue = s.blue; w.hout = s.hout; return w; }
+inline void swTo(S& s, const Sw& w) { s.place = w.place; s.sdir = w.sdir; s.blue = w.blue; s.hout = w.hout; }
+inline bool swDiff(const Sw& a, const Sw& b) { return a.place != b.place || a.sdir != b.sdir || a.blue != b.blue || a.hout != b.hout; }
 
 // tanh to about 1e-4 inside +-4.97 (a rational form), exactly +-1 outside: Heat's saturation (dsp 3.5) without a library call
 inline double bhTanh(double x) {
@@ -209,6 +218,11 @@ struct BlackHole : Processor {
     double Ik[kMaxK][kShapeN];
     // ---- E4: Space, the reverb (dsp 4); Place Before, After or Hawking (4.8) ----
     BhSpace spc; Smoother sSp; bool spRun = false;
+    // ---- E5: switches wait for the dip; the display report (contract 4, docs/black-hole-display.md: 56 numbers, a window of
+    // about 21 ms; the meter thread reads the last one) ----
+    Sw swNew; bool swPending = false; double plR = 1;   // plR: Space fades in at its new Place over 10 ms
+    static constexpr int kDrN = 56;
+    float drV[kDrN] = {}; uint32_t drSeq = 0; long drC = 0, drWin = 1000; double flash = 0, flashPk = 0, cFlash = 0; long drTrig = 0; long long drLastTrig = -(1LL << 40), drGap = 1920;
 
     explicit BlackHole(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
         buildShape();
@@ -238,6 +252,7 @@ struct BlackHole : Processor {
         { long m = 1; while (m < (long)(0.62 * sr) + 64) m <<= 1; rgMask = m - 1; rgL.assign((size_t)m, 0.f); rgR.assign((size_t)m, 0.f); }
         { long m = 1; while (m < (long)(2.05 * sr) + 64) m <<= 1; hwMask = obMask = m - 1; hwL.assign((size_t)m, 0.f); hwR.assign((size_t)m, 0.f); obL.assign((size_t)m, 0.f); obR.assign((size_t)m, 0.f); }
         spc.prepare(sr); sSp.setTime(20, sr);
+        drWin = std::max(64L, (long)std::lround(sr / 48)); cFlash = std::exp(-1 / (0.12 * sr)); drGap = (long long)(0.040 * sr);
         build(24);
         resetBands();
     }
@@ -353,7 +368,7 @@ struct BlackHole : Processor {
         s.gbeats = noteBeats(sw("gnote"), 0.5) * syncMul(sw("gsync"));
         s.white = isStr("pol", "White");
         s.hang = num("hang", -90, -90, -12); s.linger = num("linger", 2, 0.1, 20);
-        s.shift = num("shift", 7, 0, 36); s.bend = num("bend", 1.5, 0.25, 4); s.dim = num("dim", 50, 0, 100);
+        s.shift = num("shift", 12, 0, 36); s.bend = num("bend", 1.0, 0.25, 4); s.dim = num("dim", 50, 0, 100);
         s.dilate = num("dilate", 30, 0, 100); s.blue = flag("blue");
         s.tilt = num("tilt", 0, -100, 100); s.tstr = num("tstr", 1, 0, 4); s.smear = num("smear", 20, 0, 100); s.tear = num("tear", 0, 0, 100);
         s.spin = num("spin", 0, 0, 100); s.srate = num("srate", 0.5, 0.05, 12); s.sfree = syncFree(sw("ssync"), true);
@@ -362,7 +377,7 @@ struct BlackHole : Processor {
         s.grain = (int)std::lround(num("grain", 32, 8, 256)); s.heat = num("heat", 0, 0, 100); s.turb = num("turb", 10, 0, 100);
         s.deep = isStr("q", "Deep");
         s.ring = num("ring", 0, -12, 12); s.orbits = (int)std::lround(num("orbits", 0, 0, 6)); s.pgap = num("pgap", 40, 5, 250);
-        s.pfade = num("pfade", 12, 3, 30); s.glow = num("glow", 0, 0, 100);
+        s.pfade = num("pfade", 13.6, 3, 30); s.glow = num("glow", 0, 0, 100);
         s.hawk = num("hawk", -90, -90, 0); s.htemp = num("htemp", 50, 0, 100); s.hdel = num("hdel", 0, 0, 2000);
         s.hdfree = syncFree(sw("hdsync"), true); s.hdbeats = noteBeats(sw("hdnote"), 1) * syncMul(sw("hdsync")); s.hout = flag("hout");
         s.cap = num("cap", 0, 0, 100); s.oper = num("oper", 250, 20, 2000); s.ofree = syncFree(sw("osync"), false);
@@ -375,6 +390,7 @@ struct BlackHole : Processor {
         s.shold = flag("shold"); s.smute = flag("smute");
         s.listen = isStr("listen", "Kept") ? 1 : isStr("listen", "Swallowed") ? 2 : 0;
         s.mix = num("mix", 100, 0, 100); s.level = num("level", 0, -24, 12);
+        { const JValue& x = at("dshow"); s.dshow = x.t == JValue::Undefined || x.t == JValue::Null || flag("dshow"); }
         epoch++;
     }
     double bpm() const { const double b = c.bpm; return b > 1 ? b : 120; }
@@ -871,12 +887,18 @@ struct BlackHole : Processor {
         NodeFloatState fz;   // flush-to-zero and denormals-are-zero for this call (restored on return): no denormal stalls
         const bool first = lastPv < 0;
         if (pv != lastPv) {
-            readSettings(); targets(first); lastPv = pv;
+            const Sw cur = swOf(s);   // s always holds the switches that play
+            readSettings();
+            if (!first) {   // a switch moved: the old one plays until the bottom of the dip
+                const Sw nw = swOf(s);
+                if (swDiff(nw, cur)) { swNew = nw; swPending = true; swTo(s, cur); } else swPending = false;
+            }
+            targets(first); lastPv = pv;
             if (first) { whiteCur = s.white; laCur = laWant; if (Kwant != K) build(Kwant); resetBands(); }
             else {
                 if (Kwant != K) rebuildPending = true;
                 if (s.white != whiteCur || laWant != laCur) modePending = true;   // White on or off, or its look-ahead moved
-                if ((rebuildPending || modePending) && fadeLeft <= 0) fadeLeft = 2 * fadeLen;
+                if ((rebuildPending || modePending || swPending) && fadeLeft <= 0) fadeLeft = 2 * fadeLen;
             }
         } else if (!s.hfree) targets(false);   // a synced Horizon follows the song's tempo
         const double senseF = dbToGain(s.sense), linkF = dbToGain(s.sense / 4);
@@ -889,17 +911,21 @@ struct BlackHole : Processor {
         for (int i = 0; i < n; i++) {
             const double xl0 = IL[i], xr0 = IR[i];
             // ---- E4: Space runs while it is up or its tail still sounds (half a second of silence ends it) ----
-            const double spA = sSp.tick();
+            if (plR < 1) plR = std::min(1.0, plR + iMs10);
+            const double spA = sSp.tick() * plR;
             spRun = sSp.target > 0 || spA > 0 || (spRun && spc.quiet < (long)(0.5 * sr));
             double xb[2] = {xl0, xr0};
             if (s.place == 0) spaceMix(xb, spA);   // Before: the whole device works on the mix (the detector hears the space too)
             const double xl = xb[0], xr = xb[1];
             // ---- Grain changed: the bank is rebuilt at the bottom of a 5 ms dip ----
             double dip = 1;
+            if (fadeLeft <= 0 && (rebuildPending || modePending || swPending)) fadeLeft = 2 * fadeLen;   // arrived while a dip was rising
             if (fadeLeft > 0) {
+                if (swPending && fadeLeft == fadeLen) { if (swNew.place != s.place) plR = 0; swTo(s, swNew); swPending = false; epoch++; targets(false); }
                 if (rebuildPending && fadeLeft == fadeLen) { build(Kwant); resetBands(); rebuildPending = false; }
                 if (modePending && fadeLeft == fadeLen) { whiteCur = s.white; laCur = laWant; resetBands(); modePending = false; }
-                dip = fadeLeft > fadeLen ? (double)(fadeLeft - fadeLen) / fadeLen : 1 - (double)fadeLeft / fadeLen;
+                const double lin = fadeLeft > fadeLen ? (double)(fadeLeft - fadeLen) / fadeLen : 1 - (double)fadeLeft / fadeLen;
+                dip = lin * lin * (3 - 2 * lin);   // E5: an S curve, no corner at the ends
                 fadeLeft--;
             }
             // ---- outside triggers: the grid tick, the key's onset ----
@@ -1030,7 +1056,37 @@ struct BlackHole : Processor {
                 if (!std::isfinite(o)) { o = 0; emergency(); }
                 (ch ? oR : oL)[i] = (float)o;
             }
+            // ---- E5: the display report ----
+            if (anyTrig) { flash = 1; if (now - drLastTrig > drGap) drTrig++; drLastTrig = now; } else flash *= cFlash;   // a hit counts once
+            if (flash > flashPk) flashPk = flash;
+            if (s.dshow && ++drC >= drWin) { drC = 0; report(); }
         }
+    }
+    // contract 4 and docs/black-hole-display.md: 0..23 band levels in dB (what the band lets through, lows first), 24..47 the
+    // radii r' (1 = in orbit), 48 attack flash, 49 spin phase, 50 orbit phase, 51 orbit level dB, 52 Hawking level dB, 53 freeze
+    // 0..1, 54 redshift now in semitones (positive = down), 55 triggers counted. Bands past K read as silent and in orbit.
+    static float drDb(double a) { return (float)(a > 1e-6 ? 20 * std::log10(a) : -120.0); }
+    void report() {
+        for (int b = 0; b < kMaxK; b++) {
+            const bool on = b < K;
+            drV[b] = on ? drDb(e[b] * q[b] * q[b]) : -120.f;
+            drV[kMaxK + b] = on ? (float)clampd(rP[b], 0, 1) : 1.f;
+        }
+        drV[48] = (float)clampd(flashPk, 0, 1); flashPk = flash;
+        { int bm = -1; double wm = 0.005; for (int b = 0; b < K; b++) if (ws[b] > wm) { wm = ws[b]; bm = b; }
+          drV[49] = bm >= 0 ? (float)sph[bm] : 0.f; }   // the spin phase of the band that falls most
+        drV[50] = oOn && oD > 1 ? (float)std::fmod((double)(now - oT0) / oD, 1.0) : 0.f;
+        drV[51] = drDb(0.5 * oLive);
+        drV[52] = (float)(hawkLvl > 1e-12 ? 10 * std::log10(hawkLvl) : -120.0);
+        drV[53] = K > 0 ? (float)clampd((double)nGhost / K, 0, 1) : 0.f;
+        drV[54] = (float)(-redNow);
+        drV[55] = (float)drTrig;
+        for (float& v : drV) if (!std::isfinite(v)) v = 0;
+        drSeq++;
+    }
+    int drRead(float* o, uint32_t& seq) const override {
+        if (!s.dshow || drSeq == 0) return 0;
+        seq = drSeq; for (int k = 0; k < kDrN; k++) o[k] = drV[k]; return kDrN;
     }
     void emergency() {
         for (int i = 0; i < kMaxK - 1; i++) { det[i][0].reset(); det[i][1].reset(); p1[i].reset(); p2[i].reset(); }

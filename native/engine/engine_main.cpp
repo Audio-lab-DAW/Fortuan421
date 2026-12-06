@@ -126,6 +126,9 @@
 //   the mirrored fall with a look-ahead of up to 500 ms, reported as the device's added latency, dsp 2.4). No message changed.
 // alengine 0.91 (task BH2 E4): Black Hole's Space, the reverb (16 lines, Curve forward and inverse, Expanse, Light delay, Low,
 //   High, Resonance, Drift, Loop with a limiter, Hold, Mute; Place Before, After, Hawking; dsp 4). No message changed.
+// alengine 0.96 (task BH2 E5a): Black Hole's tuned defaults (Redshift 12, Bend 1.0, Fade 13.6 dB), Morph and State B as BH1 read
+//   them, switches (Place, Blueshift, Direction, To output 2) change under a 10 ms dip, and its display report: 56 numbers in the
+//   meter line's "dr" about 48 times a second, none while p.dshow is 0. fx_defaults.h now holds Black Hole's knobs. No message changed.
 // alengine 0.94 (task QS2 T4): Quasar's Real scale on QS1's run 3 (docs/quasar-dsp.md 11). No message changed.
 // alengine 0.95 (task AS3 R2): Proxima Centauri's three amplifiers (Bend, Lattice, Beam), Omicron and Delta, Focus, the Emitters and Belly first (docs/alpha-centauri-dsp.md 2). No message changed.
 // alengine 0.93 (task QS2 T3): Quasar's Events and the Fates Orbit and Flyby on QS1's run 3 numbers (docs/quasar-dsp.md 8, 9). No message changed.
@@ -2339,7 +2342,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.95\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.96\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
