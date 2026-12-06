@@ -76,3 +76,4 @@ v0.769+: task BH2 E3a (alengine 0.85: Black Hole in line with BH1 runs 2 and 3, 
 v0.775+: task NB build 11 (numpy in the linux-packaged job for NP 23's np_mpe_check, which failed runs since 05:18 UTC incl. 47618390871; carries BH2 E3a 0.85 + E3b 0.86, QS2 G4/T1, EQS S1, NB 0.84 devOut2); ci_local 41/41 + app 3/3
 v0.778+: task NB build 12 (QS2 T2's 'please request a build': alengine 0.87, Quasar Drone and Disk on QS1's run 2; native-app-99 = build 11); ci_local 41/41 + app 3/3
 v0.784+: task BH2 E3c + E4 (alengine 0.90 and 0.91: Black Hole's Freeze, White hole with its look-ahead as latency, and Space, the reverb; also carries AS3 R1 0.88 and NP 25 0.89); ci_local 42/42 + app 3/3, fx_check 415/415
+v0.787+: task QS2 T3 + T4 (alengine 0.93 and 0.94: Quasar's Events, Fates Orbit and Flyby, Real scale on QS1's run 3; also carries NB 0.92 and BH2 E4 0.91 if not yet built); ci_local 44/44 + app 3/3, fx_check 415/415

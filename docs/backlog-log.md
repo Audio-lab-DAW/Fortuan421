@@ -13319,3 +13319,16 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - Still failing: taskPW_4b '421Brain off: as before' gets 33 paApply ticks in 3 s with the web engine playing Fractals (limit 40); its own release v0.735 gives 42 on this machine, the other 11 checks pass. Fewer page frames while the web engine plays; a bisect is queued (docs/lanes/qa-queue.md), lanes PX/PM/PW if it is a real cost rise.
 - Duplicate top-level names: only bpmAt and hsh (known). No app change.
 - For the scheduling chat: QA 28: v0.786, 35 more recent UI tests: 30 pass + 1 test fix (FT_F37 follows UP9) + 4 load-only; PW_4b gets fewer frames while the web engine plays than at v0.735 (bisect queued).
+## 6 December 2026, 12:40 Brussels: task QS2 T4: Quasar's Real scale on QS1's run 3 (alengine 0.94)
+- Built (docs/quasar-dsp.md 11): Solar masses is now the mass of THE hole (the one that rings, carries the disk and glows); the spiral's time uses the two holes before the merger. One fold for every pitch: nothing moves while the real pitch is audible (holes of about 4 to 576 Suns), else whole octaves into 220 to 440 Hz. Each generator plays its own real pitch: Binary, Ring, Tidal disruption and Jet the ring; Disk and Flare the disk's inner edge (Bardeen's last stable orbit); the Fifth the measured pair at 1862 and 2793 Hz per Sun; Evaporation starts at the Hawking glow (3627 Hz per Sun) and climbs Start octaves; the Drone keeps the keys 35.06 cents sharp (every B flat a whole number of octaves above the Perseus wave). Only the Merge's Spiral time is real (sped up by the fold); the other Fates and Events keep the knob.
+- Checks: quasar_check 92/92 (5 new: the 2015 merger 249.84 Hz ring, 0.163 s spiral, not moved; folds 4.3 million Suns +16, 1 Sun -6, 10 Suns 0; a 6.3 Sun disk pair 295.6 and 443.3 Hz, inner edge 738 Hz; Spiral time stays the knob for Collapse; Drone B flat 4 = 475.7 Hz), inst_check quasar ok, fx_check 415/415, ci_local 44/44 + app 3/3 (nb_twobuf_check passed on its timing retry).
+- CPU (48 kHz): 4 voices at defaults 4.0 %, Drone + Disk all on 5.6 % (busy cloud box; unchanged by this step).
+### Test on your Mac: task QS2 T4
+1. Quasar, Real scale on, Solar masses 68, Ratio 0.81, Hole spin 0.67, Start 2.84, Fate Merge, play middle C: the real 2015 merger as heard (a 0.16 s chirp into a 250 Hz ring).
+2. Solar masses 4300000 (the Milky Way's centre): the same shape raised 16 octaves, about 263 Hz.
+3. Solar masses 6.3, Disk up, Fifth 100 %: the measured pair at about 296 and 443 Hz.
+4. Fate Drone with Real scale: B flat sounds a little sharp (35 cents), on the real wave of Perseus.
+- QS3 needs: the Real scale read-out of dsp 11 (Quasar::realOctaves() is the report's [7]; up or down: a negative number means lowered). The real spiral's seconds for 'real spiral: Y' are not in the report yet; say if you want them as [14].
+- QS1 needs: nothing new; ready for run 4 (presets). BH2 needs: as before (a public noteTrigger()).
+- NB needs: build requested in this push (alengine 0.93 and 0.94).
+- Summary: task QS2 T4: Quasar's Real scale on QS1's run 3 (THE hole's mass, one fold rule, the disk, the 3:2 pair, the glow and the Drone from the real numbers; alengine 0.94), quasar_check 92/92, fx_check 415/415, ci_local 44/44 + app 3/3 (nb_twobuf_check passed on its timing retry).

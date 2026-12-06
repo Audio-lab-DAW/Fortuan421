@@ -21,6 +21,8 @@
 // its pitch following the glow, the Flare's 5 turns with Doppler and beaming from Tilt, the Jet's beam and twin by Tilt, the
 // Evaporation's u^(1/3) path to the note with 12 dB per octave and no ring after), Start, Curve and Tilt shaping every Event;
 // the Fate Orbit with real Doppler and beaming, steady while held, Inspiral on the fall; the Fate Flyby on a parabola (Barker).
+// Real scale of run 3 (alengine 0.94, dsp 11): Solar masses = THE hole, one fold for every pitch (none while audible), the disk's
+// inner edge, the 3:2 pair and the Hawking glow from the mass, the Drone's B flat 57 octaves above Perseus, real time only for Merge.
 //
 // How a note goes: the generators of a voice (Binary, Ring, Matter) -> the voice's Fate (its level, pitch and place over
 // time) -> the sum of the voices -> ONE hole (bh2::BlackHole, the effect's own class) whose trigger is the note: a note-on
@@ -90,8 +92,13 @@ inline double fadeTop(double f, double sr) { return clampd((0.45 * sr - f) / (0.
 inline double fadeLow(double f) { return clampd((f - 16) / 16, 0, 1); }   // QS1 run 2: a band below hearing is silent (gone at 16 Hz)
 // G4 Real scale: c^3 / (2 pi G M_sun) in Hz (the 2,2,0 tone of a one-Sun hole is this times F_220(a): 12.07 kHz at spin 0),
 // G M_sun / c^3 in seconds, the final mass of a merger (Mf / M = 1 - 0.0484 (4 nu)^2: 61.9 of 65 Suns for the 2015 event)
-constexpr double kFsun = 32310.0, kTsun = 4.9255e-6;
+constexpr double kFsun = 32312.5, kTsun = 4.9255e-6;
 inline double finalMass(double M, double nu) { return M * (1 - 0.0484 * 16 * nu * nu); }
+// Bardeen, Press and Teukolsky 1972: the innermost stable circular orbit (prograde), in G M / c^2, for spin a
+inline double iscoR(double a) {
+    const double z1 = 1 + std::cbrt(1 - a * a) * (std::cbrt(1 + a) + std::cbrt(1 - a)), z2 = std::sqrt(3 * a * a + z1 * z1);
+    return 3 + z2 - std::sqrt(std::max(0.0, (3 - z1) * (3 + z1 + 2 * z2)));
+}
 // Peters 1964: the time left to the merge from gravitational-wave frequency f (Hz), chirp mass Mc in Suns
 inline double petersTau(double f, double Mc) { return 5.0 / 256 * std::pow(Mc * kTsun, -5.0 / 3) * std::pow(kPi * f, -8.0 / 3); }
 // Peters 1964 (docs/quasar-dsp.md 1.3): the orbit rounds off as the pitch climbs: L(e) = L(e0) + octaves x ln 2
@@ -210,7 +217,7 @@ public:
         makeHole();
         targets(); texts();
     }
-    // G4 Real scale, for the checks and the read-out: how many octaves the real pitch was moved up (NASA's way)
+    // Real scale, for the checks and the read-out: how many octaves the real pitch was moved (up > 0, down < 0)
     int realOctaves() const { return real_ ? realOct_ : 0; }
 
     int latency() const override { return 0; }
@@ -220,9 +227,15 @@ public:
     // QS1 run 3's numbers, for the checks: the newest voice's [0] event pitch (Hz), [1] event level (linear, the grid target),
     // [2] the Fate's pitch (semitones, Orbit and Flyby), [3] the Flare's turns so far
     double probe(int k) const {
+        // and of the instrument: [10] Spiral time used (s), [11] Real scale's octaves, [12] the real seconds of the spiral,
+        // [13] the ring at middle C, [14] [15] the 3:2 pair at middle C, [16] the disk's inner edge at middle C; [4] the drone's pitch
+        if (k >= 10) {
+            const double rc = freqOf(60, 0, 1);
+            return k == 10 ? spiralSec() : k == 11 ? realOctaves() : k == 12 ? realTs_ : k == 13 ? rc : k == 14 ? rc * fifR_[0] : k == 15 ? rc * fifR_[1] : rc * diskR_;
+        }
         const V* nv = nullptr; for (const V& v : v_) if (v.on && (!nv || v.born > nv->born)) nv = &v;
         if (!nv) return 0;
-        return k == 0 ? nv->evF : k == 1 ? nv->evAt : k == 2 ? nv->fSt : nv->evTn;
+        return k == 0 ? nv->evF : k == 1 ? nv->evAt : k == 2 ? nv->fSt : k == 4 ? nv->fDr : nv->evTn;
     }
     int voicesOn() const { int k = 0; for (const V& v : v_) if (v.on) k++; return k; }
 
@@ -421,7 +434,7 @@ private:
         double wph = 0, sph = 0; dsp::Svf f; dsp::Noise nz; int lvl = 0;
         // the Fate
         double tFall = 1e300, fallN = 1, holdN = 0, lingerAt = 1e300, lingerG = 1, Tf = 1, endEsc = 1e300, escG = 1, th = 0;
-        double fN = 440, fStrike = 440;   // the note's frequency now (on the 8-frame grid), and when the ring was struck
+        double fN = 440, fStrike = 440, fDk = 440, fFi0 = 147, fFi1 = 220, fDr = 440, fEv = 440;   // the note's frequency now (on the 8-frame grid), and when the ring was struck
         // Drone (G3): stacked noise ripples, the scan, the moan, the cavities
         qs2::Bp dr[qs2::kDr]; double drPh[qs2::kDr] = {0}, drA[qs2::kDr] = {0}, drW[qs2::kDr] = {0}, drNorm[qs2::kDr] = {0};
         qs2::Bp moan; double scan = 0, moanW = 0, moanT = 0, cav = 0, drF = 0; long rnd = 0; dsp::Noise nz2; long dkT = 0;
@@ -455,7 +468,7 @@ private:
         return hole_->s.hfree ? hole_->s.hor / 1000 : hole_->s.hbeats * 60 / bpm_;
     }
     double spiralSec() const {
-        if (real_) return realT_;   // Real scale: the real time of the inspiral from Start to the merge, sped up as far as the pitch was raised
+        if (real_ && (fate_ == Merge || (fate_ == Event && eventNow_ == qs2::EvMerge))) return realT_;   // Real scale (Merge only): the real time of the inspiral from Start to the merge, sped up as far as the pitch was raised
         if (isFreeB()) return p("btime");
         return qs2::clampd(qs2::noteBeats(*bnote_, 4) * qs2::syncMul(*bsync_) * 60 / bpm_, 0.05, 16);
     }
@@ -496,17 +509,24 @@ private:
             }
             texts();
         }
-        {   // Real scale: the 2,2,0 tone of the final hole (Solar masses = the two holes together), folded into hearing by whole octaves
+        {   // Real scale (QS1 run 3, docs/quasar-dsp.md 11): Solar masses is THE hole (the one that rings, carries the disk and
+            // glows); one fold for every pitch: none while the real pitch is audible (ref 30 to 4000 Hz: 4.3 to 576 Suns), else
+            // whole octaves into 220 to 440 Hz. Per Sun: ring 32312.5 F_220(a), disk inner edge 32312.5 / (r_isco^1.5 + a), the
+            // measured 3:2 pair 1862 and 2793, the Hawking glow 3627 Hz. Only the Merge's time is real (sped up by the fold).
             real_ = p("real") >= 0.5;
-            const double M = p("msun"), q = p("bratio"), nu = q / ((1 + q) * (1 + q)), Mf = qs2::finalMass(M, nu), f0 = qs2::kFsun / Mf;
-            int k = 0; const double ref = f0 * qs2::qnmF(0, 0.7);
-            while (ref * std::exp2(k) < 55 && k < 80) k++;
-            while (ref * std::exp2(k) > 1760 && k > -20) k--;
-            realF_ = f0 * std::exp2(k); realOct_ = k;
+            const double M = std::max(1.0, p("msun")), q = p("bratio"), nu = q / ((1 + q) * (1 + q)), a = qs2::clampd(p("rspin"), 0, 0.998);
+            const double ref = 17285.5 / M;
+            const int k = (ref >= 30 && ref <= 4000) ? 0 : (int)std::ceil(std::log2(220 / ref));
+            realF_ = qs2::kFsun / M * std::exp2(k); realOct_ = k;
+            const double F = qs2::qnmF(0, a), ringSun = qs2::kFsun * F;
+            diskR_ = 1 / ((std::pow(qs2::iscoR(a), 1.5) + a) * F);
+            fifR_[0] = 1862 / ringSun; fifR_[1] = 2793 / ringSun;
+            evapR_ = 3627 * std::exp2(p("bstart")) / ringSun;
+            const double Mt = M / (1 - 0.0484 * 16 * nu * nu);   // the two holes before the merger
             const double kap = 0.7433 - 0.3843 * nu, span = std::max(0.25, p("bstart") + std::log2(kap));
-            const double Mc = M * std::pow(nu, 0.6), fpk = kap * f0 * qs2::qnmF(0, qs2::clampd(p("rspin"), 0, 0.998)), fs = fpk * std::exp2(-span);
+            const double Mc = Mt * std::pow(nu, 0.6), fpk = kap * qs2::kFsun / M * F, fs = fpk * std::exp2(-span);
             const double Tr = qs2::petersTau(fs, Mc) - qs2::petersTau(fpk, Mc);   // seconds from the note-on's pitch to the merge, really
-            realT_ = qs2::clampd(Tr / std::exp2(k), 0.02, 60);
+            realTs_ = Tr; realT_ = qs2::clampd(Tr / std::exp2(k), 0.02, 60);
         }
         curve_ = p("bcurve") / 100;
         nRip_ = (int)std::lround(p("dripple")); nSpots_ = (int)std::lround(p("dspots"));   // read per sample: no lookup there
@@ -634,7 +654,7 @@ private:
                     v.dkRate[j] = std::max(0.5, 60 * xp);
                 }
                 for (int j = 0; j < qs2::kDk; j++) v.dkLev[j] *= v.dkNorm[j] / (mx * 3.2);
-                for (int q = 0; q < 2; q++) { const double f = fN / (q ? 2.0 : 3.0); v.fifth[q].set(std::min(f, 0.45 * sr), 60, sr); v.fiNorm[q] = qs2::bandNorm(f, 60, sr) * qs2::fadeTop(f, sr) * qs2::fadeLow(f) * (q ? 0.7 : 1.0) * 0.5; }
+                for (int q = 0; q < 2; q++) { const double f = q ? v.fFi1 : v.fFi0; v.fifth[q].set(std::min(f, 0.45 * sr), 60, sr); v.fiNorm[q] = qs2::bandNorm(f, 60, sr) * qs2::fadeTop(f, sr) * qs2::fadeLow(f) * (q ? 0.7 : 1.0) * 0.5; }
                 v.dkF = fN;
             }
             // turbulence carried inward: from the outer ring in, each ring's slow random swell multiplies every ring inside it
@@ -856,6 +876,11 @@ private:
                     const double f = freqOf(v.semi, fateSt, pm);
                     if (v.ringStarted && std::fabs(f - v.fN) > 1e-9 * f) retuneRing(v, f / v.fStrike);
                     v.fN = f;
+                    if (real_) {   // Real scale: each generator's own real pitch (dsp 11), the keys transposing from middle C
+                        v.fDk = f * diskR_; v.fFi0 = f * fifR_[0]; v.fFi1 = f * fifR_[1];
+                        v.fDr = dsp::mtof(v.semi + 0.3506 + fateSt) * pm;   // the Perseus wave: every B flat a whole number of octaves above it
+                        v.fEv = v.ev == qs2::EvFlare ? v.fDk : v.ev == qs2::EvEvap ? f * evapR_ : f;
+                    } else { v.fDk = v.fDr = v.fEv = f; v.fFi0 = f / 3; v.fFi1 = f / 2; }
                     if (matOn) { v.f.set(cut, 0.7071 + res * res * 14, sr); const double H = 0.45 * sr / std::max(1.0, f); int l = 0; while (l < qs2wt::NL - 1 && (256 >> l) > H) l++; v.lvl = l; }
                 }
                 const double fN = v.fN;
@@ -955,9 +980,9 @@ private:
                     v.wph += dtw; if (v.wph >= 1) v.wph -= 1;
                     v.sph += 0.5 * dtw; if (v.sph >= 1) v.sph -= 1;
                 }
-                if (drOn) drone(v, grid, fN, gDr, scanA, moanA, cavA, M, S);
-                if (dkOn) disk(v, grid, fN, gDk, heat, flick, fifthA, visc, tilt, M, S);
-                if (v.ev > qs2::EvMerge) { double Me = 0, Se = 0; const double eo = eventLayer(v, grid, fN, tilt, Me, Se); M = M0 + (M - M0) * eo + Me; S = S0 + (S - S0) * eo + Se; }
+                if (drOn) drone(v, grid, v.fDr, gDr, scanA, moanA, cavA, M, S);
+                if (dkOn) disk(v, grid, v.fDk, gDk, heat, flick, fifthA, visc, tilt, M, S);
+                if (v.ev > qs2::EvMerge) { double Me = 0, Se = 0; const double eo = eventLayer(v, grid, v.fEv, tilt, Me, Se); M = M0 + (M - M0) * eo + Me; S = S0 + (S - S0) * eo + Se; }
                 // ---- the voice's level: 2 ms in, the Fate, its own fall into the hole, linger, escape, steal ----
                 double env = std::min(1.0, (t + 1) / (0.002 * sr)) * fateG;
                 bool done = false;
@@ -992,7 +1017,7 @@ private:
     std::string bsyncA_ = "Free", bnoteA_ = "1/1", bsyncB_, bnoteB_; const std::string* bsync_ = &bsyncA_; const std::string* bnote_ = &bnoteA_;
     std::vector<double> bv_, eff_;   // State B's numbers (NaN = not set) and the knobs after Morph, in params() order
     int nRip_ = 4, nSpots_ = 0; double curve_ = 0;
-    bool real_ = false; double realF_ = 440, realT_ = 1; int realOct_ = 0;
+    bool real_ = false; double realF_ = 440, realT_ = 1, realTs_ = 1, diskR_ = 1, fifR_[2] = {1.0 / 3, 0.5}, evapR_ = 1; int realOct_ = 0;
     std::shared_ptr<const qs2wt::Table> tab_, tabA_, tabB_, sub_;   // sub_: the Basic table's sine (frame 0), made in the constructor
     RenderContext ctx_;
     std::unique_ptr<bh2::BlackHole> hole_;

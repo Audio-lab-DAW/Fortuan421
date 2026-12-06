@@ -25,9 +25,9 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
   + 2nd harmonic, Fifth at note/3 and /2, hot spots at note/(k+1) with light curve and Tilt (disk() takes tilt). quasar_check 77.
 
 - T3 (6 Dec, alengine 0.93): QS1 run 3 Events (8) and Fates Orbit/Flyby (9); qs2Probe(I, k) for checks (Quasar::probe). quasar_check 87.
+- T4 (6 Dec, alengine 0.94): Real scale of dsp 11 (diskR_, fifR_, evapR_, v.fDk/fFi0/fFi1/fDr/fEv per voice). quasar_check 92.
 
 ## Next
-- T4: Real scale of dsp 11 (msun = THE hole, fold rule ref = 17285.5/msun, disk edge, Fifth 1862/2793, Evap glow 3627, Drone +35.06 ct, real time only for Merge).
 - QS1 run 4: presets (docs/quasar-presets.json), CPU forms.
 - Presets from docs/quasar-presets.json (QS1) when written.
 

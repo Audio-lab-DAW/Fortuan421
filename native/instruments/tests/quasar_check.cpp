@@ -267,15 +267,15 @@ int main() {
         { auto A = make(SR, ev + "\"Jet\",\"btilt\":0}"), B = make(SR, ev + "\"Jet\",\"btilt\":90}");
           Out a = render(*A, SR, {{0, 0, 57}}, 0.6), b = render(*B, SR, {{0, 0, 57}}, 0.6);
           ok(zcFreq(a, 0.15, 0.3) > 2 * zcFreq(a, 0.0, 0.03) || zcFreq(a, 0.15, 0.3) > 600, "Jet sweeps up"); }
-        // Real scale: the 2,2,0 tone of the final hole of 65 Suns (Ratio 0.8: 61.9 Suns), spin 0.7: about 279 Hz, at middle C
+        // Real scale (QS1 run 3, dsp 11): the 2,2,0 tone of THE hole of 65 Suns, spin 0.7: 266 Hz (audible: not moved), at middle C
         const std::string rr = "{\"preset\":\"quasar\",\"mass\":0,\"bin\":-90,\"rng\":-6,\"rover\":0,\"rmodes\":1,\"rlen\":800,\"fate\":\"Merge\",\"real\":1";
         auto ringF = [&](const std::string& x, int note) { auto I = make(SR, rr + x + "}"); Out o = render(*I, SR, {{0.0, 0, note}}, 0.5); return zcFreq(o, 0.01, 0.2); };
-        const double nu = 0.8 / 3.24, Mf = 65 * (1 - 0.0484 * 16 * nu * nu), fx = 32310 / Mf * (1.5251 - 1.1568 * std::pow(0.3, 0.1292));
+        const double fx = 32312.5 / 65 * (1.5251 - 1.1568 * std::pow(0.3, 0.1292));
         const double r65 = ringF(",\"msun\":65", 60), r65t = ringF(",\"msun\":65,\"tune\":12", 60), r650 = ringF(",\"msun\":650", 60), r6e6 = ringF(",\"msun\":6500000", 60);
         ok(std::fabs(r65 / fx - 1) < 0.03, "Real scale: 65 Suns ring at " + std::to_string(r65) + " Hz (the formula: " + std::to_string(fx) + ")");
         ok(std::fabs(r65t / r65 - 1) < 0.01, "Real scale ignores Tune");
-        ok(std::fabs(r650 / (fx / 10 * 2) - 1) < 0.03, "10 x the mass rings 10 x lower, folded up one octave: " + std::to_string(r650) + " Hz");
-        ok(r6e6 > 50 && r6e6 < 1800, "6.5 million Suns are folded into hearing: " + std::to_string(r6e6) + " Hz");
+        ok(std::fabs(r650 / (fx / 10 * 16) - 1) < 0.03, "10 x the mass rings 10 x lower (26.6 Hz, under 30), raised 4 octaves: " + std::to_string(r650) + " Hz");
+        ok(r6e6 > 220 && r6e6 < 440, "6.5 million Suns are folded into hearing: " + std::to_string(r6e6) + " Hz");
         ok(std::fabs(ringF(",\"msun\":65", 72) / r65 - 2) < 0.06, "Real scale: the keys transpose from middle C");
         ok(ringF(",\"msun\":65,\"rspin\":0.95", 60) > 1.15 * r65, "Real scale: a faster spin rings higher");
         // Morph and State B
@@ -352,6 +352,21 @@ int main() {
             ok(std::fabs(mx - 10.8) < 0.1 && std::fabs(mn + 8.2) < 0.1, "Orbit edge-on at Doppler 100 %: +" + std::to_string(mx) + " / " + std::to_string(mn) + " semitones (+10.8 / -8.2)");
         }
     }
+        {   // T4: Real scale of QS1 run 3 (dsp 11, 13.7)
+            auto info = [&](const std::string& x, int k) { auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Merge\",\"real\":1," + x + "}"); return al::inst::qs2Probe(I.get(), k); };
+            const std::string gw = "\"msun\":67.6,\"bratio\":0.806,\"rspin\":0.67,\"bstart\":2.84";
+            ok(std::fabs(info(gw, 13) / 249.8 - 1) < 0.003 && std::fabs(info(gw, 12) / 0.163 - 1) < 0.02 && info(gw, 11) == 0 && std::fabs(info(gw, 10) / 0.163 - 1) < 0.02,
+               "Real scale, the 2015 merger: ring " + std::to_string(info(gw, 13)) + " Hz (249.8), spiral " + std::to_string(info(gw, 10)) + " s (0.163), octaves " + std::to_string(info(gw, 11)));
+            ok(info("\"msun\":4300000", 11) == 16 && info("\"msun\":1", 11) == -6 && info("\"msun\":10", 11) == 0, "Real scale folds: 4.3 million Suns +16, 1 Sun -6, 10 Suns 0 octaves");
+            const std::string dk = "\"msun\":6.3,\"rspin\":0.7";
+            ok(std::fabs(info(dk, 14) / 295.6 - 1) < 0.003 && std::fabs(info(dk, 15) / 443.3 - 1) < 0.003 && std::fabs(info(dk, 16) / 738 - 1) < 0.005,
+               "Real scale, a 6.3 Sun disk: pair " + std::to_string(info(dk, 14)) + " and " + std::to_string(info(dk, 15)) + " Hz (295.6, 443.3), inner edge " + std::to_string(info(dk, 16)) + " (738)");
+            { auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Collapse\",\"real\":1,\"msun\":67.6}");
+              ok(std::fabs(al::inst::qs2Probe(I.get(), 10) - 0.8) < 1e-9, "Real scale leaves Spiral time to the knob when the Fate is not Merge"); }
+            { auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"real\":1,\"drn\":-6,\"msun\":1000}"); float L[64], R[64];
+              I->noteOn(0, 70, 0.9); I->process(L, R, 64);
+              ok(std::fabs(al::inst::qs2Probe(I.get(), 4) / 475.7 - 1) < 0.002, "Real scale, Drone: B flat 4 = " + std::to_string(al::inst::qs2Probe(I.get(), 4)) + " Hz (475.7, raised 57 octaves)"); }
+        }
     // ---- CPU: 4 held voices, everything on ----
     {
         auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"mat\":-12,\"msub\":-18,\"mnoise\":-30,\"bharm\":50,\"bwave\":30,\"becc\":40,\"btime\":4}");
