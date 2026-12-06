@@ -55380,12 +55380,22 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
 (function lfDevGlow(){const st=document.createElement('style'),G='var(--lfGlow,var(--tm-accent,#4c8dff))',
  grp=['.seg','.abt','.etm','.ndtb','.eqty'],S=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
  B=grp.map(g=>'.dev '+g+'>button.on::before,.dev '+g+'>button[aria-pressed="true"]::before').join(','),A=B.replace(/::before/g,'::after');
- st.textContent=S+'{box-shadow:0 0 0 1px color-mix(in srgb,'+G+' 55%,rgba(255,255,255,.7)),0 0 4px 0 color-mix(in srgb,'+G+' 55%,transparent),'+
-  'inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 1px rgba(0,0,0,.28)!important;'+
-  'filter:brightness(1.05) saturate(1.06);text-shadow:0 1px 1px rgba(0,0,0,.22);position:relative;z-index:2;isolation:isolate}'+
-  B+','+A+'{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1}'+
-  B+'{background:linear-gradient(115deg,transparent 15%,rgba(255,60,170,.3) 30%,rgba(255,220,70,.3) 40%,rgba(80,255,200,.3) 50%,rgba(70,150,255,.33) 60%,rgba(180,90,255,.28) 70%,transparent 85%);mix-blend-mode:overlay}'+
-  A+'{background:linear-gradient(180deg,rgba(255,255,255,.4) 0%,rgba(255,255,255,.12) 46%,rgba(255,255,255,0) 54%,rgba(0,0,0,0) 72%,rgba(0,0,0,.16) 100%),radial-gradient(90% 60% at 50% 115%,rgba(255,255,255,.22),transparent 70%)}';
+ /* live fix (6 Dec, round 2): no dark or white ring: the edge is a 1 px glossy rim with a prism (a masked conic gradient, drawn once); a soft
+    accent glow of about 7 px; the gloss is inset shading; a slow light sheen with a prism band crosses the glass every 7 s (transform only,
+    so the compositor moves it: no repaint, near-zero CPU; still under reduced motion). Text: weight 500 (600 looked fat) and tinted with the
+    accent, so the black text on Rutherford's gold becomes a deep warm brown that stays readable, white text gets a faint tint. */
+ st.textContent=S+'{border-color:transparent!important;outline-color:transparent;overflow:hidden;'+
+  'box-shadow:0 0 7px 0 color-mix(in srgb,'+G+' 55%,transparent),0 0 2px 0 color-mix(in srgb,'+G+' 70%,transparent),'+
+  'inset 0 1px 0 rgba(255,255,255,.55),inset 0 9px 9px -7px rgba(255,255,255,.3),inset 0 -7px 8px -7px rgba(0,0,0,.2)!important;'+
+  'filter:brightness(1.05) saturate(1.06);font-weight:500!important;letter-spacing:.01em;color:color-mix(in srgb,var(--tm-onAccent,#fff) 78%,'+G+')!important;'+
+  'text-shadow:0 1px 0 rgba(255,255,255,.18),0 0 1px rgba(0,0,0,.12);position:relative;z-index:2;isolation:isolate}'+
+  B+','+A+'{content:"";position:absolute;pointer-events:none;z-index:-1}'+
+  B+'{inset:0;border-radius:inherit;padding:1px;background:conic-gradient(from 200deg,rgba(255,255,255,.85),rgba(255,120,200,.55),rgba(255,225,120,.6),rgba(255,255,255,.35),rgba(110,255,215,.55),rgba(110,170,255,.6),rgba(200,140,255,.5),rgba(255,255,255,.85));'+
+  '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.75}'+
+  A+'{top:0;bottom:0;left:-60%;width:60%;background:linear-gradient(105deg,transparent 10%,rgba(255,255,255,.16) 30%,rgba(255,120,200,.14) 42%,rgba(255,230,120,.14) 50%,rgba(120,255,220,.14) 58%,rgba(120,170,255,.16) 66%,rgba(255,255,255,.12) 76%,transparent 90%);'+
+  'transform:translateX(0);animation:lfGlassSheen 7s ease-in-out infinite;will-change:transform}'+
+  '@keyframes lfGlassSheen{0%,62%{transform:translateX(0)}100%{transform:translateX(370%)}}'+
+  '@media (prefers-reduced-motion:reduce){'+A+'{animation:none;display:none}}';
  document.head.appendChild(st)})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
