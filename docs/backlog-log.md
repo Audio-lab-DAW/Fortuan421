@@ -12490,3 +12490,7 @@ Summary: task AS: shown name is now Proxima Centauri.
 - Build requested for PW 3b (alengine 0.71), BH2 E1 (0.72, Black Hole), NP 22 (0.73, 'where') and the key line.
 - Test on your Mac (after native-app-92): RL1 first (a VST3 instrument added into an open song plays); then the PW 3b, NP 22 and BH2 E1 lists above; Black Hole on a pad with Trigger = Sidechain and a kick as the key: the pad collapses on each kick.
 - Summary line: task NB build 10: Black Hole's sidechain key reaches 421Thalamus; ci_local 35/35 + app 3/3, fx_check 367/367; build requested (alengine 0.73).
+
+## 6 December 2026, 02:15 Brussels: speed rule for every lane (scheduling chat, CLAUDE.md only)
+The user, 02:11: "speed up all the tasks and lanes to save more time with the same amount of usage". CLAUDE.md, 'More per run': up to three finished steps per run instead of one, read less, end at once when there is nothing to do.
+Summary: all lanes: up to three steps per run from now on (CLAUDE.md).
