@@ -12727,3 +12727,22 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Likely: taskSND_12.py: the test was last changed by: 59973017 v0.523: task SND-12: analog Hi-Fi voice in the pooled engine: band-limited saw, square and triangle, 
 - Likely: taskUP_17.py: the test was last changed by: c733a444 v0.755: task UP area 1 (round 3): Performance Frames reads 'N fps' until the screen rate is measured 
 - Installed apps keep v0.745. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+
+## 6 December 2026: task PW 6 (v0.761): an armed instrument track no longer keeps the web engine awake
+- Found (tools/perf/pw/pw_census.py, new: timers, frame loops and a CPU profile with a stand-in 421Thalamus playing, timer wrapper from
+  page start): with no track armed the web engine already rests; what keeps it awake now is mostly pwcWhy's 'armed' (ANY armed track),
+  though keys on an instrument track go to 421Thalamus (task NB live notes), not to a web voice. Main-thread audio bookkeeping while
+  resting is small (tick + schedule ~5 ms a second, bgfTick keys ~2.5 ms a second in the cloud); the meters' cost (trackMeters/mtrPeak
+  ~20 ms a second) is lane PM's drawing.
+- Now 'armed' counts only tracks that still need the web engine: audio tracks, t.rec, instruments without native live notes
+  (nbLiveOk false) and lane J's fast MIDI targets (LTF.tgt). pwaEng(t), PW_HOOKS.armed(); UI.pwArm===false = the old rule.
+  tools/perf/pw/pw6.py (+ pw6_block.js), only pwcWhy's line edited.
+- Before -> after (headless, Fractals, stand-in engine, one instrument track armed, playing): pwcWhy 'armed' -> '', context
+  running -> suspended, live worklet processors 5 -> 0; a key still goes to the engine (live on/off) and does not wake it.
+- Lane J hint: with 421Thalamus on, the fast MIDI path (LTF, shell MIDI straight into the web worklet) still plays an armed track's
+  notes in the web engine, not in 421Thalamus; if LTF stepped aside for tracks nbLiveOk takes, those tracks could rest too.
+- Gate note: the nightly's taskPW_3b failure (v0.755) does not repeat here: taskPW_3b 11/11, taskPW_5 10/10, taskPW_2c 17/17.
+- Tests: taskPW_6 13/13, lint clean, smoke none clean.
+- Test on your Mac: 1) 421Thalamus on, arm an instrument track, play: the performance report's web engine load stays near 0;
+  2) play keys on that track while it plays and while stopped: they sound as before; 3) arm an audio track: input monitoring as before.
+- Summary: task PW 6 v0.761: an armed instrument track no longer keeps the web engine awake while 421Thalamus plays (live worklet processors 5 -> 0, headless).

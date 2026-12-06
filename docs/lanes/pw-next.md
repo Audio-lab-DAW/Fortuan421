@@ -29,8 +29,11 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   past meters/listen stage on the beat's frame; web song clicks skipped (clickSound wrapper), pwcWhy 'click' gone with caps click.
   State PWCK, pwk*, PW_HOOKS.click. taskPW_5 10/10, pw_click_check 12/12. Count-in still web ('count', first 0.6 s). Needs native build.
   NOTE: other lanes bump alengine and VERSION often: fetch right before committing, redo with the next numbers.
+- PW 6 v0.761: pwcWhy 'armed' only for tracks needing web (audio, t.rec, !nbLiveOk, LTF.tgt fast MIDI): pwaEng, PW_HOOKS.armed,
+  UI.pwArm. taskPW_6 13/13. Live 5 -> 0 with an instrument track armed. tools/perf/pw/pw_census.py = timers + CPU profile, engine on.
 ## Next
-- PW 2b: worklets not BUILT for resting tracks (hook PW_HOOKS.graph in lane K's syncGraph); rebuild on off/select. Low value.
+- Left awake reasons: count-in ('count'), rec, audio arm/mic, midiclock, LTF fast MIDI (lane J hint logged). Resting main-thread audio
+  work is small (tick+schedule ~5, bgfTick ~2.5 ms/s cloud): PW 4c could gate tick to the loop/stop checks while PWZ.on.
 - PW 3c (next): the EQ's spectrum (needs per-track samples: 'ts' is 256 frames only) via a tapped block; then pwcWhy's
   'display' and PW 1's selected-path exception go. Ducker 'spec' focus (32 bands, X.mxSB) still web.
   Native edits: tools/perf/pw/pw3_native.py pattern (anchors, re-runnable).

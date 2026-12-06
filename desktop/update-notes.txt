@@ -22,3 +22,4 @@ v0.756: the metronome's click plays in 421Thalamus, so the web engine can rest w
 v0.757: the performance report names the small one-off drawing jobs it used to call 'unnamed', so the next report shows where they go (task PX 2f).
 v0.758: smoother playing with the mixer open: the pans' stereo scopes keep their channel list and stop measuring the page on every draw (task PM 3c).
 v0.760: an MPE controller's fingers each bend and press their own note in 421Thalamus too (task NP 23; needs the new native build).
+v0.761: playing with an armed instrument track no longer wakes the web engine while 421Thalamus plays; your keys still play in 421Thalamus (task PW 6).
