@@ -1,3 +1,4 @@
+v0.819 live fix: the start splash stays 2.5 s and no longer shows 'Click to continue' (a click or key still skips it).
 v0.817 live fix: the overview shows the master loudness map as a lane at the very bottom.
 v0.816 live fix: the Map wave switches to the live view the moment a key or pad is pressed on a device, the keyboard or MIDI (no waiting for sound).
 v0.814 live fix: the Track controls window opens at full size over the devices, the transport bar and the Map (never squeezed into a scrolling box); Settings stays on top of it.
