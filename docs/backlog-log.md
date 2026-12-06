@@ -12699,3 +12699,7 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 - ci_local: PASS 39/39 checks + the packaged app 3/3 runs on 2 cores (on NP 23's base; after rebasing on BH2 E2: build clean, nb_instdr_check 9/9, nb_quasar_check, pw_devgr 21/21, np_mpe 24/24, pw_click 12/12, nb_meters 26/26). No build requested: PW 5's request (02:39 UTC) was 55 minutes old and no native-app-95 yet; the next NB run requests (or retries) with 0.76 to 0.79.
 - QS2 / QS3 needs: read "di"[trackId] in the page's Quasar display (QS3's area); G4 fills more numbers.
 - Summary line: task NB QS2 needs 2: instruments report for their displays (alengine 0.79, "di" in the meter line; Quasar: voices and peak), nb_instdr_check 9/9, ci_local 39/39 + app 3/3.
+
+## 2026-12-06: task API run (QA glass_gs1.py)
+Reran glass_gs1.py alone: 5 of 64 checks fail every time (lens rim on transport, rectangle list resent on scroll/zoom, new track height list, Light tint alpha 0). Not load; glass engine is another lane's code, so only a cause note was written on the QA line.
+Summary line: glass_gs1 fails deterministically, cause noted for the glass lane; no app change.
