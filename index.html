@@ -54929,6 +54929,22 @@ PXF.dt=-1;PXF.dv=false;PXF.gs=0;
 {const st=document.createElement('style');st.textContent='body.pxcab #mixWin svg.cabs{will-change:transform}';document.head.appendChild(st)}
 function pxCabSync(){const on=!(typeof UI!=='undefined'&&UI.pxCab===false),b=document.body;if(b.classList.contains('pxcab')!==on)b.classList.toggle('pxcab',on)}
 try{pxCabSync()}catch(e){console.error("task PX 2b",e)}
+/* ===== (thread "Fix track level meters", 6 Dec 2026; the user, 17:12: "there are still some levels not working") the header meters fit
+   their track. In the Track controls grid the level meter spans its squares (5 rows by default, about 102 px) while a normal track shows
+   only the top rows (.zw's max-height, about 60 px); the bars grow from the box's bottom, which was cut off, so a quiet or medium level
+   never showed and only loud tracks peeked in. Now the meter box ends where the track's controls end (max-height from the grid's shown
+   height and the meter's own top), set when the headers are laid out and when a track's height changes (one ResizeObserver per grid,
+   nothing per frame). A meter outside the grid (the old flowing layout) is untouched. UI.hmf===false = as before. Names hmf..., HMF. ===== */
+const HMF={ro:null,L:null,n:0};
+function hmfFit(vm){if(!vm||!vm.isConnected)return;const zw=vm.parentElement,on=UI.hmf!==false&&zw&&zw.classList.contains('zw')&&!!vm.style.gridRow;
+  if(!on){if(vm.style.maxHeight)vm.style.removeProperty('max-height');return}
+  const v=Math.max(8,zw.clientHeight-vm.offsetTop)+'px';if(vm.style.maxHeight!==v){vm.style.setProperty('max-height',v,'important');HMF.n++}}
+function hmfZw(zw){const vm=zw&&zw.querySelector(':scope>.vm');if(vm)hmfFit(vm)}
+function hmfAll(){if(typeof hdrin==='undefined'||!hdrin)return;if(!HMF.ro&&typeof ResizeObserver==='function')HMF.ro=new ResizeObserver(es=>{for(const e of es)try{hmfZw(e.target)}catch(x){}});
+  for(const vm of hdrin.querySelectorAll('.hdr .zw>.vm')){const zw=vm.parentElement;if(HMF.ro&&!zw._hmf){zw._hmf=1;HMF.ro.observe(zw)}hmfFit(vm)}}
+{const _a=ufGdApply;ufGdApply=function(root){const r=_a.apply(this,arguments);try{if(!root||root===hdrin)hmfAll()}catch(e){console.error('header meters fit',e)}return r}}
+{const _tm=trackMeters;trackMeters=function(){const r=_tm.apply(this,arguments);try{if(trackMeters.L!==HMF.L){HMF.L=trackMeters.L;hmfAll()}}catch(e){}return r}}
+/* ===== end of the header meters fit ===== */
 /* ===== (task PX 2k) Animations off: no 0.01 ms CSS transition on what the frame writes (see tools/perf/px/px2k_edit.py). The fxstill rule
    gives every element a transition of every property; the meters' bars, the arrangement's transform, the time display, the Play button's glow
    and the time flag change each frame and have no transition of their own, so they start a transition (and its events) each frame. Same look.
