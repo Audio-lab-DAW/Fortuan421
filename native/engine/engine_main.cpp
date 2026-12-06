@@ -138,6 +138,7 @@
 // alengine 1.01 (task BH2 tuning): Black Hole in line with BH1's six reference settings: the gain, the head's ratio, the Smear
 //   lag and the Orbit feed move in straight lines between control steps (no zipper above 4 kHz), and a splice is weighed where the
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
+// alengine 1.04 (task QS2 T7): Quasar's display report has 15 numbers, [14] = the real spiral's seconds with Real scale. No message changed.
 // alengine 1.03 (task NB, the user 6 Dec 16:37 and 16:50: "could not open the chosen output" at EVERY start, the same output
 //   chosen again worked; "general for everybody"): a strict open whose output is not there yet no longer gives up at once. It
 //   matches by name when the uid changed (no device names in the code), and otherwise WAITS: it tries again every 250 ms for
@@ -2483,7 +2484,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.03\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.04\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

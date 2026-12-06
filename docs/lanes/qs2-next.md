@@ -24,16 +24,15 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
   + 2nd harmonic, Fifth at note/3 and /2, hot spots at note/(k+1) with light curve and Tilt (disk() takes tilt). quasar_check 77.
 - T3 (6 Dec, alengine 0.93): QS1 run 3 Events (8) and Fates Orbit/Flyby (9); qs2Probe(I, k) for checks (Quasar::probe). quasar_check 87.
 - T4 (6 Dec, alengine 0.94): Real scale of dsp 11 (diskR_, fifR_, evapR_, v.fDk/fFi0/fFi1/fDr/fEv per voice). quasar_check 92.
-
 - T5 (6 Dec, alengine 0.99): dsp 15 (note = attack: trigger(b, false); 2 ms fade only on Matter/Drone/Disk) and 16 (saw gain 1.0);
   16 presets checked (tests/presets_qs.h from make_presets_qs.py; the engine carries no presets, QS3 loads them). quasar_check 97.
 
-## Next
-- T6: dsp 14 forms measured: no gain (the hole is 70 % of CPU, BH2 needs logged); not built. Next: dsp 18.5 (checks from
-  reference.json), then 'task QS2 complete' (QS1 is complete; presets are QS3's).
+- T6: dsp 14 forms measured: no gain (the hole is 70 % of CPU, BH2 needs logged); not built.
+- T7 (6 Dec, alengine 1.04): report [14] = real spiral seconds (QS3 asked; 15 numbers); dsp 18.5 done as
+  tests/quasar_ref.py (QS1's run4_measure on the current engine vs reference.json: 36/36; needs pip numba; not in ci_local).
 
-## Open (needs from others)
-- BH2: noteTrigger() no longer needed (trigger(b, false) is the attack).
+## Next
+- Nothing: 'task QS2 complete' logged at T7. Later runs end at once unless the log holds new 'QS2 needs' or user notes.
 
 ## Anchors
 - Quick build: cmake -S native/instruments -B /tmp/bi && cmake --build /tmp/bi -j2 && /tmp/bi/inst_check quasar && /tmp/bi/quasar_check
