@@ -65,8 +65,8 @@ check("q" not in R and "fx_q" in R, "the instruments' reports stay out of 'dr' (
 got = sum(v[0] for v in D.get("q", [])); want = frames / 2048
 check(want > 0 and abs(got - want) <= .12 * want + 2, "%d windows in %.0f frames (2048-frame reports: %.1f)" % (got, frames, want), {"got": got, "want": want})
 A = [v[1:] for v in D.get("q", [])]
-check(A and all(len(a) == 2 for a in A) and max(a[0] for a in A) == 2 and min(a[0] for a in A) >= 0 and 0 < max(a[1] for a in A) < 8,
-      "the report: 2 voices at most (the notes ring out on the default Fate), a peak above 0 while they sound", A[:3] + A[-2:])
+check(A and all(len(a) >= 2 for a in A) and max(a[0] for a in A) == 2 and min(a[0] for a in A) >= 0 and 0 < max(a[1] for a in A) < 8,
+      "the report (2 numbers, 14 since QS2 G4): 2 voices at most (the notes ring out on the default Fate), a peak above 0 while they sound", A[:3] + A[-2:])
 check(max([v[0] for vs in D.values() for v in vs] or [0]) <= 16, "no entry says more than 16 windows")
 time.sleep(.3); after = [m for t, m in E.ev if t > t1 + .4 and m.get("di")]
 check(len(after) <= 2, "after stop the reports stop", len(after))

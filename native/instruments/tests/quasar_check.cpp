@@ -6,6 +6,9 @@
 //   fates    every Fate, One-shot and Gate, sounds, is finite and ends; Collapse ends sooner than Drone; Orbit moves left and right
 //   time     a longer Spiral time puts the merge later
 //   rates    44.1, 96 and 192 kHz: sound, finite, sane level, ends
+//   G4       the Events sound and end, Evaporation runs away upward and flashes, the tidal glow fades, the Flare circles and
+//            rises, the Jet beams; Real scale (65 Suns ring at the formula's pitch, 10 x the mass 10 x lower, Tune ignored,
+//            spin moves the pitch); Morph moves knobs and switches to State B; the display report
 //   cpu      4 held voices (Binary, Ring and Matter on, the hole working) at 48 kHz: percent of one core
 #include <chrono>
 #include <cmath>
@@ -186,6 +189,64 @@ int main() {
         const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         std::printf("cpu    4 voices of Drone (12 ripples) and Disk (6 hot spots, Fifth) at 48 kHz: %.2f %% of one core\n", sec / 10 * 100);
         ok(finite(o), "drone and disk cpu render finite");
+    }
+    // ---- G4: the Events, Real scale, Morph and State B, the display report ----
+    {
+        auto rms = [](const Out& o, double a, double b) { double e = 0; long n = 0; for (long i = (long)(a * o.sr); i < (long)(b * o.sr) && i < (long)o.L.size(); i++, n++) e += o.L[i] * o.L[i] + o.R[i] * o.R[i]; return std::sqrt(e / std::max(1L, n)); };
+        auto side = [](const Out& o) { double a = 0, b = 0; for (size_t i = 0; i < o.L.size(); i++) { a += std::pow(o.L[i] - o.R[i], 2); b += std::pow(o.L[i] + o.R[i], 2); } return a / std::max(1e-12, b); };
+        const char* evs[] = {"Tidal disruption", "Flare", "Jet", "Evaporation"};
+        for (const char* e : evs) for (int k = 0; k < 2; k++) {
+            auto I = make(k ? 96000 : SR, std::string("{\"preset\":\"quasar\",\"fate\":\"Event\",\"event\":\"") + e + "\",\"btime\":0.8,\"mat\":-18,\"drn\":-24}");
+            Out o = render(*I, k ? 96000 : SR, {{0.05, 0.1, 57}, {0.4, 2, 69}}, 4, k ? 61 : 128);
+            const double pk = std::max(peak(o.L), peak(o.R));
+            ok(finite(o) && pk > 0.01 && pk < 2 && peak(o.L, (long)(3.6 * o.sr)) < 1e-5, std::string("Event ") + e + (k ? " at 96 kHz, block 61" : "") + ": peak " + std::to_string(pk) + ", ends at " + std::to_string(endSec(o)) + " s");
+        }
+        const std::string ev = "{\"preset\":\"quasar\",\"mass\":0,\"rng\":-90,\"fate\":\"Event\",\"btime\":0.8,\"event\":";
+        { auto I = make(SR, ev + "\"Evaporation\"}"); Out o = render(*I, SR, {{0, 0, 57}}, 1.2);
+          const double f1 = zcFreq(o, 0.08, 0.16), f2 = zcFreq(o, 0.64, 0.72);
+          ok(f2 > 1.3 * f1, "Evaporation runs away upward: " + std::to_string(f1) + " -> " + std::to_string(f2) + " Hz");
+          ok(peak(o.L, (long)(0.80 * SR), (long)(0.83 * SR)) > peak(o.L, (long)(0.1 * SR), (long)(0.2 * SR)), "Evaporation ends in a flash"); }
+        { auto I = make(SR, ev + "\"Tidal disruption\"}"); Out o = render(*I, SR, {{0, 0, 57}}, 1.2);
+          const double a = rms(o, 0.08, 0.12), b = rms(o, 0.40, 0.44);
+          ok(a > 4 * b, "Tidal disruption: the glow fades as t^(-5/3): rms " + std::to_string(a) + " -> " + std::to_string(b)); }
+        { auto I = make(SR, ev + "\"Flare\"}"); Out o = render(*I, SR, {{0, 0, 57}}, 1.0);
+          ok(side(o) > 0.05, "Flare circles left and right: side " + std::to_string(side(o)));
+          ok(zcFreq(o, 0.6, 0.75) > 1.2 * zcFreq(o, 0.15, 0.3), "Flare rises toward the note: " + std::to_string(zcFreq(o, 0.15, 0.3)) + " -> " + std::to_string(zcFreq(o, 0.6, 0.75)) + " Hz"); }
+        { auto A = make(SR, ev + "\"Jet\",\"btilt\":0}"), B = make(SR, ev + "\"Jet\",\"btilt\":90}");
+          Out a = render(*A, SR, {{0, 0, 57}}, 0.6), b = render(*B, SR, {{0, 0, 57}}, 0.6);
+          ok(rms(a, 0, 0.3) > 1.3 * rms(b, 0, 0.3), "Jet pointed at you (Tilt 0) is louder than seen from the side: " + std::to_string(rms(b, 0, 0.3)) + " -> " + std::to_string(rms(a, 0, 0.3)));
+          ok(zcFreq(a, 0.15, 0.3) > 2 * zcFreq(a, 0.0, 0.03) || zcFreq(a, 0.15, 0.3) > 600, "Jet sweeps up"); }
+        // Real scale: the 2,2,0 tone of the final hole of 65 Suns (Ratio 0.8: 61.9 Suns), spin 0.7: about 279 Hz, at middle C
+        const std::string rr = "{\"preset\":\"quasar\",\"mass\":0,\"bin\":-90,\"rng\":-6,\"rover\":0,\"rmodes\":1,\"rlen\":800,\"fate\":\"Merge\",\"real\":1";
+        auto ringF = [&](const std::string& x, int note) { auto I = make(SR, rr + x + "}"); Out o = render(*I, SR, {{0.0, 0, note}}, 0.5); return zcFreq(o, 0.01, 0.2); };
+        const double nu = 0.8 / 3.24, Mf = 65 * (1 - 0.0484 * 16 * nu * nu), fx = 32310 / Mf * (1.5251 - 1.1568 * std::pow(0.3, 0.1292));
+        const double r65 = ringF(",\"msun\":65", 60), r65t = ringF(",\"msun\":65,\"tune\":12", 60), r650 = ringF(",\"msun\":650", 60), r6e6 = ringF(",\"msun\":6500000", 60);
+        ok(std::fabs(r65 / fx - 1) < 0.03, "Real scale: 65 Suns ring at " + std::to_string(r65) + " Hz (the formula: " + std::to_string(fx) + ")");
+        ok(std::fabs(r65t / r65 - 1) < 0.01, "Real scale ignores Tune");
+        ok(std::fabs(r650 / (fx / 10 * 2) - 1) < 0.03, "10 x the mass rings 10 x lower, folded up one octave: " + std::to_string(r650) + " Hz");
+        ok(r6e6 > 50 && r6e6 < 1800, "6.5 million Suns are folded into hearing: " + std::to_string(r6e6) + " Hz");
+        ok(std::fabs(ringF(",\"msun\":65", 72) / r65 - 2) < 0.06, "Real scale: the keys transpose from middle C");
+        ok(ringF(",\"msun\":65,\"rspin\":0.95", 60) > 1.15 * r65, "Real scale: a faster spin rings higher");
+        // Morph and State B
+        const std::string mo = "{\"preset\":\"quasar\",\"mass\":0,\"bin\":-90,\"rng\":-6,\"rover\":0,\"rmodes\":1,\"rlen\":800,\"fate\":\"Merge\",\"b\":{\"tune\":12,\"fate\":\"Collapse\"}";
+        auto mF = [&](const std::string& x) { auto I = make(SR, mo + x + "}"); Out o = render(*I, SR, {{0.0, 0, 57}}, 0.5); return zcFreq(o, 0.01, 0.12); };
+        const double m0 = mF(",\"morph\":0"), m100 = mF(",\"morph\":100"), m50 = mF(",\"morph\":50");
+        ok(std::fabs(m0 / 220 - 1) < 0.03 && std::fabs(m100 / 440 - 1) < 0.03 && std::fabs(m50 / (220 * std::sqrt(2.0)) - 1) < 0.03, "Morph moves Tune to State B's: " + std::to_string(m0) + ", " + std::to_string(m50) + ", " + std::to_string(m100) + " Hz");
+        { auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"bin\":-90,\"mat\":-12,\"morph\":100,\"b\":{\"fate\":\"Collapse\"}}");
+          Out o = render(*I, SR, {{0.0, 3, 57}}, 3); ok(endSec(o) < 1.5, "State B's Fate (Collapse) from Morph 50 %: ends at " + std::to_string(endSec(o)) + " s"); }
+        // the display report: 14 numbers; the holes' separation shrinks toward the merge
+        { auto I = make(SR, "{\"preset\":\"quasar\",\"btime\":2,\"rng\":-6}");
+          float d[64]; uint32_t seq = 0; double s1 = -1, s2 = -1; int n = 0; bool sane = true;
+          Out o; o.sr = SR; o.L.assign(128, 0); o.R.assign(128, 0);
+          I->noteOn(0, 57, 0.9);
+          for (int b = 0; b < (int)(2.4 * SR / 128); b++) {
+              I->process(o.L.data(), o.R.data(), 128);
+              n = I->drRead(d, seq);
+              for (int k = 0; k < n; k++) sane = sane && std::isfinite(d[k]);
+              if (b == (int)(0.3 * SR / 128)) s1 = d[3];
+              if (b == (int)(1.8 * SR / 128)) s2 = d[3];
+          }
+          ok(n == 14 && sane && s1 > 0 && s1 <= 1 && s2 < s1, "the report: 14 numbers, separation " + std::to_string(s1) + " -> " + std::to_string(s2) + ", ring level " + std::to_string(d[4])); }
     }
     // ---- CPU: 4 held voices, everything on ----
     {

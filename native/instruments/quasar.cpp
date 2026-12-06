@@ -9,6 +9,10 @@
 // Modes, Overtones, Strike, Length) and the Fate Merge with a click-free hand-over; G3 Drone and Disk; G4 Events, Real
 // scale, Render, the display report, Morph and State B of Quasar's own ids, presets. Done: G1, G2 (alengine 0.74); G3 (alengine 0.75): Drone (Ripples, Scan,
 // Moan, Cavities, Octave) and Disk (Inner and Outer edge, Heat, Flicker and its rate, Fifth, Hot spots, Viscosity), drone() and disk().
+// G4 (alengine 0.81): the Events (eventLayer: Merge, Tidal disruption, Flare, Jet, Evaporation), Real scale and Solar masses
+// (targets(), freqOf(), spiralSec()), Morph and State B of Quasar's own ids (texts(), p() reads the morphed values), the display
+// report (8 numbers), and QS1's first items: the note is always the 2,2,0 tone, Length up to 1600 %, the real 2,2,2 row.
+// Render: the page bounces a one-track project with one note (engine 'bounce'), as long as the one-shot plus its tail.
 //
 // How a note goes: the generators of a voice (Binary, Ring, Matter) -> the voice's Fate (its level, pitch and place over
 // time) -> the sum of the voices -> ONE hole (bh2::BlackHole, the effect's own class) whose trigger is the note: a note-on
@@ -39,7 +43,7 @@ constexpr double kPi = 3.141592653589793, kTau = 6.283185307179586;
 constexpr int kSlots = 12, kGrid = 32, kModes = 6, kDr = 12, kDk = 8, kSp = 6;
 
 // Berti, Cardoso and Will 2006 (fits of the Kerr quasinormal modes): F = f1 + f2 (1 - a)^f3 (the frequency times 2 pi M),
-// Q = q1 + q2 (1 - a)^q3. [check] QS1: verify the 3,3,0 / 4,4,0 / 2,1,0 / 2,2,1 rows; the 2,2,2 row is a [guess].
+// Q = q1 + q2 (1 - a)^q3. Every row checked against the paper's tables by QS1 (docs/quasar-dsp.md 2.1).
 struct Qnm { double f1, f2, f3, q1, q2, q3; };
 constexpr Qnm kQnm[kModes] = {
     {1.5251, -1.1568, 0.1292, 0.7000, 1.4187, -0.4990},    // 2,2,0 the fundamental
@@ -47,7 +51,7 @@ constexpr Qnm kQnm[kModes] = {
     {2.3000, -1.5056, 0.2244, 1.1929, 3.1191, -0.4825},    // 4,4,0
     {0.6000, -0.2339, 0.4175, -0.3000, 2.3561, -0.2277},   // 2,1,0
     {1.3673, -1.0260, 0.1628, 0.1000, 0.5436, -0.4731},    // 2,2,1 the first overtone
-    {1.2366, -1.0040, 0.1868, 0.0500, 0.3000, -0.4700}};   // 2,2,2 [guess]
+    {1.3223, -1.0257, 0.1860, -0.1000, 0.4206, -0.4256}};  // 2,2,2 (the paper's row, QS1 run 1)
 inline double qnmF(int m, double a) { const Qnm& q = kQnm[m]; return q.f1 + q.f2 * std::pow(1 - a, q.f3); }
 inline double qnmQ(int m, double a) { const Qnm& q = kQnm[m]; return std::max(0.3, q.q1 + q.q2 * std::pow(1 - a, q.q3)); }
 
@@ -75,6 +79,17 @@ struct Bp {
     }
 };
 inline double fadeTop(double f, double sr) { return clampd((0.45 * sr - f) / (0.08 * sr), 0, 1); }   // a harmonic fades out below 0.45 sr
+// G4 Real scale: c^3 / (2 pi G M_sun) in Hz (the 2,2,0 tone of a one-Sun hole is this times F_220(a): 12.07 kHz at spin 0),
+// G M_sun / c^3 in seconds, the final mass of a merger (Mf / M = 1 - 0.0484 (4 nu)^2: 61.9 of 65 Suns for the 2015 event)
+constexpr double kFsun = 32310.0, kTsun = 4.9255e-6;
+inline double finalMass(double M, double nu) { return M * (1 - 0.0484 * 16 * nu * nu); }
+// Peters 1964: the time left to the merge from gravitational-wave frequency f (Hz), chirp mass Mc in Suns
+inline double petersTau(double f, double Mc) { return 5.0 / 256 * std::pow(Mc * kTsun, -5.0 / 3) * std::pow(kPi * f, -8.0 / 3); }
+enum EventKind { EvMerge, EvTidal, EvFlare, EvJet, EvEvap };
+inline int eventOf(const std::string& s) {
+    return (s == "Tidal disruption" || s == "tidal") ? EvTidal : (s == "Flare" || s == "flare") ? EvFlare : (s == "Jet" || s == "jet") ? EvJet
+         : (s == "Evaporation" || s == "evaporation") ? EvEvap : EvMerge;
+}
 }  // namespace qs2
 
 class Quasar : public Instrument {
@@ -84,7 +99,10 @@ public:
     Quasar() {
         for (const ParamInfo& pi : params()) vals_[pi.key] = pi.def;   // every key exists: a live set() never allocates
         holeJ_.t = JValue::Object;
-        tab_ = sub_ = qs2wt::builtIn(0);
+        tab_ = tabA_ = sub_ = qs2wt::builtIn(0);
+        const size_t np = params().size();
+        bv_.assign(np, NAN); eff_.assign(np, 0);
+        for (size_t i = 0; i < np; i++) eff_[i] = params()[i].def;
     }
 
     const std::vector<ParamInfo>& params() const override {
@@ -99,7 +117,7 @@ public:
             {"bharm", "Harmonics", "%", 0, 100, 20}, {"bwave", "Wave", "%", 0, 100, 0},
             // ---- Ring (G2) ----
             {"rng", "Ring", "dB", -90, 0, -6}, {"rspin", "Hole spin", "", 0, 0.998, 0.7}, {"rmodes", "Modes", "", 1, 4, 2},
-            {"rover", "Overtones", "%", 0, 100, 30}, {"rstrike", "Strike", "%", 0, 100, 60}, {"rlen", "Length", "%", 25, 400, 100},
+            {"rover", "Overtones", "%", 0, 100, 30}, {"rstrike", "Strike", "%", 0, 100, 60}, {"rlen", "Length", "%", 25, 1600, 100},
             // ---- Drone (G3) ----
             {"drn", "Drone", "dB", -90, 0, -90}, {"dripple", "Ripples", "", 1, 12, 4, false}, {"dscan", "Scan", "%", 0, 100, 30, false},
             {"dmoan", "Moan", "%", 0, 100, 40, false}, {"dcav", "Cavities", "%", 0, 100, 20, false}, {"doct", "Octave", "", -3, 3, 0, false},
@@ -139,18 +157,20 @@ public:
     }
 
     void setText(const std::string& key, const std::string& v) override {
-        if (key == "fate") fate_ = fateOf(v);
-        else if (key == "event") event_ = v;
-        else if (key == "bsync") bsync_ = v;
-        else if (key == "bnote") bnote_ = v;
-        else if (key == "mtab") {
-            int ti = 0;
-            for (int i = 0; i < qs2wt::kNT; i++) if (v == qs2wt::kWtNames[i]) ti = i;
-            static const char* const shown[qs2wt::kNT] = {"Basic shapes", "Analog PWM", "Vowels", "Filter sweep", "Digital bells", "Drawbar organ",
-                                                          "Metal", "Growl", "Glass", "Strings", "Hard sync", "Digital edge"};
-            for (int i = 0; i < qs2wt::kNT; i++) if (v == shown[i]) ti = i;
-            tab_ = qs2wt::builtIn(ti);   // made once per process, off the audio thread (setJson)
-        }
+        if (key == "fate") fateA_ = fateOf(v);
+        else if (key == "event") eventA_ = qs2::eventOf(v);
+        else if (key == "bsync") bsyncA_ = v;
+        else if (key == "bnote") bnoteA_ = v;
+        else if (key == "mtab") tabA_ = tableOf(v);   // made once per process, off the audio thread (setJson)
+        texts();
+    }
+    static std::shared_ptr<const qs2wt::Table> tableOf(const std::string& v) {
+        int ti = 0;
+        for (int i = 0; i < qs2wt::kNT; i++) if (v == qs2wt::kWtNames[i]) ti = i;
+        static const char* const shown[qs2wt::kNT] = {"Basic shapes", "Analog PWM", "Vowels", "Filter sweep", "Digital bells", "Drawbar organ",
+                                                      "Metal", "Growl", "Glass", "Strings", "Hard sync", "Digital edge"};
+        for (int i = 0; i < qs2wt::kNT; i++) if (v == shown[i]) ti = i;
+        return qs2wt::builtIn(ti);
     }
 
     // the whole object (off the audio thread): Quasar's own ids by key, and the hole gets the same object (it reads the
@@ -159,9 +179,27 @@ public:
         holeJ_ = o; holeJ_.t = JValue::Object;
         for (const ParamInfo& pi : params()) if (!holeJ_.get(pi.key)) { JValue x; x.t = JValue::Number; x.n = pi.def; holeJ_.o.push_back({pi.key, x}); }
         setStr(holeJ_, "trig", "Sidechain");
+        // G4 State B (the "b" object, the effect's form): Quasar's own numbers and switches; the hole reads its own ids from "b" itself
+        const std::vector<ParamInfo>& P = params();
+        for (size_t i = 0; i < P.size(); i++) bv_[i] = NAN;
+        hasFateB_ = hasEventB_ = false; tabB_.reset(); bsyncB_.clear(); bnoteB_.clear();
+        if (const JValue* b = o.get("b")) if (b->t == JValue::Object) {
+            for (size_t i = 0; i < P.size(); i++) if (const JValue* y = b->get(P[i].key)) {
+                if (y->t == JValue::Number && std::isfinite(y->n)) bv_[i] = std::max(P[i].min, std::min(P[i].max, y->n));
+                else if (y->t == JValue::Bool) bv_[i] = y->b ? 1 : 0;
+            }
+            if (const JValue* y = b->get("fate")) if (y->t == JValue::String) { fateB_ = fateOf(y->s); hasFateB_ = true; }
+            if (const JValue* y = b->get("event")) if (y->t == JValue::String) { eventB_ = qs2::eventOf(y->s); hasEventB_ = true; }
+            if (const JValue* y = b->get("bsync")) if (y->t == JValue::String) bsyncB_ = y->s;
+            if (const JValue* y = b->get("bnote")) if (y->t == JValue::String) bnoteB_ = y->s;
+            if (const JValue* y = b->get("mtab")) if (y->t == JValue::String) tabB_ = tableOf(y->s);
+        }
         Instrument::setJson(o);   // numbers and texts by key, then settle()
         makeHole();
+        targets(); texts();
     }
+    // G4 Real scale, for the checks and the read-out: how many octaves the real pitch was moved up (NASA's way)
+    int realOctaves() const { return real_ ? realOct_ : 0; }
 
     int latency() const override { return 0; }
 
@@ -194,7 +232,7 @@ protected:
     void changed(const std::string& key) override {
         targets();
         // a knob of the hole: the number changes in place in the hole's settings (the key is there: no allocation)
-        if (hole_) for (auto& kv : hole_->p.v.o) if (kv.first == key) { kv.second.t = JValue::Number; kv.second.n = p(key); hole_->pv++; break; }
+        if (hole_) for (auto& kv : hole_->p.v.o) if (kv.first == key) { kv.second.t = JValue::Number; kv.second.n = get(key); hole_->pv++; break; }
     }
 
     void onNoteOn(int pitch, double vel) override { onNoteOnLen(pitch, vel, -1); }
@@ -215,8 +253,9 @@ protected:
         V& v = *slot;
         v = V();
         v.on = true; v.held = true; v.pitch = pitch; v.born = ++age_; v.vel = qs2::clampd(vel, 0, 1);
-        v.fate = fate_ == Event ? Merge : fate_;   // Events come with G4; until then an Event note is a Merge
-        v.shot = p("shot") >= 0.5;
+        v.ev = fate_ == Event ? eventNow_ : -1;
+        v.fate = (fate_ == Event && eventNow_ == qs2::EvMerge) ? Merge : fate_;   // the Event Merge is the Fate Merge, played once
+        v.shot = p("shot") >= 0.5 || fate_ == Event;   // an Event plays once, whatever the key does
         v.tgt = pitch; v.semi = (p("glide") > 0 && lastSemi_ >= 0) ? lastSemi_ : pitch;
         v.cGl = p("glide") > 0 ? 1 - std::exp(-1.0 / (p("glide") * 0.001 / 4 * sr_)) : 1;
         lastSemi_ = pitch;
@@ -227,7 +266,7 @@ protected:
         const double q = p("bratio"), eta = q / ((1 + q) * (1 + q));
         v.delta = (1 - q) / (1 + q);
         v.k = 0.375 * (1 + 0.15 * (1 - 4 * eta));
-        v.binOn = p("bin") > -89.9;
+        v.binOn = p("bin") > -89.9 && !(fate_ == Event && eventNow_ != qs2::EvMerge);   // the other Events bring their own sound
         v.T = T * sr_;
         v.tauE = v.T * std::exp2(-p("bstart") / v.k);
         v.mergeN = v.binOn ? (long)std::lround(v.T - v.tauE) : 0;
@@ -235,6 +274,15 @@ protected:
         v.fStart = fN * std::exp2(-p("bstart")); v.fBin = v.fStart; v.ph = 0;
         // ---- Ring: struck now, or at the merge
         v.ringN = v.mergeN; v.ringOn = p("rng") > -89.9; v.ringStarted = false;
+        // ---- G4 Events: the event's own length is Spiral time; a Flare and an Evaporation end in the hole: the ring is struck then
+        if (v.ev > qs2::EvMerge) {
+            v.Tev = std::max(1.0, T * sr_);
+            v.ringN = (v.ev == qs2::EvFlare || v.ev == qs2::EvEvap) ? (long)std::lround(v.Tev) : 0;
+            v.evPh = v.evPh2 = v.evTh = 0; v.evA = v.evAt = v.evAd = 0; v.evF = fN; v.evG = 0; v.flash = 0;
+            v.evBp.reset(); v.evBp2.reset();
+            v.evBp.set(std::min(fN * 4, 0.45 * sr_), 1.5, sr_); v.evBp2.set(std::min(fN, 0.45 * sr_), 8, sr_);
+            v.evN1 = qs2::bandNorm(std::min(fN * 4, 0.45 * sr_), 1.5, sr_); v.evN2 = qs2::bandNorm(std::min(fN, 0.45 * sr_), 8, sr_);
+        }
         // ---- Matter
         v.wph = 0; v.sph = 0; v.nz.seed(0x51A7u + 977u * (unsigned)v.born); v.f.reset();
         // ---- Drone and Disk: their own noise; ripples and hot spots start at spread phases
@@ -250,6 +298,7 @@ protected:
         switch (v.fate) {
             case Collapse: v.tFall = 0; break;
             case Merge: v.tFall = (double)v.mergeN; break;
+            case Event: v.tFall = v.Tev; break;
             case Orbit: if (v.shot) v.tFall = T * sr_; break;
             case Drone: if (v.shot) v.lingerAt = T * sr_; break;
             case Flyby: v.Tf = T * sr_; if (v.shot) v.endEsc = v.Tf; break;
@@ -288,15 +337,36 @@ protected:
             for (int j = i; j < i + m; j++) { if (!std::isfinite(L[j]) || !std::isfinite(R[j])) { L[j] = R[j] = 0; panic(); } }
             frame_ += m; i += m;
         }
-        // task NB (alengine 0.79): the display report, every 2048 frames: voices sounding and the window's output peak
+        // task NB (alengine 0.79): the display report, every 2048 frames: voices sounding and the window's output peak;
+        // G4 adds, from the newest sounding voice: [2] the binary's orbit phase 0..1, [3] the two holes' separation 0..1 (1 at
+        // the note-on, shrinking by the real law, 0 after the merge), [4] the ring's level (linear), [5] the drone's scan angle
+        // 0..1 of a turn, [6] the jet's level (linear), [7] Real scale's octaves up (0 when off), [8..13] the hot spots' phases
+        // 0..1 of a turn (the first Hot spots of them move). 14 numbers (alengine 0.81 carries up to 64).
         for (int j = 0; j < n; j++) drPk_ = std::max(drPk_, std::max(std::fabs(L[j]), std::fabs(R[j])));
         drC_ += n;
-        if (drC_ >= 2048) { drC_ = 0; int c = 0; for (const V& v : v_) c += v.on ? 1 : 0; drVo_ = (float)c; drLast_ = drPk_; drPk_ = 0; drSeq_++; }
+        if (drC_ >= 2048) {
+            drC_ = 0; int c = 0; const V* nv = nullptr;
+            for (const V& v : v_) if (v.on) { c++; if (!nv || v.born > nv->born) nv = &v; }
+            drV_[0] = (float)c; drV_[1] = drPk_; drPk_ = 0;
+            for (int k = 2; k < kDrN; k++) drV_[k] = 0;
+            drV_[7] = (float)realOctaves();
+            if (nv) {
+                const V& v = *nv;
+                drV_[2] = (float)v.ph;
+                drV_[3] = (v.binOn && v.n < v.mergeN) ? (float)std::pow(std::max(1.0, v.fBin / std::max(1e-9, v.fStart)), -2.0 / 3) : 0.f;
+                drV_[4] = v.nModes ? (float)(gRng_.v * std::sqrt(v.zr[0] * v.zr[0] + v.zi[0] * v.zi[0])) : 0.f;
+                drV_[5] = (float)(v.scan / qs2::kTau);
+                drV_[6] = v.ev == qs2::EvJet ? (float)v.jet : 0.f;
+                for (int k = 0; k < qs2::kSp; k++) drV_[8 + k] = (float)(v.spOrb[k] / qs2::kTau);
+            }
+            drSeq_++;
+        }
     }
-    int drRead(float* o, uint32_t& seq) const override { seq = drSeq_; o[0] = drVo_; o[1] = drLast_; return 2; }
+    static constexpr int kDrN = 14;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq_; for (int k = 0; k < kDrN; k++) o[k] = drV_[k]; return kDrN; }
 
 private:
-    float drPk_ = 0, drLast_ = 0, drVo_ = 0; int drC_ = 0; uint32_t drSeq_ = 0;   // task NB 0.79: the display report
+    float drPk_ = 0, drV_[14] = {0}; int drC_ = 0; uint32_t drSeq_ = 0;   // task NB 0.79 and G4: the display report
     struct V {
         bool on = false, held = false, shot = true, binOn = false, ringOn = false, ringStarted = false;
         int pitch = 0, fate = Merge, fade = 0, fadeN = 0, dir = 1; unsigned long born = 0; long n = 0;
@@ -315,6 +385,8 @@ private:
         qs2::Bp moan; double scan = 0, moanW = 0, moanT = 0, cav = 1, cavT = 1, drF = 0; long rnd = 0; dsp::Noise nz2; long dkT = 0;
         // Disk (G3): orbit bands, the 3:2 pair, the flicker, the hot spots
         qs2::Bp dk[qs2::kDk], fifth[2]; double dkA[qs2::kDk] = {0}, dkNorm[qs2::kDk] = {0}, dkTb[qs2::kDk] = {0}, dkTbT[qs2::kDk] = {0}, fiNorm[2] = {0};
+        // G4 Events: the kind, its length in frames, two phases, the flare's orbit, the level ramp on the 8-frame grid, two bands
+        int ev = -1; double Tev = 1, evPh = 0, evPh2 = 0, evTh = 0, evA = 0, evAt = 0, evAd = 0, evF = 440, evG = 0, flash = 0, jet = 0, evN1 = 1, evN2 = 1; qs2::Bp evBp, evBp2;
         double flk = 0, flkR = 1, spOrb[qs2::kSp] = {0}, spA[qs2::kSp] = {0}, spPan[qs2::kSp] = {0}, spZr[qs2::kSp] = {0}, spZi[qs2::kSp] = {0}, spCr[qs2::kSp] = {0}, spCi[qs2::kSp] = {0}, dkF = 0;
     };
 
@@ -341,10 +413,25 @@ private:
         return hole_->s.hfree ? hole_->s.hor / 1000 : hole_->s.hbeats * 60 / bpm_;
     }
     double spiralSec() const {
+        if (real_) return realT_;   // Real scale: the real time of the inspiral from Start to the merge, sped up as far as the pitch was raised
         if (isFreeB()) return p("btime");
-        return qs2::clampd(qs2::noteBeats(bnote_, 4) * qs2::syncMul(bsync_) * 60 / bpm_, 0.05, 16);
+        return qs2::clampd(qs2::noteBeats(*bnote_, 4) * qs2::syncMul(*bsync_) * 60 / bpm_, 0.05, 16);
     }
-    bool isFreeB() const { return qs2::isFree(bsync_); }
+    bool isFreeB() const { return qs2::isFree(*bsync_); }
+    // G4 Morph: Quasar's own knobs between their value and State B's (switches and texts change at 50 %); the hole morphs its own ids
+    static const std::map<std::string, size_t>& index() {
+        static const std::map<std::string, size_t> m = [] { std::map<std::string, size_t> r; Quasar q0(0); const auto& P = q0.params(); for (size_t i = 0; i < P.size(); i++) r[P[i].key] = i; return r; }();
+        return m;
+    }
+    double p(const std::string& k) const { const auto& I = index(); auto it = I.find(k); return it != I.end() ? eff_[it->second] : get(k); }
+    void texts() {
+        const bool B = get("morph") >= 50;
+        fate_ = (B && hasFateB_) ? fateB_ : fateA_;
+        eventNow_ = (B && hasEventB_) ? eventB_ : eventA_;
+        bsync_ = (B && !bsyncB_.empty()) ? &bsyncB_ : &bsyncA_;
+        bnote_ = (B && !bnoteB_.empty()) ? &bnoteB_ : &bnoteA_;
+        tab_ = (B && tabB_) ? tabB_ : tabA_;
+    }
     void triggerHole() {
         if (!hole_) return;
         for (int b = 0; b < hole_->K; b++) hole_->trigger(b, true);
@@ -356,6 +443,29 @@ private:
         return (double)v.n < v.tFall;
     }
     void targets() {
+        {   // the knobs' values after Morph
+            const std::vector<ParamInfo>& P = params();
+            const double m = get("morph") / 100;
+            for (size_t i = 0; i < P.size(); i++) {
+                const double a = get(P[i].key);
+                if (std::isnan(bv_[i]) || m <= 0) eff_[i] = a;
+                else if (P[i].key == "shot" || P[i].key == "real" || P[i].key == "voices") eff_[i] = m >= 0.5 ? bv_[i] : a;
+                else eff_[i] = a + (bv_[i] - a) * m;
+            }
+            texts();
+        }
+        {   // Real scale: the 2,2,0 tone of the final hole (Solar masses = the two holes together), folded into hearing by whole octaves
+            real_ = p("real") >= 0.5;
+            const double M = p("msun"), q = p("bratio"), nu = q / ((1 + q) * (1 + q)), Mf = qs2::finalMass(M, nu), f0 = qs2::kFsun / Mf;
+            int k = 0; const double ref = f0 * qs2::qnmF(0, 0.7);
+            while (ref * std::exp2(k) < 55 && k < 80) k++;
+            while (ref * std::exp2(k) > 1760 && k > -20) k--;
+            realF_ = f0 * std::exp2(k); realOct_ = k;
+            const double Mc = M * std::pow(nu, 0.6), fm = f0 * qs2::qnmF(0, qs2::clampd(p("rspin"), 0, 0.998)), fs = fm * std::exp2(-p("bstart"));
+            const double Tr = qs2::petersTau(fs, Mc) - qs2::petersTau(fm, Mc);   // seconds from Start to the merge, really
+            realT_ = qs2::clampd(Tr / std::exp2(k) / (1 - std::exp2(-p("bstart") / 0.375)), 0.02, 60);
+        }
+        nRip_ = (int)std::lround(p("dripple")); nSpots_ = (int)std::lround(p("dspots"));   // read per sample: no lookup there
         auto lv = [](double db) { return db <= -89.9 ? 0.0 : dsp::dbToGain(db); };
         gBin_.t = lv(p("bin")); gRng_.t = lv(p("rng")); gMat_.t = lv(p("mat")); gSub_.t = lv(p("msub")); gNoi_.t = lv(p("mnoise"));
         sTilt_.t = p("btilt") * qs2::kPi / 180; sHarm_.t = p("bharm") / 100; sWave_.t = p("bwave") / 100; sEcc_.t = p("becc") / 100;
@@ -363,14 +473,19 @@ private:
         gDrn_.t = lv(p("drn")); gDsk_.t = lv(p("dsk")); sScan_.t = p("dscan") / 100; sMoan_.t = p("dmoan") / 100; sCav_.t = p("dcav") / 100;
         sHeat_.t = p("dheat") / 100; sFlick_.t = p("dflick") / 100; sFifth_.t = p("dfifth") / 100; sVisc_.t = p("dvisc") / 100;
     }
-    double noteFreq(const V& v, double pm) const { return dsp::mtof(v.semi + sTune_.v) * pm; }
+    double noteFreq(const V& v, double pm) const { return freqOf(v.semi, 0, pm); }
+    // the note's 2,2,0 tone; Real scale: the real hole's tone (with its spin), the keys transpose from middle C, Tune is ignored
+    double freqOf(double semi, double fateSt, double pm) const {
+        if (real_) return realF_ * qs2::qnmF(0, qs2::clampd(p("rspin"), 0, 0.998)) * std::exp2((semi - 60 + fateSt) / 12) * pm;
+        return dsp::mtof(semi + sTune_.v + fateSt) * pm;
+    }
     void panic() { for (V& v : v_) v.on = false; makeHoleSafe(); }
     void makeHoleSafe() { if (hole_) hole_->emergency(); }
 
     // the ring's modes, struck at the voice's frame (phase0: the fundamental's phase, so a merge hands over without a step)
     void strike(V& v, double fN, double phase0) {
         const double a = qs2::clampd(p("rspin"), 0, 0.998);
-        const double f220 = fN * std::pow(qs2::qnmF(0, a) / qs2::qnmF(0, 0.7), 0.25);   // the note at spin 0.7; spin nudges the pitch [guess]
+        const double f220 = fN;   // the note is always the 2,2,0 tone (QS1, docs/quasar-dsp.md 2.1); with Real scale the spin moves the note itself
         const int nm = (int)std::lround(p("rmodes"));
         const double st = p("rstrike") / 100, ov = p("rover") / 100, len = p("rlen") / 100, dl = v.delta;
         const double amp[qs2::kModes] = {1, nm >= 2 ? .12 + .5 * dl : 0, nm >= 3 ? .08 : 0, nm >= 4 ? .05 + .3 * dl : 0, ov * 1.2 * (.5 + .5 * st), ov * .8 * st};
@@ -401,7 +516,7 @@ private:
     //      vowel-like band wandering over the stack; Cavities are hollow drops in level, as the gas has bubbles [guess, QS1]
     void drone(V& v, bool grid, double fN, double g, double scanA, double moanA, double cavA, double& M, double& S) {
         const double sr = sr_;
-        const int N = (int)std::lround(p("dripple"));
+        const int N = nRip_;
         if (grid) {
             const double fd = fN * std::exp2(std::lround(p("doct"))), sRate = 0.02 + 0.45 * scanA * scanA, dtg = 8 / sr;
             v.scan += qs2::kTau * sRate * dtg; if (v.scan > qs2::kTau) v.scan -= qs2::kTau;
@@ -440,7 +555,7 @@ private:
     //      you and turning left and right; Viscosity from a smooth hiss (narrow, steady bands) to rough turbulence [guess, QS1]
     void disk(V& v, bool grid, double fN, double g, double heat, double flick, double fifthA, double visc, double& M, double& S) {
         const double sr = sr_;
-        const int spots = (int)std::lround(p("dspots"));
+        const int spots = nSpots_;
         if (grid) {
             const double rin = p("din"), rout = std::max(rin * 1.2, p("dout")), dtg = 8 / sr;
             const long tk = ++v.dkT;
@@ -485,6 +600,88 @@ private:
             mid += v.spA[k] * zi; side += v.spA[k] * zi * v.spPan[k];
         }
         M += mid * g * v.vel; S += side * g * v.vel;
+    }
+
+    // ---- G4 Events (Fate Event): one gesture per note from a real process, Spiral time long; adds its own sound to M and S
+    //      and returns the envelope Matter, Drone and Disk follow. Pitch and level on the 8-frame grid, the level ramped.
+    //   Tidal disruption  a star torn apart: a bright noise burst, then the fall-back glow fading as (1 + t / t0)^(-5/3)
+    //                     (Rees 1988, Phinney 1989), its pitch bending down, gone at the end; the ring is struck at once
+    //   Flare             a hot spot lights up and circles faster and faster (its period shrinking as it spirals in), beamed
+    //                     loud when it comes toward you, turning left and right, rising an octave to the note; at the end it falls
+    //                     in and the hole rings
+    //   Jet               a beam shot out along the axis: two bright saws (left and right) sweeping three octaves up and a noise
+    //                     band, dying in a quarter of the length; Tilt 0 points it at you (Doppler boost: louder and brighter)
+    //   Evaporation       Hawking: the temperature grows as (1 - t / T)^(-1/3), the power as (1 - t / T)^(-2/3): pitch and
+    //                     brightness run away upward and end in a flash; the hole rings after it  [the numbers: QS1 run 3]
+    double eventLayer(V& v, bool grid, double fN, double tilt, double& M, double& S) {
+        const double sr = sr_, t = (double)v.n, x = t / v.Tev;
+        if (grid || v.n == 0) {
+            double f = fN, a = 0;
+            switch (v.ev) {
+                case qs2::EvTidal: { const double u = 1 + 62 * x; a = x < 1.05 ? std::pow(u, -5.0 / 3) : 0; f = fN * std::pow(u, -0.125); break; }
+                case qs2::EvFlare: { const double r = qs2::clampd(x / 0.15, 0, 1); a = x < 1 ? r * r * (3 - 2 * r) * (0.4 + 0.6 * x) : 0; f = fN * std::exp2(std::min(1.0, x) - 1); break; }
+                case qs2::EvJet: { a = x < 1.5 ? std::exp(-4 * x) : 0; f = fN * std::exp2(3 * (1 - std::exp(-x / 0.3))); break; }
+                case qs2::EvEvap: { const double r = std::max(1e-4, 1 - x); a = x < 1 ? std::min(1.0, 0.1 * std::pow(r, -2.0 / 3)) : 0; f = fN * std::pow(r, -1.0 / 3); break; }
+                default: break;
+            }
+            v.evF = std::min(f, 0.45 * sr);
+            v.evAt = a; v.evAd = (a - v.evA) / 8;
+            if (v.ev == qs2::EvTidal) { v.evBp2.set(v.evF, 8, sr); v.evN2 = qs2::bandNorm(v.evF, 8, sr); }
+            else if (v.ev == qs2::EvJet) { const double fc = std::min(2 * f, 0.45 * sr); v.evBp.set(fc, 2, sr); v.evN1 = qs2::bandNorm(fc, 2, sr) * qs2::fadeTop(2 * f, sr * 1.1); }
+            else if (v.ev == qs2::EvEvap) { const double fc = std::min(1.5 * f, 0.45 * sr); v.evBp.set(fc, 3, sr); v.evN1 = qs2::bandNorm(fc, 3, sr); }
+            else if (v.ev == qs2::EvFlare) { v.evBp2.set(v.evF, 6, sr); v.evN2 = qs2::bandNorm(v.evF, 6, sr); }
+        }
+        v.evA += v.evAd; if ((v.evAd < 0 && v.evA < v.evAt) || (v.evAd > 0 && v.evA > v.evAt)) v.evA = v.evAt;
+        const double fin = t < 0.003 * sr ? 0.5 - 0.5 * std::cos(qs2::kPi * t / (0.003 * sr)) : 1;   // 3 ms in: no click
+        const double A = v.evA * fin, g = 0.5 * v.vel, f = v.evF;
+        double mid = 0, side = 0, env = A;
+        switch (v.ev) {
+            case qs2::EvTidal: {
+                const double nz = v.nz2.next();
+                const double burst = t < 0.25 * sr ? v.evBp.tick(nz) * v.evN1 * std::exp(-t / (0.03 * sr)) * fin : 0;
+                mid = 0.8 * burst + A * (0.6 * std::sin(qs2::kTau * v.evPh) * qs2::fadeTop(f, sr) + 0.4 * v.evBp2.tick(nz) * v.evN2);
+                side = 0.3 * burst * std::sin(qs2::kTau * 0.37 * t / sr);
+                break;
+            }
+            case qs2::EvFlare: {
+                const double T = v.Tev / sr, w = qs2::kTau * 1.04 / T / std::pow(1 - 0.9 * std::min(1.0, x), 1.5);
+                v.evTh += w / sr; if (v.evTh > qs2::kTau) v.evTh -= qs2::kTau;
+                const double c = std::cos(v.evTh), b = (1 + 0.8 * c) * (1 + 0.8 * c) * (1 + 0.8 * c) / 5.832;
+                const double endF = qs2::clampd((v.Tev - t) / (0.015 * sr), 0, 1), e = 0.5 - 0.5 * std::cos(qs2::kPi * endF);
+                const double ph = qs2::kTau * v.evPh, sig = std::sin(ph) + 0.3 * std::sin(2 * ph) * qs2::fadeTop(2 * f, sr) + 0.3 * v.evBp2.tick(v.nz2.next()) * v.evN2;
+                mid = A * e * b * sig; side = mid * std::sin(v.evTh);
+                v.evPh += 0.03 * c * f / sr;   // Doppler: higher when it comes toward you
+                env = A * e;
+                break;
+            }
+            case qs2::EvJet: {
+                const double boost = 0.5 + std::cos(tilt), dt = std::min(0.45, f / sr);
+                const double sL = 2 * v.evPh - 1 - dsp::blep(v.evPh, std::min(0.45, dt * 1.005)), sR = 2 * v.evPh2 - 1 - dsp::blep(v.evPh2, std::min(0.45, dt / 1.005));
+                const double top = qs2::fadeTop(f * 1.005, sr), nz = v.evBp.tick(v.nz2.next()) * v.evN1;
+                mid = A * (0.35 * 0.5 * (sL + sR) * top * (0.7 + 0.3 * boost) + 0.5 * boost * nz);
+                side = A * 0.35 * 0.5 * (sL - sR) * top;
+                v.evPh2 += f / 1.005 / sr; if (v.evPh2 >= 1) v.evPh2 -= 1;
+                v.evPh += f * 0.005 / sr;   // with the line below: f x 1.005
+                v.jet = A * boost;
+                break;
+            }
+            case qs2::EvEvap: {
+                const double endF = qs2::clampd((v.Tev - t) / (0.003 * sr), 0, 1), e = 0.5 - 0.5 * std::cos(qs2::kPi * endF);
+                const double nz = v.nz2.next();
+                mid = A * e * (0.5 * std::sin(qs2::kTau * v.evPh) * qs2::fadeTop(f, sr) + 0.5 * (0.3 + 0.7 * std::min(1.0, x)) * v.evBp.tick(nz) * v.evN1);
+                if (t >= v.Tev && t < v.Tev + 0.08 * sr) {   // the flash: a white burst, 0.5 ms in, gone in about 30 ms
+                    const double u = t - v.Tev;
+                    v.flash = std::min(1.0, u / (0.0005 * sr)) * std::exp(-u / (0.008 * sr));
+                    mid += 0.7 * v.flash * nz; side += 0.3 * v.flash * v.nz.next();
+                } else v.flash = 0;
+                env = A * e;
+                break;
+            }
+            default: break;
+        }
+        v.evPh += f / sr; if (v.evPh >= 1) v.evPh -= 1;
+        M += g * mid; S += g * side;
+        return env;
     }
 
     // all voices into L and R (written, not added); true when a voice sounds
@@ -532,7 +729,7 @@ private:
                 // ---- the note's frequency (glide, Tune and Fine, bend and vibrato, the Fate's pitch) ----
                 if (v.semi != v.tgt) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.semi - v.tgt) < 1e-6) v.semi = v.tgt; }
                 if (grid || v.n == 0) {
-                    const double f = dsp::mtof(v.semi + sTune_.v + fateSt) * pm;
+                    const double f = freqOf(v.semi, fateSt, pm);
                     if (v.ringStarted && std::fabs(f - v.fN) > 1e-9 * f) retuneRing(v, f / v.fStrike);
                     v.fN = f;
                     if (matOn) { v.f.set(cut, 0.7071 + res * res * 14, sr); const double H = 0.45 * sr / std::max(1.0, f); int l = 0; while (l < qs2wt::NL - 1 && (256 >> l) > H) l++; v.lvl = l; }
@@ -590,6 +787,7 @@ private:
                     M += a * (aP * v.zi[0] + mid); S += a * aX * v.zr[0];
                     if (v.zr[0] * v.zr[0] + v.zi[0] * v.zi[0] < 1e-14 && t > v.ringN + v.xfN) v.nModes = 0;   // rung out
                 }
+                const double M0 = M, S0 = S;   // G4: what follows (Matter, Drone, Disk) sounds under an Event's envelope
                 // ---- Matter: the wavetable (Position, Warp), the sub an octave down, noise, the low pass ----
                 if (matOn) {
                     const double dtw = fN / sr;
@@ -606,6 +804,7 @@ private:
                 }
                 if (drOn) drone(v, grid, fN, gDr, scanA, moanA, cavA, M, S);
                 if (dkOn) disk(v, grid, fN, gDk, heat, flick, fifthA, visc, M, S);
+                if (v.ev > qs2::EvMerge) { double Me = 0, Se = 0; const double eo = eventLayer(v, grid, fN, tilt, Me, Se); M = M0 + (M - M0) * eo + Me; S = S0 + (S - S0) * eo + Se; }
                 // ---- the voice's level: 2 ms in, the Fate, its own fall into the hole, linger, escape, steal ----
                 double env = std::min(1.0, (t + 1) / (0.002 * sr)) * fateG;
                 bool done = false;
@@ -618,6 +817,7 @@ private:
                 if (t >= v.endEsc) { v.escG *= std::exp(std::log(1e-5) / (std::max(0.02, 0.3 * v.Tf / sr) * sr)); env *= v.escG; if (v.escG < 1e-5) done = true; }
                 if (v.fate == Merge && v.binOn && t > v.mergeN + v.xfN && !v.nModes && !matOn && !drOn && !dkOn) done = true;   // rung out, nothing left
                 if (!v.binOn && !v.ringOn && !matOn && !drOn && !dkOn && v.fate == Merge) done = true;
+                if (v.ev > qs2::EvMerge && t > v.Tev + 0.1 * sr && v.flash < 1e-6 && !v.nModes && (t >= v.ringN + v.xfN || !v.ringOn) && v.evA < 1e-6) done = true;   // the event is over
                 if (v.fade) { env *= (double)v.fade / v.fadeN; if (--v.fade == 0) done = true; }
                 // stereo: middle and side, then the Fate's place (a balance)
                 double l = (M + S) * env, r = (M - S) * env;
@@ -634,9 +834,13 @@ private:
     const qs2wt::Table* subTab() const { return sub_.get(); }
 
     V v_[qs2::kSlots];
-    int fate_ = Merge;
-    std::string event_ = "Merge", bsync_ = "Free", bnote_ = "1/1";
-    std::shared_ptr<const qs2wt::Table> tab_, sub_;   // sub_: the Basic table's sine (frame 0), made in the constructor
+    explicit Quasar(int) {}   // a bare object for index(): params() only
+    int fate_ = Merge, fateA_ = Merge, fateB_ = Merge, eventA_ = qs2::EvMerge, eventB_ = qs2::EvMerge, eventNow_ = qs2::EvMerge; bool hasFateB_ = false, hasEventB_ = false;
+    std::string bsyncA_ = "Free", bnoteA_ = "1/1", bsyncB_, bnoteB_; const std::string* bsync_ = &bsyncA_; const std::string* bnote_ = &bnoteA_;
+    std::vector<double> bv_, eff_;   // State B's numbers (NaN = not set) and the knobs after Morph, in params() order
+    int nRip_ = 4, nSpots_ = 0;
+    bool real_ = false; double realF_ = 440, realT_ = 1; int realOct_ = 0;
+    std::shared_ptr<const qs2wt::Table> tab_, tabA_, tabB_, sub_;   // sub_: the Basic table's sine (frame 0), made in the constructor
     RenderContext ctx_;
     std::unique_ptr<bh2::BlackHole> hole_;
     JValue holeJ_;

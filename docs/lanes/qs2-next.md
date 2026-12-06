@@ -15,17 +15,19 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
   32-frame grid point while a voice holds it open call hole->trigger(b, true) and set hole->ctl = kCtl. Each voice also falls
   on its own (1.25 x Horizon, the effect's shape(), Edge exponent). Hole sleeps after 0.5 s with no voice.
 - G3 (6 Dec, alengine 0.75): drone() and disk() (qs2::Bp lean band passes, grid-tick counters v.rnd / v.dkT, own noise nz2).
-- Checks: inst_check quasar (29 knobs), quasar_check (43). CPU 4 voices 48 kHz: 2.9 % defaults, 6.6 % Drone+Disk all on.
+- Checks: inst_check quasar (29 knobs), quasar_check (67 since G4). CPU 4 voices 48 kHz: 2.9 % defaults, 6.6 % Drone+Disk all on.
+
+- G4 (6 Dec, alengine 0.82): eventLayer() (Tidal, Flare, Jet, Evaporation; Event Merge = Fate Merge), Real scale in targets()
+  (realF_, realOct_, realT_; freqOf()), Morph/State B (bv_, eff_, texts(); Quasar::p() reads morphed values, get() = A),
+  report 14 numbers (drRead). QS1 items done: no spin nudge, rlen 1600, real 2,2,2 row. Render = page bounce (QS3).
 
 ## Next
-- G4 Events (event: Merge, Tidal disruption, Flare, Jet, Evaporation), Real scale + msun, Render (as the Kick designer), the
-  display report (drRead does not exist for instruments: NB needs), Morph and State B for Quasar's own ids, fx/instrument
-  defaults, presets from docs/quasar-presets.json (QS1).
-- Then QS1's tuning; the user's test notes in docs/backlog-log.md.
+- QS1 run 1 list (docs/quasar-dsp.md 4): merge hand-over (one carrier, kappa, tanh climb, level (1+s0 x)e^-x), mode levels,
+  Strike as phase, Binary law without the Ratio exponent, bcurve, Peters' eccentricity, extra tones 1.4, note-on fade, checks.
+- Presets from docs/quasar-presets.json (QS1) when written; QS1 runs 2 to 4 (Drone/Disk, Events/Real scale numbers).
 
 ## Open (needs from others)
-- NB needs: move wtab.cpp's tables (wtFrame, buildTable, builtIn, cubic) to a shared header; quasar_wt.h is a copy.
-- NB needs: add quasar_check to ci_local.sh; an instrument display report path (Instrument has no drRead).
+- (NB's shared tables, ci_local entry and the instrument report are done.)
 - BH2 needs: a public noteTrigger() (trigger every band + ctl = kCtl) and a trig mode 'Note' (no key buffer needed).
 
 ## Anchors
