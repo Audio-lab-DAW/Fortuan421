@@ -12793,3 +12793,9 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Ran the ten failed tests here. Fixed in the tests: taskPM_2b (waits for enough frames), taskIN_E (uses the old draw path for the label check), taskPW_3b (waits for the rest); added lxml to ci_setup.sh so taskFT_F32j can run on GitHub.
 - Pass here (timing flakes): LM_4a, SND_12, F22b, H15b2. Machine speed: UP_17 (screenshot timeout), PX_2e (frame rate). Real finding for lane PW: pwcWhy keeps answering 'ctx' once the web context is replaced (see qa-queue, taskPW_3b).
 - Summary line: 3 tests fixed, 1 setup fix, 1 app finding for lane PW, 6 passing or machine-bound.
+
+## 6 December 2026: task API run (review of the last 24 hours of native/, no code changed)
+- Read in full or in part: EQS S1 (eqs_spec.h: ring writer/reader, no lock or allocation on the audio side, wrap and overlap safe, blocks are at most 4096 and the ring is 8192), BH2 E2 (falling buffers sized at prepare, never in process; reads stay inside the 2 s buffer), PW 5 (click set hand-over by atomic exchange, no double free), QS2 (zeros_ 8192 is larger than any block). Not read line by line: QS2 voices, NP 23 MPE queue, NB 0.78 to 0.79 report lines.
+- EQS needs: `Reader::table(rate)` divides by rate/FN; a rate of 0 would give NaN bins, guard `rate > 0`.
+- BH2 needs: Dh (head delays) is clamped but if `rat` ever became NaN, `(long)del` in readFb is undefined; add a finite check on `step`. PW5 (lane PW) needs: in Click::begin the `o` returned by `old.exchange(cur)` is dropped (a leak only if the page hands over twice before the audio takes the first; harmless, one small struct).
+- Summary line: no real bugs in the parts read; three small hardening needs (EQS, BH2, PW5).
