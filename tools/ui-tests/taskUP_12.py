@@ -49,7 +49,7 @@ with sync_playwright() as p:
                 ok(d and (d[1].startswith(d[0]) if d[2] else not d[1].startswith(d[0] + '\n')), tag + ': the preset box tooltip names the whole preset when it is cut', d)
             if m == 'dark' and v in ('bball', 'comp'):
                 bb = pg.evaluate("()=>{const r=document.getElementById('fx').getBoundingClientRect();return[r.x,r.y,r.width,r.height]}")
-                pg.screenshot(path=os.path.join(OUT, 'up12_%s.png' % v), clip={'x': 0, 'y': bb[1], 'width': 2194, 'height': bb[3]})
+                pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up12_%s.png' % v), clip={'x': 0, 'y': bb[1], 'width': 2194, 'height': bb[3]})
     ok(not logs, 'no page errors', logs[:3])
     b.close()
 print('%d failed' % len(FAIL) if FAIL else 'all ok'); sys.exit(1 if FAIL else 0)

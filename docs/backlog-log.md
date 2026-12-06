@@ -14072,3 +14072,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 ## 6 December 2026: task UP round 5 area 3 (API)
 - Mixer, master strip and cables, dark and Light: taskUP_3, 11, 19 pass; screenshots looked at, clean, no app change. Their screenshots get the slow-machine timeout.
 - Summary line: UP round 5 area 3 clean; next area 4 (devices).
+
+## 6 December 2026: task UP round 5 area 4 (API)
+- All device panels: taskUP_12 passes (its screenshots get the slow-machine timeout); taskUP_4 still waits on the user's decision about the glass buttons' tinted text (qa-queue). No app change.
+- Summary line: UP round 5 area 4 clean apart from the open tinted-text decision; next area 5.
