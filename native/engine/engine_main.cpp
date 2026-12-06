@@ -87,6 +87,7 @@
 // alengine 0.31 (task NB run 34): the Pro EQ on lane L's SND-4 matched filters and true Butterworth cuts (dev_eq.h, written fresh).
 // alengine 0.29 (task NB, Next 2): the playback thread joins the device's audio workgroup while it plays (macOS: real-time policy
 // and os_workgroup of kAudioDevicePropertyIOThreadOSWorkgroup); status twoBuf.workgroup {joined,device,realtime,joins,leaves,rejoins,fails,why}.
+// alengine 0.72 (task BH2 E1): the new device Black Hole ("bhole", core/dev_blackhole.h), built only in 421Thalamus. No message changed.
 // alengine 0.71 (task PW 3b): "dr" also carries the Ducker's display (duck: k the trigger's peak, linear, g the lowest gain, per
 //   512 frames, as its web worklet posts). 'caps' also answers "devDuck":true. No message changed.
 // alengine 0.70 (task PW 3, the web engine rests while 421Brain plays): the meter line also carries "dr":{"<fx id>":[n, v...], ...}
@@ -2221,7 +2222,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.71\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.72\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

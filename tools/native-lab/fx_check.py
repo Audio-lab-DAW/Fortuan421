@@ -645,6 +645,9 @@ for nm, ty in (("stutter", 1), ("reverse", 2), ("crush", 4)):
     wet = max(abs(a - b) for a, b in zip(A, mixL)); pk = max(abs(v) for v in A)
     check("ftsf_%s_steps_work_and_render_the_same_twice (difference to dry, peak)" % nm, A == B and wet > .01 and pk < 2 and all(math.isfinite(v) for v in A), [round(wet, 4), round(pk, 4)])
 
+# task BH2: Black Hole ('bhole'), its checks in their own file
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fx_bhole.py')).read())
+
 ok = all(c["ok"] for c in checks)
 print(json.dumps({"tool": "fx_check", "ok": ok, "passed": sum(c["ok"] for c in checks), "of": len(checks), "checks": checks}, indent=1))
 sys.exit(0 if ok else 1)

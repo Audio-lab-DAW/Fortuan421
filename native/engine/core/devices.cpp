@@ -29,6 +29,7 @@
 #include "dev_lfosh.h"  // task NB FX run 48
 #include "dev_xu.h"     // task NP 16 (lane V): user devices (.audiolabdevice files)
 #include "dev_xs.h"     // task NP 19 (lane V): script devices (XT-EX6), a checked stack program from the page
+#include "dev_blackhole.h"   // task BH2: Black Hole, native only
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -118,5 +119,6 @@ void registerCoreDevices() {
     deviceRegistry()["ftsf"] = mk<ftx::StepFx>();        // task NB N2 rest: FT-F19 Step FX
     deviceRegistry()["xu"] = mk<xu::XuDevice>();          // task NP 16: a user device's graph behind its safety stage (dev_xu.h)
     deviceRegistry()["xs"] = mk<xs::XsDevice>();          // task NP 19: a script device behind its safety stage (dev_xs.h)
+    deviceRegistry()["bhole"] = mk<bh2::BlackHole>();     // task BH2: Black Hole (dev_blackhole.h), built only in 421Thalamus
 }
 }  // namespace al

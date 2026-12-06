@@ -1,0 +1,127 @@
+# task BH2: Black Hole ('bhole') 'does it work' checks, run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
+# wav_write, OUT and AL_RT come from it). Plain Python, no numpy. Step E1: the collapse core in Live (docs/black-hole-dsp.md 1).
+import math, os, random
+
+BH_DEF = dict(mass=60, depth=-90, sense=6, hold=20, tex=80, hor=180, plunge=70, edge=50, trig="Onsets", grain=32, q="Live", mix=100, level=0)
+def BH(**kw): d = dict(BH_DEF); d.update(kw); return [{"type": "bhole", "p": d}]
+def bh_env(x, a, b, w=480):   # the level (dB) of x in windows of w frames from a to b
+    return [db(rms(x, i, i + w)) for i in range(a, b - w + 1, w)]
+def bh_tail(x, at, top, w=480, floor=-40):   # seconds from 'at' until the 10 ms level stays under top + floor dB
+    lv = bh_env(x, at, len(x)); last = 0
+    for k, v in enumerate(lv):
+        if v > top + floor: last = k + 1
+    return last * w / SR
+def bh_goertzel(x, f, a, b):
+    w = 2 * math.pi * f / SR; cw = 2 * math.cos(w); s1 = s2 = 0.0
+    for v in x[a:b]: s0 = v + cw * s1 - s2; s2 = s1; s1 = s0
+    return math.sqrt(max(0.0, s1 * s1 + s2 * s2 - cw * s1 * s2)) * 2 / max(1, b - a)
+
+# test sounds: a snare in a 2 s hall (noise burst, then a decaying noise tail), a 1 kHz burst after silence, a steady sine,
+# a pad, two sines (200 Hz and 5 kHz) starting together, an 80 Hz sine for clicks
+rnd = random.Random(421)
+sn = [0.0] * (3 * SR)
+for i in range(int(0.004 * SR), 3 * SR):
+    t = (i - int(0.004 * SR)) / SR
+    hit = 0.9 * math.exp(-t / 0.03) if t < 0.2 else 0.0
+    tail = 0.25 * math.exp(-t * 6.9 / 2.0) * min(1.0, t / 0.01)
+    sn[i] = (hit + tail) * (rnd.random() * 2 - 1)
+wav_write(os.path.join(OUT, "bh_snare.wav"), sn)
+bu = [0.0] * int(0.2 * SR) + [0.5 * math.sin(2 * math.pi * 1000 * i / SR) for i in range(SR)]
+wav_write(os.path.join(OUT, "bh_burst.wav"), bu)
+s1k = [0.5 * math.sin(2 * math.pi * 1000 * i / SR) for i in range(SR)]
+wav_write(os.path.join(OUT, "bh_sine.wav"), s1k)
+pd = [0.25 * (math.sin(2 * math.pi * 220 * i / SR) + math.sin(2 * math.pi * 330 * i / SR) + math.sin(2 * math.pi * 440 * i / SR)) for i in range(2 * SR)]
+wav_write(os.path.join(OUT, "bh_pad.wav"), pd)
+two = [0.3 * math.sin(2 * math.pi * 200 * i / SR) + 0.3 * math.sin(2 * math.pi * 5000 * i / SR) for i in range(SR)]
+wav_write(os.path.join(OUT, "bh_two.wav"), two)
+s80 = [0.5 * math.sin(2 * math.pi * 80 * i / SR) for i in range(2 * SR)]
+wav_write(os.path.join(OUT, "bh_s80.wav"), s80)
+
+# 1. Mass 0 gives the input (dsp 1.8: error under -120 dB)
+L, R, info = render([track("a", "bh_snare.wav", BH(mass=0))], 3 * SR)
+err = max(abs(a - b) for a, b in zip(L, sn))
+check("bhole_mass_0_is_the_input (max error dB)", db(err) < -120, db(err))
+# 2. all bands at the floor 0.5 give half the input (dsp 1.8): Mass 100, Depth -6.02, Texture 100, after the fall
+L, R, _ = render([track("a", "bh_sine.wav", BH(mass=100, depth=-6.0206, tex=100, hor=20, hold=0))], SR)
+err = max(abs(a - 0.5 * b) for a, b in zip(L[SR // 2:], s1k[SR // 2:]))
+check("bhole_floor_0.5_gives_half_the_input (max error dB)", db(err) < -90, db(err))
+# 3. the attack stays: a 1 kHz burst after silence is through at full level inside 2 ms (dsp 1.8: gain above 0.9)
+L, R, _ = render([track("a", "bh_burst.wav", BH())], int(1.2 * SR))
+o = int(0.2 * SR); g2 = max(abs(v) for v in L[o + int(0.002 * SR):o + int(0.004 * SR)]) / 0.5
+check("bhole_attack_through_inside_2ms (gain 2 to 4 ms after the onset)", g2 > 0.9, g2)
+# 4. the tail is swallowed: the snare's 2 s hall
+Ld, _, _ = render([track("a", "bh_snare.wav", BH(mass=0))], 3 * SR); top = max(bh_env(Ld, 0, SR))
+t_dry = bh_tail(Ld, 0, top); Lw, _, info = render([track("a", "bh_snare.wav", BH())], 3 * SR); t_wet = bh_tail(Lw, 0, top)
+check("bhole_snare_tail_to_-40dB_shorter (s before, after)", t_dry > 0.8 and t_wet < 0.45, [round(t_dry, 3), round(t_wet, 3)])
+pk_d = max(abs(v) for v in Ld[:int(0.03 * SR)]); pk_w = max(abs(v) for v in Lw[:int(0.03 * SR)])
+check("bhole_snare_attack_peak_kept (dB)", abs(db(pk_w) - db(pk_d)) < 1.0, db(pk_w) - db(pk_d))
+bh_cpu = 100.0 / max(1e-9, info["timesRealTime"])
+# 5. Horizon: shorter Horizon, shorter tail
+t60 = bh_tail(render([track("a", "bh_snare.wav", BH(hor=60))], 3 * SR)[0], 0, top)
+t600 = bh_tail(render([track("a", "bh_snare.wav", BH(hor=600))], 3 * SR)[0], 0, top)
+check("bhole_shorter_horizon_shorter_tail (s at 60 ms, at 600 ms)", t60 < t600 - 0.15, [round(t60, 3), round(t600, 3)])
+# 6. Mass: more Mass, the tail pushed further down (0.4 to 0.8 s after the hit)
+l30 = db(rms(render([track("a", "bh_snare.wav", BH(mass=30))], 3 * SR)[0], int(0.4 * SR), int(0.8 * SR)))
+l100 = db(rms(render([track("a", "bh_snare.wav", BH(mass=100))], 3 * SR)[0], int(0.4 * SR), int(0.8 * SR)))
+check("bhole_more_mass_lower_tail (dB at 30 %, at 100 %)", l100 < l30 - 15, [round(l30, 1), round(l100, 1)])
+# 7. Plunge: free fall (100 %) holds the level longer than the exponential shape (0 %), early in the fall
+def bh_mid(pl): x = render([track("a", "bh_burst.wav", BH(plunge=pl, hor=400, hold=0, tex=100))], int(1.2 * SR))[0]; return db(rms(x, o + int(0.12 * SR), o + int(0.16 * SR)))
+m0, m100 = bh_mid(0), bh_mid(100)
+check("bhole_plunge_free_fall_holds_longer (dB at 0 %, at 100 %)", m100 > m0 + 10, [round(m0, 1), round(m100, 1)])
+# 8. Stable orbit: a longer hold keeps the sound whole longer
+h0 = db(rms(render([track("a", "bh_burst.wav", BH(hold=0, hor=50))], int(1.2 * SR))[0], o + int(0.15 * SR), o + int(0.2 * SR)))
+h300 = db(rms(render([track("a", "bh_burst.wav", BH(hold=300, hor=50))], int(1.2 * SR))[0], o + int(0.15 * SR), o + int(0.2 * SR)))
+check("bhole_stable_orbit_keeps_it_whole (dB at 0 ms, at 300 ms)", h300 > h0 + 30 and h300 > -10, [round(h0, 1), round(h300, 1)])
+# 8b. Texture: at 0 % the falling part is pressed onto the curve (a tremolo flattens), at 100 % its inner movement stays
+tr = [0.0] * int(0.1 * SR) + [0.5 * (0.6 + 0.4 * math.cos(2 * math.pi * 8 * i / SR)) * math.sin(2 * math.pi * 1000 * i / SR) for i in range(SR)]
+wav_write(os.path.join(OUT, "bh_trem.wav"), tr)
+def bh_trem(tx):
+    x = render([track("a", "bh_trem.wav", BH(tex=tx, mass=100, hold=0, hor=600, plunge=50))], int(1.1 * SR))[0]
+    lv = bh_env(x, int(0.3 * SR), int(0.5 * SR), 240); return max(lv) - min(lv)
+x0, x100 = bh_trem(0), bh_trem(100)
+check("bhole_texture_0_flattens_a_tremolo (swing dB at 0 %, at 100 %)", x0 < x100 - 6, [round(x0, 1), round(x100, 1)])
+# 9. Tilt: +100 % lets the highs fall first, -100 % the lows (two steady sines, Stretch 4 octaves)
+def bh_tilt(t):
+    x = render([track("a", "bh_two.wav", BH(tilt=t, tstr=4, hor=200, hold=0, tex=100, mass=100))], SR)[0]
+    a, b = int(0.15 * SR), int(0.25 * SR)
+    return db(bh_goertzel(x, 5000, a, b)) - db(bh_goertzel(x, 200, a, b))
+tp, tn = bh_tilt(100), bh_tilt(-100)
+check("bhole_tilt_plus_highs_fall_first (5k minus 200 Hz dB, at +100, at -100)", tp < tn - 20, [round(tp, 1), round(tn, 1)])
+# 10. Grid: a held pad becomes stabs on every 1/4 at 120 BPM
+L, R, _ = render([track("a", "bh_pad.wav", BH(trig="Grid", gnote="1/4", gsync="Note", hor=120, hold=10, tex=100))], 2 * SR)
+on = [db(rms(L, b * SR // 2 + 240, b * SR // 2 + 2640)) for b in range(1, 4)]; off = [db(rms(L, b * SR // 2 - 4800, b * SR // 2 - 240)) for b in range(1, 4)]
+check("bhole_grid_stabs_a_pad (dB on the beat minus before the next)", min(a - b for a, b in zip(on, off)) > 30, round(min(a - b for a, b in zip(on, off)), 1))
+# 11. no clicks: grid stabs on an 80 Hz sine with a 30 ms Horizon (largest step against the sine's own)
+L, R, _ = render([track("a", "bh_s80.wav", BH(trig="Grid", gnote="1/8", gsync="Note", hor=30, hold=0, mass=100, tex=100))], 2 * SR)
+st = max(abs(L[i + 1] - L[i]) for i in range(len(L) - 1)) / max(abs(s80[i + 1] - s80[i]) for i in range(len(s80) - 1))
+check("bhole_grid_stabs_on_80Hz_no_click (largest step / the sine's)", st < 1.5, st)
+# 12. Listen: Kept + Swallowed = the input; Mix 0 = the input
+Lk = render([track("a", "bh_snare.wav", BH(listen="Kept"))], 3 * SR)[0]; Ls = render([track("a", "bh_snare.wav", BH(listen="Swallowed"))], 3 * SR)[0]
+err = max(abs(a + b - c) for a, b, c in zip(Lk, Ls, sn))
+check("bhole_kept_plus_swallowed_is_the_input (max error dB)", db(err) < -100, db(err))
+err = max(abs(a - b) for a, b in zip(render([track("a", "bh_snare.wav", BH(mix=0))], 3 * SR)[0], sn))
+check("bhole_mix_0_is_the_input (max error dB)", db(err) < -120, db(err))
+Ll = render([track("a", "bh_snare.wav", BH(level=-6))], 3 * SR)[0]
+check("bhole_level_-6dB", abs(db(rms(Ll, 0, SR // 4)) - db(rms(Lw, 0, SR // 4)) + 6) < 0.05, db(rms(Ll, 0, SR // 4)) - db(rms(Lw, 0, SR // 4)))
+# 13. silence in, silence out; renders the same twice
+wav_write(os.path.join(OUT, "bh_zero.wav"), [0.0] * SR)
+Lz, Rz, _ = render([track("a", "bh_zero.wav", BH())], SR)
+check("bhole_silence_in_silence_out", max(abs(v) for v in Lz + Rz) == 0, max(abs(v) for v in Lz + Rz))
+A = render([track("a", "bh_snare.wav", BH(trig="Both", grain=13))], 3 * SR)[0]; B = render([track("a", "bh_snare.wav", BH(trig="Both", grain=13))], 3 * SR)[0]
+check("bhole_renders_the_same_twice", A == B, A == B)
+# 14. every knob at its extremes, at 44.1, 96 and 192 kHz: finite, bounded
+lows = dict(mass=0, depth=-90, sense=1, hold=0, tex=0, hor=5, plunge=0, edge=0, grain=8, tilt=-100, tstr=4)
+highs = dict(mass=150, depth=-6, sense=24, hold=500, tex=100, hor=4000, plunge=100, edge=100, grain=256, tilt=100, tstr=4, level=12)
+worst = 0.0; fin = True
+for rate in (44100, 96000, 192000):
+    for kn in (lows, highs, dict(mass=150, hor=5, hold=0, edge=100, sense=1, grain=24)):
+        sc_sr = SR
+        try:
+            globals()["SR"] = rate
+            L, R, _ = render([track("a", "bh_snare.wav", BH(**kn))], rate)
+        finally:
+            globals()["SR"] = sc_sr
+        fin = fin and all(math.isfinite(v) for v in L + R); worst = max(worst, max(abs(v) for v in L + R))
+check("bhole_extremes_finite_and_bounded_44k_96k_192k (peak)", fin and worst < 4.0, worst)
+check("bhole_faster_than_real_time", info["timesRealTime"] > AL_RT, info["timesRealTime"])
+print("bhole: Live, 32 bands at 48 kHz: %.2f %% of one core (render of the snare)" % bh_cpu, file=__import__("sys").stderr)
