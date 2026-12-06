@@ -14,3 +14,5 @@ The scheduling chat or the user may add lines; the lane marks a line `- [x]` wit
 - [ ] (standing) task UP: the next area of the polish pass (docs/lanes/uf-next.md)
 - [ ] (standing) task FT2: the next step of the next feature card (docs/lanes/ft2-next.md)
 - [ ] (standing) task QA: the next failing test on docs/lanes/qa-queue.md or the newest gate failure in the log
+
+(API 6 Dec run log: UP area 4 round 3 clean, area 5 quick check clean; FT2 has no card (list used up, needs the scheduling chat); QA list has no line without a note and no new gate failure. Next standing item: UP round 3 area 6.)

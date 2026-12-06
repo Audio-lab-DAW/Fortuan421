@@ -13584,3 +13584,8 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - Slower: PX every 4 hours; PA, PM, PW and NP every 6 hours. The new-device lanes (BH2, BH4, QS2, QS3, AS3, AS4) and NB keep their schedules until they log complete.
 - API lane: 9 runs a day (01:40 added), up to 75 minutes each.
 - Summary line: Claude lanes cut by about two thirds; UP, FT2 and QA move to the API lane.
+
+## 6 December 2026: task API run (UP round 3 area 4, FT2 and QA checks)
+- UP area 4 (devices): contrast and cut-off sweep of all 55 effects and 38 instruments, dark: no real fault (only dimmed or hidden states by design). Area 5 quick check (piano roll, headers, Light): clean. No app change, no release.
+- FT2: lane I's card list is used up, nothing to build without new cards (scheduling chat). QA: every line has a note, no new gate failure.
+- Summary line: nothing needed fixing today; the polish pass moves to round 3 area 6 (Settings tabs) next run.
