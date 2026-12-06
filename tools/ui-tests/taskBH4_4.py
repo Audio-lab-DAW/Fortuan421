@@ -34,8 +34,9 @@ with sync_playwright() as sync:
     R("nbMIn({dr:{%s:%s}})" % (json.dumps(fid), json.dumps(rep(0.0)))); R("drawViz()"); pg.wait_for_timeout(50)
     p1 = pix(); ok(p1 != p_rest, 'a report on the meter line reaches bhDisplay and changes the picture')
     R("nbMIn({dr:{%s:%s}})" % (json.dumps(fid), json.dumps(rep(0.7, lead=False)))); R("drawViz()"); pg.wait_for_timeout(50)
+    busy2 = J("bhp3Busy(performance.now())||bhp4Busy(performance.now())")  # read before pix(): the pixel read is slow on a slow runner
     p2 = pix(); ok(p2 != p1, 'bands falling inward change the picture')
-    ok(J("bhp3Busy(performance.now())||bhp4Busy(performance.now())"), 'the frame scheduler stays awake while reports come')
+    ok(busy2, 'the frame scheduler stays awake while reports come')
     R("(()=>{BHP3.pms=0;BHP3.paints=0;BHP3.bms=0;BHP3.blits=0;BHP4.dsum=BHP4.dn=BHP4.csum=BHP4.cn=0})()")
     for k in range(30):
         R("nbMIn({dr:{%s:%s}})" % (json.dumps(fid), json.dumps(rep((k % 10) / 10))))
@@ -50,7 +51,7 @@ with sync_playwright() as sync:
     pg.wait_for_timeout(2200); R("drawViz()"); pg.wait_for_timeout(300)
     a = J("BH_HOOKS.stat().paints"); R("drawViz();drawViz()"); pg.wait_for_timeout(800); b2 = J("BH_HOOKS.stat().paints")
     ok(a == b2 and not J("bhp3Busy(performance.now())||bhp4Busy(performance.now())"), 'with no report it rests: nothing drawn, no busy frames', (a, b2))
-    R("document.querySelector('#fxin .bhdev canvas').style.display='none'"); pg.wait_for_timeout(200)
+    R("document.querySelector('#fxin .bhdev canvas').style.display='none'"); pg.wait_for_timeout(1500)
     c0 = J("BH_HOOKS.stat()"); R("nbMIn({dr:{%s:%s}});drawViz()" % (json.dumps(fid), json.dumps(rep(0.3)))); pg.wait_for_timeout(500); c1 = J("BH_HOOKS.stat()")
     ok(c1['paints'] == c0['paints'] and c1['blits'] == c0['blits'] and not J("bhp3Busy(performance.now())||bhp4Busy(performance.now())"), 'hidden: nothing is drawn and no frames are kept', (c0, c1))
     R("document.querySelector('#fxin .bhdev canvas').style.display=''")

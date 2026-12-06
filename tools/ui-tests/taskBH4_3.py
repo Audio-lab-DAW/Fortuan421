@@ -39,9 +39,10 @@ with sync_playwright() as sync:
     ok(s1['fed'] == 1 and p1 != p_rest, 'a report on the meter line ([n, 56 numbers]) reaches the device and changes the picture', s1)
     R("nbMIn({dr:{%s:%s}})" % (json.dumps(fid), json.dumps(rep(0.6, lead=False))))
     R("drawViz()"); pg.wait_for_timeout(50)
+    busy2 = J("PX_HOOKS.busy.includes(bhp3Busy)&&bhp3Busy(performance.now())")  # read before pix(): on a slow runner the pixel read takes longer than the 400 ms window
     p2 = pix(); s2 = J("BH_HOOKS.stat()")
     ok(s2['fed'] == 2 and p2 != p1, 'the 56 numbers alone work too; bands falling inward change the picture', s2)
-    ok(J("BHP3.st.get(%s).v[24]" % json.dumps(fid)) < 0.2 and J("PX_HOOKS.busy.includes(bhp3Busy)&&bhp3Busy(performance.now())"), 'the report is kept and the frame scheduler stays awake while reports come')
+    ok(J("BHP3.st.get(%s).v[24]" % json.dumps(fid)) < 0.2 and busy2, 'the report is kept and the frame scheduler stays awake while reports come')
     R("nbMIn({dr:{'99999':[1,2,3]}})")
     ok(J("BH_HOOKS.stat().fed") == 2, 'reports of other devices are left alone')
     # a burst of reports: measure the paint (report changed) and the copy (nothing changed) costs
@@ -60,7 +61,7 @@ with sync_playwright() as sync:
     a = J("BH_HOOKS.stat().paints"); pg.wait_for_timeout(1000); b2 = J("BH_HOOKS.stat().paints")
     ok(a == b2 and not J("bhp3Busy(performance.now())"), 'with no report it rests: no repaint and no busy frames', (a, b2))
     # hidden: no drawing at all
-    R("document.querySelector('#fxin .bhdev canvas').style.display='none'"); pg.wait_for_timeout(200)
+    R("document.querySelector('#fxin .bhdev canvas').style.display='none'"); pg.wait_for_timeout(1500)  # slow runner (1 to 5 frames a second): the visibility observer reports after a frame
     c0 = J("BH_HOOKS.stat()"); R("nbMIn({dr:{%s:%s}});drawViz()" % (json.dumps(fid), json.dumps(rep(0.3)))); pg.wait_for_timeout(500); c1 = J("BH_HOOKS.stat()")
     ok(c1['paints'] == c0['paints'] and c1['blits'] == c0['blits'] and not J("bhp3Busy(performance.now())"), 'hidden: nothing is drawn and no frames are kept', (c0, c1))
     R("document.querySelector('#fxin .bhdev canvas').style.display=''")

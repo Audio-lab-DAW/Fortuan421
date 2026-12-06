@@ -14138,3 +14138,8 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 
 ## v0.846 live fix (7 Dec 2026)
 Mixer flip loop (third report): lfMxAuto may change compact/full only through lfMxMayFlip(): during an edge drag (MXR.rz or OVH27.on), within 1.2 s of opening, or when the viewport size changes. A switch then cannot start another. Measured at 1500x1100: Untitled 3 drags across the switch point and Fractal v1.1 2 drags, 4-8 s idle after each, 0 flips while idle.
+
+## 6 December 2026: task API run (new-device panel tests after tonight's glass and keyboard changes)
+- Reran all 19 panel tests of Black Hole, Quasar and Proxima Centauri (BH4, QS3, AS4, UP20): 14 pass. taskBH4_3 and taskBH4_4 failed on this slow runner only: the scheduler check came after a slow pixel read (712 ms > its 400 ms window), and the hidden check ran before the visibility observer had reported (1 to 5 frames a second here). The tests now read the scheduler before the pixel read and wait 1.5 s after hiding: 12/12 and 11/11. No app change.
+- Still failing alone: taskQS3_4b (preview key, no notes reach the stand-in engine) and taskAS4_2 (two light drags): see qa-queue.
+- Summary line: Black Hole panel tests steady on slow machines; two device tests left for a look.
