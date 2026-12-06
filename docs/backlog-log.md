@@ -12646,3 +12646,8 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 - Test: 1) Instrument > Drums & percussion: Quasar sits after the Kick designer; add it; 2) with 421Thalamus on, play a note: Merge (the chirp and the ringdown); click Collapse, Orbit, Drone and hear the difference; 3) turn Binary and Ring, open 'The hole' and turn Mass and Horizon; 4) save, reopen: every knob is back.
 - QS2 needs: nothing new (ids as in params(); the 0/1 switches blue, hout, shold, smute, shot, real arrive as numbers). BH4 needs: a shared section and knob builder when P2 lands, so Q2 can reuse it.
 - Summary line: task QS3 Q1 v0.759: Quasar is in the instrument browser beside the Kick designer with every contract parameter, saved, automatable and sent to 421Thalamus; a first panel with Fate first.
+
+## 6 December 2026: task GEM (on the Mac mini with the Google AI Pro plan after all)
+- Cause found: the runner as a background service cannot open the Keychain where agy keeps the sign-in. The user now starts the runner from a Terminal window (cd ~/actions-runner; ./run.sh; undo with Ctrl+C and ./svc.sh start), and gem-check.yml shows agy signed in there. The lane runs agy in its sandbox with auto mode on the Mac mini (09:40 and 21:40 Brussels, up to two hours on the Mac runner).
+- **Lanes that need the Mac runner:** it is only online while that Terminal window is open (not after a restart until the user runs ./run.sh again).
+- Summary line: task GEM: Gemini lane on the Mac mini with agy (sandboxed) and the Google AI Pro plan; the runner runs from a Terminal window.
