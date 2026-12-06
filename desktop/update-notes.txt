@@ -14,3 +14,4 @@ v0.748: DAWproject export and import keep the Clip launcher's scenes and clips (
 v0.749: the Ducker's display reads 421Thalamus, so the web engine rests while it is shown (task PW 3b; needs the next native build).
 v0.750: MIDI clock and time code stay in step with 421Thalamus's sound (task NP 22).
 v0.751: smoother while you move the mouse: the Controls button's fade, the pans' scopes and the windows' reach check measure the page before the frame draws, not after (task PX 2e).
+v0.752: the Pro EQ's display draws its grid and labels once and reuses them, about a quarter less work a frame (task PM 2b).

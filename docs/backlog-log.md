@@ -12473,3 +12473,13 @@ Summary: task AS: shown name is now Proxima Centauri.
 - Nothing in index.html, desktop/ or native/. BH4 needs: nothing yet. BH2: the report is 56 numbers in the order of docs/lanes/bh3-next.md.
 - **Scheduling chat, the user's pick:** Black Hole display, three looks: A lensed disk edge-on (the famous picture, recommended), B map from above (polar chart), C funnel (the shape of space); BH3 finishes A in run 2 unless told otherwise.
 - Summary line: task BH3 run 1: Black Hole display prototype with three looks (A lensed disk, B map from above, C funnel), physics verified, 0.19 to 0.27 ms a frame at device size; pick wanted, default A.
+
+## 6 December 2026: task PM 2b v0.752: the Pro EQ's display keeps its still picture
+- vizEQ2 drew its gradient, 12 frequency lines, 7 gain lines and 14 labels every frame; now they are drawn once into PM 2a's still-picture canvas (pm2Q/pm2Put) and copied in; spectrum, curves, dots and read-outs on top as before. Redrawn on a size, zoom or look change.
+- Found and fixed: a canvas outside the page draws the Inter labels in another face, so the still pictures' canvases now live in one hidden box in the page (pm2Host, #pm2Host; ones whose display left the page are taken out). The Compressor's (PM 2a) uses it too.
+- Numbers (in-page, interleaved, incl. raster, spectrum on, playing; tools/perf/pm/pm2b_bench.py): a vizEQ2 draw 1.30 -> 0.92 ms at 3840x2160 zoom 1.5 (repeat 1.19 -> 0.88), 1.41 -> 1.03 ms at 2194x1139 1.75x. Same pixels (fresh, reused, after a look change).
+- Edit: tools/perf/pm/pm2b.py. Checks: taskPM_2b 6/6, taskPM_2a 7/7, lint clean, no new duplicate names, smoke none+keyboard clean. The Limiter's display was looked at and left: its grid is drawn inside the history (INS.grh), little still part.
+### Test on your Mac: task PM 2b
+1. Put a Pro EQ on a track, open its display (devices panel and popped out), play: the grid, frequency and gain labels look as before (Dark and Light), the spectrum moves.
+2. Resize the devices panel or change zoom: the grid follows at once, labels stay sharp.
+- Summary line: task PM 2b v0.752: the Pro EQ's display draws its grid and labels once; a draw 1.30 -> 0.92 ms (4k), same pixels.

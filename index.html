@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.751',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.752',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -8582,9 +8582,11 @@ function eqResp(X,f,w){const n=Math.ceil(w/2);if(!FQ||FQ.length!==n){FQ=new Floa
 function lfEqInfo(f,txt,col){let shown=false;for(const e of document.querySelectorAll('.dev[data-id="'+f.id+'"] .lfinfo')){if(e.dataset.t!==txt){e.dataset.t=txt;e.textContent=txt;e.title=txt}if(e.style.getPropertyValue('--bc')!==col)e.style.setProperty('--bc',col);
   const sd=e.parentElement;if(sd&&sd.offsetWidth>0&&getComputedStyle(sd).opacity!=='0')shown=true}return shown}
 function vizEQ2(g,w,h,f,X){const p=f.p,sel=eqSel(f),R=24,dy=db=>h/2-db/R*(h/2-12),gs=(p.gs??100)/100;INSE.bw=[];INSE.cal=[];INSE.corner=[];/* IN-E */
-  const bg=g.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#0b0d14');bg.addColorStop(1,'#06070a');g.fillStyle=bg;g.fillRect(0,0,w,h);
-  const L=lkT(),dd=INS.dpr(g);g.font='9px Inter,system-ui,sans-serif';for(const fr of[30,50,100,200,300,500,1000,2000,3000,5000,10000,20000]){const x=Math.round(fX(fr,w)*dd)/dd;g.fillStyle=/^10*$/.test(String(fr))?L.gMaj:/^(2|5)0*$/.test(String(fr))?L.gMid:L.gMin;g.fillRect(x,0,1/dd,h);if(/^(1|2|5)0*$/.test(String(fr))||fr===50){g.fillStyle='rgba(255,255,255,.32)';g.fillText(fr>=1000?fr/1000+'k':fr,x+3,h-4)}}
+  const pmL=lkT(),pmI=INS.look(),pmQ=pm2Q(g,'eq|'+pmL.gMaj+'|'+pmL.gMin+'|'+INSE.gain+'|'+pmI.ink,w,h,pmI),pmG=g;/* task PM 2b: the still part below is drawn into pmQ only when it changed */if(pmQ)g=pmQ.g;
+  if(!pmQ||pmQ.fresh){const bg=g.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#0b0d14');bg.addColorStop(1,'#06070a');g.fillStyle=bg;g.fillRect(0,0,w,h)}
+  const L=lkT(),dd=INS.dpr(g);if(!pmQ||pmQ.fresh){g.font='9px Inter,system-ui,sans-serif';for(const fr of[30,50,100,200,300,500,1000,2000,3000,5000,10000,20000]){const x=Math.round(fX(fr,w)*dd)/dd;g.fillStyle=/^10*$/.test(String(fr))?L.gMaj:/^(2|5)0*$/.test(String(fr))?L.gMid:L.gMin;g.fillRect(x,0,1/dd,h);if(/^(1|2|5)0*$/.test(String(fr))||fr===50){g.fillStyle='rgba(255,255,255,.32)';g.fillText(fr>=1000?fr/1000+'k':fr,x+3,h-4)}}
   for(const db of[-18,-12,-6,0,6,12,18]){const y=Math.round(dy(db)*dd)/dd;g.fillStyle=db?(db%12?L.gMin:L.gMid):L.gMaj;g.fillRect(0,y,w,1/dd);g.fillStyle=db?INSE.gain:INS.look().ink;g.fillText(INS.num(db,0,true),3,y-2)}/* IN-E: the gain scale on the left, in its colour */
+  }if(pmQ){g=pmG;pm2Put(g,pmQ);g.font='9px Inter,system-ui,sans-serif';g.fillStyle=INSE.gain}/* task PM 2b: the state the still part leaves */
   if(X&&p.an!=='off'&&ctx){const sp=(an,fill,line)=>{if(!SPEC||SPEC.length!==an.frequencyBinCount)SPEC=new Float32Array(an.frequencyBinCount);INS.fft(an,SPEC);const ny=ctx.sampleRate/2,N=SPEC.length;g.beginPath();g.moveTo(0,h);for(let x=0;x<=w;x+=2){const fr=xF(x,w),k=Math.min(N-1,Math.round(fr/ny*N)),v=SPEC[k]+4.5*Math.log2(fr/1000);const y=clamp(h-(v+90)/84*h,0,h);g.lineTo(x,y)}g.lineTo(w,h);g.closePath();g.fillStyle=fill;g.fill();if(line){g.strokeStyle=line;g.lineWidth=1;g.stroke()}};
     if(p.an==='prepost')sp(X.pre,'rgba(150,155,170,.16)','rgba(190,195,210,.5)');const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(76,201,240,.55)');gr.addColorStop(1,'rgba(76,141,255,.1)');sp(X.an,gr,'rgba(150,215,255,.9)')/* live fix: a stronger live spectrum */;ineAnaScale(g,w,h)}
   const n=eqResp(X,f,w);
@@ -28011,9 +28013,13 @@ const ingHz=f=>f>=1000?INS.num(f/1000,f<10000?1:0).replace(/\.0$/,'')+'k':String
    pm2Put(g,q): copies it into the shown canvas (identity transform, 'copy': exactly its pixels). */
 const PM2A={c:new WeakMap(),draws:0,puts:0};
 function pm2Q(g,key,w,h,L){if(UI.pm2a===false)return null;const cv=g.canvas,t=g.getTransform(),k=key+'|'+cv.width+'x'+cv.height+'|'+w+'x'+h+'|'+t.a+','+t.b+','+t.c+','+t.d+','+t.e+','+t.f+'|'+L.gMid+'|'+L.mut+'|'+L.mono+'|'+L.lwGrid;
-  let q=PM2A.c.get(cv);if(!q){const c=document.createElement('canvas');q={c,g:null,k:''};PM2A.c.set(cv,q)}
-  if(q.k===k){q.fresh=false;return q}if(q.c.width!==cv.width||q.c.height!==cv.height){q.c.width=cv.width;q.c.height=cv.height}
+  let q=PM2A.c.get(cv);if(!q){const c=document.createElement('canvas');pm2Host(c,cv);q={c,g:null,k:''};PM2A.c.set(cv,q)}
+  if(!q.c.isConnected){pm2Host(q.c,cv);q.k=''}/* task PM 2b */if(q.k===k){q.fresh=false;return q}if(q.c.width!==cv.width||q.c.height!==cv.height){q.c.width=cv.width;q.c.height=cv.height}
   q.g=q.c.getContext('2d');q.g.setTransform(1,0,0,1,0,0);q.g.clearRect(0,0,q.c.width,q.c.height);q.g.setTransform(t);q.k=k;q.fresh=true;PM2A.draws++;return q}
+/* task PM 2b: a canvas outside the page resolves fonts its own way (Inter labels came out in another face), so the still pictures'
+   canvases live in one hidden box in the page (#pm2Host, no layout, no paint); one whose display left the page is taken out again. */
+function pm2Host(c,cv){let H=document.getElementById('pm2Host');if(!H){H=document.createElement('div');H.id='pm2Host';H.setAttribute('aria-hidden','true');H.style.cssText='position:fixed;left:-99999px;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict';document.body.appendChild(H)}
+  for(const k of[...H.children])if(!k.pmOwn||!k.pmOwn.isConnected){k.pmOwn=null;k.remove();k.width=k.height=0}c.pmOwn=cv;H.appendChild(c)}
 function pm2Put(g,q){g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='copy';g.globalAlpha=1;g.drawImage(q.c,0,0);g.restore();PM2A.puts++}
 /* ===== end of task PM 2a ===== */
 function ingComp(g,w,h,f,X){const L=INS.look(),p=f.p,G=compGeo(w,h),{S2,ox,oy,mx,my}=G,T=p.threshold,R=Math.max(1,p.ratio),K=p.knee!=null?+p.knee:INSG.KNEE,lw=INS.hair(g,L.lwGrid),now=performance.now(),st=ingSt(f.id,'c');

@@ -13,27 +13,27 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: 
   abxTick, w9PanTick, the probe.
 - PM 2a v0.740: ingComp's still part (grid, labels, curve) in a canvas of its own (pm2Q/pm2Put, PM2A, pm2a.py, taskPM_2a).
   A draw 0.56 -> 0.33 ms (4k, incl. raster; time with getImageData(0,0,1,1) after each draw, else the GPU raster is unseen).
-  Dropped: viz in PX's read phase (forced restyle moves to the meters), display:none twin (forces), detached twin for Inter.
+  Dropped: viz in PX's read phase (forced restyle moves to the meters), display:none twin (forces).
 - PM 3b v0.747: at rest (PM3A.rest) mxsTick keeps only slow master read-outs, w9PanTick and inmVis return; mxsMaster
   writes on change only. pm3b.py, pm3b_bench.py (per-call, in-page: small changes), taskPM_3b. ~0.08 ms a pass at rest.
+- PM 2b v0.752: vizEQ2's still part (gradient, grids, Inter labels) via pm2Q; cache canvases hosted in #pm2Host (pm2Host: a
+  DETACHED canvas draws Inter in another face; attached = same pixels). pm2b.py, pm2b_bench.py, taskPM_2b. 1.30 -> 0.92 ms.
+  Limiter left (grid inside INS.grh). Fractals shows no Pro EQ: the bench adds one.
 
 ## Next (in order)
-1. PM2b the same still-part cache for the other displays with a heavy background (EQ vizEQ2, Limiter ingLimit, Pro EQ
-   and VIZX in Fractals). Cached part: mono text only (a detached canvas draws Inter digits differently); check with SAME.
-2. PM3 playing: drawMixer only for strips whose level changed (ltMxQuiet does wave/meter quiet strips only); w9PanTick
+1. PM3 playing: drawMixer only for strips whose level changed (ltMxQuiet does wave/meter quiet strips only); w9PanTick
    (~19530, every 4th drawMixer) keeps its element list, draws visible strips into one canvas (plan.md item 7).
    Still at rest: cs2Tick (cable dots, PX), abxTick (cheap), the PM3A probe (pm3Ans allocs arrays: small).
-3. lfMvTick playing (on the Mac 0.84 ms/frame): FFT (getFloatFrequencyData, 8192) is 30 %, NI_hrDraw redraws a static
+2. lfMvTick playing (on the Mac 0.84 ms/frame): FFT (getFloatFrequencyData, 8192) is 30 %, NI_hrDraw redraws a static
    keyboard each draw (semi-transparent over the spectrum: cache not exact), lfMvWave 10 %.
+3. Other displays with a big still part (VIZX in Fractals: check which are shown); pm2Q takes Inter now.
 4. When PX's scheduler lands, move lfMvTick onto it.
-
 ## How to measure (cloud is noisy: whole-page A/B swings +-60 %)
 - Best: tools/perf/pm/pm_prof.py [index] --root drawMixer --phase idle|playing --wait S (self + inclusive under the root),
   --ab OLD NEW --rounds 2. Things that rest after N passes need a long --wait in the cloud (4k: 150 s, gate: 90 s).
 - pm_ab.py OLD NEW --names fn (big changes only). Long runs: nohup in background (tool calls stop at 10 min). In-page microbench via AudioLab.run, old vs new interleaved.
 - Setup: npm install --prefix tools/release-gate/.deps acorn@8.14.0; (cd desktop && npm ci); path.txt; sync-app.js BEFORE smoke.
 - Smoke: xvfb-run -a -s "-screen 0 4000x2200x24" node tools/release-gate/smoke_electron.js --secs 20 --scen none,keyboard
-
 ## Rules I keep forgetting
 - Never touch desktop/app-version.json or the release branch; RN names final. VERSION = main + 0.001; sync-app.js; 1 update-notes line.
 - bpmAt and hsh are known duplicate names; pmSetOn etc. are performance mode's (not mine): my names pm1b*, PM1B*, pmMv*.
