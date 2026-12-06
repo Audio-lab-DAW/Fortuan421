@@ -85,10 +85,20 @@ jobs:
         run: |
           set +e
           date +%s > "$RUNNER_TEMP/gem-start"; export API_LANE_START_FILE="$RUNNER_TEMP/gem-start"
-          M=""; [ -n "$MODEL" ] && M="-m $MODEL"
-          echo "Gemini lane: model ${MODEL:-CLI default}; no new task after 75 min; job limit 120 min" | tee -a "$GITHUB_STEP_SUMMARY"
-          timeout 110m gemini $M --approval-mode yolo -o json -p "$(cat docs/lanes/gem-lane-prompt.md)" > "$RUNNER_TEMP/gem-lane.json" 2> "$RUNNER_TEMP/gem-lane.err"
-          rc=$?; echo "exit code: $rc" | tee -a "$GITHUB_STEP_SUMMARY"
+          M="-m ${MODEL:-gemini-3.8-flash}"
+          echo "Gemini lane: model ${MODEL:-gemini-3.8-flash} (free tier); no new task after 75 min; job limit 120 min" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Free tier (the user, 03:06): requests per minute are limited, so a long run hits "limit exceeded" now and then.
+          # Then wait and start again; finished tasks are already pushed, so the next attempt goes on with the list.
+          for try in 1 2 3 4 5 6 7 8; do
+            left=$(( 105 - ( $(date +%s) - $(cat "$API_LANE_START_FILE") ) / 60 )); [ "$left" -lt 10 ] && break
+            timeout ${left}m gemini $M --approval-mode yolo -o json -p "$(cat docs/lanes/gem-lane-prompt.md)" > "$RUNNER_TEMP/gem-lane.json" 2> "$RUNNER_TEMP/gem-lane.err"
+            rc=$?
+            if grep -qiE "limit exceeded|RESOURCE_EXHAUSTED|429|retry in" "$RUNNER_TEMP/gem-lane.err" && [ $rc -ne 0 ]; then
+              echo "attempt $try: free-tier rate limit, waiting 90 s and starting again" | tee -a "$GITHUB_STEP_SUMMARY"; sleep 90; git pull -q --rebase 2>/dev/null || true; continue
+            fi
+            break
+          done
+          echo "exit code: $rc" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "--- last lines of the Gemini CLI's messages ---"; tail -c 3000 "$RUNNER_TEMP/gem-lane.err" | grep -v -i "api[_-]key" || true
           python3 - "$RUNNER_TEMP/gem-lane.json" "$RUNNER_TEMP/gem-lane.err" >> "$GITHUB_STEP_SUMMARY" <<'PY'
           import json, sys
