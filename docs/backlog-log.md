@@ -13962,3 +13962,7 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 - The only open line needs a change in native/instruments/CMakeLists.txt, which this lane may not edit, and a build, which the sandbox blocks.
 - For NB (exact change, after the acen_check lines, about line 34): add_executable(as_ref_dump ../../tools/native-lab/as_ref_dump.cpp $<TARGET_OBJECTS:al_instruments>), with the same target_include_directories and target_compile_definitions (LIBC_NAMESPACE=__llvm_libc_al) as acen_check; then run it, run tools/native-lab/as_ref_more.py on its output, put the result in ci_local.
 - Summary line: nothing changed; the as_ref_dump CMake target stays open for NB.
+
+## 6 December 2026: task UP round 4 areas 1 and 2 (API)
+- Transport, top bar, Performance screen, headers, arrangement and clips at 2194x1139 at 1.75x, dark and Light: taskUP_1, 9, 17, 2, 10, 18 all pass; screenshots looked at: nothing to fix, no app change.
+- Summary line: UP round 4 areas 1 and 2 clean; next area 3 (mixer).

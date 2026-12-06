@@ -35,6 +35,7 @@ takes, spectral; 6 Settings tabs; 7 About, start screen, update window, notifica
 - R3 area 6 (API, 6 Dec, no app change): all 13 Settings tabs, dark + Light, contrast/cut-off finder: clean. Hits are disabled states by design (Reset this page when nothing changed; Diffraction buttons while the glass level is not Glass, headless has no WebGL). Screenshots time out on the runner (machine speed).
 - R3 area 7 (API, 6 Dec, no app change): About, start screen, update window, notifications, dialogs, menus, palette, dark + Light: clean. taskUP_7's only miss (Quick actions menu, ratio 1.00 in dark) was the menu still fading in on the slow runner; the test now waits 1500 ms.
 - R3 area 8 (API, 6 Dec, no app change): taskUP_8 checks (mastering, export, racks, contrast, cut-off) all ok; only its screenshot timed out (runner speed). Round 3 complete.
+- R4 areas 1 and 2 (API, 6 Dec, no app change): taskUP_1/9/17 and taskUP_2/10/18 pass dark + Light; screenshots looked at (Performance, top bar, transport, headers, clips): clean. Tip: on the slow runner screenshots pass with timeout=240000, animations='disabled', scale='css' (scratch copies only). Next: R4 area 3.
 ## Left / for other lanes
 - Light: top bar (#ptabs) stays dark, transport and ruler cream (lane S: --gtr2 not themed).
 - Idle redraws: arrangement fine; rAF loops lfMvTick, s1Loop, loop, frame run at 60 fps while idle (early returns?): check in their areas.
