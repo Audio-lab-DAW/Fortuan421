@@ -14052,3 +14052,11 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 ## 6 December 2026: task API run (QA: taskAS4_2 repaired)
 - taskAS4_2's emitter drags and Wave-onto-Space aim missed because the live fix 'the devices panel never scrolls by itself' (lfFxScroll) put the test's scroll-into-view back; the test now sends a wheel event first (counts as the user's scroll): 20/20. BH4_2, BH4_5, QS3_2, AS4_3, AS4_4 pass as they are. No app change.
 - Summary line: taskAS4_2 passes again (test followed the newer panel scroll rule).
+
+
+## 6 December 2026: task NB tag check and build for alengine 1.11 and 1.12
+- Tag: native-app-109 is out (my 22:18 Brussels request: alengine 1.10, task API's Quasar fixes, CPD's Fractal pen).
+- Fixed (AS3's 'NB needs'): tools/native-lab/as_ref_dump.cpp used mkdir(path, 0755), which MinGW and MSVC do not have; it now uses _mkdir on Windows (checked with x86_64-w64-mingw32-g++).
+- Build requested an hour after the last one, for AS3 R4c (alengine 1.11) and BH2 T6 (alengine 1.12), which both asked for one; ci_local 46/46 + app 3/3 (as_ref_more info: 11 of 20 presets within the lab tolerance on length, not counted). fx_check's bhole_faster_than_real_time misses 20 x on slow cloud runners (BH2 and API saw 13 to 18 x): a timing check, not a sound fault.
+- Test on your Mac (after this build): 1. RL1: add a VST3 instrument into an open song and play a note: it sounds. 2. Proxima Centauri: play fast chords past the voice limit: no clicks when a voice is taken. 3. Black Hole at Mass 0 sounds like the dry track; turning Mass up starts the fall without a click. 4. Quasar's Orbit and Flyby knobs glide.
+- Summary line: task NB build: native-app-109 out (1.10); requested a build for alengine 1.11 + 1.12; as_ref_dump builds on Windows; ci_local 46/46 + app 3/3.

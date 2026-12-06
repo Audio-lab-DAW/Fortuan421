@@ -5,11 +5,17 @@
 #define main acen_check_main
 #include "../../native/instruments/tests/acen_check.cpp"
 #undef main
+#ifdef _WIN32
+#include <direct.h>   // task NB: MinGW/MSVC mkdir takes no mode
+#define AS_REF_MKDIR(d) _mkdir(d)
+#else
 #include <sys/stat.h>
+#define AS_REF_MKDIR(d) mkdir(d, 0755)
+#endif
 
 int main(int argc, char** argv) {
     const std::string dir = argc > 1 ? argv[1] : "out-asref";
-    mkdir(dir.c_str(), 0755);
+    AS_REF_MKDIR(dir.c_str());
     auto slurp = [](const char* p) { std::ifstream f(p); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
     const std::string ps = slurp("docs/alpha-centauri-presets.json"), rs = slurp("tools/as-lab/reference.json");
     JValue P, Rf; std::string err;
