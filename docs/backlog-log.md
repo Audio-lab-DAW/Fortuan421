@@ -12879,3 +12879,10 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - QS1 needs: nothing new; the splatter numbers of section 3 are not measured here yet (no FFT in quasar_check); the second-difference click checks pass.
 - NB needs: build requested in this push (alengine 0.82 and 0.83: Quasar G4 and this tuning).
 - Summary: task QS2 T1: QS1's run 1 tuning (exact Binary law, one-carrier merge, Curve, mode levels; alengine 0.83), quasar_check 69/69, ci_local 40/40 + app 3/3; build requested.
+
+## 6 December 2026, task FT2 (lane I2): the v0.755 gate's taskFT_F32j.py and taskFT_F22b.py failures checked (no app change)
+- Ran both tests as the gate does (cwd = an output folder, absolute paths) on the v0.755 snapshot (c733a444) and on today's main, also pinned to one core: taskFT_F32j 20/20 and taskFT_F22b 18/18 every time.
+- So no lane I2 code caused them; that run also failed 9 other lanes' tests in the same shards, which points at load on the runner. The gate log's tail (artifacts of run 47598795320) names the failing check if it repeats; this session could not read the Fortuan421 Actions logs (repository not attached to the scheduled task).
+- Test: 1. python3 tools/ui-tests/taskFT_F32j.py index.html <out>: 20 checks, 0 failed. 2. python3 tools/ui-tests/taskFT_F22b.py index.html <out>: 18/18.
+- NB needs: nothing.
+- Summary line: task FT2 (lane I2): taskFT_F32j and taskFT_F22b pass on v0.755 and on main (also on one core), so the gate's failure looks like runner load; lane I's list is used up, still waiting on the scheduling chat for new cards.
