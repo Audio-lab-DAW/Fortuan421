@@ -13869,3 +13869,6 @@ Summary line: the new device panels are clean except the active-button text colo
 
 ## v0.813 live fix (6 December 2026)
 - Map wave: any sound while stopped (not the 1.5 s tail after stopping) switches to the live rolling view; it stays until a click in the arrangement, headers, tabs or Map, or Play. The song wave history is kept.
+
+## task NB tag check (6 Dec 2026, 20:30 Brussels)
+- Summary line: task NB tag check: no tag yet for the 1.04 request (19:03 Brussels, under 90 min, in the queue); BH2's request at 20:04 Brussels carries alengine 1.05 to 1.09, so every open 'NB: please request a build' is covered and NB requested nothing new; ci_local 46/46 + app 3/3 on alengine 1.08 (BH2 checked 1.09); N1 part 4, W5 ASIO and CLAP still wait for the user.
