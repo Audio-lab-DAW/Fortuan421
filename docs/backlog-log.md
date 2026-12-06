@@ -13872,3 +13872,6 @@ Summary line: the new device panels are clean except the active-button text colo
 
 ## task NB tag check (6 Dec 2026, 20:30 Brussels)
 - Summary line: task NB tag check: no tag yet for the 1.04 request (19:03 Brussels, under 90 min, in the queue); BH2's request at 20:04 Brussels carries alengine 1.05 to 1.09, so every open 'NB: please request a build' is covered and NB requested nothing new; ci_local 46/46 + app 3/3 on alengine 1.08 (BH2 checked 1.09); N1 part 4, W5 ASIO and CLAP still wait for the user.
+## 2026-12-06: task API run (UP round 4: Pro EQ menus, Settings Audio)
+Contrast and cut-off sweep, dark and Light, no page errors: the Pro EQ's Add band menu and band menu (26 rows) and the Settings Audio tab are clean. Notification list was checked by taskUP_15 and API-1. No app change.
+Summary line: UP round 4 Pro EQ menus and Settings Audio clean; next areas 1 to 8 of uf-next.
