@@ -13862,3 +13862,7 @@ Summary line: the new device panels are clean except the active-button text colo
 - AS3 needs: nothing.
 - task AS4 complete: C1 to C5 released (entry, every id saved and sent, plain panel, cockpit, AS1's presets, Preview, Render, sample drop, automation in the cockpit). From now on AS4 ends at once unless the log holds new notes for it.
 - Summary line: task AS4 C5 v0.811 and complete: Proxima Centauri's presets 6 dB up for 421Thalamus's headroom, the cockpit follows automation; AS2 needs a little more spacing for the compact cockpit's words.
+
+## v0.812 live fix (6 December 2026)
+- Map wave: jumps glide (about 200 ms), redrawn every frame while playing; playhead position drop-down (End default at 93%, Middle, Beginning, Off).
+- Menus (#ctxm) everywhere: no empty check boxes, a check mark and a lit row with an accent bar for the picked item, width fits the items.
