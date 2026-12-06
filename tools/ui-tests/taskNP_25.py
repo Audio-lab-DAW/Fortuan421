@@ -45,7 +45,8 @@ with sync_playwright() as sync:
     ok(J("NBMO.ids.has(%s)" % json.dumps(tid)) and J("NPVO.ids.has(%s)" % json.dumps(tid)), 'the engine hears it (NBMO, NPVO)')
     ok(J("NPVO.mu.has(NPX)") and J("NPG").count(1) == 0, "the web Voice's own output goes to 0 (nothing plays twice)", J("NPG"))
     R("NPC.length=0;nbMonSync(false)"); pg.wait_for_timeout(300)
-    ok(not J("NPC"), 'nothing changed: nothing sent again')
+    # task QA 27: only the monitor lists count; 'status', 'twobuf' and 'played' are other lanes' timers that may fall in the 300 ms
+    nc = [c for c in J("NPC") if c[0] in ('vxin', 'monitor')]; ok(not nc, 'nothing changed: nothing sent again', nc)
     R("NVF.p.mg=1.5;NPC.length=0;nbMonSync(false)"); pg.wait_for_timeout(300)
     vx = [c[1] for c in J("NPC") if c[0] == 'vxin']
     ok(vx and abs(json.loads(vx[-1]['tracks'])[0]['gain'] - 1.5) < 1e-9, 'a mic gain change is sent again', vx[-1:] if vx else None)

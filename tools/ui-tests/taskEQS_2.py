@@ -57,7 +57,9 @@ with sync_playwright() as sync:
     rate = (a0 - a1) / ((t1 - t0) / 1000)
     ok(15 < rate < 40, 'after the reports stop it falls evenly at the Speed (Medium about 28 dB a second)', [a0, a1, round(rate, 1)])
     R("(" + F + ").p.eqs={sp:'v'}"); feed(1000, 4); a0 = val(1000); t0 = J("performance.now()")
-    for k in range(4): pg.wait_for_timeout(50); R(DRAW)
+    # task QA 27: the same window as Medium (8 x 60 ms): the picture holds a report for 350 ms (eqsSpec's 'fresh'), so a
+    # 200 ms window fell only when the machine was slow enough to pass 350 ms; both rates now include the same hold
+    for k in range(8): pg.wait_for_timeout(60); R(DRAW)
     a1 = val(1000); t1 = J("performance.now()"); rate2 = (a0 - a1) / ((t1 - t0) / 1000)
     ok(rate2 > rate * 2, 'Very fast falls faster', [round(rate, 1), round(rate2, 1)])
     # rests: after it has fallen nothing is drawn or computed and frames are not kept busy

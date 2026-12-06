@@ -88,7 +88,7 @@ with sync_playwright() as sync:
     ok(r and not diff, 'saved as .421 and reopened: every value and State B come back', diff[:6])
     # the panel
     R("NBE.on=false;renderFx()")
-    H = J("(()=>{const d=fxin.querySelector('.qsd');if(!d)return null;return{fate:[...d.querySelectorAll('[data-qsb^=\"fate:\"]')].map(b=>b.textContent),kn:d.querySelectorAll('[data-c^=\"fx:qs:\"]').length,note:d.textContent.includes('Quasar plays in 421Thalamus only'),raised:d.textContent.includes('raised ')}})()")
+    H = J("(()=>{const d=fxin.querySelector('.qsd');if(!d)return null;return{fate:[...d.querySelectorAll('[data-qsb^=\"fate:\"]')].map(b=>b.textContent),kn:d.querySelectorAll('[data-c^=\"fx:qs:\"]').length,note:d.textContent.includes('Quasar plays in 421Thalamus only')||(!!d.querySelector('canvas.qsviz')&&!qsNative()&&String(qsvStill).includes('Quasar plays in 421Thalamus only')),raised:d.textContent.includes('raised ')}})()")
     ok(H and H['fate'] == ['Collapse', 'Orbit', 'Merge', 'Flyby', 'Drone', 'Event'], 'the panel starts with Fate: what a note does', H and H['fate'])
     ok(H and H['kn'] >= 40 and H['note'] and H['raised'], 'the generators knobs, the note for the web engine and the Real scale read-out', H)
     R("fxin.querySelector('[data-qsb=\"fate:Flyby\"]').click()")

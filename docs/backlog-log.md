@@ -13260,3 +13260,11 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - Test on your Mac: 1) Add Proxima Centauri, open every section: each knob's tooltip says what it does. 2) In Focus and emitters, drag the three lights apart while a note plays (with 421Thalamus): the sound moves left and right and gets darker or brighter. 3) Drag Wave 1 onto Charge, set Amount 1 to 40 %: Charge is underlined and (once AS3's R3 is in) wobbles. 4) Hold Abduct while a note plays.
 - AS3 needs: nothing new (the ids are as in C1). AS2 needs: nothing.
 - Summary line: task AS4 C2 v0.785: Proxima Centauri's plain panel is complete: every control with a plain tooltip, the emitter drag field, drag-to-aim for the Waves and Env 2, the Abduct hold button.
+
+## 6 December 2026, 12:05 Brussels: task QA 27 (lane A, tests only)
+- Gate repairs: no new 'task RG' entry after 'gate fix 6', nothing to repair.
+- On v0.781: engine checks a, cf, d, e, g PASS (lint clean, 27 window checks, Fractals levels and exports bit-identical, save and reopen 31 tracks). UI tests changed since 5 Dec noon: 49 run (2 at a time), 41 passed, 3 fixed, 5 load-only.
+- Fixed (tests): taskQS3_1 follows QS3 Q3 v0.780 (the 'Quasar plays in 421Thalamus only' note moved from the SVG text to the display's canvas, qsvStill); taskEQS_2 'Very fast falls faster' measured over the same 8 x 60 ms as Medium (eqsSpec holds a report 350 ms, so the 200 ms window fell only on a slow machine: 0.0 alone, now 91 to 99 dB/s); taskNP_25 'nothing sent again' counts only 'vxin' and 'monitor' (other lanes' 'status', 'twobuf', 'played' timers failed it about 1 run in 5).
+- Pass alone, fail only under load: taskBH4_3, glass_gs1 (playhead-only frames), taskLT_3b_electron, taskWS_2 (zoom fill timing), taskPX_2e. taskLT_4 and taskPW_3b now pass: removed from docs/lanes/qa-queue.md.
+- Duplicate top-level names: only bpmAt and hsh (known). No app change.
+- For the scheduling chat: QA 27: v0.781 engine checks pass, 49 recent UI tests 41 pass + 3 test fixes (QS3_1, EQS_2, NP_25) + 5 load-only; no app fault found.
