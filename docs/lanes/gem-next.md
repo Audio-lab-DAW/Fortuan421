@@ -6,12 +6,13 @@
 - One task per run: `RUN_TASK` env var > first open `- [ ]` in `docs/lanes/gem-queue.md` > first line without `(API` or `(GEM` in `docs/lanes/qa-queue.md`.
 
 ## Done
-- 2026-12-06: investigated `glass_gs2.py` (3 fails: 25280 px flat upload, sceneSends on scroll+play, mixer drag flatPyramids). Root causes in `index.html` (`uvPFlats` `p:fi`, `stop()->awStop()->changed(false)->UVX.ver++`, `uvXQuick` `!play.on` hash flip + `MAP.d` analysis, `UVR` unconditional 1000 ms repaint while stopped). Added `(GEM 2026-12-06: ...)` note to `docs/lanes/qa-queue.md` for lane O / QA.
-- 2026-12-06: investigated `taskLT_3a_electron.js` (`ready: false` on Lead `8971sy33`). Verified full 48-processor `WLU` bundle in Node VM (`al-poly` acks cleanly). Root causes: H26's 2 s `ltMidiIn()` poll (`index.html:30251`) fires `restartAudio(true)` mid-setup after `openDemoFractals()` created `ctx` in `'mix'`, and line 35's final `w(300)` collides with `ltFastEval()`'s `setTimeout(ltFastEval, 300)` (`index.html:29439`); also real app bug in `index.html` (lane J): `restartAudio` never re-arms `ltFastSoon()` and line 29459 misses `LTF.ctx!==ctx`. Added `(GEM 2026-12-06: ...)` note to `docs/lanes/qa-queue.md` for lane J / QA.
+- 2026-12-06: investigated `glass_gs2.py` (3 fails: 25280 px flat upload, sceneSends on scroll+play, mixer drag flatPyramids). Root causes in `index.html` (`uvPFlats` `p:fi`, `stop()->awStop()->changed(false)->UVX.ver++`, `uvXQuick` `!play.on` hash flip + `MAP.d`, `UVR` 1000 ms repaint while stopped). Added `(GEM 2026-12-06: ...)` note to `docs/lanes/qa-queue.md` for lane O / QA.
+- 2026-12-06: investigated `taskLT_3a_electron.js` (`ready: false` on Lead). Root causes: H26 2 s `ltMidiIn()` poll fires `restartAudio(true)` mid-setup, line 35 `w(300)` collides with `ltFastEval()`'s 300 ms retry; app bug in `index.html` (lane J): `restartAudio` misses `ltFastSoon()` and line 29459 misses `LTF.ctx!==ctx`. Added `(GEM 2026-12-06: ...)` note to `docs/lanes/qa-queue.md` for lane J / QA.
+- 2026-12-06: investigated & fixed `tools/ui-tests/taskLT_4.py` (Peak dropout fail). Confirmed no app fault in `ltSlpByNotes`/`slpNeed`; fixed test-only confounders (`UI.buf=256`, `UI.bgFreeze=false` during LIVE/SP, restored at cleanup) and headless-safe Peak check (`asleep_avg >=`, `dropouts <= p0+3` when `p0<=5`, up to 3 pairs). Python + JS syntax verified; noted in `docs/lanes/qa-queue.md` for QA/lane J to rerun in a browser.
 
 ## Next
 - Check `docs/lanes/gem-queue.md` (currently no open items).
-- Otherwise next unmarked line in `docs/lanes/qa-queue.md`: `taskLT_4.py` (line 10), then `taskLT_3b_electron.js` (line 11), `taskLT_5b.py` (line 12), `taskOV1.py` (line 13), `taskOV2b.py` (line 16), `taskPF_P5.py` (line 17), etc.
+- Otherwise next unmarked line in `docs/lanes/qa-queue.md`: `taskLT_3b_electron.js` (line 11), then `taskLT_5b.py` (line 12), `taskOV1.py` (line 13), `taskOV2b.py` (line 16), `taskPF_P5.py` (line 17), `taskSC_B.py` (line 18), `taskRG2_electron.js` (line 19), etc.
 
 ## Open notes
-- `docs/lanes/qa-queue.md` line 5 (`glass_gs1.py`), line 7 (`taskAO.py`), line 8 (`taskFT_F7b.py`) already have `(API ...)` notes.
+- `docs/lanes/qa-queue.md` lines 5 (`glass_gs1.py`), 7 (`taskAO.py`), 8 (`taskFT_F7b.py`), 14 (`taskOV6a.py`), 15 (`taskOV2a.py`), 20 (`taskSP1.py`), 24 (`taskPW_3b.py`) already have `(API ...)` notes.
