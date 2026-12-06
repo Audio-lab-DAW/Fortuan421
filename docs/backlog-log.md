@@ -13133,3 +13133,14 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - native-app-99 is out (build 11: numpy fix, Black Hole E3a/E3b, Quasar G4/T1, EQS S1, second output). No other open 'NB needs' (BH2's noteTrigger is BH2's own; bhole key and instdr done).
 - ci_local: PASS 41/41 checks + the packaged app 3/3 runs on 2 cores (main at v0.778, alengine 0.87). Build requested (build 12) for QS2 T2.
 - Summary line: task NB build 12: native-app-99 out; build requested for Quasar T2 (alengine 0.87); ci_local 41/41 + app 3/3.
+
+## 6 December 2026: task PM 4b v0.779: the spectra of 421Thalamus's sound cost half
+- While 421Thalamus plays, the web engine rests and every analyser of the master (the Map strip's spectrum, the Visualizer, the master's displays) and of the analysis taps computes its spectrum in JavaScript each engine tick (nbMSpec, nbTpSpec; on the Mac this is the 'FFT' inside lfMvTick). Each call allocated two or three new 64 KB arrays, evaluated the Blackman window with two cosines a sample and took Math.hypot a bin. Now the window comes from a table per size (same expression, same doubles), the work arrays are kept (pm4bBuf), and |X| is Math.sqrt(re*re+im*im). The FFT, smoothing and dB formula are unchanged; the Float32 dB values are identical (0 of 3.9 million bins differ in pm4b_bench.js, 0 of 110 thousand in the page test), so the pictures are the same.
+- Numbers (cloud, Fractals playing, mixer and devices open, stand-in 421Thalamus feeding 60 meter lines a second, old/new interleaved, 2 rounds, pm4b_page.py): 3840x2160 zoom 1.5: 0.646 -> 0.325 ms a frame, 1.29 -> 0.65 ms a call; 2194x1139 1.75x: 0.618 -> 0.293 ms a frame, 1.22 -> 0.59 ms a call. Node, per call (pm4b_bench.js): 8192 points 0.84 -> 0.51 ms, 16384 1.64 -> 0.99 ms. Whole lfMvTick (pm_prof --nb, gate) 40.8 -> 31.1 ms a second (4k run was disturbed by a parallel test).
+- For lane NB/PW: two small edits inside nbMSpec and nbTpSpec (marked 'task PM 4b'); same output.
+- Tools: tools/perf/pm/pm4b.py (edit), pm4b_bench.js, pm4b_page.py, pm_prof.py --nb (stand-in 421Thalamus feed). Checks: taskPM_4b 8/8, lint clean, no new duplicate names, headless start-up (style_trace --settings --mouse) without page errors; no Electron binary in this run (download blocked).
+### Test on your Mac: task PM 4b
+1. Play Fractals (421Thalamus): the Map strip's spectrum, its peak hold and the note ruler move exactly as before (Dark and Light).
+2. Open the Visualizer and an analysis device (Spectrum, Analyzer) on a track: same pictures, smoother.
+3. Stop: the spectra settle and the strip comes to rest as before.
+- Summary line: task PM 4b v0.779: the spectra drawn from 421Thalamus's sound cost half (about 0.3 ms less a frame in the cloud), same picture.

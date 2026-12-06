@@ -8,6 +8,13 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 import frame_budget as fb
 from playwright.sync_api import sync_playwright
 
+# --nb: a stand-in 421Thalamus (task PM 4b): the native engine stub of tools/perf/pw/pw_census.py, NBE.on, and 60 meter lines a
+# second into nbMIn (800 stereo frames of tones and noise each, the master's peaks), so the analysers read the engine's samples.
+NBFEED = """window.audiolabDesktop=window.audiolabDesktop||{};window.audiolabDesktop.nativeEngine={live(o){},project(){return Promise.resolve({ok:true})},
+ cmd(c,o){return Promise.resolve(c==='caps'?{ok:true,devGr:true,devDuck:true,click:true}:{ok:true})},on(f){return()=>{}},start(){return Promise.resolve({ok:true})},stop(){return Promise.resolve({ok:true})}};
+ NBE.on=NBE.ready=true;let g=0;setInterval(()=>{let b='';for(let i=0;i<800;i++,g++){const t=g/48000,l=Math.round((.3*Math.sin(2*Math.PI*110*t)+.2*Math.sin(2*Math.PI*1234.5*t)+.05*(Math.random()-.5))*32767),r=Math.round((.25*Math.sin(2*Math.PI*220*t)+.04*(Math.random()-.5))*32767);
+ b+=String.fromCharCode(l&255,(l>>8)&255,r&255,(r>>8)&255)}nbMIn({s:btoa(b),m:[.5,.45,.2,.18,.6],sr:48000,playing:true})},1000/60)"""
+
 def run(pw, idx, a):
     from alsong import alsong
     s = fb.SIZES[a.size]; src = open(idx, encoding='utf-8').read()
@@ -20,6 +27,7 @@ def run(pw, idx, a):
         pg.evaluate('o=>__PX.setup(o)', dict(zoom=s['zoom'], full=True, mixer=True, devices=True, bars=16, beat=16, glass=a.glass))
         pg.evaluate('b=>__PX.play(b)', 16); pg.wait_for_timeout(2500)
         if a.phase == 'idle': pg.evaluate('__PX.stop()'); pg.wait_for_timeout(int(a.wait * 1000))
+        if a.nb: pg.evaluate('c=>{AudioLab.run(c)}', NBFEED); pg.wait_for_timeout(1500)
         cdp = cx.new_cdp_session(pg); cdp.send('Profiler.enable'); cdp.send('Profiler.setSamplingInterval', {'interval': 200}); cdp.send('Profiler.start')
         pg.wait_for_timeout(int(a.secs * 1000)); prof = cdp.send('Profiler.stop')['profile']
         st = pg.evaluate("c=>{try{return AudioLab.run(c)}catch(e){return null}}", "typeof PM3A==='object'?JSON.stringify(Object.assign({},PM3A,{mxv:0,sig:0})):''")
@@ -52,6 +60,7 @@ ap = argparse.ArgumentParser(); ap.add_argument('index', nargs='?', default='ind
 ap.add_argument('--phase', default='idle'); ap.add_argument('--size', default='4k'); ap.add_argument('--secs', type=float, default=8)
 ap.add_argument('--wait', type=float, default=4.5); ap.add_argument('--top', type=int, default=25); ap.add_argument('--glass', default='solid')
 ap.add_argument('--callers', help='also list who calls this function (self time by its three callers)'); ap.add_argument('--ab', nargs=2); ap.add_argument('--rounds', type=int, default=2)
+ap.add_argument('--nb', action='store_true', help='stand-in 421Thalamus feeding the meters (the Mac case)')
 a = ap.parse_args(); roots = a.root.split(','); CALLERS = a.callers; CALL = collections.Counter()
 with sync_playwright() as pw:
     if a.ab:

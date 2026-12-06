@@ -21,20 +21,20 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: 
 - PM 4a v0.765: lfMvInit returns first when built; pm4Q/pm4Mxs keep the mixer's row and master box (pm4a.py, taskPM_4a).
   4k: lfMvTick -12 %, drawMixer -18 %. Fader meters' Layerize: no gain seen without Settings (PX does header meters).
 - PM 3d v0.773: INM.hpx from one ResizeObserver (pm3dH, no forced layout), mxsTick/INX.show kept boxes. pm3d_bench.py counts layouts/restyles a frame.
+- PM 4b v0.779: nbMSpec/nbTpSpec (JS FFT of 421Thalamus samples, the Mac's 'FFT') kept arrays + window table + sqrt: -50 %, identical Float32. pm4b.py, pm4b_bench.js, pm4b_page.py.
 
 ## Next (in order)
 1. PM3 playing: drawMixer per changed strip gains little (sounding strips change every pass; silent ones rest via ltMxQuiet); cs2Tick queries are PX's.
-2. lfMvTick playing (on the Mac 0.84 ms/frame): FFT (getFloatFrequencyData, 8192) is 30 %, NI_hrDraw redraws a static
-   keyboard each draw (semi-transparent over the spectrum: cache not exact), lfMvWave 10 %.
+2. lfMvTick playing: NI_hrDraw redraws a static keyboard each draw (semi-transparent over the spectrum: cache not exact),
+   lfMvWave 10 %; FFT now only nbMFFT itself (twiddle recurrence: keep for exact values).
 3. Other displays with a big still part (VIZX in Fractals: check which are shown); pm2Q takes Inter now.
 4. When PX's scheduler lands, move lfMvTick onto it.
 ## How to measure (cloud is noisy: whole-page A/B swings +-60 %)
 - Best: tools/perf/pm/pm_prof.py [index] [--callers querySelector] --root drawMixer --phase idle|playing --wait S (self + inclusive under the root),
-  --ab OLD NEW --rounds 2. Things that rest after N passes need a long --wait in the cloud (4k: 150 s, gate: 90 s).
+  --ab OLD NEW --rounds 2, --nb = stand-in 421Thalamus feed (Mac case). Things that rest after N passes need a long --wait in the cloud (4k: 150 s, gate: 90 s).
 - pm_ab.py OLD NEW --names fn (big changes only). Long runs: nohup in background (tool calls stop at 10 min). In-page microbench via AudioLab.run, old vs new interleaved.
 - Setup: npm install --prefix tools/release-gate/.deps acorn@8.14.0; (cd desktop && npm ci); path.txt; sync-app.js BEFORE smoke.
 - Smoke (needs desktop/node_modules/electron/dist; if missing: style_trace --settings --mouse for page errors): xvfb-run -a -s "-screen 0 4000x2200x24" node tools/release-gate/smoke_electron.js --secs 20 --scen none,keyboard
 ## Rules I keep forgetting
-- Never touch desktop/app-version.json or the release branch; RN names final. VERSION = main + 0.001; sync-app.js; 1 update-notes line.
-- bpmAt and hsh are known duplicate names; pmSetOn etc. are performance mode's (not mine): my names pm1b*, PM1B*, pmMv*.
+- Never touch app-version.json/release branch; RN names final. VERSION = main + 0.001; sync-app.js; 1 update-notes line. bpmAt and hsh known duplicates; pmSetOn etc. are performance mode's (not mine): my names pm1b*, PM1B*, pmMv*.
 - Append to backlog-log only; no attribution lines. If the newest 'task PM' commit is under 20 minutes old: end at once.

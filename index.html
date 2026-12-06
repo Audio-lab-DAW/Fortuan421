@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.778',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.779',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -47273,14 +47273,20 @@ function nbMTD(an,s,a){const n=Math.min(a.length,an.fftSize);if(s.id==='@m'){con
   for(let i=0;i<n;i++){const u=i&1?-1:1,w=i&2?-1:1;let l=aL*u,r=Math.max(-v[1],Math.min(v[1],aR*(rho*u+q*w)));if(i===0){l=v[0];r=rho<0?-v[1]:v[1]}
     a[i]=s.c===0?l:s.c===1?r:(l+r)/2}
   return n}
+/* ===== task PM 4b (lane PM): work arrays and the Blackman window per FFT size, for the spectra of 421Thalamus's samples
+   (nbMSpec, nbTpSpec; tools/perf/pm/pm4b.py). The window is the same expression as before, kept; im is cleared each call. ===== */
+const PM4B={};
+function pm4bBuf(n){let B=PM4B[n];if(!B){const w=new Float64Array(n);for(let i=0;i<n;i++){const t=i/n;w[i]=.42-.5*Math.cos(2*Math.PI*t)+.08*Math.cos(4*Math.PI*t)}
+  B=PM4B[n]={re:new Float64Array(n),im:new Float64Array(n),x:new Float32Array(n),w}}else B.im.fill(0);return B}
+/* ===== end of task PM 4b ===== */
 /* the spectrum of the master's samples as an AnalyserNode computes it (Blackman window, |X|/N, smoothing, dB) */
 function nbMFFT(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j|=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
   for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a),h=len>>1;for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<h;k++){const p=i+k,q=p+h,xr=re[q]*cr-im[q]*ci,xi=re[q]*ci+im[q]*cr;re[q]=re[p]-xr;im[q]=im[p]-xi;re[p]+=xr;im[p]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
 function nbMSpec(an,s){const n=an.fftSize;if(an._nbFt===NBM.tick&&an._nbFd&&an._nbFd.length===n/2)return an._nbFd;
-  const re=new Float64Array(n),im=new Float64Array(n),L=NBM.L,R=NBM.R,w=NBM.w;
-  for(let i=0;i<n;i++){const k=(w-n+i)&32767,x=s.c===0?L[k]:s.c===1?R[k]:(L[k]+R[k])/2,t=i/n;re[i]=x*(.42-.5*Math.cos(2*Math.PI*t)+.08*Math.cos(4*Math.PI*t))}
+  const B=pm4bBuf(n),re=B.re,im=B.im,W=B.w,L=NBM.L,R=NBM.R,w=NBM.w;/* task PM 4b: kept arrays, window table */
+  for(let i=0;i<n;i++){const k=(w-n+i)&32767,x=s.c===0?L[k]:s.c===1?R[k]:(L[k]+R[k])/2;re[i]=x*W[i]}
   nbMFFT(re,im);const h=n/2,tau=an.smoothingTimeConstant;let sm=an._nbSm;if(!sm||sm.length!==h)sm=an._nbSm=new Float32Array(h);const d=an._nbFd&&an._nbFd.length===h?an._nbFd:(an._nbFd=new Float32Array(h));
-  for(let k=0;k<h;k++){const m=Math.hypot(re[k],im[k])/n;sm[k]=tau*sm[k]+(1-tau)*m;d[k]=sm[k]>0?20*Math.log10(sm[k]):-Infinity}an._nbFt=NBM.tick;return d}
+  for(let k=0;k<h;k++){const a=re[k],b=im[k],m=Math.sqrt(a*a+b*b)/n;sm[k]=tau*sm[k]+(1-tau)*m;d[k]=sm[k]>0?20*Math.log10(sm[k]):-Infinity}an._nbFt=NBM.tick;return d}
 try{const P=AnalyserNode.prototype,oF=P.getFloatTimeDomainData,oB=P.getByteTimeDomainData,oFF=P.getFloatFrequencyData,oBF=P.getByteFrequencyData;
   P.getFloatTimeDomainData=function(a){const s=nbMUse(this);if(!s)return oF.call(this,a);nbMTD(this,s,a)};
   P.getByteTimeDomainData=function(a){const s=nbMUse(this);if(!s)return oB.call(this,a);const t=new Float32Array(Math.min(a.length,this.fftSize));nbMTD(this,s,t);for(let i=0;i<t.length;i++)a[i]=Math.max(0,Math.min(255,Math.floor(128*(1+t[i]))))};
@@ -48255,9 +48261,9 @@ function nbTpIn(e){const now=performance.now();
 function nbTpUse(an){const s=NBTP.an.get(an);if(!s||!nbTpLive(s.id))return null;return{D:NBTP.d.get(s.id),c:s.c}}
 function nbTpTD(an,s,a){const n=Math.min(a.length,an.fftSize),D=s.D,w=D.w;for(let i=0;i<n;i++){const k=(w-n+i)&32767,l=D.L[k],r=D.R[k];a[i]=s.c===0?l:s.c===1?r:s.c===-3?(l-r)/2:(l+r)/2}return n}
 function nbTpSpec(an,s){const n=an.fftSize,D=s.D;if(an._nbTt===D.tick&&an._nbTd&&an._nbTd.length===n/2)return an._nbTd;
-  const re=new Float64Array(n),im=new Float64Array(n),x=new Float32Array(n);nbTpTD(an,s,x);for(let i=0;i<n;i++){const t=i/n;re[i]=x[i]*(.42-.5*Math.cos(2*Math.PI*t)+.08*Math.cos(4*Math.PI*t))}
+  const B=pm4bBuf(n),re=B.re,im=B.im,x=B.x,W=B.w;nbTpTD(an,s,x);for(let i=0;i<n;i++)re[i]=x[i]*W[i];/* task PM 4b */
   nbMFFT(re,im);const h=n/2,tau=an.smoothingTimeConstant;let sm=an._nbTs;if(!sm||sm.length!==h)sm=an._nbTs=new Float32Array(h);const d=an._nbTd&&an._nbTd.length===h?an._nbTd:(an._nbTd=new Float32Array(h));
-  for(let k=0;k<h;k++){const m=Math.hypot(re[k],im[k])/n;sm[k]=tau*sm[k]+(1-tau)*m;d[k]=sm[k]>0?20*Math.log10(sm[k]):-Infinity}an._nbTt=D.tick;return d}
+  for(let k=0;k<h;k++){const a=re[k],b=im[k],m=Math.sqrt(a*a+b*b)/n;sm[k]=tau*sm[k]+(1-tau)*m;d[k]=sm[k]>0?20*Math.log10(sm[k]):-Infinity}an._nbTt=D.tick;return d}
 try{const P=AnalyserNode.prototype,oF=P.getFloatTimeDomainData,oB=P.getByteTimeDomainData,oFF=P.getFloatFrequencyData,oBF=P.getByteFrequencyData;
   P.getFloatTimeDomainData=function(a){const s=nbTpUse(this);if(!s)return oF.call(this,a);nbTpTD(this,s,a)};
   P.getByteTimeDomainData=function(a){const s=nbTpUse(this);if(!s)return oB.call(this,a);const t=new Float32Array(Math.min(a.length,this.fftSize));nbTpTD(this,s,t);for(let i=0;i<t.length;i++)a[i]=Math.max(0,Math.min(255,Math.floor(128*(1+t[i]))))};
