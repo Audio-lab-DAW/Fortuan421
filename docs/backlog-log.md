@@ -12538,3 +12538,10 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 3. Turn a few knobs (Mass, Horizon), press Set B, change them back, press A/B: Morph jumps to 100 % and back.
 4. Save the song, close and reopen it: Black Hole's knobs and State B come back.
 - Summary line: task BH4 P1 v0.754: Black Hole is in the effects list with every contract knob, Set B and A/B, saved and sent to 421Thalamus; the panel layout (P2) is next.
+## 6 December 2026: task QA 21 (lane A, tests only)
+- Gate repairs: no new 'task RG' entry after 'gate fix 5', nothing to repair.
+- taskSQ1 (57/57): the Clipper lost its Asymmetry (bias) in task MD H34 (v0.512, symmetric drive, knee, ceiling), so its output had no DC for the Clean DC blocker check to remove (Classic -240 dBFS). The test now feeds the clipper a sine with an offset of bias/250, which the Classic output carries as DC (-20 / -14 dBFS) and Clean removes (under -200 dBFS); bit-identity with the device without the switch and the level checks unchanged. Lane N: the Clipper's Hi-Fi line still says "while Asymmetry is not 0, a DC blocker", but the rebuilt Clipper has no Asymmetry knob, so its Hi-Fi switch changes nothing for a user; please reword or give the Clipper another Clean feature.
+- taskSND_H21b (alone, PASS) and taskSQ3b (61/61) pass: out of the queue (H21b's kick miss was load from a second test running).
+- taskSP1: obsolete since SC H31 c (the eight Fortuan drawings replaced the five splash pictures); needs a rewrite against the new splash, kept in the queue with the reason.
+- Counts: 3 passed (1 fixed in the test), 1 still failing (SP1, obsolete spec). Next: queue from taskSP1 rewrite or taskU, taskUF_3.
+- Summary: task QA 21: SQ1 follows MD H34 (Clipper has no Asymmetry; DC check now uses an input offset), SND_H21b and SQ3b pass; SP1 obsolete since SC H31 c (rewrite needed); lane N: the Clipper's Hi-Fi line names a knob that is gone.

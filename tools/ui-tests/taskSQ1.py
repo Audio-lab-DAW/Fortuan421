@@ -36,8 +36,10 @@ def ctx(b,lite):
     pg.evaluate("()=>{const n=document.getElementById('liteNote');n&&n.remove()}")
     return c,pg,errs
 # the Soft Clipper offline: 110 Hz sine at -4.4 dBFS, 3 s; DC and level of the last second; Classic against the device without the switch
-DCJS="""async([bias,q,raw])=>{const sr=48000,n=sr*3,c=new OfflineAudioContext(2,n,sr),b=c.createBuffer(1,n,sr),d=b.getChannelData(0),A=Math.pow(10,-4.4/20);
- for(let i=0;i<n;i++)d[i]=A*Math.sin(2*Math.PI*110*i/sr);const s=c.createBufferSource();s.buffer=b;
+# task QA 21: the Clipper lost its Asymmetry (bias) in task MD H34 (v0.512: symmetric drive, knee and ceiling), so its output has no DC of its own;
+# the input now carries an offset of bias/250 (0.1 and 0.2 at 25 and 50 %), which the clipper turns into DC, and p.bias still switches the blocker on
+DCJS="""async([bias,q,raw])=>{const O=bias/250,sr=48000,n=sr*3,c=new OfflineAudioContext(2,n,sr),b=c.createBuffer(1,n,sr),d=b.getChannelData(0),A=Math.pow(10,-4.4/20);
+ for(let i=0;i<n;i++)d[i]=A*Math.sin(2*Math.PI*110*i/sr)+O;const s=c.createBufferSource();s.buffer=b;
  const x=raw?AudioLab.run('SQ.raw')(c,'clip'):mkFxNode(c,'clip'),p=Object.assign(mkFx('clip').p,{gain:12,bias});if(q)p._sq=q;x.set(p);s.connect(x.in);x.out.connect(c.destination);s.start();
  const r=await c.startRendering(),o=r.getChannelData(0),a=sr*2;let m=0,e=0;for(let i=a;i<n;i++){m+=o[i];e+=o[i]*o[i]}m/=(n-a);e/=(n-a);
  let h=0;for(let i=0;i<n;i++){const u=new Uint32Array(new Float32Array([o[i]]).buffer)[0];h=(Math.imul(h,31)+u)|0}

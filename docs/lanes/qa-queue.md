@@ -18,10 +18,7 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - taskPF_P5.py: FAIL pictures drawn in 4237 ms (cloud), icon 36 KB, wide 62 KB; whole Save 9486 ms {'icon': 37565, 'wide': 637
 - taskSC_B.py: (QA 18: machine-bound: here every About picture draws 11 to 18 a second, v0.332 itself 11 to 23; idle frames 45/s now vs 54/s at v0.332, a page-wide cost for the performance lanes PX/PA/PM, not About) the orbit check wants 18 to 32
 - taskRG2_electron.js: FAIL crashed: electron.launch: Timeout 120000ms exceeded.
-- taskSND_H21b.py: (QA 4: alone too) one instrument missed each run (kick: level before 0, the note never sounded in the window); a machine-load miss, not a late fade; look at the GitHub gate result
-- taskSQ1.py: FAIL Clean: DC under -90 dBFS (asymmetry 25 %; Classic -240.0) ({'dc': -240, 'ac': -7.4102999465156, 'h': -186
-- taskSP1.py: FAIL 1280x720 moons: forced picture shown, one canvas, drawn ['fg3', [382, 283], 5048]
-- taskSQ3b.py: FAIL light: live, the first note plays as before and asks the worker; the next one plays the copy ({'miss': 1,
+- taskSP1.py: (QA 21: obsolete since SC H31 c: the splash's random set is now the eight Fortuan drawings fg1..fg6, fw1, fw2 (KINDS0 keeps the old five only for other places), so forcing 'moons' etc. is ignored; the text over the figure, the per-picture name and bar colours, the 2000 ms close constant and the pick shares all follow the old five. Needs a rewrite against the new splash (lane Q / SC); ZeroDivisionError at the picks share)
 - taskU.py: playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
 - taskUF_3.py: FAIL one scope frame for all headers on screen stays cheap 6.85 ms
 - taskUV_3.py: (QA 4: fails alone too) the left-drag fling only: here each mouse move takes about 100 ms (slow drawing on 2 cores), so the last point is older than the 60 ms still limit at release; no app fault found, look at the GitHub gate result
