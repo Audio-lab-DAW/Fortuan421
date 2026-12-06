@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.752',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.753',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -48665,17 +48665,18 @@ function lfPtCls(h,c){h.classList.add('lfx');const s=c.order.includes('strip')&&
   for(const[h,t]of lfPtHdrs())try{lfPtHdrRun(t,()=>{const c=hczGet();lfHgPlace({querySelectorAll:()=>[h]},c);lfPtCls(h,c)})}catch(e){console.error(e)}return r})}}
 {const _c=hczClose;hczClose=function(){const r=_c.apply(this,arguments);try{lfPtSync()}catch(e){console.error(e)}return r}}
 /* a drop may leave the drag preview's places on the other tracks: draw them again from their own layouts */
-{const _e=hczDragEnd;hczDragEnd=function(){const r=_e.apply(this,arguments);if(LFPT.cur||S.tracks.some(t=>t.hczd))try{renderHeaders()}catch(e){console.error(e)}return r}}
-/* the editor's picture shows the selected track while the switch is on */
-{const _r=hczReal;hczReal=function(){if(UI.hczPt&&lfHgEdOpen()&&selT&&selT!=='__m'){const h=hdrin.querySelector('.hdr[data-id="'+selT+'"]'),n=h&&h.querySelector('.nm'),p=h&&h.querySelector('.pic');if(h&&n)return{name:n.textContent.trim(),pic:p&&p.innerHTML,col:h.style.getPropertyValue('--c')}}return _r.apply(this,arguments)}}
-/* the editor's copy is made from the selected track's own header while the switch is on */
-{const _l=lfHczLive;lfHczLive=function(){if(!(UI.hczPt&&lfHgEdOpen()&&selT&&selT!=='__m'))return _l.apply(this,arguments);const add=[],rem=[];for(const h of hdrin.querySelectorAll('.hdr')){const t=trkById(h.dataset.id);if(!t||!(t.kind==='inst'||t.kind==='audio'))continue;
+{const _e=hczDragEnd;hczDragEnd=function(){const d=HCZ.drag,r=_e.apply(this,arguments);/* only after a real drop: a plain click must reach the header it was pressed on (live fix 6 Dec) */if(d&&!d.mv&&d.go&&(LFPT.cur||S.tracks.some(t=>t.hczd)))try{renderHeaders()}catch(e){console.error(e)}return r}}
+/* the editor's picture shows the selected track (with Per track on or off: live fix 6 Dec) */
+{const _r=hczReal;hczReal=function(){if(lfHgEdOpen()&&selT&&selT!=='__m'){const h=hdrin.querySelector('.hdr[data-id="'+selT+'"]'),n=h&&h.querySelector('.nm'),p=h&&h.querySelector('.pic');if(h&&n)return{name:n.textContent.trim(),pic:p&&p.innerHTML,col:h.style.getPropertyValue('--c')}}return _r.apply(this,arguments)}}
+/* the editor's copy is made from the selected track's own header (Per track on or off) */
+{const _l=lfHczLive;lfHczLive=function(){if(!(lfHgEdOpen()&&selT&&selT!=='__m'))return _l.apply(this,arguments);const add=[],rem=[];for(const h of hdrin.querySelectorAll('.hdr')){const t=trkById(h.dataset.id);if(!t||!(t.kind==='inst'||t.kind==='audio'))continue;
     if(h.dataset.id===selT){if(h.classList.contains('sel')){h.classList.remove('sel');rem.push(h)}}else if(!h.classList.contains('sel')){h.classList.add('sel');add.push(h)}}
   try{return _l.apply(this,arguments)}finally{for(const h of add)h.classList.remove('sel');for(const h of rem)h.classList.add('sel')}}}
-function lfPtFollow(){const p=document.getElementById('hczEd');if(!p||p.hidden||!UI.hczPt)return;const h=hdrin.querySelector('.hdr.sel'),fx=document.getElementById('fx');if(!h)return;
+function lfPtFollow(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const h=(selT&&hdrin.querySelector('.hdr[data-id="'+selT+'"]'))||hdrin.querySelector('.hdr.sel'),fx=document.getElementById('fx');if(!h)return;
   const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1,hr=h.getBoundingClientRect(),lim=fx&&fx.offsetParent!==null&&getComputedStyle(fx).display!=='none'?fx.getBoundingClientRect().top:innerHeight;
   p.style.maxHeight='none';const nat=p.getBoundingClientRect().height,top=Math.max(6,Math.min(hr.top,lim-Math.min(nat,320)-6));p.style.maxHeight=Math.max(160,lim-top-6)/zf+'px';p.classList.add('lfptfol');p.style.top=top/zf+'px';clearTimeout(LFPT.ft);LFPT.ft=setTimeout(()=>p.classList.remove('lfptfol'),500)}
-{const _s=selectTrack;selectTrack=function(){const r=_s.apply(this,arguments);try{if(UI.hczPt&&lfHgEdOpen()){hczEdSync();lfPtFollow()}}catch(e){console.error(e)}return r}}
+/* the window follows the selected track with Per track on or off (live fix 6 Dec) */
+{const _s=selectTrack;selectTrack=function(){const r=_s.apply(this,arguments);try{if(lfHgEdOpen()){hczEdSync();lfPtFollow()}}catch(e){console.error(e)}return r}}
 {const _s=hczEdSync;hczEdSync=function(){try{lfPtSync()}catch(e){console.error(e)}const r=_s.apply(this,arguments),p=document.getElementById('hczEd');if(!p||p.hidden)return r;
   try{const eh=p.querySelector('.zeh');if(eh&&!eh.querySelector('.lfpts')){const l=document.createElement('label');l.className='lfpts';l.title='Per track: what you move now changes only the selected track (select another track and the window follows it). Off: changes go to all tracks again, and every track keeps the moves you made for it.';
       l.innerHTML='<input type="checkbox" id="lfptOn"><i></i><span>Per track</span>';const x=eh.querySelector('[data-ze="x"]');if(x)eh.insertBefore(l,x);else eh.appendChild(l)}
@@ -52309,6 +52310,14 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  let raf=0,ev=null;const upd=()=>{raf=0;const b=document.getElementById('bHcz');if(!b||!ev)return;const r=b.getBoundingClientRect(),dx=Math.max(r.left-ev.clientX,0,ev.clientX-r.right),dy=Math.max(r.top-ev.clientY,0,ev.clientY-r.bottom),d=Math.hypot(dx,dy),R=90;b.style.setProperty('--lfp',Math.max(0,1-d/R).toFixed(2))};
  document.addEventListener('pointermove',e=>{ev=e;if(window.pxSoon&&window.pxSoon('lfcf',upd,1))return;if(!raf)raf=requestAnimationFrame(upd)},{passive:true});
  document.addEventListener('pointerleave',()=>{ev=null;const b=document.getElementById('bHcz');if(b)b.style.setProperty('--lfp',0)});})();
+/* live fix: in every device, the chosen button of a choice group (Kick designer Pitch / Amp, Pro EQ Off / Post / Pre+Post, A / B, mode tabs,
+   filter types) glows: a bright edge, a soft halo in the accent colour and lighter text, so the choice reads at a glance. Single toggles
+   (power, eye, piano keys, quality chip) keep their own look. A plain list of groups: a :has() rule over every device crashed the desktop app. */
+(function lfDevGlow(){const st=document.createElement('style'),G='var(--lfGlow,var(--tm-accent,#4c8dff))',
+ S=['.seg','.abt','.etm','.ndtb','.eqty'].map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(',');
+ st.textContent=S+'{box-shadow:0 0 0 1px color-mix(in srgb,'+G+' 70%,#fff),0 0 8px 1px color-mix(in srgb,'+G+' 80%,transparent),0 0 18px 3px color-mix(in srgb,'+G+' 40%,transparent),inset 0 1px 0 rgba(255,255,255,.35)!important;'+
+  'filter:brightness(1.22) saturate(1.15);text-shadow:0 0 6px rgba(255,255,255,.6);position:relative;z-index:2}';
+ document.head.appendChild(st)})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it
