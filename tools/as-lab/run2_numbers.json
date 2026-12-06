@@ -1,0 +1,663 @@
+{
+ "bend_centroid_hz_vs_mass_55hz": {
+  "0": 57.6,
+  "25": 57.4,
+  "50": 61.8,
+  "75": 87.0,
+  "100": 260.1
+ },
+ "bend_centroid_hz_vs_lens_mass70": {
+  "0": 121.9,
+  "25": 88.0,
+  "50": 78.3,
+  "75": 79.7,
+  "100": 95.1
+ },
+ "bend_centroid_hz_vs_folds_55hz": {
+  "0": 57.6,
+  "1": 68.6,
+  "2": 145.3,
+  "4": 226.9,
+  "8": 389.1
+ },
+ "bend_peak_speed_vs_mass": {
+  "25": 1.4,
+  "50": 2.7,
+  "75": 9.0,
+  "100": 29.1
+ },
+ "bend_alias_db": [
+  {
+   "pos": 0.35,
+   "hz": 49,
+   "mass": 0.5,
+   "folds": 0,
+   "x2": -117.8,
+   "x4": -130.5
+  },
+  {
+   "pos": 0.35,
+   "hz": 49,
+   "mass": 1.0,
+   "folds": 0,
+   "x2": -88.4,
+   "x4": -101.1
+  },
+  {
+   "pos": 0.35,
+   "hz": 49,
+   "mass": 0.0,
+   "folds": 2,
+   "x2": -102.6,
+   "x4": -115.4
+  },
+  {
+   "pos": 0.35,
+   "hz": 49,
+   "mass": 0.0,
+   "folds": 8,
+   "x2": -86.7,
+   "x4": -99.4
+  },
+  {
+   "pos": 0.35,
+   "hz": 49,
+   "mass": 0.7,
+   "folds": 4,
+   "x2": -86.2,
+   "x4": -98.9
+  },
+  {
+   "pos": 0.35,
+   "hz": 196,
+   "mass": 0.5,
+   "folds": 0,
+   "x2": -95.4,
+   "x4": -108.1
+  },
+  {
+   "pos": 0.35,
+   "hz": 196,
+   "mass": 1.0,
+   "folds": 0,
+   "x2": -77.6,
+   "x4": -90.2
+  },
+  {
+   "pos": 0.35,
+   "hz": 196,
+   "mass": 0.0,
+   "folds": 2,
+   "x2": -83.7,
+   "x4": -96.3
+  },
+  {
+   "pos": 0.35,
+   "hz": 196,
+   "mass": 0.0,
+   "folds": 8,
+   "x2": -74.7,
+   "x4": -87.4
+  },
+  {
+   "pos": 0.35,
+   "hz": 196,
+   "mass": 0.7,
+   "folds": 4,
+   "x2": -81.3,
+   "x4": -94.0
+  },
+  {
+   "pos": 0.35,
+   "hz": 784,
+   "mass": 0.5,
+   "folds": 0,
+   "x2": -79.4,
+   "x4": -92.2
+  },
+  {
+   "pos": 0.35,
+   "hz": 784,
+   "mass": 1.0,
+   "folds": 0,
+   "x2": -73.3,
+   "x4": -85.9
+  },
+  {
+   "pos": 0.35,
+   "hz": 784,
+   "mass": 0.0,
+   "folds": 2,
+   "x2": -70.4,
+   "x4": -84.5
+  },
+  {
+   "pos": 0.35,
+   "hz": 784,
+   "mass": 0.0,
+   "folds": 8,
+   "x2": -48.9,
+   "x4": -83.5
+  },
+  {
+   "pos": 0.35,
+   "hz": 784,
+   "mass": 0.7,
+   "folds": 4,
+   "x2": -78.2,
+   "x4": -90.9
+  },
+  {
+   "pos": 0.35,
+   "hz": 3136,
+   "mass": 0.5,
+   "folds": 0,
+   "x2": -68.3,
+   "x4": -84.7
+  },
+  {
+   "pos": 0.35,
+   "hz": 3136,
+   "mass": 1.0,
+   "folds": 0,
+   "x2": -68.1,
+   "x4": -83.8
+  },
+  {
+   "pos": 0.35,
+   "hz": 3136,
+   "mass": 0.0,
+   "folds": 2,
+   "x2": -42.5,
+   "x4": -74.8
+  },
+  {
+   "pos": 0.35,
+   "hz": 3136,
+   "mass": 0.0,
+   "folds": 8,
+   "x2": -42.5,
+   "x4": -74.8
+  },
+  {
+   "pos": 0.35,
+   "hz": 3136,
+   "mass": 0.7,
+   "folds": 4,
+   "x2": -70.0,
+   "x4": -84.8
+  },
+  {
+   "pos": 1.0,
+   "hz": 49,
+   "mass": 0.5,
+   "folds": 0,
+   "x2": -93.6,
+   "x4": -103.8
+  },
+  {
+   "pos": 1.0,
+   "hz": 49,
+   "mass": 1.0,
+   "folds": 0,
+   "x2": -98.0,
+   "x4": -110.5
+  },
+  {
+   "pos": 1.0,
+   "hz": 49,
+   "mass": 0.0,
+   "folds": 2,
+   "x2": -90.2,
+   "x4": -107.6
+  },
+  {
+   "pos": 1.0,
+   "hz": 49,
+   "mass": 0.0,
+   "folds": 8,
+   "x2": -84.7,
+   "x4": -100.2
+  },
+  {
+   "pos": 1.0,
+   "hz": 49,
+   "mass": 0.7,
+   "folds": 4,
+   "x2": -94.5,
+   "x4": -107.1
+  },
+  {
+   "pos": 1.0,
+   "hz": 196,
+   "mass": 0.5,
+   "folds": 0,
+   "x2": -95.2,
+   "x4": -107.3
+  },
+  {
+   "pos": 1.0,
+   "hz": 196,
+   "mass": 1.0,
+   "folds": 0,
+   "x2": -78.4,
+   "x4": -91.2
+  },
+  {
+   "pos": 1.0,
+   "hz": 196,
+   "mass": 0.0,
+   "folds": 2,
+   "x2": -86.3,
+   "x4": -99.0
+  },
+  {
+   "pos": 1.0,
+   "hz": 196,
+   "mass": 0.0,
+   "folds": 8,
+   "x2": -79.4,
+   "x4": -92.1
+  },
+  {
+   "pos": 1.0,
+   "hz": 196,
+   "mass": 0.7,
+   "folds": 4,
+   "x2": -79.4,
+   "x4": -92.1
+  },
+  {
+   "pos": 1.0,
+   "hz": 784,
+   "mass": 0.5,
+   "folds": 0,
+   "x2": -79.8,
+   "x4": -92.8
+  },
+  {
+   "pos": 1.0,
+   "hz": 784,
+   "mass": 1.0,
+   "folds": 0,
+   "x2": -73.3,
+   "x4": -85.8
+  },
+  {
+   "pos": 1.0,
+   "hz": 784,
+   "mass": 0.0,
+   "folds": 2,
+   "x2": -76.7,
+   "x4": -92.2
+  },
+  {
+   "pos": 1.0,
+   "hz": 784,
+   "mass": 0.0,
+   "folds": 8,
+   "x2": -53.0,
+   "x4": -85.0
+  },
+  {
+   "pos": 1.0,
+   "hz": 784,
+   "mass": 0.7,
+   "folds": 4,
+   "x2": -78.5,
+   "x4": -91.2
+  },
+  {
+   "pos": 1.0,
+   "hz": 3136,
+   "mass": 0.5,
+   "folds": 0,
+   "x2": -66.4,
+   "x4": -84.0
+  },
+  {
+   "pos": 1.0,
+   "hz": 3136,
+   "mass": 1.0,
+   "folds": 0,
+   "x2": -66.4,
+   "x4": -83.2
+  },
+  {
+   "pos": 1.0,
+   "hz": 3136,
+   "mass": 0.0,
+   "folds": 2,
+   "x2": -53.8,
+   "x4": -78.8
+  },
+  {
+   "pos": 1.0,
+   "hz": 3136,
+   "mass": 0.0,
+   "folds": 8,
+   "x2": -53.8,
+   "x4": -78.8
+  },
+  {
+   "pos": 1.0,
+   "hz": 3136,
+   "mass": 0.7,
+   "folds": 4,
+   "x2": -68.7,
+   "x4": -84.3
+  }
+ ],
+ "bend_alias_mass_only_x2": {
+  "worst": -66.4,
+  "median": -78.9
+ },
+ "bend_alias_mass_only_x4": {
+  "worst": -83.2,
+  "median": -91.7
+ },
+ "bend_alias_with_folds_x2": {
+  "worst": -42.5,
+  "median": -78.3
+ },
+ "bend_alias_with_folds_x4": {
+  "worst": -74.8,
+  "median": -91.7
+ },
+ "psy_fundamental_share_pct_vs_mass": {
+  "0": 54.1,
+  "30": 48.1,
+  "60": 31.9
+ },
+ "psy_through_amps_equals_run1": 1.6653345369377348e-16,
+ "lattice_ratios": {
+  "cubic": [
+   1.0,
+   1.4142,
+   1.7321,
+   2.0,
+   2.2361,
+   2.4495,
+   2.8284,
+   3.0,
+   3.1623,
+   3.3166,
+   3.4641,
+   3.6056
+  ],
+  "hex": [
+   1.0,
+   1.7321,
+   2.0,
+   2.6458,
+   3.0,
+   3.4641,
+   3.6056,
+   4.0,
+   4.3589,
+   4.5826,
+   5.0,
+   5.1962
+  ],
+  "quasi": [
+   1.0,
+   1.618,
+   2.0,
+   2.618,
+   3.2361,
+   3.618,
+   4.2361,
+   4.618,
+   5.2361,
+   5.8541,
+   6.2361,
+   6.8541
+  ],
+  "harmonic": [
+   1.0,
+   2.0,
+   3.0,
+   4.0,
+   5.0,
+   6.0,
+   7.0,
+   8.0,
+   9.0,
+   10.0,
+   11.0,
+   12.0
+  ],
+  "half_cubic_hex": [
+   1.0,
+   1.5651,
+   1.8612,
+   2.3003,
+   2.59,
+   2.913,
+   3.1934,
+   3.4641,
+   3.7127,
+   3.8985,
+   4.1618,
+   4.3284
+  ]
+ },
+ "lattice_mode_error_cents_first6": [
+  -0.1,
+  -0.1,
+  0.0,
+  -0.1,
+  0.0,
+  -0.1
+ ],
+ "ticks": [
+  {
+   "name": "bare tick C6",
+   "length_ms_to_minus_40": 0.93,
+   "peak_at_ms": 0.2,
+   "centroid_hz": 4622.9,
+   "peak_db": -6.6,
+   "hit_to_hit_diff": 0.0
+  },
+  {
+   "name": "bare tick C7",
+   "length_ms_to_minus_40": 0.45,
+   "peak_at_ms": 0.09,
+   "centroid_hz": 8557.5,
+   "peak_db": -7.7,
+   "hit_to_hit_diff": 0.0
+  },
+  {
+   "name": "bare tick C7, Half-life 20 %",
+   "length_ms_to_minus_40": 0.43,
+   "peak_at_ms": 0.09,
+   "centroid_hz": 8589.3,
+   "peak_db": -10.0,
+   "hit_to_hit_diff": 0.0
+  },
+  {
+   "name": "three emissions C7",
+   "length_ms_to_minus_40": 1.43,
+   "peak_at_ms": 1.07,
+   "centroid_hz": 8412.7,
+   "peak_db": -7.1,
+   "hit_to_hit_diff": 0.0
+  },
+  {
+   "name": "crystal tick C6, Ring 30 ms",
+   "length_ms_to_minus_40": 9.48,
+   "peak_at_ms": 0.23,
+   "centroid_hz": 1615.3,
+   "peak_db": -4.3,
+   "hit_to_hit_diff": 0.0
+  },
+  {
+   "name": "crystal tick C6, Ring 400 ms",
+   "length_ms_to_minus_40": 138.5,
+   "peak_at_ms": 0.23,
+   "centroid_hz": 1765.3,
+   "peak_db": -3.9,
+   "hit_to_hit_diff": 0.0
+  }
+ ],
+ "lattice_tick_level_re_reactor_db": {
+  "lowest": -10.1,
+  "highest": 13.1,
+  "median": 1.2
+ },
+ "beam_comb": [
+  {
+   "hz": 55.0,
+   "pol": "All",
+   "tuning_error_cents": 0.3,
+   "ring_ms_to_minus_60": 1963.7,
+   "ideal_ring_ms": 2448.6
+  },
+  {
+   "hz": 55.0,
+   "pol": "Odd",
+   "tuning_error_cents": 0.3,
+   "ring_ms_to_minus_60": 1009.1,
+   "ideal_ring_ms": 1224.3
+  },
+  {
+   "hz": 440.0,
+   "pol": "All",
+   "tuning_error_cents": 0.0,
+   "ring_ms_to_minus_60": 243.2,
+   "ideal_ring_ms": 306.1
+  },
+  {
+   "hz": 440.0,
+   "pol": "Odd",
+   "tuning_error_cents": 0.0,
+   "ring_ms_to_minus_60": 125.0,
+   "ideal_ring_ms": 153.0
+  },
+  {
+   "hz": 1760.0,
+   "pol": "All",
+   "tuning_error_cents": 0.0,
+   "ring_ms_to_minus_60": 64.8,
+   "ideal_ring_ms": 76.5
+  },
+  {
+   "hz": 1760.0,
+   "pol": "Odd",
+   "tuning_error_cents": 0.0,
+   "ring_ms_to_minus_60": 30.1,
+   "ideal_ring_ms": 38.3
+  },
+  {
+   "hz": 5000.0,
+   "pol": "All",
+   "tuning_error_cents": -0.2,
+   "ring_ms_to_minus_60": 21.6,
+   "ideal_ring_ms": 26.9
+  },
+  {
+   "hz": 5000.0,
+   "pol": "Odd",
+   "tuning_error_cents": -0.1,
+   "ring_ms_to_minus_60": 10.7,
+   "ideal_ring_ms": 13.5
+  }
+ ],
+ "zap_alias_db": [
+  {
+   "name": "zap 4 octaves down, 150 ms, C3",
+   "x2": -75.3,
+   "length_ms": 149.68,
+   "peak_db": -6.3,
+   "x4": -88.0
+  },
+  {
+   "name": "zap 5 octaves, 40 ms, C4",
+   "x2": -65.1,
+   "length_ms": 39.55,
+   "peak_db": -6.7,
+   "x4": -72.3
+  },
+  {
+   "name": "bright zap (Core 100 %), 3 octaves, 80 ms, C4",
+   "x2": -73.0,
+   "length_ms": 79.09,
+   "peak_db": -6.9,
+   "x4": -85.6
+  },
+  {
+   "name": "rise 3 octaves up, 400 ms, C5",
+   "x2": -96.7,
+   "length_ms": 399.55,
+   "peak_db": -7.2,
+   "x4": -109.3
+  },
+  {
+   "name": "zap with Mass 60 %",
+   "x2": -75.5,
+   "length_ms": 149.66,
+   "peak_db": -6.3,
+   "x4": -88.1
+  }
+ ],
+ "belly": [
+  {
+   "name": "Belly off, Focus 40 %",
+   "correlation_under_150": 0.97,
+   "correlation_above_300": 0.85,
+   "mono_sum_change_under_150_db": -0.06,
+   "low_band_ripple_db": 2.2,
+   "under_150_pct": 51.4
+  },
+  {
+   "name": "Belly on, Focus 40 %",
+   "correlation_under_150": 1.0,
+   "correlation_above_300": 1.0,
+   "mono_sum_change_under_150_db": 0.0,
+   "low_band_ripple_db": 2.3,
+   "under_150_pct": 50.9
+  },
+  {
+   "name": "Belly off, Focus 100 %",
+   "correlation_under_150": 0.99,
+   "correlation_above_300": 0.98,
+   "mono_sum_change_under_150_db": -0.03,
+   "low_band_ripple_db": 0.1,
+   "under_150_pct": 40.7
+  }
+ ],
+ "focus_detune_cents": {
+  "100": 0.0,
+  "75": 4.4,
+  "50": 12.4,
+  "25": 22.7,
+  "0": 35.0
+ },
+ "focus_time_ms": {
+  "100": 0.0,
+  "75": 2.8,
+  "50": 11.2,
+  "25": 25.3,
+  "0": 45.0
+ },
+ "tilt_db": {
+  "100": [
+   6.0,
+   3.0,
+   -5.7,
+   -10.1
+  ],
+  "1000": [
+   3.1,
+   0.6,
+   0.2,
+   2.5
+  ],
+  "10000": [
+   -7.8,
+   -4.8,
+   2.6,
+   5.4
+  ]
+ }
+}

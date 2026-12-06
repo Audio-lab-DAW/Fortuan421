@@ -1,4 +1,5 @@
 # task AS1 run 1: the numbers behind docs/alpha-centauri-dsp.md section 1.   python3 tools/as-lab/run1_measure.py -> run1_numbers.json
+# Written against run 1's make_examples.py (commit 156b639); run 2 replaced the examples, the numbers of run 1 stay in run1_numbers.json.
 import json, os, sys
 import numpy as np
 from scipy import signal

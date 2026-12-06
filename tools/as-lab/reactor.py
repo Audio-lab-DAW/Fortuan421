@@ -1,4 +1,5 @@
 # task AS1 run 1: the Reactor of Proxima Centauri (type 'acen'): isotope synthesis, the reference code.
+# Run 2 added: the Bend amplifier's pull (warp=) and Folds inside the emission, and max_n (mode Tick). The amplifiers: amps.py.
 # docs/alpha-centauri-dsp.md section 1 describes exactly what this file does. numpy and scipy only.
 #   reactor()     one voice's reactor at the oversampled rate (emissions, Charge, Half-life, Stability, Fission, Fusion)
 #   voice()       reactor -> Element 115 -> down to the output rate -> Sub (still without the amplifiers: run 2)
@@ -32,6 +33,12 @@ DRIFT_OCT = 1.0        # Hover: Drift 100 % moves Charge +-1 octave
 DRIFT_HZ = 0.8         # ... with a new target 0.8 times a second
 DC_HZ = 12.0           # the DC blocker after Element 115
 CH_TOP = 0.18          # the formant (Charge x pitch) never goes above 0.18 x the sample rate (7.9 kHz at 44.1 kHz)
+# Bend (run 2, dsp doc 2.2)
+BEND_FAR = 0.90        # Mass 100 %: far from the Lens point the wave runs at 10 % of its speed
+BEND_W0, BEND_W1 = 0.25, 0.01   # the width of the pull (in cycles): 0.25 (1 - Mass)^2 + 0.01
+FOLD_TOP = 0.25        # Folds are held so that pitch x Charge x pull speed x (1 + 1.5 Folds) stays under 0.25 x sr
+FOLD_BW = 1.5          # each fold counts as 1.5 x more bandwidth when the mip level is chosen
+
 
 DEFAULTS = dict(iso='Core', ipos=0.0, charge=1.0, ctrack=1.0, half=1.0, stab=1.0, seed=115, fiss=1, fus=0.0, e115=0.5,
                 sub=-90.0, suboct=-1, subiso=0, plock=1, cenv=3.0, ctime=50.0, len=90.0, aa=0.5, ar=4.0, drift=0.2,
@@ -116,6 +123,31 @@ def flight(n, rate_hz, fs, seed, key=0):
     return v[i] * (1 - s) + v[i + 1] * s
 
 
+def bend_consts(m, lens, smax=1e9):
+    """The pull curve's numbers: w(phi) = a phi + b wd (atan((phi - x0) / wd) + atan(x0 / wd)); peak speed a + b <= smax."""
+    a = 1.0 - BEND_FAR * m; x0 = 0.05 + 0.90 * lens; wd = BEND_W0 * (1 - m) ** 2 + BEND_W1
+    A = lambda w: np.arctan((1 - x0) / w) + np.arctan(x0 / w)
+    if smax - a > 1e-6:
+        for _ in range(3):                      # hold the peak speed: widen the pull
+            wd = max(wd, (1 - a) / ((smax - a) * A(wd)))
+    b = (1 - a) / (wd * A(wd))
+    return a, b, wd, x0
+
+
+def bend_warp(phi, m, lens, smax=1e9):
+    if m <= 0:
+        return phi, 1.0
+    a, b, wd, x0 = bend_consts(m, lens, smax)
+    return a * phi + b * wd * (np.arctan((phi - x0) / wd) + np.arctan(x0 / wd)), a + b
+
+
+def fold(y, folds):
+    """Folds 0..8: the wave is pushed (1 + Folds) times through a sine fold; under 1 it fades in."""
+    if isinstance(folds, (int, float)) and folds <= 0:
+        return y
+    return y + np.minimum(folds, 1.0) * (np.sin(0.5 * np.pi * (1.0 + folds) * y) - y)
+
+
 def _v(P, name, i):
     """A setting may be one number or a curve (one value per oversampled sample): the lab's automation."""
     v = P[name]
@@ -123,7 +155,7 @@ def _v(P, name, i):
 
 
 # ---------- the reactor ----------
-def reactor(P, f, lvl, key=36, sr=SR, os_=OS, phase0=0.0, t_note=None, sample=None, flags=None):
+def reactor(P, f, lvl, key=36, sr=SR, os_=OS, phase0=0.0, t_note=None, sample=None, flags=None, warp=None, folds=0.0, max_n=None):
     """f: the pitch in Hz per oversampled sample. lvl: 0..1 per sample, the note's level (velocity x amp envelope),
     used only by 'critical'. t_note: seconds since the last note start per sample (drives the Charge sweep).
     Returns the emission train at sr * os_. flags (a list) collects which emissions fired."""
@@ -138,10 +170,13 @@ def reactor(P, f, lvl, key=36, sr=SR, os_=OS, phase0=0.0, t_note=None, sample=No
     tpos = -phase0 * fs / f[0]; n = 0
     while True:
         ia = max(0, int(np.ceil(tpos)))
-        if ia >= N:
+        if ia >= N or (max_n is not None and n >= max_n):
             break
-        T = fs / f[ia]; ib = min(N, int(np.ceil(tpos + T)))
-        idx = np.arange(ia, ib); phi = (idx - tpos) / T
+        fa = f[ia] if ia == 0 or tpos <= 0 else f[ia - 1] + (f[ia] - f[ia - 1]) * (tpos - (ia - 1))   # the pitch at the exact start of the cycle
+        T = fs / fa; ib = min(N, int(np.ceil(tpos + T)))
+        idx = np.arange(ia, ib); phi = (idx - tpos) / T; phi_t = phi; speed = 1.0
+        if warp is not None and _v(warp, 'm', ia) > 0:                                   # Bend: the cycle's time axis is pulled toward the Lens point
+            phi, speed = bend_warp(phi_t, _v(warp, 'm', ia), _v(warp, 'lens', ia), max(1.0, CH_TOP * sr / (c[idx].max() * f[ia])))
         crit = float(np.clip((_v(P, 'e115', ia) - 1.0) / 0.5, 0, 1)); stab = _v(P, 'stab', ia); k = int(_v(P, 'fiss', ia))
         p_fire = stab ** P_EXP + P_MIN * (1 - stab); inst = 1.0 - stab
         u = pattern(P['seed'], key, n) if inst > 0 else (0.0, 0.0, 0.0, 0.5)
@@ -155,7 +190,7 @@ def reactor(P, f, lvl, key=36, sr=SR, os_=OS, phase0=0.0, t_note=None, sample=No
         jit = JIT * inst * u[1]; amp = 1 - AMP_VAR * inst * u[2]; cc = c[idx] * 2.0 ** (CH_VAR * inst * (u[3] - 0.5))
         phe = phi - jit; on = phe >= 0; phe = np.maximum(phe, 0)
         j = np.minimum(np.floor(phe * k), k - 1); phl = phe - j / k                      # the Fission slot and the place in it
-        C = np.cumsum(cc) / T
+        C = np.cumsum(cc * np.diff(phi, prepend=phi[0] - 1.0 / T))
         first = np.ones(len(idx), bool); first[1:] = j[1:] != j[:-1]
         fi = np.maximum.accumulate(np.where(first, np.arange(len(idx)), 0))
         th = C - (C - cc * phl)[fi]                                                      # the read phase restarts in every slot
@@ -169,9 +204,14 @@ def reactor(P, f, lvl, key=36, sr=SR, os_=OS, phase0=0.0, t_note=None, sample=No
             env = env * np.where(x > 1 - ts, 0.5 + 0.5 * np.cos(np.pi * np.minimum(x - (1 - ts), ts) / ts), 1.0)
         a = np.maximum(np.minimum(ATTACK_Q / cc, ATTACK_MAX / k), ATTACK_MIN_S * f_now)  # fade in
         env = env * (0.5 - 0.5 * np.cos(np.pi * np.minimum(phl / a, 1.0)))
-        m = 9 if P.get('_nomip') else int(np.clip(np.floor(np.log2(max(1.0, 0.5 * sr / (cc.max() * f_now)))), 0, 9))
+        fo = _v({'f': folds}, 'f', ia)
+        fo = min(fo, max(0.0, (FOLD_TOP * sr / (cc.max() * f_now * speed) - 1.0) / FOLD_BW))
+        if speed != 1.0:                                                                 # the fades also run in real time, so a hard pull cannot click
+            env = env * (0.5 - 0.5 * np.cos(np.pi * np.minimum(phi_t / (ATTACK_MIN_S * f_now), 1.0)))
+            tt = TAPER_MIN_S * f_now; env = env * np.where(phi_t > 1 - tt, 0.5 + 0.5 * np.cos(np.pi * np.minimum(phi_t - (1 - tt), tt) / tt), 1.0)
+        m = 9 if P.get('_nomip') else int(np.clip(np.floor(np.log2(max(1.0, 0.5 * sr / (cc.max() * f_now * speed * (1 + FOLD_BW * fo))))), 0, 9))
         y = amp * read(tabs[m], th) * env * on
-        out[idx] = y
+        out[idx] = fold(y, fo) if fo > 0 else y
         yb = np.interp(grid, phi, y, left=0.0, right=0.0)
         yprev = np.convolve(np.pad(yb, 1, mode='edge'), np.ones(FUS_SMOOTH) / FUS_SMOOTH, mode='valid')
         tpos += T; n += 1

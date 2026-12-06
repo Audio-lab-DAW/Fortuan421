@@ -91,8 +91,8 @@ Field: a short, glassy space (a small diffuse reverb with a pitch-shimmer option
 | | cenv, ctime | Charge sweep, Sweep time | -4..4 octaves, 5..2000 ms | 3, 50 |
 | | drift | Drift (Hover) | 0..100 % | 20 |
 | Amplifiers | config, asel | Config, Selected | 'Omicron' 'Delta', 1..3 | Delta, 1 |
-| Bend | a1, a1amt | Bend level, Mass | -90..0 dB, 0..100 % | 0, 30 |
-| | lens, folds | Lens, Folds | 0..100 %, 0..8 | 50, 0 |
+| Bend | a1, a1amt | Bend level, Mass | -90..0 dB, 0..100 % | 0, 0 |
+| | lens, folds | Lens, Folds | 0..100 %, 0..8 (continuous) | 50, 0 |
 | Lattice | a2, a2amt | Lattice level, Strike | -90..0 dB, 0..100 % | -90, 50 |
 | | lshape, lsize, lfix, lring | Shape, Size, Fixed, Ring | 0..100 % (Cubic, Hex, Quasi, Harmonic), 0.25..8, 0/1, 10..8000 ms | 0, 1, 0, 400 |
 | Beam | a3, a3amt | Beam level, Feedback | -90..0 dB, 0..99 % | -90, 60 |
@@ -113,6 +113,8 @@ Field: a short, glassy space (a small diffuse reverb with a pitch-shimmer option
 | Global | level, morph, b | Level, Morph, State B | -24..12 dB, 0..100 %, an object | -6, 0, {} |
 
 Changed by AS1 run 1 (measured, docs/alpha-centauri-dsp.md 1.10): Charge default 1 (was 2: at 2 a bass has almost no fundamental), Half-life default 100 (was 60), Charge sweep 3 octaves in 50 ms (was 1.5 in 60), Sub octave may be 0, new id `drift`. Fusion repeats exactly from hit to hit when Phase lock is on ('never the same twice' means from cycle to cycle).
+
+Changed by AS1 run 2 (measured, docs/alpha-centauri-dsp.md 2.10): Mass default 0 (was 30: at 0 Bend passes the reactor through, so the default sound is the measured psy bass); Folds is continuous; Strike is the time the reactor feeds the crystal (2 ms at 0 % to 2 s, always from 98 %); Belly first: the switch centres the three emitters, and mono below 150 Hz is always on (a wide bass stays club-safe with the switch off); Focus: Bend stays on the note with the Sub, Lattice and Beam move apart (Detune up to 35 cents each way, Interval in octaves and fifths, Time 45 and 90 ms); mode Beam: the note's own pitch makes the sweep and the note lasts exactly Time; mode Tick: Emissions counts cycles; in mode Pulse the crystal and the comb are cut at Length too.
 
 Every knob is smoothed; no clicks; band-limited where it would alias. **Display report** (engine to page, only while the panel is shown): 256 samples of one cycle of the summed wave (the hologram), the reactor's emission flags of the last cycle (which fired), the three amplifiers' levels, the focus error (0 = on one point), abduction amount 0..1, the current vowel (two formant frequencies), voices sounding.
 
