@@ -55360,6 +55360,22 @@ setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof 
    const l=Math.max(lv(us[0]),us[1]?lv(us[1]):0),t=(parseFloat(i.style.height)||0)/100,k=l>=t?1:Math.max(0,1-(t-l)*6),
    a=l>.002?col(l):'transparent',b=col(Math.min(t,l)),ki=(l>.002?k:0).toFixed(2);
    if(f._lfa!==a){f._lfa=a;f.style.setProperty('--lflc',a)}if(f._lfb!==b){f._lfb=b;f.style.setProperty('--lftc',b)}if(f._lfk!==ki){f._lfk=ki;f.style.setProperty('--lfli',ki)}}}catch(e){}},66)}
+/* live fix (6 Dec, the user): the song overview shows what is in the clips: audio waveforms and MIDI notes as faint marks, and the
+   automation (clip envelopes and device automation) clearly as hairlines in their own colours, drawn over each other. */
+{const _p=ovwPaint;ovwPaint=function(g,w,h,e){const r=_p.apply(this,arguments);try{if(e<1)return r;const G=ovwGeo(),k=lfDev(g),hl=1/k;
+  g.save();g.beginPath();g.rect(G.X,G.AY,G.aw,Math.max(0,h-G.AY));g.clip();g.lineJoin='round';
+  for(let j=0;j<G.n;j++){const t=S.tracks[G.vis[j]],y=Math.round(G.AY+j*G.rh-G.y);if(y>h||y+G.rh<G.AY)continue;const pd=G.rh>=7?1:.5,by=y+pd,bh=Math.max(1,G.rh-2*pd);
+   const aids=S.pauto?dsAutoIds(t):[];
+   for(const c of t.clips){const x=OVW.xo+c.start*OVW.pe,cw=c.len*OVW.pe;if(x+cw<G.X||x>G.X+G.aw||cw<2)continue;
+    g.save();g.beginPath();g.rect(x,by,cw,bh);g.clip();const fc=t.mute||c.mute?'rgba(0,0,0,.1)':'rgba(0,0,0,.22)';
+    if(c.notes)miniNotes(g,c,x+1,by+1,cw-2,bh-2,fc);else if(srcView(c))miniWave(g,c,x,by+.5,cw,bh-1,fc,G.X,G.X+G.aw);
+    g.globalAlpha=t.mute||c.mute?.45:1;g.lineWidth=hl;
+    const ks=[];for(const q of ENVK){const P=c.env&&c.env[q];if(P&&P.length&&!(c.envOff&&c.envOff[q]))ks.push([q,P,0])}for(const id of aids){const P=S.pauto[id];if(P&&P.length)ks.push(['p:'+id,P,1])}
+    const x0=Math.max(x,G.X),x1=Math.min(x+cw,G.X+G.aw),st=Math.max(hl,1);
+    for(const[q,P,ab] of ks){const d=ab?.5:ENVDEF[q];g.strokeStyle=dsAutoCol(q);g.beginPath();
+     for(let X=x0,i=0;X<=x1+st;X+=st,i++){const xx=Math.min(X,x1),b=(xx-x)/OVW.pe,v=clamp(envAt(P,ab?c.start+b:b,d),0,1),Y=by+.5+(1-v)*(bh-1);i?g.lineTo(xx,Y):g.moveTo(xx,Y)}g.stroke()}
+    g.restore()}}
+  g.restore()}catch(x){}return r}}
 /* live fix (6 Dec, the user): clips can be selected in the song overview (a click on a clip selects it, shift or Cmd adds or removes;
    the overview's own click still selects the track and moves the playhead), and the selected clips are outlined there. */
 function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;const t=S.tracks[H.ti],tol=3/H.G.ppb;for(let i=t.clips.length-1;i>=0;i--){const c=t.clips[i];if(H.b>=c.start-tol&&H.b<=c.start+c.len+tol)return{c,t}}return null}
