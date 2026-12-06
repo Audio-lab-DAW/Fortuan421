@@ -35,3 +35,4 @@ v0.771: a MIDI keyboard's fast notes work again right after the audio engine res
 v0.772: sending MIDI clock or time code no longer keeps the old web engine running while 421Thalamus plays, and the clock stays steady when it wakes (task NP 24).
 v0.773: smoother playing with the mixer open: the meters' RMS veils no longer make the page re-measure itself mid-frame, and the master's Stereo box is kept instead of searched every frame (task PM 3d).
 v0.774: Play and Stop no longer mark the project as changed; glass refreshes less after Stop (task QA 25)
+v0.775: Black Hole's display moves with 421Thalamus's report: bands fall into the hole, redden, and the ring flashes on hits (task BH4 P3).

@@ -16,10 +16,12 @@ Top-level names start with bh; the block's object is BH4.
   Tooltips BH4P.tip. Display vw 560. Device panel stays dark in light themes: colours from currentColor, not --tm-ink.
   Test taskBH4_2.py (15). Edit: p2.py (re-runs p1.py first) + p2_block.js.
 
+- P3 (v0.775): BHP3 report store (nbMIn wrap, [n,56] or 56), VIZX.bhole=bhp3Draw: paints a cached canvas only on a new
+  report or shown knob (key), else one drawImage; drawViz wrap sets BHP3.vt, bhp3Busy in PX_HOOKS.busy. BH_HOOKS.feed/stat.
+  Test taskBH4_3.py (12). Edit: p3.py (runs p2.py only when P2 is missing; p1.py no longer re-runs on main) + p3_block.js.
+  BH2 has no drRead for bhole yet (logged 'BH2 needs').
+
 ## Next
-- P3 finds (6 Dec): drawViz (near 'function drawViz') draws every VIZ canvas each frame through VIZX[type]; report comes in
-  via a wrap of nbMIn (e.dr[fxId], like pwgIn of task PW 3); PX_HOOKS={busy:[],read:[],wake,stat}. BH2: drRead holds 8 today.
-- P3 own simple display from the report ('dr', 56 numbers, order in docs/lanes/bh3-next.md), PX_HOOKS scheduler.
 - P4 BH3's drawing (docs/black-hole-display.md). P5 presets (docs/black-hole-presets.json), sidechain picker, Hawking out.
 
 ## Notes
