@@ -22,4 +22,5 @@ The scheduling chat or the user may add lines; the lane marks a line `- [x]` wit
 - [ ] (standing) the native port left for later: when task NP has logged 'task NP complete', take the next item of the 'for later' list in docs/lanes/np-next.md with NP's rules (tools/native-lab/ci_local.sh, a render check, a page test with a fake engine, 'NB: please request a build').
 - [ ] (standing) task QA: the next failing test on docs/lanes/qa-queue.md or the newest gate failure in the log
 
+(API 6 Dec 11th run: new-device checks: as_field_level.cpp (Proxima's Field level against the lab, PASS); the rest of the three labs' references and panel behaviours already have tests. Next device item: wire-up by NB, then Black Hole's reference settings vs fx_bhole.)
 (API 6 Dec run log: UP area 4 round 3 clean, area 5 quick check clean; FT2 has no card (list used up, needs the scheduling chat); QA list has no line without a note and no new gate failure. Next standing item: UP round 3 area 6.)

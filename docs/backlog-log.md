@@ -14024,3 +14024,8 @@ Mixer: lfMxAuto's min-width (320) is kept under the channels' width (mxrNeed - 1
 
 ## v0.831 live fix (6 Dec 2026)
 Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact channels, so mxAutoW and the compact/full switch kept undoing each other every second). mxAutoW wrapped: a window past the screen edge is moved back once. The keep-inside after a move runs only after a real title-bar drag and leaves the top alone unless the title bar would be off screen.
+## 6 December 2026: task API run (new-device checks: Proxima Centauri's Field level)
+- Gap check against the three labs' reference files and panel tests: the panels (save and reopen, presets, Render, idle rest) are all tested by BH4, QS3 and AS4; Quasar's 36 reference numbers have quasar_ref.py; Proxima's exact numbers (pattern, syllables, field lines, cubic lattice) are in acen_check, and the hex/quasi/harmonic lattices and Beam's d = 0.4 / Decay match the lab in the code. Missing: the Field's wet level per Space (tuned_in_run_4).
+- New tools/native-lab/as_field_level.cpp (task API-2): five held keys, emitters at the edge (send 1, as the lab's 'in full'), wet = Space s minus Space 0: -21.9/-14.3/-8.5/-5.0/-2.7 dB against the lab's -21.7/-14.1/-8.6/-5.4/-3.0 (within 2 dB): PASS. Note: at the emitters' resting place (centre) the send is 0.3, so presets hear the Field about 10 dB under the lab's table (by design, dsp doc 2.6).
+- NB needs: a CMake target as_field_level like as_ref_dump (same objects, flags, source tools/native-lab/as_field_level.cpp) and a counted line in ci_local (it runs in under 1 s).
+- Summary line: Proxima Centauri's Field level now has a check against the lab (PASS); NB to wire it into ci_local.
