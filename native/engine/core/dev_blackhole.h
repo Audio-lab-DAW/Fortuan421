@@ -227,6 +227,9 @@ struct BlackHole : Processor {
     double Ik[kMaxK][kShapeN];
     // ---- E4: Space, the reverb (dsp 4); Place Before, After or Hawking (4.8) ----
     BhSpace spc; Smoother sSp; bool spRun = false;
+    // AGC 6: Smear, Turbulence, Doppler and Mass glide (20 ms) before they reach the read lags; AGC 7: Inspiral's gain change fades
+    Smoother sSmr, sTrb, sDop, sMs; double kSmr = 0, kTrb = 0, kDop = 0, kMs = 0, cM[kMaxK] = {}, ogX = 0, ogLast = 1, ogK = 0;
+    double lastBpm = 0, ikKey[6] = {-1e300, 0, 0, 0, 0, 0};
     // ---- E5: switches wait for the dip; the display report (contract 4, docs/black-hole-display.md: 56 numbers, a window of
     // about 21 ms; the meter thread reads the last one) ----
     // ---- E5b: Deep ----
@@ -268,6 +271,8 @@ struct BlackHole : Processor {
         { long m = 1; while (m < (long)(0.62 * sr) + 64) m <<= 1; rgMask = m - 1; rgL.assign((size_t)m, 0.f); rgR.assign((size_t)m, 0.f); }
         { long m = 1; while (m < (long)(2.05 * sr) + 64) m <<= 1; hwMask = obMask = m - 1; hwL.assign((size_t)m, 0.f); hwR.assign((size_t)m, 0.f); obL.assign((size_t)m, 0.f); obR.assign((size_t)m, 0.f); }
         spc.prepare(sr); sSp.setTime(20, sr);
+        for (Smoother* m : {&sSmr, &sTrb, &sDop, &sMs}) m->setTime(20, sr);
+        ogK = std::exp(-1.0 / (0.010 * sr));
         dp.prepare(sr);
         { const double fsH = sr / dp.H; hUp = 1 - std::exp(-1 / (0.015 * fsH)); hDown = 1 - std::exp(-1 / (0.100 * fsH)); hOpen = 1 - std::exp(-1 / (0.0005 * fsH)); }
         drWin = std::max(64L, (long)std::lround(sr / 48)); cFlash = std::exp(-1 / (0.12 * sr)); drGap = (long long)(0.040 * sr);
@@ -429,6 +434,9 @@ struct BlackHole : Processor {
         sTau.set(clampd(s.htemp / 100 * std::exp2((60 - s.mass) / 60), 0, 1));
         sCap.set(s.cap / 100); sOper.set(clampd(s.ofree ? s.oper / 1000 : s.obeats * 60 / bpm(), 0.002, 2.0) * sr); sFb.set(dbToGain(-s.odec));
         sAll.set(s.listen == 0 ? 1 : 0);
+        sSmr.set(s.smear); sTrb.set(s.turb); sDop.set(s.dopp); sMs.set(s.mass);
+        if (snap) for (Smoother* x : {&sSmr, &sTrb, &sDop, &sMs}) x->snap(x->target);
+        kSmr = sSmr.v; kTrb = sTrb.v; kDop = sDop.v; kMs = sMs.v; lastBpm = bpm();
         { const bool a = s.ring != 0 || s.orbits > 0 || s.glow > 0 || s.hawk > -90 || s.cap > 0; if (exAct && !a) exQuiet = std::max(1L, (long)(0.6 * sr)); exAct = a; if (snap) exQuiet = a ? 0 : 1; }
         { const double gh = 8000 * std::exp2(-s.mass / 75); if (gh != glowHz) { glowHz = gh; for (auto& b : glowF) { const double z1 = b.z1, z2 = b.z2; b.makeBp(gh, 10, sr); b.z1 = z1; b.z2 = z2; } } }
         sKept.set(s.listen == 2 ? 0 : 1); sSwal.set(s.listen == 2 ? 1 : 0);
@@ -439,7 +447,10 @@ struct BlackHole : Processor {
         // E3c: Freeze is off at -90 dB and in White; the look-ahead of White (also what the delay compensation is told)
         hangG = s.hang <= -90 ? 0.0 : dbToGain(s.hang); fzOn = hangG > 0 && !s.white;
         laWant = laFromP();
-        if (s.white) buildIk();
+        if (s.white) { const double k[6] = {s.shift, s.bend, s.plunge, s.tear, s.blue ? 1.0 : 0.0, s.mass}; bool same = true;   // AGC 2: only when its inputs moved
+            for (int j = 0; j < 6; j++) if (k[j] != ikKey[j]) { same = false; ikKey[j] = k[j]; }
+            if (!same) buildIk(); }
+        else ikKey[0] = -1e300;
         // E4: Space
         sSp.set(s.sp / 100); if (snap) sSp.snap(sSp.target);
         if (snap) { spc.curve = s.curve; spc.expn = s.expn; spc.pdelS = s.pdfree ? s.pdel / 1000 : s.pdbeats * 60 / bpm(); spc.lo = s.lo; spc.hi = s.hi; spc.res = s.res;
@@ -601,9 +612,9 @@ struct BlackHole : Processor {
     void control(double d, double tex, double T, double hold, double pa, double pe) {
         const long long dt = now - lastCtl; lastCtl = now; ctlDt = (double)std::max<long long>(1, dt);
         const bool still = T >= 1e29;   // Mass 0: nothing falls
-        const double m = std::min(s.mass / 100, 1.0), sgn = s.blue ? 1.0 : -1.0, dimA = s.dim / 100, turbA = s.turb / 100;
-        const double smearL = (s.smear / 100) * (s.smear / 100) * 0.080 * sr;
-        const double spinV = sSpin.v, dg = std::min(1.0, spinV * 20) * s.dopp / 100;   // Doppler (lag and beam) is off with Spin at 0
+        const double m = std::min(kMs / 100, 1.0), sgn = s.blue ? 1.0 : -1.0, dimA = s.dim / 100, turbA = kTrb / 100;   // AGC 6: the glided values
+        const double smearL = (kSmr / 100) * (kSmr / 100) * 0.080 * sr;
+        const double spinV = sSpin.v, dg = std::min(1.0, spinV * 20) * kDop / 100;   // Doppler (lag and beam) is off with Spin at 0
         const double rate = s.sfree ? s.srate : 1 / std::max(1e-3, s.sbeats * 60 / bpm());
         double tot = 0, wsum = 0;
         Tcur = T;
@@ -620,8 +631,8 @@ struct BlackHole : Processor {
                 rr = still ? 1.0 : shape(ph[b], pa);
             }
             r[b] = rr;
-            if (rr != cR[b] || d != cD[b] || pe != cPe[b] || cEp[b] != epoch) {
-                cR[b] = rr; cD[b] = d; cPe[b] = pe; cEp[b] = epoch;
+            if (rr != cR[b] || d != cD[b] || pe != cPe[b] || m != cM[b] || cEp[b] != epoch) {
+                cR[b] = rr; cD[b] = d; cPe[b] = pe; cM[b] = m; cEp[b] = epoch;
                 cG[b] = rr >= 1 ? 1.0 : rr <= 0 ? d : d + (1 - d) * std::pow(rr, pe); cLg[b] = std::log(std::max(cG[b], 1e-12));
                 const double fl = m * (1 - rr);
                 cWs[b] = std::sqrt(fl);
@@ -814,6 +825,8 @@ struct BlackHole : Processor {
                 } else D = std::max(oD, 0.001 * sr);
                 og = std::min(std::exp(2.0 / 3 * std::log(std::max(1e-9, oP0 / std::max(D, 1.0)))), 4.0);
             }
+            if (ogX != 0) { og += ogX; ogX *= ogK; if (std::fabs(ogX) < 1e-7) ogX = 0; }   // AGC 7: Inspiral turned to 0 fades its gain
+            ogLast = og;
             oD = D;
             if (oMg != oMgT) { oMg += oMgT > oMg ? c10 : -c10; if (oMg < 0) oMg = 0; if (oMg > 1) oMg = 1; if (std::fabs(oMg - oMgT) < c10) oMg = oMgT; }
             if (oGold > 0) { oGold -= c10; if (oGold < 0) oGold = 0; }
@@ -863,6 +876,21 @@ struct BlackHole : Processor {
         }
     }
     // dsp 3.9: an event (a trigger with no other in the 40 ms before) restarts the inspiral; a merged or shortened loop gets a new head at Period
+    // AGC 7: Inspiral moved while a loop rings: the loop length and its gain go on from where they are
+    void inspChange(double old) {
+        if (oMerged && s.insp > 0) return;   // already merged: the next event starts again
+        if (s.insp > 0) {
+            if (old > 0 && oP0 > 1 && oD > 1 && oD <= oP0) {   // same law, new speed: the point of the curve that gives today's D
+                oTc = 3.75 * oP0 / (s.insp / 100);
+                const double x0 = 1 - std::pow(oD / oP0, 1 / 0.375);
+                oT0 = now - (long long)std::llround(x0 * oTc);
+            } else { oP0 = oD > 1 ? oD : sOper.v; oT0 = now; oTc = 3.75 * oP0 / (s.insp / 100); }
+        } else {   // Inspiral off: the loop goes back to Period through the head crossfade, its gain fades back to 1
+            const double P0 = sOper.v;
+            if (std::fabs(oD - P0) > 0.5) { oDold = oD; oGold = oGnew; oGnew = 0; oD = P0; }
+            ogX = ogLast - 1; oMerged = false;
+        }
+    }
     void orbitEvent(double P0) {
         oT0 = now; oP0 = P0; oTc = s.insp > 0 ? 3.75 * P0 / (s.insp / 100) : 0;
         if (oMerged || std::fabs(oD - P0) > 0.5) { oDold = oD; oGold = oMerged ? 0.0 : oMg * oGnew; oGnew = 0; oD = P0; }
@@ -953,7 +981,9 @@ struct BlackHole : Processor {
         const bool first = lastPv < 0;
         if (pv != lastPv) {
             const Sw cur = swOf(s);   // s always holds the switches that play
+            const double inspOld = s.insp;
             readSettings();
+            if (!first && s.insp != inspOld && oOn) inspChange(inspOld);
             if (!first) {   // a switch moved: the old one plays until the bottom of the dip
                 const Sw nw = swOf(s);
                 if (swDiff(nw, cur)) { swNew = nw; swPending = true; swTo(s, cur); } else swPending = false;
@@ -966,7 +996,7 @@ struct BlackHole : Processor {
                 if (deepCur && s.grain != gCur) rebuildPending = true;
                 if ((rebuildPending || modePending || swPending) && fadeLeft <= 0) fadeLeft = 2 * fadeLen;
             }
-        } else if (!s.hfree) targets(false);   // a synced Horizon follows the song's tempo
+        } else if ((!s.hfree || !s.hdfree || !s.ofree || !s.pdfree) && bpm() != lastBpm) targets(false);   // AGC 2: synced times follow a tempo change, once
         const double senseF = dbToGain(s.sense), linkF = dbToGain(s.sense / 4);
         const bool onsets = s.trig == 0 || s.trig == 3 || (s.trig == 2 && !keyL);   // Sidechain with no key connected: own onsets
         const bool grid = s.trig == 1 || s.trig == 3;
@@ -1045,6 +1075,7 @@ struct BlackHole : Processor {
             const double d = sFloor.tick(), tex = sTex.tick(), T = sHor.tick(), hold = sHold.tick(), pa = sPlunge.tick(), pe = sP.tick();
             holdCur = hold;
             const double spinA = sSpin.tick(), wid = sWid.tick(), heatK = sHeat.tick();
+            if (sSmr.moving()) kSmr = sSmr.tick(); if (sTrb.moving()) kTrb = sTrb.tick(); if (sDop.moving()) kDop = sDop.tick(); if (sMs.moving()) kMs = sMs.tick();
             const bool spinOn = s.spin > 0 || spinA > 0;
             for (int b = 0; b < K; b++) {
                 if (detAge(b) < lockN && e[b] > sl[b]) sl[b] = e[b];

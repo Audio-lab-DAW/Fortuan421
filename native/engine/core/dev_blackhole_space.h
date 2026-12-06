@@ -32,7 +32,7 @@ struct BhSpace {
     double rr[N] = {}, f[N] = {}, s[N] = {}, hin[2][N], hout[2][N];
     double cL = 0; int dCnt = 0, fCnt = 0; bool gliding = false;
     // the input side
-    std::vector<double> pre[2]; long preMask = 0, pw = 0; double preOld = 0, preNew = 0, preX = 1, preStep = 0;
+    std::vector<double> pre[2]; long preMask = 0, pw = 0; double preOld = 0, preNew = 0, preX = 1, preStep = 0, prePend = -1;
     std::vector<double> tap[2]; long tapMask = 0, tw = 0; int tt[48] = {}; double tg[48] = {}; double invMix = 0, invT = 0;
     std::vector<double> dbuf[2][4]; long dif[2][4] = {}, di[2][4] = {}; double dg = 0.45, dgT = 0.45, kout = 0.39, koutT = 0.39, c10 = 0;
     double dcx[2] = {0, 0}, dcy[2] = {0, 0}, cDc = 0, fb[2] = {0, 0}, env = 0, env2 = 0, cRel = 0, lnorm = 1, lnormT = 1;
@@ -109,8 +109,9 @@ struct BhSpace {
         } else koutT = 0.5 * std::pow(size * 2.0 / (0.5 * std::pow(120.0, cv)), 0.25);
         invT = nInv ? 1 : 0; inv = nInv;
         const long np = std::lround(clampd2(pdelS, 0, 2) * sr);
-        if (snap) { preNew = preOld = (double)np; preX = 1; dg = dgT; kout = koutT; invMix = invT; }
-        else if ((double)np != preNew) { preOld = preX >= 1 ? preNew : preOld; preNew = (double)np; preX = 0; }
+        if (snap) { preNew = preOld = (double)np; preX = 1; prePend = -1; dg = dgT; kout = koutT; invMix = invT; }
+        else if (preX < 1) prePend = (double)np == preNew ? -1.0 : (double)np;   // AGC 10: mid-crossfade, the newest value waits for its end
+        else if ((double)np != preNew) { preOld = preNew; preNew = (double)np; preX = 0; }
         // the colour shelves on the wet output, at half the dB of Low and High
         shelfLo(std::pow(10.0, 0.5 * lo / 20), 350, sr, csh[0]); shelfHi(std::pow(10.0, 0.5 * hi / 20), 2000, sr, csh[1]);
         filters();
@@ -147,6 +148,7 @@ struct BhSpace {
         if (invMix != invT) { invMix += invT > invMix ? 1 / nMute : -1 / nMute; if (invMix < 0) invMix = 0; if (invMix > 1) invMix = 1; }
         // the Light delay: whole samples; a new value crossfades over 30 ms
         double pxo = 1, pxn = 0;
+        if (preX >= 1 && prePend >= 0) { preOld = preNew; preNew = prePend; prePend = -1; preX = 0; }
         if (preX < 1) { preX = std::min(1.0, preX + preStep); pxn = preX; pxo = 1 - preX; } else pxn = 1, pxo = 0;
         double d[2];
         for (int c = 0; c < 2; c++) {
@@ -220,6 +222,7 @@ struct BhSpace {
     }
     // the knobs changed (a message arrived)
     void set(double cv, double ex, double pd, double l, double h, double rs, double dr, double drt, double lp, bool ho, bool mu) {
+        if (cv == curve && ex == expn && pd == pdelS && l == lo && h == hi && rs == res && dr == drift && drt == drate && lp == loop && ho == hold && mu == mute) return;   // AGC 2
         const bool lenMove = ex != expn || (cv < 0) != (curve < 0) || (cv < 0 && cv != curve);
         curve = cv; expn = ex; pdelS = pd; lo = l; hi = h; res = rs; drift = dr; drate = drt; loop = lp; hold = ho; mute = mu;
         design(false);

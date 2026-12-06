@@ -5,9 +5,7 @@ tools/native-lab/fx_bhole.py (exec'd at the end of fx_check.py). Never index.htm
 Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: docs/black-hole-dsp.md (BH1, wins over [guess]).
 
 ## Done
-- E1 (alengine 0.72): Live core: detector ladder 1.2, two-pass bank 1.3 (Bq2), control law 1.4 (step sr/6000, at once on a
-  trigger; smoother on q = sqrt(gain)), Mass, Depth, Stable orbit, Horizon (+ sync), Plunge, Edge, Texture, tidal times;
-  triggers Onsets, Grid, Sidechain (key), Both; Listen, Mix, Level; Grain under a 5 ms dip. Every id read in struct S.
+- E1 (0.72): Live core (dsp 1.2 to 1.5), Mass, Depth, Stable orbit, Horizon (+ sync), Plunge, Edge, Texture, triggers, Listen, Mix, Level, Grain.
 - E3a (6 Dec, alengine 0.85): in line with dsp 2.2 and 3.2-3.6: per band line + heads A/B (fk 1 onset, 2 outside, 3 splice,
   pendOut waits for a splice), Dcap = Dilate limit, spliceTo phase search, r', Dim as gain, Spin per band (ws, Kepler, Doppler lag +
   beam, Haas), Heat, Turbulence; control cache per band (cR/cD/cPe/epoch). fx_bhole 37 checks. CPU about 4 % (target 2).
@@ -23,17 +21,16 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
   presets, reference.json (BH_REF_OPEN: deep_redshift, tidal, grid_ring_orbit only 'tail holds'). C++ bench in the log.
 - E5b (6 Dec, 0.97): Deep in dev_blackhole_deep.h (BhDeep: N by rate, groups(), tick() with aux delay, feed() in Live);
   deepHop per group (dq onset queues, look N/4); qt = core^(1/4) sqrt(dim); dipHold N on entering Deep.
-
 - Tuning (6 Dec, 1.01): qr/qd, fwC/fwD ramps, rhoC/lagC extrapolated (rhoP, lagP, ctlDt); spliceTo(off) weighs at the read point,
   whole-sample jump. All six reference settings strict (BH_REF_OPEN empty). BH1 is complete (no more tuning runs).
 
 ## Next
-- AGC review docs/lanes/agc-review-black-hole.md: 1, 5, 8, 9 done (1.02). Left: 2 tempo-only targets, 3 White LA, 4 Morph
-  pol/q/trig for latency, 6 knob smoothing of Smear/Turb/Dopp/Mass, 7 Inspiral change, 10 Space Light delay xfade.
-- CPU: cheaper reads for swallowed bands, SIMD across bands (defaults about 5 %; speed check: best of three).
+- AGC review docs/lanes/agc-review-black-hole.md: 1, 5, 8, 9 (1.02); 2, 6, 7, 10 (1.06: sSmr/sTrb/sDop/sMs -> kSmr.., cM key,
+  inspChange(), lastBpm, ikKey, spc.set early-out, prePend; tools/native-lab/bh2_knob_bench.cpp). Left: 3 White LA fixed 500 ms,
+  4 Morph pol/q/trig in laFromP/deepFromP, 10b Curve<0 tap bank crossfade.
+- CPU: cheaper reads for swallowed bands, SIMD; QS2 T6: a light path for Quasar (Mass 0 + Space off = identity). Defaults ~5 %.
 
-## Open (needs from others)
-- BH4: p.dshow while hidden; FXDEF defaults of dsp 5.1, then make_fx_defaults.js again.
+- Open, BH4: p.dshow while hidden; FXDEF defaults of dsp 5.1, then make_fx_defaults.js again.
 
 ## Anchors
 - Build: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release; cmake --build build --target albus. (Key: scene_load.h sc.src/src.)
