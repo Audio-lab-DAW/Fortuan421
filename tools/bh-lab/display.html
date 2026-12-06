@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Black Hole display lab (task BH3)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- task BH3 run 1: three looks for the Black Hole device display, fed by a faked display report.
+     One file, no libraries. Our own line drawing, computed from the Schwarzschild light paths; no pictures.
+     Open with ?look=a|b|c&theme=dark|light&size=300x200&play=pad&t=1.2&still=1 for a fixed frame (screenshots),
+     and call bhBench() in the console for the frame cost. Notes: docs/black-hole/README.md -->
+<style>
+:root{--bg:#0b0c10;--panel:#121216;--panel2:#18181d;--line:#25252c;--ink:#ececf1;--mut:#9F9FAB;--unit:#ffb547;--accent:#4c8dff}
+html.light{--bg:#E2D9C6;--panel:#FAF6EE;--panel2:#F0E9DB;--line:#CDC2AB;--ink:#1B2340;--mut:#575C72;--unit:#9A6B00;--accent:#2A62F0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:12px/1.4 Inter,system-ui,sans-serif}
+.wrap{display:flex;flex-wrap:wrap;gap:16px;padding:16px;align-items:flex-start}
+.stage{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px}
+.stage h1{font-size:12px;margin:0 0 8px;font-weight:600;letter-spacing:.02em}
+#cv{display:block;border:1px solid var(--line);border-radius:4px}
+.cost{font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin-top:8px;white-space:pre}
+.cost b{color:var(--unit);font-weight:500}
+.ctl{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:270px;max-width:560px;flex:1}
+.ctl h2{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:10px 0 4px;font-weight:600}
+.ctl h2:first-child{margin-top:0}
+.row{display:grid;grid-template-columns:92px 1fr 56px;gap:8px;align-items:center;height:22px}
+.row output{font:11px ui-monospace,Menlo,Consolas,monospace;text-align:right;color:var(--ink)}
+.row input[type=range]{width:100%;accent-color:var(--accent)}
+.seg{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 4px}
+.seg button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:3px 8px;font:11px Inter,system-ui,sans-serif;cursor:pointer}
+.seg button.on{border-color:var(--accent);color:var(--accent)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 20px}
+</style></head><body>
+<div class="wrap">
+ <div class="stage"><h1 id="ttl">Black Hole display</h1><canvas id="cv"></canvas><div class="cost" id="cost"></div></div>
+ <div class="ctl" id="ctl"></div>
+</div>
+<script>
+'use strict';
+/* =====================================================================================================
+   PART 1. The physics table (units: M = GM/c^2; Schwarzschild radius r_s = 2 M).
+   Light paths: u = 1/r, u'' = -u + 3 u^2 (the Schwarzschild orbit equation for light; Luminet 1979, eq. 3).
+   A ray that arrives with impact parameter b starts at u = 0, u' = 1/b. We integrate a fan of rays once
+   (about 2 ms) and read from it b(r, gamma): the impact parameter of the ray that meets radius r after
+   sweeping the angle gamma around the hole. Everything drawn is built from that one function.
+   Fixed numbers: horizon 2 M (1 r_s), photon sphere 3 M (1.5 r_s), shadow edge b_c = sqrt(27) M
+   (2.598 r_s), innermost stable orbit 6 M (3 r_s).
+   ===================================================================================================== */
+const BH_BC=Math.sqrt(27),BH_NA=257,BH_NRAY=380,BH_NR=112,BH_NP=72,BH_RMIN=2.0005,BH_RMAX=220,BH_NB=24;
+const bhRayB=new Float64Array(BH_NRAY),bhRayU=new Float32Array(BH_NRAY*BH_NA);
+function bhRays(){
+  let n=0;const lo=100,hi=BH_NRAY-lo;
+  for(let i=0;i<lo;i++)bhRayB[n++]=BH_BC-Math.pow(10,-5+5.69*(1-i/(lo-1)));      /* 0.3 .. b_c, dense at b_c */
+  for(let i=0;i<hi;i++)bhRayB[n++]=BH_BC+Math.pow(10,-5+7.4*i/(hi-1));           /* b_c .. about 250, dense at b_c */
+  const sub=4,h=2*Math.PI/(BH_NA-1)/sub;
+  for(let j=0;j<BH_NRAY;j++){
+    let u=0,v=1/bhRayB[j],st=0;const o=j*BH_NA;bhRayU[o]=0;
+    for(let a=1;a<BH_NA;a++){
+      if(st===0){
+        for(let s=0;s<sub;s++){                                                     /* RK4 on (u, v) */
+          const k1u=v,k1v=-u+3*u*u,u2=u+.5*h*k1u,v2=v+.5*h*k1v,k2u=v2,k2v=-u2+3*u2*u2,
+                u3=u+.5*h*k2u,v3=v+.5*h*k2v,k3u=v3,k3v=-u3+3*u3*u3,u4=u+h*k3u,v4=v+h*k3v,k4u=v4,k4v=-u4+3*u4*u4;
+          u+=h*(k1u+2*k2u+2*k3u+k4u)/6;v+=h*(k1v+2*k2v+2*k3v+k4v)/6;
+        }
+        bhRayU[o+a]=u;if(u<0)st=1;else if(u>.5)st=2;                                /* left for good, or crossed the horizon */
+      }else bhRayU[o+a]=st===1?-1:1;
+    }
+  }
+}
+/* impact parameter of the ray that reaches radius r after sweeping gamma (0 .. 2 pi) */
+function bhB(r,gamma){
+  const t=1/r,x=gamma/(2*Math.PI)*(BH_NA-1),a0=Math.min(BH_NA-2,x|0),fa=x-a0;
+  let lo=0,hi=BH_NRAY-1;
+  const g=j=>{const o=j*BH_NA+a0;return bhRayU[o]+(bhRayU[o+1]-bhRayU[o])*fa};
+  if(g(lo)<t)return bhRayB[0];if(g(hi)>=t)return bhRayB[hi];
+  while(hi-lo>1){const m=(lo+hi)>>1;if(g(m)>=t)lo=m;else hi=m}
+  const gl=g(lo),gh=g(hi);return bhRayB[lo]+(bhRayB[hi]-bhRayB[lo])*(gl-t)/(gl-gh||1);
+}
+/* Beloborodov 2002 closed form (for comparison and as a cheap stand-in for the direct image):
+   1 - cos(alpha) = (1 - cos(gamma)) (1 - 2/r),  b = r sin(alpha) / sqrt(1 - 2/r) */
+function bhBclosed(r,gamma){const k=1-2/r,ca=1-(1-Math.cos(gamma))*k;return r*Math.sqrt(Math.max(0,1-ca*ca))/Math.sqrt(k)}
+/* The image table for a view tilted inc (radians, from the disk's axis; 90 degrees = edge-on).
+   Disk in the x,y plane, viewer along (sin inc, 0, cos inc). A point of the disk at radius r and azimuth phi
+   (phi = 0 is the near side) lies at angle gamma from the line of sight, cos(gamma) = sin(inc) cos(phi), and is seen
+   in the direction (sin phi, -cos inc cos phi) from the centre, at distance b(r, gamma): the direct image.
+   The second image (light that left the underside and passed behind the hole) is at -b(r, 2 pi - gamma). */
+function bhTable(inc,T1,T2){
+  const si=Math.sin(inc),ci=Math.cos(inc),lr=Math.log(BH_RMAX/BH_RMIN);
+  for(let m=0;m<BH_NR;m++){const r=BH_RMIN*Math.exp(lr*m/(BH_NR-1));
+    for(let n=0;n<BH_NP;n++){const ph=2*Math.PI*n/BH_NP,cg=si*Math.cos(ph),gam=Math.acos(Math.max(-1,Math.min(1,cg)));
+      let dx=Math.sin(ph),dy=-ci*Math.cos(ph);const dn=Math.hypot(dx,dy)||1;dx/=dn;dy/=dn;
+      const o=(m*BH_NP+n)*2,b1=bhB(r,gam),b2=bhB(r,2*Math.PI-gam);
+      T1[o]=b1*dx;T1[o+1]=-b1*dy;                                                   /* canvas y points down */
+      T2[o]=-b2*dx;T2[o+1]=b2*dy;}}
+}
+const bhRow=r=>(BH_NR-1)*Math.log(Math.max(BH_RMIN,Math.min(BH_RMAX,r))/BH_RMIN)/Math.log(BH_RMAX/BH_RMIN);
+/* free fall from rest: the inverse of t/T = (2/pi)(acos(sqrt r) + sqrt(r (1 - r))) as a small table (docs/black-hole-device.md 2.1) */
+const bhFall=new Float32Array(129);(function(){for(let i=0;i<=128;i++){const tt=i/128;let lo=0,hi=1;for(let k=0;k<30;k++){const r=(lo+hi)/2,f=(2/Math.PI)*(Math.acos(Math.sqrt(r))+Math.sqrt(r*(1-r)));if(f>tt)lo=r;else hi=r}bhFall[i]=(lo+hi)/2}})();
+
+/* =====================================================================================================
+   PART 2. The display. One state object per canvas; a cached still picture; a frame draws only what moves.
+   The report (Float32Array 56): 0..23 band levels in dB, 24..47 band radii (1 = in orbit, 0 = gone),
+   48 attack flash, 49 spin phase, 50 orbit phase, 51 orbit level, 52 Hawking level, 53 freeze level,
+   54 redshift now (semitones), 55 triggers counted.
+   ===================================================================================================== */
+const BH_THEMES={
+  dark:{bg:'#0b0c10',ink:[236,236,241],mut:[159,159,171],unit:[255,181,71],red:[255,84,72],blue:[92,150,255],hole:'#000000',grid:[236,236,241]},
+  light:{bg:'#FAF6EE',ink:[27,35,64],mut:[87,92,114],unit:[154,107,0],red:[196,48,43],blue:[42,98,240],hole:'#1B2340',grid:[27,35,64]}};
+const BH_NC=16,BH_FONT='ui-monospace,Menlo,Consolas,monospace';
+const rgb=(c,a)=>a===undefined?'rgb('+c[0]+','+c[1]+','+c[2]+')':'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';
+const mix=(a,b,t)=>[Math.round(a[0]+(b[0]-a[0])*t),Math.round(a[1]+(b[1]-a[1])*t),Math.round(a[2]+(b[2]-a[2])*t)];
+function bhMake(cv){
+  return{cv,g:cv.getContext('2d',{alpha:false}),still:document.createElement('canvas'),sg:null,
+    T1:new Float32Array(BH_NR*BH_NP*2),T2:new Float32Array(BH_NR*BH_NP*2),inc:-1,
+    last:new Float32Array(56).fill(NaN),home:new Float32Array(BH_NB),homePath:[],homePath2:[],
+    col:new Array(BH_NC),grad:new Array(BH_NC),key:'',w:0,h:0,dpr:1,s:1,cx:0,cy:0,hawkT:0,lastNow:0,
+    txtSw:-1,txtSwS:'',txtRs:1e9,txtRsS:'',pt:new Float32Array(2),draws:0,skips:0,lod:0};
+}
+/* settings the drawing reads: look 'a' 'b' 'c'; theme; mass 0..150; hor ms; hlabel (a note name or ''); shift st; bend; blue 0/1;
+   sdir 'Left' 'Right' 'Both'; dopp 0..100; orbits 0..6; pfade dB; pol 'Black' 'White'; incl degrees; lod 0 full, 1 cheap */
+function bhLayout(S,w,h,dpr,set){
+  const key=[w,h,dpr,set.look,set.theme,set.mass,set.hor,set.hlabel,set.shift,set.blue,set.sdir,set.dopp,set.pol,set.incl,set.lod,set.orbits].join('|');
+  if(key===S.key)return false;S.key=key;
+  const cv=S.cv,pw=Math.round(w*dpr),ph=Math.round(h*dpr),th=BH_THEMES[set.theme]||BH_THEMES.dark;
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.width=w+'px';cv.style.height=h+'px'}
+  if(S.still.width!==pw||S.still.height!==ph){S.still.width=pw;S.still.height=ph}
+  S.sg=S.still.getContext('2d',{alpha:false});S.w=w;S.h=h;S.dpr=dpr;S.th=th;S.lod=set.lod|0;
+  S.hair=1/Math.max(1,dpr);S.cx=Math.round(w/2*dpr)/dpr;S.cy=Math.round(h/2*dpr)/dpr;
+  const inc=(set.look==='b'?0:set.incl)*Math.PI/180;
+  if(set.look!=='c'&&inc!==S.inc){bhTable(inc,S.T1,S.T2);S.inc=inc}
+  /* the colour ramp: the line colour, toward red as a lane falls (blue with Blueshift) */
+  const to=set.blue?th.blue:th.red;
+  for(let i=0;i<BH_NC;i++)S.col[i]=rgb(mix(th.ink,to,Math.pow(i/(BH_NC-1),.8)));
+  S.last.fill(NaN);S.txtSw=-1;S.txtRs=1e9;
+  const g=S.sg;g.setTransform(dpr,0,0,dpr,0,0);g.globalAlpha=1;g.fillStyle=th.bg;g.fillRect(0,0,w,h);
+  (set.look==='b'?bhStillB:set.look==='c'?bhStillC:bhStillA)(S,g,set);
+  bhStillText(S,g,set);
+  return true;
+}
+function bhText(g,S,x,y,label,val,unit,right){                                       /* label in muted caps, value in ink, unit in amber */
+  const th=S.th,fs=S.h<150?8:9;g.textBaseline='alphabetic';
+  g.font='500 '+(fs-1.5)+'px '+BH_FONT;const lw=g.measureText(label+' ').width;
+  g.font=fs+'px '+BH_FONT;const vw=g.measureText(val).width;
+  g.font='500 '+(fs-1.5)+'px '+BH_FONT;const uw=unit?g.measureText(' '+unit).width:0;
+  let x0=right?x-lw-vw-uw:x;
+  g.fillStyle=rgb(th.mut);g.fillText(label,x0,y);x0+=lw;
+  g.font=fs+'px '+BH_FONT;g.fillStyle=rgb(th.ink);g.fillText(val,x0,y);x0+=vw;
+  if(unit){g.font='500 '+(fs-1.5)+'px '+BH_FONT;g.fillStyle=rgb(th.unit);g.fillText(' '+unit,x0,y)}
+}
+function bhStillText(S,g,set){
+  const m=7,w=S.w,h=S.h;
+  bhText(g,S,m,m+7,'HORIZON',set.hlabel||String(Math.round(set.hor)),set.hlabel?'':'MS',false);
+  bhText(g,S,w-m,m+7,set.pol==='White'?'WHITE HOLE':'MASS',String(Math.round(set.mass)),'%',true);
+  S.txY=h-m;S.txM=m;
+}
+function bhTicksRow(g,S,y,x0,x1,step,every){g.beginPath();let i=0;for(let x=x0;x<=x1+.01;x+=step,i++){const l=i%every===0?3:1.5;g.moveTo(x,y-l);g.lineTo(x,y+l)}g.stroke()}
+
+/* ---------- look A: the disk seen almost edge-on, bent by the hole (the lensed lanes) ---------- */
+function bhScaleA(S,set){
+  const half=Math.min(S.w*.5,S.h*.82),shadow=half*(.085+.2*set.mass/150);S.s=shadow/BH_BC;S.rsh=shadow;
+  S.rOutPx=S.w*.5-10;const rin=6.6,rout=Math.max(rin*1.6,S.rOutPx/(S.s*1.02));
+  for(let k=0;k<BH_NB;k++)S.home[k]=rin*Math.pow(rout/rin,1-k/(BH_NB-1));            /* band 0 (lows) outside, band 23 inside */
+}
+function bhLanePath(p,S,T,f,step){                                                    /* one closed lane at table row f (may be fractional) */
+  const m=Math.min(BH_NR-2,f|0),fr=f-m,o0=m*BH_NP*2,o1=o0+BH_NP*2,s=S.s,cx=S.cx,cy=S.cy;
+  let i=(BH_NP-step)*2,px=cx+(T[o0+i]+(T[o1+i]-T[o0+i])*fr)*s,py=cy+(T[o0+i+1]+(T[o1+i+1]-T[o0+i+1])*fr)*s,fx=0,fy=0;
+  for(let n=0;n<BH_NP;n+=step){i=n*2;const x=cx+(T[o0+i]+(T[o1+i]-T[o0+i])*fr)*s,y=cy+(T[o0+i+1]+(T[o1+i+1]-T[o0+i+1])*fr)*s,mx=(px+x)*.5,my=(py+y)*.5;
+    if(n)p.quadraticCurveTo(px,py,mx,my);else{p.moveTo(mx,my);fx=mx;fy=my}px=x;py=y}
+  p.quadraticCurveTo(px,py,fx,fy);
+}
+function bhPoint(S,T,f,phi){                                                          /* where the point (row f, azimuth phi 0..1) is seen */
+  const m=Math.min(BH_NR-2,f|0),fr=f-m,x=(phi-Math.floor(phi))*BH_NP,n0=x|0,fn=x-n0,n1=(n0+1)%BH_NP,o0=(m*BH_NP)*2,o1=o0+BH_NP*2;
+  const ax=T[o0+n0*2]+(T[o0+n1*2]-T[o0+n0*2])*fn,ay=T[o0+n0*2+1]+(T[o0+n1*2+1]-T[o0+n0*2+1])*fn,
+        bx=T[o1+n0*2]+(T[o1+n1*2]-T[o1+n0*2])*fn,by=T[o1+n0*2+1]+(T[o1+n1*2+1]-T[o1+n0*2+1])*fn;
+  S.pt[0]=S.cx+(ax+(bx-ax)*fr)*S.s;S.pt[1]=S.cy+(ay+(by-ay)*fr)*S.s;
+}
+function bhStillA(S,g,set){
+  bhScaleA(S,set);const th=S.th,s=S.s,cx=S.cx,cy=S.cy,w=S.w,h=S.h,hair=S.hair,white=set.pol==='White';
+  /* scale: the equator line with ticks every Schwarzschild radius, a centre cross */
+  g.lineWidth=hair;g.strokeStyle=rgb(th.grid,.16);g.beginPath();g.moveTo(6,cy);g.lineTo(w-6,cy);g.moveTo(cx,16);g.lineTo(cx,h-16);g.stroke();
+  const rs=2*s;if(rs>=3){g.strokeStyle=rgb(th.grid,.3);bhTicksRow(g,S,cy,cx,w-8,rs,5);g.beginPath();let i=0;for(let x=cx;x>=8;x-=rs,i++){const l=i%5===0?3:1.5;g.moveTo(x,cy-l);g.lineTo(x,cy+l)}g.stroke()}
+  /* the lanes at rest: hairlines, and their paths kept for the frames */
+  S.homePath.length=0;S.homePath2.length=0;
+  for(let k=0;k<BH_NB;k++){const p=new Path2D();bhLanePath(p,S,S.T1,bhRow(S.home[k]),1);S.homePath.push(p);
+    const q=new Path2D();bhLanePath(q,S,S.T2,bhRow(S.home[k]),1);S.homePath2.push(q)}
+  g.strokeStyle=rgb(th.grid,.13);for(let k=0;k<BH_NB;k++)g.stroke(S.homePath[k]);
+  /* the innermost stable orbit (3 r_s), dashed amber, and its label */
+  g.strokeStyle=rgb(th.unit,.55);g.setLineDash([2,2]);g.beginPath();bhLanePath(g,S,S.T1,bhRow(6),1);g.stroke();g.setLineDash([]);
+  /* the shadow (2.6 r_s) and the photon ring on its edge */
+  g.fillStyle=white?th.bg:th.hole;g.beginPath();g.arc(cx,cy,S.rsh,0,6.2832);g.fill();
+  g.strokeStyle=rgb(th.ink,white?.9:.55);g.lineWidth=Math.max(hair,.75);g.beginPath();g.arc(cx,cy,S.rsh+.5,0,6.2832);g.stroke();
+  if(white){g.lineWidth=hair;g.strokeStyle=rgb(th.ink,.5);g.beginPath();for(let i=0;i<24;i++){const a=i/24*6.2832;g.moveTo(cx+Math.cos(a)*(S.rsh+2),cy+Math.sin(a)*(S.rsh+2));g.lineTo(cx+Math.cos(a)*(S.rsh+4.5),cy+Math.sin(a)*(S.rsh+4.5))}g.stroke()}
+  /* the horizon itself (1 r_s) as a dashed hairline inside the shadow */
+  g.lineWidth=hair;g.strokeStyle=rgb(white?th.ink:[150,150,160],.45);g.setLineDash([1.5,2]);g.beginPath();g.arc(cx,cy,2*s,0,6.2832);g.stroke();g.setLineDash([]);
+  if(h>=150){g.font='500 6.5px '+BH_FONT;g.fillStyle=rgb(th.unit,.9);g.textBaseline='alphabetic';
+    S.pt[0]=0;bhPoint(S,S.T1,bhRow(6),.5);g.textAlign='center';g.fillText('3 RS',S.pt[0],S.pt[1]-3);g.textAlign='left'}
+  /* Doppler: one left-to-right fade per colour step, the approaching side at full strength */
+  const d=Math.min(1,set.dopp/100)*.78,dir=set.sdir==='Left'?-1:1,x0=cx-S.rOutPx*.9,x1=cx+S.rOutPx*.9;
+  for(let i=0;i<BH_NC;i++){const c=S.col[i].replace('rgb','rgba'),gr=g.createLinearGradient(x0,0,x1,0);
+    const aL=set.sdir==='Both'?1:dir>0?1:1-d,aR=set.sdir==='Both'?1:dir>0?1-d:1;
+    gr.addColorStop(0,c.replace(')',','+aL+')'));if(set.sdir==='Both')gr.addColorStop(.5,c.replace(')',','+(1-d)+')'));gr.addColorStop(1,c.replace(')',','+aR+')'));S.grad[i]=gr}
+}
+function bhDrawA(S,g,R,set){
+  const cheap=S.lod>0,step=cheap?2:1,s=S.s,cx=S.cx,cy=S.cy,th=S.th,white=set.pol==='White',bend=set.bend||1.5,shift=Math.min(1,set.shift/24);
+  const spin=R[49]*(set.sdir==='Left'?-1:1);
+  g.lineWidth=cheap?S.hair*1.5:1;g.lineJoin='round';
+  for(let k=0;k<BH_NB;k++){
+    const lv=R[k],rr=R[24+k];if(lv<=-60||rr<=.004)continue;
+    const r=2+(S.home[k]-2)*rr,fade=r<6?Math.sqrt(Math.max(0,(1-2/r)*1.5)):1,a=Math.min(1,(lv+60)/54)*fade;if(a<.02)continue;
+    const ci=Math.min(BH_NC-1,(Math.pow(1-rr,bend)*shift*(BH_NC-1)+.5)|0);
+    g.globalAlpha=a;g.strokeStyle=cheap?S.col[ci]:S.grad[ci];
+    if(rr>=.999)g.stroke(S.homePath[k]);else{g.beginPath();bhLanePath(g,S,S.T1,bhRow(r),step);g.stroke()}
+    if(!cheap&&(k&3)===1){g.globalAlpha=a*.5;if(rr>=.999)g.stroke(S.homePath2[k]);else{g.beginPath();bhLanePath(g,S,S.T2,bhRow(r),1);g.stroke()}}
+  }
+  /* a tracer on every lane: where the sound is on its orbit; faster inside, and it winds in as the lane falls */
+  if(!cheap){g.fillStyle=rgb(th.ink);for(let k=0;k<BH_NB;k++){const lv=R[k],rr=R[24+k];if(lv<=-48||rr<=.02)continue;
+      const r=2+(S.home[k]-2)*rr,f=bhRow(r),ph=spin*(1+(k>>3))+k*.381966+(white?-1:1)*(1-rr)*1.25;
+      g.globalAlpha=Math.min(1,(lv+54)/40);bhPoint(S,S.T1,f,ph);g.fillRect(S.pt[0]-1,S.pt[1]-1,2,2);
+      bhPoint(S,S.T1,f,ph-.012);g.globalAlpha*=.5;g.fillRect(S.pt[0]-.75,S.pt[1]-.75,1.5,1.5)}}
+  bhCore(S,g,R,set,cx,cy,S.rsh,1);
+  /* the captured sound: one amber dot on its own lensed path, the path shrinking as it spirals in */
+  if(R[51]>.01){const r=6+(S.home[BH_NB>>1]-6)*R[51],f=bhRow(r);g.globalAlpha=.55*Math.min(1,R[51]*3);g.strokeStyle=rgb(th.unit);g.lineWidth=S.hair;
+    g.setLineDash([2,2]);g.beginPath();bhLanePath(g,S,S.T1,f,step);g.stroke();g.setLineDash([]);
+    g.globalAlpha=Math.min(1,R[51]*4);g.fillStyle=rgb(th.unit);bhPoint(S,S.T1,f,R[50]);g.beginPath();g.arc(S.pt[0],S.pt[1],2,0,6.2832);g.fill()}
+}
+/* shared by the looks: the photon ring flash with its sub-rings, the frozen glow, the Hawking dots.
+   ky squeezes the circles into ellipses (look C). */
+function bhCore(S,g,R,set,cx,cy,rad,ky){
+  const th=S.th,fl=R[48],fz=R[53],hk=R[52],cheap=S.lod>0;
+  if(fz>.01){g.strokeStyle=rgb(set.blue?th.blue:th.red);g.lineWidth=1;const n=cheap?2:4;
+    for(let i=0;i<n;i++){g.globalAlpha=Math.min(1,fz)*(.7-.15*i);g.beginPath();g.ellipse(cx,cy,Math.max(.5,rad-1.5-i*1.5),Math.max(.5,(rad-1.5-i*1.5)*ky),0,0,6.2832);g.stroke()}}
+  if(fl>.01){g.strokeStyle=rgb(th.ink);const n=cheap?Math.min(1,set.orbits|0):set.orbits|0,fd=Math.pow(10,-(set.pfade||12)/20);
+    g.globalAlpha=Math.min(1,fl);g.lineWidth=1+fl;g.beginPath();g.ellipse(cx,cy,rad+.5,(rad+.5)*ky,0,0,6.2832);g.stroke();
+    let a=fl;g.lineWidth=S.hair*1.5;for(let i=1;i<=n;i++){a*=Math.max(.45,fd);if(a<.03)break;const rr=rad*(1+.3*(1-Math.pow(.62,i)));
+      g.globalAlpha=a;g.beginPath();g.ellipse(cx,cy,rr,rr*ky,0,0,6.2832);g.stroke()}}
+  if(hk>.01&&set.pol!=='White'){g.fillStyle=rgb(th.blue);const n=cheap?6:14,reach=Math.min(S.w,S.h)*.42-rad;
+    for(let j=0;j<n;j++){let f=S.hawkT*.35+j*.61803;f-=Math.floor(f);const a=j*2.39996+.4,d=rad+2+f*reach;
+      g.globalAlpha=Math.min(1,hk*1.6)*(1-f)*(1-f);
+      if(ky<1)g.fillRect(cx+Math.cos(a)*rad*(.5+f*1.6)-.75,cy-4-f*reach*1.5-.75,1.5,1.5);else g.fillRect(cx+Math.cos(a)*d-.75,cy+Math.sin(a)*d-.75,1.5,1.5)}}
+  g.globalAlpha=1;
+}
+
+/* ---------- look B: the map from above (face-on), every orbit a circle at its lensed size ---------- */
+function bhScaleB(S,set){
+  const half=Math.min(S.w,S.h)*.5-14,shadow=half*(.12+.22*set.mass/150);S.s=shadow/BH_BC;S.rsh=shadow;S.rOutPx=half;
+  const rin=6.6,rout=Math.max(rin*1.5,half/(S.s*1.03));
+  for(let k=0;k<BH_NB;k++)S.home[k]=rin*Math.pow(rout/rin,1-k/(BH_NB-1));
+}
+const bhFace=(S,r)=>bhB(r,Math.PI/2)*S.s;                                             /* seen radius of the orbit r from straight above */
+function bhStillB(S,g,set){
+  bhScaleB(S,set);const th=S.th,cx=S.cx,cy=S.cy,hair=S.hair,R=S.rOutPx,white=set.pol==='White';
+  g.lineWidth=hair;g.strokeStyle=rgb(th.grid,.14);g.beginPath();
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;g.moveTo(cx+Math.cos(a)*(S.rsh+3),cy+Math.sin(a)*(S.rsh+3));g.lineTo(cx+Math.cos(a)*(R+4),cy+Math.sin(a)*(R+4))}g.stroke();
+  g.strokeStyle=rgb(th.grid,.3);g.beginPath();for(let i=0;i<72;i++){const a=i*Math.PI/36,l=i%6===0?4:2;g.moveTo(cx+Math.cos(a)*(R+4),cy+Math.sin(a)*(R+4));g.lineTo(cx+Math.cos(a)*(R+4+l),cy+Math.sin(a)*(R+4+l))}g.stroke();
+  g.beginPath();g.arc(cx,cy,R+4,0,6.2832);g.stroke();
+  S.homeR=S.homeR||new Float32Array(BH_NB);g.strokeStyle=rgb(th.grid,.12);
+  for(let k=0;k<BH_NB;k++){S.homeR[k]=bhFace(S,S.home[k]);g.beginPath();g.arc(cx,cy,S.homeR[k],0,6.2832);g.stroke()}
+  /* the plunge: inside 3 r_s nothing orbits; a faint guide spiral from there to the horizon */
+  g.strokeStyle=rgb(th.unit,.55);g.setLineDash([2,2]);g.beginPath();g.arc(cx,cy,bhFace(S,6),0,6.2832);g.stroke();g.setLineDash([]);
+  g.strokeStyle=rgb(th.grid,.22);g.beginPath();for(let i=0;i<=40;i++){const t=i/40,r=6-3.9*t,a=-.6+t*t*5.5,x=cx+Math.cos(a)*bhFace(S,r),y=cy+Math.sin(a)*bhFace(S,r);if(i)g.lineTo(x,y);else g.moveTo(x,y)}g.stroke();
+  g.fillStyle=white?th.bg:th.hole;g.beginPath();g.arc(cx,cy,S.rsh,0,6.2832);g.fill();
+  g.strokeStyle=rgb(th.ink,white?.9:.55);g.lineWidth=Math.max(hair,.75);g.beginPath();g.arc(cx,cy,S.rsh+.5,0,6.2832);g.stroke();
+  g.lineWidth=hair;g.strokeStyle=rgb(white?th.ink:[150,150,160],.45);g.setLineDash([1.5,2]);g.beginPath();g.arc(cx,cy,2*S.s,0,6.2832);g.stroke();g.setLineDash([]);
+  if(S.h>=150){g.font='500 6.5px '+BH_FONT;g.fillStyle=rgb(th.unit,.9);g.fillText('3 RS',cx+bhFace(S,6)*.72+2,cy-bhFace(S,6)*.72-1);
+    g.fillStyle=rgb(th.mut,.9);g.fillText('2.6',cx+S.rsh*.72+2,cy+S.rsh*.72+7)}
+}
+function bhDrawB(S,g,R,set){
+  const cheap=S.lod>0,cx=S.cx,cy=S.cy,th=S.th,white=set.pol==='White',bend=set.bend||1.5,shift=Math.min(1,set.shift/24),dir=set.sdir==='Left'?-1:1,spin=R[49]*dir;
+  g.lineCap='butt';
+  for(let k=0;k<BH_NB;k++){
+    const lv=R[k],rr=R[24+k];if(lv<=-60||rr<=.004)continue;
+    const r=2+(S.home[k]-2)*rr,fade=r<6?Math.sqrt(Math.max(0,(1-2/r)*1.5)):1,a=Math.min(1,(lv+60)/54)*fade;if(a<.02)continue;
+    const ci=Math.min(BH_NC-1,(Math.pow(1-rr,bend)*shift*(BH_NC-1)+.5)|0),rad=rr>=.999?S.homeR[k]:bhFace(S,r);
+    g.strokeStyle=S.col[ci];g.globalAlpha=a*.45;g.lineWidth=S.hair*1.5;g.beginPath();g.arc(cx,cy,rad,0,6.2832);g.stroke();
+    if(cheap)continue;
+    /* three bright arcs ride each orbit; they wind in as the lane falls, which draws the spiral */
+    const ph=(spin*(1+(k>>3))+k*.381966+(white?-1:1)*(1-rr)*1.25)*6.2832*dir,len=.5+.5*a;
+    g.globalAlpha=a;g.lineWidth=1.25;g.beginPath();for(let j=0;j<3;j++){const p0=ph+j*2.0944;g.moveTo(cx+Math.cos(p0)*rad,cy+Math.sin(p0)*rad);g.arc(cx,cy,rad,p0,p0+len)}g.stroke();
+  }
+  bhCore(S,g,R,set,cx,cy,S.rsh,1);
+  if(R[51]>.01){const rad=bhFace(S,6+(S.home[BH_NB>>1]-6)*R[51]),a=R[50]*6.2832*dir;g.globalAlpha=.55*Math.min(1,R[51]*3);g.strokeStyle=rgb(th.unit);g.lineWidth=S.hair;
+    g.setLineDash([2,2]);g.beginPath();g.arc(cx,cy,rad,0,6.2832);g.stroke();g.setLineDash([]);
+    g.globalAlpha=Math.min(1,R[51]*4);g.fillStyle=rgb(th.unit);g.beginPath();g.arc(cx+Math.cos(a)*rad,cy+Math.sin(a)*rad,2,0,6.2832);g.fill()}
+}
+
+/* ---------- look C: the funnel. Flamm's paraboloid w(r) = sqrt(8 M (r - 2 M)): the true shape of space around the hole ---------- */
+const BH_CK=.3,BH_CR=20;                                                              /* how flat the rings look; the rim in M */
+function bhScaleC(S,set){
+  const smax=Math.min((S.w*.5-12)/BH_CR,(S.h-44)/(Math.sqrt(8*(BH_CR-2))*.954+BH_CR*BH_CK+2*BH_CK));
+  S.s=smax*(.5+.5*set.mass/150);S.rsh=2*S.s;
+  const top=Math.sqrt(8*(BH_CR-2))*.954*S.s,tall=top+BH_CR*BH_CK*S.s+2*BH_CK*S.s;S.cyb=Math.round(S.h/2+tall/2-2*BH_CK*S.s+2);
+  for(let k=0;k<BH_NB;k++)S.home[k]=6.4*Math.pow((BH_CR-.6)/6.4,1-k/(BH_NB-1));
+}
+const bhCy=(S,r)=>S.cyb-Math.sqrt(8*Math.max(0,r-2))*.954*S.s;
+function bhStillC(S,g,set){
+  bhScaleC(S,set);const th=S.th,cx=S.cx,s=S.s,hair=S.hair,white=set.pol==='White';
+  g.lineWidth=hair;
+  /* the surface: 24 meridians and rings every r_s */
+  g.strokeStyle=rgb(th.grid,.16);g.beginPath();
+  for(let i=0;i<24;i++){const a=i/24*6.2832,ca=Math.cos(a),sa=Math.sin(a);for(let j=0;j<=24;j++){const r=2+(BH_CR-2)*(j/24)*(j/24),x=cx+r*ca*s,y=bhCy(S,r)+r*sa*s*BH_CK;if(j)g.lineTo(x,y);else g.moveTo(x,y)}}g.stroke();
+  g.strokeStyle=rgb(th.grid,.12);for(let r=4;r<=BH_CR;r+=2){g.beginPath();g.ellipse(cx,bhCy(S,r),r*s,r*s*BH_CK,0,0,6.2832);g.stroke()}
+  g.strokeStyle=rgb(th.grid,.34);g.beginPath();g.ellipse(cx,bhCy(S,BH_CR),BH_CR*s,BH_CR*s*BH_CK,0,0,6.2832);g.stroke();
+  /* the marked radii: innermost stable orbit 3 r_s, photon sphere 1.5 r_s, horizon 1 r_s */
+  g.strokeStyle=rgb(th.unit,.6);g.setLineDash([2,2]);g.beginPath();g.ellipse(cx,bhCy(S,6),6*s,6*s*BH_CK,0,0,6.2832);g.stroke();
+  g.beginPath();g.ellipse(cx,bhCy(S,3),3*s,3*s*BH_CK,0,0,6.2832);g.stroke();g.setLineDash([]);
+  g.fillStyle=white?th.bg:th.hole;g.beginPath();g.ellipse(cx,S.cyb,2*s,2*s*BH_CK,0,0,6.2832);g.fill();
+  g.strokeStyle=rgb(th.ink,white?.9:.6);g.lineWidth=Math.max(hair,.75);g.beginPath();g.ellipse(cx,S.cyb,2*s,2*s*BH_CK,0,0,6.2832);g.stroke();
+  if(S.h>=150){g.font='500 6.5px '+BH_FONT;g.lineWidth=hair;const lx=cx+BH_CR*s*.62;
+    const lab=(r,t,c)=>{const y=bhCy(S,r);g.strokeStyle=rgb(c,.5);g.beginPath();g.moveTo(cx+r*s,y);g.lineTo(lx,y);g.stroke();g.fillStyle=rgb(c,.95);g.fillText(t,lx+3,y+2)};
+    lab(6,'3 RS',th.unit);lab(3,'1.5 RS',th.unit);lab(2,'1 RS',th.mut)}
+}
+function bhDrawC(S,g,R,set){
+  const cheap=S.lod>0,cx=S.cx,s=S.s,th=S.th,white=set.pol==='White',bend=set.bend||1.5,shift=Math.min(1,set.shift/24),dir=set.sdir==='Left'?-1:1,spin=R[49]*dir;
+  for(let k=0;k<BH_NB;k++){
+    const lv=R[k],rr=R[24+k];if(lv<=-60||rr<=.004)continue;
+    const r=2+(S.home[k]-2)*rr,a=Math.min(1,(lv+60)/54);if(a<.02)continue;
+    const ci=Math.min(BH_NC-1,(Math.pow(1-rr,bend)*shift*(BH_NC-1)+.5)|0),y=bhCy(S,r),rx=r*s,ry=rx*BH_CK;
+    g.strokeStyle=S.col[ci];
+    if(cheap){g.globalAlpha=a*.8;g.lineWidth=S.hair*1.5;g.beginPath();g.ellipse(cx,y,rx,ry,0,0,6.2832);g.stroke();continue}
+    g.globalAlpha=a*.4;g.lineWidth=S.hair*1.5;g.beginPath();g.ellipse(cx,y,rx,ry,0,Math.PI,6.2832);g.stroke();     /* the far half, dimmer */
+    g.globalAlpha=a;g.lineWidth=1;g.beginPath();g.ellipse(cx,y,rx,ry,0,0,Math.PI);g.stroke();                       /* the near half */
+    const ph=(spin*(1+(k>>3))+k*.381966+(white?-1:1)*(1-rr)*1.25)*6.2832*dir,sn=Math.sin(ph);
+    g.globalAlpha=a*(sn>0?1:.5);g.fillStyle=rgb(th.ink);g.fillRect(cx+Math.cos(ph)*rx-1,y+sn*ry-1,2,2);
+  }
+  bhCore(S,g,R,set,cx,S.cyb,2*s,BH_CK);
+  if(R[51]>.01){const r=3+(S.home[BH_NB>>1]-3)*R[51],y=bhCy(S,r),a=R[50]*6.2832*dir;g.globalAlpha=.55*Math.min(1,R[51]*3);g.strokeStyle=rgb(th.unit);g.lineWidth=S.hair;
+    g.setLineDash([2,2]);g.beginPath();g.ellipse(cx,y,r*s,r*s*BH_CK,0,0,6.2832);g.stroke();g.setLineDash([]);
+    g.globalAlpha=Math.min(1,R[51]*4);g.fillStyle=rgb(th.unit);g.beginPath();g.arc(cx+Math.cos(a)*r*s,y+Math.sin(a)*r*s*BH_CK,2,0,6.2832);g.fill()}
+}
+
+/* ---------- one frame. Returns false (and draws nothing) when the report is the same as last time. ---------- */
+function bhDraw(S,R,set,now){
+  const L=S.last;let same=true;for(let i=0;i<56;i++)if(L[i]!==R[i]){same=false;break}
+  if(same&&!(R[52]>.01)){S.skips++;return false}
+  for(let i=0;i<56;i++)L[i]=R[i];
+  const dt=Math.min(.1,Math.max(0,(now-S.lastNow)/1000));S.lastNow=now;S.hawkT+=dt*(.4+R[52]);if(S.hawkT>1e4)S.hawkT-=1e4;
+  const g=S.g;g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='copy';g.drawImage(S.still,0,0);g.globalCompositeOperation='source-over';
+  g.setTransform(S.dpr,0,0,S.dpr,0,0);
+  (set.look==='b'?bhDrawB:set.look==='c'?bhDrawC:bhDrawA)(S,g,R,set);
+  /* the two read-outs that move: text is rebuilt only when the shown number changes */
+  let sw=0;for(let k=0;k<BH_NB;k++)if(R[24+k]<.05)sw++;
+  if(sw!==S.txtSw){S.txtSw=sw;S.txtSwS=sw+'/'+BH_NB}
+  const rs=Math.round(R[54]*10);if(rs!==S.txtRs){S.txtRs=rs;S.txtRsS=(set.blue?'+':rs?'−':'')+(Math.abs(rs)/10).toFixed(1)}
+  g.globalAlpha=1;bhText(g,S,S.txM,S.txY,set.blue?'BLUESHIFT':'REDSHIFT',S.txtRsS,'ST',false);
+  bhText(g,S,S.w-S.txM,S.txY,'SWALLOWED',S.txtSwS,'',true);
+  S.draws++;return true;
+}
+
+/* =====================================================================================================
+   PART 3. The lab page: a faked report, sliders, the play modes, the frame cost.
+   ===================================================================================================== */
+bhRays();
+const Q=new URLSearchParams(location.search),cv=document.getElementById('cv'),S=bhMake(cv),R=new Float32Array(56);
+const set={look:Q.get('look')||'a',theme:Q.get('theme')||'dark',mass:+(Q.get('mass')||60),hor:180,hlabel:'',shift:7,bend:1.5,blue:0,sdir:'Right',dopp:60,orbits:3,pfade:12,pol:'Black',incl:80,lod:+(Q.get('lod')||0)};
+const fake={play:Q.get('play')||'pad',level:-10,fall:1,flash:0,spinRate:.5,orbit:0,hawk:0,freeze:0,tilt:.6};
+let size=(Q.get('size')||'300x200').split('x').map(Number),tFix=Q.has('t')?+Q.get('t'):null,trig=0;
+const LOOKS={a:'A. Lensed disk, almost edge-on',b:'B. Map from above',c:'C. Funnel (the shape of space)'};
+function fakeReport(t){
+  const p=fake.play,hor=set.hor/1000,white=set.pol==='White';
+  let flash=fake.flash,orbL=fake.orbit,orbP=0,hawk=fake.hawk,frz=fake.freeze,rs=0,n=0;
+  for(let k=0;k<BH_NB;k++){
+    const pos=k/(BH_NB-1),Tk=hor*Math.pow(2,-fake.tilt*(2*pos-1)/2)*(p==='pad'||p==='orbit'?6:1);let lv=fake.level,rr=fake.fall,since=-1,per=0;
+    if(p==='pad'||p==='orbit'){per=4;since=t%per-.6}
+    else if(p==='gate'){per=.5;since=t%per-.06}
+    else if(p==='white'){per=1;since=t%per}
+    else if(p==='drums'){per=2;const b=t%2,hit=k<5?[0,.5,1,1.5]:k<14?[.5,1.5]:[.25,.75,1.25,1.75,0,.5,1,1.5];since=1e9;for(const h of hit){const d=b-h;if(d>=0&&d<since)since=d}
+      lv=fake.level+(k<5?4:k<14?-2:-8)-since*18;since-=.03}
+    if(p!=='manual'){
+      if(white){const x=(per-since)/(per*.9);rr=x>=1?0:bhFall[(x*128)|0];lv=fake.level}
+      else if(since<0)rr=1;else{const x=since/Tk;rr=x>=1?0:bhFall[(x*128)|0]}
+      if(!white&&p!=='drums')lv=fake.level+(k%5)*-1.5+Math.sin(t*1.7+k)*1.2;
+      lv+=20*Math.log10(Math.max(1e-3,Math.pow(rr,1.3)));
+    }
+    R[k]=Math.max(-90,lv);R[24+k]=rr;rs+=Math.pow(1-rr,set.bend);n++;
+  }
+  if(p!=='manual'){const per=p==='gate'?.5:p==='drums'?.5:p==='white'?1:4,off=p==='pad'||p==='orbit'?.6:p==='gate'?.06:0,s=((t-off)%per+per)%per;
+    flash=Math.max(fake.flash,Math.exp(-s/.09));trig=Math.floor((t-off)/per)+1;
+    if(p==='orbit'){const s2=(t%4)-1.2;if(s2>0){orbL=Math.exp(-s2*.9);orbP=(1-Math.pow(Math.max(0,1-s2/2.6),.625))*9}else orbL=0;if(s2>2.6)orbL=0}
+    if(p==='pad'){const s2=(t%4)-1.6;frz=Math.max(fake.freeze,s2>0?Math.exp(-s2/1.2)*.9:0);hawk=Math.max(fake.hawk,s2>0?Math.exp(-s2/1.5)*.8:0)}
+  }
+  R[48]=flash;R[49]=(t*fake.spinRate)%1;R[50]=orbP%1;R[51]=orbL;R[52]=white?0:hawk;R[53]=white?0:frz;R[54]=set.shift*rs/n;R[55]=trig;
+}
+/* ----- controls ----- */
+const ctl=document.getElementById('ctl');let html='';
+const seg=(id,title,opts)=>{html+='<h2>'+title+'</h2><div class="seg" data-id="'+id+'">'+opts.map(o=>'<button data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</div>'};
+const sl=(obj,id,title,min,max,step)=>{html+='<div class="row"><label>'+title+'</label><input type="range" data-o="'+obj+'" data-id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'"><output></output></div>'};
+seg('look','Look',Object.entries(LOOKS));
+seg('theme','Theme',[['dark','Dark'],['light','Light']]);
+seg('size','Size (points)',[['300x200','300 x 200'],['220x140','220 x 140'],['620x300','620 x 300 (wide)'],['900x420','900 x 420']]);
+seg('play','Play',[['pad','Pad swallowed'],['drums','Drum loop'],['gate','Grid gate'],['orbit','Orbit, inspiral'],['white','White hole'],['manual','Sliders only'],['idle','Idle (no change)']]);
+seg('lod','Detail',[['0','Full'],['1','Cheap']]);
+html+='<div class="cols"><div><h2>Settings the display reads</h2>';
+sl('set','mass','Mass %',0,150,1);sl('set','hor','Horizon ms',5,4000,5);sl('set','shift','Redshift st',0,36,1);sl('set','bend','Bend',.25,4,.05);sl('set','blue','Blueshift',0,1,1);
+sl('set','dopp','Doppler %',0,100,1);sl('set','orbits','Orbits',0,6,1);sl('set','incl','View tilt deg',55,88,1);
+html+='</div><div><h2>Faked report</h2>';
+sl('fake','level','Level dB',-60,0,1);sl('fake','fall','Radius r',0,1,.01);sl('fake','flash','Attack flash',0,1,.01);sl('fake','spinRate','Spin Hz',0,4,.05);
+sl('fake','orbit','Orbit level',0,1,.01);sl('fake','hawk','Hawking',0,1,.01);sl('fake','freeze','Freeze',0,1,.01);sl('fake','tilt','Tidal tilt',-1,1,.05);
+html+='</div></div>';seg('sdir','Spin direction',[['Right','Right'],['Left','Left'],['Both','Both']]);seg('pol','Polarity',[['Black','Black hole'],['White','White hole']]);
+ctl.innerHTML=html;
+function syncUi(){
+  document.documentElement.classList.toggle('light',set.theme==='light');
+  document.getElementById('ttl').textContent='Black Hole display, look '+LOOKS[set.look];
+  ctl.querySelectorAll('.seg').forEach(s=>{const id=s.dataset.id,v=id==='size'?size.join('x'):id==='play'?fake.play:String(set[id]);s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))});
+  ctl.querySelectorAll('input[type=range]').forEach(i=>{const o=i.dataset.o==='set'?set:fake;i.value=o[i.dataset.id];i.nextElementSibling.textContent=o[i.dataset.id]});
+}
+ctl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=b.parentNode.dataset.id,v=b.dataset.v;
+  if(id==='size')size=v.split('x').map(Number);else if(id==='play'){fake.play=v;if(v==='white')set.pol='White';else if(set.pol==='White')set.pol='Black'}else if(id==='lod')set.lod=+v;else set[id]=v;syncUi()});
+ctl.addEventListener('input',e=>{const i=e.target;if(i.type!=='range')return;(i.dataset.o==='set'?set:fake)[i.dataset.id]=+i.value;i.nextElementSibling.textContent=i.value});
+if(fake.play==='white')set.pol='White';syncUi();
+/* ----- the loop: the report is faked, then the display decides by itself whether anything has to be drawn ----- */
+const costEl=document.getElementById('cost');let acc=0,accN=0,worst=0,lastUi=0;
+function frame(now){
+  const dpr=window.devicePixelRatio||1,t=tFix!==null?tFix:now/1000;
+  const t0=performance.now();
+  bhLayout(S,size[0],size[1],dpr,set);
+  if(fake.play!=='idle')fakeReport(t);
+  const drew=bhDraw(S,R,set,tFix!==null?tFix*1000:now);
+  const d=performance.now()-t0;if(drew){acc+=d;accN++;if(d>worst)worst=d}
+  if(now-lastUi>500){lastUi=now;costEl.innerHTML='frame cost <b>'+(accN?(acc/accN).toFixed(3):'0.000')+' ms</b> average, '+worst.toFixed(2)+' ms worst   drawn '+S.draws+'   skipped '+S.skips+'\ncanvas '+cv.width+' x '+cv.height+' px at '+dpr+'x   detail '+(set.lod?'cheap':'full');acc=accN=worst=0}
+  if(!Q.has('still'))requestAnimationFrame(frame);else document.body.dataset.ready='1';
+}
+requestAnimationFrame(frame);
+/* ----- the measurement: n frames of a moving report; 'flush' also reads one pixel back so the raster work is counted ----- */
+window.bhBench=function(n,flush){
+  n=n||2000;const dpr=window.devicePixelRatio||1,ts=new Float64Array(n);bhLayout(S,size[0],size[1],dpr,set);
+  for(let i=0;i<n;i++){fakeReport(i/240);const t0=performance.now();bhDraw(S,R,set,i*1000/240);if(flush)S.g.getImageData(0,0,1,1);ts[i]=performance.now()-t0}
+  const a=Array.from(ts).sort((x,y)=>x-y);let sum=0;for(const x of a)sum+=x;
+  /* an unchanged report: must cost next to nothing */
+  fakeReport(1);R[52]=0;bhDraw(S,R,set,0);const t1=performance.now();for(let i=0;i<10000;i++)bhDraw(S,R,set,i);const idle=(performance.now()-t1)/10000;
+  const t2=performance.now();S.key='';bhLayout(S,size[0],size[1],dpr,set);const still=performance.now()-t2;
+  return{look:set.look,size:size.join('x'),dpr,px:cv.width+'x'+cv.height,lod:set.lod,play:fake.play,mean:+(sum/n).toFixed(4),median:+a[n>>1].toFixed(4),p95:+a[(n*.95)|0].toFixed(4),idle:+idle.toFixed(5),stillMs:+still.toFixed(2)};
+};
+/* the same over real frames (one draw per frame, as in the app): the number to quote */
+window.bhBenchFrames=function(n){n=n||300;const dpr=window.devicePixelRatio||1;bhLayout(S,size[0],size[1],dpr,set);
+  return new Promise(res=>{let i=0,sum=0,worst=0;const step=()=>{fakeReport(i/240*4);const t0=performance.now();bhDraw(S,R,set,i*1000/60);const d=performance.now()-t0;sum+=d;if(d>worst)worst=d;
+    if(++i<n)requestAnimationFrame(step);else res({look:set.look,size:size.join('x'),px:cv.width+'x'+cv.height,lod:set.lod,play:fake.play,mean:+(sum/n).toFixed(4),worst:+worst.toFixed(2)})};requestAnimationFrame(step)})};
+window.bhCheck=function(){                                                               /* the physics numbers, for the notes */
+  const o={shadow_M:BH_BC,isco_faceon_M:bhB(6,Math.PI/2),far_r30_straight:bhB(30,Math.PI/2),secondary_isco_faceon_M:bhB(6,1.5*Math.PI)};
+  let worst=0,worstAt='';for(const r of[6,8,12,20,40])for(const gd of[20,60,90,120,150,170]){const e=bhB(r,gd*Math.PI/180),c=bhBclosed(r,gd*Math.PI/180),d=Math.abs(c-e)/e;if(d>worst){worst=d;worstAt='r='+r+'M gamma='+gd}}
+  o.closed_form_worst_error=worst;o.closed_form_worst_at=worstAt;
+  let w2=0;for(const r of[6,8,12,20,40])for(const gd of[20,60,90,120]){const e=bhB(r,gd*Math.PI/180),c=bhBclosed(r,gd*Math.PI/180);w2=Math.max(w2,Math.abs(c-e)/e)}o.closed_form_error_to_120deg=w2;
+  const t0=performance.now();bhRays();o.rays_ms=performance.now()-t0;const t1=performance.now();bhTable(80*Math.PI/180,S.T1,S.T2);o.table_ms=performance.now()-t1;S.inc=80*Math.PI/180;S.key='';return o;
+};
+</script></body></html>

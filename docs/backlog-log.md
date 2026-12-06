@@ -12464,3 +12464,12 @@ Summary: task AS: shown name is now Proxima Centauri.
 1. Open Fractals, the mixer, Settings and the devices panel, play, and keep moving the mouse over the arrangement: record a performance report (15 s); 'upd' should be gone from 'other, by name'.
 2. The Controls button above the tracks still lights up as the pointer comes near; the pans' scopes still move while playing.
 - Summary line: task PX 2e v0.751: the Controls button's fade, the pans' scopes and the reach check measure before the frame writes; forced style/layout with the mouse moving 92 -> 35 ms a second (cloud, 4k).
+
+## 6 December 2026: task BH3 run 1: Black Hole display, research and three looks
+- Built: tools/bh-lab/display.html (one file, no libraries): the exact Schwarzschild light paths as a start-up table (10 ms), a faked 56-number report, play modes (pad swallowed, drum loop, grid gate, orbit with inspiral, white hole), Dark and Light, sizes 220 x 140 to 900 x 420, full and cheap detail, frame cost on the page.
+- Three looks: A lensed disk almost edge-on, B map from above, C funnel (Flamm's paraboloid). Notes, sources and 9 small screenshots: docs/black-hole/README.md.
+- Physics checked against sources: shadow 2.598 r_s, disk inner edge 3 r_s, photon sphere 1.5 r_s, sub-rings fainter by e^-pi; the contract's [check] values for these are right.
+- Frame cost (headless, software drawing, 3840x2160 zoom 1.5, 300 x 200 points): A 0.27, B 0.19, C 0.19 ms; unchanged report 0.0004 ms; A at 620 x 300 is 0.55 ms, to be cut in run 2.
+- Nothing in index.html, desktop/ or native/. BH4 needs: nothing yet. BH2: the report is 56 numbers in the order of docs/lanes/bh3-next.md.
+- **Scheduling chat, the user's pick:** Black Hole display, three looks: A lensed disk edge-on (the famous picture, recommended), B map from above (polar chart), C funnel (the shape of space); BH3 finishes A in run 2 unless told otherwise.
+- Summary line: task BH3 run 1: Black Hole display prototype with three looks (A lensed disk, B map from above, C funnel), physics verified, 0.19 to 0.27 ms a frame at device size; pick wanted, default A.
