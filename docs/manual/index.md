@@ -1,0 +1,11 @@
+# Fortuan 4:2:1 User Manual
+
+Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each device is for, what every control does in sound terms, and quick starting recipes. More pages are added as the manual grows.
+
+## Instruments
+- [Proxima Centauri](proxima-centauri.md) — Alien spaceship synth for tight bass, metallic ticks, laser zaps, talking transmissions, and risers (421Thalamus).
+- [Quasar](quasar.md) — Black-hole one-shot and keyboard instrument built from merger chirps, ringdown bells, galaxy-cluster drone, and glowing disk gas (421Thalamus).
+
+## Effects
+- [Black Hole](black-hole.md) — Pulls long pads and tails into a shrinking, darkening, redshifted fall (421Thalamus).
+- [Echo Tape](echo-tape.md) — Tape and analogue echo with seven machines, four modes, swing, smear, ducking, and a live echo-trail display (421Thalamus).
