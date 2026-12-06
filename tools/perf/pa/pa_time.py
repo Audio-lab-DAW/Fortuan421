@@ -9,7 +9,7 @@ def run(path, s, fns, secs):
     from playwright.sync_api import sync_playwright
     src = open(path, encoding='utf-8').read()
     with sync_playwright() as pw:
-        b = pw.chromium.launch(args=['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        b = pw.chromium.launch(args=['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] + os.environ.get('PA_ARGS', '').split())
         cx = b.new_context(viewport={'width': s['w'], 'height': s['h']}, device_scale_factor=s['dsf']); pg = cx.new_page()
         pg.route('https://app.test/**', alsong(lambda r: r.fulfill(body=src, content_type='text/html')))
         pg.goto('https://app.test/'); pg.wait_for_function('()=>window.AudioLab&&window.AudioLab.version', timeout=180000); pg.wait_for_timeout(7000)

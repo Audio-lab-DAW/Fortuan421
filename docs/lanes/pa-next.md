@@ -17,23 +17,22 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - PHL playhead layer (#arrPhW, search 'the playhead as its own layer'): playhead is already a transform.
 - UVT scroll tiles (search 'const UVT='): uvPrep/uvKeep/uvShift; frame0 follow math (search 'function frame0').
 - Wrappers of drawArr: glass GB/GLE (gleFeed every full draw), OVW overview, LT REC, md caliper, gv, uf, UVT, ltpW (the 'arrangement' meter).
-- 19:40 UTC (follow, cloud 4k): drawArr 1.3-1.5 ms a call, no part above the ~10 % noise (ruler .25, fonts .26, clip() .23); see git 57dbfa2.
 - 6 Dec 00:00 UTC (v0.748, follow, 4k, tools/perf/pa/pa_spikes.py): drawArr median 1.1 ms but mean 2.0-2.6: spikes of 3-15 ms in 1 frame of 5,
   NOT clip-picture misses (CLC unchanged): style_trace --why puts them on the forced restyle at drawArr's first font set (L6473, 6.8 ms a second,
   max 9.8 ms; dirtied by frame0's SUBPX arr.style.transform and earlier DOM writes). Only PX's write phase or PA 1b (no drawArr while following) removes it. drawMap runs every frame while following (full=dirty; ~0.2 ms, mapKey half): a skip helps only at 240 Hz.
 - 5 Dec 21:45 UTC, scroll (follow off, tiles forced on, pa_scroll.py): drawArr ~1.1-1.4 ms; the two ~88 % canvas copies per scroll frame (UVT.bb shift +
   LT's kept copy) dominate (17 ms in software). Edge-crossing clips redrawn whole; drawGroupLanes' trkById walk only 0.03 ms (tried, reverted).
 ## Next: PA 1b, follow by compositor (the main item)
-- Plan: strip canvas over the scroll area [X0, X0+arrW] (wrapper like #arrPhW, same GB.clip cut-out, under #arrPhW),
-  rendered by lane A's base drawArr into a wider offscreen target (wrap fit(arr) while PAS.render; save/restore X0,TY,BY,AY,arrW,laneH,V;
-  arrPH must not paint into it), moved with translate3d by whole device pixels; re-render when the view leaves it or uvSig/clip sigs change.
-- Things that are NOT a pure translation and need a per-frame band or layer: sticky clip and section names at the left edge,
-  group lane bars from the edge, empty-track hints, the master lane (live MPK peaks, per-column sampling), automation written live, REC.
-  Keep the glass fed (gleFeed/glePh) on strip frames. Fallback: any doubt -> today's full draw. Build it behind a flag over several runs.
+- 6 Dec 02:00 UTC PA 1b first try (tools/perf/pa/pa4.py, NOT applied): strip canvas #arrPaC under arr (same origin and scale, holds pixels only in the
+  tiles' kept box), moved by T; uvPrep's shift path clears the box on arr, drawArr paints R, R∩box copied into the strip and cleared on arr. In-page the
+  picture equals a full draw (pa4_cmp.js) once the view is on the device grid (paGrid; the 200 ms glide into follow is not). Cloud 4k, tiles on:
+  arrangement 1.5 -> 15 ms (software flushes); with an accelerated 2D canvas on SwiftShader (pa_cpu.py) renderer +33 %, gpu +57 %, fps 19.5 -> 13.9.
+  KEY FINDING: drawArr under a clip region costs the same script (0.8 ms median, pa_time.py): tiles only save raster. To cut script, lane A's
+  drawing must skip what lies outside R (cull clips, grid, lanes by rect) and the box must not be cleared every frame (track outer painters).
+  Tools: pa_run.py (load+play+JS, SLEEP:/SHOT:), pa_cpu.py (CPU per frame of renderer and gpu processes, A/B).
+- Design B (strip under arr, arr transparent where kept) is what pa4.py builds; next: cull drawArr to R so script drops too, then retry.
+- Not pure translation (uvPrep's R already covers them): sticky names, group bars, hints, master lane, live automation, REC. Fallback: full draw.
 - Then: ruler and overview the same way. Left-overs: 5 canvas font sets a frame (first one forces a restyle), songEnd(), grpOf/drawGroupLanes.
-- Design B (simpler, reuses UVT): strip canvas UNDER arr moved by translate3d; arr becomes the overlay holding only uvPrep's non-translating
-  rects (outside kept box, master lane, edge-crossing clips, group bars from the edge, hints, live lanes), the rest cleared transparent.
-  Serves follow AND scroll (no blits). Needs: arr transparent where kept (uvOpaque false path), wrappers that paint on arr stay above.
 ## Rules
 - Edit scripts in tools/perf/pa/ (asserted anchors); a test tools/ui-tests/taskPA_<n>.py with '# for: task PA <n>'.
 - VERSION = highest on main + 0.001; update-notes one line; sync-app.js; lint; smoke none,keyboard (run in background, ~3 min).
