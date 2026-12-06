@@ -35,6 +35,7 @@ CHECKS=(
   "nb_tap_check:out-tap"          # task NB FX run 47: the analysis devices' readings and frames on the meter lines, Reset, reloads
   "nb_midi_check:out-midi"        # task NB FX run 48: the Chord in the engine (clips and keys, bit for bit), the other MIDI devices pass
   "nb_output_check:out-output"  # task NB N0: the chosen output exactly (strict uid), follows a change, never the default
+  "nb_startout_check:out-startout"  # task NB 1.03: a chosen output that is not there at start is waited for (250 ms for 10 s, then device changes), a changed uid by name, never a guess
   "np_zones_check:out-npzones"  # task NP 2: the Sampler's key and velocity zones, round robin (FT-F24)
   "np_slides_check:out-npslides"  # task NP 3: per-note slides and pressure (FT-F14a) on expression lanes
   "nb_costs_check:out-costs"    # task NB costs: per-track and per-device render times in status (UF, FT-F37)

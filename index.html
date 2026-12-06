@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.802',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.803',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -49978,7 +49978,7 @@ setInterval(()=>{try{const st=NBE.on&&NBE.st;if(st&&st.uid&&st.uid!==NBO.uid){if
   const sel=document.getElementById('outSel');let el=document.getElementById('nbOutLine');
   if(!sel||!NBE.on||!st){if(el)el.remove();return}
   if(!el){el=document.createElement('small');el.id='nbOutLine';el.style.cssText='display:block;opacity:.75;margin-top:4px';sel.insertAdjacentElement('afterend',el)}
-  const t=st.open?'421Thalamus plays through '+(st.device||'?')+(st.rate?' at '+st.rate+' Hz':'')+(st.onChosen===false?' (not the chosen output)':'')+'.':'421Thalamus plays nowhere: the chosen output is not open.';
+  const t=(!st.open&&st.waitingForChosen)?'421Thalamus is waiting for the chosen output to appear.':st.open?'421Thalamus plays through '+(st.device||'?')+(st.rate?' at '+st.rate+' Hz':'')+(st.onChosen===false?' (not the chosen output)':'')+'.':'421Thalamus plays nowhere: the chosen output is not open.';
   if(el.textContent!==t)el.textContent=t;el.title=st.uid?'Device UID: '+st.uid:''}catch(e){}},1000);
 /* end task NB N0 */
 /* ===== task NB N1 parts 2 and 3 (the user, 3 Dec 22:55: plug-in windows "Inside the app, mixer style": "the window is windowless,
@@ -50070,9 +50070,10 @@ const NBN2={nt:null,why:'',fails:0,quiet:false};
 function nbN2Nt(){if(NBN2.nt===null&&NBN.name)NBN2.nt=/Native Test|Fortuan 4[-:]2[-:]1 Alpha/i.test(NBN.name)/* task RN: the one app is native only too */;return NBN2.nt===true}
 function nbN2Fail(why){NBN2.why=String(why||'no answer');NBE.failed=true;NBN2.fails++;const t='421Thalamus could not start ('+NBN2.why+'), so the web engine plays for now.';
   try{notify({id:'nb-n2',kind:'warn',keep:true,text:t,action:{label:'Retry',run:nbN2Retry}})}catch(e){toast(t,{settings:'audio'})}}
-function nbN2Out(o){const n=(typeof akSinkName==='function'&&akSinkName(UI.sink||''))||(UI.sink?'the chosen output':'the system output');
+function nbN2Out(o){const n=(typeof akSinkName==='function'&&akSinkName(UI.sink||''))||(typeof nb102Name==='function'&&nb102Name(UI.sink||''))||(UI.sink?'the chosen output':'the system output');
   try{if(typeof AK==='object'){AK.failSink=UI.sink||'';AK.sent=null}}catch(e){}
-  const t='421Thalamus could not open '+n+((o&&o.error)?' ('+o.error+')':'')+', so it plays nowhere until that output is back or you choose another.';
+  if(o&&o.waiting)return;   /* task NB 1.03: 421Thalamus waits for the output (start-up); its 'missing' event brings the sentence if it does not come */
+  const t=(o&&o.error&&/plays nowhere/.test(o.error))?'421Thalamus could not open the chosen output: '+o.error+'.':'421Thalamus could not open '+n+((o&&o.error)?' ('+o.error+')':'')+', so it plays nowhere until that output is back or you choose another.';
   try{notify({id:'nb-n2out',kind:'warn',keep:true,text:t,go:{settings:'audio'}})}catch(e){toast(t,{settings:'audio'})}}
 function nbN2Retry(){NBE.failed=false;NBN2.why='';try{const c=OVN.list.find(x=>x.id==='nb-n2');if(c)ovnDrop(c)}catch(e){}try{ensureCtx()}catch(e){}return nbSet(true)}
 window.nbN2Retry=nbN2Retry;
@@ -50170,6 +50171,34 @@ try{if(typeof ftF32ImpReport==='function'){const _r=ftF32ImpReport;ftF32ImpRepor
   if(X.noScan)L.push('VST3 plug-ins come in only after a VST3 scan on this computer (command VST3 plug-ins…, Scan again); scan, then open the file again.')}}catch(e){}return L};
   if(FT_HOOKS.dawproject&&FT_HOOKS.dawproject.importReport===_r)FT_HOOKS.dawproject.importReport=ftF32ImpReport}}catch(e){}
 /* end task NB dawproject */
+/* ===== task NB 1.03 start-up output (the user, 6 Dec 16:37: at every start "421Thalamus could not open the chosen output (the
+   chosen output "the chosen output" ...)" and no sound, the same output chosen again worked; 16:50: "general for everybody").
+   Cause on the page: the Settings list of outputs is filled only when it is opened, so at start-up the chosen output had no name,
+   matched nothing in 421Thalamus's list and went as "missing". Now the name comes from the system's own list (enumerateDevices,
+   the Settings list being filled the same way) and is remembered for the next start (UI.nbOutName); the engine (alengine 1.03)
+   waits for an output that is not there yet and matches by name when its uid changed. While it waits nothing is said; its
+   "open" event clears any notice, its "missing" event (10 s) gives ONE sentence. Nothing here names a device. ===== */
+const NB102={wired:false,off:null,waitAt:0};
+function nb102Name(sink){try{const m=UI.nbOutName;return(m&&m.id===sink&&m.name)||''}catch(e){return''}}
+function nb102Keep(sink,name){if(!sink||!name||/^Output \d+$/.test(name))return;if(nb102Name(sink)===name)return;UI.nbOutName={id:sink,name};try{saveUI()}catch(e){}}
+async function nb102Find(sink){/* the chosen output's name, from the system's list when the Settings list is not filled yet */
+  if(!sink)return'';let n='';try{n=akSinkName(sink)}catch(e){}if(n&&!/^Output \d+$/.test(n)){nb102Keep(sink,n);return n}
+  try{const ds=await navigator.mediaDevices.enumerateDevices();const d=ds.find(x=>x.kind==='audiooutput'&&x.deviceId===sink);
+    if(d&&d.label){try{if(typeof listOuts==='function')await listOuts()}catch(e){}n=d.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)/i,'').trim();nb102Keep(sink,n);return n}}catch(e){}
+  return nb102Name(sink)}
+function nb102Wire(){if(NB102.wired||!(typeof NBO==='object'&&NBO.wired)||typeof akNbDev!=='function')return;NB102.wired=true;
+  const dev=akNbDev;akNbDev=async function(A){const sink=UI.sink||'',name=await nb102Find(sink);let r=await dev.apply(this,arguments);
+    if(sink&&r&&r.strict&&String(r.uid||'').startsWith('missing:')&&name)r=Object.assign({},r,{name});   /* the engine finds it by name, now or when it appears */
+    return r};
+  if(typeof akSay==='function'){const say=akSay;akSay=function(text){if(/could not open/.test(String(text||''))&&Date.now()-NB102.waitAt<3000)return;return say.apply(this,arguments)}}}
+setTimeout(nb102Wire,0);setInterval(nb102Wire,2000);
+setInterval(()=>{try{if(UI.sink){const n=akSinkName(UI.sink);if(n)nb102Keep(UI.sink,n)}}catch(e){}},3000);   /* a name seen in Settings is kept for the next start */
+setInterval(()=>{const A=nbApi();if(!A||!A.on||NB102.off)return;NB102.off=A.on(e=>{if(!e||e.ev!=='chosen-output')return;
+  if(e.state==='waiting'){NB102.waitAt=Date.now();try{if(typeof AK==='object')AK.failSink=UI.sink||''}catch(x){}}
+  else if(e.state==='open'){try{if(typeof AK==='object'){AK.failSink=null;AK.sent=UI.sink||''}}catch(x){}
+    try{for(const c of OVN.list.filter(x=>x.id==='nb-n2out'))ovnDrop(c)}catch(x){}try{if(NBE.st){NBE.st.open=true;NBE.st.waitingForChosen=false}}catch(x){}}
+  else if(e.state==='missing'){try{nbN2Out({error:e.error})}catch(x){}}})},1000);
+/* end task NB 1.03 */
 /* ===== end of task NB's block ===== */
 /* ===== task AK (the user, 3 Dec 23:32): the chosen output goes to 421Brain every time =====
    Before: 421Brain was opened with {cmd:'open',rate} and no device, so it played through the system default (the Mac's speakers)

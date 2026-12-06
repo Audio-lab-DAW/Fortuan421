@@ -138,6 +138,13 @@
 // alengine 1.01 (task BH2 tuning): Black Hole in line with BH1's six reference settings: the gain, the head's ratio, the Smear
 //   lag and the Orbit feed move in straight lines between control steps (no zipper above 4 kHz), and a splice is weighed where the
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
+// alengine 1.03 (task NB, the user 6 Dec 16:37 and 16:50: "could not open the chosen output" at EVERY start, the same output
+//   chosen again worked; "general for everybody"): a strict open whose output is not there yet no longer gives up at once. It
+//   matches by name when the uid changed (no device names in the code), and otherwise WAITS: it tries again every 250 ms for
+//   10 s and on every device-list change after that, opens the output as soon as it is there and says
+//   {"ev":"chosen-output","state":"open"|"waiting"|"missing"}; the answer carries "waiting":true. The system default
+//   (no uid) waits the same way when the computer has no output yet. A new open or "close" ends the wait. Null device:
+//   "null" change "reuid" gives a device a new uid (as a re-plug on another port can).
 // alengine 1.00 (task AS3 R3): Proxima Centauri's modes Tick, Beam and Warp, Abduction (button, mod wheel with abmw), the Field
 //   and the Echo, the Waves and the second envelope with their targets (docs/alpha-centauri-dsp.md 2.7, 2.8, 3.5 to 3.8). No
 //   message changed.
@@ -482,6 +489,9 @@ static int selftest() {
 struct Eng {
     OutputStream stream; Watcher watcher;
     std::mutex chLock; std::string chosenUid, chosenName; bool chosenDefault = true; std::atomic<uint64_t> strictRefusals{0};   // task NB N0: the output the page chose ("" = the system default)
+    // task NB 1.03: the chosen output not there (yet): the open waits for it (pending), tried every 250 ms for 10 s, then on device changes
+    std::mutex pendLock; std::condition_variable pendCv; Msg pendMsg; bool pending = false, pendSaidMissing = false, pendRun = false, pendWake = false;
+    uint64_t pendGen = 0; std::chrono::steady_clock::time_point pendFrom, pendUntil; std::thread pendThread; std::atomic<uint64_t> pendOpened{0};
     std::atomic<uint32_t> dev{0}; std::atomic<bool> isOpen{false}; bool hog = false, fallback = true;   // isOpen: the format worker writes it (task NB-R4b, found by TSan)   // dev is read by the listener thread (review C5)
     std::atomic<int> source{0};     // 0 silence, 1 tone, 2 file, 3 socket, 4 the project (task NB)
     std::atomic<double> rate{48000};  // the device's rate; written by the listener thread, read by the device's thread (review C5)
@@ -2200,7 +2210,7 @@ static std::string statusJson() {
     double vol = -1; getVolume(E.dev, vol); bool mute = false; getMute(E.dev, mute);
     std::string ch; bool chDef; { std::lock_guard<std::mutex> g(E.chLock); ch = E.chosenUid; chDef = E.chosenDefault; }   // task NB N0
     std::string s = std::string("\"open\":") + tf(E.isOpen.load()) + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) +
-        ",\"chosenUid\":" + jstr(ch) + ",\"followsDefault\":" + tf(chDef) + ",\"onChosen\":" + tf(E.isOpen.load() && (chDef || ch == d.uid)) + ",\"strictRefusals\":" + std::to_string(E.strictRefusals.load()) + ",\"defaultUid\":" + jstr(deviceInfo(defaultOutputDevice()).uid) + ",\"rate\":" + jnum(d.rate) + ",\"buffer\":" + std::to_string(d.buffer) +
+        ",\"chosenUid\":" + jstr(ch) + ",\"followsDefault\":" + tf(chDef) + ",\"onChosen\":" + tf(E.isOpen.load() && (chDef || ch == d.uid)) + ",\"strictRefusals\":" + std::to_string(E.strictRefusals.load()) + ",\"waitingForChosen\":" + tf([] { std::lock_guard<std::mutex> g(E.pendLock); return E.pending; }()) + ",\"openedAfterWaiting\":" + std::to_string(E.pendOpened.load()) + ",\"defaultUid\":" + jstr(deviceInfo(defaultOutputDevice()).uid) + ",\"rate\":" + jnum(d.rate) + ",\"buffer\":" + std::to_string(d.buffer) +
         ",\"exclusive\":" + tf(d.hogPid == (int)getpid()) + ",\"exclusiveOwner\":" + std::to_string(d.hogPid) + ",\"onTheWire\":" + jstr(d.physicalFormat) + ",\"handedToUs\":" + jstr(E.stream.formatText) +
         ",\"deepestIntegerBits\":" + std::to_string(E.deepBits.load()) + ",\"keepsDeepest\":" + tf(E.wantDeepest.load()) +
         "," + slowJson() + ",\"volume\":" + jnum(vol) + ",\"mute\":" + tf(mute) + ",\"latencyFrames\":" + std::to_string(d.latency + d.safetyOffset + d.streamLatency + d.buffer) +
@@ -2246,8 +2256,43 @@ static std::string applyDeepest(uint32_t dev) {
     if (!setIntegerFormat(dev, r, b, mix, now, e)) return std::to_string(b) + "-bit integer not set, the device runs " + now + (e.empty() ? "" : " (" + e + ")") + "; ";
     return "";
 }
+// task NB 1.03: a device name compared without case, punctuation or spacing ("ZOOM AMS-24" = "Zoom AMS 24")
+static std::string nbNormName(const std::string& s) {
+    std::string o; bool sp = false;
+    for (unsigned char c : s) { if (std::isalnum(c)) { if (sp && !o.empty()) o += ' '; o += (char)std::tolower(c); sp = false; } else sp = true; }
+    return o;
+}
+// an output whose name is the chosen one: the same name without case, punctuation or spacing, also once the system's label
+// extras are off ("Default - " in front, "(Built-in)", "(Bluetooth)", "(Virtual)", a USB id at the end). Never a part of a
+// name: "Speakers 2" is another device than "Speakers". For a device whose uid changed (another port, a re-pair) or one
+// the page knew only by name.
+static uint32_t nbDeviceByName(const std::string& name) {
+    std::string bare = name;
+    if (bare.rfind("Default - ", 0) == 0) bare = bare.substr(10);
+    while (!bare.empty() && bare.back() == ' ') bare.pop_back();
+    if (!bare.empty() && bare.back() == ')') { size_t o = bare.rfind('('); if (o != std::string::npos && o > 0) bare = bare.substr(0, o); }
+    const std::string n = nbNormName(name), nb = nbNormName(bare);
+    if (n.empty() && nb.empty()) return 0;
+    uint32_t hit = 0;
+    for (auto& d : listDevices()) {
+        if (d.outChannels < 1) continue;
+        const std::string m = nbNormName(d.name); if (m.empty()) continue;
+        if (m == n) return d.id;
+        if (m == nb && !hit) hit = d.id;
+    }
+    return hit;
+}
+// the output a strict open asks for, as the device list is now (0: not there)
+static uint32_t nbChosenNow(const Msg& m) {
+    if (!m.has("uid") || m.str("uid").empty()) return defaultOutputDevice();
+    uint32_t d = deviceByUid(m.str("uid"));
+    if (!d && !m.str("name").empty()) d = nbDeviceByName(m.str("name"));
+    return d;
+}
+static thread_local bool nbRetrying = false;   // the waiting thread's own open: keeps the first deadline
 static std::string openDevice(const Msg& m) {
     auto t0 = std::chrono::steady_clock::now();
+    if (!nbRetrying) { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; }   // task NB 1.03: any new open ends a wait
     uint32_t want = 0; std::string bad; double x = 0;
     if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, bad)) return "\"ok\":false,\"error\":" + jstr(bad);
     if (m.has("buffer") && !numArg(m, "buffer", 1, 65536, true, x, bad)) return "\"ok\":false,\"error\":" + jstr(bad);
@@ -2263,10 +2308,21 @@ static std::string openDevice(const Msg& m) {
     // silent fallback to another device) and the answer says why in one sentence; "uid":"" (or none) is the system default.
     const bool strict = m.flag("strict", false);
     if (strict) { std::lock_guard<std::mutex> g(E.chLock); E.chosenUid = m.str("uid"); E.chosenDefault = !m.has("uid") || m.str("uid").empty(); E.chosenName = m.str("name"); }
+    if (strict && !want && m.has("uid") && !m.str("uid").empty() && !m.str("name").empty()) want = nbDeviceByName(m.str("name"));   // task NB 1.03: the uid changed
     if (strict && !want) {
         E.strictRefusals++; stopRamp(); closeDeviceLocked(true); E.dev = 0;
-        const std::string nm = m.str("name").empty() ? m.str("uid") : m.str("name");
-        return "\"ok\":false,\"error\":" + jstr(m.has("uid") && !m.str("uid").empty() ? "the chosen output \u201c" + nm + "\u201d is not connected or is switched off, so 421Thalamus plays nowhere until it is back or another output is chosen" : "this computer has no output device") + "," + statusJson();
+        std::string nm = m.str("name").empty() ? m.str("uid") : m.str("name");
+        if (nm.rfind("missing:", 0) == 0) nm = nm.substr(8);
+        const bool chosen = m.has("uid") && !m.str("uid").empty();
+        const std::string why = chosen ? "\u201c" + nm + "\u201d is not connected or is switched off, so 421Thalamus plays nowhere until it is back or another output is chosen" : "this computer has no output device yet, so 421Thalamus plays nowhere until one is there";
+        // task NB 1.03: wait for it (USB, Bluetooth and virtual outputs can appear seconds after the app starts)
+        if (!nbRetrying) {
+            { std::lock_guard<std::mutex> g(E.pendLock); E.pendMsg = m; E.pending = true; E.pendSaidMissing = false; E.pendFrom = std::chrono::steady_clock::now(); E.pendUntil = E.pendFrom + std::chrono::seconds(10); }
+            E.pendCv.notify_all();
+            say("{\"ev\":\"chosen-output\",\"state\":\"waiting\",\"name\":" + jstr(chosen ? nm : std::string()) + "}");
+        }
+        else { std::lock_guard<std::mutex> g(E.pendLock); E.pending = true; }
+        return "\"ok\":false,\"waiting\":true,\"error\":" + jstr(why) + "," + statusJson();
     }
     if (!want) return "\"ok\":false,\"error\":\"no such device\"";
     std::string notes, err;
@@ -2333,8 +2389,50 @@ static void formatWorker() {
     }
 }
 
+// task NB 1.03: the waiting thread. Every 250 ms for 10 s, and on every device-list change after that, it looks for the
+// chosen output; when it is there it opens it with the page's own message (rate, buffer, bits, exclusive) and says so.
+static void nbPendWorker() {
+    std::unique_lock<std::mutex> lk(E.pendLock);
+    while (E.pendRun) {
+        E.pendCv.wait_for(lk, std::chrono::milliseconds(250));
+        if (!E.pendRun) break;
+        if (!E.pending) { E.pendWake = false; continue; }
+        const auto now = std::chrono::steady_clock::now();
+        const bool woke = E.pendWake; E.pendWake = false;
+        if (now >= E.pendUntil && !woke) {
+            if (!E.pendSaidMissing) {
+                E.pendSaidMissing = true; Msg m = E.pendMsg; lk.unlock();
+                std::string nm = m.str("name").empty() ? m.str("uid") : m.str("name"); if (nm.rfind("missing:", 0) == 0) nm = nm.substr(8);
+                const bool chosen = m.has("uid") && !m.str("uid").empty();
+                say("{\"ev\":\"chosen-output\",\"state\":\"missing\",\"name\":" + jstr(chosen ? nm : std::string()) + ",\"error\":" + jstr(chosen ? "\u201c" + nm + "\u201d is not connected or is switched off, so 421Thalamus plays nowhere until it is back or another output is chosen" : "this computer has no output device yet, so 421Thalamus plays nowhere until one is there") + "}");
+                lk.lock();
+            }
+            continue;
+        }
+        Msg m = E.pendMsg; const uint64_t gen = E.pendGen; const auto from = E.pendFrom;
+        lk.unlock();
+        bool there = nbChosenNow(m) != 0;
+        std::string r;
+        if (there) {
+            bool still; { std::lock_guard<std::mutex> g(E.pendLock); still = E.pending && E.pendGen == gen; }
+            if (still) { nbRetrying = true; r = openDevice(m); nbRetrying = false; }
+        }
+        lk.lock();
+        if (!r.empty() && E.pendGen == gen && r.rfind("\"ok\":true", 0) == 0) {
+            E.pending = false; E.pendOpened++;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+            lk.unlock();
+            say("{\"ev\":\"chosen-output\",\"state\":\"open\",\"waitedMilliseconds\":" + jnum(std::round(ms)) + "," + r + "}");
+            lk.lock();
+        }
+    }
+}
+
 static void onWatch(void*, const char* what, uint32_t dev) {
     std::string w = what;
+    if (w == "devices" || w == "alive" || w == "default-output") {   // task NB 1.03: the waiting open looks again (not on this thread)
+        { std::lock_guard<std::mutex> g(E.pendLock); if (E.pending) E.pendWake = true; } E.pendCv.notify_all();
+    }
     if (w == "volume" || w == "mute") {
         if (E.ramping.load()) return;   // task NB-R4: the ramp's own steps; one event comes when it ends
         double v = -1; getVolume(E.dev, v); bool mu = false; getMute(E.dev, mu);
@@ -2375,6 +2473,7 @@ static int run() {
     std::cin.tie(nullptr);
     { std::lock_guard<std::mutex> g(E.fmtM); E.fmtRun = true; }
     E.fmtThread = std::thread(formatWorker);
+    { std::lock_guard<std::mutex> g(E.pendLock); E.pendRun = true; } E.pendThread = std::thread(nbPendWorker);   // task NB 1.03
     E.watcher.start(onWatch, nullptr);
     E.mtRun = true; E.mtThread = std::thread(meterLoop);   // task NB, meters
 #ifdef __APPLE__
@@ -2384,7 +2483,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.02\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.03\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2451,7 +2550,7 @@ static int run() {
         else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); continue; }
             uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : m.has("id") ? (uint32_t)x : E.dev.load(); say(re + "\"formats\":" + formatsJson(d) + "}"); }
         else if (c == "open") say(re + openDevice(m) + "}");
-        else if (c == "close") { closeDevice(true); say(re + "\"ok\":true}"); }
+        else if (c == "close") { { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; } closeDevice(true); say(re + "\"ok\":true}"); }   // task NB 1.03: ends a wait
         else if (c == "volume") {
             // task NB-R4 (review C6): a ramp, never a jump; louder than the device has been only with "confirm":true
             double want = 0, cur = -1; std::string e; uint32_t dev = E.dev.load();
@@ -2676,6 +2775,8 @@ static int run() {
     stopRamp();
     stopSocket();
     E.watcher.stop();
+    { std::lock_guard<std::mutex> g(E.pendLock); E.pendRun = false; E.pending = false; } E.pendCv.notify_all();   // task NB 1.03
+    if (E.pendThread.joinable()) E.pendThread.join();
     { std::lock_guard<std::mutex> g(E.fmtM); E.fmtRun = false; } E.fmtCv.notify_all();
     if (E.fmtThread.joinable()) E.fmtThread.join();
     closeDevice(true);

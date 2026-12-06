@@ -7,7 +7,7 @@
 // engine's render function exactly like the IOProc does. With AL_NULL_RECORD=/path.wav set, what the first stream
 // plays is written to that file when it stops (32-bit float, stereo, at the rate it ended with), later streams to
 // /path.wav.2.wav and so on.
-// nullExternal() changes a device as another program would (rate, volume, unplug): the watcher then tells the
+// nullExternal() changes a device as another program would (rate, volume, unplug, a new uid): the watcher then tells the
 // engine on its own thread, like a HAL listener. The engine's "null" command reaches it (Linux builds only).
 #ifndef __APPLE__
 #include <cmath>
@@ -318,6 +318,7 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       else if (what == "unplug") { d->present = false; if (d->hogPid != -1) d->hogPid = -1; ev = "devices"; }
       else if (what == "plug") { d->present = true; ev = "devices"; }
       else if (what == "default") { gDefault = d->id; ev = "default-output"; }   // task NB N0
+      else if (what == "reuid") { d->uid = "al-null-" + std::to_string(d->id) + "-port" + std::to_string((int)value); ev = "devices"; }   // task NB 1.03: plugged into another port, a new uid
       else if (what == "hog") { d->hogPid = (int)value; ev = "exclusive"; }
       // task NB-R4: another program changes the device's format (32 float and mixable, or 24 or 16 integer and not mixable)
       else if (what == "format") { int b = (int)value; if (b != 32 && b != 24 && b != 16) return "32, 24 or 16"; d->bits = b; d->isFloat = b == 32; d->mixable = b == 32; ev = "format"; }
