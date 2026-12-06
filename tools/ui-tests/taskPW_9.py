@@ -18,7 +18,7 @@ with sync_playwright() as sync:
     R("openDemoFractals()"); pg.wait_for_function("()=>AudioLab.run('S.tracks.length')>8", timeout=120000); pg.wait_for_timeout(2500)
     R(STUB); R("ensureCtx();ctx.resume()")
     ok(R("typeof PW_HOOKS.idle==='function'"), 'the block is in the page (PW_HOOKS.idle)')
-    R("S.loop=false;S.click=false;NBE.on=NBE.ready=true;PWR.needKey='';pos=32;start()"); pg.wait_for_timeout(2500); R("stop()")
+    R("S.loop=false;S.click=false;NBE.on=NBE.ready=true;PWR.needKey='';pos=32;start()"); pg.wait_for_timeout(2500); R("UI.pwStop=false;stop();UI.pwStop=true")  # PW 11: a quiet Stop starts no hold; this checks PW 9's hold
     a0 = J(M)
     ok(not a0['rest'] and a0['why'] == 'stopped', 'right after Stop the web engine stays awake (the hold)', a0)
     pg.wait_for_timeout(6500); R("LTP.snd.length=0"); pg.wait_for_timeout(2200)

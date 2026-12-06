@@ -33,7 +33,7 @@ with sync_playwright() as sync:
     ok(on['rest'] and on['ctx'] == 'suspended', '421Brain on and playing: the AudioContext rests (really suspended)', on)
     ok(on['live'] == 0 and on['ms'] == 0 and pre['live'] > 0, 'no worklet processor runs while it rests', [pre['live'], on['live'], pre['ms'], on['ms']])
     ok(abs(rate - 1) < .05 and J("ctx.state") == 'running', 'the playhead moves at the song\'s speed; pages see a running engine', rate)
-    st = J("(()=>{const t=curDisp();stop();return[PWZ.on," + REAL + ",Object.prototype.hasOwnProperty.call(ctx,'currentTime'),PWZ.wakes.stop||0]})()")
+    st = J("(()=>{const t=curDisp();UI.pwStop=false;stop();UI.pwStop=true;return[PWZ.on," + REAL + ",Object.prototype.hasOwnProperty.call(ctx,'currentTime'),PWZ.wakes.stop||0]})()")
     pg.wait_for_timeout(300)
     ok(not st[0] and not st[2] and st[3] >= 1 and J(REAL) == 'running', 'Stop: it wakes, the audio clock is the clock again', st)
     a0 = J("ctx.currentTime"); pg.wait_for_timeout(500); a1 = J("ctx.currentTime")

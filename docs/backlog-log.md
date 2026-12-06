@@ -13379,3 +13379,15 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - Summary line: task AS1 run 4: Proxima Centauri's sound is complete in the lab: 20 presets as JSON (psy basses identical on every hit, deep basses mono under 150 Hz, ticks of half a millisecond, zaps, a riser, a drop, talking, textures), reference numbers for the engine, the Field and the talking's consonants tuned, cheap forms measured, four own isotopes, and five proposed additions (Pitch snap, Accent, syllable loop, the Waves' note value and Restart); new listening page with 8 examples.
 ## 6 December 2026: task AS1 complete
 - Four runs are logged, nothing is asked of AS1 (AS3's log has no 'AS1 needs', no listening notes yet). The scheduled task 'Task AS1' is switched off. A fifth run is left: switch the task on again for the user's listening notes or for a question from AS3. Open for the scheduling chat: say yes or no to the five proposals in docs/alpha-centauri-instrument.md section 5. docs/lanes/as1-next.md has the map of the lab.
+
+## 6 December 2026: task PW 11: Stop no longer wakes a resting web engine (v0.791)
+- Found: while 421Thalamus played and the web AudioContext rested, Stop woke it (PW 2c's pwWake('stop')) and PW 9's 5 s hold after Stop kept it running about 5 s for every Stop, rendering silence (421Thalamus plays the song: no web tails). Also found: after restartAudio (Auto buffer, Settings) PWZ.c kept the old context, so pwcWhy said 'ctx' for ever and the web engine never rested again until a reload.
+- Fix (block 'task PW 11', tools/perf/pw/pw11.py): a Stop made while it rests (421Thalamus on, not recording) keeps it resting and starts no hold; pwcWhy decides on the next tick as always; a click or key wakes it at once (PW 9). The old context is let go once awake (pwcTick wrapper, PWST.drop). UI.pwStop=false or 421Thalamus off: as before. PWST, PW_HOOKS.stop, pwStat().stopQuiet. taskPW_2c and taskPW_9 check the old Stop path with UI.pwStop=false.
+- Before/after (tools/perf/pw/pw11_measure.py, Fractals, stand-in engine, headless, first 5 s after Stop): web context running 4.6 s -> 0 s, wakes 1 -> 0, live worklet processors 5 -> 0.
+- Seen, not changed: right after restartAudio the new graph starts 3 sources that PW 9 watches as page sounds for 30 s (awake 30 s once per restart).
+- Checks: taskPW_11 15/15, taskPW_10 16/16, taskPW_9 12/12, taskPW_2c 17/17, lint clean, no new duplicate names, smoke none clean.
+### Test on your Mac: task PW 11
+1. 421Thalamus on, Fractals playing, press Space to stop: the playhead stops where you stopped, no sound continues; the performance report's web engine load stays 0.
+2. Right after Stop, click a clip or press a key on the keyboard: the instrument sounds at once, as before.
+3. Stop and Play quickly a few times, and double-click the ruler while playing (a jump): always on time.
+- Summary: task PW 11: Stop no longer wakes the resting web engine while 421Thalamus plays (first 5 s: running 4.6 -> 0 s, live processors 5 -> 0), and resting works again after an audio engine restart; taskPW_11 15/15.

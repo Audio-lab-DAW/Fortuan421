@@ -31,9 +31,10 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   engine 0.6 s + 3 s hold. 8-bar loop 20 s: wakes 4 -> 0, resting 29 -> 100 %. taskPW_8 9/9. Stand-ins need caps eqSpec (task EQS).
 - PW 9 v0.783: rests while STOPPED too (PWI, pwiWhy wraps pwcWhy's 'stopped'): 5 s hold after click/key/Stop, held notes, #ib open, page-started
   sources, LM.M>-70, PW 2c reasons keep it awake; pointerdown/keydown wake. UI.pwIdle=false = old. taskPW_9 12/12. Stopped: live 5 -> 0.
-- PW 10 v0.790: Play (button/Space gesture, no count-in) no longer wakes a resting engine (PWP, pwpAct replaces pwiAct's listener; start() wrapper
-  stubs resume, PWZ.p1=-1, pwcWhy right after). First 5 s after Play: running 2.8 -> 0 s. taskPW_10 16/16. tools/perf/pw/pw10_measure.py.
+- PW 10 v0.790: Play gesture (button/Space, no count-in) keeps a resting engine resting (PWP, pwpAct, start() wrapper). taskPW_10 16/16.
+- PW 11 v0.791: Stop while resting stays resting, no PW 9 hold (PWST; pwWake('stop') skipped); stale PWZ.c after restartAudio dropped
+  (was 'ctx' for ever). First 5 s after Stop: running 4.6 -> 0 s. taskPW_11 15/15; taskPW_2c/9 use UI.pwStop=false for the old path.
 ## Next
-- Possible PW 11: Stop wakes it (PW 2c 'stop' + PW 9's 5 s hold) though 421Thalamus has no web tails. Left awake reasons: count-in ('count'), rec, audio arm/mic, LTF fast MIDI (lane J hint logged); midiclock done by NP 24. Resting main-thread audio
+- Candidate PW 12: after restartAudio the new graph starts 3 sources PW 9 watches as page sounds (awake 30 s once). Left awake reasons: count-in ('count'), rec, audio arm/mic, LTF fast MIDI (lane J hint logged); midiclock done by NP 24. Resting main-thread audio
   work is small (all timers ~5 ms/s while resting, census 6 Dec): PW 4c not worth it. Stopped right after load: mapAnalyze renders the map (lane A/NI), one-off.
 - PW 3c (EQ spectrum, then 'display' goes) is task EQS's (scheduling chat, 6 Dec 02:20); skip it, never touch vizEQ2 or dev_eq.h's spectrum.
