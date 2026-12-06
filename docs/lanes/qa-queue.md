@@ -20,7 +20,7 @@ From the full sweep of task QA 2 (4 Dec 2026, v0.631, 2 tests at a time on 2 cor
 - taskRG2_electron.js: FAIL crashed: electron.launch: Timeout 120000ms exceeded.
 - taskSP1.py: (QA 21: obsolete since SC H31 c: the splash's random set is now the eight Fortuan drawings fg1..fg6, fw1, fw2 (KINDS0 keeps the old five only for other places), so forcing 'moons' etc. is ignored; the text over the figure, the per-picture name and bar colours, the 2000 ms close constant and the pick shares all follow the old five. Needs a rewrite against the new splash (lane Q / SC); ZeroDivisionError at the picks share)
 - taskU.py: playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
-- taskUF_3.py: FAIL one scope frame for all headers on screen stays cheap 6.85 ms
+- taskUF_3.py: (QA 21: alone, only the timing check fails: 4.19 ms against the 4 ms limit, 20 frames at 2194x1139 x1.75 on the software renderer, 2 cores; was 6.85 under load; machine, not an app fault found; look at the GitHub gate result)
 - taskUV_3.py: (QA 4: fails alone too) the left-drag fling only: here each mouse move takes about 100 ms (slow drawing on 2 cores), so the last point is older than the 60 ms still limit at release; no app fault found, look at the GitHub gate result
 - taskUV_1.py: FAIL at rest (dark) the arrangement is pixel for pixel a fresh drawing ('2544915102:3840x1754', '3463214887:38
 - taskVX_2.py: FAIL each note about as long as hummed (0.7 s = 1.4 beats at 120) [1.352, 1.713, 1.201, 1.532, 1.506, 0.872, 1
