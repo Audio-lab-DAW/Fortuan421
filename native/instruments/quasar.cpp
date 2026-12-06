@@ -13,6 +13,10 @@
 // (targets(), freqOf(), spiralSec()), Morph and State B of Quasar's own ids (texts(), p() reads the morphed values), the display
 // report (8 numbers), and QS1's first items: the note is always the 2,2,0 tone, Length up to 1600 %, the real 2,2,2 row.
 // Render: the page bounces a one-track project with one note (engine 'bounce'), as long as the one-shot plus its tail.
+// QS1's run 1 tuning (alengine 0.83, docs/quasar-dsp.md 1 to 4): the Binary on the exact law (the merge at kappa x the note at
+// exactly Spiral time, Curve, Peters' eccentricity, the exact eccentric wave, the real extra tones, the note-on fade), the Fate
+// Merge as one carrier from the spiral into the ring's 2,2,0 tone (tanh pitch climb, rounded level top), the mode levels, Strike
+// as the start phase.
 //
 // How a note goes: the generators of a voice (Binary, Ring, Matter) -> the voice's Fate (its level, pitch and place over
 // time) -> the sum of the voices -> ONE hole (bh2::BlackHole, the effect's own class) whose trigger is the note: a note-on
@@ -85,6 +89,9 @@ constexpr double kFsun = 32310.0, kTsun = 4.9255e-6;
 inline double finalMass(double M, double nu) { return M * (1 - 0.0484 * 16 * nu * nu); }
 // Peters 1964: the time left to the merge from gravitational-wave frequency f (Hz), chirp mass Mc in Suns
 inline double petersTau(double f, double Mc) { return 5.0 / 256 * std::pow(Mc * kTsun, -5.0 / 3) * std::pow(kPi * f, -8.0 / 3); }
+// Peters 1964 (docs/quasar-dsp.md 1.3): the orbit rounds off as the pitch climbs: L(e) = L(e0) + octaves x ln 2
+inline double petersL(double e) { return -1.5 * ((12.0 / 19) * std::log(e) + (870.0 / 2299) * std::log(1 + (121.0 / 304) * e * e) - std::log(1 - e * e)); }
+inline double petersLd(double e) { return -1.5 * ((12.0 / 19) / e + (870.0 / 2299) * (121.0 / 152) * e / (1 + (121.0 / 304) * e * e) + 2 * e / (1 - e * e)); }
 enum EventKind { EvMerge, EvTidal, EvFlare, EvJet, EvEvap };
 inline int eventOf(const std::string& s) {
     return (s == "Tidal disruption" || s == "tidal") ? EvTidal : (s == "Flare" || s == "flare") ? EvFlare : (s == "Jet" || s == "jet") ? EvJet
@@ -114,7 +121,7 @@ public:
             // ---- Binary (G2) ----
             {"bin", "Binary", "dB", -90, 0, -6}, {"btime", "Spiral time", "s", 0.05, 16, 0.8}, {"bratio", "Ratio", "", 0.05, 1, 0.8},
             {"bstart", "Start", "oct", 0.5, 8, 3}, {"becc", "Eccentric", "%", 0, 90, 0}, {"btilt", "Tilt", "deg", 0, 90, 30},
-            {"bharm", "Harmonics", "%", 0, 100, 20}, {"bwave", "Wave", "%", 0, 100, 0},
+            {"bharm", "Harmonics", "%", 0, 100, 20}, {"bwave", "Wave", "%", 0, 100, 0}, {"bcurve", "Curve", "%", 0, 100, 0},
             // ---- Ring (G2) ----
             {"rng", "Ring", "dB", -90, 0, -6}, {"rspin", "Hole spin", "", 0, 0.998, 0.7}, {"rmodes", "Modes", "", 1, 4, 2},
             {"rover", "Overtones", "%", 0, 100, 30}, {"rstrike", "Strike", "%", 0, 100, 60}, {"rlen", "Length", "%", 25, 1600, 100},
@@ -204,7 +211,7 @@ public:
     int latency() const override { return 0; }
 
     // ---- for the checks (tools: native/instruments/tests/quasar_check.cpp) ----
-    double binFreqNow() const { for (const V& v : v_) if (v.on && v.binOn && v.n < v.mergeN) return v.fBin; return 0; }
+    double binFreqNow() const { for (const V& v : v_) if (v.on && v.carOn && v.n < v.mergeN) return v.fBin; return 0; }
     int voicesOn() const { int k = 0; for (const V& v : v_) if (v.on) k++; return k; }
 
 protected:
@@ -260,20 +267,35 @@ protected:
         v.cGl = p("glide") > 0 ? 1 - std::exp(-1.0 / (p("glide") * 0.001 / 4 * sr_)) : 1;
         lastSemi_ = pitch;
         const double fN = noteFreq(v, 1);
-        // ---- Binary: the inspiral (Peters 1964, Newtonian order): f(tau) = f_m (tau / tau_e)^(-k), amplitude ~ f^(2/3);
-        //      k = 3/8 for equal masses, a little steeper for unequal ones [guess, QS1]
-        const double T = spiralSec();
-        const double q = p("bratio"), eta = q / ((1 + q) * (1 + q));
-        v.delta = (1 - q) / (1 + q);
-        v.k = 0.375 * (1 + 0.15 * (1 - 4 * eta));
+        // ---- Binary: the inspiral (Peters 1964, lowest order; docs/quasar-dsp.md 1.1): the loudest moment (the merge) at
+        //      kappa x the note at exactly Spiral time, climbing span octaves from the note-on; f ~ u^(-3/8), level ~ f^(2/3)
+        const double T = spiralSec(), a = qs2::clampd(p("rspin"), 0, 0.998);
+        const double q = p("bratio"), nu = q / ((1 + q) * (1 + q));
+        v.nu = nu; v.delta = (1 - q) / (1 + q);
+        v.kap = 0.7433 - 0.3843 * nu;
+        v.span = std::max(0.25, p("bstart") + std::log2(v.kap));
         v.binOn = p("bin") > -89.9 && !(fate_ == Event && eventNow_ != qs2::EvMerge);   // the other Events bring their own sound
-        v.T = T * sr_;
-        v.tauE = v.T * std::exp2(-p("bstart") / v.k);
-        v.mergeN = v.binOn ? (long)std::lround(v.T - v.tauE) : 0;
-        v.xfN = std::max(1L, (long)std::lround(qs2::clampd(1.5 / fN, 0.002, 0.015) * sr_));
-        v.fStart = fN * std::exp2(-p("bstart")); v.fBin = v.fStart; v.ph = 0;
-        // ---- Ring: struck now, or at the merge
-        v.ringN = v.mergeN; v.ringOn = p("rng") > -89.9; v.ringStarted = false;
+        v.carOn = v.binOn;
+        v.T = std::max(1.0, T * sr_);
+        v.tauE = v.T / (std::exp2(8 * v.span / 3) - 1);
+        v.mergeN = v.binOn ? (long)std::lround(v.T) : 0;
+        v.s80 = std::exp2(-v.span / 3); v.s8 = v.s80; v.ampB = v.s80 * v.s80;
+        v.fBin = v.kap * fN * v.s80 * v.s80 * v.s80; v.ph = 0;
+        v.fiN = qs2::clampd(1 / std::max(1.0, v.fBin), 0.005, 0.03) * sr_;   // the note-on fade: one starting period, 5 to 30 ms
+        v.e0 = qs2::clampd(sEcc_.t, 0, 0.9); v.ecc = v.e0 > 1e-4 ? v.e0 : 0; v.L0 = v.ecc > 0 ? qs2::petersL(v.ecc) : 0;
+        const double om = 0.2733 + 0.2316 * nu + 0.4463 * nu * nu; v.vpk = std::cbrt(om / 2);
+        // the hand-over (docs/quasar-dsp.md 3): the binary's own carrier becomes the ring's 2,2,0 tone
+        v.stG = 0.3 + 0.7 * p("rstrike") / 100;
+        const double len = p("rlen") / 100, Q0 = qs2::qnmQ(0, a);
+        v.tau220 = std::max(1.0, Q0 / (qs2::kPi * fN) * len * sr_);
+        v.tauG = qs2::clampd(Q0 / (qs2::kPi * fN), 1 / fN, 0.06) * sr_;
+        v.tauX = qs2::clampd(1.5 / fN, 0.002, 0.015) * sr_; v.xfN = (long)std::lround(v.tauX);
+        v.s0 = std::min(2.0, 1 + 0.25 * v.tau220 / std::max(1.0, v.tauE));
+        v.xR = 0; v.eR = 1; v.dR = std::exp(-1 / v.tau220); v.eX = 1; v.dX = std::exp(-1 / v.tauX);
+        // ---- Ring: struck by the note (Binary off, or any Fate but Merge), or its other modes at the merge
+        v.ringOn = p("rng") > -89.9; v.ringStarted = false;
+        v.carRing = v.ringOn && v.binOn && v.fate == Merge;
+        v.ringN = v.carRing ? v.mergeN : 0;
         // ---- G4 Events: the event's own length is Spiral time; a Flare and an Evaporation end in the hole: the ring is struck then
         if (v.ev > qs2::EvMerge) {
             v.Tev = std::max(1.0, T * sr_);
@@ -297,7 +319,7 @@ protected:
         v.tFall = 1e300; v.endEsc = 1e300;
         switch (v.fate) {
             case Collapse: v.tFall = 0; break;
-            case Merge: v.tFall = (double)v.mergeN; break;
+            case Merge: v.tFall = (double)v.mergeN; break;   // with Binary off: 0 (the ring falls in as a Collapse)
             case Event: v.tFall = v.Tev; break;
             case Orbit: if (v.shot) v.tFall = T * sr_; break;
             case Drone: if (v.shot) v.lingerAt = T * sr_; break;
@@ -353,8 +375,8 @@ protected:
             if (nv) {
                 const V& v = *nv;
                 drV_[2] = (float)v.ph;
-                drV_[3] = (v.binOn && v.n < v.mergeN) ? (float)std::pow(std::max(1.0, v.fBin / std::max(1e-9, v.fStart)), -2.0 / 3) : 0.f;
-                drV_[4] = v.nModes ? (float)(gRng_.v * std::sqrt(v.zr[0] * v.zr[0] + v.zi[0] * v.zi[0])) : 0.f;
+                drV_[3] = (v.binOn && v.n < v.mergeN) ? (float)(v.s80 * v.s80 / (v.s8 * v.s8)) : 0.f;   // sep / sep(0), sep = 1 / s8^2
+                drV_[4] = (float)v.rLv;
                 drV_[5] = (float)(v.scan / qs2::kTau);
                 drV_[6] = v.ev == qs2::EvJet ? (float)v.jet : 0.f;
                 for (int k = 0; k < qs2::kSp; k++) drV_[8 + k] = (float)(v.spOrb[k] / qs2::kTau);
@@ -372,7 +394,10 @@ private:
         int pitch = 0, fate = Merge, fade = 0, fadeN = 0, dir = 1; unsigned long born = 0; long n = 0;
         double vel = 1, semi = 60, tgt = 60, cGl = 1;
         // Binary
-        double T = 0, tauE = 1, k = 0.375, delta = 0, fStart = 50, fBin = 50, kepF = 1, ph = 0, ampB = 0, ecc = 0; long mergeN = 0, xfN = 1;
+        double T = 0, tauE = 1, delta = 0, nu = 0.25, kap = 0.65, span = 2, s80 = 0.6, s8 = 0.6, fBin = 50, ph = 0, ampB = 0, ecc = 0, e0 = 0, L0 = 0, vpk = 0.6, fiN = 1;
+        long mergeN = 0, xfN = 1; bool carOn = false, carRing = false; double rLv = 0;
+        // the hand-over: the ring's time, the pitch climb's time, the cross-fade's time, the rounded top; the level's recursions
+        double stG = 1, tau220 = 1, tauG = 1, tauX = 1, s0 = 1, xR = 0, eR = 1, dR = 1, eX = 1, dX = 1, rfN[qs2::kModes] = {0};
         // Ring: per mode a rotating phasor z (re, im), its step (cr, ci) and its weight into the middle (and the side for the fundamental)
         long ringN = 0; int nModes = 0; double zr[qs2::kModes] = {0}, zi[qs2::kModes] = {0}, cr[qs2::kModes] = {0}, ci[qs2::kModes] = {0}, fr[qs2::kModes] = {0}, dec[qs2::kModes] = {0};
         // Matter
@@ -461,10 +486,12 @@ private:
             while (ref * std::exp2(k) < 55 && k < 80) k++;
             while (ref * std::exp2(k) > 1760 && k > -20) k--;
             realF_ = f0 * std::exp2(k); realOct_ = k;
-            const double Mc = M * std::pow(nu, 0.6), fm = f0 * qs2::qnmF(0, qs2::clampd(p("rspin"), 0, 0.998)), fs = fm * std::exp2(-p("bstart"));
-            const double Tr = qs2::petersTau(fs, Mc) - qs2::petersTau(fm, Mc);   // seconds from Start to the merge, really
-            realT_ = qs2::clampd(Tr / std::exp2(k) / (1 - std::exp2(-p("bstart") / 0.375)), 0.02, 60);
+            const double kap = 0.7433 - 0.3843 * nu, span = std::max(0.25, p("bstart") + std::log2(kap));
+            const double Mc = M * std::pow(nu, 0.6), fpk = kap * f0 * qs2::qnmF(0, qs2::clampd(p("rspin"), 0, 0.998)), fs = fpk * std::exp2(-span);
+            const double Tr = qs2::petersTau(fs, Mc) - qs2::petersTau(fpk, Mc);   // seconds from the note-on's pitch to the merge, really
+            realT_ = qs2::clampd(Tr / std::exp2(k), 0.02, 60);
         }
+        curve_ = p("bcurve") / 100;
         nRip_ = (int)std::lround(p("dripple")); nSpots_ = (int)std::lround(p("dspots"));   // read per sample: no lookup there
         auto lv = [](double db) { return db <= -89.9 ? 0.0 : dsp::dbToGain(db); };
         gBin_.t = lv(p("bin")); gRng_.t = lv(p("rng")); gMat_.t = lv(p("mat")); gSub_.t = lv(p("msub")); gNoi_.t = lv(p("mnoise"));
@@ -482,23 +509,25 @@ private:
     void panic() { for (V& v : v_) v.on = false; makeHoleSafe(); }
     void makeHoleSafe() { if (hole_) hole_->emergency(); }
 
-    // the ring's modes, struck at the voice's frame (phase0: the fundamental's phase, so a merge hands over without a step)
-    void strike(V& v, double fN, double phase0) {
+    // the ring's modes (docs/quasar-dsp.md 2.1, 2.2): struck by the note (every mode, Strike = the start phase 0 to 90 degrees,
+    // one raised-cosine fade-in of 0.36 ms), or at the merge (atMerge: the 2,2,0 tone is the binary's own carrier; the other
+    // modes start from zero, each under a fade-in of half its own period). The note is always the 2,2,0 tone.
+    void strike(V& v, double fN, bool atMerge) {
         const double a = qs2::clampd(p("rspin"), 0, 0.998);
-        const double f220 = fN;   // the note is always the 2,2,0 tone (QS1, docs/quasar-dsp.md 2.1); with Real scale the spin moves the note itself
         const int nm = (int)std::lround(p("rmodes"));
         const double st = p("rstrike") / 100, ov = p("rover") / 100, len = p("rlen") / 100, dl = v.delta;
-        const double amp[qs2::kModes] = {1, nm >= 2 ? .12 + .5 * dl : 0, nm >= 3 ? .08 : 0, nm >= 4 ? .05 + .3 * dl : 0, ov * 1.2 * (.5 + .5 * st), ov * .8 * st};
-        const double g = (0.3 + 0.7 * st) * 0.8;
+        const double amp[qs2::kModes] = {atMerge ? 0.0 : 1.0, nm >= 2 ? .35 + .44 * dl : 0, nm >= 3 ? .20 : 0, nm >= 4 ? .25 + .43 * dl : 0,
+                                         1.2 * ov * (.5 + .5 * st), .8 * ov * (.5 + .5 * st)};
+        const double th = atMerge ? 0 : st * qs2::kPi / 2;
         v.nModes = 0;
         for (int m = 0; m < qs2::kModes; m++) {
-            const double f = f220 * qs2::qnmF(m, a) / qs2::qnmF(0, a);
+            const double f = fN * qs2::qnmF(m, a) / qs2::qnmF(0, a);
             const double tau = qs2::qnmQ(m, a) / (qs2::kPi * f) * len;
             v.fr[m] = f; v.dec[m] = std::exp(-1.0 / (std::max(1e-4, tau) * sr_));
-            const double A = amp[m] * g * (m ? (0.5 + st) : 1) * qs2::fadeTop(f, sr_);
-            const double ph = m == 0 ? phase0 : 0;   // the other modes start at sine phase 0 (no step)
-            v.zr[m] = A * std::cos(ph); v.zi[m] = A * std::sin(ph);
-            v.cr[m] = v.dec[m] * std::cos(qs2::kTau * f / sr_); v.ci[m] = v.dec[m] * std::sin(qs2::kTau * f / sr_);
+            const double A = amp[m] * v.stG * qs2::fadeTop(f, sr_);
+            v.zr[m] = A * std::cos(th); v.zi[m] = A * std::sin(th);
+            v.cr[m] = v.dec[m] * std::cos(qs2::kTau * std::min(f, 0.49 * sr_) / sr_); v.ci[m] = v.dec[m] * std::sin(qs2::kTau * std::min(f, 0.49 * sr_) / sr_);
+            v.rfN[m] = std::max(1.0, atMerge ? 0.5 / f * sr_ : 0.000363 * sr_);
             if (A > 0) v.nModes = m + 1;
         }
         v.fStrike = fN; v.ringStarted = true;
@@ -696,7 +725,7 @@ private:
         const double lingerC = std::exp(std::log(1e-5) / (std::max(0.1, hs.linger) * sr));
         for (int i = 0; i < n; i++) {
             const double gB = gBin_.tick(), gR = gRng_.tick(), gM = gMat_.tick(), gS = gSub_.tick(), gNz = gNoi_.tick();
-            const double tilt = sTilt_.tick(), harm = sHarm_.tick(), wave = sWave_.tick(), ecc0 = sEcc_.tick();
+            const double tilt = sTilt_.tick(), harm = sHarm_.tick(), wave = sWave_.tick(); sEcc_.tick();   // Eccentric: read at the note-on
             sTune_.tick(); const double cut = sCut_.tick(), res = sRes_.tick(), pos = sPos_.tick(), warp = sWarp_.tick();
             const double pm = pitchMod(sr);
             const bool grid = ((frame_ + i) & 7) == 0;
@@ -736,56 +765,85 @@ private:
                 }
                 const double fN = v.fN;
                 double M = 0, S = 0;
-                // ---- Binary ----
-                double gx = 0;   // the binary's weight in the hand-over (1 before the merge, falls to 0 over xfN)
-                if (v.binOn && (v.n < v.mergeN + v.xfN)) {
+                // ---- Binary: the inspiral, then (Fate Merge, Ring on) the same carrier rings as the 2,2,0 tone (docs/quasar-dsp.md 1, 3) ----
+                if (v.carOn) {
+                    double lev, gC;
                     if (v.n < v.mergeN) {
                         if (grid || v.n == 0) {
-                            const double r = (v.T - t) / v.tauE;   // > 1 until the merge
-                            const double c = std::pow(r, -v.k);
-                            v.fBin = fN * c; v.ampB = std::pow(c, 2.0 / 3);
-                            v.ecc = std::min(0.9, ecc0 * std::pow(std::max(1.0, v.fBin / v.fStart), -19.0 / 18));   // the orbit rounds off as it shrinks (e ~ f^(-19/18))
+                            const double u = 1 + (v.T - t) / v.tauE;
+                            double o = 0.375 * std::log2(u);                          // octaves below the merge
+                            o += curve_ * (v.span * (1 - t / v.T) - o);                // Curve: toward an even climb in octaves
+                            v.s8 = std::exp2(-std::max(0.0, o) / 3);
+                            v.fBin = v.kap * fN * v.s8 * v.s8 * v.s8; v.ampB = v.s8 * v.s8;   // level ~ f^(2/3)
+                            if (v.e0 > 0) {   // Peters: the orbit rounds off; two Newton steps from the last value
+                                const double target = v.L0 + (v.span - std::max(0.0, o)) * 0.6931471805599453;
+                                double e = v.ecc;
+                                for (int k = 0; k < 2; k++) e = qs2::clampd(e - (qs2::petersL(e) - target) / qs2::petersLd(e), 1e-4, 0.9);
+                                v.ecc = e;
+                            }
                         }
-                        gx = 1;
+                        lev = v.ampB; gC = gB * 0.7;
                     } else {
-                        v.fBin = fN; v.ampB = 1; v.ecc = 0;
-                        const double j = (t - v.mergeN) / v.xfN;
-                        gx = 0.5 * (1 + std::cos(qs2::kPi * j));
+                        const double dt = t - v.mergeN;
+                        if (grid || v.n == v.mergeN) {   // the pitch climbs the last stretch to the note in the ring's own time
+                            const double k4 = v.kap * v.kap * v.kap * v.kap;
+                            v.fBin = dt < 6 * v.tauG ? fN * std::pow(k4 + (1 - k4) * std::tanh(dt / v.tauG), 0.25) : fN;
+                            v.ecc *= std::exp(-8 / v.tauX);
+                            if (v.ecc < 1e-4) v.ecc = 0;
+                        }
+                        if (v.carRing) {   // level and slope go on from the spiral, round over, then decay as the ring
+                            lev = (1 + v.s0 * v.xR) * v.eR; v.xR += 1 / v.tau220; v.eR *= v.dR;
+                            gC = gR * 0.7 * v.stG + (gB * 0.7 - gR * 0.7 * v.stG) * v.eX;
+                        } else { lev = 1; gC = gB * 0.7 * v.eX; }   // Ring off: the carrier fades out in tau_x
+                        v.eX *= v.dX;
+                        if (v.n == v.mergeN && v.carRing) strike(v, fN, true);
+                        if ((v.carRing ? lev * v.stG : v.eX) < 1e-5) v.carOn = false;
                     }
-                    // the orbit: true anomaly nu (Kepler: d nu / dt = n (1 + e cos nu)^2 / (1 - e^2)^1.5); the wave is at 2 nu
-                    const double e = v.ecc, nu = qs2::kTau * v.ph, c1 = std::cos(nu), s1 = std::sin(nu);
-                    const double kf = e > 0 ? (1 + e * c1) * (1 + e * c1) / std::pow(1 - e * e, 1.5) : 1;
-                    const double fInst = v.fBin * kf;
+                    // the orbit (Kepler): the wave is at twice the orbit; the two polarisations of an eccentric orbit (1.2)
+                    const double e = v.ecc, phi = qs2::kTau * v.ph, c1 = std::cos(phi), s1 = std::sin(phi);
+                    const double ke = e > 0 ? (1 + e * c1) * (1 + e * c1) / std::pow(1 - e * e, 1.5) : 1;
+                    const double fInst = std::min(v.fBin * ke, 0.45 * sr);
                     v.ph += 0.5 * fInst / sr; if (v.ph >= 1) v.ph -= 1;
                     const double s2 = 2 * s1 * c1, c2 = c1 * c1 - s1 * s1, s3 = s2 * c1 + c2 * s1, c3 = c2 * c1 - s2 * s1, s4 = 2 * s2 * c2, c4 = c2 * c2 - s2 * s2;
-                    const double cB = std::cbrt(v.fBin / std::max(1.0, fN));   // v / v_merge, roughly
-                    const double h21 = v.delta * 0.3 * cB, h33 = (0.6 * v.delta + 0.3 * harm) * cB * qs2::fadeTop(1.5 * fInst, sr), h44 = harm * 0.5 * cB * cB * qs2::fadeTop(2 * fInst, sr);
-                    double plus = s2 + h21 * s1 + h33 * s3 + h44 * s4, cross = c2 + h21 * c1 + h33 * c3 + h44 * c4;
+                    const double cc = ci * ci;
+                    double plus = aP * (c2 + e * (1.25 * c1 + 0.25 * c3)) + (1 - cc) * (e / 4) * c1;
+                    double cross = aX * (s2 + e * (1.25 * s1 + 0.25 * s3));
+                    // the higher wave modes and the unequal masses' tones (1.4): Harmonics 20 % = the real strength
+                    const double K = 5 * harm, sv = std::sqrt(1 - cc + 0.09), vv = v.s8 * (v.n < v.mergeN ? 1 : 1 / std::max(1e-9, v.s8));
+                    if (K > 0) {
+                        const double fo = qs2::fadeTop(0.5 * fInst, sr), f3 = qs2::fadeTop(1.5 * fInst, sr), f4 = qs2::fadeTop(2 * fInst, sr);
+                        const double h1 = K * v.delta * v.vpk * sv * vv * fo, h3 = -K * 1.125 * v.delta * v.vpk * sv * vv * f3, h4 = -K * (4.0 / 3) * (1 - 3 * v.nu) * v.vpk * v.vpk * sv * sv * vv * vv * f4;
+                        plus += h1 * (5 + cc) / 8 * c1 + h3 * aP * c3 + h4 * aP * c4;
+                        cross += h1 * 0.75 * ci * s1 + h3 * aX * s3 + h4 * aX * s4;
+                    }
                     if (wave > 0) {   // toward a bright wave: a band-limited saw on the same phase
                         const double dt = std::min(0.45, fInst / sr);
                         double p2 = 2 * v.ph; p2 -= std::floor(p2); double p2q = p2 + 0.25; if (p2q >= 1) p2q -= 1;
-                        p2 += 0.25; if (p2 >= 1) p2 -= 1;   // sin(2 nu) starts at 0 rising: the saw lines up a quarter later
+                        p2 += 0.25; if (p2 >= 1) p2 -= 1;
                         const double saw = -(2 * p2 - 1 - dsp::blep(p2, dt)), sawq = -(2 * p2q - 1 - dsp::blep(p2q, dt));
-                        plus += wave * (0.6 * saw - plus); cross += wave * (0.6 * sawq - cross);
+                        plus += wave * (0.6 * aP * sawq - plus); cross += wave * (0.6 * aX * saw - cross);
                     }
-                    const double eA = e > 0 ? std::pow((1 + e * c1) / (1 + e), 2) : 1;   // pulses: loud and bright at closest approach
-                    const double a = gB * v.vel * v.ampB * eA * gx * 0.7;
-                    M += a * aP * plus; S += a * aX * cross;
-                    if (v.ringOn && !v.ringStarted && v.n == v.mergeN) strike(v, fN, qs2::kTau * (2 * v.ph - std::floor(2 * v.ph)));
+                    const double ge = (1 - e * e) / (1 + 1.5 * e);   // the close passes peak at the round orbit's level
+                    const double fin = t < v.fiN ? 0.5 - 0.5 * std::cos(qs2::kPi * t / v.fiN) : 1;   // the note-on fade: one starting period
+                    const double amp = gC * v.vel * lev * ge * fin;
+                    M += amp * plus; S += amp * cross;
+                    v.rLv = v.n >= v.mergeN ? gR * lev * v.stG : 0;
                 }
-                // ---- Ring ----
-                if (v.ringOn && !v.ringStarted && v.n >= v.ringN) strike(v, fN, 0);
+                // ---- Ring: struck by the note, or its other modes at the merge ----
+                if (v.ringOn && !v.ringStarted && !v.carRing && v.n >= v.ringN) strike(v, fN, false);
                 if (v.ringStarted && v.nModes) {
-                    const double rIn = v.binOn ? (1 - gx) : std::min(1.0, (t - v.ringN) / (0.001 * sr));   // fades in over the hand-over (or 1 ms)
-                    const double a = gR * v.vel * rIn;
-                    double mid = 0;
+                    const double a = gR * v.vel * 0.7, dtr = t - (v.carRing ? v.mergeN : v.ringN);
+                    double mid = 0, side = 0, lv = 0;
                     for (int m = 0; m < v.nModes; m++) {
                         const double zr = v.zr[m] * v.cr[m] - v.zi[m] * v.ci[m], zi = v.zr[m] * v.ci[m] + v.zi[m] * v.cr[m];
                         v.zr[m] = zr; v.zi[m] = zi;
-                        if (m) mid += zi;
+                        const double fd = dtr < v.rfN[m] ? 0.5 - 0.5 * std::cos(qs2::kPi * dtr / v.rfN[m]) : 1;
+                        mid += fd * zi; side -= fd * zr;
+                        lv = std::max(lv, zr * zr + zi * zi);
                     }
-                    M += a * (aP * v.zi[0] + mid); S += a * aX * v.zr[0];
-                    if (v.zr[0] * v.zr[0] + v.zi[0] * v.zi[0] < 1e-14 && t > v.ringN + v.xfN) v.nModes = 0;   // rung out
+                    M += a * aP * mid; S += a * aX * side;
+                    if (!v.carRing) v.rLv = gR * std::sqrt(lv);
+                    if (lv < 1e-14 && dtr > 64) v.nModes = 0;   // rung out
                 }
                 const double M0 = M, S0 = S;   // G4: what follows (Matter, Drone, Disk) sounds under an Event's envelope
                 // ---- Matter: the wavetable (Position, Warp), the sub an octave down, noise, the low pass ----
@@ -815,7 +873,7 @@ private:
                 }
                 if (t >= v.lingerAt) { v.lingerG *= lingerC; env *= v.lingerG; if (v.lingerG < 1e-5) done = true; }
                 if (t >= v.endEsc) { v.escG *= std::exp(std::log(1e-5) / (std::max(0.02, 0.3 * v.Tf / sr) * sr)); env *= v.escG; if (v.escG < 1e-5) done = true; }
-                if (v.fate == Merge && v.binOn && t > v.mergeN + v.xfN && !v.nModes && !matOn && !drOn && !dkOn) done = true;   // rung out, nothing left
+                if (v.fate == Merge && v.binOn && t > v.mergeN && !v.carOn && !v.nModes && !matOn && !drOn && !dkOn) done = true;   // rung out, nothing left
                 if (!v.binOn && !v.ringOn && !matOn && !drOn && !dkOn && v.fate == Merge) done = true;
                 if (v.ev > qs2::EvMerge && t > v.Tev + 0.1 * sr && v.flash < 1e-6 && !v.nModes && (t >= v.ringN + v.xfN || !v.ringOn) && v.evA < 1e-6) done = true;   // the event is over
                 if (v.fade) { env *= (double)v.fade / v.fadeN; if (--v.fade == 0) done = true; }
@@ -838,7 +896,7 @@ private:
     int fate_ = Merge, fateA_ = Merge, fateB_ = Merge, eventA_ = qs2::EvMerge, eventB_ = qs2::EvMerge, eventNow_ = qs2::EvMerge; bool hasFateB_ = false, hasEventB_ = false;
     std::string bsyncA_ = "Free", bnoteA_ = "1/1", bsyncB_, bnoteB_; const std::string* bsync_ = &bsyncA_; const std::string* bnote_ = &bnoteA_;
     std::vector<double> bv_, eff_;   // State B's numbers (NaN = not set) and the knobs after Morph, in params() order
-    int nRip_ = 4, nSpots_ = 0;
+    int nRip_ = 4, nSpots_ = 0; double curve_ = 0;
     bool real_ = false; double realF_ = 440, realT_ = 1; int realOct_ = 0;
     std::shared_ptr<const qs2wt::Table> tab_, tabA_, tabB_, sub_;   // sub_: the Basic table's sine (frame 0), made in the constructor
     RenderContext ctx_;

@@ -106,6 +106,8 @@
 //   (Processor::DR_MAX, was 8), for Black Hole's 56-number display; 'caps' answers drMax:64. No message changed.
 // alengine 0.82 (task QS2 G4): Quasar's Events (Merge, Tidal disruption, Flare, Jet, Evaporation), Real scale and Solar
 //   masses, Morph and State B of its own ids, its display report of 14 numbers (native/instruments/quasar.cpp). No message changed.
+// alengine 0.83 (task QS2, QS1's run 1 tuning): Quasar's Binary on the exact law (the merge at kappa x the note at exactly Spiral time,
+//   Curve, Peters' eccentricity, the real extra tones), one carrier from the spiral into the ring (no cross-fade), the real mode levels. No message changed.
 // alengine 0.76 (task PW 5): {"cmd":"click","on":true,"hi":b64,"lo":b64,"at":"beat:1|2,...","gain":g} the metronome's click
 //   played by the engine while the project plays (engine/mix/pw_click.h), after the meters and the listening stage, never in an
 //   export; {"cmd":"click","gain":g} level only, "on":false none, {"cmd":"click"} answers its counts. 'caps' also answers
@@ -2298,7 +2300,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.82\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.83\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

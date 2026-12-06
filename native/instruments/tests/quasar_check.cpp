@@ -1,6 +1,6 @@
 // Quasar's own checks (task QS2): what inst_check does not ask. Build: cmake -S native/instruments -B build-inst &&
 // cmake --build build-inst --target quasar_check && build-inst/quasar_check   (exit code 1 on a failure)
-//   chirp    the Binary's pitch rises toward the merge and ends at the note (within 3 %)
+//   chirp    the Binary's pitch rises to kappa x the note at Spiral time, then climbs to the note (QS1's 2015 numbers)
 //   spin     a higher Hole spin rings longer; Length scales the ring time
 //   clicks   no step at note on, note off (Gate), voice stealing and the merge (second difference, pure tones)
 //   fates    every Fate, One-shot and Gate, sounds, is finite and ends; Collapse ends sooner than Drone; Orbit moves left and right
@@ -76,29 +76,43 @@ double fall40(const Out& o) {
 int main() {
     const double SR = 48000;
     const std::string pure = "\"preset\":\"quasar\",\"mass\":0,\"bharm\":0,\"bratio\":1,\"becc\":0,\"bwave\":0,\"btilt\":0";
-    // ---- chirp: rises, ends at the note (220 Hz) ----
+    // ---- chirp (docs/quasar-dsp.md 1.1): rises, merges at kappa x the note at exactly Spiral time ----
     {
         auto I = make(SR, "{" + pure + ",\"fate\":\"Merge\",\"rng\":-90,\"btime\":1.5,\"bstart\":2}");
         Out o = render(*I, SR, {{0.05, 0, 57}}, 2.0);
-        // the merge at 0.05 + 1.5 - tau_e (tau_e = 1.5 x 2^(-2 / 0.375) = 0.037 s)
-        const double tm = 0.05 + 1.5 - 1.5 * std::exp2(-2 / 0.375);
+        const double tm = 0.05 + 1.5, kap = 0.7433 - 0.3843 * 0.25;   // Ratio 1: kappa 0.647, the merge at 142 Hz
         const double f1 = zcFreq(o, 0.30, 0.50), f2 = zcFreq(o, 0.9, 1.1), f3 = zcFreq(o, tm - 0.012, tm + 0.0005);
         ok(f1 > 40 && f1 < f2 && f2 < f3, "chirp rises: " + std::to_string(f1) + " < " + std::to_string(f2) + " < " + std::to_string(f3) + " Hz");
-        ok(std::fabs(f3 / 220 - 1) < 0.08, "chirp reaches the note near the merge: " + std::to_string(f3) + " Hz (220)");
-        const double fe = zcFreq(o, tm, tm + 0.004);
-        ok(fe == 0 || std::fabs(fe / 220 - 1) < 0.05, "at the merge the pitch is the note: " + std::to_string(fe));
-        ok(peak(o.L, (long)((tm - 0.02) * SR), (long)(tm * SR)) > 2 * peak(o.L, (long)(0.2 * SR), (long)(0.4 * SR)), "chirp grows louder toward the merge");
+        ok(std::fabs(f3 / (kap * 220) - 1) < 0.08, "the merge is at kappa x the note: " + std::to_string(f3) + " Hz (" + std::to_string(kap * 220) + ")");
+        ok(peak(o.L, (long)((tm - 0.02) * SR), (long)(tm * SR)) > 1.5 * peak(o.L, (long)(0.2 * SR), (long)(0.4 * SR)), "chirp grows louder toward the merge");
         ok(maxD2(o, (long)((tm - 0.01) * SR), (long)((tm + 0.03) * SR)) < 0.02, "no click when the Binary ends (Ring off)");
-        ok(endSec(o) < tm + 0.03, "the voice ends after the merge with Ring off");
+        ok(endSec(o) < tm + 0.06, "the voice ends after the merge with Ring off: " + std::to_string(endSec(o)) + " s");
     }
-    // ---- the merge hands over to the ring without a click ----
+    // ---- the merge hands over to the ring without a click; the pitch climbs to the note ----
     {
-        auto I = make(SR, "{" + pure + ",\"fate\":\"Merge\",\"rng\":-6,\"bin\":-6,\"rover\":0,\"rmodes\":1,\"btime\":0.6,\"bstart\":2}");
+        auto I = make(SR, "{" + pure + ",\"fate\":\"Merge\",\"rng\":-6,\"bin\":-6,\"rover\":0,\"rmodes\":1,\"rlen\":1600,\"btime\":0.6,\"bstart\":2}");
         Out o = render(*I, SR, {{0.05, 0, 45}}, 1.2);
-        const double tm = 0.05 + 0.6 - 0.6 * std::exp2(-2 / 0.375);
+        const double tm = 0.05 + 0.6;
         const double d = maxD2(o, (long)((tm - 0.01) * SR), (long)((tm + 0.02) * SR)), pk = peak(o.L);
         ok(d < 0.01 * std::max(0.1, pk) * 4, "Merge hands over to Ring with no click: second difference " + std::to_string(d));
         ok(peak(o.L, (long)(tm * SR), (long)((tm + 0.02) * SR)) > 0.05, "the ring sounds after the merge");
+        const double fe = zcFreq(o, tm + 0.08, tm + 0.2);
+        ok(std::fabs(fe / 110 - 1) < 0.02, "after the merge the pitch is the note: " + std::to_string(fe) + " Hz (110)");
+    }
+    // ---- the 2015 event (QS1's numbers, tools/qs-lab/run1_numbers.json): note 249.9 Hz, Spiral time 0.1647 s, Start 2.84,
+    //      Ratio 0.806, spin 0.67: 8.65 cycles to the merge at 161.5 Hz, the note at the end ----
+    {
+        auto I = make(SR, "{" + pure + ",\"fate\":\"Merge\",\"rng\":-6,\"rover\":0,\"rmodes\":1,\"rlen\":1600,\"btime\":0.1647,\"bstart\":2.84,\"bratio\":0.806,\"rspin\":0.67,\"fine\":20.6}");
+        Out o = render(*I, SR, {{0.0, 0, 59}}, 0.5);
+        const double T = 0.1647; int cyc = 0;
+        for (long i = 1; i < (long)(T * SR); i++) { const double x0 = o.L[i - 1] + o.R[i - 1], x1 = o.L[i] + o.R[i]; if (x0 < 0 && x1 >= 0) cyc++; }
+        ok(std::abs(cyc - 8.65) <= 1, "2015: " + std::to_string(cyc) + " cycles to the merge (8.65)");
+        std::vector<double> zx; for (long i = 1; i < (long)((T + 0.006) * SR); i++) { const double x0 = o.L[i - 1] + o.R[i - 1], x1 = o.L[i] + o.R[i]; if (x0 < 0 && x1 >= 0) zx.push_back((i - 1 + x0 / (x0 - x1)) / SR); }
+        double fm = 0; for (size_t k = 1; k < zx.size(); k++) if (zx[k - 1] <= T && zx[k] > T) fm = 1 / (zx[k] - zx[k - 1]);   // the cycle that holds the merge
+        const double fe = zcFreq(o, T + 0.03, T + 0.09);
+        long ip = 0; double pk = 0; for (long i = 0; i < (long)o.L.size(); i++) if (std::fabs(o.L[i] + o.R[i]) > pk) { pk = std::fabs(o.L[i] + o.R[i]); ip = i; }
+        ok(ip / SR > T - 0.006 && ip / SR < T + 0.012 && fm > 100, "2015: the loudest moment at the merge: " + std::to_string(ip / SR) + " s (" + std::to_string(T) + "), the cycle there " + std::to_string(fm) + " Hz");
+        ok(std::fabs(fe / 249.9 - 1) < 0.015, "2015: then the note, 249.9 Hz: " + std::to_string(fe));
     }
     // ---- spin and length ----
     {

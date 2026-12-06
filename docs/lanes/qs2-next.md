@@ -21,9 +21,10 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
   (realF_, realOct_, realT_; freqOf()), Morph/State B (bv_, eff_, texts(); Quasar::p() reads morphed values, get() = A),
   report 14 numbers (drRead). QS1 items done: no spin nudge, rlen 1600, real 2,2,2 row. Render = page bounce (QS3).
 
+- T1 (6 Dec, alengine 0.83): QS1 run 1 list done (v.carOn carrier, kap, span, tauE, s8, Peters Newton, 1.4 tones, strike(atMerge)).
+
 ## Next
-- QS1 run 1 list (docs/quasar-dsp.md 4): merge hand-over (one carrier, kappa, tanh climb, level (1+s0 x)e^-x), mode levels,
-  Strike as phase, Binary law without the Ratio exponent, bcurve, Peters' eccentricity, extra tones 1.4, note-on fade, checks.
+- QS1 runs 2 to 4 (docs/quasar-dsp.md newest sections): Drone/Disk numbers, Events and Real scale numbers, CPU forms.
 - Presets from docs/quasar-presets.json (QS1) when written; QS1 runs 2 to 4 (Drone/Disk, Events/Real scale numbers).
 
 ## Open (needs from others)
