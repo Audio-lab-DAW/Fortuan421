@@ -64,7 +64,7 @@ jobs:
           export PATH="/opt/homebrew/bin:$PATH"
           V="$HOME/actions-runner/_work/_tool/gem-venv"
           [ -x "$V/bin/python3" ] || python3 -m venv "$V"
-          echo "$V/bin" >> "$GITHUB_PATH"; echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"; echo "$V/bin" >> "$GITHUB_PATH"   # the last line added comes first in PATH
       - uses: actions/cache@v4
         if: steps.chk.outputs.go == 'yes'
         with:
@@ -88,7 +88,6 @@ jobs:
           MODEL: ${{ vars.GEM_LANE_MODEL }}
         run: |
           set +e
-          export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
           date +%s > "$RUNNER_TEMP/gem-start"; export API_LANE_START_FILE="$RUNNER_TEMP/gem-start"
           M=""; [ -n "$MODEL" ] && M="--model $MODEL"
           { echo "agy $(agy --version 2>&1 | head -1), model ${MODEL:-the plan's default}; sandbox, auto mode; no new task after 75 min"; echo '```'; echo "quota before:"; agy usage 2>&1 | head -30; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
