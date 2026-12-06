@@ -17,9 +17,11 @@ Contract: docs/alpha-centauri-instrument.md section 2; cockpit drop-in: tools/as
 - C4 (v0.804): c4.py builds docs/alpha-centauri-presets.json in (AS4J; AS4.PRE keys = as4Key(name), 'init' Default); as4Params, as4Tabs,
   as4cBar, as4Panel, as4Render reassigned in the C4 block; Preview data-as4h (AS4R.hear), plain drop zone [data-as4drop]; w1note/w2note.
 
+- C5 (v0.811): c4.py LIFT=6 (preset Levels, AS3 R4b); c5 block: paEnum set wrap -> AS4CK.dirty -> as4cTick takes in (ck.changed). task AS4 complete.
+
 ## Next
-- C1 to C4 done. Only the user's notes from the log, then the polish pass at 2194x1139 at 1.75x; when nothing is asked, log 'task AS4 complete'.
-- Open: automation moving a value while the cockpit shows (AS4CK.ck.changed(id)); AS3 isotope names and report; AS2 Wave notes in the cockpit.
+- task AS4 complete (C5). End at once unless the log has new notes for AS4 (e.g. AS2's new as_cockpit.js: rerun c3.py, c4.py, c5.py).
+- Open: AS3 isotope names and report; AS2 Wave notes in the cockpit.
 
 ## Anchors
 - Edit: c1.py to c4.py (python3 tools/feature-lab/as4/c4.py index.html [VERSION]; c1.py cannot rerun once C3 is in); each goes after the previous block's end.

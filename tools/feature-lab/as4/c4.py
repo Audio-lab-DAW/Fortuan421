@@ -13,6 +13,17 @@ s = open(F, encoding='utf-8').read()
 J = json.load(open(os.path.join(ROOT, 'docs', 'alpha-centauri-presets.json'), encoding='utf-8'))
 assert J.get('instrument') == 'acen' and len(J['presets']) >= 1, 'presets json'
 J = {'defaults': J['defaults'], 'presets': [{k: p.get(k) for k in ('name', 'group', 'about', 'play', 'set')} for p in J['presets']]}
+# lane AS3 R4b: 421Thalamus keeps 6 dB of headroom after Level, so AS1's presets play 6 dB under the lab. Until AS1 raises the Levels in the
+# json itself, they are raised here (set LIFT to 0 once AS1 has done it). Level's range is -24 to 12 dB; State B's Level is raised too.
+LIFT = 6.0
+def _lift(d):
+    if isinstance(d, dict) and isinstance(d.get('level'), (int, float)): d['level'] = max(-24.0, min(12.0, d['level'] + LIFT))
+for _p in J['presets']:
+    _s = _p['set'] = dict(_p.get('set') or {})
+    if 'level' not in _s: _s['level'] = J['defaults'].get('level', -6)
+    _lift(_s)
+    if isinstance(_s.get('b'), dict) and _s['b']: _s['b'] = dict(_s['b']); _lift(_s['b'])
+J['lift'] = LIFT
 js = json.dumps(J, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 body = open(os.path.join(HERE, 'c4_block.js'), encoding='utf-8').read().rstrip('\n') + '\n'
 assert body.count('__AS4J__') == 1

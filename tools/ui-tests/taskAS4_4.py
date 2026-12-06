@@ -34,6 +34,10 @@ with sync_playwright() as sync:
         I = J("S.tracks[1].inst")
         M = J("nbScene(true).scene.nodes.find(n=>n.id===String(S.tracks[1].id)).inst")
         exp = dict(PJ['defaults']); exp.update(p['set'])
+        lift = J("AS4J.lift||0")  # task AS4 C5: c4.py raises AS1's Levels by 6 dB (AS3 R4b's headroom)
+        if lift:
+            exp['level'] = max(-24, min(12, exp.get('level', -6) + lift))
+            if isinstance(exp.get('b'), dict) and isinstance(exp['b'].get('level'), (int, float)): exp['b'] = dict(exp['b'], level=max(-24, min(12, exp['b']['level'] + lift)))
         for kk, v in exp.items():
             if kk == 'b': v = v or {}
             same = lambda a, c: (abs(a - c) < 1e-9) if isinstance(a, (int, float)) and isinstance(c, (int, float)) else json.dumps(a, sort_keys=True) == json.dumps(c, sort_keys=True)
