@@ -14029,3 +14029,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 - New tools/native-lab/as_field_level.cpp (task API-2): five held keys, emitters at the edge (send 1, as the lab's 'in full'), wet = Space s minus Space 0: -21.9/-14.3/-8.5/-5.0/-2.7 dB against the lab's -21.7/-14.1/-8.6/-5.4/-3.0 (within 2 dB): PASS. Note: at the emitters' resting place (centre) the send is 0.3, so presets hear the Field about 10 dB under the lab's table (by design, dsp doc 2.6).
 - NB needs: a CMake target as_field_level like as_ref_dump (same objects, flags, source tools/native-lab/as_field_level.cpp) and a counted line in ci_local (it runs in under 1 s).
 - Summary line: Proxima Centauri's Field level now has a check against the lab (PASS); NB to wire it into ci_local.
+
+## 6 December 2026: task UP round 4 area 7 (API), v0.833
+- About, start screen, update window, dialogs, menus, palette, notifications, dark and Light: taskUP_7 and taskAPI_1 pass. taskUP_15 found the bell list's action arrow (task API notifications block, kbd in var(--ov-hi) at 85 %) at 2.6 to 2.9:1 on the dark list; now a lighter mix of the same theme blue (about 6:1), taskUP_15 passes. Lint and smoke pass.
+- Summary line: UP round 4 area 7: the notification list's arrow is readable again (v0.833); everything else clean.

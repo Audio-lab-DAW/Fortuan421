@@ -8459,7 +8459,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.832',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.833',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -36446,7 +36446,7 @@ function apiSrc(t){t=String(t||'');
   if(/project|saved|saving|autosave|backup|file|exported|export|opened/i.test(t))return'project';
   if(/device|effect|instrument|track|plugin|plug-in|vst|clip/i.test(t))return'device';
   return'info'}
-{const st=document.createElement('style');st.id='apiCss';st.textContent='.ovn .apiIc{flex:none;display:flex;color:var(--ov-hi);margin-left:-4px}.ovn .apiIc svg{width:18px;height:18px}.ovn.warn .apiIc{color:var(--ov-amb)}.ovn.error .apiIc{color:#ff5d6c}.ovn.done .apiIc{color:#4cc98a}html body #ctxm.ovnLogM>button[data-i]{display:grid!important;grid-template-columns:20px 1fr auto;column-gap:8px;align-items:center;text-align:left}html body #ctxm.ovnLogM>button[data-i]>i.mic{display:grid!important;width:20px!important;height:20px!important;color:var(--ov-hi);opacity:1}html body #ctxm.ovnLogM>button[data-i] .mic svg{width:18px;height:18px}html body #ctxm.ovnLogM>button[data-i] kbd{color:var(--ov-hi);opacity:.85;font-family:inherit;font-size:14px;background:none;border:0;padding:0}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.id='apiCss';st.textContent='.ovn .apiIc{flex:none;display:flex;color:var(--ov-hi);margin-left:-4px}.ovn .apiIc svg{width:18px;height:18px}.ovn.warn .apiIc{color:var(--ov-amb)}.ovn.error .apiIc{color:#ff5d6c}.ovn.done .apiIc{color:#4cc98a}html body #ctxm.ovnLogM>button[data-i]{display:grid!important;grid-template-columns:20px 1fr auto;column-gap:8px;align-items:center;text-align:left}html body #ctxm.ovnLogM>button[data-i]>i.mic{display:grid!important;width:20px!important;height:20px!important;color:var(--ov-hi);opacity:1}html body #ctxm.ovnLogM>button[data-i] .mic svg{width:18px;height:18px}html body #ctxm.ovnLogM>button[data-i] kbd{color:color-mix(in srgb,var(--ov-hi) 55%,#fff);opacity:1;font-family:inherit;font-size:14px;background:none;border:0;padding:0}';document.head.appendChild(st)}
 /* the update cards (updNote) go to the history too, with the button that shows what is new */
 {const apiUN=updNote;updNote=function(html,ms){const c=apiUN.apply(this,arguments);
   try{const d=document.createElement('div');d.innerHTML=html;const b=d.querySelector('b'),sm=d.querySelector('small');
