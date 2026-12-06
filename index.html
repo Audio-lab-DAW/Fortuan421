@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.750',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.751',BUILD='5 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -35976,7 +35976,7 @@ function ovReach(){const vw=innerWidth,vh=innerHeight;
     if(!dx&&!dy)continue;let w=h.parentElement;while(w&&w!==document.body){const c=getComputedStyle(w).position;if(c==='fixed'||c==='absolute')break;w=w.parentElement}
     if(!w||w===document.body)continue;const r=w.getBoundingClientRect(),sc=w.offsetWidth?(r.width/w.offsetWidth)||1:1;
     w.style.left=(parseFloat(w.style.left)||w.offsetLeft)+dx/sc+'px';w.style.top=(parseFloat(w.style.top)||w.offsetTop)+dy/sc+'px'}}
-addEventListener('pointerup',()=>setTimeout(ovReach,60),true);{let q=0;addEventListener('pointermove',e=>{if(!e.buttons||q)return;q=requestAnimationFrame(()=>{q=0;ovReach()})},true)}addEventListener('resize',()=>setTimeout(ovReach,60));setInterval(ovReach,1000);
+addEventListener('pointerup',()=>setTimeout(ovReach,60),true);{let q=0;addEventListener('pointermove',e=>{if(!e.buttons||q)return;q=requestAnimationFrame(()=>{q=0;ovReach()})},true)}addEventListener('resize',()=>setTimeout(ovReach,60));setInterval(()=>{if(window.pxSoon)window.pxSoon('ovr',ovReach);else ovReach()},1000);
 function ovnTime(t){const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
 function ovnLog(){for(const c of OVN.list.slice()){const el=c.el;const i=OVN.list.indexOf(c);if(i>=0)OVN.list.splice(i,1);clearTimeout(c.tm);c.el=null;if(el){el.style.transition='transform 75ms ease-in,opacity 75ms ease-in';el.style.transform='translateX(120%)';el.style.opacity='0';setTimeout(()=>el.remove(),75)}}const b=OVN.bell,r=b.getBoundingClientRect(),z=ZOOM||1,L=OVN.log.slice(-12).reverse();
   const items=[{head:'Recent notifications'}].concat(L.length?L.map(o=>({label:o.text.slice(0,90),sub:ovnTime(o.t)+(o.go&&typeof ntLabel==='function'?' · '+ntLabel(o.go):''),act:()=>{if(o.go&&typeof ntGo==='function')ntGo(o.go)}})):[{label:'Nothing yet',dis:true}]);
@@ -47960,7 +47960,7 @@ function ufScTick(){try{if(document.hidden||UI.w9pf===false)return;const H=docum
       if(e>n*1e-5){ufScDraw(p,g,B[0],B[1],n,col,false);p._ufq=0;any=true;UFS.n++;continue}}
     if((p._ufq|0)<8){p._ufq=(p._ufq|0)+1;ufScDraw(p,g,null,null,0,col,true);any=true;if(p._ufq>=8)ufScClear(p)}}
   UFS.on=go||any;UFS.t=performance.now()}catch(e){console.error('Fortuan 4:2:1 pan scope',e)}}
-setInterval(ufScTick,50);
+setInterval(()=>{if(window.pxSoon)window.pxSoon('ufsc',ufScTick);else ufScTick()},50);/* task PX 2e: in the frame's read phase */
 try{window.UF_HOOKS=window.UF_HOOKS||{};window.UF_HOOKS.scope=()=>({on:!!UFS.on,drawn:UFS.n,last:UFS.t,scopes:[...document.querySelectorAll('#hdrin .lfpw>.ufsc')].length})}catch(e){}
 /* ===== end of task UF3 ===== */
 
@@ -52115,6 +52115,20 @@ function pxReadPhase(now){if(PXR.q.size){const t=performance.now();for(const el 
     if(c&&n>=c.t&&n-c.t>250&&n-c.t<1000){PXR.q.add(el);PXR.late++;return c.v}}
   return _op(el)}}
 {const _st=pxStat;pxStat=function(){const r=_st();r.reads=PXR.reads;r.late=PXR.late;return r};PX_HOOKS.stat=pxStat}
+/* ===== (task PX 2e) three box reads move to the frame's read phase (see tools/perf/px/px2e_edit.py): the pans' scopes (ufScTick, 20 a
+   second), the windows' reach check (ovReach, once a second) and the Controls button's fade (lfCtlFade, per pointer move) read boxes
+   first thing in the next full frame, before the frame function writes, instead of forcing a style and layout pass of their own.
+   pxSoon(key,fn[,ok]) -> true when queued; with no full frame in the last 250 ms it runs fn at once (or, with ok, leaves it to the
+   caller). UI.pxRead=false = as before. ===== */
+const PXQ={m:new Map(),last:-1e9,ran:0,now:0};
+function pxSoon(k,fn,ok){const t=performance.now();
+  if((typeof UI!=='undefined'&&UI.pxRead===false)||document.hidden||t-PXQ.last>250){if(ok)return false;PXQ.now++;fn();return true}
+  const q=PXQ.m.get(k);if(q){if(t-q.t>300){PXQ.m.delete(k);PXQ.now++;fn();return true}q.fn=fn;return true}
+  PXQ.m.set(k,{fn,t});return true}
+window.pxSoon=pxSoon;
+{const _rp=pxReadPhase;pxReadPhase=function(now){PXQ.last=performance.now();_rp.apply(this,arguments);if(PXQ.m.size){const L=[...PXQ.m.values()];PXQ.m.clear();
+    for(const q of L){PXQ.ran++;try{q.fn()}catch(e){console.error('task PX 2e',e)}}}}}
+{const _st=pxStat;pxStat=function(){const r=_st();r.soon=PXQ.ran;r.soonNow=PXQ.now;return r};PX_HOOKS.stat=pxStat}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -52287,7 +52301,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
 /* live fix: the Controls button above the tracks is faded dark grey and lights up as the pointer comes near; hover or open = normal */
 (function lfCtlFade(){const st=document.createElement('style');st.textContent='#bHcz#bHcz{opacity:calc(.3 + .7*var(--lfp,0));transition:opacity .15s}#bHcz#bHcz:hover,#bHcz#bHcz:focus-visible,#bHcz#bHcz.on{opacity:1}';document.head.appendChild(st);
  let raf=0,ev=null;const upd=()=>{raf=0;const b=document.getElementById('bHcz');if(!b||!ev)return;const r=b.getBoundingClientRect(),dx=Math.max(r.left-ev.clientX,0,ev.clientX-r.right),dy=Math.max(r.top-ev.clientY,0,ev.clientY-r.bottom),d=Math.hypot(dx,dy),R=90;b.style.setProperty('--lfp',Math.max(0,1-d/R).toFixed(2))};
- document.addEventListener('pointermove',e=>{ev=e;if(!raf)raf=requestAnimationFrame(upd)},{passive:true});
+ document.addEventListener('pointermove',e=>{ev=e;if(window.pxSoon&&window.pxSoon('lfcf',upd,1))return;if(!raf)raf=requestAnimationFrame(upd)},{passive:true});
  document.addEventListener('pointerleave',()=>{ev=null;const b=document.getElementById('bHcz');if(b)b.style.setProperty('--lfp',0)});})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====

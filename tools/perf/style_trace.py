@@ -38,7 +38,12 @@ def record(a):
             pg.evaluate('b=>__PX.play(b)', 0); pg.wait_for_timeout(3000)
             if a.idle: pg.evaluate('__PX.stop()'); pg.wait_for_timeout(6000)
             b.start_tracing(page=pg, categories=CATS + (['disabled-by-default-devtools.timeline.invalidationTracking'] if a.why else []))
-            pg.wait_for_timeout(int(a.secs * 1000))
+            if a.mouse:
+                import time as _t; t0 = _t.time(); i = 0; bx = pg.evaluate("(()=>{const b=document.getElementById('bHcz');if(!b)return [400,300];const r=b.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+                while _t.time() - t0 < a.secs:
+                    i += 1; pg.mouse.move(bx[0] + 40 + (i % 40) * 4, bx[1] + 30 + (i % 7) * 3); pg.wait_for_timeout(16)
+            else:
+                pg.wait_for_timeout(int(a.secs * 1000))
             return b.stop_tracing()
         finally:
             b.close()
@@ -86,6 +91,7 @@ if __name__ == '__main__':
     ap.add_argument('--index', default=os.path.join(ROOT, 'index.html')); ap.add_argument('--size', default='4k', choices=['4k', 'gate', 'small'])
     ap.add_argument('--glass', default='solid', choices=['glass', 'light', 'solid']); ap.add_argument('--secs', type=float, default=5)
     ap.add_argument('--settings', action='store_true', help='also open the Settings window'); ap.add_argument('--idle', action='store_true'); ap.add_argument('--why', action='store_true')
+    ap.add_argument('--mouse', action='store_true', help='move the pointer near the Controls button the whole time (a user moving the mouse)')
     ap.add_argument('--keep', help='also write the raw trace here (opens in chrome://tracing or the Performance panel)')
     ap.add_argument('--read', help='read a kept trace instead of recording'); ap.add_argument('--json', help='write the summary here')
     a = ap.parse_args()

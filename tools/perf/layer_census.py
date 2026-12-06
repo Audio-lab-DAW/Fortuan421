@@ -19,7 +19,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--index', default=os.path.join(ROOT, 'index.html'))
     ap.add_argument('--size', default='4k'); ap.add_argument('--glass', default='solid')
-    ap.add_argument('--idle', action='store_true'); ap.add_argument('--json'); ap.add_argument('--top', type=int, default=30)
+    ap.add_argument('--idle', action='store_true'); ap.add_argument('--settings', action='store_true', help='also open the Settings window'); ap.add_argument('--json'); ap.add_argument('--top', type=int, default=30)
     a = ap.parse_args()
     from alsong import alsong
     from playwright.sync_api import sync_playwright
@@ -33,7 +33,7 @@ def main():
             pg.route('https://app.test/**', alsong(lambda r: r.fulfill(body=src, content_type='text/html')))
             pg.goto('https://app.test/'); pg.wait_for_function('()=>window.AudioLab&&window.AudioLab.version', timeout=180000); pg.wait_for_timeout(7000)
             pg.evaluate('c=>{AudioLab.run(c)}', open(os.path.join(HERE, 'px_measure.js'), encoding='utf-8').read())
-            pg.evaluate('o=>__PX.setup(o)', dict(zoom=s['zoom'], full=True, mixer=True, devices=True, bars=16, beat=0, glass=a.glass))
+            pg.evaluate('o=>__PX.setup(o)', dict(zoom=s['zoom'], full=True, mixer=True, devices=True, settings=a.settings, bars=16, beat=0, glass=a.glass))
             pg.evaluate('b=>__PX.play(b)', 0); pg.wait_for_timeout(3000)
             if a.idle: pg.evaluate('__PX.stop()'); pg.wait_for_timeout(5000)
             cdp = cx.new_cdp_session(pg); got = []
