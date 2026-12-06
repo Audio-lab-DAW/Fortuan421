@@ -23,12 +23,15 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
 
 - T1 (6 Dec, alengine 0.83): QS1 run 1 list done (v.carOn carrier, kap, span, tauE, s8, Peters Newton, 1.4 tones, strike(atMerge)).
 
+- T2 (6 Dec, alengine 0.87): QS1 run 2 (dsp 5 to 7) done: Drone bands k+1 x note, Q 60+8k, 1/(k+1), bend with th, Cavities at
+  four fixed bubbles, Moan band 0..hi; Disk fadeLow, real heat, turbulence inward (dkTbC/dkRate), width, Flicker drift (flkT/flkW)
+  + 2nd harmonic, Fifth at note/3 and /2, hot spots at note/(k+1) with light curve and Tilt (disk() takes tilt). quasar_check 77.
+
 ## Next
-- QS1 runs 2 to 4 (docs/quasar-dsp.md newest sections): Drone/Disk numbers, Events and Real scale numbers, CPU forms.
-- Presets from docs/quasar-presets.json (QS1) when written; QS1 runs 2 to 4 (Drone/Disk, Events/Real scale numbers).
+- QS1 runs 3 to 4 (docs/quasar-dsp.md newest sections): Events and Real scale numbers (incl. Disk pair 1862/M, 2793/M), CPU forms.
+- Presets from docs/quasar-presets.json (QS1) when written.
 
 ## Open (needs from others)
-- (NB's shared tables, ci_local entry and the instrument report are done.)
 - BH2 needs: a public noteTrigger() (trigger every band + ctl = kCtl) and a trig mode 'Note' (no key buffer needed).
 
 ## Anchors

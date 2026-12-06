@@ -183,7 +183,7 @@ int main() {
         Out d0 = D(""), dOct = D(",\"doct\":2"), dScan = D(",\"dscan\":100"), dNoScan = D(",\"dscan\":0"), dR1 = D(",\"dripple\":1"), dR12 = D(",\"dripple\":12");
         ok(finite(d0) && peak(d0.L) > 0.02 && peak(d0.L) < 2 && peak(d0.L, (long)(3.5 * SR)) < 1e-5, "Drone sounds, sane, ends after release: peak " + std::to_string(peak(d0.L)));
         ok(zc(dOct) > 1.6 * zc(d0), "Drone Octave +2 is higher: " + std::to_string(zc(d0)) + " -> " + std::to_string(zc(dOct)) + " Hz");
-        ok(zc(dR12) > 1.5 * zc(dR1), "more Ripples reach higher: " + std::to_string(zc(dR1)) + " -> " + std::to_string(zc(dR12)) + " Hz");
+        ok(zc(dR12) > 1.25 * zc(dR1), "more Ripples reach higher: " + std::to_string(zc(dR1)) + " -> " + std::to_string(zc(dR12)) + " Hz");
         ok(side(dScan) > 4 * side(dNoScan) + 1e-4, "Scan turns the drone left and right: side " + std::to_string(side(dNoScan)) + " -> " + std::to_string(side(dScan)));
         Out dCav = D(",\"dcav\":100,\"dmoan\":0"), dNoCav = D(",\"dcav\":0,\"dmoan\":0");
         auto spread = [&](const Out& o) { double lo = 1e9, hi = 0; for (double t = 0.3; t < 2.9; t += 0.05) { const double r = rms(o, t, t + 0.05); lo = std::min(lo, r); hi = std::max(hi, r); } return hi / std::max(1e-9, lo); };
@@ -193,10 +193,47 @@ int main() {
         Out k0 = K(""), kCold = K(",\"dheat\":0"), kHot = K(",\"dheat\":100"), kSp = K(",\"dspots\":4,\"dfrate\":2"), kFl = K(",\"dflick\":100,\"dfrate\":4"), kFl0 = K(",\"dflick\":0");
         ok(finite(k0) && peak(k0.L) > 0.02 && peak(k0.L) < 2 && peak(k0.L, (long)(3.5 * SR)) < 1e-5, "Disk sounds, sane, ends after release: peak " + std::to_string(peak(k0.L)));
         ok(zc(kHot) > 1.08 * zc(kCold), "more Heat is brighter (the hot inside louder): " + std::to_string(zc(kCold)) + " -> " + std::to_string(zc(kHot)) + " Hz");
-        ok(side(kSp) > 4 * side(k0) + 1e-4, "Hot spots circle left and right: side " + std::to_string(side(k0)) + " -> " + std::to_string(side(kSp)));
+        ok(side(kSp) > 1.6 * side(k0) + 1e-4, "Hot spots circle left and right: side " + std::to_string(side(k0)) + " -> " + std::to_string(side(kSp)));
         ok(spread(kFl) > 1.5 * spread(kFl0), "Flicker pulses: level spread " + std::to_string(spread(kFl0)) + " -> " + std::to_string(spread(kFl)));
         Out kF = K(",\"dfifth\":100,\"dvisc\":0");
         ok(finite(kF) && peak(kF.L) < 2, "Fifth and Viscosity at the ends are finite and sane");
+        // ---- T2: QS1 run 2's numbers (docs/quasar-dsp.md 5 and 6, tools/qs-lab/run2_numbers.json) ----
+        auto gz = [](const Out& o, double f, double a, double b) {   // Goertzel power of the middle at f in [a, b) seconds
+            const long i0 = (long)(a * o.sr), i1 = std::min((long)o.L.size(), (long)(b * o.sr)); const double w = 2 * std::cos(2 * M_PI * f / o.sr);
+            double s1 = 0, s2 = 0; for (long i = i0; i < i1; i++) { const double s0 = o.L[i] + o.R[i] + w * s1 - s2; s2 = s1; s1 = s0; }
+            return (s1 * s1 + s2 * s2 - w * s1 * s2) / std::max(1L, i1 - i0);
+        };
+        auto db = [](double x) { return 20 * std::log10(std::max(1e-12, x)); };
+        {
+            const std::string d0s = "{\"preset\":\"quasar\",\"mass\":0,\"bin\":-90,\"rng\":-90,\"mat\":-90,\"fate\":\"Drone\",\"shot\":0,\"drn\":0,\"linger\":0.3";
+            auto R = [&](int n) { auto I = make(SR, d0s + ",\"dripple\":" + std::to_string(n) + "}"); return render(*I, SR, {{0.0, 6.0, 46}}, 6.2); };
+            Out r1 = R(1), r4 = R(4), r12 = R(12);
+            const double l1 = db(rms(r1, 1, 6)), l4 = db(rms(r4, 1, 6)), l12 = db(rms(r12, 1, 6));
+            ok(std::fabs(l4 - l12) < 2 && std::fabs(l1 - l4) < 4.2 && l4 > -26 && l4 < -12 && peak(r12.L) < 1.5,
+               "Drone level rule: Ripples 1, 4, 12 at " + std::to_string(l1) + ", " + std::to_string(l4) + ", " + std::to_string(l12) + " dB RMS (QS1 -16.1, -18.3, -18.2 at velocity 1)");
+            const double fBb2 = 116.54;
+            ok(gz(r1, fBb2, 1, 6) > 8 * gz(r1, fBb2 * 1.5, 1, 6) && gz(r1, fBb2, 1, 6) > 8 * gz(r1, fBb2 * 2, 1, 6), "Drone Ripples 1 peaks at the note (bands on whole multiples)");
+            auto Cv = [&](double cav) { auto I = make(SR, d0s + ",\"dmoan\":0,\"dscan\":50,\"dcav\":" + std::to_string(cav) + "}"); return render(*I, SR, {{0.0, 6.0, 46}}, 6.2); };
+            Out c1 = Cv(100), c0 = Cv(0);   // Scan 50 %: one turn in 7.55 s, the large bubble at 0.20 of a turn = 1.51 s
+            const double drop = db(rms(c1, 1.41, 1.61) / rms(c0, 1.41, 1.61)), out = db(rms(c1, 0.5, 0.7) / rms(c0, 0.5, 0.7));
+            ok(drop < -7 && drop > -22 && std::fabs(out) < 2, "Cavities 100 %: " + std::to_string(drop) + " dB inside the large bubble (QS1 -11.3; -15 at the bubble centre), " + std::to_string(out) + " dB outside");
+        }
+        {
+            const std::string k0s = "{\"preset\":\"quasar\",\"mass\":0,\"bin\":-90,\"rng\":-90,\"mat\":-90,\"fate\":\"Drone\",\"shot\":0,\"dsk\":0,\"linger\":0.3";
+            auto Kx = [&](const std::string& x, int note = 57) { auto I = make(SR, k0s + x + "}"); return render(*I, SR, {{0.0, 6.0, note}}, 6.2); };
+            Out f1 = Kx(",\"dfifth\":100,\"dflick\":0"), f0 = Kx(",\"dfifth\":0,\"dflick\":0");
+            const double g73 = gz(f1, 73.33, 1, 6) / gz(f0, 73.33, 1, 6), g110 = gz(f1, 110, 1, 6) / gz(f0, 110, 1, 6), g330 = gz(f1, 330, 1, 6) / gz(f0, 330, 1, 6);
+            ok(g73 > 3 && g110 > 3 && g330 < 0.2 * std::min(g73, g110), "Fifth at 1/3 and 1/2 of the note (220 Hz): gain at 73.3 Hz x" + std::to_string(g73) + ", 110 Hz x" + std::to_string(g110) + ", at the old 330 Hz x" + std::to_string(g330));
+            Out fl = Kx(",\"dflick\":100,\"dfrate\":6");
+            std::vector<float> env; for (double t = 1; t < 6; t += 0.005) env.push_back((float)rms(fl, t, t + 0.005));
+            Out E; E.sr = 200; E.L = env; E.R.assign(env.size(), 0.f);
+            double mean = 0; for (float e : env) mean += e; mean /= env.size(); for (auto& e : E.L) e -= (float)mean;
+            const double p6 = gz(E, 6, 0, 5), p3 = gz(E, 3, 0, 5), p10 = gz(E, 10, 0, 5);
+            ok(p6 > 3 * p3 && p6 > 2 * p10, "Flicker 100 % at 6 Hz: the envelope peaks at 6 Hz (x" + std::to_string(p6 / std::max(1e-12, p3)) + " over 3 Hz, x" + std::to_string(p6 / std::max(1e-12, p10)) + " over 10 Hz)");
+            Out h90 = Kx(",\"dspots\":1,\"btilt\":90,\"dflick\":0", 69), h0 = Kx(",\"dspots\":1,\"btilt\":0,\"dflick\":0", 69);
+            double e90 = 0, e0 = 0; for (double t = 0.5; t < 6; t += 0.25) { e90 += gz(h90, 440 * 1.45, t, t + 0.25); e0 += gz(h0, 440 * 1.45, t, t + 0.25); }
+            ok(e90 > 2 * e0, "Hot spot seen edge-on (Tilt 90) sweeps up to 1.45 x the note (QS1: 0.68 to 1.62): x" + std::to_string(e90 / std::max(1e-12, e0)) + " the energy there");
+        }
         auto C = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"drn\":-6,\"dsk\":-6,\"dspots\":6,\"dfifth\":100,\"bin\":-90,\"rng\":-90}");
         const auto t0 = std::chrono::steady_clock::now();
         Out o = render(*C, SR, {{0, 10, 45}, {0, 10, 52}, {0, 10, 57}, {0, 10, 64}}, 10);
