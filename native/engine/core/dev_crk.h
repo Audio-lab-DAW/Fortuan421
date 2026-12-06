@@ -59,7 +59,9 @@ inline double rnd(int seed, int64_t k, int c) {   // Math.imul hash of crkCore
 inline double sm(double x) { return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); }
 inline double Pf(double u, double m) { return (1 - m) * u + m * (.5 - .5 * std::cos(PI * u)); }
 
-struct PatP { int n = 3; double lv[8] = {0}; double d = .45, sh = .15, sw = 0, rl = 0, rt = 0; int seed = 1, md = 0; double spr = 0, esS = 0; };
+struct PatP { int n = 3; double lv[8] = {0}; double d = .45, sh = .15, sw = 0, rl = 0, rt = 0; int seed = 1, md = 0; double spr = 0, esS = 0;
+    // task CPD (6 Dec 2026): a pattern drawn with the pen has its own length dd and shape hh per step (index.html crkPD); cd false: Length and Shape for all
+    bool cd = false; double dd[8] = {0}, hh[8] = {0}; };
 struct Pulse { int64_t k = INT64_MIN; int j = 0; double s = 0, lv = 0, gl = 1, gr = 1, gap = 1, L = 0, e = 0, ef = 0, R = 0, a = 1, evd = -1; double ev[12]; int nev = 0; };
 
 struct Pat {
@@ -76,9 +78,9 @@ struct Pat {
         Pulse& q = c[(uint64_t)k & 63];
         if (q.k == k) return q;
         base(k, q); Pulse nx; base(k + 1, nx); q.gap = std::max(.02, nx.s - q.s);
-        const double es = P.esS;
-        if (P.md == 0) { const double L = std::max(1e-6, std::min(P.d, 1.0) * q.gap); double e = std::max(P.sh * L / 2, es); if (e > L / 2) e = L / 2; q.L = L; q.e = e; }
-        else { const double L = std::max(1e-6, P.d * q.gap); double ef = std::max(es, 0.0); if (ef > L * .5) ef = L * .5; q.L = L; q.ef = ef; q.R = std::max(1e-6, L - ef); q.a = 1 + 5 * P.sh; }
+        const double es = P.esS, D = P.cd ? P.dd[q.j] : P.d, SH = P.cd ? P.hh[q.j] : P.sh;   // task CPD: per step when drawn
+        if (P.md == 0) { const double L = std::max(1e-6, std::min(D, 1.0) * q.gap); double e = std::max(SH * L / 2, es); if (e > L / 2) e = L / 2; q.L = L; q.e = e; }
+        else { const double L = std::max(1e-6, D * q.gap); double ef = std::max(es, 0.0); if (ef > L * .5) ef = L * .5; q.L = L; q.ef = ef; q.R = std::max(1e-6, L - ef); q.a = 1 + 5 * SH; }
         return q;
     }
     Pulse& at0(double ph) { const int64_t k0 = (int64_t)std::floor(ph); for (int64_t k = k0 + 1; k >= k0 - 2; k--) { Pulse& q = get(k); if (q.s <= ph) return q; } return get(k0 - 2); }
@@ -171,6 +173,9 @@ struct Fractal : Processor {
         for (int i = 0; i < 8; i++) { char k[4] = {'l', (char)('1' + i), 0, 0}; P.lv[i] = dsp::clampd(G_(k, LD[i]) / 100, 0, 1); }
         P.d = dsp::clampd(G_("len", 45) / 100, .02, 1); P.sh = dsp::clampd(G_("shp", 15) / 100, 0, 1); P.sw = G_("sw", 0) / 100; P.rl = G_("rl", 0) / 100; P.rt = G_("rt", 0) / 100;
         P.seed = (int)std::lround(G_("seed", 1)); P.md = p.is("md", "s") ? 1 : 0; P.spr = G_("spr", 0) / 100;
+        P.cd = std::lround(G_("cd", 0)) == 1;   // task CPD: the drawn lengths and shapes (d1..d8, h1..h8), only with cd 1
+        if (P.cd) for (int i = 0; i < 8; i++) { char kd[4] = {'d', (char)('1' + i), 0, 0}, kh[4] = {'h', (char)('1' + i), 0, 0};
+            P.dd[i] = dsp::clampd(G_(kd, P.d * 100) / 100, .02, 1); P.hh[i] = dsp::clampd(G_(kh, P.sh * 100) / 100, 0, 1); }
         bool nsy; double nhz; rate(G_("spd", 35), bpm, nsy, nhz);
         const double nt0 = -double(c.beat0) * 60 / bpm;
         const bool hard = !haveP || nt0 != t0 || nsy != sy || (nsy && nhz != hz);

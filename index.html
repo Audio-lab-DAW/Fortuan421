@@ -8448,7 +8448,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.824',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.825',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -18262,8 +18262,10 @@ function crkCore(){
  Pat.prototype.get=function(k){let q=this.c.get(k);if(q)return q;const P=this.P;q=pulse(P,k);const nx=pulse(P,k+1);q.gap=Math.max(.02,nx.s-q.s);
   /* shape of this pulse in steps (x from its start) */
   const es=P.esS;/* smallest edge (smooth) in steps */
-  if(P.md===0){const L=Math.max(1e-6,Math.min(P.d,1)*q.gap);let e=Math.max(P.sh*L/2,es);if(e>L/2)e=L/2;q.L=L;q.e=e}
-  else{const L=Math.max(1e-6,P.d*q.gap);let ef=Math.max(es,0);if(ef>L*.5)ef=L*.5;q.L=L;q.ef=ef;q.R=Math.max(1e-6,L-ef);q.a=1+5*P.sh}
+  /* task CPD: a drawn pattern (dd, hh) has its own length and shape per step; without one every step uses Length and Shape */
+  const D=P.dd?P.dd[q.j]:P.d,SH=P.hh?P.hh[q.j]:P.sh;
+  if(P.md===0){const L=Math.max(1e-6,Math.min(D,1)*q.gap);let e=Math.max(SH*L/2,es);if(e>L/2)e=L/2;q.L=L;q.e=e}
+  else{const L=Math.max(1e-6,D*q.gap);let ef=Math.max(es,0);if(ef>L*.5)ef=L*.5;q.L=L;q.ef=ef;q.R=Math.max(1e-6,L-ef);q.a=1+5*SH}
   if(this.c.size>16){const it=this.c.keys();for(let i=0;i<8;i++)this.c.delete(it.next().value)}this.c.set(k,q);return q};
  /* which pulse is sounding at phase ph (in steps) */
  Pat.prototype.at=function(ph){const l=this.last;if(l!==null&&l.s<=ph&&(l.nx||(l.nx=this.get(l.k+1))).s>ph)return l;const q=this.at0(ph);this.last=q;return q};
@@ -18444,7 +18446,7 @@ const crkG=(o,k)=>{const v=o[k];return v!=null&&v!==''&&isFinite(+v)?+v:CRKP[k][
 function crkSpdLab(v,bpm){const R=CRKC.rate(+v,bpm||((typeof S!=='undefined'&&S.bpm)||120));if(R.sy)return R.lab;const f=R.hz,p=Math.round(69+12*Math.log2(f/440));return(f<100?f.toFixed(1):Math.round(f))+' Hz'+(f>=20?' ('+nname(p)+')':'')}
 /* what the engine and the picture need: the pattern, the rate, the after-effects */
 function crkPat(o,bpm){const n=Math.round(clamp(crkG(o,'ns'),2,8)),lv=[];for(let i=0;i<8;i++)lv.push(clamp(crkG(o,'l'+(i+1))/100,0,1));
-  return{n,lv,d:clamp(crkG(o,'len')/100,.02,1),sh:clamp(crkG(o,'shp')/100,0,1),sw:crkG(o,'sw')/100,rl:crkG(o,'rl')/100,rt:crkG(o,'rt')/100,seed:Math.round(crkG(o,'seed')),md:o.md==='s'?1:0,spr:crkG(o,'spr')/100,esS:0}}
+  const r={n,lv,d:clamp(crkG(o,'len')/100,.02,1),sh:clamp(crkG(o,'shp')/100,0,1),sw:crkG(o,'sw')/100,rl:crkG(o,'rl')/100,rt:crkG(o,'rt')/100,seed:Math.round(crkG(o,'seed')),md:o.md==='s'?1:0,spr:crkG(o,'spr')/100,esS:0};crkPD(o,r);return r}
 function crkBase(o,c,bpm){const off=typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext,R=CRKC.rate(crkG(o,'spd'),bpm);
   return{t0:c?originT(c):0,run:off||c!==ctx?1:(play.on?1:0),sy:R.sy,hz:R.hz,mix:clamp(crkG(o,'mix')/100,0,1),smS:crkG(o,'sm')/1000,pha:crkG(o,'pha')/100,phr:crkG(o,'phr'),phf:crkG(o,'phf')/100,dep:crkG(o,'dep')/1000,pat:crkPat(o,bpm)}}
 const crkBpm=()=>(typeof S!=='undefined'&&S.bpm)||120;
@@ -18465,20 +18467,22 @@ function crkPaint(o,w,h,xr,B,st){const FONT='-apple-system,BlinkMacSystemFont,"S
   const y0=thumb?18:24,y1=Math.round(h*(thumb?.62:.6)),Hh=y1-y0;
   /* scale: 0 to 100% */
   o.lineWidth=1;for(const f of[0,.5,1]){const y=Math.round(y1-f*Hh)+.5;o.strokeStyle=f?'rgba(255,255,255,.07)':'rgba(255,255,255,.22)';o.beginPath();o.moveTo(x0,y);o.lineTo(x1,y);o.stroke();if(!thumb&&f)T(f===1?'100%':'50%',x1,y-2,'rgba(255,255,255,.28)',8,'right')}
-  const span=2*n,pp=Object.assign({},P),Pt=new CRKC.Pat(pp);pp.esS=B.smS*B.hz;const s0=st.ph!=null?st.ph-n*.5:0,X=ph=>x0+(ph-s0)/span*(x1-x0),Nx=Math.max(64,Math.round(x1-x0)*2),dps=span/Nx*.5;
+  const span=st.pen?n:2*n,pp=Object.assign({},P),Pt=new CRKC.Pat(pp);pp.esS=B.smS*B.hz;const PH=st.pen&&st.ph!=null?((st.ph%n)+n)%n:st.ph,s0=st.pen?0:PH!=null?PH-n*.5:0,X=ph=>x0+(ph-s0)/span*(x1-x0),Nx=Math.max(64,Math.round(x1-x0)*2),dps=span/Nx*.5;
   /* step letters and dial heights */
-  for(let k=Math.floor(s0);k<=s0+span;k++){const q=Pt.get(k),xa=X(q.s),xm=X(q.s+Math.min(q.L||q.gap,q.gap)/2);if(xa<x0-20||xa>x1)continue;const cur=st.ph!=null&&st.ph>=q.s&&st.ph<q.s+q.gap;
+  for(let k=Math.floor(s0);k<=s0+span;k++){const q=Pt.get(k),xa=X(q.s),xm=X(q.s+Math.min(q.L||q.gap,q.gap)/2);if(xa<x0-20||xa>x1)continue;const cur=PH!=null&&PH>=q.s&&PH<q.s+q.gap;
    o.strokeStyle='rgba(255,255,255,'+(cur?.18:.05)+')';o.beginPath();o.moveTo(Math.round(xa)+.5,y0-4);o.lineTo(Math.round(xa)+.5,y1);o.stroke();
-   if(xm>=x0&&xm<=x1){T(CRKL8[q.j],xm,y1+(thumb?11:13),cur?'#fff':k>=n||k<0?'rgba(255,255,255,.3)':'rgba(255,255,255,.7)',thumb?9:10,'center',1);if(!thumb&&P.lv[q.j]>0)T(Math.round(P.lv[q.j]*100)+'',xm,Math.max(y0+6,y1-P.lv[q.j]*Hh-4),'rgba(255,255,255,.4)',8,'center')}}
+   if(xm>=x0&&xm<=x1){T(CRKL8[q.j],xm,y1+(thumb?11:13),cur?'#fff':k>=n||k<0?'rgba(255,255,255,.3)':'rgba(255,255,255,.7)',thumb?9:10,'center',1);if(!thumb&&(!st.pen||st.pen==='lv')&&P.lv[q.j]>0)T(Math.round(P.lv[q.j]*100)+'',xm,Math.max(y0+6,y1-P.lv[q.j]*Hh-4),'rgba(255,255,255,.4)',8,'center')}}
+  if(st.pen)crkPenCols(o,X,n,y0,y1);
   /* the pulses */
   o.beginPath();o.moveTo(x0,y1);for(let i=0;i<=Nx;i++){const ph=s0+span*i/Nx,q=Pt.at(ph),v=CRKC.val(Pt,q,ph,dps);o.lineTo(x0+(x1-x0)*i/Nx,y1-v*Hh)}o.lineTo(x1,y1);o.closePath();
   const gr=o.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,'rgba(255,95,162,.55)');gr.addColorStop(1,'rgba(255,95,162,.08)');o.fillStyle=gr;o.fill();
   o.beginPath();for(let i=0;i<=Nx;i++){const ph=s0+span*i/Nx,q=Pt.at(ph),v=CRKC.val(Pt,q,ph,dps),x=x0+(x1-x0)*i/Nx,y=y1-v*Hh;i?o.lineTo(x,y):o.moveTo(x,y)}
   o.strokeStyle=AC;o.lineWidth=st.lit?2:1.4;if(st.lit){o.shadowColor=AC;o.shadowBlur=8}o.stroke();o.shadowBlur=0;
-  if(st.ph!=null){const x=X(st.ph);o.fillStyle='rgba(255,255,255,.85)';o.fillRect(Math.round(x),y0-4,1.5,y1-y0+4)}
+  if(st.pen)crkPenPaint(o,st.pen,P,Pt,X,y0,y1,Hh,n,T);
+  if(PH!=null){const x=X(PH);o.fillStyle='rgba(255,255,255,.85)';o.fillRect(Math.round(x),y0-4,1.5,y1-y0+4)}
   /* heading */
   const per=n/B.hz,lab=B.sy?crkSpdLab(st.spd,st.bpm)+' per step':crkSpdLab(st.spd,st.bpm)+' pulses';
-  T((st.kf?'pulses follow the key · ':'')+(B.pat.md?'Pump · ':'')+lab+' · one round '+(per>=1?per.toFixed(2)+' s':per>=.01?(per*1000).toFixed(0)+' ms':(per*1000).toFixed(2)+' ms'),x0,thumb?11:14,'rgba(255,255,255,.6)',thumb?8.5:9.5);
+  if(st.pen)T(CRKPENH[st.pen],x0,thumb?11:14,'rgba(127,231,255,.95)',thumb?8.5:9.5,'left',1);else T((st.kf?'pulses follow the key · ':'')+(B.pat.md?'Pump · ':'')+lab+' · one round '+(per>=1?per.toFixed(2)+' s':per>=.01?(per*1000).toFixed(0)+' ms':(per*1000).toFixed(2)+' ms'),x0,thumb?11:14,'rgba(255,255,255,.6)',thumb?8.5:9.5);
   /* the lower part */
   const ly0=y1+(thumb?18:30),ly1=h-(thumb?6:16);if(ly1-ly0<14)return;
   if(!fast){/* one bar at the real speed */const bar=4*60/(st.bpm||120),cnt=bar*B.hz,Lp=Object.assign({},P);Lp.esS=B.smS*B.hz;const Lt=new CRKC.Pat(Lp),N2=Math.round(x1-x0);
@@ -18500,11 +18504,11 @@ function crkDrawC(g,w,h,key,owner,paint){let E=CRKCV.get(owner);if(!E){E={key:''
 function crkNow(B,bpm){if(!ctx||!play.on)return null;const t=ctx.currentTime-originT(ctx);return{ph:B.sy?t*B.hz:null,bp:t*bpm/60}}
 /* ---- the effect ---- */
 function crkFxDraw(g,w,h,f){const p=f.p,open=f.kOpen!==false,xr=open?Math.max(200,w-PBXW.crk):w-44,bpm=crkBpm(),B=crkBase(p,null,bpm),nw=crkNow(B,bpm),st={thumb:false,spd:crkG(p,'spd'),bpm,ph:nw?nw.ph:null,bp:nw?nw.bp:null,lit:!!nw};
-  crkDrawC(g,w,h,JSON.stringify([B.pat,B.hz,B.smS,xr,st.ph==null?'':Math.round(st.ph*200),st.bp==null?'':Math.round(st.bp*100)]),f,o=>crkPaint(o,w,h,xr,B,st))}
+  st.pen=crkPenT(p);CRKGEO.set(f,crkGeo(h,xr));crkDrawC(g,w,h,JSON.stringify([st.pen,B.pat,B.hz,B.smS,xr,st.ph==null?'':Math.round(st.ph*200),st.bp==null?'':Math.round(st.bp*100)]),f,o=>crkPaint(o,w,h,xr,B,st))}
 /* one click puts one of the app's own effects right after this one */
 function crkAddAfter(t,f,type){if(!t||!FXDEF[type])return;pushUndo();const x=mkFx(type),i=f?t.fx.indexOf(f):-1;t.fx.splice(f?(i<0?t.fx.length:i+1):0,0,x);changed(true);renderFx();toast(FXDEF[type].name+' added after '+(f?FXDEF[f.type].name:t.inst?'the instrument':'it')+'.',{device:[t.id,x.id]})}
 /* ---- presets: the pattern part is shared, the instrument adds its sound ---- */
-const crkPP=(o)=>Object.assign({ns:4,l1:100,l2:100,l3:100,l4:100,l5:100,l6:100,l7:100,l8:100,spd:35,len:45,shp:15,sm:.6,sw:0,rl:0,rt:0,seed:1,mix:100,spr:0,dep:0,pha:0,phr:.3,phf:40,md:'p'},o);
+const crkPP=(o)=>Object.assign({cd:0,ns:4,l1:100,l2:100,l3:100,l4:100,l5:100,l6:100,l7:100,l8:100,spd:35,len:45,shp:15,sm:.6,sw:0,rl:0,rt:0,seed:1,mix:100,spr:0,dep:0,pha:0,phr:.3,phf:40,md:'p'},o);
 const CRKPAT=[
  ['Your drawing',[
   ['draw','A B C, as drawn (1/16)',crkPP({ns:3,l1:35,l2:100,l3:65,spd:35,len:40,shp:10})],
@@ -18557,10 +18561,10 @@ function crkPush(I){I.r=Math.max(.05,crkG(I,'rel')+.03);if(!ctx)return;const m=C
 function crkInDraw(g,w,h,I,tm,act,age,hit){const thumb=w<700&&typeof IBCTX!=='undefined'&&!!IBCTX,open=I.kOpen!==false,xr=thumb?w:open?Math.max(200,w-CRKW):w-34,bpm=crkBpm(),B=crkBase(I,null,bpm);
   const lit=!!hit&&age>=-.03&&age<(hit.dur||0)+crkG(I,'rel'),note=lit?hit.p:(CRKN.get(I)??45);if(I.kf==='p'||I.kf==='c'){B.hz=440*Math.pow(2,(note+12*(+I.oc||0)-69)/12)*(I.kf==='c'?B.pat.n:1);B.sy=0}
   const nw=crkNow(B,bpm),st={thumb,spd:crkG(I,'spd'),bpm,ph:nw&&!I.rtg&&!(I.kf==='p'||I.kf==='c')?nw.ph:null,bp:nw?nw.bp:null,lit,kf:I.kf==='p'||I.kf==='c'};if(st.kf)st.spd=60+40*Math.log(B.hz/(bpm*16/60))/Math.log(4000/(bpm*16/60));
-  crkDrawC(g,w,h,JSON.stringify([B.pat,B.hz,B.smS,xr,lit,st.ph==null?'':Math.round(st.ph*200),st.bp==null?'':Math.round(st.bp*100)]),I,o=>crkPaint(o,w,h,xr,B,st))}
+  st.pen=thumb?null:crkPenT(I);if(!thumb)CRKGEO.set(I,crkGeo(h,xr));crkDrawC(g,w,h,JSON.stringify([st.pen,B.pat,B.hz,B.smS,xr,lit,st.ph==null?'':Math.round(st.ph*200),st.bp==null?'':Math.round(st.bp*100)]),I,o=>crkPaint(o,w,h,xr,B,st))}
 /* the knobs shown: the step dials only as many as there are steps */
 const CRKTABS={p:['ns','STEPS','spd','len','shp','mix'],pf:['ns','spd','shp','STEPS','mix','len'],f:['sm','sw','rl','rt','seed'],a:['pha','phr','phf','spr','dep'],s:['tone','att','rel','det','sub','vs']};
-const crkKeys=(tab,o)=>{const n=Math.round(clamp(crkG(o,'ns'),2,8));return CRKTABS[tab].flatMap(k=>k==='STEPS'?[1,2,3,4,5,6,7,8].slice(0,n).map(i=>'l'+i):[k])};
+const crkKeys=(tab,o)=>{const n=Math.round(clamp(crkG(o,'ns'),2,8));return CRKTABS[tab].filter(k=>!(+o.cd===1&&(k==='len'||k==='shp'))).flatMap(k=>k==='STEPS'?[1,2,3,4,5,6,7,8].slice(0,n).map(i=>'l'+i):[k])};
 function crkDev(t,I,kn){CRKNS.set(I,Math.round(crkG(I,'ns')));const thumb=typeof IBCTX!=='undefined'&&IBCTX,open=I.kOpen!==false,tab=I.ctab||'p',
    K=k=>ctl('kn','fx:ck:'+k,CRKLB[k],k==='ns'||k==='seed'?specSnap(CRKP[k],1):specD(CRKP[k]),()=>crkG(I,k),v=>{I[k]=v;crkPush(I);changed(false)}),
    sg=(k,cur,opts,tip)=>`<div class="seg" title="${esc(tip)}">${opts.map(([v,l])=>`<button data-ckb="${k}:${v}" title="${esc(tip)}"${String(cur)===String(v)?' class="on"':''}>${l}</button>`).join('')}</div>`,
@@ -18575,6 +18579,7 @@ function crkDev(t,I,kn){CRKNS.set(I,Math.round(crkG(I,'ns')));const thumb=typeof
    if(tab==='p')row=`<div class="emr"><span class="eml" style="margin-left:0">Kind</span>${sg('md',I.md||'p',CRKMD,'Pulse: short pulses with silence between them, the shape of your drawing. Pump: the level dips at the start of each step and comes back, like a sidechain from a kick, as a loop')}<span class="eml">Pulses follow key</span>${sl('kf',I.kf||'off',CRKKF,'Off: Speed sets how fast the pulses come. Pulse = key: the pulse rate is the note you play, so the buzz is in tune. Pattern = key: one round of the pattern is the note, the pulses come steps times faster')}</div>`;
    else if(tab==='s')row=`<div class="emr"><span class="eml" style="margin-left:0">Sound</span>${sl('wv',I.wv||'saw',CRKWV,'The sound that is chopped: a saw, a square, a sine, noise, two saws tuned apart, or a saw with a sine one octave below')}${B('rtg','Restart',!!I.rtg,'On: every note starts the pattern from step A. Off: the pattern runs with the song, so every note lands where the song is')}<span class="eml">Octave</span>${sl('oc',String(+I.oc||0),[['-2','-2'],['-1','-1'],['0','0'],['1','+1'],['2','+2']],'Plays everything one or two octaves lower or higher')}</div>`;
    else if(tab==='a')row=`<div class="emr"><span class="eml" style="margin-left:0">Add after</span>${B('add:phaser','Phaser',false,'Puts the app\'s Phaser after this instrument')}${B('add:vdelay','Vector Delay',false,'Puts Vector Delay (particles, a 3D space of echoes) after this instrument')}${B('add:chorus','Chorus',false,'Puts Chorus / Flanger after this instrument')}${B('add:imager','Stereo Imager',false,'Puts the Stereo Imager after this instrument')}</div>`;
+   if(tab==='p')row+=crkPenRow(I,B,sg);
    body=`<div class="pzks emc"><div class="emr emtabs">${tabs}</div>${row}<div class="emk vgk">${crkKeys(tab,I).map(K).join('')}</div></div>`}
   return grp(instShell(t,I,'Fractal',`<canvas class="ivz" data-k="crk_main" title="Your pattern: each spike is one step, as high as its dial (A, B, C ...). Slow: one bar of the song below. Fast: the tone the pulses make, as overtones against Hz. Click to hear the last note."></canvas>${body}`,'emd vgd vfd ckd pbx'))}
 function crkInit(){
@@ -18595,10 +18600,12 @@ function crkInit(){
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ckb]');if(!b)return;const t=cur();if(!t)return;const I=t.inst,[k,v]=b.dataset.ckb.split(':');
     if(k==='tab'){I.ctab=v;renderFx();return}
     if(k==='add'){crkAddAfter(t,null,v);return}
+    if(k==='pen'||k==='ptool'){crkPenSet(I,k,v);renderFx();return}
+    if(k==='pall'||k==='pclr'){pushUndo();crkPenAll(I,k,v);crkPush(I);changed(false);renderFx();return}
     pushUndo();if(k==='md')I.md=v;else if(k==='rtg')I.rtg=!I.rtg;
     crkPush(I);changed(false);renderFx()});
   fxin.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('select[data-cks]');if(!s)return;const t=cur();if(!t)return;pushUndo();const k=s.dataset.cks;t.inst[k]=k==='oc'?+s.value:s.value;crkPush(t.inst);changed(false);renderFx()},true);
-  fxin.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('canvas.ivz[data-k=crk_main]');if(!cv||e.button!==0)return;const t=cur();if(!t)return;e.stopImmediatePropagation();e.preventDefault();preview(t,CRKN.get(t.inst)??45,.9)},true);
+  fxin.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('canvas.ivz[data-k=crk_main]');if(!cv||e.button!==0)return;const t=cur();if(!t)return;if(crkPenDown(e,cv,t.inst,t.inst,()=>crkPush(t.inst)))return;e.stopImmediatePropagation();e.preventDefault();preview(t,CRKN.get(t.inst)??45,.9)},true);
   {const _rf=renderFx;renderFx=function(){const r=_rf.apply(this,arguments);crkMarks();try{for(const el of fxin.querySelectorAll('[data-c^="fx:ck:"]')){const k=el.dataset.c.slice(6);if(CRKTIP[k])el.title=CRKLB[k]+': '+CRKTIP[k]+' Drag to change, double-click to reset.'}}catch(e){}return r}}
   /* ---- effect ---- */
   const FP={};for(const k of['ns','l1','l2','l3','l4','l5','l6','l7','l8','spd','len','shp','sm','sw','rl','rt','seed','mix','spr','dep','pha','phr','phf'])FP[k]=CRKP[k];
@@ -18612,9 +18619,11 @@ function crkInit(){
   if(!FXCAT.find(x=>x[0]==='Modulation')[1].includes('crk'))FXCAT.find(x=>x[0]==='Modulation')[1].push('crk');
   FXBTN.crk=[['tp','Pattern','The steps, their levels, speed, length and shape'],['tf','Feel','Smooth, swing and randomness'],['ta','After','Phaser and 3D after the chopping, and one click to add one of the app\'s effects after this one'],
    ['xph','+ Phaser','Puts the app\'s Phaser right after this effect'],['xvd','+ Vector Delay','Puts Vector Delay (particles, a 3D space of echoes) right after this effect'],['xch','+ Chorus','Puts Chorus / Flanger right after this effect']];
-  NACT.crk=(f,a,t)=>{if(a[0]==='x'){crkAddAfter(t,f,{xph:'phaser',xvd:'vdelay',xch:'chorus'}[a]);return}f.p._tp=a==='tp';f.p._tf=a==='tf';f.p._ta=a==='ta';renderFx()};
+  FXBTN.crk.push(...CRKFXB);
+  NACT.crk=(f,a,t)=>{if(a[0]==='d'){crkFxPen(f,a);return}if(a[0]==='x'){crkAddAfter(t,f,{xph:'phaser',xvd:'vdelay',xch:'chorus'}[a]);return}f.p._tp=a==='tp';f.p._tf=a==='tf';f.p._ta=a==='ta';renderFx()};
   {const _fd=fxDevHtml;fxDevHtml=function(t,f,kn){if(!f||f.type!=='crk')return _fd.apply(this,arguments);const D=FXDEF.crk,p0=D.p,s0=FXSEL.crk,b0=FXBTN.crk,p=f.p;CRKNS.set(f,Math.round(crkG(p,'ns')));if(!(p._tp||p._tf||p._ta))p._tp=true;const tab=p._tf?'f':p._ta?'a':'p',q={};
-    for(const k of crkKeys(tab==='p'?'pf':tab,p))q[k]=p0[k];D.p=q;FXSEL.crk=tab==='p'?s0:[];FXBTN.crk=b0.filter(b=>b[0][0]==='t'||tab==='a');try{return _fd.apply(this,arguments)}finally{D.p=p0;FXSEL.crk=s0;FXBTN.crk=b0}}}
+    for(const k of crkKeys(tab==='p'?'pf':tab,p))q[k]=p0[k];D.p=q;FXSEL.crk=tab==='p'?s0:[];FXBTN.crk=b0.filter(b=>b[0][0]==='t'||(tab==='a'&&b[0][0]==='x')||(tab==='p'&&crkFxBOk(p,b[0])));try{return _fd.apply(this,arguments)}finally{D.p=p0;FXSEL.crk=s0;FXBTN.crk=b0}}}
+  fxin.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('canvas.viz');if(!cv||e.button!==0)return;const t=curT(),f=t&&t.fx.find(q=>q.id===cv.dataset.id);if(!f||f.type!=='crk')return;crkPenDown(e,cv,f,f.p,null)},true);
   /* the number of steps changes how many dials there are */
   fxin.addEventListener('pointerup',()=>setTimeout(()=>{const t=curT();if(!t)return;let need=t.inst&&crkOK(t.inst)&&CRKNS.get(t.inst)!==Math.round(crkG(t.inst,'ns'));
     for(const f of t.fx||[])if(f.type==='crk'&&CRKNS.has(f)&&CRKNS.get(f)!==Math.round(crkG(f.p,'ns')))need=true;if(need)renderFx()},0));
@@ -18624,6 +18633,54 @@ function crkInit(){
   /* latency: the chopping runs between two filters, 45 samples; the app's delay compensation lines the other tracks up. At Mix 0 there is none */
   {const _fl=fxLat;fxLat=function(f,sr){if(f&&f.on&&f.type==='crk')return crkG(f.p,'mix')>0?CRKC.LAT:0;return _fl.apply(this,arguments)}}
 }
+
+/* ===== task CPD (the user, 6 Dec 2026): the pen. "Press it and draw your own steps how you want, also if it's rounded off,
+   so you can have a completely custom drawn pattern." Tools: Height (the step levels A..H, the same as the dials), Length
+   (how long each pulse is) and Round (sharp to round edges). Length and Round make a drawing: cd 1 with d1..d8 and h1..h8
+   (0..100, like Length and Shape), saved with the project and read by crkCore and 421Thalamus. "Use dials" goes back. ===== */
+const CRKGEO=new WeakMap();
+const CRKPENI='<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M11.2 2.2l2.6 2.6-7.9 7.9-3.4.8.8-3.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9.6 3.8l2.6 2.6" stroke="currentColor" stroke-width="1.5"/></svg>';
+const CRKPENH={lv:'Pen · Height: drag across the steps to draw how high each one is',len:'Pen · Length: drag inside a step, left is short, right is the whole step',rd:'Pen · Round: drag up for round edges, down for sharp ones'};
+const crkGeo=(h,xr)=>({x0:14,x1:xr-14,y0:24,y1:Math.round(h*.6)});
+const crkGD=(o,k,d)=>{const v=o[k];return v!=null&&v!==''&&isFinite(+v)?+v:d};
+function crkPenT(o){return o&&o._dpen?(o._dlen?'len':o._drd?'rd':'lv'):null}
+/* the drawing's lengths and shapes per step, only when one was drawn: without it the pattern (and its sound) is exactly as before */
+function crkPD(o,r){if(+o.cd!==1)return;const L=crkG(o,'len'),S=crkG(o,'shp');r.dd=[];r.hh=[];for(let i=1;i<=8;i++){r.dd.push(clamp(crkGD(o,'d'+i,L)/100,.02,1));r.hh.push(clamp(crkGD(o,'h'+i,S)/100,0,1))}}
+/* the first stroke of Length or Round starts the drawing from the dials, so nothing jumps */
+function crkPenSeed(o){if(+o.cd===1)return;const L=crkG(o,'len'),S=crkG(o,'shp');for(let i=1;i<=8;i++){o['d'+i]=L;o['h'+i]=S}o.cd=1}
+function crkPenSet(o,k,v){if(k==='pen'){o._dpen=!o._dpen;if(o._dpen&&!o._dlen&&!o._drd)o._dlv=true;return}o._dlv=v==='lv';o._dlen=v==='len';o._drd=v==='rd'}
+function crkPenAll(o,k,v){if(k==='pclr'){o.cd=0;return}crkPenSeed(o);for(let i=1;i<=8;i++)o['h'+i]=+v}
+/* one point of a stroke: the step under the pen gets the value; a fast stroke fills the steps it jumped over */
+function crkPenAt(o,G,x,y,tool,D){const n=Math.round(clamp(crkG(o,'ns'),2,8)),cw=(G.x1-G.x0)/n,fk=(x-G.x0)/cw,k=clamp(Math.floor(fk),0,n-1),fy=clamp((G.y1-y)/(G.y1-G.y0),0,1),fx=clamp(fk-k,0,1),v=Math.round(fy*100);
+  if(tool==='lv'){if(D.k!=null&&D.k!==k){const a=D.k,s=k>a?1:-1;for(let j=a+s;j!==k;j+=s)o['l'+(j+1)]=Math.round(D.v+(v-D.v)*(j-a)/(k-a))}o['l'+(k+1)]=v}
+  else{crkPenSeed(o);if(tool==='len')o['d'+(k+1)]=Math.round(clamp(fx*104,2,100));else o['h'+(k+1)]=v}
+  D.k=k;D.v=v}
+/* a press on the graph in pen mode: draws until the button is let go; one undo step per stroke */
+function crkPenDown(e,cv,owner,o,push){const tool=crkPenT(o),G=CRKGEO.get(owner);if(!tool||!G)return false;e.stopImmediatePropagation();e.preventDefault();
+  const pos=ev=>{const r=cv.getBoundingClientRect(),z=r.width/(cv.clientWidth||r.width)||1;return[(ev.clientX-r.left)/z,(ev.clientY-r.top)/z]},D={k:null,v:null};
+  pushUndo();const go=ev=>{const[x,y]=pos(ev);crkPenAt(o,G,x,y,tool,D);if(push)push();try{paintAll(fxin)}catch(er){}changed(false)};
+  const mv=ev=>{ev.preventDefault();go(ev)},up=()=>{removeEventListener('pointermove',mv,true);removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true);renderFx()};
+  addEventListener('pointermove',mv,true);addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true);go(e);return true}
+/* the instrument's pen row (Pattern tab) */
+function crkPenRow(I,B,sg){const on=!!I._dpen;let s=`<div class="emr"><button class="smtg${on?' on':''}" data-ckb="pen" title="Draw your own pattern on the graph: how high, how long and how round each step is">${CRKPENI}Draw</button>`;
+  if(on){s+=sg('ptool',crkPenT(I),[['lv','Height'],['len','Length'],['rd','Round']],'What the pen draws: Height (how loud each step is), Length (how long each pulse is), Round (sharp or round edges)')+
+    B('pall:0','All sharp',false,'Every step gets sharp edges')+B('pall:100','All round',false,'Every step gets round edges');if(+I.cd===1)s+=B('pclr','Use dials',false,'Forget the drawn lengths and edges: Length and Shape set every step again (the heights stay)')}
+  return s+'</div>'}
+/* the effect's buttons (Pattern page) */
+const CRKFXB=[['dpen',CRKPENI+'Draw','Draw your own pattern on the display: how high, how long and how round each step is'],['dlv','Height','The pen draws how loud each step is'],['dlen','Length','The pen draws how long each pulse is'],['drd','Round','The pen draws sharp (down) or round (up) edges'],
+  ['dsh','All sharp','Every step gets sharp edges'],['dro','All round','Every step gets round edges'],['dclr','Use dials','Forget the drawn lengths and edges: Length and Shape set every step again (the heights stay)']];
+function crkFxBOk(p,a){if(a==='dpen')return true;if(a[0]!=='d'||!p._dpen)return false;return a!=='dclr'||+p.cd===1}
+function crkFxPen(f,a){const p=f.p;if(a==='dpen'){crkPenSet(p,'pen')}else if(a==='dlv'||a==='dlen'||a==='drd'){crkPenSet(p,'ptool',a.slice(1))}
+  else{pushUndo();if(a==='dclr')crkPenAll(p,'pclr');else crkPenAll(p,'pall',a==='dro'?100:0);changed(false)}renderFx()}
+/* pen mode drawing: the step columns behind the pulses, then the handles of the tool */
+function crkPenCols(o,X,n,y0,y1){for(let k=0;k<n;k++){const xa=X(k),xb=X(k+1);o.fillStyle=k&1?'rgba(127,231,255,.03)':'rgba(127,231,255,.07)';o.fillRect(xa,y0-4,xb-xa,y1-y0+4)}}
+function crkPenPaint(o,tool,P,Pt,X,y0,y1,Hh,n,T){const C='#7fe7ff';o.save();o.fillStyle=C;o.strokeStyle=C;o.lineWidth=1.5;
+  for(let k=0;k<n;k++){const q=Pt.get(k),j=q.j,L=Math.min(q.L||q.gap,q.gap),xm=X(q.s+L/2),yt=y1-P.lv[j]*Hh;
+   if(tool==='lv'){o.beginPath();o.arc(xm,yt,3.5,0,Math.PI*2);o.fill()}
+   else if(tool==='len'){const xe=X(q.s+L);o.beginPath();o.moveTo(Math.round(xe)+.5,y0);o.lineTo(Math.round(xe)+.5,y1);o.stroke();o.beginPath();o.moveTo(xe-4,y1+1);o.lineTo(xe+4,y1+1);o.lineTo(xe,y1-5);o.closePath();o.fill();
+    T(Math.round((P.dd?P.dd[j]:P.d)*100)+'%',xm,Math.max(y0+6,yt-4),'rgba(127,231,255,.85)',8,'center')}
+   else{const r=P.hh?P.hh[j]:P.sh;T((r<.05?'sharp':Math.round(r*100)+'% round'),xm,Math.max(y0+6,yt-4),'rgba(127,231,255,.85)',8,'center')}}
+  o.restore()}
 
 /*CRK-END*/
 /* ===== playhead look and the Follow button (task R) =====

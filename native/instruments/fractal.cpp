@@ -38,7 +38,13 @@ public:
             {"pha", "Phaser", "%", 0, 100, 0}, {"phr", "Phaser rate", "Hz", .05, 8, .3, false}, {"phf", "Phaser fb", "%", 0, 90, 40, false},   // only with Phaser
             {"tone", "Tone", "Hz", 60, 20000, 20000}, {"att", "Attack", "s", .001, 2, .004}, {"rel", "Release", "s", .005, 4, .08},
             {"det", "Detune", "ct", 0, 50, 14, false}, {"sub", "Sub", "%", 0, 100, 60, false},   // only with the 2 saw / sub sources
-            {"vs", "Velocity", "%", 0, 100, 30}, {"og", "Output", "dB", -24, 24, 0, false}};   // checked in the glide list (+24 dB is past the runaway limit)
+            {"vs", "Velocity", "%", 0, 100, 30}, {"og", "Output", "dB", -24, 24, 0, false},
+            // task CPD (6 Dec 2026): the pen's drawing: on (cd 1), then each step's own length and shape (index.html crkPD)
+            {"cd", "Drawn", "", 0, 1, 0, false},
+            {"d1", "Length A", "%", 2, 100, 45, false}, {"d2", "Length B", "%", 2, 100, 45, false}, {"d3", "Length C", "%", 2, 100, 45, false}, {"d4", "Length D", "%", 2, 100, 45, false},
+            {"d5", "Length E", "%", 2, 100, 45, false}, {"d6", "Length F", "%", 2, 100, 45, false}, {"d7", "Length G", "%", 2, 100, 45, false}, {"d8", "Length H", "%", 2, 100, 45, false},
+            {"h1", "Shape A", "%", 0, 100, 15, false}, {"h2", "Shape B", "%", 0, 100, 15, false}, {"h3", "Shape C", "%", 0, 100, 15, false}, {"h4", "Shape D", "%", 0, 100, 15, false},
+            {"h5", "Shape E", "%", 0, 100, 15, false}, {"h6", "Shape F", "%", 0, 100, 15, false}, {"h7", "Shape G", "%", 0, 100, 15, false}, {"h8", "Shape H", "%", 0, 100, 15, false}};   // checked in the glide list (+24 dB is past the runaway limit)
         return P;
     }
     void setText(const std::string& key, const std::string& v) override {
@@ -197,6 +203,9 @@ private:
         for (int i = 0; i < 8; i++) P.lv[i] = dsp::clampd(p(K[i]) / 100, 0, 1);
         P.d = dsp::clampd(p("len") / 100, .02, 1); P.sh = dsp::clampd(p("shp") / 100, 0, 1); P.sw = p("sw") / 100; P.rl = p("rl") / 100; P.rt = p("rt") / 100;
         P.seed = (int)std::lround(p("seed")); P.md = md_; P.spr = p("spr") / 100;
+        P.cd = std::lround(p("cd")) == 1;   // task CPD: the drawn lengths and shapes
+        if (P.cd) { static const char* KD[8] = {"d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8"}, *KH[8] = {"h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8"};
+            for (int i = 0; i < 8; i++) { P.dd[i] = dsp::clampd(p(KD[i]) / 100, .02, 1); P.hh[i] = dsp::clampd(p(KH[i]) / 100, 0, 1); } }
         bool nsy; double nhz; crk::rate(p("spd"), bpm_, nsy, nhz);
         const double nt0 = -beat0_ * 60 / bpm_;
         const bool hard = !havePat_ || nt0 != t0_ || nsy != sy_ || (nsy && nhz != hz_);
