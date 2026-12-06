@@ -59,6 +59,7 @@ CHECKS=(
   "pw_devgr_check:out-pwdevgr"     # task PW 3: comp, limit, gate, OTT and Multiband displays from the engine ("dr" in the meter line); never from an export
   "pw_click_check:out-pwclick"   # task PW 5: the metronome's click in the engine, on its beats' frames, past the meters, off = bit for bit
   "nb_quasar_check:out-quasar"  # task NB (6 Dec): Quasar's own checks + inst_check quasar wtab (they share wt_tables.h)
+  "nb_instdr_check:out-instdr"  # task NB 0.79: instruments' display reports ("di" under the track id; Quasar's), never from an export
   "np_where_check:out-npwhere"  # task NP 22: 'where' says which second of the song is heard now (MIDI clock and time code in step); slope 1, jitter, head start, loop, no click
   "np_mpe_check:out-npmpe"  # task NP 23: live MPE (alengine 0.77): a finger's own bend and pressure on live lanes, the others untouched, no lanes = own instrument, idle lanes bit for bit
 )

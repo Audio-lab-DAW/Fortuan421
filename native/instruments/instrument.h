@@ -8,6 +8,7 @@
 // Registration: REGISTER_AL_INSTRUMENT("psyb", PsyBass) puts a factory under the app's preset key
 // (t.inst.preset). The engine (task NB) looks a track's instrument up with makeInstrument(preset).
 #pragma once
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -107,6 +108,10 @@ public:
     static constexpr double kBendSt = 2.0;
     double sampleRate() const { return sr_; }
     // frames the output comes late (oversampled instruments): the engine's delay compensation adds it
+    // task NB (alengine 0.79, QS2's 'NB needs'): the instrument's display report, as Processor::drRead for effects: up to 8
+    // numbers and a counter that moves when they are new; read by the device's thread after each hand-over (no lock, no
+    // allocation, read-only). The meter line sends it as "di":{"<track id>":[n, v...]}. 0 = no report (most instruments).
+    virtual int drRead(float* o, uint32_t& seq) const { (void)o; (void)seq; return 0; }
     virtual int latency() const { return 0; }
     // task NP 13 (alengine 0.57): instruments that listen to the input (the Sing Synth's voice). While the engine monitors
     // the track ('monitor' command, mode in/auto), the bus graph hands this quantum's input (one channel, or the two

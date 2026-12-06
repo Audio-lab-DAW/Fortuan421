@@ -288,9 +288,15 @@ protected:
             for (int j = i; j < i + m; j++) { if (!std::isfinite(L[j]) || !std::isfinite(R[j])) { L[j] = R[j] = 0; panic(); } }
             frame_ += m; i += m;
         }
+        // task NB (alengine 0.79): the display report, every 2048 frames: voices sounding and the window's output peak
+        for (int j = 0; j < n; j++) drPk_ = std::max(drPk_, std::max(std::fabs(L[j]), std::fabs(R[j])));
+        drC_ += n;
+        if (drC_ >= 2048) { drC_ = 0; int c = 0; for (const V& v : v_) c += v.on ? 1 : 0; drVo_ = (float)c; drLast_ = drPk_; drPk_ = 0; drSeq_++; }
     }
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq_; o[0] = drVo_; o[1] = drLast_; return 2; }
 
 private:
+    float drPk_ = 0, drLast_ = 0, drVo_ = 0; int drC_ = 0; uint32_t drSeq_ = 0;   // task NB 0.79: the display report
     struct V {
         bool on = false, held = false, shot = true, binOn = false, ringOn = false, ringStarted = false;
         int pitch = 0, fate = Merge, fade = 0, fadeN = 0, dir = 1; unsigned long born = 0; long n = 0;
