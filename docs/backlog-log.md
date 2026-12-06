@@ -12421,3 +12421,7 @@ Summary: task AS: shown name is now Proxima Centauri.
 ## 6 December 2026: task API (long runs)
 - The user, 01:14: "as efficient as possible". Two long runs a day (03:40, 15:40 Brussels), up to $10 each (same ~$20 a day): one warm-up per run, several tasks, a push after each; no index.html read in full (grep and line ranges); a free check skips the run when both lists are empty.
 - Summary line: task API: two long Sonnet runs a day at $10 each, push per task, empty lists cost nothing.
+
+## 6 December 2026: task API (tasks always finish)
+- The user, 01:16: a task should be able to finish. The lane starts no new task after 75 minutes (soft stop); a task in hand always finishes. The dollar cap per run is now $20, only a safety net against a stuck run.
+- Summary line: task API: soft stop at 75 min, $20 safety cap per run.

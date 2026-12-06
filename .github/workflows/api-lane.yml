@@ -1,10 +1,10 @@
 name: API lane (Sonnet)
 
 # Task API (the user, 6 Dec 2026, 00:58 Brussels): an extra lane paid from the user's API credit, not the weekly usage.
-# Claude Code with Sonnet on a GitHub runner, twice a day as LONG runs (the user, 01:14: 'as efficient as possible'): one warm-up, several tasks, a push after each; hard dollar cap per run.
+# Claude Code with Sonnet on a GitHub runner, twice a day as LONG runs (the user, 01:14: 'as efficient as possible'): one warm-up, several tasks, a push after each. The lane starts no new task after 75 minutes (a soft stop, so a task in hand always finishes); the dollar cap is only a safety net against a stuck run.
 # What it does: docs/lanes/api-lane-prompt.md. Its to-do list: docs/lanes/api-queue.md.
 # Needs the repository secret CLAUDE_API_KEY (or ANTHROPIC_API_KEY) (Settings > Secrets and variables > Actions). Without it the run does nothing.
-# Pause it: repository variable API_LANE_PAUSED = true. Change the cap per run: variable API_LANE_BUDGET (dollars, default 10).
+# Pause it: repository variable API_LANE_PAUSED = true. Change the cap per run: variable API_LANE_BUDGET (dollars, default 20: a safety net only).
 on:
   schedule:
     - cron: '40 2 * * *'    # 03:40 Brussels in winter (away from the gate at 11:30 and 23:00 and the nightly at 02:30)
@@ -16,7 +16,7 @@ on:
         required: false
         default: ''
       budget:
-        description: 'Dollar cap for this run (empty: API_LANE_BUDGET or 10)'
+        description: 'Dollar cap for this run (empty: API_LANE_BUDGET or 20)'
         required: false
         default: ''
 
@@ -84,10 +84,11 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.CLAUDE_API_KEY }}
           GH_TOKEN: ${{ github.token }}
           RUN_TASK: ${{ inputs.task }}
-          BUDGET: ${{ inputs.budget || vars.API_LANE_BUDGET || '10' }}
+          BUDGET: ${{ inputs.budget || vars.API_LANE_BUDGET || '20' }}
         run: |
           set +e
-          echo "Budget for this run: \$$BUDGET (Sonnet)" | tee -a "$GITHUB_STEP_SUMMARY"
+          date +%s > "$RUNNER_TEMP/api-start"; export API_LANE_START_FILE="$RUNNER_TEMP/api-start"
+          echo "Safety cap for this run: \$$BUDGET (Sonnet); no new task after 75 min" | tee -a "$GITHUB_STEP_SUMMARY"
           claude -p "$(cat docs/lanes/api-lane-prompt.md)" \
             --model sonnet \
             --max-budget-usd "$BUDGET" \

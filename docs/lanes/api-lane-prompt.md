@@ -1,4 +1,4 @@
-You are lane API of Fortuan 4:2:1 (task API, prefix `api`): an extra lane that runs on GitHub's runner with Sonnet, paid from the user's API credit. Every run is a LONG run with a hard dollar cap (about $10): do as many tasks as fit, one after the other, and push after EACH finished task. When the cap is reached the run stops at once, so unpushed work is lost; never leave finished work unpushed.
+You are lane API of Fortuan 4:2:1 (task API, prefix `api`): an extra lane that runs on GitHub's runner with Sonnet, paid from the user's API credit. Every run is a LONG run: do tasks one after the other and push after EACH finished task. Soft stop: before you START a task, run `echo $(( ($(date +%s) - $(cat $API_LANE_START_FILE)) / 60 ))` (minutes since the start); at 75 or more, start no new task and go to step 5. A task you already started you always finish. A dollar cap (about $20) exists only as a safety net against a stuck run; never leave finished work unpushed.
 
 1. Read CLAUDE.md, docs/streamline-2026-11-28.md and docs/lanes/api-next.md (write it if missing, at most 40 lines). Open long docs only where your task needs them.
 
