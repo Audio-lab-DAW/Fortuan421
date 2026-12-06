@@ -286,7 +286,7 @@ int main() {
         ok(std::fabs(m0 / 220 - 1) < 0.03 && std::fabs(m100 / 440 - 1) < 0.03 && std::fabs(m50 / (220 * std::sqrt(2.0)) - 1) < 0.03, "Morph moves Tune to State B's: " + std::to_string(m0) + ", " + std::to_string(m50) + ", " + std::to_string(m100) + " Hz");
         { auto I = make(SR, "{\"preset\":\"quasar\",\"fate\":\"Drone\",\"shot\":0,\"bin\":-90,\"mat\":-12,\"morph\":100,\"b\":{\"fate\":\"Collapse\"}}");
           Out o = render(*I, SR, {{0.0, 3, 57}}, 3); ok(endSec(o) < 1.5, "State B's Fate (Collapse) from Morph 50 %: ends at " + std::to_string(endSec(o)) + " s"); }
-        // the display report: 14 numbers; the holes' separation shrinks toward the merge
+        // the display report: 15 numbers; the holes' separation shrinks toward the merge
         { auto I = make(SR, "{\"preset\":\"quasar\",\"btime\":2,\"rng\":-6}");
           float d[64]; uint32_t seq = 0; double s1 = -1, s2 = -1; int n = 0; bool sane = true;
           Out o; o.sr = SR; o.L.assign(128, 0); o.R.assign(128, 0);
@@ -298,7 +298,14 @@ int main() {
               if (b == (int)(0.3 * SR / 128)) s1 = d[3];
               if (b == (int)(1.8 * SR / 128)) s2 = d[3];
           }
-          ok(n == 14 && sane && s1 > 0 && s1 <= 1 && s2 < s1, "the report: 14 numbers, separation " + std::to_string(s1) + " -> " + std::to_string(s2) + ", ring level " + std::to_string(d[4])); }
+          ok(n == 15 && sane && s1 > 0 && s1 <= 1 && s2 < s1 && d[14] == 0, "the report: 15 numbers, separation " + std::to_string(s1) + " -> " + std::to_string(s2) + ", ring level " + std::to_string(d[4]) + ", real spiral " + std::to_string(d[14])); }
+        // T7 (QS3 asked): [14] = the real spiral's seconds with Real scale (68 Suns, the 2015 settings: about 0.16 s, docs/quasar-dsp.md 11)
+        { auto I = make(SR, "{\"preset\":\"quasar\",\"real\":1,\"msun\":68,\"bratio\":0.81,\"rspin\":0.67,\"bstart\":2.84}");
+          float d[64]; uint32_t seq = 0; int n = 0; float L[128], R[128];
+          I->noteOn(0, 60, 0.9);
+          for (int b = 0; b < 40; b++) { I->process(L, R, 128); n = I->drRead(d, seq); }
+          const double pr = al::inst::qs2Probe(I.get(), 12);
+          ok(n == 15 && d[14] > 0.1 && d[14] < 0.25 && std::fabs(d[14] - pr) < 1e-4, "the report's [14]: real spiral " + std::to_string(d[14]) + " s (probe " + std::to_string(pr) + ")"); }
     }
     // ---- T3: QS1 run 3's numbers (tools/qs-lab/run3_numbers.json, docs/quasar-dsp.md 8, 9 and 13.7), read with qs2Probe ----
     {

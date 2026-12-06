@@ -393,7 +393,7 @@ protected:
         // G4 adds, from the newest sounding voice: [2] the binary's orbit phase 0..1, [3] the two holes' separation 0..1 (1 at
         // the note-on, shrinking by the real law, 0 after the merge), [4] the ring's level (linear), [5] the drone's scan angle
         // 0..1 of a turn, [6] the jet's level (linear), [7] Real scale's octaves up (0 when off), [8..13] the hot spots' phases
-        // 0..1 of a turn (the first Hot spots of them move). 14 numbers (alengine 0.81 carries up to 64).
+        // 0..1 of a turn (the first Hot spots of them move); T7: [14] the real spiral's seconds (Real scale on, else 0). 15 numbers.
         for (int j = 0; j < n; j++) drPk_ = std::max(drPk_, std::max(std::fabs(L[j]), std::fabs(R[j])));
         drC_ += n;
         if (drC_ >= 2048) {
@@ -402,6 +402,7 @@ protected:
             drV_[0] = (float)c; drV_[1] = drPk_; drPk_ = 0;
             for (int k = 2; k < kDrN; k++) drV_[k] = 0;
             drV_[7] = (float)realOctaves();
+            drV_[14] = real_ ? (float)realTs_ : 0.f;   // task QS2 T7 (QS3 asked): the real spiral's seconds with Real scale (0 when off)
             if (nv) {
                 const V& v = *nv;
                 drV_[2] = (float)v.ph;
@@ -414,11 +415,11 @@ protected:
             drSeq_++;
         }
     }
-    static constexpr int kDrN = 14;
+    static constexpr int kDrN = 15;
     int drRead(float* o, uint32_t& seq) const override { seq = drSeq_; for (int k = 0; k < kDrN; k++) o[k] = drV_[k]; return kDrN; }
 
 private:
-    float drPk_ = 0, drV_[14] = {0}; int drC_ = 0; uint32_t drSeq_ = 0;   // task NB 0.79 and G4: the display report
+    float drPk_ = 0, drV_[15] = {0}; int drC_ = 0; uint32_t drSeq_ = 0;   // task NB 0.79 and G4: the display report
     struct V {
         bool on = false, held = false, shot = true, binOn = false, ringOn = false, ringStarted = false;
         int pitch = 0, fate = Merge, fade = 0, fadeN = 0, dir = 1; unsigned long born = 0; long n = 0;

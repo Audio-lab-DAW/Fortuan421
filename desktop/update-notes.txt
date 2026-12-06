@@ -21,3 +21,4 @@ v0.802: spectra stop re-reading the resting web engine's analysers while 421Thal
 v0.803: the chosen output is found at every start again; 421Thalamus waits for an output that appears late and finds one whose id changed by its name (task NB).
 v0.804: Proxima Centauri has its 20 presets in groups, its own isotopes first, a Preview key and Render through 421Thalamus (task AS4 C4).
 v0.806: with Animations off, the meters, the arrangement, the time display, the Play button and the time flag no longer start a tiny CSS transition every frame: about 11 % less main-thread work a frame, same look (task PX 2k).
+v0.807: a MIDI keyboard now plays the instrument 421Thalamus plays (before: the web engine's copy of it, through the fast MIDI path) (task NP 27).
