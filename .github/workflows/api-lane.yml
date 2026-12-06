@@ -112,7 +112,7 @@ jobs:
             c=${out%%|*}; spent=$(python3 -c "print($spent + $c)")
             { echo ""; echo "**Session $n** ($dt s, exit $rc, \$$c): ${out#*|}"; } | tee -a "$GITHUB_STEP_SUMMARY"
             tail -c 1500 "$RUNNER_TEMP/api-lane.err"
-            case "$out" in *"nothing to do"*) echo "nothing left: the run ends." | tee -a "$GITHUB_STEP_SUMMARY"; break;; esac
+            case "$(echo "$out" | tr A-Z a-z)" in *"nothing to do"*) echo "nothing left: the run ends." | tee -a "$GITHUB_STEP_SUMMARY"; break;; esac
             if [ $dt -lt 60 ]; then quick=$((quick+1)); else quick=0; fi
             [ $quick -ge 2 ] && { echo "two quick failures in a row: the run ends." | tee -a "$GITHUB_STEP_SUMMARY"; break; }
             [ -n "$RUN_TASK" ] && break
