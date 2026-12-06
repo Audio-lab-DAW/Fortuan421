@@ -14033,3 +14033,8 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 ## 6 December 2026: task UP round 4 area 7 (API), v0.833
 - About, start screen, update window, dialogs, menus, palette, notifications, dark and Light: taskUP_7 and taskAPI_1 pass. taskUP_15 found the bell list's action arrow (task API notifications block, kbd in var(--ov-hi) at 85 %) at 2.6 to 2.9:1 on the dark list; now a lighter mix of the same theme blue (about 6:1), taskUP_15 passes. Lint and smoke pass.
 - Summary line: UP round 4 area 7: the notification list's arrow is readable again (v0.833); everything else clean.
+
+## 6 December 2026: task UP round 4 area 8 (API) + Quasar reference rerun
+- Mastering, export, racks, dark and Light: taskUP_8 and taskUP_16 pass, screenshots looked at, clean; taskUP_8's screenshots get the slow-machine timeout (they timed out here). Round 4 complete; round 5 starts at area 1 (newest parts first).
+- Device checks: Black Hole's six BH1 reference settings are already checked in fx_bhole; quasar_ref.py (outside ci_local) rerun on alengine 1.12: PASS 36/36 (on an x86 runner it needs CXXFLAGS=-mno-sse4.2 CFLAGS=-mno-sse4.2).
+- Summary line: UP round 4 complete (area 8 clean); Quasar still meets all 36 lab numbers after today's engine changes.
