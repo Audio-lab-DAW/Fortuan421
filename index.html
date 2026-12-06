@@ -9104,7 +9104,7 @@ function lfMvWave(g,w,h,M,st,N){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),cpp=L
   if(!mic&&h>=34&&n>0){g.fillStyle='rgba(255,255,255,.4)';g.textAlign='right';g.fillText((w*cpp/LFWR).toFixed(w*cpp/LFWR<10?(w*cpp/LFWR<1?2:1):0)+' s',w-4,h-4);g.textAlign='left'}}
 /* live fix (Map wave follows the playhead): the Map strip's waveform is kept by song position (LFSG.K columns a beat, the whole song, per open project) as the song plays. The view follows the playhead (tick 'Follow'): the playhead sits at 80% of the width and the wave scrolls with it, also when the playhead is moved or jumps back while paused; a green line marks it (tick 'Playhead'). Follow off: the view stays put and can be dragged; the playhead line moves over it. Parts never played stay empty. While stopped and keys are played live, the old rolling recording shows for a few seconds */
 const LFSG={K:480,CH:4096,P:new Map(),lc:-1};
-const lfSgOn=()=>play.on||!(LFMV.lk&&performance.now()-LFMV.lk<4000),lfSgFol=()=>(UI.lfWv||{}).fol!==false,lfSgBpp=z=>((+S.bpm||120)/60)/(90*z);
+const lfSgOn=()=>play.on||!LFMV.live/* live fix (6 Dec, the user): sound made while stopped (a device, keys, MIDI) switches the wave to the live view until you go back to the arrangement or press play */,lfSgFol=()=>(UI.lfWv||{}).fol!==false,lfSgBpp=z=>((+S.bpm||120)/60)/(90*z);
 function lfSgSt(){const id=(typeof PJ==='object'&&PJ&&PJ.cur)||'';let s=LFSG.P.get(id);if(!s){s={ch:new Map(),lo:Infinity,hi:-Infinity};LFSG.P.set(id,s);if(LFSG.P.size>4)LFSG.P.delete(LFSG.P.keys().next().value)}return s}
 function lfSgRec(L,R,o,use,sr){const K=LFSG.K,len=L.length,bN=curDisp();let bS;try{bS=beatOf(secOf(bN)-use/sr)}catch(e){bS=bN-use/sr*(+S.bpm||120)/60}const uB=bN-bS;if(!(uB>0)||!isFinite(bN))return;
   const cS=Math.ceil(bS*K),cE=Math.floor(bN*K);let c0=LFSG.lc>cS&&LFSG.lc<=cE?LFSG.lc:cS;c0=Math.max(0,c0);LFSG.lc=cE;if(cE<=c0)return;const s=lfSgSt(),spb=use/uB,q=v=>Math.round(clamp(v,-1,1)*127);let ck=null,ckk=-1;
@@ -9113,7 +9113,7 @@ function lfSgRec(L,R,o,use,sr){const K=LFSG.K,len=L.length,bN=curDisp();let bS;t
     const k=c>>12;if(k!==ckk){ckk=k;ck=s.ch.get(k);if(!ck){ck={v:new Int8Array(LFSG.CH*3),f:new Uint8Array(LFSG.CH)};s.ch.set(k,ck)}}const j=(c&4095)*3;ck.v[j]=q(mn);ck.v[j+1]=q(mx);ck.v[j+2]=q(vs);ck.f[c&4095]=Math.max(mx,-mn)>=.999?3:1}
   if(c0<s.lo)s.lo=c0;if(cE>s.hi)s.hi=cE}
 /* called each Map frame before the rest check: a playhead moved while paused, or the switch between the song view and the live-keys view, redraws the waveform once; nothing else at rest */
-function lfSgWatch(){if(play.on){LFMV.so=0;/* a quiet part of the song: the analyser rests, but the playhead still moves */if(LFMV.ov&&performance.now()-(LFMV.ov.act||-1e9)>=1800)LFMV.force=Math.max(LFMV.force||0,1)}else{const pb=curDisp();if(pb!==LFMV.pb){if(LFMV.pb!==undefined)LFMV.so=0;LFMV.pb=pb;LFMV.force=Math.max(LFMV.force||0,1)}}const md=lfSgOn();if(md!==LFMV.md){LFMV.md=md;LFMV.force=Math.max(LFMV.force||0,1)}}
+function lfSgWatch(){if(play.on){LFMV.so=0;LFMV.live=false;LFSG.pt=performance.now();/* a quiet part of the song: the analyser rests, but the playhead still moves */if(LFMV.ov&&performance.now()-(LFMV.ov.act||-1e9)>=1800)LFMV.force=Math.max(LFMV.force||0,1)}else{const pb=curDisp();if(pb!==LFMV.pb){if(LFMV.pb!==undefined)LFMV.so=0;LFMV.pb=pb;LFMV.force=Math.max(LFMV.force||0,1)}}const md=lfSgOn();if(md!==LFMV.md){LFMV.md=md;LFMV.force=Math.max(LFMV.force||0,1)}}
 function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,s=lfSgSt(),mid=h/2,mic=!!st.micro,pb=curDisp(),bpp=lfSgBpp(z),cpp=bpp*K,ax=Math.round(w*lfSgAx()),
    A=lfSgFol()?pb+(LFMV.so||0):(LFMV.sa!=null?LFMV.sa:pb),bx=x=>A+(x-ax)*bpp,xb=b=>ax+(b-A)/bpp,showB=U.beat!==false&&!mic,showR=U.bars!==false&&!mic,showC=U.clip!==false,
    sty=U.style==='bars'||U.style==='outline'?U.style:'line',ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||'#f5c84c';
@@ -13586,11 +13586,11 @@ const ANZD={
    if(!st.micro&&!st.noNums&&Math.min(w,h)>=170){/* live fix: big size adds the numbers */let lr=0,ll=0,rr=0;for(let i=o;i<len;i++){lr+=L[i]*R[i];ll+=L[i]*L[i];rr+=R[i]*R[i]}const cr=ll>1e-9&&rr>1e-9?lr/Math.sqrt(ll*rr):0,wd=ll+rr>1e-9?Math.max(0,Math.min(1,Math.sqrt(Math.max(0,ll+rr-2*lr)/(ll+rr+2*lr+1e-9)))):0;g.font=ANZF;g.fillStyle='rgba(255,255,255,.55)';g.textAlign='left';g.fillText('CORR '+(cr>=0?'+':'')+cr.toFixed(2),4,h-16);g.fillText('BAL '+(ll+rr>1e-9?((10*Math.log10((rr+1e-12)/(ll+1e-12))).toFixed(1)+' dB'):'–'),4,h-5)}},
  /* scrolling waveform: the highest and lowest point of each moment, newest on the right */
  wave(ov,M,g,w,h,st){const N=st.lfMv?32768:8192;if(!M.mn){M.mn=new Float32Array(N);M.mx=new Float32Array(N);M.vv=new Float32Array(N);M.cc=new Array(N).fill('');M.cl=new Uint8Array(N);M.bt=new Uint8Array(N);M.br=new Uint16Array(N);M.i=0;M.n=0;M.acc=0;M.lb=-1;M.H0={}}
-   if(st.active&&st.pair&&ctx&&(!st.lfMv||play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0))){/* live fix: the Map strip's waveform records only while the song plays (or keys are held): press pause and it stops right there */M.acc+=st.dt*(st.lfMv?960:90);const n=Math.min(st.lfMv?96:10,M.acc|0);M.acc-=M.acc|0;if(n>0){const L=anzTD(st.pair[0],st.now),R=anzTD(st.pair[1],st.now),len=L.length,use=Math.min(len,Math.max(64,Math.round(ctx.sampleRate*st.dt))),o=len-use,seg=use/n,cm=st.cm;
+   if(st.active&&st.pair&&ctx&&(!st.lfMv||play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0)||st.sig)){/* live fix: the Map strip's waveform records only while the song plays (or keys are held): press pause and it stops right there */M.acc+=st.dt*(st.lfMv?960:90);const n=Math.min(st.lfMv?96:10,M.acc|0);M.acc-=M.acc|0;if(n>0){const L=anzTD(st.pair[0],st.now),R=anzTD(st.pair[1],st.now),len=L.length,use=Math.min(len,Math.max(64,Math.round(ctx.sampleRate*st.dt))),o=len-use,seg=use/n,cm=st.cm;
        let b3=null;if(cm==='tri'||cm==='bass'){mxBands(st.pair[0],M.H0);b3=M.H0.b3}let beat=0,bar=0;if(play.on){const b=curDisp(),fb=Math.floor(b);if(fb!==M.lb){beat=fb%4===0?2:1;bar=Math.floor(b/4)+1}M.lb=fb}
        for(let c=0;c<n;c++){let mn=0,mx=0,va=0,vs=0;const e=Math.min(len,Math.ceil(o+(c+1)*seg));for(let i=Math.floor(o+c*seg);i<e;i++){const a=L[i],b=R[i];if(a<mn)mn=a;if(b<mn)mn=b;if(a>mx)mx=a;if(b>mx)mx=b;const m2=(a+b)*.5,am=m2<0?-m2:m2;if(am>va){va=am;vs=m2}}
          const amp=Math.max(mx,-mn),j=M.i;M.mn[j]=mn;M.mx[j]=mx;M.vv[j]=vs;M.cc[j]=amp>=.999?'#ff2d55':anzC(cm,Math.pow(Math.min(1,amp),.7),st.col,b3);M.cl[j]=amp>=.999?1:0;M.bt[j]=c?0:beat;M.br[j]=c?0:bar;M.i=(j+1)%N;if(M.n<N)M.n++;M.tot=(M.tot||0)+1}
-       if(st.lfMv){if(play.on)lfSgRec(L,R,o,use,ctx.sampleRate);else LFMV.lk=performance.now()}}}
+       if(st.lfMv){if(play.on)lfSgRec(L,R,o,use,ctx.sampleRate);else{LFMV.lk=performance.now();if(!LFMV.live&&LFMV.lk-(LFSG.pt||0)>1500){LFMV.live=true;LFMV.wo=0;LFMV.force=2}}}}}
    if(st.lfMv){if(lfSgOn())lfSgDraw(g,w,h,st);else lfMvWave(g,w,h,M,st,N);return}/* live fix: the Map strip's waveform (zoom, ticks) */
    g.clearRect(0,0,w,h);const mid=h/2,cols=Math.min(M.n,Math.floor(w)),x0=Math.floor(w)-cols;if(!st.micro){g.fillStyle='rgba(255,255,255,.07)';g.fillRect(0,mid,w,1)}g.font=ANZF;
    for(let q=0;q<cols;q++){const j=(M.i-cols+q+N*2)%N,x=x0+q,bt=M.bt[j];if(bt&&!st.micro){g.fillStyle=bt===2?'rgba(245,200,76,.4)':'rgba(255,255,255,.1)';g.fillRect(x,0,1,h);if(bt===2&&h>40){g.fillStyle='rgba(245,200,76,.8)';g.fillText(M.br[j],x+3,10)}}
@@ -55502,6 +55502,9 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
  `${M}>button[aria-checked="true"]:not(:has(.swt))::before{content:'';position:absolute;left:1px;top:5px;bottom:5px;width:2px;border-radius:1px;background:var(--tm-accent,#7fb0ff)}`+
  `${M}>button[aria-checked="true"]:not(:has(.swt)) .mlab{font-weight:600}`;
  document.head.appendChild(st)}
+/* live fix (6 Dec, the user): back to the song view of the Map wave on a click in the arrangement, its track headers or the Map, or on play */
+document.addEventListener('pointerdown',e=>{if(!LFMV.live)return;const t=e.target;if(t===arr||t===map||(t.closest&&t.closest('#hdrin,#ptabs')))
+  {LFMV.live=false;LFMV.force=2;LFMV.t=0}},true);
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
