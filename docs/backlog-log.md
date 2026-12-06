@@ -13641,3 +13641,4 @@ Summary line: task API: UP round 3 area 8 clean, round 3 complete.
 ## 6 December 2026, 16:40: task AGC: cheaper (scheduling chat)
 - The first run (Opus 5.5 High) did one task (Black Hole engine review, 10 'BH2 needs') and used 50 % of the 'Claude and GPT models' week and all of its five-hour window. Now: Claude Sonnet 5.5 Medium, one task a run, once a day at 09:40; no run when the five-hour window has 20 % or less left or the week 10 % or less.
 - Summary line: Antigravity Claude lane on Sonnet Medium, once a day.
+- 16:45 (the user: "you can just use it all" for the new lanes): no reserve kept; twice a day (09:40, 21:10), two tasks a run, until the week is used. Only the five-hour window is still checked (a run on an empty window fails).
