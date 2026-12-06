@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.786',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.787',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -26306,23 +26306,35 @@ NI.hr.peaks=function(an,lo,hi,st){if(!an||!st)return[];const now=performance.now
 NI_HOOKS.harmonicPeaks=NI.hr.peaks;
 /* the song key, read at most once a second */
 function NI_hrKey(){const now=performance.now(),H=NI.hr;if(!H.kt||now-H.kt>1000){H.kt=now;try{H.key=NI_key()}catch(e){H.key=null}}return H.key}
+/* ===== task PM 5a (lane PM): the harmonic ruler's piano part as a kept list (tools/perf/pm/pm5a.py). pm5aKb builds, for a box, axis,
+   song key and look, exactly the rects and labels NI_hrDraw drew (same expressions, same order); pm5aKbDraw replays them, setting
+   fillStyle only when it changes and the label font once. At most 8 lists are kept. ===== */
+const PM5A={kb:new Map(),builds:0,draws:0};
+function pm5aKb(b,X,sw,key,L){const pcs=key&&key.pcs,k=b.x+','+b.y+','+b.w+','+b.h+','+b.lo+','+b.hi+','+(pcs?pcs.join('.'):'-')+','+L.tick+','+L.mut+','+L.mono;
+  let E=PM5A.kb.get(k);if(E)return E;PM5A.builds++;const R=[['rgba(5,7,12,.82)',b.x,b.y,b.w,b.h]];const m0=Math.floor(NI_midi(b.lo)),m1=Math.ceil(NI_midi(b.hi));
+  for(let m=m0;m<=m1;m++){const pc=((m%12)+12)%12,xa=X(NI_hz(m-.5)),xb=X(NI_hz(m+.5));
+    if(sw>=1.6){const blk=[1,3,6,8,10].includes(pc);if(blk)R.push(['rgba(0,0,0,.75)',xa,b.y,xb-xa,b.h*.58]);else R.push(['rgba(255,255,255,.07)',xa,b.y,xb-xa,b.h])}
+    if(key&&key.pcs&&key.pcs.includes(pc)&&sw>=1.6)R.push(['rgba(245,200,76,.28)',xa,b.y+b.h-2,Math.max(1,xb-xa-.5),2]);
+    if(pc===0){const x=X(NI_hz(m-.5));R.push([L.tick,Math.round(x),b.y,1,b.h]);const oc=Math.floor(m/12)-1,ow=sw*12;
+      if(ow>=18&&oc>=0)R.push([null,'C'+oc,x+2,b.y+b.h/2+.5])}}
+  E={R,font:'7px '+L.mono};if(PM5A.kb.size>=8)PM5A.kb.clear();PM5A.kb.set(k,E);return E}
+function pm5aKbDraw(g,E,L){PM5A.draws++;let cur=null,tx=false;for(const r of E.R){if(r[0]===null){if(!tx){tx=true;g.font=E.font;g.textBaseline='middle';g.textAlign='left'}
+    if(cur!==L.mut){cur=L.mut;g.fillStyle=cur}g.fillText(r[1],r[2],r[3])}else{if(r[0]!==cur){cur=r[0];g.fillStyle=cur}g.fillRect(r[1],r[2],r[3],r[4])}}}
+/* the peak labels' widths: measureText per font, letter spacing and text, kept until a font finishes loading (at most 400) */
+PM5A.tw=new Map();try{document.fonts.addEventListener('loadingdone',()=>PM5A.tw.clear())}catch(e){}
+function pm5aTw(g,t){const k=g.font+'|'+(g.letterSpacing||'')+'|'+t;let w=PM5A.tw.get(k);if(w===undefined){w=g.measureText(t).width;if(PM5A.tw.size>=400)PM5A.tw.clear();PM5A.tw.set(k,w)}return w}
+/* ===== end of task PM 5a ===== */
 /* the ruler: a piano strip across the box (x, y, w, h: the strip itself) on the view's log axis lo..hi, octave cells with C named where
    there is room, black keys where a semitone is at least 1.6 px wide, the key's notes lit, the peaks marked on the strip and named above it.
    o: {size: 'full' | 'mid', top (the highest y a label may use)} */
 function NI_hrDraw(g,b,pk,o){o=o||{};const L=INS.look(),K=Math.log(b.hi/b.lo),X=f=>b.x+b.w*Math.log(f/b.lo)/K,sw=b.w*Math.log(2)/12/K,key=NI_hrKey();NI.hr.draws++;
   g.save();g.beginPath();g.rect(b.x,b.y-60,b.w,b.h+60);g.clip();
-  g.fillStyle='rgba(5,7,12,.82)';g.fillRect(b.x,b.y,b.w,b.h);
-  const m0=Math.floor(NI_midi(b.lo)),m1=Math.ceil(NI_midi(b.hi));
-  for(let m=m0;m<=m1;m++){const pc=((m%12)+12)%12,xa=X(NI_hz(m-.5)),xb=X(NI_hz(m+.5));
-    if(sw>=1.6){const blk=[1,3,6,8,10].includes(pc);if(blk){g.fillStyle='rgba(0,0,0,.75)';g.fillRect(xa,b.y,xb-xa,b.h*.58)}else{g.fillStyle='rgba(255,255,255,.07)';g.fillRect(xa,b.y,xb-xa,b.h)}}
-    if(key&&key.pcs&&key.pcs.includes(pc)&&sw>=1.6){g.fillStyle='rgba(245,200,76,.28)';g.fillRect(xa,b.y+b.h-2,Math.max(1,xb-xa-.5),2)}
-    if(pc===0){const x=X(NI_hz(m-.5));g.fillStyle=L.tick;g.fillRect(Math.round(x),b.y,1,b.h);const oc=Math.floor(m/12)-1,ow=sw*12;
-      if(ow>=18&&oc>=0){g.font='7px '+L.mono;g.textBaseline='middle';g.textAlign='left';g.fillStyle=L.mut;g.fillText('C'+oc,x+2,b.y+b.h/2+.5)}}}
+  pm5aKbDraw(g,pm5aKb(b,X,sw,key,L),L);/* task PM 5a: the piano part from a kept list (pm5aKb) */
   g.strokeStyle='rgba(255,255,255,.14)';g.lineWidth=1;g.strokeRect(b.x+.5,b.y+.5,b.w-1,b.h-1);
   /* the peaks: a mark on the strip, the name above it (two rows when names would touch) */
   const list=pk.filter(q=>q.hz>=b.lo&&q.hz<=b.hi).map(q=>({q,x:X(q.hz),c:q.ring?NI_HR_COL.ring:q.out?NI_HR_COL.key:NI_HR_COL.ink})).sort((a,c)=>a.x-c.x);
   g.font=(o.size==='full'?8:7)+'px '+L.mono;g.textBaseline='bottom';g.textAlign='center';const rowH=o.size==='full'?10:9,ends=[-1e9,-1e9];
-  for(const it of list){const t=it.q.note.txt+(it.q.ring?' rings':''),tw=g.measureText(t).width+6;let r=it.x-tw/2>ends[0]+2?0:1;if(r===1&&it.x-tw/2<=ends[1]+2)r=0;ends[r]=it.x+tw/2;
+  for(const it of list){const t=it.q.note.txt+(it.q.ring?' rings':''),tw=pm5aTw(g,t)+6;/* task PM 5a: kept widths */let r=it.x-tw/2>ends[0]+2?0:1;if(r===1&&it.x-tw/2<=ends[1]+2)r=0;ends[r]=it.x+tw/2;
     const ly=b.y-2-r*rowH,lx=Math.max(b.x+tw/2,Math.min(b.x+b.w-tw/2,it.x));
     if(o.top!=null&&ly-rowH<o.top)continue;
     g.fillStyle='rgba(5,7,12,.78)';g.fillRect(lx-tw/2,ly-rowH+1,tw,rowH-1);g.fillStyle=it.c;g.fillText(t,lx,ly);
