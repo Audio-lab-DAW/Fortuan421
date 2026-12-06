@@ -13550,3 +13550,9 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - For BH2 (no change asked): the three reference settings still open on your side (deep_redshift, tidal, grid_ring_orbit) are the engine's tuning step; the lab's numbers in tools/bh-lab/reference.json stand.
 - Run 6 was not used: switch 'Task BH1' on again when the user has listening notes or when BH2's log asks something ('BH1 needs'). docs/lanes/bh1-next.md has the map of the lab and what to change for which kind of note.
 - Summary line: task BH1 complete: Black Hole's sound lab is done after 5 runs (formulas, 12 presets, reference numbers, listening page); the scheduled task is switched off; one run is left for the user's listening notes.
+## task UP mixer (v0.799, round 3, area 3: mixer, strips, pans, meters)
+- Master's Mono / Dim / L<->R / Loss: each button had an equal quarter of the row with no side room, so "Mono" and "L<->R" were cut and touched the edges; now sized by their text (1 px room, 2 px gaps).
+- Output picker cut "Kick & Bass" to "Kick & ..." (52 of 62 px): tighter padding, gaps and dot, name spacing -0.2 px; two-word bus names fit, longer ones keep the ellipsis and tooltip.
+- Cable legend toggles Selected only / Clashes 4.45:1 -> AA. Pans (Auto, Slider, Half, Full), channel pictures (Waveform, Level meters, Spectrum, Stereo field, Fun), master stereoscope otherwise clean; Guard reset is dim only while disabled. Block up19_block.js (#upCss19). taskUP_19 all ok, taskUP_11 all ok, lint clean, smoke none+keyboard.
+- Test: 1) open the mixer: the master's Mono, Dim, L<->R, Loss read whole. 2) Kick and Bass strips' output reads "Kick & Bass". 3) the cable legend's Selected only and Clashes are easy to read.
+- Summary line: task UP v0.799 area 3 (round 3): master monitor buttons no longer cut, output picker shows whole bus names, cable legend toggles AA; taskUP_19 all ok.
