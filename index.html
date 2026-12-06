@@ -7866,8 +7866,8 @@ function mxFit(){const w=$('#mixWin');if(!w||w.hidden)return;const ms=w.querySel
    it too narrow for a few full channels, or too low for the channels' effect rows; it goes off again with a little room to spare. */
 let lfMxDrag=false;addEventListener('pointerdown',()=>{lfMxDrag=true},true);addEventListener('pointerup',()=>{lfMxDrag=false;const m=document.querySelector('#mixWin .lfThr');if(m)m.hidden=true},true);
 function chrome0(w,ms){return w.offsetWidth-ms.clientWidth}
-const LFMXF={t:0,vw:0,vh:0};
-function lfMxMayFlip(){const n=performance.now(),vw=innerWidth,vh=innerHeight;if(typeof MXR==='object'&&MXR.rz)return true;if(OVH27.on)return true;if(vw!==LFMXF.vw||vh!==LFMXF.vh){LFMXF.vw=vw;LFMXF.vh=vh;LFMXF.t=n;return true}return n-LFMXF.t<1200}
+const LFMXF={t:0,vw:0,vh:0,once:1};
+function lfMxMayFlip(){/* an edge drag decides freely; a mode picked in the mixer settings (UI.mxCmpMan) is never changed by itself; otherwise one decision when the mixer opens or the screen size changes, then it stays */if(typeof MXR==='object'&&MXR.rz)return true;if(OVH27.on)return true;if(UI.mxCmpMan!=null)return false;const vw=innerWidth,vh=innerHeight;if(vw!==LFMXF.vw||vh!==LFMXF.vh){LFMXF.vw=vw;LFMXF.vh=vh;LFMXF.once=1}if(LFMXF.once){LFMXF.once=0;return true}return false}
 function lfMxAuto(){const w=document.getElementById('mixWin');if(!w||w.hidden)return;const ms=w.querySelector('.mxs'),M=ms&&ms.querySelector('.mx.master');if(!M||!ms.clientHeight)return;
   const cs=getComputedStyle(ms),chrome=w.offsetHeight-ms.clientHeight,pad=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0),hOf=(el,q)=>{const e=el.querySelector(q);return e&&getComputedStyle(e).display!=='none'?e.offsetHeight:0};
   /* the master's full height, with its meters and monitor buttons, whether or not they show right now (name 15, meters 103, monitor 20, buttons 43) */
@@ -8491,7 +8491,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.846',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.847',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55888,7 +55888,7 @@ const LFMXR={};document.addEventListener('pointerdown',e=>{const h=e.target.clos
 function lfMxClampRz(w,rw,rh,k){const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM;if(k.includes('e'))rw=Math.min(rw,vw-LFMXR.l);if(k.includes('w'))rw=Math.min(rw,LFMXR.r);if(k.includes('s'))rh=Math.min(rh,vh-LFMXR.t);if(k.includes('n'))rh=Math.min(rh,LFMXR.b);
   try{const ms=w.querySelector('.mxs'),nd=ms&&mxrNeed(w,ms);if(nd>0)rw=Math.min(rw,Math.max(nd,parseFloat(getComputedStyle(w).minWidth)||0))}catch(e){}return[rw,rh]}
 function lfMxIn(w){/* sideways fully inside; up and down only so the title bar stays reachable (a window taller than the screen is left where its pin puts it) */const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,l=w.offsetLeft,t=w.offsetTop,L=Math.round(clamp(l,0,Math.max(0,vw-w.offsetWidth))),T=Math.round(clamp(t,0,Math.max(0,vh-60)));if(Math.abs(L-l)>1)w.style.left=L+'px';if(Math.abs(T-t)>1)w.style.top=T+'px'}
-{const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{LFMXF.t=performance.now();const w=document.getElementById('mixWin');if(w&&!w._lfIn){w._lfIn=1;const od=w._onDrag;w._onDrag=ev=>{od&&od(ev);const tr=(w.style.translate||'0px 0px').split(' ').map(parseFloat),vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,l=w.offsetLeft,t=w.offsetTop,
+{const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{LFMXF.once=1;const w=document.getElementById('mixWin');if(w&&!w._lfIn){w._lfIn=1;const od=w._onDrag;w._onDrag=ev=>{od&&od(ev);const tr=(w.style.translate||'0px 0px').split(' ').map(parseFloat),vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,l=w.offsetLeft,t=w.offsetTop,
       dx=clamp(tr[0]||0,-l,Math.max(-l,vw-w.offsetWidth-l)),dy=clamp(tr[1]||0,-t,Math.max(-t,vh-w.offsetHeight-t));w.style.translate=dx.toFixed(1)+'px '+dy.toFixed(1)+'px'};
     w._lfMv=0;const od2=w._onDrag;w._onDrag=ev=>{w._lfMv=1;od2(ev)};addEventListener('pointerup',()=>{if(!w._lfMv)return;w._lfMv=0;setTimeout(()=>{if(!w.hidden)lfMxIn(w)},0)})}if(w)setTimeout(()=>lfMxIn(w),120)}catch(e){}return r}}
 /* live fix (6 Dec, the user): the Track controls window opens at full size (moved up if needed, never squeezed into a scrolling box),

@@ -14143,3 +14143,6 @@ Mixer flip loop (third report): lfMxAuto may change compact/full only through lf
 - Reran all 19 panel tests of Black Hole, Quasar and Proxima Centauri (BH4, QS3, AS4, UP20): 14 pass. taskBH4_3 and taskBH4_4 failed on this slow runner only: the scheduler check came after a slow pixel read (712 ms > its 400 ms window), and the hidden check ran before the visibility observer had reported (1 to 5 frames a second here). The tests now read the scheduler before the pixel read and wait 1.5 s after hiding: 12/12 and 11/11. No app change.
 - Still failing alone: taskQS3_4b (preview key, no notes reach the stand-in engine) and taskAS4_2 (two light drags): see qa-queue.
 - Summary line: Black Hole panel tests steady on slow machines; two device tests left for a look.
+
+## v0.847 live fix (7 Dec 2026)
+Mixer open: lfMxMayFlip no longer allows 1.2 s of free switching; a mode set in the mixer settings (UI.mxCmpMan) is never changed by itself, otherwise one decision on open or screen-size change. Measured on Fractal v1.1: setting off 2 opens, setting on 2 opens, 0 flips in 4 s each.
