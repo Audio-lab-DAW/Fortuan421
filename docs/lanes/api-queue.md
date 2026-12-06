@@ -8,4 +8,4 @@ The scheduling chat or the user may add lines; the lane marks a line `- [x]` wit
 - [x] Review of native/ (24 h): no serious bug found; 3 small 'needs' lines in the log (partial read: EQS ring, BH2 falling buffers, PW5 click hand-over, block sizes)
 - [x] Review of index.html (24 h): no real bug found in the parts read; lint clean; the two repeated names (bpmAt, hsh) sit inside worker/worklet strings
 - [x] User guides written: docs/manual/black-hole.md, quasar.md, proxima-centauri.md (from the contracts; one push each)
-- [ ] Then work through docs/lanes/qa-queue.md line by line (see the prompt).
+- [x] (6 Dec, all lines noted) Then work through docs/lanes/qa-queue.md line by line (see the prompt).

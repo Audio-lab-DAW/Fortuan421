@@ -13422,3 +13422,7 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - BH4 needs: send p.dshow = 0 while the panel is hidden (1 or nothing while shown); the report is in the meter line's "dr" under the device's id. FXDEF defaults shift 12, bend 1.0, pfade 13.6 (dsp 5.1), then re-run tools/native-lab/make_fx_defaults.js (today's fx_defaults.h has the page's 7, 1.5, 12, which fill only knobs a scene leaves out).
 - BH1 needs: nothing (the gaps above are mine to tune). NB: please request a build (AS3 R2 requested one at 12:22 UTC, under 60 minutes before this push; no message changed).
 - Summary line: task BH2 E5a: Black Hole's Morph and State B, BH1's tuned defaults, click-free switches and the 56-number display report in 421Thalamus (alengine 0.96); presets and BH1's reference checked (fx_bhole +22), ci_local 44/44 + app 3/3, fx_check 438/438; NB: please request a build.
+
+## 2026-12-06: task API run (QA list noted)
+Went through the open QA lines; all are machine-bound (2 cores) or need Electron, so each got an API note. taskPW_4b is passed to lane PW.
+Summary line: no code changed, QA list annotated.
