@@ -14146,3 +14146,8 @@ Mixer flip loop (third report): lfMxAuto may change compact/full only through lf
 
 ## v0.847 live fix (7 Dec 2026)
 Mixer open: lfMxMayFlip no longer allows 1.2 s of free switching; a mode set in the mixer settings (UI.mxCmpMan) is never changed by itself, otherwise one decision on open or screen-size change. Measured on Fractal v1.1: setting off 2 opens, setting on 2 opens, 0 flips in 4 s each.
+
+## 6 December 2026: task API run (QA: taskQS3_4b and taskAS4_2 steady on slow machines)
+- taskQS3_4b: the preview key's note on and off reached the stand-in engine later than the test's 120 ms wait on this runner; it now waits 700 ms and lets the scroll land first: 13/13.
+- taskAS4_2: the devices panel accepts a scroll only within 450 ms of a wheel (live fix lfFxScroll), and a frame here can take longer, so the test repeats the wheel while the scroll lands, centres the lights before dragging them, and holds the pointer a moment: 20/20. No app change.
+- Summary line: all 19 new-device panel tests pass on this runner.

@@ -37,15 +37,16 @@ with sync_playwright() as sync:
     ok(J("[S.tracks[1].inst.config,S.tracks[1].inst.asel]") == ['Omicron', 3], 'Config and Selected are buttons')
     ok(J("fxin.querySelector('[data-c=\"fx:acen:a1amt\"]').classList.contains('as4off')&&!fxin.querySelector('[data-c=\"fx:acen:a3amt\"]').classList.contains('as4off')"), 'in Omicron the amplifiers not selected are dimmed')
     # emitters: drag and keys
-    def box(sel):
+    def box(sel, c='nearest'):
         # API (6 Dec): since the live fix 'the devices panel never scrolls by itself' a scroll counts only right after the user's wheel
-        R("fxin.dispatchEvent(new WheelEvent('wheel',{bubbles:true}))")
-        l = pg.locator(sel); l.scroll_into_view_if_needed(); pg.wait_for_timeout(100); return l.bounding_box()
+        # slow runner: a frame can take longer than its 450 ms window, so the wheel is repeated while the scroll lands
+        J("(s=>{const w=()=>fxin.dispatchEvent(new WheelEvent('wheel',{bubbles:true}));w();const iv=setInterval(w,100);setTimeout(()=>clearInterval(iv),1500);document.querySelector(s).scrollIntoView({block:'%s',inline:'%s'});return 1})(%s)" % (c, c, json.dumps(sel))); pg.wait_for_timeout(1600)
+        return pg.locator(sel).bounding_box()
     ok(J("S.tracks[1].inst.belly") == 1, 'Belly first starts on')
-    db = box('#fxin .as4d [data-as4e="2"]'); pg.mouse.move(db['x'] + db['width'] / 2, db['y'] + db['height'] / 2); pg.mouse.down(); pg.mouse.up(); pg.wait_for_timeout(200)
+    db = box('#fxin .as4d [data-as4e="2"]', 'center'); pg.mouse.move(db['x'] + db['width'] / 2, db['y'] + db['height'] / 2); pg.mouse.down(); pg.wait_for_timeout(150); pg.mouse.up(); pg.wait_for_timeout(700)
     ok(J("S.tracks[1].inst.belly") == 0, 'touching a light turns Belly first off')
-    db = box('#fxin .as4d [data-as4e="3"]'); bb = pg.locator('#fxin .as4d [data-as4emf]').bounding_box(); cx, cy = bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2
-    pg.mouse.move(db['x'] + db['width'] / 2, db['y'] + db['height'] / 2); pg.mouse.down(); pg.mouse.move(cx - bb['width'] * .25, cy - bb['height'] * .2, steps=5); pg.mouse.up()
+    db = box('#fxin .as4d [data-as4e="3"]', 'center'); bb = pg.locator('#fxin .as4d [data-as4emf]').bounding_box(); cx, cy = bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2
+    pg.mouse.move(db['x'] + db['width'] / 2, db['y'] + db['height'] / 2); pg.mouse.down(); pg.wait_for_timeout(150); pg.mouse.move(cx - bb['width'] * .25, cy - bb['height'] * .2, steps=5); pg.mouse.up(); pg.wait_for_timeout(700)
     e2 = J("[S.tracks[1].inst.e3x,S.tracks[1].inst.e3y]")
     ok(e2[0] < -30 and e2[1] > 20 and J("S.tracks[1].inst.e1x") == 0 and J("S.tracks[1].inst.e2x") == 0, 'dragging light 3 (on top, smallest) left and up sets e3x (left) and e3y (bright) only', e2)
     pg.locator('#fxin .as4d [data-as4e="2"]').focus(); pg.keyboard.press('ArrowRight'); pg.keyboard.press('ArrowRight'); pg.keyboard.press('ArrowDown')
