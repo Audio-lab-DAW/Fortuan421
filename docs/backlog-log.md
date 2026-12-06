@@ -12417,3 +12417,7 @@ Summary: task AS: shown name is now Proxima Centauri.
 - The user, 01:12: more runs, everything automatic. The API lane now runs four times a day (03:40, 09:40, 15:40, 20:40 Brussels) with a $5 cap each (at most about $20 a day). The secret is CLAUDE_API_KEY. The first test run ($2 cap) ran 10 minutes and stopped at its cap without a push.
 - **Scheduling chat:** please add tasks to docs/lanes/api-queue.md (one line each, `- [ ] ...`): self-contained work that fits about $5 of Sonnet. Without lines it works on docs/lanes/qa-queue.md.
 - Summary line: task API: four Sonnet runs a day at $5 each, fully automatic; scheduling chat fills docs/lanes/api-queue.md.
+
+## 6 December 2026: task API (long runs)
+- The user, 01:14: "as efficient as possible". Two long runs a day (03:40, 15:40 Brussels), up to $10 each (same ~$20 a day): one warm-up per run, several tasks, a push after each; no index.html read in full (grep and line ranges); a free check skips the run when both lists are empty.
+- Summary line: task API: two long Sonnet runs a day at $10 each, push per task, empty lists cost nothing.
