@@ -1,8 +1,7 @@
 # Lane PX (performance lead) cheat sheet
 
 Goal: 240 fps on the user's Mac (4K, zoom 1.5): page work under 2.5 ms a frame while playing, idle frames cost nothing.
-The user's 21:47 report: with MIXER + SETTINGS + devices open: 41 fps, scripts 11.9, style/paint 9.8 ms (docs/perf/note-...-scheduling-chat.md).
-Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (the ranked list), this file.
+Mac 21:47: MIXER + SETTINGS + devices open: 41 fps, scripts 11.9, style/paint 9.8 ms. Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (the ranked list), this file.
 
 ## Done
 - Run 1: harness (frame_budget.py, px_measure.js, frame_budget_electron.js), budget.json, baseline.json, perf-budget.yml, plan.md.
@@ -10,18 +9,19 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (the ranked li
   (PX blocks sit at the END OF THE MAIN BLOCK, before '/* ===== end task RN'). PX 1b v0.731 `pxDecide`. PX 2c v0.738 `pxReadPhase`. 2d v0.745 AB2.tick.
 - Run 8, PX 2e v0.751: `pxSoon(key,fn[,ok])` = run a box-reading call in the next read phase (ufScTick, ovReach 1 s, lfCtlFade).
   style_trace `--mouse` (pointer moving near the Controls button), layer_census `--settings`.
-- Run 9, PX 2f v0.757: the report names anonymous rAF callbacks while recording (`pxAnonTag`); style_trace `--eval CODE` (experiments).
-  Found: Commit 36 ms each = the #arr canvas (PA 1b); Layerize 8.4 ms a frame from frame0 (off: 0.5), not meters/mixer/viz/glow/
-  texts/glass/drawArr (each and all off: same); #set will-change: 7.5 (noise?); meter layers: worse.
-- Tried run 8, no gain (do not retry): pan-scope canvases (31 .ufsc layers) hidden or willReadFrequently: Commit/Layerize unchanged.
+- Run 10, PX 2g (tools only): mut_census.py (DOM writes a frame, frame0 or other, scroll writes), layer_census --paints/--eval.
+- Run 9, PX 2f v0.757: the report names anonymous rAF callbacks while recording (`pxAnonTag`); style_trace `--eval CODE`.
+- No gain (do not retry): pan-scope canvases hidden/willReadFrequently (run 8); hiding canvases, dock, Settings, cabs (run 10).
 
-## Next (run 10), in this order
-1. Layerize (8.4 ms a frame, cloud): bisect the rest of frame0 with style_trace --eval (arr hidden): paTick, refSync, clockTick,
-   drawPR, lfFollowPre/Ease, the frame0 wrappers (pinLeave 16709, GLE 24187, 36892, 37029, PX 52163). One trigger forces a full
-   PaintArtifactCompositor update each frame; find it, then fix it in its area (or ask the lane).
+## Next (run 11), in this order
+1. Layerize (run 10 found, cloud 4k + Settings, ms each): it runs every commit; its cost comes from frame0's TRACK HEADER METERS
+   (trackMeters alone: 13.3; #hdrin .vm b,u hidden: 2.5) and drawMixer (alone: 5.7; #mixWin u hidden: 4.3). Either one is enough.
+   Freezing the bars' height halves the meters' share (6.6); no gain alone: peak u hidden, veil off, a constant-bounds ::before
+   (background:inherit), .vm will-change. Next: a full bar box (height:100%) shown by a transform or background-size (bounds
+   fixed) + the peak line by transform, A/B with mixer off; then the mixer's fader meters (clip-path) the same. Ask PM (meters).
 2. The Mac's next report: 'anon: X (own animation frame)' names the old 'unnamed 0.71 ms': make X cheaper or move it to pxSoon.
-3. More reads into pxSoon: s1Loop (offsetParent + gBCR in its own rAF), lfT1Fade, place:36555 (lfFxBar), ltTwoPaint, hpx (ltMh).
-4. ASK (in the log, waiting): may the logo and the cable dots stand still after N s at rest? Until answered leave them.
+3. More reads into pxSoon: s1Loop (offsetParent + gBCR in its own rAF), lfT1Fade, place:36567 (lfFxBar), ltTwoPaint, hpx (ltMh).
+4. ASK (in the log, waiting): may the logo and the cable dots stand still after N s at rest? svg.cabs repaints 28 Mpx a second.
 5. PX4 Electron flags for 240 Hz: desktop/main.js lines 57 to 63; the Mac's GPU is at 13 %, so the page is the limit: later.
 
 ## How to measure

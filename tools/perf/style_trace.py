@@ -18,7 +18,7 @@ before the writes. Line numbers are index.html's. ms are the cloud's (slow CPU):
 import sys, os, json, argparse, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'test-songs')); sys.path.insert(0, HERE)
-CATS = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack']
+CATS = os.environ.get('PX_CATS','').split(',')*bool(os.environ.get('PX_CATS')) + ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack']
 SCRIPT = ('FunctionCall', 'EvaluateScript', 'v8.callFunction', 'TimerFire', 'FireAnimationFrame', 'EventDispatch')
 
 def record(a):

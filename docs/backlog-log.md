@@ -12779,3 +12779,12 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - desktop/as-assistant.js: PROVIDERS (claude, gemini, groq, openrouter, ollama, openai, custom); one OpenAI-compatible path (asOaiStream, asOaiMsgs: the page's Claude-format messages and tools converted both ways); one Keychain entry per provider ('<id>-api-key'); Test lists the models; a free provider's 429 is code 'quota' (no month fallback). preload: keyWindow(prov), remove(prov).
 - index.html asSetRender/asClick/asFail/asTokLine: AI picker, per-provider key/help, Ollama hints. An older shell shows a note instead of the picker.
 - NB: please request a build (the shell part needs it). taskAS_core.js still passes.
+
+## 6 December 2026: task PX 2g: where Layerize comes from (tools only, no app change)
+- Bisected Chromium's 'Layerize' (it runs on every commit; 8 to 13 ms each in the cloud at 4k with mixer + Settings + devices, playing) with style_trace.py --eval. Cost with everything in the frame function off: 1.8 ms; with only one part on: the track header meters (trackMeters) 13.3 ms, drawMixer 5.7, drawArr 1.8, read-outs 1.6. Either meter part alone is enough to make the expensive update. Hiding the header meter bars (#hdrin .vm b, u) with only the meters on: 13.3 -> 2.5 ms; freezing only their height: 6.6.
+- Not the cause (each tested, no gain): canvases (all hidden), the arrangement's sub-pixel transform, follow, the mixer dock, Settings, the cables, DOM read-outs and the play glow, scroll writes (none). No gain either: a constant-bounds ::before under the bars, .vm will-change.
+- New tools: tools/perf/mut_census.py (every DOM write a frame, inside the frame function or not, plus scroll writes); layer_census.py --paints (which layers are repainted, million pixels a second: svg.cabs 28.6, #dockB 13.7) and --eval; style_trace.py reads PX_CATS for extra trace categories.
+- Before/after: no change to index.html this run (no version). Next run: bars and peak lines that keep a fixed box (transform or background-size), A/B, then the mixer's fader meters (with PM). No Electron binary here.
+### Test on your Mac: task PX 2g
+- Nothing to test (tools only). When convenient: play Fractals with mixer, Settings and devices open and record a performance report.
+- Summary line: task PX 2g: Layerize (8 to 13 ms a frame at 4k in the cloud) comes from the track header meters and the mixer's meters changing size every frame; fix next run; new tools mut_census and layer_census --paints.
