@@ -97,13 +97,22 @@ with sync_playwright() as p:
       let jump=0,grad=0,n=0;for(let i=3;i<44;i++){const a=GT.px(on,fx.x+i+1,fx.y+i),c=GT.px(on,fx.x+i,fx.y+i+1),e=GT.px(on,fx.x+i+2,fx.y+i);for(let k=0;k<3;k++){jump=Math.max(jump,Math.abs(a[k]-c[k]));grad+=Math.abs(a[k]-e[k]);n++}}
       o.cornerJump=jump;o.cornerGrad=grad/n;return o}""")
     ok(lens['fxMid'] == 0, 'device panel: the middle is the same picture with and without the lens', [lens['fxRim'], lens['fxMid']])
+    # QA 26: the test songs (task WS-F) put rows behind the transport whose frosted picture is the same from top to bottom (vertical grid lines),
+    # so a top-edge bend moves nothing there; even v0.231 (GS4) gives 0 with them. The transport's rim is measured on a picture whose green is
+    # its height (the same small-copy route as the corner check below), so the bend itself is checked, whatever song is behind it.
+    TRRIM = r"""(dy)=>{const g=GT.R('GLE.g'),tr=GT.rect('tr'),m=document.getElementById('glassCv'),W=m.clientWidth,H=m.clientHeight,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),d=x.createImageData(W,H);
+      for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=(j*W+i)*4;d.data[k]=(i*3)&255;d.data[k+1]=Math.max(0,Math.min(255,(j-tr.y)*6+60));d.data[k+3]=255}x.putImageData(d,0,0);
+      g.setBackdrop(c);g.markDirty();g.render(performance.now()+1000);g.setLensPreset('off');const off=GT.read();g.setLensPreset('wide');const on=GT.read();
+      const o={rim:GT.maxDiff(on,off,tr.x+dy,tr.y+1,tr.x+tr.w-20,tr.y+12),mid:GT.maxDiff(on,off,tr.x+dy,tr.y+19,tr.x+tr.w-20,tr.y+22)};g.setBackdrop(null);g.render(performance.now()+2000);o.back=g.info.source;return o}"""
+    tq = pg.evaluate(TRRIM, 100); lens['trRim'] = tq['rim']
     GS4 = R("typeof GS4!=='undefined'")
     if GS4:   # v0.231 (task GS4): the device panel and the transport float (inset, rounded, a gap between them): every edge of theirs is free and bends
         ok(lens['edges'] == ['r', 'trbl', 'trbl'] and lens['fxBot'] > 0 and lens['trRim'] > 0 and lens['hgBot'] == 0, 'the lens only on free edges: headers towards the arrangement; the floating device panel and transport on every edge (task GS4); nothing where the header glass meets the device panel', [lens['edges'], lens['fxTop'], lens['fxBot'], lens['fxLeft'], lens['trRim'], lens['hgBot']])
     else:
         ok(lens['edges'] == ['r', '', 't'] and lens['fxBot'] == 0 and lens['fxLeft'] == 0 and lens['trRim'] == 0 and lens['hgBot'] == 0, 'the lens only on free edges (engine 2.2): headers towards the arrangement, device panel on its top edge, nothing on the window border, nothing where two panels meet', [lens['edges'], lens['fxTop'], lens['fxBot'], lens['fxLeft'], lens['trRim'], lens['hgBot']])
     R("devHide(true)"); pg.wait_for_timeout(1500)
-    t2 = pg.evaluate(r"""()=>{const g=GT.R('GLE.g'),tr=GT.rect('tr');g.setLensPreset('off');const off=GT.read();g.setLensPreset('wide');const on=GT.read();return {rim:GT.maxDiff(on,off,tr.x+230,tr.y+1,tr.x+tr.w-20,tr.y+12),mid:GT.maxDiff(on,off,tr.x+230,tr.y+19,tr.x+tr.w-20,tr.y+22),e:GT.R("GLE.g.panelInfo('tr').edges"),a:GT.px(on,tr.x+800,tr.y+20)[3]}}""")
+    t2 = pg.evaluate(r"""()=>{const g=GT.R('GLE.g'),tr=GT.rect('tr');const on=GT.read();return {e:GT.R("GLE.g.panelInfo('tr').edges"),a:GT.px(on,tr.x+800,tr.y+20)[3]}}""")
+    t2.update({k: v for k, v in pg.evaluate(TRRIM, 230).items() if k in ('rim', 'mid')})   # QA 26: on the place-coloured picture, as above
     ok(t2['rim'] >= 4 and t2['mid'] <= 2 and t2['a'] == 255, 'transport: rim refraction on its top edge while the devices are folded (band about 13 px on a 40 px bar), flat middle', t2)
     R("devHide(false)"); pg.wait_for_timeout(1500)
     ok(lens['hgRim'] >= 2 and lens['hgMid'] == 0, 'track headers: rim refraction on the edge towards the arrangement, flat middle', [lens['hgRim'], lens['hgMid']])
@@ -122,15 +131,26 @@ with sync_playwright() as p:
     R("(()=>{GLE.g.stats.uploads=0;GLE.g.stats.uploadPixels=0})()")
     pg.screenshot(path=os.path.join(OUT, 'gs1_glass.png'))
     # ---- 4. counters: nothing uploaded, nothing sent again while scrolling and playing ----
+    # QA 26: since task UV (lane O, uvXQuick) the scene is sent again each time more of the map's analysis is done, on purpose: wait until it is done
+    # (states 1 and 3: first pass and re-measure), as taskGS4 and glass_gs2 do, so only scrolling and zooming are counted
+    pg.wait_for_function("()=>AudioLab.run('(()=>{const D=MAP.d;if(!D||!D.st)return true;for(let i=0;i<D.N;i++)if(D.st[i]===1||D.st[i]===3)return false;return true})()')", timeout=90000, polling=500); pg.wait_for_timeout(1500)
+    # QA 26: the map's last analysis changes the list's hash while nothing is drawn (no full drawing when idle), so the first drawing after it sends
+    # the list that was already due; one full drawing first, so the counters below count only what scrolling and zooming send
+    R("(()=>{dirty=true})()"); pg.wait_for_timeout(400)
     pg.wait_for_timeout(600); a = st()
     pg.mouse.move(900, 300)
     for i in range(45): pg.mouse.wheel(60, 0); pg.wait_for_timeout(16)
     for i in range(10): pg.mouse.wheel(0, 50); pg.wait_for_timeout(16)      # down and up again
     for i in range(10): pg.mouse.wheel(0, -50); pg.wait_for_timeout(16)
-    for z in (1.25, 1.25, 0.8, 0.8): R("(()=>{V.ppb*=%s;dirty=true})()" % z); pg.wait_for_timeout(60)   # zoom in time: one uniform
+    # QA 26: since UV H19 (v0.437, lane O) the grid lines are in the glass picture, so a zoom that changes the grid step (bars per line) sends
+    # a new list, on purpose; scrolling sends none, and a zoom sends at most one list per change of the grid step
+    pg.wait_for_timeout(300); sc = st()['stats']['sceneSends']; gst = lambda: R("typeof uvGlStep==='function'?JSON.stringify(uvGlStep()):''"); g0 = gst(); steps = 0
+    for z in (1.25, 1.25, 0.8, 0.8):
+        R("(()=>{V.ppb*=%s;dirty=true})()" % z); pg.wait_for_timeout(60)   # zoom in time: one uniform
+        g1 = gst(); steps += (g1 != g0); g0 = g1
     pg.wait_for_timeout(300); c = st()
     ok(c['stats']['uploads'] == 0 and c['stats']['uploadPixels'] == 0, 'scrolling and zooming: 0 canvas uploads', c['stats'])
-    ok(c['stats']['sceneSends'] == a['stats']['sceneSends'] and c['n']['scene'] == a['n']['scene'], 'scrolling and zooming: the rectangle list is not sent again', [a['stats']['sceneSends'], c['stats']['sceneSends']])
+    ok(sc == a['stats']['sceneSends'] and c['stats']['sceneSends'] - sc <= steps and c['n']['scene'] - a['n']['scene'] <= steps, 'scrolling and zooming: the rectangle list is not sent again (zoom: only when the grid step changes)', [a['stats']['sceneSends'], sc, c['stats']['sceneSends'], 'grid step changes', steps])
     ok(c['stats']['sceneDraws'] > a['stats']['sceneDraws'] + 5 and c['n']['view'] > a['n']['view'] + 5, 'scrolling: the backdrop follows by a uniform (drawn again on the graphics card)', [a['stats']['sceneDraws'], c['stats']['sceneDraws']])
     R("(()=>{V.x=0;UI.follow=false;pos=24;dirty=true;start()})()"); pg.wait_for_timeout(1200); a = st(); pg.wait_for_timeout(2500); c = st(); R("stop()")
     fr = c['frn'] - a['frn']
@@ -176,7 +196,10 @@ with sync_playwright() as p:
             ok(s['on'] and s['info']['level'] == 'light' and s['info']['lens'] == 'off' and s['info']['rate'] == 30 and s['info']['levels'][0] == 8, 'Light: the same engine, lens off, an eighth-size backdrop, 30 refreshes a second', [s['info']['level'], s['info']['lens'], s['info']['rate'], s['info']['levels']])
             r = pg.evaluate("()=>{const g=GT.R('GLE.g'),fx=GT.rect('fxglass');g.setLensPreset('off');const a=GT.read();g.setLensPreset('wide');const b=GT.read();return {d:GT.maxDiff(a,b,0,0,a.w,a.h),alpha:GT.px(b,fx.x+fx.w/2,fx.y+fx.h/2)[3],tr:getComputedStyle(document.getElementById('tr')).backgroundImage}}")
             ok(r['d'] == 0 and r['alpha'] == 255, 'Light has no lens: the lens preset changes nothing, the faces are drawn', r['d'])
-            ok('0.5)' in r['tr'], 'Light: the docked panels stay see-through over the engine (their own tint value)', r['tr'][:70])
+            # QA 26: the tint is the panels' own value 1 - Glass transparency (--gad); the v0.358 live fix (std2) made 100 % the standard, so it is 0 now
+            # (GS1 was written with 50 %, hence '0.5)'); the check reads the value the app should use from UI.trans
+            ga = R("(1-(UI.trans??100)/100).toFixed(3)"); gs = ('%g' % float(ga))
+            ok(('rgba(31, 34, 38, %s)' % gs) in r['tr'] and float(ga) < 1, 'Light: the docked panels stay see-through over the engine (their own tint value)', [r['tr'][:70], ga])
             pg.screenshot(path=os.path.join(OUT, 'gs1_light.png'))
         if stp == 0:
             r = pg.evaluate("()=>({cv:!!document.getElementById('glassCv'),g:!!GT.R('GLE.g'),sol:['hglass','tr','fxglass'].map(i=>document.getElementById(i).classList.contains('glsol')),clip:document.getElementById('arr').style.clipPath})")

@@ -13086,3 +13086,12 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Checks: taskPW_8 9/9, taskPW_7 9/9, taskPW_5 10/10, lint clean, no new duplicate names, smoke none+keyboard clean. (taskPW_2c's 2 'keeps running' checks fail before and after: superseded by PW 3.) Edit: tools/perf/pw/pw8.py.
 - Test on your Mac: loop 8 bars of Fractals with 421Thalamus on for a minute; the Performance screen's web engine load stays near 0 and its worklet list stays empty at every loop pass; a count-in still clicks.
 - Summary: looping a section with 421Thalamus no longer wakes the web engine at every loop pass.
+
+## 6 December 2026, 09:20 Brussels: task QA 26 (lane A), tests only (main at v0.777)
+- Gate repairs: no new 'task RG' entry after 'gate fix 6', nothing to repair.
+- glass_gs1.py: 60/64 -> 64/64 (alone; the Follow centre frame count needs the machine to itself on 2 cores). No app fault; four checks follow changes made on purpose:
+  - transport rim (two checks): the test songs (WS-F) leave a frosted picture behind the transport that is the same from top to bottom, so a top-edge bend changes nothing (v0.231, GS4 itself, gives 0 with them); the rim is now measured on a place-coloured picture (the corner check's route): 92 on the rim, 0 in the middle.
+  - scroll and zoom: waits for the map analysis and draws once before counting (the list due after the map's last pass was counted as a scroll send); since UV H19 (v0.437, lane O) the grid lines are in the glass picture, so a zoom that changes the grid step sends one list (2 here); scrolling sends none.
+  - Light tint: the panels' tint is 1 - Glass transparency; the v0.358 live fix (std2) made 100 % the standard, so the value is 0 (GS1 assumed 50 %); the check reads it from UI.trans.
+- Duplicate top-level names: only bpmAt and hsh (known).
+- Summary line: task QA 26 (tests only): glass_gs1 64/64 (transport rim on a test picture, scroll/zoom counts after the map and per grid step since UV H19, Light tint follows the v0.358 standard of 100 %).
