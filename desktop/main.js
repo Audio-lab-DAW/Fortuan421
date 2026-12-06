@@ -12,6 +12,20 @@ if (process.env.AL_TEST_APPDATA) { try { app.setPath('appData', process.env.AL_T
    his settings folder (a temporary one unless AL_TEST_APPDATA names one, so it also never meets his running app's single-instance lock),
    opens no window, asks for no permission, does not show in the Dock and never opens the audio device: it writes the file and quits. */
 const AL_SELFCHECK = !!process.env.AL_NATIVE_SELFCHECK;
+/* task NB hidden checks (6 Dec): on macOS no test, check or self-check run may show a window, take focus or put an icon in the Dock on the
+   user's Mac. Hidden when AL_HIDDEN=1, AL_TEST_APPDATA or AL_NATIVE_SELFCHECK is set, or when an UNPACKAGED run is driven by a test
+   (Playwright starts Electron with --remote-debugging-port). Windows are made with show false, keep painting (capturePage and screenshots
+   work), and show / focus / maximize / full screen do nothing. Linux (xvfb) and Windows runs are unchanged. */
+const AL_HIDDEN = process.platform === 'darwin' && (process.env.AL_HIDDEN === '1' || !!process.env.AL_TEST_APPDATA || AL_SELFCHECK ||
+  (!app.isPackaged && (app.commandLine.hasSwitch('remote-debugging-port') || process.argv.some(a => /^--remote-debugging-(port|pipe)/.test(a)))));
+if (AL_HIDDEN) {
+  try { if (app.dock) app.dock.hide(); } catch (e) { /* ignore */ }
+  try { app.setActivationPolicy('accessory'); } catch (e) { /* before ready on some versions: done again in whenReady */ }
+  const nop = function () {};
+  for (const k of ['show', 'showInactive', 'focus', 'moveTop', 'maximize', 'setFullScreen', 'setSimpleFullScreen', 'restore']) { try { BrowserWindow.prototype[k] = nop; } catch (e) { /* ignore */ } }
+  try { app.focus = nop; } catch (e) { /* ignore */ }
+  app.on('browser-window-created', (e, w) => { try { if (w.isVisible()) w.hide(); } catch (err) { /* ignore */ } });
+}
 if (AL_SELFCHECK && !process.env.AL_TEST_APPDATA) { try { app.setPath('appData', fs.mkdtempSync(path.join(require('os').tmpdir(), 'al-selfcheck-'))); } catch (e) {} }
 /* task RN (5 Dec 2026): the one app "Fortuan 4:2:1 Alpha" (desktop/rn-rename.js). Its name in the Dock and menu bar, its own settings folder
    '<appData>/Fortuan 4-2-1 Alpha', and on its first start a COPY of everything in '<appData>/AudioLab Studio' (never moved or deleted).
@@ -334,9 +348,10 @@ function createWindow() {
     minWidth: 900,
     minHeight: 560,
     backgroundColor: '#0c0e14',
-    title: relName() + ' ' + (app.getVersion() || '').replace(/\.0$/, ''),
+    title: (!app.isPackaged && !RN_APP) ? 'Fortuan 4:2:1 (' + (app.getVersion() || '').replace(/\.0$/, '') + ') dev' : relName() + ' ' + (app.getVersion() || '').replace(/\.0$/, ''),   // task NB hidden checks: an unpackaged run says 'dev'
     ...(winIcon() ? { icon: winIcon() } : {}),
     show: false,
+    paintWhenInitiallyHidden: true,
     autoHideMenuBar: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -349,7 +364,7 @@ function createWindow() {
   });
   if (st.max) win.maximize();
   if (st.full) win.setFullScreen(true);
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { if (!AL_HIDDEN) win.show(); });   // task NB hidden checks
   win.on('close', (e) => {
     saveState();
     if (quitOK || !appReady) return;
@@ -818,7 +833,7 @@ ipcMain.handle('al:tear', (e, d) => {
   let x = Number.isFinite(d.x) ? d.x : undefined, y = Number.isFinite(d.y) ? d.y : undefined;
   if (x != null) x = Math.max(disp.x, Math.min(disp.x + disp.width - 200, x));
   if (y != null) y = Math.max(disp.y, Math.min(disp.y + disp.height - 100, y));
-  const kw = new BrowserWindow({ width: w, height: h, x, y, minWidth: 700, minHeight: 420, backgroundColor: '#0c0e14', title: (d.name || 'Project') + ' · Fortuan 4:2:1', ...(winIcon() ? { icon: winIcon() } : {}), webPreferences: kidPrefs() });
+  const kw = new BrowserWindow({ width: w, height: h, x, y, minWidth: 700, minHeight: 420, backgroundColor: '#0c0e14', title: (d.name || 'Project') + ' · Fortuan 4:2:1', ...(winIcon() ? { icon: winIcon() } : {}), ...(AL_HIDDEN ? { show: false } : {}), webPreferences: kidPrefs() });
   const id = kw.webContents.id;
   kids.set(id, { win: kw, data: d });
   kw.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -912,6 +927,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    if (AL_HIDDEN) { try { app.setActivationPolicy('accessory'); if (app.dock) app.dock.hide(); } catch (e) { /* ignore */ } }   // task NB hidden checks
     if (AL_SELFCHECK) {   // task NB build machine: headless, see the top of this file
       try { if (process.platform === 'darwin' && app.dock) app.dock.hide(); } catch (e) { /* ignore */ }
       try { require('./native-engine').setup({ ipcMain, app }); } catch (e) { console.warn('native engine', e); app.exit(1); }

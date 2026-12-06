@@ -141,7 +141,7 @@ jobs:
           N=$(sysctl -n hw.ncpu); J=$((N - 2)); [ "$J" -lt 2 ] && J=2   # leave the Mac some cores while it builds
           { echo "npm_config_cache=$C/npm"; echo "ELECTRON_CACHE=$C/electron"; echo "ELECTRON_BUILDER_CACHE=$C/electron-builder"
             echo "CARGO_HOME=$C/cargo"; echo "TMPDIR=$RUNNER_TEMP/tmp"; echo "AL_TEST_APPDATA=$RUNNER_TEMP/appdata"
-            echo "AL_ENGINE_NO_UI=1"; echo "JOBS=$J"; } >> "$GITHUB_ENV"
+            echo "AL_ENGINE_NO_UI=1"; echo "AL_HIDDEN=1"; echo "JOBS=$J"; } >> "$GITHUB_ENV"
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
         with:
           clean: true
@@ -232,6 +232,8 @@ jobs:
           P=$!
           for i in $(seq 1 90); do [ -s selfcheck.json ] && break; sleep 1; done
           sleep 1; kill "$P" 2>/dev/null || true
+          # task NB hidden checks (6 Dec): the app and everything it started (alengine, helpers) end here, never left running on the Mac
+          sleep 2; kill -9 "$P" 2>/dev/null || true; pkill -9 -f -- "$GITHUB_WORKSPACE/desktop/dist/" 2>/dev/null || true
           node tools/native-lab/selfcheck_verify.js selfcheck.json || { echo "::error title=mac selfcheck::the packaged Mac app did not load the engine, the bridge or the feeder: $(head -c 250 selfcheck.json 2>/dev/null)"; exit 1; }
           grep -q "$RUNNER_TEMP" selfcheck.json || { echo "::error title=mac selfcheck::the self-check did not use its temporary settings folder"; exit 1; }
       - name: Prepare the release files (published by the next job, on GitHub's Linux machine)
@@ -268,7 +270,11 @@ jobs:
           retention-days: 30   # task NB build retry: the publish job can run again later without a new Mac build
       - name: Leave nothing behind
         if: always()
-        run: rm -rf "$RUNNER_TEMP"/vst3sdk* "$RUNNER_TEMP/tmp" "$RUNNER_TEMP/appdata" desktop/dist
+        run: |
+          # task NB hidden checks (6 Dec): end every process this job started from its work folder (the app, alengine, Electron), then clean
+          pkill -9 -f -- "$GITHUB_WORKSPACE/desktop/" 2>/dev/null || true
+          pkill -9 -f -- "$GITHUB_WORKSPACE/build/" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP"/vst3sdk* "$RUNNER_TEMP/tmp" "$RUNNER_TEMP/appdata" desktop/dist
 
   # task NB N3 W6 part 2 (4 Dec): the Windows Native Test installer next to the Mac app, on GitHub's own Windows machine
   # (never a self-hosted one; read access only). It never holds up the Mac release: when it fails, the release comes out
