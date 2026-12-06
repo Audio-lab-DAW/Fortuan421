@@ -13310,3 +13310,12 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - QS3 needs: Spiral time, Start, Curve and Tilt stay live when the Fate is Event (dsp 8.1); QS1's tooltips of dsp 13.8 (Flyby, Evaporation, Tidal disruption, Jet).
 - QS1 needs: nothing new. BH2 needs: as before (a public noteTrigger()). NB needs: no build requested in this push (BH2 E4's request is under 60 minutes old); my next push (Real scale) requests one.
 - Summary: task QS2 T3: Quasar's Events and the Fates Orbit and Flyby on QS1's run 3 physics (alengine 0.93), quasar_check 87/87, fx_check 415/415, ci_local 44/44 + app 2/3.
+
+## 6 December 2026, 12:45 Brussels: task QA 28 (lane A, tests only)
+- Gate repairs: no new 'task RG' entry after 'gate fix 6', nothing to repair.
+- On v0.786: 35 more UI tests changed since 5 Dec noon (the list after QA 27's 49, plus the new taskBH4_4), 2 at a time: 30 passed, 1 fixed, 4 pass alone (load only), 1 still failing.
+- Fixed (test): taskFT_F37 'the Performance screen gets per-track numbers' follows UP9 v0.679, which drops the internal task name from the head ('web engine, per track'); the check now wants 'per track' and no '(task'.
+- Pass alone, fail only under load: taskBH4_4 (11/11 alone; under load the drawn frame took 2.6 ms against 1.5), taskPX_2c, taskNI_5a, taskXT_DL14.
+- Still failing: taskPW_4b '421Brain off: as before' gets 33 paApply ticks in 3 s with the web engine playing Fractals (limit 40); its own release v0.735 gives 42 on this machine, the other 11 checks pass. Fewer page frames while the web engine plays; a bisect is queued (docs/lanes/qa-queue.md), lanes PX/PM/PW if it is a real cost rise.
+- Duplicate top-level names: only bpmAt and hsh (known). No app change.
+- For the scheduling chat: QA 28: v0.786, 35 more recent UI tests: 30 pass + 1 test fix (FT_F37 follows UP9) + 4 load-only; PW_4b gets fewer frames while the web engine plays than at v0.735 (bisect queued).

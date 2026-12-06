@@ -24,7 +24,8 @@ with sync_playwright() as p:
     ok(R("[...document.querySelectorAll('#fxin .dev[data-d=\"fx\"] .devh .ftcpu')].length") >= 1, 'devices in the device row show a read-out')
     ok(R("FT_HOOKS.cpu.txt(0.01)==='<0.1%'&&FT_HOOKS.cpu.txt(3.21)==='3.2%'&&FT_HOOKS.cpu.txt(null)==='–'"), 'read-out text')
     c = R("UF_HOOKS.perf.costs()")
-    ok(c and 'FT-F37' in c['src'] and all(isinstance(x[0], str) for x in c['tracks']), 'the Performance screen gets per-track numbers from F37', c)
+    # QA 28: UP9 v0.679 drops the internal task name from the Performance screen's head ('web engine, per track', no '(task FT-F37)')
+    ok(c and 'per track' in c['src'] and '(task' not in c['src'] and all(isinstance(x[0], str) for x in c['tracks']), 'the Performance screen gets per-track numbers from F37', c)
     ok(R("(()=>{UF_HOOKS.perf.open();const b=document.querySelector('#ufPerf [data-a=\"ftcpu\"]');const r=!!b&&b.getAttribute('aria-pressed')==='true';UF_HOOKS.perf.close();return r})()"), 'Show on tracks button in the Performance screen')
     nat = R("""(()=>{const k=['on','st'],sv={on:NBE.on,st:NBE.st};const a=S.tracks[0],f=a.fx[1];
       NBE.on=true;NBE.st={rate:48000,buffer:480,costs:[{track:a.id,device:f.id,us:500},{track:a.id,device:'instrument',us:1000}]};
