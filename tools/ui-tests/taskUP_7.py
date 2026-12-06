@@ -29,7 +29,7 @@ STATES = [
     ('notifications', "(notify({text:'Saved Project 1',kind:'done'}),notify({text:'Disk almost full: 2 GB left.',kind:'warn'}),notify({text:'The audio device stopped.',kind:'error'}),1)", '#ovNt', 600, "1"),
     ('rename dialog', "(askText('Rename track','Bass line'),1)", '#dlg', 400, "dlgClose(null)"),
     ('choice dialog', "(askChoice('Delete 3 clips?','They can be brought back with Undo.',[{label:'Cancel'},{label:'Delete',cls:'danger'}]),1)", '#cdlg', 400, "document.getElementById('cdlg').querySelector('[data-i]').click()"),
-    ('Quick actions menu', "(document.getElementById('bLogo').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})),1)", '#ctxm', 500, "closeMenu()"),
+    ('Quick actions menu', "(document.getElementById('bLogo').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20})),1)", '#ctxm', 1500, "closeMenu()"),
     ('track menu', "(trackMenu(400,300,S.tracks[0],0),1)", '#ctxm', 500, "closeMenu()"),
 ]
 with sync_playwright() as p:

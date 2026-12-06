@@ -13629,3 +13629,7 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - AS1 needs: Hex Hat sets lsize 20 but the contract's Size range is 0.25..8 (the engine holds it at 8); please widen the range or change the preset.
 - NB needs: nothing (a build is requested in this push).
 - Summary: AS3 R3 out (alengine 1.00): Proxima Centauri's Tick, Beam, Warp, Abduction, Field and Echo, Waves and env 2; acen_check 78/78, ci_local 45/45 + app 3/3, fx_check 443/443, CPU 2.6 % (3.7 % with the Field and Echo).
+
+## 6 Dec 2026: task API run (UP round 3 area 7)
+Swept About, start screen, update window, notifications, dialogs, menus and palette in dark and Light with taskUP_7: nothing real. The one miss (Quick actions menu, 1.00:1) was the menu still fading in on the slow runner; the test waits longer now. No app change.
+Summary line: task API: UP round 3 area 7 clean, test wait raised.
