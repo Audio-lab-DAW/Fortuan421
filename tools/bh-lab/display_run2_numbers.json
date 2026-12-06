@@ -1,0 +1,199 @@
+{
+ "note": "task BH3 run 2, look A. Headless Chromium, software drawing, cloud machine (2 cores, no graphics card). ms. script = inside the draw call, real frames; frameRaster = plus drawing work, real frames; warmRaster = plus drawing work, tight loop. The first two lists were taken before resting lanes became kept paths.",
+ "3840x2160 zoom 1.5": [
+  {
+   "case": "300x200:pad:0",
+   "px": "450x300",
+   "script": 0.223,
+   "frameRaster": 0.9,
+   "warmRaster": 0.25,
+   "idle": 0.00076,
+   "still": 1.5
+  },
+  {
+   "case": "300x200:drums:0",
+   "px": "450x300",
+   "script": 0.195,
+   "frameRaster": 0.656,
+   "warmRaster": 0.239,
+   "idle": 0.00075,
+   "still": 1.3
+  },
+  {
+   "case": "300x200:pad:1",
+   "px": "450x300",
+   "script": 0.143,
+   "frameRaster": 0.541,
+   "warmRaster": 0.155,
+   "idle": 0.00063,
+   "still": 1.2
+  },
+  {
+   "case": "300x200:drums:1",
+   "px": "450x300",
+   "script": 0.137,
+   "frameRaster": 0.413,
+   "warmRaster": 0.131,
+   "idle": 0.00055,
+   "still": 1.2
+  },
+  {
+   "case": "620x300:pad:0",
+   "px": "930x450",
+   "script": 0.239,
+   "frameRaster": 1.353,
+   "warmRaster": 0.46,
+   "idle": 0.00062,
+   "still": 2.3
+  },
+  {
+   "case": "620x300:drums:0",
+   "px": "930x450",
+   "script": 0.175,
+   "frameRaster": 1.065,
+   "warmRaster": 0.553,
+   "idle": 0.00059,
+   "still": 2.3
+  },
+  {
+   "case": "620x300:pad:1",
+   "px": "930x450",
+   "script": 0.144,
+   "frameRaster": 1.063,
+   "warmRaster": 0.366,
+   "idle": 0.00063,
+   "still": 2.6
+  },
+  {
+   "case": "620x300:drums:1",
+   "px": "930x450",
+   "script": 0.221,
+   "frameRaster": 0.959,
+   "warmRaster": 0.366,
+   "idle": 0.00053,
+   "still": 2.1
+  }
+ ],
+ "2194x1139 at 1.75x": [
+  {
+   "case": "300x200:pad:0",
+   "px": "525x350",
+   "script": 0.201,
+   "frameRaster": 0.827,
+   "warmRaster": 0.253,
+   "idle": 0.00064,
+   "still": 2.9
+  },
+  {
+   "case": "300x200:drums:0",
+   "px": "525x350",
+   "script": 0.229,
+   "frameRaster": 0.683,
+   "warmRaster": 0.352,
+   "idle": 0.00056,
+   "still": 2
+  },
+  {
+   "case": "300x200:pad:1",
+   "px": "525x350",
+   "script": 0.147,
+   "frameRaster": 0.639,
+   "warmRaster": 0.237,
+   "idle": 0.00051,
+   "still": 1.2
+  },
+  {
+   "case": "300x200:drums:1",
+   "px": "525x350",
+   "script": 0.18,
+   "frameRaster": 0.544,
+   "warmRaster": 0.156,
+   "idle": 0.00064,
+   "still": 1.5
+  },
+  {
+   "case": "620x300:pad:0",
+   "px": "1085x525",
+   "script": 0.233,
+   "frameRaster": 1.57,
+   "warmRaster": 0.584,
+   "idle": 0.00074,
+   "still": 2.5
+  },
+  {
+   "case": "620x300:drums:0",
+   "px": "1085x525",
+   "script": 0.261,
+   "frameRaster": 1.298,
+   "warmRaster": 0.522,
+   "idle": 0.00056,
+   "still": 3.1
+  },
+  {
+   "case": "620x300:pad:1",
+   "px": "1085x525",
+   "script": 0.115,
+   "frameRaster": 1.223,
+   "warmRaster": 0.67,
+   "idle": 0.00063,
+   "still": 2.8
+  },
+  {
+   "case": "620x300:drums:1",
+   "px": "1085x525",
+   "script": 0.141,
+   "frameRaster": 1.125,
+   "warmRaster": 0.395,
+   "idle": 0.00059,
+   "still": 3.7
+  }
+ ],
+ "3840x2160 zoom 1.5, final code, full detail": [
+  {
+   "case": "300x200:pad:0",
+   "script": 0.19,
+   "frameRaster": 0.697,
+   "warmRaster": 0.213
+  },
+  {
+   "case": "300x200:drums:0",
+   "script": 0.211,
+   "frameRaster": 0.691,
+   "warmRaster": 0.254
+  },
+  {
+   "case": "300x200:gate:0",
+   "script": 0.147,
+   "frameRaster": 0.613,
+   "warmRaster": 0.312
+  },
+  {
+   "case": "620x300:pad:0",
+   "script": 0.211,
+   "frameRaster": 1.289,
+   "warmRaster": 0.429
+  },
+  {
+   "case": "620x300:drums:0",
+   "script": 0.274,
+   "frameRaster": 1.235,
+   "warmRaster": 0.423
+  }
+ ],
+ "run 1 look A measured the same way (warm, drawing work counted)": {
+  "300x200 pad": 3.81
+ },
+ "what one step costs, warm, 450x300 px": {
+  "24 lanes 1 pt wide, shaded (run 1)": 3.22,
+  "24 lanes 1 pt wide, plain": 2.03,
+  "24 lanes 1 pixel wide, plain": 0.19,
+  "24 lanes 1 pixel wide, shaded": 1.91,
+  "copy of the still picture": 0.024,
+  "veil": 0.04
+ },
+ "the browser alone, real frames": {
+  "one tiny rectangle": 0.075,
+  "filling the band 450x300": 0.16,
+  "filling the band 930x450": 0.25
+ }
+}
