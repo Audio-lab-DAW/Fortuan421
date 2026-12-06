@@ -55229,7 +55229,7 @@ function lfHpPaint(el){const C=CT.get(el.dataset.c);if(!C)return;const n=C.spec.
 function lfPbmRest(host,el,n){if(!host)return;if(!host.classList.contains('pbs')&&host._bk!==undefined&&Date.now()-(host._lfLv||0)<600)return;if(n==null){const C=CT.get(el.dataset.c);if(!C)return;n=C.spec.n(C.get())}const m=el.querySelector('.pbm');if(!m)return;const p=(n-.5)*2;
   if(m.tagName==='circle'){const kn=el.classList.contains('kn'),a=p*(kn?135:90)*Math.PI/180,r=kn?19.3:23.3,c=kn?18:24;m.setAttribute('cx',(c+r*Math.sin(a)).toFixed(2));m.setAttribute('cy',(c-r*Math.cos(a)).toFixed(2))}
   else m.style.setProperty('--b',((p+1)/2).toFixed(4))}
-{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{if(el&&el.classList){if(el.classList.contains('hpd')){lfHpTicks(el);lfHpPaint(el)}else if(el.classList.contains('pan'))lfPbmRest(el,el)}}catch(e){}return r}}
+{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{if(el&&el.classList){if(el.classList.contains('fv')){const C=CT.get(el.dataset.c);if(C)el.style.setProperty('--lfg',C.spec.n(C.get()).toFixed(3))}if(el.classList.contains('hpd')){lfHpTicks(el);lfHpPaint(el)}else if(el.classList.contains('pan'))lfPbmRest(el,el)}}catch(e){}return r}}
 {const _m=s1Mark;s1Mark=function(host,el,p){if(host&&p!==null)host._lfLv=Date.now();const r=_m.apply(this,arguments);try{if(p===null)lfPbmRest(host,el)}catch(e){}return r}}
 setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e)}catch(e){}},0);
 (function lfPanWidthCss(){const st=document.createElement('style');st.textContent=
@@ -55320,6 +55320,19 @@ setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof 
    it still closes on Escape, a click outside, the button again, or scrolling the Settings page */
 {let lfFdT=0;document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('#fdPop [data-fd]'))lfFdT=performance.now()},true);
  const _c=fdPopClose;fdPopClose=function(){if(performance.now()-lfFdT<400)return;return _c.apply(this,arguments)}}
+/* live fix (6 Dec, the user): the Glass fader design (6) as a round 3D glass disc: what is behind it is softly refracted (a small
+   backdrop blur with more saturation and light), a bright rim, a specular highlight, the value line 1 px on the disc's floor, and a
+   perspective that tilts a little with the fader's height (--lfg, the value 0..1, set where the fader is painted). CSS only. */
+{const st=document.createElement('style');const T='html body .fd6.fd6 .mxf .fv i::after';
+ st.textContent=T+'{left:calc(50% - 11px)!important;right:auto!important;width:22px!important;top:-11px!important;height:22px!important;border-radius:50%!important;'+
+ 'background:radial-gradient(ellipse 58% 30% at 50% calc(26% - (var(--lfg,.5) - .5) * 14%),rgba(255,255,255,.78),rgba(255,255,255,.12) 62%,transparent 72%),'+
+ 'radial-gradient(circle at 50% 50%,transparent 60%,rgba(255,255,255,.32) 70%,rgba(190,225,255,.18) 76%,transparent 82%),'+
+ 'linear-gradient(90deg,transparent 27%,rgba(255,255,255,.8) 27%,rgba(255,255,255,.8) 73%,transparent 73%) 0 calc(50% + 1.5px + (var(--lfg,.5) - .5) * 3px)/100% 1px no-repeat,'+
+ 'radial-gradient(circle at 50% calc(62% + (var(--lfg,.5) - .5) * 10%),rgba(255,255,255,.05),rgba(255,255,255,.12) 64%,rgba(255,255,255,.26))!important;'+
+ '-webkit-backdrop-filter:blur(.7px) saturate(1.9) brightness(1.25) contrast(1.08);backdrop-filter:blur(.7px) saturate(1.9) brightness(1.25) contrast(1.08);'+
+ 'box-shadow:0 3px 7px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.34),inset 0 2px 2px rgba(255,255,255,.45),inset 0 -2px 3px rgba(150,200,255,.22)!important;'+
+ 'transform:perspective(70px) rotateX(calc((var(--lfg,.5) - .5) * -26deg))!important;transition:transform .12s linear}';
+ document.head.appendChild(st)}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
