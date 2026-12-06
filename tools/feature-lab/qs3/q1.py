@@ -9,6 +9,24 @@ VER = sys.argv[2] if len(sys.argv) > 2 else None
 HERE = os.path.dirname(os.path.abspath(__file__))
 s = open(F, encoding='utf-8').read()
 blk = open(os.path.join(HERE, 'q1_block.js'), encoding='utf-8').read().rstrip('\n') + '\n'
+# QS1's presets (docs/quasar-presets.json) into the block: slug -> {n, g, t, p, b}; JD = the values they were measured on
+import json
+J = json.load(open(os.path.join(HERE, '..', '..', '..', 'docs', 'quasar-presets.json'), encoding='utf-8'))
+GN = {'real numbers': 'Real numbers', 'kick': 'Kicks', 'stab': 'Stabs', 'pluck': 'Plucks', 'bell': 'Bells', 'drone': 'Drones',
+      'pad': 'Pads', 'riser': 'Risers', 'impact': 'Impacts', 'strange effect': 'Strange effects'}
+D = {k: v for k, v in J['defaults'].items() if k != 'b'}
+P = {}
+for r in J['presets']:
+    slug = re.sub(r'[^a-z0-9]', '', r['name'].lower())[:14]
+    assert slug not in P and slug != 'init', slug
+    for k in list(r['p']) + list(r.get('b', {})):
+        assert k in D, (r['name'], k)
+    P[slug] = {'n': r['name'], 'g': GN.get(r['kind'], r['kind'].capitalize()), 't': (r['words'] + ' ' + r.get('play', '')).strip(),
+               'p': r['p'], 'b': r.get('b', {})}
+assert len(P) == len(J['presets'])
+js = lambda o: json.dumps(o, ensure_ascii=False, separators=(',', ':'))
+assert blk.count('@@QSPRE@@') == 1 and blk.count('@@QSJD@@') == 1
+blk = blk.replace('@@QSPRE@@', js(P)).replace('@@QSJD@@', js(D))
 A0, A1 = "/* ===== task QS3 Q1:", "/* ===== end task QS3 Q1 ===== */\n"
 if A0 in s:
     i = s.index(A0); j = s.index(A1, i) + len(A1); s = s[:i] + s[j:]

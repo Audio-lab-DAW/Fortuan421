@@ -24,6 +24,7 @@ section 4 for the hole's ids, read from BH4.p / BH4.lab / BH4.init, never copied
 - Q4a (v0.788): Real scale read-out (qsRealTxt, qsRaise per dsp 11, report [7] wins via qsRepK), Event knobs QSP.evk (amber .qsevk),
   QS1's 4 tooltips. Test taskQS3_4a.py (14). Asked QS2 for report [14] (real spiral seconds).
 - Q4b (v0.789): qsRender via npBxRender (QSR), qsTrim, Preview key (qsHearOn/Off, voiceOn). Test taskQS3_4b.py (13).
+- Q4c (v0.800): QS1's 16 presets (q1.py fills @@QSPRE@@/@@QSJD@@ from docs/quasar-presets.json), qsGrp groups the menu. Test 4c (11).
 
 ## Layout facts
 - The frame's preset bar (.dspr, absolute) covers the top right ~208 px of the device: the last column starts 34 px down.
@@ -31,7 +32,6 @@ section 4 for the hole's ids, read from BH4.p / BH4.lab / BH4.init, never copied
 - Device strip is ~246 css px high at 2194x1139: sections are columns of knobs, 3 rows each (grid-auto-flow column).
 - In Light themes the device panel stays dark: use color inherit / var(--mut), not --tm-ink, inside the panel.
 ## Next
-- Presets when QS1 writes docs/quasar-presets.json (then log 'task QS3 complete' if nothing else is asked).
 - BH_HOOKS.hole (bhp4Hole(g,w,h,p,sc)) is in: swap qsvStill's hole for it (geometry must match bhDisplay's).
 
 ## Notes

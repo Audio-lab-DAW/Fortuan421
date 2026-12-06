@@ -33,7 +33,10 @@ const QS={
   hole:[['Mass',['mass','depth','sense','hold','tex'],[]],['Horizon',['hor','plunge','edge'],['hsync','hnote','pol']],['Freeze',['hang','linger'],[]],['Redshift',['shift','bend','dim','dilate'],['blue']],
     ['Tidal',['tilt','tstr','smear','tear'],[]],['Spin',['spin','srate','kepler','dopp','swid'],['ssync','snote','sdir']],['Disk',['grain','heat','turb'],['q']],['Photon ring',['ring','orbits','pgap','pfade','glow'],[]],
     ['Hawking',['hawk','htemp','hdel'],['hdsync','hdnote','hout']],['Orbit',['cap','oper','odec','insp'],['osync','onote']],['Space',['sp','curve','exp','pdel','lo','hi','res','drift','drate','loop'],['place','pdsync','pdnote','shold','smute']]],
-  PRE:{init:{n:'Init: Merge'},ring:{n:'Ringdown pluck'},perseus:{n:'Perseus drone'},disk:{n:'Kepler disk'},star:{n:'Star falls in'}}};
+  /* presets: 'Init' (the contract's defaults) and QS1's 16 of docs/quasar-presets.json, put in by q1.py (@@ marks): n name, g group,
+     t tooltip (what it is, how to play it), p the ids that differ from JD (the engine's starting values the presets were measured on),
+     b State B (only what differs from p) */
+  PRE:Object.assign({init:{n:'Init: Merge',g:'Init',t:'The contract defaults: two holes spiral in and merge, then the ring.'}},@@QSPRE@@),JD:@@QSJD@@};
 /* the hole's numeric ids (the effect's, minus what an instrument does not use) and all numeric ids */
 function qsHoleP(){const o={};for(const k in BH4.p)if(!QS.skip.has(k))o[k]=BH4.p[k];return o}
 function qsAllP(){return Object.assign({},QS.p,qsHoleP())}
@@ -42,11 +45,10 @@ function qsLab(k){return QS.lab[k]||(k==='ring'?'Photon ring':BH4.lab[k])||k}
 function qsHoleInit(){const o={};for(const k in BH4.init){if(QS.skip.has(k)||k==='b')continue;const v=BH4.init[k];o[k]=QS.SW.has(k)?(v?1:0):v}return o}
 /* the defaults, then a preset's changes */
 function qsParams(k){const o={};const P=qsAllP();for(const id in P)o[id]=P[id][2];Object.assign(o,qsHoleInit(),QS.init,{b:{}});
-  const X={ring:{fate:'Collapse',bin:-90,rng:-3,rspin:.9,rmodes:3,rover:55,rstrike:80,hor:900,mass:30},
-    perseus:{fate:'Drone',shot:0,bin:-90,rng:-90,drn:-4,dripple:7,dscan:45,dmoan:60,dcav:35,tune:-2,hor:2500,mass:40,sp:35},
-    disk:{fate:'Orbit',shot:0,bin:-90,rng:-90,dsk:-4,dheat:75,dflick:45,dfrate:4,dfifth:60,dspots:2,spin:40,srate:1.5},
-    star:{fate:'Collapse',bin:-90,rng:-12,mat:-6,mpos:35,mwarp:20,msub:-18,hor:600,shift:12,mass:90}}[k]||{};
-  return Object.assign(o,X)}
+  const R=k!=='init'&&QS.PRE[k];if(!R||!R.p)return o;
+  /* a preset: the values it was measured on (JD, only ids Quasar has), then its own; State B = the preset with b's changes */
+  for(const id in QS.JD)if(id in o&&id!=='b')o[id]=QS.JD[id];Object.assign(o,JSON.parse(JSON.stringify(R.p)));
+  if(R.b&&Object.keys(R.b).length)o.b=Object.assign(qsSnap(o),JSON.parse(JSON.stringify(R.b)));return o}
 /* the units the shared formatter does not have (anything not starting with 'qs:' goes on unchanged) */
 function qsSun(v){v=Math.max(1,+v||1);return v>=1e6?(v/1e6).toFixed(v<1e7?1:0)+' million Suns':v>=1e3?Math.round(v/1e3)+' thousand Suns':Math.round(v)+(v<1.5?' Sun':' Suns')}
 function qsFmt(v,u){if(u==='qs:x')return v.toFixed(2);if(u==='qs:below')return v.toFixed(1)+' oct below';if(u==='qs:deg')return Math.round(v)+'°';if(u==='qs:spin')return'a = '+v.toFixed(v>=.99?3:2);
@@ -100,10 +102,14 @@ const QSCL={bsync:'Spiral sync',bnote:'Spiral note',mtab:'Table',hsync:'Horizon 
   hdsync:'Delay sync',hdnote:'Delay note',hout:'To output 2',osync:'Period sync',onote:'Period note',place:'Place',pdsync:'Light delay sync',pdnote:'Light delay note',shold:'Hold',smute:'Mute',event:'Event'};
 function qsSw(I,k){const L=QSCL[k]||k;if(QS.SW.has(k))return`<button class="smtg qssw${+I[k]?' on':''}" data-qsb="${k}" aria-pressed="${+I[k]?'true':'false'}" title="${esc(L)}">${esc(L)}</button>`;
   const O=qsChoices(k)||[];return`<label class="qssel"><span>${esc(L)}</span><select data-qss="${k}" aria-label="${esc(L)}">${O.map(([v,l])=>`<option value="${esc(v)}"${String(I[k])===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`}
-function qsDev(t,I){if(typeof IBCTX!=='undefined'&&IBCTX)return instShell(t,I,'Quasar',`<div class="qsd0">${qsPic(I)}</div>`,'qsd');return qsPanel(t,I)}
+/* the preset menu grouped by kind, each option with QS1's words as its tooltip (the shared psMenus skips it: data-ps) */
+function qsGrp(h,I){const gs=[];for(const k in QS.PRE){const g=QS.PRE[k].g||'Other';if(!gs.includes(g))gs.push(g)}const cur=QS.PRE[I.ipk]?I.ipk:'init';
+  return h.replace(/<select data-s="ipre"([^>]*)>[\s\S]*?<\/select>/,(m,a)=>`<select data-s="ipre"${a} data-ps="1" title="${esc(QS.PRE[cur].t||'Presets')}">`+gs.map(g=>`<optgroup label="${esc(g)}">${Object.entries(QS.PRE).filter(([,p])=>(p.g||'Other')===g).map(([k,p])=>`<option value="${k}" title="${esc(p.t||'')}"${k===cur?' selected':''}>${esc(p.n)}</option>`).join('')}</optgroup>`).join('')+'</select>')}
+function qsDev(t,I){if(typeof IBCTX!=='undefined'&&IBCTX)return qsGrp(instShell(t,I,'Quasar',`<div class="qsd0">${qsPic(I)}</div>`,'qsd'),I);return qsPanel(t,I)}
 try{if(typeof PRESETS==='object'&&!PRESETS.quasar){
   PRESETS.quasar={name:'Quasar',cat:'Drums',desc:'Black hole one-shots from real physics: two holes spiral in and merge, the ringdown, the Perseus drone, the disk. Plays in 421Thalamus only.',gain:1,...qsParams('init'),ipk:'init'};
   IPRE.quasar=[QS.PRE,qsParams];
+  try{PSMETA.quasar={};for(const k in QS.PRE)PSMETA.quasar[k]={g:QS.PRE[k].g,t:QS.PRE[k].t,r:'fx'}}catch(e){}
   LOGO.quasar=['#e8a255','#1b0d2e','<ellipse cx="24" cy="26" rx="18" ry="5.5" stroke-width="2.2"/><circle cx="24" cy="26" r="7.5" fill="currentColor" stroke="none"/><circle cx="24" cy="26" r="9.6" stroke-width="1.8"/><path d="M24 15V4" stroke-width="2.4"/>','QUASAR'];
   PZDEV.quasar=qsDev;DVIRULE.quasar={open:true};
   {const g=IBG.find(x=>x[2].includes('kick'))||IBG.find(x=>x[0]==='Drums & percussion');if(g&&!g[2].includes('quasar'))g[2].splice(g[2].indexOf('kick')+1,0,'quasar');IBWIDE.add('quasar');PHAUTO.quasar='melody'}

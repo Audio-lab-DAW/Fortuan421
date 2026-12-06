@@ -84,7 +84,7 @@ function qsPanel(t,I){const fl=I.fate||'Merge',ev=I.event||'Merge';
   const glob=`<section class="qssec qsglob" data-qsec="glob"><span class="qsh0">Quasar</span><div class="qsk">${['level','morph','mix'].map(k=>qsK(I,k)).join('')}
 <div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button><button class="smtg qshear" data-qsb="hear" title="${esc(QSP.tip.hear)}" aria-label="Preview: hold to hear middle C">Preview</button></div>
 <div class="qsscale">${qsK(I,'msun')}<button class="smtg${+I.real?' on':''}" data-qsb="real" aria-pressed="${!!+I.real}" title="${esc(QSP.tip.real)}">Real scale</button><span class="qsro" title="${esc(QSP.tip.real)}">${+I.real?esc(qsRealTxt(I,qsRepK(t))):'off: Tune sets the pitch'}</span></div></div></section>`;
-  return instShell(t,I,'Quasar',`<div class="qsd0">${typeof qsvHtml==='function'?qsvHtml(t,I):qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${hole}${glob}</div>`,'qsd')}
+  return qsGrp(instShell(t,I,'Quasar',`<div class="qsd0">${typeof qsvHtml==='function'?qsvHtml(t,I):qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${hole}${glob}</div>`,'qsd'),I)}
 /* the engine's own Real scale octaves for a track, when 421Thalamus reported in the last few seconds (else undefined) */
 function qsRepK(t){try{const s=typeof QSV==='object'&&QSV.st.get(String(t.id));if(s&&qsNative()&&performance.now()-s.at<5000)return s.v[7]}catch(e){}return undefined}
 /* ===== Q4: Render and the preview key. Render: 421Thalamus renders a one-track copy of this Quasar (the instrument only, no
