@@ -13601,3 +13601,7 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - The user: no more open-ended speed work, "the speed is fine", finish what is started. CLAUDE.md now gives each lane a fixed number of runs from 16:00: PX 3, PM 2, PA 1, PW 1, NP 4; the last run logs 'task <X> complete' and the scheduling chat switches it off.
 - UP and FT2 are switched off (their work is the API lane's now).
 - Summary line: speed lanes end after a fixed number of runs (PX 3, PM 2, PA 1, PW 1, NP 4).
+
+## 6 December 2026: task API run (UP round 3 area 6, Settings tabs)
+- All 13 Settings tabs checked in dark and Light for low contrast and cut-off text: nothing real (only disabled states). No app change, no release.
+- Summary line: Settings tabs are clean; next polish area is 7 (About, start screen, dialogs, menus).

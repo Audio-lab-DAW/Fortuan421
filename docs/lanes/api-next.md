@@ -5,3 +5,4 @@
 - 6 Dec 2nd run: PW_4b added to the machine-bound list (lane PW to bisect if the gate shows it).
 - Still failing nightly here, machine speed only: taskUP_17 (screenshot timeout), taskPX_2e (frame rate on 2 cores).
 - Tip: never `git add -A` after running UI tests; they leave .png files (clean with `git clean -fdq -- '*.png'`). On rebase conflicts in docs/backlog-log.md both sides are appends: delete the marker lines.
+- 6 Dec 3rd run: UP round 3 areas 4, 5, 6 clean (no change). FT2 has no card. QA has nothing new. Next standing: UP area 7.
