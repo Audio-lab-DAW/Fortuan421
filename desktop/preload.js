@@ -138,8 +138,8 @@ window.addEventListener('message', (e) => {
   contextBridge.exposeInMainWorld('audiolabAssistant', { claim: () => { if (asTaken) return null; asTaken = true; return {
     status: () => ipcRenderer.invoke('al:as-status'),
     set: (p) => ipcRenderer.invoke('al:as-set', p || {}),
-    keyWindow: () => ipcRenderer.invoke('al:as-key-window'),
-    remove: () => ipcRenderer.invoke('al:as-remove'),
+    keyWindow: (prov) => ipcRenderer.invoke('al:as-key-window', prov ? String(prov) : undefined),
+    remove: (prov) => ipcRenderer.invoke('al:as-remove', prov ? String(prov) : undefined),
     test: () => ipcRenderer.invoke('al:as-test'),
     unlock: () => ipcRenderer.invoke('al:as-unlock'),
     send: (req) => ipcRenderer.invoke('al:as-send', req || {}),

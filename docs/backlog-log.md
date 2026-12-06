@@ -12774,3 +12774,8 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - taskUV_1 31/34: the three 'at rest pixel for pixel' checks are flaky since about v0.398 (the same commit passes and fails), so the bisect pointed at OV5b by chance. Arrangement: only the last device column differs, by 1 bit, on clips running past the right edge; a forced full frame keeps it, the cached clip pictures are identical; with lane J's clip budget off it passed 3 of 4. A trial fix (a put-off picture forces a full frame) changed nothing and was not released. Notes on the queue line for lanes O, J and the glass owners.
 - Counts: passed 1 (PF_P4), fixed 0, still failing 1 looked at (UV_1, cause narrowed, no app fault proven).
 - Summary line: task QA 23 (tests only): PF_P4 passes 20/20; UV_1's 3 pixel checks are a 1-bit flake at the canvas's right edge (not OV5b, not stale tiles), noted for lanes O and J.
+
+## v0.763 live fix (6 Dec 2026): Assistant provider picker
+- desktop/as-assistant.js: PROVIDERS (claude, gemini, groq, openrouter, ollama, openai, custom); one OpenAI-compatible path (asOaiStream, asOaiMsgs: the page's Claude-format messages and tools converted both ways); one Keychain entry per provider ('<id>-api-key'); Test lists the models; a free provider's 429 is code 'quota' (no month fallback). preload: keyWindow(prov), remove(prov).
+- index.html asSetRender/asClick/asFail/asTokLine: AI picker, per-provider key/help, Ollama hints. An older shell shows a note instead of the picker.
+- NB: please request a build (the shell part needs it). taskAS_core.js still passes.
