@@ -29,12 +29,12 @@ Built **only in 421Thalamus**. Instrument type id **`quasar`**, shown name **Qua
 ## 2. The generators and their physics
 
 ### 2.1 Binary (the chirp)
-Two masses m1, m2 circle each other, lose energy as gravitational waves, and spiral in. The wave's frequency and loudness rise together until the merge. Chirp mass Mc = (m1 m2)^(3/5) / (m1 + m2)^(1/5). Time to merge tau: f(tau) proportional to Mc^(-5/8) tau^(-3/8); amplitude proportional to f^(2/3) [check]. The measured first event (2015) swept from about 35 to 250 Hz in about 0.2 s, from two holes of about 36 and 29 Suns [check].
-In the instrument the note sets the pitch reached at the merge; Spiral time sets how long the climb takes (real law, scaled); Ratio (m2/m1) changes the curve and adds a weaker third harmonic for unequal masses [check]; Eccentric makes the orbit oval: the tone pulses once a turn with bright bursts at closest approach; Tilt (the viewing angle) sets the balance of the two polarisations, heard as left and right; Harmonics adds the higher wave modes. At the merge the Binary hands over to Ring (if Ring is on) with no click.
+Two masses m1, m2 circle each other, lose energy as gravitational waves, and spiral in. The wave's frequency and loudness rise together until the merge. Chirp mass Mc = (m1 m2)^(3/5) / (m1 + m2)^(1/5). Time to merge tau: f(tau) proportional to Mc^(-5/8) tau^(-3/8); amplitude proportional to f^(2/3) (checked, QS1). The measured first event (2015), two holes of about 36 and 29 Suns, climbed from 35 Hz to its loudest moment near 150 Hz in about 8 cycles and 0.2 s, and the new hole rang near 250 Hz for a few thousandths of a second (checked, QS1).
+In the instrument the note is the pitch of the ring that follows; the merge itself (the loudest moment) is about a fifth below it and the pitch climbs that last stretch while the ring begins, as in the real signal; Spiral time sets how long the climb takes (real law, scaled) and the merge lands exactly at its end; Curve (0 % = the real law) bends the climb toward an even rise, because on the real law the pitch hardly moves until the very end; Ratio (m2/m1) does not change the curve (QS1 corrected this) but adds two weaker tones for unequal masses, an octave below and a fifth above the main tone (1 and 3 times the orbit), stronger when seen from the side (Tilt); Eccentric makes the orbit oval: the tone pulses once a turn with bright bursts at closest approach; Tilt (the viewing angle) sets the balance of the two polarisations, heard as left and right; Harmonics adds the higher wave modes (20 % is their real strength). At the merge the Binary hands over to Ring (if Ring is on) with no click.
 
 ### 2.2 Ring (the ringdown)
-After the merge the hole rings like a struck bell: a few damped tones (quasinormal modes). Frequency falls with mass (about 12 kHz x one solar mass / M for a non-spinning hole [check]); a faster-spinning hole rings higher and longer: f = (1 - 0.63 (1 - a)^0.3) c^3 / (2 pi G M), Q = 2 (1 - a)^(-0.45) [check, Echeverria 1989].
-In the instrument: the note sets the pitch, Hole spin a (0 to 0.998) sets how long it rings (and nudges the pitch), Modes adds the higher modes at their real ratios, Overtones adds the fast-dying ones (a bright click at the start), Strike sets how hard it is excited. On its own it is a pluck, a bell or a kick.
+After the merge the hole rings like a struck bell: a few damped tones (quasinormal modes). Frequency falls with mass (12.07 kHz x one solar mass / M for a non-spinning hole, checked); a faster-spinning hole rings higher and longer: f = (1 - 0.63 (1 - a)^0.3) c^3 / (2 pi G M), Q = 2 (1 - a)^(-0.45) (Echeverria 1989, checked; the engine uses the newer fits of Berti, Cardoso and Will 2006, see docs/quasar-dsp.md 2.1).
+In the instrument: the note is always the main mode's pitch (the spin does not detune it; with Real scale on it does, by the real amount), Hole spin a (0 to 0.998) sets how long it rings and where the other modes sit (a slow hole is a dry knock, the fastest is a nearly harmonic bell), Modes adds the other modes at their real ratios, Overtones adds the fast-dying ones (a short broad knock just under the note, not a bright click: QS1 corrected this), Strike sets how hard it is excited (level, and a soft or hard start). On its own it is a pluck, a bell or a kick.
 
 ### 2.3 Drone (the Perseus sound)
 In the Perseus galaxy cluster the central black hole pushes pressure waves through hot gas: real sound, a B flat about 57 octaves below middle C, one wave every 10 million years or so; NASA's 2022 sonification raised it 57 and 58 octaves and read it outward like a radar sweep [check]. It sounds like a deep, eerie moan.
@@ -87,12 +87,13 @@ All of docs/black-hole-device.md section 4, sections Mass, Horizon (without trig
 | | btilt | Tilt | 0..90 degrees | 30 |
 | | bharm | Harmonics | 0..100 % | 20 |
 | | bwave | Wave | 0..100 % (pure sine to bright) | 0 |
+| | bcurve | Curve | 0..100 % (0 = the real law, 100 = an even climb in octaves) | 0 |
 | Ring | rng | Ring | -90..0 dB | -6 |
 | | rspin | Hole spin | 0..0.998 | 0.7 |
 | | rmodes | Modes | 1..4 | 2 |
 | | rover | Overtones | 0..100 % | 30 |
 | | rstrike | Strike | 0..100 % | 60 |
-| | rlen | Length | 25..400 % (of the real ring time) | 100 |
+| | rlen | Length | 25..1600 % (of the real ring time; exponential knob) | 100 |
 | Drone | drn | Drone | -90..0 dB | -90 |
 | | dripple | Ripples | 1..12 | 4 |
 | | dscan | Scan | 0..100 % | 30 |

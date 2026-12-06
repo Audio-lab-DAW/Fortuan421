@@ -1,0 +1,427 @@
+{
+ "gw150914": {
+  "chirp_mass_detector": 30.62,
+  "chirp_mass_source": 28.1,
+  "seconds_from_35hz_to_merge": 0.1647,
+  "seconds_from_35_to_150hz": 0.1613,
+  "cycles_35_to_150hz": 8.41,
+  "loudest_at_hz": 163.2,
+  "ring_hz": 249.9,
+  "ring_hz_echeverria": 262.1,
+  "ring_decay_ms": 4.03,
+  "ring_Q": 3.17,
+  "octaves_35_to_ring": 2.84,
+  "paper": "35 to 250 Hz, about 8 cycles from 35 to 150 Hz over 0.2 s, loudest near 150 Hz, chirp mass about 30"
+ },
+ "gw150914_instrument": {
+  "start_hz": 35.0,
+  "hz_at_merge": 161.5,
+  "end_hz": 249.9,
+  "seconds_35_to_150hz": 0.164,
+  "cycles_35_to_150hz": 8.55,
+  "cycles_to_merge": 8.65,
+  "level_rise_db": 8.9
+ },
+ "qnm_spin0": {
+  "220": {
+   "F_fit": 0.3683,
+   "F_exact": 0.37367,
+   "F_err_pct": -1.44,
+   "Q_fit": 2.119,
+   "Q_exact": 2.1
+  },
+  "330": {
+   "F_fit": 0.5913,
+   "F_exact": 0.59944,
+   "F_err_pct": -1.36,
+   "Q_fit": 3.243,
+   "Q_exact": 3.233
+  },
+  "440": {
+   "F_fit": 0.7944,
+   "F_exact": 0.80918,
+   "F_err_pct": -1.83,
+   "Q_fit": 4.312,
+   "Q_exact": 4.297
+  },
+  "210": {
+   "F_fit": 0.3661,
+   "F_exact": 0.37367,
+   "F_err_pct": -2.03,
+   "Q_fit": 2.056,
+   "Q_exact": 2.1
+  },
+  "221": {
+   "F_fit": 0.3413,
+   "F_exact": 0.34671,
+   "F_err_pct": -1.56,
+   "Q_fit": 0.644,
+   "Q_exact": 0.633
+  },
+  "222": {
+   "F_fit": 0.2966,
+   "F_exact": 0.30105,
+   "F_err_pct": -1.48,
+   "Q_fit": 0.321,
+   "Q_exact": 0.315
+  }
+ },
+ "ring_hz_one_sun_no_spin": 12074.0,
+ "ring_vs_spin": [
+  {
+   "spin": 0,
+   "F220": 0.3683,
+   "pitch_vs_spin0_semitones": 0.0,
+   "Q220": 2.12,
+   "echeverria_F": 0.37,
+   "echeverria_Q": 2.0,
+   "semitones_from_the_note": {
+    "330": 8.2,
+    "440": 13.31,
+    "210": -0.1,
+    "221": -1.32,
+    "222": -3.75
+   },
+   "Q": {
+    "330": 3.24,
+    "440": 4.31,
+    "210": 2.06,
+    "221": 0.64,
+    "222": 0.32
+   }
+  },
+  {
+   "spin": 0.3,
+   "F220": 0.4204,
+   "pitch_vs_spin0_semitones": 2.29,
+   "Q220": 2.4,
+   "echeverria_F": 0.4339,
+   "echeverria_Q": 2.35,
+   "semitones_from_the_note": {
+    "330": 8.15,
+    "440": 13.37,
+    "210": -0.93,
+    "221": -0.9,
+    "222": -2.57
+   },
+   "Q": {
+    "330": 3.68,
+    "440": 4.9,
+    "210": 2.26,
+    "221": 0.74,
+    "222": 0.39
+   }
+  },
+  {
+   "spin": 0.5,
+   "F220": 0.4674,
+   "pitch_vs_spin0_semitones": 4.13,
+   "Q220": 2.7,
+   "echeverria_F": 0.4883,
+   "echeverria_Q": 2.73,
+   "semitones_from_the_note": {
+    "330": 8.09,
+    "440": 13.36,
+    "210": -1.65,
+    "221": -0.63,
+    "222": -1.82
+   },
+   "Q": {
+    "330": 4.17,
+    "440": 5.55,
+    "210": 2.46,
+    "221": 0.85,
+    "222": 0.46
+   }
+  },
+  {
+   "spin": 0.7,
+   "F220": 0.5349,
+   "pitch_vs_spin0_semitones": 6.46,
+   "Q220": 3.29,
+   "echeverria_F": 0.561,
+   "echeverria_Q": 3.44,
+   "semitones_from_the_note": {
+    "330": 7.97,
+    "440": 13.26,
+    "210": -2.67,
+    "221": -0.36,
+    "222": -1.09
+   },
+   "Q": {
+    "330": 5.08,
+    "440": 6.77,
+    "210": 2.8,
+    "221": 1.06,
+    "222": 0.6
+   }
+  },
+  {
+   "spin": 0.9,
+   "F220": 0.666,
+   "pitch_vs_spin0_semitones": 10.25,
+   "Q220": 5.18,
+   "echeverria_F": 0.6843,
+   "echeverria_Q": 5.64,
+   "semitones_from_the_note": {
+    "330": 7.67,
+    "440": 12.89,
+    "210": -4.6,
+    "221": -0.1,
+    "222": -0.32
+   },
+   "Q": {
+    "330": 7.99,
+    "440": 10.67,
+    "210": 3.68,
+    "221": 1.72,
+    "222": 1.02
+   }
+  },
+  {
+   "spin": 0.98,
+   "F220": 0.8273,
+   "pitch_vs_spin0_semitones": 14.01,
+   "Q220": 10.69,
+   "echeverria_F": 0.8052,
+   "echeverria_Q": 11.63,
+   "semitones_from_the_note": {
+    "330": 7.22,
+    "440": 12.2,
+    "210": -6.93,
+    "221": -0.06,
+    "222": -0.01
+   },
+   "Q": {
+    "330": 16.28,
+    "440": 21.79,
+    "210": 5.44,
+    "221": 3.56,
+    "222": 2.12
+   }
+  },
+  {
+   "spin": 0.998,
+   "F220": 1.0068,
+   "pitch_vs_spin0_semitones": 17.41,
+   "Q220": 32.23,
+   "echeverria_F": 0.9024,
+   "echeverria_Q": 32.78,
+   "semitones_from_the_note": {
+    "330": 6.6,
+    "440": 11.24,
+    "210": -9.47,
+    "221": -0.22,
+    "222": -0.13
+   },
+   "Q": {
+    "330": 47.46,
+    "440": 63.75,
+    "210": 9.4,
+    "221": 10.38,
+    "222": 5.82
+   }
+  }
+ ],
+ "echeverria_vs_berti_max_pct": {
+  "F": 5.11,
+  "Q": 9.6
+ },
+ "ring_t60_seconds": {
+  "note 55 Hz spin 0.7 length 100": 0.131,
+  "note 55 Hz spin 0.7 length 400": 0.526,
+  "note 55 Hz spin 0.7 length 1600": 2.103,
+  "note 55 Hz spin 0.998 length 100": 1.288,
+  "note 55 Hz spin 0.998 length 400": 5.154,
+  "note 55 Hz spin 0.998 length 1600": 20.615,
+  "note 110 Hz spin 0.7 length 100": 0.066,
+  "note 110 Hz spin 0.7 length 400": 0.263,
+  "note 110 Hz spin 0.7 length 1600": 1.051,
+  "note 110 Hz spin 0.998 length 100": 0.644,
+  "note 110 Hz spin 0.998 length 400": 2.577,
+  "note 110 Hz spin 0.998 length 1600": 10.307,
+  "note 440 Hz spin 0.7 length 100": 0.016,
+  "note 440 Hz spin 0.7 length 400": 0.066,
+  "note 440 Hz spin 0.7 length 1600": 0.263,
+  "note 440 Hz spin 0.998 length 100": 0.161,
+  "note 440 Hz spin 0.998 length 400": 0.644,
+  "note 440 Hz spin 0.998 length 1600": 2.577
+ },
+ "eccentric_formula_error": {
+  "e 0.3 tilt 0": [
+   0.0,
+   0.0
+  ],
+  "e 0.3 tilt 60": [
+   0.0,
+   0.0
+  ],
+  "e 0.3 tilt 90": [
+   0.0,
+   0.0
+  ],
+  "e 0.7 tilt 0": [
+   0.0,
+   0.0
+  ],
+  "e 0.7 tilt 60": [
+   0.0,
+   0.0
+  ],
+  "e 0.7 tilt 90": [
+   0.0,
+   0.0
+  ]
+ },
+ "eccentricity_decay": {
+  "start 0.3 after 1 octaves": {
+   "exact": 0.163,
+   "simple": 0.1443
+  },
+  "start 0.3 after 3 octaves": {
+   "exact": 0.0395,
+   "simple": 0.0334
+  },
+  "start 0.6 after 1 octaves": {
+   "exact": 0.4353,
+   "simple": 0.2887
+  },
+  "start 0.6 after 3 octaves": {
+   "exact": 0.1415,
+   "simple": 0.0668
+  },
+  "start 0.9 after 1 octaves": {
+   "exact": 0.8447,
+   "simple": 0.433
+  },
+  "start 0.9 after 3 octaves": {
+   "exact": 0.6434,
+   "simple": 0.1002
+  }
+ },
+ "eccentricity_at_merge": {
+  "start 30 %": {
+   "exact_at_merge": 0.0621,
+   "peak_pitch_over_mean_at_start": 1.95
+  },
+  "start 70 %": {
+   "exact_at_merge": 0.3252,
+   "peak_pitch_over_mean_at_start": 7.93
+  },
+  "start 90 %": {
+   "exact_at_merge": 0.722,
+   "peak_pitch_over_mean_at_start": 43.59
+  }
+ },
+ "merge_splatter_db": {
+  "55 Hz defaults": -85.7,
+  "55 Hz overtones 100 modes 4": -85.6,
+  "55 Hz ring off": -73.5,
+  "55 Hz eccentric 70 harmonics 100 tilt 90": -50.6,
+  "55 Hz hard stop (for scale)": -13.6,
+  "220 Hz defaults": -74.6,
+  "220 Hz overtones 100 modes 4": -74.9,
+  "220 Hz ring off": -63.7,
+  "220 Hz eccentric 70 harmonics 100 tilt 90": -49.5,
+  "220 Hz hard stop (for scale)": -11.3,
+  "880 Hz defaults": -64.9,
+  "880 Hz overtones 100 modes 4": -64.4,
+  "880 Hz ring off": -53.6,
+  "880 Hz eccentric 70 harmonics 100 tilt 90": -49.6,
+  "880 Hz hard stop (for scale)": -9.9
+ },
+ "kappa": {
+  "ratio 1": {
+   "real": 0.6454,
+   "line": 0.6472,
+   "final_spin": 0.687
+  },
+  "ratio 0.8": {
+   "real": 0.6471,
+   "line": 0.6484,
+   "final_spin": 0.68
+  },
+  "ratio 0.5": {
+   "real": 0.6593,
+   "line": 0.6579,
+   "final_spin": 0.623
+  },
+  "ratio 0.25": {
+   "real": 0.6836,
+   "line": 0.6818,
+   "final_spin": 0.472
+  },
+  "ratio 0.1": {
+   "real": 0.7097,
+   "line": 0.7115,
+   "final_spin": 0.262
+  },
+  "ratio 0.05": {
+   "real": 0.7232,
+   "line": 0.7259,
+   "final_spin": 0.15
+  }
+ },
+ "harmonic_levels_db_at_merge": {
+  "ratio 1 tilt 30 harmonics 20": [
+   -180.0,
+   -180.0,
+   -29.0
+  ],
+  "ratio 1 tilt 30 harmonics 100": [
+   -180.0,
+   -180.0,
+   -15.0
+  ],
+  "ratio 1 tilt 90 harmonics 20": [
+   -180.0,
+   -180.0,
+   -18.9
+  ],
+  "ratio 1 tilt 90 harmonics 100": [
+   -180.0,
+   -180.0,
+   -4.9
+  ],
+  "ratio 0.8 tilt 30 harmonics 20": [
+   -30.5,
+   -27.8,
+   -28.7
+  ],
+  "ratio 0.8 tilt 30 harmonics 100": [
+   -16.5,
+   -13.8,
+   -14.7
+  ],
+  "ratio 0.8 tilt 90 harmonics 20": [
+   -21.8,
+   -22.7,
+   -18.6
+  ],
+  "ratio 0.8 tilt 90 harmonics 100": [
+   -7.8,
+   -8.7,
+   -4.6
+  ],
+  "ratio 0.25 tilt 30 harmonics 20": [
+   -15.9,
+   -13.1,
+   -22.6
+  ],
+  "ratio 0.25 tilt 30 harmonics 100": [
+   -1.9,
+   0.8,
+   -8.6
+  ],
+  "ratio 0.25 tilt 90 harmonics 20": [
+   -7.2,
+   -8.1,
+   -12.5
+  ],
+  "ratio 0.25 tilt 90 harmonics 100": [
+   6.8,
+   5.9,
+   1.5
+  ]
+ }
+}
