@@ -1,3 +1,4 @@
+v0.828 live fix: the Mixer no longer walks sideways after a resize (on a small project), stays inside the screen when moved or resized, and cannot be made wider than its channels.
 v0.827 live fix: the Mixer's compact and full layouts follow the window edge while resizing, with no ghost picture, no threshold marker and no snapping.
 v0.822 live fix: loudness map bars coloured by level: green for normal levels, blue in quiet parts, orange just before the limit, red where it clips (master lane and overview).
 v0.819 live fix: the start splash stays 2.5 s and no longer shows 'Click to continue' (a click or key still skips it).
@@ -41,4 +42,4 @@ v0.823: keyboard piano: a 1 row / 2 rows button on the Piano (dragging the botto
 v0.824: the chosen glass buttons in devices: a fainter, slightly wider glow, five different slow light patterns so they no longer all move alike, and a faint spill of their light on the buttons, labels and panel next to them (task LSP).
 v0.825: Fractal: a Draw pen on the pattern graph: draw each step's height, length and round or sharp edges for a completely custom pattern (task CPD).
 v0.826: devices: the hide and show motion is clean: everything slides as one block, no ghost copy behind it (the glass layer steps aside while things move), no flicker, and it is 50 ms slower (task DVA 3).
-v0.828: Fractal: the graph's dots and lines are always there to drag (numbers show while dragging), and Draw lets you draw any shape from left to right, which is played as drawn (task CPD 2).
+v0.829: Fractal: the graph's dots and lines are always there to drag (numbers show while dragging), and Draw lets you draw any shape from left to right, which is played as drawn (task CPD 2).

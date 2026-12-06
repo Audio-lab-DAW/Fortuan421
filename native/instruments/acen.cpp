@@ -340,7 +340,7 @@ struct Field {
     std::vector<float> line, sh, ap; int lm = 0, sm = 0, am = 0, w = 0, sw = 0;
     int d[NL]; int apd[2][3]; int apW = 0; double apg[3] = {0.6, 0.6, 0.5};
     double g[NL], h[NL], lp[NL], kl = 0.5, shLp = 0, fbs = 0, wg = 0, spaceC = -1, sr = 48000;
-    long t = 0; int W = 1, B = 1;
+    long t = 0, fill = 0; int W = 1, B = 1;   // fill: samples written since the restart (AS3 R4c: older reads give 0)
     Hp2 hp[2];
     // the eight line lengths: 19 ms x 1.618034^(k / 3.5), odd, no common divisor (44.1 kHz: 839 961 1103 1267 1453 1667 1913 2195)
     static void lengths(double rate, int out[NL]) {
@@ -361,10 +361,9 @@ struct Field {
         kl = 1 - std::exp(-kTau * 5000 / rate);
         clear();
     }
-    void clear() {
-        std::fill(line.begin(), line.end(), 0.f); std::fill(sh.begin(), sh.end(), 0.f); std::fill(ap.begin(), ap.end(), 0.f);
+    void clear() {   // O(1) on the audio thread: the lines are not erased, the reads are gated by fill
         for (int k = 0; k < NL; k++) lp[k] = 0;
-        shLp = 0; w = sw = apW = 0; t = 0; hp[0].clear(); hp[1].clear(); spaceC = -1;
+        shLp = 0; w = sw = apW = 0; t = 0; fill = 0; hp[0].clear(); hp[1].clear(); spaceC = -1;
     }
     // the loop's numbers for this Space and Shimmer (0..1)
     void set(double space, double shim) {
@@ -380,13 +379,13 @@ struct Field {
         double x[2] = {hp[0].run(inL, hc), hp[1].run(inR, hc)};
         for (int c = 0; c < 2; c++) for (int s = 0; s < 3; s++) {   // all-pass: v = x + g v(n - d); y = -g v + v(n - d)
             float* b = ap.data() + (size_t)(c * 3 + s) * am;
-            const double vd = b[(apW - apd[c][s]) & (am - 1)], v = x[c] + apg[s] * vd;
+            const double vd = apd[c][s] <= fill ? b[(apW - apd[c][s]) & (am - 1)] : 0.f, v = x[c] + apg[s] * vd;
             b[apW] = (float)v; x[c] = -apg[s] * v + vd;
         }
         apW = (apW + 1) & (am - 1);
         double v[NL], sum = 0;
         for (int k = 0; k < NL; k++) {
-            const double seg = line[(size_t)k * lm + ((w - d[k]) & (lm - 1))];
+            const double seg = d[k] <= fill ? line[(size_t)k * lm + ((w - d[k]) & (lm - 1))] : 0.f;
             lp[k] += kl * (seg - lp[k]);
             v[k] = h[k] * seg + (1 - h[k]) * lp[k]; sum += v[k];
         }
@@ -395,7 +394,7 @@ struct Field {
             for (int o = 0; o < 2; o++) {
                 const int ph = (int)((t + (o ? W / 2 : 0)) % W);
                 const double wv = std::sin(kPi * ph / W);
-                s += sh[(sw - (B + (W - ph))) & (sm - 1)] * wv * wv;
+                if (B + (W - ph) <= fill) s += sh[(sw - (B + (W - ph))) & (sm - 1)] * wv * wv;
             }
             shLp += kl * (s - shLp); s = shLp;
         } else shLp = 0;
@@ -403,7 +402,7 @@ struct Field {
         for (int k = 0; k < NL; k++) line[(size_t)k * lm + w] = (float)(x[k & 1] + fbs * s + g[k] * (v[k] - q));
         const double L = v[0] - v[1] + v[2] - v[3] + v[4] - v[5] + v[6] - v[7], R = v[0] + v[1] - v[2] - v[3] + v[4] + v[5] - v[6] - v[7];
         sh[sw] = (float)(0.25 * (L + R)); sw = (sw + 1) & (sm - 1);
-        w = (w + 1) & (lm - 1); t++;
+        w = (w + 1) & (lm - 1); t++; if (fill < (1L << 30)) fill++;
         oL = 0.75 * wg * L; oR = 0.75 * wg * R;
     }
 };
@@ -411,21 +410,34 @@ struct Field {
 // pass through a 6 kHz low pass and a 200 Hz high pass (one pole each)
 struct Echo {
     std::vector<float> a, b; int m = 1, w = 0; double kl = 0.5, rh = 0.99, lA = 0, lB = 0, hxA = 0, hyA = 0, hxB = 0, hyB = 0;
+    long fill = 0; int Da = -1, Db = 1, xf = 0, xN = 960;   // AS3 R4c: samples written since the restart (older ones read as 0);
+                                                           // a new time crossfades from read point Da to Db in 20 ms
     Hp2 hp;
     void prepare(double rate) {
         m = pow2At((int)(4.0 * rate) + 8); a.assign(m, 0.f); b.assign(m, 0.f);
         kl = 1 - std::exp(-kTau * 6000 / rate); rh = std::exp(-kTau * 200 / rate);
+        xN = std::max(16, (int)(0.020 * rate));   // a new time or tempo: a 20 ms raised-cosine crossfade (no jump of the read point)
         clear();
     }
-    void clear() { std::fill(a.begin(), a.end(), 0.f); std::fill(b.begin(), b.end(), 0.f); w = 0; lA = lB = hxA = hyA = hxB = hyB = 0; hp.clear(); }
+    // O(1) on the audio thread: nothing is erased; reads older than the restart give 0 until the line is written again
+    void clear() { fill = 0; Da = -1; xf = 0; w = 0; lA = lB = hxA = hyA = hxB = hyB = 0; hp.clear(); }
     int maxD() const { return m - 4; }
-    void run(double in, int D, double fb, const double* hc, double& oL, double& oR) {
+    float at(const std::vector<float>& z, int di) const { return di <= fill ? z[(w - di) & (m - 1)] : 0.f; }
+    void run(double in, int Dt, double fb, const double* hc, double& oL, double& oR) {
         const double x = hp.run(in, hc);
-        double yA = a[(w - D) & (m - 1)], yB = b[(w - D) & (m - 1)];
+        Dt = Dt < 1 ? 1 : (Dt > maxD() ? maxD() : Dt);
+        if (Da < 0) Da = Dt;
+        if (xf == 0 && Dt != Da) { Db = Dt; xf = 1; }   // a change while one runs waits for its end
+        double yA = at(a, Da), yB = at(b, Da);
+        if (xf > 0) {
+            const double c = 0.5 - 0.5 * std::cos(kPi * xf / xN);
+            yA += c * (at(a, Db) - yA); yB += c * (at(b, Db) - yB);
+            if (++xf > xN) { Da = Db; xf = 0; }
+        }
         lA += kl * (yA - lA); { const double y = lA - hxA + rh * hyA; hxA = lA; hyA = y; yA = y; }
         lB += kl * (yB - lB); { const double y = lB - hxB + rh * hyB; hxB = lB; hyB = y; yB = y; }
         a[w] = (float)(x + fb * yB); b[w] = (float)(fb * yA);
-        w = (w + 1) & (m - 1);
+        w = (w + 1) & (m - 1); if (fill < m) fill++;
         oL = 1.41 * yA; oR = 1.41 * yB;
     }
 };
@@ -637,6 +649,7 @@ protected:
         }
         // R3: the Field and the Echo (their lines sized here), the Abduction, the Waves' clock
         field_.prepare(sr_); echo_.prepare(sr_); fieldOn_ = echoOn_ = false;
+        for (int a = 0; a < 4; a++) { dcut_[a] = dcut1_[a] = 0; } dcutOn_ = false; dcutK_ = std::exp(-1 / (0.0007 * sr_));
         abPrev_ = false; abAct_ = abStuck_ = false; abRel_ = 0; abT_ = 0; abC_ = abW_ = abPh_ = abP_ = abQ_ = 0; abCe_ = -1;
         wclk_ = 0; modCnt_ = 0; songPrev_ = -1; playing_ = false; songNew_ = false;
         kG_ = 1 - std::exp(-1 / (4.0 / 3 * 0.001 * sr_)); std::memset(drRing_, 0, sizeof drRing_); drW_ = 0; drC_ = 0; for (double& x : drAmp_) x = 0; stepIdx_ = -1; prevPlay_ = false; lastHas_ = false; lastEnd_ = -1000000;
@@ -674,8 +687,12 @@ protected:
             old->fade = old->fadeN = std::max(1, (int)(.003 * sr_)); live--;
         }
         for (V& v : v_) if (!v.on) { slot = &v; break; }
-        if (!slot) for (V& v : v_) if (v.tail && !v.fade && (!slot || v.born < slot->born)) slot = &v;   // a ringing tail gives way first
-        if (!slot) for (V& v : v_) if (!slot || v.fade < slot->fade) slot = &v;   // every slot busy: the one nearest its end
+        // every slot busy (task API review): the fading voice nearest its end, else the oldest ringing tail, else the oldest;
+        // what it still plays is handed to the steal fade (dcut_), so the cut is never a step
+        if (!slot) for (V& v : v_) if (v.on && v.fade > 0 && (!slot || v.fade < slot->fade)) slot = &v;
+        if (!slot) for (V& v : v_) if (v.tail && (!slot || v.born < slot->born)) slot = &v;
+        if (!slot) for (V& v : v_) if (!slot || v.born < slot->born) slot = &v;
+        if (slot->on) { for (int a = 0; a < 4; a++) { dcut_[a] += slot->lo[a]; dcut1_[a] += slot->lo1[a]; } dcutOn_ = true; }
         start(*slot, pitch, vel, lenFrames);
     }
     void onNoteOff(int pitch) override {
@@ -741,6 +758,15 @@ protected:
             rL_ = F.rL; rB_ = F.rB;
             double s[4] = {0, 0, 0, 0};   // Bend, Lattice, Beam, the Sub
             for (V& v : v_) if (v.on) voice(v, F, s);
+            if (dcutOn_) {   // a stolen voice goes on from its last two samples (same value, same slope) and dies in a few ms:
+                double mx = 0;   // two equal poles at r, x[n] = 2 r x[n-1] - r^2 x[n-2]
+                for (int a = 0; a < 4; a++) {
+                    const double x = 2 * dcutK_ * dcut_[a] - dcutK_ * dcutK_ * dcut1_[a];
+                    dcut1_[a] = dcut_[a]; dcut_[a] = x; s[a] += x;
+                    mx = std::max(mx, std::fabs(x) + std::fabs(dcut1_[a]));
+                }
+                if (mx < 1e-9) { for (int a = 0; a < 4; a++) dcut_[a] = dcut1_[a] = 0; dcutOn_ = false; }
+            }
             for (int a = 0; a < 3; a++) drAmp_[a] = std::max(drAmp_[a], std::fabs(s[a]));   // R4: the display's amplifier levels
             // Focus Time: Lattice later by 45 u^2 ms, Beam by 90 u^2 ms (the lines are always written)
             dl_[0][dw_] = s[1]; dl_[1][dw_] = s[2];
@@ -878,6 +904,7 @@ private:
         double sp = 0;   // the Sub's phase (cycles)
         Env env; long nOut = 0, lenN = 0, upN = 1, dnN = 1;   // Pulse: exactly Length, 0.5 ms up, 4 ms down
         long tailN = 0; double tailMax = 0;   // the ring-out after the envelope (crystal and comb)
+        double lo[4] = {0, 0, 0, 0}, lo1[4] = {0, 0, 0, 0};   // this and the last sample's output per amplifier and the Sub (a steal hands them on)
         double drPh = 0, drA = 0, drB = 0; uint32_t drJ = 0; int drKey = 0;   // Hover's Drift walk
         double lvl = 0;   // the amp x velocity now (the display)
         as3::Tk tk; double tAmt = 0, tF[3] = {500, 1500, 2500}, tG[3] = {0, 0, 0}, tSp = 0;   // R4: the mouth of this voice
@@ -1109,6 +1136,7 @@ private:
         for (double& x : lp_) x = 0;
         hx1_ = hx2_ = hy1_ = hy2_ = 0;
         fieldOn_ = echoOn_ = false;   // cleared when they start again
+        for (int a = 0; a < 4; a++) { dcut_[a] = dcut1_[a] = 0; } dcutOn_ = false;
     }
     void release(V& v) {
         if (v.rel) return;
@@ -1127,6 +1155,7 @@ private:
         const bool pulse = kind == as3::Pulse, tick = kind == as3::Tick, beam = kind == as3::Beam, warp = kind == as3::Warp;
         const bool lock = pulse || tick || p("plock") >= 0.5;   // Tick: Phase lock forced on (dsp doc 2.7)
         v.on = true; v.held = true; v.rel = false; v.tail = false; v.fade = 0; v.fadeN = 1; v.tailN = 0; v.tailMax = 0;
+        for (int a = 0; a < 4; a++) v.lo[a] = v.lo1[a] = 0;   // a steal before its first sample hands on nothing
         v.key = pitch; v.born = ++age_; v.vel = as3::clampd(vel, 0, 1);
         v.kind = kind; v.pulse = pulse; v.flush = 0; v.cMul = 1; v.wpPh = 0;
         const bool shotOn = p("shot") >= 0.5;
@@ -1636,7 +1665,9 @@ private:
         }
         double fd = 1;
         if (v.fade > 0) { fd = 0.5 - 0.5 * std::cos(as3::kPi * v.fade / v.fadeN); if (--v.fade == 0) v.on = false; }   // a raised cosine: no corner
-        o[0] += oB * fd; o[1] += oL * fd; o[2] += oM * fd; o[3] += sub * fd;
+        for (int a = 0; a < 4; a++) v.lo1[a] = v.lo[a];
+        v.lo[0] = oB * fd; v.lo[1] = oL * fd; v.lo[2] = oM * fd; v.lo[3] = sub * fd;   // kept for a steal
+        o[0] += v.lo[0]; o[1] += v.lo[1]; o[2] += v.lo[2]; o[3] += v.lo[3];
         if (v.tail) {   // the ring-out ends under -80 dB (checked over 1024 samples), or after 12 s
             v.tailMax = std::max(v.tailMax, std::fabs(oL) + std::fabs(oM));
             if (++v.tailN % 1024 == 0) { if (v.tailMax < 1e-4) v.on = false; v.tailMax = 0; }
@@ -1655,6 +1686,7 @@ private:
     double hb0_ = 1, hb1_ = 0, hb2_ = 0, ha1_ = 0, ha2_ = 0, hx1_ = 0, hx2_ = 0, hy1_ = 0, hy2_ = 0;
     double hc_[5] = {1, 0, 0, 0, 0};   // the 150 Hz high pass's coefficients (the Field's and the Echo's inputs use them too)
     // R3: the Field, the Echo, the Abduction, the Waves and env 2's targets
+    double dcut_[4] = {0, 0, 0, 0}, dcut1_[4] = {0, 0, 0, 0}, dcutK_ = 0.97; bool dcutOn_ = false;   // the steal fade (task API review)
     as3::Field field_; as3::Echo echo_; bool fieldOn_ = false, echoOn_ = false; double eBeats_ = 0.75;
     as3::Sm sSend_[3], sSpace_, sShim_, sEcho_, sEfb_;
     double abSg_ = 1, abBeats_ = 4; bool abSync_ = true;   // the contract's defaults: Up, Time synced to 1/1

@@ -43,6 +43,9 @@ int main() { int bad = 0;
     {"insp 0->80", "{\"cap\":80,\"oper\":120,\"insp\":0}", "{\"insp\":80}"},
     {"insp 80->0", "{\"cap\":80,\"oper\":120,\"insp\":80}", "{\"insp\":0}"},
     {"pdel 100->300", "{\"sp\":80,\"pdel\":100}", "{\"pdel\":300}"},
+    {"mass 0->60 (id)", "{\"mass\":0}", "{\"mass\":60}"},        // task BH2 (QS2 T6): leaving the identity path
+    {"mass 0->ring (id)", "{\"mass\":0}", "{\"ring\":6,\"mass\":40}"},
+    {"mass 0->White (id)", "{\"mass\":0}", "{\"pol\":\"White\",\"mass\":60}"},
   };
   for (auto& x : cs) for (double sr : {48000.0}) { double r1; double a = run(x.b, x.c, sr, 1.27, &r1); double r2; double b = run(x.b, nullptr, sr, 1.27, &r2);
     printf("%-14s change %.4f  no-change %.4f  ratio %.2f\n", x.n, a, b, a / std::max(b, 1e-9)); if (a > 2 * b) bad++; }

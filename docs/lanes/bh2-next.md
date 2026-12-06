@@ -24,12 +24,11 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
 - Tuning (6 Dec, 1.01): qr/qd, fwC/fwD ramps, rhoC/lagC extrapolated (rhoP, lagP, ctlDt); spliceTo(off) weighs at the read point,
   whole-sample jump. All six reference settings strict (BH_REF_OPEN empty). BH1 is complete (no more tuning runs).
 
-## Next
-- AGC review docs/lanes/agc-review-black-hole.md: 1, 5, 8, 9 (1.02); 2, 6, 7, 10 (1.06: sSmr/sTrb/sDop/sMs -> kSmr.., cM key,
-  inspChange(), lastBpm, ikKey, spc.set early-out, prePend; tools/native-lab/bh2_knob_bench.cpp). 4 (1.08: pSw in pIs). 10b (1.09: tX/ttO/ttP, dbO/newDiff).
-  Left: 3 White LA fixed 500 ms (BH1 or the user decides); Expanse's apl one-sample steps (16x, about -45 dB).
-- CPU: cheaper reads for swallowed bands, SIMD; QS2 T6: a light path for Quasar (Mass 0 + Space off = identity). Defaults ~5 %.
+- T6 (1.12): identity path (idCalm/idOn/idLeave), Mass 0 + Space off, bit exact, ladder only: 0.85 % CPU. task BH2 COMPLETE (6 Dec): from now on only new 'task BH1' tuning or Black Hole test notes; otherwise end at once.
 
+## Next
+- AGC review done (1, 2, 4 to 10: 1.02 to 1.09); 3 (White LA fixed 500 ms) waits for the user.
+- For later: CPU at defaults ~5 % (cheaper reads for swallowed bands, SIMD). QS2 T6 done (1.12).
 - Open, BH4: p.dshow while hidden; FXDEF defaults of dsp 5.1, then make_fx_defaults.js again.
 
 ## Anchors
