@@ -80,15 +80,16 @@ Field: a short, glassy space (a small diffuse reverb with a pitch-shimmer option
 | | ticks | Emissions (Tick) | 1..32 | 1 |
 | Reactor | iso, ipos | Isotope, Position | a table name or 'sample', 0..100 % | the first table, 0 |
 | | sstart, ssize | Sample start, Size | 0..100 %, 1..100 % | 0, 10 |
-| | charge, ctrack | Charge, Key follow | 0.25..32 (times the note), 0..100 % | 2, 100 |
-| | half | Half-life | 2..100 % of the cycle | 60 |
+| | charge, ctrack | Charge, Key follow | 0.25..32 (times the note; held so Charge x pitch stays under 0.18 x the sample rate), 0..100 % | 1, 100 |
+| | half | Half-life | 2..100 % of the cycle | 100 |
 | | stab, seed | Stability, Seed | 0..100 %, 0..999 | 100, 115 |
 | | fiss | Fission | 1..8 | 1 |
 | | fus | Fusion | 0..100 % | 0 |
 | | e115 | Element 115 | 0..150 % | 50 |
-| | sub, suboct, subiso | Sub, Octave, Same isotope | -90..0 dB, -1 or -2, 0/1 | -90, -1, 0 |
+| | sub, suboct, subiso | Sub, Octave, Same isotope | -90..0 dB, 0, -1 or -2, 0/1 | -90, -1, 0 |
 | | plock | Phase lock | 0/1 | 1 |
-| | cenv, ctime | Charge sweep, Sweep time | -4..4 octaves, 5..2000 ms | 1.5, 60 |
+| | cenv, ctime | Charge sweep, Sweep time | -4..4 octaves, 5..2000 ms | 3, 50 |
+| | drift | Drift (Hover) | 0..100 % | 20 |
 | Amplifiers | config, asel | Config, Selected | 'Omicron' 'Delta', 1..3 | Delta, 1 |
 | Bend | a1, a1amt | Bend level, Mass | -90..0 dB, 0..100 % | 0, 30 |
 | | lens, folds | Lens, Folds | 0..100 %, 0..8 | 50, 0 |
@@ -110,6 +111,8 @@ Field: a short, glassy space (a small diffuse reverb with a pitch-shimmer option
 | Motion | w1rate, w1sync, w1shape, w1to, w1amt (and w2...) | Wave 1, 2 | 0.02..40 Hz, sync, 'Sine' 'Triangle' 'Saw' 'Square' 'Flight', up to three targets, -100..100 % | 1 Hz, Free, Sine, none, 0 |
 | | env attack, hold, decay, sustain, release (amp: aa ah ad as ar; second: ma mh md ms mr, mto, mamt) | Envelopes | 0..10 s, 0..100 % | fast pluck |
 | Global | level, morph, b | Level, Morph, State B | -24..12 dB, 0..100 %, an object | -6, 0, {} |
+
+Changed by AS1 run 1 (measured, docs/alpha-centauri-dsp.md 1.10): Charge default 1 (was 2: at 2 a bass has almost no fundamental), Half-life default 100 (was 60), Charge sweep 3 octaves in 50 ms (was 1.5 in 60), Sub octave may be 0, new id `drift`. Fusion repeats exactly from hit to hit when Phase lock is on ('never the same twice' means from cycle to cycle).
 
 Every knob is smoothed; no clicks; band-limited where it would alias. **Display report** (engine to page, only while the panel is shown): 256 samples of one cycle of the summed wave (the hologram), the reactor's emission flags of the last cycle (which fired), the three amplifiers' levels, the focus error (0 = on one point), abduction amount 0..1, the current vowel (two formant frequencies), voices sounding.
 
