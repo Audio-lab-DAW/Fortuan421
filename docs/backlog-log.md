@@ -13838,3 +13838,6 @@ Summary line: the new devices' panel tests all pass; nothing to fix.
 - Test on your Mac (after the next native build): 1. Black Hole with Space up and Curve at -60 (the inverse swell), drag Curve while a pad plays: no ticks. 2. Drag Expanse the same way: smooth, at most a faint grain. 3. Space with Curve forward: Expanse drags as smooth as before.
 - NB needs: a build is requested in this push (carries BH2 1.06, 1.08, 1.09 and AS3 1.05, 1.07). BH4 needs: nothing new. BH1 or the user: decide on AGC 3 (a fixed 500 ms latency in White).
 - Summary line: task BH2 AGC 4 (alengine 1.09): Space's tap bank and diffusers crossfade when Curve or Expanse moves (no clicks); fx_check 446/446, ci_local 46/46 + app 3/3; only AGC 3 left (needs a decision).
+
+## v0.810 live fix (6 December 2026)
+- Song overview: faint waveforms and MIDI notes in the clips, automation (clip envelopes and device automation) as hairlines in their colours over each other.
