@@ -4,32 +4,35 @@
 import base64, os, subprocess, sys, wave
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import sounds as S, bhcore as B, measure as M
+import sounds as S, bhcore as B, bhfall as F, measure as M
 
 SR = 44100
 OUT = os.path.join(HERE, 'out'); DOC = os.path.join(HERE, '..', '..', 'docs', 'black-hole-listen.html')
-RUN = 'Run 1: the collapse core'
+RUN = 'Run 2: redshift, tidal, freeze, white hole'
+INTRO = ('Six sounds made in code, each before and after. New in this run: the falling part sinks in pitch and brightness '
+         '(Redshift, Dim), is strung out and torn (Smear, Tear), can hang as a frozen ghost at the horizon (Hang, Linger), '
+         'and the White hole turns it round: each hit swells out of nothing and stops dead. Spin, the photon ring and the '
+         'reverb come in the next runs.')
 EX = [  # file stem, title, source, settings (over the defaults), the settings in plain words
-    ('1-pad-to-stabs', 'Pad to stabs', S.pad(),
-     dict(trig='Grid', grid_s=0.25, hor=120, mass=100),
-     'Live. Trigger on the grid, 1/8 notes at 120 BPM. Horizon 120 ms, Mass 100 %, the rest default (Stable orbit 20 ms, Plunge 70 %, Texture 80 %).'),
-    ('2-swallowed-snare', 'Swallowed snare', S.snare_hall(),
-     dict(mass=100),
-     'Live. Trigger on onsets. Horizon 180 ms, Mass 100 %. The 3 s hall is gone 0.2 s after each hit; the second hit lands in silence.'),
-    ('3-psy-bass-tight', 'Psytrance bass, ringing removed', S.psy_bass()[0],
-     dict(hor=60, mass=100),
-     'Live. Trigger on onsets. Horizon 60 ms, Mass 100 %. Every 1/16 note keeps its click and body, the ringing between notes is swallowed.'),
-    ('4-voice-free-fall', 'Voice in free fall', S.vocal(),
-     dict(hor=250, plunge=100, hold=60, mass=100, q='Deep', grain=128),
-     'Deep, 128 bands. Trigger on onsets. Stable orbit 60 ms, Horizon 250 ms, Plunge 100 % (free fall: slow at first, then faster and faster), Mass 100 %.'),
-    ('5-tight-room-drums', 'Tight room drums', S.drum_loop()[0],
-     dict(hor=90),
-     'Live. Trigger on onsets. Horizon 90 ms, Mass 60 % (the default: the room is pushed 54 dB down, not removed).'),
-    ('6-pluck-highs-first', 'Plucked chord, highs fall first', S.pluck(),
-     dict(hor=300, tilt=70, tstr=3, mass=100, q='Deep', grain=128),
-     'Deep, 128 bands. Trigger on onsets. Horizon 300 ms, Tilt +70 %, Stretch 3 octaves (the highs are gone in about 150 ms, the lows take about 600 ms), Mass 100 %.'),
+    ('1-pad-sinking', 'Pad to stabs that sink into the hole', S.pad(),
+     dict(trig='Grid', grid_s=0.5, hor=400, mass=100, shift=12, dim=60, dilate=100),
+     'Live. Trigger on the grid, 1/4 notes at 120 BPM. Horizon 400 ms, Mass 100 %, Redshift 12 semitones, Dim 60 %, Dilate 100 %. Each stab bends down an octave and darkens as it goes.'),
+    ('2-snare-falls-away', 'Snare: the hall falls away', S.snare_hall(),
+     dict(hor=700, mass=100, plunge=100, shift=24, dim=70, dilate=100, q='Deep', grain=128),
+     'Deep, 128 bands. Trigger on onsets. Horizon 700 ms, Plunge 100 % (free fall), Mass 100 %, Redshift 24 semitones, Dim 70 %. The tail is not faded: it drops two octaves and goes dark.'),
+    ('3-pluck-spaghettified', 'Plucked chord, spaghettified', S.pluck(),
+     dict(hor=500, mass=100, tilt=60, tstr=3, smear=60, tear=40, shift=5),
+     'Live. Horizon 500 ms, Tilt +60 %, Stretch 3 octaves (highs fall first), Smear 60 %, Tear 40 %, Redshift 5 semitones. The chord is pulled apart on the way in.'),
+    ('4-frozen-at-the-horizon', 'Frozen at the horizon', S.pluck(),
+     dict(hor=250, mass=100, hang=-16, linger=4.0, shift=12, dim=40),
+     'Live. Horizon 250 ms, Mass 100 %, Hang -16 dB, Linger 4 s, Redshift 12 semitones, Dim 40 %. The chord is swallowed, and its last image stays: quiet, an octave down, still sinking.'),
+    ('5-white-hole-drums', 'White hole on drums', S.drum_loop()[0],
+     dict(hor=220, mass=100, pol='White', shift=12, hold=30),
+     'Live, Polarity White. Horizon 220 ms, Stable orbit 30 ms, Mass 100 %, Redshift 12 semitones. The room before each hit swells up into it, rising in pitch; after the hit it stops dead. Look-ahead 220 ms.'),
+    ('6-voice-blueshift', 'Voice, blueshifted', S.vocal(),
+     dict(hor=300, hold=60, mass=100, blue=1, shift=7, dim=50),
+     'Live. Stable orbit 60 ms, Horizon 300 ms, Mass 100 %, Blueshift on, 7 semitones, Dim 50 %. Each syllable rises and thins out as it falls.'),
 ]
-
 
 def write_wav(path, x):
     with wave.open(path, 'wb') as w:
@@ -80,7 +83,7 @@ def main():
         os.remove(os.path.join(OUT, f))
     rows = []
     for stem, title, x, P, words in EX:
-        y = B.process(x, P)
+        y = F.deep2(x, P) if P.get('q') == 'Deep' else F.live2(x, P)
         y = y * min(1.0, 0.98 / (np.max(np.abs(y)) + 1e-9))
         a, b = os.path.join(OUT, stem + '-source.wav'), os.path.join(OUT, stem + '-result.wav')
         write_wav(a, x); write_wav(b, y)
@@ -94,9 +97,9 @@ def main():
             title, env_path(x), env_path(y), stem, stem, mp3_b64(a), stem, stem, mp3_b64(b), words, M.db(rx), M.db(ry)))
         print(stem, 'rms %.1f -> %.1f dB' % (M.db(rx), M.db(ry)))
     body = '''<main><div class="run">%s</div><h1>Black Hole: listening page</h1>
-<p>Six sounds made in code, each before and after the device's core: every frequency band falls by itself after its own onset, so a long sound becomes a short one and keeps its texture. Redshift, spin, the photon ring and the reverb are not in yet; they come in the next runs.</p>
+<p>%s</p>
 %s
-<p>The players use MP3 at 192 kbit/s to keep this page small. The exact renders are the WAV files in tools/bh-lab/out/.</p></main>''' % (RUN, '\n'.join(rows))
+<p>The players use MP3 at 192 kbit/s to keep this page small. The exact renders are the WAV files in tools/bh-lab/out/.</p></main>''' % (RUN, INTRO, '\n'.join(rows))
     head = '<meta name="claude:viewport-fit-sides" content="cover">\n<title>Black Hole: listening page</title>\n<style>%s</style>\n' % CSS
     open(DOC, 'w').write('<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n%s</head><body>\n%s\n</body></html>\n' % (head, body))
     if len(sys.argv) > 1:                       # a copy without the document wrapper, for publishing as an artifact

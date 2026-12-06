@@ -1,0 +1,248 @@
+{
+ "neutral_err_db": {
+  "live": -240.0
+ },
+ "live_core_smoother_on_q": {
+  "clicks_80hz_db": -66.05,
+  "clicks_80hz_db_run1": -50.09,
+  "snare_attack_db": [
+   -0.0,
+   -0.0
+  ],
+  "snare_tail_s": 0.2
+ },
+ "sine_B_live": {
+  "pitch_err_cents_median": 0.04,
+  "pitch_err_cents_max": 0.05,
+  "level_ripple_db_rms": 0.0
+ },
+ "sine_B_deep": {
+  "pitch_err_cents_median": 0.04,
+  "pitch_err_cents_max": 0.05,
+  "level_ripple_db_rms": 0.0
+ },
+ "sine_A_deep": {
+  "pitch_err_cents_median": 11.05,
+  "pitch_err_cents_max": 93.09,
+  "level_ripple_db_rms": 1.43
+ },
+ "click_width_ms_mid_fall": {
+  "source": 0.32,
+  "B_live": 0.41,
+  "B_deep": 0.41,
+  "A_deep": 48.8
+ },
+ "attack_snare": {
+  "B_live_mean": -0.0,
+  "B_live_worst": -0.0,
+  "B_deep_mean": 0.0,
+  "B_deep_worst": 0.0,
+  "A_deep_mean": -0.15,
+  "A_deep_worst": -0.17
+ },
+ "attack_drums": {
+  "B_live_mean": -0.06,
+  "B_live_worst": -0.4,
+  "B_deep_mean": -0.03,
+  "B_deep_worst": -0.2,
+  "A_deep_mean": -0.43,
+  "A_deep_worst": -1.25
+ },
+ "attack_bass": {
+  "B_live_mean": 0.01,
+  "B_live_worst": -0.0,
+  "B_deep_mean": 0.0,
+  "B_deep_worst": -0.01,
+  "A_deep_mean": -1.22,
+  "A_deep_worst": -2.75
+ },
+ "centroid_hz_through_fall": {
+  "pad: no redshift": [
+   370,
+   439,
+   550,
+   444,
+   431
+  ],
+  "pad: redshift 7, dim 0": [
+   368,
+   266,
+   205,
+   246,
+   284
+  ],
+  "pad: redshift 7, dim 50 (default)": [
+   368,
+   266,
+   204,
+   242,
+   273
+  ],
+  "pad: redshift 7, dim 100": [
+   368,
+   267,
+   197,
+   221,
+   224
+  ],
+  "pad: redshift 24, dim 50": [
+   368,
+   230,
+   233,
+   187,
+   124
+  ],
+  "pad: blueshift 7, dim 50": [
+   454,
+   421,
+   401,
+   494,
+   541
+  ],
+  "snare: no redshift": [
+   1217,
+   1653,
+   600,
+   779,
+   1116
+  ],
+  "snare: redshift 7, dim 0": [
+   1095,
+   1768,
+   285,
+   1212,
+   220
+  ],
+  "snare: redshift 7, dim 50 (default)": [
+   1095,
+   1434,
+   234,
+   574,
+   166
+  ],
+  "snare: redshift 7, dim 100": [
+   1095,
+   852,
+   193,
+   177,
+   142
+  ],
+  "snare: redshift 24, dim 50": [
+   1093,
+   1737,
+   252,
+   222,
+   71
+  ],
+  "snare: blueshift 7, dim 50": [
+   1168,
+   1243,
+   384,
+   1454,
+   1556
+  ]
+ },
+ "deep_core_run2": {
+  "snare_tail_s": 0.2,
+  "snare_attack_db": [
+   -0.26,
+   -0.13
+  ],
+  "pre_echo_db": -56.55,
+  "pre_echo_db_run1": -45.78,
+  "clicks_80hz_db": -60.78,
+  "mass0_err_db": -240.0,
+  "flatness_voice_db": 0.2
+ },
+ "lag_ms_at_horizon": {
+  "hor 180 shift 7": 19.46,
+  "hor 180 shift 24": 53.26,
+  "hor 1000 shift 7": 108.15,
+  "hor 1000 shift 24": 295.98,
+  "hor 4000 shift 36": 490.01
+ },
+ "splice": {
+  "red, dilate 0": {
+   "clicks_80hz_db": -54.7,
+   "sine_1k_ripple_db_rms": 0.04,
+   "noise_ripple_db_rms": 0.47
+  },
+  "red, dilate 30": {
+   "clicks_80hz_db": -54.7,
+   "sine_1k_ripple_db_rms": 0.03,
+   "noise_ripple_db_rms": 0.45
+  },
+  "red, dilate 100": {
+   "clicks_80hz_db": -46.11,
+   "sine_1k_ripple_db_rms": 0.0,
+   "noise_ripple_db_rms": 0.24
+  },
+  "blue": {
+   "clicks_80hz_db": -38.6,
+   "sine_1k_ripple_db_rms": 1.93,
+   "noise_ripple_db_rms": 0.29
+  }
+ },
+ "smear_click_width_ms": {
+  "smear 0": [
+   0.32,
+   0.32
+  ],
+  "smear 20": [
+   0.86,
+   1.84
+  ],
+  "smear 50": [
+   3.61,
+   12.99
+  ],
+  "smear 100": [
+   17.46,
+   42.2
+  ]
+ },
+ "tear_1k_beat_db": {
+  "tear 0": 0.0,
+  "tear 20": 42.04,
+  "tear 50": 42.03,
+  "tear 100": 42.36
+ },
+ "freeze_pluck": {
+  "ghost_level_db_under_peak": -27.59,
+  "decay_db_per_s": -30.88,
+  "tail_s_hang_off": 0.29,
+  "tail_s_hang_on_minus60": 1.56
+ },
+ "freeze_clicks_80hz_db": -66.06,
+ "freeze_sine_ghost": {
+  "ripple_db_rms": 0.43,
+  "pitch_hz": 1000.15
+ },
+ "freeze_sink_semitones": {
+  "at_start": -10.41,
+  "after_linger": -21.0
+ },
+ "white_snare": {
+  "latency_ms": 300.0,
+  "attack_db": -0.0,
+  "swell_db_at_minus": [
+   -113.72,
+   -74.45,
+   -59.15,
+   -57.89
+  ],
+  "tail_s_after_hit": 0.06,
+  "source_tail_s": 2.04
+ },
+ "white_pitch_semitones_before_hit": [
+  -9.82,
+  -4.24,
+  -1.5,
+  -0.13
+ ],
+ "white_drums_attack_db": {
+  "mean": -0.02,
+  "worst": -0.1
+ },
+ "white_clicks_80hz_db": -41.56
+}

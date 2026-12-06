@@ -149,13 +149,13 @@ def tidal(P, pos):
 # ---- the control law -------------------------------------------------------------------------------------------
 @njit(cache=True)
 def collapse_ctl(E, ca, cr, c_up, c_dn, thr_abs, lock_n, pk_n, span_n, hold_n, Tn, tab, p, d, tex, sense, use_on,
-                 ticks, c_open, c_close, link_n, link_min, sense_link, refh_n, ext):
+                 ticks, c_open, c_close, link_n, link_min, sense_link, refh_n, ext, pw):
     """E [K, n] band levels. ticks [K, n]: outside triggers (grid, sidechain, or the Live detector's onsets in Deep).
     Returns the smoothed gains G, the radii R and the onset flags ON (1 own, 2 linked, 3 outside)."""
     K, n = E.shape
     G = np.empty((K, n)); R = np.empty((K, n)); ON = np.zeros((K, n), np.uint8)
     nt = len(tab) - 1
-    e = np.zeros(K); s = np.zeros(K); pk = np.zeros(K); gs = np.full(K, d)
+    e = np.zeros(K); s = np.zeros(K); pk = np.zeros(K); gs = np.full(K, d ** pw)   # pw (run 2): the smoother runs on gain ^ pw
     since = np.full(K, 1 << 40)      # steps since the last trigger: the fall clock
     age = np.full(K, 1 << 40)        # steps since the last onset
     own = np.full(K, 1 << 40)        # steps since the band's own onset
@@ -207,9 +207,9 @@ def collapse_ctl(E, ca, cr, c_up, c_dn, thr_abs, lock_n, pk_n, span_n, hold_n, T
                 gp = g                                            # never triggered: no peak to press to
             elif e[k] > pk[k] * g:
                 gp = pk[k] * g / e[k]
-            gt = g ** tex * gp ** (1.0 - tex)
+            gt = (g ** tex * gp ** (1.0 - tex)) ** pw
             gs[k] += (gt - gs[k]) * ((c_close[k] if grid[k] == 1 else c_open) if gt > gs[k] else c_close[k])
-            G[k, i] = gs[k]; R[k, i] = r
+            G[k, i] = gs[k] ** (1.0 / pw); R[k, i] = r
     return G, R, ON
 
 
@@ -224,7 +224,7 @@ def grid_ticks(P, K, n, fs):
     return t
 
 
-def run_ctl(E, fs, fc, P, c=C, ticks=None, use_on=None):
+def run_ctl(E, fs, fc, P, c=C, ticks=None, use_on=None, pw=1.0):
     K, n = E.shape
     d, hold_s, tf = mass_terms(P)
     pos = np.arange(K) / max(1, K - 1)
@@ -243,7 +243,7 @@ def run_ctl(E, fs, fc, P, c=C, ticks=None, use_on=None):
         1 - (1 - P['tex'] / 100.0) * min(1.0, P['mass'] / 100.0), 10 ** (P['sense'] / 20), use_on, ticks,
         _coef(c['open_s'], fs), _coef(clamp3(*c['close'], fc), fs),
         max(1, int(round(c['link_s'] * fs))), max(3, int(np.ceil(K * c['link_frac']))),
-        10 ** (P['sense'] * c['link_sense'] / 20), int(round(c['ref_hold'] * fs)), int(round(K * c['span_ext'])))
+        10 ** (P['sense'] * c['link_sense'] / 20), int(round(c['ref_hold'] * fs)), int(round(K * c['span_ext'])), float(pw))
 
 
 # ---- Live ------------------------------------------------------------------------------------------------------
