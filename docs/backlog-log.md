@@ -14060,3 +14060,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 - Build requested an hour after the last one, for AS3 R4c (alengine 1.11) and BH2 T6 (alengine 1.12), which both asked for one; ci_local 46/46 + app 3/3 (as_ref_more info: 11 of 20 presets within the lab tolerance on length, not counted). fx_check's bhole_faster_than_real_time misses 20 x on slow cloud runners (BH2 and API saw 13 to 18 x): a timing check, not a sound fault.
 - Test on your Mac (after this build): 1. RL1: add a VST3 instrument into an open song and play a note: it sounds. 2. Proxima Centauri: play fast chords past the voice limit: no clicks when a voice is taken. 3. Black Hole at Mass 0 sounds like the dry track; turning Mass up starts the fall without a click. 4. Quasar's Orbit and Flyby knobs glide.
 - Summary line: task NB build: native-app-109 out (1.10); requested a build for alengine 1.11 + 1.12; as_ref_dump builds on Windows; ci_local 46/46 + app 3/3.
+## 6 December 2026: task UP round 5: Pro EQ spectrum menu and area 1 (API)
+- The Pro EQ's analyser menu (18 rows), dark and Light: contrast and cut-off finder clean, screenshot looked at. Settings Audio was covered by taskUP_6 earlier in this run.
+- Area 1 (transport, top bar, Performance): taskUP_1, 9, 17 pass dark and Light, screenshots looked at, clean. Their screenshots get the slow-machine timeout (taskUP_17 timed out in the nightly gate on 6 Dec).
+- Summary line: UP round 5: EQ menu and area 1 clean; three tests made steadier; next area 2.

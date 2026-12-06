@@ -45,7 +45,7 @@ with sync_playwright() as p:
         ok('(task' not in c, m + ': the report names the engine without a task name', c)
         bad = pg.evaluate(CON, '#ufPerf')
         ok(not bad, m + ': Performance screen text is AA and not cut off', bad)
-        pg.screenshot(path=os.path.join(OUT, 'up9_perf_%s.png' % m))
+        pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up9_perf_%s.png' % m))
         R("UF_HOOKS.perf.close()"); pg.wait_for_timeout(300)
         R("(()=>{pmSetOn(false);openSettings('perf');return 1})()"); pg.wait_for_timeout(900)
         off = R("document.querySelector('#setBody section[data-page=perf]').classList.contains('pmoff')")

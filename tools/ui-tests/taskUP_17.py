@@ -43,7 +43,7 @@ with sync_playwright() as p:
         ok(r and ' of 240 fps' in r, m + ': with a measured rate Frames read "N of 240 fps"', r)
         bad = pg.evaluate(CON, '#ufPerf,#ptabs,#tr')
         ok(not bad, m + ': Performance screen, top bar and transport text AA and not cut off', bad)
-        pg.screenshot(path=os.path.join(OUT, 'up17_perf_%s.png' % m))
+        pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up17_perf_%s.png' % m))
         R("UF_HOOKS.perf.close()"); pg.wait_for_timeout(300)
     ok(not logs, 'no page errors', logs[:3])
     b.close()
