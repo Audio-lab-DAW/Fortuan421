@@ -12507,3 +12507,8 @@ Summary: NB/QA: stop test or check windows from appearing on the user's Mac (hid
 ## v0.753 live fix (6 Dec 2026)
 - Summary: live session. Every device's chosen button in a choice group (.seg, .abt, .etm, .ndtb, .eqty: Kick designer Pitch / Amp, Pro EQ Off / Post / Pre+Post, A / B, mode tabs, filter types) glows: bright edge, accent halo, lighter text (lfDevGlow; a :has() version crashed the desktop app in the smoke test, so it is a plain list). Track controls: the window and its picture follow the selected track with Per track on or off (lfPtFollow reads selT's header); with Per track on, clicking another track's header selects it again (the hczDragEnd wrapper re-rendered the headers on every pointerup, so the click was lost; now only after a real drop).
 - Code: lfDevGlow after lfCtlFade; edits in the v0.674 Per track block. Lint clean, smoke none+keyboard clean.
+
+## 6 December 2026: task GEM (the Gemini lane is set up)
+- The user, 02:45: a second extra lane on his Gemini API key. .github/workflows/gem-lane.yml runs Gemini CLI on GitHub's runner at 09:40 and 21:40 Brussels, long runs like the API lane (push after each task, no new task after 75 min, job limit 120 min; no dollar cap exists, so the time limit is the safety net). GEMINI.md points Gemini to CLAUDE.md.
+- To-do list: docs/lanes/gem-queue.md (separate from the API lane's); when empty, QA lines without an "(API" or "(GEM" note. **Scheduling chat:** give it self-contained work that does not overlap Claude lanes.
+- Summary line: task GEM: Gemini lane twice a day on the user's key, own to-do list docs/lanes/gem-queue.md.

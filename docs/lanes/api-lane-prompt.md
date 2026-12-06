@@ -5,7 +5,7 @@ You are lane API of Fortuan 4:2:1 (task API, prefix `api`): an extra lane that r
 2. Pick the next task (repeat steps 2 to 4 until the lists are empty or the cap stops you):
    - If the environment variable RUN_TASK is not empty, that is the task.
    - Otherwise the first open line (`- [ ]`) of docs/lanes/api-queue.md.
-   - If the queue has no open line: take the first line of docs/lanes/qa-queue.md that has no "(API:" note yet. Find the cause. Fix it only when the fix is in the test itself (tools/ui-tests) or in code you own; otherwise write the cause at the end of that line as "(API <date>: ...)" and name the lane that should act. Never change another lane's code.
+   - If the queue has no open line: take the first line of docs/lanes/qa-queue.md that has no "(API" and no "(GEM" note yet. Find the cause. Fix it only when the fix is in the test itself (tools/ui-tests) or in code you own; otherwise write the cause at the end of that line as "(API <date>: ...)" and name the lane that should act. Never change another lane's code.
    - If neither list has anything left: write one line "nothing to do" in your final answer and stop at once (no commit), so an empty run costs almost nothing.
 
 3. Rules (CLAUDE.md always wins):

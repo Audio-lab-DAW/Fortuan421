@@ -42,7 +42,7 @@ jobs:
           if [ -z "$K" ]; then echo "No CLAUDE_API_KEY secret yet: nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ -z "${{ inputs.task }}" ]; then
             Q=$(curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/main/docs/lanes/api-queue.md" | grep -c '^- \[ \]' || true)
-            A=$(curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/main/docs/lanes/qa-queue.md" | grep '^- ' | grep -vc '(API' || true)
+            A=$(curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/main/docs/lanes/qa-queue.md" | grep '^- ' | grep -v '(API' | grep -vc '(GEM' || true)
             if [ "${Q:-0}" = "0" ] && [ "${A:-0}" = "0" ]; then echo "Nothing on the to-do list or the QA list: no run, no cost." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
             echo "Open: $Q on the to-do list, $A on the QA list." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
