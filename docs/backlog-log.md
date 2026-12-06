@@ -13095,3 +13095,10 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
   - Light tint: the panels' tint is 1 - Glass transparency; the v0.358 live fix (std2) made 100 % the standard, so the value is 0 (GS1 assumed 50 %); the check reads it from UI.trans.
 - Duplicate top-level names: only bpmAt and hsh (known).
 - Summary line: task QA 26 (tests only): glass_gs1 64/64 (transport rim on a test picture, scroll/zoom counts after the map and per grid step since UV H19, Light tint follows the v0.358 standard of 100 %).
+## task UP headers (v0.778, round 3, area 2: track headers, arrangement, clips)
+- Return track names were hidden: the RETURN badge filled the 71 px name box ("RETURN..." instead of "Plate reverb"). Badge dropped from the name (the return arrow in the strip and the header picture mark it).
+- Cut track names ("Vocals (or...") now show the full name as tooltip (then "double-click to rename"); return tracks say "Return track: <name>".
+- Keyboard focus on a header below the visible rows scrolled the header column by itself (#hdrclip, 1324 px), leaving headers off their lanes. That scroll now moves the arrangement (V.y), headers and lanes stay together.
+- Headers 30 to 160 px, clips, group bars, dark and Light otherwise clean. Block tools/feature-lab/up/up18_block.js (#upCss18). taskUP_18 all ok, lint clean, smoke none+keyboard.
+- Test: 1) scroll to the bottom: the return track header reads "Plate reverb". 2) hover a cut name: the tooltip gives the whole name. 3) click a header control, press Tab until a header below the window gets focus: headers and clips stay lined up.
+- Summary line: task UP v0.778 area 2 (round 3): return track names visible again, full-name tooltips on cut names, Tab focus no longer shifts headers off their lanes; taskUP_18 all ok.

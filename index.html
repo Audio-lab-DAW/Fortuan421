@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.777',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.778',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -49869,6 +49869,23 @@ function upFpsTx(s){return typeof s==='string'?s.replace(/ of \? fps/g,' fps'):s
  const r0=ufpReportText;ufpReportText=function(){return upFpsTx(r0.apply(this,arguments))};
  try{if(window.UF_HOOKS&&UF_HOOKS.perf&&UF_HOOKS.perf.report===r0)UF_HOOKS.perf.report=ufpReportText}catch(x){}}
 /* ===== end of task UP17 ===== */
+
+/* ===== v0.778 (task UP18, lane U, polish pass round 3, area 2: track headers, the arrangement, clips).
+   Found at 2194x1139 at 1.75x, dark and Light, headers 30 to 160 px (taskUP_2 and taskUP_10 still pass; clips, ruler, group bars clean):
+   - A return track's name was hidden: the RETURN badge in front of it took the whole 71 px name box, so the header read "RETURN..." and
+     never "Plate reverb". The badge is gone from the name (the return arrow in the colour strip and the header's picture already mark it);
+     the name shows.
+   - A cut track name ("Vocals (or...", "Reverse c...") had only "Double-click to rename" as its tooltip: it now shows the full name first.
+   - Keyboard focus on a header below the visible rows (Tab, or a control focused by code) scrolled the header column by itself
+     (#hdrclip is overflow hidden but still scrolls on focus): the headers moved 1300 px away from their lanes until a reload. That
+     scroll now becomes the arrangement's own vertical scroll (V.y), so headers and lanes stay together and the focused row shows. */
+{const st=document.createElement('style');st.id='upCss18';st.textContent="#hdrin .hdr.kret .nm::before{content:none!important;display:none!important}";document.head.appendChild(st)}
+function upNmTip(e){try{const n=e.target&&e.target.closest&&e.target.closest('#hdrin .nm');if(!n)return;if(n.dataset.upT===undefined)n.dataset.upT=n.title||'';const base=n.dataset.upT,tx=n.textContent.trim(),cut=n.scrollWidth>n.clientWidth+1,ret=n.closest('.hdr.kret');
+ const want=cut||ret?(ret?'Return track: ':'')+tx+(base?' ('+base.charAt(0).toLowerCase()+base.slice(1)+')':''):base;if(n.title!==want)n.title=want}catch(x){}}
+document.addEventListener('pointerover',upNmTip,true);
+function upHdrScroll(){const hc=document.getElementById('hdrclip');if(!hc)return;const d=hc.scrollTop;if(!d)return;hc.scrollTop=0;try{V.y+=d;clampV();dirty=true}catch(x){}}
+{const hc=document.getElementById('hdrclip');if(hc)hc.addEventListener('scroll',upHdrScroll,{passive:true})}
+/* ===== end of task UP18 ===== */
 
 
 /* ===== task UPD (the user, 4 Dec 02:43 Brussels: "it says it's updated, but then it isn't"; his yes 03:18). What was wrong: the full
