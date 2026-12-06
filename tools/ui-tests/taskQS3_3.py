@@ -47,8 +47,9 @@ with sync_playwright() as sync:
     R("CVIS.delete(fxin.querySelector('canvas.qsviz'));selT=S.tracks[0].id;renderFx()"); R("QS_HOOKS.feed(S.tracks[1].id,%s)" % json.dumps(REP(1, .6, .3))); c1 = J("QS_HOOKS.stat().paints"); T(); T()
     ok(J("QS_HOOKS.stat().paints") == c1 and J("QSV.cv.length") == 0, 'another track\'s panel: nothing found, nothing drawn')
     R("selT=S.tracks[1].id;renderFx()")
-    pm = J("QS_HOOKS.stat().paintMs")
-    ok(pm < 4, 'a paint costs %.3f ms on average (headless, software drawing)' % pm)
+    st = J("QS_HOOKS.stat()"); pm = st['moveMs']
+    ok(pm < 4, 'a paint without the still part costs %.3f ms on average (headless, software drawing; the still part %.1f ms, only when a knob changes)' % (pm, st['stillMs']))
+    ok(st['bh'] >= 1, "the still part is the Black Hole's own picture (BH_HOOKS.hole) since QS3 Q3b", st['bh'])
     P = J("Object.keys(qsParams()).filter(k=>k!=='b'&&k!=='preset')")
     M = J("nbScene(true).scene.nodes.find(n=>n.id===String(S.tracks[1].id)).inst")
     miss = [k for k in P if k not in (M or {})]

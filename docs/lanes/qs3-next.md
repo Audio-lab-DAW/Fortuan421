@@ -32,7 +32,8 @@ section 4 for the hole's ids, read from BH4.p / BH4.lab / BH4.init, never copied
 - Device strip is ~246 css px high at 2194x1139: sections are columns of knobs, 3 rows each (grid-auto-flow column).
 - In Light themes the device panel stays dark: use color inherit / var(--mut), not --tm-ink, inside the panel.
 ## Next
-- BH_HOOKS.hole (bhp4Hole(g,w,h,p,sc)) is in: swap qsvStill's hole for it (geometry must match bhDisplay's).
+- Q3b (v0.801): qsvStill paints BH_HOOKS.hole (qsvBH, qsvGeo follows bhDisplay's rsh), covers its read-outs. Asked BH4 for a no-labels option.
+- Next: nothing asked; log 'task QS3 complete' next run unless notes arrive.
 
 ## Notes
 - Screenshots: AudioLab.build + runCommand('inst.quasar.add'); light theme via TM_HOOKS.list().find(light) and tmApply.

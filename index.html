@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.800',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.801',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -49826,22 +49826,26 @@ setTimeout(()=>{try{if(typeof PX_HOOKS==='object'&&PX_HOOKS&&PX_HOOKS.busy&&!PX_
 /* the display's canvas in the panel (the instrument browser's thumbnails keep the still picture qsPic) */
 function qsvHtml(t,I){return`<canvas class="qsviz" data-qst="${esc(String(t.id))}" role="img" aria-label="Quasar's display: the black hole, its disk, the second hole and the jet, moving with the sound"></canvas>`}
 /* the still part's key: everything shown that is not the report */
-function qsvKey(I,nat){return[I.mass,I.bin,I.bratio,I.rng,I.drn,I.dsk,I.din,I.dout,I.dspots,I.btilt,I.fate,I.event,I.real,I.msun,I.level,I.pol,I.blue,I.sdir,I.dopp,I.orbits,nat?1:0].join('|')}
+function qsvKey(I,nat){return[I.mass,I.bin,I.bratio,I.rng,I.drn,I.dsk,I.din,I.dout,I.dspots,I.btilt,I.fate,I.event,I.real,I.msun,I.level,I.pol,I.blue,I.sdir,I.dopp,I.orbits,I.hor,I.hsync,I.hnote,I.shift,I.bend,I.pgap,I.pfade,nat?1:0].join('|')}
 const qsvDb=v=>v>-89.95;
 /* geometry shared by the still and the moving part */
-function qsvGeo(w,h,I){const cx=w/2,cy=h/2+6,R=Math.min(w*.11,h*.2)*(.45+.55*Math.min(1.5,(+I.mass||0)/100)/1.5),din=Math.max(1,+I.din||3),dout=Math.max(din+1,+I.dout||40),
+/* the Black Hole's own still picture (BH4's BH_HOOKS.hole, bhDisplay look A) when it is there; its centre and shadow follow bhDisplay */
+function qsvBH(){return!!(window.BH_HOOKS&&typeof BH_HOOKS.hole==='function'&&typeof bhDisplay==='function')}
+function qsvGeo(w,h,I){const bh=qsvBH(),cx=w/2,cy=bh?h/2:h/2+6,R=bh?Math.min(w*.5,h*.82)*(.075+.14*Math.pow(Math.min(1.5,Math.max(0,(+I.mass||0)/150)),.7)):Math.min(w*.11,h*.2)*(.45+.55*Math.min(1.5,(+I.mass||0)/100)/1.5),din=Math.max(1,+I.din||3),dout=Math.max(din+1,+I.dout||40),
   Ri=R*(1.25+.06*Math.min(12,din)),Ro=Math.max(Ri+10,Math.min(w*.47,R*(2.6+Math.log2(dout/din)*.55))),K=.22;return{cx,cy,R,Ri,Ro,K}}
 /* the still part: background, the disk's lanes (bright inside, as the real heat profile), the far half behind the shadow, the
    shadow, the photon ring at rest, the near half, read-outs and the 421Thalamus note */
 function qsvStill(g,w,h,I,sc,nat){const L=window.LOOK||{},T=L.tm||{},ink=T.inkD||L.ink||'#ececf1',mut=L.mut||'#9f9fab',un=L.unit||'#e8a255',PI=Math.PI,
   hr=typeof L.hair==='function'?L.hair(sc):1/sc,C=bhp3Cols(ink,un),pal=+I.blue||I.pol==='White'?C.blue:C.red,G=qsvGeo(w,h,I),{cx,cy,R,Ri,Ro,K}=G,dsk=qsvDb(+I.dsk);
   vbg(g,w,h,T.display||'#07080c');
+  let bhOk=false;if(qsvBH()){try{BH_HOOKS.hole(g,w,h,I,sc);bhOk=true;/* the effect's read-outs (Horizon, Mass, the key, Redshift, Swallowed) make way for Quasar's own: the disk stays inside the band between */
+    g.fillStyle=T.display||'#07080c';g.fillRect(0,0,w,18);g.fillRect(0,h-20,w,20);QSV.bh=(QSV.bh||0)+1}catch(e){if(!QSV.bherr){QSV.bherr=1;console.warn('Quasar display: the Black Hole picture',e)}}}
   const lanes=dsk?9:4,half=(far)=>{for(let i=0;i<lanes;i++){const u=i/(lanes-1),rx=Ri+(Ro-Ri)*u,a=(dsk?.75:.28)*(1-.7*u);g.strokeStyle=pal[Math.round((1-u)*4)];
       g.globalAlpha=far?a*.55:a;g.beginPath();g.ellipse(cx,cy,rx,rx*K,0,far?PI:0,far?2*PI:PI);g.stroke()}};
-  g.save();g.lineWidth=hr;g.strokeStyle=mut;g.globalAlpha=.18;g.beginPath();g.moveTo(cx,cy-R*.9);g.lineTo(cx,6);g.moveTo(cx,cy+R*.9);g.lineTo(cx,h-6);g.stroke();
+  if(!bhOk){g.save();g.lineWidth=hr;g.strokeStyle=mut;g.globalAlpha=.18;g.beginPath();g.moveTo(cx,cy-R*.9);g.lineTo(cx,6);g.moveTo(cx,cy+R*.9);g.lineTo(cx,h-6);g.stroke();
   g.lineWidth=Math.max(hr,1/sc);half(true);g.globalAlpha=1;g.fillStyle='#000';g.beginPath();g.arc(cx,cy,R,0,2*PI);g.fill();
   const no=Math.max(0,Math.min(6,Math.round(+I.orbits||0)));g.strokeStyle=un;for(let k=no;k>=1;k--){g.globalAlpha=.16;g.lineWidth=hr;g.beginPath();g.arc(cx,cy,R*(1.06+.045*k),0,2*PI);g.stroke()}
-  g.globalAlpha=.6;g.lineWidth=hr*1.5;g.beginPath();g.arc(cx,cy,R*1.06,0,2*PI);g.stroke();g.lineWidth=Math.max(hr,1/sc);half(false);g.restore();
+  g.globalAlpha=.6;g.lineWidth=hr*1.5;g.beginPath();g.arc(cx,cy,R*1.06,0,2*PI);g.stroke();g.lineWidth=Math.max(hr,1/sc);half(false);g.restore()}
   const fl=I.fate==='Event'?(I.event||'Merge'):(I.fate||'Merge');txt(g,'Fate '+fl,10,16,ink,10);
   txt(g,+I.real?qsSun(I.msun):'Mass '+Math.round(+I.mass||0)+' %',w-10,16,ink,10,'right');
   if(!nat){g.fillStyle='rgba(7,8,12,.74)';g.fillRect(0,h/2-22,w,40);txt(g,'Quasar plays in 421Thalamus only',w/2,h/2-6,'rgba(255,255,255,.88)',12,'center');
@@ -49879,7 +49883,7 @@ function qsvOne(cv,t){const I=t.inst,now=performance.now(),nat=qsNative(),s=QSV.
   if(cv._qsk===key){QSV.skips++;return}const t0=performance.now(),{g,w,h}=fit(cv),sc=cv.width/Math.max(1,w);
   let c=QSV.cache.get(cv);if(!c){const o=typeof OffscreenCanvas==='function'?new OffscreenCanvas(1,1):document.createElement('canvas');c={o,g:o.getContext('2d'),k:''};QSV.cache.set(cv,c)}
   if(c.k!==sk){if(c.o.width!==cv.width||c.o.height!==cv.height){c.o.width=cv.width;c.o.height=cv.height}const q=c.g;q.setTransform(1,0,0,1,0,0);q.clearRect(0,0,cv.width,cv.height);q.setTransform(sc,0,0,sc,0,0);
-    qsvStill(q,w,h,I,sc,nat);c.k=sk;QSV.stills++}
+    const ts=performance.now();qsvStill(q,w,h,I,sc,nat);c.k=sk;QSV.stills++;QSV.sms=(QSV.sms||0)+performance.now()-ts}
   g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(c.o,0,0);g.restore();if(nat)qsvMove(g,w,h,I,sc,live?s.v:null,s||qsvRep(String(t.id)),now);
   cv._qsk=key;QSV.paints++;QSV.pms+=performance.now()-t0}
 /* the panel's canvases, found again only after the panel was rebuilt (or one left the page), never searched per frame */
@@ -49891,7 +49895,7 @@ function qsvTick(){QSV.vt=performance.now();if(QSV.seen===QSV.gen&&!QSV.cv.lengt
 {const _r=renderFx;renderFx=function(){const r=_r.apply(this,arguments);QSV.gen++;return r}}
 {const st=document.createElement('style');st.textContent=`.qsd canvas.qsviz{display:block;width:320px;height:172px;border-radius:7px}`;document.head.appendChild(st)}
 /* for tests and the scheduling chat: feed a stand-in report, read the counters */
-window.QS_HOOKS=Object.assign(window.QS_HOOKS||{},{feed:qsvFeed,tick:qsvTick,stat:()=>({lines:QSV.lines,fed:QSV.fed,paints:QSV.paints,stills:QSV.stills,skips:QSV.skips,paintMs:QSV.paints?QSV.pms/QSV.paints:0})});
+window.QS_HOOKS=Object.assign(window.QS_HOOKS||{},{feed:qsvFeed,tick:qsvTick,stat:()=>({lines:QSV.lines,fed:QSV.fed,paints:QSV.paints,stills:QSV.stills,skips:QSV.skips,paintMs:QSV.paints?QSV.pms/QSV.paints:0,stillMs:QSV.stills?(QSV.sms||0)/QSV.stills:0,moveMs:QSV.paints?(QSV.pms-(QSV.sms||0))/QSV.paints:0,bh:QSV.bh||0})});
 /* ===== end task QS3 Q3 ===== */
 /* task NB FX run 47: the analysis devices in 421Brain (alengine 0.43, core/dev_tap.h). Loudness, Spectrum, Tuner and Meter play
    in the engine (the sound passes untouched); the page sends each one's id (p._nbid) and the engine's meter lines carry, per
