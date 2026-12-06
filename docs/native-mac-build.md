@@ -64,6 +64,14 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - E. Whether the web fallback stays in the desktop app for good, or the app simply says 421Brain could not start and offers Retry only.
 
 ## Task NP additions to the scene (lane V, the native port; existing messages unchanged)
+- NP 26 (6 Dec, alengine 0.98): Capture's sound buffer ("keep what you just heard") in 421Thalamus. No message changed. NEW:
+  command {"cmd":"retro","sec":0..600,"peaks":B,"out":path,"n":frames} (mix/np_retro.h): sec sets a ring of the last sec seconds
+  of what the project plays, taken at the meters' point (after the master chain, before the listening stage and the click; 0 =
+  off, the same sec keeps it); peaks answers "p" (B peaks oldest to newest) and "fill"; out writes the last n frames as a 32-bit
+  float stereo WAV ("frames", "fileRate"). The shell: COMMANDS gains 'retro' with out and n removed (the page never names a
+  file), and the new channel 'al:native-retro' {sec} (preload nativeEngine.retro) writes the file in the project folder, reads it
+  back as {L, R, rate} and deletes it. 'caps' answers "retro":true. Page block 'task NP 26' (npRt*). Check:
+  tools/native-lab/np_retro_check.py (in ci_local.sh).
 - NP 25 (6 Dec, alengine 0.89): the Voice device's Live in 421Thalamus. No message changed. NEW: command {"cmd":"vxin","tracks":
   "[{id, ch, mode, armed, gain}]","uid"} = 'monitor' (same list, same answer, same input opening) that also takes mode "add": the
   input (ch: one channel, or two averaged) times gain (0..4) is ADDED to the track's own sound before its chain, on audio and

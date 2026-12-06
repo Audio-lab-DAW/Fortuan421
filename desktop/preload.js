@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
     recList: () => ipcRenderer.invoke('al:native-rec-list'),   // task NB, alengine 0.16 (R1): takes a crash left on disk
     recLoad: (wav) => ipcRenderer.invoke('al:native-rec-load', String(wav || '')),
     recForget: (wav) => ipcRenderer.invoke('al:native-rec-forget', String(wav || '')),
+    retro: (o) => ipcRenderer.invoke('al:native-retro', o || {}),   // task NP 26 (alengine 0.98): the Capture panel's sound buffer, the last sec seconds
     on: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on('al:native-ev', f); return () => ipcRenderer.removeListener('al:native-ev', f); }
   } : null,
   dac: process.platform === 'darwin' ? {

@@ -27,14 +27,14 @@ Works already (no change): take lanes and loop recording (FT-F7a/b), mastering e
 postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros (F33b lanes), OSC (F39b), Step FX and Multi Shaper
 (NB), Push pitch bend to VST3 (NB P1F), the Assistant's tools (act through the page's functions).
 ## Done
-- Runs 1-14 (4-5 Dec): items 1-3, 5-9, 13, 13b, 15, 15b, 16, 18 (scripts tools/feature-lab/np/npN.py + npN_block.js, checks
-  tools/native-lab/np_*_check.py in ci_local.sh, page tests tools/ui-tests/taskNP_N.py). 12 done by NB (0.63).
-- Runs 15-17 (5 Dec): items 17, 17b, 17c (np19-21.py + blocks; np_script/scriptinst/devread checks; taskNP_19-21). Untracked build/.
+- Runs 1-17 (4-5 Dec): items 1-3, 5-9, 13-17c, 18 (tools/feature-lab/np/npN.py + npN_block.js, tools/native-lab/np_*_check.py in
+  ci_local.sh, tools/ui-tests/taskNP_N.py). 12 done by NB (0.63). Untracked build/.
 - Runs 18-21 (6 Dec): 11 (np22, 'where'); live MPE (np23, 'mpe', v0.760); NP 24 clock rests web (v0.772); NP 25 Voice Live in
   421Thalamus ('vxin' = monitor + mode "add", alengine 0.89, np_voicein_check, taskNP_25, v0.781; PW 'mic' reason stays: the page
-  worklet reads pitch + records takes). Next: other PW awake reasons (rec, armed, display: ask PW); 14 native STFT (last); 'NB needs'.
+  worklet reads pitch + records takes). Run 22 (6 Dec): NP 26 Capture's sound buffer (master) from the engine ('retro', np_retro.h,
+  shell al:native-retro, alengine 0.98, npRt*, np_retro_check, taskNP_26, v0.794); the input buffer stays web (reads the mic).
+  Next: count-in click in the engine (PW's 'count': ask PW first); 14 native STFT (last); rack chain meters; 'NB needs'.
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).
-- Native: native/engine/mix/scene_load.h, native/instruments/ (sampler), tools/native-lab/ci_local.sh --app.
-- Task RN/TH (5 Dec): product "Fortuan 4:2:1 Alpha" (CLAUDE.md has the names); engine shown as 421Thalamus, code names stay.
+- Native: native/engine/mix/scene_load.h, native/instruments/ (sampler), tools/native-lab/ci_local.sh --app. Task RN/TH (5 Dec): product "Fortuan 4:2:1 Alpha" (CLAUDE.md has the names); engine shown as 421Thalamus, code names stay.

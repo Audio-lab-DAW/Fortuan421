@@ -132,6 +132,10 @@
 // alengine 0.96 (task BH2 E5a): Black Hole's tuned defaults (Redshift 12, Bend 1.0, Fade 13.6 dB), Morph and State B as BH1 read
 //   them, switches (Place, Blueshift, Direction, To output 2) change under a 10 ms dip, and its display report: 56 numbers in the
 //   meter line's "dr" about 48 times a second, none while p.dshow is 0. fx_defaults.h now holds Black Hole's knobs. No message changed.
+// alengine 0.98 (task NP 26, lane V): the Capture panel's sound buffer on what the project plays. NEW command {"cmd":"retro",
+//   "sec":0..600,"peaks":B,"out":path,"n":frames} (mix/np_retro.h): sec sets a ring of the last sec seconds taken at the meters'
+//   point (0 = off), peaks answers B peaks oldest to newest with "fill", out writes the last n frames as a 32-bit float stereo
+//   WAV (the shell names the file; the page cannot). 'caps' answers "retro":true. No message changed.
 // alengine 0.94 (task QS2 T4): Quasar's Real scale on QS1's run 3 (docs/quasar-dsp.md 11). No message changed.
 // alengine 0.95 (task AS3 R2): Proxima Centauri's three amplifiers (Bend, Lattice, Beam), Omicron and Delta, Focus, the Emitters and Belly first (docs/alpha-centauri-dsp.md 2). No message changed.
 // alengine 0.93 (task QS2 T3): Quasar's Events and the Fates Orbit and Flyby on QS1's run 3 numbers (docs/quasar-dsp.md 8, 9). No message changed.
@@ -280,6 +284,8 @@
 static al::np::Listen NPL;
 #include "mix/pw_click.h"   // task PW 5: the metronome's click in the engine
 static al::pw::Click PWK;
+#include "mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
+static al::np::Retro NPR;
 #include "plug/plug_keys.h"   // task NB N1: keys from a plug-in window
 #include "plug/plug_frame.h"  // task NB N1 part 2: the in-app panel's place
 #include "../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
@@ -1115,6 +1121,7 @@ static void render(void*, float** out, int, int frames) {
         uint64_t w = E.mrW.load(std::memory_order_relaxed);
         for (int i = 0; i < frames; i++) { const size_t k = (size_t)(w + i) & (Eng::MRN - 1); E.mrL[k] = out[0][i]; E.mrR[k] = out[1][i]; }
         E.mrW.store(w + (uint64_t)frames, std::memory_order_release);
+        NPR.push(out[0], out[1], frames);   // task NP 26: the sound buffer, at the meters' point (before listening and click)
         NPL.process(out[0], out[1], frames, E.rate.load());   // task NP 15b: after the meters' samples, as the web's MON
         PWK.mix(out[0], out[1], frames);   // task PW 5: the click, past the meters and the listening stage (as the web click)
     }
@@ -1932,6 +1939,27 @@ static void recHeader(FILE* f, uint32_t sr, uint64_t frames) {
     fwrite(&sr, 4, 1, f); fwrite(&byteRate, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&dl, 4, 1, f);
     fseek(f, 0, SEEK_END);
 }
+// task NP 26 (alengine 0.98): {"cmd":"retro","sec":0..600,"peaks":B,"out":path,"n":frames}: sec sets the ring (0 = off; the
+// same sec keeps it), peaks answers B peaks oldest to newest, out writes the last n frames as a 32-bit float stereo WAV
+static std::string retroCmd(const Msg& m) {
+    const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
+    if (m.has("sec")) { const double v = m.num("sec", 0); if (!std::isfinite(v) || v < 0 || v > 600) return "\"ok\":false,\"error\":\"sec: 0 to 600\""; if (!NPR.set((int)std::lround(v), rate)) return "\"ok\":false,\"error\":\"not enough memory for the sound buffer\""; }
+    std::string r = "\"ok\":true,\"sec\":" + std::to_string(NPR.sec()) + ",\"rate\":" + jnum(rate) + ",\"fill\":" + jnum(std::round(NPR.fill() * 10000) / 10000);
+    if (m.has("peaks")) {
+        const int B = (int)std::max(0.0, std::min(4000.0, m.num("peaks", 0))); const std::vector<float> P = NPR.peaks(B);
+        r += ",\"p\":["; for (size_t i = 0; i < P.size(); i++) { char t[24]; snprintf(t, sizeof t, "%s%.4g", i ? "," : "", (double)P[i]); r += t; } r += "]";
+    }
+    if (m.has("out")) {
+        const std::string path = m.str("out"); if (path.empty()) return "\"ok\":false,\"error\":\"out: a file\"";
+        const double nn = m.num("n", 0); if (!std::isfinite(nn) || nn < 0) return "\"ok\":false,\"error\":\"n: frames\"";
+        std::vector<float> st; double rr = rate; const size_t n = NPR.last((size_t)std::min(nn, 600.0 * 384000), st, rr);
+        FILE* f = fopen(path.c_str(), "wb"); if (!f) return "\"ok\":false,\"error\":" + jstr("cannot write " + path);
+        recHeader(f, (uint32_t)std::llround(rr), n); const bool ok = fwrite(st.data(), sizeof(float), n * 2, f) == n * 2; fclose(f);
+        if (!ok) return "\"ok\":false,\"error\":\"the disk refused the sound buffer\"";
+        r += ",\"path\":" + jstr(path) + ",\"frames\":" + std::to_string(n) + ",\"fileRate\":" + jnum(rr);
+    }
+    return r;
+}
 static void recWriter() {
     std::vector<RecFile> open; std::vector<float> st; uint64_t dropBase = E.stream.overloads.load();
     const uint32_t sr = (uint32_t)std::llround(E.input.rate > 0 ? E.input.rate : E.rate.load());
@@ -2345,7 +2373,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.97\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.98\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2487,6 +2515,7 @@ static int run() {
         else if (c == "record") say(re + recordCmd(m) + "}");
         else if (c == "monitor") say(re + monitorCmd(m) + "}");   // alengine 0.17, input monitoring
         else if (c == "vxin") say(re + monitorCmd(m, true) + "}");   // task NP 25 (alengine 0.89): monitoring with mode "add"
+        else if (c == "retro") say(re + retroCmd(m) + "}");   // task NP 26 (alengine 0.98): the Capture panel's sound buffer
         else if (c == "rectest") {   // alengine 0.16: tests only (AL_REC_TEST=1): hold the input back for holdMs (a stall)
             double ms = 0; std::string e;
             if (!getenv("AL_REC_TEST")) say(re + "\"ok\":false,\"error\":\"tests only\"}");
@@ -2496,7 +2525,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true}");   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true}");   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "click") {   // task PW 5 (alengine 0.76): the metronome's click in the engine
             std::string e; bool ok = true;
             if (m.has("gain")) { const double gn = m.num("gain", -1); if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; } }
