@@ -22,11 +22,11 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: 
   4k: lfMvTick -12 %, drawMixer -18 %. Fader meters' Layerize: no gain seen without Settings (PX does header meters).
 - PM 3d v0.773: INM.hpx from one ResizeObserver (pm3dH, no forced layout), mxsTick/INX.show kept boxes. pm3d_bench.py counts layouts/restyles a frame.
 - PM 4b v0.779: nbMSpec/nbTpSpec (JS FFT of 421Thalamus samples, the Mac's 'FFT') kept arrays + window table + sqrt: -50 %, identical Float32. pm4b.py, pm4b_bench.js, pm4b_page.py.
-- PM 5a v0.787: NI_hrDraw's piano part from a kept list (pm5aKb/pm5aKbDraw, PM5A), label widths kept (pm5aTw): -13..15 % a draw, same pixels. pm5a.py, pm5a_bench.py (in-page old vs new).
+- PM 5a v0.787: NI_hrDraw's piano part from a kept list (pm5aKb/pm5aKbDraw, PM5A), label widths kept (pm5aTw): -13..15 % a draw, same pixels. pm5a.py, pm5a_bench.py. PM 5b v0.795: Map strip's spectrum skips draws when NBM.tick, size, sources unchanged (pm5bSkip, pm5bN keeps t.dt). 4k 1.45 -> 0.96 ms/frame at 240 Hz (pm5b_bench.py --inpage).
 ## Next (in order)
 1. PM3 playing: drawMixer per changed strip gains little (sounding strips change every pass; silent ones rest via ltMxQuiet); cs2Tick queries are PX's.
-2. lfMvTick playing: draws 120/s at 240 Hz while 421Thalamus sends ~60 lines/s: skip a draw when NBM.tick did not move (check decay/hold look);
-   lfMvWave ~10 %; ruler's rest is raster; NI_hrRest pow->exp (3x, not bit-exact, 8/s: low value).
+2. lfMvTick playing: wave (2579 px wide, the bulk now) and stereo still draw 120/s (stereo: dots overdrawn = brighter, wave: dt-based
+   columns; skipping changes the look, needs care); lfMvWave ~10 %; ruler's rest is raster; NI_hrRest pow->exp (3x, not bit-exact, 8/s: low value).
 3. Other displays with a big still part (VIZX in Fractals: check which are shown); pm2Q takes Inter now.
 4. When PX's scheduler lands, move lfMvTick onto it.
 ## How to measure (cloud is noisy: whole-page A/B swings +-60 %)

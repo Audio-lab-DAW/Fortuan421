@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.794',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.795',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9137,6 +9137,14 @@ function lfMvDots(g,L,R,o,len,cx,cy,r,k,M,st){const n=len-o;if(!M.lfb||M.lfb.len
   for(let q=0;q<24;q++){g.fillStyle=st.noHeat?'#e8ecf4':LFHC[q];for(let j=C[q],e=C[q+1];j<e;j++){const i=O[j];g.fillRect(X[i],Y[i],1.3,1.3)}}}
 /* task PM 1b: lfMvFrame at rest. pmMvSig is everything the four views show when no sound plays; pmMvRest lets 60 rest redraws
    (300 ms apart, as before) through after any change, so fades and holds finish, then skips until the signature changes */
+/* ===== task PM 5b (lane PM): the Map strip's spectrum skips a draw without new 421Thalamus samples (tools/perf/pm/pm5b.py) ===== */
+const PM5B={skip:0,draws:0};
+function pm5bSkip(ov,M,w,h,st){st.pmN=1;let live=false;try{live=typeof nbMLive==='function'&&nbMLive()}catch(e){}
+  const sg=live&&!LFMV.force?[NBM.tick,w,h,ov.src.join(','),st.cm,st.col,st.micro,!!ov.hold,ov.rng,st.active].join('|'):'';
+  if(sg&&sg===M.pm5bS){M.pm5bDt=(M.pm5bDt||0)+st.dt;M.pm5bN=(M.pm5bN||0)+1;PM5B.skip++;return true}
+  M.pm5bS=sg;if(M.pm5bN){st.dt+=M.pm5bDt;st.pmN=M.pm5bN+1}M.pm5bDt=0;M.pm5bN=0;PM5B.draws++;return false}
+/* the read-interval estimate (t.dt*.9+dt*.1 per draw), advanced as if n draws of dt/n had happened */
+function pm5bN(p,dt,n){if(!p)return dt;if(!(n>1))return p*.9+dt*.1;const q=Math.pow(.9,n);return p*q+dt/n*(1-q)}
 const PM1B={s:'',n:0,skip:0,draws:0};
 function pmMvSig(ov){const w=ov.ms&&ov.ms.wave,T=typeof lmTarget==='function'?lmTarget():[],I=typeof INL==='object'?INL:{};let ac='';try{ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||''}catch(e){}let sc='';try{sc=spoCol('master')}catch(e){}
   return[LFMV.sig,FITV,ZOOM,MT2.l,MT2.r,MT2.hl,MT2.hr,MT2.over,MT2.max,LM.M,LM.S,LM.I,LM.tpMax,LM.LRA,I.i,I.n,T.join(':'),ov.src.join('+'),LFMV.wo,sc,ac,w?w.tot:-1,w?w.n:-1,play.on,typeof LIVE==='object'&&LIVE?LIVE.size:0,UI.lfMapV,JSON.stringify([UI.lfLv,UI.lfT,UI.lfWv])].join('|')}
@@ -9206,7 +9214,7 @@ function lfMvFrame(ov,now,dt){const el=ov.el;let sig=false;
   const st={now,dt,active,sig,cm:'heat',col:spoCol('master'),k:'master',pair:anzPair('master'),solid:false,micro:false};
   for(const c of el.querySelector('.anzb').children){const k=c.dataset.m,{g,w,h}=fit(c.firstChild);const fn=k==='level'?lfMvLevel:ANZD[k];if(w<6||h<6||!fn)continue;if(!active&&LFMV.force===1&&k!=='wave')continue;/* paused: a zoom redraws only the waveform, at once */let M=ov.ms[k];if(k==='wave'&&M){M.w=w;M.h=h}/* the waveform keeps its history when the strip is resized or re-laid out */else if(!M||M.w!==w||M.h!==h)M=ov.ms[k]={w,h};
     st.micro=k==='stereo'?Math.min(w,h)<120:k==='spec'?(h<120||w<110):k==='wave'?h<90:(w<56||h<100);st.dt=k==='stereo'&&LFMV.fu&&now<LFMV.fu?dt*6:dt;st.lfMv=1;st.cm=k==='spec'?'track':k==='wave'&&!lfTk('wave','heat')?'track':'heat';st.noHeat=k==='stereo'&&!lfTk('stereo','heat');st.noGrid=k==='stereo'&&!lfTk('stereo','grid');st.noNums=k==='stereo'&&!lfTk('stereo','nums');
-    if(k==='spec'){if(!lfTk('spec','grid'))st.micro=true;ov.hold=lfTk('spec','hold')}
+    if(k==='spec'){if(!lfTk('spec','grid'))st.micro=true;ov.hold=lfTk('spec','hold');if(pm5bSkip(ov,M,w,h,st))continue}/* task PM 5b */
     c.classList.toggle('tiny',h<44||w<90);c.classList.toggle('nar',w<190);fn(ov,M,g,w,h,st)}
   LFMV.force=0}
 function lfMvTick(now){requestAnimationFrame(lfMvTick);if(document.hidden)return;try{lfMvInit();if(now-LFMV.chk>250){LFMV.chk=now;lfMvVis()}
@@ -27103,7 +27111,7 @@ INS._spU=function(v,u,L,o){/* a value and its unit as coloured pieces: ' 1.00', 
 INS._spCol=function(D,m,c){/* the positive-peak detector of one column, in the analyser's dB */const n=D.length,i0=m.b0[c],i1=m.b1[c];if(i1>i0){let v=-1e9;for(let i=i0;i<=i1;i++)if(D[i]>v)v=D[i];return v}const f=m.fr[c],x0=D[i0],x1=D[Math.min(n-1,i0+1)];return x0>-1e9&&x1>-1e9?x0+(x1-x0)*f:Math.max(x0,x1)};
 INS._spTr=function(t,an,map,tilt,o,now){/* one trace: read, detect, average, hold; t.sm (averaged dB, tilt included) and t.mh (held) per column */
   const D=INS.fft(an),n=D.length,gw=map.n,first=!t.sm||t.sm.length!==gw;let dt=t.tt?(now-t.tt)/1000:0;t.tt=now;
-  if(first||dt>1){t.sm=new Float32Array(gw).fill(-240);t.mh=new Float32Array(gw).fill(-240);dt=0}dt=Math.min(.25,dt);t.dt=t.dt?t.dt*.9+dt*.1:dt;
+  if(first||dt>1){t.sm=new Float32Array(gw).fill(-240);t.mh=new Float32Array(gw).fill(-240);dt=0}dt=Math.min(.25,dt);t.dt=pm5bN(t.dt,dt,o.pmN);
   const avg=(o.avg||0)+(o.anAvg?INS.avgOf(an,t.dt||1/60):0),a=avg>0&&dt>0?Math.exp(-dt/avg):0,fall=o.fall||0,sil=o.sil==null?-150:o.sil,sm=t.sm,mh=t.mh;t.avgT=avg;
   if(map.bn!==n)INS._spMap(map,n);const B0=map.b0,B1=map.b1,FR=map.fr,TL=map.tl;
   void B0;void B1;void FR;for(let c=0;c<gw;c++){let v=INS._spCol(D,map,c);
@@ -27175,7 +27183,7 @@ function insSpoSpec(ov,M,g,w,h,st){g.clearRect(0,0,w,h);const auto=ov.rng==='aut
   const tr=[];ov.src.forEach((k,si)=>{if(!ctx)return;const an=spoAn(k);if(!an)return;let col=spoCol(k);
     if(!si&&st.cm!=='track'){if(M.gk!==st.cm+col+w+'x'+h){M.gk=st.cm+col+w+'x'+h;const pos=st.cm==='tri'||st.cm==='bass'||st.cm==='rainbow',G=pos?g.createLinearGradient(0,0,w,0):g.createLinearGradient(0,0,0,h);
       if(pos)for(let q=0;q<=12;q++){const c=st.cm==='rainbow'?anzHue(q/12,.95):mxPosRGB(st.cm,q/12,.95,col);G.addColorStop(q/12,`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`)}else{const Lc=anzLut(st.cm,col).css;for(let q=0;q<=6;q++)G.addColorStop(q/6,Lc[Math.round(255-q/6*190)])}M.gr=G}col=M.gr}
-    tr.push({an,col,col2:si?null:(typeof col==='string'?col:INS.SPC.c2),dash:true,hold:!!ov.hold,fall:21,anAvg:true,sil:-104,st:M.ss[k]||(M.ss[k]={})})});
+    tr.push({an,col,col2:si?null:(typeof col==='string'?col:INS.SPC.c2),dash:true,hold:!!ov.hold,fall:21,anAvg:true,sil:-104,st:M.ss[k]||(M.ss[k]={}),pmN:st.pmN||1})});
   const r=INS.spec(g,0,0,w,h,{tr,lo:20,hi:20000,top,bot:top-rng,tilt:4.5,live:!!st.active,size:st.micro?'micro':(st.lfMv&&w<200?'mini':undefined),st:M.sp||(M.sp={})});
   if(auto&&st.active&&r.mx>-150){const mxv=r.mx,want=Math.ceil((mxv+6)/6)*6,cur=ov.top??want;if(want>cur){ov.top=cur+(want-cur)*Math.min(1,st.dt*1.5);M.lo=0}else if(want<cur-6){M.lo=(M.lo||0)+st.dt;ov.top=M.lo>6?cur-st.dt*1.5:cur}else{M.lo=0;ov.top=cur}}}
 if(typeof ANZD==='object'&&ANZD)ANZD.spec=insSpoSpec;
