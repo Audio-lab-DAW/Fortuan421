@@ -26,8 +26,8 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
 
 ## Next
 - AGC review docs/lanes/agc-review-black-hole.md: 1, 5, 8, 9 (1.02); 2, 6, 7, 10 (1.06: sSmr/sTrb/sDop/sMs -> kSmr.., cM key,
-  inspChange(), lastBpm, ikKey, spc.set early-out, prePend; tools/native-lab/bh2_knob_bench.cpp). Left: 3 White LA fixed 500 ms,
-  4 Morph pol/q/trig in laFromP/deepFromP, 10b Curve<0 tap bank crossfade.
+  inspChange(), lastBpm, ikKey, spc.set early-out, prePend; tools/native-lab/bh2_knob_bench.cpp). 4 (1.08: pSw in pIs). Left: 3 White LA fixed
+  500 ms (BH1 or the user decides), 10b Curve<0 tap bank and Expanse diffusers crossfade.
 - CPU: cheaper reads for swallowed bands, SIMD; QS2 T6: a light path for Quasar (Mass 0 + Space off = identity). Defaults ~5 %.
 
 - Open, BH4: p.dshow while hidden; FXDEF defaults of dsp 5.1, then make_fx_defaults.js again.

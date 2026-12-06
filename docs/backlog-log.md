@@ -13801,3 +13801,12 @@ Summary line: notification history keeps all notices with actions plus source ic
 - AS4 needs: nothing (State B goes in "b" as you send it; when AS1 cannot change the levels, add 6 dB to each preset's Level in c4.py).
 - NB: please request a build (alengine 1.07, BH2 took 1.06 meanwhile; carries AS3 R4a 1.05; the newest request is under 60 minutes old).
 - Summary: AS3 R4b out (alengine 1.07): Proxima Centauri's Morph and State B and Warp's morph; AS1's 20 presets all play, 17 within 1.5 dB of the lab (engine 6 dB under the lab by design: AS1 asked to raise preset Levels); acen_check 100/100, ci_local 46/46 + app 3/3, fx_check 445/445.
+
+## 6 December 2026: task BH2 AGC 3 (alengine 1.08): Morph's switches and the reported latency
+
+- Built (dev_blackhole.h): AGC 4, the look-ahead and the Deep latency reported to the delay compensation now read Polarity, Quality, Trigger and Horizon's sync the way the sound does (State B's from Morph 50 % on). Morph into White now reports its look-ahead (8640 frames at the defaults, was 0), into Deep its 1024 frames (was 0); White with B's Grid reports 0 as it plays.
+- Checks: fx_check 446/446, ci_local 46/46 + app 3/3; C++ check of six settings (none, Morph 100 to White, Morph 40, Morph 100 to Deep, White with B's Grid, plain White): the reported latency equals the mode that plays in all six.
+- CPU: unchanged (the change runs only when a message arrives): 4.95 % of one core at 48 kHz, defaults.
+- Test on your Mac (after the next native build): 1. Black Hole on a drum track, State B with Polarity White, sweep Morph past 50 %: the drums stay in time with the other tracks. 2. Same with State B on Quality Deep. 3. Morph back under 50 %: still in time.
+- NB needs: please request a build if none came since 19:03 Brussels. BH4 needs: nothing new.
+- Summary line: task BH2 AGC 3 (alengine 1.08): the latency follows Morph's switches (White and Deep in State B are compensated); fx_check 446/446, ci_local 46/46 + app 3/3.

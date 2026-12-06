@@ -479,14 +479,19 @@ struct BlackHole : Processor {
     // the look-ahead in frames, read straight from the settings (so the delay compensation can ask before the first block):
     // min(the longest band's fall time, 500 ms) in White, 0 in Black and with Trigger = Grid (the next tick is known).
     // Morph is left out here (a morphed Horizon longer than this is cut to it: T_w = min(T_k, LA)).
-    bool pIs(const char* k, const char* v) const { const JValue& x = p.at(k); return x.t == JValue::String && x.s == v; }
+    // AGC 4: a switch as sw() reads it (State B's from Morph 50 % on), straight from p
+    const JValue& pSw(const char* k) const {
+        if (pNum("morph", 0, 0, 100) >= 50) { const JValue& bb = p.at("b"); if (bb.t == JValue::Object) { const JValue& y = bb[k]; if (y.t != JValue::Undefined && y.t != JValue::Null) return y; } }
+        return p.at(k);
+    }
+    bool pIs(const char* k, const char* v) const { const JValue& x = pSw(k); return x.t == JValue::String && x.s == v; }
     double pNum(const char* k, double def, double lo, double hi) const {
         const JValue& x = p.at(k); double v = x.t == JValue::Number ? x.n : def; if (!std::isfinite(v)) v = def; return clampd(v, lo, hi);
     }
     long laFromP() const {
         if (!pIs("pol", "White") || pIs("trig", "Grid")) return 0;
         const double m = pNum("mass", 60, 0, 150) / 100, over = std::max(0.0, m - 1) / 0.5;
-        const double horS = syncFree(p.at("hsync"), true) ? pNum("hor", 180, 5, 4000) / 1000 : noteBeats(p.at("hnote"), 0.5) * syncMul(p.at("hsync")) * 60 / bpm();
+        const double horS = syncFree(pSw("hsync"), true) ? pNum("hor", 180, 5, 4000) / 1000 : noteBeats(pSw("hnote"), 0.5) * syncMul(pSw("hsync")) * 60 / bpm();
         const double tk = std::fabs(pNum("tilt", 0, -100, 100) / 100 * pNum("tstr", 1, 0, 4) / 2);
         const double T = m <= 0 ? 1e9 : horS * (1 - 0.6 * over) * std::exp2(tk);
         return std::lround(std::min(T, 0.5) * sr);
