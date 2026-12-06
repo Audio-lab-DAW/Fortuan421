@@ -8459,7 +8459,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.826',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.827',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55755,6 +55755,9 @@ function lfLoudCol(f,pd){/* green for most levels; blue only in quiet parts (bel
       const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;const hh2=f*amp,pd=pk>0?20*Math.log10(pk*MG):-120;g.globalAlpha=meas?1:.42;g.fillStyle=lfLoudCol(f,pd);g.fillRect(x,base-hh2,colW,hh2);
       if(meas&&pd>-48){const clip=pd>=-.1,py=base-clamp((pd+48)/48,0,1)*amp;g.fillStyle=clip?'#ff1d6e':'rgba(235,240,250,.55)';g.fillRect(x,py,colW,clip?2:1)}}
     g.restore();if(MH>=30){g.fillStyle='rgba(255,255,255,.22)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('MASTER · loudness map'+(MAP.busy?' · analysing…':''),Math.max(X0,0)+10,y+11);mpqState(g,w,h)}}catch(e){}return r}}
+/* live fix (6 Dec, the user): the Mixer's compact and full layouts follow the window edge as it is dragged: no ghost picture and no snapping to a held size */
+{const st=document.createElement('style');st.textContent='#mixWin .ovGh,#mixWin .lfThr{display:none!important}';document.head.appendChild(st)}
+{const _o=ovH27Fit;ovH27Fit=function(w,rw,rh,k){_o.apply(this,arguments);OVH27.hold=false;return[rw,rh]}}
 /* live fix (6 Dec, the user): the Track controls window opens at full size (moved up if needed, never squeezed into a scrolling box),
    stays over the devices, the transport bar and the Map, and goes under Settings while Settings is open. */
 function lfHczFit(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1;

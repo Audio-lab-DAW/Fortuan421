@@ -13977,3 +13977,6 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 - Build requested for alengine 1.10 (task API's Quasar fixes, no request of its own) and task CPD's Fractal pen (v0.825, native change without a request); ci_local.sh --app: PASS 46/46 checks + the packaged app 3/3 runs.
 - Test on your Mac (after the update): Quasar: hold notes with Hawking's Delay or Space on, let go: the echoes and tail ring out; play more than 12 notes fast: no clicks. Fractal: draw steps with the pen: each step keeps its own length and roundness while playing.
 - Summary line: task NB build request: native-app-108 out; as_ref_dump + an information line in ci_local for Proxima Centauri's references; build for alengine 1.10 + CPD's Fractal pen, ci_local 46/46 + app 3/3.
+
+## v0.827 live fix (6 Dec 2026)
+Mixer resize: .ovGh and .lfThr hidden; ovH27Fit wrapped to return the dragged size (no hold/snap); the compact/full switch with its hysteresis stays.
