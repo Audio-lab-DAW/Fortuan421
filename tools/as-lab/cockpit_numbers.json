@@ -1,0 +1,162 @@
+{
+ "900x420 Pulse bass": {
+  "mean": 0.397,
+  "median": 0.2,
+  "p95": 1.5,
+  "max": 7.9,
+  "zones": 5.3,
+  "px": "1350 x 630",
+  "loop_full": 0.551,
+  "loop_cheaper": 0.601,
+  "one_control": 0.03,
+  "all_controls": 0.415
+ },
+ "900x420 Pulse bass (pixels forced out)": {
+  "mean": 2.326,
+  "median": 1.9,
+  "p95": 6.4,
+  "max": 10.9,
+  "zones": 5.3,
+  "px": "1350 x 630"
+ },
+ "900x420 Hover held": {
+  "mean": 0.421,
+  "median": 0.1,
+  "p95": 3.2,
+  "max": 5,
+  "zones": 1.7,
+  "px": "1350 x 630",
+  "loop_full": 0.016,
+  "loop_cheaper": 0.005,
+  "one_control": 0.022,
+  "all_controls": 0.29
+ },
+ "900x420 Hover held (pixels forced out)": {
+  "mean": 0.673,
+  "median": 0.6,
+  "p95": 1.2,
+  "max": 2.9,
+  "zones": 1.7,
+  "px": "1350 x 630"
+ },
+ "900x420 Talk": {
+  "mean": 0.272,
+  "median": 0.2,
+  "p95": 0.4,
+  "max": 5.9,
+  "zones": 6.7,
+  "px": "1350 x 630",
+  "loop_full": 1.04,
+  "loop_cheaper": 0.721,
+  "one_control": 0.027,
+  "all_controls": 0.382
+ },
+ "900x420 Talk (pixels forced out)": {
+  "mean": 2.794,
+  "median": 2.5,
+  "p95": 6.8,
+  "max": 12.4,
+  "zones": 6.7,
+  "px": "1350 x 630"
+ },
+ "900x420 worst case": {
+  "mean": 0.526,
+  "median": 0.2,
+  "p95": 3.2,
+  "max": 5.3,
+  "zones": 6.2,
+  "px": "1350 x 630",
+  "loop_full": 1.984,
+  "loop_cheaper": 0.518,
+  "one_control": 0.022,
+  "all_controls": 0.298
+ },
+ "900x420 worst case (pixels forced out)": {
+  "mean": 3.448,
+  "median": 3.2,
+  "p95": 5.3,
+  "max": 13.5,
+  "zones": 6.2,
+  "px": "1350 x 630"
+ },
+ "560x300 Pulse bass": {
+  "mean": 0.226,
+  "median": 0.2,
+  "p95": 0.4,
+  "max": 3.8,
+  "zones": 5.3,
+  "px": "840 x 450",
+  "loop_full": 0.398,
+  "loop_cheaper": 0.51,
+  "one_control": 0.023,
+  "all_controls": 0.22
+ },
+ "560x300 Pulse bass (pixels forced out)": {
+  "mean": 1.318,
+  "median": 1.4,
+  "p95": 2.1,
+  "max": 3.4,
+  "zones": 5.3,
+  "px": "840 x 450"
+ },
+ "560x300 Hover held": {
+  "mean": 0.116,
+  "median": 0.1,
+  "p95": 0.2,
+  "max": 1.5,
+  "zones": 1.7,
+  "px": "840 x 450",
+  "loop_full": 0.01,
+  "loop_cheaper": 0.006,
+  "one_control": 0.021,
+  "all_controls": 0.29
+ },
+ "560x300 Hover held (pixels forced out)": {
+  "mean": 0.636,
+  "median": 0.6,
+  "p95": 1.1,
+  "max": 3.2,
+  "zones": 1.7,
+  "px": "840 x 450"
+ },
+ "560x300 Talk": {
+  "mean": 0.269,
+  "median": 0.3,
+  "p95": 0.4,
+  "max": 1.4,
+  "zones": 6.6,
+  "px": "840 x 450",
+  "loop_full": 1.004,
+  "loop_cheaper": 0.751,
+  "one_control": 0.037,
+  "all_controls": 0.35
+ },
+ "560x300 Talk (pixels forced out)": {
+  "mean": 1.557,
+  "median": 1.5,
+  "p95": 2.1,
+  "max": 2.8,
+  "zones": 6.7,
+  "px": "840 x 450"
+ },
+ "560x300 worst case": {
+  "mean": 0.272,
+  "median": 0.3,
+  "p95": 0.4,
+  "max": 0.8,
+  "zones": 6.2,
+  "px": "840 x 450",
+  "loop_full": 1.553,
+  "loop_cheaper": 0.404,
+  "one_control": 0.022,
+  "all_controls": 0.285
+ },
+ "560x300 worst case (pixels forced out)": {
+  "mean": 3.153,
+  "median": 2.5,
+  "p95": 6.9,
+  "max": 9,
+  "zones": 6.2,
+  "px": "840 x 450"
+ }
+}
