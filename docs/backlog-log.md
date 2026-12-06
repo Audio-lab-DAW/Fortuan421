@@ -12613,3 +12613,9 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 ## 6 December 2026: task GEM (back on GitHub's runner with the API key)
 - The Mac mini route with Antigravity CLI and the Google AI Pro plan did not work unattended: the runner's background service does not see the agy sign-in ("authentication required"), and agy's 'auto' mode is not available for the account. The lane is back on GitHub's runner with the key GEMENI_API (free tier, waits on the per-minute limit; billing on the key's project removes the waiting). The Mac runner is free again.
 - Summary line: task GEM: Gemini lane back on GitHub's runner with the API key; the Mac mini route is dropped.
+## 6 December 2026, 03:58 Brussels: task NB QS2 needs (shared wavetables, Quasar in ci_local)
+- Tag check: native-app-94 is out (QS2 G3, v0.754+, alengine 0.75). PW 5's request (v0.756+, alengine 0.76) is under 60 minutes old: no request from this run (nothing here changes the sound).
+- QS2's 'NB needs' 1: the 12 built-in wavetables (wtFrame, Table, buildTable, builtIn, cubic) now live once in native/instruments/wt_tables.h (namespace wtt), moved unchanged from wtab.cpp; wtab.cpp uses it and quasar_wt.h is one include with qs2wt as an alias, so both instruments share one set of tables per process. Every inst_check render (all presets, wtab and quasar included) is byte-identical before and after.
+- QS2's 'NB needs' 2: ci_local.sh builds quasar_check and inst_check and runs tools/native-lab/nb_quasar_check.py (quasar_check, then inst_check quasar wtab; one more try on its CPU timing, said out loud). Left: the display report path for instruments (G4), BH2 E3.
+- ci_local: PASS 37/37 checks + the packaged app 3/3 runs on 2 cores.
+- Summary line: task NB QS2 needs: one shared wavetable header for Wavetable and Quasar (bit for bit), Quasar's checks in ci_local (37/37 + app 3/3).
