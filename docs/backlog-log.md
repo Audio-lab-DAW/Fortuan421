@@ -13966,3 +13966,7 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 ## 6 December 2026: task UP round 4 areas 1 and 2 (API)
 - Transport, top bar, Performance screen, headers, arrangement and clips at 2194x1139 at 1.75x, dark and Light: taskUP_1, 9, 17, 2, 10, 18 all pass; screenshots looked at: nothing to fix, no app change.
 - Summary line: UP round 4 areas 1 and 2 clean; next area 3 (mixer).
+
+## 6 December 2026: task UP round 4 area 3 (API)
+- Mixer, master strip and cables, dark and Light: taskUP_3, 11, 19 pass; screenshots looked at: nothing to fix, no app change.
+- Summary line: UP round 4 area 3 clean; next area 4 (devices).
