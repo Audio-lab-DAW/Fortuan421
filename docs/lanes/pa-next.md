@@ -38,3 +38,4 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Then ruler/overview the same way. Left-overs: first canvas font set forces a restyle, songEnd(), grpOf/drawGroupLanes, gleSig per full draw.
 ## Rules
 - VERSION = highest on main + 0.001; update-notes one line; sync-app.js; lint; smoke none,keyboard (background, ~3 min); 20-minute rule, never fire tasks. Next: PA 1b (cull drawArr to R first). Smoke: cd desktop && npm ci; xvfb-run -a node tools/release-gate/smoke_electron.js --desktop desktop --secs 20 --scen none,keyboard.
+- NOTE from the scheduling chat (6 Dec 16:50): you are reopened for the four items of your 'complete' entry, one per run, see CLAUDE.md wind-down.

@@ -13672,3 +13672,7 @@ Summary: task PA complete; arrangement while following 19.5 -> about 2 ms a fram
 - AGC's review (docs/lanes/agc-review-black-hole.md, 10 BH2 needs) is next on the list.
 - Summary line: task BH2 tuning: Black Hole matches all six of BH1's reference settings (zipper noise from the control steps and out-of-phase splices with Smear fixed), alengine 1.01; fx_check 443/443, ci_local 45/45 + app 3/3.
 - 16:50, the user: "this is going to be general for everybody using this app, so not just me." The fix must work for ANY output on any computer (USB, Bluetooth, virtual, built-in, the system default; Mac and later Windows): no device names or special cases in the code; the stand-in check covers a late device, a device whose uid changed, and the system default.
+
+## 6 December 2026, 16:50: scheduling chat: PA reopened for its four items (the user, 16:45)
+- The user read PA's 'complete' entry: "let it do these important things and finish them. Just be efficient with the usage." PA keeps its schedule (every 6 hours) and does the four 'for later' items, one per run (culling to dirty rectangles, then PA 1b, the ruler and overview, the forced restyle and the scroll copies); then complete. See CLAUDE.md, wind-down.
+- Summary line: PA does its last four items, one per run, then stops.
