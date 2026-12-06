@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Proxima Centauri cockpit: drop-in test (task AS2)</title>
+<!-- task AS2 run 3: builds asCockpit (tools/as-lab/as_cockpit.js) twice (wide 900 x 420 and compact 560 x 300) with a scripted
+     display report and prints pass or fail. window.asTestResult = {pass, fail, lines} when done.
+     ?show=1 keeps the two cockpits playing the script (to look at); asTestMeasure(frames, which, scene) gives the cost of draw().
+     Run headless: node tools/as-lab/cockpit_check.js -->
+<style>body{margin:0;padding:12px;background:#0b0c10;color:#ececf1;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.h{margin:0 0 12px 0;border:1px solid #25252c;border-radius:8px;overflow:hidden;display:inline-block;vertical-align:top}
+#wide{width:900px;height:420px}#compact{width:560px;height:300px}pre{white-space:pre-wrap;margin:0}</style></head><body>
+<div class="h"><div id="wide"></div></div> <div class="h"><div id="compact"></div></div>
+<pre id="out">running...</pre>
+<script src="as_cockpit.js"></script>
+<script>
+'use strict';
+const Q=new URLSearchParams(location.search),out=document.getElementById('out'),lines=[];let pass=0,fail=0;
+function ok(c,t){if(c)pass++;else{fail++;lines.push('FAIL '+t)}}
+/* A scripted report: a note every quarter second that dies away, a wave made of a few partials, some skipped emissions,
+   a pull between seconds 1 and 2, a new syllable on each note. full = also send env, syl, benv and mod. */
+function asScript(R,S,t,full){const step=Math.floor(t/.25),age=t-step*.25,hold=S.mode==='Hover',e=t<0?0:hold?1:Math.pow(Math.max(0,1-age/.2),1.5);
+  for(let i=0;i<256;i++){const p=i/256*6.2832;R.wave[i]=e*(.6*Math.sin(p)+.3*Math.sin(p*3+t*5)+.1*Math.sin(p*7))}
+  R.nf=S.fiss||1;for(let k=0;k<8;k++)R.flags[k]=k<R.nf&&(S.stab>=100||((step*7+k*3)%5)>0)?1:0;
+  R.amp[0]=e;R.amp[1]=e*.6;R.amp[2]=e*.45;R.ferr=1-(S.focus===undefined?100:S.focus)/100;R.abd=S.abd?Math.min(1,(t%4)/1):0;
+  R.f1=300+((step*37)%5)*90;R.f2=900+((step*53)%7)*200;R.voices=e>0?1:0;
+  if(full){R.env=e;R.syl=step;R.benv=Math.exp(-age/.08*3);R.mod=R.mod||{};R.mod.charge=e>0?.2*Math.sin(t*6):0}}
+function asNewRep(){return{wave:new Float32Array(256),flags:new Uint8Array(8),nf:1,amp:new Float32Array(3),ferr:0,abd:0,f1:500,f2:1500,voices:0}}
+const SCENES={pulse:{mode:'Pulse',a2:-5,a3:-7,e1x:-55,e1y:-20,e2y:45,e3x:55,e3y:-20,belly:0,charge:2,half:60,text:'WE COME IN PEACE'},
+ hover:{mode:'Hover',a2:-5,a3:-7,e1x:-55,e3x:55,belly:0},talk:{mode:'Talk',a2:-5,a3:-7,belly:0,text:'WE COME IN PEACE. TAKE US, TO YOUR LEADER'},
+ worst:{mode:'Hover',a2:-5,a3:-7,e1x:-55,e1y:-20,e2y:45,e3x:55,e3y:-20,belly:0,focus:50,fiss:4,fus:60,stab:70,e115:130,abd:1,w1amt:60,w1to:['charge','focus'],text:'WE COME IN PEACE'}};
+function asBuild(id,scene,o){const host=document.getElementById(id),S=Object.assign({},SCENES[scene||'pulse']),R=asNewRep(),sets=[];
+  const ck=asCockpit(host,S,R,Object.assign({set:(k,v)=>{S[k]=v;sets.push([k,v])},kick:()=>{},reduced:false},o||{}));return{host,S,R,ck,sets}}
+function asPix(host,i,x,y,w,h){const cv=host.querySelectorAll('canvas')[i],d=cv.getContext('2d').getImageData(x,y,w,h).data;let n=0;for(let k=3;k<d.length;k+=4)if(d[k])n++;return n}
+function asFire(el,v){el.value=v;el.dispatchEvent(new Event('input'))}
+
+function asTests(){
+  for(const id of ['wide','compact']){const T=asBuild(id,'pulse'),{host,S,R,ck,sets}=T,n=id+': ';
+    ok(host.querySelectorAll('canvas').length===4&&ck.stats().compact===(id==='compact'?1:0),n+'four layers and the right layout');
+    /* every id of the contract is on the face or in the tray; every control has a name */
+    const seen={},noName=[];const scan=()=>{for(const p of ck.placed())seen[p]=1;for(const el of host.querySelectorAll('.as-ax *'))if(!el.getAttribute('aria-label'))noName.push(el.outerHTML.slice(0,50))};
+    for(let s=0;s<8;s++){ck.station(s,0);scan();for(let p=1;p<4;p++){if(ck.station(s,p)!==p)break;scan()}}
+    const I=ck.ids,want=Object.keys(I.numbers).concat(Object.keys(I.choices),Object.keys(I.aims)).filter(k=>k!=='asel'),missing=want.filter(k=>!seen[k]);
+    ok(!missing.length,n+'ids not placed: '+missing);ok(!noName.length,n+'controls without a name: '+noName);ok(!!host.querySelector('.as-txt[aria-label]'),n+'the text box has a name');
+    ok(ck.contrast().words>=4.5&&ck.contrast().sections>=4.5,n+'contrast of the words');
+    /* what the player does comes out as the contract's values */
+    ck.station(6,0);sets.length=0;
+    host.querySelector('button[data-m="5"]').click();ok(S.mode==='Talk',n+'mode comes out as its word: '+S.mode);
+    asFire(host.querySelector('input[data-id=focus]'),400);ok(Math.abs(S.focus-40)<.01,n+'Focus by the keyboard path: '+S.focus);
+    asFire(host.querySelector('input[data-id=w1shape]'),4);ok(S.w1shape==='Flight',n+'a choice comes out as its word: '+S.w1shape);
+    host.querySelector('button[aria-label^="Amplifier Lattice"]').click();ok(S.asel===2,n+'the selected amplifier is 1 to 3: '+S.asel);
+    host.querySelector('button[data-id=w1sync]').click();ok(S.w1sync===1,n+'a switch comes out as 0 or 1: '+S.w1sync);
+    ck.station(1,0);asFire(host.querySelector('input[data-id=iso]'),ck.ids.choices.iso[1].length-1);ok(S.iso==='sample',n+'the sample isotope: '+S.iso);
+    {const b=host.querySelector('button[aria-label="Abduct, hold"]');b.dispatchEvent(new KeyboardEvent('keydown',{key:' '}));const a=S.abd;b.dispatchEvent(new KeyboardEvent('keyup',{key:' '}));ok(a===1&&S.abd===0,n+'Abduct held by the keyboard')}
+    /* a change from outside reaches the picture and the hidden input */
+    S.charge=8;ck.changed('charge');ok(host.querySelector('input[data-id=charge]').getAttribute('aria-valuetext')==='8.00 x',n+'changed(id) updates the control');
+    S.mode='Pulse';S.focus=100;S.text='ZETA, RETICULI';ck.changed();ok(host.querySelector('button[data-m="1"]').getAttribute('aria-pressed')==='true'&&host.querySelector('.as-txt').value==='ZETA, RETICULI',n+'changed() takes a whole preset');
+    /* the scripted report: lights while it sounds, nothing left when it is silent, nothing drawn while idle */
+    let t=0,live=true;for(let i=0;i<240;i++){t+=1/240;asScript(R,S,t,true);live=ck.draw(t)}
+    const d1=ck.stats().draws,box=host.querySelectorAll('canvas')[3];asScript(R,S,2.02,true);ck.draw(2.02);
+    ok(d1>20&&asPix(host,3,0,0,box.width,box.height)>200&&asPix(host,2,0,0,box.width,box.height)>200,n+'lights and beams are drawn while it sounds');
+    asScript(R,S,-1,true);R.abd=0;const still=ck.draw(3),d2=ck.stats().draws,c2=ck.stats().controls;for(let i=0;i<60;i++)ck.draw(3+i/240);
+    ok(still===false&&ck.stats().draws===d2&&ck.stats().controls===c2,n+'silent: draw says still and draws nothing more');
+    {const y=Math.round(box.height*.3);ok(asPix(host,3,0,y,box.width,box.height-y)===0&&asPix(host,2,0,0,box.width,box.height)===0,n+'silent: no light is left on the panel (the hologram rests as a flat line)')}
+    /* Focus: the Bend beam stays, the other two move apart (three ghosts in the hologram) */
+    S.focus=40;ck.changed('focus');asScript(R,S,4.01,true);ck.draw(4.01);const sp=asPix(host,3,0,0,box.width,Math.round(box.height*.25));
+    S.focus=100;ck.changed('focus');asScript(R,S,4.01,true);ck.draw(4.02);ok(sp>asPix(host,3,0,0,box.width,Math.round(box.height*.25))*1.5,n+'the hologram splits as Focus falls');
+    /* without the report's extras (env, syl, benv, mod) it still works */
+    const R2=asNewRep();ck.report(R2);t=5;for(let i=0;i<120;i++){t+=1/240;asScript(R2,S,t,false);live=ck.draw(t)}ok(asPix(host,3,0,0,box.width,box.height)>200,n+'a report without the extras still lights the panel');
+    asScript(R2,S,-1,false);ok(ck.draw(6)===false,n+'and goes still');
+    /* level of detail and reduced motion */
+    const run=(sec)=>{const a=ck.stats();let tt=10;for(let i=0;i<sec*240;i++){tt+=1/240;asScript(R2,S,tt,false);ck.draw(tt)}const b=ck.stats();return{draws:b.draws-a.draws,holo:b.holo-a.holo}};
+    S.mode='Hover';ck.changed('mode');const f0=run(1);ck.setLod(2);const f2=run(1);ck.setLod(0);ok(f2.draws<f0.draws*.7,n+'level 2 draws less: '+f2.draws+' against '+f0.draws);
+    ck.setCalm(true);const fc=run(1);ck.setCalm(false);ok(fc.holo<=12&&fc.holo>=5,n+'reduced motion: the hologram at most 10 times a second: '+fc.holo);
+    /* resize to the other layout and back, then destroy */
+    ck.resize(id==='wide'?560:900,id==='wide'?300:420);ok(ck.stats().compact===(id==='wide'?1:0),n+'resize changes the layout');ck.resize();
+    ck.destroy();ok(host.children.length===0&&ck.draw(20)===false&&!host.classList.contains('as-cock'),n+'destroy leaves the container empty')}
+  /* settings left out fall back to the contract's defaults; numbers for choices are kept as numbers */
+  {const host=document.getElementById('wide'),S={config:0,w1shape:2},ck=asCockpit(host,S,asNewRep(),{kick:()=>{},reduced:false});ck.station(6,0);
+    asFire(host.querySelector('input[data-id=w1shape]'),3);ok(S.w1shape===3,'a choice given as a number stays a number');
+    asFire(host.querySelector('input[data-id=half]'),500);ok(Math.abs(S.half-51)<.01,'without options.set the value is written into the settings');ck.destroy()}
+}
+/* the cost of draw() in real animation frames while the script plays (the script itself is not counted) */
+let asShow=[];
+function asTestMeasure(n,which,scene,lod){const T=asBuild(which,scene);T.ck.setLod(lod|0);const a=new Float32Array(n);let i=-30;const d0=T.ck.stats().draws;let dn=0;
+  return new Promise(res=>{const f=ts=>{const t=ts/1000;asScript(T.R,T.S,t,true);const t0=performance.now();T.ck.draw(t);const ms=performance.now()-t0;if(i===0)dn=T.ck.stats().draws;if(i>=0)a[i]=ms;
+    if(++i<n){requestAnimationFrame(f);return}const s=Array.from(a).sort((x,y)=>x-y);let sum=0;for(const v of s)sum+=v;const st=T.ck.stats();T.ck.destroy();
+    res({frames:n,mean:sum/n,median:s[n>>1],p95:s[Math.floor(n*.95)],max:s[n-1],zonesPerFrame:(st.draws-dn)/n,of:st.zones,px:Math.round(st.width*devicePixelRatio)+' x '+Math.round(st.height*devicePixelRatio)})};requestAnimationFrame(f)})}
+try{asTests()}catch(e){fail++;lines.push('FAIL error: '+(e&&e.stack||e))}
+if(Q.get('show')==='1'){for(const id of ['wide','compact']){const T=asBuild(id,Q.get('scene')||'pulse',{kick:null});asShow.push(T)}
+  if(Q.get('t')){const t=+Q.get('t');for(const T of asShow){asScript(T.R,T.S,t,true);T.ck.draw(t)}}
+  else{const f=ts=>{for(const T of asShow){asScript(T.R,T.S,ts/1000,true);T.ck.draw(ts/1000)}requestAnimationFrame(f)};requestAnimationFrame(f)}}
+lines.push((fail?fail+' FAILED, ':'')+pass+' passed');out.textContent=lines.join('\n');window.asTestResult={pass,fail,lines};
+</script></body></html>

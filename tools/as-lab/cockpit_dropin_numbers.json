@@ -1,0 +1,92 @@
+{
+ "wide pulse": {
+  "mean": 0.487,
+  "median": 0.2,
+  "p95": 2.8,
+  "max": 12.6,
+  "zones": 5.6,
+  "of": 15,
+  "px": "1350 x 630"
+ },
+ "wide hover": {
+  "mean": 0.243,
+  "median": 0.1,
+  "p95": 0.3,
+  "max": 4.3,
+  "zones": 2.9,
+  "of": 15,
+  "px": "1350 x 630"
+ },
+ "wide talk": {
+  "mean": 0.327,
+  "median": 0.2,
+  "p95": 0.9,
+  "max": 8.7,
+  "zones": 6.4,
+  "of": 15,
+  "px": "1350 x 630"
+ },
+ "wide worst": {
+  "mean": 0.614,
+  "median": 0.2,
+  "p95": 3.2,
+  "max": 4.7,
+  "zones": 5,
+  "of": 15,
+  "px": "1350 x 630"
+ },
+ "wide worst (level 1)": {
+  "mean": 0.248,
+  "median": 0.2,
+  "p95": 0.3,
+  "max": 5.4,
+  "zones": 4.9,
+  "of": 15,
+  "px": "1350 x 630"
+ },
+ "compact pulse": {
+  "mean": 0.203,
+  "median": 0.2,
+  "p95": 0.4,
+  "max": 1.2,
+  "zones": 5.6,
+  "of": 15,
+  "px": "840 x 450"
+ },
+ "compact hover": {
+  "mean": 0.156,
+  "median": 0.2,
+  "p95": 0.3,
+  "max": 1.2,
+  "zones": 3,
+  "of": 15,
+  "px": "840 x 450"
+ },
+ "compact talk": {
+  "mean": 0.479,
+  "median": 0.2,
+  "p95": 2.5,
+  "max": 4.7,
+  "zones": 6.5,
+  "of": 15,
+  "px": "840 x 450"
+ },
+ "compact worst": {
+  "mean": 0.449,
+  "median": 0.2,
+  "p95": 2.4,
+  "max": 4.9,
+  "zones": 5.2,
+  "of": 15,
+  "px": "840 x 450"
+ },
+ "compact worst (level 1)": {
+  "mean": 0.182,
+  "median": 0.2,
+  "p95": 0.3,
+  "max": 2.2,
+  "zones": 4.8,
+  "of": 15,
+  "px": "840 x 450"
+ }
+}

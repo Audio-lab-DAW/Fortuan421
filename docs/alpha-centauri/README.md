@@ -1,5 +1,7 @@
 # Proxima Centauri cockpit (task AS2)
 
+**Run 3 (6 December 2026):** the write-up for lane AS4 is docs/alpha-centauri-cockpit.md; the drop-in code is tools/as-lab/as_cockpit.js (one function `asCockpit`), tested by tools/as-lab/cockpit_test.html.
+
 ## Run 2 (6 December 2026): concept A "Seat view" finished
 
 Prototype: `tools/as-lab/cockpit.html` (one file, no libraries; buttons on top: size, frame theme, Play, Sound, Measure). The three concepts of run 1 stay openable in `tools/as-lab/cockpit-concepts.html`. Nothing in index.html, desktop/ or native/ was touched.

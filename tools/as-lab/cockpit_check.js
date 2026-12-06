@@ -1,6 +1,7 @@
 // task AS2: checks and frame cost of tools/as-lab/cockpit.html.   node tools/as-lab/cockpit_check.js [measure]
 // Checks: no page errors; every id of the contract is on the face or in the tray in both layouts; every control has a name;
 // a drag and the arrow keys change a value; idle draws nothing. With 'measure': real frames at 3840x2160, zoom 1.5.
+// Run 3: also runs cockpit_test.html (the drop-in code as_cockpit.js) and, with 'measure', writes cockpit_dropin_numbers.json.
 const {chromium}=require('playwright'),path=require('path'),fs=require('fs');
 const URL='file://'+path.join(__dirname,'cockpit.html');let fail=0;const ok=(c,t)=>{if(!c){fail++;console.log('FAIL '+t)}};
 (async()=>{const b=await chromium.launch();
@@ -32,4 +33,14 @@ const URL='file://'+path.join(__dirname,'cockpit.html');let fail=0;const ok=(c,t
      bn?{loop_full:+bn.l0.draw.toFixed(3),loop_cheaper:+bn.l1.draw.toFixed(3),one_control:+bn.l0.oneControl.toFixed(3),all_controls:+bn.l0.controlsAll.toFixed(3)}:{});
    await pg.close()}
   fs.writeFileSync(path.join(__dirname,'cockpit_numbers.json'),JSON.stringify(out,null,1));console.log(JSON.stringify(out,null,1))}
+ // run 3: the drop-in code (as_cockpit.js) through its test page; with 'measure' the cost of its draw() in real frames
+ {const TURL='file://'+path.join(__dirname,'cockpit_test.html');const pg=await b.newPage({viewport:{width:1500,height:900}});const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+  await pg.goto(TURL);await pg.waitForFunction('window.asTestResult',null,{timeout:20000}).catch(()=>{});const r=await pg.evaluate(()=>window.asTestResult||{fail:1,lines:['the test page did not finish']});
+  ok(!errs.length,'drop-in page errors '+errs.join(' | '));ok(!r.fail,'drop-in test: '+r.lines.join(' | '));console.log('drop-in test page:',r.lines[r.lines.length-1]);await pg.close();
+  if(process.argv[2]==='measure'){const out={};
+   for(const which of ['wide','compact'])for(const scene of ['pulse','hover','talk','worst'])for(const lod of [0,1]){if(lod&&scene!=='worst')continue;
+    const pg=await b.newPage({viewport:{width:2560,height:1440},deviceScaleFactor:1.5});await pg.goto(TURL);await pg.waitForFunction('window.asTestResult');
+    const m=await pg.evaluate(([w,s,l])=>asTestMeasure(480,w,s,l),[which,scene,lod]);
+    out[which+' '+scene+(lod?' (level 1)':'')]={mean:+m.mean.toFixed(3),median:+m.median.toFixed(3),p95:+m.p95.toFixed(3),max:+m.max.toFixed(3),zones:+m.zonesPerFrame.toFixed(1),of:m.of,px:m.px};await pg.close()}
+   fs.writeFileSync(path.join(__dirname,'cockpit_dropin_numbers.json'),JSON.stringify(out,null,1));console.log(JSON.stringify(out,null,1))}}
  await b.close();console.log(fail?fail+' FAILED':'cockpit_check: all passed');process.exit(fail?1:0)})();
