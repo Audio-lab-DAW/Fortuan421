@@ -52,3 +52,4 @@ v0.835: Fractal Draw: a click sets the line where you click, the line follows th
 v0.836: keyboard piano: Rows switch (1 or 2, right-click for 3 to 5 rows), resizing only resizes (only the Piano's bottom edge snaps rows), pinned shows only a grip-and-pin tab at the top right, compact keeps Pads and QWERTY as small versions (task KBR 4).
 v0.837: light engine: the paper grain follows the round corners of the controls (no dark boxes), is finer and a fifth fainter, and level meters are sunk-in lights with no grain (task LSP 4).
 v0.838: the arrangement skips drawing clips outside the part being redrawn while scrolling or editing: smoother in busy songs (task PA 10).
+v0.839: Proxima Centauri's Plain view: the Cockpit / Plain switch and Preview show their whole words (the note moves under them) and 'Lattice' is no longer cut (task API, polish round 5).
