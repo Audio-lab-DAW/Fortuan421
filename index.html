@@ -8459,7 +8459,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.831',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.832',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -18657,7 +18657,7 @@ function crkInit(){
    round as hex (0..100), read by crkCore (P.fw, 32 points per step) and by 421Thalamus. Draw again to change it; Reset forgets it. ===== */
 const CRKGEO=new WeakMap(),CRKDRAG=new WeakMap();
 const CRKPENI='<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M11.2 2.2l2.6 2.6-7.9 7.9-3.4.8.8-3.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9.6 3.8l2.6 2.6" stroke="currentColor" stroke-width="1.5"/></svg>';
-const CRKPENH='Draw anything from left to right: you hear it as you draw. Draw again to change it';
+const CRKPENH='Draw left to right, over any part to change it';
 const crkGeo=(h,xr)=>({x0:14,x1:xr-14,y0:24,y1:Math.round(h*.6)});
 const crkGD=(o,k,d)=>{const v=o[k];return v!=null&&v!==''&&isFinite(+v)?+v:d};
 /* a freehand drawing: 128 levels 0..1, or null */
@@ -18683,16 +18683,18 @@ function crkHit(G,x,y){let b=null,bd=10;for(const h of G.hs){if(h.t==='len')cont
 function crkHDrag(o,h,x,y,G){if(h.t==='lv'){o['l'+(h.j+1)]=Math.round(clamp((G.y1-y)/(G.y1-G.y0),0,1)*100);return}crkPenSeed(o);
   if(h.t==='len')o['d'+(h.j+1)]=Math.round(clamp((x-h.xs)/h.sw*100,2,100));else o['h'+(h.j+1)]=Math.round(clamp(h.L>0?(x-h.xs)/(h.L/2):0,0,1)*100)}
 /* the drawing as 128 levels over the round; a stroke that starts or ends close to the edges reaches them, outside it is silence */
-function crkFdEnc(pts,G){const a=pts[0][0],b=pts[pts.length-1][0],a0=a<G.x0+12?-1e9:a,b0=b>G.x1-12?1e9:b;let s='',k=0;
-  for(let i=0;i<128;i++){const x=G.x0+(i/128)*(G.x1-G.x0);let v=0;if(x>=a0&&x<=b0){let y;if(x<=a)y=pts[0][1];else if(x>=b)y=pts[pts.length-1][1];else{while(k<pts.length-2&&pts[k+1][0]<x)k++;const p=pts[k],q=pts[k+1];y=p[1]+(q[1]-p[1])*clamp((x-p[0])/(q[0]-p[0]),0,1)}
+/* task CPD 3: base is the drawing before this stroke (levels 0..1, or null): outside the stroke it stays as it was */
+function crkFdEnc(pts,G,base){const a=pts[0][0],b=pts[pts.length-1][0],a0=a<G.x0+12?-1e9:a,b0=b>G.x1-12?1e9:b;let s='',k=0;
+  for(let i=0;i<128;i++){const x=G.x0+(i/128)*(G.x1-G.x0);let v=base?Math.round(base[i]*100):0;if(x>=a0&&x<=b0){let y;if(x<=a)y=pts[0][1];else if(x>=b)y=pts[pts.length-1][1];else{while(k<pts.length-2&&pts[k+1][0]<x)k++;const p=pts[k],q=pts[k+1];y=p[1]+(q[1]-p[1])*clamp((x-p[0])/(q[0]-p[0]),0,1)}
    v=Math.round(clamp((G.y1-y)/(G.y1-G.y0),0,1)*100)}s+=(v<16?'0':'')+v.toString(16)}return s}
 const crkPos=(cv,ev)=>{const r=cv.getBoundingClientRect(),z=r.width/(cv.clientWidth||r.width)||1;return[(ev.clientX-r.left)/z,(ev.clientY-r.top)/z]};
 /* a press on the graph: with Draw on, a freehand stroke (only rightwards); else a handle, if one is under the pointer. One undo step each */
 function crkPenDown(e,cv,owner,o,push){const G=CRKGEO.get(owner);if(!G)return false;const[x0,y0]=crkPos(cv,e);let h=null;
   if(!o._dpen){if(crkFdA(o.fd))return false;h=crkHit(G,x0,y0);if(!h)return false}
-  e.stopImmediatePropagation();e.preventDefault();pushUndo();const pts=[[x0,y0]];
-  const go=ev=>{const[x,y]=crkPos(cv,ev);if(h){crkHDrag(o,h,x,y,G);CRKDRAG.set(owner,{k:h.k,t:h.t})}else{if(x<=pts[pts.length-1][0])return;pts.push([x,y]);o.fd=crkFdEnc(pts,G)}if(push)push();try{paintAll(fxin)}catch(er){}changed(false)};
-  const mv=ev=>{ev.preventDefault();go(ev)},up=()=>{removeEventListener('pointermove',mv,true);removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true);CRKDRAG.delete(owner);renderFx()};
+  e.stopImmediatePropagation();e.preventDefault();pushUndo();const pts=[[x0,y0]],base=h?null:crkFdA(o.fd);let raf=0;
+  /* task CPD 3: the engine, the knobs and the save once per frame */const flush=()=>{raf=0;if(push)push();try{paintAll(fxin)}catch(er){}changed(false)};
+  const go=ev=>{const[x,y]=crkPos(cv,ev);if(h){crkHDrag(o,h,x,y,G);CRKDRAG.set(owner,{k:h.k,t:h.t})}else{if(x<=pts[pts.length-1][0])return;pts.push([x,y]);o.fd=crkFdEnc(pts,G,base)}if(!raf)raf=requestAnimationFrame(flush)};
+  const mv=ev=>{ev.preventDefault();go(ev)},up=()=>{removeEventListener('pointermove',mv,true);removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true);if(raf){cancelAnimationFrame(raf);flush()}CRKDRAG.delete(owner);renderFx()};
   addEventListener('pointermove',mv,true);addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true);if(h)go(e);return true}
 function crkHover(e){if(e.buttons)return;const cv=e.target.closest&&e.target.closest('canvas.ivz[data-k=crk_main],canvas.viz[data-t=crk]');if(!cv)return;const t=curT();if(!t)return;
   const fx=cv.matches('.viz'),own=fx?t.fx.find(q=>q.id===cv.dataset.id):t.inst;if(!own)return;const o=fx?own.p:own,G=CRKGEO.get(own);if(!G)return;const[x,y]=crkPos(cv,e);
