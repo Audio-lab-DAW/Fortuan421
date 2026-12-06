@@ -48,7 +48,7 @@ with sync_playwright() as p:
     ok(l[-2][1] >= 1 and l[-1][1] >= 1, 'playing: a gap between each number and its unit', l[-2:])
     R("stop()")
     bb = pg.evaluate("()=>{const r=document.querySelector('#mixWin .mx.master').getBoundingClientRect();return[r.x,r.y,r.width,r.height]}")
-    pg.screenshot(path=os.path.join(OUT, 'up11_master.png'), clip={'x': bb[0], 'y': bb[1], 'width': bb[2], 'height': bb[3]})
+    pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up11_master.png'), clip={'x': bb[0], 'y': bb[1], 'width': bb[2], 'height': bb[3]})
     ok(not logs, 'no page errors', logs[:3])
     b.close()
 print('%d failed' % len(FAIL) if FAIL else 'all ok'); sys.exit(1 if FAIL else 0)

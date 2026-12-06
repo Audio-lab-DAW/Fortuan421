@@ -41,7 +41,7 @@ with sync_playwright() as p:
         o = R(OUTS); ok(not o, m + ': output names up to 11 characters (Kick & Bass) are not cut', o)
         c = R(CL); ok(c and all(x[1] >= .8 for x in c), m + ': cable legend toggles AA (opacity >= .8)', c)
     bb = pg.evaluate("()=>{const r=document.getElementById('mixWin').getBoundingClientRect();return[r.x,r.y,r.width,r.height]}")
-    pg.screenshot(path=os.path.join(OUT, 'up19_mixer.png'), clip={'x': bb[0], 'y': bb[1], 'width': min(bb[2], 2194 - bb[0]), 'height': min(bb[3], 1139 - bb[1])})
+    pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up19_mixer.png'), clip={'x': bb[0], 'y': bb[1], 'width': min(bb[2], 2194 - bb[0]), 'height': min(bb[3], 1139 - bb[1])})
     ok(not logs, 'no page errors', logs[:3])
     b.close()
 print('%d failed' % len(FAIL) if FAIL else 'all ok'); sys.exit(1 if FAIL else 0)

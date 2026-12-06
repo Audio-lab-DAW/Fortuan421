@@ -42,7 +42,7 @@ with sync_playwright() as p:
             bad = [r for r in pg.evaluate(CON, '#mixWin .mx') if r[0] not in ('▾', '↺') and r[6] != 'CLIP']
             ok(not bad, tag + ': strip text AA', bad[:4])
             bb = pg.evaluate("()=>{const r=document.getElementById('mixWin').getBoundingClientRect();return[r.x,r.y,r.width,r.height]}")
-            pg.screenshot(path=os.path.join(OUT, 'up3_mix_%s_%d.png' % (m, cmp)), clip={'x': max(0, bb[0]), 'y': max(0, bb[1]), 'width': min(bb[2], 2194), 'height': bb[3]})
+            pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up3_mix_%s_%d.png' % (m, cmp)), clip={'x': max(0, bb[0]), 'y': max(0, bb[1]), 'width': min(bb[2], 2194), 'height': bb[3]})
     ok(not logs, 'no page errors', logs[:3])
     b.close()
 print('%d failed' % len(FAIL) if FAIL else 'all ok'); sys.exit(1 if FAIL else 0)
