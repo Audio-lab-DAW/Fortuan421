@@ -3,7 +3,7 @@ import json, os, sys
 import numpy as np
 from scipy import signal
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import reactor as R, amps as A, talk as T, space as S, make_examples as M
+import reactor as R, amps as A, talk as T, space as S, examples_run3 as M
 SR = R.SR; out = {}
 db = lambda v: float(20 * np.log10(max(abs(v), 1e-12))); r1 = lambda v: round(float(v), 1); r2 = lambda v: round(float(v), 2)
 

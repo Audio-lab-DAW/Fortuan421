@@ -23,13 +23,16 @@ SON = {'m': ((250, 1000, 2200), (0.6, 0.10, 0.03), 55), 'n': ((250, 1500, 2600),
 PLO = {'p': ((250, 900, 2200), 1000, 28, 0), 'b': ((250, 900, 2200), 1000, 14, 1), 't': ((250, 1800, 2700), 4500, 28, 0),
        'd': ((250, 1800, 2700), 4500, 14, 1), 'k': ((250, 2400, 2600), 2200, 28, 0), 'g': ((250, 2400, 2600), 2200, 14, 1)}
 # fricatives: noise band Hz, Q, length ms, level, voiced, and the alien chirp (from Hz, to Hz, ms)
-FRI = {'s': (6500, 3.0, 70, 0.20, 0, (9000, 3000, 45)), 'z': (6500, 3.0, 60, 0.14, 1, (2000, 7000, 45)),
-       'S': (3200, 2.5, 70, 0.20, 0, (5000, 1500, 45)), 'Z': (3200, 2.5, 60, 0.14, 1, (1500, 5000, 45)),
-       'f': (5000, 0.7, 55, 0.10, 0, (7000, 5000, 25)), 'v': (5000, 0.7, 50, 0.08, 1, (5000, 7000, 25)),
-       'h': (1500, 1.0, 50, 0.12, 0, (1200, 2400, 40))}
+# run 4: the hiss levels came down by 5 dB (a hiss now sits about 8 dB under its vowel, was 3), the chirps kept their level
+FRI = {'s': (6500, 3.0, 70, 0.11, 0, (9000, 3000, 45)), 'z': (6500, 3.0, 60, 0.08, 1, (2000, 7000, 45)),
+       'S': (3200, 2.5, 70, 0.11, 0, (5000, 1500, 45)), 'Z': (3200, 2.5, 60, 0.08, 1, (1500, 5000, 45)),
+       'f': (5000, 0.7, 55, 0.056, 0, (7000, 5000, 25)), 'v': (5000, 0.7, 50, 0.045, 1, (5000, 7000, 25)),
+       'h': (1500, 1.0, 50, 0.068, 0, (1200, 2400, 40))}
 BURST_MS = 10.0                     # a plosive's burst: band-passed noise dying in 10 ms
-BURST_LEVEL = 0.7
-CHIRP_GAIN = 3.5                    # an alien chirp is 3.5 x the fricative's level (a clear little zap)
+BURST_LEVEL = 0.4                   # run 4: was 0.7 (the burst of 'ta' peaked 2 dB over its vowel; now 2 to 5 dB under)
+BURST_GAIN = {'p': 1.25, 'b': 1.25, 't': 0.5, 'd': 0.5, 'k': 1.0, 'g': 1.0}   # run 4: per place, so p, t and k land at the same level after Element 115
+TICK_LEVEL = 0.7                    # the alien tick keeps its level
+CHIRP_GAIN = 6.2                    # an alien chirp is 6.2 x the fricative's level (the same loudness as before run 4: a clear little zap)
 TICK_HZ = {'p': 2000.0, 'b': 2000.0, 't': 6000.0, 'd': 6000.0, 'k': 3500.0, 'g': 3500.0}   # alien: the burst is one tick (one sine cycle)
 ONSET_MAX, CODA_MAX = 0.40, 0.35    # consonants take at most this part of a syllable (they are shortened to fit)
 GLIDE_PARTS = 3.0                   # formants move with time constant Tongue / 3 (there in 'Tongue' ms)
@@ -165,9 +168,9 @@ def curves(sylls, starts, lens, N, fs, lang=0.7, tongue=60.0, throat=0.0, tseed=
     def burst(c, at, i, j):
         n = int(0.004 * fs + BURST_MS / 1000.0 * fs); t = np.arange(n) / fs
         x = _bp(noise(n, i, j), PLO[c][1] * ka, 1.5, fs) * np.exp(-3.0 * t / (BURST_MS / 1000.0)) * 2.5
-        add(hu * BURST_LEVEL * x, at)
+        add(hu * BURST_LEVEL * BURST_GAIN[c] * x, at)
         f = min(TICK_HZ[c] * ka, 0.2 * fs); m = int(fs / f) + 1; ph = np.arange(m) * f / fs                # one cycle, faded like an emission
-        add(al * BURST_LEVEL * np.sin(2 * np.pi * ph) * np.sin(np.pi * np.minimum(ph, 1.0)) ** 2, at)
+        add(al * TICK_LEVEL * np.sin(2 * np.pi * ph) * np.sin(np.pi * np.minimum(ph, 1.0)) ** 2, at)
 
     def fric(c, at, dur, i, j):
         f0, q, _, lv, _, (ca, cb, cms) = FRI[c]; n = max(8, int(dur * fs)); t = np.arange(n) / fs

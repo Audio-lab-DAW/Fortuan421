@@ -1,8 +1,8 @@
 # Proxima Centauri: the exact DSP (task AS1, sound lab)
 
-The contract is docs/alpha-centauri-instrument.md. This file gives the formulas and constants lane AS3 builds from. Every number comes from the prototypes in tools/as-lab/ (Python; `reactor.py` and `amps.py` are the reference code, `talk.py` and `space.py` since run 3; `run1_measure.py` to `run3_measure.py` write `run1_numbers.json` to `run3_numbers.json`, `make_examples.py` renders the examples). Listening page: docs/alpha-centauri-listen.html.
+The contract is docs/alpha-centauri-instrument.md. This file gives the formulas and constants lane AS3 builds from. Every number comes from the prototypes in tools/as-lab/ (Python; `reactor.py` and `amps.py` are the reference code, `talk.py` and `space.py` since run 3, `preset.py` since run 4; `run1_measure.py` to `run4_measure.py` write `run1_numbers.json` to `run4_numbers.json`, `make_examples.py` renders the examples). Listening page: docs/alpha-centauri-listen.html.
 
-Sections: 1 the Reactor, modes Pulse and Hover (run 1, done). 2 the three amplifiers, Focus, Emitters, modes Tick and Beam (run 2, done). 3 Transmission, Abduction, Warp, Field, Waves (run 3, done; not tuned by ear). 4 final tuning, presets, reference numbers (run 4).
+Sections: 1 the Reactor, modes Pulse and Hover (run 1, done). 2 the three amplifiers, Focus, Emitters, modes Tick and Beam (run 2, done). 3 Transmission, Abduction, Warp, Field, Waves (run 3, done; levels tuned in run 4, see 4.1). 4 everything together: final tuning, cheap forms, the four isotopes, 20 presets, reference numbers, proposals (run 4, done).
 
 Symbols: sr = the output sample rate. f0 = the note's pitch in Hz (after Tune, Fine, Glide, bend). phi = the place in the current cycle, 0..1. All percentages are used as 0..1 in the formulas.
 
@@ -254,7 +254,7 @@ Per amplifier, in this order:
 
 ## 3. Transmission, Abduction, mode Warp, the Field, the Waves (contract 1.6 to 1.8)
 
-Reference code: `tools/as-lab/talk.py` (Transmission), `tools/as-lab/space.py` (Abduction, Waves, Morph, Field, Echo), `warp_note` in `amps.py`. Numbers: `run3_numbers.json`. Nothing here was tuned by ear yet: every level and time in this section is a [guess] for run 4 unless a measurement is named.
+Reference code: `tools/as-lab/talk.py` (Transmission), `tools/as-lab/space.py` (Abduction, Waves, Morph, Field, Echo), `warp_note` in `amps.py`. Numbers: `run3_numbers.json`. Run 4 tuned the levels marked 'run 4' below (the Field's wet level, the hisses, the bursts); the table in 4.1 lists every decision. Nobody has listened yet.
 
 ### 3.1 What was decided, in short
 
@@ -286,11 +286,11 @@ Reference code: `tools/as-lab/talk.py` (Transmission), `tools/as-lab/space.py` (
 - Syllables: onset consonants, one vowel or two side by side (the second takes over halfway through the vowel's time), coda consonants. Between two vowels a single consonant starts the next syllable; of two or more the first closes this syllable. A word without a vowel gets the neutral vowel. '.', ',' or '-' typed between words = one silent step (ignored when Step is Note).
 - Which syllable: Step = Note: every note-on takes the next syllable (the counter goes to 0 at the transport's start and when the text changes). Step = a note value: syllable number = floor(song position / Step), restarted on each step while a note sounds. The text loops. Random on: syllable n = `random_syllable(tseed, n)`: four numbers from the pattern hash of 1.5 with key 7 pick an onset from (none, none, k, k, t, z, z, r, n, v, sh, g, m, l, ks, kr, zr, f, d, h), a vowel from (a, a, e, i, i, o, u, u), a coda from (six times none, n, k, sh, r, ks, m), and with chance 0.2 a second vowel. Seed 51 starts: kra di muim foin shum zruks ke ksa mur ho zik ne. The lab loops six syllables in example 1; a loop length control is a proposal for run 4.
 - Timing inside a syllable of length Ls (the note's or step's length): onset consonants start at the note start, one after the other; the coda ends at Ls; the onset is shortened to fit 40 % of Ls, the coda to 35 %.
-- Plosives p b t d k g: a closure (28 ms, voiced 14 ms; silent, voiced: F1 only at 0.25), then a burst of 10 ms, then the formants start from the consonant's place and glide to the vowel: place (F1, F2, F3) p b 250 900 2200; t d 250 1800 2700; k g 250 2400 2600. Burst at Language 0: white noise through a band-pass (p b 1 kHz, t d 4.5 kHz, k g 2.2 kHz, Q 1.5) x e^(-3 t / 10 ms), level 0.7; at Language 100: one tick: sin(2 pi f t) x sin^2(pi f t) for one cycle, f = 2 kHz (p b), 6 kHz (t d), 3.5 kHz (k g).
-- Fricatives (band Hz, Q, ms, level; alien chirp from > to Hz in ms): s 6500, 3, 70, 0.2; 9000 > 3000 in 45. z 6500, 3, 60, 0.14, voiced; 2000 > 7000 in 45. sh 3200, 2.5, 70, 0.2; 5000 > 1500 in 45. zh 3200, 2.5, 60, 0.14, voiced; 1500 > 5000 in 45. f 5000, 0.7, 55, 0.1; 7000 > 5000 in 25. v 5000, 0.7, 50, 0.08, voiced; 5000 > 7000 in 25. h 1500, 1, 50, 0.12; 1200 > 2400 in 40. Noise with 5 ms fades; voiced ones keep the formants at 0.35, 0.12, 0.05. The chirp: a sine sweeping on a log path x e^(-3 t / length), level 3.5 x the fricative's. Human and alien versions are mixed cos(pi L / 2) and sin(pi L / 2).
+- Plosives p b t d k g: a closure (28 ms, voiced 14 ms; silent, voiced: F1 only at 0.25), then a burst of 10 ms, then the formants start from the consonant's place and glide to the vowel: place (F1, F2, F3) p b 250 900 2200; t d 250 1800 2700; k g 250 2400 2600. Burst at Language 0: white noise through a band-pass (p b 1 kHz, t d 4.5 kHz, k g 2.2 kHz, Q 1.5) x e^(-3 t / 10 ms), level 0.4 x a gain per place (p b 1.25, t d 0.5, k g 1.0; run 4, was 0.7 for all); at Language 100: one tick at level 0.7: sin(2 pi f t) x sin^2(pi f t) for one cycle, f = 2 kHz (p b), 6 kHz (t d), 3.5 kHz (k g).
+- Fricatives (band Hz, Q, ms, level; alien chirp from > to Hz in ms): s 6500, 3, 70, 0.11; 9000 > 3000 in 45. z 6500, 3, 60, 0.08, voiced; 2000 > 7000 in 45. sh 3200, 2.5, 70, 0.11; 5000 > 1500 in 45. zh 3200, 2.5, 60, 0.08, voiced; 1500 > 5000 in 45. f 5000, 0.7, 55, 0.056; 7000 > 5000 in 25. v 5000, 0.7, 50, 0.045, voiced; 5000 > 7000 in 25. h 1500, 1, 50, 0.068; 1200 > 2400 in 40. (Levels of run 4: 5 dB under run 3's.) Noise with 5 ms fades; voiced ones keep the formants at 0.35, 0.12, 0.05. The chirp: a sine sweeping on a log path x e^(-3 t / length), level 6.2 x the fricative's (run 4; the same loudness as run 3's 3.5 x the old levels). Human and alien versions are mixed cos(pi L / 2) and sin(pi L / 2).
 - Nasals and glides (formants; levels; ms): m 250 1000 2200; 0.6 0.1 0.03; 55. n 250 1500 2600; the same; 55. l 350 1100 2700; 0.7 0.35 0.2; 45. r 350 1250 1600; 45. w 300 650 2300; 45. y 270 2250 3000; 45.
 - The noise must repeat: restart its generator from (Seed, syllable number, consonant number). Throat moves the sparks' bands with the formants.
-- Measured at 110 Hz against the vowel that follows: the s of 'sa' is 3 dB quieter (RMS) at Language 0 and its chirp 2.6 dB quieter at Language 100; the burst of 'ta' peaks 2 dB over the vowel at Language 0 and 1.6 dB under it as a tick. During a voiced burst the formants sound at 0.3, 0.15, 0.1. The display report's 'current vowel' is F1 and F2 after Language and Throat.
+- Measured at 110 Hz against the vowel that follows (run 4's levels): the s of 'sa' is 8 dB quieter (RMS) at Language 0 and its chirp 2.6 dB quieter at Language 100; the burst of 'ta' peaks 2.5 dB under the vowel at Language 0 and 1.5 dB under it as a tick. During a voiced burst the formants sound at 0.3, 0.15, 0.1. The display report's 'current vowel' is F1 and F2 after Language and Throat.
 
 ### 3.4 Mode Talk
 
@@ -319,7 +319,7 @@ One note of Length (free or synced): w = t / Length.
 
 - Input: the sum over the emitters of send x the emitter's panned signal (3.1), plus 30 % of the Echo's output; through a two-pole 150 Hz high-pass; then three all-pass stages (5.3, 7.9, 3.1 ms; gains 0.6, 0.6, 0.5; the right channel's are 7 % longer).
 - Eight delay lines of 19 ms x 1.618034^(k / 3.5), k = 0..7, rounded to an odd number of samples with no common divisor (at 44.1 kHz: 839, 961, 1103, 1267, 1453, 1667, 1913, 2195). Left feeds the even lines, right the odd ones. Each line's output v_k: loss g_k = 10^(-3 d_k / (T60 sr)), T60 = 0.3 x 8^Space seconds; top loss: v = h x v + (1 - h) x lowpass(v) with a one-pole at 5 kHz and h = g_k^(1 / 0.6 - 1) (above 5 kHz it dies in 60 % of the time). Mix: fb_k = v_k - (2 / 8) x the sum of all v. Line input = its channel's input + shimmer + g_k x fb_k.
-- Output: left = 0.75 x (v0 - v1 + v2 - v3 + v4 - v5 + v6 - v7), right = 0.75 x (v0 + v1 - v2 - v3 + v4 + v5 - v6 - v7); wet level = Space x 0.5.
+- Output: left = 0.75 x (v0 - v1 + v2 - v3 + v4 - v5 + v6 - v7), right = 0.75 x (v0 + v1 - v2 - v3 + v4 + v5 - v6 - v7); wet level = 0.38 x Space x 8^(-Space / 2) (run 4, see 4.1; was Space x 0.5).
 - Shimmer: mono = 0.25 x (left + right) before the 0.75; an octave-up shifter (two read taps with sin^2 windows of 80 ms, half a window apart, each running twice as fast as the write point, at least 19 ms behind it); a one-pole 5 kHz low-pass; x 0.6 x Shimmer x (1 - 0.5 x Space) into every line's input. Measured stable for Space 5 to 100 % at Shimmer 100 %: T60 becomes 0.72, 0.82, 1.06, 1.54, 2.36 s.
 - Echo: input = the same send sum, mono, 150 Hz high-pass. Repeat r (1, 2, 3 ...) comes r x time later at Feedback^(r - 1), to the left when r is odd, to the right when even, x 1.41; each pass goes through a 6 kHz one-pole low-pass and a 200 Hz one-pole high-pass. Level = Echo. Time from `enote` at the song's tempo. Measured at 250 ms, Feedback 50 %: left at 250, 750, 1250 ms, right at 500, 1000 ms.
 - Cost: 8 delay reads, 8 one-poles, 16 adds, 2 shifter taps per sample for the whole instrument; skip the Field when Space is 0 and its tail is under -90 dB.
@@ -345,6 +345,105 @@ One note of Length (free or synced): w = t / Length.
 ### 3.10 For AS3: checks the engine can run against the lab
 
 `tools/as-lab/run3_numbers.json`. The simplest: Talk 0 % changes nothing (bit for bit the output of section 2); a held 'a' on A2 (110 Hz) at Language 0 has its three strongest envelope peaks within one harmonic of 730, 1090 and 2440 Hz; the same Pulse note with the same syllable twice differs by 0; 'proxima centauri calling' splits into prok si ma sen tau ri kal lin; random syllables of Seed 51 start kra di muim foin; Abduct Up, Depth 2, Time 1 s, Wobble 0: +2.00 octaves after 1 s, +0.50 after 0.5 s, back at 0 within Snap after release; a one-shot Warp of 600 ms is silent from 600 ms (Space 0); the Field's impulse response at Space 50 % falls 60 dB in 0.6 to 0.85 s and has nothing under 150 Hz; left and right of the Field correlate under 0.1; the Echo's repeats alternate left, right; Space 0 and Echo 0 leave the output untouched.
+
+## 4. Everything together: final tuning, cheap forms, presets, reference numbers, proposals (run 4)
+
+Reference code: `tools/as-lab/preset.py` (plays a preset given in the contract's ids and units through the whole lab), `make_presets.py` (the 20 presets, their Level, their test notes), `run4_measure.py` (writes `run4_numbers.json` and `reference.json`), `make_examples.py` (the eight examples, played from the presets). Nobody has listened yet: every decision here is by measurement and by what the genres need; the ear check is the user's.
+
+### 4.1 Every guess, final
+
+| What | Final | Why (measured, run4_numbers.json) |
+|---|---|---|
+| The Field's wet level (3.7) | **wet = 0.38 x Space x 8^(-Space / 2)** (was 0.5 x Space) | a longer room stores more energy: with the old law a steady sound sent in full came back +8.4 dB over the dry sound at Space 100 % and -1.7 dB at 50 %. Now -21.7, -14.1, -8.6, -5.4, -3.0 dB at Space 10, 25, 50, 75, 100 %: the room gets longer, not louder, and the dry sound always leads |
+| Hisses (3.3) | levels s 0.11, z 0.08, sh 0.11, zh 0.08, f 0.056, v 0.045, h 0.068 (5 dB down); the alien chirp = 6.2 x the hiss level (as loud as before) | an s sat 3 dB under its vowel (RMS), far louder than in speech; now 8 dB under (sh 10 dB), still clear in a mix. The chirps at Language 100 % stay about 3 dB under the vowel: they are the point |
+| Bursts (3.3) | level 0.4 x a gain per place: p b 1.25, t d 0.5, k g 1.0; the alien tick keeps 0.7 | the burst of 'ta' peaked 2 dB over its vowel and 't' was 5 to 8 dB louder than 'k' and 'p' after Element 115. Now t, k, p peak 2.5, 4.0, 4.9 dB under the vowel |
+| Vowel levels G (3.2) | stay 1, 0.5, 0.3 | brighter than a speaking voice on purpose, so the words cut through a bass |
+| Shimmer (3.7) | stays 0.6 x Shimmer x (1 - 0.5 Space) | stable at every Space (run 3); the new wet law does not touch the loop |
+| Send from the centre, Wobble depths, Tongue (3.5, 3.7) | stay (30 %; pitch +-0.25 and Charge +-1 octave at 100 %; time constant Tongue / 3) | measured in run 3; nothing in the presets asked for more |
+| Focus (2.5), the 150 Hz mono rule (2.6) | stay; 150 Hz is final (the contract's [guess] is removed) | the two stereo basses lose 0.06 and 0.01 dB under 150 Hz when left and right are added |
+| Element 115 and level (1.7) | **not compensated** in the engine; each preset trims Level | Tight Orbit peaks at -6.3, -5.7, -2.4, -1.2 dB for Element 115 at 0, 50, 100, 125 %: 5 dB over the whole range. More fuel is louder, as a drive should be; the 20 presets are set so their test note peaks at -6 dB |
+| Mode Beam's fade (2.8) | **d = 0.4 / the amp envelope's Decay in seconds, held to 0.05 .. 4**; level = e^(-3 d t / Time) | the default Decay (0.4 s) gives d = 1 (the zap fades as it falls); Decay 2 s gives 0.2 (a rise that stays loud). No new control |
+| Mode Warp's level (3.6) | level = (t / Attack)^2; an Attack longer than Length is read as Length | a riser that swells over its whole Length whatever the tempo: set Attack to its top |
+| Charge's default and the psy bass (1.8) | stay | the same hit on E1, F1, G1, A1: 76 to 84 % of the energy under 150 Hz, peak within 0.4 dB |
+| Mode Tick's level | velocity only (flat) | a Needle on C7 is 0.5 ms long; an envelope has nothing to shape |
+
+How strong the fundamental of an 85 ms hit can measure: the note is only 3.5 to 4.7 cycles long, so its energy is spread about 12 Hz wide whatever the synthesis; the share between 0.8 and 1.25 times the note is 26 to 46 % for Tight Orbit on E1 to A1 (run 1's wider band gave 51 to 54 %). The number to trust for 'is it a bass' is the share under 150 Hz.
+
+### 4.2 The genre needs, checked on the presets
+
+| Need | Preset | Measured |
+|---|---|---|
+| Psy bass: identical on every hit, 40 to 120 ms, strong low end, a controlled click | Tight Orbit | 84.9 ms, two hits differ by exactly 0, 78 % under 150 Hz, click -28.5 dB (above 3 kHz in the first 4 ms against the peak) |
+| | Rubber Hull | 109.9 ms, 0, 83 %, click -30.4 dB |
+| | Ghost Octave | 74.8 ms, 0, 76 %, click -20.6 dB |
+| | Critical Line | 94.9 ms, 0; a soft hit (velocity 64): 88 % under 150 Hz, click -16.6 dB; a hard hit (127): 69 %, click -6.4 dB |
+| | Pulse Talker | 84.9 ms, 0, 83 % (it speaks at Talk 55 % with the Sub on the note) |
+| Drum and bass: deep, moving, mono-safe under 150 Hz | Hangar Hum | 41 % of the energy in the Sub's band (44 Hz), one channel |
+| | Twin Engines | 39 % in the Sub's band; left and right match 0.93 overall; mono loss under 150 Hz 0.06 dB |
+| | Deep Current | 42 %; match 0.93; mono loss 0.01 dB |
+| Ticks: a few ms, bright, precise | Needle, Hex Hat, Cubic Strike | 0.5, 10 and 43 ms long (to -60 dB); centroid 8.3, 8.4 and 4.1 kHz |
+| Zaps: clean sweeps of an exact length | Clean Zap, Hollow Laser, Vowel Zap | 149.7, 146.4 (80 ms + the comb's ring), 219.7 ms; aliasing as in 2.1 (-65 dB or better) |
+
+### 4.3 CPU-cheap forms for the engine (each measured against the exact form)
+
+| Part | Cheap form | Error |
+|---|---|---|
+| Element 115's tanh | v (27 + v^2) / (27 + 9 v^2) for abs(v) <= 3, else the sign; divide by the same form of g | worst 0.024 of full scale as a curve; on Tight Orbit, Critical Line, Vowel Zap, Hangar Hum the output differs by -37 to -46 dB and the level by 0.13 dB or less. It is a slightly different drive, not aliasing |
+| Charge now (1.3a) | work out the exponentials once every 16 output samples (32 at 2 x), a straight line between | -53 to -72 dB on the psy basses (every 32: -41 to -59; every 64: -29 to -47: too coarse for a 40 ms sweep). **Use 16** |
+| Bend's pull w(phi) (2.2) | a table of 257 points per reader, rebuilt when Mass, Lens or the speed limit change, read in a straight line | -67 dB worst (Vowel Zap, Mass 75 %), -91 dB at Mass 25 %; 65 points: -43 dB (too few); 1025 points for Quality High: -91 dB worst |
+| The emission's decay | one multiply per sample: decay x 2^(-1 / (T half)); restart at 1 in each slot's first sample times 2^(-phe / half) there | exact |
+| The three fades (1.3) | one shared raised-cosine table of 257 points | below the 2 x error |
+| The speaking reactor (3.2) | the three formant emissions share the cycle clock, the Fission slot, the fades, the Bend table and the pattern numbers of their reader: only the read phase (one add), the decay (one multiply) and the table read are per formant | exact |
+| The Lattice (2.3) | 12 resonators = 3 lanes of 4; modes over 0.45 sr or under 16 Hz are skipped; coefficients at note start and once per block on a glide; a voice whose crystal is under -90 dB is freed | exact |
+| Readers (2.1) | one reader when Focus is 100 % and Mass and Folds are 0; two when Bend is bent; three only with Detune or Interval under 100 % and all three amplifiers on. Omicron computes one amplifier | exact |
+| Sparks (3.3) | the noise bursts and chirps are a few ms each: make them when the syllable starts, into a small buffer per voice | exact |
+| Field, Echo (3.7) | skipped at Space 0 and Echo 0 once their tails are under -90 dB; the Sub never enters | exact |
+| Waves, Abduction, Morph | worked out once per block (16 to 64 samples), each target smoothed with the knob smoothing | not audible in the lab's renders at 64 |
+
+Cost of the worst preset by count (Fusion Storm: three readers, Bend bent, Lattice and Beam on, Field and Echo): per output sample about 6 emission computations at 2 x, 3 tanh, 12 resonators, one comb read, and the shared Field. A psy bass is one reader and nothing else (AS3 measured 0.4 % of a core for a Pulse line in R1).
+
+### 4.4 The four isotopes (the instrument's own tables)
+
+The presets name them, so the engine needs them ahead of the twelve shared tables. Each is a set of harmonic levels a_k, k = 1..512, all in sine phase (every frame starts at a rising zero), level m of the mip set keeps harmonics 1..2^m, the top level is scaled to peak 1. p = Position (0..1). Eight frames (p = 0, 1/7 .. 1) with a linear blend between neighbours match the lab closely enough for the reference numbers.
+
+- **Core** (sine to a full saw-like stack): a_1 = 1; for k > 1: a_k = k^-(1 + 5 (1 - p)^2) x min(1, 4 p).
+- **Hollow** (odd harmonics, square-like): a_k = k^-(2.2 - 1.4 p) for odd k, 0 for even k.
+- **Prime** (glassy): only the harmonics 1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61; the i-th of them (i from 0) has level (0.5 + 0.5 (i mod 2)) x k^-(1.6 - 1.1 p).
+- **Shard** (a moving formant bump, nasal to metallic): c = 3 + 9 p; a_k = e^(-0.5 ((k - c) / (0.8 + 0.25 c))^2) + 0.6 / k^2.
+
+The default isotope ('the first table' in the contract) is Core.
+
+### 4.5 The 20 presets
+
+`docs/alpha-centauri-presets.json`: the contract's defaults plus each preset's `set` (only what differs), in the contract's units; `b` inside `set` is State B. Level is set so the preset's test note peaks at -6 dB with everything on.
+
+| Group | Presets |
+|---|---|
+| Psy bass (Pulse) | Tight Orbit, Rubber Hull, Ghost Octave, Critical Line |
+| Deep bass (Hover) | Hangar Hum, Twin Engines, Deep Current |
+| Ticks and metal (Tick) | Needle, Hex Hat, Cubic Strike, Quasi Glass |
+| Zaps and lasers (Beam) | Clean Zap, Hollow Laser, Vowel Zap |
+| Risers and drops (Warp) | Lift Off, Gravity Well |
+| Talking | Pulse Talker (Pulse with Talk 55 %), First Contact (Talk) |
+| Textures (Hover) | Geiger Field, Fusion Storm |
+
+Held presets (Hover, Talk) carry Sustain 100 % because the engine's default amp envelope falls to 30 %. Lift Off and Gravity Well give Length both as a note value (two bars, one bar) and in ms at 145 bpm for a panel whose list has no '2/1'.
+
+### 4.6 Reference numbers for the engine's checks
+
+`tools/as-lab/reference.json`: for each preset the test note (key, tempo, velocity 127, how long a held key is held) and what the lab measured on it with the Field on: peak, RMS, length to -60 dB, centroid, the share under 150 Hz, the share on the note, how well left and right match, and for the psy basses 'two hits differ' (0) and the click. `how_to_compare` gives the tolerances (peak within 1.5 dB, length of Pulse, Beam and bare Tick within 0.5 ms, and so on). `exact` holds what must match to the digit: the pattern numbers, the first random syllables, the split of 'proxima centauri calling', the Field's line lengths, the 48 crystal ratios. The lab renders at 44.1 kHz with the isotopes of 4.4; an engine check should use the same.
+
+### 4.7 The proposals (contract section 5, 'proposed by AS1'), built in `preset.py`
+
+- **Pitch snap** (`penv` -4..4 octaves, `ptime` 2..500 ms; defaults 0, 30): pitch = f0 x 2^(penv x e^(-3 t / ptime)), t since the note start (not restarted by a legato note); every reader, the Sub, the crystal's base and the comb follow it. Every psy and drum and bass producer reaches for this first: it is the punch at the front of a bass hit and the 'tik' of a tick. Measured on Tight Orbit: the click goes from -28.5 dB to -19.5 (0.5 octave), -13.0 (1 octave) and -8.7 dB (2 octaves, all in 14 ms) while the length stays 84.6 to 84.9 ms, the share under 150 Hz stays 74 to 80 % and two hits still differ by exactly 0. It gives the click its own control, apart from the Charge sweep's squelch.
+- **Accent** (`accent` 0..100 %, default 0): with v = velocity (0..1) and g = Accent x (2 v - 1): Charge sweep x (1 + g), Element 115 + 0.30 g (held in 0..1.5). At velocity 64 nothing changes. Psy lines live on accents, and a step sequencer's velocity lane then plays the squelch. Measured on Critical Line: at Accent 40 % a velocity of 32, 64, 95, 127 gives a centroid of 84, 96, 116, 191 Hz; at Accent 0 it is 96 to 98 Hz at every velocity (only the level moves).
+- **Syllable loop** (`tloop` 1..32, default 8): random syllable n = `random_syllable(tseed, n mod tloop)`. A bass that says six invented syllables in a loop is a hook; an endless stream is not. Seed 51, loop 6: kra di muim foin shum zruks, and again.
+- **Waves: Restart and the synced note value** (`w1retrig`, `w2retrig` 0/1, default 0; `w1note`, `w2note`, default 1/4): the contract has `w1sync` but no note value to sync to; the two note ids fill that. Restart on: the Wave's phase is 0 at every note start that is not legato (Flight starts its path again too). Without it a Wave on a Pulse bass breaks 'identical on every hit': two hits at different places in the bar differ by -28 dB; with Restart they differ by exactly 0, and the Wave becomes a per-hit shape (example 8, bar 4).
+- Not proposed after all: a plain pass-through for the Lattice (two detuned voices already measure and read as a reese: Twin Engines); a Warp level curve (the squared Attack of 4.1 covers it); level compensation for Element 115 (4.1); a better 'ea' rule for the reader.
+
+### 4.8 What AS3 changes for run 4
+
+1. The Field's wet level: 0.38 x Space x 8^(-Space / 2) (4.1). 2. The hiss levels, the chirp gain 6.2, the burst level 0.4 with the gains per place, the tick at 0.7 (4.1; `talk.py` holds the table). 3. Mode Beam: d from the amp Decay. 4. Mode Warp: squared Attack, held to Length. 5. The four isotopes of 4.4, Core as the default. 6. The cheap forms of 4.3 where they help. 7. Checks against `reference.json` (4.6). 8. The proposals of 4.7 once the scheduling chat accepts them: until then the presets load without them (the ids are ignored: Rubber Hull loses its snap, Critical Line its accent, Pulse Talker loops 8 syllables instead of 6, Deep Current's Wave 2 needs a rate of 2.9 Hz at 174 bpm instead of the note value).
 
 ## Sources
 - Curtis Roads, Microsound (MIT Press, 2001), chapter on pulsar synthesis; Roads, "Sound Composition with Pulsars", Journal of the Audio Engineering Society 49 (3), 2001: https://secure.aes.org/forum/pubs/journal/?elib=10198

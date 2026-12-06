@@ -40,6 +40,14 @@ FOLD_TOP = 0.25        # Folds are held so that pitch x Charge x pull speed x (1
 FOLD_BW = 1.5          # each fold counts as 1.5 x more bandwidth when the mip level is chosen
 
 
+CHEAP_TANH = False     # run 4: switches for measuring the engine's cheap forms against the exact ones (dsp doc 4.3)
+WARP_TABLE = 0
+
+
+def tanh_cheap(v):
+    v = np.clip(v, -3.0, 3.0); return v * (27.0 + v * v) / (27.0 + 9.0 * v * v)
+
+
 DEFAULTS = dict(iso='Core', ipos=0.0, charge=1.0, ctrack=1.0, half=1.0, stab=1.0, seed=115, fiss=1, fus=0.0, e115=0.5,
                 sub=-90.0, suboct=-1, subiso=0, plock=1, cenv=3.0, ctime=50.0, len=90.0, aa=0.5, ar=4.0, drift=0.2,
                 glide=0.0, level=-6.0)
@@ -138,6 +146,9 @@ def bend_warp(phi, m, lens, smax=1e9):
     if m <= 0:
         return phi, 1.0
     a, b, wd, x0 = bend_consts(m, lens, smax)
+    if WARP_TABLE:                          # run 4, the cheap form: w on WARP_TABLE + 1 equal points per cycle, read in a straight line
+        g = np.arange(WARP_TABLE + 1) / WARP_TABLE
+        return np.interp(phi, g, a * g + b * wd * (np.arctan((g - x0) / wd) + np.arctan(x0 / wd))), a + b
     return a * phi + b * wd * (np.arctan((phi - x0) / wd) + np.arctan(x0 / wd)), a + b
 
 
@@ -165,6 +176,8 @@ def reactor(P, f, lvl, key=36, sr=SR, os_=OS, phase0=0.0, t_note=None, sample=No
     if P.get('drift', 0) > 0 and P.get('_hover'):
         c = c * 2.0 ** (DRIFT_OCT * P['drift'] * flight(N, DRIFT_HZ, fs, P['seed'], key))
     c = np.clip(c, 0.25, np.maximum(1.0, CH_TOP * sr / f))
+    if P.get('_cstep'):                     # run 4, the cheap form: Charge worked out every '_cstep' samples, a straight line between
+        ii = np.arange(N); c = np.interp(ii, ii[::P['_cstep']], c[::P['_cstep']])
     tabs = table_set('Core' if sample is not None else P['iso'], P['ipos'], sample)
     grid = np.arange(NBUF + 1) / NBUF; yprev = np.zeros(NBUF + 1)
     tpos = -phase0 * fs / f[0]; n = 0
@@ -222,6 +235,8 @@ def saturate(x, e115, lvl=None):
     e115 = e115[:len(x)] if isinstance(e115, np.ndarray) else e115
     crit = np.clip((e115 - 1.0) / 0.5, 0, 1); e = np.minimum(e115, 1.0)
     g = 10 ** ((E115_DB * e * e + CRIT_DB * crit * (lvl if lvl is not None else 1.0)) / 20.0)
+    if CHEAP_TANH:                          # run 4, the cheap form (dsp doc 4.3)
+        return tanh_cheap(g * x) / tanh_cheap(g)
     return np.tanh(g * x) / np.tanh(g)
 
 

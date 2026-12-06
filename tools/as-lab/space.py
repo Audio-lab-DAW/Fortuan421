@@ -73,7 +73,7 @@ FIELD_LP = 5000.0      # the loss in the loop: above about 5 kHz the space dies 
 FIELD_HF = 0.6         # ... 60 % of the time (glass: little is lost at the top); a one-pole split per line
 FIELD_HP = 150.0       # the Field's and the Echo's input: nothing under 150 Hz goes in (two poles)
 FIELD_AP = ((5.3, 0.6), (7.9, 0.6), (3.1, 0.5))   # three all-pass stages in front (ms, gain), left; right is 7 % longer
-FIELD_GAIN = 0.5       # wet level at Space 100 % (the wet level is Space x this)
+FIELD_GAIN = 0.38      # run 4: wet level = 0.38 x Space x 8^(-Space / 2): the room gets longer, not louder (3 dB under the dry sound at 100 %)
 SHIM_WIN_MS = 80.0     # the Shimmer's pitch shifter: two 80 ms windows, one octave up
 SHIM_MAX = 0.60        # Shimmer 100 %: 60 % of the shifted space is fed back in, times (1 - 0.5 Space) so a long space cannot run away
 ECHO_LP, ECHO_HP = 6000.0, 200.0
@@ -131,7 +131,8 @@ def field(xl, xr, space, shim=0.0, sr=SR, tail_s=None):
             buf[k][a:b] = (inp[0] if k % 2 == 0 else inp[1])[a:b] + fbs * sh + g[k] * fb[k]
         outL[a:b] = sgl @ v; outR[a:b] = sgr @ v; wet[a:b] = 0.25 * (outL[a:b] + outR[a:b])
     outL *= 0.75; outR *= 0.75
-    return space * FIELD_GAIN * outL, space * FIELD_GAIN * outR
+    wg = space * FIELD_GAIN * FIELD_T60[1] ** (-0.5 * space)
+    return wg * outL, wg * outR
 
 
 def echo(xl, xr, amount, time_s, fb, sr=SR, tail_s=None):

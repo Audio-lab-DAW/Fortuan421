@@ -1,0 +1,372 @@
+{
+ "Tight Orbit": {
+  "test": {
+   "key": 31,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -5.8,
+   "rms_db": -9.7,
+   "length_ms": 84.9,
+   "centroid_hz": 100,
+   "below_150_hz": 0.784,
+   "on_the_note": 0.461,
+   "left_right_match": 1.0,
+   "two_hits_differ": 0.0,
+   "click_db": -28.5
+  }
+ },
+ "Rubber Hull": {
+  "test": {
+   "key": 30,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -6.1,
+   "rms_db": -12.9,
+   "length_ms": 109.9,
+   "centroid_hz": 111,
+   "below_150_hz": 0.832,
+   "on_the_note": 0.319,
+   "left_right_match": 1.0,
+   "two_hits_differ": 0.0,
+   "click_db": -30.4
+  }
+ },
+ "Ghost Octave": {
+  "test": {
+   "key": 31,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -6.2,
+   "rms_db": -12.4,
+   "length_ms": 74.8,
+   "centroid_hz": 118,
+   "below_150_hz": 0.76,
+   "on_the_note": 0.344,
+   "left_right_match": 1.0,
+   "two_hits_differ": 0.0,
+   "click_db": -20.6
+  }
+ },
+ "Critical Line": {
+  "test": {
+   "key": 31,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -5.9,
+   "rms_db": -10.2,
+   "length_ms": 94.9,
+   "centroid_hz": 191,
+   "below_150_hz": 0.687,
+   "on_the_note": 0.479,
+   "left_right_match": 1.0,
+   "two_hits_differ": 0.0,
+   "click_db": -6.4,
+   "soft_hit_velocity_64": {
+    "peak_db": -16.6,
+    "centroid_hz": 96,
+    "below_150_hz": 0.878,
+    "on_the_note": 0.573
+   }
+  }
+ },
+ "Hangar Hum": {
+  "test": {
+   "key": 41,
+   "bpm": 174,
+   "hold": 1.2,
+   "velocity": 127,
+   "note": "hold the key for \"hold\" seconds"
+  },
+  "numbers": {
+   "peak_db": -5.8,
+   "rms_db": -11.6,
+   "length_ms": 1335.5,
+   "centroid_hz": 302,
+   "below_150_hz": 0.411,
+   "on_the_note": 0.405,
+   "left_right_match": 1.0
+  }
+ },
+ "Twin Engines": {
+  "test": {
+   "key": 41,
+   "bpm": 174,
+   "hold": 1.2,
+   "velocity": 127,
+   "note": "hold the key for \"hold\" seconds"
+  },
+  "numbers": {
+   "peak_db": -6.0,
+   "rms_db": -14.9,
+   "length_ms": 1335.0,
+   "centroid_hz": 137,
+   "below_150_hz": 0.395,
+   "on_the_note": 0.39,
+   "left_right_match": 0.927,
+   "mono_loss_below_150_hz_db": -0.06
+  }
+ },
+ "Deep Current": {
+  "test": {
+   "key": 41,
+   "bpm": 174,
+   "hold": 1.38,
+   "velocity": 127,
+   "note": "hold the key for \"hold\" seconds"
+  },
+  "numbers": {
+   "peak_db": -5.9,
+   "rms_db": -14.1,
+   "length_ms": 1507.2,
+   "centroid_hz": 260,
+   "below_150_hz": 0.438,
+   "on_the_note": 0.417,
+   "left_right_match": 0.929,
+   "mono_loss_below_150_hz_db": -0.01
+  }
+ },
+ "Needle": {
+  "test": {
+   "key": 96,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -6.2,
+   "rms_db": -11.0,
+   "length_ms": 0.5,
+   "centroid_hz": 8313,
+   "below_150_hz": 0.001,
+   "on_the_note": 0.005,
+   "left_right_match": 1.0
+  }
+ },
+ "Hex Hat": {
+  "test": {
+   "key": 96,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -5.9,
+   "rms_db": -20.8,
+   "length_ms": 10.0,
+   "centroid_hz": 8388,
+   "below_150_hz": 0.001,
+   "on_the_note": 0.008,
+   "left_right_match": 1.0
+  }
+ },
+ "Cubic Strike": {
+  "test": {
+   "key": 86,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -6.1,
+   "rms_db": -27.5,
+   "length_ms": 43.4,
+   "centroid_hz": 4146,
+   "below_150_hz": 0.0,
+   "on_the_note": 0.024,
+   "left_right_match": 1.0
+  }
+ },
+ "Quasi Glass": {
+  "test": {
+   "key": 79,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -5.8,
+   "rms_db": -29.4,
+   "length_ms": 645.9,
+   "centroid_hz": 2470,
+   "below_150_hz": 0.0,
+   "on_the_note": 0.063,
+   "left_right_match": 0.97,
+   "mono_loss_below_150_hz_db": -0.01
+  }
+ },
+ "Clean Zap": {
+  "test": {
+   "key": 48,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -5.8,
+   "rms_db": -16.3,
+   "length_ms": 149.7,
+   "centroid_hz": 1055,
+   "below_150_hz": 0.002,
+   "on_the_note": 0.003,
+   "left_right_match": 1.0
+  }
+ },
+ "Hollow Laser": {
+  "test": {
+   "key": 60,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -6.0,
+   "rms_db": -18.0,
+   "length_ms": 146.4,
+   "centroid_hz": 1352,
+   "below_150_hz": 0.002,
+   "on_the_note": 0.015,
+   "left_right_match": 1.0
+  }
+ },
+ "Vowel Zap": {
+  "test": {
+   "key": 43,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -6.0,
+   "rms_db": -18.3,
+   "length_ms": 219.7,
+   "centroid_hz": 747,
+   "below_150_hz": 0.07,
+   "on_the_note": 0.006,
+   "left_right_match": 1.0
+  }
+ },
+ "Lift Off": {
+  "test": {
+   "key": 43,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -6.0,
+   "rms_db": -22.2,
+   "length_ms": 3814.3,
+   "centroid_hz": 3906,
+   "below_150_hz": 0.056,
+   "on_the_note": 0.01,
+   "left_right_match": 0.96,
+   "mono_loss_below_150_hz_db": -0.01
+  }
+ },
+ "Gravity Well": {
+  "test": {
+   "key": 65,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -6.0,
+   "rms_db": -16.4,
+   "length_ms": 2708.4,
+   "centroid_hz": 733,
+   "below_150_hz": 0.165,
+   "on_the_note": 0.07,
+   "left_right_match": 0.963,
+   "mono_loss_below_150_hz_db": -0.03
+  }
+ },
+ "Pulse Talker": {
+  "test": {
+   "key": 31,
+   "bpm": 145,
+   "velocity": 127,
+   "note": "one note"
+  },
+  "numbers": {
+   "peak_db": -5.9,
+   "rms_db": -11.4,
+   "length_ms": 84.9,
+   "centroid_hz": 112,
+   "below_150_hz": 0.833,
+   "on_the_note": 0.596,
+   "left_right_match": 1.0,
+   "two_hits_differ": 0.0,
+   "click_db": -33.4
+  }
+ },
+ "First Contact": {
+  "test": {
+   "key": 43,
+   "bpm": 174,
+   "hold": 0.6,
+   "velocity": 127,
+   "note": "hold the key for \"hold\" seconds"
+  },
+  "numbers": {
+   "peak_db": -5.8,
+   "rms_db": -15.9,
+   "length_ms": 858.2,
+   "centroid_hz": 650,
+   "below_150_hz": 0.012,
+   "on_the_note": 0.011,
+   "left_right_match": 0.998,
+   "mono_loss_below_150_hz_db": -0.0
+  }
+ },
+ "Geiger Field": {
+  "test": {
+   "key": 48,
+   "bpm": 145,
+   "hold": 2.5,
+   "velocity": 127,
+   "note": "hold the key for \"hold\" seconds"
+  },
+  "numbers": {
+   "peak_db": -6.0,
+   "rms_db": -33.7,
+   "length_ms": 4262.3,
+   "centroid_hz": 4731,
+   "below_150_hz": 0.001,
+   "on_the_note": 0.0,
+   "left_right_match": 0.964,
+   "mono_loss_below_150_hz_db": -0.06
+  }
+ },
+ "Fusion Storm": {
+  "test": {
+   "key": 36,
+   "bpm": 145,
+   "hold": 2.5,
+   "velocity": 127,
+   "note": "hold the key for \"hold\" seconds"
+  },
+  "numbers": {
+   "peak_db": -5.8,
+   "rms_db": -17.6,
+   "length_ms": 4550.0,
+   "centroid_hz": 2383,
+   "below_150_hz": 0.066,
+   "on_the_note": 0.01,
+   "left_right_match": 0.803,
+   "mono_loss_below_150_hz_db": -0.08
+  }
+ }
+}

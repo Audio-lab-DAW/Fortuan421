@@ -45,7 +45,7 @@ Each has its own Level and Amount and is fed by the reactor; Config picks how ma
 One control, 0 to 100 %. At 100 % the three amplifiers sit on the same pitch and phase and add up to one hard tone (mono, powerful: bass). Below: they drift apart by Spread shape: Detune (cents), Interval (octaves and fifths), Time (each a little later: a flam, a zap fan) and stereo. The emitters' beams on the panel visibly meet in one point or fan out.
 
 ### 1.4 Emitters
-Three points in a round field, one per amplifier. Left and right = pan; up and down = a tilt filter (dark to bright); distance from the centre = how much goes to Field (the space). "Belly first" (a switch): all three snap under the craft: mono below 150 Hz [guess] and everything centred: club-safe bass.
+Three points in a round field, one per amplifier. Left and right = pan; up and down = a tilt filter (dark to bright); distance from the centre = how much goes to Field (the space). "Belly first" (a switch): all three snap under the craft: mono below 150 Hz and everything centred: club-safe bass.
 
 ### 1.5 Modes (what a note is)
 | Mode | For | What it sets |
@@ -78,7 +78,7 @@ Field: a short, glassy space (a small diffuse reverb with a pitch-shimmer option
 | | tune, fine | Tune, Fine | -36..36 st, -100..100 cents | 0, 0 |
 | | len, lsync, lnote | Length (Pulse, Warp) | 5..8000 ms, sync, note | 90, Free, 1/16 |
 | | ticks | Emissions (Tick) | 1..32 | 1 |
-| Reactor | iso, ipos | Isotope, Position | a table name or 'sample', 0..100 % | the first table, 0 |
+| Reactor | iso, ipos | Isotope, Position | a table name ('Core', 'Hollow', 'Prime', 'Shard', then the shared tables) or 'sample', 0..100 % | Core, 0 |
 | | sstart, ssize | Sample start, Size | 0..100 %, 1..100 % | 0, 10 |
 | | charge, ctrack | Charge, Key follow | 0.25..32 (times the note; held so Charge x pitch stays under 0.18 x the sample rate), 0..100 % | 1, 100 |
 | | half | Half-life | 2..100 % of the cycle | 100 |
@@ -118,6 +118,8 @@ Changed by AS1 run 2 (measured, docs/alpha-centauri-dsp.md 2.10): Mass default 0
 
 Changed by AS1 run 3 (measured, docs/alpha-centauri-dsp.md 3.9): Space default 0 (was 10: at 10 the default psy bass leaves a tail at -32 dB after its Length); Transmission is the reactor itself speaking (three emissions per cycle, one per formant), so it runs through the amplifiers; mode Talk speaks at 100 % and `talk` is the amount in the other modes; in the text '.', ',' and '-' between words give one silent step; the Field send of an emitter is 30 % in the centre to 100 % at the rim and the Sub never goes to the Field; mode Warp = Morph from the patch to State B plus the Abduction pull (Direction, Depth, Wobble, Rate) run over Length, One-shot cuts at Length, otherwise it holds; with Hold on, pressing Abduct again lets go; the Waves' phase counts from the song's start. No id was added or renamed.
 
+Changed by AS1 run 4 (measured, docs/alpha-centauri-dsp.md 4.1): the instrument gets four isotopes of its own, Core (the default), Hollow, Prime and Shard, ahead of the shared tables (formulas in dsp 4.4; the 20 presets name them); the Field's wet level no longer grows with its length (0.38 x Space x 8^(-Space / 2)); the talking's hisses and bursts came down; in mode Beam the amp envelope's Decay sets how fast the zap fades (0.4 s = with the fall, 2 s = stays loud); in mode Warp the Attack is squared and an Attack longer than Length means the whole Length; 150 Hz for the mono rule is final. No id, range or default of the table changed except the isotope's names and default. New ids are only proposed: section 5. Presets: docs/alpha-centauri-presets.json; reference numbers: tools/as-lab/reference.json.
+
 Every knob is smoothed; no clicks; band-limited where it would alias. **Display report** (engine to page, only while the panel is shown): 256 samples of one cycle of the summed wave (the hologram), the reactor's emission flags of the last cycle (which fired), the three amplifiers' levels, the focus error (0 = on one point), abduction amount 0..1, the current vowel (two formant frequencies), voices sounding.
 
 ---
@@ -146,6 +148,18 @@ Not the scientific line style: this one device has a look of its own, designed i
 | AS4 panel | Opus, 5 runs a day | the page side: instrument entry, every parameter, a plain working panel first, then AS2's cockpit, presets, sample drop, text box, tests |
 
 Logged as 'task AS1 ...' to 'task AS4 ...'; cheat sheets docs/lanes/as1-next.md to as4-next.md.
+
+## 5. Proposed by AS1 (run 4): additions a producer of these genres would miss
+
+Each is built and measured in the lab (tools/as-lab/preset.py; docs/alpha-centauri-dsp.md 4.7). They are proposals until the scheduling chat or the user accepts them; the presets load without them.
+
+| id | Shown name | Range | Default | What it is (proposed by AS1) |
+|---|---|---|---|---|
+| penv, ptime | Pitch snap, Snap time | -4..4 octaves, 2..500 ms | 0, 30 | the pitch starts this far away and lands on the note in this time: the punch at the front of a bass hit, the 'tik' of a tick. The click gets its own control (one octave in 14 ms: from -28 to -13 dB) and every hit stays identical |
+| accent | Accent | 0..100 % | 0 | a harder hit opens the Charge sweep and adds Element 115, a softer one closes them; velocity 64 changes nothing. A velocity lane then plays the squelch |
+| tloop | Loop (random syllables) | 1..32 | 8 | the invented syllables repeat after this many: a bass that says six syllables in a loop is a hook |
+| w1note, w2note | Wave 1, 2 note value | note | 1/4 | the note value a synced Wave follows (the table above has the sync switch but no value) |
+| w1retrig, w2retrig | Wave 1, 2 Restart | 0/1 | 0 | the Wave starts again with each note: a Wave on a Pulse bass then shapes every hit the same way (two hits differ by exactly 0; without it by -28 dB) |
 
 ## Sources
 - Bob Lazar's account of the "Sport Model" (unproven; design brief only): https://en.wikipedia.org/wiki/Bob_Lazar ; https://ufologie.patrickgross.org/htm/sportsmodel.htm

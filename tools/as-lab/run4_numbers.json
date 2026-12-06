@@ -1,0 +1,368 @@
+{
+ "field_wet_level": {
+  "space 10": {
+   "wet_against_dry_db": -21.7,
+   "before_run4_db": -18.4,
+   "t60_s": 0.37
+  },
+  "space 25": {
+   "wet_against_dry_db": -14.1,
+   "before_run4_db": -9.5,
+   "t60_s": 0.5
+  },
+  "space 50": {
+   "wet_against_dry_db": -8.6,
+   "before_run4_db": -1.7,
+   "t60_s": 0.85
+  },
+  "space 75": {
+   "wet_against_dry_db": -5.4,
+   "before_run4_db": 3.8,
+   "t60_s": 1.43
+  },
+  "space 100": {
+   "wet_against_dry_db": -3.0,
+   "before_run4_db": 8.4,
+   "t60_s": 2.4
+  }
+ },
+ "consonant_s_lang0": {
+  "peak_against_vowel_db": -5.7,
+  "rms_against_vowel_db": -8.0
+ },
+ "consonant_s_lang1": {
+  "peak_against_vowel_db": 0.7,
+  "rms_against_vowel_db": -2.6
+ },
+ "consonant_t_lang0": {
+  "peak_against_vowel_db": -2.5,
+  "rms_against_vowel_db": -15.4
+ },
+ "consonant_t_lang1": {
+  "peak_against_vowel_db": -1.5,
+  "rms_against_vowel_db": -23.7
+ },
+ "consonant_k_lang0": {
+  "peak_against_vowel_db": -4.0,
+  "rms_against_vowel_db": -13.3
+ },
+ "consonant_k_lang1": {
+  "peak_against_vowel_db": -1.8,
+  "rms_against_vowel_db": -21.3
+ },
+ "consonant_p_lang0": {
+  "peak_against_vowel_db": -4.9,
+  "rms_against_vowel_db": -15.5
+ },
+ "consonant_p_lang1": {
+  "peak_against_vowel_db": -1.8,
+  "rms_against_vowel_db": -18.9
+ },
+ "consonant_z_lang0": {
+  "peak_against_vowel_db": -3.8,
+  "rms_against_vowel_db": -6.7
+ },
+ "consonant_z_lang1": {
+  "peak_against_vowel_db": -0.6,
+  "rms_against_vowel_db": -3.5
+ },
+ "consonant_sh_lang0": {
+  "peak_against_vowel_db": -6.7,
+  "rms_against_vowel_db": -10.4
+ },
+ "consonant_sh_lang1": {
+  "peak_against_vowel_db": -0.0,
+  "rms_against_vowel_db": -2.6
+ },
+ "tanh_cheap_worst_error": 0.0235202678825307,
+ "tanh_cheap": {
+  "Tight Orbit": {
+   "error_db": -37.4,
+   "level_change_db": 0.13
+  },
+  "Critical Line": {
+   "error_db": -44.5,
+   "level_change_db": 0.01
+  },
+  "Vowel Zap": {
+   "error_db": -45.9,
+   "level_change_db": 0.02
+  },
+  "Hangar Hum": {
+   "error_db": -45.8,
+   "level_change_db": 0.01
+  }
+ },
+ "charge_worked_out_every_n_samples_error_db": {
+  "Tight Orbit": {
+   "every 16 samples": -56.8,
+   "every 32 samples": -44.7,
+   "every 64 samples": -32.7
+  },
+  "Ghost Octave": {
+   "every 16 samples": -53.1,
+   "every 32 samples": -41.1,
+   "every 64 samples": -29.1
+  },
+  "Rubber Hull": {
+   "every 16 samples": -71.5,
+   "every 32 samples": -59.4,
+   "every 64 samples": -47.4
+  }
+ },
+ "bend_pull_from_a_table_error_db": {
+  "Rubber Hull": {
+   "64 points": -66.5,
+   "256 points": -90.9,
+   "1024 points": -115.1
+  },
+  "Vowel Zap": {
+   "64 points": -43.0,
+   "256 points": -67.1,
+   "1024 points": -91.5
+  },
+  "Deep Current": {
+   "64 points": -45.2,
+   "256 points": -69.6,
+   "1024 points": -93.4
+  }
+ },
+ "element_115_level": {
+  "0": {
+   "peak_db": -6.3,
+   "rms_db": -11.2
+  },
+  "25": {
+   "peak_db": -6.2,
+   "rms_db": -10.8
+  },
+  "50": {
+   "peak_db": -5.7,
+   "rms_db": -9.5
+  },
+  "75": {
+   "peak_db": -3.6,
+   "rms_db": -7.8
+  },
+  "100": {
+   "peak_db": -2.4,
+   "rms_db": -7.0
+  },
+  "125": {
+   "peak_db": -1.2,
+   "rms_db": -7.0
+  },
+  "150": {
+   "peak_db": -2.2,
+   "rms_db": -6.6
+  }
+ },
+ "pitch_snap_on_tight_orbit": {
+  "snap 0 oct in 30 ms": {
+   "click_db": -28.5,
+   "first_20_ms_share_150_to_500_hz": 0.61,
+   "on_the_note": 0.461,
+   "below_150_hz": 0.784,
+   "length_ms": 84.9,
+   "two_hits_differ": 0.0
+  },
+  "snap 0.5 oct in 14 ms": {
+   "click_db": -19.5,
+   "first_20_ms_share_150_to_500_hz": 0.86,
+   "on_the_note": 0.402,
+   "below_150_hz": 0.79,
+   "length_ms": 84.6,
+   "two_hits_differ": 0.0
+  },
+  "snap 1 oct in 14 ms": {
+   "click_db": -13.0,
+   "first_20_ms_share_150_to_500_hz": 0.7,
+   "on_the_note": 0.441,
+   "below_150_hz": 0.803,
+   "length_ms": 84.9,
+   "two_hits_differ": 0.0
+  },
+  "snap 2 oct in 14 ms": {
+   "click_db": -8.7,
+   "first_20_ms_share_150_to_500_hz": 0.91,
+   "on_the_note": 0.42,
+   "below_150_hz": 0.743,
+   "length_ms": 84.9,
+   "two_hits_differ": 0.0
+  },
+  "snap 1 oct in 30 ms": {
+   "click_db": -13.2,
+   "first_20_ms_share_150_to_500_hz": 0.78,
+   "on_the_note": 0.469,
+   "below_150_hz": 0.779,
+   "length_ms": 84.8,
+   "two_hits_differ": 0.0
+  }
+ },
+ "accent_on_critical_line": {
+  "velocity 32 accent 0": {
+   "peak_db": -13.6,
+   "centroid_hz": 96,
+   "below_150_hz": 0.879
+  },
+  "velocity 32 accent 40": {
+   "peak_db": -13.9,
+   "centroid_hz": 84,
+   "below_150_hz": 0.908
+  },
+  "velocity 32 accent 100": {
+   "peak_db": -14.0,
+   "centroid_hz": 69,
+   "below_150_hz": 0.931
+  },
+  "velocity 64 accent 0": {
+   "peak_db": -7.6,
+   "centroid_hz": 96,
+   "below_150_hz": 0.878
+  },
+  "velocity 64 accent 40": {
+   "peak_db": -7.6,
+   "centroid_hz": 96,
+   "below_150_hz": 0.878
+  },
+  "velocity 64 accent 100": {
+   "peak_db": -7.6,
+   "centroid_hz": 96,
+   "below_150_hz": 0.878
+  },
+  "velocity 95 accent 0": {
+   "peak_db": -4.1,
+   "centroid_hz": 97,
+   "below_150_hz": 0.876
+  },
+  "velocity 95 accent 40": {
+   "peak_db": -3.5,
+   "centroid_hz": 116,
+   "below_150_hz": 0.819
+  },
+  "velocity 95 accent 100": {
+   "peak_db": -3.3,
+   "centroid_hz": 182,
+   "below_150_hz": 0.734
+  },
+  "velocity 127 accent 0": {
+   "peak_db": -1.4,
+   "centroid_hz": 98,
+   "below_150_hz": 0.875
+  },
+  "velocity 127 accent 40": {
+   "peak_db": -1.4,
+   "centroid_hz": 191,
+   "below_150_hz": 0.687
+  },
+  "velocity 127 accent 100": {
+   "peak_db": -0.2,
+   "centroid_hz": 643,
+   "below_150_hz": 0.392
+  }
+ },
+ "wave_restart_two_hits_at_different_song_places": {
+  "restart 0": {
+   "two_hits_differ_db": -28.3
+  },
+  "restart 1": {
+   "two_hits_differ_db": "exactly 0"
+  }
+ },
+ "syllable_loop_seed_51": {
+  "1": "kra kra kra kra kra kra kra kra kra kra",
+  "3": "kra di muim kra di muim kra di muim kra",
+  "6": "kra di muim foin shum zruks kra di muim foin",
+  "8": "kra di muim foin shum zruks ke ksa kra di"
+ },
+ "beam_decay_rule": {
+  "decay 0.10 s": 4.0,
+  "decay 0.40 s": 1.0,
+  "decay 1.00 s": 0.4,
+  "decay 2.00 s": 0.2,
+  "decay 8.00 s": 0.05
+ },
+ "psy_basses": {
+  "Tight Orbit": {
+   "length_ms": 84.9,
+   "below_150_hz": 0.784,
+   "on_the_note": 0.461,
+   "click_db": -28.5,
+   "two_hits_differ": 0.0
+  },
+  "Rubber Hull": {
+   "length_ms": 109.9,
+   "below_150_hz": 0.832,
+   "on_the_note": 0.319,
+   "click_db": -30.4,
+   "two_hits_differ": 0.0
+  },
+  "Ghost Octave": {
+   "length_ms": 74.8,
+   "below_150_hz": 0.76,
+   "on_the_note": 0.344,
+   "click_db": -20.6,
+   "two_hits_differ": 0.0
+  },
+  "Critical Line": {
+   "length_ms": 94.9,
+   "below_150_hz": 0.687,
+   "on_the_note": 0.479,
+   "click_db": -6.4,
+   "two_hits_differ": 0.0
+  },
+  "Pulse Talker": {
+   "length_ms": 84.9,
+   "below_150_hz": 0.833,
+   "on_the_note": 0.596,
+   "click_db": -33.4,
+   "two_hits_differ": 0.0
+  }
+ },
+ "deep_basses": {
+  "Hangar Hum": {
+   "below_150_hz": 0.411,
+   "on_the_note": 0.405,
+   "left_right_match": 1.0,
+   "mono_loss_below_150_hz_db": null
+  },
+  "Twin Engines": {
+   "below_150_hz": 0.395,
+   "on_the_note": 0.39,
+   "left_right_match": 0.927,
+   "mono_loss_below_150_hz_db": -0.06
+  },
+  "Deep Current": {
+   "below_150_hz": 0.438,
+   "on_the_note": 0.417,
+   "left_right_match": 0.929,
+   "mono_loss_below_150_hz_db": -0.01
+  }
+ },
+ "tight_orbit_by_key": {
+  "28": {
+   "hz": 41.2,
+   "on_the_note": 0.263,
+   "below_150_hz": 0.838,
+   "peak_db": -5.2
+  },
+  "29": {
+   "hz": 43.7,
+   "on_the_note": 0.357,
+   "below_150_hz": 0.833,
+   "peak_db": -5.1
+  },
+  "31": {
+   "hz": 49.0,
+   "on_the_note": 0.461,
+   "below_150_hz": 0.784,
+   "peak_db": -4.8
+  },
+  "33": {
+   "hz": 55.0,
+   "on_the_note": 0.309,
+   "below_150_hz": 0.758,
+   "peak_db": -4.9
+  }
+ }
+}
