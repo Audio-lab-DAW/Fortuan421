@@ -39,3 +39,4 @@ v0.775: Black Hole's display moves with 421Thalamus's report: bands fall into th
 v0.776: smoother follow while playing: the arrangement is redrawn about a third as often at 240 Hz, the screen moves it in between (task PA 6).
 v0.777: the web engine stays at rest while 421Thalamus plays a loop, instead of waking at every loop pass (task PW 8).
 v0.779: smoother playing with 421Thalamus: the spectra drawn from its sound (Map strip, Visualizer, analysis devices) cost about half as much to compute, same picture (task PM 4b).
+v0.780: Quasar's display moves with 421Thalamus's report: the second hole circles in, wave fronts wind out, the merge flashes, hot spots and the jet show (task QS3 Q3).

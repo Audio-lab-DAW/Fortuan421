@@ -36,14 +36,14 @@ const QSP={
     drn:'Drone: pressure waves through the hot gas around the Perseus cluster\'s black hole, a real B flat far below hearing. A deep, eerie moan; off at -90 dB.',
     dripple:'Ripples: how many of the slow pressure waves stack up. More is denser and richer.',
     dscan:'Scan: the speed of the radar-like sweep NASA used to read the waves out. A slow filter and pan rotation.',
-    dmoan:'Moan: a wandering, vowel-like resonance in the drone.',dcav:'Cavities: the hollow bubbles in the hot gas. Dips in level.',
+    dmoan:'Moan: a wandering, vowel-like resonance in the drone.',dcav:'Cavities: the bubbles the black hole has blown into the gas; the scan crosses four each turn. Dips in level, always at the same places.',
     doct:'Octave: moves the drone up or down by whole octaves.',
     dsk:'Disk: hot gas orbiting the hole, faster closer in. Kepler noise that flickers; off at -90 dB.',
     din:'Inner edge: where the disk starts, in radii of the last stable orbit. The highest pitch is the note.',
     dout:'Outer edge: where the disk ends. Further out is lower and slower.',dheat:'Heat: the inside of the disk is hotter. Louder and brighter toward the top.',
     dflick:'Flicker: the slow pulsing real disks show (quasi-periodic oscillations).',dfrate:'Flicker rate: how fast the disk pulses.',
-    dfifth:'Fifth: the pair of fast oscillations real disks show at 3 to 2, a musical fifth made by gravity.',
-    dspots:'Hot spots: bright knots circling in the disk. Each one is a pulsing tone that sweeps from left to right.',
+    dfifth:'Fifth: a pure fifth measured in real black holes (300 and 450 Hz in one of them); why is not yet known. Two low tones under the note.',
+    dspots:'Hot spots: bright knots circling in the disk; seen from the side (Tilt) they sweep further and sound brighter. Each one is a pulsing tone.',
     dvisc:'Viscosity: how sticky the gas is. Low is a smooth hiss, high rough turbulence.',
     mat:'Matter: ordinary sound falling into the hole, a wavetable oscillator. Off at -90 dB.',mtab:'Table: the wavetable the oscillator reads.',
     mpos:'Position: where in the wavetable it reads. The tone changes as it moves.',mwarp:'Warp: bends the wave\'s shape. Brighter and harder.',
@@ -80,7 +80,7 @@ function qsPanel(t,I){const fl=I.fate||'Merge',ev=I.event||'Merge',ro=qsRaise(I)
   const glob=`<section class="qssec qsglob" data-qsec="glob"><span class="qsh0">Quasar</span><div class="qsk">${['level','morph','mix'].map(k=>qsK(I,k)).join('')}
 <div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button></div>
 <div class="qsscale">${qsK(I,'msun')}<button class="smtg${+I.real?' on':''}" data-qsb="real" aria-pressed="${!!+I.real}" title="${esc(QSP.tip.real)}">Real scale</button><span class="qsro" title="${esc(QSP.tip.real)}">${+I.real?'raised '+ro.n+' octaves':'off: Tune sets the pitch'}</span></div></div></section>`;
-  return instShell(t,I,'Quasar',`<div class="qsd0">${qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${hole}${glob}</div>`,'qsd')}
+  return instShell(t,I,'Quasar',`<div class="qsd0">${typeof qsvHtml==='function'?qsvHtml(t,I):qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${hole}${glob}</div>`,'qsd')}
 /* Render is wired to 421Thalamus in Q4; until then it says so */
 function qsRender(t){try{toast(qsNative()?'Quasar: Render arrives with the next Quasar update.':'Quasar plays in 421Thalamus only, so Render needs it on.')}catch(e){}return false}
 {const st=document.createElement('style');st.textContent=`.qsd .qsd0{padding:2px 0}.qsd .qspic{display:block;width:320px;max-width:100%;height:auto}

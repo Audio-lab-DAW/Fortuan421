@@ -19,6 +19,10 @@ section 4 for the hole's ids, read from BH4.p / BH4.lab / BH4.init, never copied
   Note pickers only when Sync is not Free (QSP.syn + BH4P.syn). Contract catch-up: bcurve added, rlen 25..1600 log.
   qsRender only toasts until Q4. Test taskQS3_2.py (18 checks incl. AA text and screenshots).
 
+- Q3 (v0.780): qsvHtml canvas in the panel (block 'task QS3 Q3', q3.py re-puts Q1+Q2), report "di" via nbMIn wrap (QSV, qsvFeed),
+  still part cached (qsvStill), moving part only on a new report (qsvMove), drawIV wrap -> qsvTick, PX_HOOKS.busy qsvBusy.
+  QS1 tooltips in. Test taskQS3_3.py (19). Perf: tools/feature-lab/qs3/q3_perf.py (0.49 ms a paint, idle 0.003 ms a frame).
+
 ## Layout facts
 - The frame's preset bar (.dspr, absolute) covers the top right ~208 px of the device: the last column starts 34 px down.
 - The device frame (lane I) moves .devb's children into .dfv and forces flex column: '#fxin .qsd .dfv>div.qsbody' sets row.
@@ -26,10 +30,9 @@ section 4 for the hole's ids, read from BH4.p / BH4.lab / BH4.init, never copied
 - In Light themes the device panel stays dark: use color inherit / var(--mut), not --tm-ink, inside the panel.
 
 ## Next
-- Waits (6 Dec 07:05): BH3's drawing is still only in tools/bh-lab/display.html (bha*; BH4 brings it into index.html) and
-  docs/quasar-presets.json (QS1) is not written yet. Q3 starts when BH4's display block lands; Q4's Render and preview key can go first.
-- Q3 display: PX_HOOKS frame scheduler, report from QS2 (NB needs an instrument report path, see qs2-next.md), BH3's drawing.
-- Q4 presets (docs/quasar-presets.json by QS1), Render (as the Kick designer), preview key.
+- Q4: Render (bounce a one-track scene, one note at beat 0, tail Spiral time + 4 s, cut below -90 dB, as the Kick designer puts
+  the sample in the song; QS2 log 6 Dec), preview key in the panel; presets when QS1 writes docs/quasar-presets.json.
+- Swap qsvStill's hole for BH4's when BH4 P4 brings BH3's look A (asked in the log: 'BH4 needs').
 
 ## Notes
 - Screenshots: AudioLab.build + runCommand('inst.quasar.add'); light theme via TM_HOOKS.list().find(light) and tmApply.
