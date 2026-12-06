@@ -88,6 +88,10 @@
 // alengine 0.29 (task NB, Next 2): the playback thread joins the device's audio workgroup while it plays (macOS: real-time policy
 // and os_workgroup of kAudioDevicePropertyIOThreadOSWorkgroup); status twoBuf.workgroup {joined,device,realtime,joins,leaves,rejoins,fails,why}.
 // alengine 0.72 (task BH2 E1): the new device Black Hole ("bhole", core/dev_blackhole.h), built only in 421Thalamus. No message changed.
+// alengine 0.76 (task PW 5): {"cmd":"click","on":true,"hi":b64,"lo":b64,"at":"beat:1|2,...","gain":g} the metronome's click
+//   played by the engine while the project plays (engine/mix/pw_click.h), after the meters and the listening stage, never in an
+//   export; {"cmd":"click","gain":g} level only, "on":false none, {"cmd":"click"} answers its counts. 'caps' also answers
+//   "click":true. No message changed.
 // alengine 0.75 (task QS2 G3): Quasar's Drone and Disk generators. No message changed.
 // alengine 0.74 (task QS2 G1 and G2): the new instrument Quasar ("quasar", instruments/quasar.cpp), built only in 421Thalamus. No message changed.
 // alengine 0.73 (task NP 22, MIDI clock and time code in step with 421Brain's sound): {"cmd":"where"} answers {"ok":true,
@@ -220,6 +224,8 @@
 #include "../instruments/vx_kit_io.h"   // task NP 13b: the Mouth Kit's settings in, its hits out
 #include "mix/np_listen.h"   // task NP 15b: the listening stage (Mono, Side, Swap, Dim...) on what the project plays
 static al::np::Listen NPL;
+#include "mix/pw_click.h"   // task PW 5: the metronome's click in the engine
+static al::pw::Click PWK;
 #include "plug/plug_keys.h"   // task NB N1: keys from a plug-in window
 #include "plug/plug_frame.h"  // task NB N1 part 2: the in-app panel's place
 #include "../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
@@ -834,6 +840,7 @@ static void monFetch(BusGraph* g) {
 }
 static void renderProject(float* L, float* R, int frames) {
     BusGraph* g = E.graph;
+    PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0);   // task PW 5: a new click set, this callback's clicks
     applyParams(g);
     monApply(g);   // task NB, input monitoring
     applyLive(g);   // task NB, live notes
@@ -971,6 +978,7 @@ static void renderProject(float* L, float* R, int frames) {
             E.playFrame.store(pf + E.qFill, std::memory_order_relaxed); E.projQuanta++;
         }
         float a = E.qL[E.qRead], b = E.qR[E.qRead]; E.qRead++;
+        if (E.playing.load(std::memory_order_relaxed)) PWK.at(i, E.playFrame.load(std::memory_order_relaxed) - E.qFill + E.qRead - 1);   // task PW 5
         if (E.fade > 0) { const float k = (float)E.fade / FADE; a *= k; b *= k; E.fade--; }
         L[i] = a; R[i] = b;
     }
@@ -1010,6 +1018,7 @@ static void render(void*, float** out, int, int frames) {
         for (int i = 0; i < frames; i++) { const size_t k = (size_t)(w + i) & (Eng::MRN - 1); E.mrL[k] = out[0][i]; E.mrR[k] = out[1][i]; }
         E.mrW.store(w + (uint64_t)frames, std::memory_order_release);
         NPL.process(out[0], out[1], frames, E.rate.load());   // task NP 15b: after the meters' samples, as the web's MON
+        PWK.mix(out[0], out[1], frames);   // task PW 5: the click, past the meters and the listening stage (as the web click)
     }
     E.inRender.store(0);
 }
@@ -2229,7 +2238,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.75\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.76\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2364,7 +2373,19 @@ static int run() {
         }   // task NB, automation in the engine
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true}");   // task PW 3: devGr; PW 3b: devDuck
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true}");   // task PW 3: devGr; PW 3b: devDuck
+        else if (c == "click") {   // task PW 5 (alengine 0.76): the metronome's click in the engine
+            std::string e; bool ok = true;
+            if (m.has("gain")) { const double gn = m.num("gain", -1); if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; } }
+            al::pw::ClickSet* S = nullptr;
+            if (ok && m.has("on")) {
+                S = new al::pw::ClickSet();
+                if (m.flag("on")) ok = al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && al::pw::clickAt(m.str("at"), *S, e);
+            }
+            if (!ok) { delete S; say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); continue; }
+            if (m.has("gain")) PWK.gain.store((float)m.num("gain", 0.5));
+            size_t nb = S ? S->b.size() : 0; if (S) PWK.hand(S);
+            say(re + "\"ok\":true,\"clicks\":" + std::to_string(nb) + ",\"sets\":" + std::to_string(PWK.sets.load()) + ",\"taken\":" + std::to_string(PWK.taken.load()) + ",\"fired\":" + std::to_string(PWK.fired.load()) + ",\"gain\":" + jnum(PWK.gain.load()) + "}"); }
         else if (c == "where") {   // task NP 22 (alengine 0.73): the song's second heard now, for MIDI clock and time code sent by the page
             const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
             const long long lat = (long long)(d.latency + d.safetyOffset + d.streamLatency + d.buffer), pub = E.outPub.load();

@@ -69,3 +69,4 @@ v0.744+: task PW 3 (alengine 0.70: "dr" device display reports in the meter line
 v0.749+: task PW 3b (alengine 0.71: the Ducker in "dr", caps devDuck); ci_local 34/34 + app 3/3
 v0.752+: task NB build 10 (BH2 E1 alengine 0.72 Black Hole + its key in keyNames, NP 22 0.73 'where', with PW 3b 0.71); ci_local 35/35 + app 3/3
 v0.754+: task QS2 G1-G3 (alengine 0.74 and 0.75: the new instrument Quasar 'quasar', Binary, Ring, Matter, Fates, Drone, Disk); ci_local 35/35 + app 3/3, fx_check 367/367
+v0.756+: task PW 5 (alengine 0.76: {"cmd":"click"}, the metronome's click in the engine, caps click; shell COMMANDS + click); ci_local 36/36 + app 3/3 (on 0.75's base; rebased on QS2 G3: pw_click_check 12/12)

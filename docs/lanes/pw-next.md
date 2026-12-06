@@ -1,18 +1,10 @@
 # Lane PW (task PW): the web engine rests while 421Brain plays - cheat sheet, at most 40 lines
 Prefix pw/PW_HOOKS (PW, PWL taken: state is PWR, PWLV). Scripts tools/perf/pw/pwN.py + pwN_block.js (block after 'window.nbToggle=nbToggle;'),
 tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.md (PX) has PW lines.
-## PW 1 inventory (5 Dec): what of the web engine works while 421Brain plays, and why
-1. AudioContext runs: the transport clock (play.t0, curDisp, clockTick) is ctx.currentTime; the click and count-in (clickOut ->
-   destination) exist only there (not in 421Brain). Suspending needs 421Brain's position as the clock first.
-2. syncGraph builds every track's instrument worklets and devices (NODES) whatever NBE says; keep-alive worklets process silence
-   (the report's 20 live processors). The web output is only muted at MON.out (nbMute at Play).
-3. schedule(): built every clip chain and note (PW 1: now only the selected track's path).
-4. BGF background freezer: offline renders of clips for the web engine (PW 1: none while 421Brain is on).
-5. Master chain, MON, meter worklets (lmEnsure 'al-meter', msuNode), ltpProf, analysers anL/anR (read from the engine via nbMUse).
-6. paApply (33 ms) moves the web nodes' params for automation that 421Brain plays itself ('auto').
-7. Timers while playing: tick 25 ms + worker 20 ms, ngcSweep 500, underrun 1000, DBUF 500, nbTick 30, nbKnobs 25, nbSend idle 1000, LTP 500.
-8. Displays that still read web nodes: Compressor/Limiter gain reduction (.reduction), OTT/multiband bars (ingComp, ingOTT, 43608),
-   an EQ's per-track spectrum. That is why PW 1 keeps the selected track (+ what flows into it, + sidechain keys) in the web engine.
+## PW 1 inventory (5 Dec), condensed: what of the web engine works while 421Brain plays
+- Clock (ctx.currentTime, now PWZ's own clock), click/count-in, syncGraph's worklets for every track, schedule(), BGF, master chain,
+  MON, meter worklets, analysers, paApply, timers (tick 25, worker 20, ngcSweep 500, DBUF 500, nbTick 30, nbKnobs 25, LTP 500),
+  device displays reading web nodes. Most handled by PW 1 to PW 5 below; still web: count-in, rec/armed, mic, EQ spectrum (EQS).
 ## Done
 - PW 1 v0.702: pwNeed/pwWeb hook in schedule(), bgfTick renders nothing while on, PW_HOOKS.levels (one shared Float32Array per
   meter line, for lane PM), PW_HOOKS.stat/pwStat. UI.pwRest=false = old behaviour. taskPW_1 12/12.
@@ -33,9 +25,13 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   native pw_devgr_check 18/18. Shown displays: live processors 10 -> 0. Needs the native build (requested).
 - PW 3b v0.749 (alengine 0.71): Duck::drRead {k,g}/512 frames in "dr", caps devDuck; page pwdIn (state PWD), pwgFed wrapped
   (duck fed unless fo 'spec'). taskPW_3b 11/11, pw_devgr_check 21/21. Live 7 -> 0 with a Ducker shown. Needs native build (requested).
+- PW 5 v0.756 (alengine 0.76): {"cmd":"click"} (mix/pw_click.h): page renders clickSound offline, sends beats; engine adds the click
+  past meters/listen stage on the beat's frame; web song clicks skipped (clickSound wrapper), pwcWhy 'click' gone with caps click.
+  State PWCK, pwk*, PW_HOOKS.click. taskPW_5 10/10, pw_click_check 12/12. Count-in still web ('count', first 0.6 s). Needs native build.
+  NOTE: other lanes bump alengine and VERSION often: fetch right before committing, redo with the next numbers.
 ## Next
 - PW 2b: worklets not BUILT for resting tracks (hook PW_HOOKS.graph in lane K's syncGraph); rebuild on off/select. Low value.
 - PW 3c (next): the EQ's spectrum (needs per-track samples: 'ts' is 256 frames only) via a tapped block; then pwcWhy's
   'display' and PW 1's selected-path exception go. Ducker 'spec' focus (32 bands, X.mxSB) still web.
-  Later: a click in 421Thalamus. Native edits: tools/perf/pw/pw3_native.py pattern (anchors, re-runnable).
+  Native edits: tools/perf/pw/pw3_native.py pattern (anchors, re-runnable).
 - NOTE (scheduling chat, 6 Dec 02:20, the user's wish): the Pro EQ's spectrum from 421Thalamus (your PW 3c) is now lane EQS's job (task EQS). Skip PW 3c, take your next item; do not touch vizEQ2 or dev_eq.h's spectrum.

@@ -57,6 +57,7 @@ CHECKS=(
   "np_scriptinst_check:out-npscriptinst"  # task NP 20: script instruments (XT-EX10) as the engine's "xsi": follows the page's own worklet, voices, NaN, safety, refused programs
   "np_devread_check:out-npdevread"  # task NP 21: user and script devices' read-outs (safety, cost, voices, snapshots) reach the page; never from an export
   "pw_devgr_check:out-pwdevgr"     # task PW 3: comp, limit, gate, OTT and Multiband displays from the engine ("dr" in the meter line); never from an export
+  "pw_click_check:out-pwclick"   # task PW 5: the metronome's click in the engine, on its beats' frames, past the meters, off = bit for bit
   "np_where_check:out-npwhere"  # task NP 22: 'where' says which second of the song is heard now (MIDI clock and time code in step); slope 1, jitter, head start, loop, no click
 )
 n=0; ok=0; failed=(); retried=()
