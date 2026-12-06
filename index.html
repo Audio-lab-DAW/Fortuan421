@@ -55401,6 +55401,11 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   '.dev .abx .abt{padding:2px;gap:2px}.dev .abx .abt>button{border-radius:6px}'+
   '@media (prefers-reduced-motion:reduce){'+A+'{animation:none}}';
  document.head.appendChild(st)})();
+/* live fix (6 Dec): the scale ticks on faders (span.scS inside .tvt / .fd) share their class name with the Shortcuts page's search box (.scS,
+   unscoped), so every fader drew a dark rounded 34 px box with border at its top. Undo the search-box look for the tick holder only. */
+(function lfScaleTicks(){const st=document.createElement('style');
+ st.textContent='.tvt .scS:not(#_a):not(#_b),.fd .scS:not(#_a):not(#_b){display:block;position:absolute;inset:0;height:auto;padding:0;gap:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none}';
+ document.head.appendChild(st)})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it
