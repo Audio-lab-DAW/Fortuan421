@@ -6503,20 +6503,54 @@ function mapSongEnd(){let e=0;for(const t of S.tracks)for(const c of t.clips)e=M
 
 /* instant estimate of the loudness map straight from the clip data (no audio rendering) */
 function mapAlloc(){const end=mapSongEnd(),N=Math.ceil(end*4);if(!end)return null;if(!MAP.d||MAP.d.N!==N||MAP.d.bpm!==S.bpm){const F=n=>new Float32Array(n);MAP.d=mapGrow(MAP.d,N,end,S.bpm)}return MAP.d}
-function mapEstimate(){if(!S.tracks.length)return;const D=mapAlloc();if(!D)return;const N=D.N,nch=Math.ceil(D.end/MAPCH),need=[],SG=mapSigs();for(let ci=0;ci<nch;ci++){const hs=mapHash(ci,SG);if(D.h[ci]!==hs){need.push(ci);if(MPK.hs&&MPK.hs[ci]!==undefined&&MPK.hs[ci]!==hs)MPK.fill(0,ci*MAPCH*4,Math.min(MPK.length,(ci+1)*MAPCH*4));(MPK.hs=MPK.hs||[])[ci]=hs}}if(!need.length)return;
+function mapEstimate(){if(!S.tracks.length)return;const D=mapAlloc();if(!D)return;const N=D.N,nch=Math.ceil(D.end/MAPCH),need=[],H=mpqHashes(D);for(let ci=0;ci<nch;ci++){const hs=H[ci];
+    if(D.h[ci]===hs&&D.sf[ci]){/* task MQ 1: the edit was taken back (undo): the measurement is valid again, shown at once; a piece whose values were replaced by a guess is measured again */
+      if(D.sf[ci]===2)D.h[ci]=0;else{const a=ci*MAPCH*4,b=Math.min(N,(ci+1)*MAPCH*4);for(let q=a;q<b;q++){mpqScale(D,q,1);if(D.st[q]===3)D.st[q]=2}D.sf[ci]=0;MPQ.gen++;MPQ.lu=1;dirty=true}}
+    if(D.h[ci]!==hs){need.push(ci);if(MPK.hs&&MPK.hs[ci]!==undefined&&MPK.hs[ci]!==hs)MPK.fill(0,ci*MAPCH*4,Math.min(MPK.length,(ci+1)*MAPCH*4));(MPK.hs=MPK.hs||[])[ci]=hs}}
+  MPQ.todo=need.length;MPQ.nch=nch;if(!need.length&&MAP.A&&MAP.A.length===N){if(MPQ.lu){MPQ.lu=0;mapLU(D)}return}
   const A=new Float32Array(N),LO=new Float32Array(N),MD=new Float32Array(N),HI=new Float32Array(N),solo=S.tracks.some(t=>t.solo),spb=60/S.bpm;
   const add=(q,a,fl,fm,fh)=>{if(q<0||q>=N||!(a>=0)||!isFinite(a))return;A[q]+=a;const e=a*a;LO[q]+=e*fl;MD[q]+=e*fm;HI[q]+=e*fh};
-  for(const t of S.tracks){if(solo?!t.solo:t.mute)continue;const I=t.inst,pr=I&&I.preset,tg=t.vol*(I&&I.gain!=null?Math.min(1.2,I.gain*1.4):.8);
+  for(const t of S.tracks){if(solo?!t.solo:t.mute)continue;let ag=1,am=false;{/* task MQ 1: the groups a track plays through count too (their faders and mutes) */let p=t,k=0;while(k++<8){let gp=null;try{gp=mxDestT(p)}catch(e){}if(!gp||gp===t)break;ag*=gp.vol;if(gp.mute)am=true;p=gp}}if(am)continue;const I=t.inst,pr=I&&I.preset,tg=ag*t.vol*(I&&I.gain!=null?Math.min(1.2,I.gain*1.4):.8);
     for(const c of t.clips){if(c.mute)continue;const q0=Math.max(0,Math.floor(c.start*4)),q1=Math.min(N,Math.ceil((c.start+c.len)*4));
       if(c.notes){const perc=pr==='kick'||pr==='drums'||pr==='perc'||pr==='pluck'||pr==='keys'||/^z/.test(pr||''),sfx=pr==='sfx';
         for(const n of c.notes){if(n.m||n.s<c.off||n.s>=c.off+c.len)continue;const nb=c.start+n.s-c.off,ln=Math.min(n.l,c.off+c.len-n.s),f=440*Math.pow(2,(n.p-69)/12);let fl=f<200?1:f<500?.4:.12,fm=f<200?.15:f<2000?.7:.3,fh=f<2000?.1:.7;
           if(pr==='kick'){fl=1;fm=.1;fh=.05}else if(pr==='drums'||/^z/.test(pr||'')){if(n.p===36||n.p===35){fl=1;fm=.1;fh=.05}else if(n.p>=42&&n.p<=46||n.p>=49){fl=0;fm=.15;fh=1}else{fl=.1;fm=1;fh=.4}}else if(pr==='perc'){fl=.15;fm=1;fh=.35}else if(sfx){fl=.1;fm=.6;fh=1}
           const s0=Math.floor(nb*4),s1=Math.min(N,Math.ceil((nb+ln)*4)),base=n.v*tg;for(let q=Math.max(0,s0);q<Math.max(s1,s0+1)&&q<N;q++){const u=(q-s0)/4;let a=base;if(perc)a*=Math.exp(-u/(pr==='kick'?.35:pr==='drums'?.2:.8));else if(sfx){const w=Math.max(.25,ln);a*=.35+.65*Math.min(1,(q-s0)/4/w)}else a*=u<.1?.7+u*3:1;if(q<q0||q>=q1)continue;add(q,a*(pr==='kick'||pr==='drums'?1:.75),fl,fm,fh)}}}
-      else{const B=srcView(c);if(!B||!B.buf)continue;const ch=B.buf.getChannelData(0),sr=B.buf.sampleRate,g=(c.gain!=null?c.gain:1)*t.vol;for(let q=q0;q<q1;q++){const sb=c.off+(q/4-c.start),i0=Math.floor(sb*spb*sr),i1=Math.floor((sb+.25)*spb*sr);if(i1<0||i0>=ch.length)continue;let pk=0;const st=Math.max(1,Math.floor((i1-i0)/48));for(let i=Math.max(0,i0);i<Math.min(ch.length,i1);i+=st){const v=Math.abs(ch[i]);if(v>pk)pk=v}add(q,pk*g,.34,.33,.33)}}}}
-  for(const ci of need){const a=ci*MAPCH*4,b=Math.min(N,(ci+1)*MAPCH*4);for(let q=a;q<b;q++){if(D.st[q]>=2){D.st[q]=3;continue}/* analysed before: keep the real measurement (shown dimmed) until the new one arrives, never swap in a guess */
-    const v=Math.min(1.6,A[q]*.55);D.mx[q]=v;D.mn[q]=-v*.92;D.lo[q]=LO[q];D.mid[q]=MD[q];D.hi[q]=HI[q];const r=A[q]*.3;D.ms[q]=r*r*2;D.pk[q]=v;D.st[q]=1}}
-  mapLU(D);dirty=true}
-function mapSchedule(ms){if(!MAP.et)MAP.et=setTimeout(()=>{MAP.et=0;try{mapEstimate()}catch(e){}},40);clearTimeout(MAP.tm);MAP.tm=setTimeout(()=>{MAP.tm=0;if(play.on||MAP.busy||IBCTX){MAP.tm=0;if(play.on)mapSchedule(4000);else if(MAP.busy)MAP.again=1;return}(window.requestIdleCallback||setTimeout)(mapAnalyze)},ms||350)}
+      else{const B=srcView(c);if(!B||!B.buf)continue;const ch=B.buf.getChannelData(0),sr=B.buf.sampleRate,g=(c.gain!=null?c.gain:1)*t.vol*ag;for(let q=q0;q<q1;q++){const sb=c.off+(q/4-c.start),i0=Math.floor(sb*spb*sr),i1=Math.floor((sb+.25)*spb*sr);if(i1<0||i0>=ch.length)continue;let pk=0;const st=Math.max(1,Math.floor((i1-i0)/48));for(let i=Math.max(0,i0);i<Math.min(ch.length,i1);i+=st){const v=Math.abs(ch[i]);if(v>pk)pk=v}add(q,pk*g,.34,.33,.33)}}}}
+  MAP.A=A;
+  for(const ci of need){const a=ci*MAPCH*4,b=Math.min(N,(ci+1)*MAPCH*4);let lost=0,was=0;for(let q=a;q<b;q++){const gs=()=>{const v=Math.min(1.6,A[q]*.55);D.mx[q]=v;D.mn[q]=-v*.92;D.lo[q]=LO[q];D.mid[q]=MD[q];D.hi[q]=HI[q];const r=A[q]*.3;D.ms[q]=r*r*2;D.pk[q]=v};
+      if(D.st[q]>=2){was=1;/* task MQ 1: measured before. The real measurement stays (shown dimmed) and follows the edit at once: it is scaled by how much the estimate of this cell moved
+          (a fader, a mute, notes added or removed), so the map answers while you drag; the new measurement then replaces it. Where there was silence before, the estimate itself is shown */
+        const e=D.es[q];if(e>1e-6)mpqScale(D,q,Math.min(4,Math.max(.001,A[q]/e)));else if(A[q]>1e-6||D.sc[q]<0){gs();D.sc[q]=-1;lost=1}D.st[q]=3;continue}
+      gs();D.st[q]=1}
+    if(was)D.sf[ci]=lost?2:1}
+  MPQ.lu=0;MPQ.gen++;mapLU(D);dirty=true}
+/* ===== task MQ 1 (the user, 6 Dec 2026: "improve the loudness map so it is basically instant ... it's just loading all the time and you don't really know if it's already loaded ... it needs to be dynamic",
+   without taking much CPU). What changed, all inside the map's own code (no sound engine change; the pieces are still rendered by renderMix in its fast mode at 11 kHz):
+   - an edit shows at once: measured cells are scaled by how much the instant estimate moved (mapEstimate above), and an undo brings the old measurement straight back;
+   - only what is heard in the map's render makes a piece out of date: effect settings are not part of it (the fast render never had effects), so turning an effect knob no longer re-measures the song;
+   - measuring no longer stops while the song plays or while the mouse moves: one piece at a time, nearest to the playhead (playing) or to the middle of the view (stopped), with a pause after each
+     piece (longer while playing: at least 0.7 s, six times the piece's own render time), and it waits during a drag and while scrolling;
+   - the piece list is looked at again before every piece, so a new edit is measured next instead of after the whole pass;
+   - the lane says what it is doing: "updating 63 %" or "up to date" (mpqState), and it checks by itself every 2 s that nothing was missed. ===== */
+const MPQ={gen:0,chg:0,run:0,dn:0,dt:0,todo:0,nch:0,hk:null,hg:-1,ht:0,lu:0,chk:0};
+addEventListener('pointerdown',()=>{MPQ.dn=1;MPQ.dt=performance.now()},{passive:true,capture:true});for(const k of['pointerup','pointercancel','blur'])addEventListener(k,()=>{MPQ.dn=0},{passive:true,capture:true});
+/* a drag or a scroll is going on (a pointer that went down and was never seen coming up stops counting after 4 s without movement) */
+function mpqHands(){const n=performance.now();return(MPQ.dn&&n-Math.max(MPQ.dt,LPTR||0)<4000)||n-(LWH||0)<300}
+/* every piece's fingerprint, worked out once per change (and, while stopped, at most 2 s old, for a change that did not announce itself; while playing only an announced change counts, so values that playback itself moves never start a measurement) */
+function mpqHashes(D){const nch=Math.ceil(D.end/MAPCH),n=performance.now();if(MPQ.hk&&MPQ.hg===MPQ.chg&&MPQ.hk.length===nch&&MPQ.hb===S.bpm&&(play.on||n-MPQ.ht<2000))return MPQ.hk;const SG=mapSigs(),H=[];for(let ci=0;ci<nch;ci++)H.push(mapHash(ci,SG));MPQ.hk=H;MPQ.hg=MPQ.chg;MPQ.hb=S.bpm;MPQ.ht=n;return H}
+/* one cell's measured values brought to the scale r (1 = as measured) */
+function mpqScale(D,q,r){const o=D.sc[q];if(!(o>0)||o===r)return;const f=r/o,f2=f*f;D.ms[q]*=f2;D.lo[q]*=f2;D.mid[q]*=f2;D.hi[q]*=f2;D.pk[q]*=f;D.mn[q]*=f;D.mx[q]*=f;D.sc[q]=r}
+const mpqWait=ms=>new Promise(r=>setTimeout(r,ms));
+/* the state, written after the lane's own label: how much of the song is measured for the song as it is now */
+function mpqState(g,w,h){const MH=mshOf(),y=AY+TOTH+MSY0-V.y;if(y>h||y+MH<AY)return;const D=MAP.d,n=performance.now();
+  if(D&&!MPQ.run&&!MAP.tm&&!MAP.et&&n-MPQ.chk>2000&&AOS.fg&&!IBCTX&&!play.on){MPQ.chk=n;try{const H=mpqHashes(D);let t=0;for(let ci=0;ci<H.length;ci++)if(D.h[ci]!==H[ci])t++;MPQ.todo=t;MPQ.nch=H.length;if(t)mapSchedule(60)}catch(e){}}
+  if(MH<30||!D)return;const view=UI.mapView||'loud';g.save();g.font='600 9px Inter,system-ui,sans-serif';const x=Math.max(X0,0)+10+g.measureText('MASTER · '+({loud:'loudness map',wave:'waveform',color:'colour waveform',outline:'outline waveform'}[view]||'')).width,nch=Math.max(1,MPQ.nch),todo=Math.min(nch,MPQ.todo);
+  if(todo>0){g.fillStyle='rgba(255,255,255,.5)';g.fillText(' · updating '+Math.min(99,Math.floor((nch-todo)/nch*100))+' %',x,y+11)}else{g.fillStyle='rgba(62,207,142,.8)';g.fillText(' · up to date',x,y+11)}g.restore()}
+{const _d=drawMasterLane;drawMasterLane=function(g,w,h){const r=_d.apply(this,arguments);try{mpqState(g,w,h)}catch(e){}return r}}
+/* the glass engine's copy of the lane is rebuilt when the map's values change (its own check only counts measured cells, and not while playing) */
+{const _q=uvXQuick;uvXQuick=function(){return gleStr(_q.apply(this,arguments),'mq'+MPQ.gen)}}
+function mapSchedule(ms){MPQ.chg++;if(!MAP.et)MAP.et=setTimeout(()=>{MAP.et=0;try{mapEstimate()}catch(e){}},30);clearTimeout(MAP.tm);MAP.tm=setTimeout(()=>{MAP.tm=0;if(MPQ.run){MAP.again=1;return}if(IBCTX)return;mapAnalyze()},ms||150)}
 const MAPCH=16,MAPPRE=1;
 /* how far back to start rendering a piece so notes that are still ringing at its start are heard (pads, held bass) */
 function mapPre(b){let pre=MAPPRE;for(const t of S.tracks){if(!t.inst)continue;for(const c of t.clips){if(c.mute||!c.notes||c.start>=b||c.start+c.len<=b)continue;for(const n of c.notes){if(n.m||n.s<c.off)continue;const nb=c.start+n.s-c.off;if(nb<b&&nb+n.l>b)pre=Math.max(pre,b-nb+.25)}}}return Math.min(32,pre)}
@@ -6524,14 +6558,14 @@ const mapSigs=()=>{const m=new Map(),mod=new Set();/* a parameter that a modulat
   for(const t of S.tracks)for(const md of t.mods||[])if(!md.off)for(const r of md.routes){mod.add(r.pid);if(r.pid.startsWith('x:')){const it=t.macro&&t.macro.items.find(o=>o.id===r.pid.split(':')[2]);if(it)for(const q of it.routes)mod.add(q.pid)}}
   for(const t of S.tracks){let inst=t.inst||0,fx=t.fx;if(mod.size){const mine=[...mod].map(p=>p.split(':')).filter(a=>a[1]===t.id);if(mine.some(a=>a[0]==='i'||a[0]==='c'))inst=(t.inst&&t.inst.preset)||0;
       fx=t.fx.map(f=>{let o=f;for(const a of mine)if(a[0]==='f'&&a[2]===f.id){if(o===f)o={...f,p:{...f.p}};o.p[a.slice(3).join(':')]='~'}return o})}
-    m.set(t.id,JSON.stringify([t.id,mod.has('t:'+t.id+':vol')?'~':t.vol,mod.has('t:'+t.id+':pan')?'~':t.pan,t.mute,t.solo,fx,inst]))}return m};
+    m.set(t.id,JSON.stringify([t.id,mod.has('t:'+t.id+':vol')?'~':t.vol,mod.has('t:'+t.id+':pan')?'~':t.pan,t.mute,t.solo,inst]))}return m};/* task MQ 1: without the effects (fx above is no longer used): the map's fast render has none */
 function mapHash(ci,SG){SG=SG||mapSigs();const b0=ci*MAPCH-MAPPRE,b1=(ci+1)*MAPCH,o=[S.bpm];for(const t of S.tracks){const cl=[];for(const c of t.clips)if(c.start+c.len>b0&&c.start<b1)cl.push([c.start,c.len,c.off,c.mute,c.buf,c.gain,c.fi,c.fo,c.notes?c.notes.length+':'+(c.notes.reduce((a,n)=>a+n.p*7+n.s*13+n.l*3+(n.m?1:0),0)):0,c.env?JSON.stringify(c.env):0,c.warp?warpSig(c):0]);if(cl.length)o.push(SG.get(t.id),cl)}return JSON.stringify(o)}
 /* ===== loudness map: measured the way loudness meters measure (ITU-R BS.1770 / EBU R128) =====
    Each quarter-beat cell stores the K-weighted mean square of both channels and the sample peak. The map shows momentary loudness: the K-weighted energy over a 400 ms window
    around each cell, in LUFS, on a fixed scale (−48 to 0 LUFS). Fixed means a quiet song looks quiet and a loud song looks loud; one loud spot never rescales the rest.
    A cell is either estimated from the notes (dim, until measured), measured (full colour), or measured but out of date after an edit (dim until re-measured). */
-function mapNewD(N,end,bpm){const F=n=>new Float32Array(n);return{N,mn:F(N),mx:F(N),lo:F(N),mid:F(N),hi:F(N),ms:F(N),pk:F(N),lu:F(N).fill(-120),st:new Uint8Array(N),end,bpm,h:[]}}
-function mapGrow(O,N,end,bpm){const D=mapNewD(N,end,bpm);if(O&&O.bpm===bpm){const n=Math.min(N,O.N);for(const k of['mn','mx','lo','mid','hi','ms','pk','lu','st'])if(O[k])D[k].set(O[k].subarray(0,n));D.h=O.h.slice(0,Math.ceil(n/(MAPCH*4)))}/* the song got longer or shorter: keep what was already measured */return D}
+function mapNewD(N,end,bpm){const F=n=>new Float32Array(n);return{N,mn:F(N),mx:F(N),lo:F(N),mid:F(N),hi:F(N),ms:F(N),pk:F(N),lu:F(N).fill(-120),st:new Uint8Array(N),es:F(N),sc:F(N).fill(1),end,bpm,h:[],sf:[]}}
+function mapGrow(O,N,end,bpm){const D=mapNewD(N,end,bpm);if(O&&O.bpm===bpm){const n=Math.min(N,O.N);for(const k of['mn','mx','lo','mid','hi','ms','pk','lu','st','es','sc'])if(O[k])D[k].set(O[k].subarray(0,n));D.h=O.h.slice(0,Math.floor(n/(MAPCH*4)));D.sf=(O.sf||[]).slice(0,D.h.length)}/* the song got longer or shorter: keep what was already measured */return D}
 function kBiquads(sr){/* K-weighting: +4 dB high shelf at ~1.68 kHz, then a 38 Hz high-pass (RBJ designs, as used by pyloudnorm / libebur128 at any sample rate) */
   const sh=(()=>{const G=3.999843853973347,f0=1681.974450955533,Q=.7071752369554196,K=Math.tan(Math.PI*Math.min(f0,sr*.45)/sr),Vh=Math.pow(10,G/20),Vb=Math.pow(Vh,.4996667741545416),a0=1+K/Q+K*K;return[(Vh+Vb*K/Q+K*K)/a0,2*(K*K-Vh)/a0,(Vh-Vb*K/Q+K*K)/a0,2*(K*K-1)/a0,(1-K/Q+K*K)/a0]})();
   const hp=(()=>{const f0=38.13547087602444,Q=.5003270373238773,K=Math.tan(Math.PI*f0/sr),a0=1+K/Q+K*K;return[1,-2,1,2*(K*K-1)/a0,(1-K/Q+K*K)/a0]})();return[sh,hp]}
@@ -6540,20 +6574,27 @@ function kFilter(x,sr){const y=new Float32Array(x.length),[A,B]=kBiquads(sr);let
 function mapLU(D){/* momentary loudness: the mean over a 400 ms window, counting only cells that have a value, so the edge of a piece that is not measured yet does not sag and then jump */
   const cell=60/D.bpm/4,k=Math.max(1,Math.round(.4/cell)),h=k>>1,N=D.N,P=new Float64Array(N+1),C=new Uint32Array(N+1);for(let i=0;i<N;i++){const on=D.st[i]!==0;P[i+1]=P[i]+(on?D.ms[i]:0);C[i+1]=C[i]+(on?1:0)}
   for(let c=0;c<N;c++){const a=Math.max(0,c-h),b=Math.min(N,c-h+k),n=C[b]-C[a];if(!n||D.st[c]===0){D.lu[c]=D.st[c]===0?-120:D.lu[c];if(!n)continue}const m=(P[b]-P[a])/n;D.lu[c]=m>1e-12?-.691+10*Math.log10(m):-120}}
-async function mapAnalyze(){const end=mapSongEnd();if(!end||MAP.busy||!S.tracks.length)return;MAP.busy=1;dirty=true;const bpm=S.bpm,N=Math.ceil(end*4);
+async function mapAnalyze(){const end=mapSongEnd();if(!end||!S.tracks.length)return;if(MPQ.run){MAP.again=1;return}MPQ.run=1;dirty=true;const bpm=S.bpm,N=Math.ceil(end*4);
   if(!MAP.d||MAP.d.N!==N||MAP.d.bpm!==bpm)MAP.d=mapGrow(MAP.d,N,end,bpm);
-  const D=MAP.d,nch=Math.ceil(end/MAPCH),sr=11025,spq=sr*60/bpm/4,k1=1-Math.exp(-6.2832*200/sr),k2=1-Math.exp(-6.2832*2000/sr);
-  try{const cur=Math.floor((V.x+arrW/V.ppb/2)/MAPCH),order=[...Array(nch).keys()].sort((a,b)=>Math.abs(a-cur)-Math.abs(b-cur));
-    const SG=mapSigs();for(const ci of order){if(play.on||!AOS.fg||S.bpm!==bpm||MAP.d!==D){MAP.again=1;break}const hs=mapHash(ci,SG);if(D.h[ci]===hs)continue;
+  const D=MAP.d,nch=Math.ceil(end/MAPCH),sr=11025,spq=sr*60/bpm/4,k1=1-Math.exp(-6.2832*200/sr),k2=1-Math.exp(-6.2832*2000/sr),bad=new Set();let back=0;
+  try{for(;;){if(!AOS.fg){back=1;MAP.again=1;break}if(S.bpm!==bpm||MAP.d!==D||IBCTX||mapSongEnd()!==end){MAP.again=1;break}
+      if(MAP.et||!MAP.A||MAP.A.length!==N){clearTimeout(MAP.et);MAP.et=0;try{mapEstimate()}catch(e){}if(MAP.d!==D){MAP.again=1;break}}
+      /* the next piece: out of date and nearest to where you listen (ahead of the playhead first) or look */
+      const H=mpqHashes(D),cur=play.on?curDisp()/MAPCH:(V.x+arrW/V.ppb/2)/MAPCH;let ci=-1,bd=1e9,todo=0;for(let c=0;c<nch;c++){if(D.h[c]===H[c])continue;todo++;if(bad.has(c))continue;const m=c+.5-cur,d=play.on&&m<-.5?-m+nch:Math.abs(m);if(d<bd){bd=d;ci=c}}
+      MPQ.todo=todo;MPQ.nch=nch;if(ci<0)break;const hs=H[ci],t0=performance.now(),q0=ci*MAPCH*4,qN=Math.min(N,(ci+1)*MAPCH*4),A0=MAP.A.slice(q0,qN);
       try{const b0=Math.max(0,ci*MAPCH-mapPre(ci*MAPCH)),b1=Math.min(end,(ci+1)*MAPCH),buf=await renderMix(sr,b0,b1,0,false,null,true);if(MAP.d!==D)break;
-        const L=buf.getChannelData(0),R=buf.getChannelData(buf.numberOfChannels>1?1:0),KL=kFilter(L,sr),KR=buf.numberOfChannels>1?kFilter(R,sr):KL,q0=ci*MAPCH*4,qN=Math.min(N,(ci+1)*MAPCH*4),off=(ci*MAPCH-b0)*60/bpm*sr,n=qN-q0;
+        const L=buf.getChannelData(0),R=buf.getChannelData(buf.numberOfChannels>1?1:0),KL=kFilter(L,sr),KR=buf.numberOfChannels>1?kFilter(R,sr):KL,off=(ci*MAPCH-b0)*60/bpm*sr,n=qN-q0;
         const mn=new Float32Array(n),mx=new Float32Array(n),lo=new Float32Array(n),md=new Float32Array(n),hi=new Float32Array(n),ms=new Float32Array(n),pk=new Float32Array(n),cn=new Float32Array(n);let l1=0,l2=0;
         for(let i=Math.max(0,Math.floor(off-spq*2));i<L.length;i++){const x=(L[i]+R[i])*.5;l1+=k1*(x-l1);l2+=k2*(x-l2);if(i<off)continue;const q=Math.floor((i-off)/spq);if(q>=n)break;
           if(x<mn[q])mn[q]=x;if(x>mx[q])mx[q]=x;lo[q]+=l1*l1;const m=l2-l1;md[q]+=m*m;const hh=x-l2;hi[q]+=hh*hh;ms[q]+=KL[i]*KL[i]+KR[i]*KR[i];cn[q]++;const a=Math.max(Math.abs(L[i]),Math.abs(R[i]));if(a>pk[q])pk[q]=a}
-        for(let q=0;q<n;q++){const Q=q0+q;D.mn[Q]=mn[q];D.mx[Q]=mx[q];D.lo[Q]=lo[q];D.mid[Q]=md[q];D.hi[Q]=hi[q];D.ms[Q]=cn[q]?ms[q]/cn[q]:0;D.pk[Q]=pk[q];D.st[Q]=2}
-        D.h[ci]=hs;mapLU(D);dirty=true}catch(err){/* one piece failing never blanks the map: its old values stay and it is tried again next time */console.warn('AudioLab loudness map: piece',ci,err)}
-      await new Promise(r=>(window.requestIdleCallback||setTimeout)(r,{timeout:400}));while(performance.now()-Math.max(LWH||0,LPTR||0)<600&&!play.on)await new Promise(r=>setTimeout(r,250))/* one chunk per idle gap, and never while you are scrolling or dragging */}
-    if(MAP.again){MAP.again=0;mapSchedule(1200)}}catch(e){}finally{MAP.busy=0;dirty=true}}
+        for(let q=0;q<n;q++){const Q=q0+q;D.mn[Q]=mn[q];D.mx[Q]=mx[q];D.lo[Q]=lo[q];D.mid[Q]=md[q];D.hi[Q]=hi[q];D.ms[Q]=cn[q]?ms[q]/cn[q]:0;D.pk[Q]=pk[q];D.st[Q]=2;D.es[Q]=A0[q];D.sc[Q]=1}
+        D.h[ci]=hs;D.sf[ci]=0;MPQ.todo=Math.max(0,todo-1);MPQ.gen++;mapLU(D);dirty=true;
+        if(MAP.et){/* edited while this piece was rendered: what was just measured follows the edit at once and is measured again */clearTimeout(MAP.et);MAP.et=0;try{mapEstimate()}catch(e){}if(MAP.d!==D)break}
+      }catch(err){/* one piece failing never blanks the map: its old values stay and it is tried again next time */bad.add(ci);console.warn('AudioLab loudness map: piece',ci,err)}
+      /* pacing: stopped, one piece per idle gap; playing, a pause of at least 0.7 s (six times the piece's render time, at most 3 s) so playback and scrolling keep their frames; never during a drag or a scroll */
+      const T=performance.now()-t0;await new Promise(r=>(window.requestIdleCallback||setTimeout)(r,{timeout:200}));
+      const gap=play.on?Math.min(3000,Math.max(700,6*T)):performance.now()-(LPTR||0)<250?200:0;if(gap)await mpqWait(gap);while(mpqHands())await mpqWait(120)}
+  }catch(e){}finally{MPQ.run=0;dirty=true;MPQ.bk=bad.size?Math.min(12,(MPQ.bk||0)+1):0;/* in the background nothing is scheduled: the lane's own check (mpqState) starts it again when the app is in front; a piece that keeps failing is tried again ever more slowly */if(back)MAP.again=0;else if(MAP.again||bad.size){MAP.again=0;mapSchedule(bad.size?5000*MPQ.bk:400)}}}
 const MPK=new Float32Array(4*4000);
 function drawMasterLane(g,w,h){
   const MH=mshOf(),y=AY+TOTH+MSY0-V.y;if(y>h||y+MH<AY)return;
