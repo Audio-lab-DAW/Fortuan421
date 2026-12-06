@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.806',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.807',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -53682,6 +53682,24 @@ setInterval(()=>{try{if(RBUF.starting||RBUF.src!=='master')return;const nd=RBUF.
   if(nd&&nd.np){if(!ok||nd.A!==npRtApi()){capUnhook();RBUF.node=null;capListen('master')}else nd.A.cmd('retro',{sec:nd.sec}).catch(()=>{})}
   else if(ok&&nd){capUnhook();RBUF.node=null;capListen('master')}}catch(e){}},2000);
 /* end of task NP 26 */
+/* v0.807 (task NP 27, lane V): a MIDI keyboard plays 421Thalamus's instrument, not the web engine's copy. Lane J's fast MIDI
+   notes (LT-3a: the shell reads the keyboard and posts its notes straight into the track's web worklet) took the armed track's
+   keys before the live-notes path to the engine (task NB) saw them, so with 421Thalamus on a MIDI keyboard was heard from the web
+   engine's instrument and effects (out of step with the engine's mix, and the web engine kept awake for it, PW 6's hint for
+   lane J). Now the fast path steps aside for every track 421Thalamus plays live notes for (nbLiveOk): its keys go to the engine
+   like the QWERTY piano's, Push's and the on-screen keys', with the sustain pedal (ccLive). A 1 s check notices the engine coming
+   up or going and lets lane J's fast path set itself up again (ltFastSoon). 421Thalamus off, or UI.npFast===false: lane J's fast
+   path exactly as before. The web engine is unchanged. LT_HOOKS.fastNotes() names such tracks with why '421Thalamus'.
+   Wraps ltFastKind and ltFastEval (lane J's), nothing else of theirs is changed. Names npLf..., NPLF. */
+const NPLF={sig:'',taken:new Set(),evals:0};
+function npLfOn(){return UI.npFast!==false&&typeof NBE==='object'&&!!NBE.on&&!!NBE.ready}
+function npLfTakes(t){try{return!!(t&&t.inst&&npLfOn()&&nbLiveOk(t))}catch(e){return false}}
+{const _k=ltFastKind;ltFastKind=function(x){if(x&&x.inst&&x.id!=null&&npLfTakes(x)){NPLF.taken.add(x.id);return null}return _k.apply(this,arguments)}}
+{const _e=ltFastEval;ltFastEval=function(){NPLF.taken.clear();NPLF.evals++;const r=_e.apply(this,arguments);
+  try{for(const id of NPLF.taken)if(LTF.why.get(id)==='page')LTF.why.set(id,'421Thalamus')}catch(e){}return r}}
+function npLfSig(){let A=null;try{A=nbApi()}catch(e){}return npLfOn()&&A&&A.live?'on':''}
+setInterval(()=>{try{if(!ltFastOK())return;const s=npLfSig();if(s!==NPLF.sig){NPLF.sig=s;ltFastSoon()}}catch(e){}},1000);
+/* end of task NP 27 */
 /* v0.629 (task FT-F39b, lane I2): OSC remote control (Open Sound Control over the network, UDP), in the Fortuan 4:2:1 desktop app.
    A phone or tablet app (TouchOSC, Open Stage Control, Lemur and similar) or another program sends OSC messages to this computer's
    port; Fortuan 4:2:1 answers with the state (feedback) to the address and port given. The shell's side is desktop/ft-osc.js

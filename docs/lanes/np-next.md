@@ -9,8 +9,7 @@ Voice instruments (VX) complete: keep vxsyn/vxkit working. Never request builds:
 11. DONE v0.750, alengine 0.73: MIDI clock and time code (FT-F39a) in step with 421Brain: 'where' (heard second), page npMc* moves
     ftF39Perf/ftF39Lead by the measured shift. Left: follow's in-step check still uses the web latency (small); sample-exact MIDI out
     from the engine only if the user asks.
-12. Header and mixer scopes (UF3): a stereo sample snapshot per track in the meter line (also on NB's list: ask NB before taking it).
-13. DONE (Sing Synth) v0.671, alengine 0.57: input hook (wantsInput/input/inputEnd via 'monitor'), native tracker; 'caps'.
+12 done by NB. 13. DONE (Sing Synth) v0.671, alengine 0.57: input hook (wantsInput/input/inputEnd via 'monitor'), native tracker; 'caps'.
 13b. DONE v0.694, alengine 0.61: Mouth Kit detector+features+kNN in vx_kit.cpp ('vxk' cmd/event, npvk in the scene, npVk*); the
     shell lacked 'caps' in COMMANDS (NP 13 never switched on in the app): added with 'vxk'.
 14. Spectral editor render (FT-F22b): JS STFT offline, works (new recording); native STFT only for speed, last.
@@ -33,7 +32,9 @@ postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros
   421Thalamus ('vxin' = monitor + mode "add", alengine 0.89, np_voicein_check, taskNP_25, v0.781; PW 'mic' reason stays: the page
   worklet reads pitch + records takes). Run 22 (6 Dec): NP 26 Capture's sound buffer (master) from the engine ('retro', np_retro.h,
   shell al:native-retro, alengine 0.98, npRt*, np_retro_check, taskNP_26, v0.794); the input buffer stays web (reads the mic).
-  Next: count-in click in the engine (PW's 'count': ask PW first); 14 native STFT (last); rack chain meters; 'NB needs'.
+  Wind-down (CLAUDE.md, 4 runs from 6 Dec 16:00): run 1 = NP 27 v0.807 MIDI keyboard to 421Thalamus (ltFastKind/ltFastEval
+  wrapped, np27, taskNP_27). Next: shell fast path lt-midi -> engine 'live' (latency); last run logs 'task NP complete' + for later
+  (count-in click is PW's; 14 native STFT; rack chain meters: the web has none either).
 ## Anchors
 - nbScene (wrappers stack; racks split nodes '<track>~rk<i>', the last carries the fader), nbKnobs/nbVals (live params from the lite
   scene), nbBounce/nbBounceOk (export), niSmpInst (instrument to engine), FTXF/ftXfG (fair compare).
