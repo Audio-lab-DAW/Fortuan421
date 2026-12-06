@@ -6535,7 +6535,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();g.font='12px Inter,system-ui,sans-serif';
   drawLanes(g,w,h);drawGroupLanes(g,w,h);S.tracks.forEach((t,i)=>{const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY||HIDT.has(t))return;
     if(!t.clips.length&&V.th>=30&&!(REC.on&&t.arm)){scLane(g,y,w);g.fillStyle=upHint()/* task UP2 */;g.fillText(t.kind==='return'?'Return track: other tracks send to it with their Send knobs (mixer)':t.kind==='group'?'Group: its tracks play through this bus':t.kind==='audio'?'Drop audio files here, or double-click to import':'Double-click to add a MIDI clip',X0+12,y+V.th/2+4)}
-    for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const G=clipGeom(i,c);if(G.x>w||G.x+G.w<0)continue;drawClipC(g,t,c,G,w)}
+    for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const G=clipGeom(i,c);if(G.x>w||G.x+G.w<0)continue;if(PACR&&!paVis(G.x,G.y,G.w,G.h)){const e=CLC.get(c.id);if(e)e.u=FRN;continue}/* task PA 10: clipped away anyway */drawClipC(g,t,c,G,w)}
     if(REC.on&&t.arm&&play.on&&!play.counting&&!ltPreNow()){const b=curDisp(),a=REC.b0<=b?REC.b0:loopA(),x0=X0+(a-V.x)*V.ppb;g.fillStyle='rgba(255,60,60,.18)';g.fillRect(x0,y+2,(b-a)*V.ppb,V.th-5);g.fillStyle='#ff4d4d';g.fillRect(x0,y+2,(b-a)*V.ppb,2);const ns=REC.notes.get(t.id)||[];g.fillStyle='rgba(255,200,200,.9)';for(const n of ns)g.fillRect(X0+(n.s-V.x)*V.ppb,y+V.th-8-((n.p%24)/24)*(V.th-14),Math.max(2,n.l*V.ppb),2);if(t.kind==='audio')ltRecDraw(g,t,y)}});
   drawMasterLane(g,w,h);
   drawXfades(g,w,h);g.restore();drawLoopLines(g,w,h);drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
@@ -8486,7 +8486,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.837',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.838',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -36121,7 +36121,11 @@ function uvGpu(){if(UVT.gpu!=null)return UVT.gpu;let ok=false,name='';try{const 
   UVT.gpuName=name;return UVT.gpu=ok}
 /* scroll tiles: on with 'auto' only where a graphics card draws (edits are tiled everywhere: they copy nothing) */
 function uvShift(){return UVT.on===true||(UVT.on==='auto'&&uvGpu())}
-function uvUnclip(){if(UVT.clip){UVT.clip=0;arr.getContext('2d').restore()}}
+function uvUnclip(){PACR=null;/* task PA 10 */if(UVT.clip){UVT.clip=0;arr.getContext('2d').restore()}}
+/* (task PA 10) the rectangles the tiles redraw, in CSS px with a margin, while their clip is on (null on a full draw): drawArr skips clips outside them */
+var PACR=null;const PACM=12;
+{const _paP=uvPrep;uvPrep=function(){PACR=null;const r=_paP.apply(this,arguments);try{const R=UVT.last&&UVT.last.rects;if(r&&UVT.clip&&R&&R.length){const D=(window.devicePixelRatio||1)*ZOOM;PACR=R.map(q=>[q[0]/D-PACM,q[1]/D-PACM,(q[0]+q[2])/D+PACM,(q[1]+q[3])/D+PACM])}}catch(e){PACR=null}return r}}
+function paVis(x,y,w,h){const R=PACR;if(!R)return true;const x1=x+w,y1=y+h;for(let i=0;i<R.length;i++){const q=R[i];if(x<q[2]&&x1>q[0]&&y<q[3]&&y1>q[1])return true}return false}
 {const _uvSnap=arrSnap;arrSnap=function(){uvUnclip();UVT.insnap=1;try{return _uvSnap.apply(this,arguments)}finally{UVT.insnap=0}}}
 {const _uvSnapTo=snapTo;snapTo=function(cv,cache){if(cv===arr&&!UVT.insnap)UVT.base=null;/* someone else kept a copy (it may hold the playhead) */return _uvSnapTo.apply(this,arguments)}}
 {const _uvDa=drawArr;drawArr=function(phOnly){if(phOnly){/* only the playhead: its own layer leaves the canvas alone; anything else drew the canvas again */const f0=typeof PHL==='object'?PHL.n.fast:-1,r=_uvDa.apply(this,arguments);if(typeof PHL!=='object'||PHL.n.fast===f0)UVT.base=null;return r}

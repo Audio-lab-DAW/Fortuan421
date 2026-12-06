@@ -1,4 +1,4 @@
-# Lane PA cheat sheet. STATUS: task PA complete (6 Dec 2026, wind-down); lane off, 'Next' is for later.
+# Lane PA cheat sheet. STATUS: wind-down, reopened for 4 items (CLAUDE.md): 1 done (PA 10); next item 2, PA 1b.
 
 Goal: while playing with no edits the arrangement costs close to nothing; editing and zooming smooth at 240 Hz.
 Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (item PA1), this file. Measure with
@@ -13,9 +13,8 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Tried 5 Dec 18:40 UTC, measured, REVERTED (do not retry): (a) arr.style.transform (SUBPX) written at the end of frame0: drawArr's forced
   restyle (first font set) just moves to the next canvas font set (meters +43 %); needs PX's write phase. (b) ruler copied from a strip
   3 views wide while following (fonts must resolve on a connected canvas: a detached one draws another '1'): no gain, the ruler is ~0.2 ms. Tools: pa/pa_prof.py, pa/pa_time.py.
-- Tried 6 Dec 03:40 UTC, REVERTED: paSet trusting kept values (MutationObserver): noise. pa_bench.js: full lane-A draw 8.5 ms (dsA1Lines 3.1, dsA1Ruler 1.4: raster).
 - Tried 6 Dec 11:40 UTC, REVERTED (PA 8): time flag #phFlag moved by transform instead of left: Layerize 8.0 -> 9.3 ms a commit (no gain). The flag is not the Layerize trigger (PX 2j's 'both off' gain is the PHL layer); pa/pa8_probe.py.
-- Tried 6 Dec 13:40 UTC, REVERTED (PA 9): SUBPX offset by a Web Animation (pa/pa9.py, pa9_check.py): Layerize unchanged; Mac numbers first.
+- PA 10 v0.838 (wind-down item 1): PACR/paVis: drawArr's clip loop skips clips outside uvPrep's rects (clip loop 6.6 -> 0.15 ms 4k, dense song; pa10_ab.py PA_CLIPS=1).
 ## Where things are (index.html)
 - lane A drawArr ~line 6461 (full draw; fit(arr), paDockH()), drawClipC (clip picture cache CLC), drawClip (sticky names lx=max(G.x,X0)+5).
 - PHL playhead layer (#arrPhW, search 'the playhead as its own layer'): playhead is already a transform.
@@ -38,4 +37,4 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Then ruler/overview the same way. Left-overs: first canvas font set forces a restyle, songEnd(), grpOf/drawGroupLanes, gleSig per full draw.
 ## Rules
 - VERSION = highest on main + 0.001; update-notes one line; sync-app.js; lint; smoke none,keyboard (background, ~3 min); 20-minute rule, never fire tasks. Next: PA 1b (cull drawArr to R first). Smoke: cd desktop && npm ci; xvfb-run -a node tools/release-gate/smoke_electron.js --desktop desktop --secs 20 --scen none,keyboard.
-- NOTE from the scheduling chat (6 Dec 16:50): you are reopened for the four items of your 'complete' entry, one per run, see CLAUDE.md wind-down.
+- Wind-down runs left: items 2 (PA 1b), 3 (ruler/overview cached), 4 (forced restyle, scroll copies); then log 'task PA complete' again.
