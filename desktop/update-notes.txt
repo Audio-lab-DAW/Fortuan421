@@ -28,3 +28,4 @@ v0.763 live fix: the Assistant's ⚙ can use other AIs: Google Gemini, Groq, Ope
 v0.764: Black Hole's knobs sit in named sections that fold, each with a plain tooltip (task BH4 P2).
 v0.765: smoother playing with the mixer open: the Map strip's analysers and the mixer's meters stop searching the page for the same elements on every frame (task PM 4a).
 v0.766: the Pro EQ's spectrum moves smoothly: it glides between updates, rises fast and falls evenly, finer in the bass, with a hover read-out of the peak (task EQS S2).
+v0.767: the Pro EQ's analyser has its own settings (Speed, Resolution, Tilt, Range, Peak line) in the '...' button and the right-click menu, saved with the EQ (task EQS S3).

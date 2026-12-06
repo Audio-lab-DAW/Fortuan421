@@ -236,3 +236,11 @@ Not yet in `CONTROLS` (its areas are the transport, the track headers and the mi
 | `track.mono` | Mono button | `.zw .zmo` | 0.660 |
 | `track.monitorAuto` | Input monitor Auto button | `.zw .zna` | 0.660 |
 | `track.monitorIn` | Input monitor button | `.zw .zmn` | 0.660 |
+
+## Added by task EQS S3 (v0.767), the Pro EQ's analyser settings
+
+| Id | Control | Selector inside the area | Since |
+|---|---|---|---|
+| `device.eq.analyserMenu` | Pro EQ: the '...' button at the end of the analyser switch (opens Speed, Resolution, Tilt, Range, Peak line) | `.eqan [data-eqsm]` | 0.767 |
+
+Saved with the EQ in the project as `f.p.eqs`: `sp` (s, m, f, v), `res` (l, m, h, x), `tilt` (0, 3, 4.5, 6), `rng` (60, 90, 120), `pk` (hold, freeze; absent = off). Missing keys are the defaults (m, m, 4.5, 90, off).

@@ -14,14 +14,17 @@ Never: PM's pm2Q/pm2Put (keep using), PW's pwcWhy/pwNeed (wrap pwgFed only), NB'
   Numbers: aleqspeccheck 35/35 (61 us a report = 0.18 % of a core at 30/s, device side ~0), eqs_spec_check 13/13 (~90 us a
   report through the engine on 2 slow cores), pm2b 0.745 -> 0.744 ms (web path), eqs_bench web 0.88 vs engine 0.86 ms same picture.
   Note: on the playback path (H26) the EQ renders ~40 ms ahead, so the spectrum is that much early (S2 may delay by tbAheadMs).
-## Next
-- S2 motion: page-side state per EQ (Float32Arrays made once): attack fast, fall per Speed (Slow/Medium/Fast/Very fast, dB/s),
-  interpolate between reports at screen rate (keep prev+next report, t = (now - at) / report gap), frequency smoothing finer in the
-  bass (Resolution), Tilt 0/3/4.5/6 dB/oct (today fixed 4.5 in sp), Range 60/90/120 (today (v+90)/84), pre soft fill + post line,
-  peak-hold line with Freeze, hover read-out (Hz, INS.note name, dB) near EQH's existing hover text. Colours from LOOK / theme
-  tokens (no hex). Register with PX_HOOKS (frame scheduler): draw only when new data or still moving; nothing when stopped/hidden.
-- S3 settings in the 'eqan' area (small menu): Speed, Resolution, Tilt, Range, Freeze; saved in f.p (p.eqs = {sp,res,tilt,rng}),
-  ids/settings ids registered (lane H's registry), defaults Post, Medium, 4.5, 90.
+- S2 v0.766 (page only): block 'task EQS S2' (EQS2, eqsSpec, eqsHover, eqsStep, eqsPut, eqsWeb, eqsBusy); vizEQ2's spectrum part =
+  one call `eqsSpec(g,w,h,f,X)` + `eqsHover(g,w,h,f)` at its end. State per EQ in EQS2.st (id -> post/pre {A,B,D,K,W}); glide over one
+  report gap, attack/fall per Speed, power smoothing per Resolution, Tilt/Range, peak Hold/Freeze; web analysers mapped to the 200
+  points when the engine is off. PX_HOOKS.busy joined in a setTimeout (PX_HOOKS is declared later in the script: TDZ!).
+  pm2b 1.055 -> 0.997 ms; eqs_bench web 0.954 / eng 0.915 (old 1.117 / 1.113); a report 0.039 ms on the page.
+- S3 v0.767: block 'task EQS S3' (EQS3, eqsMenuItems, eqsMenu, eqsSet, eqsFxById): '...' button in .eqan (data-eqsm,
+  device.eq.analyserMenu, docs/ids.md), right-click empty graph appends the settings (openMenu wrapper keyed by a capture
+  contextmenu on canvas.eqv). f.p.eqs = {sp,res,tilt,rng,pk}. Tests taskEQS_2 12/12, taskEQS_3 9/9.
+## Status: task EQS complete (logged). End in the first minute unless docs/backlog-log.md holds a new note for EQS.
+- Optional only on a new note: another track's / the sidechain's spectrum behind it; marking clashes between two tracks.
 ## Open notes
 - PW: the EQ no longer needs the web engine (pwgFed wrapped); PW 1's selected-path exception (pwNeed) is PW's to drop.
-- Needs the native build with alengine 0.80 for the user to see it on the Mac.
+- The engine side needs the native build with alengine 0.80 (S1) for the user to see it on the Mac; S2/S3 are page only.
+- taskEQS_1 feeds now wait 35 ms between reports (the glide needs real time between reports).

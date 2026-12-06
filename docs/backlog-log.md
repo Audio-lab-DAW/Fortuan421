@@ -12907,3 +12907,14 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 3. Hold the pointer over a peak in the empty part of the graph: a small label shows its frequency, note and level.
 4. Switch the analyser to Pre+Post: the input is a soft grey shape, the output a brighter blue line.
 - Summary line: task EQS S2 v0.766: the Pro EQ's spectrum glides, rises fast, falls evenly, finer in the bass, hover read-out; vizEQ2 1.055 -> 0.997 ms; S3 (menu) next.
+
+## 6 December 2026: task EQS S3 (v0.767): the Pro EQ's analyser settings
+- Page only (block 'task EQS S3', tools/feature-lab/eqs/eqs3.py + eqs3_block.js): a small '...' button at the end of the Off / Post / Pre+Post switch (it travels into the More drawer with the switch) and the EQ's own right-click menu on the empty graph (after 'Add band') offer Speed (Slow, Medium, Fast, Very fast), Resolution (Low, Medium, High, Maximum), Tilt (0, 3, 4.5, 6 dB an octave), Range (60, 90, 120 dB) and the Peak line (Off, Hold, Freeze, Reset). Saved with the EQ (f.p.eqs), undoable; defaults Medium, Medium, 4.5, 90, Off. Control id device.eq.analyserMenu (docs/ids.md). Wraps openMenu and eqDev's HTML only; the EQ's sound unchanged.
+- Checks: taskEQS_3 9/9 (button and id, menu with defaults ticked, a pick kept and undone, right-click keeps Add band and adds the settings, survives save and reopen, no console errors), taskXT_DL7 10/10, lint clean, smoke none clean.
+### Test on your Mac: task EQS S3
+1. On a Pro EQ, click the small '...' at the end of Off / Post / Pre+Post (or open More): pick Speed 'Slow' and watch the spectrum fall more slowly.
+2. Right-click an empty part of the graph: under the band types are the analyser settings; try Tilt 0 and Range 60 dB.
+3. Pick Peak line 'Freeze', play a loud part, then stop: the peak line stays; 'Reset the peak line' clears it.
+4. Save the song, reopen it: the EQ keeps its analyser settings.
+- task EQS complete (S1 to S3 released). Optional later, only on a new note: another track's or the sidechain's spectrum behind it, marking where two tracks clash.
+- Summary line: task EQS S3 v0.767: the Pro EQ's analyser settings ('...' button and right-click: Speed, Resolution, Tilt, Range, Peak line), saved with the EQ; task EQS complete.
