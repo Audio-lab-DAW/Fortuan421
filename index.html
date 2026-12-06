@@ -6604,8 +6604,16 @@ function mapPH(g,w,h,M){
 }
 let MAPK='';
 function mapKey(){let k=map.width+'x'+map.height+'|'+S.tracks.length+'|'+mapLen()+'|'+NVr()+'|'+!!UI.lite;for(const t of S.tracks){k+=t.color;for(const c of t.clips)k+=','+c.start+':'+c.len+':'+(c.mute?1:0)+':'+(c.notes?c.notes.length:c.buf)+(c.warp?warpSig(c):'')}for(const sc of S.sections||[])k+=sc.start+sc.len+sc.color;return k}
+/* (task PA 5) the Map while following: PAMAP.fo is set by frame0 when the frame is dirty only because following moved the view.
+   paMapSkip(): true when such a frame can leave the Map as it is: its playhead and view frame moved under one device pixel since
+   the Map was last drawn (frame0 still draws it at least 30 times a second). paMapMark(): drawMap notes what it drew. */
+const PAMAP={fo:false,b:null,vx:0,w:0,h:0,n:0,s:0};
+function paMapMark(){PAMAP.b=curDisp();PAMAP.vx=V.x;PAMAP.w=map.width;PAMAP.h=map.height;PAMAP.n++}
+function paMapSkip(){if(!PAMAP.fo||!MAPC||PAMAP.b==null||map.width!==PAMAP.w||map.height!==PAMAP.h||!map.width)return false;
+  const d=(window.devicePixelRatio||1)*ZOOM,bpx=mapLen()/(map.width/d)/* beats per CSS pixel of the Map */,lim=bpx/d;
+  if(Math.abs(curDisp()-PAMAP.b)<lim&&Math.abs(V.x-PAMAP.vx)<lim){PAMAP.s++;return true}return false}
 function drawMap(phOnly){const mk=mapKey();
-  if(MAPC&&MAPK===mk&&MAPC.width===map.width&&MAPC.height===map.height){const g=map.getContext('2d'),d=window.devicePixelRatio||1,z=ZOOM,w=map.width/(d*z),h=map.height/(d*z);g.setTransform(1,0,0,1,0,0);g.drawImage(MAPC,0,0);g.setTransform(d*z,0,0,d*z,0,0);mapPH(g,w,h,mapGeom(w,h));return}
+  if(MAPC&&MAPK===mk&&MAPC.width===map.width&&MAPC.height===map.height){const g=map.getContext('2d'),d=window.devicePixelRatio||1,z=ZOOM,w=map.width/(d*z),h=map.height/(d*z);g.setTransform(1,0,0,1,0,0);g.drawImage(MAPC,0,0);g.setTransform(d*z,0,0,d*z,0,0);mapPH(g,w,h,mapGeom(w,h));paMapMark();return}
   const{g,w,h}=fit(map);g.fillStyle=TH.mapBg;g.fillRect(0,0,w,h);
   const M=mapGeom(w,h),L=M.L,rh=M.ry(1)-M.ry(0);
   g.fillStyle=TH.mapIn;g.fillRect(M.bx(0),M.ry(0),M.bx(L)-M.bx(0),M.ry(S.tracks.length)-M.ry(0));
@@ -6614,7 +6622,7 @@ function drawMap(phOnly){const mk=mapKey();
     for(const c of t.clips){const x=M.bx(c.start),cw=Math.max(1,c.len/M.bpx),col=c.mute?'#55555f':t.color;g.globalAlpha=.18;g.fillStyle=col;g.fillRect(x,y+.5,cw,rh-1);g.globalAlpha=1;
       if(c.notes&&c.notes.length){if(rh>=4){let lo=127,hi=0;for(const n of c.notes){lo=Math.min(lo,n.p);hi=Math.max(hi,n.p)}const span=hi-lo,flat=span===0,nh=flat?clamp(rh*.22,1.2,2.2):clamp((rh-2)/(span+1),1.4,3.2);g.fillStyle=col;const sc=cw/c.len;for(const n of c.notes){if(n.s+n.l<=c.off||n.s>=c.off+c.len)continue;const s=Math.max(n.s,c.off),e=Math.min(n.s+n.l,c.off+c.len),ny=flat?y+rh/2-nh/2:y+1+(hi-n.p)/span*(rh-2-nh);g.globalAlpha=n.m?.3:1;g.fillRect(x+(s-c.off)*sc,ny,Math.max(flat?1:1.2,(e-s)*sc-(flat?.6:.3)),nh)}g.globalAlpha=1}}else miniWave(g,c,x,y+.5,cw,rh-1,col,0,w)}});
   for(const sc of S.sections||[]){g.fillStyle=sc.color;g.globalAlpha=.85;g.fillRect(M.bx(sc.start)+1,0,Math.max(2,sc.len/M.bpx-2),3);g.globalAlpha=1}
-  MAPC=snapTo(map,MAPC);MAPK=mk;mapPH(g,w,h,M);
+  MAPC=snapTo(map,MAPC);MAPK=mk;mapPH(g,w,h,M);paMapMark();
 }
 
 /* ---------- menus, dialogs, browser ---------- */
@@ -8258,7 +8266,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.767',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.768',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40547,11 +40555,11 @@ function fpsHint(){const h=document.getElementById('fpsHint');if(!h)return;const
 let FRERR=0;function frame(now){requestAnimationFrame(frame);try{frame0(now)}catch(e){if(FRERR++<5){console.error('frame',e);try{wdLog('Screen update error: '+(e&&e.message||e))}catch(_){}}dirty=true}}
 function frame0(now){if(EXFZ){cpuFrame(0);return}fpsTrack(now);{const cap=+UI.fpsCap||0;if(cap&&now-LFR<1000/cap-1.5)return}LFR=now;FRN++;paTick(now);if(S.tracks.some(t=>t.mods&&t.mods.length))modTick(now);refSync(false);if(SZraf)szStep(now);clockTick(now);SUBPX=0;const _w0=performance.now();FPS.t0w=_w0;
   const dt=Math.min(.1,(now-lastT)/1000);lastT=now;
-  let phd=false;if(!play.on){FSTAYF=null;LFF=null}if(play.on){phd=true;const ox=V.x;lfFollowPre();if(UI.follow&&!(md&&md.k!=='move')&&!(ad&&ad.k!=='pan')){const b=curDisp(),vis=arrW/V.ppb;if(UI.followMode==='center'||UI.followMode==='lead'||UI.followMode==='stay'){if(UI.followMode==='stay'&&FSTAYF==null){const f0=(b-V.x)/vis;FSTAYF=f0>=.03&&f0<=.97?f0:.28}const d=(window.devicePixelRatio||1)*ZOOM,ex=b-vis*(UI.followMode==='lead'?.28:UI.followMode==='stay'?FSTAYF:.5);V.x=Math.round(ex*V.ppb*d)/(V.ppb*d);clampV();SUBPX=V.x===Math.round(ex*V.ppb*d)/(V.ppb*d)?(ex-V.x)*V.ppb:0}else if(UI.followMode==='edge'){if(b>V.x+vis*.8){V.x+=Math.min((b-(V.x+vis*.8)),vis*.02+ (b-(V.x+vis*.8))*.15);clampV()}else if(b<V.x){V.x=b-vis*.05;clampV()}}else if(!uvEditing()&&(b>V.x+vis*.9||b<V.x)){V.x=uvPageTurn(b,vis);clampV()}lfFollowEase(ox)}if(V.x!==ox)dirty=true}
+  const paD0=dirty;/* task PA 5 */let phd=false;if(!play.on){FSTAYF=null;LFF=null}if(play.on){phd=true;const ox=V.x;lfFollowPre();if(UI.follow&&!(md&&md.k!=='move')&&!(ad&&ad.k!=='pan')){const b=curDisp(),vis=arrW/V.ppb;if(UI.followMode==='center'||UI.followMode==='lead'||UI.followMode==='stay'){if(UI.followMode==='stay'&&FSTAYF==null){const f0=(b-V.x)/vis;FSTAYF=f0>=.03&&f0<=.97?f0:.28}const d=(window.devicePixelRatio||1)*ZOOM,ex=b-vis*(UI.followMode==='lead'?.28:UI.followMode==='stay'?FSTAYF:.5);V.x=Math.round(ex*V.ppb*d)/(V.ppb*d);clampV();SUBPX=V.x===Math.round(ex*V.ppb*d)/(V.ppb*d)?(ex-V.x)*V.ppb:0}else if(UI.followMode==='edge'){if(b>V.x+vis*.8){V.x+=Math.min((b-(V.x+vis*.8)),vis*.02+ (b-(V.x+vis*.8))*.15);clampV()}else if(b<V.x){V.x=b-vis*.05;clampV()}}else if(!uvEditing()&&(b>V.x+vis*.9||b<V.x)){V.x=uvPageTurn(b,vis);clampV()}lfFollowEase(ox)}if(V.x!==ox)dirty=true}
   if(FOLR&&UI.followResume!==false&&play.on&&!UI.follow&&performance.now()-Math.max(FOLR,LWH)>3500){FOLR=0;UI.follow=true;LFF={d:null,off:0,t0:0};dirty=true}
   if(SUBPX!==SUBAP){SUBAP=SUBPX;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:''}
-  const g30=now-LG30>=33;if(g30)LG30=now;/* things inside glass panels (time display, meters, device pictures) update 30 times a second: every update makes the whole panel's glass recalculate. The playhead in the open arrangement keeps the full screen rate. */
-  if(dirty||phd){const full=dirty;dirty=false;drawArr(!full);if(full||g30)drawMap(!full);drawPR();if(full||g30){const b=curDisp(),bar=Math.floor(b/4)+1,bt=Math.floor(b%4)+1,six=Math.floor((b%1)*4)+1,tk=Math.floor(((b*4)%1)*120),sec=secOf(b);
+  const g30=now-LG30>=33;if(g30)LG30=now;PAMAP.fo=!paD0;/* things inside glass panels (time display, meters, device pictures) update 30 times a second: every update makes the whole panel's glass recalculate. The playhead in the open arrangement keeps the full screen rate. */
+  if(dirty||phd){const full=dirty;dirty=false;drawArr(!full);if(g30||full&&!paMapSkip())drawMap(!full);drawPR();if(full||g30){const b=curDisp(),bar=Math.floor(b/4)+1,bt=Math.floor(b%4)+1,six=Math.floor((b%1)*4)+1,tk=Math.floor(((b*4)%1)*120),sec=secOf(b);
     ltTx($('#posBars'),barsStr(b));ltTx($('#locL'),barsStr(loopA()));ltTx($('#locR'),barsStr(loopB()));locSecs();ltTx($('#posTime'),stClk(sec));dsT1Tick(b)}}
   const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3),calm=!busy&&now-LINT>3000,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31);if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate */if(vz){drawViz();drawKick();drawPads();drawIV()}drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
   {const wk=performance.now()-_w0;FPS.js=FPS.js==null?wk:FPS.js*.95+wk*.05;cpuFrame(wk)}

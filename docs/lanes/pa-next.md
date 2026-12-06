@@ -7,8 +7,8 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 `UVT.on=true;` after the line `UV_HOOKS.bump=()=>{...};` to measure the Mac's path.
 ## Done
 - PA 1a v0.708: paFollowMoves(); no uvPrep work and no uvKeep whole-canvas copy while Center/Stay follow plays (arr 19.5 -> 2.2 ms 4k).
-- PA 2 v0.715: paDockH()/PADH: dock heights from a ResizeObserver, no offsetHeight per frame (arr -22 % 4k, -15 % gate).
-- PA 3 v0.725: paDomQ()/paSet(): drawArr's tail keeps #hdrcol/#hglass/.cap/.mhdr and skips unchanged style writes (arr -9 % 4k, -7 % gate).
+- PA 2 v0.715: paDockH() dock heights by ResizeObserver (arr -22 % 4k). PA 3 v0.725: paDomQ()/paSet() in drawArr's tail (arr -9 % 4k).
+- PA 5 v0.768: paMapSkip(): the Map skips follow-only frames until it moved 1 device px (30/s floor); 240 Hz in-page (pa_hz.py) drawMap 0.078 -> 0.018 ms a frame.
 - Tried 5 Dec 18:40 UTC, measured, REVERTED (do not retry): (a) arr.style.transform (SUBPX) written at the end of frame0: drawArr's forced
   restyle (first font set) just moves to the next canvas font set (meters +43 %); needs PX's write phase. (b) ruler copied from a strip
   3 views wide while following (fonts must resolve on a connected canvas: a detached one draws another '1'): no gain, the ruler is ~0.2 ms. Tools: pa/pa_prof.py, pa/pa_time.py.
@@ -21,7 +21,7 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Wrappers of drawArr: glass GB/GLE (gleFeed every full draw), OVW overview, LT REC, md caliper, gv, uf, UVT, ltpW (the 'arrangement' meter).
 - 6 Dec 00:00 UTC (v0.748, follow, 4k, tools/perf/pa/pa_spikes.py): drawArr median 1.1 ms but mean 2.0-2.6: spikes of 3-15 ms in 1 frame of 5,
   NOT clip-picture misses (CLC unchanged): style_trace --why puts them on the forced restyle at drawArr's first font set (L6473, 6.8 ms a second,
-  max 9.8 ms; dirtied by frame0's SUBPX arr.style.transform and earlier DOM writes). Only PX's write phase or PA 1b (no drawArr while following) removes it. drawMap runs every frame while following (full=dirty; ~0.2 ms, mapKey half): a skip helps only at 240 Hz.
+  max 9.8 ms; dirtied by frame0's SUBPX arr.style.transform and earlier DOM writes). Only PX's write phase or PA 1b (no drawArr while following) removes it. (drawMap: done, PA 5; measure 240 Hz skips with pa_hz.py)
 - 5 Dec 21:45 UTC, scroll (follow off, tiles forced on, pa_scroll.py): drawArr ~1.1-1.4 ms; the two ~88 % canvas copies per scroll frame (UVT.bb shift +
   LT's kept copy) dominate (17 ms in software). Edge-crossing clips redrawn whole; drawGroupLanes' trkById walk only 0.03 ms (tried, reverted).
 ## Next: PA 1b, follow by compositor (the main item)
