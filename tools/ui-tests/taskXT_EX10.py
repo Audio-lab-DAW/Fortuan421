@@ -95,7 +95,7 @@ with sync_playwright() as p:
     ok(h['n'] == 1 and h['def'] and h['pz'] == 'function', 'a project heals an instrument missing from this browser', J(h))
     h = R("""(()=>{const t=S.tracks[S.tracks.length-1];const el=document.createElement('div');el.innerHTML=PZDEV[t.inst.preset](t,t.inst,(id,l,sp,g,s)=>'<i data-kn="'+id+'">'+l+'</i>');return{h:el.innerHTML.length,kn:el.querySelectorAll('[data-kn]').length}})()""")
     ok(h['kn'] == 3 and h['h'] > 200, 'the device frame shows the knobs from the script', J(h))
-    ok(R("typeof xtScMeter==='function'&&xsiDraw.toString().includes('xtScMeter')"), 'the display draws the cost meter')
+    ok(R("typeof xtScMeter==='function'&&(xsiDraw.__ltp||xsiDraw).toString().includes('xtScMeter')"), 'the display draws the cost meter')
     ok(R("SCM.has('device.newInstrument')"), 'command device.newInstrument exists')
     ok(not errs, 'no page errors', ';'.join(errs)[:300])
     b.close()

@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.791',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.792',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -46673,7 +46673,7 @@ function pwauFlush(){if(!PWAU.stale)return;PWAU.stale=false;PWAU.gs=false;PWAU.f
   if(PWAU.gs&&!PWZ.on&&PWR.needKey!==PWAU.gsKey)sync=true;
   if(!eng&&!sync)return;if(sync){PWAU.gs=false;PWAU.syncs++;sgSoon()}if(!eng)return;
   PWAU.fast++;PWAU.stale=true;pwauPaint();dirty=true;if(!sync){PWAU.gs=true;PWAU.gsKey=PWR.needKey}}}
-{const _pt=paTick;paTick=function(){const r=_pt.apply(this,arguments);if(PWAU.stale&&!pwauOn())pwauFlush();return r}}
+{const _pt=paTick;paTick=function(){const r=_pt.apply(this,arguments);if(PWAU.stale&&!pwauOn())pwauFlush();return r};/* task QA 29 (lane PW): the wrapped paTick stays reachable, like ltpW's __ltp */paTick.__ltp=_pt.__ltp||_pt}
 /* PW 4a's unsignalled 200 ms check: the parts 421Brain automates are not a move (signalled checks send everything as before) */
 {const _nk=nbKnobs;nbKnobs=function(){let m=false;try{m=pwauOn()&&PWAU.ids.size>0&&PWKN.gen===PWKN.seen&&performance.now()>=PWKN.hot&&!NBP.again&&UI.pwKnobs!==false}catch(e){}
   PWAU.mask=m;try{return _nk.apply(this,arguments)}finally{PWAU.mask=false}}}
@@ -51622,8 +51622,8 @@ function npSgInstDraw(g,w,h,I){if(!I||!npSgOn())return false;const k=NP_SG.iid.g
   else txt(g,s.voices+' voices sounding',w-8,14,L.mut,9,'right');
   xtScMeter(g,w,h,{script:I.xs},{dv:{cost:npSgCost(s,st&&st.cost,I.xs)}});return true}
 {const _d=xtuDraw,nd=function(g,w,h,f){try{if(npSgDraw(g,w,h,f))return}catch(e){console.warn('Fortuan 4:2:1 device display (421Brain)',e)}return _d.apply(this,arguments)};
-  try{for(const k in VIZX)if(VIZX[k]===_d)VIZX[k]=nd}catch(e){}xtuDraw=nd}
-{const _d=xsiDraw;xsiDraw=function(g,w,h,I){try{if(npSgInstDraw(g,w,h,I))return}catch(e){console.warn('Fortuan 4:2:1 instrument display (421Brain)',e)}return _d.apply(this,arguments)}}
+  try{for(const k in VIZX)if(VIZX[k]===_d)VIZX[k]=nd}catch(e){}xtuDraw=nd;/* task QA 29 (lane V): the wrapped drawer stays reachable */nd.__ltp=_d.__ltp||_d}
+{const _d=xsiDraw;xsiDraw=function(g,w,h,I){try{if(npSgInstDraw(g,w,h,I))return}catch(e){console.warn('Fortuan 4:2:1 instrument display (421Brain)',e)}return _d.apply(this,arguments)};/* task QA 29 (lane V) */xsiDraw.__ltp=_d.__ltp||_d}
 /* end of task NP 21 */
 /* v0.760 (task NP 23, lane V): live MPE (FT-F14b) in 421Thalamus. With MPE input on and 421Thalamus playing, every finger of an
    MPE controller (channels 2 to 16) bends and presses its own note again: the note goes to the engine's new 'mpe' message

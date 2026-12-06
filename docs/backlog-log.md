@@ -13426,3 +13426,11 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 ## 2026-12-06: task API run (QA list noted)
 Went through the open QA lines; all are machine-bound (2 cores) or need Electron, so each got an API note. taskPW_4b is passed to lane PW.
 Summary line: no code changed, QA list annotated.
+## 6 December 2026, 13:45 Brussels: task QA 29 (lane A), v0.792
+- Gate repairs: no new 'task RG' entry after 'gate fix 6', nothing to repair.
+- Sweep: the rest of the tests changed since 5 Dec noon (order.txt from line 85, 59 tests) plus the new taskPM_5a, 2 at a time on v0.787, failures rerun alone on the fix: 39 pass, 6 fixed, 8 pass alone (load only: PA_3, PX_1a, PM_1b, LT_1, NP_19, IN_S, PW_1, TM1), 4 new still failing, 3 known queue lines (AO, OV1, OV6a).
+- App fixes (tools/edits/taskQA_29.py, marked 'task QA 29'): wrappers added later hid the wrapped function from checks that read its source. PW 4b's paTick wrapper (v0.735, lane PW) now keeps the wrapped paTick in __ltp, like ltpW does (taskPM_1 'paTick reads through pmScan'); NP 21's display wrappers xtuDraw and xsiDraw (v0.742, lane V) do the same. No behaviour change.
+- Test fixes: taskXT_EX6 and taskXT_EX10 read the drawer through __ltp (NP 21 v0.742 wraps it for 421Thalamus); taskDV_1 widths 970, 1008, 707, 584, 1112 and taskDV_2 Kick designer 864 follow UP devices v0.696 (knob and fader names no longer run together, bisected); taskIN_G reads the Compressor's grid labels from PM 2a's still-part canvas (v0.740 draws them once into a canvas of its own, bisected), 31/31.
+- Still failing (queue): taskPW_2 (audio-thread time not lower, PW area), taskPA_1 (scroll tiles keep 0 copies while following), taskIC4/IC6 electron (website favicons square while task RI made icon.ico round). Known queue: AO, OV1, OV6a.
+- Duplicate top-level names: only bpmAt and hsh (known). Lint clean, smoke none clean.
+- For the scheduling chat: QA 29 v0.792: last 60 recent UI tests swept: 39 pass + 6 fixed (wrappers keep __ltp for checks: PW paTick, NP xtuDraw/xsiDraw; DV widths follow UP v0.696; IN_G follows PM 2a) + 8 load-only; PW_2, PA_1 and the IC favicons (RI) queued.

@@ -10,3 +10,4 @@ Clicking automation right next to the playhead adds or grabs a point instead of 
 Dragging or drawing automation points repaints only that lane, not the whole arrangement (v0.406).
 v0.790: pressing Play (button or Space) no longer wakes the resting web engine while 421Thalamus plays (task PW 10).
 v0.791: stopping no longer wakes the resting web engine while 421Thalamus plays, and it rests again after an audio engine restart (task PW 11).
+v0.792: test fixes: hidden wrappers of automation and script displays stay reachable for checks (task QA 29)

@@ -76,7 +76,7 @@ with sync_playwright() as p:
     # frame placed on a track draws the meter, project keeps the file
     r = R("""(()=>{const t=S.tracks.find(t=>t.kind!=='midi')||S.tracks[0];const f=mkFx('%s');t.fx.push(f);changed(true);return{xd:!!f.xd&&typeof f.xd.script==='string'}})()""" % t)
     ok(r['xd'], 'the project keeps the script with the device')
-    ok(R("typeof xtScMeter==='function'&&xtuDraw.toString().includes('xtScMeter')"), 'the display draws the cost meter')
+    ok(R("typeof xtScMeter==='function'&&(xtuDraw.__ltp||xtuDraw).toString().includes('xtScMeter')"), 'the display draws the cost meter')
     ok(not errs, 'no page errors', ';'.join(errs)[:200])
     b.close()
 print(N[1], '/', N[0]); sys.exit(0 if N[0]==N[1] else 1)

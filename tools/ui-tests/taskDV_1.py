@@ -50,7 +50,8 @@ with sync_playwright() as p:
     ok(all('—' not in d['et'] for d in fr), 'no em dash in the eye tooltip')
     # task QA 9: widths changed on purpose since DV-1: the v0.359 live fix (Pro EQ panel 982 to 1012, Echo delay 602 to 576), SND-2 v0.367
     # (Compressor v2 with knee, peak-to-RMS, key high-pass and mix knobs: 602 to 705), SND-14 v0.528 (Echo delay Diffusion and Duck: 576 to 588)
-    ok([d['w'] for d in fr] == [970, 1012, 705, 588, 1116], 'open widths as set by DV-1, the v0.359 live fix, SND-2 and SND-14 (970, 1012, 705, 588, 1116)', [d['w'] for d in fr])
+    # task QA 29: UP devices v0.696 (knob and fader names no longer run together in the knob grid) moved them again: 1012 to 1008, 705 to 707, 588 to 584, 1116 to 1112
+    ok([d['w'] for d in fr] == [970, 1008, 707, 584, 1112], 'open widths as set by DV-1, the v0.359 live fix, SND-2, SND-14 and UP v0.696 (970, 1008, 707, 584, 1112)', [d['w'] for d in fr])
     # the eye inside the display, at the top right
     pos = J("(()=>{const d=%s[2],b=d.querySelector(':scope>.devb').getBoundingClientRect(),e=d.querySelector('.dvtr').getBoundingClientRect();return[Math.round(b.right-e.right),Math.round(e.top-b.top)]})()" % Q)
     ok(0 <= pos[0] <= 10 and 0 <= pos[1] <= 10, 'the pill sits at the top right of the display', pos)

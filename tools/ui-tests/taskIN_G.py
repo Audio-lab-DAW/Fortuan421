@@ -61,7 +61,9 @@ def play(name, fx, wait=1500):
 # draw one device display into a test canvas, recording texts, G1 results and G4 bars
 CAP = r"""(()=>{const txt=[],grh=[],bars=[],arcs=[0];const oh=INS.grh,ob=ingBar;INS.grh=function(g,x0,y0,w,h,o){const r=oh.apply(this,arguments);grh.push({r,top:o.top,bot:o.bot,x0,w});return r};ingBar=function(g,x,y0,bw,h,st,gr){const q=ob.apply(this,arguments);bars.push({gr,d:q.d,h:q.h});return q};
   const c=document.createElement('canvas');c.width=%d*2;c.height=%d*2;const g=c.getContext('2d');g.setTransform(2,0,0,2,0,0);const ft=g.fillText.bind(g);g.fillText=(s,x,y)=>{txt.push([String(s),x,y]);return ft(s,x,y)};const oa=g.arc.bind(g);g.arc=function(){arcs[0]++;return oa.apply(null,arguments)};
-  const f=S.tracks[0].fx[0],X=vizInst(f);try{const W=%d,H=%d;if(f.type==='comp')vizComp(g,W,H,f,X);else if(f.type==='ott')vizOTT(g,W,H,f,X);else VIZX[f.type](g,W,H,f,X)}finally{INS.grh=oh;ingBar=ob}
+  /* task QA 29: PM 2a v0.740 draws the Compressor's still part (grid, scale, labels) into a canvas of its own (pm2Q) and copies it in: its labels are read there */
+  const oq=pm2Q;pm2Q=function(){const q=oq.apply(this,arguments);if(q&&q.fresh&&q.g){const g2=q.g,f2=g2.fillText.bind(g2);g2.fillText=(s,x,y)=>{txt.push([String(s),x,y]);return f2(s,x,y)}}return q};
+  const f=S.tracks[0].fx[0],X=vizInst(f);try{const W=%d,H=%d;if(f.type==='comp')vizComp(g,W,H,f,X);else if(f.type==='ott')vizOTT(g,W,H,f,X);else VIZX[f.type](g,W,H,f,X)}finally{INS.grh=oh;ingBar=ob;pm2Q=oq}
   return JSON.stringify({txt,grh,bars,arcs:arcs[0],tr:(INSG.st.get(f.id+'|c')||{}).tr||[]})})()"""
 def cap(w=520, h=200): return json.loads(R(CAP % (w, h, w, h)))
 def shot(name):
