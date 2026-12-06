@@ -25,6 +25,7 @@
 //            hit repeats exactly, Step per beat changes the syllable while held, every knob at both ends, CPU
 //   cpu      4 held voices (Fission 4, Fusion 30 %, Stability 80 %, Sub on) at 48 kHz: percent of one core (target < 3 %);
 //            and with all three amplifiers on, Focus 50 % (three readers)
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <sstream>
@@ -659,6 +660,43 @@ int main() {
             char b[900]; std::snprintf(b, sizeof b, "R4b presets: %d presets play, finite and audible (%d bad); %d of them peak within 1.5 dB of the lab (AS1's tolerance; the engine's 6 dB of headroom added back)%s%s", n, bad, near, far.empty() ? "" : "; off: ", far.c_str());
             ok(n == 20 && bad == 0 && near >= 15, b);
         }
+    }
+    // ---- AS3 R4c (task API review): a steal never cuts a playing voice or a ringing tail with a step; the Echo's time glides ----
+    {
+        const double SR = 48000; char b[240];
+        // 8 held voices, then 8 more notes and 8 more on the same sample: 12 slots, so playing and fading voices are taken
+        const std::string st = hov + ",\"mono\":0,\"voices\":8,\"charge\":1,\"aa\":0.002";
+        std::vector<Note> ns; for (int i = 0; i < 8; i++) ns.push_back({0.05, 0.8, 36 + 5 * i, 0.5});
+        for (int i = 0; i < 16; i++) ns.push_back({0.4, 0.3, 38 + 3 * i, 0.5});
+        const Out o = run(st, ns, 1.0);
+        const double held = maxD2(o.L, (long)(0.2 * SR), (long)(0.39 * SR)), late = maxD2(o.L, (long)(0.5 * SR), (long)(0.69 * SR));
+        const double at = maxD2(o.L, (long)(0.399 * SR), (long)(0.41 * SR));
+        std::vector<Note> n2(ns.begin() + 8, ns.end()); const Out o2 = run(st, n2, 1.0);   // the same 16 notes alone: their own onset
+        const double own = maxD2(o2.L, (long)(0.399 * SR), (long)(0.41 * SR));
+        std::snprintf(b, sizeof b, "steal: 24 notes into 12 slots on one sample: step at the steal %.3g, the 16 notes' own onset %.3g, the held chords' %.3g and %.3g", at, own, held, late);
+        ok(finite(o) && at < 1.3 * std::max(own, std::max(held, late)), b);
+        // the Echo: a held tone, the tempo jumps 120 -> 97 bpm and the note value 1/8 -> 3/16 while the repeats sound
+        auto I = make(SR, hov + ",\"charge\":1,\"echo\":100,\"efb\":60,\"enote\":\"1/8\"");
+        Out e; e.L.assign((size_t)(2.0 * SR), 0); e.R = e.L; I->setTempo(120); I->noteOn(0, 57, 0.9);
+        const long cut = (long)(1.0 * SR);
+        for (long f = 0; f < (long)e.L.size(); f += 64) {
+            if (f == cut) { I->setTempo(97); JValue j; std::string er; parseJson("{\"enote\":\"3/16\"}", j, er); I->setJson(j); }
+            I->process(e.L.data() + f, e.R.data() + f, 64);
+        }
+        const double before = std::max(maxD2(e.L, (long)(0.8 * SR), cut), maxD2(e.R, (long)(0.8 * SR), cut));
+        const double after = std::max(maxD2(e.L, cut, cut + (long)(0.1 * SR)), maxD2(e.R, cut, cut + (long)(0.1 * SR)));
+        std::snprintf(b, sizeof b, "echo: a tempo and note-value jump glides (step %.3g after, %.3g before)", after, before);
+        ok(finite(e) && after < 1.5 * before + 1e-6, b);
+        // the Echo turned off and on again starts empty (nothing old comes back) and costs nothing to restart
+        auto J = make(SR, hov + ",\"charge\":1,\"echo\":100,\"efb\":90");
+        Out g; g.L.assign((size_t)(1.5 * SR), 0); g.R = g.L; J->noteOn(0, 57, 0.9);
+        for (long f = 0; f < (long)g.L.size(); f += 64) {
+            if (f == (long)(0.3 * SR)) { J->noteOff(0, 57); J->set("echo", 0); }
+            if (f == (long)(0.8 * SR)) J->set("echo", 100);
+            J->process(g.L.data() + f, g.R.data() + f, 64);
+        }
+        const double back = peak(g.L, (long)(0.85 * SR), (long)(1.5 * SR)) + peak(g.R, (long)(0.85 * SR), (long)(1.5 * SR));
+        std::snprintf(b, sizeof b, "echo: off and on again holds no old repeats (peak after %.2g)", back); ok(back < 1e-6, b);
     }
     // ---- cpu: 4 held voices ----
     {
