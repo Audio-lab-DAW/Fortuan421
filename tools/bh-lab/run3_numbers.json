@@ -1,0 +1,235 @@
+{
+ "neutral_err_db": -240.0,
+ "default_turb10_level_change_db": -0.08,
+ "attacks_spin_heat_turb_full_vs_off_db": {
+  "snare": {
+   "worst_low": 0.0,
+   "worst_high": 0.0
+  },
+  "drums": {
+   "worst_low": -0.11,
+   "worst_high": 0.11
+  },
+  "bass": {
+   "worst_low": -0.3,
+   "worst_high": 0.01
+  }
+ },
+ "clicks_80hz_grid_db": {
+  "off": -66.05,
+  "spin100_12hz_doppler100": -46.06,
+  "turb100": -41.83,
+  "smear100_run2": -37.37
+ },
+ "kepler_rate_factor": {
+  "r=1.00": 1.0,
+  "r=0.75": 1.31,
+  "r=0.50": 1.84,
+  "r=0.25": 2.83,
+  "r=0.00": 5.2
+ },
+ "spin_2hz_at_horizon": {
+  "measured_hz": 2.0,
+  "balance_swing_db": 87.62,
+  "mono_sum_dip_db": -3.01,
+  "power_ripple_db": 0.79
+ },
+ "spin_2hz_kepler100_at_horizon_hz": 10.39,
+ "doppler100_rate_0.5": {
+  "pitch_swing_cents": 8.18,
+  "approaching_side_louder_db": 6.6
+ },
+ "doppler100_rate_2": {
+  "pitch_swing_cents": 24.13,
+  "approaching_side_louder_db": 6.6
+ },
+ "doppler100_rate_8": {
+  "pitch_swing_cents": 24.67,
+  "approaching_side_louder_db": 6.6
+ },
+ "snare_fall_side_to_mid_db": {
+  "spin0": -220.72,
+  "spin100": -11.13,
+  "spin100_width200": -9.11,
+  "spin100_both": -14.87
+ },
+ "left_mirrors_right_err_db": -239.99,
+ "heat25": {
+  "third_db": -29.23,
+  "fifth_db": -45.9,
+  "second_db": -118.56,
+  "level_change_db": -0.76
+ },
+ "heat50": {
+  "third_db": -23.55,
+  "fifth_db": -34.16,
+  "second_db": -113.19,
+  "level_change_db": -1.46
+ },
+ "heat100": {
+  "third_db": -21.39,
+  "fifth_db": -28.86,
+  "second_db": -111.36,
+  "level_change_db": -1.88
+ },
+ "heat25_input_20db_lower": {
+  "third_db": -29.23,
+  "fifth_db": -45.9,
+  "second_db": -118.56,
+  "level_change_db": -0.76
+ },
+ "heat50_input_20db_lower": {
+  "third_db": -23.55,
+  "fifth_db": -34.16,
+  "second_db": -113.19,
+  "level_change_db": -1.46
+ },
+ "heat100_input_20db_lower": {
+  "third_db": -21.39,
+  "fifth_db": -28.86,
+  "second_db": -111.36,
+  "level_change_db": -1.88
+ },
+ "heat100_level_change_db_noise_tail": 1.0,
+ "heat100_level_change_db_pad": 0.38,
+ "turb10": {
+  "level_swing_db": 0.44,
+  "pitch_wobble_cents": 0.48
+ },
+ "turb50": {
+  "level_swing_db": 2.51,
+  "pitch_wobble_cents": 1.86
+ },
+ "turb100": {
+  "level_swing_db": 4.74,
+  "pitch_wobble_cents": 7.96
+ },
+ "ring_-12_attack_db": [
+  -13.61,
+  -13.65
+ ],
+ "ring_-12_tail_s": 0.2,
+ "ring_-6_attack_db": [
+  -6.58,
+  -6.53
+ ],
+ "ring_-6_tail_s": 0.2,
+ "ring_+6_attack_db": [
+  6.32,
+  6.38
+ ],
+ "ring_+6_tail_s": 0.2,
+ "ring_+12_attack_db": [
+  12.63,
+  12.62
+ ],
+ "ring_+12_tail_s": 0.18,
+ "copies_gap40_fade12": {
+  "times_ms": [
+   40.0,
+   63.99,
+   78.39,
+   87.03,
+   92.22,
+   95.33
+  ],
+  "levels_db": [
+   -12.0,
+   -24.0,
+   -35.88,
+   "later copies overlap"
+  ]
+ },
+ "glow50_adds_db_over_ring": -5.11,
+ "glow100_adds_db_over_ring": 0.92,
+ "glow_centre_hz": {
+  "mass0": 8000.0,
+  "mass60": 4594.79,
+  "mass100": 3174.8,
+  "mass150": 2000.0
+ },
+ "swallowed_plus_kept_vs_input_db": {
+  "snare": -31.04,
+  "drums": -28.04,
+  "pad": -32.26
+ },
+ "swallowed_at_mass0_db": -240.0,
+ "mass0_all_defaults_err_db": -240.0,
+ "hawking_temp0_mass60": {
+  "centroid_hz": 321.14,
+  "level_vs_swallowed_db": -0.02
+ },
+ "hawking_temp50_mass60": {
+  "centroid_hz": 1487.4,
+  "level_vs_swallowed_db": -3.79
+ },
+ "hawking_temp100_mass60": {
+  "centroid_hz": 6965.31,
+  "level_vs_swallowed_db": -7.57
+ },
+ "hawking_temp50_mass20": {
+  "centroid_hz": 3953.95,
+  "level_vs_swallowed_db": -5.11
+ },
+ "hawking_temp50_mass150": {
+  "centroid_hz": 368.5,
+  "level_vs_swallowed_db": -0.0
+ },
+ "hawking_delay500_first_sound_ms": 500.0,
+ "orbit_decay6_per_turn_db": [
+  -6.0,
+  -6.0,
+  -6.0,
+  -6.0,
+  -6.0,
+  -6.0
+ ],
+ "orbit_first_turn_under_hit_db": -11.81,
+ "inspiral25": {
+  "merge_after_s": 3.75,
+  "predicted_s": 3.75,
+  "turns": 23.91,
+  "loop_ms_at_half_time": 192.79,
+  "last_loop_ms": 8.8,
+  "level_at_merger_under_hit_db": -143.56,
+  "peak_orbit_under_hit_db": -2.65
+ },
+ "inspiral50": {
+  "merge_after_s": 1.87,
+  "predicted_s": 1.88,
+  "turns": 11.91,
+  "loop_ms_at_half_time": 192.81,
+  "last_loop_ms": 13.05,
+  "level_at_merger_under_hit_db": -71.11,
+  "peak_orbit_under_hit_db": -2.46
+ },
+ "inspiral100": {
+  "merge_after_s": 0.94,
+  "predicted_s": 0.94,
+  "turns": 5.91,
+  "loop_ms_at_half_time": 192.87,
+  "last_loop_ms": 19.79,
+  "level_at_merger_under_hit_db": -34.47,
+  "peak_orbit_under_hit_db": -1.87
+ },
+ "chirp_400hz_inspiral100": {
+  "0.50_of_merge_time": 441.93,
+  "0.70_of_merge_time": 494.75,
+  "0.85_of_merge_time": 578.34,
+  "0.95_of_merge_time": 577.91,
+  "0.99_of_merge_time": 662.2
+ },
+ "chirp_formula_one_pass_ratio": {
+  "0.00": 1.1,
+  "0.50": 1.15,
+  "0.70": 1.21,
+  "0.85": 1.33,
+  "0.95": 1.65,
+  "0.99": 2.78
+ },
+ "chirp_merger_click_db_under_burst": -63.43,
+ "orbit_decay1_bass_peak_db": {
+  "orbit": -0.6,
+  "input": -3.0
+ }
+}

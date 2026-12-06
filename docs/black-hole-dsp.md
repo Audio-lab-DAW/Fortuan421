@@ -2,7 +2,7 @@
 
 The contract is docs/black-hole-device.md. This file gives the formulas and constants lane BH2 builds from. Every number comes from the prototypes in tools/bh-lab/ (Python; `bhcore.py` is the reference code, `run1_measure.py` writes `run1_numbers.json`). Listening page: docs/black-hole-listen.html.
 
-Sections: 1 the collapse core (run 1). 2 redshift, tidal, freeze, white hole (run 2, done; it changes two things in section 1, marked there). 3 spin, photon ring, disk, Hawking, orbit (run 3). 4 Space (run 4). 5 final tuning, presets, reference numbers (run 5).
+Sections: 1 the collapse core (run 1). 2 redshift, tidal, freeze, white hole (run 2, done; it changes two things in section 1, marked there). 3 spin, photon ring, disk, Hawking, orbit (run 3, done; it adds one rule to sections 1 and 2: Mass scales how deep the fall goes, 3.2). 4 Space (run 4). 5 final tuning, presets, reference numbers (run 5).
 
 ---
 
@@ -130,6 +130,8 @@ m = Mass / 100. over = max(0, m - 1) / 0.5 (0 at 100 %, 1 at 150 %).
 
 Reference code: `tools/bh-lab/bhfall.py` (constants in `C2`); numbers: `run2_measure.py` -> `run2_numbers.json`.
 
+**Changed in run 3 (3.2):** wherever this section says r (the ratio, Dim, Smear, the ghost's Dim), read r' = 1 - min(Mass / 100, 1) x (1 - r). Without it Mass 0 did not give the input once Redshift and Dim were on (error -11 dB). Freeze takes its grain when the gain is under Hang or r = 0, as before.
+
 ### 2.1 What was decided, in short
 
 | Choice | Decision | Why (measured, 44.1 kHz) |
@@ -223,4 +225,118 @@ Notes. With Plunge near 100 % the radius stays near 1 for most of the fall, so p
 1. E2: the fall bank of 2.2 between pass 1 and pass 2 (per channel a line per band, two heads, the trigger rules, the limit with the phase search, Blueshift), Dim as a gain inside the gain target, Smear, Tear. Check: Redshift 0, Smear 0, Tear 0, Dim 0 gives the E1 output to -120 dB.
 2. E3: Freeze of 2.3, White hole of 2.4 (reports its latency; it changes with Horizon, so report it when Horizon settles).
 3. E5: Deep as in 2.5 (not as in the first form of 1.6).
-4. Checks that fit fx_check (prototype values): a 1 kHz sine, Trigger Grid 1 s, Stable orbit 50 ms, Horizon 400 ms, Plunge 50, Mass 100, Depth -6, Texture 100, Redshift 12, Dim 0, Smear 0, Dilate 100: the pitch 250 ms after a tick (u = 0.5) is 1000 x 2^(-0.3536) = 783 Hz within 2 cents; lag at the horizon with Horizon 180 ms and Redshift 7 (defaults else): 19.5 ms within 1 ms; Hang -20 dB, Linger 4 s, Redshift 0 on that sine: a ghost at 1000 Hz within 2 Hz with under 1 dB of ripple; White: the attack of a snare within 0.2 dB and the level 60 ms after the hit more than 40 dB down.
+4. Checks that fit fx_check (prototype values): a 1 kHz sine, Trigger Grid 1 s, Stable orbit 50 ms, Horizon 400 ms, Plunge 50, Mass 100, Depth -6, Texture 100, Redshift 12, Dim 0, Smear 0, Dilate 100: the pitch 250 ms after a tick (u = 0.5) is 1000 x 2^(-0.3536) = 783 Hz within 2 cents; lag at the horizon with Horizon 180 ms, Redshift 7 and Mass 100 (defaults else): 19.5 ms within 1 ms; Hang -20 dB, Linger 4 s, Redshift 0 on that sine: a ghost at 1000 Hz within 2 Hz with under 1 dB of ripple; White: the attack of a snare within 0.2 dB and the level 60 ms after the hit more than 40 dB down.
+
+---
+
+## 3. Spin, Photon ring, Disk, Hawking, Orbit and Inspiral (contract 2.4 to 2.7; run 3)
+
+Reference code: `tools/bh-lab/bhorbit.py` (constants in `C3`, the engine `live3` is Live in stereo); numbers: `run3_measure.py` -> `run3_numbers.json`. Prototyped in Live, Polarity Black. In Deep the same parts sit in the Live front of 2.5 (the bands exist there); in White they follow the white r the same way. Neither was measured.
+
+### 3.1 What was decided, in short
+
+| Choice | Decision | Why (measured, 44.1 kHz) |
+|---|---|---|
+| Kept part and falling part | no split into two streams: every effect is weighted by the band's **fall weight** ws = (1 - r')^0.5, which is exactly 0 while the band is kept | all of section 3 at zero = section 2 to -240 dB; attacks with Spin, Heat and Turbulence at 100 %: snare 0.0 dB, drums +-0.1 dB, bass -0.3 dB |
+| Mass and the depth of the fall | sections 2 and 3 use r' = 1 - min(Mass, 100 %) x (1 - r) (3.2) | Mass 0 with every default = the input to -240 dB (was -11 dB) |
+| Spin | a circle between pass 1 and pass 2: the swirl share of each band is its mid signal on an equal-power pan | 2.0 Hz set = 2.0 Hz measured; power ripple round the circle 0.8 dB; the mono sum dips 3 dB at the sides; Left is the exact mirror of Right |
+| Kepler | rate x ((r' + 0.5) / 1.5)^-1.5: r' = 1 is the last stable orbit (3 r_s), r' = 0 the horizon (r_s), so the real law gives **5.2 times** the rate at the horizon | finite by itself (the contract's r^-1.5 runs to infinity and needed a floor at r = 0.1); 2 Hz becomes 10.4 Hz measured |
+| Doppler | real: the distance to the orbiting sound is a lag carried by the heads of 2.2; plus beaming as a gain per band | pitch swing +-8 cents at 0.5 Hz, +-24 cents from 1.5 Hz up (capped); approaching side 6.6 dB louder at 1 kHz at 100 % |
+| Heat | a saturation per band whose drive point follows the band's own envelope: the same colour at any level | third harmonic -29 / -24 / -21 dB at Heat 25 / 50 / 100, identical 20 dB lower; level change -1.9 dB (sine) to +1.0 dB (noise) |
+| Turbulence | a slow random gain per band and a small lag wobble measured in periods of the band | +-0.4 dB and 0.5 cents at the default 10 %; +-4.7 dB and 8 cents at 100 %. A lag wobble in ms (first try, 1.5 ms) made neighbouring bands cancel: 30 dB holes on a sine |
+| Photon ring | copies of the kept attack (the first 8 ms whole, faded out by 32 ms), built from the raw bands x their gains | Ring +6 / +12 dB gives +6.3 / +12.6 dB on the attack, -6 / -12 gives -6.6 / -13.6; copies land at 40, 64, 78.4 ms at -12, -24, -36 dB; the tail's length does not change |
+| Hawking: what is "swallowed" | the raw bands of pass 1 x (1 - gain): no second filter bank | swallowed + kept = the input to -28 .. -32 dB; Mass 0: silence (-240 dB) |
+| Orbit | one feedback delay line per channel, fed by the part that is on its way in (r (1 - r)), whatever Depth is | exactly -6.0 dB a turn at Decay 6; first turn 12 dB under the hit on a snare with hall; Decay 1 dB on a dense bass line stays under 0 dBFS (the feed is scaled by sqrt(1 - fb^2)) |
+| Inspiral | the loop's length follows the real law: P(t) = Period x (1 - t / t_c)^(3/8), t_c = 3.75 x Period / (Inspiral / 100); it merges when the read ratio reaches 8 | Inspiral 100, Period 250 ms: merges after 0.94 s and 5.9 turns (predicted 0.94 s); 25 %: 3.75 s, 24 turns; a 400 Hz tone climbs to 660 Hz while the echoes go from 4 to 50 a second; no click at the merger (-63 dB) |
+
+### 3.2 Mass scales the depth of the fall (adds to 1.5 and to all of section 2)
+
+m = min(Mass / 100, 1). **r' = 1 - m (1 - r).** The gain law of 1.4 keeps r (its floor already follows Mass). Everything else that reads the radius reads r': the ratio and Dim of 2.2, Smear, Tear, the ghost's Dim (at r' = 1 - m), and all of this section. The display report sends r' (at Mass 60 % a band ends at radius 0.4: it does not reach the horizon). At Mass 0 nothing sinks, dims, lags or turns.
+
+### 3.3 The fall weight and the spin phase (per band, shared by the channels)
+
+- ws_raw = (1 - r')^0.5. ws = ws_raw through the same one-pole as the gain of 1.4, mirrored: it rises with the band's close time (clamp(0.5 / fc, 4 ms, 8 ms)); it falls in 0.5 ms after an own or linked onset and with the close time after an outside trigger.
+- Rate: f = min(Rate x (1 + (Kepler / 100) x (((r' + 0.5) / 1.5)^-1.5 - 1)), 40 Hz). Rate is the knob in Hz or the synced note's rate.
+- Phase: ph += f / sample rate, wrapped to 0..1; **while ws < 0.005 the phase is held at 0** (front, centre), so every fall starts in the middle and swings out the same way. s = sin(2 pi ph), z = cos(2 pi ph) (z = 1: in front).
+- Direction: dir_k = +1 (Right), -1 (Left), or +1 for even and -1 for odd bands (Both). Position x_k = dir_k x s (-1 left, +1 right).
+
+### 3.4 Spin (between pass 1 and pass 2, after the heads and Heat)
+
+a = (Spin / 100) x ws. wd = min(Width / 100, 1). wx = 0.3 x max(Width / 100 - 1, 0). theta = (pi / 4)(1 + wd x). gl = sqrt(2) cos(theta), gr = sqrt(2) sin(theta); then, both from the old values: gl -= wx |x| gr, gr -= wx |x| gl (over 100 % the far side gets a little of the near side in opposite phase).
+
+- **Lags, added to the offset o_k of 2.2 (in seconds, x sample rate; they use ws_raw, so they are 0 at once at a trigger and the head switch of 2.2 step 3 handles the jump):**
+  - Doppler (both channels): (Doppler / 100) x min(3 ms, 4.4 ms Hz / f) x (1 - z) / 2 x ws_raw. Doppler is off when Spin is 0.
+  - Haas (the far ear): (Spin / 100) x min(0.4 ms, 0.25 / fc) x ws_raw x max(0, x) on the LEFT output's heads, x max(0, -x) on the RIGHT output's.
+  - Turbulence: 3.6.
+- Each output channel reads BOTH input channels' band lines at its own lag when Spin > 0 (four reads per band instead of two; with a mono input two are enough): H_LL, H_LR for the left output, H_RL, H_RR for the right (first letter = whose lag, second = which input).
+- out_L,k = mid_k x ((1 - a) H_LL + a gl (H_LL + H_LR) / 2), out_R,k = mid_k x ((1 - a) H_RR + a gr (H_RL + H_RR) / 2). Then x q_k, summed, pass 2 as before.
+- mid_k (a gain, both channels) = 10^((turb_k + beam_k) / 20): beam_k = (Doppler / 100) x ws x (-s) x (1.5 + 3 x clamp(log2(fc / 500) / 3, 0, 1)) dB. The side where the sound comes toward the listener (left for Direction Right) is louder, brighter and, through the lag, higher. turb_k: 3.6.
+- Ghosts (Freeze) count as falling: band k's ghost is panned with the same gl, gr at full Spin, on its own phase (time x f at r' = 1 - m) + frac(k x 0.618), never reset: ghost_L = (1 - Spin) g_L + Spin gl (g_L + g_R) / 2, the same for R.
+
+### 3.5 Disk: Heat (per band and channel, right after the heads, before the circle)
+
+- env_k = a peak follower on max(|H_L|, |H_R|): up at once, down with clamp(4 / fc, 5 ms, 60 ms); never under 1e-6.
+- D = 6 x (Heat / 100) x ws. v = D x H / env. H' = H x (tanh(v) / v) x sqrt(1 + (D / 1.6)^2) (for |v| < 1e-4 the middle factor is 1). At D = 0 this is H itself. The overtones land in higher bands and pass 2 weighs them with those bands' gains, so nothing leaks through a swallowed band.
+
+### 3.6 Disk: Turbulence
+
+- A noise n_k(t) in 0..1 per band, the same on both channels, the same on every render: a 32-bit generator per band, seed = (k x 2654435761 + 12345) mod 2^32, next = (seed x 1664525 + 1013904223) mod 2^32, value = seed / 2^32; a new value every 1 / (4 Hz x (1 + 2 (1 - r'))) seconds (4 Hz kept, 12 Hz at the horizon), half-cosine from the last value to the new one.
+- Gain: turb_k = (Turbulence / 100) x 6 dB x ws x (2 n_k - 1), inside mid_k of 3.4.
+- Lag: (Turbulence / 100) x min(1.5 ms, 0.1 / fc) x ws_raw x n_k, added to o_k.
+
+### 3.7 Photon ring (added after pass 2; it is part of Kept)
+
+- Attack window per band: wa = 1 for the first 8 ms after the band's trigger, then 0.5 + 0.5 cos(pi (t - 8 ms) / 24 ms) down to 0 at 32 ms.
+- A (per channel) = sum over k of wa_k x G_k x b_k: the RAW bands of pass 1 (not through the heads) x the band's full gain (G = q^2, with Dim). When every band triggers, A is the input's attack itself.
+- e = 10^(Ring / 20), f = 10^(-Fade / 20). Copy n = 1..6 arrives t_n after the attack: t_n = t_(n-1) + max(Gap x 0.6^(n-1), 1 ms), t_0 = 0 (Gap 40 ms: 40, 64, 78.4, 87.0, 92.2, 95.3 ms). Its gain: f^n x clamp(Orbits - n + 1, 0, 1), so a moving Orbits knob fades the last copy.
+- ring = (e - 1) x A(t) + e x sum of f^n A(t - t_n).
+- Glow: + (Glow / 100) x 8 x BP(e x (A(t) + sum of f^n A(t - t_n))), BP = a second-order band pass with peak gain 1 and Q 10 at 8000 Hz x 2^(-Mass / 75) (4.6 kHz at Mass 60 %, 2 kHz at 150 %: a bigger hole has a wider, lower ring). It rings on every attack, also with Orbits 0. Glow 50 % adds 5 dB less than the ring's own level, 100 % as much as the ring.
+- The 0.6 ratio stays. The real ring's turns are equally spaced in time; shrinking gaps are our own choice (they sound like something closing in). Run 5 writes the source.
+
+### 3.8 Hawking
+
+- sw (per channel) = sum over k of (1 - G_k) x b_k, raw bands, G = q^2 with Dim. Listen = Swallowed plays sw.
+- tau = clamp((Temperature / 100) x 2^((60 - Mass) / 60), 0, 1): at the default Mass tau = Temperature; half the mass doubles it (a small hole is hotter), Mass 150 % gives 0.35 x.
+- h = sw through a 2nd-order Butterworth high pass at 40 Hz x 100^tau (40 Hz .. 4 kHz).
+- Shimmer: env = a follower (5 ms up, 50 ms down) on the mean of |h_L|, |h_R|; noise = white noise (each channel its own, RMS 1 after the filter) through a band pass of first-order slopes around 500 Hz x 16^tau (one octave and a quarter wide: edges at x 2^(+-0.625)); shimmer = 0.7 x tau x env x noise.
+- hawk = 10^(Radiation / 20) x delay(h + shimmer, Delay). Added to the output, or sent only to output 2 with 'To output 2'. Space in place Hawking works on hawk (section 4).
+- Measured on the snare (Radiation 0 dB): centre of its spectrum 320 / 1490 / 6970 Hz at Temperature 0 / 50 / 100; at Temperature 50: 3950 Hz for Mass 20 %, 370 Hz for Mass 150 %; Delay 500 ms arrives 500.0 ms late.
+
+### 3.9 Orbit and Inspiral (added after pass 2; it belongs to the falling part)
+
+- Feed (per channel) = (Capture / 100) x sqrt(1 - fb^2) x sum over k of 4 r_k (1 - r_k) x m x dim_k x out_k of 3.4 (before q_k; r is the raw radius here, so the feed is a slice of the sound in mid-fall and ends when the band is swallowed). fb = 10^(-Decay / 20).
+- Loop: line[t] = feed + fb x read; the output is read. read = the line at delay D with the 4-point read of 2.2. P0 = Period (ms or note).
+- **Event** = a trigger in any band when no band triggered in the 40 ms before. At an event t0 = now; if the loop had merged or D differs from P0, the old read head fades out over 10 ms at its frozen delay and a new one fades in at P0.
+- Inspiral = 0: D = P0. Else t_c = 3.75 x P0 / (Inspiral / 100), x = (now - t0) / t_c, **D = P0 (1 - x)^(3/8)**; the read ratio is 1 + (3 / 8)(P0 / t_c)(1 - x)^(-5/8) (1.1 at the start at 100 %). **Merger**: when that ratio reaches 8 or D reaches 1 ms, the loop's output and feedback fade to 0 over 10 ms and stay 0 until the next event (the line keeps recording the feed).
+- Output gain while Inspiral > 0: min((P0 / D)^(2/3), 4): the chirp grows as the real one does (amplitude ~ f^(2/3)), by at most 12 dB.
+- Number of turns to the merger = 6 / (Inspiral / 100) (measured 5.9, 11.9, 23.9), so with Decay 6 dB the chirp's end is 36 dB down at Inspiral 100 %: an inspiral that is meant to be heard wants Decay 1 to 3 dB.
+
+### 3.10 Display report (the values of contract section 4 that this section makes)
+
+attack flash = the largest wa_k over the bands that triggered; spin phase = ph of the band with the largest ws x level x gain; orbit phase = the fraction of the current turn (it advances by 1 / D each sample); orbit level and hawking level = the 50 ms RMS of orbit and hawk; band radii = r'.
+
+### 3.11 Measured (Live, tools/bh-lab/run3_numbers.json)
+
+| Measure | Result |
+|---|---|
+| all of section 3 at zero (Turbulence 0) against section 2 | -240 dB |
+| the default Turbulence 10 %: level change on the snare | -0.1 dB |
+| Mass 0, every default: against the input | -240 dB |
+| attacks, Spin 100, Doppler 100, Heat 100, Turbulence 100 against off: snare / drums / bass, worst | 0.0 / +-0.1 / -0.3 dB |
+| clicks, 80 Hz grid stabs, Horizon 30 ms: off / Spin 100 at 12 Hz with Doppler 100 / Turbulence 100 (Smear 100 of run 2: -37 dB) | -66 / -46 / -42 dB |
+| Kepler factor at r' = 1, 0.75, 0.5, 0.25, 0 | 1, 1.31, 1.84, 2.83, 5.2 |
+| Spin 100, 2 Hz at the horizon: rate / power ripple / mono dip | 2.0 Hz / 0.8 dB / 3.0 dB |
+| Doppler 100: pitch swing at 0.5 / 2 / 8 Hz | 8 / 24 / 25 cents |
+| snare's hall in the fall, side against mid: Spin 0 / 100 / Width 200 / Both | none / -11 / -9 / -15 dB |
+| Heat 25 / 50 / 100: third harmonic; level (sine, noise tail, pad at 100) | -29 / -24 / -21 dB; -1.9, +1.0, +0.4 dB |
+| Turbulence 10 / 50 / 100: level swing, pitch wobble | 0.4 dB, 0.5 c / 2.5 dB, 1.9 c / 4.7 dB, 8 c |
+| Ring -12 / -6 / +6 / +12: the snare's attack | -13.6 / -6.6 / +6.3 / +12.6 dB |
+| Orbit, Decay 6: turn to turn | -6.0 dB, six turns in a row |
+| Inspiral 25 / 50 / 100, Period 250 ms: merger after; turns; last loop length | 3.75 / 1.87 / 0.94 s; 23.9 / 11.9 / 5.9; 9 / 13 / 20 ms |
+
+### 3.12 What BH2 must build or change from this section
+
+1. **Change in E1/E2:** r' of 3.2 everywhere outside the gain law (check: Mass 0 with every other knob at its default gives the input, error under -120 dB).
+2. **Change in E2 (Spin):** the doc's form replaces the two streams: fall weight ws (3.3), the circle on the band's mid (3.4), Kepler with (r' + 0.5) / 1.5 (no floor at r = 0.1 needed), Doppler as a lag on the heads plus the beam gain (not a shelf filter and a detune), Haas min(0.4 ms, a quarter period) on the heads, phase held at 0 while ws < 0.005. Constants of E2 that end here: Haas 0.5 ms, Doppler 3 dB and 8 cents, r at least 0.1. (Dilate, Dim, Tear and Smear are section 2's: way B as written there.)
+3. **E3:** Heat (3.5), Turbulence (3.6), Photon ring and Glow (3.7), Hawking (3.8), Orbit and Inspiral (3.9), the report values (3.10).
+4. Checks that fit fx_check (prototype values): one Grid trigger on a 1 kHz sine, Stable orbit 20 ms, Horizon 300 ms, Plunge 50, Mass 100, Depth -6, Texture 100, Redshift 0, Dim 0, Smear 0, Turbulence 0, measured from 1.5 s on (the band sits at the horizon): Spin 100 at 2 Hz, Kepler 0, Doppler 0: the balance crosses the middle 4 times a second, L^2 + R^2 ripples under 1.5 dB; Kepler 100: 10.4 Hz within 0.3; Doppler 100: the pitch swings +-24 cents within 3; Heat 100: third harmonic -21.4 dB within 2, the same with the input 20 dB lower; Direction Left = Right with the channels swapped. Snare: Ring +6 dB lifts the first 5 ms by 6.3 dB within 0.7; a single hit with Orbits 3, Gap 40, Fade 12 has copies at 40.0, 64.0 and 78.4 ms at -12, -24, -36 dB within 1 dB. Hawking: Mass 0 gives silence; Delay 500 ms is 500 ms. Orbit: Capture 100, Period 250 ms, Decay 6: each turn 6.0 dB under the last within 0.3; Inspiral 100: the loop falls silent 0.94 s after the hit within 0.03.

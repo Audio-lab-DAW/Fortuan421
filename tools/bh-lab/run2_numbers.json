@@ -41,10 +41,10 @@
   "A_deep_worst": -0.17
  },
  "attack_drums": {
-  "B_live_mean": -0.06,
-  "B_live_worst": -0.4,
+  "B_live_mean": -0.05,
+  "B_live_worst": -0.34,
   "B_deep_mean": -0.03,
-  "B_deep_worst": -0.2,
+  "B_deep_worst": -0.18,
   "A_deep_mean": -0.43,
   "A_deep_worst": -1.25
  },
@@ -242,7 +242,7 @@
  ],
  "white_drums_attack_db": {
   "mean": -0.02,
-  "worst": -0.1
+  "worst": -0.09
  },
  "white_clicks_80hz_db": -41.56
 }

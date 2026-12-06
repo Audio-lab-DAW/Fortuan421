@@ -50,6 +50,16 @@ def dim_s(R, fc, P, fs, c=None):
     return smooth(dim_gain(R, fc, P, c or C2), B._coef(B.C['open_s'], fs), B._coef(B.clamp3(*B.C['close'], fc), fs))
 
 
+def r_end(P):
+    """Run 3: Mass scales how deep the fall goes for everything in sections 2 and 3. They use r' = 1 - min(Mass, 100 %)
+    x (1 - r): r' ends at 1 - Mass. At Mass 0 nothing sinks, dims or lags: the output is the input."""
+    return 1.0 - min(P['mass'] / 100.0, 1.0)
+
+
+def r_eff(R, P):
+    return 1.0 - min(P['mass'] / 100.0, 1.0) * (1.0 - R)
+
+
 def smear_hash(K):
     return np.mod(np.arange(K) * 0.6180339887, 1.0)
 
@@ -106,11 +116,12 @@ def best_lag(buf, pa, pb0, half, nwin, step, lo, hi):
 
 @njit(cache=True)
 def fall_bank(Bk, R, TR, G, sgn_shift, bend, tear, smear, dcap, Wn, xfn, n_in, n_out, n_ext, per, guard,
-              white, U, Tw, ITAB, h, linger_n, Ln, wait_n, hin_n, swap_n, boost, gate, dimfloor):
+              white, U, Tw, ITAB, h, linger_n, Ln, wait_n, hin_n, swap_n, boost, gate, dimfloor, OX, r_end):
     """Bk [K, n] raw bands. R radii, TR trigger flags, G the collapse gains (for Freeze's capture point).
-    Returns the delayed bands, the ghost (Freeze) signal, the delay of head A in samples and the ghost's level."""
+    OX [K, n]: extra lag in samples (run 3: Doppler, Haas, Turbulence), added to the smear offset.
+    Returns the delayed bands, the ghost (Freeze) signal per band, the delay of head A in samples and the ghost's level."""
     K, n = Bk.shape
-    OUT = np.zeros((K, n)); GH = np.zeros(n); DL = np.zeros((K, n)); GL = np.zeros((K, n))
+    OUT = np.zeros((K, n)); GH = np.zeros((K, n)); DL = np.zeros((K, n)); GL = np.zeros((K, n))
     nt = ITAB.shape[1] - 1
     for k in range(K):
         buf = Bk[k]
@@ -125,7 +136,7 @@ def fall_bank(Bk, R, TR, G, sgn_shift, bend, tear, smear, dcap, Wn, xfn, n_in, n
             r = R[k, i]; since += 1
             w = (1.0 - r) ** bend if r < 1.0 else 0.0
             rho = 2.0 ** ((sgn_shift * w + tear[k] * w / 100.0) / 12.0)
-            o = smear[k] * (1.0 - r)
+            o = smear[k] * (1.0 - r) + OX[k, i]
             if not white:
                 if TR[k, i] != 0:
                     since = 0; pkb = 0.0; cap_done = False
@@ -205,7 +216,7 @@ def fall_bank(Bk, R, TR, G, sgn_shift, bend, tear, smear, dcap, Wn, xfn, n_in, n
             OUT[k, i] = y; DL[k, i] = dA + o; o_prev = o; rho_prev = rho
             # Freeze: take the grain when the gain falls through Hang (or at the horizon), once per trigger
             if h > 0.0 and not white:
-                if (not cap_done) and since >= LN + int(per[k]) + wait_n and (G[k, i] <= h or r <= 0.0):
+                if (not cap_done) and since >= LN + int(per[k]) + wait_n and (G[k, i] <= h or r <= r_end):
                     cap_done = True
                     pend = swap_n if have else 0
                 if pend >= 0:
@@ -239,7 +250,7 @@ def fall_bank(Bk, R, TR, G, sgn_shift, bend, tear, smear, dcap, Wn, xfn, n_in, n
                     v1 = loop[j1] + (loop[j1 + 1 if j1 + 1 < L else j1] - loop[j1]) * f1
                     v2 = loop[j2] + (loop[j2 + 1 if j2 + 1 < L else j2] - loop[j2]) * f2
                     g = gnorm * env * dimfloor[k]
-                    GH[i] += g * (w1 * v1 + w2 * v2); GL[k, i] = g
+                    GH[k, i] = g * (w1 * v1 + w2 * v2); GL[k, i] = g
                     gphi += rf / L
                     if gphi >= 1.0:
                         gphi -= 1.0
@@ -320,12 +331,12 @@ def _setup(P, K, fc, sr, c=C2):
     return sg, tear, smear, dcap, Wn, xfn, Ln, h
 
 
-def fall(x, P, G, R, ON, edges, fc, sr=SR, c=C2, white=None):
-    """Runs the fall bank on x. Returns (delayed raw bands [K, n], ghost [n], extra)."""
+def fall(x, P, G, R, ON, edges, fc, sr=SR, c=C2, white=None, OX=None):
+    """Runs the fall bank on x. Returns (delayed raw bands [K, n], ghost [n], extra; extra['GHK'] = the ghost per band)."""
     K = len(fc)
     sg, tear, smear, dcap, Wn, xfn, Ln, h = _setup(P, K, fc, sr, c)
     Bk = pass1_bands(x, edges, sr)
-    dimfloor = dim_gain(np.zeros((K, 1)), fc, P, c)[:, 0]
+    dimfloor = dim_gain(np.full((K, 1), r_end(P)), fc, P, c)[:, 0]
     if white is None:
         U = np.zeros((1, 1)); Tw = np.zeros(K); IT = np.zeros((K, 2)); wf = False
     else:
@@ -334,8 +345,9 @@ def fall(x, P, G, R, ON, edges, fc, sr=SR, c=C2, white=None):
                                 float(P['bend']), tear, smear, dcap, Wn, xfn, c['trig_in'] * sr, c['trig_out'] * sr,
                                 B.clamp3(*B.C['close'], fc) * sr, sr / fc, c['blue_guard'] * sr, wf, U, Tw, IT, h, P['linger'] * sr, Ln,
                                 int(c['grain_wait'] * sr), c['hang_in'] * sr, int(c['hang_swap'] * sr),
-                                10 ** (c['hang_boost_db'] / 20), 10 ** (c['hang_gate_db'] / 20), dimfloor)
-    return OUT, GH, dict(D=DL, GL=GL, Bk=Bk, Wn=Wn, Ln=Ln)
+                                10 ** (c['hang_boost_db'] / 20), 10 ** (c['hang_gate_db'] / 20), dimfloor,
+                                np.zeros((K, len(x))) if OX is None else np.ascontiguousarray(OX), r_end(P) + 1e-9)
+    return OUT, GH.sum(axis=0), dict(D=DL, GL=GL, Bk=Bk, Wn=Wn, Ln=Ln, GHK=GH)
 
 
 def live2(x, P, sr=SR, c=C2, want=False):
@@ -356,6 +368,7 @@ def live2(x, P, sr=SR, c=C2, want=False):
         G, R, U = white_ctl(ON, np.full(K, hold_s * sr), Tw, B.shape_table(P['plunge']), B.edge_power(P['edge']), d,
                             B._coef(B.C['open_s'], sr), B._coef(B.clamp3(*B.C['close'], fc), sr))
         white = (U, Tw); lat = int(round(la * sr))
+    R = r_eff(R, P)
     Bd, GH, ex = fall(x, P, G, R, ON, edges, fc, sr, c, white)
     rg = np.sqrt(G * dim_s(R, fc, P, sr, c))
     y = pass2(np.sum(rg * Bd, axis=0), rg, edges, sr) + GH
@@ -394,6 +407,7 @@ def deep2(x, P, sr=SR, N=1024, OS=4, c=C2, want=False, front='two'):
     H = N // OS
     X0, win, idx, lp = _stft(x, N, H)
     _, _, _, _, _, (GLv, RL, ONL, edges, fcl) = _deep_ctl(x, X0, win, P, N, H, sr)
+    RL = r_eff(RL, P)
     Bd, GH, ex = fall(x, P, GLv, RL, ONL, edges, fcl, sr, c)
     if front == 'two':                       # decided: the whole Live path with root gains, then root gains in the STFT
         rg = (GLv * dim_s(RL, fcl, P, sr, c)) ** 0.25
@@ -402,6 +416,7 @@ def deep2(x, P, sr=SR, N=1024, OS=4, c=C2, want=False, front='two'):
         xa = np.sum(np.sqrt(GLv * dim_s(RL, fcl, P, sr, c)) * Bd, axis=0)
     X, win, idx, lp = _stft(xa, N, H)
     G, R, start, stop, fc, _ = _deep_ctl(x, X0, win, P, N, H, sr)
+    R = r_eff(R, P)
     gb = np.repeat(np.sqrt(G * dim_s(R, fc, P, sr / H, c)), stop - start, axis=0).T
     y = np.zeros(lp); np.add.at(y, idx, np.fft.irfft(X * gb, n=N, axis=1) * win)
     y = y[N:N + len(x)] / (np.sum(win ** 2) / H) + GH

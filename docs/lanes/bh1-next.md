@@ -1,38 +1,40 @@
 # BH1 (Black Hole sound lab): cheat sheet
 
-At most 6 runs. Logged so far: run 1, run 2 (6 Dec). Next: **run 3**.
+At most 6 runs. Logged so far: run 1, run 2, run 3 (6 Dec). Next: **run 4** (Space, the reverb).
 
 ## Where things are
-- Contract: docs/black-hole-device.md. Exact DSP: docs/black-hole-dsp.md (sections 1 and 2 done).
-- Lab: tools/bh-lab/. `sounds.py` the six test sounds, `bhcore.py` the core (constants `C`; run_ctl(pw=0.5) = smoother on q),
-  `bhfall.py` section 2 (constants `C2`; live2, deep2, fall_bank, white_ctl; deepA = way A, comparison only),
-  `measure.py`, `run1_measure.py`, `run2_measure.py` -> run*_numbers.json, `make_examples.py` -> out/*.wav and
-  docs/black-hole-listen.html (pass a path as argument to also write the copy for the artifact).
-- Needs: numpy, scipy, numba (pip install --break-system-packages numba), ffmpeg for the page's MP3.
-- Artifact 'Black Hole: listening page': https://claude.ai/artifact/4irS3RZJNaKfuEqdBqaJiy (publish with this url;
-  the first try is refused until the saved live copy is Read, then the same publish goes through).
+- Contract: docs/black-hole-device.md. Exact DSP: docs/black-hole-dsp.md (sections 1, 2, 3 done).
+- Lab: tools/bh-lab/. `sounds.py` the six test sounds, `bhcore.py` the core (constants `C`), `bhfall.py` section 2
+  (constants `C2`; live2, deep2, fall_bank with an extra lag input OX and per-band ghosts, r_eff), `bhorbit.py` section 3
+  (constants `C3`; live3 = Live in stereo, takes mono or [2, n], returns [2, n]; want=True gives core, ring, ghost, orbit,
+  hawk, sw), `measure.py`, `run1/2/3_measure.py` -> run*_numbers.json, `make_examples.py` -> out/*.wav (4.4 s, stereo
+  where the channels differ) and docs/black-hole-listen.html (pass a path as argument for the artifact's copy).
+- Needs: numpy, scipy, numba (pip install --break-system-packages numba), ffmpeg. Artifact 'Black Hole: listening page':
+  https://claude.ai/artifact/4irS3RZJNaKfuEqdBqaJiy (publish with this url; refused twice: Read a few lines of the saved
+  live copy it names, then the same publish goes through).
 
 ## Decided so far
 - Run 1: Live = two-pass exact bank; one time-domain detector + linked onsets; Deep STFT 1024 / 256, look N/4.
-- Run 2: Redshift = way B (a falling read head per raw pass-1 band, before the gains) in both engines; Dilate = how far
-  the head may lag (10 to 500 ms), then period-matched splices with a phase search; Dim = a gain per band; Smear = extra
-  lag per band; Tear = +/- detune of neighbours; Freeze = a looped grain per band at Hang under the band's peak;
-  White = mirrored gain and delay with look-ahead min(longest T, 500 ms). Deep = Live path with fourth-root gains, then
-  STFT with root gains. The gain smoother runs on the multiplying value (clicks -50 -> -66 dB).
+- Run 2: Redshift = way B (a falling read head per raw band); Dilate, Dim, Smear, Tear, Freeze, White hole.
+- Run 3: Mass scales the fall's depth (r' = 1 - min(Mass,1)(1 - r)) for everything but the gain law; fall weight
+  ws = sqrt(1 - r'); Spin = the band's mid on an equal-power circle between the passes, Kepler ((r'+0.5)/1.5)^-1.5
+  (5.2x at the horizon), Doppler = a lag on the heads + beam gain; Heat = envelope-following tanh per band; Turbulence =
+  seeded value noise (gain, lag in periods); Photon ring = copies of wa x G x raw bands, gaps x 0.6; Hawking = raw bands
+  x (1 - G), high pass + noise shimmer by Temperature and Mass; Orbit = feedback line fed by 4 r (1 - r), Inspiral
+  length P0 (1 - t/t_c)^(3/8), merger at ratio 8, chirp gain up to 12 dB.
 
-## Run 3 (next): contract 2.4 to 2.7
-- Spin: per-band pan between pass 1 and pass 2 (the bands exist per channel there): angle from a phase that runs at
-  Rate x (1 + Kepler (r^-1.5 - 1)), cap 40 Hz; equal power + small Haas (the heads can carry the Haas: a few samples
-  more lag on one channel) + Doppler (shelf and a few cents: the head's ratio per channel). The prototypes are mono:
-  make live2 stereo (control on the mono sum, heads per channel) first.
-- Kept / falling split per band for Spin and Disk: weight by r (kept = r = 1). Ghosts count as falling.
-- Photon ring on the kept attack (copies at gap x 0.6^n), Glow; Disk heat and turbulence (per-band saturation, slow
-  random gain / radius wobble); Hawking (aligned input - kept, Temp, Delay); Orbit loop with Inspiral (rising chirp:
-  a loop whose read head speeds up, f ~ (t_c - t)^(-3/8)).
-- Write section 3 of the dsp doc; six new examples; RUN and INTRO in make_examples.py.
+## Run 4 (next): contract section 3, Space
+- 16-line network (Hadamard), 4 input diffusers, Expanse 0.05x to 8x, Curve forward (0.5 to 60 s) and inverse (24 rising
+  taps), Light delay, shelves 350 Hz / 2 kHz with resonance in the loop, Drift, Loop to infinite with a limiter, Hold,
+  Mute, the three places (Before: on the input; After: on core + ring + ghost + orbit; Hawking: on hawk only).
+- Measure: decay time against the target, modal density / echo density, metallic ringing (peaks in the tail's spectrum),
+  stability at Loop 100 and Hold, level at every Expanse, no clicks when Hold or Mute switch.
+- Write section 4 of the dsp doc; six new examples (stereo: keep out/ under 6 MB, 4.4 s each).
 
 ## Open points to carry (run 5)
-- Sense under 4 dB flickers. Slow fade-ins give one stab with Trigger = Onsets. Tear's pattern (+,-) may want a softer one.
-- Blueshift splices are rougher (1 kHz ripple 1.9 dB); maybe a longer jump for Blue. Dim does little on dark sounds under 50 %.
-- [check] for Blue: a watcher hovering near the horizon sees the outside blueshifted; one in free fall does not simply.
-- White changes latency with Horizon: BH2 reports it when Horizon settles; say so in the preset notes.
+- Not prototyped: section 3 in Deep and in White; stereo input with Spin (four reads) ran only through the mono shortcut.
+- Sense under 4 dB flickers; slow fade-ins give one stab with Onsets; Tear (+,-) may want a softer pattern; Blueshift
+  splices are rougher (1.9 dB ripple); Dim does little on dark sounds under 50 %.
+- With r', the defaults (Mass 60) sink only 0.46 of Redshift at the bottom: tune Mass / Redshift defaults by ear.
+- Ring -12 dB reads -13.6 on the attack. Orbit with Decay 6 hides the chirp's end: presets use 1 to 3. [check] run 5:
+  photon ring e^-pi (13.6 dB as brightness, equal spacing), Hawking T ~ 1/M, chirp laws, 3 r_s, Blue for a hovering watcher.
