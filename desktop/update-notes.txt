@@ -48,3 +48,4 @@ v0.830: Fractal: the graph's dots and lines are always there to drag (numbers sh
 v0.832: Fractal Draw keeps your drawing: drawing over a part changes only that part, Reset clears it; smoother while drawing (task CPD 3).
 v0.833: the arrow on a notification in the bell's list (it opens the setting the notice is about) is easier to see on the dark list (task API).
 v0.834: the light engine now works from a height map: buttons stand out and are lit only on the edges facing the light, dials and slider slots are sunk in, tall fader caps throw longer shadows; wide lamps glow softer, small ones sharper; the paper grain has no seam and stays off the controls; pressing a button lights only that button, a frame sooner (task LSP 3).
+v0.835: Fractal Draw: a click sets the line where you click, the line follows the pen at once, and a beat grid sits behind it in Draw mode (task CPD 4).

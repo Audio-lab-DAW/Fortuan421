@@ -8459,7 +8459,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.834',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.835',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -18487,7 +18487,7 @@ function crkPaint(o,w,h,xr,B,st){const FONT='-apple-system,BlinkMacSystemFont,"S
   for(let k=Math.floor(s0);k<=s0+span;k++){const q=Pt.get(k),xa=X(q.s),xm=X(q.s+Math.min(q.L||q.gap,q.gap)/2);if(xa<x0-20||xa>x1)continue;const cur=PH!=null&&PH>=q.s&&PH<q.s+q.gap;
    o.strokeStyle='rgba(255,255,255,'+(cur?.18:.05)+')';o.beginPath();o.moveTo(Math.round(xa)+.5,y0-4);o.lineTo(Math.round(xa)+.5,y1);o.stroke();
    if(xm>=x0&&xm<=x1){T(CRKL8[q.j],xm,y1+(thumb?11:13),cur?'#fff':k>=n||k<0?'rgba(255,255,255,.3)':'rgba(255,255,255,.7)',thumb?9:10,'center',1);if(!thumb&&!st.ed&&P.lv[q.j]>0)T(Math.round(P.lv[q.j]*100)+'',xm,Math.max(y0+6,y1-P.lv[q.j]*Hh-4),'rgba(255,255,255,.4)',8,'center')}}
-  if(st.drw)crkPenCols(o,X,n,y0,y1);
+  if(st.drw)crkPenCols(o,X,n,y0,y1,st);
   /* the pulses */
   o.beginPath();o.moveTo(x0,y1);for(let i=0;i<=Nx;i++){const ph=s0+span*i/Nx,q=Pt.at(ph),v=CRKC.val(Pt,q,ph,dps);o.lineTo(x0+(x1-x0)*i/Nx,y1-v*Hh)}o.lineTo(x1,y1);o.closePath();
   const gr=o.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,'rgba(255,95,162,.55)');gr.addColorStop(1,'rgba(255,95,162,.08)');o.fillStyle=gr;o.fill();
@@ -18684,18 +18684,26 @@ function crkHDrag(o,h,x,y,G){if(h.t==='lv'){o['l'+(h.j+1)]=Math.round(clamp((G.y
   if(h.t==='len')o['d'+(h.j+1)]=Math.round(clamp((x-h.xs)/h.sw*100,2,100));else o['h'+(h.j+1)]=Math.round(clamp(h.L>0?(x-h.xs)/(h.L/2):0,0,1)*100)}
 /* the drawing as 128 levels over the round; a stroke that starts or ends close to the edges reaches them, outside it is silence */
 /* task CPD 3: base is the drawing before this stroke (levels 0..1, or null): outside the stroke it stays as it was */
-function crkFdEnc(pts,G,base){const a=pts[0][0],b=pts[pts.length-1][0],a0=a<G.x0+12?-1e9:a,b0=b>G.x1-12?1e9:b;let s='',k=0;
-  for(let i=0;i<128;i++){const x=G.x0+(i/128)*(G.x1-G.x0);let v=base?Math.round(base[i]*100):0;if(x>=a0&&x<=b0){let y;if(x<=a)y=pts[0][1];else if(x>=b)y=pts[pts.length-1][1];else{while(k<pts.length-2&&pts[k+1][0]<x)k++;const p=pts[k],q=pts[k+1];y=p[1]+(q[1]-p[1])*clamp((x-p[0])/(q[0]-p[0]),0,1)}
-   v=Math.round(clamp((G.y1-y)/(G.y1-G.y0),0,1)*100)}s+=(v<16?'0':'')+v.toString(16)}return s}
+function crkFdEnc(pts,G,base){const W=G.x1-G.x0,A=[],a=pts[0][0],b=pts[pts.length-1][0],a0=a<G.x0+12?-1e9:a,b0=b>G.x1-12?1e9:b,lev=y=>Math.round(clamp((G.y1-y)/(G.y1-G.y0),0,1)*100);let k=0;
+  for(let i=0;i<128;i++){const x=G.x0+(i/128)*W;let v=base?Math.round(base[i]*100):0;if(x>=a0&&x<=b0){let y;if(x<=a)y=pts[0][1];else if(x>=b)y=pts[pts.length-1][1];else{while(k<pts.length-2&&pts[k+1][0]<x)k++;const p=pts[k],q=pts[k+1];y=p[1]+(q[1]-p[1])*clamp((x-p[0])/(q[0]-p[0]),0,1)}v=lev(y)}A.push(v)}
+  /* task CPD 4: the points under the pen's two ends are set exactly, so a click alone moves the line to where it was clicked */
+  const bin=x=>clamp(Math.round((x-G.x0)/W*128),0,127);A[bin(a)]=lev(pts[0][1]);A[bin(b)]=lev(pts[pts.length-1][1]);
+  return A.map(v=>(v<16?'0':'')+v.toString(16)).join('')}
 const crkPos=(cv,ev)=>{const r=cv.getBoundingClientRect(),z=r.width/(cv.clientWidth||r.width)||1;return[(ev.clientX-r.left)/z,(ev.clientY-r.top)/z]};
 /* a press on the graph: with Draw on, a freehand stroke (only rightwards); else a handle, if one is under the pointer. One undo step each */
 function crkPenDown(e,cv,owner,o,push){const G=CRKGEO.get(owner);if(!G)return false;const[x0,y0]=crkPos(cv,e);let h=null;
   if(!o._dpen){if(crkFdA(o.fd))return false;h=crkHit(G,x0,y0);if(!h)return false}
-  e.stopImmediatePropagation();e.preventDefault();pushUndo();const pts=[[x0,y0]],base=h?null:crkFdA(o.fd);let raf=0;
-  /* task CPD 3: the engine, the knobs and the save once per frame */const flush=()=>{raf=0;if(push)push();try{paintAll(fxin)}catch(er){}changed(false)};
-  const go=ev=>{const[x,y]=crkPos(cv,ev);if(h){crkHDrag(o,h,x,y,G);CRKDRAG.set(owner,{k:h.k,t:h.t})}else{if(x<=pts[pts.length-1][0])return;pts.push([x,y]);o.fd=crkFdEnc(pts,G,base)}if(!raf)raf=requestAnimationFrame(flush)};
-  const mv=ev=>{ev.preventDefault();go(ev)},up=()=>{removeEventListener('pointermove',mv,true);removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true);if(raf){cancelAnimationFrame(raf);flush()}CRKDRAG.delete(owner);renderFx()};
-  addEventListener('pointermove',mv,true);addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true);if(h)go(e);return true}
+  e.stopImmediatePropagation();e.preventDefault();pushUndo();const pts=[[x0,y0]],base=h?null:crkFdA(o.fd),fx=!push,snd=push||(()=>crkFxLive(owner));let raf=0,lc=0;
+  /* task CPD 4: the picture follows the pen at once; the sound once per frame; the knobs, the save and 421Thalamus about 8 times a second, and at the end */
+  const flush=()=>{raf=0;snd();const t=performance.now();if(t-lc>120){lc=t;try{paintAll(fxin)}catch(er){}changed(false)}};
+  const go=ev=>{const[x,y]=crkPos(cv,ev);if(h){crkHDrag(o,h,x,y,G);CRKDRAG.set(owner,{k:h.k,t:h.t})}else{const l=pts[pts.length-1];if(x<=l[0])l[1]=y;else pts.push([x,y]);o.fd=crkFdEnc(pts,G,base)}
+    try{crkRepaint(cv,owner,fx)}catch(er){}if(!raf)raf=requestAnimationFrame(flush)};
+  const mv=ev=>{ev.preventDefault();go(ev)},up=()=>{removeEventListener('pointermove',mv,true);removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true);if(raf)cancelAnimationFrame(raf);raf=0;snd();try{paintAll(fxin)}catch(er){}changed(false);CRKDRAG.delete(owner);renderFx()};
+  addEventListener('pointermove',mv,true);addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true);go(e);return true}
+/* task CPD 4: paint the graph now, not at the next visualiser frame */
+function crkRepaint(cv,owner,fx){const{g,w,h}=fit(cv);if(fx)crkFxDraw(g,w,h,owner);else crkInDraw(g,w,h,owner,performance.now()/1000,0,9,null)}
+/* the effect's sound straight to its worklet while drawing (the full graph sync waits for the save) */
+function crkFxLive(f){if(typeof NODES==='undefined')return;for(const N of NODES.values()){const x=N.fxm&&N.fxm.get(f.id);if(x&&x.set){x.set(f.p);return}}}
 function crkHover(e){if(e.buttons)return;const cv=e.target.closest&&e.target.closest('canvas.ivz[data-k=crk_main],canvas.viz[data-t=crk]');if(!cv)return;const t=curT();if(!t)return;
   const fx=cv.matches('.viz'),own=fx?t.fx.find(q=>q.id===cv.dataset.id):t.inst;if(!own)return;const o=fx?own.p:own,G=CRKGEO.get(own);if(!G)return;const[x,y]=crkPos(cv,e);
   let c='';if(o._dpen)c='crosshair';else if(!crkFdA(o.fd)){const h=crkHit(G,x,y);c=h?(h.t==='lv'?'ns-resize':'ew-resize'):''}if(cv.style.cursor!==c)cv.style.cursor=c}
@@ -18707,7 +18715,12 @@ const CRKFXB=[['dpen',CRKPENI+'Draw','Draw: draw anything from left to right on 
 function crkFxBOk(p,a){return a==='dpen'||(a==='dclr'&&crkCustom(p))}
 function crkFxPen(f,a){const p=f.p;if(a==='dpen')crkPenSet(p,'pen');else if(a==='dclr'){pushUndo();crkPenAll(p,'pclr');changed(false)}renderFx()}
 /* Draw on: faint step columns behind the drawing */
-function crkPenCols(o,X,n,y0,y1){for(let k=0;k<n;k++){const xa=X(k),xb=X(k+1);o.fillStyle=k&1?'rgba(127,231,255,.025)':'rgba(127,231,255,.055)';o.fillRect(xa,y0-4,xb-xa,y1-y0+4)}}
+/* task CPD 4: Draw mode's grid, matched to the beats: quarter steps faint, steps stronger, beats and bars strongest (synced speeds) */
+function crkPenCols(o,X,n,y0,y1,st){const R=st&&st.spd!=null&&!st.kf?CRKC.rate(+st.spd,st.bpm||120):null,bps=R&&R.sy?R.beats:0;o.save();o.lineWidth=1;
+  for(let i=0;i<=n*4;i++){const ph=i/4,x=Math.round(X(ph))+.5;let a=i%4===0?.14:.06;if(bps){const b=ph*bps;if(Math.abs(b-Math.round(b))<1e-9)a=Math.round(b)%4===0?.4:.26}
+   o.strokeStyle='rgba(127,231,255,'+a+')';o.beginPath();o.moveTo(x,y0-4);o.lineTo(x,y1);o.stroke()}
+  for(const f of[.25,.5,.75]){const y=Math.round(y1-f*(y1-y0))+.5;o.strokeStyle='rgba(127,231,255,'+(f===.5?.08:.05)+')';o.beginPath();o.moveTo(X(0),y);o.lineTo(X(n),y);o.stroke()}
+  o.restore()}
 /* the handles: length hairlines faint, round rings small, height dots bright; the number of the one being dragged */
 function crkPenPaint(o,st,P,y0,y1,T){const hs=st.hs||[],d=st.dgo;o.save();o.lineWidth=1;
   for(const h of hs)if(h.t==='len'){const on=d&&d.k===h.k&&d.t==='len',xx=Math.round(h.x)+.5;o.strokeStyle='rgba(127,231,255,'+(on?.7:.2)+')';o.beginPath();o.moveTo(xx,y0-4);o.lineTo(xx,y1);o.stroke()}
