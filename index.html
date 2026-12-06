@@ -6060,7 +6060,7 @@ function clampV(){
 }
 /* unified view animator: every wheel / pinch / modifier-scroll input adds to a 'remaining' amount that is eased out
    with a frame-rate independent exponential (tau ~40ms), so zoom and scroll glide and react immediately. */
-const MSY0=78,mshOf=()=>clamp(Math.round(V.th*.5*(UI.mS||1)),16,260);const SZ=new Map();let SZraf=0,SZt=0;
+const MSY0=78,mshOf=()=>clamp(Math.round(V.th*.5*(UI.mS||1)),64/* live fix (6 Dec, the user): never shorter than all the master buttons need */,260);const SZ=new Map();let SZraf=0,SZt=0;
 function smoothAdd(key,amt,apply,add){let z=SZ.get(key);if(!z){z={rem:0};SZ.set(key,z)}z.rem+=amt;z.apply=apply;z.add=add;SZraf=1}
 const smoothZoom=(key,amt,apply)=>smoothAdd(key,amt,apply,0);
 const smoothPan=(key,amt,apply)=>smoothAdd(key,amt,apply,1);
@@ -8315,7 +8315,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.808',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.809',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9202,7 +9202,7 @@ function lfMapSel(g,M,w,h){const ids=SELCS.size?SELCS:(selC?new Set([selC]):null
   S.tracks.forEach((t,i)=>{for(const c of t.clips){if(!ids.has(c.id))continue;const x=M.bx(c.start),cw=Math.max(3,c.len/M.bpx),y=M.ry(i);g.fillStyle='rgba(255,255,255,.22)';g.fillRect(x,y,cw,rh);g.strokeStyle=ac;g.strokeRect(x+.75,y+.75,Math.max(1.5,cw-1.5),Math.max(1.5,rh-1.5))}});g.restore()}
 function lfMapClipAt(p){const M=mapGeom(p.W,p.H),b=M.xb(p.x),t=S.tracks[Math.floor(M.yr(p.y))];if(!t)return null;const tol=M.bpx*2;for(let i=t.clips.length-1;i>=0;i--){const c=t.clips[i];if(b>=c.start-tol&&b<=c.start+c.len+tol)return{c,t}}return null}
 {let dn=null;map.addEventListener('pointerdown',e=>{dn=null;if(e.button)return;const p=mapPt(e),h=lfMapClipAt(p);if(h)dn={h,x:e.clientX,y:e.clientY,sh:e.shiftKey||e.metaKey||e.ctrlKey}},true);
-  map.addEventListener('pointerup',e=>{if(!dn)return;const d=dn;dn=null;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>4)return;const c=d.h.c;if(d.sh)ajToggle(c);else{selClear();selC=c.id}selT=d.h.t.id;dirty=true;try{renderHeaders()}catch(x){}})}
+  /* live fix (6 Dec, the user): the Map only shows the selected clips; a click there no longer selects one */}
 /* smooth heat for the Map's stereo field: 24 steps from blue through cyan, green, yellow and orange to a deep red, by how strong each sample pair is (not 4 hard bands) */
 const LFHT=[[0,[28,48,255]],[.22,[0,176,255]],[.45,[40,215,110]],[.66,[250,225,50]],[.84,[255,110,25]],[1,[150,0,28]]];
 function lfHeatRGB(t){t=t<0?0:t>1?1:t;for(let i=1;i<LFHT.length;i++){if(t<=LFHT[i][0]){const a=LFHT[i-1],b=LFHT[i],f=(t-a[0])/(b[0]-a[0]);return[Math.round(a[1][0]+(b[1][0]-a[1][0])*f),Math.round(a[1][1]+(b[1][1]-a[1][1])*f),Math.round(a[1][2]+(b[1][2]-a[1][2])*f)]}}return LFHT[LFHT.length-1][1]}
@@ -13839,7 +13839,7 @@ function ovwEnter(){if(OVW.on)return;const L=ovwEl();for(const k of['arr','arrv'
   OVW.on=true;document.body.classList.add('ovw');L.style.display='block';ovwAnim(1);setTimeout(()=>{try{gbCopy()}catch(err){}},230);
   toastOnce('ovw','Overview: the whole song. Double-click a spot to zoom in there, or press Esc to go back.')}
 function ovwLeave(p,mode){if(!OVW.on)return;const sv=OVW.sv||{x:V.x,y:V.y,ppb:V.ppb,th:V.th},H=p?ovwAt(p):null;for(const k of['ovw','ovwx','ovwy'])SZ.delete(k);
-  V.ppb=sv.ppb;V.th=sv.th;V.x=sv.x;V.y=sv.y;let NP=null;if(H){/* zooming in leaves at the overview's own scale (one fluid zoom); a double-click zooms in twice as far */const k=mode==='zoom'?1:2;NP={ppb:clamp(H.G.ppb*k,Math.min(sv.ppb,ovwPpbMin()),600),th:Math.max(OVW.thMin||V.th,H.G.rh*k)};V.ppb=NP.ppb;V.th=NP.th}
+  V.ppb=sv.ppb;V.th=sv.th;V.x=sv.x;V.y=sv.y;let NP=null;if(H){/* zooming in leaves at the overview's own scale (one fluid zoom); a double-click zooms in twice as far */const k=mode==='zoom'?1:6/* live fix (6 Dec, the user): a double-click zooms in much further */,kt=mode==='zoom'?1:3;NP={ppb:clamp(H.G.ppb*k,Math.min(sv.ppb,ovwPpbMin()),600),th:Math.max(OVW.thMin||V.th,H.G.rh*kt)};V.ppb=NP.ppb;V.th=NP.th}
   if(H){const Xn=UI.tracksRight?0:HDRW,AYn=TY+RUL+SECH+TMPH();layoutRows();V.x=H.b-(p.x-Xn)/V.ppb;
     if(H.zone!=='top'&&H.G.n){const j=clamp(H.j,0,H.G.n-1),fr=clamp(H.rf-j,0,1);V.y=(TRY[H.G.vis[j]]||0)+fr*V.th-(p.y-AYn)}}
   clampV();V.ppb=NP?NP.ppb:sv.ppb;V.th=NP?NP.th:sv.th;OVW.on=false;OVW.d=null;OVW.out=0;OVW.outL=0;OVW.acc=0;OVW.limT=0;document.body.classList.remove('ovw');const L=document.getElementById('ovwL');if(L)L.style.display='';
@@ -55238,6 +55238,179 @@ function pxFlMove(f,x,w){const d=(window.devicePixelRatio||1)*ZOOM,v=pxPhVel()*d
 const PXAN={skip:new Set(['if','for','while','switch','try','catch','function','return','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','Math','querySelector','querySelectorAll','getElementById','closest','contains','apply','call','max','min','round','floor','abs','Number','String','Boolean','parseFloat','isConnected','forEach','push','get','set','has','add','delete'])};
 function pxAnonTag(cb){try{const src=String(cb).slice(0,400),re=/([A-Za-z_$][\w$]*)\s*\(/g;let m;while((m=re.exec(src))){if(!PXAN.skip.has(m[1])&&m[1].length>2)return'anon: '+m[1]}}catch(e){}return'anon'}
 {const _r=window.requestAnimationFrame;window.requestAnimationFrame=function(cb){if(typeof cb==='function'&&!cb.name&&typeof LTP!=='undefined'&&LTP.rec){try{Object.defineProperty(cb,'name',{value:pxAnonTag(cb),configurable:true})}catch(e){}}return _r.call(window,cb)}}
+/* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
+/* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
+   Width (device strip): no red ends and no purple fill; behind the bracket the sound is drawn as a dot stereoscope (each sample pair a dot:
+   left to right by its angle between left and right, so 25 % / 75 % are left-only / right-only and the ends are out of phase; up and down by
+   its level, with a short afterglow). The bracket and the guide lines are thin and faint.
+   Pan (device strip): a thinner, softer white line; the triangle that shows where the sound sits is 1 px larger, sits on top and glides.
+   Track pan dial (headers): about 30 % larger, ticks outside the arc (centre, the quarters and the ends), a thinner, see-through needle. */
+function lfWsDots(cv,L,R,col,n){const r=cv.getBoundingClientRect();if(r.width<4)return;const d=Math.min(2,devicePixelRatio||1),W=Math.round(r.width*d),H=Math.round(r.height*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const g=cv.getContext('2d');
+  g.globalCompositeOperation='destination-out';g.fillStyle='rgba(0,0,0,.3)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
+  let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]+R[i]);if(a>pk)pk=a}cv._lfpk=Math.max(pk*.7071,(cv._lfpk||0)*.9);const gain=Math.min(8,.92/Math.max(.02,cv._lfpk));
+  const ds=Math.max(1.5,d*1.6);g.fillStyle=col;
+  for(let i=0;i<n;i++){const l=L[i],rr=R[i];let m=(l+rr)*.7071,s=(rr-l)*.7071;const m0=m;if(m<0){m=-m;s=-s}if(m+Math.abs(s)<1e-5)continue;
+    const a=Math.atan2(s,m)/(Math.PI/2),x=W/2+a*(W/2-ds),y=H/2-Math.max(-1,Math.min(1,m0*gain))*(H/2-ds);g.globalAlpha=Math.abs(a)>.5?.6:.95;g.fillRect(x-ds/2,y-ds/2,ds,ds)}
+  g.globalAlpha=1}
+try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.wsDots=(cv,L,R,col)=>lfWsDots(cv,L,R,col,L.length)}catch(e){}
+function lfWsClear(cv){cv._lfpk=0;const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height)}
+{const _o=s1FieldDraw;s1FieldDraw=function(cv,H,col){try{let any=false;for(let k=0;k<H.length;k++)if(H[k]>1e-4){any=true;break}
+  if(!any){lfWsClear(cv);return}lfWsDots(cv,S1BL,S1BR,col,512);return}catch(e){return _o.apply(this,arguments)}}}
+const LF_HPTK=(()=>{let h='';for(const a of[-90,-45,0,45,90]){const t=(a-90)*Math.PI/180,r1=a===0?20.2:20.6,r2=a===0?23.4:22.6;
+  h+=`<line class="lfTk${a===0?' c':''}" x1="${(24+r1*Math.cos(t)).toFixed(2)}" y1="${(24+r1*Math.sin(t)).toFixed(2)}" x2="${(24+r2*Math.cos(t)).toFixed(2)}" y2="${(24+r2*Math.sin(t)).toFixed(2)}"/>`}return h})();
+function lfHpTicks(el){const sv=el&&el.querySelector&&el.querySelector('svg');if(!sv||sv.querySelector('.lfTk'))return;const b=sv.querySelector('.hpb');if(b)b.insertAdjacentHTML('beforebegin',LF_HPTK)}
+/* the track header's half dial: its control id may be registered under another kind (the controls editor's copy or a full dial), and then
+   paintCtl's 'hp' branch never ran, so the needle stood still. The needle and arc are drawn from the element's own kind here. With no
+   sound the "where the sound sits" marker sits at the pan setting (centre when centred) and stays visible. */
+function lfHpPaint(el){const C=CT.get(el.dataset.c);if(!C)return;const n=C.spec.n(C.get()),a=(n-.5)*180,rad=(a-90)*Math.PI/180,nd=el.querySelector('.hpn'),v=el.querySelector('.hpv');
+  if(nd){nd.setAttribute('x2',(24+15*Math.cos(rad)).toFixed(2));nd.setAttribute('y2',(24+15*Math.sin(rad)).toFixed(2))}
+  if(v){const p0=g=>[24+18*Math.cos((g-90)*Math.PI/180),24+18*Math.sin((g-90)*Math.PI/180)],[ax,ay]=p0(0),[bx,by]=p0(a);v.setAttribute('d',Math.abs(a)<.5?'':`M${ax.toFixed(2)} ${ay.toFixed(2)}A18 18 0 0 ${a>0?1:0} ${bx.toFixed(2)} ${by.toFixed(2)}`)}
+  lfPbmRest(el.closest('.lfpw')||el,el,n)}
+function lfPbmRest(host,el,n){if(!host)return;if(!host.classList.contains('pbs')&&host._bk!==undefined&&Date.now()-(host._lfLv||0)<600)return;if(n==null){const C=CT.get(el.dataset.c);if(!C)return;n=C.spec.n(C.get())}const m=el.querySelector('.pbm');if(!m)return;const p=(n-.5)*2;
+  if(m.tagName==='circle'){const kn=el.classList.contains('kn'),a=p*(kn?135:90)*Math.PI/180,r=kn?19.3:23.3,c=kn?18:24;m.setAttribute('cx',(c+r*Math.sin(a)).toFixed(2));m.setAttribute('cy',(c-r*Math.cos(a)).toFixed(2))}
+  else m.style.setProperty('--b',((p+1)/2).toFixed(4))}
+{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{if(el&&el.classList){if(el.classList.contains('fv')){const C=CT.get(el.dataset.c);if(C)el.style.setProperty('--lfg',C.spec.n(C.get()).toFixed(3))}if(el.classList.contains('hpd')){lfHpTicks(el);lfHpPaint(el)}else if(el.classList.contains('pan'))lfPbmRest(el,el)}}catch(e){}return r}}
+{const _m=s1Mark;s1Mark=function(host,el,p){if(host&&p!==null)host._lfLv=Date.now();const r=_m.apply(this,arguments);try{if(p===null)lfPbmRest(host,el)}catch(e){}return r}}
+setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e)}catch(e){}},0);
+(function lfPanWidthCss(){const st=document.createElement('style');st.textContent=
+ '.wsl2 .wst:not(#_a):not(#_b){background:#0b0c10}'+
+ '.wsl2 .wst:not(#_a):not(#_b)::before,.wsl2 .wst:not(#_a):not(#_b)::after{background:rgba(255,255,255,.07)}'+
+ '.wsl2 .wst:not(#_a):not(#_b) b{background:rgba(255,255,255,.12)}'+
+ '.wsl2 .wst:not(#_a):not(#_b) i{background:none;border-left:1px solid rgba(255,255,255,.42);border-right:1px solid rgba(255,255,255,.42);box-shadow:none;z-index:1}'+
+ '.hb.pan:not(#_a):not(#_b) .hk{width:1.5px;margin-left:-.75px;background:rgba(255,255,255,.55);box-shadow:none}'+
+ '.hb.pan.pan:not(#_a):not(#_b) .pbm{display:block!important;width:8px;height:4.5px;margin-left:-4px;bottom:0;z-index:6;transition:left .28s cubic-bezier(.25,.7,.35,1),background-color .3s}'+
+ 'html body #hdrin#hdrin .lfpw .hpd svg{zoom:1.3}'+
+ '.hpd svg .lfTk{stroke:var(--tm-mut,#9f9fab);stroke-width:1;stroke-linecap:round;opacity:.65}.hpd svg .lfTk.c{stroke:var(--tm-ink,#ececf1);opacity:.8}'+
+ '.hpd:not(#_a) svg .hpn{stroke-width:1;opacity:.55}'+
+ '@media (prefers-reduced-motion:reduce){.hb.pan .pbm{transition:none!important}}';document.head.appendChild(st)})();
+/* live fix (6 Dec): the Pro EQ's analyser stays empty in an app whose 421Thalamus is older than alengine 0.80 (no 'eqSpec' in caps): the
+   tracks play in the engine and the web analysers hear nothing. The graph then says so while the song plays, instead of staying blank. */
+/* live fix (6 Dec, the user): Pro EQ's analyser is on (Post) unless the user pressed Off. A press marks p.anU (1 = Off pressed); an Off
+   without the mark (saved before this) is shown and played as Post. LF_HOOKS.eqAnOn */
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('.dev [data-eqa]');if(!b)return;const D=b.closest('.dev');
+  setTimeout(()=>{try{const f=dvOwnOf(D);if(f&&f.p)f.p.anU=f.p.an==='off'?1:0}catch(er){}},0)},true);
+{const _v=vizEQ2;vizEQ2=function(g,w,h,f){try{if(f&&f.p&&f.p.an==='off'&&!f.p.anU){f.p.an='post';if(!vizEQ2._lfR){vizEQ2._lfR=1;setTimeout(()=>{vizEQ2._lfR=0;try{renderFx()}catch(e){}},0)}}}catch(e){}return _v.apply(this,arguments)}}
+try{(window.LF_HOOKS=window.LF_HOOKS||{}).eqAnOn=true}catch(e){}
+{const _v=vizEQ2;vizEQ2=function(g,w,h,f){const r=_v.apply(this,arguments);try{if(f&&f.p&&f.p.an!=='off'&&typeof NBE==='object'&&NBE.on&&EQSN.caps===false&&(play.on||(LIVE&&LIVE.size))){
+  g.save();g.font='600 10px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';const t1='Spectrum needs the newer app',t2='this 421Thalamus is too old for the live analyser (install the latest build)';
+  g.fillStyle='rgba(8,9,12,.72)';const tw=Math.max(g.measureText(t1).width,(g.font='9px Inter,system-ui,sans-serif',g.measureText(t2).width))+16;rr(g,w/2-tw/2,h-46,tw,32,6);g.fill();
+  g.fillStyle='rgba(236,236,241,.9)';g.font='600 10px Inter,system-ui,sans-serif';g.fillText(t1,w/2,h-36);g.fillStyle='rgba(236,236,241,.6)';g.font='9px Inter,system-ui,sans-serif';g.fillText(t2,w/2,h-23);g.restore()}}catch(e){}return r}}
+/* live fix (6 Dec): the change badge while dragging (task SC-I1's #scxChip), redrawn: no amber; the value itself in big, an arrow up or down
+   for the direction, the change (+ / −) as small grey text outside the box, and a soft ghost line where the control started.
+   Vertical sliders and faders: the badge sits beside the handle, on the side of the device with more room, with a thin leader line,
+   and follows the handle up and down. Horizontal sliders: above the handle, following it. Dials: stays above the dial. */
+const LFSX={d:null,l:null};
+function lfScxEls(){if(LFSX.d)return;const d=document.createElement('div');d.id='lfScxD';d.setAttribute('aria-hidden','true');const l=document.createElement('div');l.id='lfScxL';l.setAttribute('aria-hidden','true');document.body.append(d,l);LFSX.d=d;LFSX.l=l}
+function lfScxOff(){if(LFSX.d){LFSX.d.classList.remove('on');LFSX.l.classList.remove('on')}}
+function lfScxDress(){const ch=SCX.chip,c=cd;if(!ch||!ch.classList.contains('on')||!c||!SCX.a0){lfScxOff();return}lfScxEls();const C=c.C,a1=scxText(C,C.get());if(!a1){lfScxOff();return}
+  let val='';try{val=String(C.spec.f(C.get()))}catch(e){}if(C.spec===SPEC_VOL&&!/dB/.test(val))val+=' dB';
+  const dv=a1.v-SCX.a0.v,dir=Math.abs(dv)<1e-9?0:dv>0?1:-1,del=scxDelta(C,SCX.a0,a1).split('  ×')[0];
+  const ar=dir?`<svg class="lfA" viewBox="0 0 8 10" width="7" height="9"><path d="${dir>0?'M4 1 7.5 5.5H5.2V9H2.8V5.5H.5z':'M4 9 7.5 4.5H5.2V1H2.8V4.5H.5z'}"/></svg>`:'<i class="lfA0"></i>';
+  ch.classList.add('lfsx');ch.innerHTML=ar+'<b></b>';ch.querySelector('b').textContent=val;LFSX.d.textContent=del;LFSX.d.classList.add('on');
+  const z=typeof ZOOM==='number'&&ZOOM>0?ZOOM:1,k=C.kind,r=c.el.getBoundingClientRect(),w=ch.offsetWidth*z,h=ch.offsetHeight*z,dw=LFSX.d.offsetWidth*z,dh=LFSX.d.offsetHeight*z,L=LFSX.l;
+  let n=.5;try{n=C.spec.n(C.get())}catch(e){}let x,y,dx,dy;L.classList.remove('on','h','v');
+  if(k==='tv'||k==='vb'){const sub=k==='tv'?'.tvt':'.vt',q=(c.el.querySelector(sub)||c.el).getBoundingClientRect(),pad=k==='vb'?3:5,ty=q.bottom-pad-n*(q.height-2*pad);
+    const dev=c.el.closest('.dev'),D=dev?dev.getBoundingClientRect():{left:0,right:innerWidth},roomL=q.left-D.left,roomR=D.right-q.right;let right=roomR>=roomL;
+    if(right&&q.right+14+w>innerWidth-2)right=false;if(!right&&q.left-14-w<2)right=true;
+    x=right?q.right+12:q.left-12-w;y=Math.max(2,Math.min(innerHeight-h-2,ty-h/2));dx=right?x:x+w-dw;dy=y+h+1;
+    L.className='on h';const x0=right?q.right:x+w,x1=right?x:q.left;L.style.left=Math.min(x0,x1)/z+'px';L.style.width=Math.abs(x1-x0)/z+'px';L.style.top=ty/z+'px'}
+  else if(k==='hb'||k==='cs'||k==='fd'){const sub=k==='fd'?'.ft':k==='cs'?'.cr':'',q=(sub&&c.el.querySelector(sub)||c.el).getBoundingClientRect(),pad=k==='hb'?0:k==='cs'?7:4.5,tx=q.left+pad+n*(q.width-2*pad);
+    x=Math.max(2,Math.min(innerWidth-w-dw-6,tx-w/2));y=r.top-h-7>2?r.top-h-7:r.bottom+7;dx=x+w+4;dy=y+(h-dh)/2;
+    L.className='on v';L.style.left=tx/z+'px';const y0=y<r.top?y+h:r.bottom,y1=y<r.top?q.top:y;L.style.top=Math.min(y0,y1)/z+'px';L.style.height=Math.abs(y1-y0)/z+'px'}
+  else{x=Math.max(2,Math.min(innerWidth-w-dw-6,r.left+r.width/2-w/2));y=r.top-h-3>2?r.top-h-3:r.bottom+3;dx=x+w+4;dy=y+(h-dh)/2}
+  ch.style.left=x/z+'px';ch.style.top=y/z+'px';LFSX.d.style.left=dx/z+'px';LFSX.d.style.top=dy/z+'px'}
+{const _u=scxUpd;scxUpd=function(){const r=_u.apply(this,arguments);try{lfScxDress()}catch(e){console.error('live fix drag badge',e)}return r}}
+{const _h=scxHide;scxHide=function(){const r=_h.apply(this,arguments);lfScxOff();return r}}
+document.addEventListener('pointerup',lfScxOff);document.addEventListener('pointercancel',lfScxOff);
+(function lfScxCss(){const st=document.createElement('style');st.textContent=
+ '#scxChip.lfsx:not(#_a){display:none;align-items:center;gap:4px;padding:1px 6px 1px 5px;border-radius:5px;background:color-mix(in srgb,var(--tm-panel,#121216) 92%,transparent);'+
+ 'border:1px solid color-mix(in srgb,var(--tm-ink,#ececf1) 16%,transparent);box-shadow:0 2px 8px rgba(0,0,0,.35);color:var(--tm-ink,#ececf1);font:600 11px/1.35 var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums}'+
+ '#scxChip.lfsx.on:not(#_a){display:flex}#scxChip.lfsx .lfA{fill:currentColor;opacity:.8;flex:none}#scxChip.lfsx .lfA0{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.45}'+
+ '#lfScxD{position:fixed;z-index:99990;pointer-events:none;display:none;color:var(--tm-mut,#9f9fab);font:500 9px/1.2 var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;white-space:pre;text-shadow:0 1px 2px rgba(0,0,0,.6)}#lfScxD.on{display:block}'+
+ '#lfScxL{position:fixed;z-index:99989;pointer-events:none;display:none}#lfScxL.on{display:block}#lfScxL.h{height:0;border-top:1px solid color-mix(in srgb,var(--tm-ink,#ececf1) 35%,transparent)}#lfScxL.v{width:0;border-left:1px solid color-mix(in srgb,var(--tm-ink,#ececf1) 35%,transparent)}'+
+ '#scxTick.on.h:not(#_a){border-left:2px solid color-mix(in srgb,var(--tm-ink,#ececf1) 28%,transparent);margin-left:-1px}#scxTick.on.v:not(#_a){border-top:2px solid color-mix(in srgb,var(--tm-ink,#ececf1) 28%,transparent);margin-top:-1px}';
+ document.head.appendChild(st)})();
+/* live fix (6 Dec, the user: the Clap's width shows on the mixer's pan but hardly on the track): the stereo field fan behind the header
+   pan dial is shown again (task UF3 had hidden it under its dot scope), as clear as the mixer's; it also runs while 421Thalamus plays */
+{const st=document.createElement('style');st.textContent='html body #hdrin#hdrin#hdrin#hdrin#hdrin:not(.ufsm) .lfpw .hpd .w9pf{display:block!important}';document.head.appendChild(st)}
+setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof nbMLive==='function'&&nbMLive()))||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H||H.classList.contains('small'))return;const hr=H.getBoundingClientRect();
+ for(const p of H.querySelectorAll('.lfpw')){const r=p.getBoundingClientRect();if(r.bottom<hr.top||r.top>hr.bottom||!r.width)continue;if(p.firstElementChild&&p.firstElementChild.classList.contains('ufsc'))p.append(p.firstElementChild);/* the dot scope's canvas after the dial, so the fan finds the dial */const N=NODES.get(p.dataset.id),el=p.firstElementChild;if(!el)continue;let F=p._w9f||(p._w9f=new Float32Array(40)),live=false;
+  if(N&&N.aL&&N.aR)live=s1Field(N.aL,N.aR,F);if(!live){for(let k=0;k<40;k++)F[k]*=.7;if(p._w9q>8)continue;p._w9q=(p._w9q|0)+1}else p._w9q=0;
+  w9PanDraw(p,F,'#d3e0ff',p._w9q>7?0:Math.pow(.62,p._w9q|0));s1Mark(p,el,live&&N?s1Bal(N.aL,N.aR):null)}}catch(e){}},80);
+/* live fix (6 Dec, the user: 'remove the two yellow lines showing which track you have selected ... just have that bar light up a little
+   brighter'): the selected lane's two edge lines (task DS H17) and the header's yellow ring and fringes give way to a slightly brighter
+   lane and header. LF_HOOKS.selBright */
+{const _o=dsH17Lane;dsH17Lane=function(g,y,w,h){g.fillStyle='rgba(255,255,255,.045)';g.fillRect(0,y,w,h)}
+ const st=document.createElement('style');const S='html body #hdrin#hdrin#hdrin .hdr.hdr.sel';
+ st.textContent=S+'{box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)!important;background:color-mix(in srgb,var(--c,#888) 7%,rgba(255,255,255,.075))!important}'+
+  S+'::before,'+S+'::after,html body #hdrin#hdrin#hdrin .hdr.sel+.hdr::before,html body #hdrin#hdrin#hdrin .hdr:has(+.hdr.sel)::after{display:none!important}';
+ document.head.appendChild(st);try{(window.LF_HOOKS=window.LF_HOOKS||{}).selBright=true}catch(e){}}
+/* live fix (6 Dec, the user: with the mixer open, the ruler sometimes shows the automation pencil and a click there does not move the
+   playhead): laneAt mapped a point above the track area (ruler, sections, tempo lane) to an automation lane scrolled under it. Above AY
+   there is no lane. */
+{const _l=laneAt;laneAt=function(x,y){if(y<AY)return null;return _l.apply(this,arguments)}}
+/* live fix (6 Dec, the user: less glow in the centre of the envelope editor's box, the glow behind, more subtle): no fill over the clips,
+   no inner glow; a thin rim per copy and a soft glow only outside the box */
+{const st=document.createElement('style');const B='html body #uvEw#uvEw';st.textContent=
+ B+' .uvewc{background:none!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 38%,transparent)!important}'+
+ B+' .uvewb{background:none!important;border-width:1px!important;border-color:color-mix(in srgb,var(--c) 75%,transparent)!important;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 10px color-mix(in srgb,var(--c) 22%,transparent)!important}'+
+ B+'.hot .uvewb{box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 14px color-mix(in srgb,var(--c) 32%,transparent)!important}'+B+'.hot .uvewc{background:none!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)!important}'+
+ B+'.pv .uvewb{box-shadow:0 0 0 1px rgba(0,0,0,.35)!important}';document.head.appendChild(st)}
+/* live fix (6 Dec, the user): the Fader and meter design drop-down stays open after a pick, so designs can be tried one after another;
+   it still closes on Escape, a click outside, the button again, or scrolling the Settings page */
+{let lfFdT=0;document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('#fdPop [data-fd]'))lfFdT=performance.now()},true);
+ const _c=fdPopClose;fdPopClose=function(){if(performance.now()-lfFdT<400)return;return _c.apply(this,arguments)}}
+/* live fix (6 Dec, the user): the Glass fader design (6) as a round 3D glass disc: what is behind it is softly refracted (a small
+   backdrop blur with more saturation and light), a bright rim, a specular highlight, the value line 1 px on the disc's floor, and a
+   perspective that tilts a little with the fader's height (--lfg, the value 0..1, set where the fader is painted). CSS only. */
+{const st=document.createElement('style');const T='html body .fd6.fd6 .mxf .fv i::after';
+ st.textContent=T+'{left:calc(50% - 11px)!important;right:auto!important;width:22px!important;top:-11px!important;height:22px!important;border-radius:50%!important;'+
+ 'background:radial-gradient(ellipse 58% 30% at 50% calc(26% - (var(--lfg,.5) - .5) * 14%),rgba(255,255,255,.78),rgba(255,255,255,.12) 62%,transparent 72%),'+
+ 'radial-gradient(circle at 50% 50%,transparent 60%,rgba(255,255,255,.32) 70%,rgba(190,225,255,.18) 76%,transparent 82%),'+
+ 'linear-gradient(90deg,transparent 27%,rgba(255,255,255,.8) 27%,rgba(255,255,255,.8) 73%,transparent 73%) 0 calc(50% + 1.5px + (var(--lfg,.5) - .5) * 3px)/100% 1px no-repeat,'+
+ 'radial-gradient(circle at 50% calc(62% + (var(--lfg,.5) - .5) * 10%),rgba(255,255,255,.05),rgba(255,255,255,.12) 64%,rgba(255,255,255,.26))!important;'+
+ '-webkit-backdrop-filter:blur(.7px) saturate(1.9) brightness(1.25) contrast(1.08);backdrop-filter:blur(.7px) saturate(1.9) brightness(1.25) contrast(1.08);'+
+ 'box-shadow:0 3px 7px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.34),inset 0 2px 2px rgba(255,255,255,.45),inset 0 -2px 3px rgba(150,200,255,.22)!important;'+
+ 'transform:perspective(70px) rotateX(calc((var(--lfg,.5) - .5) * -26deg))!important;transition:transform .12s linear}';
+ document.head.appendChild(st)}
+/* live fix (6 Dec, the user): the LED ladder design (3) in 3D. Every LED sits in a small recessed cell: unlit cells are dark holes with
+   a lit lower lip, lit cells get bright walls round a hot core, and the ladder glows in the colour of its top LED. The fader cap is a
+   bevelled 3D block that is lit by the LEDs beside it (colour and strength follow the level against the cap's height). A light 66 ms
+   timer, only while the mixer is open in this design, reads the meters' own clip values and sets --lflc, --lftc and --lfli per strip. */
+{const st=document.createElement('style');const F='html body .fd3.fd3 .mxf';
+ const on=4,gp=1.5,P=on+gp,m=`repeating-linear-gradient(to top,#000 0 ${on}px,transparent ${on}px ${P}px)`;
+ st.textContent=`${F} .fm u{-webkit-mask-image:${m}!important;mask-image:${m}!important;filter:brightness(1.08) saturate(1.25)}`+
+ `${F} .fm u::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,.2),rgba(255,255,255,0) 30%,rgba(0,0,0,.06) 50%,rgba(255,255,255,0) 70%,rgba(255,255,255,.2)),`+
+ `repeating-linear-gradient(to top,rgba(255,255,255,.24) 0 .75px,rgba(255,255,255,0) 1.4px ${on-1.2}px,rgba(0,0,0,.22) ${on-.6}px ${on}px,transparent ${on}px ${P}px)}`+
+ `${F} .fm u{position:relative}`+
+ `${F} .fm{filter:drop-shadow(0 0 1.5px color-mix(in srgb,var(--lflc,transparent) 45%,transparent));`+
+ `background:repeating-linear-gradient(to top,rgba(255,255,255,.12) 0 .6px,rgba(0,0,0,.75) .6px ${on-.6}px,rgba(0,0,0,.95) ${on-.6}px ${on}px,rgba(255,255,255,.06) ${on}px ${P}px) left/6px 100% no-repeat,`+
+ `repeating-linear-gradient(to top,rgba(255,255,255,.12) 0 .6px,rgba(0,0,0,.75) .6px ${on-.6}px,rgba(0,0,0,.95) ${on-.6}px ${on}px,rgba(255,255,255,.06) ${on}px ${P}px) right/6px 100% no-repeat!important}`+
+ `${F} .fv i::after{background:linear-gradient(90deg,transparent 18%,color-mix(in srgb,#ff4d4d 85%,#fff) 18% 82%,transparent 82%) 0 50%/100% 1px no-repeat,`+
+ `radial-gradient(ellipse 90% 120% at 50% 0%,color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 38%),transparent),transparent 70%),`+
+ `linear-gradient(#4a4d57,#2a2c33 22%,#1a1b20 60%,#0b0c0f)!important;border-radius:3px!important;`+
+ `box-shadow:0 4px 6px rgba(0,0,0,.6),0 1px 1px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 2px rgba(0,0,0,.6),`+
+ `inset 4px 0 5px -3px color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 85%),transparent),inset -4px 0 5px -3px color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 85%),transparent),`+
+ `0 0 6px color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 30%),transparent)!important}`;
+ document.head.appendChild(st);
+ const col=n=>{const L=lvStops();for(let i=L.length-1;i>=0;i--)if(n>=dbN(L[i][0])-1e-4)return L[i][1];return L[0][1]};
+ const lv=u=>{const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0};
+ setInterval(()=>{try{const w=document.getElementById('mixWin');if(!w||!w.classList.contains('fd3')||document.hidden||!w.getClientRects().length)return;
+  for(const f of w.querySelectorAll('.mxf')){const us=f.querySelectorAll('.fm u'),i=f.querySelector('.fv i');if(!us.length||!i)continue;
+   const l=Math.max(lv(us[0]),us[1]?lv(us[1]):0),t=(parseFloat(i.style.height)||0)/100,k=l>=t?1:Math.max(0,1-(t-l)*6),
+   a=l>.002?col(l):'transparent',b=col(Math.min(t,l)),ki=(l>.002?k:0).toFixed(2);
+   if(f._lfa!==a){f._lfa=a;f.style.setProperty('--lflc',a)}if(f._lfb!==b){f._lfb=b;f.style.setProperty('--lftc',b)}if(f._lfk!==ki){f._lfk=ki;f.style.setProperty('--lfli',ki)}}}catch(e){}},66)}
+/* live fix (6 Dec, the user): clips can be selected in the song overview (a click on a clip selects it, shift or Cmd adds or removes;
+   the overview's own click still selects the track and moves the playhead), and the selected clips are outlined there. */
+function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;const t=S.tracks[H.ti],tol=3/H.G.ppb;for(let i=t.clips.length-1;i>=0;i--){const c=t.clips[i];if(H.b>=c.start-tol&&H.b<=c.start+c.len+tol)return{c,t}}return null}
+{const _e=ovwEl;ovwEl=function(){const L=_e.apply(this,arguments);if(L&&!L._lfSel){L._lfSel=1;let dn=null;
+  L.addEventListener('pointerdown',e=>{dn=null;if(e.button||!OVW.on)return;const h=lfOvwClipAt(arrPt(e));if(h)dn={h,x:e.clientX,y:e.clientY,sh:e.shiftKey||e.metaKey||e.ctrlKey}},true);
+  L.addEventListener('pointerup',e=>{if(!dn)return;const d=dn;dn=null;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>4)return;const c=d.h.c;if(d.sh)ajToggle(c);else{selClear();selC=c.id}dirty=true},true)}return L}}
+{const _p=ovwPaint;ovwPaint=function(g,w,h,e){const r=_p.apply(this,arguments);try{if(e<1)return r;const ids=SELCS.size?SELCS:(selC?new Set([selC]):null);if(!ids||!ids.size)return r;
+  const G=ovwGeo(),ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||'#7fb0ff';g.save();g.beginPath();g.rect(G.X,G.AY,G.aw,Math.max(0,h-G.AY));g.clip();g.lineWidth=1.5;g.strokeStyle=ac;g.fillStyle='rgba(255,255,255,.22)';
+  for(let j=0;j<G.n;j++){const t=S.tracks[G.vis[j]],y=Math.round(G.AY+j*G.rh-G.y);if(y>h||y+G.rh<G.AY)continue;for(const c of t.clips){if(!ids.has(c.id))continue;const x=OVW.xo+c.start*OVW.pe,cw=Math.max(3,c.len*OVW.pe-1);g.fillRect(x,y+1,cw,G.rh-2);g.strokeRect(x+.75,y+1.75,Math.max(1.5,cw-1.5),Math.max(1.5,G.rh-3.5))}}
+  g.restore()}catch(x){}return r}}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -55270,10 +55443,6 @@ let DS17C=null;
 function dsH17Lane(g,y,w,h,dpx,hp){if(!DS17C){const v=(getComputedStyle(document.documentElement).getPropertyValue('--lfsel3')||'245,200,76').trim();DS17C={a:'rgba('+v+',.6)',b:'rgba('+v+',.12)'}}
  const t=Math.round(y*dpx)/dpx,b=Math.round((y+h)*dpx)/dpx-hp;g.fillStyle=DS17C.a;g.fillRect(0,t,w,hp);g.fillRect(0,b,w,hp);g.fillStyle='rgba(255,122,89,.22)';g.fillRect(0,t-hp,w,hp);g.fillStyle='rgba(90,169,255,.22)';g.fillRect(0,b+hp,w,hp)}
 /* live fix: the stereo field and balance marker on the track headers' pan dials (visible tracks, about 12 times a second while audio runs) */
-setInterval(()=>{try{if(document.hidden||!ctx||ctx.state!=='running'||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H||H.classList.contains('small'))return;const hr=H.getBoundingClientRect();
- for(const p of H.querySelectorAll('.lfpw')){const r=p.getBoundingClientRect();if(r.bottom<hr.top||r.top>hr.bottom||!r.width)continue;const N=NODES.get(p.dataset.id),el=p.firstElementChild;if(!el)continue;let F=p._w9f||(p._w9f=new Float32Array(40)),live=false;
-  if(N&&N.aL&&N.aR)live=s1Field(N.aL,N.aR,F);if(!live){for(let k=0;k<40;k++)F[k]*=.7;if(p._w9q>8)continue;p._w9q=(p._w9q|0)+1}else p._w9q=0;
-  w9PanDraw(p,F,'#d3e0ff',p._w9q>7?0:Math.pow(.62,p._w9q|0));s1Mark(p,el,live&&N?s1Bal(N.aL,N.aR):null)}}catch(e){}},80);
 /* live fix: no tooltip while a value is being changed: pressing (or scrolling on) anything hides it, none starts while the button is held, and it stays away until the pointer leaves that control */
 {const off=e=>{try{const el=ovT3Tgt(e.target);tipHide();if(el)OV_T3.dis=el}catch(x){}};
  addEventListener('pointerdown',e=>{if(!lfTipKeep(e.target))off(e);try{OV_T3.lfDown=true}catch(x){}},true);const up=()=>{try{OV_T3.lfDown=false}catch(x){}};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true);addEventListener('blur',up);
@@ -55414,12 +55583,64 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  document.addEventListener('pointerleave',()=>{ev=null;const b=document.getElementById('bHcz');if(b)b.style.setProperty('--lfp',0)});})();
 /* live fix: in every device, the chosen button of a choice group (Kick designer Pitch / Amp, Pro EQ Off / Post / Pre+Post, A / B, mode tabs,
    filter types) glows: a bright edge, a soft halo in the accent colour and lighter text, so the choice reads at a glance. Single toggles
-   (power, eye, piano keys, quality chip) keep their own look. A plain list of groups: a :has() rule over every device crashed the desktop app. */
+   (power, eye, piano keys, quality chip) keep their own look. A plain list of groups: a :has() rule over every device crashed the desktop app.
+   live fix (6 Dec): a subtle 3D glass look instead of a big halo. The button keeps its own fill (the theme's colour or gradient); a ::before layer on
+   top adds a glossy top half, a faint prism band (light split into colours inside the glass) and a darker lower rim; the glow is small and tight
+   (about 4 px) so it no longer spills onto the labels around it. Only white/black tints and the theme's accent, so it works on every theme. */
 (function lfDevGlow(){const st=document.createElement('style'),G='var(--lfGlow,var(--tm-accent,#4c8dff))',
- S=['.seg','.abt','.etm','.ndtb','.eqty'].map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(',');
- st.textContent=S+'{box-shadow:0 0 0 1px color-mix(in srgb,'+G+' 70%,#fff),0 0 8px 1px color-mix(in srgb,'+G+' 80%,transparent),0 0 18px 3px color-mix(in srgb,'+G+' 40%,transparent),inset 0 1px 0 rgba(255,255,255,.35)!important;'+
-  'filter:brightness(1.22) saturate(1.15);text-shadow:0 0 6px rgba(255,255,255,.6);position:relative;z-index:2}';
+ grp=['.seg','.abt','.etm','.ndtb','.eqty'],S=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
+ B=grp.map(g=>'.dev '+g+'>button.on::before,.dev '+g+'>button[aria-pressed="true"]::before').join(','),A=B.replace(/::before/g,'::after');
+ /* live fix (6 Dec, round 2): no dark or white ring: the edge is a 1 px glossy rim with a prism (a masked conic gradient, drawn once); a soft
+    accent glow of about 7 px; the gloss is inset shading; a slow light sheen with a prism band crosses the glass every 7 s (transform only,
+    so the compositor moves it: no repaint, near-zero CPU; still under reduced motion). Text: weight 500 (600 looked fat) and tinted with the
+    accent, so the black text on Rutherford's gold becomes a deep warm brown that stays readable, white text gets a faint tint. */
+ st.textContent=S+'{border-color:transparent!important;outline-color:transparent;overflow:hidden;'+
+  'box-shadow:0 0 7px 0 color-mix(in srgb,'+G+' 55%,transparent),0 0 2px 0 color-mix(in srgb,'+G+' 70%,transparent),'+
+  'inset 0 1px 0 rgba(255,255,255,.6),inset 0 9px 9px -7px rgba(255,255,255,.38),inset 0 -8px 9px -6px rgba(0,0,0,.32)!important;'+
+  'filter:brightness(1.05) saturate(1.06);font-weight:500!important;letter-spacing:.01em;color:color-mix(in srgb,var(--tm-onAccent,#fff) 78%,'+G+')!important;'+
+  'text-shadow:0 1px 0 rgba(255,255,255,.18),0 0 1px rgba(0,0,0,.12);position:relative;z-index:2;isolation:isolate}'+
+  B+','+A+'{content:"";position:absolute;pointer-events:none;z-index:-1}'+
+  B+'{inset:0;border-radius:inherit;padding:1px;background:conic-gradient(from 200deg,rgba(255,255,255,.85),rgba(255,120,200,.55),rgba(255,225,120,.6),rgba(255,255,255,.35),rgba(110,255,215,.55),rgba(110,170,255,.6),rgba(200,140,255,.5),rgba(255,255,255,.85));'+
+  '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.75}'+
+  A+'{inset:-60%;opacity:1;background:radial-gradient(28% 22% at 30% 38%,rgba(255,255,255,.24),transparent 70%),'+
+  'radial-gradient(26% 20% at 68% 58%,rgba(255,110,200,.26),transparent 70%),radial-gradient(30% 24% at 45% 70%,rgba(90,225,255,.26),transparent 70%),'+
+  'radial-gradient(24% 18% at 62% 30%,rgba(255,220,110,.24),transparent 70%),radial-gradient(22% 18% at 38% 60%,rgba(175,130,255,.24),transparent 70%),'+
+  'radial-gradient(40% 30% at 50% 88%,rgba(0,0,0,.18),transparent 70%);'+
+  'animation:lfGlassSmoke 19s ease-in-out infinite alternate;will-change:transform}'+
+  '@keyframes lfGlassSmoke{0%{transform:translate(-6%,-4%) rotate(0deg) scale(1)}33%{transform:translate(5%,3%) rotate(40deg) scale(1.08)}66%{transform:translate(-3%,5%) rotate(85deg) scale(.96)}100%{transform:translate(6%,-3%) rotate(130deg) scale(1.05)}}'+
+  /* the A / B pair sits flush inside a rounded box that clips: a 2 px inner margin and rounded corners keep the glass and its glow whole */
+  '.dev .abx .abt:not(#_a):not(#_b){padding:2px;gap:2px}.dev .abx .abt:not(#_a):not(#_b)>button{border-radius:2px!important}'+
+  '.dev .abx .abt:not(#_a):not(#_b)>button:first-child{border-top-left-radius:5px!important}.dev .abx .abt:not(#_a):not(#_b)>button:last-child{border-top-right-radius:5px!important}'+
+  '@media (prefers-reduced-motion:reduce){'+A+'{animation:none}}';
  document.head.appendChild(st)})();
+/* live fix (6 Dec): the scale ticks on faders (span.scS inside .tvt / .fd) share their class name with the Shortcuts page's search box (.scS,
+   unscoped), so every fader drew a dark rounded 34 px box with border at its top. Undo the search-box look for the tick holder only. */
+(function lfScaleTicks(){const st=document.createElement('style');
+ st.textContent='.tvt .scS:not(#_a):not(#_b),.fd .scS:not(#_a):not(#_b){display:block;position:absolute;inset:0;height:auto;padding:0;gap:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none}';
+ document.head.appendChild(st)})();
+/* live fix (6 Dec): device presets and the devices panel's scroll.
+   1) The preset menu between ‹ and › (after the mini-device button) had flex-basis 0 and min-width 0, so in a full title row it shrank to
+      the arrow alone and showed no preset name. It now keeps at least 64 px for the name; the other choices wrap to the next line.
+   2) The devices panel never scrolls by itself: only the wheel or trackpad, the scrollbar or the keyboard move it. Any other change of its
+      scroll (a preset change, a device added, moved or rebuilt) is put back where you left it. A little empty room after the last device
+      lets you scroll past the end, as in the arrangement. */
+(function lfFxScroll(){const st=document.createElement('style');st.textContent=
+ 'body #fxin#fxin .dev.dev .dspr>.lfdm+.kpre{flex:0 1 auto!important;min-width:0!important}body #fxin#fxin .dev.dev .dspr>.lfdm+.kpre>select{min-width:64px!important;flex:1 1 auto!important}'+
+ '#fxin#fxin::after{content:"";flex:0 0 25%;min-width:120px;align-self:stretch;pointer-events:none}';document.head.appendChild(st);
+ const S={x:null,y:null,user:0,el:null,raf:0},now=()=>performance.now();
+ const put=()=>{S.raf=0;const f=document.getElementById('fxin');if(!f||S.x==null)return;if(now()-S.user<450){S.x=f.scrollLeft;S.y=f.scrollTop;return}
+   if(Math.abs(f.scrollLeft-S.x)>1)f.scrollLeft=S.x;if(Math.abs(f.scrollTop-S.y)>1)f.scrollTop=S.y};
+ const soon=()=>{if(!S.raf)S.raf=requestAnimationFrame(put)};
+ const mark=e=>{const f=document.getElementById('fxin');if(f&&e.target instanceof Node&&f.contains(e.target))S.user=now()};
+ window.addEventListener('wheel',mark,{capture:true,passive:true});document.addEventListener('wheel',mark,{capture:true,passive:true});
+ document.addEventListener('pointerdown',e=>{const f=document.getElementById('fxin');if(f&&e.target===f)S.user=now()},true);/* the scrollbar */
+ document.addEventListener('pointermove',e=>{const f=document.getElementById('fxin');if(f&&e.buttons&&e.target===f)S.user=now()},{capture:true,passive:true});
+ document.addEventListener('keydown',e=>{if(/^(Arrow|Page|Home|End)/.test(e.key)&&document.activeElement===document.getElementById('fxin'))S.user=now()},true);
+ document.addEventListener('scroll',e=>{const f=e.target;if(!f||f.id!=='fxin')return;if(S.el!==f){S.el=f;S.x=f.scrollLeft;S.y=f.scrollTop;return}
+   if(now()-S.user<450||S.x==null){S.x=f.scrollLeft;S.y=f.scrollTop}else soon()},true);
+ let mo=null;const watch=()=>{const f=document.getElementById('fxin');if(!f||f===S.mo)return;S.mo=f;if(S.el!==f){S.el=f;S.x=f.scrollLeft;S.y=f.scrollTop}try{mo&&mo.disconnect();mo=new MutationObserver(soon);mo.observe(f,{childList:true,subtree:true})}catch(e){}};
+ watch();setInterval(watch,1000);
+ try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.fxScroll=()=>({x:S.x,y:S.y,user:S.user})}catch(e){}})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it

@@ -9,3 +9,4 @@
 - 6 Dec 4th run: UP round 3 area 7 clean (test wait raised). Next standing: FT2 (no card), QA (nothing new), then UP area 8.
 - 6 Dec 4th run: UP round 3 area 8 clean too; round 3 complete. FT2 no card; QA nothing new. Nothing left to do until new lines are added.
 - 6 Dec 5th run: notification history + icons done (API-1). Next standing: UP area, FT2, QA.
+- 6 Dec 6th run: AS4/BH4/QS3 panel tests rerun, all pass (117 checks). UP round 4 not started (needs a long run).

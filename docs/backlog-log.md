@@ -13823,6 +13823,22 @@ Summary line: notification history keeps all notices with actions plus source ic
 - Summary line: API lane every hour, keeps working for 75 minutes a run.
 - 20:10: the first hourly run ended after 2 sessions with "Nothing to do": the standing lines had run dry (UP round 3 complete, no feature cards left). New standing lines: UP round 4 (new devices first, rounds never end), tests and checks for the three new devices, the speed work left for later (only for speed lanes that logged complete), the native port left for later (after NP completes). QA stays.
 
+## v0.809 live fix (6 December 2026)
+- Live fix session batch: A/B button cluster rounded, Pro EQ analyser on (Post) unless Off is pressed, header pans show the stereo fan, selected track as a brighter lane (no yellow lines), ruler never an automation lane, envelope editor box without fill, fader design drop-down stays open, Glass fader as a 3D glass disc, LED ladder in 3D (lit recessed cells, cap lit by the LEDs), master track never shorter than its buttons (64), overview double-click zooms 6x and selects clips, the Map only shows selected clips.
+## 2026-12-06: task API run (new-device panel tests re-run)
+Reran the panel tests of Proxima Centauri (AS4_1 to 4), Black Hole (BH4_1) and Quasar (QS3_1): 117 checks, 0 failed. No new test needed; no code changed. Standing lines UP round 4 (large), speed, NP: not started (no 'complete' list item for NP; speed 'for later' items belong to other lanes' areas).
+Summary line: the new devices' panel tests all pass; nothing to fix.
+
+## 6 December 2026: task BH2 AGC 4 (alengine 1.09): Space's tap bank and diffusers change without a click
+
+- Built (dev_blackhole_space.h): AGC 10b, with Curve below 0 a new swell tap bank (Curve or Expanse moved) crossfades from the old one over 30 ms, and one that arrives during the fade waits for its end. Also found here: Expanse changed the four diffusers' lengths at once (the larger part of the step); now the old diffuser chain plays on with its state while a new one fades in over 30 ms (two chains only during the fade, buffers sized at prepare, swapped without copying).
+- Checks: fx_check 446/446, ci_local 46/46 + app 3/3; bh2_knob_bench gains a Space part (Mass 0, a 110 Hz sine, Curve -60): Curve -60 to -20 was 68x the click peak of the same render without a step, now 0.99x; Expanse to 95 was 50x, now 16.6x (what is left: the lines' allpass lengths step by one sample as they glide, about -45 dB); Light delay 1.00x. PASS.
+- CPU: 4.98 % of one core at 48 kHz, defaults (the second chain runs only during a 30 ms fade).
+- Left from AGC's review: only 3 (a fixed 500 ms look-ahead in White: BH1 or the user decides on the latency cost; today the look-ahead follows Horizon, so moving Horizon, Mass, Tilt or Stretch in White gives a short dip).
+- Test on your Mac (after the next native build): 1. Black Hole with Space up and Curve at -60 (the inverse swell), drag Curve while a pad plays: no ticks. 2. Drag Expanse the same way: smooth, at most a faint grain. 3. Space with Curve forward: Expanse drags as smooth as before.
+- NB needs: a build is requested in this push (carries BH2 1.06, 1.08, 1.09 and AS3 1.05, 1.07). BH4 needs: nothing new. BH1 or the user: decide on AGC 3 (a fixed 500 ms latency in White).
+- Summary line: task BH2 AGC 4 (alengine 1.09): Space's tap bank and diffusers crossfade when Curve or Expanse moves (no clicks); fx_check 446/446, ci_local 46/46 + app 3/3; only AGC 3 left (needs a decision).
+
 ## task MQ 1 (6 Dec 2026): the master loudness map answers at once and says when it is up to date
 - The user: "improve it so it's basically instant ... now it's just loading all the time and you don't really know if it's already loaded ... it needs to be dynamic", without much CPU.
 - Found: measuring stopped while the song played and for 0.6 s after every mouse move; turning any effect knob put the whole song out of date although the map's fast render has no effects; after an undo a piece could stay dim for ever; "analysing…" was the only state.

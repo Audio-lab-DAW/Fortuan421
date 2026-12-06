@@ -33,8 +33,12 @@ struct BhSpace {
     double cL = 0; int dCnt = 0, fCnt = 0; bool gliding = false;
     // the input side
     std::vector<double> pre[2]; long preMask = 0, pw = 0; double preOld = 0, preNew = 0, preX = 1, preStep = 0, prePend = -1;
-    std::vector<double> tap[2]; long tapMask = 0, tw = 0; int tt[48] = {}; double tg[48] = {}; double invMix = 0, invT = 0;
-    std::vector<double> dbuf[2][4]; long dif[2][4] = {}, di[2][4] = {}; double dg = 0.45, dgT = 0.45, kout = 0.39, koutT = 0.39, c10 = 0;
+    std::vector<double> tap[2]; long tapMask = 0, tw = 0; int tt[48] = {}; double tg[48] = {};
+    // AGC 10b: Curve below 0, a new tap bank crossfades from the old one over 30 ms; one that arrives during it waits for its end
+    int ttO[48] = {}, ttP[48] = {}; double tgO[48] = {}, tgP[48] = {}, tX = 1; bool tPend = false; double invMix = 0, invT = 0;
+    std::vector<double> dbuf[2][4]; long dif[2][4] = {}, di[2][4] = {};
+    // AGC 10b: Expanse moves the diffusers' lengths: the old chain plays on with its state while a new one fades in (30 ms)
+    std::vector<double> dbO[2][4]; long difO[2][4] = {}, diO[2][4] = {}, difP[2][4] = {}; double dX = 1; bool dPend = false; double dg = 0.45, dgT = 0.45, kout = 0.39, koutT = 0.39, c10 = 0;
     double dcx[2] = {0, 0}, dcy[2] = {0, 0}, cDc = 0, fb[2] = {0, 0}, env = 0, env2 = 0, cRel = 0, lnorm = 1, lnormT = 1;
     double hg = 0, mg = 1, nHold = 1, nMute = 1;
     double cs[2][3] = {}, czl[2] = {0, 0}, czh[2] = {0, 0}, csh[2][3] = {};   // the colour shelves
@@ -54,6 +58,7 @@ struct BhSpace {
         long m = 1; while (m < (long)(2.0 * sr) + 4) m <<= 1; preMask = m - 1; for (auto& b : pre) b.assign((size_t)m, 0.0);
         m = 1; while (m < (long)(3.05 * sr) + 4) m <<= 1; tapMask = m - 1; for (auto& b : tap) b.assign((size_t)m, 0.0);
         const long dmax = (long)(0.0137 * 2 * sr) + 4; for (auto& c : dbuf) for (auto& b : c) b.assign((size_t)dmax, 0.0);
+        for (auto& c : dbO) for (auto& b : c) b.assign((size_t)dmax, 0.0);
         for (int i = 0; i < N; i++) { hin[0][i] = hb(5, i) / 4.0; hin[1][i] = hb(10, i) / 4.0; hout[0][i] = hb(3, i); hout[1][i] = hb(12, i); }
         cDc = 1 - 2 * kPiS * 20 / sr; cRel = std::exp(-1 / (0.2 * sr)); c10 = 1 - std::exp(-1 / (0.010 * sr)); cGl = 1 - std::exp(-1 / (0.150 * sr));
         nHold = std::max(1.0, 0.050 * sr); nMute = std::max(1.0, 0.010 * sr); preStep = 1 / std::max(1.0, 0.030 * sr);
@@ -66,9 +71,19 @@ struct BhSpace {
         for (auto& b : pre) std::fill(b.begin(), b.end(), 0.0);
         for (auto& b : tap) std::fill(b.begin(), b.end(), 0.0);
         for (auto& c : dbuf) for (auto& b : c) std::fill(b.begin(), b.end(), 0.0);
+        dX = 1; dPend = false;
         for (int i = 0; i < N; i++) { apz[i] = zl[i] = zh[i] = 0; z1[i][0] = z1[i][1] = z2[i][0] = z2[i][1] = 0; api[i] = 0; ph[i] = 2 * kPiS * frac(i * 0.7548776662); dOff[i] = depth[i] * std::sin(ph[i]); dInc[i] = 0; }
         for (int c = 0; c < 2; c++) { for (int k = 0; k < 4; k++) di[c][k] = 0; dcx[c] = dcy[c] = fb[c] = czl[c] = czh[c] = 0; }
         env = env2 = 0; dCnt = 0; quiet = 0;
+    }
+    // the playing diffusers become the old chain (their state kept, no copy), the new chain starts empty at the new lengths
+    void newDiff(const long nd[2][4]) {
+        for (int c = 0; c < 2; c++) for (int k = 0; k < 4; k++) {
+            dbuf[c][k].swap(dbO[c][k]); difO[c][k] = dif[c][k]; diO[c][k] = di[c][k];
+            std::fill(dbuf[c][k].begin(), dbuf[c][k].begin() + std::min<long>((long)dbuf[c][k].size(), nd[c][k] + 1), 0.0);
+            dif[c][k] = nd[c][k]; di[c][k] = 0;
+        }
+        dX = 0;
     }
     static double frac(double x) { return x - std::floor(x); }
     double sizeOf() const { return 0.05 * std::pow(160.0, expn / 100); }
@@ -94,17 +109,25 @@ struct BhSpace {
         }
         const double ds = clampd2(std::sqrt(size), 0.5, 2.0);
         static const double dm[2][4] = {{3.1, 5.3, 8.9, 13.7}, {3.7, 5.9, 9.7, 12.1}};
-        for (int c = 0; c < 2; c++) for (int k = 0; k < 4; k++) { dif[c][k] = std::max(1L, std::lround(dm[c][k] * 1e-3 * ds * sr)); if (di[c][k] >= dif[c][k]) di[c][k] = 0; }
+        { long nd[2][4]; bool same = true;
+          for (int c = 0; c < 2; c++) for (int k = 0; k < 4; k++) { nd[c][k] = std::max(1L, std::lround(dm[c][k] * 1e-3 * ds * sr)); if (nd[c][k] != dif[c][k]) same = false; }
+          if (snap) { for (int c = 0; c < 2; c++) for (int k = 0; k < 4; k++) { dif[c][k] = nd[c][k]; if (di[c][k] >= dif[c][k]) di[c][k] = 0; } dX = 1; dPend = false; }
+          else if (dX < 1) { for (int c = 0; c < 2; c++) for (int k = 0; k < 4; k++) difP[c][k] = nd[c][k]; dPend = true; }
+          else if (!same) newDiff(nd); }
         const double cv = curve / 100;
         dgT = nInv ? 0.70 : 0.45 + 0.25 * cv;
         if (nInv) {
-            const double W = swellLen() * sr; double e2 = 0;
+            const double W = swellLen() * sr; double e2 = 0; int nt[48]; double ng[48];
             for (int j = 1; j <= 48; j++) {
                 const long t = std::lround(W * (j - 0.5 + 0.7 * (frac(j * 0.6180339887) - 0.5)) / 48);
-                tt[j - 1] = (int)clampd2((double)t, 0, (double)tapMask - 2); const double gg = std::pow(tt[j - 1] / std::max(1.0, W), 2.0); tg[j - 1] = gg; e2 += gg * gg;
+                nt[j - 1] = (int)clampd2((double)t, 0, (double)tapMask - 2); const double gg = std::pow(nt[j - 1] / std::max(1.0, W), 2.0); ng[j - 1] = gg; e2 += gg * gg;
             }
             const double nr = 1 / std::sqrt(std::max(e2, 1e-30));
-            for (int j = 1; j <= 48; j++) tg[j - 1] *= nr * (j % 2 == 0 ? 1.0 : -1.0);
+            for (int j = 1; j <= 48; j++) ng[j - 1] *= nr * (j % 2 == 0 ? 1.0 : -1.0);
+            bool same = true; for (int j = 0; j < 48; j++) if (nt[j] != tt[j] || ng[j] != tg[j]) { same = false; break; }
+            if (snap || invMix <= 0) { for (int j = 0; j < 48; j++) { tt[j] = nt[j]; tg[j] = ng[j]; } tX = 1; tPend = false; }
+            else if (tX < 1) { for (int j = 0; j < 48; j++) { ttP[j] = nt[j]; tgP[j] = ng[j]; } tPend = !same; }
+            else if (!same) { for (int j = 0; j < 48; j++) { ttO[j] = tt[j]; tgO[j] = tg[j]; tt[j] = nt[j]; tg[j] = ng[j]; } tX = 0; }
             koutT = 0.7;
         } else koutT = 0.5 * std::pow(size * 2.0 / (0.5 * std::pow(120.0, cv)), 0.25);
         invT = nInv ? 1 : 0; inv = nInv;
@@ -150,6 +173,10 @@ struct BhSpace {
         double pxo = 1, pxn = 0;
         if (preX >= 1 && prePend >= 0) { preOld = preNew; preNew = prePend; prePend = -1; preX = 0; }
         if (preX < 1) { preX = std::min(1.0, preX + preStep); pxn = preX; pxo = 1 - preX; } else pxn = 1, pxo = 0;
+        if (tX >= 1 && tPend) { for (int j = 0; j < 48; j++) { ttO[j] = tt[j]; tgO[j] = tg[j]; tt[j] = ttP[j]; tg[j] = tgP[j]; } tPend = false; tX = 0; }
+        const double tXn = tX; if (tX < 1) tX = std::min(1.0, tX + preStep);
+        if (dX >= 1 && dPend) { dPend = false; bool same = true; for (int c = 0; c < 2; c++) for (int k = 0; k < 4; k++) if (difP[c][k] != dif[c][k]) same = false; if (!same) newDiff(difP); }
+        const double dXn = dX; if (dX < 1) dX = std::min(1.0, dX + preStep);
         double d[2];
         for (int c = 0; c < 2; c++) {
             double u = x[c] * mg + lp * fb[c];
@@ -160,12 +187,22 @@ struct BhSpace {
             if (invMix > 0) {
                 tap[c][tw & tapMask] = v; double a = 0;
                 for (int j = 0; j < 48; j++) a += tg[j] * tap[c][(tw - tt[j]) & tapMask];
+                if (tXn < 1) { double ao = 0; for (int j = 0; j < 48; j++) ao += tgO[j] * tap[c][(tw - ttO[j]) & tapMask]; a = tXn * a + (1 - tXn) * ao; }
                 v = (1 - invMix) * v + invMix * a;
             } else tap[c][tw & tapMask] = v;
+            double vo = v;
             for (int k = 0; k < 4; k++) {
                 double* B = dbuf[c][k].data(); const long idx = di[c][k];
                 const double dl = B[idx], w = v - dg * dl; v = dg * w + dl; B[idx] = w;
                 di[c][k] = idx + 1 < dif[c][k] ? idx + 1 : 0;
+            }
+            if (dXn < 1) {
+                for (int k = 0; k < 4; k++) {
+                    double* B = dbO[c][k].data(); const long idx = diO[c][k];
+                    const double dl = B[idx], w = vo - dg * dl; vo = dg * w + dl; B[idx] = w;
+                    diO[c][k] = idx + 1 < difO[c][k] ? idx + 1 : 0;
+                }
+                v = dXn * v + (1 - dXn) * vo;
             }
             d[c] = v * (1 - hg);
         }
