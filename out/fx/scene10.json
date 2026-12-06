@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 480000, "master": 1, "masterFx": [], "nodes": [{"id": "a", "kind": "audio", "in": "loud.wav", "vol": 1, "pan": 0, "fx": [{"type": "delay", "p": {"time": 0.5, "feedback": 95, "mix": 100, "lowcut": 20, "highcut": 20000, "sync": "free"}}]}], "inputs": {"@master": [{"from": "a"}]}}

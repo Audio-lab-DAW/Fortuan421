@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 96000, "master": 1, "masterFx": [], "nodes": [{"id": "a", "kind": "audio", "in": "mix.wav", "vol": 1, "pan": 0, "fx": [{"type": "ott", "p": {"depth": 100, "time": 60, "up": 100, "down": 100, "lo": 1, "mid": 1, "hi": 2, "out": -3}}]}], "inputs": {"@master": [{"from": "a"}]}}

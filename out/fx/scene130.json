@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 96000, "master": 1, "masterFx": [], "nodes": [{"id": "a", "kind": "audio", "in": "mix.wav", "vol": 1, "pan": 0, "fx": [{"type": "filter2", "p": {"os": "2x", "model": "svf12", "mode": "bp", "freq": 1200.0, "res": 55.0}}]}], "inputs": {"@master": [{"from": "a"}]}}

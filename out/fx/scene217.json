@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 144000, "master": 1, "masterFx": [], "nodes": [{"id": "a", "kind": "audio", "in": "imp.wav", "vol": 1, "pan": 0, "fx": [{"type": "reverb", "p": {"decay": 2.2, "predelay": 0, "damp": 6000, "lowcut": 20, "mix": 100, "_sq": "clean"}}]}], "inputs": {"@master": [{"from": "a"}]}}

@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 48000, "master": 1, "masterFx": [], "nodes": [{"id": "a", "kind": "audio", "in": "sin1k.wav", "vol": 1, "pan": 0, "fx": [{"type": "eq", "p": {"bands": [{"on": true, "q": 1, "g": -12, "sl": 12, "pl": "m", "t": "peaking", "f": 1000}], "out": 0}}]}], "inputs": {"@master": [{"from": "a"}]}}

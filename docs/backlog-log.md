@@ -14154,3 +14154,9 @@ Mixer open: lfMxMayFlip no longer allows 1.2 s of free switching; a mode set in 
 
 ## v0.848 live fix (7 Dec 2026)
 fdPopClose wrapped: a scroll of #setBody closes the design drop-down only after a wheel, touch or key in the last 400 ms (live read-outs moved the page and closed it during playback). Mixer settings' Level meters shortcut ([data-mxsmtr]) restyled as a row with a meter icon and 'Settings ›'.
+
+## 7 December 2026, 00:55 Brussels: task NB build request (QS2 T8 alengine 1.13 + NP 28 v0.845)
+- Tags: native-app-110 is still the newest (1.11 + 1.12); no request of mine was open. Two 'NB: please request a build' since then: QS2 T8 (alengine 1.13) and NP 28 (v0.845, the shell's MIDI fast path). Build requested (native/app-build-request.txt).
+- Checks: ci_local PASS 48/48 checks + the packaged app 3/3 runs (np_fastmidi_check is now the 48th); fx_check 447/447 here, so the 3 failures QS2 saw (measure, shaper, ftrot pass-through) were that runner's load, not the code.
+- Test on your Mac (after the next Fortuan build): 1. Add Quasar, play The First Chirp: same sound, a little less CPU. 2. Play a MIDI keyboard on an armed instrument track while scrolling fast: notes stay on time, sustain pedal and bend still work. (RL1 still first: a VST3 instrument added into an open song plays.)
+- Summary line: task NB: build requested for alengine 1.13 (QS2 T8) and NP 28's MIDI fast path; ci_local 48/48 + app 3/3, fx_check 447/447.

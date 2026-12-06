@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 96000, "master": 1, "masterFx": [], "nodes": [{"id": "a", "kind": "audio", "in": "pad.wav", "vol": 1, "pan": 0, "fx": [{"type": "delay", "p": {"time": 0.25, "feedback": 40, "mix": 100, "duck": 0}}]}], "inputs": {"@master": [{"from": "a"}]}}

@@ -1,0 +1,1 @@
+{"sr": 48000, "quantum": 128, "bpm": 120, "frames": 48000, "master": 1, "masterFx": [{"type": "loud", "p": {}}], "nodes": [{"id": "a", "kind": "audio", "in": "mix.wav", "vol": 1, "pan": 0, "fx": [{"type": "loud", "p": {"_nbid": "fxloud", "target": -14}}]}], "inputs": {"@master": [{"from": "a"}]}}
