@@ -12708,3 +12708,22 @@ Summary line: glass_gs1 fails deterministically, cause noted for the glass lane;
 Traced all 3 failures in tools/ui-tests/glass_gs2.py by reading the test and index.html (glass engine, GLF, lane O's UVP/UVR/UVX, stop/awStop): (1) 25280 px = 395x64 is 1/16 of #fxin (p:fi from UV H23 uvPFlats), omitted from glass_gs2.py's GLF.disp-only flat_src; (2) sceneSends grows because stop() calls awStop()->changed(false) unconditionally (bumping UVX.ver++), mapAnalyze() updates uvXQuick() while stopped, and uvXQuick() drops 'm'+m when play.on is true; (3) mixer drag triggers flatUploads/flatPyramids via UVR's unconditional 1000 ms repaint of p:rul while stopped (index.html:37454), UVP p:* / #fxin overlap refreshes, and unfinished MAP.d updates.
 App changes needed (lane O, plus lane C/O for awStop): guard awStop() (index.html:5598) to skip changed(false) when no track automation was written; keep the last map count in uvXQuick() (index.html:37441) while play.on is true; stop UVR (index.html:37454) from repainting every 1000 ms when !play.on and sg===UVR.sig; then lane O/QA updates glass_gs2.py to include UVP p:* flats in flat_src and wait for MAP.d analysis like taskGS4.py.
 Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted flats, UVR 1 s repaint, uvXQuick, and unconditional awStop()->changed(false); cause and lane O fixes noted on docs/lanes/qa-queue.md.
+
+## 6 December 2026, task RG: release gate on GitHub, v0.755 nightly full suite failed (a warning, nothing blocked)
+- Snapshot c733a444c6 (v0.755) against v0.745; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/47598795320 (logs in its artifacts).
+- Failed: b UI tests 2/10 (40 run, 4 skipped) [ui-2]: regressions: taskPM_2b.py, taskUP_17.py
+- Failed: b UI tests 3/10 (42 run, 2 skipped) [ui-3]: regressions: taskIN_E.py, taskLM_4a.py, taskLT_H15b2.py
+- Failed: b UI tests 5/10 (42 run, 2 skipped) [ui-5]: regressions: taskFT_F32j.py, taskSND_12.py
+- Failed: b UI tests 6/10 (43 run, 1 skipped) [ui-6]: regressions: taskPX_2e.py
+- Failed: b UI tests 9/10 (43 run, 0 skipped) [ui-9]: regressions: taskFT_F22b.py, taskPW_3b.py
+- Likely: taskFT_F22b.py: the test was last changed by: 3293acd3 v0.624: task FT-F22b (lane I2): Spectral editor edits and render (Delete, Gain, Heal, Extract to a ne
+- Likely: taskFT_F32j.py: ff8c4ae0 v0.748: task FT-F32j (lane I2): Clip launcher scenes and slot clips in DAWproject export and import (Scenes with a clip slot per la
+- Likely: taskIN_E.py: the test was last changed by: fd9e82e9 tools and docs (task QA 14, lane A): taskIN_E, IN_G, IN_L, IN_S, LK follow the v0.358/v0.370/v0.385/v
+- Likely: taskLM_4a.py: the test was last changed by: 92c1375f tools and docs (task WS-F, lane Q): the Fractals test song in tools/test-songs (project, fractals.jso
+- Likely: taskLT_H15b2.py: the test was last changed by: f1855bc3 v0.479: task LT H15 (lane J): performance round 1, finding B part 2 and E: the devices panel's class-
+- Likely: taskPM_2b.py: the test was last changed by: 10a2f6c4 v0.752: task PM 2b: the Pro EQ's display draws its still part (gradient, frequency and gain grids, la
+- Likely: taskPW_3b.py: the test was last changed by: b9edd4f0 v0.749: task PW 3b: the Ducker's display reads 421Thalamus (alengine 0.71: "dr" carries duck {k trigg
+- Likely: taskPX_2e.py: the test was last changed by: e4b240a0 v0.751: task PX 2e: three box reads move to the frame's read phase (pxSoon): lfCtlFade's fade, the pa
+- Likely: taskSND_12.py: the test was last changed by: 59973017 v0.523: task SND-12: analog Hi-Fi voice in the pooled engine: band-limited saw, square and triangle, 
+- Likely: taskUP_17.py: the test was last changed by: c733a444 v0.755: task UP area 1 (round 3): Performance Frames reads 'N fps' until the screen rate is measured 
+- Installed apps keep v0.745. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
