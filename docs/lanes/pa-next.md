@@ -1,6 +1,4 @@
-# Lane PA (performance of the arrangement) cheat sheet
-
-STATUS: task PA complete (6 Dec 2026, wind-down). Lane off; the 'Next' items below are for later.
+# Lane PA cheat sheet. STATUS: task PA complete (6 Dec 2026, wind-down); lane off, 'Next' is for later.
 
 Goal: while playing with no edits the arrangement costs close to nothing; editing and zooming smooth at 240 Hz.
 Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (item PA1), this file. Measure with
