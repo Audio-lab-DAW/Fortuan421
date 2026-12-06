@@ -13556,3 +13556,10 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - Cable legend toggles Selected only / Clashes 4.45:1 -> AA. Pans (Auto, Slider, Half, Full), channel pictures (Waveform, Level meters, Spectrum, Stereo field, Fun), master stereoscope otherwise clean; Guard reset is dim only while disabled. Block up19_block.js (#upCss19). taskUP_19 all ok, taskUP_11 all ok, lint clean, smoke none+keyboard.
 - Test: 1) open the mixer: the master's Mono, Dim, L<->R, Loss read whole. 2) Kick and Bass strips' output reads "Kick & Bass". 3) the cable legend's Selected only and Clashes are easy to read.
 - Summary line: task UP v0.799 area 3 (round 3): master monitor buttons no longer cut, output picker shows whole bus names, cable legend toggles AA; taskUP_19 all ok.
+
+## 6 December 2026, 15:40 Brussels: task QA 30 (lane A, tests only, main at v0.797)
+- Gate repairs: no new 'task RG' entry after 'gate fix 6', nothing to repair.
+- taskPA_1.py: its Lead check contradicted task PA 7 (v0.782, Lead follow keeps no tile copy on purpose); task GEM updated the test the same way meanwhile, GEM's version kept and run here: 10/10. Queue line removed.
+- taskPW_2.py passes alone on v0.797 (13/13: 8 -> 5 processors, 202 -> 150 ms), so it is intermittent; GEM's cause (denormals in al-mdclip / al-mdhg, not in dnGuard, lane L) stands, queue line kept with this note.
+- Engine checks a,cf,d,e,g PASS on v0.797; the 7 tests added since QA 29 pass (BH4_5 17, AS4_1 27, AS4_2 20, AS4_3 19, PM_5b 9, NP_26 15, PX_3a 10); gate shard b 1/20 passes (11 run). Duplicate top-level names: only bpmAt and hsh. Note: gate.py --here on a shallow clone skips tests whose task it cannot find in the history (13 of 24 in shard 1), so use the own runner or unshallow for the full sweep.
+- Summary line: task QA 30 (tests only): PA_1 passes with GEM's PA 7 update, PW_2 intermittent (GEM's lane L denormal cause stands); engine checks and the 7 newest tests pass on v0.797.
