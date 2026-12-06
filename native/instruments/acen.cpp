@@ -47,12 +47,14 @@
 // the rate. A note with Phase lock on starts every state at zero (cycle clocks, counters, stored emissions, halfbands, DC
 // blockers, Sub, crystal, comb): with Stability 100 % (or any Stability: the pattern is seeded by Seed and key) every
 // Pulse hit is the same bits.
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <numeric>
 #include <string>
 #include <vector>
@@ -131,13 +133,189 @@ inline int modeOf(const std::string& s) {
     for (int i = 0; i < 6; i++) if (l == N[i]) return i;
     return -1;
 }
+// R4, dsp doc 4.4: the instrument's own four isotopes (Core, Hollow, Prime, Shard), harmonic levels in sine phase, 8 frames
+// (p = 0, 1/7 .. 1), mips as the shared tables; made once per process (call_once), off the audio thread on first use
+inline std::array<double, wtt::WTH> isoFrame(int which, int f) {
+    std::array<double, wtt::WTH> a{}; const double p = f / double(wtt::WTF - 1);
+    static const int pr[19] = {1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61};
+    if (which == 2) { for (int i = 0; i < 19; i++) a[pr[i]] = (0.5 + 0.5 * (i % 2)) * std::pow((double)pr[i], -(1.6 - 1.1 * p)); return a; }
+    for (int k = 1; k < wtt::WTH; k++) {
+        if (which == 0) a[k] = k == 1 ? 1.0 : std::pow((double)k, -(1 + 5 * (1 - p) * (1 - p))) * std::min(1.0, 4 * p);
+        else if (which == 1) a[k] = (k & 1) ? std::pow((double)k, -(2.2 - 1.4 * p)) : 0.0;
+        else { const double c = 3 + 9 * p, z = (k - c) / (0.8 + 0.25 * c); a[k] = std::exp(-0.5 * z * z) + 0.6 / ((double)k * k); }
+    }
+    return a;
+}
+inline const wtt::Table* isoTable(int which) {
+    static std::once_flag once[4];
+    static std::shared_ptr<const wtt::Table> T[4];
+    std::call_once(once[which], [which] {
+        std::vector<std::array<double, wtt::WTH>> A;
+        for (int f = 0; f < wtt::WTF; f++) A.push_back(isoFrame(which, f));
+        T[which] = wtt::buildTable(A, nullptr);
+    });
+    return T[which].get();
+}
 inline const wtt::Table* tableOf(const std::string& v) {
+    static const char* const own[4] = {"core", "hollow", "prime", "shard"};
+    std::string l = v; for (char& c : l) c = (char)std::tolower((unsigned char)c);
+    for (int i = 0; i < 4; i++) if (l == own[i]) return isoTable(i);
     static const char* const shown[wtt::kNT] = {"Basic shapes", "Analog PWM", "Vowels", "Filter sweep", "Digital bells", "Drawbar organ",
                                                 "Metal", "Growl", "Glass", "Strings", "Hard sync", "Digital edge"};
-    int ti = 0;
-    for (int i = 0; i < wtt::kNT; i++) if (v == wtt::kWtNames[i] || v == shown[i]) ti = i;
-    return wtt::builtIn(ti).get();   // made once per process (call_once) and kept: a plain pointer is safe to hold
+    for (int i = 0; i < wtt::kNT; i++) if (v == wtt::kWtNames[i] || v == shown[i]) return wtt::builtIn(i).get();   // kept for the process: a plain pointer is safe
+    return isoTable(0);   // an unknown name: Core (the contract's default)
 }
+
+// ---- R4, Transmission (dsp doc 3.2 to 3.4; the lab's tools/as-lab/talk.py). Phonemes are single letters: 'S' sh, 'Z' zh,
+// '@' the neutral vowel. Fixed arrays only: a syllable is built on the audio thread at a note or a step without allocating.
+constexpr double kPhi = 1.6180339887;
+struct Syl { char on[8] = {0}, vo[3] = {0}, co[8] = {0}; uint8_t non = 0, nvo = 0, nco = 0; bool rest = false; };
+inline const double* vowF(char c) {
+    static const double V[6][3] = {{730, 1090, 2440}, {530, 1840, 2480}, {270, 2290, 3010}, {570, 840, 2410}, {300, 870, 2240}, {500, 1500, 2500}};
+    switch (c) { case 'a': return V[0]; case 'e': return V[1]; case 'i': return V[2]; case 'o': return V[3]; case 'u': return V[4]; default: return V[5]; }
+}
+struct Son { char c; double F[3], G[3], ms; };
+inline const Son* sonOf(char c) {
+    static const Son S[6] = {{'m', {250, 1000, 2200}, {0.6, 0.10, 0.03}, 55}, {'n', {250, 1500, 2600}, {0.6, 0.10, 0.03}, 55},
+                             {'l', {350, 1100, 2700}, {0.7, 0.35, 0.2}, 45}, {'r', {350, 1250, 1600}, {0.7, 0.35, 0.2}, 45},
+                             {'w', {300, 650, 2300}, {0.7, 0.35, 0.2}, 45}, {'y', {270, 2250, 3000}, {0.7, 0.35, 0.2}, 45}};
+    for (const Son& s : S) if (s.c == c) return &s;
+    return nullptr;
+}
+struct Plo { char c; double F[3], band, closeMs; bool voiced; double gain, tickHz; };
+inline const Plo* ploOf(char c) {   // run 4: burst level 0.4 x a gain per place; the alien tick 0.7
+    static const Plo P[6] = {{'p', {250, 900, 2200}, 1000, 28, false, 1.25, 2000}, {'b', {250, 900, 2200}, 1000, 14, true, 1.25, 2000},
+                             {'t', {250, 1800, 2700}, 4500, 28, false, 0.5, 6000}, {'d', {250, 1800, 2700}, 4500, 14, true, 0.5, 6000},
+                             {'k', {250, 2400, 2600}, 2200, 28, false, 1.0, 3500}, {'g', {250, 2400, 2600}, 2200, 14, true, 1.0, 3500}};
+    for (const Plo& p : P) if (p.c == c) return &p;
+    return nullptr;
+}
+struct Fri { char c; double f0, q, ms, lv; bool voiced; double ca, cb, cms; };
+inline const Fri* friOf(char c) {   // run 4: the hiss levels 5 dB down; the chirp 6.2 x the level
+    static const Fri F[7] = {{'s', 6500, 3.0, 70, 0.11, false, 9000, 3000, 45}, {'z', 6500, 3.0, 60, 0.08, true, 2000, 7000, 45},
+                             {'S', 3200, 2.5, 70, 0.11, false, 5000, 1500, 45}, {'Z', 3200, 2.5, 60, 0.08, true, 1500, 5000, 45},
+                             {'f', 5000, 0.7, 55, 0.056, false, 7000, 5000, 25}, {'v', 5000, 0.7, 50, 0.045, true, 5000, 7000, 25},
+                             {'h', 1500, 1.0, 50, 0.068, false, 1200, 2400, 40}};
+    for (const Fri& f : F) if (f.c == c) return &f;
+    return nullptr;
+}
+inline bool isVow(char c) { return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == '@'; }
+// dsp doc 3.2: the human formants pulled toward the alien mouth (Language L 0..1), then Throat; 150 .. 7000 Hz
+inline void formants(const double* F, double L, double throat, double out[3]) {
+    const double v = clampd(std::log(F[1] / 600.0) / std::log(2500.0 / 600.0), 0, 1), st = std::pow(kPhi, 0.5 + 1.5 * v);
+    const double A[3] = {F[0], F[0] * st, F[0] * st * st}, k = std::exp2(throat / 12);
+    for (int i = 0; i < 3; i++) out[i] = clampd(std::pow(F[i], 1 - L) * std::pow(A[i], L) * k, 150, 7000);
+}
+// dsp doc 3.3: letters to phonemes (one word, letters only); returns the length
+inline int wordPhonemes(const char* w0, int n0, char* out, int cap) {
+    char w[256]; int n = 0;
+    for (int i = 0; i < n0 && n < 255; i++) { const unsigned char ch = (unsigned char)w0[i]; if (std::isalpha(ch)) w[n++] = (char)std::tolower(ch); }
+    w[n] = 0;
+    auto in = [](char c, const char* s) { return c && std::strchr(s, c) != nullptr; };
+    if (n > 2 && w[n - 1] == 'e' && !in(w[n - 2], "aeiouy")) { bool other = false; for (int i = 0; i < n - 2; i++) if (in(w[i], "aiouy")) other = true; if (other) w[--n] = 0; }
+    static const char* const DI[22][2] = {{"tch", "tS"}, {"sch", "S"}, {"sh", "S"}, {"ch", "tS"}, {"th", "f"}, {"ph", "f"}, {"ng", "n"}, {"qu", "kw"}, {"ck", "k"},
+        {"wh", "w"}, {"rh", "r"}, {"oo", "u"}, {"ee", "i"}, {"ea", "i"}, {"ou", "au"}, {"ow", "au"}, {"ai", "ei"}, {"ay", "ei"}, {"oy", "oi"}, {"aa", "a"}, {"uu", "u"}, {"ii", "i"}};
+    int o = 0; auto put = [&](const char* s) { for (; *s && o < cap; s++) out[o++] = *s; };
+    for (int i = 0; i < n;) {
+        bool hit = false;
+        for (const auto& d : DI) { const int l = (int)std::strlen(d[0]); if (std::strncmp(w + i, d[0], l) == 0) { put(d[1]); i += l; hit = true; break; } }
+        if (hit) continue;
+        const char ch = w[i], nx = i + 1 < n ? w[i + 1] : 0;
+        if (ch == 'c' && in(nx, "eiy")) put("s");
+        else if (ch == 'y') put(nx && in(nx, "aeiou") ? "y" : "i");
+        else if (ch == 'c' || ch == 'q') put("k");
+        else if (ch == 'x') put("ks");
+        else if (ch == 'j') put("dZ");
+        else if (in(ch, "aeiou") || sonOf(ch) || ploOf(ch) || friOf(ch)) { const char s[2] = {ch, 0}; put(s); }
+        i++;
+    }
+    return o;
+}
+// onset, one or two vowels, coda: between two vowels one consonant starts the next syllable; of more, the first closes this one
+inline int splitSyl(const char* ph, int n, Syl* out, int cap) {
+    int idx[256], ni = 0; for (int i = 0; i < n; i++) if (isVow(ph[i])) idx[ni++] = i;
+    auto fill = [](char* d, int dcap, uint8_t& dn, const char* s, int len) { dn = 0; for (int i = 0; i < len && dn < dcap - 1; i++) d[dn++] = s[i]; d[dn] = 0; };
+    if (ni == 0) { if (n == 0 || cap < 1) return 0; Syl s; fill(s.on, 8, s.non, ph, n); s.vo[0] = '@'; s.nvo = 1; out[0] = s; return 1; }
+    int ga[128], gb[128], ng = 0;
+    for (int i = 0; i < ni && ng < 128;) { const int j = (i + 1 < ni && idx[i + 1] == idx[i] + 1) ? i + 1 : i; ga[ng] = idx[i]; gb[ng] = idx[j]; ng++; i = j + 1; }
+    int o = 0, start = 0;
+    for (int g = 0; g < ng && o < cap; g++) {
+        const int a = ga[g], b = gb[g];
+        const int bs = b + 1, be = g + 1 < ng ? ga[g + 1] : n, len = be - bs;
+        const int ncoda = g + 1 < ng ? (len <= 1 ? 0 : 1) : len;
+        Syl s; fill(s.on, 8, s.non, ph + start, a - start); fill(s.vo, 3, s.nvo, ph + a, b - a + 1); fill(s.co, 8, s.nco, ph + bs, ncoda);
+        out[o++] = s; start = bs + ncoda;
+    }
+    return o;
+}
+// the typed text as syllables; '.', ',' and '-' (as their own words) are rests
+inline int textSyllables(const std::string& t, Syl* out, int cap) {
+    int o = 0; size_t i = 0; const size_t n = std::min<size_t>(t.size(), 400);
+    while (i < n && o < cap) {
+        const char c = t[i];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') { i++; continue; }
+        if (c == '.' || c == ',' || c == '-') { Syl r; r.rest = true; out[o++] = r; i++; continue; }
+        size_t j = i; while (j < n && !std::strchr(" \t\n\r.,-", t[j])) j++;
+        char ph[512]; const int m = wordPhonemes(t.data() + i, (int)(j - i), ph, 511);
+        o += splitSyl(ph, m, out + o, cap - o);
+        i = j;
+    }
+    return o;
+}
+// syllable n of the invented language of this Seed (the pattern of dsp doc 1.5 with key 7)
+inline void randomSyl(uint32_t tseed, uint32_t n, Syl& s) {
+    static const char* const ON[20] = {"", "", "k", "k", "t", "z", "z", "r", "n", "v", "S", "g", "m", "l", "ks", "kr", "zr", "f", "d", "h"};
+    static const char VO[8] = {'a', 'a', 'e', 'i', 'i', 'o', 'u', 'u'};
+    static const char* const CO[12] = {"", "", "", "", "", "", "n", "k", "S", "r", "ks", "m"};
+    double u[4]; pattern(tseed, 7, n, u);
+    s = Syl();
+    const char* on = ON[std::min(19, (int)(u[0] * 20))]; for (; *on; on++) s.on[s.non++] = *on;
+    s.vo[s.nvo++] = VO[std::min(7, (int)(u[1] * 8))];
+    if (u[3] < 0.2) { const char v2 = VO[std::min(7, (int)(u[3] * 5 * 8))]; if (v2 != s.vo[0]) s.vo[s.nvo++] = v2; }
+    const char* co = CO[std::min(11, (int)(u[2] * 12))]; for (; *co; co++) s.co[s.nco++] = *co;
+}
+inline std::string spell(const Syl& s) {
+    if (s.rest) return "-";
+    std::string r;
+    for (const char* p : {(const char*)s.on, (const char*)s.vo, (const char*)s.co})
+        for (; *p; p++) r += *p == 'S' ? std::string("sh") : *p == 'Z' ? std::string("zh") : *p == '@' ? std::string("e") : std::string(1, *p);
+    return r;
+}
+// one stretch of the mouth (the formants glide to F; levels G; jump: start from J; hold: stay where the mouth is)
+struct Seg { long a = 0; double F[3] = {500, 1500, 2500}, G[3] = {0, 0, 0}, J[3] = {0, 0, 0}; bool jump = false, hold = false; };
+// a consonant's spark (dsp doc 3.3): a burst (band-passed noise and the alien tick) or a hiss (noise and the alien chirp)
+struct Spk {
+    long at = 0, n = 0, m = 0; bool fric = false;
+    double hl = 0, al = 0;                        // the human and alien levels (already x cos and sin of pi L / 2)
+    double b0 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0; uint32_t rng = 1;
+    double tf = 0, ca = 0, cr = 1, cd = 1, ph = 0, nE = 1, sr = 48000;
+    double tick(long t) {
+        const long i = t - at;
+        if (i < 0 || i >= n) return 0;
+        // noise: four uniforms (about normal), restarted from (Seed, syllable, consonant): it repeats
+        double u = 0; for (int k = 0; k < 4; k++) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; u += rng / 4294967296.0; }
+        const double x = (u - 2) * 1.7320508075688772;
+        const double y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y;
+        double o;
+        if (!fric) {
+            o = hl * y * std::exp(-3.0 * i / nE) * 2.5;
+            if (i < m) { const double p = i * tf / sr, s = std::sin(kPi * std::min(p, 1.0)); o += al * std::sin(kTau * p) * s * s; }
+        } else {
+            const double f5 = 0.005 * sr, w = std::min(1.0, i / f5) * std::min(1.0, (n - i) / f5);
+            o = hl * y * w;
+            if (i < m) {
+                ph += std::min(ca * std::pow(cr, i / (cd * sr)), 0.2 * sr) / sr;
+                o += al * std::sin(kTau * ph) * std::exp(-3.0 * i / (cd * sr)) * std::min(1.0, i / (0.0005 * sr));
+            }
+        }
+        return o;
+    }
+};
+struct Tk {
+    bool on = false, has = false; long t = 0; int nSeg = 0, iSeg = 0, nSp = 0;
+    Seg seg[30]; Spk sp[16];
+    double lf[3] = {0, 0, 0}, tl[3] = {0, 0, 0}, g[3] = {0, 0, 0}, gt[3] = {0, 0, 0}, v1[3] = {500, 1500, 2500}, W = 1;
+};
 // dsp doc 2.3: the 12 mode ratios of the four crystals (Cubic, Hex, Quasi, Harmonic); the lowest mode is 1
 constexpr double kLat[4][12] = {
     {1, 1.4142135623730951, 1.7320508075688772, 2, 2.2360679774997898, 2.4494897427831779, 2.8284271247461903, 3, 3.1622776601683795, 3.3166247903554, 3.4641016151377544, 3.6055512754639891},
@@ -257,7 +435,7 @@ class ProximaCentauri : public Instrument {
 public:
     ProximaCentauri() {
         for (const ParamInfo& pi : params()) vals_[pi.key] = pi.def;   // every key exists: a live set() never allocates
-        tab_ = as3::tableOf("basic");
+        tab_ = as3::tableOf("Core");   // R4: the contract's default isotope (AS1 run 4)
         (void)as3::hbTaps();
     }
 
@@ -317,7 +495,13 @@ public:
 
     void setText(const std::string& key, const std::string& v) override {
         if (key == "mode") { const int m = as3::modeOf(v); if (m >= 0) mode_ = m; }
-        else if (key == "iso") { if (v != "sample") tab_ = as3::tableOf(v); }   // 'sample': the dropped sample (R4); until then the table stays
+        else if (key == "iso") { if (v != "sample") tab_ = as3::tableOf(v); }   // 'sample': the dropped sample (R4b); until then the table stays
+        // R4: Transmission's text (parsed here, on the control side), Step and its sync
+        else if (key == "text") {
+            if (v != text_) { text_ = v; nSyl_ = as3::textSyllables(v, syl_, kMaxSyl); sylCtr_ = 0; }
+        }
+        else if (key == "tstep") tstepBeats_ = as3::noteBeats(v, 0.5);
+        else if (key == "tsync") stepNote_ = as3::lower(v) != "free";
         else if (key == "lsync") lsync_ = !as3::isFree(v);
         else if (key == "lnote") lnoteBeats_ = as3::noteBeats(v, 0.25);
         else if (key == "config") { omicron_ = as3::lower(v) == "omicron"; targets(); }
@@ -351,6 +535,7 @@ public:
         else if (key == "config") { omicron_ = v < 0.5; targets(); }   // 0 Omicron, 1 Delta (the menu's order)
         else if (key == "fshape" && v >= 0 && v < 3) spread_ = (int)v;
         else if (key == "bpol") odd_ = v < 0.5;   // 0 Odd, 1 All
+        else if (key == "tsync") stepNote_ = v < 0.5;   // 0 Note, 1 Free (the menu's order)
     }
 
     // the mod wheel is the Abduction's pull while abmw is on (then it gives no vibrato)
@@ -369,8 +554,44 @@ public:
     long cyclesAll() const { return cycles_; }
     int voicesOn() const { int k = 0; for (const V& v : v_) if (v.on) k++; return k; }
     long readerSamples() const { return rdN_; }   // reader output samples computed (how many readers ran)
+    // R4: the first n syllables of the text (or of the invented language) as letters
+    std::string sylSpell(int n) const {
+        std::string r;
+        for (int i = 0; i < n; i++) {
+            as3::Syl s;
+            if (k_.rand || nSyl_ == 0) as3::randomSyl(k_.tseed, (uint32_t)i, s); else { if (i >= nSyl_) break; s = syl_[i]; }
+            if (i) r += ' ';
+            r += as3::spell(s);
+        }
+        return r;
+    }
+    void formantsNow(double o[3]) const { const V* nv = nullptr; for (const V& v : v_) if (v.on && (!nv || v.born > nv->born)) nv = &v; for (int k = 0; k < 3; k++) o[k] = nv ? nv->tF[k] : 0; }
 
 protected:
+    void report() {
+        int c = 0; const V* nv = nullptr;
+        for (const V& v : v_) if (v.on && !v.fade) { c++; if (!nv || v.born > nv->born) nv = &v; }
+        for (float& x : drV_) x = -1;
+        drV_[0] = (float)c; drV_[1] = (float)(1 - sFocus_.v); drV_[2] = (float)abC_; drV_[11] = (float)sylSpoken_;
+        const double gg[3] = {sA1_.v, sA2_.v, sA3_.v};
+        for (int a = 0; a < 3; a++) { if (gg[a] > 0) drV_[5 + a] = (float)std::min(1.0, 0.5 * drAmp_[a]); drAmp_[a] = 0; }   // x the instrument's 6 dB of headroom
+        if (!nv) { for (int k = 13; k < kDrN; k++) drV_[k] = 0; drSeq_++; return; }
+        const V& v = *nv;
+        if (v.tk.on && v.tAmt > 0) { drV_[3] = (float)v.tF[0]; drV_[4] = (float)v.tF[1]; }
+        const Rd& r = v.rd[0];
+        drV_[8] = (float)r.k; drV_[9] = (float)r.hist; drV_[10] = (float)std::min(1.0, v.lvl);
+        if (v.kind == as3::Beam) drV_[12] = (float)v.bE;
+        // one cycle: P output samples ending where the newest cycle of Bend's reader began (about 10 samples of halfband later)
+        const double P = as3::clampd(sr_ / std::max(1.0, v.fPrev), 4, kRing / 2 - 64);
+        const double phi = as3::clampd(((double)v.ii - r.tpos) / std::max(1e-9, r.T), 0, 1);
+        const double end = (double)drW_ - phi * P - 10;
+        for (int i = 0; i < 48; i++) {
+            const double x = end - P + P * i / 48.0, fl = std::floor(x); const int i0 = (int)((long)fl & (kRing - 1)), i1 = (i0 + 1) & (kRing - 1);
+            const double fr = x - fl;
+            drV_[13 + i] = (float)as3::clampd(drRing_[i0] + fr * (drRing_[i1] - drRing_[i0]), -1, 1);
+        }
+        drSeq_++;
+    }
     void reset() override {
         for (V& v : v_) v.on = false;
         for (as3::Sm* s : smooth()) s->init(10, sr_);
@@ -394,6 +615,7 @@ protected:
         field_.prepare(sr_); echo_.prepare(sr_); fieldOn_ = echoOn_ = false;
         abPrev_ = false; abAct_ = abStuck_ = false; abRel_ = 0; abT_ = 0; abC_ = abW_ = abPh_ = abP_ = abQ_ = 0; abCe_ = -1;
         wclk_ = 0; modCnt_ = 0; songPrev_ = -1; playing_ = false; songNew_ = false;
+        kG_ = 1 - std::exp(-1 / (4.0 / 3 * 0.001 * sr_)); std::memset(drRing_, 0, sizeof drRing_); drW_ = 0; drC_ = 0; for (double& x : drAmp_) x = 0; stepIdx_ = -1; prevPlay_ = false; lastHas_ = false; lastEnd_ = -1000000;
         for (double& x : mtOff_) x = 0;
         settle();
         pitchModReset();
@@ -403,7 +625,6 @@ protected:
 
     void onNoteOn(int pitch, double vel) override { onNoteOnLen(pitch, vel, -1); }
     void onNoteOnLen(int pitch, double vel, long lenFrames) override {
-        (void)lenFrames;
         const bool mono = p("mono") >= 0.5;
         // the key stack (mono's legato and its return to a held key)
         removeHeld(pitch);
@@ -415,6 +636,7 @@ protected:
             for (V& v : v_) if (v.on && !v.fade && v.held && !v.rel) {
                 v.tgt = pitch; v.key = pitch; v.vel = as3::clampd(vel, 0, 1);
                 if (p("glide") <= 0) v.semi = pitch;
+                talkNote(v, lenFrames, true);   // R4: a legato note takes the next syllable; the mouth glides on
                 return;
             }
         }
@@ -430,7 +652,7 @@ protected:
         for (V& v : v_) if (!v.on) { slot = &v; break; }
         if (!slot) for (V& v : v_) if (v.tail && !v.fade && (!slot || v.born < slot->born)) slot = &v;   // a ringing tail gives way first
         if (!slot) for (V& v : v_) if (!slot || v.fade < slot->fade) slot = &v;   // every slot busy: the one nearest its end
-        start(*slot, pitch, vel);
+        start(*slot, pitch, vel, lenFrames);
     }
     void onNoteOff(int pitch) override {
         removeHeld(pitch);
@@ -458,14 +680,26 @@ protected:
         if (songNew_) {   // the song moves: the Waves count from its start; it stands still: from the note that woke the instrument
             songNew_ = false; playing_ = songPrev_ >= 0 && songF_ != songPrev_; songPrev_ = songF_;
         } else playing_ = false;
+        if (playing_ && !prevPlay_) sylCtr_ = 0;   // R4: the syllables start again with the transport
+        prevPlay_ = playing_;
         const long song0 = songF_;
         for (int j = 0; j < n; j++) {
             if ((modCnt_++ & 31) == 0 && (nMt_ > 0 || modWas_)) updateMods(playing_ ? (double)(song0 + j) : (double)wclk_, playing_);
+            // R4, Step = a note value: syllable = floor(song position / Step), restarted on each step while a note sounds
+            if (!stepNote_) {
+                curBeat_ = playing_ ? (double)(song0 + j) / sr_ * bpm_ / 60 + beat0_ : (double)wclk_ / sr_ * bpm_ / 60;
+                const long idx = (long)std::floor(curBeat_ / std::max(1e-3, tstepBeats_));
+                if (idx != stepIdx_) {
+                    stepIdx_ = idx;
+                    for (V& v : v_) if (v.on && v.tk.on && !v.rel && !v.tail && !v.fade) talkNote(v, -1, true);
+                }
+            }
             wclk_++;
             abTick();
             F.abP = abP_; F.abC = abQ_;
             if (abC_ != abCe_ && (modCnt_ & 15) == 1) { abCe_ = abC_; emitTargets(); }
             F.pm = pitchMod(sr_);
+            F.tamt = sTalk_.tick();
             F.tune = sTune_.tick(); F.chg = sCharge_.tick(); F.ktr = sTrack_.tick(); F.e115 = sE115_.tick();
             F.gSub = sSub_.tick(); F.g[0] = sA1_.tick(); F.g[1] = sA2_.tick(); F.g[2] = sA3_.tick();
             const double fbk = sFb_.tick(); F.fb = odd_ ? -fbk : fbk; F.fbN = std::sqrt(std::max(0.0, 1 - fbk * fbk));
@@ -477,6 +711,7 @@ protected:
             rL_ = F.rL; rB_ = F.rB;
             double s[4] = {0, 0, 0, 0};   // Bend, Lattice, Beam, the Sub
             for (V& v : v_) if (v.on) voice(v, F, s);
+            for (int a = 0; a < 3; a++) drAmp_[a] = std::max(drAmp_[a], std::fabs(s[a]));   // R4: the display's amplifier levels
             // Focus Time: Lattice later by 45 u^2 ms, Beam by 90 u^2 ms (the lines are always written)
             dl_[0][dw_] = s[1]; dl_[1][dw_] = s[2];
             if (spread_ == 2 && u > 0) { s[1] = dRead(0, 0.045 * u * u * sr_); s[2] = dRead(1, 0.090 * u * u * sr_); }
@@ -528,9 +763,19 @@ protected:
             yl *= gLvl; yr *= gLvl;
             if (!std::isfinite(yl) || !std::isfinite(yr)) { yl = yr = 0; panic(); }
             L[j] = (float)yl; R[j] = (float)yr;
+            drRing_[drW_] = (float)(0.5 * (yl + yr)); drW_ = (drW_ + 1) & (kRing - 1);
             frame_++;
         }
+        drC_ += n;
+        if (drC_ >= 2048) { drC_ = 0; report(); }
     }
+    // R4: the display report (AS4 C3, alengine 0.79's "di"; the page asks for it only while the panel is shown). 61 numbers:
+    // [0] voices sounding, [1] focus error 0..1, [2] abduction 0..1, [3] F1 and [4] F2 in Hz (talking, after Language and
+    // Throat), [5..7] Bend, Lattice, Beam levels 0..1, [8] emissions per cycle (Fission), [9] which of the last 16 cycles
+    // fired (bits, 1 = the newest), [10] the voice's level 0..1, [11] syllables spoken, [12] the Beam's sweep 1..0, then
+    // [13..60] one cycle of the sound as 48 points -1..1 (from the newest cycle start); -1 where a number is not sent
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq_; for (int k = 0; k < kDrN; k++) o[k] = drV_[k]; return kDrN; }
+    static constexpr int kDrN = 61;
 
 private:
     static constexpr int kHeld = 16;
@@ -562,14 +807,18 @@ private:
         uint32_t n = 0; bool fired = true, stale = false;
         double jit = 0, amp = 1, cmul = 1, half = 1, FUS = 0, decMul = 1, dec = 1, te = .1, ts = .1;
         int k = 1, slot = -1; bool decOn = false; double theta = 0;
-        uint32_t lim = 0; bool done = false;   // mode Tick: the reader stops after lim cycles (skipped ones count)
+        uint32_t lim = 0; bool done = false; uint32_t hist = 0;   // mode Tick: the reader stops after lim cycles (skipped ones count)
         const float* fa = nullptr; const float* fb = nullptr; double fm = 0;   // the isotope's two frames at the chosen mip level
         float yprev[as3::kG + 1], ycur[as3::kG + 1]; int gNext = 0; double lastPhi = 0, lastY = 0;
         // Bend's warp (dsp doc 2.2), set per cycle: w(phi) = a phi + b wd (atan((phi - x0) / wd) + atan(x0 / wd))
         bool warp = false; double wa = 1, wb = 0, wwd = 1, wx0 = .5, wat0 = 0, pwPrev = 0, fr2 = .01, ff2 = .01, folds = 0;
         as3::Hb hb; double dcx = 0, dcy = 0, out = 0;
+        // R4, Transmission (dsp doc 3.2): three formant emissions on this cycle clock: read phase, decay, frames per formant
+        double tth[3] = {0, 0, 0}, tdec[3] = {1, 1, 1}, tdecMul[3] = {1, 1, 1}, thalf[3] = {1, 1, 1};
+        const float* tfa[3] = {nullptr, nullptr, nullptr}; const float* tfb[3] = {nullptr, nullptr, nullptr};
         void clear() {
             n = 0; slot = -1; decOn = false; theta = 0; fired = true; stale = false; done = false;
+            for (int k = 0; k < 3; k++) { tth[k] = 0; tdec[k] = 1; tfa[k] = tfb[k] = nullptr; }
             std::memset(yprev, 0, sizeof yprev); std::memset(ycur, 0, sizeof ycur); gNext = 0; lastPhi = 0; lastY = 0;
             warp = false; pwPrev = 0; folds = 0; hb.reset(); dcx = dcy = out = 0;
         }
@@ -600,17 +849,21 @@ private:
         Env env; long nOut = 0, lenN = 0, upN = 1, dnN = 1;   // Pulse: exactly Length, 0.5 ms up, 4 ms down
         long tailN = 0; double tailMax = 0;   // the ring-out after the envelope (crystal and comb)
         double drPh = 0, drA = 0, drB = 0; uint32_t drJ = 0; int drKey = 0;   // Hover's Drift walk
+        double lvl = 0;   // the amp x velocity now (the display)
+        as3::Tk tk; double tAmt = 0, tF[3] = {500, 1500, 2500}, tG[3] = {0, 0, 0}, tSp = 0;   // R4: the mouth of this voice
     };
+    struct TkF { double cf[3], G[3], amt, spark; };   // a talking voice's numbers for one output sample (cf: formant / pitch)
     struct Fr {    // the numbers of one output sample, shared by the voices
         const double* h = nullptr;
         double pm = 1, tune = 0, chg = 1, ktr = 1, e115 = 0, gSub = 0, g[3] = {0, 0, 0}, fb = 0, fbN = 1, rL = 1, rB = 1;
         double abP = 0, abC = 0;   // the Abduction's pitch and Charge offsets (octaves)
+        double tamt = 0;           // R4: the Talk amount (smoothed)
     };
 
     std::vector<as3::Sm*> smooth() {
         return {&sTune_, &sCharge_, &sTrack_, &sE115_, &sSub_, &sA1_, &sA2_, &sA3_, &sFb_, &sFocus_, &sLevel_,
                 &sTy_[0], &sTy_[1], &sTy_[2], &sPan_[0], &sPan_[1], &sPan_[2], &sSend_[0], &sSend_[1], &sSend_[2],
-                &sSpace_, &sShim_, &sEcho_, &sEfb_};
+                &sSpace_, &sShim_, &sEcho_, &sEfb_, &sTalk_};
     }
     // the numbers the audio thread reads, copied here when a knob moves (no map lookups per sample)
     struct K {
@@ -622,6 +875,7 @@ private:
         bool abd = false, abmw = false, abhold = false; double abdep = 2, abtime = 1, abwob = .4, abrate = 8, absnap = .03;
         double ex[3] = {0, 0, 0}, ey[3] = {0, 0, 0}; bool belly = true; double u = 0;
         double len = .09, ticks = 1, ad = .4, aa = .002;
+        double kT = .05, lang = .7, throat = 0; uint32_t tseed = 51; bool rand = true;   // R4: Transmission
     } k_;
     // a control's value with the Waves and env 2 on it (dsp doc 3.8): the target moves by amount x value x half of its
     // range, in octaves for Charge, Size, times and rates, in its own units for the rest, then it is held in its range
@@ -682,6 +936,11 @@ private:
         k_.abdep = q("abdep"); k_.abwob = as3::clampd(q("abwob") / 100, 0, 1); k_.abrate = q("abrate"); k_.absnap = q("absnap") * 0.001;
         k_.abtime = abSync_ ? std::max(0.005, abBeats_ * 60.0 / bpm_) : q("abtime") * 0.001;
         k_.len = q("len") * 0.001; k_.ticks = q("ticks"); k_.ad = q("ad"); k_.aa = q("aa");
+        // R4: Transmission (the formants glide with time constant Tongue / 3)
+        sTalk_.t = as3::clampd(q("talk") / 100, 0, 1);
+        k_.kT = 1 - std::exp(-3.0 / (as3::clampd(q("tongue"), 5, 500) * 0.001 * sr_));
+        k_.lang = as3::clampd(q("lang") / 100, 0, 1); k_.throat = as3::clampd(q("throat"), -12, 12);
+        k_.tseed = (uint32_t)std::lround(p("tseed")); k_.rand = p("rand") >= 0.5;
     }
     // the emitters' targets (dsp doc 2.6 and 3.5): tilt, pan with the Focus fan, the Field send; the Abduction draws them
     // to the top (Up) or the bottom (Down) of the plate and to the centre line
@@ -817,7 +1076,7 @@ private:
         return a + fr * (b - a);
     }
 
-    void start(V& v, int pitch, double vel) {
+    void start(V& v, int pitch, double vel, long lenFrames) {
         const int kind = mode_;
         const bool pulse = kind == as3::Pulse, tick = kind == as3::Tick, beam = kind == as3::Beam, warp = kind == as3::Warp;
         const bool lock = pulse || tick || p("plock") >= 0.5;   // Tick: Phase lock forced on (dsp doc 2.7)
@@ -832,7 +1091,8 @@ private:
         const double g = p("glide");
         v.cGl = g > 0 ? 1 - std::exp(-1.0 / (g / 3 * 0.001 * sr_)) : 1;   // dsp doc 1.9: a one pole on the pitch, time constant Glide / 3
         v.ii = 0;
-        v.sw = 1; v.swMul = std::exp(-3.0 / (std::max(5.0, k_.ctime) * 0.001 * 2 * sr_));
+        v.sw = kind == as3::Talk ? 0 : 1;   // mode Talk: no Charge sweep (dsp doc 3.4)
+        v.swMul = std::exp(-3.0 / (std::max(5.0, k_.ctime) * 0.001 * 2 * sr_));
         // Beam (dsp doc 2.8, 4.1): the pitch starts Sweep octaves away and lands on the note in Time; the fade's d
         v.bE = beam ? 1 : 0; v.bEMul = std::exp(-3.0 / (k_.btime * sr_)); v.bD = as3::clampd(0.4 / std::max(1e-3, k_.ad), 0.05, 4);
         const double f0 = freqOf(v, beam ? std::exp2(k_.bsweep) : 1, sTune_.v);
@@ -857,6 +1117,7 @@ private:
         v.env2.start(std::max(1L, (long)std::lround(std::max(0.0005, p("ma")) * sr_)), (long)std::lround(p("mh") * sr_),
                      std::max(1L, (long)std::lround(std::max(0.001, p("md")) * sr_)), p("ms") / 100);
         v.drKey = pitch; v.drJ = 0; v.drPh = 0; v.drA = drTarget(v, 0); v.drB = drTarget(v, 1);
+        talkNote(v, lenFrames, false);   // R4: before the readers start (they read the mouth at each cycle)
         // the readers: every state at zero (Phase lock); with Phase lock off the phase keeps running with the instrument's clock.
         // Lattice's and Beam's readers use Bend's numbers while they are the same (one reader for a plain patch)
         v.src[0] = 0;
@@ -877,6 +1138,118 @@ private:
         if (v.bm.dirty) { std::memset(v.bm.buf, 0, sizeof(float) * bSize_); v.bm.dirty = false; }
         // the comb's own sweep (every mode but Beam: in Beam the note's pitch is the sweep and the comb follows it)
         v.bm.w = 0; v.bm.bsw = beam ? 0 : 1; v.bm.bswMul = std::exp(-3 / (k_.btime * sr_)); v.bm.lfOn = false;
+    }
+    // R4: which syllable a note (or a step) speaks, and how long it is
+    void talkNote(V& v, long lenFrames, bool keep) {
+        if (v.kind != as3::Talk && sTalk_.t <= 0 && sTalk_.v <= 0) { if (!keep) v.tk.on = false; return; }
+        as3::Syl s; uint32_t key = 0; long Ls;
+        const bool rnd = k_.rand || nSyl_ == 0;
+        if (stepNote_) {   // every note-on takes the next syllable ('.', ',' and '-' are skipped here)
+            if (rnd) { as3::randomSyl(k_.tseed, sylCtr_, s); key = sylCtr_++; }
+            else {
+                s.rest = true;
+                for (int i = 0; i < nSyl_; i++) { const int ix = (int)(sylCtr_++ % (uint32_t)nSyl_); if (!syl_[ix].rest) { s = syl_[ix]; key = (uint32_t)ix; break; } }
+            }
+            Ls = v.win ? v.lenN : lenFrames > 0 ? lenFrames : (long)std::lround(0.35 * sr_);
+        } else {
+            const double stB = std::max(1e-3, tstepBeats_);
+            const long idx = std::max(0L, (long)std::floor(curBeat_ / stB));
+            if (rnd) as3::randomSyl(k_.tseed, (uint32_t)idx, s); else s = syl_[idx % nSyl_];
+            key = (uint32_t)idx;
+            Ls = std::max((long)std::lround(0.02 * sr_), (long)std::lround(((idx + 1) * stB - curBeat_) * 60.0 / bpm_ * sr_));
+        }
+        talkStart(v, s, Ls, key, keep);
+    }
+    // the mouth's path through one syllable (dsp doc 3.3): segments (where the formants glide to, their levels) and sparks
+    void talkStart(V& v, const as3::Syl& s, long Ls, uint32_t key, bool keep) {
+        as3::Tk& t = v.tk;
+        const bool was = t.on;
+        sylSpoken_++;
+        t.on = true; t.t = 0; t.nSeg = t.iSeg = 0; t.nSp = 0;
+        if (!keep || !was) {
+            t.has = false; for (double& g : t.g) g = 0;
+            if (lastHas_ && frame_ - lastEnd_ <= (long)std::lround(0.03 * sr_)) { for (int k = 0; k < 3; k++) t.lf[k] = lastLf_[k]; t.has = true; }
+        }
+        const double L = k_.lang, th = k_.throat, ka = std::exp2(th / 12), al = std::sin(0.5 * as3::kPi * L), hu = std::cos(0.5 * as3::kPi * L);
+        t.W = 1 - 0.5 * L;
+        static const double VG[3] = {1, 0.5, 0.3}, Z[3] = {0, 0, 0}, VP[3] = {0.25, 0, 0}, VB[3] = {0.3, 0.15, 0.1}, VF[3] = {0.35, 0.12, 0.05};
+        auto S = [&](double sec) { return (long)std::lround(sec * sr_); };
+        auto seg = [&](double a, const double* F, const double* G, const double* J, bool hold) {
+            if (t.nSeg >= 30) return;
+            as3::Seg& g = t.seg[t.nSeg++]; g.a = S(a); g.jump = J != nullptr; g.hold = hold;
+            for (int k = 0; k < 3; k++) { g.F[k] = F[k]; g.G[k] = G[k]; g.J[k] = J ? J[k] : 0; }
+        };
+        if (s.rest || s.nvo == 0) { seg(0, t.v1, Z, nullptr, true); talkTick(v, false, false); return; }
+        double v1[3], v2[3];
+        as3::formants(as3::vowF(s.vo[0]), L, th, v1); for (int k = 0; k < 3; k++) t.v1[k] = v1[k];
+        if (s.nvo > 1) as3::formants(as3::vowF(s.vo[1]), L, th, v2);
+        auto dur = [](char c) {
+            if (const as3::Plo* p = as3::ploOf(c)) return (p->closeMs + 10) * 0.001;
+            if (const as3::Fri* f = as3::friOf(c)) return f->ms * 0.001;
+            if (const as3::Son* n = as3::sonOf(c)) return n->ms * 0.001;
+            return 0.05;
+        };
+        double sOn = 0, sCo = 0; for (int i = 0; i < s.non; i++) sOn += dur(s.on[i]); for (int i = 0; i < s.nco; i++) sCo += dur(s.co[i]);
+        const double Lsec = Ls / sr_, kOn = std::min(1.0, 0.40 * Lsec / std::max(sOn, 1e-9)), kCo = std::min(1.0, 0.35 * Lsec / std::max(sCo, 1e-9));
+        auto vowel = [&](double a, double b) { seg(a, v1, VG, nullptr, false); if (s.nvo > 1) seg(a + 0.5 * (b - a), v2, VG, nullptr, false); };
+        auto bpf = [&](as3::Spk& k, double f, double Q) {
+            const double w = as3::kTau * std::min(f, 0.45 * sr_) / sr_, a = std::sin(w) / (2 * Q), a0 = 1 + a;
+            k.b0 = a / a0; k.b2 = -a / a0; k.a1 = -2 * std::cos(w) / a0; k.a2 = (1 - a) / a0;
+        };
+        double tt = 0;
+        const int nc = s.non + s.nco;
+        for (int j = 0; j < nc; j++) {
+            const bool coda = j >= s.non; const char c = coda ? s.co[j - s.non] : s.on[j];
+            if (j == s.non) { const double te = Lsec - sCo * kCo; vowel(tt, te); tt = te; }
+            const double d = dur(c) * (coda ? kCo : kOn);
+            as3::Spk* k = t.nSp < 16 ? &t.sp[t.nSp] : nullptr;
+            if (k) { *k = as3::Spk(); k->sr = sr_; k->rng = as3::mix(k_.tseed * 0x9E3779B1u + key * 0x85EBCA6Bu + (uint32_t)j * 0xC2B2AE35u + 12345u) | 1u; }
+            if (const as3::Plo* P = as3::ploOf(c)) {
+                double loc[3]; as3::formants(P->F, L, th, loc);
+                const double bm = 0.010 * (coda ? kCo : kOn);
+                seg(tt, loc, P->voiced ? VP : Z, loc, false);
+                seg(tt + d - bm, loc, P->voiced ? VB : Z, nullptr, false);
+                if (k) {   // the burst: band-passed noise dying in 10 ms (human), one tick (alien)
+                    k->fric = false; k->at = S(tt + d - bm); k->n = S(0.014); k->nE = 0.010 * sr_;
+                    k->hl = hu * 0.4 * P->gain; k->al = al * 0.7; bpf(*k, P->band * ka, 1.5);
+                    k->tf = std::min(P->tickHz * ka, 0.2 * sr_); k->m = (long)(sr_ / k->tf) + 1; t.nSp++;
+                }
+            } else if (const as3::Fri* Fq = as3::friOf(c)) {
+                seg(tt, v1, Fq->voiced ? VF : Z, nullptr, true);
+                if (k) {   // the hiss (human), a small beam chirp (alien)
+                    k->fric = true; k->at = S(tt); k->n = std::max(8L, S(d));
+                    k->hl = hu * Fq->lv * (Fq->q > 2 ? 2.5 : Fq->q > 0.9 ? 1.6 : 1.0); bpf(*k, Fq->f0 * ka, Fq->q);
+                    const double cd = std::min(d, Fq->cms * 0.001);
+                    k->cd = std::max(1e-4, cd); k->m = std::max(8L, S(cd)); k->ca = Fq->ca * ka; k->cr = Fq->cb / Fq->ca; k->al = al * Fq->lv * 6.2; t.nSp++;
+                }
+            } else if (const as3::Son* N = as3::sonOf(c)) {
+                double sf[3]; as3::formants(N->F, L, th, sf);
+                seg(tt, sf, N->G, nullptr, false);
+            }
+            tt += d;
+        }
+        if (s.nco == 0) vowel(tt, Lsec);
+        talkTick(v, false, false);   // the mouth's place at the note start (no time passes)
+    }
+    // one output sample of the mouth: the segments that start now, the glide in log frequency, the levels, the sparks
+    void talkTick(V& v, bool sparks, bool advance = true) {
+        as3::Tk& t = v.tk;
+        while (t.iSeg < t.nSeg && t.seg[t.iSeg].a <= t.t) {
+            const as3::Seg& g = t.seg[t.iSeg++];
+            if (g.jump) { for (int k = 0; k < 3; k++) t.lf[k] = std::log(g.J[k]); t.has = true; }
+            for (int k = 0; k < 3; k++) { t.tl[k] = g.hold && t.has ? t.lf[k] : std::log(g.F[k]); t.gt[k] = g.G[k]; }
+            if (!t.has) { for (int k = 0; k < 3; k++) t.lf[k] = t.tl[k]; t.has = true; }
+        }
+        if (advance) {
+            for (int k = 0; k < 3; k++) {
+                if (t.lf[k] != t.tl[k]) { t.lf[k] += (t.tl[k] - t.lf[k]) * k_.kT; if (std::fabs(t.lf[k] - t.tl[k]) < 1e-9) t.lf[k] = t.tl[k]; }
+                if (t.g[k] != t.gt[k]) { t.g[k] += (t.gt[k] - t.g[k]) * kG_; if (std::fabs(t.g[k] - t.gt[k]) < 1e-9) t.g[k] = t.gt[k]; }
+            }
+        }
+        for (int k = 0; k < 3; k++) { v.tF[k] = std::exp(t.lf[k]); v.tG[k] = t.g[k]; }
+        v.tSp = 0;
+        if (sparks) for (int i = 0; i < t.nSp; i++) v.tSp += t.sp[i].tick(t.t);
+        if (advance) { t.t++; for (int k = 0; k < 3; k++) lastLf_[k] = t.lf[k]; lastEnd_ = frame_; lastHas_ = true; }
     }
     double drTarget(const V& v, uint32_t j) const { double u[4]; as3::pattern(k_.seed, (uint32_t)v.drKey, 100000u + j, u); return 2 * u[0] - 1; }
 
@@ -906,6 +1279,7 @@ private:
             r.jit = 0.30 * (1 - s) * u[1]; r.amp = 1 - 0.60 * (1 - s) * u[2]; r.cmul = std::exp2(0.5 * (1 - s) * (u[3] - 0.5));
         } else { r.fired = true; r.jit = 0; r.amp = 1; r.cmul = 1; }
         r.n++; cycles_++; if (r.fired) fired_++;
+        r.hist = ((r.hist << 1) | (r.fired ? 1u : 0u)) & 0xFFFFu;   // R4: the display's 'which fired' (the last 16 cycles)
         r.k = (int)as3::clampd((double)std::lround(k_.fiss), 1, 8);
         const double e = as3::clampd(sE115_.v, 0, 1.5), crit = as3::clampd((e - 1) / 0.5, 0, 1);
         r.half = k_.half * (1 + 3 * crit * lev);
@@ -938,6 +1312,18 @@ private:
         const double pos = k_.ipos * (wtt::WTF - 1);
         const int fi = std::min((int)pos, wtt::WTF - 2);
         r.fm = pos - fi; r.fa = tab_->at(fi, lvl) + 1; r.fb = tab_->at(fi + 1, lvl) + 1;
+        if (v.tk.on) {   // R4 (dsp doc 3.2): per formant, Half-life from its width (0.2206 x pitch / (W x B)), its own mip level
+            static const double Bw[3] = {80, 100, 140};
+            const double cl = std::max(1.0, 0.18 * sr_ / f0);
+            for (int k = 0; k < 3; k++) {
+                r.thalf[k] = as3::clampd(0.2206 * f0 / (v.tk.W * Bw[k]), 0.02, 1) * (1 + 3 * crit * lev);
+                r.tdecMul[k] = std::exp2(-1.0 / (r.T * r.thalf[k]));
+                const double ck = as3::clampd(v.tF[k] / f0 * r.cmul, 0.25, cl);
+                const int mk = (int)std::floor(std::log2(0.5 * sr_ / (ck * f0 * speed * (1 + 1.5 * r.folds))));
+                const int lk = (int)as3::clampd(8 - mk, 0, wtt::NL - 1);
+                r.tfa[k] = tab_->at(fi, lk) + 1; r.tfb[k] = tab_->at(fi + 1, lk) + 1;
+            }
+        }
     }
     // the end of a cycle: the stored emission (257 points, a 3-point average); a skipped cycle halves it
     void endCycle(Rd& r) {
@@ -956,7 +1342,7 @@ private:
     // one inner sample of a reader. iiNow: the inner sample; iiBase: this output sample's first inner sample; f, fp: the
     // reader's pitch now and one output sample ago; cb: Charge now before the cycle's factor; cMaxF: Charge's ceiling
     double rdInner(V& v, Rd& r, double iiNow, double iiBase, double f, double fp, double cb, double cMaxF, double chg, double ktr,
-                   double lev, double sw, bool bend) {
+                   double lev, double sw, bool bend, const TkF* tk) {
         double phi = (iiNow - r.tpos) / r.T;
         if (r.done) return 0;
         if (phi >= 1) {   // the next cycle starts at its exact (fractional) place, with the pitch read there (dsp doc 2.1)
@@ -971,34 +1357,50 @@ private:
         }
         const double c = as3::clampd(cb * r.cmul, 0.25, cMaxF);
         const double pw = r.warp ? r.wa * phi + r.wb * r.wwd * (std::atan((phi - r.wx0) / r.wwd) + r.wat0) : phi;
-        double y = 0;
+        double y = 0, yT = 0;
         const double phe = pw - r.jit;
+        const bool talk = tk && r.tfa[0];
         if (r.fired && phe >= 0) {
             const int k = r.k;
             int j = (int)(phe * k); if (j > k - 1) j = k - 1;
             const double phl = phe - (double)j / k;
-            if (j != r.slot) { r.slot = j; r.theta = c * phl; } else r.theta += r.warp ? c * (pw - r.pwPrev) : c / r.T;
-            double th = r.theta;
-            if (r.FUS > 0) {   // dsp doc 1.4: the stored last emission pushes the read phase
+            double ck[3] = {0, 0, 0};
+            if (talk) for (int i = 0; i < 3; i++) ck[i] = as3::clampd(tk->cf[i] * r.cmul, 0.25, cMaxF);   // Charge_k = F_k / pitch
+            if (j != r.slot) { r.slot = j; r.theta = c * phl; if (talk) for (int i = 0; i < 3; i++) r.tth[i] = ck[i] * phl; }
+            else {
+                const double inc = r.warp ? pw - r.pwPrev : 1 / r.T;
+                r.theta += c * inc;
+                if (talk) for (int i = 0; i < 3; i++) r.tth[i] += ck[i] * inc;
+            }
+            double th = r.theta, push = 0;
+            if (r.FUS > 0) {   // dsp doc 1.4: the stored last emission pushes the read phase (the formants take the same push)
                 const double q = pw * as3::kG; const int qi = std::min((int)q, as3::kG - 1);
-                th += r.FUS * (r.yprev[qi] + (q - qi) * (r.yprev[qi + 1] - r.yprev[qi]));
+                push = r.FUS * (r.yprev[qi] + (q - qi) * (r.yprev[qi + 1] - r.yprev[qi])); th += push;
             }
-            if (r.warp) r.dec = std::exp2(-phe / r.half);
-            else if (!r.decOn) { r.dec = std::exp2(-phe / r.half); r.decOn = true; } else r.dec *= r.decMul;
-            double w = r.amp * r.dec;
-            if (pw > 1 - r.te) w *= 0.5 + 0.5 * std::cos(as3::kPi * (pw - (1 - r.te)) / r.te);
-            if (k > 1) { const double x = phl * k; if (x > 1 - r.ts) w *= 0.5 + 0.5 * std::cos(as3::kPi * (x - (1 - r.ts)) / r.ts); }
-            const double riseW = std::max(std::min(0.25 / c, 0.10 / k), 2 * f / 44100);
-            if (phl < riseW) w *= 0.5 - 0.5 * std::cos(as3::kPi * phl / riseW);
+            if (r.warp) { r.dec = std::exp2(-phe / r.half); if (talk) for (int i = 0; i < 3; i++) r.tdec[i] = std::exp2(-phe / r.thalf[i]); }
+            else if (!r.decOn) {
+                r.dec = std::exp2(-phe / r.half); r.decOn = true;
+                if (talk) for (int i = 0; i < 3; i++) r.tdec[i] = std::exp2(-phe / r.thalf[i]);
+            } else { r.dec *= r.decMul; if (talk) for (int i = 0; i < 3; i++) r.tdec[i] *= r.tdecMul[i]; }
+            double wc = r.amp;   // the fades every emission of this cycle shares
+            if (pw > 1 - r.te) wc *= 0.5 + 0.5 * std::cos(as3::kPi * (pw - (1 - r.te)) / r.te);
+            if (k > 1) { const double x = phl * k; if (x > 1 - r.ts) wc *= 0.5 + 0.5 * std::cos(as3::kPi * (x - (1 - r.ts)) / r.ts); }
             if (r.warp) {   // two more fades on the unwarped phase (dsp doc 2.2)
-                if (phi < r.fr2) w *= 0.5 - 0.5 * std::cos(as3::kPi * phi / r.fr2);
-                if (phi > 1 - r.ff2) w *= 0.5 + 0.5 * std::cos(as3::kPi * (phi - (1 - r.ff2)) / r.ff2);
+                if (phi < r.fr2) wc *= 0.5 - 0.5 * std::cos(as3::kPi * phi / r.fr2);
+                if (phi > 1 - r.ff2) wc *= 0.5 + 0.5 * std::cos(as3::kPi * (phi - (1 - r.ff2)) / r.ff2);
             }
-            const double t = (th - std::floor(th)) * wtt::NP; int ti = (int)t; if (ti >= wtt::NP) ti = wtt::NP - 1;
-            const double fr = t - ti;
-            const double a = r.fa[ti] + fr * (r.fa[ti + 1] - r.fa[ti]);
-            const double b = r.fb[ti] + fr * (r.fb[ti + 1] - r.fb[ti]);
-            y = w * (a + r.fm * (b - a));
+            auto rise = [&](double cc) { const double rw = std::max(std::min(0.25 / cc, 0.10 / k), 2 * f / 44100); return phl < rw ? 0.5 - 0.5 * std::cos(as3::kPi * phl / rw) : 1.0; };
+            auto rd = [&](const float* fa, const float* fb, double x) {
+                const double t = (x - std::floor(x)) * wtt::NP; int ti = (int)t; if (ti >= wtt::NP) ti = wtt::NP - 1;
+                const double fr = t - ti, a = fa[ti] + fr * (fa[ti + 1] - fa[ti]), b = fb[ti] + fr * (fb[ti + 1] - fb[ti]);
+                return a + r.fm * (b - a);
+            };
+            if (!(talk && tk->amt >= 1 && r.FUS <= 0)) y = wc * r.dec * rise(c) * rd(r.fa, r.fb, th);   // at Talk 100 % the patch's own emission is only needed by Fusion
+            if (talk) for (int i = 0; i < 3; i++) if (tk->G[i] > 0) {
+                double e = wc * r.tdec[i] * rise(ck[i]) * rd(r.tfa[i], r.tfb[i], r.tth[i] + push);
+                if (r.folds > 0) { const double F = r.folds; e += std::min(F, 1.0) * (std::sin(0.5 * as3::kPi * (1 + F) * e) - e); }
+                yT += tk->G[i] * e;
+            }
         }
         r.pwPrev = pw;
         // the stored emission's points this sample passed (linear between the last sample and this one), before the folds
@@ -1011,22 +1413,25 @@ private:
             r.lastPhi = pw; r.lastY = y;
         }
         if (r.folds > 0) { const double F = r.folds; y += std::min(F, 1.0) * (std::sin(0.5 * as3::kPi * (1 + F) * y) - y); }
+        if (tk) y = (1 - tk->amt) * y + tk->amt * (0.6 * yT + tk->spark);   // dsp doc 3.1: the Talk amount, before Element 115
         return y;
     }
     // one output sample of a reader: two inner samples, Element 115, the halfband down, the DC blocker
-    void rdRun(V& v, Rd& r, double ratio, double f0, double lev, double g, double gn, const Fr& F, bool bend) {
+    void rdRun(V& v, Rd& r, double ratio, double f0, double lev, double g, double gn, const Fr& F, bool bend, TkF* tk) {
         const double f = std::min(f0 * ratio, 0.45 * sr_), fp = std::min(v.fPrev * ratio, 0.45 * sr_);
         if (r.stale && r.lim) { r.stale = false; r.done = true; }   // Tick: a reader turned on late does not start a new tick
         if (r.stale) {   // it was not needed for a while: it starts a new cycle now (the emission starts at zero)
             r.clear(); r.tpos = (double)v.ii;
             startCycle(v, r, f, F.chg, F.ktr, lev, v.sw, bend);
         }
+        if (tk && !r.tfa[0]) for (int k = 0; k < 3; k++) { r.tfa[k] = r.fa; r.tfb[k] = r.fb; r.thalf[k] = r.half; r.tdecMul[k] = r.decMul; }   // talking began mid-cycle
         const double cMaxF = std::max(1.0, 0.18 * sr_ / f);
         const double cb = chargeNow(v, f, F.chg, F.ktr, v.sw);   // Charge now, once a sample (the sweep moves little in half a sample)
         const double iiBase = (double)v.ii;
         double sw = v.sw;
+        if (tk) for (int i = 0; i < 3; i++) tk->cf[i] = v.tF[i] / f;
         for (int s = 0; s < 2; s++) {
-            const double y = rdInner(v, r, iiBase + s, iiBase, f, fp, cb, cMaxF, F.chg, F.ktr, lev, sw, bend);
+            const double y = rdInner(v, r, iiBase + s, iiBase, f, fp, cb, cMaxF, F.chg, F.ktr, lev, sw, bend, tk);
             sw *= v.swMul;
             r.hb.push(as3::tanhC(g * y) * gn);
         }
@@ -1095,6 +1500,7 @@ private:
         double f0 = freqOf(v, po != 0 ? F.pm * std::exp2(po) : F.pm, F.tune);
         if (v.kind == as3::Beam) f0 = std::min(f0, 0.2 * sr_);
         const double lev = v.vel * a;
+        v.lvl = lev;
         double xr[3] = {0, 0, 0};
         if (!v.tail) {
             // Element 115's drive (dsp doc 1.7): 24 e^2 dB, +6 crit x the note's level
@@ -1111,8 +1517,15 @@ private:
             bool comp[3] = {false, false, false};
             for (int i = 0; i < 3; i++) if (F.g[i] > 0) comp[v.src[i]] = true;
             const double ratio[3] = {1, F.rL, F.rB};
+            // R4: the mouth moves (dsp doc 3.2, 3.3); mode Talk speaks at 100 %, the others at the Talk amount
+            TkF tkf; TkF* tkp = nullptr;
+            if (v.tk.on) {
+                v.tAmt = v.kind == as3::Talk ? 1.0 : F.tamt;
+                talkTick(v, v.tAmt > 0);
+                if (v.tAmt > 0) { tkp = &tkf; tkf.amt = v.tAmt; tkf.spark = v.tSp; for (int i = 0; i < 3; i++) tkf.G[i] = v.tG[i]; }
+            }
             for (int i = 0; i < 3; i++) {
-                if (comp[i]) rdRun(v, v.rd[i], ratio[i], f0, lev, g, gn, F, i == 0);
+                if (comp[i]) rdRun(v, v.rd[i], ratio[i], f0, lev, g, gn, F, i == 0, tkp);
                 else if (v.src[i] == i) v.rd[i].stale = true;
             }
             for (int i = 0; i < 3; i++) xr[i] = v.rd[v.src[i]].out;
@@ -1209,6 +1622,15 @@ private:
     std::vector<float> beamBuf_; int bSize_ = 1;
     std::vector<double> dl_[2]; int dSize_ = 1, dw_ = 0;
     long frame_ = 0; uint32_t age_ = 0; long fired_ = 0, cycles_ = 0, rdN_ = 0;
+    // R4: Transmission: the text's syllables (parsed on the control side), the counter of Step = Note, the step, the mouth
+    // the last talking voice left (a new voice within 30 ms glides from it)
+    static constexpr int kMaxSyl = 160;
+    as3::Syl syl_[kMaxSyl]; int nSyl_ = 0; std::string text_; uint32_t sylCtr_ = 0;
+    bool stepNote_ = true; double tstepBeats_ = 0.5, curBeat_ = 0, kG_ = 0.1; long stepIdx_ = -1; bool prevPlay_ = false;
+    double lastLf_[3] = {0, 0, 0}; long lastEnd_ = -1000000; bool lastHas_ = false;
+    as3::Sm sTalk_;
+    static constexpr int kRing = 4096;
+    float drRing_[kRing] = {0}; int drW_ = 0; long drC_ = 0; double drAmp_[3] = {0, 0, 0}; float drV_[61] = {0}; uint32_t drSeq_ = 0; long sylSpoken_ = 0;
     int heldK_[kHeld]; int held_ = 0;
 };
 
@@ -1220,6 +1642,8 @@ long acenReaders(Instrument* I) { auto* a = dynamic_cast<ProximaCentauri*>(I); r
 double acenAb(Instrument* I, int what) { auto* a = dynamic_cast<ProximaCentauri*>(I); return !a ? 0 : what == 2 ? a->voicesOn() : what ? a->abPull() : a->abPitch(); }
 double acenMod(Instrument* I, const std::string& key) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a ? a->modValue(key) : 0; }
 void acenFieldLengths(double rate, int out[8]) { as3::Field::lengths(rate, out); }
+std::string acenSpell(Instrument* I, int n) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a ? a->sylSpell(n) : std::string(); }
+void acenFormants(Instrument* I, double o[3]) { auto* a = dynamic_cast<ProximaCentauri*>(I); if (a) a->formantsNow(o); }
 long acenCycles(Instrument* I, bool fired) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a ? (fired ? a->cyclesFired() : a->cyclesAll()) : -1; }
 
 }  // namespace inst

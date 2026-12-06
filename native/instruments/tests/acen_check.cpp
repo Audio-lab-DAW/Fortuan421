@@ -19,6 +19,10 @@
 //            and full Time, Snap, Hold and let go, the mod wheel, the wobble's swing, the heard pitch), the Field (the lab's line
 //            lengths, Space 0 = the same bits, T60 at 50 %, L/R correlation, nothing under 150 Hz, Shimmer stable), the Echo's
 //            ping-pong, the Waves (ranges on Charge and Element 115, a synced Square, Flight seeded), env 2, R3 knobs at both ends
+//   R4a      the four isotopes (Core default, Hollow, Prime, Shard, distinct, an unknown name = Core); Transmission: AS1's
+//            exact syllables (seed 51, 'proxima centauri calling'), mode Talk sounds, the vowels a and i put their energy
+//            where their F2 is, Language and Throat move it, a hiss is bright, Talk 0 = the same bits, a talking Pulse
+//            hit repeats exactly, Step per beat changes the syllable while held, every knob at both ends, CPU
 //   cpu      4 held voices (Fission 4, Fusion 30 %, Stability 80 %, Sub on) at 48 kHz: percent of one core (target < 3 %);
 //            and with all three amplifiers on, Focus 50 % (three readers)
 #include <chrono>
@@ -32,7 +36,7 @@
 using namespace al::inst;
 using al::JValue; using al::parseJson;
 namespace al { namespace inst { void acenPattern(uint32_t seed, uint32_t key, uint32_t n, double u[4]); long acenCycles(Instrument* I, bool fired); long acenReaders(Instrument* I);
-    double acenAb(Instrument* I, int what); double acenMod(Instrument* I, const std::string& key); void acenFieldLengths(double rate, int out[8]); } }
+    double acenAb(Instrument* I, int what); std::string acenSpell(Instrument* I, int n); void acenFormants(Instrument* I, double o[3]); double acenMod(Instrument* I, const std::string& key); void acenFieldLengths(double rate, int out[8]); } }
 namespace {
 int fails = 0;
 void ok(bool c, const std::string& what) { std::printf("%-6s %s\n", c ? "ok" : "FAIL", what.c_str()); if (!c) fails++; }
@@ -525,6 +529,91 @@ int main() {
             ok(nbad == 0, "R3 knobs at both ends in Tick, Beam and Warp (44.1 and 192 kHz, Field, Echo, Abduction, Waves on): finite, peak under +12 dB" + wk);
             const Out b1 = run(bz + ",\"space\":40,\"echo\":30", {{0.0, 0.3, 48}}, 0.8, 48000, 1), b2 = run(bz + ",\"space\":40,\"echo\":30", {{0.0, 0.3, 48}}, 0.8, 48000, 512);
             ok(b1.L == b2.L && b1.R == b2.R, "R3 blocks: a zap with the Field and Echo is the same bits at 1 and 512 frames per call");
+        }
+    }
+    // ---- R4a: the isotopes and Transmission ----
+    {
+        const std::string hv = "\"mode\":\"Hover\",\"cenv\":0,\"drift\":0,\"e115\":0,\"aa\":0.005,\"ad\":0.1,\"as\":100,\"ar\":0.05,\"charge\":2";
+        auto cen = [&](const Out& o, long a, long b, double f) { double s = 0, t = 0; for (int k = 1; k * f < 12000; k++) { const double q = powAt(o.L, a, b, k * f, SR); s += q * k * f; t += q; } return t > 0 ? s / t : 0; };
+        const long A = (long)(0.2 * SR), B = (long)(0.7 * SR); const double f45 = mtof(45);
+        Out iso[5]; const char* nm[5] = {"Core", "Hollow", "Prime", "Shard", "Nope"};
+        for (int i = 0; i < 5; i++) iso[i] = run(hv + ",\"ipos\":40,\"iso\":\"" + nm[i] + "\"", {{0.05, 0.8, 45}}, 0.9);
+        bool dist = true; for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) if (sameBits(iso[i].L, A, A, B - A) && iso[i].L == iso[j].L) dist = false;
+        for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) if (iso[i].L == iso[j].L) dist = false;
+        ok(dist && iso[4].L == iso[0].L && finite(iso[1]) && peak(iso[3].L) > 0.01, "R4a isotopes: Core, Hollow, Prime and Shard differ; an unknown name plays Core");
+        const Out d0 = run(hv, {{0.05, 0.8, 45}}, 0.9);
+        ok(d0.L == iso[0].L || [&] { const Out c0 = run(hv + ",\"iso\":\"Core\"", {{0.05, 0.8, 45}}, 0.9); return c0.L == d0.L; }(), "R4a isotopes: Core is the default");
+        const Out h1 = run(hv + ",\"charge\":1,\"ipos\":100,\"iso\":\"Hollow\"", {{0.05, 0.8, 45}}, 0.9), c1 = run(hv + ",\"charge\":1,\"ipos\":0,\"iso\":\"Core\"", {{0.05, 0.8, 45}}, 0.9);
+        const double hOdd = harmShare(h1.L, A, B, f45, SR, 6000, [](int k) { return k % 2 == 1; }), cLow = harmShare(c1.L, A, B, f45, SR, 6000, [](int k) { return k == 1; });
+        char b[240]; std::snprintf(b, sizeof b, "R4a isotopes: Hollow is mostly odd harmonics (%.0f %%), Core at 0 mostly the fundamental (%.0f %%)", hOdd * 100, cLow * 100); ok(hOdd > 0.7 && cLow > 0.7, b);
+        // the syllables (AS1 reference.json 'exact')
+        { auto I = make(SR, "\"rand\":1,\"tseed\":51"); const std::string r = acenSpell(I.get(), 8);
+          ok(r == "kra di muim foin shum zruks ke ksa", "R4a syllables: seed 51 says '" + r + "' (kra di muim foin shum zruks ke ksa)"); }
+        { auto I = make(SR, "\"rand\":0,\"text\":\"proxima centauri calling\""); const std::string r = acenSpell(I.get(), 12);
+          ok(r == "prok si ma sen tau ri kal lin", "R4a syllables: 'proxima centauri calling' is '" + r + "' (prok si ma sen tau ri kal lin)"); }
+        { auto I = make(SR, "\"rand\":0,\"text\":\"the ship, landing - now\""); const std::string r = acenSpell(I.get(), 12);
+          ok(r == "fe ship - lan din - nau", "R4a syllables: rests and digraphs: '" + r + "'"); }
+        // mode Talk
+        const std::string tk = "\"mode\":\"Talk\",\"e115\":30,\"aa\":0.005,\"ad\":0.1,\"as\":100,\"ar\":0.05,\"rand\":0,\"lang\":0,\"tongue\":30";
+        const Out ta = run(tk + ",\"text\":\"a\"", {{0.05, 0.8, 45}}, 0.9), ti = run(tk + ",\"text\":\"i\"", {{0.05, 0.8, 45}}, 0.9);
+        const double pkA = 20 * std::log10(peak(ta.L) + 1e-12);
+        std::snprintf(b, sizeof b, "R4a talk: mode Talk sounds at a sane level (peak %.1f dB)", pkA); ok(finite(ta) && pkA > -30 && pkA < 3, b);
+        auto band = [&](const Out& o, double lo, double hi) { double s = 0; for (int k = 1; k * f45 < hi; k++) if (k * f45 >= lo) s += powAt(o.L, A, B, k * f45, SR); return s; };
+        const double rA = band(ta, 2000, 2700) / band(ta, 900, 1300), rI = band(ti, 2000, 2700) / band(ti, 900, 1300);
+        std::snprintf(b, sizeof b, "R4a talk: 'i' puts its energy near 2.3 kHz, 'a' near 1.1 kHz (2.0-2.7 / 0.9-1.3 kHz: i %.1f, a %.2f)", rI, rA); ok(rI > 4 * rA, b);
+        double fa[3], fi[3]; { auto I = make(SR, tk + ",\"text\":\"a\""); render(*I, SR, {{0.05, 0.8, 45}}, 0.5); acenFormants(I.get(), fa); }
+        { auto I = make(SR, tk + ",\"text\":\"a\",\"lang\":100,\"throat\":12"); render(*I, SR, {{0.05, 0.8, 45}}, 0.5); acenFormants(I.get(), fi); }
+        std::snprintf(b, sizeof b, "R4a talk: the mouth of 'a' sits at %.0f %.0f %.0f Hz (730 1090 2440); Language 100 and Throat +12: %.0f %.0f %.0f", fa[0], fa[1], fa[2], fi[0], fi[1], fi[2]);
+        ok(std::fabs(fa[0] - 730) < 2 && std::fabs(fa[1] - 1090) < 3 && std::fabs(fi[0] - 1460) < 4 && std::fabs(fi[1] / fi[0] - fi[2] / fi[1]) < 0.01 && fi[1] / fi[0] > 1.27, b);
+        const Out tT = run(tk + ",\"text\":\"a\",\"throat\":12", {{0.05, 0.8, 45}}, 0.9);
+        std::snprintf(b, sizeof b, "R4a talk: Throat +12 raises the centroid (%.0f -> %.0f Hz)", cen(ta, A, B, f45), cen(tT, A, B, f45)); ok(cen(tT, A, B, f45) > 1.3 * cen(ta, A, B, f45), b);
+        // a hiss: 'sa' at Language 0 is bright where the s is
+        const Out sa = run(tk + ",\"text\":\"sa\"", {{0.05, 0.4, 45, 0.9}}, 0.5);
+        double hi1 = 0, hi2 = 0; { const long a0 = (long)(0.06 * SR), n = (long)(0.04 * SR); for (int k = 0; k < 4; k++) { hi1 += powAt(sa.L, a0, a0 + n, 6000 + 400 * k, SR); hi2 += powAt(sa.L, a0 + (long)(0.2 * SR), a0 + (long)(0.2 * SR) + n, 6000 + 400 * k, SR); } }
+        std::snprintf(b, sizeof b, "R4a talk: the s of 'sa' is bright (6 to 7 kHz %.0f dB over the vowel's)", 10 * std::log10(hi1 / (hi2 + 1e-30))); ok(hi1 > 10 * hi2, b);
+        // Talk 0: the same bits as no Transmission at all; a talking Pulse hit repeats exactly
+        const Out p0 = run(psy, {{0.05, 0.1, 28}}, 0.3), p1 = run(psy + ",\"talk\":0,\"text\":\"ka\",\"rand\":0", {{0.05, 0.1, 28}}, 0.3);
+        ok(p0.L == p1.L, "R4a talk: Talk 0 gives the same bits as before");
+        const Out pt = run(psy + ",\"talk\":55,\"text\":\"ka\",\"rand\":0,\"sub\":-8", {{0.05, 0.1, 28}, {0.55, 0.1, 28}, {1.05, 0.1, 28}}, 1.3);
+        ok(sameBits(pt.L, (long)(0.05 * SR), (long)(0.55 * SR), (long)(0.2 * SR)) && sameBits(pt.L, (long)(0.05 * SR), (long)(1.05 * SR), (long)(0.2 * SR)) && !(pt.L == p0.L) && peak(pt.L) > 0.01,
+           "R4a talk: Pulse with Talk 55 % says 'ka' the same on every hit (bit-identical)");
+        const Out pr = run(psy + ",\"talk\":55", {{0.05, 0.1, 28}, {0.55, 0.1, 28}}, 0.8);
+        ok(!sameBits(pr.L, (long)(0.05 * SR), (long)(0.55 * SR), (long)(0.085 * SR)), "R4a talk: with Random on, each hit says the next syllable");
+        // Step per beat: the held note changes syllable at each 1/4 (120 BPM: every 0.5 s)
+        {
+            auto I = make(SR, tk + ",\"text\":\"a i\",\"tsync\":\"Free\",\"tstep\":\"1/4\""); I->setTempo(120);
+            Out o; o.L.assign((size_t)(1.2 * SR), 0); o.R = o.L; double m1[3], m2[3];
+            I->noteOn(0, 45, 0.9);
+            for (long f = 0; f < (long)o.L.size(); f += 128) { I->process(o.L.data() + f, o.R.data() + f, 128); if (f == 128 * 150) acenFormants(I.get(), m1); if (f == 128 * 340) acenFormants(I.get(), m2); }
+            std::snprintf(b, sizeof b, "R4a talk: Step 1/4, held: F2 %.0f Hz at 0.4 s ('a'), %.0f Hz at 0.9 s ('i')", m1[1], m2[1]); ok(std::fabs(m1[1] - 1090) < 30 && std::fabs(m2[1] - 2290) < 60, b);
+        }
+        // every Transmission knob at both ends, every mode with Talk 100: finite, no runaway
+        bool good = true; double worst = 0;
+        for (const char* m : {"Hover", "Pulse", "Tick", "Beam", "Warp", "Talk"})
+            for (const char* x : {"\"lang\":0,\"throat\":-12,\"tongue\":5", "\"lang\":100,\"throat\":12,\"tongue\":500", "\"fus\":100,\"folds\":8,\"a1amt\":100,\"e115\":150,\"fiss\":8,\"stab\":0"}) {
+                const Out o = run(std::string("\"mode\":\"") + m + "\",\"talk\":100,\"rand\":0,\"text\":\"skratch zip zhoo\"," + x, {{0.02, 0.3, 84}, {0.3, 0.3, 24}, {0.6, 0.3, 60}}, 1.0, 44100);
+                good = good && finite(o); worst = std::max(worst, peak(o.L));
+            }
+        std::snprintf(b, sizeof b, "R4a talk: every mode at Talk 100 with Language, Throat, Tongue, Fusion, Folds, Element 115 at their ends: finite, peak %.2f", worst); ok(good && worst < 4, b);
+        // the display report (61 numbers, about every 2048 samples)
+        {
+            auto I = make(SR, tk + ",\"text\":\"a\",\"a2\":-6,\"focus\":60");
+            render(*I, SR, {{0.05, 0.8, 45}}, 0.5);
+            float d[64]; uint32_t sq = 0; const int m = I->drRead(d, sq);
+            double pk = 0; for (int i = 13; i < m; i++) pk = std::max(pk, (double)std::fabs(d[i]));
+            std::snprintf(b, sizeof b, "R4a display: %d numbers (seq %u): voices %.0f, focus error %.2f, F1 %.0f, F2 %.0f, Bend %.2f, Lattice %.2f, Beam %.0f, fission %.0f, fired %.0f, level %.2f, syllables %.0f, sweep %.0f, wave peak %.2f",
+                          m, sq, d[0], d[1], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10], d[11], d[12], pk);
+            ok(m == 61 && sq > 5 && d[0] == 1 && std::fabs(d[1] - 0.4) < 0.01 && std::fabs(d[3] - 730) < 2 && d[5] > 0.01 && d[6] > 0 && d[7] == -1 && d[8] == 1 && d[9] == 65535 && d[10] > 0.5 && d[11] == 1 && d[12] == -1 && pk > 0.01, b);
+        }
+        // CPU: 4 talking voices (mode Talk, random syllables, Step 1/8)
+        {
+            auto I = make(48000, "\"mode\":\"Talk\",\"mono\":0,\"as\":100,\"tsync\":\"Free\",\"tstep\":\"1/8\",\"lang\":70");
+            Out o; o.L.assign((size_t)(4 * 48000), 0); o.R = o.L;
+            for (int p : {36, 43, 48, 55}) I->noteOn(0, p, 0.8);
+            const auto t0 = std::chrono::steady_clock::now();
+            for (long f = 0; f < (long)o.L.size(); f += 128) I->process(o.L.data() + f, o.R.data() + f, 128);
+            const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            std::snprintf(b, sizeof b, "R4a cpu: 4 talking voices at 48 kHz: %.2f %% of one core", s / 4 * 100); ok(s / 4 * 100 < 12 && finite(o) && peak(o.L) > 0.01, b);
         }
     }
     // ---- cpu: 4 held voices ----
