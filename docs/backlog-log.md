@@ -14101,3 +14101,7 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 ## 6 December 2026: task UP round 5 area 7 (API)
 - About, start screen, dialogs, menus, notifications and toasts, dark and Light: taskUP_7, taskUP_15, taskAPI_1 pass, screenshots looked at, clean. taskUP_15 read the bell list while it was still fading in (every ratio 1.00 on this runner); it now waits until the list is fully shown. No app change.
 - Summary line: UP round 5 area 7 clean; taskUP_15 steadier; next area 8.
+
+## 6 December 2026: task UP round 5 area 8 (API)
+- Mastering, export, racks, dark and Light: taskUP_8 and taskUP_16 pass, screenshots looked at, clean. No app change. Round 5 complete; round 6 starts with the newest parts.
+- Summary line: UP round 5 complete (area 8 clean).
