@@ -12576,3 +12576,8 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 - Block #UP17 (tools/feature-lab/up/up17_block.js, wraps ufpFill and ufpReportText). Test taskUP_17.py all ok (5 fail on v0.754), lint clean, smoke none+keyboard.
 - Test: 1) open the app and at once open Performance (click the CPU box); 2) "Frames" shows "N fps" without a question mark; 3) after a few seconds it shows "N of <your screen rate> fps", and Copy report has the same line.
 - Summary line: task UP v0.755 area 1 (round 3): Performance "Frames" no longer shows "of ? fps" before the screen rate is known; area 1 otherwise clean; taskUP_17 all ok.
+
+## 6 December 2026: task GEM (the Gemini lane moves to the Mac mini and the Google AI Pro plan)
+- The user bought Google AI Pro (03:14). The plan does not cover API keys, and Gemini CLI no longer takes personal sign-ins, so the lane now runs Antigravity CLI (`agy -p`, 1.5.25, Gemini 4 Neon) on the self-hosted Mac mini, signed in with his plan, in agy's sandbox with auto mode: no key, no extra cost. Quota refreshes every five hours with a weekly limit; each run prints `agy usage` before and after.
+- Note for lanes that need the Mac runner: a Gemini run can hold it for up to two hours (09:40 and 21:40 Brussels).
+- Summary line: task GEM: Gemini lane on the Mac mini with agy (sandboxed) and the Google AI Pro plan.
