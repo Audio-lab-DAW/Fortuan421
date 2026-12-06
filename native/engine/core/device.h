@@ -137,6 +137,15 @@ struct Processor {
     // A key (sidechain) input for this block (task NB: the Ducker), set by the bus graph: the trigger track's output,
     // keyPos the frame of keyL/keyR that goes with this call's first frame. Devices that read it run on silence.
     const float* keyL = nullptr; const float* keyR = nullptr; int keyPos = 0;
+    // ---- task NB 0.84 (BH2 E3's 'NB needs': Hawking's 'hout'): a device's SECOND OUTPUT. The bus graph points auxL/auxR at a
+    // quantum-long pair (zeroed before the chain runs) only when a track takes this device's second output (scene "inputs":
+    // {"from":"<track>","dev":"<fx id>"}); null otherwise. A device writes (adds) its second output at auxOutL()[i] for the call's
+    // frame i (auxPos: the frame of auxL that goes with this call's first frame, set like keyPos); the silent frames a window runs
+    // again after a skip write nothing (their output is discarded too). ----
+    float* auxL = nullptr; float* auxR = nullptr; int auxPos = 0;
+    float* auxOutL() const { return auxL ? auxL + auxPos : nullptr; }
+    float* auxOutR() const { return auxR ? auxR + auxPos : nullptr; }
+    // ---- end task NB 0.84 ----
     static void z(double& v) { if (v < 1e-30 && v > -1e-30 && v != 0) v = 0; }
 };
 
@@ -159,14 +168,14 @@ public:
     void set(const JValue& np) { p_->set(np); }
     // ctx.currentFrame must be the frame of L[0].
     void process(const float* L, const float* R, float* oL, float* oR, int n) {
-        if (!p_->worklet()) { p_->keyPos = 0; p_->process(L, R, oL, oR, n); return; }
+        if (!p_->worklet()) { p_->keyPos = 0; p_->auxPos = 0; p_->process(L, R, oL, oR, n); return; }
         int done = 0;
         while (done < n) {
             const double frame = ctx_.currentFrame + done;
             const int W = win();
             const int off = (int)std::fmod(frame, (double)W);
             const int m = std::min(n - done, W - off);
-            p_->keyPos = done;
+            p_->keyPos = done; p_->auxPos = done;   // task NB 0.84: the second output too
             piece(L + done, R + done, oL + done, oR + done, m, frame - off, off);
             done += m;
         }
@@ -192,7 +201,9 @@ private:
                 std::vector<float>& tL = tmpL_; std::vector<float>& tR = tmpR_;
                 tL.resize(kMaxWin); tR.resize(kMaxWin);
                 p_->winStart = winStart; p_->winOff = off - pend_;
+                float* const aL = p_->auxL; float* const aR = p_->auxR; p_->auxL = p_->auxR = nullptr;   // task NB 0.84: discarded, as the output
                 p_->process(pL_.data(), pR_.data(), tL.data(), tR.data(), pend_);
+                p_->auxL = aL; p_->auxR = aR;
                 catchUp_ += pend_;
                 for (int i = 0; i < pend_; i++) if (tL[i] != 0 || tR[i] != 0) catchUpNZ_++;
                 pend_ = 0;

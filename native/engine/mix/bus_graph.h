@@ -53,7 +53,7 @@ struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<co
 // task NB, live knobs: a gain that moves from a to b over n frames (a straight line, reaching b on the last frame)
 inline void gainGlide(float a, float b, const float* in, float* out, int n) { for (int i = 0; i < n; i++) out[i] = in[i] * (a + (b - a) * (float)(i + 1) / n); }
 
-struct BusConn { int from = -1; bool send = false; float level = 1; mutable float levelNow = -1.f; };   // a node's pan, directly or through a send gain
+struct BusConn { int from = -1; bool send = false; float level = 1; mutable float levelNow = -1.f; int aux = -1; std::string auxDev; };   // task NB 0.84: aux >= 0: the source's second output aux[aux] (a device's, by its page fx id auxDev), not its pan   // a node's pan, directly or through a send gain
 // task NB send lanes (alengine 0.45): a send's level changed by the page or a lane glides over one quantum (levelNow: the level the
 // last quantum ended on, -1 before the first), so a throw or a drawn step never clicks
 
@@ -129,6 +129,11 @@ struct BusNode {
     // ---- end task NP 23 (lanes) ----
     // sidechain keys (task NB: the Ducker): chain slot -> the node whose output is its key (the trigger track)
     std::vector<std::pair<size_t, std::string>> keyNames; std::vector<std::pair<size_t, int>> keys;
+    // ---- task NB 0.84: the second outputs other tracks take from this node's devices (chain slot, a quantum each, zeroed per quantum) ----
+    struct AuxOut { size_t slot = 0; std::vector<float> L, R; };
+    std::vector<AuxOut> aux;
+    int auxFind(size_t slot) const { for (size_t i = 0; i < aux.size(); i++) if (aux[i].slot == slot) return (int)i; return -1; }
+    // ---- end task NB 0.84 ----
     std::vector<AClip> aclips;               // audio clips (task NB, the bridge); the track's source when it has no instrument
     bool isSource() const { return inst || hasSrc || !aclips.empty(); }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
@@ -257,6 +262,23 @@ struct BusGraph {
             n.keys.clear();
             for (auto& kn : n.keyNames) { const int f = find(kn.second); if (f < 0) { err = "the Ducker on " + n.id + " listens to an unknown track " + kn.second; return false; } n.keys.push_back({kn.first, f}); }
         }
+        // ---- task NB 0.84: a connection naming a device ("dev": its page fx id) takes that device's second output ----
+        for (auto& n : nodes) n.aux.clear();
+        auxAny = false;
+        auto auxRes = [&](BusConn& c, const std::string& to) -> bool {
+            if (c.auxDev.empty()) { c.aux = -1; return true; }
+            BusNode& s = nodes[c.from]; int slot = -1;
+            for (size_t k = 0; k < s.slotIds.size(); k++) if (s.slotIds[k] == c.auxDev) { slot = (int)k; break; }
+            if (slot < 0 || !s.chain) { err = to + " takes the second output of an unknown device " + c.auxDev + " on " + s.id; return false; }
+            int a = s.auxFind((size_t)slot);
+            if (a < 0) { BusNode::AuxOut o; o.slot = (size_t)slot; s.aux.push_back(std::move(o)); a = (int)s.aux.size() - 1; }
+            c.aux = a; auxAny = true; return true;
+        };
+        for (auto& n : nodes) for (auto& c : n.in) if (!auxRes(c, n.id)) return false;
+        for (auto& c : masterIn) if (!auxRes(c, "the master")) return false;
+        for (auto& n : nodes) for (auto& o : n.aux) { o.L.assign(quantum, 0.f); o.R.assign(quantum, 0.f); }
+        auxForce.assign(nodes.size(), 0);
+        // ---- end task NB 0.84 ----
         // depth-first from the master: a node after everything that feeds it
         std::vector<int> state(nodes.size(), 0);
         topo.clear();
@@ -389,9 +411,12 @@ struct BusGraph {
         silentNone = in.empty();
         if (in.empty()) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; return true; }
         auto connOut = [&](const BusConn& c, const float*& cl, const float*& cr) {
-            if (!c.send) { cl = srcL[c.from]; cr = srcR[c.from]; return; }
-            if (c.levelNow < 0.f || c.levelNow == c.level) { gainFixed(c.level, srcL[c.from], tmpL, Q); gainFixed(c.level, srcR[c.from], tmpR, Q); }
-            else { gainGlide(c.levelNow, c.level, srcL[c.from], tmpL, Q); gainGlide(c.levelNow, c.level, srcR[c.from], tmpR, Q); }
+            // task NB 0.84: a device's second output (on the same path as this node: liveClosure ties them)
+            const float* xl = c.aux >= 0 ? nodes[c.from].aux[c.aux].L.data() : srcL[c.from];
+            const float* xr = c.aux >= 0 ? nodes[c.from].aux[c.aux].R.data() : srcR[c.from];
+            if (!c.send) { cl = xl; cr = xr; return; }
+            if (c.levelNow < 0.f || c.levelNow == c.level) { gainFixed(c.level, xl, tmpL, Q); gainFixed(c.level, xr, tmpR, Q); }
+            else { gainGlide(c.levelNow, c.level, xl, tmpL, Q); gainGlide(c.levelNow, c.level, xr, tmpR, Q); }
             c.levelNow = c.level;
             cl = tmpL; cr = tmpR;
         };
@@ -517,6 +542,12 @@ struct BusGraph {
             }
             mono = false;
         } else { bool none; mono = sumInputs(nd.in, L, R, sL, sR, Q, none, srcL, srcR); }
+        if (auxAny && (nd.inst || nd.hasSrc || !nd.aclips.empty()))   // task NB 0.84: a source track also hears the second outputs it takes
+            for (auto& c : nd.in) if (c.aux >= 0) {
+                if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; }
+                const BusNode::AuxOut& o = nodes[c.from].aux[c.aux]; const float g = c.send ? c.level : 1.f;
+                for (int i = 0; i < Q; i++) { L[i] += o.L[i] * g; R[i] += o.R[i] * g; }
+            }
         if (monIn && (nd.monOn || nd.monG > 0.f) && !nd.inst) {   // task NB, input monitoring: the input in place of the source
             if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; }
             const float tg = nd.monOn ? 1.f : 0.f; float gm = nd.monG; const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh;
@@ -528,6 +559,10 @@ struct BusGraph {
             nd.monG = gm;
         }
         for (auto& k : nd.keys) { Processor& pr = nd.chain->slot(k.first).dev->proc(); pr.keyL = srcL[k.second]; pr.keyR = srcR[k.second]; }
+        for (auto& o : nd.aux) {   // task NB 0.84: this quantum's second outputs start silent; the device adds into them
+            std::fill(o.L.begin(), o.L.end(), 0.f); std::fill(o.R.begin(), o.R.end(), 0.f);
+            Processor& pr = nd.chain->slot(o.slot).dev->proc(); pr.auxL = o.L.data(); pr.auxR = o.R.data();
+        }
         if (nd.chain && nd.chain->size()) {
             bool anyOn = false; for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
             if (anyOn) {
@@ -621,12 +656,23 @@ struct BusGraph {
     std::vector<const float*> ownL, ownR;    // every node's own oL/oR (the single path, and the playback path)
     std::vector<float> pL, pR, ptL, ptR, pvL, pvR, psL, psR;   // the playback path's own scratch
     // want -> the live set: a wanted node, anything it feeds (connections and sends) and any device keyed by it
+    // task NB 0.84: a device's second output is not queued, so its track runs on the same path as every track that takes it:
+    // a live taker pulls its source onto the live path too (auxForce: the sources pulled, scratch sized in prepare())
+    bool auxAny = false; mutable std::vector<uint8_t> auxForce;
     void liveClosure(const uint8_t* want, uint8_t* live) const {
-        for (int ni : topo) {
-            const BusNode& nd = nodes[ni]; uint8_t v = want[ni] ? 1 : 0;
-            for (auto& c : nd.in) if (live[c.from]) { v = 1; break; }
-            if (!v) for (auto& k : nd.keys) if (live[k.second]) { v = 1; break; }
-            live[ni] = v;
+        const bool tie = auxAny && auxForce.size() == nodes.size();
+        if (tie) { std::fill(auxForce.begin(), auxForce.end(), (uint8_t)0); for (auto& c : masterIn) if (c.aux >= 0) auxForce[c.from] = 1; }   // the master is always live
+        for (int pass = 0; pass < 16; pass++) {
+            for (int ni : topo) {
+                const BusNode& nd = nodes[ni]; uint8_t v = (want[ni] || (tie && auxForce[ni])) ? 1 : 0;
+                for (auto& c : nd.in) if (live[c.from]) { v = 1; break; }
+                if (!v) for (auto& k : nd.keys) if (live[k.second]) { v = 1; break; }
+                live[ni] = v;
+            }
+            if (!tie) return;
+            bool more = false;
+            for (int ni : topo) if (live[ni]) for (auto& c : nodes[ni].in) if (c.aux >= 0 && !live[c.from]) { auxForce[c.from] = 1; more = true; }
+            if (!more) return;
         }
     }
     // the playback path's quantum: its nodes only (live[i] == 0), each into its own oL/oR (no meters: the live path sums

@@ -353,6 +353,8 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (bc.from < 0 && opt.lenient) continue;
             if (bc.from < 0) { err = "input from an unknown node " + c["from"].str(); return false; }
             if (c["send"].t == JValue::Number) { bc.send = true; bc.level = (float)c["send"].n; }
+            if (c["dev"].t == JValue::String && !c["dev"].s.empty()) bc.auxDev = c["dev"].s;   // task NB 0.84: that device's second output
+            else if (c["dev"].t == JValue::Number) { const double d = c["dev"].num(0); bc.auxDev = std::floor(d) == d && std::fabs(d) < 9e15 ? std::to_string((long long)d) : std::to_string(d); }
             v.push_back(bc);
         }
         auto reorder = [&](const std::vector<int>& ord) -> bool {
@@ -365,6 +367,12 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         for (auto& eo : extraOrder) if (eo.first == kv.first && !reorder(eo.second)) return false;
         if (kv.first == "@master") g.masterIn = v;
         else { int t = g.find(kv.first); if (t < 0 && opt.lenient) continue; if (t < 0) { err = "inputs for an unknown node " + kv.first; return false; } g.nodes[t].in = v; }
+    }
+    if (opt.lenient) {                       // task NB 0.84: a second output of a device the source track does not have (left out, removed): not taken
+        auto has = [&](const BusConn& c) { if (c.auxDev.empty()) return true; const BusNode& sn = g.nodes[c.from]; for (auto& id : sn.slotIds) if (id == c.auxDev) return true; if (opt.skipped) opt.skipped->push_back("second output of device " + c.auxDev + " on " + sn.id); return false; };
+        auto keep = [&](std::vector<BusConn>& v) { std::vector<BusConn> r; for (auto& c : v) if (has(c)) r.push_back(c); v.swap(r); };
+        for (auto& nd : g.nodes) keep(nd.in);
+        keep(g.masterIn);
     }
     if (opt.lenient)                         // a Ducker keyed by a track the scene does not have listens to nothing
         for (auto& nd : g.nodes) { std::vector<std::pair<size_t, std::string>> k2; for (auto& kn : nd.keyNames) if (g.find(kn.second) >= 0) k2.push_back(kn); nd.keyNames = k2; }
