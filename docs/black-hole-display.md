@@ -129,3 +129,42 @@ Each is '#rgb', '#rrggbb', 'rgb(r,g,b)' or [r, g, b]. Give the same object every
 - The user can still overrule look A (B: map from above, C: funnel; both stay in the lab page).
 - Tracers on lanes that pass in front of the shadow in Light are drawn in the background colour only inside the shadow; fine at every size tried.
 - BH3 is complete after this run. Changes: edit look A in tools/bh-lab/display.html (the parts between the dropin marks), run make_dropin.js and display_test.js.
+
+## 7. Quasar: the two-hole additions (task QS1 run 4, 6 December 2026)
+
+For lane QS3 (the Quasar panel's display, `qsvStill` and `qsvMove`), which draws a first version already. This is the geometry from the same laws the sound uses (docs/quasar-dsp.md 1, 3, 6.4, 8.4), in units of R = the radius of the drawn shadow (the hole after the merge). Everything is worked out from the report (docs/quasar-instrument.md: [2] orbit phase in turns, [3] separation, [4] ring level, [5] scan angle, [6] jet level, [8..13] hot-spot phases) and the knobs; no new report number is asked for.
+
+**7.1 Two holes before the merge, one after.** Before the merge the large hole does not exist yet. A shadow's radius goes with its hole's mass, so with q = Ratio and m = the final mass over the sum (0.952 for equal masses, `1 - 0.0572 nu - 0.5436 nu^2`, nu = q / (1 + q)^2):
+- radii `R1 = R / (m (1 + q))`, `R2 = q R1` (Ratio 1: 0.53 R each; 0.8: 0.58 and 0.47; 0.5: 0.69 and 0.35; 0.25: 0.82 and 0.21).
+- Both circle their common centre of mass, on opposite sides: hole 1 at `d q / (1 + q)`, hole 2 at `d / (1 + q)`, angle `a = 2 pi x report[2]` (hole 2) and `a + pi` (hole 1), drawn in the disk's plane (x = cos, y = K sin with the panel's flattening K).
+- While report[3] > 0 draw the two small shadows INSTEAD of the large one (a second kept still picture without the central shadow, chosen by "Binary sounding"); when it drops to 0 the large shadow is back: that is the merge.
+- Cheaper stand-in, as drawn today: keep the large shadow and circle only hole 2. It is the right picture for a small Ratio (under about 0.3) and a simplification above; if kept, use `R2 = q R / (m (1 + q))` and the distance below.
+
+**7.2 Their distance is the inspiral law.** report[3] = `v = sep / sep(0)` falls from 1 to `vM = 2^(-2 span / 3)` at the merge (`span = max(0.25, Start + log2(kappa))`, `kappa = 0.7433 - 0.3843 nu`; Start 3, Ratio 0.8: vM = 0.33). It is NOT 0 at the merge, so `1.15 + 2.1 v` jumps there.
+- Real distance: `d = d_pk x (v / vM)`, with `d_pk` the distance at the loudest moment: 0.64 R (Ratio 1 and 0.8), 0.64 (0.5), 0.67 (0.25), 0.71 (0.05); as a formula `d_pk = (omega_pk / 2)^(-2/3) / (5.196 m)` R, `omega_pk = 0.2733 + 0.2316 nu + 0.4463 nu^2`. This is Kepler: distance ~ pitch^(-2/3).
+- So with Start 3 the two start 1.9 R apart, their shadows touch at `d = R1 + R2` (1.05 R), which is when the pitch is about 13 semitones under the merge's (Ratio 1; 11 at 0.25), and at the loudest moment they overlap deeply (0.64 R): the picture agrees with the physics, where one common horizon forms about then.
+- A large Start does not fit the box (Start 6: 7.6 R). Then compress, keeping the law's shape: `d = d_pk x (v / vM)^g`, `g = min(1, ln(dfit / d_pk) / ln(1 / vM))`, `dfit` = the half width that is free (0.45 w - R1). g = 1 whenever it fits.
+- On the real law (Curve 0) the distance hardly moves for most of Spiral time and collapses at the end, as the pitch does; Curve evens both out. Nothing to add in the drawing: v carries it.
+- Eccentric orbits: the phase report[2] already speeds up at the close pass; the distance can pulse with it: `d x (1 - e^2) / (1 + e cos a)` with e = Eccentric (the page does not know how far the orbit has rounded off; fading e with `(v - vM) / (1 - vM)` is close enough).
+
+**7.3 Spiral wave fronts.** The wave has two arms (it swings twice per orbit). Arm j (0, 1), from `r0 = d` out to the box's edge: angle `th(r) = a + j pi - pi (r - r0) / lam` (trailing the orbit), drawn in the same plane.
+- `lam`, the distance between one arm's turns, is the wavelength: `lam = lam_pk x (v / vM)^(1.5 g)`, `lam_pk = 2 pi / (omega_pk x 5.196 m)` R = 3.5 R (Ratio 1 and 0.8), 3.6 (0.5), 3.9 (0.25). Wavelength ~ distance^1.5 (Kepler again), so the arms wind tighter as the holes close in. At the start with Start 3 the real arms are 18 R apart: in the panel (about 8 R from the centre to the edge) an arm shows a fifth of a turn at first and a full turn at the merge. That is the true picture: wide arms that tighten.
+- Strength: `alpha = (0.15 + 0.5 x vM / v) x min(1, r0 / r + 0.25)`: the level law (`vM / v` is the sound's `s8^2`, 4 dB per octave) and the 1 / r of a wave spreading out.
+- A true picture would give each front the wavelength of the moment it left; using the present one everywhere differs only in the last turns and costs nothing.
+
+**7.4 The merge flash and the ring.** At the frame where report[3] drops to 0: the two shadows are replaced by the large one, and
+- one front leaves: a circle (an ellipse in the plane) from `d_pk` outward, reaching the box's edge in 0.7 s, fading as `(1 - u)`; it is the last wave front, so start it where the arms ended.
+- the flash on the new hole follows the ring itself: strength = `min(1, 2 x report[4])`, drawn as the photon ring thickened (as now). It then dies with the real ring time (Length and Hole spin), not with a fixed 0.12 s: a bell (spin 0.998, Length 900 %) glows for seconds, a dry knock blinks.
+- a ring struck without a merger (Binary off, Tidal disruption, Flare) lights the same ring by report[4], with no front and no second hole.
+
+**7.5 Hot spots.** Knot k (0 to 5) circles where its orbit takes k + 1 times as long as the innermost: radius `r_k = r_in (k + 1)^(2/3)`, `r_in` = the drawn inner edge (in the units of section 2: 6 M x Inner edge, so 6, 9.5, 12.5, 15.1, 17.5, 19.8 M at Inner edge 1). Azimuth `2 pi x report[8 + k]`.
+- Brightness is the sound's beaming: `B = ((1 - b) / (1 - b cos psi))^2`, `b = 0.408 (k + 1)^(-1/3) s`, `s = min(1, sqrt(sin^2(Tilt) + 0.09))`, psi measured from the point where the gas moves straight toward the viewer (the side of the disk, left or right by Direction, not the near point). B is 1 where the knot comes straight at the viewer and `((1 - b) / (1 + b))^2` where it goes away (0.18 for the inner knot edge-on). Dot radius `1.6 + 1.4 B` points, alpha `0.35 + 0.65 B`.
+- Place the dot with the lensed projection of section 2 (`bhB`, through `BH_HOOKS.hole` when QS3 swaps its still picture for it): a knot behind the hole is then lifted over the shadow, where it really is seen, instead of being hidden.
+
+**7.6 The jet.** Two thin lines along the hole's axis (the vertical), from 1.1 R outward. With `x` = time since the jet level (report[6]) first rose, over Spiral time; `w = S ln 2 (1 - exp(-x / 0.3))` (S = Start); `ct = cos(Tilt)`; `E = exp(w)`:
+- length of both: `Lmax (1 - exp(-x / 0.3))` (the twin moves as fast as the beam).
+- brightness: the beam toward the viewer (the upper line) `g1 = d1 / dmax`, its twin `g2 = d2 / dmax`, `d1 = 2 E / ((1 - ct) E^2 + (1 + ct))`, `d2 = 2 E / ((1 + ct) E^2 + (1 - ct))`, `dmax` as in docs/quasar-dsp.md 8.4. alpha `0.25 + 0.75 g`, both times `exp(-4 x)`. At Tilt 0 only the upper line shines; at Tilt 90 both are equal and dim together (1 / gamma).
+
+**7.7 The Drone's scan and the cavities.** The scan line turns at `2 pi x report[5]`. When Cavities is up, mark the four bubbles the sound drops in: faint hollow ellipses in the plane at 0.20 and 0.72 of a turn (half width 0.10 of a turn) and at 0.40 and 0.57 (half width 0.05), at 60 % and 85 % of the outer radius, so one sees why the sound goes hollow when the line crosses them.
+
+**7.8 Cost.** All of 7.1 to 7.7 is a few dozen line segments on the moving layer; the only new kept thing is the second still picture (no central shadow). Keep QS3's rule: nothing is drawn without a new report, except the 0.7 s after a merge.

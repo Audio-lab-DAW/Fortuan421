@@ -1,37 +1,38 @@
 # QS1 (Quasar physics and sound lab) cheat sheet (at most 40 lines)
 
 Limited lane: at most 5 runs. Never index.html, desktop/, native/. Count 'task QS1 run' entries in docs/backlog-log.md first.
+**Runs 1 to 4 are done and 'task QS1 complete' is logged (6 Dec); the scheduled task is switched off.** Run 5 is unused: it is
+for what QS2's log asks ('QS1 needs') or the user's listening notes, if the scheduling chat switches the task on again.
 
 ## Done
-- Run 1 (6 Dec): Binary, Ring, Fate Merge. qscore.py (voice(), _merge_loop(), mode table, kappa), run1_measure.py. dsp 0 to 4.
-  Contract: new id bcurve; rlen 25..1600 %.
-- Run 2 (6 Dec): Drone and Disk. qsgas.py (drone(), disk()), run2_measure.py. dsp 5 to 7. Contract: wording only.
-- Run 3 (6 Dec): Events, Fates Orbit and Flyby, Collapse through BH1's hole, Real scale. qsevents.py (event(), _event() per
-  sample; flyby_laws(), orbit_laws(), matter(), real_scale()), run3_measure.py -> run3_numbers.json. dsp 8 to 13.
-  Contract: wording only (2.6, the Fate table, Real scale: Solar masses = the hole's own mass). No id, range or default changed.
-- Lab needs: pip install --break-system-packages numba; ffmpeg. make_examples.py renders out/ and docs/quasar-listen.html and
-  keeps earlier runs' rows (blocks <!--run:N-->; set RUN_N, RUN, INTRO, examples() per run; a path argument writes the
-  artifact's copy). out/ is at 7.90 MB of 8: keep examples near 5.5 s.
-- Artifact 'Quasar: listening page': https://claude.ai/artifact/8Jcet7GD7xcB9fvxujKXNX (publish with this url; the first
-  publish is refused until a few lines of the saved live copy are Read, then the same publish goes through).
+- Run 1: Binary, Ring, Fate Merge. qscore.py, run1_measure.py. dsp 0 to 4. Contract: new id bcurve; rlen 25..1600 %.
+- Run 2: Drone and Disk. qsgas.py, run2_measure.py. dsp 5 to 7.
+- Run 3: Events, Fates Orbit and Flyby, Collapse, Real scale. qsevents.py, run3_measure.py. dsp 8 to 13.
+- Run 4: the lab now plays the REAL engine: qsengine.py builds lane QS2's quasar.cpp (cmake into QS_BUILD, default
+  /tmp/qs-build, about 40 s) and qsrender.cpp, render(P, notes, seconds) returns the audio; build_alt() makes a copy with
+  the two changes of dsp 15. qspresets.py (the 16 presets, measures them, writes docs/quasar-presets.json; --alt adds the
+  levels with dsp 15), run4_measure.py (reference.json: 36 checks, all pass), qscheap.py (dsp 14). dsp 14 to 18;
+  docs/black-hole-display.md section 7 (the two-hole geometry). Contract: wording only.
+- Lab needs: pip install --break-system-packages numba scipy; ffmpeg; cmake and g++. make_examples.py renders out/ and
+  docs/quasar-listen.html and keeps earlier runs' rows (blocks <!--run:N-->; set RUN_N, RUN, INTRO, examples() per run; a
+  path argument writes the artifact's copy). out/ is at 7.76 MB of 8.
+- Artifact 'Quasar: listening page': https://claude.ai/artifact/8Jcet7GD7xcB9fvxujKXNX (publish with this url; if the
+  publish is refused, Read a few lines of the saved live copy and publish again).
 
-## Next
-- Run 4: tune every [guess] and [tuned]; docs/quasar-dsp.md complete with CPU-cheap forms (the Events' pow and exp on the
-  grid as recurrences; Flyby's cube root; the Jet's cosh and sinh from one exp); docs/quasar-presets.json (16, our own names:
-  kicks, stabs, plucks, bells, drones, pads, risers, impacts, strange effects; three real: the 2015 merger = Solar masses 68,
-  Ratio 0.81, spin 0.67, Start 2.84; the Perseus B flat = Drone, B flat 4, Ripples 2; a 3:2 disk = 6.3 Suns, Fifth up);
-  tools/qs-lab/reference.json (take from run1 to run3_numbers.json); the two-hole display geometry as an addition to
-  docs/black-hole-display.md (it exists now; QS3 already draws a first version: read docs/lanes/qs3-next.md; sep = 1 / s8^2 is
-  in dsp 1.1, the jet's two lines can use g1 and g2 of dsp 8.4).
-- Read QS2's log and docs/lanes/qs2-next.md for 'QS1 needs' first. Every run: 8 examples, the page, the artifact, the log.
-- Run 5 only if QS2 asks or the user leaves listening notes. After run 4 with nothing asked: log 'task QS1 complete' and
-  switch the scheduled task off (list_triggers, name starts with 'Task QS1', update_trigger enabled false).
+## If there is a run 5
+- Read QS2's and QS3's newest log entries and docs/lanes/qs2-next.md for 'QS1 needs', and the user's listening notes.
+- Likely asks: preset levels after QS2 makes dsp 15 (run qspresets.py --alt, then without --alt once the engine has it:
+  Torn Star Kick and Kerr Pluck are the two that move); the Wave knob after the saw gain 1.0; anything "by ear" below.
+- qsengine.build_alt() asserts on two lines of quasar.cpp; when QS2 has changed them, drop build_alt and row 2's second half.
 
 ## Open notes
-- Nobody has listened yet: every level, sweep and time is measured, the ear check is the user's. Wave (bwave) is untuned.
-- By ear later: Tidal's pitch law on high notes (30 semitones down by the end), Evaporation at Curve 0 (silent for 88 % of
-  the time: presets want Curve 60 to 90), the Jet's twin level (amplitude, not the real 3rd power), Drone band Q, spot level.
-- Sources opened so far: Abbott 2016, Berti 2006, the LIGO audio page, NASA 2022, Fabian 2003, Remillard and McClintock 2006,
+- Nobody has listened yet: every level, sweep and time is measured, the ear check is the user's.
+- The one engine fault found (dsp 15): a note's first thousandths of a second are lost in the hole's slow opening (outside
+  trigger, 4 to 8 ms) and the voice's 2 ms fade-in: the Ring alone is 11 to 21 dB down at Mass 60 %. QS2 (and BH2) fix it.
+- By ear later: Tidal's pitch on high keys, the Jet's twin level, Drone band Q, the hot spots' level, the 0.5 ms re-opening
+  of the hole for voices that are already falling when a new note comes (dsp 15, the price of the fix).
+- Engine facts for presets: after a merge or an Event a voice falls in Stable orbit + 1.25 x Horizon; the Ring alone with
+  Fate Merge falls at once, so plucks and bells use Fate Drone, One-shot, short Spiral time, Linger as the tail.
+- Sources opened: Abbott 2016, Berti 2006, the LIGO audio page, NASA 2022, Fabian 2003, Remillard and McClintock 2006,
   Rossi 2021, GRAVITY 2018, Linnemann 2015. From memory, checked by calculation only: Peters, Blanchet, Pan, Martel and
   Poisson, Kamaretsos, McWilliams, Giesler, Barausse and Rezzolla, Urry and Padovani, the 2003 B flat press release.
-- Real scale in the examples uses qsevents.real_scale(); the 2015 preset is 67.6 Suns as heard on Earth (62 at the source).

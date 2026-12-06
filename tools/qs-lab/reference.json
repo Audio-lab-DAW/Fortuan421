@@ -1,0 +1,1789 @@
+{
+ "made_by": "task QS1 run 4 (tools/qs-lab/run4_measure.py)",
+ "engine": "quasar.cpp as of alengine 0.94, 44.1 kHz, block 128, through tools/qs-lab/qsrender.cpp",
+ "how": "checks: expect is the law (docs/quasar-dsp.md, section in dsp), engine is what quasar.cpp played when this file was made, ok = within tol. laws: the numbers of runs 1 to 3 as they were measured in the lab. cheap: section 14, the errors of the cheap forms. attack: section 15.",
+ "checks": [
+  {
+   "id": "chirp_start",
+   "what": "pitch 30 ms after the note-on",
+   "settings": "2015: note 249.9 Hz, Spiral time 0.1647 s, Start 2.84, Ratio 0.806, Hole spin 0.67, Mass 0",
+   "expect": 37.4538,
+   "tol": 2.0,
+   "unit": "Hz",
+   "engine": 37.4487,
+   "ok": true,
+   "dsp": "1.1"
+  },
+  {
+   "id": "chirp_mid",
+   "what": "pitch 20 ms before the merge",
+   "settings": "2015: note 249.9 Hz, Spiral time 0.1647 s, Start 2.84, Ratio 0.806, Hole spin 0.67, Mass 0",
+   "expect": 75.4387,
+   "tol": 3.0,
+   "unit": "Hz",
+   "engine": 75.3465,
+   "ok": true,
+   "dsp": "1.1"
+  },
+  {
+   "id": "chirp_merge",
+   "what": "pitch at the merge (kappa x the note)",
+   "settings": "2015: note 249.9 Hz, Spiral time 0.1647 s, Start 2.84, Ratio 0.806, Hole spin 0.67, Mass 0",
+   "expect": 172.2781,
+   "tol": 5.0,
+   "unit": "Hz",
+   "engine": 170.0257,
+   "ok": true,
+   "dsp": "1.1, 3"
+  },
+  {
+   "id": "chirp_end",
+   "what": "pitch 12 ms after the merge (the note)",
+   "settings": "2015: note 249.9 Hz, Spiral time 0.1647 s, Start 2.84, Ratio 0.806, Hole spin 0.67, Mass 0",
+   "expect": 255.452,
+   "tol": 5.0,
+   "unit": "Hz",
+   "engine": 255.4288,
+   "ok": true,
+   "dsp": "3"
+  },
+  {
+   "id": "chirp_rise",
+   "what": "level at the merge over the level 30 ms after the note-on",
+   "settings": "2015: note 249.9 Hz, Spiral time 0.1647 s, Start 2.84, Ratio 0.806, Hole spin 0.67, Mass 0",
+   "expect": 8.8376,
+   "tol": 1.5,
+   "unit": "dB",
+   "engine": 8.7836,
+   "ok": true,
+   "dsp": "1.1"
+  },
+  {
+   "id": "mode_330_spin_0",
+   "what": "the 330 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0",
+   "expect": 353.2066,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 353.2063,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "mode_440_spin_0",
+   "what": "the 440 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0",
+   "expect": 474.5262,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 474.5257,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "mode_210_spin_0",
+   "what": "the 210 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0",
+   "expect": 218.6859,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 219.8505,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "mode_330_spin_0.7",
+   "what": "the 330 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0.7",
+   "expect": 348.6232,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 348.623,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "mode_440_spin_0.7",
+   "what": "the 440 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0.7",
+   "expect": 473.2949,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 473.2947,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "mode_210_spin_0.7",
+   "what": "the 210 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0.7",
+   "expect": 188.5645,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 188.5725,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "mode_330_spin_0.998",
+   "what": "the 330 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0.998",
+   "expect": 322.1199,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 322.12,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "mode_440_spin_0.998",
+   "what": "the 440 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0.998",
+   "expect": 420.9957,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 420.9957,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "mode_210_spin_0.998",
+   "what": "the 210 mode of a ring on A3",
+   "settings": "Ring alone, Modes 4, Overtones 0, Length 1600 %, Hole spin 0.998",
+   "expect": 127.2872,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 127.2873,
+   "ok": true,
+   "dsp": "2.1"
+  },
+  {
+   "id": "drone_level_1",
+   "what": "RMS of the Drone at 0 dB, B flat 2",
+   "settings": "Ripples 1",
+   "expect": -16.1,
+   "tol": 2.5,
+   "unit": "dB",
+   "engine": -16.7044,
+   "ok": true,
+   "dsp": "5.2"
+  },
+  {
+   "id": "drone_level_4",
+   "what": "RMS of the Drone at 0 dB, B flat 2",
+   "settings": "Ripples 4",
+   "expect": -18.3,
+   "tol": 2.5,
+   "unit": "dB",
+   "engine": -18.1763,
+   "ok": true,
+   "dsp": "5.2"
+  },
+  {
+   "id": "drone_level_12",
+   "what": "RMS of the Drone at 0 dB, B flat 2",
+   "settings": "Ripples 12",
+   "expect": -18.2,
+   "tol": 2.5,
+   "unit": "dB",
+   "engine": -18.2963,
+   "ok": true,
+   "dsp": "5.2"
+  },
+  {
+   "id": "drone_pitch",
+   "what": "the spectrum peak of one ripple",
+   "settings": "Ripples 1, Moan 0, Scan 0, B flat 2",
+   "expect": 116.5409,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 116.3891,
+   "ok": true,
+   "dsp": "5.2"
+  },
+  {
+   "id": "disk_fifth_low",
+   "what": "the lower tone of the 3:2 pair (note / 3)",
+   "settings": "Disk, Fifth 100 %, note 220 Hz",
+   "expect": 73.33,
+   "tol": 1.0,
+   "unit": "Hz",
+   "engine": 72.8953,
+   "ok": true,
+   "dsp": "6.3"
+  },
+  {
+   "id": "disk_fifth_high",
+   "what": "the upper tone (note / 2)",
+   "settings": "the same",
+   "expect": 110.0,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 109.7359,
+   "ok": true,
+   "dsp": "6.3"
+  },
+  {
+   "id": "tidal_peak_ms",
+   "what": "time of the loudest moment",
+   "settings": "Tidal disruption, Spiral time 0.8 s, A3, Ring off",
+   "expect": 4.6784,
+   "tol": 2.5,
+   "unit": "ms",
+   "engine": 4.6939,
+   "ok": true,
+   "dsp": "8.2"
+  },
+  {
+   "id": "tidal_tail",
+   "what": "level at 0.30 to 0.34 s over the level at 0.10 to 0.14 s (the t^-5/3 tail)",
+   "settings": "the same",
+   "expect": -16.5073,
+   "tol": 3.0,
+   "unit": "dB",
+   "engine": -16.4486,
+   "ok": true,
+   "dsp": "8.2"
+  },
+  {
+   "id": "jet_head_on",
+   "what": "the beam's pitch at the end of Spiral time, Tilt 0",
+   "settings": "Jet, Start 3, 1 s, A3",
+   "expect": 1634.1648,
+   "tol": 25.0,
+   "unit": "Hz",
+   "engine": 1635.7675,
+   "ok": true,
+   "dsp": "8.4"
+  },
+  {
+   "id": "jet_side",
+   "what": "both beams at the end, Tilt 90 (1 / gamma)",
+   "settings": "Jet, Start 3, 1 s, A4",
+   "expect": 116.3614,
+   "tol": 4.0,
+   "unit": "Hz",
+   "engine": 116.2791,
+   "ok": true,
+   "dsp": "8.4"
+  },
+  {
+   "id": "evap_half",
+   "what": "pitch half way (the real law)",
+   "settings": "Evaporation, Start 3, 2 s, A4, Curve 0",
+   "expect": 69.2506,
+   "tol": 1.5,
+   "unit": "Hz",
+   "engine": 69.4297,
+   "ok": true,
+   "dsp": "8.5"
+  },
+  {
+   "id": "evap_end",
+   "what": "pitch 30 ms before the flash",
+   "settings": "the same",
+   "expect": 214.2215,
+   "tol": 12.0,
+   "unit": "Hz",
+   "engine": 210.4524,
+   "ok": true,
+   "dsp": "8.5"
+  },
+  {
+   "id": "flyby_dip",
+   "what": "the lowest pitch of the pass, in semitones",
+   "settings": "Flyby, Redshift 7, Doppler 0, 2 s, A4, Matter",
+   "expect": -7.0,
+   "tol": 0.15,
+   "unit": "st",
+   "engine": -7.0003,
+   "ok": true,
+   "dsp": "9.2"
+  },
+  {
+   "id": "flyby_octave",
+   "what": "Redshift 24 dips one octave and no more",
+   "settings": "the same with Redshift 24",
+   "expect": -12.0,
+   "tol": 0.2,
+   "unit": "st",
+   "engine": -11.9993,
+   "ok": true,
+   "dsp": "9.2"
+  },
+  {
+   "id": "orbit_up",
+   "what": "the highest pitch of the circle, in semitones",
+   "settings": "Orbit, Period 500 ms, Doppler 100 %, Tilt 90, A4, Matter",
+   "expect": 10.8,
+   "tol": 0.5,
+   "unit": "st",
+   "engine": 10.7922,
+   "ok": true,
+   "dsp": "9.1"
+  },
+  {
+   "id": "orbit_down",
+   "what": "the lowest pitch",
+   "settings": "the same",
+   "expect": -8.2,
+   "tol": 0.5,
+   "unit": "st",
+   "engine": -8.2218,
+   "ok": true,
+   "dsp": "9.1"
+  },
+  {
+   "id": "real_2015_ring",
+   "what": "the ring of 67.6 Suns, middle C, read 12 ms after the merge (nominal 249.8 Hz)",
+   "settings": "Real scale, 67.6 Suns, Ratio 0.806, spin 0.67, Start 2.84",
+   "expect": 254.754,
+   "tol": 5.0,
+   "unit": "Hz",
+   "engine": 254.6961,
+   "ok": true,
+   "dsp": "11"
+  },
+  {
+   "id": "real_2015_time",
+   "what": "the loudest moment after the note-on (the real spiral time)",
+   "settings": "the same",
+   "expect": 0.1628,
+   "tol": 0.006,
+   "unit": "s",
+   "engine": 0.1631,
+   "ok": true,
+   "dsp": "11"
+  },
+  {
+   "id": "real_milky_way",
+   "what": "the ring of 4.3 million Suns, raised 16 octaves, read 12 ms after the merge (nominal 263.4 Hz)",
+   "settings": "Real scale, 4.3e6 Suns, Length 800 %",
+   "expect": 272.8498,
+   "tol": 5.0,
+   "unit": "Hz",
+   "engine": 273.844,
+   "ok": true,
+   "dsp": "11"
+  },
+  {
+   "id": "real_pair_low",
+   "what": "the 3:2 pair of 6.3 Suns, lower tone",
+   "settings": "Real scale, 6.3 Suns, Disk, Fifth 100 %",
+   "expect": 295.5556,
+   "tol": 2.0,
+   "unit": "Hz",
+   "engine": 295.4925,
+   "ok": true,
+   "dsp": "11"
+  },
+  {
+   "id": "real_pair_high",
+   "what": "upper tone",
+   "settings": "the same",
+   "expect": 443.3333,
+   "tol": 3.0,
+   "unit": "Hz",
+   "engine": 443.1273,
+   "ok": true,
+   "dsp": "11"
+  },
+  {
+   "id": "real_perseus",
+   "what": "B flat 4 with Real scale: 35 cents sharp",
+   "settings": "Real scale, Drone, Ripples 1, Moan 0",
+   "expect": 475.7,
+   "tol": 2.0,
+   "unit": "Hz",
+   "engine": 475.6911,
+   "ok": true,
+   "dsp": "11"
+  }
+ ],
+ "attack_ring_alone_peak_db": {
+  "A1 mass 0": -2.3,
+  "A1 mass 60": -13.2,
+  "A1 lab": 3.8,
+  "A3 mass 0": -7.1,
+  "A3 mass 60": -18.4,
+  "A3 lab": 1.7,
+  "A5 mass 0": -16.5,
+  "A5 mass 60": -37.3,
+  "A5 lab": -1.1
+ },
+ "cheap": {
+  "sine_table_2048_error_db": -118.6,
+  "tanh_recurrence_error_cents": 0.0,
+  "flyby_newton_error_cents": 0.0026,
+  "peters_steps_error_in_e": 0.0001,
+  "fall_curve_on_grid_error_db": 1.85,
+  "jet_one_exp_error": 1.5543122344752192e-15,
+  "eighth_root_error": 2.220446049250313e-16,
+  "ns_per_call_cloud": {
+   "pow": 11.1,
+   "exp": 4.0,
+   "exp2": 3.3,
+   "log2": 4.1,
+   "cbrt": 9.9,
+   "tanh": 10.0,
+   "sin_and_cos": 11.3,
+   "sqrt": 1.6,
+   "table_sine": 3.5
+  }
+ },
+ "laws": {
+  "run1": {
+   "gw150914": {
+    "chirp_mass_detector": 30.62,
+    "chirp_mass_source": 28.1,
+    "seconds_from_35hz_to_merge": 0.1647,
+    "seconds_from_35_to_150hz": 0.1613,
+    "cycles_35_to_150hz": 8.41,
+    "loudest_at_hz": 163.2,
+    "ring_hz": 249.9,
+    "ring_hz_echeverria": 262.1,
+    "ring_decay_ms": 4.03,
+    "ring_Q": 3.17,
+    "octaves_35_to_ring": 2.84,
+    "paper": "35 to 250 Hz, about 8 cycles from 35 to 150 Hz over 0.2 s, loudest near 150 Hz, chirp mass about 30"
+   },
+   "gw150914_instrument": {
+    "start_hz": 35.0,
+    "hz_at_merge": 161.5,
+    "end_hz": 249.9,
+    "seconds_35_to_150hz": 0.164,
+    "cycles_35_to_150hz": 8.55,
+    "cycles_to_merge": 8.65,
+    "level_rise_db": 8.9
+   },
+   "qnm_spin0": {
+    "220": {
+     "F_fit": 0.3683,
+     "F_exact": 0.37367,
+     "F_err_pct": -1.44,
+     "Q_fit": 2.119,
+     "Q_exact": 2.1
+    },
+    "330": {
+     "F_fit": 0.5913,
+     "F_exact": 0.59944,
+     "F_err_pct": -1.36,
+     "Q_fit": 3.243,
+     "Q_exact": 3.233
+    },
+    "440": {
+     "F_fit": 0.7944,
+     "F_exact": 0.80918,
+     "F_err_pct": -1.83,
+     "Q_fit": 4.312,
+     "Q_exact": 4.297
+    },
+    "210": {
+     "F_fit": 0.3661,
+     "F_exact": 0.37367,
+     "F_err_pct": -2.03,
+     "Q_fit": 2.056,
+     "Q_exact": 2.1
+    },
+    "221": {
+     "F_fit": 0.3413,
+     "F_exact": 0.34671,
+     "F_err_pct": -1.56,
+     "Q_fit": 0.644,
+     "Q_exact": 0.633
+    },
+    "222": {
+     "F_fit": 0.2966,
+     "F_exact": 0.30105,
+     "F_err_pct": -1.48,
+     "Q_fit": 0.321,
+     "Q_exact": 0.315
+    }
+   },
+   "ring_hz_one_sun_no_spin": 12074.0,
+   "ring_vs_spin": [
+    {
+     "spin": 0,
+     "F220": 0.3683,
+     "pitch_vs_spin0_semitones": 0.0,
+     "Q220": 2.12,
+     "echeverria_F": 0.37,
+     "echeverria_Q": 2.0,
+     "semitones_from_the_note": {
+      "330": 8.2,
+      "440": 13.31,
+      "210": -0.1,
+      "221": -1.32,
+      "222": -3.75
+     },
+     "Q": {
+      "330": 3.24,
+      "440": 4.31,
+      "210": 2.06,
+      "221": 0.64,
+      "222": 0.32
+     }
+    },
+    {
+     "spin": 0.3,
+     "F220": 0.4204,
+     "pitch_vs_spin0_semitones": 2.29,
+     "Q220": 2.4,
+     "echeverria_F": 0.4339,
+     "echeverria_Q": 2.35,
+     "semitones_from_the_note": {
+      "330": 8.15,
+      "440": 13.37,
+      "210": -0.93,
+      "221": -0.9,
+      "222": -2.57
+     },
+     "Q": {
+      "330": 3.68,
+      "440": 4.9,
+      "210": 2.26,
+      "221": 0.74,
+      "222": 0.39
+     }
+    },
+    {
+     "spin": 0.5,
+     "F220": 0.4674,
+     "pitch_vs_spin0_semitones": 4.13,
+     "Q220": 2.7,
+     "echeverria_F": 0.4883,
+     "echeverria_Q": 2.73,
+     "semitones_from_the_note": {
+      "330": 8.09,
+      "440": 13.36,
+      "210": -1.65,
+      "221": -0.63,
+      "222": -1.82
+     },
+     "Q": {
+      "330": 4.17,
+      "440": 5.55,
+      "210": 2.46,
+      "221": 0.85,
+      "222": 0.46
+     }
+    },
+    {
+     "spin": 0.7,
+     "F220": 0.5349,
+     "pitch_vs_spin0_semitones": 6.46,
+     "Q220": 3.29,
+     "echeverria_F": 0.561,
+     "echeverria_Q": 3.44,
+     "semitones_from_the_note": {
+      "330": 7.97,
+      "440": 13.26,
+      "210": -2.67,
+      "221": -0.36,
+      "222": -1.09
+     },
+     "Q": {
+      "330": 5.08,
+      "440": 6.77,
+      "210": 2.8,
+      "221": 1.06,
+      "222": 0.6
+     }
+    },
+    {
+     "spin": 0.9,
+     "F220": 0.666,
+     "pitch_vs_spin0_semitones": 10.25,
+     "Q220": 5.18,
+     "echeverria_F": 0.6843,
+     "echeverria_Q": 5.64,
+     "semitones_from_the_note": {
+      "330": 7.67,
+      "440": 12.89,
+      "210": -4.6,
+      "221": -0.1,
+      "222": -0.32
+     },
+     "Q": {
+      "330": 7.99,
+      "440": 10.67,
+      "210": 3.68,
+      "221": 1.72,
+      "222": 1.02
+     }
+    },
+    {
+     "spin": 0.98,
+     "F220": 0.8273,
+     "pitch_vs_spin0_semitones": 14.01,
+     "Q220": 10.69,
+     "echeverria_F": 0.8052,
+     "echeverria_Q": 11.63,
+     "semitones_from_the_note": {
+      "330": 7.22,
+      "440": 12.2,
+      "210": -6.93,
+      "221": -0.06,
+      "222": -0.01
+     },
+     "Q": {
+      "330": 16.28,
+      "440": 21.79,
+      "210": 5.44,
+      "221": 3.56,
+      "222": 2.12
+     }
+    },
+    {
+     "spin": 0.998,
+     "F220": 1.0068,
+     "pitch_vs_spin0_semitones": 17.41,
+     "Q220": 32.23,
+     "echeverria_F": 0.9024,
+     "echeverria_Q": 32.78,
+     "semitones_from_the_note": {
+      "330": 6.6,
+      "440": 11.24,
+      "210": -9.47,
+      "221": -0.22,
+      "222": -0.13
+     },
+     "Q": {
+      "330": 47.46,
+      "440": 63.75,
+      "210": 9.4,
+      "221": 10.38,
+      "222": 5.82
+     }
+    }
+   ],
+   "echeverria_vs_berti_max_pct": {
+    "F": 5.11,
+    "Q": 9.6
+   },
+   "ring_t60_seconds": {
+    "note 55 Hz spin 0.7 length 100": 0.131,
+    "note 55 Hz spin 0.7 length 400": 0.526,
+    "note 55 Hz spin 0.7 length 1600": 2.103,
+    "note 55 Hz spin 0.998 length 100": 1.288,
+    "note 55 Hz spin 0.998 length 400": 5.154,
+    "note 55 Hz spin 0.998 length 1600": 20.615,
+    "note 110 Hz spin 0.7 length 100": 0.066,
+    "note 110 Hz spin 0.7 length 400": 0.263,
+    "note 110 Hz spin 0.7 length 1600": 1.051,
+    "note 110 Hz spin 0.998 length 100": 0.644,
+    "note 110 Hz spin 0.998 length 400": 2.577,
+    "note 110 Hz spin 0.998 length 1600": 10.307,
+    "note 440 Hz spin 0.7 length 100": 0.016,
+    "note 440 Hz spin 0.7 length 400": 0.066,
+    "note 440 Hz spin 0.7 length 1600": 0.263,
+    "note 440 Hz spin 0.998 length 100": 0.161,
+    "note 440 Hz spin 0.998 length 400": 0.644,
+    "note 440 Hz spin 0.998 length 1600": 2.577
+   },
+   "eccentric_formula_error": {
+    "e 0.3 tilt 0": [
+     0.0,
+     0.0
+    ],
+    "e 0.3 tilt 60": [
+     0.0,
+     0.0
+    ],
+    "e 0.3 tilt 90": [
+     0.0,
+     0.0
+    ],
+    "e 0.7 tilt 0": [
+     0.0,
+     0.0
+    ],
+    "e 0.7 tilt 60": [
+     0.0,
+     0.0
+    ],
+    "e 0.7 tilt 90": [
+     0.0,
+     0.0
+    ]
+   },
+   "eccentricity_decay": {
+    "start 0.3 after 1 octaves": {
+     "exact": 0.163,
+     "simple": 0.1443
+    },
+    "start 0.3 after 3 octaves": {
+     "exact": 0.0395,
+     "simple": 0.0334
+    },
+    "start 0.6 after 1 octaves": {
+     "exact": 0.4353,
+     "simple": 0.2887
+    },
+    "start 0.6 after 3 octaves": {
+     "exact": 0.1415,
+     "simple": 0.0668
+    },
+    "start 0.9 after 1 octaves": {
+     "exact": 0.8447,
+     "simple": 0.433
+    },
+    "start 0.9 after 3 octaves": {
+     "exact": 0.6434,
+     "simple": 0.1002
+    }
+   },
+   "eccentricity_at_merge": {
+    "start 30 %": {
+     "exact_at_merge": 0.0621,
+     "peak_pitch_over_mean_at_start": 1.95
+    },
+    "start 70 %": {
+     "exact_at_merge": 0.3252,
+     "peak_pitch_over_mean_at_start": 7.93
+    },
+    "start 90 %": {
+     "exact_at_merge": 0.722,
+     "peak_pitch_over_mean_at_start": 43.59
+    }
+   },
+   "merge_splatter_db": {
+    "55 Hz defaults": -85.7,
+    "55 Hz overtones 100 modes 4": -85.6,
+    "55 Hz ring off": -73.5,
+    "55 Hz eccentric 70 harmonics 100 tilt 90": -50.6,
+    "55 Hz hard stop (for scale)": -13.6,
+    "220 Hz defaults": -74.6,
+    "220 Hz overtones 100 modes 4": -74.9,
+    "220 Hz ring off": -63.7,
+    "220 Hz eccentric 70 harmonics 100 tilt 90": -49.5,
+    "220 Hz hard stop (for scale)": -11.3,
+    "880 Hz defaults": -64.9,
+    "880 Hz overtones 100 modes 4": -64.4,
+    "880 Hz ring off": -53.6,
+    "880 Hz eccentric 70 harmonics 100 tilt 90": -49.6,
+    "880 Hz hard stop (for scale)": -9.9
+   },
+   "kappa": {
+    "ratio 1": {
+     "real": 0.6454,
+     "line": 0.6472,
+     "final_spin": 0.687
+    },
+    "ratio 0.8": {
+     "real": 0.6471,
+     "line": 0.6484,
+     "final_spin": 0.68
+    },
+    "ratio 0.5": {
+     "real": 0.6593,
+     "line": 0.6579,
+     "final_spin": 0.623
+    },
+    "ratio 0.25": {
+     "real": 0.6836,
+     "line": 0.6818,
+     "final_spin": 0.472
+    },
+    "ratio 0.1": {
+     "real": 0.7097,
+     "line": 0.7115,
+     "final_spin": 0.262
+    },
+    "ratio 0.05": {
+     "real": 0.7232,
+     "line": 0.7259,
+     "final_spin": 0.15
+    }
+   },
+   "harmonic_levels_db_at_merge": {
+    "ratio 1 tilt 30 harmonics 20": [
+     -180.0,
+     -180.0,
+     -29.0
+    ],
+    "ratio 1 tilt 30 harmonics 100": [
+     -180.0,
+     -180.0,
+     -15.0
+    ],
+    "ratio 1 tilt 90 harmonics 20": [
+     -180.0,
+     -180.0,
+     -18.9
+    ],
+    "ratio 1 tilt 90 harmonics 100": [
+     -180.0,
+     -180.0,
+     -4.9
+    ],
+    "ratio 0.8 tilt 30 harmonics 20": [
+     -30.5,
+     -27.8,
+     -28.7
+    ],
+    "ratio 0.8 tilt 30 harmonics 100": [
+     -16.5,
+     -13.8,
+     -14.7
+    ],
+    "ratio 0.8 tilt 90 harmonics 20": [
+     -21.8,
+     -22.7,
+     -18.6
+    ],
+    "ratio 0.8 tilt 90 harmonics 100": [
+     -7.8,
+     -8.7,
+     -4.6
+    ],
+    "ratio 0.25 tilt 30 harmonics 20": [
+     -15.9,
+     -13.1,
+     -22.6
+    ],
+    "ratio 0.25 tilt 30 harmonics 100": [
+     -1.9,
+     0.8,
+     -8.6
+    ],
+    "ratio 0.25 tilt 90 harmonics 20": [
+     -7.2,
+     -8.1,
+     -12.5
+    ],
+    "ratio 0.25 tilt 90 harmonics 100": [
+     6.8,
+     5.9,
+     1.5
+    ]
+   }
+  },
+  "run2": {
+   "perseus": {
+    "period_years": 9600000.0,
+    "hz": 3.3008424806280155e-15,
+    "up57_hz": 475.7015349044811,
+    "up58_hz": 951.4030698089622,
+    "factor57": 1.4411518807585587e+17,
+    "factor58": 2.8823037615171174e+17,
+    "b_flat4_hz": 466.1637615180899,
+    "cents_above_b_flat4": 35.0637878908169,
+    "period_from_11kpc_1170kms_years": 9192985.113207184,
+    "up57_from_rounded_hz": 496.7629859992027,
+    "b_flat_57_octaves_below_b_flat4_period_years": 9796417.293809319,
+    "middle_c_down_57_period_years": 17455202.21645792
+   },
+   "drone": {
+    "bend_cents_at_moan_100": [
+     -106.687863947365,
+     50.24162745894005
+    ],
+    "scan_turn_seconds": {
+     "0": 50.0,
+     "30": 16.528925619834713,
+     "50": 7.547169811320754,
+     "100": 2.127659574468085
+    },
+    "band_Q": [
+     60.0,
+     68.0,
+     76.0,
+     84.0,
+     92.0,
+     100.0,
+     100.0,
+     100.0,
+     100.0,
+     100.0,
+     100.0,
+     100.0
+    ],
+    "build_up_ms_first_band": {
+     "58.27": 327.76030840960084,
+     "116.54": 163.88015420480042,
+     "466.16": 40.970038551200105
+    },
+    "level_by_ripples_Bb2": {
+     "1": {
+      "rms_db": -16.143912948060397,
+      "peak_db": 1.6727444777426517
+     },
+     "2": {
+      "rms_db": -18.326545058468508,
+      "peak_db": -1.2629447851276727
+     },
+     "4": {
+      "rms_db": -18.26722654396891,
+      "peak_db": -1.0228081287442015
+     },
+     "8": {
+      "rms_db": -18.22544833792209,
+      "peak_db": -0.9713004896785055
+     },
+     "12": {
+      "rms_db": -18.2306631559099,
+      "peak_db": -0.9152789058479489
+     }
+    },
+    "level_ripples4_58.27": {
+     "rms_db": -17.621501773033042,
+     "peak_db": 0.10704358527508882
+    },
+    "level_ripples4_466.16": {
+     "rms_db": -17.70226922546629,
+     "peak_db": -0.29633302020029906
+    },
+    "bubble_drop_db_cavities_100": -11.332779480393082,
+    "measured_bend_cents_moan_100": [
+     -115.60844082687261,
+     66.79527130718725
+    ]
+   },
+   "disk": {
+    "ring_radii": [
+     1.0,
+     1.4261616352273787,
+     2.033937009794431,
+     2.900722931837911,
+     4.136899759811512,
+     5.899887726224537,
+     8.414193527290326,
+     12.0
+    ],
+    "ring_semitones_below_note": [
+     0.0,
+     -9.218475001854397,
+     -18.4369500037088,
+     -27.655425005563202,
+     -36.8739000074176,
+     -46.092375009272004,
+     -55.310850011126405,
+     -64.5293250129808
+    ],
+    "heat_levels_db": {
+     "0": [
+      -7.935377184350107,
+      -4.525693836554528,
+      -2.895665237793037,
+      -1.8849263999811559,
+      -1.1887436081212253,
+      -0.6809826638411101,
+      -0.2971844277810729,
+      0.0
+     ],
+     "60": [
+      -1.9563369578495713,
+      -0.08834110440774069,
+      0.0,
+      -0.5309486565418684,
+      -1.376453359035688,
+      -2.410379909109324,
+      -3.5682691674030353,
+      -4.812772233975713
+     ],
+     "100": [
+      -0.8402041905393305,
+      0.0,
+      -0.9394505584947594,
+      -2.4981908779391278,
+      -4.371487243335447,
+      -6.433205456311583,
+      -8.618886377507792,
+      -10.89118110698297
+     ]
+    },
+    "brightest_radius_real": 2.25,
+    "brightest_ring_semitones_below_note": -21.058650025961626,
+    "hottest_radius_real": 1.3611111111111112,
+    "fifths_stack_outer_edge_8_rings": 6.63375165409127,
+    "isco_hz_one_sun": {
+     "spin0": 2198.4170441479023,
+     "spin07": 4648.724128890306,
+     "spin08": 5613.757944200786,
+     "spin09": 7284.0216124688,
+     "spin0998": 13611.3821474133
+    },
+    "resonance_3_2_radius_GM": 10.8,
+    "resonance_pair_of_inner_edge_pitch": [
+     0.276057774999974,
+     0.41408666249996107
+    ],
+    "resonance_pair_semitones_from_half_and_third": [
+     -3.2639443179890995,
+     -3.2639443179890995
+    ],
+    "measured_pair_hz_times_suns": [
+     1862.0,
+     2793.0
+    ],
+    "gro_j1655": {
+     "suns": 6.3,
+     "pair_from_fit": [
+      295.55555555555554,
+      443.33333333333337
+     ],
+     "pair_measured": [
+      300,
+      450
+     ],
+     "isco_spin0": 348.9550863726829,
+     "isco_spin08": 891.0726895556804,
+     "note_for_pair_at_third_and_half": 900.0
+    },
+    "flicker_Q_by_wander": {
+     "0.12": {
+      "peak_hz": 5.972099304199219,
+      "fwhm_hz": 0.25234222412109375,
+      "Q": 23.666666666666668,
+      "second_harmonic_db": -15.282675356129074
+     },
+     "0.18": {
+      "peak_hz": 5.972099304199219,
+      "fwhm_hz": 0.5887985229492188,
+      "Q": 10.142857142857142,
+      "second_harmonic_db": -14.643801324494689
+     },
+     "0.25": {
+      "peak_hz": 5.8879852294921875,
+      "fwhm_hz": 1.1775970458984375,
+      "Q": 5.0,
+      "second_harmonic_db": -13.92076804653787
+     }
+    },
+    "flicker_depth_db": {
+     "20": -1.9273496783152464,
+     "50": -6.003245482655085,
+     "100": -60.0
+    },
+    "viscosity": {
+     "0": {
+      "rms_db": -14.058573380896366,
+      "band_Q": 43.0,
+      "level_swing_db_5_to_95": 6.988702294495046
+     },
+     "50": {
+      "rms_db": -14.126812547881979,
+      "band_Q": 23.0,
+      "level_swing_db_5_to_95": 8.033964793853944
+     },
+     "100": {
+      "rms_db": -12.109482379402323,
+      "band_Q": 3.0,
+      "level_swing_db_5_to_95": 11.955326672107375
+     }
+    },
+    "hot_spots_by_tilt": {
+     "0": [
+      {
+       "beta": 0.1224744,
+       "pitch_of_note": 1.0,
+       "semitones_up": 2.1965531353807575,
+       "semitones_down": -2.0654799448272216,
+       "level_swing_db": 4.276665998849175,
+       "harmonic2_db": -16.333404448751313,
+       "harmonic3_db": -34.57249803810513,
+       "circle_hz_at_rate_6": 0.75
+      },
+      {
+       "beta": 0.09720799569958703,
+       "pitch_of_note": 0.5,
+       "semitones_up": 1.7293699734818584,
+       "semitones_down": -1.647087959730602,
+       "level_swing_db": 3.3880503899818706,
+       "harmonic2_db": -18.328254867709404,
+       "harmonic3_db": -38.57421509482309,
+       "circle_hz_at_rate_6": 0.375
+      },
+      {
+       "beta": 0.08491900605932938,
+       "pitch_of_note": 0.3333333333333333,
+       "semitones_up": 1.5050482418190372,
+       "semitones_down": -1.4423437091621192,
+       "level_swing_db": 2.9575112874130367,
+       "harmonic2_db": -19.497346599298172,
+       "harmonic3_db": -40.91724855344971,
+       "circle_hz_at_rate_6": 0.25
+      },
+      {
+       "beta": 0.07715403731662233,
+       "pitch_of_note": 0.25,
+       "semitones_up": 1.364237128927577,
+       "semitones_down": -1.3125166017477752,
+       "level_swing_db": 2.685943879795824,
+       "harmonic2_db": -20.327543218488483,
+       "harmonic3_db": -42.58037008336204,
+       "circle_hz_at_rate_6": 0.1875
+      },
+      {
+       "beta": 0.07162346361539557,
+       "pitch_of_note": 0.2,
+       "semitones_up": 1.264370843039884,
+       "semitones_down": -1.2198224668943665,
+       "level_swing_db": 2.4927223377266623,
+       "harmonic2_db": -20.97182570203557,
+       "harmonic3_db": -43.87071932029626,
+       "circle_hz_at_rate_6": 0.15
+      },
+      {
+       "beta": 0.06740025977533667,
+       "pitch_of_note": 0.16666666666666666,
+       "semitones_up": 1.1883456220553321,
+       "semitones_down": -1.1489103934109948,
+       "level_swing_db": 2.345280560671474,
+       "harmonic2_db": -21.49842728845019,
+       "harmonic3_db": -44.92519588036163,
+       "circle_hz_at_rate_6": 0.125
+      }
+     ],
+     "30": [
+      {
+       "beta": 0.2380474449166804,
+       "pitch_of_note": 1.0,
+       "semitones_up": 4.456083166360791,
+       "semitones_down": -3.9474392004007273,
+       "level_swing_db": 8.432374338761296,
+       "harmonic2_db": -10.650715724160753,
+       "harmonic3_db": -23.11744523748528,
+       "circle_hz_at_rate_6": 0.75
+      },
+      {
+       "beta": 0.18893838223954024,
+       "pitch_of_note": 0.5,
+       "semitones_up": 3.468785852063779,
+       "semitones_down": -3.1527003919457046,
+       "level_swing_db": 6.6442199177442856,
+       "harmonic2_db": -12.612568636851165,
+       "harmonic3_db": -27.086164787935566,
+       "circle_hz_at_rate_6": 0.375
+      },
+      {
+       "beta": 0.16505287976334207,
+       "pitch_of_note": 0.3333333333333333,
+       "semitones_up": 3.0037884226003086,
+       "semitones_down": -2.7638760079369513,
+       "level_swing_db": 5.787466661719767,
+       "harmonic2_db": -13.768293318150462,
+       "harmonic3_db": -29.415831196272734,
+       "circle_hz_at_rate_6": 0.25
+      },
+      {
+       "beta": 0.14996049336210798,
+       "pitch_of_note": 0.25,
+       "semitones_up": 2.714616583930392,
+       "semitones_down": -2.5171734112006687,
+       "level_swing_db": 5.249752398497213,
+       "harmonic2_db": -14.590958168562294,
+       "harmonic3_db": -31.071420957406566,
+       "circle_hz_at_rate_6": 0.1875
+      },
+      {
+       "beta": 0.13921099029452474,
+       "pitch_of_note": 0.2,
+       "semitones_up": 2.5107280366450873,
+       "semitones_down": -2.3409128395144156,
+       "level_swing_db": 4.868298106378297,
+       "harmonic2_db": -15.230310150373949,
+       "harmonic3_db": -32.35683969260526,
+       "circle_hz_at_rate_6": 0.15
+      },
+      {
+       "beta": 0.13100255748335496,
+       "pitch_of_note": 0.16666666666666666,
+       "semitones_up": 2.3561541662533734,
+       "semitones_down": -2.2059860981032307,
+       "level_swing_db": 4.577803546659141,
+       "harmonic2_db": -15.753390633151449,
+       "harmonic3_db": -33.407795149033596,
+       "circle_hz_at_rate_6": 0.125
+      }
+     ],
+     "60": [
+      {
+       "beta": 0.3741654724628663,
+       "pitch_of_note": 1.0,
+       "semitones_up": 7.473292488682047,
+       "semitones_down": -6.14313846223639,
+       "level_swing_db": 13.663180500379585,
+       "harmonic2_db": -6.899332140861184,
+       "harmonic3_db": -15.438057963989447,
+       "circle_hz_at_rate_6": 0.75
+      },
+      {
+       "beta": 0.2969753322988662,
+       "pitch_of_note": 0.5,
+       "semitones_up": 5.705239628309585,
+       "semitones_down": -4.896806261168402,
+       "level_swing_db": 10.638446093796297,
+       "harmonic2_db": -8.796823043584943,
+       "harmonic3_db": -19.34241550447308,
+       "circle_hz_at_rate_6": 0.375
+      },
+      {
+       "beta": 0.25943184880486037,
+       "pitch_of_note": 0.3333333333333333,
+       "semitones_up": 4.900605868932038,
+       "semitones_down": -4.2922178660794374,
+       "level_swing_db": 9.224385630300828,
+       "harmonic2_db": -9.926268665853593,
+       "harmonic3_db": -21.645802853779607,
+       "circle_hz_at_rate_6": 0.25
+      },
+      {
+       "beta": 0.23570947744991289,
+       "pitch_of_note": 0.25,
+       "semitones_up": 4.408049069874488,
+       "semitones_down": -3.9097095462729676,
+       "level_swing_db": 8.346316133843034,
+       "harmonic2_db": -10.734073398857394,
+       "harmonic3_db": -23.28653249750541,
+       "circle_hz_at_rate_6": 0.1875
+      },
+      {
+       "beta": 0.21881329570164376,
+       "pitch_of_note": 0.2,
+       "semitones_up": 4.064080027765794,
+       "semitones_down": -3.636774089857493,
+       "level_swing_db": 7.727293605456966,
+       "harmonic2_db": -11.363676759918045,
+       "harmonic3_db": -24.562202611953097,
+       "circle_hz_at_rate_6": 0.15
+      },
+      {
+       "beta": 0.20591119485344506,
+       "pitch_of_note": 0.16666666666666666,
+       "semitones_up": 3.8050361126039283,
+       "semitones_down": -3.427980768995824,
+       "level_swing_db": 7.257850135018254,
+       "harmonic2_db": -11.879785197681716,
+       "harmonic3_db": -25.606186023367602,
+       "circle_hz_at_rate_6": 0.125
+      }
+     ],
+     "90": [
+      {
+       "beta": 0.408248,
+       "pitch_of_note": 1.0,
+       "semitones_up": 8.312100565249812,
+       "semitones_down": -6.6979415215172615,
+       "level_swing_db": 15.061576347652226,
+       "harmonic2_db": -6.197893268402066,
+       "harmonic3_db": -13.979411952149148,
+       "circle_hz_at_rate_6": 0.75
+      },
+      {
+       "beta": 0.32402665233195677,
+       "pitch_of_note": 0.5,
+       "semitones_up": 6.306107879632933,
+       "semitones_down": -5.332618842253587,
+       "level_swing_db": 11.678686182079204,
+       "harmonic2_db": -8.075234226687835,
+       "harmonic3_db": -17.863619548194787,
+       "circle_hz_at_rate_6": 0.375
+      },
+      {
+       "beta": 0.28306335353109796,
+       "pitch_of_note": 0.3333333333333333,
+       "semitones_up": 5.403292689817533,
+       "semitones_down": -4.672805687261859,
+       "level_swing_db": 10.110692835873522,
+       "harmonic2_db": -9.196396037821117,
+       "harmonic3_db": -20.15872308636594,
+       "circle_hz_at_rate_6": 0.25
+      },
+      {
+       "beta": 0.2571801243887411,
+       "pitch_of_note": 0.25,
+       "semitones_up": 4.8533484823705315,
+       "semitones_down": -4.255936067625557,
+       "level_swing_db": 9.140559628624308,
+       "harmonic2_db": -9.99950187772905,
+       "harmonic3_db": -21.794753836995877,
+       "circle_hz_at_rate_6": 0.1875
+      },
+      {
+       "beta": 0.23874487871798525,
+       "pitch_of_note": 0.2,
+       "semitones_up": 4.47043320470144,
+       "semitones_down": -3.9586927054940744,
+       "level_swing_db": 8.458065787324358,
+       "harmonic2_db": -10.626016889793096,
+       "harmonic3_db": -23.067335602446963,
+       "circle_hz_at_rate_6": 0.15
+      },
+      {
+       "beta": 0.2246675325844556,
+       "pitch_of_note": 0.16666666666666666,
+       "semitones_up": 4.182638855408743,
+       "semitones_down": -3.7313990761808498,
+       "level_swing_db": 7.941209347436659,
+       "harmonic2_db": -11.139913792224206,
+       "harmonic3_db": -24.109107478528912,
+       "circle_hz_at_rate_6": 0.125
+      }
+     ]
+    },
+    "real_static_redshift_semitones": {
+     "1": -5.999999999999998,
+     "2": -3.274695226394217,
+     "3": -2.3798434326214126,
+     "4": -1.9145449077441365,
+     "5": -1.6233108432731198,
+     "6": -1.4213330199243268
+    },
+    "level_spots_1": {
+     "rms_db": -12.782206972916331,
+     "peak_db": 1.2479505134219817
+    },
+    "level_spots_3": {
+     "rms_db": -10.417603901962462,
+     "peak_db": 3.958135962147514
+    },
+    "level_spots_6": {
+     "rms_db": -8.129248065873426,
+     "peak_db": 4.7295712306638125
+    },
+    "fifth_peaks_hz": [
+     73.34747314453125,
+     110.357666015625
+    ],
+    "level_defaults_A3": {
+     "rms_db": -15.133128327795761
+    }
+   }
+  },
+  "run3": {
+   "tidal": {
+    "law": "a = tau^(-5/3) exp((5/3)(1 - 1/tau)), tau = 171 t / T; pitch = note * max(a, 0.001)^(1/4)",
+    "peak_ms": 4.68,
+    "level_at_end_db": -60.04,
+    "late_slope": -1.637,
+    "ms_to_minus_6_20_40_db": [
+     13.7,
+     45.88,
+     196.83
+    ],
+    "semitones_down_at_minus_12_24_48_60_db": [
+     -5.98,
+     -11.96,
+     -23.92,
+     -29.9
+    ],
+    "rendered_rms_ratio_0p2_to_0p4_T_db": -10.6,
+    "law_says_db": -9.82,
+    "real": {
+     "fallback_days_1e6_suns": 40,
+     "hills_mass_suns": 40000000.0,
+     "note": "Rees 1988 printed t^-5/2; Phinney 1989 corrected it to t^-5/3"
+    }
+   },
+   "flare": {
+    "law": "o = Start (1 - t/T); f = note 2^-o; speed b = 0.408 2^(-o/3) s(Tilt); turn rate = cturn / T * 2^-o",
+    "cturn_at_start_3": 11.883,
+    "turn_rate_hz_T1_start_end": [
+     1.485,
+     11.883
+    ],
+    "by_tilt": {
+     "tilt_0": {
+      "turns": 5.0,
+      "swing_start_st": [
+       1.08,
+       -1.05
+      ],
+      "swing_end_st": [
+       2.2,
+       -2.07
+      ],
+      "beaming_end_db": 4.28
+     },
+     "tilt_30": {
+      "turns": 5.0,
+      "swing_start_st": [
+       2.13,
+       -2.01
+      ],
+      "swing_end_st": [
+       4.46,
+       -3.95
+      ],
+      "beaming_end_db": 8.43
+     },
+     "tilt_90": {
+      "turns": 5.0,
+      "swing_start_st": [
+       3.77,
+       -3.4
+      ],
+      "swing_end_st": [
+       8.31,
+       -6.7
+      ],
+      "beaming_end_db": 15.06
+     }
+    },
+    "real": {
+     "sgr_a_period_min": 45,
+     "radius_rg": "6 to 10",
+     "speed_c": 0.3,
+     "mass_suns": 4000000.0,
+     "isco_period_min_4p3e6_suns_no_spin": 32.6
+    }
+   },
+   "jet": {
+    "law": "w = Start ln2 (1 - exp(-x / 0.3)); beam = 1 / (cosh w - sinh w cos Tilt); counter = 1 / (cosh w + sinh w cos Tilt)",
+    "gamma_at_start_3": 4.062,
+    "speed_c_at_start_3": 0.9692,
+    "by_tilt": {
+     "tilt_0": {
+      "beam_peak_st": 35.76,
+      "beam_peak_at_x": 1.5,
+      "beam_end_st": 35.76,
+      "counter_end_st": -35.76,
+      "counter_level_end_db": -36.0,
+      "dmax": 8.0
+     },
+     "tilt_15": {
+      "beam_peak_st": 23.4,
+      "beam_peak_at_x": 1.108,
+      "beam_end_st": 23.39,
+      "counter_end_st": -35.46,
+      "counter_level_end_db": -29.53,
+      "dmax": 3.8637
+     },
+     "tilt_30": {
+      "beam_peak_st": 12.0,
+      "beam_peak_at_x": 0.301,
+      "beam_end_st": 7.55,
+      "counter_end_st": -34.58,
+      "counter_level_end_db": -23.37,
+      "dmax": 2.0
+     },
+     "tilt_60": {
+      "beam_peak_st": 2.49,
+      "beam_peak_at_x": 0.092,
+      "beam_end_st": -12.57,
+      "counter_end_st": -30.87,
+      "counter_level_end_db": -16.74,
+      "dmax": 1.1547
+     },
+     "tilt_90": {
+      "beam_peak_st": 0.0,
+      "beam_peak_at_x": 0.0,
+      "beam_end_st": -24.03,
+      "counter_end_st": -24.03,
+      "counter_level_end_db": -12.06,
+      "dmax": 1.0
+     }
+    },
+    "rendered_peak_hz_tilt0_at_T": 1639.9,
+    "law_says_hz": 1634.2
+   },
+   "evaporation": {
+    "law": "u = 1 + (T - t)(2^(3 Start) - 1)/T; o = log2(u)/3 (+ Curve); f = note 2^-o; level = 2^(-2 o) (12 dB an octave)",
+    "by_start": {
+     "start_2": {
+      "time_when_k_octaves_left": [
+       0.0,
+       0.88889
+      ],
+      "level_at_start_db": -24.1
+     },
+     "start_3": {
+      "time_when_k_octaves_left": [
+       0.0,
+       0.87671,
+       0.9863
+      ],
+      "level_at_start_db": -36.1
+     },
+     "start_4": {
+      "time_when_k_octaves_left": [
+       0.0,
+       0.87521,
+       0.98462,
+       0.99829
+      ],
+      "level_at_start_db": -48.2
+     }
+    },
+    "rendered_f_at_half_T": 69.25,
+    "law_says": 69.25,
+    "real": {
+     "kelvin_one_sun": 6.17e-08,
+     "glow_peak_hz_one_sun": 3627.3,
+     "years_one_sun": 2.1e+67,
+     "kg_with_one_second_left": 1360000.0,
+     "ring_over_glow_octaves_spin0": 1.714
+    }
+   },
+   "flyby": {
+    "law": "W = We (2t/T - 1), We = 12 / sqrt(Bend / 1.5); y = cbrt(1.5 W + sqrt(2.25 W^2 + 1)); D = y - 1/y; L = 1/(1 + D^2); k = 1 - 2^(-min(Redshift, 12)/12); b = Doppler/100 * 0.5 sqrt(k); pitch = (1 - k L) / (1 + 2 b D L); level = 1 - 0.8 Dim L; L = (1/(1 + D^2) - Le)/(1 - Le) with Le its value at the ends; pan = D / sqrt(1 + D^2)",
+    "by_redshift": {
+     "redshift_3": {
+      "closest_in_rs": 6.285,
+      "dip_st": -3.0,
+      "with_doppler_30_max_st": 0.158,
+      "min_st": -3.265,
+      "left_at_ends_st": 0.0,
+      "speed_los_c": 0.0598,
+      "dip_half_width_of_T": 0.0959
+     },
+     "redshift_7": {
+      "closest_in_rs": 3.007,
+      "dip_st": -7.0,
+      "with_doppler_30_max_st": 0.078,
+      "min_st": -7.223,
+      "left_at_ends_st": 0.0,
+      "speed_los_c": 0.0865,
+      "dip_half_width_of_T": 0.0959
+     },
+     "redshift_12": {
+      "closest_in_rs": 2.0,
+      "dip_st": -12.0,
+      "with_doppler_30_max_st": 0.03,
+      "min_st": -12.171,
+      "left_at_ends_st": 0.0,
+      "speed_los_c": 0.1061,
+      "dip_half_width_of_T": 0.0959
+     },
+     "redshift_24": {
+      "closest_in_rs": 2.0,
+      "dip_st": -12.0,
+      "with_doppler_30_max_st": 0.03,
+      "min_st": -12.171,
+      "left_at_ends_st": 0.0,
+      "speed_los_c": 0.1061,
+      "dip_half_width_of_T": 0.0959
+     }
+    },
+    "barker_check": 0.0
+   },
+   "orbit": {
+    "law": "b = min(0.6, 0.5 Doppler/100 s(Tilt) (Period/P)^(1/3)); pitch = tune / (1 - b cos th); level = ((1 - b)/(1 - b cos th))^2; falling: P = max(25 ms, Period (1 - Inspiral y)^(3/8))",
+    "held": {
+     "doppler_30_tilt_30": {
+      "up_st": 1.55,
+      "down_st": -1.48,
+      "level_swing_db": 3.05,
+      "mean_pitch_cents": 0.0
+     },
+     "doppler_100_tilt_30": {
+      "up_st": 5.59,
+      "down_st": -4.81,
+      "level_swing_db": 10.43,
+      "mean_pitch_cents": 0.0
+     },
+     "doppler_100_tilt_90": {
+      "up_st": 10.8,
+      "down_st": -8.22,
+      "level_swing_db": 19.08,
+      "mean_pitch_cents": 0.0
+     }
+    },
+    "turns_during_fall_inspiral_100": 12.43,
+    "turns_during_fall_inspiral_0": 0.9
+   },
+   "real_scale": {
+    "rule": "octaves = 0 when 30 <= ring(spin 0.7) <= 4000 Hz, else ceil(log2(220 / ring)): into 220 to 440 Hz; one fold for Binary, Ring, Disk and the Events; the Drone keeps B flat = 475.7 Hz (57 octaves): its keys are 35.1 cents sharp",
+    "hz_times_suns": {
+     "ring_spin0": 11900.7,
+     "ring_spin07": 17285.5,
+     "disk_inner_spin0": 2198.4,
+     "disk_inner_spin07": 4648.7,
+     "pair": [
+      1862,
+      2793
+     ],
+     "hawking_glow": 3627.3
+    },
+    "drone_cents": 35.06,
+    "cases": {
+     "the_2015_merger_at_the_source": {
+      "msun": 62.0,
+      "mass_before_merger": 65.08,
+      "octaves": 0,
+      "ring_hz": 272.4,
+      "ring_heard_hz": 272.4,
+      "merge_hz": 176.61,
+      "spiral_s": 0.14935,
+      "spiral_heard_s": 0.14935,
+      "disk_inner_hz": 71.418,
+      "disk_inner_heard_hz": 71.418,
+      "pair_hz": [
+       30.032,
+       45.048
+      ],
+      "pair_heard_hz": [
+       30.032,
+       45.048
+      ],
+      "hawking_hz": 58.505,
+      "hawking_heard_hz": 58.505,
+      "hawking_k": 9.9517e-10,
+      "evaporation_years": 4.9946e+72,
+      "final_spin_of_ratio": 0.68043
+     },
+     "the_2015_merger_as_heard_on_earth": {
+      "msun": 67.6,
+      "mass_before_merger": 70.958,
+      "octaves": 0,
+      "ring_hz": 249.84,
+      "ring_heard_hz": 249.84,
+      "merge_hz": 161.98,
+      "spiral_s": 0.16284,
+      "spiral_heard_s": 0.16284,
+      "disk_inner_hz": 65.502,
+      "disk_inner_heard_hz": 65.502,
+      "pair_hz": [
+       27.544,
+       41.317
+      ],
+      "pair_heard_hz": [
+       27.544,
+       41.317
+      ],
+      "hawking_hz": 53.659,
+      "hawking_heard_hz": 53.659,
+      "hawking_k": 9.1273e-10,
+      "evaporation_years": 6.4739e+72,
+      "final_spin_of_ratio": 0.68043
+     },
+     "gro_j1655_40": {
+      "msun": 6.3,
+      "mass_before_merger": 6.6195,
+      "octaves": 0,
+      "ring_hz": 2743.7,
+      "ring_heard_hz": 2743.7,
+      "merge_hz": 1775.8,
+      "spiral_s": 0.019003,
+      "spiral_heard_s": 0.019003,
+      "disk_inner_hz": 737.89,
+      "disk_inner_heard_hz": 737.89,
+      "pair_hz": [
+       295.56,
+       443.33
+      ],
+      "pair_heard_hz": [
+       295.56,
+       443.33
+      ],
+      "hawking_hz": 575.77,
+      "hawking_heard_hz": 575.77,
+      "hawking_k": 9.7938e-09,
+      "evaporation_years": 5.2402e+69,
+      "final_spin_of_ratio": 0.68703
+     },
+     "default_65": {
+      "msun": 65.0,
+      "mass_before_merger": 68.224,
+      "octaves": 0,
+      "ring_hz": 265.93,
+      "ring_heard_hz": 265.93,
+      "merge_hz": 172.43,
+      "spiral_s": 0.19887,
+      "spiral_heard_s": 0.19887,
+      "disk_inner_hz": 71.519,
+      "disk_inner_heard_hz": 71.519,
+      "pair_hz": [
+       28.646,
+       42.969
+      ],
+      "pair_heard_hz": [
+       28.646,
+       42.969
+      ],
+      "hawking_hz": 55.805,
+      "hawking_heard_hz": 55.805,
+      "hawking_k": 9.4924e-10,
+      "evaporation_years": 5.7553e+72,
+      "final_spin_of_ratio": 0.67997
+     },
+     "one_sun": {
+      "msun": 1.0,
+      "mass_before_merger": 1.0496,
+      "octaves": -6,
+      "ring_hz": 17285.0,
+      "ring_heard_hz": 270.09,
+      "merge_hz": 11208.0,
+      "spiral_s": 0.0030596,
+      "spiral_heard_s": 0.19581,
+      "disk_inner_hz": 4648.7,
+      "disk_inner_heard_hz": 72.636,
+      "pair_hz": [
+       1862.0,
+       2793.0
+      ],
+      "pair_heard_hz": [
+       29.094,
+       43.641
+      ],
+      "hawking_hz": 3627.3,
+      "hawking_heard_hz": 56.677,
+      "hawking_k": 6.1701e-08,
+      "evaporation_years": 2.0957e+67,
+      "final_spin_of_ratio": 0.67997
+     },
+     "milky_way_centre": {
+      "msun": 4300000.0,
+      "mass_before_merger": 4513300.0,
+      "octaves": 16,
+      "ring_hz": 0.0040199,
+      "ring_heard_hz": 263.45,
+      "merge_hz": 0.0026065,
+      "spiral_s": 13156.0,
+      "spiral_heard_s": 0.20075,
+      "disk_inner_hz": 0.0010811,
+      "disk_inner_heard_hz": 70.851,
+      "pair_hz": [
+       0.00043302,
+       0.00064953
+      ],
+      "pair_heard_hz": [
+       28.379,
+       42.568
+      ],
+      "hawking_hz": 0.00084357,
+      "hawking_heard_hz": 55.284,
+      "hawking_k": 1.4349e-14,
+      "evaporation_years": 1.6662e+87,
+      "final_spin_of_ratio": 0.67997
+     },
+     "largest": {
+      "msun": 100000000.0,
+      "mass_before_merger": 104960000.0,
+      "octaves": 21,
+      "ring_hz": 0.00017285,
+      "ring_heard_hz": 362.5,
+      "merge_hz": 0.00011208,
+      "spiral_s": 305960.0,
+      "spiral_heard_s": 0.14589,
+      "disk_inner_hz": 4.6487e-05,
+      "disk_inner_heard_hz": 97.491,
+      "pair_hz": [
+       1.862e-05,
+       2.793e-05
+      ],
+      "pair_heard_hz": [
+       39.049,
+       58.573
+      ],
+      "hawking_hz": 3.6273e-05,
+      "hawking_heard_hz": 76.071,
+      "hawking_k": 6.1701e-16,
+      "evaporation_years": 2.0957e+91,
+      "final_spin_of_ratio": 0.67997
+     }
+    }
+   },
+   "collapse": {
+    "law": "heard pitch / own pitch = 1 - sqrt(r_s / r) for a fall from rest far away",
+    "radius_in_rs_for_fifth_fourth_octave": [
+     9,
+     16,
+     4
+    ]
+   }
+  }
+ }
+}

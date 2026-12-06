@@ -4,7 +4,7 @@ For the engine lane (QS2) and the panel lane (QS3). The contract is docs/quasar-
 
 Sources: the pages of Abbott 2016, Berti 2006 (tables VIII to X) and the audio page were opened and read in run 1. The other links (Peters, Blanchet, Pan, Martel and Poisson, Kamaretsos, McWilliams, Giesler, Barausse and Rezzolla) are given from memory and were not opened; their formulas were checked here by calculation where the table says so.
 
-Run 1 (6 Dec 2026): sections 0 to 4, Binary, Ring and the Fate Merge. Run 2 (6 Dec 2026): sections 5 to 7, Drone and Disk (reference code tools/qs-lab/qsgas.py, written in the order of quasar.cpp's drone() and disk(); numbers tools/qs-lab/run2_numbers.json). Run 3 (6 Dec 2026): sections 8 to 13, the Events, the Fates Orbit and Flyby, Matter and Collapse through the effect, Real scale (reference code tools/qs-lab/qsevents.py, `_event()` in the order of quasar.cpp's eventLayer(); numbers tools/qs-lab/run3_numbers.json). The CPU forms, presets, reference numbers and the display geometry follow in run 4.
+Run 1 (6 Dec 2026): sections 0 to 4, Binary, Ring and the Fate Merge. Run 2 (6 Dec 2026): sections 5 to 7, Drone and Disk (reference code tools/qs-lab/qsgas.py, written in the order of quasar.cpp's drone() and disk(); numbers tools/qs-lab/run2_numbers.json). Run 3 (6 Dec 2026): sections 8 to 13, the Events, the Fates Orbit and Flyby, Matter and Collapse through the effect, Real scale (reference code tools/qs-lab/qsevents.py, `_event()` in the order of quasar.cpp's eventLayer(); numbers tools/qs-lab/run3_numbers.json). Run 4 (6 Dec 2026): sections 14 to 18: what the cheap forms are worth, the note's start through the hole (the one thing that is wrong in the engine today), the final value of every [guess] and [tuned], the 16 presets (docs/quasar-presets.json), the reference numbers (tools/qs-lab/reference.json). The two-hole display geometry is section 7 of docs/black-hole-display.md. From run 4 on the lab plays the REAL engine: tools/qs-lab/qsengine.py builds lane QS2's quasar.cpp into a scratch folder and renders notes through it (qsrender.cpp); the presets and the listening page are made that way.
 
 ## 0. The contract's [check] statements for Binary and Ring: verdicts and sources
 
@@ -255,3 +255,99 @@ tools/qs-lab/out/ and docs/quasar-listen.html: Tidal disruption (alone, with the
 6. Real scale: Solar masses = the hole's mass; the fold rule; the Disk's inner edge and the Fifth from the mass; which pitch is the note per generator; the Drone 35.06 cents sharp (11).
 7. Checks to add (tools/qs-lab/run3_numbers.json): Tidal, 0.8 s: level -60.0 dB at the end, peak at 4.7 ms, pitch 12 semitones down where the level is -24 dB. Jet, Start 3, Tilt 0, note 220 Hz: 1634 Hz at `t = T`; Tilt 30: highest pitch +12.0 semitones near `x = 0.3`; Tilt 90: -24.0 at the end. Evaporation, Start 3, 2 s, note 440: 69.25 Hz at 1 s. Flare: 5.0 turns. Flyby, Redshift 7, Doppler 0: lowest point -7.00 semitones, 0 at both ends; Redshift 24: -12.00. Orbit, Doppler 100, Tilt 90: +10.8 / -8.2 semitones. Real scale: 67.6 Suns, Ratio 0.806, spin 0.67, Start 2.84: ring 249.8 Hz, spiral 0.163 s, 0 octaves; 4.3e6 Suns: 16 octaves; 1 Sun: -6; 6.3 Suns: pair 295.6 and 443.3 Hz.
 8. QS3: Spiral time, Start, Curve and Tilt stay live when the Fate is Event (they shape it: 8.1); the Real scale read-out (11); tooltips: Flyby ("one octave is the deepest dip a real flyby can come back from"), Evaporation ("the hole is gone after the flash: nothing rings"), Tidal disruption ("fades as time to the power -5/3; the pitch sinks with the glow"), Jet ("Tilt 0 points the beam at you; from the side you hear both beams sink"). No id, range or default changed in run 3.
+
+## 14. CPU-cheap forms (run 4): what they are worth, measured
+
+Measured first, because it changes the advice. On the cloud machine (x86-64, g++ -O2; tools/qs-lab/reference.json, cheap) one call costs: `pow` 11 ns, `cbrt` 10, `tanh` 10, `sin` and `cos` together 11, `exp` 4, `log2` 4, `exp2` 3.3, `sqrt` 1.6, a table sine 3.5. A hand-made `exp2` (polynomial and `ldexp`) came out SLOWER than the library's (8.8 ns), so do not replace `exp`, `exp2` or `log2`. One call per sample per voice is 0.02 to 0.05 % of a core; one call on the 8-frame grid is 0.002 to 0.006 %. The 16 presets as played in docs/quasar-presets.json cost 1.5 % of a core (The First Chirp) to 7.3 % (Spaghetti, two notes); where the time goes inside a voice was not profiled. So: **everything on the 8-frame or 32-frame grid stays as it is. Only what runs per sample is worth touching**, and together it is a small part of a voice (an estimate from the call counts, not a profile). In the order of value (lines of quasar.cpp at alengine 0.94):
+
+1. **The fall's level** (`env *= pow(r, pe)`, line 992, every sample of every falling voice, up to 5 s long): work it out on the 8-frame grid and glide in a straight line to the next value. Error under 0.05 dB (1.9 dB only inside the last 8 frames of a fall with Edge 100 %, where the level is under -20 dB).
+2. **Binary** (lines 923, 924): `pow(1 - e^2, 1.5)` every sample when Eccentric is up: `e` changes only on the 32-frame grid, so keep `1 / ((1 - e^2) sqrt(1 - e^2))` there. `cos(phi)`, `sin(phi)`: a 2048-point sine table read with a straight line between points (error -118.6 dB), the cosine a quarter turn on; the phase is already in turns.
+3. **Flare** (lines 781 to 786): four `sin` or `cos` per sample. `cos(evTh)`, `sin(evTh)`, `tune`, `beam` belong on the 8-frame grid (the slow circle turns at most 12 times a second; the lab's `_event()` has them there); the knot's own `cos` is the rotation the Disk's hot spots already use (`spZr`, `spCr`).
+4. **Drone** (line 630): `sin(v.scan)` per sample: take it on the grid (the scan turns once in 2 s at the fastest).
+5. **Tidal disruption and Evaporation** (lines 774, 806): one sine per sample: the table. Line 775's `sin(0.37 t)` (the burst's width): the grid. Line 773's `exp(-t / evTb)`: a factor multiplied in each sample.
+6. **Jet** (lines 791, 796): `cos(tilt)` and `sin(tilt)` per sample are constants: take them once per block. Line 995 (`exp(log(1e-5) / ...)` per sample while a Flyby escapes): once per note.
+
+Optional, same result with fewer calls on the grid (all checked in tools/qs-lab/qscheap.py; errors in reference.json):
+- The merge's climb (3): no `tanh` and no `pow`. Keep `E = exp(2 x)`: it grows by the fixed factor `exp(2 * 32 / (tau_g sr))` each grid tick; `tanh = (E - 1) / (E + 1)`; the 4th root is `sqrt(sqrt())`. Error 0.000000 cents.
+- The real spiral: `s8 = u^(-1/8) = 1 / sqrt(sqrt(sqrt(u)))`; the Fate Orbit's fall: with `r = sqrt(sqrt(sqrt(1 - Inspiral y)))` the period is `Period r^3` and the speed grows by `1 / r` (one root serves both; exact).
+- The Jet from one `exp`: `E = exp(w)`, `d1 = 2 E / ((1 - ct) E^2 + (1 + ct))`, `d2 = 2 E / ((1 + ct) E^2 + (1 - ct))` (exact; no `cosh`, `sinh`).
+- Flyby without the cube root: keep `D` from the last tick and do two Newton steps on `D + D^3 / 3 = W`: `D -= (D + D^3 / 3 - W) / (1 + D^2)`. Error 0.003 cents even for a 50 ms pass (one step: 4 cents). The exact form once at the note-on.
+- Peters' eccentricity without logarithms: `e += d(ln pitch) / L'(e)` by the midpoint rule once per grid tick (`L'` is in 1.3). Error 0.0001 in `e`.
+- Evaporation: `a = (f / f_note)^2` (one `exp2` less).
+
+## 15. The note's start through the hole (run 4): the one thing that is wrong today
+
+Measured on the real engine (reference.json, attack_ring_alone_peak_db): **a short sound loses its start.** The Ring alone at 0 dB, defaults otherwise (Mass 60 %):
+
+| key | the lab (the law) | engine, Mass 0 | engine, Mass 60 (default) |
+|---|---|---|---|
+| A1 (55 Hz) | +3.8 dB | -2.3 | -13.2 |
+| A3 (220 Hz) | +1.7 | -7.1 | -18.4 |
+| A5 (880 Hz) | -1.1 | -16.5 | -37.3 |
+
+Two causes, both in the first thousandths of a second, where a real ring lives (it lasts 1.2 ms at A5 and 4.8 ms at A3 at spin 0.7):
+1. **The hole opens slowly for a note.** `triggerHole()` calls `hole_->trigger(b, true)`: an "outside" trigger, which the effect opens with each band's close time (4 to 8 ms, on the square root of the gain, twice) because for the effect an outside trigger is not an attack. For the instrument the note IS the attack. Costs 11 to 21 dB, and the first hit after a pause is 6 dB weaker than the next (the hole is still half open then): kicks come out uneven.
+2. **The voice's own fade-in is 2 ms** (`env = min(1, (t + 1) / (0.002 sr))`, line 987) on top of the fades the generators already have (Ring 0.36 ms, Binary one starting period, Events 3 ms). Costs up to 2.3 dB more on a ring once the hole opens fast.
+
+**What to change:** (a) open the hole as an attack on a note: `hole_->trigger(b, false)` (0.5 ms), or better the public `noteTrigger()` QS2 already asks lane BH2 for, with the same fast opening; (b) apply the 2 ms fade only to Matter, Drone and Disk where they are added to the voice; Binary, Ring and the Events keep only their own fades. Tried here on a copy (`qsengine.build_alt()`: `trigger(b, false)` everywhere and 0.36 ms for the whole voice): the Ring alone reads -2.4, -5.5 and -14.7 dB (A1, A3, A5); a tidal kick +6.3 dB; two equal kicks 1.3 dB apart instead of 6.4; nothing else in the 16 presets moves by more than 0.7 dB except Kerr Pluck (+2.6) and Torn Star Kick (+7.9). The price, to check by ear: a new note re-opens the hole for the voices already falling in 0.5 ms instead of 4 to 8 (second difference 0.014 against 0.001 on a plain tone, 37 dB under full scale), and with 0.36 ms on Matter its start steps by 0.013 (which is why (b) keeps 2 ms there). The rest of what a short ring loses at high keys (A5) is the hole's own 0.5 ms opening and its filter bank; Mass 0 takes the hole out.
+
+The presets are trimmed so that nothing passes full scale with this change (measured.peak_db_with_dsp_15 in the presets file): until it is made, Torn Star Kick is 8 dB quieter than it will be and Kerr Pluck 2.6 dB. Row 2 of the listening page plays the kicks both ways.
+
+Everything else was checked on the engine and is right: 36 of 36 reference checks pass (section 17).
+
+## 16. Every [guess] and [tuned], final (run 4)
+
+Nobody has listened yet; "final" means decided, measured and reasoned, and open to the user's ear.
+
+| Value | Final | Why |
+|---|---|---|
+| Voices up to 8, default 4 (contract) | kept | QS2 measured 6.6 % of a core for 4 voices with Drone and Disk on; the presets take 1.5 to 7.3 % |
+| **Wave (`bwave`): the saw's gain** | **1.0 (was 0.6)** | the one change: at 0.6 the knob turned the Binary down by 6.3 dB RMS (measured: -5.8 dB at 0 %, -12.1 dB at 100 %); at 1.0 the peak stays where the sine's is and the RMS falls 1.8 dB (calculated; not yet in the engine). The cross-fade itself is right: second harmonic -27 dB at 25 %, -19.5 dB at 50 %, -8 dB at 100 % |
+| Eccentric level `g_e = (1 - e^2) / (1 + 1.5 e)` (1.2) | kept | it holds the close passes at the round orbit's level; the real 1 / (1 - e^2) would be +7.2 dB at Eccentric 75 % |
+| Viewing floor 0.3 in `s` (1.4, 6.4, 8.3) | kept | at Tilt 0 the extra tones would be silent and Harmonics a dead knob |
+| Ring levels 0.35 + 0.44 delta, 0.20, 0.25 + 0.43 delta, Overtones 1.2 and 0.8 (2.1) | kept | at 0 dB with every mode the ring peaks +3.8 dB over full scale, so presets keep Ring at -2 dB or lower (the default -6 is right) |
+| Strike as phase and `0.3 + 0.7 Strike` (2.2) | kept | |
+| Merge: `tau_g`, `tau_x`, `s0` (3) | kept | the engine's merge was measured against the lab's: start 37.4 Hz, merge 170 Hz as read (nominal 161.7), end 255 Hz as read, rise 8.8 dB: all equal |
+| Drone: bend -107 to +50 cents, band Q 60 + 8 k, levels 1 / k, cavities at 0.20, 0.72, 0.40, 0.57 turns (5.2) | kept | levels in the engine: -16.7, -18.2, -18.3 dB for Ripples 1, 4, 12 (the law: -16.1, -18.3, -18.2) |
+| Disk: 0.88 in the heat profile, turbulence 0.35, width 0.35, gain / 3.2, knot level 0.22 (6) | kept | Three to Two and Accretion Pad sit at -15 to -16 dB RMS with the others |
+| Tidal: 171, pitch = level^(1/4) on every key (8.2) | kept | the 30 semitones are reached at -60 dB; at -24 dB it is one octave: a kick's curve on low keys, a falling "pew" on high ones, both wanted |
+| Flare: 5 turns, an even climb (8.3) | kept | |
+| Jet: rise 0.3, twin by amplitude not by the real 3rd power (8.4) | kept | by the real power the twin is 70 dB down at Tilt 30 and the gesture "up, then back down with the twin sinking" is lost |
+| Evaporation: Curve 0 is the real law (8.5) | kept; presets use Curve 70 % | on the real law 88 % of the time is the first octave |
+| Flyby: `We = 12 / sqrt(Bend / 1.5)`, Dim 0.8 (9.2) | kept | |
+| Quasar's defaults for the hole (Mass 60 %, Horizon 180 ms) | kept, with section 15 | with the slow opening the default Ring pluck is 11 to 21 dB down; with 15 it is as the law says |
+
+## 17. Presets and reference numbers (run 4)
+
+**docs/quasar-presets.json**: 16 presets, made and measured by tools/qs-lab/qspresets.py through the real engine. Each has `name`, `kind` (the browser group), `words` and `play` (two plain sentences for the tooltip), `p` (the ids that differ from `defaults`, which is the contract's table plus the hole's ids as quasar.cpp starts them), `b` (State B, three presets), `test` (how it was played) and `measured`. Every preset peaks between -8.5 and -2.8 dB as played and ends by itself.
+
+| Preset | Kind | What makes it |
+|---|---|---|
+| The First Chirp | real numbers | Real scale, 68 Suns, Ratio 0.81, spin 0.67, Start 2.84, Mass 0: 0.164 s, merge 161 Hz, ring 248 Hz, nothing folded |
+| Perseus B Flat | real numbers | Real scale, Drone, Ripples 2, key B flat 4 = 475.7 Hz = raised 57 octaves |
+| Three to Two | real numbers | Real scale, 6.3 Suns, Disk with Fifth 100 %: 295.6 and 443.3 Hz (measured in the sky: 300 and 450) |
+| Torn Star Kick | kick | Event Tidal disruption 0.45 s with the Ring as the knock (spin 0.5, Length 300 %) |
+| Infall Kick | kick | Merge in 0.11 s over 4 octaves, Curve 35 %, a dry ring (spin 0.2, Overtones 100 %) |
+| Jet Stab | stab | Event Jet 0.28 s, Start 2, Tilt 35, 6 voices |
+| Kerr Pluck | pluck | Ring alone, spin 0.93, Modes 3, Length 500 % |
+| Oval Orbit Pluck | pluck | Merge 0.22 s, Eccentric 75 %, Ratio 0.5, Tilt 60 |
+| Extremal Bell | bell | Ring alone, spin 0.998, Modes 4, Length 900 %, Fate Drone so it rings out (Linger 8 s) |
+| Cluster Moan | drone | Drone, Ripples 7, Scan 45, Moan 70, Cavities 45, Octave -1; Morph: faster scan, 12 ripples |
+| Accretion Pad | pad | Disk (Outer edge 6.63 = fifths), 2 hot spots, Fifth 35, strings under it, Fate Orbit 1.2 s with Inspiral 60; Morph: hotter, rougher |
+| Inspiral Riser | riser | Merge 4 s, Start 3.5, Curve 80, Ratio 0.35, Tilt 70, Harmonics 70, ring spin 0.96 Length 1000 %; Morph: Eccentric 70 |
+| Merger Impact | impact | Merge 0.1 s on a low key, everything of the Ring at 100, Photon ring 3 orbits, Space 40 |
+| Spaghetti | strange effect | Matter (vowel table), Fate Collapse 1.5 s, Redshift 24, Tidal tilt 100, Tear 65, Spin 85 with Kepler 90 |
+| Last Second | strange effect | Event Evaporation 2.2 s, Start 5, Curve 70, Hawking -14 dB |
+| Slingshot | strange effect | Matter (glass) and Disk with 3 hot spots, Fate Flyby 2.4 s, Redshift 12, Doppler 100 |
+
+Two engine facts the presets rely on (found by playing them): after the merge, or after an Event's length, a voice falls in during Stable orbit + 1.25 x Horizon whatever still rings, so a long ring after a merge needs a long Horizon (Inspiral Riser: 3 s); the Ring ALONE with Fate Merge falls at once, so plucks and bells use Fate Drone, One-shot, with a short Spiral time: the note then rings until Linger ends it.
+
+**tools/qs-lab/reference.json** (made by run4_measure.py): `checks` is 36 numbers with settings, the law's value, a tolerance and what quasar.cpp played when the file was made (all 36 pass): the 2015 chirp at four moments and its level rise, nine mode pitches at spin 0, 0.7 and 0.998, the Drone's levels and pitch, the Fifth's two tones, the tidal peak time and tail, the Jet head-on and from the side, Evaporation half way and at the end, the Flyby's dip (-7.00 and -12.00 semitones), the Orbit's swing (+10.8, -8.2), Real scale for 67.6 Suns, 4.3 million Suns, the 6.3 Sun pair and the Perseus B flat (475.69 Hz). A fast sweep is read through an analytic signal, which reads a little off the nominal value, so for those the expected value is the lab's own render read the same way (both are in the file). `laws` holds runs 1 to 3's numbers unchanged; `cheap` is section 14; `attack_ring_alone_peak_db` is section 15.
+
+## 18. What QS2 and QS3 change after run 4 (in the order of value)
+1. QS2 (with BH2 if `noteTrigger()` comes): the note's start, section 15 (a) and (b). Then re-run tools/qs-lab/qspresets.py --alt, or simply raise nothing: the presets are already trimmed for it.
+2. QS2: Wave's saw gain 1.0 (section 16).
+3. QS3 (and QS2 if the engine carries presets): the 16 presets of docs/quasar-presets.json, `kind` as the group, `words` and `play` as the tooltip. The five starter presets of Q1 can go or stay under their own names.
+4. QS2, when there is time: the per-sample items 1 to 6 of section 14. Nothing on the grid needs changing.
+5. QS2: quasar_check can take its numbers from reference.json `checks` (id, settings, expect, tol).
+6. QS3: the two-hole geometry, docs/black-hole-display.md section 7.

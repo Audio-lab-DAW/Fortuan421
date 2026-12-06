@@ -66,7 +66,7 @@ Checked by QS1 (docs/quasar-dsp.md 8). Spiral time is the Event's length, Start 
 | Drone | free: it sounds until the key is released, then lingers (Freeze) |
 | Event | plays the chosen Event once |
 
-One-shot (key length ignored) or Gate (key length matters), up to 8 voices [guess]; Glide. The hole's Trigger is the note.
+One-shot (key length ignored) or Gate (key length matters), up to 8 voices; Glide. The hole's Trigger is the note.
 
 ## 4. Parameters (the contract)
 
@@ -115,7 +115,7 @@ All of docs/black-hole-device.md section 4, sections Mass, Horizon (without trig
 | Scale | real | Real scale | 0/1 | 0 |
 | | msun | Solar masses | 1..100 000 000 | 65 |
 
-**Real scale**: when on, Tune is ignored and the pitches come from Solar masses by the real formulas, folded into hearing by whole octaves (the read-out says how many octaves up or down, as NASA does; holes of 4.3 to 576 Suns are already audible and are not moved). Solar masses is the mass of the hole itself (the one that rings and carries the disk; QS1 run 3). The Merge's time is the real time, sped up by the same factor; other times stay on their knobs. The Drone keeps its keys, 35 cents sharp, so that B flat is the real Perseus wave raised 57 octaves. Exact rules: docs/quasar-dsp.md 11. Presets with real numbers: the 2015 merger, the Perseus B flat, a 3:2 flickering disk.
+**Real scale**: when on, Tune is ignored and the pitches come from Solar masses by the real formulas, folded into hearing by whole octaves (the read-out says how many octaves up or down, as NASA does; holes of 4.3 to 576 Suns are already audible and are not moved). Solar masses is the mass of the hole itself (the one that rings and carries the disk; QS1 run 3). The Merge's time is the real time, sped up by the same factor; other times stay on their knobs. The Drone keeps its keys, 35 cents sharp, so that B flat is the real Perseus wave raised 57 octaves. Exact rules: docs/quasar-dsp.md 11. Presets with real numbers: The First Chirp (the 2015 merger), Perseus B Flat, Three to Two (a 3:2 flickering disk). All 16 presets: docs/quasar-presets.json (QS1 run 4; made and measured through the real engine).
 
 **Display**: the Black Hole drawing (docs/black-hole-display.md, lane BH3) plus: a second, smaller hole circling the first when Binary sounds (their distance shrinking by the real law), spiral wave fronts running outward, one flash and a ring that fades at the merge, the hot spots as dots on the disk, the jet as two thin lines. Report to the page: the Black Hole report plus binary phase, separation 0..1, ring level, drone scan angle, up to 6 hot-spot phases, jet level.
 
