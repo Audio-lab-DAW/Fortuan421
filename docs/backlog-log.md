@@ -12940,3 +12940,10 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - AS3: please add to the display report syl (the syllable being spoken), benv (the Beam sweep's position), env (the voice's level) and mod (the offset of each modulated control).
 - **Scheduling chat, the user's pick:** Proxima Centauri cockpit: AS2 chose A Seat view (you sit at the console) over B Plan view (the craft from above) and C Light bench (left to right); say B or C to overrule before run 3.
 - Summary line: task AS2 run 2: Proxima Centauri cockpit finished as concept A Seat view, every control placed in the wide and compact layouts, 0.1 to 0.5 ms a frame; run 3 writes the drop-in code for AS4.
+## task PW 7 (v0.769): a track waking in the web engine no longer wakes the AudioContext
+- Found with tools/perf/pw/pw_census.py: about 10 s into Fractals (421Thalamus on, stand-in engine) the web engine woke ('sound') and stayed running: the sleeping tracks' tick (slpTick) woke a track of the needed path and resynced its effects' LFOs; PW 2c took the new oscillator for a sound the page plays itself and kept the context running 30 s, again and again.
+- Fix: slpTick counts as the graph's own work (PWZ.ins), and sources the graph starts while resting are timed on the audio clock (pwcMapT), so an LFO keeps its phase after a wake. 421Thalamus off: unchanged. PW_HOOKS.graphStarts.
+- Before -> after (headless, census 8 s after 5 s of play): live worklet processors 6 -> 0, context running -> suspended, wakes {sound:1} -> {}.
+- Checks: taskPW_7 9/9, lint clean, no new duplicate names; no Electron binary in this run (download blocked), so headless start-up only (no console errors). Edit: tools/perf/pw/pw7.py.
+- Test on your Mac: play Fractals with 421Thalamus on for 30 s; the Performance screen's web engine load stays near 0 and its worklet list stays empty; switch 421Thalamus off: the web engine plays as before.
+- Summary: the web engine now stays asleep for the whole song while 421Thalamus plays.

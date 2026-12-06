@@ -12,8 +12,7 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   of the needed path stay awake). Armed/rec/monitored/woken/changed tracks stay awake. taskPW_2 13/13. Live processors 8 -> 5,
   load 31 -> 12 % headless. Seen: ~8 s after the switch, al-mdclip (master clipper) and al-meter cost 3-7x (cut tails decaying
   in their Float64 states, likely denormals): lane L/E hint, logged.
-- PW 4a v0.716: nbKnobs gated (changed, input, ctlMsg, 400 ms after; 200 ms fallback that self-heals to 25 ms for 2 s).
-  State PWKN (PWK is a temp name in taskPW_1). 20 -> 4.5 ms/s. taskPW_4a 11/11.
+- PW 4a v0.716: nbKnobs gated on change (state PWKN; PWK temp name in taskPW_1). 20 -> 4.5 ms/s. taskPW_4a 11/11.
 - PW 2c v0.728: AudioContext suspended while 421Brain plays (state PWZ; PWC is a temp name in taskPW_1): instance overrides of
   currentTime/state/getOutputTimestamp/resume, AudioParam times mapped, source start outside tick/start/syncGraph wakes, pwWake
   shifts play.t0/CLK/DISP_T. Guards in pwcWhy (click, rec, armed, midiclock, mic, master, 'display'). taskPW_2c 17/17. 5 -> 0 live.
@@ -31,10 +30,12 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   NOTE: other lanes bump alengine and VERSION often: fetch right before committing, redo with the next numbers.
 - PW 6 v0.761: pwcWhy 'armed' only for tracks needing web (audio, t.rec, !nbLiveOk, LTF.tgt fast MIDI): pwaEng, PW_HOOKS.armed,
   UI.pwArm. taskPW_6 13/13. Live 5 -> 0 with an instrument track armed. tools/perf/pw/pw_census.py = timers + CPU profile, engine on.
+- PW 7 v0.769: slpTick counts as the graph's own work (PWZ.ins): a needed-path track waking resynced its LFOs (new oscillator) and PW 2c
+  woke the context 30 s ('sound'), ~10 s into Fractals. Graph sources started while resting are mapped (pwcMapT). taskPW_7 9/9. Live 6 -> 0.
 ## Next
 - Left awake reasons: count-in ('count'), rec, audio arm/mic, midiclock, LTF fast MIDI (lane J hint logged). Resting main-thread audio
   work is small (tick+schedule ~5, bgfTick ~2.5 ms/s cloud): PW 4c could gate tick to the loop/stop checks while PWZ.on.
 - PW 3c (next): the EQ's spectrum (needs per-track samples: 'ts' is 256 frames only) via a tapped block; then pwcWhy's
   'display' and PW 1's selected-path exception go. Ducker 'spec' focus (32 bands, X.mxSB) still web.
   Native edits: tools/perf/pw/pw3_native.py pattern (anchors, re-runnable).
-- NOTE (scheduling chat, 6 Dec 02:20, the user's wish): the Pro EQ's spectrum from 421Thalamus (your PW 3c) is now lane EQS's job (task EQS). Skip PW 3c, take your next item; do not touch vizEQ2 or dev_eq.h's spectrum.
+- NOTE (scheduling chat, 6 Dec 02:20): PW 3c (EQ spectrum) is task EQS's; skip it, never touch vizEQ2 or dev_eq.h's spectrum.

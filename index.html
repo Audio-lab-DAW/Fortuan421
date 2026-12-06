@@ -8266,7 +8266,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.768',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.769',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -46923,6 +46923,19 @@ function pwaEng(t){try{if(UI.pwArm===false||!t||t.rec||t.kind!=='inst'||!nbLiveO
 /* the armed tracks that keep the web engine awake (for the performance report and tests) */
 PW_HOOKS.armed=()=>S.tracks.filter(t=>(t.arm||t.rec)&&!pwaEng(t)).map(t=>String(t.id));
 /* ---- end task PW 6 ---- */
+/* ---- v0.769 (task PW 7): a track waking in the web engine no longer wakes the whole web engine. While 421Thalamus played, the sleeping
+   tracks' tick (slpTick, every 200 ms) woke a track of the needed path (a group or return the selected track plays into, once a member
+   sounded) and resynced its effects' LFOs (a new oscillator, x.sync): PW 2c took that oscillator for a sound the page plays by itself,
+   woke the AudioContext and kept it running 30 s (an oscillator has no length), again and again: in Fractals about 10 s into playback,
+   6 live worklet processors, the context running (headless, stand-in engine). Now slpTick counts as the graph's own work, like tick,
+   start and syncGraph (PWZ.ins). And a source the graph starts while the web engine rests is timed on the audio clock (pwcMapT, as PW 2c
+   already did for parameters), so an LFO resynced during a rest keeps its phase after a wake. 421Thalamus off: nothing changes. ---- */
+const PWY={mapped:0};
+{const _sl=slpTick;slpTick=function(){PWZ.ins++;try{return _sl.apply(this,arguments)}finally{PWZ.ins--}}}
+{for(const P of[AudioScheduledSourceNode.prototype,AudioBufferSourceNode.prototype]){if(!P.hasOwnProperty('start'))continue;const f=P.start;
+  P.start=function(w){if(!PWZ.on||!PWZ.ins||this.context!==PWZ.c||!(w>0))return f.apply(this,arguments);const a=[...arguments];a[0]=pwcMapT(a[0],true);PWY.mapped++;return f.apply(this,a)}}}
+PW_HOOKS.graphStarts=()=>PWY.mapped;
+/* ---- end task PW 7 ---- */
 /* the command palette: "Play through 421Brain, the native engine" (desktop app on the Mac) */
 try{if(nbApi()&&typeof SCA!=='undefined'&&typeof SCM!=='undefined'&&!SCM.has('nb.native')){SCA.push({id:'nb.native',g:'help',l:'Play through 421Thalamus, the native engine (on/off)',d:'test: 421Thalamus plays the song, the web engine stays as the way back',ic:'M5 4l10 6-10 6z',run:()=>nbToggle()});SCM.set('nb.native',SCA[SCA.length-1])}}catch(e){}
 /* the switch stays where the user left it: on again after the first Play of the next start (the page's sound starts then) */
