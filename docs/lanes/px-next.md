@@ -8,20 +8,21 @@ Mac 21:47: MIXER + SETTINGS + devices open: 41 fps, scripts 11.9, style/paint 9.
 - PX 2a v0.713 body:has() -> body.pxex; PX 2b v0.723 svg.cabs own layer. PX 1a v0.722 idle frame `PXF`, `pxRest`, `PX_HOOKS`
   (PX blocks sit at the END OF THE MAIN BLOCK, before '/* ===== end task RN'). PX 1b v0.731 `pxDecide`. PX 2c v0.738 `pxReadPhase`. 2d v0.745 AB2.tick.
 - Run 8, PX 2e v0.751: `pxSoon(key,fn[,ok])` = run a box-reading call in the next read phase (ufScTick, ovReach 1 s, lfCtlFade).
-- Run 10-13 (tools only): mut_census.py, layer_census --paints, layerize_bisect.py, px2j_probe.py.
-- Run 9, PX 2f v0.757: the report names anon rAF callbacks (`pxAnonTag`); style_trace `--eval CODE`.
+- Run 9 PX 2f v0.757 `pxAnonTag`; runs 10-13 tools: mut_census, layer_census --paints, layerize_bisect, px2j_probe.
 - PX 2h/2j (NOT applied): px2h_edit.py header meters, px2j_edit.py fader meters in fixed boxes (ready, re-runnable).
 - No gain (do not retry): pan-scope canvases hidden (run 8); hiding canvases, dock, Settings, cabs (run 10); composited or
   border-width meter moves, will-change on the playhead (run 13: worse).
 
-## Next (run 15), in this order
-1. PX 3b the Play button's glow writes 'filter' each frame (a Layerize trigger: 6.4 -> 2.3 ms a commit knocked out). Draft:
-   tools/perf/px/px3b_edit.py (NOT applied): fix its restarts (beat index, not a .02 rise) and its lag, then measure.
-2. Commit grows with 2h+2j(+3b) (page, follow off: Commit 165 -> 230 ms a second while Layerize 111 -> 68): find why before applying.
-3. Center follow (the default): arr's SUBPX transform written each frame (frame0) = the trigger there -> PA 1b / a Web Animation.
+## Next (run 16), in this order
+1. PX 3b READY, not applied (run 15: restarts fixed by pulse start time, currentTime = dt; tools/perf/px/px3b_test.py 8/8).
+   Alone: no gain (meters trigger Layerize). With 2h+2j: Layerize 8.1 -> 6.3/7.1 ms each, total within noise. Apply 2h+2j+3b together
+   once Center follow stops writing arr's SUBPX transform each frame (item 2); then move px3b_test.py to ui-tests/taskPX_3b.py.
+2. Center follow (the default): arr's SUBPX transform written each frame (frame0) = the trigger there -> a Web Animation like 3a
+   (check docs/lanes/pa-next.md: PA 1b may be on it; else do it here with PA's note).
+3. Cloud Commit = mostly the software copy of the arrangement canvas (#arr hidden: 20 -> 13 ms each): compare Commit with #arr hidden.
 4. Each transform write on #arrPhC starts a 0.01 ms CSS transition (a global transition rule): find the rule, exclude canvases?
 5. paTick/clockTick/refSync/drawAtom/hxTick restyle 3.7 ms each; the Mac's next report: reads into pxSoon. 6. PX4 flags.
-- Run 14 done: PX 3a v0.793 (pxGlide/pxPhMove/pxFlMove, px3a_edit.py, taskPX_3a).
+- Run 14 done: PX 3a v0.793 (pxGlide/pxPhMove/pxFlMove, px3a_edit.py, taskPX_3a). Run 15: 3b fixed + measured, no release.
 
 ## How to measure
 - `python3 tools/perf/frame_budget.py --ab old.html new.html --size 4k --secs 6 --glass solid [--settings]` (about 4 min, 2 rounds).
