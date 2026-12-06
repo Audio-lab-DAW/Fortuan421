@@ -8315,7 +8315,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.814',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.815',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -23491,8 +23491,11 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
   CORNER.outline = OUTLINE;
   /* the glass face. tint = rgb + amount; face = saturation, multiply, add; rimp = width, base, lit, contrast border;
      shd = offset y, radius, opacity; md = static (1 = no backdrop), opacity; sq, ed = the lens field (above) */
+  /* task GSM: a smooth read of the small backdrop (cubic B-spline from 4 bilinear taps): the quarter-size picture stretched back to full size shows no squares */
+  var TB = 'vec4 tb(sampler2D s,vec2 u){vec2 z=vec2(textureSize(s,0)),q=u*z-.5,f=fract(q),i=q-f,f2=f*f,f3=f2*f,w0=(1.-3.*f+3.*f2-f3)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3,s0=w0+w1,s1=w2+w3,a=(i-.5+w1/s0)/z,b=(i+1.5+w3/s1)/z;' +
+    'return mix(mix(texture(s,vec2(a.x,a.y)),texture(s,vec2(b.x,a.y)),s1.x),mix(texture(s,vec2(a.x,b.y)),texture(s,vec2(b.x,b.y)),s1.x),s1.y);}';
   function fsGlass(model, look) {
-    return '#version 300 es\nprecision highp float;uniform sampler2D t,t0;uniform vec2 res;uniform vec4 rc,tint,rimp,ed;uniform vec3 face,shd;uniform vec2 md;uniform float rad,band,amt,dpr,sq,lr,clr;uniform vec2 lk;in vec2 p;out vec4 o;' + SDF + KF +
+    return '#version 300 es\nprecision highp float;uniform sampler2D t,t0;uniform vec2 res;uniform vec4 rc,tint,rimp,ed;uniform vec3 face,shd;uniform vec2 md;uniform float rad,band,amt,dpr,sq,lr,clr;uniform vec2 lk;in vec2 p;out vec4 o;' + SDF + KF + TB +
     'void main(){vec2 hb=rc.zw*.5,l=p-rc.xy-hb;float d=sd(l,hb,rad),a=clamp(.5-d,0.,1.),sh=0.;' +
     'if(shd.z>0.){float ds=sd(l-vec2(0.,shd.x),hb,rad);sh=shd.z*(1.-smoothstep(-shd.y,shd.y,ds));}' +
     'if(a<=0.){if(sh<.003)discard;o=vec4(0.,0.,0.,sh*md.y);return;}' +
@@ -23502,9 +23505,9 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
     'if(q.x>0.&&q.y>0.){float L=length(q);dl=L-R;n=q/L*sg;}else if(q.x>q.y){dl=q.x-R;n=vec2(sg.x,0.);}else{dl=q.y-R;n=vec2(0.,sg.y);}' +
     'float x=clamp(-dl/band,0.,1.),k=1.-sqrt(max(0.,1.-(1.-x)*(1.-x)));dv=n*k;lit=abs(dot(n,vec2(-.7071,-.7071)));}') +
     'vec3 c;if(md.x>.5){c=tint.rgb+(fract(sin(dot(floor(p),vec2(12.9898,78.233)))*43758.5453)-.5)*.022;}else{' +
-    (look ? 'vec2 dd=dv*amt*lk,sp=p-dd;c=texture(t,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb;if(dot(dd,dd)>.25){vec2 sr=p-dd*1.22,sb=p-dd*.8;c.r=texture(t,vec2(sr.x/res.x,1.-sr.y/res.y)).r;c.b=texture(t,vec2(sb.x/res.x,1.-sb.y/res.y)).b;}' :
-    'vec2 sp=p-dv*amt*lk;c=texture(t,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb;') +
-    'if(clr>0.)c=mix(c,texture(t0,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb,clr);' +
+    (look ? 'vec2 dd=dv*amt*lk,sp=p-dd;c=tb(t,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb;if(dot(dd,dd)>.25){vec2 sr=p-dd*1.22,sb=p-dd*.8;c.r=tb(t,vec2(sr.x/res.x,1.-sr.y/res.y)).r;c.b=tb(t,vec2(sb.x/res.x,1.-sb.y/res.y)).b;}' :
+    'vec2 sp=p-dv*amt*lk;c=tb(t,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb;') +
+    'if(clr>0.)c=mix(c,tb(t0,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb,clr);' +
     'float L=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(L),c,face.x)*face.y+face.z;c=mix(c,tint.rgb,tint.a);}' +
     'float rim=1.-smoothstep(0.,rimp.x,-d);c+=rim*(rimp.y+rimp.z*lit);' +
     'c=mix(c,vec3(1.),rimp.w*(1.-smoothstep(dpr-.5,dpr+.5,-d)));' +
@@ -23512,7 +23515,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
   }
   /* a flat picture (a colour or a canvas) put on top of the backdrop before blurring: what a floating glass sees where it covers DOM */
   var FS_FLAT = '#version 300 es\nprecision highp float;uniform sampler2D t;uniform vec4 rc,col;uniform float rad,aa,useT;in vec2 p;out vec4 o;' + SDF +
-    'void main(){vec2 hb=rc.zw*.5,l=p-rc.xy-hb;float a=clamp(.5-sd(l,hb,rad)/aa,0.,1.);vec4 c=useT>.5?vec4(texture(t,(p-rc.xy)/rc.zw).rgb,col.a):col;o=vec4(c.rgb*c.a*a,c.a*a);}';
+    'void main(){vec2 hb=rc.zw*.5,l=p-rc.xy-hb;float a=clamp(.5-sd(l,hb,rad)/aa,0.,1.);vec4 tx=texture(t,(p-rc.xy)/rc.zw),c=useT>1.5?vec4(tx.rgb,tx.a*col.a):useT>.5?vec4(tx.rgb,col.a):col;o=vec4(c.rgb*c.a*a,c.a*a);}';
 
   /* the backdrop drawn on the GPU: one instance per rectangle. r = x,y,w,h; c = colour; m = how the rectangle follows the view:
      0 clip (x and w in scene units, scrolled and zoomed; y scrolled), 1 lane (x, w in view px; y scrolled), 2 playhead (x from the uniform ph),
@@ -23829,7 +23832,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
         if (fl.hidden) return;
         var c = fl.color || [0, 0, 0, 1];
         gl.uniform4f(u.rc, (fl.x - OX) * D, (fl.y - OY) * D, fl.w * D, fl.h * D); gl.uniform1f(u.rad, fl.radius * D);
-        gl.uniform4f(u.col, c[0], c[1], c[2], c[3] == null ? 1 : c[3]); gl.uniform1f(u.useT, fl.tex && fl.ok ? 1 : 0);
+        gl.uniform4f(u.col, c[0], c[1], c[2], c[3] == null ? 1 : c[3]); gl.uniform1f(u.useT, fl.tex && fl.ok ? (fl.alpha ? 2 : 1) : 0);
         /* a plain colour still needs some texture bound that is not the target being drawn into */
         gl.bindTexture(gl.TEXTURE_2D, fl.tex && fl.ok ? fl.tex : blank);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -23845,10 +23848,12 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
         tw = Math.max(2, Math.round(cssW / LV.base)); th = Math.max(2, Math.round(cssH / LV.base));
         if (!h.tex) h.tex = tex(0, 0);
         gl.bindTexture(gl.TEXTURE_2D, h.tex);
-        if (sw * sh <= tw * th * 1.5) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, s); tw = sw; th = sh; }
+        if (sw * sh <= tw * th * 1.5 && !h.bg) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, s); tw = sw; th = sh; }
         else {
-          if (!h.q) { h.q = document.createElement('canvas'); h.qx = h.q.getContext('2d', { alpha: false }); }
+          if (!h.q) { h.q = document.createElement('canvas'); h.qx = h.q.getContext('2d', { alpha: !!h.alpha }); }
+          if (h.alpha) h.qx.clearRect(0, 0, h.q.width, h.q.height);
           if (h.q.width !== tw || h.q.height !== th) { h.q.width = tw; h.q.height = th; }
+          if (h.bg) { h.qx.fillStyle = h.bg; h.qx.fillRect(0, 0, tw, th); }   /* task GSM */
           h.qx.imageSmoothingEnabled = true; h.qx.imageSmoothingQuality = opt.copyQuality; h.qx.drawImage(s, 0, 0, tw, th);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, h.q);
         }
@@ -24112,6 +24117,8 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
         if (d.rect) { r = rectOf(d.rect); f.x = r.x; f.y = r.y; f.w = r.w; f.h = r.h; }
         if (d.radius != null) f.radius = +d.radius; if (d.color) f.color = d.color; if ('hidden' in d) f.hidden = !!d.hidden;
         if ('source' in d) { f.source = d.source || null; f.dirty = !!f.source; if (!f.source) f.ok = false; }
+        if ('alpha' in d && !!d.alpha !== !!f.alpha) { f.alpha = !!d.alpha; f.q = f.qx = null; f.dirty = !!f.source; }   /* task GSM: a copy with holes */
+        if ('bg' in d && (d.bg || null) !== (f.bg || null)) { f.bg = d.bg || null; f.dirty = !!f.source; }   /* task GSM: colour under a see-through canvas */
         bDirty = true; return api;
       },
       markFlatDirty: function (id) { var f = flats.get(id); if (f && f.source) f.dirty = true; },
@@ -24751,7 +24758,7 @@ function glfInfo(el,n){let c=el._glfI;if(c&&n-c.t<250)return c;let z=0,top=el;fo
 const glfOvl=(a,b)=>a[0]<b[0]+b[2]-1&&b[0]<a[0]+a[2]-1&&a[1]<b[1]+b[3]-1&&b[1]<a[1]+a[3]-1;
 /* one layer: an engine on its own canvas */
 function glfLayer(i){let L=GLF.L[i];if(L)return L;if(GLF.fail)return null;const c=document.createElement('canvas');c.className='glfCv';c.setAttribute('aria-hidden','true');c.hidden=true;document.body.prepend(c);let g=null;
-  try{g=AudioLabGlass.create(c,{level:GLE.lv==='light'?'light':'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,
+  try{g=AudioLabGlass.create(c,{level:GLE.lv==='light'?'light':'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,copyQuality:'medium'/* task GSM */,
     kinds:{window:{shadow:0,tint:0},sheet:{shadow:0,tint:0},menu:{shadow:0,tint:0},pill:{shadow:0,tint:0}}})}catch(e){console.warn('AudioLab glass engine (floating): '+(e&&e.message||e))}
   if(!g||g.mode!=='gl'){GLF.fail=(g&&g.reason)||'no webgl2';try{if(g)g.destroy()}catch(e){}c.remove();return null}
   try{g.setFollow(gvSw('h2'));g.setLook(gvSw('h4')?1:0)}catch(e){}L=GLF.L[i]={i,cv:c,g,z:null,before:null,ids:new Set(),flats:new Map(),vis:false,sig:-1,src:'',fit:null,view:'',ph:null};GLF.n.made++;return L}
@@ -24772,7 +24779,7 @@ function glfR(r){const z=ZOOM,q=v=>Math.round(v/z*100)/100;return[q(r.left),q(r.
 function glfFlat(L,key,d,sig,seen){seen.add(key);if(L.flats.get(key)===sig)return;L.flats.set(key,sig);L.g.setFlat(key,d);GLF.n.flatSet++}
 function glfFlats(L,items,disp,dock){const seen=new Set(),g=L.g;
   for(const f of dock)glfFlat(L,f.k,{rect:f.R,radius:(f.k==='d:tr'||f.k==='d:fxglass')?gs4Rad(f.k.slice(2)):0,color:f.c},f.s,seen);
-  for(const f of disp)glfFlat(L,f.k,{rect:f.R,radius:2,source:f.cv},f.s,seen);
+  for(const f of disp)glfFlat(L,f.k,{rect:f.R,radius:2,source:f.cv,bg:f.bg||null},f.s,seen);
   for(const it of items)if(it.lv<L.i){const c=it.bg,a=Math.max(c[3],.85),col=[c[0],c[1],c[2],a];glfFlat(L,'w:'+it.id,{rect:it.R,radius:it.rad,color:col},it.R.join(',')+'|'+it.rad+'|'+col.join(','),seen)}
   uvPFlats(L,items,seen);
   for(const k of [...L.flats.keys()])if(!seen.has(k)){L.flats.delete(k);g.removeFlat(k)}}
@@ -24782,10 +24789,11 @@ function glfSlow(n){GLF.slowT=n;glfOff();const dock=[],disp=[],vw=innerWidth,vh=
     const c=gleCol(el.classList.contains('glsol')?getComputedStyle(el).backgroundColor:base),col=[c[0],c[1],c[2],el.classList.contains('glsol')?1:uvPDockA(id)],R=glfR(r);dock.push({k:'d:'+id,R,c:col,s:R.join(',')+'|'+col.join(',')})}
   const cvs=[...document.querySelectorAll('#fxin canvas')];const pr=document.getElementById('prc');if(pr&&!document.body.classList.contains('prfull'))cvs.push(pr);
   {const mp=document.getElementById('map');if(mp)cvs.push(mp)/* live fix: the expanded Map shows behind glass windows too (part of H23); hidden or collapsed it has no size and is skipped below */}
+  for(const c of document.querySelectorAll('#lfMv canvas,#lfAu'))cvs.push(c);/* task GSM: the strip's waveform, spectrum, stereo, level and automation views too */
   for(const cv of cvs){if(!cv.width||!cv.height||!cv.getClientRects().length)continue;const r=cv.getBoundingClientRect();if(r.width<24||r.height<16||r.right<0||r.bottom<0||r.left>vw||r.top>vh)continue;
-    const R=glfR(r);if(!cv._glfS)cv._glfS='s:'+(++GLF.seq);disp.push({k:cv._glfS,R,cv,s:R.join(',')+'|'+cv.width+'x'+cv.height,a:R[2]*R[3]})}
+    const R=glfR(r),bg=gsmStrip(cv)?gsmBg(cv):null;if(!cv._glfS)cv._glfS='s:'+(++GLF.seq);disp.push({k:cv._glfS,R,cv,bg,s:R.join(',')+'|'+cv.width+'x'+cv.height+'|'+bg,a:R[2]*R[3]})}
   /* at most 12 displays, the largest */
-  disp.sort((a,b)=>(a.cv.id==='map')-(b.cv.id==='map')||b.a-a.a);/* task UV H28 part 2: the Map after the device displays */if(disp.length>12)disp.length=12;GLF.dock=dock;GLF.disp=disp;uvPSlow(n)}
+  disp.sort((a,b)=>gsmStrip(a.cv)-gsmStrip(b.cv)||b.a-a.a);/* task UV H28 part 2: the Map (task GSM: and its strip) after the device displays */if(disp.length>16)disp.length=16;GLF.dock=dock;GLF.disp=disp;uvPSlow(n)}
 /* where the backdrop comes from: the rectangle scene; in the overview a small copy of the arrangement canvas; with the piano roll in full screen a small copy of it */
 function glfSrc(){return GLE.ovw?'ovw':document.body.classList.contains('prfull')?'pr':'scene'}
 function glfSetSrc(L){const s=GLF.src;if(s==='scene'){glfFeed(L,false);return}const cv=s==='ovw'?arr:document.getElementById('prc');if(!cv)return;
@@ -24831,8 +24839,20 @@ function glfTick(now){const on=GLE.on&&!!GLE.g&&!GLF.fail;if(!on){if(GLF.act||GL
     glfFlats(L,items,GLF.disp||[],GLF.dock||[]);
     /* the displays and the piano roll under a face are copied again at most 20 times a second while playing, twice a second when stopped (most displays stand still then);
        the overview and full-screen piano roll backdrop likewise */
-    if(now-(L.dT||0)>=(play.on?50:500)){L.dT=now;for(const f of GLF.disp||[])if(L.flats.has(f.k)&&W.some(it=>glfOvl(it.R,f.R))){g.markFlatDirty(f.k);GLF.n.flatDirty++}if(GLF.src!=='scene')g.markDirty()}}
+    if(now-(L.dT||0)>=(play.on?50:500)){L.dT=now;for(const f of GLF.disp||[])if(!f.cv._gsm&&L.flats.has(f.k)&&W.some(it=>glfOvl(it.R,f.R))){g.markFlatDirty(f.k);GLF.n.flatDirty++}if(GLF.src!=='scene')g.markDirty()}
+    gsmFresh(L,W)/* task GSM: canvases that count their draws are sent when drawn, not on the clock */}
   GLF.act=any;uvPAfter(now)}
+/* ===== task GSM (the user, 6 Dec 2026: "the wave behind a glass menu must move at 30, or 60 frames a second"): the Map strip behind floating glass =====
+   The strip's canvases count their draws (fit and drawMap bump cv._gsm); a face over one gets its new picture on the next frame instead of
+   every 50 ms (the engine's copy cap, 60 a second at Glass and 30 at Light, still holds). Nothing is sent while the strip stands still. */
+function gsmStrip(cv){return cv.id==='map'||cv.id==='lfAu'||!!(cv.parentElement&&cv.closest('#lfMv'))?1:0}
+/* the colour the page shows under a see-through canvas: its parents' backgrounds, laid over each other up to the first solid one */
+function gsmBg(cv){const L=[];for(let e=cv;e&&e!==document.documentElement;e=e.parentElement){const c=uvPRgba(getComputedStyle(e).backgroundColor);if(c&&c[3]>.01){L.push(c);if(c[3]>=.99)break}}
+  let o=[0,0,0];for(let i=L.length-1;i>=0;i--){const c=L[i];o=[o[0]+(c[0]-o[0])*c[3],o[1]+(c[1]-o[1])*c[3],o[2]+(c[2]-o[2])*c[3]]}return'rgb('+o.map(Math.round).join(',')+')'}
+function gsmFresh(L,W){const v=L.gsm||(L.gsm=new Map());for(const f of GLF.disp||[]){const n=f.cv._gsm|0;if(!n||v.get(f.k)===n)continue;v.set(f.k,n);if(L.flats.has(f.k)&&W.some(it=>glfOvl(it.R,f.R))){L.g.markFlatDirty(f.k);GLF.n.flatDirty++}}}
+{const _fit=fit;fit=function(c){const r=_fit.apply(this,arguments);if(c)c._gsm=(c._gsm|0)+1;return r}}
+{const _dm=drawMap;drawMap=function(){const r=_dm.apply(this,arguments);try{map._gsm=(map._gsm|0)+1}catch(e){}return r}}
+/* ===== end of task GSM ===== */
 /* the frame: after the docked engine, each layer draws what changed (free when nothing did) */
 function glfRender(now){if(!GLF.act)return;for(const L of GLF.L)if(L&&L.vis)try{L.g.render(now)}catch(e){if(!GLF.err){GLF.err=1;console.error('AudioLab glass engine (floating)',e)}}}
 /* the docked engine's scene feed also feeds the layers: the list once per edit, the view and the playhead as uniforms */
@@ -37515,7 +37535,7 @@ function uvPFlats(L,items,seen){if(!UVP.on)return;const now=performance.now(),W=
   for(const T of UVP.T){if(!T.R||!T.el)continue;if(!W.some(it=>glfOvl(it.R,T.R)))continue;T.hit=true;T.covT=now;uvPWatch(T);
     if(play.on&&T.hasCv&&now-(T.tc||0)>=(T.dtCv||UVP.dtCv)){T.cvDue=true;T.tc=now}
     if((T.dirty||!T.cv||T.cvDue||T.parts&&T.parts.size)&&!T.want&&now-(T.t||0)>=(play.on&&T.cv?UVP.dtPlay:UVP.dt)){T.want=true;if(!UVP.q)UVP.q=setTimeout(uvPRun,0)}if(!T.cv)continue;
-    const key='p:'+T.k;glfFlat(L,key,{rect:T.R,radius:0,source:T.cv},T.R.join(',')+'|'+T.cv.width+'x'+T.cv.height,seen);
+    const key='p:'+T.k;glfFlat(L,key,{rect:T.R,radius:0,source:T.cv,alpha:T.k==='mp'/* task GSM */},T.R.join(',')+'|'+T.cv.width+'x'+T.cv.height,seen);
     if(L.uvpv.get(key)!==T.ver){if(L.uvpv.has(key))L.g.markFlatDirty(key);L.uvpv.set(key,T.ver)}}}
 /* after GLF's tick: copies no window covered this frame stop watching the page; their canvases go after UVP.keep ms */
 function uvPAfter(now){for(const T of UVP.T){if(T.hit){T.hit=false;continue}if(T.mo)uvPUnwatch(T);if(T.cv&&now-(T.covT||0)>UVP.keep){T.cv=null;T.g=null}}}
