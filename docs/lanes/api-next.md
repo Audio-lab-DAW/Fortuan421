@@ -8,3 +8,4 @@
 - 6 Dec 3rd run: UP round 3 areas 4, 5, 6 clean (no change). FT2 has no card. QA has nothing new. Next standing: UP area 7.
 - 6 Dec 4th run: UP round 3 area 7 clean (test wait raised). Next standing: FT2 (no card), QA (nothing new), then UP area 8.
 - 6 Dec 4th run: UP round 3 area 8 clean too; round 3 complete. FT2 no card; QA nothing new. Nothing left to do until new lines are added.
+- 6 Dec 5th run: notification history + icons done (API-1). Next standing: UP area, FT2, QA.

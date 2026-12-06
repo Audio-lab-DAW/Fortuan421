@@ -13700,3 +13700,7 @@ Test on your Mac (after the next native-app build):
 - Unplug the output, start the app: after about 10 s ONE sentence naming the device; plug it in: it plays there by itself and the sentence goes away.
 - Plug a USB interface into another port: still found.
 - Summary line: task NB start-up output: the chosen output is found at every start (name from the system's list, the engine waits up to 10 s and on device changes, matches a changed uid by name), alengine 1.03, v0.803; build requested.
+
+## 6 Dec 2026: task API run (notification history and icons)
+The bell's history now keeps every notice with its action (audio arrow to Settings, 'Open it' style buttons) and also the update notices, with a 'See what's new' target. Each toast and history row has a small source icon (audio, engine, update, project, device, MIDI, performance) in theme colours. Marked block 'task API notifications'; test tools/ui-tests/taskAPI_1.py; lint and smoke pass.
+Summary line: notification history keeps all notices with actions plus source icons (taskAPI_1 ok).
