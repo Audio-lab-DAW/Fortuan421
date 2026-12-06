@@ -13,6 +13,12 @@
 //   amps     R2 (dsp doc 2): one reader for a plain patch; Mass, Lens and Folds; the Lattice rings on the crystal's ratios and
 //            rings out after the note; the Beam rings on its pitch; Pulse cuts both at Length (bit-identical hits); Omicron
 //            plays only the selected one; Focus Detune, Interval and Time; the Emitters' tilt and pan; Belly first
+//   R3       Tick (one emission's length, the key sets it, Emissions, identical hits, the crystal rings and ends), Beam
+//            (exactly Time, the falling pitch, the Decay's d, the comb rings on, no clicks), Warp (silent from Length with a
+//            crystal, the pull Up and Down, the squared Attack, held without One-shot), Abduction (0.5 and 2.0 octaves at half
+//            and full Time, Snap, Hold and let go, the mod wheel, the wobble's swing, the heard pitch), the Field (the lab's line
+//            lengths, Space 0 = the same bits, T60 at 50 %, L/R correlation, nothing under 150 Hz, Shimmer stable), the Echo's
+//            ping-pong, the Waves (ranges on Charge and Element 115, a synced Square, Flight seeded), env 2, R3 knobs at both ends
 //   cpu      4 held voices (Fission 4, Fusion 30 %, Stability 80 %, Sub on) at 48 kHz: percent of one core (target < 3 %);
 //            and with all three amplifiers on, Focus 50 % (three readers)
 #include <chrono>
@@ -25,7 +31,8 @@
 
 using namespace al::inst;
 using al::JValue; using al::parseJson;
-namespace al { namespace inst { void acenPattern(uint32_t seed, uint32_t key, uint32_t n, double u[4]); long acenCycles(Instrument* I, bool fired); long acenReaders(Instrument* I); } }
+namespace al { namespace inst { void acenPattern(uint32_t seed, uint32_t key, uint32_t n, double u[4]); long acenCycles(Instrument* I, bool fired); long acenReaders(Instrument* I);
+    double acenAb(Instrument* I, int what); double acenMod(Instrument* I, const std::string& key); void acenFieldLengths(double rate, int out[8]); } }
 namespace {
 int fails = 0;
 void ok(bool c, const std::string& what) { std::printf("%-6s %s\n", c ? "ok" : "FAIL", what.c_str()); if (!c) fails++; }
@@ -95,6 +102,17 @@ double maxD2(const std::vector<float>& x, long a, long b) {
     double m = 0;
     for (long i = std::max(2L, a); i < std::min(b, (long)x.size()); i++) m = std::max(m, (double)std::fabs(x[i] - 2 * x[i - 1] + x[i - 2]));
     return m;
+}
+// the pitch from the autocorrelation in [a, b) seconds: the first lag whose correlation reaches 90 % of the best one
+double acPitch(const Out& o, double a, double b) {
+    const long i0 = (long)(a * o.sr), n = (long)((b - a) * o.sr) / 2, lo = (long)(o.sr / 2000), hi = (long)(o.sr / 40);
+    std::vector<double> r(hi + 1, 0); double best = 0;
+    for (long L = lo; L <= hi; L++) { double s = 0, e1 = 0, e2 = 0; for (long i = 0; i < n; i++) { s += o.L[i0 + i] * (double)o.L[i0 + i + L]; e1 += o.L[i0 + i] * (double)o.L[i0 + i]; e2 += o.L[i0 + i + L] * (double)o.L[i0 + i + L]; } r[L] = s / std::sqrt(e1 * e2 + 1e-30); best = std::max(best, r[L]); }
+    for (long L = lo + 1; L < hi; L++) if (r[L] >= 0.9 * best && r[L] >= r[L - 1] && r[L] >= r[L + 1]) {
+        const double y0 = r[L - 1], y1 = r[L], y2 = r[L + 1], d = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2 + 1e-30);
+        return o.sr / (L + d);
+    }
+    return 0;
 }
 double mtof(double n) { return 440 * std::pow(2.0, (n - 69) / 12); }
 }  // namespace
@@ -344,6 +362,171 @@ int main() {
             }
         ok(nbad == 0, "amps: every amplifier knob at both ends (all three on, 44.1 and 192 kHz): finite, peak under +12 dB" + wk);
     }
+    // ---- R3: Tick, Beam, Warp, Abduction, the Field and Echo, the Waves and env 2 (dsp doc 2.7, 2.8, 3.5 to 3.8) ----
+    {
+        char b[300];
+        auto lastAbove = [](const std::vector<float>& x, double thr) { long k = -1; for (long i = 0; i < (long)x.size(); i++) if (std::fabs(x[i]) > thr) k = i; return k; };
+        // Tick: one emission on C7 is over in about one cycle (0.48 ms) plus the halfband's 0.4 ms; two hits the same bits
+        const std::string tk = "\"mode\":\"Tick\",\"voices\":8,\"mono\":0,\"ipos\":60,\"charge\":4,\"cenv\":0,\"half\":50,\"e115\":40,\"ticks\":1";
+        {
+            auto I = make(SR, tk); const Out o = render(*I, SR, {{0.01, 0.1, 96, 1.0}, {0.11, 0.1, 96, 1.0}}, 0.2);
+            const long a = (long)std::lround(0.01 * SR);
+            const std::vector<float> h1(o.L.begin(), o.L.begin() + (long)(0.1 * SR));
+            const long e = lastAbove(h1, 0), e60 = lastAbove(h1, 1e-3 * peak(h1));
+            const double ms = (e - a) / SR * 1000, ms60 = (e60 - a) / SR * 1000 - 0.406;
+            std::snprintf(b, sizeof b, "tick: one emission on C7: to -60 dB in %.2f ms past the halfband's 0.41 (lab 0.5), exact zeros after %.2f ms, peak %.2f", ms60, ms, peak(o.L));
+            ok(e > a && ms60 < 0.7 && ms < 1.35 && peak(o.L) > 0.05 && peak(o.L) < 2, b);
+            ok(sameBits(o.L, a, (long)std::lround(0.11 * SR), (long)(0.05 * SR)) && acenAb(I.get(), 2) == 0, "tick: two hits are the same bits; the voice ends by itself");
+            const Out o3 = run(tk + ",\"ticks\":3", {{0.01, 0.1, 96, 1.0}}, 0.1);
+            const double ms3 = (lastAbove(o3.L, 0) - a) / SR * 1000;
+            std::snprintf(b, sizeof b, "tick: Emissions 3 makes a short buzz (%.2f ms; lab 1.4 + the halfband)", ms3); ok(ms3 > 1.2 && ms3 < 2.3, b);
+            const Out oc6 = run(tk, {{0.01, 0.1, 84, 1.0}}, 0.1), oc7 = run(tk, {{0.01, 0.1, 96, 1.0}}, 0.1);
+            const double l6 = (lastAbove(oc6.L, 0) - a) / SR * 1000, l7 = (lastAbove(oc7.L, 0) - a) / SR * 1000;
+            std::snprintf(b, sizeof b, "tick: the key sets its length (C6 %.2f ms, C7 %.2f ms)", l6, l7); ok(l6 > l7 + 0.3, b);
+            // Hex Hat: the crystal rings on after the tick, then the voice ends
+            auto H = make(SR, tk + ",\"ticks\":2,\"a2\":-4,\"a2amt\":0,\"lfix\":1,\"lsize\":8,\"lshape\":33.3,\"lring\":22");
+            const Out oh = render(*H, SR, {{0.01, 0.05, 96, 1.0}}, 0.6);
+            const double rl = rms(oh.L, (long)(0.013 * SR), (long)(0.015 * SR)) / peak(oh.L);
+            std::snprintf(b, sizeof b, "tick: with the Lattice it rings on (rms 3 to 5 ms after %.1f dB under the peak) and ends (voices %d)", -20 * std::log10(rl + 1e-30), (int)acenAb(H.get(), 2));
+            ok(rl > 1e-3 && (int)acenAb(H.get(), 2) == 0 && finite(oh), b);
+        }
+        // Beam: exactly Time, the pitch falls from Sweep octaves above, the fade follows the amp Decay
+        const std::string bz = "\"mode\":\"Beam\",\"shot\":1,\"ipos\":40,\"cenv\":0,\"bsweep\":4,\"btime\":150,\"charge\":1";
+        {
+            const Out o = run(bz, {{0.01, 0.05, 48, 1.0}}, 0.4);
+            const long a = (long)std::lround(0.01 * SR), e = lastAbove(o.L, 0);
+            const double ms = (e - a + 1) / SR * 1000;
+            const double fe = zcFreq(o, 0.015, 0.03), fl = zcFreq(o, 0.12, 0.155);
+            std::snprintf(b, sizeof b, "beam: Clean Zap lasts %.2f ms (Time 150), falls from %.0f Hz to %.0f Hz (C3 131 Hz)", ms, fe, fl);
+            ok(ms > 149 && ms <= 150.01 && fe > 4 * fl && fl > 110 && fl < 200, b);
+            const Out od = run(bz + ",\"ad\":2", {{0.01, 0.05, 48, 1.0}}, 0.4);
+            const double r1 = rms(o.L, (long)(0.12 * SR), (long)(0.15 * SR)) / rms(o.L, (long)(0.02 * SR), (long)(0.05 * SR));
+            const double r2 = rms(od.L, (long)(0.12 * SR), (long)(0.15 * SR)) / rms(od.L, (long)(0.02 * SR), (long)(0.05 * SR));
+            std::snprintf(b, sizeof b, "beam: Decay 0.4 s fades with the fall (end/start %.2f), Decay 2 s stays loud (%.2f)", r1, r2); ok(r2 > 2 * r1, b);
+            const Out oh = run(bz + ",\"iso\":\"Basic shapes\",\"ipos\":100,\"bsweep\":3,\"btime\":80,\"a3\":-6,\"a3amt\":90,\"bpol\":\"Odd\"", {{0.01, 0.05, 60, 1.0}}, 0.5);
+            const double ring = rms(oh.L, (long)(0.095 * SR), (long)(0.105 * SR)), ms2 = (lastAbove(oh.L, 1e-4) - a) / SR * 1000;
+            std::snprintf(b, sizeof b, "beam: Hollow Laser's comb rings past Time (rms 5 ms after %.4f, to -80 dB at %.0f ms)", ring, ms2); ok(ring > 1e-3 && ms2 > 85 && ms2 < 400 && finite(oh), b);
+            const double st = maxD2(o.L, a - 4, a + 60), body = maxD2(o.L, a + 200, a + 700), en = maxD2(o.L, e - 200, e + 4);
+            const double bodyE = maxD2(o.L, e - 1500, e - 200);
+            std::snprintf(b, sizeof b, "beam: no click at its start (%.3g) or end (%.3g) beside the body's %.3g", st, en, body); ok(st < 2 * body && en < 2 * bodyE + 1e-3, b);
+        }
+        // Warp: One-shot 600 ms with a 2 s crystal and the comb: silent from 600 ms; the pull takes it up Depth octaves
+        {
+            const std::string wp = "\"mode\":\"Warp\",\"shot\":1,\"len\":600,\"lsync\":\"Free\",\"cenv\":0,\"charge\":2,\"abdir\":\"Up\",\"abdep\":2,\"abwob\":0,\"aa\":0.005";
+            const Out o = run(wp + ",\"a2\":-6,\"a2amt\":98,\"lring\":2000,\"a3\":-8,\"a3amt\":80", {{0.01, 2, 43, 1.0}}, 1.0);
+            const long a = (long)std::lround(0.01 * SR), e = lastAbove(o.L, 0);
+            const double ms = (e - a + 1) / SR * 1000;
+            const Out op = run(wp, {{0.01, 2, 43, 1.0}}, 0.8);
+            const double f1 = zcFreq(op, 0.03, 0.08), f2 = zcFreq(op, 0.56, 0.6);
+            std::snprintf(b, sizeof b, "warp: One-shot 600 ms with a 2 s crystal is silent from %.2f ms; Up 2 octaves (pitch + Charge half as much): crossings %.0f Hz -> %.0f Hz (x %.2f, 7.1)", ms, f1, f2, f2 / f1);
+            ok(ms > 599 && ms <= 600.01 && f2 / f1 > 6.3 && f2 / f1 < 7.9, b);
+            const Out od = run("\"mode\":\"Warp\",\"shot\":1,\"len\":600,\"cenv\":0,\"charge\":2,\"abdir\":\"Down\",\"abdep\":2,\"abwob\":0", {{0.01, 2, 67, 1.0}}, 0.8);
+            const double g1 = zcFreq(od, 0.05, 0.1), g2 = zcFreq(od, 0.55, 0.6);
+            std::snprintf(b, sizeof b, "warp: Down 2 octaves falls (%.0f Hz -> %.0f Hz); Attack near Length swells: %s", g1, g2, "checked below"); ok(g2 < g1 / 2.5, b);
+            const Out os = run(wp + ",\"aa\":10", {{0.01, 2, 43, 1.0}}, 0.8);
+            ok(rms(os.L, (long)(0.05 * SR), (long)(0.1 * SR)) < 0.2 * rms(os.L, (long)(0.5 * SR), (long)(0.55 * SR)), "warp: a long Attack (held to Length) swells over the note: (t / Attack)^2");
+            const Out oh = run("\"mode\":\"Warp\",\"shot\":0,\"len\":300,\"cenv\":0,\"charge\":2,\"abwob\":40,\"ar\":0.05", {{0.01, 0.6, 43, 1.0}}, 1.0);
+            const double held = rms(oh.L, (long)(0.4 * SR), (long)(0.6 * SR)), after = peak(oh.L, (long)(0.75 * SR), -1);
+            std::snprintf(b, sizeof b, "warp: One-shot off holds at the target while the key is down (rms %.3f) and releases (%.2g after)", held, after);
+            ok(held > 0.02 && after < 1e-4 && finite(oh), b);
+            ok(maxD2(o.L, e - 150, e + 4) < 1.5 * maxD2(o.L, e - 1500, e - 150) + 1e-4, "warp: the 3 ms cut at Length does not click");
+        }
+        // Abduction: Up, Depth 2, Time 1 s free, Wobble 0: +0.5 octave at half Time, +2 at Time, back at 0 within Snap
+        {
+            auto I = make(SR, "\"mode\":\"Hover\",\"absync\":\"Free\",\"abtime\":1000,\"abdep\":2,\"abwob\":0,\"absnap\":30,\"as\":100");
+            std::vector<float> L(128), R(128); auto go = [&](double sec) { for (long f = 0; f < (long)(sec * SR); f += 128) I->process(L.data(), R.data(), 128); };
+            I->noteOn(0, 45, 0.9); go(0.1);
+            I->set("abd", 1); go(0.5); const double h = acenAb(I.get(), 0); go(0.5); const double t1 = acenAb(I.get(), 0);
+            I->set("abd", 0); go(0.0213); const double mid = acenAb(I.get(), 0); go(0.0107); const double t2 = acenAb(I.get(), 0);
+            std::snprintf(b, sizeof b, "abduction: +%.3f octave at half Time, +%.3f at Time (lab 0.50, 2.00), %.3f 21 ms after release, %.4f at Snap (30 ms)", h, t1, mid, t2);
+            ok(std::fabs(h - 0.5) < 0.01 && std::fabs(t1 - 2) < 0.01 && mid > 0.2 && mid < 1 && std::fabs(t2) < 1e-9, b);
+            auto Hd = make(SR, "\"mode\":\"Hover\",\"absync\":\"Free\",\"abtime\":200,\"abdep\":3,\"abdir\":\"Down\",\"abwob\":0,\"abhold\":1,\"absnap\":20,\"as\":100");
+            I = std::move(Hd); I->noteOn(0, 57, 0.9);
+            I->set("abd", 1); go(0.3); I->set("abd", 0); go(0.2); const double held = acenAb(I.get(), 0);
+            I->set("abd", 1); go(0.03); const double gone = acenAb(I.get(), 0); I->set("abd", 0); go(0.05); const double still = acenAb(I.get(), 0);
+            std::snprintf(b, sizeof b, "abduction: Down with Hold stays at %.3f octaves after release; pressing again lets go (%.3f, then %.3f)", held, gone, still);
+            ok(std::fabs(held + 3) < 1e-9 && gone == 0 && still == 0, b);
+            auto Iw = make(SR, "\"mode\":\"Hover\",\"abmw\":1,\"abdep\":2,\"abwob\":0,\"as\":100"); I = std::move(Iw);
+            I->noteOn(0, 45, 0.9); I->control(1, 1, 0.5); go(0.01); const double wv = acenAb(I.get(), 0);
+            std::snprintf(b, sizeof b, "abduction: the mod wheel at half pulls %.3f octave (0.5)", wv); ok(std::fabs(wv - 0.5) < 1e-9, b);
+            // with a wobble: it swings around the pull, about +-0.10 octave at Wobble 40 % when it has arrived
+            auto Ib = make(SR, "\"mode\":\"Hover\",\"absync\":\"Free\",\"abtime\":200,\"abdep\":1,\"abwob\":40,\"abrate\":8,\"as\":100"); I = std::move(Ib);
+            I->noteOn(0, 45, 0.9); I->set("abd", 1); go(0.25);
+            double lo = 9, hi = -9; for (int k = 0; k < 60; k++) { go(128 / SR); const double x = acenAb(I.get(), 0); lo = std::min(lo, x); hi = std::max(hi, x); }
+            std::snprintf(b, sizeof b, "abduction: Wobble 40 %% swings %.3f..%.3f octave around the pull of 1 (lab +-0.10)", lo, hi); ok(std::fabs(hi - 1.1) < 0.01 && std::fabs(lo - 0.9) < 0.01, b);
+            // the pitch really moves: Up 1 octave doubles it (autocorrelation)
+            auto Ip = make(SR, "\"mode\":\"Hover\",\"absync\":\"Free\",\"abtime\":50,\"abdep\":1,\"abwob\":0,\"as\":100,\"cenv\":0"); Out op; op.sr = SR; op.L.assign((size_t)(0.6 * SR), 0); op.R = op.L;
+            Ip->noteOn(0, 45, 0.9);
+            for (long f = 0; f < (long)op.L.size(); f += 128) { if (f == 128 * 150) Ip->set("abd", 1); Ip->process(op.L.data() + f, op.R.data() + f, 128); }
+            const double fa = acPitch(op, 0.1, 0.35), fb = acPitch(op, 0.5, 0.59);
+            std::snprintf(b, sizeof b, "abduction: the note goes from %.1f Hz to %.1f Hz (x %.3f, 2)", fa, fb, fb / fa); ok(std::fabs(fb / fa - 2) < 0.02, b);
+        }
+        // the Field and the Echo
+        {
+            int d[8]; acenFieldLengths(44100, d); const int w[8] = {839, 961, 1103, 1267, 1453, 1667, 1913, 2195};
+            bool same = true; for (int i = 0; i < 8; i++) same = same && d[i] == w[i];
+            std::snprintf(b, sizeof b, "field: line lengths at 44.1 kHz %d %d %d %d %d %d %d %d (lab's exact numbers)", d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]); ok(same, b);
+            const std::string ps = "\"mode\":\"Pulse\",\"len\":85";
+            const Out a0 = run(ps, {{0.01, 0.1, 31}}, 0.3), a1 = run(ps + ",\"space\":0,\"echo\":0,\"shim\":80,\"efb\":60", {{0.01, 0.1, 31}}, 0.3);
+            ok(a0.L == a1.L && a0.R == a1.R, "field: Space 0 and Echo 0 leave the output the same bits (Shimmer and Echo feedback set)");
+            // the Field's impulse: a tick through Space 50 %: falls 60 dB in 0.6 to 0.85 s (lab 0.71), left and right uncorrelated
+            const Out f = run(tk + ",\"space\":50", {{0.01, 0.05, 96, 1.0}}, 2.0, 44100);
+            auto win = [&](const std::vector<float>& x, double t) { return rms(x, (long)(t * 44100), (long)((t + 0.02) * 44100)); };
+            double pk = 0, tp = 0; for (double t = 0.012; t < 0.2; t += 0.005) { const double r = std::hypot(win(f.L, t), win(f.R, t)); if (r > pk) { pk = r; tp = t; } }
+            double t60 = -1; for (double t = tp; t < 1.95; t += 0.005) if (std::hypot(win(f.L, t), win(f.R, t)) < pk * 1e-3) { t60 = t - 0.01; break; }
+            double sl = 0, sr2 = 0, slr = 0; for (long i = (long)(0.05 * 44100); i < (long)(0.6 * 44100); i++) { sl += f.L[i] * (double)f.L[i]; sr2 += f.R[i] * (double)f.R[i]; slr += f.L[i] * (double)f.R[i]; }
+            const double cor = slr / std::sqrt(sl * sr2 + 1e-30);
+            double y1 = 0, y2 = 0, el = 0, et = 0; const double kq = 1 - std::exp(-6.283185307179586 * 150 / 44100);
+            for (long i = (long)(0.05 * 44100); i < (long)(0.6 * 44100); i++) { y1 += kq * (f.L[i] - y1); y2 += kq * (y1 - y2); el += y2 * y2; et += f.L[i] * (double)f.L[i]; }
+            std::snprintf(b, sizeof b, "field: Space 50 %% falls 60 dB in %.2f s (lab 0.71, 0.6 to 0.85), L/R correlation %.3f, share under 150 Hz %.2g", t60, cor, el / et);
+            ok(t60 > 0.55 && t60 < 0.9 && std::fabs(cor) < 0.15 && el < 0.01 * et && finite(f), b);
+            const Out sh = run(tk + ",\"space\":100,\"shim\":100", {{0.01, 0.05, 84, 1.0}}, 8.0, 44100);
+            const double e1 = rms(sh.L, (long)(0.5 * 44100), (long)(1.5 * 44100)), e6 = rms(sh.L, (long)(7 * 44100), (long)(8 * 44100));
+            std::snprintf(b, sizeof b, "field: Space 100 %% Shimmer 100 %% stays stable (rms at 1 s %.2g, at 7.5 s %.2g)", e1, e6); ok(finite(sh) && e6 < 0.5 * e1 && peak(sh.L) < 4, b);
+            // the Echo: 1/8 at 120 bpm = 250 ms, Feedback 50 %: left at 250 and 750 ms, right at 500 ms
+            const Out ec = run(tk + ",\"echo\":100,\"efb\":50,\"enote\":\"1/8\",\"e1x\":100", {{0.0, 0.05, 84, 1.0}}, 1.2);
+            auto pkw = [&](const std::vector<float>& x, double t) { return peak(x, (long)((t - 0.005) * SR), (long)((t + 0.01) * SR)); };
+            const double l1 = pkw(ec.L, 0.25), r1 = pkw(ec.R, 0.25), l2 = pkw(ec.L, 0.5), r2 = pkw(ec.R, 0.5), l3 = pkw(ec.L, 0.75), r3 = pkw(ec.R, 0.75);
+            std::snprintf(b, sizeof b, "echo: 250 ms ping-pong: 250 ms L %.3f R %.3f, 500 ms L %.3f R %.3f, 750 ms L %.3f R %.3f", l1, r1, l2, r2, l3, r3);
+            ok(l1 > 0.01 && l1 > 10 * r1 && r2 > 10 * l2 && l3 > 10 * r3 && r2 < r1 + l1 && l3 < r2, b);
+        }
+        // the Waves and env 2
+        {
+            auto I = make(SR, "\"mode\":\"Hover\",\"as\":100,\"w1shape\":\"Sine\",\"w1rate\":2,\"w1to\":\"charge, e115\",\"w1amt\":50,\"charge\":2");
+            std::vector<float> L(128), R(128);
+            I->noteOn(0, 40, 0.9);
+            double mn = 99, mx = -99, en = 99, ex = -99;
+            for (int k = 0; k < 400; k++) { I->process(L.data(), R.data(), 128); const double c = acenMod(I.get(), "charge"), e = acenMod(I.get(), "e115"); mn = std::min(mn, c); mx = std::max(mx, c); en = std::min(en, e); ex = std::max(ex, e); }
+            std::snprintf(b, sizeof b, "waves: Sine 2 Hz at 50 %% on Charge 2 moves it %.2f..%.2f (2 x 2^-+1.75), Element 115 50 %% %.1f..%.1f (+-37.5)", mn, mx, en, ex);
+            ok(mn > 0.59 && mn < 0.61 && mx > 6.6 && mx < 6.74 && en > 12.4 && en < 13 && ex > 87 && ex < 87.6, b);
+            const Out sq = run("\"mode\":\"Hover\",\"as\":100,\"w1shape\":\"Square\",\"w1sync\":\"Note\",\"w1note\":\"1/8\",\"w1to\":\"level\",\"w1amt\":-30", {{0.0, 2, 45}}, 1.0);
+            const double qa = rms(sq.L, (long)(0.3 * SR), (long)(0.35 * SR)), qb = rms(sq.L, (long)(0.42 * SR), (long)(0.47 * SR));
+            std::snprintf(b, sizeof b, "waves: a synced Square on Level (-30 %%, 1/8 at 120 bpm) pumps: %.3f then %.3f", qa, qb); ok(qb > 2.5 * qa && qb < 4.5 * qa, b);
+            const Out fl = run("\"mode\":\"Hover\",\"as\":100,\"w2shape\":\"Flight\",\"w2rate\":4,\"w2to\":\"a1amt\",\"w2amt\":100", {{0.0, 2, 45}}, 1.5);
+            const Out fl2 = run("\"mode\":\"Hover\",\"as\":100,\"w2shape\":\"Flight\",\"w2rate\":4,\"w2to\":\"a1amt\",\"w2amt\":100", {{0.0, 2, 45}}, 1.5);
+            ok(fl.L == fl2.L && finite(fl) && peak(fl.L) > 0.05, "waves: Flight on Mass is seeded (two renders the same bits) and stays finite");
+            auto E2 = make(SR, "\"mode\":\"Hover\",\"as\":100,\"mto\":\"half\",\"mamt\":-80,\"ma\":0.01,\"md\":0.2,\"ms\":0");
+            E2->noteOn(0, 45, 0.9);
+            double h0 = 0, h1 = 0; for (int k = 0; k < 8; k++) E2->process(L.data(), R.data(), 128); h0 = acenMod(E2.get(), "half");
+            for (int k = 0; k < 300; k++) E2->process(L.data(), R.data(), 128); h1 = acenMod(E2.get(), "half");
+            std::snprintf(b, sizeof b, "env 2: -80 %% on Half-life takes it to %.1f %% at the peak, back to %.1f %% after the decay", h0, h1); ok(h0 < 70 && h1 > 99.9, b);
+        }
+        // every R3 knob at both ends in Tick, Beam and Warp, at 44.1 and 192 kHz
+        {
+            int nbad = 0; std::string wk;
+            for (const char* k : {"ticks", "btime", "bsweep", "len", "abdep", "abtime", "abwob", "abrate", "absnap", "space", "shim", "echo", "efb", "w1rate", "w1amt", "mamt", "ad", "aa"})
+                for (const char* md : {"Tick", "Beam", "Warp"}) for (double sr : {44100.0, 192000.0}) for (int e = 0; e < 2; e++) {
+                    auto I0 = makeInstrument("acen"); double lo2 = 0, hi2 = 1;
+                    for (const ParamInfo& pi : I0->params()) if (pi.key == k) { lo2 = pi.min; hi2 = pi.max; }
+                    char js[400]; std::snprintf(js, sizeof js, "\"mode\":\"%s\",\"mono\":0,\"a2\":-6,\"a3\":-6,\"space\":30,\"echo\":30,\"absync\":\"Free\",\"abd\":1,\"w1to\":\"charge,bsweep\",\"w1amt\":60,\"mto\":\"e115\",\"mamt\":50,\"%s\":%.6g", md, k, e ? hi2 : lo2);
+                    const Out o = run(js, {{0.0, 0.3, 24}, {0.05, 0.3, 108}, {0.1, 0.2, 60}}, 0.8, sr);
+                    if (!finite(o) || peak(o.L) > 4 || peak(o.R) > 4) { nbad++; wk += std::string(" ") + k + "@" + md + (e ? "=max" : "=min"); }
+                }
+            ok(nbad == 0, "R3 knobs at both ends in Tick, Beam and Warp (44.1 and 192 kHz, Field, Echo, Abduction, Waves on): finite, peak under +12 dB" + wk);
+            const Out b1 = run(bz + ",\"space\":40,\"echo\":30", {{0.0, 0.3, 48}}, 0.8, 48000, 1), b2 = run(bz + ",\"space\":40,\"echo\":30", {{0.0, 0.3, 48}}, 0.8, 48000, 512);
+            ok(b1.L == b2.L && b1.R == b2.R, "R3 blocks: a zap with the Field and Echo is the same bits at 1 and 512 frames per call");
+        }
+    }
     // ---- cpu: 4 held voices ----
     {
         auto I = make(48000, "\"mode\":\"Hover\",\"mono\":0,\"fiss\":4,\"fus\":30,\"stab\":80,\"sub\":-6,\"charge\":3,\"as\":100");
@@ -363,8 +546,14 @@ int main() {
         const auto t3 = std::chrono::steady_clock::now();
         for (long f = 0; f < (long)r3.L.size(); f += 128) I3->process(r3.L.data() + f, r3.R.data() + f, 128);
         const double s3 = std::chrono::duration<double>(std::chrono::steady_clock::now() - t3).count();
-        char b[260]; std::snprintf(b, sizeof b, "cpu: 4 held voices at 48 kHz: %.2f %% of one core (target under 3 %%); a Pulse bass line: %.2f %%; all three amplifiers, three readers: %.2f %%", s / sec * 100, s1 / 4 * 100, s3 / 4 * 100);
-        ok(s / sec * 100 < 8 && peak(o.L) > 0.01 && finite(r3) && peak(r3.L) > 0.01, b);
+        auto I4 = make(48000, "\"mode\":\"Hover\",\"mono\":0,\"fiss\":4,\"fus\":30,\"stab\":80,\"sub\":-6,\"charge\":3,\"as\":100,\"space\":50,\"shim\":40,\"echo\":30,\"w1to\":\"charge\",\"w1amt\":30,\"w1shape\":\"Flight\",\"abd\":1");
+        Out r4; r4.L.assign((size_t)(4 * 48000), 0); r4.R = r4.L;
+        for (int p : {36, 43, 48, 55}) I4->noteOn(0, p, 0.8);
+        const auto t4 = std::chrono::steady_clock::now();
+        for (long f = 0; f < (long)r4.L.size(); f += 128) I4->process(r4.L.data() + f, r4.R.data() + f, 128);
+        const double s4 = std::chrono::duration<double>(std::chrono::steady_clock::now() - t4).count();
+        char b[360]; std::snprintf(b, sizeof b, "cpu: 4 held voices at 48 kHz: %.2f %% of one core (target under 3 %%); a Pulse bass line: %.2f %%; all three amplifiers, three readers: %.2f %%; 4 voices + Field, Shimmer, Echo, a Wave, Abduction: %.2f %%", s / sec * 100, s1 / 4 * 100, s3 / 4 * 100, s4 / 4 * 100);
+        ok(s / sec * 100 < 8 && peak(o.L) > 0.01 && finite(r3) && peak(r3.L) > 0.01 && finite(r4) && peak(r4.L) > 0.01, b);
     }
     std::printf("acen_check: %s\n", fails ? ("FAIL " + std::to_string(fails)).c_str() : "PASS");
     return fails ? 1 : 0;

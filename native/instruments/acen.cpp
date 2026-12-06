@@ -8,8 +8,24 @@
 // Element 115 with 'critical', Sub, Phase lock), modes Hover and Pulse with Length and sync. R2 the amplifiers Bend,
 // Lattice and Beam, Omicron and Delta, Focus, the Emitters and Belly first. R3 Tick, Beam, Warp, Abduction, the Field, the
 // Waves and the second envelope. R4 Transmission, the sample isotope, Render, the display report, Morph and State B.
-// Done: R1, R2. Until their step, the other ids are read and kept (main = false) and modes Tick, Beam, Warp and Talk play
-// like Hover.
+// Done: R1, R2, R3. Until their step, the other ids are read and kept (main = false); mode Talk plays like Hover until R4,
+// and Warp's Morph to State B waits for R4 (Warp runs its Abduction pull and its level now).
+//
+// R3 (dsp doc 2.7, 2.8, 3.5 to 3.8, 4.1): Tick fires exactly Emissions cycles (skipped ones count), Phase lock forced, flat
+// level, no DC blocker (a single cycle needs none and the blocker would leave a 12 Hz tail), the crystal fed for at most
+// Emissions cycles (n_exc), then the crystal and the comb ring out. Beam: one-shot of exactly Time, the pitch itself swept
+// (f0 x 2^(Sweep e^(-3t/Time)), under 0.2 sr), the comb follows it with no sweep of its own, level 0.5 ms up, e^(-3 d t /
+// Time) with d = 0.4 / Decay (0.05..4), the last 3 ms down; then the crystal and comb ring out. Warp: Length (ms or sync),
+// level (t / Attack)^2 (Attack held to Length), the Abduction settings run by themselves with p = t / Length (pitch and
+// Charge); One-shot cuts at Length with 3 ms (crystal and comb too), otherwise it holds and releases. Abduction: one pull
+// for the instrument (button 'abd', or the mod wheel with abmw = 1: then the wheel is the pull and no vibrato), Time free or
+// synced, Snap, Hold (pressing again lets go); pitch, Charge and the emitters move. The Field (8 lines, Householder, 3
+// all-passes, 150 Hz high pass, shimmer one octave up) and the ping-pong Echo, per instrument, fed by the emitters' sends
+// (30 % in the centre to 100 % at the rim; the Sub never); skipped while Space and Echo are 0 (then the output is the same
+// bits as without them). The Waves (Sine, Triangle, Saw, Square, Flight; free in Hz or synced to w1note/w2note, counted from
+// the song's start, or from the note that woke the instrument while the song is stopped) and the second envelope move up
+// to three controls each (amount x value x half the range, octaves for Charge, Size, times and rates), worked out every 32
+// samples; the second envelope of the newest voice drives its targets.
 //
 // How a note goes (dsp doc 1.3 to 1.9, 2.1 to 2.6): up to three READERS of the reactor (Bend's, Lattice's, Beam's; each a
 // full emission train with its own cycle clock, computed once when they are the same numbers) run at 2 x the rate: every
@@ -37,6 +53,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <vector>
 #include "../engine/core/device.h"   // NodeFloatState
@@ -130,6 +147,110 @@ constexpr double kLat[4][12] = {
 // dsp doc 2.5: Spread 'Interval', semitones by zones of u = 1 - Focus (under 0.2, 0.2, 0.4, 0.6, 0.8 and up)
 constexpr double kIvL[5] = {0, 12, 12, 12, 24}, kIvB[5] = {0, 0, 7, 19, 19};
 inline std::string lower(std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+
+// a two-pole high pass (the coefficients are shared: the 150 Hz Butterworth of dsp doc 2.6 and 3.7), its own state
+struct Hp2 {
+    double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    void clear() { x1 = x2 = y1 = y2 = 0; }
+    double run(double x, const double* c) { const double y = c[0] * x + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }
+};
+inline int pow2At(int n) { int s = 1; while (s < n) s <<= 1; return s; }
+
+// dsp doc 3.7: the Field, one per instrument (stereo in, stereo wet out, already x its wet level)
+struct Field {
+    static constexpr int NL = 8;
+    std::vector<float> line, sh, ap; int lm = 0, sm = 0, am = 0, w = 0, sw = 0;
+    int d[NL]; int apd[2][3]; int apW = 0; double apg[3] = {0.6, 0.6, 0.5};
+    double g[NL], h[NL], lp[NL], kl = 0.5, shLp = 0, fbs = 0, wg = 0, spaceC = -1, sr = 48000;
+    long t = 0; int W = 1, B = 1;
+    Hp2 hp[2];
+    // the eight line lengths: 19 ms x 1.618034^(k / 3.5), odd, no common divisor (44.1 kHz: 839 961 1103 1267 1453 1667 1913 2195)
+    static void lengths(double rate, int out[NL]) {
+        for (int k = 0; k < NL; k++) {
+            int x = (int)std::lround(0.019 * rate * std::pow(1.6180339887, k / 3.5)) | 1;
+            for (bool clash = true; clash;) { clash = false; for (int j = 0; j < k; j++) if (std::gcd(x, out[j]) > 1) { clash = true; x += 2; break; } }
+            out[k] = x;
+        }
+    }
+    void prepare(double rate) {
+        sr = rate; lengths(rate, d);
+        lm = pow2At(d[NL - 1] + 4); line.assign((size_t)lm * NL, 0.f);
+        W = std::max(2, (int)(0.080 * rate)); B = d[0];
+        sm = pow2At(W + B + 4); sh.assign(sm, 0.f);
+        const double ms[3] = {5.3, 7.9, 3.1};
+        for (int c = 0; c < 2; c++) for (int s = 0; s < 3; s++) apd[c][s] = std::max(1, (int)std::lround(ms[s] * (c ? 1.07 : 1.0) * 0.001 * rate));
+        am = pow2At(apd[1][1] + 4); ap.assign((size_t)am * 6, 0.f);
+        kl = 1 - std::exp(-kTau * 5000 / rate);
+        clear();
+    }
+    void clear() {
+        std::fill(line.begin(), line.end(), 0.f); std::fill(sh.begin(), sh.end(), 0.f); std::fill(ap.begin(), ap.end(), 0.f);
+        for (int k = 0; k < NL; k++) lp[k] = 0;
+        shLp = 0; w = sw = apW = 0; t = 0; hp[0].clear(); hp[1].clear(); spaceC = -1;
+    }
+    // the loop's numbers for this Space and Shimmer (0..1)
+    void set(double space, double shim) {
+        if (space != spaceC) {
+            spaceC = space;
+            const double T60 = 0.3 * std::pow(8.0, space);
+            for (int k = 0; k < NL; k++) { g[k] = std::pow(10.0, -3.0 * d[k] / (T60 * sr)); h[k] = std::pow(g[k], 1.0 / 0.6 - 1.0); }
+            wg = 0.38 * space * std::pow(8.0, -0.5 * space);   // run 4: the room gets longer, not louder
+        }
+        fbs = 0.6 * shim * (1 - 0.5 * space);
+    }
+    void run(double inL, double inR, const double* hc, double& oL, double& oR) {
+        double x[2] = {hp[0].run(inL, hc), hp[1].run(inR, hc)};
+        for (int c = 0; c < 2; c++) for (int s = 0; s < 3; s++) {   // all-pass: v = x + g v(n - d); y = -g v + v(n - d)
+            float* b = ap.data() + (size_t)(c * 3 + s) * am;
+            const double vd = b[(apW - apd[c][s]) & (am - 1)], v = x[c] + apg[s] * vd;
+            b[apW] = (float)v; x[c] = -apg[s] * v + vd;
+        }
+        apW = (apW + 1) & (am - 1);
+        double v[NL], sum = 0;
+        for (int k = 0; k < NL; k++) {
+            const double seg = line[(size_t)k * lm + ((w - d[k]) & (lm - 1))];
+            lp[k] += kl * (seg - lp[k]);
+            v[k] = h[k] * seg + (1 - h[k]) * lp[k]; sum += v[k];
+        }
+        double s = 0;
+        if (fbs > 0) {   // the shimmer: two taps of the wet mono, 80 ms sin^2 windows half a window apart, running twice as fast
+            for (int o = 0; o < 2; o++) {
+                const int ph = (int)((t + (o ? W / 2 : 0)) % W);
+                const double wv = std::sin(kPi * ph / W);
+                s += sh[(sw - (B + (W - ph))) & (sm - 1)] * wv * wv;
+            }
+            shLp += kl * (s - shLp); s = shLp;
+        } else shLp = 0;
+        const double q = 0.25 * sum;
+        for (int k = 0; k < NL; k++) line[(size_t)k * lm + w] = (float)(x[k & 1] + fbs * s + g[k] * (v[k] - q));
+        const double L = v[0] - v[1] + v[2] - v[3] + v[4] - v[5] + v[6] - v[7], R = v[0] + v[1] - v[2] - v[3] + v[4] + v[5] - v[6] - v[7];
+        sh[sw] = (float)(0.25 * (L + R)); sw = (sw + 1) & (sm - 1);
+        w = (w + 1) & (lm - 1); t++;
+        oL = 0.75 * wg * L; oR = 0.75 * wg * R;
+    }
+};
+// dsp doc 3.7: the Echo, ping-pong (repeat r at r x time, Feedback^(r - 1), odd ones left, even ones right, x 1.41), each
+// pass through a 6 kHz low pass and a 200 Hz high pass (one pole each)
+struct Echo {
+    std::vector<float> a, b; int m = 1, w = 0; double kl = 0.5, rh = 0.99, lA = 0, lB = 0, hxA = 0, hyA = 0, hxB = 0, hyB = 0;
+    Hp2 hp;
+    void prepare(double rate) {
+        m = pow2At((int)(4.0 * rate) + 8); a.assign(m, 0.f); b.assign(m, 0.f);
+        kl = 1 - std::exp(-kTau * 6000 / rate); rh = std::exp(-kTau * 200 / rate);
+        clear();
+    }
+    void clear() { std::fill(a.begin(), a.end(), 0.f); std::fill(b.begin(), b.end(), 0.f); w = 0; lA = lB = hxA = hyA = hxB = hyB = 0; hp.clear(); }
+    int maxD() const { return m - 4; }
+    void run(double in, int D, double fb, const double* hc, double& oL, double& oR) {
+        const double x = hp.run(in, hc);
+        double yA = a[(w - D) & (m - 1)], yB = b[(w - D) & (m - 1)];
+        lA += kl * (yA - lA); { const double y = lA - hxA + rh * hyA; hxA = lA; hyA = y; yA = y; }
+        lB += kl * (yB - lB); { const double y = lB - hxB + rh * hyB; hxB = lB; hyB = y; yB = y; }
+        a[w] = (float)(x + fb * yB); b[w] = (float)(fb * yA);
+        w = (w + 1) & (m - 1);
+        oL = 1.41 * yA; oR = 1.41 * yB;
+    }
+};
 }  // namespace as3
 
 class ProximaCentauri : public Instrument {
@@ -202,18 +323,47 @@ public:
         else if (key == "config") { omicron_ = as3::lower(v) == "omicron"; targets(); }
         else if (key == "fshape") { const std::string l = as3::lower(v); spread_ = l == "interval" ? 1 : l == "time" ? 2 : 0; }
         else if (key == "bpol") odd_ = as3::lower(v) == "odd";
+        // R3: Abduction, the Echo's time, the Waves and their targets
+        else if (key == "abdir") { abSg_ = as3::lower(v) == "down" ? -1 : 1; targets(); }
+        else if (key == "absync") { abSync_ = !as3::isFree(v); targets(); }
+        else if (key == "abnote") { abBeats_ = as3::noteBeats(v, 4); targets(); }
+        else if (key == "enote") eBeats_ = as3::noteBeats(v, 0.75);
+        else if (key == "w1sync" || key == "w2sync") wSync_[key[1] - '1'] = !as3::isFree(v);
+        else if (key == "w1note" || key == "w2note") wBeats_[key[1] - '1'] = as3::noteBeats(v, 1);   // AS1 run 4's proposal: the synced Wave's note value
+        else if (key == "w1shape" || key == "w2shape") {
+            static const char* const S[5] = {"sine", "triangle", "saw", "square", "flight"};
+            const std::string l = as3::lower(v);
+            for (int i = 0; i < 5; i++) if (l == S[i]) wShape_[key[1] - '1'] = i;
+        }
+        else if (key == "w1to" || key == "w2to" || key == "mto") parseTargets(key == "mto" ? 2 : key[1] - '1', v);
         // the other texts are read from their step on
     }
     // a switch the page may send as a number
     void setExtra(const std::string& key, double v) override {
         if (key == "mode" && v >= 0 && v < 6) mode_ = (int)v;
         else if (key == "lsync") lsync_ = v >= 0.5;
+        else if (key == "absync") { abSync_ = v >= 0.5; targets(); }
+        else if (key == "abdir") { abSg_ = v < 0.5 ? 1 : -1; targets(); }   // 0 Up, 1 Down
+        else if (key == "w1sync") wSync_[0] = v >= 0.5;
+        else if (key == "w2sync") wSync_[1] = v >= 0.5;
+        else if (key == "w1shape" && v >= 0 && v < 5) wShape_[0] = (int)v;
+        else if (key == "w2shape" && v >= 0 && v < 5) wShape_[1] = (int)v;
         else if (key == "config") { omicron_ = v < 0.5; targets(); }   // 0 Omicron, 1 Delta (the menu's order)
         else if (key == "fshape" && v >= 0 && v < 3) spread_ = (int)v;
         else if (key == "bpol") odd_ = v < 0.5;   // 0 Odd, 1 All
     }
 
+    // the mod wheel is the Abduction's pull while abmw is on (then it gives no vibrato)
+    bool control(int kind, int num, double v) override {
+        if (kind == 1 && num == 1 && k_.abmw) { abWheel_ = as3::clampd(v, 0, 1); return true; }
+        return Instrument::control(kind, num, v);
+    }
+    void songPos(long frame, double beat0) override { songF_ = frame; beat0_ = beat0; songNew_ = true; }
+
     // ---- for the checks (native/instruments/tests/acen_check.cpp)
+    double abPitch() const { return abP_; }   // the Abduction's pitch offset now (octaves)
+    double abPull() const { return abC_; }
+    double modValue(const std::string& key) const { return q(key); }   // a control with the Waves and env 2 on it
     static void patternFor(uint32_t seed, uint32_t key, uint32_t n, double u[4]) { as3::pattern(seed, key, n, u); }
     long cyclesFired() const { return fired_; }
     long cyclesAll() const { return cycles_; }
@@ -238,7 +388,13 @@ protected:
             const double w0 = as3::kTau * 150 / sr_, cs = std::cos(w0), al = std::sin(w0) / (2 * 0.7071067811865476), a0 = 1 + al;
             hb0_ = (1 + cs) / 2 / a0; hb1_ = -(1 + cs) / a0; hb2_ = hb0_; ha1_ = -2 * cs / a0; ha2_ = (1 - al) / a0;
             hx1_ = hx2_ = hy1_ = hy2_ = 0;
+            hc_[0] = hb0_; hc_[1] = hb1_; hc_[2] = hb2_; hc_[3] = ha1_; hc_[4] = ha2_;
         }
+        // R3: the Field and the Echo (their lines sized here), the Abduction, the Waves' clock
+        field_.prepare(sr_); echo_.prepare(sr_); fieldOn_ = echoOn_ = false;
+        abPrev_ = false; abAct_ = abStuck_ = false; abRel_ = 0; abT_ = 0; abC_ = abW_ = abPh_ = abP_ = abQ_ = 0; abCe_ = -1;
+        wclk_ = 0; modCnt_ = 0; songPrev_ = -1; playing_ = false; songNew_ = false;
+        for (double& x : mtOff_) x = 0;
         settle();
         pitchModReset();
     }
@@ -252,8 +408,10 @@ protected:
         // the key stack (mono's legato and its return to a held key)
         removeHeld(pitch);
         if (held_ < kHeld) heldK_[held_++] = pitch;
-        // mono legato (not in Pulse: every Pulse note is a new hit): the sounding voice takes the new pitch
-        if (mono && mode_ != as3::Pulse && held_ > 1) {
+        // the Waves' clock while the song is stopped: from the note that wakes the instrument
+        if (!playing_) { bool any = false; for (const V& v : v_) if (v.on) any = true; if (!any) wclk_ = 0; }
+        // mono legato (Hover and Talk only: every Pulse, Tick, Beam and Warp note is a new hit): the sounding voice takes the new pitch
+        if (mono && legatoMode() && held_ > 1) {
             for (V& v : v_) if (v.on && !v.fade && v.held && !v.rel) {
                 v.tgt = pitch; v.key = pitch; v.vel = as3::clampd(vel, 0, 1);
                 if (p("glide") <= 0) v.semi = pitch;
@@ -279,13 +437,14 @@ protected:
         const bool mono = p("mono") >= 0.5;
         for (V& v : v_) {
             if (!v.on || !v.held || v.key != pitch) continue;
-            if (mono && mode_ != as3::Pulse && held_ > 0) {   // back to the newest key still held, legato
+            if (mono && legatoMode() && held_ > 0 && !v.win && !v.shot) {   // back to the newest key still held, legato
                 v.tgt = v.key = heldK_[held_ - 1];
                 if (p("glide") <= 0) v.semi = v.tgt;
                 continue;
             }
             v.held = false;
-            if (!v.pulse && !v.shot) release(v);
+            if (!v.win && !v.shot) release(v);
+            else if (v.win || v.shot) v.env2.release(std::max(1L, (long)std::lround(std::max(0.002, p("mr")) * sr_)));
         }
     }
     void onAllOff() override {
@@ -296,7 +455,16 @@ protected:
     void renderSpan(float* L, float* R, int n) override {
         NodeFloatState fz;   // flush-to-zero for the whole call: no denormal stalls in any recursive state
         Fr F; F.h = as3::hbTaps().h;
+        if (songNew_) {   // the song moves: the Waves count from its start; it stands still: from the note that woke the instrument
+            songNew_ = false; playing_ = songPrev_ >= 0 && songF_ != songPrev_; songPrev_ = songF_;
+        } else playing_ = false;
+        const long song0 = songF_;
         for (int j = 0; j < n; j++) {
+            if ((modCnt_++ & 31) == 0 && (nMt_ > 0 || modWas_)) updateMods(playing_ ? (double)(song0 + j) : (double)wclk_, playing_);
+            wclk_++;
+            abTick();
+            F.abP = abP_; F.abC = abQ_;
+            if (abC_ != abCe_ && (modCnt_ & 15) == 1) { abCe_ = abC_; emitTargets(); }
             F.pm = pitchMod(sr_);
             F.tune = sTune_.tick(); F.chg = sCharge_.tick(); F.ktr = sTrack_.tick(); F.e115 = sE115_.tick();
             F.gSub = sSub_.tick(); F.g[0] = sA1_.tick(); F.g[1] = sA2_.tick(); F.g[2] = sA3_.tick();
@@ -314,7 +482,9 @@ protected:
             if (spread_ == 2 && u > 0) { s[1] = dRead(0, 0.045 * u * u * sr_); s[2] = dRead(1, 0.090 * u * u * sr_); }
             dw_ = (dw_ + 1) & (dSize_ - 1);
             // the Emitters (dsp doc 2.6): tilt and pan per amplifier, the Sub in the centre
-            double oL = s[3], oR = s[3];
+            double oL = s[3], oR = s[3], snL = 0, snR = 0;
+            const double gSp = sSpace_.tick(), gSh = sShim_.tick(), gEc = sEcho_.tick(), gEf = sEfb_.tick();
+            const bool fx = gSp > 0 || gEc > 0;
             for (int a = 0; a < 3; a++) {
                 double x = s[a];
                 const double lo = lp_[a] += kLp_ * (x - lp_[a]);
@@ -323,11 +493,12 @@ protected:
                     if (ty != tyC_[a]) { tyC_[a] = ty; const double g0 = std::pow(10.0, -3 * std::fabs(ty) / 20); tyL_[a] = g0 * std::pow(10.0, -9 * ty / 20); tyH_[a] = g0 * std::pow(10.0, 9 * ty / 20); }
                     x = tyL_[a] * lo + tyH_[a] * (x - lo);
                 }
-                const double pn = as3::clampd(sPan_[a].tick(), -1, 1);
-                if (pn == 0) { oL += x; oR += x; }
+                const double pn = as3::clampd(sPan_[a].tick(), -1, 1), snd = sSend_[a].tick();
+                if (pn == 0) { oL += x; oR += x; if (fx) { snL += snd * x; snR += snd * x; } }
                 else {
                     if (pn != pnC_[a]) { pnC_[a] = pn; pnL_[a] = std::sqrt(2.0) * std::cos((pn + 1) * as3::kPi / 4); pnR_[a] = std::sqrt(2.0) * std::sin((pn + 1) * as3::kPi / 4); }
                     oL += pnL_[a] * x; oR += pnR_[a] * x;
+                    if (fx) { snL += snd * pnL_[a] * x; snR += snd * pnR_[a] * x; }
                 }
             }
             // Belly first, always on: the side under 150 Hz is removed (one biquad for the instrument)
@@ -337,7 +508,24 @@ protected:
                 sh = hb0_ * side + hb1_ * hx1_ + hb2_ * hx2_ - ha1_ * hy1_ - ha2_ * hy2_;
                 hx2_ = hx1_; hx1_ = side; hy2_ = hy1_; hy1_ = sh;
             }
-            double yl = (mid + sh) * gLvl, yr = (mid - sh) * gLvl;
+            double yl = mid + sh, yr = mid - sh;
+            if (fx) {   // the Echo, then the Field (it takes 30 % of the Echo's repeats too); both wet, added to the dry sound
+                double eL = 0, eR = 0;
+                if (gEc > 0) {
+                    if (!echoOn_) { echo_.clear(); echoOn_ = true; }
+                    const int D = (int)as3::clampd(std::lround(eBeats_ * 60.0 / bpm_ * sr_), 1, echo_.maxD());
+                    echo_.run(0.5 * (snL + snR), D, gEf, hc_, eL, eR);
+                    eL *= gEc; eR *= gEc;
+                } else echoOn_ = false;
+                double fL = 0, fR = 0;
+                if (gSp > 0) {
+                    if (!fieldOn_) { field_.clear(); fieldOn_ = true; }
+                    if ((modCnt_ & 31) == 2 || field_.spaceC < 0) field_.set(gSp, gSh);
+                    field_.run(snL + 0.3 * eL, snR + 0.3 * eR, hc_, fL, fR);
+                } else fieldOn_ = false;
+                yl += eL + fL; yr += eR + fR;
+            } else fieldOn_ = echoOn_ = false;
+            yl *= gLvl; yr *= gLvl;
             if (!std::isfinite(yl) || !std::isfinite(yr)) { yl = yr = 0; panic(); }
             L[j] = (float)yl; R[j] = (float)yr;
             frame_++;
@@ -374,13 +562,14 @@ private:
         uint32_t n = 0; bool fired = true, stale = false;
         double jit = 0, amp = 1, cmul = 1, half = 1, FUS = 0, decMul = 1, dec = 1, te = .1, ts = .1;
         int k = 1, slot = -1; bool decOn = false; double theta = 0;
+        uint32_t lim = 0; bool done = false;   // mode Tick: the reader stops after lim cycles (skipped ones count)
         const float* fa = nullptr; const float* fb = nullptr; double fm = 0;   // the isotope's two frames at the chosen mip level
         float yprev[as3::kG + 1], ycur[as3::kG + 1]; int gNext = 0; double lastPhi = 0, lastY = 0;
         // Bend's warp (dsp doc 2.2), set per cycle: w(phi) = a phi + b wd (atan((phi - x0) / wd) + atan(x0 / wd))
         bool warp = false; double wa = 1, wb = 0, wwd = 1, wx0 = .5, wat0 = 0, pwPrev = 0, fr2 = .01, ff2 = .01, folds = 0;
         as3::Hb hb; double dcx = 0, dcy = 0, out = 0;
         void clear() {
-            n = 0; slot = -1; decOn = false; theta = 0; fired = true; stale = false;
+            n = 0; slot = -1; decOn = false; theta = 0; fired = true; stale = false; done = false;
             std::memset(yprev, 0, sizeof yprev); std::memset(ycur, 0, sizeof ycur); gNext = 0; lastPhi = 0; lastY = 0;
             warp = false; pwPrev = 0; folds = 0; hb.reset(); dcx = dcy = out = 0;
         }
@@ -395,6 +584,12 @@ private:
     };
     struct V {
         bool on = false, held = false, rel = false, pulse = false, shot = false, drift = false, tail = false;
+        int kind = as3::Pulse; bool win = false;   // the note's mode; win: exactly lenN long (Pulse, Beam, Warp with One-shot)
+        long flush = 0;                            // Tick: output samples since every reader stopped
+        double bE = 0, bEMul = 1, bD = 1;          // Beam: e^(-3 t / Time), its step, the fade's d
+        double wpPh = 0; long attN = 1;            // Warp: the pull's wobble phase, the squared attack's length
+        double cMul = 1;                           // Charge x 2^(the Abduction's and the Warp pull's octaves)
+        Env env2;                                  // the second envelope
         int key = 0, fade = 0, fadeN = 1; uint32_t born = 0; double vel = 0;
         double semi = 0, tgt = 0, cGl = 1, fPrev = 0;   // the pitch (semitones), glide's coefficient, the last sample's pitch (Hz)
         long ii = 0;   // inner samples since the note start (the readers' shared clock; not restarted by legato)
@@ -409,11 +604,13 @@ private:
     struct Fr {    // the numbers of one output sample, shared by the voices
         const double* h = nullptr;
         double pm = 1, tune = 0, chg = 1, ktr = 1, e115 = 0, gSub = 0, g[3] = {0, 0, 0}, fb = 0, fbN = 1, rL = 1, rB = 1;
+        double abP = 0, abC = 0;   // the Abduction's pitch and Charge offsets (octaves)
     };
 
     std::vector<as3::Sm*> smooth() {
         return {&sTune_, &sCharge_, &sTrack_, &sE115_, &sSub_, &sA1_, &sA2_, &sA3_, &sFb_, &sFocus_, &sLevel_,
-                &sTy_[0], &sTy_[1], &sTy_[2], &sPan_[0], &sPan_[1], &sPan_[2]};
+                &sTy_[0], &sTy_[1], &sTy_[2], &sPan_[0], &sPan_[1], &sPan_[2], &sSend_[0], &sSend_[1], &sSend_[2],
+                &sSpace_, &sShim_, &sEcho_, &sEfb_};
     }
     // the numbers the audio thread reads, copied here when a knob moves (no map lookups per sample)
     struct K {
@@ -421,41 +618,180 @@ private:
         double mass = 0, lens = .5, folds = 0;
         double lsize = 1, lring = .4, tau = .06, invN = 0; bool lfix = false, endless = false; double lr[12], lrT[12], lrG[12];
         double bsweep = 2, btime = .08;
+        // R3: Abduction (abd and abmw as switches), the emitters' own places, Length's ms, Emissions, the amp Decay
+        bool abd = false, abmw = false, abhold = false; double abdep = 2, abtime = 1, abwob = .4, abrate = 8, absnap = .03;
+        double ex[3] = {0, 0, 0}, ey[3] = {0, 0, 0}; bool belly = true; double u = 0;
+        double len = .09, ticks = 1, ad = .4, aa = .002;
     } k_;
+    // a control's value with the Waves and env 2 on it (dsp doc 3.8): the target moves by amount x value x half of its
+    // range, in octaves for Charge, Size, times and rates, in its own units for the rest, then it is held in its range
+    double q(const char* key) const {
+        const double b = p(key);
+        if (nMt_ == 0) return b;
+        double off = 0; int at = -1;
+        for (int i = 0; i < nMt_; i++) if (std::strcmp(mt_[i].key, key) == 0) { off += mtOff_[i]; at = i; }
+        if (at < 0) return b;
+        const MT& m = mt_[at];
+        return m.log ? as3::clampd(b * std::exp2(off), m.lo, m.hi) : as3::clampd(b + off, m.lo, m.hi);
+    }
+    double q(const std::string& key) const { return q(key.c_str()); }
     void targets() {
-        k_.cenv = p("cenv"); k_.drift = p("drift") / 100; k_.stab = as3::clampd(p("stab") / 100, 0, 1); k_.fiss = p("fiss");
-        k_.half = as3::clampd(p("half") / 100, 0.02, 1); k_.fus = as3::clampd(p("fus") / 100, 0, 1); k_.ipos = as3::clampd(p("ipos") / 100, 0, 1);
-        k_.subOct = std::exp2((double)std::lround(p("suboct"))); k_.subiso = p("subiso"); k_.ctime = p("ctime"); k_.ar = p("ar");
+        k_.cenv = q("cenv"); k_.drift = q("drift") / 100; k_.stab = as3::clampd(q("stab") / 100, 0, 1); k_.fiss = q("fiss");
+        k_.half = as3::clampd(q("half") / 100, 0.02, 1); k_.fus = as3::clampd(q("fus") / 100, 0, 1); k_.ipos = as3::clampd(q("ipos") / 100, 0, 1);
+        k_.subOct = std::exp2((double)std::lround(p("suboct"))); k_.subiso = p("subiso"); k_.ctime = q("ctime"); k_.ar = q("ar");
         k_.seed = (uint32_t)std::lround(p("seed"));
         // Bend
-        k_.mass = as3::clampd(p("a1amt") / 100, 0, 1); k_.lens = as3::clampd(p("lens") / 100, 0, 1); k_.folds = as3::clampd(p("folds"), 0, 8);
+        k_.mass = as3::clampd(q("a1amt") / 100, 0, 1); k_.lens = as3::clampd(q("lens") / 100, 0, 1); k_.folds = as3::clampd(q("folds"), 0, 8);
         warpKey_ = k_.mass > 0 || k_.folds > 0;
-        // Lattice: the ratios of this Shape (a log slide between two neighbours), Ring, Strike's feed time
+        // Lattice: the ratios of this Shape (a log slide between two neighbours), Ring, Strike's feed time (new numbers only
+        // when one of them moved: a Wave on another control does not make every crystal recompute)
         {
-            const double sh = as3::clampd(p("lshape") / 100, 0, 1) * 3; const int si = std::min(2, (int)sh); const double t = sh - si;
-            for (int k = 0; k < 12; k++) {
-                const double r = std::exp((1 - t) * std::log(as3::kLat[si][k]) + t * std::log(as3::kLat[si + 1][k]));
-                k_.lr[k] = r; k_.lrT[k] = std::pow(r, -0.8); k_.lrG[k] = 1 / std::sqrt(r);
+            const double lsh = q("lshape"), lsz = q("lsize"), lfx = p("lfix"), lrg = q("lring"), lst = q("a2amt");
+            if (lsh != latSig_[0] || lsz != latSig_[1] || lfx != latSig_[2] || lrg != latSig_[3] || lst != latSig_[4] || sr_ != latSig_[5]) {
+                latSig_[0] = lsh; latSig_[1] = lsz; latSig_[2] = lfx; latSig_[3] = lrg; latSig_[4] = lst; latSig_[5] = sr_;
+                const double sh = as3::clampd(lsh / 100, 0, 1) * 3; const int si = std::min(2, (int)sh); const double t = sh - si;
+                for (int k = 0; k < 12; k++) {
+                    const double r = std::exp((1 - t) * std::log(as3::kLat[si][k]) + t * std::log(as3::kLat[si + 1][k]));
+                    k_.lr[k] = r; k_.lrT[k] = std::pow(r, -0.8); k_.lrG[k] = 1 / std::sqrt(r);
+                }
+                k_.lsize = as3::clampd(lsz, 0.25, 8); k_.lfix = lfx >= 0.5; k_.lring = as3::clampd(lrg, 10, 8000) * 0.001;
+                const double st = as3::clampd(lst / 100, 0, 1);
+                k_.endless = st >= 0.98; k_.tau = 0.002 * std::pow(1000.0, st); k_.invN = k_.endless ? 0 : 1 / (k_.tau * sr_);
+                gen_++;
             }
-            k_.lsize = as3::clampd(p("lsize"), 0.25, 8); k_.lfix = p("lfix") >= 0.5; k_.lring = as3::clampd(p("lring"), 10, 8000) * 0.001;
-            const double st = as3::clampd(p("a2amt") / 100, 0, 1);
-            k_.endless = st >= 0.98; k_.tau = 0.002 * std::pow(1000.0, st); k_.invN = k_.endless ? 0 : 1 / (k_.tau * sr_);
-            gen_++;
         }
-        k_.bsweep = p("bsweep"); k_.btime = std::max(0.005, p("btime") * 0.001);
-        sTune_.t = p("tune") + p("fine") / 100;
-        sCharge_.t = p("charge"); sTrack_.t = p("ctrack") / 100; sE115_.t = p("e115") / 100;
-        sSub_.t = p("sub") <= -89.9 ? 0 : dsp::dbToGain(p("sub"));
+        k_.bsweep = q("bsweep"); k_.btime = std::max(0.005, q("btime") * 0.001);
+        sTune_.t = q("tune") + q("fine") / 100;
+        sCharge_.t = q("charge"); sTrack_.t = q("ctrack") / 100; sE115_.t = q("e115") / 100;
+        { const double sb = q("sub"); sSub_.t = sb <= -89.9 ? 0 : dsp::dbToGain(sb); }
         // Delta: all three by their levels; Omicron: only the selected one sounds (the others are not computed)
         const int sel = (int)as3::clampd((double)std::lround(p("asel")), 1, 3);
         as3::Sm* g[3] = {&sA1_, &sA2_, &sA3_}; const char* gk[3] = {"a1", "a2", "a3"};
-        for (int a = 0; a < 3; a++) g[a]->t = (omicron_ && sel != a + 1) || p(gk[a]) <= -89.9 ? 0 : dsp::dbToGain(p(gk[a]));
-        sFb_.t = as3::clampd(p("a3amt") / 100, 0, 0.99);
-        sFocus_.t = as3::clampd(p("focus") / 100, 0, 1);
-        const bool belly = p("belly") >= 0.5; const double u = 1 - sFocus_.t;
-        const char* ex[3] = {"e1x", "e2x", "e3x"}; const char* ey[3] = {"e1y", "e2y", "e3y"}; const double fan[3] = {0, -0.7 * u, 0.7 * u};
-        for (int a = 0; a < 3; a++) { sTy_[a].t = as3::clampd(p(ey[a]) / 100, -1, 1); sPan_[a].t = belly ? 0 : as3::clampd(p(ex[a]) / 100 + fan[a], -1, 1); }
-        sLevel_.t = 0.5 * dsp::dbToGain(p("level"));   // 6 dB of headroom: the DC blocker and the halfband lift an asymmetric emission's peak
+        for (int a = 0; a < 3; a++) { const double lv = q(gk[a]); g[a]->t = (omicron_ && sel != a + 1) || lv <= -89.9 ? 0 : dsp::dbToGain(lv); }
+        sFb_.t = as3::clampd(q("a3amt") / 100, 0, 0.99);
+        sFocus_.t = as3::clampd(q("focus") / 100, 0, 1);
+        k_.belly = p("belly") >= 0.5; k_.u = 1 - sFocus_.t;
+        const char* ex[3] = {"e1x", "e2x", "e3x"}; const char* ey[3] = {"e1y", "e2y", "e3y"};
+        for (int a = 0; a < 3; a++) { k_.ex[a] = as3::clampd(q(ex[a]) / 100, -1, 1); k_.ey[a] = as3::clampd(q(ey[a]) / 100, -1, 1); }
+        emitTargets();
+        sLevel_.t = 0.5 * dsp::dbToGain(q("level"));   // 6 dB of headroom: the DC blocker and the halfband lift an asymmetric emission's peak
+        // R3: the Field, the Echo, the Abduction, the modes' numbers
+        sSpace_.t = as3::clampd(q("space") / 100, 0, 1); sShim_.t = as3::clampd(q("shim") / 100, 0, 1);
+        sEcho_.t = as3::clampd(q("echo") / 100, 0, 1); sEfb_.t = as3::clampd(q("efb") / 100, 0, 0.9);
+        k_.abd = p("abd") >= 0.5; k_.abmw = p("abmw") >= 0.5; k_.abhold = p("abhold") >= 0.5;
+        k_.abdep = q("abdep"); k_.abwob = as3::clampd(q("abwob") / 100, 0, 1); k_.abrate = q("abrate"); k_.absnap = q("absnap") * 0.001;
+        k_.abtime = abSync_ ? std::max(0.005, abBeats_ * 60.0 / bpm_) : q("abtime") * 0.001;
+        k_.len = q("len") * 0.001; k_.ticks = q("ticks"); k_.ad = q("ad"); k_.aa = q("aa");
+    }
+    // the emitters' targets (dsp doc 2.6 and 3.5): tilt, pan with the Focus fan, the Field send; the Abduction draws them
+    // to the top (Up) or the bottom (Down) of the plate and to the centre line
+    void emitTargets() {
+        const double u = k_.u, c = abC_, fan[3] = {0, -0.7 * u, 0.7 * u};
+        for (int a = 0; a < 3; a++) {
+            const double x = k_.ex[a] * (1 - c), y = k_.ey[a] + (abSg_ - k_.ey[a]) * c;
+            sTy_[a].t = as3::clampd(y, -1, 1);
+            sPan_[a].t = k_.belly ? 0 : as3::clampd(x + fan[a], -1, 1);
+            sSend_[a].t = 0.3 + 0.7 * std::min(1.0, x * x + y * y);
+        }
+    }
+    bool legatoMode() const { return mode_ == as3::Hover || mode_ == as3::Talk; }
+    // the targets of Wave 1, Wave 2 and env 2: a comma list of ids (control side)
+    void parseTargets(int src, const std::string& v) {
+        MT tmp[9]; int n = 0;
+        for (int i = 0; i < nMt_; i++) if (mt_[i].src != src) tmp[n++] = mt_[i];
+        size_t a = 0; int added = 0;
+        while (a <= v.size() && added < 3) {
+            size_t b = v.find(',', a); if (b == std::string::npos) b = v.size();
+            std::string k = v.substr(a, b - a);
+            while (!k.empty() && k.front() == ' ') k.erase(k.begin());
+            while (!k.empty() && k.back() == ' ') k.pop_back();
+            static const char* const no[] = {"shot", "voices", "mono", "plock", "belly", "lfix", "subiso", "abhold", "abmw", "rand", "abd", "seed", "tseed", "suboct", "asel"};
+            bool skip = k.empty() || k.size() >= sizeof(MT::key);
+            for (const char* s : no) if (k == s) skip = true;
+            if (!skip) for (const ParamInfo& pi : params()) if (pi.key == k && n < 9) {
+                static const char* const lg[] = {"charge", "lsize", "ctime", "lring", "btime", "len", "abtime", "tongue", "w1rate", "w2rate", "abrate"};
+                MT m; std::strncpy(m.key, k.c_str(), sizeof m.key - 1); m.key[sizeof m.key - 1] = 0; m.src = src; m.lo = pi.min; m.hi = pi.max; m.log = false;
+                for (const char* s : lg) if (k == s && pi.min > 0) m.log = true;
+                tmp[n++] = m; added++; break;
+            }
+            a = b + 1;
+        }
+        for (int i = 0; i < n; i++) { mt_[i] = tmp[i]; mtOff_[i] = 0; }
+        nMt_ = n;
+        targets();
+    }
+    // the Waves (dsp doc 3.8) and env 2, every 32 samples: t is the song's frame (playing) or the clock since the note
+    // that woke the instrument
+    double waveAt(int w, double t, bool song) const {
+        double ph;
+        const double sec = t / sr_ + (song ? beat0_ * 60.0 / bpm_ : 0);
+        if (wSync_[w]) ph = sec * bpm_ / 60.0 / std::max(1e-3, wBeats_[w]);
+        else ph = sec * as3::clampd(q(w ? "w2rate" : "w1rate"), 0.02, 40);
+        if (ph < 0) ph = 0;
+        const double fl = std::floor(ph), x = ph - fl;
+        switch (wShape_[w]) {
+            case 1: return x < 0.25 ? 4 * x : x < 0.75 ? 2 - 4 * x : 4 * x - 4;
+            case 2: return 1 - 2 * x;
+            case 3: return x < 0.5 ? 1 : -1;
+            case 4: {   // Flight: a seeded place at every whole phase, joined by half cosines
+                const uint32_t j = (uint32_t)fl; double a[4], b[4];
+                as3::pattern(k_.seed, 201u + (uint32_t)w, 100000u + j, a); as3::pattern(k_.seed, 201u + (uint32_t)w, 100001u + j, b);
+                const double s = 0.5 - 0.5 * std::cos(as3::kPi * x);
+                return (2 * a[0] - 1) * (1 - s) + (2 * b[0] - 1) * s;
+            }
+            default: return std::sin(as3::kTau * x);
+        }
+    }
+    void updateMods(double t, bool song) {
+        modWas_ = nMt_ > 0;
+        if (nMt_ == 0) { targets(); return; }   // the last targets went: back to the plain values
+        double val[3] = {0, 0, 0}, amt[3] = {p("w1amt") / 100, p("w2amt") / 100, p("mamt") / 100};
+        bool need[3] = {false, false, false};
+        for (int i = 0; i < nMt_; i++) need[mt_[i].src] = true;
+        for (int w = 0; w < 2; w++) if (need[w] && amt[w] != 0) val[w] = waveAt(w, t, song);
+        if (need[2]) { const V* nv = nullptr; for (const V& v : v_) if (v.on && !v.fade && (!nv || v.born > nv->born)) nv = &v; val[2] = nv ? nv->env2.v : 0; }
+        for (int i = 0; i < nMt_; i++) {
+            const MT& m = mt_[i]; const double x = amt[m.src] * val[m.src];
+            mtOff_[i] = m.log ? x * 0.5 * std::log2(m.hi / m.lo) : x * 0.5 * (m.hi - m.lo);
+        }
+        targets();
+    }
+    // the Abduction (dsp doc 3.5), one sample: the pull c, the wobble w and its phase; pitch and Charge offsets in octaves
+    void abTick() {
+        double c = abC_, w = abW_;
+        if (k_.abmw) {   // the mod wheel is the pull itself (Time is not used)
+            const double pr = abWheel_; c = pr * pr; w = k_.abwob * pr * std::sqrt(pr);
+            abAct_ = abStuck_ = false; abRel_ = 0; abPrev_ = false;
+            if (c > 0 || w > 0) abPh_ += as3::kTau * k_.abrate * (1 + pr) / sr_;
+        } else {
+            const bool on = k_.abd;
+            if (on && !abPrev_) {
+                if (abStuck_) { abStuck_ = false; abAct_ = false; abRel_ = 1; abRelC_ = c; abRelW_ = w; abRelN_ = std::max(1L, (long)(k_.absnap * sr_)); abRelI_ = 0; abIgnore_ = true; }
+                else { abAct_ = true; abRel_ = 0; abT_ = 0; abPh_ = 0; abIgnore_ = false; }
+            } else if (!on && abPrev_) {
+                if (abIgnore_) abIgnore_ = false;
+                else if (abAct_) {
+                    abAct_ = false; abRelC_ = c; abRelW_ = w; abRelN_ = std::max(1L, (long)(k_.absnap * sr_)); abRelI_ = 0;
+                    if (k_.abhold) { abStuck_ = true; abRel_ = 2; } else abRel_ = 1;
+                }
+            }
+            abPrev_ = on;
+            double pr = 0;
+            if (abAct_) {
+                pr = std::min(1.0, (double)(++abT_) / std::max(1.0, k_.abtime * sr_));
+                c = pr * pr; w = k_.abwob * pr * std::sqrt(pr);
+            } else if (abRel_) {
+                const double k = std::max(0.0, 1 - (double)(++abRelI_) / abRelN_);
+                w = abRelW_ * k; c = abRel_ == 2 ? abRelC_ : abRelC_ * k;
+                if (abRel_ == 1 && k == 0) { abRel_ = 0; c = w = 0; }
+                pr = std::sqrt(std::max(0.0, c));
+            }
+            if (c > 0 || w > 0) abPh_ += as3::kTau * k_.abrate * (1 + pr) / sr_;
+        }
+        if (c == 0 && w == 0) abPh_ = 0;
+        abC_ = c; abW_ = w;
+        abP_ = abSg_ * k_.abdep * c + (w > 0 ? 0.25 * w * std::sin(abPh_) : 0);
+        abQ_ = abSg_ * 0.5 * k_.abdep * c + (w > 0 ? w * std::sin(abPh_ - 0.5 * as3::kPi) : 0);
     }
     void removeHeld(int pitch) {
         int w = 0;
@@ -467,11 +803,13 @@ private:
         for (auto& d : dl_) std::fill(d.begin(), d.end(), 0.0);
         for (double& x : lp_) x = 0;
         hx1_ = hx2_ = hy1_ = hy2_ = 0;
+        fieldOn_ = echoOn_ = false;   // cleared when they start again
     }
     void release(V& v) {
         if (v.rel) return;
         v.rel = true;
         v.env.release(std::max(1L, (long)std::lround(std::max(0.002, k_.ar) * sr_)));
+        v.env2.release(std::max(1L, (long)std::lround(std::max(0.002, p("mr")) * sr_)));
     }
     double dRead(int i, double d) const {
         d = as3::clampd(d, 0, dSize_ - 4); const int di = (int)d; const double fr = d - di;
@@ -480,28 +818,44 @@ private:
     }
 
     void start(V& v, int pitch, double vel) {
-        const bool pulse = mode_ == as3::Pulse;
-        const bool lock = pulse || p("plock") >= 0.5;
+        const int kind = mode_;
+        const bool pulse = kind == as3::Pulse, tick = kind == as3::Tick, beam = kind == as3::Beam, warp = kind == as3::Warp;
+        const bool lock = pulse || tick || p("plock") >= 0.5;   // Tick: Phase lock forced on (dsp doc 2.7)
         v.on = true; v.held = true; v.rel = false; v.tail = false; v.fade = 0; v.fadeN = 1; v.tailN = 0; v.tailMax = 0;
         v.key = pitch; v.born = ++age_; v.vel = as3::clampd(vel, 0, 1);
-        v.pulse = pulse; v.shot = !pulse && p("shot") >= 0.5; v.drift = mode_ == as3::Hover;
+        v.kind = kind; v.pulse = pulse; v.flush = 0; v.cMul = 1; v.wpPh = 0;
+        const bool shotOn = p("shot") >= 0.5;
+        v.win = pulse || beam || (warp && shotOn);
+        v.shot = !pulse && (shotOn || tick || beam);   // Tick and Beam are one-shots: a note off does not end them
+        v.drift = kind == as3::Hover;
         v.tgt = v.semi = pitch;
         const double g = p("glide");
         v.cGl = g > 0 ? 1 - std::exp(-1.0 / (g / 3 * 0.001 * sr_)) : 1;   // dsp doc 1.9: a one pole on the pitch, time constant Glide / 3
         v.ii = 0;
         v.sw = 1; v.swMul = std::exp(-3.0 / (std::max(5.0, k_.ctime) * 0.001 * 2 * sr_));
-        const double f0 = freqOf(v, 1, sTune_.v);
+        // Beam (dsp doc 2.8, 4.1): the pitch starts Sweep octaves away and lands on the note in Time; the fade's d
+        v.bE = beam ? 1 : 0; v.bEMul = std::exp(-3.0 / (k_.btime * sr_)); v.bD = as3::clampd(0.4 / std::max(1e-3, k_.ad), 0.05, 4);
+        const double f0 = freqOf(v, beam ? std::exp2(k_.bsweep) : 1, sTune_.v);
         v.fPrev = f0;
         v.nOut = 0;
+        if (pulse || warp) {
+            const double sec = lsync_ ? lnoteBeats_ * 60.0 / bpm_ : k_.len;
+            v.lenN = std::max(2L, (long)std::lround(as3::clampd(sec, 0.005, warp ? 60 : 8) * sr_));
+        } else if (beam) v.lenN = std::max(2L, (long)std::lround(k_.btime * sr_));
         if (pulse) {
-            const double sec = lsync_ ? lnoteBeats_ * 60.0 / bpm_ : p("len") * 0.001;
-            v.lenN = std::max(2L, (long)std::lround(as3::clampd(sec, 0.005, 8) * sr_));
             v.upN = std::max(1L, (long)std::lround(0.0005 * sr_)); v.dnN = std::max(1L, (long)std::lround(0.004 * sr_));
             if (v.upN + v.dnN > v.lenN) { v.upN = v.lenN / 4 + 1; v.dnN = v.lenN - v.upN; }
-        } else {
+        } else if (beam || warp) {
+            v.upN = std::max(1L, (long)std::lround(0.0005 * sr_)); v.dnN = std::max(1L, (long)std::lround(0.003 * sr_));
+            if (v.upN + v.dnN > v.lenN) { v.upN = v.lenN / 4 + 1; v.dnN = v.lenN - v.upN; }
+            v.attN = std::max(1L, std::min(v.lenN, (long)std::lround(k_.aa * sr_)));   // Warp: (t / Attack)^2, Attack held to Length
+            if (warp && !v.win) v.env.start(1, 0, 1, 1);   // held: level 1 until the release (the squared attack on top)
+        } else if (!tick) {
             v.env.start((long)std::lround(std::max(0.0005, p("aa")) * sr_), (long)std::lround(p("ah") * sr_),
                         std::max(1L, (long)std::lround(std::max(0.001, p("ad")) * sr_)), p("as") / 100);
         }
+        v.env2.start(std::max(1L, (long)std::lround(std::max(0.0005, p("ma")) * sr_)), (long)std::lround(p("mh") * sr_),
+                     std::max(1L, (long)std::lround(std::max(0.001, p("md")) * sr_)), p("ms") / 100);
         v.drKey = pitch; v.drJ = 0; v.drPh = 0; v.drA = drTarget(v, 0); v.drB = drTarget(v, 1);
         // the readers: every state at zero (Phase lock); with Phase lock off the phase keeps running with the instrument's clock.
         // Lattice's and Beam's readers use Bend's numbers while they are the same (one reader for a plain patch)
@@ -509,8 +863,9 @@ private:
         v.src[1] = (rL_ == 1 && !warpKey_) ? 0 : 1;
         v.src[2] = (rB_ == 1 && !warpKey_) ? 0 : (v.src[1] == 1 && rB_ == rL_) ? 1 : 2;
         const double ratio[3] = {1, rL_, rB_};
+        const uint32_t lim = tick ? (uint32_t)std::lround(as3::clampd(k_.ticks, 1, 32)) : 0;
         for (int i = 0; i < 3; i++) {
-            Rd& r = v.rd[i]; r.clear();
+            Rd& r = v.rd[i]; r.clear(); r.lim = lim;
             if (v.src[i] != i) continue;
             const double f = std::min(f0 * ratio[i], 0.45 * sr_);
             r.tpos = lock ? 0 : -std::fmod((double)frame_ * f / sr_, 1.0) * 2 * sr_ / f;
@@ -520,7 +875,8 @@ private:
         // the crystal and the comb start empty
         v.lat.clear(); v.lat.fe = 1; v.lat.feMul = k_.endless ? 1 : std::exp(-1 / (k_.tau * sr_)); v.lat.gen = -1; v.lat.cnt = 0;
         if (v.bm.dirty) { std::memset(v.bm.buf, 0, sizeof(float) * bSize_); v.bm.dirty = false; }
-        v.bm.w = 0; v.bm.bsw = 1; v.bm.bswMul = std::exp(-3 / (k_.btime * sr_)); v.bm.lfOn = false;
+        // the comb's own sweep (every mode but Beam: in Beam the note's pitch is the sweep and the comb follows it)
+        v.bm.w = 0; v.bm.bsw = beam ? 0 : 1; v.bm.bswMul = std::exp(-3 / (k_.btime * sr_)); v.bm.lfOn = false;
     }
     double drTarget(const V& v, uint32_t j) const { double u[4]; as3::pattern(k_.seed, (uint32_t)v.drKey, 100000u + j, u); return 2 * u[0] - 1; }
 
@@ -529,7 +885,7 @@ private:
     }
     // dsp doc 1.3a: Charge now (without the cycle's own pattern factor), clamped later
     double chargeNow(const V& v, double f0, double chg, double ktr, double sw) const {
-        double c = chg * std::exp2(k_.cenv * sw);
+        double c = chg * std::exp2(k_.cenv * sw) * v.cMul;
         if (ktr < 1) c *= std::pow(65.406 / f0, 1 - ktr);
         if (v.drift) {
             const double x = 0.5 - 0.5 * std::cos(as3::kPi * v.drPh);
@@ -602,8 +958,10 @@ private:
     double rdInner(V& v, Rd& r, double iiNow, double iiBase, double f, double fp, double cb, double cMaxF, double chg, double ktr,
                    double lev, double sw, bool bend) {
         double phi = (iiNow - r.tpos) / r.T;
+        if (r.done) return 0;
         if (phi >= 1) {   // the next cycle starts at its exact (fractional) place, with the pitch read there (dsp doc 2.1)
             endCycle(r);
+            if (r.lim && r.n >= r.lim) { r.done = true; return 0; }   // Tick: exactly Emissions cycles, then silence
             r.tpos += r.T;
             const double x = (r.tpos - iiBase) * 0.5;   // in output samples from this one (-1..0: since the last one)
             const double fc = x >= 0 ? f : fp + (f - fp) * (1 + std::max(-1.0, x));
@@ -658,6 +1016,7 @@ private:
     // one output sample of a reader: two inner samples, Element 115, the halfband down, the DC blocker
     void rdRun(V& v, Rd& r, double ratio, double f0, double lev, double g, double gn, const Fr& F, bool bend) {
         const double f = std::min(f0 * ratio, 0.45 * sr_), fp = std::min(v.fPrev * ratio, 0.45 * sr_);
+        if (r.stale && r.lim) { r.stale = false; r.done = true; }   // Tick: a reader turned on late does not start a new tick
         if (r.stale) {   // it was not needed for a while: it starts a new cycle now (the emission starts at zero)
             r.clear(); r.tpos = (double)v.ii;
             startCycle(v, r, f, F.chg, F.ktr, lev, v.sw, bend);
@@ -672,6 +1031,7 @@ private:
             r.hb.push(as3::tanhC(g * y) * gn);
         }
         const double x = r.hb.out(F.h);
+        if (r.lim) { r.out = x; rdN_++; return; }   // Tick: no DC blocker (one cycle; the blocker would leave a 12 Hz tail)
         const double dc = x - r.dcx + dcR_ * r.dcy; r.dcx = x; r.dcy = dc;   // the DC blocker at 12 Hz
         r.out = dc;
         rdN_++;
@@ -680,8 +1040,7 @@ private:
     void split(V& v, int i, int from) { v.rd[i] = v.rd[from]; v.rd[i].warp = false; v.rd[i].folds = 0; v.src[i] = i; }
 
     // the crystal's coefficients (dsp doc 2.3) for this base frequency
-    void latCoefs(Lat& L, double base) {
-        const double invN = k_.invN;
+    void latCoefs(Lat& L, double base, double invN) {
         for (int k = 0; k < 12; k++) {
             const double f = base * k_.lr[k];
             if (f >= 0.45 * sr_ || f < 16) { L.b[k] = L.c1[k] = L.c2[k] = 0; L.y1[k] = L.y2[k] = 0; continue; }
@@ -694,25 +1053,47 @@ private:
 
     // one output sample of a voice: adds Bend, Lattice, Beam and the Sub into o[0..3]
     void voice(V& v, const Fr& F, double o[4]) {
-        // the amp: Pulse's window (exactly Length), the envelope, or the ring-out (a = 0)
+        // the amp: a window of exactly lenN (Pulse, Beam, Warp with One-shot), Tick's flat level, the envelope, or the
+        // ring-out (a = 0)
         double a, gate = 1;
-        if (v.pulse) {
+        if (v.tail) a = 0;
+        else if (v.win) {
             const long i = v.nOut;
-            if (i >= v.lenN) { v.on = false; return; }
-            a = i < v.upN ? 0.5 - 0.5 * std::cos(as3::kPi * (i + 0.5) / v.upN)
-              : i >= v.lenN - v.dnN ? (gate = 0.5 - 0.5 * std::cos(as3::kPi * (v.lenN - i - 0.5) / v.dnN)) : 1;
-        } else if (v.tail) a = 0;
+            if (i >= v.lenN) {
+                if (v.kind == as3::Beam && (F.g[1] > 0 || F.g[2] > 0)) { v.tail = true; v.tailN = 0; v.tailMax = 0; a = 0; }   // the zap's comb rings on
+                else { v.on = false; return; }
+            } else {
+                const double dn = i >= v.lenN - v.dnN ? 0.5 - 0.5 * std::cos(as3::kPi * (v.lenN - i - 0.5) / v.dnN) : 1;
+                const double up = i < v.upN ? 0.5 - 0.5 * std::cos(as3::kPi * (i + 0.5) / v.upN) : 1;
+                if (v.kind == as3::Pulse) { a = up * dn; gate = dn; }
+                else if (v.kind == as3::Beam) { a = up * std::pow(std::max(v.bE, 1e-30), v.bD) * dn; }   // e^(-3 d t / Time)
+                else { const double x = (double)(i + 1) / v.attN; a = std::min(1.0, x * x) * dn; gate = dn; }   // Warp: (t / Attack)^2, cut with the crystal and the comb
+            }
+        } else if (v.kind == as3::Tick) a = 1;   // flat: velocity only (dsp doc 4.1)
         else {
             a = v.env.tick();
             if (v.env.st == Env::Done) {
                 if (F.g[1] > 0 || F.g[2] > 0) { v.tail = true; v.tailN = 0; v.tailMax = 0; a = 0; }   // the crystal and the comb ring out
                 else { v.on = false; return; }
             }
+            if (v.kind == as3::Warp && !v.tail) { const double x = (double)(v.nOut + 1) / v.attN; if (x < 1) a *= x * x; }
             if (v.shot && !v.rel && v.env.st == Env::Sus) release(v);
         }
+        v.env2.tick();
         v.nOut++;
         if (v.cGl < 1) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.tgt - v.semi) < 1e-9) v.semi = v.tgt; } else v.semi = v.tgt;
-        const double f0 = freqOf(v, F.pm, F.tune);
+        // the pitch's own paths (octaves): the Abduction, Beam's sweep, the Warp pull (dsp doc 2.8, 3.5, 3.6)
+        double po = F.abP, co = F.abC;
+        if (v.kind == as3::Beam) { po += k_.bsweep * v.bE; v.bE *= v.bEMul; }
+        else if (v.kind == as3::Warp) {
+            const double wv = std::min(1.0, (double)v.nOut / v.lenN), c = wv * wv, wb = k_.abwob * wv * std::sqrt(wv);
+            v.wpPh += as3::kTau * k_.abrate * (1 + wv) / sr_;
+            po += abSg_ * k_.abdep * c + 0.25 * wb * std::sin(v.wpPh);
+            co += abSg_ * 0.5 * k_.abdep * c + wb * std::sin(v.wpPh - 0.5 * as3::kPi);
+        }
+        v.cMul = co != 0 ? std::exp2(co) : 1;
+        double f0 = freqOf(v, po != 0 ? F.pm * std::exp2(po) : F.pm, F.tune);
+        if (v.kind == as3::Beam) f0 = std::min(f0, 0.2 * sr_);
         const double lev = v.vel * a;
         double xr[3] = {0, 0, 0};
         if (!v.tail) {
@@ -737,6 +1118,14 @@ private:
             for (int i = 0; i < 3; i++) xr[i] = v.rd[v.src[i]].out;
             v.ii += 2;
             v.sw *= v.swMul * v.swMul;
+            if (v.kind == as3::Tick) {   // every reader has fired its Emissions: 48 more samples empty the halfband (exact zeros)
+                bool all = true;
+                for (int i = 0; i < 3; i++) if (v.src[i] == i && !v.rd[i].done && !v.rd[i].stale) all = false;
+                if (all && ++v.flush > 48) {
+                    if (F.g[1] > 0 || F.g[2] > 0) { v.tail = true; v.tailN = 0; v.tailMax = 0; }
+                    else { v.on = false; return; }
+                }
+            }
         }
         v.fPrev = f0;
         const double amp = a * v.vel;
@@ -748,7 +1137,8 @@ private:
             L.fe *= L.feMul;
             if (F.g[1] > 0) {
                 const double base = (k_.lfix ? 261.626 : f0 * F.rL) * k_.lsize;
-                if (L.gen != gen_ || (--L.cnt <= 0 && std::fabs(base - L.base) > 1e-6 * L.base)) latCoefs(L, base);
+                if (L.gen != gen_ || (--L.cnt <= 0 && std::fabs(base - L.base) > 1e-6 * L.base))   // Tick: fed for at most Emissions cycles (n_exc)
+                    latCoefs(L, base, v.kind == as3::Tick ? std::max(k_.invN, f0 / (as3::clampd(k_.ticks, 1, 32) * sr_)) : k_.invN);
                 if (L.cnt <= 0) L.cnt = 32;
                 const double dx = x - L.x2; L.x2 = L.x1; L.x1 = x;
                 double s = 0;
@@ -804,6 +1194,18 @@ private:
     double dcR_ = 0.998, kLp_ = 0.1, cB_ = 0.01, rL_ = 1, rB_ = 1;
     double lp_[3] = {0, 0, 0}, tyC_[3] = {0, 0, 0}, tyL_[3] = {1, 1, 1}, tyH_[3] = {1, 1, 1}, pnC_[3] = {0, 0, 0}, pnL_[3] = {1, 1, 1}, pnR_[3] = {1, 1, 1};
     double hb0_ = 1, hb1_ = 0, hb2_ = 0, ha1_ = 0, ha2_ = 0, hx1_ = 0, hx2_ = 0, hy1_ = 0, hy2_ = 0;
+    double hc_[5] = {1, 0, 0, 0, 0};   // the 150 Hz high pass's coefficients (the Field's and the Echo's inputs use them too)
+    // R3: the Field, the Echo, the Abduction, the Waves and env 2's targets
+    as3::Field field_; as3::Echo echo_; bool fieldOn_ = false, echoOn_ = false; double eBeats_ = 0.75;
+    as3::Sm sSend_[3], sSpace_, sShim_, sEcho_, sEfb_;
+    double abSg_ = 1, abBeats_ = 4; bool abSync_ = true;   // the contract's defaults: Up, Time synced to 1/1
+    bool abPrev_ = false, abAct_ = false, abStuck_ = false, abIgnore_ = false; int abRel_ = 0; long abT_ = 0, abRelN_ = 1, abRelI_ = 0;
+    double abC_ = 0, abW_ = 0, abPh_ = 0, abP_ = 0, abQ_ = 0, abCe_ = -1, abRelC_ = 0, abRelW_ = 0, abWheel_ = 0;
+    struct MT { char key[12]; int src = 0; double lo = 0, hi = 1; bool log = false; };
+    MT mt_[9]; int nMt_ = 0; double mtOff_[9] = {0}; bool modWas_ = false;
+    bool wSync_[2] = {false, false}; double wBeats_[2] = {1, 1}; int wShape_[2] = {0, 0};
+    long wclk_ = 0, songF_ = 0, songPrev_ = -1; double beat0_ = 0; bool songNew_ = false, playing_ = false; uint32_t modCnt_ = 0;
+    double latSig_[6] = {-1, -1, -1, -1, -1, -1};
     std::vector<float> beamBuf_; int bSize_ = 1;
     std::vector<double> dl_[2]; int dSize_ = 1, dw_ = 0;
     long frame_ = 0; uint32_t age_ = 0; long fired_ = 0, cycles_ = 0, rdN_ = 0;
@@ -815,6 +1217,9 @@ REGISTER_AL_INSTRUMENT("acen", ProximaCentauri);
 // for the checks: the seeded pattern of dsp doc 1.5 and the reactor's cycle counters
 void acenPattern(uint32_t seed, uint32_t key, uint32_t n, double u[4]) { as3::pattern(seed, key, n, u); }
 long acenReaders(Instrument* I) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a ? a->readerSamples() : -1; }
+double acenAb(Instrument* I, int what) { auto* a = dynamic_cast<ProximaCentauri*>(I); return !a ? 0 : what == 2 ? a->voicesOn() : what ? a->abPull() : a->abPitch(); }
+double acenMod(Instrument* I, const std::string& key) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a ? a->modValue(key) : 0; }
+void acenFieldLengths(double rate, int out[8]) { as3::Field::lengths(rate, out); }
 long acenCycles(Instrument* I, bool fired) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a ? (fired ? a->cyclesFired() : a->cyclesAll()) : -1; }
 
 }  // namespace inst
