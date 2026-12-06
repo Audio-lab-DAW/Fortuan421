@@ -14017,3 +14017,7 @@ Mixer: lfMxAuto's min-width (320) is kept under the channels' width (mxrNeed - 1
 - For later: CPU at the defaults is about 5 % of one core at 48 kHz (target 2 %: cheaper reads for swallowed bands, SIMD across bands); AGC 3 (White's look-ahead is a fixed 500 ms) waits for the user's decision; Expanse's one-sample steps (about -45 dB).
 - Test on your Mac (after the next native build): 1. Black Hole on a pad with the defaults: the tail falls in and sinks in pitch. 2. Pick each preset under 'Starting points' on drums and on a pad. 3. Space up with Loop at 100 %: an endless tail that never gets louder. 4. Quality Deep and Polarity White on drums: they stay in time with the other tracks.
 - Summary line: task BH2 complete: Black Hole's engine E1 to E5, presets, tuning, review fixes and the identity path are released; from now on the task acts only on new 'task BH1' tuning or test notes for Black Hole.
+## 6 December 2026: task UP round 4 area 6 (API)
+- All 13 Settings tabs, Assistant settings, Appearance glass rows and track-controls preview, dark and Light: taskUP_6 and taskUP_14 pass; screenshots looked at, clean. taskUP_6 now waits for the change marks (it caught the Audio reset button mid-fade); screenshots in both tests get the slow-machine timeout.
+- ST needs: the 'steady' row (Larger playback buffer) says default off, but a fresh install turns it on, so Audio always shows 1 changed setting (qa-queue line).
+- Summary line: UP round 4 area 6 clean; one test made steadier; the fresh-install default mismatch noted for lane B.

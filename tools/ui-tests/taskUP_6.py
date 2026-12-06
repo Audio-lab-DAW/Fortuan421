@@ -37,7 +37,7 @@ with sync_playwright() as p:
         if m == 'light': R(LIGHT); pg.wait_for_timeout(700)
         bad = []
         for t in tabs:
-            R("openSettings('%s')" % t); pg.wait_for_timeout(450)
+            R("openSettings('%s')" % t); pg.wait_for_timeout(1300)  # API: the change marks refresh once a second; the reset button fades in
             DIS = R("[...document.querySelectorAll('#set :disabled')].map(b=>b.textContent.trim())")
             bad += [[t] + x for x in pg.evaluate(CON, '#set') if x[0] not in DIS and x[1] != 'nm']
         ok(not bad, m + ': every Settings tab: text AA, not cut off', bad[:5])
@@ -52,7 +52,7 @@ with sync_playwright() as p:
         ok(a and max(a) <= 32, m + ': About buttons on one line', a)
         q = R("(()=>{const l=document.querySelector('#st16Rt label.chk');if(!l)return[0,0];const i=l.querySelector('input').getBoundingClientRect(),r=l.getBoundingClientRect();return[Math.round(i.top-r.top),Math.round(i.left-r.left)]})()")
         ok(q[0] <= 6, m + ': Quick routes box on the label\'s first line', q)
-        pg.screenshot(path=os.path.join(OUT, 'up6_%s_settings.png' % m)); R("closeSet()")
+        pg.screenshot(path=os.path.join(OUT, "up6_%s_settings.png" % m), timeout=240000, animations="disabled", scale="css"); R("closeSet()")
         R("aiOpen(true)"); pg.wait_for_timeout(300)
         R("(()=>{AS.api={status:async()=>({supported:true,hasKey:true,where:'the Keychain',model:'m',models:[],stopUsd:5,touchId:true,month:{}}),set:async()=>{}};const p=document.querySelector('#aip .asset');p.hidden=false;asSetRender();return 1})()"); pg.wait_for_timeout(400)
         t = R("(()=>{const l=document.querySelector('#aip .ascb');if(!l)return null;const i=l.querySelector('input').getBoundingClientRect(),r=l.getBoundingClientRect();return[Math.round(i.top-r.top),Math.round(r.height)]})()")

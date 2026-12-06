@@ -39,11 +39,11 @@ with sync_playwright() as p:
         bad = [x for x in pg.evaluate(CON, '#setBody .hczprev')]
         ok(not bad, m + ': Appearance track header preview AA', bad[:4])
         R("document.getElementById('layVizDock').scrollIntoView({block:'center'})"); pg.wait_for_timeout(300)
-        pg.screenshot(path=os.path.join(OUT, 'up14_%s_appearance.png' % m))
+        pg.screenshot(path=os.path.join(OUT, 'up14_%s_appearance.png' % m), timeout=240000, animations='disabled', scale='css')
         R("closeSet()"); R("hczOpen()"); pg.wait_for_timeout(600)
         bad = [x for x in pg.evaluate(CON, '#hczEd') if x[0] != '▾']
         ok(not bad, m + ': Track controls window text AA', bad[:4])
-        pg.screenshot(path=os.path.join(OUT, 'up14_%s_hcz.png' % m))
+        pg.screenshot(path=os.path.join(OUT, 'up14_%s_hcz.png' % m), timeout=240000, animations='disabled', scale='css')
         R("(()=>{const e=document.getElementById('hczEd');const d=e&&[...e.querySelectorAll('button')].find(b=>/^Done$/.test(b.textContent.trim()));d?d.click():hczClose&&hczClose()})()"); pg.wait_for_timeout(300)
     ok(not logs, 'no page errors', logs[:3])
     b.close()
