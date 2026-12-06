@@ -13680,3 +13680,4 @@ Summary: task PA complete; arrangement while following 19.5 -> about 2 ms a fram
 ## 6 December 2026, 16:58: scheduling chat: notification history and icons to the API lane (the user, 16:54)
 - The user: the update's 'what's new' notice is missing from the notification history once it disappears; every notice should stay there with its action (arrow to Settings, Audio for audio; the 'see what's new' button for updates), and notices should get icons that show where they come from. First line of docs/lanes/api-queue.md.
 - Summary line: notification history keeps everything with its button, plus source icons (API lane).
+- 17:00, the user: the edges and corners of a notification light up softly on hover (and keyboard focus); added to the same line.
