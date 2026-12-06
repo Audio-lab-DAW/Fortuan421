@@ -13,9 +13,9 @@ On the Mac the scroll tiles are on (graphics card); in the cloud they are off: f
 - Tried 5 Dec 18:40 UTC, measured, REVERTED (do not retry): (a) arr.style.transform (SUBPX) written at the end of frame0: drawArr's forced
   restyle (first font set) just moves to the next canvas font set (meters +43 %); needs PX's write phase. (b) ruler copied from a strip
   3 views wide while following (fonts must resolve on a connected canvas: a detached one draws another '1'): no gain, the ruler is ~0.2 ms. Tools: pa/pa_prof.py, pa/pa_time.py.
-- Tried 6 Dec 03:40 UTC, REVERTED: paSet trusting kept values via a MutationObserver: arr 2.07 -> 2.12 ms (4k, 3 rounds, noise). pa_bench.js (stopped,
-  4k, software): a full lane-A draw 8.5 ms, of it dsA1Lines 3.1 and dsA1Ruler 1.4 (raster of tall alpha hairlines, not script): PA 1b needs Mac numbers.
+- Tried 6 Dec 03:40 UTC, REVERTED: paSet trusting kept values (MutationObserver): noise. pa_bench.js: full lane-A draw 8.5 ms (dsA1Lines 3.1, dsA1Ruler 1.4: raster).
 - Tried 6 Dec 11:40 UTC, REVERTED (PA 8): time flag #phFlag moved by transform instead of left: Layerize 8.0 -> 9.3 ms a commit (no gain). The flag is not the Layerize trigger (PX 2j's 'both off' gain is the PHL layer); pa/pa8_probe.py.
+- Tried 6 Dec 13:40 UTC, REVERTED (PA 9): SUBPX offset by a Web Animation (pa/pa9.py, pa9_check.py): Layerize unchanged; Mac numbers first.
 ## Where things are (index.html)
 - lane A drawArr ~line 6461 (full draw; fit(arr), paDockH()), drawClipC (clip picture cache CLC), drawClip (sticky names lx=max(G.x,X0)+5).
 - PHL playhead layer (#arrPhW, search 'the playhead as its own layer'): playhead is already a transform.
