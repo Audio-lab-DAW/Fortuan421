@@ -22,8 +22,7 @@ Mac 21:47: MIXER + SETTINGS + devices open: 41 fps, scripts 11.9, style/paint 9.
    Chromium's trace gives no reason for PaintArtifactCompositor::Update (blink, cc, blink.debug tried).
 2. The Mac's next report: 'anon: X (own animation frame)' names the old 'unnamed 0.71 ms': make X cheaper or move it to pxSoon.
 3. More reads into pxSoon: s1Loop, lfT1Fade, place:36580 (lfFxBar), ltTwoPaint, hpx (ltMh: FORCED layout in trackMeters).
-4. ASK (in the log, waiting): may the logo and the cable dots stand still after N s at rest?
-5. PX4 Electron flags for 240 Hz: desktop/main.js lines 57 to 63; the Mac's GPU is at 13 %, so the page is the limit: later.
+4. ASK (waiting): may the logo and cable dots rest after N s? 5. PX4 Electron 240 Hz flags (desktop/main.js 57-63): later.
 
 ## How to measure
 - `python3 tools/perf/frame_budget.py --ab old.html new.html --size 4k --secs 6 --glass solid [--settings]` (about 4 min, 2 rounds).
