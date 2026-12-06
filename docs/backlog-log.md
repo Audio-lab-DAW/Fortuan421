@@ -13215,3 +13215,15 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - NB needs: the bus graph reads maxAddedLatency when the scene is built; Black Hole's changes with Horizon (and Tilt, Mass) in White, so a Horizon move in White needs the scene's delay compensation read again. NB: please request a build (the last request was under 60 minutes old).
 - BH4 needs: the meter line now also carries "freeze" (dB) and "lookahead" (frames).
 - Summary line: task BH2 E3c: Black Hole's Freeze (looped grain per band) and White hole (look-ahead up to 500 ms, reported as latency) in 421Thalamus (alengine 0.90); fx_bhole +9, CPU about 5 % at defaults.
+
+## task PA 7 (v0.782, 6 Dec 2026): Lead and Edge follow get Center's treatment
+Lead and a chasing Edge now count as following (paFollowMoves: no scroll-tile kept copy while the view follows, as PA 1a); Edge's chase eases a true view (PAFX.ex) and the drawn view goes through paFollowX (PA 6: kept within 1.5 device px, the SUBPX transform carries the rest). Measured in page at 240 Hz, tiles on as on the Mac, Fractals, mixer and devices open, 3 rounds (tools/perf/pa/pa7_hz.py; song clock stepped):
+- Edge 4k (3840x2160, 1.5x): drawArr 6.5 -> 2.1 ms a frame, frame0 7.4 -> 2.7 ms; full draws per 100 device px of travel 67 -> 32.
+- Edge 2194x1139 at 1.75x: drawArr 6.3 -> 1.4 ms a frame, frame0 7.3 -> 2.0 ms; full draws per 100 px 72 -> 33.
+- Lead 4k: drawArr 10.9 -> 4.1 ms a frame, frame0 12.0 -> 4.8 ms. Lead 2194x1139: drawArr 9.9 -> 3.6, frame0 10.9 -> 4.4 ms.
+Screenshots playing in Edge (dark and Light) look the same; the playhead sits at 80 % of the view as before. Test tools/ui-tests/taskPA_7.py (11 checks). Edit script tools/perf/pa/pa7.py.
+Test on your Mac:
+- Settings > Follow: Edge, play Fractals zoomed in: the view glides after the playhead once it passes 80 %, no jitter or stutter.
+- Same with Lead: the playhead stays at the left quarter, scrolling smooth; edit a clip while playing: it redraws at once.
+- Stop: nothing jumps more than a pixel; seek far ahead while playing in Edge: the view jumps to it as before.
+Summary: Lead and Edge follow redraw the arrangement less than half as often while playing (Edge 6.5 -> 2.1 ms a frame at 4K).

@@ -8274,7 +8274,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.781',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.782',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -35606,7 +35606,7 @@ function paDockH(){const K=PADH;if(!K.ok||!K.T||!K.T.isConnected||!K.B||!K.B.isC
     K.ok=!!K.ro}
   K.f=FRN;TY=K.t;BY=K.b}
 /* task PA 1: the view follows the playhead every frame (Center, Stay): no scroll tile can be used, so none is prepared or kept */
-function paFollowMoves(){return!!(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))}
+function paFollowMoves(){return!!(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'||UI.followMode==='lead'||(UI.followMode==='edge'&&PAFX.chase)))}/* (task PA 7) Lead and a chasing Edge too */
 /* what decides the whole picture, besides the view's position: any change draws in full */
 function uvSig(w,h){const L=typeof loopShow==='function'?loopShow():null,T=S.tracks,o=[UV.ver,w,h,arr.width,arr.height,DPX,X0,AY,TY,BY,HDRW,arrW,V.ppb,V.th,TOTH,LH,TRY.join(','),selT,T.length,songEnd(),
   L?L.a+':'+L.b+':'+L.on:0,S.bpm,UI.lite,UI.clipA,UI.gridB,UI.subTicks,UI.bars4,UI.tempoLane,UI.mapView,UI.tracksRight,TH.bg,TH.lane0,TH.lane1,TH.laneSel,TH.under,thUnder.k,
@@ -40567,13 +40567,13 @@ let FRERR=0;function frame(now){requestAnimationFrame(frame);try{frame0(now)}cat
 /* (task PA 6) Center and Stay follow: the drawn view (V.x) stays put while the true view ex is within PAFX.h device pixels of it;
    frame0 moves the canvas by the rest (SUBPX, translate3d), so the arrangement is drawn again about every 2.5 device pixels of travel
    instead of every pixel. A step further jumps ahead by (h - 0.5) px; a jump of more than 8 px snaps as before. PAFX.h=0: off. */
-const PAFX={h:1.5,nx:NaN,keep:0,step:0};
+const PAFX={h:1.5,nx:NaN,keep:0,step:0,ex:NaN,chase:0};/* ex, chase: task PA 7 (Edge follow's true view) */
 function paFollowX(ex,d){const q=V.ppb*d,cx=V.x,g=v=>Math.round(v*q)/q,off=(ex-cx)*q,on=PAFX.h>.5&&isFinite(off)&&Math.abs(cx*q-Math.round(cx*q))<1e-6;let nx;
   if(on&&Math.abs(off)<=PAFX.h){nx=cx;PAFX.keep++}else if(on&&Math.abs(off)<PAFX.h+8){nx=g(ex+Math.sign(off)*(PAFX.h-.5)/q);PAFX.step++}else nx=g(ex);
   PAFX.nx=nx;return nx}
 function frame0(now){if(EXFZ){cpuFrame(0);return}fpsTrack(now);{const cap=+UI.fpsCap||0;if(cap&&now-LFR<1000/cap-1.5)return}LFR=now;FRN++;paTick(now);if(S.tracks.some(t=>t.mods&&t.mods.length))modTick(now);refSync(false);if(SZraf)szStep(now);clockTick(now);SUBPX=0;const _w0=performance.now();FPS.t0w=_w0;
   const dt=Math.min(.1,(now-lastT)/1000);lastT=now;
-  const paD0=dirty;/* task PA 5 */let phd=false;if(!play.on){FSTAYF=null;LFF=null}if(play.on){phd=true;const ox=V.x;lfFollowPre();if(UI.follow&&!(md&&md.k!=='move')&&!(ad&&ad.k!=='pan')){const b=curDisp(),vis=arrW/V.ppb;if(UI.followMode==='center'||UI.followMode==='lead'||UI.followMode==='stay'){if(UI.followMode==='stay'&&FSTAYF==null){const f0=(b-V.x)/vis;FSTAYF=f0>=.03&&f0<=.97?f0:.28}const d=(window.devicePixelRatio||1)*ZOOM,ex=b-vis*(UI.followMode==='lead'?.28:UI.followMode==='stay'?FSTAYF:.5);V.x=paFollowX(ex,d);clampV();SUBPX=V.x===PAFX.nx?(ex-V.x)*V.ppb:0}else if(UI.followMode==='edge'){if(b>V.x+vis*.8){V.x+=Math.min((b-(V.x+vis*.8)),vis*.02+ (b-(V.x+vis*.8))*.15);clampV()}else if(b<V.x){V.x=b-vis*.05;clampV()}}else if(!uvEditing()&&(b>V.x+vis*.9||b<V.x)){V.x=uvPageTurn(b,vis);clampV()}lfFollowEase(ox)}if(V.x!==ox)dirty=true}
+  const paD0=dirty;/* task PA 5 */let phd=false;if(!play.on){FSTAYF=null;LFF=null;PAFX.ex=NaN}if(play.on){phd=true;const ox=V.x;lfFollowPre();if(UI.follow&&!(md&&md.k!=='move')&&!(ad&&ad.k!=='pan')){const b=curDisp(),vis=arrW/V.ppb;if(UI.followMode==='center'||UI.followMode==='lead'||UI.followMode==='stay'){if(UI.followMode==='stay'&&FSTAYF==null){const f0=(b-V.x)/vis;FSTAYF=f0>=.03&&f0<=.97?f0:.28}const d=(window.devicePixelRatio||1)*ZOOM,ex=b-vis*(UI.followMode==='lead'?.28:UI.followMode==='stay'?FSTAYF:.5);V.x=paFollowX(ex,d);clampV();SUBPX=V.x===PAFX.nx?(ex-V.x)*V.ppb:0;PAFX.ex=NaN}else if(UI.followMode==='edge'){/* (task PA 7) the same easing on the true view PAFX.ex; the drawn view through paFollowX */let ex=V.x===PAFX.nx&&isFinite(PAFX.ex)?PAFX.ex:V.x,mv=0;if(b>ex+vis*.8){ex+=Math.min((b-(ex+vis*.8)),vis*.02+ (b-(ex+vis*.8))*.15);mv=1}else if(b<ex){ex=b-vis*.05;mv=1}if(mv){const d=(window.devicePixelRatio||1)*ZOOM,x0=V.x;V.x=ex;clampV();ex=V.x;V.x=x0;V.x=paFollowX(ex,d);clampV();PAFX.ex=ex;SUBPX=V.x===PAFX.nx?(ex-V.x)*V.ppb:0}else if(V.x===PAFX.nx&&isFinite(PAFX.ex))SUBPX=(PAFX.ex-V.x)*V.ppb;PAFX.chase=mv}else if(!uvEditing()&&(b>V.x+vis*.9||b<V.x)){V.x=uvPageTurn(b,vis);clampV()}lfFollowEase(ox)}if(V.x!==ox)dirty=true}
   if(FOLR&&UI.followResume!==false&&play.on&&!UI.follow&&performance.now()-Math.max(FOLR,LWH)>3500){FOLR=0;UI.follow=true;LFF={d:null,off:0,t0:0};dirty=true}
   if(SUBPX!==SUBAP){SUBAP=SUBPX;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:''}
   const g30=now-LG30>=33;if(g30)LG30=now;PAMAP.fo=!paD0;/* things inside glass panels (time display, meters, device pictures) update 30 times a second: every update makes the whole panel's glass recalculate. The playhead in the open arrangement keeps the full screen rate. */
