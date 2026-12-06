@@ -1,3 +1,6 @@
 # Lane API next
-- Queue empty; QA lines are taken in order. glass_gs1.py done (noted). Next: glass_gs2.py (same glass area, likely the same cause), then taskAO.py rerun alone.
-- Many QA lines are machine-bound (software renderer, 2 cores): note and move on.
+- Queue done on 6 Dec (nightly failures, native and index.html reviews, three manuals). Queue empty again.
+- QA lines left without an API note: taskLT_3a/3b_electron, RG2_electron (need Electron), LT_4, LT_5b, OV1, OV2b, PF_P5, SC_B, UF_3, UV_1, UV_3 (all machine-bound per QA's notes; rerun only if a line has a new idea).
+- Open finding for lane PW: pwcWhy keeps 'ctx' once the web context is replaced (qa-queue, taskPW_3b).
+- Still failing nightly here, machine speed only: taskUP_17 (screenshot timeout), taskPX_2e (frame rate on 2 cores).
+- Tip: never `git add -A` after running UI tests; they leave .png files (clean with `git clean -fdq -- '*.png'`). On rebase conflicts in docs/backlog-log.md both sides are appends: delete the marker lines.
