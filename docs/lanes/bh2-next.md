@@ -12,10 +12,13 @@ Contract: docs/black-hole-device.md (ids, ranges, defaults in 4). Exact DSP: doc
   Level; Grain changes rebuild the bank under a 5 ms dip. Every contract id read and clamped in struct S; Morph and
   State B read already (num(), sw()). Runs under NodeFloatState (FTZ): no flush in the biquads. CPU 1.6 to 1.9 % at 48 kHz.
   fx_bhole.py: 20 checks. Deep (q 'Deep') runs Live until E5.
+- E2 (6 Dec, alengine 0.78): band gain split kept G r (two passes) + falling G (1 - r) (pass 1 only) in two streams (even/odd
+  bands): read head falling behind (Redshift way B, BH1 had not picked yet), Tear (streams +-50 c), Dim (2 one-poles from sr/2
+  down 7.2 oct x Dim x w), Smear (4 all-passes, g 0.6), Spin (equal power, Haas 0.5 ms, Doppler shelf 3 dB / 8 c, Kepler,
+  Both = streams counter-rotate), Dilate = band clock x (1 - 0.85 Dilate (1 - r)). fx_bhole 30 checks. CPU about 2.0 %.
 
 ## Next
-- E2: Redshift (shift, bend, dim, dilate, blue), Tidal smear and tear, Spin (spin, srate/ssync/snote, kepler, dopp, swid,
-  sdir). Read docs/black-hole-dsp.md section 2 first (BH1 run 2 decides way A or B for Redshift).
+- Bring E2 in line with docs/black-hole-dsp.md section 2/3 when BH1 writes them (way A or B, Dilate, constants).
 - E3 photon ring, disk, Hawking (+ output 2?), orbit, freeze, white hole (latency: addedLatency/maxAddedLatency?).
 - E4 Space. E5 Deep (STFT 1024/256; dev_stft.h is 2048/512), Morph/State B finish, display report, fx_defaults, presets.
 

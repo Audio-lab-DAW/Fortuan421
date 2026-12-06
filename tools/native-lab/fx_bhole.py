@@ -1,4 +1,4 @@
-# task BH2: Black Hole ('bhole') 'does it work' checks, run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
+# task BH2: Black Hole ('bhole') 'does it work' checks (E1 the core, E2 Redshift, Tidal, Spin), run inside fx_check.py (exec'd there: render, track, check, SR, rms, db,
 # wav_write, OUT and AL_RT come from it). Plain Python, no numpy. Step E1: the collapse core in Live (docs/black-hole-dsp.md 1).
 import math, os, random
 
@@ -42,7 +42,7 @@ L, R, info = render([track("a", "bh_snare.wav", BH(mass=0))], 3 * SR)
 err = max(abs(a - b) for a, b in zip(L, sn))
 check("bhole_mass_0_is_the_input (max error dB)", db(err) < -120, db(err))
 # 2. all bands at the floor 0.5 give half the input (dsp 1.8): Mass 100, Depth -6.02, Texture 100, after the fall
-L, R, _ = render([track("a", "bh_sine.wav", BH(mass=100, depth=-6.0206, tex=100, hor=20, hold=0))], SR)
+L, R, _ = render([track("a", "bh_sine.wav", BH(mass=100, depth=-6.0206, tex=100, hor=20, hold=0, shift=0, smear=0, dim=0, dilate=0))], SR)
 err = max(abs(a - 0.5 * b) for a, b in zip(L[SR // 2:], s1k[SR // 2:]))
 check("bhole_floor_0.5_gives_half_the_input (max error dB)", db(err) < -90, db(err))
 # 3. the attack stays: a 1 kHz burst after silence is through at full level inside 2 ms (dsp 1.8: gain above 0.9)
@@ -110,11 +110,11 @@ check("bhole_silence_in_silence_out", max(abs(v) for v in Lz + Rz) == 0, max(abs
 A = render([track("a", "bh_snare.wav", BH(trig="Both", grain=13))], 3 * SR)[0]; B = render([track("a", "bh_snare.wav", BH(trig="Both", grain=13))], 3 * SR)[0]
 check("bhole_renders_the_same_twice", A == B, A == B)
 # 14. every knob at its extremes, at 44.1, 96 and 192 kHz: finite, bounded
-lows = dict(mass=0, depth=-90, sense=1, hold=0, tex=0, hor=5, plunge=0, edge=0, grain=8, tilt=-100, tstr=4)
-highs = dict(mass=150, depth=-6, sense=24, hold=500, tex=100, hor=4000, plunge=100, edge=100, grain=256, tilt=100, tstr=4, level=12)
+lows = dict(mass=0, depth=-90, sense=1, hold=0, tex=0, hor=5, plunge=0, edge=0, grain=8, tilt=-100, tstr=4, shift=0, bend=0.25, dim=0, dilate=0, smear=0, srate=0.05, kepler=0, dopp=0, swid=0)
+highs = dict(mass=150, depth=-6, sense=24, hold=500, tex=100, hor=4000, plunge=100, edge=100, grain=256, tilt=100, tstr=4, level=12, shift=36, bend=4, dim=100, dilate=100, blue=1, smear=100, tear=100, spin=100, srate=12, kepler=100, dopp=100, swid=200, sdir="Both")
 worst = 0.0; fin = True
 for rate in (44100, 96000, 192000):
-    for kn in (lows, highs, dict(mass=150, hor=5, hold=0, edge=100, sense=1, grain=24)):
+    for kn in (lows, highs, dict(mass=150, hor=5, hold=0, edge=100, sense=1, grain=24, shift=36, tear=100, spin=100, swid=200, srate=12, kepler=100, dopp=100), dict(mass=100, hor=4000, hold=0, shift=36, bend=0.25, dilate=0, trig="Grid", gnote="1/64")):
         sc_sr = SR
         try:
             globals()["SR"] = rate
@@ -122,6 +122,42 @@ for rate in (44100, 96000, 192000):
         finally:
             globals()["SR"] = sc_sr
         fin = fin and all(math.isfinite(v) for v in L + R); worst = max(worst, max(abs(v) for v in L + R))
-check("bhole_extremes_finite_and_bounded_44k_96k_192k (peak)", fin and worst < 4.0, worst)
+check("bhole_extremes_finite_and_bounded_44k_96k_192k (peak; Level +12 dB and Spin at Width 200 % allow up to 6)", fin and worst < 6.0, worst)
+# ---- E2: Redshift, Tidal smear and tear, Spin (the falling part) ----
+FALL = dict(mass=100, hold=0, hor=600, tex=100, plunge=50, smear=0, dim=0, dilate=0, shift=0)
+def bh_peak(x, a, b, lo, hi, st=10):   # the strongest frequency between lo and hi (Hz) in x[a:b]
+    best = (0, lo)
+    for f in range(lo, hi + 1, st):
+        v = bh_goertzel(x, f, a, b)
+        if v > best[0]: best = (v, f)
+    return best[1]
+fa, fb_ = o + int(0.45 * SR), o + int(0.55 * SR)
+def bh_fall(**kw): d = dict(FALL); d.update(kw); return render([track("a", "bh_burst.wav", BH(**d))], int(1.2 * SR))
+f0 = bh_peak(bh_fall()[0], fa, fb_, 300, 2000); f12 = bh_peak(bh_fall(shift=12)[0], fa, fb_, 300, 2000); fbl = bh_peak(bh_fall(shift=12, blue=1)[0], fa, fb_, 300, 2000)
+check("bhole_redshift_tail_pitch_sinks (Hz late in the fall at 0, at 12 st, Blueshift 12 st)", abs(f0 - 1000) <= 20 and f12 < 900 and fbl > 1100, [f0, f12, fbl])
+fe = bh_peak(bh_fall(shift=12, bend=0.5)[0], fa, fb_, 300, 2000)
+check("bhole_bend_low_sinks_sooner (Hz at Bend 0.5 under Bend 1.5)", fe < f12, [fe, f12])
+d0 = bh_fall(shift=0, dim=0)[0]; d100 = bh_fall(shift=0, dim=100)[0]
+lv0, lv100 = db(bh_goertzel(d0, 1000, fa, fb_)), db(bh_goertzel(d100, 1000, fa, fb_))
+check("bhole_dim_darkens_the_tail (1 kHz dB late in the fall, Dim 0, 100)", lv100 < lv0 - 6, [round(lv0, 1), round(lv100, 1)])
+Ld0 = render([track("a", "bh_snare.wav", BH(dilate=0))], 3 * SR)[0]; Ld1 = render([track("a", "bh_snare.wav", BH(dilate=100, plunge=0))], 3 * SR)[0]
+Ld2 = render([track("a", "bh_snare.wav", BH(dilate=0, plunge=0))], 3 * SR)[0]
+l_d0, l_d1 = db(rms(Ld2, int(0.15 * SR), int(0.3 * SR))), db(rms(Ld1, int(0.15 * SR), int(0.3 * SR)))
+check("bhole_dilate_slows_the_fall (dB 0.15 to 0.3 s, Dilate 0, 100)", l_d1 > l_d0 + 3, [round(l_d0, 1), round(l_d1, 1)])
+def bh_diff(a, b, i, j): return db(rms([u - v for u, v in zip(a[i:j], b[i:j])])) - db(rms(a, i, j))
+t0 = bh_fall()[0]; tt = bh_fall(tear=100)[0]; sm = bh_fall(smear=100)[0]
+check("bhole_tear_and_smear_change_the_fall (difference dB under the fall, Tear 100, Smear 100)", bh_diff(tt, t0, fa, fb_) > -30 and bh_diff(sm, t0, fa, fb_) > -20, [round(bh_diff(tt, t0, fa, fb_), 1), round(bh_diff(sm, t0, fa, fb_), 1)])
+Ls0, Rs0, _ = bh_fall(); Ls1, Rs1, _ = bh_fall(spin=100, srate=4, sdir="Right"); Ll1, Rl1, _ = bh_fall(spin=100, srate=4, sdir="Left")
+side0 = db(rms([a - b for a, b in zip(Ls0[fa:fb_], Rs0[fa:fb_])])); side1 = db(rms([a - b for a, b in zip(Ls1[fa:fb_], Rs1[fa:fb_])])) - db(rms(Ls1, fa, fb_))
+check("bhole_spin_moves_the_fall_in_stereo (side dB at Spin 0, at 100 under the level)", side0 < -200 and side1 > -15, [round(side0, 1), round(side1, 1)])
+mir = max(abs(a - b) for a, b in zip(Ls1, Rl1))
+check("bhole_spin_left_mirrors_right (max difference dB)", db(mir) < -100, db(mir))
+kept_a = max(abs(a - b) for a, b in zip(Ls1[o:o + int(0.003 * SR)], Ls0[o:o + int(0.003 * SR)]))
+check("bhole_spin_leaves_the_attack (max difference in the first 3 ms, dB)", db(kept_a) < -40, db(kept_a))
+L, R, _ = render([track("a", "bh_s80.wav", BH(trig="Grid", gnote="1/8", gsync="Note", hor=30, hold=0, mass=100, tex=100, shift=24, spin=100, srate=8, tear=100))], 2 * SR)
+st = max(abs(L[i + 1] - L[i]) for i in range(len(L) - 1)) / max(abs(s80[i + 1] - s80[i]) for i in range(len(s80) - 1))
+check("bhole_e2_grid_stabs_on_80Hz_no_click (largest step / the sine's)", st < 1.5, st)
+Lz, Rz, _ = render([track("a", "bh_zero.wav", BH(shift=36, smear=100, spin=100, tear=100, dim=100))], SR)
+check("bhole_e2_silence_in_silence_out", max(abs(v) for v in Lz + Rz) == 0, max(abs(v) for v in Lz + Rz))
 check("bhole_faster_than_real_time", info["timesRealTime"] > AL_RT, info["timesRealTime"])
 print("bhole: Live, 32 bands at 48 kHz: %.2f %% of one core (render of the snare)" % bh_cpu, file=__import__("sys").stderr)
