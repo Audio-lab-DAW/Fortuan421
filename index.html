@@ -55197,6 +55197,82 @@ function pxFlMove(f,x,w){const d=(window.devicePixelRatio||1)*ZOOM,v=pxPhVel()*d
 const PXAN={skip:new Set(['if','for','while','switch','try','catch','function','return','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','Math','querySelector','querySelectorAll','getElementById','closest','contains','apply','call','max','min','round','floor','abs','Number','String','Boolean','parseFloat','isConnected','forEach','push','get','set','has','add','delete'])};
 function pxAnonTag(cb){try{const src=String(cb).slice(0,400),re=/([A-Za-z_$][\w$]*)\s*\(/g;let m;while((m=re.exec(src))){if(!PXAN.skip.has(m[1])&&m[1].length>2)return'anon: '+m[1]}}catch(e){}return'anon'}
 {const _r=window.requestAnimationFrame;window.requestAnimationFrame=function(cb){if(typeof cb==='function'&&!cb.name&&typeof LTP!=='undefined'&&LTP.rec){try{Object.defineProperty(cb,'name',{value:pxAnonTag(cb),configurable:true})}catch(e){}}return _r.call(window,cb)}}
+/* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
+/* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
+   Width (device strip): no red ends and no purple fill; behind the bracket the sound is drawn as a dot stereoscope (each sample pair a dot:
+   left to right by its angle between left and right, so 25 % / 75 % are left-only / right-only and the ends are out of phase; up and down by
+   its level, with a short afterglow). The bracket and the guide lines are thin and faint.
+   Pan (device strip): a thinner, softer white line; the triangle that shows where the sound sits is 1 px larger, sits on top and glides.
+   Track pan dial (headers): about 30 % larger, ticks outside the arc (centre, the quarters and the ends), a thinner, see-through needle. */
+function lfWsDots(cv,L,R,col,n){const r=cv.getBoundingClientRect();if(r.width<4)return;const d=Math.min(2,devicePixelRatio||1),W=Math.round(r.width*d),H=Math.round(r.height*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const g=cv.getContext('2d');
+  g.globalCompositeOperation='destination-out';g.fillStyle='rgba(0,0,0,.42)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
+  let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]+R[i]);if(a>pk)pk=a}cv._lfpk=Math.max(pk*.7071,(cv._lfpk||0)*.9);const gain=Math.min(6,.9/Math.max(.03,cv._lfpk));
+  const ds=Math.max(1,d*1.1);g.fillStyle=col;
+  for(let i=0;i<n;i++){const l=L[i],rr=R[i];let m=(l+rr)*.7071,s=(rr-l)*.7071;const m0=m;if(m<0){m=-m;s=-s}if(m+Math.abs(s)<1e-5)continue;
+    const a=Math.atan2(s,m)/(Math.PI/2),x=W/2+a*(W/2-ds),y=H/2-Math.max(-1,Math.min(1,m0*gain))*(H/2-ds);g.globalAlpha=Math.abs(a)>.5?.35:.7;g.fillRect(x-ds/2,y-ds/2,ds,ds)}
+  g.globalAlpha=1}
+try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.wsDots=(cv,L,R,col)=>lfWsDots(cv,L,R,col,L.length)}catch(e){}
+function lfWsClear(cv){cv._lfpk=0;const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height)}
+{const _o=s1FieldDraw;s1FieldDraw=function(cv,H,col){try{let any=false;for(let k=0;k<H.length;k++)if(H[k]>1e-4){any=true;break}
+  if(!any){lfWsClear(cv);return}lfWsDots(cv,S1BL,S1BR,col,512);return}catch(e){return _o.apply(this,arguments)}}}
+const LF_HPTK=(()=>{let h='';for(const a of[-90,-45,0,45,90]){const t=(a-90)*Math.PI/180,r1=a===0?20.2:20.6,r2=a===0?23.4:22.6;
+  h+=`<line class="lfTk${a===0?' c':''}" x1="${(24+r1*Math.cos(t)).toFixed(2)}" y1="${(24+r1*Math.sin(t)).toFixed(2)}" x2="${(24+r2*Math.cos(t)).toFixed(2)}" y2="${(24+r2*Math.sin(t)).toFixed(2)}"/>`}return h})();
+function lfHpTicks(el){const sv=el&&el.querySelector&&el.querySelector('svg');if(!sv||sv.querySelector('.lfTk'))return;const b=sv.querySelector('.hpb');if(b)b.insertAdjacentHTML('beforebegin',LF_HPTK)}
+{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{if(el&&el.classList&&el.classList.contains('hpd'))lfHpTicks(el)}catch(e){}return r}}
+setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e)}catch(e){}},0);
+(function lfPanWidthCss(){const st=document.createElement('style');st.textContent=
+ '.wsl2 .wst:not(#_a):not(#_b){background:#0b0c10}'+
+ '.wsl2 .wst:not(#_a):not(#_b)::before,.wsl2 .wst:not(#_a):not(#_b)::after{background:rgba(255,255,255,.07)}'+
+ '.wsl2 .wst:not(#_a):not(#_b) b{background:rgba(255,255,255,.12)}'+
+ '.wsl2 .wst:not(#_a):not(#_b) i{background:none;border-left:1px solid rgba(255,255,255,.42);border-right:1px solid rgba(255,255,255,.42);box-shadow:none;z-index:1}'+
+ '.hb.pan:not(#_a):not(#_b) .hk{width:1.5px;margin-left:-.75px;background:rgba(255,255,255,.55);box-shadow:none}'+
+ '.hb.pan:not(#_a):not(#_b) .pbm{width:9px;height:5px;margin-left:-4.5px;bottom:0;z-index:6;transition:left .28s cubic-bezier(.25,.7,.35,1),background-color .3s}'+
+ 'html body #hdrin#hdrin .lfpw .hpd svg{zoom:1.3}'+
+ '.hpd svg .lfTk{stroke:var(--tm-mut,#9f9fab);stroke-width:1;stroke-linecap:round;opacity:.65}.hpd svg .lfTk.c{stroke:var(--tm-ink,#ececf1);opacity:.8}'+
+ '.hpd:not(#_a) svg .hpn{stroke-width:1;opacity:.55}'+
+ '@media (prefers-reduced-motion:reduce){.hb.pan .pbm{transition:none!important}}';document.head.appendChild(st)})();
+/* live fix (6 Dec): the Pro EQ's analyser stays empty in an app whose 421Thalamus is older than alengine 0.80 (no 'eqSpec' in caps): the
+   tracks play in the engine and the web analysers hear nothing. The graph then says so while the song plays, instead of staying blank. */
+{const _v=vizEQ2;vizEQ2=function(g,w,h,f){const r=_v.apply(this,arguments);try{if(f&&f.p&&f.p.an!=='off'&&typeof NBE==='object'&&NBE.on&&EQSN.caps===false&&(play.on||(LIVE&&LIVE.size))){
+  g.save();g.font='600 10px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';const t1='Spectrum needs the newer app',t2='this 421Thalamus is too old for the live analyser (install the latest build)';
+  g.fillStyle='rgba(8,9,12,.72)';const tw=Math.max(g.measureText(t1).width,(g.font='9px Inter,system-ui,sans-serif',g.measureText(t2).width))+16;rr(g,w/2-tw/2,h-46,tw,32,6);g.fill();
+  g.fillStyle='rgba(236,236,241,.9)';g.font='600 10px Inter,system-ui,sans-serif';g.fillText(t1,w/2,h-36);g.fillStyle='rgba(236,236,241,.6)';g.font='9px Inter,system-ui,sans-serif';g.fillText(t2,w/2,h-23);g.restore()}}catch(e){}return r}}
+/* live fix (6 Dec): the change badge while dragging (task SC-I1's #scxChip), redrawn: no amber; the value itself in big, an arrow up or down
+   for the direction, the change (+ / −) as small grey text outside the box, and a soft ghost line where the control started.
+   Vertical sliders and faders: the badge sits beside the handle, on the side of the device with more room, with a thin leader line,
+   and follows the handle up and down. Horizontal sliders: above the handle, following it. Dials: stays above the dial. */
+const LFSX={d:null,l:null};
+function lfScxEls(){if(LFSX.d)return;const d=document.createElement('div');d.id='lfScxD';d.setAttribute('aria-hidden','true');const l=document.createElement('div');l.id='lfScxL';l.setAttribute('aria-hidden','true');document.body.append(d,l);LFSX.d=d;LFSX.l=l}
+function lfScxOff(){if(LFSX.d){LFSX.d.classList.remove('on');LFSX.l.classList.remove('on')}}
+function lfScxDress(){const ch=SCX.chip,c=cd;if(!ch||!ch.classList.contains('on')||!c||!SCX.a0){lfScxOff();return}lfScxEls();const C=c.C,a1=scxText(C,C.get());if(!a1){lfScxOff();return}
+  let val='';try{val=String(C.spec.f(C.get()))}catch(e){}if(C.spec===SPEC_VOL&&!/dB/.test(val))val+=' dB';
+  const dv=a1.v-SCX.a0.v,dir=Math.abs(dv)<1e-9?0:dv>0?1:-1,del=scxDelta(C,SCX.a0,a1).split('  ×')[0];
+  const ar=dir?`<svg class="lfA" viewBox="0 0 8 10" width="7" height="9"><path d="${dir>0?'M4 1 7.5 5.5H5.2V9H2.8V5.5H.5z':'M4 9 7.5 4.5H5.2V1H2.8V4.5H.5z'}"/></svg>`:'<i class="lfA0"></i>';
+  ch.classList.add('lfsx');ch.innerHTML=ar+'<b></b>';ch.querySelector('b').textContent=val;LFSX.d.textContent=del;LFSX.d.classList.add('on');
+  const z=typeof ZOOM==='number'&&ZOOM>0?ZOOM:1,k=C.kind,r=c.el.getBoundingClientRect(),w=ch.offsetWidth*z,h=ch.offsetHeight*z,dw=LFSX.d.offsetWidth*z,dh=LFSX.d.offsetHeight*z,L=LFSX.l;
+  let n=.5;try{n=C.spec.n(C.get())}catch(e){}let x,y,dx,dy;L.classList.remove('on','h','v');
+  if(k==='tv'||k==='vb'){const sub=k==='tv'?'.tvt':'.vt',q=(c.el.querySelector(sub)||c.el).getBoundingClientRect(),pad=k==='vb'?3:5,ty=q.bottom-pad-n*(q.height-2*pad);
+    const dev=c.el.closest('.dev'),D=dev?dev.getBoundingClientRect():{left:0,right:innerWidth},roomL=q.left-D.left,roomR=D.right-q.right;let right=roomR>=roomL;
+    if(right&&q.right+14+w>innerWidth-2)right=false;if(!right&&q.left-14-w<2)right=true;
+    x=right?q.right+12:q.left-12-w;y=Math.max(2,Math.min(innerHeight-h-2,ty-h/2));dx=right?x:x+w-dw;dy=y+h+1;
+    L.className='on h';const x0=right?q.right:x+w,x1=right?x:q.left;L.style.left=Math.min(x0,x1)/z+'px';L.style.width=Math.abs(x1-x0)/z+'px';L.style.top=ty/z+'px'}
+  else if(k==='hb'||k==='cs'||k==='fd'){const sub=k==='fd'?'.ft':k==='cs'?'.cr':'',q=(sub&&c.el.querySelector(sub)||c.el).getBoundingClientRect(),pad=k==='hb'?0:k==='cs'?7:4.5,tx=q.left+pad+n*(q.width-2*pad);
+    x=Math.max(2,Math.min(innerWidth-w-dw-6,tx-w/2));y=r.top-h-7>2?r.top-h-7:r.bottom+7;dx=x+w+4;dy=y+(h-dh)/2;
+    L.className='on v';L.style.left=tx/z+'px';const y0=y<r.top?y+h:r.bottom,y1=y<r.top?q.top:y;L.style.top=Math.min(y0,y1)/z+'px';L.style.height=Math.abs(y1-y0)/z+'px'}
+  else{x=Math.max(2,Math.min(innerWidth-w-dw-6,r.left+r.width/2-w/2));y=r.top-h-3>2?r.top-h-3:r.bottom+3;dx=x+w+4;dy=y+(h-dh)/2}
+  ch.style.left=x/z+'px';ch.style.top=y/z+'px';LFSX.d.style.left=dx/z+'px';LFSX.d.style.top=dy/z+'px'}
+{const _u=scxUpd;scxUpd=function(){const r=_u.apply(this,arguments);try{lfScxDress()}catch(e){console.error('live fix drag badge',e)}return r}}
+{const _h=scxHide;scxHide=function(){const r=_h.apply(this,arguments);lfScxOff();return r}}
+document.addEventListener('pointerup',lfScxOff);document.addEventListener('pointercancel',lfScxOff);
+(function lfScxCss(){const st=document.createElement('style');st.textContent=
+ '#scxChip.lfsx:not(#_a){display:none;align-items:center;gap:4px;padding:1px 6px 1px 5px;border-radius:5px;background:color-mix(in srgb,var(--tm-panel,#121216) 92%,transparent);'+
+ 'border:1px solid color-mix(in srgb,var(--tm-ink,#ececf1) 16%,transparent);box-shadow:0 2px 8px rgba(0,0,0,.35);color:var(--tm-ink,#ececf1);font:600 11px/1.35 var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums}'+
+ '#scxChip.lfsx.on:not(#_a){display:flex}#scxChip.lfsx .lfA{fill:currentColor;opacity:.8;flex:none}#scxChip.lfsx .lfA0{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.45}'+
+ '#lfScxD{position:fixed;z-index:99990;pointer-events:none;display:none;color:var(--tm-mut,#9f9fab);font:500 9px/1.2 var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;white-space:pre;text-shadow:0 1px 2px rgba(0,0,0,.6)}#lfScxD.on{display:block}'+
+ '#lfScxL{position:fixed;z-index:99989;pointer-events:none;display:none}#lfScxL.on{display:block}#lfScxL.h{height:0;border-top:1px solid color-mix(in srgb,var(--tm-ink,#ececf1) 35%,transparent)}#lfScxL.v{width:0;border-left:1px solid color-mix(in srgb,var(--tm-ink,#ececf1) 35%,transparent)}'+
+ '#scxTick.on.h:not(#_a){border-left:2px solid color-mix(in srgb,var(--tm-ink,#ececf1) 28%,transparent);margin-left:-1px}#scxTick.on.v:not(#_a){border-top:2px solid color-mix(in srgb,var(--tm-ink,#ececf1) 28%,transparent);margin-top:-1px}';
+ document.head.appendChild(st)})();
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -55406,46 +55482,6 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
 (function lfScaleTicks(){const st=document.createElement('style');
  st.textContent='.tvt .scS:not(#_a):not(#_b),.fd .scS:not(#_a):not(#_b){display:block;position:absolute;inset:0;height:auto;padding:0;gap:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none}';
  document.head.appendChild(st)})();
-/* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
-   Width (device strip): no red ends and no purple fill; behind the bracket the sound is drawn as a dot stereoscope (each sample pair a dot:
-   left to right by its angle between left and right, so 25 % / 75 % are left-only / right-only and the ends are out of phase; up and down by
-   its level, with a short afterglow). The bracket and the guide lines are thin and faint.
-   Pan (device strip): a thinner, softer white line; the triangle that shows where the sound sits is 1 px larger, sits on top and glides.
-   Track pan dial (headers): about 30 % larger, ticks outside the arc (centre, the quarters and the ends), a thinner, see-through needle. */
-function lfWsDots(cv,L,R,col,n){const r=cv.getBoundingClientRect();if(r.width<4)return;const d=Math.min(2,devicePixelRatio||1),W=Math.round(r.width*d),H=Math.round(r.height*d);
-  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const g=cv.getContext('2d');
-  g.globalCompositeOperation='destination-out';g.fillStyle='rgba(0,0,0,.42)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
-  let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]+R[i]);if(a>pk)pk=a}cv._lfpk=Math.max(pk*.7071,(cv._lfpk||0)*.9);const gain=Math.min(6,.9/Math.max(.03,cv._lfpk));
-  const ds=Math.max(1,d*1.1);g.fillStyle=col;
-  for(let i=0;i<n;i++){const l=L[i],rr=R[i];let m=(l+rr)*.7071,s=(rr-l)*.7071;const m0=m;if(m<0){m=-m;s=-s}if(m+Math.abs(s)<1e-5)continue;
-    const a=Math.atan2(s,m)/(Math.PI/2),x=W/2+a*(W/2-ds),y=H/2-Math.max(-1,Math.min(1,m0*gain))*(H/2-ds);g.globalAlpha=Math.abs(a)>.5?.35:.7;g.fillRect(x-ds/2,y-ds/2,ds,ds)}
-  g.globalAlpha=1}
-try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.wsDots=(cv,L,R,col)=>lfWsDots(cv,L,R,col,L.length)}catch(e){}
-function lfWsClear(cv){cv._lfpk=0;const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height)}
-{const _o=s1FieldDraw;s1FieldDraw=function(cv,H,col){try{let any=false;for(let k=0;k<H.length;k++)if(H[k]>1e-4){any=true;break}
-  if(!any){lfWsClear(cv);return}lfWsDots(cv,S1BL,S1BR,col,512);return}catch(e){return _o.apply(this,arguments)}}}
-const LF_HPTK=(()=>{let h='';for(const a of[-90,-45,0,45,90]){const t=(a-90)*Math.PI/180,r1=a===0?20.2:20.6,r2=a===0?23.4:22.6;
-  h+=`<line class="lfTk${a===0?' c':''}" x1="${(24+r1*Math.cos(t)).toFixed(2)}" y1="${(24+r1*Math.sin(t)).toFixed(2)}" x2="${(24+r2*Math.cos(t)).toFixed(2)}" y2="${(24+r2*Math.sin(t)).toFixed(2)}"/>`}return h})();
-function lfHpTicks(el){const sv=el&&el.querySelector&&el.querySelector('svg');if(!sv||sv.querySelector('.lfTk'))return;const b=sv.querySelector('.hpb');if(b)b.insertAdjacentHTML('beforebegin',LF_HPTK)}
-{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{if(el&&el.classList&&el.classList.contains('hpd'))lfHpTicks(el)}catch(e){}return r}}
-setTimeout(()=>{try{for(const e of document.querySelectorAll('.hpd'))lfHpTicks(e)}catch(e){}},0);
-(function lfPanWidthCss(){const st=document.createElement('style');st.textContent=
- '.wsl2 .wst:not(#_a):not(#_b){background:#0b0c10}'+
- '.wsl2 .wst:not(#_a):not(#_b)::before,.wsl2 .wst:not(#_a):not(#_b)::after{background:rgba(255,255,255,.07)}'+
- '.wsl2 .wst:not(#_a):not(#_b) b{background:rgba(255,255,255,.12)}'+
- '.wsl2 .wst:not(#_a):not(#_b) i{background:none;border-left:1px solid rgba(255,255,255,.42);border-right:1px solid rgba(255,255,255,.42);box-shadow:none;z-index:1}'+
- '.hb.pan:not(#_a):not(#_b) .hk{width:1.5px;margin-left:-.75px;background:rgba(255,255,255,.55);box-shadow:none}'+
- '.hb.pan:not(#_a):not(#_b) .pbm{width:9px;height:5px;margin-left:-4.5px;bottom:0;z-index:6;transition:left .28s cubic-bezier(.25,.7,.35,1),background-color .3s}'+
- 'html body #hdrin#hdrin .lfpw .hpd svg{zoom:1.3}'+
- '.hpd svg .lfTk{stroke:var(--tm-mut,#9f9fab);stroke-width:1;stroke-linecap:round;opacity:.65}.hpd svg .lfTk.c{stroke:var(--tm-ink,#ececf1);opacity:.8}'+
- '.hpd:not(#_a) svg .hpn{stroke-width:1;opacity:.55}'+
- '@media (prefers-reduced-motion:reduce){.hb.pan .pbm{transition:none!important}}';document.head.appendChild(st)})();
-/* live fix (6 Dec): the Pro EQ's analyser stays empty in an app whose 421Thalamus is older than alengine 0.80 (no 'eqSpec' in caps): the
-   tracks play in the engine and the web analysers hear nothing. The graph then says so while the song plays, instead of staying blank. */
-{const _v=vizEQ2;vizEQ2=function(g,w,h,f){const r=_v.apply(this,arguments);try{if(f&&f.p&&f.p.an!=='off'&&typeof NBE==='object'&&NBE.on&&EQSN.caps===false&&(play.on||(LIVE&&LIVE.size))){
-  g.save();g.font='600 10px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';const t1='Spectrum needs the newer app',t2='this 421Thalamus is too old for the live analyser (install the latest build)';
-  g.fillStyle='rgba(8,9,12,.72)';const tw=Math.max(g.measureText(t1).width,(g.font='9px Inter,system-ui,sans-serif',g.measureText(t2).width))+16;rr(g,w/2-tw/2,h-46,tw,32,6);g.fill();
-  g.fillStyle='rgba(236,236,241,.9)';g.font='600 10px Inter,system-ui,sans-serif';g.fillText(t1,w/2,h-36);g.fillStyle='rgba(236,236,241,.6)';g.font='9px Inter,system-ui,sans-serif';g.fillText(t2,w/2,h-23);g.restore()}}catch(e){}return r}}
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it
