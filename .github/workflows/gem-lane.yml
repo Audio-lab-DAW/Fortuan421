@@ -58,10 +58,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - uses: actions/setup-python@v6
+      - name: Python for the gate tools (a venv of the Mac's own python3; setup-python cannot write on this Mac)
         if: steps.chk.outputs.go == 'yes'
-        with:
-          python-version: '3.12'
+        run: |
+          export PATH="/opt/homebrew/bin:$PATH"
+          V="$HOME/actions-runner/_work/_tool/gem-venv"
+          [ -x "$V/bin/python3" ] || python3 -m venv "$V"
+          echo "$V/bin" >> "$GITHUB_PATH"; echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v4
         if: steps.chk.outputs.go == 'yes'
         with:
