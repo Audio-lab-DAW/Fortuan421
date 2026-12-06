@@ -7749,6 +7749,13 @@ const PM4A={q:0};
 function pm4Q(p,k,sel){let e=p[k];if(UI.pm4a===false||!e||!e.isConnected||!p.contains(e)){e=p.querySelector(sel);p[k]=e;PM4A.q++}return e}
 function pm4Mxs(w){return pm4Q(w,'_pm4ms','.mxs')}
 /* ===== end of task PM 4a ===== */
+/* ===== task PM 3d (lane PM): meter box heights from one ResizeObserver (read in its callback, where layout is clean) instead of
+   a clientHeight read every 60 frames that forced a layout in the middle of the meter pass (tools/perf/pm/pm3d.py).
+   PM3D.r counts the reads outside the observer (first sight of an element), PM3D.o the observer's updates. ===== */
+const PM3D={r:0,o:0,ro:null};
+function pm3dH(el){if(el._pm3dO!==1){if(!PM3D.ro)PM3D.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target;if(!t.isConnected){PM3D.ro.unobserve(t);t._pm3dO=0;continue}t._hp=t.clientHeight;PM3D.o++}});
+    el._pm3dO=1;el._hp=el.clientHeight;PM3D.r++;PM3D.ro.observe(el)}return el._hp}
+/* ===== end of task PM 3d ===== */
 function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;if(FRN%2)return;{const ms=pm4Mxs(w);/* task PM 4a */if(ms&&ms.classList.contains('nobgm'))ms.classList.remove('nobgm')}
   const slow=!(drawMixer.k=((drawMixer.k|0)+1)%8);/* number read-outs and knob pictures: 8 times less often than the level pictures */
   if(slow)mxNums(w);
@@ -8266,7 +8273,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.772',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.773',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -13181,7 +13188,7 @@ function mxsTick(){const w=document.getElementById('mixWin');if(!w||w.hidden||!M
     if(dyn)for(const[k,v] of[[0,pl],[1,pr]]){const c=mcolAt(v>1e-6?20*Math.log10(v):-90);if(fm[k]._dc!==c){fm[k]._dc=c;fm[k].style.setProperty('background',c,'important')}}}
   if(o.pkr&&slow)for(const el of MXPKE){const H0=MXH.get(el.dataset.pk),v=H0&&H0.pkm>1e-6?20*Math.log10(H0.pkm):-90,t=v>-89?(v>0?'+':'')+v.toFixed(1):'–';if(el._t!==t){el._t=t;el.textContent=t;el.classList.toggle('ov',v>0)}}
   if(slow){mxsMaster();fdCssUp()}
-  if(o.mCorr){const me=w.querySelector('.mxme .mxco');if(me){let c=null;if(ctx&&typeof anL!=='undefined'&&anL&&anR){const n=Math.min(anL.fftSize,1024),a=MXCB[0].subarray(0,n),b=MXCB[1].subarray(0,n);anL.getFloatTimeDomainData(a);anR.getFloatTimeDomainData(b);let sl=0,sr=0,sc=0;for(let i=0;i<n;i++){const l=a[i],r=b[i];sl+=l*l;sr+=r*r;sc+=l*r}if(sl+sr>1e-7)c=sl*sr>1e-14?sc/Math.sqrt(sl*sr):0}
+  if(o.mCorr){const me=UI.pm3d===false?w.querySelector('.mxme .mxco'):pm4Q(w,'_pm3dCo','.mxme .mxco');/* task PM 3d */if(me){let c=null;if(ctx&&typeof anL!=='undefined'&&anL&&anR){const n=Math.min(anL.fftSize,1024),a=MXCB[0].subarray(0,n),b=MXCB[1].subarray(0,n);anL.getFloatTimeDomainData(a);anR.getFloatTimeDomainData(b);let sl=0,sr=0,sc=0;for(let i=0;i<n;i++){const l=a[i],r=b[i];sl+=l*l;sr+=r*r;sc+=l*r}if(sl+sr>1e-7)c=sl*sr>1e-14?sc/Math.sqrt(sl*sr):0}
       MXCO=c===null?null:MXCO===null?c:MXCO*.8+c*.2;try{if(ctx&&typeof anL!=='undefined'&&anL&&anR)INX.show(me,MXCB[0],MXCB[1],Math.min(anL.fftSize,1024))}catch(e){}/* IN-X19 */const t=MXCO===null?'–':(MXCO>=0?'+':'')+MXCO.toFixed(2);if(me._t!==t){me._t=t;inoMaster(me,MXCO);/* IN-O */const v=MXCO||0,em=me.querySelector('em'),fi=me.querySelector('i');em.style.display=MXCO===null?'none':'block';em.style.left=((v+1)*50).toFixed(1)+'%';fi.style.left=(Math.min(v,0)+1)*50+'%';fi.style.width=Math.abs(v)*50+'%';me.classList.toggle('neg',v<0)}}}}
 {const _rmS=renderMixer;renderMixer=function(){const r=_rmS.apply(this,arguments);try{mxsMount();mxFit()}catch(e){console.error('AudioLab mixer settings',e)}return r}}
 {const _dmS=drawMixer;drawMixer=function(){const r=_dmS.apply(this,arguments);try{mxsTick()}catch(e){}return r}}
@@ -26902,7 +26909,7 @@ const INM={faint:.38,/* how bright the peak part above the RMS core is on canvas
   read(an,an2){/* the louder of two channels: {pk,rms,cf} */const a=INM.st(an),b=an2?INM.st(an2):null;if(!a&&!b)return null;const s=!b||(a&&a.rms>=b.rms)?a:b;return{pk:Math.max(a?a.pk:-240,b?b.pk:-240),rms:s.rms,cf:s.cf}},
   txt(v,u){return v>-200?INS.fmt(v,u):INS.MIN+'∞'+INS.TS+u},
   VEIL:'rgba(7,8,11,.6)',
-  hpx(el){/* an element's height in CSS px, read again about every 60 frames (a read can cost a layout) */if(el._hf==null||FRN-el._hf>60||FRN<el._hf){el._hf=FRN;el._hp=el.clientHeight}return el._hp},
+  hpx(el){/* an element's height in CSS px, read again about every 60 frames (a read can cost a layout) */if(UI.pm3d!==false&&typeof ResizeObserver==='function')return pm3dH(el);/* task PM 3d */if(el._hf==null||FRN-el._hf>60||FRN<el._hf){el._hf=FRN;el._hp=el.clientHeight}return el._hp},
   veil(el,y){/* the veil is an inset shadow along the top of the bar itself, y CSS px tall: paint only, no extra box, and the bar is restyled every
      frame anyway; half-pixel steps, and a move of less than 1.5 px waits up to two frames (the RMS over 300 ms moves slowly) */
     const q=y>0?Math.round(y*2)/2:0,o=el._iv;if(q===o)return;if(o!=null&&q&&o&&Math.abs(q-o)<1.5&&FRN-(el._ivf||0)<3)return;el._iv=q;el._ivf=FRN;INM.n++;el.style.boxShadow=q?`inset 0 ${q}px 0 0 ${INM.VEIL}`:''},
@@ -34871,7 +34878,7 @@ const INX={lp:120,sm:null,
   low(a,b,n,sr){const k=1-Math.exp(-2*Math.PI*INX.lp/(sr||48000));let l1=0,l2=0,r1=0,r2=0,sl=0,sr2=0,sc=0;
     for(let i=0;i<n;i++){l1+=k*(a[i]-l1);l2+=k*(l1-l2);r1+=k*(b[i]-r1);r2+=k*(r1-r2);if(i>=256){sl+=l2*l2;sr2+=r2*r2;sc+=l2*r2}}
     return sl+sr2>1e-12?(sl*sr2>1e-24?sc/Math.sqrt(sl*sr2):0):null},
-  show(me,a,b,n){const h=me.querySelector('.mxmh');if(!h)return;let e=h.querySelector('.inlo');if(!e){e=document.createElement('span');e.className='inlo';
+  show(me,a,b,n){const h=UI.pm3d===false?me.querySelector('.mxmh'):pm4Q(me,'_pm3dH','.mxmh');if(!h)return;let e=UI.pm3d===false?h.querySelector('.inlo'):pm4Q(h,'_pm3dLo','.inlo');/* task PM 3d */if(!e){e=document.createElement('span');e.className='inlo';
       e.title='Stereo correlation below 120 Hz. Bass is safest in mono: near +1 the low end stays full on a mono speaker; low or negative values mean the bass loses power when summed.';h.appendChild(e)}
     const c=INX.low(a,b,n,ctx&&ctx.sampleRate);INX.sm=c===null?null:INX.sm===null?c:INX.sm*.85+c*.15;const v=INX.sm,t=v===null?'':'LOW '+INS.num(v,2,true),cl=v===null?'':v<0?'r':v<.7?'a':'g';
     if(e._t!==t){e._t=t;e.textContent=t}if(e._c!==cl){e._c=cl;e.className='inlo'+(cl?' '+cl:'')}}};

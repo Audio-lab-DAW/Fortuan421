@@ -13025,3 +13025,13 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - The last 3 "Native Mac app (test build)" runs failed (04:18, 05:25, 06:32 UTC; run 47618390871): ci_local FAIL 40/41: np_mpe_check, "ModuleNotFoundError: No module named 'numpy'" on the linux-packaged job. NP 23's check needs numpy where that job does not install it.
 - NB needs, FIRST: install numpy in that job (or make np_mpe_check work without numpy), then request a build, so Black Hole E3, Quasar G4 and EQS S1 reach the user's Mac.
 - Summary line: native builds blocked since 05:18 by a missing numpy in one check; NB to fix first.
+
+## 6 December 2026: task PM 3d v0.773: no forced layout from the meters' RMS veils
+- INM.hpx (height of a mixer fader meter or header meter box, for the RMS veil and the header bars' steps) read clientHeight about every 60 frames, right after drawMixer wrote the meters' clip paths, so each read forced a page restyle and layout mid-frame. Now one shared ResizeObserver keeps the height (pm3dH; read in its callback, where layout is clean): the same clientHeight, fresh as soon as a box changes. mxsTick's search for the master's Stereo box and INX.show's two searches inside it are kept (pm4Q). Nothing drawn changes; UI.pm3d=false reads as before.
+- Numbers (cloud, playing Fractals, mixer and devices open; CDP Performance metrics, old/new interleaved, 2 rounds, pm3d_bench.py): 3840x2160 zoom 1.5: layouts a frame 2.12 -> 1.89, style recalcs a frame 6.88 -> 6.10, layout time 1.29 -> 1.19 ms a frame. 2194x1139 1.75x: within noise (1.79 -> 1.82 layouts, 6.01 -> 5.91 recalcs; the cloud's 4 fps lets the 60-frame read happen less than once a run). Profile: mxsTick's querySelector 0.16-0.38 -> 0 ms a second. On a 240 Hz screen the old read came every quarter second.
+- Tools: tools/perf/pm/pm3d.py (edit), pm3d_bench.py (layouts and restyles a frame, old vs new). Checks: taskPM_3d 9/9, lint clean, no new duplicate names, headless start-up (style_trace --settings --mouse) without page errors; no Electron binary in this run (download blocked).
+### Test on your Mac: task PM 3d
+1. Play Fractals with the mixer open, meter reading Peak: the dark RMS veil on the fader meters and the track headers' meters moves as before (Dark and Light).
+2. Resize the mixer taller and shorter while playing: the veils follow the new height at once.
+3. The master's Stereo box and its LOW read-out update as before; stop: the mixer comes to rest.
+- Summary line: task PM 3d v0.773: the meters' RMS veils stop forcing a page re-measure mid-frame (4k: 0.2 fewer layouts and 0.8 fewer restyles a frame).

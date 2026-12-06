@@ -20,9 +20,10 @@ Read: CLAUDE.md, docs/streamline-2026-11-28.md, docs/perf/plan.md (ranked list: 
   ResizeObserver mark (pm3cResized). pm3c.py, pm3c_bench.py (forces CVIS: cloud mixer too short for pictures), taskPM_3c.
 - PM 4a v0.765: lfMvInit returns first when built; pm4Q/pm4Mxs keep the mixer's row and master box (pm4a.py, taskPM_4a).
   4k: lfMvTick -12 %, drawMixer -18 %. Fader meters' Layerize: no gain seen without Settings (PX does header meters).
+- PM 3d v0.773: INM.hpx from one ResizeObserver (pm3dH, no forced layout), mxsTick/INX.show kept boxes. pm3d_bench.py counts layouts/restyles a frame.
 
 ## Next (in order)
-1. PM3 playing: drawMixer only for strips whose level changed (ltMxQuiet: wave/meter quiet only); mxsTick's peak-box query.
+1. PM3 playing: drawMixer per changed strip gains little (sounding strips change every pass; silent ones rest via ltMxQuiet); cs2Tick queries are PX's.
 2. lfMvTick playing (on the Mac 0.84 ms/frame): FFT (getFloatFrequencyData, 8192) is 30 %, NI_hrDraw redraws a static
    keyboard each draw (semi-transparent over the spectrum: cache not exact), lfMvWave 10 %.
 3. Other displays with a big still part (VIZX in Fractals: check which are shown); pm2Q takes Inter now.
