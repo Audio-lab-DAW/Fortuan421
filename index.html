@@ -55473,19 +55473,21 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
     accent, so the black text on Rutherford's gold becomes a deep warm brown that stays readable, white text gets a faint tint. */
  st.textContent=S+'{border-color:transparent!important;outline-color:transparent;overflow:hidden;'+
   'box-shadow:0 0 7px 0 color-mix(in srgb,'+G+' 55%,transparent),0 0 2px 0 color-mix(in srgb,'+G+' 70%,transparent),'+
-  'inset 0 1px 0 rgba(255,255,255,.55),inset 0 9px 9px -7px rgba(255,255,255,.3),inset 0 -7px 8px -7px rgba(0,0,0,.2)!important;'+
+  'inset 0 1px 0 rgba(255,255,255,.6),inset 0 9px 9px -7px rgba(255,255,255,.38),inset 0 -8px 9px -6px rgba(0,0,0,.32)!important;'+
   'filter:brightness(1.05) saturate(1.06);font-weight:500!important;letter-spacing:.01em;color:color-mix(in srgb,var(--tm-onAccent,#fff) 78%,'+G+')!important;'+
   'text-shadow:0 1px 0 rgba(255,255,255,.18),0 0 1px rgba(0,0,0,.12);position:relative;z-index:2;isolation:isolate}'+
   B+','+A+'{content:"";position:absolute;pointer-events:none;z-index:-1}'+
   B+'{inset:0;border-radius:inherit;padding:1px;background:conic-gradient(from 200deg,rgba(255,255,255,.85),rgba(255,120,200,.55),rgba(255,225,120,.6),rgba(255,255,255,.35),rgba(110,255,215,.55),rgba(110,170,255,.6),rgba(200,140,255,.5),rgba(255,255,255,.85));'+
   '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.75}'+
-  A+'{inset:-60%;opacity:.9;background:radial-gradient(28% 22% at 30% 38%,rgba(255,255,255,.16),transparent 70%),'+
-  'radial-gradient(26% 20% at 68% 58%,rgba(255,130,210,.13),transparent 70%),radial-gradient(30% 24% at 45% 70%,rgba(110,230,255,.13),transparent 70%),'+
-  'radial-gradient(24% 18% at 62% 30%,rgba(255,230,140,.12),transparent 70%),radial-gradient(22% 18% at 38% 60%,rgba(190,150,255,.12),transparent 70%);'+
+  A+'{inset:-60%;opacity:1;background:radial-gradient(28% 22% at 30% 38%,rgba(255,255,255,.24),transparent 70%),'+
+  'radial-gradient(26% 20% at 68% 58%,rgba(255,110,200,.26),transparent 70%),radial-gradient(30% 24% at 45% 70%,rgba(90,225,255,.26),transparent 70%),'+
+  'radial-gradient(24% 18% at 62% 30%,rgba(255,220,110,.24),transparent 70%),radial-gradient(22% 18% at 38% 60%,rgba(175,130,255,.24),transparent 70%),'+
+  'radial-gradient(40% 30% at 50% 88%,rgba(0,0,0,.18),transparent 70%);'+
   'animation:lfGlassSmoke 19s ease-in-out infinite alternate;will-change:transform}'+
   '@keyframes lfGlassSmoke{0%{transform:translate(-6%,-4%) rotate(0deg) scale(1)}33%{transform:translate(5%,3%) rotate(40deg) scale(1.08)}66%{transform:translate(-3%,5%) rotate(85deg) scale(.96)}100%{transform:translate(6%,-3%) rotate(130deg) scale(1.05)}}'+
   /* the A / B pair sits flush inside a rounded box that clips: a 2 px inner margin and rounded corners keep the glass and its glow whole */
-  '.dev .abx .abt{padding:2px;gap:2px}.dev .abx .abt>button{border-radius:6px}'+
+  '.dev .abx .abt:not(#_a):not(#_b){padding:2px;gap:2px}.dev .abx .abt:not(#_a):not(#_b)>button{border-radius:2px!important}'+
+  '.dev .abx .abt:not(#_a):not(#_b)>button:first-child{border-top-left-radius:5px!important}.dev .abx .abt:not(#_a):not(#_b)>button:last-child{border-top-right-radius:5px!important}'+
   '@media (prefers-reduced-motion:reduce){'+A+'{animation:none}}';
  document.head.appendChild(st)})();
 /* live fix (6 Dec): the scale ticks on faders (span.scS inside .tvt / .fd) share their class name with the Shortcuts page's search box (.scS,
