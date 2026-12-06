@@ -19,7 +19,7 @@ NOBUILD=0; APP=0; for a in "$@"; do case $a in --no-build) NOBUILD=1;; --app) AP
 if [ $NOBUILD = 0 ]; then
   J=${CI_JOBS:-4}
   cmake -S native -B build -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; echo "ci_local: FAIL cmake"; exit 1; }
-  cmake --build build --target alengine albus quasar_check acen_check inst_check alauxcheck -j "$J" || { echo "ci_local: FAIL build"; exit 1; }
+  cmake --build build --target alengine albus quasar_check acen_check inst_check alauxcheck as_ref_dump -j "$J" || { echo "ci_local: FAIL build"; exit 1; }
 fi
 # every check gets an ABSOLUTE out dir (songs name their audio clips by path; a relative one doubled, runs #12 to #14)
 CHECKS=(
@@ -102,6 +102,13 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -s failed-checks.txt ]; then
 fi
 if [ ${#failed[@]} != 0 ]; then echo "ci_local: FAIL $ok/$n: ${failed[*]}"; exit 1; fi
 [ ${#retried[@]} = 0 ] || echo "ci_local: note: passed on a second try: ${retried[*]}"
+# task NB (6 Dec, AGC's need): Proxima Centauri's 20 presets against the lab's reference numbers (rms, length, centroid,
+# low share, on the note, left/right, click). For information only (streamline N1: devices must sound good, not match the
+# lab): its result line is printed, it never fails the run. Needs numpy and scipy; says 'skipped' without them.
+if [ -x build/instruments/as_ref_dump ] && python3 -c 'import numpy, scipy' 2>/dev/null; then
+  build/instruments/as_ref_dump "$PWD/out-asref" > chk-as_ref_more.txt 2>&1 && python3 tools/native-lab/as_ref_more.py "$PWD/out-asref" >> chk-as_ref_more.txt 2>&1
+  echo "ci_local: info (not counted): $(grep -E '^as_ref_more' chk-as_ref_more.txt | tail -1 || true) $(grep -E '^FAIL' chk-as_ref_more.txt | tr -s ' ' | cut -c1-80 | tr '\n' ';')"
+else echo "ci_local: info (not counted): as_ref_more skipped (no as_ref_dump build or no numpy/scipy)"; fi
 if [ $APP = 0 ]; then echo "ci_local: PASS $ok/$n checks"; exit 0; fi
 # --app: package as native-app.yml's linux-packaged job does, then the packaged-app check 3 times on 2 cores
 mkdir -p desktop/bin && cp build/alengine desktop/bin/alengine

@@ -13970,3 +13970,10 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 ## 6 December 2026: task UP round 4 area 3 (API)
 - Mixer, master strip and cables, dark and Light: taskUP_3, 11, 19 pass; screenshots looked at: nothing to fix, no app change.
 - Summary line: UP round 4 area 3 clean; next area 4 (devices).
+
+## task NB build request (6 Dec 2026, 22:30 Brussels)
+- native-app-108 is out (BH2's v0.809+ request: alengine 1.05 to 1.09; it also covers the 1.04 request of v0.808).
+- AGC's need done: CMake target as_ref_dump (native/instruments/CMakeLists.txt) built in ci_local; tools/native-lab/as_ref_more.py runs after the checks as an information line only (never fails a run, streamline N1). First result: rms, centroid, low share, on the note, left/right and click within the lab on 17 to 20 of 20 presets; length off on 9 of 20 (the engine's tails about 10 ms longer, Needle and Hex Hat quieter). On GitHub it says 'skipped' (no scipy there). API's quasar_ref.py (needs numba) stays outside ci_local for now.
+- Build requested for alengine 1.10 (task API's Quasar fixes, no request of its own) and task CPD's Fractal pen (v0.825, native change without a request); ci_local.sh --app: PASS 46/46 checks + the packaged app 3/3 runs.
+- Test on your Mac (after the update): Quasar: hold notes with Hawking's Delay or Space on, let go: the echoes and tail ring out; play more than 12 notes fast: no clicks. Fractal: draw steps with the pen: each step keeps its own length and roundness while playing.
+- Summary line: task NB build request: native-app-108 out; as_ref_dump + an information line in ci_local for Proxima Centauri's references; build for alengine 1.10 + CPD's Fractal pen, ci_local 46/46 + app 3/3.
