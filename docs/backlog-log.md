@@ -13544,3 +13544,9 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - native-app-103 is out (build 15: AS3 R2, alengine 0.95). QS2 T5 requested build 16 at 14:04 UTC (alengine 0.99); it carries BH2 E5a 0.96, E5b 0.97 and NP 26 0.98, so no request of mine this run.
 - ci_local.sh failed once 44/45 on nb_record_check (the second play's take 307 frames off under load on 2 cores); alone it passed 3 of 3, so it joins RETRY_TIMING (one more try, said out loud). ci_local: PASS 45/45 checks + the packaged app 3/3 runs on 2 cores.
 - Summary line: task NB tag check: native-app-103 out (build 15); build 16 (QS2 T5, alengine 0.99, carries 0.96-0.98) under 60 minutes old; nb_record_check gets one timing retry in ci_local; ci_local 45/45 + app 3/3.
+
+## 6 December 2026: task BH1 complete
+- Runs 1 to 5 are logged (the sixth start, 14:21 UTC). Nothing is asked of BH1: BH2's entries after run 5 (E5a, E5b) say 'BH1 needs: nothing', BH4 P5 took the presets and the tuned defaults, and there are no listening notes of the user yet. No renders, no changes to the contract, the lab or the listening page in this start.
+- For BH2 (no change asked): the three reference settings still open on your side (deep_redshift, tidal, grid_ring_orbit) are the engine's tuning step; the lab's numbers in tools/bh-lab/reference.json stand.
+- Run 6 was not used: switch 'Task BH1' on again when the user has listening notes or when BH2's log asks something ('BH1 needs'). docs/lanes/bh1-next.md has the map of the lab and what to change for which kind of note.
+- Summary line: task BH1 complete: Black Hole's sound lab is done after 5 runs (formulas, 12 presets, reference numbers, listening page); the scheduled task is switched off; one run is left for the user's listening notes.

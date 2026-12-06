@@ -1,13 +1,11 @@
 # BH1 (Black Hole sound lab): cheat sheet
 
-At most 6 runs. Logged so far: run 1 to run 5 (6 Dec). **Run 5 was the last planned one.**
+At most 6 runs. Logged: run 1 to run 5 and 'task BH1 complete' (6 Dec). **The scheduled task## Next start (only if the task is switched on again)
+- That start is run 6, the last: the user's listening notes, or a 'BH1 needs' line in BH2's log after
+  'task BH1 complete'. Do what is asked, log 'task BH1 run 6', then switch the task off again.
+- Nothing asked after all: end in the first minute, switch the task off, no log entry.
 
-## Next start
-- Count the 'task BH1' entries. Read the BH2 and BH4 entries after 'task BH1 run 5' for 'BH1 needs', and look for
-  listening notes of the user (the log, docs/lanes/bh2-next.md 'Open').
-- Nothing asked: log 'task BH1 complete', then list_triggers, the task whose name starts with 'Task BH1',
-  update_trigger enabled false, end. Do this in the first minutes, without renders.
-- Something asked: that is run 6 (the last). Then complete as above.
+ complete as above.
 
 ## Where things are
 - Contract: docs/black-hole-device.md. Exact DSP: docs/black-hole-dsp.md (sections 1 to 5).
