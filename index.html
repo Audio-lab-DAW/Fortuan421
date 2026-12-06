@@ -55482,6 +55482,29 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
 (function lfScaleTicks(){const st=document.createElement('style');
  st.textContent='.tvt .scS:not(#_a):not(#_b),.fd .scS:not(#_a):not(#_b){display:block;position:absolute;inset:0;height:auto;padding:0;gap:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none}';
  document.head.appendChild(st)})();
+/* live fix (6 Dec): device presets and the devices panel's scroll.
+   1) The preset menu between ‹ and › (after the mini-device button) had flex-basis 0 and min-width 0, so in a full title row it shrank to
+      the arrow alone and showed no preset name. It now keeps at least 64 px for the name; the other choices wrap to the next line.
+   2) The devices panel never scrolls by itself: only the wheel or trackpad, the scrollbar or the keyboard move it. Any other change of its
+      scroll (a preset change, a device added, moved or rebuilt) is put back where you left it. A little empty room after the last device
+      lets you scroll past the end, as in the arrangement. */
+(function lfFxScroll(){const st=document.createElement('style');st.textContent=
+ 'body #fxin#fxin .dev.dev .dspr>.lfdm+.kpre{flex:0 1 auto!important;min-width:0!important}body #fxin#fxin .dev.dev .dspr>.lfdm+.kpre>select{min-width:64px!important;flex:1 1 auto!important}'+
+ '#fxin#fxin::after{content:"";flex:0 0 25%;min-width:120px;align-self:stretch;pointer-events:none}';document.head.appendChild(st);
+ const S={x:null,y:null,user:0,el:null,raf:0},now=()=>performance.now();
+ const put=()=>{S.raf=0;const f=document.getElementById('fxin');if(!f||S.x==null)return;if(now()-S.user<450){S.x=f.scrollLeft;S.y=f.scrollTop;return}
+   if(Math.abs(f.scrollLeft-S.x)>1)f.scrollLeft=S.x;if(Math.abs(f.scrollTop-S.y)>1)f.scrollTop=S.y};
+ const soon=()=>{if(!S.raf)S.raf=requestAnimationFrame(put)};
+ const mark=e=>{const f=document.getElementById('fxin');if(f&&e.target instanceof Node&&f.contains(e.target))S.user=now()};
+ window.addEventListener('wheel',mark,{capture:true,passive:true});document.addEventListener('wheel',mark,{capture:true,passive:true});
+ document.addEventListener('pointerdown',e=>{const f=document.getElementById('fxin');if(f&&e.target===f)S.user=now()},true);/* the scrollbar */
+ document.addEventListener('pointermove',e=>{const f=document.getElementById('fxin');if(f&&e.buttons&&e.target===f)S.user=now()},{capture:true,passive:true});
+ document.addEventListener('keydown',e=>{if(/^(Arrow|Page|Home|End)/.test(e.key)&&document.activeElement===document.getElementById('fxin'))S.user=now()},true);
+ document.addEventListener('scroll',e=>{const f=e.target;if(!f||f.id!=='fxin')return;if(S.el!==f){S.el=f;S.x=f.scrollLeft;S.y=f.scrollTop;return}
+   if(now()-S.user<450||S.x==null){S.x=f.scrollLeft;S.y=f.scrollTop}else soon()},true);
+ let mo=null;const watch=()=>{const f=document.getElementById('fxin');if(!f||f===S.mo)return;S.mo=f;if(S.el!==f){S.el=f;S.x=f.scrollLeft;S.y=f.scrollTop}try{mo&&mo.disconnect();mo=new MutationObserver(soon);mo.observe(f,{childList:true,subtree:true})}catch(e){}};
+ watch();setInterval(watch,1000);
+ try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.fxScroll=()=>({x:S.x,y:S.y,user:S.user})}catch(e){}})();
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it
