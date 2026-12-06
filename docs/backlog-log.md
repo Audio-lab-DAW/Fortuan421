@@ -13359,3 +13359,14 @@ Summary: Lead and Edge follow redraw the arrangement less than half as often whi
 - Checks: taskQS3_4b 13/13 (stand-in engine: bounce scene, tail, trim, placement, undo, preview on and off; Light screenshots looked at), taskQS3_4a 14/14, taskQS3_2 18/18, lint clean, no new duplicate names. Electron smoke still times out before the page is ready in this container.
 - QS2 needs: nothing new (Render uses the 'bounce' command as Bounce does; a long Drone or Event tail beyond Spiral time + 4 s is cut there; say if Quasar wants its own render length).
 - Summary line: task QS3 Q4b v0.789: Quasar's Render (421Thalamus bounces the one-shot onto a new audio track at the play cursor) and a hold-to-hear Preview key; presets wait for QS1.
+
+## 6 December 2026: task PW 10: Play no longer wakes a resting web engine (v0.790)
+- Found: since PW 9 the web AudioContext rests while stopped, but pressing Play woke it twice (PW 9's pointerdown/key wake and start()'s ctx.resume()), then 'count' (first 0.6 s) and the 3 s 'woken' hold kept it running beside 421Thalamus for every Play.
+- Fix (block 'task PW 10', tools/perf/pw/pw10.py): a Play gesture (left click on #bPlay, Space outside a field or button) does not wake it; start() within 1.5 s of that gesture runs with resume() a no-op, drops the 0.6 s 'count' window for that pass, and asks pwcWhy() right after (a reason wakes it at once, before a note is due). Count-in on, Play started another way (record, ruler, script), UI.pwPlay=false or 421Thalamus off: as before. PWP, pwpGo, pwpAct, PW_HOOKS.play, pwStat().playQuiet.
+- Before/after (tools/perf/pw/pw10_measure.py, Fractals, stand-in engine, headless, first 5 s after pressing Play from the rest): web context running 2.8 s -> 0 s, wakes 1 -> 0, live worklet processors 5 -> 0; clock right (4.5 s -> 4.53 s).
+- Checks: taskPW_10 16/16, taskPW_9 12/12, taskPW_8 9/9, lint clean, no new duplicate names, smoke none clean.
+### Test on your Mac: task PW 10
+1. 421Thalamus on, Fractals stopped, wait 6 s, press Play: the song starts on time, no click or gap; the performance report's web engine load stays at 0 from the first second.
+2. Space to stop and Space to play again a few times: always on time.
+3. Count-in on, press Play: count-in clicks as before.
+- Summary: task PW 10: pressing Play no longer wakes the resting web engine while 421Thalamus plays (first 5 s: running 2.8 -> 0 s, live processors 5 -> 0); taskPW_10 16/16.
