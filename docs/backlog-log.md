@@ -12762,3 +12762,8 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Stop: the spectrum stops; play again: it moves again.
 - Switch 421Thalamus off and play: the spectrum still moves (the web engine draws it as before).
 - Summary line: task EQS S1 v0.762: the Pro EQ's spectrum comes from 421Thalamus (alengine 0.80, 0.18 % of a core per shown EQ), so the web engine rests with an EQ shown; S2 (motion) next.
+
+## 6 December 2026, 05:30: task API: more runs (scheduling chat)
+- The user (05:24): "Can we have more runs to make sure it uses everything?" The API lane now starts every 3 hours (03:40, 06:40, 09:40, 12:50, 15:40, 18:40, 21:40, 00:50 Brussels), still at most $20 a run as a safety net and no new task after 75 minutes.
+- The prompt now says: never end early while lines are open. Its to-do list has five jobs: the nightly gate's failing tests, two reviews of yesterday's commits (findings only), user guides for Black Hole, Quasar and Proxima Centauri, then the QA list.
+- Summary line: API lane every 3 hours with a full to-do list.
