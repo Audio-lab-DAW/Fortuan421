@@ -12525,3 +12525,16 @@ Summary: task NB: test or check windows can no longer appear on the Mac (hidden,
 - AS3: please add to the display report the syllable being spoken and the Beam sweep position (0..1).
 - **Scheduling chat, the user's pick:** Proxima Centauri cockpit, three concepts: A Seat view (you sit at the console, beams rise to the hologram; recommended), B Plan view (the craft from above, ring crystals), C Light bench (left to right like our devices); AS2 finishes A in run 2 unless told otherwise.
 - Summary line: task AS2 run 1: Proxima Centauri cockpit prototype with three working concepts (A Seat view, B Plan view, C Light bench), 0.03 to 0.06 ms a frame in drawing calls; pick wanted, default A.
+
+## 6 December 2026: task BH4 P1 v0.754: Black Hole's device entry (page side)
+- Built: the device 'bhole' (Black Hole) in its own 'task BH4' block after Echo Tape's: group Space & time right after Echo Tape, its own icon (a disc in a ring), one plain description line; all 51 knobs and 23 switches of docs/black-hole-device.md section 4 with the contract's ranges, defaults, units and sync choices; State B (f.p.b) with Set B and A/B; commands fx.blackHole.add, fx.blackHole.setB, fx.blackHole.ab; control ids in docs/ids-devices.txt (automation follows the knobs). f.p reaches 421Thalamus through nbFx as Echo Tape's does; the web engine lets the sound through, and the picture and the description say 'Plays in 421Thalamus only'. A plain resting picture (shadow sized by Mass, ring, Horizon and Mass read-outs) until P3.
+- Checks: taskBH4_1 16/16 (every id reaches the engine message, saved as .421 and reopened, Set B and A/B, commands), XT_DL2 24/24, lint clean, no new duplicate names, smoke none+keyboard clean. Screenshots at 2194x1139 at 1.75x, dark and Chart paper, looked at. No frame cost added: the picture has no loop of its own (it draws when the device frame draws); the frame budget is measured from P3, when the display moves.
+- Edit: tools/feature-lab/bh4/p1.py (+ p1_block.js).
+- BH2 needs: nothing new; the page sends every contract id, switches as their contract strings, the 0/1 switches (blue, hout, shold, smute) as true/false. The sidechain key id comes with P5 (f.p.sc.src or f.p.src, both read since NB build 10).
+- BH3 needs: nothing yet.
+### Test on your Mac: task BH4 P1
+1. Open the effects list, Space & time: Black Hole sits right after Echo Tape with a disc-in-a-ring icon; add it to a track.
+2. Without 421Thalamus playing, its picture says Black Hole plays in 421Thalamus only, and the sound passes through.
+3. Turn a few knobs (Mass, Horizon), press Set B, change them back, press A/B: Morph jumps to 100 % and back.
+4. Save the song, close and reopen it: Black Hole's knobs and State B come back.
+- Summary line: task BH4 P1 v0.754: Black Hole is in the effects list with every contract knob, Set B and A/B, saved and sent to 421Thalamus; the panel layout (P2) is next.

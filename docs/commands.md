@@ -235,6 +235,9 @@ macros (DL8), toolbars, scripts (DL13) and the Assistant (DL15); docs/extensions
 | `clip.xfade` | Crossfade selected clips |  |  | 0.643 |
 | `clip.glue` | Glue selected clips into one |  |  | 0.643 |
 | `fx.fairOff` | End fair compare: switch the compared device back on |  |  | 0.643 |
+| `fx.blackHole.add` | Add Black Hole to the selected track |  |  | 0.754 |
+| `fx.blackHole.setB` | Black Hole: store the knobs as state B |  |  | 0.754 |
+| `fx.blackHole.ab` | Black Hole: jump between A and B |  |  | 0.754 |
 | `export.preset` | Export presets… |  |  | 0.643 |
 | `file.bundle` | Send bundle and notes per bar (the song with all its audio in one file, plus notes pinned to bars) |  |  | 0.643 |
 | `arr.phrases` | Phrases and DJ check (phrase lines of 8, 16 or 32 bars, is the intro and outro mixable) |  |  | 0.643 |
