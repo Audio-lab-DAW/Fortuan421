@@ -14105,3 +14105,8 @@ Mixer loop: lfMxAuto's min-width floor 320 -> 200 (it was wider than the compact
 ## 6 December 2026: task UP round 5 area 8 (API)
 - Mastering, export, racks, dark and Light: taskUP_8 and taskUP_16 pass, screenshots looked at, clean. No app change. Round 5 complete; round 6 starts with the newest parts.
 - Summary line: UP round 5 complete (area 8 clean).
+
+## 6 December 2026: task UP round 6: keyboard piano and Fractal Draw (API)
+- Keyboard piano (v0.842; Piano, QWERTY and Pads, full and compact, dark and Light, opened with real clicks): works and fits in every mode. KBR needs (small, lane active so no change here): the octave labels C3/C4/C5 on the white keys are 3.7:1 (#7b7f8a on #f4f5f8; about #5c606b gives 6:1); pad names are 4.4:1 at 10 px (#cfd6e6 on #2b2f3a); the compact piano's letters crowd (black-key letters sit on the white-key letters at 478 px wide).
+- Fractal (crk) with Draw (v0.834+): graph, handles, Draw hint and beat grid look right. A long preset name is cut in the preset box, and the existing tooltip covers it. No app change.
+- Summary line: UP round 6 started: keyboard piano and Fractal Draw clean apart from three small contrast and spacing notes for lane KBR.
