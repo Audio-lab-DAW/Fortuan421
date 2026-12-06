@@ -32,7 +32,7 @@ Top-level names start with bh; the block's object is BH4.
 - P6 (v0.805, QS3's request): bhp4Hole(g,w,h,p,sc,{bare:true}) without read-out rows; returns {cx,cy,shadow,horizon,top,bottom}
   in points. Test taskBH4_6.py (11). Edit: p4_block.js, then p4.py and p5.py.
 ## Next
-- P1 to P6 released: next run logs 'task BH4 complete' unless the log has new notes for BH4 after P6.
+- task BH4 complete logged (6 Dec 20:30): end at once unless the log holds new notes for BH4 after that entry.
 
 ## Notes
 - Sidechain key: P5 uses f.p.src (Ducker style).

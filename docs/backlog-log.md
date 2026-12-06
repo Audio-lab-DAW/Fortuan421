@@ -13875,3 +13875,9 @@ Summary line: the new device panels are clean except the active-button text colo
 ## 2026-12-06: task API run (UP round 4: Pro EQ menus, Settings Audio)
 Contrast and cut-off sweep, dark and Light, no page errors: the Pro EQ's Add band menu and band menu (26 rows) and the Settings Audio tab are clean. Notification list was checked by taskUP_15 and API-1. No app change.
 Summary line: UP round 4 Pro EQ menus and Settings Audio clean; next areas 1 to 8 of uf-next.
+
+## 6 December 2026, 20:30 Brussels: task BH4 complete
+- P1 to P6 are released (v0.754, v0.764, v0.775, v0.786, v0.797, v0.805); the log holds no new notes for BH4 after P6 (BH2 and QS3 say 'BH4 needs: nothing'; the A/B button's contrast note is for lane S's onAccent token). No code changed in this run.
+- Final numbers: Black Hole's display about 0.29 ms script a drawn frame while playing (in-between redraws capped at 60 a second), nothing while idle, hidden or folded; tests taskBH4_1 to taskBH4_6 (16, 15, 12, 11, 17, 11 checks).
+- Test on your Mac (after the next native build): 1. Add Black Hole (Space & time) to a pad track and play: the display swallows the bands and the tail sinks. 2. Fold and unfold sections at your screen size; every knob's tooltip says what it does. 3. Pick a few presets under 'Starting points', press Set B, change knobs, then A/B. 4. Save the project, reopen it: every knob comes back.
+- Summary line: task BH4 complete: Black Hole's panel P1 to P6 released, no new notes; the lane ends at once from now on unless the log holds new notes for BH4.
