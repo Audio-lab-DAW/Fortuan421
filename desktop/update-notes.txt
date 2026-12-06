@@ -25,3 +25,4 @@ v0.760: an MPE controller's fingers each bend and press their own note in 421Tha
 v0.761: playing with an armed instrument track no longer wakes the web engine while 421Thalamus plays; your keys still play in 421Thalamus (task PW 6).
 v0.762: the Pro EQ's spectrum moves from 421Thalamus, so the web engine can rest with an EQ shown (task EQS S1; needs the new native build).
 v0.763 live fix: the Assistant's ⚙ can use other AIs: Google Gemini, Groq, OpenRouter (free keys), Ollama (free, offline), ChatGPT or any OpenAI-compatible address; keys in the Keychain (needs the next app build)
+v0.764: Black Hole's knobs sit in named sections that fold, each with a plain tooltip (task BH4 P2).

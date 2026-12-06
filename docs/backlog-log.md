@@ -12804,3 +12804,19 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Checked the added lines of v0.753 to v0.763 (the older v0.752 is the shallow clone's first commit, so its diff is the whole file and was skipped): top-level names (lint clean; `bpmAt` and `hsh` appear twice but inside worker/worklet template strings, not in the page scope), timers (new: EQS 500 ms, PW5 250 ms; both return at once when idle), listeners (Quasar panel's are added once at load, PM 3c's ResizeObserver forgets removed pans), layout reads in frame callbacks (none new found).
 - Not read line by line: the Quasar panel (QS3 Q1), Assistant AI picker (v0.763), BH4 P1.
 - Summary line: no problems found in the parts read; nothing for other lanes.
+## 6 December 2026: task BH4 P2 (v0.764): Black Hole's panel in named sections
+- Block 'task BH4 P2' (tools/feature-lab/bh4/p2.py + p2_block.js, right after P1): the display on the left (560 points wide), then
+  the global row (Listen, Mix, Level, Morph, Set B, A/B), then Mass, Horizon, Freeze, Redshift, Tidal, Spin, Disk, Photon ring,
+  Hawking, Orbit, Space: each a column of knobs (three high) with its switches beside them. Every control is a knob now.
+- Each section folds to a thin strip by a click on its name; the folds are kept (UI.bhFold) for every Black Hole. The first time,
+  Disk, Photon ring, Hawking, Orbit and Space are folded: the device is 1910 points wide at 2194x1139 (was 2792).
+- A note picker shows only when its Sync is not Free (the time knob dims); Grid and Grid sync only when Trigger uses the grid.
+- Tooltips on all 75 controls, in black hole terms and sound terms ('Redshift: how far the pitch of the dying tail sinks').
+- Colours follow the device panel (dark in every theme, checked in Orbit night and Chart paper); no work per frame (the layout
+  runs only when the frame lays the device out), so no frame-time change.
+- Tests: taskBH4_2 15/15, taskBH4_1 16/16, lint clean, smoke none+keyboard clean.
+- Test: 1) add Black Hole to a track: the knobs sit in named sections beside the picture; 2) click 'Space': it opens, click
+  'Mass': it folds, and stays so after you switch tracks; 3) set Horizon's Sync to Note: a Note picker shows; set Trigger to Grid:
+  the Grid pickers show; 4) hover any knob: the tooltip says what it does.
+- BH2 needs: nothing new (the key source id comes with P5). BH3 needs: the display gets 560 x about 230 points at the user's size.
+- Summary line: task BH4 P2 v0.764: Black Hole's panel in folding sections with plain tooltips; device 2792 -> 1910 points wide.

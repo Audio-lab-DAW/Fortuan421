@@ -11,10 +11,14 @@ Top-level names start with bh; the block's object is BH4.
   bhSetB, bhAB), commands fx.blackHole.add / setB / ab (XT_CMD_DYN), ids in docs/ids-devices.txt, resting picture bhDrawP1.
   f.p reaches 421Thalamus through nbFx as it is. Test taskBH4_1.py (16 checks). Edit: tools/feature-lab/bh4/p1.py + p1_block.js.
 
+- P2 (v0.764): bhArrange (dv4 wrap) puts every control as a knob into .bhsecs > .bhs sections (BH4P.sec), switches in .bhsw
+  grids; folds in UI.bhFold (first time BH4P.fold0); bhVis hides note pickers when Free and Grid unless trig Grid/Both.
+  Tooltips BH4P.tip. Display vw 560. Device panel stays dark in light themes: colours from currentColor, not --tm-ink.
+  Test taskBH4_2.py (15). Edit: p2.py (re-runs p1.py first) + p2_block.js.
+
 ## Next
-- P2 panel layout: wide display + named sections (Mass, Horizon, Freeze, Redshift, Tidal, Spin, Disk, Photon ring, Hawking,
-  Orbit, Space, global row Listen Mix Level Morph Set B A/B), folding sections, tooltips (black hole + sound terms),
-  dark and Light, AA text. Today the frame puts all ~70 controls on one rail: the device is 2792 px wide at 2194x1139.
+- P3 finds (6 Dec): drawViz (near 'function drawViz') draws every VIZ canvas each frame through VIZX[type]; report comes in
+  via a wrap of nbMIn (e.dr[fxId], like pwgIn of task PW 3); PX_HOOKS={busy:[],read:[],wake,stat}. BH2: drRead holds 8 today.
 - P3 own simple display from the report ('dr', 56 numbers, order in docs/lanes/bh3-next.md), PX_HOOKS scheduler.
 - P4 BH3's drawing (docs/black-hole-display.md). P5 presets (docs/black-hole-presets.json), sidechain picker, Hawking out.
 

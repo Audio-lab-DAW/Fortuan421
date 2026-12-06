@@ -52,7 +52,7 @@ function bhDrawP1(g,w,h,f){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink=T.in
     txt(g,nbApi()?'Turn it on in View > Play Through 421Thalamus. Until then the sound passes through.':'It plays in the Fortuan 4:2:1 desktop app with 421Thalamus. Here the sound passes through.',w/2,h/2+10,'rgba(255,255,255,.6)',10,'center')}}
 try{if(typeof ND==='function'&&!FXDEF.bhole){
   const S2=a=>a.map(x=>Array.isArray(x)?x:[x,x]),NT=BH4.notes,SY=BH4.sync;
-  ND('bhole',{name:'Black Hole',vw:720,grp:['Delay & space','#4cc9f0'],desc:'Makes long sounds short: each band falls into the hole, redshifted, spun and swallowed',
+  ND('bhole',{name:'Black Hole',vw:560,grp:['Delay & space','#4cc9f0'],desc:'Makes long sounds short: each band falls into the hole, redshifted, spun and swallowed',
    hint:'Black Hole plays in 421Thalamus · Mass sets the pull, Horizon how long a tail lives',
    logo:['#e8a255','#3a1d08','<ellipse cx="24" cy="24" rx="19" ry="6.5" stroke-width="2.4"/><circle cx="24" cy="24" r="9" stroke-width="2.6"/><circle cx="24" cy="24" r="5.5" fill="currentColor" stroke="none"/>','HOLE'],
    p:BH4.p,dial:Object.keys(BH4.p),lab:BH4.lab,init:BH4.init,
