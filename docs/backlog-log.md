@@ -14000,3 +14000,6 @@ Mixer resize: .ovGh and .lfThr hidden; ovH27Fit wrapped to return the dragged si
 ## 6 December 2026: task UP round 4 area 5 (API)
 - Piano roll, launcher, takes, dark and Light: taskUP_5 and taskUP_13 pass; screenshots looked at: clean, no app change.
 - Summary line: UP round 4 area 5 clean; next area 6 (Settings tabs).
+
+## v0.828 live fix (6 Dec 2026)
+Mixer: lfMxAuto's min-width (320) is kept under the channels' width (mxrNeed - 12), so mxAutoW no longer moves the left edge on every pass (the walking/flipping on Untitled). Resize clamped to the screen and to the channels' width (lfMxClampRz); moving clamped to the screen (_onDrag, lfMxIn).
