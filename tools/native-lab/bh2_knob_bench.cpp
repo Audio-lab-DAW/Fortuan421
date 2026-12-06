@@ -26,6 +26,14 @@ static double run(const char* base, const char* chg, double sr, double at, doubl
   if (tailPk) *tailPk = ref;
   return fin ? pk : 1e9;
 }
+// AGC 10b: Space alone (Mass 0) on a 110 Hz sine, Curve below 0; a knob message at 1 s; second-difference peak in the 100 ms after
+static double runSp(const char* base, const char* chg) {
+  RenderContext c; c.sampleRate = 48000; c.bpm = 120; bh2::BlackHole d(c); d.init(J(base));
+  const int B = 64, N = 96000; std::vector<float> L(B), o1(B), o2(B), out(N);
+  for (int i0 = 0; i0 < N; i0 += B) { if (chg && i0 == 48000) d.set(J(chg)); for (int i = 0; i < B; i++) L[i] = (float)(0.3 * std::sin(6.2831853 * 110 * (i0 + i) / 48000.0));
+    c.currentFrame = i0; d.process(L.data(), L.data(), o1.data(), o2.data(), B); for (int i = 0; i < B; i++) out[i0 + i] = o1[i]; }
+  double pk = 0; for (int k = 48000; k < 48000 + 4800; k++) pk = std::max(pk, (double)std::fabs(out[k] - 2 * out[k - 1] + out[k - 2])); return pk;
+}
 int main() { int bad = 0;
   struct C { const char* n; const char* b; const char* c; } cs[] = {
     {"smear 0->100", "{\"hor\":700,\"smear\":0,\"turb\":0}", "{\"smear\":100}"},
@@ -38,5 +46,7 @@ int main() { int bad = 0;
   };
   for (auto& x : cs) for (double sr : {48000.0}) { double r1; double a = run(x.b, x.c, sr, 1.27, &r1); double r2; double b = run(x.b, nullptr, sr, 1.27, &r2);
     printf("%-14s change %.4f  no-change %.4f  ratio %.2f\n", x.n, a, b, a / std::max(b, 1e-9)); if (a > 2 * b) bad++; }
+  { const char* b = "{\"mass\":0,\"sp\":100,\"curve\":-60}"; const double r0 = runSp(b, nullptr);
+    for (const char* ch : {"{\"curve\":-20}", "{\"exp\":95}", "{\"pdel\":200}"}) { const double a = runSp(b, ch); printf("space %-14s change %.2e  no-change %.2e  ratio %.2f\n", ch, a, r0, a / r0); if (a > 20 * r0) bad++; } }
   printf("%s\n", bad ? "FAIL" : "PASS"); return bad ? 1 : 0;
 }

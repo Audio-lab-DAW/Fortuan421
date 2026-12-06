@@ -13828,3 +13828,13 @@ Summary line: notification history keeps all notices with actions plus source ic
 ## 2026-12-06: task API run (new-device panel tests re-run)
 Reran the panel tests of Proxima Centauri (AS4_1 to 4), Black Hole (BH4_1) and Quasar (QS3_1): 117 checks, 0 failed. No new test needed; no code changed. Standing lines UP round 4 (large), speed, NP: not started (no 'complete' list item for NP; speed 'for later' items belong to other lanes' areas).
 Summary line: the new devices' panel tests all pass; nothing to fix.
+
+## 6 December 2026: task BH2 AGC 4 (alengine 1.09): Space's tap bank and diffusers change without a click
+
+- Built (dev_blackhole_space.h): AGC 10b, with Curve below 0 a new swell tap bank (Curve or Expanse moved) crossfades from the old one over 30 ms, and one that arrives during the fade waits for its end. Also found here: Expanse changed the four diffusers' lengths at once (the larger part of the step); now the old diffuser chain plays on with its state while a new one fades in over 30 ms (two chains only during the fade, buffers sized at prepare, swapped without copying).
+- Checks: fx_check 446/446, ci_local 46/46 + app 3/3; bh2_knob_bench gains a Space part (Mass 0, a 110 Hz sine, Curve -60): Curve -60 to -20 was 68x the click peak of the same render without a step, now 0.99x; Expanse to 95 was 50x, now 16.6x (what is left: the lines' allpass lengths step by one sample as they glide, about -45 dB); Light delay 1.00x. PASS.
+- CPU: 4.98 % of one core at 48 kHz, defaults (the second chain runs only during a 30 ms fade).
+- Left from AGC's review: only 3 (a fixed 500 ms look-ahead in White: BH1 or the user decides on the latency cost; today the look-ahead follows Horizon, so moving Horizon, Mass, Tilt or Stretch in White gives a short dip).
+- Test on your Mac (after the next native build): 1. Black Hole with Space up and Curve at -60 (the inverse swell), drag Curve while a pad plays: no ticks. 2. Drag Expanse the same way: smooth, at most a faint grain. 3. Space with Curve forward: Expanse drags as smooth as before.
+- NB needs: a build is requested in this push (carries BH2 1.06, 1.08, 1.09 and AS3 1.05, 1.07). BH4 needs: nothing new. BH1 or the user: decide on AGC 3 (a fixed 500 ms latency in White).
+- Summary line: task BH2 AGC 4 (alengine 1.09): Space's tap bank and diffusers crossfade when Curve or Expanse moves (no clicks); fx_check 446/446, ci_local 46/46 + app 3/3; only AGC 3 left (needs a decision).
