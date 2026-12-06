@@ -13637,3 +13637,7 @@ Summary line: task API: UP round 3 area 7 clean, test wait raised.
 ## 6 Dec 2026: task API run (UP round 3 area 8)
 taskUP_8 checks of mastering, export and racks all pass; only its screenshot timed out (runner speed). Round 3 of the polish pass is complete. No app change.
 Summary line: task API: UP round 3 area 8 clean, round 3 complete.
+
+## 6 December 2026, 16:40: task AGC: cheaper (scheduling chat)
+- The first run (Opus 5.5 High) did one task (Black Hole engine review, 10 'BH2 needs') and used 50 % of the 'Claude and GPT models' week and all of its five-hour window. Now: Claude Sonnet 5.5 Medium, one task a run, once a day at 09:40; no run when the five-hour window has 20 % or less left or the week 10 % or less.
+- Summary line: Antigravity Claude lane on Sonnet Medium, once a day.

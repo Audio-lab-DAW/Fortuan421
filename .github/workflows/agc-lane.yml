@@ -7,9 +7,7 @@ name: Antigravity Claude lane
 # Tasks per run: variable AGC_LANE_TASKS (default 2). Pause: variable AGC_LANE_PAUSED = true. Model: variable AGC_LANE_MODEL.
 on:
   schedule:
-    - cron: '40 8 * * *'    # 09:40 Brussels in winter (between the Gemini lane's runs)
-    - cron: '40 16 * * *'   # 17:40 Brussels
-    - cron: '40 0 * * *'    # 01:40 Brussels
+    - cron: '40 8 * * *'    # 09:40 Brussels, once a day (6 Dec 16:34: one Opus High task used 50 % of this quota's week)
   workflow_dispatch:
     inputs:
       task:
@@ -38,6 +36,9 @@ jobs:
           export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
           W=$(agy usage 2>/dev/null | grep '^Claude and GPT' | grep -i 'Weekly' | grep -o '[0-9]*%' | head -1 | tr -d '%')
           if [ -n "$W" ] && [ "$W" -le 1 ]; then echo "The plan's week is used up ($W % left): no run until it refreshes." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          F=$(agy usage 2>/dev/null | grep '^Claude and GPT' | grep -i 'Five' | grep -o '[0-9]*%' | head -1 | tr -d '%')
+          if [ -n "$F" ] && [ "$F" -le 20 ]; then echo "The five-hour window is nearly used ($F % left): no run now." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -n "$W" ] && [ "$W" -le 10 ]; then echo "Only $W % of the week left: keep it for next week." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
           if ! agy usage > /dev/null 2>&1; then echo "agy is not signed in for the runner (start the runner from Terminal: cd ~/actions-runner; ./run.sh): nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ -z "${{ inputs.task }}" ]; then
             Q=$(curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/main/docs/lanes/agc-queue.md" | grep -c '^- \[ \]' || true)
@@ -77,7 +78,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_TASK: ${{ inputs.task }}
-          MODEL: ${{ vars.AGC_LANE_MODEL || 'claude-opus-5-5-high' }}
+          MODEL: ${{ vars.AGC_LANE_MODEL || 'claude-sonnet-5-5-medium' }}
         run: |
           set +e
           date +%s > "$RUNNER_TEMP/agc-start"; export API_LANE_START_FILE="$RUNNER_TEMP/agc-start"
@@ -86,7 +87,7 @@ jobs:
           # other lanes add to these two files all day: keep both sides' lines when a rebase meets them (this checkout only)
           mkdir -p .git/info; printf 'docs/backlog-log.md merge=union\ndocs/lanes/qa-queue.md merge=union\n' > .git/info/attributes
           # measured 04:38: one task takes about 3 % of the plan's weekly limit and 13 % of the five-hour limit
-          MAXT="${{ vars.AGC_LANE_TASKS || '2' }}"; n=0
+          MAXT="${{ vars.AGC_LANE_TASKS || '1' }}"; n=0
           while [ $(( ( $(date +%s) - $(cat "$API_LANE_START_FILE") ) / 60 )) -lt 75 ] && [ $n -lt $MAXT ]; do
             n=$((n+1)); rm -f .gem-commit
             agy -p "$(cat docs/lanes/agc-lane-prompt.md)" $M --sandbox --print-timeout 60m > "$RUNNER_TEMP/agc-out.txt" 2> "$RUNNER_TEMP/agc-err.txt"
