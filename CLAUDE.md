@@ -50,3 +50,11 @@ Up to nineteen tasks edit `index.html` at the same time. Each one owns an area. 
 | - | LK tokens (done) | the `LOOK` object: everybody reads it; only add tokens, never change another lane's values | `lk` |
 
 Before every push: `git pull --rebase`, re-run your edit script on the fresh file, run the lint and the start-up smoke test of `docs/release-gate.md`, and check that no other lane changed the same lines in the last hour (`git log -L` or `git log -S` on your anchors). If two lanes need the same function changed, the second one stops and writes what it needs in its log; the scheduling chat sorts it out.
+
+## Wind-down of the speed work (the user, 6 Dec 2026, 15:57 Brussels)
+"Let's not have it open ended anymore ... for now the speed is fine ... finish all the work, but just let's not make it open-ended." Each lane below gets a fixed number of runs left, counted from 6 Dec 16:00 (count your own log entries after the heading of this rule). Use them on the biggest open item of docs/perf/plan.md in your area; finish and release it, never start something you cannot finish in the runs left. In your LAST run: log 'task <X> complete' with the final numbers and a plain 'Test on your Mac' list; the scheduling chat then switches you off. Never start new open-ended work.
+- PX: 3 runs. The last one: re-measure everything with the harness, write the final 'Latest numbers' row and a short 'what is left for later' list in docs/perf/plan.md.
+- PM: 2 runs (first: the header and mixer meters in fixed boxes that PX 2h/2j measured).
+- PA: 1 run (only an item that measured a gain; otherwise log complete at once).
+- PW: 1 run (whatever still wakes the web engine while 421Thalamus plays, if anything; otherwise log complete at once).
+- NP: 4 runs (the items of docs/lanes/np-next.md the user hits first); then write the rest of the list as 'for later' and log complete.

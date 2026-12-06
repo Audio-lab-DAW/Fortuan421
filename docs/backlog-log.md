@@ -13596,3 +13596,8 @@ task PA 9 (tools and notes only, no release): Center follow's canvas offset (SUB
 - Test: 1. Add Quasar: the display shows the same lensed hole as the Black Hole effect. 2. Turn Mass: the shadow grows and the second hole stays outside it. 3. Play a note in 421Thalamus: the second hole circles in and the flash lands on the shadow. 4. Light theme: the read-outs stay readable.
 - BH4 needs: an option for bhp4Hole to leave out the effect's read-outs (Quasar now paints over the top 18 and bottom 20 points), and the shadow radius and centre back from it, so Quasar does not repeat bhDisplay's formula.
 - Summary line: task QS3 Q3b v0.801: Quasar's display now paints the Black Hole effect's own hole (BH_HOOKS.hole) under its moving parts; 0.67 ms a paint while playing, nothing idle.
+
+## 6 December 2026, 16:05: scheduling chat: wind-down of the speed work (the user, 15:57)
+- The user: no more open-ended speed work, "the speed is fine", finish what is started. CLAUDE.md now gives each lane a fixed number of runs from 16:00: PX 3, PM 2, PA 1, PW 1, NP 4; the last run logs 'task <X> complete' and the scheduling chat switches it off.
+- UP and FT2 are switched off (their work is the API lane's now).
+- Summary line: speed lanes end after a fixed number of runs (PX 3, PM 2, PA 1, PW 1, NP 4).
