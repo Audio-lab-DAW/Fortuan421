@@ -16,19 +16,19 @@ Contract: docs/quasar-instrument.md (ids, ranges, defaults). docs/quasar-dsp.md 
   on its own (1.25 x Horizon, the effect's shape(), Edge exponent). Hole sleeps after 0.5 s with no voice.
 - G3 (6 Dec, alengine 0.75): drone() and disk() (qs2::Bp lean band passes, grid-tick counters v.rnd / v.dkT, own noise nz2).
 - Checks: inst_check quasar (29 knobs), quasar_check (67 since G4). CPU 4 voices 48 kHz: 2.9 % defaults, 6.6 % Drone+Disk all on.
-
 - G4 (6 Dec, alengine 0.82): eventLayer() (Tidal, Flare, Jet, Evaporation; Event Merge = Fate Merge), Real scale in targets()
   (realF_, realOct_, realT_; freqOf()), Morph/State B (bv_, eff_, texts(); Quasar::p() reads morphed values, get() = A),
   report 14 numbers (drRead). QS1 items done: no spin nudge, rlen 1600, real 2,2,2 row. Render = page bounce (QS3).
-
 - T1 (6 Dec, alengine 0.83): QS1 run 1 list done (v.carOn carrier, kap, span, tauE, s8, Peters Newton, 1.4 tones, strike(atMerge)).
-
 - T2 (6 Dec, alengine 0.87): QS1 run 2 (dsp 5 to 7) done: Drone bands k+1 x note, Q 60+8k, 1/(k+1), bend with th, Cavities at
   four fixed bubbles, Moan band 0..hi; Disk fadeLow, real heat, turbulence inward (dkTbC/dkRate), width, Flicker drift (flkT/flkW)
   + 2nd harmonic, Fifth at note/3 and /2, hot spots at note/(k+1) with light curve and Tilt (disk() takes tilt). quasar_check 77.
 
+- T3 (6 Dec, alengine 0.93): QS1 run 3 Events (8) and Fates Orbit/Flyby (9); qs2Probe(I, k) for checks (Quasar::probe). quasar_check 87.
+
 ## Next
-- QS1 runs 3 to 4 (docs/quasar-dsp.md newest sections): Events and Real scale numbers (incl. Disk pair 1862/M, 2793/M), CPU forms.
+- T4: Real scale of dsp 11 (msun = THE hole, fold rule ref = 17285.5/msun, disk edge, Fifth 1862/2793, Evap glow 3627, Drone +35.06 ct, real time only for Merge).
+- QS1 run 4: presets (docs/quasar-presets.json), CPU forms.
 - Presets from docs/quasar-presets.json (QS1) when written.
 
 ## Open (needs from others)

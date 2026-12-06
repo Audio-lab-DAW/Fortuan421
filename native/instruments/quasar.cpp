@@ -17,6 +17,10 @@
 // exactly Spiral time, Curve, Peters' eccentricity, the exact eccentric wave, the real extra tones, the note-on fade), the Fate
 // Merge as one carrier from the spiral into the ring's 2,2,0 tone (tanh pitch climb, rounded level top), the mode levels, Strike
 // as the start phase.
+// QS1's run 3 (alengine 0.93, docs/quasar-dsp.md 8 and 9): the Events on the real laws (Tidal rise and t^(-5/3) tail with
+// its pitch following the glow, the Flare's 5 turns with Doppler and beaming from Tilt, the Jet's beam and twin by Tilt, the
+// Evaporation's u^(1/3) path to the note with 12 dB per octave and no ring after), Start, Curve and Tilt shaping every Event;
+// the Fate Orbit with real Doppler and beaming, steady while held, Inspiral on the fall; the Fate Flyby on a parabola (Barker).
 //
 // How a note goes: the generators of a voice (Binary, Ring, Matter) -> the voice's Fate (its level, pitch and place over
 // time) -> the sum of the voices -> ONE hole (bh2::BlackHole, the effect's own class) whose trigger is the note: a note-on
@@ -213,6 +217,13 @@ public:
 
     // ---- for the checks (tools: native/instruments/tests/quasar_check.cpp) ----
     double binFreqNow() const { for (const V& v : v_) if (v.on && v.carOn && v.n < v.mergeN) return v.fBin; return 0; }
+    // QS1 run 3's numbers, for the checks: the newest voice's [0] event pitch (Hz), [1] event level (linear, the grid target),
+    // [2] the Fate's pitch (semitones, Orbit and Flyby), [3] the Flare's turns so far
+    double probe(int k) const {
+        const V* nv = nullptr; for (const V& v : v_) if (v.on && (!nv || v.born > nv->born)) nv = &v;
+        if (!nv) return 0;
+        return k == 0 ? nv->evF : k == 1 ? nv->evAt : k == 2 ? nv->fSt : nv->evTn;
+    }
     int voicesOn() const { int k = 0; for (const V& v : v_) if (v.on) k++; return k; }
 
 protected:
@@ -300,7 +311,10 @@ protected:
         // ---- G4 Events: the event's own length is Spiral time; a Flare and an Evaporation end in the hole: the ring is struck then
         if (v.ev > qs2::EvMerge) {
             v.Tev = std::max(1.0, T * sr_);
-            v.ringN = (v.ev == qs2::EvFlare || v.ev == qs2::EvEvap) ? (long)std::lround(v.Tev) : 0;
+            v.ringN = v.ev == qs2::EvFlare ? (long)std::lround(v.Tev) : 0;   // QS1 run 3: a Flare falls in and the hole rings; after an Evaporation no hole is left
+            v.evS = p("bstart"); v.evPh3 = 0;
+            v.evCt = 5 / v.Tev * v.evS * 0.6931471805599453 / (1 - std::exp2(-v.evS));   // the Flare's slow circle: exactly 5 turns (per frame)
+            v.evTb = qs2::clampd(6 * T / 171, 0.003, 0.06) * sr_;                          // the tidal burst's decay
             v.evPh = v.evPh2 = v.evTh = 0; v.evA = v.evAt = v.evAd = 0; v.evF = fN; v.evG = 0; v.flash = 0;
             v.evBp.reset(); v.evBp2.reset();
             v.evBp.set(std::min(fN * 4, 0.45 * sr_), 1.5, sr_); v.evBp2.set(std::min(fN, 0.45 * sr_), 8, sr_);
@@ -414,7 +428,7 @@ private:
         // Disk (G3): orbit bands, the 3:2 pair, the flicker, the hot spots
         qs2::Bp dk[qs2::kDk], fifth[2]; double dkA[qs2::kDk] = {0}, dkNorm[qs2::kDk] = {0}, dkTb[qs2::kDk] = {0}, dkTbT[qs2::kDk] = {0}, dkTbC[qs2::kDk] = {0}, dkRate[qs2::kDk] = {0}, dkLev[qs2::kDk] = {0}, fiNorm[2] = {0};
         // G4 Events: the kind, its length in frames, two phases, the flare's orbit, the level ramp on the 8-frame grid, two bands
-        int ev = -1; double Tev = 1, evPh = 0, evPh2 = 0, evTh = 0, evA = 0, evAt = 0, evAd = 0, evF = 440, evG = 0, flash = 0, jet = 0, evN1 = 1, evN2 = 1; qs2::Bp evBp, evBp2;
+        int ev = -1; double evS = 3, evCt = 0, evB = 0.1, evMean = 0, evSc = 1, evPh3 = 0, evD1 = 1, evD2 = 1, evG1 = 1, evG2 = 0, evTb = 1, evTn = 0, fSt = 0, fG = 1, fPan = 0; double Tev = 1, evPh = 0, evPh2 = 0, evTh = 0, evA = 0, evAt = 0, evAd = 0, evF = 440, evG = 0, flash = 0, jet = 0, evN1 = 1, evN2 = 1; qs2::Bp evBp, evBp2;
         double flk = 0, flkR = 1, flkT = 1, flkW = 0, dkFl = 1, spB[qs2::kSp] = {0}, spMean[qs2::kSp] = {0}, spSc[qs2::kSp] = {0}, spOrb[qs2::kSp] = {0}, spA[qs2::kSp] = {0}, spPan[qs2::kSp] = {0}, spZr[qs2::kSp] = {0}, spZi[qs2::kSp] = {0}, spCr[qs2::kSp] = {0}, spCi[qs2::kSp] = {0}, dkF = 0;
     };
 
@@ -670,26 +684,55 @@ private:
         M += mid * g * v.vel; S += side * g * v.vel;
     }
 
-    // ---- G4 Events (Fate Event): one gesture per note from a real process, Spiral time long; adds its own sound to M and S
-    //      and returns the envelope Matter, Drone and Disk follow. Pitch and level on the 8-frame grid, the level ramped.
-    //   Tidal disruption  a star torn apart: a bright noise burst, then the fall-back glow fading as (1 + t / t0)^(-5/3)
-    //                     (Rees 1988, Phinney 1989), its pitch bending down, gone at the end; the ring is struck at once
-    //   Flare             a hot spot lights up and circles faster and faster (its period shrinking as it spirals in), beamed
-    //                     loud when it comes toward you, turning left and right, rising an octave to the note; at the end it falls
-    //                     in and the hole rings
-    //   Jet               a beam shot out along the axis: two bright saws (left and right) sweeping three octaves up and a noise
-    //                     band, dying in a quarter of the length; Tilt 0 points it at you (Doppler boost: louder and brighter)
-    //   Evaporation       Hawking: the temperature grows as (1 - t / T)^(-1/3), the power as (1 - t / T)^(-2/3): pitch and
-    //                     brightness run away upward and end in a flash; the hole rings after it  [the numbers: QS1 run 3]
+    // ---- G4 Events (Fate Event), QS1 run 3 (docs/quasar-dsp.md 8): one gesture per note from a real process; adds its own sound
+    //      to M and S and returns the envelope Matter, Drone and Disk follow. The Binary's path knobs shape every Event: Spiral
+    //      time = its length T, Start = how many octaves its pitch travels S, Curve (Evaporation), Tilt = the viewing angle.
+    //      Pitch and level on the 8-frame grid, the level ramped; 3 ms fade-in.
+    //   Tidal disruption  the fall-back glow: tau = 171 x, level tau^(-5/3) exp(5/3 (1 - 1/tau)) (rises in T/171 to 1, then the
+    //                     t^(-5/3) tail, -60 dB at T); its pitch follows the glow: note x level^(1/4) (one octave per 24 dB);
+    //                     a noise burst decaying in 6 T / 171 (3 to 60 ms); the Ring is struck at once (our addition)
+    //   Flare             a hot spot sinking S octaves up to the note (even climb), circling exactly 5 times, its turn rate rising
+    //                     with the pitch; Doppler and beaming from its speed (Kepler) and Tilt; its tone the knot's light curve;
+    //                     at the end it falls in and the hole rings
+    //   Jet               the beam speeds up along the axis (rapidity S ln2 (1 - e^(-x/0.3))): the beam at d1 = 1 / (cosh w -
+    //                     sinh w cos Tilt), its twin at d2 (+ instead of -); head-on the beam in the middle, from the side the two
+    //                     beams left and right
+    //   Evaporation       Hawking: the path u^(1/3) from S octaves below to the note at exactly T (Curve toward an even climb),
+    //                     level 2^(-2 o) (12 dB per octave), a flash at the end and no ring after it (nothing is left)
     double eventLayer(V& v, bool grid, double fN, double tilt, double& M, double& S) {
-        const double sr = sr_, t = (double)v.n, x = t / v.Tev;
+        const double sr = sr_, t = (double)v.n, x = t / v.Tev, xc = std::min(1.0, x), Sv = v.evS;
         if (grid || v.n == 0) {
             double f = fN, a = 0;
             switch (v.ev) {
-                case qs2::EvTidal: { const double u = 1 + 62 * x; a = x < 1.05 ? std::pow(u, -5.0 / 3) : 0; f = fN * std::pow(u, -0.125); break; }
-                case qs2::EvFlare: { const double r = qs2::clampd(x / 0.15, 0, 1); a = x < 1 ? r * r * (3 - 2 * r) * (0.4 + 0.6 * x) : 0; f = fN * std::exp2(std::min(1.0, x) - 1); break; }
-                case qs2::EvJet: { a = x < 1.5 ? std::exp(-4 * x) : 0; f = fN * std::exp2(3 * (1 - std::exp(-x / 0.3))); break; }
-                case qs2::EvEvap: { const double r = std::max(1e-4, 1 - x); a = x < 1 ? std::min(1.0, 0.1 * std::pow(r, -2.0 / 3)) : 0; f = fN * std::pow(r, -1.0 / 3); break; }
+                case qs2::EvTidal: {
+                    const double tau = 171 * x;
+                    a = (x < 1.05 && tau > 1e-3) ? std::pow(tau, -5.0 / 3) * std::exp((5.0 / 3) * (1 - 1 / tau)) : 0;
+                    f = fN * std::pow(std::max(a, 0.001), 0.25);
+                    break;
+                }
+                case qs2::EvFlare: {
+                    const double o = Sv * (1 - xc), r = qs2::clampd(x / 0.15, 0, 1);
+                    a = x < 1 ? r * r * (3 - 2 * r) * (0.4 + 0.6 * x) : 0; f = fN * std::exp2(-o);
+                    const double st = std::sin(tilt), sv = std::min(1.0, std::sqrt(st * st + 0.09));
+                    const double b = qs2::clampd(0.408 * std::exp2(-o / 3) * sv, 0.01, 0.6), b1 = (1 - b) * (1 - b), r4 = (1 - b) / (1 + b);
+                    v.evB = b; v.evMean = b1 * b1 * (1 + 1.5 * b * b) / std::pow(1 - b * b, 3.5); v.evSc = 2 / (1 - r4 * r4 * r4 * r4);
+                    break;
+                }
+                case qs2::EvJet: {
+                    a = x < 1.5 ? std::exp(-4 * x) : 0;
+                    const double wS = Sv * 0.6931471805599453, w = wS * (1 - std::exp(-x / 0.3)), ct = std::cos(tilt), ch = std::cosh(w), sh = std::sinh(w);
+                    v.evD1 = 1 / (ch - sh * ct); v.evD2 = 1 / (ch + sh * ct);
+                    const double dmax = ct < std::tanh(wS) ? 1 / std::max(1e-6, std::sin(tilt)) : 1 / (std::cosh(wS) - std::sinh(wS) * ct);
+                    v.evG1 = std::min(1.0, v.evD1 / std::max(1.0, dmax)); v.evG2 = std::min(1.0, v.evD2 / std::max(1.0, dmax));
+                    f = fN * v.evD1;
+                    break;
+                }
+                case qs2::EvEvap: {
+                    const double u = 1 + (1 - xc) * (std::exp2(3 * Sv) - 1);
+                    double o = std::log2(u) / 3; o += curve_ * (Sv * (1 - xc) - o);
+                    a = x < 1 ? std::exp2(-2 * o) : 0; f = fN * std::exp2(-o);
+                    break;
+                }
                 default: break;
             }
             v.evF = std::min(f, 0.45 * sr);
@@ -701,45 +744,49 @@ private:
         }
         v.evA += v.evAd; if ((v.evAd < 0 && v.evA < v.evAt) || (v.evAd > 0 && v.evA > v.evAt)) v.evA = v.evAt;
         const double fin = t < 0.003 * sr ? 0.5 - 0.5 * std::cos(qs2::kPi * t / (0.003 * sr)) : 1;   // 3 ms in: no click
-        const double A = v.evA * fin, g = 0.5 * v.vel, f = v.evF;
+        const double A = v.evA * fin, g = 0.5 * v.vel;
+        double f = v.evF;
         double mid = 0, side = 0, env = A;
         switch (v.ev) {
             case qs2::EvTidal: {
                 const double nz = v.nz2.next();
-                const double burst = t < 0.25 * sr ? v.evBp.tick(nz) * v.evN1 * std::exp(-t / (0.03 * sr)) * fin : 0;
+                const double burst = t < 8 * v.evTb ? v.evBp.tick(nz) * v.evN1 * std::exp(-t / v.evTb) * fin : 0;
                 mid = 0.8 * burst + A * (0.6 * std::sin(qs2::kTau * v.evPh) * qs2::fadeTop(f, sr) + 0.4 * v.evBp2.tick(nz) * v.evN2);
                 side = 0.3 * burst * std::sin(qs2::kTau * 0.37 * t / sr);
                 break;
             }
             case qs2::EvFlare: {
-                const double T = v.Tev / sr, w = qs2::kTau * 1.04 / T / std::pow(1 - 0.9 * std::min(1.0, x), 1.5);
-                v.evTh += w / sr; if (v.evTh > qs2::kTau) v.evTh -= qs2::kTau;
-                const double c = std::cos(v.evTh), b = (1 + 0.8 * c) * (1 + 0.8 * c) * (1 + 0.8 * c) / 5.832;
+                // the slow circle: 5 turns, the turn rate rising with the pitch; Doppler and beaming as the Disk's knots (6.4)
+                v.evTh += qs2::kTau * v.evCt * (f / std::max(1e-9, fN)); v.evTn += v.evCt * (f / std::max(1e-9, fN)); if (v.evTh > qs2::kTau) v.evTh -= qs2::kTau;
+                const double b = v.evB, cs = std::cos(v.evTh), tune = 0.5 * (1 + std::sqrt(1 - b * b)), beam = (1 - b) / (1 - b * cs);
+                f = std::min(0.45 * sr, f * tune / (1 - b * cs));
                 const double endF = qs2::clampd((v.Tev - t) / (0.015 * sr), 0, 1), e = 0.5 - 0.5 * std::cos(qs2::kPi * endF);
-                const double ph = qs2::kTau * v.evPh, sig = std::sin(ph) + 0.3 * std::sin(2 * ph) * qs2::fadeTop(2 * f, sr) + 0.3 * v.evBp2.tick(v.nz2.next()) * v.evN2;
-                mid = A * e * b * sig; side = mid * std::sin(v.evTh);
-                v.evPh += 0.03 * c * f / sr;   // Doppler: higher when it comes toward you
+                const double c = std::cos(qs2::kTau * v.evPh); double u = (1 - b) / (1 - b * c); u *= u; u *= u;   // the knot's light over one turn
+                const double sig = 0.5 * (u - v.evMean) * v.evSc * qs2::fadeTop(4 * f, sr) + 0.3 * v.evBp2.tick(v.nz2.next()) * v.evN2;
+                mid = A * e * beam * beam * sig; side = mid * std::sin(v.evTh);
                 env = A * e;
                 break;
             }
             case qs2::EvJet: {
-                const double boost = 0.5 + std::cos(tilt), dt = std::min(0.45, f / sr);
+                const double boost = 0.5 + std::cos(tilt), dt = std::min(0.45, f / sr), f2 = std::min(0.45 * sr, fN * v.evD2), dt2 = std::min(0.45, f2 / sr);
                 const double sL = 2 * v.evPh - 1 - dsp::blep(v.evPh, std::min(0.45, dt * 1.005)), sR = 2 * v.evPh2 - 1 - dsp::blep(v.evPh2, std::min(0.45, dt / 1.005));
-                const double top = qs2::fadeTop(f * 1.005, sr), nz = v.evBp.tick(v.nz2.next()) * v.evN1;
-                mid = A * (0.35 * 0.5 * (sL + sR) * top * (0.7 + 0.3 * boost) + 0.5 * boost * nz);
-                side = A * 0.35 * 0.5 * (sL - sR) * top;
+                const double tw = (2 * v.evPh3 - 1 - dsp::blep(v.evPh3, dt2)) * qs2::fadeTop(f2, sr);
+                const double top = qs2::fadeTop(f * 1.005, sr), nz = v.evBp.tick(v.nz2.next()) * v.evN1, jt = 0.5 * (sL + sR) * top;
+                mid = A * (0.35 * (jt * v.evG1 + tw * v.evG2) * (0.7 + 0.3 * boost) + 0.5 * boost * v.evG1 * nz);
+                side = A * 0.35 * (0.5 * (sL - sR) * top * v.evG1 + 0.7 * std::sin(tilt) * (jt * v.evG1 - tw * v.evG2));
                 v.evPh2 += f / 1.005 / sr; if (v.evPh2 >= 1) v.evPh2 -= 1;
+                v.evPh3 += f2 / sr; if (v.evPh3 >= 1) v.evPh3 -= 1;
                 v.evPh += f * 0.005 / sr;   // with the line below: f x 1.005
-                v.jet = A * boost;
+                v.jet = A * boost * v.evG1;
                 break;
             }
             case qs2::EvEvap: {
                 const double endF = qs2::clampd((v.Tev - t) / (0.003 * sr), 0, 1), e = 0.5 - 0.5 * std::cos(qs2::kPi * endF);
                 const double nz = v.nz2.next();
-                mid = A * e * (0.5 * std::sin(qs2::kTau * v.evPh) * qs2::fadeTop(f, sr) + 0.5 * (0.3 + 0.7 * std::min(1.0, x)) * v.evBp.tick(nz) * v.evN1);
+                mid = A * e * (0.5 * std::sin(qs2::kTau * v.evPh) * qs2::fadeTop(f, sr) + 0.5 * (0.3 + 0.7 * xc) * v.evBp.tick(nz) * v.evN1);
                 if (t >= v.Tev && t < v.Tev + 0.08 * sr) {   // the flash: a white burst, 0.5 ms in, gone in about 30 ms
-                    const double u = t - v.Tev;
-                    v.flash = std::min(1.0, u / (0.0005 * sr)) * std::exp(-u / (0.008 * sr));
+                    const double uu = t - v.Tev;
+                    v.flash = std::min(1.0, uu / (0.0005 * sr)) * std::exp(-uu / (0.008 * sr));
                     mid += 0.7 * v.flash * nz; side += 0.3 * v.flash * v.nz.next();
                 } else v.flash = 0;
                 env = A * e;
@@ -780,19 +827,28 @@ private:
                 const double t = (double)v.n;
                 // ---- the Fate's pitch, level and place ----
                 double fateSt = 0, fateG = 1, pan = 0;
-                if (v.fate == Orbit) {
-                    const double insp = std::exp(-hs.insp / 100 * 1.2 * t / sr);
-                    const double P = std::max(0.015, orbitSec * insp);
+                if (v.fate == Orbit) {   // QS1 run 3 (docs/quasar-dsp.md 9.1): steady while held; on the fall the orbit decays by the inspiral law
+                    double P = orbitSec;
+                    if (t >= v.tFall) { const double y = qs2::clampd((t - v.tFall - v.holdN) / v.fallN, 0, 1); P = std::max(0.025, orbitSec * std::pow(std::max(0.0, 1 - hs.insp / 100 * y), 0.375)); }
                     v.th += v.dir * qs2::kTau / (P * sr); if (v.th > qs2::kTau) v.th -= qs2::kTau; if (v.th < 0) v.th += qs2::kTau;
-                    const double c = std::cos(v.th);
-                    fateSt = 12 * std::log2(1 + 0.03 * hs.dopp / 100 * c);   // Doppler: up when it comes toward you
-                    fateG = 1 - 0.5 * hs.kepler / 100 * (1 - c) / 2;          // dimmer behind the hole
+                    const double c = std::cos(v.th), st = std::sin(tilt), sv = std::min(1.0, std::sqrt(st * st + 0.09));
+                    const double b = std::min(0.6, 0.5 * hs.dopp / 100 * sv * std::cbrt(orbitSec / P)), tune = 0.5 * (1 + std::sqrt(1 - b * b)), bm = (1 - b) / (1 - b * c);
+                    fateSt = 12 * std::log2(tune / (1 - b * c));   // Doppler: the average pitch stays on the note
+                    fateG = bm * bm;                               // beaming: louder coming toward you
+                    v.fSt = fateSt;
                     pan = std::sin(v.th) * std::min(1.0, hs.swid / 100);
-                } else if (v.fate == Flyby) {
-                    const double tc = 0.5 * v.Tf, w = std::max(1.0, v.Tf / 6 * std::sqrt(hs.bend / 1.5)), x = (t - tc) / w, g = std::exp(-x * x);
-                    fateSt = -hs.shift * g - 2 * hs.dopp / 100 * std::tanh(x);   // the dip at closest approach, Doppler before and after
-                    fateG = 1 - 0.8 * hs.dim / 100 * g;
-                    pan = v.dir * std::tanh(x / 1.5) * std::min(1.0, hs.swid / 100);
+                } else if (v.fate == Flyby) {   // QS1 run 3 (9.2): a parabola, Barker's equation solved exactly, on the 8-frame grid
+                    if (grid || v.n == 0) {
+                        const double We = 12 / std::sqrt(std::max(0.05, hs.bend) / 1.5), W = We * (2 * t / std::max(1.0, v.Tf) - 1);
+                        auto Dof = [](double w) { const double y = std::cbrt(1.5 * w + std::sqrt(2.25 * w * w + 1)); return y - 1 / y; };
+                        const double D = Dof(W), De = Dof(We), Le = 1 / (1 + De * De);
+                        const double Lf = std::max(0.0, (1 / (1 + D * D) - Le) / (1 - Le));
+                        const double k = 1 - std::exp2(-std::min(hs.shift, 12.0) / 12), b = hs.dopp / 100 * 0.5 * std::sqrt(k);
+                        v.fSt = 12 * std::log2(std::max(1e-3, (1 - k * Lf) / (1 + 2 * b * D * Lf)));
+                        v.fG = 1 - 0.8 * hs.dim / 100 * Lf;
+                        v.fPan = v.dir * D / std::sqrt(1 + D * D) * std::min(1.0, hs.swid / 100);
+                    }
+                    fateSt = v.fSt; fateG = v.fG; pan = v.fPan;
                 }
                 // ---- the note's frequency (glide, Tune and Fine, bend and vibrato, the Fate's pitch) ----
                 if (v.semi != v.tgt) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.semi - v.tgt) < 1e-6) v.semi = v.tgt; }
@@ -949,6 +1005,8 @@ private:
 };
 
 REGISTER_AL_INSTRUMENT("quasar", Quasar);
+// for quasar_check only (task QS2 T3): QS1 run 3's numbers read from a live Quasar (see Quasar::probe)
+double qs2Probe(Instrument* I, int k) { const Quasar* q = dynamic_cast<const Quasar*>(I); return q ? q->probe(k) : 0; }
 
 }  // namespace inst
 }  // namespace al

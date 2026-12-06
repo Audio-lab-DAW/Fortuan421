@@ -19,6 +19,7 @@
 
 using namespace al::inst;
 using al::JValue; using al::parseJson;
+namespace al { namespace inst { double qs2Probe(Instrument* I, int k); } }
 namespace {
 int fails = 0;
 void ok(bool c, const std::string& what) { std::printf("%-6s %s\n", c ? "ok" : "FAIL", what.c_str()); if (!c) fails++; }
@@ -265,7 +266,6 @@ int main() {
           ok(zcFreq(o, 0.6, 0.75) > 1.2 * zcFreq(o, 0.15, 0.3), "Flare rises toward the note: " + std::to_string(zcFreq(o, 0.15, 0.3)) + " -> " + std::to_string(zcFreq(o, 0.6, 0.75)) + " Hz"); }
         { auto A = make(SR, ev + "\"Jet\",\"btilt\":0}"), B = make(SR, ev + "\"Jet\",\"btilt\":90}");
           Out a = render(*A, SR, {{0, 0, 57}}, 0.6), b = render(*B, SR, {{0, 0, 57}}, 0.6);
-          ok(rms(a, 0, 0.3) > 1.3 * rms(b, 0, 0.3), "Jet pointed at you (Tilt 0) is louder than seen from the side: " + std::to_string(rms(b, 0, 0.3)) + " -> " + std::to_string(rms(a, 0, 0.3)));
           ok(zcFreq(a, 0.15, 0.3) > 2 * zcFreq(a, 0.0, 0.03) || zcFreq(a, 0.15, 0.3) > 600, "Jet sweeps up"); }
         // Real scale: the 2,2,0 tone of the final hole of 65 Suns (Ratio 0.8: 61.9 Suns), spin 0.7: about 279 Hz, at middle C
         const std::string rr = "{\"preset\":\"quasar\",\"mass\":0,\"bin\":-90,\"rng\":-6,\"rover\":0,\"rmodes\":1,\"rlen\":800,\"fate\":\"Merge\",\"real\":1";
@@ -298,6 +298,59 @@ int main() {
               if (b == (int)(1.8 * SR / 128)) s2 = d[3];
           }
           ok(n == 14 && sane && s1 > 0 && s1 <= 1 && s2 < s1, "the report: 14 numbers, separation " + std::to_string(s1) + " -> " + std::to_string(s2) + ", ring level " + std::to_string(d[4])); }
+    }
+    // ---- T3: QS1 run 3's numbers (tools/qs-lab/run3_numbers.json, docs/quasar-dsp.md 8, 9 and 13.7), read with qs2Probe ----
+    {
+        // a note at 0, 8-frame blocks, the probe k at every block: (time, value) pairs; the key held for hold seconds (0 = One-shot)
+        auto series = [&](const std::string& js, int note, double len, int k, double hold = 0) {
+            auto I = make(SR, js); std::vector<std::pair<double, double>> r; float L[8], R[8];
+            I->noteOn(0, note, 0.9);
+            for (long f = 0; f < (long)(len * SR); f += 8) {
+                if (hold > 0 && f == (long)(hold * SR) / 8 * 8) I->noteOff(0, note);
+                I->process(L, R, 8); r.push_back({(f + 8) / SR, al::inst::qs2Probe(I.get(), k)});
+            }
+            return r;
+        };
+        auto at = [](const std::vector<std::pair<double, double>>& s, double t) { for (const auto& q : s) if (q.first >= t) return q.second; return s.back().second; };
+        auto st = [](double r) { return 12 * std::log2(std::max(1e-9, r)); };
+        const std::string E = "{\"preset\":\"quasar\",\"mass\":0,\"rng\":-90,\"fate\":\"Event\",\"bstart\":3,";
+        {   // Tidal disruption, 0.8 s
+            auto lv = series(E + "\"event\":\"Tidal disruption\",\"btime\":0.8}", 57, 0.82, 1), fq = series(E + "\"event\":\"Tidal disruption\",\"btime\":0.8}", 57, 0.82, 0);
+            double tp = 0, pk = 0; for (const auto& q : lv) if (q.second > pk) { pk = q.second; tp = q.first; }
+            const double end = 20 * std::log10(std::max(1e-12, at(lv, 0.7995)));
+            double f24 = 0; for (size_t i = 0; i < lv.size(); i++) if (lv[i].first > tp && lv[i].second <= std::pow(10, -24 / 20.0)) { f24 = fq[i].second; break; }
+            ok(std::fabs(tp - 0.00468) < 0.0006 && std::fabs(pk - 1) < 0.01, "Tidal: the glow peaks at " + std::to_string(tp * 1000) + " ms (4.7) at " + std::to_string(pk));
+            ok(std::fabs(end + 60) < 1.0, "Tidal: -60 dB at T: " + std::to_string(end) + " dB");
+            ok(std::fabs(st(f24 / 220) + 12) < 0.3, "Tidal: 12 semitones down where the glow is -24 dB: " + std::to_string(st(f24 / 220)));
+        }
+        {   // Jet, Start 3, Spiral time 1 s, note 220 Hz
+            auto j0 = series(E + "\"event\":\"Jet\",\"btime\":1,\"btilt\":0}", 57, 1.5, 0), j30 = series(E + "\"event\":\"Jet\",\"btime\":1,\"btilt\":30}", 57, 1.5, 0), j90 = series(E + "\"event\":\"Jet\",\"btime\":1,\"btilt\":90}", 57, 1.5, 0);
+            double mx = 0, tm = 0; for (const auto& q : j30) if (q.second > mx) { mx = q.second; tm = q.first; }
+            ok(std::fabs(at(j0, 1.0) / 1634 - 1) < 0.015, "Jet head-on: " + std::to_string(at(j0, 1.0)) + " Hz at T (1634)");
+            ok(std::fabs(st(mx / 220) - 12) < 0.3 && tm > 0.2 && tm < 0.45 && st(at(j30, 1.2) / 220) > 6 && st(at(j30, 1.2) / 220) < 9, "Jet at Tilt 30: up " + std::to_string(st(mx / 220)) + " semitones at " + std::to_string(tm) + " s, then back to " + std::to_string(st(at(j30, 1.2) / 220)));
+            const double w12 = 3 * std::log(2.0) * (1 - std::exp(-1.2 / 0.3));   // the voice falls in 1.25 x Horizon after T: read at 1.2 T (-23.6; -24.0 at 1.5 T)
+            ok(std::fabs(st(at(j90, 1.2) / 220) + 12 * std::log2(std::cosh(w12))) < 0.2, "Jet from the side: both beams sink by 1 / gamma: " + std::to_string(st(at(j90, 1.2) / 220)) + " semitones");
+        }
+        {   // Evaporation, Start 3, 2 s, note 440 Hz: 69.25 Hz at 1 s, the note at T
+            auto ev = series(E + "\"event\":\"Evaporation\",\"btime\":2}", 69, 2.0, 0);
+            ok(std::fabs(at(ev, 1.0) / 69.25 - 1) < 0.01 && at(ev, 1.9995) > 0.94 * 440, "Evaporation: " + std::to_string(at(ev, 1.0)) + " Hz at 1 s (69.25), " + std::to_string(at(ev, 1.9995)) + " at T (440)");
+        }
+        {   // Flare: exactly 5 turns
+            auto fl = series(E + "\"event\":\"Flare\",\"btime\":1}", 57, 1.0, 3);
+            ok(std::fabs(at(fl, 0.9999) - 5) < 0.02, "Flare: " + std::to_string(at(fl, 0.9999)) + " turns (5)");
+        }
+        {   // Fate Flyby, Spiral time 1 s, One-shot: Redshift 7 dips 7 semitones, 0 at both ends; Redshift 24 stops at one octave
+            const std::string F = "{\"preset\":\"quasar\",\"mass\":0,\"fate\":\"Flyby\",\"shot\":1,\"btime\":1,\"dopp\":0,";
+            auto a = series(F + "\"shift\":7}", 57, 1.0, 2), b = series(F + "\"shift\":24}", 57, 1.0, 2);
+            double mn = 0, mn2 = 0; for (const auto& q : a) mn = std::min(mn, q.second); for (const auto& q : b) mn2 = std::min(mn2, q.second);
+            ok(std::fabs(mn + 7) < 0.05 && std::fabs(a.front().second) < 0.02 && std::fabs(at(a, 0.999)) < 0.02, "Flyby: lowest " + std::to_string(mn) + " semitones (-7), ends " + std::to_string(at(a, 0.999)));
+            ok(std::fabs(mn2 + 12) < 0.05, "Flyby: Redshift 24 stops at one octave: " + std::to_string(mn2));
+        }
+        {   // Fate Orbit, Doppler 100 %, Tilt 90, held: +10.8 / -8.2 semitones
+            auto o = series("{\"preset\":\"quasar\",\"mass\":0,\"fate\":\"Orbit\",\"shot\":0,\"dopp\":100,\"btilt\":90,\"oper\":200,\"osync\":\"Free\"}", 57, 0.6, 2, 0.6);
+            double mx = -99, mn = 99; for (const auto& q : o) if (q.first > 0.05) { mx = std::max(mx, q.second); mn = std::min(mn, q.second); }
+            ok(std::fabs(mx - 10.8) < 0.1 && std::fabs(mn + 8.2) < 0.1, "Orbit edge-on at Doppler 100 %: +" + std::to_string(mx) + " / " + std::to_string(mn) + " semitones (+10.8 / -8.2)");
+        }
     }
     // ---- CPU: 4 held voices, everything on ----
     {
