@@ -7,10 +7,11 @@ Finish: queue line `- [x]` + result, one short backlog-log entry (2-4 lines, "Su
 ## Done
 - 6 Dec: Black Hole engine review: docs/lanes/agc-review-black-hole.md (BH2 needs 1-10, one NB note).
 
+- 6 Dec: engine checks: AS reference only had the peak compared; tools/native-lab/as_ref_dump.cpp + as_ref_more.py (unrun) cover the rest. BH/QS already covered.
+
 ## Next (agc-queue.md)
 - Quasar review (native/instruments/quasar*.h against docs/quasar-dsp.md): 'QS2 needs' lines, same form (a review file + short log entry).
 - Proxima Centauri review (acen*.h against docs/alpha-centauri-dsp.md): 'AS3 needs'.
-- Engine checks against tools/{bh,qs,as}-lab/reference.json: missing checks as scripts in tools/native-lab/, note for NB.
 - docs/perf/later.md from docs/perf/plan.md and the speed lanes' cheat sheets.
 
 ## How the reviews were done (reuse)

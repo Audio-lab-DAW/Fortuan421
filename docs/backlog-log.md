@@ -13952,3 +13952,8 @@ Loudness map colours (lfLoudCol): whole bar green for most levels, blue below ab
 - New devices: every reference check and panel behaviour already has a test (fx_bhole; quasar_check + quasar_ref.py; acen_check; taskBH4_1/5/3/4, taskQS3_1/3/4b/4c, taskAS4_1/3/4: save and reopen every id, presets, Render, display rests). quasar_ref.py run on alengine 1.10: PASS 36/36. NB needs: quasar_ref.py is not in ci_local (needs numba; on an x86 runner without SSE4.2 headers run with CXXFLAGS=-mno-sse4.2).
 - Speed for later: nothing startable (docs/perf/later.md: PA reopened, PX running, PM/PW items wait on them, the user or task EQS). Native port for later: NP not complete. QA: no line without a note; no new gate failure (last gate runs pass).
 - Summary line: the three new devices are fully covered by tests; Quasar's reference 36/36 after the fixes; other standing lines have nothing to take.
+
+## 6 December 2026: task AGC run (engine checks against the lab references)
+- Black Hole (fx_bhole) and Quasar (quasar_check, quasar_ref.py) already compare their references; Proxima Centauri compared only the peak of 20 presets.
+- Wrote tools/native-lab/as_ref_dump.cpp (renders the 20 presets, syntax-checked) and as_ref_more.py (rms, length, centroid, low share, on-the-note, left/right, click); not run here (no build). NB: add the CMake target (new queue line).
+- Summary line: the missing Proxima Centauri reference checks are written; NB must build and run them.
