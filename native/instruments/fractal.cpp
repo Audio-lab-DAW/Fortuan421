@@ -48,6 +48,7 @@ public:
         return P;
     }
     void setText(const std::string& key, const std::string& v) override {
+        if (key == "fd") { fd_ = v; dirty_ = true; }   // task CPD 2: the freehand drawing
         if (key == "wv") { wv_ = v == "sq" ? 1 : v == "sin" ? 2 : v == "noi" ? 3 : v == "2saw" ? 4 : v == "sub" ? 5 : 0; }
         else if (key == "kf") { kf_ = v == "p" ? 1 : v == "c" ? 2 : 0; dirty_ = true; }
         else if (key == "md") { md_ = v == "s" ? 1 : 0; dirty_ = true; }
@@ -206,6 +207,7 @@ private:
         P.cd = std::lround(p("cd")) == 1;   // task CPD: the drawn lengths and shapes
         if (P.cd) { static const char* KD[8] = {"d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8"}, *KH[8] = {"h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8"};
             for (int i = 0; i < 8; i++) { P.dd[i] = dsp::clampd(p(KD[i]) / 100, .02, 1); P.hh[i] = dsp::clampd(p(KH[i]) / 100, 0, 1); } }
+        P.nw = crk::fdDecode(fd_, P.n, P.fw);   // task CPD 2
         bool nsy; double nhz; crk::rate(p("spd"), bpm_, nsy, nhz);
         const double nt0 = -beat0_ * 60 / bpm_;
         const bool hard = !havePat_ || nt0 != t0_ || nsy != sy_ || (nsy && nhz != hz_);
@@ -256,6 +258,7 @@ private:
     V v_[kNV]; V* lead_ = nullptr; unsigned long nn_ = 0; double lastLeadF_ = 0;
     int wv_ = 0, kf_ = 0, md_ = 0, oc_ = 0; bool rtg_ = false;
     // the gate
+    std::string fd_;   // task CPD 2
     crk::Gate G_; crk::Up up_; crk::Down dn_[2]; crk::Ph ps_; crk::PatP pat_;
     bool dirty_ = true, havePat_ = false, phNull_ = true, pinit_ = false, sy_ = true, asleep_ = true, haveF_ = false;
     int jmp_ = 1; double ph_ = 0, dph_ = 0, hzG_ = -1, rhz_ = -1, ref_ = 0, hz_ = 2, t0_ = 0, smS_ = .0006, phr_ = .3, phf_ = .4, dep_ = 0, beat0_ = 0;

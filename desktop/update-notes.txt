@@ -41,3 +41,4 @@ v0.823: keyboard piano: a 1 row / 2 rows button on the Piano (dragging the botto
 v0.824: the chosen glass buttons in devices: a fainter, slightly wider glow, five different slow light patterns so they no longer all move alike, and a faint spill of their light on the buttons, labels and panel next to them (task LSP).
 v0.825: Fractal: a Draw pen on the pattern graph: draw each step's height, length and round or sharp edges for a completely custom pattern (task CPD).
 v0.826: devices: the hide and show motion is clean: everything slides as one block, no ghost copy behind it (the glass layer steps aside while things move), no flicker, and it is 50 ms slower (task DVA 3).
+v0.828: Fractal: the graph's dots and lines are always there to drag (numbers show while dragging), and Draw lets you draw any shape from left to right, which is played as drawn (task CPD 2).

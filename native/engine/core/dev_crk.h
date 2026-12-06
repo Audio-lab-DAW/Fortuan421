@@ -61,16 +61,27 @@ inline double Pf(double u, double m) { return (1 - m) * u + m * (.5 - .5 * std::
 
 struct PatP { int n = 3; double lv[8] = {0}; double d = .45, sh = .15, sw = 0, rl = 0, rt = 0; int seed = 1, md = 0; double spr = 0, esS = 0;
     // task CPD (6 Dec 2026): a pattern drawn with the pen has its own length dd and shape hh per step (index.html crkPD); cd false: Length and Shape for all
-    bool cd = false; double dd[8] = {0}, hh[8] = {0}; };
-struct Pulse { int64_t k = INT64_MIN; int j = 0; double s = 0, lv = 0, gl = 1, gr = 1, gap = 1, L = 0, e = 0, ef = 0, R = 0, a = 1, evd = -1; double ev[12]; int nev = 0; };
+    bool cd = false; double dd[8] = {0}, hh[8] = {0};
+    // task CPD 2: a freehand drawing (index.html crkPD, "fd": 128 levels as hex) resampled to 32 points per step; nw 0: none
+    int nw = 0; double fw[256] = {0}; };
+struct Pulse { int64_t k = INT64_MIN; int j = 0; double s = 0, lv = 0, gl = 1, gr = 1, gap = 1, L = 0, e = 0, ef = 0, R = 0, a = 1, evd = -1; double ev[99]; int nev = 0; };   // 99: a drawn step has up to 32 corners
+
+// task CPD 2: the freehand drawing "fd" (128 levels 0..100 as two hex digits each) as nw = 32 n points; the same sums as crkFdA / crkPD
+inline int fdDecode(const std::string& s, int n, double* fw) {
+    if (s.size() != 256 || n < 1 || n > 8) return 0; double A[128];
+    for (int i = 0; i < 128; i++) { int v = 0; for (int c = 0; c < 2; c++) { const char ch = s[2 * i + c]; const int d = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1; if (d < 0) return 0; v = v * 16 + d; }
+        A[i] = std::min(100, v) / 100.0; }
+    const int N = 32 * n; for (int m = 0; m < N; m++) { const double u = (double)m * 128 / (double)(32 * n); const int i = (int)std::floor(u); const double f = u - i; fw[m] = A[i % 128] * (1 - f) + A[(i + 1) % 128] * f; }
+    return N;
+}
 
 struct Pat {
     PatP P; Pulse c[64]; int64_t lastK = INT64_MIN;
     void clear() { for (auto& q : c) q.k = INT64_MIN; lastK = INT64_MIN; }
     void base(int64_t k, Pulse& q) const {
         const int n = P.n; const int j = (int)(((k % n) + n) % n);
-        q.k = k; q.j = j; q.s = (double)k + ((k & 1) ? P.sw / 3 : 0) + P.rt * .3 * (2 * rnd(P.seed, k, 2) - 1);
-        q.lv = P.lv[j] * (1 - P.rl * rnd(P.seed, k, 1)); q.gl = q.gr = 1; q.gap = 1; q.evd = -1; q.nev = 0;
+        q.k = k; q.j = j; q.s = P.nw ? (double)k : (double)k + ((k & 1) ? P.sw / 3 : 0) + P.rt * .3 * (2 * rnd(P.seed, k, 2) - 1);
+        q.lv = P.nw ? 1 : P.lv[j] * (1 - P.rl * rnd(P.seed, k, 1)); q.gl = q.gr = 1; q.gap = 1; q.evd = -1; q.nev = 0;
         if (P.spr > 0 && n > 1) { const double side = (j & 1) ? 1 : -1, w = .5 + .5 * ((double)(j >> 1) / std::max(1, (n - 1) >> 1)), pn = P.spr * side * w, a = (pn + 1) * PI / 4;
             q.gl = std::cos(a) * std::sqrt(2.0); q.gr = std::sin(a) * std::sqrt(2.0); }
     }
@@ -79,7 +90,8 @@ struct Pat {
         if (q.k == k) return q;
         base(k, q); Pulse nx; base(k + 1, nx); q.gap = std::max(.02, nx.s - q.s);
         const double es = P.esS, D = P.cd ? P.dd[q.j] : P.d, SH = P.cd ? P.hh[q.j] : P.sh;   // task CPD: per step when drawn
-        if (P.md == 0) { const double L = std::max(1e-6, std::min(D, 1.0) * q.gap); double e = std::max(SH * L / 2, es); if (e > L / 2) e = L / 2; q.L = L; q.e = e; }
+        if (P.nw) { q.L = 1; q.e = 0; }   // task CPD 2: a drawn round
+        else if (P.md == 0) { const double L = std::max(1e-6, std::min(D, 1.0) * q.gap); double e = std::max(SH * L / 2, es); if (e > L / 2) e = L / 2; q.L = L; q.e = e; }
         else { const double L = std::max(1e-6, D * q.gap); double ef = std::max(es, 0.0); if (ef > L * .5) ef = L * .5; q.L = L; q.ef = ef; q.R = std::max(1e-6, L - ef); q.a = 1 + 5 * SH; }
         return q;
     }
@@ -91,6 +103,8 @@ struct Pat {
     double prevEnd(const Pulse& q) { Pulse& p = get(q.k - 1); const double x = p.gap; if (x >= p.ef + p.R) return p.lv; const double u = (x - p.ef) / p.R; return u < 0 ? 0 : p.lv * (1 - std::pow(1 - u, p.a)); }
     double val(Pulse& q, double ph, double dps) {
         const double s = q.s;
+        if (P.nw) { const int64_t N = P.nw; const double u = (q.j + (ph - s)) * 32; const int64_t i = (int64_t)std::floor(u); const double f = u - (double)i;   // task CPD 2
+            const double a = P.fw[((i % N) + N) % N], b = P.fw[(((i + 1) % N) + N) % N]; return a + (b - a) * f; }
         if (P.md == 0) { const double L = q.L, e = q.e; if (ph < s || ph >= s + L) return 0; if (e <= 0) return q.lv; const double m = sm((e / dps - 16) / 48);
             if (ph < s + e) return q.lv * Pf((ph - s) / e, m); if (ph >= s + (L - e)) return q.lv * Pf((L - (ph - s)) / e, m); return q.lv; }
         if (ph < s) return 0;
@@ -101,8 +115,10 @@ struct Pat {
     // the events of pulse k (jumps dv and slope changes ds), cached per steps-per-sample
     Pulse& evs(int64_t k, double dps) {
         Pulse& q0 = get(k); if (q0.evd == dps) return q0;
-        double o[12]; int n = 0;
-        if (P.md == 0) { const double L = q0.L, e = q0.e, lv = q0.lv;
+        double o[99]; int n = 0;
+        if (P.nw) { const int N = P.nw, b = q0.j * 32; for (int m = 0; m < 32; m++) { const int i = b + m; const double v = P.fw[i % N], sa = (P.fw[(i + 1) % N] - v) * 32, sb = (v - P.fw[(i - 1 + N) % N]) * 32, ds = sa - sb;   // task CPD 2: the drawing's corners
+            if (ds != 0) { o[n++] = m / 32.0; o[n++] = 0; o[n++] = ds; } } }
+        else if (P.md == 0) { const double L = q0.L, e = q0.e, lv = q0.lv;
             if (e / dps < .01) { const double t[6] = {0, lv, 0, L, -lv, 0}; for (double v : t) o[n++] = v; }
             else { const double m = sm((e / dps - 16) / 48), s = lv * (1 - m) / e; const double t[12] = {0, 0, s, e, 0, -s, L - e, 0, -s, L, 0, s}; for (double v : t) o[n++] = v; } }
         else {
@@ -132,7 +148,7 @@ struct Gate {
         if (hasPp && !jump && dph > 0) {
             const double a = pp; int64_t k = Pt.at(a).k;
             for (int guard = 0; guard < 64; guard++) {
-                Pulse& q = Pt.evs(k, dph); const double qs = q.s, gl = q.gl, gr = q.gr; double ev[12]; const int ne = q.nev; for (int i = 0; i < ne; i++) ev[i] = q.ev[i];
+                Pulse& q = Pt.evs(k, dph); const double qs = q.s, gl = q.gl, gr = q.gr; double ev[99]; const int ne = q.nev; for (int i = 0; i < ne; i++) ev[i] = q.ev[i];
                 for (int i = 0; i < ne; i += 3) { const double x = qs + ev[i]; if (x > a && x <= ph) { const double te = (double)jj - 1 + (x - a) / (ph - a), dv = ev[i + 1], ds = ev[i + 2] * dph; add(te, dv * gl, dv * gr, ds * gl, ds * gr); } }
                 if (Pt.get(k + 1).s > ph) break; k++;
             }
@@ -176,6 +192,7 @@ struct Fractal : Processor {
         P.cd = std::lround(G_("cd", 0)) == 1;   // task CPD: the drawn lengths and shapes (d1..d8, h1..h8), only with cd 1
         if (P.cd) for (int i = 0; i < 8; i++) { char kd[4] = {'d', (char)('1' + i), 0, 0}, kh[4] = {'h', (char)('1' + i), 0, 0};
             P.dd[i] = dsp::clampd(G_(kd, P.d * 100) / 100, .02, 1); P.hh[i] = dsp::clampd(G_(kh, P.sh * 100) / 100, 0, 1); }
+        { const JValue& fd = p.at("fd"); P.nw = fd.t == JValue::String ? fdDecode(fd.s, P.n, P.fw) : 0; }   // task CPD 2: a freehand drawing
         bool nsy; double nhz; rate(G_("spd", 35), bpm, nsy, nhz);
         const double nt0 = -double(c.beat0) * 60 / bpm;
         const bool hard = !haveP || nt0 != t0 || nsy != sy || (nsy && nhz != hz);
