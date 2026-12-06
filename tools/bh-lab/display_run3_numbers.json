@@ -1,0 +1,144 @@
+{
+"note": "task BH3 run 3, headless Chromium, software drawing, 2 cores; ms a drawn frame",
+"3840x2160_zoom1.5": [
+{
+"case": "300x200:pad:0",
+"px": "450x300",
+"script": 0.17,
+"frameRaster": 0.608,
+"warmRaster": 0.218,
+"idle": 0.00061,
+"still": 1.3
+},
+{
+"case": "300x200:drums:0",
+"px": "450x300",
+"script": 0.207,
+"frameRaster": 0.495,
+"warmRaster": 0.269,
+"idle": 0.00061,
+"still": 1
+},
+{
+"case": "300x200:gate:0",
+"px": "450x300",
+"script": 0.127,
+"frameRaster": 0.441,
+"warmRaster": 0.233,
+"idle": 0.00051,
+"still": 1.3
+},
+{
+"case": "300x200:pad:1",
+"px": "450x300",
+"script": 0.157,
+"frameRaster": 0.461,
+"warmRaster": 0.147,
+"idle": 0.00088,
+"still": 2.3
+},
+{
+"case": "300x200:drums:1",
+"px": "450x300",
+"script": 0.142,
+"frameRaster": 0.366,
+"warmRaster": 0.152,
+"idle": 0.00065,
+"still": 1.3
+},
+{
+"case": "560x230:pad:0",
+"px": "840x345",
+"script": 0.161,
+"frameRaster": 0.767,
+"warmRaster": 0.346,
+"idle": 0.00072,
+"still": 2.1
+},
+{
+"case": "560x230:drums:0",
+"px": "840x345",
+"script": 0.169,
+"frameRaster": 0.727,
+"warmRaster": 0.363,
+"idle": 0.0007,
+"still": 1.8
+},
+{
+"case": "560x230:pad:1",
+"px": "840x345",
+"script": 0.116,
+"frameRaster": 0.638,
+"warmRaster": 0.334,
+"idle": 0.00045,
+"still": 3
+},
+{
+"case": "560x230:drums:1",
+"px": "840x345",
+"script": 0.147,
+"frameRaster": 0.653,
+"warmRaster": 0.279,
+"idle": 0.00056,
+"still": 1.9
+}
+],
+"2194x1139_1.75x": [
+{
+"case": "300x200:pad:0",
+"px": "525x350",
+"script": 0.157,
+"frameRaster": 0.613,
+"warmRaster": 0.28,
+"idle": 0.00075,
+"still": 1.6
+},
+{
+"case": "300x200:drums:0",
+"px": "525x350",
+"script": 0.163,
+"frameRaster": 0.681,
+"warmRaster": 0.337,
+"idle": 0.00065,
+"still": 1.7
+},
+{
+"case": "300x200:pad:1",
+"px": "525x350",
+"script": 0.119,
+"frameRaster": 0.501,
+"warmRaster": 0.188,
+"idle": 0.00067,
+"still": 2.2
+},
+{
+"case": "560x230:pad:0",
+"px": "980x403",
+"script": 0.176,
+"frameRaster": 0.92,
+"warmRaster": 0.47,
+"idle": 0.00061,
+"still": 3.9
+},
+{
+"case": "560x230:drums:0",
+"px": "980x403",
+"script": 0.236,
+"frameRaster": 0.785,
+"warmRaster": 0.452,
+"idle": 0.00068,
+"still": 2.2
+},
+{
+"case": "560x230:pad:1",
+"px": "980x403",
+"script": 0.115,
+"frameRaster": 0.827,
+"warmRaster": 0.319,
+"idle": 0.00049,
+"still": 2
+}
+],
+"rays_ms": 5.9,
+"table_ms": 2.9
+}

@@ -1,0 +1,85 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Black Hole display: checks of the drop-in function</title>
+<style>body{background:#111318;color:#d8d8e0;font:12px ui-monospace,Menlo,Consolas,monospace;margin:16px}canvas{display:block;margin:8px 0;border:1px solid #2a2c35}
+.ok{color:#7bd88f}.bad{color:#ff6b5e}pre{white-space:pre-wrap;line-height:1.5}</style></head><body>
+<h3>task BH3: tools/bh-lab/bh-display.js, checked with made-up reports (open in a browser, or: node display_test.js)</h3>
+<canvas id="cv"></canvas><pre id="out"></pre>
+<script src="bh-display.js"></script>
+<script>
+'use strict';
+/* for: task BH3 (a lab page, not an app test) */
+const cv=document.getElementById('cv'),out=document.getElementById('out'),res=[];let now=1000;
+const DARK={bg:'#07080c',ink:'#ececf1',mut:'#9f9fab',unit:'#e8a255',red:'#ff5448',blue:'#5c96ff',hole:'#000000',grid:'#ececf1'},
+      LIGHT={bg:'#FAF6EE',ink:'#1B2340',mut:'#575C72',unit:'#9A6B00',red:'#C4302B',blue:'#2A62F0',hole:'#1B2340',grid:'#1B2340'};
+const base=()=>({w:300,h:200,dpr:2,mass:60,hor:180,hlabel:'',shift:12,bend:1.5,blue:0,sdir:'Right',dopp:0,orbits:3,pgap:40,pfade:12,pol:'Black',lod:0,tok:DARK,css:1});
+/* a report: every band at level dB and fall r (1 = in orbit, 0 = fall finished), sent as the engine does: r' = 1 - min(Mass, 100 %) x (1 - r) */
+function rep(level,r,mass,o){const R=new Float32Array(56),m=Math.min(1,(mass===undefined?60:mass)/100);
+  for(let k=0;k<24;k++){R[k]=level;R[24+k]=1-m*(1-r)}R[51]=-90;R[52]=-90;if(o)for(const i in o)R[i]=o[i];return R}
+const g=()=>cv.getContext('2d');
+const px=(x,y)=>{const d=g().getImageData(Math.round(x),Math.round(y),1,1).data;return[d[0],d[1],d[2]]};
+/* counts pixels of the band between the read-out rows that pass a test */
+function count(fn){const s=bhDisplay.stat(cv),y0=s.bandTop,h=s.bandBottom-s.bandTop,d=g().getImageData(0,y0,s.W,h).data;let n=0;for(let i=0;i<d.length;i+=4)if(fn(d[i],d[i+1],d[i+2],(i>>2)%s.W,y0+((i>>2)/s.W|0)))n++;return n}
+const bright=(r,gg,b)=>r+gg+b>330,redish=(r,gg,b)=>r>gg+60&&r>b+60,blueish=(r,gg,b)=>b>r+60&&b>gg+20,amber=(r,gg,b)=>r>180&&gg>110&&gg<200&&b<130&&r>b+80;
+const draw=(R,set)=>{now+=200;return bhDisplay(cv,R,set,now)};
+function ok(name,cond,note){res.push({name,ok:!!cond,note:note===undefined?'':String(note)})}
+function run(){
+  let set=base(),k,s;
+  /* 1. the physics the picture is built from */
+  const P=bhDisplay.phys;
+  ok('shadow edge is sqrt(27) M = 2.598 r_s',Math.abs(P.shadow-5.19615)<1e-4,P.shadow);
+  ok('orbit at 3 r_s seen from above at 6.93 M',Math.abs(P.b(6,Math.PI/2)-6.933)<.01,P.b(6,Math.PI/2).toFixed(4));
+  ok('its second image at 5.48 M',Math.abs(P.b(6,1.5*Math.PI)-5.479)<.01,P.b(6,1.5*Math.PI).toFixed(4));
+  ok('far orbit is almost unbent (30 M seen at 31.0 M)',Math.abs(P.b(30,Math.PI/2)-31)<.05,P.b(30,Math.PI/2).toFixed(3));
+  ok('only bhDisplay is added to the page',typeof window.bhaDraw==='undefined'&&typeof window.bhRays==='undefined'&&typeof window.rgb==='undefined'&&typeof bhDisplay==='function');
+  /* 2. resting picture, and nothing drawn while nothing changes */
+  k=draw(null,set);s=bhDisplay.stat(cv);
+  ok('first call draws',k>=1,k);ok('canvas is w x h x dpr',cv.width===600&&cv.height===400,cv.width+'x'+cv.height);
+  ok('background in the corner',px(3,s.H/2).join()==='7,8,12',px(3,s.H/2));
+  ok('shadow is the hole colour',px(s.cx,s.cy-s.shadow*.6).join()==='0,0,0',px(s.cx,s.cy-s.shadow*.6));
+  const restBright=count(bright);
+  const d0=bhDisplay.stat(cv).draws;k=draw(null,set);ok('same report: returns 0 and draws nothing',k===0&&bhDisplay.stat(cv).draws===d0,k);
+  /* 3. lit lanes, falling, swallowed */
+  const R1=rep(-6,1);k=draw(R1,set);const litBright=count(bright);
+  ok('lit bands draw bright lanes',k===1&&litBright>restBright+1500,restBright+' -> '+litBright);
+  k=draw(R1,set);ok('same lit report again: 0',k===0,k);
+  set.shift=24;draw(rep(-6,.3),set);const mid=count(redish);ok('falling lanes turn red (Redshift 24)',mid>300,mid+' red pixels');
+  set.blue=1;draw(rep(-6,.3),set);const midB=count(blueish);ok('blue with Blueshift',midB>300&&count(redish)<20,midB+' blue pixels');set.blue=0;
+  draw(rep(-6,0),set);now+=300;draw(rep(-6.01,0),set);s=bhDisplay.stat(cv);
+  ok('a finished fall at Mass 60 % counts as swallowed (r\' = 0.4)',s.swallowed===24,s.swallowed+'/24');
+  ok('swallowed lanes are gone',count(bright)<restBright+150,count(bright)+' vs rest '+restBright);
+  set.mass=30;draw(rep(-6,0,30),set);now+=300;draw(rep(-6.01,0,30),set);s=bhDisplay.stat(cv);
+  ok('at Mass 30 % lanes stop half way and are not swallowed',s.swallowed===0&&count(bright)>restBright+800,s.swallowed+'/24, '+count(bright)+' bright');set.mass=60;
+  /* 4. Doppler: the side that moves away is dimmer, and it flips with the direction */
+  set.dopp=100;draw(R1,set);s=bhDisplay.stat(cv);let L=count((r,gg,b,x)=>bright(r,gg,b)&&x<s.cx-s.shadow*1.5),Rr=count((r,gg,b,x)=>bright(r,gg,b)&&x>s.cx+s.shadow*1.5);
+  set.sdir='Left';draw(R1,set);const L2=count((r,gg,b,x)=>bright(r,gg,b)&&x<s.cx-s.shadow*1.5),R2=count((r,gg,b,x)=>bright(r,gg,b)&&x>s.cx+s.shadow*1.5);
+  ok('Doppler dims one side and flips with Direction',L>Rr*1.5&&R2>L2*1.5,'Right: '+L+' / '+Rr+', Left: '+L2+' / '+R2);set.sdir='Right';set.dopp=0;
+  /* 5. ring flash, Hawking, orbit, freeze */
+  draw(R1,set);s=bhDisplay.stat(cv);const ringA=px(s.cx-s.shadow-1,s.cy-2);draw(rep(-6,1,60,{48:1,55:1}),set);const ringB=px(s.cx-s.shadow-1,s.cy-2);
+  ok('the photon ring flashes on an attack',ringB[0]>ringA[0]+40,ringA[0]+' -> '+ringB[0]);
+  now+=40;k=draw(rep(-6,1,60,{48:.2,55:1}),set);ok('ring echoes ask for the next frame',k===2,k);now+=2000;
+  k=draw(rep(-30,1,60,{52:-6}),set);const hawk=count(blueish);ok('Hawking dots leave and ask for the next frame',k===2&&hawk>10,k+', '+hawk+' blue pixels');
+  k=draw(rep(-30,1),set);now+=1500;k=draw(rep(-30,1),set);k=draw(rep(-30,1),set);ok('without them the display rests again',k===0,k);
+  draw(rep(-30,1,60,{51:-6,50:.2}),set);const amb=count(amber);ok('the captured sound is an amber dot on a dashed path',amb>40,amb+' amber pixels');
+  const a0=count(redish);draw(rep(-30,1,60,{53:1}),set);ok('the frozen glow at the horizon',count(redish)>a0+200,a0+' -> '+count(redish));
+  /* 6. White hole, cheap detail, light colours, a wide box */
+  set.pol='White';draw(R1,set);s=bhDisplay.stat(cv);ok('White hole: the disc is not black',px(s.cx,s.cy-s.shadow*.6).join()!=='0,0,0',px(s.cx,s.cy-s.shadow*.6));set.pol='Black';
+  draw(R1,set);const full=count(bright);set.lod=1;draw(R1,set);const cheap=count(bright);ok('cheap detail draws half the lanes',cheap<full*.75&&cheap>full*.3,full+' -> '+cheap);set.lod=0;
+  set.tok=LIGHT;draw(R1,set);s=bhDisplay.stat(cv);ok('light colours: paper in the corner, dark shadow',px(3,s.H/2).join()==='250,246,238'&&px(s.cx,s.cy-s.shadow*.6).join()==='27,35,64',px(3,s.H/2));
+  const front=count((r,gg,b,x,y)=>r>200&&gg>200&&Math.hypot(x-s.cx,y-s.cy)<s.shadow-2);ok('light colours: lanes show in front of the shadow',front>30,front+' pixels');set.tok=DARK;
+  set.w=560;set.h=230;set.dpr=1.75;draw(R1,set);s=bhDisplay.stat(cv);ok('a wide box (560 x 230) gets a flatter view',s.incl>80&&s.incl<=84&&cv.width===980,s.incl+' degrees, '+cv.width+' px');
+  ok('view angle by the box: 80 up to 2.2 : 1, at most 84',P.incl(1.5)===80&&P.incl(2.2)===80&&P.incl(4)===84,[P.incl(1.5),P.incl(2.43),P.incl(4)]);
+  /* the way lane BH4 can use it: a canvas that is not on the page, copied by the caller */
+  if(typeof OffscreenCanvas==='function'){const oc=new OffscreenCanvas(1,1),so=base();so.css=0;const k1=bhDisplay(oc,R1,so,now),k2=bhDisplay(oc,R1,so,now+5),d=oc.getContext('2d').getImageData(3,200,1,1).data;
+    ok('works on an OffscreenCanvas',k1===1&&k2===0&&oc.width===600&&d[0]===7&&d[2]===12,k1+','+k2+' '+oc.width+'x'+oc.height);bhDisplay.forget(oc);ok('forget drops the kept pictures',bhDisplay.stat(oc)===null)}
+  /* 7. cost: script time of a drawn frame while every band falls (the drawing work itself is measured by display_bench.js) */
+  set=base();set.dopp=60;draw(R1,set);const Rf=rep(-6,1);let t0=performance.now(),n=0;
+  for(let i=0;i<600;i++){const q=1-(i%120)/120;for(let b=0;b<24;b++){Rf[24+b]=1-(1-Math.min(1,q+b*.04))*.6;Rf[b]=-6-b*.3}Rf[49]=(i/200)%1;now+=4.17;if(bhDisplay(cv,Rf,set,now))n++}
+  const ms=(performance.now()-t0)/n;ok('script time of a frame under 0.5 ms here (target 0.3 on the user\'s machine)',ms<.5,ms.toFixed(3)+' ms over '+n+' frames');
+  t0=performance.now();for(let i=0;i<20000;i++)bhDisplay(cv,Rf,set,now);const idle=(performance.now()-t0)/20000;ok('an unchanged report costs next to nothing',idle<.005,idle.toFixed(5)+' ms');
+  /* leave a picture to look at */
+  set.dopp=60;now+=500;for(let i=0;i<60;i++){const q=Math.max(0,1-i/90);for(let b=0;b<24;b++){Rf[24+b]=1-(1-Math.min(1,q+b*.02))*.6;Rf[b]=-8-(b%5)}Rf[48]=Math.exp(-i/6);Rf[49]=i/120;now+=16;bhDisplay(cv,Rf,set,now)}
+  const bad=res.filter(r=>!r.ok).length;
+  out.innerHTML=res.map(r=>'<span class="'+(r.ok?'ok':'bad')+'">'+(r.ok?'ok  ':'FAIL')+'</span> '+r.name+(r.note?'   ['+r.note+']':'')).join('\n')+'\n\n'+(res.length-bad)+' of '+res.length+' checks pass';
+  window.BH_TEST={pass:res.length-bad,total:res.length,res};document.body.dataset.done='1';
+}
+try{run()}catch(e){out.textContent='error: '+e.stack;window.BH_TEST={pass:0,total:1,res:[{name:'runs without an error',ok:false,note:String(e.stack)}]};document.body.dataset.done='1'}
+</script></body></html>
