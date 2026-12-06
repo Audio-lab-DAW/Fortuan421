@@ -11,7 +11,7 @@ endif()
 set(AL_NATIVE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # an OBJECT library, so the linker keeps every instrument's registration
 add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp acid.cpp
-  plant.cpp sfx.cpp pzdrums.cpp sbass.cpp perc.cpp sampler.cpp venom.cpp wtab.cpp growl.cpp fractal.cpp particle_fm.cpp bounce.cpp emit.cpp vgrain.cpp grid.cpp fm6.cpp vx_synth.cpp vx_kit.cpp xs_inst.cpp)   # task NI: the rest of the app's instruments
+  plant.cpp quasar.cpp sfx.cpp pzdrums.cpp sbass.cpp perc.cpp sampler.cpp venom.cpp wtab.cpp growl.cpp fractal.cpp particle_fm.cpp bounce.cpp emit.cpp vgrain.cpp grid.cpp fm6.cpp vx_synth.cpp vx_kit.cpp xs_inst.cpp)   # task NI: the rest of the app's instruments
 # the Kick's hit (engine/core/inst_kick.h) uses the browser's maths functions: LLVM libc, header only (as al_jsmath)
 target_include_directories(al_instruments PUBLIC ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
 target_compile_definitions(al_instruments PUBLIC LIBC_NAMESPACE=__llvm_libc_al)
@@ -23,3 +23,7 @@ endif()
 add_executable(inst_check tests/inst_check.cpp $<TARGET_OBJECTS:al_instruments>)
 target_include_directories(inst_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
 target_compile_definitions(inst_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+# task QS2: Quasar's own checks (chirp, spin, clicks, Fates, rates, CPU)
+add_executable(quasar_check tests/quasar_check.cpp $<TARGET_OBJECTS:al_instruments>)
+target_include_directories(quasar_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
+target_compile_definitions(quasar_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
