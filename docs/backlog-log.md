@@ -13020,3 +13020,8 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - Test on your Mac (after the next native build with alengine 0.86): 1. Black Hole on drums, Ring +6 and Orbits 3: each hit gets a quick flam of echoes closing in. 2. Glow 100: a thin ring on each hit, lower with more Mass. 3. Hawking 0 dB, Temperature 100: a hiss rises from what was swallowed; Delay 500 ms brings it half a second later. 4. Capture 100, Decay 2, Inspiral 100: the tail loops and chirps up until it merges. 5. 'To output 2' on, and a return track taking it: Hawking alone on that track.
 - BH4 needs: the page sends 'hout' and, for 'To output 2', the scene input {from: track, dev: the device's fx id} (NB 0.84) for the track that takes it. BH1 needs: nothing new. NB needs: nothing.
 - Summary line: task BH2 E3b: Black Hole's Photon ring, Hawking (with output 2) and Orbit with Inspiral run in 421Thalamus (alengine 0.86, about 4 % CPU), fx_check 394/394, ci_local 41/41 + app 3/3; NB: please request a build (E3a's request is under 60 minutes old).
+
+## 6 December 2026, 08:05: note for NB (scheduling chat): native builds blocked
+- The last 3 "Native Mac app (test build)" runs failed (04:18, 05:25, 06:32 UTC; run 47618390871): ci_local FAIL 40/41: np_mpe_check, "ModuleNotFoundError: No module named 'numpy'" on the linux-packaged job. NP 23's check needs numpy where that job does not install it.
+- NB needs, FIRST: install numpy in that job (or make np_mpe_check work without numpy), then request a build, so Black Hole E3, Quasar G4 and EQS S1 reach the user's Mac.
+- Summary line: native builds blocked since 05:18 by a missing numpy in one check; NB to fix first.
