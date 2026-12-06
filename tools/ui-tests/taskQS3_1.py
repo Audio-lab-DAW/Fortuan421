@@ -96,7 +96,7 @@ with sync_playwright() as sync:
     n0 = J("fxin.querySelectorAll('[data-c^=\"fx:qs:\"]').length")
     R("fxin.querySelector('[data-qsb=\"fold:hole\"]').click()")
     n1 = J("fxin.querySelectorAll('[data-c^=\"fx:qs:\"]').length")
-    ok(n1 >= n0 + 40, 'opening the hole shows its sections (the Black Hole knobs)', (n0, n1))
+    ok(n1 >= n0 + 20, 'opening the hole shows its sections (the Black Hole knobs; the effect folds five of them the first time)', (n0, n1))
     # the web engine plays nothing for Quasar (and says so once)
     u = J("(()=>{ensureCtx();const r=synth0(ctx,S.tracks[1].inst,ctx.destination,60,ctx.currentTime,.2,.8);const h=voiceOn(S.tracks[1],60,.8);if(h&&h.off)h.off();return[r===undefined,!!(h&&h.off),qsWarned]})()")
     ok(u == [True, True, True], 'the web engine stays silent for Quasar and shows the 421Thalamus note once', u)

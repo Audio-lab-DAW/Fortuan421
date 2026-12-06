@@ -9,13 +9,13 @@
 const QS={
   /* Quasar's own numeric knobs: [min, max, default, unit, log] (section 4 of the contract) */
   p:{voices:[1,8,4,'n'],glide:[0,2000,0,'ms'],tune:[-36,36,0,'st'],fine:[-100,100,0,'ct'],
-    bin:[-90,0,-6,'bh:off'],btime:[.05,16,.8,'s',1],bratio:[.05,1,.8,'qs:x'],bstart:[.5,8,3,'qs:below'],becc:[0,90,0,'%'],btilt:[0,90,30,'qs:deg'],bharm:[0,100,20,'%'],bwave:[0,100,0,'%'],
-    rng:[-90,0,-6,'bh:off'],rspin:[0,.998,.7,'qs:spin'],rmodes:[1,4,2,'n'],rover:[0,100,30,'%'],rstrike:[0,100,60,'%'],rlen:[25,400,100,'%'],
+    bin:[-90,0,-6,'bh:off'],btime:[.05,16,.8,'s',1],bratio:[.05,1,.8,'qs:x'],bstart:[.5,8,3,'qs:below'],becc:[0,90,0,'%'],btilt:[0,90,30,'qs:deg'],bharm:[0,100,20,'%'],bwave:[0,100,0,'%'],bcurve:[0,100,0,'%'],
+    rng:[-90,0,-6,'bh:off'],rspin:[0,.998,.7,'qs:spin'],rmodes:[1,4,2,'n'],rover:[0,100,30,'%'],rstrike:[0,100,60,'%'],rlen:[25,1600,100,'%',1],
     drn:[-90,0,-90,'bh:off'],dripple:[1,12,4,'n'],dscan:[0,100,30,'%'],dmoan:[0,100,40,'%'],dcav:[0,100,20,'%'],doct:[-3,3,0,'qs:oct'],
     dsk:[-90,0,-90,'bh:off'],din:[1,6,1,'qs:r'],dout:[2,40,12,'qs:r',1],dheat:[0,100,60,'%'],dflick:[0,100,20,'%'],dfrate:[.1,30,6,'qs:hz',1],dfifth:[0,100,0,'%'],dspots:[0,6,0,'n'],dvisc:[0,100,50,'%'],
     mat:[-90,0,-90,'bh:off'],mpos:[0,100,0,'%'],mwarp:[0,100,0,'%'],msub:[-90,0,-90,'bh:off'],mnoise:[-90,0,-90,'bh:off'],mcut:[20,20000,20000,'Hz',1],mres:[0,100,0,'%'],
     msun:[1,1e8,65,'qs:sun',1]},
-  lab:{voices:'Voices',glide:'Glide',tune:'Tune',fine:'Fine',bin:'Binary',btime:'Spiral time',bratio:'Ratio',bstart:'Start',becc:'Eccentric',btilt:'Tilt',bharm:'Harmonics',bwave:'Wave',
+  lab:{voices:'Voices',glide:'Glide',tune:'Tune',fine:'Fine',bin:'Binary',btime:'Spiral time',bratio:'Ratio',bstart:'Start',becc:'Eccentric',btilt:'Tilt',bharm:'Harmonics',bwave:'Wave',bcurve:'Curve',
     rng:'Ring',rspin:'Hole spin',rmodes:'Modes',rover:'Overtones',rstrike:'Strike',rlen:'Length',drn:'Drone',dripple:'Ripples',dscan:'Scan',dmoan:'Moan',dcav:'Cavities',doct:'Octave',
     dsk:'Disk',din:'Inner edge',dout:'Outer edge',dheat:'Heat',dflick:'Flicker',dfrate:'Flicker rate',dfifth:'Fifth',dspots:'Hot spots',dvisc:'Viscosity',
     mat:'Matter',mpos:'Position',mwarp:'Warp',msub:'Sub',mnoise:'Noise',mcut:'Cutoff',mres:'Resonance',msun:'Solar masses'},
@@ -28,7 +28,7 @@ const QS={
   /* the effect's ids that an instrument has no use for (the note is the trigger; Listen splits an input) */
   skip:new Set(['trig','gnote','gsync','listen']),SW:new Set(['blue','hout','shold','smute']),
   /* sections: [name, level id or null, knob ids, choice ids] */
-  gen:[['Binary','bin',['btime','bratio','bstart','becc','btilt','bharm','bwave'],['bsync','bnote']],['Ring','rng',['rspin','rmodes','rover','rstrike','rlen'],[]],
+  gen:[['Binary','bin',['btime','bratio','bstart','becc','btilt','bharm','bwave','bcurve'],['bsync','bnote']],['Ring','rng',['rspin','rmodes','rover','rstrike','rlen'],[]],
     ['Drone','drn',['dripple','dscan','dmoan','dcav','doct'],[]],['Disk','dsk',['din','dout','dheat','dflick','dfrate','dfifth','dspots','dvisc'],[]],['Matter','mat',['mpos','mwarp','msub','mnoise','mcut','mres'],['mtab']]],
   hole:[['Mass',['mass','depth','sense','hold','tex'],[]],['Horizon',['hor','plunge','edge'],['hsync','hnote','pol']],['Freeze',['hang','linger'],[]],['Redshift',['shift','bend','dim','dilate'],['blue']],
     ['Tidal',['tilt','tstr','smear','tear'],[]],['Spin',['spin','srate','kepler','dopp','swid'],['ssync','snote','sdir']],['Disk',['grain','heat','turb'],['q']],['Photon ring',['ring','orbits','pgap','pfade','glow'],[]],
@@ -93,16 +93,7 @@ const QSCL={bsync:'Spiral sync',bnote:'Spiral note',mtab:'Table',hsync:'Horizon 
   hdsync:'Delay sync',hdnote:'Delay note',hout:'To output 2',osync:'Period sync',onote:'Period note',place:'Place',pdsync:'Light delay sync',pdnote:'Light delay note',shold:'Hold',smute:'Mute',event:'Event'};
 function qsSw(I,k){const L=QSCL[k]||k;if(QS.SW.has(k))return`<button class="smtg qssw${+I[k]?' on':''}" data-qsb="${k}" aria-pressed="${+I[k]?'true':'false'}" title="${esc(L)}">${esc(L)}</button>`;
   const O=qsChoices(k)||[];return`<label class="qssel"><span>${esc(L)}</span><select data-qss="${k}" aria-label="${esc(L)}">${O.map(([v,l])=>`<option value="${esc(v)}"${String(I[k])===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`}
-function qsDev(t,I){if(typeof IBCTX!=='undefined'&&IBCTX)return instShell(t,I,'Quasar',`<div class="qsd0">${qsPic(I)}</div>`,'qsd');
-  const F=UI.qsFold||{},sec=(id,name,inner,open)=>`<div class="qssec${open?' on':''}" data-qsec="${id}"><button class="qsh" data-qsb="fold:${id}" aria-expanded="${open?'true':'false'}">${esc(name)}</button>${open?`<div class="qsk">${inner}</div>`:''}</div>`;
-  const fate=`<div class="qscol qsfate"><span class="qslab">Fate: what a note does</span><div class="qsfg" role="group" aria-label="Fate: what a note does">${QS.fates.map(f=>`<button class="smtg${I.fate===f?' on':''}" data-qsb="fate:${f}" aria-pressed="${I.fate===f?'true':'false'}">${f}</button>`).join('')}</div><div class="qsrow">${qsSw(I,'event')}<button class="smtg${+I.shot?' on':''}" data-qsb="shot" aria-pressed="${+I.shot?'true':'false'}" title="One-shot: the key length is ignored. Gate: the key length matters">${+I.shot?'One-shot':'Gate'}</button></div></div>`;
-  const voice=`<div class="qssec on"><span class="qsh0">Voice</span><div class="qsk">${['voices','glide','tune','fine'].map(k=>qsKn(I,k)).join('')}</div></div>`;
-  const gens=QS.gen.map(([n,lv,ks,cs])=>sec('g'+lv,n,qsKn(I,lv)+ks.map(k=>qsKn(I,k)).join('')+cs.map(k=>qsSw(I,k)).join(''),F['g'+lv]!==false)).join('');
-  const ro=qsRaise(I),scale=`<div class="qssec on"><span class="qsh0">Scale</span><div class="qsk">${qsKn(I,'msun')}<button class="smtg${+I.real?' on':''}" data-qsb="real" aria-pressed="${+I.real?'true':'false'}" title="Real scale: the pitches and times come from Solar masses by the real formulas, raised into hearing by whole octaves">Real scale</button><span class="qsro">${+I.real?'raised '+ro.n+' octaves':'Tune sets the pitch'}</span></div></div>`;
-  const hole=F.hole?QS.hole.map(([n,ks,cs])=>sec('h'+n,n,ks.map(k=>qsKn(I,k)).join('')+cs.map(k=>qsSw(I,k)).join(''),F['h'+n]!==false)).join(''):'';
-  const glob=`<div class="qssec on"><span class="qsh0">Output</span><div class="qsk">${['mix','level','morph'].map(k=>qsKn(I,k)).join('')}<button class="smtg" data-qsb="setb" title="Store the knobs as state B; Morph moves toward it">Set B</button><button class="smtg" data-qsb="ab" title="Jump between A and B (Morph to 0 or 100 %)">A/B</button></div></div>`;
-  return instShell(t,I,'Quasar',`<div class="qsd0">${qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${scale}
-<div class="qssec qshole${F.hole?' on':''}"><button class="qsh" data-qsb="fold:hole" aria-expanded="${F.hole?'true':'false'}">The hole</button>${F.hole?'':'<span class="qsro">the Black Hole\'s sections</span>'}</div>${hole}${glob}</div>`,'qsd')}
+function qsDev(t,I){if(typeof IBCTX!=='undefined'&&IBCTX)return instShell(t,I,'Quasar',`<div class="qsd0">${qsPic(I)}</div>`,'qsd');return qsPanel(t,I)}
 try{if(typeof PRESETS==='object'&&!PRESETS.quasar){
   PRESETS.quasar={name:'Quasar',cat:'Drums',desc:'Black hole one-shots from real physics: two holes spiral in and merge, the ringdown, the Perseus drone, the disk. Plays in 421Thalamus only.',gain:1,...qsParams('init'),ipk:'init'};
   IPRE.quasar=[QS.PRE,qsParams];
@@ -110,18 +101,6 @@ try{if(typeof PRESETS==='object'&&!PRESETS.quasar){
   PZDEV.quasar=qsDev;DVIRULE.quasar={open:true};
   {const g=IBG.find(x=>x[2].includes('kick'))||IBG.find(x=>x[0]==='Drums & percussion');if(g&&!g[2].includes('quasar'))g[2].splice(g[2].indexOf('kick')+1,0,'quasar');IBWIDE.add('quasar');PHAUTO.quasar='melody'}
   try{NBA_INST.add('qs')}catch(e){}
-  {const st=document.createElement('style');st.textContent=`.qsd .qsd0{padding:2px 0}.qsd .qspic{display:block;width:420px;max-width:100%;height:auto}
-.qsd .qsbody,#fxin .qsd .dfv>div.qsbody{display:flex;flex-direction:row;align-items:flex-start;gap:6px}#fxin .qsd .dfv>div.qsd0{justify-content:center;width:420px;flex:none}.qsd .qscol{display:flex;flex-direction:column;gap:6px;flex:none}.qsd .qsrow{display:flex;align-items:flex-end;gap:6px}
-.qsd .qslab,.qsd .qssel span,.qsd .qsh0{font-size:11px;color:var(--mut,#a3a3ad)}.qsd .qsh0{display:block;font-weight:600;padding:2px 0}
-.qsd .qsfg{display:grid;grid-template-columns:repeat(3,auto);gap:3px}.qsd .qsfg .smtg{min-width:62px;height:26px;font-size:12px}
-.qsd .qsk{display:grid;grid-auto-flow:column;grid-template-rows:repeat(3,auto);gap:2px 4px;align-items:center;justify-items:center}
-.qsd .qssec{flex:none;border:1px solid var(--tm-line,rgba(255,255,255,.12));border-radius:7px;padding:2px 6px 4px;min-width:0}
-.qsd .qssec:not(.on){align-self:stretch;padding:2px 4px}.qsd .qssec:not(.on) .qsh{writing-mode:vertical-rl;transform:rotate(180deg)}
-.qsd .qsh{background:none;border:0;padding:2px 0;font-size:11px;font-weight:600;color:inherit;cursor:pointer;white-space:nowrap}
-.qsd .qssec.on>.qsh::before{content:'\\25BE ';}.qsd .qssec:not(.on)>.qsh::before{content:'\\25B8 '}
-.qsd .qshole:not(.on) .qsro{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px}
-.qsd .qssel{display:inline-flex;flex-direction:column;gap:1px}.qsd .qssel select{max-width:96px}.qsd .qsro{font-size:11px;color:inherit;max-width:96px;text-align:center}
-.qsd .smtg.on{background:var(--tm-accent,#e8a255);color:var(--tm-onAccent,#140a02)}`;document.head.appendChild(st)}
   /* the web engine: silent, with one notice (421Thalamus plays it through the scene; the live keys go there when it is on) */
   {const _s=synth0;synth0=function(c,I,dest,p,w,dur,v){if(qsOK(I)){if(c===ctx)qsWebNote();return}return _s.apply(this,arguments)}}
   {const _v=voiceOn;voiceOn=function(t,p,v){if(t&&qsOK(t.inst)&&!(typeof nbLiveOk==='function'&&nbLiveOk(t))){qsWebNote();return{off(){}}}return _v.apply(this,arguments)}}
@@ -130,8 +109,8 @@ try{if(typeof PRESETS==='object'&&!PRESETS.quasar){
     for(const t of S.tracks){const I=t.inst;if(!qsOK(I))continue;for(const k in P){const id='c:'+t.id+':qs:'+k;if(have.has(id))continue;const d=P[k];
       out.push({id,label:t.name+' · Quasar · '+qsLab(k),owner:t,spec:QS.INT.has(k)?specSnap(d,1):specD(d),get:()=>I[k]??d[2],set:v=>{I[k]=v}})}}}catch(e){}return out}}
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qsb]');if(!b)return;const t=curT();if(!t||!qsOK(t.inst))return;const I=t.inst,[k,v]=b.dataset.qsb.split(':');
-    if(k==='fold'){UI.qsFold=UI.qsFold||{};const on=v==='hole'?!UI.qsFold.hole:UI.qsFold[v]===false;UI.qsFold[v]=on;try{saveUI()}catch(e){}renderFx();return}
-    if(k==='setb'){qsSetB(t);return}if(k==='ab'){qsAB(t);return}
+    if(k==='fold'){UI.qsFold=UI.qsFold||{};UI.qsFold[v]=!qsOpen(v);try{saveUI()}catch(e){}renderFx();return}
+    if(k==='setb'){qsSetB(t);return}if(k==='render'){qsRender(t);return}if(k==='ab'){qsAB(t);return}
     pushUndo();if(k==='fate')I.fate=v;else I[k]=+I[k]?0:1;changed(false);renderFx()});
   fxin.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('select[data-qss]');if(!s)return;const t=curT();if(!t||!qsOK(t.inst))return;pushUndo();t.inst[s.dataset.qss]=s.value;changed(false);renderFx()},true);
   XT_CMD_DYN.set('inst.quasar.add',{id:'inst.quasar.add',g:'fx',l:'Add a Quasar track (the black hole instrument)',run:()=>qsAdd()});

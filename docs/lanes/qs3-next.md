@@ -12,15 +12,20 @@ section 4 for the hole's ids, read from BH4.p / BH4.lab / BH4.init, never copied
   commands inst.quasar.add / setB / ab, still SVG picture (qsPic) with the 421Thalamus-only note. Test taskQS3_1.py (21 checks).
   Edit: tools/feature-lab/qs3/q1.py + q1_block.js (re-runnable, replaces the block).
 
+- Q2 (v0.770): qsPanel (block 'task QS3 Q2', q2.py + q2_block.js; q2.py re-puts Q1 first): Fate first (6 big buttons, a plain line
+  for the chosen Fate or Event, Event, One-shot/Gate), Voice, Binary..Matter (level first, gold), 'The hole' strip opens BH4P.sec
+  (minus QS.skip) each folding on its own (UI.qsFold: id -> open; hole sections start folded as BH4P.fold0), global last (Level,
+  Morph, Mix, Set B, A/B, Render, Solar masses, Real scale + read-out below the frame's preset bar). Tooltips QSP.tip + BH4P.tip.
+  Note pickers only when Sync is not Free (QSP.syn + BH4P.syn). Contract catch-up: bcurve added, rlen 25..1600 log.
+  qsRender only toasts until Q4. Test taskQS3_2.py (18 checks incl. AA text and screenshots).
+
 ## Layout facts
+- The frame's preset bar (.dspr, absolute) covers the top right ~208 px of the device: the last column starts 34 px down.
 - The device frame (lane I) moves .devb's children into .dfv and forces flex column: '#fxin .qsd .dfv>div.qsbody' sets row.
 - Device strip is ~246 css px high at 2194x1139: sections are columns of knobs, 3 rows each (grid-auto-flow column).
 - In Light themes the device panel stays dark: use color inherit / var(--mut), not --tm-ink, inside the panel.
 
 ## Next
-- Q2 panel polish: Fate and Event big; generators each with level first; hole sections fold (UI.qsFold); tooltips (real black
-  hole + what you hear) for every knob; global row; AA text; Real scale read-out. BH4 P2 not built yet: reuse its section
-  builder when it lands (BH4 needs: a shared section/knob builder function).
 - Q3 display: PX_HOOKS frame scheduler, report from QS2 (NB needs an instrument report path, see qs2-next.md), BH3's drawing.
 - Q4 presets (docs/quasar-presets.json by QS1), Render (as the Kick designer), preview key.
 
