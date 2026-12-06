@@ -13902,3 +13902,6 @@ Summary line: QA favicon line noted for lane IC/RI, no app change.
 
 ## v0.816 live fix (6 Dec 2026)
 Map wave: a note event while stopped (voiceOn, ibNoteOn wrapped by lfMvLiveNow) switches to the live view at once instead of waiting for detected sound.
+
+## v0.817 live fix (6 Dec 2026)
+Overview: master loudness map lane at the bottom (lfOvwLoud wraps ovwPaint; ovwGeo wrapped so the rows make room, LFOVL 34 px).

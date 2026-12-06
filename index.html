@@ -8315,7 +8315,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.816',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.817',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55530,6 +55530,19 @@ document.addEventListener('pointerdown',e=>{if(!LFMV.live)return;const t=e.targe
 function lfMvLiveNow(){if(play.on||LFMV.live)return;LFMV.live=true;LFMV.wo=0;LFMV.force=2;LFMV.t=0;if(LFMV.ov)LFMV.ov.act=performance.now()}
 {const _o=voiceOn;voiceOn=function(){const r=_o.apply(this,arguments);if(r)try{lfMvLiveNow()}catch(e){}return r}}
 {const _o=ibNoteOn;ibNoteOn=function(){const r=_o.apply(this,arguments);try{lfMvLiveNow()}catch(e){}return r}}
+/* live fix (6 Dec, the user): the overview shows the master loudness map as a lane at the very bottom (the tracks make room for it) */
+const LFOVL=34;
+{const _g=ovwGeo;ovwGeo=function(){const b=OVW.bot;OVW.bot=Math.max(BY,b||0)+LFOVL+4;try{return _g.apply(this,arguments)}finally{OVW.bot=b}}}
+function lfOvwLoud(g,w,h,e){if(!(e>0))return;const right=!!UI.tracksRight,cw=HDRW+(OVW.HW-HDRW)*e,Xc=right?0:cw,aw=w-cw,y1=h-Math.max(BY,OVW.bot||0)-6,y0=y1-LFOVL,xo=OVW.xo,pe=OVW.pe,D=MAP.d;if(y0<TY+RUL+SECH+20||!(pe>0))return;
+  if(!D&&!MAP.busy&&!MAP.tm&&!MAP.et)mapSchedule(300);
+  g.save();g.globalAlpha=e;g.fillStyle='#0e1014';g.fillRect(0,y0,w,LFOVL);g.fillStyle='rgba(207,211,219,.22)';g.fillRect(0,y0,w,1);
+  g.fillStyle='rgba(255,255,255,.4)';g.font='600 9px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillText('MASTER',(right?w-cw:0)+11,y0+LFOVL/2);
+  g.beginPath();g.rect(Xc,y0+1,aw,LFOVL-1);g.clip();
+  const MG=masterGain(),mgd=20*Math.log10(Math.max(1e-6,MG)),base=y1-3,amp=LFOVL-7;g.fillStyle='rgba(255,255,255,.07)';g.fillRect(Xc,base,aw,1);
+  if(D){const colW=2,cells=Math.max(1,Math.round(4*colW/pe));for(let x=Xc;x<Xc+aw;x+=colW){const bb=(x-xo)/pe;if(bb<0)continue;const i0=Math.floor(bb*4);if(i0>=D.N)break;let lu=-120,meas=false;
+    for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.st[i]===2)meas=true}const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;g.globalAlpha=e*(meas?1:.42);g.fillStyle=heatCol(f);g.fillRect(x,base-f*amp,colW,f*amp)}}
+  g.restore();g.textBaseline='alphabetic'}
+{const _p=ovwPaint;ovwPaint=function(g,w,h,e){const r=_p.apply(this,arguments);try{lfOvwLoud(g,w,h,e)}catch(err){}return r}}
 /* live fix (6 Dec, the user): the Track controls window opens at full size (moved up if needed, never squeezed into a scrolling box),
    stays over the devices, the transport bar and the Map, and goes under Settings while Settings is open. */
 function lfHczFit(){const p=document.getElementById('hczEd');if(!p||p.hidden)return;const r=p.getBoundingClientRect(),zf=p.offsetWidth?r.width/p.offsetWidth:1;
