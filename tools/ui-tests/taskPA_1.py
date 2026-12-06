@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # for: task PA 1
-"""Task PA 1: while the view follows the playhead in Center (or Stay), the arrangement neither prepares scroll tiles nor copies
+"""Task PA 1: while the view follows the playhead in Center, Stay or Lead, the arrangement neither prepares scroll tiles nor copies
    the whole canvas into the kept copy (uvKeep) every frame; the playhead and the view still move and every frame is drawn;
-   Lead follow and a scroll after playing still use the scroll tiles; an edit while playing is drawn; nothing redraws while idle.
-   The scroll tiles are switched on as on a computer with a graphics card (UVT.on=true).
+   a scroll after playing still uses the scroll tiles (Lead moved into paFollowMoves in task PA 7); an edit while playing is drawn;
+   nothing redraws while idle. The scroll tiles are switched on as on a computer with a graphics card (UVT.on=true).
    python3 tools/ui-tests/taskPA_1.py [index.html] [out dir]"""
 import sys, os, json
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'taskFT_F14a.py'), encoding='utf-8').read()
@@ -33,8 +33,10 @@ with sync_playwright() as sync:
     if fi < 0: R('window.PAE={i:0,t:S.tracks[0],c0:S.tracks[0].color}')
     a = J(SUM); R("PAE.t.color='#ff00ff';dirty=true"); pg.wait_for_timeout(400); a2 = J(SUM); R("PAE.t.color=PAE.c0;dirty=true")
     ok(a > 0 and a != a2, 'an edit while following is drawn (a track colour changes its row)', [a, a2])
+    # task PA 7 (v0.782) extended paFollowMoves() to Lead and chasing Edge too: Lead now skips tile prep and uvKeep like Center/Stay
     l = play('lead')
-    ok(l['keep'] > 0, 'Lead: the scroll tiles still keep their copy', l)
+    ok(l['pl'] and l['dx'] > 0.5 and l['keep'] == 0 and l['why'] == 'follow' and l['full'] > 5,
+       'Lead: no kept copy and no tile preparation while following (since task PA 7)', l)
     # after playing: a scroll uses the tiles again (one full frame keeps a copy, then shifts)
     R("stop()"); pg.wait_for_timeout(700)
     sh = J("(()=>{UVT.force=0;return 1})()")
