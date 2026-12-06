@@ -62,6 +62,7 @@ CHECKS=(
   "nb_instdr_check:out-instdr"  # task NB 0.79: instruments' display reports ("di" under the track id; Quasar's), never from an export
   "np_where_check:out-npwhere"  # task NP 22: 'where' says which second of the song is heard now (MIDI clock and time code in step); slope 1, jitter, head start, loop, no click
   "np_mpe_check:out-npmpe"  # task NP 23: live MPE (alengine 0.77): a finger's own bend and pressure on live lanes, the others untouched, no lanes = own instrument, idle lanes bit for bit
+  "eqs_spec_check:out-eqspec"  # task EQS S1: the Pro EQ's live spectrum (alengine 0.80): only shown EQs, ~30 a second, the 1 kHz peak, pre vs post, none when stopped or hidden, exports bit for bit
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check"   # (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

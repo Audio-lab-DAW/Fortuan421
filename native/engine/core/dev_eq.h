@@ -32,6 +32,7 @@
 #include <vector>
 #include "../../dsp/al_mix.h"
 #include "device.h"
+#include "eqs_spec.h"   // task EQS S1: the live spectrum (pre and post) for the page's display
 
 namespace al {
 namespace eq {
@@ -252,7 +253,11 @@ struct ProEQ : Processor {
     static constexpr int SW = 128;              // the mode switch's fade
     int swK = SW;                               // frames since the last mode switch
     bool applied = false;
-    explicit ProEQ(RenderContext& ctx) : sr(ctx.sampleRate) {}
+    explicit ProEQ(RenderContext& ctx) : sr(ctx.sampleRate), eqsC(&ctx) {}
+    // task EQS S1 (alengine 0.80): the live spectrum. The playing project's EQ with its page id (p._nbid) gets a ring (eqs_spec.h);
+    // while the page shows its display, process() copies its input and output there (reads only: the sound is the same)
+    RenderContext* eqsC = nullptr; std::shared_ptr<eqs::Ring> eqsR; eqs::Writer eqsW;
+    void ready() override { if (!eqsC || !eqsC->taps || eqsR) return; const JValue& id = p.at("_nbid"); if (id.t == JValue::String && !id.s.empty()) eqsR = eqs::attach(id.s); }
     bool worklet() const override { return false; }
 
     static bool has(const std::string& s, const char* sub) { return s.find(sub) != std::string::npos; }
@@ -431,6 +436,7 @@ struct ProEQ : Processor {
 
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         NodeFloatState fz;   // denormals flushed
+        eqsW.pre(eqsR.get(), L, R, monoIn, n);   // task EQS S1
         ensure();
         for (auto& v : buf_) if ((int)v.size() < n) v.resize(n);
         const int chans = monoIn ? 1 : 2;
@@ -463,6 +469,7 @@ struct ProEQ : Processor {
         if (swK < SW) swK = std::min(SW, swK + n);
         if (outGain != 1.f) { gainFixed(outGain, oL, oL, n); if (!monoOut) gainFixed(outGain, oR, oR, n); }
         if (monoOut) std::copy(oL, oL + n, oR);
+        eqsW.post(eqsR.get(), oL, oR, n);   // task EQS S1
     }
     void flushTiny() override {}
     std::vector<std::pair<std::string, double>> meters() const override { std::vector<std::pair<std::string, double>> r{{"auto", autoDb}, {"stages", (double)stages.size()}, {"lin", lin ? 1.0 : 0.0}};

@@ -96,6 +96,12 @@
 // alengine 0.79 (task NB, QS2's 'NB needs'): instruments report for their displays too (Instrument::drRead): the meter line
 //   carries "di":{"<track id>":[n, v...]} (n = new reports since the last line, at most 16), never from an export; 'caps'
 //   answers instDr:true. Quasar's report (2048-frame windows): [voices sounding, the window's output peak, linear] (QS2 G4 may add more).
+// alengine 0.80 (task EQS S1): the Pro EQ's live spectrum. New command {"cmd":"eqspec","ids":"<fx id>,<fx id>","pre":"<fx id>,..."}:
+//   the Pro EQs whose display the page shows (their page entries carry p._nbid; "pre": the ones drawn Pre+Post; asked again at least
+//   every 2 s, a list older than 6 s is dropped). The meter line then carries "eqs":{"<fx id>":["<post>"(,"<pre>")]} about 30 times a
+//   second while that EQ plays: 200 log-spaced points 10 Hz..22 kHz, one byte each, dB = 12 - b / 2, base64 (core/eqs_spec.h:
+//   Blackman window, 4096 points, |X| / N as the web analyser). Live path only (never an export); the EQ's sound is untouched.
+//   The answer: {"ok":true,"shown":n,"reports":n,"usPerReport":x}. 'caps' also answers "eqSpec":true. No message changed.
 // alengine 0.76 (task PW 5): {"cmd":"click","on":true,"hi":b64,"lo":b64,"at":"beat:1|2,...","gain":g} the metronome's click
 //   played by the engine while the project plays (engine/mix/pw_click.h), after the meters and the listening stage, never in an
 //   export; {"cmd":"click","gain":g} level only, "on":false none, {"cmd":"click"} answers its counts. 'caps' also answers
@@ -227,6 +233,7 @@
 #include "mix/scene_load.h"   // task NB: the engine plays the project (the bridge)
 #include "mix/meters.h"       // task NB, meters from the engine
 #include "core/dev_tap.h"     // task NB FX run 47, the analysis devices
+#include "core/eqs_spec.h"    // task EQS S1: the Pro EQ's live spectrum
 #include "core/np_sg_out.h"   // task NP 21: the read-outs of user and script devices
 #include "core/dev_md.h"   // task MD native: the headroom guard's read-out
 #include "../instruments/vx_kit_io.h"   // task NP 13b: the Mouth Kit's settings in, its hits out
@@ -1190,6 +1197,7 @@ static void meterLoop() {
         if (!ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
         if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
         line += taps.line(rate);   // task NB FX run 47: the analysis devices
+        line += al::eqs::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // task EQS S1
         if (pg == gen) {   // task PW 3 (alengine 0.70): the devices' display reports that are new since the last line
             if (drGen != gen) { std::lock_guard<std::mutex> l(E.mtIdM); drIdsL = E.drIds; diIdsL = E.diIds; drGen = gen; drSeen.clear(); }
             std::string dr, di; const uint32_t dn = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
@@ -2285,7 +2293,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.79\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.80\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2421,7 +2429,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true}");   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true}");   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "click") {   // task PW 5 (alengine 0.76): the metronome's click in the engine
             std::string e; bool ok = true;
             if (m.has("gain")) { const double gn = m.num("gain", -1); if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; } }
@@ -2535,6 +2543,10 @@ static int run() {
         else if (c == "tap") {   // task NB FX run 47: a Loudness or Meter device's Reset (integrated loudness, range, maxima start again)
             if (m.str("id").empty()) say(re + "\"ok\":false,\"error\":\"id is missing\"}");
             else { { auto& tg = tap::registry(); std::lock_guard<std::mutex> l(tg.m); if (tg.resets.size() < 64) tg.resets.push_back(m.str("id")); } say(re + "\"ok\":true}"); }
+        }
+        else if (c == "eqspec") {   // task EQS S1 (alengine 0.80): the Pro EQs whose spectrum the page shows
+            const size_t k = al::eqs::ask(m.str("ids"), m.str("pre")); const al::eqs::Reader& q = al::eqs::reader();
+            say(re + "\"ok\":true,\"shown\":" + std::to_string(k) + ",\"reports\":" + std::to_string(q.reports) + ",\"usPerReport\":" + jnum(q.reports ? std::round(q.ns / 1e3 / q.reports * 10) / 10 : 0) + "}");
         }
         else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); say(re + "\"ok\":true,\"on\":" + tf(E.mtWanted.load()) + "}"); }   // task NB, meters
         else if (c == "quit") { say(re + "\"ok\":true}"); break; }

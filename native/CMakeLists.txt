@@ -175,6 +175,9 @@ target_link_libraries(aleqdyncheck PRIVATE al_jsmath al_fdlibm)
 # task NB FX run 54: the Pro EQ's linear-phase mode (dev_eq.h)
 add_executable(aleqlincheck tests/eqlin_check.cpp)
 target_link_libraries(aleqlincheck PRIVATE al_jsmath al_fdlibm)
+# task EQS S1: the Pro EQ's live spectrum (core/eqs_spec.h)
+add_executable(aleqspeccheck tests/eqspec_check.cpp)
+target_link_libraries(aleqspeccheck PRIVATE al_jsmath al_fdlibm)
 target_link_libraries(aletapecheck PRIVATE al_jsmath al_fdlibm)
 
 # the project document and its edit protocol (task NB-R7): the state the engine will own

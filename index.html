@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.761',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.762',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -8587,8 +8587,8 @@ function vizEQ2(g,w,h,f,X){const p=f.p,sel=eqSel(f),R=24,dy=db=>h/2-db/R*(h/2-12
   const L=lkT(),dd=INS.dpr(g);if(!pmQ||pmQ.fresh){g.font='9px Inter,system-ui,sans-serif';for(const fr of[30,50,100,200,300,500,1000,2000,3000,5000,10000,20000]){const x=Math.round(fX(fr,w)*dd)/dd;g.fillStyle=/^10*$/.test(String(fr))?L.gMaj:/^(2|5)0*$/.test(String(fr))?L.gMid:L.gMin;g.fillRect(x,0,1/dd,h);if(/^(1|2|5)0*$/.test(String(fr))||fr===50){g.fillStyle='rgba(255,255,255,.32)';g.fillText(fr>=1000?fr/1000+'k':fr,x+3,h-4)}}
   for(const db of[-18,-12,-6,0,6,12,18]){const y=Math.round(dy(db)*dd)/dd;g.fillStyle=db?(db%12?L.gMin:L.gMid):L.gMaj;g.fillRect(0,y,w,1/dd);g.fillStyle=db?INSE.gain:INS.look().ink;g.fillText(INS.num(db,0,true),3,y-2)}/* IN-E: the gain scale on the left, in its colour */
   }if(pmQ){g=pmG;pm2Put(g,pmQ);g.font='9px Inter,system-ui,sans-serif';g.fillStyle=INSE.gain}/* task PM 2b: the state the still part leaves */
-  if(X&&p.an!=='off'&&ctx){const sp=(an,fill,line)=>{if(!SPEC||SPEC.length!==an.frequencyBinCount)SPEC=new Float32Array(an.frequencyBinCount);INS.fft(an,SPEC);const ny=ctx.sampleRate/2,N=SPEC.length;g.beginPath();g.moveTo(0,h);for(let x=0;x<=w;x+=2){const fr=xF(x,w),k=Math.min(N-1,Math.round(fr/ny*N)),v=SPEC[k]+4.5*Math.log2(fr/1000);const y=clamp(h-(v+90)/84*h,0,h);g.lineTo(x,y)}g.lineTo(w,h);g.closePath();g.fillStyle=fill;g.fill();if(line){g.strokeStyle=line;g.lineWidth=1;g.stroke()}};
-    if(p.an==='prepost')sp(X.pre,'rgba(150,155,170,.16)','rgba(190,195,210,.5)');const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(76,201,240,.55)');gr.addColorStop(1,'rgba(76,141,255,.1)');sp(X.an,gr,'rgba(150,215,255,.9)')/* live fix: a stronger live spectrum */;ineAnaScale(g,w,h)}
+  if(X&&p.an!=='off'&&ctx){const eqsE=eqsGet(f,p.an);/* task EQS S1: 421Thalamus's spectrum while it sends one */const sp=(an,fill,line,ed)=>{if(!ed){if(!SPEC||SPEC.length!==an.frequencyBinCount)SPEC=new Float32Array(an.frequencyBinCount);INS.fft(an,SPEC)}const ny=ctx.sampleRate/2,N=SPEC?SPEC.length:1;g.beginPath();g.moveTo(0,h);for(let x=0;x<=w;x+=2){const fr=xF(x,w),v=(ed?eqsAt(ed,fr):SPEC[Math.min(N-1,Math.round(fr/ny*N))])+4.5*Math.log2(fr/1000);const y=clamp(h-(v+90)/84*h,0,h);g.lineTo(x,y)}g.lineTo(w,h);g.closePath();g.fillStyle=fill;g.fill();if(line){g.strokeStyle=line;g.lineWidth=1;g.stroke()}};
+    if(p.an==='prepost')sp(X.pre,'rgba(150,155,170,.16)','rgba(190,195,210,.5)',eqsE&&eqsE.pre);const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(76,201,240,.55)');gr.addColorStop(1,'rgba(76,141,255,.1)');sp(X.an,gr,'rgba(150,215,255,.9)',eqsE&&eqsE.post)/* live fix: a stronger live spectrum */;ineAnaScale(g,w,h)}
   const n=eqResp(X,f,w);
   // individual band curves for selected bands
   const hv0=EQH.get(f);if(X&&X.stages)for(let i=0;i<p.bands.length;i++){const b=p.bands[i];if(!b||!b.on)continue;const hot=sel.has(i)||(hv0&&hv0.band===i);const M2=new Float32Array(n).fill(1);for(const s2 of X.stages){if(s2.bi!==i||s2.ch==='s')continue;s2.q.getFrequencyResponse(FQ,MG,PH);for(let k=0;k<n;k++)M2[k]*=MG[k]}g.beginPath();for(let k=0;k<n;k++){const y=dy(clamp(20*Math.log10(M2[k]),-30,30));k?g.lineTo(k*2,y):g.moveTo(0,y)}const col=EQC12[i%12];g.strokeStyle=col+(hot?'ee':'70');g.lineWidth=hot?1.4:1;g.stroke();ineBand(i,b,M2,n,w,dy);if(hot){g.lineTo(w,dy(0));g.lineTo(0,dy(0));g.closePath();g.fillStyle=col+'30';g.fill()}}
@@ -46720,6 +46720,44 @@ function pwkLive(){return!!(PWCK.live&&!PWCK.busy&&NBE.on&&S.click&&UI.clickPlay
 setInterval(pwkTick,250);
 PW_HOOKS.click=()=>({caps:PWCK.caps,live:pwkLive(),sent:PWCK.sent,skipped:PWCK.skipped,err:PWCK.err});
 /* ---- end task PW 5 ---- */
+/* ---- v0.762 (task EQS S1): the Pro EQ's live spectrum from 421Thalamus. With an engine whose 'caps' says eqSpec (alengine 0.80)
+   each Pro EQ goes to the engine with its page id (p._nbid); the page names the EQs whose display it draws with a spectrum
+   ({"cmd":"eqspec","ids":"a,b","pre":"a"}: when that changes, and every 2 s while something is shown) and the meter line carries
+   "eqs":{"<fx id>":["<post>"(,"<pre>")]}: 200 points from 10 Hz to 22 kHz, one byte each (dB = 12 - b / 2), about 30 a second
+   while the EQ plays, measured as the web analysers do (4096 points, Blackman, |X| / N). vizEQ2 draws them (eqsGet, eqsAt) in
+   place of its web analysers, smoothed as the analysers smooth (0.82 a frame); a shown Pro EQ no longer keeps the web engine
+   awake (pwgFed). PW: the EQ no longer needs the web engine. 421Thalamus off, an older engine or UI.eqsEng===false: the web
+   analysers as before. ---- */
+const EQSN={caps:null,busy:false,d:new Map(),want:new Map(),key:'',at:0,lines:0,got:0,sent:0,last:null,P:200,K:199/Math.log(2200)};
+const EQS_HOOKS=window.EQS_HOOKS||{};window.EQS_HOOKS=EQS_HOOKS;
+function eqsCaps(){if(!(typeof NBE==='object'&&NBE.on)){EQSN.caps=null;return false}if(EQSN.caps!==null||EQSN.busy)return EQSN.caps===true;const A=nbApi();if(!A||!A.cmd)return false;EQSN.busy=true;
+  Promise.resolve().then(()=>A.cmd('caps')).then(r=>{EQSN.caps=!!(r&&r.ok&&r.eqSpec)}).catch(()=>{EQSN.caps=false}).finally(()=>{EQSN.busy=false});return false}
+function eqsOn(){return UI.eqsEng!==false&&eqsCaps()}
+{const _p=nbFxP;nbFxP=function(f){const p=_p.apply(this,arguments);return f&&f.id!=null&&f.type==='eq'?Object.assign({},p,{_nbid:String(f.id)}):p}}
+/* one curve: bytes -> dB, smoothed in magnitude as an AnalyserNode does (0.82 a 60 Hz frame = 0.67 a report) */
+function eqsCurve(s,raw,lin,out,fresh){const b=atob(s),n=Math.min(raw.length,b.length);if(n<raw.length)return false;const k=fresh?0:.67;
+  for(let i=0;i<n;i++){const m=Math.pow(10,(12-b.charCodeAt(i)/2)/20);lin[i]=k*lin[i]+(1-k)*m;out[i]=lin[i]>1e-7?20*Math.log10(lin[i]):-140}return true}
+function eqsIn(e){if(!e.eqs||UI.eqsEng===false)return;EQSN.lines++;const now=performance.now();
+  for(const id in e.eqs){const v=e.eqs[id];if(!Array.isArray(v)||typeof v[0]!=='string')continue;let D=EQSN.d.get(id);
+    if(!D){const F=()=>new Float32Array(EQSN.P);D={raw:F(),lp:F(),lq:F(),post:F(),pre:F(),at:-1e9,pat:-1e9,o:{post:null,pre:null}};D.o.post=D.post;EQSN.d.set(id,D)}
+    if(eqsCurve(v[0],D.raw,D.lp,D.post,now-D.at>300))D.at=now;
+    if(typeof v[1]==='string'&&eqsCurve(v[1],D.raw,D.lq,D.pre,now-D.pat>300))D.pat=now}}
+{const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{if(e&&e.eqs)eqsIn(e)}catch(err){}return r}}
+/* vizEQ2 asks while it draws a spectrum: the engine's curves for this EQ ({post, pre or null}) when they are fresh, else null (web analysers) */
+function eqsGet(f,an){if(!f||!eqsOn())return null;const id=String(f.id),now=performance.now(),pre=an==='prepost';let w=EQSN.want.get(id);
+  if(!w){EQSN.want.set(id,{at:now,pre});queueMicrotask(eqsSend)}else{if(w.pre!==pre)queueMicrotask(eqsSend);w.at=now;w.pre=pre}
+  const D=EQSN.d.get(id);if(!D||now-D.at>350)return null;EQSN.got++;D.o.pre=pre&&now-D.pat<350?D.pre:null;return D.o}
+/* the value at frequency fr from 200 log-spaced points (10 Hz..22 kHz), between the two nearest */
+function eqsAt(a,fr){const u=Math.log(Math.max(10,fr)/10)*EQSN.K,i=Math.min(198,u|0),t=Math.min(1,u-i);return a[i]+(a[i+1]-a[i])*t}
+function eqsSend(){if(!eqsOn())return;const now=performance.now(),ids=[],pre=[];
+  for(const[id,w]of EQSN.want){if(now-w.at>1500){EQSN.want.delete(id);continue}ids.push(id);if(w.pre)pre.push(id)}
+  ids.sort();pre.sort();const key=ids.join(',')+'|'+pre.join(',');if(key===EQSN.key&&(!ids.length||now-EQSN.at<2000))return;
+  const A=nbApi();if(!A||!A.cmd)return;EQSN.key=key;EQSN.at=now;EQSN.sent++;Promise.resolve().then(()=>A.cmd('eqspec',{ids:ids.join(','),pre:pre.join(',')})).then(r=>{EQSN.last=r}).catch(()=>{})}
+setInterval(()=>{try{if(EQSN.want.size||EQSN.key!=='|'&&EQSN.key)eqsSend()}catch(e){}},500);
+/* pwcWhy's 'display': a Pro EQ fed by 421Thalamus no longer keeps the web engine awake */
+{const _pf=pwgFed;pwgFed=function(f){if(f&&f.type==='eq')return!!eqsOn();return _pf.apply(this,arguments)}}
+EQS_HOOKS.stat=()=>({caps:EQSN.caps,lines:EQSN.lines,got:EQSN.got,sent:EQSN.sent,shown:EQSN.want.size,last:EQSN.last});
+/* ---- end task EQS S1 ---- */
 /* ---- v0.761 (task PW 6): an armed instrument track no longer keeps the web engine awake. Until now any armed track kept the whole
    web engine running while 421Thalamus played (pwcWhy 'armed'), although the keys played on an instrument track go to the engine
    (task NB's live notes: voiceOn -> nbLiveOk -> live(), no web voice). Now 'armed' counts only a track that still needs the web engine:

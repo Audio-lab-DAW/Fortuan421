@@ -142,6 +142,16 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
   ~5 ms glide); no free lane or no lanes: the track's own instrument plays it without bend. Lanes released and quiet for 1 s are
   not rendered; Panic clears them; the mod wheel reaches them. 'caps' answers "mpe":true. Page block 'task NP 23' (npMp*, NPMP)
   sends "npmpe": 6 while MPE input is on. Check: np_mpe_check.py.
+- EQS S1 (6 Dec, alengine 0.80, task EQS): the Pro EQ's live spectrum from the engine. No message changed; one NEW command (added
+  to the shell's COMMANDS) and one NEW meter-line key: {"cmd":"eqspec","ids":"<fx id>,<fx id>","pre":"<fx id>,..."} names the Pro EQs
+  whose display the page shows (comma separated; "pre": drawn Pre+Post; asked again at least every 2 s, dropped after 6 s), answers
+  {ok, shown, reports, usPerReport}. The page sends each Pro EQ with its id (p._nbid); core/eqs_spec.h: a shown EQ of the playing
+  project copies the mono mix of its input and output into a ring (no lock, no allocation, the sound untouched); the meter thread
+  analyses every second line (~30 a second) the last 4096 frames (Blackman, one complex FFT for pre and post, |X| / N as the web
+  analyser) into 200 log-spaced points 10 Hz..22 kHz and adds "eqs":{"<fx id>":["<post>"(,"<pre>")]} (base64, one byte a point,
+  dB = 12 - b / 2) while that EQ plays; nothing when not shown, stopped or in an export. 'caps' answers "eqSpec":true. Page block
+  'task EQS S1' (eqs*, EQSN). Checks: build/aleqspeccheck (sound bit for bit, 1 kHz peak, pre vs post, cost) and
+  tools/native-lab/eqs_spec_check.py (in ci_local).
 - NP 22 (6 Dec, alengine 0.73): MIDI clock and MIDI time code (FT-F39a) in step with 421Brain's sound. No message changed; one NEW
   command (added to the shell's COMMANDS): {"cmd":"where"} answers {"ok":true,"playing":true,"heard":<song second coming out now>,
   "frame","ageUs","latencyFrames","rate"} (heard = (outPub + age x rate - output latency) / rate; graph frames count song seconds
