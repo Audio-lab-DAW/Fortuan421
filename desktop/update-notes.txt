@@ -45,3 +45,4 @@ v0.782: smoother Lead and Edge follow while playing: the arrangement is redrawn 
 v0.783: with 421Thalamus on, the web audio engine also rests while the song is stopped and you are idle; a click or key wakes it at once (task PW 9).
 v0.784: new instrument Proxima Centauri, the alien spaceship synth (plays in 421Thalamus; first plain panel) (task AS4 C1).
 v0.785: Proxima Centauri's panel is complete: drag the emitter lights, drag a Wave onto a knob, plain tooltips everywhere (task AS4 C2).
+v0.786: Black Hole's display now shows the lensed disk seen almost edge-on, drawn from 421Thalamus's report (task BH4 P4).

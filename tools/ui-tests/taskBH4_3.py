@@ -53,7 +53,7 @@ with sync_playwright() as sync:
     st = J("BH_HOOKS.stat()")
     print('  cost at 2194x1139 at 1.75x: paint %.3f ms (%d), copy %.3f ms (%d)' % (st['paintMs'], st['paints'], st['blitMs'], st['blits']))
     ok(st['paints'] >= 28 and st['paintMs'] < 1.5, 'each new report is painted once (under 1.5 ms here, software drawing)', st)
-    ok(st['blits'] >= 28 and st['blitMs'] < 0.3, 'a frame without a new report only copies the cached picture (under 0.3 ms)', st)
+    ok(st['paints'] + st['blits'] >= 58 and (st['blits'] == 0 or st['blitMs'] < 0.3), 'a frame without a new report draws only what moves or copies the kept picture (under 0.3 ms; P4: bhDisplay)', st)
     pg.screenshot(path=os.path.join(OUT, 'taskBH4_3_dark.png'))
     # idle: no new report -> the picture rests (one repaint to the resting picture, then copies), the scheduler is not kept busy
     pg.wait_for_timeout(1800)

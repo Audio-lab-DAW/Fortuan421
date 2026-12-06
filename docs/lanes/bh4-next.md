@@ -21,8 +21,12 @@ Top-level names start with bh; the block's object is BH4.
   Test taskBH4_3.py (12). Edit: p3.py (runs p2.py only when P2 is missing; p1.py no longer re-runs on main) + p3_block.js.
   BH2 has no drRead for bhole yet (logged 'BH2 needs').
 
+- P4 (v0.786): bhDisplay (tools/bh-lab/bh-display.js pasted by p4.py between marks; never edit in index.html) into a kept
+  OffscreenCanvas per display (BHP4.cache), copied each frame; k=2 redraws capped 60/s; bhp4Busy; lod by own cost; bhp4Hole
+  (BH_HOOKS.hole) for QS3. Test taskBH4_4.py (11). Edit: p4.py (runs p3.py only when P3 is missing) + p4_block.js.
+
 ## Next
-- P4 BH3's drawing (docs/black-hole-display.md). P5 presets (docs/black-hole-presets.json), sidechain picker, Hawking out.
+- P5 presets (docs/black-hole-presets.json), sidechain picker, Hawking out.
 
 ## Notes
 - Sidechain key: the engine reads f.p.sc.src (lane K's row) or f.p.src (Ducker style); P5 picks one (tell BH2).
