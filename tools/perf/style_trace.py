@@ -37,6 +37,7 @@ def record(a):
             pg.evaluate('o=>__PX.setup(o)', dict(zoom=s['zoom'], full=True, mixer=True, devices=True, settings=a.settings, bars=16, beat=0, glass=a.glass))
             pg.evaluate('b=>__PX.play(b)', 0); pg.wait_for_timeout(3000)
             if a.idle: pg.evaluate('__PX.stop()'); pg.wait_for_timeout(6000)
+            if a.eval: print('eval:', pg.evaluate('c=>{try{return String(AudioLab.run(c))}catch(e){return "error "+e}}', a.eval)); pg.wait_for_timeout(1500)
             b.start_tracing(page=pg, categories=CATS + (['disabled-by-default-devtools.timeline.invalidationTracking'] if a.why else []))
             if a.mouse:
                 import time as _t; t0 = _t.time(); i = 0; bx = pg.evaluate("(()=>{const b=document.getElementById('bHcz');if(!b)return [400,300];const r=b.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
@@ -93,7 +94,7 @@ if __name__ == '__main__':
     ap.add_argument('--settings', action='store_true', help='also open the Settings window'); ap.add_argument('--idle', action='store_true'); ap.add_argument('--why', action='store_true')
     ap.add_argument('--mouse', action='store_true', help='move the pointer near the Controls button the whole time (a user moving the mouse)')
     ap.add_argument('--keep', help='also write the raw trace here (opens in chrome://tracing or the Performance panel)')
-    ap.add_argument('--read', help='read a kept trace instead of recording'); ap.add_argument('--json', help='write the summary here')
+    ap.add_argument('--read', help='read a kept trace instead of recording'); ap.add_argument('--eval', help='an experiment: run this code in the app (AudioLab.run) before recording, e.g. hide a panel to see what it costs'); ap.add_argument('--json', help='write the summary here')
     a = ap.parse_args()
     raw = open(a.read, 'rb').read() if a.read else record(a)
     if a.keep: open(a.keep, 'wb').write(raw)

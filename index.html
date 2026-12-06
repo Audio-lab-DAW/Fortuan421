@@ -8252,7 +8252,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.756',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.757',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -52260,6 +52260,12 @@ window.pxSoon=pxSoon;
 {const _rp=pxReadPhase;pxReadPhase=function(now){PXQ.last=performance.now();_rp.apply(this,arguments);if(PXQ.m.size){const L=[...PXQ.m.values()];PXQ.m.clear();
     for(const q of L){PXQ.ran++;try{q.fn()}catch(e){console.error('task PX 2e',e)}}}}}
 {const _st=pxStat;pxStat=function(){const r=_st();r.soon=PXQ.ran;r.soonNow=PXQ.now;return r};PX_HOOKS.stat=pxStat}
+/* ===== (task PX 2f) the report names anonymous animation-frame callbacks (see tools/perf/px/px2f_edit.py): only while a report
+   records (LTP.rec), an arrow function given to requestAnimationFrame is named after the first function it calls ('anon: lfFoldPaint'),
+   so 'unnamed (own animation frame)' in the report says who it is. No recording: nothing happens. ===== */
+const PXAN={skip:new Set(['if','for','while','switch','try','catch','function','return','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','Math','querySelector','querySelectorAll','getElementById','closest','contains','apply','call','max','min','round','floor','abs','Number','String','Boolean','parseFloat','isConnected','forEach','push','get','set','has','add','delete'])};
+function pxAnonTag(cb){try{const src=String(cb).slice(0,400),re=/([A-Za-z_$][\w$]*)\s*\(/g;let m;while((m=re.exec(src))){if(!PXAN.skip.has(m[1])&&m[1].length>2)return'anon: '+m[1]}}catch(e){}return'anon'}
+{const _r=window.requestAnimationFrame;window.requestAnimationFrame=function(cb){if(typeof cb==='function'&&!cb.name&&typeof LTP!=='undefined'&&LTP.rec){try{Object.defineProperty(cb,'name',{value:pxAnonTag(cb),configurable:true})}catch(e){}}return _r.call(window,cb)}}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
