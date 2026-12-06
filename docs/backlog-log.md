@@ -12399,3 +12399,8 @@ Summary: task AS: shown name is now Proxima Centauri.
 - Examples: six before/after pairs in tools/bh-lab/out/ (5.3 MB) and docs/black-hole-listen.html; artifact 'Black Hole: listening page': https://claude.ai/artifact/4irS3RZJNaKfuEqdBqaJiy
 - Next (run 2): redshift way A against way B, tidal smear and tear, freeze, white hole. docs/lanes/bh1-next.md.
 - Summary line: task BH1 run 1: Black Hole's collapse core decided and measured (Live = exact two-pass bank with no latency and untouched attacks, Deep = STFT 1024/256, one time-domain detector, linked onsets); formulas for BH2 in docs/black-hole-dsp.md section 1; listening page with six examples published.
+
+## 6 December 2026: task API (the API lane is set up)
+- The user, 00:58 Brussels: an extra lane with Sonnet, paid from his API credit instead of the weekly usage. .github/workflows/api-lane.yml runs Claude Code on GitHub's runner at 03:40 and 15:40 Brussels with a cap of $4 per run (variable API_LANE_BUDGET; pause with API_LANE_PAUSED=true).
+- What it does: docs/lanes/api-lane-prompt.md. Its to-do list: docs/lanes/api-queue.md (the scheduling chat or the user adds lines); when empty it looks at docs/lanes/qa-queue.md. Needs the secret ANTHROPIC_API_KEY, which the user adds himself.
+- Summary line: task API: Sonnet lane on the API credit, twice a day, $4 cap per run; waits for the ANTHROPIC_API_KEY secret.
