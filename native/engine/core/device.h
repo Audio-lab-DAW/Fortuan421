@@ -113,8 +113,9 @@ struct Processor {
     virtual void flushTiny() = 0;
     virtual std::vector<std::pair<std::string, double>> meters() const { return {}; }
     // task PW 3 (alengine 0.70): what the page's display of this device reads (the numbers its web worklet posts), for the meter
-    // line's "dr". Writes at most 8 numbers into o and returns how many (0: nothing to report); seq counts the device's report
+    // line's "dr". Writes at most DR_MAX numbers into o (alengine 0.81: 64, was 8) and returns how many (0: nothing to report); seq counts the device's report
     // windows (one per window, so the page adds as many history entries as the web worklet would have posted). Read-only, no allocation.
+    static constexpr int DR_MAX = 64;   // task NB 0.81 (BH2 E3's 'NB needs': Black Hole's display is 56 numbers)
     virtual int drRead(float* o, uint32_t& seq) const { (void)o; (void)seq; return 0; }
     // A worklet whose dnGuard has run=true (the meter, tape stop) keeps running on silence.
     virtual bool runsOnSilence() const { return false; }

@@ -102,6 +102,8 @@
 //   second while that EQ plays: 200 log-spaced points 10 Hz..22 kHz, one byte each, dB = 12 - b / 2, base64 (core/eqs_spec.h:
 //   Blackman window, 4096 points, |X| / N as the web analyser). Live path only (never an export); the EQ's sound is untouched.
 //   The answer: {"ok":true,"shown":n,"reports":n,"usPerReport":x}. 'caps' also answers "eqSpec":true. No message changed.
+// alengine 0.81 (task NB, BH2 E3's 'NB needs'): display reports ("dr" for devices, "di" for instruments) carry up to 64 numbers
+//   (Processor::DR_MAX, was 8), for Black Hole's 56-number display; 'caps' answers drMax:64. No message changed.
 // alengine 0.76 (task PW 5): {"cmd":"click","on":true,"hi":b64,"lo":b64,"at":"beat:1|2,...","gain":g} the metronome's click
 //   played by the engine while the project plays (engine/mix/pw_click.h), after the meters and the listening stage, never in an
 //   export; {"cmd":"click","gain":g} level only, "on":false none, {"cmd":"click"} answers its counts. 'caps' also answers
@@ -548,7 +550,8 @@ struct Eng {
     std::atomic<uint64_t> mtMsgs{0}, mtUsSum{0}, mtUsMax{0}, mtPubNs{0}, mtPubs{0};
     // task PW 3 (alengine 0.70): at each hand-over the device's thread copies each chain slot's display report (Processor::drRead)
     // here (no lock, no allocation); the meter thread sends the new ones as "dr" under the page's fx ids (drIds, made at load)
-    struct DrSlot { uint32_t seq; uint16_t node, slot; uint8_t n; float v[8]; };
+    struct DrSlot { uint32_t seq; uint16_t node, slot; uint8_t n; float v[Processor::DR_MAX]; };   // task NB 0.81: 64 numbers (was 8)
+    static_assert(Processor::DR_MAX > 0 && Processor::DR_MAX <= 255, "DrSlot::n is one byte");
     static constexpr int DRN = 256;
     DrSlot dr[DRN]; std::atomic<uint32_t> drN{0}; std::atomic<uint64_t> drSent{0};
     static constexpr uint16_t DR_INST = 0xFFFF;   // task NB 0.79: slot of a track's instrument report (sent as "di" under the track id)
@@ -912,10 +915,10 @@ static void renderProject(float* L, float* R, int frames) {
                 for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.chain) continue;
                     for (size_t k = 0; k < nd.chain->size() && k < 65535 && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = nd.chain->slot(k); if (!s.on) continue;
                         Eng::DrSlot& d = E.dr[dn]; uint32_t sq = 0; const int m = s.dev->proc().drRead(d.v, sq);
-                        if (m <= 0) continue; d.n = (uint8_t)std::min(m, 8); d.seq = sq; d.node = (uint16_t)i; d.slot = (uint16_t)k; dn++; } }
+                        if (m <= 0) continue; d.n = (uint8_t)std::min(m, Processor::DR_MAX); d.seq = sq; d.node = (uint16_t)i; d.slot = (uint16_t)k; dn++; } }
                 for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.inst || nd.instByp) continue;   // task NB 0.79: instruments' reports
                     Eng::DrSlot& d = E.dr[dn]; uint32_t sq = 0; const int m = nd.inst->drRead(d.v, sq);
-                    if (m <= 0) continue; d.n = (uint8_t)std::min(m, 8); d.seq = sq; d.node = (uint16_t)i; d.slot = Eng::DR_INST; dn++; }
+                    if (m <= 0) continue; d.n = (uint8_t)std::min(m, Processor::DR_MAX); d.seq = sq; d.node = (uint16_t)i; d.slot = Eng::DR_INST; dn++; }
                 E.drN.store(dn, std::memory_order_relaxed);
             }
             if (tk % 3 == 0 && E.scWanted.load(std::memory_order_relaxed)) E.scPub.store(tk, std::memory_order_release);   // task NB scopes
@@ -2293,7 +2296,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.80\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 0.81\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2429,7 +2432,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true}");   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64}");   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "click") {   // task PW 5 (alengine 0.76): the metronome's click in the engine
             std::string e; bool ok = true;
             if (m.has("gain")) { const double gn = m.num("gain", -1); if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; } }

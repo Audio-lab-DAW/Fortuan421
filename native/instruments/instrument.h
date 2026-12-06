@@ -108,7 +108,7 @@ public:
     static constexpr double kBendSt = 2.0;
     double sampleRate() const { return sr_; }
     // frames the output comes late (oversampled instruments): the engine's delay compensation adds it
-    // task NB (alengine 0.79, QS2's 'NB needs'): the instrument's display report, as Processor::drRead for effects: up to 8
+    // task NB (alengine 0.79, QS2's 'NB needs'): the instrument's display report, as Processor::drRead for effects: up to 64 (Processor::DR_MAX, alengine 0.81; was 8)
     // numbers and a counter that moves when they are new; read by the device's thread after each hand-over (no lock, no
     // allocation, read-only). The meter line sends it as "di":{"<track id>":[n, v...]}. 0 = no report (most instruments).
     virtual int drRead(float* o, uint32_t& seq) const { (void)o; (void)seq; return 0; }

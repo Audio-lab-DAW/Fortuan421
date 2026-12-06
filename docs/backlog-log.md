@@ -12824,3 +12824,9 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 ## 6 December 2026: task API run (user guides for Black Hole, Quasar, Proxima Centauri)
 - Wrote docs/manual/black-hole.md, quasar.md and proxima-centauri.md: what each knob does in sound terms, five recipes each, no code. Built from the contracts only; values are starting points, not tuned presets, and they were not checked against the built panels.
 - Summary line: three plain-language guides pushed (docs/manual/).
+
+## 6 December 2026, 05:00 UTC: task NB, BH2 E3's 'NB needs' (alengine 0.81)
+- Tag check: newest is native-app-94 (QS2 G3, 0.75). No tag yet for PW 5's request (02:39 UTC) or EQS S1's (04:18 UTC, under 60 minutes old), so no retry and no new request this run; the next NB run requests (or retries) the build, which also carries this 0.81 and the v0.763 Assistant shell's 'NB: please request a build'. The run cannot be read from here (gh api refused for this session).
+- Display reports carry up to 64 numbers (was 8): Processor::DR_MAX = 64 (core/device.h), the engine's DrSlot and both copies ("dr" devices, "di" instruments) use it; Instrument::drRead too; 'caps' answers drMax:64. Black Hole's 56-number display (BH2 E3) can now report through drRead. Still open for BH2: Hawking's second device output.
+- ci_local: PASS 40/40 checks + the packaged app 3/3 runs (nb_instdr_check gains the drMax line).
+- Summary line: task NB BH2 needs: display reports up to 64 numbers (alengine 0.81, caps drMax), ci_local 40/40 + app 3/3; build waits for the 60-minute rule.

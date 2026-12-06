@@ -48,6 +48,7 @@ def scene(path):
 E = Engine(); time.sleep(.2)
 caps = E.cmd(cmd="caps")
 check(caps.get("ok") and caps.get("instDr") is True, "'caps' answers instDr (alengine 0.79)", caps)
+check(caps.get("drMax") == 64, "'caps' answers drMax 64: display reports carry up to 64 numbers (alengine 0.81)", caps)
 sp = os.path.join(out, "live.json"); scene(sp)
 E.cmd(cmd="open", rate=SR, buffer=128); r = E.cmd(cmd="project", path=sp)
 check(r.get("ok"), "the project loads", r)
