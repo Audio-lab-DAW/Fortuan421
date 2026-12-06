@@ -13887,3 +13887,15 @@ Summary line: QA favicon line noted for lane IC/RI, no app change.
 
 ## v0.814 live fix (6 December 2026)
 - Track controls (#hczEd): full natural height, moved up to fit instead of shrunk (lfHczFit on open, after a title drag, on resize; lfPtFollow no longer stops at the devices panel); z 9790 over devices, transport and Map, 8990 while Settings is open.
+
+## task PW complete (6 Dec 2026, 21:00 Brussels; wind-down run 1 of 1, no release)
+- Checked on v0.815 (tools/perf/pw/pw_census.py, stand-in 421Thalamus, Fractals playing 12 s): web engine resting, AudioContext suspended, live worklet processors 0, no wake reason (pwcWhy empty); all page timers 2.4 ms a second. NP 27 (v0.807) closed PW 6's last hint (lane J's fast MIDI path for engine tracks).
+- Final numbers over the lane (report 5 Dec -> now, while 421Thalamus plays): live web processors 20 -> 0, web engine load 38 % avg / 74 % peak -> 0 (context suspended), notes scheduled into the web engine -> none for engine tracks, automation bookkeeping ~150 -> ~27 ms a second, knob sync 20 -> 4.5 ms a second, stopped or after Stop/restart: running 12 s -> 0.
+- Still awake on purpose (web-only until task NP ports them): count-in (first pass only), recording, microphone or audio-armed tracks, Capture's input buffer.
+- For later: PW 3c (EQ spectrum from the engine) belongs to task EQS.
+### Test on your Mac: task PW
+- Play Fractals with 421Thalamus on: Performance screen shows web engine load near 0 and no live worklets; meters, gain reduction and the Ducker display still move.
+- Stop, wait, press Play again (also with Space): no glitch, the click (metronome) still sounds.
+- Turn 421Thalamus off while playing: the web engine plays exactly as before.
+- Record an audio track and use count-in: both still work.
+- Summary: task PW complete: the web engine rests (0 processors, suspended) whenever 421Thalamus plays or stands still; only recording, count-in and audio inputs wake it.

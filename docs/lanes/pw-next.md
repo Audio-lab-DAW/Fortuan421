@@ -33,7 +33,6 @@ tests tools/ui-tests/taskPW_N.py (stand-in 421Brain, Fractals). docs/perf/plan.m
   (was 'ctx' for ever). First 5 s after Stop: running 4.6 -> 0 s. taskPW_11 15/15; taskPW_2c/9 use UI.pwStop=false for the old path.
 - PW 12 v0.798: restartAudio leaves the new context resting (PWRS): mkFxNode's timers on ctx run as graph work ('side' LFOs were 30 s 'sound'),
   resting ctx woken first, PWI.act kept, 'count' dropped when playing. Stopped 12 -> 0 s, playing 2.75 -> 0 s running. taskPW_12 13/13.
-## Next
-- Left awake reasons: count-in ('count'), rec, audio arm/mic, LTF fast MIDI (lane J hint logged); midiclock done by NP 24. Resting main-thread audio
-  work is small (all timers ~5 ms/s while resting, census 6 Dec): PW 4c not worth it. Stopped right after load: mapAnalyze renders the map (lane A/NI), one-off.
-- PW 3c (EQ spectrum, then 'display' goes) is task EQS's (scheduling chat, 6 Dec 02:20); skip it, never touch vizEQ2 or dev_eq.h's spectrum.
+## Status
+- task PW complete (6 Dec 21:00 Brussels, wind-down run 1 of 1): census on v0.815 playing: live 0, suspended, no reason. Lane off.
+- Web-only on purpose: count-in, rec, mic/audio arm, Capture input. PW 3c is task EQS's.
