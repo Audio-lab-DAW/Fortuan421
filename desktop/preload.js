@@ -121,6 +121,11 @@ window.addEventListener('message', (e) => {
 });
 // task LT-3a: fast MIDI notes (desktop/lt-midi.js): the page posts { ltMidiPort: true } with one end of a MessageChannel whose other end is in its AudioWorklet
 contextBridge.exposeInMainWorld('audiolabLtMidi', true);
+// task NP 28: the same listening window sends the notes for 421Thalamus's tracks straight to the engine; the page names them on its own port
+contextBridge.exposeInMainWorld('audiolabNpMidi', true);
+window.addEventListener('message', (e) => {
+  if (e.data && e.data.npMidiPort === true && e.ports && e.ports[0]) ipcRenderer.postMessage('al:np-port', null, [e.ports[0]]);
+});
 // task LT H22 R1: the web engine's takes written to disk while they record (desktop/lt-rec.js)
 contextBridge.exposeInMainWorld('audiolabLtRec', {
   open: (o) => ipcRenderer.invoke('al:lt-rec-open', o || {}),

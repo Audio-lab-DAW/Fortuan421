@@ -67,6 +67,7 @@ CHECKS=(
   "nb_aux_check:out-aux"  # task NB 0.84: a device's second output to another track (BH2 E3's Hawking 'hout'): bits as a plain connection, sends, loops, two buffers
   "np_voicein_check:out-npvoicein"  # task NP 25: the Voice's Live in the engine ('vxin', mode "add"): the input added before the chain, gain, the Voice changes it, the Sing Synth unaffected, no click
   "np_retro_check:out-npretro"  # task NP 26: Capture's sound buffer in the engine ('retro'): peaks, the last seconds bit for bit as played, before Dim, refusals
+  "np_fastmidi_check:out-npfastmidi"  # task NP 28: the shell's listening window sends a MIDI keyboard's keys straight to the engine ('al:native-live'), pedal, learned notes; played on the engine
   "as3_acen_check:out-acen"  # task AS3 R1 (alengine 0.88): Proxima Centauri's own checks (acen_check) + inst_check acen
   "nb_devlat_check:out-devlat"  # task NB 0.92 (BH2 E3c's 'NB needs'): a device's latency that follows a knob (Black Hole White's Horizon) re-runs the delay compensation once the knob stops, no reload
   "nb_asfield_check:out-asfield"  # task NB (task API-2's need): Proxima Centauri's Field level (wet against dry, Space 10 to 100) within 2 dB of the lab

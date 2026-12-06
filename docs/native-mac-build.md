@@ -64,6 +64,13 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - E. Whether the web fallback stays in the desktop app for good, or the app simply says 421Brain could not start and offers Retry only.
 
 ## Task NP additions to the scene (lane V, the native port; existing messages unchanged)
+- NP 28 (7 Dec, shell only, no engine change): a MIDI keyboard's keys go to 421Thalamus from the shell, not through the page. No
+  message changed, no engine command added: lane J's hidden listening window (desktop/lt-midi.js) sends the existing
+  'al:native-live' {n, t:on/off, p: MIDI-24, v: vel/127} itself. NEW shell channel 'al:np-port' (preload: window message
+  {npMidiPort:true} with a port; window.audiolabNpMidi): the page names {cfg:{ports, blk, learn, tracks, v}} on it, the window
+  answers {ack:v, ins} and {np} for each key sent. The sustain pedal holds key-ups in the window; bend, controllers and the pedal
+  itself still go from the page. Page block 'task NP 28' (npFm*). Checks: tools/native-lab/np_fastmidi_check.py (in ci_local.sh,
+  plays the sent keys on the engine), tools/ui-tests/taskNP_28.py and taskNP_28_electron.js.
 - NP 26 (6 Dec, alengine 0.98): Capture's sound buffer ("keep what you just heard") in 421Thalamus. No message changed. NEW:
   command {"cmd":"retro","sec":0..600,"peaks":B,"out":path,"n":frames} (mix/np_retro.h): sec sets a ring of the last sec seconds
   of what the project plays, taken at the meters' point (after the master chain, before the listening stage and the click; 0 =
