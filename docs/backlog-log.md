@@ -12767,3 +12767,10 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - The user (05:24): "Can we have more runs to make sure it uses everything?" The API lane now starts every 3 hours (03:40, 06:40, 09:40, 12:50, 15:40, 18:40, 21:40, 00:50 Brussels), still at most $20 a run as a safety net and no new task after 75 minutes.
 - The prompt now says: never end early while lines are open. Its to-do list has five jobs: the nightly gate's failing tests, two reviews of yesterday's commits (findings only), user guides for Black Hole, Quasar and Proxima Centauri, then the QA list.
 - Summary line: API lane every 3 hours with a full to-do list.
+## 6 December 2026, 05:05 Brussels: task QA 23 (lane A, tests only, no release)
+- Gate repairs: no new 'task RG' entry after 'gate fix 5', nothing to repair.
+- Main v0.760: lint clean (only bpmAt and hsh twice, known), quick start-up smoke clean.
+- taskPF_P4 passes 20/20 alone (the 'Target crashed' was load); removed from the queue.
+- taskUV_1 31/34: the three 'at rest pixel for pixel' checks are flaky since about v0.398 (the same commit passes and fails), so the bisect pointed at OV5b by chance. Arrangement: only the last device column differs, by 1 bit, on clips running past the right edge; a forced full frame keeps it, the cached clip pictures are identical; with lane J's clip budget off it passed 3 of 4. A trial fix (a put-off picture forces a full frame) changed nothing and was not released. Notes on the queue line for lanes O, J and the glass owners.
+- Counts: passed 1 (PF_P4), fixed 0, still failing 1 looked at (UV_1, cause narrowed, no app fault proven).
+- Summary line: task QA 23 (tests only): PF_P4 passes 20/20; UV_1's 3 pixel checks are a 1-bit flake at the canvas's right edge (not OV5b, not stale tiles), noted for lanes O and J.
