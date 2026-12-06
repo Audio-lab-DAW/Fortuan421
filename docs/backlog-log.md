@@ -12799,3 +12799,8 @@ Summary line: task GEM: traced all 3 glass_gs2.py failures to UV H23/H28 painted
 - EQS needs: `Reader::table(rate)` divides by rate/FN; a rate of 0 would give NaN bins, guard `rate > 0`.
 - BH2 needs: Dh (head delays) is clamped but if `rat` ever became NaN, `(long)del` in readFb is undefined; add a finite check on `step`. PW5 (lane PW) needs: in Click::begin the `o` returned by `old.exchange(cur)` is dropped (a leak only if the page hands over twice before the audio takes the first; harmless, one small struct).
 - Summary line: no real bugs in the parts read; three small hardening needs (EQS, BH2, PW5).
+
+## 6 December 2026: task API run (review of the last 24 hours of index.html, no code changed)
+- Checked the added lines of v0.753 to v0.763 (the older v0.752 is the shallow clone's first commit, so its diff is the whole file and was skipped): top-level names (lint clean; `bpmAt` and `hsh` appear twice but inside worker/worklet template strings, not in the page scope), timers (new: EQS 500 ms, PW5 250 ms; both return at once when idle), listeners (Quasar panel's are added once at load, PM 3c's ResizeObserver forgets removed pans), layout reads in frame callbacks (none new found).
+- Not read line by line: the Quasar panel (QS3 Q1), Assistant AI picker (v0.763), BH4 P1.
+- Summary line: no problems found in the parts read; nothing for other lanes.
