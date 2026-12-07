@@ -14279,3 +14279,7 @@ Summary line: UP round 7 area 3 clean; next area 4.
 ## 7 Dec 2026: task API run (worker 2: UP round 7 areas 4 and 5)
 - taskUP_12 (devices), taskUP_5 and taskUP_13 (launcher, piano roll) pass, dark and Light screenshots looked at: clean. The track strip's A→B row in the device dock sits under headless Chrome's horizontal scrollbar (the dock scrolls 35 px; overlay scrollbars on the Mac): not a cut. No app change.
 Summary line: UP round 7 areas 4 and 5 clean; next area 6.
+## 2026-12-07: task GEM run (missing UI test: taskPX_2k)
+- Standing work (missing tests): wrote `tools/ui-tests/taskPX_2k.py` (`# for: task GEM-2`) covering `task PX 2k` (v0.806, Animations off no longer starts 0.01 ms CSS transitions per frame): checks `pxTrSync`/`UI.pxTr`, `transition:none` on all 6 targets (`canvas`, `.vm i>b`, `.vm i>u`, `.lcd`, `#bPlay`, `#phFlag`) while non-targets (`#bStop`) keep `body.fxstill`, reproduces `transitionrun > 0` with `UI.pxTr=false` vs `0` with PX 2k on while playhead, clock, `#bPlay` glow and `#phFlag` keep updating, and verifies Animations on (`fxPre('full')`) is unchanged.
+- Verified Python and all 22 embedded JS snippets (`py_compile` + `node --check` clean); headless browser execution is blocked by this sandbox, so API/QA lane should run `python3 tools/ui-tests/taskPX_2k.py` headless and switch `# for: task GEM-2` to `# for: task PX` once passing.
+- Summary line: task GEM wrote missing UI test `tools/ui-tests/taskPX_2k.py` (`# for: task GEM-2`) for task PX 2k (syntax-checked; needs headless run by API/QA to activate).
