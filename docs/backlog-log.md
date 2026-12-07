@@ -14314,3 +14314,7 @@ Summary line: new-device panel tests 18 of 19 pass on main (taskQS3_3 test fixed
 - Checks: nb_electron_check's meters line now also needs every meter event on the port (290 of 290). ci_local.sh --app: PASS 48/48 checks + the packaged app 3/3 runs; lint clean; smoke_electron real/none/keyboard ok. v0.874. Build requested (shell change).
 - Test on your Mac (after the new native-app build): RL1 first (a VST3 instrument added into an open song sounds); play a song through 421Thalamus: the track and master meters, the header meters and LUFS move as before; reload the window (View > Reload) while playing: the meters come back within a second.
 - Summary line: task NB evport: 421Thalamus's meters reach the page on their own MessagePort (no preload hop, no contextBridge copy); 48/48 + app 3/3; build requested.
+
+## 7 Dec 2026: task API run (worker 2: taskAS4_2 on main)
+- taskAS4_2 failed alone too: the test's scrollIntoView in the devices panel (1600 px page) stopped half-way (scrollLeft 2445 of the 3800 needed), so the Wave and Space controls sat off screen. The smooth scroll still moved after the test's wheel stopped and the panel's scroll guard (lfFxScroll) held it there. The test scrolls instantly now: 20/20. No app change; all 19 new-device panel tests pass on main.
+Summary line: taskAS4_2 test fixed (instant scroll); every Black Hole, Quasar and Proxima panel test passes on v0.873.

@@ -40,7 +40,8 @@ with sync_playwright() as sync:
     def box(sel, c='nearest'):
         # API (6 Dec): since the live fix 'the devices panel never scrolls by itself' a scroll counts only right after the user's wheel
         # slow runner: a frame can take longer than its 450 ms window, so the wheel is repeated while the scroll lands
-        J("(s=>{const w=()=>fxin.dispatchEvent(new WheelEvent('wheel',{bubbles:true}));w();const iv=setInterval(w,100);setTimeout(()=>clearInterval(iv),1500);document.querySelector(s).scrollIntoView({block:'%s',inline:'%s'});return 1})(%s)" % (c, c, json.dumps(sel))); pg.wait_for_timeout(1600)
+        # (API, 7 Dec) instant: a smooth scroll still moving after the wheel stops is pulled back half-way by the panel's scroll guard
+        J("(s=>{const w=()=>fxin.dispatchEvent(new WheelEvent('wheel',{bubbles:true}));w();const iv=setInterval(w,100);setTimeout(()=>clearInterval(iv),1500);document.querySelector(s).scrollIntoView({block:'%s',inline:'%s',behavior:'instant'});return 1})(%s)" % (c, c, json.dumps(sel))); pg.wait_for_timeout(1600)
         return pg.locator(sel).bounding_box()
     ok(J("S.tracks[1].inst.belly") == 1, 'Belly first starts on')
     db = box('#fxin .as4d [data-as4e="2"]', 'center'); pg.mouse.move(db['x'] + db['width'] / 2, db['y'] + db['height'] / 2); pg.mouse.down(); pg.wait_for_timeout(150); pg.mouse.up(); pg.wait_for_timeout(700)
