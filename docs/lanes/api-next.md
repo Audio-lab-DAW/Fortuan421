@@ -16,7 +16,7 @@
   K (MX_5: real-time capture sees no click, 'on, not played'), E (IN_G), C (FT_C3c). NP not complete.
   Later (same day): engine checks on alengine 1.17 all pass (bh 6/6, lattice 4/4, quasar, acen); no index.html change since v0.901.
   Run end 10:55 UTC (worker 1, started at 57 min): no index.html change since v0.901, no new task RG, NP not complete; lint + smoke on v0.901 pass (p50 16.7 ms).
-  Run 11:00 UTC (worker 1, started at 59 min, seconds after the previous run end): same state, no test repeated (all covered on v0.901).
+  Runs 11:00 and 11:02 UTC (worker 1, started at 59-60 min): same state (no index.html change, QA all noted), no test repeated.
   Next: UP round 14 newest parts (whatever changed in index.html after v0.901), the next nightly's failures, row 15 when the Mac report comes.
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
