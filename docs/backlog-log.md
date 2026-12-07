@@ -14476,3 +14476,6 @@ Summary line: speed row 31 closed as audited; nothing to win, no app change.
 ## 7 Dec 2026: task API run (speed row 26c idle census)
 - Idle loops measured (raf_census, gate, v0.894): 33 ms a second in all; s1Loop, loop, lfTk tiny; Fractal's smTick is a visible animation. Only frame0 (lane A's main frame) is left, ~2.8 ms a frame idle: profile it alone next.
 - Summary line: idle loops are small; frame0's idle work is the next row 26 target.
+
+## v0.896 live fix (7 Dec 2026)
+renderMixer wrapper keeps the master's mxtight class and the strips' --fh/--sh/--fxh across a rebuild; mxsFit wrapped so for 1.5 s after a rebuild --fh never grows past the value before it (the first fit ran before the master's parts were in place: faders 174 then 102 px). Measured: fader heights steady at 102 over solo/mute clicks.

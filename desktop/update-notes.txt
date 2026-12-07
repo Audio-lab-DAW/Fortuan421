@@ -1,3 +1,4 @@
+v0.896 live fix: pressing solo, mute or any mixer button no longer makes the channels grow taller for a moment.
 v0.890 live fix: the selected mixer channel is tinted as subtly as a selected track, and the yellow reflections beside it are gone.
 v0.887 live fix: while a track is soloed, the tracks you don't hear get a little darker (headers and clips) and the lighting effects dim slightly.
 v0.884 live fix: when the map is short and the Level view shows only its bars, the view shrinks to the bars' width; it comes back when the map is taller.

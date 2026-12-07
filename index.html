@@ -7926,7 +7926,8 @@ function lfMxAuto(){const w=document.getElementById('mixWin');if(!w||w.hidden)re
   if(want!==on&&UI.mxCmpMan===true&&!want)return;/* live fix (7 Dec, Ilja): Compact mixer picked in the mixer settings stays compact, also when the window is dragged larger */if(want!==on&&UI.mxCmpMan!=null&&!lfMxDrag)return;if(lfMxDrag&&user&&UI.mxCmpMan!==true)UI.mxCmpMan=null;
   if(want!==on){const lfT0=w.getBoundingClientRect().top,lfPin=()=>{const d=(lfT0-w.getBoundingClientRect().top)/(ZOOM||1);if(Math.abs(d)>.5){w.style.top=(parseFloat(getComputedStyle(w).top)||0)+d+'px';w.style.bottom='auto'}};setTimeout(lfPin,0);requestAnimationFrame(()=>requestAnimationFrame(lfPin));if(want)UI.mxCmpAt=lim;else if(lim.nat&&w.offsetWidth<lim.nat)w.style.width=Math.min(lim.nat,innerWidth/ZOOM-24)+'px';UI.mxCompact=want;saveUI();w.classList.toggle('mxcmp',want);try{mxsApply();s1PanBuild(w);s1Pin(w);mxFit()}catch(e){}lfPin();try{mxsSync()}catch(e){}dirty=true}}
 {const st=document.createElement('style');st.textContent='#mxCmp{display:none!important}';document.head.appendChild(st)}
-{const _rmA=renderMixer;renderMixer=function(){const r=_rmA.apply(this,arguments);setTimeout(()=>{try{lfMxAuto();mxFit()}catch(e){console.error('AudioLab mixer size',e)}},80);return r}}
+const LFMXH={t:0,fh:0};
+{const _rmA=renderMixer;renderMixer=function(){/* live fix (7 Dec, Ilja): a rebuilt master keeps the tight state of the one it replaces until the fit runs, so the strips never grow for a moment when a button is pressed */const _w=document.getElementById('mixWin'),_tt=!!(_w&&_w.querySelector('.mx.master.mxtight')),_ms=_w&&_w.querySelector('.mxs'),_fh=_ms&&['--fh','--sh','--fxh'].map(k=>[k,_ms.style.getPropertyValue(k)]);const r=_rmA.apply(this,arguments);{const f=_fh&&_fh[0][1];if(f){LFMXH.t=performance.now();LFMXH.fh=parseFloat(f)}}if(_w){if(_tt){const M=_w.querySelector('.mx.master');if(M)M.classList.add('mxtight')}const ms=_w.querySelector('.mxs');if(_fh&&ms)for(const[k,v]of _fh)if(v)ms.style.setProperty(k,v)}setTimeout(()=>{try{lfMxAuto();mxFit()}catch(e){console.error('AudioLab mixer size',e)}},80);return r}}
 {let rt=0;const ro=new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{try{lfMxAuto()}catch(e){console.error('AudioLab mixer size',e)}mxFit()},30)});const iv=setInterval(()=>{const w=document.getElementById('mixWin');if(w){ro.observe(w);clearInterval(iv)}},300)}
 /* task OV H27 (lane F, the user's live session 1 Dec): the Mixer window snaps while it is resized. Two sizes pull the edge: the full mixer's smallest
    size (where the channels still have their effect rows) and the compact mixer's size. Near one, the window takes that layout at that size before the
@@ -8529,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.895',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.896',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -13505,6 +13506,8 @@ function mxsFit(){const o=mxsO(),w=document.getElementById('mixWin');if(!w||w.hi
   /* still too tight (a very small window): leave out the master extras rather than squeezing them under the picture */
   if(M.scrollHeight-M.clientHeight>1)M.classList.add('mxtight')}
 {const _mf=mxFit;mxFit=function(){const r=_mf.apply(this,arguments);try{mxsFit()}catch(e){}return r}}
+/* live fix (7 Dec, Ilja): for 1.5 s after the mixer is rebuilt (a button press), the faders never get taller than they were: the first fit runs before every part of the master is in place and made them grow for a moment */
+{const _sf=mxsFit;mxsFit=function(){const r=_sf.apply(this,arguments);try{if(LFMXH.fh&&performance.now()-LFMXH.t<1500){const ms=document.querySelector('#mixWin .mxs'),f=ms&&parseFloat(ms.style.getPropertyValue('--fh'));if(f>LFMXH.fh)ms.style.setProperty('--fh',LFMXH.fh+'px')}}catch(e){}return r}}
 function mxsPop(){let p=document.getElementById('mxsPop');const b=document.getElementById('mxSetB');if(p&&!p.hidden){p.hidden=true;if(b)b.classList.remove('on');return}
   if(!p){p=document.createElement('div');p.id='mxsPop';p.className='mxsp';p.innerHTML=mxsHtml(false);document.body.appendChild(p);
     document.addEventListener('pointerdown',e=>{if(!p.hidden&&!p.contains(e.target)&&!(e.target.closest&&e.target.closest('#mxSetB'))){p.hidden=true;const b2=document.getElementById('mxSetB');if(b2)b2.classList.remove('on')}},true);
