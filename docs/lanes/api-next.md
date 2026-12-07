@@ -5,9 +5,6 @@
 - 6 Dec 2nd run: PW_4b added to the machine-bound list (lane PW to bisect if the gate shows it).
 - Still failing nightly here, machine speed only: taskUP_17 (screenshot timeout), taskPX_2e (frame rate on 2 cores).
 - Tip: never `git add -A` after running UI tests; they leave .png files (clean with `git clean -fdq -- '*.png'`). On rebase conflicts in docs/backlog-log.md both sides are appends: delete the marker lines.
-- 6 Dec 3rd run: UP round 3 areas 4, 5, 6 clean (no change). FT2 has no card. QA has nothing new. Next standing: UP area 7.
-- 6 Dec 4th run: UP round 3 area 7 clean (test wait raised). Next standing: FT2 (no card), QA (nothing new), then UP area 8.
-- 6 Dec 4th run: UP round 3 area 8 clean too; round 3 complete. FT2 no card; QA nothing new. Nothing left to do until new lines are added.
 - 6 Dec 5th run: notification history + icons done (API-1). Next standing: UP area, FT2, QA.
 - 6 Dec 6th run: AS4/BH4/QS3 panel tests rerun, all pass (117 checks). UP round 4 not started (needs a long run).
 - 6 Dec 7th run: UP round 4 first part (new device panels, dark+Light) clean except onAccent text 3.7:1 (note for lane S in log). Next: round 4 rest (EQ spectrum menu, notifications, Settings Audio, areas 1-8), speed/NP lines have nothing to take.
@@ -31,3 +28,4 @@
 - 7 Dec worker 2 run 2: UP R7 areas 2-8 clean, round 7 complete (worker 1 also did areas 3-4: check uf-next before an UP area). Test-only fixes for the slow runner: taskUP_15 (4-core start-up Light mode notice), taskQS3_3 (qsvBusy 400 ms window), taskAS4_2 (instant scroll). All 19 new-device panel tests pass on v0.873. Next standing: UP R8 newest parts, then devices, native (NP not complete), QA.
 - 7 Dec run (worker 1, Opus, ~55 min): speed 26b v0.873 (ruler copy for the glass stays on the GPU: idle getImageData 797 -> 0 ms/s), 24a v0.875 (mapKey hashes, no garbage), 8a v0.877 (header pan fans: one layout a tick). Row 19 tiers already exist; rows 4 and 33 audited (notes in later.md). Next speed: row 4 try (SUBPX write after drawArr), row 24 next sources, row 23 virtual headers / meters out of view (lane E), row 30/21.
 - Tools: /tmp heap sampling = CDP HeapProfiler.startSampling with includeObjectsCollectedByMinor/MajorGC; style_trace.py --why for who dirties style; object fields holding big int32 values box (use typed arrays).
+- 7 Dec run (worker 1, started at 51 min): speed 4a v0.883 (SUBPX style after drawing; drawArr forced restyle gone). Next speed: row 24 sources (lfSgRec, mxsTick), row 23, rows 30/21.

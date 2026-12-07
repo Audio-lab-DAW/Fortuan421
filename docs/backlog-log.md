@@ -14348,3 +14348,8 @@ Summary line: UP round 7 complete; next round 8 from the top (newest parts first
 
 ## v0.882 live fix (7 Dec 2026)
 lfLvSnap(w) in lfMvLay: the level view's width snaps to the meters' natural width (bars at 15 px) or to the first width where the readout column fits (text at tx+70, about 174 px with all five bars); in between it goes to the nearer one, above it to the numbers' width.
+
+
+## 7 Dec 2026: task API run (speed row 4a, no forced restyle before the arrangement redraw, v0.880)
+- frame0 wrote the arrangement's sub-pixel shift (SUBPX transform) right before drawArr; the first canvas font set then forced a restyle. Now the style is written after the drawing block (SUBAP still set before it, the playhead reads it). style_trace (gate, playing), two runs each: the drawArr FORCED row (3.3-5.5 ms/s cloud) is gone. Lint and smoke pass.
+- Summary line: task API: arrangement redraw no longer forces a restyle (v0.880); next speed rows 24, 23.
