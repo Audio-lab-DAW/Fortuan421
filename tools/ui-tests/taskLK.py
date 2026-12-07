@@ -76,7 +76,7 @@ with sync_playwright() as p:
     ok(not m2['b'] and m2['st'] and not m2['amb'], 'Signal and transitions: transitions on, no ambient drawings', m2)
     R("SETT.reset('motion')"); m3 = J("{st:document.body.classList.contains('lkstill'),amb:LOOK.ambientOK(),l:LOOK.motion}")
     ok(not m3['st'] and m3['amb'] and m3['l'] == 'ambient', 'Ambient (default): ambient drawings allowed', m3)
-    R("pmSetOn(true)"); pg.wait_for_timeout(600); ml = J("{amb:LOOK.ambientOK(),lite:!!UI.lite}"); R("pmSetOn(false)"); pg.wait_for_timeout(600)
+    R("pmSetStop(1)"); pg.wait_for_timeout(600); ml = J("{amb:LOOK.ambientOK(),lite:!!UI.lite}"); R("pmSetOn(false)"); pg.wait_for_timeout(600)
     ok(ml['lite'] and not ml['amb'], 'never ambient motion in Light mode', ml)
     # ---- 4. L2 units ----
     R("(()=>{const t=S.tracks.find(t=>/^bass/i.test(t.name));selectTrack(t.id)})()"); pg.wait_for_timeout(1200)
@@ -87,12 +87,14 @@ with sync_playwright() as p:
     ok(all(a for a, b in tx) and [b for a, b in tx] == ['kHz', '%', ':1', 'dB', '', '', '', 'dB/oct'], 'unit splitting keeps the text and finds the unit', tx)
     # ---- 5. A1 selection ----
     a = J("(()=>{selT=S.tracks.find(t=>/^bass/i.test(t.name)).id;renderHdr&&renderHdr();const h=document.querySelector('.hdr.sel');return{h:h&&getComputedStyle(h).boxShadow}})()") if R("typeof renderHdr==='function'") else J("{h:(document.querySelector('.hdr.sel')?getComputedStyle(document.querySelector('.hdr.sel')).boxShadow:null)}")
-    ok(a['h'] and '245, 200, 76' in a['h'], 'the selected track header is marked in yellow', a['h'])
+    # API-38 (7 Dec): the user's live fix 'brighter' (LF_HOOKS.selBright) replaced the yellow ring with a faint white one and a brighter header
+    ok(a['h'] and '255, 255, 255, 0.07' in a['h'] and '245, 200, 76' not in a['h'], 'the selected track header: faint white ring, no yellow (live fix 7 Dec)', a['h'])
     R("openMixer()"); pg.wait_for_timeout(1500)
     # task QA 14: since the v0.370 live fix and IN H11 the selected channel is a raised card with a ring (::after) in the selection colour
     # (--lfsel3, Settings > Appearance, yellow by default, v0.385 live fix); its side borders are transparent
     mx = J("(()=>{const m=document.querySelector('#mixWin .mx.sel')||(()=>{const x=document.querySelector('#mixWin .mx:not(.master)');x.classList.add('sel');return x})();return getComputedStyle(m,'::after').boxShadow})()")
-    ok('245, 200, 76' in mx, 'the selected mixer strip is marked in yellow (its ring)', mx)
+    # API-38 (7 Dec): the user's live fix: the selected channel lights up in its own colour with a faint outline in that colour, no amber ring
+    ok(mx and '1px' in mx and '245, 200, 76' not in mx, 'the selected mixer strip: faint ring in its own colour (live fix 7 Dec)', mx)
     tk = J("(()=>{const s=document.querySelector('#mixWin .fsc span');return s?getComputedStyle(s,'::after').height:null})()")
     ok(tk and abs(float(tk[:-2]) - 1 / 1.75) < .01, 'mixer scale ticks are hairlines', tk)
     R("(()=>{const w=document.getElementById('mixWin');if(w)w.hidden=true})()")

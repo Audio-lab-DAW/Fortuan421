@@ -14989,3 +14989,7 @@ Summary line: taskOV2a passes again (41/41), QA list 15 lines.
 ## 7 Dec 2026: task API run (worker 1: every native instrument's cost in silence)
 - New tools/native-lab/api_inst_idle_cost.cpp (task API-40): all 39 instruments of 421Thalamus at their defaults play a 4-note chord for 2 s, then 10 s with no key: finite, chord cost (most: Venom 5.9 %, Growl 4.9 %, Plant 4.8 % of a runner core), and the cost once silent. 38 drop to almost nothing; Sing Synth (vxsyn) keeps ~0.45 % because its one voice follows the microphone (known, small). PASS.
 - Summary line: API-40, native instruments' idle check 39 (PASS, one small known: Sing Synth always runs); no stuck tails, no denormal stalls.
+## 7 Dec 2026: task API run (taskLK follows Light mode stop 1 and the 7 Dec selection live fixes)
+Worker 2, QA: taskLK failed 3 checks on v0.903. Light mode now set with pmSetStop(1) (pmSetOn(true) keeps stop 2); the two
+'yellow selection' checks now check the user's 7 Dec live fixes (header: faint white ring, LF_HOOKS.selBright; mixer: ring in the channel's own colour). Test only, 32/32.
+Summary line: taskLK passes again (test only); 7 more tests still call pmSetOn(true) for Light mode.

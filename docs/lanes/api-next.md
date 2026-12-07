@@ -25,7 +25,7 @@
   Engine checks pass on alengine 1.18 (worker 2). Native port line: only rack chain meters left (a new feature: the user decides; NP 16's read-outs were done by NP 21).
 - 7 Dec worker 2 run 8: UP round 14 complete on v0.903 (taskUP_7 test-only timing fix). taskAPI_37 (Proxima Render: undo, values, busy, silent) 10/10.
   QA: taskOV6a rewritten for the tooltip bar (35/35), taskOV2a Light mode = pmSetStop(1) (41/41): both off the list (15 lines left).
-  8 more UI tests call pmSetOn(true) for Light mode: it now keeps stop 2; use pmSetStop(1) when one of them fails.
+  7 more UI tests (taskLK fixed, 32/32) call pmSetOn(true) for Light mode: it now keeps stop 2; use pmSetStop(1) when one of them fails.
   Proxima R12 notes closed (Selected row dimmed only in Delta, by design). AS2 needs (cockpit has no Pitch snap/Snap time/Accent/Loop) stays for the user.
 ## Tips
 - Never `git add -A` after UI tests (.png files: `git clean -fdq -- '*.png'`). backlog-log rebase conflicts are appends: delete marker lines.
