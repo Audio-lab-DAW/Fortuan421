@@ -26,4 +26,8 @@ The API lane takes only items of a lane that has logged complete (and not reopen
 - 1 -> 2 -> 3 (PA), then 5 and 6 (PX). 4, 8, 11 need PX's read/write phases. 12 needs PX's frame scheduler.
 - When PX logs 'task PX complete' and PA logs complete again, the API lane's standing 'speed work left for later' line takes the
   first open row here with that lane's rules (tools/perf/frame_budget.py before and after; no gain = revert; same picture).
-- 10 needs the user: "may the Map strip's wave and stereo dots move at 60 draws a second instead of 120?" (looks a little less smooth).
+- 10: APPROVED by the user (7 Dec 01:53): "yes, you can redo it 60 times a second if it will save a lot of CPU and frames".
+- 10 needed the user: "may the Map strip's wave and stereo dots move at 60 draws a second instead of 120?" (looks a little less smooth).
+
+## Added by the user (7 Dec 01:53)
+| 15 | The glass and light engine (GL engine: the glass panels, the lights, reflections and glows that follow the pointer and the sound): measure what it costs per frame while playing and while idle (tools/perf/frame_budget.py, per area), then make it cheap without changing how it looks: draw only when a light, a panel's position or the sound behind it changed; cache the still parts (blur, backgrounds, reflections) and reuse them; one shared GL context and one pass for all glass instead of one per panel; nothing per frame while idle; a lower level of detail only when the frame scheduler is over budget. | the user expects a lot: "that's probably taking up a lot of frames" | API lane | Yes, right after rows 1 to 3 |
