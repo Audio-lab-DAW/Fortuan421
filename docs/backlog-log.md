@@ -14266,3 +14266,8 @@ Summary line: UP round 7 area 2 clean; next area 3.
 ## 7 Dec 2026: task API run (UP round 7 area 3)
 - Started at 66 minutes (time used before the first task). taskUP_3, 11, 19 pass; mixer screenshots dark + Light looked at: clean, no app change.
 - Summary line: task API: UP round 7 area 3 clean; next standing UP R7 area 4.
+
+## 7 Dec 2026: task API run (worker 2: UP round 7 area 3; device and QA lines)
+- taskUP_3, taskUP_11 and taskUP_19 pass (mixer, compact mixer, master), dark and Light screenshots looked at: clean. No app change.
+- Device tests line: every reference check and panel behaviour it names already has a test (fx_bhole reference, quasar_ref, acen_check, BH4/QS3/AS4 save, presets, Render, resting display); rerun on main in progress. Native port: NP not complete. QA: no line without a note, no new gate failure.
+Summary line: UP round 7 area 3 clean; next area 4.
