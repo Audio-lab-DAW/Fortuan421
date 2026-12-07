@@ -15314,3 +15314,6 @@ Summary line: UP round 17 areas 4 and 5 clean; next R17 areas 6 to 8.
 ## 7 Dec 2026: task API run (worker 1: UP round 17 area 6)
 - Settings on v0.907: taskUP_6 17/17 and taskUP_14 10/10, dark and Light. No app change.
 Summary line: UP round 17 area 6 clean; next R17 areas 7 and 8.
+## 7 Dec 2026: task API run (worker 1: UP round 17 area 7, run end)
+- v0.907: taskUP_7 24/24, UP_15 24/24, taskAPI_1 9/9 (menus, palette, start screen, notifications), dark and Light. No app change.
+Summary line: UP round 17 area 7 clean; only area 8 left in R17.
