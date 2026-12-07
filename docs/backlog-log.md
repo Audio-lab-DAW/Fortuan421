@@ -15062,3 +15062,9 @@ Summary line: the three new devices still match their lab references on alengine
 ## 7 Dec 2026: task API run (worker 2: native device sweep on alengine 1.19)
 - tools/native-lab/api_native_sweep.sh re-run on main with alengine 1.19 (NB's True peak 4x Limiter): all 10 gates PASS (presets cost 41+16, idle cost 57 fx + 39 inst, extremes 1133 + 2126 renders, rates 960 and call sizes 2022 under ASan, menu presets 1018 fx + 881 inst). 15 min on the runner.
 - Summary line: API-61, the native device sweep passes on alengine 1.19 (10/10).
+
+## 7 Dec 2026: task API run (worker 1: same sound twice, and knobs that do nothing, in every native device)
+- New tools/native-lab/api_twins_check.cpp (API-62): 57 effects and 39 instruments rendered alone, again, and as two copies side by side: all byte-identical (no shared state between two copies, exports repeat). The reverbs' impulses need the export's seeded generator (by design).
+- New api_fx_dead_knobs.cpp (API-63): 433 effect knobs, min/mid/max from the defaults, others at max/min/mid and every menu preset: none dead; 15 act only in a mode no preset uses (Ducker needs its trigger track, synced times, Pattern mode), listed with reasons. Both added to api_native_sweep.sh (12 gates + 2 denormal checks: PASS).
+- Lane L: in Chorus mode the Chorus's Width at 0 % and 100 % sound exactly the same (two voices half a cycle apart: shifting the right side by half a cycle swaps them); only values between differ. Same formula on the web.
+Summary line: every native device repeats byte for byte and every effect knob acts somewhere (sweep PASS); Chorus Width note for lane L.
