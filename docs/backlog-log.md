@@ -14562,3 +14562,7 @@ Summary line: UP round 9 area 4 clean.
 - New tools/native-lab/as_consonant_check.cpp (build like as_field_level): mode Talk, 's t k p z sh' + 'a' at Language 0 and 100 against tools/as-lab/reference.json (tuned_in_run_4 consonants): PASS, 12/12 rows within 5 dB, 11 within 3 dB; Language 0 -> 100 moves every consonant the lab's way.
 - Optional for AS3/NB: the k burst at Language 0 peaks 4.8 dB over the lab's (t 2.6 dB). NB/NP may add the check to ci_local.sh (a CMake target like as_field_level).
 - Summary line: Proxima's consonant levels checked against the lab, all within the bar; no app change.
+
+## 7 Dec 2026: task API run (worker 2: UP round 9 area 6)
+- taskUP_6 (all Settings tabs) and taskUP_14 (glass rows, mini header, Light) pass dark + Light. No app change.
+- Summary line: UP round 9 area 6 clean.
