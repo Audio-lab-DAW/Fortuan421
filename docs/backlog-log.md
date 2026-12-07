@@ -14240,3 +14240,7 @@ Summary line: UP round 6 complete; next round 7 from the top.
 - The arrangement glass rebuilt its blur over the whole canvas on every playhead move. Tried: rebuild only a band around the playhead (or nothing when the band touches no glass). Same pixels as a full rebuild (6 checks, tools/perf/api/api15b_check.py), the band path ran every frame, but no measurable gain (gate size, cloud, Glass: graphics 5248 -> 5732, page 696 -> 688 ms a frame): not applied, script kept as tools/perf/api/api15b.py.
 - For lane LSP: the user's light cache (later.md row 15, 01:56) sits in the light engine LSP is changing today; API leaves it to LSP while LSP runs (LSP 13 found Layerize from the .lspR highlights is the cost, not script).
 - Summary line: task API: row 15b measured no gain, not applied; next speed row 26 (idle loops).
+
+## 7 Dec 2026: task API run (worker 2: UP round 7 start, mixer settings)
+- Mixer settings panel with the new Compact mixer switch (v0.859), off and on, dark and Light: contrast finder clean, the switch reads in both states. Small note for the S1 pin's lane: 'Keep the master in view' is the only row without an icon. No app change.
+Summary line: UP round 7: mixer settings clean; next the other newest parts.
