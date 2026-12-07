@@ -9,15 +9,15 @@
 ## Done
 - 2026-12-06: investigated `glass_gs2.py`, `taskLT_3a_electron.js`, `taskPW_2.py` (`al-mdclip` subnormal bug); fixed `taskLT_4.py` and `taskPA_1.py`.
 - 2026-12-07: standing (1) user manual — wrote `echo-tape.md`, `fractal.md`, `psy-bass.md`, `kick-designer.md`, `pro-eq.md`, `compressor.md`, `hall.md`, and updated `docs/manual/index.md`.
-- 2026-12-07: standing (2) missing UI tests — wrote `taskMQ_1.py` (`GEM-1`), `taskPX_2k.py` (`GEM-2`), `taskPX_2d.py` (`GEM-3`), `taskPX_2b.py` (`GEM-4`) (all 4 run and activated by API on 7 Dec; `taskPX_2k` caught `API 32a`), `taskFT_F5.py` (`GEM-5`), and `taskSC_I2.py` (`GEM-6`, caught 2 `.scRingsOff`/`.scS` CSS bugs in `index.html`).
+- 2026-12-07: standing (2) missing UI tests — wrote `taskMQ_1.py` (`GEM-1`), `taskPX_2k.py` (`GEM-2`), `taskPX_2d.py` (`GEM-3`), `taskPX_2b.py` (`GEM-4`), `taskFT_F5.py` (`GEM-5`, 25/25 active), `taskSC_I2.py` (`GEM-6`, 20/20 active after `v0.900` fixed its 2 CSS bugs), and `taskSC_J.py` (`GEM-7`, target `task SC-J`).
 
 ## Next
 - Check `RUN_TASK`, any one-off `- [ ]` in `docs/lanes/gem-queue.md`, or rotate standing work:
-  - Next in rotation: standing (2) missing UI test (`# for: task GEM-7`) — candidates include `taskSC-J`, `taskSC-K1`, `taskSC-K2`, `taskSC-L1`, `taskSC-L2`, `taskSC-I1` (or newer released tasks in `docs/backlog-log.md` missing a `tools/ui-tests/task*.py`).
-  - Then standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; then standing (1) user manual — next page `saturate.md` (then `clouds.md`, `filter.md`, `ducker.md`, `sub.md`, `acid.md`).
+  - Next in rotation: standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if all noted, rotate to standing (1) user manual — next page `saturate.md` (then `clouds.md`, `filter.md`, `ducker.md`, `sub.md`, `acid.md`).
+  - Then standing (2) missing UI test (`# for: task GEM-8`) — candidates include `taskSC-K1`, `taskSC-K2`, `taskSC-L1`, `taskSC-L2`, `taskSC-I1` (or newer released tasks in `docs/backlog-log.md` missing a `tools/ui-tests/task*.py`).
 
 ## Open notes
 - `docs/lanes/qa-queue.md`: all current lines (5-24) have `(API` or `(GEM` notes.
 - `docs/manual/index.md` currently lists 10 pages: `fractal.md`, `kick-designer.md`, `proxima-centauri.md`, `psy-bass.md`, `quasar.md`, `black-hole.md`, `compressor.md`, `echo-tape.md`, `hall.md`, `pro-eq.md`.
-- Pending headless verification by API/QA: `tools/ui-tests/taskFT_F5.py` (`GEM-5`, target `task FT-F5`), `tools/ui-tests/taskSC_I2.py` (`GEM-6`, target `task SC-I2`). Next GEM test tag: `GEM-7`.
-- Note for lane G / live fix (`index.html` lines 381, 3726, 56947): turning `UI.scRings` off (`html.scRingsOff`) fails to hide `.tvt .scS`/`.fd .scS` (overridden by `lfScaleTicks`'s `:not(#_a):not(#_b)` `display:block`) and accidentally hides Settings > Shortcuts search bar (`label.scS` around `#scQ`). `taskSC_I2.py` asserts both fixes.
+- Pending headless verification by API/QA: `tools/ui-tests/taskSC_J.py` (`GEM-7`, target `task SC-J`). Next GEM test tag: `GEM-8`.
+- Small note for lane G (`index.html` line 51966): when `UI.tracksRight` is on, `scjBar` places `x1 = w - 10`, which `uvGridClip` (`0..arrW`) clips away under the right-hand track header column.
