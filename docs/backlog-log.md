@@ -14835,3 +14835,10 @@ Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on 
 - Capture "keep what you just heard" after playing: the kept audio is the mix you heard.
 - Sing Synth and Mouth Kit still play; Reference A/B, Mono/Swap/Dim work; a user device and a script effect sound in 421Thalamus.
 - Summary line: task NP complete: 29 items ported to 421Thalamus (v0.632-v0.897), last checks pass (taskNP_29 17/17, taskNP_27 14/14); for later: native STFT, rack chain meters; mic and recording stay web.
+
+## 7 Dec 2026, 12:07 Brussels: task NB, a knob census (alengine 1.18: the Bitcrusher's Anti-alias in 421Thalamus)
+- Tag: native-app-115 is out (my alengine 1.17 build, Compressor v2). No new 'NB needs' or 'NB: please request a build'.
+- Census: every knob FXDEF gives an effect (433 knobs, 45 effect types) checked against what its 421Thalamus device reads by name. One gap: the Bitcrusher's Anti-alias ('aa'): the page's worklet maps aa to pre, 421Thalamus read only "pre", so the knob did nothing there. Fixed in core/dev_crush.h (reads "aa", "pre" still for the lab's scenes). MIDI devices, meter taps and the Rack are page-side by design (the Rack's own native device stays an open 'NB needs' of FT-F33a).
+- Checks: new counted nb_knob_census_check in ci_local (52nd; fails when a new knob is not read by its 421Thalamus device); fx_check line crush_anti_alias (aa 1000 darkens a 9 kHz tone by 18.2 dB); fx_check 451/452 (bhole speed: this runner's timing); ci_local 51/51 + census PASS; app 3/3 (rerun alone: one run of the first pass started a take at beat 8.7 under load). Build requested.
+- Test on your Mac: 1) Put a Bitcrusher on a bright loop (hi-hats), Bits 6. 2) Turn Anti-alias from 20000 down to 2000: the fizz above gets softer as you turn (before, nothing changed with 421Thalamus playing).
+- Summary line: task NB (alengine 1.18): the Bitcrusher's Anti-alias knob now acts in 421Thalamus; a new ci_local check makes sure every effect knob is read by 421Thalamus; build requested.

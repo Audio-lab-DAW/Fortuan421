@@ -90,3 +90,4 @@ v0.874+: task NB build for the evport (meters on the page's own MessagePort, des
 v0.897+: task NB build for alengine 1.14 (NP 29: the count-in's clicks from 421Thalamus, 'cin'); ci_local 49/49 + app 3/3
 v0.898+: task AS3 build for alengine 1.15 (R4d: Proxima Centauri's sample isotope) and 1.16 (R4e: Pitch snap, Accent, syllable Loop, Wave Restart); ci_local 51/51 + app 3/3, fx_check 447/447
 v0.901+: task NB build for alengine 1.17 (the Compressor is Compressor v2 in 421Thalamus: Knee, Detector, Sidechain high-pass and Mix act); ci_local 51/51 + app 3/3, fx_check 449/451 (pcorr_major and bhole speed: this runner's timing)
+v0.901+: task NB build for alengine 1.18 (the Bitcrusher's Anti-alias knob acts in 421Thalamus; knob census check); ci_local 51/51 + app 3/3 (app rerun alone: run 3 of the first pass missed the record start under load), census 52nd check PASS, fx_check 451/452 (bhole speed: this runner's timing)

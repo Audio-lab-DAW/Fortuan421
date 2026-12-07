@@ -17,7 +17,7 @@ struct Crush : Processor {
         const double bits = js::max(1, js::min(24, p.orNum("bits", 8))), q = js::pow(2.0, bits - 1),
                      rt = js::max(1, p.orNum("rate", 1)), jt = p.orNum("jit", 0) / 100, dith = p.orNum("dith", 0) / 100 / q,
                      dr = dB(p.orNum("drive", 0)), mix = p.nnNum("mix", 100) / 100, go = dB(p.orNum("out", 0));
-        const double pre = p.num("pre"), post = p.num("post");
+        const double pre = p.nnNum("pre", p.num("aa")), post = p.num("post");   // task NB: the page sends its Anti-alias knob as "aa" (its worklet maps aa to pre); the lab's scenes send "pre"
         const double pc = pre > 0 ? 1 - js::exp(-TAU * js::min(sr * .45, pre) / sr) : 1,
                      oc = post > 0 ? 1 - js::exp(-TAU * js::min(sr * .45, post) / sr) : 1;
         const std::string mode = p.orStr("shape", "round");

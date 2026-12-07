@@ -665,6 +665,12 @@ pk_ = db(max(map(abs, render([track("a", "kick.wav", CMP(threshold=-30, ratio=4,
 rm_ = db(max(map(abs, render([track("a", "kick.wav", CMP(threshold=-30, ratio=4, rms=100))], 2 * SR)[0])))
 check("comp_detector_rms_lets_a_hit_s_front_through_more_than_peak (output peak dB, rms minus peak)", rm_ > pk_ + .5, round(rm_ - pk_, 2))
 
+# task NB (7 Dec, alengine 1.18): the Bitcrusher's Anti-alias knob, sent by the page as "aa", acts in 421Thalamus
+wav_write(os.path.join(OUT, 'sin9k.wav'), sine(9000, 1))
+def crl(aa): return db(rms(render([track("a", "sin9k.wav", [{"type": "crush", "p": dict(bits=24, rate=1, jit=0, dith=0, aa=aa, post=20000, drive=0, mix=100, out=0)}])], SR)[0], SR // 2))
+c_open, c_aa = crl(20000), crl(1000)
+check("crush_anti_alias_1000_darkens_a_9k_tone (dB vs aa 20000)", c_aa < c_open - 10, round(c_aa - c_open, 2))
+
 # task BH2: Black Hole ('bhole'), its checks in their own file
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fx_bhole.py')).read())
 

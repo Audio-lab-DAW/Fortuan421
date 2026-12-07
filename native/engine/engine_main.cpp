@@ -140,6 +140,8 @@
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.09 (task BH2, AGC review 10b): Black Hole's Space crossfades its swell tap bank (Curve below 0) and its diffusers
 //   (Expanse) over 30 ms when they change, a newer change waits for the fade. No message changed.
+// alengine 1.18 (task NB, a census of every knob the page sends against what 421Thalamus reads): the Bitcrusher ('crush') reads its
+//   Anti-alias knob as the page sends it ("aa"; the page's worklet maps aa to pre, so 421Thalamus never filtered). No message changed.
 // alengine 1.17 (task NB, GEM's Compressor manual note): the Compressor ('comp') is Compressor v2 like the page's (core/dev_comp.h):
 //   Knee, Detector (rms), Sidechain high-pass (hpf) and Mix now act; the automatic make-up and the 6 ms look-ahead as before. No message changed.
 // alengine 1.16 (task AS3 R4e): Proxima Centauri reads AS1's proposals: Pitch snap and Snap time (penv, ptime), Accent, the random
@@ -2522,7 +2524,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.17\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.18\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
