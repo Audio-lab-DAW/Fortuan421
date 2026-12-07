@@ -14962,3 +14962,7 @@ Summary line: both Proxima notes from UP round 12 closed (one fixed in v0.902, o
 - Ran the 18 Black Hole, Quasar and Proxima panel tests on v0.903, three at a time: all Black Hole tests and AS4_3 pass; the others timed out loading the page (load, 3 tests on 2 cores); AS4_1 and QS3_1 pass when run alone.
 - taskAS4_2 failed alone too: the scroll to the emitter lights sometimes does not land on the slow runner (the light stayed off screen). The test's scroll helper now tries again (test only); 20/20 twice.
 - Summary line: new-device panel tests checked on v0.903, taskAS4_2's flaky scroll fixed in the test; QS3_2..5, AS4_4, AS4_5 still to rerun one at a time.
+## 7 Dec 2026: task API run (worker 1: every Proxima and Quasar preset as a timed chord, native)
+- New tools/native-lab/api_presets_cost.cpp (task API-38): all 20 Proxima Centauri and 16 Quasar presets (and Morph 100 where a State B exists, 41 rows) play a held 4-note chord in the engine: finite, no runaway (chord at most 12.1 dB over the key alone), CPU, and no cost or stuck level in the silent tail. 41/41 pass. Worst: Quasar Accretion Pad 11.9 % of one runner core for 4 voices; Proxima at most 3.2 % (Fusion Storm). No denormal stalls.
+- Notes (not faults): Quasar's Merger Impact rings ~30 s (Expansion 85 %, falls ~2.2 dB a second, by design); Jet Stab's Space ends by itself ~6 s after a chord. Black Hole's presets stay covered by fx_bhole.py (finite, under 0 dB).
+- Summary line: API-38, a timed chord check of all 36 Proxima and Quasar presets in 421Thalamus, 41/41 pass, nothing for NB.
