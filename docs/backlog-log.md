@@ -14333,3 +14333,6 @@ Summary line: UP round 7 complete; next round 8 from the top (newest parts first
 ## 7 Dec 2026: task API run (speed row 8a, one layout per tick for the header pan fans, v0.877)
 - style_trace (gate, playing): the live fix timer that draws the stereo fans behind the header pan dials (every 80 ms) read each header's box after the previous header's class writes, forcing one page layout per visible header (~20-49 a second, 9-31 ms a second in the cloud). Now it reads every box first, then draws (tools/perf/api/api08a.py): ~2 forced layouts a second there. Same drawing. Lint + smoke pass.
 - Summary line: task API: header pan fans no longer force a layout per track (v0.877); next forced restyles listed in later.md row 8.
+
+## v0.879 live fix (7 Dec 2026)
+#mixWin .mx.sel: background tinted with var(--c) (17%/9%), ::before glow removed, ::after ring 1px of var(--c) at 32% plus a faint top highlight; replaces the amber (--lfsel3) ring and glow.

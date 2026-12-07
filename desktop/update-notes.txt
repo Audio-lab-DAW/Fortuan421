@@ -1,3 +1,4 @@
+v0.879 live fix: the selected mixer channel lights up softly in its own colour, like a selected track, with a faint outline in that colour instead of the amber ring.
 v0.876 live fix: the devices panel no longer scrolls up or down, and sideways it stops before the end of + Add effect passes the middle.
 v0.867 task PR2: the Map strip's song wave no longer breaks into pieces while playing when frames are slow (its own listening analysers, each recording covers all the time since the last); the performance report shows the Map wave's recording gaps.
 v0.864 task PR2: the performance report records 15, 30, 60 (default) or 120 seconds and adds script time by name, long frames with layout thrash, input delay, per-second CPU of each process, the effects that are on, and (desktop app) a Chromium trace; it is saved as a file in Downloads/Fortuan performance reports. The glass sharp copy is drawn only under the glass that uses it.
