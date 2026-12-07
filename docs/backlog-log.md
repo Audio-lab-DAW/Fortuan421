@@ -14686,3 +14686,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - GEM's new snap and grid menu test ran: 24/25, the miss was the test's own note ('b' instead of 's' for its start: the loudness map's render met a NaN start). Test fixed: 25/25; its `# for:` is now task FT-F5 so the gate runs it. App unchanged.
 - Note for every lane's tests: 'audiolab-ui' written without a 4-entry 'order' is ignored by the app (about 230 tests); harmless so far, add order:['arr','fx','tr','map'] when a setting must apply.
 - Summary line: taskFT_F5 passes (25/25) and is active in the gate.
+
+## 7 Dec 2026: task API run (worker 1: UP round 11 area 3; run end)
+- taskUP_3, 11, 19 (mixer, dark + Light) pass on v0.899. No app change. Cheat sheet updated: speed rows 19 and 32 closed, only row 15 left (waits on the Mac report); next UP round 11 area 4.
+- Summary line: UP round 11 area 3 clean; worker 1 run end.
