@@ -15507,3 +15507,8 @@ Summary line: one more device test passes (clip split on Quasar and Proxima), no
 - taskAPI_100 (for: v0.907): Duplicate on Quasar and Proxima Centauri clips puts the copy right after, same notes, fresh id, selected,
   both reach the stand-in 421Thalamus scene, Undo removes the copy: 9/9. No app change.
 Summary line: one more device test passes (clip duplicate on Quasar and Proxima), nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: more piano-roll tools on the new instruments; run end)
+- taskAPI_101 (for: v0.907): Double, Legato, Reverse and Chop on Quasar and Proxima Centauri clips give the expected notes and the stand-in
+  421Thalamus scene follows each one; three Undos give back the first notes: 9/9. No app change.
+Summary line: one more device test passes (piano-roll tools on Quasar and Proxima), nothing for the user to decide.
