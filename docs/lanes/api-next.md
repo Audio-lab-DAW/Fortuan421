@@ -10,14 +10,12 @@
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
   UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
-- 7 Dec worker 1 (newest run, 55 min): row 15 re-measured (runner 0.5 fps playing, lspPass ~0.25 ms script/frame: still waits on the Mac report).
-  v0.901: as4Snap wrapper (own block after AS4 C4) adds Proxima's six R4e ids to State B; test taskAPI_33. Id census: Quasar, Black Hole clean.
-  UP round 13 complete on v0.901 (all 8 areas + UP_20). QA: taskPW_3 test now waits (14/14); still open for lanes H (XT_DL14, 2 s start limit),
-  K (MX_5: real-time capture sees no click, 'on, not played'), E (IN_G), C (FT_C3c). NP not complete.
-  Later (same day): engine checks on alengine 1.17 all pass (bh 6/6, lattice 4/4, quasar, acen); no index.html change since v0.901.
-  Run end 10:55 UTC (worker 1, started at 57 min): no index.html change since v0.901, no new task RG, NP not complete; lint + smoke on v0.901 pass (p50 16.7 ms).
-  Runs 11:00 and 11:02 UTC (worker 1, started at 59-60 min): same state (no index.html change, QA all noted), no test repeated.
-  Next: UP round 14 areas 3-8 (newest parts, areas 1-2 clean on v0.903, worker 2), the next nightly's failures, row 15 when the Mac report comes.
+- 7 Dec worker 1 (newest run, 11:40-12:40 UTC, v0.903): taskAPI_36 (23/23: Duplicate track, Undo/Redo, Copy/Paste device, a shared
+  sample through save+reopen; Black Hole, Quasar, Proxima). Speed row 13 measured and closed (api18a: the mixer has no meter canvases).
+  QA: AS4_2, UP_6, PW_2 pass (removed, 17 lines left); UV_1 Follow Page fixed in the test (tempo 30; 30/34, pixel checks lane O);
+  FT_F7b machine-bound (the headless runner pauses ~6.7 s while recording; page idle in a CPU profile). Proxima exact refs: acen_check.cpp.
+  autoBufCheck replaces ctx after dropouts when stopped (by design): the 'context is closed' warnings in tests.
+  Next: UP round 15 only after index.html changes (R14 complete on v0.903, worker 2), the next nightly's failures, row 15 when the Mac report comes.
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
