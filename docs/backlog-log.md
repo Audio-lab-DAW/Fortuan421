@@ -15058,3 +15058,7 @@ Summary line: taskSP1 partly brought up to date (test only); the rest waits on l
 - After NB's Limiter change (alengine 1.19) re-ran the engine checks of Black Hole, Quasar and Proxima Centauri on a fresh Linux build: bh_ref_check 6/6, as_lattice_check 4/4, nb_quasar_check PASS (quasar_check + inst_check), acen_check PASS, as_ref_more PASS.
 - Note: nb_quasar_check takes the albus path (it finds instruments/ next to it), not the build folder.
 Summary line: the three new devices still match their lab references on alengine 1.19; nothing to fix.
+
+## 7 Dec 2026: task API run (worker 2: native device sweep on alengine 1.19)
+- tools/native-lab/api_native_sweep.sh re-run on main with alengine 1.19 (NB's True peak 4x Limiter): all 10 gates PASS (presets cost 41+16, idle cost 57 fx + 39 inst, extremes 1133 + 2126 renders, rates 960 and call sizes 2022 under ASan, menu presets 1018 fx + 881 inst). 15 min on the runner.
+- Summary line: API-61, the native device sweep passes on alengine 1.19 (10/10).
