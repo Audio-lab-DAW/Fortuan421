@@ -14955,3 +14955,6 @@ Summary line: taskFT_F7b machine-bound (runner pauses), one note for lane J; no 
 - The Isotope menu's full sample name is its tooltip since v0.902. The 3.05-3.18:1 "Selected" Bend / Lattice / Beam: the row is dimmed (.as4dim, opacity .5) only while Config is Delta, where Selected does nothing: an inactive control, by design (full contrast in Omicron). No change.
 - No index.html change since v0.903, so UP round 15 waits for the next app change (round 14 ran on this build).
 Summary line: both Proxima notes from UP round 12 closed (one fixed in v0.902, one by design).
+
+## 7 Dec 2026, 13:45 Brussels: task NB tag check
+- Summary line: task NB: native-app-118 is out (my alengine 1.19 build, Limiter True peak 4x); no new 'NB needs' or 'NB: please request a build'; N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes; no build requested.
