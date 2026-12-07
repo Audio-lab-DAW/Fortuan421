@@ -15425,3 +15425,7 @@ Summary line: API QA check, v0.907 lint and smoke test clean; nothing new to fix
 ## 7 Dec 2026: task API run (worker 1: new devices, grouping their tracks)
 - tools/ui-tests/taskAPI_90.py (for: v0.907): a Quasar and a Proxima Centauri track grouped with groupTracks: the group sits right before them, both feed the group (not the master) in the 421Thalamus scene, reopening keeps it, Undo and ungroup send both back to the master. 10/10, no app change.
 Summary line: API-90 grouping check for Quasar and Proxima Centauri, 10/10.
+
+## 7 Dec 2026: task NB run (22:45 Brussels)
+- native-app-122 is out (commit 95666cb: desktop/ version and update notes only, no native change; engine still alengine 1.22). No new 'NB needs' or 'NB: please request a build'; API's Freeze/Bounce guard is for lanes QS3/AS4 (page side), not NB. N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes; no build requested.
+Summary line: task NB: native-app-122 out (page/desktop only, alengine 1.22); nothing open for NB.
