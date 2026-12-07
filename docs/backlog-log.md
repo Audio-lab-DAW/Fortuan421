@@ -15168,3 +15168,10 @@ Summary line: UP round 15 complete (no app change); round 16 after the next inde
 ## 7 Dec 2026: task API run (worker 2: tail sleep at an export's window and call size)
 - api_fx_tailsleep_cut (API-70) takes --q/--b: with an export's larger windows (1024 and 4096 frames, calls 256 and 512; the wake lands mid-call and mid-window) the six sleeping tail effects again never cut a tail and wake cleanly: 230/230 each. The sweep now runs it at 128/128 and 4096/512.
 Summary line: tail sleep also safe in exports (460/460); sweep runs both.
+
+## 7 Dec 2026, 19:10 Brussels: task NB N-needs (denormal tails, alengine 1.22)
+- Tag check: native-app-120 is out (alengine 1.21, tail sleep).
+- API's 'NB needs' (Windows/x86 denormal stalls): Hall reverb (dev_hall.h process) and Bouncing ball (instruments/bounce.cpp renderSpan) now run each call with flush-to-zero (NodeFloatState, as Quasar and Proxima Centauri). api_fx_denormal_check hall: 0 of 60 slow windows (was 14), tail 0.310 % vs ftz 0.315 %; api_inst_denormal_check bball: 0 of 60 (was 7), tail 0.108 % (was 0.45 %). The Mac (M4) had no stall; sound unchanged above -700 dB.
+- ci_local: 54/54 checks pass; the packaged app 2 of 3 on the first try (Record take start, timing on 2 loaded cores), then app_check alone PASS 3/3; fx_check 451/452 (bhole speed: this runner's timing, known). Build requested.
+- Test on your Mac (after the build): RL1 first (a VST3 instrument added into an open song sounds); then a Hall reverb on a track and a Bouncing ball track: play, stop, the tails ring out as before (no change in sound).
+- Summary line: task NB (alengine 1.22): Hall reverb and Bouncing ball tails no longer stall on Windows/x86 (API's 'NB needs'); ci_local 54/54 + app 3/3; build requested.

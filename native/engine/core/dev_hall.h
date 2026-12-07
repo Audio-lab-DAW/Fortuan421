@@ -90,6 +90,7 @@ struct Hall : Processor {
         ahp = 1 - std::exp(-kTau * lcS.v / sr);
     }
     void process(const float* iL, const float* iR, float* oL, float* oR, int n) override {
+        NodeFloatState fz_;   // task NB 1.22 (API's 'NB needs'): flush-to-zero for the call, the diffusion all-passes' tail never goes denormal on x86
         if (dirty || first) { targets(); dirty = false; }
         double pk = 0;
         for (int i = 0; i < n; i++) { const double a = std::fabs(iL[i]), c = std::fabs(iR ? iR[i] : iL[i]); pk = std::max(pk, std::max(a, c)); }

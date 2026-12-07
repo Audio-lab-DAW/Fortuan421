@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 #include "instrument.h"
+#include "../engine/core/device.h"   // NodeFloatState (task NB 1.22)
 
 namespace al {
 namespace inst {
@@ -196,6 +197,7 @@ protected:
     }
 
     void renderSpan(float* L, float* R, int n) override {
+        NodeFloatState fz_;   // task NB 1.22 (API's 'NB needs'): flush-to-zero for the call, no denormal tail on x86
         std::fill(L, L + n, 0.f); std::fill(R, R + n, 0.f);
         int i = 0;
         while (i < n) {
