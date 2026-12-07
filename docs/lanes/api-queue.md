@@ -29,3 +29,4 @@ The scheduling chat or the user may add lines; the lane marks a line `- [x]` wit
 (API 7 Dec worker 1: new-device checks: tools/native-lab/as_lattice_check.py, Proxima's four crystal tables (48 ratios) against the lab's exact numbers, 4/4 match; NP may add it to ci_local.sh. Engine and panel checks of the three labs otherwise covered.)
 (API 7 Dec worker 1: denormal stalls: api_fx_denormal_check.cpp 57/57 and api_inst_denormal_check.cpp 39/39, none; vxsyn outputs denormals, a note for lane V.)
 (API 7 Dec worker 1: api_twins_check.cpp 96/96 byte-identical alone, again and as two copies; api_fx_dead_knobs.cpp 433 knobs, none dead, 15 known mode-only; Chorus Width 0 = 100 in Chorus mode, a note for lane L.)
+(API 7 Dec worker 1: api_inst_dead_knobs.cpp 1024 knobs, no main knob dead, 85 fine knobs mode-only; api_inst_extremes and api_twins_check now release their notes.)

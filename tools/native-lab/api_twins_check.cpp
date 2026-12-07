@@ -73,9 +73,11 @@ static std::vector<Buf> instRun(const std::string& key, int n) {
     const int c1[4] = {48, 51, 55, 60}, c2[3] = {53, 57, 62};
     for (long f = 0; f < N; f += B) {
         for (int k = 0; k < n; k++) {
+            // 1.5 s and 2.5 s fall inside a block: each event at its own sample offset
+            const long a1 = (long)(1.5 * SR), a2 = (long)(2.5 * SR);
             if (f == 0) for (int m : c1) I[k]->noteOn(64, m, 0.9);
-            if (f == (long)(1.5 * SR)) { for (int m : c1) I[k]->noteOff(0, m); for (int m : c2) I[k]->noteOn(64, m, 0.6); }
-            if (f == (long)(2.5 * SR)) for (int m : c2) I[k]->noteOff(0, m);
+            if (a1 >= f && a1 < f + B) { for (int m : c1) I[k]->noteOff((int)(a1 - f), m); for (int m : c2) I[k]->noteOn((int)(a1 - f), m, 0.6); }
+            if (a2 >= f && a2 < f + B) for (int m : c2) I[k]->noteOff((int)(a2 - f), m);
             std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f);
             I[k]->process(L.data(), R.data(), B);
             out[k].insert(out[k].end(), L.begin(), L.end()); out[k].insert(out[k].end(), R.begin(), R.end());

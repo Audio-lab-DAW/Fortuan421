@@ -27,7 +27,7 @@ static double render(const std::string& key, const std::vector<std::pair<std::st
     std::vector<float> L(B), R(B); double pk = 0; const int ks[4] = {48, 51, 55, 60};
     for (long f = 0; f < N; f += B) {
         if (f == 0) for (int k : ks) I->noteOn(64, k, 0.9);
-        if (f == (long)(1.5 * sr)) for (int k : ks) I->noteOff(0, k);
+        if (f == (long)(1.5 * sr) / B * B) for (int k : ks) I->noteOff(0, k);   // on a block boundary (1.5 s is not one)
         std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f);
         I->process(L.data(), R.data(), B);
         for (int i = 0; i < B; i++) {
