@@ -1,7 +1,7 @@
 # Lane API next (rewritten short 7 Dec, worker 1)
 ## State
 - Queue: only (standing) lines left: speed (worker 1), UP rounds, new-device checks, native port (when NP logs complete), QA.
-- UP: round 16 COMPLETE on v0.906 (taskUP_4 = known contrast item for the user). Round 17 newest part (v0.907 tick strip) done: taskAPI_71 6/6; R17 area 1 clean (w2); next R17 areas 2 to 8.
+- UP: round 16 COMPLETE on v0.906 (taskUP_4 = known contrast item for the user). Round 17 (v0.907): newest part, areas 1-3 clean; areas 4-5 clean (w1); next R17 areas 6 to 8.
 - Speed (docs/perf/later.md): rows 1-6, 8, 10-12, 16-33 done, audited, closed or planned low rank (19 audited, 32 closed 7 Dec run 2). Only row 15 is left: it waits on the Mac report. Waiting: row 15's next target = the user's Mac report
   (cloud GPU is SwiftShader, not representative: playing, every glass engine rebuilds each frame because the playhead is in its backdrop;
   candidates: band rebuild (15b no gain here), one shared context (research.md step 4), capped backdrop rate only when frames are late (step 6)).
@@ -23,9 +23,6 @@
 - NP is COMPLETE, native port line open. Done: NP 11's follow in-step check (v0.903, api35*, taskAPI_35). NP 14 native STFT measured
   7 Dec: web STFT+ISTFT 0.74 s per minute of mono on the runner, edits only process the selection: not worth porting (low rank).
   Engine checks pass on alengine 1.18 (worker 2). Native port line: only rack chain meters left (a new feature: the user decides; NP 16's read-outs were done by NP 21).
-- 7 Dec worker 2 run 9 (13:30-14:35 UTC): taskOV1/OV2b Light = pmSetStop(1) (OV2b 26/26 off the list); api_qs_attack.py (API-60, Quasar dsp 15
-  attack vs lab law, 30/30); taskAO 63/63 (recorder rebuilt after an engine restart + a warm-up play: first play after a solo change hits ~29 ms
-  early, note for lane J); taskSP1 on the eight splash drawings 179/221 (rest waits on lane Q/SC). Worker 2 numbers its tasks from API-60.
 ## Tips
 - Never `git add -A` after UI tests (.png files: `git clean -fdq -- '*.png'`). backlog-log rebase conflicts are appends: delete marker lines.
 - Push loop: pull --rebase, drop markers, push; retry on 'cannot lock ref'. main moves every 1-2 minutes.
@@ -38,3 +35,4 @@
 - 7 Dec w1 18:10-19:35 UTC: sweep 16/16 on alengine 1.22 (Hall/bball fixed). v0.871 gate leftovers: test-only timing fixes PX_2c, PX_1a (partial,
   runner frames 200-900 ms at rest), FT_C3c, FB, IN_G, XT_DL14 (all pass); PW_3 passes; MX_5 open for lane K (empty impulse readings, not recorder timing).
 - 7 Dec w2 run 13: GEM taskSC_K2 21/21 (for: v0.905); 24 new-device panel tests pass on v0.905; R16 complete; run end: bh_ref 6/6, as_lattice 4/4 (albus: cmake -S native -B /tmp/x --target albus, pass its path).
+- 7 Dec w1 19:00-20:15 UTC: taskFT_C2a pad-colour wait (API-78, last v0.871 gate failure); row 15 idle check v0.907 (glass skips every frame at rest; idle frames add 4 to FRN). PULL AND READ THE LOG BEFORE EACH TASK (two duplicates this run).

@@ -47,7 +47,7 @@ with sync_playwright() as p:
                 h = R("[...document.querySelectorAll('#fxin .seg.smode button')].map(e=>Math.round(e.getBoundingClientRect().height))")
                 ok(h and max(h) <= 24, tag + ': Sampler mode buttons on one line', h)
             bb = pg.evaluate("()=>{const r=document.getElementById('fx').getBoundingClientRect();return[r.x,r.y,r.width,r.height]}")
-            pg.screenshot(path=os.path.join(OUT, 'up4_%s.png' % tag.replace(' ', '_')), clip={'x': 0, 'y': bb[1], 'width': 2194, 'height': bb[3]})
+            pg.screenshot(path=os.path.join(OUT, 'up4_%s.png' % tag.replace(' ', '_')), clip={'x': 0, 'y': bb[1], 'width': 2194, 'height': bb[3]}, timeout=240000)  # API-79: slow runners take over 30 s for this shot
     ok(not logs, 'no page errors', logs[:3])
     b.close()
 print('%d failed' % len(FAIL) if FAIL else 'all ok'); sys.exit(1 if FAIL else 0)
