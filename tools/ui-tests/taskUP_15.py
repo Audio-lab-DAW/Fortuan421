@@ -18,7 +18,8 @@ def ok(c, m, d=''):
     print(('ok   ' if c else 'FAIL ') + m + (('   ' + str(d)[:400]) if d != '' else ''), flush=True)
     if not c: FAIL.append(m)
 # for: task API-UP15b (7 Dec): the start-up glass check (fps < 45 on a slow runner) switches to light glass and shows a notice mid-test: mark it done
-INIT = "if(!sessionStorage.getItem('c1i')){sessionStorage.setItem('c1i','1');localStorage.setItem('audiolab-ui',JSON.stringify({splash:false,lat3:1,glassChecked:1}))}"
+# for: task API-UP15c (7 Dec): the app reads saved UI only when it has a 4-entry 'order', so glassChecked needs it (default order)
+INIT = "if(!sessionStorage.getItem('c1i')){sessionStorage.setItem('c1i','1');localStorage.setItem('audiolab-ui',JSON.stringify({order:['arr','fx','tr','map'],splash:false,lat3:1,glassChecked:1}))}"
 # (API, 7 Dec) on a runner with 4 cores the start-up 'below 15 frames per second' Light mode notice lands mid-test and shifts the rows: report 8 cores
 INIT += ";Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>8})"
 LIGHT = "lfTmPick(TM_HOOKS.list().find(x=>x.modes.includes('light')).id,'light')"
@@ -43,6 +44,10 @@ with sync_playwright() as p:
             try: pg.wait_for_function("()=>{let o=1;for(let n=document.getElementById('ctxm');n&&n.nodeType===1;n=n.parentElement)o*=+getComputedStyle(n).opacity;return o>0.99}", timeout=8000)  # slow runner: the list may still fade in
             except Exception: pass
             bad = pg.evaluate(CON, '#ctxm')
+            # for: task API-UP15c (7 Dec): in full glass right after Light the runner can stall the fade-in for 4 s or more (ratio 1.00 = still transparent): look again, up to 30 s (the fade waits for the first painted frame)
+            for _ in range(30):
+                if not bad or any(x[2] != '1.00' for x in bad): break
+                pg.wait_for_timeout(1000); bad = pg.evaluate(CON, '#ctxm')
             ok(not bad, '%s: notification list: text AA, not cut off (pass %d)' % (m, k), bad[:4])
             R("closeMenu()"); pg.wait_for_timeout(250)
         for name, op, sel, cl in [('Instrument Browser', "(openBrowser(),1)", '#ib', "$('#ib').hidden=true"),

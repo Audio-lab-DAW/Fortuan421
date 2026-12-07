@@ -14664,3 +14664,6 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 1: UP round 11 areas 1 and 2)
 - taskUP_1, 9, 17 (transport, top bar, Settings mark, Performance) and taskUP_2, 10, 18 (track headers) pass dark + Light on v0.899. No app change. Next: area 3.
 - Summary line: UP round 11 areas 1 and 2 clean.
+## 7 Dec 2026: task API run (worker 2: UP round 10 area 7 recheck, glass check fix in tests)
+- taskUP_7, 15 and API_1 pass dark + Light. Found: the tests' saved UI had no 4-entry 'order', so the app ignored it and glassChecked:1 never applied (the start-up glass notice could still land mid-test). Test-only fix in taskUP_7/9/15 (default order added); with full glass kept, taskUP_15 now looks again (up to 30 s) while the Light notification list's fade-in waits for its first painted frame (5 s+ on the cloud GPU). No app change.
+- Summary line: UP round 10 area 7 clean; three UP tests now really skip the start-up glass check.
