@@ -15187,3 +15187,6 @@ Summary line: taskDV_12 passes (test follows dvFrame's rail rule); off the QA li
 - Checked `docs/lanes/qa-queue.md` (all current lines 5–18 already carry `(API` notes), so rotated to standing work (1): wrote `docs/manual/filter.md` covering all 7 filter models (`Ladder 24`, `Diode 24`, `MS-20 12`, `SVF 12`, `SVF 24`, `Comb`, `Formant`), all 3 selectors (`Model`, `Shape`, `Oversampling`) and 6 knobs (`Cutoff`, `Resonance`, `Drive`, `Vowel`, `Mix`, `Output`), the live curve and gold drag handle, all 14 built-in presets, 4 quick recipes, and troubleshooting, verified against `index.html` (`al-snd-filter` / `sndDefFilter2` / `SNDF_TIP`) and `native/engine/core/dev_filt.h`.
 - Added `Filter` to `docs/manual/index.md` (13 pages total).
 Summary line: task GEM: added plain-language user manual page `docs/manual/filter.md` and updated `docs/manual/index.md`.
+## 7 Dec 2026: task API run (worker 2: native sweep on alengine 1.22)
+- tools/native-lab/api_native_sweep.sh on alengine 1.22 (NB's flush-to-zero tails): 16 of 16 gates PASS, now including both denormal checks (57 effects, 39 instruments: Hall and Bouncing ball no longer stall) and the tail-sleep check at the live and the export grid (230 + 230).
+Summary line: alengine 1.22 sweep 16/16 PASS; NB's Hall/Bouncing ball fix confirmed, nothing open for NB from the sweep.
