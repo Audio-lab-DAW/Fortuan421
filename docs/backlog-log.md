@@ -15214,3 +15214,7 @@ Summary line: alengine 1.22 sweep 16/16; Hall and Bouncing ball denormal tails f
 ## 7 Dec 2026: task API run (worker 2: GEM's taskSC_K2 run headless)
 - tools/ui-tests/taskSC_K2.py (GEM-10, LFO orbit and stereo phase dot) passes 21/21 headless on v0.905; its 'for:' line now says v0.905 so the gate runs it.
 Summary line: GEM's last unverified UI test passes; the gate runs it from now on.
+
+## 7 Dec 2026: task API run (worker 1: QA taskPX_2c, from the v0.871 nightly gate)
+- taskPX_2c failed 3 of 3 here ('PX_HOOKS.read runs while playing': 1-2). App fine: a probe shows every frame while playing is a full frame and runs the read hook (57 of 58 frames in 5 s); the runner only draws 1-2 frames in the first second after Play. Test-only fix (API-71): waits up to 6 s for 4 full frames; 2 of 2 pass.
+Summary line: taskPX_2c's gate failure was the slow runner's first second of playing; fixed in the test, no app change.

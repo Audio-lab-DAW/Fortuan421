@@ -21,7 +21,10 @@ with sync_playwright() as p:
     ok(R("(()=>{const el=document.createElement('div');document.body.appendChild(el);UI.pxRead=false;LTOP.set(el,{t:performance.now()-400,v:'old'});const v=ltOP(el);UI.pxRead=undefined;el.remove();return v===document.body})()"),
        'UI.pxRead=false: read at once, as before')
     R("(()=>{window.__pxr=0;PX_HOOKS.read.push(()=>{window.__pxr++});try{ensureCtx()}catch(e){}start();return 1})()")
-    pg.wait_for_timeout(1000)
+    # (task API-71) the first seconds after Play can draw only 1-2 frames a second on a slow runner: wait up to 6 s for 4 full frames
+    for _ in range(12):
+        pg.wait_for_timeout(500)
+        if (R("window.__pxr") or 0) > 3: break
     n = R("(()=>{const n=window.__pxr;PX_HOOKS.read.pop();stop();return n})()")
     ok(n and n > 3, 'PX_HOOKS.read runs in the full frames while playing', n)
     pg.wait_for_timeout(300)
