@@ -14765,8 +14765,13 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 2: UP round 12 area 7; run end)
 - On v0.900: taskUP_7, taskUP_15 and taskAPI_1 pass (About, start screen, notifications, dialogs, menus, dark + Light). taskUP_15 failed once only when run beside two other tests (Light list still fading in); alone it passes. No app change.
 - Summary line: UP round 12 complete; next round 13.
+
 ## 7 Dec 2026: task API run (worker 1: speed row 15 re-measured; v0.901 Proxima State B keeps the six R4e ids)
 - Speed: gate size on this runner plays at 0.5 fps (too slow to judge); the light engine (lspPass) is ~0.25 ms of script a frame, so row 15 still waits on the user's Mac report. Biggest script while playing stays lane O's uvPRun.
 - New-device check: new test taskAPI_33 (# for: task API-33): the six AS3 R4e ids get their engine defaults from every preset (no leak), reach the engine message; State B missed them (as4Snap reads AS4.p/sw/init only). v0.901: own wrapper block after AS4 C4 adds them (421Thalamus morphs penv, ptime, accent toward B). taskAPI_33 8/8, taskAS4_1 27/27. AS4 may fold the six ids into AS4.init and drop the wrapper.
 - Test on your Mac: Proxima Centauri, set Accent to 40 %, press 'store as state B', set Accent back to 0, move Morph to 100 %: hard notes squelch brighter again.
 - Summary line: v0.901: Proxima's State B keeps Pitch snap, Snap time, Accent, Loop and Wave Restart; taskAPI_33 8/8.
+
+## 7 Dec 2026: task API run (worker 1: new-device id census)
+- Every id 421Thalamus reads for Quasar (quasar.cpp table) and Black Hole (dev_blackhole.h) has a page default and is in State B (qsSnap, bhSnap); Black Hole's dshow is set by the page per frame on purpose (BH2 E5a). Proxima's six R4e ids fixed in v0.901. No app change.
+- Summary line: new devices: no engine id without a page default or State B entry.
