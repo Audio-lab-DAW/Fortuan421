@@ -14465,3 +14465,6 @@ Summary line: speed row 24 closed as audited; no app change.
 ## 7 Dec 2026: task API run (worker 2: UP round 9, solo dimming)
 v0.887's solo dimming looked at with Bass soloed, dark + Light: headers and clips dim as meant; in Light the dark 34 % overlay (lfSoloDim in drawClip) turns the pastel clips muddy brown. For the live fix's author: a light wash in Light mode would look like fading. No change (not my code). QA: the gate's last failures were already handled by worker 1; the start-up glass check's notice can land mid-test on slow machines (tests set glassChecked:1).
 Summary line: UP round 9 started: solo dimming fine in dark, muddy in Light (note for the live fix).
+## 7 Dec 2026: task API run (speed row 31 closed)
+New tools/perf/api/api31a.py counts drawImage per caller while playing: about 5-14 calls a second, under 0.5 Mpx/s, the big ones already integer and unscaled (solid and glass). Only uvPPaint (lane O) is fractional/scaled at 0.01 Mpx/s.
+Summary line: speed row 31 closed as audited; nothing to win, no app change.
