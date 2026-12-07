@@ -4,7 +4,7 @@
 # with Playwright). From the repository's root:   tools/native-lab/api_native_sweep.sh [--reports] [WORKDIR]
 #   gates (exit 1 when one fails): api_presets_cost, api_bh_presets_cost, api_fx_idle_cost, api_inst_idle_cost,
 #     api_fx_extremes, api_inst_extremes, api_rates_check (ASan), api_blocks_check (ASan), api_fx_presets_check,
-#     api_inst_presets_check, api_twins_check, api_fx_dead_knobs (task API-62/63), api_fx_tailsleep_cut (task API-65); on x86 also api_fx_denormal_check, api_inst_denormal_check (task API-61; timing: run it alone)
+#     api_inst_presets_check, api_twins_check, api_fx_dead_knobs (task API-62/63), api_fx_tailsleep_cut (task API-70); on x86 also api_fx_denormal_check, api_inst_denormal_check (task API-61; timing: run it alone)
 #   --reports also runs the knob-jump click reports (api_fx_knob_clicks, api_inst_knob_clicks; they never fail)
 # Each tool's own header says what it checks. Output: WORKDIR/<tool>.txt (WORKDIR defaults to /tmp/api-sweep).
 set -u

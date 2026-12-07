@@ -1,4 +1,4 @@
-// for: task API-65 (7 Dec 2026)
+// for: task API-70 (7 Dec 2026)
 // alengine 1.21 (task NB, perf row 34) stops calling Reverb, Convolution, Echo Tape, Vector delay, Blur and Fractal once
 // their output has stayed under -140 dB with silent input for tailSleepSec(). This check makes sure the sleep never CUTS a
 // tail that is still there and that a device wakes cleanly. Every knob of these six at both ends of the page's range
