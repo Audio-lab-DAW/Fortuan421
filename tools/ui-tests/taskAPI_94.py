@@ -51,6 +51,8 @@ with sync_playwright() as sync:
     R("delTrack(S.tracks.find(t=>t.id===APK.id))"); pg.wait_for_timeout(300); R("window.APT=S.tracks.find(t=>t.id===APT.id)")
     s = J(BHP)
     print('after deleting Kick (src left in the scene, NB needs; tools/native-lab/api_key_gone_check.py):', s and s.get('src'))
+    R("delTrack(S.tracks.find(t=>t.id===APH.id))"); pg.wait_for_timeout(300)
+    ok(J("!Object.values(nbScene(true).scene.inputs).some(L=>L.some(c=>c.dev))"), 'Hawking return deleted: no connection to it is left in the scene', J("nbScene(true).scene.inputs"))
     errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l.lower() and '421Thalamus' not in l]
     ok(not errs, 'no console errors', errs[:3])
     b.close()
