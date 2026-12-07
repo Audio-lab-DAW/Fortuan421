@@ -14171,3 +14171,6 @@ Summary line: UP round 6 area 2 clean; next standing UP R6 area 3.
 
 ## v0.857 live fix (7 Dec 2026)
 fbmTop and fbmTilt wrapped (lfFbmHi): while they draw, devicePixelRatio reads as the real ratio times the app zoom (ZOOM), so the Settings card's orbit logo, the start screen mark and the small marks get a backing store at full device resolution instead of 1/1.75 of it (Ilja: pixelated). The descriptor is restored after each call.
+
+## v0.859 live fix (7 Dec 2026)
+Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switched to full: lfMxAuto skips the switch and keeps mxCmpMan on drags; ovH27Fit (no snap, only lfMxClampRz) and ovH27Set (no switch to full) wrapped. The Compact mixer tick box is drawn as a switch (role=switch, CSS) with a new tooltip.
