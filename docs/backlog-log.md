@@ -15472,3 +15472,7 @@ Summary line: the key findings stop 421Thalamus playback with a cryptic toast; N
 ## 7 Dec 2026: task API run (worker 1: Black Hole inside a rack, its key and Hawking menus; minor finding)
 - Checked the safe cases: a Black Hole with a Hawking output turned off, hout off, or on a muted track gives no dangling connection (the page drops it). Inside a rack chain, though, bhTrkOf (~49241) finds no track (it reads t.fx only), so the key and Hawking menus offer the track itself; the key works (the chain node reads it, no loop), but a Hawking output from inside a rack is never sent (no 'dev' connection), so 'New Hawking return' makes a silent return. Black Hole lane needs: bhTrkOf also searching rack chains (FT_HOOKS.racks), and in a rack either hide the Hawking picker or NB/lane C carry it. No app change by API.
 Summary line: Black Hole in a rack: menus list its own track, Hawking output silently dropped; minor, for the Black Hole lane.
+
+## 7 Dec 2026: task API run (worker 1: new devices, whole tracks copied into another song)
+- tools/ui-tests/taskAPI_96.py (for: v0.907): a Quasar and a Proxima Centauri track copied as whole tracks (Copy with no clip selected) in song 1 and pasted in song 2 keep every value and their clip with fresh ids, and song 2's 421Thalamus scene has their instrument and notes; song 1 unchanged. 9/9, no app change.
+Summary line: API-96 whole-track copy between songs for Quasar and Proxima Centauri, 9/9.
