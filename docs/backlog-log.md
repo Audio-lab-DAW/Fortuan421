@@ -14378,3 +14378,8 @@ Summary line: speed row 25 audited, not built (small gain, clipping risk); next 
 ## 7 Dec 2026: task API run (speed row 23 part 1: element census)
 New tool tools/perf/api/api23a.py counts where the page's elements live: 11178 while playing with mixer and devices open; about half of the mixer strips (3689 elements) and track headers (3262) are out of view; the closed Settings sheet (2890) costs nothing while hidden. Next part 23b: content-visibility on out-of-view strips and headers, measured.
 Summary line: speed row 23a census done (tool kept); 23b next.
+
+## 7 Dec 2026: task API run (worker 2: UP round 8, newest parts + area 1), v0.888
+- Fractal (DVA 6, darker blue icon) looked at in dark and Light: clean. taskUP_1, 9, 17 pass. Found in the Performance window: task PR2's recording length picker (15 to 120 s) beside 'Record 60 seconds' kept navy ink on the dark glass face, an empty dark box in both themes. Block #upCss24 gives it the Record button's ink (override only, PR2's code unchanged); taskUP_17 checks it. Lint + smoke pass.
+- Test on your Mac: open Performance (the CPU read-out): the box after 'Record 60 seconds' shows '60 s'.
+Summary line: task API v0.888 UP24: the Performance window's recording length reads again; UP round 8 area 1 done, next area 2.
