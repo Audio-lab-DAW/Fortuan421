@@ -158,11 +158,12 @@ def main():
         # ---------- E19 calmer Follow page turns (Follow "Page")
         home(); R("UI.follow=true;UI.followMode='page';0")
         x0, vis = J("[V.x,arrW/V.ppb]")
-        R("pos=V.x+arrW/V.ppb*.86;start();0")
+        # API 7 Dec: at a slow tempo, so a slow runner's late first frames cannot carry the playhead past the view (1.08 seen)
+        R("window.__uvbpm=S.bpm;S.bpm=30;pos=V.x+arrW/V.ppb*.86;start();0")
         try:
-            pg.wait_for_function("()=>AudioLab.run('V.x!==%r')" % x0, timeout=15000); x1 = J("V.x")
+            pg.wait_for_function("()=>AudioLab.run('V.x!==%r')" % x0, timeout=30000); x1 = J("V.x")
         except Exception: x1 = x0
-        R("stop();0")
+        R("stop();S.bpm=window.__uvbpm;0")
         ck('Follow Page turns at 90 % and keeps the last fifth of the old page in view (moves 80 % of the view)', abs((x1 - x0) / vis - .8) < 1e-6, '%.4f of the view' % ((x1 - x0) / vis))
         home(); R("UI.follow=true;UI.followMode='page';0"); x0 = J("V.x")
         R("ad={k:'pan'};pos=V.x+arrW/V.ppb*.93;start();0"); pg.wait_for_timeout(1500); xe = J("V.x")

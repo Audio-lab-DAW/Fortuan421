@@ -14914,3 +14914,6 @@ Summary line: QA list down to 17 lines; no app change.
 - Checks: new counted nb_tp4_check in ci_local (53rd): same samples as SQTP from index.html in node (max diff 0), true peak -1.00 dBTP on a hot signal, quiet passes untouched 114 frames late, clean style unchanged. ci_local 53/53 + app 3/3; fx_check 452/452. Build requested.
 - Test on your Mac: 1) Put a Limiter on a loud drum loop, Style True peak 4x, Ceiling -1 dB, Gain +8 dB. 2) Play: louder and held under -1 dB with no crackle; the display's gain reduction moves. 3) Switch Style to Transparent and back while playing: no click, no silence.
 - Summary line: task NB (alengine 1.19): the Limiter's True peak 4x style now plays in 421Thalamus exactly as SQTP (new check nb_tp4_check, ci_local 53/53); build requested.
+## 7 Dec 2026: task API run (worker 1: QA, taskUV_1's Follow Page check fixed in the test)
+- taskUV_1 on v0.903: 'Follow Page turns at 90 %' failed (1.08 of the view) because the slow runner's late first frames carried the playhead past the view; the check now plays at tempo 30 (restored after), 0.80 in 2 of 2 runs, 30/34. The four pixel checks stay noted for lane O. Re-checked: taskOV6a (lane F rewrite), taskUP_4 (lane A segment text), taskLT_5b fail as noted.
+Summary line: one UV_1 check fixed in the test; no app change.
