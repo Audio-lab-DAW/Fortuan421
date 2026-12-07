@@ -18,7 +18,6 @@
   always runsOnSilence), Black Hole Inspiral Riser Space wakes ~13 s, knob-jump clicks list (API-43/44, Sing Synth levels lane V),
   WorkletShell comment vs odd call sizes. Timeless delay's ringing FXDEF default is KNOWN (FXXTRA.tdelay), not a bug.
   Next: run the sweep after NB's next alengine; NB may add it to ci_local.sh (NB's file).
-- 7 Dec worker 1 end of run (73 min): main still v0.903, no new task RG entry; nothing new started.
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
@@ -36,7 +35,6 @@
 - Slow runner: frames can take over 450 ms. Saved UI ('audiolab-ui') is ignored unless it has order:['arr','fx','tr','map'] (taskUP_7/9/15 fixed; ~230 tests lack it, harmless so far);
   device-panel tests need a wheel event before scrollIntoView; screenshots timeout=240000, animations='disabled'.
 - Native build (x86): cmake into /tmp/nbuild with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2.
-- `tail` here may be a different build: use /usr/bin/tail -n N.
 - 7 Dec worker 2 run 10 (started at 61 min): lab checks of the 3 new devices on alengine 1.19 all PASS (bh_ref 6/6, lattice 4/4,
   nb_quasar, acen_check, as_ref_more). Build: --target albus quasar_check inst_check acen_check as_ref_dump.
 - Check the other worker's newest log entry before an UP area (worker 2 also takes UP).
