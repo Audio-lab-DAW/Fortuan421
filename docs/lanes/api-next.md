@@ -9,7 +9,7 @@
 - Device checks: three labs covered (acen_check, as_ref_more, as_field_level, as_lattice_check, quasar_ref, nb_quasar_check, bh_ref_check,
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
-  UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
+  UV_1, UV_3, PW_4b, UP_17, PX_2e). (pwcWhy 'ctx' after restartAudio: fixed by PW 11.)
 - NATIVE DEVICE SWEEP (7 Dec): tools/native-lab/api_native_sweep.sh (10 gates, --reports adds click reports): presets cost, idle cost,
   knobs at both ends, 44.1-192 kHz under ASan, every menu preset: all PASS on alengine 1.22 (16/16). Rerun after NB's next alengine;
   run a /tmp copy (bash reads the script as it runs). Timeless delay's ringing default is KNOWN (FXXTRA.tdelay).
@@ -28,13 +28,13 @@
 - 7 Dec worker 2 run 12 (16:45-18:00 UTC): api_fx_tailsleep_cut.cpp (API-70, --q/--b/--sr) in the sweep; sweep 16/16 + lab checks PASS on alengine 1.22.
   taskIN_E 17/17 (test fix), taskDV_12 9/9 off qa-queue (eye only where a rail; gate runs it now). taskUV_2: tiles fine, link badge draw order for lane O. Gate 'for:' rule: a test runs only when an index.html commit subject
   names its task: use '# for: v<VERSION>' for tests of released or test-only work. NEVER edit api_native_sweep.sh while it runs (bash reads it as it goes): run a /tmp copy.
-- 7 Dec w1 to ~21:30 UTC: taskAPI_81-89 (automation, buses, racks, duplicate, device menu, paste, delete, Undo) pass, for: v0.907. Then taskAPI_97 tempo 10/10, taskAPI_98 piano-roll tools 7/7, taskAPI_99 split 9/9, taskAPI_100 clip duplicate 9/9, taskAPI_101/102 every other piano-roll tool 9/9 each, taskAPI_103 clip mute + move 11/11, taskAPI_104 resize/trim/velocity 11/11, taskAPI_105 those survive reopen 7/7, taskAPI_106-108 MIDI Utility (transpose, velocity, range), Arpeggiator 11/11 each.
-  Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).
-- 7 Dec w1 21:38-22:40 UTC: taskAPI_90-96 pass (group, sends into a Black Hole return, real knob drags + Undo, clip copy/paste/cut,
-  Black Hole key + Hawking 11/11, preset Undo/Redo, whole tracks into another song). FINDINGS in the log: a sidechain key whose track
-  is gone, or that closes a loop (send into the key's return, or Hawking output then key), makes 421Thalamus refuse the WHOLE song
-  (NB: unknown/loop key = no key; lane K: abxReach should follow Hawking outputs). Check: tools/native-lab/api_key_gone_check.py <albus>
-  (6 of 7 known today; albus build: see the log, -mno-sse4.2). Black Hole on the master / in a rack: menus offer things that do nothing (Black Hole lane).
+- 7 Dec w1: taskAPI_81-108 new-device tests pass (for: v0.907); gate for: check needs full history (git fetch --unshallow
+  --filter=blob:none). Black Hole on the master / in a rack: menus offer things that do nothing (Black Hole lane).
 - 7 Dec w2 23:05 UTC: NB alengine 1.23 fixed the keys: api_key_gone_check 7/7; sweep 16/16 on 1.23. v0.908 UP27 (track box names fade + tooltip). R18 so far: new panels at 1280x800 clean;
   taskUP_26 (for: task API-UP26) pins the compact cockpit's overlapping words with a ready PROPOSED patch (AS2/AS4 complete: owner to be picked). Next: R18 areas 1-8.
-- 7 Dec w2 (to ~23:00 UTC): mixer tests on v0.907: no PR3 regression; taskPM_3a, taskIN_O timing fixed; taskGS3 fixed (FGR caps' url(#fgrN)!important allowed), 40/40. Still open: taskPM_3c pan pixels (qa-queue), glass_gs2, taskGS4, taskMX_4, taskUF_2 alone; taskIN_M/S/L/X19 with '.' as argument.
+- 7 Dec w1 22:55-: NATIVE GAP AUDIT (web plays it, nbScene drops it): FIXED page-side as nbScene/nbAutoList wrappers after NP's last
+  nbScene wrapper (~53348, inside the main block: wrappers outside it never reach the block-scoped nbScene!): API-109 frozen inst tracks
+  (scene sent inst, no clips), API-110 track trim/width/phase + 'Effects off' (util after devices; api_trk_util_check.py 6/6 in albus),
+  API-111 Read automation off. NB needs (logged): pre-fader sends (t.sendPre), clip envelopes c.env (vol/pan/cut/res) + MIDI clip fades.
+  Still to audit: touch override of lanes (PASESS) in the engine; master-chain oddities. albus: CXXFLAGS=-mno-sse4.2 cmake -S native.
+- 7 Dec w2 (to ~23:00 UTC): mixer tests on v0.907: no PR3 regression; taskPM_3a, taskIN_O timing fixed; taskGS3 fixed (FGR caps' url(#fgrN)!important allowed), 40/40. Next: taskPM_3c pan pixels (qa-queue), glass_gs2, taskGS4, taskMX_4, taskUF_2 alone; taskIN_M/S/L/X19 with '.' as argument.
