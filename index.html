@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.868',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.869',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -52389,6 +52389,17 @@ document.addEventListener('scroll',e=>{const t=e.target;if(t&&t.id==='hdrclip'&&
    smaller label that ends in an ellipsis if it still does not fit (the tooltip already says the whole action). Full-size strips unchanged. */
 (function(){const st=document.createElement('style');st.id='upCss22';st.textContent='#mixWin.mxcmp .ftth{margin:3px 2px;font-size:10px;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 1px}';document.head.appendChild(st)})();
 /* ===== end of task UP22 ===== */
+
+/* ===== v0.869 (task UP23, lane U via task API, polish pass round 6, area 3: the mixer).
+   Found at 2194x1139 at 1.75x (taskUP_3, Light, compact): the stereo-field canvases behind the pans (.w9pf) are made at the browser's
+   default 300 x 150 px and keep that size until the first pan picture is drawn (at rest nothing is drawn). In the compact mixer, where
+   the master scrolls with the channels (live fix: off by default), they reached 114 px past the master, so scrolling to the end showed
+   an empty gap after it. An undrawn field canvas now takes no room; once drawn it has its own size (w9PanGeo sets style.width). Override
+   only, lane W9's code is unchanged. */
+{const st=document.createElement('style');st.id='upCss23';st.textContent=
+'#mixWin canvas.w9pf:not([style*="width"]){width:0!important;height:0!important}';
+document.head.appendChild(st)}
+/* ===== end of task UP23 ===== */
 
 
 /* ===== task UPD (the user, 4 Dec 02:43 Brussels: "it says it's updated, but then it isn't"; his yes 03:18). What was wrong: the full

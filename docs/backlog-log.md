@@ -14219,3 +14219,6 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 ## 7 December 2026: task API run (speed rows 1 to 3)
 - Row 1 was done by PA 10. Row 2 (PA 1b, follow moved by the compositor): PA's edit script tools/perf/pa/pa4.py still applies to v0.866; measured with pa_cpu.py at the user's size (cloud, 3 rounds): page CPU 310 -> 505 ms a frame, graphics 2289 -> 2826, fps 1.8 -> 1.1. Worse, so not applied (counts as done; a retry only makes sense measured on the Mac's GPU). Row 3 skipped (same method; PA 5 already cut the overview).
 - Summary line: task API: speed rows 1-3 closed (row 2 measured worse again, not applied); next row 15, the glass engine.
+## 7 Dec 2026: task API run (worker 2: mixer, v0.869 UP23)
+- The stereo-field canvases behind the mixer's pans (.w9pf) stay at the browser's 300 px default until first drawn (nothing is drawn at rest), so in the compact mixer, with the master unpinned, scrolling to the end showed a 114 px empty gap after the master. #upCss23 gives undrawn ones no size (lane W9's code unchanged); taskUP_3 checks the gap (8 px now).
+Summary line: v0.869 UP23: no empty gap after the compact mixer's master.
