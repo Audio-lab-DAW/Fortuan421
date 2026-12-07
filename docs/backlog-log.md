@@ -15194,3 +15194,8 @@ Summary line: alengine 1.22 sweep 16/16 PASS; NB's Hall/Bouncing ball fix confir
 ## 7 Dec 2026: task API run (worker 2: the three new devices' lab checks on alengine 1.22)
 - bh_ref_check 6/6, as_lattice_check 4/4, nb_quasar_check and as3_acen_check PASS on alengine 1.22; the sweep's knob-click reports ran too (report only). Nothing for NB or the device lanes.
 Summary line: Black Hole, Quasar and Proxima Centauri lab checks all pass on alengine 1.22.
+
+## 7 December 2026: task GEM run (missing UI test: taskSC_K2.py)
+- Standing work (2): wrote `tools/ui-tests/taskSC_K2.py` (`# for: task GEM-10`, target `task SC-K2`, v0.515: X7 LFO orbit and X5 stereo phase dot / correlation angle), covering LFO orbit geometry, colours (`LOOK.tick`/`LOOK.unit`), quarter marks, synced/free Hz + degree labels (e.g. `0.604 Hz  224°`), live playback phase advance, compact `.mgrid2`/narrow/non-LFO guards, `ANZD.stereo`/`scpDot` newest-point dot and guards, `ANZD.corr`/`scpTxt` real Unicode minus and phase angle (`−0.50  120°`), `#scLfoChk` Settings persistence, Light performance mode, and Light theme.
+- Verified Python compile (`py_compile`) and all 43 embedded JS snippets (`node`); headless Chromium run blocked by sandbox (pending API/QA verification).
+Summary line: task GEM: added missing UI test `tools/ui-tests/taskSC_K2.py` (`# for: task GEM-10`) for SC-K2 LFO orbit and stereo phase dot.
