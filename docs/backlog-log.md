@@ -14541,3 +14541,7 @@ Summary line: UP round 9 area 3 clean.
 ## 7 Dec 2026: task API run (worker 1: Proxima crystal ratios check)
 - New tools/native-lab/as_lattice_check.py (no build): the 12 mode ratios of Cubic, Hex, Quasi and Harmonic in acen.cpp against tools/as-lab/reference.json's exact numbers: 4/4 match (acen_check only hears Cubic's first four). For lane NP/NB: may add it to ci_local.sh.
 - Summary line: Proxima's crystal tables checked against the lab, all match; no app change.
+
+## 7 Dec 2026: task API run (worker 1: UP round 9 area 4)
+taskUP_12 (device names, knob grid, preset tooltips, dark + Light) and taskUP_20 (Proxima Plain view) pass; taskUP_4 still waits on the user. No app change.
+Summary line: UP round 9 area 4 clean.
