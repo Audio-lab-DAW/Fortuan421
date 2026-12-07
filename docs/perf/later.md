@@ -44,3 +44,9 @@ The API lane takes only items of a lane that has logged complete (and not reopen
 | 23 | VIRTUAL lists: the track list, browser and long menus build only the rows you can see | fewer of the 8853 elements | API |
 | 24 | No garbage in the frame: reuse arrays and objects (pools, typed arrays), so the garbage collector never pauses a frame | removes random long frames | API |
 | 25 | CSS containment (contain: strict, content-visibility) on every panel, so a change inside one panel never makes the browser re-check the others | smaller style and layout work | API |
+
+## Row 15 measurements from task PR2 (7 Dec 2026, 02:00 Brussels; PR 40, v0.864)
+- Cloud (SwiftShader), gate size, playing, mixer + devices open: the GPU process is ~885 ms a second busy and almost all of it is WebGL command buffers, i.e. the glass engine. Glass -> Solid: 1.9 -> 20 fps (GPU 885 -> 2 ms/s). Light engine layers hidden: no change. Page copies (UVP) off: no change. Mixer closed: 1.9 -> 4.1 fps. Sharp copy off (sharp:0): 1.9 -> 2.6 fps.
+- Per frame while playing every engine re-renders: GLE pyramid + faces, the mixer's GLF layer two scene draws (pyramid + sharp copy at up to 4 MP) + flat pyramid + faces. Cheap next targets: the GLF scene/flat pyramid only where faces are (like sharpRegs), and faces redrawn only where the backdrop under them changed.
+- Done in PR 40: `sharpRegs` (the sharp copy only under the faces that use it, same pixels). Measure with the in-app report (Performance > Record 60 s, now with by-name times, long frames, per-second CPU of page/GPU/audio, and a Chromium trace in the desktop app) or /tmp-free: `AL_CHROME=/usr/bin/google-chrome python3 tools/perf/frame_budget.py --size gate --secs 8 --report`.
+
