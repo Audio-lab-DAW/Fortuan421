@@ -15492,3 +15492,8 @@ Summary line: taskGS3 test updated for the FGR fader glass caps, 40/40; no app c
 - Started at 59 minutes; speed row 15 still waits on the Mac report, no index.html change since R17, QA list all noted, no new task RG entry, NB did not change keys.
 - New taskAPI_97 (for: v0.907): setBpm with Quasar and Proxima tracks: 421Thalamus scene bpm follows, notes and clip places stay in beats, Undo and Redo, 10/10.
 Summary line: one more new-device test (tempo change), passes; nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: piano-roll tools on the new instruments; run end)
+- New taskAPI_98 (for: v0.907): Quantize and Octave up from the piano roll on Quasar and Proxima clips change the notes and the 421Thalamus scene; two Undos restore both, 7/7.
+- Run ends at the 75-minute soft stop; cheat sheet updated.
+Summary line: two new-device tests added this run (97, 98), both pass; nothing for the user to decide.
