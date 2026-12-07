@@ -14525,7 +14525,7 @@ Summary line: UP round 9 area 3 clean.
 - Verified Python and all 33 embedded JS snippets (`py_compile` + `node` `vm.Script` clean); headless run is unavailable in this sandbox (`No module named 'playwright'`), so API/QA should run `python3 tools/ui-tests/taskPX_2b.py` headless and switch `# for: task GEM-4` to `# for: task PX` once passing.
 - Summary line: task GEM wrote missing UI test `tools/ui-tests/taskPX_2b.py` (`# for: task GEM-4`) for task PX 2b (syntax-checked; needs headless run by API/QA).
 
-## 7 December 2026, 07:25 Brussels: task NB build request (NP 29)
+## 7 December 2026, 07:03 Brussels: task NB build request (NP 29)
 - Tag: native-app-112 is still the newest (my v0.874 evport build); no request of mine was open. NP 29 asked 'NB: please request a build' (alengine 1.14, the count-in's clicks from 421Thalamus).
 - ci_local.sh --app: PASS 49/49 checks + the packaged app 3/3 runs on 2 cores (info only: as_ref_more 11 of 20 presets' length within the lab tolerance, as before). Build requested (native/app-build-request.txt).
 - Test on your Mac (once the new build is out): count-in on (1 and 2 bars, 90 and 120 bpm), press Play: the clicks come in time with the song's first beat and the song never starts before the count-in ends. RL1 still first: add a VST3 instrument into an open song, it sounds.
