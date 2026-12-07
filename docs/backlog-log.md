@@ -15502,3 +15502,8 @@ Summary line: two new-device tests added this run (97, 98), both pass; nothing f
 - taskAPI_99 (for: v0.907): Split at playhead on Quasar and Proxima Centauri clips gives two clips with the right start, length and offset,
   a fresh id, both reach the stand-in 421Thalamus scene, Undo gives back one clip: 9/9. No app change.
 Summary line: one more device test passes (clip split on Quasar and Proxima), nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: Duplicate clip on the new instruments; run end)
+- taskAPI_100 (for: v0.907): Duplicate on Quasar and Proxima Centauri clips puts the copy right after, same notes, fresh id, selected,
+  both reach the stand-in 421Thalamus scene, Undo removes the copy: 9/9. No app change.
+Summary line: one more device test passes (clip duplicate on Quasar and Proxima), nothing for the user to decide.
