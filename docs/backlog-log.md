@@ -15317,3 +15317,6 @@ Summary line: UP round 17 area 6 clean; next R17 areas 7 and 8.
 ## 7 Dec 2026: task API run (worker 1: UP round 17 area 7, run end)
 - v0.907: taskUP_7 24/24, UP_15 24/24, taskAPI_1 9/9 (menus, palette, start screen, notifications), dark and Light. No app change.
 Summary line: UP round 17 area 7 clean; only area 8 left in R17.
+## 7 Dec 2026: task API run (worker 1: UP round 17 area 8, round complete)
+- v0.907: taskUP_8 all ok and taskUP_16 all ok (Mastering page, export windows, racks), dark and Light; Mastering screenshot looked at, nothing new. Round 17 complete: every area clean except the known taskUP_4 contrast item (the user's decision). No app change.
+Summary line: UP round 17 complete on v0.907; round 18 after the next index.html change.
