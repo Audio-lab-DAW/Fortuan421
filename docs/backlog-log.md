@@ -15479,3 +15479,7 @@ Summary line: API-96 whole-track copy between songs for Quasar and Proxima Centa
 ## 7 Dec 2026: task API run (worker 2: 16 more mixer tests on v0.907; run end)
 - Two at a time: taskPX_2b and taskMX_1 pass. PM_3b/3c/3d/4a 'mixer comes to rest' fail only under load (PM_3a passed alone; PM_3c rests alone). taskPM_3c's pan-pixel check fails the same before PR3: new qa-queue line. glass_gs1 known (load only). glass_gs2, taskGS3 (other backdrop-filter rules beside the guard), taskGS4 (screenshot timeout), taskMX_4 (Kick hash, export vs playback under load), taskUF_2 (timeout) not judged yet; taskIN_M/S/L/X19 need the folder ('.') as argument: re-run next time. No app change.
 Summary line: no PR3 regression found in the mixer tests; leftovers listed for the next API run.
+
+## 7 Dec 2026: task API run (worker 1: run end, stability and names)
+- taskAPI_90 to 96 rerun together on main v0.907: all pass (58 checks). No visible 'Alpha Centauri' or '421Brain' in the three new devices' panels, tooltips, commands or device descriptions. Gate of 23:00 Brussels not started yet when checked.
+Summary line: API run end, new tests stable, names clean; NB and lane K have the sidechain key findings.

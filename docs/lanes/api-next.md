@@ -10,12 +10,9 @@
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
   UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
-- 7 Dec worker 1 (run 13:00-14:15 UTC): NATIVE DEVICE SWEEP, tools/native-lab/api_native_sweep.sh (builds + runs 10 gates, --reports adds
-  2 click reports): presets cost (Proxima/Quasar 41, Black Hole 16), idle cost (57 fx, 39 inst), knobs at both ends (1133 fx, 2126 inst),
-  44.1-192 kHz + call sizes under ASan, every menu preset (1018 fx, 881 inst): all PASS. Findings for NB in the log: later.md row 34 (6 fx
-  always runsOnSilence), Black Hole Inspiral Riser Space wakes ~13 s, knob-jump clicks list (API-43/44, Sing Synth levels lane V),
-  WorkletShell comment vs odd call sizes. Timeless delay's ringing FXDEF default is KNOWN (FXXTRA.tdelay), not a bug.
-  Next: run the sweep after NB's next alengine; NB may add it to ci_local.sh (NB's file).
+- NATIVE DEVICE SWEEP (7 Dec): tools/native-lab/api_native_sweep.sh (10 gates, --reports adds click reports): presets cost, idle cost,
+  knobs at both ends, 44.1-192 kHz under ASan, every menu preset: all PASS on alengine 1.22 (16/16). Rerun after NB's next alengine;
+  run a /tmp copy (bash reads the script as it runs). Timeless delay's ringing default is KNOWN (FXXTRA.tdelay).
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
@@ -32,8 +29,12 @@
 - 7 Dec worker 2 run 12 (16:45-18:00 UTC): api_fx_tailsleep_cut.cpp (API-70, --q/--b/--sr) in the sweep; sweep 16/16 + lab checks PASS on alengine 1.22.
   taskIN_E 17/17 (test fix), taskDV_12 9/9 off qa-queue (eye only where a rail; gate runs it now). taskUV_2: tiles fine, link badge draw order for lane O. Gate 'for:' rule: a test runs only when an index.html commit subject
   names its task: use '# for: v<VERSION>' for tests of released or test-only work. NEVER edit api_native_sweep.sh while it runs (bash reads it as it goes): run a /tmp copy.
-- 7 Dec w1 21:00 UTC: taskAPI_81 7/7, 82 9/9; GEM SC_L1 17/17 + SC_L2 21/21 (test fixes, now for: v0.907), SC_K1/J/I1 pass; manual pages' ranges match FXDEF. Finding: Freeze AND Bounce of Quasar/Proxima with 421Thalamus off = silent clip (guard in trackRender, for QS3/AS4). Next: R18 after next index.html change; 22:00 UTC gate.
-- Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).
-- 7 Dec w1 run end (~22:50 UTC): taskAPI_84 (duplicate tracks of the three new devices) 16/16, taskAPI_85 (Black Hole via device menu) 8/8, taskAPI_86 (paste into another song) 5/5, taskAPI_87 (off/on, Delete, Undo) 7/7, taskAPI_88 (delete Quasar/Proxima track, Undo) 9/9, taskAPI_89 (Paste after this) 6/6. Device menu now fully covered for the Black Hole. Next: R18 after the next index.html change.
-- Run end check: v0.907 lint + smoke clean, QA list fully noted, no new RG entry. Resumed at 74 min (7 Dec): no index.html change since v0.907, so R18 still waits; no task started.
+- 7 Dec w1 to ~21:30 UTC: taskAPI_81-89 (automation, buses, racks, duplicate, device menu, paste, delete, Undo) pass, for: v0.907.
+  Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).
+- 7 Dec w1 21:38-22:40 UTC: taskAPI_90-96 pass (group, sends into a Black Hole return, real knob drags + Undo, clip copy/paste/cut,
+  Black Hole key + Hawking 11/11, preset Undo/Redo, whole tracks into another song). FINDINGS in the log: a sidechain key whose track
+  is gone, or that closes a loop (send into the key's return, or Hawking output then key), makes 421Thalamus refuse the WHOLE song
+  (NB: unknown/loop key = no key; lane K: abxReach should follow Hawking outputs). Check: tools/native-lab/api_key_gone_check.py <albus>
+  (6 of 7 known today; albus build: see the log, -mno-sse4.2). Black Hole on the master / in a rack: menus offer things that do nothing (Black Hole lane).
+- Next: when NB changes keys, rerun api_key_gone_check.py (want 7/7) and taskAPI_94; UP R18 after the next index.html change.
 - 7 Dec w2 21:15-22:40 UTC: mixer tests on v0.907 vs c9e53b2^ (before PR3): no regression; taskPM_3a, taskIN_O test timing fixed. Next: taskPM_3c pan pixels (qa-queue), glass_gs2, taskGS3, taskGS4, taskMX_4, taskUF_2 alone; taskIN_M/S/L/X19 with '.' as argument.
