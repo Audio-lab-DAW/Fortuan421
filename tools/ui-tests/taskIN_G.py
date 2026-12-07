@@ -66,6 +66,8 @@ CAP = r"""(()=>{const txt=[],grh=[],bars=[],arcs=[0];const oh=INS.grh,ob=ingBar;
   const f=S.tracks[0].fx[0],X=vizInst(f);try{const W=%d,H=%d;if(f.type==='comp')vizComp(g,W,H,f,X);else if(f.type==='ott')vizOTT(g,W,H,f,X);else VIZX[f.type](g,W,H,f,X)}finally{INS.grh=oh;ingBar=ob;pm2Q=oq}
   return JSON.stringify({txt,grh,bars,arcs:arcs[0],tr:(INSG.st.get(f.id+'|c')||{}).tr||[]})})()"""
 def cap(w=520, h=200): return json.loads(R(CAP % (w, h, w, h)))
+def cap_with(w, h, expr):  # (task API-76) the drawing and the device's own reading in one call: a slow runner moves pink noise between two calls
+    a, b = json.loads(R('JSON.stringify([JSON.parse(' + (CAP % (w, h, w, h)) + '),' + expr + '])')); return a, b
 def shot(name):
     try: pg.locator('canvas.viz').nth(0).screenshot(path=os.path.join(OUT, name))
     except Exception as e: print('   (shot)', e)
@@ -73,6 +75,9 @@ def shot(name):
 # 2. compressor, live, 1 kHz sine at -6 dBFS: threshold -18, 4:1
 play('Sine', [{'type': 'comp', 'p': {'threshold': -18, 'ratio': 4, 'attack': 10, 'release': 200, 'makeup': 0}}], 2500)
 D = cap(); tr = D['tr']
+for _ in range(12):  # (task API-76) the trail gains a point per drawn frame: a slow runner needs more than 2.5 s for 30
+    if len(tr) >= 60: break
+    pg.wait_for_timeout(500); D = cap(); tr = D['tr']
 xin, xo = (tr[-2], tr[-1]) if len(tr) >= 2 else (-99, -99)
 red = R("vizInst(S.tracks[0].fx[0]).k.reduction"); model = R("ingRed(-6,-18,4,6)")
 print('    live point', round(xin, 2), round(xo, 2), 'reduction', round(red, 2), 'curve', round(model, 2))
@@ -137,14 +142,14 @@ ck('G4 ballistics: falls 25 dB/s (10 dB gone in 0.4 s), the tick held 2 s then f
 
 # 7. OTT, Multiband, De-Esser with pink noise
 play('Pink', [{'type': 'ott', 'p': {'depth': 100, 'time': 120, 'up': 70, 'down': 75}}], 2000)
-D = cap(520, 200); red = R("JSON.stringify(vizInst(S.tracks[0].fx[0]).comps.map(c=>c.reduction))"); red = json.loads(red)
+D, red = cap_with(520, 200, 'vizInst(S.tracks[0].fx[0]).comps.map(c=>c.reduction)')
 print('    OTT bars', [round(b['gr'], 2) for b in D['bars']], 'reported', [round(-r, 2) for r in red])
 T = [x[0] for x in D['txt']]
 ck('OTT: one bar per band: each bar shows the reading it was given (it rises at once), and that reading is the band\'s reduction (read a moment later, within 1 dB)', len(D['bars']) == 3 and all(abs(b['d'] - b['gr']) < .01 or b['d'] > b['gr'] for b in D['bars']) and all(abs(b['gr'] + r) < 1.0 for b, r in zip(D['bars'], red)), [(round(b['gr'], 2), round(b['d'], 2), round(-r, 2)) for b, r in zip(D['bars'], red)])
 ck('OTT: the band edges and the numbers', all(s in T for s in ('< 120 Hz', '120 Hz to 2.5 kHz', '> 2.5 kHz', '0', '1', '3', '10', '30')), T[:40])
 shot('inG_ott.png')
 play('Pink', [{'type': 'mband', 'p': {'t1': -40, 't2': -40, 't3': -40, 'r1': 4, 'r2': 4, 'r3': 4}}], 2000)
-D = cap(580, 200); red = json.loads(R("JSON.stringify(vizInst(S.tracks[0].fx[0]).B.map(b=>b.comp.reduction))"))
+D, red = cap_with(580, 200, 'vizInst(S.tracks[0].fx[0]).B.map(b=>b.comp.reduction)')
 T = [x[0] for x in D['txt']]
 print('    Multiband bars', [round(b['gr'], 2) for b in D['bars']], 'reported', [round(-r, 2) for r in red])
 ck('Multiband: three bars with the bands\' reductions (%s dB)' % ', '.join('%.1f' % -r for r in red), len(D['bars']) == 3 and all(abs(b['gr'] + r) < .6 for b, r in zip(D['bars'], red)) and max(-r for r in red) > 1)

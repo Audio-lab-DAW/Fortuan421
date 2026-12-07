@@ -15247,3 +15247,7 @@ Summary line: taskFB passes (timing in the test); the gate's v0.871 FB failure c
 ## 7 Dec 2026: task API run (worker 2: UP round 16, newest part of v0.906)
 - PR3's v0.906 (Mixer pictures at most ~30 a second, cable dots every 66 ms): read through, no bug found (one drawMixer call per frame, odd frames still reach the original, which skips them). taskUP_3, 11, 19 (mixer, dark and Light, screenshots looked at) pass.
 Summary line: UP round 16 area 3 (mixer) clean on v0.906; next R16 area 1.
+
+## 7 Dec 2026: task API run (worker 1: QA taskIN_G, the dynamics displays)
+- Not lane E's bug: the trail gains one point per drawn frame and the runner drew 27 in 2.5 s; the OTT and Multiband bars were compared with the devices' readings taken one slow call later on moving pink noise (1.05 dB off). Test-only fix (API-76): the trail check waits for more frames (up to 6 s) and the bars and readings are read in one call; 31/31 twice. No app change; lane E need not act.
+Summary line: taskIN_G passes (timing in the test); off lane E's list.
