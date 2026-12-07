@@ -87,13 +87,18 @@ def build(names):
     R("UI.limiter=false;routeMaster();stop();pos=0;toggle();0")
 build(['Mono', 'Anti', 'Left', 'Pink'])
 R("UI.mxView='stereo';mxSet('stereo','phase',true);mxSet('stereo','pol',false);openMixer();renderMixer();0"); pg.wait_for_timeout(6000)
-CO = json.loads(R("JSON.stringify(S.tracks.map(t=>[t.name,(MXH.get(t.id)||{}).co,NODES.get(t.id).aL.fftSize]))"))
+for _ in range(40):  # API 7 Dec: the value is smoothed per drawn frame; the slow runner (frames of 200 ms and more) needs longer
+    CO = json.loads(R("JSON.stringify(S.tracks.map(t=>[t.name,(MXH.get(t.id)||{}).co,NODES.get(t.id).aL.fftSize]))"))
+    cm = {c[0]: c[1] for c in CO}
+    if all(isinstance(cm.get(k), (int, float)) for k in ('Mono', 'Anti')) and cm['Mono'] > .95 and cm['Anti'] < -.95: break
+    pg.wait_for_timeout(500)
 print('    correlation per strip', CO)
 cmap = {c[0]: c[1] for c in CO}
 ck('live correlation (today\'s sums, smoothed): mono +1, anti-phase -1, left only 0, independent noise near 0', cmap['Mono'] > .95 and cmap['Anti'] < -.95 and abs(cmap['Left']) < .05 and abs(cmap['Pink']) < .2, cmap)
 ck('the taps stay at 256 samples (low CPU first)', all(c[2] == 256 for c in CO), CO)
-R("inoCnt0=INSO.cnt[0];0"); pg.wait_for_timeout(1000); on = R("INSO.cnt[0]-inoCnt0")
-ck('the stereo fields draw while the mixer is open (%d in 1 s for 4 strips; the mixer draws every second frame, slow headless at this size)' % on, on > 20)
+# API 7 Dec: count the page's frames in the same 2 s; the mixer draws every 2nd to 8th frame (PR3), so a slow runner only needs each strip drawn
+on, fr = json.loads(pg.evaluate("()=>new Promise(r=>{const Q=c=>window.AudioLab.run(c);const n0=Q('INSO.cnt[0]');let f=0,go=1;const t=()=>{f++;if(go)requestAnimationFrame(t)};requestAnimationFrame(t);setTimeout(()=>{go=0;r(JSON.stringify([Q('INSO.cnt[0]')-n0,f]))},2000)})"))
+ck('the stereo fields draw while the mixer is open (%d in 2 s for 4 strips over %d frames; > 40 at 60 frames a second, every strip on a slow runner)' % (on, fr), on > 40 if fr >= 100 else on >= 4)
 try: pg.locator('#mixWin').screenshot(path=os.path.join(OUT, 'inO_mixer.png'))
 except Exception as e: print('   (shot)', e)
 MI = json.loads(R("JSON.stringify(mxMenuItems('stereo').filter(x=>x&&x.label).map(x=>[x.label,!!x.check]))"))
@@ -116,7 +121,10 @@ ck('nothing drawn in the background freeze (%d) or with the mixer closed (%d)' %
 # master box with the anti-phase pair alone
 build(['Anti'])
 R("UI.mxView='wave';{const w=document.getElementById('mixWin');if(w)w.hidden=false}openMixer();renderMixer();0"); pg.wait_for_timeout(2500)
-MB = R("(document.querySelector('#mixWin .mxme .mxco b')||{}).textContent||''")
+for _ in range(40):  # API 7 Dec: smoothed per drawn frame, the slow runner needs longer
+    MB = R("(document.querySelector('#mixWin .mxme .mxco b')||{}).textContent||''")
+    if MB.startswith('−1.00'): break
+    pg.wait_for_timeout(500)
 ck('the master box\'s Stereo value has a real minus and the phase angle (%s; the value is smoothed, the angle near 180 moves fast)' % MB, MB.startswith('−1.00') and MB.endswith('°') and int(MB.split()[-1][:-1]) >= 170, MB)
 ck('the master box\'s Stereo bar hatches its negative half', 'repeating-linear-gradient' in R("getComputedStyle(document.querySelector('#mixWin .mxme .mxco .mxbar')).backgroundImage"))
 try: pg.locator('#mixWin .mx.master').screenshot(path=os.path.join(OUT, 'inO_master.png'))

@@ -39,6 +39,9 @@ with sync_playwright() as p:
     ok(wait_rest(pg, R, 90), 'rests again after the key press')
     # a resize wakes it (FITV)
     w0 = R("PM3A.wakes"); pg.set_viewport_size({'width': 1500, 'height': 1000}); pg.wait_for_timeout(600)
+    for _ in range(14):  # API 7 Dec: on the slow runner the wake can come a frame or two after 600 ms
+        if R("PM3A.wakes") > w0: break
+        pg.wait_for_timeout(250)
     ok(R("PM3A.wakes") > w0, 'a resize wakes the mixer', [R("PM3A.wakes") - w0])
     ok(wait_rest(pg, R, 90), 'rests again after the resize')
     # playing wakes it, and the strips move again

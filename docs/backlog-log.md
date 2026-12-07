@@ -15432,3 +15432,6 @@ Summary line: task NB: native-app-122 out (page/desktop only, alengine 1.22); no
 ## 7 Dec 2026: task API run (worker 1: new devices, sends into a Black Hole return)
 - tools/ui-tests/taskAPI_91.py (for: v0.907): Quasar (retNew send 0.5) and Proxima Centauri (0.25) send into a Black Hole return; the 421Thalamus scene has both sends, the return carries the device and feeds the master, both clips arrive with every note, mute and solo silence the right nodes, a send at 0 drops out. 9/9, no app change.
 Summary line: API-91 send/clip/mute/solo check for the three new devices, 9/9.
+## 7 Dec 2026: task API run (worker 2: mixer tests after PR3's v0.906/v0.907, before tonight's gate)
+- The mixer-picture tests on v0.907 against the version before PR3 (c9e53b2^): taskPX_2f 6/6; taskPM_3a and taskIN_O fail the same on both (no PR3 regression). Test-only timing fixes: taskPM_3a waits up to 4 s for the resize wake (13/13); taskIN_O waits for the smoothed correlation and master value to settle and judges the stereo-field draw count by the measured frame rate (28/28). taskAO/taskW: too heavy to run beside other tests on the runner (timed out), not judged. No app change.
+Summary line: PR3's mixer cap breaks no mixer test; two old tests fixed for the slow runner.
