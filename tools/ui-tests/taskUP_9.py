@@ -18,7 +18,8 @@ FAIL = []
 def ok(c, m, d=''):
     print(('ok   ' if c else 'FAIL ') + m + (('   ' + str(d)[:400]) if d != '' else ''), flush=True)
     if not c: FAIL.append(m)
-INIT = "if(!sessionStorage.getItem('c1i')){sessionStorage.setItem('c1i','1');localStorage.setItem('audiolab-ui',JSON.stringify({splash:false,lat3:1}))}"
+# for: task API-UP15b (7 Dec): the start-up glass check (fps < 45 on a slow runner) switches to light glass and shows a notice mid-test: mark it done
+INIT = "if(!sessionStorage.getItem('c1i')){sessionStorage.setItem('c1i','1');localStorage.setItem('audiolab-ui',JSON.stringify({splash:false,lat3:1,glassChecked:1}))}"
 LIGHT = "lfTmPick(TM_HOOKS.list().find(x=>x.modes.includes('light')).id,'light')"
 def page(p, w, h):
     b = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])

@@ -14487,3 +14487,7 @@ renderMixer wrapper keeps the master's mxtight class and the strips' --fh/--sh/-
 ## 7 Dec 2026: task API run (speed row 20 planned)
 Started at 74 minutes, so only a planning task: row 20 (picture atlases) audited. Knobs and buttons are mostly DOM/CSS, mixer knobs belong to row 15's glass engine; the one canvas knob (Proxima's asKnob) rests when idle. Plan written in docs/perf/later.md, low rank, build only if a drag trace shows over ~0.5 ms a frame.
 Summary line: row 20 planned, nothing to build now (no app change).
+
+## 7 Dec 2026: task API run (worker 2: UP round 9, level view and area 1)
+Level view at 60, 110, 180, 260 px, dark + Light: clean. taskUP_1, 9, 17 pass; taskUP_9 failed once with everything transparent (the start-up glass check's switch mid-test) and now marks the check done like taskUP_7/15.
+Summary line: UP round 9 level view + area 1 clean; taskUP_9 test-only fix.
