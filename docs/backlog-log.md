@@ -14383,3 +14383,6 @@ Summary line: speed row 23a census done (tool kept); 23b next.
 - Fractal (DVA 6, darker blue icon) looked at in dark and Light: clean. taskUP_1, 9, 17 pass. Found in the Performance window: task PR2's recording length picker (15 to 120 s) beside 'Record 60 seconds' kept navy ink on the dark glass face, an empty dark box in both themes. Block #upCss24 gives it the Record button's ink (override only, PR2's code unchanged); taskUP_17 checks it. Lint + smoke pass.
 - Test on your Mac: open Performance (the CPU read-out): the box after 'Record 60 seconds' shows '60 s'.
 Summary line: task API v0.888 UP24: the Performance window's recording length reads again; UP round 8 area 1 done, next area 2.
+## 7 Dec 2026: task API run (speed row 23b tried, not applied)
+content-visibility:auto on the mixer strips measured in a scratch copy (frame_budget --ab, gate): playing -4 % (inside the noise), idle drew many more frames, and on-screen strips would clip anything drawn past their edges. Reverted (never applied to the app); notes in docs/perf/later.md.
+Summary line: speed row 23b no gain, not applied; row 23 left for real virtual lists by lanes A/K only if the Mac shows the need.
