@@ -14727,3 +14727,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - GEM's taskSC_I2 found two real bugs: with 'Scales and rings on controls' off, the Shortcuts page's search box vanished (it shares the class .scS with the fader ticks) and the fader ticks stayed (the 6 Dec live fix lfScaleTicks forces display:block). v0.900: own block apiScOff after the live fix (off hides the fader ticks, the search box stays). Test fixes: the test's own 404s, a missing key when UI.scRings is unset, the 'colors' card counts as Appearance. 20/20; lint and smoke clean.
 - Test on your Mac: Settings > Appearance, untick 'Scales and rings on controls': the small ticks next to faders go away; open Settings > Shortcuts: the search box is still there.
 - Summary line: v0.900: the scales-off switch hides fader ticks and no longer hides the Shortcuts search; taskSC_I2 20/20.
+
+## 7 Dec 2026: task API run (worker 2: UP round 12 areas 6 and 8)
+- On v0.900: taskUP_6 and 14 (all Settings tabs, Shortcuts after the scales-off fix) and taskUP_8 and 16 pass dark + Light; taskMQ_1 (the other test reading the scales setting) 18/18. No app change.
+- Summary line: UP round 12 areas 6 and 8 clean.
