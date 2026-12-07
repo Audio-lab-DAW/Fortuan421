@@ -15413,3 +15413,7 @@ Summary line: API-87 menu off/on/delete/undo check for the Black Hole, 7/7.
 ## 7 Dec 2026: task API run (worker 1: new devices, deleting their tracks and Undo)
 - tools/ui-tests/taskAPI_88.py (for: v0.907): a Quasar track and a Proxima Centauri track deleted with delTrack leave the tracks and the engine scene; Undo brings each back in place with its id, every value and its scene node. 9/9, no app change.
 Summary line: API-88 delete-track and Undo check for Quasar and Proxima Centauri, 9/9.
+
+## 7 Dec 2026: task API run (worker 1: new devices, Paste after this)
+- tools/ui-tests/taskAPI_89.py (for: v0.907): a copied Black Hole pasted with Paste after this lands right after the Saturate (values kept, fresh id), the engine scene follows, one Undo takes it back. 6/6, no app change.
+Summary line: API-89 Paste after this check for the Black Hole, 6/6.
