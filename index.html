@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.866',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.867',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -55849,6 +55849,7 @@ function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltp
   const last=SM.filter(s=>s.mt&&s.mt.procs).pop();if(last)L.push('  processes at the end: '+last.mt.procs.map(p=>(p.type==='Tab'||p.type==='Renderer'?'page':p.type)+(p.name&&p.type!=='GPU'?' ('+String(p.name).slice(0,22)+')':'')+' '+Math.round(p.cpu||0)+'%'+(p.mem?' '+Math.round(p.mem/1024)+' MB':'')+(p.wakeups?' '+Math.round(p.wakeups)+' wakeups/s':'')).join(' · '));
   L.push('  (the "Processes" line in MEMORY above covers only the last second; this table is the whole recording)')}
  const hp=SM.filter(s=>s.heap).map(s=>s.heap);if(hp.length)L.push('  page heap: start '+pr2F(hp[0],0)+' MB · end '+pr2F(hp[hp.length-1],0)+' MB · max '+pr2F(Math.max(...hp),0)+' MB');
+ L.push('','== MAP WAVE (the song wave in the Map strip)');L.push('  recordings since the app started: '+PR2W.n+' · longest wait between two: '+pr2F(PR2W.max,0)+' ms · waits longer than the master analysers hold (2048 samples, the old holes): '+PR2W.over+' · own analysers '+(PR2W.a?'on':'off'));
  /* 5. graphics */
  L.push('','== GRAPHICS CARD');L.push('  WebGL: '+pr2Gl());
  if(PR2.gpu){const st=PR2.gpu.status||{};L.push('  Chromium features: '+Object.keys(st).map(k=>k+' '+st[k]).join(' · '));const g=PR2.gpu.gpu;if(g)L.push('  GPU: '+(g.renderer||'?')+(g.devices&&g.devices.length?' · devices '+g.devices.map(d=>(d.name||(d.vendor+':'+d.device))+(d.active?' (active)':'')).join(', '):''))}
@@ -55881,7 +55882,22 @@ function pr2Ctl(after){if(!after||after.nextSibling&&after.nextSibling.classList
    if(D&&D.perf&&D.perf.save)D.perf.save(nm,t,true).then(f=>{if(f)b.textContent='Saved';setTimeout(()=>{b.textContent='Save file'},1600)});else pr2Download(nm+'.txt',t)};
   const cp=d.querySelector('#ltpCp');if(cp)cp.before(b)}
   const b=d&&d.querySelector('#pr2Save');if(b)b.textContent=PR2.file&&String(txt).includes(PR2.file)?'Show file':'Save file'}catch(e){}return r}}
-window.PR2_HOOKS={st:PR2,setSec:pr2SetSec,fx:pr2Fx,sections:pr2Sections};
+/* ===== task PR2, part 2 (Ilja, 7 Dec 2026, 02:23: "the wave on the bottom looks choppy ... when you pause it, it all glues back together"):
+   the Map strip's song wave (lfSgRec) took its samples from the master analysers, which hold only 2048 samples (43 ms at 48 kHz). When the
+   wave's turn came less often than that (a slow frame; lfMvTick also draws every second frame), the columns in between got no sound and
+   stayed flat: holes. The Map now has its own pair of listening-only analysers on the output (16384 samples, 341 ms at 48 kHz; nothing
+   is added to the sound) and each recording covers all the time since the last one. 421Thalamus's master samples reach them the same way
+   (task NB's analyser path). The report counts the recordings and the longest wait between two. ===== */
+const PR2W={ctx:null,a:null,n:0,over:0,max:0,t:0};
+function pr2MapTap(){try{if(typeof ctx==='undefined'||!ctx||!outBus||ctx.state==='closed')return null;if(PR2W.ctx===ctx&&PR2W.a)return PR2W.a;
+  const sp=ctx.createChannelSplitter(2),L=ctx.createAnalyser(),R=ctx.createAnalyser();L.fftSize=R.fftSize=16384;L.smoothingTimeConstant=R.smoothingTimeConstant=0;
+  outBus.connect(sp);sp.connect(L,0);sp.connect(R,1);PR2W.ctx=ctx;PR2W.a=[L,R];return PR2W.a}catch(e){return null}}
+{const _r=lfSgRec;lfSgRec=function(L,R,o,use,sr){const T=UI.pr2Wave===false?null:pr2MapTap(),now=performance.now(),gap=PR2W.t?now-PR2W.t:0;PR2W.t=now;
+  if(gap>0&&gap<1000){PR2W.n++;if(gap>PR2W.max)PR2W.max=gap;if(gap/1000*sr>2048)PR2W.over++}
+  if(!T)return _r.apply(this,arguments);
+  const L2=anzTD(T[0],now),R2=anzTD(T[1],now),len=L2.length,u=Math.min(len,Math.max(use,gap>0&&gap<1000?Math.round(sr*gap/1000)+128:use));
+  return _r.call(this,L2,R2,len-u,u,sr)}}
+window.PR2_HOOKS={st:PR2,wave:PR2W,setSec:pr2SetSec,fx:pr2Fx,sections:pr2Sections};
 /* ===== end task PR2 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
 /* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
