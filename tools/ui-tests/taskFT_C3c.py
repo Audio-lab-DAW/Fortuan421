@@ -87,7 +87,8 @@ with sync_playwright() as p:
     # pad top left: select track 1, play from section 1 (stopped)
     R("selectTrack(S.tracks[1].id)"); msg(R, LP, [0x90, 81 + 2, 127], [0x90, 83, 0]); pg.wait_for_timeout(300)
     ok(J(R, "play.on") and J(R, "selT") == tracks[2]['id'], 'pad 3 of the top row: track 3 selected, the song plays from section 1')
-    R("stop()"); pg.wait_for_timeout(200)
+    # (task API-73) at the song's tempo a slow runner plays past section 3 before the queue checks are read: this part runs at 40 BPM
+    R("stop()"); bpm0 = J(R, "S.bpm"); R("setBpm(40)"); pg.wait_for_timeout(200)
     msg(R, LP, [0xB0, 79, 127], [0xB0, 79, 0]); pg.wait_for_timeout(300)
     ok(J(R, "play.on") and abs(J(R, "curBeat()") - secs[1]['start']) < 2, 'scene button 2 (CC 79), stopped: plays from section 2', (J(R, "curBeat()"), secs[1]['start']))
     msg(R, LP, [0xB0, 69, 127], [0xB0, 69, 0]); pg.wait_for_timeout(150)
@@ -97,6 +98,7 @@ with sync_playwright() as p:
     ok(J(R, "LPG.iv") != 0, 'the 4 Hz follow runs while playing')
     msg(R, LP, [0xB0, 69, 127], [0xB0, 69, 0]); pg.wait_for_timeout(150); ok(not J(R, "P1C.q"), 'pressed again: the queue is cancelled')
     R("stop()"); pg.wait_for_timeout(500); ok(J(R, "LPG.iv") == 0, 'the follow stops with the song')
+    R("setBpm(%s)" % bpm0)
     # arrows
     if len(secs) > 8:
         msg(R, LP, [0xB0, 92, 127]); ok(J(R, "[...CTL.devs.values()].find(d=>d.name===%s).g.so" % json.dumps(LP)) == 1, 'Down: the grid shows the next section')

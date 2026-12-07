@@ -15227,3 +15227,7 @@ Summary line: taskPX_1a start-up stall handled in the test; the rest is runner s
 ## 7 Dec 2026: task API run (worker 1: v0.871 gate leftovers re-run on v0.905)
 - taskPW_3 now passes (14/14). taskFB 24/26 (machine speed, as noted). Still failing, causes unchanged and already with their lanes: taskXT_DL14 (sandboxed scripts take over XTSY.HLIM 2 s to start on this runner; start and handler share one limit: lane H), taskMX_5 2/39 (exact version of a track not played: empty, lane K), taskIN_G 3/31 (trail point count, OTT and Multiband bars, lane E), taskFT_C3c 2/57 (scene pressed again does not cancel the queue; the follow does not stop with the song, lane C).
 Summary line: v0.871 gate leftovers: PW_3 fixed by its lane; four still with lanes H, K, E, C; no API fix possible in the tests.
+
+## 7 Dec 2026: task API run (worker 1: QA taskFT_C3c, the Launchpad scene queue)
+- Not lane C's bug: on the slow runner the song played ~40 beats (about 17 s of slow test calls) between pressing scene 3 and reading the queue, so section 3 had already started and the second press queued it again. Test-only fix (API-73): the scene part runs at 40 BPM and the song's tempo is put back after; 57/57 twice. No app change; lane C need not act.
+Summary line: taskFT_C3c passes (timing in the test); off lane C's list.
