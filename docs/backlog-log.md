@@ -15038,3 +15038,7 @@ Summary line: API-60, Quasar's attack check passes; the dsp 15 fix holds.
 ## 7 Dec 2026: task API run (worker 1: every instrument preset of the menus in 421Thalamus)
 - New tools/native-lab/api_inst_presets_dump.js (IPRE on PRESETS from the page, as instApply) + api_inst_presets_check.cpp (task API-48): 881 presets of 36 instruments, a held chord then 10 s without keys: no NaN, none over +18 dBFS, no tail that rings on. The four Mouth Kit presets are silent on that chord by design (it plays only its seven drum notes). PASS.
 - Summary line: API-48, every instrument preset in the native engine: PASS, nothing for NB.
+
+## 7 Dec 2026: task API run (worker 1: one script for all native device checks)
+- New tools/native-lab/api_native_sweep.sh (task API-49): builds the instruments (plain and ASan) and the engine's libraries, dumps FXDEF ranges and the effect and instrument presets from the page, then runs the 10 checks of API-38 to API-48 (--reports adds the two click reports). Full run on the runner: 15 min, all 10 PASS. NB may call it from ci_local.sh (NB's file) or the nightly.
+- Summary line: API-49, the native device sweep in one script: 10/10 PASS.

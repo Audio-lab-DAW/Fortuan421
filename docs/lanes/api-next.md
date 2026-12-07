@@ -10,12 +10,14 @@
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
   UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
-- 7 Dec worker 1 (newest run, 11:40-12:40 UTC, v0.903): taskAPI_36 (23/23: Duplicate track, Undo/Redo, Copy/Paste device, a shared
-  sample through save+reopen; Black Hole, Quasar, Proxima). Speed row 13 measured and closed (api18a: the mixer has no meter canvases).
-  QA: AS4_2, UP_6, PW_2 pass (removed, 17 lines left); UV_1 Follow Page fixed in the test (tempo 30; 30/34, pixel checks lane O);
-  FT_F7b machine-bound (the headless runner pauses ~6.7 s while recording; page idle in a CPU profile). Proxima exact refs: acen_check.cpp.
-  autoBufCheck replaces ctx after dropouts when stopped (by design): the 'context is closed' warnings in tests.
-  Next: UP round 15 only after index.html changes (R14 complete on v0.903, worker 2), the next nightly's failures, row 15 when the Mac report comes.
+- 7 Dec worker 1 (11:40-12:40 UTC, v0.903): taskAPI_36 23/23 (duplicate, undo, copy/paste of the new devices); speed row 13 closed;
+  QA AS4_2, UP_6, PW_2 pass; UV_1 fixed in the test; FT_F7b machine-bound. autoBufCheck's 'context is closed' warnings are by design.
+- 7 Dec worker 1 (run 13:00-14:15 UTC): NATIVE DEVICE SWEEP, tools/native-lab/api_native_sweep.sh (builds + runs 10 gates, --reports adds
+  2 click reports): presets cost (Proxima/Quasar 41, Black Hole 16), idle cost (57 fx, 39 inst), knobs at both ends (1133 fx, 2126 inst),
+  44.1-192 kHz + call sizes under ASan, every menu preset (1018 fx, 881 inst): all PASS. Findings for NB in the log: later.md row 34 (6 fx
+  always runsOnSilence), Black Hole Inspiral Riser Space wakes ~13 s, knob-jump clicks list (API-43/44, Sing Synth levels lane V),
+  WorkletShell comment vs odd call sizes. Timeless delay's ringing FXDEF default is KNOWN (FXXTRA.tdelay), not a bug.
+  Next: run the sweep after NB's next alengine; NB may add it to ci_local.sh (NB's file).
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
@@ -36,4 +38,3 @@
 - Native build (x86): cmake into /tmp/nbuild with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2.
 - `tail` here may be a different build: use /usr/bin/tail -n N.
 - Check the other worker's newest log entry before an UP area (worker 2 also takes UP).
-- Tip: `pgrep -f 'ui-tests/task'` matches its own shell; wait on the test command itself.
