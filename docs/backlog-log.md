@@ -15154,3 +15154,6 @@ Summary line: NB's tail sleep (perf row 34) checked: no tail cut, clean wake, 23
 ## 7 Dec 2026: task API run (worker 2: UP round 15 area 8)
 - taskUP_8 and taskUP_16 (Mastering page, export page, racks; dark + Light) pass on v0.905; screenshots looked at: clean. No app change.
 Summary line: UP round 15 area 8 clean (worker 2); area 7 left to worker 1.
+## 7 Dec 2026: task API run (worker 1: UP round 15 area 7)
+- taskUP_15 and taskAPI_1 pass on v0.904. taskUP_7 failed twice on the runner: once the whole Quick actions menu read mid fade-in (1.00), once the focused 'Save as…' label mid colour fade (3.45); its waits time out on the slow runner. Test-only fix (API-67): the test turns off #ctxm's transitions and animations and reads the final colours; 2 of 2 pass. No app change.
+Summary line: UP round 15 area 7 clean; taskUP_7's fade flake fixed in the test; next R15 area 8.

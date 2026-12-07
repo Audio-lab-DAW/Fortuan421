@@ -43,6 +43,8 @@ with sync_playwright() as p:
     pg.goto('https://app.test/index.html'); pg.wait_for_function("()=>window.AudioLab&&window.AudioLab.version", timeout=120000); pg.wait_for_timeout(3500)
     pg.evaluate("()=>{for(const i of['splash','liteNote','wsS']){const s=document.getElementById(i);if(s)s.remove()}}")
     R = lambda c: pg.evaluate("c=>AudioLab.run(c)", c)
+    # for: task API-67: the menu's fades (open, item colour) outlast the waits on a slow runner (ratio 1.00 / 3.45 mid-fade); the test reads final colours
+    pg.add_style_tag(content='#ctxm,#ctxm *{transition:none!important;animation:none!important}')
     ok(R("!!document.getElementById('upCss7')"), 'the UP7 block is in')
     for m in ('dark', 'light'):
         if m == 'light': R(LIGHT); pg.wait_for_timeout(700)
