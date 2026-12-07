@@ -59,3 +59,4 @@ v0.889: the light of a lit button (the red of solo) no longer looks cut off at t
 v0.891: light engine: a lit track button's glow is no longer cut off above the button (task LSP 20)
 v0.892: the Map strip's sound pictures (stereo dots, levels) draw 60 times a second instead of 120 on a fast screen; the song wave still scrolls every frame (task API, speed row 10).
 v0.893: the performance report (Performance > Record) shows how long each glass layer takes on the graphics card, so a report from your Mac tells which glass to make lighter (task API, speed row 29).
+v0.895: mixer: fader caps are solid, the level light only shows as a contour round them; the master's A and B light their neighbours (task LSP 21)
