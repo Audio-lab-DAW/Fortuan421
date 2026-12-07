@@ -14515,3 +14515,7 @@ Summary line: UP round 9 area 3 clean.
 - Checked `docs/lanes/qa-queue.md` (no new unmarked lines), then rotated to standing work (1) user manual and wrote `docs/manual/kick-designer.md` covering Kick Designer's graph dots, Pitch/Amp views, freehand Draw/Reset curves, 47 presets, Drum kit stacking, five click layers, key tracking, all nine knobs (from `index.html` and `native/instruments/kick.cpp` + `kick_hit.h`), four recipes, and troubleshooting.
 - Added Kick Designer to `docs/manual/index.md` (now 7 manual pages).
 - Summary line: wrote user manual page for Kick Designer (`docs/manual/kick-designer.md`) and updated `docs/manual/index.md`.
+## 7 Dec 2026: task API run (worker 1: speed rows 16 and 18 planned)
+- New tools/perf/api/api18a.py (2D canvas calls per canvas, gate, playing): 13 of 198 canvases draw, all together ~7 ms a second of the page's thread (meters ~3.4). Page thread ~34 ms/s busy; the GPU (glass) is the limit. View-engine copies (uvPRun) ~1 paint per 4 s.
+- Rows 16 (worker drawing) and 18 (one WebGL meter renderer) ranked low, not built; row 15 step 3 already how the engine works (backdrop sized in CSS px).
+- Summary line: rows 16/18 planned low rank with numbers; no app change.
