@@ -14322,3 +14322,7 @@ Summary line: taskAS4_2 test fixed (instant scroll); every Black Hole, Quasar an
 - Heap sampling while playing (gate, solid, CDP sampling with collected objects kept): the biggest single source of garbage was lane A's Map key (mapKey, up to 30 a second, one long string over every clip: ~45 KB a frame). Now (marked block, tools/perf/api/api24a.py, lane A's code unchanged) the same inputs go into two 32-bit hashes kept in a typed array; mapKey no longer shows in the sample. Checked: the key changes on a clip move, mute and colour and comes back when undone.
 - Rows 19 audited: the tiers already exist (meters 120/s, visualisers ~66/s busy, text and Map 30/s, mixer every 2nd frame); nothing to add there. Next garbage sources listed in docs/perf/later.md row 24.
 - Summary line: task API: Map key without garbage (v0.875); next row 24 sources (Map strip lfSgRec, mixer mxsTick).
+
+## 7 Dec 2026: task API run (worker 2: UP round 7 area 8)
+- taskUP_8 and taskUP_16 pass (mastering page, export, racks), dark and Light screenshots looked at: clean. Round 7 complete. No app change.
+Summary line: UP round 7 complete; next round 8 from the top (newest parts first).
