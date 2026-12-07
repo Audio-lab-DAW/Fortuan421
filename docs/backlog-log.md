@@ -15292,3 +15292,6 @@ Summary line: Black Hole and Proxima Centauri engine checks still pass; UP round
 - PR3's v0.907 change (--lfx on the clock boxes #tr .lcd.mdtk, not the whole bar) read through: the only reader is .lcd.mdtk::after, the boxes get mdtk once at start-up, the list is re-read every 2 s: no bug. New tools/ui-tests/taskAPI_71.py (for: v0.907) 6/6: offset moves while playing, bar carries none, PR3_LFX=false restores the old path.
 - For lane PR3: tools/perf/pr3/pr3_edit.py is not idempotent: the cable-dot comment near ltCdTick is now written four times on one line (cosmetic).
 Summary line: UP round 17 newest part clean; next R17 areas 1 to 8.
+## 7 Dec 2026: task API run (worker 2: UP round 17 area 1, run end)
+- taskUP_1, taskUP_9 and taskUP_17 (Performance screen, top bar, transport; dark and Light) pass on v0.907; transport screenshot looked at, nothing new. No app change.
+Summary line: UP round 17 area 1 clean; next R17 areas 2 to 8.
