@@ -77,6 +77,7 @@ CHECKS=(
   "nb_knob_census_check:out-knobcensus"  # task NB (7 Dec, alengine 1.18): every effect knob of FXDEF is read by its 421Thalamus device by name (found the Bitcrusher's "aa")
   "nb_tp4_check:out-tp4"  # task NB (7 Dec, alengine 1.19): the Limiter's True peak 4x = SQTP from index.html run in node (same samples), at or under -1 dBTP, quiet passes untouched
   "nb_tailsleep_check:out-tailsleep"  # task NB (7 Dec, alengine 1.21, perf row 34): Reverb, Convolution, Echo Tape, Vector delay, Blur and Fractal stop costing once their tail is over
+  "nb_keygone_check:out-keygone"  # task NB (7 Dec, alengine 1.23, task API-94's NB needs): a sidechain key that is gone or would close a loop plays as no key, the song loads; a routing loop is still refused
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

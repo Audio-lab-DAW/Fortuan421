@@ -256,13 +256,41 @@ struct BusGraph {
         timeCosts = true;
     }
 
+    std::vector<std::string> keyDropped;     // task NB: keys played as no key (gone, or would close a loop), for the log
     int find(const std::string& id) const { for (size_t i = 0; i < nodes.size(); i++) if (nodes[i].id == id) return (int)i; return -1; }
 
     bool prepare(std::string& err) {
         ctx.sampleRate = sr; ctx.quantum = quantum; ctx.currentFrame = 0;
         for (auto& n : nodes) {
             n.keys.clear();
-            for (auto& kn : n.keyNames) { const int f = find(kn.second); if (f < 0) { err = "the Ducker on " + n.id + " listens to an unknown track " + kn.second; return false; } n.keys.push_back({kn.first, f}); }
+            // task NB (API-94 'NB needs', 7 Dec): a key naming a track that is gone plays as no key (the web engine's way), the song loads
+            for (auto& kn : n.keyNames) { const int f = find(kn.second); if (f < 0) continue; n.keys.push_back({kn.first, f}); }
+        }
+        keyDropped.clear();
+        for (auto& n : nodes) for (auto& kn : n.keyNames) if (find(kn.second) < 0) keyDropped.push_back(n.id + ": unknown key " + kn.second);
+        // task NB (API 'NB needs', 7 Dec): a key that would close a loop plays as no key; a loop of the routing itself is still refused.
+        // Keys are taken one by one; each one is kept only if the graph (connections + the keys kept so far) stays without a loop.
+        {
+            std::vector<std::vector<std::pair<size_t, int>>> want(nodes.size());
+            for (size_t i = 0; i < nodes.size(); i++) { want[i].swap(nodes[i].keys); }
+            auto acyclic = [&]() -> bool {
+                std::vector<int> st(nodes.size(), 0); bool ok = true;
+                std::function<void(int)> go = [&](int i) {
+                    if (!ok || st[i] == 2) return; if (st[i] == 1) { ok = false; return; }
+                    st[i] = 1;
+                    for (auto& c : nodes[i].in) go(c.from);
+                    for (auto& k : nodes[i].keys) go(k.second);
+                    st[i] = 2;
+                };
+                for (size_t i = 0; i < nodes.size() && ok; i++) go((int)i);
+                return ok;
+            };
+            const bool routingOk = acyclic();   // no keys yet: a loop here is the routing's own (refused below with its message)
+            for (size_t i = 0; i < nodes.size(); i++) for (auto& k : want[i]) {
+                nodes[i].keys.push_back(k);
+                if (routingOk && !acyclic()) { nodes[i].keys.pop_back(); keyDropped.push_back(nodes[i].id + ": key " + nodes[k.second].id + " would close a loop"); }
+            }
+            for (auto& n : nodes) if (n.chain) for (size_t k = 0; k < n.chain->size(); k++) { Processor& pr = n.chain->slot(k).dev->proc(); pr.keyL = nullptr; pr.keyR = nullptr; }
         }
         // ---- task NB 0.84: a connection naming a device ("dev": its page fx id) takes that device's second output ----
         for (auto& n : nodes) n.aux.clear();
