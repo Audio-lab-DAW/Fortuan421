@@ -14803,3 +14803,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - taskPW_3 fixed in the test (lane PW complete): it now waits up to 8 s for the rest and 10 s for the older engine's caps answer (slow runner); 14/14.
 - Still failing, same causes as before, for their lanes: taskXT_DL14 (scripts take over XTSY.HLIM 2 s to start on this runner; start and handler share one limit, lane H), taskMX_5 (exact version of a track not played: empty, lane K), taskIN_G (trail point count, OTT/Multiband bars, lane E), taskFT_C3c (scene pressed again does not cancel the queue, lane C).
 - Summary line: QA: taskPW_3 passes again (test waits); 4 lane failures still open with their causes.
+
+## 7 Dec 2026: task API run (worker 2: new-device panel tests on v0.901)
+- Every Black Hole, Quasar and Proxima Centauri panel test (taskBH4_1 to 6, taskQS3_1 to 5, taskAS4_1 to 5; 287 checks) passes on v0.901, after the State B wrapper and NB's Compressor v2. Save and reopen, presets, Render and the idle display are all covered already; no new test needed. No app change.
+- Summary line: new devices: all 18 panel tests pass on v0.901.
