@@ -14947,3 +14947,7 @@ Summary line: UP round 14 complete; next round 15 from the newest parts.
 - New tools/ui-tests/taskAPI_37.py (10/10 on v0.903): Render with a stand-in 421Thalamus puts the trimmed one-shot under Proxima at the play cursor, named after the preset; leaves the values alone; one Undo takes it back; a second Render while one runs and a silent render add nothing. No app change.
 - Native port line: NP 16's leftover (user-device read-outs) was done by NP 21; only rack chain meters remain (a new feature: the user decides).
 Summary line: Proxima Render now has the checks Quasar's has (taskAPI_37 10/10).
+
+## 7 Dec 2026: task API run (worker 1: taskFT_F7b's stalls profiled)
+- A CPU profile of a 9 s recording on v0.903: the page is idle 15.3 of 16 s while timers fire 6.7 s late, so the stalls are the headless runner pausing, not the app's code; taskFT_F7b is machine-bound. For lane J: with plain Play the AudioContext is replaced ~10 s in here (likely the auto buffer rebuild; source of the 'context is closed' warnings).
+Summary line: taskFT_F7b machine-bound (runner pauses), one note for lane J; no change.
