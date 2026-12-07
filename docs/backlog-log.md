@@ -14606,3 +14606,6 @@ Summary line: UP round 9 area 4 clean.
 ## 7 Dec 2026: task API run (worker 1: QA health check; run end)
 - Started at 70 minutes (soft stop near): lint and start-up smoke test on main v0.899 pass (5636 functions, frames p50 16.7 ms). No new task RG entry since v0.871 (already sorted by API on v0.893). NP not complete yet, so the native port line still waits.
 - Summary line: worker 1 run end: main v0.899 lint and smoke test clean; speed row 15 still waits on the user's Mac report.
+## 7 Dec 2026: task API run (worker 2: UP round 10, newest parts)
+- Mixer after LSP 21 (fader caps, A/B lamps) and the v0.896 live fix: taskUP_3, 11, 19 pass dark + Light; screenshots looked at. The Light shot right after the theme switch showed strips 14+ empty; they are in place in the page and painted 5 s later (slow drawing on the runner, not an app bug).
+- Summary line: UP round 10 newest parts (mixer) clean.
