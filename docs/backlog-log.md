@@ -15468,3 +15468,7 @@ Summary line: Hawking-then-key makes a loop the menus allow; lane K (abxReach) a
 ## 7 Dec 2026: task API run (worker 1: what the user sees for the key findings)
 - When 421Thalamus refuses the song (the three key cases above), the page toasts '421Thalamus could not take this song: the Ducker on <id> listens to an unknown track <id>' (or '... has a loop at <id>') with a Settings link (nbSync ~47191) and the song does not play there. The ids mean nothing to the user and the message says Ducker for a Black Hole too. Priority for NB (unknown key or loop = no key) over the page fixes.
 Summary line: the key findings stop 421Thalamus playback with a cryptic toast; NB first.
+
+## 7 Dec 2026: task API run (worker 1: Black Hole inside a rack, its key and Hawking menus; minor finding)
+- Checked the safe cases: a Black Hole with a Hawking output turned off, hout off, or on a muted track gives no dangling connection (the page drops it). Inside a rack chain, though, bhTrkOf (~49241) finds no track (it reads t.fx only), so the key and Hawking menus offer the track itself; the key works (the chain node reads it, no loop), but a Hawking output from inside a rack is never sent (no 'dev' connection), so 'New Hawking return' makes a silent return. Black Hole lane needs: bhTrkOf also searching rack chains (FT_HOOKS.racks), and in a rack either hide the Hawking picker or NB/lane C carry it. No app change by API.
+Summary line: Black Hole in a rack: menus list its own track, Hawking output silently dropped; minor, for the Black Hole lane.
