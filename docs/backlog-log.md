@@ -14374,3 +14374,7 @@ Solo dimming: drawClip wrapped (a 34% dark overlay on clips of tracks not heard 
 ## 7 Dec 2026: task API run (speed row 25 audited)
 Measured style and layout while playing (style_trace.py, gate size, two runs): 16.5-23 ms style + 7-9.5 ms layout a second, about 3 % of the busy main thread; the per-frame restyle touches ~89 elements. CSS containment would gain inside the noise and can clip popovers and glass, so it is not built; note in docs/perf/later.md.
 Summary line: speed row 25 audited, not built (small gain, clipping risk); next speed row 23.
+
+## 7 Dec 2026: task API run (speed row 23 part 1: element census)
+New tool tools/perf/api/api23a.py counts where the page's elements live: 11178 while playing with mixer and devices open; about half of the mixer strips (3689 elements) and track headers (3262) are out of view; the closed Settings sheet (2890) costs nothing while hidden. Next part 23b: content-visibility on out-of-view strips and headers, measured.
+Summary line: speed row 23a census done (tool kept); 23b next.
