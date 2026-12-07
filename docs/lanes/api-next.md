@@ -38,4 +38,3 @@
 - 7 Dec worker 2 run 10 (started at 61 min): lab checks of the 3 new devices on alengine 1.19 all PASS (bh_ref 6/6, lattice 4/4,
   nb_quasar, acen_check, as_ref_more). Build: --target albus quasar_check inst_check acen_check as_ref_dump.
 - 7 Dec worker 2 run 10 end: api_native_sweep.sh 10/10 PASS on alengine 1.19 (API-61, 15 min). Next sweep after alengine 1.20.
-- Check the other worker's newest log entry before an UP area (worker 2 also takes UP).
