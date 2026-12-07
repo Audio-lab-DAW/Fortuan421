@@ -23,6 +23,10 @@
 //            exact syllables (seed 51, 'proxima centauri calling'), mode Talk sounds, the vowels a and i put their energy
 //            where their F2 is, Language and Throat move it, a hiss is bright, Talk 0 = the same bits, a talking Pulse
 //            hit repeats exactly, Step per beat changes the syllable while held, every knob at both ends, CPU
+//   R4d      the sample isotope: 'sample' with no sample plays Core; a dropped sample's slice is the isotope (one cycle of a
+//            sine per slice: the fundamental; eight: the 8th harmonic); Start moves the slice live (the builder thread, no
+//            NaN, no click); Position scans; a silent slice is silent; Pulse hits on a sample are bit-identical; 44.1 kHz;
+//            instruments made and dropped while building
 //   cpu      4 held voices (Fission 4, Fusion 30 %, Stability 80 %, Sub on) at 48 kHz: percent of one core (target < 3 %);
 //            and with all three amplifiers on, Focus 50 % (three readers)
 #include <algorithm>
@@ -38,7 +42,7 @@
 
 using namespace al::inst;
 using al::JValue; using al::parseJson;
-namespace al { namespace inst { void acenPattern(uint32_t seed, uint32_t key, uint32_t n, double u[4]); long acenCycles(Instrument* I, bool fired); long acenReaders(Instrument* I);
+namespace al { namespace inst { void acenPattern(uint32_t seed, uint32_t key, uint32_t n, double u[4]); long acenCycles(Instrument* I, bool fired); long acenReaders(Instrument* I); bool acenSampleBuilt(Instrument* I);
     double acenAb(Instrument* I, int what); std::string acenSpell(Instrument* I, int n); void acenFormants(Instrument* I, double o[3]); double acenMod(Instrument* I, const std::string& key); void acenFieldLengths(double rate, int out[8]); } }
 namespace {
 int fails = 0;
@@ -697,6 +701,51 @@ int main() {
         }
         const double back = peak(g.L, (long)(0.85 * SR), (long)(1.5 * SR)) + peak(g.R, (long)(0.85 * SR), (long)(1.5 * SR));
         std::snprintf(b, sizeof b, "echo: off and on again holds no old repeats (peak after %.2g)", back); ok(back < 1e-6, b);
+    }
+    // ---- R4d: the sample isotope ----
+    {
+        const std::string hv = "\"mode\":\"Hover\",\"cenv\":0,\"drift\":0,\"e115\":0,\"aa\":0.005,\"ad\":0.1,\"as\":100,\"ar\":0.05,\"charge\":1,\"ctrack\":100";
+        // 1 s at 48 kHz: 0..0.5 s a 10 Hz sine (one cycle in a 10 % slice), 0.5..0.9 s an 80 Hz sine (eight), 0.9..1 s silence
+        auto sm = std::make_shared<std::vector<float>>(48000, 0.f);
+        for (int i = 0; i < 43200; i++) (*sm)[i] = (float)(0.7 * std::sin(6.283185307179586 * (i < 24000 ? 10.0 : 80.0) * i / 48000));
+        const long A = (long)(0.25 * SR), B = (long)(0.75 * SR); const double f = mtof(43);
+        auto withS = [&](const std::string& x, double sr = 48000) { auto I = make(sr, hv + ",\"iso\":\"sample\"" + x); I->setSample(sm, sm); return I; };
+        const Out n0 = run(hv + ",\"iso\":\"sample\"", {{0.05, 0.8, 43}}, 0.9), c0 = run(hv + ",\"iso\":\"Core\"", {{0.05, 0.8, 43}}, 0.9);
+        ok(n0.L == c0.L, "R4d sample: 'sample' with no sample dropped plays Core");
+        auto I1 = withS(",\"sstart\":10,\"ssize\":10"); const Out s1 = render(*I1, SR, {{0.05, 0.8, 43}}, 0.9);
+        auto I8 = withS(",\"sstart\":60,\"ssize\":10"); const Out s8 = render(*I8, SR, {{0.05, 0.8, 43}}, 0.9);
+        const double h1 = harmShare(s1.L, A, B, f, SR, 6000, [](int k) { return k == 1; }), h8 = harmShare(s8.L, A, B, f, SR, 6000, [](int k) { return k >= 7 && k <= 9; });
+        char b[260]; std::snprintf(b, sizeof b, "R4d sample: one sine cycle per slice: the fundamental holds %.0f %%; eight cycles: harmonics 7 to 9 hold %.0f %%", h1 * 100, h8 * 100);
+        ok(finite(s1) && finite(s8) && peak(s1.L) > 0.01 && h1 > 0.6 && h8 > 0.5, b);
+        // Start moved while a note holds: the builder makes the new slice, the next blocks read it
+        auto Iv = withS(",\"sstart\":10,\"ssize\":10");
+        Out lv; lv.sr = SR; lv.L.assign((size_t)(1.6 * SR), 0); lv.R = lv.L; Iv->noteOn(0, 43, 0.9);
+        const long half = (long)(0.8 * SR);
+        for (long i = 0; i < half; i += 128) Iv->process(lv.L.data() + i, lv.R.data() + i, 128);
+        Iv->set("sstart", 60); const bool built = acenSampleBuilt(Iv.get());
+        for (long i = half; i < (long)lv.L.size(); i += 128) Iv->process(lv.L.data() + i, lv.R.data() + i, (int)std::min<long>(128, (long)lv.L.size() - i));
+        const double e1 = harmShare(lv.L, (long)(0.3 * SR), (long)(0.75 * SR), f, SR, 6000, [](int k) { return k == 1; });
+        const double e8 = harmShare(lv.L, (long)(1.0 * SR), (long)(1.5 * SR), f, SR, 6000, [](int k) { return k >= 7 && k <= 9; });
+        double jmp = 0; for (long i = half - 2000; i < half + 20000; i++) jmp = std::max(jmp, (double)std::fabs(lv.L[i + 1] - lv.L[i]));
+        double jref = 0; for (long i = (long)(0.3 * SR); i < (long)(0.7 * SR); i++) jref = std::max(jref, (double)std::fabs(lv.L[i + 1] - lv.L[i]));
+        double jref2 = 0; for (long i = (long)(1.0 * SR); i < (long)(1.5 * SR); i++) jref2 = std::max(jref2, (double)std::fabs(lv.L[i + 1] - lv.L[i]));
+        std::snprintf(b, sizeof b, "R4d sample: Start moved live: built %d, before %.0f %% fundamental, after %.0f %% around the 8th; largest step at the change %.3f (playing %.3f / %.3f)", built ? 1 : 0, e1 * 100, e8 * 100, jmp, jref, jref2);
+        ok(built && finite(lv) && e1 > 0.6 && e8 > 0.5 && jmp <= 1.5 * std::max(jref, jref2) + 1e-4, b);
+        // Position scans: Size 10 % at Start 40 % reaches into the 80 Hz part at Position 100 %
+        auto Ip0 = withS(",\"sstart\":40,\"ssize\":10,\"ipos\":0"), Ip1 = withS(",\"sstart\":40,\"ssize\":10,\"ipos\":100");
+        const Out p0 = render(*Ip0, SR, {{0.05, 0.8, 43}}, 0.9), p1 = render(*Ip1, SR, {{0.05, 0.8, 43}}, 0.9);
+        const double q0 = harmShare(p0.L, A, B, f, SR, 6000, [](int k) { return k >= 7 && k <= 9; }), q1 = harmShare(p1.L, A, B, f, SR, 6000, [](int k) { return k >= 7 && k <= 9; });
+        std::snprintf(b, sizeof b, "R4d sample: Position scans on through the sample (harmonics 7 to 9: %.0f %% at 0, %.0f %% at 100)", q0 * 100, q1 * 100); ok(q1 > q0 + 0.3, b);
+        auto Iz = withS(",\"sstart\":92,\"ssize\":5"); const Out z = render(*Iz, SR, {{0.05, 0.8, 43}}, 0.9);
+        ok(finite(z) && peak(z.L) < 1e-6, "R4d sample: a silent slice stays silent (not raised to full level)");
+        // Pulse on the sample: identical hits
+        auto Ipu = make(SR, psy + ",\"iso\":\"sample\",\"sstart\":60,\"ssize\":10"); Ipu->setSample(sm, nullptr);
+        const Out pu = render(*Ipu, SR, {{0.05, 0.1, 28}, {0.55, 0.1, 28}}, 0.8);
+        ok(peak(pu.L) > 0.01 && sameBits(pu.L, (long)(0.05 * SR), (long)(0.55 * SR), (long)(0.2 * SR)), "R4d sample: two Pulse hits on a sample slice are bit-identical");
+        auto I44 = withS(",\"sstart\":60,\"ssize\":1", 44100); const Out r44 = render(*I44, 44100, {{0.05, 0.5, 96}}, 0.6);
+        ok(finite(r44) && peak(r44.L) > 0.001 && peak(r44.L) < 4, "R4d sample: 44.1 kHz, a 1 % slice on a high note: finite and sane");
+        for (int i = 0; i < 6; i++) { auto Ix = withS(",\"sstart\":" + std::to_string(i * 15)); Ix->set("ssize", 50); Ix->set("sstart", 30); }
+        ok(true, "R4d sample: instruments made and dropped while their builder works (no crash, no hang)");
     }
     // ---- cpu: 4 held voices ----
     {

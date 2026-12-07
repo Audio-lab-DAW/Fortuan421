@@ -9,7 +9,7 @@
 // Lattice and Beam, Omicron and Delta, Focus, the Emitters and Belly first. R3 Tick, Beam, Warp, Abduction, the Field, the
 // Waves and the second envelope. R4 Transmission, the sample isotope, Render, the display report, Morph and State B.
 // Done: R1, R2, R3, R4a (Transmission and mode Talk, the isotopes Core, Hollow, Prime, Shard, the display report), R4b
-// (Morph and State B, Warp's morph over Length). Next: the sample isotope ('sample', sstart, ssize read and kept until then).
+// (Morph and State B, Warp's morph over Length), R4c (steal fades, Echo glides), R4d (the sample isotope: 'sample', sstart, ssize).
 //
 // R3 (dsp doc 2.7, 2.8, 3.5 to 3.8, 4.1): Tick fires exactly Emissions cycles (skipped ones count), Phase lock forced, flat
 // level, no DC blocker (a single cycle needs none and the blocker would leave a 12 Hz tail), the crystal fed for at most
@@ -48,7 +48,9 @@
 // blockers, Sub, crystal, comb): with Stability 100 % (or any Stability: the pattern is seeded by Seed and key) every
 // Pulse hit is the same bits.
 #include <array>
+#include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -57,6 +59,7 @@
 #include <mutex>
 #include <numeric>
 #include <string>
+#include <thread>
 #include <vector>
 #include "../engine/core/device.h"   // NodeFloatState
 #include "inst_dsp.h"
@@ -165,6 +168,119 @@ inline const wtt::Table* tableOf(const std::string& v) {
     for (int i = 0; i < wtt::kNT; i++) if (v == wtt::kWtNames[i] || v == shown[i]) return wtt::builtIn(i).get();   // kept for the process: a plain pointer is safe
     return isoTable(0);   // an unknown name: Core (the contract's default)
 }
+
+// R4d, dsp doc 1.3 ('a sample slice as the isotope'): the dropped sample's slice (Start, Size) made into a table like the
+// others (8 frames x 9 mip levels, so every read path, Sub's 'Same isotope' and the talking included, stays the same).
+// Frame f is the slice moved on by f/7 of its Size (Position scans through the sample after Start). Each frame: the slice
+// box-averaged (a long slice) or linearly read (a short one) onto 4096 points, both ends faded over 1/16 (raised cosine),
+// harmonics 1..255 (the shared tables' top: no DC, nothing above), turned to start at a rising zero crossing (the rise fade
+// covers the rest, as the lab says), then the shared mip build (level l keeps harmonics up to 256 >> l, the full frame's
+// peak = 1). A slice under -100 dB stays silent instead of being raised to full level. Never on the audio thread.
+inline void sliceTable(const std::vector<float>& x, double st, double sz, wtt::Table& out) {
+    constexpr int N = 4096, H = wtt::WTH;
+    static std::once_flag once; static double cs[N], sn[N];
+    std::call_once(once, [] { for (int i = 0; i < N; i++) { cs[i] = std::cos(kTau * i / N); sn[i] = std::sin(kTau * i / N); } });
+    const double total = (double)x.size();
+    double len = std::max(16.0, std::min(total, total * std::max(0.01, std::min(1.0, sz / 100))));
+    const double s0 = total * std::max(0.0, std::min(1.0, st / 100));
+    std::vector<std::array<double, H>> A(wtt::WTF), B(wtt::WTF);
+    std::vector<double> y(N), w(1024);
+    for (int f = 0; f < wtt::WTF; f++) {
+        double a0 = std::min(s0 + len * f / (wtt::WTF - 1), std::max(0.0, total - len));
+        const double step = len / N;
+        for (int i = 0; i < N; i++) {
+            if (step >= 1) {   // a box average over the point's span: a gentle low pass before the 4096-point read
+                const long b = (long)(a0 + i * step), e = std::max(b + 1, std::min((long)total, (long)(a0 + (i + 1) * step)));
+                double s = 0; for (long k = b; k < e; k++) s += x[(size_t)k];
+                y[i] = s / (double)(e - b);
+            } else {
+                const double p = a0 + i * step; const long k = (long)p; const double fr = p - k;
+                const float u = x[(size_t)std::min<long>(k, (long)total - 1)], v = x[(size_t)std::min<long>(k + 1, (long)total - 1)];
+                y[i] = u + fr * (v - u);
+            }
+        }
+        const int fe = N / 16;
+        for (int i = 0; i < fe; i++) { const double g = 0.5 - 0.5 * std::cos(kPi * (i + 0.5) / fe); y[i] *= g; y[N - 1 - i] *= g; }
+        auto& a = A[f]; auto& b = B[f]; a.fill(0); b.fill(0);
+        double e = 0;
+        for (int n = 1; n < H; n++) {
+            double re = 0, im = 0;
+            for (int i = 0, k = 0; i < N; i++, k = (k + n) & (N - 1)) { re += y[i] * cs[k]; im += y[i] * sn[k]; }
+            b[n] = 2 * re / N; a[n] = 2 * im / N; e += a[n] * a[n] + b[n] * b[n];
+        }
+        if (e < 2e-10) { a.fill(0); b.fill(0); continue; }   // silence (under about -100 dB): stays silent
+        // turn the frame to start at a rising zero crossing of the full wave
+        for (int k = 0; k < 1024; k++) {
+            double v = 0; for (int n = 1; n < H; n++) { const int j = (n * k * 4) & (N - 1); v += a[n] * sn[j] + b[n] * cs[j]; }
+            w[k] = v;
+        }
+        double tau = 0;
+        for (int k = 0; k < 1024; k++) { const double u = w[k], v = w[(k + 1) & 1023]; if (u <= 0 && v > 0) { tau = (k + u / (u - v)) / 1024; break; } }
+        for (int n = 1; n < H; n++) {
+            const double ph = kTau * n * tau, c = std::cos(ph), s = std::sin(ph), an = a[n], bn = b[n];
+            a[n] = an * c - bn * s; b[n] = an * s + bn * c;
+        }
+    }
+    const auto T = wtt::buildTable(A, &B);
+    std::memcpy(out.d.data(), T->d.data(), sizeof(float) * std::min(out.d.size(), T->d.size()));
+}
+
+// the sample isotope's tables: 8 buffers made when the sample arrives (off the audio thread), filled by a small builder thread
+// of this instrument when Start or Size move (the audio thread only stores two numbers and a counter). Hand-over without
+// locks: the builder publishes a finished buffer in `pub`; the audio thread takes it (taking -> CAS pub to -1 -> cur) at the
+// start of a block, and keeps the one it used before 'retired' for 0.25 s (a voice may still read its cycle from it: a cycle
+// of a 4 Hz note). The builder writes only into a buffer that is none of pub, cur, taking or the retired ones.
+struct SampleIso {
+    static constexpr int kBuf = 8, kRet = 4;
+    std::shared_ptr<const std::vector<float>> mono;
+    std::unique_ptr<wtt::Table> buf[kBuf];
+    std::atomic<int> pub{-1}, cur{-1}, taking{-1}, ret[kRet];
+    long retLeft[kRet] = {0, 0, 0, 0};
+    std::atomic<float> wSt{0}, wSz{10};
+    std::atomic<uint32_t> want{0}, done{0};
+    std::atomic<bool> stop{false};
+    std::thread th;
+    SampleIso() { for (auto& r : ret) r.store(-1); }
+    ~SampleIso() { halt(); }
+    void halt() { if (th.joinable()) { stop.store(true); th.join(); } stop.store(false); }
+    std::atomic<bool> has{false};
+    bool ready() const { return has.load(std::memory_order_relaxed); }
+    int freeBuf() const {
+        for (int i = 0; i < kBuf; i++) {
+            if (i == pub.load() || i == cur.load() || i == taking.load()) continue;
+            bool r = false; for (const auto& x : ret) if (x.load() == i) r = true;
+            if (!r) return i;
+        }
+        return -1;
+    }
+    void loop() {
+        while (!stop.load()) {
+            const uint32_t w = want.load();
+            if (w != done.load()) {
+                const double st = wSt.load(), sz = wSz.load();
+                const int i = freeBuf();
+                if (i >= 0) { sliceTable(*mono, st, sz, *buf[i]); pub.store(i); done.store(w); continue; }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+    }
+    // the audio thread: what the reactor reads from now on (nullptr: nothing new); `n` frames passed since the last call
+    const wtt::Table* adopt(int n) {
+        bool slot = cur.load() < 0;
+        for (int r = 0; r < kRet; r++) if (ret[r].load() >= 0) { retLeft[r] -= n; if (retLeft[r] <= 0) ret[r].store(-1); }
+        int p = pub.load();
+        if (p < 0) return nullptr;
+        int rs = -1; if (!slot) { for (int r = 0; r < kRet; r++) if (ret[r].load() < 0) { rs = r; break; } if (rs < 0) return nullptr; }
+        taking.store(p);
+        int e = p;
+        if (!pub.compare_exchange_strong(e, -1)) { taking.store(-1); return nullptr; }
+        const int old = cur.load();
+        if (old >= 0 && rs >= 0) { retLeft[rs] = retHold; ret[rs].store(old); }
+        cur.store(p); taking.store(-1);
+        return buf[p].get();
+    }
+    long retHold = 12000;
+};
 
 // ---- R4, Transmission (dsp doc 3.2 to 3.4; the lab's tools/as-lab/talk.py). Phonemes are single letters: 'S' sh, 'Z' zh,
 // '@' the neutral vowel. Fixed arrays only: a syllable is built on the audio thread at a note or a step without allocating.
@@ -507,7 +623,11 @@ public:
 
     void setText(const std::string& key, const std::string& v) override {
         if (key == "mode") { const int m = as3::modeOf(v); if (m >= 0) mode_ = m; }
-        else if (key == "iso") { if (v != "sample") tab_ = as3::tableOf(v); }   // 'sample': the dropped sample (R4b); until then the table stays
+        else if (key == "iso") {   // R4d: 'sample' reads the dropped sample's slice; with no sample yet the table stays
+            isoSmp_ = as3::lower(v) == "sample";
+            if (!isoSmp_) tab_ = as3::tableOf(v);
+            else { const int c = smp_.cur.load(); if (c >= 0) tab_ = smp_.buf[c].get(); }
+        }
         // R4: Transmission's text (parsed here, on the control side), Step and its sync
         else if (key == "text") {
             if (v != text_) { text_ = v; nSyl_ = as3::textSyllables(v, syl_, kMaxSyl); sylCtr_ = 0; }
@@ -654,10 +774,34 @@ protected:
         wclk_ = 0; modCnt_ = 0; songPrev_ = -1; playing_ = false; songNew_ = false;
         kG_ = 1 - std::exp(-1 / (4.0 / 3 * 0.001 * sr_)); std::memset(drRing_, 0, sizeof drRing_); drW_ = 0; drC_ = 0; for (double& x : drAmp_) x = 0; stepIdx_ = -1; prevPlay_ = false; lastHas_ = false; lastEnd_ = -1000000;
         for (double& x : mtOff_) x = 0;
+        smp_.retHold = (long)(0.25 * sr_);
         settle();
         pitchModReset();
     }
     void settle() override { targets(); for (as3::Sm* s : smooth()) s->snap(s->t); }
+    // R4d: the sample isotope's sample ("sfile": scene_load reads it after setJson, off the audio thread). Both channels to
+    // one, the buffers made once, the first slice built here (so a song plays it from its first note), then the builder thread.
+    void setSample(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) override {
+        if (!L || L->empty()) return;
+        smp_.halt();
+        auto m = std::make_shared<std::vector<float>>(L->size());
+        const bool st2 = R && R->size() == L->size();
+        for (size_t i = 0; i < L->size(); i++) (*m)[i] = st2 ? 0.5f * ((*L)[i] + (*R)[i]) : (*L)[i];
+        smp_.mono = m;
+        const double st = q("sstart"), sz = q("ssize"); reqSt_ = st; reqSz_ = sz;
+        if (!smp_.buf[0]) {
+            for (auto& b : smp_.buf) { b.reset(new wtt::Table); b->d.assign((size_t)wtt::WTF * wtt::NL * wtt::TW, 0.f); }
+            as3::sliceTable(*m, st, sz, *smp_.buf[0]);
+            smp_.cur.store(0); smp_.done.store(smp_.want.load());
+            if (isoSmp_) tab_ = smp_.buf[0].get();
+        } else { smp_.wSt.store((float)st); smp_.wSz.store((float)sz); smp_.want.fetch_add(1); }
+        smp_.has.store(true);
+        smp_.th = std::thread([this] { smp_.loop(); });
+    }
+public:
+    // for the checks: wait (up to 3 s) until the builder has made the slice of the newest Start and Size
+    bool sampleBuilt() { for (int i = 0; i < 3000 && smp_.done.load() != smp_.want.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1)); return smp_.done.load() == smp_.want.load(); }
+protected:
     void changed(const std::string& key) override { (void)key; targets(); }
 
     void onNoteOn(int pitch, double vel) override { onNoteOnLen(pitch, vel, -1); }
@@ -718,6 +862,7 @@ protected:
     void renderSpan(float* L, float* R, int n) override {
         NodeFloatState fz;   // flush-to-zero for the whole call: no denormal stalls in any recursive state
         Fr F; F.h = as3::hbTaps().h;
+        if (smp_.ready()) { if (const wtt::Table* t = smp_.adopt(n)) { if (isoSmp_) tab_ = t; } }   // R4d: a new slice, between cycles' reads
         if (songNew_) {   // the song moves: the Waves count from its start; it stands still: from the note that woke the instrument
             songNew_ = false; playing_ = songPrev_ >= 0 && songF_ != songPrev_; songPrev_ = songF_;
         } else playing_ = false;
@@ -967,6 +1112,10 @@ private:
         k_.half = as3::clampd(q("half") / 100, 0.02, 1); k_.fus = as3::clampd(q("fus") / 100, 0, 1); k_.ipos = as3::clampd(q("ipos") / 100, 0, 1);
         k_.subOct = std::exp2((double)std::lround(p("suboct"))); k_.subiso = p("subiso"); k_.ctime = q("ctime"); k_.ar = q("ar");
         k_.seed = (uint32_t)std::lround(p("seed"));
+        if (smp_.ready()) {   // R4d: Start or Size moved: ask the builder for the new slice (two numbers and a counter)
+            const double st = q("sstart"), sz = q("ssize");
+            if (st != reqSt_ || sz != reqSz_) { reqSt_ = st; reqSz_ = sz; smp_.wSt.store((float)st); smp_.wSz.store((float)sz); smp_.want.fetch_add(1); }
+        }
         // Bend
         k_.mass = as3::clampd(q("a1amt") / 100, 0, 1); k_.lens = as3::clampd(q("lens") / 100, 0, 1); k_.folds = as3::clampd(q("folds"), 0, 8);
         warpKey_ = k_.mass > 0 || k_.folds > 0;
@@ -1678,6 +1827,7 @@ private:
 
     V v_[as3::kSlots];
     const wtt::Table* tab_ = nullptr;
+    as3::SampleIso smp_; bool isoSmp_ = false; double reqSt_ = -1, reqSz_ = -1;   // R4d: the sample isotope
     int mode_ = as3::Pulse; bool lsync_ = false; double lnoteBeats_ = 0.25;
     bool omicron_ = false, odd_ = false, warpKey_ = false; int spread_ = 0; long gen_ = 0;
     as3::Sm sTune_, sCharge_, sTrack_, sE115_, sSub_, sA1_, sA2_, sA3_, sFb_, sFocus_, sLevel_, sTy_[3], sPan_[3];
@@ -1726,6 +1876,7 @@ double acenMod(Instrument* I, const std::string& key) { auto* a = dynamic_cast<P
 void acenFieldLengths(double rate, int out[8]) { as3::Field::lengths(rate, out); }
 std::string acenSpell(Instrument* I, int n) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a ? a->sylSpell(n) : std::string(); }
 void acenFormants(Instrument* I, double o[3]) { auto* a = dynamic_cast<ProximaCentauri*>(I); if (a) a->formantsNow(o); }
+bool acenSampleBuilt(Instrument* I) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a && a->sampleBuilt(); }
 long acenCycles(Instrument* I, bool fired) { auto* a = dynamic_cast<ProximaCentauri*>(I); return a ? (fired ? a->cyclesFired() : a->cyclesAll()) : -1; }
 
 }  // namespace inst

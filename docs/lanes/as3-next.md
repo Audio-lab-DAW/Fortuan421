@@ -16,12 +16,11 @@ exact DSP: docs/alpha-centauri-dsp.md (AS1; wins over [guess]; read its newest s
 - R4c 1.11 (the API review's 2 needs): steal = fading voice nearest its end, else oldest tail, else oldest; what it plays goes
   to dcut_ (2 poles from its last two samples, v.lo/lo1; start() zeroes them); Echo crossfades Da -> Db over 20 ms; Echo and
   Field restart O(1) (fill gates reads). as_ref_dump (NB target) + as_ref_more.py: lengths +10 ms = its note at 0.01 s.
-- acen_check 103. CPU: plain 4 voices 2.6 %, talking 4 voices 3.6 %, Pulse line 0.6 %, 3 readers 9 to 10 %.
+- R4d 1.15: sample isotope (as3::sliceTable, as3::SampleIso: 8 buffers, builder thread, pub/cur/taking/ret hand-over).
+- acen_check 111. CPU: plain 4 voices 2.6 %, talking 4 voices 3.6 %, Pulse line 0.6 %, 3 readers 9 to 10 %.
 
 ## Next
-- R4d: the sample isotope (setSample from "sfile", iso 'sample': slice Start/Size; mip copies made off the audio thread,
-  e.g. 9 band-limited resamplings of the slice to 1024 points when the sample or Start/Size change; swap by pointer).
-- Then AS1's proposed extras (the user's prompt lists them after R4): penv/ptime (pitch snap), accent, tloop, w1retrig,
+- R4e: AS1's proposed extras (the user's prompt lists them after R4): penv/ptime (pitch snap), accent, tloop, w1retrig,
   w2retrig (AS4 already sends them; dsp 4.7 has the formulas). Then AS1's tuning and the user's test notes; then log
   'task AS3 complete'.
 - Levels: the engine plays 6.0 dB under the lab (its 0.5 headroom; inst_check's runaway test needs it). AS1 or AS4 may raise
