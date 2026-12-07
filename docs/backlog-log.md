@@ -15360,3 +15360,6 @@ Summary line: GEM's SC_K1, SC_J and SC_I1 tests pass headless.
 ## 7 Dec 2026: task API run (worker 1: QA, GEM's new taskSC_L2 run headless)
 - taskSC_L2.py (sunrise arc on long jobs) stopped at its first check with KeyError 'uiDef': UI.scSun is undefined by default, so JSON.stringify drops the key. Test-only fix (.get). Then 21/21 on v0.907. No app change.
 Summary line: taskSC_L2 passes 21/21 headless after a one-line test fix.
+## 7 Dec 2026: task API run (worker 1: new devices, Black Hole on buses)
+- New tools/ui-tests/taskAPI_82.py (for: v0.907) 9/9: a Black Hole return (retNew) and a Black Hole on a group reach the engine scene with their values; Mass lanes on both reach 421Thalamus's automation list with the right device index; a switched-off Black Hole drops out and the next device's lane moves to index 0; both survive .421 save and reopen. No app change. (Master effects have no automation lanes at all, paEnum has only m:master volume: by design so far.)
+Summary line: Black Hole on return and group tracks works with automation and reopening.
