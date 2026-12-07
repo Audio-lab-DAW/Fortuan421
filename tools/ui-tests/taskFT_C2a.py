@@ -127,6 +127,10 @@ with sync_playwright() as p:
         ok(J(R, "ctlAll().filter(m=>m.dev==='Ableton Push'&&m.num===71).map(m=>m.enc)") == ['rel2c'], 'outside Scales an encoder can be learned, found as an endless knob')
     # track colour and selection follow
     R("FAKEMIDI.sent.length=0;(t=>{t.color='#2040ff';changed(false)})(curT())"); pg.wait_for_timeout(200)
+    for _ in range(14):  # API-78: a slow runner sends the new pad colours later than 200 ms (gate v0.871); wait up to 3 s
+        P = pads(R)
+        if P.get(36) == 45: break
+        pg.wait_for_timeout(200)
     P = pads(R); ok(P.get(36) == 45, 'track colour changed to blue: root pads blue (45)', P.get(36))
     # the Controllers page shows the Push settings
     R("ctlPage()"); pg.wait_for_timeout(200)
