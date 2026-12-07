@@ -15288,3 +15288,7 @@ Summary line: UP round 16 complete on v0.906; round 17 after the next index.html
 ## 7 Dec 2026: task API run (worker 2: new-device engine checks, run end)
 - On the current native engine (albus rebuilt from main): bh_ref_check 6/6 Black Hole settings within tools/bh-lab/reference.json; as_lattice_check 4/4 Proxima Centauri crystals match the lab. No app change.
 Summary line: Black Hole and Proxima Centauri engine checks still pass; UP round 17 waits on the next index.html change (newest is v0.906, round 16 done).
+## 7 Dec 2026: task API run (worker 2: UP round 17 newest part, v0.907 clock tick strip)
+- PR3's v0.907 change (--lfx on the clock boxes #tr .lcd.mdtk, not the whole bar) read through: the only reader is .lcd.mdtk::after, the boxes get mdtk once at start-up, the list is re-read every 2 s: no bug. New tools/ui-tests/taskAPI_71.py (for: v0.907) 6/6: offset moves while playing, bar carries none, PR3_LFX=false restores the old path.
+- For lane PR3: tools/perf/pr3/pr3_edit.py is not idempotent: the cable-dot comment near ltCdTick is now written four times on one line (cosmetic).
+Summary line: UP round 17 newest part clean; next R17 areas 1 to 8.
