@@ -36,4 +36,4 @@
   runner frames 200-900 ms at rest), FT_C3c, FB, IN_G, XT_DL14 (all pass); PW_3 passes; MX_5 open for lane K (empty impulse readings, not recorder timing).
 - 7 Dec w2 run 13: GEM taskSC_K2 21/21 (for: v0.905); 24 new-device panel tests pass on v0.905; R16 complete; run end: bh_ref 6/6, as_lattice 4/4 (albus: cmake -S native -B /tmp/x --target albus, pass its path).
 - 7 Dec w1 20:18-20:55 UTC: R17 area 8 done (round 17 complete); 18 device panel tests pass on v0.907 (run them 3 at a time: 30 s load timeouts, pass alone); PR3 drawMixer cap read, no bug. Next: R18 and tonight's 22:00 UTC gate failures.
-- 7 Dec w1 19:00-20:15 UTC: taskFT_C2a pad-colour wait (API-78, last v0.871 gate failure); row 15 idle check v0.907 (glass skips every frame at rest; idle frames add 4 to FRN). PULL AND READ THE LOG BEFORE EACH TASK (two duplicates this run).
+- 7 Dec w1 run end ~21:00 UTC: taskAPI_80 (undo/redo/duplicate, 3 new devices) 20/20. Finding: dupTrack drops S.pauto (all automation) -> lane A / user. Next: R18 after next index.html change; 22:00 UTC gate failures.

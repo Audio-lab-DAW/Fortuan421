@@ -15330,3 +15330,6 @@ Summary line: nothing left the cloud can do on the speed line this run; PR3's mi
 ## 7 Dec 2026: task API run (worker 1: new devices, undo, redo and duplicate)
 - New tools/ui-tests/taskAPI_80.py (for: v0.907) 20/20: for Black Hole, Quasar and Proxima Centauri a preset chosen in the device's own menu is undone (every value back) and redone; Duplicate track copies every value and a knob moved on the copy leaves the original alone. No app change.
 Summary line: the three new devices' presets undo and redo cleanly and duplicate tracks stay independent.
+## 7 Dec 2026: task API run (worker 1: finding, Duplicate track drops automation)
+- Probe on v0.907: dupTrack (index.html ~6910, used by the header's 'Duplicate track', aeDup and p1bDup) copies the track but not its S.pauto lanes, which are keyed by track id (t:<id>:vol/pan, i:<id>:..., f:<id>:<fx>:..., x:<id>:...): the copy plays with no volume, pan, send or device automation. For lane A (or whoever owns dupTrack): copy every S.pauto key of the old track id (and old fx ids) to the new ids in the same undo step. Not changed by API (not its area).
+Summary line: Duplicate track loses the track's automation; fix named for the owning lane.
