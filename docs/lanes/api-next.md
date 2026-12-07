@@ -36,5 +36,6 @@
   is gone, or that closes a loop (send into the key's return, or Hawking output then key), makes 421Thalamus refuse the WHOLE song
   (NB: unknown/loop key = no key; lane K: abxReach should follow Hawking outputs). Check: tools/native-lab/api_key_gone_check.py <albus>
   (6 of 7 known today; albus build: see the log, -mno-sse4.2). Black Hole on the master / in a rack: menus offer things that do nothing (Black Hole lane).
-- Next: when NB changes keys, rerun api_key_gone_check.py (want 7/7) and taskAPI_94; UP R18 after the next index.html change.
-- 7 Dec w2 (to ~23:00 UTC): mixer tests on v0.907: no PR3 regression; taskPM_3a, taskIN_O timing fixed; taskGS3 fixed (FGR caps' url(#fgrN)!important allowed), 40/40. Next: taskPM_3c pan pixels (qa-queue), glass_gs2, taskGS4, taskMX_4, taskUF_2 alone; taskIN_M/S/L/X19 with '.' as argument.
+- 7 Dec w2 23:05 UTC: NB alengine 1.23 fixed the keys: api_key_gone_check 7/7; sweep 16/16 on 1.23. v0.908 UP27 (track box names fade + tooltip). R18 so far: new panels at 1280x800 clean;
+  taskUP_26 (for: task API-UP26) pins the compact cockpit's overlapping words with a ready PROPOSED patch (AS2/AS4 complete: owner to be picked). Next: R18 areas 1-8.
+- 7 Dec w2 (to ~23:00 UTC): mixer tests on v0.907: no PR3 regression; taskPM_3a, taskIN_O timing fixed; taskGS3 fixed (FGR caps' url(#fgrN)!important allowed), 40/40. Still open: taskPM_3c pan pixels (qa-queue), glass_gs2, taskGS4, taskMX_4, taskUF_2 alone; taskIN_M/S/L/X19 with '.' as argument.

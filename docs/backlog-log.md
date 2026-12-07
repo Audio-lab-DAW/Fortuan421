@@ -15583,3 +15583,7 @@ Summary line: clip envelopes do not work in the native app yet; it needs an engi
 ## 7 Dec 2026: task API run (worker 1: engine check for the track util)
 - tools/native-lab/api_trk_util_check.py <albus>: the util the page now sends for Trim/Width/Phase (API-110) renders in albus exactly like the engine's own n.trim, -6 dB = 0.501 x, Phase = minus, Width 0 = mono: 6/6 on main (albus built with -mno-sse4.2 on this runner). NB may add it to ci_local.sh (NB's file).
 Summary line: the native engine plays the new track trim, width and phase correctly; nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 2: native checks on alengine 1.23)
+- After NB's alengine 1.23: tools/native-lab/api_key_gone_check.py 7/7 (a gone key or a key that would close a loop now plays as no key; was 1/7), so API-94's finding is closed. tools/native-lab/api_native_sweep.sh 16/16 PASS (presets cost, idle cost, extremes, rates and call sizes under ASan, every menu preset, twins, dead knobs, tail sleep, denormals). No change.
+Summary line: alengine 1.23 passes the key-gone check 7/7 and the native sweep 16/16.
