@@ -78,9 +78,7 @@ int main(int argc, char** argv) {
         const char* why = nullptr;
         if (type == "tdelay" && !tailOk && idleOk && r.fin)
             why = "FXDEF's old default (Feedback 45 %, Drive 35 %: loop gain ~1.25) rings for ever by design; a new Timeless delay starts on its first, stable preset (FXXTRA.tdelay)";
-        static const std::set<std::string> always = {"blur", "conv", "crk", "etape", "reverb", "vdelay"};
-        if (always.count(type) && !idleOk && tailOk && r.fin)
-            why = "runsOnSilence() is always true (web parity): runs at full cost after its tail is gone (docs/perf/later.md row 34, NB)";
+        // row 34 (blur, conv, crk, etape, reverb, vdelay running for ever after their tail) fixed by task NB 1.21 (tailSleepSec): now checked
         std::printf("%-6s %-10s cpu %6.3f %%  idle cpu %6.3f %%  peak %+6.1f dBFS  last second %7.1f dB (second before %7.1f)%s%s%s\n",
                     good ? "ok" : why ? "known" : "FAIL", type.c_str(), r.cpuPlay, r.cpuTail, r.peakDb, r.tailDb, r.tailPrevDb,
                     r.fin ? "" : "  NOT FINITE", idleOk ? "" : "  RUNS IN SILENCE", tailOk ? "" : "  TAIL STUCK");

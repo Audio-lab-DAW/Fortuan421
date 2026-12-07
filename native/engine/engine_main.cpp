@@ -140,6 +140,10 @@
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.09 (task BH2, AGC review 10b): Black Hole's Space crossfades its swell tap bank (Curve below 0) and its diffusers
 //   (Expanse) over 30 ms when they change, a newer change waits for the fade. No message changed.
+// alengine 1.21 (task NB, perf row 34, API-39's 'NB needs'): Reverb, Convolution reverb, Echo Tape, Vector delay, Blur and Fractal
+//   are no longer called once their output has stayed under -140 dB with silent input for 3 s past their longest delay
+//   (Processor::tailSleepSec, WorkletShell): their idle cost goes from 0.5-3 % of a core each to ~0. Hiss, a loop that sings or
+//   Freeze keep them awake; Fractal's pattern restarts in time when it wakes. No message changed.
 // alengine 1.20 (task NB, API-43/44's and API-38b's 'NB needs', the user's native 'no clicks' rule): knob glides (core/kglide.h). Level,
 //   Out, Mix, Gain, Ceiling, Feedback and width knobs glide ~10 ms per sample (Limiter incl. True peak 4x, De-esser, Transient, Bitcrusher,
 //   Chorus, Imager, Frequency shifter, Pro EQ Out, Reverb, Timeless delay, Vector delay, Sidechain, Sing Synth); filter and crossover
@@ -2532,7 +2536,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.20\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.21\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

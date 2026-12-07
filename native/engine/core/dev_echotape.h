@@ -164,6 +164,9 @@ struct EchoTape : Processor {
         killLen = (int)(0.01 * sr);
     }
     bool runsOnSilence() const override { return true; }   // the repeats (and a self-oscillating loop) go on after the input stops
+    // task NB 1.21 (perf row 34): asleep once quiet for 3 s past the longest read time now set (Pattern's whole loop, Swing's even
+    // lines; at most the 8.6 s line); hiss or a loop that sings keeps the output above -140 dB, so it stays awake
+    double tailSleepSec() const override { const double t = std::max(std::max(tgt[0], tgt[1]), std::max(tgtE[0], tgtE[1])) / sr; return 3 + (std::isfinite(t) ? std::min(std::max(t, 0.0), 8.6) : 8.6); }
     std::string str(const char* k, const char* d) const { const JValue& x = p.at(k); return x.t == JValue::String ? x.s : std::string(d); }
 
     // Sync as the page writes it ('free' when the Time knob is turned, like the other delays) or capitalised: one form

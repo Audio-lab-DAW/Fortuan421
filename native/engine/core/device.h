@@ -119,6 +119,11 @@ struct Processor {
     virtual int drRead(float* o, uint32_t& seq) const { (void)o; (void)seq; return 0; }
     // A worklet whose dnGuard has run=true (the meter, tape stop) keeps running on silence.
     virtual bool runsOnSilence() const { return false; }
+    // task NB 1.21 (perf row 34, API-39's 'NB needs'): a device whose runsOnSilence() is true only for its TAIL (a reverb, a delay,
+    // a smear) returns how long (seconds, at least 3) its own output may stay under -140 dB with silent input before the tail is
+    // over (its longest delay line, so a repeat after a quiet gap is never lost). The shell then stops calling it, like any other
+    // silent device, until sound arrives again. 0: not used (the device runs on silence for as long as it says so).
+    virtual double tailSleepSec() const { return 0; }
     // A device the web engine builds from browser nodes (the Pro EQ, task NB-N3e), not an AudioWorklet: the
     // worklet bundle's rules (silence, tiny values, the quantum grid) do not apply, and it keeps a mono input mono.
     virtual bool worklet() const { return true; }
@@ -168,7 +173,16 @@ public:
     void set(const JValue& np) { p_->set(np); }
     // ctx.currentFrame must be the frame of L[0].
     void process(const float* L, const float* R, float* oL, float* oR, int n) {
-        if (!p_->worklet()) { p_->keyPos = 0; p_->auxPos = 0; p_->process(L, R, oL, oR, n); return; }
+        if (!p_->worklet()) {
+            // task NB 1.21: a browser-node device (Reverb, Convolution) that sleeps after its tail: whole calls only
+            const double ts = p_->tailSleepSec();
+            bool sil = ts > 0;
+            for (int i = 0; i < n && sil; i++) if (L[i] != 0 || R[i] != 0) sil = false;
+            if (sil && tq_ > std::max(3.0, ts) * sr_) { for (int i = 0; i < n; i++) { oL[i] = 0; oR[i] = 0; } tq_ += n; return; }
+            p_->keyPos = 0; p_->auxPos = 0; p_->process(L, R, oL, oR, n);
+            if (ts > 0) { if (sil && quiet(oL, oR, n)) tq_ += n; else tq_ = 0; }
+            return;
+        }
         int done = 0;
         while (done < n) {
             const double frame = ctx_.currentFrame + done;
@@ -181,6 +195,7 @@ public:
         }
     }
     bool skipping() const { return q_ > sr_ * 3; }
+    bool tailAsleep() const { const double ts = p_->tailSleepSec(); return ts > 0 && (p_->worklet() ? q_ : tq_) > std::max(3.0, ts) * sr_; }   // task NB 1.21
     long catchUpFrames() const { return catchUp_; }
     long catchUpNonZero() const { return catchUpNZ_; }
     static constexpr int kMaxWin = 4096;
@@ -189,7 +204,11 @@ public:
 private:
     void piece(const float* L, const float* R, float* oL, float* oR, int m, double winStart, int off) {
         const int W = win();
-        if (off == 0) { winSilent_ = true; winRan_ = false; pend_ = 0; mayskip_ = !p_->runsOnSilence() && (q_ + W > sr_ * 3); }
+        if (off == 0) {
+            winSilent_ = true; winQuiet_ = true; winRan_ = false; pend_ = 0;
+            const bool ros = p_->runsOnSilence(); const double ts = ros ? p_->tailSleepSec() : 0;   // task NB 1.21: a tail that is over sleeps too
+            mayskip_ = ts > 0 ? (q_ + W > std::max(3.0, ts) * sr_) : (!ros && (q_ + W > sr_ * 3));
+        }
         bool sil = true;
         for (int i = 0; i < m && sil; i++) if (L[i] != 0 || R[i] != 0) sil = false;
         if (!sil) winSilent_ = false;
@@ -211,14 +230,22 @@ private:
             p_->winStart = winStart; p_->winOff = off;
             p_->process(L, R, oL, oR, m);
             winRan_ = true;
+            if (winQuiet_ && !quiet(oL, oR, m)) winQuiet_ = false;
         }
         if (off + m == W) {  // end of the window
             if (!p_->runsOnSilence()) { if (winSilent_) q_ += W; else q_ = 0; }
+            else if (p_->tailSleepSec() > 0) { if (winSilent_ && winQuiet_) q_ += W; else q_ = 0; }   // task NB 1.21
             if (winRan_ && ++c_ >= 16) { c_ = 0; p_->flushTiny(); }
         }
     }
+    static bool quiet(const float* a, const float* b, int n) {   // task NB 1.21: under -140 dB (below a 24-bit file's last bit)
+        for (int i = 0; i < n; i++) if (std::fabs(a[i]) > 1e-7f || std::fabs(b[i]) > 1e-7f) return false;
+        return true;
+    }
     std::unique_ptr<Processor> p_;
     const RenderContext& ctx_;
+    double tq_ = 0;   // task NB 1.21: frames of silent input and quiet output (browser-node devices)
+    bool winQuiet_ = true;
     double sr_;
     double q_ = 0;
     int c_ = 0;

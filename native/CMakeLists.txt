@@ -278,3 +278,8 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
     target_link_libraries(alvst3app PRIVATE alhost "-framework Cocoa" "-framework CoreAudio" "-framework CoreFoundation")
   endif()
 endif()
+# task NB 1.21 (perf row 34): API-39's idle-cost tool (every effect at its defaults: cost after the tail); nb_tailsleep_check.py in ci_local.sh
+add_executable(api_fx_idle_cost ${CMAKE_CURRENT_SOURCE_DIR}/../tools/native-lab/api_fx_idle_cost.cpp engine/core/devices.cpp)
+target_include_directories(api_fx_idle_cost PRIVATE engine/core)
+target_compile_options(api_fx_idle_cost PRIVATE -ffp-contract=off)
+target_link_libraries(api_fx_idle_cost PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)

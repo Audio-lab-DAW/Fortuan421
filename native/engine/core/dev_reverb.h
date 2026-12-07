@@ -101,6 +101,7 @@ inline std::string toFixed2(double x) {
 
 struct SpaceReverb : shape::GridDevice {
     unsigned Q;
+    double tailSleepSec() const override { return 3; }   // task NB 1.21 (perf row 34): no call once the impulse has rung out (pre-delay is under 1 s)
     std::unique_ptr<cr::DelayLine> pre[2];
     cr::BiquadNode hp;
     std::unique_ptr<cr::Reverb> cv;

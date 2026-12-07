@@ -86,6 +86,7 @@ inline std::vector<std::vector<float>> genIR(double sr, const IRSet& s) {
 
 struct ConvReverb : shape::GridDevice {
     unsigned Q;
+    double tailSleepSec() const override { return 3; }   // task NB 1.21 (perf row 34): no call once the impulse has rung out (pre-delay is under 1 s)
     std::unique_ptr<cr::Reverb> cv, old;
     std::string key, pendKey;
     IRSet pend{};

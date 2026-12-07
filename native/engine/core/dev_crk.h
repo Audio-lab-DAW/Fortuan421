@@ -222,6 +222,7 @@ struct Fractal : Processor {
         o[0] = l; o[1] = r;
     }
     bool runsOnSilence() const override { return true; }   // the chopped sound and the phaser ring out; the pattern stays in time
+    double tailSleepSec() const override { return 3; }   // task NB 1.21: on waking the song frame jumped, so the pattern restarts in time (jmp)
     void process(const float* iL, const float* iR, float* oL, float* oR, int n) override {
         if (!haveP) readP();
         if (mix <= 0 && mixS.v <= 1e-6) { for (int i = 0; i < n; i++) { oL[i] = iL[i]; oR[i] = iR[i]; } idle = true; mixS.snap(0); return; }

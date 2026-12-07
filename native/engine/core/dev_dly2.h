@@ -150,6 +150,7 @@ struct VectorDelay : Processor {
     std::vector<double> wl, wr;
     explicit VectorDelay(RenderContext& cx) : c(cx), sr(cx.sampleRate), wl(BLK), wr(BLK) {}
     bool runsOnSilence() const override { return true; }
+    double tailSleepSec() const override { return 3 + (std::isfinite(s.time) ? std::min(std::max(s.time, 0.0), 4.0) : 4.0); }   // task NB 1.21: quiet 3 s past the delay time (at most 4 s)
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     static int tgOf(const std::string& k) { const char* T[] = {"off", "time", "pitch", "pan", "gain", "cut"}; for (int i = 0; i < 6; i++) if (k == T[i]) return i; return OFF; }
     void targets() {

@@ -15118,3 +15118,10 @@ Summary line: every main instrument knob acts (api_inst_dead_knobs PASS); two ch
 ## 7 Dec 2026: task API run (worker 2: UP round 15, newest parts of v0.904)
 - PR3's changes (mixer meter bars without own layers, canvas font guard, EQ info label): read through, no bug found; taskUP_3, 11, 19 (mixer, dark + Light, screenshots looked at) and taskUP_12 (every device) pass. Same picture as R14.
 Summary line: UP round 15 areas 3 and 4 clean on v0.904; next R15 area 1.
+
+## 7 Dec 2026, 17:10 Brussels: task NB N-needs (perf row 34, alengine 1.21)
+- Tag check: native-app-119 is out (alengine 1.20, the knob glides).
+- Row 34 of docs/perf/later.md (API-39's 'NB needs'): Reverb, Convolution reverb, Echo Tape, Vector delay, Blur and Fractal said runsOnSilence() = true for ever and cost 0.5 to 3.9 % of a core each for as long as the song played. New Processor::tailSleepSec (core/device.h): such a device is no longer called once its output has stayed under -140 dB with silent input for 3 s past its longest delay (Echo Tape: its read time, at most 8.6 s; Vector delay: its time, at most 4 s); the browser-node devices (Reverb, Convolution) skip whole calls the same way. Hiss, a loop that sings or a held tail keep them awake; Fractal restarts its pattern in time when it wakes. Idle cost after the tail: 0.007 to 0.012 % (was 0.5 to 3.0 %). New check nb_tailsleep_check (54th, builds api_fx_idle_cost).
+- ci_local: PASS 54/54 checks + the packaged app 3/3 runs on 2 cores; fx_check 452/452. Build requested.
+- Test on your Mac (after the build): RL1 first (a VST3 instrument added into an open song sounds); then play a song with a Reverb and an Echo Tape on a track, stop the part (not the transport) and let the tail ring out: it fades fully, no cut; after ~10 s Activity Monitor shows the engine's CPU lower; play the part again: the reverb and echoes come back at once, no click.
+- Summary line: task NB (alengine 1.21): six tail effects stop costing CPU once their tail is gone (perf row 34); ci_local 54/54 + app 3/3; build requested.

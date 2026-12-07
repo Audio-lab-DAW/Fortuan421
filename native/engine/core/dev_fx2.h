@@ -76,6 +76,7 @@ struct Blur : Processor {
         xstep = 1.0 / (0.03 * sr);
     }
     bool runsOnSilence() const override { return true; }   // the smear rings on after the input stops
+    double tailSleepSec() const override { return 3.5; }   // task NB 1.21: the lines are 3.3 s
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     void targets() {
         auto to = [&](Smoother& s, double v) { if (first) s.snap(v); else s.set(v); };
