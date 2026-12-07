@@ -14592,3 +14592,9 @@ Summary line: UP round 9 area 4 clean.
 - api32b.py gains --light, --roll and --idle. Stopped: 0 transitions. Piano roll open while playing, dark: 0 (Animations off and full). Light + piano roll, Animations off: only one-shot starts (each option of the roll's Root/Chord/Scale/Snap menus once, font-size/gaps), not per frame; full effects 0.
 - No app change; nothing more to fix in this census. (Runner very slow: 5 to 16 frames per 10 s.)
 - Summary line: transition census clean in Light, piano roll and idle; api32b.py has three more switches.
+## 7 December 2026, 08:05 Brussels: task NB (Proxima checks in ci_local)
+- Tag: native-app-113 is out (the alengine 1.14 build, NP 29 count-in). No new 'NB needs' or 'NB: please request a build'.
+- Took task API's two offers into ci_local.sh: nb_aslattice_check (as_lattice_check.py, the 12 crystal ratios) and nb_asconsonant_check (new CMake target as_consonant_check in native/instruments/CMakeLists.txt). No engine change, no build requested.
+- ci_local.sh --app: PASS 51/51 checks + the packaged app 3/3 runs on 2 cores (info only: as_ref_more 11 of 20 presets' length, as before).
+- Test on your Mac (native-app-113): count-in on (1 and 2 bars, 90 and 120 bpm), Play: clicks in time, the song starts after the count-in. RL1 still first: a VST3 instrument added into an open song sounds.
+- Summary line: task NB: native-app-113 out; Proxima's crystal and consonant checks now in ci_local (51/51 + app 3/3); no build.
