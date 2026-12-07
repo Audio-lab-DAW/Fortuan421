@@ -15251,3 +15251,8 @@ Summary line: UP round 16 area 3 (mixer) clean on v0.906; next R16 area 1.
 ## 7 Dec 2026: task API run (worker 1: QA taskIN_G, the dynamics displays)
 - Not lane E's bug: the trail gains one point per drawn frame and the runner drew 27 in 2.5 s; the OTT and Multiband bars were compared with the devices' readings taken one slow call later on moving pink noise (1.05 dB off). Test-only fix (API-76): the trail check waits for more frames (up to 6 s) and the bars and readings are read in one call; 31/31 twice. No app change; lane E need not act.
 Summary line: taskIN_G passes (timing in the test); off lane E's list.
+
+## 7 Dec 2026: task API run (worker 1: QA taskXT_DL14, scripts that stay)
+- Test-only fix (API-77): script starts get XTSY.HLIM 8 s in the test (a slow runner takes over 2 s to start a sandbox); the endless-handler check puts the real 2 s back for its own measurement. 6 failures -> 1 (an occasional 'no change event for the script's own changes' too).
+- Left for lane H: 'play event: change applied, panel updated' fails 3 of 3 even after 4.6 s: the script is running (XTSY.msg 'Running.') but xtSyEmit('play') never reaches its al.on('play') handler (track name unchanged, panel still 'ready'). Perhaps the play subscription is not registered yet when the event is sent; the test now prints name, panel text and XTSY.msg.
+Summary line: taskXT_DL14 1 failure left (play event not delivered to a running script, lane H); start-up limit handled in the test.

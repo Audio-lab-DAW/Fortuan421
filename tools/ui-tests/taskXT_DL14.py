@@ -21,6 +21,8 @@ with sync_playwright() as p:
     A = lambda c: pg.evaluate('c => AudioLab.run(c)', c.replace('return await ', '', 1))
     pg.goto('https://app.test/'); pg.wait_for_function('() => window.AudioLab && window.AudioLab.version', timeout=90000); pg.wait_for_timeout(3000)
     ok(R("typeof XT_HOOKS.scriptStay==='object'"), 'hook present')
+    # (task API-77) a slow runner takes over 2 s to start a sandboxed script (start and handler share XTSY.HLIM): starts get 8 s here; the endless-handler check below puts the real 2 s back
+    R("XTSY.HLIM=8000")
     ok(R("xtCommands().has('view.scriptPanels')"), 'panels command registered')
     # header
     h = R("xtSrHead(%s)" % json.dumps(HEAD % ('Hi', 'user.hi', 'events, commands panel project') + 'x'))
@@ -62,7 +64,10 @@ console.log('setup done');
     ok(R("[S.tracks[0].color,S.tracks[0].pan]") == R("window.__c0"), 'undo puts both back')
     # events
     nm0 = R("S.tracks[0].name"); R("xtSyEmit('play')"); pg.wait_for_timeout(600)
-    ok(R("S.tracks[0].name") == 'Played' and 'playing at' in R("document.getElementById('xtSpn').textContent"), 'play event: change applied, panel updated')
+    for _ in range(20):  # (task API-77) the sandbox answers late on a slow runner: wait up to 4 s more
+        if R("S.tracks[0].name") == 'Played' and 'playing at' in (R("(document.getElementById('xtSpn')||{}).textContent||''") or ''): break
+        pg.wait_for_timeout(200)
+    ok(R("S.tracks[0].name") == 'Played' and 'playing at' in R("document.getElementById('xtSpn').textContent"), 'play event: change applied, panel updated', (R("S.tracks[0].name"), R("(document.getElementById('xtSpn')||{}).textContent||''")[:120], R("JSON.stringify(XTSY.msg)")[:200]))
     R("undo()")
     # busy: a second event while one runs is dropped
     R("const R0=XTSY.run.get(%s);R0.busy=999;window.__n=xtSyEmit('play');R0.busy=null;0" % json.dumps(sid))
@@ -92,8 +97,10 @@ console.log('setup done');
     # endless handler
     s3 = R("xtSrNew('Loop', %s)" % json.dumps(HEAD % ('Loop', 'user.loop', 'events') + "al.on('play',()=>{ while(true){} });"))
     r = A("return await xtSyStart(%s)" % json.dumps(s3)); ok(r['ok'], 'loop script started')
+    R("XTSY.HLIM=2000")
     t0 = R("performance.now()"); R("xtSyEmit('play')"); pg.wait_for_function("() => window.AudioLab.run('XTSY.run.size')===0", timeout=8000); dt = R("performance.now()") - t0
     ok(2000 < dt < 4500, 'an endless handler stops the script after about 2 s', '%d ms' % dt)
+    R("XTSY.HLIM=8000")
     ok('2 seconds' in R("XTSY.msg[%s]" % json.dumps(s3)) and R("xtSrList().find(s=>s.id===%s).on" % json.dumps(s3)) is False and R("document.querySelectorAll('iframe[data-xt-sby]').length") == 0, 'told why, switched off, frame gone', R("XTSY.msg[%s]" % json.dumps(s3)))
     # network and page
     s4 = R("xtSrNew('Net', %s)" % json.dumps(HEAD % ('Net', 'user.net', 'events') + "let r='none'; try{ await fetch('https://example.com/'); r='reached'}catch(e){r='blocked'} console.log('net:'+r); console.log('page:'+typeof window+typeof document+typeof localStorage);"))
