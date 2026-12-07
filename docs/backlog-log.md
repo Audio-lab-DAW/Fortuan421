@@ -14275,3 +14275,7 @@ Summary line: UP round 7 area 3 clean; next area 4.
 ## 7 Dec 2026: task API run (UP round 7 area 4)
 - taskUP_12 passes; taskUP_4 (waits on the user's decision about the accent-tinted buttons) ran over 400 s on this runner, not chased. No app change.
 - Summary line: task API: UP round 7 area 4 clean (UP_4 still waits on the user); next standing UP R7 area 5.
+
+## 7 Dec 2026: task API run (worker 2: UP round 7 areas 4 and 5)
+- taskUP_12 (devices), taskUP_5 and taskUP_13 (launcher, piano roll) pass, dark and Light screenshots looked at: clean. The track strip's A→B row in the device dock sits under headless Chrome's horizontal scrollbar (the dock scrolls 35 px; overlay scrollbars on the Mac): not a cut. No app change.
+Summary line: UP round 7 areas 4 and 5 clean; next area 6.
