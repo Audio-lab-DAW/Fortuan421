@@ -12,7 +12,7 @@
   UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
 - 7 Dec worker 1 (last run end): v0.899 lint+smoke clean again (0c0dd5ff, frames p50 16.7 ms); NP not complete. Earlier: GEM's 4 unrun tests run and active (2b/2d runner-proofed); taskPX_2k found v0.898 (API 32a); api32b.py transition census -> v0.899
   (API 32b, #hdrin svg). 7 Dec worker 1 run 2: rows 19/32 closed; all 19+ new-device tests pass (taskAS4_4 test fix: nbApi caches the engine object in NBEP, drop NBEP.a after stubbing);
-  taskPX_2b test fix (2.5 s waits); UP R10 done, R11 newest + areas 1-6 by worker 1. Next: UP R11 area 7.
+  taskPX_2b test fix (2.5 s waits); UP R10 done, R11 by worker 1. UP R11 complete (areas 7/8 = same build as R10's). Next: UP R12 newest parts (whatever changed in index.html after v0.899).
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
