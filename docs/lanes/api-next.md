@@ -38,4 +38,4 @@
 - 7 Dec w1 18:10-19:35 UTC: sweep 16/16 on alengine 1.22 (Hall/bball fixed). v0.871 gate leftovers: test-only timing fixes PX_2c, PX_1a (partial,
   runner frames 200-900 ms at rest), FT_C3c, FB, IN_G, XT_DL14 (all pass); PW_3 passes; MX_5 open for lane K (empty impulse readings, not recorder timing).
 - 7 Dec w1 16:10-17:20 UTC: api65a mask census (lspH SVG no gain; grain masks ~2 ms = look change); 1.21 sweep 14/14 here (blocks_check seeded), row 34 DONE; R15 areas 6-8 clean: R15 complete; R16 after the next index.html change.
-- 7 Dec w2 run 13: GEM taskSC_K2 21/21 (for: v0.905); all 24 new-device panel tests pass on v0.905; R16 areas 1-6.
+- 7 Dec w2 run 13: GEM taskSC_K2 21/21 (for: v0.905); 24 new-device panel tests pass on v0.905; R16 complete; run end: bh_ref 6/6, as_lattice 4/4 (albus: cmake -S native -B /tmp/x --target albus, pass its path).

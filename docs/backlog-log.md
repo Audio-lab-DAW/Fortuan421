@@ -15285,3 +15285,6 @@ Summary line: UP round 16 areas 1 to 7 clean; only area 8 left.
 ## 7 Dec 2026: task API run (worker 2: UP round 16 area 8, round complete)
 - taskUP_8 and taskUP_16 (Mastering page, export windows, racks; dark and Light) pass on v0.906. Round 16 complete: every area clean except the known taskUP_4 contrast item that waits on the user.
 Summary line: UP round 16 complete on v0.906; round 17 after the next index.html change.
+## 7 Dec 2026: task API run (worker 2: new-device engine checks, run end)
+- On the current native engine (albus rebuilt from main): bh_ref_check 6/6 Black Hole settings within tools/bh-lab/reference.json; as_lattice_check 4/4 Proxima Centauri crystals match the lab. No app change.
+Summary line: Black Hole and Proxima Centauri engine checks still pass; UP round 17 waits on the next index.html change (newest is v0.906, round 16 done).
