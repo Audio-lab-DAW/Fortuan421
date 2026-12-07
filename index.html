@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.900',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.901',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -50271,6 +50271,8 @@ function as4Key(n){return String(n).toLowerCase().replace(/[^a-z0-9]+/g,'')}
 as4Params=function(k){const o={};for(const id in AS4.p)o[id]=AS4.p[id][2];Object.assign(o,AS4.sw,AS4.init,JSON.parse(JSON.stringify(AS4J.defaults||{})),{b:{}});
   const P=AS4.PRE[k];if(P&&P.set)Object.assign(o,JSON.parse(JSON.stringify(P.set)));if(!o.b||typeof o.b!=='object')o.b={};return o};
 try{IPRE.acen=[AS4.PRE,as4Params];if(PRESETS.acen)Object.assign(PRESETS.acen,as4Params('init'),{ipk:'init'})}catch(e){console.warn('task AS4 C4',e)}
+/* task API 33 (7 Dec 2026): State B also stores AS3 R4e's six ids (Pitch snap, Snap time, Accent, Loop, Wave 1 and 2 Restart), which sit in AS4J.defaults only; 421Thalamus morphs penv, ptime and accent toward B (lane AS4's as4Snap wrapped, not rewritten) */
+{const _s=as4Snap;as4Snap=function(I){const o=_s(I);for(const k of['penv','ptime','accent','tloop','w1retrig','w2retrig'])if(I&&I[k]!==undefined&&o[k]===undefined)o[k]=JSON.parse(JSON.stringify(I[k]));return o}}
 /* the preset menu: AS1's groups, each preset's plain words as its tooltip */
 function as4PreMenu(I){const G=[];for(const k in AS4.PRE){const g=AS4.PRE[k].g||'Basics';let x=G.find(y=>y[0]===g);if(!x)G.push(x=[g,[]]);x[1].push(k)}
   return G.map(([g,ks])=>`<optgroup label="${esc(g)}">${ks.map(k=>{const p=AS4.PRE[k];return`<option value="${k}"${k===I.ipk?' selected':''} title="${esc((p.about||'')+(p.play?' Test: '+p.play+'.':''))}">${esc(p.n)}</option>`}).join('')}</optgroup>`).join('')}

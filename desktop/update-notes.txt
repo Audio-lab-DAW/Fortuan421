@@ -65,3 +65,4 @@ v0.897: with 421Thalamus, the count-in's clicks come from 421Thalamus itself, ex
 v0.898: with Animations off, the clock's tick strip no longer starts a hidden transition every frame (task API, speed).
 v0.899: with Animations off, the track headers' pan drawings no longer start hidden transitions every frame (task API, speed).
 v0.900: with 'Scales and rings on controls' off, the fader ticks hide too and the Shortcuts page keeps its search box (task API).
+v0.901: Proxima Centauri's 'store as state B' also keeps Pitch snap, Snap time, Accent, Loop and Wave Restart (task API).
