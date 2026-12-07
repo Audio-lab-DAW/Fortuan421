@@ -14468,3 +14468,7 @@ Summary line: UP round 9 started: solo dimming fine in dark, muddy in Light (not
 ## 7 Dec 2026: task API run (speed row 31 closed)
 New tools/perf/api/api31a.py counts drawImage per caller while playing: about 5-14 calls a second, under 0.5 Mpx/s, the big ones already integer and unscaled (solid and glass). Only uvPPaint (lane O) is fractional/scaled at 0.01 Mpx/s.
 Summary line: speed row 31 closed as audited; nothing to win, no app change.
+
+## 7 Dec 2026: task API run (speed row 22 planned)
+- Waveform levels of detail audited: one fixed 2000-pair peak table per recording, clip pictures cached, draw cost already bounded; a pyramid would add detail when zoomed in (a look and saved-format change for the user and lane A), not speed. Row 22 moved out of the speed order.
+- Summary line: row 22 is a detail question, not a speed win; nothing built.
