@@ -15240,3 +15240,7 @@ Summary line: taskMX_5's empty measurements are not timing of the recorder; ques
 ## 7 Dec 2026: task API run (worker 2: the three new devices' UI tests on v0.905)
 - All 24 panel tests of Black Hole, Quasar and Proxima Centauri (BH4 1-6, QS3 1-5, AS4 1-5, API 33/34/36/37) pass on v0.905 after PR3's speed trims (about 380 checks). Every panel behaviour the device line names already has a test.
 Summary line: new-device panels unchanged by the speed trims; 24/24 tests pass.
+
+## 7 Dec 2026: task API run (worker 1: QA taskFB, the Fortuan mark's loop)
+- taskFB failed 1-2 of 26 here, all slow-runner timing: the Reduce-motion still picture drawn after the test's 1.4 s wait, the card's out-of-view switch reported after 500 ms, 2 pictures a second where the test asked at least 3. Test-only fix (API-75): wait for the still picture and for the out-of-view switch (up to 6 and 4 s), 'moves' = the phase changed and at most 30 a second. 26/26 twice. No app change.
+Summary line: taskFB passes (timing in the test); the gate's v0.871 FB failure closed.

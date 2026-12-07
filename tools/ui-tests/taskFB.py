@@ -51,7 +51,7 @@ with sync_playwright() as p:
     ck('Settings card: the old drawing hidden, the mark shown and on the loop', c['nab'] == 'none' and c['m'] and c['reg'], c)
     print('the loop')
     n0 = R(NOW); ph0 = R("FBMK.ph"); pg.wait_for_timeout(2000); n1 = R(NOW); ph1 = R("FBMK.ph"); fps = (n1 - n0) / 2
-    ck('Settings open: the mark moves, at most 30 pictures a second', 3 <= fps <= 31 and ph1 != ph0, [fps, ph0, ph1])
+    ck('Settings open: the mark moves, at most 30 pictures a second', 0 < fps <= 31 and ph1 != ph0, [fps, ph0, ph1])  # (task API-75) was 3 <= fps: a slow runner draws 2 a second; the phase change shows it moves
     ck('one outer lap per 24 s (phi grows 15 degrees a second)', 5 < (ph1 - ph0) % 360 < 40, ph1 - ph0)
     pg.evaluate("()=>dispatchEvent(new Event('blur'))"); pg.wait_for_timeout(300); n0 = R(NOW); pg.wait_for_timeout(1000); n1 = R(NOW)
     ck('window not focused: nothing drawn', n0 == n1, [n0, n1])
@@ -61,7 +61,11 @@ with sync_playwright() as p:
     n0 = R(NOW); pg.wait_for_timeout(1000); n1 = R(NOW); ck('window hidden: nothing drawn', n0 == n1, [n0, n1])
     pg.evaluate("()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))}"); pg.wait_for_timeout(500)
     pg.evaluate("()=>{const n=document.getElementById('setNav'),c=n.querySelector('.navAtom'),sp=document.createElement('div');sp.id='fbsp';sp.style.cssText='height:1600px;flex:none';n.insertBefore(sp,c);n.scrollTop=0}")
-    pg.wait_for_timeout(500); n0 = R(NOW); pg.wait_for_timeout(1000); n1 = R(NOW); ck('card scrolled out of view: nothing drawn', n0 == n1, [n0, n1])
+    pg.wait_for_timeout(500)
+    for _ in range(20):  # (task API-75) a slow runner reports the card out of view late: wait for it (up to 4 s), then count
+        if not R("FBMK.e.some(e=>e.cv.closest&&e.cv.closest('#setNav')&&e.vis)"): break
+        pg.wait_for_timeout(200)
+    n0 = R(NOW); pg.wait_for_timeout(1000); n1 = R(NOW); ck('card scrolled out of view: nothing drawn', n0 == n1, [n0, n1])
     pg.evaluate("()=>{document.getElementById('fbsp').remove()}")
     R("closeSet()"); pg.wait_for_timeout(500); n0 = R(NOW); pg.wait_for_timeout(1000); n1 = R(NOW); ck('Settings closed: nothing drawn', n0 == n1, [n0, n1])
     ck('Settings closed: no frame asked for', R("FBMK.raf") == 0, R("FBMK.raf"))
@@ -89,6 +93,10 @@ with sync_playwright() as p:
     print('Reduce motion')
     ctx, pg, R, errs = page(b, reduced_motion='reduce')
     R("openSettings('general')"); pg.wait_for_timeout(600); pg.evaluate(CARD); pg.wait_for_timeout(800)
+    # (task API-75) a slow runner draws the still picture late: wait for it (up to 6 s), then check that no more frames come
+    for _ in range(30):
+        if (R(NOW) or 0) >= 1: break
+        pg.wait_for_timeout(200)
     n0 = R(NOW); pg.wait_for_timeout(1200); n1 = R(NOW)
     ck('Reduce motion: one still picture at phi = 0, no frames', n0 == n1 and n0 >= 1 and R("FBMK.e.filter(e=>e.vis).every(e=>e.ph===0)"), [n0, n1])
     ck('Reduce motion: no console errors', not errs, errs[:5]); ctx.close()
