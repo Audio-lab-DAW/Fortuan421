@@ -18,9 +18,16 @@ try{pr3Css()}catch(e){}
   Object.defineProperty(P,'font',{configurable:true,enumerable:D.enumerable,get:D.get,set(v){
     if(UI.pr3Font!==false){const c=this.__pr3f;if(c&&c.v===v&&c.e===ep&&plain(v)&&D.get.call(this)===c.o){PR3.fontSkip++;return}}
     D.set.call(this,v);PR3.fontSet++;this.__pr3f={v,o:D.get.call(this),e:ep}}})}}
-/* 3. The EQ display's info label (live fix lfEqInfo) read the label's layout and computed style every frame (a forced layout, ~16 ms a
-   second in the trace) also when there is nothing to show; then the answer is not used. Now the empty case only writes. UI.pr3Eq=false = old. */
-{const _q=lfEqInfo;lfEqInfo=function(f,txt,col){if(txt!==''||UI.pr3Eq===false)return _q.apply(this,arguments);PR3.eqSkip++;
-  for(const e of document.querySelectorAll('.dev[data-id="'+f.id+'"] .lfinfo')){if(e.dataset.t!==txt){e.dataset.t=txt;e.textContent=txt;e.title=txt}if(e.style.getPropertyValue('--bc')!==col)e.style.setProperty('--bc',col)}return false}}
+/* 3. The EQ display's info label (live fix lfEqInfo) read the label's width and computed opacity every frame (a forced layout, ~16 ms a
+   second in the trace) to learn whether the DOM label is shown. That answer only changes with layout, so it is kept per device for
+   250 ms; the text and colour are still written at once. UI.pr3Eq=false = old. */
+{const _q=lfEqInfo,C=new Map();lfEqInfo=function(f,txt,col){if(UI.pr3Eq===false)return _q.apply(this,arguments);const n=performance.now(),c=C.get(f.id);
+  if(!c||n-c.t>250){const v=_q.apply(this,arguments);C.set(f.id,{t:n,v});return v}PR3.eqSkip++;
+  for(const e of document.querySelectorAll('.dev[data-id="'+f.id+'"] .lfinfo')){if(e.dataset.t!==txt){e.dataset.t=txt;e.textContent=txt;e.title=txt}if(e.style.getPropertyValue('--bc')!==col)e.style.setProperty('--bc',col)}return c.v}}
+/* 4. The devices panel's scroll bar (live fix, 'lfFxBar') re-measured the panel (scrollWidth, boxes: forced layouts) in every frame in
+   which anything inside the panel changed a class or style, which is every frame while playing; it also does so every 400 ms and on
+   scroll and resize. Changes inside the panel now ask for it at most every 120 ms. */
+/* 5. ovReach (windows kept on screen) ran every second and reads every window handle's box; it also runs after each drag, resize
+   and pointer release, so the timer is now every 4 s (done in pr3_edit.py). */
 window.PR3_HOOKS={st:PR3,css:pr3Css};
 /* ===== end task PR3 ===== */

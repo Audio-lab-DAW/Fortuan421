@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.904',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.905',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -36578,7 +36578,7 @@ function ovReach(){const vw=innerWidth,vh=innerHeight;
     if(!dx&&!dy)continue;let w=h.parentElement;while(w&&w!==document.body){const c=getComputedStyle(w).position;if(c==='fixed'||c==='absolute')break;w=w.parentElement}
     if(!w||w===document.body)continue;const r=w.getBoundingClientRect(),sc=w.offsetWidth?(r.width/w.offsetWidth)||1:1;
     w.style.left=(parseFloat(w.style.left)||w.offsetLeft)+dx/sc+'px';w.style.top=(parseFloat(w.style.top)||w.offsetTop)+dy/sc+'px'}}
-addEventListener('pointerup',()=>setTimeout(ovReach,60),true);{let q=0;addEventListener('pointermove',e=>{if(!e.buttons||q)return;q=requestAnimationFrame(()=>{q=0;ovReach()})},true)}addEventListener('resize',()=>setTimeout(ovReach,60));setInterval(()=>{if(window.pxSoon)window.pxSoon('ovr',ovReach);else ovReach()},1000);
+addEventListener('pointerup',()=>setTimeout(ovReach,60),true);{let q=0;addEventListener('pointermove',e=>{if(!e.buttons||q)return;q=requestAnimationFrame(()=>{q=0;ovReach()})},true)}addEventListener('resize',()=>setTimeout(ovReach,60));setInterval(()=>{if(window.pxSoon)window.pxSoon('ovr',ovReach);else ovReach()},4000);/* task PR3: was 1000 */
 function ovnTime(t){const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
 function ovnLog(){for(const c of OVN.list.slice()){const el=c.el;const i=OVN.list.indexOf(c);if(i>=0)OVN.list.splice(i,1);clearTimeout(c.tm);c.el=null;if(el){el.style.transition='transform 75ms ease-in,opacity 75ms ease-in';el.style.transform='translateX(120%)';el.style.opacity='0';setTimeout(()=>el.remove(),75)}}const b=OVN.bell,r=b.getBoundingClientRect(),z=ZOOM||1,L=OVN.log.slice(-12).reverse();
   const items=[{head:'Recent notifications'}].concat(L.length?L.map(o=>({label:o.text.slice(0,90),ic:apiIcon(o.src||apiSrc(o.text)),key:(o.action||o.go)?'→':undefined,sub:ovnTime(o.t)+(o.action?' · '+o.action.label:o.go&&typeof ntLabel==='function'?' · '+ntLabel(o.go):''),act:()=>{if(o.action&&typeof o.action.run==='function'){try{o.action.run()}catch(e){}}else if(o.go&&typeof ntGo==='function')ntGo(o.go)}})):[{label:'Nothing yet',dis:true}]);
@@ -37177,7 +37177,7 @@ try{const mo=new MutationObserver(()=>{try{dsTabMode()}catch(e){}});for(const id
  const soon=()=>{if(!q)q=requestAnimationFrame(place)};
  let off=0;const show=()=>{bar.classList.add('show');clearTimeout(off);off=setTimeout(()=>{if(bar.matches(':hover')||bar.classList.contains('on'))show();else bar.classList.remove('show')},900)};
  fxin.addEventListener('scroll',()=>{show();soon()},{passive:true});addEventListener('resize',soon);
- try{const ro=new ResizeObserver(soon);for(const id of['fx','fxin','dockB','dockT']){const e=document.getElementById(id);if(e)ro.observe(e)}new MutationObserver(soon).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}catch(e){}
+ try{const ro=new ResizeObserver(soon);for(const id of['fx','fxin','dockB','dockT']){const e=document.getElementById(id);if(e)ro.observe(e)}{let mt=0;new MutationObserver(()=>{if(mt)return;mt=setTimeout(()=>{mt=0;soon()},UI.pr3Eq===false?0:120)}).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}}catch(e){}/* task PR3: at most every 120 ms */
  setInterval(()=>{if(!document.hidden)place()},400);
  let d=null;bar.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();const b=th.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right){fxin.scrollLeft+=(e.clientX<b.left?-1:1)*fxin.clientWidth*.85;return}
    d={x:e.clientX,s:fxin.scrollLeft,k:(fxin.scrollWidth-fxin.clientWidth)/Math.max(1,bar.getBoundingClientRect().width-b.width)};bar.setPointerCapture(e.pointerId);bar.classList.add('on')});
@@ -56132,10 +56132,17 @@ try{pr3Css()}catch(e){}
   Object.defineProperty(P,'font',{configurable:true,enumerable:D.enumerable,get:D.get,set(v){
     if(UI.pr3Font!==false){const c=this.__pr3f;if(c&&c.v===v&&c.e===ep&&plain(v)&&D.get.call(this)===c.o){PR3.fontSkip++;return}}
     D.set.call(this,v);PR3.fontSet++;this.__pr3f={v,o:D.get.call(this),e:ep}}})}}
-/* 3. The EQ display's info label (live fix lfEqInfo) read the label's layout and computed style every frame (a forced layout, ~16 ms a
-   second in the trace) also when there is nothing to show; then the answer is not used. Now the empty case only writes. UI.pr3Eq=false = old. */
-{const _q=lfEqInfo;lfEqInfo=function(f,txt,col){if(txt!==''||UI.pr3Eq===false)return _q.apply(this,arguments);PR3.eqSkip++;
-  for(const e of document.querySelectorAll('.dev[data-id="'+f.id+'"] .lfinfo')){if(e.dataset.t!==txt){e.dataset.t=txt;e.textContent=txt;e.title=txt}if(e.style.getPropertyValue('--bc')!==col)e.style.setProperty('--bc',col)}return false}}
+/* 3. The EQ display's info label (live fix lfEqInfo) read the label's width and computed opacity every frame (a forced layout, ~16 ms a
+   second in the trace) to learn whether the DOM label is shown. That answer only changes with layout, so it is kept per device for
+   250 ms; the text and colour are still written at once. UI.pr3Eq=false = old. */
+{const _q=lfEqInfo,C=new Map();lfEqInfo=function(f,txt,col){if(UI.pr3Eq===false)return _q.apply(this,arguments);const n=performance.now(),c=C.get(f.id);
+  if(!c||n-c.t>250){const v=_q.apply(this,arguments);C.set(f.id,{t:n,v});return v}PR3.eqSkip++;
+  for(const e of document.querySelectorAll('.dev[data-id="'+f.id+'"] .lfinfo')){if(e.dataset.t!==txt){e.dataset.t=txt;e.textContent=txt;e.title=txt}if(e.style.getPropertyValue('--bc')!==col)e.style.setProperty('--bc',col)}return c.v}}
+/* 4. The devices panel's scroll bar (live fix, 'lfFxBar') re-measured the panel (scrollWidth, boxes: forced layouts) in every frame in
+   which anything inside the panel changed a class or style, which is every frame while playing; it also does so every 400 ms and on
+   scroll and resize. Changes inside the panel now ask for it at most every 120 ms. */
+/* 5. ovReach (windows kept on screen) ran every second and reads every window handle's box; it also runs after each drag, resize
+   and pointer release, so the timer is now every 4 s (done in pr3_edit.py). */
 window.PR3_HOOKS={st:PR3,css:pr3Css};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
