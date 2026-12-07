@@ -153,12 +153,14 @@
       const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(Math.min(100,84*o),60)+',inset '+f2(-x*bw*.7)+' '+f2(-y*bw*.7)+' '+f2(bw*1.3)+' '+mix(Math.min(26,7*o),25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+Math.min(.4,.14*o).toFixed(3)+')'
        :'inset '+f2(-x*A*.7)+' '+f2(-y*A*.7)+' '+f2(A*.8+.4)+' rgba(0,0,0,'+Math.min(.7,.5*o).toFixed(3)+'),inset '+f2(x*hl)+' '+f2(y*hl)+' 0 '+mix(Math.min(90,46*o),50)+
        /* task LSP 17 (Ilja, 7 Dec 04:44): the lit far wall shows how deep the slot is: under the hairline a soft band as deep as the shade on the lamp's side */
-       ',inset '+f2(x*A*.75)+' '+f2(y*A*.75)+' '+f2(A*.7+.3)+' '+mix(Math.min(46,24*o),20)},
+       ',inset '+f2(x*A*.75)+' '+f2(y*A*.75)+' '+f2(A*.7+.3)+' '+mix(Math.min(34,18*o),20)},
      /* task LSP 13: the distance fall as one number (the old mask's value near the edge that faces the lamp), so a small control needs no mask */
      fallAt=q=>{const L=q.L,rx=L.w/2+RIM*FAR,ry=L.h/2+RIM*FAR,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry)),lx=L.x+L.w/2,ly=L.y+L.h/2,nx=Math.min(Math.max(lx,R.x),R.x+R.w),ny=Math.min(Math.max(ly,R.y),R.y+R.h),
        tx=nx+(cx-nx)*.3,ty=ny+(cy-ny)*.3,t=Math.hypot((tx-lx)/rx,(ty-ly)/ry);if(t<=c0)return 1;if(t>=1)return 0;const u=(t-c0)/(1-c0);return u<=.8?Math.exp(-2.5*u):Math.exp(-2)*(1-u)/.2};
     let sh='';if(up)for(const q of near){/* the shadow it throws: its length from the height (the lamp counts as HL px high), its softness from the lamp's width */
-       const len=Math.min(3*A+2,A*Math.max(q.d,4)/(HL-A)),pen=Math.min(8,.8+q.L.span*len/Math.max(q.d+q.L.span*.5,6)*.5)*(glass?.6:1),al=Math.min(.6,(glass?.2:.34)*q.I*GN);
+       /* task LSP 18 (Ilja, 7 Dec 04:50): a shadow only where the same lamp also gives a highlight (the same fall with the distance), fainter than before, and short and tight so the control sits on its panel instead of floating above it */
+       const hs=Math.pow(Math.min(1,1.3*Math.min(1,Math.sqrt(q.L.w*q.L.h)/HSZ)*Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR)))*Math.exp(-q.d/(HLAM*FAR))),1.2);if(hs<.1)continue;
+       const len=Math.min(.5+A*.4,A*Math.max(q.d,4)/(HL-A)),pen=Math.min(2.2,.8+q.L.span*len/Math.max(q.d+q.L.span*.5,6)*.5)*(glass?.6:1),al=Math.min(.42,(glass?.15:.24)*hs*Math.min(GN,1.5));
        sh+=(sh?',':'')+px(-q.vx*len*.5)+' '+px(-q.vy*len*.5)+' '+px(pen*.7+1)+' rgba(0,0,0,'+al.toFixed(3)+'),'+px(-q.vx*len)+' '+px(-q.vy*len)+' '+px(pen+1.5)+' rgba(0,0,0,'+(al*.5).toFixed(3)+')'}
     /* task LSP 14 (Ilja, 7 Dec 03:40): the highlight of a raised control lies on its top face (inside its border, with the face's own rounder corners); it is thickest where the face looks at the lamp and thins out along the sides. One clipped element, no mask */
     /* task LSP 15 (Ilja, 7 Dec 04:23, "round 4" of the light styles): the highlight keeps to the rim of the top face, so the top reads flat. It follows the face's outline point by point
@@ -181,7 +183,7 @@
        d+='M'+(P[a][0]+X0).toFixed(1)+' '+(P[a][1]+Y0).toFixed(1);for(const u of run)d+='L'+(P[u][0]+X0).toFixed(1)+' '+(P[u][1]+Y0).toFixed(1);d+='L'+(P[b][0]+X0).toFixed(1)+' '+(P[b][1]+Y0).toFixed(1);for(let t=run.length-1;t>=0;t--){const u=run[t];d+='L'+(P[u][0]-P[u][2]*W[u]+X0).toFixed(2)+' '+(P[u][1]-P[u][3]*W[u]+Y0).toFixed(2)}d+='Z';j=e}
       return d};
       return{mx,rim,d:HK.map(path)}},
-     face=q=>{const g=arc(q);if(!g)return;const a=.72*Math.pow(g.mx,1.2)*(q.L.frame?.55:1)*(g.rim?.42:1)/* task LSP 17: a floating tile stands higher than the lamps, so little of their light reaches its rim: much fainter and a little thinner there *//* task LSP 16: no floor, so a lamp further away gives a clearly fainter highlight */,
+     face=q=>{const g=arc(q);if(!g)return;const a=.8*Math.pow(g.mx,1.2)*(q.L.frame?.55:1)*(g.rim?.42:1)/* task LSP 17: a floating tile stands higher than the lamps, so little of their light reaches its rim: much fainter and a little thinner there *//* task LSP 16: no floor, so a lamp further away gives a clearly fainter highlight */,
       /* all the highlights of one colour, strength and layer in one band of the room are one clipped element (each clipped element costs the browser a little on every frame) */
       al=Math.max(7,Math.round(39*a/7)*7);g.d.forEach((d,i)=>{if(!d)return;const key=(q.L.col||'')+'|'+al+'|'+i;let h=HB.m.get(key);if(!h){h={col:q.L.col||'',al,d:''};HB.m.set(key,h)}h.d+=d})};
     const n0=near[0],n1=near[1];
