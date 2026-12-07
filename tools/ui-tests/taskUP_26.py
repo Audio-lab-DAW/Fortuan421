@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# for: task API-UP21 (the lane that applies the patch below names API-UP21 in its index.html commit subject; until then the gate skips this test)
-"""Task API-UP21 (UP round 18): Proxima Centauri's cockpit in the dock's compact layout (the canvas is about 371 x 199 px at any window size).
+# for: task API-UP26 (the lane that applies the patch below names API-UP26 in its index.html commit subject; until then the gate skips this test)
+"""Task API-UP26 (UP round 18): Proxima Centauri's cockpit in the dock's compact layout (the canvas is about 371 x 199 px at any window size).
    Every word the cockpit draws (a hook on fillText of the .as-cock canvases) keeps at least 1 px from every other word and stays
    inside the canvas. On v0.907 it fails: Charge/Half-life, Stability/Focus, Hover/Pulse, Beam/Warp, Sample start/Sample size touch
    or overlap and 'Element 115' runs past the right edge (the 'AS2 needs' note of AS4 C5; AS2 and AS4 are complete).
    PROPOSED holds a ready patch (compact asGeo numbers and two short tray names); --proposed applies it in memory and passes.
-   python3 tools/ui-tests/taskUP_21.py [index.html] [--proposed]"""
+   python3 tools/ui-tests/taskUP_26.py [index.html] [--proposed]"""
 import sys, os, json
 PROPOSED = [
  [
