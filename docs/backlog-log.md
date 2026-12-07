@@ -14939,3 +14939,6 @@ Summary line: UP round 14 area 7 clean after a test-only timing fix in taskUP_7;
 ## 7 Dec 2026: task API run (worker 1: QA, taskFT_F7b looked at again)
 - On v0.903 the take test never gets a take here: the drawn position stays 0 for ~7.7 s then jumps; even waiting on the audio clock in the page, the recorded clip starts at beat 36 and a 150 ms note lasts ~22 beats, so the page stalls for seconds early in a recording on this runner. Noted for lanes J and C (check on a Mac); test unchanged.
 Summary line: taskFT_F7b cause narrowed (stalls early in a recording on the runner); no change.
+## 7 Dec 2026: task API run (worker 2: UP round 14 area 8)
+- On v0.903: taskUP_8 and taskUP_16 pass. No app change. Round 14 complete (areas 1-2 and newest parts earlier today).
+Summary line: UP round 14 complete; next round 15 from the newest parts.
