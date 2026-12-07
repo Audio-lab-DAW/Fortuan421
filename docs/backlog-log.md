@@ -14445,3 +14445,7 @@ Summary line: UP round 8 area 6 clean, no app change.
 ## 7 Dec 2026: task API run (worker 2: UP round 8 area 7)
 taskUP_7, 15, API_1 pass after a test-only fix: the start-up glass check (under 45 fps on a slow runner) switched to light glass and showed its notice mid-test; both tests now mark the check done. Start screen, menus, notifications dark + Light clean. Other UI tests may hit the same notice on slow machines (gate: same fix, glassChecked:1 in the test's audiolab-ui).
 Summary line: UP round 8 area 7 clean; taskUP_7/15 skip the start-up glass check.
+
+## 7 Dec 2026: task API run (worker 2: UP round 8 area 8, round 8 complete)
+taskUP_8, 16 pass (27 checks); mastering and export dark + Light clean.
+Summary line: UP round 8 complete (one fix, v0.894 UP25).
