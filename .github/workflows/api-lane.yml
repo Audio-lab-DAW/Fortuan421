@@ -84,6 +84,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.CLAUDE_API_KEY }}
           GH_TOKEN: ${{ github.token }}
           RUN_TASK: ${{ inputs.task }}
+          API_WORKER: '1'
           BUDGET: ${{ inputs.budget || vars.API_LANE_BUDGET || '20' }}
         run: |
           set +e

@@ -14189,3 +14189,7 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 ## 7 December 2026, 02:10: task API: deep speed research, then build everything (the user, 02:00)
 - The user: do all of rows 15 to 25, deep research online on the best way first, add any extra techniques found, "the best performance we can have while still keeping all the effects". First line of the API queue: docs/perf/research.md with sources, extra rows 26 and up, then build in ranked order, one row per session, measured, same look.
 - Summary line: API lane (Opus) researches and then builds the whole speed list.
+
+## 7 December 2026, 02:10: task API: a second worker (the user, 02:03)
+- The user: yes to a second API worker so the credit is used faster. .github/workflows/api-lane-2.yml runs beside the first (at :10 every hour, its own concurrency group). Worker 1 does the deep speed research and the speed list; worker 2 does everything else (polish, device tests, native port, QA) and never touches docs/perf/later.md. Both check the log before a task so they never work on the same area.
+- Summary line: two API workers, about $10 an hour together.

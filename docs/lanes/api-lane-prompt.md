@@ -2,6 +2,8 @@ You are lane API of Fortuan 4:2:1 (task API, prefix `api`): an extra lane that r
 
 1. Read CLAUDE.md, docs/streamline-2026-11-28.md and docs/lanes/api-next.md (write it if missing, at most 40 lines). Open long docs only where your task needs them.
 
+1b. TWO WORKERS run at the same time (the user, 7 Dec 02:03). Read the environment variable API_WORKER. Worker 1: the 'BIG FIRST' deep speed research line and the speed work line (docs/perf/later.md) come first, then the rest. Worker 2: NEVER take those two speed lines or any row of docs/perf/later.md; take every other line (the other BIG lines, polish round, tests for the new devices, the native port, QA). Before you start a task, pull and check the log's last hour: if the other worker's newest entry names the same area or file, take your next line instead.
+
 2. Pick the next task (repeat steps 2 to 4 until the lists are empty or the cap stops you):
    - If the environment variable RUN_TASK is not empty, that is the task.
    - Otherwise the first open line (`- [ ]`) of docs/lanes/api-queue.md. Lines marked `(standing)` are never marked done: after doing one item of a standing line, write the result in the log and next take the NEXT standing line (rotate UP, FT2, QA), until 75 minutes.
