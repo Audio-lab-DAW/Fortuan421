@@ -14646,3 +14646,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 1: all new-device panel tests on v0.899)
 - The other 12 Black Hole, Quasar and Proxima panel tests rerun one by one: all pass (BH4_2-5, QS3_2/4a/4b/4c/5, AS4_5, UP_20; taskAS4_2 20/20 alone, it failed once only while a stopped run's copy still ran beside it). With the four of the last entry, every new-device test passes. No app change.
 - Summary line: every Black Hole, Quasar and Proxima panel test passes on v0.899.
+
+## 7 Dec 2026: task API run (worker 1: UP round 10 areas 7 and 8)
+- taskUP_7, 15, API_1 (start screen, About, notifications, menus, palette) and taskUP_8, 16 (mastering, export, racks) pass dark + Light on v0.899; start screen and Export screenshots looked at: clean. No app change. Round 10 complete.
+- Summary line: UP round 10 complete (areas 7 and 8 clean).
