@@ -11,6 +11,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 
 ## Effects
 - [Black Hole](black-hole.md) — Pulls long pads and tails into a shrinking, darkening, redshifted fall (421Thalamus).
+- [Clouds](clouds.md) — Granular texture effect with up to 64 overlapping grains, pitch shift and scatter, reverse, freeze drone, feedback wash, and interactive grain display.
 - [Compressor](compressor.md) — Channel and bus compressor with transfer curve, gain-reduction history, external sidechain, detector peak/RMS blend, key high-pass, and parallel mix.
 - [Echo Tape](echo-tape.md) — Tape and analogue echo with seven machines, four modes, swing, smear, ducking, and a live echo-trail display (421Thalamus).
 - [Fractal](fractal.md) — Pulse-pattern gate, stutter, sidechain pump, and audio-rate chopper with step and freehand drawing, phaser, and 3D width (also an instrument).
