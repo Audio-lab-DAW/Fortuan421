@@ -15443,3 +15443,8 @@ Summary line: API-92 knob drag and Undo check for the three new devices, 4/4.
 ## 7 Dec 2026: task API run (worker 1: new devices, clip Copy/Paste/Cut between Quasar and Proxima)
 - tools/ui-tests/taskAPI_93.py (for: v0.907): a Quasar MIDI clip copied from the clip menu and pasted at the playhead on a Proxima Centauri track lands at beat 8 with every note and a fresh id and reaches Proxima's scene node; Quasar's clip stays; Undo takes it back; Cut removes the Quasar clip from track and scene. 7/7, no app change. (Note: the clip selection SELCS keeps a pasted clip's id after Undo; harmless, a click reselects.)
 Summary line: API-93 clip copy/paste/cut check for Quasar and Proxima Centauri, 7/7.
+
+## 7 Dec 2026: task API run (worker 1: Black Hole key and Hawking output; FINDING for NB)
+- tools/ui-tests/taskAPI_94.py (for: v0.907) 8/8: the key menu offers other tracks but not the track's own group, picking Kick sets Sidechain and src (a scene node), None clears it, Undo brings it back; New Hawking return makes a 'Hawking' return with hto/hout in the scene; reopen keeps both.
+- FINDING, NB needs: after the key track is deleted, f.p.src stays (Black Hole, Ducker, Sidechain effect: delTrack does not clear it), and scene_load/bus_graph.h:265 refuses the WHOLE scene ('the Ducker on <id> listens to an unknown track'), so the song no longer loads in 421Thalamus (engine_main.cpp:1706 answers ok:false). Wanted: an unknown key plays as no key (the web engine's way). Check: python3 tools/native-lab/api_key_gone_check.py <albus> (3 cases 'known' today). Build albus with -DCMAKE_CXX_FLAGS=-mno-sse4.2 on the runner.
+Summary line: API-94 Black Hole key/Hawking check 8/8; NB needs: a deleted sidechain key track stops the song loading in 421Thalamus.
