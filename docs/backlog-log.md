@@ -14993,3 +14993,8 @@ Summary line: taskOV2a passes again (41/41), QA list 15 lines.
 Worker 2, QA: taskLK failed 3 checks on v0.903. Light mode now set with pmSetStop(1) (pmSetOn(true) keeps stop 2); the two
 'yellow selection' checks now check the user's 7 Dec live fixes (header: faint white ring, LF_HOOKS.selBright; mixer: ring in the channel's own colour). Test only, 32/32.
 Summary line: taskLK passes again (test only); 7 more tests still call pmSetOn(true) for Light mode.
+
+## 7 Dec 2026: task API run (worker 1: every native effect knob at both ends)
+- New tools/native-lab/api_fx_ranges.js (dumps FXDEF's ranges) + api_fx_extremes.cpp (task API-41): 53 effects of 421Thalamus, each of 492 knobs at its page minimum and maximum, plus all-min, all-max and defaults (1133 renders through WorkletShell): no NaN or Inf anywhere, nothing over +40 dBFS. PASS.
+- Note for lane L (by design, no change asked): Saturate at its defaults lifts a -5.4 dBFS chord to +4.6 dBFS (its make-up is 'full scale in, full scale out', so quieter material gets louder); with every gain knob at the top it reaches +36.8 dBFS (levels +12, Out +24).
+- Summary line: API-41, every native effect knob at both ends (1133 renders): no NaN, no runaway; PASS.
