@@ -645,6 +645,26 @@ for nm, ty in (("stutter", 1), ("reverse", 2), ("crush", 4)):
     wet = max(abs(a - b) for a, b in zip(A, mixL)); pk = max(abs(v) for v in A)
     check("ftsf_%s_steps_work_and_render_the_same_twice (difference to dry, peak)" % nm, A == B and wet > .01 and pk < 2 and all(math.isfinite(v) for v in A), [round(wet, 4), round(pk, 4)])
 
+# task NB (7 Dec, alengine 1.16): Compressor v2 ('comp'): Knee, Detector, Sidechain high-pass and Mix act as named
+def CMP(**kw):
+    p = dict(threshold=-24, ratio=8, attack=5, release=100, makeup=0, knee=0, rms=0, hpf=20, mix=100); p.update(kw)
+    return [{"type": "comp", "p": p}]
+wav_write(os.path.join(OUT, 'sin1k_m26.wav'), sine(1000, 1, 10 ** (-26 / 20) * math.sqrt(2) * 0.999))
+def lvl(src, **kw): return db(rms(render([track("a", src, CMP(**kw))], SR)[0], SR // 2))
+src_db = db(rms(sine(1000, 1, 10 ** (-26 / 20) * math.sqrt(2) * 0.999), SR // 2))
+hard, soft = lvl('sin1k_m26.wav', threshold=-20, knee=0), lvl('sin1k_m26.wav', threshold=-20, knee=24)
+auto_ = 0.6 * 20 * (1 - 1 / 8)   # the automatic make-up at threshold -20, ratio 8
+check("comp_knee_24_compresses_just_below_the_threshold_where_0_does_not (dB vs input less the auto make-up: hard, soft)", abs(hard - src_db - auto_) < .3 and soft < hard - 1, [round(hard - src_db - auto_, 2), round(soft - src_db - auto_, 2)])
+wet100 = db(rms(render([track("a", "loud.wav", CMP(threshold=-30, ratio=20))], SR)[0], SR // 2, SR - 2000))
+wet0 = db(rms(render([track("a", "loud.wav", CMP(threshold=-30, ratio=20, mix=0))], SR)[0], SR // 2, SR - 2000))
+check("comp_mix_0_is_the_dry_sound_and_100_compresses (dB: mix 0 vs dry, mix 100 vs dry)", abs(wet0 - db(rms(loud, SR // 2, SR - 2000))) < .1 and wet100 < wet0 - 10, [round(wet0 - db(rms(loud, SR // 2, SR - 2000)), 2), round(wet100 - wet0, 2)])
+b20 = db(rms(render([track("a", "sin100.wav", CMP(threshold=-30, ratio=20))], SR)[0], SR // 2))
+b500 = db(rms(render([track("a", "sin100.wav", CMP(threshold=-30, ratio=20, hpf=500))], SR)[0], SR // 2))
+check("comp_sidechain_hpf_500_lets_a_100_hz_tone_through_louder (dB more than hpf 20)", b500 > b20 + 6, round(b500 - b20, 2))
+pk_ = db(max(map(abs, render([track("a", "kick.wav", CMP(threshold=-30, ratio=4, rms=0))], 2 * SR)[0])))
+rm_ = db(max(map(abs, render([track("a", "kick.wav", CMP(threshold=-30, ratio=4, rms=100))], 2 * SR)[0])))
+check("comp_detector_rms_lets_a_hit_s_front_through_more_than_peak (output peak dB, rms minus peak)", rm_ > pk_ + .5, round(rm_ - pk_, 2))
+
 # task BH2: Black Hole ('bhole'), its checks in their own file
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fx_bhole.py')).read())
 
