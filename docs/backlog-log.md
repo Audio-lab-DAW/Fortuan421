@@ -14782,6 +14782,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - Checks: 4 new fx_check lines (knee 24 compresses just under the threshold where 0 does not; Mix 0 = dry, 100 = 10 dB less; Hpf 500 lets a 100 Hz tone through 13.5 dB louder; RMS lets a hit's front through 1.4 dB more); fx_check 449/451 (pcorr_major and bhole speed: this runner's timing, pcorr 19.3 to 27.8x on reruns); ci_local 51/51 + app 3/3. Build requested.
 - Test on your Mac: 1) Put a Compressor on a drum loop, Ratio 8, Threshold until GR shows about 6 dB. 2) Turn Mix to 30 %: the hits come back with the punch, the level stays held. 3) Raise Sidechain high-pass to 150 Hz: the kick stops pumping the whole loop. 4) Knee 0 vs 24: 24 sounds smoother, starts earlier. 5) Detector 100 %: the hits' fronts get through more.
 - Summary line: task NB (alengine 1.17): the Compressor in 421Thalamus is now Compressor v2, so Knee, Detector, Sidechain high-pass and Mix act; ci_local 51/51 + app 3/3; build requested.
+
 ## 7 Dec 2026: task API run (worker 1: UP round 13 areas 4, 1 and 2)
 - On v0.901: taskUP_12 and taskUP_20 (every device panel, Proxima Plain view), taskUP_1, 9, 17 and taskUP_2, 10, 18 pass dark + Light. No app change.
 - Summary line: UP round 13 areas 1, 2 and 4 clean.
@@ -14789,3 +14790,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 2: UP round 13 newest parts, the Map song wave while playing)
 - v0.901, the demo song playing 12 s, dark + Light: the Map strip's song wave, spectrum, stereo dots and level meters draw, no page errors. The holes in the wave are this runner's frame gaps (PR2W: longest wait 300 ms, 19 to 31 waits over the analysers' 43 ms), not the app; on a normal Mac PR2's own analysers close them. The strip stays dark in Light and its option rows stay faint until hover (both by design, earlier rounds). No app change.
 - Summary line: UP round 13 newest parts (Map song wave playing) clean.
+
+## 7 Dec 2026: task API run (worker 1: UP round 13 areas 3, 5 and 6)
+- On v0.901: taskUP_3, 11, 19 (mixer), taskUP_5, 13 (piano roll, launcher, takes) and taskUP_6, 14 (Settings) pass dark + Light. No app change.
+- Summary line: UP round 13 areas 3, 5 and 6 clean.
