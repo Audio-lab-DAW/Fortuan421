@@ -14678,3 +14678,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - Test on your Mac: 1) Add Proxima Centauri, drop a short drum loop or a voice on the reactor, set Isotope to sample. 2) Hold a low note in Hover and turn Sample start slowly: the tone changes as the slice moves, without clicks. 3) Turn Size and Position: Position walks on through the sample. 4) Play a Pulse bass on the sample: every hit sounds the same.
 - AS4 needs: nothing (the page already sends sfile, iso 'sample', sstart, ssize).
 - Summary line: task AS3 R4d (alengine 1.15): Proxima Centauri's reactor plays a slice of a dropped sample, Start and Size move live without clicks; acen_check 111/111, ci_local 51/51 + app 3/3.
+## 7 Dec 2026: task GEM run (user manual: Compressor)
+- Standing work (3) checked `docs/lanes/qa-queue.md` (all lines already marked); rotated to standing (1) user manual and wrote `docs/manual/compressor.md`, indexed in `docs/manual/index.md`.
+- Covers display-first/hover-dock/On-the-picture modes, all 5 canvas handles, all 9 parameters (`Threshold`, `Ratio`, `Attack`, `Release`, `Makeup`, `Knee`, `Rms`, `Hpf`, `Mix`), 39 presets, external `Sidechain`, 4 recipes, troubleshooting, and the current engine difference (421Thalamus `dev_comp.h` uses fixed 6 dB knee/peak/full-band/100 % wet; lane NB if v2 extras should be ported). No app change.
+- Summary line: wrote plain-language user manual page `docs/manual/compressor.md` and added it to `docs/manual/index.md`.
