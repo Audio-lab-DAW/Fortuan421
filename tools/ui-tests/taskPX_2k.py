@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-2
+# for: task API-32a
 # target: task PX 2k (Animations off: no 0.01 ms CSS transition per frame on canvas, .vm meters, .lcd, #bPlay, #phFlag)
 """Task PX 2k: with Animations off (glass level 'zero', body.fxstill), the per-frame updated elements
    (canvas, .vm i>b, .vm i>u, .lcd, #bPlay, #phFlag) get transition:none so they stop starting a 0.01 ms

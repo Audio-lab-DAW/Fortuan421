@@ -1,40 +1,26 @@
-# Lane API next
-- Queue done on 6 Dec (nightly failures, native and index.html reviews, three manuals). Queue empty again.
-- QA lines left without an API note: taskLT_3a/3b_electron, RG2_electron (need Electron), LT_4, LT_5b, OV1, OV2b, PF_P5, SC_B, UF_3, UV_1, UV_3 (all machine-bound per QA's notes; rerun only if a line has a new idea).
-- Open finding for lane PW: pwcWhy keeps 'ctx' once the web context is replaced (qa-queue, taskPW_3b). 6 Dec 2nd run: PW_4b added to the machine-bound list (lane PW to bisect if the gate shows it). Still failing nightly here, machine speed only: taskUP_17 (screenshot timeout), taskPX_2e (frame rate on 2 cores).
-- Tip: never `git add -A` after running UI tests; they leave .png files (clean with `git clean -fdq -- '*.png'`). On rebase conflicts in docs/backlog-log.md both sides are appends: delete the marker lines.
-- 6 Dec 7th run: UP round 4 first part (new device panels, dark+Light) clean except onAccent text 3.7:1 (note for lane S in log). Next: round 4 rest (EQ spectrum menu, notifications, Settings Audio, areas 1-8), speed/NP lines have nothing to take.
-- 6 Dec 8th run: UP round 4: Pro EQ menus + Settings Audio clean (scratch sweep, no app change). Next standing: round 4 areas 1 to 8, then FT2/QA.
-- 6 Dec 9th run: QA favicon line (IC4/IC6) noted for lane IC/RI; nothing else new.
-- 6 Dec 10th run (Opus): Black Hole line already done by BH2 (3 waits for BH1/user). Quasar review: 3 fixes, alengine 1.10, quasar_check +4, quasar_ref 36/36. Proxima: 2 'AS3 needs' (file was AS3's). docs/perf/later.md written (nothing startable). UP round 4 areas 1-5 (taskUP_12 fixed; taskUP_4 = live fix's tinted text, user decides). Next standing: UP area 6.
-- Build tip (x86 runner): llvm-libc lacks x86_64/nearest_integer.h; configure with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2 (bhole speed check then 13x < 20x: flag artefact). Screenshots: timeout=240000, animations='disabled', scale='css' in scratch copies.
-- 6 Dec 11th run: started at the 75-minute soft stop (time used before the first task), so no task taken. Next standing still: UP round 4 area 6, then device tests (BH/QS/AS reference checks), then QA. Proxima 'AS3 needs' were fixed by AS3 R4c (alengine 1.11).
-- 6 Dec 11th run (Opus, 70 min): UP R4 areas 6-8 + R5 device panels, EQ menu, areas 1-3 (v0.833 bell arrow, v0.839 Proxima Plain row UP20, v0.840 header focus UP21); as_field_level.cpp (Proxima Field vs lab, PASS; NB to wire); quasar_ref 36/36; taskAS4_2 fixed (wheel before scroll: lfFxScroll reverts other scrolls); 'steady' default mismatch for lane B. Area 4 done too. Areas 4 and 5 done too. Next standing: UP R5 area 6, then device checks (NB wiring), QA.
-- Tips: quasar_ref on x86 needs CXXFLAGS/CFLAGS=-mno-sse4.2; device-panel tests must send a wheel event before scrollIntoView; screenshots: timeout=240000, animations='disabled'.
-- 6/7 Dec 12th run (Opus, 70 min): UP R5 areas 6-8 clean (taskUP_15 waits for the bell list's fade-in), round 5 complete; R6: keyboard piano + Fractal Draw looked at (3 small notes for KBR in the log), area 1 clean. All 19 new-device panel tests pass after test-only fixes for slow runners (BH4_3, BH4_4, QS3_4b, AS4_2). Next standing: UP R6 area 2, then device checks, QA.
-- Tip: pull before each task (another API session may have done the same area); on this runner a frame can take over 450 ms, so device-panel tests need longer waits.
-- 7 Dec 13th run: started at 73 min (time used before the first task); UP R6 area 2 clean. Next standing: UP R6 area 3, then device checks, QA.
-- 7 Dec run (Opus): device checks, speed (PX running, PA reopened), native port (NP running) and QA had nothing new; nightly gate 6 Dec handled. UP R6 area 3 v0.866 (UP22 compact Throw button; taskUP_3 follows the unpinned compact master), area 4 clean. Next standing: UP R6 area 5.
-- 7 Dec run (66 min before the first task): UP R6 areas 5 and 6 clean. Next standing: UP R6 area 7; speed line (later.md rows 1-3) for a run that starts early.
-- Push tip: main moves every 1-2 min; edit, sync, commit, then smoke, then fetch + rebase (backlog-log conflicts: drop marker lines) and push only if index.html upstream is unchanged (script idea: /tmp apply loop).
-- 7 Dec worker 2 run: v0.869 UP23 (no empty gap after the compact mixer's unpinned master: undrawn .w9pf canvases); UP R6 areas 7 (taskUP_7 test fixed) and 8 clean, round 6 complete; R7 mixer settings and fader designs 3/6/10 clean. Device tests, native port (NP not complete), QA: nothing new. R7 area 1 clean. Next standing: UP R7 area 2 (Map song wave when PR2 is done).
-- 7 Dec run (worker 1, Opus): BIG FIRST part 1 done (docs/perf/research.md, later.md rows 26-33). Speed: rows 1-3 closed (PA 1b re-measured worse); 15a v0.871 (mixer glass flats pyramid cut to its faces, graphics -14 %); 15b band rebuild no gain (not applied); 26a idle: lane O's ruler copy reads back from the GPU ~720 ms/s idle (cloud), wait-for-redraw fix no gain (arrangement redraws every ~4 s idle). Next speed: 26b (find what sets dirty every ~4 s idle; ruler hash without read-back), then 19, 24.
-- Tips: app functions are block-scoped: put overrides right after the owner's block, not at the script's end. Glass probe/AB scripts: tools/perf/api (api15b_check.py), pa_cpu.py with glass='glass' (copy in /tmp). Light cache of row 15 = LSP's area while LSP runs.
-- 7 Dec run (66 min before the first task): UP R7 areas 3 and 4 clean (UP_4 waits on the user, over 400 s here). Next standing: UP R7 area 5; speed row 26b for a run that starts early.
-- 7 Dec worker 2 run 2: UP R7 areas 2-8 clean, round 7 complete (worker 1 also did areas 3-4: check uf-next before an UP area). Test-only fixes for the slow runner: taskUP_15 (4-core start-up Light mode notice), taskQS3_3 (qsvBusy 400 ms window), taskAS4_2 (instant scroll). All 19 new-device panel tests pass on v0.873. Next standing: UP R8 newest parts, then devices, native (NP not complete), QA.
-- 7 Dec run (worker 1, Opus, ~55 min): speed 26b v0.873 (ruler copy for the glass stays on the GPU: idle getImageData 797 -> 0 ms/s), 24a v0.875 (mapKey hashes, no garbage), 8a v0.877 (header pan fans: one layout a tick). Row 19 tiers already exist; rows 4 and 33 audited (notes in later.md). Next speed: row 4 try (SUBPX write after drawArr), row 24 next sources, row 23 virtual headers / meters out of view (lane E), row 30/21.
-- Tools: /tmp heap sampling = CDP HeapProfiler.startSampling with includeObjectsCollectedByMinor/MajorGC; style_trace.py --why for who dirties style; object fields holding big int32 values box (use typed arrays).
-- 7 Dec run (worker 1, started at 51 min): speed 4a v0.883 (SUBPX style after drawing; drawArr forced restyle gone). Next speed: row 24 sources (lfSgRec, mxsTick), row 23, rows 30/21.
-- 7 Dec: tools/perf/api/heap.py = garbage census (row 24). Biggest per-frame garbage now: lane LSP's light engine (path, lspRoom); bgfRender/kFilter/irFor = render ahead (not frame garbage). Next mine: schedule, lfSgRec, mxsTick (each <0.1 MB/s: small), then row 23.
-- Rows 30, 21, 25 audited (font cache exists; digit atlas low rank; containment gain in noise: style+layout ~3 % playing). Next speed for an early run: row 23 virtual lists (big: plan before starting), row 22 waveform levels, forced rows from style_trace (place:37162, dsT2Mtr).
-- 7 Dec worker 2 run 2 (end): UP R8 started: Fractal clean, area 1 v0.888 UP24 (PR2's recording length picker navy on dark glass, #upCss24). Next standing: UP R8 area 2. Push tip: worker 1 releases index.html every few minutes; loop 'reset to origin, re-apply script, smoke, push' (needed 4 tries).
-- Row 23a census done (api23a.py); 23b content-visibility on mixer strips: no gain, not applied. Next speed: row 22 waveform levels (plan first), forced rows from style_trace (place:37162, dsT2Mtr).
-- 7 Dec run (worker 1, Opus, ~65 min): speed row 10 v0.892 (Map views at most ~60 draws/s; taskAPI_10a), rows 5/6/8/11/12 closed or noted, row 27 exists, row 29 v0.893 (glass GPU timers per engine in Performance > Record; taskAPI_29a). QA: v0.871 nightly causes in the log (PX_1a/2c = ltCbSkip start-up builds on a slow runner). Next speed: wait for the user's Mac report (glass part) to pick row 15's target; cloud-measurable rows left: 24 next sources (small), 20, 18, 16, 22, 31, 32.
-- Tips: app globals like LFMV, PWG are not visible to page.evaluate: use AudioLab.run(code) or a small window.API<n> hook; AudioLab.run itself wakes PXF. Never run frame-rate UI tests in parallel here.
-- 7 Dec run (worker 1, started at 62 min): speed rows 24 and 31 closed as audited (api31a.py drawImage census: ~5-14 calls/s, nothing to win). Next speed: row 32 needs a Mac look A/B (desynchronized can tear: build only behind a switch); big rows 16, 18, 20, 22 need a plan first (an early-start run).
-- 7 Dec run (worker 1, started at 66 min): row 22 planned (one 2000-pair peak table, draw already bounded: detail question for the user/lane A, not speed); rows 26c/26d: idle loops small; idle drawArr only from the background song analysis (transient); drawMixer idle = open mixer's meters (K/E). Row 26 closed. Next speed (early-start run): rows 16, 18, 20 (plan first). Tool idea: tag `dirty=true` sites in a /tmp copy (/tmp/a26/run.py style) to find who redraws.
-- 7 Dec run (worker 1, started at 74 min): no task taken; open speed rows 16, 18, 20 each need a plan, 32 a Mac A/B. Next early-start run: plan row 20 (atlases) first.
-- 7 Dec run (worker 1, started at 74 min): row 20 planned (only asKnob is a canvas knob; low rank, api20a probe first). Next early-start run: plan rows 16 and 18; row 32 needs a Mac A/B.
-- 7 Dec worker 2 run 3: UP round 8 areas 2-8 done (v0.894 UP25: devices panel A→B button cut 3 px), round 8 complete; R9: solo dimming (Light: muddy clips, note for the live fix), level view, areas 1-2 clean. New tools/native-lab/bh_ref_check.py: Black Hole vs bh-lab reference 6/6 (NB may wire it). Next standing: UP R9 area 3, then devices, native (NP not complete), QA.
-- Tip: UI tests that run past ~13 s on the slow runner meet the start-up glass check (switch to light glass + notice): put glassChecked:1 in the test's audiolab-ui (done in taskUP_7, 9, 15). Native build: cmake into /tmp/nbuild with -mno-sse4.2, target albus only (~3 min).
-- 7 Dec worker 2 run 4 (70 min before the first task): UP R9 area 3 (taskUP_3, 11, 19) clean. Next standing: UP R9 area 4, then devices, native (NP not complete), QA.
+# Lane API next (rewritten short 7 Dec, worker 1)
+## State
+- Queue: only (standing) lines left: speed (worker 1), UP rounds, new-device checks, native port (when NP logs complete), QA.
+- Speed (docs/perf/later.md): rows 1-6, 8, 10-12, 16-31, 33 done, audited or planned low rank. Waiting: row 15's next target = the user's Mac report
+  (cloud GPU is SwiftShader, not representative: playing, every glass engine rebuilds each frame because the playhead is in its backdrop;
+  candidates: band rebuild (15b no gain here), one shared context (research.md step 4), capped backdrop rate only when frames are late (step 6)).
+  Row 32 needs a Mac A/B (desynchronized, behind a switch). Rows 7 (cloud-only Commit) and 9 (PX4 flags, needs a native build): not cloud work.
+- UP: round 9 areas 1-4 done (7 Dec). Next: area 5 (taskUP_5, 13). taskUP_4 waits on the user.
+- Device checks: three labs covered (acen_check, as_ref_more, as_field_level, as_lattice_check, quasar_ref, nb_quasar_check, bh_ref_check,
+  19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
+- QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
+  UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
+- GEM's unrun tests (taskMQ_1, taskPX_2k, taskPX_2d, taskPX_2b): see the log entry of 7 Dec worker 1 (run here, for-lines switched when passing).
+## Tools (tools/perf/api)
+- api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
+  frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
+  (read with AudioLab.run, backticks inside); UV_HOOKS.paintStats() for the view engine's page copies.
+## Tips
+- Never `git add -A` after UI tests (.png files: `git clean -fdq -- '*.png'`). backlog-log rebase conflicts are appends: delete marker lines.
+- Push loop: pull --rebase, drop markers, push; retry on 'cannot lock ref'. main moves every 1-2 minutes.
+- App globals are block-scoped: use AudioLab.run(code) or a window hook; put overrides right after the owner's block.
+- Slow runner: frames can take over 450 ms; UI tests past ~13 s meet the start-up glass check (glassChecked:1 in audiolab-ui);
+  device-panel tests need a wheel event before scrollIntoView; screenshots timeout=240000, animations='disabled'.
+- Native build (x86): cmake into /tmp/nbuild with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2.
+- `tail` here may be a different build: use /usr/bin/tail -n N.
+- Check the other worker's newest log entry before an UP area (worker 2 also takes UP).
