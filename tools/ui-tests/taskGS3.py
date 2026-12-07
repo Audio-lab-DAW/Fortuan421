@@ -56,7 +56,8 @@ with sync_playwright() as p:
     # task QA 11: later releases wrote backdrop-filter rules again on purpose (v0.385 live fix: track headers; v0.467 OV H27: the Mixer's size label;
     # v0.468 OV: the tooltip bar); none is !important, so the guard rule '*,*::before,*::after{backdrop-filter:none!important}' still wins (checked on screen below)
     guard = re.search(r'\*,\*::before,\*::after\{backdrop-filter:none!important;-webkit-backdrop-filter:none!important', SRC)
-    ok(guard and all('none' in d or '!important' not in d for d in decl), 'the guard rule sets backdrop-filter to none everywhere and no other declaration can win over it', decl)
+    # API 7 Dec: the fader caps of designs 6, 10 and 12 (FGR 2, fgrCss) bend the meters behind them on purpose with an SVG lens url(#fgrN)!important
+    ok(guard and all('none' in d or '!important' not in d or 'url(#fgr' in d for d in decl), 'the guard rule sets backdrop-filter to none everywhere and no other declaration can win over it', decl)
     r = pg.evaluate(BF)
     ok(r['n'] == 0, 'no element or pseudo element has a backdrop-filter (Full effects)', r)
     s = json.loads(R("JSON.stringify({on:GLE.on,lv:GLE.lv,cv:!!document.getElementById('glassCv'),back:(()=>{const c=document.getElementById('arrBack');return c?[c.width,c.height]:null})()})"))

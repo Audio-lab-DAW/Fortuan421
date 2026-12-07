@@ -15483,3 +15483,7 @@ Summary line: no PR3 regression found in the mixer tests; leftovers listed for t
 ## 7 Dec 2026: task API run (worker 1: run end, stability and names)
 - taskAPI_90 to 96 rerun together on main v0.907: all pass (58 checks). No visible 'Alpha Centauri' or '421Brain' in the three new devices' panels, tooltips, commands or device descriptions. Gate of 23:00 Brussels not started yet when checked.
 Summary line: API run end, new tests stable, names clean; NB and lane K have the sidechain key findings.
+
+## 7 Dec 2026: task API run (worker 2: taskGS3 test fix)
+- taskGS3 failed 1/40 on v0.907: its guard check (no `backdrop-filter ... !important` except none) predates the fader caps of designs 6, 10 and 12 (FGR 2, fgrCss), which bend the meters with an SVG lens url(#fgrN)!important on purpose. The test now allows those; 40/40 alone.
+Summary line: taskGS3 test updated for the FGR fader glass caps, 40/40; no app change.
