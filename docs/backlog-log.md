@@ -15267,3 +15267,6 @@ Summary line: taskXT_DL14 38/38 (slow-runner timing in the test); off lane H's l
 - PR3's v0.906 Mixer trims read through (drawMixer every 2nd/4th/8th frame, whichever is >= 30 ms apart; cable dots every 66 ms): no bug found; under ~65 fps nothing changes, the pan field stays in step at k=8. Cosmetic only: the cable-dot comment is written twice on one line (lane PR3's).
 - taskUP_3 19/19, taskUP_11 15/15, taskUP_19 12/12 (the mixer, dark and Light) pass on v0.906. No app change.
 Summary line: UP round 16 newest parts (v0.906 mixer) clean; next R16 areas 1 to 8.
+## 7 Dec 2026: task API run (worker 2: UP round 16 area 4)
+- taskUP_12 (every device panel, dark and Light) passes on v0.906; taskUP_4 fails only on the known lit segment-button text contrast (3.4 to 3.9, still waits on the user). No app change.
+Summary line: UP round 16 area 4 clean apart from the known item; next R16 area 5.
