@@ -14479,3 +14479,7 @@ Summary line: speed row 31 closed as audited; nothing to win, no app change.
 
 ## v0.896 live fix (7 Dec 2026)
 renderMixer wrapper keeps the master's mxtight class and the strips' --fh/--sh/--fxh across a rebuild; mxsFit wrapped so for 1.5 s after a rebuild --fh never grows past the value before it (the first fit ran before the master's parts were in place: faders 174 then 102 px). Measured: fader heights steady at 102 over solo/mute clicks.
+
+## 7 Dec 2026: task API run (speed row 26d: who redraws idle)
+- Tagged every `dirty=true` in a scratch copy: idle, only the background song analysis (mapAnalyze queue) marks the arrangement dirty, ~2 a second until it finishes; transient, nothing to fix. drawMixer idle = the open mixer's meters (lanes K/E could rest it when silent).
+- Summary line: row 26 idle work explained; no app change.
