@@ -12,6 +12,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Sub](sub.md) — Alias-free overtone sub-bass synth with exact harmonics, Phones and Top small-speaker layers, exact Drive, 808 pitch drop, glide, phase lock, stereo Width above 150 Hz, and one-click kick ducking.
 
 ## Effects
+- [Auto Filter](auto-filter.md) — Twelve-model self-moving filter (12/24 dB LP/HP, BP, Notch, Peak, Formant vowels, Comb, and Hi-Fi Ladder/Diode/MS-20) with tempo-synced LFO, bipolar envelope follower, Drive, and 2× Hi-Fi mode.
 - [Black Hole](black-hole.md) — Pulls long pads and tails into a shrinking, darkening, redshifted fall (421Thalamus).
 - [Clouds](clouds.md) — Granular texture effect with up to 64 overlapping grains, pitch shift and scatter, reverse, freeze drone, feedback wash, and interactive grain display.
 - [Compressor](compressor.md) — Channel and bus compressor with transfer curve, gain-reduction history, external sidechain, detector peak/RMS blend, key high-pass, and parallel mix.
