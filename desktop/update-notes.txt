@@ -1,3 +1,4 @@
+v0.864 task PR2: the performance report records 15, 30, 60 (default) or 120 seconds and adds script time by name, long frames with layout thrash, input delay, per-second CPU of each process, the effects that are on, and (desktop app) a Chromium trace; it is saved as a file in Downloads/Fortuan performance reports. The glass sharp copy is drawn only under the glass that uses it.
 v0.859 live fix: Compact mixer in the mixer settings is a toggle switch, and while it is on the mixer stays compact however large you make the window.
 v0.857 live fix: the moving Fortuan logo in Settings (and the other small moving marks) is drawn at the screen's full resolution, so it is sharp on Retina.
 v0.848 live fix: the Fader and meter design drop-down no longer closes by itself while the song plays; the Level meters shortcut in Mixer settings shows a meter picture and 'Settings ›'.

@@ -823,9 +823,43 @@ ipcMain.handle('al:sysinfo', () => new Promise((res) => {
   try { execFile('/usr/sbin/sysctl', ['-n', 'hw.model'], { timeout: 1500 }, (e, out) => { if (!e && out) o.model = String(out).trim(); res(o); }); } catch (e) { res(o); }
 }));
 ipcMain.handle('al:metrics', () => {
-  try { return { power: actPsb != null, procs: app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, name: m.name || m.serviceName || '', cpu: m.cpu ? m.cpu.percentCPUUsage : 0, wakeups: m.cpu ? m.cpu.idleWakeupsPerSecond : 0 })) }; }
+  try { return { power: actPsb != null, procs: app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, name: m.name || m.serviceName || '', cpu: m.cpu ? m.cpu.percentCPUUsage : 0, wakeups: m.cpu ? m.cpu.idleWakeupsPerSecond : 0, mem: m.memory ? m.memory.workingSetSize : 0 /* task PR2: KB */ })) }; }
   catch (e) { return { power: false, procs: [] }; }
 });
+/* task PR2 (Ilja, 7 Dec 2026): the performance report, version 2. The graphics card as Chromium sees it, a Chromium trace of the
+   recording (the same trace Chrome's Performance panel and ui.perfetto.dev open: every thread, the GPU process, JS samples) and the
+   report file, both in Downloads/Fortuan performance reports. Names and numbers only; the trace holds no audio and no file contents. */
+const PR2_DIR = () => path.join(app.getPath('downloads'), 'Fortuan performance reports');
+const PR2_CATS = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'disabled-by-default-devtools.timeline.stack',
+  'toplevel', 'blink.user_timing', 'blink.console', 'latencyInfo', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'gpu', 'viz', 'renderer.scheduler', 'audio', 'webaudio'];
+let pr2Tracing = false;
+ipcMain.handle('al:gpuinfo', async () => {
+  const o = { status: {}, gpu: null };
+  try { o.status = app.getGPUFeatureStatus(); } catch (e) { /* ignore */ }
+  try { const g = await app.getGPUInfo('basic'); const d = (g && g.gpuDevice) || []; const a = (g && g.auxAttributes) || {};
+    o.gpu = { devices: d.map((x) => ({ vendor: x.vendorId, device: x.deviceId, active: !!x.active, name: x.deviceString || '' })), renderer: a.glRenderer || '', vendor: a.glVendor || '', version: a.glVersion || '', angle: a.displayType || '' }; } catch (e) { /* ignore */ }
+  return o;
+});
+ipcMain.handle('al:trace-start', async () => {
+  if (pr2Tracing) return true;
+  try { const { contentTracing } = require('electron'); await contentTracing.startRecording({ recording_mode: 'record-as-much-as-possible', trace_buffer_size_in_kb: 300000, included_categories: PR2_CATS }); pr2Tracing = true; return true; }
+  catch (e) { return false; }
+});
+ipcMain.handle('al:trace-stop', async (e, name) => {
+  if (!pr2Tracing) return '';
+  pr2Tracing = false;
+  try { const { contentTracing } = require('electron'); fs.mkdirSync(PR2_DIR(), { recursive: true });
+    const f = path.join(PR2_DIR(), String(name || 'trace').replace(/[^A-Za-z0-9 ._-]/g, '_').slice(0, 80) + '.perfetto-trace');
+    return await contentTracing.stopRecording(f); }
+  catch (x) { return ''; }
+});
+ipcMain.handle('al:perf-save', async (e, name, text, show) => {
+  try { fs.mkdirSync(PR2_DIR(), { recursive: true });
+    const f = path.join(PR2_DIR(), String(name || 'report').replace(/[^A-Za-z0-9 ._-]/g, '_').slice(0, 80) + '.txt');
+    fs.writeFileSync(f, String(text || ''), 'utf8'); if (show) shell.showItemInFolder(f); return f; }
+  catch (x) { return ''; }
+});
+ipcMain.handle('al:perf-show', (e, f) => { try { if (f && String(f).startsWith(PR2_DIR())) shell.showItemInFolder(String(f)); } catch (x) { /* ignore */ } return true; });
 
 ipcMain.handle('al:tear', (e, d) => {
   const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;

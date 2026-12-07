@@ -51,6 +51,9 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
   metrics: () => ipcRenderer.invoke('al:metrics'),
   // task LT H14: the computer for the performance report (model, chip, cores, memory)
   sysInfo: () => ipcRenderer.invoke('al:sysinfo'),
+  // task PR2: the performance report, version 2: the graphics card, a Chromium trace of the recording, the report file (Downloads/Fortuan performance reports)
+  perf: { gpuInfo: () => ipcRenderer.invoke('al:gpuinfo'), traceStart: () => ipcRenderer.invoke('al:trace-start'), traceStop: (n) => ipcRenderer.invoke('al:trace-stop', String(n || '')),
+    save: (n, t, show) => ipcRenderer.invoke('al:perf-save', String(n || ''), String(t || ''), !!show), show: (f) => ipcRenderer.invoke('al:perf-show', String(f || '')) },
   // task MG1: the path to the native AudioLab (desktop/native-migrate.js). status(): { offer, due, laterAt, installed, busy, migrateDir };
   // export*: the page writes every project and setting into the folder the native app reads; install() downloads and checks; finish() installs and opens it.
   nativeMigrate: {
