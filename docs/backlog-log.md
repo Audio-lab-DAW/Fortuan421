@@ -15341,3 +15341,8 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskSC_L1.py` (`# 
 ## 7 Dec 2026: task API run (worker 1: new devices, automation saved and reopened)
 - New tools/ui-tests/taskAPI_81.py (for: v0.907) 7/7: one automation lane each on Black Hole (mass), Quasar (rspin) and Proxima Centauri (half), packed as .421, unpacked and switched to: every lane is back with the same points on the right track and device, and all three reach 421Thalamus's automation list again. No app change.
 Summary line: the new devices' automation survives saving and reopening.
+
+## 7 December 2026: task GEM run (user manual: Sub)
+- Standing work (1): checked `docs/lanes/qa-queue.md` (all lines 5–18 already have `(API` notes) and rotated to the user manual.
+- Wrote `docs/manual/sub.md` from `index.html` (`sbsCore`, `al-sbs`, `SBSP`/`SBSL`/`SBSTIP`/`SBSPRE`, `sbsPaint`, `sbsDev`, `PS2_BASS`) and `native/instruments/sbass.cpp`, covering the live wave/overtone picture, every control across the top row and Tone / Pitch and level tabs (including Phones, Top, Duck to kick, Key level, and mono-safe Width above 150 Hz), all 25 presets, four quick recipes, and troubleshooting; added `Sub` to `docs/manual/index.md`.
+Summary line: task GEM: added plain-language user manual page `docs/manual/sub.md` and updated `docs/manual/index.md`.
