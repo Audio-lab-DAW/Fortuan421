@@ -15401,3 +15401,7 @@ Summary line: API-84 duplicate-track check for the three new devices, 16/16, no 
 ## 7 Dec 2026: task API run (worker 1: new devices, Black Hole through the device menu)
 - tools/ui-tests/taskAPI_85.py (for: v0.907): Copy and Paste device move an equal Black Hole (fresh id) to another track, Duplicate adds a second one; both tracks' engine nodes carry them with their own Mass; Undo takes the Duplicate back. 8/8, no app change.
 Summary line: API-85 device-menu check for the Black Hole, 8/8.
+
+## 7 Dec 2026: task API run (worker 1: new devices, Black Hole copied between songs)
+- tools/ui-tests/taskAPI_86.py (for: v0.907): a Black Hole copied in song 1 and pasted in song 2 is equal with a fresh id, reaches song 2's engine scene, and song 1 keeps its own unchanged. 5/5, no app change. (Test globals need the APx prefix: P1 is an app global.)
+Summary line: API-86 cross-song paste check for the Black Hole, 5/5.
