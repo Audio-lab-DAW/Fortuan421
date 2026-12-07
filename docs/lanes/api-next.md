@@ -37,4 +37,6 @@
   device-panel tests need a wheel event before scrollIntoView; screenshots timeout=240000, animations='disabled'.
 - Native build (x86): cmake into /tmp/nbuild with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2.
 - `tail` here may be a different build: use /usr/bin/tail -n N.
+- 7 Dec worker 2 run 10 (started at 61 min): lab checks of the 3 new devices on alengine 1.19 all PASS (bh_ref 6/6, lattice 4/4,
+  nb_quasar, acen_check, as_ref_more). Build: --target albus quasar_check inst_check acen_check as_ref_dump.
 - Check the other worker's newest log entry before an UP area (worker 2 also takes UP).

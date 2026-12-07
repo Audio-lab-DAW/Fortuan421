@@ -15053,3 +15053,8 @@ Summary line: no denormal stalls in 421Thalamus's devices (both checks PASS); no
 ## 7 Dec 2026: task API run (worker 2: taskSP1 on the eight splash drawings)
 Worker 2, QA: taskSP1 now forces the eight Fortuan drawings (fg1..fg6, fw1, fw2) instead of the old five: no ZeroDivisionError, 179/221. The 42 left are design changes the test cannot guess (2500 ms hold, text over the figure, the line and hint, last-stretch keys, even picks, the in-app splash): lane Q/SC to say what is meant.
 Summary line: taskSP1 partly brought up to date (test only); the rest waits on lane Q/SC.
+
+## 7 Dec 2026: task API run (worker 2: the three new devices' lab checks on alengine 1.19)
+- After NB's Limiter change (alengine 1.19) re-ran the engine checks of Black Hole, Quasar and Proxima Centauri on a fresh Linux build: bh_ref_check 6/6, as_lattice_check 4/4, nb_quasar_check PASS (quasar_check + inst_check), acen_check PASS, as_ref_more PASS.
+- Note: nb_quasar_check takes the albus path (it finds instruments/ next to it), not the build folder.
+Summary line: the three new devices still match their lab references on alengine 1.19; nothing to fix.
