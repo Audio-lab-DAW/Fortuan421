@@ -54,3 +54,4 @@ v0.883: playing is lighter on the computer: the arrangement's smooth scroll shif
 v0.885: the lit wall of a sunk-in slider or display shows its depth (a soft band of the lamp's colour as deep as the shade on the other side); the light on the floating track pictures is much fainter and a little thinner (task LSP 17).
 v0.886: a button throws a shadow only where a lamp also lights its edge, and shadows are short and tight so buttons sit on the panel instead of floating; highlights a little stronger (task LSP 18).
 v0.888: the Performance window's recording length (15 to 120 s) can be read again beside Record (task API, polish UP24).
+v0.889: the light of a lit button (the red of solo) no longer looks cut off at the edge of the selected track: it carries on over it (task LSP 19).
