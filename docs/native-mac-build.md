@@ -64,6 +64,14 @@ opened keeps 421Brain on and playing nowhere, in one sentence (N0). The Develope
 - E. Whether the web fallback stays in the desktop app for good, or the app simply says 421Brain could not start and offers Retry only.
 
 ## Task NP additions to the scene (lane V, the native port; existing messages unchanged)
+- NP 29 (7 Dec, alengine 1.14): the count-in's clicks from 421Thalamus. No message changed. NEW: command {"cmd":"cin","hi":b64,
+  "lo":b64,"before":"sec:1|2,...","gain":g} (mix/np_cin.h): clicks for the NEXT 'play' only, each sec seconds (0 < sec <= 60)
+  before the song's first sound, played in play's head start (inMs) where the metronome's click is added (after the meters and
+  the listening stage, never in an export); a click earlier than the head start is counted as missed; a 'play' without a 'cin'
+  clears what is left; "on":false drops a set; {"cmd":"cin"} answers armed, sets, taken, fired, missed. 'caps' answers
+  "cin":true; the shell's COMMANDS gains 'cin'. Page block 'task NP 29' (npCi*, NPCI): sends 'cin' just before NB's 'play' and
+  gives that 'play' the whole head start (play.t0 - now, up to 30 s; the page's old 2 s cap let a long count-in start the song
+  early). Check: tools/native-lab/np_cin_check.py (in ci_local.sh); page test tools/ui-tests/taskNP_29.py.
 - NP 28 (7 Dec, shell only, no engine change): a MIDI keyboard's keys go to 421Thalamus from the shell, not through the page. No
   message changed, no engine command added: lane J's hidden listening window (desktop/lt-midi.js) sends the existing
   'al:native-live' {n, t:on/off, p: MIDI-24, v: vel/127} itself. NEW shell channel 'al:np-port' (preload: window message

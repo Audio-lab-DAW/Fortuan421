@@ -140,6 +140,9 @@
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.09 (task BH2, AGC review 10b): Black Hole's Space crossfades its swell tap bank (Curve below 0) and its diffusers
 //   (Expanse) over 30 ms when they change, a newer change waits for the fade. No message changed.
+// alengine 1.14 (task NP 29): {"cmd":"cin","hi":b64,"lo":b64,"before":"sec:1|2,...","gain":g} the count-in's clicks for the next
+//   'play' (engine/mix/np_cin.h): each sounds sec seconds before the song's first sound, inside play's head start (inMs), where the
+//   metronome's click is added; "on":false drops it, {"cmd":"cin"} answers its counts; 'caps' answers "cin":true. No message changed.
 // alengine 1.13 (task QS2 T8, BH2 T6's note): Quasar's inner hole no longer makes the display report nobody reads (dshow off).
 //   Sound unchanged. No message changed.
 // alengine 1.12 (task BH2 T6, QS2 T6's need): Black Hole with Mass 0 and Space off runs an identity path (the input times Level, bit
@@ -328,7 +331,9 @@ static al::np::Listen NPL;
 #include "mix/pw_click.h"   // task PW 5: the metronome's click in the engine
 static al::pw::Click PWK;
 #include "mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
+#include "mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 static al::np::Retro NPR;
+static al::np::CountIn NPC;   // task NP 29
 #include "plug/plug_keys.h"   // task NB N1: keys from a plug-in window
 #include "plug/plug_frame.h"  // task NB N1 part 2: the in-app panel's place
 #include "../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
@@ -988,6 +993,7 @@ static void monFetch(BusGraph* g) {
 static void renderProject(float* L, float* R, int frames) {
     BusGraph* g = E.graph;
     PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0);   // task PW 5: a new click set, this callback's clicks
+    NPC.begin();   // task NP 29: the count-in set a 'play' handed over
     applyParams(g);
     monApply(g);   // task NB, input monitoring
     applyLive(g);   // task NB, live notes
@@ -1086,7 +1092,7 @@ static void renderProject(float* L, float* R, int frames) {
     if (E.stopReq.exchange(false)) { E.fade = FADE; E.playing = false; }
     for (int i = 0; i < frames; i++) {
         if (!E.playing.load(std::memory_order_relaxed) && E.fade == 0) { L[i] = R[i] = 0.f; continue; }
-        if (E.waitFrames.load(std::memory_order_relaxed) > 0) { E.waitFrames--; L[i] = R[i] = 0.f; continue; }
+        if (E.waitFrames.load(std::memory_order_relaxed) > 0) { NPC.at(i, E.waitFrames.load(std::memory_order_relaxed)); E.waitFrames--; L[i] = R[i] = 0.f; continue; }   // task NP 29: the count-in
         if (E.qRead >= E.qFill && two) {   // task NB H26: the next quantum from the playback path's queue, the live nodes rendered now
             const uint64_t r = E.tbR.load(std::memory_order_relaxed), w = E.tbW.load(std::memory_order_acquire);
             if (E.tbPrime) {   // the first quanta are in hand before the sound starts (a few ms after Play)
@@ -1170,6 +1176,7 @@ static void render(void*, float** out, int, int frames) {
         NPR.push(out[0], out[1], frames);   // task NP 26: the sound buffer, at the meters' point (before listening and click)
         NPL.process(out[0], out[1], frames, E.rate.load());   // task NP 15b: after the meters' samples, as the web's MON
         PWK.mix(out[0], out[1], frames);   // task PW 5: the click, past the meters and the listening stage (as the web click)
+        NPC.mix(out[0], out[1], frames);   // task NP 29: the count-in's clicks, at the same point
     }
     E.inRender.store(0);
 }
@@ -2508,7 +2515,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.13\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.14\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2660,7 +2667,19 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true}");   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true}");   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
+            std::string e; bool ok = true; al::np::CinSet* S = nullptr;
+            if (m.has("on") && !m.flag("on")) NPC.put(nullptr);
+            else if (m.has("before")) {
+                S = new al::np::CinSet();
+                const double gn = m.has("gain") ? m.num("gain", -1) : 0.5;
+                if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; }
+                ok = ok && al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && al::np::cinBefore(m.str("before"), *S, e);
+                if (ok) { S->gain = (float)gn; NPC.put(S); } else delete S;
+            }
+            if (!ok) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); continue; }
+            say(re + "\"ok\":true,\"armed\":" + std::to_string(NPC.pending ? NPC.pending->sec.size() : 0) + ",\"sets\":" + std::to_string(NPC.sets.load()) + ",\"taken\":" + std::to_string(NPC.taken.load()) + ",\"fired\":" + std::to_string(NPC.fired.load()) + ",\"missed\":" + std::to_string(NPC.missed.load()) + "}"); }
         else if (c == "click") {   // task PW 5 (alengine 0.76): the metronome's click in the engine
             std::string e; bool ok = true;
             if (m.has("gain")) { const double gn = m.num("gain", -1); if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; } }
@@ -2700,7 +2719,8 @@ static int run() {
             if ((m.has("beat") && !numArg(m, "beat", 0, 1e7, false, beat, e)) || (m.has("inMs") && !numArg(m, "inMs", 0, 30000, false, inMs, e))) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); continue; }
             if (!E.graph) { say(re + "\"ok\":false,\"error\":\"no project loaded\"}"); continue; }
             if (E.bouncing.load()) { say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}"); continue; }   // task NB, export
-            E.outPub = -1; E.stopReq = false; E.seekReq = (long long)std::llround(beat * framesPerBeat()); E.waitFrames = (long long)std::llround(inMs * E.rate.load() / 1000.0);
+            E.outPub = -1; E.stopReq = false; E.seekReq = (long long)std::llround(beat * framesPerBeat());
+            { const long long wf = (long long)std::llround(inMs * E.rate.load() / 1000.0); NPC.play(wf, E.rate.load()); E.waitFrames = wf; }   // task NP 29: the count-in set first, then the head start
             E.playing = true;
             if (E.source.load() != 4) { stopSocket(); quiesce(); E.source = 4; }
             say(re + "\"ok\":true,\"beat\":" + jnum(beat) + "}");
