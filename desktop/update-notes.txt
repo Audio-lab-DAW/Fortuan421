@@ -1,3 +1,4 @@
+v0.882 live fix: the Level view at the bottom snaps to the meters' width or to the width that holds the numbers, so there is never an empty black strip on its right.
 v0.880 live fix: the transport bar's top edge and everything on it sit 1 px lower; the bottom stays, so the bar is 1 px thinner.
 v0.879 live fix: the selected mixer channel lights up softly in its own colour, like a selected track, with a faint outline in that colour instead of the amber ring.
 v0.876 live fix: the devices panel no longer scrolls up or down, and sideways it stops before the end of + Add effect passes the middle.
@@ -47,4 +48,4 @@ v0.875: playing makes less garbage for the computer to clean up: the Map strip's
 v0.877: playing is lighter on the computer: the stereo fans behind the track headers' pan dials no longer make the page re-measure itself once per track (task API, speed row 8).
 v0.878: light on buttons is softer and keeps to the rim: a lit button's light fades in gradually along the edge of its neighbours, follows their round corners, and the top of each button stays flat; the track pictures float slightly (task LSP 15).
 v0.881: light on the track pictures sits on their rim and follows it; a lamp further away gives a fainter highlight; a lit button's light is no longer cut off at the edge of its track or by the selected track (task LSP 16).
-v0.882: the lit wall of a sunk-in slider or display now shows its depth: a soft band of the lamp's colour as deep as the shade on the other side (task LSP 17).
+v0.883: the lit wall of a sunk-in slider or display shows its depth (a soft band of the lamp's colour as deep as the shade on the other side); the light on the floating track pictures is much fainter and a little thinner (task LSP 17).

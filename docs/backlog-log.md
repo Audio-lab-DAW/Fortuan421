@@ -14345,3 +14345,6 @@ Summary line: UP round 7 complete; next round 8 from the top (newest parts first
 
 ## 7 Dec 2026, 04:45 Brussels: task NB tag check
 - Summary line: task NB: native-app-112 is out (v0.874 evport build); no new 'NB needs' or 'NB: please request a build'; N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes; no build requested.
+
+## v0.882 live fix (7 Dec 2026)
+lfLvSnap(w) in lfMvLay: the level view's width snaps to the meters' natural width (bars at 15 px) or to the first width where the readout column fits (text at tx+70, about 174 px with all five bars); in between it goes to the nearer one, above it to the numbers' width.

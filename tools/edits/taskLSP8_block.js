@@ -170,7 +170,7 @@
        corner=(cx,cy,r,a0)=>{if(r<.3)return;for(let i=1;i<6;i++){const a=a0+i*Math.PI/12;add(cx+Math.cos(a)*r,cy+Math.sin(a)*r,Math.cos(a),Math.sin(a))}};
       edge(rs[0],0,fw-rs[1],0,0,-1);corner(fw-rs[1],rs[1],rs[1],-Math.PI/2);edge(fw,rs[1],fw,fh-rs[2],1,0);corner(fw-rs[2],fh-rs[2],rs[2],0);edge(fw-rs[3],fh,rs[3],fh,0,1);corner(rs[3],fh-rs[3],rs[3],Math.PI/2);edge(0,fh-rs[3],0,rs[0],-1,0);corner(rs[0],rs[0],rs[0],Math.PI);
       /* per point: how strongly the lamp reaches it (its size, what stands in the way, the distance) times how squarely the rim looks at it */
-      const n=P.length,occ=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))),size=Math.min(1,Math.sqrt(L.w*L.h)/HSZ),lam=HLAM*FAR,T=HT*Math.min(.7,Math.max(.55,Math.min(fw,fh)/HREF));let mx=0;
+      const n=P.length,occ=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))),size=Math.min(1,Math.sqrt(L.w*L.h)/HSZ),lam=HLAM*FAR,rim=!!RIMEL&&el.matches(RIMEL),T=HT*Math.min(.7,Math.max(.55,Math.min(fw,fh)/HREF))*(rim?.8:1);let mx=0;
       let I=P.map(p=>{const v=Math.min(1,1.3*size*occ*Math.exp(-p[4]/lam))*Math.min(1,p[5]/.4);if(v>mx)mx=v;return v});if(mx<.05)return null;
       /* task LSP 16: the ends of a lit run fade out over a few points instead of stopping short */
       for(let t=0;t<1;t++)I=I.map((v,i)=>(I[(i-1+n)%n]+2*v+I[(i+1)%n])/4);
@@ -180,8 +180,8 @@
       for(let j=0;j<n;){const i=(st+j)%n;if(!W[i]){j++;continue}let e=j;while(e<n&&W[(st+e)%n])e++;const a=(st+j-1+n)%n,b=(st+e)%n,run=[];for(let t=j;t<e;t++)run.push((st+t)%n);
        d+='M'+(P[a][0]+X0).toFixed(1)+' '+(P[a][1]+Y0).toFixed(1);for(const u of run)d+='L'+(P[u][0]+X0).toFixed(1)+' '+(P[u][1]+Y0).toFixed(1);d+='L'+(P[b][0]+X0).toFixed(1)+' '+(P[b][1]+Y0).toFixed(1);for(let t=run.length-1;t>=0;t--){const u=run[t];d+='L'+(P[u][0]-P[u][2]*W[u]+X0).toFixed(2)+' '+(P[u][1]-P[u][3]*W[u]+Y0).toFixed(2)}d+='Z';j=e}
       return d};
-      return{mx,d:HK.map(path)}},
-     face=q=>{const g=arc(q);if(!g)return;const a=.72*Math.pow(g.mx,1.2)*(q.L.frame?.55:1)/* task LSP 16: no floor, so a lamp further away gives a clearly fainter highlight */,
+      return{mx,rim,d:HK.map(path)}},
+     face=q=>{const g=arc(q);if(!g)return;const a=.72*Math.pow(g.mx,1.2)*(q.L.frame?.55:1)*(g.rim?.42:1)/* task LSP 17: a floating tile stands higher than the lamps, so little of their light reaches its rim: much fainter and a little thinner there *//* task LSP 16: no floor, so a lamp further away gives a clearly fainter highlight */,
       /* all the highlights of one colour, strength and layer in one band of the room are one clipped element (each clipped element costs the browser a little on every frame) */
       al=Math.max(7,Math.round(39*a/7)*7);g.d.forEach((d,i)=>{if(!d)return;const key=(q.L.col||'')+'|'+al+'|'+i;let h=HB.m.get(key);if(!h){h={col:q.L.col||'',al,d:''};HB.m.set(key,h)}h.d+=d})};
     const n0=near[0],n1=near[1];
