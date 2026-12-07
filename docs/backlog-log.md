@@ -14655,3 +14655,8 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - taskNP_29 (count-in from 421Thalamus) 17/17 alone (one run beside nothing else got 13 checks with 3 fails: runner timing, passed on rerun).
 - taskPX_2b (GEM's new mixer-cables test) failed its pixel check every time: two screenshots with the layer ON both times differed just as much, so the frozen dots had not landed after 120 ms on this runner. Test-only fix: 2.5 s waits; on vs off now 0 pixels apart, 24/24. App unchanged.
 - Summary line: count-in test passes; taskPX_2b made steady on slow runners (24/24).
+
+## 7 Dec 2026: task GEM run (missing UI test for FT-F5 snap and grid menu)
+- Standing work (2): added `tools/ui-tests/taskFT_F5.py` (`# for: task GEM-5`, target `task FT-F5`, v0.560): checks `FT_HOOKS.snapMenu`, `snap.menu`/`snap.next`, `stSnapA` across all 9 steps (including 1/8, 1/3, 1/6, off), ruler right-click menu + ticks, clip drag in Triplet beat and Alt free placement, automation point snapping (`uvSnapB`), two-way sync with Settings > Editing > Snap (`#st17Snap`), Off free placement, sixteenth-lines toggle, and the ruler Follow-chip guard.
+- Python syntax (`py_compile`) and embedded JS (`node`) clean; browser blocked in sandbox, so API/QA to run headless and flip `# for:` to `task FT-F5`. No app change.
+- Summary line: wrote missing UI test `tools/ui-tests/taskFT_F5.py` (`GEM-5`) covering task FT-F5 (snap and grid menu); needs headless run by API/QA.
