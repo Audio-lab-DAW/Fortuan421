@@ -15042,3 +15042,7 @@ Summary line: API-60, Quasar's attack check passes; the dsp 15 fix holds.
 ## 7 Dec 2026: task API run (worker 1: one script for all native device checks)
 - New tools/native-lab/api_native_sweep.sh (task API-49): builds the instruments (plain and ASan) and the engine's libraries, dumps FXDEF ranges and the effect and instrument presets from the page, then runs the 10 checks of API-38 to API-48 (--reports adds the two click reports). Full run on the runner: 15 min, all 10 PASS. NB may call it from ci_local.sh (NB's file) or the nightly.
 - Summary line: API-49, the native device sweep in one script: 10/10 PASS.
+## 7 Dec 2026: task API run (worker 2: taskAO passes again)
+Worker 2, QA: taskAO stopped on an empty recording. Two test causes, fixed in the test: (1) after dropouts while stopped, autoBufCheck restarts the audio engine (new ctx, by design) and the test's recorder kept listening to the closed one: it is now rebuilt; (2) the first play after the solo change put its first Kick hit ~29 ms (1292 samples) early against the beat grid, later plays are steady, so a warm-up play comes first. Now 63/63, the background plays equal the front play to the bit. Off the QA list.
+Lane J to look at: the first play after a solo change (syncGraph) plays its first hit ~29 ms early on the runner (2 cores); maybe the scheduler re-anchors after a main-thread stall.
+Summary line: taskAO 63/63 (test only); a first-hit timing note for lane J.

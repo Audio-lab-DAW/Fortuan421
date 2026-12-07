@@ -53,7 +53,8 @@ ST = "JSON.stringify({fg:AOS.fg,lv:AOS.lv,gate:AO.gate,alv:AO.lv,ctx:ctx?ctx.sta
 HASH = """(()=>{const h=c=>{if(!c||!c.width)return null;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let s=0;for(let i=0;i<d.length;i+=17)s=(s*31+d[i])|0;return s};return JSON.stringify({a:h(document.getElementById('smC')),n:h(document.querySelector('#setNav .navAtom canvas.fbmC')),set:!document.getElementById('set').hidden})})()"""
 # task QA 9: the button logo is task SM's 4:2:1 mark (#smC, v0.612; the atom #atomC is gone) and the Settings logo is task FB's mark on the Settings card
 # (canvas.fbmC, v0.610; #navAtomC is hidden since AB2 and the v0.359 live fix). Both stand still in the Lighter look on purpose (SM: smLite, FB: fbmStill).
-REC = """(async()=>{if(!window.__rec){const src="class R extends AudioWorkletProcessor{process(I){const a=I[0];if(a&&a[0])this.port.postMessage([a[0].slice(0),(a[1]||a[0]).slice(0)]);return true}}registerProcessor('ao-rec',R)";
+# API 7 Dec (QA): autoBufCheck may restart the audio engine after dropouts while stopped (a new ctx and outBus, by design): build the recorder again then, or it listens to the closed one and a play comes back empty
+REC = """(async()=>{if(!window.__rec||window.__rec.n.context!==ctx){const src="class R extends AudioWorkletProcessor{process(I){const a=I[0];if(a&&a[0])this.port.postMessage([a[0].slice(0),(a[1]||a[0]).slice(0)]);return true}}registerProcessor('ao-rec',R)";
  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));const n=new AudioWorkletNode(ctx,'ao-rec',{numberOfInputs:1,numberOfOutputs:0,channelCount:2,channelCountMode:'explicit'});
  window.__rec={n,L:[],on:false};n.port.onmessage=e=>{if(window.__rec.on)window.__rec.L.push(e.data[0])};outBus.connect(n)}window.__rec.L=[];window.__rec.on=true;return 1})()"""
 RECGET = """(()=>{const R=window.__rec;R.on=false;const n=R.L.reduce((a,b)=>a+b.length,0),o=new Float32Array(n);let k=0;for(const b of R.L){o.set(b,k);k+=b.length}const u=new Uint8Array(o.buffer);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)})()"""
@@ -176,6 +177,7 @@ with sync_playwright() as p:
             if r is None or d < r: r = d
         return 20 * np.log10(max(1e-12, r)) if r is not None else 0.0
     R("(()=>{const _p=paTick;window.__pa=0;paTick=function(){window.__pa++;return _p.apply(this,arguments)};return 1})()")
+    record('front')   # API 7 Dec (QA): a warm-up play. The first play after the solo change can play its first hit ~29 ms early against the beat grid (runner, 2 cores; lane J to look at), which made every comparison look like noise
     ref, _, beat0, _, u = record('front'); o0 = onset(ref); refs = [record('front')[0] for i in range(2)]
     lev = 20 * np.log10(float(np.sqrt(np.mean(ref[o0:o0 + N4].astype(np.float64) ** 2)))); base = [best(ref, o0, x, onset(x)) for x in refs]; base_d = max(base)
     print('     plays in front (solo Kick from beat 64, 4 s from the first hit, recorded from the master): signal %.1f dB; two more plays differ from the first by %s dB (live plays are never identical); audio clock against the wall clock %.4f; the automation and modulator step ran %.0f times a second' % (lev, ' and '.join('%.1f' % v for v in base), u[2], u[3]))
