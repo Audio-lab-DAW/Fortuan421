@@ -14,7 +14,7 @@ The API lane takes only items of a lane that has logged complete (and not reopen
 | 5 | PX 3b (Play button glow on the compositor) + 2h + 2j (meters in fixed boxes) applied together | Layerize 8.1 -> 6.3/7.1 ms each | PX, after PA 1b | No: PX's |
 | 6 | Center follow's per-frame SUBPX transform as a Web Animation | the last per-frame Layerize trigger | PX or PA 1b | No |
 | 7 | Cloud Commit: the software copy of the arrangement canvas (compare with #arr hidden: 20 -> 13 ms) | up to 7 ms a commit (cloud only) | PX | No |
-| 8 | paTick, clockTick, refSync, drawAtom, hxTick box reads into pxSoon (read phase) | restyle 3.7 ms each | PX | No |
+| 8 | paTick, clockTick, refSync, drawAtom, hxTick box reads into pxSoon (read phase) | restyle 3.7 ms each | PX | 8a DONE v0.877 (API, 7 Dec): the live fix timer for the header pan fans read each header's box after the previous header's writes (one forced layout per header, ~20-49 a second); now all reads first: ~2 a second (style_trace, gate). Next forced ones (style_trace): canvas font set in drawArr (set:31012), lspFadTick, ingComp font, fxGlassSync, inlMx. |
 | 9 | PX4 flags (Chromium switches) | unknown, measure first | PX | No |
 | 10 | Map strip's wave and stereo dots at 120 draws a second | Map strip ~0.84 ms a frame at 240 Hz | PM (complete) | No: needs a look decision by the user first |
 | 11 | Device displays' font changes forcing restyles | part of restyles 6.1 ms a frame | PM (complete) | No: needs PX's write phase (PX running) |

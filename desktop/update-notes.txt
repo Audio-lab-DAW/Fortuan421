@@ -42,3 +42,4 @@ v0.872: Light highlights sit on the button's top face, follow its round corners,
 v0.873: idle is lighter on the computer: the glass's copy of the ruler no longer reads its pixels back from the graphics card (task API, speed row 26).
 v0.874: 421Thalamus's meters reach the page on their own direct channel (less work per meter update while playing; task NB)
 v0.875: playing makes less garbage for the computer to clean up: the Map strip's change check no longer builds a long text each time (task API, speed row 24).
+v0.877: playing is lighter on the computer: the stereo fans behind the track headers' pan dials no longer make the page re-measure itself once per track (task API, speed row 8).

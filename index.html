@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.876',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.877',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56051,8 +56051,8 @@ document.addEventListener('pointerup',lfScxOff);document.addEventListener('point
 /* live fix (6 Dec, the user: the Clap's width shows on the mixer's pan but hardly on the track): the stereo field fan behind the header
    pan dial is shown again (task UF3 had hidden it under its dot scope), as clear as the mixer's; it also runs while 421Thalamus plays */
 {const st=document.createElement('style');st.textContent='html body #hdrin#hdrin#hdrin#hdrin#hdrin:not(.ufsm) .lfpw .hpd .w9pf{display:block!important}';document.head.appendChild(st)}
-setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof nbMLive==='function'&&nbMLive()))||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H||H.classList.contains('small'))return;const hr=H.getBoundingClientRect();
- for(const p of H.querySelectorAll('.lfpw')){const r=p.getBoundingClientRect();if(r.bottom<hr.top||r.top>hr.bottom||!r.width)continue;if(p.firstElementChild&&p.firstElementChild.classList.contains('ufsc'))p.append(p.firstElementChild);/* the dot scope's canvas after the dial, so the fan finds the dial */const N=NODES.get(p.dataset.id),el=p.firstElementChild;if(!el)continue;let F=p._w9f||(p._w9f=new Float32Array(40)),live=false;
+setInterval(()=>{try{if(document.hidden||!ctx||(ctx.state!=='running'&&!(typeof nbMLive==='function'&&nbMLive()))||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H||H.classList.contains('small'))return;const hr=H.getBoundingClientRect(),PL=[];for(const p of H.querySelectorAll('.lfpw')){const r=p.getBoundingClientRect();if(!(r.bottom<hr.top||r.top>hr.bottom||!r.width))PL.push(p)}/* task API 8a: every box read before any write, so one layout a tick, not one per header */
+ for(const p of PL){if(p.firstElementChild&&p.firstElementChild.classList.contains('ufsc'))p.append(p.firstElementChild);/* the dot scope's canvas after the dial, so the fan finds the dial */const N=NODES.get(p.dataset.id),el=p.firstElementChild;if(!el)continue;let F=p._w9f||(p._w9f=new Float32Array(40)),live=false;
   if(N&&N.aL&&N.aR)live=s1Field(N.aL,N.aR,F);if(!live){for(let k=0;k<40;k++)F[k]*=.7;if(p._w9q>8)continue;p._w9q=(p._w9q|0)+1}else p._w9q=0;
   w9PanDraw(p,F,'#d3e0ff',p._w9q>7?0:Math.pow(.62,p._w9q|0));s1Mark(p,el,live&&N?s1Bal(N.aL,N.aR):null)}}catch(e){}},80);
 /* live fix (6 Dec, the user: 'remove the two yellow lines showing which track you have selected ... just have that bar light up a little

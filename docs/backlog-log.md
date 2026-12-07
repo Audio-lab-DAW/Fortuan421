@@ -14329,3 +14329,7 @@ Summary line: UP round 7 complete; next round 8 from the top (newest parts first
 
 ## v0.876 live fix (7 Dec 2026)
 #fxin: overflow-y hidden and scrollTop kept 0; scrollLeft capped (lfFxMaxX/lfFxClamp on scroll and resize) so the right end of .dev.add never goes left of the panel's middle.
+
+## 7 Dec 2026: task API run (speed row 8a, one layout per tick for the header pan fans, v0.877)
+- style_trace (gate, playing): the live fix timer that draws the stereo fans behind the header pan dials (every 80 ms) read each header's box after the previous header's class writes, forcing one page layout per visible header (~20-49 a second, 9-31 ms a second in the cloud). Now it reads every box first, then draws (tools/perf/api/api08a.py): ~2 forced layouts a second there. Same drawing. Lint + smoke pass.
+- Summary line: task API: header pan fans no longer force a layout per track (v0.877); next forced restyles listed in later.md row 8.
