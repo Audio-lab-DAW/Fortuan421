@@ -167,10 +167,10 @@ with sync_playwright() as p:
     ok(clip is not None, 'computed cable-lane clip rect', clip)
     if clip is not None:
         R("(()=>{const sv=document.querySelector('#mixWin svg.cabs');sv.classList.add('cstill');for(const e of sv.querySelectorAll('.cdir'))e.style.strokeDashoffset='0';return 1})()")
-        pg.wait_for_timeout(120)
+        pg.wait_for_timeout(2500)  # API 7 Dec: the frozen dots land after 120 ms on slow runners (on vs on differed too)
         png_on = pg.screenshot(clip=clip)
         R("(()=>{UI.pxCab=false;pxCabSync();return 1})()")
-        pg.wait_for_timeout(120)
+        pg.wait_for_timeout(2500)
         png_off = pg.screenshot(clip=clip)
         R("(()=>{UI.pxCab=undefined;pxCabSync();const sv=document.querySelector('#mixWin svg.cabs');if(sv){sv.classList.remove('cstill');sv._ltCd='';for(const e of sv.querySelectorAll('.cdir'))e.style.strokeDashoffset=''}return 1})()")
         px_info = pg.evaluate(COMPARE_PNGS, [base64.b64encode(png_on).decode('ascii'), base64.b64encode(png_off).decode('ascii')])

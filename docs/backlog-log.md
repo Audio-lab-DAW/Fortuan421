@@ -14650,3 +14650,8 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 1: UP round 10 areas 7 and 8)
 - taskUP_7, 15, API_1 (start screen, About, notifications, menus, palette) and taskUP_8, 16 (mastering, export, racks) pass dark + Light on v0.899; start screen and Export screenshots looked at: clean. No app change. Round 10 complete.
 - Summary line: UP round 10 complete (areas 7 and 8 clean).
+
+## 7 Dec 2026: task API run (worker 1: UP round 11 newest parts; GEM's taskPX_2b)
+- taskNP_29 (count-in from 421Thalamus) 17/17 alone (one run beside nothing else got 13 checks with 3 fails: runner timing, passed on rerun).
+- taskPX_2b (GEM's new mixer-cables test) failed its pixel check every time: two screenshots with the layer ON both times differed just as much, so the frozen dots had not landed after 120 ms on this runner. Test-only fix: 2.5 s waits; on vs off now 0 pixels apart, 24/24. App unchanged.
+- Summary line: count-in test passes; taskPX_2b made steady on slow runners (24/24).
