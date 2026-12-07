@@ -21,3 +21,4 @@ v0.850: light engine everywhere: every lit button (mute, solo, record, play, loo
 v0.852: Fractal: the title on the side bar is now heavy italic letters cut into fine slices over a measuring scale, in ice blue (task DVA 4).
 v0.853: keyboard piano: the compact button is a small grey 'Compact' text that lights up on hover (task KBR 7).
 v0.854: keyboard piano compact: keeps the Piano's rows and is borderless (keys edge to edge); only a grip, Full size and pin tab sticks out at the top right, like the mixer (task KBR 8).
+v0.856: light engine on the tracks: stronger highlights, shadows and grain that reach further; the coloured haze is unchanged (task LSP 9).
