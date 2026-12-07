@@ -15363,3 +15363,6 @@ Summary line: taskSC_L2 passes 21/21 headless after a one-line test fix.
 ## 7 Dec 2026: task API run (worker 1: new devices, Black Hole on buses)
 - New tools/ui-tests/taskAPI_82.py (for: v0.907) 9/9: a Black Hole return (retNew) and a Black Hole on a group reach the engine scene with their values; Mass lanes on both reach 421Thalamus's automation list with the right device index; a switched-off Black Hole drops out and the next device's lane moves to index 0; both survive .421 save and reopen. No app change. (Master effects have no automation lanes at all, paEnum has only m:master volume: by design so far.)
 Summary line: Black Hole on return and group tracks works with automation and reopening.
+## 7 Dec 2026: task API run (worker 1: QA, GEM's new manual pages checked against the app)
+- docs/manual/sub.md, filter.md and ducker.md read against v0.907: every range and default (Sub's 21 knobs in SBSP, Filter's 6 in FXDEF.filter2, Ducker's 9 in FXDEF.duck) and Sub's 25 presets in 10 groups match the app. No change needed.
+Summary line: GEM's Sub, Filter and Ducker manual pages are accurate.
