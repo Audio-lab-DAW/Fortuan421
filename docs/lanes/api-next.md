@@ -25,5 +25,5 @@
 - Native build (x86): cmake into /tmp/nbuild with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2.
 - `tail` here may be a different build: use /usr/bin/tail -n N.
 - Check the other worker's newest log entry before an UP area (worker 2 also takes UP).
-- 7 Dec worker 2 run 5 (Opus, 70 min): UP R9 areas 5-8 (round 9 complete), R10 newest (mixer) + areas 1-4 clean; taskUP_2 test-only fix (headers to the top before the ink finder). New tools/native-lab/as_consonant_check.cpp (Proxima consonants vs lab: PASS; NB may add a CMake target). Beam rule matches; AS1 proposals not in the engine. Next standing: UP R10 area 5, then devices, native (NP not complete), QA.
+- 7 Dec worker 2 run 5 (Opus, 70 min): UP R9 areas 5-8 (round 9 complete), R10 newest (mixer) + areas 1-4 clean; taskUP_2 test-only fix (headers to the top before the ink finder). New tools/native-lab/as_consonant_check.cpp (Proxima consonants vs lab: PASS; NB may add a CMake target). Beam rule matches; AS1 proposals not in the engine. R10 area 5 clean too. Next standing: UP R10 area 6, then devices, native (NP not complete), QA.
 - Tip: `pgrep -f 'ui-tests/task'` matches its own shell; wait on the test command itself.
