@@ -15574,3 +15574,8 @@ Summary line: four mixer switches now work in the native app; pre-fader sends wa
 ## 7 Dec 2026: task API run (worker 1: 'Read automation' off in 421Thalamus)
 - Found: a track's Read switch off stopped its automation only in the web engine; 421Thalamus kept playing the lanes. Now nbAutoList (wrapped) leaves that track's lanes out (devices, instrument, fader, pan, its sends), and a Read change resends the list and all knob values. taskAPI_111 (for: task API-111) 6/6, taskAPI_81 7/7, lint and smoke clean.
 Summary line: the Read automation switch now works in the native app; nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: clip envelopes are missing in 421Thalamus, NB needs)
+- Audit of what the web engine plays and the scene leaves out: clip envelopes (c.env: vol, pan, cut, res, each unless c.envOff[k]; clipChain/schedEnv with ENVMAP and ENVDEF) on audio AND MIDI clips, and fades on MIDI clips (c.fi/c.fo/c.fic/c.foc with c.gain), are not in nbScene's clips/aclips and the engine has no clip envelope. In the native app a drawn clip volume, pan or filter envelope is silent.
+- NB needs: per-clip envelopes in the scene (e.g. "env":{"vol":[[beatInClip,v,curve],...],...} on clips and aclips, with ENVMAP's mapping and a 2-pole low-pass Q 0.9 for cut/res) and fades on MIDI clips; the page side (a nbScene wrapper adding env to each clip) is a small API task once the engine reads it. No app change now.
+Summary line: clip envelopes do not work in the native app yet; it needs an engine change by NB.
