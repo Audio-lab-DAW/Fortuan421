@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.886',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.887',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9496,6 +9496,13 @@ function lfMvInit(){if(LFMV.el)return;/* task PM 4a: built: no page search a fra
       const up=()=>{h.classList.remove('act');h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);saveUI()};h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up)})}
   cv.insertBefore(el,cv.firstChild);lfMvTicks(el);const au=document.createElement('canvas');au.id='lfAu';au.title='Automation history: the live value of every automated parameter, newest on the right';cv.appendChild(au);LFMV.el=el;LFMV.ov={el,src:['master'],col:'heat',ms:{},hold:true}}
 /* widths: the stereo field is always square; the spectrum, level view and Map are set by the handles (UI.lfMv, in pixels); the waveform takes what is left and so is the longest by default */
+/* live fix (7 Dec, Ilja): while any track is soloed, the tracks that are not heard get a little darker: their clips (one overlay per clip as it is drawn) and their headers (a class, set only when the solo state changes) */
+const LFSD={sig:''};
+function lfSoloDim(t){return!!t&&!t.mute&&LFSD.any&&!trkAudible(t,true)}
+{const _o=drawClip;drawClip=function(g,t,c,G,w){const r=_o.apply(this,arguments);try{if(lfSoloDim(t)){g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,TH.cr??4);g.clip();g.fillStyle='rgba(6,7,10,.34)';g.fillRect(G.x,G.y,G.w,G.h);g.restore()}}catch(e){}return r}}
+function lfSoloSync(){const any=S.tracks.some(t=>t.solo),sig=any?S.tracks.map(t=>t.id+(t.solo?'s':'')+(t.mute?'m':'')).join(','):'';LFSD.any=any;if(sig===LFSD.sig)return;LFSD.sig=sig;document.body.classList.toggle('lfSolo',any);document.querySelectorAll('.hdr[data-id]').forEach(h=>{const t=S.tracks.find(x=>String(x.id)===h.dataset.id);h.classList.toggle('lfSoloDim',lfSoloDim(t))})}
+{const _o=drawArr;drawArr=function(){try{lfSoloSync()}catch(e){}return _o.apply(this,arguments)}}
+{const st=document.createElement('style');st.textContent='.hdr.lfSoloDim{filter:brightness(.72) saturate(.85);transition:filter .2s}body.lfSolo .lspL{opacity:.78;transition:opacity .2s}';document.head.appendChild(st)}
 /* live fix (7 Dec, Ilja): the widths where the level view has no empty strip on the right: [snapped width, meters only, with the numbers] */
 function lfLvSnap(w,H){try{const showP=lfLv('pk',true),showL=lfLv('lu',true),nL=showL?['lm','ls','li'].filter(k=>lfLv(k,true)).length:0,nb=(showP?2:0)+nL;if(!nb)return[w,w,w];
   if(H!=null&&H<100){const m=Math.round(1+(showP?2*15+8:0)+nL*17+4);return[Math.min(w,m),m,m]}/* a short map: only the bars show (no scale, no numbers), so the view is only as wide as the bars */

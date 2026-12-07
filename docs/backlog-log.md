@@ -14368,3 +14368,6 @@ lfLvSnap(w,H): below a map height of 100 the level view draws only its bars (mic
 ## 7 Dec 2026: task API run (speed row 21 audited)
 Row 21 (number-text cache) checked against row 30's audit: same-font sets are already skipped and the remaining font-forced restyles are small real changes, so a digit atlas would only save fillText time. Kept for later at a low rank (build only if a trace shows read-out text over ~0.5 ms a frame). No app change.
 Summary line: speed row 21 audited, nothing to build now; next speed row 23 (virtual lists, plan first).
+
+## v0.887 live fix (7 Dec 2026)
+Solo dimming: drawClip wrapped (a 34% dark overlay on clips of tracks not heard while something is soloed, lfSoloDim via trkAudible); drawArr wrapped with lfSoloSync, which toggles .hdr.lfSoloDim (brightness .72) and body.lfSolo (.lspL opacity .78) only when the solo/mute state changes.
