@@ -14554,3 +14554,6 @@ Summary line: UP round 9 area 4 clean.
 ## 7 Dec 2026: task API run (worker 2: UP round 9 area 5)
 - taskUP_5 (piano roll, Sing to notes, launcher, spectral editor) and taskUP_13 (lane picker, take lanes, Light chips) pass dark + Light; screenshot looked at. No app change.
 - Summary line: UP round 9 area 5 clean.
+## 7 Dec 2026: task API run (worker 1: GEM's taskPX_2b made runner-proof)
+- taskPX_2b (GEM-4) failed 1-2 checks on some runs: with the mixer's glass on SwiftShader a drawn frame can take seconds (FRN 54 for the whole test), so 600 ms / 200 ms waits held no frame. Test-only: waits up to 20 s for the dots' next step and for the cables' removal; failure output now names still/frame/layer state. 24/24; for-line now 'task PX' (its release is on main).
+- Summary line: taskPX_2b passes 24/24 after test-only waits; no app change.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-4
+# for: task PX
 # target: task PX 2b (the mixer's cables on their own compositor layer: body.pxcab #mixWin svg.cabs{will-change:transform})
 """Task PX 2b: the mixer's cable SVG (svg.cabs) sits on its own compositor layer via
    body.pxcab #mixWin svg.cabs{will-change:transform} so the direction dots' 30 Hz updates
@@ -217,6 +217,10 @@ with sync_playwright() as p:
     # 8. Toggling cables off and back on recreates svg.cabs on its own layer
     R("mxsSet('cab',0)")
     pg.wait_for_timeout(200)
+    try:  # task API (7 Dec): the mixer redraws on its next frame, which can take seconds on the slow runner
+        pg.wait_for_function("()=>!AudioLab.run('!!document.querySelector(\"#mixWin svg.cabs\")')", timeout=20000)
+    except Exception:
+        pass
     ok(not R("!!document.querySelector('#mixWin svg.cabs')"), 'mxsSet(cab, 0) removes #mixWin svg.cabs')
     R("mxsSet('cab',1)")
     pg.wait_for_function("()=>!!AudioLab.run('document.querySelector(\"#mixWin svg.cabs .cdir\")')", timeout=8000)
@@ -229,7 +233,12 @@ with sync_playwright() as p:
     pg.wait_for_timeout(150)
     p0 = J(R, "({pos:curDisp(),cd:LTB3.cd})")
     pg.wait_for_timeout(600)
-    p1 = J(R, "({on:play.on,pos:curDisp(),cd:LTB3.cd,wc:getComputedStyle(document.querySelector('#mixWin svg.cabs')).willChange})")
+    # task API (7 Dec): on a slow runner 600 ms can hold less than one drawn frame; wait up to 20 s (mixer glass on SwiftShader: a frame can take seconds) for the dots' next step
+    try:
+        pg.wait_for_function("c=>AudioLab.run('LTB3.cd')>c", arg=p0["cd"], timeout=20000)
+    except Exception:
+        pass
+    p1 = J(R, "({on:play.on,pos:curDisp(),cd:LTB3.cd,still:document.querySelector('#mixWin svg.cabs').classList.contains('cstill'),n:document.querySelectorAll('#mixWin svg.cabs').length,same:(document.getElementById('mixWin')._ltSv===document.querySelector('#mixWin svg.cabs')),frn:FRN,ltcd:document.body.classList.contains('ltcd'),wc:getComputedStyle(document.querySelector('#mixWin svg.cabs')).willChange})")
     ok(p1['on'] and abs(p1['pos'] - p0['pos']) > 0.05 and p1['wc'] == 'transform' and p1['cd'] > p0['cd'],
        'playback advances with cables on their own layer and dots moving', [p0, p1])
 
