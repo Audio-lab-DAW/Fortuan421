@@ -15369,3 +15369,6 @@ Summary line: GEM's Sub, Filter and Ducker manual pages are accurate.
 ## 7 Dec 2026: task API run (worker 1: QA, manual pages' numbers against FXDEF)
 - Script check (every '**Name** (`lo to hi`, default `x`)' in docs/manual against the device's FXDEF ranges, ms/s and kHz folded): Hall 15, Saturate 13, Clouds 14, Compressor 9 knob lines all match v0.907 (the one Saturate miss is a recipe range, not a knob). Echo Tape, Pro EQ, Fractal and Black Hole pages give no ranges to check. No change needed.
 Summary line: the effect manual pages' ranges and defaults match the app.
+## 7 Dec 2026: task API run (worker 1: QA, GEM's two new tests made visible to the gate)
+- taskSC_L1 and taskSC_L2 said '# for: task GEM-11/12'; no index.html commit names those, so the gate would skip them forever. Now '# for: v0.907' like GEM-7 to GEM-10 before (both pass headless). For GEM: write '# for: v<current version>' on tests of released work.
+Summary line: GEM's SC_L1 and SC_L2 tests will run in the gate.

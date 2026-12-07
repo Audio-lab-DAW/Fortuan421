@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-11
+# for: v0.907 (task GEM-11; API 7 Dec: no index.html commit names GEM-11, so the gate would skip this test; 17/17 headless)
 # API 7 Dec: live wait until 20 gated blocks (slow runner meters silence first); playback stopped after the live check; after Reset a few silent blocks may already be in (hn <= 5)
 # target: task SC-L1 (X15 settling read-out on Meter integrated loudness)
 """Task SC-L1 (lane G, science look: X15 settling read-out):

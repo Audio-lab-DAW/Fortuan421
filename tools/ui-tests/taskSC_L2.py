@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-12
+# for: v0.907 (task GEM-12; API 7 Dec: no index.html commit names GEM-12, so the gate would skip this test; 21/21 headless)
 # API 7 Dec: UI.scSun is undefined by default, so JSON drops 'uiDef': read it with .get
 # target: task SC-L2 (X14 sunrise arc on Render progress)
 """Task SC-L2 (lane G, science look: X14 sunrise arc):
