@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-3
+# for: v0.904 (task API-3; API 7 Dec: no index.html commit names API-3, so the gate skipped this test)
 """Task UP20 (polish pass round 5, done by task API): Proxima Centauri's Plain view at 2194x1139 at 1.75x, dark and Light.
    Pins: the Cockpit / Plain switch and Preview show their whole word; the 'plays in 421Thalamus only' note does not overlap them;
    the amplifiers' Selected buttons (Bend, Lattice, Beam) show their whole word; no page errors.

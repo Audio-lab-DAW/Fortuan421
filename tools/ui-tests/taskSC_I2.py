@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-SC1
+# for: v0.904 (task API-SC1; API 7 Dec: no index.html commit names API-SC1, so the gate skipped this test)
 # target: task SC-I2 (knob tick rings with amber dot and fader tick scales)
 """Task SC-I2 (lane G, science look: X2 knob rings, X1 fader scales):
    - Every knob (.kn) has an 11-tick hairline ring (.scT, major every 5th) and an

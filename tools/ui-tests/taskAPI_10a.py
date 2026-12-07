@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-10a
+# for: v0.904 (task API-10a; API 7 Dec: no index.html commit names API-10a, so the gate skipped this test)
 """Task API-10a (speed row 10, the user's yes 7 Dec 01:53): the Map strip's views (lfMvFrame) draw at most about 60 times a second:
 fed screen frames at 240 Hz they draw ~60 a second (was 120); at 60 Hz they keep 30 (never more often than before); a change
 (LFMV.t=0) still draws at the next frame. python3 tools/ui-tests/taskAPI_10a.py [index.html]"""

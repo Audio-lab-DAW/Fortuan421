@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-35
+# for: v0.904 (task API-35; API 7 Dec: no index.html commit names API-35, so the gate skipped this test)
 """Task API 35: the follow side's in-step checks see 421Thalamus's measured shift (NPMC.D) on top of the output latency;
    what they start (ftF39Go) sees the plain latency; engine off: unchanged.
    python3 tools/ui-tests/taskAPI_35.py [index.html] [out dir]"""

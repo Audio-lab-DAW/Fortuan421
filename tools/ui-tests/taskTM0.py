@@ -3,7 +3,7 @@ Checks: docs/themes-build.md has the six steps and a status table; every picked 
 tools/design-lab/th2/themes.json with its tokens; each one's icons exist in desktop/icon-assets/picker; the round 2 gate passes.
 No browser needed: TM0 changes no app code.
   python3 tools/ui-tests/taskTM0.py"""
-# for: TM0
+# for: v0.904 (task TM0; API 7 Dec: no index.html commit names TM0, so the gate skipped this test)
 import os, sys, json, re, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..')
 N = [0, 0]; FAIL = []

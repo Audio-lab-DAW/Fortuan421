@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-32a
+# for: v0.904 (task API-32a; API 7 Dec: no index.html commit names API-32a, so the gate skipped this test)
 # target: task PX 2k (Animations off: no 0.01 ms CSS transition per frame on canvas, .vm meters, .lcd, #bPlay, #phFlag)
 """Task PX 2k: with Animations off (glass level 'zero', body.fxstill), the per-frame updated elements
    (canvas, .vm i>b, .vm i>u, .lcd, #bPlay, #phFlag) get transition:none so they stop starting a 0.01 ms

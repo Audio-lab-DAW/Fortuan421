@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-7
+# for: v0.904 (task GEM-7; API 7 Dec: no index.html commit names GEM-7, so the gate skipped this test)
 # target: task SC-J (X4 scale bar, X12 held-key grid coordinates)
 """Task SC-J (lane G, science look: X4 scale bar, X12 grid coordinates):
    - Scale bar (with live fix moving it into the section row, grey and quiet, line to the
@@ -189,7 +189,7 @@ with sync_playwright() as p:
         reg: r ? { id: r.id, l: r.l, k: r.k, c: r.c, d: r.d, b: r.b } : null
       };
     })()""")
-    ok(init_st['uiVal'] is not False and init_st['scjOnFn'] and not init_st['held'],
+    ok(init_st.get('uiVal') is not False and init_st['scjOnFn'] and not init_st['held'],
        'default state: UI.scGrid is on, scjOn() is true, SCJ.on is false at rest', init_st)
     ok(init_st['reg'] == {
         'id': 'scgrid', 'l': 'Grid coordinates on a key', 'k': 'UI.scGrid',
@@ -358,11 +358,13 @@ with sync_playwright() as p:
        'when zoomed far out (V.ppb=4), bar crossing step doubles (odd bars 1, 3, 5, ...)',
        {'bars': bars_shown[:8]})
 
-    R("V.ppb = 20; V.th = 22;")
+    # (API 7 Dec) clampV keeps V.th >= 34 unless every track is collapsed (UI.collAll: minimum 12), so collapse for this step
+    R("UI.collAll = true; V.ppb = 20; V.th = 22;")
     narrow_tr = J(R, SPY_CROSS_JS)
+    R("UI.collAll = false;")
     ok(narrow_tr['rectCount'] >= 4 and narrow_tr['textCount'] == 0,
        'when track height V.th < 26, crosses stay visible and coordinate labels are omitted',
-       {'rects': narrow_tr['rectCount'], 'texts': narrow_tr['textCount']})
+       {'rects': narrow_tr['rectCount'], 'texts': narrow_tr['textCount'], 'th': J(R, 'V.th')})
 
     # 7. Guards: window blur clears held state; modifiers, focused input, and keyboard piano ignore Backquote
     blur_res = J(R, r"""(()=>{

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-32b
+# for: v0.904 (task API-32b; API 7 Dec: no index.html commit names API-32b, so the gate skipped this test)
 """Task API 32a/32b (speed, PX 2k follow-up): with Animations off (glass level 'zero', body.fxstill) and the mixer open while playing,
    no CSS transition starts on the track headers' drawings (#hdrin svg) or the clock's tick strips (#tr .lcd ::before/::after);
    the header meters still move (FRN advances, the pan fans' circles still change) and full effects start no transitions there either.

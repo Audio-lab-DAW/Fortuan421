@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task SND-8
+# for: v0.904 (task SND-8; API 7 Dec: no index.html commit names SND-8, so the gate skipped this test)
 """Task SND-8 (lane L), part a: Kick at 4x with ADAA drive and the Zap click, Hat designer with polyBLEP metal and 2x ADAA drive,
 Vel to tone and Variation (round robin) on the four drum designers. python3 tools/ui-tests/taskSND_8.py [index.html]"""
 import sys, os, json

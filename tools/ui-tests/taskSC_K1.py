@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-9
+# for: v0.904 (task GEM-9; API 7 Dec: no index.html commit names GEM-9, so the gate skipped this test)
 # target: task SC-K1 (X11 scale bars on waveforms)
 """Task SC-K1 (lane G, science look: X11 scale bars on waveforms):
    - On a selected (selC / SELCS) or hovered (hovC) audio clip with loaded audio

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-37
+# for: v0.904 (task API-37; API 7 Dec: no index.html commit names API-37, so the gate skipped this test)
 """Task API 37: Proxima Centauri's Render, the checks Quasar's Render has (taskQS3_4b) and taskAS4_4 leaves out. With a stand-in
    421Thalamus: Render from the plain panel puts the one-shot on a new audio track right under Proxima, at the play cursor, named after
    the preset; it does not touch Proxima's values; one Undo takes the new track back and leaves Proxima as it was; while a render is

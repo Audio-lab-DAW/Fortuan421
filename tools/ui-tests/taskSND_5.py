@@ -1,4 +1,4 @@
-# for: task SND-5
+# for: v0.904 (task SND-5; API 7 Dec: no index.html commit names SND-5, so the gate skipped this test)
 """Task SND-5a (lane L): the Pro EQ's dynamic bands run in the audio thread (B24). A loud 1 kHz tone through a dynamic bell (-12 dB range, threshold -24)
 is cut by about 12 dB, a quiet tone is not touched; the export renders it (offline); a key on input 2 drives the band instead of the signal; an EQ without
 a dynamic band is bit for bit the SND-4 core. python3 tools/ui-tests/taskSND_5.py [index.html]"""

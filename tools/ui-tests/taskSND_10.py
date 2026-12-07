@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# for: task SND-10
+# for: v0.904 (task SND-10; API 7 Dec: no index.html commit names SND-10, so the gate skipped this test)
 """Task SND-10 (lane L): full-band Wavetable tables and cubic table reads (Wavetable, Venom). python3 tools/ui-tests/taskSND_10.py [index.html] [old.html]"""
 import sys, os, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../test-songs')); from alsong import alsong
 from playwright.sync_api import sync_playwright
 A = [a for a in sys.argv[1:] if not a.startswith('--')]
-NEW = A[0] if A else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../index.html'); OLD = A[1] if len(A) > 1 else None
+NEW = A[0] if A else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../index.html'); OLD = A[1] if len(A) > 1 and os.path.isfile(A[1]) else None  # (API 7 Dec) the gate passes its out dir second
 N = [0, 0]; FAIL = []
 def ok(c, m, info=''):
     N[0] += 1

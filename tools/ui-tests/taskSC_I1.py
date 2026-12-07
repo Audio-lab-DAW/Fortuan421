@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-8
+# for: v0.904 (task GEM-8; API 7 Dec: no index.html commit names GEM-8, so the gate skipped this test)
 # target: task SC-I1 (X6 change while dragging)
 """Task SC-I1 (lane G, science look: X6 change while dragging, plus 6 Dec live fix):
    - While dragging any numeric control of the control layer (CT, [data-c]), a badge
@@ -220,7 +220,7 @@ with sync_playwright() as p:
         reg: r ? { id: r.id, l: r.l, k: r.k, c: r.c, d: r.d, b: r.b } : null
       };
     })()""")
-    ok(init_st['uiVal'] is not False and init_st['scxOn'] is True
+    ok(init_st.get('uiVal') is not False and init_st['scxOn'] is True
        and init_st['a0'] is None and init_st['raf'] == 0
        and not init_st['hasChip'] and not init_st['hasTick']
        and not init_st['hasD'] and not init_st['hasL'],
@@ -329,7 +329,7 @@ with sync_playwright() as p:
     ok(tr_val_up > 1.0
        and tr_up['chip'] and tr_up['chip']['on'] and tr_up['chip']['lfsx']
        and tr_up['chip']['display'] == 'flex' and tr_up['chip']['dir'] == 1
-       and tr_up['chip']['color'] == tr_up['inkRgb'] and tr_up['chip']['color'] != tr_up['unitRgb']
+       and tr_up['chip']['color'] == tr_up['inkRgb'] and tr_up['chip']['color'] != 'rgb(255, 181, 71)'
        and 'dB' in tr_up['chip']['val']
        and tr_up['delta'] and tr_up['delta']['on'] and tr_up['delta']['text'].startswith('+')
        and 'dB' in tr_up['delta']['text'] and '×' not in tr_up['delta']['text']

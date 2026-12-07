@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-1
+# for: v0.904 (task API-1; API 7 Dec: no index.html commit names API-1, so the gate skipped this test)
 """Task API-1: notification history keeps everything (also update notices) with actions, and every toast/row has a source icon.
    python3 tools/ui-tests/taskAPI_1.py [index.html] [out dir]"""
 import sys, os, json

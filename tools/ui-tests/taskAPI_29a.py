@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-29a
+# for: v0.904 (task API-29a; API 7 Dec: no index.html commit names API-29a, so the gate skipped this test)
 """Task API-29a (speed row 29): while a performance report records, every glass engine's renders are counted and, where the browser
 has EXT_disjoint_timer_query_webgl2, timed on the graphics card; the report part 'GLASS ON THE GRAPHICS CARD' lists them.
 python3 tools/ui-tests/taskAPI_29a.py [index.html]"""

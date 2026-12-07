@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-34
+# for: v0.904 (task API-34; API 7 Dec: no index.html commit names API-34, so the gate skipped this test)
 """Task API 34: AS3 R4e's six ids have controls on Proxima Centauri's plain panel: Pitch snap, Accent and Snap time knobs after the
    Reactor's Sweep time, Loop after the Transmission's Seed, Restart 1 and 2 after each Wave's shape; turning a knob and pressing
    Restart change the song's values and the engine message; the four knobs are not Motion aims; the Isotope menu of a loaded sample

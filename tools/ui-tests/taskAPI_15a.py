@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-15a
+# for: v0.904 (task API-15a; API 7 Dec: no index.html commit names API-15a, so the gate skipped this test)
 """Task API-15a (speed row 15): the glass engine's flats pyramid is built only around the faces that read it (stats.flatCut),
 and over the whole canvas when such a face covers most of it. python3 tools/ui-tests/taskAPI_15a.py [index.html]"""
 import sys, os

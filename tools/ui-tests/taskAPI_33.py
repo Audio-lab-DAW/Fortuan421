@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-33
+# for: v0.904 (task API-33; API 7 Dec: no index.html commit names API-33, so the gate skipped this test)
 """Task API 33: Proxima Centauri's presets set the six AS3 R4e ids (Pitch snap, Snap time, Accent, Loop, Wave 1 and 2 Restart)
    to their engine defaults (0, 30, 0, 8, 0, 0) when a preset does not name them, so a value never leaks from the preset before;
    the defaults reach the engine message and State B stores them. python3 tools/ui-tests/taskAPI_33.py [index.html] [out dir]"""

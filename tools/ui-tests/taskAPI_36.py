@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-36
+# for: v0.904 (task API-36; API 7 Dec: no index.html commit names API-36, so the gate skipped this test)
 """Task API 36: the three new devices survive Duplicate track and Undo. Black Hole (on a track), Quasar and Proxima Centauri with
    every number changed from its default, State B set and (Proxima) a dropped sample: Duplicate track gives a copy with the same
    values, State B and sample; the copy's engine message (nbScene, stand-in 421Thalamus) carries the same values as the original's;
