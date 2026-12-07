@@ -14244,3 +14244,7 @@ Summary line: UP round 6 complete; next round 7 from the top.
 ## 7 Dec 2026: task API run (worker 2: UP round 7 start, mixer settings)
 - Mixer settings panel with the new Compact mixer switch (v0.859), off and on, dark and Light: contrast finder clean, the switch reads in both states. Small note for the S1 pin's lane: 'Keep the master in view' is the only row without an icon. No app change.
 Summary line: UP round 7: mixer settings clean; next the other newest parts.
+
+## 7 Dec 2026: task API run (worker 2: UP round 7, fader designs)
+- Mixer with fader designs 3 LED ladder (LSP 12), 6 Glass and 10 Neon (FGR 2 caps), dark and Light: looked at, master text AA (the dimmed reset symbol is by design). No app change.
+Summary line: UP round 7: fader designs clean; next the Map song wave, then areas 1 to 8.
