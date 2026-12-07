@@ -15301,3 +15301,7 @@ Summary line: UP round 16 complete with worker 2's areas 1-3, 5, 6; round 17 aft
 ## 7 Dec 2026: task API run (worker 1: speed row 15, the glass engines at rest on v0.907)
 - Fractals song, 2194x1139 at 1.75x, 10 s windows read with PX_HOOKS.stat() (no wake): at rest the arrangement glass and the devices glass are asked 112 times each and skip all 112 (nothing drawn); with the mixer open its layer rendered once in 10 s. The scheduler's frames at rest are as PX designed (4 full frames every 400 ms, the rest idle frames that only move the counters; idle frames add 4 to FRN, so FRN is not a frame count). Nothing to fix; row 15 still waits on the Mac report.
 Summary line: row 15 'nothing per frame while idle' holds on v0.907 (glass skips every frame at rest).
+## 7 Dec 2026: task API run (worker 1: UP round 17 newest part, v0.907)
+- PR3's v0.907 (tick strip offset written on the clock boxes, not the whole transport bar) read through: --lfx has one user (.lcd.mdtk::after) and both such boxes sit in #tr; a probe shows the ticks move while playing (0 -> -3.46 -> -21.46 px on both boxes). taskUP_1 8/8, UP_9 13/13, UP_17 12/12 pass. No app change.
+- For lane PR3 (cosmetic): the cable-dot comment after ltCdTick's style line is now written 4 times on one line (the edit script appends it on every run).
+Summary line: UP round 17 newest part (v0.907 transport ticks) clean; next R17 areas.
