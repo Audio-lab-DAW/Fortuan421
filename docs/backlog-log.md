@@ -15256,3 +15256,6 @@ Summary line: taskIN_G passes (timing in the test); off lane E's list.
 - Test-only fix (API-77): script starts get XTSY.HLIM 8 s in the test (a slow runner takes over 2 s to start a sandbox); the endless-handler check puts the real 2 s back for its own measurement. 6 failures -> 1 (an occasional 'no change event for the script's own changes' too).
 - Left for lane H: 'play event: change applied, panel updated' fails 3 of 3 even after 4.6 s: the script is running (XTSY.msg 'Running.') but xtSyEmit('play') never reaches its al.on('play') handler (track name unchanged, panel still 'ready'). Perhaps the play subscription is not registered yet when the event is sent; the test now prints name, panel text and XTSY.msg.
 Summary line: taskXT_DL14 1 failure left (play event not delivered to a running script, lane H); start-up limit handled in the test.
+## 7 Dec 2026: task API run (worker 2: UP round 16 areas 1 and 2)
+- taskUP_1, 9, 17 (transport, top bar, Performance) and taskUP_2, 10, 18 (headers, arrangement, clips) pass on v0.906, dark and Light; screenshots looked at, nothing new.
+Summary line: UP round 16 areas 1 and 2 clean; next R16 area 4.
