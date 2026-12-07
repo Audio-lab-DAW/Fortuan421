@@ -33,4 +33,6 @@ v0.862: mixer glass fader caps bend only at their top and bottom rim (thin band)
 v0.863: mixer, LED ladder: the unlit LEDs stay dark; the light of the lit ones reaches only about two cells above the level (task LSP 12).
 v0.865: devices: showing or hiding the picture or the controls, and folding a device, glide in one smooth move; no more jumping back and forth of the devices next to it (task DVA 5).
 v0.866: mixer: in compact channels the return strip's Throw button shows its whole name again (task UP22).
-v0.868: Light engine is lighter on the computer (highlights drawn without masks, fader light at 30 a second); less glow, finer highlights.
+v0.868: Fractal: its blue (title, icon, side bar) is a little darker, so the white of the icon is easier to see (task DVA 6).
+v0.869: mixer: in the compact mixer the master no longer has an empty gap after it at the end of the scroll (task UP23).
+v0.870: Light engine is lighter on the computer (highlights drawn without masks, fader light at 30 a second); less glow, finer highlights.

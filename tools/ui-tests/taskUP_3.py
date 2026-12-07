@@ -39,6 +39,11 @@ with sync_playwright() as p:
             # live fix (v0.847): compact channels have their own pin, off by default; an unpinned master scrolls with the channels
             if R("document.getElementById('mixWin').classList.contains('mxunpin')"):
                 ok(R("getComputedStyle(document.querySelector('#mixWin .mx.master')).position") == 'relative', tag + ': the unpinned Master strip scrolls with the channels', g)
+                # for: task API-UP23: scrolled to the end, only the end padding and the cable layer's edge (<= 16 px) follow the unpinned master
+                if R("!!document.getElementById('upCss23')"):
+                    R("(()=>{const ms=document.querySelector('#mixWin .mxs');ms.scrollLeft=ms.scrollWidth})()"); pg.wait_for_timeout(300)
+                    e = R("(()=>{const ms=document.querySelector('#mixWin .mxs');return ms.scrollWidth-(ms.querySelector('.mx.master').offsetLeft+ms.querySelector('.mx.master').offsetWidth)})()")
+                    ok(e <= 16, tag + ': no empty gap after the unpinned Master at the end of the scroll (UP23)', e)
             else:
                 ok(abs(g[0] - g[1]) <= 1.5, tag + ': the Master strip is flush with the right edge', g)
             th = R("(()=>{const w=document.getElementById('mixWin');return w.classList.contains('mxcmp')?[...w.querySelectorAll('.ftth')].map(b=>[b.scrollWidth,b.clientWidth]):[]})()")
