@@ -14951,3 +14951,7 @@ Summary line: Proxima Render now has the checks Quasar's has (taskAPI_37 10/10).
 ## 7 Dec 2026: task API run (worker 1: taskFT_F7b's stalls profiled)
 - A CPU profile of a 9 s recording on v0.903: the page is idle 15.3 of 16 s while timers fire 6.7 s late, so the stalls are the headless runner pausing, not the app's code; taskFT_F7b is machine-bound. For lane J: with plain Play the AudioContext is replaced ~10 s in here (likely the auto buffer rebuild; source of the 'context is closed' warnings).
 Summary line: taskFT_F7b machine-bound (runner pauses), one note for lane J; no change.
+## 7 Dec 2026: task API run (worker 2: UP round 12 Proxima notes closed)
+- The Isotope menu's full sample name is its tooltip since v0.902. The 3.05-3.18:1 "Selected" Bend / Lattice / Beam: the row is dimmed (.as4dim, opacity .5) only while Config is Delta, where Selected does nothing: an inactive control, by design (full contrast in Omicron). No change.
+- No index.html change since v0.903, so UP round 15 waits for the next app change (round 14 ran on this build).
+Summary line: both Proxima notes from UP round 12 closed (one fixed in v0.902, one by design).
