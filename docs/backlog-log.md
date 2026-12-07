@@ -15464,3 +15464,7 @@ Summary line: API-95 Black Hole preset Undo/Redo check, 8/8.
 ## 7 Dec 2026: task API run (worker 1: third key finding, Hawking output then key)
 - Black Hole on Pad: Hawking output to Kick first (bhSetHto), then the key menu (bhSrcList) still offers Kick; picking it makes a loop (Kick's input takes Pad's Hawking output, Pad's key reads Kick) and 421Thalamus refuses the whole song ('the routing has a loop'). The other order is safe (abxReach follows keys). Lane K needs (abxReach, MX-1's one loop check ~21274): also follow a device's Hawking output (f.p.hout && f.p.hto). NB needs, as before: a key that closes a loop plays as no key. api_key_gone_check.py has this case (6 of 7 'known').
 Summary line: Hawking-then-key makes a loop the menus allow; lane K (abxReach) and NB named.
+
+## 7 Dec 2026: task API run (worker 1: what the user sees for the key findings)
+- When 421Thalamus refuses the song (the three key cases above), the page toasts '421Thalamus could not take this song: the Ducker on <id> listens to an unknown track <id>' (or '... has a loop at <id>') with a Settings link (nbSync ~47191) and the song does not play there. The ids mean nothing to the user and the message says Ducker for a Black Hole too. Priority for NB (unknown key or loop = no key) over the page fixes.
+Summary line: the key findings stop 421Thalamus playback with a cryptic toast; NB first.
