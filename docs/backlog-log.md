@@ -14288,3 +14288,7 @@ Summary line: UP round 7 areas 4 and 5 clean; next area 6.
 - Checked `docs/lanes/qa-queue.md` (no new unmarked lines), so rotated to standing work (1) user manual: wrote `docs/manual/psy-bass.md` and added Psy Bass to `docs/manual/index.md`.
 - Verified every control name, range, default, tab, step-roll pattern, and preset directly against `index.html` (`psbCore`/`psbDev`/`PSBP`/`PSBPRE`) and `native/instruments/psybass.cpp` (noting that the built-in Roll step generator runs in the web engine while 421Thalamus takes 16th/triplet notes from the clip).
 - Summary line: task GEM wrote the plain-language user manual page for Psy Bass (`docs/manual/psy-bass.md`) and updated `docs/manual/index.md`.
+
+## 7 Dec 2026: task API run (worker 2: UP round 7 area 6)
+- taskUP_6 and taskUP_14 pass (all Settings tabs, Appearance, Glass rows, track controls window), dark and Light screenshots looked at: clean. No app change.
+Summary line: UP round 7 area 6 clean; next area 7.
