@@ -14437,3 +14437,7 @@ Summary line: task API v0.894: the devices panel's A→B button no longer cut (U
 ## 7 Dec 2026: task API run (worker 2: UP round 8 area 5)
 taskUP_5, 13 pass (23 checks); piano roll and clip launcher screenshots dark + Light clean.
 Summary line: UP round 8 area 5 clean, no app change.
+
+## 7 Dec 2026: task API run (worker 2: UP round 8 area 6)
+taskUP_6, 14 pass (27 checks); Settings screenshots dark + Light clean.
+Summary line: UP round 8 area 6 clean, no app change.
