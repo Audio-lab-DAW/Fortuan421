@@ -14457,3 +14457,7 @@ Summary line: UP round 8 complete (one fix, v0.894 UP25).
 ## 7 Dec 2026: task API run (worker 2: Black Hole engine against the lab reference)
 New tools/native-lab/bh_ref_check.py: the six settings of tools/bh-lab/reference.json rendered by albus (lab defaults sent whole; the app's own defaults moved: shift 7, bend 1.5, pfade 12) and compared per its tolerance (level 2 dB, centroid 12 %, tail 15 %). Result: 6/6 within the reference (2 s run). Not in ci_local.sh (NB's script): NB may add it (needs numpy).
 Summary line: Black Hole matches its lab reference in all six settings; check written.
+
+## 7 Dec 2026: task API run (speed row 24 closed)
+Row 24 (no garbage in the frame): after 24a the sources left (schedule, lfSgRec, mxsTick, dbN, ufScTick) are each under 0.06 MB/s, below what frame_budget can measure; nothing applied, owner notes in docs/perf/later.md row 24.
+Summary line: speed row 24 closed as audited; no app change.
