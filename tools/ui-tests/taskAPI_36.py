@@ -3,7 +3,8 @@
 """Task API 36: the three new devices survive Duplicate track and Undo. Black Hole (on a track), Quasar and Proxima Centauri with
    every number changed from its default, State B set and (Proxima) a dropped sample: Duplicate track gives a copy with the same
    values, State B and sample; the copy's engine message (nbScene, stand-in 421Thalamus) carries the same values as the original's;
-   (the copy gets the Hi-Fi field 'quality' of a new device, lane SQ's rule, so that field is left out, and so is the Black Hole's 'dshow', 1 only for the shown track); a knob change on the copy leaves the original alone; Undo brings the knob back and Redo applies it again; no console errors.
+   (the copy gets the Hi-Fi field 'quality' of a new device, lane SQ's rule, so that field is left out, and so is the Black Hole's 'dshow', 1 only for the shown track); a knob change on the copy leaves the original alone; Undo brings the knob back and Redo applies it again;
+   the song saved as .421 and reopened (the sample dropped from memory first) gives both Proxima tracks the shared sample; no console errors.
    python3 tools/ui-tests/taskAPI_36.py [index.html] [out dir]"""
 import sys, os, json
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'taskFT_F14a.py'), encoding='utf-8').read()
@@ -53,6 +54,11 @@ with sync_playwright() as sync:
         R("redo()")
         ok(J("S.tracks.find(t=>t.id===%s).%s[APK]===APV0+1" % (json.dumps(cid), path)), name + ': Redo applies it again')
         R("window.APQ=S.tracks.find(t=>t.id===APQ.id);window.APA=S.tracks.find(t=>t.id===APA.id)")
+    # the song with both Proxima tracks (one shared sample) saved as .421 and reopened, with the sample gone from memory first
+    r = R("""(async()=>{const p={id:'api36',name:'api36',S:JSON.parse(JSON.stringify(S)),view:null};const{blob}=await pfPack(p);
+      const id=APA.inst.buf;BUFS.delete(id);const K=await unpackProject(new File([blob],'api36.421'));
+      const T=K.project.tracks.filter(x=>x.inst&&x.inst.preset==='acen');return T.map(t=>{const E=BUFS.get(t.inst.buf);return [t.inst.sname,E&&E.buf?E.buf.length:0]})})()""")
+    ok(len(r) == 2 and all(x == ['zap.wav', 4800] for x in r), 'saved and reopened: both Proxima tracks get the shared sample back from the file', r)
     errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l.lower() and '421Thalamus' not in l]
     ok(not errs, 'no console errors', errs[:3])
     b.close()

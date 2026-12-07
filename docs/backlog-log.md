@@ -14890,3 +14890,7 @@ Summary line: the new devices pass duplicate and undo checks; no app change.
 ## 7 Dec 2026: task API run (worker 1: speed row 13 audited and closed)
 - docs/perf/later.md row 13 (meters in one canvas per panel): measured on v0.903 with api18a.py (gate size, mixer and devices open, playing): 12 canvases draw, the mixer strips have no meter canvases, the header meter is already one canvas, all 2D drawing ~0.1 ms a frame. Nothing to merge; closed, no app change.
 Summary line: speed row 13 closed after measuring (no gain possible); only row 15 (Mac report) and the machine-only rows 7 and 9 remain.
+
+## 7 Dec 2026: task API run (worker 1: a shared sample after Duplicate track survives save and reopen)
+- taskAPI_36 now 20/20 on v0.903: the song with two Proxima Centauri tracks sharing one dropped sample, saved as .421 and reopened with the sample removed from memory first, gives both tracks the sample back from the file.
+Summary line: duplicated Proxima tracks keep their shared sample through save and reopen; no app change.
