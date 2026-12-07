@@ -151,7 +151,9 @@
       for(const u of [.15,.3,.45,.6,.8])m+=',rgba(0,0,0,'+Math.exp(-2.5*u).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return m+',transparent 100%)'},
      shade=(q,F)=>{const o=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))*(q.L.frame?1:1/q.L.pow))*GN*(q.L.frame?.55:1)*F,x=q.vx,y=q.vy,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k));/* the highlight is a hairline: one device pixel */
       const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(Math.min(100,84*o),60)+',inset '+f2(-x*bw*.7)+' '+f2(-y*bw*.7)+' '+f2(bw*1.3)+' '+mix(Math.min(26,7*o),25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+Math.min(.4,.14*o).toFixed(3)+')'
-       :'inset '+f2(-x*A*.7)+' '+f2(-y*A*.7)+' '+f2(A*.8+.4)+' rgba(0,0,0,'+Math.min(.7,.5*o).toFixed(3)+'),inset '+f2(x*hl)+' '+f2(y*hl)+' 0 '+mix(Math.min(90,46*o),50)},
+       :'inset '+f2(-x*A*.7)+' '+f2(-y*A*.7)+' '+f2(A*.8+.4)+' rgba(0,0,0,'+Math.min(.7,.5*o).toFixed(3)+'),inset '+f2(x*hl)+' '+f2(y*hl)+' 0 '+mix(Math.min(90,46*o),50)+
+       /* task LSP 17 (Ilja, 7 Dec 04:44): the lit far wall shows how deep the slot is: under the hairline a soft band as deep as the shade on the lamp's side */
+       ',inset '+f2(x*A*.75)+' '+f2(y*A*.75)+' '+f2(A*.7+.3)+' '+mix(Math.min(46,24*o),20)},
      /* task LSP 13: the distance fall as one number (the old mask's value near the edge that faces the lamp), so a small control needs no mask */
      fallAt=q=>{const L=q.L,rx=L.w/2+RIM*FAR,ry=L.h/2+RIM*FAR,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry)),lx=L.x+L.w/2,ly=L.y+L.h/2,nx=Math.min(Math.max(lx,R.x),R.x+R.w),ny=Math.min(Math.max(ly,R.y),R.y+R.h),
        tx=nx+(cx-nx)*.3,ty=ny+(cy-ny)*.3,t=Math.hypot((tx-lx)/rx,(ty-ly)/ry);if(t<=c0)return 1;if(t>=1)return 0;const u=(t-c0)/(1-c0);return u<=.8?Math.exp(-2.5*u):Math.exp(-2)*(1-u)/.2};

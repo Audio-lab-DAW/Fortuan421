@@ -47,3 +47,4 @@ v0.875: playing makes less garbage for the computer to clean up: the Map strip's
 v0.877: playing is lighter on the computer: the stereo fans behind the track headers' pan dials no longer make the page re-measure itself once per track (task API, speed row 8).
 v0.878: light on buttons is softer and keeps to the rim: a lit button's light fades in gradually along the edge of its neighbours, follows their round corners, and the top of each button stays flat; the track pictures float slightly (task LSP 15).
 v0.881: light on the track pictures sits on their rim and follows it; a lamp further away gives a fainter highlight; a lit button's light is no longer cut off at the edge of its track or by the selected track (task LSP 16).
+v0.882: the lit wall of a sunk-in slider or display now shows its depth: a soft band of the lamp's colour as deep as the shade on the other side (task LSP 17).
