@@ -15305,3 +15305,6 @@ Summary line: row 15 'nothing per frame while idle' holds on v0.907 (glass skips
 - PR3's v0.907 (tick strip offset written on the clock boxes, not the whole transport bar) read through: --lfx has one user (.lcd.mdtk::after) and both such boxes sit in #tr; a probe shows the ticks move while playing (0 -> -3.46 -> -21.46 px on both boxes). taskUP_1 8/8, UP_9 13/13, UP_17 12/12 pass. No app change.
 - For lane PR3 (cosmetic): the cable-dot comment after ltCdTick's style line is now written 4 times on one line (the edit script appends it on every run).
 Summary line: UP round 17 newest part (v0.907 transport ticks) clean; next R17 areas.
+## 7 Dec 2026: task API run (worker 1: UP round 17 areas 2 and 3)
+- v0.907: taskUP_2 22/22, UP_10 10/10, UP_18 11/11 (headers, arrangement, clips) and taskUP_3 19/19, UP_11 15/15, UP_19 12/12 (mixer), dark and Light. No app change.
+Summary line: UP round 17 areas 2 and 3 clean; next R17 areas 4 to 8.
