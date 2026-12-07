@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task API-41
+# for: task API-60
 # Quasar's note start through the hole (docs/quasar-dsp.md 15, reference.json 'attack_ring_alone_peak_db'): the only part of
 # tools/qs-lab/reference.json no check read. The Ring alone (Binary off, Mass 0 and 60) on A1, A3, A5, played by the CURRENT
 # native/instruments/quasar.cpp (tools/qs-lab/qsengine.py builds it into QS_BUILD, a scratch folder), against:
