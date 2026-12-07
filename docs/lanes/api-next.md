@@ -1,11 +1,11 @@
 # Lane API next (rewritten short 7 Dec, worker 1)
 ## State
 - Queue: only (standing) lines left: speed (worker 1), UP rounds, new-device checks, native port (when NP logs complete), QA.
+- UP: round 16 on v0.906: areas 1-6 clean (w2, 7 Dec 18:40-19:50 UTC; taskUP_4 = known contrast item for the user); next areas 7, 8.
 - Speed (docs/perf/later.md): rows 1-6, 8, 10-12, 16-33 done, audited, closed or planned low rank (19 audited, 32 closed 7 Dec run 2). Only row 15 is left: it waits on the Mac report. Waiting: row 15's next target = the user's Mac report
   (cloud GPU is SwiftShader, not representative: playing, every glass engine rebuilds each frame because the playhead is in its backdrop;
   candidates: band rebuild (15b no gain here), one shared context (research.md step 4), capped backdrop rate only when frames are late (step 6)).
   Row 32 needs a Mac A/B (desynchronized, behind a switch). Rows 7 (cloud-only Commit) and 9 (PX4 flags, needs a native build): not cloud work.
-- UP: round 15 COMPLETE (v0.904/v0.905, both workers). Round 16 after the next index.html change (newest parts first).
 - Device checks: three labs covered (acen_check, as_ref_more, as_field_level, as_lattice_check, quasar_ref, nb_quasar_check, bh_ref_check,
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
@@ -38,3 +38,4 @@
 - 7 Dec w1 18:10-19:35 UTC: sweep 16/16 on alengine 1.22 (Hall/bball fixed). v0.871 gate leftovers: test-only timing fixes PX_2c, PX_1a (partial,
   runner frames 200-900 ms at rest), FT_C3c, FB, IN_G, XT_DL14 (all pass); PW_3 passes; MX_5 open for lane K (empty impulse readings, not recorder timing).
 - 7 Dec w1 16:10-17:20 UTC: api65a mask census (lspH SVG no gain; grain masks ~2 ms = look change); 1.21 sweep 14/14 here (blocks_check seeded), row 34 DONE; R15 areas 6-8 clean: R15 complete; R16 after the next index.html change.
+- 7 Dec w2 run 13: GEM taskSC_K2 21/21 (for: v0.905); all 24 new-device panel tests pass on v0.905; R16 areas 1-6.

@@ -15273,3 +15273,6 @@ Summary line: UP round 16 area 4 clean apart from the known item; next R16 area 
 ## 7 Dec 2026: task API run (worker 2: UP round 16 area 5)
 - taskUP_5 and taskUP_13 (piano roll, Sing to notes, launcher, takes, spectral; dark and Light) pass on v0.906; screenshots looked at, nothing new.
 Summary line: UP round 16 area 5 clean; next R16 area 6.
+## 7 Dec 2026: task API run (worker 2: UP round 16 area 6, run end)
+- taskUP_6 and taskUP_14 (every Settings tab, dark and Light) pass on v0.906; screenshots looked at, nothing new. Round 16 left: areas 7 and 8.
+Summary line: UP round 16 areas 1 to 6 clean on v0.906; next R16 areas 7 and 8.
