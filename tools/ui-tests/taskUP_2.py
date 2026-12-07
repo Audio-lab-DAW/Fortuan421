@@ -43,6 +43,9 @@ with sync_playwright() as p:
             if m == 'dark':
                 cut = R("[...document.querySelectorAll('#hdrin .nm')].filter(e=>{e.scrollIntoView({block:'nearest'});e.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));return e.scrollWidth>e.clientWidth+1&&!e.title.startsWith(e.textContent.trim())}).map(e=>e.textContent)")
                 ok(not cut, 'dark %d px: a cut-off track name gives its full name in the tooltip' % th, cut[:4])
+                # task API (UP R10): the name loop above scrolls the headers (UP18's guard moves the scroll to V.y a frame later);
+                # back to the top and settled before the ink finder, or rows scrolled away read as cut off (flaky on slow runners)
+                R("V.y=0;renderHeaders();drawArr();for(let e=hdrin;e;e=e.parentElement)if(e.scrollTop)e.scrollTop=0;document.scrollingElement.scrollTop=0"); pg.wait_for_timeout(400)
                 bad = [r for r in pg.evaluate(CON, '#hdrin') if 'zna' not in str(r[1]) and not (r[1] == 'nm' and r[6] == 'CLIP' and float(r[2]) >= 4.5)]
                 ok(not bad, 'dark %d px: header text AA and not cut off' % th, bad[:4])
         R("V.th=114;V.y=0;renderHeaders();drawArr();for(let e=hdrin;e;e=e.parentElement)if(e.scrollTop)e.scrollTop=0;document.scrollingElement.scrollTop=0"); pg.wait_for_timeout(300)
