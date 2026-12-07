@@ -15244,3 +15244,6 @@ Summary line: new-device panels unchanged by the speed trims; 24/24 tests pass.
 ## 7 Dec 2026: task API run (worker 1: QA taskFB, the Fortuan mark's loop)
 - taskFB failed 1-2 of 26 here, all slow-runner timing: the Reduce-motion still picture drawn after the test's 1.4 s wait, the card's out-of-view switch reported after 500 ms, 2 pictures a second where the test asked at least 3. Test-only fix (API-75): wait for the still picture and for the out-of-view switch (up to 6 and 4 s), 'moves' = the phase changed and at most 30 a second. 26/26 twice. No app change.
 Summary line: taskFB passes (timing in the test); the gate's v0.871 FB failure closed.
+## 7 Dec 2026: task API run (worker 2: UP round 16, newest part of v0.906)
+- PR3's v0.906 (Mixer pictures at most ~30 a second, cable dots every 66 ms): read through, no bug found (one drawMixer call per frame, odd frames still reach the original, which skips them). taskUP_3, 11, 19 (mixer, dark and Light, screenshots looked at) pass.
+Summary line: UP round 16 area 3 (mixer) clean on v0.906; next R16 area 1.
