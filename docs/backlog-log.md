@@ -14353,3 +14353,6 @@ lfLvSnap(w) in lfMvLay: the level view's width snaps to the meters' natural widt
 ## 7 Dec 2026: task API run (speed row 4a, no forced restyle before the arrangement redraw, v0.880)
 - frame0 wrote the arrangement's sub-pixel shift (SUBPX transform) right before drawArr; the first canvas font set then forced a restyle. Now the style is written after the drawing block (SUBAP still set before it, the playhead reads it). style_trace (gate, playing), two runs each: the drawArr FORCED row (3.3-5.5 ms/s cloud) is gone. Lint and smoke pass.
 - Summary line: task API: arrangement redraw no longer forces a restyle (v0.880); next speed rows 24, 23.
+
+## v0.884 live fix (7 Dec 2026)
+lfLvSnap(w,H): below a map height of 100 the level view draws only its bars (micro), so its width is capped to the bars (about 94 px with all five); the stored width is kept, so it returns when the map is taller.
