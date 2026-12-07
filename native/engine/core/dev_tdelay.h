@@ -24,6 +24,7 @@
 // Calls on the browser's quantum grid run directly; others hold one quantum (GridDevice, addedLatency).
 #pragma once
 #include "dev_shape.h"
+#include "kglide.h"
 #include "dyncomp.h"
 #include "webnodes.h"
 #include "dev_nb.h"
@@ -187,7 +188,7 @@ private:
 // kt = 1 + 1.2 tape, b = 0.35 tape (ADAA 2x with Hi-Fi), a one-pole low pass at 16 kHz (1 - 0.6 tape) and a 20 Hz DC block.
 // Drive and Tape glide (5 ms). All off and settled: an exact copy (the old path).
 struct DxLoop {
-    nb::EchoAp ap; double a = 0, lp = 0, x1 = 0, y1 = 0, kS = 1, tS = 0; bool on = false, first = true;
+    nb::EchoAp ap; double a = 0, lp = 0, x1 = 0, y1 = 0, kS = 1, tS = 0, tw = 0; bool on = false, first = true;   // tw: task NB knob glides
     dsp::Oversample2x<8> osD, osT; dsp::Adaa adD, adT;
     void init(int side, double sr) {
         static const double ML[4] = {4.1, 6.3, 9.7, 13.9}, MR[4] = {4.7, 7.1, 10.9, 15.1};
@@ -195,9 +196,10 @@ struct DxLoop {
     }
     void reset() { ap.clear(); lp = x1 = y1 = 0; osD.reset(); osT.reset(); adD.reset(); adT.reset(); }
     void block(float* x, size_t n, double diff, double k, double tape, bool hq, double sr) {
-        if (first) { kS = k; tS = tape; first = false; }
-        const bool doD = hq, doT = tape > 0 || tS > 1e-6;
-        if (diff == 0 && a < 1e-6 && !doD && !doT) { a = 0; tS = tape; kS = k; if (on) { on = false; reset(); } return; }
+        if (first) { kS = k; tS = tape; tw = tape > 0 ? 1 : 0; first = false; }
+        const double twT = tape > 0 ? 1 : 0;   // task NB knob glides (API-43): the tape stage (its low pass and DC block) fades in and out over ~5 ms
+        const bool doD = hq, doT = tape > 0 || tS > 1e-6 || tw > 0;
+        if (diff == 0 && a < 1e-6 && !doD && !doT) { a = 0; tS = tape; kS = k; tw = 0; if (on) { on = false; reset(); } return; }
         on = true;
         const double gs = 1 - std::exp(-1 / (.005 * sr)), R = std::exp(-2 * dsp::kPi * 20 / sr);
         double tk = std::tanh(kS), bias = .35 * tS, kt = 1 + 1.2 * tS, tb = std::tanh(bias), nt = 1 / (kt * (1 - tb * tb)),
@@ -216,11 +218,13 @@ struct DxLoop {
             a += (diff - a) * .002;
             if (a > 1e-6) v = v * (1 - a) + ap.tick(v) * a;
             if (doD) { const double kk = kS; v = osD.process(kk * v, [this](double u) { return adD.tick(u); }) / tk; }
-            if (tS > 1e-6) {
-                const double s = kt * v + bias;
+            if (tw != twT) { tw += (twT - tw) * gs; if (std::fabs(tw - twT) < 1e-6) tw = twT; }
+            if (tS > 1e-6 || tw > 0) {
+                const double v0 = v, s = kt * v + bias;
                 const double o = hq ? osT.process(s, [this](double u) { return adT.tick(u); }) : std::tanh(s);
                 v = (o - tb) * nt; lp += ca * (v - lp); v = lp;
                 const double yy = v - x1 + R * y1; x1 = v; y1 = yy; v = yy;
+                if (tw < 1) v = v0 + (v - v0) * tw;
             }
             x[i] = (float)v;
         }
@@ -251,6 +255,10 @@ struct TDelay : shape::GridDevice {
     std::vector<float> a_, b_, c_, l1_, l2_, o_;
     double pDiff = 0, pTape = 0, pDuck = 0, pK = 1; bool pHq = false;   // SND-14 (run 41)
     double dEnv = 0, dG = 1;
+    // task NB knob glides (API-43): Mix and Wow per sample, Low cut, High cut (log) and the old shaper's Drive per block (~15 ms)
+    double fLcT = 20, fHcT = 20000, kT = 1, kC = 1, gwC = 0, lgC = 0, lg2C = 0; bool gOn = false, wowOn = false, mixOn = false;
+    KGlide kgLc, kgHc, kgK;
+    std::vector<float> cvBuf = std::vector<float>(256);
 
     explicit TDelay(RenderContext& c) : GridDevice(c, (unsigned)std::max(1, c.quantum)), Q((unsigned)std::max(1, c.quantum)),
         S{Side(c.sampleRate, Q), Side(c.sampleRate, Q)}, lfo((float)c.sampleRate, cr::OscType::Sine) {
@@ -270,14 +278,10 @@ struct TDelay : shape::GridDevice {
         const double now = std::floor(ctx.currentFrame / Q) * Q / ctx.sampleRate;   // c.currentTime at the quantum
         S[0].dt.setTarget(tm, now, .05);
         S[1].dt.setTarget(tm * (1 + wd * .06), now, .05);
-        const double k = 1 + p.num("drive") / 100 * 6;
-        std::vector<float> cv(256);
-        for (int j = 0; j < 256; j++) { const double x = j / 127.5 - 1; cv[j] = (float)(fdlibm::tanh(x * k) / fdlibm::tanh(k)); }
+        kT = 1 + p.num("drive") / 100 * 6;   // task NB knob glides: glideBlock() moves the filters and the curve
+        fLcT = p.num("lowcut"); fHcT = p.num("highcut");
         const bool ping = Params::truthy(p.at("ping"));
-        for (auto& X : S) {
-            X.hp.setFrequency(p.num("lowcut")); X.lp.setFrequency(p.num("highcut"));
-            X.sh.setCurve(cv);
-        }
+        if (!gOn) glideBlock();   // the first settings: as they are
         gSelf = ping ? 0.f : (float)fb; gCross = ping ? (float)fb : 0.f;
         gInL = 1; gInR = ping ? 0.f : 1.f;
         lfo.setFrequency(p.num("rate"), now);
@@ -292,6 +296,22 @@ struct TDelay : shape::GridDevice {
     }
     void ensure() override { if (!built) { built = true; apply(); } }
     void set(const JValue& np) override { Processor::set(np); built = true; apply(); }
+    // task NB knob glides: the filters' frequencies (in log) and the old shaper's curve (Drive) step once per block, ~15 ms
+    static void curve(std::vector<float>& cv, double k) { for (int j = 0; j < 256; j++) { const double x = j / 127.5 - 1; cv[j] = (float)(fdlibm::tanh(x * k) / fdlibm::tanh(k)); } }
+    void glideBlock() {
+        const double br = ctx.sampleRate / Q;
+        kgLc.rate(br, 15); kgHc.rate(br, 15); kgK.rate(br, 15);
+        auto filt = [&](KGlide& g, double t, bool hp) {
+            double f = t;
+            if (t > 0 && std::isfinite(t)) { const double lt = std::log(t), v = g.step(lt); f = g.settled(lt) ? t : std::exp(v); }
+            for (auto& X : S) (hp ? X.hp : X.lp).setFrequency(f);
+        };
+        filt(kgLc, fLcT, true); filt(kgHc, fHcT, false);
+        double k = kT;
+        if (std::isfinite(kT)) { const double v = kgK.step(kT); k = kgK.settled(kT) ? kT : v; }
+        if (!gOn || (k != kC && !(std::isnan(k) && std::isnan(kC)))) { kC = k; curve(cvBuf, k); for (auto& X : S) X.sh.setCurve(cvBuf); }
+        gOn = true;
+    }
 
     // a GainNode: returns whether its output is non-silent
     static bool gain(float g, const float* in, bool inOn, float* out, size_t n, bool sa) {
@@ -315,7 +335,15 @@ struct TDelay : shape::GridDevice {
     // the delay time of side X for this quantum, with its LFO GainNode summed in
     void delayTimes(Side& X, size_t qs, const float* lfoOut, bool lfoOn, float g, bool sa) {
         X.dt.quantum(qs, Q, ctx.sampleRate, Q, X.times.data());
-        if (gain(g, lfoOut, lfoOn, o_.data(), Q, sa)) for (size_t i = 0; i < Q; i++) X.times[i] = X.times[i] + o_[i];
+        if (!wowOn) { wowOn = true; lgC = gLg; lg2C = gLg2; }
+        double& gc = &X == &S[0] ? lgC : lg2C;   // task NB knob glides: Wow (the LFO's depth on the delay time) glides ~10 ms
+        if (gc != (double)g && lfoOn) {
+            const double k = 1 - std::exp(-1000.0 / (10 * ctx.sampleRate));
+            for (size_t i = 0; i < Q; i++) { const double d = (double)g - gc; gc = (d > 1e-9 || d < -1e-9) ? gc + k * d : g; X.times[i] = X.times[i] + (float)(lfoOut[i] * gc); }
+        } else {
+            gc = g;
+            if (gain(g, lfoOut, lfoOn, o_.data(), Q, sa)) for (size_t i = 0; i < Q; i++) X.times[i] = X.times[i] + o_[i];
+        }
         for (size_t i = 0; i < Q; i++) { float v = X.times[i]; if (std::isnan(v)) v = 0.f; X.times[i] = X.dt.clampF(v); }
     }
     void side(Side& X, const float* in, size_t qs, const float* lfoOut, bool lfoOn, float g, bool sa) {
@@ -334,6 +362,7 @@ struct TDelay : shape::GridDevice {
         const size_t qs = (size_t)frame;
         const bool sa = std::floor(frame / Q) == std::floor(setFrame / Q);
         Side &A = S[0], &B = S[1];
+        glideBlock();   // task NB knob glides
         // the LFO (pulled by R.d's delay time first; one output for both)
         std::vector<float>& lfoOut = l1_;
         const bool lfoOn = lfo.process(qs, Q, lfoOut.data());
@@ -354,8 +383,16 @@ struct TDelay : shape::GridDevice {
         sum(l2_.data(), Q, {{B.in.data(), inROn}, {b_.data(), rsOn}, {c_.data(), lcOn}});
         side(B, l2_.data(), qs, lfoOut.data(), lfoOn, gLg2, sa);
         // merger -> wet -> out (in copied, wet added)
-        const bool wOn = gain(gWet, A.cur.data(), true, a_.data(), Q, sa);
-        gain(gWet, B.cur.data(), true, b_.data(), Q, sa);
+        if (!mixOn) { mixOn = true; gwC = gWet; }
+        bool wOn;
+        if (gwC != (double)gWet) {   // task NB knob glides: Mix glides ~10 ms
+            const double k = 1 - std::exp(-1000.0 / (10 * ctx.sampleRate));
+            for (size_t i = 0; i < Q; i++) { const double d = (double)gWet - gwC; gwC = (d > 1e-7 || d < -1e-7) ? gwC + k * d : gWet; a_[i] = (float)(A.cur[i] * gwC); b_[i] = (float)(B.cur[i] * gwC); }
+            wOn = true;
+        } else {
+            wOn = gain(gWet, A.cur.data(), true, a_.data(), Q, sa);
+            gain(gWet, B.cur.data(), true, b_.data(), Q, sa);
+        }
         if (wOn && (pDuck > 0 || dG < .99999)) {   // SND-14 Duck on the wet output: the dry input's peak (3 / 250 ms)
             const double sr = ctx.sampleRate, ca = std::exp(-1 / (.003 * sr)), cr = std::exp(-1 / (.25 * sr)), cg = std::exp(-1 / (.002 * sr));
             for (size_t i = 0; i < Q; i++) {

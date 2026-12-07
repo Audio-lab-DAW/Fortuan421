@@ -255,7 +255,8 @@ struct BhSpace {
         }
         env2 = std::max(std::max(std::fabs(y[0]), std::fabs(y[1])), env2 * cRel);
         if (env2 > 1) { const double gl = 1 / env2; y[0] *= gl; y[1] *= gl; }
-        quiet = (std::fabs(y[0]) + std::fabs(y[1]) < 1e-9 && std::fabs(x[0]) + std::fabs(x[1]) == 0) ? quiet + 1 : 0;
+        // task NB (API-38b): a tail under -120 dB (inaudible) and an input under -160 dB (the Orbit's last trickle) count as quiet
+        quiet = (std::fabs(y[0]) + std::fabs(y[1]) < 1e-6 && std::fabs(x[0]) + std::fabs(x[1]) < 1e-8) ? quiet + 1 : 0;
     }
     // the knobs changed (a message arrived)
     void set(double cv, double ex, double pd, double l, double h, double rs, double dr, double drt, double lp, bool ho, bool mu) {

@@ -113,11 +113,18 @@ struct SpaceReverb : shape::GridDevice {
     size_t irLen = 0;
     double pDuck = 0, dEnv = 0, dG = 1;   // SND-15 Duck (run 41)
     std::vector<float> a_, b_, c_, d_, e_, f_;
+    // task NB knob glides (API-43): Mix and Out glide per sample (about 10 ms); a new Decay or Damp impulse crossfades from the
+    // old convolver over 120 ms (equal power) instead of switching; a change during a crossfade waits for it to end
+    std::unique_ptr<cr::Reverb> cvOld;
+    size_t xfPos = 0, xfLen = 0;
+    bool pendIr = false;
+    double gwC = 0, gdC = 0, goC = 0; bool gOn = false;
+    std::vector<float> g_, h_;
 
     explicit SpaceReverb(RenderContext& c) : GridDevice(c, (unsigned)std::max(1, c.quantum)), Q((unsigned)std::max(1, c.quantum)), hp(c.sampleRate), rnd_(c.appRandom) {
         hp.setType(cr::BiquadType::Highpass);
         for (auto& d : pre) d.reset(new cr::DelayLine(1, (float)c.sampleRate, Q));
-        for (auto* v : {&a_, &b_, &c_, &d_, &e_, &f_}) v->assign(Q, 0.f);
+        for (auto* v : {&a_, &b_, &c_, &d_, &e_, &f_, &g_, &h_}) v->assign(Q, 0.f);
     }
     AppRandom& rnd() {
         if (rnd_) return *rnd_;
@@ -129,10 +136,14 @@ struct SpaceReverb : shape::GridDevice {
         const bool hq = p.at("_sq").t == JValue::String && p.at("_sq").s == "clean";
         const std::string k = toFixed2(dec) + "/" + std::to_string((long long)js::round(damp)) + (hq ? "/h" : "");
         if (k != key) {
-            key = k;
-            const auto ir = hq ? irHiFi(ctx.sampleRate, dec, damp) : irBuf(ctx.sampleRate, dec, damp, rnd());
-            irLen = ir[0].size();
-            cv.reset(new cr::Reverb(ir, (float)ctx.sampleRate, Q));
+            if (cvOld) pendIr = true;   // task NB knob glides: one crossfade at a time
+            else {
+                key = k; pendIr = false;
+                const auto ir = hq ? irHiFi(ctx.sampleRate, dec, damp) : irBuf(ctx.sampleRate, dec, damp, rnd());
+                irLen = ir[0].size();
+                if (cv) { cvOld = std::move(cv); xfPos = 0; xfLen = (size_t)std::max(1.0, std::round(.12 * ctx.sampleRate)); }
+                cv.reset(new cr::Reverb(ir, (float)ctx.sampleRate, Q));
+            }
         }
         const double now = std::floor(ctx.currentFrame / Q) * Q;
         // SND-15 pre-delay sync: a note length at the song's tempo, at most 1 s; 'free' (or none) = the knob
@@ -164,9 +175,29 @@ struct SpaceReverb : shape::GridDevice {
         bool cvOn = (bool)cv;
         if (cv) cv->process(hpo[0], hpo[mono ? 0 : 1], mono, e_.data(), f_.data(), Q);
         else { std::fill(e_.begin(), e_.end(), 0.f); std::fill(f_.begin(), f_.end(), 0.f); }
+        if (cvOld) {   // task NB knob glides: the old impulse fades out, the new one in
+            cvOld->process(hpo[0], hpo[mono ? 0 : 1], mono, g_.data(), h_.data(), Q);
+            for (size_t i = 0; i < Q; i++) {
+                const double t = std::min(1.0, (double)(xfPos + i) / (double)xfLen), a = std::sin(t * 1.5707963267948966), b = std::cos(t * 1.5707963267948966);
+                e_[i] = (float)(e_[i] * a + g_[i] * b); f_[i] = (float)(f_[i] * a + h_[i] * b);
+            }
+            xfPos += Q;
+            if (xfPos >= xfLen) { cvOld.reset(); if (pendIr) apply(); }
+        }
         // wet, dry, out: dry.connect(out) first, then wet.connect(out); a mono dry is up-mixed (copied to both sides)
-        const bool wOn = tdl::TDelay::gain(gWet, e_.data(), cvOn, e_.data(), Q, sa);
-        tdl::TDelay::gain(gWet, f_.data(), cvOn, f_.data(), Q, sa);
+        if (!gOn) { gOn = true; gwC = gWet; gdC = gDry; goC = gOg; }
+        const double gk = 1 - std::exp(-1000.0 / (10 * ctx.sampleRate));
+        const bool glW = gwC != (double)gWet, glD = gdC != (double)gDry, glO = goC != (double)gOg;
+        auto glide = [&](double& c, float t, float* a, float* b, const float* ia, const float* ib, size_t n) {   // in place or in -> out, both sides
+            for (size_t i = 0; i < n; i++) { const double d = (double)t - c; c = (d > 1e-7 || d < -1e-7) ? c + gk * d : t; a[i] = (float)(ia[i] * c); if (b) b[i] = (float)(ib[i] * c); }
+        };
+        bool wOn;
+        if (glW && cvOn) { glide(gwC, gWet, e_.data(), f_.data(), e_.data(), f_.data(), Q); wOn = true; }
+        else {
+            wOn = tdl::TDelay::gain(gWet, e_.data(), cvOn, e_.data(), Q, sa);
+            tdl::TDelay::gain(gWet, f_.data(), cvOn, f_.data(), Q, sa);
+            if (glW) gwC = gWet;
+        }
         if (wOn && (pDuck > 0 || dG < .99999)) {   // SND-15 Duck: the Echo's (dry peak 3 / 250 ms, gain 1 - duck min(1, 3 env), 2 ms)
             const double sr = ctx.sampleRate, ca = std::exp(-1 / (.003 * sr)), cr = std::exp(-1 / (.25 * sr)), cg = std::exp(-1 / (.002 * sr));
             for (size_t i = 0; i < Q; i++) {
@@ -178,12 +209,18 @@ struct SpaceReverb : shape::GridDevice {
             if (dEnv < 1e-30) dEnv = 0;
         } else if (pDuck == 0) { dEnv = 0; dG = 1; }
         float* dry[2] = {a_.data(), b_.data()};
-        bool dOn = tdl::TDelay::gain(gDry, L, true, dry[0], Q, sa);
-        if (!mono) tdl::TDelay::gain(gDry, R, true, dry[1], Q, sa); else std::copy(dry[0], dry[0] + Q, dry[1]);
+        bool dOn;
+        if (glD) {
+            glide(gdC, gDry, dry[0], mono ? nullptr : dry[1], L, R, Q); dOn = true;
+            if (mono) std::copy(dry[0], dry[0] + Q, dry[1]);
+        } else {
+            dOn = tdl::TDelay::gain(gDry, L, true, dry[0], Q, sa);
+            if (!mono) tdl::TDelay::gain(gDry, R, true, dry[1], Q, sa); else std::copy(dry[0], dry[0] + Q, dry[1]);
+        }
         shape::sum2(dry[0], dOn, e_.data(), wOn, L, (int)Q);
         shape::sum2(dry[1], dOn, f_.data(), wOn, R, (int)Q);
-        shape::gainNode(gOg, L, L, (int)Q);
-        shape::gainNode(gOg, R, R, (int)Q);
+        if (glO) glide(goC, gOg, L, R, L, R, Q);
+        else { shape::gainNode(gOg, L, L, (int)Q); shape::gainNode(gOg, R, R, (int)Q); }
     }
     std::vector<std::pair<std::string, double>> meters() const override {
         return {{"addedLatency", (double)addedLatency()}, {"irFrames", (double)irLen}, {"stages", cv ? (double)cv->stages() : 0.0},

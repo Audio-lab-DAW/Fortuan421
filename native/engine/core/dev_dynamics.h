@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 #include "device.h"
+#include "kglide.h"
 
 namespace al {
 namespace dyn {
@@ -50,6 +51,7 @@ struct SqTp {
         dq.assign(Q, 0.0); dv.assign(Q, 0.0); qh = 0; qt = 0;
     }
     int lat() const { return L + 18; }
+    KGlide kgI, kgO, kgC;   // task NB knob glides: Gain, Out, Ceiling
     static double seg(const double* q, int w) {
         const double* h = H(); double m = 0;
         for (int p = 0; p < 48; p += 12) { double s = 0; for (int k = 0; k < 12; k++) s += h[p + k] * q[w + 11 - k]; if (s < 0) s = -s; if (s > m) m = s; }
@@ -57,7 +59,8 @@ struct SqTp {
     }
     void run(const float* Lin, const float* Rin, float* oL, float* oR, int cnt, const Params& p) {
         const double* h = H(); const double* hp = HP();
-        const double gi = dB(p.orNum("gain", 0)), go = dB(p.orNum("out", 0)), ce = dB(p.nnNum("ceil", -.3)), cl = ce * go;
+        const double giT = dB(p.orNum("gain", 0)), goT = dB(p.orNum("out", 0)), ceT = dB(p.nnNum("ceil", -.3));   // task NB knob glides
+        kgI.rate(sr); kgO.rate(sr); kgC.rate(sr);
         const int look = (int)js::max(1, js::min(js::round(.01 * sr), js::round(p.orNum("look", 2) * sr / 1000)));
         if (look != L) reset(look);
         const double rel = js::max(5, p.orNum("rel", 120)) / 1000, rc1 = 1 - js::exp(-1 / (rel * .12 * sr)), rc2 = 1 - js::exp(-1 / (rel * sr));
@@ -65,6 +68,7 @@ struct SqTp {
         double* hA = hq[0]; double* hB = hq[1]; double* yA = yq[0]; double* yB = yq[1];
         double* rA = yr[0]; double* rB = yr[1]; double* EA = E[0]; double* EB = E[1];
         for (int i = 0; i < cnt; i++) {
+            const double gi = kgI.step(giT), go = kgO.step(goT), ce = kgC.step(ceT), cl = ce * go;
             const double l = Lin[i] * gi, r = Rin[i] * gi;
             hA[qw] = hA[qw + 12] = l; hB[qw] = hB[qw + 12] = r;
             const int wq = qw == 11 ? 0 : qw + 1;
@@ -142,6 +146,7 @@ struct Lim : Processor {
     int qh = 0, qt = 0;
     double nn = 0;  // this.n
     int w = 0;
+    KGlide kgI, kgO, kgC;   // task NB knob glides: Gain, Out, Ceiling
     std::unique_ptr<SqTp> sqt;   // task NB 1.19: style 'tp4', made on its first use (as the worklet's this.sqt)
     explicit Lim(RenderContext& ctx) : sr(ctx.sampleRate) {
         D = (int)js::ceil(sr * .03) + 16;
@@ -157,7 +162,8 @@ struct Lim : Processor {
         w = 0;
     }
     void process(const float* Lin, const float* Rin, float* oL, float* oR, int n) override {
-        const double gi = dB(p.orNum("gain", 0)), go = dB(p.orNum("out", 0)), ce = dB(p.nnNum("ceil", -.3));
+        const double giT = dB(p.orNum("gain", 0)), goT = dB(p.orNum("out", 0)), ceT = dB(p.nnNum("ceil", -.3));   // task NB knob glides
+        kgI.rate(sr); kgO.rate(sr); kgC.rate(sr);
         const bool tp = p.notFalse("tp");
         const std::string st = p.orStr("style", "clean");
         if (st == "tp4") {   // task NB 1.19: the worklet's line: t.run(...), then {i,o,g} every 1024 frames from SQTP's own peaks
@@ -176,6 +182,7 @@ struct Lim : Processor {
         const int Q = D * 2;
         const bool smooth2 = (st == "transparent" || st == "clean");
         for (int i = 0; i < n; i++) {
+            const double gi = kgI.step(giT), go = kgO.step(goT), ce = kgC.step(ceT);
             const double l = Lin[i] * gi, r = Rin[i] * gi;
             double* h0 = h[0]; double* h1 = h[1];
             h0[0] = h0[1]; h0[1] = h0[2]; h0[2] = h0[3]; h0[3] = l;
@@ -291,14 +298,17 @@ struct Gate : Processor {
 struct Trn : Processor {
     double sr;
     double f = 0, s = 0, g = 1, c = 0, mg = 1, mx = 0, fl = 0;
+    KGlide kgO;   // task NB knob glides: Out
     explicit Trn(RenderContext& ctx) : sr(ctx.sampleRate) {}
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double sp = js::max(.2, p.orNum("speed", 1)), A = p.orNum("attack", 0) / 100, S = p.orNum("sustain", 0) / 100,
-                     go = dB(p.orNum("out", 0)),
+                     goT = dB(p.orNum("out", 0)),   // task NB knob glides
                      fa = 1 - js::exp(-1 / (.0008 * sr / sp)), fr = 1 - js::exp(-1 / (.02 * sr / sp)),
                      sa = 1 - js::exp(-1 / (.012 * sr / sp)), sr2 = 1 - js::exp(-1 / (.14 * sr / sp)),
                      gc = 1 - js::exp(-1 / (.0006 * sr));
+        kgO.rate(sr);
         for (int i = 0; i < n; i++) {
+            const double go = kgO.step(goT);
             const double a = js::max(js::abs(L[i]), js::abs(R[i]));
             f += (a > f ? fa : fr) * (a - f);
             s += (a > s ? sa : sr2) * (a - s);
@@ -327,6 +337,7 @@ struct Dss : Processor {
     double sr;
     double zst[4] = {0, 0, 0, 0}, zz[4] = {0, 0, 0, 0};
     double env = 0, gr = 0, c = 0, mx = 0, dl = 0;
+    KGlide kgO;   // task NB knob glides: Out
     struct K { double b0, b2, a1, a2; };
     explicit Dss(RenderContext& ctx) : sr(ctx.sampleRate) {}
     K bp(double f, double q) const {
@@ -345,10 +356,12 @@ struct Dss : Processor {
         const double thr = p.nnNum("thr", -30), rt = p.orNum("ratio", 4), rg = p.nnNum("range", 12),
                      ca = 1 - js::exp(-1 / (js::max(.1, p.orNum("att", 1)) / 1000 * sr)),
                      cr = 1 - js::exp(-1 / (js::max(1, p.orNum("rel", 60)) / 1000 * sr)),
-                     go = dB(p.orNum("out", 0));
+                     goT = dB(p.orNum("out", 0));   // task NB knob glides
+        kgO.rate(sr);
         const bool split = p.is("mode", "split"), listen = p.truthy("listen");
         double* z = zst;
         for (int i = 0; i < n; i++) {
+            const double go = kgO.step(goT);
             const double m = ((double)L[i] + (double)R[i]) * .5, y = k.b0 * m + z[0];
             z[0] = z[1] - k.a1 * y;
             z[1] = k.b2 * m - k.a2 * y;

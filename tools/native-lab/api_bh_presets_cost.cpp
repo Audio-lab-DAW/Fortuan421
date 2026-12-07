@@ -87,11 +87,13 @@ int main() {
             std::printf("%-6s %-38s cpu %5.2f %%  tail cpu %5.2f %%  peak %+5.1f dBFS  tail %7.1f dB (second before %7.1f)%s%s%s%s%s\n",
                         good ? "ok" : "FAIL", name.c_str(), r.cpuPlay, r.cpuTail, r.peakDb, r.tailDb, r.tailPrevDb, r.fin ? "" : "  NOT FINITE",
                         cpuOk ? "" : "  CPU", lvOk ? "" : "  RUNAWAY", tailLvOk ? "" : "  TAIL STUCK", tailCpuOk ? "" : "  TAIL CPU");
-            // known (API 7 Dec, 'NB needs' in docs/backlog-log.md): Orbit's tail keeps feeding Space values under -160 dB and Space
-            // counts as quiet only on an input of exactly 0 (dev_blackhole_space.h, quiet), so the shell can skip it only ~15 s after
-            // the input stops. Printed as 'known' and not failed; remove the name when NB has changed it.
+            // known (API 7 Dec, 'NB needs' in docs/backlog-log.md): Orbit's tail kept feeding Space values under -160 dB and Space
+            // counted as quiet only on an input of exactly 0, so the shell could skip it only ~15 s after the input stopped. Task NB
+            // (7 Dec, 14:00 UTC) clears the Orbit loop under -160 dB and lets Space count a tail under -120 dB as quiet: the device
+            // now lets go ~7.7 s after the input stops (Space's own long tail in this preset), the shell skips it 3 s later, just after
+            // this check's 11 s window. Still printed as 'known' and not failed.
             const bool known = !good && pr["name"].str() == "Inspiral Riser" && r.fin && cpuOk && lvOk && tailLvOk;
-            if (known) std::printf("       ^ known: Orbit feeds Space under -160 dB, so it runs ~15 s after the input stops (NB needs)\n");
+            if (known) std::printf("       ^ known: Space's own long tail: the device lets go ~7.7 s after the input, the shell 3 s later (was ~15 s)\n");
             fails += !good && !known; rows++;
             if (r.cpuPlay > worst) { worst = r.cpuPlay; worstName = name; }
         }

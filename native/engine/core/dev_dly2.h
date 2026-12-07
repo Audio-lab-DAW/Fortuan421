@@ -343,6 +343,7 @@ struct VectorDelay : Processor {
             lastF = F + m;
             const double beat = double(c.beat0) + F / sr * bps, beats = (double)m / sr * bps;
             const double a = 1 - std::exp(-(double)m / (.008 * sr));
+            const double dry0 = gD.set ? gD.v : kDry, wet0 = gW.set ? gW.v : kWet;   // task NB knob glides: Mix moves per sample inside the block
             s.gain = gG.step(kGain, a); s.pan = gP.step(kPan, a); s.cut = std::exp(gC.step(kCut, a)); s.fb = gF.step(kFb, a); s.dry = gD.step(kDry, a); s.wet = gW.step(kWet, a);
             emit(beat, beats);
             sim((double)m / sr * s.spd);
@@ -353,9 +354,17 @@ struct VectorDelay : Processor {
             for (int j = 0; j < m; j++) wl[j] = wr[j] = 0;
             for (int i = 0; i < NS; i++) { V& u = v[i]; if (!u.ln.ok()) continue; if (u.on) tap(u, L, R, i0, m); else feed(u, L, R, i0, m); }
             const double wg = s.wet * nrm;
-            for (int j = 0; j < m; j++) {
-                const double xl = L[i0 + j], xr = R ? R[i0 + j] : xl;
-                oL[i0 + j] = (float)(xl * s.dry + wl[j] * wg); oR[i0 + j] = (float)(xr * s.dry + wr[j] * wg);
+            if (dry0 == s.dry && wet0 == s.wet) {
+                for (int j = 0; j < m; j++) {
+                    const double xl = L[i0 + j], xr = R ? R[i0 + j] : xl;
+                    oL[i0 + j] = (float)(xl * s.dry + wl[j] * wg); oR[i0 + j] = (float)(xr * s.dry + wr[j] * wg);
+                }
+            } else {   // task NB knob glides: from the last block's dry and wet to this block's, sample by sample
+                for (int j = 0; j < m; j++) {
+                    const double t = (double)(j + 1) / m, dr = dry0 + (s.dry - dry0) * t, wt = (wet0 + (s.wet - wet0) * t) * nrm;
+                    const double xl = L[i0 + j], xr = R ? R[i0 + j] : xl;
+                    oL[i0 + j] = (float)(xl * dr + wl[j] * wt); oR[i0 + j] = (float)(xr * dr + wr[j] * wt);
+                }
             }
         }
     }

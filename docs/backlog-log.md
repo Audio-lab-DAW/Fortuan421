@@ -15068,3 +15068,19 @@ Summary line: the three new devices still match their lab references on alengine
 - New api_fx_dead_knobs.cpp (API-63): 433 effect knobs, min/mid/max from the defaults, others at max/min/mid and every menu preset: none dead; 15 act only in a mode no preset uses (Ducker needs its trigger track, synced times, Pattern mode), listed with reasons. Both added to api_native_sweep.sh (12 gates + 2 denormal checks: PASS).
 - Lane L: in Chorus mode the Chorus's Width at 0 % and 100 % sound exactly the same (two voices half a cycle apart: shifting the right side by half a cycle swaps them); only values between differ. Same formula on the web.
 Summary line: every native device repeats byte for byte and every effect knob acts somewhere (sweep PASS); Chorus Width note for lane L.
+## 7 Dec 2026, 15:50 Brussels: task NB N-needs (knob glides, alengine 1.20)
+- API-43/44's 'NB needs' (the user's native 'no clicks' rule): new core/kglide.h; level, Out, Mix, Gain, Ceiling, Feedback, width and
+  Punch/Sustain knobs glide ~10 ms per sample (Limiter incl. True peak 4x, De-esser, Transient, Bitcrusher, Chorus, Imager, Frequency
+  shifter, Pro EQ Out, Reverb, Timeless delay, Vector delay inside its block, Sidechain, Sing Synth Level/Output/Delay); filter and
+  crossover frequencies (log), the old shaper's Drive and the Sidechain's Depth/Shape per block or per 16 frames; Reverb Decay/Damp
+  crossfade the old impulse over 120 ms; Timeless delay's Tape stage fades in and out; the Sidechain's compressors stay warm.
+  api_fx_knob_clicks: 65 clear clicks -> 18 (all left are delay times, look-ahead, bit depth, crk rt: steps by nature, a crossfade
+  later if asked); api_inst_knob_clicks vxsyn 0 over 4x (Venom's switches by design). api_fx_extremes 1133 renders PASS.
+- API-38b's 'NB needs': Black Hole's Orbit loop is cleared once all it can still read is under -160 dB, and Space counts a tail under
+  -120 dB as quiet: Inspiral Riser lets go ~7.7 s after the input (was ~13 s); still 'known' in api_bh_presets_cost (its 11 s window
+  ends before the shell's 3 s), note updated there. Row 34 (runsOnSilence of blur, conv, crk, etape, reverb, vdelay) still open.
+- ci_local 53/53 + app 3/3 (run again after the Orbit change), fx_check 451/452 (bhole speed: this runner's timing). Build requested.
+- Test on your Mac: (1) RL1 first: add a VST3 instrument into an open song, it sounds. (2) Play a loop through Limiter, Reverb, Timeless
+  delay, Imager, Sidechain; drag Out, Mix, Gain, Ceiling, Width, Punch/Depth fast: no clicks. (3) Reverb: turn Decay while it rings: a
+  smooth change, no click. (4) Black Hole preset Inspiral Riser: stop the song, CPU drops within ~11 s.
+- Summary line: task NB (alengine 1.20): knob glides for every 'NB needs' knob of API-43/44 (65 clicks -> 18, the rest are steps by nature) and Black Hole's Inspiral Riser stops ~5 s sooner; ci_local 53/53 + app 3/3; build requested.

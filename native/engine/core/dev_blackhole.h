@@ -207,6 +207,7 @@ struct BlackHole : Processor {
     Bq glowF[2]; double glowHz = -1, win8 = 384, win32 = 1536;
     Bq hhp[2]; double hTauC = -1, hEnv = 0, cHu = 0, cHd = 0, hNorm = 1, nHp[2] = {0, 0}, nLp[2] = {0, 0}, nHx[2] = {0, 0}, cNh = 0, cNl = 0; uint32_t hSeed[2] = {421u, 4242u};
     bool hOn = false, rOn = false, oOn = false;
+    bool oDead = false; long oQuietW = 0;   // task NB: the Orbit loop cleared under -160 dB
     double oD = 0, oDold = 0, oGold = 0, oGnew = 1, oMg = 1, oMgT = 1, oTc = 0, oP0 = 0, oLive = 0, c10 = 0, oFeed[2] = {0, 0};
     long long oT0 = 0, lastTrigNow = -(1LL << 40); bool oMerged = false;
     double ringA[2] = {0, 0};
@@ -861,10 +862,19 @@ struct BlackHole : Processor {
                 double rd2 = oGnew * rdv(L.data(), obMask, xW - 1, D - 1, mx);
                 if (oGold > 0) rd2 += oGold * rdv(L.data(), obMask, xW - 1, oDold - 1, mx);
                 rd2 *= oMg;
-                L[xW & obMask] = (float)(fd * oFeed[ch] + fb * rd2);
+                const float wv = (float)(fd * oFeed[ch] + fb * rd2);
+                L[xW & obMask] = wv;
+                if (wv > 1e-8f || wv < -1e-8f) oQuietW = 0;   // task NB: how long the loop has only taken values under -160 dB
                 ex[ch] = rd2 * og; lv += std::fabs(rd2);
             }
             oLive += (lv - oLive) * 0.001;
+            // task NB (API-38b's 'NB needs'): once everything the loop can still read (the last max(D, old D) + 8 frames written)
+            // is under -160 dB, the loop is cleared, so Space gets an input of exactly 0 and the device can stop with the sound
+            // (Inspiral Riser ran ~13 s longer on a trickle)
+            oQuietW++;
+            if (oQuietW > (long)std::min((double)obMask, std::max(D, oGold > 0 ? oDold : 0.0) + 8)) {
+                if (!oDead) { std::fill(obL.begin(), obL.end(), 0.f); std::fill(obR.begin(), obR.end(), 0.f); oLive = 0; ex[0] = ex[1] = 0; oDead = true; }
+            } else oDead = false;
         } else { obL[xW & obMask] = 0.f; obR[xW & obMask] = 0.f; oLive = 0; }
         // Hawking: the swallowed sound, high-passed by its temperature, with a noise shimmer, Radiation dB, Delay later
         const double hg = sHawk.tick(), hd = sHdel.tick(), tau = sTau.tick();

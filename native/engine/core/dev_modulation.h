@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "device.h"
+#include "kglide.h"
 
 namespace al {
 namespace mod {
@@ -22,6 +23,7 @@ struct Cho : Processor {
     std::vector<float> ln[4][2];
     int w = 0;
     double ph = 0, ph2 = 0, fbv[4][2] = {{0, 0}, {0, 0}, {0, 0}, {0, 0}}, hp[2] = {0, 0}, lp[2] = {0, 0}, c = 0;
+    KGlide kgM;   // task NB knob glides: Mix
     explicit Cho(RenderContext& ctx) : sr(ctx.sampleRate) {
         for (auto& v : ln) for (auto& x : v) x.assign(M, 0.f);
     }
@@ -31,14 +33,16 @@ struct Cho : Processor {
         const int V = fl ? 1 : ens ? 3 : dim ? 4 : 2;
         const double rate = js::max(.01, p.orNum("rate", .6)), dph = rate / sr, dm = js::max(0, p.orNum("depth", 0)) / 100,
                      bd = js::max(.3, p.orNum("delay", 8)), fb = p.orNum("fb", 0) / 100,
-                     wid = js::max(0, js::min(1, p.nnNum("width", 80) / 100)), mix = p.nnNum("mix", 50) / 100,
+                     wid = js::max(0, js::min(1, p.nnNum("width", 80) / 100)), mixT = p.nnNum("mix", 50) / 100,   // task NB knob glides
                      hpc = 1 - js::exp(-TAU * p.orNum("lowcut", 20) / sr),
                      lpc = 1 - js::exp(-TAU * js::min(sr * .45, p.orNum("highcut", 20000)) / sr);
         const bool tri = p.is("shape", "triangle");
         static const double OE[4] = {0, 1.0 / 3, 2.0 / 3, 0}, OD[4] = {0, .25, .5, .75}, OF[4] = {0, 0, 0, 0}, OC[4] = {0, .5, 0, 0};
         const double* off = ens ? OE : dim ? OD : fl ? OF : OC;
         const double range = fl ? js::min(bd * .92, bd * dm) : dim ? bd * .18 * dm : js::min(bd * .9, dm * js::min(bd * .6, 8));
+        kgM.rate(sr);
         for (int i = 0; i < n; i++) {
+            const double mix = kgM.step(mixT);
             ph = std::fmod(ph + dph, 1.0);
             ph2 = std::fmod(ph2 + dph * .37, 1.0);
             const double ins[2] = {(double)L[i], (double)R[i]};
@@ -114,22 +118,40 @@ struct Img : Processor {
     bool haveK = false;
     int xp = -1;
     Sp4::K l1, h1, l2, h2, l3, h3;
+    double xf[3] = {120, 1000, 6000}, xl[3] = {NAN, NAN, NAN};
+    bool xSettled() const { for (int b = 0; b < 3; b++) if (!(xl[b] != xl[b]) && !kgF[b].settled(xl[b])) return false; return true; }
+    void xStep() {
+        double f[3];
+        for (int b = 0; b < 3; b++) {
+            kgF[b].rate(sr / 16, 20);
+            if (xl[b] != xl[b]) f[b] = xf[b];
+            else { const double v = kgF[b].step(xl[b]); f[b] = kgF[b].settled(xl[b]) ? xf[b] : std::exp(v); }
+        }
+        l1 = Sp4::coef(false, f[0], sr); h1 = Sp4::coef(true, f[0], sr);
+        l2 = Sp4::coef(false, f[1], sr); h2 = Sp4::coef(true, f[1], sr);
+        l3 = Sp4::coef(false, f[2], sr); h3 = Sp4::coef(true, f[2], sr);
+        haveK = true;
+    }
     double w[4] = {0, 0, 0, 0}, bl[4] = {0, 0, 0, 0}, br[4] = {0, 0, 0, 0};
+    KGlide kgM, kgS, kgO, kgW[4], kgF[3];   // task NB knob glides: mg, sg, out, w1-w4 per sample; x1-x3 per block
     explicit Img(RenderContext& ctx) : sr(ctx.sampleRate) {}
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
+        // task NB knob glides: the crossovers glide in log frequency (about 20 ms, the coefficients worked out again every 16 frames while they move)
         if (xp != pv || !haveK) {
             xp = pv;
-            const double f1 = js::max(30, p.orNum("x1", 120)), f2 = js::max(f1 * 1.3, p.orNum("x2", 1000)), f3 = js::max(f2 * 1.3, p.orNum("x3", 6000));
-            l1 = Sp4::coef(false, f1, sr); h1 = Sp4::coef(true, f1, sr);
-            l2 = Sp4::coef(false, f2, sr); h2 = Sp4::coef(true, f2, sr);
-            l3 = Sp4::coef(false, f3, sr); h3 = Sp4::coef(true, f3, sr);
-            haveK = true;
+            xf[0] = js::max(30, p.orNum("x1", 120)); xf[1] = js::max(xf[0] * 1.3, p.orNum("x2", 1000)); xf[2] = js::max(xf[1] * 1.3, p.orNum("x3", 6000));
+            for (int b = 0; b < 3; b++) xl[b] = std::isfinite(xf[b]) && xf[b] > 0 ? std::log(xf[b]) : NAN;
         }
+        if (!haveK) xStep();
         const int sol = js::toInt32(p.num("solo"));
-        const double gm = dB(p.orNum("mg", 0)), gs = dB(p.orNum("sg", 0)), go = dB(p.orNum("out", 0));
-        w[0] = p.nnNum("w1", 100) / 100; w[1] = p.nnNum("w2", 100) / 100; w[2] = p.nnNum("w3", 100) / 100; w[3] = p.nnNum("w4", 100) / 100;
-        if (p.truthy("bmono")) w[0] = 0;
+        const double gmT = dB(p.orNum("mg", 0)), gsT = dB(p.orNum("sg", 0)), goT = dB(p.orNum("out", 0));
+        double wT[4] = {p.nnNum("w1", 100) / 100, p.nnNum("w2", 100) / 100, p.nnNum("w3", 100) / 100, p.nnNum("w4", 100) / 100};
+        if (p.truthy("bmono")) wT[0] = 0;
+        kgM.rate(sr); kgS.rate(sr); kgO.rate(sr); for (auto& g : kgW) g.rate(sr);
         for (int i = 0; i < n; i++) {
+            if ((i & 15) == 0 && !xSettled()) xStep();
+            const double gm = kgM.step(gmT), gs = kgS.step(gsT), go = kgO.step(goT);
+            for (int b = 0; b < 4; b++) w[b] = kgW[b].step(wT[b]);
             for (int c = 0; c < 2; c++) {
                 const double xx = c ? R[i] : L[i];
                 s2.run(c, xx, l2, h2);
@@ -168,6 +190,7 @@ struct FSh : Processor {
     std::vector<double> buf[2];
     int w = 0;
     double ph = 0, lf = 0, fbv[2] = {0, 0}, c = 0;
+    KGlide kgM, kgF, kgO;   // task NB knob glides: Mix, Feedback, Out
     explicit FSh(RenderContext& ctx) : sr(ctx.sampleRate) {
         for (int i = 0; i < N; i++) {
             const double k = i - (N - 1) / 2.0;
@@ -177,11 +200,13 @@ struct FSh : Processor {
         buf[0].assign(N * 2, 0); buf[1].assign(N * 2, 0);
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
-        const double mix = p.nnNum("mix", 100) / 100, fb = p.orNum("fb", 0) / 100;
+        const double mixT = p.nnNum("mix", 100) / 100, fbT = p.orNum("fb", 0) / 100;   // task NB knob glides
         const bool ring = p.is("mode", "ring"), both = p.is("mode", "both"), down = p.is("dir", "down");
-        const double go = dB(p.orNum("out", 0)), lr = p.orNum("lfoRate", 0), ld = p.orNum("lfoDepth", 0), shift = p.orNum("shift", 0);
+        const double goT = dB(p.orNum("out", 0)), lr = p.orNum("lfoRate", 0), ld = p.orNum("lfoDepth", 0), shift = p.orNum("shift", 0);
         const int dly = (N - 1) / 2;
+        kgM.rate(sr); kgF.rate(sr); kgO.rate(sr);
         for (int i = 0; i < n; i++) {
+            const double mix = kgM.step(mixT), fb = kgF.step(fbT), go = kgO.step(goT);
             lf = std::fmod(lf + lr / sr, 1.0);
             const double sh = shift + js::sin(TAU * lf) * ld;
             ph = std::fmod(ph + sh / sr, 1.0);

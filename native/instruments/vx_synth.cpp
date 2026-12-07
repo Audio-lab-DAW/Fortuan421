@@ -145,7 +145,15 @@ protected:
         const bool g16 = voice_ && g16_ != 0, subw = p("subw") >= .5;
         const bool gate = vgate_ || ngate_;
         if (!vgate_ && ngate_) tp_ = tpN_;
+        const double kgk = 1 - std::exp(-1000.0 / (10 * sr));   // task NB knob glides
+        if (volC_ < 0 || !(volC_ == volC_)) volC_ = vol;
+        if (dlyC_ < 0 || !(dlyC_ == dlyC_)) dlyC_ = dly;
+        const double ecT = dly > 0 ? 1 : 0;   // the echoes' own level: fades out when Delay goes to 0, before the line is cleared
+        if (ecC_ < 0) ecC_ = ecT;
         for (int i = 0; i < n; i++) {
+            if (volC_ != vol) { const double d = vol - volC_; volC_ = std::fabs(d) > 1e-9 ? volC_ + kgk * d : vol; }
+            if (dlyC_ != dly) { const double d = dly - dlyC_; dlyC_ = std::fabs(d) > 1e-6 ? dlyC_ + kgk * d : dly; }
+            if (ecC_ != ecT) { const double d = ecT - ecC_; ecC_ = std::fabs(d) > 1e-6 ? ecC_ + kgk * d : ecT; }
             if ((cnt_++ & 7) == 0) {
                 pc_ += (tp_ - pc_) * ga;
                 const double pm = pitchMod(sr / 8);
@@ -194,12 +202,12 @@ protected:
                 }
                 if (c) xR = x; else xL = x;
             }
-            const double amp = ev_ * vel_ * am_ * gt * vol;
+            const double amp = ev_ * vel_ * am_ * gt * volC_;
             double yL = xL * amp, yR = xR * amp;
-            if (dly > 0) {
+            if (dly > 0 || ecC_ > 0) {
                 const long r = (dw_ - dT + dlN) % dlN; const double eL = dlL_[r], eR = dlR_[r];
                 dpL_ += (eR - dpL_) * .35; dpR_ += (eL - dpR_) * .35;
-                dlL_[dw_] = (float)((yL + yR) * .5 * dly + dpL_ * .45); dlR_[dw_] = (float)(dpR_ * .45); yL += eL; yR += eR;
+                dlL_[dw_] = (float)((yL + yR) * .5 * dlyC_ + dpL_ * .45); dlR_[dw_] = (float)(dpR_ * .45); yL += eL * ecC_; yR += eR * ecC_;
             } else { dlL_[dw_] = 0; dlR_[dw_] = 0; dpL_ = dsp::flush(dpL_ * .999); dpR_ = dsp::flush(dpR_ * .999); }
             dw_ = (dw_ + 1) % dlN;
             if (rev > 0 || revTail_ > 0) {
@@ -343,6 +351,7 @@ private:
     double pc_ = 60, tp_ = 60, tpN_ = 60, vel_ = .85, ev_ = 0, fe_ = 0, gg_ = 0, f_ = 440, dt1_ = 0, dt2_ = 0;
     double c1a_ = 0, c1b_ = 0, c1c_ = 0, c2a_ = 0, c2b_ = 0, c2c_ = 0, z_[8] = {0};
     double ph1_[7] = {0}, ph2_[7] = {0}, ps_ = 0, beat_ = 0, dpL_ = 0, dpR_ = 0;
+    double volC_ = -1, dlyC_ = -1, ecC_ = -1;   // task NB knob glides (API-44): Level/Output and Delay glide ~10 ms
     uint32_t ns_ = 22222; int st_ = 0; long st16_ = -1, lastF_ = -1, dw_ = 0, revTail_ = 0; unsigned long cnt_ = 0;
     Cor c_;
     std::vector<float> dlL_, dlR_;

@@ -247,6 +247,7 @@ struct ProEQ : Processor {
     std::vector<Stage> stages;
     std::vector<Det> dets;   // the dynamic bands' detectors (kept across rebuilds by band and chain)
     float outGain = 1.f;
+    double ogCur = 1; bool ogOn = false;   // task NB knob glides
     double autoDb = 0;
     bool lin = false;                           // linear phase (f.p.lin)
     std::unique_ptr<LinFir> lfir[3];            // per chain: 't', 'm', 's'
@@ -467,7 +468,16 @@ struct ProEQ : Processor {
         // GainNode at exactly 1 copies (measured: tiny values pass it untouched, where a multiply under the
         // flushing state would make them zero); any other value multiplies
         if (swK < SW) swK = std::min(SW, swK + n);
-        if (outGain != 1.f) { gainFixed(outGain, oL, oL, n); if (!monoOut) gainFixed(outGain, oR, oR, n); }
+        // task NB knob glides: a changed Out (or auto gain) glides about 10 ms instead of stepping
+        if (!ogOn) { ogOn = true; ogCur = outGain; }
+        if (ogCur != outGain) {
+            const double k = 1 - std::exp(-1000.0 / (10 * sr));
+            for (int i = 0; i < n; i++) {
+                const double d = (double)outGain - ogCur;
+                ogCur = (d > 1e-7 || d < -1e-7) ? ogCur + k * d : outGain;
+                oL[i] = (float)(oL[i] * ogCur); if (!monoOut) oR[i] = (float)(oR[i] * ogCur);
+            }
+        } else if (outGain != 1.f) { gainFixed(outGain, oL, oL, n); if (!monoOut) gainFixed(outGain, oR, oR, n); }
         if (monoOut) std::copy(oL, oL + n, oR);
         eqsW.post(eqsR.get(), oL, oR, n);   // task EQS S1
     }

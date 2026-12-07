@@ -22,6 +22,7 @@
 #include <memory>
 #include "../../dsp/al_mix.h"
 #include "device.h"
+#include "kglide.h"
 #include "dyncomp.h"
 #include "webnodes.h"
 
@@ -68,14 +69,28 @@ struct Side : Processor {
                    s == "1/8 dotted" ? .75 : s == "1/8 triplet" ? 1.0 / 3 : s == "1/16" ? .25 : 0;
         return b ? b : 1;
     }
-    void apply() {
-        const double d = p.num("depth") / 100, rel = js::max(.05, p.num("shape") / 100);
+    // task NB knob glides (API-43): Depth and Shape glide once per quantum (~15 ms, the curve made again while they move);
+    // Punch and Sustain's three gains glide per sample (~10 ms); both compressors always run (warm)
+    double dT = 0, relT = .05, dC = NAN, relC = NAN;
+    KGlide kgD, kgR, kgDry, kgPg, kgSg;
+    void makeCurve(double d, double rel) {
         const int N = 512;
-        curve.assign(N, 0.f);
+        curve.resize(N);
         for (int j = 0; j < N; j++) {
             const double x = (double)j / (N - 1) * 2 - 1, ph = x >= 0 ? x / 2 : 1 + x / 2, e = ph < rel ? js::pow(1 - ph / rel, 2) : 0;
             curve[j] = (float)(1 - d * e);
         }
+    }
+    void glideCurve(size_t Q) {
+        kgD.rate(sr / (double)Q, 15); kgR.rate(sr / (double)Q, 15);
+        double d = dT, rel = relT;
+        if (std::isfinite(dT)) { const double v = kgD.step(dT); d = kgD.settled(dT) ? dT : v; }
+        if (std::isfinite(relT)) { const double v = kgR.step(relT); rel = kgR.settled(relT) ? relT : v; }
+        if (curve.empty() || !(d == dC) || !(rel == relC)) { if (!(curve.size() == 512 && std::isnan(d) && std::isnan(dC) && rel == relC)) makeCurve(d, rel); dC = d; relC = rel; }
+    }
+    void apply() {
+        dT = p.num("depth") / 100; relT = js::max(.05, p.num("shape") / 100);
+        if (curve.empty()) glideCurve((size_t)std::max(1, ctx.quantum));
         const double pu = p.num("punch") / 100, su = p.num("sustain") / 100;
         pgG = (float)(pu > 0 ? pu * 2.2 : 0);
         dryG = (float)(1 + (pu < 0 ? pu * .6 : 0) + (su < 0 ? su * .5 : 0));
@@ -91,6 +106,7 @@ struct Side : Processor {
     // duck.gain for the quantum starting at qs: 0 + shaper(osc) + constant source
     double syncB = 1;
     void gainQuantum(size_t qs, size_t Q) {
+        glideCurve(Q);   // task NB knob glides
         g.assign(Q, 0.f); q1.assign(Q, 0.f); q2.assign(Q, 0.f);
         if (ctx.tempoMapped()) {   // task NB tempo: a song with a tempo map pumps on the song's own beats (the sawtooth's phase
             // from the song's beat at each frame: 0 at every sync step, as the oscillator started on a beat); no map: unchanged
@@ -114,9 +130,31 @@ struct Side : Processor {
         const size_t Q = (size_t)std::max(1, ctx.quantum);
         for (auto* v : {&tL, &tR, &pL, &pR, &sL, &sR}) if ((int)v->size() < n) v->resize(n);
         const float* inR = monoIn ? L : R;
-        // the compressors run on the input whenever they are connected (their own 32-frame grid)
-        if (cP) pc.process(L, monoIn ? nullptr : R, pL.data(), pR.data(), (unsigned)n);
-        if (cS) sc.process(L, monoIn ? nullptr : R, sL.data(), sR.data(), (unsigned)n);
+        // the compressors run on the input whenever they are connected (their own 32-frame grid); task NB knob glides: also
+        // while their gain glides down to 0
+        kgDry.rate(sr); kgPg.rate(sr); kgSg.rate(sr);
+        if (!kgDry.on) { kgDry.jump(dryG); kgPg.jump(pgG); kgSg.jump(sgG); }
+        const bool glide = !kgDry.settled(dryG) || !kgPg.settled(pgG) || !kgSg.settled(sgG);
+        // the compressors stay warm (run on every block): one switched on later starts with its envelope already settled, so
+        // Punch or Sustain coming in from 0 does not jump in uncompressed for the compressor's attack
+        const bool rP = true, rS = true;
+        if (rP) pc.process(L, monoIn ? nullptr : R, pL.data(), pR.data(), (unsigned)n);
+        if (rS) sc.process(L, monoIn ? nullptr : R, sL.data(), sR.data(), (unsigned)n);
+        if (glide) {   // task NB knob glides: the three gains move per sample (the web's GainNode rules need not match here)
+            const size_t f0g = (size_t)ctx.currentFrame;
+            for (int i = 0; i < n; i++) {
+                const size_t f = f0g + i, qs = f / Q * Q;
+                if (qs != qStart) { qStart = qs; gainQuantum(qs, Q); }
+                const double dg = kgDry.step(dryG), pg = kgPg.step(pgG), sg = kgSg.step(sgG);
+                double a = L[i] * dg, b = inR[i] * dg;
+                if (rP) { a += pL[i] * pg; b += pR[i] * pg; }
+                if (rS) { a += sL[i] * sg; b += sR[i] * sg; }
+                const float gg = g[f - qs];
+                oL[i] = (float)a * gg; oR[i] = (float)b * gg;
+            }
+            monoOut = false;
+            return;
+        }
         const size_t f0 = (size_t)ctx.currentFrame;
         for (int i = 0; i < n; i++) {
             const size_t f = f0 + i, qs = f / Q * Q;

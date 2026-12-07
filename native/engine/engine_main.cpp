@@ -140,6 +140,12 @@
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.09 (task BH2, AGC review 10b): Black Hole's Space crossfades its swell tap bank (Curve below 0) and its diffusers
 //   (Expanse) over 30 ms when they change, a newer change waits for the fade. No message changed.
+// alengine 1.20 (task NB, API-43/44's and API-38b's 'NB needs', the user's native 'no clicks' rule): knob glides (core/kglide.h). Level,
+//   Out, Mix, Gain, Ceiling, Feedback and width knobs glide ~10 ms per sample (Limiter incl. True peak 4x, De-esser, Transient, Bitcrusher,
+//   Chorus, Imager, Frequency shifter, Pro EQ Out, Reverb, Timeless delay, Vector delay, Sidechain, Sing Synth); filter and crossover
+//   frequencies, the old shaper's Drive and the Sidechain's Depth/Shape per block or 16 frames; Reverb Decay/Damp crossfade the
+//   impulse over 120 ms; Timeless delay's Tape stage fades in and out. Black Hole: Orbit's loop cleared under -160 dB, Space quiet
+//   under -120 dB, so Inspiral Riser stops ~7 s sooner. No message changed.
 // alengine 1.19 (task NB, lane N's SQ4 'Native (NB) still needs SQTP'): the Limiter's style "True peak 4x" ('tp4') is SQTP, ported
 //   line by line (core/dev_dynamics.h SqTp: BS.1770 4x detection, the 4x clip as an error signal; latency look-ahead + 18 as fxLat). No message changed.
 // alengine 1.18 (task NB, a census of every knob the page sends against what 421Thalamus reads): the Bitcrusher ('crush') reads its
@@ -2526,7 +2532,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.19\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.20\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
