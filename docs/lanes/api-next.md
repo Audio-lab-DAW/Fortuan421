@@ -10,10 +10,11 @@
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
   UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
-- 7 Dec worker 1 (newest run): row 15 re-measured (runner 0.5 fps playing, lspPass ~0.25 ms script/frame: still waits on the Mac report).
-  v0.901: as4Snap wrapper (own block after AS4 C4) adds Proxima's six R4e ids to State B; test taskAPI_33. Id census: Quasar, Black Hole clean
-  (/tmp-style census: engine ids from quasar.cpp table / dev_blackhole.h num()/pNum() vs qsParams/BH4 + qsSnap/bhSnap). UP R13 areas 4 (UP_12, UP_20) clean.
-  NP not complete. QA list: every line has a note; newest nightly (v0.871) already handled. Next: UP R13 remaining areas, then the next nightly's failures.
+- 7 Dec worker 1 (newest run, 55 min): row 15 re-measured (runner 0.5 fps playing, lspPass ~0.25 ms script/frame: still waits on the Mac report).
+  v0.901: as4Snap wrapper (own block after AS4 C4) adds Proxima's six R4e ids to State B; test taskAPI_33. Id census: Quasar, Black Hole clean.
+  UP round 13 complete on v0.901 (all 8 areas + UP_20). QA: taskPW_3 test now waits (14/14); still open for lanes H (XT_DL14, 2 s start limit),
+  K (MX_5: real-time capture sees no click, 'on, not played'), E (IN_G), C (FT_C3c). NP not complete.
+  Next: UP round 14 newest parts (whatever changed in index.html after v0.901), the next nightly's failures, row 15 when the Mac report comes.
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
