@@ -15231,3 +15231,7 @@ Summary line: v0.871 gate leftovers: PW_3 fixed by its lane; four still with lan
 ## 7 Dec 2026: task API run (worker 1: QA taskFT_C3c, the Launchpad scene queue)
 - Not lane C's bug: on the slow runner the song played ~40 beats (about 17 s of slow test calls) between pressing scene 3 and reading the queue, so section 3 had already started and the second press queued it again. Test-only fix (API-73): the scene part runs at 40 BPM and the song's tempo is put back after; 57/57 twice. No app change; lane C need not act.
 Summary line: taskFT_C3c passes (timing in the test); off lane C's list.
+
+## 7 Dec 2026: task API run (worker 1: QA taskMX_5, empty impulse measurements)
+- taskMX_5 fails 1-3 of 39 per run here, a different measurement each time, always with an empty result. Probe: the track's nodes are not rebuilt (NODES entry and N.in the same after the measurement), the context runs, the recorder holds 1.6-3.3 s of audio, yet sometimes not even the impulse sent straight into the master (0.1, test looks for > 0.05) is in it, or the right (track) side is silent ([-1,-1]). Waiting longer for the recorder's audio (by the audio clock) did not help: reverted. For lane K: is the master or the played track's path briefly silent or faded right after syncGraph with UI.mxDpl toggled (a fade-in or a pdc/dpl rebuild on a timer)? No app change.
+Summary line: taskMX_5's empty measurements are not timing of the recorder; question for lane K (a brief silence after syncGraph with Dual Path toggled?).
