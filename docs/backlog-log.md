@@ -15150,3 +15150,7 @@ Summary line: UP round 15 area 6 clean; next area 7.
 ## 7 Dec 2026: task API run (worker 2: alengine 1.21's tail sleep never cuts a tail)
 - New tools/native-lab/api_fx_tailsleep_cut.cpp (API-70; worker 1 has API-65): the six effects that now sleep after their tail (Reverb, Convolution, Echo Tape, Vector delay, Blur, Fractal), every knob at both ends + defaults + every knob max (230 renders), engine shell vs the same device called every block: before the next note the two never differ by more than -90 dBFS (no tail cut, also with Decay/Time/Feedback at max); a second chord arriving mid-window wakes them with the same level and no click. 222 of 230 fall asleep; the 8 that never do (Blur Size/Hold max, Echo Tape Repeats/Age max, Vector delay Feedback max) keep sounding, by design. In api_native_sweep.sh.
 Summary line: NB's tail sleep (perf row 34) checked: no tail cut, clean wake, 230/230 PASS.
+
+## 7 Dec 2026: task API run (worker 2: UP round 15 area 8)
+- taskUP_8 and taskUP_16 (Mastering page, export page, racks; dark + Light) pass on v0.905; screenshots looked at: clean. No app change.
+Summary line: UP round 15 area 8 clean (worker 2); area 7 left to worker 1.
