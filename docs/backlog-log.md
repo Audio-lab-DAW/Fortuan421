@@ -14292,3 +14292,7 @@ Summary line: UP round 7 areas 4 and 5 clean; next area 6.
 ## 7 Dec 2026: task API run (worker 2: UP round 7 area 6)
 - taskUP_6 and taskUP_14 pass (all Settings tabs, Appearance, Glass rows, track controls window), dark and Light screenshots looked at: clean. No app change.
 Summary line: UP round 7 area 6 clean; next area 7.
+## 2026-12-07: task GEM run (missing UI test: taskPX_2d)
+- Standing work (missing tests): wrote `tools/ui-tests/taskPX_2d.py` (`# for: task GEM-3`) covering `task PX 2d` (v0.745, no per-frame layout while Settings is open): checks `pxSetCard`/`AB2.tick`, `fbmOn` + hidden `canvas.nab` + drawn `canvas.fbmC`, spies on `canvas.nab` (`clientWidth`, `clientHeight`, `getBoundingClientRect`) to prove zero layout reads with PX 2d on vs per-frame reads with `UI.pxSetCard=false`, verifies fallback drawing without `fbmOn`, live playback with Settings open, and clean `setLoop` stop on `closeSet()`.
+- Verified Python and all 26 embedded JS snippets (`py_compile` + `node --check` clean); headless browser execution is blocked by this sandbox, so API/QA lane should run `python3 tools/ui-tests/taskPX_2d.py` headless and switch `# for: task GEM-3` to `# for: task PX` once passing.
+- Summary line: task GEM wrote missing UI test `tools/ui-tests/taskPX_2d.py` (`# for: task GEM-3`) for task PX 2d (syntax-checked; needs headless run by API/QA to activate).
