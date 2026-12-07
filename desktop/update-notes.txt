@@ -63,3 +63,4 @@ v0.893: the performance report (Performance > Record) shows how long each glass 
 v0.895: mixer: fader caps are solid, the level light only shows as a contour round them; the master's A and B light their neighbours (task LSP 21)
 v0.897: with 421Thalamus, the count-in's clicks come from 421Thalamus itself, exactly in time with the song's first beat, and a long count-in (2 bars, slow tempo) no longer lets the song start early (task NP 29; needs the next Fortuan build).
 v0.898: with Animations off, the clock's tick strip no longer starts a hidden transition every frame (task API, speed).
+v0.899: with Animations off, the track headers' pan drawings no longer start hidden transitions every frame (task API, speed).
