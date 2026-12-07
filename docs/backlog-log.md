@@ -14974,3 +14974,8 @@ Summary line: taskOV6a passes again (35/35), QA list 16 lines.
 ## 7 Dec 2026: task API run (worker 2: taskOV2a's Light mode check)
 - The one failing check (menu at 297 instead of 300 in 'Light mode') ran with pmSetOn(true), which now keeps Performance stop 2, not Light mode. Test-only: pmSetStop(1). 41/41 on v0.903; off the QA list. 8 other UI tests still call pmSetOn(true) for Light mode (a hint for the next QA failures).
 Summary line: taskOV2a passes again (41/41), QA list 15 lines.
+
+## 7 Dec 2026: task API run (worker 1: Black Hole's presets timed in the engine's device shell)
+- New tools/native-lab/api_bh_presets_cost.cpp (task API-38b): Black Hole's 12 presets (16 rows with Morph 100) run through the engine's WorkletShell on a plucked chord, 2 s of input then 10 s of silence: finite, no runaway, CPU (worst Accretion Swirl 10.7 % of a runner core), and the engine stops calling it once silent. 16/16 pass, one known note.
+- NB needs (small, saves CPU, lane NB's native/engine/core): Inspiral Riser's Orbit keeps feeding Space values under -160 dB, and Space counts as quiet only on an input of exactly 0 (dev_blackhole_space.h, `quiet`), so the device runs at full cost (~7 % of a core) about 13 s after the sound has stopped, and the shell skips it only ~15 s after. A threshold on the input (like the output's 1e-9) or zeroing the Orbit's output once its level is gone would end it with the sound. The check prints it as 'known'; remove the name when changed.
+- Summary line: API-38b, Black Hole's 16 preset rows pass in the engine's shell; one 'NB needs' (Inspiral Riser runs ~13 s too long in silence).
