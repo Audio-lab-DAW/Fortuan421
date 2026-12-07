@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.903',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.907',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -31113,11 +31113,11 @@ setTimeout(()=>{
 const LTB3={cd:0,mq:0,mw:0};
 function ltB3Off(k){const o=typeof UI!=='undefined'&&UI.ltH15;return!!(o&&o[k]===false)}
 /* cable dots */
-{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
 function ltCdTick(){const on=!ltB3Off('cd');document.body.classList.toggle('ltcd',on);if(!on||document.hidden)return;
   const w=document.getElementById('mixWin');if(!w||w.hidden)return;const sv=w._ltSv&&w._ltSv.isConnected?w._ltSv:(w._ltSv=w.querySelector('svg.cabs'));
   if(!sv||sv.classList.contains('cstill')||sv._ltF===FRN)return;sv._ltF=FRN;/* at most once a drawn frame */const v=(-12.5*((performance.now()%2400)/2400)).toFixed(2);if(sv._ltCd===v)return;sv._ltCd=v;let L=sv._ltL;if(!L||!L.length||!L[0].isConnected||L[0].parentNode!==sv&&!sv.contains(L[0]))L=sv._ltL=sv.querySelectorAll('.cdir');for(const e of L)e.style.strokeDashoffset=v;LTB3.cd++}
-setInterval(()=>{try{ltCdTick()}catch(e){}},33);
+setInterval(()=>{try{ltCdTick()}catch(e){}},UI.pr3Cd===false?33:66);
 /* track meter height in half-device-pixel steps of its box (INM.hpx reads the box about every 60 frames) */
 function ltMh(b,v){const p=dbN(v)*100;if(ltB3Off('mq')||!b||!b.parentElement||typeof INM==='undefined')return p.toFixed(1)+'%';
   const h=INM.hpx(b.parentElement);if(!(h>0))return p.toFixed(1)+'%';const s=50/(h*(window.devicePixelRatio||1));LTB3.mq++;return (Math.round(p/s)*s).toFixed(2)+'%'}
@@ -36550,7 +36550,7 @@ const ST12={done:false,key:'',why:'',
 {let lfPrev=null,lfPos=0,lfPend=0,lfMoved=0,lfLast='';const lfTk=t=>{setTimeout(()=>requestAnimationFrame(lfTk),play.on||Math.abs(lfPend)>.05||t-lfMoved<700?0:60);if(document.hidden)return;let b=0;try{b=curDisp()}catch(e){return}const tg=b*10;
   if(lfPrev!=null&&tg!==lfPrev){lfPend=Math.max(-36,Math.min(36,lfPend+tg-lfPrev));lfMoved=t}lfPrev=tg;
   const st=Math.abs(lfPend)<.05?lfPend:Math.max(-3,Math.min(3,lfPend*.22));lfPend-=st;lfPos=(lfPos+st)%40;
-  const v=(-((lfPos+40)%40)).toFixed(2)+'px';if(v!==lfLast){lfLast=v;const tr=document.getElementById('tr');if(tr)tr.style.setProperty('--lfx',v)}};requestAnimationFrame(lfTk)}
+  const v=(-((lfPos+40)%40)).toFixed(2)+'px';if(v!==lfLast){lfLast=v;/* task PR3: the offset is written on the clock boxes that show the ticks, not on the whole bar (an inherited variable on a container restyles everything inside it each frame) */if(window.PR3_LFX===false){const tr=document.getElementById('tr');if(tr)tr.style.setProperty('--lfx',v)}else{let E=lfTk.e;if(!E||!E.length||!E[0].isConnected||t-lfTk.q>2000){E=lfTk.e=document.querySelectorAll('#tr .lcd.mdtk');lfTk.q=t}for(let i=0;i<E.length;i++)E[i].style.setProperty('--lfx',v)}}};requestAnimationFrame(lfTk)}
 document.addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.closest('#bTut');if(!b)return;e.preventDefault();e.stopPropagation();try{if(TUT.on)tutSet(false);lmLsOfferClose();lmLsOffer(true)}catch(x){}},true);
 /* task OV5 (lane F, overlays, pick N1): one notification centre. notify({kind,text,action,keep,node,id,mute}) -> the card.
    kind: 'info' | 'done' | 'warn' | 'error' (the left edge colour); action: {label,run} (a button; the card stays until used or closed
@@ -36578,7 +36578,7 @@ function ovReach(){const vw=innerWidth,vh=innerHeight;
     if(!dx&&!dy)continue;let w=h.parentElement;while(w&&w!==document.body){const c=getComputedStyle(w).position;if(c==='fixed'||c==='absolute')break;w=w.parentElement}
     if(!w||w===document.body)continue;const r=w.getBoundingClientRect(),sc=w.offsetWidth?(r.width/w.offsetWidth)||1:1;
     w.style.left=(parseFloat(w.style.left)||w.offsetLeft)+dx/sc+'px';w.style.top=(parseFloat(w.style.top)||w.offsetTop)+dy/sc+'px'}}
-addEventListener('pointerup',()=>setTimeout(ovReach,60),true);{let q=0;addEventListener('pointermove',e=>{if(!e.buttons||q)return;q=requestAnimationFrame(()=>{q=0;ovReach()})},true)}addEventListener('resize',()=>setTimeout(ovReach,60));setInterval(()=>{if(window.pxSoon)window.pxSoon('ovr',ovReach);else ovReach()},1000);
+addEventListener('pointerup',()=>setTimeout(ovReach,60),true);{let q=0;addEventListener('pointermove',e=>{if(!e.buttons||q)return;q=requestAnimationFrame(()=>{q=0;ovReach()})},true)}addEventListener('resize',()=>setTimeout(ovReach,60));setInterval(()=>{if(window.pxSoon)window.pxSoon('ovr',ovReach);else ovReach()},4000);/* task PR3: was 1000 */
 function ovnTime(t){const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
 function ovnLog(){for(const c of OVN.list.slice()){const el=c.el;const i=OVN.list.indexOf(c);if(i>=0)OVN.list.splice(i,1);clearTimeout(c.tm);c.el=null;if(el){el.style.transition='transform 75ms ease-in,opacity 75ms ease-in';el.style.transform='translateX(120%)';el.style.opacity='0';setTimeout(()=>el.remove(),75)}}const b=OVN.bell,r=b.getBoundingClientRect(),z=ZOOM||1,L=OVN.log.slice(-12).reverse();
   const items=[{head:'Recent notifications'}].concat(L.length?L.map(o=>({label:o.text.slice(0,90),ic:apiIcon(o.src||apiSrc(o.text)),key:(o.action||o.go)?'→':undefined,sub:ovnTime(o.t)+(o.action?' · '+o.action.label:o.go&&typeof ntLabel==='function'?' · '+ntLabel(o.go):''),act:()=>{if(o.action&&typeof o.action.run==='function'){try{o.action.run()}catch(e){}}else if(o.go&&typeof ntGo==='function')ntGo(o.go)}})):[{label:'Nothing yet',dis:true}]);
@@ -37177,7 +37177,7 @@ try{const mo=new MutationObserver(()=>{try{dsTabMode()}catch(e){}});for(const id
  const soon=()=>{if(!q)q=requestAnimationFrame(place)};
  let off=0;const show=()=>{bar.classList.add('show');clearTimeout(off);off=setTimeout(()=>{if(bar.matches(':hover')||bar.classList.contains('on'))show();else bar.classList.remove('show')},900)};
  fxin.addEventListener('scroll',()=>{show();soon()},{passive:true});addEventListener('resize',soon);
- try{const ro=new ResizeObserver(soon);for(const id of['fx','fxin','dockB','dockT']){const e=document.getElementById(id);if(e)ro.observe(e)}new MutationObserver(soon).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}catch(e){}
+ try{const ro=new ResizeObserver(soon);for(const id of['fx','fxin','dockB','dockT']){const e=document.getElementById(id);if(e)ro.observe(e)}{let mt=0;new MutationObserver(()=>{if(mt)return;mt=setTimeout(()=>{mt=0;soon()},UI.pr3Eq===false?0:120)}).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}}catch(e){}/* task PR3: at most every 120 ms */
  setInterval(()=>{if(!document.hidden)place()},400);
  let d=null;bar.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();const b=th.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right){fxin.scrollLeft+=(e.clientX<b.left?-1:1)*fxin.clientWidth*.85;return}
    d={x:e.clientX,s:fxin.scrollLeft,k:(fxin.scrollWidth-fxin.clientWidth)/Math.max(1,bar.getBoundingClientRect().width-b.width)};bar.setPointerCapture(e.pointerId);bar.classList.add('on')});
@@ -56112,6 +56112,45 @@ function apiGtStart(){try{if(GLE.g)apiGtWrap(GLE.g,GLE.cv);if(DVG.g)apiGtWrap(DV
 {let was=false;setInterval(()=>{try{const on=!!(typeof PR2==='object'&&PR2.on);if(on&&!was)apiGtStart();else if(!on&&was)APIGT.on=false;was=on}catch(e){}},250)}
 window.API29={st:APIGT,start:apiGtStart,lines:apiGtLines};/* for tools/ui-tests/taskAPI_29a.py */
 /* ===== end task API 29a ===== */
+/* ===== task PR3 (Ilja, 7 Dec 2026: speed round 2 from the native 0.903 report and trace; same look, no sound change) ===== */
+const PR3={fontSet:0,fontSkip:0,eqSkip:0};
+/* 1. Every meter bar in the mixer faders ('.fm u') was its own graphics layer (will-change:transform, left from when the level was a scaleY;
+   the level is a clip-path now). With the LED ladder look each of those layers also carries a mask and a filter, so the Mac trace shows
+   ~70 render passes a frame with the Mixer open and layer building going from ~1 to ~4 ms a frame. Painted with their strip instead
+   (same pixels; headless with moving levels 13.6 -> 17.9 fps, layer building -40 %). UI.pr3Fm=false brings the layers back (after a reload). */
+function pr3Css(){let st=document.getElementById('pr3Css');if(UI.pr3Fm===false){if(st)st.remove();return}
+  if(!st){st=document.createElement('style');st.id='pr3Css';document.head.appendChild(st)}st.textContent='html body .mxf .fm u{will-change:auto!important}'}
+try{pr3Css()}catch(e){}
+/* 2. Setting a canvas font makes Chromium bring the page's styles up to date first, every time, even when the font is the same
+   (it checks for "no change" only after the style pass). In the trace that is ~27 ms of forced style passes a second (EQ display,
+   mixer, header meters, keyboard strip). Now a font that is already set (same text, same resolved font, no web font loaded since) is
+   not set again. Only for plain px fonts (no em, %, var, inherit); every 0.5 s and on resize or font loads the next set goes through as before.
+   UI.pr3Font=false turns it off. */
+{const P=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype,D=P&&Object.getOwnPropertyDescriptor(P,'font');
+ if(D&&D.get&&D.set){let ep=0;const bump=()=>{ep++},ok=new Map(),plain=v=>{let r=ok.get(v);if(r===undefined){r=typeof v==='string'&&/\dpx/.test(v)&&!/em\b|%|var\(|inherit|larger|smaller/.test(v);if(ok.size<500)ok.set(v,r)}return r};
+  try{document.fonts&&document.fonts.addEventListener('loadingdone',bump)}catch(e){}addEventListener('resize',bump);setInterval(bump,500);
+  Object.defineProperty(P,'font',{configurable:true,enumerable:D.enumerable,get:D.get,set(v){
+    if(UI.pr3Font!==false){const c=this.__pr3f;if(c&&c.v===v&&c.e===ep&&plain(v)&&D.get.call(this)===c.o){PR3.fontSkip++;return}}
+    D.set.call(this,v);PR3.fontSet++;this.__pr3f={v,o:D.get.call(this),e:ep}}})}}
+/* 3. The EQ display's info label (live fix lfEqInfo) read the label's width and computed opacity every frame (a forced layout, ~16 ms a
+   second in the trace) to learn whether the DOM label is shown. That answer only changes with layout, so it is kept per device for
+   250 ms; the text and colour are still written at once. UI.pr3Eq=false = old. */
+{const _q=lfEqInfo,C=new Map();lfEqInfo=function(f,txt,col){if(UI.pr3Eq===false)return _q.apply(this,arguments);const n=performance.now(),c=C.get(f.id);
+  if(!c||n-c.t>250){const v=_q.apply(this,arguments);C.set(f.id,{t:n,v});return v}PR3.eqSkip++;
+  for(const e of document.querySelectorAll('.dev[data-id="'+f.id+'"] .lfinfo')){if(e.dataset.t!==txt){e.dataset.t=txt;e.textContent=txt;e.title=txt}if(e.style.getPropertyValue('--bc')!==col)e.style.setProperty('--bc',col)}return c.v}}
+/* 4. The devices panel's scroll bar (live fix, 'lfFxBar') re-measured the panel (scrollWidth, boxes: forced layouts) in every frame in
+   which anything inside the panel changed a class or style, which is every frame while playing; it also does so every 400 ms and on
+   scroll and resize. Changes inside the panel now ask for it at most every 120 ms. */
+/* 5. ovReach (windows kept on screen) ran every second and reads every window handle's box; it also runs after each drag, resize
+   and pointer release, so the timer is now every 4 s (done in pr3_edit.py). */
+/* 6. Ilja (7 Dec 19:17, after the mixer research: DAWs such as Ardour update meters about 25 a second, openDAW caps at 60): the Mixer's
+   pictures (meters, strip views, numbers; drawMixer, which already skips every second frame) draw about 30 times a second at most: only every 2nd, 4th or 8th
+   frame, whichever is at least 30 ms apart (240 Hz: was 120 a second). Under ~65 fps nothing changes. Odd frames pass as before. UI.pr3Mx=false = old. */
+{const _d=drawMixer;let lt=0,ema=8;drawMixer=function(){const n=performance.now();if(lt&&n>lt&&n-lt<500)ema+=(n-lt-ema)*.1;lt=n;
+  if(UI.pr3Mx!==false){const k=ema*2>=30?2:ema*4>=30?4:8;/* draw frames are multiples of 2 (and of 4 for the pan field), so the other ticks stay in step */if(FRN%k){if(!(FRN%2)){PR3.mxSkip=(PR3.mxSkip||0)+1}return FRN%2?_d.apply(this,arguments):undefined}}
+  return _d.apply(this,arguments)};try{Object.defineProperty(drawMixer,'name',{value:'drawMixer'})}catch(e){}}
+window.PR3_HOOKS={st:PR3,css:pr3Css};
+/* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
 /* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
    Width (device strip): no red ends and no purple fill; behind the bracket the sound is drawn as a dot stereoscope (each sample pair a dot:
