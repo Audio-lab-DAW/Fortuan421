@@ -15435,3 +15435,7 @@ Summary line: API-91 send/clip/mute/solo check for the three new devices, 9/9.
 ## 7 Dec 2026: task API run (worker 2: mixer tests after PR3's v0.906/v0.907, before tonight's gate)
 - The mixer-picture tests on v0.907 against the version before PR3 (c9e53b2^): taskPX_2f 6/6; taskPM_3a and taskIN_O fail the same on both (no PR3 regression). Test-only timing fixes: taskPM_3a waits up to 4 s for the resize wake (13/13); taskIN_O waits for the smoothed correlation and master value to settle and judges the stereo-field draw count by the measured frame rate (28/28). taskAO/taskW: too heavy to run beside other tests on the runner (timed out), not judged. No app change.
 Summary line: PR3's mixer cap breaks no mixer test; two old tests fixed for the slow runner.
+
+## 7 Dec 2026: task API run (worker 1: new devices, real knob drags and Undo)
+- tools/ui-tests/taskAPI_92.py (for: v0.907): the mouse drags the first three knobs of the Black Hole, Quasar and Proxima Centauri (plain view) panels: each value moves, the 421Thalamus scene changes, one Undo puts both back. 4/4, no app change. (The Black Hole panel is wider than a 1600 px window; the test uses 2600.)
+Summary line: API-92 knob drag and Undo check for the three new devices, 4/4.
