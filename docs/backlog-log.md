@@ -15164,3 +15164,7 @@ Summary line: v0.905 newest parts clean; taskIN_E's brittle source check fixed (
 ## 7 Dec 2026: task API run (worker 1: UP round 15 area 8, run end)
 - taskUP_8 and taskUP_16 pass on v0.904. With worker 2's areas 1 to 5, round 15 is complete. Cheat sheet updated.
 Summary line: UP round 15 complete (no app change); round 16 after the next index.html change.
+
+## 7 Dec 2026: task API run (worker 2: tail sleep at an export's window and call size)
+- api_fx_tailsleep_cut (API-70) takes --q/--b: with an export's larger windows (1024 and 4096 frames, calls 256 and 512; the wake lands mid-call and mid-window) the six sleeping tail effects again never cut a tail and wake cleanly: 230/230 each. The sweep now runs it at 128/128 and 4096/512.
+Summary line: tail sleep also safe in exports (460/460); sweep runs both.

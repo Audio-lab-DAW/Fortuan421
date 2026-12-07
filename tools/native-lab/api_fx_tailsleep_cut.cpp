@@ -15,7 +15,8 @@
 //   g++ -O2 -std=c++17 -mno-sse4.2 -ffp-contract=off -Inative/engine/core -Inative/third_party/llvm-libc{,/include} \
 //       tools/native-lab/api_fx_tailsleep_cut.cpp native/engine/core/devices.cpp /tmp/nbuild/libal_fdlibm.a \
 //       /tmp/nbuild/cargo/release/librustfft_ffi.a -lpthread -ldl -o /tmp/api_fx_tailsleep_cut
-//   /tmp/api_fx_tailsleep_cut /tmp/api_fx_ranges.json [type ...]      (exit 1 on a failure)
+//   /tmp/api_fx_tailsleep_cut /tmp/api_fx_ranges.json [--q 1024 --b 256] [type ...]      (exit 1 on a failure; --q/--b: an export's
+//   larger window and call size, default 128/128 as when playing)
 #include "json_value.h"
 #include "device.h"
 #include "fx_defaults.h"
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -36,7 +38,7 @@ static void put(JValue& o, const std::string& k, double v) { for (auto& d : o.o)
 
 struct Res { double cutDb = -999, cutAt = 0, sleptAt = -1, pkA = 0, pkB = 0, stepA = 0, stepB = 0; bool fin = true; };
 
-static const double SR = 48000; static const int B = 128;
+static const double SR = 48000; static int B = 128, Q = 128;   // call size and the engine's window (quantum): --q Q --b B
 static const long N = (long)(26.0 * SR), W2 = (long)(20.0 * SR) + 37;
 
 static void input(long f, float* iL, float* iR) {
@@ -51,7 +53,7 @@ static void input(long f, float* iL, float* iR) {
 
 static Res run(const std::string& type, const JValue& p) {
     Res r;
-    RenderContext ca; ca.sampleRate = SR; ca.bpm = 120; ca.quantum = B;
+    RenderContext ca; ca.sampleRate = SR; ca.bpm = 120; ca.quantum = Q;
     AppRandom ra("api65"), rb("api65"); ca.appRandom = &ra;   // the Space reverb draws its impulse: the same numbers in A and B
     RenderContext cb = ca; cb.appRandom = &rb;
     auto pa = deviceRegistry()[type](ca); pa->init(p); pa->ready();
@@ -63,9 +65,9 @@ static Res run(const std::string& type, const JValue& p) {
         input(f, iL.data(), iR.data());
         ca.currentFrame = cb.currentFrame = (double)f;
         a.process(iL.data(), iR.data(), aL.data(), aR.data(), B);
-        pb->keyPos = 0; pb->auxPos = 0; pb->winStart = (double)f; pb->winOff = 0;
+        pb->keyPos = 0; pb->auxPos = 0; pb->winStart = (double)(f - f % Q); pb->winOff = (int)(f % Q);
         pb->process(iL.data(), iR.data(), bL.data(), bR.data(), B);
-        if (pb->worklet() && ++c16 >= 16) { c16 = 0; pb->flushTiny(); }
+        if (pb->worklet() && (f + B) % Q == 0 && ++c16 >= 16) { c16 = 0; pb->flushTiny(); }
         if (r.sleptAt < 0 && f < W2 && a.tailAsleep()) r.sleptAt = f / SR;
         for (int i = 0; i < B; i++) {
             const long n = f + i;
@@ -92,7 +94,9 @@ int main(int argc, char** argv) {
     std::ifstream fi(argv[1]); std::stringstream ss; ss << fi.rdbuf(); JValue R; std::string err;
     if (!parseJson(ss.str(), R, err)) { std::fprintf(stderr, "api_fx_tailsleep_cut: cannot read %s (%s)\n", argv[1], err.c_str()); return 2; }
     registerCoreDevices();
-    std::set<std::string> only; for (int i = 2; i < argc; i++) only.insert(argv[i]);
+    std::set<std::string> only;
+    for (int i = 2; i < argc; i++) { const std::string a = argv[i]; if (a == "--q" && i + 1 < argc) Q = std::atoi(argv[++i]); else if (a == "--b" && i + 1 < argc) B = std::atoi(argv[++i]); else only.insert(a); }
+    if (B < 1 || Q < B || Q % B) { std::fprintf(stderr, "api_fx_tailsleep_cut: --q must be a multiple of --b\n"); return 2; }
     int fails = 0, runs = 0, slept = 0;
     for (auto& kv : deviceRegistry()) {
         const std::string type = kv.first;
@@ -124,6 +128,6 @@ int main(int argc, char** argv) {
             fails += !good;
         }
     }
-    std::printf("api_fx_tailsleep_cut: %d renders, %d fell asleep, %s\n", runs, slept, fails ? ("FAIL " + std::to_string(fails)).c_str() : "PASS");
+    std::printf("api_fx_tailsleep_cut (window %d, calls %d): %d renders, %d fell asleep, %s\n", Q, B, runs, slept, fails ? ("FAIL " + std::to_string(fails)).c_str() : "PASS");
     return fails ? 1 : 0;
 }

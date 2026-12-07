@@ -4,7 +4,7 @@
 # with Playwright). From the repository's root:   tools/native-lab/api_native_sweep.sh [--reports] [WORKDIR]
 #   gates (exit 1 when one fails): api_presets_cost, api_bh_presets_cost, api_fx_idle_cost, api_inst_idle_cost,
 #     api_fx_extremes, api_inst_extremes, api_rates_check (ASan), api_blocks_check (ASan), api_fx_presets_check,
-#     api_inst_presets_check, api_twins_check, api_fx_dead_knobs (task API-62/63), api_fx_tailsleep_cut (task API-70); on x86 also api_fx_denormal_check, api_inst_denormal_check (task API-61; timing: run it alone)
+#     api_inst_presets_check, api_twins_check, api_fx_dead_knobs (task API-62/63), api_fx_tailsleep_cut (task API-70; also at an export's window and call size); on x86 also api_fx_denormal_check, api_inst_denormal_check (task API-61; timing: run it alone)
 #   --reports also runs the knob-jump click reports (api_fx_knob_clicks, api_inst_knob_clicks; they never fail)
 # Each tool's own header says what it checks. Output: WORKDIR/<tool>.txt (WORKDIR defaults to /tmp/api-sweep).
 set -u
@@ -43,6 +43,7 @@ done
 g++ -O2 -std=c++17 $X -ffp-contract=off $LIBC -Inative/engine/core tools/native-lab/api_twins_check.cpp $IO $ENG -o "$W/api_twins_check"
 g++ -O2 -std=c++17 $X -ffp-contract=off -Inative/engine/core -Inative/third_party/llvm-libc -Inative/third_party/llvm-libc/include tools/native-lab/api_fx_dead_knobs.cpp $ENG -o "$W/api_fx_dead_knobs"
 g++ -O2 -std=c++17 $X -ffp-contract=off -Inative/engine/core -Inative/third_party/llvm-libc -Inative/third_party/llvm-libc/include tools/native-lab/api_fx_tailsleep_cut.cpp $ENG -o "$W/api_fx_tailsleep_cut"
+cp "$W/api_fx_tailsleep_cut" "$W/api_fx_tailsleep_cut_export"   # the same check on an export's window (4096) and call size (512)
 DN=0; [ "$(uname -m)" = x86_64 ] && DN=1
 if [ $DN = 1 ]; then
   g++ -O2 -std=c++17 $X -ffp-contract=off -Inative/engine/core -Inative/third_party/llvm-libc -Inative/third_party/llvm-libc/include tools/native-lab/api_fx_denormal_check.cpp $ENG -o "$W/api_fx_denormal_check"
@@ -60,7 +61,7 @@ run api_presets_cost; run api_bh_presets_cost; run api_fx_idle_cost; run api_ins
 run api_fx_extremes "$W/ranges.json"; run api_inst_extremes
 run api_rates_check "$W/ranges.json"; run api_blocks_check "$W/ranges.json"
 run api_fx_presets_check "$W/fxpre.json"; run api_inst_presets_check "$W/instpre.json"
-run api_twins_check; run api_fx_dead_knobs "$W/ranges.json" "$W/fxpre.json"; run api_fx_tailsleep_cut "$W/ranges.json"
+run api_twins_check; run api_fx_dead_knobs "$W/ranges.json" "$W/fxpre.json"; run api_fx_tailsleep_cut "$W/ranges.json"; run api_fx_tailsleep_cut_export "$W/ranges.json" --q 4096 --b 512
 if [ $DN = 1 ]; then run api_fx_denormal_check; run api_inst_denormal_check; fi
 if [ $REP = 1 ]; then run api_fx_knob_clicks "$W/ranges.json"; run api_inst_knob_clicks; fi
 say "api_native_sweep: $( [ $fails = 0 ] && echo PASS || echo "FAIL $fails" ) (outputs in $W)"
