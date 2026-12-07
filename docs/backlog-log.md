@@ -14757,3 +14757,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 2: UP round 12 area 3)
 - On v0.900: taskUP_3, 11, 19 (mixer) pass dark + Light. No app change.
 - Summary line: UP round 12 area 3 clean.
+
+## 7 Dec 2026: task API run (worker 2: UP round 12 areas 4 and 5; run end)
+- On v0.900: taskUP_12 (all device panels) and taskUP_5, 13 (piano roll, launcher, takes) pass dark + Light. No app change. Round 12 left: area 7.
+- Summary line: UP round 12 areas 4 and 5 clean; worker 2 run end (cheat sheet updated).
