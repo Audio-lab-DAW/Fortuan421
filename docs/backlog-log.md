@@ -15608,3 +15608,7 @@ Summary line: added the plain-language Auto Filter user manual page; nothing for
 ## 7 Dec 2026: task API run (worker 1: native census of devices and instruments)
 - Page vs engine on main v0.908: all 53 effect types of FXDEF (besides VST3 and Rack, which go their own ways) and all 37 instruments the browser offers are registered in 421Thalamus; the 3 MIDI effects work on the page (nbMfx). Track states: freeze, trim/width/phase, Effects off, Read now sent (API-109..111); left for NB: pre-fader sends, clip envelopes, MIDI clip fades. Device sweep rerun on alengine 1.23: as worker 2's (all gates pass).
 Summary line: every device and instrument has a native version; the three engine gaps above wait for NB.
+
+## 7 Dec 2026: task API run (worker 1: Bounce to new audio track on the new instruments)
+- taskAPI_113 (for: v0.908): 'Bounce to new audio track' on Quasar and Proxima Centauri goes through the stand-in 421Thalamus bounce (instrument and note in its scene), the new audio track right after holds the engine's sound, the original is muted, the scene plays the new clip and the muted original at 0, Undo takes it back: 11/11. No app change.
+Summary line: one more device test passes (bounce of Quasar and Proxima in the native app), nothing for the user to decide.
