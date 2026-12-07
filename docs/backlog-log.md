@@ -15015,3 +15015,7 @@ Summary line: taskLK passes again (test only); 7 more tests still call pmSetOn(t
 - Lane V / NB needs (a 5 to 20 ms glide): Sing Synth (vxsyn) Output (og), Level (vol) and Delay (dly) jump; Venom's Sub (sl) a small step. By design (switches, a crossfade would be needed): Venom Filter type, Distortion type, Filter on; Sing Synth Unison.
 - Note to API-43's list: the engine applies automation once per 128-frame quantum, so on the knobs without a glide a ramp becomes small stairs (zipper) and a stepped lane clicks.
 - Summary line: API-44, the instrument knob-jump report: instruments glide well; Sing Synth's three level knobs need a glide (lane V/NB).
+
+## 7 Dec 2026: task API run (worker 1: every native device at 44.1 to 192 kHz under AddressSanitizer)
+- New tools/native-lab/api_rates_check.cpp (task API-45): the 57 effects and 39 instruments of 421Thalamus at 44.1, 48, 88.2, 96 and 192 kHz, at their defaults and with every knob at its maximum, built with AddressSanitizer (catches a buffer sized for 48 kHz that a higher rate overruns): no memory error, no NaN, nothing over +40 dBFS, and the defaults' level within 6 dB of 48 kHz at every rate (largest spread: the Drum kit 3.9 dB, Proxima Centauri 3.4 dB). PASS.
+- Summary line: API-45, every native device at five sample rates under ASan: PASS, nothing for NB.
