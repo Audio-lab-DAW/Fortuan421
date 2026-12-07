@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # for: task UP
-"""Task UP3 (lane U, polish pass area 3): the mixer at 2194x1139 at 1.75x, dark and Light, normal and compact.
+"""Task UP3 (lane U; UP22 adds the compact Throw button, polish pass area 3): the mixer at 2194x1139 at 1.75x, dark and Light, normal and compact.
    Pins: the pinned Master strip is flush with the mixer's right edge (no strip shows to its right); instrument slot names end in an
    ellipsis (block line, not a flex box); "Sends" and the fader scale reach AA; no other text in the strips under AA (dropdown arrows and the disabled guard reset aside).
    python3 tools/ui-tests/taskUP_3.py [index.html] [out dir]"""
@@ -36,7 +36,13 @@ with sync_playwright() as p:
             R("UI.mxCompact=%s;(()=>{const w=document.getElementById('mixWin');w.classList.toggle('mxcmp',!!UI.mxCompact);try{mxFit()}catch(e){};renderMixer()})()" % ('true' if cmp else 'false')); pg.wait_for_timeout(500)
             tag = '%s %s' % (m, 'compact' if cmp else 'normal')
             g = R("(()=>{const w=document.getElementById('mixWin'),ms=w.querySelector('.mxs'),mr=w.querySelector('.mx.master').getBoundingClientRect(),r=ms.getBoundingClientRect();return[r.right-(ms.offsetWidth-ms.clientWidth),mr.right]})()")
-            ok(abs(g[0] - g[1]) <= 1.5, tag + ': the Master strip is flush with the right edge', g)
+            # live fix (v0.847): compact channels have their own pin, off by default; an unpinned master scrolls with the channels
+            if R("document.getElementById('mixWin').classList.contains('mxunpin')"):
+                ok(R("getComputedStyle(document.querySelector('#mixWin .mx.master')).position") == 'relative', tag + ': the unpinned Master strip scrolls with the channels', g)
+            else:
+                ok(abs(g[0] - g[1]) <= 1.5, tag + ': the Master strip is flush with the right edge', g)
+            th = R("(()=>{const w=document.getElementById('mixWin');return w.classList.contains('mxcmp')?[...w.querySelectorAll('.ftth')].map(b=>[b.scrollWidth,b.clientWidth]):[]})()")
+            ok(all(x[0] <= x[1] for x in th), tag + ': the return strip\'s Throw button fits its compact strip (UP22)', th)
             i = R("(()=>{const e=document.querySelector('#mixWin .slot.inst');const cs=getComputedStyle(e);return[cs.display,cs.textOverflow,cs.whiteSpace,cs.overflow]})()")
             ok(i == ['block', 'ellipsis', 'nowrap', 'hidden'], tag + ': instrument slot names end in an ellipsis', i)
             bad = [r for r in pg.evaluate(CON, '#mixWin .mx') if r[0] not in ('▾', '↺') and r[6] != 'CLIP']

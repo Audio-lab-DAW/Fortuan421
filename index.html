@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.865',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.866',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -52382,6 +52382,13 @@ document.head.appendChild(st)}
    Headers, clips and the arrangement otherwise clean, dark and Light (taskUP_2, taskUP_10). */
 document.addEventListener('scroll',e=>{const t=e.target;if(t&&t.id==='hdrclip'&&typeof upHdrScroll==='function')upHdrScroll()},{capture:true,passive:true});
 /* ===== end of task UP21 ===== */
+
+/* ===== v0.866 (task UP22, lane U via task API, polish pass round 6, area 3: mixer).
+   Found at 2194x1139 at 1.75x: with compact channels the return strip's Throw button (task FT, .ftth) was cut to "Throv": the 6 px
+   side margins and the bold label did not fit the thin strip. In compact channels the button keeps 2 px margins and a slightly
+   smaller label that ends in an ellipsis if it still does not fit (the tooltip already says the whole action). Full-size strips unchanged. */
+(function(){const st=document.createElement('style');st.id='upCss22';st.textContent='#mixWin.mxcmp .ftth{margin:3px 2px;font-size:10px;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 1px}';document.head.appendChild(st)})();
+/* ===== end of task UP22 ===== */
 
 
 /* ===== task UPD (the user, 4 Dec 02:43 Brussels: "it says it's updated, but then it isn't"; his yes 03:18). What was wrong: the full
