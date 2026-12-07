@@ -14881,3 +14881,8 @@ Summary line: UP round 14 areas 1 and 2 clean; next area 3.
 - Checked `docs/lanes/qa-queue.md` (all 20 lines already carry `(API` or `(GEM` notes), so rotated to standing (1) user manual and wrote `docs/manual/hall.md` from `index.html` (`sndHallCore` / `sndDefHall` / `SNDH_TIP`) and `native/engine/core/dev_hall.h`.
 - Covers the live decay display and 4 picture handles, Hall vs. Plate modes, Freeze, all 13 knobs with exact ranges/defaults (including Shimmer and Duck), all 11 built-in presets, 4 starting recipes, and troubleshooting; linked in `docs/manual/index.md` (10 pages).
 Summary line: task GEM: added plain-language user manual page for Hall reverb (`docs/manual/hall.md`) and updated `docs/manual/index.md`.
+
+## 7 Dec 2026: task API run (worker 1: new devices survive Duplicate track and Undo)
+- New test tools/ui-tests/taskAPI_36.py (19/19 on v0.903): Black Hole, Quasar and Proxima Centauri with every number changed, State B and a dropped sample: Duplicate track copies everything, the copy's engine message matches, a knob on the copy leaves the original alone, Undo and Redo work.
+- Seen, by design: a copy gets the Hi-Fi field 'quality' (lane SQ's new-device rule) and the Black Hole's 'dshow' is 1 only for the shown track.
+Summary line: the new devices pass duplicate and undo checks; no app change.
