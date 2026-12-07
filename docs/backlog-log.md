@@ -14416,3 +14416,7 @@ Mixer selection softer: tint 10%/5% of var(--c), ring 22%; the neighbours' yello
 ## 7 Dec 2026: task API run (worker 2: UP round 8 area 2)
 taskUP_2, 10, 18 pass (43 checks), screenshots dark + Light looked at: clean. Small note for lane A: the ruler's '0:00' sits under the green start marker.
 Summary line: UP round 8 area 2 clean, no app change.
+
+## 7 Dec 2026: task API run (speed rows 5, 6, 8, 11, 12 checked)
+- Row 5 (PX's meters in fixed boxes + Play glow on the compositor) re-measured on v0.892: Layerize inside the noise in the cloud, not applied (Mac only). Row 6 not built (a compositor shift would drift from the drawn canvas). Rows 8/11: forced style and layout left while playing is ~10 ms a second (~1 %), nothing big left. Row 12 was done by PX 1b. Notes in docs/perf/later.md; no app change.
+- Summary line: task API: speed rows 5, 6, 8, 11, 12 closed or noted; next row 15's mixer layer.
