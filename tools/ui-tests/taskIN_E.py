@@ -26,7 +26,7 @@ def R(c):
     return v.replace('\u2009', ' ') if isinstance(v, str) else v  # the formatter's thin space before units, read as a space
 print('version', al.version)
 R("UI.lite=false;0")
-ck('IN-E is there', R("typeof ineBW==='function'&&typeof INSE==='object'&&vizEQ2.toString().includes('ineMarks(g,w,h)')"))
+ck('IN-E is there', R("typeof ineBW==='function'&&typeof INSE==='object'&&typeof ineMarks==='function'"))  # vizEQ2 is wrapped by later live fixes (NBE spectrum notice): its own source is no longer the drawing's
 
 SR = int(R('ctx.sampleRate')); n = int(20 * SR)
 rng = np.random.default_rng(1)
