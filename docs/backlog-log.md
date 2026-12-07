@@ -14530,3 +14530,6 @@ Summary line: UP round 9 area 3 clean.
 - ci_local.sh --app: PASS 49/49 checks + the packaged app 3/3 runs on 2 cores (info only: as_ref_more 11 of 20 presets' length within the lab tolerance, as before). Build requested (native/app-build-request.txt).
 - Test on your Mac (once the new build is out): count-in on (1 and 2 bars, 90 and 120 bpm), press Play: the clicks come in time with the song's first beat and the song never starts before the count-in ends. RL1 still first: add a VST3 instrument into an open song, it sounds.
 - Summary line: task NB: build requested for alengine 1.14 (NP 29 count-in from 421Thalamus); ci_local 49/49 + app 3/3.
+## 7 Dec 2026: task API run (worker 1: speed rows 28, 17 and 15 checked)
+- Row 28 (engine events by a direct port) is already built by NB's evport (meters on their own MessagePort); row 17 low rank (needs row 16). Row 15: the mixer glass layer idle rebuilds ~1 a second here (full header copy every 4 s, ruler copy after arrangement draws); while playing every glass engine rebuilds each frame because the playhead is in its backdrop: the fix choice still waits for the user's Mac report (SwiftShader GPU times are not representative).
+- Summary line: speed rows 17/28 closed as done or low rank; no app change.
