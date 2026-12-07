@@ -1,5 +1,5 @@
-# for: task DV-12
 # for: v0.905 (task DV-12; API 7 Dec: no index.html commit names DV-12, so the gate skipped this test; passes 9/9 now)
+"""Task DV-12: display-first devices, the check of every device (docs/devices-display-first.md section 10).
   python3 tools/ui-tests/taskDV_12.py [index.html]
 Walks every instrument preset and every effect type (vst3 and the Feature-lab devices aside): each device in the panel has the DV frame
 (.dvf, sideways title strip kept, no right-hand Parameters strip), an eye and a pin in the pill wherever it has controls, a starting state
