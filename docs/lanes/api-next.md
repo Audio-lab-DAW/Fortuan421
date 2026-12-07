@@ -38,4 +38,4 @@
 - 7 Dec w1 21:00 UTC: taskAPI_81 7/7, 82 9/9; GEM SC_L1 17/17 + SC_L2 21/21 (test fixes, now for: v0.907), SC_K1/J/I1 pass; manual pages' ranges match FXDEF. Finding: Freeze AND Bounce of Quasar/Proxima with 421Thalamus off = silent clip (guard in trackRender, for QS3/AS4). Next: R18 after next index.html change; 22:00 UTC gate.
 - Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).
 - 7 Dec w1 run end (~22:50 UTC): taskAPI_84 (duplicate tracks of the three new devices) 16/16, taskAPI_85 (Black Hole via device menu) 8/8, taskAPI_86 (paste into another song) 5/5, taskAPI_87 (off/on, Delete, Undo) 7/7, taskAPI_88 (delete Quasar/Proxima track, Undo) 9/9, taskAPI_89 (Paste after this) 6/6. Device menu now fully covered for the Black Hole. Next: R18 after the next index.html change.
-- Run end check: v0.907 lint + smoke clean, QA list fully noted, no new RG entry.
+- Run end check: v0.907 lint + smoke clean, QA list fully noted, no new RG entry. Resumed at 74 min (7 Dec): no index.html change since v0.907, so R18 still waits; no task started.
