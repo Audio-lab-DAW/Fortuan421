@@ -15139,3 +15139,7 @@ Summary line: UP round 15 area 5 clean; worker 2 run ends (sweep findings for NB
 tools/native-lab/api_native_sweep.sh after NB's row 34 (tail effects stop costing CPU): 12 of 14 gates PASS (presets cost, idle cost, extremes, rates, call sizes, every preset, twins, dead knobs).
 Still FAIL for NB, unchanged from 1.20: Hall (denormal stall in its tail, 15 of 60 slow windows; flush the al/ar allpass buffers in flushTiny) and Bouncing ball (7 of 60).
 Summary line: alengine 1.21 sweep 12/14; Hall and Bouncing ball denormal tails still for NB.
+## 7 Dec 2026: task API run (worker 1: native sweep on alengine 1.21, row 34 verified)
+- tools/native-lab/api_native_sweep.sh on alengine 1.21: 13/14 PASS; perf row 34 verified (blur, conv, crk, etape, reverb, vdelay idle after their tail 0.006-0.010 % of a core, were 0.5-3 %): DONE.
+- api_blocks_check's one FAIL (Reverb q512 +1.00 dB) was the test: each render drew a new random impulse (0.955 alone, 1.00 in the sweep). Test fix (API-66): one seeded generator per render; Reverb now 0.000 dB, 2022 renders PASS. Nothing for NB.
+Summary line: native sweep 14/14 on alengine 1.21 after a test fix; row 34 confirmed done.

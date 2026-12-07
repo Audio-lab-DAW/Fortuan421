@@ -10,6 +10,7 @@
 //             call (bus_graph.h renderQuantum: n = quantum, 128 live, 512 export). Other call sizes are run for the memory and
 //             NaN checks only: there crk, vdelay and reverb change their sound and conv, tdelay and xs come 128 frames late
 //             (their grid hold), against WorkletShell's note that a call size changes no bits (API 7 Dec; harmless today).
+//             Every effect render uses one seeded random generator (API-66), so a random impulse (Reverb) is the same each time.
 // Build as api_rates_check.cpp (same flags, this file as the source); run:
 //   /tmp/api_blocks_check /tmp/api_fx_ranges.json [name ...]      (exit 1 on a failure)
 #include "json_value.h"
@@ -35,6 +36,7 @@ static JValue with(const JValue& o, const std::string& k, double v) { JValue r =
 // returns the whole render's level in dB, or +999 when a sample is not finite
 static double fxRms(const std::string& type, const JValue& p, int q, int n) {
     RenderContext c; c.sampleRate = SR; c.bpm = 120; c.quantum = q;
+    AppRandom rnd("api-blocks"); c.appRandom = &rnd;   // API-66: the same random impulse in every render (Reverb drew a new one each time: +-1 dB)
     auto proc = deviceRegistry()[type](c); proc->init(p); proc->ready();
     WorkletShell d(std::move(proc), c);
     std::vector<float> iL(N), iR(N), oL(N), oR(N);
