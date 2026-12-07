@@ -15295,3 +15295,6 @@ Summary line: UP round 17 newest part clean; next R17 areas 1 to 8.
 ## 7 Dec 2026: task API run (worker 2: UP round 17 area 1, run end)
 - taskUP_1, taskUP_9 and taskUP_17 (Performance screen, top bar, transport; dark and Light) pass on v0.907; transport screenshot looked at, nothing new. No app change.
 Summary line: UP round 17 area 1 clean; next R17 areas 2 to 8.
+## 7 Dec 2026: task API run (worker 1: UP round 16 areas 4, 7 and 8)
+- v0.906: taskUP_12 40/40, UP_20 6/6 (area 4), UP_15 24/24, API_1 9/9, UP_7 all ok alone (area 7), UP_8 19/19, UP_16 8/8 (area 8). taskUP_4 fails only on the known accent-tinted chosen segment buttons (qa-queue line, the user's decision). UP_7's start-screen '4 : 2 : 1' read amber once with two tests sharing the runner; alone it passes. No app change.
+Summary line: UP round 16 complete with worker 2's areas 1-3, 5, 6; round 17 after the next index.html change.
