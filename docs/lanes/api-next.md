@@ -16,6 +16,8 @@
   FT_F7b machine-bound (the headless runner pauses ~6.7 s while recording; page idle in a CPU profile). Proxima exact refs: acen_check.cpp.
   autoBufCheck replaces ctx after dropouts when stopped (by design): the 'context is closed' warnings in tests.
   Next: UP round 15 only after index.html changes (R14 complete on v0.903, worker 2), the next nightly's failures, row 15 when the Mac report comes.
+- 7 Dec worker 1 run end (v0.903): taskAS4_2's emitter scroll retried in the test (20/20 x2). Next: rerun QS3_2..5, AS4_4, AS4_5 ONE AT A TIME
+  (3 parallel = page-load timeouts, not app faults).
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats

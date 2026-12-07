@@ -37,12 +37,16 @@ with sync_playwright() as sync:
     ok(J("[S.tracks[1].inst.config,S.tracks[1].inst.asel]") == ['Omicron', 3], 'Config and Selected are buttons')
     ok(J("fxin.querySelector('[data-c=\"fx:acen:a1amt\"]').classList.contains('as4off')&&!fxin.querySelector('[data-c=\"fx:acen:a3amt\"]').classList.contains('as4off')"), 'in Omicron the amplifiers not selected are dimmed')
     # emitters: drag and keys
-    def box(sel, c='nearest'):
+    def box(sel, c='nearest', tries=3):
+        # (API-38, 7 Dec) on the slow runner the scroll sometimes does not land (the light stayed at x 2832 of a 1600 wide page): try again
         # API (6 Dec): since the live fix 'the devices panel never scrolls by itself' a scroll counts only right after the user's wheel
         # slow runner: a frame can take longer than its 450 ms window, so the wheel is repeated while the scroll lands
         # (API, 7 Dec) instant: a smooth scroll still moving after the wheel stops is pulled back half-way by the panel's scroll guard
         J("(s=>{const w=()=>fxin.dispatchEvent(new WheelEvent('wheel',{bubbles:true}));w();const iv=setInterval(w,100);setTimeout(()=>clearInterval(iv),1500);document.querySelector(s).scrollIntoView({block:'%s',inline:'%s',behavior:'instant'});return 1})(%s)" % (c, c, json.dumps(sel))); pg.wait_for_timeout(1600)
-        return pg.locator(sel).bounding_box()
+        bb_ = pg.locator(sel).bounding_box()
+        if tries > 1 and bb_ and not (0 <= bb_['x'] and bb_['x'] + bb_['width'] <= J("innerWidth") and 0 <= bb_['y'] and bb_['y'] + bb_['height'] <= J("innerHeight")):
+            return box(sel, c, tries - 1)
+        return bb_
     ok(J("S.tracks[1].inst.belly") == 1, 'Belly first starts on')
     db = box('#fxin .as4d [data-as4e="2"]', 'center'); pg.mouse.move(db['x'] + db['width'] / 2, db['y'] + db['height'] / 2); pg.mouse.down(); pg.wait_for_timeout(150); pg.mouse.up(); pg.wait_for_timeout(700)
     ok(J("S.tracks[1].inst.belly") == 0, 'touching a light turns Belly first off')

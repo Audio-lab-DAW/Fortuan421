@@ -14958,3 +14958,7 @@ Summary line: both Proxima notes from UP round 12 closed (one fixed in v0.902, o
 
 ## 7 Dec 2026, 13:45 Brussels: task NB tag check
 - Summary line: task NB: native-app-118 is out (my alengine 1.19 build, Limiter True peak 4x); no new 'NB needs' or 'NB: please request a build'; N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes; no build requested.
+## 7 Dec 2026: task API run (worker 1: new-device panel tests on v0.903)
+- Ran the 18 Black Hole, Quasar and Proxima panel tests on v0.903, three at a time: all Black Hole tests and AS4_3 pass; the others timed out loading the page (load, 3 tests on 2 cores); AS4_1 and QS3_1 pass when run alone.
+- taskAS4_2 failed alone too: the scroll to the emitter lights sometimes does not land on the slow runner (the light stayed off screen). The test's scroll helper now tries again (test only); 20/20 twice.
+- Summary line: new-device panel tests checked on v0.903, taskAS4_2's flaky scroll fixed in the test; QS3_2..5, AS4_4, AS4_5 still to rerun one at a time.
