@@ -20,3 +20,4 @@
 - Tips: quasar_ref on x86 needs CXXFLAGS/CFLAGS=-mno-sse4.2; device-panel tests must send a wheel event before scrollIntoView; screenshots: timeout=240000, animations='disabled'.
 - 6/7 Dec 12th run (Opus, 70 min): UP R5 areas 6-8 clean (taskUP_15 waits for the bell list's fade-in), round 5 complete; R6: keyboard piano + Fractal Draw looked at (3 small notes for KBR in the log), area 1 clean. All 19 new-device panel tests pass after test-only fixes for slow runners (BH4_3, BH4_4, QS3_4b, AS4_2). Next standing: UP R6 area 2, then device checks, QA.
 - Tip: pull before each task (another API session may have done the same area); on this runner a frame can take over 450 ms, so device-panel tests need longer waits.
+- 7 Dec 13th run: started at 73 min (time used before the first task); UP R6 area 2 clean. Next standing: UP R6 area 3, then device checks, QA.
