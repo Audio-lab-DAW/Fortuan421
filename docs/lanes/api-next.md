@@ -5,12 +5,13 @@
   (cloud GPU is SwiftShader, not representative: playing, every glass engine rebuilds each frame because the playhead is in its backdrop;
   candidates: band rebuild (15b no gain here), one shared context (research.md step 4), capped backdrop rate only when frames are late (step 6)).
   Row 32 needs a Mac A/B (desynchronized, behind a switch). Rows 7 (cloud-only Commit) and 9 (PX4 flags, needs a native build): not cloud work.
-- UP: round 9 areas 1-4 done (7 Dec). Next: area 5 (taskUP_5, 13). taskUP_4 waits on the user.
+- UP: worker 2 is on round 9 (areas 1-6 done by 7 Dec). Worker 1 leaves UP to worker 2 while its log entries are recent. taskUP_4 waits on the user.
 - Device checks: three labs covered (acen_check, as_ref_more, as_field_level, as_lattice_check, quasar_ref, nb_quasar_check, bh_ref_check,
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
   UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
-- GEM's unrun tests (taskMQ_1, taskPX_2k, taskPX_2d, taskPX_2b): see the log entry of 7 Dec worker 1 (run here, for-lines switched when passing).
+- 7 Dec worker 1: GEM's 4 unrun tests run and active (2b/2d runner-proofed); taskPX_2k found v0.898 (API 32a); api32b.py transition census -> v0.899
+  (API 32b, #hdrin svg). Census clean with devices + Settings open. Next speed idea: same census in Light glass / piano roll / idle.
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats

@@ -14583,3 +14583,7 @@ Summary line: UP round 9 area 4 clean.
 - New tools/perf/api/api32b.py: counts every CSS transition started while playing (elements and ::before/::after), Animations off and full effects. Off: 157 in 10 s, almost all on the track headers' pan drawings (#hdrin svg circles and lines: cx, cy, fill, stroke), from the same body.fxstill 0.01 ms rule as v0.898. Block 'task API 32b' (after 32a): transition-property:none on #hdrin svg * under Animations off; now 2 (one-off flag visibility). Full effects: 0 before and after; same look.
 - Test taskAPI_32b.py 5/5; lint + start-up smoke pass.
 - Summary line: v0.899 task API 32b: with Animations off the track headers stop starting ~10 hidden transitions a frame; taskAPI_32b 5/5.
+
+## 7 Dec 2026: task API run (worker 1: transition census with devices and Settings open; run end)
+- api32b.py --devices --settings on v0.899: Animations off 0 transitions started in 10 frames, full effects 0. Nothing more to fix there. Cheat sheet updated.
+- Summary line: worker 1 run end: v0.898 and v0.899 (hidden per-frame transitions with Animations off), speed rows 16/17/18/28 closed, Proxima crystal check, GEM's four tests active.
