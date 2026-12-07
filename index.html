@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.907',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.908',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -52501,6 +52501,19 @@ document.head.appendChild(st)}
 '#fxin .tdb3 .tdr2{gap:3px}#fxin .tdb3 .tdr2>.tdab{flex-shrink:0}';
 document.head.appendChild(st)}
 /* ===== end of task UP25 ===== */
+/* ===== v0.908 (task UP27, lane U via task API, polish pass round 18, area 4: devices at 1280x800, dark and Light).
+   The track box at the start of the devices panel (.tdev2) shows the track's name in .tdn, a flex box: text-overflow does not work
+   there, so a long name ('Proxima Centauri', 'Long bass name') was cut mid-letter ("Proxima Cen") with no way to read the rest.
+   The name now fades out over its last 12 px (a short name leaves that space empty, so nothing changes), and a cut name gets the
+   whole name as its tooltip. Override only; the track box's code is unchanged. */
+{const st=document.createElement('style');st.id='upCss27';st.textContent=
+'#fxin .tdev2 .devh .tdn{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 12px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 12px),transparent)}';
+document.head.appendChild(st)}
+function up27NmTip(e){const n=e.target&&e.target.closest&&e.target.closest('#fxin .tdev2 .devh .tdn');if(!n)return;
+ const t=[...n.childNodes].filter(x=>x.nodeType===3).map(x=>x.textContent).join('').trim();
+ if(n.scrollWidth>n.clientWidth+1&&t){if(n.title!==t)n.title=t}else if(n.title)n.removeAttribute('title')}
+document.addEventListener('pointerover',up27NmTip,true);
+/* ===== end of task UP27 ===== */
 
 
 /* ===== task UPD (the user, 4 Dec 02:43 Brussels: "it says it's updated, but then it isn't"; his yes 03:18). What was wrong: the full
