@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.899',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.900',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56945,6 +56945,11 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    unscoped), so every fader drew a dark rounded 34 px box with border at its top. Undo the search-box look for the tick holder only. */
 (function lfScaleTicks(){const st=document.createElement('style');
  st.textContent='.tvt .scS:not(#_a):not(#_b),.fd .scS:not(#_a):not(#_b){display:block;position:absolute;inset:0;height:auto;padding:0;gap:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none}';
+ document.head.appendChild(st)})();
+/* task API (7 Dec, found by GEM's taskSC_I2): 'Scales and rings on controls' off (html.scRingsOff) hid every .scS, so the Shortcuts page's
+   search box vanished, while the fader ticks stayed (the live fix above forces display:block). Off now hides the fader ticks and keeps the search box. */
+(function apiScOff(){const st=document.createElement('style');st.id='apiScOff';
+ st.textContent='html.scRingsOff .tvt .scS:not(#_a):not(#_b):not(#_c),html.scRingsOff .fd .scS:not(#_a):not(#_b):not(#_c){display:none}html.scRingsOff label.scS:not(#_a){display:flex}';
  document.head.appendChild(st)})();
 /* live fix (6 Dec): device presets and the devices panel's scroll.
    1) The preset menu between ‹ and › (after the mini-device button) had flex-basis 0 and min-width 0, so in a full title row it shrank to

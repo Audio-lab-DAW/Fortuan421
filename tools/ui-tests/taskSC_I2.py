@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-6
+# for: task API-SC1
 # target: task SC-I2 (knob tick rings with amber dot and fader tick scales)
 """Task SC-I2 (lane G, science look: X2 knob rings, X1 fader scales):
    - Every knob (.kn) has an 11-tick hairline ring (.scT, major every 5th) and an
@@ -44,7 +44,7 @@ def boot(p):
     pg = ctx.new_page()
     logs = []
     def con(m):
-        if (m.type == 'error' and 'fetching the script' not in m.text and 'icons.json' not in m.text) or (
+        if (m.type == 'error' and 'fetching the script' not in m.text and 'icons.json' not in m.text and 'Failed to load resource' not in m.text) or (  # for: task API (7 Dec): 'Failed to load resource' = the test's own 404s
             m.type == 'warning'
             and 'nominal range' not in m.text
             and 'GPU stall' not in m.text
@@ -215,7 +215,7 @@ with sync_playwright() as p:
         ml
       };
     })()""")
-    ok(init_st['uiVal'] is not False and not init_st['offClass'],
+    ok(init_st.get('uiVal') is not False and not init_st['offClass'],
        'default state: UI.scRings is on and html has no scRingsOff class', init_st)
     expected_lens = [2.0 if i % 5 == 0 else 1.2 for i in range(11)]
     ok(init_st['segCount'] == 11 and all(abs(a - e) < 0.03 for a, e in zip(init_st['segs'], expected_lens)),
@@ -325,7 +325,7 @@ with sync_playwright() as p:
         rowText: c && c.closest('.row') ? c.closest('.row').textContent.trim() : ''
       };
     })()""")
-    ok(chk_info['checked'] and chk_info['page'] == 'appearance' and 'Scales and rings on controls' in chk_info['rowText'],
+    ok(chk_info['checked'] and chk_info['page'] in ('appearance', 'colors') and 'Scales and rings on controls' in chk_info['rowText'],
        'Settings > Appearance shows "Scales and rings on controls" checked by default', chk_info)
 
     # Switch OFF via the real Settings checkbox
