@@ -14222,3 +14222,7 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 ## 7 Dec 2026: task API run (worker 2: mixer, v0.869 UP23)
 - The stereo-field canvases behind the mixer's pans (.w9pf) stay at the browser's 300 px default until first drawn (nothing is drawn at rest), so in the compact mixer, with the master unpinned, scrolling to the end showed a 114 px empty gap after the master. #upCss23 gives undrawn ones no size (lane W9's code unchanged); taskUP_3 checks the gap (8 px now).
 Summary line: v0.869 UP23: no empty gap after the compact mixer's master.
+
+## 7 Dec 2026: task API run (worker 2: UP round 6 area 7)
+- taskUP_7 failed in Light on two test artefacts: the Quick actions menu still fading in (ratio 1.00), and the start screen logo read against the sheet's dark body instead of the header drawing behind it (looks right in the screenshot). The test now waits for the fade and leaves the logo to its own ink check. taskUP_15 and taskAPI_1 clean. No app change.
+Summary line: UP round 6 area 7 clean (taskUP_7 test fixed); next area 8.

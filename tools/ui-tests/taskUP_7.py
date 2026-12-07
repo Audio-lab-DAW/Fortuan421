@@ -46,8 +46,14 @@ with sync_playwright() as p:
         if m == 'light': R(LIGHT); pg.wait_for_timeout(700)
         for name, op, sel, w, close in STATES:
             R(op); pg.wait_for_timeout(w)
+            # for: task API-UP7b: menus fade in; on a slow runner 1.5 s is not always enough (ratio 1.00 = still transparent)
+            if sel == '#ctxm':
+                try: pg.wait_for_function("()=>{let e=document.querySelector('#ctxm *')||document.querySelector('#ctxm');for(;e;e=e.parentElement)if(+getComputedStyle(e).opacity<.99)return false;return true}", timeout=8000)
+                except Exception: pass
             dis = R(DIS) if sel == '#ctxm' else []
             bad = [x for x in pg.evaluate(CON, sel) if x[0] not in dis]
+            # the start screen's logo sits on the header's drawing (a canvas the finder cannot see); its ink is checked below
+            if name == 'start screen': bad = [x for x in bad if x[1] not in ('ovLgT', 'ovLgP')]
             ok(not bad, '%s: %s: text AA, not cut off' % (m, name), bad[:4])
             if name == 'start screen':
                 c = R("[...document.querySelectorAll('#wsS .wsN b')].map(e=>[e.textContent,e.scrollWidth-e.clientWidth])")
