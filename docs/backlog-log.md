@@ -14206,3 +14206,7 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 ## 7 December 2026: task UP round 6 area 5 (API)
 - taskUP_5 (clip launcher, spectral editor) and taskUP_13 (piano-roll lanes, Light chip) pass dark and Light; no app change.
 - Summary line: UP round 6 area 5 clean; next area 6.
+
+## 7 December 2026: task UP round 6 area 6 (API)
+- taskUP_6 and taskUP_14 pass dark and Light; no app change.
+- Summary line: UP round 6 area 6 clean; next area 7.
