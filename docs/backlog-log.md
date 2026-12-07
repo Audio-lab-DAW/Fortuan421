@@ -14917,3 +14917,6 @@ Summary line: QA list down to 17 lines; no app change.
 ## 7 Dec 2026: task API run (worker 1: QA, taskUV_1's Follow Page check fixed in the test)
 - taskUV_1 on v0.903: 'Follow Page turns at 90 %' failed (1.08 of the view) because the slow runner's late first frames carried the playhead past the view; the check now plays at tempo 30 (restored after), 0.80 in 2 of 2 runs, 30/34. The four pixel checks stay noted for lane O. Re-checked: taskOV6a (lane F rewrite), taskUP_4 (lane A segment text), taskLT_5b fail as noted.
 Summary line: one UV_1 check fixed in the test; no app change.
+## 7 Dec 2026: task API run (worker 2: UP round 14 area 3)
+- Mixer on v0.903: taskUP_3 (19 ok), taskUP_11, taskUP_19 pass; screenshots looked at (light shot taken before the slow runner repainted, as in R10). No app change.
+Summary line: UP round 14 area 3 clean; next area 4.
