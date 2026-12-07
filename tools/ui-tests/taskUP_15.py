@@ -18,6 +18,8 @@ def ok(c, m, d=''):
     print(('ok   ' if c else 'FAIL ') + m + (('   ' + str(d)[:400]) if d != '' else ''), flush=True)
     if not c: FAIL.append(m)
 INIT = "if(!sessionStorage.getItem('c1i')){sessionStorage.setItem('c1i','1');localStorage.setItem('audiolab-ui',JSON.stringify({splash:false,lat3:1}))}"
+# (API, 7 Dec) on a runner with 4 cores the start-up 'below 15 frames per second' Light mode notice lands mid-test and shifts the rows: report 8 cores
+INIT += ";Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>8})"
 LIGHT = "lfTmPick(TM_HOOKS.list().find(x=>x.modes.includes('light')).id,'light')"
 LONG = 'Long message: the render of Project 1 finished, and the stems were written next to the mix in the same folder as before.'
 with sync_playwright() as p:
