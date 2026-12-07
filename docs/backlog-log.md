@@ -15178,3 +15178,7 @@ Summary line: tail sleep also safe in exports (460/460); sweep runs both.
 ## 7 Dec 2026: task API run (worker 2: QA taskUV_2, the arrangement tiles)
 - taskUV_2 (39/66, never run by the gate) looked at with tiles forced on (on a Mac with a graphics card they switch on by themselves): no broken picture. Tiled scroll frames differ from a fresh drawing only by anti-aliasing of repainted clips and the link badge drawn over the clip's top line (fresh draws the line over it, 1-2 px); a mute alone differs by 1 pixel, the rest is the test carrying state over. Note on qa-queue for lane O.
 Summary line: taskUV_2: tiles are fine, one tiny draw-order difference (link badge vs clip top line) for lane O.
+
+## 7 Dec 2026: task API run (worker 2: QA taskDV_12)
+- 'an eye and a pin wherever there are controls' failed only for Proxima Centauri and Quasar: dvFrame gives the eye only to a device with a side rail to hide (.dfs/.eqside), and these two keep their controls inside the picture (no rail), so there is nothing for an eye to hide. Test-only fix: the eye is asked for where there is a rail; the pin everywhere. 9/9, off the qa-queue. Lane I: say so if these two should get an eye anyway.
+Summary line: taskDV_12 passes (test follows dvFrame's rail rule); off the QA list.

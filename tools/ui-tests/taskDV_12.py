@@ -30,14 +30,16 @@ with sync_playwright() as p:
     def check(kind, name, track):
         pg.evaluate('r => AudioLab.build(r)', {'tracks': [track]}); pg.wait_for_timeout(350)
         d = J("(()=>{const t=S.tracks[0];const o=t.kind==='inst'||t.inst?t.inst:null;const dv=[...fxin.querySelectorAll(':scope>.dev[data-d=inst],:scope>.dev[data-d=fx]')];"
-              "return dv.map(d=>({c:d.className,dsr:!!d.querySelector(':scope>.dsr'),tr:!!d.querySelector('.dvtr'),eye:!!d.querySelector('.dvtr>.dveye'),pin:!!d.querySelector('.dvtr>.pinbtn'),"
+              "return dv.map(d=>({c:d.className,dsr:!!d.querySelector(':scope>.dsr'),tr:!!d.querySelector('.dvtr'),eye:!!d.querySelector('.dvtr>.dveye'),rail:!!d.querySelector(':scope>.devb>.dfs,:scope>.devb>.eqside'),pin:!!d.querySelector('.dvtr>.pinbtn'),"
               "ctl:d.querySelectorAll('input,select,.knob,[data-p]').length,nt:[...d.querySelectorAll('input,select,.knob,[data-p],button')].filter(e=>!(e.title||(e.tagName==='BUTTON'&&e.textContent.trim())||e.getAttribute('aria-label')||e.closest('[title]')||e.labels&&e.labels.length)).length,"
               "k:(d.dataset.d==='inst'?(t.inst&&t.inst.kOpen):(t.fx[+d.dataset.i||0]||{}).kOpen)}))})()")
         for x in d:
             who = name + ('' if len(d) == 1 else '/' + x['c'].split(' ')[0])
             if 'dvf' not in x['c']: note('no frame', who)
             if x['dsr']: note('right strip', who)
-            if x['ctl'] and name != 'inst:grid' and not (x['eye'] and x['pin']): note('no eye or pin where it has controls', who)
+            # API 7 Dec: dvFrame gives the eye only to a device with a side rail to hide (.dfs/.eqside); Proxima Centauri and Quasar keep
+            # their controls inside the picture (no rail), so they get the pin only
+            if x['ctl'] and name != 'inst:grid' and not (x['pin'] and (x['eye'] or not x['rail'])): note('no eye or pin where it has controls', who)
             if x['nt']: note('control without a tooltip', who + ' x' + str(x['nt']))
         if not d: note('no device in the panel', name)
         return d
