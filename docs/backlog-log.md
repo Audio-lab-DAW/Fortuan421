@@ -15131,3 +15131,7 @@ Summary line: UP round 15 areas 1 and 2 clean; taskUP_18 timing fixed in the tes
 ## 7 Dec 2026: task API run (worker 2: UP round 15 area 5, run end)
 - taskUP_5 and taskUP_13 (piano roll, launcher, takes, spectral) pass on v0.904. Cheat sheet updated: R15 next area 6.
 Summary line: UP round 15 area 5 clean; worker 2 run ends (sweep findings for NB, 20 skipped UI tests now run).
+## 7 Dec 2026: task API run (worker 1: masks and clips that cost Layerize, row 15)
+- tools/perf/api/api65a.py (API-65): census of visible masked/filtered/clipped elements while playing (v0.904, gate). Only the light engine's are big: 136 masked grain dots (.lspG b) and ~100 clip-path highlight boxes (.lspH, 16.8 Mpx).
+- .lspH drawn as an SVG path instead of a clipped box (tools/perf/api/api65b_edit.py): same look (2 of ~22k lit pixels differ visibly) but Layerize 14.6/16.2 -> 13.5/15.1/14.6/16.8 ms a frame, within noise: reverted, not applied. Knocking out the grain masks saves ~2 ms a frame but removes the lit grain: a look change only the user or task LSP can choose.
+- Summary line: masks/clips hunt done; no look-preserving gain found; the lit grain's masks (~2 ms a frame on the runner) are the one lever left, for the user or LSP to decide.
