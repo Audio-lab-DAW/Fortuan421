@@ -11,7 +11,7 @@
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
   UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
 - 7 Dec worker 1: GEM's 4 unrun tests run and active (2b/2d runner-proofed); taskPX_2k found v0.898 (API 32a); api32b.py transition census -> v0.899
-  (API 32b, #hdrin svg). Census clean with devices + Settings open. Next speed idea: same census in Light glass / piano roll / idle.
+  (API 32b, #hdrin svg). Census clean with devices + Settings open, Light, piano roll and idle (api32b.py --light --roll --idle). Next speed idea: row 15 waits on the Mac report.
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats

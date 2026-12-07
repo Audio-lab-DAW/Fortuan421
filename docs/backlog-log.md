@@ -14587,3 +14587,8 @@ Summary line: UP round 9 area 4 clean.
 ## 7 Dec 2026: task API run (worker 1: transition census with devices and Settings open; run end)
 - api32b.py --devices --settings on v0.899: Animations off 0 transitions started in 10 frames, full effects 0. Nothing more to fix there. Cheat sheet updated.
 - Summary line: worker 1 run end: v0.898 and v0.899 (hidden per-frame transitions with Animations off), speed rows 16/17/18/28 closed, Proxima crystal check, GEM's four tests active.
+
+## 7 Dec 2026: task API run (worker 1: transition census in Light, piano roll and idle)
+- api32b.py gains --light, --roll and --idle. Stopped: 0 transitions. Piano roll open while playing, dark: 0 (Animations off and full). Light + piano roll, Animations off: only one-shot starts (each option of the roll's Root/Chord/Scale/Snap menus once, font-size/gaps), not per frame; full effects 0.
+- No app change; nothing more to fix in this census. (Runner very slow: 5 to 16 frames per 10 s.)
+- Summary line: transition census clean in Light, piano roll and idle; api32b.py has three more switches.
