@@ -14920,3 +14920,7 @@ Summary line: one UV_1 check fixed in the test; no app change.
 ## 7 Dec 2026: task API run (worker 2: UP round 14 area 3)
 - Mixer on v0.903: taskUP_3 (19 ok), taskUP_11, taskUP_19 pass; screenshots looked at (light shot taken before the slow runner repainted, as in R10). No app change.
 Summary line: UP round 14 area 3 clean; next area 4.
+
+## 7 Dec 2026: task API run (worker 2: UP round 14 areas 4 and 5)
+- On v0.903: taskUP_12 (40 ok), taskUP_5 and taskUP_13 pass, screenshots looked at dark + Light (taskUP_4 still waits on the user). No app change.
+Summary line: UP round 14 areas 4 and 5 clean; next area 6.
