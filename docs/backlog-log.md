@@ -15564,3 +15564,9 @@ Summary line: v0.908 task UP27 (API-UP27): long track names in the devices panel
 - Fix (native port line, NP complete): a small nbScene wrapper right after NP's last one shows frozen instrument tracks as audio tracks while the scene is built. New taskAPI_109 (for: task API-109): freeze, unfreeze and both Undos on Quasar, Proxima Centauri and Acid, 22/22; taskNP_6 17/17; lint and smoke clean.
 - Note: with 421Thalamus off, Quasar and Proxima freeze to silence (they play only in the engine); no change.
 Summary line: frozen synth tracks now play in the native app; nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: track trim, width, phase and 'Effects off' in 421Thalamus)
+- Found: a track's Trim, Width/Mono, Phase (Ø) and 'Effects off' button changed only the web engine; 421Thalamus ignored them (it builds the same Utility from n.trim/width/phase since alengine 0.7, but the page never sent them).
+- Fix (native port line): apiNbTrk wrapper after API-109's: a 'util' device after the track's devices (knob moves use the fast value path, no reload); 'Effects off' keeps only MIDI effects and holds that track's device automation. taskAPI_110 (for: task API-110) 12/12.
+- NB needs: pre-fader sends (t.sendPre, the mixer's pre/post ring) are not in the engine: BusConn has no 'pre'; the page could send {pre:true} on the input once the engine takes it.
+Summary line: four mixer switches now work in the native app; pre-fader sends wait for NB.

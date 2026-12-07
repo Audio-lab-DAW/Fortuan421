@@ -53363,6 +53363,15 @@ function npMpScene(sc){if(!sc||!sc.nodes||!npMpOn())return;const byId=new Map(S.
    While the scene is built, frozen instrument tracks look like audio tracks (t.inst hidden, put back at once). Test taskAPI_109. */
 {const _ns=nbScene;nbScene=function(lite){const fz=[];try{for(const t of S.tracks)if(t&&t.frz&&t.inst){fz.push([t,t.inst]);t.inst=null}}catch(e){}
   try{return _ns.apply(this,arguments)}finally{for(const [t,i] of fz)t.inst=i}}}
+/* task API-110 (7 Dec 2026, native port line): the track's own Trim, Width (Mono) and Phase (Ø) and its 'Effects off' (t.fxByp) never
+   reached 421Thalamus (the engine builds the same Utility from n.trim/width/phase since alengine 0.7, but the page never sent them).
+   Now each node gets them as a 'util' device after its devices (knob moves then go through the fast value path), and 'Effects off'
+   leaves only the MIDI effects; that track's device automation waits while its effects are off. Pre-fader sends: NB needs (see log). */
+function apiNbTrk(sc){if(!sc||!Array.isArray(sc.nodes))return;const by=new Map(S.tracks.map(t=>[String(t.id),t]));
+  for(const n of sc.nodes){const t=n&&by.get(n.id);if(!t)continue;if(t.fxByp&&Array.isArray(n.fx))n.fx=n.fx.filter(f=>MIDIFX.has(f.type));
+    const w=clamp(+(t.width??100)||0,0,400),tr=+t.trim||0,ph=!!t.phase;if(w!==100||tr!==0||ph)(n.fx=n.fx||[]).push({type:'util',id:'apiTrk'+t.id,p:{gain:tr,width:w,phl:ph,phr:ph}})}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{apiNbTrk(r&&r.scene)}catch(e){console.error('task API-110 (421Thalamus)',e)}return r}}
+{const _al=nbAutoList;nbAutoList=function(){const L=_al.apply(this,arguments);try{return L.filter(o=>!(o&&o.k==='fx'&&S.tracks.some(t=>String(t.id)===o.n&&t.fxByp)))}catch(e){return L}}}
 /* MPE switched on or off: the engine gets the lanes (or loses them) with the next scene */
 {const _s=ftmpSet;ftmpSet=function(on,auto){const was=ftmpOn(),r=_s.apply(this,arguments);if(was!==ftmpOn()){npMpCaps();npMpResend()}return r}}
 /* a member channel's message (note on, bend, pressure): its channel is known while the controller's message is handled
