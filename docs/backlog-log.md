@@ -14420,3 +14420,7 @@ Summary line: UP round 8 area 2 clean, no app change.
 ## 7 Dec 2026: task API run (speed rows 5, 6, 8, 11, 12 checked)
 - Row 5 (PX's meters in fixed boxes + Play glow on the compositor) re-measured on v0.892: Layerize inside the noise in the cloud, not applied (Mac only). Row 6 not built (a compositor shift would drift from the drawn canvas). Rows 8/11: forced style and layout left while playing is ~10 ms a second (~1 %), nothing big left. Row 12 was done by PX 1b. Notes in docs/perf/later.md; no app change.
 - Summary line: task API: speed rows 5, 6, 8, 11, 12 closed or noted; next row 15's mixer layer.
+
+## 7 Dec 2026: task API run (worker 2: UP round 8 area 3)
+taskUP_3, 11, 19 pass (46 checks), mixer screenshots dark + Light clean (same look as round 7's build).
+Summary line: UP round 8 area 3 clean, no app change.
