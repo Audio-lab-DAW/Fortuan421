@@ -15366,3 +15366,6 @@ Summary line: Black Hole on return and group tracks works with automation and re
 ## 7 Dec 2026: task API run (worker 1: QA, GEM's new manual pages checked against the app)
 - docs/manual/sub.md, filter.md and ducker.md read against v0.907: every range and default (Sub's 21 knobs in SBSP, Filter's 6 in FXDEF.filter2, Ducker's 9 in FXDEF.duck) and Sub's 25 presets in 10 groups match the app. No change needed.
 Summary line: GEM's Sub, Filter and Ducker manual pages are accurate.
+## 7 Dec 2026: task API run (worker 1: QA, manual pages' numbers against FXDEF)
+- Script check (every '**Name** (`lo to hi`, default `x`)' in docs/manual against the device's FXDEF ranges, ms/s and kHz folded): Hall 15, Saturate 13, Clouds 14, Compressor 9 knob lines all match v0.907 (the one Saturate miss is a recipe range, not a knob). Echo Tape, Pro EQ, Fractal and Black Hole pages give no ranges to check. No change needed.
+Summary line: the effect manual pages' ranges and defaults match the app.
