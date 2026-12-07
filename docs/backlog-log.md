@@ -14633,3 +14633,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 2: UP round 10 area 6)
 - taskUP_6 (all Settings tabs) and taskUP_14 pass dark + Light. No app change.
 - Summary line: UP round 10 area 6 clean.
+
+## 7 Dec 2026: task API run (worker 1: speed row 19, tiered refresh audited)
+- raf_census (gate, playing, v0.899) and frame0 read: the app already updates in tiers (playhead every frame, meters 120 a second, visualisers ~60, clock text and glass insides 30, mixer every 2nd frame, idle rests). No build; row 19 marked in docs/perf/later.md with a small note for lane K (mixer tiers count frames, not time).
+- Summary line: speed row 19 already in place; nothing to build.
