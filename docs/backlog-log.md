@@ -15456,3 +15456,7 @@ Summary line: NB needs: sidechain keys that are gone or loop make 421Thalamus re
 ## 7 Dec 2026: task API run (worker 1: Black Hole on the master, finding)
 - A Black Hole in the master chain (S.mfx): the Trigger key menu (bhSrcList) offers every track and New Hawking return makes a 'Hawking' return, but the 421Thalamus scene drops the Hawking connection (the master is not a node) and the engine's master chain has no keys (bus_graph.h:695 masterChain->process(L,R,Q), keyNames only on track nodes), so on the master both do nothing; a Hawking output to a track would also be a loop. BH5 (owner of bhPickSrc/bhPickHto, ~49254) needs: on the master hide or grey the key and Hawking pickers with a short reason, or NB adds master keys. No app change by API.
 Summary line: Black Hole on the master offers a key and a Hawking output that do nothing; BH5 or NB to decide.
+
+## 7 Dec 2026: task API run (worker 1: new devices, Black Hole presets and Undo)
+- tools/ui-tests/taskAPI_95.py (for: v0.907): three Starting points presets picked in the Black Hole's own menu each change the values and the 421Thalamus scene (which only adds _sq and dshow); Undo steps back one preset at a time to the hand-set Mass 133; Redo puts the first preset again. 8/8, no app change.
+Summary line: API-95 Black Hole preset Undo/Redo check, 8/8.

@@ -7,6 +7,7 @@
    key menu checks loops only when the key is picked): bus_graph refuses with 'the routing has a loop'.
    Wanted (NB): an unknown key, or a key that would close a loop, plays as no key (the web engine's way); the song loads.
    python3 tools/native-lab/api_key_gone_check.py path/to/albus [workdir]
+   The app's lenient load (engine_main.cpp ~1704, which skips missing devices) does not help: bus_graph's prepare runs after it.
    Exit 0 when every case renders; prints 'known (NB needs)' for each refused case and exits 1."""
 import json, os, subprocess, sys
 albus = sys.argv[1]; W = sys.argv[2] if len(sys.argv) > 2 else '/tmp/api-key-gone'
