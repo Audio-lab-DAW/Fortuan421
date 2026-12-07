@@ -15,6 +15,7 @@
   UP round 13 complete on v0.901 (all 8 areas + UP_20). QA: taskPW_3 test now waits (14/14); still open for lanes H (XT_DL14, 2 s start limit),
   K (MX_5: real-time capture sees no click, 'on, not played'), E (IN_G), C (FT_C3c). NP not complete.
   Later (same day): engine checks on alengine 1.17 all pass (bh 6/6, lattice 4/4, quasar, acen); no index.html change since v0.901.
+  Run end 10:55 UTC (worker 1, started at 57 min): no index.html change since v0.901, no new task RG, NP not complete; lint + smoke on v0.901 pass (p50 16.7 ms).
   Next: UP round 14 newest parts (whatever changed in index.html after v0.901), the next nightly's failures, row 15 when the Mac report comes.
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;

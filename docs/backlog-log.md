@@ -14820,3 +14820,8 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - After NB's Compressor v2 (alengine 1.17) the three new instruments re-checked on a fresh Linux build: bh_ref_check 6/6, as_lattice_check 4/4, quasar_check 0 failed, acen_check PASS (4 voices 3.07 % of a core, target 3 %: borderline on this runner, as before).
 - No index.html change since v0.901, so UP round 14 has no newest part yet; QA list fully noted.
 Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on alengine 1.17.
+
+## 7 Dec 2026: task API run (worker 1 run end, nothing new to take)
+- Started at 57 minutes. No index.html change since v0.901, no new task RG entry, NP not complete, speed row 15 still waits on the Mac report.
+- Lint and start-up smoke test on v0.901 pass (5636 functions, frames p50 16.7 ms). No app change.
+- Summary line: v0.901 still clean; every standing API item waits on a new release, the Mac report or NP.
