@@ -17,7 +17,7 @@
   Later (same day): engine checks on alengine 1.17 all pass (bh 6/6, lattice 4/4, quasar, acen); no index.html change since v0.901.
   Run end 10:55 UTC (worker 1, started at 57 min): no index.html change since v0.901, no new task RG, NP not complete; lint + smoke on v0.901 pass (p50 16.7 ms).
   Runs 11:00 and 11:02 UTC (worker 1, started at 59-60 min): same state (no index.html change, QA all noted), no test repeated.
-  Next: UP round 14 areas 1-8 (newest parts clean on v0.903, worker 2), the next nightly's failures, row 15 when the Mac report comes.
+  Next: UP round 14 areas 2-8 (newest parts and area 1 clean on v0.903, worker 2), the next nightly's failures, row 15 when the Mac report comes.
 ## Tools (tools/perf/api)
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
