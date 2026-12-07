@@ -129,6 +129,11 @@ contextBridge.exposeInMainWorld('audiolabNpMidi', true);
 window.addEventListener('message', (e) => {
   if (e.data && e.data.npMidiPort === true && e.ports && e.ports[0]) ipcRenderer.postMessage('al:np-port', null, [e.ports[0]]);
 });
+// task NB evport: the page hands over one end of a MessageChannel; 421Thalamus's meter events come back on it (desktop/native-engine.js)
+contextBridge.exposeInMainWorld('audiolabNbEvPort', true);
+window.addEventListener('message', (e) => {
+  if (e.data && e.data.nbEvPort === true && e.ports && e.ports[0]) ipcRenderer.postMessage('al:nb-evport', null, [e.ports[0]]);
+});
 // task LT H22 R1: the web engine's takes written to disk while they record (desktop/lt-rec.js)
 contextBridge.exposeInMainWorld('audiolabLtRec', {
   open: (o) => ipcRenderer.invoke('al:lt-rec-open', o || {}),

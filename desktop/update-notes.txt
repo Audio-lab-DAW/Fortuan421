@@ -39,3 +39,4 @@ v0.870: Light engine is lighter on the computer (highlights drawn without masks,
 v0.871: glass is lighter on the computer: the mixer's glass blurs only around the faces that show it, not the whole window (task API, speed row 15).
 v0.872: Light highlights sit on the button's top face, follow its round corners, thickest towards the lamp and thinner along the sides.
 v0.873: idle is lighter on the computer: the glass's copy of the ruler no longer reads its pixels back from the graphics card (task API, speed row 26).
+v0.874: 421Thalamus's meters reach the page on their own direct channel (less work per meter update while playing; task NB)

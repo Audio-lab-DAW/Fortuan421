@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.873',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.874',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -47031,7 +47031,13 @@ if(mgD()){const N=mgD();
    Not yet: tempo changes (the engine plays at S.bpm), clip fades and envelopes, VST3 parameter lanes, pre-fader sends, devices
    and instruments without a native version (left out; the toast names them). Mac desktop app only. ===== */
 const NBE={failed:false,on:false,busy:false,ready:false,sent:'',keys:new WeakMap(),k:0,sentKeys:new Set(),last:{on:false,pass:-1},starts:0,loop:'',timer:null,q:Promise.resolve(),off:null,info:null};
-function nbApi(){return window.audiolabDesktop&&window.audiolabDesktop.nativeEngine||null}
+/* task NB evport (docs/perf/later.md row 28): the shell sends the meter events on a MessagePort of the page's own (no contextBridge copy per
+   event); nbApi() hands out the bridge with an on() that hears both that port and the old event path. A shell without it keeps the old path. */
+const NBEP={a:null,w:null,cbs:new Set(),port:null,n:0};
+function nbEpMsg(m){const d=m&&m.data;NBEP.n++;for(const cb of[...NBEP.cbs])try{cb(d)}catch(e){console.warn('421Thalamus event',e)}}
+function nbEpOpen(){if(NBEP.port||!window.audiolabNbEvPort)return;try{const c=new MessageChannel();NBEP.port=c.port1;c.port1.onmessage=nbEpMsg;window.postMessage({nbEvPort:true},'*',[c.port2])}catch(e){NBEP.port=null}}
+function nbApi(){const A=window.audiolabDesktop&&window.audiolabDesktop.nativeEngine||null;if(!A)return null;if(NBEP.a===A&&NBEP.w)return NBEP.w;
+  NBEP.a=A;NBEP.w=Object.assign({},A,{on:cb=>{if(typeof cb!=='function')return()=>{};const off=A.on(cb);NBEP.cbs.add(cb);nbEpOpen();return()=>{NBEP.cbs.delete(cb);try{off&&off()}catch(e){}}}});return NBEP.w}
 function nbKey(buf){let k=NBE.keys.get(buf);if(!k){k='nb'+Date.now().toString(36)+'_'+(++NBE.k);NBE.keys.set(buf,k)}return k}
 function nbFx(list){return(list||[]).filter(f=>f&&f.on!==false&&f.type).map(f=>({type:f.type,id:f.id,p:f.type==='vst3'?(f.p||{}):nbFxP(f)}))}   /* task NB costs (alengine 0.54): id names the device in status costs (FT-F37's CPU badges); a VST3 effect: {type:'vst3',p:{path,uid,name,key,state}} as the engine reads it */
 /* task NB run 41: the device's Hi-Fi switch (sqOf, non-enumerable p._sq on the page) goes to the engine as p._sq */

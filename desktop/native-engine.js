@@ -166,7 +166,24 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
   let wanted = false, lastOpen = null, lastSound = null, lastProject = null; const restarts = [];
   const written = new Set();   // task NB: the audio clips already written for the engine
   const tap = { blocks: 0, frames: 0, firstAt: 0, lastAt: 0, worstGapMs: 0, notFloat: 0 };
-  const tell = (ev, d) => { try { if (owner && !owner.isDestroyed()) owner.send('al:native-ev', Object.assign({ ev }, d || {})); } catch (e) { /* window gone */ } };
+  // task NB evport (docs/perf/later.md row 28): the meters go to the page on its own MessagePort, straight into the page's world
+  // (no IPC hop through the preload and no contextBridge copy per event); every other event and any page without a port keep al:native-ev
+  let evPort = null;   // { p: MessagePortMain, wc: the page that sent it }
+  const tell = (ev, d) => {
+    try {
+      if (!owner || owner.isDestroyed()) return;
+      if (ev === 'meters' && evPort && evPort.wc === owner) { try { evPort.p.postMessage(Object.assign({ ev }, d || {})); return; } catch (x) { evPort = null; } }
+      owner.send('al:native-ev', Object.assign({ ev }, d || {}));
+    } catch (e) { /* window gone */ }
+  };
+  ipcMain.on('al:nb-evport', e => {
+    const p = e.ports && e.ports[0]; if (!p) return;
+    if (evPort) try { evPort.p.close(); } catch (x) { /* gone */ }
+    const me = { p, wc: e.sender }; evPort = me;
+    p.on('close', () => { if (evPort === me) evPort = null; });
+    // a reloaded page sends a new port (it replaces this one); a closed far end ends it
+    p.start();
+  });
   // task NB N1 part 2: the in-app plug-in panels follow the app's window (moved, resized) and hide with it (background, minimised)
   const nbFrames = new Map();   // key -> { o: the page's last frame command, w: its BrowserWindow }
   const nbCss = (r, wc) => {   // the plug-in's size in the page's CSS px (the engine answers screen points)
