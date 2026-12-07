@@ -15357,3 +15357,6 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskSC_L2.py` (`# 
 ## 7 Dec 2026: task API run (worker 1: QA, GEM's SC tests run headless)
 - GEM wrote these without a browser; run on the runner against v0.907: taskSC_K1 (waveform scale bars) 24/24, taskSC_J (scale bar and grid coordinates) 19/19, taskSC_I1 (change while dragging) 27/27. No change needed. GEM's note for lane G (#scBarsChk does not clear the clip cache CLC, a stale clip picture until the next zoom) stays open for lane G.
 Summary line: GEM's SC_K1, SC_J and SC_I1 tests pass headless.
+## 7 Dec 2026: task API run (worker 1: QA, GEM's new taskSC_L2 run headless)
+- taskSC_L2.py (sunrise arc on long jobs) stopped at its first check with KeyError 'uiDef': UI.scSun is undefined by default, so JSON.stringify drops the key. Test-only fix (.get). Then 21/21 on v0.907. No app change.
+Summary line: taskSC_L2 passes 21/21 headless after a one-line test fix.

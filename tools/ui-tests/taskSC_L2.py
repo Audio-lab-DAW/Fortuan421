@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # for: task GEM-12
+# API 7 Dec: UI.scSun is undefined by default, so JSON drops 'uiDef': read it with .get
 # target: task SC-L2 (X14 sunrise arc on Render progress)
 """Task SC-L2 (lane G, science look: X14 sunrise arc):
    - The big Render progress of an export (the 64 px slot of mdExpSet: '#exFz .fzr')
@@ -223,7 +224,7 @@ with sync_playwright() as p:
         hasExWave: !!document.getElementById('exWave'),
       };
     })()""")
-    ok(all(api['fns'].values()) and api['scsunOnDef'] is True and api['uiDef'] is not False,
+    ok(all(api['fns'].values()) and api['scsunOnDef'] is True and api.get('uiDef') is not False,
        'SC-L2 functions exist and sunrise arc is enabled by default', api['fns'])
     ok(api['stx'] is not None
        and api['stx']['l'] == 'Sunrise arc on long jobs'
