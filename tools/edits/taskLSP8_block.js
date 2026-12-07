@@ -1,0 +1,209 @@
+/* ===== task LSP 8 (Ilja, 7 Dec 2026): the light engine for the whole interface. Every lit button is a lamp in its own colour (read from how it
+   is painted: solo red, mute yellow, record, play, the metronome, the keyboard ...), in the devices, the track headers, the mixer, the top bar and
+   the transport bar; the selected track and the selected mixer channel are wide, faint lamps that shine round themselves, never inside. Nothing is
+   listed by hand: the buttons are found where they are each time, so moving them changes nothing. Matte surfaces carry a very faint flat grain
+   where no light falls. Below: the engine as built in LSP 3 to 7.
+   ===== task LSP 3 (Ilja, 6 Dec 2026; replaces the engine of LSP 2): the light engine, on the rules of real light.
+   Lamps: every chosen glass button of a device, and the sun of the Settings mark while it shines. Each room (the devices panel, the transport
+   bar) gets one layer of plain painted boxes; one measuring pass when something changes, nothing per frame, no canvas.
+   THE HEIGHT MAP (LSP_MAP): what each kind of control is in relief, in px above (+) or below (-) its surface. A button stands 2.5 px out, a
+   fader cap 5 px, a dial is a lens sunk 2.5 px into the panel (not a knob that sticks out), a slider slot is sunk 2 px. First match wins;
+   other lanes add theirs with LSP_HOOKS.relief(selector,height). The surface under it is matte or glass (LSP_MAT, LSP_HOOKS.material).
+   What the light does with it:
+   - the pool: an area lamp. Brightest at the middle of the lamp, an exponential fall; a wide lamp spreads wider and softer, a small one is
+     tight and sharp;
+   - something that stands out is lit only on the edges that face the lamp (nearer = brighter), dark on the edges that face away, and throws a
+     shadow away from the lamp whose length follows its height (a fader cap's is about twice a button's) and whose softness follows the lamp's
+     width (penumbra); light does not pass through a raised control to the one behind it (it is dimmed there), nor round a corner;
+   - something sunk in is the other way round: the wall on the lamp's side shades the inside, the far wall catches the light; it throws nothing;
+   - the buttons joined to the lamp in one piece (the other tabs of its group) are one body with it: no edge, no shadow, only the pool;
+   - matte surfaces show a fine paper grain where the pool falls, lit from the lamp's direction all the way round (four directions blended
+     by angle, so there is no seam), never on the controls themselves; glass shows the lamp mirrored instead and keeps shadows fainter and crisper. */
+(function lspLight(){const G='var(--lspC,var(--lfGlow,var(--tm-accent,#4c8dff)))',mix=(p,w)=>'color-mix(in srgb,'+(w?'color-mix(in srgb,'+G+' '+(100-w)+'%,#fff)':G)+' '+Math.max(0,+p).toFixed(1)+'%,transparent)',
+ grp=['.seg','.abt','.etm','.ndtb','.eqty'],GRP=grp.join(','),LIT=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
+ LSP_MAP=[['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm',-1.5]/* task LSP 4: a level meter is a sunk-in light of its own */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
+ LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
+ REACH=92,LAM=30,RIM=84,HL=14,st=document.createElement('style'),
+ GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',
+ ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin'},{sel:'#ptabs'},{sel:'#mixWin .mxs'}],
+ tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
+  '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
+  '<feColorMatrix in="l" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.75" result="a"/><feColorMatrix in="l" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.9 0 0 0 .95" result="b"/>'+
+  '<feMerge><feMergeNode in="a"/><feMergeNode in="b"/></feMerge></filter><rect width="100%" height="100%" filter="url(#f)"/></svg>')+'")',
+ /* task LSP 8: the same grain with no light on it, flat */
+ flat='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
+  '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 3 0 0 0 -1.5" result="a"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3 0 0 0 1.5" result="b"/>'+
+  '<feMerge><feMergeNode in="a"/><feMergeNode in="b"/></feMerge></filter><rect width="100%" height="100%" filter="url(#f)"/></svg>')+'")',
+ /* the weight of one light direction round the lamp: a cosine lobe, as a conic mask (css angle c = where on the lamp's clock this direction lights) */
+ lobe=c=>'conic-gradient(from '+(c-90)+'deg at 50% 50%,transparent 0deg,rgba(0,0,0,.5) 30deg,rgba(0,0,0,.87) 60deg,#000 90deg,rgba(0,0,0,.87) 120deg,rgba(0,0,0,.5) 150deg,transparent 180deg,transparent 360deg)',
+ ring='linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0)';
+ let css='.lspL{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}'+
+  '.lspL>i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}'+
+  '.lspL>.lspP{background:var(--p)}'+
+  /* a lit edge: the distance fall (--r) times the facing (--a: a ramp towards the lamp), kept to a 1.25 px ring */
+  /* task LSP 7: a lit control is a bevelled body. Its highlight and shade are inset shadows (so they follow its round shape, inside it), one layer per lamp, faded with the distance from that lamp by a mask */
+  '.lspL>.lspR::before,.lspL>.lspR::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--hi);-webkit-mask:var(--r);mask:var(--r)}'+
+  '.lspL>.lspR::after{box-shadow:var(--hi2,none);-webkit-mask:var(--r2,none);mask:var(--r2,none)}'+
+  '.lspL>.lspG>b{position:absolute;inset:0;opacity:.33;background-size:128px 128px}'+
+  '.lspL>.lspF{opacity:.055;background-size:128px 128px;background-image:'+flat+'}'+
+  '.lspL>.lspS{background:linear-gradient(180deg,'+mix(26,35)+','+mix(9,20)+' 42%,transparent);transform:perspective(60px) rotateX(-16deg);transform-origin:50% 0;filter:blur(.6px)}'+
+  '@media (prefers-reduced-motion:reduce){.lspL>i.lspN{animation:none}}';
+ /* grain: light from azimuth az (svg: clockwise from +x) falls on the points on the opposite side of the lamp */
+ [0,90,180,270].forEach((az,i)=>{const m='var(--m),'+lobe((az+270)%360);css+='.lspL>.lspG>b:nth-child('+(i+1)+'){background-image:'+tile(az)+';-webkit-mask-image:'+m+';mask-image:'+m+';-webkit-mask-composite:source-in;mask-composite:intersect}'});
+ st.textContent=css;document.head.appendChild(st);
+ let tA=0,tB=0;const seen=new WeakSet();
+ window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{material(sel,kind){LSP_MAT.unshift([kind==='glass'?'glass':'matte',sel]);lspDirty()},relief(sel,h){LSP_MAP.unshift([sel,+h||0]);RCV=LSP_MAP.map(m=>m[0]).join(',');lspDirty()},map:()=>LSP_MAP.map(m=>m.slice()),refresh(){lspDirty()},touch(){lspSoon()}});
+ let RCV=LSP_MAP.map(m=>m[0]).join(',');
+ /* task LSP 8: is this button lit, and in which colour? Read from its own paint (first colour of its gradient, else its background); kept per button until its class changes */
+ const paint=new WeakMap(),SHP=new WeakMap();let epoch=0;
+ function lspRgb(v){const m=/rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?/.exec(v)||/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?/.exec(v);if(!m)return null;const f=/^color/.test(m[0])?255:1;return[m[1]*f,m[2]*f,m[3]*f,m[4]==null?1:+m[4]]}
+ function lspPaint(el){const key=epoch+'|'+el.className+'|'+el.getAttribute('aria-pressed');let p=paint.get(el);if(p&&p.key===key)return p.c;
+  let c=null;if(el.matches(LIT))c='';else{const s=getComputedStyle(el),frame=el.matches(FRAME),soft=el.matches(SOFT);
+   let v=soft?lspRgb(s.color):frame?(parseFloat(s.borderTopWidth)>1&&lspRgb(s.borderTopColor))||lspRgb(s.backgroundColor):(s.backgroundImage!=='none'&&lspRgb(s.backgroundImage))||lspRgb(s.backgroundColor);
+   if(v&&(frame||soft||v[3]>=.5)){const mx=Math.max(v[0],v[1],v[2]),mn=Math.min(v[0],v[1],v[2]);
+    if(frame&&mx>0){const g=255/mx;c='rgb('+v.slice(0,3).map(x=>Math.round(Math.min(255,x*g))).join(',')+')'}
+    else if(soft||(mx>=150&&(mx-mn)/mx>=.3)||mx>=218)c='rgb('+v.slice(0,3).map(Math.round).join(',')+')'}}
+  paint.set(el,{key,c});return c}
+ const HGT=new WeakMap();
+ function lspHeight(el){const key=RCV.length+'|'+(typeof el.className==='string'?el.className:'');let h=HGT.get(el);if(h&&h.key===key)return h.v;let v=0;for(const m of LSP_MAP)if(el.matches(m[0])){v=m[1];break}HGT.set(el,{key,v});return v}
+ /* the part of a box that its clipping parents let through */
+ function lspClip(el,r,root,cache){let x0=r.left,y0=r.top,x1=r.right,y1=r.bottom;
+  for(let p=el.parentElement;p&&p!==root;p=p.parentElement){let q=cache.get(p);
+   if(q===undefined){const o=getComputedStyle(p);q=(o.overflowX!=='visible'||o.overflowY!=='visible')?p.getBoundingClientRect():null;cache.set(p,q)}
+   if(q){x0=Math.max(x0,q.left);y0=Math.max(y0,q.top);x1=Math.min(x1,q.right);y1=Math.min(y1,q.bottom)}}
+  return x1-x0>2&&y1-y0>2?{x:x0,y:y0,w:x1-x0,h:y1-y0}:null}
+ /* the surface an element lies on: [kind, the element that is the surface] */
+ function lspMat(el,root){for(let p=el.parentElement;p&&p.nodeType===1;p=p.parentElement){const d=p.dataset&&p.dataset.lsp;if(d==='glass'||d==='matte')return[d,p];for(const m of LSP_MAT)if(p.matches(m[1]))return[m[0],p];if(p===root)break}return['matte',root]}
+ /* does the straight line from a to b cross the box (shrunk by 1 px)? Liang-Barsky */
+ function lspCross(ax,ay,bx,by,B){const x0=B.x+1,y0=B.y+1,x1=B.x+B.w-1,y1=B.y+B.h-1,dx=bx-ax,dy=by-ay;let t0=0,t1=1;
+  for(const[p,q]of[[-dx,ax-x0],[dx,x1-ax],[-dy,ay-y0],[dy,y1-ay]]){if(p===0){if(q<0)return false}else{const t=q/p;if(p<0){if(t>t1)return false;if(t>t0)t0=t}else{if(t<t0)return false;if(t<t1)t1=t}}}return t1-t0>.02}
+ function lspGrad(L,R,a,w,reach,k){/* one lamp seen from one box: full strength over the lamp itself, then an exponential fall */
+  const rx=L.w/2+reach,ry=L.h/2+reach,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let s='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,'+mix(a,w)+' '+(c0*100).toFixed(1)+'%';
+  for(const u of [.15,.3,.45,.6,.8])s+=','+mix(a*Math.exp(-(k||3.4)*u),w)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return s+',transparent 100%)'}
+ function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');const els=fx.querySelectorAll((room.lit||GEN)+','+FRAME),flats=fx.matches(FLAT)?[fx]:[...fx.querySelectorAll(FLAT)];
+  if(!els.length&&!flats.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
+  const fr=fx.getBoundingClientRect(),k=(fx.offsetWidth&&fr.width/fx.offsetWidth)||1,ox=fr.left+fx.clientLeft*k,oy=fr.top+fx.clientTop*k,sx=fx.scrollLeft,sy=fx.scrollTop,cache=new Map(),
+   loc=r=>({x:(r.left-ox)/k+sx,y:(r.top-oy)/k+sy,w:r.width/k,h:r.height/k}),
+   box=el=>{const r=el.getBoundingClientRect();if(r.width<3||r.height<3)return null;const c=lspClip(el,r,fx,cache);if(!c||c.w*c.h<r.width*r.height*.86)return null;
+    return Object.assign(loc({left:c.x,top:c.y,width:c.w,height:c.h}),{el})},
+   /* task LSP 8: the shape of a control: its own round corners, or those of the round frame that holds it where its corner sits in the frame's corner */
+   rr=(e,w,h)=>{const c=getComputedStyle(e),m=Math.min(w,h)/2;return[c.borderTopLeftRadius,c.borderTopRightRadius,c.borderBottomRightRadius,c.borderBottomLeftRadius].map(v=>{const n=parseFloat(v)||0;return Math.min(m,/%/.test(v)?n/100*Math.min(w,h):n)})},
+   shape=el=>{let s=shapes.get(el);if(s)return s;const r=el.getBoundingClientRect(),key=epoch+'|'+(typeof el.className==='string'?el.className:'')+'|'+r.width.toFixed(1)+'|'+r.height.toFixed(1)+'|'+k.toFixed(3),old=SHP.get(el);if(old&&old.key===key){shapes.set(el,old.s);return old.s}if(el.tagName==='svg')s=Array(4).fill(Math.min(r.width,r.height)/2/k);else{s=rr(el,r.width/k,r.height/k);
+     for(let p=el.parentElement,i=0;p&&p!==fx&&i<3;p=p.parentElement,i++){const q=p.getBoundingClientRect(),t=2.5*k;if(r.left-q.left>t&&r.top-q.top>t&&q.right-r.right>t&&q.bottom-r.bottom>t)break;const pr=rr(p,q.width/k,q.height/k);if(!(pr[0]||pr[1]||pr[2]||pr[3]))continue;
+      const o=getComputedStyle(p);if(o.overflowX==='visible'&&!framed(p))continue;const L=r.left-q.left<=t,T=r.top-q.top<=t,R=q.right-r.right<=t,B=q.bottom-r.bottom<=t,near=[L&&T,R&&T,R&&B,L&&B],off=[Math.max(r.left-q.left,r.top-q.top),Math.max(q.right-r.right,r.top-q.top),Math.max(q.right-r.right,q.bottom-r.bottom),Math.max(r.left-q.left,q.bottom-r.bottom)];
+      s=s.map((v,j)=>near[j]?Math.max(v,pr[j]-off[j]/k):v)}}
+    shapes.set(el,s);SHP.set(el,{key,s});return s},shapes=new Map(),mats=new Map(),
+   framed=e=>{const c=getComputedStyle(e),t=v=>!v||v==='transparent'||/,\s*0\)$/.test(v);return c.backgroundImage!=='none'||!t(c.backgroundColor)||(parseFloat(c.borderTopWidth)>0&&!t(c.borderTopColor))},
+   rad=el=>shape(el).map(v=>v.toFixed(1)+'px').join(' '),
+   px=v=>v.toFixed(1)+'px',pos=b=>'left:'+px(b.x)+';top:'+px(b.y)+';width:'+px(b.w)+';height:'+px(b.h)+';border-radius:'+(b.rad||rad(b.el)),
+   rnum=b=>b.rad==='50%'?Array(4).fill(Math.min(b.w,b.h)/2):b.el?shape(b.el):[0,0,0,0],
+   /* task LSP 4: a hole has the round corners of what it goes round, and sits .4 px outside it */
+   hole=(g,b,a0,b0,a1,b1)=>{const o=.4,X0=b.x-g.x-o,Y0=b.y-g.y-o,X1=b.x+b.w-g.x+o,Y1=b.y+b.h-g.y+o,x0=Math.max(a0,X0),y0=Math.max(b0,Y0),x1=Math.min(a1,X1),y1=Math.min(b1,Y1),f=v=>v.toFixed(1);
+    if(!(x1>x0&&y1>y0))return'';const L0=x0===X0,T0=y0===Y0,R0=x1===X1,B0=y1===Y1,keep=[L0&&T0,R0&&T0,R0&&B0,L0&&B0],lim=Math.min(x1-x0,y1-y0)/2,
+     r=(b.rn||(b.rn=rnum(b))).map((v,i)=>v&&keep[i]?Math.min(lim,v+o):0),arc=(v,x,y)=>v?'A'+f(v)+' '+f(v)+' 0 0 1 '+f(x)+' '+f(y):'';
+    return'M'+f(x0+r[0])+' '+f(y0)+'H'+f(x1-r[1])+arc(r[1],x1,y0+r[1])+'V'+f(y1-r[2])+arc(r[2],x1-r[2],y1)+'H'+f(x0+r[3])+arc(r[3],x0,y1-r[3])+'V'+f(y0+r[0])+arc(r[0],x0+r[0],y0)+'Z'};
+  if(room.deep)for(const d of fx.querySelectorAll(':scope>.dev'))if(!seen.has(d)){seen.add(d);ro.observe(d)}
+  const Ls=[],out=[];
+  for(const el of els){const pc=el.id==='bLogo'?'':lspPaint(el);if(pc==null)continue;const b=box(el);if(!b)continue;if(pc)b.col='--lspC:'+pc+';';
+   b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;
+   /* a lamp can name its own colour and a round bulb in its middle (the sun of the Settings mark) */
+   const d=el.dataset;if(d.lspC)b.col='--lspC:'+d.lspC.replace(/[^#\w(),.% ]/g,'')+';';if(+d.lspBulb){const s=+d.lspBulb,cy=d.lspY!=null&&d.lspY!==''?+d.lspY:b.h/2;b.x+=b.w/2-s/2;b.y+=cy-s/2;b.w=b.h=s;b.rad='50%';b.bulb=true}
+   b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));Ls.push(b)}
+  {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
+   /* everything in relief near a lamp, measured once */
+   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;const R0=loc(r0);let near=false;
+    for(const L of Ls){const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0);if(Math.hypot(dx,dy)<REACH){near=true;break}}
+    R0.el=el;ALL.push(R0);if(near){R0.H=lspHeight(el);C.push(R0)}}
+   /* the pool of each lamp: wide lamps spread and soften, small ones stay tight; the lamp itself is cut out */
+   /* task LSP 6: light shows only where it lands. Every control (and the lamp's whole group) is cut out of the pool, largest first, never two holes over each other */
+   let BIG=null;const lspBody=grp=>{if(!grp||!grp.matches(GRP+',.cb'))return null;if(bodies.has(grp))return bodies.get(grp);let e=framed(grp)?grp:null;const r=grp.getBoundingClientRect();
+     for(let p=grp.parentElement,i=0;p&&p!==fx&&i<2;p=p.parentElement,i++){const q=p.getBoundingClientRect();if(r.left-q.left>14*k||r.top-q.top>14*k||q.right-r.right>14*k||q.bottom-r.bottom>14*k)break;if(framed(p))e=p}
+     bodies.set(grp,e);return e},bodies=new Map(),
+    lspCuts=(g,a0,b0,a1,b1)=>{let cp='';const done=new Set(),gb=[];
+    for(const l of Ls){const e=lspBody(l.grp);if(e&&!done.has(e)){done.add(e);const b=Object.assign(loc(e.getBoundingClientRect()),{el:e});gb.push(b);cp+=hole(g,b,a0,b0,a1,b1)}}
+    cp+=lspHoles(g,BIG||(BIG=C.concat(Ls).sort((p,q)=>q.w*q.h-p.w*p.h)),a0,b0,a1,b1,done,gb,true);return cp},
+    /* task LSP 8: holes for a list of boxes, largest first. A box that lies partly over one already cut is cut in the pieces that stick out (two holes over each other would fill again) */
+    lspHoles=(g,list,a0,b0,a1,b1,done,gb,sorted)=>{let cp='';const gx1=g.x+g.w,gy1=g.y+g.h;
+     for(const b of sorted?list:list.slice().sort((p,q)=>q.w*q.h-p.w*p.h)){if(done.has(b.el)||b.x>=gx1||b.y>=gy1||b.x+b.w<=g.x||b.y+b.h<=g.y)continue;done.add(b.el);let ps=[b],whole=true;
+      for(const o of gb){const nx=[];for(const p of ps){if(!(p.x<o.x+o.w&&o.x<p.x+p.w&&p.y<o.y+o.h&&o.y<p.y+p.h)){nx.push(p);continue}whole=false;
+        const y0=Math.max(p.y,o.y),y1=Math.min(p.y+p.h,o.y+o.h);if(o.y>p.y)nx.push({x:p.x,y:p.y,w:p.w,h:o.y-p.y});if(o.y+o.h<p.y+p.h)nx.push({x:p.x,y:o.y+o.h,w:p.w,h:p.y+p.h-o.y-o.h});
+        if(o.x>p.x)nx.push({x:p.x,y:y0,w:o.x-p.x,h:y1-y0});if(o.x+o.w<p.x+p.w)nx.push({x:o.x+o.w,y:y0,w:p.x+p.w-o.x-o.w,h:y1-y0})}ps=nx;if(!ps.length)break}
+      for(const p of ps){if(p.w<.5||p.h<.5)continue;cp+=hole(g,whole?p:{x:p.x,y:p.y,w:p.w,h:p.h,rn:[0,0,0,0]},a0,b0,a1,b1);gb.push(p)}}return cp};
+   for(const L of Ls){const e=Math.min(60,38+L.span*.28),a=Math.max(19,33-L.span*.07)*(L.bulb?1:.4)*L.pow,kf=Math.max(2.7,4.3-L.span*.011)+(L.bulb?0:.5),g={x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e};
+    out.push('<i class="lspP" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+(L.bulb?hole(g,L,0,0,g.w,g.h):lspCuts(g,0,0,g.w,g.h))+'\')"></i>')}
+   for(const R0 of C){const el=R0.el,H=R0.H,near=[],cx=R0.x+R0.w/2,cy=R0.y+R0.h/2;if(!H||lit.has(el))continue;
+    for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp&&((L.tight&&lspBody(L.grp))||(Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w))<1.5&&Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h))<1.5)))continue;/* one body with the lamp */
+     const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0),d=Math.hypot(dx,dy);if(d>=REACH)continue;
+     /* the lamp's nearest point, and whether something that stands out is in the way */
+     const qx=Math.min(Math.max(cx,L.x),L.x+L.w),qy=Math.min(Math.max(cy,L.y),L.y+L.h);let I=Math.exp(-d/LAM)*L.pow;
+     const sx0=Math.min(qx,cx),sx1=Math.max(qx,cx),sy0=Math.min(qy,cy),sy1=Math.max(qy,cy);
+     for(const B of C){if(B===R0||B.H<=0||B.x>sx1||B.y>sy1||B.x+B.w<sx0||B.y+B.h<sy0||B.el===L.el||!lspCross(qx,qy,cx,cy,B)||B.el.contains(el)||el.contains(B.el)||(L.tight&&B.el.parentElement===L.grp))continue;I*=.22;break}
+     let vx=qx-cx,vy=qy-cy;const m=Math.hypot(vx,vy)||1;vx/=m;vy/=m;if(I>.02)near.push({L,d,I,vx,vy,ang:Math.atan2(vx,-vy)*180/Math.PI})}
+    if(!near.length)continue;const R=box(el);if(!R)continue;near.sort((a,b)=>b.I-a.I);near.length=Math.min(near.length,2);
+    /* task LSP 7: bevel shading. v = the direction to the lamp; an inset shadow moved away from the lamp lies on the edge that faces it */
+    const pe=el.parentElement;let mk=mats.get(pe);if(mk===undefined){mk=lspMat(el,fx)[0];mats.set(pe,mk)}const glass=mk==='glass',up=H>0,A=Math.abs(H),bw=Math.min(2.2,.5+A*.3),
+     fall=q=>{const L=q.L,rx=L.w/2+RIM,ry=L.h/2+RIM,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let m='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,#000 '+(c0*100).toFixed(1)+'%';
+      for(const u of [.15,.3,.45,.6,.8])m+=',rgba(0,0,0,'+Math.exp(-2.5*u).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return m+',transparent 100%)'},
+     shade=q=>{const o=Math.min(1,q.I/Math.exp(-q.d/LAM)),x=q.vx,y=q.vy,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k));/* the highlight is a hairline: one device pixel */
+      const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(72*o,60)+',inset '+px(-x*bw*1.2)+' '+px(-y*bw*1.2)+' '+px(bw*2.2)+' '+mix(11*o,25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+(.14*o).toFixed(3)+')'
+       :'inset '+px(-x*A*.9)+' '+px(-y*A*.9)+' '+px(A+.5)+' rgba(0,0,0,'+(.5*o).toFixed(3)+'),inset '+px(x*.7)+' '+px(y*.7)+' .4px '+mix(40*o,50)};
+    let sh='';if(up)for(const q of near){/* the shadow it throws: its length from the height (the lamp counts as HL px high), its softness from the lamp's width */
+       const len=Math.min(3*A+2,A*Math.max(q.d,4)/(HL-A)),pen=Math.min(8,.8+q.L.span*len/Math.max(q.d+q.L.span*.5,6)*.5)*(glass?.6:1),al=(glass?.2:.34)*q.I;
+       sh+=(sh?',':'')+px(-q.vx*len*.5)+' '+px(-q.vy*len*.5)+' '+px(pen*.7+1)+' rgba(0,0,0,'+al.toFixed(3)+'),'+px(-q.vx*len)+' '+px(-q.vy*len)+' '+px(pen+1.5)+' rgba(0,0,0,'+(al*.5).toFixed(3)+')'}
+    const n0=near[0],n1=near[1];
+    out.push('<i class="lspR" style="'+n0.L.col+pos(R)+';--hi:'+shade(n0)+';--r:'+fall(n0)+(n1?';--hi2:'+shade(n1)+';--r2:'+fall(n1):'')+(sh?';box-shadow:'+sh:'')+'"></i>')}
+   /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
+   for(const L of Ls){if(L.bulb)continue;const M=L.frame?['matte',fx]:lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx?null:loc(M[1].getBoundingClientRect()),e=Math.min(52,34+L.span*.2),
+     g=glass?{x:L.x,y:L.y+L.h+2,w:L.w,h:Math.min(26,L.h*1.3)}:{x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e},
+     a0=sf?Math.max(0,sf.x-g.x):0,b0=sf?Math.max(0,sf.y-g.y):0,a1=sf?Math.min(g.w,sf.x+sf.w-g.x):g.w,b1=sf?Math.min(g.h,sf.y+sf.h-g.y):g.h;if(a1-a0<2||b1-b0<2)continue;
+    let cp='M'+a0.toFixed(1)+' '+b0.toFixed(1)+'H'+a1.toFixed(1)+'V'+b1.toFixed(1)+'H'+a0.toFixed(1)+'Z';cp+=lspCuts(g,a0,b0,a1,b1);
+    const rx=g.w/2,ry=g.h/2,c0=Math.max(L.w,L.h)/2/Math.max(rx,ry);const ga=.85*(L.frame?.22:Math.min(1,L.pow*1.6));let m='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at 50% 50%,rgba(0,0,0,'+ga.toFixed(2)+') '+(c0*100).toFixed(1)+'%';
+    for(const u of [.2,.4,.6,.8])m+=',rgba(0,0,0,'+(ga*Math.exp(-3*u)).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';m+=',transparent 100%)';
+    out.push('<i class="'+(glass?'lspS':'lspG')+'" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+(glass?';border-radius:'+rad(L.el):';--m:'+m)+';clip-path:path(evenodd,\''+cp+'\')">'+(glass?'':'<b></b><b></b><b></b><b></b>')+'</i>')}
+   /* task LSP 8: where no light falls, a matte surface still shows its grain, flat and very faint; every control and every drawn display on it is cut out */
+   /* it is worked out again only when the room's layout has changed */
+   if(room.flat&&!room.flatDirty)for(const s of room.flat)out.push(s);else{const k0=out.length;
+   const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas')){const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
+   for(const sfE of flats){if(sfE.closest('.lspL'))continue;const r=sfE.getBoundingClientRect();if(r.width<8||r.height<8)continue;let gl=false;for(let p=sfE;p&&p!==fx.parentElement;p=p.parentElement){if(p.matches(GLS)||p.dataset.lsp==='glass'){gl=true;break}if(p===fx)break}if(gl)continue;
+    const g=loc(r),sub=[];for(const e of sfE.querySelectorAll(GLS+',[data-lsp="glass"]')){const q=e.getBoundingClientRect();if(q.width>3&&q.height>3)sub.push(Object.assign(loc(q),{el:e}))}
+    const list=sub.concat(scr.filter(c=>c.w*c.h<g.w*g.h*.6),ALL).filter(b=>sfE.contains(b.el));
+    out.push('<i class="lspF" style="left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';border-radius:'+rad(sfE)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+lspHoles(g,list,0,0,g.w,g.h,new Set(),[])+'\')"></i>')}
+   room.flat=out.slice(k0);room.flatDirty=false}}
+  if(!out.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
+  if(!lay){lay=room.lay||document.createElement('div');lay.className='lspL';lay.setAttribute('aria-hidden','true');fx.appendChild(lay)}room.lay=lay;
+  /* only what changed is touched: boxes that stay keep their element (and do not fade in again) */
+  const want=new Set(out),have=new Set();for(const n of [...lay.children]){if(want.has(n._k)&&!have.has(n._k))have.add(n._k);else n.remove()}
+  let add='';const ks=[];for(const s of out)if(!have.has(s)){have.add(s);add+=s;ks.push(s)}
+  if(add){const t=document.createElement('template');t.innerHTML=add;const fresh=[...t.content.children];fresh.forEach((n,i)=>{n._k=ks[i];n.classList.add('lspN');lay.appendChild(n)});setTimeout(()=>{for(const n of fresh)n.classList.remove('lspN')},260)}}
+ function lspDirty(){for(const r of ROOMS)r.flatDirty=true;lspSoon()}
+ function lspPass(){tA=0;for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r)}catch(e){console.error('light engine (LSP)',e)}}}
+ /* a change is taken up in the very next frame (a fader cap being dragged is followed at the screen's own rate), and once more when a short motion has ended */
+ /* task LSP 8: only the room where something changed is worked through; a click, a key, a resize or a new look goes round all of them */
+ function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=requestAnimationFrame(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
+ function lspSoon2(){for(const q of ROOMS)if(q.late){q.late=false;q.hot=true}if(!tA)tA=requestAnimationFrame(lspPass)}
+ const ro=new ResizeObserver(lspDirty),own=n=>n&&n.nodeType===1&&(n.classList.contains('lspL')||!!(n.closest&&n.closest('.lspL'))),
+  ctl=n=>n.nodeType===1&&!own(n)&&(n.tagName==='BUTTON'||n.classList.contains('dev')||n.classList.contains('kn')||!!(n.querySelector&&n.querySelector('button,.kn'))),
+  cap=n=>n.classList.contains('vk')||n.classList.contains('tvk');/* a fader cap that moves: its shadow moves with it */
+ /* ---- the sun of the Settings mark (task SM / PL, wrapped): it lights up on hover already and is a lamp of the engine while it shines
+    (its sharp drawing when the interface is zoomed is a one-line change in smSize, see tools/edits/taskLSP2.py) */
+ function lspSun(){const b=document.getElementById('bLogo'),H=window.SM_HOOKS;if(!b||!H||typeof smTo!=='function')return;let hov=false;
+  const lamp=()=>{let on=hov;try{on=on||!!H.state().open}catch(e){}
+   try{const c=smColours(),v=c.sun||c.gold;b.dataset.lspC='rgb('+v.map(Math.round).join(',')+')'}catch(e){b.dataset.lspC='#ffd166'}
+   b.dataset.lspBulb='7';b.classList.toggle('lspOn',!!on)};
+  b.addEventListener('pointerenter',()=>{hov=true;smTo('L',1,H.K.litOn,false,true);lamp()});
+  b.addEventListener('pointerleave',()=>{hov=false;let open=false;try{open=!!H.state().open}catch(e){}if(!open)smTo('L',0,H.K.litOff,false,true);lamp()});
+  const set=document.getElementById('set');if(set)new MutationObserver(()=>setTimeout(lamp,0)).observe(set,{attributes:true,attributeFilter:['hidden']});
+  lamp()}
+ /* task LSP 8: a room is watched from the moment it exists (the mixer window is built when first opened) */
+ function lspWatch(r,fx){ro.observe(fx);new MutationObserver(ms=>{if(r.lay&&!r.lay.isConnected&&fx.isConnected)fx.appendChild(r.lay);for(const m of ms){if(own(m.target))continue;
+     if(m.type==='attributes'){if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
+     else{for(const n of m.addedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}for(const n of m.removedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}}}})
+    .observe(fx,{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-pressed','hidden','style']})}
+ function lspStart(){
+  /* a new look repaints the buttons: read their colours again; a click or a key may have lit something anywhere */
+  new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
+  new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.body,{attributes:true,attributeFilter:['class','style','data-theme']});
+  addEventListener('pointerup',lspSoon,{passive:true,capture:true});addEventListener('keyup',lspSoon,{passive:true,capture:true});
+  try{lspSun()}catch(e){console.error('light engine (LSP), sun',e)}
+  addEventListener('resize',lspDirty,{passive:true});lspSoon()}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',lspStart);else lspStart()})();
