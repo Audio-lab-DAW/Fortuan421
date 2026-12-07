@@ -14570,3 +14570,8 @@ Summary line: UP round 9 area 4 clean.
 - taskPX_2d (GEM-3) failed 4 checks here: 'at least 3 frames in 450-700 ms' while Settings is open, and the mark checked before its first draw; on the slow runner a frame takes longer. Test-only: a page rAF counter, each step waits for 5 drawn frames (up to 30 s), the mark check retries until drawn. 19/19 twice. taskMQ_1 (GEM-1) passes as written.
 - for-lines switched: taskPX_2d 'task PX', taskMQ_1 'task MQ' (both releases are on main); GEM's four tests are now all run (taskPX_2k found the v0.898 fix).
 - Summary line: GEM's taskPX_2d runner-proof (19/19), taskMQ_1 active; no app change.
+
+## 7 Dec 2026: task API run (worker 2: UP round 9 area 7, Proxima Beam rule)
+- taskUP_7, taskUP_15 and taskAPI_1 (About, start screen, notifications, dialogs, menus, dark + Light) pass. No app change.
+- Proxima's Beam fade rule (reference.json beam_decay_rule: d = 0.4 / Decay, 0.05 to 4) is exactly what acen.cpp does at note-on (read, acen_check already hears it).
+- Summary line: UP round 9 area 7 clean; Beam rule matches the lab.
