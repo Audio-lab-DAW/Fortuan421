@@ -14942,3 +14942,8 @@ Summary line: taskFT_F7b cause narrowed (stalls early in a recording on the runn
 ## 7 Dec 2026: task API run (worker 2: UP round 14 area 8)
 - On v0.903: taskUP_8 and taskUP_16 pass. No app change. Round 14 complete (areas 1-2 and newest parts earlier today).
 Summary line: UP round 14 complete; next round 15 from the newest parts.
+
+## 7 Dec 2026: task API run (worker 2: Proxima Centauri Render checks)
+- New tools/ui-tests/taskAPI_37.py (10/10 on v0.903): Render with a stand-in 421Thalamus puts the trimmed one-shot under Proxima at the play cursor, named after the preset; leaves the values alone; one Undo takes it back; a second Render while one runs and a silent render add nothing. No app change.
+- Native port line: NP 16's leftover (user-device read-outs) was done by NP 21; only rack chain meters remain (a new feature: the user decides).
+Summary line: Proxima Render now has the checks Quasar's has (taskAPI_37 10/10).
