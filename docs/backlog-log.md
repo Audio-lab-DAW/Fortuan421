@@ -14682,3 +14682,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - Standing work (3) checked `docs/lanes/qa-queue.md` (all lines already marked); rotated to standing (1) user manual and wrote `docs/manual/compressor.md`, indexed in `docs/manual/index.md`.
 - Covers display-first/hover-dock/On-the-picture modes, all 5 canvas handles, all 9 parameters (`Threshold`, `Ratio`, `Attack`, `Release`, `Makeup`, `Knee`, `Rms`, `Hpf`, `Mix`), 39 presets, external `Sidechain`, 4 recipes, troubleshooting, and the current engine difference (421Thalamus `dev_comp.h` uses fixed 6 dB knee/peak/full-band/100 % wet; lane NB if v2 extras should be ported). No app change.
 - Summary line: wrote plain-language user manual page `docs/manual/compressor.md` and added it to `docs/manual/index.md`.
+## 7 Dec 2026: task API run (worker 2: GEM's taskFT_F5 run headless)
+- GEM's new snap and grid menu test ran: 24/25, the miss was the test's own note ('b' instead of 's' for its start: the loudness map's render met a NaN start). Test fixed: 25/25; its `# for:` is now task FT-F5 so the gate runs it. App unchanged.
+- Note for every lane's tests: 'audiolab-ui' written without a 4-entry 'order' is ignored by the app (about 230 tests); harmless so far, add order:['arr','fx','tr','map'] when a setting must apply.
+- Summary line: taskFT_F5 passes (25/25) and is active in the gate.

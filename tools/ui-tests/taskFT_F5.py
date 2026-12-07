@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-5
+# for: task FT-F5
 # target: task FT-F5 (snap and grid menu on the ruler with triplet steps, shared with Settings and automation)
 """Task FT-F5 (snap and grid menu): right-click the ruler (or snap.menu / snap.next commands)
    to pick the arrangement snap (auto, bar, beat, 1/2, 1/4, 1/8, triplet beat 1/3, triplet half
@@ -188,7 +188,8 @@ with sync_playwright() as p:
       const t = S.tracks[ti >= 0 ? ti : 0];
       t.frz = false;
       t.clips = [];
-      const c = mkClip({start: 4, len: 4, name: 'SnapTest', notes: [{p: 60, b: 0, l: 1, v: 0.8}]});
+      const c = mkClip({start: 4, len: 4, name: 'SnapTest', notes: [{p: 60, s: 0, l: 1, v: 0.8}]});
+      // for: task API (7 Dec): notes start at 's' (was 'b': undefined start, the loudness map's render met NaN)
       t.clips.push(c);
       const aid = 't:' + t.id + ':vol';
       S.pauto = S.pauto || {};
