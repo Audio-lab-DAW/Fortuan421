@@ -14184,3 +14184,4 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 - Summary line: the API lane (Opus) continues the speed work every hour.
 - 02:00, the user: the Map strip may draw 60 times a second (row 10 approved), and "keep in mind ... the whole light algorithm ... that's probably taking up a lot of frames": new row 15 in docs/perf/later.md, the glass and light engine made cheap without changing its look, taken right after rows 1 to 3.
 - 02:00, the user: a cache for recurring light effects (the same glow, pulse or reflection drawn once and reused); added to row 15.
+- 02:05: ten more speed techniques added as rows 16 to 25 of docs/perf/later.md (drawing in a worker, shared memory, one GPU renderer for meters, tiered refresh, atlases, number cache, waveform levels, virtual lists, no garbage, containment).
