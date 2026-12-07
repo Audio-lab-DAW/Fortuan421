@@ -14210,3 +14210,8 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 ## 7 December 2026: task UP round 6 area 6 (API)
 - taskUP_6 and taskUP_14 pass dark and Light; no app change.
 - Summary line: UP round 6 area 6 clean; next area 7.
+
+## 7 December 2026: task API run (deep speed research, part 1)
+- docs/perf/research.md: rows 15 to 25 of docs/perf/later.md, the best way in this app, what can go wrong, how to measure, sources. Found: cross-origin isolation is already on in the app; the glass engine already uses a dual Kawase pyramid but runs up to 5 WebGL contexts that each rebuild their own; a SharedArrayBuffer cannot cross from the engine process, so engine data should come by a direct MessagePort (NB needs).
+- Eight extra techniques as rows 26 to 33 in later.md, and one build order for all rows (15 first, then idle loops, tiers, no garbage).
+- Summary line: task API: speed research written (docs/perf/research.md, rows 26-33); building starts with row 15.

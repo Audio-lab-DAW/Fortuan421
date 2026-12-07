@@ -50,3 +50,15 @@ The API lane takes only items of a lane that has logged complete (and not reopen
 - Per frame while playing every engine re-renders: GLE pyramid + faces, the mixer's GLF layer two scene draws (pyramid + sharp copy at up to 4 MP) + flat pyramid + faces. Cheap next targets: the GLF scene/flat pyramid only where faces are (like sharpRegs), and faces redrawn only where the backdrop under them changed.
 - Done in PR 40: `sharpRegs` (the sharp copy only under the faces that use it, same pixels). Measure with the in-app report (Performance > Record 60 s, now with by-name times, long frames, per-second CPU of page/GPU/audio, and a Chromium trace in the desktop app) or /tmp-free: `AL_CHROME=/usr/bin/google-chrome python3 tools/perf/frame_budget.py --size gate --secs 8 --report`.
 
+
+## Extra techniques from the research (task API, 7 Dec; details and sources in docs/perf/research.md), ranked by expected gain
+Build order for everything (research.md): 15 -> 26 -> 19 -> 24 -> 30/21 -> 25/33 -> 20 -> 18 -> 16 -> 28/17 -> 22 -> 23 -> 31, 32; 27 and 29 are measuring tools added with the first row that needs them.
+| 26 | Idle means idle: every rAF loop stops when nothing changes (lfMvTick, s1Loop, loop, frame still run at 60 fps idle) | idle CPU near 0 | API |
+| 27 | Long Animation Frames observer in the Performance report (which script made a frame late) | measuring tool | API |
+| 28 | Engine events by a direct MessagePort with one transferable Float32Array (no main-process relay) | main-process CPU and garbage while playing | API + NB needs |
+| 29 | GPU timers per glass pass (EXT_disjoint_timer_query_webgl2) in the glass engine's stats | measuring tool for 15 | API |
+| 30 | Canvas state cache: skip font/fillStyle/strokeStyle/lineWidth/globalAlpha sets that do not change | fewer restyles (row 11) | API |
+| 31 | Integer-pixel drawImage, no scaling in drawImage, tightly sized offscreen canvases | small, everywhere | API |
+| 32 | desynchronized canvas for one opaque fast canvas (playhead or meter strip) | lower latency; keep only if it looks the same | API |
+| 33 | content-visibility: hidden for closed panels kept in the DOM | no style/layout for hidden parts | API |
+- Note for row 17: a SharedArrayBuffer cannot cross processes; the engine's data reaches the page by MessagePort (row 28) and is shared only between the page and its workers.
