@@ -14364,3 +14364,7 @@ lfLvSnap(w,H): below a map height of 100 the level view draws only its bars (mic
 ## 7 Dec 2026: task API run (speed row 30 audited)
 - The canvas font skip already exists (lane LT's H15 block); colour and line sets cause no restyle. Note in later.md; no app change.
 - Summary line: task API: row 30 audited, nothing left to build; next speed rows 23 and 21.
+
+## 7 Dec 2026: task API run (speed row 21 audited)
+Row 21 (number-text cache) checked against row 30's audit: same-font sets are already skipped and the remaining font-forced restyles are small real changes, so a digit atlas would only save fillText time. Kept for later at a low rank (build only if a trace shows read-out text over ~0.5 ms a frame). No app change.
+Summary line: speed row 21 audited, nothing to build now; next speed row 23 (virtual lists, plan first).
