@@ -15022,3 +15022,8 @@ Summary line: taskLK passes again (test only); 7 more tests still call pmSetOn(t
 ## 7 Dec 2026: task API run (worker 2: Light mode stop 1 in taskOV1 and taskOV2b)
 Worker 2, QA: of the 7 tests that turned Light mode on with pmSetOn(true), taskOV1 (menu animates, 2 checks) and taskOV2b (tab menu misplaced) failed in Light mode; both now use pmSetStop(1). taskOV2b 26/26 (off the QA list), taskOV1 24/25 (only its machine-bound open time). taskMD1 33/33, taskOV8 33/34 (a load timing), F9a/F16a/F16b only take Light screenshots.
 Summary line: two more Light-mode tests fixed (test only); taskOV2b leaves the QA list.
+
+## 7 Dec 2026: task API run (worker 1: every native device with every call size under AddressSanitizer)
+- New tools/native-lab/api_blocks_check.cpp (task API-46): the 57 effects (quantum 128, 512 and 4096; calls of 1, 37, 128, 512, 1000, 4096 frames) and 39 instruments (calls of 1 to 4096), at the defaults and every knob at its maximum, under AddressSanitizer (2022 renders): no memory error, no NaN; with one quantum per call (as bus_graph.h always calls) every level within 1 dB of the 128-frame render. PASS.
+- Note for NB (harmless today, the engine never does it): WorkletShell's comment says a call size other than 128 changes no bits; with calls of 1, 37 or 1000 at quantum 128, crk (its pattern lands up to ~9 ms off), vdelay and reverb change their sound, and conv, tdelay and xs come exactly 128 frames late (their grid hold). Matters only if the engine ever calls a device with other than one quantum.
+- Summary line: API-46, every native device with every call size under ASan: PASS; a note for NB on WorkletShell's comment.
