@@ -15526,3 +15526,8 @@ Summary line: one more device test passes (the last piano-roll tools on Quasar a
 - taskAPI_103 (for: v0.907): the 'Mute / unmute the selected clip' command takes Quasar and Proxima Centauri clips out of the stand-in
   421Thalamus scene and back, a moved clip's start follows, Undo works: 11/11. No app change.
 Summary line: one more device test passes (clip mute and move on Quasar and Proxima), nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: clip resize, trim and velocity on the new instruments; run end)
+- taskAPI_104 (for: v0.907): a shorter clip, a start trimmed from the left (start, length, offset) and a changed note velocity on Quasar and
+  Proxima Centauri clips all reach the stand-in 421Thalamus scene; three Undos give back the first clip: 11/11. No app change.
+Summary line: one more device test passes (clip resize and velocity on Quasar and Proxima), nothing for the user to decide.
