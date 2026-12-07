@@ -44,6 +44,9 @@ with sync_playwright() as p:
     y0 = R("V.y")
     R("(()=>{const h=[...document.querySelectorAll('#hdrin .hdr')].pop();h.querySelector('button').focus()})()"); pg.wait_for_timeout(500)
     st = R("[document.getElementById('hdrclip').scrollTop,V.y]")
+    for _ in range(10):   # (API 7 Dec) the scroll event comes with a frame: on a slow runner later than 500 ms
+        if st[0] == 0 and st[1] > y0: break
+        pg.wait_for_timeout(300); st = R("[document.getElementById('hdrclip').scrollTop,V.y]")
     ok(st[0] == 0 and st[1] > y0, 'focus below the rows scrolls the arrangement, not the header column', [y0, st])
     al = R("(()=>{const i=S.tracks.length-1,h=[...document.querySelectorAll('#hdrin .hdr')].pop().getBoundingClientRect(),c=document.getElementById('hdrclip').getBoundingClientRect();return [h.top,h.bottom,c.top,c.bottom]})()")
     ok(al[1] > al[2] and al[0] < al[3], 'the focused header is in view', al)
