@@ -23,9 +23,9 @@
  grp=['.seg','.abt','.etm','.ndtb','.eqty'],GRP=grp.join(','),LIT=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
  LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm',-1.5]/* task LSP 4: a level meter is a sunk-in light of its own */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
- REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=34,st=document.createElement('style'),
+ REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=22,RIMEL='.hdr .ms>.pic',st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',
- ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs'}],
+ ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs'}],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
   '<feColorMatrix in="l" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.75" result="a"/><feColorMatrix in="l" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.9 0 0 0 .95" result="b"/>'+
@@ -121,9 +121,11 @@
    let BIG=null;const lspBody=grp=>{if(!grp||!grp.matches(GRP+',.cb'))return null;if(bodies.has(grp))return bodies.get(grp);let e=framed(grp)?grp:null;const r=grp.getBoundingClientRect();
      for(let p=grp.parentElement,i=0;p&&p!==fx&&i<2;p=p.parentElement,i++){const q=p.getBoundingClientRect();if(r.left-q.left>14*k||r.top-q.top>14*k||q.right-r.right>14*k||q.bottom-r.bottom>14*k)break;if(framed(p))e=p}
      bodies.set(grp,e);return e},bodies=new Map(),
-    lspCuts=(g,a0,b0,a1,b1)=>{let cp='';const done=new Set(),gb=[];
+    lspCuts=(g,a0,b0,a1,b1,self)=>{let cp='';const done=new Set(),gb=[];
     for(const l of Ls){const e=lspBody(l.grp);if(e&&!done.has(e)){done.add(e);const b=Object.assign(loc(e.getBoundingClientRect()),{el:e});gb.push(b);cp+=hole(g,b,a0,b0,a1,b1)}}
-    cp+=lspHoles(g,BIG||(BIG=C.concat(Ls).sort((p,q)=>q.w*q.h-p.w*p.h)),a0,b0,a1,b1,done,gb,true);return cp},
+    /* task LSP 16: the selected track (a wide, faint lamp) is cut out of its own light only; a button's light does land on it */
+     if(self&&self.frame){cp+=hole(g,self,a0,b0,a1,b1);gb.push(self);done.add(self.el)}
+     cp+=lspHoles(g,BIG||(BIG=C.concat(Ls.filter(l=>!l.frame)).sort((p,q)=>q.w*q.h-p.w*p.h)),a0,b0,a1,b1,done,gb,true);return cp},
     /* task LSP 8: holes for a list of boxes, largest first. A box that lies partly over one already cut is cut in the pieces that stick out (two holes over each other would fill again) */
     lspHoles=(g,list,a0,b0,a1,b1,done,gb,sorted)=>{let cp='';const gx1=g.x+g.w,gy1=g.y+g.h;
      for(const b of sorted?list:list.slice().sort((p,q)=>q.w*q.h-p.w*p.h)){if(done.has(b.el)||b.x>=gx1||b.y>=gy1||b.x+b.w<=g.x||b.y+b.h<=g.y)continue;done.add(b.el);let ps=[b],whole=true;
@@ -132,7 +134,7 @@
         if(o.x>p.x)nx.push({x:p.x,y:y0,w:o.x-p.x,h:y1-y0});if(o.x+o.w<p.x+p.w)nx.push({x:o.x+o.w,y:y0,w:p.x+p.w-o.x-o.w,h:y1-y0})}ps=nx;if(!ps.length)break}
       for(const p of ps){if(p.w<.5||p.h<.5)continue;cp+=hole(g,whole?p:{x:p.x,y:p.y,w:p.w,h:p.h,rn:[0,0,0,0]},a0,b0,a1,b1);gb.push(p)}}return cp};
    for(const L of Ls){const e=Math.min(60,38+L.span*.28),a=Math.max(19,33-L.span*.07)*(L.bulb?.8:.24)*L.pow,kf=Math.max(2.7,4.3-L.span*.011)+(L.bulb?0:.5),g={x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e};
-    out.push('<i class="lspP" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+(L.bulb?hole(g,L,0,0,g.w,g.h):lspCuts(g,0,0,g.w,g.h))+'\')"></i>')}
+    out.push('<i class="lspP" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+(L.bulb?hole(g,L,0,0,g.w,g.h):lspCuts(g,0,0,g.w,g.h,L))+'\')"></i>')}
    const HBS={};
    for(const R0 of C){const el=R0.el,H=R0.H,near=[],cx=R0.x+R0.w/2,cy=R0.y+R0.h/2;if(!H||lit.has(el))continue;
     for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp&&((L.tight&&lspBody(L.grp))||(Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w))<1.5&&Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h))<1.5)))continue;/* one body with the lamp */
@@ -160,14 +162,16 @@
     /* task LSP 15 (Ilja, 7 Dec 04:23, "round 4" of the light styles): the highlight keeps to the rim of the top face, so the top reads flat. It follows the face's outline point by point
        (even along the side that looks at the lamp, thinning round the corners, strongest nearest the lamp) and fades inwards gradually: three nested shapes of the lamp's own colour laid over
        each other, no hard line, no white core. Still plain clipped elements, no mask, nothing per frame */
-    const HB=HBS[Math.floor(R.y/420)]||(HBS[Math.floor(R.y/420)]={x:0,y:Math.floor(R.y/420)*420,m:new Map()}),arc=q=>{const L=q.L,S=shape(el),bw=Math.min(S.bw||0,2),fw=R.w-2*bw,fh=R.h-2*bw;if(fw<4||fh<4)return null;const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],
+    const HB=HBS[Math.floor(R.y/420)]||(HBS[Math.floor(R.y/420)]={x:0,y:Math.floor(R.y/420)*420,m:new Map()}),arc=q=>{const L=q.L,S=shape(el),bw=RIMEL&&el.matches(RIMEL)?0:Math.min(S.bw||0,2)/* task LSP 16: a dark tile with a light border is lit on that border, its rim */,fw=R.w-2*bw,fh=R.h-2*bw;if(fw<4||fh<4)return null;const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],
        lx0=L.x-R.x-bw,lx1=L.x+L.w-R.x-bw,ly0=L.y-R.y-bw,ly1=L.y+L.h-R.y-bw,add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),d=Math.hypot(qx-x,qy-y)||1;P.push([x,y,nx,ny,d,Math.max(0,((qx-x)*nx+(qy-y)*ny)/d)])},
        edge=(x0,y0,x1,y1,nx,ny)=>{const n=Math.max(2,Math.min(14,Math.round(Math.hypot(x1-x0,y1-y0)/2.5)));for(let i=0;i<=n;i++)add(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,nx,ny)},
        corner=(cx,cy,r,a0)=>{if(r<.3)return;for(let i=1;i<6;i++){const a=a0+i*Math.PI/12;add(cx+Math.cos(a)*r,cy+Math.sin(a)*r,Math.cos(a),Math.sin(a))}};
       edge(rs[0],0,fw-rs[1],0,0,-1);corner(fw-rs[1],rs[1],rs[1],-Math.PI/2);edge(fw,rs[1],fw,fh-rs[2],1,0);corner(fw-rs[2],fh-rs[2],rs[2],0);edge(fw-rs[3],fh,rs[3],fh,0,1);corner(rs[3],fh-rs[3],rs[3],Math.PI/2);edge(0,fh-rs[3],0,rs[0],-1,0);corner(rs[0],rs[0],rs[0],Math.PI);
       /* per point: how strongly the lamp reaches it (its size, what stands in the way, the distance) times how squarely the rim looks at it */
       const n=P.length,occ=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))),size=Math.min(1,Math.sqrt(L.w*L.h)/HSZ),lam=HLAM*FAR,T=HT*Math.min(.7,Math.max(.55,Math.min(fw,fh)/HREF));let mx=0;
-      const I=P.map(p=>{const v=Math.min(1,1.25*size*occ*Math.exp(-p[4]/lam))*Math.pow(p[5],1.3);if(v>mx)mx=v;return v});if(mx<.05)return null;
+      let I=P.map(p=>{const v=Math.min(1,1.3*size*occ*Math.exp(-p[4]/lam))*Math.min(1,p[5]/.4);if(v>mx)mx=v;return v});if(mx<.05)return null;
+      /* task LSP 16: the ends of a lit run fade out over a few points instead of stopping short */
+      for(let t=0;t<1;t++)I=I.map((v,i)=>(I[(i-1+n)%n]+2*v+I[(i+1)%n])/4);
       const X0=R.x+bw-HB.x,Y0=R.y+bw-HB.y,path=kk=>{const W=I.map(v=>{const w=T*kk*Math.sqrt(v);return w<.05?0:Math.min(w,m*.6)});
       /* the lit runs of the outline, each closed by its inner side */
       let d='',st=-1;for(let i=0;i<n;i++)if(!W[i]){st=i;break}if(st<0)st=0;
@@ -175,7 +179,7 @@
        d+='M'+(P[a][0]+X0).toFixed(1)+' '+(P[a][1]+Y0).toFixed(1);for(const u of run)d+='L'+(P[u][0]+X0).toFixed(1)+' '+(P[u][1]+Y0).toFixed(1);d+='L'+(P[b][0]+X0).toFixed(1)+' '+(P[b][1]+Y0).toFixed(1);for(let t=run.length-1;t>=0;t--){const u=run[t];d+='L'+(P[u][0]-P[u][2]*W[u]+X0).toFixed(2)+' '+(P[u][1]-P[u][3]*W[u]+Y0).toFixed(2)}d+='Z';j=e}
       return d};
       return{mx,d:HK.map(path)}},
-     face=q=>{const g=arc(q);if(!g)return;const a=Math.min(.72,.22+.62*g.mx)*(q.L.frame?.55:1),
+     face=q=>{const g=arc(q);if(!g)return;const a=.72*Math.pow(g.mx,1.2)*(q.L.frame?.55:1)/* task LSP 16: no floor, so a lamp further away gives a clearly fainter highlight */,
       /* all the highlights of one colour, strength and layer in one band of the room are one clipped element (each clipped element costs the browser a little on every frame) */
       al=Math.max(7,Math.round(39*a/7)*7);g.d.forEach((d,i)=>{if(!d)return;const key=(q.L.col||'')+'|'+al+'|'+i;let h=HB.m.get(key);if(!h){h={col:q.L.col||'',al,d:''};HB.m.set(key,h)}h.d+=d})};
     const n0=near[0],n1=near[1];
@@ -186,10 +190,10 @@
      if(all)out.push('<i class="lspR" style="'+n0.L.col+pos(R)+';box-shadow:'+all+'"></i>')}}
    for(const kb in HBS){const B=HBS[kb];for(const h of B.m.values())out.push('<i class="lspH" style="'+h.col+'left:0;top:'+px(B.y)+';width:'+px(fx.scrollWidth)+';height:440px;background:'+mix(h.al,10)+';clip-path:path(\''+h.d+'\')"></i>')}
    /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
-   for(const L of Ls){if(L.bulb)continue;const M=L.frame?['matte',fx]:lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx?null:loc(M[1].getBoundingClientRect()),e=Math.min(52,34+L.span*.2),
+   for(const L of Ls){if(L.bulb)continue;const M=L.frame?['matte',fx]:lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx||(room.open&&!glass)?null:loc(M[1].getBoundingClientRect())/* task LSP 16: room.open = its surfaces lie edge to edge, so the lit grain is not cut off at the edge of the lamp's own surface */,e=Math.min(52,34+L.span*.2),
      g=glass?{x:L.x,y:L.y+L.h+2,w:L.w,h:Math.min(26,L.h*1.3)}:{x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e},
      a0=sf?Math.max(0,sf.x-g.x):0,b0=sf?Math.max(0,sf.y-g.y):0,a1=sf?Math.min(g.w,sf.x+sf.w-g.x):g.w,b1=sf?Math.min(g.h,sf.y+sf.h-g.y):g.h;if(a1-a0<2||b1-b0<2)continue;
-    let cp='M'+a0.toFixed(1)+' '+b0.toFixed(1)+'H'+a1.toFixed(1)+'V'+b1.toFixed(1)+'H'+a0.toFixed(1)+'Z';cp+=lspCuts(g,a0,b0,a1,b1);
+    let cp='M'+a0.toFixed(1)+' '+b0.toFixed(1)+'H'+a1.toFixed(1)+'V'+b1.toFixed(1)+'H'+a0.toFixed(1)+'Z';cp+=lspCuts(g,a0,b0,a1,b1,L);
     const rx=g.w/2,ry=g.h/2,c0=Math.max(L.w,L.h)/2/Math.max(rx,ry);const ga=Math.min(1,.85*(L.frame?.22:Math.min(1,L.pow*1.6))*(GN>1?1.18:1));let m='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at 50% 50%,rgba(0,0,0,'+ga.toFixed(2)+') '+(c0*100).toFixed(1)+'%';
     for(const u of [.2,.4,.6,.8])m+=',rgba(0,0,0,'+(ga*Math.exp(-3*u)).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';m+=',transparent 100%)';
     out.push('<i class="'+(glass?'lspS':'lspG')+'" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+(glass?';border-radius:'+rad(L.el):';--m:'+m)+';clip-path:path(evenodd,\''+cp+'\')">'+(glass?'':'<b></b><b></b><b></b><b></b>')+'</i>')}
