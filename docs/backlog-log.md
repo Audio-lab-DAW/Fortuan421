@@ -15417,3 +15417,7 @@ Summary line: API-88 delete-track and Undo check for Quasar and Proxima Centauri
 ## 7 Dec 2026: task API run (worker 1: new devices, Paste after this)
 - tools/ui-tests/taskAPI_89.py (for: v0.907): a copied Black Hole pasted with Paste after this lands right after the Saturate (values kept, fresh id), the engine scene follows, one Undo takes it back. 6/6, no app change.
 Summary line: API-89 Paste after this check for the Black Hole, 6/6.
+
+## 7 Dec 2026: task API run (worker 1: QA check at run end)
+- Started at 72 minutes: QA list has no line without a note, no new task RG entry; lint and start-up smoke test on main v0.907 pass (5640 functions, frames p50 16.7 ms, no errors). No index.html change since R17, so UP round 18 waits.
+Summary line: API QA check, v0.907 lint and smoke test clean; nothing new to fix.
