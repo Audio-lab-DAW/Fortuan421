@@ -104,7 +104,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     ok(not logs, 'no console errors (dark)', logs[:5])
     # Light mode, Solid
-    R("pmSetOn(true)"); pg.wait_for_timeout(1200); R(LOGO); pg.wait_for_timeout(250)
+    R("pmSetStop(1)"); pg.wait_for_timeout(1200); R(LOGO); pg.wait_for_timeout(250)
     ok(J("!ctxm.hidden&&!!ctxm.querySelector('.ovcrow')"), 'Light mode: Quick actions with its command row')
     if OUT: pg.screenshot(path=os.path.join(OUT, 'ov2b_lite_logo.png'))
     R("closeMenu()"); R(TAB); pg.wait_for_timeout(500)   # Light mode draws few frames; its 0.01 ms transitions land on the next one

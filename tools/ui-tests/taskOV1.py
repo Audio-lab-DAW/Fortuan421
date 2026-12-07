@@ -92,7 +92,7 @@ with sync_playwright() as p:
     ok(t[0] < 6.9, 'track menu open call under 6.9 ms of JS (today in v0.228); frames printed only (software renderer, load-dependent)', t)
     pg.wait_for_timeout(150)
     # Light mode
-    R("pmSetOn(true)"); pg.wait_for_timeout(1200); R(TM); s = J(ST)
+    R("pmSetStop(1)"); pg.wait_for_timeout(1200); R(TM); s = J(ST)
     ok(not s['h'] and s['an'] == 'none' and s['op'] == 1, 'Light mode: the menu opens at once, no animation (Light mode has none)', s)
     pg.wait_for_timeout(200)
     if OUT: pg.screenshot(path=os.path.join(OUT, 'ov1_light_menu.png'))

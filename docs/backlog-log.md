@@ -15019,3 +15019,6 @@ Summary line: taskLK passes again (test only); 7 more tests still call pmSetOn(t
 ## 7 Dec 2026: task API run (worker 1: every native device at 44.1 to 192 kHz under AddressSanitizer)
 - New tools/native-lab/api_rates_check.cpp (task API-45): the 57 effects and 39 instruments of 421Thalamus at 44.1, 48, 88.2, 96 and 192 kHz, at their defaults and with every knob at its maximum, built with AddressSanitizer (catches a buffer sized for 48 kHz that a higher rate overruns): no memory error, no NaN, nothing over +40 dBFS, and the defaults' level within 6 dB of 48 kHz at every rate (largest spread: the Drum kit 3.9 dB, Proxima Centauri 3.4 dB). PASS.
 - Summary line: API-45, every native device at five sample rates under ASan: PASS, nothing for NB.
+## 7 Dec 2026: task API run (worker 2: Light mode stop 1 in taskOV1 and taskOV2b)
+Worker 2, QA: of the 7 tests that turned Light mode on with pmSetOn(true), taskOV1 (menu animates, 2 checks) and taskOV2b (tab menu misplaced) failed in Light mode; both now use pmSetStop(1). taskOV2b 26/26 (off the QA list), taskOV1 24/25 (only its machine-bound open time). taskMD1 33/33, taskOV8 33/34 (a load timing), F9a/F16a/F16b only take Light screenshots.
+Summary line: two more Light-mode tests fixed (test only); taskOV2b leaves the QA list.
