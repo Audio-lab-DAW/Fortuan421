@@ -14985,3 +14985,7 @@ Summary line: taskOV2a passes again (41/41), QA list 15 lines.
 - SND needs (lane L, FXDEF): a freshly inserted Timeless delay (tdelay) rings forever at about -13 dB: its default Feedback 45 % with Drive 35 % gives the loop a gain of ~1.25 (index.html's own tdfb note, line ~22358); the presets were moved to tdfb() (Warm tape: 16 %), the plain default was not. Suggested default: 16 % (tdfb(.55,35)). Same in the web engine (the native one is a faithful port).
 - NB needs (new docs/perf/later.md row 34): blur, conv, crk, etape, reverb and vdelay always say runsOnSilence(), so each instance keeps costing 0.5 to 3 % of a core for as long as the song plays, also with its output at 0.
 - Summary line: API-39, the native effects' idle-cost check (57, PASS with 7 known): one lane L default to change (Timeless delay rings forever), one NB speed row (34).
+
+## 7 Dec 2026: task API run (worker 1: every native instrument's cost in silence)
+- New tools/native-lab/api_inst_idle_cost.cpp (task API-40): all 39 instruments of 421Thalamus at their defaults play a 4-note chord for 2 s, then 10 s with no key: finite, chord cost (most: Venom 5.9 %, Growl 4.9 %, Plant 4.8 % of a runner core), and the cost once silent. 38 drop to almost nothing; Sing Synth (vxsyn) keeps ~0.45 % because its one voice follows the microphone (known, small). PASS.
+- Summary line: API-40, native instruments' idle check 39 (PASS, one small known: Sing Synth always runs); no stuck tails, no denormal stalls.
