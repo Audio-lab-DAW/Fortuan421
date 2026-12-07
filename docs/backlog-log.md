@@ -14690,3 +14690,6 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 1: UP round 11 area 3; run end)
 - taskUP_3, 11, 19 (mixer, dark + Light) pass on v0.899. No app change. Cheat sheet updated: speed rows 19 and 32 closed, only row 15 left (waits on the Mac report); next UP round 11 area 4.
 - Summary line: UP round 11 area 3 clean; worker 1 run end.
+## 7 Dec 2026: task API run (worker 2: UP round 11 area 8)
+- taskUP_8 and 16 (mastering, export, racks; dark + Light) pass. No app change. Worker 2 takes round 11 from the end (areas 8, 7, ...) while worker 1 goes from area 1.
+- Summary line: UP round 11 area 8 clean.
