@@ -25,7 +25,7 @@
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
  REACH=92,LAM=30,RIM=84,HL=14,st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',
- ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin'},{sel:'#ptabs'},{sel:'#mixWin .mxs'}],
+ ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs'}],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
   '<feColorMatrix in="l" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.75" result="a"/><feColorMatrix in="l" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.9 0 0 0 .95" result="b"/>'+
@@ -82,7 +82,7 @@
   for(const u of [.15,.3,.45,.6,.8])s+=','+mix(a*Math.exp(-(k||3.4)*u),w)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return s+',transparent 100%)'}
  function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');const els=fx.querySelectorAll((room.lit||GEN)+','+FRAME),flats=fx.matches(FLAT)?[fx]:[...fx.querySelectorAll(FLAT)];
   if(!els.length&&!flats.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
-  const fr=fx.getBoundingClientRect(),k=(fx.offsetWidth&&fr.width/fx.offsetWidth)||1,ox=fr.left+fx.clientLeft*k,oy=fr.top+fx.clientTop*k,sx=fx.scrollLeft,sy=fx.scrollTop,cache=new Map(),
+  const GN=room.gain||1,FAR=room.far||1,fr=fx.getBoundingClientRect(),k=(fx.offsetWidth&&fr.width/fx.offsetWidth)||1,ox=fr.left+fx.clientLeft*k,oy=fr.top+fx.clientTop*k,sx=fx.scrollLeft,sy=fx.scrollTop,cache=new Map(),
    loc=r=>({x:(r.left-ox)/k+sx,y:(r.top-oy)/k+sy,w:r.width/k,h:r.height/k}),
    box=el=>{const r=el.getBoundingClientRect();if(r.width<3||r.height<3)return null;const c=lspClip(el,r,fx,cache);if(!c||c.w*c.h<r.width*r.height*.86)return null;
     return Object.assign(loc({left:c.x,top:c.y,width:c.w,height:c.h}),{el})},
@@ -135,20 +135,20 @@
     for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp&&((L.tight&&lspBody(L.grp))||(Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w))<1.5&&Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h))<1.5)))continue;/* one body with the lamp */
      const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0),d=Math.hypot(dx,dy);if(d>=REACH)continue;
      /* the lamp's nearest point, and whether something that stands out is in the way */
-     const qx=Math.min(Math.max(cx,L.x),L.x+L.w),qy=Math.min(Math.max(cy,L.y),L.y+L.h);let I=Math.exp(-d/LAM)*L.pow;
+     const qx=Math.min(Math.max(cx,L.x),L.x+L.w),qy=Math.min(Math.max(cy,L.y),L.y+L.h);let I=Math.exp(-d/(LAM*FAR))*L.pow;
      const sx0=Math.min(qx,cx),sx1=Math.max(qx,cx),sy0=Math.min(qy,cy),sy1=Math.max(qy,cy);
      for(const B of C){if(B===R0||B.H<=0||B.x>sx1||B.y>sy1||B.x+B.w<sx0||B.y+B.h<sy0||B.el===L.el||!lspCross(qx,qy,cx,cy,B)||B.el.contains(el)||el.contains(B.el)||(L.tight&&B.el.parentElement===L.grp))continue;I*=.22;break}
      let vx=qx-cx,vy=qy-cy;const m=Math.hypot(vx,vy)||1;vx/=m;vy/=m;if(I>.02)near.push({L,d,I,vx,vy,ang:Math.atan2(vx,-vy)*180/Math.PI})}
     if(!near.length)continue;const R=box(el);if(!R)continue;near.sort((a,b)=>b.I-a.I);near.length=Math.min(near.length,2);
     /* task LSP 7: bevel shading. v = the direction to the lamp; an inset shadow moved away from the lamp lies on the edge that faces it */
     const pe=el.parentElement;let mk=mats.get(pe);if(mk===undefined){mk=lspMat(el,fx)[0];mats.set(pe,mk)}const glass=mk==='glass',up=H>0,A=Math.abs(H),bw=Math.min(2.2,.5+A*.3),
-     fall=q=>{const L=q.L,rx=L.w/2+RIM,ry=L.h/2+RIM,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let m='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,#000 '+(c0*100).toFixed(1)+'%';
+     fall=q=>{const L=q.L,rx=L.w/2+RIM*FAR,ry=L.h/2+RIM*FAR,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let m='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,#000 '+(c0*100).toFixed(1)+'%';
       for(const u of [.15,.3,.45,.6,.8])m+=',rgba(0,0,0,'+Math.exp(-2.5*u).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return m+',transparent 100%)'},
-     shade=q=>{const o=Math.min(1,q.I/Math.exp(-q.d/LAM)),x=q.vx,y=q.vy,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k));/* the highlight is a hairline: one device pixel */
-      const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(72*o,60)+',inset '+px(-x*bw*1.2)+' '+px(-y*bw*1.2)+' '+px(bw*2.2)+' '+mix(11*o,25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+(.14*o).toFixed(3)+')'
-       :'inset '+px(-x*A*.9)+' '+px(-y*A*.9)+' '+px(A+.5)+' rgba(0,0,0,'+(.5*o).toFixed(3)+'),inset '+px(x*.7)+' '+px(y*.7)+' .4px '+mix(40*o,50)};
+     shade=q=>{const o=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))*(q.L.frame?1:1/q.L.pow))*GN*(q.L.frame?.55:1),x=q.vx,y=q.vy,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k));/* the highlight is a hairline: one device pixel */
+      const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(Math.min(100,72*o),60)+',inset '+px(-x*bw*1.2)+' '+px(-y*bw*1.2)+' '+px(bw*2.2)+' '+mix(Math.min(34,11*o),25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+Math.min(.4,.14*o).toFixed(3)+')'
+       :'inset '+px(-x*A*.9)+' '+px(-y*A*.9)+' '+px(A+.5)+' rgba(0,0,0,'+Math.min(.7,.5*o).toFixed(3)+'),inset '+px(x*.7)+' '+px(y*.7)+' .4px '+mix(Math.min(90,40*o),50)};
     let sh='';if(up)for(const q of near){/* the shadow it throws: its length from the height (the lamp counts as HL px high), its softness from the lamp's width */
-       const len=Math.min(3*A+2,A*Math.max(q.d,4)/(HL-A)),pen=Math.min(8,.8+q.L.span*len/Math.max(q.d+q.L.span*.5,6)*.5)*(glass?.6:1),al=(glass?.2:.34)*q.I;
+       const len=Math.min(3*A+2,A*Math.max(q.d,4)/(HL-A)),pen=Math.min(8,.8+q.L.span*len/Math.max(q.d+q.L.span*.5,6)*.5)*(glass?.6:1),al=Math.min(.6,(glass?.2:.34)*q.I*GN);
        sh+=(sh?',':'')+px(-q.vx*len*.5)+' '+px(-q.vy*len*.5)+' '+px(pen*.7+1)+' rgba(0,0,0,'+al.toFixed(3)+'),'+px(-q.vx*len)+' '+px(-q.vy*len)+' '+px(pen+1.5)+' rgba(0,0,0,'+(al*.5).toFixed(3)+')'}
     const n0=near[0],n1=near[1];
     out.push('<i class="lspR" style="'+n0.L.col+pos(R)+';--hi:'+shade(n0)+';--r:'+fall(n0)+(n1?';--hi2:'+shade(n1)+';--r2:'+fall(n1):'')+(sh?';box-shadow:'+sh:'')+'"></i>')}
@@ -157,7 +157,7 @@
      g=glass?{x:L.x,y:L.y+L.h+2,w:L.w,h:Math.min(26,L.h*1.3)}:{x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e},
      a0=sf?Math.max(0,sf.x-g.x):0,b0=sf?Math.max(0,sf.y-g.y):0,a1=sf?Math.min(g.w,sf.x+sf.w-g.x):g.w,b1=sf?Math.min(g.h,sf.y+sf.h-g.y):g.h;if(a1-a0<2||b1-b0<2)continue;
     let cp='M'+a0.toFixed(1)+' '+b0.toFixed(1)+'H'+a1.toFixed(1)+'V'+b1.toFixed(1)+'H'+a0.toFixed(1)+'Z';cp+=lspCuts(g,a0,b0,a1,b1);
-    const rx=g.w/2,ry=g.h/2,c0=Math.max(L.w,L.h)/2/Math.max(rx,ry);const ga=.85*(L.frame?.22:Math.min(1,L.pow*1.6));let m='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at 50% 50%,rgba(0,0,0,'+ga.toFixed(2)+') '+(c0*100).toFixed(1)+'%';
+    const rx=g.w/2,ry=g.h/2,c0=Math.max(L.w,L.h)/2/Math.max(rx,ry);const ga=Math.min(1,.85*(L.frame?.22:Math.min(1,L.pow*1.6))*(GN>1?1.18:1));let m='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at 50% 50%,rgba(0,0,0,'+ga.toFixed(2)+') '+(c0*100).toFixed(1)+'%';
     for(const u of [.2,.4,.6,.8])m+=',rgba(0,0,0,'+(ga*Math.exp(-3*u)).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';m+=',transparent 100%)';
     out.push('<i class="'+(glass?'lspS':'lspG')+'" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+(glass?';border-radius:'+rad(L.el):';--m:'+m)+';clip-path:path(evenodd,\''+cp+'\')">'+(glass?'':'<b></b><b></b><b></b><b></b>')+'</i>')}
    /* task LSP 8: where no light falls, a matte surface still shows its grain, flat and very faint; every control and every drawn display on it is cut out */
