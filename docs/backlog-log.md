@@ -15531,3 +15531,8 @@ Summary line: one more device test passes (clip mute and move on Quasar and Prox
 - taskAPI_104 (for: v0.907): a shorter clip, a start trimmed from the left (start, length, offset) and a changed note velocity on Quasar and
   Proxima Centauri clips all reach the stand-in 421Thalamus scene; three Undos give back the first clip: 11/11. No app change.
 Summary line: one more device test passes (clip resize and velocity on Quasar and Proxima), nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: clip edits survive reopening; run end)
+- taskAPI_105 (for: v0.907): a muted clip, a clip trimmed from the left and changed velocities on Quasar and Proxima Centauri survive packing
+  the song as .421 and reopening it; the stand-in 421Thalamus scene is the same (the muted clip stays out): 7/7. No app change.
+Summary line: one more device test passes (clip edits on Quasar and Proxima kept after reopening), nothing for the user to decide.
