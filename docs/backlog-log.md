@@ -15372,3 +15372,6 @@ Summary line: the effect manual pages' ranges and defaults match the app.
 ## 7 Dec 2026: task API run (worker 1: QA, GEM's two new tests made visible to the gate)
 - taskSC_L1 and taskSC_L2 said '# for: task GEM-11/12'; no index.html commit names those, so the gate would skip them forever. Now '# for: v0.907' like GEM-7 to GEM-10 before (both pass headless). For GEM: write '# for: v<current version>' on tests of released work.
 Summary line: GEM's SC_L1 and SC_L2 tests will run in the gate.
+## 7 Dec 2026: task API run (worker 1: QA, which tests the gate never runs)
+- Applied gate.py's '# for:' rule to every UI test against the full history of index.html commit subjects (846): only taskUV_2 (for: task UV-2) is never run, already on qa-queue line 18 for lane O. Every other test's for: line is released. (A shallow clone shows 312 false 'never run'; the gate's test jobs use fetch-depth 0, so it is fine.)
+Summary line: the gate's for: rule leaves only the known taskUV_2 unrun.
