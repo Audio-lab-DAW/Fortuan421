@@ -14235,3 +14235,8 @@ Summary line: UP round 6 complete; next round 7 from the top.
 - Now it is built only around the faces that read it (block 'task API 15a' in the glass engine, tools/perf/api/api15a.py). pa_cpu with glass: graphics 7432 -> 6356 ms a frame (-14 %), page 833 -> 794 (-5 %); frame_budget --ab: page work playing 44.4 -> 42.2 ms (-5 %), idle same. Screenshots old/new differ less than old/old (moving parts only). Test taskAPI_15a.py (fails before, passes after). Lint + smoke pass.
 - Test on your Mac: open the mixer with Glass on and play: faders' glass looks the same, the computer works a little less.
 - Summary line: task API v0.871: the mixer's glass blurs only around its faces (graphics -14 % a frame); next row 15b.
+
+## 7 December 2026: task API run (speed row 15b, tried, not applied)
+- The arrangement glass rebuilt its blur over the whole canvas on every playhead move. Tried: rebuild only a band around the playhead (or nothing when the band touches no glass). Same pixels as a full rebuild (6 checks, tools/perf/api/api15b_check.py), the band path ran every frame, but no measurable gain (gate size, cloud, Glass: graphics 5248 -> 5732, page 696 -> 688 ms a frame): not applied, script kept as tools/perf/api/api15b.py.
+- For lane LSP: the user's light cache (later.md row 15, 01:56) sits in the light engine LSP is changing today; API leaves it to LSP while LSP runs (LSP 13 found Layerize from the .lspR highlights is the cost, not script).
+- Summary line: task API: row 15b measured no gain, not applied; next speed row 26 (idle loops).
