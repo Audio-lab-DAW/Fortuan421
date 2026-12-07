@@ -15387,7 +15387,7 @@ Summary line: Bounce has the same silent-copy problem as Freeze; one guard in tr
 - taskUP_8 (mastering, export page and pill, racks) and taskUP_16 (rack Pan chip, knob rows) pass dark + Light on v0.907, no page errors. No app change. Round 17 complete; R18 after the next index.html change.
 Summary line: UP round 17 area 8 clean; round 17 complete.
 ## 7 Dec 2026: task API run (worker 1: new devices, Black Hole inside a rack chain)
-- New tools/ui-tests/taskAPI_83.py (for: v0.907) 9/9 (with a Black Hole after the rack on its sum node): a rack with a Black Hole in chain 1 and a Saturate in chain 2 splits into chain nodes in the engine scene with the Black Hole's Mass; a muted chain drops it; the rack and its Black Hole survive a .421 save and reopen. No app change.
+- New tools/ui-tests/taskAPI_83.py (for: v0.907) 10/10 (also a Black Hole after the rack on its sum node, an Echo Tape in chain 2): a rack with a Black Hole in chain 1 and a Saturate in chain 2 splits into chain nodes in the engine scene with the Black Hole's Mass; a muted chain drops it; the rack and its Black Hole survive a .421 save and reopen. No app change.
 Summary line: a Black Hole inside a rack chain reaches 421Thalamus and reopens.
 ## 7 Dec 2026: task API run (worker 1: note, devices inside rack chains have no automation lanes)
 - Probe on v0.907: a Mass lane written for a Black Hole inside a rack chain is not listed by paEnum (PAREG) nor sent to 421Thalamus (nbAutoList empty). The web engine has none either, so nothing is lost between the engines; automating devices inside racks would be a new feature for lane C (racks, FT 33). User decides.

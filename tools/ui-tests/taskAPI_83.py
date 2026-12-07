@@ -3,7 +3,7 @@
 """Task API-83: a Black Hole inside a rack chain. With a stand-in 421Thalamus: a rack on a track with two chains, a Black Hole
    (Mass changed) in chain 1 and a Saturate in chain 2: the engine scene splits the rack into chain nodes and the Black Hole
    reaches chain 1's node with its Mass; a chain switched off (muted) leaves its node out; the rack with its Black Hole survives
-   a .421 save and reopen; a Black Hole after the rack sits on the rack's sum node; no console errors.  python3 tools/ui-tests/taskAPI_83.py [index.html] [out dir]"""
+   a .421 save and reopen; a Black Hole after the rack sits on the rack's sum node; an Echo Tape in chain 2 reaches the engine; no console errors.  python3 tools/ui-tests/taskAPI_83.py [index.html] [out dir]"""
 import sys, os, json
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'taskFT_F14a.py'), encoding='utf-8').read()
 exec(compile(src.split("with sync_playwright() as p:")[0].replace('# for: task FT-F14a', ''), 'f14a_head', 'exec'))
@@ -46,6 +46,9 @@ with sync_playwright() as sync:
     sc4 = J(SC)
     fin = [n for n in sc4 if not n[0].split('~rk0')[1]]
     ok(fin and [x for x in fin[0][1] if x[0] == 'bhole'] == [['bhole', J("APB2.p.mass")]], 'a Black Hole after the rack sits on the rack sum node with its Mass', sc4)
+    R("FTR33.sel.set(APK2.id,FT_HOOKS.racks.chains(APK2)[1].id);window.APE=FT_HOOKS.racks.addDevice(APT,APK2,'etape');changed(false)")
+    sc5 = J(SC)
+    ok(J("!!window.APE") and any(n[0].endswith('c1') and [x[0] for x in n[1]] == ['sat', 'etape'] for n in sc5), 'an Echo Tape added to chain 2 reaches the engine after the Saturate', sc5)
     errs = [l for l in logs if 'AudioContext' not in l and '404' not in l and 'native' not in l.lower() and '421Thalamus' not in l]
     ok(not errs, 'no console errors', errs[:3])
     b.close()
