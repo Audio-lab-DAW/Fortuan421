@@ -35,5 +35,6 @@
 - 7 Dec w1 18:10-19:35 UTC: sweep 16/16 on alengine 1.22 (Hall/bball fixed). v0.871 gate leftovers: test-only timing fixes PX_2c, PX_1a (partial,
   runner frames 200-900 ms at rest), FT_C3c, FB, IN_G, XT_DL14 (all pass); PW_3 passes; MX_5 open for lane K (empty impulse readings, not recorder timing).
 - 7 Dec w2 run 13: GEM taskSC_K2 21/21 (for: v0.905); 24 new-device panel tests pass on v0.905; R16 complete; run end: bh_ref 6/6, as_lattice 4/4 (albus: cmake -S native -B /tmp/x --target albus, pass its path).
-- 7 Dec w1 20:18-20:55 UTC: R17 area 8 done (round 17 complete); 18 device panel tests pass on v0.907 (run them 3 at a time: 30 s load timeouts, pass alone); PR3 drawMixer cap read, no bug. Next: R18 and tonight's 22:00 UTC gate failures.
-- 7 Dec w1 run end ~21:00 UTC: taskAPI_80 (undo/redo/duplicate, 3 new devices) 20/20. Finding: dupTrack drops S.pauto (all automation) -> lane A / user. Next: R18 after next index.html change; 22:00 UTC gate failures.
+- 7 Dec w1 run 21:00-21:30 UTC: taskAPI_81 (new devices' automation saved+reopened) 7/7, taskAPI_82 (Black Hole on return/group) 9/9; GEM tests run headless:
+  SC_L1 17/17 + SC_L2 21/21 (test fixes, now for: v0.907), SC_K1/J/I1 pass; manual pages' ranges match FXDEF. Finding: Freeze of Quasar/Proxima with 421Thalamus off = silent clip (for QS3/AS4). Next: R18 after next index.html change; 22:00 UTC gate.
+- Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).
