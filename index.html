@@ -53378,6 +53378,12 @@ function apiNbTrk(sc){if(!sc||!Array.isArray(sc.nodes))return;const by=new Map(S
 {const _al=nbAutoList;nbAutoList=function(){const L=_al.apply(this,arguments);try{const off=new Set(S.tracks.filter(t=>t.read===false).map(t=>String(t.id)));if(!off.size)return L;
   return L.filter(o=>!(o&&off.has(o.k==='send'?String(o.from):String(o.n))))}catch(e){return L}}}
 let APIRD='';{const _as=nbAutoSync;nbAutoSync=function(force){try{if(NBE.on&&NBE.ready&&!NBA.busy){const r=S.tracks.map(t=>t.read===false?0:1).join('');if(r!==APIRD){const was=APIRD;APIRD=r;if(was!==''){NBA.pre='';NBP.vals={}}}}}catch(e){}return _as.apply(this,arguments)}}
+/* task API-115 (7 Dec 2026): Freeze keeps a device live from the first one that listens to another track. frzCut (v0.144) knows only the
+   Ducker's style key (f.p.src); lane K's sidechain row (f.p.sc.src: Compressor, Gate, Multiband, OTT, EQ, Black Hole) came later
+   (MX-3), so such a device was recorded WITHOUT its key and left out of the live chain. Now the freeze stops before it, as the menu's
+   'up to this device' does (before the first device: 'without effects'). Test taskAPI_115. */
+function apiFrzScAt(t){return(t&&t.fx||[]).findIndex(f=>f&&f.on&&f.p&&f.p.sc&&typeof f.p.sc.src==='string'&&f.p.sc.src&&f.p.sc.src!==t.id&&S.tracks.some(q=>q.id===f.p.sc.src))}
+{const _ft=freezeTrack;freezeTrack=function(t,mode){try{if(t&&!t.frz&&mode!=='pre'){const k=apiFrzScAt(t);if(k>=0&&k<frzCutTo(t,mode))mode=k===0?'pre':{upTo:t.fx[k-1].id}}}catch(e){}return _ft.call(this,t,mode)}}
 /* MPE switched on or off: the engine gets the lanes (or loses them) with the next scene */
 {const _s=ftmpSet;ftmpSet=function(on,auto){const was=ftmpOn(),r=_s.apply(this,arguments);if(was!==ftmpOn()){npMpCaps();npMpResend()}return r}}
 /* a member channel's message (note on, bend, pressure): its channel is known while the controller's message is handled

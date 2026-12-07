@@ -15616,3 +15616,8 @@ Summary line: one more device test passes (bounce of Quasar and Proxima in the n
 ## 7 Dec 2026: task API run (worker 1: stems of the new instruments)
 - taskAPI_114 (for: v0.908): stems of Quasar and Proxima Centauri go through the stand-in 421Thalamus (NP 5's path): only that track with its instrument and note, straight to the master, its send into a Black Hole return left out; a frozen Quasar's stem plays its recording as audio: 10/10. No app change.
 Summary line: one more device test passes (stem export of Quasar and Proxima), nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: Freeze and lane K's sidechain keys)
+- Found: Freeze keeps a device live only for the Ducker's style key (frzCut, v0.144: f.p.src); a Compressor, Gate, Multiband, OTT, EQ or Black Hole keyed through lane K's sidechain row (f.p.sc.src, MX-3) was recorded without its key (the track renders alone) and taken out of the live chain.
+- Fix (block API-115, a freezeTrack wrapper after API-111): the freeze stops before the first such device ('up to' the one before it; first in the chain = without effects). taskAPI_115 (for: task API-115) 7/7; taskAPI_109 22/22, taskNP_6 17/17, lint and smoke clean. Lane K: nothing to do.
+Summary line: freezing a track with a sidechained compressor or Black Hole keeps them working; nothing for the user to decide.
