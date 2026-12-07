@@ -26,10 +26,9 @@
 - NP is COMPLETE, native port line open. Done: NP 11's follow in-step check (v0.903, api35*, taskAPI_35). NP 14 native STFT measured
   7 Dec: web STFT+ISTFT 0.74 s per minute of mono on the runner, edits only process the selection: not worth porting (low rank).
   Engine checks pass on alengine 1.18 (worker 2). Native port line: only rack chain meters left (a new feature: the user decides; NP 16's read-outs were done by NP 21).
-- 7 Dec worker 2 run 8: UP round 14 complete on v0.903 (taskUP_7 test-only timing fix). taskAPI_37 (Proxima Render: undo, values, busy, silent) 10/10.
-  QA: taskOV6a rewritten for the tooltip bar (35/35), taskOV2a Light mode = pmSetStop(1) (41/41): both off the list (15 lines left).
-  7 more UI tests (taskLK fixed, 32/32) call pmSetOn(true) for Light mode: it now keeps stop 2; use pmSetStop(1) when one of them fails.
-  Proxima R12 notes closed (Selected row dimmed only in Delta, by design). AS2 needs (cockpit has no Pitch snap/Snap time/Accent/Loop) stays for the user.
+- 7 Dec worker 2 run 9 (13:30-14:35 UTC): taskOV1/OV2b Light = pmSetStop(1) (OV2b 26/26 off the list); api_qs_attack.py (API-60, Quasar dsp 15
+  attack vs lab law, 30/30); taskAO 63/63 (recorder rebuilt after an engine restart + a warm-up play: first play after a solo change hits ~29 ms
+  early, note for lane J); taskSP1 on the eight splash drawings 179/221 (rest waits on lane Q/SC). Worker 2 numbers its tasks from API-60.
 ## Tips
 - Never `git add -A` after UI tests (.png files: `git clean -fdq -- '*.png'`). backlog-log rebase conflicts are appends: delete marker lines.
 - Push loop: pull --rebase, drop markers, push; retry on 'cannot lock ref'. main moves every 1-2 minutes.
