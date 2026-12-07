@@ -14907,3 +14907,10 @@ Summary line: task GEM: added plain-language user manual page for Saturate (`doc
 ## 7 Dec 2026: task API run (worker 1: QA list re-checked on v0.903)
 - Re-ran 7 noted QA tests: taskAS4_2 (20/20), taskUP_6 and taskPW_2 (13/13) now pass and are off docs/lanes/qa-queue.md; taskFT_F7b (takes), taskSP1 (obsolete splash set) and taskAO (empty reference export, headless) fail as their notes say.
 Summary line: QA list down to 17 lines; no app change.
+
+## 7 Dec 2026, 13:10 Brussels: task NB, the Limiter's True peak 4x in 421Thalamus (alengine 1.19)
+- Tag: native-app-116 is out (my alengine 1.18 build, Bitcrusher Anti-alias). No new 'NB needs' or 'NB: please request a build'. FT-F33a's native 'ftrack' need: its three gaps (meters, costs, Output lane) were closed by NP 9's scene split and F33b's macro lanes; devices inside chains have no automation lanes on the page either, so no native Rack now (only if asked).
+- Done (lane N's SQ4 note, sq-next.md 'Native (NB) still needs SQTP'): the Limiter's style "True peak 4x" ('tp4') played the old clean limiter in 421Thalamus. Now core/dev_dynamics.h SqTp is SQTP ported line by line (BS.1770 4x detection, the 4x clip as an error signal, latency look-ahead + 18 as the page's fxLat); the display's i/o/g every 1024 frames as the worklet. The export safety limiter already runs on the page after a 421Thalamus render (postProc), so nothing else to port.
+- Checks: new counted nb_tp4_check in ci_local (53rd): same samples as SQTP from index.html in node (max diff 0), true peak -1.00 dBTP on a hot signal, quiet passes untouched 114 frames late, clean style unchanged. ci_local 53/53 + app 3/3; fx_check 452/452. Build requested.
+- Test on your Mac: 1) Put a Limiter on a loud drum loop, Style True peak 4x, Ceiling -1 dB, Gain +8 dB. 2) Play: louder and held under -1 dB with no crackle; the display's gain reduction moves. 3) Switch Style to Transparent and back while playing: no click, no silence.
+- Summary line: task NB (alengine 1.19): the Limiter's True peak 4x style now plays in 421Thalamus exactly as SQTP (new check nb_tp4_check, ci_local 53/53); build requested.

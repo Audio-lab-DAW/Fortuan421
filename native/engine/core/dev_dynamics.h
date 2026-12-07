@@ -4,6 +4,7 @@
 // is float, the order of operations is the JavaScript order, no fused multiply-add (-ffp-contract=off).
 // Meter fields are kept because they are state the interface reads (the engine keeps all state).
 #pragma once
+#include <memory>
 #include <vector>
 #include "device.h"
 
@@ -16,6 +17,114 @@ inline double tpk(double s0, double s1, double s2, double s3) {
     return js::max(js::abs((-s0 + 9 * s1 + 9 * s2 - s3) / 16), js::abs((-9 * s0 + 111 * s1 + 29 * s2 - 3 * s3) / 128),
                    js::abs((-3 * s0 + 29 * s1 + 111 * s2 - 9 * s3) / 128));
 }
+
+// ---------- task NB 1.19 (lane N's SQ4, sq-next.md 'Native (NB) still needs SQTP'): the Limiter's style "True peak 4x" ('tp4') ----------
+// SQTP in index.html, line by line: ITU-R BS.1770-5 4x detection (48 taps), both channels linked, min-hold + moving average over the
+// look-ahead, two release followers, then a 4x clip done as an error signal (low-passed back and subtracted). Latency look-ahead + 18
+// (the page's fxLat counts it). Float32Array -> float, Float64Array -> double, as in the page.
+struct SqTp {
+    static const double* H() {
+        static const double h[48] = {0.001708984375,0.010986328125,-0.0196533203125,0.033203125,-0.0594482421875,0.1373291015625,0.97216796875,-0.102294921875,0.047607421875,-0.026611328125,0.014892578125,-0.00830078125,-0.0291748046875,0.029296875,-0.0517578125,0.089111328125,-0.16650390625,0.465087890625,0.77978515625,-0.2003173828125,0.1015625,-0.0582275390625,0.0330810546875,-0.0189208984375,-0.0189208984375,0.0330810546875,-0.0582275390625,0.1015625,-0.2003173828125,0.77978515625,0.465087890625,-0.16650390625,0.089111328125,-0.0517578125,0.029296875,-0.0291748046875,-0.00830078125,0.014892578125,-0.026611328125,0.047607421875,-0.102294921875,0.97216796875,0.1373291015625,-0.0594482421875,0.033203125,-0.0196533203125,0.010986328125,0.001708984375};
+        return h;
+    }
+    static const double* HP() {
+        static double hp[48]; static bool done = false;
+        if (!done) { const double* h = H(); for (int p = 0; p < 4; p++) for (int k = 0; k < 12; k++) hp[4 * k + p] = h[p * 12 + k] * .25; done = true; }
+        return hp;
+    }
+    double sr; int D;
+    std::vector<float> dl[2];
+    int w = 0, qw = 0;
+    double hq[2][24] = {}, yq[2][24] = {}, yr[2][16] = {}, E[2][64] = {};
+    double ez = 99, sp = 0, e1 = 1, e2 = 1, n = 0, ip = 0, op = 0, mn = 1, cut = 0;
+    int L = -1, W = 0, Q = 0, qh = 0, qt = 0;
+    std::vector<double> ring, dq, dv;
+    double sum = 0;
+    explicit SqTp(double rate) : sr(rate) {
+        (void)HP();
+        D = (int)js::ceil(sr * .011) + 32;
+        dl[0].assign(D, 0.0f); dl[1].assign(D, 0.0f);
+    }
+    void reset(int look) {
+        L = look; W = look + 1; ring.assign(W, 1.0); sum = W; Q = 2 * W + 4;
+        dq.assign(Q, 0.0); dv.assign(Q, 0.0); qh = 0; qt = 0;
+    }
+    int lat() const { return L + 18; }
+    static double seg(const double* q, int w) {
+        const double* h = H(); double m = 0;
+        for (int p = 0; p < 48; p += 12) { double s = 0; for (int k = 0; k < 12; k++) s += h[p + k] * q[w + 11 - k]; if (s < 0) s = -s; if (s > m) m = s; }
+        return m;
+    }
+    void run(const float* Lin, const float* Rin, float* oL, float* oR, int cnt, const Params& p) {
+        const double* h = H(); const double* hp = HP();
+        const double gi = dB(p.orNum("gain", 0)), go = dB(p.orNum("out", 0)), ce = dB(p.nnNum("ceil", -.3)), cl = ce * go;
+        const int look = (int)js::max(1, js::min(js::round(.01 * sr), js::round(p.orNum("look", 2) * sr / 1000)));
+        if (look != L) reset(look);
+        const double rel = js::max(5, p.orNum("rel", 120)) / 1000, rc1 = 1 - js::exp(-1 / (rel * .12 * sr)), rc2 = 1 - js::exp(-1 / (rel * sr));
+        const int d0 = look + 6;
+        double* hA = hq[0]; double* hB = hq[1]; double* yA = yq[0]; double* yB = yq[1];
+        double* rA = yr[0]; double* rB = yr[1]; double* EA = E[0]; double* EB = E[1];
+        for (int i = 0; i < cnt; i++) {
+            const double l = Lin[i] * gi, r = Rin[i] * gi;
+            hA[qw] = hA[qw + 12] = l; hB[qw] = hB[qw + 12] = r;
+            const int wq = qw == 11 ? 0 : qw + 1;
+            double a = 0;
+            for (int k = wq; k < wq + 12; k++) { const double u = std::fabs(hA[k]), v = std::fabs(hB[k]); if (u > a) a = u; if (v > a) a = v; }
+            double sg = std::max(std::max(std::fabs(hA[wq + 5]), std::fabs(hA[wq + 6])), std::max(std::fabs(hB[wq + 5]), std::fabs(hB[wq + 6])));
+            if (a * 2.0229 > ce && sg < a * 2.0229) sg = std::max(sg, std::max(seg(hA, wq), seg(hB, wq)));
+            const double pk = sg > sp ? sg : sp; sp = sg; if (pk > ip) ip = pk;
+            const double need = pk > ce ? ce / pk : 1;
+            while (qt != qh && dv[(qt - 1 + Q) % Q] >= need) qt = (qt - 1 + Q) % Q;
+            dq[qt] = n; dv[qt] = need; qt = (qt + 1) % Q;
+            while (dq[qh] <= n - W) qh = (qh + 1) % Q;
+            const double m = dv[qh]; const int kk = (int)std::fmod(n, (double)W);
+            sum += m - ring[kk]; ring[kk] = m;
+            const double ga = std::min(1.0, sum / W);
+            e1 = ga < e1 ? ga : e1 + (ga - e1) * rc1; e2 = ga < e2 ? ga : e2 + (ga - e2) * rc2;
+            const double g = (ga >= 1 && e1 >= 1 && e2 >= 1) ? 1 : (e1 + e2) * .5;
+            dl[0][w] = f32(l); dl[1][w] = f32(r);
+            const int rp = (w - d0 + D) % D;
+            const double yl = (double)dl[0][rp] * g * go, yrr = (double)dl[1][rp] * g * go;
+            w = (w + 1) % D; if (g < mn) mn = g;
+            yA[qw] = yA[qw + 12] = yl; yB[qw] = yB[qw + 12] = yrr;
+            const int t = ((int64_t)n * 4) & 63;
+            double b = 0;
+            for (int k = wq; k < wq + 12; k++) { const double u = std::fabs(yA[k]), v = std::fabs(yB[k]); if (u > b) b = u; if (v > b) b = v; }
+            if (b * 2.0229 > cl) {
+                bool any = false;
+                for (int ph = 0; ph < 4; ph++) {
+                    double s = 0, zz = 0; const int o = ph * 12;
+                    for (int k = 0; k < 12; k++) { s += h[o + k] * yA[wq + 11 - k]; zz += h[o + k] * yB[wq + 11 - k]; }
+                    const double ea = s > cl ? s - cl : s < -cl ? s + cl : 0, eb = zz > cl ? zz - cl : zz < -cl ? zz + cl : 0;
+                    EA[(t + ph) & 63] = ea; EB[(t + ph) & 63] = eb; if (ea != 0 || eb != 0) any = true;
+                }
+                if (any) ez = 0; else ez++;
+            } else {
+                for (int ph = 0; ph < 4; ph++) { EA[(t + ph) & 63] = 0; EB[(t + ph) & 63] = 0; }
+                ez++;
+            }
+            const int ri = (int)((int64_t)n & 15), dl12 = (int)(((int64_t)n - 12) & 15);
+            rA[ri] = yl; rB[ri] = yrr;
+            double ol = rA[dl12], orr = rB[dl12];
+            if (ez < 14) {
+                double da = 0, db = 0; const int t1 = t + 1;
+                for (int k = 0; k < 48; k++) { const int j = (t1 - k) & 63; da += hp[k] * EA[j]; db += hp[k] * EB[j]; }
+                ol -= da; orr -= db; cut++;
+            }
+            ol = ol > cl ? cl : ol < -cl ? -cl : ol; orr = orr > cl ? cl : orr < -cl ? -cl : orr;
+            oL[i] = f32(ol); oR[i] = f32(orr);
+            const double apk = std::max(std::fabs(ol), std::fabs(orr)); if (apk > op) op = apk;
+            qw = wq; n++;
+        }
+    }
+    void flushTiny() {
+        for (auto& a : hq) for (double& v : a) Processor::z(v);
+        for (auto& a : yq) for (double& v : a) Processor::z(v);
+        for (auto& a : yr) for (double& v : a) Processor::z(v);
+        for (auto& a : E) for (double& v : a) Processor::z(v);
+        Processor::z(e1); Processor::z(e2); Processor::z(sum);
+    }
+};
 
 // ---------- true-peak look-ahead limiter ----------
 struct Lim : Processor {
@@ -33,6 +142,7 @@ struct Lim : Processor {
     int qh = 0, qt = 0;
     double nn = 0;  // this.n
     int w = 0;
+    std::unique_ptr<SqTp> sqt;   // task NB 1.19: style 'tp4', made on its first use (as the worklet's this.sqt)
     explicit Lim(RenderContext& ctx) : sr(ctx.sampleRate) {
         D = (int)js::ceil(sr * .03) + 16;
         dl[0].assign(D, 0); dl[1].assign(D, 0);
@@ -50,6 +160,13 @@ struct Lim : Processor {
         const double gi = dB(p.orNum("gain", 0)), go = dB(p.orNum("out", 0)), ce = dB(p.nnNum("ceil", -.3));
         const bool tp = p.notFalse("tp");
         const std::string st = p.orStr("style", "clean");
+        if (st == "tp4") {   // task NB 1.19: the worklet's line: t.run(...), then {i,o,g} every 1024 frames from SQTP's own peaks
+            if (!sqt) sqt.reset(new SqTp(sr));
+            sqt->run(Lin, Rin, oL, oR, n, p);
+            c += n;
+            if (c >= 1024) { c = 0; lastIn = sqt->ip; lastOut = sqt->op; lastGain = sqt->mn; sqt->ip = sqt->op = 0; sqt->mn = 1; drSeq++; }
+            return;
+        }
         double look = js::max(1, js::round(p.orNum("look", 2) * sr / 1000));
         if (st == "aggressive") look = js::max(1, js::shr(look, 2));
         if (look != L) reset((int)look);
@@ -106,6 +223,7 @@ struct Lim : Processor {
     void flushTiny() override {
         for (auto& hh : h) for (double& v : hh) z(v);
         z(e1); z(e2); z(a); z(ap); z(am); z(mn); z(ip); z(op); z(c); z(sum);
+        if (sqt) sqt->flushTiny();
     }
 };
 
