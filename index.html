@@ -7616,10 +7616,10 @@ function kbRowsMenu(b){const old=document.querySelector('.kbrm');if(old)old.remo
 document.addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.closest('#kbov .kbrows');if(!b)return;e.preventDefault();e.stopPropagation();kbRowsMenu(b)},true);
 const KBMINI={qwerty:340,pads:256};
 {const st=document.createElement('style');st.textContent=['/* task KBR 8: compact = borderless keys, the tab (grip, Full size, pin) sticks out at the top right */',
- '#kbov.kbcmpw{overflow:visible!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:0 10px 28px rgba(0,0,0,.45)!important;border-radius:8px}',
+ '#kbov.kbcmpw.kbcmpw{overflow:visible!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:0 10px 28px rgba(0,0,0,.45)!important;border-radius:8px}',
  '#kbov.kbcmpw::before,#kbov.kbcmpw::after{display:none!important}',
  '#kbov.kbcmpw .kbbody{border-radius:8px;overflow:hidden;gap:3px;background:rgba(10,11,14,.88)}#kbov.kbcmpw.kbpinned{background:rgba(var(--gtr2),.32)!important;box-shadow:none!important}#kbov.kbcmpw.kbpinned .kbbody{background:transparent}',
- '#kbov.kbcmpw .kbh{position:absolute!important;right:10px;bottom:100%;height:24px!important;margin:0!important;padding:0 3px 0 9px;gap:6px!important;justify-content:flex-end!important;border-radius:9px 9px 0 0;background:rgb(var(--gtr2));border:1px solid rgba(255,255,255,.16);border-bottom:0;cursor:grab}',
+ '#kbov.kbcmpw.kbcmpw .kbh{position:absolute!important;right:10px;bottom:100%;height:24px!important;margin:0!important;padding:0 3px 0 9px;gap:6px!important;justify-content:flex-end!important;border-radius:9px 9px 0 0;background:rgb(var(--gtr2));border:1px solid rgba(255,255,255,.16);border-bottom:0;cursor:grab}',
  '#kbov.kbcmpw .kbh>:not(.kbgrip):not(.kbpin):not(.kbc){display:none!important}#kbov.kbcmpw .kbgrip{width:16px!important;height:12px!important;background-size:5px 4px!important}',
  '#kbov.kbcmpw .kbh .kbpin{height:20px;min-height:20px!important;min-width:22px;padding:0}#kbov.kbcmpw .kbk2 i small{display:none}#kbov.kbcmpw.kbcmpw .kbh>.kbc.kbc{display:inline-flex!important}'].join('');document.head.appendChild(st)}
 
