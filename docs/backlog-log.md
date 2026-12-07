@@ -15612,3 +15612,7 @@ Summary line: every device and instrument has a native version; the three engine
 ## 7 Dec 2026: task API run (worker 1: Bounce to new audio track on the new instruments)
 - taskAPI_113 (for: v0.908): 'Bounce to new audio track' on Quasar and Proxima Centauri goes through the stand-in 421Thalamus bounce (instrument and note in its scene), the new audio track right after holds the engine's sound, the original is muted, the scene plays the new clip and the muted original at 0, Undo takes it back: 11/11. No app change.
 Summary line: one more device test passes (bounce of Quasar and Proxima in the native app), nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: stems of the new instruments)
+- taskAPI_114 (for: v0.908): stems of Quasar and Proxima Centauri go through the stand-in 421Thalamus (NP 5's path): only that track with its instrument and note, straight to the master, its send into a Black Hole return left out; a frozen Quasar's stem plays its recording as audio: 10/10. No app change.
+Summary line: one more device test passes (stem export of Quasar and Proxima), nothing for the user to decide.
