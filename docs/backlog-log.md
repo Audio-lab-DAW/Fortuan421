@@ -15190,3 +15190,7 @@ Summary line: task GEM: added plain-language user manual page `docs/manual/filte
 ## 7 Dec 2026: task API run (worker 2: native sweep on alengine 1.22)
 - tools/native-lab/api_native_sweep.sh on alengine 1.22 (NB's flush-to-zero tails): 16 of 16 gates PASS, now including both denormal checks (57 effects, 39 instruments: Hall and Bouncing ball no longer stall) and the tail-sleep check at the live and the export grid (230 + 230).
 Summary line: alengine 1.22 sweep 16/16 PASS; NB's Hall/Bouncing ball fix confirmed, nothing open for NB from the sweep.
+
+## 7 Dec 2026: task API run (worker 2: the three new devices' lab checks on alengine 1.22)
+- bh_ref_check 6/6, as_lattice_check 4/4, nb_quasar_check and as3_acen_check PASS on alengine 1.22; the sweep's knob-click reports ran too (report only). Nothing for NB or the device lanes.
+Summary line: Black Hole, Quasar and Proxima Centauri lab checks all pass on alengine 1.22.
