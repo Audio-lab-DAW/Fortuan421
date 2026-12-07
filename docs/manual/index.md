@@ -4,6 +4,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 
 ## Instruments
 - [Fractal](fractal.md) — Pulse-pattern synth (and effect) with step and freehand drawing for gates, pumps, tuned growls, rattles, and crackle clouds.
+- [Kick Designer](kick-designer.md) — Synthesized kick drum with draggable and freehand pitch/amp curves, five click layers, anti-aliased drive, key tracking, and Drum kit stacking.
 - [Proxima Centauri](proxima-centauri.md) — Alien spaceship synth for tight bass, metallic ticks, laser zaps, talking transmissions, and risers (421Thalamus).
 - [Psy Bass](psy-bass.md) — Dedicated psytrance rolling bass with phase-locked saw/square, 24 dB ladder or 12 dB filter, attack tick and pitch blip, kick-synced gate, and step rolls.
 - [Quasar](quasar.md) — Black-hole one-shot and keyboard instrument built from merger chirps, ringdown bells, galaxy-cluster drone, and glowing disk gas (421Thalamus).

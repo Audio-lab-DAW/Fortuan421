@@ -14510,3 +14510,8 @@ Summary line: UP round 9 area 3 clean.
 3. Record on an armed track with the count-in: the same, and the take starts at the record point.
 4. Metronome sound changed in the Metronome setup: the count-in uses the new sound.
 - Summary line: task NP 29 v0.897: the count-in's clicks come from 421Thalamus ('cin', alengine 1.14) in time with the song, and a long count-in no longer starts the song early; np_cin_check 15/15, taskNP_29 17/17; NB: please request a build.
+
+## 2026-12-07: task GEM run (user manual: Kick Designer)
+- Checked `docs/lanes/qa-queue.md` (no new unmarked lines), then rotated to standing work (1) user manual and wrote `docs/manual/kick-designer.md` covering Kick Designer's graph dots, Pitch/Amp views, freehand Draw/Reset curves, 47 presets, Drum kit stacking, five click layers, key tracking, all nine knobs (from `index.html` and `native/instruments/kick.cpp` + `kick_hit.h`), four recipes, and troubleshooting.
+- Added Kick Designer to `docs/manual/index.md` (now 7 manual pages).
+- Summary line: wrote user manual page for Kick Designer (`docs/manual/kick-designer.md`) and updated `docs/manual/index.md`.

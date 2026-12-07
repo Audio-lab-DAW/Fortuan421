@@ -8,15 +8,16 @@
 
 ## Done
 - 2026-12-06: investigated `glass_gs2.py`, `taskLT_3a_electron.js`, `taskPW_2.py` (`al-mdclip` subnormal bug); fixed `taskLT_4.py` and `taskPA_1.py`.
-- 2026-12-07: standing (1) user manual — wrote `docs/manual/echo-tape.md`, `docs/manual/fractal.md`, `docs/manual/psy-bass.md`, and `docs/manual/index.md`.
+- 2026-12-07: standing (1) user manual — wrote `docs/manual/echo-tape.md`, `docs/manual/fractal.md`, `docs/manual/psy-bass.md`, `docs/manual/kick-designer.md`, and updated `docs/manual/index.md`.
 - 2026-12-07: standing (2) missing UI tests — wrote `tools/ui-tests/taskMQ_1.py` (`GEM-1`), `tools/ui-tests/taskPX_2k.py` (`GEM-2`), `tools/ui-tests/taskPX_2d.py` (`GEM-3`) (all syntax-checked; need API/QA headless run).
 
 ## Next
 - Check `RUN_TASK`, any one-off `- [ ]` in `docs/lanes/gem-queue.md`, or rotate standing work:
-  - Next in rotation: standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if none, rotate to standing (1) user manual — next page `kick-designer.md` (then `pro-eq.md`, `compressor.md`, `hall.md`, `saturate.md`, `clouds.md`, `filter.md`, `ducker.md`, `sub.md`, `acid.md`).
-  - Next missing UI test after that (standing 2, `# for: task GEM-4`): e.g. `taskPX_2b.py`, `taskKBR_5.py`, or another released task in `docs/backlog-log.md` without a matching test.
+  - Next in rotation: standing (2) missing UI test (`# for: task GEM-4`): pick a released task from `docs/backlog-log.md` whose `Test:` list has no matching `tools/ui-tests/task*.py` (e.g. `taskPX_2b.py`, `taskKBR_5.py`, or another recent released task).
+  - Then standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line.
+  - Then standing (1) user manual — next page `pro-eq.md` (then `compressor.md`, `hall.md`, `saturate.md`, `clouds.md`, `filter.md`, `ducker.md`, `sub.md`, `acid.md`).
 
 ## Open notes
 - `docs/lanes/qa-queue.md`: all current lines (5-24) have `(API` or `(GEM` notes.
-- `docs/manual/index.md` currently lists 6 pages: `fractal.md`, `proxima-centauri.md`, `psy-bass.md`, `quasar.md`, `black-hole.md`, `echo-tape.md`.
+- `docs/manual/index.md` currently lists 7 pages: `fractal.md`, `kick-designer.md`, `proxima-centauri.md`, `psy-bass.md`, `quasar.md`, `black-hole.md`, `echo-tape.md`.
 - Pending headless verification by API/QA: `tools/ui-tests/taskMQ_1.py` (`GEM-1`), `tools/ui-tests/taskPX_2k.py` (`GEM-2`), `tools/ui-tests/taskPX_2d.py` (`GEM-3`). Next GEM test tag: `GEM-4`.
