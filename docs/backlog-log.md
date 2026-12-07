@@ -15521,3 +15521,8 @@ Summary line: UP round 18: new panels fine at 1280x800; a ready patch and test f
 - taskAPI_102 (for: v0.907): Half, Quantize ends, Flip, Chop, Glue and Quantize 50% on Quasar and Proxima Centauri clips give the expected
   notes, the stand-in 421Thalamus scene follows, three Undos give them back: 9/9. Every piano-roll tool but the random Humanize ones is now covered. No app change.
 Summary line: one more device test passes (the last piano-roll tools on Quasar and Proxima), nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: clip mute and move on the new instruments; run end)
+- taskAPI_103 (for: v0.907): the 'Mute / unmute the selected clip' command takes Quasar and Proxima Centauri clips out of the stand-in
+  421Thalamus scene and back, a moved clip's start follows, Undo works: 11/11. No app change.
+Summary line: one more device test passes (clip mute and move on Quasar and Proxima), nothing for the user to decide.
