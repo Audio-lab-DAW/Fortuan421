@@ -14848,3 +14848,7 @@ Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on 
 - AS2 needs: the cockpit has no Pitch snap, Snap time, Accent or Loop control yet (plain panel only).
 - Test on your Mac: Proxima Centauri, Plain view: turn Pitch snap to +2 oct and play: each note swoops down onto its pitch; Accent 60 % with soft and hard notes: hard notes squelch brighter.
 - Summary line: v0.902: Proxima Centauri's plain panel shows Pitch snap, Accent, Snap time, Loop and Wave Restart; taskAPI_34 12/12.
+
+## 7 Dec 2026: task API run (worker 2: native port line opened, NP complete; run end)
+- NP's 'for later' checked: item 16's 'frame display/safety read-out' for user devices is already done (dev_xu.h sends NP 21's np_sg_out read-outs, like dev_xs.h). Left for the API native-port line, in order: item 11's follow in-step check still using the web latency (small, page npMc*/ftF39 follow side), item 14 native STFT for the spectral editor (speed only, big: split), rack chain meters (new in both engines). The mic input stays web by design. No change this run.
+- Summary line: native port line: next item = NP 11's follow in-step check; worker 2 run end (v0.902 pushed).

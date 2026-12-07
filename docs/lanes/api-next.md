@@ -22,6 +22,10 @@
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
   (read with AudioLab.run, backticks inside); UV_HOOKS.paintStats() for the view engine's page copies.
+- 7 Dec worker 2 run 7: UP R13 newest parts (Map song wave playing) clean; 18 new-device panel tests pass on v0.901; native lab checks pass on alengine 1.17,
+  as_ref_more.py cuts the dump's 0.01 s lead-in (length 17/20, click measured); v0.902 (API 34): Proxima's R4e ids on the plain panel (AS2 needs: cockpit).
+- NP is COMPLETE: native port line open. Next: NP 11's follow in-step check (web latency; page npMc*/ftF39), then 14 native STFT (split), rack chain meters.
+  NP item 16's xu read-out is already done (dev_xu.h + np_sg_out.h).
 ## Tips
 - Never `git add -A` after UI tests (.png files: `git clean -fdq -- '*.png'`). backlog-log rebase conflicts are appends: delete marker lines.
 - Push loop: pull --rebase, drop markers, push; retry on 'cannot lock ref'. main moves every 1-2 minutes.
@@ -31,5 +35,4 @@
 - Native build (x86): cmake into /tmp/nbuild with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2.
 - `tail` here may be a different build: use /usr/bin/tail -n N.
 - Check the other worker's newest log entry before an UP area (worker 2 also takes UP).
-- 7 Dec worker 2 run 6 (Opus, 75 min): taskUP_7/9/15 saved-UI fix; GEM's taskFT_F5 (note field 's') and taskSC_I2 run and activated; v0.900 apiScOff (scales-off hid the Shortcuts search, fader ticks stayed). UP R11 areas 6-8, R12 as above. Next standing: UP R12 area 7, GEM's next unrun test, devices, native (NP not complete), QA.
 - Tip: `pgrep -f 'ui-tests/task'` matches its own shell; wait on the test command itself.
