@@ -17,9 +17,8 @@
 - api18a.py 2D calls per canvas; api31a.py drawImage census; heap.py garbage census; api23a.py element census; api15a/b glass probes;
   frame_budget.py --size gate --secs 6; style_trace.py --why; layerize_bisect.py. Glass engine stats: GLE.g.stats, GLF.L[i].g.stats, DVG.g.stats
   (read with AudioLab.run, backticks inside); UV_HOOKS.paintStats() for the view engine's page copies.
-- NP is COMPLETE, native port line open. Done: NP 11's follow in-step check (v0.903, api35*, taskAPI_35). NP 14 native STFT measured
-  7 Dec: web STFT+ISTFT 0.74 s per minute of mono on the runner, edits only process the selection: not worth porting (low rank).
-  Engine checks pass on alengine 1.18 (worker 2). Native port line: only rack chain meters left (a new feature: the user decides; NP 16's read-outs were done by NP 21).
+- NP COMPLETE. NP 14 native STFT: not worth porting (0.74 s per minute of mono, selection only). Native port line: only rack chain
+  meters left (a new feature: the user decides).
 ## Tips
 - Never `git add -A` after UI tests (.png files: `git clean -fdq -- '*.png'`). backlog-log rebase conflicts are appends: delete marker lines.
 - Push loop: pull --rebase, drop markers, push; retry on 'cannot lock ref'. main moves every 1-2 minutes.
