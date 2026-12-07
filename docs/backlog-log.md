@@ -14825,3 +14825,13 @@ Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on 
 - Started at 57 minutes. No index.html change since v0.901, no new task RG entry, NP not complete, speed row 15 still waits on the Mac report.
 - Lint and start-up smoke test on v0.901 pass (5636 functions, frames p50 16.7 ms). No app change.
 - Summary line: v0.901 still clean; every standing API item waits on a new release, the Mac report or NP.
+## 7 December 2026: task NP complete (lane V, wind-down run 4 of 4)
+- task NP complete. Ported to 421Thalamus since 4 Dec (29 items, v0.632 to v0.897, alengine up to 1.14): fair compare, Sampler zones, slides and pressure in clips plus live MPE, stems, Bounce tap and Freeze, tempo maps, the Mastering album, racks, MIDI clock and time code, Sing Synth and Mouth Kit, Reference A/B and the listening modes, user devices, script effects and instruments with their read-outs, Voice Live, Capture's master buffer, a MIDI keyboard (page then shell fast path), the count-in clicks.
+- Final numbers (this run, on v0.901 main): taskNP_29 17/17, taskNP_27 14/14; last native checks as logged: np_cin_check 15/15, np_fastmidi_check 21/21, np_retro_check 13/13, ci_local --app 45/45 + app 3/3. 26 taskNP page tests in tools/ui-tests.
+- For later (not started, never open-ended): (14) the spectral editor's render with a native STFT, for speed only (the JS render works); meters per rack chain (the web engine has none either); the microphone, recording and Capture's input buffer stay in the web engine (they read the mic); follow's in-step check for MIDI clock still uses the web latency; sample-exact MIDI out from the engine only if asked.
+### Test on your Mac: task NP (all, after the next Fortuan build)
+- Arm an instrument track and play your MIDI keyboard: the sound comes from 421Thalamus with no extra delay, also while the page is busy.
+- Record with a 2-bar count-in: the clicks land in time and the song starts on the bar, not early.
+- Capture "keep what you just heard" after playing: the kept audio is the mix you heard.
+- Sing Synth and Mouth Kit still play; Reference A/B, Mono/Swap/Dim work; a user device and a script effect sound in 421Thalamus.
+- Summary line: task NP complete: 29 items ported to 421Thalamus (v0.632-v0.897), last checks pass (taskNP_29 17/17, taskNP_27 14/14); for later: native STFT, rack chain meters; mic and recording stay web.

@@ -32,9 +32,8 @@ postProc on the rendered buffer), mix snapshots (FT-F29: song data), rack macros
   wrapped, np27, taskNP_27). Run 2 = NP 28 v0.845: shell fast path (lt-midi.js window sends 'al:native-live' itself; new
   shell channel 'al:np-port', page npFm*; np28_shell.py + np28.py; np_fastmidi_check in ci_local, taskNP_28 + _electron).
   Run 3 = NP 29 v0.897, alengine 1.14: count-in clicks in the engine ('cin', mix/np_cin.h, np_cin_check, taskNP_29; page
-  npCi* sends 'cin' before NB's 'play' and the whole head start, the old 2 s cap gone). The web ctx still runs during a count-in
-  (the page's clock); PW's 'count' reason stays. Run 4 (last): log
-  'task NP complete' + for later (14 native STFT; rack chain meters: the web has none either; mic/recording stay web).
+  npCi* sends 'cin' before NB's 'play' and the whole head start, the old 2 s cap gone). PW's 'count' reason stays.
+  Run 4 (7 Dec): 'task NP complete' logged. LANE FINISHED: no new work. For later: 14 native STFT, rack chain meters, mic stays web.
 ## Anchors
 - nbScene, nbApi (wrapped by NP 7 npTmApi and NP 29 as Proxies: never assign onto its object), nbBounceOk, ftXfG; native
   mix/scene_load.h, ci_local.sh --app. Engine shown as 421Thalamus, code names stay (CLAUDE.md).
