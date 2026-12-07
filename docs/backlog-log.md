@@ -15429,3 +15429,6 @@ Summary line: API-90 grouping check for Quasar and Proxima Centauri, 10/10.
 ## 7 Dec 2026: task NB run (22:45 Brussels)
 - native-app-122 is out (commit 95666cb: desktop/ version and update notes only, no native change; engine still alengine 1.22). No new 'NB needs' or 'NB: please request a build'; API's Freeze/Bounce guard is for lanes QS3/AS4 (page side), not NB. N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes; no build requested.
 Summary line: task NB: native-app-122 out (page/desktop only, alengine 1.22); nothing open for NB.
+## 7 Dec 2026: task API run (worker 1: new devices, sends into a Black Hole return)
+- tools/ui-tests/taskAPI_91.py (for: v0.907): Quasar (retNew send 0.5) and Proxima Centauri (0.25) send into a Black Hole return; the 421Thalamus scene has both sends, the return carries the device and feeds the master, both clips arrive with every note, mute and solo silence the right nodes, a send at 0 drops out. 9/9, no app change.
+Summary line: API-91 send/clip/mute/solo check for the three new devices, 9/9.
