@@ -1491,7 +1491,7 @@ body.fxmin .sbox,body.fxmin .pmhero,body.fxmin .pmfps,body.fxmin .pmlist,body.fx
 .psst button:focus-visible{outline:1px solid #ff5ec8}
 .emd .psum{color:#b7bccb;font-size:var(--fs1);line-height:1.3;white-space:normal}
 /* Fractal (pulse-pattern synth and effect, v0.191) */
-#fxin .frwmh{display:inline-flex;align-items:center;overflow:visible!important}#fxin svg.frwm{display:block;height:22px;width:100px}#fxin .dev:is(.ckd,.pbx-crk).du.ds>.devh.devh{background:color-mix(in srgb,#7fe7ff 8%,rgba(255,255,255,.03))!important}
+#fxin .frwmh{display:inline-flex;align-items:center;overflow:visible!important}#fxin svg.frwm{display:block;height:22px;width:124px}#fxin .dev:is(.ckd,.pbx-crk).du.ds>.devh.devh{background:color-mix(in srgb,#7fe7ff 8%,rgba(255,255,255,.03))!important}
 .emd.vgd.vfd.ckd .emc .smtg.on{background:#ff5fa2;color:#1a0610}.emd.vgd.vfd.ckd .emk{--kc:#ff5fa2}.emd.ckd .emc select{max-width:118px}
 .phset{display:flex;flex-direction:column;gap:8px;margin-top:4px}#phPrev{width:100%;height:92px;border-radius:7px;border:1px solid rgba(255,255,255,.08);display:block}
 .phrow{display:flex;gap:10px;align-items:flex-start}.phrow>span{flex:0 0 70px;font-size:var(--fs2);color:var(--mut);padding-top:6px}
@@ -1620,7 +1620,7 @@ body.fxmin #prHead{box-shadow:none}
 #fxin .dev.du.ds>.devh>svg{width:20px;height:20px;flex:none}
 #fxin .dev.du.ds>.devh>span{writing-mode:vertical-rl!important;transform:rotate(180deg);flex:1 1 auto!important;min-height:0!important;max-height:none;overflow:hidden!important;text-overflow:ellipsis;white-space:nowrap;margin:0!important;text-align:end;font-size:var(--fs2);line-height:22px;letter-spacing:.01em}
 #fxin .dev.du.ds>.devh>span.frwmh{writing-mode:horizontal-tb!important;transform:none;position:relative;width:22px;overflow:visible!important}
-#fxin .dev.du.ds>.devh>span.frwmh svg.frwm{position:absolute;left:50%;top:0;width:100px;height:22px;transform-origin:0 0;transform:rotate(-90deg) translate(-100px,-11px)}
+#fxin .dev.du.ds>.devh>span.frwmh svg.frwm{position:absolute;left:50%;top:0;width:124px;height:22px;transform-origin:0 0;transform:rotate(-90deg) translate(-124px,-11px)}
 #fxin .dev.du.ds>.devh>.dsrm,#fxin .dev.du.ds.dushut.dushut.dushut>.devh.dsl.dsl>.dsrm.dsrm.dsrm.dsrm{display:inline-flex!important;align-items:center;justify-content:center;width:22px;min-width:22px;height:22px;min-height:22px;padding:0!important;margin:0!important;flex:none;color:#7f8593;background:transparent!important;border:0!important;border-radius:6px;cursor:pointer;position:static!important;font-size:0;line-height:0px}
 #fxin .dev.du.ds>.devh>.dsrm svg{width:14px;height:14px;display:block}
 #fxin .dev.du.ds>.devh>.dsrm:hover{color:#ff7a7a;background:rgba(255,90,90,.15)!important}
@@ -8498,7 +8498,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.851',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.852',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -18491,8 +18491,12 @@ const CRKTIP={ns:'How many steps the pattern has before it starts again. Each st
   det:'Two saws: how far the second saw is tuned away from the first.',sub:'Saw and sub: the level of the sine one octave below.',vs:'How much the loudness follows how hard a note is played.'};
 for(let i=0;i<8;i++)CRKTIP['l'+(i+1)]='Level of pulse '+CRKL8[i]+' in the pattern, as in your drawing: each step has its own height.';
 /* the name in the title row as a small wordmark: FRACTAL in a pink to amber gradient, with the user's drawing underneath (spikes A B C, small, tall, middle) */
-function crkMark(){/* task DVA 2 (the user's pick "1 Ice", 6 Dec 2026): no glow, no gradient; thin wide-spaced upright letters in ice blue with a hairline beside them */
-  return '<svg class="frwm" viewBox="0 0 100 22" width="100" height="22" role="img" aria-label="Fractal"><text x="1" y="14.5" font-family="Inter,-apple-system,system-ui,sans-serif" font-weight="600" font-size="12" letter-spacing="4.2" fill="#7fe7ff">FRACTAL</text><path d="M1 20.5H97" stroke="#7fe7ff" stroke-width="1" opacity=".4"/></svg>'}
+function crkMark(){/* task DVA 4 (the user, 7 Dec 2026): heavy italic letters cut into five fine slices, every other one shifted a little (readable, no glow), over a measuring scale with a longer tick every fifth; ice blue (task DVA 2) */
+  const W=124,c='#7fe7ff',n=5,y0=2.9,h=13.2/n;let cl='',tx='',tk='';
+  for(let i=0;i<n;i++){cl+='<clipPath id="frws'+i+'"><rect x="0" y="'+(y0+i*h).toFixed(2)+'" width="'+W+'" height="'+(h-.45).toFixed(2)+'"/></clipPath>';
+    tx+='<g clip-path="url(#frws'+i+')"><text x="'+(i%2?1.9:2.6)+'" y="15.6" font-family="Inter,-apple-system,system-ui,sans-serif" font-weight="900" font-style="italic" font-size="16.5" letter-spacing="2.3" fill="'+c+'">FRACTAL</text></g>'}
+  for(let i=0;i<31;i++)tk+='M'+(2+i*4)+' 21.6v-'+(i%5?1.7:3.2);
+  return '<svg class="frwm" viewBox="0 0 '+W+' 22" width="'+W+'" height="22" role="img" aria-label="Fractal"><defs>'+cl+'</defs>'+tx+'<path d="'+tk+'" stroke="'+c+'" stroke-width=".8" opacity=".55" fill="none"/></svg>'}
 function crkMarks(){try{for(const sp of fxin.querySelectorAll('.dev.ckd>.devh>span,.dev.pbx-crk>.devh>span,.dev.ckd .devh>span:not(.dusp),.dev.pbx-crk .devh>span:not(.dusp)')){if(sp.querySelector('svg.frwm')||sp.children.length||sp.textContent.trim()!=='Fractal')continue;sp.innerHTML=crkMark();sp.title='Fractal';sp.classList.add('frwmh')}}catch(e){}}
 const CRKMD=[['p','Pulse'],['s','Pump']],CRKWV=[['saw','Saw'],['sq','Square'],['sin','Sine'],['noi','Noise'],['2saw','Two saws'],['sub','Saw and sub']],CRKKF=[['off','Off'],['p','Pulse = key'],['c','Pattern = key']];
 const crkG=(o,k)=>{const v=o[k];return v!=null&&v!==''&&isFinite(+v)?+v:CRKP[k][2]};

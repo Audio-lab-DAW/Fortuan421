@@ -18,3 +18,4 @@ v0.844: light engine: lit controls are shaded as bevelled bodies: a thin highlig
 v0.845: a MIDI keyboard's keys reach 421Thalamus straight from the app, without waiting for the screen (task NP 28; needs the next build).
 v0.849: keyboard piano: a taller single-row piano and shorter stacked rows; rows are picked from a drop-down arrow on the Piano button (the rows switch is gone) (task KBR 6).
 v0.850: light engine everywhere: every lit button (mute, solo, record, play, loop, metronome, keyboard ...) on tracks, mixer, top bar and transport casts light in its own colour; the selected track and mixer channel shine faintly round themselves; hairline highlights that follow round frames; a very faint flat grain where no light falls (task LSP 8).
+v0.852: Fractal: the title on the side bar is now heavy italic letters cut into fine slices over a measuring scale, in ice blue (task DVA 4).
