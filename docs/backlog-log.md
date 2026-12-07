@@ -14982,9 +14982,9 @@ Summary line: taskOV2a passes again (41/41), QA list 15 lines.
 
 ## 7 Dec 2026: task API run (worker 1: every native effect's cost in silence)
 - New tools/native-lab/api_fx_idle_cost.cpp (task API-39): all 57 effects of 421Thalamus at the app's defaults, run as the engine runs them (WorkletShell), on a plucked chord then 10 s of silence: finite, cost while playing (most: Black Hole 5.2 %, Reverb 3.4 % of a runner core), and whether they stop costing once silent. 50 stop by themselves; PASS with 7 'known'.
-- SND needs (lane L, FXDEF): a freshly inserted Timeless delay (tdelay) rings forever at about -13 dB: its default Feedback 45 % with Drive 35 % gives the loop a gain of ~1.25 (index.html's own tdfb note, line ~22358); the presets were moved to tdfb() (Warm tape: 16 %), the plain default was not. Suggested default: 16 % (tdfb(.55,35)). Same in the web engine (the native one is a faithful port).
+- Timeless delay (tdelay): its FXDEF default (Feedback 45 % with Drive 35 %, loop gain ~1.25) rings for ever at about -13 dB. Corrected the same day: this is known and handled; a new Timeless delay starts on its first, stable preset (FXXTRA.tdelay, index.html ~22373: 'the old default builds up for ever and stays for the demos'). Nothing for lane L.
 - NB needs (new docs/perf/later.md row 34): blur, conv, crk, etape, reverb and vdelay always say runsOnSilence(), so each instance keeps costing 0.5 to 3 % of a core for as long as the song plays, also with its output at 0.
-- Summary line: API-39, the native effects' idle-cost check (57, PASS with 7 known): one lane L default to change (Timeless delay rings forever), one NB speed row (34).
+- Summary line: API-39, the native effects' idle-cost check (57, PASS with 7 known): Timeless delay's old default rings for ever by design (new ones start on a stable preset), one NB speed row (34).
 
 ## 7 Dec 2026: task API run (worker 1: every native instrument's cost in silence)
 - New tools/native-lab/api_inst_idle_cost.cpp (task API-40): all 39 instruments of 421Thalamus at their defaults play a 4-note chord for 2 s, then 10 s with no key: finite, chord cost (most: Venom 5.9 %, Growl 4.9 %, Plant 4.8 % of a runner core), and the cost once silent. 38 drop to almost nothing; Sing Synth (vxsyn) keeps ~0.45 % because its one voice follows the microphone (known, small). PASS.

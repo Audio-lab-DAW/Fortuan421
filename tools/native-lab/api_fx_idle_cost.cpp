@@ -74,10 +74,10 @@ int main(int argc, char** argv) {
         for (const FxDefault& d : kFxDefaults) if (d.type && type == d.type) { JValue v; v.t = JValue::Number; v.n = d.v; p.o.push_back({d.key, v}); }
         const Res r = play(type, p);
         const bool idleOk = r.tailDb > -120 || r.cpuTail < 0.5 * r.cpuPlay + 0.2, tailOk = r.tailDb < -60 || r.tailDb < r.tailPrevDb - 1, good = r.fin && idleOk && tailOk;
-        // known (API 7 Dec, docs/backlog-log.md): printed as 'known', not failed; remove a name when its lane has changed it
+        // known (API 7 Dec, docs/backlog-log.md): printed as 'known', not failed
         const char* why = nullptr;
         if (type == "tdelay" && !tailOk && idleOk && r.fin)
-            why = "lane L: FXDEF's default Feedback 45 % with Drive 35 % gives the loop a gain of ~1.25 (index.html's tdfb note): rings forever at ~-13 dB, web too";
+            why = "FXDEF's old default (Feedback 45 %, Drive 35 %: loop gain ~1.25) rings for ever by design; a new Timeless delay starts on its first, stable preset (FXXTRA.tdelay)";
         static const std::set<std::string> always = {"blur", "conv", "crk", "etape", "reverb", "vdelay"};
         if (always.count(type) && !idleOk && tailOk && r.fin)
             why = "runsOnSilence() is always true (web parity): runs at full cost after its tail is gone (docs/perf/later.md row 34, NB)";
