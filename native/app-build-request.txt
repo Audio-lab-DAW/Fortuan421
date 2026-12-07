@@ -87,3 +87,4 @@ v0.826+: task NB build for alengine 1.10 (task API: Quasar hole tails, steals, O
 v0.839+: task NB build for alengine 1.11 (AS3 R4c: Proxima Centauri steals fade, Echo crossfades) and 1.12 (BH2 T6: Black Hole identity path at Mass 0); as_ref_dump builds with MinGW; ci_local 46/46 + app 3/3
 v0.845+: task NB build for alengine 1.13 (QS2 T8: Quasar's hole skips its unused display report) and NP 28 v0.845 and page v0.848 (MIDI keyboard keys from the shell's listening window straight to 421Thalamus); ci_local 48/48 + app 3/3, fx_check 447/447
 v0.874+: task NB build for the evport (meters on the page's own MessagePort, desktop/native-engine.js + preload.js); ci_local 48/48 + app 3/3
+v0.897+: task NB build for alengine 1.14 (NP 29: the count-in's clicks from 421Thalamus, 'cin'); ci_local 49/49 + app 3/3
