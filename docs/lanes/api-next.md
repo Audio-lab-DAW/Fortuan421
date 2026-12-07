@@ -37,4 +37,5 @@
 - 7 Dec w2 run 13: GEM taskSC_K2 21/21 (for: v0.905); 24 new-device panel tests pass on v0.905; R16 complete; run end: bh_ref 6/6, as_lattice 4/4 (albus: cmake -S native -B /tmp/x --target albus, pass its path).
 - 7 Dec w1 run 21:00-21:30 UTC: taskAPI_81 (new devices' automation saved+reopened) 7/7, taskAPI_82 (Black Hole on return/group) 9/9; GEM tests run headless:
   SC_L1 17/17 + SC_L2 21/21 (test fixes, now for: v0.907), SC_K1/J/I1 pass; manual pages' ranges match FXDEF. Finding: Freeze AND Bounce of Quasar/Proxima with 421Thalamus off = silent clip (guard in trackRender, for QS3/AS4). Next: R18 after next index.html change; 22:00 UTC gate.
+- 7 Dec w1 run end (~22:30 UTC): R17 area 8 clean (round 17 complete); taskAPI_83 (Black Hole in a rack chain) 8/8. Next: R18 after the next index.html change.
 - Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).

@@ -15386,3 +15386,6 @@ Summary line: Bounce has the same silent-copy problem as Freeze; one guard in tr
 ## 7 Dec 2026: task API run (worker 1: UP round 17 area 8)
 - taskUP_8 (mastering, export page and pill, racks) and taskUP_16 (rack Pan chip, knob rows) pass dark + Light on v0.907, no page errors. No app change. Round 17 complete; R18 after the next index.html change.
 Summary line: UP round 17 area 8 clean; round 17 complete.
+## 7 Dec 2026: task API run (worker 1: new devices, Black Hole inside a rack chain)
+- New tools/ui-tests/taskAPI_83.py (for: v0.907) 8/8: a rack with a Black Hole in chain 1 and a Saturate in chain 2 splits into chain nodes in the engine scene with the Black Hole's Mass; a muted chain drops it; the rack and its Black Hole survive a .421 save and reopen. No app change.
+Summary line: a Black Hole inside a rack chain reaches 421Thalamus and reopens.
