@@ -15323,3 +15323,7 @@ Summary line: UP round 17 complete on v0.907; round 18 after the next index.html
 ## 7 Dec 2026: task API run (worker 1: new-device panel tests on v0.907)
 - After PR3's mixer changes (v0.906, v0.907): all 18 panel tests of Black Hole (BH4_1-6), Quasar (QS3_1-5) and Proxima Centauri (AS4_1-5) pass on v0.907. Five hit a 30 s page-load or screenshot timeout with three tests sharing the runner; each passes alone. No app change.
 Summary line: the three new devices' panels still pass on v0.907.
+## 7 Dec 2026: task API run (worker 1: speed line, PR3's mixer picture cap read through; run end)
+- v0.906's drawMixer wrapper (draws only on frames with FRN a multiple of 2, 4 or 8 from the measured call interval): idle frames add 4 to FRN and make no call, but full frames step FRN by 1, so every residue comes round and the meters cannot freeze; at rest the interval mean is large (k=2). Cannot be measured here (the runner's frames are 200 ms+, so k is always 2, no change). No bug; the 240 Hz gain needs the user's Mac.
+- Speed rows: all done or waiting on the Mac report (row 15); QA list fully noted; midday gate (v0.903) passed; native port list empty (chain meters: the user decides). Next: UP round 18 after the next index.html change, tonight's gate failures.
+Summary line: nothing left the cloud can do on the speed line this run; PR3's mixer cap has no freeze pattern.
