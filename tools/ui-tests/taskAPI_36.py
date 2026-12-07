@@ -4,6 +4,7 @@
    every number changed from its default, State B set and (Proxima) a dropped sample: Duplicate track gives a copy with the same
    values, State B and sample; the copy's engine message (nbScene, stand-in 421Thalamus) carries the same values as the original's;
    (the copy gets the Hi-Fi field 'quality' of a new device, lane SQ's rule, so that field is left out, and so is the Black Hole's 'dshow', 1 only for the shown track); a knob change on the copy leaves the original alone; Undo brings the knob back and Redo applies it again;
+   Copy device / Paste device puts the same Black Hole (values, State B, engine message) on the Quasar track and Undo takes it away;
    the song saved as .421 and reopened (the sample dropped from memory first) gives both Proxima tracks the shared sample; no console errors.
    python3 tools/ui-tests/taskAPI_36.py [index.html] [out dir]"""
 import sys, os, json
@@ -54,6 +55,15 @@ with sync_playwright() as sync:
         R("redo()")
         ok(J("S.tracks.find(t=>t.id===%s).%s[APK]===APV0+1" % (json.dumps(cid), path)), name + ': Redo applies it again')
         R("window.APQ=S.tracks.find(t=>t.id===APQ.id);window.APA=S.tracks.find(t=>t.id===APA.id)")
+    # Copy device / Paste device (the device menu's cloneFx) of the Black Hole onto the Quasar track, then Undo
+    R("window.APQ=S.tracks.find(t=>t.id===APQ.id);window.APS=S.tracks[0].fx.find(f=>f.type==='bhole');DEVCLIP=cloneFx(APS);pushUndo();APQ.fx.push(cloneFx(DEVCLIP));changed(true)")
+    pp = J("(()=>{const f=APQ.fx.find(f=>f.type==='bhole');return f?[f.id!==APS.id,JSON.stringify(f.p)===JSON.stringify(APS.p)]:null})()")
+    ok(pp == [True, True], 'Black Hole pasted on the Quasar track: a new device with the same values and State B', pp)
+    m = J("(()=>{const n=nbScene(true).scene.nodes.find(n=>n.id===String(APQ.id));const f=n&&(n.fx||[]).find(x=>x.type==='bhole');return f?f.p:null})()")
+    src_p = J("APS.p")
+    ok(m is not None and all(json.dumps(m.get(k)) == json.dumps(v) for k, v in src_p.items() if k != 'dshow'), 'the pasted Black Hole reaches the engine message with the same values', m is not None)
+    R("undo()")
+    ok(J("!S.tracks.find(t=>t.id===APQ.id).fx.some(f=>f.type==='bhole')"), 'Undo takes the pasted Black Hole away again')
     # the song with both Proxima tracks (one shared sample) saved as .421 and reopened, with the sample gone from memory first
     r = R("""(async()=>{const p={id:'api36',name:'api36',S:JSON.parse(JSON.stringify(S)),view:null};const{blob}=await pfPack(p);
       const id=APA.inst.buf;BUFS.delete(id);const K=await unpackProject(new File([blob],'api36.421'));

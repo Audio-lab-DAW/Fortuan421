@@ -14928,3 +14928,6 @@ Summary line: UP round 14 areas 4 and 5 clean; next area 6.
 ## 7 Dec 2026: task API run (worker 2: UP round 14 area 6)
 - Settings on v0.903: taskUP_6 and taskUP_14 pass. No app change.
 Summary line: UP round 14 area 6 clean; next area 7.
+## 7 Dec 2026: task API run (worker 1: Black Hole copy and paste between tracks)
+- taskAPI_36 now 23/23 on v0.903: Copy device / Paste device puts the same Black Hole (values, State B) on the Quasar track, it reaches the engine message, Undo takes it away. Also checked: Proxima's exact reference values (seeded pattern, syllables, field line lengths, beam decay) already have native checks in acen_check.cpp; UP round 14 areas 3 to 5 also passed here (worker 2 logged them first).
+Summary line: new-device copy/paste checks pass; no app change.
