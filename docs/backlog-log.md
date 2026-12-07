@@ -14413,3 +14413,6 @@ Mixer selection softer: tint 10%/5% of var(--c), ring 22%; the neighbours' yello
 - The Map strip's sound views (stereo dots, levels, spectrum) drew every second frame, 120 a second at 240 Hz; now at most ~60 (the user's yes, 7 Dec 01:53). Never more often than before (60 Hz: 30, 144 Hz: 72); a change still draws at once; the song wave keeps its every-frame scroll. taskAPI_10a counts the draws with fed frames (120 -> 60). Lint and smoke pass.
 - Test on your Mac: play a song; the stereo dots and level bars at the bottom still move smoothly.
 - Summary line: task API v0.892: Map strip's views drawn half as often on a 240 Hz screen (speed row 10).
+## 7 Dec 2026: task API run (worker 2: UP round 8 area 2)
+taskUP_2, 10, 18 pass (43 checks), screenshots dark + Light looked at: clean. Small note for lane A: the ruler's '0:00' sits under the green start marker.
+Summary line: UP round 8 area 2 clean, no app change.
