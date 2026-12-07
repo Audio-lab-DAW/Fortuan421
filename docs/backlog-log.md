@@ -15320,3 +15320,6 @@ Summary line: UP round 17 area 7 clean; only area 8 left in R17.
 ## 7 Dec 2026: task API run (worker 1: UP round 17 area 8, round complete)
 - v0.907: taskUP_8 all ok and taskUP_16 all ok (Mastering page, export windows, racks), dark and Light; Mastering screenshot looked at, nothing new. Round 17 complete: every area clean except the known taskUP_4 contrast item (the user's decision). No app change.
 Summary line: UP round 17 complete on v0.907; round 18 after the next index.html change.
+## 7 Dec 2026: task API run (worker 1: new-device panel tests on v0.907)
+- After PR3's mixer changes (v0.906, v0.907): all 18 panel tests of Black Hole (BH4_1-6), Quasar (QS3_1-5) and Proxima Centauri (AS4_1-5) pass on v0.907. Five hit a 30 s page-load or screenshot timeout with three tests sharing the runner; each passes alone. No app change.
+Summary line: the three new devices' panels still pass on v0.907.
