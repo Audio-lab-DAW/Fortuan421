@@ -5,8 +5,6 @@
 - 6 Dec 2nd run: PW_4b added to the machine-bound list (lane PW to bisect if the gate shows it).
 - Still failing nightly here, machine speed only: taskUP_17 (screenshot timeout), taskPX_2e (frame rate on 2 cores).
 - Tip: never `git add -A` after running UI tests; they leave .png files (clean with `git clean -fdq -- '*.png'`). On rebase conflicts in docs/backlog-log.md both sides are appends: delete the marker lines.
-- 6 Dec 5th run: notification history + icons done (API-1). Next standing: UP area, FT2, QA.
-- 6 Dec 6th run: AS4/BH4/QS3 panel tests rerun, all pass (117 checks). UP round 4 not started (needs a long run).
 - 6 Dec 7th run: UP round 4 first part (new device panels, dark+Light) clean except onAccent text 3.7:1 (note for lane S in log). Next: round 4 rest (EQ spectrum menu, notifications, Settings Audio, areas 1-8), speed/NP lines have nothing to take.
 - 6 Dec 8th run: UP round 4: Pro EQ menus + Settings Audio clean (scratch sweep, no app change). Next standing: round 4 areas 1 to 8, then FT2/QA.
 - 6 Dec 9th run: QA favicon line (IC4/IC6) noted for lane IC/RI; nothing else new.
@@ -33,3 +31,5 @@
 - Rows 30, 21, 25 audited (font cache exists; digit atlas low rank; containment gain in noise: style+layout ~3 % playing). Next speed for an early run: row 23 virtual lists (big: plan before starting), row 22 waveform levels, forced rows from style_trace (place:37162, dsT2Mtr).
 - 7 Dec worker 2 run 2 (end): UP R8 started: Fractal clean, area 1 v0.888 UP24 (PR2's recording length picker navy on dark glass, #upCss24). Next standing: UP R8 area 2. Push tip: worker 1 releases index.html every few minutes; loop 'reset to origin, re-apply script, smoke, push' (needed 4 tries).
 - Row 23a census done (api23a.py); 23b content-visibility on mixer strips: no gain, not applied. Next speed: row 22 waveform levels (plan first), forced rows from style_trace (place:37162, dsT2Mtr).
+- 7 Dec run (worker 1, Opus, ~65 min): speed row 10 v0.892 (Map views at most ~60 draws/s; taskAPI_10a), rows 5/6/8/11/12 closed or noted, row 27 exists, row 29 v0.893 (glass GPU timers per engine in Performance > Record; taskAPI_29a). QA: v0.871 nightly causes in the log (PX_1a/2c = ltCbSkip start-up builds on a slow runner). Next speed: wait for the user's Mac report (glass part) to pick row 15's target; cloud-measurable rows left: 24 next sources (small), 20, 18, 16, 22, 31, 32.
+- Tips: app globals like LFMV, PWG are not visible to page.evaluate: use AudioLab.run(code) or a small window.API<n> hook; AudioLab.run itself wakes PXF. Never run frame-rate UI tests in parallel here.

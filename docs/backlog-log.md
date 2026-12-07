@@ -14449,3 +14449,8 @@ Summary line: UP round 8 area 7 clean; taskUP_7/15 skip the start-up glass check
 ## 7 Dec 2026: task API run (worker 2: UP round 8 area 8, round 8 complete)
 taskUP_8, 16 pass (27 checks); mastering and export dark + Light clean.
 Summary line: UP round 8 complete (one fix, v0.894 UP25).
+
+## 7 Dec 2026: task API run (QA: the v0.871 nightly failures rerun on v0.893)
+- Run one at a time on this runner: taskFT_C2a passes (it failed only under load). taskPX_1a/PX_2c: the app does not rest in the first ~30 s because lane J's clip-picture budget (ltCbSkip, LT H15a) defers clip pictures and sets dirty every frame while 364 clips are built on a slow machine (dirty sets: 486, 112, 16, 19 per 8 s after load); the tests check rest too early (machine speed). Note for lane A/J: ~2 deferrals a second remain at rest after 30 s (a clip picture rebuilt again and again?). taskFB: 2 fps here (needs 3) and the Reduce-motion still picture lands one tick late (machine speed).
+- Not solved, for their lanes (each fails alone too): taskPW_3 (PWG.caps stays null 3 s after start with a fake old engine: lane PW/NB), taskXT_DL14 (the stay script is gone after the play event: lane H), taskMX_5 (exact version of a track not played: no result, lane K), taskIN_G (trail point count and OTT bars: lane E), taskFT_C3c (scene button plays from the wrong beat, AudioContext error: lane C). No app change.
+- Summary line: task API QA: v0.871 nightly: 1 load flake, 3 machine speed (cause in ltCbSkip's start-up builds), 5 left for their lanes.
