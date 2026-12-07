@@ -14602,3 +14602,7 @@ Summary line: UP round 9 area 4 clean.
 ## 7 Dec 2026: task API run (worker 1: new-device panels recheck; run end)
 - taskBH4_6 (11/11), taskQS3_3 (20/20) and taskAS4_3 (19/19) pass on current main: the Black Hole, Quasar and Proxima Centauri displays still rest when idle, dark and Light. No app change.
 - Summary line: worker 1 run end: transition census clean in Light, piano roll and idle; the three new devices' panel checks still pass.
+
+## 7 Dec 2026: task API run (worker 1: QA health check; run end)
+- Started at 70 minutes (soft stop near): lint and start-up smoke test on main v0.899 pass (5636 functions, frames p50 16.7 ms). No new task RG entry since v0.871 (already sorted by API on v0.893). NP not complete yet, so the native port line still waits.
+- Summary line: worker 1 run end: main v0.899 lint and smoke test clean; speed row 15 still waits on the user's Mac report.
