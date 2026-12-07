@@ -14575,3 +14575,7 @@ Summary line: UP round 9 area 4 clean.
 - taskUP_7, taskUP_15 and taskAPI_1 (About, start screen, notifications, dialogs, menus, dark + Light) pass. No app change.
 - Proxima's Beam fade rule (reference.json beam_decay_rule: d = 0.4 / Decay, 0.05 to 4) is exactly what acen.cpp does at note-on (read, acen_check already hears it).
 - Summary line: UP round 9 area 7 clean; Beam rule matches the lab.
+
+## 7 Dec 2026: task API run (worker 2: UP round 9 area 8)
+- taskUP_8 (mastering, export, racks) and taskUP_16 pass, dark + Light: round 9 complete. Proxima's AS1 proposals (pitch snap, accent, wave restart, syllable loop) are not in the engine, so nothing to test there yet.
+- Summary line: UP round 9 area 8 clean, round 9 complete.
