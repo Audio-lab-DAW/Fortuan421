@@ -5,6 +5,8 @@
    'the Ducker on <id> listens to an unknown track <src>', so the song would not load in 421Thalamus.
    Also a key that became a loop: the Black Hole (or Ducker) keyed on Return A, and later the track sends into Return A (the
    key menu checks loops only when the key is picked): bus_graph refuses with 'the routing has a loop'.
+   Third: the Black Hole's Hawking output sent to Kick first, then Kick picked as its key: the key menu still offers Kick
+   (abxReach, lane K's one loop check, does not follow Hawking outputs), and bus_graph refuses the loop.
    Wanted (NB): an unknown key, or a key that would close a loop, plays as no key (the web engine's way); the song loads.
    python3 tools/native-lab/api_key_gone_check.py path/to/albus [workdir]
    The app's lenient load (engine_main.cpp ~1704, which skips missing devices) does not help: bus_graph's prepare runs after it.
@@ -17,6 +19,7 @@ CASES = {'no key': [], 'Ducker, key gone': [{"type": "duck", "p": {"src": "gone"
          'Black Hole, lane K row key gone': [{"type": "bhole", "p": {"trig": "Sidechain", "sc": {"src": "gone"}}}]}
 LOOP = {'Black Hole keyed on a return it sends into': {"type": "bhole", "p": {"trig": "Sidechain", "src": "r"}},
         'Ducker keyed on a return it sends into': {"type": "duck", "p": {"src": "r"}}}
+LOOP['Black Hole keyed on the track its Hawking output feeds'] = {"type": "bhole", "id": "bh1", "p": {"trig": "Sidechain", "src": "r", "hto": "r", "hout": True}}
 bad = 0
 for name, fx in list(CASES.items()) + [(k, v) for k, v in LOOP.items()]:
     loop = name in LOOP
@@ -27,7 +30,7 @@ for name, fx in list(CASES.items()) + [(k, v) for k, v in LOOP.items()]:
           "inputs": {"@master": [{"from": "a"}]}}
     if loop:
         sc["nodes"].append({"id": "r", "kind": "return", "vol": 0.8, "pan": 0, "fx": []})
-        sc["inputs"] = {"@master": [{"from": "a"}, {"from": "r"}], "r": [{"from": "a", "send": 0.5}]}
+        sc["inputs"] = {"@master": [{"from": "a"}, {"from": "r"}], "r": [{"from": "a", "dev": "bh1"} if 'Hawking' in name else {"from": "a", "send": 0.5}]}
     p = os.path.join(W, 'scene.json'); json.dump(sc, open(p, 'w'))
     r = subprocess.run([albus, p, os.path.join(W, 'out.wav')], capture_output=True, text=True)
     good = r.returncode == 0 and os.path.exists(os.path.join(W, 'out.wav'))
