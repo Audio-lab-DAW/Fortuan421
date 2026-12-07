@@ -14642,3 +14642,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - Speed row 32 closed (no low-latency canvas gain expected on the Mac; reason in docs/perf/later.md).
 - taskBH4_1 16/16, taskQS3_1 21/21, taskAS4_1 27/27 pass on v0.899 (every id saved as .421 and reopened). taskAS4_4 failed at Render: nbApi now keeps a copy of the engine object (NBEP), made before the test put in its stand-in bounce. Test-only fix (drop the copy after the stand-in): 14/14. App unchanged; it is the only test that stubs the engine that way.
 - Summary line: new-device save/reopen tests pass; taskAS4_4's Render check fixed in the test (14/14).
+
+## 7 Dec 2026: task API run (worker 1: all new-device panel tests on v0.899)
+- The other 12 Black Hole, Quasar and Proxima panel tests rerun one by one: all pass (BH4_2-5, QS3_2/4a/4b/4c/5, AS4_5, UP_20; taskAS4_2 20/20 alone, it failed once only while a stopped run's copy still ran beside it). With the four of the last entry, every new-device test passes. No app change.
+- Summary line: every Black Hole, Quasar and Proxima panel test passes on v0.899.
