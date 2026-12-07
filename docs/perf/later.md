@@ -53,7 +53,7 @@ The API lane takes only items of a lane that has logged complete (and not reopen
 
 ## Extra techniques from the research (task API, 7 Dec; details and sources in docs/perf/research.md), ranked by expected gain
 Build order for everything (research.md): 15 -> 26 -> 19 -> 24 -> 30/21 -> 25/33 -> 20 -> 18 -> 16 -> 28/17 -> 22 -> 23 -> 31, 32; 27 and 29 are measuring tools added with the first row that needs them.
-| 26 | Idle means idle: every rAF loop stops when nothing changes (lfMvTick, s1Loop, loop, frame still run at 60 fps idle) | idle CPU near 0 | API |
+| 26 | Idle means idle: every rAF loop stops when nothing changes (lfMvTick, s1Loop, loop, frame still run at 60 fps idle) | idle CPU near 0 | API  26a tried 7 Dec, not applied: the biggest idle cost found is lane O's ruler copy for the glass, uvRPaint, reading the ruler strip back from the GPU (getImageData) to hash it, ~720 ms a second idle in the cloud (raf_census --cpu); letting it wait for a redraw did not help because the arrangement redraws every ~4 s idle. Next: the hash without a read-back (or none), measured; and what sets dirty every ~4 s idle. smTick (Fractal rotation) is a visible animation: kept. |
 | 27 | Long Animation Frames observer in the Performance report (which script made a frame late) | measuring tool | API |
 | 28 | Engine events by a direct MessagePort with one transferable Float32Array (no main-process relay) | main-process CPU and garbage while playing | API + NB needs |
 | 29 | GPU timers per glass pass (EXT_disjoint_timer_query_webgl2) in the glass engine's stats | measuring tool for 15 | API |

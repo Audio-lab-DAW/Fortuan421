@@ -14252,3 +14252,9 @@ Summary line: UP round 7: fader designs clean; next the Map song wave, then area
 ## 7 Dec 2026: task API run (worker 2: UP round 7 area 1)
 - taskUP_1, taskUP_9 and taskUP_17 pass (transport, top bar, Performance, dark and Light). No app change.
 Summary line: UP round 7 area 1 clean; next area 2.
+
+## 7 December 2026: task API run (speed row 26, idle loops: found, first try not applied)
+- raf_census --cpu while idle (gate size, Glass, mixer + devices): ~720 ms of every second goes to getImageData in lane O's ruler copy for the glass (uvRPaint, task QA 25's change hash reads the whole strip back from the GPU), at least once a second. Other idle loops are small (frame 2.5 ms a frame here, smTick = the Fractal's rotation, a visible animation).
+- Tried (tools/perf/api/api26a.py): copy only after the arrangement was drawn again. It works, but the arrangement is redrawn every ~4 s while idle, so idle getImageData stayed 721 -> 732 ms a second: not applied. Note: the app's functions are block-scoped; a wrapper placed after the script's big block is never called by the app (place overrides inside, e.g. right after the owner's block).
+- For lane O (or the next API run): make the ruler copy's change check without a GPU read-back (or drop it and let the small flat upload), and find what sets the arrangement dirty every ~4 s while idle.
+- Summary line: task API: idle cost found (ruler copy read-back ~720 ms a second in the cloud); first fix measured no gain, not applied.
