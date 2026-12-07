@@ -14356,3 +14356,7 @@ lfLvSnap(w) in lfMvLay: the level view's width snaps to the meters' natural widt
 
 ## v0.884 live fix (7 Dec 2026)
 lfLvSnap(w,H): below a map height of 100 the level view draws only its bars (micro), so its width is capped to the bars (about 94 px with all five); the stored width is kept, so it returns when the map is taller.
+
+## 7 Dec 2026: task API run (speed row 24 census tool)
+- tools/perf/api/heap.py kept (CDP heap sampling with collected objects, gate, playing): 3.8 MB a second on v0.883. Biggest: kFilter/irFor/mapAnalyze (likely song analysis still running), then lane LSP's light engine (path 6.7 MB, lspRoom 3.3 MB in 16 s: for LSP to pool its path objects), then bgfRender, schedule, lfSgRec, dbN (a const: its owner should drop the array destructuring), mxsTick. Notes in later.md row 24; no app change.
+- Summary line: task API: garbage census tool and list (row 24); LSP's light engine is now the biggest per-frame source.
