@@ -32,8 +32,6 @@
 - 7 Dec worker 2 run 12 (16:45-18:00 UTC): api_fx_tailsleep_cut.cpp (API-70, --q/--b/--sr) in the sweep; sweep 16/16 + lab checks PASS on alengine 1.22.
   taskIN_E 17/17 (test fix), taskDV_12 9/9 off qa-queue (eye only where a rail; gate runs it now). taskUV_2: tiles fine, link badge draw order for lane O. Gate 'for:' rule: a test runs only when an index.html commit subject
   names its task: use '# for: v<VERSION>' for tests of released or test-only work. NEVER edit api_native_sweep.sh while it runs (bash reads it as it goes): run a /tmp copy.
-- 7 Dec w1 18:10-19:35 UTC: sweep 16/16 on alengine 1.22 (Hall/bball fixed). v0.871 gate leftovers: test-only timing fixes PX_2c, PX_1a (partial,
-  runner frames 200-900 ms at rest), FT_C3c, FB, IN_G, XT_DL14 (all pass); PW_3 passes; MX_5 open for lane K (empty impulse readings, not recorder timing).
 - 7 Dec w1 21:00 UTC: taskAPI_81 7/7, 82 9/9; GEM SC_L1 17/17 + SC_L2 21/21 (test fixes, now for: v0.907), SC_K1/J/I1 pass; manual pages' ranges match FXDEF. Finding: Freeze AND Bounce of Quasar/Proxima with 421Thalamus off = silent clip (guard in trackRender, for QS3/AS4). Next: R18 after next index.html change; 22:00 UTC gate.
 - Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).
 - 7 Dec w1 run end (~22:50 UTC): taskAPI_84 (duplicate tracks of the three new devices) 16/16, taskAPI_85 (Black Hole via device menu) 8/8, taskAPI_86 (paste into another song) 5/5, taskAPI_87 (off/on, Delete, Undo) 7/7, taskAPI_88 (delete Quasar/Proxima track, Undo) 9/9, taskAPI_89 (Paste after this) 6/6. Device menu now fully covered for the Black Hole. Next: R18 after the next index.html change.
