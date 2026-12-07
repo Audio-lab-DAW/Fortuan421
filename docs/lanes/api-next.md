@@ -5,7 +5,7 @@
   (cloud GPU is SwiftShader, not representative: playing, every glass engine rebuilds each frame because the playhead is in its backdrop;
   candidates: band rebuild (15b no gain here), one shared context (research.md step 4), capped backdrop rate only when frames are late (step 6)).
   Row 32 needs a Mac A/B (desynchronized, behind a switch). Rows 7 (cloud-only Commit) and 9 (PX4 flags, needs a native build): not cloud work.
-- UP: round 14 complete on v0.903 (both workers); round 15 after the next index.html change.
+- UP: round 15 on v0.904 (PR3): areas 1-5 clean (worker 2); next area 6 to 8; check the other worker's newest log entry first.
 - Device checks: three labs covered (acen_check, as_ref_more, as_field_level, as_lattice_check, quasar_ref, nb_quasar_check, bh_ref_check,
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
@@ -34,7 +34,7 @@
 - App globals are block-scoped: use AudioLab.run(code) or a window hook; put overrides right after the owner's block.
 - Slow runner: frames can take over 450 ms. Saved UI ('audiolab-ui') is ignored unless it has order:['arr','fx','tr','map'] (taskUP_7/9/15 fixed; ~230 tests lack it, harmless so far);
   device-panel tests need a wheel event before scrollIntoView; screenshots timeout=240000, animations='disabled'.
-- Native build (x86): cmake into /tmp/nbuild with -DCMAKE_CXX_FLAGS=-mno-sse4.2 -DCMAKE_C_FLAGS=-mno-sse4.2.
-- 7 Dec worker 2 run 10 (started at 61 min): lab checks of the 3 new devices on alengine 1.19 all PASS (bh_ref 6/6, lattice 4/4,
-  nb_quasar, acen_check, as_ref_more). Build: --target albus quasar_check inst_check acen_check as_ref_dump.
-- 7 Dec worker 2 run 10 end: api_native_sweep.sh 10/10 PASS on alengine 1.19 (API-61, 15 min). Next sweep after alengine 1.20.
+- Lab checks build: --target albus quasar_check inst_check acen_check as_ref_dump (all PASS on 1.19).
+- 7 Dec worker 2 run 11: sweep on alengine 1.20: 12/14, denormal tails Hall (al/ar allpass buffers not in flushTiny; flushing
+  them fixes it) and bball for NB (seen on the Xeon 6975P runner). Gate 'for:' rule: a test runs only when an index.html commit subject
+  names its task: use '# for: v<VERSION>' for tests of released or test-only work (20 fixed; DV_12, UV_2 left on qa-queue).

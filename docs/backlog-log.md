@@ -15128,3 +15128,6 @@ Summary line: UP round 15 areas 3 and 4 clean on v0.904; next R15 area 1.
 ## 7 Dec 2026: task API run (worker 2: UP round 15 areas 1 and 2)
 - taskUP_1, 9, 17 (area 1) and taskUP_2, 10 (area 2) pass on v0.904. taskUP_18 failed 3 times in a row, then passed 4 of 4 (also v0.903 and with PR3's font guard off): the #hdrclip scroll event comes with a frame, later than the test's 500 ms on the runner; test-only fix (waits up to 3 s).
 Summary line: UP round 15 areas 1 and 2 clean; taskUP_18 timing fixed in the test; next R15 area 5.
+## 7 Dec 2026: task API run (worker 2: UP round 15 area 5, run end)
+- taskUP_5 and taskUP_13 (piano roll, launcher, takes, spectral) pass on v0.904. Cheat sheet updated: R15 next area 6.
+Summary line: UP round 15 area 5 clean; worker 2 run ends (sweep findings for NB, 20 skipped UI tests now run).
