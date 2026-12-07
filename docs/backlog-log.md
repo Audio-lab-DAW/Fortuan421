@@ -14714,3 +14714,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - Proxima Centauri's panel with a dropped sample (Isotope 'sample', AS3 R4d), Plain and Cockpit, dark + Light, scratch check: no page errors; Sample start and Size labels whole; the cockpit is clean.
 - AS4 needs (small, Plain view): the Isotope menu cuts the sample's name ('Sample: Long v...'): a tooltip with the full name would help; the amplifiers' Selected buttons Bend / Lattice / Beam (11 px) read 3.05 to 3.18:1 (AA wants 4.5). No change made (lane AS4's panel).
 - Summary line: UP round 12 newest parts: Proxima's sample isotope panel works; two small notes for AS4.
+
+## 7 Dec 2026: task API run (worker 1: UP round 11 area 6; run end)
+- taskUP_6 (all Settings tabs) and taskUP_14 pass dark + Light on v0.899. No app change. Next: area 7.
+- Summary line: UP round 11 area 6 clean; worker 1 run end.
