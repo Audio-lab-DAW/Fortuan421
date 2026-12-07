@@ -15279,3 +15279,6 @@ Summary line: UP round 16 areas 1 to 6 clean on v0.906; next R16 areas 7 and 8.
 ## 7 Dec 2026: task API run (worker 1: QA taskFT_C2a, the last v0.871 gate failure)
 - Not lane C's bug: 'track colour changed to blue: root pads blue' failed 1 of 3 here (as in the v0.871 gate): the Push pad colours arrive later than the test's fixed 200 ms on a slow runner. Test-only fix (API-78): waits up to 3 s for them; 47/47 three times. No app change.
 Summary line: taskFT_C2a passes (timing in the test); every v0.871 gate failure is now fixed or with its lane (MX_5: lane K).
+## 7 Dec 2026: task API run (worker 2: UP round 16 area 7)
+- taskUP_7 and taskUP_15 (About, start screen, update window, notifications, dialogs, menus, browsers) pass on v0.906, dark and Light; screenshots looked at, nothing new.
+Summary line: UP round 16 areas 1 to 7 clean; only area 8 left.
