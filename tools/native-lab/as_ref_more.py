@@ -17,6 +17,7 @@ from scipy import signal
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 HEADROOM = 6.0206
+NOTE_AT = 0.01  # as_ref_dump.cpp starts every note at 0.01 s: cut that lead-in so length and click count from the note (API 7 Dec)
 d = sys.argv[1] if len(sys.argv) > 1 else 'out-asref'
 idx = json.load(open(os.path.join(d, 'index.json')))
 ref = json.load(open(os.path.join(ROOT, 'tools', 'as-lab', 'reference.json')))['presets']
@@ -45,6 +46,7 @@ for it in idx:
     name = it['name']; sr = it['sr']; N = it['frames']
     a = np.fromfile(os.path.join(d, it['file']), dtype=np.float32).astype(np.float64)
     L, R = a[:N], a[N:2 * N]
+    k0 = int(round(NOTE_AT * sr)); L, R = L[k0:], R[k0:]
     t = ref[name]['test']; rn = ref[name]['numbers']; s = sets[name]
     f0 = 440.0 * 2 ** ((t['key'] - 69) / 12.0) * it['f0mul']
     g = numbers(L, R, f0, sr)
