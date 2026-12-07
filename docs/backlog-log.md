@@ -15009,3 +15009,9 @@ Summary line: taskLK passes again (test only); 7 more tests still call pmSetOn(t
 - NB needs (the user's native 'no clicks' rule; a 5 to 20 ms glide fixes them, the web need not match): output and level knobs jump: Out of crush, deess, eq, fshift, imager, limit; Mix of chorus, fshift, reverb, tdelay, vdelay; Limiter Gain and Ceiling; Imager mg, sg, w1, w2, x2, x3; Frequency shifter Feedback; Sidechain punch, depth, sustain; Reverb decay and damp; Timeless delay highcut, drive, tape, wow.
 - Steps by nature (a crossfade would be needed, lower rank): delay times (chorus delay and depth, delay time, tdelay time, vdelay glide), lookahead (gate, limit, trans look, duck la), Bitcrusher bits, crk rt.
 - Summary line: API-43, the knob-jump click report for every native effect; 65 clear clicks, an 'NB needs' list of knobs that need a short glide.
+
+## 7 Dec 2026: task API run (worker 1: clicks when a native instrument knob jumps on a held chord)
+- New tools/native-lab/api_inst_knob_clicks.cpp (task API-44, a report): 2003 knob jumps over the 39 instruments of 421Thalamus on a held chord; almost every knob glides already (28 over 4x, 10 clear).
+- Lane V / NB needs (a 5 to 20 ms glide): Sing Synth (vxsyn) Output (og), Level (vol) and Delay (dly) jump; Venom's Sub (sl) a small step. By design (switches, a crossfade would be needed): Venom Filter type, Distortion type, Filter on; Sing Synth Unison.
+- Note to API-43's list: the engine applies automation once per 128-frame quantum, so on the knobs without a glide a ramp becomes small stairs (zipper) and a stepped lane clicks.
+- Summary line: API-44, the instrument knob-jump report: instruments glide well; Sing Synth's three level knobs need a glide (lane V/NB).
