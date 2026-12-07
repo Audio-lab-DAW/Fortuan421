@@ -15570,3 +15570,7 @@ Summary line: frozen synth tracks now play in the native app; nothing for the us
 - Fix (native port line): apiNbTrk wrapper after API-109's: a 'util' device after the track's devices (knob moves use the fast value path, no reload); 'Effects off' keeps only MIDI effects and holds that track's device automation. taskAPI_110 (for: task API-110) 12/12.
 - NB needs: pre-fader sends (t.sendPre, the mixer's pre/post ring) are not in the engine: BusConn has no 'pre'; the page could send {pre:true} on the input once the engine takes it.
 Summary line: four mixer switches now work in the native app; pre-fader sends wait for NB.
+
+## 7 Dec 2026: task API run (worker 1: 'Read automation' off in 421Thalamus)
+- Found: a track's Read switch off stopped its automation only in the web engine; 421Thalamus kept playing the lanes. Now nbAutoList (wrapped) leaves that track's lanes out (devices, instrument, fader, pan, its sends), and a Read change resends the list and all knob values. taskAPI_111 (for: task API-111) 6/6, taskAPI_81 7/7, lint and smoke clean.
+Summary line: the Read automation switch now works in the native app; nothing for the user to decide.

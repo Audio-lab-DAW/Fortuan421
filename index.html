@@ -53372,6 +53372,12 @@ function apiNbTrk(sc){if(!sc||!Array.isArray(sc.nodes))return;const by=new Map(S
     const w=clamp(+(t.width??100)||0,0,400),tr=+t.trim||0,ph=!!t.phase;if(w!==100||tr!==0||ph)(n.fx=n.fx||[]).push({type:'util',id:'apiTrk'+t.id,p:{gain:tr,width:w,phl:ph,phr:ph}})}}
 {const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{apiNbTrk(r&&r.scene)}catch(e){console.error('task API-110 (421Thalamus)',e)}return r}}
 {const _al=nbAutoList;nbAutoList=function(){const L=_al.apply(this,arguments);try{return L.filter(o=>!(o&&o.k==='fx'&&S.tracks.some(t=>String(t.id)===o.n&&t.fxByp)))}catch(e){return L}}}
+/* task API-111 (7 Dec 2026, native port line): a track's 'Read automation' off (t.read===false) stops its lanes in the web engine
+   (paApply skips them) but nbAutoList still sent them to 421Thalamus. Now that track's lanes (devices, instrument, fader, pan, its sends)
+   stay out; a change of Read sends the list again and all knob values in full, so nothing stays where a lane left it. */
+{const _al=nbAutoList;nbAutoList=function(){const L=_al.apply(this,arguments);try{const off=new Set(S.tracks.filter(t=>t.read===false).map(t=>String(t.id)));if(!off.size)return L;
+  return L.filter(o=>!(o&&off.has(o.k==='send'?String(o.from):String(o.n))))}catch(e){return L}}}
+let APIRD='';{const _as=nbAutoSync;nbAutoSync=function(force){try{if(NBE.on&&NBE.ready&&!NBA.busy){const r=S.tracks.map(t=>t.read===false?0:1).join('');if(r!==APIRD){const was=APIRD;APIRD=r;if(was!==''){NBA.pre='';NBP.vals={}}}}}catch(e){}return _as.apply(this,arguments)}}
 /* MPE switched on or off: the engine gets the lanes (or loses them) with the next scene */
 {const _s=ftmpSet;ftmpSet=function(on,auto){const was=ftmpOn(),r=_s.apply(this,arguments);if(was!==ftmpOn()){npMpCaps();npMpResend()}return r}}
 /* a member channel's message (note on, bend, pressure): its channel is known while the controller's message is handled
