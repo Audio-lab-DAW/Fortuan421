@@ -15397,3 +15397,7 @@ Summary line: devices inside racks cannot be automated (both engines); a possibl
 - tools/ui-tests/taskAPI_84.py (for: v0.907): a Black Hole track, a Quasar track and a Proxima Centauri track duplicated with dupTrack keep every value, get fresh ids, reach the stand-in 421Thalamus scene as their own nodes; Undo removes the copies. 16/16.
 - Not bugs: the copy draws a new per-track picture (lfArt), and an unset Quality is written as 'clean' later.
 Summary line: API-84 duplicate-track check for the three new devices, 16/16, no app change.
+
+## 7 Dec 2026: task API run (worker 1: new devices, Black Hole through the device menu)
+- tools/ui-tests/taskAPI_85.py (for: v0.907): Copy and Paste device move an equal Black Hole (fresh id) to another track, Duplicate adds a second one; both tracks' engine nodes carry them with their own Mass; Undo takes the Duplicate back. 8/8, no app change.
+Summary line: API-85 device-menu check for the Black Hole, 8/8.

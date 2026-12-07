@@ -39,3 +39,4 @@
   SC_L1 17/17 + SC_L2 21/21 (test fixes, now for: v0.907), SC_K1/J/I1 pass; manual pages' ranges match FXDEF. Finding: Freeze AND Bounce of Quasar/Proxima with 421Thalamus off = silent clip (guard in trackRender, for QS3/AS4). Next: R18 after next index.html change; 22:00 UTC gate.
 - 7 Dec w1 run end (~22:30 UTC): R17 area 8 clean (round 17 complete); taskAPI_83 (Black Hole in and after a rack, Echo Tape in a chain) 10/10. Next: R18 after the next index.html change.
 - Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).
+- 7 Dec w1 run end (~22:50 UTC): taskAPI_84 (duplicate tracks of the three new devices) 16/16, taskAPI_85 (Black Hole via device menu) 8/8. Next: R18 after the next index.html change.
