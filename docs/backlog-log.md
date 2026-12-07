@@ -14857,3 +14857,7 @@ Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on 
 - The follow side's in-step checks (clock once a beat, time code chase) now see the output latency plus 421Thalamus's measured shift (NPMC.D); what they start keeps the plain latency. Block api35*/API35 after NP 22's; engine off unchanged.
 - Test taskAPI_35 8/8, taskNP_22 14/14, lint + smoke pass.
 Summary line: following outside MIDI clock or time code with 421Thalamus no longer restarts without need (v0.903).
+
+## 7 Dec 2026: task API run (worker 2: native STFT measured, run end)
+- NP item 14 (native STFT for spectral edits): the web STFT+ISTFT takes 0.74 s per minute of mono audio on the runner (stft 357 ms, istft 382 ms for 60 s), and edits only process the selection: porting it is not worth it now (low rank). Left on the native list: rack chain meters (a new feature), mic stays web.
+Summary line: v0.903 pushed (MIDI follow with 421Thalamus); native STFT not needed.
