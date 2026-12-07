@@ -14537,3 +14537,7 @@ Summary line: UP round 9 area 3 clean.
 - Checked `docs/lanes/qa-queue.md` (no new unmarked lines), then rotated to standing work (1) user manual and wrote `docs/manual/pro-eq.md` covering Pro EQ's 7 default / up to 12 bands, all 8 filter shapes, direct graph gestures, On the picture vs. side rail & More drawer, Mid/Side, Dynamic EQ with Sidechain, Linear phase (2048-sample delay), Auto gain, Scale/Out, Pre/Post analyser + display menu, 47 presets (from `index.html` and `native/engine/core/dev_eq.h`), four recipes, and troubleshooting.
 - Added Pro EQ to `docs/manual/index.md` (now 8 manual pages).
 - Summary line: wrote user manual page for Pro EQ (`docs/manual/pro-eq.md`) and updated `docs/manual/index.md`.
+
+## 7 Dec 2026: task API run (worker 1: Proxima crystal ratios check)
+- New tools/native-lab/as_lattice_check.py (no build): the 12 mode ratios of Cubic, Hex, Quasi and Harmonic in acen.cpp against tools/as-lab/reference.json's exact numbers: 4/4 match (acen_check only hears Cubic's first four). For lane NP/NB: may add it to ci_local.sh.
+- Summary line: Proxima's crystal tables checked against the lab, all match; no app change.
