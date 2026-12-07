@@ -1,3 +1,4 @@
+v0.882 live fix: the Level view at the bottom snaps to the meters' width or to the width that holds the numbers, so there is never an empty black strip on its right.
 v0.880 live fix: the transport bar's top edge and everything on it sit 1 px lower; the bottom stays, so the bar is 1 px thinner.
 v0.879 live fix: the selected mixer channel lights up softly in its own colour, like a selected track, with a faint outline in that colour instead of the amber ring.
 v0.876 live fix: the devices panel no longer scrolls up or down, and sideways it stops before the end of + Add effect passes the middle.
