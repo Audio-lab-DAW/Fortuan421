@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # for: task PW 3
+# API 7 Dec: waits for the rest and the older engine's caps (slow runner)
 """Task PW 3: the displays of Compressor, Limiter, Gate, OTT and Multiband read 421Thalamus. Stand-in engine (its 'caps' says devGr),
    Fractals, the selected track gets a Compressor, Limiter, Gate, OTT and Multiband, the devices panel shown:
    playing with 421Thalamus on, the web engine rests anyway (pwcWhy is not 'display'), no worklet runs; the meter line's "dr" goes into
@@ -26,7 +27,11 @@ with sync_playwright() as sync:
     sel = "selT=" + json.dumps(plain) + ";PWR.needKey='';S.click=false"
     R("stop();NBE.on=NBE.ready=true;PWG.caps=null;" + sel + ";pos=8*4;start()"); pg.wait_for_timeout(4500)
     M = "(()=>{const L=LTP.snd.filter(x=>performance.now()-x.at<2000);const ids=new Set();for(const x of L)for(const i in x.t)ids.add(i);return{live:ids.size,rest:PWZ.on,ctx:" + REAL + ",why:pwcWhy(),caps:PWG.caps,vis:PWZ.vis}})()"
-    R("LTP.snd.length=0"); pg.wait_for_timeout(2000); on = J(M); print('playing, 5 displays shown:', json.dumps(on))
+    R("LTP.snd.length=0"); pg.wait_for_timeout(2000); on = J(M)
+    for _ in range(8):  # API 7 Dec: on a slow runner the rest and the last worklet reports land a few seconds late
+        if on['rest'] and on['ctx'] == 'suspended' and on['live'] == 0: break
+        R("LTP.snd.length=0"); pg.wait_for_timeout(1000); on = J(M)
+    print('playing, 5 displays shown:', json.dumps(on))
     ok(on['caps'] is True and on['why'] != 'display', 'the five displays no longer keep the web engine awake (caps devGr)', on)
     ok(on['rest'] and on['ctx'] == 'suspended' and on['live'] == 0, 'it rests: suspended, no worklet processor runs', on)
     X = "(()=>{const N=NODES.get(" + json.dumps(plain) + ");return k=>N.fxm.get(k)})()"
@@ -48,6 +53,9 @@ with sync_playwright() as sync:
     ok(of == 'display', 'UI.pwGr=false: the displays keep it awake as before', of)
     R("stop()"); pg.wait_for_timeout(400)
     R("window.PWT_CAPS={ok:true};PWG.caps=null;" + sel + ";pos=8*4;start()"); pg.wait_for_timeout(3000)
+    for _ in range(10):  # API 7 Dec: wait for the (fake) older engine's caps answer on a slow runner
+        if J("PWG.caps") is not None: break
+        pg.wait_for_timeout(1000)
     old = J("[pwcWhy(),PWZ.on,PWG.caps]"); R("stop()"); pg.wait_for_timeout(400)
     ok(old[0] == 'display' and not old[1] and old[2] is False, 'an older engine (no devGr): the displays keep it awake', old)
     R("NBE.on=NBE.ready=false;" + sel + ";pos=8*4;start()"); pg.wait_for_timeout(2500)

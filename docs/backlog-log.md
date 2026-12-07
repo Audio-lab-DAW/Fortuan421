@@ -14798,3 +14798,8 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 1: UP round 13 areas 7 and 8, round 13 complete)
 - On v0.901: taskUP_7, 15 (About, start screen, notifications, dialogs, menus) and taskUP_8, 16 (mastering, export, racks) pass dark + Light. No app change.
 - Summary line: UP round 13 complete; next round 14 from the newest parts.
+
+## 7 Dec 2026: task API run (QA: the v0.871 nightly's five lane failures rerun on v0.901)
+- taskPW_3 fixed in the test (lane PW complete): it now waits up to 8 s for the rest and 10 s for the older engine's caps answer (slow runner); 14/14.
+- Still failing, same causes as before, for their lanes: taskXT_DL14 (scripts take over XTSY.HLIM 2 s to start on this runner; start and handler share one limit, lane H), taskMX_5 (exact version of a track not played: empty, lane K), taskIN_G (trail point count, OTT/Multiband bars, lane E), taskFT_C3c (scene pressed again does not cancel the queue, lane C).
+- Summary line: QA: taskPW_3 passes again (test waits); 4 lane failures still open with their causes.
