@@ -14160,3 +14160,7 @@ fdPopClose wrapped: a scroll of #setBody closes the design drop-down only after 
 - Checks: ci_local PASS 48/48 checks + the packaged app 3/3 runs (np_fastmidi_check is now the 48th); fx_check 447/447 here, so the 3 failures QS2 saw (measure, shaper, ftrot pass-through) were that runner's load, not the code.
 - Test on your Mac (after the next Fortuan build): 1. Add Quasar, play The First Chirp: same sound, a little less CPU. 2. Play a MIDI keyboard on an armed instrument track while scrolling fast: notes stay on time, sustain pedal and bend still work. (RL1 still first: a VST3 instrument added into an open song plays.)
 - Summary line: task NB: build requested for alengine 1.13 (QS2 T8) and NP 28's MIDI fast path; ci_local 48/48 + app 3/3, fx_check 447/447.
+
+## 7 December 2026: task UP round 6 area 1 (API)
+- Transport, top bar and Performance, dark and Light: taskUP_1, 9, 17 pass, screenshots looked at, clean. No app change.
+- Summary line: UP round 6 area 1 clean; next area 2.
