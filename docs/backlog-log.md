@@ -15487,3 +15487,8 @@ Summary line: API run end, new tests stable, names clean; NB and lane K have the
 ## 7 Dec 2026: task API run (worker 2: taskGS3 test fix)
 - taskGS3 failed 1/40 on v0.907: its guard check (no `backdrop-filter ... !important` except none) predates the fader caps of designs 6, 10 and 12 (FGR 2, fgrCss), which bend the meters with an SVG lens url(#fgrN)!important on purpose. The test now allows those; 40/40 alone.
 Summary line: taskGS3 test updated for the FGR fader glass caps, 40/40; no app change.
+
+## 7 Dec 2026: task API run (worker 1: tempo change with the new instruments)
+- Started at 59 minutes; speed row 15 still waits on the Mac report, no index.html change since R17, QA list all noted, no new task RG entry, NB did not change keys.
+- New taskAPI_97 (for: v0.907): setBpm with Quasar and Proxima tracks: 421Thalamus scene bpm follows, notes and clip places stay in beats, Undo and Redo, 10/10.
+Summary line: one more new-device test (tempo change), passes; nothing for the user to decide.
