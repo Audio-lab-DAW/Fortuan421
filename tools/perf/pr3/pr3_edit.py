@@ -18,4 +18,6 @@ rep("setInterval(()=>{if(window.pxSoon)window.pxSoon('ovr',ovReach);else ovReach
 rep("{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}",
     "{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */")
 rep("setInterval(()=>{try{ltCdTick()}catch(e){}},33);","setInterval(()=>{try{ltCdTick()}catch(e){}},UI.pr3Cd===false?33:66);")
+rep("const tr=document.getElementById('tr');if(tr)tr.style.setProperty('--lfx',v)}};requestAnimationFrame(lfTk)}",
+    "/* task PR3: the offset is written on the clock boxes that show the ticks, not on the whole bar (an inherited variable on a container restyles everything inside it each frame) */if(window.PR3_LFX===false){const tr=document.getElementById('tr');if(tr)tr.style.setProperty('--lfx',v)}else{let E=lfTk.e;if(!E||!E.length||!E[0].isConnected||t-lfTk.q>2000){E=lfTk.e=document.querySelectorAll('#tr .lcd.mdtk');lfTk.q=t}for(let i=0;i<E.length;i++)E[i].style.setProperty('--lfx',v)}}};requestAnimationFrame(lfTk)}")
 open(P, 'w', encoding='utf-8').write(s); print('PR3 applied to', P)

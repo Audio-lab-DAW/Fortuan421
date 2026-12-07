@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.906',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.907',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -31113,7 +31113,7 @@ setTimeout(()=>{
 const LTB3={cd:0,mq:0,mw:0};
 function ltB3Off(k){const o=typeof UI!=='undefined'&&UI.ltH15;return!!(o&&o[k]===false)}
 /* cable dots */
-{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
+{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
 function ltCdTick(){const on=!ltB3Off('cd');document.body.classList.toggle('ltcd',on);if(!on||document.hidden)return;
   const w=document.getElementById('mixWin');if(!w||w.hidden)return;const sv=w._ltSv&&w._ltSv.isConnected?w._ltSv:(w._ltSv=w.querySelector('svg.cabs'));
   if(!sv||sv.classList.contains('cstill')||sv._ltF===FRN)return;sv._ltF=FRN;/* at most once a drawn frame */const v=(-12.5*((performance.now()%2400)/2400)).toFixed(2);if(sv._ltCd===v)return;sv._ltCd=v;let L=sv._ltL;if(!L||!L.length||!L[0].isConnected||L[0].parentNode!==sv&&!sv.contains(L[0]))L=sv._ltL=sv.querySelectorAll('.cdir');for(const e of L)e.style.strokeDashoffset=v;LTB3.cd++}
@@ -36550,7 +36550,7 @@ const ST12={done:false,key:'',why:'',
 {let lfPrev=null,lfPos=0,lfPend=0,lfMoved=0,lfLast='';const lfTk=t=>{setTimeout(()=>requestAnimationFrame(lfTk),play.on||Math.abs(lfPend)>.05||t-lfMoved<700?0:60);if(document.hidden)return;let b=0;try{b=curDisp()}catch(e){return}const tg=b*10;
   if(lfPrev!=null&&tg!==lfPrev){lfPend=Math.max(-36,Math.min(36,lfPend+tg-lfPrev));lfMoved=t}lfPrev=tg;
   const st=Math.abs(lfPend)<.05?lfPend:Math.max(-3,Math.min(3,lfPend*.22));lfPend-=st;lfPos=(lfPos+st)%40;
-  const v=(-((lfPos+40)%40)).toFixed(2)+'px';if(v!==lfLast){lfLast=v;const tr=document.getElementById('tr');if(tr)tr.style.setProperty('--lfx',v)}};requestAnimationFrame(lfTk)}
+  const v=(-((lfPos+40)%40)).toFixed(2)+'px';if(v!==lfLast){lfLast=v;/* task PR3: the offset is written on the clock boxes that show the ticks, not on the whole bar (an inherited variable on a container restyles everything inside it each frame) */if(window.PR3_LFX===false){const tr=document.getElementById('tr');if(tr)tr.style.setProperty('--lfx',v)}else{let E=lfTk.e;if(!E||!E.length||!E[0].isConnected||t-lfTk.q>2000){E=lfTk.e=document.querySelectorAll('#tr .lcd.mdtk');lfTk.q=t}for(let i=0;i<E.length;i++)E[i].style.setProperty('--lfx',v)}}};requestAnimationFrame(lfTk)}
 document.addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.closest('#bTut');if(!b)return;e.preventDefault();e.stopPropagation();try{if(TUT.on)tutSet(false);lmLsOfferClose();lmLsOffer(true)}catch(x){}},true);
 /* task OV5 (lane F, overlays, pick N1): one notification centre. notify({kind,text,action,keep,node,id,mute}) -> the card.
    kind: 'info' | 'done' | 'warn' | 'error' (the left edge colour); action: {label,run} (a button; the card stays until used or closed
