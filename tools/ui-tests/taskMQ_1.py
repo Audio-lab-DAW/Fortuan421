@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-1
+# for: task MQ
 # target: task MQ 1 (master loudness map: instant edit response, undo restore, effects ignored, play-time updates, status label)
 """Task MQ 1: the master loudness map reacts at once to edits, ignores effect-only edits,
    restores the previous measurement on undo without re-rendering, keeps measuring while playing,

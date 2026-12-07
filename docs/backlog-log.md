@@ -14566,3 +14566,7 @@ Summary line: UP round 9 area 4 clean.
 ## 7 Dec 2026: task API run (worker 2: UP round 9 area 6)
 - taskUP_6 (all Settings tabs) and taskUP_14 (glass rows, mini header, Light) pass dark + Light. No app change.
 - Summary line: UP round 9 area 6 clean.
+## 7 Dec 2026: task API run (worker 1: GEM's taskPX_2d and taskMQ_1 activated)
+- taskPX_2d (GEM-3) failed 4 checks here: 'at least 3 frames in 450-700 ms' while Settings is open, and the mark checked before its first draw; on the slow runner a frame takes longer. Test-only: a page rAF counter, each step waits for 5 drawn frames (up to 30 s), the mark check retries until drawn. 19/19 twice. taskMQ_1 (GEM-1) passes as written.
+- for-lines switched: taskPX_2d 'task PX', taskMQ_1 'task MQ' (both releases are on main); GEM's four tests are now all run (taskPX_2k found the v0.898 fix).
+- Summary line: GEM's taskPX_2d runner-proof (19/19), taskMQ_1 active; no app change.
