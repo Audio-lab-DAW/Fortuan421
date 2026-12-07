@@ -14174,3 +14174,7 @@ fbmTop and fbmTilt wrapped (lfFbmHi): while they draw, devicePixelRatio reads as
 
 ## v0.859 live fix (7 Dec 2026)
 Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switched to full: lfMxAuto skips the switch and keeps mxCmpMan on drags; ovH27Fit (no snap, only lfMxClampRz) and ovH27Set (no switch to full) wrapped. The Compact mixer tick box is drawn as a switch (role=switch, CSS) with a new tooltip.
+
+## 7 December 2026, 01:45 Brussels: task NB run (tag check)
+- Tag: native-app-111 is out (my 00:55 request: alengine 1.13 QS2 T8 + NP 28's MIDI fast path). No new 'NB needs' or 'NB: please request a build'; N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes. No build requested.
+- Summary line: task NB: native-app-111 out (1.13 + NP 28); nothing open for NB.
