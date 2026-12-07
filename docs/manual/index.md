@@ -14,4 +14,5 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Compressor](compressor.md) — Channel and bus compressor with transfer curve, gain-reduction history, external sidechain, detector peak/RMS blend, key high-pass, and parallel mix.
 - [Echo Tape](echo-tape.md) — Tape and analogue echo with seven machines, four modes, swing, smear, ducking, and a live echo-trail display (421Thalamus).
 - [Fractal](fractal.md) — Pulse-pattern gate, stutter, sidechain pump, and audio-rate chopper with step and freehand drawing, phaser, and 3D width (also an instrument).
+- [Hall](hall.md) — Smooth algorithmic Hall and Plate reverb with live decay curve, octave-up Shimmer, infinite Freeze, and built-in Ducking.
 - [Pro EQ](pro-eq.md) — Up-to-12-band visual parametric EQ with analog-matched filters, Butterworth cuts, Dynamic EQ with sidechain, Mid/Side, Linear phase, Auto gain, and a Pre/Post spectrum analyser.

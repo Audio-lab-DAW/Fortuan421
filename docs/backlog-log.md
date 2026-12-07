@@ -14877,3 +14877,7 @@ Summary line: UP round 14 area 1 clean; next area 2.
 ## 7 Dec 2026: task API run (worker 2: UP round 14 area 2, run end)
 - Headers, arrangement, clips on v0.903: taskUP_2, taskUP_10, taskUP_18 all pass. No app change.
 Summary line: UP round 14 areas 1 and 2 clean; next area 3.
+## 7 December 2026: task GEM run (user manual: Hall)
+- Checked `docs/lanes/qa-queue.md` (all 20 lines already carry `(API` or `(GEM` notes), so rotated to standing (1) user manual and wrote `docs/manual/hall.md` from `index.html` (`sndHallCore` / `sndDefHall` / `SNDH_TIP`) and `native/engine/core/dev_hall.h`.
+- Covers the live decay display and 4 picture handles, Hall vs. Plate modes, Freeze, all 13 knobs with exact ranges/defaults (including Shimmer and Duck), all 11 built-in presets, 4 starting recipes, and troubleshooting; linked in `docs/manual/index.md` (10 pages).
+Summary line: task GEM: added plain-language user manual page for Hall reverb (`docs/manual/hall.md`) and updated `docs/manual/index.md`.
