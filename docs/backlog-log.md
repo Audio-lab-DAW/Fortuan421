@@ -14998,3 +14998,8 @@ Summary line: taskLK passes again (test only); 7 more tests still call pmSetOn(t
 - New tools/native-lab/api_fx_ranges.js (dumps FXDEF's ranges) + api_fx_extremes.cpp (task API-41): 53 effects of 421Thalamus, each of 492 knobs at its page minimum and maximum, plus all-min, all-max and defaults (1133 renders through WorkletShell): no NaN or Inf anywhere, nothing over +40 dBFS. PASS.
 - Note for lane L (by design, no change asked): Saturate at its defaults lifts a -5.4 dBFS chord to +4.6 dBFS (its make-up is 'full scale in, full scale out', so quieter material gets louder); with every gain knob at the top it reaches +36.8 dBFS (levels +12, Out +24).
 - Summary line: API-41, every native effect knob at both ends (1133 renders): no NaN, no runaway; PASS.
+
+## 7 Dec 2026: task API run (worker 1: every native instrument knob at both ends)
+- New tools/native-lab/api_inst_extremes.cpp (task API-42): 39 instruments of 421Thalamus, each of 1024 knobs (Instrument::params()) at its minimum and maximum, plus all-min and all-max, on a held 4-note chord (2126 renders): no NaN or Inf anywhere, nothing over +40 dBFS once the output knob's own gain is taken off. PASS.
+- Loudest (no change asked, for lane L/NI if wanted): Emitter (emit) with fq1 at its top +23.5 dBFS for the chord (defaults +11.1); Psy Bass and Vector Grain all-max about +21 dBFS; Vector Grain all-max with Output +24 reaches +44.6 dBFS and decays normally.
+- Summary line: API-42, every native instrument knob at both ends (2126 renders): no NaN, no runaway; PASS.
