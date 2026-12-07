@@ -14731,3 +14731,14 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 2: UP round 12 areas 6 and 8)
 - On v0.900: taskUP_6 and 14 (all Settings tabs, Shortcuts after the scales-off fix) and taskUP_8 and 16 pass dark + Light; taskMQ_1 (the other test reading the scales setting) 18/18. No app change.
 - Summary line: UP round 12 areas 6 and 8 clean.
+
+## task AS3 R4e (7 Dec 2026): Proxima Centauri reads AS1's five proposals in 421Thalamus (alengine 1.16)
+- Built (dsp doc 4.7, contract section 5; the presets of docs/alpha-centauri-presets.json already carry these ids): Pitch snap and Snap time (penv -4..4 oct, ptime 2..500 ms, 0 and 30: the pitch starts penv octaves away and lands in e^(-3 t / Snap time); readers, Sub, crystal and comb follow; not restarted by legato), Accent (0..100 %, 0: g = Accent x (2 x velocity - 1), the Charge sweep x (1 + g), Element 115 + 0.30 g; velocity 0.5 changes nothing), the random syllables' Loop (tloop 1..32, 8), the Waves' Restart (w1retrig, w2retrig: the Wave's phase is 0 at every new, non-legato note; with nothing sounding the glides start from the Wave's first value, so hits are the same bits). w1note and w2note were read already (R3).
+- Changed for old patches: random syllables now repeat after 8 (the contract's default Loop); set Loop 32 for the longest stream.
+- Checks: acen_check 118/118 (7 new: Pitch snap faster start, identical hits, 0 = same bits; Accent brighter on a hard hit, velocity 0.5 unchanged; Loop 6 says kra di muim foin shum zruks kra di; Restart makes off-grid hits identical and they differ without it; every new id at both ends); inst_check 27/27; ci_local 51/51 + app 3/3; fx_check 447/447. AS1's 20 presets still within the R4b bar.
+- CPU: 4 held voices 2.5 to 3.7 % of one core at 48 kHz on this busy 2-core machine (same code path as before; Pitch snap and Accent add one multiply per sample), Pulse line 0.6 %.
+- Build requested (native/app-build-request.txt) for alengine 1.15 and 1.16.
+- Test on your Mac: 1) Load Tight Orbit or another psy preset that uses Pitch snap: each hit has a sharp click at the front. 2) Set Accent to 40 % and play a line with soft and hard notes: hard notes squelch brighter. 3) Turn Random syllables on with Loop 6: the bass says the same six syllables again and again. 4) Put Wave 1 on Charge with Restart on and play a Pulse bass: every hit sounds the same wherever it falls in the bar.
+- AS4 needs: the five ids on the panel if they are not shown yet (penv, ptime, accent, tloop, w1retrig, w2retrig; the presets already send them).
+- AS1 needs: nothing. Next for AS3: AS1's final tuning (dsp doc newest section) and the user's test notes, then 'task AS3 complete'.
+- Summary line: task AS3 R4e (alengine 1.16): Proxima Centauri's Pitch snap, Accent, syllable Loop and Wave Restart; acen_check 118/118, ci_local 51/51 + app 3/3, fx_check 447/447; build requested for 1.15 + 1.16.

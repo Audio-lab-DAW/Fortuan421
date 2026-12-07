@@ -617,7 +617,10 @@ public:
             {"ma", "Env 2 attack", "s", 0, 10, 0.002, false}, {"mh", "Env 2 hold", "s", 0, 10, 0, false}, {"md", "Env 2 decay", "s", 0, 10, 0.3, false},
             {"ms", "Env 2 sustain", "%", 0, 100, 0, false}, {"mr", "Env 2 release", "s", 0, 10, 0.1, false}, {"mamt", "Env 2 amount", "%", -100, 100, 0, false},
             // ---- global
-            {"level", "Level", "dB", -24, 12, -6}, {"morph", "Morph", "%", 0, 100, 0, false}};
+            {"level", "Level", "dB", -24, 12, -6}, {"morph", "Morph", "%", 0, 100, 0, false},
+            // ---- R4e: AS1 run 4's proposals (contract section 5, dsp doc 4.7)
+            {"penv", "Pitch snap", "oct", -4, 4, 0, false}, {"ptime", "Snap time", "ms", 2, 500, 30, false}, {"accent", "Accent", "%", 0, 100, 0, false},
+            {"tloop", "Loop", "", 1, 32, 8, false}, {"w1retrig", "Wave 1 restart", "", 0, 1, 0, false}, {"w2retrig", "Wave 2 restart", "", 0, 1, 0, false}};
         return P;
     }
 
@@ -715,7 +718,7 @@ public:
         std::string r;
         for (int i = 0; i < n; i++) {
             as3::Syl s;
-            if (k_.rand || nSyl_ == 0) as3::randomSyl(k_.tseed, (uint32_t)i, s); else { if (i >= nSyl_) break; s = syl_[i]; }
+            if (k_.rand || nSyl_ == 0) as3::randomSyl(k_.tseed, (uint32_t)i % k_.tloop, s); else { if (i >= nSyl_) break; s = syl_[i]; }
             if (i) r += ' ';
             r += as3::spell(s);
         }
@@ -815,11 +818,17 @@ protected:
         // mono legato (Hover and Talk only: every Pulse, Tick, Beam and Warp note is a new hit): the sounding voice takes the new pitch
         if (mono && legatoMode() && held_ > 1) {
             for (V& v : v_) if (v.on && !v.fade && v.held && !v.rel) {
-                v.tgt = pitch; v.key = pitch; v.vel = as3::clampd(vel, 0, 1);
+                v.tgt = pitch; v.key = pitch; v.vel = as3::clampd(vel, 0, 1); accentOf(v);
                 if (p("glide") <= 0) v.semi = pitch;
                 talkNote(v, lenFrames, true);   // R4: a legato note takes the next syllable; the mouth glides on
                 return;
             }
+        }
+        if (k_.retrig[0] || k_.retrig[1]) {   // R4e: a Wave with Restart starts again with this note; with nothing sounding the
+            // glides start from the Waves' first values too, so every hit is the same bits (dsp doc 4.7)
+            bool any = false; for (const V& v : v_) if (v.on) any = true;
+            rtAt_ = mclk_; modCnt_ = 0;
+            if (nMt_ > 0 && !any) { updateMods(playing_ ? (double)songF_ : (double)wclk_, playing_); for (as3::Sm* s : smooth()) s->snap(s->t); }
         }
         V* slot = nullptr; int live = 0;
         const int poly = mono ? 1 : (int)std::lround(p("voices"));
@@ -886,7 +895,7 @@ protected:
                     for (V& v : v_) if (v.on && v.tk.on && !v.rel && !v.tail && !v.fade) talkNote(v, -1, true);
                 }
             }
-            wclk_++;
+            wclk_++; mclk_++;
             abTick();
             F.abP = abP_; F.abC = abQ_;
             if (abC_ != abCe_ && (modCnt_ & 15) == 1) { abCe_ = abC_; emitTargets(); }
@@ -1038,6 +1047,7 @@ private:
         long flush = 0;                            // Tick: output samples since every reader stopped
         double bE = 0, bEMul = 1, bD = 1;          // Beam: e^(-3 t / Time), its step, the fade's d
         double wpPh = 0; long attN = 1;            // Warp: the pull's wobble phase, the squared attack's length
+        double pE = 0, pEMul = 1, accS = 1, accE = 0;   // R4e: Pitch snap's e^(-3 t / Snap time) and its step; Accent's sweep factor and Element 115 offset
         double cMul = 1;                           // Charge x 2^(the Abduction's and the Warp pull's octaves)
         Env env2;                                  // the second envelope
         int key = 0, fade = 0, fadeN = 1; uint32_t born = 0; double vel = 0;
@@ -1069,6 +1079,7 @@ private:
     }
     // the numbers the audio thread reads, copied here when a knob moves (no map lookups per sample)
     struct K {
+        double penv = 0, ptime = 30, accent = 0; uint32_t tloop = 8; bool retrig[2] = {false, false};   // R4e
         double cenv = 3, drift = .2, stab = 1, fiss = 1, half = 1, fus = 0, ipos = 0, subOct = .5, subiso = 0, ctime = 50, ar = .15; uint32_t seed = 115;
         double mass = 0, lens = .5, folds = 0;
         double lsize = 1, lring = .4, tau = .06, invN = 0; bool lfix = false, endless = false; double lr[12], lrT[12], lrG[12];
@@ -1082,7 +1093,7 @@ private:
     // a control's value with the Waves and env 2 on it (dsp doc 3.8): the target moves by amount x value x half of its
     // range, in octaves for Charge, Size, times and rates, in its own units for the rest, then it is held in its range
     static bool noMorph(const char* k) {   // switches and lists keep the patch's value (dsp doc 3.6)
-        static const char* const no[] = {"shot", "voices", "mono", "plock", "belly", "lfix", "subiso", "abhold", "abmw", "rand", "abd", "seed", "tseed", "suboct", "asel"};
+        static const char* const no[] = {"shot", "voices", "mono", "plock", "belly", "lfix", "subiso", "abhold", "abmw", "rand", "abd", "seed", "tseed", "suboct", "asel", "tloop", "w1retrig", "w2retrig"};
         for (const char* s : no) if (std::strcmp(k, s) == 0) return true;
         return false;
     }
@@ -1112,6 +1123,8 @@ private:
         k_.half = as3::clampd(q("half") / 100, 0.02, 1); k_.fus = as3::clampd(q("fus") / 100, 0, 1); k_.ipos = as3::clampd(q("ipos") / 100, 0, 1);
         k_.subOct = std::exp2((double)std::lround(p("suboct"))); k_.subiso = p("subiso"); k_.ctime = q("ctime"); k_.ar = q("ar");
         k_.seed = (uint32_t)std::lround(p("seed"));
+        k_.penv = q("penv"); k_.ptime = q("ptime"); k_.accent = as3::clampd(q("accent") / 100, 0, 1);   // R4e
+        k_.tloop = (uint32_t)as3::clampd((double)std::lround(p("tloop")), 1, 32); k_.retrig[0] = p("w1retrig") >= 0.5; k_.retrig[1] = p("w2retrig") >= 0.5;
         if (smp_.ready()) {   // R4d: Start or Size moved: ask the builder for the new slice (two numbers and a counter)
             const double st = q("sstart"), sz = q("ssize");
             if (st != reqSt_ || sz != reqSz_) { reqSt_ = st; reqSz_ = sz; smp_.wSt.store((float)st); smp_.wSz.store((float)sz); smp_.want.fetch_add(1); }
@@ -1186,11 +1199,11 @@ private:
             std::string k = v.substr(a, b - a);
             while (!k.empty() && k.front() == ' ') k.erase(k.begin());
             while (!k.empty() && k.back() == ' ') k.pop_back();
-            static const char* const no[] = {"shot", "voices", "mono", "plock", "belly", "lfix", "subiso", "abhold", "abmw", "rand", "abd", "seed", "tseed", "suboct", "asel"};
+            static const char* const no[] = {"shot", "voices", "mono", "plock", "belly", "lfix", "subiso", "abhold", "abmw", "rand", "abd", "seed", "tseed", "suboct", "asel", "tloop", "w1retrig", "w2retrig"};
             bool skip = k.empty() || k.size() >= sizeof(MT::key);
             for (const char* s : no) if (k == s) skip = true;
             if (!skip) for (const ParamInfo& pi : params()) if (pi.key == k && n < 9) {
-                static const char* const lg[] = {"charge", "lsize", "ctime", "lring", "btime", "len", "abtime", "tongue", "w1rate", "w2rate", "abrate"};
+                static const char* const lg[] = {"charge", "lsize", "ctime", "lring", "btime", "len", "abtime", "tongue", "w1rate", "w2rate", "abrate", "ptime"};
                 MT m; std::strncpy(m.key, k.c_str(), sizeof m.key - 1); m.key[sizeof m.key - 1] = 0; m.src = src; m.lo = pi.min; m.hi = pi.max; m.log = false;
                 for (const char* s : lg) if (k == s && pi.min > 0) m.log = true;
                 tmp[n++] = m; added++; break;
@@ -1229,7 +1242,7 @@ private:
         double val[3] = {0, 0, 0}, amt[3] = {p("w1amt") / 100, p("w2amt") / 100, p("mamt") / 100};
         bool need[3] = {false, false, false};
         for (int i = 0; i < nMt_; i++) need[mt_[i].src] = true;
-        for (int w = 0; w < 2; w++) if (need[w] && amt[w] != 0) val[w] = waveAt(w, t, song);
+        for (int w = 0; w < 2; w++) if (need[w] && amt[w] != 0) val[w] = k_.retrig[w] ? waveAt(w, (double)(mclk_ - rtAt_), false) : waveAt(w, t, song);   // R4e: Restart counts from the last new note
         if (need[2]) { const V* nv = nullptr; for (const V& v : v_) if (v.on && !v.fade && (!nv || v.born > nv->born)) nv = &v; val[2] = nv ? nv->env2.v : 0; }
         for (int i = 0; i < nMt_; i++) {
             const MT& m = mt_[i]; const double x = amt[m.src] * val[m.src];
@@ -1307,6 +1320,10 @@ private:
         for (int a = 0; a < 4; a++) v.lo[a] = v.lo1[a] = 0;   // a steal before its first sample hands on nothing
         v.key = pitch; v.born = ++age_; v.vel = as3::clampd(vel, 0, 1);
         v.kind = kind; v.pulse = pulse; v.flush = 0; v.cMul = 1; v.wpPh = 0;
+        // R4e (dsp doc 4.7): Pitch snap (the pitch starts penv octaves away, e^(-3 t / Snap time)); Accent (g = Accent (2 v - 1):
+        // the Charge sweep x (1 + g), Element 115 + 0.30 g)
+        v.pE = k_.penv != 0 ? 1 : 0; v.pEMul = std::exp(-3.0 / (std::max(2.0, k_.ptime) * 0.001 * sr_));
+        accentOf(v);
         const bool shotOn = p("shot") >= 0.5;
         v.win = pulse || beam || (warp && shotOn);
         v.shot = !pulse && (shotOn || tick || beam);   // Tick and Beam are one-shots: a note off does not end them
@@ -1319,7 +1336,7 @@ private:
         v.swMul = std::exp(-3.0 / (std::max(5.0, k_.ctime) * 0.001 * 2 * sr_));
         // Beam (dsp doc 2.8, 4.1): the pitch starts Sweep octaves away and lands on the note in Time; the fade's d
         v.bE = beam ? 1 : 0; v.bEMul = std::exp(-3.0 / (k_.btime * sr_)); v.bD = as3::clampd(0.4 / std::max(1e-3, k_.ad), 0.05, 4);
-        const double f0 = freqOf(v, beam ? std::exp2(k_.bsweep) : 1, sTune_.v);
+        const double f0 = freqOf(v, std::exp2((beam ? k_.bsweep : 0) + k_.penv * v.pE), sTune_.v);
         v.fPrev = f0;
         v.nOut = 0;
         if (pulse || warp) {
@@ -1369,7 +1386,7 @@ private:
         as3::Syl s; uint32_t key = 0; long Ls;
         const bool rnd = k_.rand || nSyl_ == 0;
         if (stepNote_) {   // every note-on takes the next syllable ('.', ',' and '-' are skipped here)
-            if (rnd) { as3::randomSyl(k_.tseed, sylCtr_, s); key = sylCtr_++; }
+            if (rnd) { as3::randomSyl(k_.tseed, sylCtr_ % k_.tloop, s); key = sylCtr_++ % k_.tloop; }
             else {
                 s.rest = true;
                 for (int i = 0; i < nSyl_; i++) { const int ix = (int)(sylCtr_++ % (uint32_t)nSyl_); if (!syl_[ix].rest) { s = syl_[ix]; key = (uint32_t)ix; break; } }
@@ -1378,7 +1395,7 @@ private:
         } else {
             const double stB = std::max(1e-3, tstepBeats_);
             const long idx = std::max(0L, (long)std::floor(curBeat_ / stB));
-            if (rnd) as3::randomSyl(k_.tseed, (uint32_t)idx, s); else s = syl_[idx % nSyl_];
+            if (rnd) as3::randomSyl(k_.tseed, (uint32_t)idx % k_.tloop, s); else s = syl_[idx % nSyl_];
             key = (uint32_t)idx;
             Ls = std::max((long)std::lround(0.02 * sr_), (long)std::lround(((idx + 1) * stB - curBeat_) * 60.0 / bpm_ * sr_));
         }
@@ -1477,12 +1494,15 @@ private:
     }
     double drTarget(const V& v, uint32_t j) const { double u[4]; as3::pattern(k_.seed, (uint32_t)v.drKey, 100000u + j, u); return 2 * u[0] - 1; }
 
+    void accentOf(V& v) const {   // R4e: velocity 0.5 changes nothing
+        const double g = k_.accent * (2 * v.vel - 1); v.accS = 1 + g; v.accE = 0.30 * g;
+    }
     double freqOf(const V& v, double pm, double tune) const {
         return as3::clampd(dsp::mtof(v.semi + tune) * pm, 1.0, 0.45 * sr_);
     }
     // dsp doc 1.3a: Charge now (without the cycle's own pattern factor), clamped later
     double chargeNow(const V& v, double f0, double chg, double ktr, double sw) const {
-        double c = chg * std::exp2(k_.cenv * sw) * v.cMul;
+        double c = chg * std::exp2(k_.cenv * v.accS * sw) * v.cMul;
         if (ktr < 1) c *= std::pow(65.406 / f0, 1 - ktr);
         if (v.drift) {
             const double x = 0.5 - 0.5 * std::cos(as3::kPi * v.drPh);
@@ -1505,7 +1525,7 @@ private:
         r.n++; cycles_++; if (r.fired) fired_++;
         r.hist = ((r.hist << 1) | (r.fired ? 1u : 0u)) & 0xFFFFu;   // R4: the display's 'which fired' (the last 16 cycles)
         r.k = (int)as3::clampd((double)std::lround(k_.fiss), 1, 8);
-        const double e = as3::clampd(sE115_.v, 0, 1.5), crit = as3::clampd((e - 1) / 0.5, 0, 1);
+        const double e = as3::clampd(sE115_.v + v.accE, 0, 1.5), crit = as3::clampd((e - 1) / 0.5, 0, 1);
         r.half = k_.half * (1 + 3 * crit * lev);
         double fus = k_.fus;
         fus += (1 - fus) * 0.6 * std::sqrt(crit) * lev;
@@ -1713,6 +1733,7 @@ private:
         if (v.cGl < 1) { v.semi += (v.tgt - v.semi) * v.cGl; if (std::fabs(v.tgt - v.semi) < 1e-9) v.semi = v.tgt; } else v.semi = v.tgt;
         // the pitch's own paths (octaves): the Abduction, Beam's sweep, the Warp pull (dsp doc 2.8, 3.5, 3.6)
         double po = F.abP, co = F.abC;
+        if (v.pE != 0) { po += k_.penv * v.pE; v.pE *= v.pEMul; if (v.pE < 1e-7) v.pE = 0; }   // R4e: Pitch snap (not restarted by legato)
         if (v.kind == as3::Beam) { po += k_.bsweep * v.bE; v.bE *= v.bEMul; }
         else if (v.kind == as3::Warp) {
             const double wv = std::min(1.0, (double)v.nOut / v.lenN), c = wv * wv, wb = k_.abwob * wv * std::sqrt(wv);
@@ -1728,7 +1749,7 @@ private:
         double xr[3] = {0, 0, 0};
         if (!v.tail) {
             // Element 115's drive (dsp doc 1.7): 24 e^2 dB, +6 crit x the note's level
-            const double e = as3::clampd(F.e115, 0, 1.5), crit = as3::clampd((e - 1) / 0.5, 0, 1);
+            const double e = as3::clampd(F.e115 + v.accE, 0, 1.5), crit = as3::clampd((e - 1) / 0.5, 0, 1);
             const double g = std::pow(10.0, (24 * std::min(e, 1.0) * std::min(e, 1.0) + 6 * crit * lev) / 20), gn = 1 / as3::tanhC(g);
             if (v.drift) {   // Hover's Drift walk: 0.8 steps a second, joined by half cosines
                 v.drPh += 0.8 / sr_;
@@ -1845,6 +1866,7 @@ private:
     struct MT { char key[12]; int src = 0; double lo = 0, hi = 1; bool log = false; };
     MT mt_[9]; int nMt_ = 0; double mtOff_[9] = {0}; bool modWas_ = false;
     bool wSync_[2] = {false, false}; double wBeats_[2] = {1, 1}; int wShape_[2] = {0, 0};
+    long mclk_ = 0, rtAt_ = 0;   // R4e: a clock that never restarts; where the newest non-legato note began (the Waves' Restart)
     long wclk_ = 0, songF_ = 0, songPrev_ = -1; double beat0_ = 0; bool songNew_ = false, playing_ = false; uint32_t modCnt_ = 0;
     double latSig_[6] = {-1, -1, -1, -1, -1, -1};
     std::vector<float> beamBuf_; int bSize_ = 1;

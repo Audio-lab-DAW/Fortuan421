@@ -17,12 +17,12 @@ exact DSP: docs/alpha-centauri-dsp.md (AS1; wins over [guess]; read its newest s
   to dcut_ (2 poles from its last two samples, v.lo/lo1; start() zeroes them); Echo crossfades Da -> Db over 20 ms; Echo and
   Field restart O(1) (fill gates reads). as_ref_dump (NB target) + as_ref_more.py: lengths +10 ms = its note at 0.01 s.
 - R4d 1.15: sample isotope (as3::sliceTable, as3::SampleIso: 8 buffers, builder thread, pub/cur/taking/ret hand-over).
-- acen_check 111. CPU: plain 4 voices 2.6 %, talking 4 voices 3.6 %, Pulse line 0.6 %, 3 readers 9 to 10 %.
+- R4e 1.16: penv/ptime (v.pE), accent (accentOf: v.accS, v.accE), tloop (% k_.tloop), w1/w2retrig (mclk_, rtAt_).
+- acen_check 118. CPU: plain 4 voices 2.6 %, talking 4 voices 3.6 %, Pulse line 0.6 %, 3 readers 9 to 10 %.
 
 ## Next
-- R4e: AS1's proposed extras (the user's prompt lists them after R4): penv/ptime (pitch snap), accent, tloop, w1retrig,
-  w2retrig (AS4 already sends them; dsp 4.7 has the formulas). Then AS1's tuning and the user's test notes; then log
-  'task AS3 complete'.
+- Next: AS1's final tuning (dsp doc: anything newer than 4.8) and the user's test notes in the log; when none are
+  open, log 'task AS3 complete' once, then end at once unless the log has new notes for AS3.
 - Levels: the engine plays 6.0 dB under the lab (its 0.5 headroom; inst_check's runaway test needs it). AS1 or AS4 may raise
   preset Levels by 6 dB (asked in the R4b log).
 - AS1: Hex Hat sets lsize 20 but the contract's range is 0.25..8 (the engine holds it at 8).

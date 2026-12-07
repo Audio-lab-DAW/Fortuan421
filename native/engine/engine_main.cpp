@@ -140,6 +140,8 @@
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.09 (task BH2, AGC review 10b): Black Hole's Space crossfades its swell tap bank (Curve below 0) and its diffusers
 //   (Expanse) over 30 ms when they change, a newer change waits for the fade. No message changed.
+// alengine 1.16 (task AS3 R4e): Proxima Centauri reads AS1's proposals: Pitch snap and Snap time (penv, ptime), Accent, the random
+//   syllables' Loop (tloop, 8 by default: the random stream repeats after 8), the Waves' Restart (w1retrig, w2retrig). No message changed.
 // alengine 1.15 (task AS3 R4d): Proxima Centauri's sample isotope: with Isotope 'sample', the project's "sfile" (read like the
 //   Sampler's) is the reactor's isotope: the slice Start..Size made into a band-limited 8-frame table (Position scans on through
 //   the sample), rebuilt by the instrument's own builder thread when Start or Size move. No message changed.
@@ -2518,7 +2520,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.15\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.16\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

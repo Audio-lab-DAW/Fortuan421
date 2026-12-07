@@ -88,3 +88,4 @@ v0.839+: task NB build for alengine 1.11 (AS3 R4c: Proxima Centauri steals fade,
 v0.845+: task NB build for alengine 1.13 (QS2 T8: Quasar's hole skips its unused display report) and NP 28 v0.845 and page v0.848 (MIDI keyboard keys from the shell's listening window straight to 421Thalamus); ci_local 48/48 + app 3/3, fx_check 447/447
 v0.874+: task NB build for the evport (meters on the page's own MessagePort, desktop/native-engine.js + preload.js); ci_local 48/48 + app 3/3
 v0.897+: task NB build for alengine 1.14 (NP 29: the count-in's clicks from 421Thalamus, 'cin'); ci_local 49/49 + app 3/3
+v0.898+: task AS3 build for alengine 1.15 (R4d: Proxima Centauri's sample isotope) and 1.16 (R4e: Pitch snap, Accent, syllable Loop, Wave Restart); ci_local 51/51 + app 3/3, fx_check 447/447

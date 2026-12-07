@@ -27,6 +27,9 @@
 //            sine per slice: the fundamental; eight: the 8th harmonic); Start moves the slice live (the builder thread, no
 //            NaN, no click); Position scans; a silent slice is silent; Pulse hits on a sample are bit-identical; 44.1 kHz;
 //            instruments made and dropped while building
+//   R4e      AS1's proposals (dsp doc 4.7): Pitch snap (a faster start, every hit the same, 0 = the same bits), Accent (a
+//            hard hit is brighter, velocity 0.5 and Accent 0 change nothing), the syllable Loop, the Waves' Restart (hits at
+//            different places in the bar are the same bits; without it they differ), every new id at both ends
 //   cpu      4 held voices (Fission 4, Fusion 30 %, Stability 80 %, Sub on) at 48 kHz: percent of one core (target < 3 %);
 //            and with all three amplifiers on, Focus 50 % (three readers)
 #include <algorithm>
@@ -746,6 +749,35 @@ int main() {
         ok(finite(r44) && peak(r44.L) > 0.001 && peak(r44.L) < 4, "R4d sample: 44.1 kHz, a 1 % slice on a high note: finite and sane");
         for (int i = 0; i < 6; i++) { auto Ix = withS(",\"sstart\":" + std::to_string(i * 15)); Ix->set("ssize", 50); Ix->set("sstart", 30); }
         ok(true, "R4d sample: instruments made and dropped while their builder works (no crash, no hang)");
+    }
+    // ---- R4e: AS1's proposals ----
+    {
+        char b[260];
+        auto cross = [&](const Out& o, long a, long n) { int c = 0; for (long i = a; i < a + n; i++) if (o.L[i] <= 0 && o.L[i + 1] > 0) c++; return c; };
+        const long a0 = (long)(0.05 * SR), a1 = (long)(0.55 * SR);
+        const Out p0 = run(psy, {{0.05, 0.1, 28}}, 0.3), pz = run(psy + ",\"penv\":0,\"ptime\":14", {{0.05, 0.1, 28}}, 0.3);
+        const Out p1 = run(psy + ",\"penv\":2,\"ptime\":14", {{0.05, 0.1, 28}, {0.55, 0.1, 28}}, 0.8);
+        const int c0 = cross(p0, a0, (long)(0.012 * SR)), c1 = cross(p1, a0, (long)(0.012 * SR));
+        std::snprintf(b, sizeof b, "R4e Pitch snap: 2 octaves in 14 ms: %d rising crossings in the first 12 ms (%d without); Pitch snap 0 = the same bits", c1, c0);
+        ok(p0.L == pz.L && c1 > c0 + 1 && finite(p1), b);
+        ok(sameBits(p1.L, a0, a1, (long)(0.2 * SR)), "R4e Pitch snap: two hits are bit-identical");
+        const std::string ac = psy + ",\"accent\":40";
+        auto bright = [&](const std::string& x, double vel) { const Out o = run(x, {{0.05, 0.1, 28, vel}}, 0.3); return centroid(o.L, a0, a0 + (long)(0.08 * SR), mtof(28), SR); };
+        const double hi = bright(ac, 1.0), lo = bright(ac, 0.25), hi0 = bright(psy, 1.0), lo0 = bright(psy, 0.25);
+        std::snprintf(b, sizeof b, "R4e Accent 40 %%: velocity 1.0 centroid %.0f Hz, 0.25: %.0f Hz (Accent 0: %.0f and %.0f)", hi, lo, hi0, lo0);
+        ok(hi > lo * 1.15 && std::fabs(hi0 - lo0) < 0.1 * hi0, b);
+        { const Out m1 = run(ac, {{0.05, 0.1, 28, 0.5}}, 0.3), m0 = run(psy, {{0.05, 0.1, 28, 0.5}}, 0.3); ok(m1.L == m0.L, "R4e Accent: velocity 0.5 changes nothing"); }
+        { auto I = make(SR, "\"rand\":1,\"tseed\":51,\"tloop\":6"); const std::string r = acenSpell(I.get(), 8);
+          ok(r == "kra di muim foin shum zruks kra di", "R4e Loop 6: '" + r + "' (kra di muim foin shum zruks kra di)"); }
+        const std::string wv = psy + ",\"w1to\":\"charge\",\"w1amt\":60,\"w1rate\":3";
+        const Out r1 = run(wv + ",\"w1retrig\":1", {{0.05, 0.1, 28}, {0.55 + 0.137, 0.1, 28}}, 0.9), r0 = run(wv, {{0.05, 0.1, 28}, {0.55 + 0.137, 0.1, 28}}, 0.9);
+        const long b1 = (long)std::lround((0.55 + 0.137) * SR);
+        ok(peak(r1.L) > 0.01 && sameBits(r1.L, a0, b1, (long)(0.15 * SR)) && !sameBits(r0.L, a0, b1, (long)(0.15 * SR)), "R4e Wave Restart: hits at different places are the same bits (without Restart they differ)");
+        bool fin = true;
+        for (const char* x : {",\"penv\":-4,\"ptime\":2", ",\"penv\":4,\"ptime\":500", ",\"accent\":100", ",\"tloop\":1,\"talk\":80", ",\"tloop\":32,\"talk\":80", ",\"w2retrig\":1,\"w2to\":\"e115\",\"w2amt\":-100,\"w2rate\":40"}) {
+            for (double vel : {0.05, 1.0}) { const Out o = run(psy + x, {{0.05, 0.1, 28, vel}, {0.3, 0.1, 100, vel}}, 0.6); if (!finite(o) || peak(o.L) > 4) fin = false; }
+        }
+        ok(fin, "R4e: every new id at both ends: finite, no runaway level");
     }
     // ---- cpu: 4 held voices ----
     {
