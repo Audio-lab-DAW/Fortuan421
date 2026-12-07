@@ -37,4 +37,4 @@
 - 7 Dec worker 2 run 11: sweep on alengine 1.20: 12/14, denormal tails Hall (al/ar allpass buffers not in flushTiny; flushing
   them fixes it) and bball for NB; still 12/14 on 1.21 (16:40 UTC) (seen on the Xeon 6975P runner). Gate 'for:' rule: a test runs only when an index.html commit subject
   names its task: use '# for: v<VERSION>' for tests of released or test-only work (20 fixed; DV_12, UV_2 left on qa-queue).
-- 7 Dec w1 16:10-17:20 UTC: api65a mask census (lspH SVG no gain; grain masks ~2 ms = look change); 1.21 sweep 14/14 here (blocks_check seeded), row 34 DONE; R15 areas 6+7 clean (taskUP_7 fades off in the test); next R15 area 8.
+- 7 Dec w1 16:10-17:20 UTC: api65a mask census (lspH SVG no gain; grain masks ~2 ms = look change); 1.21 sweep 14/14 here (blocks_check seeded), row 34 DONE; R15 areas 6-8 clean: R15 complete; R16 after the next index.html change.

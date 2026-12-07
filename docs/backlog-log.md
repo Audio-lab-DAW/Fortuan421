@@ -15161,3 +15161,6 @@ Summary line: UP round 15 area 7 clean; taskUP_7's fade flake fixed in the test;
 ## 7 Dec 2026: task API run (worker 2: UP round 15 newest parts, v0.905)
 - PR3's v0.905 trims (EQ info label read cached 250 ms, devices scroll bar at most every 120 ms, ovReach every 4 s) read through: no bug found. taskUP_12 (every device) passes; taskIN_E (the EQ displays) 17/17 after a test-only fix: its 'is there' check read vizEQ2's source, which a later live fix wraps (NBE spectrum notice), so it now checks that ineMarks exists.
 Summary line: v0.905 newest parts clean; taskIN_E's brittle source check fixed (test only).
+## 7 Dec 2026: task API run (worker 1: UP round 15 area 8, run end)
+- taskUP_8 and taskUP_16 pass on v0.904. With worker 2's areas 1 to 5, round 15 is complete. Cheat sheet updated.
+Summary line: UP round 15 complete (no app change); round 16 after the next index.html change.
