@@ -14342,3 +14342,6 @@ Summary line: UP round 7 complete; next round 8 from the top (newest parts first
 
 ## v0.880 live fix (7 Dec 2026)
 #tr: height 39px with padding-top 1px, margin-top 4px (was 40px and 3px): top edge and contents 1 px lower, bottom edge unchanged.
+
+## 7 Dec 2026, 04:45 Brussels: task NB tag check
+- Summary line: task NB: native-app-112 is out (v0.874 evport build); no new 'NB needs' or 'NB: please request a build'; N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes; no build requested.
