@@ -15030,3 +15030,7 @@ Summary line: two more Light-mode tests fixed (test only); taskOV2b leaves the Q
 ## 7 Dec 2026: task API run (worker 2: Quasar's note start through the hole, checked)
 New tools/native-lab/api_qs_attack.py (task API-60; worker 2 numbers from 60): the last part of tools/qs-lab/reference.json that no check read (attack_ring_alone_peak_db, docs/quasar-dsp.md 15). The Ring alone on A1/A3/A5 at Mass 0 and 60 in today's quasar.cpp: 2 to 21 dB louder than before the dsp 15 fix, never over the lab law, Mass 0 within 6 dB of it. 30/30; quasar_ref still 36/36. Section 15's 'wrong today' text is out of date (lane QS: the fix is in).
 Summary line: API-60, Quasar's attack check passes; the dsp 15 fix holds.
+
+## 7 Dec 2026: task API run (worker 1: every effect preset of the menus in 421Thalamus)
+- New tools/native-lab/api_fx_presets_dump.js (FXPRE from the page) + api_fx_presets_check.cpp (task API-47): 1018 presets of 50 effects through WorkletShell on a plucked chord, then 10 s of silence: no NaN, none over +12 dBFS; only 4 ring on for ever and all are named for it (Clouds 'Frozen drone', Timeless delay 'Frozen loop' and the two 'Endless (repeats build up)'). PASS.
+- Summary line: API-47, every effect preset in the native engine: PASS, nothing for NB or lane L.
