@@ -15541,3 +15541,8 @@ Summary line: one more device test passes (clip edits on Quasar and Proxima kept
 - taskAPI_106 (for: v0.907): a MIDI Utility set to +12 on Quasar and Proxima Centauri tracks sends the notes an octave up to the stand-in
   421Thalamus scene while the clip keeps its own notes; turning it off and Undo give the plain notes again: 11/11. No app change.
 Summary line: one more device test passes (MIDI effects in front of Quasar and Proxima), nothing for the user to decide.
+
+## 7 Dec 2026: task API run (worker 1: an Arpeggiator in front of the new instruments; run end)
+- taskAPI_107 (for: v0.907): an Arpeggiator on Quasar and Proxima Centauri tracks sends the arpeggiated notes to the stand-in 421Thalamus
+  scene, the clip keeps its notes, off and Undo give the plain notes: 11/11. Run ended at the 75-minute mark. No app change.
+Summary line: one more device test passes (Arpeggiator in front of Quasar and Proxima), nothing for the user to decide.
