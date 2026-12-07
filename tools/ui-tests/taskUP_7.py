@@ -52,6 +52,9 @@ with sync_playwright() as p:
             if sel == '#ctxm':
                 try: pg.wait_for_function("()=>{let e=document.querySelector('#ctxm *')||document.querySelector('#ctxm');for(;e;e=e.parentElement)if(+getComputedStyle(e).opacity<.99)return false;return true}", timeout=8000)
                 except Exception: pass
+                # for: task API-UP7c: a focused or hovered item fades its text to white; read it after its transition ends
+                try: pg.wait_for_function("()=>{const m=document.getElementById('ctxm');return !m||!document.getAnimations().some(a=>a.playState==='running'&&a.effect&&a.effect.target&&m.contains(a.effect.target))}", timeout=5000)
+                except Exception: pass
             dis = R(DIS) if sel == '#ctxm' else []
             bad = [x for x in pg.evaluate(CON, sel) if x[0] not in dis]
             # the start screen's logo sits on the header's drawing (a canvas the finder cannot see); its ink is checked below
@@ -69,8 +72,9 @@ with sync_playwright() as p:
         n = R("OV_K1.el.querySelectorAll('.ovr .ovl').length")
         ok(n > 50 and not cut, m + ': command palette: no command name cut (%d commands)' % n, cut[:4])
         R("ovPalClose()")
+    # for: task API-UP7c: the ink's colour change can still be fading when read; read it 450 ms after up7WsInk
     # the start screen's "4 : 2 : 1" follows its header's ink (the drawing), not the theme
-    r = R("(async()=>{const o={};for(let i=0;i<40&&Object.keys(o).length<2;i++){wsOpen();await new Promise(r=>setTimeout(r,420));up7WsInk();const el=document.getElementById('wsS'),ink=getComputedStyle(el).getPropertyValue('--wsink').trim(),dk=el.classList.contains('up7dk'),c=getComputedStyle(el.querySelector('.wsLogo .ovLgP')).color;o[dk?'dark':'light']=[WS.kind,ink,c];WS.on=false}try{wsClose()}catch(e){}return o})()")
+    r = R("(async()=>{const o={};for(let i=0;i<40&&Object.keys(o).length<2;i++){wsOpen();await new Promise(r=>setTimeout(r,420));up7WsInk();await new Promise(r=>setTimeout(r,450));const el=document.getElementById('wsS'),ink=getComputedStyle(el).getPropertyValue('--wsink').trim(),dk=el.classList.contains('up7dk'),c=getComputedStyle(el.querySelector('.wsLogo .ovLgP')).color;o[dk?'dark':'light']=[WS.kind,ink,c];WS.on=false}try{wsClose()}catch(e){}return o})()")
     ok(r.get('light', [0, 0, ''])[2] == 'rgb(255, 181, 71)', 'light-ink header: amber 4 : 2 : 1', r)
     ok('dark' not in r or r['dark'][2] == 'rgb(154, 72, 0)', 'dark-ink header: dark orange 4 : 2 : 1', r)
     ok(not logs, 'no page errors', logs[:3])
