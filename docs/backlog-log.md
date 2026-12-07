@@ -15579,3 +15579,7 @@ Summary line: the Read automation switch now works in the native app; nothing fo
 - Audit of what the web engine plays and the scene leaves out: clip envelopes (c.env: vol, pan, cut, res, each unless c.envOff[k]; clipChain/schedEnv with ENVMAP and ENVDEF) on audio AND MIDI clips, and fades on MIDI clips (c.fi/c.fo/c.fic/c.foc with c.gain), are not in nbScene's clips/aclips and the engine has no clip envelope. In the native app a drawn clip volume, pan or filter envelope is silent.
 - NB needs: per-clip envelopes in the scene (e.g. "env":{"vol":[[beatInClip,v,curve],...],...} on clips and aclips, with ENVMAP's mapping and a 2-pole low-pass Q 0.9 for cut/res) and fades on MIDI clips; the page side (a nbScene wrapper adding env to each clip) is a small API task once the engine reads it. No app change now.
 Summary line: clip envelopes do not work in the native app yet; it needs an engine change by NB.
+
+## 7 Dec 2026: task API run (worker 1: engine check for the track util)
+- tools/native-lab/api_trk_util_check.py <albus>: the util the page now sends for Trim/Width/Phase (API-110) renders in albus exactly like the engine's own n.trim, -6 dB = 0.501 x, Phase = minus, Width 0 = mono: 6/6 on main (albus built with -mno-sse4.2 on this runner). NB may add it to ci_local.sh (NB's file).
+Summary line: the native engine plays the new track trim, width and phase correctly; nothing for the user to decide.
