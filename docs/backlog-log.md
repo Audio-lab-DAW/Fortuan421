@@ -14935,3 +14935,7 @@ Summary line: new-device copy/paste checks pass; no app change.
 ## 7 Dec 2026: task API run (worker 2: UP round 14 area 7)
 - On v0.903: taskUP_15, taskAPI_1 pass; taskUP_7 failed twice on timing (focused "Save as…" read mid-fade to white, 3.45:1; the start-screen logo ink read mid-change). Test-only fix: wait for #ctxm transitions to end, read the ink 450 ms after up7WsInk (passes 2/2).
 Summary line: UP round 14 area 7 clean after a test-only timing fix in taskUP_7; next area 8.
+
+## 7 Dec 2026: task API run (worker 1: QA, taskFT_F7b looked at again)
+- On v0.903 the take test never gets a take here: the drawn position stays 0 for ~7.7 s then jumps; even waiting on the audio clock in the page, the recorded clip starts at beat 36 and a 150 ms note lasts ~22 beats, so the page stalls for seconds early in a recording on this runner. Noted for lanes J and C (check on a Mac); test unchanged.
+Summary line: taskFT_F7b cause narrowed (stalls early in a recording on the runner); no change.
