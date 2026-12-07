@@ -1,9 +1,7 @@
 # Lane API next
 - Queue done on 6 Dec (nightly failures, native and index.html reviews, three manuals). Queue empty again.
 - QA lines left without an API note: taskLT_3a/3b_electron, RG2_electron (need Electron), LT_4, LT_5b, OV1, OV2b, PF_P5, SC_B, UF_3, UV_1, UV_3 (all machine-bound per QA's notes; rerun only if a line has a new idea).
-- Open finding for lane PW: pwcWhy keeps 'ctx' once the web context is replaced (qa-queue, taskPW_3b).
-- 6 Dec 2nd run: PW_4b added to the machine-bound list (lane PW to bisect if the gate shows it).
-- Still failing nightly here, machine speed only: taskUP_17 (screenshot timeout), taskPX_2e (frame rate on 2 cores).
+- Open finding for lane PW: pwcWhy keeps 'ctx' once the web context is replaced (qa-queue, taskPW_3b). 6 Dec 2nd run: PW_4b added to the machine-bound list (lane PW to bisect if the gate shows it). Still failing nightly here, machine speed only: taskUP_17 (screenshot timeout), taskPX_2e (frame rate on 2 cores).
 - Tip: never `git add -A` after running UI tests; they leave .png files (clean with `git clean -fdq -- '*.png'`). On rebase conflicts in docs/backlog-log.md both sides are appends: delete the marker lines.
 - 6 Dec 7th run: UP round 4 first part (new device panels, dark+Light) clean except onAccent text 3.7:1 (note for lane S in log). Next: round 4 rest (EQ spectrum menu, notifications, Settings Audio, areas 1-8), speed/NP lines have nothing to take.
 - 6 Dec 8th run: UP round 4: Pro EQ menus + Settings Audio clean (scratch sweep, no app change). Next standing: round 4 areas 1 to 8, then FT2/QA.
@@ -37,3 +35,5 @@
 - 7 Dec run (worker 1, started at 66 min): row 22 planned (one 2000-pair peak table, draw already bounded: detail question for the user/lane A, not speed); rows 26c/26d: idle loops small; idle drawArr only from the background song analysis (transient); drawMixer idle = open mixer's meters (K/E). Row 26 closed. Next speed (early-start run): rows 16, 18, 20 (plan first). Tool idea: tag `dirty=true` sites in a /tmp copy (/tmp/a26/run.py style) to find who redraws.
 - 7 Dec run (worker 1, started at 74 min): no task taken; open speed rows 16, 18, 20 each need a plan, 32 a Mac A/B. Next early-start run: plan row 20 (atlases) first.
 - 7 Dec run (worker 1, started at 74 min): row 20 planned (only asKnob is a canvas knob; low rank, api20a probe first). Next early-start run: plan rows 16 and 18; row 32 needs a Mac A/B.
+- 7 Dec worker 2 run 3: UP round 8 areas 2-8 done (v0.894 UP25: devices panel A→B button cut 3 px), round 8 complete; R9: solo dimming (Light: muddy clips, note for the live fix), level view, areas 1-2 clean. New tools/native-lab/bh_ref_check.py: Black Hole vs bh-lab reference 6/6 (NB may wire it). Next standing: UP R9 area 3, then devices, native (NP not complete), QA.
+- Tip: UI tests that run past ~13 s on the slow runner meet the start-up glass check (switch to light glass + notice): put glassChecked:1 in the test's audiolab-ui (done in taskUP_7, 9, 15). Native build: cmake into /tmp/nbuild with -mno-sse4.2, target albus only (~3 min).
