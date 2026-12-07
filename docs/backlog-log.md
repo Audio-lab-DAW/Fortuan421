@@ -15175,3 +15175,6 @@ Summary line: tail sleep also safe in exports (460/460); sweep runs both.
 - ci_local: 54/54 checks pass; the packaged app 2 of 3 on the first try (Record take start, timing on 2 loaded cores), then app_check alone PASS 3/3; fx_check 451/452 (bhole speed: this runner's timing, known). Build requested.
 - Test on your Mac (after the build): RL1 first (a VST3 instrument added into an open song sounds); then a Hall reverb on a track and a Bouncing ball track: play, stop, the tails ring out as before (no change in sound).
 - Summary line: task NB (alengine 1.22): Hall reverb and Bouncing ball tails no longer stall on Windows/x86 (API's 'NB needs'); ci_local 54/54 + app 3/3; build requested.
+## 7 Dec 2026: task API run (worker 2: QA taskUV_2, the arrangement tiles)
+- taskUV_2 (39/66, never run by the gate) looked at with tiles forced on (on a Mac with a graphics card they switch on by themselves): no broken picture. Tiled scroll frames differ from a fresh drawing only by anti-aliasing of repainted clips and the link badge drawn over the clip's top line (fresh draws the line over it, 1-2 px); a mute alone differs by 1 pixel, the rest is the test carrying state over. Note on qa-queue for lane O.
+Summary line: taskUV_2: tiles are fine, one tiny draw-order difference (link badge vs clip top line) for lane O.
