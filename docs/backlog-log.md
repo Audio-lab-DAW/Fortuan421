@@ -14533,3 +14533,7 @@ Summary line: UP round 9 area 3 clean.
 ## 7 Dec 2026: task API run (worker 1: speed rows 28, 17 and 15 checked)
 - Row 28 (engine events by a direct port) is already built by NB's evport (meters on their own MessagePort); row 17 low rank (needs row 16). Row 15: the mixer glass layer idle rebuilds ~1 a second here (full header copy every 4 s, ruler copy after arrangement draws); while playing every glass engine rebuilds each frame because the playhead is in its backdrop: the fix choice still waits for the user's Mac report (SwiftShader GPU times are not representative).
 - Summary line: speed rows 17/28 closed as done or low rank; no app change.
+## 2026-12-07: task GEM run (user manual: Pro EQ)
+- Checked `docs/lanes/qa-queue.md` (no new unmarked lines), then rotated to standing work (1) user manual and wrote `docs/manual/pro-eq.md` covering Pro EQ's 7 default / up to 12 bands, all 8 filter shapes, direct graph gestures, On the picture vs. side rail & More drawer, Mid/Side, Dynamic EQ with Sidechain, Linear phase (2048-sample delay), Auto gain, Scale/Out, Pre/Post analyser + display menu, 47 presets (from `index.html` and `native/engine/core/dev_eq.h`), four recipes, and troubleshooting.
+- Added Pro EQ to `docs/manual/index.md` (now 8 manual pages).
+- Summary line: wrote user manual page for Pro EQ (`docs/manual/pro-eq.md`) and updated `docs/manual/index.md`.
