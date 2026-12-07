@@ -14178,3 +14178,7 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 ## 7 December 2026, 01:45 Brussels: task NB run (tag check)
 - Tag: native-app-111 is out (my 00:55 request: alengine 1.13 QS2 T8 + NP 28's MIDI fast path). No new 'NB needs' or 'NB: please request a build'; N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes. No build requested.
 - Summary line: task NB: native-app-111 out (1.13 + NP 28); nothing open for NB.
+
+## 7 December 2026, 01:55: task API: speed work first (the user, 01:50)
+- The user asked whether a task is still improving performance. PX, PM, PW and PA have all logged complete and are switched off; their 'for later' list (docs/perf/later.md, 14 rows) is now the API lane's first standing line, in the order of its dependencies; row 10 waits for the user's look decision.
+- Summary line: the API lane (Opus) continues the speed work every hour.
