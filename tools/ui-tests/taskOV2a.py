@@ -171,7 +171,8 @@ with sync_playwright() as p:
     ok(ad == ['mh', '', 'hr', '', 'ovgl adv', ''] or ad[:3] == ['mh', ad[1], 'hr'] and ad[-2] == 'ovgl adv' and ad.count('hr') == 1, 'groups draw as one hairline, Advanced as the amber label; no doubled, first or last separators', ad)
     ok(not logs, 'no console errors (dark)', logs[:5])
     # Light mode: the menu opens where it is asked
-    R("pmSetOn(true)"); pg.wait_for_timeout(1200); R(TM); pg.wait_for_timeout(150)
+    # API 7 Dec (QA list): Light mode is the Performance stop 1 (pmSetOn alone keeps stop 2)
+    R("pmSetStop(1)"); pg.wait_for_timeout(1200); R(TM); pg.wait_for_timeout(150)
     lp = J("(()=>{const r=ctxm.getBoundingClientRect();return[Math.round(r.left),Math.round(r.top),!!ctxm.querySelector('.ovcrow')]})()")
     ok(lp[2] and abs(lp[0] - 420) < 3 and abs(lp[1] - 300) < 3, 'Light mode: the menu opens where it is asked (420, 300), with its command row', lp)
     if OUT: pg.screenshot(path=os.path.join(OUT, 'ov2a_lite_track.png'))

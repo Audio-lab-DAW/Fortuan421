@@ -14970,3 +14970,7 @@ Summary line: both Proxima notes from UP round 12 closed (one fixed in v0.902, o
 - QA line taskOV6a (crashed: it measured the T3 callout card the v0.456 live fix replaced). Test-only rewrite for the bar: 1000 ms delay, 500 ms right after another tip, the bar at the bottom left with no leader and no pointer events, Esc/wheel/keyboard/menu row/Settings DEFAULT/tooltips off/Solid/reduced motion; Light mode is now Performance stop 1 (pmSetStop(1)), checked on a fresh page. 35/35 on v0.903; off the QA list.
 - For lane F (small, not chased): late in that long session a hover on Play was not picked up (OV_T3.src stayed null) though the pointer was on it; a fresh page is fine.
 Summary line: taskOV6a passes again (35/35), QA list 16 lines.
+
+## 7 Dec 2026: task API run (worker 2: taskOV2a's Light mode check)
+- The one failing check (menu at 297 instead of 300 in 'Light mode') ran with pmSetOn(true), which now keeps Performance stop 2, not Light mode. Test-only: pmSetStop(1). 41/41 on v0.903; off the QA list. 8 other UI tests still call pmSetOn(true) for Light mode (a hint for the next QA failures).
+Summary line: taskOV2a passes again (41/41), QA list 15 lines.
