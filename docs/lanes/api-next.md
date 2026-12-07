@@ -30,3 +30,4 @@
 - Tools: /tmp heap sampling = CDP HeapProfiler.startSampling with includeObjectsCollectedByMinor/MajorGC; style_trace.py --why for who dirties style; object fields holding big int32 values box (use typed arrays).
 - 7 Dec run (worker 1, started at 51 min): speed 4a v0.883 (SUBPX style after drawing; drawArr forced restyle gone). Next speed: row 24 sources (lfSgRec, mxsTick), row 23, rows 30/21.
 - 7 Dec: tools/perf/api/heap.py = garbage census (row 24). Biggest per-frame garbage now: lane LSP's light engine (path, lspRoom); bgfRender/kFilter/irFor = render ahead (not frame garbage). Next mine: schedule, lfSgRec, mxsTick (each <0.1 MB/s: small), then row 23.
+- Row 30 audited (font cache exists, LT H15). Next speed for an early run: row 23 virtual lists (big: plan before starting), row 21 number-text cache.

@@ -14360,3 +14360,7 @@ lfLvSnap(w,H): below a map height of 100 the level view draws only its bars (mic
 ## 7 Dec 2026: task API run (speed row 24 census tool)
 - tools/perf/api/heap.py kept (CDP heap sampling with collected objects, gate, playing): 3.8 MB a second on v0.883. Biggest: kFilter/irFor/mapAnalyze (likely song analysis still running), then lane LSP's light engine (path 6.7 MB, lspRoom 3.3 MB in 16 s: for LSP to pool its path objects), then bgfRender, schedule, lfSgRec, dbN (a const: its owner should drop the array destructuring), mxsTick. Notes in later.md row 24; no app change.
 - Summary line: task API: garbage census tool and list (row 24); LSP's light engine is now the biggest per-frame source.
+
+## 7 Dec 2026: task API run (speed row 30 audited)
+- The canvas font skip already exists (lane LT's H15 block); colour and line sets cause no restyle. Note in later.md; no app change.
+- Summary line: task API: row 30 audited, nothing left to build; next speed rows 23 and 21.
