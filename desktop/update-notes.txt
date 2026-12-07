@@ -26,3 +26,4 @@ v0.854: keyboard piano compact: keeps the Piano's rows and is borderless (keys e
 v0.856: light engine on the tracks: stronger highlights, shadows and grain that reach further; the coloured haze is unchanged (task LSP 9).
 v0.858: mixer faders Glass, Neon and In the groove: the cap now bends (refracts) the meters and lines behind it; In the groove's outline is hairline thin (task FGR).
 v0.860: mixer: in the fader designs with a solid cap the level meters light the cap's edges in the colour of the level, from the side they stand on, and lit buttons near a cap light it too (task LSP 10).
+v0.861: tracks: no grain inside the square instrument icons (task LSP 11).
