@@ -25,7 +25,7 @@
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
  REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',
- ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs'}],
+ ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master'},{sel:'#mixWin .mx.master'}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
   '<feColorMatrix in="l" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.75" result="a"/><feColorMatrix in="l" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.9 0 0 0 .95" result="b"/>'+
@@ -82,7 +82,7 @@
  function lspGrad(L,R,a,w,reach,k){/* one lamp seen from one box: full strength over the lamp itself, then an exponential fall */
   const rx=L.w/2+reach,ry=L.h/2+reach,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let s='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,'+mix(a,w)+' '+(c0*100).toFixed(1)+'%';
   for(const u of [.15,.3,.45,.6,.8])s+=','+mix(a*Math.exp(-(k||3.4)*u),w)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return s+',transparent 100%)'}
- function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');const els=fx.querySelectorAll((room.lit||GEN)+','+FRAME),flats=fx.matches(FLAT)?[fx]:[...fx.querySelectorAll(FLAT)];
+ function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));const flats=fx.matches(FLAT)?[fx]:[...fx.querySelectorAll(FLAT)];
   if(!els.length&&!flats.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
   const GN=room.gain||1,FAR=room.far||1,fr=fx.getBoundingClientRect(),k=(fx.offsetWidth&&fr.width/fx.offsetWidth)||1,ox=fr.left+fx.clientLeft*k,oy=fr.top+fx.clientTop*k,sx=fx.scrollLeft,sy=fx.scrollTop,cache=new Map(),
    loc=r=>({x:(r.left-ox)/k+sx,y:(r.top-oy)/k+sy,w:r.width/k,h:r.height/k}),
@@ -266,7 +266,10 @@
  {const K=FD3D.map(n=>'#mixWin.fd'+n+' .mxf .fv i>em.lspK').join(','),hl=Math.max(.5,1/(window.devicePixelRatio||1)).toFixed(2)+'px',
    c=(v,s,p)=>'color-mix(in srgb,color-mix(in srgb,var(--lsp'+v+'c,#fff) 62%,#fff) calc(var(--lsp'+s+'s,0)*'+p+'%),transparent)';
   fadSt.textContent='.mxf .fv i>em.lspK{display:none;position:absolute;pointer-events:none;z-index:9;box-sizing:border-box}'+
-   K+'{display:block;box-shadow:inset '+hl+' 0 0 0 '+c('L','L',82)+',inset -'+hl+' 0 0 0 '+c('R','R',82)+',inset 0 -'+hl+' 0 0 '+c('B','B',70)+',inset 3px 0 4px -2px '+c('L','L',34)+',inset -3px 0 4px -2px '+c('R','R',34)+',inset 0 -3px 4px -2px '+c('B','B',26)+'}';
+   /* task LSP 21 (Ilja, 7 Dec 06:07): a cap is solid, and the LEDs stand behind it, so nothing lights up inside it. Their light only comes round its edge: a thin contour outside the cap on the lit sides, the cap's own face stays as the design drew it */
+   K+'{display:block;box-shadow:-'+hl+' 0 0 0 '+c('L','L',78)+','+hl+' 0 0 0 '+c('R','R',78)+',0 '+hl+' 0 0 '+c('B','B',66)+',-2px 0 3px -1px '+c('L','L',42)+',2px 0 3px -1px '+c('R','R',42)+',0 2px 3px -1px '+c('B','B',32)+'}'+
+   /* the LED ladder (design 3): its own cap was tinted and lit from inside by the level colour (a live fix of 6 Dec); the same cap, solid */
+   'html body #mixWin.fd3.fd3 .mxf .fv i::after{background:linear-gradient(90deg,transparent 18%,color-mix(in srgb,#ff4d4d 85%,#fff) 18% 82%,transparent 82%) 0 50%/100% 1px no-repeat,linear-gradient(#4a4d57,#2a2c33 22%,#1a1b20 60%,#0b0c0f)!important;box-shadow:0 4px 6px rgba(0,0,0,.6),0 1px 1px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 2px rgba(0,0,0,.6)!important}';
   /* task LSP 12 (Ilja, 7 Dec 2026, 01:49): the LED ladder (design 3). The lit LEDs no longer tint the plastic of every cell up to the top (that was a
      drop shadow round the whole ladder, unlit cells included): their light now reaches about two cells above the level and fades there */
   fadSt.textContent+='html body #mixWin.fd3.fd3 .mxf .fm{filter:none!important}'+
