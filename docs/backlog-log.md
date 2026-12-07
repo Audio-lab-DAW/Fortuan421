@@ -14842,3 +14842,9 @@ Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on 
 - Checks: new counted nb_knob_census_check in ci_local (52nd; fails when a new knob is not read by its 421Thalamus device); fx_check line crush_anti_alias (aa 1000 darkens a 9 kHz tone by 18.2 dB); fx_check 451/452 (bhole speed: this runner's timing); ci_local 51/51 + census PASS; app 3/3 (rerun alone: one run of the first pass started a take at beat 8.7 under load). Build requested.
 - Test on your Mac: 1) Put a Bitcrusher on a bright loop (hi-hats), Bits 6. 2) Turn Anti-alias from 20000 down to 2000: the fizz above gets softer as you turn (before, nothing changed with 421Thalamus playing).
 - Summary line: task NB (alengine 1.18): the Bitcrusher's Anti-alias knob now acts in 421Thalamus; a new ci_local check makes sure every effect knob is read by 421Thalamus; build requested.
+
+## 7 Dec 2026: task API run (worker 2: v0.902, Proxima's six R4e ids on the plain panel)
+- AS3 R4e's 'AS4 needs' (AS4 complete): Pitch snap, Accent and Snap time are knobs after the Reactor's Sweep time, Loop after the Transmission's Seed, Restart 1 and 2 after each Wave's shape (own block after API 33, AS4's as4Kn/as4Sw wrapped). They are not Motion aims. A loaded sample's full name is the Isotope menu's tooltip (UP round 12 note). Test taskAPI_34 12/12; taskAS4_1 to 5 and taskAPI_33 pass. Test-only: taskAS4_2 scrolls the Wave to the middle (the panel got wider) and retries the scroll; taskAS4_3 leaves the four new knobs out of the cockpit check.
+- AS2 needs: the cockpit has no Pitch snap, Snap time, Accent or Loop control yet (plain panel only).
+- Test on your Mac: Proxima Centauri, Plain view: turn Pitch snap to +2 oct and play: each note swoops down onto its pitch; Accent 60 % with soft and hard notes: hard notes squelch brighter.
+- Summary line: v0.902: Proxima Centauri's plain panel shows Pitch snap, Accent, Snap time, Loop and Wave Restart; taskAPI_34 12/12.

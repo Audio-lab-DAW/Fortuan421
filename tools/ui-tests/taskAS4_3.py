@@ -24,7 +24,7 @@ with sync_playwright() as sync:
     ok(J("!!fxin.querySelector('.as4cd .as4ck canvas')") and st['ck'] is not None, 'the cockpit is the default view and is mounted', st)
     m0 = st['mounts']; R("changed(false);changed(false)")
     ok(J("AS4_HOOKS.stat().mounts") == m0, 'a change that does not rebuild the panel keeps the same cockpit')
-    ids = [k for k in J("Object.keys(AS4.p).concat(Object.keys(AS4.sw),Object.keys(AS4.init))") if k not in ('sname', 'abd', 'text', 'mode', 'w1note', 'w2note')]  # the Wave notes: plain panel only (taskAS4_4), AS2 needs
+    ids = [k for k in J("Object.keys(AS4.p).concat(Object.keys(AS4.sw),Object.keys(AS4.init))") if k not in ('sname', 'abd', 'text', 'mode', 'w1note', 'w2note', 'penv', 'ptime', 'accent', 'tloop')]  # the Wave notes: plain panel only (taskAS4_4), AS2 needs; API 34: AS3 R4e's four knobs are on the plain panel only, AS2 needs
     have = J("(()=>{const i=AS4_HOOKS.ck().ids;return Object.keys(i.numbers).concat(Object.keys(i.choices),Object.keys(i.aims))})()")
     miss = [k for k in ids if k not in have]
     ok(not miss, 'every id of the contract is a control of the cockpit (%d ids)' % len(ids), miss)

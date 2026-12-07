@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.901',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.902',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -50273,6 +50273,23 @@ as4Params=function(k){const o={};for(const id in AS4.p)o[id]=AS4.p[id][2];Object
 try{IPRE.acen=[AS4.PRE,as4Params];if(PRESETS.acen)Object.assign(PRESETS.acen,as4Params('init'),{ipk:'init'})}catch(e){console.warn('task AS4 C4',e)}
 /* task API 33 (7 Dec 2026): State B also stores AS3 R4e's six ids (Pitch snap, Snap time, Accent, Loop, Wave 1 and 2 Restart), which sit in AS4J.defaults only; 421Thalamus morphs penv, ptime and accent toward B (lane AS4's as4Snap wrapped, not rewritten) */
 {const _s=as4Snap;as4Snap=function(I){const o=_s(I);for(const k of['penv','ptime','accent','tloop','w1retrig','w2retrig'])if(I&&I[k]!==undefined&&o[k]===undefined)o[k]=JSON.parse(JSON.stringify(I[k]));return o}}
+/* task API 34 (7 Dec 2026): AS3 R4e's six ids get controls on the plain panel (AS4 needs, log 7 Dec; lane AS4 complete): Pitch snap, Accent and Snap time after
+   the Reactor's Sweep time, Loop after the Transmission's Seed, Restart after each Wave's shape. Defaults stay AS4J.defaults'; not Motion aims (the engine reads them per note).
+   The Isotope menu's cut sample name gets its full name as the tooltip (UP round 12 note). Lane AS4's code is wrapped, not rewritten. */
+{Object.assign(AS4.p,{penv:[-4,4,0,'acen:oct'],ptime:[2,500,30,'ms',1],accent:[0,100,0,'%'],tloop:[1,32,8,'n']});AS4.INT.add('tloop');
+ Object.assign(AS4.lab,{penv:'Pitch snap',ptime:'Snap time',accent:'Accent',tloop:'Loop',w1retrig:'Wave 1 restart',w2retrig:'Wave 2 restart'});
+ Object.assign(AS4P.short,{w1retrig:'Restart 1',w2retrig:'Restart 2'});
+ Object.assign(AS4P.tip,{penv:'Pitch snap: each note starts this many octaves away and lands on the note in the Snap time: the punch at the front of a bass hit, the tik of a tick.',
+  ptime:'Snap time: how fast the Pitch snap lands on the note.',accent:'Accent: a harder hit opens the Charge sweep and adds Element 115, a softer one closes them (velocity 64 changes nothing). Draw a velocity lane to play the squelch.',
+  tloop:'Loop: the random syllables repeat after this many, so a bass can say the same few syllables as a hook.',
+  w1retrig:'Wave 1 restart: Wave 1 starts again with every note, so every hit is shaped the same way.',w2retrig:'Wave 2 restart: Wave 2 starts again with every note, so every hit is shaped the same way.'});
+ const API34=['penv','ptime','accent','tloop'];
+ const _ao=as4AimOpts;as4AimOpts=function(){return _ao().filter(x=>!API34.includes(x))};
+ const _k=as4Kn;as4Kn=function(I,k,cls){const h=_k(I,k,cls);if(k==='ctime')return h+_k(I,'penv')+_k(I,'accent')+_k(I,'ptime');/* Accent (short) beside 'Charge sweep' in the 3-row grid; Snap time tops the next column */if(k==='tseed')return h+_k(I,'tloop');return h};
+ const _w=as4Sw;as4Sw=function(I,k){let h=_w(I,k);
+  if(k==='iso'&&I&&I.sname&&String(I.iso)==='sample')h=h.replace(/^<label class="as4sel" title="[^"]*"/,'<label class="as4sel" title="'+esc('Sample: '+I.sname)+'"');
+  if(k==='w1shape'||k==='w2shape'){const r=k[1]==='1'?'w1retrig':'w2retrig';h+=`<button class="smtg as4sw${+I[r]?' on':''}" data-as4b="${r}" aria-pressed="${+I[r]?'true':'false'}" title="${esc(as4Tip(r))}">${esc(AS4P.short[r])}</button>`}
+  return h}}
 /* the preset menu: AS1's groups, each preset's plain words as its tooltip */
 function as4PreMenu(I){const G=[];for(const k in AS4.PRE){const g=AS4.PRE[k].g||'Basics';let x=G.find(y=>y[0]===g);if(!x)G.push(x=[g,[]]);x[1].push(k)}
   return G.map(([g,ks])=>`<optgroup label="${esc(g)}">${ks.map(k=>{const p=AS4.PRE[k];return`<option value="${k}"${k===I.ipk?' selected':''} title="${esc((p.about||'')+(p.play?' Test: '+p.play+'.':''))}">${esc(p.n)}</option>`}).join('')}</optgroup>`).join('')}

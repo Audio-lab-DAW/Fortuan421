@@ -66,3 +66,4 @@ v0.898: with Animations off, the clock's tick strip no longer starts a hidden tr
 v0.899: with Animations off, the track headers' pan drawings no longer start hidden transitions every frame (task API, speed).
 v0.900: with 'Scales and rings on controls' off, the fader ticks hide too and the Shortcuts page keeps its search box (task API).
 v0.901: Proxima Centauri's 'store as state B' also keeps Pitch snap, Snap time, Accent, Loop and Wave Restart (task API).
+v0.902: Proxima Centauri's plain panel has knobs for Pitch snap, Accent, Snap time and Loop and a Restart button for each Wave; a loaded sample's full name shows as the Isotope tooltip (task API).

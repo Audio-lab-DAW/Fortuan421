@@ -56,7 +56,11 @@ with sync_playwright() as sync:
     ok(M.get('e3x') == e2[0] and M.get('e2x') == 10 and M.get('belly') == 0, 'the emitters reach the engine message')
     R("NBE.on=false")
     # Motion: drag a Wave onto a knob
-    R("renderFx()"); sb = box('#fxin .as4d [data-as4src="w1to"]'); kb = pg.locator('#fxin .as4d [data-c="fx:acen:space"]').bounding_box()
+    # API 34 (7 Dec): Pitch snap, Snap time, Accent and Loop made the panel wider: the Wave is scrolled to the middle so Space is on screen too
+    R("renderFx()")
+    for _ in range(3):  # the slow runner's panel scroll guard can pull a scroll back: try again until both are on screen
+        sb = box('#fxin .as4d [data-as4src="w1to"]', 'center'); kb = pg.locator('#fxin .as4d [data-c="fx:acen:space"]').bounding_box()
+        if 0 < kb['x'] < 1600 and 0 < sb['x'] < 1600: break
     ok(0 < kb['x'] < 1600 and 0 < sb['x'] < 1600, 'the Wave and the Space knob are both on screen', (kb['x'], sb['x']))
     pg.mouse.move(sb['x'] + 10, sb['y'] + 8); pg.mouse.down(); pg.mouse.move(kb['x'] + kb['width'] / 2, kb['y'] + kb['height'] / 2, steps=8); pg.mouse.up(); pg.wait_for_timeout(200)
     ok(J("S.tracks[1].inst.w1to") == 'space', 'Wave 1 dragged onto Space aims at Space', J("S.tracks[1].inst.w1to"))
