@@ -27,7 +27,7 @@ def record(a):
     from frame_budget import SIZES
     s = SIZES[a.size]; src = open(a.index, encoding='utf-8').read()
     with sync_playwright() as pw:
-        b = pw.chromium.launch(args=['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        b = pw.chromium.launch(args=['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], **({'executable_path': os.environ['AL_CHROME']} if os.environ.get('AL_CHROME') else {}))
         try:
             cx = b.new_context(viewport={'width': s['w'], 'height': s['h']}, device_scale_factor=s['dsf'])
             pg = cx.new_page(); pg.on('pageerror', lambda e: print('page error:', str(e)[:300]))

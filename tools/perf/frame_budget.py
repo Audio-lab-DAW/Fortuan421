@@ -36,7 +36,7 @@ def measure(pw, idx, size, a):
     args = ['--autoplay-policy=no-user-gesture-required']
     args += ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] if a.gpu else ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
     if a.uncapped: args += ['--disable-frame-rate-limit', '--disable-gpu-vsync']
-    b = pw.chromium.launch(args=args, headless=not a.headed)
+    b = pw.chromium.launch(args=args, headless=not a.headed, **({'executable_path': os.environ['AL_CHROME']} if os.environ.get('AL_CHROME') else {}))
     try:
         cx = b.new_context(viewport={'width': s['w'], 'height': s['h']}, device_scale_factor=s['dsf'])
         pg = cx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:300]))
