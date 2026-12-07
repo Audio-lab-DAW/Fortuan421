@@ -14215,3 +14215,7 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 - docs/perf/research.md: rows 15 to 25 of docs/perf/later.md, the best way in this app, what can go wrong, how to measure, sources. Found: cross-origin isolation is already on in the app; the glass engine already uses a dual Kawase pyramid but runs up to 5 WebGL contexts that each rebuild their own; a SharedArrayBuffer cannot cross from the engine process, so engine data should come by a direct MessagePort (NB needs).
 - Eight extra techniques as rows 26 to 33 in later.md, and one build order for all rows (15 first, then idle loops, tiers, no garbage).
 - Summary line: task API: speed research written (docs/perf/research.md, rows 26-33); building starts with row 15.
+
+## 7 December 2026: task API run (speed rows 1 to 3)
+- Row 1 was done by PA 10. Row 2 (PA 1b, follow moved by the compositor): PA's edit script tools/perf/pa/pa4.py still applies to v0.866; measured with pa_cpu.py at the user's size (cloud, 3 rounds): page CPU 310 -> 505 ms a frame, graphics 2289 -> 2826, fps 1.8 -> 1.1. Worse, so not applied (counts as done; a retry only makes sense measured on the Mac's GPU). Row 3 skipped (same method; PA 5 already cut the overview).
+- Summary line: task API: speed rows 1-3 closed (row 2 measured worse again, not applied); next row 15, the glass engine.

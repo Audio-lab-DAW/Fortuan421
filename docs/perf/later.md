@@ -7,9 +7,9 @@ The API lane takes only items of a lane that has logged complete (and not reopen
 
 | # | What | Saves (about) | Lane | Can API take it now? |
 |---|---|---|---|---|
-| 1 | Arrangement drawing culled to the redrawn rectangles (drawArr skips what is outside) | first step of 2; less script per follow frame | PA (reopened, item 1) | No: PA's |
-| 2 | PA 1b: follow scrolling moved on the compositor, not a redraw | follow frames 2 ms -> near 0 script; ends Layerize per frame | PA (item 2) | No: PA's |
-| 3 | Ruler and overview cached the same way | part of the ruler's and overview's draw per frame | PA (item 3) | No: PA's |
+| 1 | Arrangement drawing culled to the redrawn rectangles (drawArr skips what is outside) | first step of 2; less script per follow frame | PA (reopened, item 1) | DONE by PA 10 (v0.838): clip loop 6.6 -> 0.15 ms at 4K |
+| 2 | PA 1b: follow scrolling moved on the compositor, not a redraw | follow frames 2 ms -> near 0 script; ends Layerize per frame | PA (item 2) | DONE as tried (API, 7 Dec): pa4.py re-applied on v0.866, gate size, cloud: page CPU 310 -> 505 ms a frame, fps 1.8 -> 1.1: worse, not applied (as PA found); only worth a retry measured on the Mac GPU |
+| 3 | Ruler and overview cached the same way | part of the ruler's and overview's draw per frame | PA (item 3) | SKIPPED (API, 7 Dec): 'the same way' is row 2's strip method, which measured worse; the overview while following was already cut by PA 5 |
 | 4 | No forced restyle at the start of an arrangement redraw (first canvas font set); no ~88 % canvas copies per frame scrolling with follow off | restyle ~3.7 ms a frame; two big copies a frame | PA (item 4), needs PX's write phase | No: PA's |
 | 5 | PX 3b (Play button glow on the compositor) + 2h + 2j (meters in fixed boxes) applied together | Layerize 8.1 -> 6.3/7.1 ms each | PX, after PA 1b | No: PX's |
 | 6 | Center follow's per-frame SUBPX transform as a Web Animation | the last per-frame Layerize trigger | PX or PA 1b | No |
