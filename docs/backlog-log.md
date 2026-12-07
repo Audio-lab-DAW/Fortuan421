@@ -15115,3 +15115,6 @@ Summary line: native sweep on alengine 1.20: 12/14 PASS; Hall and Bouncing ball 
 - New tools/native-lab/api_inst_dead_knobs.cpp (API-64): 1024 instrument knobs at min/mid/max from 12 starting points (defaults, others max/min/mid, 8 presets): no main knob dead (PASS; Psy Bass Gate needs clip notes with a length, known); 85 fine knobs (mod envelopes, MSEG, Vector boxes, Proxima's Abduction) only act in modes the test does not reach, listed for review. Takes ~25 min: not in the sweep.
 - Test fixes: api_inst_extremes and api_twins_check sent their note-offs at a time that is not on a block boundary, so the notes were never released; now released (extremes 2126 renders PASS, twins 96 PASS).
 Summary line: every main instrument knob acts (api_inst_dead_knobs PASS); two checks now really release their notes.
+## 7 Dec 2026: task API run (worker 2: UP round 15, newest parts of v0.904)
+- PR3's changes (mixer meter bars without own layers, canvas font guard, EQ info label): read through, no bug found; taskUP_3, 11, 19 (mixer, dark + Light, screenshots looked at) and taskUP_12 (every device) pass. Same picture as R14.
+Summary line: UP round 15 areas 3 and 4 clean on v0.904; next R15 area 1.
