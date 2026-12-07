@@ -30,3 +30,4 @@ v0.860: mixer: in the fader designs with a solid cap the level meters light the 
 v0.861: tracks: no grain inside the square instrument icons (task LSP 11).
 v0.862: mixer glass fader caps bend only at their top and bottom rim (thin band), with a slight blur; nothing pulls sideways; off in Lite mode (task FGR 2).
 v0.863: mixer, LED ladder: the unlit LEDs stay dark; the light of the lit ones reaches only about two cells above the level (task LSP 12).
+v0.865: devices: showing or hiding the picture or the controls, and folding a device, glide in one smooth move; no more jumping back and forth of the devices next to it (task DVA 5).

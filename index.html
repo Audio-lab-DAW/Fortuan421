@@ -6226,7 +6226,22 @@ setTimeout(()=>{const _rf=renderFx;renderFx=function(){const fl=[];try{for(const
    - the glass layer over the devices (one canvas that is drawn from measured places, so it trailed behind as a second, ghost copy) steps aside for the motion, the way it does when
      the strip bounces: each panel's own background takes its place, and the glass comes back once it has been drawn again; the connection lines fade back in;
    - the controls' panel is placed before the motion starts (it was placed one frame later and jumped);
-   - 50 ms slower (the glide 200 ms), and the controls leave in 130 ms, like they come. ===== */
+   - 50 ms slower (the glide 200 ms), and the controls leave in 130 ms, like they come.
+   task DVA 5 (Ilja, 7 Dec 2026: "when you press the parameter button ... it still glitches out ... each half should be like one ... when you collapse a device,
+   the other devices jitter back and forth"): measured frame by frame, the devices after the one that changes showed the new layout for a frame while the old
+   parts were still fading out, then jumped back and glided (the fade adds a class to the device row, a watcher repaints the device parts on the next frame and
+   the new state was already set). Now:
+   - nothing repaints the device parts while the leaving parts fade (the repaint waits for the panel to be built, which happens right after);
+   - the dial columns are widened BEFORE the new places are measured (they were widened a frame after the glide started, so everything moved a second time);
+   - while the panel is built for the glide, the dials are fitted for real instead of from the remembered fit (a remembered fit could be another one,
+     e.g. 8 dials in a row instead of 3 x 3, put right about a second later: the controls changed size after the glide had ended);
+   - the controls' old slide-in (it grew the panel from zero width, so the device first got narrower, then wider, a new layout every frame) does not run
+     under the glide any more;
+   - while the panel is built for the glide, the dials are fitted for real instead of from the remembered fit (that could be another one, e.g. 8 dials
+     in a row instead of 3 x 3, put right about a second later: the controls changed size after the glide had ended);
+   - a part that comes back is not slid on its own any more: each half is one piece, the moving side carries it and it only fades in;
+   - a device that gets wider opens like a drawer at the speed of the devices after it (its frame used to jump to the new width at once);
+   - folding a device to its side bar and opening it again glides the same way. ===== */
 const DVA={pend:null,an:[],ov:[],gh:null,t:0,gq:0,PRE:90,PREK:130,MOVE:200,KN:'.dfs,.eqside,.dug,.dvrail,.dvval,.dvface,.dspr'};
 {const st=document.createElement('style');st.textContent='#fxin>svg.chain{transition:opacity .15s}#fxin.dvaon>svg.chain{opacity:0!important;transition:none}html body.dvamv .dvgCv{visibility:hidden}html body.dvamv.dvg #fxin#fxin:not(.pinb) .dev.dvf>.devb>.dvrail{background:rgba(30,32,40,.92)}html body.dvamv.dvg #fxin#fxin:not(.pinb) .dev.dvf.dvpic>.devb>.dvface{background:rgba(28,30,38,.94)}#fxin>.dvagh{position:absolute;pointer-events:none;transform-origin:0 50%;margin:0;padding:0;border:0}';document.head.appendChild(st)}
 function dvaOff(){try{return document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches||typeof Element.prototype.animate!=='function'||!CSS.supports('translate','1px 1px')}catch(e){return true}}
@@ -6247,18 +6262,20 @@ function dvaStop(){for(const a of DVA.an)try{a.cancel()}catch(e){}DVA.an=[];clea
 function dvaEnd(){dvaStop();try{for(const D of fxin.querySelectorAll(':scope>.dev.dvf'))if(D.querySelector(':scope>.devb>.dvrail'))dvRail(D)}catch(e){}try{drawChain()}catch(e){}try{dvgDirty()}catch(e){}dirty=true;
   /* the glass comes back once it has been drawn at the final places (two frames), unless another motion has started */
   const q=++DVA.gq;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(q!==DVA.gq||DVA.pend||DVA.t||DVA.an.length)return;document.body.classList.remove('dvamv');try{dvgDirty()}catch(e){}}))}
-function dvaMove(F,before,fk){const L=[...fxin.querySelectorAll(':scope>.dev')];if(L.length!==F.n){dvaEnd();return}const D=L[F.i];try{if(D.querySelector(':scope>.devb>.dvrail'))dvRail(D)}catch(e){}
+function dvaMove(F,before,fk){const L=[...fxin.querySelectorAll(':scope>.dev')];if(L.length!==F.n){dvaEnd();return}const D=L[F.i];try{lfKnFit()}catch(e){}try{if(D.querySelector(':scope>.devb>.dvrail'))dvRail(D)}catch(e){}
   const E=dvaParts(D,L),after=dvaSnap(E),B=E.get('c:B'),o={duration:DVA.MOVE,easing:'cubic-bezier(.2,.9,.25,1)'};
   const b0=before.get('d'+F.i),a0=after.get('d'+F.i),newB=!before.has('c:B'),dW=b0&&a0?b0.w-a0.w:0;let n=0;
   const sk=after.has('b:DIV.dfs')?'b:DIV.dfs':'b:DIV.eqside';/* the controls' panel does what the controls do (it is hidden while the picture is, so it would count as new) */
   for(const[k,a0r] of after){const rl=k==='b:DIV.dvrail'&&after.has(sk),a=rl?after.get(sk):a0r,e=E.get(k),b=before.get(rl?sk:k);if(k==='c:B'&&b)continue;if(k[0]==='b'&&newB)continue;
     if(b){const dx=b.x-a.x;if(k==='d'+F.i||Math.abs(dW)<1||Math.abs(dx)<1||dx*dW<0)continue;DVA.an.push(e.animate({translate:[dW+'px 0px','0px 0px']},o));n++}
-    else if(k[0]!=='d'){const s=k[0]==='b'&&e.matches(DVA.KN)?1:-1;DVA.an.push(e.animate({opacity:[0,1],translate:[(s*14)+'px 0px','0px 0px']},o));n++}}
+    else if(k[0]!=='d'){DVA.an.push(e.animate({opacity:[0,0,1]},o));n++}}
   if(b0&&a0&&a0.w<b0.w-1){/* narrower: the parts glide in from outside the new frame, and the end of the old frame draws back with them */
     for(const e of[D,B])if(e){e.style.setProperty('overflow','visible','important');DVA.ov.push(e)}
     const g=document.createElement('div'),fr=fxin.getBoundingClientRect(),cs=getComputedStyle(D),rr=cs.borderTopRightRadius;g.className='dvagh';g.setAttribute('aria-hidden','true');
     g.style.cssText='left:'+(a0.x+a0.w-8-fr.left+fxin.scrollLeft-fxin.clientLeft)+'px;top:'+(a0.y-fr.top+fxin.scrollTop-fxin.clientTop)+'px;width:'+(b0.w-a0.w+8)+'px;height:'+a0.h+'px;background:'+cs.backgroundColor+';border-radius:0 '+rr+' '+rr+' 0';
     fxin.insertBefore(g,D);DVA.gh=g;DVA.an.push(g.animate({scale:['1 1',(8/(b0.w-a0.w+8)).toFixed(4)+' 1']},o));n++}
+  else if(b0&&a0&&a0.w>b0.w+1&&CSS.supports('clip-path','inset(0 1px 0 0 round 1px)')){const rr=getComputedStyle(D).borderTopRightRadius||'0px';
+    DVA.an.push(D.animate({clipPath:['inset(-40px '+(a0.w-b0.w).toFixed(1)+'px -40px -40px round '+rr+')','inset(-40px 0px -40px -40px round '+rr+')']},o));n++}
   if(fk)try{const b=D.querySelector('.lfdm>[data-lfd="'+fk+'"]');if(b&&b.offsetWidth&&(!document.activeElement||document.activeElement===document.body))b.focus({preventScroll:true})}catch(e){}
   if(!n){dvaEnd();return}
   fxin.classList.add('dvaon');DVA.t=setTimeout(dvaEnd,DVA.MOVE+20)}
@@ -6268,13 +6285,16 @@ function dvaRun(o,apply){
   if(!F){if(DVA.t||DVA.an.length)dvaEnd();return apply()}
   dvaStop();DVA.gq++;document.body.classList.add('dvamv');
   let before,gone=[],fk=null;try{before=dvaSnap(dvaParts(F.D,[...fxin.querySelectorAll(':scope>.dev')]));gone=dvaGone(F.D,o);const ae=document.activeElement;if(ae&&ae.matches&&ae.matches('.lfdm>button.lfdh')&&F.D.contains(ae))fk=ae.dataset.lfd}catch(e){dvaEnd();return apply()}
-  const go=anim=>{dvaStop();const r=apply();if(anim)try{dvaMove(F,before,fk)}catch(e){console.error('AudioLab device motion',e);dvaEnd()}return r};
+  const go=anim=>{dvaStop();let r;DVA.mv=anim?1:0;try{r=apply()}finally{DVA.mv=0}if(anim)try{dvaMove(F,before,fk)}catch(e){console.error('AudioLab device motion',e);dvaEnd()}return r};
   if(!gone.length)return go(true);
   fxin.classList.add('dvaon');
   const kn=gone.some(g=>g[1]===2),ms=kn?DVA.PREK:DVA.PRE;
   for(const[e,s] of gone)try{DVA.an.push(e.animate({opacity:[1,0],translate:['0px 0px',(s===2?14:-8)+'px 0px']},{duration:ms,easing:kn?'ease-in-out':'ease-out',fill:'forwards'}))}catch(e2){}
   const p={go,t:setTimeout(()=>{if(DVA.pend!==p)return;DVA.pend=null;if(F.D.isConnected)go(true);else{go(false);dvaEnd()}},ms)};DVA.pend=p}
 {const _a=lfFoldApply;lfFoldApply=function(o){const a=()=>_a.call(this,o);try{return dvaRun(o,a)}catch(e){console.error('AudioLab device motion',e);return a()}}}
+{const _p=lfFoldPaint;lfFoldPaint=function(){if(DVA.pend)return;return _p.apply(this,arguments)}}
+{const _d=lfDuIn;lfDuIn=function(S){if(DVA.mv)return;return _d.apply(this,arguments)}}
+{const _o=ltDuOn;ltDuOn=function(){try{if(DVA.mv)return false}catch(e){}return _o()}}/* the dials are fitted for real while the panel is built for the glide *//* task DVA 5: the panel is painted once, when it is built after the fade */
 /* live fix: dial names never run into each other: where a name is wider than its column, every column of that group is made wide enough */
 function lfKnFit(){const G=new Map();for(const k of fxin.querySelectorAll('.dev .dfs .kn')){const sp=k.querySelector(':scope>span');if(!sp||!k.offsetWidth)continue;const g=k.parentElement;G.set(g,Math.max(G.get(g)||0,sp.scrollWidth))}
   for(const[g,need] of G){const w=Math.ceil(need)+7,now=parseFloat(g.style.getPropertyValue('--dukw'))||54;if(w>now&&getComputedStyle(g).display==='grid'&&/var\(--dukw/.test(g.style.gridTemplateColumns)){g.style.setProperty('--dukw',w+'px');
@@ -8509,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.864',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.865',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
