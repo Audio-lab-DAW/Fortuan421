@@ -15383,3 +15383,6 @@ Summary line: Freeze makes a silent clip from Quasar/Proxima when 421Thalamus is
 - Bounce (bounceTrack ~6935) uses the same trackRender (~6916, NP's wrapper ~52852) as Freeze: with 421Thalamus off (or a tempo map) a Quasar or Proxima Centauri track bounces into a silent audio track and the original is muted. Export stays as the web engine plays (silent there too, as the panels say), so no surprise there.
 - So the guard for lanes QS3/AS4 fits best at the start of trackRender (one check covers Freeze and Bounce): quasar/acen/a VST3 instrument, or a bhole/etape/VST3 effect before the cut point (every device whose hint says 'plays in 421Thalamus only'; the effects would freeze dry), and the render would not go through 421Thalamus -> toast the 'plays in 421Thalamus only' line and return null. No app change by API.
 Summary line: Bounce has the same silent-copy problem as Freeze; one guard in trackRender fixes both.
+## 7 Dec 2026: task API run (worker 1: UP round 17 area 8)
+- taskUP_8 (mastering, export page and pill, racks) and taskUP_16 (rack Pan chip, knob rows) pass dark + Light on v0.907, no page errors. No app change. Round 17 complete; R18 after the next index.html change.
+Summary line: UP round 17 area 8 clean; round 17 complete.
