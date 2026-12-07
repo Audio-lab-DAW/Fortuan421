@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.876',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.877',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56547,9 +56547,9 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
      by angle, so there is no seam), never on the controls themselves; glass shows the lamp mirrored instead and keeps shadows fainter and crisper. */
 (function lspLight(){const G='var(--lspC,var(--lfGlow,var(--tm-accent,#4c8dff)))',mix=(p,w)=>'color-mix(in srgb,'+(w?'color-mix(in srgb,'+G+' '+(100-w)+'%,#fff)':G)+' '+Math.max(0,+p).toFixed(1)+'%,transparent)',
  grp=['.seg','.abt','.etm','.ndtb','.eqty'],GRP=grp.join(','),LIT=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
- LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm',-1.5]/* task LSP 4: a level meter is a sunk-in light of its own */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
+ LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm',-1.5]/* task LSP 4: a level meter is a sunk-in light of its own */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
- REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,st=document.createElement('style'),
+ REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=34,st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',
  ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs'}],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
@@ -56573,6 +56573,8 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   '.lspL>.lspG>b{position:absolute;inset:0;opacity:.33;background-size:128px 128px}'+
   '.lspL>.lspF{opacity:.055;background-size:128px 128px;background-image:'+flat+'}'+
   '.lspL>.lspS{background:linear-gradient(180deg,'+mix(26,35)+','+mix(9,20)+' 42%,transparent);transform:perspective(60px) rotateX(-16deg);transform-origin:50% 0;filter:blur(.6px)}'+
+  /* task LSP 15: the picture tile of a track floats a little above the header: a close, soft shadow */
+  '.hdr .ms>.pic{box-shadow:0 .5px 0 rgba(0,0,0,.45),.5px 1.5px 1px rgba(3,4,5,.4),1px 3px 4px rgba(3,4,5,.32)}'+
   '@media (prefers-reduced-motion:reduce){.lspL>i.lspN{animation:none}}';
  /* grain: light from azimuth az (svg: clockwise from +x) falls on the points on the opposite side of the lamp */
  [0,90,180,270].forEach((az,i)=>{const m='var(--m),'+lobe((az+270)%360);css+='.lspL>.lspG>b:nth-child('+(i+1)+'){background-image:'+tile(az)+';-webkit-mask-image:'+m+';mask-image:'+m+';-webkit-mask-composite:source-in;mask-composite:intersect}'});
@@ -56681,27 +56683,34 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
        const len=Math.min(3*A+2,A*Math.max(q.d,4)/(HL-A)),pen=Math.min(8,.8+q.L.span*len/Math.max(q.d+q.L.span*.5,6)*.5)*(glass?.6:1),al=Math.min(.6,(glass?.2:.34)*q.I*GN);
        sh+=(sh?',':'')+px(-q.vx*len*.5)+' '+px(-q.vy*len*.5)+' '+px(pen*.7+1)+' rgba(0,0,0,'+al.toFixed(3)+'),'+px(-q.vx*len)+' '+px(-q.vy*len)+' '+px(pen+1.5)+' rgba(0,0,0,'+(al*.5).toFixed(3)+')'}
     /* task LSP 14 (Ilja, 7 Dec 03:40): the highlight of a raised control lies on its top face (inside its border, with the face's own rounder corners); it is thickest where the face looks at the lamp and thins out along the sides. One clipped element, no mask */
-    const HB=HBS[Math.floor(R.y/420)]||(HBS[Math.floor(R.y/420)]={x:0,y:Math.floor(R.y/420)*420,m:new Map()}),arc=(q,T)=>{const L=q.L,S=shape(el),bw=Math.min(S.bw||0,2),fw=R.w-2*bw,fh=R.h-2*bw;if(fw<4||fh<4)return'';const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],
-       lx0=L.x+L.w*.3-R.x-bw,lx1=L.x+L.w*.7-R.x-bw,ly0=L.y+L.h*.3-R.y-bw,ly1=L.y+L.h*.7-R.y-bw,add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),d=Math.hypot(qx-x,qy-y)||1;P.push([x,y,nx,ny,d,Math.max(0,((qx-x)*nx+(qy-y)*ny)/d)])},
+    /* task LSP 15 (Ilja, 7 Dec 04:23, "round 4" of the light styles): the highlight keeps to the rim of the top face, so the top reads flat. It follows the face's outline point by point
+       (even along the side that looks at the lamp, thinning round the corners, strongest nearest the lamp) and fades inwards gradually: three nested shapes of the lamp's own colour laid over
+       each other, no hard line, no white core. Still plain clipped elements, no mask, nothing per frame */
+    const HB=HBS[Math.floor(R.y/420)]||(HBS[Math.floor(R.y/420)]={x:0,y:Math.floor(R.y/420)*420,m:new Map()}),arc=q=>{const L=q.L,S=shape(el),bw=Math.min(S.bw||0,2),fw=R.w-2*bw,fh=R.h-2*bw;if(fw<4||fh<4)return null;const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],
+       lx0=L.x-R.x-bw,lx1=L.x+L.w-R.x-bw,ly0=L.y-R.y-bw,ly1=L.y+L.h-R.y-bw,add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),d=Math.hypot(qx-x,qy-y)||1;P.push([x,y,nx,ny,d,Math.max(0,((qx-x)*nx+(qy-y)*ny)/d)])},
        edge=(x0,y0,x1,y1,nx,ny)=>{const n=Math.max(2,Math.min(14,Math.round(Math.hypot(x1-x0,y1-y0)/2.5)));for(let i=0;i<=n;i++)add(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,nx,ny)},
-       corner=(cx,cy,r,a0)=>{if(r<.3)return;for(let i=1;i<4;i++){const a=a0+i*Math.PI/8;add(cx+Math.cos(a)*r,cy+Math.sin(a)*r,Math.cos(a),Math.sin(a))}};
+       corner=(cx,cy,r,a0)=>{if(r<.3)return;for(let i=1;i<6;i++){const a=a0+i*Math.PI/12;add(cx+Math.cos(a)*r,cy+Math.sin(a)*r,Math.cos(a),Math.sin(a))}};
       edge(rs[0],0,fw-rs[1],0,0,-1);corner(fw-rs[1],rs[1],rs[1],-Math.PI/2);edge(fw,rs[1],fw,fh-rs[2],1,0);corner(fw-rs[2],fh-rs[2],rs[2],0);edge(fw-rs[3],fh,rs[3],fh,0,1);corner(rs[3],fh-rs[3],rs[3],Math.PI/2);edge(0,fh-rs[3],0,rs[0],-1,0);corner(rs[0],rs[0],rs[0],Math.PI);
-      let dm=1e9;for(const p of P)if(p[5]>0&&p[4]<dm)dm=p[4];if(dm>1e8)return'';const lam=3.5+Math.min(L.w,L.h)*.15,W=P.map(p=>{const w=T*p[5]*p[5]*Math.exp(-(p[4]-dm)/lam);return w<.06?0:Math.min(w,m*.6)}),n=P.length;
+      /* per point: how strongly the lamp reaches it (its size, what stands in the way, the distance) times how squarely the rim looks at it */
+      const n=P.length,occ=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))),size=Math.min(1,Math.sqrt(L.w*L.h)/HSZ),lam=HLAM*FAR,T=HT*Math.min(.7,Math.max(.55,Math.min(fw,fh)/HREF));let mx=0;
+      const I=P.map(p=>{const v=Math.min(1,1.25*size*occ*Math.exp(-p[4]/lam))*Math.pow(p[5],1.3);if(v>mx)mx=v;return v});if(mx<.05)return null;
+      const X0=R.x+bw-HB.x,Y0=R.y+bw-HB.y,path=kk=>{const W=I.map(v=>{const w=T*kk*Math.sqrt(v);return w<.05?0:Math.min(w,m*.6)});
       /* the lit runs of the outline, each closed by its inner side */
-      let d='',st=-1;const X0=R.x+bw-HB.x,Y0=R.y+bw-HB.y;for(let i=0;i<n;i++)if(!W[i]){st=i;break}if(st<0)st=0;
+      let d='',st=-1;for(let i=0;i<n;i++)if(!W[i]){st=i;break}if(st<0)st=0;
       for(let j=0;j<n;){const i=(st+j)%n;if(!W[i]){j++;continue}let e=j;while(e<n&&W[(st+e)%n])e++;const a=(st+j-1+n)%n,b=(st+e)%n,run=[];for(let t=j;t<e;t++)run.push((st+t)%n);
        d+='M'+(P[a][0]+X0).toFixed(1)+' '+(P[a][1]+Y0).toFixed(1);for(const u of run)d+='L'+(P[u][0]+X0).toFixed(1)+' '+(P[u][1]+Y0).toFixed(1);d+='L'+(P[b][0]+X0).toFixed(1)+' '+(P[b][1]+Y0).toFixed(1);for(let t=run.length-1;t>=0;t--){const u=run[t];d+='L'+(P[u][0]-P[u][2]*W[u]+X0).toFixed(2)+' '+(P[u][1]-P[u][3]*W[u]+Y0).toFixed(2)}d+='Z';j=e}
-      return d},
-     face=(q,F)=>{if(F<=.03)return'';const o=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))*(q.L.frame?1:1/q.L.pow))*GN*(q.L.frame?.55:1)*F,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k)),g=arc(q,Math.max(hl*1.6,1.55*Math.min(1,.45+o*.6)));if(!g)return'';
-      /* all the highlights of one colour and strength in one band of the room are one clipped element (each clipped element costs the browser a little on every frame) */
-      const al=Math.min(100,Math.max(12,Math.round(92*o/12)*12)),key=(q.L.col||'')+'|'+al;let h=HB.m.get(key);if(!h){h={col:q.L.col||'',al,d:''};HB.m.set(key,h)}h.d+=g;return''};
+      return d};
+      return{mx,d:HK.map(path)}},
+     face=q=>{const g=arc(q);if(!g)return;const a=Math.min(.72,.22+.62*g.mx)*(q.L.frame?.55:1),
+      /* all the highlights of one colour, strength and layer in one band of the room are one clipped element (each clipped element costs the browser a little on every frame) */
+      al=Math.max(7,Math.round(39*a/7)*7);g.d.forEach((d,i)=>{if(!d)return;const key=(q.L.col||'')+'|'+al+'|'+i;let h=HB.m.get(key);if(!h){h={col:q.L.col||'',al,d:''};HB.m.set(key,h)}h.d+=d})};
     const n0=near[0],n1=near[1];
-    if(up){if(sh)out.push('<i class="lspR" style="'+pos(R)+';box-shadow:'+sh+'"></i>');face(n0,fallAt(n0));if(n1)face(n1,fallAt(n1))}
+    if(up){if(sh)out.push('<i class="lspR" style="'+pos(R)+';box-shadow:'+sh+'"></i>');face(n0);if(n1)face(n1)}
     else if(Math.max(R.w,R.h)>BIGR)out.push('<i class="lspR lspM" style="'+n0.L.col+pos(R)+';--hi:'+shade(n0,1)+';--r:'+fall(n0)+(n1?';--hi2:'+shade(n1,1)+';--r2:'+fall(n1):'')+(sh?';box-shadow:'+sh:'')+'"></i>');
     else{/* one element, no mask: the bevel and the thrown shadow in one box-shadow (each lamp's colour written out) */
      const f0=fallAt(n0),f1=n1?fallAt(n1):0,one=(q,F)=>{if(F<=.03)return '';const c=/--lspC:([^;]+);/.exec(q.L.col||'');return c?shade(q,F).split(G).join(c[1]):shade(q,F)},a=one(n0,f0),b=n1?one(n1,f1):'',all=[a,b,sh].filter(Boolean).join(',');
      if(all)out.push('<i class="lspR" style="'+n0.L.col+pos(R)+';box-shadow:'+all+'"></i>')}}
-   for(const kb in HBS){const B=HBS[kb];for(const h of B.m.values())out.push('<i class="lspH" style="'+h.col+'left:0;top:'+px(B.y)+';width:'+px(fx.scrollWidth)+';height:440px;background:'+mix(h.al,55)+';clip-path:path(\''+h.d+'\')"></i>')}
+   for(const kb in HBS){const B=HBS[kb];for(const h of B.m.values())out.push('<i class="lspH" style="'+h.col+'left:0;top:'+px(B.y)+';width:'+px(fx.scrollWidth)+';height:440px;background:'+mix(h.al,10)+';clip-path:path(\''+h.d+'\')"></i>')}
    /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
    for(const L of Ls){if(L.bulb)continue;const M=L.frame?['matte',fx]:lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx?null:loc(M[1].getBoundingClientRect()),e=Math.min(52,34+L.span*.2),
      g=glass?{x:L.x,y:L.y+L.h+2,w:L.w,h:Math.min(26,L.h*1.3)}:{x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e},
