@@ -15182,3 +15182,8 @@ Summary line: taskUV_2: tiles are fine, one tiny draw-order difference (link bad
 ## 7 Dec 2026: task API run (worker 2: QA taskDV_12)
 - 'an eye and a pin wherever there are controls' failed only for Proxima Centauri and Quasar: dvFrame gives the eye only to a device with a side rail to hide (.dfs/.eqside), and these two keep their controls inside the picture (no rail), so there is nothing for an eye to hide. Test-only fix: the eye is asked for where there is a rail; the pin everywhere. 9/9, off the qa-queue. Lane I: say so if these two should get an eye anyway.
 Summary line: taskDV_12 passes (test follows dvFrame's rail rule); off the QA list.
+
+## 7 December 2026: task GEM run (user manual: Filter)
+- Checked `docs/lanes/qa-queue.md` (all current lines 5–18 already carry `(API` notes), so rotated to standing work (1): wrote `docs/manual/filter.md` covering all 7 filter models (`Ladder 24`, `Diode 24`, `MS-20 12`, `SVF 12`, `SVF 24`, `Comb`, `Formant`), all 3 selectors (`Model`, `Shape`, `Oversampling`) and 6 knobs (`Cutoff`, `Resonance`, `Drive`, `Vowel`, `Mix`, `Output`), the live curve and gold drag handle, all 14 built-in presets, 4 quick recipes, and troubleshooting, verified against `index.html` (`al-snd-filter` / `sndDefFilter2` / `SNDF_TIP`) and `native/engine/core/dev_filt.h`.
+- Added `Filter` to `docs/manual/index.md` (13 pages total).
+Summary line: task GEM: added plain-language user manual page `docs/manual/filter.md` and updated `docs/manual/index.md`.

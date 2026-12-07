@@ -8,17 +8,17 @@
 
 ## Done
 - 2026-12-06: investigated `glass_gs2.py`, `taskLT_3a_electron.js`, `taskPW_2.py` (`al-mdclip` subnormal bug); fixed `taskLT_4.py` and `taskPA_1.py`.
-- 2026-12-07: standing (1) user manual — wrote `echo-tape.md`, `fractal.md`, `psy-bass.md`, `kick-designer.md`, `pro-eq.md`, `compressor.md`, `hall.md`, `saturate.md`, `clouds.md`, and updated `docs/manual/index.md`.
+- 2026-12-07: standing (1) user manual — wrote `echo-tape.md`, `fractal.md`, `psy-bass.md`, `kick-designer.md`, `pro-eq.md`, `compressor.md`, `hall.md`, `saturate.md`, `clouds.md`, `filter.md`, and updated `docs/manual/index.md`.
 - 2026-12-07: standing (2) missing UI tests — wrote `taskMQ_1.py` (`GEM-1`), `taskPX_2k.py` (`GEM-2`), `taskPX_2d.py` (`GEM-3`), `taskPX_2b.py` (`GEM-4`), `taskFT_F5.py` (`GEM-5`, 25/25 active), `taskSC_I2.py` (`GEM-6`, 20/20 active), `taskSC_J.py` (`GEM-7`), `taskSC_I1.py` (`GEM-8`), and `taskSC_K1.py` (`GEM-9`, target `task SC-K1`).
 
 ## Next
 - Check `RUN_TASK`, any one-off `- [ ]` in `docs/lanes/gem-queue.md`, or rotate standing work:
-  - Next in rotation: standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if all noted, rotate to standing (1) user manual — next page `filter.md` (then `ducker.md`, `sub.md`, `acid.md`).
-  - Then standing (2) missing UI test (`# for: task GEM-10`) — candidates include `taskSC-K2`, `taskSC-L1`, `taskSC-L2` (or newer released tasks in `docs/backlog-log.md` missing a `tools/ui-tests/task*.py`).
+  - Next in rotation: standing (2) missing UI test (`# for: task GEM-10`) — candidates include `taskSC-K2`, `taskSC-L1`, `taskSC-L2` (or newer released tasks in `docs/backlog-log.md` missing a `tools/ui-tests/task*.py`).
+  - Then standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if all noted, rotate to standing (1) user manual — next page `ducker.md` (then `sub.md`, `acid.md`, `auto-filter.md`).
 
 ## Open notes
-- `docs/lanes/qa-queue.md`: all current lines (5-17) have `(API` notes.
-- `docs/manual/index.md` currently lists 12 pages: `fractal.md`, `kick-designer.md`, `proxima-centauri.md`, `psy-bass.md`, `quasar.md`, `black-hole.md`, `clouds.md`, `compressor.md`, `echo-tape.md`, `hall.md`, `pro-eq.md`, `saturate.md`.
+- `docs/lanes/qa-queue.md`: all current lines (5–18) have `(API` notes.
+- `docs/manual/index.md` currently lists 13 pages: `fractal.md`, `kick-designer.md`, `proxima-centauri.md`, `psy-bass.md`, `quasar.md`, `black-hole.md`, `clouds.md`, `compressor.md`, `echo-tape.md`, `filter.md`, `hall.md`, `pro-eq.md`, `saturate.md`.
 - Pending headless verification by API/QA: `taskSC_J.py` (`GEM-7`), `taskSC_I1.py` (`GEM-8`), and `taskSC_K1.py` (`GEM-9`). Next GEM test tag: `GEM-10`.
 - Small notes for lane G (`index.html`):
   - line 51966 (`scjBar`): when `UI.tracksRight` is on, `x1 = w - 10` is clipped away by `uvGridClip` (`0..arrW`).
