@@ -1,3 +1,4 @@
+v0.857 live fix: the moving Fortuan logo in Settings (and the other small moving marks) is drawn at the screen's full resolution, so it is sharp on Retina.
 v0.848 live fix: the Fader and meter design drop-down no longer closes by itself while the song plays; the Level meters shortcut in Mixer settings shows a meter picture and 'Settings ›'.
 v0.847 live fix: the Mixer opens in its mode without flipping; the Compact mixer setting is kept until you drag the window edge.
 v0.846 live fix: the Mixer only switches between compact and full while you drag its edge (or just after opening, or when the screen size changes), so it can no longer flip back and forth by itself.

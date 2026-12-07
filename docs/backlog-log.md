@@ -14168,3 +14168,6 @@ fdPopClose wrapped: a scroll of #setBody closes the design drop-down only after 
 ## 7 Dec 2026: task API run (UP round 6 area 2)
 - taskUP_2, taskUP_10 and taskUP_18 pass (headers, clip names, header read-outs in Light, header scroll); no app change.
 Summary line: UP round 6 area 2 clean; next standing UP R6 area 3.
+
+## v0.857 live fix (7 Dec 2026)
+fbmTop and fbmTilt wrapped (lfFbmHi): while they draw, devicePixelRatio reads as the real ratio times the app zoom (ZOOM), so the Settings card's orbit logo, the start screen mark and the small marks get a backing store at full device resolution instead of 1/1.75 of it (Ilja: pixelated). The descriptor is restored after each call.
