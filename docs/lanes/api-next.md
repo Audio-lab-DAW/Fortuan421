@@ -29,13 +29,12 @@
 - 7 Dec worker 2 run 12 (16:45-18:00 UTC): api_fx_tailsleep_cut.cpp (API-70, --q/--b/--sr) in the sweep; sweep 16/16 + lab checks PASS on alengine 1.22.
   taskIN_E 17/17 (test fix), taskDV_12 9/9 off qa-queue (eye only where a rail; gate runs it now). taskUV_2: tiles fine, link badge draw order for lane O. Gate 'for:' rule: a test runs only when an index.html commit subject
   names its task: use '# for: v<VERSION>' for tests of released or test-only work. NEVER edit api_native_sweep.sh while it runs (bash reads it as it goes): run a /tmp copy.
-- 7 Dec w1 to ~21:30 UTC: taskAPI_81-89 (automation, buses, racks, duplicate, device menu, paste, delete, Undo) pass, for: v0.907.
+- 7 Dec w1 to ~21:30 UTC: taskAPI_81-89 (automation, buses, racks, duplicate, device menu, paste, delete, Undo) pass, for: v0.907. Then taskAPI_97 tempo 10/10, taskAPI_98 piano-roll tools 7/7.
   Gate for: check needs full history (git fetch --unshallow --filter=blob:none): only taskUV_2 never runs (known).
 - 7 Dec w1 21:38-22:40 UTC: taskAPI_90-96 pass (group, sends into a Black Hole return, real knob drags + Undo, clip copy/paste/cut,
   Black Hole key + Hawking 11/11, preset Undo/Redo, whole tracks into another song). FINDINGS in the log: a sidechain key whose track
   is gone, or that closes a loop (send into the key's return, or Hawking output then key), makes 421Thalamus refuse the WHOLE song
   (NB: unknown/loop key = no key; lane K: abxReach should follow Hawking outputs). Check: tools/native-lab/api_key_gone_check.py <albus>
   (6 of 7 known today; albus build: see the log, -mno-sse4.2). Black Hole on the master / in a rack: menus offer things that do nothing (Black Hole lane).
-- 7 Dec w1 run end ~23:00 UTC: taskAPI_97 (tempo change) 10/10, taskAPI_98 (piano-roll tools) 7/7 on Quasar/Proxima, for: v0.907.
 - Next: when NB changes keys, rerun api_key_gone_check.py (want 7/7) and taskAPI_94; UP R18 after the next index.html change.
 - 7 Dec w2 (to ~23:00 UTC): mixer tests on v0.907: no PR3 regression; taskPM_3a, taskIN_O timing fixed; taskGS3 fixed (FGR caps' url(#fgrN)!important allowed), 40/40. Next: taskPM_3c pan pixels (qa-queue), glass_gs2, taskGS4, taskMX_4, taskUF_2 alone; taskIN_M/S/L/X19 with '.' as argument.
