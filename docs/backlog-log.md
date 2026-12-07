@@ -14903,3 +14903,7 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskSC_J.py` (`GEM
 - Checked `docs/lanes/qa-queue.md` (all 20 lines already carry `(API` or `(GEM` notes), so rotated to standing (1) user manual and wrote `docs/manual/saturate.md` from `index.html` (`sndSatCore` / `sndDefSat` / `SNDS_TIP`) and `native/engine/core/dev_sat.h`.
 - Covers the three-band display and 5 direct picture handles, all 10 saturation curves (Tube through Fold and Rectify), all 15 band/global controls plus the 2× Hi-Fi ADAA switch with exact ranges and defaults, all 11 built-in presets, 4 starting recipes, and troubleshooting; linked in `docs/manual/index.md` (11 pages).
 Summary line: task GEM: added plain-language user manual page for Saturate (`docs/manual/saturate.md`) and updated `docs/manual/index.md`.
+
+## 7 Dec 2026: task API run (worker 1: QA list re-checked on v0.903)
+- Re-ran 7 noted QA tests: taskAS4_2 (20/20), taskUP_6 and taskPW_2 (13/13) now pass and are off docs/lanes/qa-queue.md; taskFT_F7b (takes), taskSP1 (obsolete splash set) and taskAO (empty reference export, headless) fail as their notes say.
+Summary line: QA list down to 17 lines; no app change.
