@@ -14886,3 +14886,7 @@ Summary line: task GEM: added plain-language user manual page for Hall reverb (`
 - New test tools/ui-tests/taskAPI_36.py (19/19 on v0.903): Black Hole, Quasar and Proxima Centauri with every number changed, State B and a dropped sample: Duplicate track copies everything, the copy's engine message matches, a knob on the copy leaves the original alone, Undo and Redo work.
 - Seen, by design: a copy gets the Hi-Fi field 'quality' (lane SQ's new-device rule) and the Black Hole's 'dshow' is 1 only for the shown track.
 Summary line: the new devices pass duplicate and undo checks; no app change.
+
+## 7 Dec 2026: task API run (worker 1: speed row 13 audited and closed)
+- docs/perf/later.md row 13 (meters in one canvas per panel): measured on v0.903 with api18a.py (gate size, mixer and devices open, playing): 12 canvases draw, the mixer strips have no meter canvases, the header meter is already one canvas, all 2D drawing ~0.1 ms a frame. Nothing to merge; closed, no app change.
+Summary line: speed row 13 closed after measuring (no gain possible); only row 15 (Mac report) and the machine-only rows 7 and 9 remain.
