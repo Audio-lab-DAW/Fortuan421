@@ -14461,3 +14461,7 @@ Summary line: Black Hole matches its lab reference in all six settings; check wr
 ## 7 Dec 2026: task API run (speed row 24 closed)
 Row 24 (no garbage in the frame): after 24a the sources left (schedule, lfSgRec, mxsTick, dbN, ufScTick) are each under 0.06 MB/s, below what frame_budget can measure; nothing applied, owner notes in docs/perf/later.md row 24.
 Summary line: speed row 24 closed as audited; no app change.
+
+## 7 Dec 2026: task API run (worker 2: UP round 9, solo dimming)
+v0.887's solo dimming looked at with Bass soloed, dark + Light: headers and clips dim as meant; in Light the dark 34 % overlay (lfSoloDim in drawClip) turns the pastel clips muddy brown. For the live fix's author: a light wash in Light mode would look like fading. No change (not my code). QA: the gate's last failures were already handled by worker 1; the start-up glass check's notice can land mid-test on slow machines (tests set glassChecked:1).
+Summary line: UP round 9 started: solo dimming fine in dark, muddy in Light (note for the live fix).
