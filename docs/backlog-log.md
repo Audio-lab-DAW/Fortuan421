@@ -14861,3 +14861,7 @@ Summary line: following outside MIDI clock or time code with 421Thalamus no long
 ## 7 Dec 2026: task API run (worker 2: native STFT measured, run end)
 - NP item 14 (native STFT for spectral edits): the web STFT+ISTFT takes 0.74 s per minute of mono audio on the runner (stft 357 ms, istft 382 ms for 60 s), and edits only process the selection: porting it is not worth it now (low rank). Left on the native list: rack chain meters (a new feature), mic stays web.
 Summary line: v0.903 pushed (MIDI follow with 421Thalamus); native STFT not needed.
+
+## 7 Dec 2026: task API run (worker 2: new-device engine checks on alengine 1.18)
+- On NB's alengine 1.18 (Bitcrusher Anti-alias): nb_quasar_check PASS, as3_acen_check PASS, bh_ref 6/6, as_lattice 4/4, as_ref_more PASS.
+Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on alengine 1.18.

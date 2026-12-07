@@ -26,7 +26,7 @@
   as_ref_more.py cuts the dump's 0.01 s lead-in (length 17/20, click measured); v0.902 (API 34): Proxima's R4e ids on the plain panel (AS2 needs: cockpit).
 - NP is COMPLETE, native port line open. Done: NP 11's follow in-step check (v0.903, api35*, taskAPI_35). NP 14 native STFT measured
   7 Dec: web STFT+ISTFT 0.74 s per minute of mono on the runner, edits only process the selection: not worth porting (low rank).
-  Next native item: rack chain meters (the web has none either: a new feature, ask first) or mic input (stays web). Otherwise QA/UP.
+  Engine checks pass on alengine 1.18 (worker 2). Next native item: rack chain meters (the web has none either: a new feature, ask first) or mic input (stays web). Otherwise QA/UP.
 ## Tips
 - Never `git add -A` after UI tests (.png files: `git clean -fdq -- '*.png'`). backlog-log rebase conflicts are appends: delete marker lines.
 - Push loop: pull --rebase, drop markers, push; retry on 'cannot lock ref'. main moves every 1-2 minutes.
