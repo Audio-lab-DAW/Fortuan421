@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.905',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.906',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -31113,11 +31113,11 @@ setTimeout(()=>{
 const LTB3={cd:0,mq:0,mw:0};
 function ltB3Off(k){const o=typeof UI!=='undefined'&&UI.ltH15;return!!(o&&o[k]===false)}
 /* cable dots */
-{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
 function ltCdTick(){const on=!ltB3Off('cd');document.body.classList.toggle('ltcd',on);if(!on||document.hidden)return;
   const w=document.getElementById('mixWin');if(!w||w.hidden)return;const sv=w._ltSv&&w._ltSv.isConnected?w._ltSv:(w._ltSv=w.querySelector('svg.cabs'));
   if(!sv||sv.classList.contains('cstill')||sv._ltF===FRN)return;sv._ltF=FRN;/* at most once a drawn frame */const v=(-12.5*((performance.now()%2400)/2400)).toFixed(2);if(sv._ltCd===v)return;sv._ltCd=v;let L=sv._ltL;if(!L||!L.length||!L[0].isConnected||L[0].parentNode!==sv&&!sv.contains(L[0]))L=sv._ltL=sv.querySelectorAll('.cdir');for(const e of L)e.style.strokeDashoffset=v;LTB3.cd++}
-setInterval(()=>{try{ltCdTick()}catch(e){}},33);
+setInterval(()=>{try{ltCdTick()}catch(e){}},UI.pr3Cd===false?33:66);
 /* track meter height in half-device-pixel steps of its box (INM.hpx reads the box about every 60 frames) */
 function ltMh(b,v){const p=dbN(v)*100;if(ltB3Off('mq')||!b||!b.parentElement||typeof INM==='undefined')return p.toFixed(1)+'%';
   const h=INM.hpx(b.parentElement);if(!(h>0))return p.toFixed(1)+'%';const s=50/(h*(window.devicePixelRatio||1));LTB3.mq++;return (Math.round(p/s)*s).toFixed(2)+'%'}
@@ -56143,6 +56143,12 @@ try{pr3Css()}catch(e){}
    scroll and resize. Changes inside the panel now ask for it at most every 120 ms. */
 /* 5. ovReach (windows kept on screen) ran every second and reads every window handle's box; it also runs after each drag, resize
    and pointer release, so the timer is now every 4 s (done in pr3_edit.py). */
+/* 6. Ilja (7 Dec 19:17, after the mixer research: DAWs such as Ardour update meters about 25 a second, openDAW caps at 60): the Mixer's
+   pictures (meters, strip views, numbers; drawMixer, which already skips every second frame) draw about 30 times a second at most: only every 2nd, 4th or 8th
+   frame, whichever is at least 30 ms apart (240 Hz: was 120 a second). Under ~65 fps nothing changes. Odd frames pass as before. UI.pr3Mx=false = old. */
+{const _d=drawMixer;let lt=0,ema=8;drawMixer=function(){const n=performance.now();if(lt&&n>lt&&n-lt<500)ema+=(n-lt-ema)*.1;lt=n;
+  if(UI.pr3Mx!==false){const k=ema*2>=30?2:ema*4>=30?4:8;/* draw frames are multiples of 2 (and of 4 for the pan field), so the other ticks stay in step */if(FRN%k){if(!(FRN%2)){PR3.mxSkip=(PR3.mxSkip||0)+1}return FRN%2?_d.apply(this,arguments):undefined}}
+  return _d.apply(this,arguments)};try{Object.defineProperty(drawMixer,'name',{value:'drawMixer'})}catch(e){}}
 window.PR3_HOOKS={st:PR3,css:pr3Css};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
