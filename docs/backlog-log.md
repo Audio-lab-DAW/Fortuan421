@@ -14164,3 +14164,7 @@ fdPopClose wrapped: a scroll of #setBody closes the design drop-down only after 
 ## 7 December 2026: task UP round 6 area 1 (API)
 - Transport, top bar and Performance, dark and Light: taskUP_1, 9, 17 pass, screenshots looked at, clean. No app change.
 - Summary line: UP round 6 area 1 clean; next area 2.
+
+## 7 Dec 2026: task API run (UP round 6 area 2)
+- taskUP_2, taskUP_10 and taskUP_18 pass (headers, clip names, header read-outs in Light, header scroll); no app change.
+Summary line: UP round 6 area 2 clean; next standing UP R6 area 3.
