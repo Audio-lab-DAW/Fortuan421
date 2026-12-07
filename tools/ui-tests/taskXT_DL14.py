@@ -63,6 +63,9 @@ console.log('setup done');
     R("undo()")
     ok(R("[S.tracks[0].color,S.tracks[0].pan]") == R("window.__c0"), 'undo puts both back')
     # events
+    for _ in range(25):  # (task API-77) the script still answers the change events of the steps above (busy): an event sent now is dropped by design
+        if not R("[...XTSY.run.values()].some(r=>r.busy)"): break
+        pg.wait_for_timeout(200)
     nm0 = R("S.tracks[0].name"); R("xtSyEmit('play')"); pg.wait_for_timeout(600)
     for _ in range(20):  # (task API-77) the sandbox answers late on a slow runner: wait up to 4 s more
         if R("S.tracks[0].name") == 'Played' and 'playing at' in (R("(document.getElementById('xtSpn')||{}).textContent||''") or ''): break

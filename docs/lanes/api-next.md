@@ -37,4 +37,6 @@
 - 7 Dec worker 2 run 12 (16:45-18:00 UTC): api_fx_tailsleep_cut.cpp (API-70, --q/--b/--sr) in the sweep; sweep 16/16 + lab checks PASS on alengine 1.22.
   taskIN_E 17/17 (test fix), taskDV_12 9/9 off qa-queue (eye only where a rail; gate runs it now). taskUV_2: tiles fine, link badge draw order for lane O. Gate 'for:' rule: a test runs only when an index.html commit subject
   names its task: use '# for: v<VERSION>' for tests of released or test-only work. NEVER edit api_native_sweep.sh while it runs (bash reads it as it goes): run a /tmp copy.
+- 7 Dec w1 18:10-19:35 UTC: sweep 16/16 on alengine 1.22 (Hall/bball fixed). v0.871 gate leftovers: test-only timing fixes PX_2c, PX_1a (partial,
+  runner frames 200-900 ms at rest), FT_C3c, FB, IN_G, XT_DL14 (all pass); PW_3 passes; MX_5 open for lane K (empty impulse readings, not recorder timing).
 - 7 Dec w1 16:10-17:20 UTC: api65a mask census (lspH SVG no gain; grain masks ~2 ms = look change); 1.21 sweep 14/14 here (blocks_check seeded), row 34 DONE; R15 areas 6-8 clean: R15 complete; R16 after the next index.html change.

@@ -15259,3 +15259,7 @@ Summary line: taskXT_DL14 1 failure left (play event not delivered to a running 
 ## 7 Dec 2026: task API run (worker 2: UP round 16 areas 1 and 2)
 - taskUP_1, 9, 17 (transport, top bar, Performance) and taskUP_2, 10, 18 (headers, arrangement, clips) pass on v0.906, dark and Light; screenshots looked at, nothing new.
 Summary line: UP round 16 areas 1 and 2 clean; next R16 area 4.
+
+## 7 Dec 2026: task API run (worker 1: taskXT_DL14 passes, lane H need not act)
+- The play event of the earlier entry was dropped by design: the script was still busy (busy=2) answering the change events of the steps before, and xtSyEmit skips a busy script. The test now waits (up to 5 s) until no script is busy before sending Play. 38/38 three times. No app change; the note for lane H is withdrawn.
+Summary line: taskXT_DL14 38/38 (slow-runner timing in the test); off lane H's list.
