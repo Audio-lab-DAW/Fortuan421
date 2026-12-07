@@ -14550,3 +14550,7 @@ Summary line: UP round 9 area 4 clean.
 - Ran GEM's four unrun tests here: taskMQ_1 passes (19 checks); taskPX_2k found a real leftover of PX 2k: with Animations off, the clock's tick strip (#tr .lcd.mdtk::after, its background moved by --lfx every frame) started a hidden 0.01 ms transition every frame (16 in 1.5 s), because body.fxstill reaches pseudo-elements and PX 2k's rule does not. Fix in block 'task API 32a' (after PX 2k): transition-property:none on #tr .lcd::before/::after; same look. taskPX_2k 17/17 (for: task API-32a). taskPX_2d (4 fails) and taskPX_2b (1 fail): next.
 - Lint + start-up smoke pass.
 - Summary line: v0.898 task API 32a: no hidden per-frame transition on the clock's tick strip with Animations off; taskPX_2k 17/17, taskMQ_1 passes.
+
+## 7 Dec 2026: task API run (worker 2: UP round 9 area 5)
+- taskUP_5 (piano roll, Sing to notes, launcher, spectral editor) and taskUP_13 (lane picker, take lanes, Light chips) pass dark + Light; screenshot looked at. No app change.
+- Summary line: UP round 9 area 5 clean.
