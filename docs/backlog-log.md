@@ -14198,3 +14198,7 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 - Mixer, master strip and cables, dark and Light, normal and compact: taskUP_11 and taskUP_19 pass; screenshots looked at. With compact channels the return strip's Throw button (lane C's .ftth) was cut to "Throv": block UP22 gives it 2 px margins and a 10 px label in compact strips (fits 34 of 34 px), pinned in taskUP_3.
 - taskUP_3 failed in Light compact on "Master flush with the right edge": the live fix (v0.847) leaves the compact master unpinned by default, so the test now checks that an unpinned master scrolls with the channels. Lint and smoke pass.
 - Summary line: UP round 6 area 3: compact Throw button whole again (v0.866); taskUP_3 follows the newer pin rule; next area 4.
+
+## 7 December 2026: task UP round 6 area 4 (API)
+- All device panels: taskUP_12 passes (sweep of every effect and instrument, contrast and cut-off), screenshots looked at, clean. taskUP_4 still waits on the user's decision about the glass buttons' tinted text (qa-queue). No app change.
+- Summary line: UP round 6 area 4 clean; next area 5.
