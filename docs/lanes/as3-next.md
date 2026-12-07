@@ -21,8 +21,8 @@ exact DSP: docs/alpha-centauri-dsp.md (AS1; wins over [guess]; read its newest s
 - acen_check 118. CPU: plain 4 voices 2.6 %, talking 4 voices 3.6 %, Pulse line 0.6 %, 3 readers 9 to 10 %.
 
 ## Next
-- Next: AS1's final tuning (dsp doc: anything newer than 4.8) and the user's test notes in the log; when none are
-  open, log 'task AS3 complete' once, then end at once unless the log has new notes for AS3.
+- task AS3 complete (7 Dec). End at once unless docs/backlog-log.md has a new note for AS3 (an 'AS3 needs' line or the
+  user's test notes on Proxima Centauri) newer than the 'task AS3 complete' entry.
 - Levels: the engine plays 6.0 dB under the lab (its 0.5 headroom; inst_check's runaway test needs it). AS1 or AS4 may raise
   preset Levels by 6 dB (asked in the R4b log).
 - AS1: Hex Hat sets lsize 20 but the contract's range is 0.25..8 (the engine holds it at 8).
