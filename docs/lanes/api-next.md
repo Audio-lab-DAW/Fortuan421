@@ -5,7 +5,7 @@
   (cloud GPU is SwiftShader, not representative: playing, every glass engine rebuilds each frame because the playhead is in its backdrop;
   candidates: band rebuild (15b no gain here), one shared context (research.md step 4), capped backdrop rate only when frames are late (step 6)).
   Row 32 needs a Mac A/B (desynchronized, behind a switch). Rows 7 (cloud-only Commit) and 9 (PX4 flags, needs a native build): not cloud work.
-- UP: R11 complete; R12 by worker 2 (v0.900): newest (Proxima sample panel, 2 notes for AS4), areas 1, 2, 3, 5, 6, 8 clean; areas 4 (taskUP_12) clean; next R12 area 7, then R13. taskUP_4 waits on the user.
+- UP: R11 complete; R12 by worker 2 (v0.900): newest (Proxima sample panel, 2 notes for AS4), areas 1, 2, 3, 5, 6, 8 clean; areas 4 (taskUP_12) clean; R12 complete (area 7 clean, worker 2 run 7); next R13 newest parts. taskUP_4 waits on the user.
 - Device checks: three labs covered (acen_check, as_ref_more, as_field_level, as_lattice_check, quasar_ref, nb_quasar_check, bh_ref_check,
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,

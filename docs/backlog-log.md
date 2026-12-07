@@ -14761,3 +14761,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 2: UP round 12 areas 4 and 5; run end)
 - On v0.900: taskUP_12 (all device panels) and taskUP_5, 13 (piano roll, launcher, takes) pass dark + Light. No app change. Round 12 left: area 7.
 - Summary line: UP round 12 areas 4 and 5 clean; worker 2 run end (cheat sheet updated).
+
+## 7 Dec 2026: task API run (worker 2: UP round 12 area 7; run end)
+- On v0.900: taskUP_7, taskUP_15 and taskAPI_1 pass (About, start screen, notifications, dialogs, menus, dark + Light). taskUP_15 failed once only when run beside two other tests (Light list still fading in); alone it passes. No app change.
+- Summary line: UP round 12 complete; next round 13.
