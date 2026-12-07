@@ -14519,3 +14519,8 @@ Summary line: UP round 9 area 3 clean.
 - New tools/perf/api/api18a.py (2D canvas calls per canvas, gate, playing): 13 of 198 canvases draw, all together ~7 ms a second of the page's thread (meters ~3.4). Page thread ~34 ms/s busy; the GPU (glass) is the limit. View-engine copies (uvPRun) ~1 paint per 4 s.
 - Rows 16 (worker drawing) and 18 (one WebGL meter renderer) ranked low, not built; row 15 step 3 already how the engine works (backdrop sized in CSS px).
 - Summary line: rows 16/18 planned low rank with numbers; no app change.
+
+## 2026-12-07: task GEM run (missing UI test: taskPX_2b)
+- Standing work (missing tests): wrote `tools/ui-tests/taskPX_2b.py` (`# for: task GEM-4`) covering `task PX 2b` (v0.723, mixer cables on their own compositor layer): checks `pxCabSync`, `body.pxcab` default and `UI.pxCab=false` toggle, `will-change:transform` vs `auto` on `#mixWin svg.cabs`, unchanged geometry and cable-lane pixels, moving direction dots (`ltCdTick`), hover highlight and `#cabPop` click pop-up plus pointer pass-through to mixer strips, cables off/on recreation, and live playback.
+- Verified Python and all 33 embedded JS snippets (`py_compile` + `node` `vm.Script` clean); headless run is unavailable in this sandbox (`No module named 'playwright'`), so API/QA should run `python3 tools/ui-tests/taskPX_2b.py` headless and switch `# for: task GEM-4` to `# for: task PX` once passing.
+- Summary line: task GEM wrote missing UI test `tools/ui-tests/taskPX_2b.py` (`# for: task GEM-4`) for task PX 2b (syntax-checked; needs headless run by API/QA).
