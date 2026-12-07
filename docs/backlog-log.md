@@ -15512,3 +15512,7 @@ Summary line: one more device test passes (clip duplicate on Quasar and Proxima)
 - taskAPI_101 (for: v0.907): Double, Legato, Reverse and Chop on Quasar and Proxima Centauri clips give the expected notes and the stand-in
   421Thalamus scene follows each one; three Undos give back the first notes: 9/9. No app change.
 Summary line: one more device test passes (piano-roll tools on Quasar and Proxima), nothing for the user to decide.
+## 7 Dec 2026: task API run (worker 2: UP round 18, new angle, the three new panels at 1280x800)
+- At 1280x800 every knob of the Black Hole (26), Quasar (45) and Proxima Centauri Plain (70) panels can be scrolled to and clicked; no cut words. Proxima's Cockpit in the dock (a 371 x 199 px canvas at any window size) still has the open AS4 C5 note: Charge/Half-life, Stability/Focus, Hover/Pulse, Beam/Warp and Sample start/Sample size touch or overlap, 'Element 115' runs past the right edge.
+- tools/ui-tests/taskUP_21.py (for: task API-UP21) pins it: fails on v0.907; its PROPOSED patch (compact asGeo numbers inside asCockpit, short tray names 'Start'/'Size') passes with --proposed. The layout is nested in lane AS2's asCockpit (no outside wrapper possible) and AS2 and AS4 are complete: the scheduling chat picks who applies it (name API-UP21 in the commit subject). No app change.
+Summary line: UP round 18: new panels fine at 1280x800; a ready patch and test for the compact cockpit's overlapping words, owner to be picked.
