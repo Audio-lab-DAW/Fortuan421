@@ -14807,3 +14807,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 2: new-device panel tests on v0.901)
 - Every Black Hole, Quasar and Proxima Centauri panel test (taskBH4_1 to 6, taskQS3_1 to 5, taskAS4_1 to 5; 287 checks) passes on v0.901, after the State B wrapper and NB's Compressor v2. Save and reopen, presets, Render and the idle display are all covered already; no new test needed. No app change.
 - Summary line: new devices: all 18 panel tests pass on v0.901.
+
+## 7 Dec 2026: task API run (QA: taskMX_5 capture tried, not changed; worker 1 run end)
+- taskMX_5 with a 3 s capture instead of 1.5 s failed 4 checks instead of 1 (the 'on' rows came back empty or with one click): the real-time ScriptProcessor capture is flaky on this runner, not too short. Reverted. For lane K: an OfflineAudioContext measurement would make it steady.
+- Summary line: taskMX_5 left as is (flaky real-time capture, lane K); worker 1 run end, everything pushed.
