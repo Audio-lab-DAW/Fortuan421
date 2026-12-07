@@ -14336,3 +14336,6 @@ Summary line: UP round 7 complete; next round 8 from the top (newest parts first
 
 ## v0.879 live fix (7 Dec 2026)
 #mixWin .mx.sel: background tinted with var(--c) (17%/9%), ::before glow removed, ::after ring 1px of var(--c) at 32% plus a faint top highlight; replaces the amber (--lfsel3) ring and glow.
+## 7 Dec 2026: task API run (speed rows 4 and 33 audited, no change)
+- Row 4 (style_trace --why): the arrangement's first font set flushes styles written earlier in the frame (frame0's SUBPX transform, cable dots, track meters, s1Mark): ~10 forced a second, small. Row 33: closed panels are already display:none; unseen-but-rendered parts are the headers scrolled out of view (~1435 elements): better handled by row 23 or meters skipping headers out of view (lane E). Notes in docs/perf/later.md.
+- Summary line: task API: rows 4 and 33 audited, notes only; next speed: row 4 SUBPX try, row 24 sources, row 23.
