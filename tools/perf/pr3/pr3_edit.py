@@ -8,4 +8,11 @@ s = open(P, encoding='utf-8').read(); blk = open(os.path.join(HERE, 'pr3_block.j
 s = re.sub(r"/\* ===== task PR3 \(Ilja.*?/\* ===== end task PR3 ===== \*/\n", lambda m: '', s, flags=re.S)
 END = '/* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block\'s own functions) ===== */'
 assert s.count(END) == 1; s = s.replace(END, blk + END)
+def rep(old, new):
+    global s
+    if new in s and old not in s: return
+    assert s.count(old) == 1, (old[:70], s.count(old)); s = s.replace(old, new)
+rep("new MutationObserver(soon).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}catch(e){}",
+    "{let mt=0;new MutationObserver(()=>{if(mt)return;mt=setTimeout(()=>{mt=0;soon()},UI.pr3Eq===false?0:120)}).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}}catch(e){}/* task PR3: at most every 120 ms */")
+rep("setInterval(()=>{if(window.pxSoon)window.pxSoon('ovr',ovReach);else ovReach()},1000);", "setInterval(()=>{if(window.pxSoon)window.pxSoon('ovr',ovReach);else ovReach()},4000);/* task PR3: was 1000 */")
 open(P, 'w', encoding='utf-8').write(s); print('PR3 applied to', P)
