@@ -45,6 +45,14 @@ with sync_playwright() as sync:
     s = J(BHP)
     ok(J("!!APH&&APH.kind==='return'&&APH.name==='Hawking'") and s and s['hto'] == J("String(APH.id)") and s['hout'] in (True, 1) and s['hto'] in s['ids'],
        'New Hawking return: a return named Hawking, hto and hout set, its node in the scene', s)
+    R("undo()"); pg.wait_for_timeout(300); R("window.APT=S.tracks.find(t=>t.id===APT.id)")
+    s = J(BHP)
+    ok(not J("S.tracks.some(t=>t.id===APH.id)") and s and s.get('hto') is None and not J("Object.values(nbScene(true).scene.inputs).some(L=>L.some(c=>c.dev))"),
+       'Undo of New Hawking return: the return and the connection are gone', s)
+    R("redo()"); pg.wait_for_timeout(300); R("window.APT=S.tracks.find(t=>t.id===APT.id)")
+    s = J(BHP)
+    ok(J("S.tracks.some(t=>t.id===APH.id)") and s and s['hto'] == J("String(APH.id)") and J("Object.values(nbScene(true).scene.inputs).some(L=>L.some(c=>c.dev))"),
+       'Redo: the Hawking return and its connection are back', s)
     R("(()=>{const o=JSON.parse(JSON.stringify(S));S.tracks=o.tracks;changed(false)})()"); pg.wait_for_timeout(300); R("window.APT=S.tracks.find(t=>t.id===APT.id)")
     s = J(BHP)
     ok(s and s['src'] == J("String(APK.id)") and s['hto'] == J("String(APH.id)"), 'reopened: key and Hawking output kept', s)
