@@ -27,6 +27,12 @@ with sync_playwright() as sync:
     ok(J("!%s(APQ.id,'@master')&&!%s(APA.id,'@master')&&%s(APG.id,'@master')" % (FEEDS, FEEDS, FEEDS)), 'grouped: neither goes to the master directly; the group does', '')
     ok(J("(()=>{const N=nbScene(true).scene.nodes,q=N.find(n=>n.id===String(APQ.id)),a=N.find(n=>n.id===String(APA.id));return !!(q&&a&&q.inst&&a.inst&&Math.abs(q.vol-0.57)<1e-9&&Math.abs(a.pan+0.3)<1e-9)})()"),
        'grouped: their nodes keep the instrument, volume and pan', '')
+    VOL = "(id=>nbScene(true).scene.nodes.find(n=>n.id===String(id)).vol)"
+    R("APG.mute=true;changed(false)")
+    ok(J("%s(APQ.id)===0&&%s(APA.id)===0" % (VOL, VOL)), 'group muted: both instruments silent in the scene', '')
+    R("APG.mute=false;APG.solo=true;changed(false)")
+    ok(J("%s(APQ.id)>0&&%s(APA.id)>0&&%s(S.tracks[0].id)===0" % (VOL, VOL, VOL)), 'group soloed: both audible, the Pad outside silent', '')
+    R("APG.solo=false;changed(false)")
     # save and reopen through the project JSON
     R("window.APS=JSON.stringify(S);window.APQI=APQ.id;window.APAI=APA.id;window.APGI=APG.id")
     R("(()=>{const o=JSON.parse(APS);S.tracks=o.tracks;changed(false)})()"); pg.wait_for_timeout(300)
