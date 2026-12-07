@@ -14386,3 +14386,6 @@ Summary line: task API v0.888 UP24: the Performance window's recording length re
 ## 7 Dec 2026: task API run (speed row 23b tried, not applied)
 content-visibility:auto on the mixer strips measured in a scratch copy (frame_budget --ab, gate): playing -4 % (inside the noise), idle drew many more frames, and on-screen strips would clip anything drawn past their edges. Reverted (never applied to the app); notes in docs/perf/later.md.
 Summary line: speed row 23b no gain, not applied; row 23 left for real virtual lists by lanes A/K only if the Mac shows the need.
+
+## v0.890 live fix (7 Dec 2026)
+Mixer selection softer: tint 10%/5% of var(--c), ring 22%; the neighbours' yellow reflections (.mx.sel+.mx and .mx.lfPrev ::before/::after in --lfsel3) hidden.

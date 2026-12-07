@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.889',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.890',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56867,7 +56867,7 @@ function lfFxClamp(f){f=f||document.getElementById('fxin');if(!f)return;if(f.scr
  document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='fxin')lfFxClamp(e.target)},true);
  addEventListener('resize',()=>lfFxClamp());}
 /* live fix (7 Dec, Ilja): the selected mixer channel lights up in its own colour, like a selected track, with only a faint outline in that colour (no amber ring or glow) */
-{const st=document.createElement('style');st.textContent='html body #mixWin#mixWin .mx.sel{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 17%,#1b1e28),color-mix(in srgb,var(--c) 9%,#10131a))!important}html body #mixWin#mixWin .mx.sel::before{box-shadow:none!important;background:none!important}html body #mixWin#mixWin .mx.sel::after{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 32%,transparent)!important;background:linear-gradient(to right,transparent,color-mix(in srgb,var(--c) 30%,rgba(255,255,255,.12)) 50%,transparent) center 3px/calc(100% - 20px) 1px no-repeat!important}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='html body #mixWin#mixWin .mx.sel{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,#1a1d26),color-mix(in srgb,var(--c) 5%,#11141b))!important}html body #mixWin#mixWin .mx.sel+.mx::before,html body #mixWin#mixWin .mx.sel+.mx::after,html body #mixWin#mixWin .mx.lfPrev::before,html body #mixWin#mixWin .mx.lfPrev::after{display:none!important}html body #mixWin#mixWin .mx.sel::before{box-shadow:none!important;background:none!important}html body #mixWin#mixWin .mx.sel::after{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 22%,transparent)!important;background:linear-gradient(to right,transparent,color-mix(in srgb,var(--c) 20%,rgba(255,255,255,.08)) 50%,transparent) center 3px/calc(100% - 20px) 1px no-repeat!important}';document.head.appendChild(st)}
 /* live fix (7 Dec, Ilja): the transport bar's top edge and everything on it 1 px lower, the bottom edge stays (the light made the bottom look taller) */
 {const st=document.createElement('style');st.textContent='html body #tr#tr#tr{height:39px!important;padding-top:1px!important}html body #dockB#dockB>#tr#tr:last-child{margin-top:4px!important}';document.head.appendChild(st)}
 /* ===== task FB (end) ===== */
