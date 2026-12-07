@@ -53358,6 +53358,11 @@ function npMpOn(){return ftmpOn()&&npMpCaps()}
 function npMpScene(sc){if(!sc||!sc.nodes||!npMpOn())return;const byId=new Map(S.tracks.map(t=>[String(t.id),t]));
   for(const n of sc.nodes){const t=byId.get(n.id);if(n.inst&&n.inst.preset!=='vst3'&&t&&t.inst)n.npmpe=NPMP.lanes}}
 {const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npMpScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 live MPE (421Thalamus)',e)}return r}}
+/* task API-109 (7 Dec 2026, native port line, NP complete): a frozen INSTRUMENT track keeps t.inst, so nbScene sent it as an instrument
+   with no note clips and skipped its frozen recording (an audio clip): with 421Thalamus on it played nothing, live and in exports.
+   While the scene is built, frozen instrument tracks look like audio tracks (t.inst hidden, put back at once). Test taskAPI_109. */
+{const _ns=nbScene;nbScene=function(lite){const fz=[];try{for(const t of S.tracks)if(t&&t.frz&&t.inst){fz.push([t,t.inst]);t.inst=null}}catch(e){}
+  try{return _ns.apply(this,arguments)}finally{for(const [t,i] of fz)t.inst=i}}}
 /* MPE switched on or off: the engine gets the lanes (or loses them) with the next scene */
 {const _s=ftmpSet;ftmpSet=function(on,auto){const was=ftmpOn(),r=_s.apply(this,arguments);if(was!==ftmpOn()){npMpCaps();npMpResend()}return r}}
 /* a member channel's message (note on, bend, pressure): its channel is known while the controller's message is handled

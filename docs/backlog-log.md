@@ -15558,3 +15558,9 @@ Summary line: task NB 1.23: a sidechain key that is gone or loops plays as no ke
 ## 7 Dec 2026: task API run (worker 2: UP round 18, v0.908 task UP27, the track box's long names)
 - At 1280x800 (dark and Light) the three new panels have no overlapping or cut words in the page's elements; the only hit: the devices panel's track box (.tdev2 .tdn, a flex box, so text-overflow does nothing) cut a long name mid-letter ("Proxima Cen") with no tooltip. Block UP27 (override, after UP25): the name fades out over its last 12 px and a cut name shows the whole name on hover. Test taskUP_27.py (for: task API-UP27) 7/7; lint and smoke pass.
 Summary line: v0.908 task UP27 (API-UP27): long track names in the devices panel fade out and get a tooltip.
+
+## 7 Dec 2026: task API run (worker 1: frozen instrument tracks were silent in 421Thalamus)
+- Found: a frozen instrument track keeps its instrument, so nbScene sent it as an instrument with no notes and left out its frozen recording: with 421Thalamus on, any frozen synth track (Quasar, Proxima, Acid, ...) played nothing, live and in exports.
+- Fix (native port line, NP complete): a small nbScene wrapper right after NP's last one shows frozen instrument tracks as audio tracks while the scene is built. New taskAPI_109 (for: task API-109): freeze, unfreeze and both Undos on Quasar, Proxima Centauri and Acid, 22/22; taskNP_6 17/17; lint and smoke clean.
+- Note: with 421Thalamus off, Quasar and Proxima freeze to silence (they play only in the engine); no change.
+Summary line: frozen synth tracks now play in the native app; nothing for the user to decide.
