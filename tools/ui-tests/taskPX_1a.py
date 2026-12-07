@@ -15,6 +15,10 @@ with sync_playwright() as p:
     b, pg, logs, R = boot(p)
     ok(R("typeof PXF==='object'&&typeof pxRest==='function'&&typeof PX_HOOKS.wake==='function'&&Array.isArray(PX_HOOKS.busy)"), 'the scheduler state and its hooks are there')
     ok(pg.evaluate("()=>typeof window.PX_HOOKS.stat==='function'"), 'window.PX_HOOKS.stat reads without waking')
+    # (task API-72) a slow runner spends one frame of ~4 s building the song's clip pictures after load: let it settle (first rest) before measuring
+    for _ in range(60):
+        if pg.evaluate(ST)[0]: break
+        pg.wait_for_timeout(500)
     STILL = R("(()=>{UI.glassChecked=1;return !!aoStill()})()"); pg.wait_for_timeout(300); idle, full, skip = span(pg, 1200)
     ok(not idle and skip == 0 and full > 3, 'just after a script call: every frame in full', (idle, full, skip))
     # a fresh install measures the glass for 4 s after start (it asks for a redraw every frame): wait until that is over
