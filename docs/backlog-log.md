@@ -14202,3 +14202,7 @@ Compact mixer picked in the mixer settings (UI.mxCmpMan===true) is never switche
 ## 7 December 2026: task UP round 6 area 4 (API)
 - All device panels: taskUP_12 passes (sweep of every effect and instrument, contrast and cut-off), screenshots looked at, clean. taskUP_4 still waits on the user's decision about the glass buttons' tinted text (qa-queue). No app change.
 - Summary line: UP round 6 area 4 clean; next area 5.
+
+## 7 December 2026: task UP round 6 area 5 (API)
+- taskUP_5 (clip launcher, spectral editor) and taskUP_13 (piano-roll lanes, Light chip) pass dark and Light; no app change.
+- Summary line: UP round 6 area 5 clean; next area 6.

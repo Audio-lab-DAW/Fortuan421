@@ -22,4 +22,5 @@
 - Tip: pull before each task (another API session may have done the same area); on this runner a frame can take over 450 ms, so device-panel tests need longer waits.
 - 7 Dec 13th run: started at 73 min (time used before the first task); UP R6 area 2 clean. Next standing: UP R6 area 3, then device checks, QA.
 - 7 Dec run (Opus): device checks, speed (PX running, PA reopened), native port (NP running) and QA had nothing new; nightly gate 6 Dec handled. UP R6 area 3 v0.866 (UP22 compact Throw button; taskUP_3 follows the unpinned compact master), area 4 clean. Next standing: UP R6 area 5.
+- 7 Dec run (66 min before the first task): UP R6 area 5 clean. Next standing: UP R6 area 6; speed line (later.md rows 1-3) for a run that starts early.
 - Push tip: main moves every 1-2 min; edit, sync, commit, then smoke, then fetch + rebase (backlog-log conflicts: drop marker lines) and push only if index.html upstream is unchanged (script idea: /tmp apply loop).
