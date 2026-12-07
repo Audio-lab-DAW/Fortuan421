@@ -14371,3 +14371,6 @@ Summary line: speed row 21 audited, nothing to build now; next speed row 23 (vir
 
 ## v0.887 live fix (7 Dec 2026)
 Solo dimming: drawClip wrapped (a 34% dark overlay on clips of tracks not heard while something is soloed, lfSoloDim via trkAudible); drawArr wrapped with lfSoloSync, which toggles .hdr.lfSoloDim (brightness .72) and body.lfSolo (.lspL opacity .78) only when the solo/mute state changes.
+## 7 Dec 2026: task API run (speed row 25 audited)
+Measured style and layout while playing (style_trace.py, gate size, two runs): 16.5-23 ms style + 7-9.5 ms layout a second, about 3 % of the busy main thread; the per-frame restyle touches ~89 elements. CSS containment would gain inside the noise and can clip popovers and glass, so it is not built; note in docs/perf/later.md.
+Summary line: speed row 25 audited, not built (small gain, clipping risk); next speed row 23.
