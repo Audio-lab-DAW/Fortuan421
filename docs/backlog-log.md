@@ -14258,3 +14258,7 @@ Summary line: UP round 7 area 1 clean; next area 2.
 - Tried (tools/perf/api/api26a.py): copy only after the arrangement was drawn again. It works, but the arrangement is redrawn every ~4 s while idle, so idle getImageData stayed 721 -> 732 ms a second: not applied. Note: the app's functions are block-scoped; a wrapper placed after the script's big block is never called by the app (place overrides inside, e.g. right after the owner's block).
 - For lane O (or the next API run): make the ruler copy's change check without a GPU read-back (or drop it and let the small flat upload), and find what sets the arrangement dirty every ~4 s while idle.
 - Summary line: task API: idle cost found (ruler copy read-back ~720 ms a second in the cloud); first fix measured no gain, not applied.
+
+## 7 Dec 2026: task API run (worker 2: UP round 7 area 2)
+- taskUP_2, taskUP_10 and taskUP_18 pass (headers, arrangement, clips, header focus), dark and Light screenshots looked at: clean. No app change.
+Summary line: UP round 7 area 2 clean; next area 3.
