@@ -14389,3 +14389,23 @@ Summary line: speed row 23b no gain, not applied; row 23 left for real virtual l
 
 ## v0.890 live fix (7 Dec 2026)
 Mixer selection softer: tint 10%/5% of var(--c), ring 22%; the neighbours' yellow reflections (.mx.sel+.mx and .mx.lfPrev ::before/::after in --lfsel3) hidden.
+
+## 7 December 2026, task RG: release gate on GitHub, v0.871 nightly full suite failed (a warning, nothing blocked)
+- Snapshot 3c700b86f8 (v0.871) against v0.840; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/47736930051 (logs in its artifacts).
+- Failed: b UI tests 10/10 (47 run, 2 skipped) [ui-10]: regressions: taskFT_C2a.py
+- Failed: b UI tests 4/10 (48 run, 1 skipped) [ui-4]: regressions: taskFB.py, taskPX_1a.py
+- Failed: b UI tests 5/10 (49 run, 0 skipped) [ui-5]: regressions: taskFT_C3c.py, taskPW_3.py, taskXT_DL14.py
+- Failed: b UI tests 6/10 (44 run, 5 skipped) [ui-6]: regressions: taskMX_5.py
+- Failed: b UI tests 7/10 (44 run, 5 skipped) [ui-7]: regressions: taskPX_2c.py
+- Failed: b UI tests 9/10 (48 run, 1 skipped) [ui-9]: regressions: taskIN_G.py
+- Harness: UI test shards without a result: 7 of 10 came back
+- Likely: taskFB.py: the test was last changed by: e910f76d v0.610: task FB: the last visible AudioLab names and logos say Fortuan 4:2:1 (Settings card, About, s
+- Likely: taskFT_C2a.py: the test was last changed by: 2094a588 v0.598: task P1G: Push 1 second round: brightness sliders (pads, track select row, arm row, buttons o
+- Likely: taskFT_C3c.py: the test was last changed by: 92c1375f tools and docs (task WS-F, lane Q): the Fractals test song in tools/test-songs (project, fractals.jso
+- Likely: taskIN_G.py: the test was last changed by: 1b8c4d5a v0.792: task QA 29 (lane A): paTick (PW 4b) and the script display wrappers (NP 21) keep the wrapped 
+- Likely: taskMX_5.py: the test was last changed by: 6c368a71 task QA 16 (lane A, tests only): taskMD1 follows live fixes v0.359/v0.418 and SC H31 f; taskMX_5 Mix 
+- Likely: taskPW_3.py: the test was last changed by: 464ef67c v0.744: task PW 3: the Compressor, Limiter, Gate, OTT and Multiband displays read 421Thalamus (alengi
+- Likely: taskPX_1a.py: the test was last changed by: 55309724 v0.722: task PX 1a: the idle frame (the frame scheduler's first step): at rest (stopped, silent, noth
+- Likely: taskPX_2c.py: the test was last changed by: 1f9b217c v0.738: task PX 2c: the frame's read phase (pxReadPhase, PX_HOOKS.read): a stale ltOP read is done fi
+- Likely: taskXT_DL14.py: the test was last changed by: 17f3a8fb v0.736: task XT-DL14: scripts that stay (commands, toolbar button, panel, events, permission card)
+- Installed apps keep v0.840. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
