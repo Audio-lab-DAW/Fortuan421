@@ -28,3 +28,4 @@ v0.858: mixer faders Glass, Neon and In the groove: the cap now bends (refracts)
 v0.860: mixer: in the fader designs with a solid cap the level meters light the cap's edges in the colour of the level, from the side they stand on, and lit buttons near a cap light it too (task LSP 10).
 v0.861: tracks: no grain inside the square instrument icons (task LSP 11).
 v0.862: mixer glass fader caps bend only at their top and bottom rim (thin band), with a slight blur; nothing pulls sideways; off in Lite mode (task FGR 2).
+v0.863: mixer, LED ladder: the unlit LEDs stay dark; the light of the lit ones reaches only about two cells above the level (task LSP 12).
