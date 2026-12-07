@@ -15439,3 +15439,7 @@ Summary line: PR3's mixer cap breaks no mixer test; two old tests fixed for the 
 ## 7 Dec 2026: task API run (worker 1: new devices, real knob drags and Undo)
 - tools/ui-tests/taskAPI_92.py (for: v0.907): the mouse drags the first three knobs of the Black Hole, Quasar and Proxima Centauri (plain view) panels: each value moves, the 421Thalamus scene changes, one Undo puts both back. 4/4, no app change. (The Black Hole panel is wider than a 1600 px window; the test uses 2600.)
 Summary line: API-92 knob drag and Undo check for the three new devices, 4/4.
+
+## 7 Dec 2026: task API run (worker 1: new devices, clip Copy/Paste/Cut between Quasar and Proxima)
+- tools/ui-tests/taskAPI_93.py (for: v0.907): a Quasar MIDI clip copied from the clip menu and pasted at the playhead on a Proxima Centauri track lands at beat 8 with every note and a fresh id and reaches Proxima's scene node; Quasar's clip stays; Undo takes it back; Cut removes the Quasar clip from track and scene. 7/7, no app change. (Note: the clip selection SELCS keeps a pasted clip's id after Undo; harmless, a click reselects.)
+Summary line: API-93 clip copy/paste/cut check for Quasar and Proxima Centauri, 7/7.
