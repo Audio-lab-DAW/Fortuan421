@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # for: task AS4
+# API 7 Dec: the stand-in bounce is set before nbApi's cached copy (NBEP) is made again
 """Task AS4 C4: Proxima Centauri's presets (lane AS1's docs/alpha-centauri-presets.json): the menu in AS1's groups with plain tooltips,
    every preset applies every value of the json and reaches the engine message; Core, Hollow, Prime, Shard come first and Core is the
    default; the Wave note pickers; a sample dropped on the plain panel becomes the isotope and comes back with the saved song; the
@@ -75,10 +76,10 @@ with sync_playwright() as sync:
     ok(len(J("AS4V")) == 4 and J("S.playing||false") is False, 'Enter on Preview plays and lets go, the transport stays still', J("AS4V"))
     # Render: a stand-in render from 421Thalamus
     n0 = J("S.tracks.length")
-    R("window.audiolabDesktop.nativeEngine.bounce=(scene,bufs,o)=>{const sr=48000,L=new Float32Array(sr),Rr=new Float32Array(sr);for(let i=0;i<sr/2;i++)L[i]=Rr[i]=Math.sin(i/9)*.5*(1-i/(sr/2));let key=-1;try{const n=scene.nodes.find(x=>x.inst&&x.inst.preset==='acen');const c=n&&(n.clips||[])[0];key=c&&c.notes?c.notes[0].p:-2}catch(e){}window.AS4X={key,to:o.to,tail:o.tail};return Promise.resolve({ok:true,L,R:Rr,rate:sr})};true")
+    R("window.audiolabDesktop.nativeEngine.bounce=(scene,bufs,o)=>{const sr=48000,L=new Float32Array(sr),Rr=new Float32Array(sr);for(let i=0;i<sr/2;i++)L[i]=Rr[i]=Math.sin(i/9)*.5*(1-i/(sr/2));let key=-1;try{const n=scene.nodes.find(x=>x.inst&&x.inst.preset==='acen');const c=n&&(n.clips||[])[0];key=c&&c.notes?c.notes[0].p:-2}catch(e){}window.AS4X={key,to:o.to,tail:o.tail};return Promise.resolve({ok:true,L,R:Rr,rate:sr})};if(typeof NBEP==='object')NBEP.a=null;true")
     R("fxin.querySelector('.as4d [data-as4b=\"render\"]').click()"); pg.wait_for_timeout(600)
     nt = J("(()=>{const t=S.tracks[2];return t?{kind:t.kind,name:t.name,clips:t.clips.length,dur:t.clips[0]&&t.clips[0].dur}:null})()")
-    ok(J("S.tracks.length") == n0 + 1 and nt and nt['kind'] == 'audio' and nt['clips'] == 1 and 0.4 < nt['dur'] < 0.6 and J("AS4X.key") in (60, -2), 'Render puts the trimmed one-shot of the test note on a new audio track under it', (nt, J("AS4X")))
+    ok(J("S.tracks.length") == n0 + 1 and nt and nt['kind'] == 'audio' and nt['clips'] == 1 and 0.4 < nt['dur'] < 0.6 and J("(window.AS4X||{}).key") in (60, -2), 'Render puts the trimmed one-shot of the test note on a new audio track under it', (nt, J("window.AS4X||null"), J("AS4_HOOKS.rstat()"), J("[as4Native(),NBE.on,typeof NBX==='object'&&NBX.busy]")))
     R("NBE.on=false;renderFx()"); pg.wait_for_timeout(100)
     n1 = J("S.tracks.length"); rr = R("AS4_HOOKS.render(S.tracks[1])")
     ok(rr is False and J("S.tracks.length") == n1, 'without 421Thalamus Render says so and adds nothing', rr)

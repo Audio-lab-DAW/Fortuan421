@@ -14637,3 +14637,8 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 1: speed row 19, tiered refresh audited)
 - raf_census (gate, playing, v0.899) and frame0 read: the app already updates in tiers (playhead every frame, meters 120 a second, visualisers ~60, clock text and glass insides 30, mixer every 2nd frame, idle rests). No build; row 19 marked in docs/perf/later.md with a small note for lane K (mixer tiers count frames, not time).
 - Summary line: speed row 19 already in place; nothing to build.
+
+## 7 Dec 2026: task API run (worker 1: new-device save/reopen and Render tests rechecked)
+- Speed row 32 closed (no low-latency canvas gain expected on the Mac; reason in docs/perf/later.md).
+- taskBH4_1 16/16, taskQS3_1 21/21, taskAS4_1 27/27 pass on v0.899 (every id saved as .421 and reopened). taskAS4_4 failed at Render: nbApi now keeps a copy of the engine object (NBEP), made before the test put in its stand-in bounce. Test-only fix (drop the copy after the stand-in): 14/14. App unchanged; it is the only test that stubs the engine that way.
+- Summary line: new-device save/reopen tests pass; taskAS4_4's Render check fixed in the test (14/14).
