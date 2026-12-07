@@ -15034,3 +15034,7 @@ Summary line: API-60, Quasar's attack check passes; the dsp 15 fix holds.
 ## 7 Dec 2026: task API run (worker 1: every effect preset of the menus in 421Thalamus)
 - New tools/native-lab/api_fx_presets_dump.js (FXPRE from the page) + api_fx_presets_check.cpp (task API-47): 1018 presets of 50 effects through WorkletShell on a plucked chord, then 10 s of silence: no NaN, none over +12 dBFS; only 4 ring on for ever and all are named for it (Clouds 'Frozen drone', Timeless delay 'Frozen loop' and the two 'Endless (repeats build up)'). PASS.
 - Summary line: API-47, every effect preset in the native engine: PASS, nothing for NB or lane L.
+
+## 7 Dec 2026: task API run (worker 1: every instrument preset of the menus in 421Thalamus)
+- New tools/native-lab/api_inst_presets_dump.js (IPRE on PRESETS from the page, as instApply) + api_inst_presets_check.cpp (task API-48): 881 presets of 36 instruments, a held chord then 10 s without keys: no NaN, none over +18 dBFS, no tail that rings on. The four Mouth Kit presets are silent on that chord by design (it plays only its seven drum notes). PASS.
+- Summary line: API-48, every instrument preset in the native engine: PASS, nothing for NB.
