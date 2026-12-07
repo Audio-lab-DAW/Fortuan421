@@ -10,8 +10,6 @@
   19 panel tests BH4/QS3/AS4). NP may add as_lattice_check.py and bh_ref_check.py to ci_local.sh (NP's file).
 - QA list: every line has a note; machine-bound lines listed in earlier runs (LT_3a/3b/4/5b, RG2_electron, OV1, OV2b, PF_P5, SC_B, UF_3,
   UV_1, UV_3, PW_4b, UP_17, PX_2e). Open finding for lane PW: pwcWhy keeps 'ctx' after the web context is replaced (taskPW_3b).
-- 7 Dec worker 1 (11:40-12:40 UTC, v0.903): taskAPI_36 23/23 (duplicate, undo, copy/paste of the new devices); speed row 13 closed;
-  QA AS4_2, UP_6, PW_2 pass; UV_1 fixed in the test; FT_F7b machine-bound. autoBufCheck's 'context is closed' warnings are by design.
 - 7 Dec worker 1 (run 13:00-14:15 UTC): NATIVE DEVICE SWEEP, tools/native-lab/api_native_sweep.sh (builds + runs 10 gates, --reports adds
   2 click reports): presets cost (Proxima/Quasar 41, Black Hole 16), idle cost (57 fx, 39 inst), knobs at both ends (1133 fx, 2126 inst),
   44.1-192 kHz + call sizes under ASan, every menu preset (1018 fx, 881 inst): all PASS. Findings for NB in the log: later.md row 34 (6 fx
