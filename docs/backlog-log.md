@@ -14598,3 +14598,7 @@ Summary line: UP round 9 area 4 clean.
 - ci_local.sh --app: PASS 51/51 checks + the packaged app 3/3 runs on 2 cores (info only: as_ref_more 11 of 20 presets' length, as before).
 - Test on your Mac (native-app-113): count-in on (1 and 2 bars, 90 and 120 bpm), Play: clicks in time, the song starts after the count-in. RL1 still first: a VST3 instrument added into an open song sounds.
 - Summary line: task NB: native-app-113 out; Proxima's crystal and consonant checks now in ci_local (51/51 + app 3/3); no build.
+
+## 7 Dec 2026: task API run (worker 1: new-device panels recheck; run end)
+- taskBH4_6 (11/11), taskQS3_3 (20/20) and taskAS4_3 (19/19) pass on current main: the Black Hole, Quasar and Proxima Centauri displays still rest when idle, dark and Light. No app change.
+- Summary line: worker 1 run end: transition census clean in Light, piano roll and idle; the three new devices' panel checks still pass.
