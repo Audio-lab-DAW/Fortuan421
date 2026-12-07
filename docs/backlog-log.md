@@ -14339,3 +14339,6 @@ Summary line: UP round 7 complete; next round 8 from the top (newest parts first
 ## 7 Dec 2026: task API run (speed rows 4 and 33 audited, no change)
 - Row 4 (style_trace --why): the arrangement's first font set flushes styles written earlier in the frame (frame0's SUBPX transform, cable dots, track meters, s1Mark): ~10 forced a second, small. Row 33: closed panels are already display:none; unseen-but-rendered parts are the headers scrolled out of view (~1435 elements): better handled by row 23 or meters skipping headers out of view (lane E). Notes in docs/perf/later.md.
 - Summary line: task API: rows 4 and 33 audited, notes only; next speed: row 4 SUBPX try, row 24 sources, row 23.
+
+## v0.880 live fix (7 Dec 2026)
+#tr: height 39px with padding-top 1px, margin-top 4px (was 40px and 3px): top edge and contents 1 px lower, bottom edge unchanged.
