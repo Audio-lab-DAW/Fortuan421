@@ -15405,3 +15405,7 @@ Summary line: API-85 device-menu check for the Black Hole, 8/8.
 ## 7 Dec 2026: task API run (worker 1: new devices, Black Hole copied between songs)
 - tools/ui-tests/taskAPI_86.py (for: v0.907): a Black Hole copied in song 1 and pasted in song 2 is equal with a fresh id, reaches song 2's engine scene, and song 1 keeps its own unchanged. 5/5, no app change. (Test globals need the APx prefix: P1 is an app global.)
 Summary line: API-86 cross-song paste check for the Black Hole, 5/5.
+
+## 7 Dec 2026: task API run (worker 1: new devices, Black Hole off/on, Delete and Undo)
+- tools/ui-tests/taskAPI_87.py (for: v0.907): between a Saturate and an Echo Tape, the Black Hole's menu Turn off/on drops and restores it in the engine scene; Delete removes it, Undo puts it back in place with every value. 7/7, no app change.
+Summary line: API-87 menu off/on/delete/undo check for the Black Hole, 7/7.
