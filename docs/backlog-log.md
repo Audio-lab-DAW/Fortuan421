@@ -15282,3 +15282,6 @@ Summary line: taskFT_C2a passes (timing in the test); every v0.871 gate failure 
 ## 7 Dec 2026: task API run (worker 2: UP round 16 area 7)
 - taskUP_7 and taskUP_15 (About, start screen, update window, notifications, dialogs, menus, browsers) pass on v0.906, dark and Light; screenshots looked at, nothing new.
 Summary line: UP round 16 areas 1 to 7 clean; only area 8 left.
+## 7 Dec 2026: task API run (worker 2: UP round 16 area 8, round complete)
+- taskUP_8 and taskUP_16 (Mastering page, export windows, racks; dark and Light) pass on v0.906. Round 16 complete: every area clean except the known taskUP_4 contrast item that waits on the user.
+Summary line: UP round 16 complete on v0.906; round 17 after the next index.html change.

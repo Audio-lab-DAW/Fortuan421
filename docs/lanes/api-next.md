@@ -1,7 +1,7 @@
 # Lane API next (rewritten short 7 Dec, worker 1)
 ## State
 - Queue: only (standing) lines left: speed (worker 1), UP rounds, new-device checks, native port (when NP logs complete), QA.
-- UP: round 16 on v0.906: areas 1-7 clean (w2, 7 Dec 18:40-19:50 UTC; taskUP_4 = known contrast item for the user); next area 8.
+- UP: round 16 COMPLETE on v0.906 (w2) (w2, 7 Dec 18:40-19:50 UTC; taskUP_4 = known contrast item for the user); round 17 after the next index.html change (newest parts first).
 - Speed (docs/perf/later.md): rows 1-6, 8, 10-12, 16-33 done, audited, closed or planned low rank (19 audited, 32 closed 7 Dec run 2). Only row 15 is left: it waits on the Mac report. Waiting: row 15's next target = the user's Mac report
   (cloud GPU is SwiftShader, not representative: playing, every glass engine rebuilds each frame because the playhead is in its backdrop;
   candidates: band rebuild (15b no gain here), one shared context (research.md step 4), capped backdrop rate only when frames are late (step 6)).
