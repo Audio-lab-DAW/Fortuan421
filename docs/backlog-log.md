@@ -15237,3 +15237,6 @@ Summary line: taskFT_C3c passes (timing in the test); off lane C's list.
 Summary line: taskMX_5's empty measurements are not timing of the recorder; question for lane K (a brief silence after syncGraph with Dual Path toggled?).
 ## 7 Dec 2026, 19:45 Brussels: task NB (tag check)
 - Summary line: task NB: native-app-121 is out (my alengine 1.22 build, Hall/Bouncing ball flush-to-zero; API's sweep 16/16 confirms); no new 'NB needs' or 'NB: please request a build'; N1 part 4 waits for the user's test, W5 ASIO and CLAP for his yes; no build requested.
+## 7 Dec 2026: task API run (worker 2: the three new devices' UI tests on v0.905)
+- All 24 panel tests of Black Hole, Quasar and Proxima Centauri (BH4 1-6, QS3 1-5, AS4 1-5, API 33/34/36/37) pass on v0.905 after PR3's speed trims (about 380 checks). Every panel behaviour the device line names already has a test.
+Summary line: new-device panels unchanged by the speed trims; 24/24 tests pass.
