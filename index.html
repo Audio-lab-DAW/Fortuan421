@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.872',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.873',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -38047,6 +38047,19 @@ function uvRPaint(){UVR.want=false;const R=UVR.R,S0=UVR.src;if(!R||!S0)return;co
 {const _a=uvPAfter;uvPAfter=function(now){_a.apply(this,arguments);if(UVR.hit){UVR.hit=false;return}if(UVR.cv&&now-UVR.covT>UVR.keep){UVR.cv=null;UVR.g=null}}}
 UV_HOOKS.glassRuler=()=>({...UVR.n,R:UVR.R,has:!!UVR.cv});
 /* ===== end of lane O UV H28 part 2 ===== */
+/* ===== task API 26b (7 Dec 2026, speed row 26 'idle means idle', tools/perf/api/api26b.py): the ruler copy for the glass stays on the
+   graphics card (no pixel read-back to hash it, which waited for the GPU at least once a second while idle); it is made again only when the
+   arrangement was drawn again, the ruler's signature or its size changed (and once every 10 s for safety). Lane O's code is unchanged. ===== */
+let apiArrN=0;
+try{const _d=drawArr;drawArr=function(ph){/* a playhead-only frame on the playhead's own layer leaves the canvas alone (as lane O's tiles read it) */
+  const f0=ph&&typeof PHL==='object'?PHL.n.fast:-1,r=_d.apply(this,arguments);if(!ph||typeof PHL!=='object'||PHL.n.fast===f0)apiArrN++;return r}}catch(e){console.error('task API 26b',e)}
+uvRPaint=function(){UVR.want=false;const R=UVR.R,S0=UVR.src;if(!R||!S0)return;const t0=performance.now(),w=Math.max(2,Math.ceil(R[2]*UVR.s)),h=Math.max(2,Math.ceil(R[3]*UVR.s)),k=S0.join(',');
+  let cv=UVR.cv;if(cv&&cv.width===w&&cv.height===h&&UVR.apiN===apiArrN&&UVR.apiSig===UVR.sig&&UVR.apiK===k&&t0-(UVR.apiT||0)<10000){UVR.t=t0;UVR.n.skip=(UVR.n.skip||0)+1;return}
+  if(!cv||!UVR.apiCv){cv=UVR.cv=document.createElement('canvas');UVR.g=cv.getContext('2d');UVR.apiCv=cv}if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const g=UVR.g;g.clearRect(0,0,w,h);try{g.drawImage(arr,S0[0],S0[1],S0[2],S0[3],0,0,w,h)}catch(e){}
+  UVR.apiN=apiArrN;UVR.apiSig=UVR.sig;UVR.apiK=k;UVR.apiT=t0;UVR.ver++;UVR.t=t0;UVR.n.paint++;UVR.n.ms=+(UVR.n.ms+performance.now()-t0).toFixed(2)};
+{const _a=uvPAfter;uvPAfter=function(){const r=_a.apply(this,arguments);if(!UVR.cv)UVR.apiCv=null;return r}}
+/* ===== end task API 26b ===== */
 /* ===== lane F (task OV7 part b): the Mixer window takes an audio file as the reference song =====
    Dashed outline and one label while an audio file is dragged over the open Mixer; a drop calls refLoad (the same as the Map). Painted on enter and leave only. */
 let OV7M={el:null};

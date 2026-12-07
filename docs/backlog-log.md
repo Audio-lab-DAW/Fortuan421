@@ -14300,3 +14300,8 @@ Summary line: UP round 7 area 6 clean; next area 7.
 ## 7 Dec 2026: task API run (worker 2: UP round 7 area 7)
 - taskUP_7 and taskAPI_1 pass; screenshots (start screen, notification list, toasts) dark and Light clean. taskUP_15 failed once: on a 4-core runner the start-up 'below 15 frames per second' Light mode notice (about 11 s after load) lands between drawing the list and reading it, so the rows shift. The test now reports 8 cores; passes. No app change.
 Summary line: UP round 7 area 7 clean (taskUP_15 test fixed); next area 8.
+
+## 7 Dec 2026: task API run (speed row 26b, idle: ruler copy without GPU read-back, v0.873)
+- Lane O's ruler copy for the glass hashed its pixels by reading them back from the graphics card (getImageData), which waited for the GPU ~800 ms of every second in the cloud, idle and playing. Now (marked block after lane O's, tools/perf/api/api26b.py, lane O's code unchanged) the copy stays on the GPU and is made again only when the arrangement redrew (playhead-only frames do not count), its signature or size changed, or every 10 s.
+- raf_census --cpu, gate, Glass, idle: getImageData 797 -> 0 ms a second, main thread idle 0 -> 645 ms a second. frame_budget fps in the cloud stays noise (<1 fps, GPU-bound). Lint + smoke pass.
+- Summary line: task API: idle no longer waits on the GPU for the ruler copy (v0.873); next speed rows 19, 24.
