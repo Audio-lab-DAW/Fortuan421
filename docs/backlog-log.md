@@ -15211,3 +15211,6 @@ Summary line: tail sleep safe at every sample rate tried (44.1, 48, 192 kHz).
 ## 7 Dec 2026: task API run (worker 1: native sweep on alengine 1.22)
 - tools/native-lab/api_native_sweep.sh on alengine 1.22: 16/16 PASS (26 min). NB's denormal fix confirmed on the x86 runner: Hall 0 of 60 slow windows (tail 0.317 %, ftz 0.316 %), Bouncing ball 0 of 60 (tail 0.101 %). Nothing open for NB from the sweep.
 Summary line: alengine 1.22 sweep 16/16; Hall and Bouncing ball denormal tails fixed and verified.
+## 7 Dec 2026: task API run (worker 2: GEM's taskSC_K2 run headless)
+- tools/ui-tests/taskSC_K2.py (GEM-10, LFO orbit and stereo phase dot) passes 21/21 headless on v0.905; its 'for:' line now says v0.905 so the gate runs it.
+Summary line: GEM's last unverified UI test passes; the gate runs it from now on.

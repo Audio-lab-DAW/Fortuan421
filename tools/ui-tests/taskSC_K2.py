@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# for: task GEM-10
+# for: v0.905 (task GEM-10; API 7 Dec: no index.html commit names GEM-10, so the gate would skip this test; 21/21 headless)
 # target: task SC-K2 (X7 LFO orbit, X5 stereo phase dot & correlation angle)
 """Task SC-K2 (lane G, science look: X7 LFO orbit, X5 stereo phase dot):
    - X7: Each LFO modulator card in #fxin .modcol draws a small phase orbit in
