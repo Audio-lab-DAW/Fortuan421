@@ -7563,7 +7563,7 @@ function kbHead(ov,base){const W=ov.offsetWidth,cmp=!!UI.kbCompact,pin=!!UI.kbPi
   ov.dataset.kbm=m;ov.dataset.kbc=cmp?'1':'';const qs=x=>ov.querySelector(x),bw=(qs('.kbbody')||{}).offsetWidth||0;ov.style.setProperty('--ku',(m==='qwerty'?Math.max(18,(bw-48)/13):m==='pads'?bw/4:40)+'px');
   const pw=qs('.kbpow');if(pw){pw.setAttribute('aria-checked',String(!off));pw.title=off?'Turn the keyboard piano on (your keys play notes)':'Turn the keyboard piano off (keys go back to shortcuts, the window stays open)'}
   const pn=qs('.kbpin');if(pn){pn.setAttribute('aria-pressed',String(pin));pn.title=pin?'Unpin: back to a normal window':'Pin: see-through glass, no frame. Drag it by the grip, dock it at a screen edge or leave it anywhere'}
-  const c=qs('.kbc');if(c&&c._c!==cmp){c._c=cmp;c.innerHTML=(cmp?KBFULL:KBCMP)+`<span>${cmp?'Full':'Compact'}</span>`;c.title=cmp?'Full size: back to the big keyboard':'Compact: a thin one-row strip';c.setAttribute('aria-label',c.title)}
+  const c=qs('.kbc');if(c&&c._c!==cmp){c._c=cmp;c.innerHTML=`<span>${cmp?'Full size':'Compact'}</span>`;c.title=cmp?'Full size: back to the big keyboard':'Compact: a thin one-row strip';c.setAttribute('aria-label',c.title)}
   const ol=qs('.kbol');if(ol)ol.textContent=nname(base);kbRowsBtn(qs('.kbrows'));kbDDArrow();
   const hk=W+'|'+m+cmp+pin+off,h=qs('.kbh');if(h&&ov._hw!==hk){ov._hw=hk;ov.classList.remove('kbn1','kbn2','kbn3');for(const n of['kbn1','kbn2','kbn3']){if(h.scrollWidth<=h.clientWidth+1)break;ov.classList.add(n)}}}
 {const st=document.createElement('style');st.textContent=[
@@ -7614,6 +7614,8 @@ function kbRowsMenu(b){const old=document.querySelector('.kbrm');if(old)old.remo
   m.onclick=e=>{const x=e.target.closest('[data-rn]');if(!x)return;UI.kbRows=+x.dataset.rn;saveUI();m.remove();document.removeEventListener('pointerdown',off,true);const ov=$('#kbov');kbDraw();kbApply(ov)}}
 document.addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.closest('#kbov .kbrows');if(!b)return;e.preventDefault();e.stopPropagation();kbRowsMenu(b)},true);
 const KBMINI={qwerty:340,pads:256};
+{const st=document.createElement('style');st.textContent='/* task KBR 7 */#kbov .kbh .kbc{min-height:18px!important;height:18px;padding:0 7px!important;border-radius:5px;background:transparent!important;border:1px solid rgba(255,255,255,.1)!important;box-shadow:none!important;color:#7d818c!important;opacity:.7;transition:opacity .12s,color .12s,background-color .12s}#kbov .kbh .kbc span{display:inline!important;font:var(--fw6) 10px/1 var(--ffu)!important;letter-spacing:.02em}#kbov .kbh .kbc:hover{opacity:1;color:#e6e8ee!important;background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.22)!important}';document.head.appendChild(st)}
+
 /* task KBR 6: the Piano button carries a drop-down arrow; the rows switch is gone */
 function kbDDArrow(){const b=document.querySelector('#kbov [data-km=piano]');if(b&&!b.querySelector('.kbdd')){const i=document.createElement('i');i.className='kbdd';i.innerHTML='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.6 5 6.6 8 3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';b.appendChild(i)}}
 {const st=document.createElement('style');st.textContent=['#kbov .kbrows{display:none!important}',
@@ -8498,7 +8500,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.852',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.853',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
