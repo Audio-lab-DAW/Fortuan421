@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.902',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.903',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54361,6 +54361,25 @@ NPMC.lead0=ftF39Lead;
 ftF39Lead=function(){const r=NPMC.lead0.apply(this,arguments);try{if(NPMC.D!=null&&typeof NBE==='object'&&NBE.on&&NBE.ready)return r+NPMC.D}catch(e){}return r};
 {const _st=ftF39State;ftF39State=function(){const s=_st.apply(this,arguments);try{if(s&&NPMC.D!=null&&NPMC.S.length&&npMcOn()&&FT39.o){const ms=Math.round(NPMC.D*1000);s.text=(s.text?s.text+' · ':'')+'In step with 421Thalamus ('+(ms>=0?'+':'')+ms+' ms)'}}catch(e){}return s}}
 /* end of task NP 22 */
+/* v0.903 (task API 35, the native port's NP 11 leftover): following an outside MIDI clock or time code while 421Thalamus plays.
+   The follow side's in-step checks (ftF39In's once-a-beat clock check, ftF39Chase's time code check) compared the leader with
+   the web engine's heard position (its output latency); while 421Thalamus plays the heard position is later or earlier by the
+   measured shift NPMC.D (NP 22), so a large shift could make the follower restart without need, or miss a real drift. Now, once
+   three answers have measured the shift, the two checks see the output latency plus the shift; everything they start (ftF39Go,
+   ftF39Halt, setBpm) still sees the plain latency (the follow lead already moves by the shift, NP 22). 421Thalamus off, no shift
+   measured yet: unchanged bit for bit. Names api35..., API35. */
+const API35={on:0,n:0};
+function api35Shift(){try{return NPMC.D!=null&&NPMC.S.length>=3&&npMcOn()?NPMC.D:0}catch(e){return 0}}
+function api35Plain(fn,self,args){const own=ctx&&Object.getOwnPropertyDescriptor(ctx,'outputLatency');if(!own)return fn.apply(self,args);
+  delete ctx.outputLatency;try{return fn.apply(self,args)}finally{Object.defineProperty(ctx,'outputLatency',own)}}
+function api35With(fn,self,args){const D=api35Shift();if(!D||API35.on||!ctx)return fn.apply(self,args);
+  const L=Math.max(1e-6,(ctx.outputLatency||ctx.baseLatency||0)+D),g=ftF39Go,h=ftF39Halt,sb=setBpm;
+  Object.defineProperty(ctx,'outputLatency',{configurable:true,get:()=>L});API35.on=1;API35.n++;
+  ftF39Go=function(){return api35Plain(g,this,arguments)};ftF39Halt=function(){return api35Plain(h,this,arguments)};setBpm=function(){return api35Plain(sb,this,arguments)};
+  try{return fn.apply(self,args)}finally{ftF39Go=g;ftF39Halt=h;setBpm=sb;API35.on=0;delete ctx.outputLatency}}
+{const _i=ftF39In;ftF39In=function(){return api35With(_i,this,arguments)}}
+{const _c=ftF39Chase;ftF39Chase=function(){return api35With(_c,this,arguments)}}
+/* end of task API 35 */
 /* v0.772 (task NP 24, lane V): MIDI clock and MIDI time code out no longer keep the web engine awake while 421Thalamus plays.
    Until now lane PW's rest (pwcWhy) kept the web engine running whenever the clock or time code was sent ('midiclock'), because
    the time stamps came from the web audio clock. Since NP 22 the time stamps follow what 421Thalamus says it plays ('where'), and

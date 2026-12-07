@@ -14852,3 +14852,8 @@ Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on 
 ## 7 Dec 2026: task API run (worker 2: native port line opened, NP complete; run end)
 - NP's 'for later' checked: item 16's 'frame display/safety read-out' for user devices is already done (dev_xu.h sends NP 21's np_sg_out read-outs, like dev_xs.h). Left for the API native-port line, in order: item 11's follow in-step check still using the web latency (small, page npMc*/ftF39 follow side), item 14 native STFT for the spectral editor (speed only, big: split), rack chain meters (new in both engines). The mic input stays web by design. No change this run.
 - Summary line: native port line: next item = NP 11's follow in-step check; worker 2 run end (v0.902 pushed).
+
+## 7 Dec 2026: task API run (worker 2: v0.903, MIDI follow's in-step check with 421Thalamus, NP 11 leftover)
+- The follow side's in-step checks (clock once a beat, time code chase) now see the output latency plus 421Thalamus's measured shift (NPMC.D); what they start keeps the plain latency. Block api35*/API35 after NP 22's; engine off unchanged.
+- Test taskAPI_35 8/8, taskNP_22 14/14, lint + smoke pass.
+Summary line: following outside MIDI clock or time code with 421Thalamus no longer restarts without need (v0.903).
