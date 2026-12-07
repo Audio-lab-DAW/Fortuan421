@@ -14409,3 +14409,7 @@ Mixer selection softer: tint 10%/5% of var(--c), ring 22%; the neighbours' yello
 - Likely: taskPX_2c.py: the test was last changed by: 1f9b217c v0.738: task PX 2c: the frame's read phase (pxReadPhase, PX_HOOKS.read): a stale ltOP read is done fi
 - Likely: taskXT_DL14.py: the test was last changed by: 17f3a8fb v0.736: task XT-DL14: scripts that stay (commands, toolbar button, panel, events, permission card)
 - Installed apps keep v0.840. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+## 7 Dec 2026: task API run (speed row 10, Map strip at 60 draws a second, v0.892)
+- The Map strip's sound views (stereo dots, levels, spectrum) drew every second frame, 120 a second at 240 Hz; now at most ~60 (the user's yes, 7 Dec 01:53). Never more often than before (60 Hz: 30, 144 Hz: 72); a change still draws at once; the song wave keeps its every-frame scroll. taskAPI_10a counts the draws with fed frames (120 -> 60). Lint and smoke pass.
+- Test on your Mac: play a song; the stereo dots and level bars at the bottom still move smoothly.
+- Summary line: task API v0.892: Map strip's views drawn half as often on a 240 Hz screen (speed row 10).

@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.891',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.892',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56235,6 +56235,11 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
   LFSG.eA=e;LFMV.so=e-pb;try{return _d.apply(this,arguments)}finally{LFMV.so=so0}}}
 {const _t=lfMvTick;lfMvTick=function(now){const t0=LFMV.t;const r=_t.apply(this,arguments);try{if(LFMV.t===t0&&LFMV.on&&!document.hidden&&LFSG.cv&&LFSG.lst&&LFSG.cv.isConnected&&(play.on||(LFSG.eA!=null&&Math.abs((curDisp()+(LFMV.so||0))-LFSG.eA)>1e-6))&&lfSgOn()){
   const{g,w,h}=fit(LFSG.cv);if(w>=6&&h>=6)lfSgDraw(g,w,h,LFSG.lst)}}catch(e){}return r}}
+/* task API 10a (speed row 10, the user's yes 7 Dec 01:53): the Map strip's views draw at most ~60 a second (was every second frame,
+   120 at 240 Hz); a frame under 13 ms after the last draw is a rest frame (the wave above still scrolls every frame). */
+{const _a=lfMvTick;lfMvTick=function(now){try{if(typeof now==='number'&&LFMV.t&&now-LFMV.t<13&&!(LFMV.force>0))LFMV.sk=0}catch(e){}const t0=LFMV.t,r=_a.apply(this,arguments);if(LFMV.t!==t0)API10.n++;return r};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}
+ /* for tools/ui-tests/taskAPI_10a.py: draws counted, a tick by hand, a change, the strip's state */
+ window.API10={n:0,tick:t=>lfMvTick(t),kick:()=>{LFMV.t=0},on:()=>LFMV.on}}
 /* live fix (6 Dec, the user): drop-down and context menus everywhere show the picked item clearly: no empty boxes for the items not
    picked, a check mark for the picked one, and its row lit with a thin bar on the left; and menus are only as wide as their items need. */
 {const st=document.createElement('style');const M='html body #ctxm#ctxm:not(#_a)';

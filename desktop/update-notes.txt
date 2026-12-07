@@ -57,3 +57,4 @@ v0.886: a button throws a shadow only where a lamp also lights its edge, and sha
 v0.888: the Performance window's recording length (15 to 120 s) can be read again beside Record (task API, polish UP24).
 v0.889: the light of a lit button (the red of solo) no longer looks cut off at the edge of the selected track: it carries on over it (task LSP 19).
 v0.891: light engine: a lit track button's glow is no longer cut off above the button (task LSP 20)
+v0.892: the Map strip's sound pictures (stereo dots, levels) draw 60 times a second instead of 120 on a fast screen; the song wave still scrolls every frame (task API, speed row 10).
