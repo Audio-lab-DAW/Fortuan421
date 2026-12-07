@@ -92,7 +92,7 @@
      for(let p=el.parentElement,i=0;p&&p!==fx&&i<3;p=p.parentElement,i++){const q=p.getBoundingClientRect(),t=2.5*k;if(r.left-q.left>t&&r.top-q.top>t&&q.right-r.right>t&&q.bottom-r.bottom>t)break;const pr=rr(p,q.width/k,q.height/k);if(!(pr[0]||pr[1]||pr[2]||pr[3]))continue;
       const o=getComputedStyle(p);if(o.overflowX==='visible'&&!framed(p))continue;const L=r.left-q.left<=t,T=r.top-q.top<=t,R=q.right-r.right<=t,B=q.bottom-r.bottom<=t,near=[L&&T,R&&T,R&&B,L&&B],off=[Math.max(r.left-q.left,r.top-q.top),Math.max(q.right-r.right,r.top-q.top),Math.max(q.right-r.right,q.bottom-r.bottom),Math.max(r.left-q.left,q.bottom-r.bottom)];
       s=s.map((v,j)=>near[j]?Math.max(v,pr[j]-off[j]/k):v)}}
-    shapes.set(el,s);SHP.set(el,{key,s});return s},shapes=new Map(),mats=new Map(),
+    s.bw=el.tagName==='svg'?0:parseFloat(getComputedStyle(el).borderTopWidth)||0;shapes.set(el,s);SHP.set(el,{key,s});return s},shapes=new Map(),mats=new Map(),
    framed=e=>{const c=getComputedStyle(e),t=v=>!v||v==='transparent'||/,\s*0\)$/.test(v);return c.backgroundImage!=='none'||!t(c.backgroundColor)||(parseFloat(c.borderTopWidth)>0&&!t(c.borderTopColor))},
    rad=el=>shape(el).map(v=>v.toFixed(1)+'px').join(' '),
    px=v=>v.toFixed(1)+'px',pos=b=>'left:'+px(b.x)+';top:'+px(b.y)+';width:'+px(b.w)+';height:'+px(b.h)+';border-radius:'+(b.rad||rad(b.el)),
@@ -131,6 +131,7 @@
       for(const p of ps){if(p.w<.5||p.h<.5)continue;cp+=hole(g,whole?p:{x:p.x,y:p.y,w:p.w,h:p.h,rn:[0,0,0,0]},a0,b0,a1,b1);gb.push(p)}}return cp};
    for(const L of Ls){const e=Math.min(60,38+L.span*.28),a=Math.max(19,33-L.span*.07)*(L.bulb?.8:.24)*L.pow,kf=Math.max(2.7,4.3-L.span*.011)+(L.bulb?0:.5),g={x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e};
     out.push('<i class="lspP" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+(L.bulb?hole(g,L,0,0,g.w,g.h):lspCuts(g,0,0,g.w,g.h))+'\')"></i>')}
+   const HBS={};
    for(const R0 of C){const el=R0.el,H=R0.H,near=[],cx=R0.x+R0.w/2,cy=R0.y+R0.h/2;if(!H||lit.has(el))continue;
     for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp&&((L.tight&&lspBody(L.grp))||(Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w))<1.5&&Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h))<1.5)))continue;/* one body with the lamp */
      const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0),d=Math.hypot(dx,dy);if(d>=REACH)continue;
@@ -153,11 +154,28 @@
     let sh='';if(up)for(const q of near){/* the shadow it throws: its length from the height (the lamp counts as HL px high), its softness from the lamp's width */
        const len=Math.min(3*A+2,A*Math.max(q.d,4)/(HL-A)),pen=Math.min(8,.8+q.L.span*len/Math.max(q.d+q.L.span*.5,6)*.5)*(glass?.6:1),al=Math.min(.6,(glass?.2:.34)*q.I*GN);
        sh+=(sh?',':'')+px(-q.vx*len*.5)+' '+px(-q.vy*len*.5)+' '+px(pen*.7+1)+' rgba(0,0,0,'+al.toFixed(3)+'),'+px(-q.vx*len)+' '+px(-q.vy*len)+' '+px(pen+1.5)+' rgba(0,0,0,'+(al*.5).toFixed(3)+')'}
+    /* task LSP 14 (Ilja, 7 Dec 03:40): the highlight of a raised control lies on its top face (inside its border, with the face's own rounder corners); it is thickest where the face looks at the lamp and thins out along the sides. One clipped element, no mask */
+    const HB=HBS[Math.floor(R.y/420)]||(HBS[Math.floor(R.y/420)]={x:0,y:Math.floor(R.y/420)*420,m:new Map()}),arc=(q,T)=>{const L=q.L,S=shape(el),bw=Math.min(S.bw||0,2),fw=R.w-2*bw,fh=R.h-2*bw;if(fw<4||fh<4)return'';const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],
+       lx0=L.x+L.w*.3-R.x-bw,lx1=L.x+L.w*.7-R.x-bw,ly0=L.y+L.h*.3-R.y-bw,ly1=L.y+L.h*.7-R.y-bw,add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),d=Math.hypot(qx-x,qy-y)||1;P.push([x,y,nx,ny,d,Math.max(0,((qx-x)*nx+(qy-y)*ny)/d)])},
+       edge=(x0,y0,x1,y1,nx,ny)=>{const n=Math.max(2,Math.min(14,Math.round(Math.hypot(x1-x0,y1-y0)/2.5)));for(let i=0;i<=n;i++)add(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,nx,ny)},
+       corner=(cx,cy,r,a0)=>{if(r<.3)return;for(let i=1;i<4;i++){const a=a0+i*Math.PI/8;add(cx+Math.cos(a)*r,cy+Math.sin(a)*r,Math.cos(a),Math.sin(a))}};
+      edge(rs[0],0,fw-rs[1],0,0,-1);corner(fw-rs[1],rs[1],rs[1],-Math.PI/2);edge(fw,rs[1],fw,fh-rs[2],1,0);corner(fw-rs[2],fh-rs[2],rs[2],0);edge(fw-rs[3],fh,rs[3],fh,0,1);corner(rs[3],fh-rs[3],rs[3],Math.PI/2);edge(0,fh-rs[3],0,rs[0],-1,0);corner(rs[0],rs[0],rs[0],Math.PI);
+      let dm=1e9;for(const p of P)if(p[5]>0&&p[4]<dm)dm=p[4];if(dm>1e8)return'';const lam=3.5+Math.min(L.w,L.h)*.15,W=P.map(p=>{const w=T*p[5]*p[5]*Math.exp(-(p[4]-dm)/lam);return w<.06?0:Math.min(w,m*.6)}),n=P.length;
+      /* the lit runs of the outline, each closed by its inner side */
+      let d='',st=-1;const X0=R.x+bw-HB.x,Y0=R.y+bw-HB.y;for(let i=0;i<n;i++)if(!W[i]){st=i;break}if(st<0)st=0;
+      for(let j=0;j<n;){const i=(st+j)%n;if(!W[i]){j++;continue}let e=j;while(e<n&&W[(st+e)%n])e++;const a=(st+j-1+n)%n,b=(st+e)%n,run=[];for(let t=j;t<e;t++)run.push((st+t)%n);
+       d+='M'+(P[a][0]+X0).toFixed(1)+' '+(P[a][1]+Y0).toFixed(1);for(const u of run)d+='L'+(P[u][0]+X0).toFixed(1)+' '+(P[u][1]+Y0).toFixed(1);d+='L'+(P[b][0]+X0).toFixed(1)+' '+(P[b][1]+Y0).toFixed(1);for(let t=run.length-1;t>=0;t--){const u=run[t];d+='L'+(P[u][0]-P[u][2]*W[u]+X0).toFixed(2)+' '+(P[u][1]-P[u][3]*W[u]+Y0).toFixed(2)}d+='Z';j=e}
+      return d},
+     face=(q,F)=>{if(F<=.03)return'';const o=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))*(q.L.frame?1:1/q.L.pow))*GN*(q.L.frame?.55:1)*F,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k)),g=arc(q,Math.max(hl*1.6,1.55*Math.min(1,.45+o*.6)));if(!g)return'';
+      /* all the highlights of one colour and strength in one band of the room are one clipped element (each clipped element costs the browser a little on every frame) */
+      const al=Math.min(100,Math.max(12,Math.round(92*o/12)*12)),key=(q.L.col||'')+'|'+al;let h=HB.m.get(key);if(!h){h={col:q.L.col||'',al,d:''};HB.m.set(key,h)}h.d+=g;return''};
     const n0=near[0],n1=near[1];
-    if(Math.max(R.w,R.h)>BIGR)out.push('<i class="lspR lspM" style="'+n0.L.col+pos(R)+';--hi:'+shade(n0,1)+';--r:'+fall(n0)+(n1?';--hi2:'+shade(n1,1)+';--r2:'+fall(n1):'')+(sh?';box-shadow:'+sh:'')+'"></i>');
+    if(up){if(sh)out.push('<i class="lspR" style="'+pos(R)+';box-shadow:'+sh+'"></i>');face(n0,fallAt(n0));if(n1)face(n1,fallAt(n1))}
+    else if(Math.max(R.w,R.h)>BIGR)out.push('<i class="lspR lspM" style="'+n0.L.col+pos(R)+';--hi:'+shade(n0,1)+';--r:'+fall(n0)+(n1?';--hi2:'+shade(n1,1)+';--r2:'+fall(n1):'')+(sh?';box-shadow:'+sh:'')+'"></i>');
     else{/* one element, no mask: the bevel and the thrown shadow in one box-shadow (each lamp's colour written out) */
      const f0=fallAt(n0),f1=n1?fallAt(n1):0,one=(q,F)=>{if(F<=.03)return '';const c=/--lspC:([^;]+);/.exec(q.L.col||'');return c?shade(q,F).split(G).join(c[1]):shade(q,F)},a=one(n0,f0),b=n1?one(n1,f1):'',all=[a,b,sh].filter(Boolean).join(',');
      if(all)out.push('<i class="lspR" style="'+n0.L.col+pos(R)+';box-shadow:'+all+'"></i>')}}
+   for(const kb in HBS){const B=HBS[kb];for(const h of B.m.values())out.push('<i class="lspH" style="'+h.col+'left:0;top:'+px(B.y)+';width:'+px(fx.scrollWidth)+';height:440px;background:'+mix(h.al,55)+';clip-path:path(\''+h.d+'\')"></i>')}
    /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
    for(const L of Ls){if(L.bulb)continue;const M=L.frame?['matte',fx]:lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx?null:loc(M[1].getBoundingClientRect()),e=Math.min(52,34+L.span*.2),
      g=glass?{x:L.x,y:L.y+L.h+2,w:L.w,h:Math.min(26,L.h*1.3)}:{x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e},
