@@ -15392,3 +15392,8 @@ Summary line: a Black Hole inside a rack chain reaches 421Thalamus and reopens.
 ## 7 Dec 2026: task API run (worker 1: note, devices inside rack chains have no automation lanes)
 - Probe on v0.907: a Mass lane written for a Black Hole inside a rack chain is not listed by paEnum (PAREG) nor sent to 421Thalamus (nbAutoList empty). The web engine has none either, so nothing is lost between the engines; automating devices inside racks would be a new feature for lane C (racks, FT 33). User decides.
 Summary line: devices inside racks cannot be automated (both engines); a possible feature for lane C.
+
+## 7 Dec 2026: task API run (worker 1: new devices, duplicating their tracks)
+- tools/ui-tests/taskAPI_84.py (for: v0.907): a Black Hole track, a Quasar track and a Proxima Centauri track duplicated with dupTrack keep every value, get fresh ids, reach the stand-in 421Thalamus scene as their own nodes; Undo removes the copies. 16/16.
+- Not bugs: the copy draws a new per-track picture (lfArt), and an unset Quality is written as 'clean' later.
+Summary line: API-84 duplicate-track check for the three new devices, 16/16, no app change.
