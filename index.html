@@ -8498,7 +8498,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.850',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.851',BUILD='6 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -23843,6 +23843,8 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
       copyRate: o.copyRate != null ? +o.copyRate : 60,          /* canvas copies per second at level Glass, at most (0 = every markDirty) */
       copyQuality: o.copyQuality || 'low',                     /* imageSmoothingQuality used when a canvas is reduced before the upload */
       maxDpr: o.maxDpr || 2,
+      sharp: o.sharp != null ? +o.sharp : 0,                   /* task GBR: the backdrop faces see unblurred (clear), in target px per device px (0 = the first blur level) */
+      sharpMax: o.sharpMax || 4e6,                             /* task GBR: at most this many pixels for that copy */
       dpr: o.dpr || 0,                                         /* 0 = follow the screen */
       tint: o.tint || [0.086, 0.11, 0.165],                    /* panel colour mixed into the face (rgb 22 28 42) */
       solid: o.solid || [0.086, 0.11, 0.165],                  /* the plain tint used by Static, Reduce Transparency and the fallback */
@@ -23940,6 +23942,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
     }
     function freePyr(P) {
       if (!P || !gl) return;
+      if (P.hi) { gl.deleteTexture(P.hi.t); gl.deleteFramebuffer(P.hi.f); P.hi = null; }   /* task GBR */
       P.lev.forEach(function (L) { gl.deleteTexture(L.t); gl.deleteFramebuffer(L.f); if (L.t2) { gl.deleteTexture(L.t2); gl.deleteFramebuffer(L.f2); } if (L.t3) { gl.deleteTexture(L.t3); gl.deleteFramebuffer(L.f3); } });
     }
     function makePyr() {
@@ -24056,6 +24059,26 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
       stats.sceneDraws++; drawn = [sc.scrollX, sc.scrollY, sc.zoom, sc.zoomY];
     }
 
+    /* task GBR: the backdrop the faces show unblurred, drawn again at device resolution (only while a face over flats uses it) */
+    function sharpen(P) {
+      var want = false, i, p, w, h, k;
+      if (opt.sharp > 0) for (i = 0; i < order.length; i++) { p = order[i]; if (p.visible && p.opacity > 0 && p.over === 'flats' && p.clear > 0) { want = true; break; } }
+      if (!want) { if (P.hi) { gl.deleteTexture(P.hi.t); gl.deleteFramebuffer(P.hi.f); P.hi = null; } return; }
+      k = Math.min(opt.sharp, Math.sqrt(opt.sharpMax / Math.max(1, W * H))); w = Math.max(2, Math.round(W * k)); h = Math.max(2, Math.round(H * k));
+      if (!P.hi || P.hi.w !== w || P.hi.h !== h) { if (P.hi) { gl.deleteTexture(P.hi.t); gl.deleteFramebuffer(P.hi.f); } var a = target(w, h); P.hi = { t: a.t, f: a.f, w: w, h: h, div: W / w }; }
+      var T = P.hi, bc = opt.backdropColor;
+      gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, T.f); gl.viewport(0, 0, w, h); gl.clearColor(bc[0], bc[1], bc[2], 1);
+      if (kind === 'scene') drawScene(T, null);
+      else {
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        var sr = srcRect ? { x: srcRect.x - OX, y: srcRect.y - OY, w: srcRect.w, h: srcRect.h } : { x: 0, y: 0, w: W / D, h: H / D }, sx = w * D / W, sy = h * D / H;
+        var vx = Math.round(sr.x * sx), vw = Math.max(1, Math.round(sr.w * sx)), vh = Math.max(1, Math.round(sr.h * sy)), vy = h - Math.round(sr.y * sy) - vh;
+        gl.viewport(vx, vy, vw, vh); gl.useProgram(prog.d.p); gl.bindTexture(gl.TEXTURE_2D, srcH.tex);
+        gl.uniform2f(prog.d.u.px, 0, 0); gl.uniform1f(prog.d.u.flip, 1); gl.uniform1f(prog.d.u.cw, 4); tri();
+      }
+      drawFlats(T);
+      P.sharp = T.t; stats.sharpDraws = (stats.sharpDraws || 0) + 1; stats.sharpPixels = w * h;
+    }
     /* ---------- the blur pyramid ---------- */
     function build(P, withFlats) {
       var L = P.lev, m = L.length, rs = withFlats ? null : regs, i, t, l0 = L[0], bc = opt.backdropColor;
@@ -24115,22 +24138,28 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
     }
     /* a canvas goes to the GPU as a small copy: reduced on a 2D canvas to the size of the first pyramid level (a quarter, at Light an eighth, of its size on screen)
        and only that is uploaded. A source that is already that small is uploaded as it is. Never a full-size upload. */
-    function upload(h, s, cssW, cssH) {
+    function upload(h, s, cssW, cssH, hi) {
       try {
-        var sw = s.width || s.videoWidth, sh = s.height || s.videoHeight, tw, th;
+        var sw = s.width || s.videoWidth, sh = s.height || s.videoHeight, tw, th, hk;
         if (!sw || !sh) return 0;
         tw = Math.max(2, Math.round(cssW / LV.base)); th = Math.max(2, Math.round(cssH / LV.base));
+        /* task GBR: a flat for the sharp copy: as many pixels as the screen shows (never more than the canvas has, at most 1.5 M) */
+        if (hi) { hk = Math.min(D * opt.sharp, sw / Math.max(1, cssW), sh / Math.max(1, cssH)); hk = Math.min(hk, Math.sqrt(1.5e6 / Math.max(1, cssW * cssH))); tw = Math.max(tw, Math.round(cssW * hk)); th = Math.max(th, Math.round(cssH * hk)); }
         if (!h.tex) h.tex = tex(0, 0);
         gl.bindTexture(gl.TEXTURE_2D, h.tex);
-        if (sw * sh <= tw * th * 1.5 && !h.bg) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, s); tw = sw; th = sh; }
+        if (sw * sh <= tw * th * 1.5 && !h.bg && (h.alpha || h === srcH)) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, s); tw = sw; th = sh; }
         else {
           if (!h.q) { h.q = document.createElement('canvas'); h.qx = h.q.getContext('2d', { alpha: !!h.alpha }); }
           if (h.alpha) h.qx.clearRect(0, 0, h.q.width, h.q.height);
           if (h.q.width !== tw || h.q.height !== th) { h.q.width = tw; h.q.height = th; }
           if (h.bg) { h.qx.fillStyle = h.bg; h.qx.fillRect(0, 0, tw, th); }   /* task GSM */
+          else if (!h.alpha) { var bk = opt.backdropColor; h.qx.fillStyle = 'rgb(' + Math.round(bk[0] * 255) + ',' + Math.round(bk[1] * 255) + ',' + Math.round(bk[2] * 255) + ')'; h.qx.fillRect(0, 0, tw, th); }   /* task GBR: never over the last copy */
           h.qx.imageSmoothingEnabled = true; h.qx.imageSmoothingQuality = opt.copyQuality; h.qx.drawImage(s, 0, 0, tw, th);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, h.q);
         }
+        /* task GBR: the blur levels read a large flat through its mipmaps (no shimmer); a small one stays plain */
+        if (hi && tw * th > 4096) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+        else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         if (tw * th > stats.uploadPixels) stats.uploadPixels = tw * th;
         return tw * th;
       } catch (e) { return 0; }
@@ -24482,9 +24511,9 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
               /* fed canvases (device displays) go the small-copy route with the same cap */
               rate = capOf(true);
               var fdue = !rate || now - lastFlat >= 1000 / rate - 2, fup = false; flatWait = false;
-              flats.forEach(function (f) { if (f.source && f.dirty) { if (fdue || !f.tex) { f.ok = !!upload(f, f.source, f.w, f.h); f.dirty = false; stats.flatUploads++; bDirty = fup = true; } else flatWait = true; } });
+              flats.forEach(function (f) { if (f.source && f.dirty) { if (fdue || !f.tex) { f.ok = !!upload(f, f.source, f.w, f.h, opt.sharp > 0); f.dirty = false; stats.flatUploads++; bDirty = fup = true; } else flatWait = true; } });
               if (fup) lastFlat = now;
-              if (bDirty || !pyrB) { if (!pyrB) pyrB = makePyr(); build(pyrB, true); bDirty = false; rebuilt = true; }
+              if (bDirty || !pyrB) { if (!pyrB) pyrB = makePyr(); build(pyrB, true); sharpen(pyrB); bDirty = false; rebuilt = true; }
             }
           }
         }
@@ -24497,7 +24526,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
         set: function (d) { for (var k in d) if (k in dbg) dbg[k] = !!d[k]; if (scene) sceneDirty = true; return dbg; },
         upload: function () { if (mode === 'gl' && src) upload(srcH, src, srcRect ? srcRect.w : W / D, srcRect ? srcRect.h : H / D); },
         send: function () { if (mode === 'gl' && scene) sendScene(); },
-        rebuild: function () { if (mode === 'gl' && (kind === 'scene' || srcReady)) { if (pyrA) build(pyrA, false); if (pyrB) build(pyrB, true); } },
+        rebuild: function () { if (mode === 'gl' && (kind === 'scene' || srcReady)) { if (pyrA) build(pyrA, false); if (pyrB) { build(pyrB, true); sharpen(pyrB); } } },
         draw: function () { if (mode === 'gl') drawPanels(); },
         lose: function () { loseExt = gl && !gl.isContextLost() && gl.getExtension('WEBGL_lose_context'); if (loseExt) loseExt.loseContext(); return !!loseExt; },
         restore: function () { if (loseExt && gl.isContextLost()) loseExt.restoreContext(); return !!loseExt; }
@@ -25032,7 +25061,7 @@ function glfInfo(el,n){let c=el._glfI;if(c&&n-c.t<250)return c;let z=0,top=el;fo
 const glfOvl=(a,b)=>a[0]<b[0]+b[2]-1&&b[0]<a[0]+a[2]-1&&a[1]<b[1]+b[3]-1&&b[1]<a[1]+a[3]-1;
 /* one layer: an engine on its own canvas */
 function glfLayer(i){let L=GLF.L[i];if(L)return L;if(GLF.fail)return null;const c=document.createElement('canvas');c.className='glfCv';c.setAttribute('aria-hidden','true');c.hidden=true;document.body.prepend(c);let g=null;
-  try{g=AudioLabGlass.create(c,{level:GLE.lv==='light'?'light':'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,copyQuality:'medium'/* task GSM */,
+  try{g=AudioLabGlass.create(c,{level:GLE.lv==='light'?'light':'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,copyQuality:'medium'/* task GSM */,sharp:1/* task GBR */,
     kinds:{window:{shadow:0,tint:0},sheet:{shadow:0,tint:0},menu:{shadow:0,tint:0},pill:{shadow:0,tint:0}}})}catch(e){console.warn('AudioLab glass engine (floating): '+(e&&e.message||e))}
   if(!g||g.mode!=='gl'){GLF.fail=(g&&g.reason)||'no webgl2';try{if(g)g.destroy()}catch(e){}c.remove();return null}
   try{g.setFollow(gvSw('h2'));g.setLook(gvSw('h4')?1:0)}catch(e){}L=GLF.L[i]={i,cv:c,g,z:null,before:null,ids:new Set(),flats:new Map(),vis:false,sig:-1,src:'',fit:null,view:'',ph:null};GLF.n.made++;return L}
@@ -25065,7 +25094,7 @@ function glfSlow(n){GLF.slowT=n;glfOff();const dock=[],disp=[],vw=innerWidth,vh=
   {const mp=document.getElementById('map');if(mp)cvs.push(mp)/* live fix: the expanded Map shows behind glass windows too (part of H23); hidden or collapsed it has no size and is skipped below */}
   for(const c of document.querySelectorAll('#lfMv canvas,#lfAu'))cvs.push(c);/* task GSM: the strip's waveform, spectrum, stereo, level and automation views too */
   for(const cv of cvs){if(!cv.width||!cv.height||!cv.getClientRects().length)continue;const r=cv.getBoundingClientRect();if(r.width<24||r.height<16||r.right<0||r.bottom<0||r.left>vw||r.top>vh)continue;
-    const R=glfR(r),bg=gsmStrip(cv)?gsmBg(cv):null;if(!cv._glfS)cv._glfS='s:'+(++GLF.seq);disp.push({k:cv._glfS,R,cv,bg,s:R.join(',')+'|'+cv.width+'x'+cv.height+'|'+bg,a:R[2]*R[3]})}
+    const R=glfR(r),bg=gbrBg(cv,n)/* task GBR: every canvas (was the strip's only) */;if(!cv._glfS)cv._glfS='s:'+(++GLF.seq);disp.push({k:cv._glfS,R,cv,bg,s:R.join(',')+'|'+cv.width+'x'+cv.height+'|'+bg,a:R[2]*R[3]})}
   /* at most 12 displays, the largest */
   disp.sort((a,b)=>gsmStrip(a.cv)-gsmStrip(b.cv)||b.a-a.a);/* task UV H28 part 2: the Map (task GSM: and its strip) after the device displays */if(disp.length>16)disp.length=16;GLF.dock=dock;GLF.disp=disp;uvPSlow(n)}
 /* where the backdrop comes from: the rectangle scene; in the overview a small copy of the arrangement canvas; with the piano roll in full screen a small copy of it */
@@ -25123,6 +25152,8 @@ function gsmStrip(cv){return cv.id==='map'||cv.id==='lfAu'||!!(cv.parentElement&
 /* the colour the page shows under a see-through canvas: its parents' backgrounds, laid over each other up to the first solid one */
 function gsmBg(cv){const L=[];for(let e=cv;e&&e!==document.documentElement;e=e.parentElement){const c=uvPRgba(getComputedStyle(e).backgroundColor);if(c&&c[3]>.01){L.push(c);if(c[3]>=.99)break}}
   let o=[0,0,0];for(let i=L.length-1;i>=0;i--){const c=L[i];o=[o[0]+(c[0]-o[0])*c[3],o[1]+(c[1]-o[1])*c[3],o[2]+(c[2]-o[2])*c[3]]}return'rgb('+o.map(Math.round).join(',')+')'}
+/* task GBR: gsmBg kept for a second per canvas (glfSlow reads it four times a second) */
+function gbrBg(cv,n){if(cv._gbrT&&n-cv._gbrT<1000&&n>=cv._gbrT)return cv._gbrB;cv._gbrT=n;return cv._gbrB=gsmBg(cv)}
 function gsmFresh(L,W){const v=L.gsm||(L.gsm=new Map());for(const f of GLF.disp||[]){const n=f.cv._gsm|0;if(!n||v.get(f.k)===n)continue;v.set(f.k,n);if(L.flats.has(f.k)&&W.some(it=>glfOvl(it.R,f.R))){L.g.markFlatDirty(f.k);GLF.n.flatDirty++}}}
 {const _fit=fit;fit=function(c){const r=_fit.apply(this,arguments);if(c)c._gsm=(c._gsm|0)+1;return r}}
 {const _dm=drawMap;drawMap=function(){const r=_dm.apply(this,arguments);try{map._gsm=(map._gsm|0)+1}catch(e){}return r}}
@@ -28322,7 +28353,7 @@ function dvgSync(fi,now){const g=DVG.g,c=DVG.cv;DVG.n.sync++;
     const k=rect.join(',')+'|'+op.toFixed(2);if(DVG.faces.get(id)!==k){DVG.faces.set(id,k);if(g.hasPanel(id))g.updatePanel(id,{rect,opacity:op,visible:vis});else g.addPanel({id,rect,radius:R._dvgRad||12,kind:R._dvgKind||'window',over:'flats',opacity:op,visible:vis,tintAmount:0,shadow:0})}
     if(op<.99&&vis)dvgDirty();if(!vis)continue;
     for(const cv of D.querySelectorAll(':scope>.devb canvas')){if(!cv.width||!cv.height){if(cv.offsetWidth)dvgDirty();continue}const q=cv.getBoundingClientRect();if(q.width<16||q.right<=r.left||q.left>=r.right||q.bottom<=r.top||q.top>=r.bottom)continue;
-      if(!cv._dvgS)cv._dvgS='c'+(++DVG.n.faces);const fk=cv._dvgS,fr=dvgR(q,o),sig=fr.join(',')+'|'+cv.width+'x'+cv.height;fseen.add(fk);if(!R._dvgKind)DVG.fr.add(fk);if(DVG.flats.get(fk)!==sig){DVG.flats.set(fk,sig);g.setFlat(fk,{rect:fr,radius:2,source:cv});DVG.n.flatSet++}}}
+      if(!cv._dvgS)cv._dvgS='c'+(++DVG.n.faces);const fk=cv._dvgS,fr=dvgR(q,o),sig=fr.join(',')+'|'+cv.width+'x'+cv.height;fseen.add(fk);if(!R._dvgKind)DVG.fr.add(fk);if(DVG.flats.get(fk)!==sig){DVG.flats.set(fk,sig);g.setFlat(fk,{rect:fr,radius:2,source:cv,bg:gbrBg(cv,performance.now())/* task GBR */});DVG.n.flatSet++}}}
   for(const id of[...DVG.faces.keys()])if(!seen.has(id)){DVG.faces.delete(id);g.removePanel(id)}
   for(const k of[...DVG.flats.keys()])if(!fseen.has(k)){DVG.flats.delete(k);g.removeFlat(k)}}
 function dvgTick(now){const fi=document.getElementById('fxin'),fo=fi&&(typeof ltOP==='function'?ltOP(fi):fi.offsetParent),on=GLE.on&&!!GLE.g&&!!fi&&!!fo&&fo===fi.parentElement&&!!fi.querySelector('.dev.dvf');
@@ -37735,7 +37766,7 @@ function ov7Paint(){OV7.raf=0;const e=OV7.ev;if(!e||!OV7.el)return;try{const r=a
    again only when its content changes (MutationObserver, scroll; meters' canvases while playing), at most UVP.dt apart.
    Paint: box colours, borders, text, input values, SVG shapes (computed stroke, fill, dashes) and canvases. The device displays keep
    their own live flats (GLF disp): the copy leaves holes for them. UVP.n counts paints and their time (Developer measurements). */
-const UVP={on:true,s:.5,max:1600,dt:150,dtPlay:500,keep:10000,clr:.55,q:0,partW:320,partH:64,fullEvery:4000,dtCv:1000,
+const UVP={on:true,s:1/* task GBR: was .5 */,max:1600,dt:150,dtPlay:500,keep:10000,clr:.55,q:0,partW:320,partH:64,fullEvery:4000,dtCv:1000,
   T:[{k:'tr',q:'#tr'},{k:'ft',q:'#fxTitle'},{k:'fi',q:'#fxin'},{k:'hd',q:'#hdrcol'},{k:'mp',q:'#mapw',dtCv:500}/* task UV H28 part 2 */],
   n:{paint:0,ms:0,maxMs:0,els:0,obs:0,cut:0,by:{}}};
 /* the docked panels' flat colour under a window: the header column is almost clear (the headers are see-through since v0.415), the transport
@@ -37813,7 +37844,7 @@ function uvPFlats(L,items,seen){if(!UVP.on)return;const now=performance.now(),W=
   for(const T of UVP.T){if(!T.R||!T.el)continue;if(!W.some(it=>glfOvl(it.R,T.R)))continue;T.hit=true;T.covT=now;uvPWatch(T);
     if(play.on&&T.hasCv&&now-(T.tc||0)>=(T.dtCv||UVP.dtCv)){T.cvDue=true;T.tc=now}
     if((T.dirty||!T.cv||T.cvDue||T.parts&&T.parts.size)&&!T.want&&now-(T.t||0)>=(play.on&&T.cv?UVP.dtPlay:UVP.dt)){T.want=true;if(!UVP.q)UVP.q=setTimeout(uvPRun,0)}if(!T.cv)continue;
-    const key='p:'+T.k;glfFlat(L,key,{rect:T.R,radius:0,source:T.cv,alpha:T.k==='mp'/* task GSM */},T.R.join(',')+'|'+T.cv.width+'x'+T.cv.height,seen);
+    const key='p:'+T.k;glfFlat(L,key,{rect:T.R,radius:0,source:T.cv,alpha:true/* task GBR: every copy (task GSM: was the Map strip's only) */},T.R.join(',')+'|'+T.cv.width+'x'+T.cv.height,seen);
     if(L.uvpv.get(key)!==T.ver){if(L.uvpv.has(key))L.g.markFlatDirty(key);L.uvpv.set(key,T.ver)}}}
 /* after GLF's tick: copies no window covered this frame stop watching the page; their canvases go after UVP.keep ms */
 function uvPAfter(now){for(const T of UVP.T){if(T.hit){T.hit=false;continue}if(T.mo)uvPUnwatch(T);if(T.cv&&now-(T.covT||0)>UVP.keep){T.cv=null;T.g=null}}}
