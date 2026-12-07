@@ -14621,3 +14621,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 ## 7 Dec 2026: task API run (worker 2: UP round 10 area 2)
 - taskUP_10 and 18 pass; taskUP_2 failed once at 46 px (header buttons of rows scrolled 1209 px away read as cut off): its name loop scrolls the headers and UP18's guard moves V.y a frame later. Test-only fix: back to the top and settled before the ink finder; passes twice. No app change.
 - Summary line: UP round 10 area 2 clean; taskUP_2 made steady on slow runners.
+
+## 7 Dec 2026: task API run (worker 2: UP round 10 areas 3 and 4)
+- Area 3 = this run's mixer check (taskUP_3, 11, 19). Area 4: taskUP_12 (all device panels, dark + Light) passes; taskUP_4 still waits on the user. No app change.
+- Summary line: UP round 10 areas 3 and 4 clean.
