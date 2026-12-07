@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.870',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.871',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -24110,6 +24110,21 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
       for (i = 0; i < out.length; i++) { a = out[i]; area += (a[2] - a[0]) * (a[3] - a[1]); out[i] = [a[0], a[1], a[2] - a[0], a[3] - a[1]]; }
       return !out.length || area > 0.8 * W * H ? null : out;
     }
+    /* task API 15a (7 Dec 2026): the flats pyramid only around the faces that read it (over 'flats'), with regions()'s blur margin; overlapping boxes
+       joined; null = the whole canvas (no such face, or they cover most of it). Same pixels inside the faces. */
+    function apiFlatRegs() {
+      if (!opt.regionCull) return null;
+      var pl = plan(), M = 8 * pl[pl.length - 1] * D, out = [], area = 0, i, j, p, a, b, hit, x0, y0, x1, y1;
+      for (i = 0; i < order.length; i++) {
+        p = order[i]; if (!(p.visible && p.opacity > 0 && p.over === 'flats')) continue;
+        x0 = Math.max(0, Math.floor((p.x - OX) * D - M)); y0 = Math.max(0, Math.floor((p.y - OY) * D - M)); x1 = Math.min(W, Math.ceil((p.x - OX + p.w) * D + M)); y1 = Math.min(H, Math.ceil((p.y - OY + p.h) * D + M));
+        if (x1 > x0 && y1 > y0) out.push([x0, y0, x1, y1]);
+      }
+      do { hit = false; for (i = 0; i < out.length && !hit; i++) for (j = i + 1; j < out.length; j++) { a = out[i]; b = out[j];
+        if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) { out[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; out.splice(j, 1); hit = true; break; } } } while (hit);
+      for (i = 0; i < out.length; i++) { a = out[i]; area += (a[2] - a[0]) * (a[3] - a[1]); out[i] = [a[0], a[1], a[2] - a[0], a[3] - a[1]]; }
+      return !out.length || area > 0.8 * W * H ? null : out;
+    }
     /* task GBR: the backdrop the faces show unblurred, drawn again at device resolution (only while a face over flats uses it) */
     function sharpen(P) {
       var want = false, i, p, w, h, k;
@@ -24132,7 +24147,8 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
     }
     /* ---------- the blur pyramid ---------- */
     function build(P, withFlats) {
-      var L = P.lev, m = L.length, rs = withFlats ? null : regs, i, t, l0 = L[0], bc = opt.backdropColor;
+      var L = P.lev, m = L.length, rs = withFlats ? apiFlatRegs()/* task API 15a */ : regs, i, t, l0 = L[0], bc = opt.backdropColor;
+      if (withFlats && rs) stats.flatCut = (stats.flatCut || 0) + 1;
       gl.disable(gl.BLEND);
       /* 1: the backdrop into the first level, which is already the small target: the scene is drawn there directly, a canvas copy arrives at that size */
       gl.bindFramebuffer(gl.FRAMEBUFFER, l0.f); gl.viewport(0, 0, l0.w, l0.h); gl.clearColor(bc[0], bc[1], bc[2], 1);
@@ -24145,7 +24161,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
         gl.uniform2f(prog.d.u.px, 0, 0); gl.uniform1f(prog.d.u.flip, 1); gl.uniform1f(prog.d.u.cw, 4);
         each(rs, l0, tri);
       }
-      if (withFlats) drawFlats(l0);
+      if (withFlats) { if (rs) each(rs, l0, function () { drawFlats(l0); }); else drawFlats(l0); }/* task API 15a */
       /* 2: down */
       gl.useProgram(prog.d.p); gl.uniform1f(prog.d.u.flip, 0); gl.uniform1f(prog.d.u.cw, 4);
       for (i = 1; i < m; i++) {

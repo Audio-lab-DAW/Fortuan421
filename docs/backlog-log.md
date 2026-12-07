@@ -14230,3 +14230,8 @@ Summary line: UP round 6 area 7 clean (taskUP_7 test fixed); next area 8.
 ## 7 Dec 2026: task API run (worker 2: UP round 6 area 8)
 - taskUP_8 and taskUP_16 pass (mastering page, export, racks), dark and Light screenshots looked at: clean. Round 6 complete.
 Summary line: UP round 6 complete; next round 7 from the top.
+## 7 December 2026: task API run (speed row 15a, glass), v0.871
+- Measured (tools/perf/api probe, gate size, playing, mixer + devices, Glass): the arrangement engine and the mixer's glass layer each redraw their whole backdrop and blur every frame; the plain pyramid was already cut to the panels, but the mixer layer's flats pyramid (backdrop + meter pictures) always covered the whole 3840x1993 canvas.
+- Now it is built only around the faces that read it (block 'task API 15a' in the glass engine, tools/perf/api/api15a.py). pa_cpu with glass: graphics 7432 -> 6356 ms a frame (-14 %), page 833 -> 794 (-5 %); frame_budget --ab: page work playing 44.4 -> 42.2 ms (-5 %), idle same. Screenshots old/new differ less than old/old (moving parts only). Test taskAPI_15a.py (fails before, passes after). Lint + smoke pass.
+- Test on your Mac: open the mixer with Glass on and play: faders' glass looks the same, the computer works a little less.
+- Summary line: task API v0.871: the mixer's glass blurs only around its faces (graphics -14 % a frame); next row 15b.

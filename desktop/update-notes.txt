@@ -36,3 +36,4 @@ v0.866: mixer: in compact channels the return strip's Throw button shows its who
 v0.868: Fractal: its blue (title, icon, side bar) is a little darker, so the white of the icon is easier to see (task DVA 6).
 v0.869: mixer: in the compact mixer the master no longer has an empty gap after it at the end of the scroll (task UP23).
 v0.870: Light engine is lighter on the computer (highlights drawn without masks, fader light at 30 a second); less glow, finer highlights.
+v0.871: glass is lighter on the computer: the mixer's glass blurs only around the faces that show it, not the whole window (task API, speed row 15).
