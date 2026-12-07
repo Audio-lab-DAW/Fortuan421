@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.893',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.894',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -52469,6 +52469,16 @@ document.head.appendChild(st)}
 '#ufPerf .pr2c select{color:#dcdee6}#ufPerf .pr2c select option{color:#1b2340;background:#fff}';
 document.head.appendChild(st)}
 /* ===== end of task UP24 ===== */
+
+/* ===== v0.894 (task UP25, lane U via task API, polish pass round 8, area 4: devices).
+   Found at 2194x1139 at 1.75x (taskUP_12's dark screenshot): the track column at the left of the devices panel (.tdb3 .tdr2) holds
+   pan, width, volume, the M/S/record/phase box, FX on and the Effects A/B box; with 4 px gaps it needs 207 px in a 204 px column,
+   so the last item, the A/B box (overflow hidden), was squeezed and its 'A→B' copy button lost its bottom 3 px.
+   The A/B box no longer shrinks and the gaps are 3 px. Override only. */
+{const st=document.createElement('style');st.id='upCss25';st.textContent=
+'#fxin .tdb3 .tdr2{gap:3px}#fxin .tdb3 .tdr2>.tdab{flex-shrink:0}';
+document.head.appendChild(st)}
+/* ===== end of task UP25 ===== */
 
 
 /* ===== task UPD (the user, 4 Dec 02:43 Brussels: "it says it's updated, but then it isn't"; his yes 03:18). What was wrong: the full

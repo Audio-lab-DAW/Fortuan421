@@ -47,6 +47,9 @@ with sync_playwright() as p:
                    const cut=c.measureText(n).width>s.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-14;return[n,s.title,cut]}""")
                 # API (6 Dec): a name that fits gets no tooltip (the glass buttons' fonts made 'Soft smear' fit); only a cut name must be named
                 ok(d and (d[1].startswith(d[0]) if d[2] else not d[1].startswith(d[0] + '\n')), tag + ': the preset box tooltip names the whole preset when it is cut', d)
+            if v == 'comp':  # UP25 (API, 7 Dec): the track column's A/B box keeps its 'A→B' button whole
+                c = pg.evaluate("()=>{const a=document.querySelector('#fxin .tdab'),c=a&&a.querySelector('.abc');if(!c)return null;return[Math.round(a.getBoundingClientRect().bottom-c.getBoundingClientRect().bottom),getComputedStyle(a).flexShrink]}")
+                ok(c is None or c[0] >= 0, tag + ': the A/B box shows its copy button whole', c)
             if m == 'dark' and v in ('bball', 'comp'):
                 bb = pg.evaluate("()=>{const r=document.getElementById('fx').getBoundingClientRect();return[r.x,r.y,r.width,r.height]}")
                 pg.screenshot(timeout=240000, animations='disabled', path=os.path.join(OUT, 'up12_%s.png' % v), clip={'x': 0, 'y': bb[1], 'width': 2194, 'height': bb[3]})

@@ -14429,3 +14429,7 @@ Summary line: UP round 8 area 3 clean, no app change.
 - While Performance > Record runs, each glass engine (arrangement, floating windows, devices panel) is timed on the graphics card; the report gets 'GLASS ON THE GRAPHICS CARD' (renders, GPU ms a second, ms a render). Nothing runs when not recording. taskAPI_29a passes; a 15 s recording in the cloud shows the part. Row 27 already existed (long frames). Lint and smoke pass.
 - Test on your Mac: record a performance report while playing with the mixer open and send it; its glass part shows which glass costs most.
 - Summary line: task API v0.893: glass GPU time per engine in the performance report (speed row 29).
+## 7 Dec 2026: task API run (worker 2: UP round 8 area 4, v0.894)
+The devices panel's track column (pan, width, volume, M/S box, FX on, A/B) was 3 px too tall for its box, so the A/B box's 'A→B' button was cut at the bottom. #upCss25: 3 px gaps, the A/B box no longer shrinks; taskUP_12 checks it. Lint and smoke pass.
+- Test on your Mac: select a track; under A and B at the left of the devices panel, 'A→B' reads whole.
+Summary line: task API v0.894: the devices panel's A→B button no longer cut (UP25).
