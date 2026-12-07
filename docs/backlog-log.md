@@ -15311,3 +15311,6 @@ Summary line: UP round 17 areas 2 and 3 clean; next R17 areas 4 to 8.
 ## 7 Dec 2026: task API run (worker 1: UP round 17 areas 4 and 5, run end)
 - v0.907: taskUP_12 40/40, UP_20 6/6 (devices), UP_5 12/12, UP_13 11/11 (piano roll, Sing to notes, launcher, spectral editor). taskUP_4: only the known accent-tinted segment buttons fail (the user's decision, qa-queue); its device screenshot timed out at 30 s on the runner: test-only fix (API-79), 240 s as in the other UP tests. No app change. Cheat sheet updated.
 Summary line: UP round 17 areas 4 and 5 clean; next R17 areas 6 to 8.
+## 7 Dec 2026: task API run (worker 1: UP round 17 area 6)
+- Settings on v0.907: taskUP_6 17/17 and taskUP_14 10/10, dark and Light. No app change.
+Summary line: UP round 17 area 6 clean; next R17 areas 7 and 8.
