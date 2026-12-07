@@ -14226,3 +14226,7 @@ Summary line: v0.869 UP23: no empty gap after the compact mixer's master.
 ## 7 Dec 2026: task API run (worker 2: UP round 6 area 7)
 - taskUP_7 failed in Light on two test artefacts: the Quick actions menu still fading in (ratio 1.00), and the start screen logo read against the sheet's dark body instead of the header drawing behind it (looks right in the screenshot). The test now waits for the fade and leaves the logo to its own ink check. taskUP_15 and taskAPI_1 clean. No app change.
 Summary line: UP round 6 area 7 clean (taskUP_7 test fixed); next area 8.
+
+## 7 Dec 2026: task API run (worker 2: UP round 6 area 8)
+- taskUP_8 and taskUP_16 pass (mastering page, export, racks), dark and Light screenshots looked at: clean. Round 6 complete.
+Summary line: UP round 6 complete; next round 7 from the top.
