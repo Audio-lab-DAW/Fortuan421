@@ -15050,3 +15050,6 @@ Summary line: taskAO 63/63 (test only); a first-hit timing note for lane J.
 - New tools/native-lab/api_fx_denormal_check.cpp and api_inst_denormal_check.cpp (task API-61): each effect (57) and instrument (39) at its defaults, sound then 15 s of tail, timed per 0.25 s with denormals kept (as 421Thalamus runs them) against flush-to-zero. No sustained stall anywhere (PASS both); reverb's tail costs ~8 % more with denormals kept, a constant, not a stall. A first run beside a build showed false stalls: run it on a quiet machine.
 - Note for lane V: Sing Synth (vxsyn) sends ~30 000 denormal samples a 17 s render to what follows it (harmless here; a 1e-30 floor would end it).
 Summary line: no denormal stalls in 421Thalamus's devices (both checks PASS); nothing for NB.
+## 7 Dec 2026: task API run (worker 2: taskSP1 on the eight splash drawings)
+Worker 2, QA: taskSP1 now forces the eight Fortuan drawings (fg1..fg6, fw1, fw2) instead of the old five: no ZeroDivisionError, 179/221. The 42 left are design changes the test cannot guess (2500 ms hold, text over the figure, the line and hint, last-stretch keys, even picks, the in-app splash): lane Q/SC to say what is meant.
+Summary line: taskSP1 partly brought up to date (test only); the rest waits on lane Q/SC.

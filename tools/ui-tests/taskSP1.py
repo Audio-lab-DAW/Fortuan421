@@ -10,7 +10,7 @@ src=open(f,encoding='utf-8').read().encode();fails=[];n=[0]
 def ck(name,ok,extra=''):
     n[0]+=1;print(('PASS ' if ok else 'FAIL ')+name,extra)
     if not ok:fails.append(name)
-KINDS=['moons','harm','dipole','chart','spec']
+KINDS=['fg1','fg2','fg3','fg4','fg5','fg6','fw1','fw2']   # API 7 Dec: the splash's random set since SC H31 c (the eight Fortuan drawings)
 INIT="""if(!localStorage.getItem('audiolab-ui'))localStorage.setItem('audiolab-ui',JSON.stringify(%s));%s
 window.__T={ev:[]};new MutationObserver(()=>{const s=document.getElementById('splash'),n=performance.now();if(s&&!__T.show)__T.show=n;if(s&&s.classList.contains('rdy')&&!__T.rdy)__T.rdy=n;if(s&&s.classList.contains('out')&&!__T.out)__T.out=n;if(__T.show&&!s&&!__T.gone)__T.gone=n}).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});"""
 def page(b,w=1280,h=720,kind=None,ui='{lat3:1}',thr=1,**kw):
