@@ -3,6 +3,7 @@
 Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each device is for, what every control does in sound terms, and quick starting recipes. More pages are added as the manual grows.
 
 ## Instruments
+- [Acid](acid.md) — Classic 303-style monophonic acid synth with diode ladder filter, internal drive, accent sweep, overlapping slides, keyboard tracking, and sub oscillator.
 - [Fractal](fractal.md) — Pulse-pattern synth (and effect) with step and freehand drawing for gates, pumps, tuned growls, rattles, and crackle clouds.
 - [Kick Designer](kick-designer.md) — Synthesized kick drum with draggable and freehand pitch/amp curves, five click layers, anti-aliased drive, key tracking, and Drum kit stacking.
 - [Proxima Centauri](proxima-centauri.md) — Alien spaceship synth for tight bass, metallic ticks, laser zaps, talking transmissions, and risers (421Thalamus).

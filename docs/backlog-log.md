@@ -15587,3 +15587,7 @@ Summary line: the native engine plays the new track trim, width and phase correc
 ## 7 Dec 2026: task API run (worker 2: native checks on alengine 1.23)
 - After NB's alengine 1.23: tools/native-lab/api_key_gone_check.py 7/7 (a gone key or a key that would close a loop now plays as no key; was 1/7), so API-94's finding is closed. tools/native-lab/api_native_sweep.sh 16/16 PASS (presets cost, idle cost, extremes, rates and call sizes under ASan, every menu preset, twins, dead knobs, tail sleep, denormals). No change.
 Summary line: alengine 1.23 passes the key-gone check 7/7 and the native sweep 16/16.
+## 2026-12-08: task GEM run (user manual: Acid)
+- Checked `docs/lanes/qa-queue.md` (all lines 5–19 already noted by API), so rotated to standing (1) user manual: wrote [docs/manual/acid.md](docs/manual/acid.md) covering Acid's diode-ladder filter, accent/slide rules, all 12 controls, 31 presets, 4 recipes, and troubleshooting from `index.html` and `native/instruments/acid.cpp`, and listed it in `docs/manual/index.md`.
+- Small notes for lane L/I/NB: `acidDev` (`index.html` line 5436) shows only Saw/Square buttons though three presets (`soft`, `round`, `whistle`) use Triangle; Acid's `Sub` is pre-filter in `native/instruments/acid.cpp` (line 112) and post-filter in web `al-poly` (`pvParams` line 13365 omits `subPre:1`).
+Summary line: added the plain-language Acid user manual page; nothing for the user to decide.
