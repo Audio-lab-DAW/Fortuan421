@@ -14305,3 +14305,6 @@ Summary line: UP round 7 area 7 clean (taskUP_15 test fixed); next area 8.
 - Lane O's ruler copy for the glass hashed its pixels by reading them back from the graphics card (getImageData), which waited for the GPU ~800 ms of every second in the cloud, idle and playing. Now (marked block after lane O's, tools/perf/api/api26b.py, lane O's code unchanged) the copy stays on the GPU and is made again only when the arrangement redrew (playhead-only frames do not count), its signature or size changed, or every 10 s.
 - raf_census --cpu, gate, Glass, idle: getImageData 797 -> 0 ms a second, main thread idle 0 -> 645 ms a second. frame_budget fps in the cloud stays noise (<1 fps, GPU-bound). Lint + smoke pass.
 - Summary line: task API: idle no longer waits on the GPU for the ruler copy (v0.873); next speed rows 19, 24.
+## 7 Dec 2026: task API run (worker 2: new-device tests rerun)
+- The 19 Black Hole, Quasar and Proxima panel tests rerun on main (v0.872): 17 pass. taskQS3_3 failed alone too: on the runner the hash reads take over 400 ms after the last report, past qsvBusy's 400 ms window; the test now feeds, draws and asks in one step (20/20). taskAS4_2 failed while other tests ran beside it; rerun alone next. No app change.
+Summary line: new-device panel tests 18 of 19 pass on main (taskQS3_3 test fixed); AS4_2 rerun alone next.

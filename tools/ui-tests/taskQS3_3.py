@@ -39,7 +39,8 @@ with sync_playwright() as sync:
     ok(J("performance.now()-QSV.st.get(String(S.tracks[1].id)).mergeAt") < 500, 'the merge (separation to 0 with the ring on) is noted for the flash')
     R("QS_HOOKS.feed(S.tracks[1].id,%s)" % json.dumps(REP(1, 0, 0, .2, .7, 9))); T(); h5 = J(HASH)
     ok(h5 != h2, 'the jet, hot spots and Real scale read-out draw', h5)
-    ok(J("qsvBusy(performance.now())") is True, 'the frame scheduler is asked for frames while reports arrive')
+    # (API, 7 Dec) feed, draw and ask in one step: on a slow runner the hash reads above take over 400 ms after the last report
+    ok(J("(QS_HOOKS.feed(S.tracks[1].id,%s),QS_HOOKS.tick(),qsvBusy(performance.now()))" % json.dumps(REP(1, 0, 0, .25, .7, 9))) is True, 'the frame scheduler is asked for frames while reports arrive')
     pg.wait_for_timeout(600); T()
     ok(J("qsvBusy(performance.now())") is False and J("PX_HOOKS.busy.includes(qsvBusy)") is True, 'and not when they stop (registered with PX_HOOKS.busy)')
     R("CVIS.set(fxin.querySelector('canvas.qsviz'),false);QS_HOOKS.feed(S.tracks[1].id,%s)" % json.dumps(REP(1, .7, .2))); c0 = J("QS_HOOKS.stat().paints"); T(); T()
