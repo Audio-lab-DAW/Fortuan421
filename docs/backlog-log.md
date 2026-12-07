@@ -15207,3 +15207,7 @@ Summary line: task GEM: added plain-language user manual page `docs/manual/ducke
 ## 7 Dec 2026: task API run (worker 2: tail sleep at 44.1 and 192 kHz)
 - api_fx_tailsleep_cut (API-70) takes --sr: at 44.1 kHz and 192 kHz the six sleeping tail effects again never cut a tail and wake cleanly, 230/230 each (222 fall asleep, as at 48 kHz). The sweep keeps the two 48 kHz runs.
 Summary line: tail sleep safe at every sample rate tried (44.1, 48, 192 kHz).
+
+## 7 Dec 2026: task API run (worker 1: native sweep on alengine 1.22)
+- tools/native-lab/api_native_sweep.sh on alengine 1.22: 16/16 PASS (26 min). NB's denormal fix confirmed on the x86 runner: Hall 0 of 60 slow windows (tail 0.317 %, ftz 0.316 %), Bouncing ball 0 of 60 (tail 0.101 %). Nothing open for NB from the sweep.
+Summary line: alengine 1.22 sweep 16/16; Hall and Bouncing ball denormal tails fixed and verified.
