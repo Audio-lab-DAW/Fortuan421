@@ -15135,3 +15135,7 @@ Summary line: UP round 15 area 5 clean; worker 2 run ends (sweep findings for NB
 - tools/perf/api/api65a.py (API-65): census of visible masked/filtered/clipped elements while playing (v0.904, gate). Only the light engine's are big: 136 masked grain dots (.lspG b) and ~100 clip-path highlight boxes (.lspH, 16.8 Mpx).
 - .lspH drawn as an SVG path instead of a clipped box (tools/perf/api/api65b_edit.py): same look (2 of ~22k lit pixels differ visibly) but Layerize 14.6/16.2 -> 13.5/15.1/14.6/16.8 ms a frame, within noise: reverted, not applied. Knocking out the grain masks saves ~2 ms a frame but removes the lit grain: a look change only the user or task LSP can choose.
 - Summary line: masks/clips hunt done; no look-preserving gain found; the lit grain's masks (~2 ms a frame on the runner) are the one lever left, for the user or LSP to decide.
+## 7 Dec 2026: task API run (worker 2: native device sweep on alengine 1.21)
+tools/native-lab/api_native_sweep.sh after NB's row 34 (tail effects stop costing CPU): 12 of 14 gates PASS (presets cost, idle cost, extremes, rates, call sizes, every preset, twins, dead knobs).
+Still FAIL for NB, unchanged from 1.20: Hall (denormal stall in its tail, 15 of 60 slow windows; flush the al/ar allpass buffers in flushTiny) and Bouncing ball (7 of 60).
+Summary line: alengine 1.21 sweep 12/14; Hall and Bouncing ball denormal tails still for NB.

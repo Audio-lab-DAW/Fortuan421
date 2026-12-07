@@ -36,5 +36,5 @@
   device-panel tests need a wheel event before scrollIntoView; screenshots timeout=240000, animations='disabled'.
 - Lab checks build: --target albus quasar_check inst_check acen_check as_ref_dump (all PASS on 1.19).
 - 7 Dec worker 2 run 11: sweep on alengine 1.20: 12/14, denormal tails Hall (al/ar allpass buffers not in flushTiny; flushing
-  them fixes it) and bball for NB (seen on the Xeon 6975P runner). Gate 'for:' rule: a test runs only when an index.html commit subject
+  them fixes it) and bball for NB; still 12/14 on 1.21 (16:40 UTC) (seen on the Xeon 6975P runner). Gate 'for:' rule: a test runs only when an index.html commit subject
   names its task: use '# for: v<VERSION>' for tests of released or test-only work (20 fixed; DV_12, UV_2 left on qa-queue).
