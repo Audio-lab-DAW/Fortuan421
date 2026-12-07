@@ -15270,3 +15270,6 @@ Summary line: UP round 16 newest parts (v0.906 mixer) clean; next R16 areas 1 to
 ## 7 Dec 2026: task API run (worker 2: UP round 16 area 4)
 - taskUP_12 (every device panel, dark and Light) passes on v0.906; taskUP_4 fails only on the known lit segment-button text contrast (3.4 to 3.9, still waits on the user). No app change.
 Summary line: UP round 16 area 4 clean apart from the known item; next R16 area 5.
+## 7 Dec 2026: task API run (worker 2: UP round 16 area 5)
+- taskUP_5 and taskUP_13 (piano roll, Sing to notes, launcher, takes, spectral; dark and Light) pass on v0.906; screenshots looked at, nothing new.
+Summary line: UP round 16 area 5 clean; next R16 area 6.
