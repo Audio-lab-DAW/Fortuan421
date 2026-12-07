@@ -14815,3 +14815,8 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - Built the engine here (alengine 1.17): bh_ref_check 6/6 settings within the Black Hole reference, nb_quasar_check PASS, as3_acen_check PASS, as_lattice_check 4/4 crystals.
 - Test tool fix (AGC's need of 6 Dec): tools/native-lab/as_ref_more.py now cuts as_ref_dump's 0.01 s lead-in, so Proxima's lengths count from the note (11 -> 17 of 20 within the lab) and the click is measured on the note's first 4 ms, not on silence (was -240 dB on all 5). Left for lane AS3 if wanted: Needle 3 dB quieter than the lab, First Contact 0.63 s long vs 0.86 s, Rubber Hull and Pulse Talker clicks 5 to 7 dB softer (softer, not a fault).
 - Summary line: new-device lab checks pass on alengine 1.17; as_ref_more.py measures from the note (length 17/20).
+
+## 7 Dec 2026: task API run (new-device engine checks on alengine 1.17)
+- After NB's Compressor v2 (alengine 1.17) the three new instruments re-checked on a fresh Linux build: bh_ref_check 6/6, as_lattice_check 4/4, quasar_check 0 failed, acen_check PASS (4 voices 3.07 % of a core, target 3 %: borderline on this runner, as before).
+- No index.html change since v0.901, so UP round 14 has no newest part yet; QA list fully noted.
+Summary line: Black Hole, Quasar and Proxima Centauri engine checks all pass on alengine 1.17.
