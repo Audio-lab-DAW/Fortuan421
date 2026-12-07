@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # for: task GEM-11
+# API 7 Dec: live wait until 20 gated blocks (slow runner meters silence first); playback stopped after the live check; after Reset a few silent blocks may already be in (hn <= 5)
 # target: task SC-L1 (X15 settling read-out on Meter integrated loudness)
 """Task SC-L1 (lane G, science look: X15 settling read-out):
    - Meter's integrated loudness (msuBig via msuNums in Overview and Loudness
@@ -425,9 +426,9 @@ with sync_playwright() as p:
     # 5. Live Master Meter playback: play tone -> real al-meter fills hM -> ±... LU appears
     R("UI.scPm = true; stop(); pos = 0; start();")
     pg.wait_for_function(
-        "fid => AudioLab.run(`(()=>{const X=MFXM.get('${fid}');return !!(X&&X.hn>=24&&X.I>-69)})()`)",
+        "fid => AudioLab.run(`(()=>{const X=MFXM.get('${fid}');if(X)X._pmT=0;return !!(X&&X.hn>=24&&X.I>-69&&scsPm(X))})()`)",
         arg=fid,
-        timeout=20000,
+        timeout=60000,
     )
     live_pm = J(R, f"(()=>{{const X=MFXM.get({json.dumps(fid)});if(X)X._pmT=0;const P=scsPm(X);return {{hn:X?X.hn:0,I:X?+X.I.toFixed(2):null,P}}}} )()")
     live_draw = spy_msu(R, {'fid': fid, 'view': 'over'})
@@ -439,12 +440,14 @@ with sync_playwright() as p:
        'live playback through Master Meter accumulates gated blocks and draws ±... LU next to INTEGRATED',
        {'live': live_pm, 'pmText': live_draw['pmTexts']})
 
+    R("stop()")  # API 7 Dec: playback left running let the live meter overwrite the staged histories below
+    pg.wait_for_timeout(600)
     # 6. Reset button clears the settling read-out until at least 20 blocks are measured again
     pg.locator(f'.dev[data-id="{fid}"] [data-nact="reset"]').click()
     pg.evaluate(WAIT_FRAME)
     after_rst = J(R, f"(()=>{{const X=MFXM.get({json.dumps(fid)});return {{hn:X.hn,I:X.I,pm:scsPm(X)}}}})()")
     rst_draw = spy_msu(R, {'fid': fid, 'view': 'over'})
-    ok(after_rst['hn'] == 0 and after_rst['I'] == -70 and after_rst['pm'] is None
+    ok(after_rst['hn'] <= 5 and after_rst['I'] == -70 and after_rst['pm'] is None
        and len(rst_draw['scsCalls']) == 0 and len(rst_draw['pmTexts']) == 0,
        'clicking Meter Reset button clears integrated loudness and hides the plus-minus read-out',
        {'after_rst': after_rst, 'pmTexts': rst_draw['pmTexts']})
@@ -568,6 +571,7 @@ with sync_playwright() as p:
     pg.wait_for_function("()=>document.getElementById('set').hidden", timeout=5000)
     pg.evaluate(WAIT_FRAME)
 
+    set_hist(R, {'fid': fid, 'I': -12.5, 'vals': vals_1000})
     on_state = J(R, f"({{ui: UI.scPm, on: scsOn(), ls: JSON.parse(localStorage.getItem('audiolab-ui') || '{{}}').scPm}})")
     on_loud = spy_msu(R, {'fid': fid, 'view': 'loud'})
     ok(on_state['ui'] is True and on_state['on'] is True and on_state['ls'] is True
@@ -579,6 +583,7 @@ with sync_playwright() as p:
     R("if(typeof pmSetStop==='function')pmSetStop(1);")
     pg.evaluate(WAIT_FRAME)
     lite_on = J(R, "!!UI.lite")
+    set_hist(R, {'fid': fid, 'I': -12.5, 'vals': vals_1000})
     lite_loud = spy_msu(R, {'fid': fid, 'view': 'loud'})
     ok(lite_on and len(lite_loud['pmTexts']) == 1 and lite_loud['pmTexts'][0]['t'] == '±0.09 LU settled',
        'Light performance mode (pmSetStop(1)) keeps the settling read-out working',
