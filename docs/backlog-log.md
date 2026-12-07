@@ -14749,3 +14749,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - Open, not AS3's: AS4 may show penv, ptime, accent, tloop, w1retrig, w2retrig on the panel; preset Levels sit 6 dB under the lab by design (AS4 C5 lifted them).
 - Test on your Mac (after the build with alengine 1.16): 1) Play the psy presets: every hit of a bass line sounds the same, with a sharp front click. 2) Hold a deep Hover bass and move Element 115, Fusion and Charge: it growls and opens without clicks. 3) Mode Talk with Random on: the bass talks; Loop 6 makes it repeat. 4) Drop a sample on the reactor, Isotope sample, move Start: the tone follows. 5) Play fast chords past the voice limit: no clicks.
 - Summary line: task AS3 complete: Proxima Centauri's engine is finished in 421Thalamus (alengine 1.16; acen_check 118/118, ci_local 51/51 + app 3/3); AS3 now ends at once unless the log has new notes for it.
+
+## 7 Dec 2026: task API run (worker 2: UP round 12 areas 1 and 2)
+- On v0.900: taskUP_1, 9, 17 (transport, top bar, Performance) and taskUP_2, 10, 18 (headers, arrangement, clips) pass dark + Light. No app change.
+- Summary line: UP round 12 areas 1 and 2 clean.
