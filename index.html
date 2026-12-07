@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.890',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.891',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56688,6 +56688,12 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
     /* task LSP 19 (Ilja, 7 Dec 04:58): the selected track is a lighter surface, on which the same light showed much less, so a button's light looked cut off at its edge. Where a button's pool falls on the selected track it is laid on a second time */
     if(!L.frame&&!L.bulb)for(const F of Ls){if(!F.frame)continue;const a0=Math.max(0,F.x-g.x),b0=Math.max(0,F.y-g.y),a1=Math.min(g.w,F.x+F.w-g.x),b1=Math.min(g.h,F.y+F.h-g.y);if(a1-a0<2||b1-b0<2)continue;
      for(let t=0;t<SELX;t++)out.push('<i class="lspP" style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M'+a0.toFixed(1)+' '+b0.toFixed(1)+'H'+a1.toFixed(1)+'V'+b1.toFixed(1)+'H'+a0.toFixed(1)+'Z'+lspCuts(g,a0,b0,a1,b1,L)+'\');--k:'+t+'"></i>')}}
+   /* task LSP 20 (Ilja, 7 Dec 05:12): a lit track button has a glow of its own (another lane's box-shadow), and the box that holds the buttons cuts it off, which left a dark strip between the button and the edge of its track. The part that was cut is drawn here, in the layer: the same shadow on a box of the button's size, shown only outside the box that cut it */
+   for(const L of Ls){if(L.frame||L.bulb||!L.el)continue;const sh=getComputedStyle(L.el).boxShadow;if(!sh||sh==='none')continue;let R=0;
+    const o=sh.split(/,(?![^(]*\))/).filter(t=>{if(/inset/.test(t))return false;const n=(t.replace(/rgba?\([^)]*\)/,'').match(/-?[\d.]+px/g)||[]).map(parseFloat);if(!(n[2]>0))return false;R=Math.max(R,Math.abs(n[0])+Math.abs(n[1])+n[2]+(n[3]||0));return true});if(!o.length)continue;
+    let K=null;for(let q=L.el.parentElement;q&&q!==fx;q=q.parentElement){const c=getComputedStyle(q);if(c.overflowX!=='visible'||c.overflowY!=='visible'){K=loc(q.getBoundingClientRect());break}}
+    if(!K||(K.x<=L.x-R&&K.y<=L.y-R&&K.x+K.w>=L.x+L.w+R&&K.y+K.h>=L.y+L.h+R))continue;const f=v=>v.toFixed(1),x0=K.x-L.x,y0=K.y-L.y;
+    out.push('<i class="lspO" style="'+pos(L)+';box-shadow:'+o.join(',')+';clip-path:path(evenodd,\'M'+f(-R)+' '+f(-R)+'H'+f(L.w+R)+'V'+f(L.h+R)+'H'+f(-R)+'ZM'+f(x0)+' '+f(y0)+'H'+f(x0+K.w)+'V'+f(y0+K.h)+'H'+f(x0)+'Z\')"></i>')}
    const HBS={};
    for(const R0 of C){const el=R0.el,H=R0.H,near=[],cx=R0.x+R0.w/2,cy=R0.y+R0.h/2;if(!H||lit.has(el))continue;
     for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp&&((L.tight&&lspBody(L.grp))||(Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w))<1.5&&Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h))<1.5)))continue;/* one body with the lamp */
