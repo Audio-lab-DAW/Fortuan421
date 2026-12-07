@@ -14557,3 +14557,8 @@ Summary line: UP round 9 area 4 clean.
 ## 7 Dec 2026: task API run (worker 1: GEM's taskPX_2b made runner-proof)
 - taskPX_2b (GEM-4) failed 1-2 checks on some runs: with the mixer's glass on SwiftShader a drawn frame can take seconds (FRN 54 for the whole test), so 600 ms / 200 ms waits held no frame. Test-only: waits up to 20 s for the dots' next step and for the cables' removal; failure output now names still/frame/layer state. 24/24; for-line now 'task PX' (its release is on main).
 - Summary line: taskPX_2b passes 24/24 after test-only waits; no app change.
+
+## 7 Dec 2026: task API run (worker 2: Proxima consonants vs the lab)
+- New tools/native-lab/as_consonant_check.cpp (build like as_field_level): mode Talk, 's t k p z sh' + 'a' at Language 0 and 100 against tools/as-lab/reference.json (tuned_in_run_4 consonants): PASS, 12/12 rows within 5 dB, 11 within 3 dB; Language 0 -> 100 moves every consonant the lab's way.
+- Optional for AS3/NB: the k burst at Language 0 peaks 4.8 dB over the lab's (t 2.6 dB). NB/NP may add the check to ci_local.sh (a CMake target like as_field_level).
+- Summary line: Proxima's consonant levels checked against the lab, all within the bar; no app change.
