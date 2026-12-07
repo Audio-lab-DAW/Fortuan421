@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.875',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.876',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56816,6 +56816,12 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  let mo=null;const watch=()=>{const f=document.getElementById('fxin');if(!f||f===S.mo)return;S.mo=f;if(S.el!==f){S.el=f;S.x=f.scrollLeft;S.y=f.scrollTop}try{mo&&mo.disconnect();mo=new MutationObserver(soon);mo.observe(f,{childList:true,subtree:true})}catch(e){}};
  watch();setInterval(watch,1000);
  try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.fxScroll=()=>({x:S.x,y:S.y,user:S.user})}catch(e){}})();
+/* live fix (7 Dec, Ilja): the devices never scroll up or down, and sideways only until the end of + Add effect reaches the middle of the panel */
+function lfFxMaxX(f){const ad=f.querySelector(':scope>.dev.add');if(!ad)return Infinity;const fr=f.getBoundingClientRect(),ar=ad.getBoundingClientRect();if(!fr.width)return Infinity;const k=f.clientWidth/fr.width,end=(ar.right-fr.left)*k+f.scrollLeft;return Math.max(0,Math.round(end-f.clientWidth/2))}
+function lfFxClamp(f){f=f||document.getElementById('fxin');if(!f)return;if(f.scrollTop)f.scrollTop=0;const m=lfFxMaxX(f);if(f.scrollLeft>m+1)f.scrollLeft=m}
+{const st=document.createElement('style');st.textContent='#fxin#fxin#fxin{overflow-y:hidden!important}';document.head.appendChild(st);
+ document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='fxin')lfFxClamp(e.target)},true);
+ addEventListener('resize',()=>lfFxClamp());}
 /* ===== task FB (end) ===== */
 /* ===== task RN (the rename to Fortuan 4:2:1 Alpha, 5 Dec 2026; the user: "yes rename, vst and planets") =====
    Step 1, link safety: the repository becomes Audio-lab-DAW/Fortuan421. A page fetch tries the new name first and the old ones after it

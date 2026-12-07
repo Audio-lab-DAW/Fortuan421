@@ -14326,3 +14326,6 @@ Summary line: taskAS4_2 test fixed (instant scroll); every Black Hole, Quasar an
 ## 7 Dec 2026: task API run (worker 2: UP round 7 area 8)
 - taskUP_8 and taskUP_16 pass (mastering page, export, racks), dark and Light screenshots looked at: clean. Round 7 complete. No app change.
 Summary line: UP round 7 complete; next round 8 from the top (newest parts first).
+
+## v0.876 live fix (7 Dec 2026)
+#fxin: overflow-y hidden and scrollTop kept 0; scrollLeft capped (lfFxMaxX/lfFxClamp on scroll and resize) so the right end of .dev.add never goes left of the panel's middle.
