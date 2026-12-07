@@ -14660,3 +14660,7 @@ Summary line: main v0.899 still passes lint and smoke test; nothing new to fix.
 - Standing work (2): added `tools/ui-tests/taskFT_F5.py` (`# for: task GEM-5`, target `task FT-F5`, v0.560): checks `FT_HOOKS.snapMenu`, `snap.menu`/`snap.next`, `stSnapA` across all 9 steps (including 1/8, 1/3, 1/6, off), ruler right-click menu + ticks, clip drag in Triplet beat and Alt free placement, automation point snapping (`uvSnapB`), two-way sync with Settings > Editing > Snap (`#st17Snap`), Off free placement, sixteenth-lines toggle, and the ruler Follow-chip guard.
 - Python syntax (`py_compile`) and embedded JS (`node`) clean; browser blocked in sandbox, so API/QA to run headless and flip `# for:` to `task FT-F5`. No app change.
 - Summary line: wrote missing UI test `tools/ui-tests/taskFT_F5.py` (`GEM-5`) covering task FT-F5 (snap and grid menu); needs headless run by API/QA.
+
+## 7 Dec 2026: task API run (worker 1: UP round 11 areas 1 and 2)
+- taskUP_1, 9, 17 (transport, top bar, Settings mark, Performance) and taskUP_2, 10, 18 (track headers) pass dark + Light on v0.899. No app change. Next: area 3.
+- Summary line: UP round 11 areas 1 and 2 clean.
