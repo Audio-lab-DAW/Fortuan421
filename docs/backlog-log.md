@@ -14318,3 +14318,7 @@ Summary line: new-device panel tests 18 of 19 pass on main (taskQS3_3 test fixed
 ## 7 Dec 2026: task API run (worker 2: taskAS4_2 on main)
 - taskAS4_2 failed alone too: the test's scrollIntoView in the devices panel (1600 px page) stopped half-way (scrollLeft 2445 of the 3800 needed), so the Wave and Space controls sat off screen. The smooth scroll still moved after the test's wheel stopped and the panel's scroll guard (lfFxScroll) held it there. The test scrolls instantly now: 20/20. No app change; all 19 new-device panel tests pass on main.
 Summary line: taskAS4_2 test fixed (instant scroll); every Black Hole, Quasar and Proxima panel test passes on v0.873.
+## 7 Dec 2026: task API run (speed row 24a, less garbage while playing, v0.875)
+- Heap sampling while playing (gate, solid, CDP sampling with collected objects kept): the biggest single source of garbage was lane A's Map key (mapKey, up to 30 a second, one long string over every clip: ~45 KB a frame). Now (marked block, tools/perf/api/api24a.py, lane A's code unchanged) the same inputs go into two 32-bit hashes kept in a typed array; mapKey no longer shows in the sample. Checked: the key changes on a clip move, mute and colour and comes back when undone.
+- Rows 19 audited: the tiers already exist (meters 120/s, visualisers ~66/s busy, text and Map 30/s, mixer every 2nd frame); nothing to add there. Next garbage sources listed in docs/perf/later.md row 24.
+- Summary line: task API: Map key without garbage (v0.875); next row 24 sources (Map strip lfSgRec, mixer mxsTick).

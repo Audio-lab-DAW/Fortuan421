@@ -42,7 +42,7 @@ The API lane takes only items of a lane that has logged complete (and not reopen
 | 21 | A NUMBER-TEXT cache: digits and units pre-drawn as small pictures, read-outs built from them (no font layout per change) | ends the restyles from font changes (row 11) | API |
 | 22 | WAVEFORM levels of detail: each audio clip's peaks kept at several zoom levels (like map tiles), so zooming and scrolling pick the ready level | smooth zoom on long audio | API |
 | 23 | VIRTUAL lists: the track list, browser and long menus build only the rows you can see | fewer of the 8853 elements | API |
-| 24 | No garbage in the frame: reuse arrays and objects (pools, typed arrays), so the garbage collector never pauses a frame | removes random long frames | API |
+| 24 | No garbage in the frame: reuse arrays and objects (pools, typed arrays), so the garbage collector never pauses a frame | removes random long frames | API  24a DONE v0.875 (7 Dec): measured with heap sampling while playing (gate, solid): biggest single source was lane A's mapKey (~45 KB a frame), now two 32-bit hashes, not visible in the sample any more. Next sources (heap.py in the log): audio schedule, lfSgRec/wave/lfMvDots (Map strip), mxsTick, dbN destructuring in paTick, dsA1Lines, ingComp, bgfKey (each 0.2-0.9 MB in 16 s). |
 | 25 | CSS containment (contain: strict, content-visibility) on every panel, so a change inside one panel never makes the browser re-check the others | smaller style and layout work | API |
 
 ## Row 15 measurements from task PR2 (7 Dec 2026, 02:00 Brussels; PR 40, v0.864)

@@ -8529,7 +8529,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.874',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.875',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -38060,6 +38060,16 @@ uvRPaint=function(){UVR.want=false;const R=UVR.R,S0=UVR.src;if(!R||!S0)return;co
   UVR.apiN=apiArrN;UVR.apiSig=UVR.sig;UVR.apiK=k;UVR.apiT=t0;UVR.ver++;UVR.t=t0;UVR.n.paint++;UVR.n.ms=+(UVR.n.ms+performance.now()-t0).toFixed(2)};
 {const _a=uvPAfter;uvPAfter=function(){const r=_a.apply(this,arguments);if(!UVR.cv)UVR.apiCv=null;return r}}
 /* ===== end task API 26b ===== */
+/* ===== task API 24a (7 Dec 2026, speed row 24 'no garbage in the frame', tools/perf/api/api24a.py): lane A's Map key (mapKey, up to 30
+   times a second) built one long string over every clip; now the same inputs go into two 32-bit hashes and the key is a short string. ===== */
+const API24={h:new Int32Array(2),f:new Float64Array(1),i:null,n:0};API24.i=new Int32Array(API24.f.buffer);
+function apiHm(v){const H=API24.h;H[0]=Math.imul(H[0]^v,0x01000193);H[1]=Math.imul(H[1]^v,0x9E3779B1)+0x7F4A7C15}
+function apiHn(x){if(typeof x!=='number'){apiHs(x);return}API24.f[0]=x;apiHm(API24.i[0]);apiHm(API24.i[1])}
+function apiHs(x){if(x==null){apiHm(x===null?-11:-12);return}if(typeof x==='number'){apiHn(x);return}const s=typeof x==='string'?x:String(x);apiHm(-13-s.length);for(let i=0;i<s.length;i++)apiHm(s.charCodeAt(i))}
+mapKey=function(){const H=API24.h;H[0]=0x811c9dc5;H[1]=0x2545F491;API24.n++;apiHn(map.width);apiHn(map.height);apiHn(S.tracks.length);apiHn(mapLen());apiHn(NVr());apiHm(UI.lite?1:2);
+  const T=S.tracks;for(let ti=0;ti<T.length;ti++){const t=T[ti],C=t.clips;apiHm(-1);apiHs(t.color);for(let ci=0;ci<C.length;ci++){const c=C[ci];apiHm(-2);apiHn(c.start);apiHn(c.len);apiHm(c.mute?1:0);if(c.notes)apiHn(c.notes.length);else apiHs(c.buf);if(c.warp)apiHs(warpSig(c))}}
+  const Z=S.sections||[];for(let k=0;k<Z.length;k++){const sc=Z[k];apiHm(-3);apiHn(sc.start);apiHn(sc.len);apiHs(sc.color)}return H[0]+'|'+H[1]};
+/* ===== end task API 24a ===== */
 /* ===== lane F (task OV7 part b): the Mixer window takes an audio file as the reference song =====
    Dashed outline and one label while an audio file is dragged over the open Mixer; a drop calls refLoad (the same as the Map). Painted on enter and leave only. */
 let OV7M={el:null};
