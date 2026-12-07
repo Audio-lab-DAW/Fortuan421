@@ -14424,3 +14424,8 @@ Summary line: UP round 8 area 2 clean, no app change.
 ## 7 Dec 2026: task API run (worker 2: UP round 8 area 3)
 taskUP_3, 11, 19 pass (46 checks), mixer screenshots dark + Light clean (same look as round 7's build).
 Summary line: UP round 8 area 3 clean, no app change.
+
+## 7 Dec 2026: task API run (speed row 29, glass GPU timers in the performance report, v0.893)
+- While Performance > Record runs, each glass engine (arrangement, floating windows, devices panel) is timed on the graphics card; the report gets 'GLASS ON THE GRAPHICS CARD' (renders, GPU ms a second, ms a render). Nothing runs when not recording. taskAPI_29a passes; a 15 s recording in the cloud shows the part. Row 27 already existed (long frames). Lint and smoke pass.
+- Test on your Mac: record a performance report while playing with the mixer open and send it; its glass part shows which glass costs most.
+- Summary line: task API v0.893: glass GPU time per engine in the performance report (speed row 29).

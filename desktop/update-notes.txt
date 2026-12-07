@@ -58,3 +58,4 @@ v0.888: the Performance window's recording length (15 to 120 s) can be read agai
 v0.889: the light of a lit button (the red of solo) no longer looks cut off at the edge of the selected track: it carries on over it (task LSP 19).
 v0.891: light engine: a lit track button's glow is no longer cut off above the button (task LSP 20)
 v0.892: the Map strip's sound pictures (stereo dots, levels) draw 60 times a second instead of 120 on a fast screen; the song wave still scrolls every frame (task API, speed row 10).
+v0.893: the performance report (Performance > Record) shows how long each glass layer takes on the graphics card, so a report from your Mac tells which glass to make lighter (task API, speed row 29).
