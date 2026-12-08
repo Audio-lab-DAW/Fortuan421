@@ -35,6 +35,7 @@ function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===fa
     /* 8 Dec (Ilja: "can we do something about the glass effect there to save some CPU"): no glass behind the Mixer at all (section 18);
        the window and its tab take the solid look floating windows have when glass is off. UI.pr3Mg=false = glass in the gaps. */
     (UI.pr3Mg===false||UI.pr3Mo===false?'':'html body #mixWin.fwin.pr3ng,html body #mixWin.pr3ng>.fwh{background:rgb(var(--gtr2))!important}')+
+    (UI.pr3Mg===false||UI.pr3Mo===false||UI.pr3Fr===false?'':'html body #mixWin.pr3fr{isolation:isolate}html body #mixWin>canvas.pr3Fr{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;border-radius:inherit;display:block}')+
     (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}')+
     /* 8 Dec: what a layer list rebuild costs grows with the number of see-through, clipped or moved parts on the page (about 3,500 with the
        Mixer open). The tick marks of the pan dials (5 lines and the needle per dial, on every track header and Mixer strip) and the small
@@ -309,5 +310,29 @@ function pr3MoOnly(L){if(UI.pr3Mo===false||!L||!L.ids||!L.ids.size)return false;
 function pr3NoGl(){return UI.pr3Mg!==false&&UI.pr3Mo!==false}
 {const _gc=glfCands;glfCands=function(n){const L=_gc.apply(this,arguments);const w=document.getElementById('mixWin');const on=pr3NoGl();if(w&&w.classList.contains('pr3ng')!==on)w.classList.toggle('pr3ng',on);
   if(!on||!w)return L;return L.filter(x=>x[0]!==w&&!(x[0].parentElement===w&&x[0].classList.contains('fwh')))}}
+/* 19. A cheap frost for the Mixer (8 Dec, Ilja: "a much more CPU-friendly effect, still some of the refraction and the blur, a special glass
+   for the Mixer"). Instead of the live glass engine (section 18 took the Mixer off it): one tiny canvas behind the strips (1/8 of the window's
+   size, scaled up by the graphics card, which blurs it for free) holds a copy of the song view under the window, drawn a little magnified
+   towards the middle (the lens), darkened, with a light top edge and a darker bottom (the sheen). It is redrawn at most 5 times a second
+   while the Mixer is open; drawing a 150x60 px picture costs well under a millisecond. Only the gaps between the solid strips show it.
+   UI.pr3Fr=false = the plain solid window. */
+const PR3F={cv:null,g:null,t:0,tm:0,on:false};
+function pr3FrOn(){return pr3NoGl()&&UI.pr3Fr!==false}
+function pr3FrDraw(){const w=document.getElementById('mixWin');if(!w||w.hidden||!pr3FrOn()){if(PR3F.cv&&PR3F.cv.isConnected)PR3F.cv.remove();if(w)w.classList.remove('pr3fr');return}
+  let c=PR3F.cv;if(!c||c.parentElement!==w){c=PR3F.cv||document.createElement('canvas');c.className='pr3Fr';c.setAttribute('aria-hidden','true');PR3F.cv=c;PR3F.g=null;w.prepend(c)}
+  if(!w.classList.contains('pr3fr'))w.classList.add('pr3fr');
+  const R=w.getBoundingClientRect();if(R.width<20||R.height<20)return;const W=Math.max(8,Math.round(R.width/8/ZOOM)),H=Math.max(8,Math.round(R.height/8/ZOOM));
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;PR3F.g=null}const g=PR3F.g||(PR3F.g=c.getContext('2d',{alpha:false}));
+  g.setTransform(1,0,0,1,0,0);g.filter='none';g.globalAlpha=1;g.fillStyle='rgb(14,16,20)';g.fillRect(0,0,W,H);
+  try{const A=arr.getBoundingClientRect();if(A.width>4&&arr.width>4){const sx=W/R.width,sy=H/R.height,m=1.06,cx=W/2,cy=H/2,kx=arr.width/A.width,ky=arr.height/A.height;
+    /* the part of the song view under the window, magnified m times about the window's middle */
+    const x0=Math.max(A.left,R.left),y0=Math.max(A.top,R.top),x1=Math.min(A.right,R.right),y1=Math.min(A.bottom,R.bottom);
+    if(x1>x0&&y1>y0){g.filter='blur(1.2px)';g.globalAlpha=.75;const dx=cx+((x0-R.left)*sx-cx)*m,dy=cy+((y0-R.top)*sy-cy)*m;
+      g.drawImage(arr,(x0-A.left)*kx,(y0-A.top)*ky,(x1-x0)*kx,(y1-y0)*ky,dx,dy,(x1-x0)*sx*m,(y1-y0)*sy*m);g.filter='none';g.globalAlpha=1}}}catch(e){}
+  /* sheen: light along the top, a soft dark fall towards the bottom, faint light on the side rims */
+  let gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'rgba(255,255,255,.16)');gr.addColorStop(.06,'rgba(255,255,255,.05)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=gr;g.fillRect(0,0,W,H);
+  gr=g.createLinearGradient(0,0,W,0);gr.addColorStop(0,'rgba(255,255,255,.07)');gr.addColorStop(.03,'rgba(255,255,255,0)');gr.addColorStop(.97,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(255,255,255,.07)');g.fillStyle=gr;g.fillRect(0,0,W,H)}
+setInterval(()=>{try{const w=document.getElementById('mixWin');if(!w||w.hidden||document.hidden){if(PR3F.cv&&PR3F.cv.isConnected&&(!w||!pr3FrOn()))pr3FrDraw();return}
+  const now=performance.now();if(!play.on&&now-PR3F.t<1000&&!dirty)return;PR3F.t=now;pr3FrDraw()}catch(e){}},200);
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
