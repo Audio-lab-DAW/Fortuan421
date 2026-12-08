@@ -14,6 +14,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 ## Effects
 - [Auto Filter](auto-filter.md) — Twelve-model self-moving filter (12/24 dB LP/HP, BP, Notch, Peak, Formant vowels, Comb, and Hi-Fi Ladder/Diode/MS-20) with tempo-synced LFO, bipolar envelope follower, Drive, and 2× Hi-Fi mode.
 - [Black Hole](black-hole.md) — Pulls long pads and tails into a shrinking, darkening, redshifted fall (421Thalamus).
+- [Clipper](clipper.md) — Hard-to-soft peak clipper with up to 8× Minimum/Linear-phase oversampling, 4× true-peak safety, live transfer curve, cut strip, 300 ms scope, Gain match, and Hear what is cut (delta).
 - [Clouds](clouds.md) — Granular texture effect with up to 64 overlapping grains, pitch shift and scatter, reverse, freeze drone, feedback wash, and interactive grain display.
 - [Compressor](compressor.md) — Channel and bus compressor with transfer curve, gain-reduction history, external sidechain, detector peak/RMS blend, key high-pass, and parallel mix.
 - [Ducker](ducker.md) — Audio-rate sidechain ducker with mixer cable window, live and preview curves, look-ahead, filtered and 32-band Spectral focus, single-band clash ducking, and one-click return tail ducking.
