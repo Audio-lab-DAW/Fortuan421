@@ -15683,3 +15683,9 @@ Summary line: task NB (alengine 1.27): the Gate's Hold at 0 ms really holds 0 ms
 - Likely: taskNP_21.py: the test was last changed by: 6c121e96 v0.742: task NP 21 (lane V): the displays of user devices, script devices and script instruments read
 - Likely: taskXT_DL6.py: the test was last changed by: 64686f47 v0.643: task XT-DL6, move a control within its container, rules per layout, the Workshop Controls pic
 - Installed apps keep v0.907. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+
+## 2026-12-08: task GEM run (user manual: Limiter)
+- Standing work rotation: checked `docs/lanes/qa-queue.md` (all current lines 5–19 still have `(API` notes), then rotated to standing work (1) user manual and wrote `docs/manual/limiter.md` plus updated `docs/manual/index.md` (19 pages total).
+- Covers Limiter's 4-second live level/GR history display, all 3 picture handles, Transparent / Punchy / Aggressive / True peak 4x styles (and ITU-R BS.1770 4× error-signal clipper), all 5 knobs and Output-vs-Ceiling behaviour, Dual Path Latency stand-in, Clip-card one-click master limiter, all 18 presets, 4 recipes, and troubleshooting — verified against `index.html` (`ND('limit')`, `al-limit`, `SQTP`, `ingLimit`, `FXSPEC.limit`) and `native/engine/core/dev_dynamics.h`.
+- Small polish note for lane E / N: in `ingLimit` (`index.html` line 28652), the bottom label renders the raw key `tp4` instead of `True peak 4x` and appends `· sample peak` when `p.tp` is false even though `SQTP` always runs 4× true-peak detection.
+Summary line: task GEM: added Limiter user manual page (`docs/manual/limiter.md`) and updated `docs/manual/index.md`.
