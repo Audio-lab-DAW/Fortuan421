@@ -71,7 +71,10 @@
     else if(soft||(mx>=150&&(mx-mn)/mx>=.3)||mx>=218)c='rgb('+v.slice(0,3).map(Math.round).join(',')+')'}
    /* task LSP 23 (Ilja, 8 Dec 21:38): the yellow automation lanes button is lit by its yellow text and rim over a faint wash, so its paint
       alone did not count as a lamp; such a button shines in its own text colour, as strong as the other lit buttons */
-   if(c==null&&el.matches(TINT)){const t=lspRgb(s.color);if(t&&t[3]>=.5&&Math.max(t[0],t[1],t[2])>=150)c='rgb('+t.slice(0,3).map(Math.round).join(',')+')'}}
+   if(c==null&&el.matches(TINT)){const t=lspRgb(s.color);if(t&&t[3]>=.5&&Math.max(t[0],t[1],t[2])>=150)c='rgb('+t.slice(0,3).map(Math.round).join(',')+')'}
+   /* task SPB (Ilja, 8 Dec 21:48): a lit button can name its lamp colour in CSS (--lspLamp), when its paint is dark or a faint wash: the Mixer
+      button shines in the theme's blue, the Spectrum button next to it in violet, and each lights the other */
+   if(c==null){const t=lspRgb(s.getPropertyValue('--lspLamp'));if(t)c='rgb('+t.slice(0,3).map(Math.round).join(',')+')'}}
   paint.set(el,{key,c});return c}
  const HGT=new WeakMap();
  function lspHeight(el){const key=RCV.length+'|'+(typeof el.className==='string'?el.className:'');let h=HGT.get(el);if(h&&h.key===key)return h.v;let v=0;for(const m of LSP_MAP)if(el.matches(m[0])){v=m[1];break}HGT.set(el,{key,v});return v}
