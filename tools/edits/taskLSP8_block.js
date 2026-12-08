@@ -21,9 +21,9 @@
      by angle, so there is no seam), never on the controls themselves; glass shows the lamp mirrored instead and keeps shadows fainter and crisper. */
 (function lspLight(){const G='var(--lspC,var(--lfGlow,var(--tm-accent,#4c8dff)))',mix=(p,w)=>'color-mix(in srgb,'+(w?'color-mix(in srgb,'+G+' '+(100-w)+'%,#fff)':G)+' '+Math.max(0,+p).toFixed(1)+'%,transparent)',
  grp=['.seg','.abt','.etm','.ndtb','.eqty'],GRP=grp.join(','),LIT=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
- LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm',-1.5]/* task LSP 4: a level meter is a sunk-in light of its own */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
+ LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5]/* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
- REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',st=document.createElement('style'),
+ REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',WELL='#hdrin .hdr .hb'/* task LSP 22: the track volume slider, a well cut into the header */,st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',
  ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master'},{sel:'#mixWin .mx.master'}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
@@ -45,6 +45,10 @@
   '.lspL>.lspM::before,.lspL>.lspM::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--hi);-webkit-mask:var(--r);mask:var(--r)}'+
   '.lspL>.lspM::after{box-shadow:var(--hi2,none);-webkit-mask:var(--r2,none);mask:var(--r2,none)}'+
   '.lspL>.lspG>b{position:absolute;inset:0;opacity:.33;background-size:128px 128px}'+
+  /* task LSP 22: the track volume slider is a well in the header even with no lamp near: the top wall in shade, a faint lit bottom wall, the outer bottom lip catching the room light */
+  'html body #hdrin .hdr .hb{box-shadow:0 1px 0 rgba(255,255,255,.1),0 -1px 0 rgba(0,0,0,.45)!important}'+
+  /* the walls' shade lies over the handle and the readout too (they sit down in the well), on a plain static layer of the slider itself */
+  'html body #hdrin .hdr .hb::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;box-shadow:inset 0 2px 3px rgba(0,0,0,.9),inset 1px 0 2px rgba(0,0,0,.35),inset 0 -1px 0 rgba(255,255,255,.06)}'+
   '.lspL>.lspF{opacity:.055;background-size:128px 128px;background-image:'+flat+'}'+
   '.lspL>.lspS{background:linear-gradient(180deg,'+mix(26,35)+','+mix(9,20)+' 42%,transparent);transform:perspective(60px) rotateX(-16deg);transform-origin:50% 0;filter:blur(.6px)}'+
   /* task LSP 15: the picture tile of a track floats a little above the header: a close, soft shadow */
@@ -155,11 +159,15 @@
      let vx=qx-cx,vy=qy-cy;const m=Math.hypot(vx,vy)||1;vx/=m;vy/=m;if(I>.02)near.push({L,d,I,vx,vy,ang:Math.atan2(vx,-vy)*180/Math.PI})}
     if(!near.length)continue;const R=box(el);if(!R)continue;near.sort((a,b)=>b.I-a.I);near.length=Math.min(near.length,2);
     /* task LSP 7: bevel shading. v = the direction to the lamp; an inset shadow moved away from the lamp lies on the edge that faces it */
-    const pe=el.parentElement;let mk=mats.get(pe);if(mk===undefined){mk=lspMat(el,fx)[0];mats.set(pe,mk)}const glass=mk==='glass',up=H>0,A=Math.abs(H),bw=Math.min(2.2,.5+A*.3),
+    const pe=el.parentElement;let mk=mats.get(pe);if(mk===undefined){mk=lspMat(el,fx)[0];mats.set(pe,mk)}const glass=mk==='glass',up=H>0,wl=!up&&el.matches(WELL),A=Math.abs(H),bw=Math.min(2.2,.5+A*.3),
      fall=q=>{const L=q.L,rx=L.w/2+RIM*FAR,ry=L.h/2+RIM*FAR,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let m='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,#000 '+(c0*100).toFixed(1)+'%';
       for(const u of [.15,.3,.45,.6,.8])m+=',rgba(0,0,0,'+Math.exp(-2.5*u).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return m+',transparent 100%)'},
      shade=(q,F)=>{const o=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))*(q.L.frame?1:1/q.L.pow))*GN*(q.L.frame?.55:1)*F,x=q.vx,y=q.vy,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k));/* the highlight is a hairline: one device pixel */
       const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(Math.min(100,84*o),60)+',inset '+f2(-x*bw*.7)+' '+f2(-y*bw*.7)+' '+f2(bw*1.3)+' '+mix(Math.min(26,7*o),25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+Math.min(.4,.14*o).toFixed(3)+')'
+       :wl?/* task LSP 22 (Ilja, 8 Dec 15:56): the track volume slider reads as a real well. The lip on the lamp's side throws a deep soft shadow into it; the far wall takes the light as a soft band
+       that fades down into the floor (no hard line on the border); and the outer lip on the lamp's side, the one edge that looks at the lamp, catches a thin highlight outside the well */
+       'inset '+f2(-x*A*.9)+' '+f2(-y*A*.9)+' '+f2(A*1.2)+' rgba(0,0,0,'+Math.min(.75,.6*o).toFixed(3)+'),inset '+f2(x*A*.5)+' '+f2(y*A*.5)+' '+f2(A*.9)+' '+mix(Math.min(50,34*o),25)+
+       ','+f2(x*hl)+' '+f2(y*hl)+' 0 '+mix(Math.min(85,55*o),55)
        :'inset '+f2(-x*A*.7)+' '+f2(-y*A*.7)+' '+f2(A*.8+.4)+' rgba(0,0,0,'+Math.min(.7,.5*o).toFixed(3)+'),inset '+f2(x*hl)+' '+f2(y*hl)+' 0 '+mix(Math.min(90,46*o),50)+
        /* task LSP 17 (Ilja, 7 Dec 04:44): the lit far wall shows how deep the slot is: under the hairline a soft band as deep as the shade on the lamp's side */
        ',inset '+f2(x*A*.75)+' '+f2(y*A*.75)+' '+f2(A*.7+.3)+' '+mix(Math.min(34,18*o),20)},
