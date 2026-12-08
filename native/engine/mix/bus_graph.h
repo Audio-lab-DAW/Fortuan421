@@ -62,7 +62,13 @@ struct BusConn { int from = -1; bool send = false; float level = 1; mutable floa
 struct BusNode {
     std::string id, kind;                    // kind: "audio", "group", "return"
     std::vector<float> srcL, srcR; bool hasSrc = false, srcMono = false;
+    // task SM (seamless reload, 8 Dec 2026): a chain kept from an earlier graph still reads that graph's RenderContext; this
+    // keeps that graph (emptied) alive as long as the chain is. Declared before the chain, so it is let go after it.
+    std::shared_ptr<void> chainHold;
     std::unique_ptr<Chain> chain;
+    // task SM: what the scene built the instrument and the chain from, numbers and on/off knobs left out (those go as live
+    // values); two graphs with the same signature for a track can hand the playing instrument and devices over. Empty: never.
+    std::string instSig, chainSig; JValue instCfg;
     int delay = 0;                           // delay compensation in samples
     std::vector<float> dlL, dlR; size_t dlPos = 0;
     float vol = 1, pan = 0;
@@ -241,7 +247,9 @@ struct BusGraph {
         else { const double f = (w - tmW[i - 1]) / (tmW[i] - tmW[i - 1]); t = tmT[i - 1] + f * (tmT[i] - tmT[i - 1]); b = tmB[i - 1] + f * (tmB[i] - tmB[i - 1]); }
         ctx.tempoHere(t, b - (double)pos * t / (60.0 * sr));
     }
+    std::shared_ptr<void> masterHold;        // task SM: see BusNode::chainHold
     std::unique_ptr<Chain> masterChain;
+    std::string masterSig;                   // task SM: see BusNode::chainSig
     std::vector<BusNode> nodes;
     std::vector<BusConn> masterIn;
     int nudgeLead = 0;                       // task NB H29: the early shift in samples (every source waits it: part of the lead)

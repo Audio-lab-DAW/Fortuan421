@@ -102,3 +102,4 @@ v0.908+: task NB build for alengine 1.26 (band-limited pitched reads in Sampler,
 v0.908+: task NB build for alengine 1.27 (the Gate's Hold at 0 ms holds 0 ms: task GEM's note); ci_local 59/59 + app 3/3
 v0.908+: retry 1 of alengine 1.27 (no tag about 170 min after the 04:09 UTC request; run not readable from here: repo now Fortuan421, outside this run's GitHub access); ci_local PASS 59/59 + app 3/3
 v0.908+: task NB build for alengine 1.28 (Chorus Rate sync follows the tempo; Bitcrusher Anti-alias before the hold: task GEM's notes); ci_local 60/60 + app 3/3
+v0.931: task SM build for alengine 1.29 (seamless reload: adding a track while playing keeps every other track's voices, tails and gain; nb_seamless_check 7/7, engine_project_test 13/13, nb_twobuf_check 34/34)
