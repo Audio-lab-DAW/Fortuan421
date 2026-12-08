@@ -9,20 +9,20 @@
 ## Done
 - 2026-12-06: investigated `glass_gs2.py`, `taskLT_3a_electron.js`, `taskPW_2.py` (`al-mdclip` subnormal bug); fixed `taskLT_4.py` and `taskPA_1.py`.
 - 2026-12-07: standing (1) manual — 12 pages (`echo-tape.md`..`sub.md`) + `docs/manual/index.md`; standing (2) missing UI tests — `taskMQ_1.py` (`GEM-1`)..`taskSC_L2.py` (`GEM-12`, all SC A–L2 covered; API verified & activated `GEM-7`..`GEM-12`).
-- 2026-12-08: standing (1) manual — `acid.md`, `auto-filter.md`, `gate.md`, `limiter.md`, `clipper.md`, `transient-shaper.md`, `chorus.md`, `bitcrusher.md` + `docs/manual/index.md` (23 pages); standing (2) missing UI tests — `taskOV_S18.py` (`GEM-13`), `taskDS_B2.py` (`GEM-14`), `taskDS_T1.py` (`GEM-15`), `taskOV7.py` (`GEM-16`), `taskOV_H12.py` (`GEM-17`), `taskOV_H13.py` (`GEM-18`), `taskOV4.py` (`GEM-19`), `taskOV5.py` (`GEM-20`).
+- 2026-12-08: standing (1) manual — `acid.md`, `auto-filter.md`, `gate.md`, `limiter.md`, `clipper.md`, `transient-shaper.md`, `chorus.md`, `bitcrusher.md`, `ott.md` + `docs/manual/index.md` (24 pages); standing (2) missing UI tests — `taskOV_S18.py` (`GEM-13`)..`taskOV5.py` (`GEM-20`).
 
 ## Next
 - Check `RUN_TASK`, any one-off `- [ ]` in `docs/lanes/gem-queue.md`, or rotate standing work:
-  - Next in rotation: standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if none, standing (1) user manual — next page `docs/manual/ott.md` (or `de-esser.md`, `phaser.md`, `stereo-imager.md`) + `docs/manual/index.md`.
-  - Then standing (2) missing UI test (`# for: task GEM-21`) — candidate without `task*.py`: `task OV6b` (tooltip bar & `INS` knob values, v0.468).
+  - Next in rotation: standing (2) missing UI test (`# for: task GEM-21`) — candidate without `task*.py`: `task OV6b` (tooltip bar & `INS` knob values, v0.468).
+  - Then standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if none, standing (1) user manual — next page `docs/manual/de-esser.md` (or `phaser.md`, `stereo-imager.md`, `multiband-dynamics.md`) + `docs/manual/index.md`.
 
 ## Open notes
 - `docs/lanes/qa-queue.md`: all current lines (5–19) have `(API` notes.
-- `docs/manual/index.md` lists 23 pages (7 instruments + 17 effects entries, Fractal listed in both).
+- `docs/manual/index.md` lists 24 pages (7 instruments + 18 effects entries, Fractal listed in both).
 - Pending headless verification by API/QA: `taskOV_S18.py` (`GEM-13`)..`taskOV5.py` (`GEM-20`). Next GEM test tag: `GEM-21`.
 - Small notes for other lanes (`index.html` / `native/`):
   - Lane A: `dsmAct` (35939) early return on 0 matches leaves `.dsmc`; `dsT1Tick` (28236) freezes `#dsBeat`/`#dsOrb` when `ck` is `.tmc`; `frame0` (41315) runs `stClk` before `dsT1Tick`.
-  - Lane E / N / I: `ingLimit` (28652) shows raw `tp4` & `· sample peak` when `tp` is false; `ND('crush')` `hint` (41790) omits green Mix dot & preview (41802) clamps before quantising and omits `fold`.
+  - Lane E / N / I: `ingLimit` (28652) shows raw `tp4` & `· sample peak` when `tp` is false; `ND('crush')` `hint` (41790) omits green Mix dot & preview (41802) clamps before quantising and omits `fold`; `DV-7` (37556) omits `DVPIC[ty]={lay:dvpAnchored}` for `limit`/`clip`/`ott`/`gate`; `ingOTT` (28665) clamps positive upward net gain to `0`; `HND.ott` (8988) stacks white `Downward` & green `Upward` at `x=w-14` & `vizHelp.ott` (8769) omits handles.
   - Lane F: `openProjectBlob` (11727) early returns leave `ovProg('open')` up; `#ov7d` (38160) misses pointer `W9DRAG` on `#mixWin .slot[data-fid]` (7958); `importTo` (6048) floors fractional beats; `w9Menu` Back (19961) restores stale `main` HTML; `html body #ctxm.ovnLogM` (3993) beats Solid glass (`body.gls`, 2184); `OV4B` Tab (37544) steals focus from stacked `#cdlg`/`#dlg` & lets Shift+Tab escape `#stq`/`#impq` on non-first radio; global Esc (38601) checks `#mset`/`#np`/`#set`/`#ib` before `#dlg`; `ovnLog()` (36583) dismisses `keep:true` cards (incl. `#sgCard` not in `OVN.log`); `notify()` (36603) shares `c.hold` between hover and focus.
   - Lane G: `scjBar` (51966) clips `x1 = w - 10` under `UI.tracksRight`; `#scBarsChk` (28170) omits `CLC.clear()`.
   - Lane L / K / I: Clouds `hint` (34903); `afilt` `hint` (41726), `talk` `lamt:0`, `negc` `res:-0.8`; Gate `hold:0` -> 40 ms (`al-gate` 41447 / `al-mxgate` 36856); `acidDev` (5436) lacks Triangle button; Acid `Sub` pre-filter native (`acid.cpp` 112) vs post-filter web (13365); Chorus `Mix` keeps 50% dry at 100%, Dimension `Width` 50%/100% aligns L/R, `ND('chorus')` `hint` omits purple dot & cyan y-drag inverted; Bitcrusher web `Anti-alias` (`al-crush` 41447) steps inside downsampled hold loop (native fixed in alengine 1.28).
