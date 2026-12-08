@@ -23,6 +23,7 @@
 #include "../dsp/al_dsp.h"
 #include "builtin_samples.h"
 #include "instrument.h"
+#include "../dsp/al_sincread.h"
 
 namespace al {
 namespace inst {
@@ -210,6 +211,8 @@ protected:
             const int m = std::min(n - i, ck_);
             double pm[CK];
             for (int j = 0; j < m; j++) { pm[j] = pitchMod(sr_); oL_[j] = oR_[j] = 0; }
+            int ng = 0; for (int k = 0; k < nv_; k++) if (vo_[k].go) ng += vo_[k].ng;
+            hq_ = ng <= 32;   // task NB (8 Dec): the band-limited read up to 32 grains at once (the web's Hi-Fi rule)
             for (int k = 0; k < nv_; k++) if (vo_[k].go) render(vo_[k], m, pm);
             for (int j = 0; j < m; j++) { L[i + j] = (float)oL_[j]; R[i + j] = (float)oR_[j]; }
             i += m; ck_ -= m;
@@ -308,9 +311,12 @@ private:
             }
         }
     }
-    static double read(const std::vector<float>& c, double x) {   // 4-point cubic (Hermite), around the loop of the whole sample
+    // 4-point cubic (Hermite), around the loop of the whole sample; pitched up (speed above 1, up to 32 grains): the
+    // band-limited read of dsp/al_sincread.h (task NB, 8 Dec: lane N's SQRD), so high notes do not fold back
+    double read(const std::vector<float>& c, double x, double speed) const {
         const long N = (long)c.size(), i = (long)x; const double f = x - (double)i;
         auto at = [&](long k) -> double { k %= N; if (k < 0) k += N; return (double)c[(size_t)k]; };
+        if (hq_ && std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed);
         const double y0 = at(i - 1), y1 = at(i), y2 = at(i + 1), y3 = at(i + 2);
         const double c1 = .5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - .5 * y3, c3 = .5 * (y3 - y0) + 1.5 * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;
@@ -336,7 +342,7 @@ private:
                 double pos = st + (rv ? sl - tr : tr);
                 if (pos >= len) pos -= len;
                 if (pos >= len || pos < 0) pos = 0;
-                const double y = read(c, pos) * w * (e0 + de * (j + 1));
+                const double y = read(c, pos, inc * pmv[j]) * w * (e0 + de * (j + 1));
                 tr += inc * pmv[j]; l += dl; r += dr;
                 oL_[j] += y * l; oR_[j] += y * r;
             }
@@ -345,6 +351,8 @@ private:
         v.e = e0 + de * n;
     }
 
+    const dsp::SincBank& sb_ = dsp::sincBank();   // built with the instrument, off the audio thread
+    bool hq_ = true;
     Field F_;
     bool fieldOn_ = false;
     Par par_{};

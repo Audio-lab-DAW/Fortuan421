@@ -140,6 +140,11 @@
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.09 (task BH2, AGC review 10b): Black Hole's Space crossfades its swell tap bank (Curve below 0) and its diffusers
 //   (Expanse) over 30 ms when they change, a newer change waits for the fade. No message changed.
+// alengine 1.26 (task NB, 8 Dec, lane N's 'NB still needs SQRD'): BAND-LIMITED PITCHED READS. The Sampler (all modes),
+//   Emit and Vector Grain read their sample through dsp/al_sincread.h (Kaiser sinc, 32 taps, cut-off lowered in quarter-octave
+//   bands) when a note plays it faster than recorded, so high notes do not fold back (a 20 kHz file an octave up: 0.6 dB ->
+//   -83 dB against a 3 kHz one); at speed 1 or slower the 4-point cubic as before. Grains: up to 64 at once (Sampler), 32
+//   (Emit, Vector Grain), then the cubic. Check nb_sincread_check.
 // alengine 1.25 (task NB, task API's 'NB needs' of 7 Dec): CLIP ENVELOPES. A clip of "clips" or "aclips" may carry
 //   "env":{"vol"|"pan"|"cut"|"res":[[beat in the clip, value 0..1, curve],...]} (the page's c.env without the lanes that are
 //   off); MIDI clips also "fi"/"fo" (beats), "gain" (dB), "ki"/"ko" (fade curve exponents). Played as the web engine's clipChain
@@ -2545,7 +2550,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.25\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.26\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

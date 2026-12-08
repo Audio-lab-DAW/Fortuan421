@@ -25,6 +25,7 @@
 #include <vector>
 #include "builtin_samples.h"
 #include "instrument.h"
+#include "../dsp/al_sincread.h"
 
 namespace al {
 namespace inst {
@@ -344,9 +345,12 @@ private:
             for (double* z : {&a.z1, &a.z2, &a.z3, &a.z4}) if (std::fabs(*z) < 1e-30) *z = 0;
         }
     }
-    double read(const std::vector<float>& c, double x) const {   // 4-point cubic (Hermite)
+    // 4-point cubic (Hermite); pitched up (speed above 1) with up to 32 particles: the band-limited read of
+    // dsp/al_sincread.h (task NB, 8 Dec: lane N's SQRD, the web's Hi-Fi rule), so high notes do not fold back
+    double read(const std::vector<float>& c, double x, double speed) const {
         const long N = (long)c.size(), i = (long)x; const double f = x - (double)i;
         auto at = [&](long k) -> double { return k < 0 || k >= N ? 0.0 : (double)c[k]; };
+        if (np_ <= 32 && std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed);
         const double y0 = at(i - 1), y1 = at(i), y2 = at(i + 1), y3 = at(i + 2);
         const double c1 = .5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - .5 * y3, c3 = .5 * (y3 - y0) + 1.5 * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;
@@ -371,7 +375,7 @@ private:
                 double x = 0;
                 for (Grain* g : {&a.g0, &a.g1}) {
                     if (!g->on) continue;
-                    if (g->pos >= 0 && g->pos < len) x += read(c, g->pos) * win_[(int)((long)g->i * SN / g->n)];
+                    if (g->pos >= 0 && g->pos < len) x += read(c, g->pos, g->inc * pm) * win_[(int)((long)g->i * SN / g->n)];
                     g->pos += g->inc * pm;
                     if (++g->i >= g->n) g->on = 0;
                 }
@@ -397,6 +401,7 @@ private:
     int flags_[9] = {1, 0, 0, 0, 0, 0, 0, 0, 1};
     int sh_[2] = {0, 0}, tg_[2] = {0, 0};
     int np_ = 0;
+    const dsp::SincBank& sb_ = dsp::sincBank();   // built with the instrument, off the audio thread
     long cnt_ = 0;
     float win_[SN + 1];
     float pm_[kSpan];

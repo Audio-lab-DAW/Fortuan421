@@ -26,11 +26,14 @@
 #include "../dsp/al_dsp.h"
 #include "builtin_samples.h"
 #include "instrument.h"
+#include "../dsp/al_sincread.h"
 
 namespace al {
 namespace inst {
 
 namespace {
+// the band-limited read's table is built when the program starts, never on the audio thread (task NB, 8 Dec)
+[[maybe_unused]] const bool kSincWarm = (dsp::sincBank(), true);
 using Chan = smp::Chan;
 
 using smp::Buf;
@@ -180,11 +183,13 @@ protected:
             for (V& v : v_) v.gl = v.gr = 0;
             if (anyGrain_) {
                 anyGrain_ = false;
+                const bool hq = nGr_ <= 64;   // more than 64 grains at once: the cubic read (as the web's Hi-Fi above 32 particles)
+                nGr_ = 0;
                 for (G& gr : g_) {
                     if (!gr.on) continue;
                     V& v = v_[gr.v];
                     const double w = win(gr.age / gr.len);
-                    double a, b; read(v, gr.pos, a, b);
+                    double a, b; read(v, gr.pos, a, b, hq ? gr.inc * tf : 1); nGr_++;
                     v.gl += a * w * gr.pl; v.gr += b * w * gr.pr;
                     gr.pos += gr.inc * tf; gr.age += 1;
                     if (gr.age >= gr.len || gr.pos >= (double)v.buf.L->size()) gr.on = false; else anyGrain_ = true;
@@ -204,10 +209,10 @@ protected:
                     xl = v.gl; xr = v.gr;
                 } else {
                     const double N = (double)v.buf.L->size();
-                    double a, b; read(v, v.pos, a, b);
+                    double a, b; read(v, v.pos, a, b, v.base * tf);
                     if (v.loop && v.xf > 0 && v.pos > v.s1 - v.xf) {   // crossfade into the loop's start
                         const double f = (v.pos - (v.s1 - v.xf)) / v.xf;
-                        double c, d; read(v, v.pos - (v.s1 - v.s0), c, d);
+                        double c, d; read(v, v.pos - (v.s1 - v.s0), c, d, v.base * tf);
                         a = a * (1 - f) + c * f; b = b * (1 - f) + d * f;
                     }
                     const double edge = std::min(1.0, (N - 1 - v.pos) / (.002 * sr_));   // the sample's own end: no click
@@ -255,8 +260,9 @@ private:
     double win(double x) const { const double f = std::max(0.0, std::min(1.0, x)) * kHann; const int i = std::min(kHann - 1, (int)f); return hann_[i] + (hann_[i + 1] - hann_[i]) * (f - i); }
     void useBuiltIn() { buf_ = builtIn(bufId_ == "@glass" || bufId_ == "@rain" ? bufId_ : std::string("@choir"), sr_); }
     void kill(V& v) { v.on = false; for (G& g : g_) if (g.on && &v_[g.v] == &v) g.on = false; }
-    // a 4-point cubic read of the voice's sample (backwards when Rev is on); silence outside it
-    void read(const V& v, double x, double& a, double& b) const {
+    // a 4-point cubic read of the voice's sample (backwards when Rev is on); silence outside it. Pitched up (speed above 1):
+    // the band-limited read of dsp/al_sincread.h (task NB, 8 Dec: lane N's SQRD), so high notes do not fold back
+    void read(const V& v, double x, double& a, double& b, double speed) const {
         const std::vector<float>& l = *v.buf.L; const std::vector<float>& r = *v.buf.R;
         const long N = (long)l.size(), i = (long)std::floor(x); const double f = x - i;
         auto at = [&](const std::vector<float>& c, long k) -> double { if (k < 0 || k >= N) return 0; return c[v.rev ? N - 1 - k : k]; };
@@ -265,8 +271,15 @@ private:
             const double c1 = .5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - .5 * y3, c3 = .5 * (y3 - y0) + 1.5 * (y1 - y2);
             return ((c3 * f + c2) * f + c1) * f + y1;
         };
+        if (speed > 1.0001) {
+            a = dsp::sincRead(sb_, [&](long k) { return at(l, k); }, x, speed);
+            b = &r == &l ? a : dsp::sincRead(sb_, [&](long k) { return at(r, k); }, x, speed);
+            return;
+        }
         a = cub(l); b = &r == &l ? a : cub(r);
     }
+    const dsp::SincBank& sb_ = dsp::sincBank();   // built here, off the audio thread
+    int nGr_ = 0;   // grains sounding on the last frame
     // a grain for voice v at the note's time t: Position moved by Scan, scattered by Spray; Pitch spray; a place in the field
     void spawn(V& v, int vi, double t) {
         G* gr = nullptr;

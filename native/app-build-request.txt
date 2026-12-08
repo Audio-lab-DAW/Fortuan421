@@ -98,3 +98,4 @@ v0.904+: task NB build for alengine 1.22 (Hall reverb and Bouncing ball: flush-t
 v0.907+: task NB build for alengine 1.23 (a sidechain key whose track is gone, or that would close a loop, plays as no key: the song loads in 421Thalamus); ci_local 55/55 + app 3/3
 v0.908+: task NB build for alengine 1.24 (pre-fader sends: a send with "pre":true takes the track before its fader and pan); ci_local 56/56 + app 3/3
 v0.908+: task NB build for alengine 1.25 (clip envelopes vol/pan/cut/res on audio and MIDI clips, MIDI clip fades; task API's NB needs); ci_local 57/57 + app 3/3
+v0.908+: task NB build for alengine 1.26 (band-limited pitched reads in Sampler, Emit, Vector Grain: lane N SQRD); ci_local 58/58 + app 3/3
