@@ -80,7 +80,7 @@ function pr3AnScan(){if(UI.pr3An===false){for(const[a] of PR3A){try{a.play()}cat
    the user's Mac). The step now only writes. An animation that the styles ended (button switched off) tells us with its 'cancel' event; if a
    step moved it once more before that event arrived, it is ended again there, so it cannot stay on. */
 function pr3AnGone(e){const a=e&&e.target;if(!a)return;if(PR3A.delete(a)&&e.type==='cancel'){try{a.cancel()}catch(x){}}}
-function pr3AnStep(now){pr3AnR=0;if(!PR3A.size||UI.pr3An===false)return;if(now-pr3AnT>=33&&pr3DomAt(now)){pr3AnT=now;for(const[a,o] of PR3A){try{const tg=a.effect&&a.effect.target;if(tg&&tg.isConnected)a.currentTime=o.off+now;else PR3A.delete(a)}catch(e){PR3A.delete(a)}}PR3.anStep=(PR3.anStep||0)+1}
+function pr3AnStep(now){pr3AnR=0;if(!PR3A.size||UI.pr3An===false)return;if(UI.pr3Sl!==false&&UI.pr3Dom!==false&&pr3MixOn()?(now-pr3AnT>=50&&pr3SlowAt(now)):(now-pr3AnT>=33&&pr3DomAt(now))){/* 8 Dec: with the Mixer open, moving these on is a layer list rebuild each time: it now goes with the slow frames (about 15 a second) */pr3AnT=now;for(const[a,o] of PR3A){try{const tg=a.effect&&a.effect.target;if(tg&&tg.isConnected)a.currentTime=o.off+now;else PR3A.delete(a)}catch(e){PR3A.delete(a)}}PR3.anStep=(PR3.anStep||0)+1}
   pr3AnR=requestAnimationFrame(pr3AnStep)}
 setInterval(()=>{try{pr3AnScan()}catch(e){}},400);document.addEventListener('animationstart',()=>{setTimeout(()=>{try{pr3AnScan()}catch(e){}},0)},true);
 /* 8 Dec (native 0.910 trace + Chromium source): the largest single item left on the page thread with the Mixer open is the full rebuild of the
