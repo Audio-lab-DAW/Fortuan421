@@ -8542,7 +8542,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.932',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.933',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -39858,21 +39858,38 @@ const MACM={tries:0,tm:0,said:false,n:{fail:0,auto:0},start:()=>ctlStart(),page:
   const go=(A,sx)=>{CTL.acc=A;CTL.sysex=sx;CTL.err=null;MACM.tries=0;if(!UI.ctlSeen){UI.ctlSeen=1;saveUI()}ctlG();ctlScan(true);A.onstatechange=()=>ctlScan(false);
     if(MACM.said){MACM.said=false;try{notify({id:'macMidi',text:'MIDI is on: your MIDI devices connect when you plug them in.',kind:'done'})}catch(e){}}ctlPagePaint()};
   const fail=e=>{CTL.started=false;MACM.n.fail++;CTL.err=(e&&e.name?e.name+': ':'')+((e&&e.message)||String(e||'unknown')).replace(/\.$/,'');console.warn('Fortuan 4:2:1 MIDI did not start',CTL.err);
+    if(macmHeal(e))return ctlPagePaint();
     if(MACM.tries<3){const w=[3000,10000,30000][MACM.tries++];MACM.tm=setTimeout(()=>{MACM.tm=0;if(!CTL.acc&&!UI.ctlStop)ctlStart()},w)}
     else if(!MACM.said){MACM.said=true;const txt=window.audiolabDesktop?'MIDI could not start ('+CTL.err+'). Your MIDI devices are not connected. Save, then quit and open Fortuan 4:2:1 again to connect them.':'MIDI could not start ('+CTL.err+'). Reload the page to try again.';
       try{if(!notify({id:'macMidi',text:txt,kind:'warn',keep:true}))toast(txt)}catch(x){toast(txt)}}
     ctlPagePaint()};
   navigator.requestMIDIAccess({sysex:true}).then(A=>go(A,true),()=>navigator.requestMIDIAccess().then(A=>go(A,false))).catch(fail)}}
+/* v0.933 (task MAC 2, the user: "any MIDI device just works when you plug it in, for everybody that installs this app"): on a Mac the
+   failed start cannot clear while the app runs, so the desktop app restarts itself once (the shell's al:midi-relaunch, which asks to save
+   first when a song has unsaved changes; --al-midi-retry stops a loop). Early in a session (first 2 minutes, nothing playing) it does so
+   by itself; later a kept card offers "Restart to connect MIDI". An older shell without the call keeps the v0.931 card. */
+function macmHeal(e){const D=window.audiolabDesktop;if(!D||!D.midiRelaunch||!/Mac/i.test(navigator.platform||navigator.userAgent||'')||!e||e.name!=='InvalidStateError')return false;
+  if(MACM.rl)return true;MACM.rl=1;
+  Promise.resolve(D.midiRetried?D.midiRetried():false).then(again=>{
+    if(again){MACM.said=true;const t='MIDI could not start ('+CTL.err+'), also after a restart. Your MIDI devices are not connected. Unplug them, plug them in again and restart Fortuan 4:2:1; if it keeps happening, restart the Mac.';try{if(!notify({id:'macMidi',text:t,kind:'warn',keep:true}))toast(t)}catch(x){toast(t)}return}
+    const busy=typeof play!=='undefined'&&play&&play.on,early=performance.now()<120000,go=()=>{try{D.midiRelaunch()}catch(x){}};
+    if(early&&!busy){try{notify({id:'macMidi',text:'Connecting MIDI: Fortuan 4:2:1 restarts once…',kind:'info',keep:true})}catch(x){}setTimeout(go,1500);return}
+    MACM.said=true;const t='MIDI could not start, so your MIDI devices are not connected. A restart of Fortuan 4:2:1 fixes it.';
+    try{if(!notify({id:'macMidi',text:t,kind:'warn',keep:true,action:{label:'Restart to connect MIDI',run:go}}))toast(t)}catch(x){toast(t)}},()=>{MACM.rl=0});
+  return true}
 /* the reason on the page, where it said "MIDI is not on yet." */
 {const _pp=ctlPagePaint;ctlPagePaint=function(){const r=_pp.apply(this,arguments);try{const b=CTL.host;if(b&&CTL.err&&!CTL.acc){
   const msg='MIDI could not start: '+CTL.err+'.'+(window.audiolabDesktop?' Quit and open Fortuan 4:2:1 again to connect your devices.':' Reload the page to try again.');
   let first=true;for(const el of b.querySelectorAll('.cnone,.cmnone'))if(/MIDI is not on yet/.test(el.textContent)){el.textContent=first?msg:'MIDI did not start (see Devices).';el.title=msg;first=false}}}catch(e){}return r}}
 /* a "Find MIDI devices" click tries again at once (also after the quiet retries ran out) */
 document.addEventListener('click',e=>{const x=e.target&&e.target.closest&&e.target.closest('[data-ck="start"],[data-k2="start"],[data-k="find"]');if(x&&!CTL.acc){MACM.tries=0;clearTimeout(MACM.tm);MACM.tm=0}},true);
-/* 2. Push 1 on by itself */
+/* 2. Push 1 on by itself; v0.933: every recognised control surface (Mackie Control, HUI, Launchpad, APC) too, unless turned off before.
+   Never a virtual port (IAC Driver, Network Session, loopMIDI, a bus "to Cubase"): those loop back to the app and keep the HF1 hint. */
+const macmVirtual=d=>/^apple\b/i.test(d.man||'')||/\bIAC\b|Cubase|Network Session|loopMIDI|\bBus\s*\d/i.test(d.name||'');
 {const _ss=ctlSurfSet;ctlSurfSet=function(name,on){try{const N=Object.assign({},UI.ctlNoAuto||{});if(on)delete N[name];else N[name]=1;UI.ctlNoAuto=N}catch(e){}return _ss.apply(this,arguments)}}
-{const _h=ctlSurfHint;ctlSurfHint=function(d){if(!d||!d.cand||d.cand.id!=='push1'||(UI.ctlNoAuto&&UI.ctlNoAuto[d.name])||ctlOff(d))return _h.apply(this,arguments);
-  setTimeout(()=>{if(!d.cand||ctlSurfOn(d)||CTL.devs.get(d.id)!==d)return;MACM.n.auto++;try{p1fUse(d)}catch(e){console.error('Fortuan 4:2:1 Push',e)}},300)}}
+{const _h=ctlSurfHint;ctlSurfHint=function(d){if(!d||!d.cand||(UI.ctlNoAuto&&UI.ctlNoAuto[d.name])||ctlOff(d)||macmVirtual(d))return _h.apply(this,arguments);
+  setTimeout(()=>{if(!d.cand||ctlSurfOn(d)||CTL.devs.get(d.id)!==d)return;MACM.n.auto++;
+    try{if(d.cand.id==='push1')p1fUse(d);else{const nm=d.cand.name;ctlSurfSet(d.name,true);toast(d.name+' is on as a control surface ('+nm+'). Turn it off in Settings, MIDI controllers.',{ctl:d.name})}}catch(e){console.error('Fortuan 4:2:1 controller',e)}},300)}}
 /* v0.255 (task FT-F1): linked clips. A clip can be a linked copy (clip.link, an id shared by its copies; optional, older projects have none):
    editing the notes, controller lanes, bend range or envelopes of one changes every copy (MIDI clips); for audio clips the gain, the warp
    markers and the envelopes. Where a copy sits, its length, start offset, fades, name and mute stay its own. Envelopes are shared in the

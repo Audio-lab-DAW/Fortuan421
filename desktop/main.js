@@ -723,6 +723,14 @@ async function checkUpdates(manual) {
 }
 ipcMain.handle('al:update-check', (e, o) => updCheck(!!(o && o.download)));
 ipcMain.handle('al:update-status', () => { let nat = null; try { nat = NM ? NM.status().offer : null; } catch (e) { nat = null; } return Object.assign({}, updLast, { installed: liveVer || app.getVersion(), app: app.getVersion(), ready: updReady ? updReady.version : null, platform: process.platform, native: nat, applied: updApplied }); });   // task MG1: native = the native build offered here, or null
+/* task MAC (8 Dec 2026): Web MIDI on macOS cannot recover from a failed start (Chromium keeps its failed CoreMIDI manager for the
+   life of the app, crbug 718140); a fresh start fixes it. The page asks for one restart; --al-midi-retry stops a loop. */
+ipcMain.handle('al:midi-relaunch', () => {
+  if (process.argv.includes('--al-midi-retry')) return { ok: false, why: 'again' };
+  askQuit(() => { quitOK = true; quitting = true; try { app.relaunch({ args: process.argv.slice(1).concat('--al-midi-retry') }); } catch (e) { /* no restart */ } hardExitSoon(); app.quit(); });
+  return { ok: true };
+});
+ipcMain.handle('al:midi-retried', () => process.argv.includes('--al-midi-retry'));
 ipcMain.handle('al:install-app', (e, o) => { if (!autoUpdater) return false; const go = () => { quitOK = true; quitting = true; hardExitSoon(); autoUpdater.quitAndInstall(); }; if (o && o.asked) go(); else askQuit(go); return true; });   // task UPD: asked = the page asked "Save and restart now?" already   // v0.207: "Restart and install" in the page's update window
 ipcMain.handle('al:update-app', () => { if (autoUpdater) { autoUpdater.checkForUpdates().catch(() => {}); return 'auto'; } rnOpen('/releases/latest'); return 'page'; });
 ipcMain.handle('al:version', () => app.getVersion());

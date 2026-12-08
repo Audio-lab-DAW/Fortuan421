@@ -31,7 +31,9 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
   nativeUpdateRestart: (o) => ipcRenderer.invoke('al:nu-restart', o || {}),
   onNativeUpdate: (cb) => { const f = (e, x) => { try { cb(x); } catch (err) { /* ignore */ } }; ipcRenderer.on('al:nu-ev', f); return () => ipcRenderer.removeListener('al:nu-ev', f); },
   updateApp: () => ipcRenderer.invoke('al:update-app'),
-  installApp: (o) => ipcRenderer.invoke('al:install-app', o || {}),   // v0.207: Windows, install a downloaded new app now
+  installApp: (o) => ipcRenderer.invoke('al:install-app', o || {}),
+  midiRelaunch: () => ipcRenderer.invoke('al:midi-relaunch'),   // task MAC: restart once when MIDI failed to start (macOS)
+  midiRetried: () => ipcRenderer.invoke('al:midi-retried'),   // v0.207: Windows, install a downloaded new app now
   // torn-off projects in their own windows
   isFullScreen: () => ipcRenderer.invoke('al:is-fullscreen'),
   displayHz: () => ipcRenderer.invoke('al:display-hz'),
