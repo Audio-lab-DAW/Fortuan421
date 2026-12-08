@@ -15670,3 +15670,16 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskDS_T1.py` (`# 
 - native-app-126 is out (alengine 1.26, band-limited pitched reads). The Gate in 421Thalamus read Hold with p.hold||40, so Hold at exactly 0 ms held 40 ms; now 0 holds 0 (core/dev_dynamics.h, nnNum); no knob = 40 ms bit for bit. Check nb_gatehold_check (59th). The page's al-gate / al-mxgate have the same '||40' (lanes L/K's, not changed here). ci_local 59/59 + app 3/3; build requested.
 - Test on your Mac: (RL1 first) add a VST3 instrument into an open song and play it; Gate on a drum loop, Hold 0 ms: the tail closes at once, Hold 40 ms: a short tail stays open.
 Summary line: task NB (alengine 1.27): the Gate's Hold at 0 ms really holds 0 ms in 421Thalamus; ci_local 59/59 + app 3/3; build requested.
+
+## 8 December 2026, task RG: release gate on GitHub, v0.908 nightly full suite failed (a warning, nothing blocked)
+- Snapshot b2e13a5e0c (v0.908) against v0.907; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/47972547155 (logs in its artifacts).
+- Failed: b UI tests 1/10 (56 run, 0 skipped) [ui-1]: regressions: taskFT_C3c.py, taskFT_F23.py
+- Failed: b UI tests 2/10 (54 run, 2 skipped) [ui-2]: regressions: taskNP_21.py, taskXT_DL6.py
+- Failed: b UI tests 8/10 (55 run, 0 skipped) [ui-8]: regressions: loopbar.py
+- Harness: UI test shards without a result: 9 of 10 came back
+- Likely: loopbar.py: the test was last changed by: 92c1375f tools and docs (task WS-F, lane Q): the Fractals test song in tools/test-songs (project, fractals.jso
+- Likely: taskFT_C3c.py: the test was last changed by: d06cf0c4 task API: taskFT_C3c runs its scene-queue part at 40 BPM (slow-runner timing, 57/57, no app change)
+- Likely: taskFT_F23.py: the test was last changed by: 7ced53fc v0.606: task FT-F23: slice audio to drum pads or the Sampler (right-click Slice...), with a clip that
+- Likely: taskNP_21.py: the test was last changed by: 6c121e96 v0.742: task NP 21 (lane V): the displays of user devices, script devices and script instruments read
+- Likely: taskXT_DL6.py: the test was last changed by: 64686f47 v0.643: task XT-DL6, move a control within its container, rules per layout, the Workshop Controls pic
+- Installed apps keep v0.907. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
