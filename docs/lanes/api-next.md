@@ -36,5 +36,5 @@
   (scene sent inst, no clips), API-110 track trim/width/phase + 'Effects off' (util after devices; api_trk_util_check.py 6/6 in albus),
   API-111 Read automation off; API-115 Freeze keeps sidechain-row (p.sc.src) devices live. Tests 112-114: freeze, bounce, stems of
   Quasar/Proxima via the engine. Census: every FXDEF device and browser instrument is native. NB needs (logged): pre-fader sends,
-  clip envelopes c.env + MIDI clip fades. Open: bounceTrack (no mode) also cuts at keyed devices (old, minor). albus: CXXFLAGS=-mno-sse4.2.
+  clip envelopes c.env + MIDI clip fades. API-116: Bounce to new audio track copies keyed devices live. albus: CXXFLAGS=-mno-sse4.2.
 - 7 Dec w2 (to ~23:00 UTC): mixer tests on v0.907: no PR3 regression; taskPM_3a, taskIN_O timing fixed; taskGS3 fixed (FGR caps' url(#fgrN)!important allowed), 40/40. Next: taskPM_3c pan pixels (qa-queue), glass_gs2, taskGS4, taskMX_4, taskUF_2 alone; taskIN_M/S/L/X19 with '.' as argument.
