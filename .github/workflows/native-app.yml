@@ -157,6 +157,20 @@ jobs:
         run: |
           node -e 'if (+process.versions.node.split(".")[0] < 22) { console.log("::error title=build Mac::node 22 or newer is needed: brew install node"); process.exit(1) }'
           { echo "machine: $MACHINE"; echo "arch: $(uname -m)"; sw_vers; clang --version | head -1; cargo --version; cmake --version | head -1; echo "jobs: $JOBS"; } | tee machine.txt
+      # 8 Dec (run 140 on the Mac mini stopped with "No space left on device" while cloning the SDK; the user then had 12 GB free):
+      # the build needs about 6 GB of room. Below that, the job first removes the caches it can download again (npm, Electron,
+      # electron-builder; cargo stays: it saves the longest rebuild), and if there is still too little it stops with a plain message.
+      - name: Disk space
+        run: |
+          C="$(cd "$GITHUB_WORKSPACE/.." && pwd)/al-cache"
+          free_gb() { df -k "$GITHUB_WORKSPACE" | awk 'NR==2{printf "%d", $4/1048576}'; }
+          F=$(free_gb); echo "free before the build: ${F} GB"; du -sh "$C"/* 2>/dev/null || true
+          if [ "$F" -lt 6 ]; then rm -rf "$C/npm" "$C/electron" "$C/electron-builder"; F=$(free_gb); echo "after removing download caches: ${F} GB"; fi
+          if [ "$F" -lt 4 ]; then
+            echo "::error title=build Mac::only ${F} GB free on the build Mac; the build needs about 6 GB. Free some space and run it again."
+            { echo "### Not enough disk space on the build Mac"; echo; echo "Free: ${F} GB. The build needs about 6 GB."; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - name: "Get Steinberg's VST 3 SDK (MIT licence; task NB, N4, the engine hosts VST3 plug-ins)"
         run: |
           . tools/native-lab/ci_retry.sh
