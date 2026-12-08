@@ -53,7 +53,7 @@ struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<co
 // task NB, live knobs: a gain that moves from a to b over n frames (a straight line, reaching b on the last frame)
 inline void gainGlide(float a, float b, const float* in, float* out, int n) { for (int i = 0; i < n; i++) out[i] = in[i] * (a + (b - a) * (float)(i + 1) / n); }
 
-struct BusConn { int from = -1; bool send = false; float level = 1; mutable float levelNow = -1.f; int aux = -1; std::string auxDev; };   // task NB 0.84: aux >= 0: the source's second output aux[aux] (a device's, by its page fx id auxDev), not its pan   // a node's pan, directly or through a send gain
+struct BusConn { int from = -1; bool send = false; float level = 1; mutable float levelNow = -1.f; int aux = -1; std::string auxDev; bool pre = false; };   // task NB 1.24: pre = a send taken before the fader (the source's preL/preR)   // task NB 0.84: aux >= 0: the source's second output aux[aux] (a device's, by its page fx id auxDev), not its pan   // a node's pan, directly or through a send gain
 // task NB send lanes (alengine 0.45): a send's level changed by the page or a lane glides over one quantum (levelNow: the level the
 // last quantum ended on, -1 before the first), so a throw or a drawn step never clicks
 
@@ -153,6 +153,9 @@ struct BusNode {
     // task NB scopes (alengine 0.62, task UF3's 'NB needs'): the last SCN frames after the fader and pan, for the page's
     // header and mixer scopes (a cloud of dots, not a few points); written beside the sums, read at the meter hand-over
     static constexpr int SCN = 256;
+    // task NB 1.24 (pre-fader sends, task API-110's 'NB needs'): after the devices, delay compensation and the utility, before the
+    // fader and the pan; filled only when a send takes it (preUsed), stereo (a mono chain copied to both)
+    std::vector<float> preL, preR; bool preUsed = false;
     float scL[SCN] = {}, scR[SCN] = {}; uint32_t scW = 0;
     // task NB, input monitoring (alengine 0.17, the user's H22 pick R3): the engine sets monOn (device's thread) from the
     // track's mode; the input's channels monC0/monC1 replace the track's source, crossfaded over 64 frames (monG)
@@ -308,6 +311,11 @@ struct BusGraph {
         for (auto& c : masterIn) if (!auxRes(c, "the master")) return false;
         for (auto& n : nodes) for (auto& o : n.aux) { o.L.assign(quantum, 0.f); o.R.assign(quantum, 0.f); }
         auxForce.assign(nodes.size(), 0);
+        // task NB 1.24: pre-fader sends: their sources keep a pre-fader copy; like a second output, source and taker on one path
+        for (auto& n : nodes) { n.preUsed = false; n.preL.clear(); n.preR.clear(); }
+        for (auto& n : nodes) for (auto& c : n.in) if (c.pre) { if (!c.send) c.pre = false; else { nodes[c.from].preUsed = true; auxAny = true; } }
+        for (auto& c : masterIn) c.pre = false;
+        for (auto& n : nodes) if (n.preUsed) { n.preL.assign(quantum, 0.f); n.preR.assign(quantum, 0.f); }
         // ---- end task NB 0.84 ----
         // depth-first from the master: a node after everything that feeds it
         std::vector<int> state(nodes.size(), 0);
@@ -477,8 +485,8 @@ struct BusGraph {
         if (in.empty()) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; return true; }
         auto connOut = [&](const BusConn& c, const float*& cl, const float*& cr) {
             // task NB 0.84: a device's second output (on the same path as this node: liveClosure ties them)
-            const float* xl = c.aux >= 0 ? nodes[c.from].aux[c.aux].L.data() : srcL[c.from];
-            const float* xr = c.aux >= 0 ? nodes[c.from].aux[c.aux].R.data() : srcR[c.from];
+            const float* xl = c.aux >= 0 ? nodes[c.from].aux[c.aux].L.data() : c.pre ? nodes[c.from].preL.data() : srcL[c.from];   // task NB 1.24: pre
+            const float* xr = c.aux >= 0 ? nodes[c.from].aux[c.aux].R.data() : c.pre ? nodes[c.from].preR.data() : srcR[c.from];
             if (!c.send) { cl = xl; cr = xr; return; }
             if (c.levelNow < 0.f || c.levelNow == c.level) { gainFixed(c.level, xl, tmpL, Q); gainFixed(c.level, xr, tmpR, Q); }
             else { gainGlide(c.levelNow, c.level, xl, tmpL, Q); gainGlide(c.levelNow, c.level, xr, tmpR, Q); }
@@ -682,6 +690,7 @@ struct BusGraph {
                 }
             }
         }
+        if (nd.preUsed) { for (int i = 0; i < Q; i++) { nd.preL[i] = L[i]; nd.preR[i] = mono ? L[i] : R[i]; } }   // task NB 1.24: the pre-fader tap
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
         else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
         nd.volNow = nd.vol;
@@ -747,7 +756,7 @@ struct BusGraph {
             }
             if (!tie) return;
             bool more = false;
-            for (int ni : topo) if (live[ni]) for (auto& c : nodes[ni].in) if (c.aux >= 0 && !live[c.from]) { auxForce[c.from] = 1; more = true; }
+            for (int ni : topo) if (live[ni]) for (auto& c : nodes[ni].in) if ((c.aux >= 0 || c.pre) && !live[c.from]) { auxForce[c.from] = 1; more = true; }   // task NB 1.24: a pre-fader send too
             if (!more) return;
         }
     }

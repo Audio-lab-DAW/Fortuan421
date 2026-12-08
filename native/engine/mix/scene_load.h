@@ -353,6 +353,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (bc.from < 0 && opt.lenient) continue;
             if (bc.from < 0) { err = "input from an unknown node " + c["from"].str(); return false; }
             if (c["send"].t == JValue::Number) { bc.send = true; bc.level = (float)c["send"].n; }
+            if (bc.send && c["pre"].t == JValue::Bool && c["pre"].b) bc.pre = true;   // task NB 1.24: a pre-fader send
             if (c["dev"].t == JValue::String && !c["dev"].s.empty()) bc.auxDev = c["dev"].s;   // task NB 0.84: that device's second output
             else if (c["dev"].t == JValue::Number) { const double d = c["dev"].num(0); bc.auxDev = std::floor(d) == d && std::fabs(d) < 9e15 ? std::to_string((long long)d) : std::to_string(d); }
             v.push_back(bc);

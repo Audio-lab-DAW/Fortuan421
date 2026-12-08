@@ -96,3 +96,4 @@ v0.903+: task NB build for alengine 1.20 (knob glides for API-43/44's list, Reve
 v0.904+: task NB build for alengine 1.21 (perf row 34: Reverb, Convolution, Echo Tape, Vector delay, Blur and Fractal sleep after their tail); ci_local 54/54 + app 3/3, fx_check 452/452
 v0.904+: task NB build for alengine 1.22 (Hall reverb and Bouncing ball: flush-to-zero, no denormal tail stalls on Windows/x86); ci_local 54/54 + app 3/3 (rerun), fx_check 451/452 (bhole speed: timing)
 v0.907+: task NB build for alengine 1.23 (a sidechain key whose track is gone, or that would close a loop, plays as no key: the song loads in 421Thalamus); ci_local 55/55 + app 3/3
+v0.908+: task NB build for alengine 1.24 (pre-fader sends: a send with "pre":true takes the track before its fader and pan); ci_local 56/56 + app 3/3

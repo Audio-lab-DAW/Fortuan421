@@ -15629,3 +15629,10 @@ Summary line: bouncing a ducked or sidechained track keeps the ducking; run end,
 
 ## 8 December 2026, 00:04 UTC: task API: credits empty
 - The API credit is used up; both API workers end every run at once until credit is added. Summary line: task API: credits empty.
+
+## 8 Dec 2026: task NB (alengine 1.24: pre-fader sends, task API-110's 'NB needs')
+- native-app-123 is out (alengine 1.23). Engine: a send input may say "pre":true ({"from":"<track>","send":level,"pre":true}): it takes the track's sound after its devices, delay compensation and utility, before the fader and the pan (BusConn::pre, BusNode::preL/preR filled only when a send takes it; two buffers keep source and return on one path). Live level as before ('params'/'auto' k:"send"); 'caps' answers sendPre:true. Post sends bit for bit as before. New check nb_sendpre_check (56th) 9/9. ci_local PASS 56/56 checks + the packaged app 3/3 runs; build requested.
+- For task API (page side, small): in nbScene's send add, {from:id,send:aud?lv:0,pre:true} when t.sendPre[rid] (a muted track's pre send is 0, as the web engine's sg.gain); and the structure string (nbScene's knob-check JSON, 'typeof c.send==="number"?{from:c.from,send:0}:c') should keep 'pre' (and 'dev') so a pre/post flip reloads the scene.
+- Next for NB: clip envelopes (vol, pan, cut, res) and fades on MIDI clips (API's 'NB needs', 7 Dec).
+- Test on your Mac: (1) RL1 first: add a VST3 instrument into an open song, play, it sounds. (2) Once task API has sent the pre flag: set a send to Pre on the mixer's ring, pull that track's fader down: the return still gets the sound; pan it hard left: the return stays centred.
+Summary line: task NB 1.24: pre-fader sends in 421Thalamus (page side waits for task API); ci_local 56/56 + app 3/3; build requested.
