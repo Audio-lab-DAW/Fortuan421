@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.907',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.914',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -11843,7 +11843,7 @@ let TMF=null,TMFT='',TMFX=-1;
 function dsA2Txt(b){let bar,bt,six;if(!sigFlat()){const P=barPos(b),u=4/P.sig.d,x=P.inBar/u,fr=x%1;bar=P.bar+1;bt=Math.floor(x)+1;six=Math.floor(fr*4)+1}else{bar=Math.floor(b/4)+1;bt=Math.floor(b%4)+1;six=Math.floor((b%1)*4)+1}
   const ms=Math.max(0,Math.floor(secOf(b)*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms/60000)%60,sc=Math.floor(ms/1000)%60,r=ms%1000;
   return(h?h+':'+String(m).padStart(2,'0'):m)+' '+String(sc).padStart(2,'0')}/* live fix: minutes and seconds only, no bar position and no milliseconds */
-function tmFlag(x,w){const f=TMF||(TMF=$('#phFlag'));if(!f)return;if(!(x>=X0&&x<=w)||(UI.ph&&UI.ph.t===false)){if(!f.hidden)f.hidden=true;return}if(f.hidden){f.hidden=false;TMFX=-1e9}const t=dsA2Txt(curDisp());if(t!==TMFT){TMFT=t;const k=t.indexOf(' ');f.querySelector('b').textContent=t.slice(0,k);f.querySelector('u').textContent=t.slice(k+1)}if(pxFlMove(f,x,w)){/* task PX 3a: moved by the compositor */}else if(Math.abs(x-TMFX)>.25){TMFX=x;f.style.left=x.toFixed(1)+'px';tmClip(f,x)}}
+function tmFlag(x,w){const f=TMF||(TMF=$('#phFlag'));if(!f)return;if(!(x>=X0&&x<=w)||(UI.ph&&UI.ph.t===false)){if(!f.hidden)f.hidden=true;return}if(f.hidden){f.hidden=false;TMFX=-1e9}const t=dsA2Txt(curDisp());if(t!==TMFT){TMFT=t;const k=t.indexOf(' ');f.querySelector('b').textContent=t.slice(0,k);f.querySelector('u').textContent=t.slice(k+1)}if(pxFlMove(f,x,w)){/* task PX 3a: moved by the compositor */}else if(Math.abs(x-TMFX)>.25){/* task PR3: a flag hidden behind the tabs is not moved every frame (its place is written when it shows again) */tmClip(f,x);if(UI.pr3Dom===false||f.style.visibility!=='hidden'){TMFX=x;f.style.left=x.toFixed(1)+'px'}}}
 function tmFlagPaint(){const f=$('#phFlag');if(!f)return;f.classList.toggle('pend',!!TM.pending&&!TM.err);f.classList.toggle('bad',!!TM.err);f.title=TM.err?'Time Machine problem: '+TM.err:TM.pending?'Changes are waiting for the next automatic save. Click to open the Time Machine.':'Everything is saved to the Time Machine. Click to go back in time.'}
 {const f=$('#phFlag');if(f)f.onclick=()=>tmOpenWin();const l=document.querySelector('#tr .lcd .c-clk');if(l&&l.parentElement){l.parentElement.style.cursor='pointer';l.parentElement.dataset.tip='Song time|Where the playhead is, in hours, minutes and seconds. It counts the song, not the clock. Clicking it is a quick way into the Time Machine, where earlier versions of the project live.|tmclock';l.parentElement.addEventListener('click',()=>tmOpenWin())}}
 
@@ -21441,7 +21441,7 @@ function abxLights(w){const now=performance.now(),L=new Map(),sel=id=>id===selT|
   for(const m of t.mods||[]){if(m.type!=='side'||m.off||!m.p||typeof m.p.src!=='string')continue;const s=trkById(m.p.src);if(!s||s===t||!(sel(t.id)||sel(s.id)))continue;const st=MOD.st.get(m.id),v=st?clamp(Math.abs(st.v||0),0,1):0;put(t.id,v,s.color||'#ff7a7a','t');put(s.id,v*.8,s.color||'#ff7a7a','s')}}
  for(const[id,o] of ABXL2)if(!L.has(id)){const el=w.querySelector(`.mx[data-id="${id}"]`);if(el){el.classList.remove('abxl','abxt','abxs');el.style.removeProperty('--abxp');el.style.removeProperty('--abxc')}ABXL2.delete(id)}
  for(const[id,o] of L){const el=w.querySelector(`.mx[data-id="${id}"]`);if(!el)continue;const pv=ABXL2.get(id),v=Math.round(o.v*50)/50,k=v+'|'+o.c+'|'+o.r;if(pv&&pv.k===k&&el.classList.contains('abxl'))continue;ABXL2.set(id,{k});
-  el.classList.add('abxl');el.classList.toggle('abxt',o.r.includes('t'));el.classList.toggle('abxs',o.r.includes('s'));el.style.setProperty('--abxp',v.toFixed(2));el.style.setProperty('--abxc',o.c)}}
+  if(!el.classList.contains('abxl'))el.classList.add('abxl');/* task PR3: writing a class that is there still counts as a change for watchers (it woke the light engine at every sidechain level step) */el.classList.toggle('abxt',o.r.includes('t'));el.classList.toggle('abxs',o.r.includes('s'));el.style.setProperty('--abxp',v.toFixed(2));el.style.setProperty('--abxc',o.c)}}
 {const _dm=drawMixer;drawMixer=function(){const r=_dm.apply(this,arguments);try{abxTick()}catch(e){console.error('AudioLab sidechain window',e)}return r}}
 /* close or hide with the mixer; rebuild when the mixer is redrawn (names, colours) */
 {const _rm=renderMixer;renderMixer=function(){const r=_rm.apply(this,arguments);try{ABXL2.clear();for(const W of ABXW.values())if(!abxFind(W.fid))abxClose(W.fid)}catch(e){}return r}}
@@ -31113,7 +31113,7 @@ setTimeout(()=>{
 const LTB3={cd:0,mq:0,mw:0};
 function ltB3Off(k){const o=typeof UI!=='undefined'&&UI.ltH15;return!!(o&&o[k]===false)}
 /* cable dots */
-{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
+{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
 function ltCdTick(){const on=!ltB3Off('cd');document.body.classList.toggle('ltcd',on);if(!on||document.hidden)return;
   const w=document.getElementById('mixWin');if(!w||w.hidden)return;const sv=w._ltSv&&w._ltSv.isConnected?w._ltSv:(w._ltSv=w.querySelector('svg.cabs'));
   if(!sv||sv.classList.contains('cstill')||sv._ltF===FRN)return;sv._ltF=FRN;/* at most once a drawn frame */const v=(-12.5*((performance.now()%2400)/2400)).toFixed(2);if(sv._ltCd===v)return;sv._ltCd=v;let L=sv._ltL;if(!L||!L.length||!L[0].isConnected||L[0].parentNode!==sv&&!sv.contains(L[0]))L=sv._ltL=sv.querySelectorAll('.cdir');for(const e of L)e.style.strokeDashoffset=v;LTB3.cd++}
@@ -41310,10 +41310,10 @@ function frame0(now){if(EXFZ){cpuFrame(0);return}fpsTrack(now);{const cap=+UI.fp
   const paD0=dirty;/* task PA 5 */let phd=false;if(!play.on){FSTAYF=null;LFF=null;PAFX.ex=NaN}if(play.on){phd=true;const ox=V.x;lfFollowPre();if(UI.follow&&!(md&&md.k!=='move')&&!(ad&&ad.k!=='pan')){const b=curDisp(),vis=arrW/V.ppb;if(UI.followMode==='center'||UI.followMode==='lead'||UI.followMode==='stay'){if(UI.followMode==='stay'&&FSTAYF==null){const f0=(b-V.x)/vis;FSTAYF=f0>=.03&&f0<=.97?f0:.28}const d=(window.devicePixelRatio||1)*ZOOM,ex=b-vis*(UI.followMode==='lead'?.28:UI.followMode==='stay'?FSTAYF:.5);V.x=paFollowX(ex,d);clampV();SUBPX=V.x===PAFX.nx?(ex-V.x)*V.ppb:0;PAFX.ex=NaN}else if(UI.followMode==='edge'){/* (task PA 7) the same easing on the true view PAFX.ex; the drawn view through paFollowX */let ex=V.x===PAFX.nx&&isFinite(PAFX.ex)?PAFX.ex:V.x,mv=0;if(b>ex+vis*.8){ex+=Math.min((b-(ex+vis*.8)),vis*.02+ (b-(ex+vis*.8))*.15);mv=1}else if(b<ex){ex=b-vis*.05;mv=1}if(mv){const d=(window.devicePixelRatio||1)*ZOOM,x0=V.x;V.x=ex;clampV();ex=V.x;V.x=x0;V.x=paFollowX(ex,d);clampV();PAFX.ex=ex;SUBPX=V.x===PAFX.nx?(ex-V.x)*V.ppb:0}else if(V.x===PAFX.nx&&isFinite(PAFX.ex))SUBPX=(PAFX.ex-V.x)*V.ppb;PAFX.chase=mv}else if(!uvEditing()&&(b>V.x+vis*.9||b<V.x)){V.x=uvPageTurn(b,vis);clampV()}lfFollowEase(ox)}if(V.x!==ox)dirty=true}
   if(FOLR&&UI.followResume!==false&&play.on&&!UI.follow&&performance.now()-Math.max(FOLR,LWH)>3500){FOLR=0;UI.follow=true;LFF={d:null,off:0,t0:0};dirty=true}
   if(SUBPX!==SUBAP){SUBAP=SUBPX;API4T=1}/* task API 4a: SUBAP now (the playhead reads it), the style after the drawing */
-  const g30=now-LG30>=33;if(g30)LG30=now;PAMAP.fo=!paD0;/* things inside glass panels (time display, meters, device pictures) update 30 times a second: every update makes the whole panel's glass recalculate. The playhead in the open arrangement keeps the full screen rate. */
+  const g30=pr3G30(now-LG30>=33);/* task PR3: with the Mixer open, the Mixer's own draw frames */if(g30)LG30=now;PAMAP.fo=!paD0;/* things inside glass panels (time display, meters, device pictures) update 30 times a second: every update makes the whole panel's glass recalculate. The playhead in the open arrangement keeps the full screen rate. */
   if(dirty||phd){const full=dirty;dirty=false;drawArr(!full);if(g30||full&&!paMapSkip())drawMap(!full);drawPR();if(full||g30){const b=curDisp(),bar=Math.floor(b/4)+1,bt=Math.floor(b%4)+1,six=Math.floor((b%1)*4)+1,tk=Math.floor(((b*4)%1)*120),sec=secOf(b);
-    ltTx($('#posBars'),barsStr(b));ltTx($('#locL'),barsStr(loopA()));ltTx($('#locR'),barsStr(loopB()));locSecs();ltTx($('#posTime'),stClk(sec));dsT1Tick(b)}}/* task API 4a: the shift written after the drawing, so drawArr's font set forces no restyle */if(API4T){API4T=0;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:''}
-  const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3),calm=!busy&&now-LINT>3000,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31);if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate */if(vz){drawViz();drawKick();drawPads();drawIV()}drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
+    ltTx($('#posBars'),barsStr(b));ltTx($('#locL'),barsStr(loopA()));ltTx($('#locR'),barsStr(loopB()));locSecs();ltTx($('#posTime'),stClk(sec));dsT1Tick(b)}}/* task API 4a: the shift written after the drawing, so drawArr's font set forces no restyle */if(API4T){API4T=0;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:(arr._pr3h?'translate3d(0px,0,0)':'')/* task PR3 */}
+  const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3),calm=!busy&&now-LINT>3000,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31);if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate */if(vz){drawViz();drawKick();drawPads();drawIV()}drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5&&pr3Dom()){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
   {const wk=performance.now()-_w0;FPS.js=FPS.js==null?wk:FPS.js*.95+wk*.05;cpuFrame(wk)}
 }
 (function boxSettings(){document.querySelectorAll('#setBody section').forEach(sec=>{let box=null;for(const el of [...sec.children]){if(el.tagName==='H4'&&box&&/^(Blur|Edge light|Refraction|File name|Format)$/.test(el.textContent)){el.classList.add('sub');box.appendChild(el)}else if(el.tagName==='H4'){box=document.createElement('div');if(el.textContent==='Transparency'){const t=document.createElement('div');t.className='sboxT';t.textContent='Glass';box.appendChild(t);el.classList.add('sub')}box.className='sbox';sec.insertBefore(box,el);box.appendChild(el)}else if(box)box.appendChild(el)}})})();
@@ -52501,6 +52501,19 @@ document.head.appendChild(st)}
 '#fxin .tdb3 .tdr2{gap:3px}#fxin .tdb3 .tdr2>.tdab{flex-shrink:0}';
 document.head.appendChild(st)}
 /* ===== end of task UP25 ===== */
+/* ===== v0.908 (task UP27, lane U via task API, polish pass round 18, area 4: devices at 1280x800, dark and Light).
+   The track box at the start of the devices panel (.tdev2) shows the track's name in .tdn, a flex box: text-overflow does not work
+   there, so a long name ('Proxima Centauri', 'Long bass name') was cut mid-letter ("Proxima Cen") with no way to read the rest.
+   The name now fades out over its last 12 px (a short name leaves that space empty, so nothing changes), and a cut name gets the
+   whole name as its tooltip. Override only; the track box's code is unchanged. */
+{const st=document.createElement('style');st.id='upCss27';st.textContent=
+'#fxin .tdev2 .devh .tdn{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 12px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 12px),transparent)}';
+document.head.appendChild(st)}
+function up27NmTip(e){const n=e.target&&e.target.closest&&e.target.closest('#fxin .tdev2 .devh .tdn');if(!n)return;
+ const t=[...n.childNodes].filter(x=>x.nodeType===3).map(x=>x.textContent).join('').trim();
+ if(n.scrollWidth>n.clientWidth+1&&t){if(n.title!==t)n.title=t}else if(n.title)n.removeAttribute('title')}
+document.addEventListener('pointerover',up27NmTip,true);
+/* ===== end of task UP27 ===== */
 
 
 /* ===== task UPD (the user, 4 Dec 02:43 Brussels: "it says it's updated, but then it isn't"; his yes 03:18). What was wrong: the full
@@ -53345,6 +53358,42 @@ function npMpOn(){return ftmpOn()&&npMpCaps()}
 function npMpScene(sc){if(!sc||!sc.nodes||!npMpOn())return;const byId=new Map(S.tracks.map(t=>[String(t.id),t]));
   for(const n of sc.nodes){const t=byId.get(n.id);if(n.inst&&n.inst.preset!=='vst3'&&t&&t.inst)n.npmpe=NPMP.lanes}}
 {const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{npMpScene(r&&r.scene)}catch(e){console.error('Fortuan 4:2:1 live MPE (421Thalamus)',e)}return r}}
+/* task API-109 (7 Dec 2026, native port line, NP complete): a frozen INSTRUMENT track keeps t.inst, so nbScene sent it as an instrument
+   with no note clips and skipped its frozen recording (an audio clip): with 421Thalamus on it played nothing, live and in exports.
+   While the scene is built, frozen instrument tracks look like audio tracks (t.inst hidden, put back at once). Test taskAPI_109. */
+{const _ns=nbScene;nbScene=function(lite){const fz=[];try{for(const t of S.tracks)if(t&&t.frz&&t.inst){fz.push([t,t.inst]);t.inst=null}}catch(e){}
+  try{return _ns.apply(this,arguments)}finally{for(const [t,i] of fz)t.inst=i}}}
+/* task API-110 (7 Dec 2026, native port line): the track's own Trim, Width (Mono) and Phase (Ø) and its 'Effects off' (t.fxByp) never
+   reached 421Thalamus (the engine builds the same Utility from n.trim/width/phase since alengine 0.7, but the page never sent them).
+   Now each node gets them as a 'util' device after its devices (knob moves then go through the fast value path), and 'Effects off'
+   leaves only the MIDI effects; that track's device automation waits while its effects are off. Pre-fader sends: NB needs (see log). */
+function apiNbTrk(sc){if(!sc||!Array.isArray(sc.nodes))return;const by=new Map(S.tracks.map(t=>[String(t.id),t]));
+  for(const n of sc.nodes){const t=n&&by.get(n.id);if(!t)continue;if(t.fxByp&&Array.isArray(n.fx))n.fx=n.fx.filter(f=>MIDIFX.has(f.type));
+    const w=clamp(+(t.width??100)||0,0,400),tr=+t.trim||0,ph=!!t.phase;if(w!==100||tr!==0||ph)(n.fx=n.fx||[]).push({type:'util',id:'apiTrk'+t.id,p:{gain:tr,width:w,phl:ph,phr:ph}})}}
+{const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{apiNbTrk(r&&r.scene)}catch(e){console.error('task API-110 (421Thalamus)',e)}return r}}
+{const _al=nbAutoList;nbAutoList=function(){const L=_al.apply(this,arguments);try{return L.filter(o=>!(o&&o.k==='fx'&&S.tracks.some(t=>String(t.id)===o.n&&t.fxByp)))}catch(e){return L}}}
+/* task API-111 (7 Dec 2026, native port line): a track's 'Read automation' off (t.read===false) stops its lanes in the web engine
+   (paApply skips them) but nbAutoList still sent them to 421Thalamus. Now that track's lanes (devices, instrument, fader, pan, its sends)
+   stay out; a change of Read sends the list again and all knob values in full, so nothing stays where a lane left it. */
+{const _al=nbAutoList;nbAutoList=function(){const L=_al.apply(this,arguments);try{const off=new Set(S.tracks.filter(t=>t.read===false).map(t=>String(t.id)));if(!off.size)return L;
+  return L.filter(o=>!(o&&off.has(o.k==='send'?String(o.from):String(o.n))))}catch(e){return L}}}
+let APIRD='';{const _as=nbAutoSync;nbAutoSync=function(force){try{if(NBE.on&&NBE.ready&&!NBA.busy){const r=S.tracks.map(t=>t.read===false?0:1).join('');if(r!==APIRD){const was=APIRD;APIRD=r;if(was!==''){NBA.pre='';NBP.vals={}}}}}catch(e){}return _as.apply(this,arguments)}}
+/* task API-115 (7 Dec 2026): Freeze keeps a device live from the first one that listens to another track. frzCut (v0.144) knows only the
+   Ducker's style key (f.p.src); lane K's sidechain row (f.p.sc.src: Compressor, Gate, Multiband, OTT, EQ, Black Hole) came later
+   (MX-3), so such a device was recorded WITHOUT its key and left out of the live chain. Now the freeze stops before it, as the menu's
+   'up to this device' does (before the first device: 'without effects'). Test taskAPI_115. */
+function apiFrzScAt(t){return(t&&t.fx||[]).findIndex(f=>f&&f.on&&f.p&&f.p.sc&&typeof f.p.sc.src==='string'&&f.p.sc.src&&f.p.sc.src!==t.id&&S.tracks.some(q=>q.id===f.p.sc.src))}
+{const _ft=freezeTrack;freezeTrack=function(t,mode){try{if(t&&!t.frz&&mode!=='pre'){const k=apiFrzScAt(t);if(k>=0&&k<frzCutTo(t,mode))mode=k===0?'pre':{upTo:t.fx[k-1].id}}}catch(e){}return _ft.call(this,t,mode)}}
+/* task API-116 (7 Dec 2026): 'Bounce to new audio track' records the track only up to its first device that listens to another track
+   (frzCut: the render has the track alone), and the new audio track had no devices, so that device and the ones after it were lost.
+   Now the new track gets live copies of them (fresh ids, same keys), as Freeze keeps them live; the bounce stops before a sidechain-row
+   key too (API-115). One Undo step as before. Test taskAPI_116. */
+{const _tr=trackRender;trackRender=function(t,mode){if(APIBT.t===t&&mode===undefined){const k=apiFrzScAt(t);if(k>=0&&k<frzCutTo(t))mode=k===0?'pre':{upTo:t.fx[k-1].id}}return _tr.apply(this,[t,mode].concat([].slice.call(arguments,2)))}}
+const APIBT={t:null};
+{const _bt=bounceTrack;bounceTrack=async function(t){const n0=S.tracks.length;APIBT.t=t;let r;try{r=await _bt.apply(this,arguments)}finally{APIBT.t=null}
+  try{const nt=S.tracks[S.tracks.indexOf(t)+1];if(S.tracks.length===n0+1&&nt&&nt.kind==='audio'&&!(nt.fx&&nt.fx.length)){let k=frzCutTo(t);const j=apiFrzScAt(t);if(j>=0&&j<k)k=j;
+    const live=t.fx.slice(k).filter(f=>!MIDIFX.has(f.type));if(live.length){nt.fx=live.map(f=>Object.assign(JSON.parse(JSON.stringify(f)),{id:rid()}));changed(true);try{renderFx()}catch(e){}}}}catch(e){console.error('task API-116',e)}
+  return r}}
 /* MPE switched on or off: the engine gets the lanes (or loses them) with the next scene */
 {const _s=ftmpSet;ftmpSet=function(on,auto){const was=ftmpOn(),r=_s.apply(this,arguments);if(was!==ftmpOn()){npMpCaps();npMpResend()}return r}}
 /* a member channel's message (note on, bend, pressure): its channel is known while the controller's message is handled
@@ -56118,8 +56167,33 @@ const PR3={fontSet:0,fontSkip:0,eqSkip:0};
    the level is a clip-path now). With the LED ladder look each of those layers also carries a mask and a filter, so the Mac trace shows
    ~70 render passes a frame with the Mixer open and layer building going from ~1 to ~4 ms a frame. Painted with their strip instead
    (same pixels; headless with moving levels 13.6 -> 17.9 fps, layer building -40 %). UI.pr3Fm=false brings the layers back (after a reload). */
-function pr3Css(){let st=document.getElementById('pr3Css');if(UI.pr3Fm===false){if(st)st.remove();return}
-  if(!st){st=document.createElement('style');st.id='pr3Css';document.head.appendChild(st)}st.textContent='html body .mxf .fm u{will-change:auto!important}'}
+/* 8 Dec, from the native 0.907 traces: the track headers' level meters change every frame and sat in the header column's one big graphics
+   layer, so the graphics process redrew that layer every frame (2.4 ms a frame with the Mixer closed, 4.5 with it open, 17 to 22 ms in every
+   slow 14 fps moment: 70 to 85 % of all tile drawing there). Each header meter is now its own small layer (17 x 60 px), so only that is redrawn.
+   Same pixels. UI.pr3Vm=false turns it off (after a reload). */
+/* fader designs that give the scale ticks a colour of their own: that colour goes into --pr3tk for the rule above */
+function pr3TkD(){let o='';try{FDS.forEach((d,i)=>{const m=/§ \.fsc span::after\{background:([^;}]+)/.exec(d.css||'');if(m)o+='.fd'+(i+1)+'{--pr3tk:'+m[1]+'}'})}catch(e){}return o}
+function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===false?'':'html body .mxf .fm u{will-change:auto!important}',b=(UI.pr3Vm===false?'':'#hdrin .hdr .vm{will-change:transform}')+
+    /* 8 Dec, 0.908 trace: the same for the two other things that change every frame inside a big layer. The moving tick strip of the bar and time
+       clocks made the whole transport bar's layer be redrawn every frame (0.8 to 1.6 ms of the graphics process); each clock box is now its own
+       layer (UI.pr3Ck=false = off). In the Mixer a strip's whole layer was redrawn whenever its level bars moved (about ten layers a frame,
+       0.5 to 1.5 ms each); the pair of bars of a strip is one small layer now (not one per bar, as before v0.904). UI.pr3Fl=false = off. */
+    (UI.pr3Ck===false?'':'#tr .lcd.mdtk{will-change:transform}')+(UI.pr3Fl===false?'':'#mixWin .mxf .fm{will-change:transform}')+
+    /* 8 Dec, 0.910 trace: the small pan marker in the devices panel fades between yellow and green (background-color .3s). Chromium runs a
+       background colour fade on the compositor: for as long as it runs, a new picture of the page is made at every screen refresh (240 a second on
+       the user's screen: about 70 extra pictures a second while a song plays, each one a full pass of the graphics process). The same fade now runs
+       on the text colour, which the page thread does in the frames it makes anyway (the marker is painted in currentColor): same look.
+       UI.pr3Pb=false = off. */
+    (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}')+
+    /* 8 Dec: what a layer list rebuild costs grows with the number of see-through, clipped or moved parts on the page (about 3,500 with the
+       Mixer open). The tick marks of the pan dials (5 lines and the needle per dial, on every track header and Mixer strip) and the small
+       ticks of the fader scales were each see-through with `opacity`, which makes each one a separate entry. The same see-through amount
+       is now part of the line's own colour (stroke-opacity, a colour with alpha): same pixels, about 630 entries fewer.
+       UI.pr3Tk=false = the old way (after a reload). */
+    (UI.pr3Tk===false?'':'html body .hpd:not(#_a) svg .lfTk{opacity:1;stroke-opacity:.65}html body .hpd:not(#_a) svg .lfTk.c{opacity:1;stroke-opacity:.8}html body .hpd:not(#_a):not(#_b) svg .hpn{opacity:1;stroke-opacity:.55}'+
+      'html body #mixWin .mxf .fsc span.lfTk::after{opacity:1;background:color-mix(in srgb,var(--pr3tk,var(--lk-tick)) 70%,transparent)}'+pr3TkD());
+  if(!a&&!b){if(st)st.remove();return}
+  if(!st){st=document.createElement('style');st.id='pr3Css';document.head.appendChild(st)}st.textContent=a+b}
 try{pr3Css()}catch(e){}
 /* 2. Setting a canvas font makes Chromium bring the page's styles up to date first, every time, even when the font is the same
    (it checks for "no change" only after the style pass). In the trace that is ~27 ms of forced style passes a second (EQ display,
@@ -56147,9 +56221,58 @@ try{pr3Css()}catch(e){}
    pictures (meters, strip views, numbers; drawMixer, which already skips every second frame) draw about 30 times a second at most: only every 2nd, 4th or 8th
    frame, whichever is at least 30 ms apart (240 Hz: was 120 a second). Under ~65 fps nothing changes. Odd frames pass as before. UI.pr3Mx=false = old. */
 {const _d=drawMixer;let lt=0,ema=8;drawMixer=function(){const n=performance.now();if(lt&&n>lt&&n-lt<500)ema+=(n-lt-ema)*.1;lt=n;
-  if(UI.pr3Mx!==false){const k=ema*2>=30?2:ema*4>=30?4:8;/* draw frames are multiples of 2 (and of 4 for the pan field), so the other ticks stay in step */if(FRN%k){if(!(FRN%2)){PR3.mxSkip=(PR3.mxSkip||0)+1}return FRN%2?_d.apply(this,arguments):undefined}}
+  if(UI.pr3Mx!==false){const k=ema*2>=30?2:ema*4>=30?4:8;PR3.k=k;/* draw frames are multiples of 2 (and of 4 for the pan field), so the other ticks stay in step */if(FRN%k){if(!(FRN%2)){PR3.mxSkip=(PR3.mxSkip||0)+1}return FRN%2?_d.apply(this,arguments):undefined}}
   return _d.apply(this,arguments)};try{Object.defineProperty(drawMixer,'name',{value:'drawMixer'})}catch(e){}}
-window.PR3_HOOKS={st:PR3,css:pr3Css};
+/* 8 Dec (native 0.908 trace, Mixer open): the slow glow patterns of lit buttons (lfGlassSmoke 19 s, lspSwirl, lspSweep ...) are endless transform
+   animations, which the compositor runs on every screen refresh: the screen was put together 114 times a second while the page made 42 frames,
+   and each of those extra pictures costs the graphics process about 3.7 ms (over a quarter of its time). Endless, slow (3 s or longer), smooth
+   animations of transform/opacity are now held and moved on by hand at most 30 times a second, in step with the page's own frames: the same
+   motion (a 19 s drift in 33 ms steps), no extra pictures. UI.pr3An=false = as before. */
+const PR3A=new Map();let pr3AnT=0,pr3AnR=0;
+function pr3AnScan(){if(UI.pr3An===false){for(const[a] of PR3A){try{a.play()}catch(e){}}PR3A.clear();return}
+  let L=[];try{L=document.getAnimations()}catch(e){return}const now=performance.now();
+  for(const a of L){if(PR3A.has(a)||a.playState!=='running'||!a.effect||!a.animationName)continue;let t;try{t=a.effect.getComputedTiming()}catch(e){continue}
+    if(t.iterations!==Infinity||!(t.duration>=3000)||/^steps/.test(t.easing||''))continue;
+    let ok=true;try{for(const k of a.effect.getKeyframes())for(const p in k)if(!/^(offset|easing|composite|computedOffset|transform|opacity|translate|rotate|scale)$/.test(p)){ok=false;break}}catch(e){ok=false}
+    if(!ok)continue;try{const ct=a.currentTime;a.pause();PR3A.set(a,{off:(typeof ct==='number'?ct:0)-now});if(!a._pr3){a._pr3=1;a.addEventListener('cancel',pr3AnGone);a.addEventListener('finish',pr3AnGone)}}catch(e){}}
+  /* styles are up to date here (getAnimations above), so reading the state costs nothing */
+  for(const[a] of PR3A){const tg=a.effect&&a.effect.target;if(!tg||!tg.isConnected||a.playState!=='paused')PR3A.delete(a)}
+  if(PR3A.size&&!pr3AnR)pr3AnR=requestAnimationFrame(pr3AnStep)}
+/* 8 Dec, 0.910 trace: the step read each animation's playState before moving it on. That read makes Chromium bring styles and layout up to
+   date on the spot, and the write right after makes them stale again: 63 forced style passes and 18 forced layouts a second (31 ms a second on
+   the user's Mac). The step now only writes. An animation that the styles ended (button switched off) tells us with its 'cancel' event; if a
+   step moved it once more before that event arrived, it is ended again there, so it cannot stay on. */
+function pr3AnGone(e){const a=e&&e.target;if(!a)return;if(PR3A.delete(a)&&e.type==='cancel'){try{a.cancel()}catch(x){}}}
+function pr3AnStep(now){pr3AnR=0;if(!PR3A.size||UI.pr3An===false)return;if(now-pr3AnT>=33&&pr3DomAt(now)){pr3AnT=now;for(const[a,o] of PR3A){try{const tg=a.effect&&a.effect.target;if(tg&&tg.isConnected)a.currentTime=o.off+now;else PR3A.delete(a)}catch(e){PR3A.delete(a)}}PR3.anStep=(PR3.anStep||0)+1}
+  pr3AnR=requestAnimationFrame(pr3AnStep)}
+setInterval(()=>{try{pr3AnScan()}catch(e){}},400);document.addEventListener('animationstart',()=>{setTimeout(()=>{try{pr3AnScan()}catch(e){}},0)},true);
+/* 8 Dec (native 0.910 trace + Chromium source): the largest single item left on the page thread with the Mixer open is the full rebuild of the
+   browser's layer list (PaintArtifactCompositor::Update, about 4 ms a frame on the user's Mac; a frame without it costs about 0.3 ms). It is forced
+   by any frame in which a clip, a filter or a transform value of the page changes, or a painted piece changes its outline: level bars (clip-path),
+   meter heights, pan markers, the play button's pulse (filter), a seek of a held glow pattern, the arrangement's sub-pixel shift. Each of them
+   had its own clock, so together they touched every frame.
+   Now, while the Mixer window is open, all of them write on the same frames: the ones on which the Mixer draws (every 2nd, 4th or 8th frame,
+   at least 30 ms apart: PR3.k from the wrapper above). The frames in between only draw canvases and move the playhead. Mixer closed: as before.
+   - frame0: the 33 ms gate (clock text, play pulse, Map strip) and the level meters' gate follow pr3Dom() (two edits in pr3_edit.py);
+   - s1Loop (devices panel pan marker and width field), lspFadTick (fader cap light, taskLSP8_block.js) and pr3AnStep wait for such a frame;
+   - s1Mark (pan markers) called from the 80 ms timer of the track headers is kept until the next such frame;
+   - the arrangement canvas keeps a held, empty transform animation: Chromium updates a transform written by style straight on the compositor
+     only for an element with an active transform animation (DirectlyUpdateCcTransform); and frame0 writes translate3d(0px,0,0) instead of
+     taking the transform away (adding or removing it is a rebuild too).
+   UI.pr3Dom=false = everything as before (next start for the canvas part). */
+let pr3MxF=-1,pr3MxV=false;
+function pr3MixOn(){if(pr3MxF!==FRN){pr3MxF=FRN;let v=false;try{const w=document.getElementById('mixWin');v=!!(w&&!w.hidden&&MXV)}catch(e){}pr3MxV=v}return pr3MxV}
+/* inside frame0 (after its frame count went up) */
+function pr3Dom(){if(UI.pr3Dom===false||!pr3MixOn())return true;return FRN%(PR3.k||2)===0}
+/* inside another animation-frame callback: ts is its time stamp, the same for every callback of one frame. frame0 may run before or after it. */
+function pr3DomAt(ts){if(UI.pr3Dom===false||!pr3MixOn())return true;return((PR3.fT===ts&&ts!==undefined)?FRN:FRN+1)%(PR3.k||2)===0}
+function pr3G30(g){if(UI.pr3Dom===false||!pr3MixOn())return g;return FRN%(PR3.k||2)===0}
+const PR3Q=new Map();
+{const _f=frame0;frame0=function(now){PR3.fT=now;PR3.inF=1;try{return _f.apply(this,arguments)}finally{PR3.inF=0;if(PR3Q.size&&pr3Dom()){const L=[...PR3Q];PR3Q.clear();PR3.inS=1;try{for(const[h,v] of L){try{s1Mark(h,v[0],v[1])}catch(e){}}}finally{PR3.inS=0}}}};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+{const _m=s1Mark;s1Mark=function(host,el,p){if(UI.pr3Dom===false||PR3.inS||!pr3MixOn()||(PR3.inF&&pr3Dom()))return _m.apply(this,arguments);PR3Q.set(host,[el,p]);PR3.mq=(PR3.mq||0)+1};try{Object.defineProperty(s1Mark,'name',{value:'s1Mark'})}catch(e){}}
+{const _s=s1Loop;s1Loop=function(now){if(!pr3DomAt(now)){requestAnimationFrame(s1Loop);return}PR3.inS=1;try{return _s.apply(this,arguments)}finally{PR3.inS=0}};try{Object.defineProperty(s1Loop,'name',{value:'s1Loop'})}catch(e){}}
+try{if(UI.pr3Dom!==false){const a=document.getElementById('arr');if(a&&a.animate&&!a._pr3h){const h=a.animate([{transform:'none'},{transform:'none'}],{duration:1e9,iterations:Infinity,composite:'add'});h.pause();a._pr3h=h}}}catch(e){}
+window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
 /* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
@@ -56973,9 +57096,9 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   lamp()}
  /* task LSP 8: a room is watched from the moment it exists (the mixer window is built when first opened) */
  function lspWatch(r,fx){ro.observe(fx);new MutationObserver(ms=>{if(r.lay&&!r.lay.isConnected&&fx.isConnected)fx.appendChild(r.lay);for(const m of ms){if(own(m.target))continue;
-     if(m.type==='attributes'){if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
+     if(m.type==='attributes'){/* 8 Dec (0.908 trace): a class written again with the same value (classList.add of a class that is there) is no change: it started a light pass 9 times a second with the Mixer open */if(m.attributeName==='class'&&m.oldValue===m.target.getAttribute('class'))continue;if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
      else{for(const n of m.addedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}for(const n of m.removedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}}}})
-    .observe(fx,{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-pressed','hidden','style']})}
+    .observe(fx,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['class','aria-pressed','hidden','style']})}
  function lspStart(){
   /* a new look repaints the buttons: read their colours again; a click or a key may have lit something anywhere */
   new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
@@ -57003,7 +57126,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    '#mixWin.fd3 .mxf .fm::after{content:"";position:absolute;left:0;right:0;height:12px;bottom:calc(var(--lspLv,0)*100%);pointer-events:none;opacity:calc(min(1,var(--lspLv,0)*50));'+
    'background:linear-gradient(to top,color-mix(in srgb,var(--lflc,transparent) 34%,transparent),transparent) left/6px 100% no-repeat,linear-gradient(to top,color-mix(in srgb,var(--lflc,transparent) 34%,transparent),transparent) right/6px 100% no-repeat}';
   document.head.appendChild(fadSt);document.head.appendChild(fadGeo)}
- function lspFadTick(){fadT=0;try{const w=document.getElementById('mixWin');if(!w||document.hidden||!w.getClientRects().length)return;let on=false;for(const n of FD3D)if(w.classList.contains('fd'+n)){on=true;break}if(!on)return;
+ function lspFadTick(ts){/* task PR3 (8 Dec): with the Mixer open, on the frames on which the Mixer draws (see pr3Dom in the PR3 block) */if(typeof ts==='number'&&window.PR3_HOOKS&&PR3_HOOKS.domAt&&!PR3_HOOKS.domAt(ts)){fadT=requestAnimationFrame(lspFadTick);return}fadT=0;try{const w=document.getElementById('mixWin');if(!w||document.hidden||!w.getClientRects().length)return;let on=false;for(const n of FD3D)if(w.classList.contains('fd'+n)){on=true;break}if(!on)return;
    const L=fadStops,col=(n,u)=>{const own=u&&u.style.background&&/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b/i.exec(u.style.background);if(own)return own[0];for(let i=L.length-1;i>=0;i--)if(n>=L[i][0]-1e-4)return L[i][1];return L.length?L[0][1]:'#fff'},
     lv=u=>{const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0},q=v=>(Math.round(Math.min(1,Math.max(0,v))*20)/20).toFixed(2);let any=false,first=null;
    for(const f of w.querySelectorAll('.mxf')){let N=fadN.get(f);if(!N||!N.i.isConnected||!N.em.isConnected){const us=f.querySelectorAll('.fm u'),i=f.querySelector('.fv i');if(!us.length||!i)continue;let em=i.querySelector('em.lspK');if(!em){em=document.createElement('em');em.className='lspK';em.setAttribute('aria-hidden','true');i.appendChild(em)}N={us,i,em,v:{}};fadN.set(f,N)}
