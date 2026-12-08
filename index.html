@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.923',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.924',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -57056,7 +57056,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5]/* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
  REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',WELL='#hdrin .hdr .hb'/* task LSP 22: the track volume slider, a well cut into the header */,st=document.createElement('style'),
- GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',
+ GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on',
  ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master'},{sel:'#mixWin .mx.master'}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
@@ -57100,7 +57100,10 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    let v=soft?lspRgb(s.color):frame?(parseFloat(s.borderTopWidth)>1&&lspRgb(s.borderTopColor))||lspRgb(s.backgroundColor):(s.backgroundImage!=='none'&&lspRgb(s.backgroundImage))||lspRgb(s.backgroundColor);
    if(v&&(frame||soft||v[3]>=.5)){const mx=Math.max(v[0],v[1],v[2]),mn=Math.min(v[0],v[1],v[2]);
     if(frame&&mx>0){const g=255/mx;c='rgb('+v.slice(0,3).map(x=>Math.round(Math.min(255,x*g))).join(',')+')'}
-    else if(soft||(mx>=150&&(mx-mn)/mx>=.3)||mx>=218)c='rgb('+v.slice(0,3).map(Math.round).join(',')+')'}}
+    else if(soft||(mx>=150&&(mx-mn)/mx>=.3)||mx>=218)c='rgb('+v.slice(0,3).map(Math.round).join(',')+')'}
+   /* task LSP 23 (Ilja, 8 Dec 21:38): the yellow automation lanes button is lit by its yellow text and rim over a faint wash, so its paint
+      alone did not count as a lamp; such a button shines in its own text colour, as strong as the other lit buttons */
+   if(c==null&&el.matches(TINT)){const t=lspRgb(s.color);if(t&&t[3]>=.5&&Math.max(t[0],t[1],t[2])>=150)c='rgb('+t.slice(0,3).map(Math.round).join(',')+')'}}
   paint.set(el,{key,c});return c}
  const HGT=new WeakMap();
  function lspHeight(el){const key=RCV.length+'|'+(typeof el.className==='string'?el.className:'');let h=HGT.get(el);if(h&&h.key===key)return h.v;let v=0;for(const m of LSP_MAP)if(el.matches(m[0])){v=m[1];break}HGT.set(el,{key,v});return v}
@@ -57276,7 +57279,13 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  /* task LSP 8: only the room where something changed is worked through; a click, a key, a resize or a new look goes round all of them */
  function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=requestAnimationFrame(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
  function lspSoon2(){for(const q of ROOMS)if(q.late){q.late=false;q.hot=true}if(!tA)tA=requestAnimationFrame(lspPass)}
- const ro=new ResizeObserver(lspDirty),own=n=>n&&n.nodeType===1&&(n.classList.contains('lspL')||!!(n.closest&&n.closest('.lspL'))),
+ /* task LSP 23 (Ilja, 8 Dec 21:38): resizing the tracks left the lights behind (ghosting): the room's new size was seen after layout, and its
+    lights were placed one frame later, by then for rows that had moved again. Now a room that changed size is relit right here, after this
+    frame's layout and before its paint, so the lights move in the same frame as the rows. No extra work: the same pass, only earlier; the
+    other rooms still go in the next frame as before. */
+ function lspRO(ents){for(const q of ROOMS)q.flatDirty=true;lspSoon();for(const en of ents){const r=ROOMS.find(q=>q.el===en.target);if(!r||!r.el.isConnected)continue;
+   r.hot=false;try{lspRoom(r)}catch(e){console.error('light engine (LSP)',e)}}}
+ const ro=new ResizeObserver(lspRO),own=n=>n&&n.nodeType===1&&(n.classList.contains('lspL')||!!(n.closest&&n.closest('.lspL'))),
   ctl=n=>n.nodeType===1&&!own(n)&&(n.tagName==='BUTTON'||n.classList.contains('dev')||n.classList.contains('kn')||!!(n.querySelector&&n.querySelector('button,.kn'))),
   cap=n=>n.classList.contains('vk')||n.classList.contains('tvk')||(n.tagName==='I'&&!!n.parentElement&&n.parentElement.classList.contains('fv'));/* a fader cap that moves: its shadow moves with it */
  /* ---- the sun of the Settings mark (task SM / PL, wrapped): it lights up on hover already and is a lamp of the engine while it shines
