@@ -53384,6 +53384,16 @@ let APIRD='';{const _as=nbAutoSync;nbAutoSync=function(force){try{if(NBE.on&&NBE
    'up to this device' does (before the first device: 'without effects'). Test taskAPI_115. */
 function apiFrzScAt(t){return(t&&t.fx||[]).findIndex(f=>f&&f.on&&f.p&&f.p.sc&&typeof f.p.sc.src==='string'&&f.p.sc.src&&f.p.sc.src!==t.id&&S.tracks.some(q=>q.id===f.p.sc.src))}
 {const _ft=freezeTrack;freezeTrack=function(t,mode){try{if(t&&!t.frz&&mode!=='pre'){const k=apiFrzScAt(t);if(k>=0&&k<frzCutTo(t,mode))mode=k===0?'pre':{upTo:t.fx[k-1].id}}}catch(e){}return _ft.call(this,t,mode)}}
+/* task API-116 (7 Dec 2026): 'Bounce to new audio track' records the track only up to its first device that listens to another track
+   (frzCut: the render has the track alone), and the new audio track had no devices, so that device and the ones after it were lost.
+   Now the new track gets live copies of them (fresh ids, same keys), as Freeze keeps them live; the bounce stops before a sidechain-row
+   key too (API-115). One Undo step as before. Test taskAPI_116. */
+{const _tr=trackRender;trackRender=function(t,mode){if(APIBT.t===t&&mode===undefined){const k=apiFrzScAt(t);if(k>=0&&k<frzCutTo(t))mode=k===0?'pre':{upTo:t.fx[k-1].id}}return _tr.apply(this,[t,mode].concat([].slice.call(arguments,2)))}}
+const APIBT={t:null};
+{const _bt=bounceTrack;bounceTrack=async function(t){const n0=S.tracks.length;APIBT.t=t;let r;try{r=await _bt.apply(this,arguments)}finally{APIBT.t=null}
+  try{const nt=S.tracks[S.tracks.indexOf(t)+1];if(S.tracks.length===n0+1&&nt&&nt.kind==='audio'&&!(nt.fx&&nt.fx.length)){let k=frzCutTo(t);const j=apiFrzScAt(t);if(j>=0&&j<k)k=j;
+    const live=t.fx.slice(k).filter(f=>!MIDIFX.has(f.type));if(live.length){nt.fx=live.map(f=>Object.assign(JSON.parse(JSON.stringify(f)),{id:rid()}));changed(true);try{renderFx()}catch(e){}}}}catch(e){console.error('task API-116',e)}
+  return r}}
 /* MPE switched on or off: the engine gets the lanes (or loses them) with the next scene */
 {const _s=ftmpSet;ftmpSet=function(on,auto){const was=ftmpOn(),r=_s.apply(this,arguments);if(was!==ftmpOn()){npMpCaps();npMpResend()}return r}}
 /* a member channel's message (note on, bend, pressure): its channel is known while the controller's message is handled
