@@ -15800,3 +15800,10 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskOV6b.py` (`# f
 ## 8 Dec 2026: task NB (builds)
 - native-app-139 is out (page build from main; no engine change, alengine stays 1.28). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
 Summary line: task NB: native-app-139 (page build) out; nothing new to build.
+
+## 8 Dec 2026: task CW UP round 18 area 4 and the newest parts (v0.922, no app change)
+- Area 4 (taskUP_12, all devices, dark + Light) clean. Newest parts since v0.914: PR3's mixer v0.917 to v0.922 (taskUP_3, 19) and LSP 22's header volume well (taskUP_10) clean, screenshots looked at, dark + Light.
+- Task UPDQ's "Save and restart now?" (v0.920) had no page test: new tools/ui-tests/taskCW_1.py (`# for: task CW-1`) pins it above the update window (z 2147480700 over 2147480500), solid box, dimmed backdrop, Cancel / Restart without saving / Save and restart whole, text AA, Cancel leaves the update ready without restarting. 17/17 dark + Light.
+- Speed rows (docs/perf/later.md): nothing cloud-side open; PR3 still works the mixer.
+- Test on your Mac: with unsaved changes, Check for updates, Update: the question sits on its own dark box above the update window; Cancel leaves "Restart now" ready.
+- Summary line: task CW: UP R18 area 4 and newest parts (PR3 mixer, LSP 22, UPDQ) clean on v0.922; new taskCW_1 pins the Save and restart question.
