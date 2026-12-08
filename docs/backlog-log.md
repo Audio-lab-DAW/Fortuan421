@@ -15734,3 +15734,10 @@ Summary line: task NB: native-app-133 out (page build v0.911); nothing new to bu
 ## 8 Dec 2026: task NB (tag check)
 - native-app-134 is out (page build from main, no engine change; alengine stays 1.27). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
 Summary line: task NB: native-app-134 out; nothing new to build.
+
+## 8 Dec 2026: task CW run 1 (UP round 18 areas 3 and 1, the v0.908 nightly's failures)
+- Speed first: docs/perf/later.md has no row left that can be measured in the cloud (row 15 waits on a Mac report and task PR3 is working the mixer from one now; rows 7, 9, 32 need the Mac). Nothing built, nothing reverted.
+- UP round 18 on v0.914: area 3, the mixer with PR3's newest changes (taskUP_3 19/19, taskUP_11 15/15, taskUP_19 12/12, dark + Light screenshots looked at) and area 1 (taskUP_1 8/8, taskUP_17 12/12): clean, no app change.
+- QA: the five 'regressions' of the v0.908 nightly (taskFT_C3c 57/57, taskFT_F23 17/17, taskNP_21 18/18, taskXT_DL6 42/42, loopbar pass) all pass alone on v0.914; run together on a 2-core machine they fail the same way (timeouts, timing): runner load, not the app. Recheck after the next nightly.
+- Test on your Mac: nothing new this run (no app change).
+Summary line: task CW run 1: no speed row open in the cloud; UP R18 areas 3 and 1 clean on v0.914; the v0.908 nightly's 5 failing tests pass alone (runner load).
