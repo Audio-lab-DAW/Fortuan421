@@ -15774,3 +15774,7 @@ Summary line: task NB: alengine 1.28 (Chorus Rate sync follows the tempo, Bitcru
 ## 8 Dec 2026: task NB (builds)
 - native-app-135 is out (page build from v0.916, task PR3) and native-app-136 = alengine 1.28 (Chorus Rate sync, Bitcrusher Anti-alias before the hold). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
 Summary line: task NB: native-app-135 and 136 (alengine 1.28) out; nothing new to build.
+
+## 8 Dec 2026: task NB (builds)
+- native-app-137 and 138 are out (page builds from v0.917 and v0.918, task PR3; no engine change, alengine stays 1.28). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
+Summary line: task NB: native-app-137 and 138 (page builds) out; nothing new to build.
