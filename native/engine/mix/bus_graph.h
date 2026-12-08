@@ -21,6 +21,7 @@
 #include "../../dsp/al_mix.h"
 #include "../core/graph.h"
 #include "../core/dev_midi.h"   // task NB FX run 48: the Chord device
+#include "clip_env.h"   // task NB 1.25: clip envelopes
 #include "../../instruments/instrument.h"   // task NB2's instruments, linked as the object library al_instruments
 #include <algorithm>
 #include <cmath>
@@ -40,6 +41,7 @@ struct NoteEv { long frame = 0; int on = 1; int pitch = 60; double vel = 0.8; lo
 
 // an audio clip on a track (task NB, the bridge): a decoded buffer placed at a frame, from an offset, for a length
 struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<const std::vector<float>> L, R;
+    std::shared_ptr<ClipEnv> env;   // task NB 1.25: the clip's envelopes (mix/clip_env.h), null when none drawn
     long fi = 0, fo = 0; float ki = 1, ko = 1;   // task NB, clip fades: lengths in frames, curve exponents (the page's fadeK)
     // the clip's level at frame r from its start: the fade in and the fade out, the lower one wins (as the web engine)
     float level(long r) const {
@@ -135,6 +137,7 @@ struct BusNode {
     int auxFind(size_t slot) const { for (size_t i = 0; i < aux.size(); i++) if (aux[i].slot == slot) return (int)i; return -1; }
     // ---- end task NB 0.84 ----
     std::vector<AClip> aclips;               // audio clips (task NB, the bridge); the track's source when it has no instrument
+    std::vector<ClipEnv> cenv;               // task NB 1.25: the MIDI clips' envelopes and fades (empty when none), sorted by start
     bool isSource() const { return inst || hasSrc || !aclips.empty(); }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
     int userDelay = -1;                      // the delay the scene asked for; prepare() adds the instruments' alignment
@@ -461,9 +464,10 @@ struct BusGraph {
         return false;
     }
     // notes/ac: the new lists (taken, the old ones handed back in them); returns how many sounding notes were ended
-    static int swapClips(BusNode& n, std::vector<NoteEv>* notes, std::vector<AClip>* ac, long P, int Q, double sr) {
+    static int swapClips(BusNode& n, std::vector<NoteEv>* notes, std::vector<AClip>* ac, long P, int Q, double sr, std::vector<ClipEnv>* cenv = nullptr) {
         (void)sr;
         if (ac) n.aclips.swap(*ac);
+        if (cenv) n.cenv.swap(*cenv);   // task NB 1.25
         int ended = 0;
         if (notes) {
             if (n.inst && !n.instByp) {
@@ -590,6 +594,7 @@ struct BusGraph {
                     if (x.held || pk > 1e-5f) x.quiet = 0; else x.quiet += Q;
                 }
             }
+            if (!liveOnly && !nd.cenv.empty() && !nd.instByp) clipEnvApply(nd.cenv, L, R, Q, (long)pos);   // task NB 1.25
             mono = false;
             if (tc) tcI = costNow() - tc0;   // task NB costs: the instrument (and its expression lanes)
         } else if (liveOnly && (nd.hasSrc || !nd.aclips.empty())) {   // task NB, live notes: sources stand still
@@ -606,6 +611,18 @@ struct BusGraph {
                 const long a = std::max(p0, c.at), b = std::min(p1, c.at + c.len);
                 const std::vector<float>& cl = *c.L; const std::vector<float>& cr = *c.R;
                 const bool fd = (c.fi > 0 && a < c.at + c.fi) || (c.fo > 0 && b > c.at + c.len - c.fo);
+                if (c.env) {   // task NB 1.25: the clip through its envelopes, 256 frames at a time
+                    float tL[256], tR[256];
+                    for (long f0 = a; f0 < b; f0 += 256) {
+                        const int m = (int)std::min(256L, b - f0);
+                        for (int j = 0; j < m; j++) { const long f = f0 + j, k = c.off + (f - c.at);
+                            if (k < 0 || k >= (long)cl.size()) { tL[j] = tR[j] = 0.f; continue; }
+                            const float g = fd ? c.level(f - c.at) : c.gain; tL[j] = cl[k] * g; tR[j] = cr[k] * g; }
+                        c.env->process(tL, tR, m, f0 - c.at);
+                        for (int j = 0; j < m; j++) { L[f0 + j - p0] += tL[j]; R[f0 + j - p0] += tR[j]; }
+                    }
+                    continue;
+                }
                 for (long f = a; f < b; f++) {
                     const long k = c.off + (f - c.at);
                     if (k < 0 || k >= (long)cl.size()) continue;

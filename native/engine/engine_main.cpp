@@ -140,6 +140,10 @@
 //   head really reads (Smear included) by a whole-sample jump. No message changed.
 // alengine 1.09 (task BH2, AGC review 10b): Black Hole's Space crossfades its swell tap bank (Curve below 0) and its diffusers
 //   (Expanse) over 30 ms when they change, a newer change waits for the fade. No message changed.
+// alengine 1.25 (task NB, task API's 'NB needs' of 7 Dec): CLIP ENVELOPES. A clip of "clips" or "aclips" may carry
+//   "env":{"vol"|"pan"|"cut"|"res":[[beat in the clip, value 0..1, curve],...]} (the page's c.env without the lanes that are
+//   off); MIDI clips also "fi"/"fo" (beats), "gain" (dB), "ki"/"ko" (fade curve exponents). Played as the web engine's clipChain
+//   (mix/clip_env.h). 'caps' answers clipEnv:true. No message changed.
 // alengine 1.24 (task NB, task API-110's 'NB needs'): PRE-FADER SENDS. A send in the scene's "inputs" may say "pre":true
 //   ({"from":"<track>","send":level,"pre":true}): it takes the track's sound after its devices, delay compensation and its
 //   utility (trim, width, phase), before the fader and the pan (the mixer's pre/post ring, t.sendPre). Its level is the same
@@ -591,7 +595,7 @@ struct Eng {
     // task NB launch (alengine 0.56): clips waiting to be swapped in (command thread fills, a render thread swaps under try_lock,
     // the command thread frees what is done: no allocation or freeing on a render thread)
     struct ClipSwap { int node = -1; uint64_t gen = 0; long long at = -1; bool hasNotes = false, hasAc = false; int state = 0;   // 0 waiting, 1 done, 2 dropped
-        std::vector<NoteEv> notes; std::vector<AClip> ac; };
+        std::vector<NoteEv> notes; std::vector<AClip> ac; std::vector<ClipEnv> cenv; };   // task NB 1.25: cenv
     std::mutex clipM; std::vector<std::unique_ptr<ClipSwap>> clipQ; std::atomic<int> clipPend{0};
     std::atomic<uint64_t> clipIn{0}, clipApplied{0}, clipLate{0}, clipEnded{0}, clipDropped{0}, clipRefused{0};
     std::atomic<uint64_t> parDone{0}, parApplied{0}, loads{0};
@@ -786,7 +790,7 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
         if (!g || c.gen != E.gen || c.node < 0 || c.node >= (int)g->nodes.size()) { c.state = 2; E.clipDropped++; continue; }
         const bool mine = mode == 0 ? true : mode == 1 ? (cbOwns(c.node) && c.node != E.cuK) : !(live && live[c.node]);   // a node catching up (H26 step 3) waits
         if (!mine) { pend++; continue; }
-        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)P, g->quantum, g->sr);
+        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)P, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr);
         if (c.at >= 0 && P > c.at) E.clipLate++;
         E.clipEnded += (uint64_t)ended; E.clipApplied++; c.state = 1;
     }
@@ -807,7 +811,7 @@ static std::string clipsCmd(const Msg& m) {
     if (v["clips"].t == JValue::Array) {
         if (!nd.inst) return refuse("the track has no instrument here");
         std::vector<SceneNpX> npX;
-        sceneClipNotes(v["clips"], fpb, true, c->notes, &npX);
+        sceneClipNotes(v["clips"], fpb, true, c->notes, &npX, &c->cenv, g->sr);   // task NB 1.25
         if (!npX.empty()) return refuse("the clips have slides or pressure");
         BusGraph::sortNotes(c->notes); c->hasNotes = true;
     }
@@ -2541,7 +2545,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.24\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.25\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2693,7 +2697,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true}");   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true}");   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
             std::string e; bool ok = true; al::np::CinSet* S = nullptr;
             if (m.has("on") && !m.flag("on")) NPC.put(nullptr);

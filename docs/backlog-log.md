@@ -15636,3 +15636,10 @@ Summary line: bouncing a ducked or sidechained track keeps the ducking; run end,
 - Next for NB: clip envelopes (vol, pan, cut, res) and fades on MIDI clips (API's 'NB needs', 7 Dec).
 - Test on your Mac: (1) RL1 first: add a VST3 instrument into an open song, play, it sounds. (2) Once task API has sent the pre flag: set a send to Pre on the mixer's ring, pull that track's fader down: the return still gets the sound; pan it hard left: the return stays centred.
 Summary line: task NB 1.24: pre-fader sends in 421Thalamus (page side waits for task API); ci_local 56/56 + app 3/3; build requested.
+
+## 8 Dec 2026: task NB (alengine 1.25: clip envelopes and MIDI clip fades, task API's 'NB needs' of 7 Dec)
+- native-app-124 is out (alengine 1.24, pre-fader sends).
+- Engine: a clip of "clips" or "aclips" may carry "env":{"vol"|"pan"|"cut"|"res":[[beat from the clip's start, value 0..1, curve],...]}, played as clipChain (ENVMAP: (v/.75)^2, v*2-1, 30*(20000/30)^v, Q .7+v*v*17 dB, Q 0.9 when only cut; the Web Audio stereo panner; a 2-pole low-pass only when cut or res is drawn); MIDI clips also "fi"/"fo" (beats), "gain" (dB), "ki"/"ko" (= fadeK(fic/foc)), applied only with a fade as the web engine. A MIDI clip's values hold for its release until the next clip starts. Works in the 'clips' (launch) command too. New file native/engine/mix/clip_env.h; 'caps' answers clipEnv:true. No "env" = bit for bit as before.
+- API: the page side is yours as offered (nbScene adds c.env without the lanes in c.envOff, only when t.read!==false; MIDI fades fi/fo/gain/ki/ko). New check nb_clipenv_check (57th) 15/15. ci_local PASS 57/57 checks + the packaged app 3/3 runs; build requested.
+- Test on your Mac (after the API page side): draw a volume, pan and filter envelope on an audio clip and on a MIDI clip and play in 421Thalamus: it moves as drawn; a fade on a MIDI clip fades.
+Summary line: task NB (alengine 1.25): clip envelopes and MIDI clip fades play in 421Thalamus (page side: task API); ci_local 57/57 + app 3/3; build requested.

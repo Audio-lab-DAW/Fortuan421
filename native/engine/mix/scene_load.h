@@ -64,8 +64,19 @@ inline std::string sceneRel(const std::string& dir, const std::string& f) {
 // ---- task NB launch (alengine 0.56, FT-F8b's 'NB needs'): one node's clips as the engine reads them, shared by loadScene and the
 // 'clips' command (a track's clips swapped while the song plays, no reload). Notes with a slide or pressure (task NP 3) go to npX when given.
 struct SceneNpX { long on, off, len; int pitch; double vel; const JValue* ps; const JValue* pp; };
-inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vector<NoteEv>& notes, std::vector<SceneNpX>* npX) {
+// task NB 1.25: cenv (when given) gets each clip's envelopes and fades (mix/clip_env.h); left empty when no clip has any
+inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vector<NoteEv>& notes, std::vector<SceneNpX>* npX, std::vector<ClipEnv>* cenv = nullptr, double sr = 48000) {
     if (clips.t != JValue::Array) return;
+    if (cenv) {
+        bool any = false;
+        for (auto& c : clips.a) {
+            ClipEnv e; e.read(c, fpb, sr, true);
+            e.at = std::lround(c["s"].num(0) * fpb); e.len = std::max(1L, std::lround(std::min(2e4, c["l"].num(1e9)) * fpb)); e.tail = std::lround(4 * sr);
+            if (e.active()) any = true;
+            cenv->push_back(std::move(e));
+        }
+        if (any) clipEnvSort(*cenv); else cenv->clear();
+    }
     for (auto& c : clips.a) {
         const double cs = c["s"].num(0), cl = c["l"].num(1e9), off = c["off"].num(0);
         // the page's rule: a clip with its own pitch bend or mod wheel lane (pb, 1, 77, 73, 72) keeps it and ignores the slide
@@ -118,6 +129,10 @@ inline bool sceneAudioClips(const JValue& ac, double sr, double fpb, const std::
         // task NB, clip fades: "fi"/"fo" in seconds, "ki"/"ko" the curve exponents (1 = straight)
         a.fi = std::max(0L, std::min(a.len, std::lround(c["fi"].num(0) * sr))); a.fo = std::max(0L, std::min(a.len, std::lround(c["fo"].num(0) * sr)));
         a.ki = (float)std::max(0.05, std::min(20.0, c["ki"].num(1))); a.ko = (float)std::max(0.05, std::min(20.0, c["ko"].num(1)));
+        if (c["env"].t == JValue::Object) {   // task NB 1.25: the clip's envelopes
+            auto e = std::make_shared<ClipEnv>(); e->read(c, fpb, sr, false); e->at = a.at; e->len = a.len;
+            if (e->active()) a.env = e;
+        }
         if (a.len > 0) out.push_back(a);
     }
     return true;
@@ -248,7 +263,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             // task NP 3: the notes with a slide or pressure (nex), for the expression lanes below (not on a plug-in)
             // (task NB launch: the notes are read by sceneClipNotes, above loadScene)
             std::vector<SceneNpX> npX; const bool npOk = b.inst && preset != "vst3";
-            sceneClipNotes(n["clips"], fpb, npOk, b.notes, &npX);
+            sceneClipNotes(n["clips"], fpb, npOk, b.notes, &npX, &b.cenv, g.sr);   // task NB 1.25: &b.cenv
             // ---- task NP 3: the expression lanes (see BusNode::NxLane). A path [[t, v], ...] (t 0..1 along the note) is read with
             // straight lines between its points, as the page's ftxAt; the bend is sent every 64 frames (the instrument glides 5 ms)
             if (!npX.empty()) {
