@@ -28,6 +28,10 @@ function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===fa
     (UI.pr3Fg===false?'':'html body .fd6.fd6.fd6 .mxf .fv i::after,html body .fd10.fd10.fd10 .mxf .fv i::after,html body .fd12.fd12.fd12 .mxf .fv i::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}'+
       'html body .fd6.fd6.fd6 .mxf .fv i::after{background-color:rgba(235,245,255,.16)!important}'+
       'html body .fd10.fd10.fd10 .mxf .fv i::after,html body .fd12.fd12.fd12 .mxf .fv i::after{background-color:rgba(235,245,255,.07)!important}')+
+    /* 8 Dec (Ilja: "make the channels themselves on the mixer non-transparent ... and don't have any glass render behind it ... in between
+       there's still some glass effects"): every channel strip gets a solid background like the selected one; glass shows only between strips
+       (section 17 refreshes it less often). UI.pr3Mo=false = see-through strips. */
+    (UI.pr3Mo===false?'':'html body #mixWin .mx[data-id]:not(.sel):not(.master){background-color:rgb(23,25,29)!important}')+
     (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}')+
     /* 8 Dec: what a layer list rebuild costs grows with the number of see-through, clipped or moved parts on the page (about 3,500 with the
        Mixer open). The tick marks of the pan dials (5 lines and the needle per dial, on every track header and Mixer strip) and the small
@@ -290,5 +294,11 @@ function pr3OvPh(){const L=document.getElementById('ovwL');if(!L)return;let B=PR
   PR3O.on=true;const now=performance.now();
   if(ARRC&&ARRWH===arr.width+'x'+arr.height&&PR3O.sig&&pr3OvSig()===PR3O.sig&&(ph||play.on&&now-PR3O.t<1000)){try{pr3OvPh()}catch(e){}return}
   PR3O.t=now;OVW.full=0;OVW.late=false;const r=_f.call(this,false);try{PR3O.sig=pr3OvSig();pr3OvPh()}catch(e){PR3O.sig=''}return r}}
+/* 17. The glass behind the Mixer (8 Dec, with the solid strips of pr3Css): when a floating glass layer holds only the Mixer window and its
+   tab, the strips hide almost all of it, so the arrangement behind it (playhead, follow scroll) and the device displays under it are sent
+   to the glass at most 8 times a second instead of every frame; only the thin gaps between strips show it. UI.pr3Mo=false = old. */
+function pr3MoOnly(L){if(UI.pr3Mo===false||!L||!L.ids||!L.ids.size)return false;const w=document.getElementById('mixWin');if(!w||w.hidden)return false;const h=w.querySelector(':scope>.fwh');
+  for(const id of L.ids)if(id!==w._glf&&!(h&&id===h._glf))return false;return true}
+{const _gf=glfFeed;glfFeed=function(L,full){try{if(!full&&L&&pr3MoOnly(L)){const now=performance.now();if(now-(L._pr3F||0)<125){L.dT=now;return}L._pr3F=now;L.dT=now-1000}}catch(e){}return _gf.apply(this,arguments)}}
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
