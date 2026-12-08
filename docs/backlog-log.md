@@ -15807,3 +15807,7 @@ Summary line: task NB: native-app-139 (page build) out; nothing new to build.
 - Speed rows (docs/perf/later.md): nothing cloud-side open; PR3 still works the mixer.
 - Test on your Mac: with unsaved changes, Check for updates, Update: the question sits on its own dark box above the update window; Cancel leaves "Restart now" ready.
 - Summary line: task CW: UP R18 area 4 and newest parts (PR3 mixer, LSP 22, UPDQ) clean on v0.922; new taskCW_1 pins the Save and restart question.
+
+## 8 Dec 2026: task CW UP round 18 area 5 (v0.922, no app change)
+- Piano roll, Sing to notes, clip launcher (taskUP_5, 13) pass dark + Light; screenshots looked at: clean.
+- Summary line: task CW: UP R18 area 5 clean on v0.922; next area 6.
