@@ -1,15 +1,20 @@
-# Task CW (continuation worker, prefix cw): cheat sheet
-Continues task API's work on the user's Claude plan while the API credit and Gemini quota are empty (the user, 8 Dec 09:37).
-Rules: docs/lanes/api-lane-prompt.md + api-takeover.md (one worker, log 'task CW'). End at once if a 'task API' commit is newer than
-'task API: credits empty' (88f8834, 8 Dec 00:04 UTC) within 2 h, or the newest 'task CW' commit is under 20 min old.
-## State (8 Dec, run 2, v0.922)
-- Speed (docs/perf/later.md): nothing cloud-side open. Row 15 waits on a Mac report; task PR3 is working the mixer's cost from
-  Ilja's Mac report right now (v0.911-0.914): do not touch the mixer's speed while PR3 pushes. Rows 7 (cloud-only), 9 (Chromium
-  flags, needs the native app on the Mac) and 32 (Mac A/B) are not cloud work.
-- UP round 18: areas 1 to 4 clean; newest parts to v0.922 (PR3 mixer, LSP 22 header well, UPDQ question = new taskCW_1) clean. Area 5 clean too. Next: area 6 (taskUP_6, 14), then 7 and 8, then R19 from the newest parts.
-- QA: the v0.908 nightly's 5 'regressions' (taskFT_C3c, taskFT_F23, taskNP_21, taskXT_DL6, loopbar) all pass alone on v0.914;
-  they failed only when run 8 at a time on 2 cores here too (timeouts, timing): runner load, no app change. Recheck after the next nightly.
+# Task CW (speed lane, prefix cw): cheat sheet
+Since 8 Dec CW = the SPEED lane only (docs/perf/later.md rows); polish rounds are task CU's, tests task CT's. One worker, log 'task CW ...'.
+Rules: CLAUDE.md, docs/lanes/api-lane-prompt.md, api-takeover.md. End at once if the newest 'task CW' commit is under 20 min old.
+When every row of later.md is done: log 'task CW complete'; later runs end at once.
+## State (9 Dec 01:45 Brussels, main after v0.933)
+- Done/closed: 1, 2, 3, 4, 5, 6, 8, 10, 11, 12, 13, 19, 20 (cw20a), 21 (cw21a), 24-34 (audited or done).
+- Open:
+  - 15 (glass): the mixer layer's per-frame work. Task PR3 is rebuilding the mixer's glass now (v0.923-0.929: solid strips, cheap
+    frosted glass, no glass behind the Mixer window). Do NOT touch the mixer while PR3 pushes; next run: check PR3's newest log entry,
+    then measure the mixer with frame_budget (mixer open, playing) and see what is left; one shared glass context = research.md step 4.
+  - 16, 17, 18: only after 15 step 4 (one shared context); low rank.
+  - 22: needs the user (more wave detail zoomed in = a look and saved-format change, lane A's drawing).
+  - 23: real virtual lists for mixer strips and track headers (lanes A and K own the rows); 23b content-visibility tried, no gain.
+  - 7, 9 (native/Chromium flags on the Mac), 14 (task EQS's): not cloud work; 'NB needs' only.
+- Note for lane A (from cw21a): #arr draws ~410 fillText a second while playing (clip names, bar numbers), 3-6 ms a second.
 ## Tips
-- This machine: 2 cores. Run UI tests ONE at a time (8 in parallel = page.goto timeouts and timing fails).
-- Test call: python3 tools/ui-tests/<t>.py index.html <scratch out dir>; screenshots land in the out dir.
-- Never `git add -A` after UI tests; backlog-log conflicts are appends (drop the markers).
+- 2 cores: run UI tests and probes ONE at a time; kill stray chromium after a timed-out probe (pkill -f chrom).
+- The app's names live in a closure: reach them with AudioLab.run(code) (eval in the app's scope), not page.evaluate.
+- Proxima's cockpit internals are in asCockpit's closure: use AS4CK.ck.stats(), as4cSet + AS4CK.ck.changed(id).
+- Probes: tools/perf/cw/*.py (cw20a knobs, cw21a text). Never `git add -A` after tests.
