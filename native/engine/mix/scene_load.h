@@ -138,6 +138,36 @@ inline bool sceneAudioClips(const JValue& ac, double sr, double fpb, const std::
     return true;
 }
 // ---- end task NB launch (helpers) ----
+// ---- task SM (seamless reload, 8 Dec 2026): the signatures BusNode::instSig/chainSig and BusGraph::masterSig are made from.
+// skip: this object's own number and on/off children are left out (they reach a playing device or instrument as live values).
+inline void stSig(const JValue& v, std::string& o, bool skip = false) {
+    switch (v.t) {
+        case JValue::Undefined: o += 'u'; break;
+        case JValue::Null: o += 'n'; break;
+        case JValue::Bool: o += v.b ? 'T' : 'F'; break;
+        case JValue::Number: { char b[40]; snprintf(b, sizeof b, "%.17g", v.n); o += b; break; }
+        case JValue::String: o += std::to_string(v.s.size()); o += ':'; o += v.s; break;
+        case JValue::Array: o += '['; for (auto& x : v.a) { stSig(x, o); o += ','; } o += ']'; break;
+        case JValue::Object: o += '{';
+            for (auto& kv : v.o) { if (skip && (kv.second.t == JValue::Number || kv.second.t == JValue::Bool)) continue;
+                o += std::to_string(kv.first.size()); o += ':'; o += kv.first; o += '='; stSig(kv.second, o); o += ';'; }
+            o += '}'; break;
+    }
+}
+// a device list: each entry whole except its knobs' numbers (p); a plug-in anywhere: no signature (never handed over)
+inline std::string stFxSig(const JValue& fx) {
+    std::string o = "F";
+    if (fx.t != JValue::Array) { stSig(fx, o); return o; }
+    for (auto& d : fx.a) {
+        if (d["type"].str() == "vst3") return "";
+        if (d.t != JValue::Object) { stSig(d, o); o += '|'; continue; }
+        o += '{';
+        for (auto& kv : d.o) { o += kv.first; o += '='; stSig(kv.second, o, kv.first == "p"); o += ';'; }
+        o += "}|";
+    }
+    return o;
+}
+// ---- end task SM (signatures) ----
 inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std::vector<std::pair<std::string, std::vector<int>>> extraOrder, std::string& err, SceneOpts opt = SceneOpts()) {
     std::ifstream f(path); if (!f) { err = "cannot read " + path; return false; }
     std::stringstream ss; ss << f.rdbuf();
@@ -192,6 +222,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         return true;
     };
     if (!chainOf(s["masterFx"], g.masterChain, &g.masterFxMap)) return false;
+    g.masterSig = stFxSig(s["masterFx"]);   // task SM
     g.masterNow = g.master;
     g.nudgeLead = s["nudgeLeadUs"].t == JValue::Number ? std::max(0, (int)std::lround(s["nudgeLeadUs"].num(0) * g.sr / 1e6)) : 0;   // task NB H29
     for (auto& n : s["nodes"].a) {
@@ -357,6 +388,13 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             const bool ph = n["phase"].t == JValue::Bool && n["phase"].b;
             char js[200]; snprintf(js, sizeof js, "{\"gain\":%.9g,\"width\":%.9g,\"phl\":%s,\"phr\":%s}", n["trim"].num(0), n["width"].num(100), ph ? "true" : "false", ph ? "true" : "false");
             if (!parseJson(js, up, e2) || !b.chain->add("util", up, err)) return false;
+        }
+        {   // task SM: what a playing graph needs to hand this track's instrument and devices over (see BusNode::instSig)
+            const JValue& in = n["inst"];
+            if (b.inst && in.t == JValue::Object && in["preset"].str() != "vst3") {
+                b.instSig = "I"; stSig(in, b.instSig, true); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); b.instCfg = in; }
+            b.chainSig = stFxSig(n["fx"]);
+            if (!b.chainSig.empty()) { b.chainSig += "|u"; stSig(n["trim"], b.chainSig); stSig(n["width"], b.chainSig); stSig(n["phase"], b.chainSig); }
         }
         g.nodes.push_back(std::move(b));
     }

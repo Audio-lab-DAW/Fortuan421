@@ -5577,6 +5577,18 @@ const LA={t:0,hold:0,ht:0,max:0};
 function laSec(){const base=UI.lite?.3:.15;if(UI.laFix>0)return UI.laFix;if(LA.hold&&performance.now()-LA.ht>60000){LA.hold=LA.hold>base+.03?base+(LA.hold-base)*.5:0;LA.ht=performance.now()}/* step back down slowly, so a pause that returns every few minutes stays covered */return Math.max(base,LA.hold)}
 function laGap(){const n=performance.now(),g=LA.t?(n-LA.t)/1000:0;LA.t=n;if(g>.06&&g<5){if(g>LA.max)LA.max=g;const need=Math.min(.6,g*1.5+.1);if(need>=LA.hold){LA.hold=need;LA.ht=n}}}
 function laLate(){LA.hold=Math.max(LA.hold,.45);LA.ht=performance.now()}
+/* task SM (the user, 8 Dec 2026: "the audio skips when you add a return track or an instrument track or an audio track ... all of this needs to be
+   seamless"). Adding, duplicating, grouping or deleting a track rebuilds the headers, the mixer and the devices: 0.2 to 0.5 s of the main thread,
+   longer than the look-ahead (0.15 s), so the web engine's notes came late (a skip). Just before such a change, while playing, the notes of the
+   next 0.6 s are handed over first (the look-ahead grows as laGap would after the pause, and steps back after a quiet minute); the notes are
+   placed sample-exact either way, so the sound is the same. 421Thalamus keeps its tracks playing through the reload by itself (engine). */
+function smPre(){try{if(!ctx||!play.on)return;LA.hold=Math.max(LA.hold,.6);LA.ht=performance.now();tick()}catch(e){console.warn('task SM',e)}}
+{const a=addAudioTrack;addAudioTrack=function(){smPre();return a.apply(this,arguments)}}
+{const a=retNew;retNew=function(){smPre();return a.apply(this,arguments)}}
+{const a=chooseIB;chooseIB=function(){smPre();return a.apply(this,arguments)}}
+{const a=groupTracks;groupTracks=function(){smPre();return a.apply(this,arguments)}}
+{const a=dupTrack;dupTrack=function(){smPre();return a.apply(this,arguments)}}
+{const a=delTrack;delTrack=function(){smPre();return a.apply(this,arguments)}}
 function tick(){
   laGap();loopSync();
   if(GJ.size)for(const j of GJ)grainPump(j);
@@ -8530,7 +8542,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.931',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.932',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
