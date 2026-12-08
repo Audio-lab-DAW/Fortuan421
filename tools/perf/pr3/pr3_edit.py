@@ -45,7 +45,7 @@ rep("if(u._b!==ps){u._b=ps;u.style.display=ps?'':'none';if(ps)u.style.bottom=ps;
 # 8 Dec: Mixer level bars and peak marks through pr3Bar / pr3Pk (no layer list rebuild)
 def repall(old, new, n):
     global s
-    if old not in s and new in s: return
+    if new in s: return
     assert s.count(old) == n, (old[:70], s.count(old)); s = s.replace(old, new)
 rep("if(u._c!==c){u._c=c;u.style.clipPath=`inset(${c}% 0 0 0)`}", "if(u._c!==c){u._c=c;pr3Bar(u,c)}")
 rep("if(fm[k]._c!==c){fm[k]._c=c;fm[k].style.clipPath=`inset(${c}% 0 0 0)`}", "if(fm[k]._c!==c){fm[k]._c=c;pr3Bar(fm[k],c)}")

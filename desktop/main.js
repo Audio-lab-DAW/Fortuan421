@@ -842,8 +842,17 @@ ipcMain.handle('al:gpuinfo', async () => {
 });
 ipcMain.handle('al:trace-start', async () => {
   if (pr2Tracing) return true;
-  try { const { contentTracing } = require('electron'); await contentTracing.startRecording({ recording_mode: 'record-as-much-as-possible', trace_buffer_size_in_kb: 300000, included_categories: PR2_CATS }); pr2Tracing = true; return true; }
-  catch (e) { return false; }
+  /* 8 Dec (Ilja: 60 s recordings came back without a trace): a trace that was never stopped (a page reload while recording, a failed stop)
+     keeps Chromium tracing, and every later start then failed. Such a trace is now stopped and thrown away first, the buffer is a ring
+     (the last seconds are kept when it fills), and a failure comes back as its message for the report. */
+  const { contentTracing } = require('electron');
+  const opts = { recording_mode: 'record-continuously', trace_buffer_size_in_kb: 400000, included_categories: PR2_CATS };
+  try { await contentTracing.startRecording(opts); pr2Tracing = true; return true; }
+  catch (e) {
+    try { await contentTracing.stopRecording(path.join(app.getPath('temp'), 'fortuan-stale-trace.json')); } catch (x) { /* ignore */ }
+    try { await contentTracing.startRecording(opts); pr2Tracing = true; return true; }
+    catch (e2) { return 'ERR: ' + String((e2 && e2.message) || e2).slice(0, 160); }
+  }
 });
 ipcMain.handle('al:trace-stop', async (e, name) => {
   if (!pr2Tracing) return '';
@@ -851,7 +860,7 @@ ipcMain.handle('al:trace-stop', async (e, name) => {
   try { const { contentTracing } = require('electron'); fs.mkdirSync(PR2_DIR(), { recursive: true });
     const f = path.join(PR2_DIR(), String(name || 'trace').replace(/[^A-Za-z0-9 ._-]/g, '_').slice(0, 80) + '.perfetto-trace');
     return await contentTracing.stopRecording(f); }
-  catch (x) { return ''; }
+  catch (x) { return 'ERR: ' + String((x && x.message) || x).slice(0, 160); }
 });
 ipcMain.handle('al:perf-save', async (e, name, text, show) => {
   try { fs.mkdirSync(PR2_DIR(), { recursive: true });

@@ -21,6 +21,13 @@ function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===fa
        the user's screen: about 70 extra pictures a second while a song plays, each one a full pass of the graphics process). The same fade now runs
        on the text colour, which the page thread does in the frames it makes anyway (the marker is painted in currentColor): same look.
        UI.pr3Pb=false = off. */
+    /* 8 Dec (Ilja: the glass faders are slow, "maybe it needs its own light glass design, without refraction or just blur"): Glass (6),
+       Neon (10) and In the groove (12) bent and blurred what is behind each cap with a backdrop filter: one extra drawing pass per cap,
+       redone on every frame because the level bars behind it move. Light glass: no backdrop filter; the caps keep their gradients,
+       highlights and rims, and a faint white fill and a rim sheen stand in for the brightening the filter gave. UI.pr3Fg=false = the old caps. */
+    (UI.pr3Fg===false?'':'html body .fd6.fd6.fd6 .mxf .fv i::after,html body .fd10.fd10.fd10 .mxf .fv i::after,html body .fd12.fd12.fd12 .mxf .fv i::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}'+
+      'html body .fd6.fd6.fd6 .mxf .fv i::after{background-color:rgba(235,245,255,.16)!important}'+
+      'html body .fd10.fd10.fd10 .mxf .fv i::after,html body .fd12.fd12.fd12 .mxf .fv i::after{background-color:rgba(235,245,255,.07)!important}')+
     (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}')+
     /* 8 Dec: what a layer list rebuild costs grows with the number of see-through, clipped or moved parts on the page (about 3,500 with the
        Mixer open). The tick marks of the pan dials (5 lines and the needle per dial, on every track header and Mixer strip) and the small
@@ -218,19 +225,20 @@ function pr3Slow(){if(UI.pr3Sl===false||UI.pr3Dom===false||!pr3MixOn())return pr
 function pr3SlowAt(ts){if(UI.pr3Sl===false||UI.pr3Dom===false||!pr3MixOn())return pr3DomAt(ts);return((PR3.fT===ts&&ts!==undefined)?FRN:FRN+1)%((PR3.k||2)*2)===0}
 try{if(typeof lmPaint==='function'){const _l=lmPaint;lmPaint=function(){if(UI.pr3Sl===false||!pr3MixOn()||(PR3.inF&&pr3Slow())||PR3.inL)return _l.apply(this,arguments);PR3.lmQ=_l};try{Object.defineProperty(lmPaint,'name',{value:'lmPaint'})}catch(e){}}}catch(e){}
 {const _f=frame0;frame0=function(now){const r=_f.apply(this,arguments);if(PR3.lmQ&&pr3Slow()){const f=PR3.lmQ;PR3.lmQ=null;PR3.inL=1;try{f()}catch(e){}PR3.inL=0}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+try{if(UI.pr3Fl2===false)document.documentElement.classList.add('lspOldFl')}catch(e){}
 /* 10. Dynamic frame cap (8 Dec, Ilja: "the frame cap should be dynamic: if the computer is struggling it goes lower, if it can, higher").
    Screen updates = Automatic (UI.fpsCap -1, the default now): the app draws on every n-th refresh of the screen, so frames come evenly.
-   Every second it looks at how many frames came late (over 30 % longer than the step): more than 12 % late = one step slower (240 -> 120 -> 80 -> 60 -> 48 -> 40 -> 30);
-   under 3 % late for a while = one step faster again. A step up that fails at once makes the next try wait longer (4 s up to 30 s), so it
-   does not flutter. The Map bar's own loop follows the same cap. "As fast as the screen" (0) and the fixed 120 / 60 stay as they were. */
+   Every second it looks at how many frames came late (over 30 % longer than the step): more than 20 % late = one step slower (240 -> 120 -> 80 -> 60, never below 60: Ilja's 0.919 reports
+   showed it stuck at 30 fps when going lower, where uncapped frames come faster); under 6 % late for a while = one step faster again.
+   A step up that fails at once makes the next try wait longer (4 s up to 8 s). The Map bar's own loop follows the same cap. "As fast as the screen" (0) and the fixed 120 / 60 stay as they were. */
 const PR3D={n:1,last:0,gt:-1,gv:true,w0:0,cnt:0,late:0,okT:0,upT:0,back:4000,steps:0,fps:0};
 function pr3DynOn(){return UI.fpsCap===-1}
 function pr3DynGate(now){const D=PR3D;if(D.gt===now)return D.gv;D.gt=now;if(!pr3DynOn()){D.n=1;D.last=now;return D.gv=true}
   const hz=FPS.real||FPS.hz||60,vs=1000/hz,P=vs*D.n,iv=now-D.last;if(D.last&&iv<P-vs*.5)return D.gv=false;
   if(D.last&&iv<250){D.cnt++;if(iv>P*1.3+.5)D.late++/* late = more than 30 % over the step (one refresh of a 240 Hz screen on a 60 fps step is not) */}D.last=now;if(!D.w0){D.w0=now;D.okT=now}
-  if(now-D.w0>=1000){const sh=D.cnt?D.late/D.cnt:0,nMax=Math.max(1,Math.round(hz/30));D.fps=Math.round(hz/D.n);
-    if(D.cnt>=8&&sh>.12){if(D.n<nMax){D.n++;D.steps++;if(now-D.upT<3000)D.back=Math.min(30000,D.back*2)}D.okT=now}
-    else if(sh>.03)D.okT=now;
+  if(now-D.w0>=1000){const sh=D.cnt?D.late/D.cnt:0,nMax=Math.max(1,Math.floor(hz/60+.01));D.fps=Math.round(hz/D.n);
+    if(D.n>nMax){D.n=nMax;D.steps++}if(D.cnt>=8&&sh>.2){if(D.n<nMax){D.n++;D.steps++;if(now-D.upT<3000)D.back=Math.min(8000,D.back*2)}D.okT=now}
+    else if(sh>.06)D.okT=now;
     else if(D.n>1&&now-D.okT>=D.back){D.n--;D.steps++;D.upT=now;D.okT=now}
     else if(now-D.upT>20000&&D.back>4000)D.back=4000;
     D.w0=now;D.cnt=0;D.late=0}

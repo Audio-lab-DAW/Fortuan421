@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.921',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.922',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56038,13 +56038,13 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
  try{T('open windows',['mixWin','set','ufPerf','prw','ovw','lufsPop'].filter(id=>{const e=document.getElementById(id);return e&&!e.hidden&&e.getClientRects().length}).join(', ')||'none')}catch(e){}
  return L}
 /* recording: starts with the H14 countdown's end (LTP.rec appears), ends when it goes */
-{const _rs=ltpRecStart;ltpRecStart=function(btn){if(LTP.rec||PR2.pend)return;PR2.pend=1;const D=window.audiolabDesktop;PR2.trace=false;PR2.traceFile='';
-  if(D&&D.perf&&D.perf.traceStart&&UI.ltpTrace!==false)D.perf.traceStart().then(ok=>{PR2.trace=!!ok},()=>{});
+{const _rs=ltpRecStart;ltpRecStart=function(btn){if(LTP.rec||PR2.pend)return;PR2.pend=1;const D=window.audiolabDesktop;PR2.trace=false;PR2.traceFile='';PR2.traceErr='';
+  if(D&&D.perf&&D.perf.traceStart&&UI.ltpTrace!==false)D.perf.traceStart().then(ok=>{PR2.trace=ok===true;PR2.traceErr=typeof ok==='string'?ok:''},e=>{PR2.traceErr='ERR: '+e});
   const r=_rs.apply(this,arguments);let seen=false;const w=setInterval(()=>{if(LTP.rec&&!seen){seen=true;PR2.on=true;PR2.t0=LTP.rec.t0;PR2.nm.clear();PR2.sm.length=0;PR2.fx0=null;try{PR2.fx0=pr2Fx()}catch(e){}pr2Sample();PR2.smIv=setInterval(pr2Sample,1000)}
    if(seen&&!LTP.rec)clearInterval(w)},50);return r}}
 {const _rep=ltpReport;ltpReport=async function(rec){let txt=await _rep.apply(this,arguments);if(!rec||!PR2.on)return txt;
   PR2.on=false;PR2.pend=0;clearInterval(PR2.smIv);const D=window.audiolabDesktop,stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),name='Fortuan perf '+VERSION+' '+stamp;
-  if(PR2.trace&&D&&D.perf){try{PR2.traceFile=await D.perf.traceStop(name+' trace')}catch(e){}}
+  if(PR2.trace&&D&&D.perf){try{PR2.traceFile=await D.perf.traceStop(name+' trace')}catch(e){PR2.traceErr='ERR: '+e}if(/^ERR:/.test(PR2.traceFile||'')){PR2.traceErr=PR2.traceFile;PR2.traceFile=''}}
   try{if(D&&D.perf&&D.perf.gpuInfo&&!PR2.gpu)PR2.gpu=await D.perf.gpuInfo()}catch(e){}
   let more=[];try{more=pr2Sections(rec)}catch(e){more=['','== REPORT 2 failed: '+e]}
   txt=txt.replace(/\n\(Numbers come from this computer[^\n]*$/,'')+'\n'+more.join('\n')+'\n\n(Numbers come from this computer. Send the whole file back in the chat'+(PR2.traceFile?', with the trace file next to it':'')+'.)';
@@ -56098,7 +56098,7 @@ function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltp
  L.push('','== EFFECTS AND WHAT THE PAGE HOLDS (at the end; the start in brackets where it differed)');const F1=pr2Fx(),F0=PR2.fx0||[];
  F1.forEach((l,i)=>{const k=l.slice(0,28),o=F0.find(x=>x.slice(0,28)===k);L.push(l+(o&&o!==l&&!/counted in/.test(l)?'  [start: '+o.slice(28).trim()+']':''))});
  /* 7. trace */
- L.push('','== CHROMIUM TRACE');L.push(PR2.traceFile?'  saved: '+PR2.traceFile+' (open it at ui.perfetto.dev, or in Chrome: DevTools > Performance > Load profile). Send it with this report.':window.audiolabDesktop&&window.audiolabDesktop.perf?'  not recorded (switched off, or it could not start)':'  not available here (the next desktop app build records one with the report)');
+ L.push('','== CHROMIUM TRACE');L.push(PR2.traceFile?'  saved: '+PR2.traceFile+' (open it at ui.perfetto.dev, or in Chrome: DevTools > Performance > Load profile). Send it with this report.':window.audiolabDesktop&&window.audiolabDesktop.perf?(UI.ltpTrace===false?'  not recorded: the trace switch next to Record is off':PR2.traceErr?'  not recorded: '+PR2.traceErr.replace(/^ERR: /,'')+(/ERR/.test(PR2.traceErr)&&!PR2.trace?' (it could not start)':''):'  not recorded (it could not start; the next desktop app build says why)'):'  not available here (the next desktop app build records one with the report)');
  if(PR2.file)L.push('  this report is saved as: '+PR2.file);
  /* 8. a first reading */
  L.push('','== FIRST READING (automatic, rough)');const R=[];
@@ -56185,6 +56185,13 @@ function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===fa
        the user's screen: about 70 extra pictures a second while a song plays, each one a full pass of the graphics process). The same fade now runs
        on the text colour, which the page thread does in the frames it makes anyway (the marker is painted in currentColor): same look.
        UI.pr3Pb=false = off. */
+    /* 8 Dec (Ilja: the glass faders are slow, "maybe it needs its own light glass design, without refraction or just blur"): Glass (6),
+       Neon (10) and In the groove (12) bent and blurred what is behind each cap with a backdrop filter: one extra drawing pass per cap,
+       redone on every frame because the level bars behind it move. Light glass: no backdrop filter; the caps keep their gradients,
+       highlights and rims, and a faint white fill and a rim sheen stand in for the brightening the filter gave. UI.pr3Fg=false = the old caps. */
+    (UI.pr3Fg===false?'':'html body .fd6.fd6.fd6 .mxf .fv i::after,html body .fd10.fd10.fd10 .mxf .fv i::after,html body .fd12.fd12.fd12 .mxf .fv i::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}'+
+      'html body .fd6.fd6.fd6 .mxf .fv i::after{background-color:rgba(235,245,255,.16)!important}'+
+      'html body .fd10.fd10.fd10 .mxf .fv i::after,html body .fd12.fd12.fd12 .mxf .fv i::after{background-color:rgba(235,245,255,.07)!important}')+
     (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}')+
     /* 8 Dec: what a layer list rebuild costs grows with the number of see-through, clipped or moved parts on the page (about 3,500 with the
        Mixer open). The tick marks of the pan dials (5 lines and the needle per dial, on every track header and Mixer strip) and the small
@@ -56382,19 +56389,20 @@ function pr3Slow(){if(UI.pr3Sl===false||UI.pr3Dom===false||!pr3MixOn())return pr
 function pr3SlowAt(ts){if(UI.pr3Sl===false||UI.pr3Dom===false||!pr3MixOn())return pr3DomAt(ts);return((PR3.fT===ts&&ts!==undefined)?FRN:FRN+1)%((PR3.k||2)*2)===0}
 try{if(typeof lmPaint==='function'){const _l=lmPaint;lmPaint=function(){if(UI.pr3Sl===false||!pr3MixOn()||(PR3.inF&&pr3Slow())||PR3.inL)return _l.apply(this,arguments);PR3.lmQ=_l};try{Object.defineProperty(lmPaint,'name',{value:'lmPaint'})}catch(e){}}}catch(e){}
 {const _f=frame0;frame0=function(now){const r=_f.apply(this,arguments);if(PR3.lmQ&&pr3Slow()){const f=PR3.lmQ;PR3.lmQ=null;PR3.inL=1;try{f()}catch(e){}PR3.inL=0}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+try{if(UI.pr3Fl2===false)document.documentElement.classList.add('lspOldFl')}catch(e){}
 /* 10. Dynamic frame cap (8 Dec, Ilja: "the frame cap should be dynamic: if the computer is struggling it goes lower, if it can, higher").
    Screen updates = Automatic (UI.fpsCap -1, the default now): the app draws on every n-th refresh of the screen, so frames come evenly.
-   Every second it looks at how many frames came late (over 30 % longer than the step): more than 12 % late = one step slower (240 -> 120 -> 80 -> 60 -> 48 -> 40 -> 30);
-   under 3 % late for a while = one step faster again. A step up that fails at once makes the next try wait longer (4 s up to 30 s), so it
-   does not flutter. The Map bar's own loop follows the same cap. "As fast as the screen" (0) and the fixed 120 / 60 stay as they were. */
+   Every second it looks at how many frames came late (over 30 % longer than the step): more than 20 % late = one step slower (240 -> 120 -> 80 -> 60, never below 60: Ilja's 0.919 reports
+   showed it stuck at 30 fps when going lower, where uncapped frames come faster); under 6 % late for a while = one step faster again.
+   A step up that fails at once makes the next try wait longer (4 s up to 8 s). The Map bar's own loop follows the same cap. "As fast as the screen" (0) and the fixed 120 / 60 stay as they were. */
 const PR3D={n:1,last:0,gt:-1,gv:true,w0:0,cnt:0,late:0,okT:0,upT:0,back:4000,steps:0,fps:0};
 function pr3DynOn(){return UI.fpsCap===-1}
 function pr3DynGate(now){const D=PR3D;if(D.gt===now)return D.gv;D.gt=now;if(!pr3DynOn()){D.n=1;D.last=now;return D.gv=true}
   const hz=FPS.real||FPS.hz||60,vs=1000/hz,P=vs*D.n,iv=now-D.last;if(D.last&&iv<P-vs*.5)return D.gv=false;
   if(D.last&&iv<250){D.cnt++;if(iv>P*1.3+.5)D.late++/* late = more than 30 % over the step (one refresh of a 240 Hz screen on a 60 fps step is not) */}D.last=now;if(!D.w0){D.w0=now;D.okT=now}
-  if(now-D.w0>=1000){const sh=D.cnt?D.late/D.cnt:0,nMax=Math.max(1,Math.round(hz/30));D.fps=Math.round(hz/D.n);
-    if(D.cnt>=8&&sh>.12){if(D.n<nMax){D.n++;D.steps++;if(now-D.upT<3000)D.back=Math.min(30000,D.back*2)}D.okT=now}
-    else if(sh>.03)D.okT=now;
+  if(now-D.w0>=1000){const sh=D.cnt?D.late/D.cnt:0,nMax=Math.max(1,Math.floor(hz/60+.01));D.fps=Math.round(hz/D.n);
+    if(D.n>nMax){D.n=nMax;D.steps++}if(D.cnt>=8&&sh>.2){if(D.n<nMax){D.n++;D.steps++;if(now-D.upT<3000)D.back=Math.min(8000,D.back*2)}D.okT=now}
+    else if(sh>.06)D.okT=now;
     else if(D.n>1&&now-D.okT>=D.back){D.n--;D.steps++;D.upT=now;D.okT=now}
     else if(now-D.upT>20000&&D.back>4000)D.back=4000;
     D.w0=now;D.cnt=0;D.late=0}
@@ -57262,18 +57270,25 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    c=(v,s,p)=>'color-mix(in srgb,color-mix(in srgb,var(--lsp'+v+'c,#fff) 62%,#fff) calc(var(--lsp'+s+'s,0)*'+p+'%),transparent)';
   fadSt.textContent='.mxf .fv i>em.lspK{display:none;position:absolute;pointer-events:none;z-index:9;box-sizing:border-box}'+
    /* task LSP 21 (Ilja, 7 Dec 06:07): a cap is solid, and the LEDs stand behind it, so nothing lights up inside it. Their light only comes round its edge: a thin contour outside the cap on the lit sides, the cap's own face stays as the design drew it */
-   K+'{display:block;box-shadow:-'+hl+' 0 0 0 '+c('L','L',78)+','+hl+' 0 0 0 '+c('R','R',78)+',0 '+hl+' 0 0 '+c('B','B',66)+',-2px 0 3px -1px '+c('L','L',42)+',2px 0 3px -1px '+c('R','R',42)+',0 2px 3px -1px '+c('B','B',32)+'}'+
+   /* 8 Dec (Ilja: "it looks like it's lighting up outside of the fader. It should look like it's lighting up the side of the fader"): a lit
+      LED beside a solid cap lights the cap's side face, brightest at the edge that faces it and falling off within a few pixels towards the
+      middle (no halo in the air outside). So the light is an inset rim line plus a short soft wash on the lit sides; the bottom edge the same
+      when the light comes from below. UI.pr3Fl2=false = the old contour outside the cap (see the rule after this one). */
+   K+'{display:block;box-shadow:inset '+hl+' 0 0 0 '+c('L','L',80)+',inset -'+hl+' 0 0 0 '+c('R','R',80)+',inset 0 -'+hl+' 0 0 '+c('B','B',66)+',inset 3px 0 4px -1px '+c('L','L',46)+',inset -3px 0 4px -1px '+c('R','R',46)+',inset 0 -3px 4px -1px '+c('B','B',34)+'}'+
+   K.split(',').map(x=>'html.lspOldFl '+x).join(',')+'{box-shadow:-'+hl+' 0 0 0 '+c('L','L',78)+','+hl+' 0 0 0 '+c('R','R',78)+',0 '+hl+' 0 0 '+c('B','B',66)+',-2px 0 3px -1px '+c('L','L',42)+',2px 0 3px -1px '+c('R','R',42)+',0 2px 3px -1px '+c('B','B',32)+'}'+
    /* the LED ladder (design 3): its own cap was tinted and lit from inside by the level colour (a live fix of 6 Dec); the same cap, solid */
    'html body #mixWin.fd3.fd3 .mxf .fv i::after{background:linear-gradient(90deg,transparent 18%,color-mix(in srgb,#ff4d4d 85%,#fff) 18% 82%,transparent 82%) 0 50%/100% 1px no-repeat,linear-gradient(#4a4d57,#2a2c33 22%,#1a1b20 60%,#0b0c0f)!important;box-shadow:0 4px 6px rgba(0,0,0,.6),0 1px 1px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 2px rgba(0,0,0,.6)!important}';
   /* task LSP 12 (Ilja, 7 Dec 2026, 01:49): the LED ladder (design 3). The lit LEDs no longer tint the plastic of every cell up to the top (that was a
      drop shadow round the whole ladder, unlit cells included): their light now reaches about two cells above the level and fades there */
   fadSt.textContent+='html body #mixWin.fd3.fd3 .mxf .fm{filter:none!important}'+
-   '#mixWin.fd3 .mxf .fm::after{content:"";position:absolute;left:0;right:0;height:12px;bottom:calc(var(--lspLv,0)*100%);pointer-events:none;opacity:calc(min(1,var(--lspLv,0)*50));'+
-   'background:linear-gradient(to top,color-mix(in srgb,var(--lflc,transparent) 34%,transparent),transparent) left/6px 100% no-repeat,linear-gradient(to top,color-mix(in srgb,var(--lflc,transparent) 34%,transparent),transparent) right/6px 100% no-repeat}';
+   '#mixWin.fd3 .mxf .fm::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;'+
+   /* 8 Dec: was a 12 px box moved with bottom and faded with opacity on every level step (each a layer list rebuild); now a full-height box whose gradient stops sit at the level */
+   '--lspY:calc(var(--lspLv,0)*100%);--lspK:color-mix(in srgb,var(--lflc,transparent) calc(34% * min(1,var(--lspLv,0)*50)),transparent);'+
+   'background:linear-gradient(to top,transparent var(--lspY),var(--lspK) var(--lspY),transparent calc(var(--lspY) + 12px)) left/6px 100% no-repeat,linear-gradient(to top,transparent var(--lspY),var(--lspK) var(--lspY),transparent calc(var(--lspY) + 12px)) right/6px 100% no-repeat}';
   document.head.appendChild(fadSt);document.head.appendChild(fadGeo)}
  function lspFadTick(ts){/* task PR3 (8 Dec): with the Mixer open, on the frames on which the Mixer draws (see pr3Dom in the PR3 block) */if(typeof ts==='number'&&window.PR3_HOOKS&&PR3_HOOKS.domAt&&!PR3_HOOKS.domAt(ts)){fadT=requestAnimationFrame(lspFadTick);return}fadT=0;try{const w=document.getElementById('mixWin');if(!w||document.hidden||!w.getClientRects().length)return;let on=false;for(const n of FD3D)if(w.classList.contains('fd'+n)){on=true;break}if(!on)return;
    const L=fadStops,col=(n,u)=>{const own=u&&u.style.background&&/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b/i.exec(u.style.background);if(own)return own[0];for(let i=L.length-1;i>=0;i--)if(n>=L[i][0]-1e-4)return L[i][1];return L.length?L[0][1]:'#fff'},
-    lv=u=>{const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0},q=v=>(Math.round(Math.min(1,Math.max(0,v))*20)/20).toFixed(2);let any=false,first=null;
+    lv=u=>{if(u._c!=null)return 1-u._c/100;const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0},q=v=>(Math.round(Math.min(1,Math.max(0,v))*20)/20).toFixed(2);let any=false,first=null;
    for(const f of w.querySelectorAll('.mxf')){let N=fadN.get(f);if(!N||!N.i.isConnected||!N.em.isConnected){const us=f.querySelectorAll('.fm u'),i=f.querySelector('.fv i');if(!us.length||!i)continue;let em=i.querySelector('em.lspK');if(!em){em=document.createElement('em');em.className='lspK';em.setAttribute('aria-hidden','true');i.appendChild(em)}N={us,i,em,v:{}};fadN.set(f,N)}
     first=first||N;const l=lv(N.us[0]),r=N.us[1]?lv(N.us[1]):l,t=(parseFloat(N.i.style.height)||0)/100,m=Math.max(l,r),side=x=>x<=.002?0:x>=t?1:Math.max(0,1-(t-x)*7);if(m>.002)any=true;
     const S=fadSide,wl=s=>s<0?1:s?0:.5,a0=side(l),a1=side(r),cl=wl(S[0])*a0>=wl(S[1])*a1?0:1,cr=wl(-S[0])*a0>=wl(-S[1])*a1?0:1,lc=[l,r];
