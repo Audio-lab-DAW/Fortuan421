@@ -15626,3 +15626,6 @@ Summary line: freezing a track with a sidechained compressor or Black Hole keeps
 - Found: 'Bounce to new audio track' records the track alone, so it stops before the first device keyed on another track (frzCut), and the new audio track had no devices: a Ducker or sidechained Compressor and every device after it were lost. Fix (block API-116, bounceTrack and trackRender wrappers): the new track gets live copies (fresh ids, same key); the bounce also stops before a sidechain-row key (as API-115). taskAPI_116 (for: task API-116) 5/5; taskAPI_113/115, taskNP_6 pass; lint and smoke clean.
 - Run total (worker 1): API-109 frozen synths silent in 421Thalamus, API-110 trim/width/phase/Effects off, API-111 Read off, API-115/116 sidechained devices in Freeze and Bounce: all fixed and pushed; tests 112-114 added; device sweep 16/16 on alengine 1.23. NB needs: pre-fader sends, clip envelopes, MIDI clip fades.
 Summary line: bouncing a ducked or sidechained track keeps the ducking; run end, nothing for the user to decide.
+
+## 8 December 2026, 00:04 UTC: task API: credits empty
+- The API credit is used up; both API workers end every run at once until credit is added. Summary line: task API: credits empty.
