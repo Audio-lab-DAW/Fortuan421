@@ -100,3 +100,4 @@ v0.908+: task NB build for alengine 1.24 (pre-fader sends: a send with "pre":tru
 v0.908+: task NB build for alengine 1.25 (clip envelopes vol/pan/cut/res on audio and MIDI clips, MIDI clip fades; task API's NB needs); ci_local 57/57 + app 3/3
 v0.908+: task NB build for alengine 1.26 (band-limited pitched reads in Sampler, Emit, Vector Grain: lane N SQRD); ci_local 58/58 + app 3/3
 v0.908+: task NB build for alengine 1.27 (the Gate's Hold at 0 ms holds 0 ms: task GEM's note); ci_local 59/59 + app 3/3
+v0.908+: retry 1 of alengine 1.27 (no tag about 170 min after the 04:09 UTC request; run not readable from here: repo now Fortuan421, outside this run's GitHub access); ci_local PASS 59/59 + app 3/3
