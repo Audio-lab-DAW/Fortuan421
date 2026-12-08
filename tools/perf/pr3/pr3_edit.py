@@ -10,7 +10,7 @@ END = '/* ===== live fix 6 Dec (inside the main block, so the wrappers reach the
 assert s.count(END) == 1; s = s.replace(END, blk + END)
 def rep(old, new):
     global s
-    if new in s and old not in s: return
+    if new in s: return
     assert s.count(old) == 1, (old[:70], s.count(old)); s = s.replace(old, new)
 rep("new MutationObserver(soon).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}catch(e){}",
     "{let mt=0;new MutationObserver(()=>{if(mt)return;mt=setTimeout(()=>{mt=0;soon()},UI.pr3Eq===false?0:120)}).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}}catch(e){}/* task PR3: at most every 120 ms */")
@@ -25,4 +25,9 @@ rep("const g30=now-LG30>=33;if(g30)LG30=now;", "const g30=pr3G30(now-LG30>=33);/
 rep("if(now-LM30>=7.5){/* level meters:", "if(now-LM30>=7.5&&pr3Dom()){/* level meters:")
 rep("if(API4T){API4T=0;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:''}", "if(API4T){API4T=0;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:(arr._pr3h?'translate3d(0px,0,0)':'')/* task PR3 */}")
 rep("if(pxFlMove(f,x,w)){/* task PX 3a: moved by the compositor */}else if(Math.abs(x-TMFX)>.25){TMFX=x;f.style.left=x.toFixed(1)+'px';tmClip(f,x)}}", "if(pxFlMove(f,x,w)){/* task PX 3a: moved by the compositor */}else if(Math.abs(x-TMFX)>.25){/* task PR3: a flag hidden behind the tabs is not moved every frame (its place is written when it shows again) */tmClip(f,x);if(UI.pr3Dom===false||f.style.visibility!=='hidden'){TMFX=x;f.style.left=x.toFixed(1)+'px'}}}")
+# 8 Dec: the dots comment was appended on every run (the old text is part of the new one): keep one
+_c="/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */"
+while _c+_c in s: s=s.replace(_c+_c,_c)
+# 8 Dec (0.914 trace): with the Mixer open, canvas-only drawing (device pictures, pads, big grid) runs on the frames between the Mixer's drawing frames
+rep("vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31);if(vz)LVZ=now;", "vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31)&&pr3Cv();/* task PR3: with the Mixer open, on the frames between the Mixer's drawing frames */if(vz)LVZ=now;")
 open(P, 'w', encoding='utf-8').write(s); print('PR3 applied to', P)
