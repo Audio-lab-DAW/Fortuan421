@@ -49,7 +49,7 @@ try{pr3Css()}catch(e){}
    pictures (meters, strip views, numbers; drawMixer, which already skips every second frame) draw about 30 times a second at most: only every 2nd, 4th or 8th
    frame, whichever is at least 30 ms apart (240 Hz: was 120 a second). Under ~65 fps nothing changes. Odd frames pass as before. UI.pr3Mx=false = old. */
 {const _d=drawMixer;let lt=0,ema=8;drawMixer=function(){const n=performance.now();if(lt&&n>lt&&n-lt<500)ema+=(n-lt-ema)*.1;lt=n;
-  if(UI.pr3Mx!==false){const k=ema*2>=30?2:ema*4>=30?4:8;/* draw frames are multiples of 2 (and of 4 for the pan field), so the other ticks stay in step */if(FRN%k){if(!(FRN%2)){PR3.mxSkip=(PR3.mxSkip||0)+1}return FRN%2?_d.apply(this,arguments):undefined}}
+  if(UI.pr3Mx!==false){const k=ema*2>=30?2:ema*4>=30?4:8;PR3.k=k;/* draw frames are multiples of 2 (and of 4 for the pan field), so the other ticks stay in step */if(FRN%k){if(!(FRN%2)){PR3.mxSkip=(PR3.mxSkip||0)+1}return FRN%2?_d.apply(this,arguments):undefined}}
   return _d.apply(this,arguments)};try{Object.defineProperty(drawMixer,'name',{value:'drawMixer'})}catch(e){}}
 /* 8 Dec (native 0.908 trace, Mixer open): the slow glow patterns of lit buttons (lfGlassSmoke 19 s, lspSwirl, lspSweep ...) are endless transform
    animations, which the compositor runs on every screen refresh: the screen was put together 114 times a second while the page made 42 frames,
@@ -71,8 +71,34 @@ function pr3AnScan(){if(UI.pr3An===false){for(const[a] of PR3A){try{a.play()}cat
    the user's Mac). The step now only writes. An animation that the styles ended (button switched off) tells us with its 'cancel' event; if a
    step moved it once more before that event arrived, it is ended again there, so it cannot stay on. */
 function pr3AnGone(e){const a=e&&e.target;if(!a)return;if(PR3A.delete(a)&&e.type==='cancel'){try{a.cancel()}catch(x){}}}
-function pr3AnStep(now){pr3AnR=0;if(!PR3A.size||UI.pr3An===false)return;if(now-pr3AnT>=33){pr3AnT=now;for(const[a,o] of PR3A){try{const tg=a.effect&&a.effect.target;if(tg&&tg.isConnected)a.currentTime=o.off+now;else PR3A.delete(a)}catch(e){PR3A.delete(a)}}PR3.anStep=(PR3.anStep||0)+1}
+function pr3AnStep(now){pr3AnR=0;if(!PR3A.size||UI.pr3An===false)return;if(now-pr3AnT>=33&&pr3DomAt(now)){pr3AnT=now;for(const[a,o] of PR3A){try{const tg=a.effect&&a.effect.target;if(tg&&tg.isConnected)a.currentTime=o.off+now;else PR3A.delete(a)}catch(e){PR3A.delete(a)}}PR3.anStep=(PR3.anStep||0)+1}
   pr3AnR=requestAnimationFrame(pr3AnStep)}
 setInterval(()=>{try{pr3AnScan()}catch(e){}},400);document.addEventListener('animationstart',()=>{setTimeout(()=>{try{pr3AnScan()}catch(e){}},0)},true);
-window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A};
+/* 8 Dec (native 0.910 trace + Chromium source): the largest single item left on the page thread with the Mixer open is the full rebuild of the
+   browser's layer list (PaintArtifactCompositor::Update, about 4 ms a frame on the user's Mac; a frame without it costs about 0.3 ms). It is forced
+   by any frame in which a clip, a filter or a transform value of the page changes, or a painted piece changes its outline: level bars (clip-path),
+   meter heights, pan markers, the play button's pulse (filter), a seek of a held glow pattern, the arrangement's sub-pixel shift. Each of them
+   had its own clock, so together they touched every frame.
+   Now, while the Mixer window is open, all of them write on the same frames: the ones on which the Mixer draws (every 2nd, 4th or 8th frame,
+   at least 30 ms apart: PR3.k from the wrapper above). The frames in between only draw canvases and move the playhead. Mixer closed: as before.
+   - frame0: the 33 ms gate (clock text, play pulse, Map strip) and the level meters' gate follow pr3Dom() (two edits in pr3_edit.py);
+   - s1Loop (devices panel pan marker and width field), lspFadTick (fader cap light, taskLSP8_block.js) and pr3AnStep wait for such a frame;
+   - s1Mark (pan markers) called from the 80 ms timer of the track headers is kept until the next such frame;
+   - the arrangement canvas keeps a held, empty transform animation: Chromium updates a transform written by style straight on the compositor
+     only for an element with an active transform animation (DirectlyUpdateCcTransform); and frame0 writes translate3d(0px,0,0) instead of
+     taking the transform away (adding or removing it is a rebuild too).
+   UI.pr3Dom=false = everything as before (next start for the canvas part). */
+let pr3MxF=-1,pr3MxV=false;
+function pr3MixOn(){if(pr3MxF!==FRN){pr3MxF=FRN;let v=false;try{const w=document.getElementById('mixWin');v=!!(w&&!w.hidden&&MXV)}catch(e){}pr3MxV=v}return pr3MxV}
+/* inside frame0 (after its frame count went up) */
+function pr3Dom(){if(UI.pr3Dom===false||!pr3MixOn())return true;return FRN%(PR3.k||2)===0}
+/* inside another animation-frame callback: ts is its time stamp, the same for every callback of one frame. frame0 may run before or after it. */
+function pr3DomAt(ts){if(UI.pr3Dom===false||!pr3MixOn())return true;return((PR3.fT===ts&&ts!==undefined)?FRN:FRN+1)%(PR3.k||2)===0}
+function pr3G30(g){if(UI.pr3Dom===false||!pr3MixOn())return g;return FRN%(PR3.k||2)===0}
+const PR3Q=new Map();
+{const _f=frame0;frame0=function(now){PR3.fT=now;PR3.inF=1;try{return _f.apply(this,arguments)}finally{PR3.inF=0;if(PR3Q.size&&pr3Dom()){const L=[...PR3Q];PR3Q.clear();PR3.inS=1;try{for(const[h,v] of L){try{s1Mark(h,v[0],v[1])}catch(e){}}}finally{PR3.inS=0}}}};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+{const _m=s1Mark;s1Mark=function(host,el,p){if(UI.pr3Dom===false||PR3.inS||!pr3MixOn()||(PR3.inF&&pr3Dom()))return _m.apply(this,arguments);PR3Q.set(host,[el,p]);PR3.mq=(PR3.mq||0)+1};try{Object.defineProperty(s1Mark,'name',{value:'s1Mark'})}catch(e){}}
+{const _s=s1Loop;s1Loop=function(now){if(!pr3DomAt(now)){requestAnimationFrame(s1Loop);return}PR3.inS=1;try{return _s.apply(this,arguments)}finally{PR3.inS=0}};try{Object.defineProperty(s1Loop,'name',{value:'s1Loop'})}catch(e){}}
+try{if(UI.pr3Dom!==false){const a=document.getElementById('arr');if(a&&a.animate&&!a._pr3h){const h=a.animate([{transform:'none'},{transform:'none'}],{duration:1e9,iterations:Infinity,composite:'add'});h.pause();a._pr3h=h}}}catch(e){}
+window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt};
 /* ===== end task PR3 ===== */
