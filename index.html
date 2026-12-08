@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.929',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.930',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9445,6 +9445,12 @@ function pm5bSkip(ov,M,w,h,st){st.pmN=1;let live=false;try{live=typeof nbMLive==
 /* the read-interval estimate (t.dt*.9+dt*.1 per draw), advanced as if n draws of dt/n had happened */
 function pm5bN(p,dt,n){if(!p)return dt;if(!(n>1))return p*.9+dt*.1;const q=Math.pow(.9,n);return p*q+dt/n*(1-q)}
 const PM1B={s:'',n:0,skip:0,draws:0};
+/* task MPR (8 Dec, the user: the Map's level and spectrum stuttered right after Pause): once the sound stops, the views keep drawing at
+   full rate while what they show still changes (the signature of shown values differs from the last frame's), and drop to the slow
+   rest only when it has stood still for 0.4 s, or 8 s after the last sound at the latest. The page's own rest (PX) waits for it too. */
+function mprMoving(ov,now){if(now-(ov.act||-1e9)>8000)return false;const s=pmMvSig(ov);if(s!==ov.mprS){ov.mprS=s;ov.mprT=now}return now-(ov.mprT||-1e9)<400}
+setTimeout(()=>{try{PX_HOOKS.busy.push(now=>{const ov=LFMV.on&&LFMV.ov;return!!ov&&now-(ov.act||-1e9)<=8000&&now-(ov.mprT||-1e9)<400})}catch(e){console.error('task MPR',e)}},0);
+
 function pmMvSig(ov){const w=ov.ms&&ov.ms.wave,T=typeof lmTarget==='function'?lmTarget():[],I=typeof INL==='object'?INL:{};let ac='';try{ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||''}catch(e){}let sc='';try{sc=spoCol('master')}catch(e){}
   return[LFMV.sig,FITV,ZOOM,MT2.l,MT2.r,MT2.hl,MT2.hr,MT2.over,MT2.max,LM.M,LM.S,LM.I,LM.tpMax,LM.LRA,I.i,I.n,T.join(':'),ov.src.join('+'),LFMV.wo,sc,ac,w?w.tot:-1,w?w.n:-1,play.on,typeof LIVE==='object'&&LIVE?LIVE.size:0,UI.lfMapV,JSON.stringify([UI.lfLv,UI.lfT,UI.lfWv])].join('|')}
 /* task PM 1b: the strip's size (clientWidth, clientHeight), kept by a ResizeObserver; read directly where it cannot observe */
@@ -9523,7 +9529,7 @@ function lfMvVis(){const mw=document.getElementById('mapw'),cv=mw&&mw.querySelec
 function lfMvFrame(ov,now,dt){const el=ov.el;let sig=false;
   if(ctx&&ctx.state==='running'){const p=anzPair('master');if(p&&(mtrPeak(p[0])>1e-4||mtrPeak(p[1])>1e-4))sig=true}
   if(LFMV.fu&&now<LFMV.fu)LFMV.force=Math.max(LFMV.force||0,2);if(play.on)LFMV.wo=0;/* playing: the waveform is live again */lfSgWatch();
-  if(sig)ov.act=now;const active=now-(ov.act||-1e9)<1800;if(!active&&!LFMV.force){if(now-(ov.idle||0)<300)return;ov.idle=now;if(pmMvRest(ov))return}else PM1B.n=0;/* task PM 1b: at rest, no redraw once nothing shown changes */
+  if(sig)ov.act=now;const active=now-(ov.act||-1e9)<1800;if(!active&&!LFMV.force){if(!mprMoving(ov,now)){if(now-(ov.idle||0)<300)return;ov.idle=now;if(pmMvRest(ov))return}else PM1B.n=0}else{PM1B.n=0;ov.mprT=now}/* task MPR: still falling after Pause = full rate *//* task PM 1b: at rest, no redraw once nothing shown changes */
   {/* the spectrum shows the master in white plus the tracks of the selected clips in their own colours */const ids=new Set(SELCS.size?SELCS:(selC?[selC]:[])),tr=[],st0=S.tracks.find(t=>t.id===selT);if(st0&&st0.kind!=='master')tr.push(st0.id);if(ids.size)for(const t of S.tracks){if(t.kind!=='master'&&!tr.includes(t.id)&&t.clips.some(c=>ids.has(c.id))&&tr.length<4)tr.push(t.id)}if(!lfTk('spec','sel'))tr.length=0;const sg=tr.join(',');if(sg!==ov._sg){ov._sg=sg;ov.src=['master',...tr]}}
   const st={now,dt,active,sig,cm:'heat',col:spoCol('master'),k:'master',pair:anzPair('master'),solid:false,micro:false};
   for(const c of el.querySelector('.anzb').children){const k=c.dataset.m,{g,w,h}=fit(c.firstChild);const fn=k==='level'?lfMvLevel:ANZD[k];if(w<6||h<6||!fn)continue;if(!active&&LFMV.force===1&&k!=='wave')continue;/* paused: a zoom redraws only the waveform, at once */let M=ov.ms[k];if(k==='wave'&&M){M.w=w;M.h=h}/* the waveform keeps its history when the strip is resized or re-laid out */else if(!M||M.w!==w||M.h!==h)M=ov.ms[k]={w,h};
