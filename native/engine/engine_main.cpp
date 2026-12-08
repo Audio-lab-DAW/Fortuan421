@@ -155,6 +155,8 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.30 (task SM fix, 8 Dec): the hand-over only while the song plays; a project sent while stopped starts clean as
+//   before (1.29 kept the old tails into the next Play: nb_params_check and nb_record_check failed in native-app 146 and 147).
 // alengine 1.25 (task NB, task API's 'NB needs' of 7 Dec): CLIP ENVELOPES. A clip of "clips" or "aclips" may carry
 //   "env":{"vol"|"pan"|"cut"|"res":[[beat in the clip, value 0..1, curve],...]} (the page's c.env without the lanes that are
 //   off); MIDI clips also "fi"/"fo" (beats), "gain" (dB), "ki"/"ko" (fade curve exponents). Played as the web engine's clipChain
@@ -1858,7 +1860,7 @@ static std::string loadProject(const std::string& path) {
     g->costsInit();   // task NB costs: the live graph times its nodes and devices
     std::string mIds = "["; std::vector<std::vector<std::string>> mDi; std::vector<std::string> mDii;   // task NB, meters: which node is which slot
     for (size_t i = 0; i < g->nodes.size() && i < (size_t)Eng::MTN; i++) { mIds += (i ? "," : "") + jstr(g->nodes[i].id); mDi.push_back(g->nodes[i].slotIds); mDii.push_back(g->nodes[i].inst ? g->nodes[i].id : std::string()); }   // task PW 3, NB 0.79
-    std::vector<StPlan> stP; bool stM = false; const bool stOk = stPlan(E.graph, g.get(), stP, stM);   // task SM
+    std::vector<StPlan> stP; bool stM = false; const bool stOk = E.playing.load() && stPlan(E.graph, g.get(), stP, stM);   // task SM: only while the song plays (stopped, a reload starts clean as before)
     stDrain();   // task SM: the frames rendered ahead are played out first
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
     quiesce();
@@ -1868,7 +1870,7 @@ static std::string loadProject(const std::string& path) {
     const long long pf = E.playFrame.load();
     g->seek((size_t)std::max(0LL, pf));
     // task SM: the rest of the quantum that is playing was made by the old graph at the same frames: it is played out, not dropped
-    if (E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
+    if (!stOk || E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
     std::vector<Eng::ParMsg> stMsgs; StKept kept;
     if (stOk && old) kept = stCarry(old, g.get(), stP, stM, pf, ghost, stMsgs);
     E.devLatDone = E.devLatSeq.load();   // task NB 0.91: the new graph counts every device's latency as it stands now
@@ -2692,7 +2694,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.29\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.30\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
