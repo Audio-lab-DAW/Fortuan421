@@ -31,4 +31,5 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Phaser](phaser.md) — Six-stage all-pass phaser with live sweeping notch display, direct canvas handles (`Rate`, `Depth`, `Fb`, `Mix`), 22 presets, and zero latency.
 - [Pro EQ](pro-eq.md) — Up-to-12-band visual parametric EQ with analog-matched filters, Butterworth cuts, Dynamic EQ with sidechain, Mid/Side, Linear phase, Auto gain, and a Pre/Post spectrum analyser.
 - [Saturate](saturate.md) — Three-band saturation and distortion with ten curves (Tube to Fold and Rectify), per-band drive and level, Bias, Tone, parallel Mix, and 2× Hi-Fi anti-aliasing.
+- [Stereo Imager](stereo-imager.md) — Zero-latency four-band Linkwitz–Riley stereo width processor with `Mono below crossover 1`, per-band width (`0–200%`), `Mid gain` / `Side gain`, band solo (`Listen`), vectorscope, and correlation meter.
 - [Transient Shaper](transient-shaper.md) — Level-independent attack and sustain shaper with 3-band split and detector focus, up to 5 ms look-ahead, parallel Mix, Soft clip, live scrolling display, and `ONE HIT` preview.
