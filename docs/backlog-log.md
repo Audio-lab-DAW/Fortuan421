@@ -15707,3 +15707,6 @@ Summary line: task GEM: added Clipper user manual page (`docs/manual/clipper.md`
 - For the scheduling chat: this task's GitHub access should name Audio-lab-DAW/Fortuan421 so NB can read failed runs (gh run view --log-failed).
 - Test on your Mac: (RL1 first) add a VST3 instrument into an open song and play it; Gate on a drum loop, Hold 0 ms: the tail closes at once.
 Summary line: task NB: retry 1 of alengine 1.27 (no tag after ~170 min, run unreadable from here); ci_local 59/59 + app 3/3; build requested.
+## 8 Dec 2026: task NB (native-app-132 is out)
+- native-app-132 = alengine 1.27 (the Gate's Hold at 0 ms; built from the 07:01 retry commit). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
+Summary line: task NB: native-app-132 = alengine 1.27 out; nothing new to build.
