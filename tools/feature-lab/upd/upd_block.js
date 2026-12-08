@@ -26,12 +26,13 @@ async function updzRestart(kind,v,run){
     UPDZ.wait=setInterval(()=>{if(UPDZ.st!=='wait'){clearInterval(UPDZ.wait);return}if(!updzBusy()){clearInterval(UPDZ.wait);updzRestart(UPDZ.kind,UPDZ.v,UPDZ.run)}},500);return 'wait'}
   const D=updzDirty();
   if(D.length){updzSay('ask','Waiting for your answer…');updzTop(true);let a=null;
-    try{a=await askChoice('Save and restart now?',(D.length>1?D.map(p=>'“'+p.name+'”').join(', ')+' have':'“'+D[0].name+'” has')+' changes that are not saved to a file. Fortuan 4:2:1 saves '+(D.length>1?'them':'it')+', restarts into version '+vv+' and opens your songs again.',[{label:'Cancel',v:null},{label:'Save and restart',v:'yes',cls:'pri'}])}catch(e){a=null}finally{updzTop(false)}
+    try{a=await askChoice('Save and restart now?',(D.length>1?D.map(p=>'“'+p.name+'”').join(', ')+' have':'“'+D[0].name+'” has')+' changes that are not saved to a file. Fortuan 4:2:1 saves '+(D.length>1?'them':'it')+', restarts into version '+vv+' and opens your songs again. Restart without saving keeps the changes in Fortuan 4:2:1\'s own storage and the Time Machine, but not in your song file.',[{label:'Cancel',v:null},{label:'Restart without saving',v:'nosave',cls:'updqNo'},{label:'Save and restart',v:'yes',cls:'pri'}])}catch(e){a=null}finally{updzTop(false)}
     if(!a){updzSay('later','Version '+vv+' is ready. Fortuan 4:2:1 restarts into it when you click Restart now.');return 'later'}
+    if(a==='nosave'){if(updzBusy())return updzRestart(kind,v,run)}else{   /* task UPDQ: Restart without saving skips the file save */
     const cur=PJ.cur;for(const p of D){if(p.id!==PJ.cur)switchProject(p.id);let ok=false;try{ok=await writeProject(p,false)}catch(e){}
       if(!ok){updzSay('later','The song was not saved, so Fortuan 4:2:1 did not restart. Version '+vv+' stays ready.');return 'later'}}
     try{if(PJ.cur!==cur&&PJ.list.some(p=>p.id===cur))switchProject(cur)}catch(e){}
-    if(updzBusy())return updzRestart(kind,v,run)}
+    if(updzBusy())return updzRestart(kind,v,run)}}
   updzSay('go','Restarting into version '+vv+'…');UPDZ.go=Date.now();
   try{window.audiolabHost.beforeReload()}catch(e){}
   let r;try{r=await run()}catch(e){r={ok:false,error:String(e&&e.message||e)}}
@@ -88,4 +89,4 @@ try{const H=window.audiolabHost,_qc=H.quitCheck;H.quitCheck=async function(){
     const c=updNote(`<b>The update to version ${esc(updV(want))} did not take effect</b><small>Fortuan 4:2:1 is still version ${esc(VERSION)}. Nothing was lost.</small><div><button data-u="ok">Close</button><button data-u="retry" class="pri">Retry</button></div>`);
     c.onclick=e=>{const b=e.target.closest('button');if(!b)return;c.hidden=true;if(b.dataset.u==='retry')updOpen()}}catch(e){}},3000)}
 window.UPD_HOOKS={state:()=>({st:UPDZ.st,msg:UPDZ.msg,v:UPDZ.v})};   /* tests (tools/ui-tests/taskUPD_electron.js) read the restart state */
-{const st=document.createElement('style');st.textContent='#cdlg.modal.updzTop,#cdlg.updzTop{z-index:2147480700!important}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='#cdlg.modal.updzTop,#cdlg.updzTop{z-index:2147480700!important;background:rgba(4,5,8,.55)!important}#cdlg.updzTop>.sheet{width:min(500px,92vw)!important;height:auto!important;min-width:0!important;min-height:0!important;resize:none!important;background:rgb(var(--gtr2,18,19,24))!important;background-image:none!important;opacity:1!important;border:1px solid rgba(255,255,255,.16)!important;border-radius:14px!important;box-shadow:0 24px 70px rgba(0,0,0,.7)!important;padding:22px 22px 16px!important;display:grid!important;grid-template-rows:none!important;gap:8px!important;justify-items:start!important}#cdlg.updzTop>.sheet>*{position:static!important}#cdlg.updzTop .cdb{display:flex!important;flex-wrap:wrap;gap:8px!important;justify-content:flex-end!important;width:100%!important;margin-top:10px!important}#cdlg.updzTop .cdb>button:first-child{margin-right:auto}#cdlg.updzTop .cdk{justify-self:center}#cdlg .cdi[hidden]{display:none!important}'/* task UPDQ */;document.head.appendChild(st)}
