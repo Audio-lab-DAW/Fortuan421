@@ -8,6 +8,8 @@ const PR3={fontSet:0,fontSkip:0,eqSkip:0};
    layer, so the graphics process redrew that layer every frame (2.4 ms a frame with the Mixer closed, 4.5 with it open, 17 to 22 ms in every
    slow 14 fps moment: 70 to 85 % of all tile drawing there). Each header meter is now its own small layer (17 x 60 px), so only that is redrawn.
    Same pixels. UI.pr3Vm=false turns it off (after a reload). */
+/* fader designs that give the scale ticks a colour of their own: that colour goes into --pr3tk for the rule above */
+function pr3TkD(){let o='';try{FDS.forEach((d,i)=>{const m=/§ \.fsc span::after\{background:([^;}]+)/.exec(d.css||'');if(m)o+='.fd'+(i+1)+'{--pr3tk:'+m[1]+'}'})}catch(e){}return o}
 function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===false?'':'html body .mxf .fm u{will-change:auto!important}',b=(UI.pr3Vm===false?'':'#hdrin .hdr .vm{will-change:transform}')+
     /* 8 Dec, 0.908 trace: the same for the two other things that change every frame inside a big layer. The moving tick strip of the bar and time
        clocks made the whole transport bar's layer be redrawn every frame (0.8 to 1.6 ms of the graphics process); each clock box is now its own
@@ -19,7 +21,14 @@ function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===fa
        the user's screen: about 70 extra pictures a second while a song plays, each one a full pass of the graphics process). The same fade now runs
        on the text colour, which the page thread does in the frames it makes anyway (the marker is painted in currentColor): same look.
        UI.pr3Pb=false = off. */
-    (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}');
+    (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}')+
+    /* 8 Dec: what a layer list rebuild costs grows with the number of see-through, clipped or moved parts on the page (about 3,500 with the
+       Mixer open). The tick marks of the pan dials (5 lines and the needle per dial, on every track header and Mixer strip) and the small
+       ticks of the fader scales were each see-through with `opacity`, which makes each one a separate entry. The same see-through amount
+       is now part of the line's own colour (stroke-opacity, a colour with alpha): same pixels, about 630 entries fewer.
+       UI.pr3Tk=false = the old way (after a reload). */
+    (UI.pr3Tk===false?'':'html body .hpd:not(#_a) svg .lfTk{opacity:1;stroke-opacity:.65}html body .hpd:not(#_a) svg .lfTk.c{opacity:1;stroke-opacity:.8}html body .hpd:not(#_a):not(#_b) svg .hpn{opacity:1;stroke-opacity:.55}'+
+      'html body #mixWin .mxf .fsc span.lfTk::after{opacity:1;background:color-mix(in srgb,var(--pr3tk,var(--lk-tick)) 70%,transparent)}'+pr3TkD());
   if(!a&&!b){if(st)st.remove();return}
   if(!st){st=document.createElement('style');st.id='pr3Css';document.head.appendChild(st)}st.textContent=a+b}
 try{pr3Css()}catch(e){}
