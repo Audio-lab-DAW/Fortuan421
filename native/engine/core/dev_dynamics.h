@@ -252,7 +252,7 @@ struct Gate : Processor {
                      lookd = js::round(p.orNum("look", 0) * sr / 1000),
                      ca = 1 - js::exp(-1 / (js::max(.05, p.orNum("att", 1)) / 1000 * sr)),
                      cr = 1 - js::exp(-1 / (js::max(1, p.orNum("rel", 120)) / 1000 * sr)),
-                     holdv = p.orNum("hold", 40) / 1000 * sr,
+                     holdv = p.nnNum("hold", 40) / 1000 * sr,   // task NB 1.27: Hold 0 ms is 0 (GEM note)
                      hpc = 1 - js::exp(-TAU * p.orNum("hpf", 20) / sr),
                      lpc = 1 - js::exp(-TAU * js::min(sr * .45, p.orNum("lpf", 20000)) / sr);
         const bool ex = p.is("mode", "expander"), listen = p.truthy("listen");

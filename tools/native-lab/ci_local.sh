@@ -81,6 +81,7 @@ CHECKS=(
   "nb_sendpre_check:out-sendpre"  # task NB (8 Dec, alengine 1.24, task API-110's NB needs): a pre-fader send ignores the fader and the pan, is after the utility; post sends bit for bit as before
   "nb_clipenv_check:out-clipenv"  # task NB (8 Dec, alengine 1.25, task API's NB needs of 7 Dec): clip envelopes (vol, pan, cut, res) on audio and MIDI clips, MIDI clip fades; no env = bit for bit
   "nb_sincread_check:out-sincread"  # task NB (8 Dec, alengine 1.26, lane N's SQRD): Sampler, Emit, Vector Grain read band-limited when pitched up: no fold-back, levels kept
+  "nb_gatehold_check:out-gatehold"  # task NB (8 Dec, alengine 1.27, task GEM's note): the Gate's Hold at 0 ms holds 0 ms, no knob = 40 ms bit for bit
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)
