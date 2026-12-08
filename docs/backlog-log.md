@@ -15796,3 +15796,7 @@ Summary line: task GEM: added OTT user manual page (`docs/manual/ott.md`) and up
 - Verified with `py_compile`, Node syntax check across all 36 embedded JS snippets, and Node simulation against `index.html`'s `OV_TIPS`/`ovT3Parse`/`ovT3Val`/`lfKbd`; Playwright/Chromium is unavailable in this sandbox so API/QA to run headless.
 - Notes for lane F (`index.html`): (1) `.tgl input` (`index.html` line 190) has `pointer-events:none`, so hovering the visible `<label class="tgl">` / `<i>` for `#ibGrpOn` (line 8630) and `#ibAutoOn` (line 8671) walks up past the sibling `<input>` and never triggers their `OV_TIPS` entries by mouse (keyboard focus only); (2) `#ibKeys .wk:not([data-tip])` (line 35108) skips black keys (`#ibKeys .bk`, line 6851), leaving black try-keys without the `"Plays this note with the selected sound."` description; (3) `ST9.tip()` (line 29168, lane B/F) checks `TIPS` before moving `title` to `data-tip`, so an unhovered `#set` control with `title` matches `:not([data-tip])` in `OV_TIPS` until hovered once.
 Summary line: task GEM: added missing UI test `tools/ui-tests/taskOV6b.py` (`# for: task GEM-21`) for OV6b `OV_TIPS`, `ovT3Named`, `ovT3Val`, and Settings help-line tooltips.
+
+## 8 Dec 2026: task NB (builds)
+- native-app-139 is out (page build from main; no engine change, alengine stays 1.28). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
+Summary line: task NB: native-app-139 (page build) out; nothing new to build.
