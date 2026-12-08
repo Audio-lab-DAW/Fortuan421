@@ -863,7 +863,7 @@ body.modmap #fxin .macdev .mitem{outline:1px dashed #f5c84c;cursor:crosshair}
 #mixWin.mxnofx .mx .mxi{display:none!important}
 #mixWin.mxnosnd .mx .mxsnd,#mixWin.mxcmp .mx .mxsnd{display:none!important}
 #mixWin.mxnov .mx .mxv{display:none!important}#mixWin.mxnov .mx.master .mxvw{flex:none!important;min-height:0!important}
-#mixWin.mxnov .mx .mxf{flex:1 1 auto!important;min-height:0}#mixWin.mxnov .mx .mxf .fwrap{height:auto!important;flex:1 1 60px;min-height:60px}
+#mixWin.mxnov .mx .mxf{flex:1 1 auto!important;min-height:0}#mixWin.mxnov .mx .mxf .fwrap{height:auto!important;flex:1 1 128px;min-height:128px}
 #mixWin.mxnov .mxs.nobgm .fm{display:flex}
 #mixWin.mxnopan .mx .mxp{display:none!important}
 #mixWin.mxnobtn .mx:not(.master) .mxb{display:none!important}
@@ -7895,7 +7895,7 @@ function mxFit(){const w=$('#mixWin');if(!w||w.hidden)return;const ms=w.querySel
   const fixed=(sel)=>[...probe.querySelectorAll(sel)].reduce((a,e)=>a+e.offsetHeight,0);
   const others=fixed('.mxn')+fixed('.mxp')+fixed('.mxb')+ (probe.querySelector('.mxf output')?probe.querySelector('.mxf output').offsetHeight+3:0)+5*6+12;
   const maxN=Math.max(1,...strips.map(t=>t.querySelectorAll('.slot').length));
-  const CMIN=40,FMIN=64,FMAX=156;
+  const CMIN=40,FMIN=128,FMAX=156;/* task PR3: was 64 (Ilja: faders not tall enough) */
   let fxH=w.classList.contains('mxcmp')||w.classList.contains('mxnofx')?0:maxN*(sh+2)+4;const room=H-others;
   /* live fix: effect rows keep their height; the picture and the faders give way, and below that the channels turn compact by themselves */
   const rest=room-fxH,fh=clamp(rest-CMIN,FMIN,FMAX);
@@ -7913,7 +7913,7 @@ function lfMxAuto(){const w=document.getElementById('mixWin');if(!w||w.hidden)re
   if(Math.abs((parseFloat(w.style.minHeight)||0)-minH)>1)w.style.setProperty('min-height',minH+'px','important');{let mw=200;/* live fix: a fixed floor under any channel width; a wider floor fought the auto width (the window walked and flipped compact and full) */if(Math.abs((parseFloat(w.style.minWidth)||0)-mw)>1)w.style.setProperty('min-width',mw+'px','important')}/* live fix: never wider than the channels need, or the auto width and this fight and the window walks sideways */
   const strips=ms.querySelectorAll('.mx:not(.master)'),n=strips.length,pr=strips[0];if(!pr)return;
   const slots=Math.max(1,...[...strips].map(t=>t.querySelectorAll('.slot').length)),fixed=['.mxn','.mxp','.mxb','.mxout'].reduce((a,q)=>a+hOf(pr,q),0)+60;
-  const needH=chrome+pad+fixed+(mxsO().fx?slots*22+4:0)+40+64,needW=w.offsetWidth-ms.clientWidth+M.offsetWidth+Math.min(n,6)*(mxsO().w+6);
+  const needH=chrome+pad+fixed+(mxsO().fx?slots*22+4:0)+40+128,needW=w.offsetWidth-ms.clientWidth+M.offsetWidth+Math.min(n,6)*(mxsO().w+6);
   /* it comes on a little early: as soon as the window is dragged just inside the full channels (or 24 points before they get tight), and 36
      before the window reaches the lowest it can go, so pushing the bottom edge up always ends in compact. Compact channels need less width, so
      it goes off when the window is back at the width it came on at, or as wide as compact goes; the window then takes its full width again */
@@ -8063,7 +8063,7 @@ function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;if(FRN%2)
         g.fillStyle='rgba(255,255,255,.4)';g.fillText('WIDTH',3,yb2+19);g.fillStyle='#dfe3ee';g.font='600 11px Inter,system-ui,sans-serif';g.fillText(Math.round((H0.wid||0)*200)+'%',3,yb2+33);
         const hy=yb2+44;if(H-hy>20){g.fillStyle='rgba(255,255,255,.4)';g.font='8px Inter,system-ui,sans-serif';g.fillText('PHASE HISTORY',3,hy);const hh=H-hy-6,rows=Math.min(60,Math.floor(hh/2));H0.ch=H0.ch||new Float32Array(60);if(live&&FRN%2===0){H0.ci=((H0.ci||0)+1)%60;H0.ch[H0.ci]=corr}
           for(let k=0;k<rows;k++){const v=H0.ch[((H0.ci||0)-k+60)%60],yy=hy+4+k*(hh/rows);g.globalAlpha=1-k/rows*.8;g.fillStyle=v<0?'#ff1d6e':mxC(cm,.5+v*.45,col,H0.b3,0);const w3=Math.abs(v)*(W-6)/2;g.fillRect(W/2-(v<0?w3:0),yy,Math.max(1,w3),Math.max(1,hh/rows-.3))}g.globalAlpha=1}}}
-    if(isM&&!cv.dataset.hk){const pk=Math.max(pl,pr),d=pk>1e-6?20*Math.log10(pk):-90;H0.max=Math.max(H0.max??-90,d);const e1=document.getElementById('mxPk');if(e1)e1.textContent=H0.max>-90?H0.max.toFixed(1):'–';const c1=document.getElementById('mxClip');if(c1)c1.classList.toggle('on',H0.max>0)}}}
+    if(isM&&!cv.dataset.hk){const pk=Math.max(pl,pr),d=pk>1e-6?20*Math.log10(pk):-90;H0.max=Math.max(H0.max??-90,d);const e1=document.getElementById('mxPk');if(e1){const tx=H0.max>-90?H0.max.toFixed(1):'–';if(e1._t!==tx){e1._t=tx;e1.textContent=tx}}const c1=document.getElementById('mxClip');if(c1)c1.classList.toggle('on',H0.max>0)}}}
 {const W0=()=>$('#mixWin');
 document.addEventListener('click',e=>{const w=W0();if(!w||!w.contains(e.target))return;const s=e.target.closest('.mx');if(!s)return;
   if(e.target.closest('#mxClip')){MXH.get('master').max=-90;return}
@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.917',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.918',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -13482,13 +13482,13 @@ function mxsHtml(adv){const tg=(k,l,tip)=>`<label class="mxst" title="${esc(tip)
   rg=(k,l,a,b,s,tip)=>`<label class="mxsr" title="${esc(tip)}"><span>${l}</span><input type="range" data-mxs="${k}" min="${a}" max="${b}" step="${s}"><output></output></label>`;
   return(adv?'':`<div class="mxsh0">Mixer settings<button type="button" data-mxsx="1" aria-label="Close" title="Close">✕</button></div>`)+
   `<h5>Channels</h5><div class="mxsg">${adv?tg('num','Channel number','The number in front of each channel name'):''}</div>
-${rg('w','Strip width',64,170,2,'How wide each channel is. Make the mixer window narrow and the channels turn compact by themselves. Double-click to reset.')}${adv?rg('mw','Master strip width',110,240,2,'How wide the master channel is. Double-click to reset.')+rg('fh','Fader height',76,320,4,'How tall the faders are. All the way left is automatic: the faders use the room the window gives them. Double-click to reset.'):''}
+${rg('w','Strip width',64,170,2,'How wide each channel is. Make the mixer window narrow and the channels turn compact by themselves. Double-click to reset.')}${adv?rg('mw','Master strip width',110,240,2,'How wide the master channel is. Double-click to reset.')+rg('fh','Fader height',128,320,4,'How tall the faders are. All the way left is automatic: the faders use the room the window gives them. Double-click to reset.'):''}
 <h5>Each channel shows</h5><div class="mxsg">${tg('fx','Effect slots','The list of the instrument and effects on each channel')}${tg('snd','Sends','The send amounts to return channels')}${tg('view','Picture','The waveform, spectrum, meters or stereo picture above the fader')}${tg('pan','Pan','The pan control under the fader')}${tg('btn','Mute, solo, record','The buttons at the bottom of each channel')}${tg('sc','dB scale','The numbers beside the fader')}${tg('val','Volume number','The fader setting in dB under the fader')}${adv?tg('pkr','Highest peak','The loudest peak each channel has reached, under the fader. Click a number to reset it, Shift and click to reset all.')+tg('gband','Group colour band','A second colour band on channels that belong to a group, in the colour of the group'):''}</div>
 <h5>Master shows</h5><div class="mxsg">${tg('mLu','Loudness and peak','Short-term loudness in LUFS and the highest sample peak')}${tg('mTp','True peak','The highest true peak, which is what streaming services check')}${tg('mTgt','Loudness target','How far the mix is from the loudness target you chose')}${tg('mCorr','Stereo correlation','How alike left and right are: +1 is mono, 0 is very wide, below 0 can vanish in mono')}</div>
 ${adv?'':`<h5>Level meters</h5><button type="button" class="mxsmore" data-mxsmtr="1" title="Level meters are set once, in Settings, Mixer and meters: speed, reading, peak hold and colours for every meter in Fortuan 4:2:1">Level meters: speed, reading, colours…</button>`}
 <h5>Fader and meter design</h5><div class="fdg">${FDS.map((d,i)=>`<button type="button" class="fdt" data-fd="${i+1}" title="${esc(d.n)}: click to use this fader and meter design in the mixer">${fdPrev(i+1)}<span><b>${i+1}</b>${esc(d.n)}</span></button>`).join('')}</div>`+
   (adv?`<p class="hint">These are the same settings as the settings button at the top right of the mixer. Change them in either place.</p>`:`<button type="button" class="mxsmore" data-mxsmore="1" title="Open Settings, Mixer and meters, where the mixer has more settings">More mixer settings…</button>`)}
-function mxsSync(){const o=mxsO(),m=mtrO();for(const el of document.querySelectorAll('[data-mxs]')){const k=el.dataset.mxs;if(el.type==='checkbox')el.checked=k==='compact'?!!UI.mxCompact:!!o[k];else{const v=k==='fh'?(o.fh||76):o[k];if(document.activeElement!==el||+el.value!==v)el.value=v;const out=el.parentElement.querySelector('output');if(out)out.textContent=k==='fh'&&!o.fh?'Auto':v+' px'}}
+function mxsSync(){const o=mxsO(),m=mtrO();for(const el of document.querySelectorAll('[data-mxs]')){const k=el.dataset.mxs;if(el.type==='checkbox')el.checked=k==='compact'?!!UI.mxCompact:!!o[k];else{const v=k==='fh'?(o.fh||128):o[k];if(document.activeElement!==el||+el.value!==v)el.value=v;const out=el.parentElement.querySelector('output');if(out)out.textContent=k==='fh'&&!o.fh?'Auto':v+' px'}}
   for(const el of document.querySelectorAll('[data-mxm]'))el.value=String(m[el.dataset.mxm]);
   for(const el of document.querySelectorAll('[data-fd]'))el.classList.toggle('on',+el.dataset.fd===o.fd);
   const cb=document.getElementById('mxCmp');if(cb)cb.classList.toggle('on',!!UI.mxCompact)}
@@ -13499,10 +13499,10 @@ function mxsApply(){const o=mxsO(),w=document.getElementById('mixWin');fdCssUp()
   if(w._fd!==o.fd){w._fd=o.fd;for(const u of w.querySelectorAll('.fm u')){u.style.removeProperty('background');u._dc=null}}}
 function mxsSet(k,v){if(k==='compact'){UI.mxCompact=!!v;UI.mxCmpMan=!!v;try{const w=document.getElementById('mixWin');if(w){const t0=w.getBoundingClientRect().top;w.classList.toggle('mxcmp',!!v);if(UI.winSized)delete UI.winSized.mixWin;w.style.width='';if(!v)UI.mxCmpAt=null;requestAnimationFrame(()=>{const d=(t0-w.getBoundingClientRect().top)/(ZOOM||1);if(Math.abs(d)>.5){w.style.top=(parseFloat(getComputedStyle(w).top)||0)+d+'px';w.style.bottom='auto'}})}}catch(e){}}else UI.mxs=Object.assign({},UI.mxs||{},{[k]:v});saveUI();mxsApply();mxsSync();try{mxFit();mxAutoW()}catch(e){}dirty=true}
 function mxsFit(){const o=mxsO(),w=document.getElementById('mixWin');if(!w||w.hidden)return;const ms=w.querySelector('.mxs');if(!ms)return;
-  if(o.fh&&o.view){const p=ms.querySelector('.mx:not(.master)')||ms.querySelector('.mx'),cv=p&&p.querySelector('.mxv'),fw=p&&p.querySelector('.fwrap');if(cv&&fw)ms.style.setProperty('--fh',Math.round(clamp(o.fh,64,Math.max(64,fw.offsetHeight+cv.offsetHeight-40)))+'px')}
+  if(o.fh&&o.view){const p=ms.querySelector('.mx:not(.master)')||ms.querySelector('.mx'),cv=p&&p.querySelector('.mxv'),fw=p&&p.querySelector('.fwrap');if(cv&&fw)ms.style.setProperty('--fh',Math.round(clamp(o.fh,128,Math.max(128,fw.offsetHeight+cv.offsetHeight-40)))+'px')}
   /* the master has more above its fader (read-outs and the master extras): if it would not fit, every fader gets shorter by the missing room so they stay the same height */
   const M=ms.querySelector('.mx.master'),fw=M&&M.querySelector('.fwrap'),vw=M&&M.querySelector('.mxvw');if(!fw)return;const need=Math.max(0,M.scrollHeight-M.clientHeight)+Math.max(0,(o.view?40:0)-(vw?vw.offsetHeight:0));
-  M.classList.remove('mxtight');if(need>0)ms.style.setProperty('--fh',Math.max(60,fw.offsetHeight-need)+'px');
+  M.classList.remove('mxtight');if(need>0)ms.style.setProperty('--fh',Math.max(128,fw.offsetHeight-need)+'px');
   /* still too tight (a very small window): leave out the master extras rather than squeezing them under the picture */
   if(M.scrollHeight-M.clientHeight>1)M.classList.add('mxtight')}
 {const _mf=mxFit;mxFit=function(){const r=_mf.apply(this,arguments);try{mxsFit()}catch(e){}return r}}
@@ -13515,7 +13515,7 @@ function mxsPop(){let p=document.getElementById('mxsPop');const b=document.getEl
   p.hidden=false;if(b)b.classList.add('on');fdCssUp(true);mxsSync();p.style.left='100px';p.style.top='100px';const r0=p.getBoundingClientRect(),zf=r0.left>0?r0.left/100:1,r=b?b.getBoundingClientRect():{right:innerWidth-20,bottom:60,top:30};
   let y=r.bottom+6;if(y+r0.height>innerHeight-6)y=Math.max(6,innerHeight-r0.height-6);p.style.left=clamp(r.right-r0.width,6,innerWidth-r0.width-6)/zf+'px';p.style.top=y/zf+'px'}
 document.addEventListener('change',e=>{const el=e.target;if(!el||!el.dataset)return;if(el.dataset.mxs&&el.type==='checkbox')mxsSet(el.dataset.mxs,el.checked?1:0);else if(el.dataset.mxm){UI.mtr=Object.assign({},UI.mtr||{},{[el.dataset.mxm]:el.value});saveUI();try{mtrUI()}catch(x){}fdCssUp();mxsSync();dirty=true}});
-document.addEventListener('input',e=>{const el=e.target;if(!el||!el.dataset||!el.dataset.mxs||el.type!=='range')return;const k=el.dataset.mxs,v=+el.value;mxsSet(k,k==='fh'&&v<=76?0:v)});
+document.addEventListener('input',e=>{const el=e.target;if(!el||!el.dataset||!el.dataset.mxs||el.type!=='range')return;const k=el.dataset.mxs,v=+el.value;mxsSet(k,k==='fh'&&v<=128?0:v)});
 document.addEventListener('dblclick',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.mxs&&el.type==='range')mxsSet(el.dataset.mxs,MXSD[el.dataset.mxs])});
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;const f=t.closest('[data-fd]');if(f){mxsSet('fd',+f.dataset.fd);return}
   if(t.closest('#mxSetB')){mxsPop();return}if(t.closest('[data-mxsx]')){mxsPop();return}
@@ -13540,11 +13540,11 @@ function mxsTick(){const w=document.getElementById('mixWin');if(!w||w.hidden||!M
     /* the side meters of the master (its picture sits in a wrapper, so the mixer's own drawing never found them) and, when the picture is hidden in the meter view, of every channel are driven here */
     const own=w9VOf(id)==='meter'?!o.view:id==='master';if(!dyn&&!own)continue;
     const fm=cv._fm2||(cv._fm2=cv.closest('.mx').querySelectorAll('.fm u'));if(fm.length!==2)continue;
-    if(own){const n2=performance.now(),dn=x=>x>1e-6?dbN(20*Math.log10(x)):0;for(const[k,v] of[[0,dn(pl)],[1,dn(pr)]]){const u=fm[k],c=((1-v)*100).toFixed(1);if(u._c!==c){u._c=c;u.style.clipPath=`inset(${c}% 0 0 0)`}let s2=u._s;if(!s2){s2=u._s=document.createElement('s');s2.style[k?'right':'left']='0';u.parentElement.appendChild(s2);u._pv=0;u._pt=0}if(v>=u._pv||n2-u._pt>mtrHold()){u._pv=v;u._pt=n2}const b2=u._pv>.01?(u._pv*100).toFixed(1)+'%':'';if(s2._b!==b2){s2._b=b2;s2.style.display=b2?'block':'none';if(b2)s2.style.bottom=b2}}}
+    if(own){const n2=performance.now(),dn=x=>x>1e-6?dbN(20*Math.log10(x)):0;for(const[k,v] of[[0,dn(pl)],[1,dn(pr)]]){const u=fm[k],c=((1-v)*100).toFixed(1);if(u._c!==c){u._c=c;pr3Bar(u,c)}let s2=u._s;if(!s2){s2=u._s=document.createElement('s');s2.style[k?'right':'left']='0';u.parentElement.appendChild(s2);u._pv=0;u._pt=0}if(v>=u._pv||n2-u._pt>mtrHold()){u._pv=v;u._pt=n2}const b2=u._pv>.01?(u._pv*100).toFixed(1)+'%':'';if(s2._b!==b2){s2._b=b2;pr3Pk(s2,b2,u)}}}
     if(dyn)for(const[k,v] of[[0,pl],[1,pr]]){const c=mcolAt(v>1e-6?20*Math.log10(v):-90);if(fm[k]._dc!==c){fm[k]._dc=c;fm[k].style.setProperty('background',c,'important')}}}
   if(o.pkr&&slow)for(const el of MXPKE){const H0=MXH.get(el.dataset.pk),v=H0&&H0.pkm>1e-6?20*Math.log10(H0.pkm):-90,t=v>-89?(v>0?'+':'')+v.toFixed(1):'–';if(el._t!==t){el._t=t;el.textContent=t;el.classList.toggle('ov',v>0)}}
   if(slow){mxsMaster();fdCssUp()}
-  if(o.mCorr){const me=UI.pm3d===false?w.querySelector('.mxme .mxco'):pm4Q(w,'_pm3dCo','.mxme .mxco');/* task PM 3d */if(me){let c=null;if(ctx&&typeof anL!=='undefined'&&anL&&anR){const n=Math.min(anL.fftSize,1024),a=MXCB[0].subarray(0,n),b=MXCB[1].subarray(0,n);anL.getFloatTimeDomainData(a);anR.getFloatTimeDomainData(b);let sl=0,sr=0,sc=0;for(let i=0;i<n;i++){const l=a[i],r=b[i];sl+=l*l;sr+=r*r;sc+=l*r}if(sl+sr>1e-7)c=sl*sr>1e-14?sc/Math.sqrt(sl*sr):0}
+  if(o.mCorr&&pr3Slow()){const me=UI.pm3d===false?w.querySelector('.mxme .mxco'):pm4Q(w,'_pm3dCo','.mxme .mxco');/* task PM 3d */if(me){let c=null;if(ctx&&typeof anL!=='undefined'&&anL&&anR){const n=Math.min(anL.fftSize,1024),a=MXCB[0].subarray(0,n),b=MXCB[1].subarray(0,n);anL.getFloatTimeDomainData(a);anR.getFloatTimeDomainData(b);let sl=0,sr=0,sc=0;for(let i=0;i<n;i++){const l=a[i],r=b[i];sl+=l*l;sr+=r*r;sc+=l*r}if(sl+sr>1e-7)c=sl*sr>1e-14?sc/Math.sqrt(sl*sr):0}
       MXCO=c===null?null:MXCO===null?c:MXCO*.8+c*.2;try{if(ctx&&typeof anL!=='undefined'&&anL&&anR)INX.show(me,MXCB[0],MXCB[1],Math.min(anL.fftSize,1024))}catch(e){}/* IN-X19 */const t=MXCO===null?'–':(MXCO>=0?'+':'')+MXCO.toFixed(2);if(me._t!==t){me._t=t;inoMaster(me,MXCO);/* IN-O */const v=MXCO||0,em=me.querySelector('em'),fi=me.querySelector('i');em.style.display=MXCO===null?'none':'block';em.style.left=((v+1)*50).toFixed(1)+'%';fi.style.left=(Math.min(v,0)+1)*50+'%';fi.style.width=Math.abs(v)*50+'%';me.classList.toggle('neg',v<0)}}}}
 {const _rmS=renderMixer;renderMixer=function(){const r=_rmS.apply(this,arguments);try{mxsMount();mxFit()}catch(e){console.error('AudioLab mixer settings',e)}return r}}
 {const _dmS=drawMixer;drawMixer=function(){const r=_dmS.apply(this,arguments);try{mxsTick()}catch(e){}return r}}
@@ -31001,7 +31001,7 @@ function ltNgEdit(r){const t=trkById(r.dataset.tid);if(!t||r.querySelector('inpu
 {const _ch=changed;changed=function(){const x=_ch.apply(this,arguments);try{ltNgPaint()}catch(e){}return x}}
 /* the fader gives way for the row when the strip is short (mxFit does not know it) */
 {const _mf=mxFit;mxFit=function(){const x=_mf.apply(this,arguments);try{const w=document.getElementById('mixWin');if(!w||w.hidden)return x;const ms=w.querySelector('.mxs'),r=ms&&ms.querySelector('.mx:not(.master)>.ltng');
-  if(r&&r.offsetHeight){const fh=parseFloat(ms.style.getPropertyValue('--fh'));if(fh>0){const c=r.parentElement.querySelector('canvas.mxv'),ch=c?c.offsetHeight:99,need=Math.max(0,40-ch);if(need>0)ms.style.setProperty('--fh',Math.max(64,fh-need)+'px')}}}catch(e){}return x}}
+  if(r&&r.offsetHeight){const fh=parseFloat(ms.style.getPropertyValue('--fh'));if(fh>0){const c=r.parentElement.querySelector('canvas.mxv'),ch=c?c.offsetHeight:99,need=Math.max(0,40-ch);if(need>0)ms.style.setProperty('--fh',Math.max(128,fh-need)+'px')}}}catch(e){}return x}}
 /* the channel strip's latency read-out (device panel) names the nudge too */
 {const _lp=mxLatPaint;mxLatPaint=function(){const x=_lp.apply(this,arguments);try{const D=document.querySelector('#fxin .tdev2[data-id]');if(!D)return x;const t=trkById(D.dataset.id),nm=D.querySelector('.devh .tdn');if(!t||!nm)return x;
   const v=ltNgMs(t);let o=nm.querySelector('.mxlat');if(!v){if(o&&o._ltN){o.remove();_lp()}return x}
@@ -38575,9 +38575,9 @@ function meters(dt){
   if(dsAC3())dsT2Mtr(g,w,h,sx);else{/* task DS-T2: TM1 above */
   bar(MT2.l,2,anL);bar(MT2.r,3+bh,anR);g.fillStyle='#fff';g.fillRect(sx(MT2.hl)-1,2,2,bh);g.fillRect(sx(MT2.hr)-1,3+bh,2,bh);
   g.fillStyle='rgba(255,255,255,.35)';for(const d of[-48,-36,-24,-12,-6,-3,0])g.fillRect(sx(d),0,1,h);g.fillStyle='rgba(255,77,77,.8)';g.fillRect(sx(0),0,1,h)}}
-  {const s1=(pk<=-89?'-∞':(pk>0?'+':'')+pk.toFixed(1))+dsT2Unit();if(meters.a!==s1&&pr3Dom()){meters.a=s1;lkOut($('#pkNow'),s1)}}
+  {const s1=(pk<=-89?'-∞':(pk>0?'+':'')+pk.toFixed(1))+dsT2Unit();if(meters.a!==s1&&pr3Slow()){meters.a=s1;lkOut($('#pkNow'),s1)}}
   if(!mPop.hidden)drawMasterPop();
-  {const s2=MT2.over>0?`CLIP +${MT2.over.toFixed(1)} dB`:'max '+(MT2.max<=-89?'-∞':MT2.max.toFixed(1));if(meters.b!==s2&&pr3Dom()){meters.b=s2;$('#pkMax').textContent=s2}}
+  {const s2=MT2.over>0?`CLIP +${MT2.over.toFixed(1)} dB`:'max '+(MT2.max<=-89?'-∞':MT2.max.toFixed(1));if(meters.b!==s2&&pr3Slow()){meters.b=s2;$('#pkMax').textContent=s2}}
 }
 
 let KDET=null,KLAST=-9;
@@ -51247,7 +51247,7 @@ function ufMxOver(ms){let n=0;const z=ZOOM||1;for(const mx of ms.querySelectorAl
   for(const c of mx.children){if(!c.offsetParent&&getComputedStyle(c).display==='none')continue;const p=getComputedStyle(c).position;if(p==='absolute'||p==='fixed')continue;n=Math.max(n,(c.getBoundingClientRect().bottom-(r.bottom-pb*z))/z)}}return n}
 function ufMxFit(){const w=document.getElementById('mixWin');if(!w||w.hidden)return;const ms=w.querySelector('.mxs');if(!ms)return;
   let need=ufMxOver(ms);if(need<=1)return;const p=ms.querySelector('.mx[data-id]:not(.master) .fwrap');if(!p)return;
-  const fh=p.offsetHeight;if(fh>60){ms.style.setProperty('--fh',Math.max(60,Math.floor(fh-need))+'px');w._ufFh=1;need=ufMxOver(ms)}
+  const fh=p.offsetHeight;if(fh>128){ms.style.setProperty('--fh',Math.max(128,Math.floor(fh-need))+'px');w._ufFh=1;need=ufMxOver(ms)}
   if(need>1){w.classList.add('ufmxt');w._ufFh=1}}
 /* outermost, after the cable lane's two passes (they measure the mixer as if it were shorter): the strips are measured as they really are */
 {const _f=mxFit;mxFit=function(){const w=document.getElementById('mixWin');if(w&&w._ufFh){w._ufFh=0;w.classList.remove('ufmxt')}/* start again from the mixer's own size each time (mxFit sets --fh afresh) */
@@ -56273,9 +56273,9 @@ function pr3G30(g){if(UI.pr3Dom===false||!pr3MixOn())return g;return FRN%(PR3.k|
 function pr3Cv(){if(UI.pr3Bal===false||UI.pr3Dom===false||!pr3MixOn())return true;return FRN%(PR3.k||2)!==0}
 try{if(typeof lfMvTick==='function'&&typeof LFMV!=='undefined'){const _m=lfMvTick;lfMvTick=function(now){try{if(UI.pr3Bal!==false&&UI.pr3Dom!==false&&pr3MixOn()&&LFMV.t&&!(LFMV.force>0))LFMV.sk=pr3DomAt(now)?0:1}catch(e){}return _m.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}}catch(e){}
 const PR3Q=new Map();
-{const _f=frame0;frame0=function(now){PR3.fT=now;PR3.inF=1;try{return _f.apply(this,arguments)}finally{PR3.inF=0;if(PR3Q.size&&pr3Dom()){const L=[...PR3Q];PR3Q.clear();PR3.inS=1;try{for(const[h,v] of L){try{s1Mark(h,v[0],v[1])}catch(e){}}}finally{PR3.inS=0}}}};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
-{const _m=s1Mark;s1Mark=function(host,el,p){if(UI.pr3Dom===false||PR3.inS||!pr3MixOn()||(PR3.inF&&pr3Dom()))return _m.apply(this,arguments);PR3Q.set(host,[el,p]);PR3.mq=(PR3.mq||0)+1};try{Object.defineProperty(s1Mark,'name',{value:'s1Mark'})}catch(e){}}
-{const _s=s1Loop;s1Loop=function(now){if(!pr3DomAt(now)){requestAnimationFrame(s1Loop);return}PR3.inS=1;try{return _s.apply(this,arguments)}finally{PR3.inS=0}};try{Object.defineProperty(s1Loop,'name',{value:'s1Loop'})}catch(e){}}
+{const _f=frame0;frame0=function(now){PR3.fT=now;PR3.inF=1;try{return _f.apply(this,arguments)}finally{PR3.inF=0;if(PR3Q.size&&pr3Slow()){const L=[...PR3Q];PR3Q.clear();PR3.inS=1;try{for(const[h,v] of L){try{s1Mark(h,v[0],v[1])}catch(e){}}}finally{PR3.inS=0}}}};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+{const _m=s1Mark;s1Mark=function(host,el,p){if(UI.pr3Dom===false||PR3.inS||!pr3MixOn()||(PR3.inF&&pr3Slow()))return _m.apply(this,arguments);PR3Q.set(host,[el,p]);PR3.mq=(PR3.mq||0)+1};try{Object.defineProperty(s1Mark,'name',{value:'s1Mark'})}catch(e){}}
+{const _s=s1Loop;s1Loop=function(now){if(!pr3SlowAt(now)){requestAnimationFrame(s1Loop);return}PR3.inS=1;try{return _s.apply(this,arguments)}finally{PR3.inS=0}};try{Object.defineProperty(s1Loop,'name',{value:'s1Loop'})}catch(e){}}
 try{if(UI.pr3Dom!==false){const a=document.getElementById('arr');if(a&&a.animate&&!a._pr3h){const h=a.animate([{transform:'none'},{transform:'none'}],{duration:1e9,iterations:Infinity,composite:'add'});h.pause();a._pr3h=h}}}catch(e){}
 /* 9. Mixer cables (8 Dec, Ilja: "make the mixer cables lighter but still work in mostly the same way"). The moving parts of the cables
    (the small direction dots, the white flow dots that follow the level, the sidechain pulse on each hit, the modulation dashes) were SVG
@@ -56337,19 +56337,19 @@ try{if(typeof ltCdTick==='function'){const _l=ltCdTick;ltCdTick=function(){if(pr
    was moved with `bottom`: both make the browser rebuild its layer list (and the mark a layout). Now the bar keeps its full size and is
    cut by a mask whose edge sits at the level (on top of the design's own mask, e.g. LED segments), and the mark is a full-height box that
    paints its line at the peak. Both are paint-only changes. Every fader design keeps its look. UI.pr3Mk=false = the old way (reload). */
-const PR3B={key:'',img:'none',size:'',pos:'',rep:'',scol:'#fff',sh:1.5,kF:-1,k:'',n:0};
+const PR3B={kF:-1,k:'',n:0,m:new Map()};
 function pr3BarKey(){if(PR3B.kF!==FRN){PR3B.kF=FRN;const w=document.getElementById('mixWin');PR3B.k=w?w.className:''}return PR3B.k}
-function pr3BarSync(u,key){const B=PR3B;B.key=key;B.n++;const st=u.style,sv=st.cssText;for(const k of['mask-image','mask-size','mask-position','mask-repeat','mask-composite'])st.removeProperty(k);
+function pr3BarSync(u,key){const B={img:'none',size:'',pos:'',rep:'',scol:'#fff',sh:1.5};PR3B.m.set(key,B);PR3B.n++;if(PR3B.m.size>40)PR3B.m.clear(),PR3B.m.set(key,B);const st=u.style,sv=st.cssText;for(const k of['mask-image','mask-size','mask-position','mask-repeat','mask-composite'])st.removeProperty(k);
   const cs=getComputedStyle(u);B.img=cs.maskImage||'none';B.size=cs.maskSize;B.pos=cs.maskPosition;B.rep=cs.maskRepeat;st.cssText=sv;
-  const t=document.createElement('s');u.parentElement.appendChild(t);const c2=getComputedStyle(t);B.scol=c2.backgroundColor||'#fff';B.sh=parseFloat(c2.height)||1.5;t.remove()}
-function pr3Bar(u,c){if(UI.pr3Mk===false){if(u._mk!=null){u._mk=null;for(const k of['mask-image','mask-size','mask-position','mask-repeat','mask-composite'])u.style.removeProperty(k)}u.style.clipPath='inset('+c+'% 0 0 0)';return}const key=pr3BarKey();
-  if(u._mk!==key){if(PR3B.key!==key)pr3BarSync(u,key);u._mk=key;const st=u.style,B=PR3B;st.clipPath='none';
+  const t=document.createElement('s');u.parentElement.appendChild(t);const c2=getComputedStyle(t);B.scol=c2.backgroundColor||'#fff';B.sh=parseFloat(c2.height)||1.5;t.remove();return B}
+function pr3Bar(u,c){if(UI.pr3Mk===false){if(u._mk!=null){u._mk=null;for(const k of['mask-image','mask-size','mask-position','mask-repeat','mask-composite'])u.style.removeProperty(k)}u.style.clipPath='inset('+c+'% 0 0 0)';return}if(u._ms==null)u._ms=u.closest('.mx.master')?'|m':'|c';const key=pr3BarKey()+u._ms;
+  if(u._mk!==key){const B=u._B=PR3B.m.get(key)||pr3BarSync(u,key);u._mk=key;const st=u.style;st.clipPath='none';
     if(B.img&&B.img!=='none'){st.maskSize='auto, '+B.size;st.maskPosition='0% 0%, '+B.pos;st.maskRepeat='no-repeat, '+B.rep;st.maskComposite='intersect'}else for(const k of['mask-size','mask-position','mask-repeat','mask-composite'])st.removeProperty(k);
     u._H=u.offsetHeight||0;if(u._s)u._s._b=null}
-  const v=(100-c).toFixed(1);u.style.setProperty('mask-image','linear-gradient(to top,#000 '+v+'%,transparent '+v+'%)'+(PR3B.img&&PR3B.img!=='none'?', '+PR3B.img:''),'important')}
+  const v=(100-c).toFixed(1);u.style.setProperty('mask-image','linear-gradient(to top,#000 '+v+'%,transparent '+v+'%)'+(u._B.img&&u._B.img!=='none'?', '+u._B.img:''),'important')}
 function pr3Pk(s,b2,u){if(UI.pr3Mk===false){if(s._pk!=null){s._pk=null;s._d=null;for(const k of['top','height','background'])s.style.removeProperty(k)}s.style.display=b2?'block':'none';if(b2)s.style.bottom=b2;return}
   if(s._d!==!!b2){s._d=!!b2;s.style.display=b2?'block':'none'}if(!b2)return;if(s._pk!==u._mk){s._pk=u._mk;s.style.top='0';s.style.bottom='0';s.style.height='auto'}
-  const H=u._H||0,h=PR3B.sh,sc=(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1),y0=parseFloat(b2)/100*H,ya=Math.round(y0*sc),yb=Math.max(ya+1,Math.round((y0+h)*sc)),c=PR3B.scol,a=(ya/sc).toFixed(3),b=(yb/sc).toFixed(3);
+  const B=u._B||{sh:1.5,scol:'#fff'},H=u._H||0,h=B.sh,sc=(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1),y0=parseFloat(b2)/100*H,ya=Math.round(y0*sc),yb=Math.max(ya+1,Math.round((y0+h)*sc)),c=B.scol,a=(ya/sc).toFixed(3),b=(yb/sc).toFixed(3);
   s.style.background='linear-gradient(to top,transparent '+a+'px,'+c+' '+a+'px,'+c+' '+b+'px,transparent '+b+'px)'}
 /* 12. Track header meters (and the devices panel's small meter) the same way: the bar stays full height and a mask stop shows the level,
    the peak mark is a full-height box whose gradient draws the line. UI.pr3Hm=false = the old height / bottom writes. */
@@ -56368,11 +56368,19 @@ function pr3HPk(u,ps,b){const ov=b._pv>=-.1;if(u._ov!==ov){u._ov=ov;u.classList.
 /* between the drawing frames at most every 14 ms: about 60 times a second on any screen, so a 240 Hz screen does not raster the meters 240 times */
 function pr3Mt(){return pr3Dom()||(UI.pr3Fm!==false&&UI.pr3Hm!==false&&UI.pr3Mk!==false&&PR3.fT-LM30>=14)}
 function pr3FastBars(){if(typeof MXV==='undefined'||!MXV||!ctx)return;const n2=performance.now(),hold=mtrHold(),dn=x=>x>1e-6?dbN(20*Math.log10(x)):0;
-  for(const cv of MXV){const fm=cv._fm;if(!fm||fm.length!==2||cv.dataset.v||!cv.isConnected)continue;if(typeof CVIS!=='undefined'&&CVIS.get(cv)===false)continue;
-    const st=cv._st;if(st&&st._w9v==='meter')continue;const id=cv.dataset.id,isM=id==='master',N=isM?null:NODES.get(id),aL=isM?anL:N&&N.aL,aR=isM?anR:N&&N.aR;if(!aL)continue;
-    const lv=[dn(peakOf(aL)),dn(peakOf(aR))];for(let k=0;k<2;k++){const u=fm[k],v=lv[k],c=((1-v)*100).toFixed(1);if(u._c!==c){u._c=c;pr3Bar(u,c)}
-      const s2=u._s;if(!s2)continue;if(v>=u._pv||n2-u._pt>hold){u._pv=v;u._pt=n2}const b2=u._pv>.01?(u._pv*100).toFixed(1)+'%':'';if(s2._b!==b2){s2._b=b2;pr3Pk(s2,b2,u)}}}}
+  for(const cv of MXV){if(cv.dataset.v||!cv.isConnected)continue;const id=cv.dataset.id,isM=id==='master',st=cv._st,mv=st&&st._w9v==='meter';let fm=cv._fm;
+    if(isM||mv){fm=cv._fm2;if(mv&&!isM)continue}else if(typeof CVIS!=='undefined'&&CVIS.get(cv)===false)continue;if(!fm||fm.length!==2)continue;
+    const N=isM?null:NODES.get(id),aL=isM?anL:N&&N.aL,aR=isM?anR:N&&N.aR;if(!aL)continue;
+    const lv=[dn(peakOf(aL)),dn(peakOf(aR))];for(let k=0;k<2;k++){const ub=fm[k],v=lv[k],cc=((1-v)*100).toFixed(1);if(ub._c!==cc){ub._c=cc;pr3Bar(ub,cc)}
+      const sp=ub._s;if(!sp)continue;if(v>=ub._pv||n2-ub._pt>hold){ub._pv=v;ub._pt=n2}const bp=ub._pv>.01?(ub._pv*100).toFixed(1)+'%':'';if(sp._b!==bp){sp._b=bp;pr3Pk(sp,bp,ub)}}}}
 {const _f=frame0;frame0=function(now){const f0=FRN,r=_f.apply(this,arguments);try{if(FRN!==f0&&pr3MixOn()){if(pr3Dom())PR3.fbT=now;else if(UI.pr3Fm!==false&&UI.pr3Mk!==false&&(play.on||LIVE.size>0)&&now-(PR3.fbT||0)>=14){PR3.fbT=now;pr3FastBars()}}}catch(e){}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+/* 14. Slow frames (8 Dec). What still forces a layer list rebuild (pan markers, peak and loudness read-outs in text, the master's
+   correlation and loudness bars) now runs on every second drawing frame of the Mixer only: with the meters moving on their own (13) the
+   rebuilds drop from every second frame to every fourth. UI.pr3Sl=false = on every drawing frame. */
+function pr3Slow(){if(UI.pr3Sl===false||UI.pr3Dom===false||!pr3MixOn())return pr3Dom();return FRN%((PR3.k||2)*2)===0}
+function pr3SlowAt(ts){if(UI.pr3Sl===false||UI.pr3Dom===false||!pr3MixOn())return pr3DomAt(ts);return((PR3.fT===ts&&ts!==undefined)?FRN:FRN+1)%((PR3.k||2)*2)===0}
+try{if(typeof lmPaint==='function'){const _l=lmPaint;lmPaint=function(){if(UI.pr3Sl===false||!pr3MixOn()||(PR3.inF&&pr3Slow())||PR3.inL)return _l.apply(this,arguments);PR3.lmQ=_l};try{Object.defineProperty(lmPaint,'name',{value:'lmPaint'})}catch(e){}}}catch(e){}
+{const _f=frame0;frame0=function(now){const r=_f.apply(this,arguments);if(PR3.lmQ&&pr3Slow()){const f=PR3.lmQ;PR3.lmQ=null;PR3.inL=1;try{f()}catch(e){}PR3.inL=0}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
 /* 10. Dynamic frame cap (8 Dec, Ilja: "the frame cap should be dynamic: if the computer is struggling it goes lower, if it can, higher").
    Screen updates = Automatic (UI.fpsCap -1, the default now): the app draws on every n-th refresh of the screen, so frames come evenly.
    Every second it looks at how many frames came late (over 30 % longer than the step): more than 12 % late = one step slower (240 -> 120 -> 80 -> 60 -> 48 -> 40 -> 30);
