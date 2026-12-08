@@ -8024,7 +8024,7 @@ function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;if(FRN%2)
     let off=false;if(ltA){if(!isM)off=CVIS.get(cv)===false||ltMxQuiet(cv,H0,view,live?peakOf(aL):0,live?peakOf(aR):0)}/* task LT H15 A */else if(msr&&!isM){const p=cv.closest('.mx'),x=p?p.offsetLeft-p.parentElement.scrollLeft:0,pw=p?p.offsetWidth:0;off=p&&p.offsetParent&&p.parentElement.classList.contains('mxs')&&(x+pw<-20||x>msr.width+20)}
     if(off){H0.i=(H0.i+1)%200;H0.l[H0.i]=live?peakOf(aL):0;H0.r[H0.i]=live?peakOf(aR):0;if(H0.h)H0.h[H0.i]=0;continue}
     const{g,w:W,h:H}=fit(cv);g.fillStyle=view==='stereo'&&mxOpt('stereo','trail')?'rgba(7,8,11,.22)':'#07080b';g.fillRect(0,0,W,H);
-    const pl=live?peakOf(aL):0,pr=live?peakOf(aR):0;if(view!=='meter'){const fm=cv._fm||(cv._fm=cv.parentElement.querySelectorAll('.fm u')),dn=x=>x>1e-6?dbN(20*Math.log10(x)):0;H0.ml=dn(pl);H0.mr=dn(pr);if(fm.length===2){const n2=performance.now();for(const[k,v] of[[0,H0.ml],[1,H0.mr]]){const c=((1-v)*100).toFixed(1);if(fm[k]._c!==c){fm[k]._c=c;fm[k].style.clipPath=`inset(${c}% 0 0 0)`}let s2=fm[k]._s;if(!s2){s2=fm[k]._s=document.createElement('s');s2.style[k?'right':'left']='0';fm[k].parentElement.appendChild(s2);fm[k]._pv=0;fm[k]._pt=0}if(v>=fm[k]._pv||n2-fm[k]._pt>mtrHold()){fm[k]._pv=v;fm[k]._pt=n2}const b2=fm[k]._pv>.01?(fm[k]._pv*100).toFixed(1)+'%':'';if(s2._b!==b2){s2._b=b2;s2.style.display=b2?'block':'none';if(b2)s2.style.bottom=b2}}}}H0.i=(H0.i+1)%200;H0.l[H0.i]=pl;H0.r[H0.i]=pr;
+    const pl=live?peakOf(aL):0,pr=live?peakOf(aR):0;if(view!=='meter'){const fm=cv._fm||(cv._fm=cv.parentElement.querySelectorAll('.fm u')),dn=x=>x>1e-6?dbN(20*Math.log10(x)):0;H0.ml=dn(pl);H0.mr=dn(pr);if(fm.length===2){const n2=performance.now();for(const[k,v] of[[0,H0.ml],[1,H0.mr]]){const c=((1-v)*100).toFixed(1);if(fm[k]._c!==c){fm[k]._c=c;pr3Bar(fm[k],c)}let s2=fm[k]._s;if(!s2){s2=fm[k]._s=document.createElement('s');s2.style[k?'right':'left']='0';fm[k].parentElement.appendChild(s2);fm[k]._pv=0;fm[k]._pt=0}if(v>=fm[k]._pv||n2-fm[k]._pt>mtrHold()){fm[k]._pv=v;fm[k]._pt=n2}const b2=fm[k]._pv>.01?(fm[k]._pv*100).toFixed(1)+'%':'';if(s2._b!==b2){s2._b=b2;pr3Pk(s2,b2,fm[k])}}}}H0.i=(H0.i+1)%200;H0.l[H0.i]=pl;H0.r[H0.i]=pr;
     const cm=mxCol(view),pkv=Math.max(pl,pr);H0.avg=(H0.avg||0)*.88+pkv*.12;H0.hg=(H0.hg||0)+1;if(!H0.h)H0.h=new Uint8Array(200);H0.h[H0.i]=0;if(live&&pkv>.04&&pkv>H0.avg*1.55+.01&&H0.hg>=3){H0.h[H0.i]=1;H0.hg=0}
     if(cm==='tri'||cm==='bass'||view==='fun'){mxBands(live?aL:null,H0);if(!H0.bc)H0.bc=new Uint8Array(600);H0.bc[H0.i*3]=H0.b3[0];H0.bc[H0.i*3+1]=H0.b3[1];H0.bc[H0.i*3+2]=H0.b3[2]}
     if(view==='wave'){const rows=Math.min(200,Math.floor(H/1.5)),cx=W/2,hw=W/2-3,sty=mxOpt('wave','sty'),oH=mxOpt('wave','hits'),oC=mxOpt('wave','clip');if(mxOpt('wave','centre')){g.fillStyle='rgba(255,255,255,.06)';g.fillRect(cx,0,1,H)}
@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.916',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.917',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -10187,8 +10187,8 @@ function trackMeters(dt){if(!ctx)return;if(!play.on&&!LIVE.size&&ctx.currentTime
   const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
   for(const{h,id,bars} of trackMeters.L){const N=NODES.get(id);if(!N||!N.aL)continue;
     [N.aL,N.aR].forEach((an,ci)=>{const pk=mtrPeak(an);/* same speed and reading settings as every other meter */
-      const db=pk>1e-6?20*Math.log10(pk):-90,key=id+ci,v=db;if(db>0&&typeof NI_clipSeen==='function')NI_clipSeen(id,db);LV.set(key,v);const hs=ltMh(bars[ci],v);/* task LT H15 B3: half-pixel steps */if(bars[ci]&&bars[ci]._h!==hs){bars[ci]._h=hs;bars[ci].style.height=hs}
-      if(bars[ci])mPk(bars[ci],db);if(id===selT){const tb=trackMeters.tb&&trackMeters.tb.isConnected?trackMeters.tb:(trackMeters.tb=fxin.querySelector('.tdm'));if(tb){const bb=tb.children[ci]&&tb.children[ci].firstChild;if(bb&&bb._h!==hs){bb._h=hs;bb.style.height=hs}if(bb)mPk(bb,db)}}})}}
+      const db=pk>1e-6?20*Math.log10(pk):-90,key=id+ci,v=db;if(db>0&&typeof NI_clipSeen==='function')NI_clipSeen(id,db);LV.set(key,v);const hs=ltMh(bars[ci],v);/* task LT H15 B3: half-pixel steps */if(bars[ci]&&bars[ci]._h!==hs){bars[ci]._h=hs;pr3Hb(bars[ci],hs)}
+      if(bars[ci])mPk(bars[ci],db);if(id===selT){const tb=trackMeters.tb&&trackMeters.tb.isConnected?trackMeters.tb:(trackMeters.tb=fxin.querySelector('.tdm'));if(tb){const bb=tb.children[ci]&&tb.children[ci].firstChild;if(bb&&bb._h!==hs){bb._h=hs;pr3Hb(bb,hs)}if(bb)mPk(bb,db)}}})}}
 
 /* live fix: when following starts (or changes its way), the view glides there in 200 ms instead of jumping. LFF.off is the part of the old
    position still showing; it is taken out before the follow code works and put back, shrinking, after it */
@@ -13423,7 +13423,7 @@ function pdcMap(sr,live){const M=new Map();M.target=0;const X=mxSolve(sr,!!live)
 /* Level meter colours (v0.155). Zones as on hardware meters: green is safe, yellow from about -9 dB, orange from -3 dB, red at 0 dB and above. */
 const LVC=[[-60,'#12804f'],[-18,'#2fc27c'],[-12,'#3ecf8e'],[-9,'#b9d64a'],[-6,'#f5c84c'],[-3,'#ff9838'],[-1,'#ff5a3c'],[0,'#ff3b3b'],[6,'#ff2020']];
 /* the peak line of a bar meter: jumps up with the level, holds for a second, then drops to the current level */
-function mPk(b,db){const n=performance.now();let u=b._u;if(!u||!u.isConnected){u=b._u=document.createElement('u');b.parentElement.appendChild(u);b._pv=-90;b._pt=0;u._b=null}if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}const ps=b._pv<=-59?'':(dbN(b._pv)*100).toFixed(1)+'%';if(u._b!==ps){u._b=ps;u.style.display=ps?'':'none';if(ps)u.style.bottom=ps;u.classList.toggle('ov',b._pv>=-.1)}}
+function mPk(b,db){const n=performance.now();let u=b._u;if(!u||!u.isConnected){u=b._u=document.createElement('u');b.parentElement.appendChild(u);b._pv=-90;b._pt=0;u._b=null}if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}const ps=b._pv<=-59?'':(dbN(b._pv)*100).toFixed(1)+'%';if(u._b!==ps){u._b=ps;pr3HPk(u,ps,b)}}
 /* the colour setting of the meters (Classic zones, Heat, Ice, Mono) applies to every bar meter */
 function lvStops(){const c=mtrO().col;if(c==='classic'||!c)return LVC;const out=[];for(const d of[-60,-48,-36,-24,-18,-12,-9,-6,-3,0,6])out.push([d,heatCol(clamp((d+60)/60,0,1))]);return out}
 function mcolAt(db){const L=lvStops();if(db>=-.1&&L===LVC)return'#ff3b3b';for(let i=L.length-1;i>=0;i--)if(db>=L[i][0])return L[i][1];return L[0][1]}
@@ -30181,7 +30181,7 @@ const LTP={sp:0,st:new Int8Array(40),ts:0,acc:new Float64Array(9),inR:0,ft:0,js:
 function ltpIn(c){const n=performance.now();if(LTP.sp>0)LTP.acc[LTP.st[LTP.sp-1]]+=n-LTP.ts;else if(!LTP.inR)LTP.o0=n;if(LTP.sp<39)LTP.st[LTP.sp]=c;LTP.sp++;LTP.ts=n;LTP.calls++}
 function ltpOut(){const n=performance.now();if(LTP.sp>0){LTP.sp--;LTP.acc[LTP.st[Math.min(LTP.sp,39)]]+=n-LTP.ts;if(LTP.sp===0&&!LTP.inR)LTP.outT+=n-LTP.o0}LTP.ts=n;LTP.calls++}
 /* a new frame: the one before it is written into the ring */
-function ltpFrame(t){if(t===LTP.ft)return;if(LTP.ft>0){const k=LTP.i,a=LTP.acc;LTP.T[k]=LTP.ft;LTP.I[k]=t-LTP.ft;LTP.J[k]=LTP.js;LTP.R[k]=LTP.rnd;LTP.O[k]=LTP.outT;LTP.Q[k]=Math.min(65535,LTP.calls);
+function ltpFrame(t){if(t===LTP.ft)return;/* task PR3: under the automatic frame cap a screen refresh the app skips is not a frame */try{if(window.PR3_HOOKS&&PR3_HOOKS.gate&&!PR3_HOOKS.gate(t))return}catch(e){}if(LTP.ft>0){const k=LTP.i,a=LTP.acc;LTP.T[k]=LTP.ft;LTP.I[k]=t-LTP.ft;LTP.J[k]=LTP.js;LTP.R[k]=LTP.rnd;LTP.O[k]=LTP.outT;LTP.Q[k]=Math.min(65535,LTP.calls);
   for(let c=0;c<9;c++){LTP.P[k*9+c]=a[c];a[c]=0}LTP.i=(k+1)%LTP_N;if(LTP.n<LTP_N)LTP.n++}
  LTP.ft=t;LTP.js=0;LTP.rnd=0;LTP.outT=0;LTP.calls=0;if(LTP.mc){LTP.rq=1;LTP.mc.port2.postMessage(0)}}
 try{LTP.mc=new MessageChannel();LTP.mc.port1.onmessage=()=>{if(LTP.rq){LTP.rq=0;LTP.rnd=Math.max(0,performance.now()-LTP.cbEnd)}}}catch(e){LTP.mc=null}
@@ -30258,7 +30258,7 @@ function ltpName(el){try{if(!el||!el.closest)return'?';const c=el.closest('butto
   n=(n||'').replace(/\s+/g,' ').slice(0,48);const area=c.closest('[id]');const id=area&&area.id?'#'+area.id:'';return(n||c.tagName.toLowerCase())+(id&&('#'+c.id)!==id?' in '+id:id&&!n?' '+id:'')}catch(e){return'?'}}
 function ltpSet(){const o=[],T=(k,v)=>o.push(k+' '+v);try{const pm=UI.pm||{};T('performance mode',pm.on?'on, level '+((typeof PMN!=='undefined'&&PMN[pm.st])||pm.st):'off (full effects)')}catch(e){}
  try{T('glass',(typeof gleLevel==='function'?gleLevel():GLE.lv)+(GLE.fail?' (engine failed: '+GLE.fail+')':GLE.g?' (engine on)':' (engine off)'))}catch(e){}
- try{T('frame limit',+UI.fpsCap?UI.fpsCap+' fps':'none')}catch(e){}
+ try{T('frame limit',UI.fpsCap===-1?'automatic (now '+(window.PR3_HOOKS&&PR3_HOOKS.dyn?PR3_HOOKS.dyn.fps+' fps, '+PR3_HOOKS.dyn.steps+' steps':'?')+')':+UI.fpsCap?UI.fpsCap+' fps':'none')}catch(e){}
  try{T('savers','note cache '+(UI.noteCache!==false?'on':'off')+', sleeping tracks '+(UI.fxSleep!==false?'on':'off')+', background freeze '+(UI.bgFreeze!==false?'on':'off')+', freeze when hidden '+(UI.aoFreeze!==false?'on':'off')+', render ahead '+(UI.ltRa?'on':'off')+', fast MIDI '+(UI.ltFast===false?'off':'on'))}catch(e){}
  try{T('buffer setting',UI.buf===-1?'automatic (now '+(UI.abuf||'?')+')':UI.buf?UI.buf+' samples':'browser default')}catch(e){}
  try{T('sample rate setting',UI.sr?UI.sr/1000+' kHz':'device rate')}catch(e){}return o.join(' · ')}
@@ -38575,9 +38575,9 @@ function meters(dt){
   if(dsAC3())dsT2Mtr(g,w,h,sx);else{/* task DS-T2: TM1 above */
   bar(MT2.l,2,anL);bar(MT2.r,3+bh,anR);g.fillStyle='#fff';g.fillRect(sx(MT2.hl)-1,2,2,bh);g.fillRect(sx(MT2.hr)-1,3+bh,2,bh);
   g.fillStyle='rgba(255,255,255,.35)';for(const d of[-48,-36,-24,-12,-6,-3,0])g.fillRect(sx(d),0,1,h);g.fillStyle='rgba(255,77,77,.8)';g.fillRect(sx(0),0,1,h)}}
-  {const s1=(pk<=-89?'-∞':(pk>0?'+':'')+pk.toFixed(1))+dsT2Unit();if(meters.a!==s1){meters.a=s1;lkOut($('#pkNow'),s1)}}
+  {const s1=(pk<=-89?'-∞':(pk>0?'+':'')+pk.toFixed(1))+dsT2Unit();if(meters.a!==s1&&pr3Dom()){meters.a=s1;lkOut($('#pkNow'),s1)}}
   if(!mPop.hidden)drawMasterPop();
-  {const s2=MT2.over>0?`CLIP +${MT2.over.toFixed(1)} dB`:'max '+(MT2.max<=-89?'-∞':MT2.max.toFixed(1));if(meters.b!==s2){meters.b=s2;$('#pkMax').textContent=s2}}
+  {const s2=MT2.over>0?`CLIP +${MT2.over.toFixed(1)} dB`:'max '+(MT2.max<=-89?'-∞':MT2.max.toFixed(1));if(meters.b!==s2&&pr3Dom()){meters.b=s2;$('#pkMax').textContent=s2}}
 }
 
 let KDET=null,KLAST=-9;
@@ -41313,7 +41313,7 @@ function frame0(now){if(EXFZ){cpuFrame(0);return}fpsTrack(now);{const cap=+UI.fp
   const g30=pr3G30(now-LG30>=33);/* task PR3: with the Mixer open, the Mixer's own draw frames */if(g30)LG30=now;PAMAP.fo=!paD0;/* things inside glass panels (time display, meters, device pictures) update 30 times a second: every update makes the whole panel's glass recalculate. The playhead in the open arrangement keeps the full screen rate. */
   if(dirty||phd){const full=dirty;dirty=false;drawArr(!full);if(g30||full&&!paMapSkip())drawMap(!full);drawPR();if(full||g30){const b=curDisp(),bar=Math.floor(b/4)+1,bt=Math.floor(b%4)+1,six=Math.floor((b%1)*4)+1,tk=Math.floor(((b*4)%1)*120),sec=secOf(b);
     ltTx($('#posBars'),barsStr(b));ltTx($('#locL'),barsStr(loopA()));ltTx($('#locR'),barsStr(loopB()));locSecs();ltTx($('#posTime'),stClk(sec));dsT1Tick(b)}}/* task API 4a: the shift written after the drawing, so drawArr's font set forces no restyle */if(API4T){API4T=0;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:(arr._pr3h?'translate3d(0px,0,0)':'')/* task PR3 */}
-  const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3),calm=!busy&&now-LINT>3000,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31)&&pr3Cv();/* task PR3: with the Mixer open, on the frames between the Mixer's drawing frames */if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate */if(vz){drawViz();drawKick();drawPads();drawIV()}drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5&&pr3Dom()){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
+  const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3),calm=!busy&&now-LINT>3000,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31)&&pr3Cv();/* task PR3: with the Mixer open, on the frames between the Mixer's drawing frames */if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate */if(vz){drawViz();drawKick();drawPads();drawIV()}drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5&&pr3Mt()){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
   {const wk=performance.now()-_w0;FPS.js=FPS.js==null?wk:FPS.js*.95+wk*.05;cpuFrame(wk)}
 }
 (function boxSettings(){document.querySelectorAll('#setBody section').forEach(sec=>{let box=null;for(const el of [...sec.children]){if(el.tagName==='H4'&&box&&/^(Blur|Edge light|Refraction|File name|Format)$/.test(el.textContent)){el.classList.add('sub');box.appendChild(el)}else if(el.tagName==='H4'){box=document.createElement('div');if(el.textContent==='Transparency'){const t=document.createElement('div');t.className='sboxT';t.textContent='Glass';box.appendChild(t);el.classList.add('sub')}box.className='sbox';sec.insertBefore(box,el);box.appendChild(el)}else if(box)box.appendChild(el)}})})();
@@ -56333,7 +56333,69 @@ try{if(typeof cs2Set==='function'){const _s=cs2Set;cs2Set=function(a,off,op){if(
 try{if(typeof cs2Tick==='function'){const _t=cs2Tick;cs2Tick=function(){const r=_t.apply(this,arguments);try{pr3CabDraw()}catch(e){if(!PR3C.err){PR3C.err=1;console.error('AudioLab cables (canvas)',e)}}return r}}}catch(e){}
 try{if(typeof cabDraw==='function'){const _c=cabDraw;cabDraw=function(){const r=_c.apply(this,arguments);try{pr3CabDraw()}catch(e){}return r}}}catch(e){}/* cables rebuilt, hidden or switched off: the canvas follows at once */
 try{if(typeof ltCdTick==='function'){const _l=ltCdTick;ltCdTick=function(){if(pr3CabOn()){const sv=document.querySelector('#mixWin .mxs>svg.cabs');if(sv&&sv.classList.contains('pr3cv'))return}return _l.apply(this,arguments)}}}catch(e){}
-window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw};
+/* 11. Mixer level bars and peak marks without a layer list rebuild (8 Dec). A level bar was cut to its level with clip-path, a peak mark
+   was moved with `bottom`: both make the browser rebuild its layer list (and the mark a layout). Now the bar keeps its full size and is
+   cut by a mask whose edge sits at the level (on top of the design's own mask, e.g. LED segments), and the mark is a full-height box that
+   paints its line at the peak. Both are paint-only changes. Every fader design keeps its look. UI.pr3Mk=false = the old way (reload). */
+const PR3B={key:'',img:'none',size:'',pos:'',rep:'',scol:'#fff',sh:1.5,kF:-1,k:'',n:0};
+function pr3BarKey(){if(PR3B.kF!==FRN){PR3B.kF=FRN;const w=document.getElementById('mixWin');PR3B.k=w?w.className:''}return PR3B.k}
+function pr3BarSync(u,key){const B=PR3B;B.key=key;B.n++;const st=u.style,sv=st.cssText;for(const k of['mask-image','mask-size','mask-position','mask-repeat','mask-composite'])st.removeProperty(k);
+  const cs=getComputedStyle(u);B.img=cs.maskImage||'none';B.size=cs.maskSize;B.pos=cs.maskPosition;B.rep=cs.maskRepeat;st.cssText=sv;
+  const t=document.createElement('s');u.parentElement.appendChild(t);const c2=getComputedStyle(t);B.scol=c2.backgroundColor||'#fff';B.sh=parseFloat(c2.height)||1.5;t.remove()}
+function pr3Bar(u,c){if(UI.pr3Mk===false){if(u._mk!=null){u._mk=null;for(const k of['mask-image','mask-size','mask-position','mask-repeat','mask-composite'])u.style.removeProperty(k)}u.style.clipPath='inset('+c+'% 0 0 0)';return}const key=pr3BarKey();
+  if(u._mk!==key){if(PR3B.key!==key)pr3BarSync(u,key);u._mk=key;const st=u.style,B=PR3B;st.clipPath='none';
+    if(B.img&&B.img!=='none'){st.maskSize='auto, '+B.size;st.maskPosition='0% 0%, '+B.pos;st.maskRepeat='no-repeat, '+B.rep;st.maskComposite='intersect'}else for(const k of['mask-size','mask-position','mask-repeat','mask-composite'])st.removeProperty(k);
+    u._H=u.offsetHeight||0;if(u._s)u._s._b=null}
+  const v=(100-c).toFixed(1);u.style.setProperty('mask-image','linear-gradient(to top,#000 '+v+'%,transparent '+v+'%)'+(PR3B.img&&PR3B.img!=='none'?', '+PR3B.img:''),'important')}
+function pr3Pk(s,b2,u){if(UI.pr3Mk===false){if(s._pk!=null){s._pk=null;s._d=null;for(const k of['top','height','background'])s.style.removeProperty(k)}s.style.display=b2?'block':'none';if(b2)s.style.bottom=b2;return}
+  if(s._d!==!!b2){s._d=!!b2;s.style.display=b2?'block':'none'}if(!b2)return;if(s._pk!==u._mk){s._pk=u._mk;s.style.top='0';s.style.bottom='0';s.style.height='auto'}
+  const H=u._H||0,h=PR3B.sh,sc=(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1),y0=parseFloat(b2)/100*H,ya=Math.round(y0*sc),yb=Math.max(ya+1,Math.round((y0+h)*sc)),c=PR3B.scol,a=(ya/sc).toFixed(3),b=(yb/sc).toFixed(3);
+  s.style.background='linear-gradient(to top,transparent '+a+'px,'+c+' '+a+'px,'+c+' '+b+'px,transparent '+b+'px)'}
+/* 12. Track header meters (and the devices panel's small meter) the same way: the bar stays full height and a mask stop shows the level,
+   the peak mark is a full-height box whose gradient draws the line. UI.pr3Hm=false = the old height / bottom writes. */
+function pr3Hb(b,hs){if(UI.pr3Hm===false){if(b._hm){b._hm=0;b.style.removeProperty('mask-image')}b.style.height=hs;return}
+  if(!b._hm){b._hm=1;b.style.height='100%'}b.style.maskImage='linear-gradient(to top,#000 '+hs+',transparent '+hs+')'}
+function pr3HPk(u,ps,b){const ov=b._pv>=-.1;if(u._ov!==ov){u._ov=ov;u.classList.toggle('ov',ov)}
+  if(UI.pr3Hm===false){if(u._hm){u._hm=0;for(const k of['top','height','background'])u.style.removeProperty(k)}u.style.display=ps?'':'none';if(ps)u.style.bottom=ps;return}
+  if(u._d!==!!ps){u._d=!!ps;u.style.display=ps?'':'none'}if(!ps)return;if(!u._hm){u._hm=1;u.style.top='0';u.style.bottom='0';u.style.height='auto'}
+  let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0))H=u.parentElement.clientHeight||0;
+  const sc=window.devicePixelRatio||1,y0=parseFloat(ps)/100*H,ya=Math.round(y0*sc),yb=Math.max(ya+1,Math.round((y0+1.5)*sc)),c=ov?'#ff3b3b':'#fff',a=(ya/sc).toFixed(3),e=(yb/sc).toFixed(3);
+  u.style.background='linear-gradient(to top,transparent '+a+'px,'+c+' '+a+'px,'+c+' '+e+'px,transparent '+e+'px)'}
+/* 13. Meters on every frame (8 Dec, Ilja: "the meters, I want it smoother"). Now that level bars and peak marks need no layer list
+   rebuild (11, 12), they no longer have to wait for the Mixer's drawing frame: with the Mixer open the track header meters, the transport
+   meter and the Mixer's fader bars move on every frame; the read-outs in text and everything else that does force a rebuild stay on the
+   drawing frames. UI.pr3Fm=false = meters on the drawing frames only, as in 0.913 to 0.916. */
+/* between the drawing frames at most every 14 ms: about 60 times a second on any screen, so a 240 Hz screen does not raster the meters 240 times */
+function pr3Mt(){return pr3Dom()||(UI.pr3Fm!==false&&UI.pr3Hm!==false&&UI.pr3Mk!==false&&PR3.fT-LM30>=14)}
+function pr3FastBars(){if(typeof MXV==='undefined'||!MXV||!ctx)return;const n2=performance.now(),hold=mtrHold(),dn=x=>x>1e-6?dbN(20*Math.log10(x)):0;
+  for(const cv of MXV){const fm=cv._fm;if(!fm||fm.length!==2||cv.dataset.v||!cv.isConnected)continue;if(typeof CVIS!=='undefined'&&CVIS.get(cv)===false)continue;
+    const st=cv._st;if(st&&st._w9v==='meter')continue;const id=cv.dataset.id,isM=id==='master',N=isM?null:NODES.get(id),aL=isM?anL:N&&N.aL,aR=isM?anR:N&&N.aR;if(!aL)continue;
+    const lv=[dn(peakOf(aL)),dn(peakOf(aR))];for(let k=0;k<2;k++){const u=fm[k],v=lv[k],c=((1-v)*100).toFixed(1);if(u._c!==c){u._c=c;pr3Bar(u,c)}
+      const s2=u._s;if(!s2)continue;if(v>=u._pv||n2-u._pt>hold){u._pv=v;u._pt=n2}const b2=u._pv>.01?(u._pv*100).toFixed(1)+'%':'';if(s2._b!==b2){s2._b=b2;pr3Pk(s2,b2,u)}}}}
+{const _f=frame0;frame0=function(now){const f0=FRN,r=_f.apply(this,arguments);try{if(FRN!==f0&&pr3MixOn()){if(pr3Dom())PR3.fbT=now;else if(UI.pr3Fm!==false&&UI.pr3Mk!==false&&(play.on||LIVE.size>0)&&now-(PR3.fbT||0)>=14){PR3.fbT=now;pr3FastBars()}}}catch(e){}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+/* 10. Dynamic frame cap (8 Dec, Ilja: "the frame cap should be dynamic: if the computer is struggling it goes lower, if it can, higher").
+   Screen updates = Automatic (UI.fpsCap -1, the default now): the app draws on every n-th refresh of the screen, so frames come evenly.
+   Every second it looks at how many frames came late (over 30 % longer than the step): more than 12 % late = one step slower (240 -> 120 -> 80 -> 60 -> 48 -> 40 -> 30);
+   under 3 % late for a while = one step faster again. A step up that fails at once makes the next try wait longer (4 s up to 30 s), so it
+   does not flutter. The Map bar's own loop follows the same cap. "As fast as the screen" (0) and the fixed 120 / 60 stay as they were. */
+const PR3D={n:1,last:0,gt:-1,gv:true,w0:0,cnt:0,late:0,okT:0,upT:0,back:4000,steps:0,fps:0};
+function pr3DynOn(){return UI.fpsCap===-1}
+function pr3DynGate(now){const D=PR3D;if(D.gt===now)return D.gv;D.gt=now;if(!pr3DynOn()){D.n=1;D.last=now;return D.gv=true}
+  const hz=FPS.real||FPS.hz||60,vs=1000/hz,P=vs*D.n,iv=now-D.last;if(D.last&&iv<P-vs*.5)return D.gv=false;
+  if(D.last&&iv<250){D.cnt++;if(iv>P*1.3+.5)D.late++/* late = more than 30 % over the step (one refresh of a 240 Hz screen on a 60 fps step is not) */}D.last=now;if(!D.w0){D.w0=now;D.okT=now}
+  if(now-D.w0>=1000){const sh=D.cnt?D.late/D.cnt:0,nMax=Math.max(1,Math.round(hz/30));D.fps=Math.round(hz/D.n);
+    if(D.cnt>=8&&sh>.12){if(D.n<nMax){D.n++;D.steps++;if(now-D.upT<3000)D.back=Math.min(30000,D.back*2)}D.okT=now}
+    else if(sh>.03)D.okT=now;
+    else if(D.n>1&&now-D.okT>=D.back){D.n--;D.steps++;D.upT=now;D.okT=now}
+    else if(now-D.upT>20000&&D.back>4000)D.back=4000;
+    D.w0=now;D.cnt=0;D.late=0}
+  return D.gv=true}
+try{if(!UI.pr3DynInit){UI.pr3DynInit=1;if(!(+UI.fpsCap>0))UI.fpsCap=-1;saveUI()}}catch(e){}
+{const _f=frame0;frame0=function(now){if(typeof now==='number'&&!pr3DynGate(now)){try{fpsTrack(now)}catch(e){}return}return _f.apply(this,arguments)}}
+try{if(typeof lfMvTick==='function'){const _m=lfMvTick;lfMvTick=function(now){if(typeof now==='number'&&pr3DynOn()&&!pr3DynGate(now)){requestAnimationFrame(lfMvTick);return}return _m.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}}catch(e){}
+try{const fs=document.getElementById('fpsSel');if(fs){if(!fs.querySelector('option[value="-1"]'))fs.insertAdjacentHTML('afterbegin','<option value="-1">Automatic (even frames, as fast as this computer manages)</option>');fs.value=String(+UI.fpsCap||0);
+  fs.onchange=()=>{UI.fpsCap=+fs.value||0;saveUI();PR3D.n=1;PR3D.back=4000;toast(UI.fpsCap===-1?'Screen updates: automatic. The rate follows what this computer manages evenly.':UI.fpsCap?'Screen updates capped at '+UI.fpsCap+' fps.':'Screen updates follow your screen (up to 240 fps).')}}}catch(e){}
+window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
 /* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
@@ -56549,7 +56611,7 @@ setTimeout(()=>{try{fgrBuild();fgrCss()}catch(e){console.error('AudioLab fader g
  `0 0 6px color-mix(in srgb,var(--lftc,#fff) calc(var(--lfli,0) * 30%),transparent)!important}`;
  document.head.appendChild(st);
  const col=n=>{const L=lvStops();for(let i=L.length-1;i>=0;i--)if(n>=dbN(L[i][0])-1e-4)return L[i][1];return L[0][1]};
- const lv=u=>{const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0};
+ const lv=u=>{if(u._c!=null)return 1-u._c/100;/* task PR3: the level as drawMixer wrote it */const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0};
  setInterval(()=>{try{const w=document.getElementById('mixWin');if(!w||!w.classList.contains('fd3')||document.hidden||!w.getClientRects().length)return;
   for(const f of w.querySelectorAll('.mxf')){const us=f.querySelectorAll('.fm u'),i=f.querySelector('.fv i');if(!us.length||!i)continue;
    const l=Math.max(lv(us[0]),us[1]?lv(us[1]):0),t=(parseFloat(i.style.height)||0)/100,k=l>=t?1:Math.max(0,1-(t-l)*6),
@@ -57194,7 +57256,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   document.head.appendChild(fadSt);document.head.appendChild(fadGeo)}
  function lspFadTick(ts){/* task PR3 (8 Dec): with the Mixer open, on the frames on which the Mixer draws (see pr3Dom in the PR3 block) */if(typeof ts==='number'&&window.PR3_HOOKS&&PR3_HOOKS.domAt&&!PR3_HOOKS.domAt(ts)){fadT=requestAnimationFrame(lspFadTick);return}fadT=0;try{const w=document.getElementById('mixWin');if(!w||document.hidden||!w.getClientRects().length)return;let on=false;for(const n of FD3D)if(w.classList.contains('fd'+n)){on=true;break}if(!on)return;
    const L=fadStops,col=(n,u)=>{const own=u&&u.style.background&&/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b/i.exec(u.style.background);if(own)return own[0];for(let i=L.length-1;i>=0;i--)if(n>=L[i][0]-1e-4)return L[i][1];return L.length?L[0][1]:'#fff'},
-    lv=u=>{const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0},q=v=>(Math.round(Math.min(1,Math.max(0,v))*20)/20).toFixed(2);let any=false,first=null;
+    lv=u=>{if(u._c!=null)return 1-u._c/100;/* task PR3: the level as drawMixer wrote it */const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0},q=v=>(Math.round(Math.min(1,Math.max(0,v))*20)/20).toFixed(2);let any=false,first=null;
    for(const f of w.querySelectorAll('.mxf')){let N=fadN.get(f);if(!N||!N.i.isConnected||!N.em.isConnected){const us=f.querySelectorAll('.fm u'),i=f.querySelector('.fv i');if(!us.length||!i)continue;let em=i.querySelector('em.lspK');if(!em){em=document.createElement('em');em.className='lspK';em.setAttribute('aria-hidden','true');i.appendChild(em)}N={us,i,em,v:{}};fadN.set(f,N)}
     first=first||N;const l=lv(N.us[0]),r=N.us[1]?lv(N.us[1]):l,t=(parseFloat(N.i.style.height)||0)/100,m=Math.max(l,r),side=x=>x<=.002?0:x>=t?1:Math.max(0,1-(t-x)*7);if(m>.002)any=true;
     const S=fadSide,wl=s=>s<0?1:s?0:.5,a0=side(l),a1=side(r),cl=wl(S[0])*a0>=wl(S[1])*a1?0:1,cr=wl(-S[0])*a0>=wl(-S[1])*a1?0:1,lc=[l,r];
