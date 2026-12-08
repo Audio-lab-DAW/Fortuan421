@@ -15811,3 +15811,7 @@ Summary line: task NB: native-app-139 (page build) out; nothing new to build.
 ## 8 Dec 2026: task CW UP round 18 area 5 (v0.922, no app change)
 - Piano roll, Sing to notes, clip launcher (taskUP_5, 13) pass dark + Light; screenshots looked at: clean.
 - Summary line: task CW: UP R18 area 5 clean on v0.922; next area 6.
+
+## 8 Dec 2026: task NB (tags check, 17:40 UTC)
+- native-app-142 is out (page build from 9a5ce70, task PR3's disk-space step; alengine stays 1.28). 140 and 141 gave no tag (run 140 stopped with "No space left on device" on the Mac mini, per PR3's note). Reviewed PR3's new 'Disk space' step: it only clears the job's own al-cache next to the work folder and stops with a plain message below 4 GB; the self-hosted safety rules hold. No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
+- Summary line: task NB: native-app-142 out (140/141 stopped on disk space, PR3's step reviewed, safe); nothing new to build.
