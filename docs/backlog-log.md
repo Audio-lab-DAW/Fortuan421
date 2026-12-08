@@ -15837,3 +15837,9 @@ Summary line: task GEM: added Phaser user manual page (`docs/manual/phaser.md`) 
 
 ### task NB (8 Dec, 20:40 Brussels)
 - Summary line: task NB: native-app-143 (page build) out; no new NB needs, nothing new to build.
+
+## 8 Dec 2026: task CT De-Esser checks (tests lane, run 1)
+- Failing tests: lint and the quick start-up smoke pass on v0.923; no new gate entry since v0.908, whose 5 failures CW already showed pass alone.
+- New tools/native-lab/ct_deess_check.py: the De-Esser in 421Thalamus does what its knobs say (band, Frequency, Threshold, Max reduction, Ratio, Split-band keeps the body, Listen, Out, release, silence) and all 17 presets of its menu work on a voice: 32/32. No app change. NB may add it to tools/native-lab/ci_local.sh.
+- Test on your Mac: nothing to do (a check of the engine only).
+Summary line: task CT: De-Esser engine checks written, 32/32 pass; tests and smoke green on v0.923.
