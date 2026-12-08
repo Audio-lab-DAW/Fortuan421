@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.930',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.931',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -27863,7 +27863,7 @@ const ST7={BK:'audiolab-settings-backups',undo:null,ut:0,tq:0,
   ['Transport bar layout',['trOrder','trCompact','trHide','trX','trPalPos','flashSrc']],['Track controls in the headers',['hcz']],['Mixer view',['mxCompact','mxView','mxOpt','mxCol','mxCapW','mxFullH','mxAutoV','w9pf','fd7','fd22']],
   ['Visualizer',['vizW','vizH','vizMode','vxSnap','vcap']],['Map and master lane',['mapH','mapView','mapBeats']],['Piano roll',['prMem','prDev','prDH','prMode','prW','prLock','ghostGrey','velHF','velH']],
   ['Devices panel',['fxHide','fxOpt','fx','fxDH','fxBand','eqAll','ibFxSrc','devPop']],['Instrument browser',['ibSize','ibPos','ibAuto','ibAutoFx','ibGroups','ibPhrase','ibPP2']],['Keyboard piano',['kbPiano','kbMode','kbw','kbCompact','kbHidden','kbSz','kbRows','kbPin','kbOff']],
-  ['MIDI controllers and learned mappings',['ctl','ctlAs','ctlTpl','ctlOff','ctlStop','ctlTake','ctlOn','ctlTplSeen','ctlScope','ctlSeen','midiMap','a2m']],['Window sizes and places',['win','winSized','winMoved','setSize','tmGeo']]],
+  ['MIDI controllers and learned mappings',['ctl','ctlAs','ctlTpl','ctlOff','ctlStop','ctlTake','ctlOn','ctlTplSeen','ctlScope','ctlSeen','midiMap','a2m','ctlNoAuto']],['Window sizes and places',['win','winSized','winMoved','setSize','tmGeo']]],
  plan(){const rows=STT.filter(r=>('d' in r)&&r.t!=='list'&&!r.same&&SETT.isDefault(r.id)===false);
   const tk=new Set(STT.filter(r=>r.k&&r.k.startsWith('UI.')).map(r=>r.k.split('.')[1])),gk=new Set(),out=[];
   for(const[n,ks]of ST7.OUT){ks.forEach(k=>gk.add(k));if(ks.some(k=>UI[k]!==undefined))out.push(n)}
@@ -39832,6 +39832,35 @@ function p1gHost(){if(!ST5.done)return null;const body=document.getElementById('
 {const _b=ST5.build;ST5.build=function(){const r=_b.apply(this,arguments);try{p1gHost()}catch(e){console.error('Fortuan 4:2:1 MIDI controllers tab',e)}return r}}
 {const _s=ST5.show;ST5.show=function(t){const r=_s.apply(this,arguments);try{const st=document.getElementById('set');if(ST5.cur==='midi'&&st&&!st.hidden){const h=p1gHost();if(h){CTL.host=h;ctlStart();ctlPagePaint()}}}catch(e){console.error('Fortuan 4:2:1 MIDI controllers tab',e)}return r}}
 {const _c=ctlPage;ctlPage=function(host){if(host)return _c.call(this,host);try{openSettings('midi');const h=p1gHost();if(h){if(ST5.cur!=='midi'||CTL.host!==h)ST5.show('midi');return CTL.host}}catch(e){console.error('Fortuan 4:2:1 MIDI controllers tab',e)}return _c.apply(this,arguments)}}
+/* v0.931 (task MACM, 8 Dec 2026): plug in a MIDI device and go.
+   1. MIDI that fails to start is no longer silent. On a Mac, when Chromium's CoreMIDI start fails ("Platform dependent initialization
+      failed", seen on the user's Mac mini with an Ableton Push plugged in), the failure sticks for the life of the app (Chromium keeps its
+      MIDI manager on macOS, crbug 718140), so "Find MIDI devices" and plugging in did nothing. Now the reason shows on the MIDI controllers
+      page and in a kept card that says to quit and open the app again; a few quiet retries (3 s, 10 s, 30 s) cover a failure that clears.
+   2. An Ableton Push 1 that is plugged in turns itself on as a control surface (its Live Port; the User Port stays Generic MIDI), unless the
+      user turned that Push off in Controllers before (UI.ctlNoAuto). Other surfaces keep the hint (task HF1). Devices that are plugged in
+      later were already found by onstatechange once MIDI runs. */
+const MACM={tries:0,tm:0,said:false,n:{fail:0,auto:0},start:()=>ctlStart(),page:h=>ctlPage(h)};window.MACM=MACM;
+{const _st=ctlStart;ctlStart=function(){if(CTL.acc||CTL.started||!navigator.requestMIDIAccess)return _st.apply(this,arguments);
+  CTL.started=true;clearTimeout(MACM.tm);MACM.tm=0;
+  const go=(A,sx)=>{CTL.acc=A;CTL.sysex=sx;CTL.err=null;MACM.tries=0;if(!UI.ctlSeen){UI.ctlSeen=1;saveUI()}ctlG();ctlScan(true);A.onstatechange=()=>ctlScan(false);
+    if(MACM.said){MACM.said=false;try{notify({id:'macMidi',text:'MIDI is on: your MIDI devices connect when you plug them in.',kind:'done'})}catch(e){}}ctlPagePaint()};
+  const fail=e=>{CTL.started=false;MACM.n.fail++;CTL.err=(e&&e.name?e.name+': ':'')+((e&&e.message)||String(e||'unknown')).replace(/\.$/,'');console.warn('Fortuan 4:2:1 MIDI did not start',CTL.err);
+    if(MACM.tries<3){const w=[3000,10000,30000][MACM.tries++];MACM.tm=setTimeout(()=>{MACM.tm=0;if(!CTL.acc&&!UI.ctlStop)ctlStart()},w)}
+    else if(!MACM.said){MACM.said=true;const txt=window.audiolabDesktop?'MIDI could not start ('+CTL.err+'). Your MIDI devices are not connected. Save, then quit and open Fortuan 4:2:1 again to connect them.':'MIDI could not start ('+CTL.err+'). Reload the page to try again.';
+      try{if(!notify({id:'macMidi',text:txt,kind:'warn',keep:true}))toast(txt)}catch(x){toast(txt)}}
+    ctlPagePaint()};
+  navigator.requestMIDIAccess({sysex:true}).then(A=>go(A,true),()=>navigator.requestMIDIAccess().then(A=>go(A,false))).catch(fail)}}
+/* the reason on the page, where it said "MIDI is not on yet." */
+{const _pp=ctlPagePaint;ctlPagePaint=function(){const r=_pp.apply(this,arguments);try{const b=CTL.host;if(b&&CTL.err&&!CTL.acc){
+  const msg='MIDI could not start: '+CTL.err+'.'+(window.audiolabDesktop?' Quit and open Fortuan 4:2:1 again to connect your devices.':' Reload the page to try again.');
+  let first=true;for(const el of b.querySelectorAll('.cnone,.cmnone'))if(/MIDI is not on yet/.test(el.textContent)){el.textContent=first?msg:'MIDI did not start (see Devices).';el.title=msg;first=false}}}catch(e){}return r}}
+/* a "Find MIDI devices" click tries again at once (also after the quiet retries ran out) */
+document.addEventListener('click',e=>{const x=e.target&&e.target.closest&&e.target.closest('[data-ck="start"],[data-k2="start"],[data-k="find"]');if(x&&!CTL.acc){MACM.tries=0;clearTimeout(MACM.tm);MACM.tm=0}},true);
+/* 2. Push 1 on by itself */
+{const _ss=ctlSurfSet;ctlSurfSet=function(name,on){try{const N=Object.assign({},UI.ctlNoAuto||{});if(on)delete N[name];else N[name]=1;UI.ctlNoAuto=N}catch(e){}return _ss.apply(this,arguments)}}
+{const _h=ctlSurfHint;ctlSurfHint=function(d){if(!d||!d.cand||d.cand.id!=='push1'||(UI.ctlNoAuto&&UI.ctlNoAuto[d.name])||ctlOff(d))return _h.apply(this,arguments);
+  setTimeout(()=>{if(!d.cand||ctlSurfOn(d)||CTL.devs.get(d.id)!==d)return;MACM.n.auto++;try{p1fUse(d)}catch(e){console.error('Fortuan 4:2:1 Push',e)}},300)}}
 /* v0.255 (task FT-F1): linked clips. A clip can be a linked copy (clip.link, an id shared by its copies; optional, older projects have none):
    editing the notes, controller lanes, bend range or envelopes of one changes every copy (MIDI clips); for audio clips the gain, the warp
    markers and the envelopes. Where a copy sits, its length, start offset, fades, name and mute stay its own. Envelopes are shared in the
