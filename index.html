@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.922',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.923',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56412,6 +56412,48 @@ try{if(!UI.pr3DynInit){UI.pr3DynInit=1;if(!(+UI.fpsCap>0))UI.fpsCap=-1;saveUI()}
 try{if(typeof lfMvTick==='function'){const _m=lfMvTick;lfMvTick=function(now){if(typeof now==='number'&&pr3DynOn()&&!pr3DynGate(now)){requestAnimationFrame(lfMvTick);return}return _m.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}}catch(e){}
 try{const fs=document.getElementById('fpsSel');if(fs){if(!fs.querySelector('option[value="-1"]'))fs.insertAdjacentHTML('afterbegin','<option value="-1">Automatic (even frames, as fast as this computer manages)</option>');fs.value=String(+UI.fpsCap||0);
   fs.onchange=()=>{UI.fpsCap=+fs.value||0;saveUI();PR3D.n=1;PR3D.back=4000;toast(UI.fpsCap===-1?'Screen updates: automatic. The rate follows what this computer manages evenly.':UI.fpsCap?'Screen updates capped at '+UI.fpsCap+' fps.':'Screen updates follow your screen (up to 240 fps).')}}}catch(e){}
+/* 15. Mute and Solo without rebuilding the headers, the Mixer and the devices panel (8 Dec, Ilja: "when you press solo or mute, on the Mixer
+   or on the tracks, the whole UI freezes for a fraction of a second"). A click on M or S went through changed(true) plus renderMixer: every
+   track header, the whole Mixer (twice, with its fit chain) and the devices panel were rebuilt, 140-200 ms on the Mac with 65 forced style
+   recalculations. The sound path is the same (changed, then syncGraph at once); only the lit buttons, the one-solo hint and the solo dimming
+   are updated in place. Several selected tracks, menus and commands keep the old path. UI.pr3Ms=false = old. */
+function pr3MsPaint(){const T=new Map();for(const t of S.tracks)T.set(String(t.id),t);
+  for(const r of document.querySelectorAll('#hdrin .hdr[data-id],#mixWin .mx[data-id]')){const t=T.get(r.dataset.id);if(!t)continue;for(const b of r.querySelectorAll('[data-a="mute"],[data-a="solo"]'))b.classList.toggle('on',!!t[b.dataset.a])}
+  try{const ct=curT();if(ct)for(const b of document.querySelectorAll('#fxin [data-tda="mute"],#fxin [data-tda="solo"]'))b.classList.toggle('on',!!ct[b.dataset.tda])}catch(e){}
+  let n=0;for(const t of S.tracks)if(t.solo)n++;document.body.classList.toggle('lfsolo1',n===1);
+  try{lfSoloSync()}catch(e){}dirty=true}
+window.addEventListener('click',e=>{if(UI.pr3Ms===false||e.button)return;const tg=e.target;if(!tg||!tg.closest)return;
+  const b=tg.closest('[data-a="mute"],[data-a="solo"],[data-tda="mute"],[data-tda="solo"]');if(!b)return;let t=null,k='';
+  if(b.dataset.tda){const fx=document.getElementById('fxin');if(!fx||!fx.contains(b))return;t=curT();k=b.dataset.tda}
+  else{const r=b.closest('#hdrin .hdr[data-id],#mixWin .mx[data-id]');if(!r||r.dataset.id==='master')return;if(TSEL.size>1&&TSEL.has(r.dataset.id))return;t=S.tracks.find(x=>String(x.id)===r.dataset.id);k=b.dataset.a}
+  if(!t||(k!=='mute'&&k!=='solo'))return;e.stopImmediatePropagation();e.preventDefault();
+  pushUndo();t[k]=!t[k];changed(false);try{syncGraph()}catch(err){console.error('AudioLab mute/solo',err)}pr3MsPaint()},true);
+/* 16. The overview, fully zoomed out (8 Dec, Ilja: "when you snap into the overview all the way zoomed out while playing, that's still
+   really slow"). While playing it repainted the whole song about 9 times a second and, on every other frame, copied the full canvas back
+   (2800x1526 px on a 2x screen) only to move the playhead, so the browser uploaded a new full-size picture each frame. Now, once the
+   overview has settled, the playhead is its own thin line (a held transform, no layer rebuild) and the canvas is repainted only when what
+   it shows changes (view, selection, an edit, mute/solo, the loudness lane, loop, size), at least once a second while playing.
+   Same look. UI.pr3Ov=false = old. */
+const PR3O={sig:'',t:0,box:null,ph:null,an:null,on:false,lx:NaN,bs:''};
+function pr3OvOn(){return UI.pr3Ov!==false&&OVW.on&&!OVW.a&&OVW.e>=1}
+function pr3OvSig(){let lp='',mg=0,sc='';try{const L=loopShow();if(L)lp=L.a+','+L.b+','+L.on}catch(e){}try{mg=masterGain()}catch(e){}
+  try{sc=SELCS.size<40?[...SELCS].join(','):String(SELCS.size)}catch(e){}
+  return[OVW.x,OVW.y,OVW.z,OVW.bot,arr.width,arr.height,ZOOM,selT,selC,sc,UVX.ver,typeof MPQ==='object'?MPQ.gen:0,MAP.d?MAP.d.N:0,MAP.busy?1:0,S.tracks.length,UI.tracksRight?1:0,HDRW,TY,RUL,SECH,BY,lp,mg,TH&&TH.bg,S.sections?S.sections.length:0,S.pauto?1:0].join('|')}
+function pr3OvHide(){PR3O.on=false;PR3O.sig='';if(PR3O.box&&PR3O.box.style.display!=='none')PR3O.box.style.display='none'}
+function pr3OvPh(){const L=document.getElementById('ovwL');if(!L)return;let B=PR3O.box;
+  if(!B||!B.isConnected){B=PR3O.box=document.createElement('div');B.id='pr3OvB';B.style.cssText='position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;pointer-events:none;z-index:1';
+    const p=PR3O.ph=document.createElement('i');p.style.cssText='position:absolute;left:0;top:0;bottom:0;width:11px;margin-left:-5px;will-change:transform;background:linear-gradient(#3ecf8e,#3ecf8e) 5px 0/1.5px 100% no-repeat';
+    const hd=document.createElement('b');hd.style.cssText='position:absolute;left:0;top:0;width:11px;height:7px;background:#3ecf8e;clip-path:polygon(0 0,100% 0,52.27% 100%)';p.appendChild(hd);B.appendChild(p);L.insertBefore(B,L.firstChild);
+    try{PR3O.an=p.animate([{transform:'none'},{transform:'none'}],{duration:1e9,iterations:Infinity,composite:'add'});PR3O.an.pause()}catch(e){}PR3O.bs='';PR3O.lx=NaN}
+  const w=OVW.w||arr.clientWidth,h=OVW.h||arr.clientHeight,cw=HDRW+(OVW.HW-HDRW)*OVW.e,x0=UI.tracksRight?0:cw,x1=UI.tracksRight?w-cw:w,dx=arr.offsetLeft-L.offsetLeft,dy=arr.offsetTop-L.offsetTop;
+  const bs=(dx+x0)+','+(dy+TY)+','+(x1-x0)+','+(h-TY);if(bs!==PR3O.bs){PR3O.bs=bs;const st=B.style;st.left=(dx+x0)+'px';st.top=(dy+TY)+'px';st.width=Math.max(0,x1-x0)+'px';st.height=Math.max(0,h-TY)+'px'}
+  if(B.style.display==='none')B.style.display='';
+  const px=OVW.xo+curDisp()*OVW.pe-x0,v=Math.round(px*DPX)/DPX;if(v!==PR3O.lx){PR3O.lx=v;PR3O.ph.style.transform='translate3d('+v+'px,0,0)'}}
+{const _p=ovwPH;ovwPH=function(){if(PR3O.on&&pr3OvOn())return;return _p.apply(this,arguments)}}
+{const _f=ovwFrame;ovwFrame=function(ph){if(!pr3OvOn()){if(PR3O.on||PR3O.box)pr3OvHide();return _f.apply(this,arguments)}
+  PR3O.on=true;const now=performance.now();
+  if(ARRC&&ARRWH===arr.width+'x'+arr.height&&PR3O.sig&&pr3OvSig()===PR3O.sig&&(ph||play.on&&now-PR3O.t<1000)){try{pr3OvPh()}catch(e){}return}
+  PR3O.t=now;OVW.full=0;OVW.late=false;const r=_f.call(this,false);try{PR3O.sig=pr3OvSig();pr3OvPh()}catch(e){PR3O.sig=''}return r}}
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
