@@ -31113,7 +31113,7 @@ setTimeout(()=>{
 const LTB3={cd:0,mq:0,mw:0};
 function ltB3Off(k){const o=typeof UI!=='undefined'&&UI.ltH15;return!!(o&&o[k]===false)}
 /* cable dots */
-{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
+{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
 function ltCdTick(){const on=!ltB3Off('cd');document.body.classList.toggle('ltcd',on);if(!on||document.hidden)return;
   const w=document.getElementById('mixWin');if(!w||w.hidden)return;const sv=w._ltSv&&w._ltSv.isConnected?w._ltSv:(w._ltSv=w.querySelector('svg.cabs'));
   if(!sv||sv.classList.contains('cstill')||sv._ltF===FRN)return;sv._ltF=FRN;/* at most once a drawn frame */const v=(-12.5*((performance.now()%2400)/2400)).toFixed(2);if(sv._ltCd===v)return;sv._ltCd=v;let L=sv._ltL;if(!L||!L.length||!L[0].isConnected||L[0].parentNode!==sv&&!sv.contains(L[0]))L=sv._ltL=sv.querySelectorAll('.cdir');for(const e of L)e.style.strokeDashoffset=v;LTB3.cd++}
@@ -56167,8 +56167,13 @@ const PR3={fontSet:0,fontSkip:0,eqSkip:0};
    the level is a clip-path now). With the LED ladder look each of those layers also carries a mask and a filter, so the Mac trace shows
    ~70 render passes a frame with the Mixer open and layer building going from ~1 to ~4 ms a frame. Painted with their strip instead
    (same pixels; headless with moving levels 13.6 -> 17.9 fps, layer building -40 %). UI.pr3Fm=false brings the layers back (after a reload). */
-function pr3Css(){let st=document.getElementById('pr3Css');if(UI.pr3Fm===false){if(st)st.remove();return}
-  if(!st){st=document.createElement('style');st.id='pr3Css';document.head.appendChild(st)}st.textContent='html body .mxf .fm u{will-change:auto!important}'}
+/* 8 Dec, from the native 0.907 traces: the track headers' level meters change every frame and sat in the header column's one big graphics
+   layer, so the graphics process redrew that layer every frame (2.4 ms a frame with the Mixer closed, 4.5 with it open, 17 to 22 ms in every
+   slow 14 fps moment: 70 to 85 % of all tile drawing there). Each header meter is now its own small layer (17 x 60 px), so only that is redrawn.
+   Same pixels. UI.pr3Vm=false turns it off (after a reload). */
+function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===false?'':'html body .mxf .fm u{will-change:auto!important}',b=UI.pr3Vm===false?'':'#hdrin .hdr .vm{will-change:transform}';
+  if(!a&&!b){if(st)st.remove();return}
+  if(!st){st=document.createElement('style');st.id='pr3Css';document.head.appendChild(st)}st.textContent=a+b}
 try{pr3Css()}catch(e){}
 /* 2. Setting a canvas font makes Chromium bring the page's styles up to date first, every time, even when the font is the same
    (it checks for "no change" only after the style pass). In the trace that is ~27 ms of forced style passes a second (EQ display,
