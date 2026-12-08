@@ -63,13 +63,13 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
  try{T('open windows',['mixWin','set','ufPerf','prw','ovw','lufsPop'].filter(id=>{const e=document.getElementById(id);return e&&!e.hidden&&e.getClientRects().length}).join(', ')||'none')}catch(e){}
  return L}
 /* recording: starts with the H14 countdown's end (LTP.rec appears), ends when it goes */
-{const _rs=ltpRecStart;ltpRecStart=function(btn){if(LTP.rec||PR2.pend)return;PR2.pend=1;const D=window.audiolabDesktop;PR2.trace=false;PR2.traceFile='';
-  if(D&&D.perf&&D.perf.traceStart&&UI.ltpTrace!==false)D.perf.traceStart().then(ok=>{PR2.trace=!!ok},()=>{});
+{const _rs=ltpRecStart;ltpRecStart=function(btn){if(LTP.rec||PR2.pend)return;PR2.pend=1;const D=window.audiolabDesktop;PR2.trace=false;PR2.traceFile='';PR2.traceErr='';
+  if(D&&D.perf&&D.perf.traceStart&&UI.ltpTrace!==false)D.perf.traceStart().then(ok=>{PR2.trace=ok===true;PR2.traceErr=typeof ok==='string'?ok:''},e=>{PR2.traceErr='ERR: '+e});
   const r=_rs.apply(this,arguments);let seen=false;const w=setInterval(()=>{if(LTP.rec&&!seen){seen=true;PR2.on=true;PR2.t0=LTP.rec.t0;PR2.nm.clear();PR2.sm.length=0;PR2.fx0=null;try{PR2.fx0=pr2Fx()}catch(e){}pr2Sample();PR2.smIv=setInterval(pr2Sample,1000)}
    if(seen&&!LTP.rec)clearInterval(w)},50);return r}}
 {const _rep=ltpReport;ltpReport=async function(rec){let txt=await _rep.apply(this,arguments);if(!rec||!PR2.on)return txt;
   PR2.on=false;PR2.pend=0;clearInterval(PR2.smIv);const D=window.audiolabDesktop,stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),name='Fortuan perf '+VERSION+' '+stamp;
-  if(PR2.trace&&D&&D.perf){try{PR2.traceFile=await D.perf.traceStop(name+' trace')}catch(e){}}
+  if(PR2.trace&&D&&D.perf){try{PR2.traceFile=await D.perf.traceStop(name+' trace')}catch(e){PR2.traceErr='ERR: '+e}if(/^ERR:/.test(PR2.traceFile||'')){PR2.traceErr=PR2.traceFile;PR2.traceFile=''}}
   try{if(D&&D.perf&&D.perf.gpuInfo&&!PR2.gpu)PR2.gpu=await D.perf.gpuInfo()}catch(e){}
   let more=[];try{more=pr2Sections(rec)}catch(e){more=['','== REPORT 2 failed: '+e]}
   txt=txt.replace(/\n\(Numbers come from this computer[^\n]*$/,'')+'\n'+more.join('\n')+'\n\n(Numbers come from this computer. Send the whole file back in the chat'+(PR2.traceFile?', with the trace file next to it':'')+'.)';
@@ -123,7 +123,7 @@ function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltp
  L.push('','== EFFECTS AND WHAT THE PAGE HOLDS (at the end; the start in brackets where it differed)');const F1=pr2Fx(),F0=PR2.fx0||[];
  F1.forEach((l,i)=>{const k=l.slice(0,28),o=F0.find(x=>x.slice(0,28)===k);L.push(l+(o&&o!==l&&!/counted in/.test(l)?'  [start: '+o.slice(28).trim()+']':''))});
  /* 7. trace */
- L.push('','== CHROMIUM TRACE');L.push(PR2.traceFile?'  saved: '+PR2.traceFile+' (open it at ui.perfetto.dev, or in Chrome: DevTools > Performance > Load profile). Send it with this report.':window.audiolabDesktop&&window.audiolabDesktop.perf?'  not recorded (switched off, or it could not start)':'  not available here (the next desktop app build records one with the report)');
+ L.push('','== CHROMIUM TRACE');L.push(PR2.traceFile?'  saved: '+PR2.traceFile+' (open it at ui.perfetto.dev, or in Chrome: DevTools > Performance > Load profile). Send it with this report.':window.audiolabDesktop&&window.audiolabDesktop.perf?(UI.ltpTrace===false?'  not recorded: the trace switch next to Record is off':PR2.traceErr?'  not recorded: '+PR2.traceErr.replace(/^ERR: /,'')+(/ERR/.test(PR2.traceErr)&&!PR2.trace?' (it could not start)':''):'  not recorded (it could not start; the next desktop app build says why)'):'  not available here (the next desktop app build records one with the report)');
  if(PR2.file)L.push('  this report is saved as: '+PR2.file);
  /* 8. a first reading */
  L.push('','== FIRST READING (automatic, rough)');const R=[];

@@ -280,18 +280,25 @@
    c=(v,s,p)=>'color-mix(in srgb,color-mix(in srgb,var(--lsp'+v+'c,#fff) 62%,#fff) calc(var(--lsp'+s+'s,0)*'+p+'%),transparent)';
   fadSt.textContent='.mxf .fv i>em.lspK{display:none;position:absolute;pointer-events:none;z-index:9;box-sizing:border-box}'+
    /* task LSP 21 (Ilja, 7 Dec 06:07): a cap is solid, and the LEDs stand behind it, so nothing lights up inside it. Their light only comes round its edge: a thin contour outside the cap on the lit sides, the cap's own face stays as the design drew it */
-   K+'{display:block;box-shadow:-'+hl+' 0 0 0 '+c('L','L',78)+','+hl+' 0 0 0 '+c('R','R',78)+',0 '+hl+' 0 0 '+c('B','B',66)+',-2px 0 3px -1px '+c('L','L',42)+',2px 0 3px -1px '+c('R','R',42)+',0 2px 3px -1px '+c('B','B',32)+'}'+
+   /* 8 Dec (Ilja: "it looks like it's lighting up outside of the fader. It should look like it's lighting up the side of the fader"): a lit
+      LED beside a solid cap lights the cap's side face, brightest at the edge that faces it and falling off within a few pixels towards the
+      middle (no halo in the air outside). So the light is an inset rim line plus a short soft wash on the lit sides; the bottom edge the same
+      when the light comes from below. UI.pr3Fl2=false = the old contour outside the cap (see the rule after this one). */
+   K+'{display:block;box-shadow:inset '+hl+' 0 0 0 '+c('L','L',80)+',inset -'+hl+' 0 0 0 '+c('R','R',80)+',inset 0 -'+hl+' 0 0 '+c('B','B',66)+',inset 3px 0 4px -1px '+c('L','L',46)+',inset -3px 0 4px -1px '+c('R','R',46)+',inset 0 -3px 4px -1px '+c('B','B',34)+'}'+
+   K.split(',').map(x=>'html.lspOldFl '+x).join(',')+'{box-shadow:-'+hl+' 0 0 0 '+c('L','L',78)+','+hl+' 0 0 0 '+c('R','R',78)+',0 '+hl+' 0 0 '+c('B','B',66)+',-2px 0 3px -1px '+c('L','L',42)+',2px 0 3px -1px '+c('R','R',42)+',0 2px 3px -1px '+c('B','B',32)+'}'+
    /* the LED ladder (design 3): its own cap was tinted and lit from inside by the level colour (a live fix of 6 Dec); the same cap, solid */
    'html body #mixWin.fd3.fd3 .mxf .fv i::after{background:linear-gradient(90deg,transparent 18%,color-mix(in srgb,#ff4d4d 85%,#fff) 18% 82%,transparent 82%) 0 50%/100% 1px no-repeat,linear-gradient(#4a4d57,#2a2c33 22%,#1a1b20 60%,#0b0c0f)!important;box-shadow:0 4px 6px rgba(0,0,0,.6),0 1px 1px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 2px rgba(0,0,0,.6)!important}';
   /* task LSP 12 (Ilja, 7 Dec 2026, 01:49): the LED ladder (design 3). The lit LEDs no longer tint the plastic of every cell up to the top (that was a
      drop shadow round the whole ladder, unlit cells included): their light now reaches about two cells above the level and fades there */
   fadSt.textContent+='html body #mixWin.fd3.fd3 .mxf .fm{filter:none!important}'+
-   '#mixWin.fd3 .mxf .fm::after{content:"";position:absolute;left:0;right:0;height:12px;bottom:calc(var(--lspLv,0)*100%);pointer-events:none;opacity:calc(min(1,var(--lspLv,0)*50));'+
-   'background:linear-gradient(to top,color-mix(in srgb,var(--lflc,transparent) 34%,transparent),transparent) left/6px 100% no-repeat,linear-gradient(to top,color-mix(in srgb,var(--lflc,transparent) 34%,transparent),transparent) right/6px 100% no-repeat}';
+   '#mixWin.fd3 .mxf .fm::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;'+
+   /* 8 Dec: was a 12 px box moved with bottom and faded with opacity on every level step (each a layer list rebuild); now a full-height box whose gradient stops sit at the level */
+   '--lspY:calc(var(--lspLv,0)*100%);--lspK:color-mix(in srgb,var(--lflc,transparent) calc(34% * min(1,var(--lspLv,0)*50)),transparent);'+
+   'background:linear-gradient(to top,transparent var(--lspY),var(--lspK) var(--lspY),transparent calc(var(--lspY) + 12px)) left/6px 100% no-repeat,linear-gradient(to top,transparent var(--lspY),var(--lspK) var(--lspY),transparent calc(var(--lspY) + 12px)) right/6px 100% no-repeat}';
   document.head.appendChild(fadSt);document.head.appendChild(fadGeo)}
  function lspFadTick(ts){/* task PR3 (8 Dec): with the Mixer open, on the frames on which the Mixer draws (see pr3Dom in the PR3 block) */if(typeof ts==='number'&&window.PR3_HOOKS&&PR3_HOOKS.domAt&&!PR3_HOOKS.domAt(ts)){fadT=requestAnimationFrame(lspFadTick);return}fadT=0;try{const w=document.getElementById('mixWin');if(!w||document.hidden||!w.getClientRects().length)return;let on=false;for(const n of FD3D)if(w.classList.contains('fd'+n)){on=true;break}if(!on)return;
    const L=fadStops,col=(n,u)=>{const own=u&&u.style.background&&/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b/i.exec(u.style.background);if(own)return own[0];for(let i=L.length-1;i>=0;i--)if(n>=L[i][0]-1e-4)return L[i][1];return L.length?L[0][1]:'#fff'},
-    lv=u=>{const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0},q=v=>(Math.round(Math.min(1,Math.max(0,v))*20)/20).toFixed(2);let any=false,first=null;
+    lv=u=>{if(u._c!=null)return 1-u._c/100;const x=/inset\(([\d.]+)%/.exec(u.style.clipPath||'');return x?1-x[1]/100:0},q=v=>(Math.round(Math.min(1,Math.max(0,v))*20)/20).toFixed(2);let any=false,first=null;
    for(const f of w.querySelectorAll('.mxf')){let N=fadN.get(f);if(!N||!N.i.isConnected||!N.em.isConnected){const us=f.querySelectorAll('.fm u'),i=f.querySelector('.fv i');if(!us.length||!i)continue;let em=i.querySelector('em.lspK');if(!em){em=document.createElement('em');em.className='lspK';em.setAttribute('aria-hidden','true');i.appendChild(em)}N={us,i,em,v:{}};fadN.set(f,N)}
     first=first||N;const l=lv(N.us[0]),r=N.us[1]?lv(N.us[1]):l,t=(parseFloat(N.i.style.height)||0)/100,m=Math.max(l,r),side=x=>x<=.002?0:x>=t?1:Math.max(0,1-(t-x)*7);if(m>.002)any=true;
     const S=fadSide,wl=s=>s<0?1:s?0:.5,a0=side(l),a1=side(r),cl=wl(S[0])*a0>=wl(S[1])*a1?0:1,cr=wl(-S[0])*a0>=wl(-S[1])*a1?0:1,lc=[l,r];
