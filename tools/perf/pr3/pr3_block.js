@@ -170,5 +170,67 @@ try{if(typeof cs2Set==='function'){const _s=cs2Set;cs2Set=function(a,off,op){if(
 try{if(typeof cs2Tick==='function'){const _t=cs2Tick;cs2Tick=function(){const r=_t.apply(this,arguments);try{pr3CabDraw()}catch(e){if(!PR3C.err){PR3C.err=1;console.error('AudioLab cables (canvas)',e)}}return r}}}catch(e){}
 try{if(typeof cabDraw==='function'){const _c=cabDraw;cabDraw=function(){const r=_c.apply(this,arguments);try{pr3CabDraw()}catch(e){}return r}}}catch(e){}/* cables rebuilt, hidden or switched off: the canvas follows at once */
 try{if(typeof ltCdTick==='function'){const _l=ltCdTick;ltCdTick=function(){if(pr3CabOn()){const sv=document.querySelector('#mixWin .mxs>svg.cabs');if(sv&&sv.classList.contains('pr3cv'))return}return _l.apply(this,arguments)}}}catch(e){}
-window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw};
+/* 11. Mixer level bars and peak marks without a layer list rebuild (8 Dec). A level bar was cut to its level with clip-path, a peak mark
+   was moved with `bottom`: both make the browser rebuild its layer list (and the mark a layout). Now the bar keeps its full size and is
+   cut by a mask whose edge sits at the level (on top of the design's own mask, e.g. LED segments), and the mark is a full-height box that
+   paints its line at the peak. Both are paint-only changes. Every fader design keeps its look. UI.pr3Mk=false = the old way (reload). */
+const PR3B={key:'',img:'none',size:'',pos:'',rep:'',scol:'#fff',sh:1.5,kF:-1,k:'',n:0};
+function pr3BarKey(){if(PR3B.kF!==FRN){PR3B.kF=FRN;const w=document.getElementById('mixWin');PR3B.k=w?w.className:''}return PR3B.k}
+function pr3BarSync(u,key){const B=PR3B;B.key=key;B.n++;const st=u.style,sv=st.cssText;for(const k of['mask-image','mask-size','mask-position','mask-repeat','mask-composite'])st.removeProperty(k);
+  const cs=getComputedStyle(u);B.img=cs.maskImage||'none';B.size=cs.maskSize;B.pos=cs.maskPosition;B.rep=cs.maskRepeat;st.cssText=sv;
+  const t=document.createElement('s');u.parentElement.appendChild(t);const c2=getComputedStyle(t);B.scol=c2.backgroundColor||'#fff';B.sh=parseFloat(c2.height)||1.5;t.remove()}
+function pr3Bar(u,c){if(UI.pr3Mk===false){if(u._mk!=null){u._mk=null;for(const k of['mask-image','mask-size','mask-position','mask-repeat','mask-composite'])u.style.removeProperty(k)}u.style.clipPath='inset('+c+'% 0 0 0)';return}const key=pr3BarKey();
+  if(u._mk!==key){if(PR3B.key!==key)pr3BarSync(u,key);u._mk=key;const st=u.style,B=PR3B;st.clipPath='none';
+    if(B.img&&B.img!=='none'){st.maskSize='auto, '+B.size;st.maskPosition='0% 0%, '+B.pos;st.maskRepeat='no-repeat, '+B.rep;st.maskComposite='intersect'}else for(const k of['mask-size','mask-position','mask-repeat','mask-composite'])st.removeProperty(k);
+    u._H=u.offsetHeight||0;if(u._s)u._s._b=null}
+  const v=(100-c).toFixed(1);u.style.setProperty('mask-image','linear-gradient(to top,#000 '+v+'%,transparent '+v+'%)'+(PR3B.img&&PR3B.img!=='none'?', '+PR3B.img:''),'important')}
+function pr3Pk(s,b2,u){if(UI.pr3Mk===false){if(s._pk!=null){s._pk=null;s._d=null;for(const k of['top','height','background'])s.style.removeProperty(k)}s.style.display=b2?'block':'none';if(b2)s.style.bottom=b2;return}
+  if(s._d!==!!b2){s._d=!!b2;s.style.display=b2?'block':'none'}if(!b2)return;if(s._pk!==u._mk){s._pk=u._mk;s.style.top='0';s.style.bottom='0';s.style.height='auto'}
+  const H=u._H||0,h=PR3B.sh,sc=(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1),y0=parseFloat(b2)/100*H,ya=Math.round(y0*sc),yb=Math.max(ya+1,Math.round((y0+h)*sc)),c=PR3B.scol,a=(ya/sc).toFixed(3),b=(yb/sc).toFixed(3);
+  s.style.background='linear-gradient(to top,transparent '+a+'px,'+c+' '+a+'px,'+c+' '+b+'px,transparent '+b+'px)'}
+/* 12. Track header meters (and the devices panel's small meter) the same way: the bar stays full height and a mask stop shows the level,
+   the peak mark is a full-height box whose gradient draws the line. UI.pr3Hm=false = the old height / bottom writes. */
+function pr3Hb(b,hs){if(UI.pr3Hm===false){if(b._hm){b._hm=0;b.style.removeProperty('mask-image')}b.style.height=hs;return}
+  if(!b._hm){b._hm=1;b.style.height='100%'}b.style.maskImage='linear-gradient(to top,#000 '+hs+',transparent '+hs+')'}
+function pr3HPk(u,ps,b){const ov=b._pv>=-.1;if(u._ov!==ov){u._ov=ov;u.classList.toggle('ov',ov)}
+  if(UI.pr3Hm===false){if(u._hm){u._hm=0;for(const k of['top','height','background'])u.style.removeProperty(k)}u.style.display=ps?'':'none';if(ps)u.style.bottom=ps;return}
+  if(u._d!==!!ps){u._d=!!ps;u.style.display=ps?'':'none'}if(!ps)return;if(!u._hm){u._hm=1;u.style.top='0';u.style.bottom='0';u.style.height='auto'}
+  let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0))H=u.parentElement.clientHeight||0;
+  const sc=window.devicePixelRatio||1,y0=parseFloat(ps)/100*H,ya=Math.round(y0*sc),yb=Math.max(ya+1,Math.round((y0+1.5)*sc)),c=ov?'#ff3b3b':'#fff',a=(ya/sc).toFixed(3),e=(yb/sc).toFixed(3);
+  u.style.background='linear-gradient(to top,transparent '+a+'px,'+c+' '+a+'px,'+c+' '+e+'px,transparent '+e+'px)'}
+/* 13. Meters on every frame (8 Dec, Ilja: "the meters, I want it smoother"). Now that level bars and peak marks need no layer list
+   rebuild (11, 12), they no longer have to wait for the Mixer's drawing frame: with the Mixer open the track header meters, the transport
+   meter and the Mixer's fader bars move on every frame; the read-outs in text and everything else that does force a rebuild stay on the
+   drawing frames. UI.pr3Fm=false = meters on the drawing frames only, as in 0.913 to 0.916. */
+/* between the drawing frames at most every 14 ms: about 60 times a second on any screen, so a 240 Hz screen does not raster the meters 240 times */
+function pr3Mt(){return pr3Dom()||(UI.pr3Fm!==false&&UI.pr3Hm!==false&&UI.pr3Mk!==false&&PR3.fT-LM30>=14)}
+function pr3FastBars(){if(typeof MXV==='undefined'||!MXV||!ctx)return;const n2=performance.now(),hold=mtrHold(),dn=x=>x>1e-6?dbN(20*Math.log10(x)):0;
+  for(const cv of MXV){const fm=cv._fm;if(!fm||fm.length!==2||cv.dataset.v||!cv.isConnected)continue;if(typeof CVIS!=='undefined'&&CVIS.get(cv)===false)continue;
+    const st=cv._st;if(st&&st._w9v==='meter')continue;const id=cv.dataset.id,isM=id==='master',N=isM?null:NODES.get(id),aL=isM?anL:N&&N.aL,aR=isM?anR:N&&N.aR;if(!aL)continue;
+    const lv=[dn(peakOf(aL)),dn(peakOf(aR))];for(let k=0;k<2;k++){const u=fm[k],v=lv[k],c=((1-v)*100).toFixed(1);if(u._c!==c){u._c=c;pr3Bar(u,c)}
+      const s2=u._s;if(!s2)continue;if(v>=u._pv||n2-u._pt>hold){u._pv=v;u._pt=n2}const b2=u._pv>.01?(u._pv*100).toFixed(1)+'%':'';if(s2._b!==b2){s2._b=b2;pr3Pk(s2,b2,u)}}}}
+{const _f=frame0;frame0=function(now){const f0=FRN,r=_f.apply(this,arguments);try{if(FRN!==f0&&pr3MixOn()){if(pr3Dom())PR3.fbT=now;else if(UI.pr3Fm!==false&&UI.pr3Mk!==false&&(play.on||LIVE.size>0)&&now-(PR3.fbT||0)>=14){PR3.fbT=now;pr3FastBars()}}}catch(e){}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+/* 10. Dynamic frame cap (8 Dec, Ilja: "the frame cap should be dynamic: if the computer is struggling it goes lower, if it can, higher").
+   Screen updates = Automatic (UI.fpsCap -1, the default now): the app draws on every n-th refresh of the screen, so frames come evenly.
+   Every second it looks at how many frames came late (over 30 % longer than the step): more than 12 % late = one step slower (240 -> 120 -> 80 -> 60 -> 48 -> 40 -> 30);
+   under 3 % late for a while = one step faster again. A step up that fails at once makes the next try wait longer (4 s up to 30 s), so it
+   does not flutter. The Map bar's own loop follows the same cap. "As fast as the screen" (0) and the fixed 120 / 60 stay as they were. */
+const PR3D={n:1,last:0,gt:-1,gv:true,w0:0,cnt:0,late:0,okT:0,upT:0,back:4000,steps:0,fps:0};
+function pr3DynOn(){return UI.fpsCap===-1}
+function pr3DynGate(now){const D=PR3D;if(D.gt===now)return D.gv;D.gt=now;if(!pr3DynOn()){D.n=1;D.last=now;return D.gv=true}
+  const hz=FPS.real||FPS.hz||60,vs=1000/hz,P=vs*D.n,iv=now-D.last;if(D.last&&iv<P-vs*.5)return D.gv=false;
+  if(D.last&&iv<250){D.cnt++;if(iv>P*1.3+.5)D.late++/* late = more than 30 % over the step (one refresh of a 240 Hz screen on a 60 fps step is not) */}D.last=now;if(!D.w0){D.w0=now;D.okT=now}
+  if(now-D.w0>=1000){const sh=D.cnt?D.late/D.cnt:0,nMax=Math.max(1,Math.round(hz/30));D.fps=Math.round(hz/D.n);
+    if(D.cnt>=8&&sh>.12){if(D.n<nMax){D.n++;D.steps++;if(now-D.upT<3000)D.back=Math.min(30000,D.back*2)}D.okT=now}
+    else if(sh>.03)D.okT=now;
+    else if(D.n>1&&now-D.okT>=D.back){D.n--;D.steps++;D.upT=now;D.okT=now}
+    else if(now-D.upT>20000&&D.back>4000)D.back=4000;
+    D.w0=now;D.cnt=0;D.late=0}
+  return D.gv=true}
+try{if(!UI.pr3DynInit){UI.pr3DynInit=1;if(!(+UI.fpsCap>0))UI.fpsCap=-1;saveUI()}}catch(e){}
+{const _f=frame0;frame0=function(now){if(typeof now==='number'&&!pr3DynGate(now)){try{fpsTrack(now)}catch(e){}return}return _f.apply(this,arguments)}}
+try{if(typeof lfMvTick==='function'){const _m=lfMvTick;lfMvTick=function(now){if(typeof now==='number'&&pr3DynOn()&&!pr3DynGate(now)){requestAnimationFrame(lfMvTick);return}return _m.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}}catch(e){}
+try{const fs=document.getElementById('fpsSel');if(fs){if(!fs.querySelector('option[value="-1"]'))fs.insertAdjacentHTML('afterbegin','<option value="-1">Automatic (even frames, as fast as this computer manages)</option>');fs.value=String(+UI.fpsCap||0);
+  fs.onchange=()=>{UI.fpsCap=+fs.value||0;saveUI();PR3D.n=1;PR3D.back=4000;toast(UI.fpsCap===-1?'Screen updates: automatic. The rate follows what this computer manages evenly.':UI.fpsCap?'Screen updates capped at '+UI.fpsCap+' fps.':'Screen updates follow your screen (up to 240 fps).')}}}catch(e){}
+window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
