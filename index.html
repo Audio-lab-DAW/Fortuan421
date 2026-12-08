@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.915',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.916',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -31113,7 +31113,7 @@ setTimeout(()=>{
 const LTB3={cd:0,mq:0,mw:0};
 function ltB3Off(k){const o=typeof UI!=='undefined'&&UI.ltH15;return!!(o&&o[k]===false)}
 /* cable dots */
-{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
+{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
 function ltCdTick(){const on=!ltB3Off('cd');document.body.classList.toggle('ltcd',on);if(!on||document.hidden)return;
   const w=document.getElementById('mixWin');if(!w||w.hidden)return;const sv=w._ltSv&&w._ltSv.isConnected?w._ltSv:(w._ltSv=w.querySelector('svg.cabs'));
   if(!sv||sv.classList.contains('cstill')||sv._ltF===FRN)return;sv._ltF=FRN;/* at most once a drawn frame */const v=(-12.5*((performance.now()%2400)/2400)).toFixed(2);if(sv._ltCd===v)return;sv._ltCd=v;let L=sv._ltL;if(!L||!L.length||!L[0].isConnected||L[0].parentNode!==sv&&!sv.contains(L[0]))L=sv._ltL=sv.querySelectorAll('.cdir');for(const e of L)e.style.strokeDashoffset=v;LTB3.cd++}
@@ -41313,7 +41313,7 @@ function frame0(now){if(EXFZ){cpuFrame(0);return}fpsTrack(now);{const cap=+UI.fp
   const g30=pr3G30(now-LG30>=33);/* task PR3: with the Mixer open, the Mixer's own draw frames */if(g30)LG30=now;PAMAP.fo=!paD0;/* things inside glass panels (time display, meters, device pictures) update 30 times a second: every update makes the whole panel's glass recalculate. The playhead in the open arrangement keeps the full screen rate. */
   if(dirty||phd){const full=dirty;dirty=false;drawArr(!full);if(g30||full&&!paMapSkip())drawMap(!full);drawPR();if(full||g30){const b=curDisp(),bar=Math.floor(b/4)+1,bt=Math.floor(b%4)+1,six=Math.floor((b%1)*4)+1,tk=Math.floor(((b*4)%1)*120),sec=secOf(b);
     ltTx($('#posBars'),barsStr(b));ltTx($('#locL'),barsStr(loopA()));ltTx($('#locR'),barsStr(loopB()));locSecs();ltTx($('#posTime'),stClk(sec));dsT1Tick(b)}}/* task API 4a: the shift written after the drawing, so drawArr's font set forces no restyle */if(API4T){API4T=0;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:(arr._pr3h?'translate3d(0px,0,0)':'')/* task PR3 */}
-  const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3),calm=!busy&&now-LINT>3000,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31);if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate */if(vz){drawViz();drawKick();drawPads();drawIV()}drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5&&pr3Dom()){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
+  const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3),calm=!busy&&now-LINT>3000,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31)&&pr3Cv();/* task PR3: with the Mixer open, on the frames between the Mixer's drawing frames */if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate */if(vz){drawViz();drawKick();drawPads();drawIV()}drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5&&pr3Dom()){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
   {const wk=performance.now()-_w0;FPS.js=FPS.js==null?wk:FPS.js*.95+wk*.05;cpuFrame(wk)}
 }
 (function boxSettings(){document.querySelectorAll('#setBody section').forEach(sec=>{let box=null;for(const el of [...sec.children]){if(el.tagName==='H4'&&box&&/^(Blur|Edge light|Refraction|File name|Format)$/.test(el.textContent)){el.classList.add('sub');box.appendChild(el)}else if(el.tagName==='H4'){box=document.createElement('div');if(el.textContent==='Transparency'){const t=document.createElement('div');t.className='sboxT';t.textContent='Glass';box.appendChild(t);el.classList.add('sub')}box.className='sbox';sec.insertBefore(box,el);box.appendChild(el)}else if(box)box.appendChild(el)}})})();
@@ -56191,7 +56191,7 @@ function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===fa
        is now part of the line's own colour (stroke-opacity, a colour with alpha): same pixels, about 630 entries fewer.
        UI.pr3Tk=false = the old way (after a reload). */
     (UI.pr3Tk===false?'':'html body .hpd:not(#_a) svg .lfTk{opacity:1;stroke-opacity:.65}html body .hpd:not(#_a) svg .lfTk.c{opacity:1;stroke-opacity:.8}html body .hpd:not(#_a):not(#_b) svg .hpn{opacity:1;stroke-opacity:.55}'+
-      'html body #mixWin .mxf .fsc span.lfTk::after{opacity:1;background:color-mix(in srgb,var(--pr3tk,var(--lk-tick)) 70%,transparent)}'+pr3TkD());
+      '#mixWin svg.cabs.pr3cv .cflg{display:none}'+'html body #mixWin .mxf .fsc span.lfTk::after{opacity:1;background:color-mix(in srgb,var(--pr3tk,var(--lk-tick)) 70%,transparent)}'+pr3TkD());
   if(!a&&!b){if(st)st.remove();return}
   if(!st){st=document.createElement('style');st.id='pr3Css';document.head.appendChild(st)}st.textContent=a+b}
 try{pr3Css()}catch(e){}
@@ -56267,12 +56267,73 @@ function pr3Dom(){if(UI.pr3Dom===false||!pr3MixOn())return true;return FRN%(PR3.
 /* inside another animation-frame callback: ts is its time stamp, the same for every callback of one frame. frame0 may run before or after it. */
 function pr3DomAt(ts){if(UI.pr3Dom===false||!pr3MixOn())return true;return((PR3.fT===ts&&ts!==undefined)?FRN:FRN+1)%(PR3.k||2)===0}
 function pr3G30(g){if(UI.pr3Dom===false||!pr3MixOn())return g;return FRN%(PR3.k||2)===0}
+/* 8 Dec (0.914 trace): a frame on which the Mixer and all page changes are drawn costs 17 to 20 ms on the Mac, the frames between 6 to
+   7 ms. Drawing that only touches canvases (device pictures, the Map bar) needs no layer list rebuild, so with the Mixer open it now runs
+   on the frames between: the heavy frame gets lighter, the light ones carry more. UI.pr3Bal=false = as before. */
+function pr3Cv(){if(UI.pr3Bal===false||UI.pr3Dom===false||!pr3MixOn())return true;return FRN%(PR3.k||2)!==0}
+try{if(typeof lfMvTick==='function'&&typeof LFMV!=='undefined'){const _m=lfMvTick;lfMvTick=function(now){try{if(UI.pr3Bal!==false&&UI.pr3Dom!==false&&pr3MixOn()&&LFMV.t&&!(LFMV.force>0))LFMV.sk=pr3DomAt(now)?0:1}catch(e){}return _m.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}}catch(e){}
 const PR3Q=new Map();
 {const _f=frame0;frame0=function(now){PR3.fT=now;PR3.inF=1;try{return _f.apply(this,arguments)}finally{PR3.inF=0;if(PR3Q.size&&pr3Dom()){const L=[...PR3Q];PR3Q.clear();PR3.inS=1;try{for(const[h,v] of L){try{s1Mark(h,v[0],v[1])}catch(e){}}}finally{PR3.inS=0}}}};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
 {const _m=s1Mark;s1Mark=function(host,el,p){if(UI.pr3Dom===false||PR3.inS||!pr3MixOn()||(PR3.inF&&pr3Dom()))return _m.apply(this,arguments);PR3Q.set(host,[el,p]);PR3.mq=(PR3.mq||0)+1};try{Object.defineProperty(s1Mark,'name',{value:'s1Mark'})}catch(e){}}
 {const _s=s1Loop;s1Loop=function(now){if(!pr3DomAt(now)){requestAnimationFrame(s1Loop);return}PR3.inS=1;try{return _s.apply(this,arguments)}finally{PR3.inS=0}};try{Object.defineProperty(s1Loop,'name',{value:'s1Loop'})}catch(e){}}
 try{if(UI.pr3Dom!==false){const a=document.getElementById('arr');if(a&&a.animate&&!a._pr3h){const h=a.animate([{transform:'none'},{transform:'none'}],{duration:1e9,iterations:Infinity,composite:'add'});h.pause();a._pr3h=h}}}catch(e){}
-window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt};
+/* 9. Mixer cables (8 Dec, Ilja: "make the mixer cables lighter but still work in mostly the same way"). The moving parts of the cables
+   (the small direction dots, the white flow dots that follow the level, the sidechain pulse on each hit, the modulation dashes) were SVG
+   paths whose dash offset and opacity were written from script on every drawing frame. Any such write makes the browser redraw the whole
+   cable picture (about 4 million pixels with the gradients) and rebuild its layer list. Now the cable picture (bodies, gradients, labels)
+   stays still and is drawn once; the moving parts are drawn on one small canvas over the cable band, from points sampled along each cable
+   once. Same dots, same speeds, same colours; they sit above the labels instead of under them. UI.pr3Cab=false = the old way. */
+const PR3C={cv:null,g:null,an:null,key:'',n:0,ms:0};
+function pr3CabOn(){return UI.pr3Cab!==false}
+/* the cable paths use M, L, H, V, Q and C only: they are flattened here (asking the browser for points along a path costs 0.05 ms a
+   point, half a second for a full Mixer). Anything else falls back to the browser. */
+function pr3CabFlat(d){const tk=d.match(/[MLHVQCZmlhvqcz]|-?\d*\.?\d+(?:e-?\d+)?/g);if(!tk)return null;const o=[];let i=0,c='',x=0,y=0,x0=0,y0=0;const num=()=>+tk[i++];
+  while(i<tk.length){if(/[a-zA-Z]/.test(tk[i]))c=tk[i++];if(c==='M'){x=num();y=num();x0=x;y0=y;o.push(x,y);c='L'}else if(c==='L'){x=num();y=num();o.push(x,y)}else if(c==='H'){x=num();o.push(x,y)}else if(c==='V'){y=num();o.push(x,y)}
+    else if(c==='Q'){const ax=num(),ay=num(),bx=num(),by=num();for(let k=1;k<=8;k++){const t=k/8,u=1-t;o.push(u*u*x+2*u*t*ax+t*t*bx,u*u*y+2*u*t*ay+t*t*by)}x=bx;y=by}
+    else if(c==='C'){const ax=num(),ay=num(),bx=num(),by=num(),ex=num(),ey=num(),n=Math.max(12,Math.min(96,Math.ceil((Math.abs(ex-x)+Math.abs(ey-y)+Math.abs(ay-y)+Math.abs(by-ey))/6)));for(let k=1;k<=n;k++){const t=k/n,u=1-t;o.push(u*u*u*x+3*u*u*t*ax+3*u*t*t*bx+t*t*t*ex,u*u*u*y+3*u*u*t*ay+3*u*t*t*by+t*t*t*ey)}x=ex;y=ey}
+    else if(c==='Z'||c==='z'){x=x0;y=y0;o.push(x,y)}else return null;if(o.length&&isNaN(o[o.length-1]))return null}
+  return o.length>=4?o:null}
+function pr3CabGeo(a,sv){/* points along the cable every 3 px, once per build */
+  const el=a.el,st=3;let len=0,n=2,P=null;const F=pr3CabFlat(el.getAttribute('d')||'');
+  if(F){const m=F.length/2,cum=new Float32Array(m);for(let i=1;i<m;i++)cum[i]=cum[i-1]+Math.hypot(F[i*2]-F[i*2-2],F[i*2+1]-F[i*2-1]);len=cum[m-1];n=Math.max(2,Math.ceil(len/st)+1);P=new Float32Array(n*2);let j=1;
+    for(let i=0;i<n;i++){const s=Math.min(len,i*st);while(j<m-1&&cum[j]<s)j++;const d=cum[j]-cum[j-1],t=d>0?(s-cum[j-1])/d:0;P[i*2]=F[j*2-2]+(F[j*2]-F[j*2-2])*t;P[i*2+1]=F[j*2-1]+(F[j*2+1]-F[j*2-1])*t}}
+  else{try{len=el.getTotalLength()}catch(e){}n=Math.max(2,Math.ceil(len/st)+1);P=new Float32Array(n*2);for(let i=0;i<n;i++){const q=el.getPointAtLength(Math.min(len,i*st));P[i*2]=q.x;P[i*2+1]=q.y}}
+  const gr=sv.querySelector('#cgr'+el.getAttribute('data-i'));let x1=0,x2=1,c1='#fff',c2='#fff';if(gr){x1=+gr.getAttribute('x1');x2=+gr.getAttribute('x2');const ss=gr.querySelectorAll('stop');if(ss.length){c1=ss[0].getAttribute('stop-color');c2=ss[ss.length-1].getAttribute('stop-color')}}
+  return{P,n,len,st,x1,x2,c1,c2,w:parseFloat(el.getAttribute('stroke-width'))||1.5,gs:null}}
+function pr3CabSeg(g,G,s0,s1){/* a piece of the cable from length s0 to s1 */
+  if(s1<=0||s0>=G.len)return;if(s0<0)s0=0;if(s1>G.len)s1=G.len;const P=G.P,st=G.st,pt=s=>{const f=s/st,i=Math.min(G.n-2,f|0),t=f-i;return[P[i*2]+(P[i*2+2]-P[i*2])*t,P[i*2+1]+(P[i*2+3]-P[i*2+1])*t]};
+  const A=pt(s0);g.moveTo(A[0],A[1]);for(let i=Math.floor(s0/st)+1;i*st<s1&&i<G.n;i++)g.lineTo(P[i*2],P[i*2+1]);const B=pt(s1);g.lineTo(B[0],B[1])}
+function pr3CabDash(g,G,on,per,off,lo,hi){/* SVG dashes: a dash starts at k*per - off */
+  let s=-(((off%per)+per)%per);for(;s<G.len;s+=per)if(s+on>lo&&s<hi)pr3CabSeg(g,G,s,s+on)}
+function pr3CabDraw(){const w=document.getElementById('mixWin'),sv=w&&!w.hidden&&w.querySelector('.mxs>svg.cabs');let cv=PR3C.cv;
+  if(!pr3CabOn()||!sv||!CS2.an||!CS2.an.length||sv.classList.contains('cstill')||!CAB.G){if(cv&&cv.isConnected)cv.remove();if(sv)sv.classList.remove('pr3cv');PR3C.key='';return}
+  const t0=performance.now(),ms=sv.parentElement,G0=CAB.G,SW=+sv.getAttribute('width')||0,SH=+sv.getAttribute('height')||0,yB=Math.max(0,Math.floor((G0.sy2!=null?G0.sy2:G0.sy)-16)),H=Math.max(4,SH-yB);
+  let sc=(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1);if(SW*sc>8000)sc=8000/SW;const key=SW+'|'+H+'|'+yB+'|'+sc.toFixed(3);
+  if(!cv){cv=PR3C.cv=document.createElement('canvas');cv.className='pr3Cab';cv.setAttribute('aria-hidden','true');cv.style.cssText='position:absolute;left:0;pointer-events:none;z-index:6';PR3C.g=cv.getContext('2d')}
+  if(cv.parentElement!==ms||cv.previousElementSibling!==sv)sv.after(cv);
+  if(PR3C.key!==key){PR3C.key=key;cv.width=Math.max(1,Math.round(SW*sc));cv.height=Math.max(1,Math.round(H*sc));cv.style.width=SW+'px';cv.style.height=H+'px';cv.style.top=yB+'px'}
+  if(!sv.classList.contains('pr3cv'))sv.classList.add('pr3cv');
+  const g=PR3C.g,S=ltMxOn()?ltMxSc(ms):null,sl=S?S.sl:ms.scrollLeft,cw=S?S.cw:ms.clientWidth,lo=sl-30,hi=sl+cw+30,hov=sv.classList.contains('hov');
+  g.setTransform(1,0,0,1,0,0);g.clearRect(Math.max(0,Math.floor((lo-4)*sc)),0,Math.ceil((cw+68)*sc),cv.height);
+  if(PR3C.cl!=null&&(PR3C.cl!==sl||PR3C.cc!==cw))g.clearRect(0,0,cv.width,cv.height);PR3C.cl=sl;PR3C.cc=cw;
+  g.setTransform(sc,0,0,sc,0,-yB*sc);g.lineCap='round';g.lineJoin='round';
+  const dOff=12.5*((t0%2400)/2400);
+  for(const a of CS2.an){if(a.x1<lo||a.x0>hi||!a.el)continue;const G=a._g||(a._g=pr3CabGeo(a,sv));if(G.len<2)continue;
+    /* direction dots: 1.5 on, 11 off, in the cable's own gradient */
+    if(!G.gs){const q=g.createLinearGradient(G.x1,0,G.x2,0);try{q.addColorStop(0,G.c1);q.addColorStop(.45,G.c1);q.addColorStop(1,G.c2);G.gs=q}catch(e){G.gs=G.c1}}
+    g.globalAlpha=hov?.1:.55;g.strokeStyle=G.gs;g.lineWidth=1;g.beginPath();{const P=G.P,st=G.st;let s=dOff-12.5;for(;s<G.len;s+=12.5){if(s+1.5<=0)continue;const f=Math.max(0,s)/st,i=Math.min(G.n-2,f|0),x=P[i*2];if(x<lo||x>hi)continue;pr3CabSeg(g,G,s,s+1.5)}}g.stroke();
+    /* the live part, as cs2Tick decided it (a._o = dash offset or null, a._p = opacity) */
+    if(a._o==null)continue;const k=a.k;g.globalAlpha=hov?.12:Math.max(0,Math.min(1,a._p));g.strokeStyle=k==='mod'?'#eaf7ff':'#fff';g.lineWidth=G.w;g.beginPath();
+    if(k==='sc'){const u=G.len/100;pr3CabSeg(g,G,-a._o*u,(-a._o+26)*u)}
+    else if(k==='mod')pr3CabDash(g,G,4,10,a._o,-1e9,1e9);
+    else{const P=G.P,st=G.st;let s=-(((a._o%12)+12)%12);for(;s<G.len;s+=12){if(s+1.2<=0)continue;const f=Math.max(0,s)/st,i=Math.min(G.n-2,f|0),x=P[i*2];if(x<lo||x>hi)continue;pr3CabSeg(g,G,s,s+1.2)}}
+    g.stroke()}
+  g.globalAlpha=1;PR3C.n++;PR3C.ms+=performance.now()-t0}
+try{if(typeof cs2Set==='function'){const _s=cs2Set;cs2Set=function(a,off,op){if(!pr3CabOn())return _s(a,off,op);a._o=off;a._p=op;if(a.s!=='h'){a.s='h';if(a.el)a.el.style.opacity='0'}}}}catch(e){}
+try{if(typeof cs2Tick==='function'){const _t=cs2Tick;cs2Tick=function(){const r=_t.apply(this,arguments);try{pr3CabDraw()}catch(e){if(!PR3C.err){PR3C.err=1;console.error('AudioLab cables (canvas)',e)}}return r}}}catch(e){}
+try{if(typeof cabDraw==='function'){const _c=cabDraw;cabDraw=function(){const r=_c.apply(this,arguments);try{pr3CabDraw()}catch(e){}return r}}}catch(e){}/* cables rebuilt, hidden or switched off: the canvas follows at once */
+try{if(typeof ltCdTick==='function'){const _l=ltCdTick;ltCdTick=function(){if(pr3CabOn()){const sv=document.querySelector('#mixWin .mxs>svg.cabs');if(sv&&sv.classList.contains('pr3cv'))return}return _l.apply(this,arguments)}}}catch(e){}
+window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
 /* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
