@@ -8,12 +8,15 @@
 ## Done
 - 8 Dec run 1: lint and smoke pass on v0.923; v0.908 nightly failures already shown to pass alone by CW (runner load).
   tools/native-lab/ct_deess_check.py: De-Esser acts as named (band, Frequency, Threshold, Max reduction, Ratio, Split vs Wide,
-  Listen, Out, release, silence) and all 17 page presets work, 32/32. NB may add it to ci_local.sh (NB's file).
+  Listen, Out, release, silence) and all 19 page presets work, 34/34. NB may add it to ci_local.sh (NB's file).
+- 8 Dec run 1 step 2: tools/ui-tests/taskCT_1.py (for: v0.923): Phaser, OTT, De-Esser panels: menu lists every preset, each
+  preset sets its values and reaches the scene, Undo, every knob and switch survives .421 save and reopen, 21/21.
+- Note: mkFx gives EVERY effect the EQ keys gs, an, auto, lin (the if(type==='eq') guards only p.bands); harmless today
+  (Bouncy Notes' own auto also defaults to false). Helper to probe the page: exec taskFT_F14a.py's head with sys.argv and __file__ set.
 ## Coverage already there (do not repeat)
 - Phaser: fx_check.py (20 presets, notch sweep). OTT: fx_check.py (presets, Up, Down, Depth 0, silence).
 - Black Hole, Quasar, Proxima: fx_bhole.py, quasar/acen checks, API's taskAPI_81-116, panel tests BH4/QS3/AS4.
 - Voice instruments: np_vxin_check, np_vxk_check, np_voicein_check, taskVX_1..5.
 ## Next
-- Phaser and OTT web panels: save/reopen of every id and presets from the menu (ui-tests), if no test has it (check taskSND_3, taskIN_G).
-- De-Esser panel: the same.
+- Other new-device panels with no save/reopen test: check the voice instruments (taskVX_1..5) for a .421 round trip.
 - Then qa-queue.md lines (all have API notes; look for a new idea or a new task RG entry first).

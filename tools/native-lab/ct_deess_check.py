@@ -69,7 +69,8 @@ PRESETS = {'Vocal standard 6.5 kHz': dsp(6500, 1.5, -30, 4, 12, 'split'), 'Femal
  'Acoustic guitar zing': dsp(7500, 1, -28, 2.5, 7, 'split'), 'Mix bus de-harsh': dsp(5000, .6, -26, 2, 5, 'split', 3, 100),
  'Bright synth tamer': dsp(10000, .7, -30, 3, 10, 'split'), 'Harsh lead tamer': dsp(4500, .9, -28, 3, 8, 'split'),
  'Fix bad mic sibilance': dsp(6000, 1.2, -38, 8, 20, 'wide', .3, 40), 'After heavy compression': dsp(6800, 1.4, -34, 5, 14, 'wide', .5, 50),
- 'Hard sibilance killer': dsp(7200, 2, -40, 10, 24, 'wide', .2, 30)}
+ 'Hard sibilance killer': dsp(7200, 2, -40, 10, 24, 'wide', .2, 30),
+ 'Psytrance: Spoken sample, before reverb': dsp(6500, 1.2, -34, 5, 12, 'split', .5, 50), 'Psytrance: Psy hats, 16ths': dsp(10000, .7, -34, 3, 8, 'split', .5, 40)}
 def P(**k): return dict(DEF, **k)
 
 # test signals: a 'voice' (a 200 Hz body with an 'ess' of noise bursts around 7 kHz, made from a few close sines)

@@ -15843,3 +15843,9 @@ Summary line: task GEM: added Phaser user manual page (`docs/manual/phaser.md`) 
 - New tools/native-lab/ct_deess_check.py: the De-Esser in 421Thalamus does what its knobs say (band, Frequency, Threshold, Max reduction, Ratio, Split-band keeps the body, Listen, Out, release, silence) and all 17 presets of its menu work on a voice: 32/32. No app change. NB may add it to tools/native-lab/ci_local.sh.
 - Test on your Mac: nothing to do (a check of the engine only).
 Summary line: task CT: De-Esser engine checks written, 32/32 pass; tests and smoke green on v0.923.
+
+## 8 Dec 2026: task CT Phaser, OTT and De-Esser panel test (tests lane, run 1 step 2)
+- New tools/ui-tests/taskCT_1.py (for: v0.923): for the Phaser, OTT and De-Esser, the preset menu lists every preset (22, 22, 19); each preset sets every value it names, marks itself chosen and reaches the 421Thalamus scene; Undo goes back one preset; every knob and switch survives packing the song as .421 and reopening it, scene included: 21/21. ct_deess_check.py now also runs the two Psytrance De-Esser presets: 34/34.
+- Small note, no harm today: mkFx gives every new effect the EQ-only keys gs, an, auto, lin (the `if(type==='eq')` covers only the bands); Bouncy Notes has its own 'auto', which also starts false, so nothing changes. Whoever owns mkFx may put the four keys under the EQ's if.
+- Test on your Mac: nothing to do (tests only, no app change).
+Summary line: task CT: Phaser, OTT and De-Esser panel test 21/21 (presets, Undo, .421 save and reopen, engine scene); no app change.
