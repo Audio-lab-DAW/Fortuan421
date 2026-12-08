@@ -15770,3 +15770,7 @@ Summary line: task GEM: added Bitcrusher user manual page (`docs/manual/bitcrush
 - Left for lane L (web and native alike, a sound choice, not changed): the Chorus' Mix 100% keeps 50% dry (GEM note 2).
 - Test on your Mac (after the next native-app build): (1) RL1 first: add a VST3 instrument to an open song, play: it sounds. (2) Chorus, preset 'Rhythmic 1/2 flange': the sweep locks to the beat; change the tempo, it follows. (3) Bitcrusher: Downsample 8 with Anti-alias 2 kHz: the sound stays full instead of turning dull.
 Summary line: task NB: alengine 1.28 (Chorus Rate sync follows the tempo, Bitcrusher Anti-alias before the hold), build requested.
+
+## 8 Dec 2026: task NB (builds)
+- native-app-135 is out (page build from v0.916, task PR3) and native-app-136 = alengine 1.28 (Chorus Rate sync, Bitcrusher Anti-alias before the hold). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
+Summary line: task NB: native-app-135 and 136 (alengine 1.28) out; nothing new to build.
