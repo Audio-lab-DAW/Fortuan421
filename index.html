@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.911',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.912',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -31113,7 +31113,7 @@ setTimeout(()=>{
 const LTB3={cd:0,mq:0,mw:0};
 function ltB3Off(k){const o=typeof UI!=='undefined'&&UI.ltH15;return!!(o&&o[k]===false)}
 /* cable dots */
-{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
+{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
 function ltCdTick(){const on=!ltB3Off('cd');document.body.classList.toggle('ltcd',on);if(!on||document.hidden)return;
   const w=document.getElementById('mixWin');if(!w||w.hidden)return;const sv=w._ltSv&&w._ltSv.isConnected?w._ltSv:(w._ltSv=w.querySelector('svg.cabs'));
   if(!sv||sv.classList.contains('cstill')||sv._ltF===FRN)return;sv._ltF=FRN;/* at most once a drawn frame */const v=(-12.5*((performance.now()%2400)/2400)).toFixed(2);if(sv._ltCd===v)return;sv._ltCd=v;let L=sv._ltL;if(!L||!L.length||!L[0].isConnected||L[0].parentNode!==sv&&!sv.contains(L[0]))L=sv._ltL=sv.querySelectorAll('.cdir');for(const e of L)e.style.strokeDashoffset=v;LTB3.cd++}
@@ -56225,10 +56225,16 @@ function pr3AnScan(){if(UI.pr3An===false){for(const[a] of PR3A){try{a.play()}cat
   for(const a of L){if(PR3A.has(a)||a.playState!=='running'||!a.effect||!a.animationName)continue;let t;try{t=a.effect.getComputedTiming()}catch(e){continue}
     if(t.iterations!==Infinity||!(t.duration>=3000)||/^steps/.test(t.easing||''))continue;
     let ok=true;try{for(const k of a.effect.getKeyframes())for(const p in k)if(!/^(offset|easing|composite|computedOffset|transform|opacity|translate|rotate|scale)$/.test(p)){ok=false;break}}catch(e){ok=false}
-    if(!ok)continue;try{const ct=a.currentTime;a.pause();PR3A.set(a,{off:(typeof ct==='number'?ct:0)-now})}catch(e){}}
-  for(const[a] of PR3A){const tg=a.effect&&a.effect.target;if(!tg||!tg.isConnected||a.playState==='idle'||a.playState==='finished')PR3A.delete(a)}
+    if(!ok)continue;try{const ct=a.currentTime;a.pause();PR3A.set(a,{off:(typeof ct==='number'?ct:0)-now});if(!a._pr3){a._pr3=1;a.addEventListener('cancel',pr3AnGone);a.addEventListener('finish',pr3AnGone)}}catch(e){}}
+  /* styles are up to date here (getAnimations above), so reading the state costs nothing */
+  for(const[a] of PR3A){const tg=a.effect&&a.effect.target;if(!tg||!tg.isConnected||a.playState!=='paused')PR3A.delete(a)}
   if(PR3A.size&&!pr3AnR)pr3AnR=requestAnimationFrame(pr3AnStep)}
-function pr3AnStep(now){pr3AnR=0;if(!PR3A.size||UI.pr3An===false)return;if(now-pr3AnT>=33){pr3AnT=now;for(const[a,o] of PR3A){try{if(a.playState==='paused')a.currentTime=o.off+now;else PR3A.delete(a)}catch(e){PR3A.delete(a)}}PR3.anStep=(PR3.anStep||0)+1}
+/* 8 Dec, 0.910 trace: the step read each animation's playState before moving it on. That read makes Chromium bring styles and layout up to
+   date on the spot, and the write right after makes them stale again: 63 forced style passes and 18 forced layouts a second (31 ms a second on
+   the user's Mac). The step now only writes. An animation that the styles ended (button switched off) tells us with its 'cancel' event; if a
+   step moved it once more before that event arrived, it is ended again there, so it cannot stay on. */
+function pr3AnGone(e){const a=e&&e.target;if(!a)return;if(PR3A.delete(a)&&e.type==='cancel'){try{a.cancel()}catch(x){}}}
+function pr3AnStep(now){pr3AnR=0;if(!PR3A.size||UI.pr3An===false)return;if(now-pr3AnT>=33){pr3AnT=now;for(const[a,o] of PR3A){try{const tg=a.effect&&a.effect.target;if(tg&&tg.isConnected)a.currentTime=o.off+now;else PR3A.delete(a)}catch(e){PR3A.delete(a)}}PR3.anStep=(PR3.anStep||0)+1}
   pr3AnR=requestAnimationFrame(pr3AnStep)}
 setInterval(()=>{try{pr3AnScan()}catch(e){}},400);document.addEventListener('animationstart',()=>{setTimeout(()=>{try{pr3AnScan()}catch(e){}},0)},true);
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A};
