@@ -224,7 +224,12 @@
   /* only what changed is touched: boxes that stay keep their element (and do not fade in again) */
   const want=new Set(out),have=new Set();for(const n of [...lay.children]){if(want.has(n._k)&&!have.has(n._k))have.add(n._k);else n.remove()}
   let add='';const ks=[];for(const s of out)if(!have.has(s)){have.add(s);add+=s;ks.push(s)}
-  if(add){const t=document.createElement('template');t.innerHTML=add;const fresh=[...t.content.children];fresh.forEach((n,i)=>{n._k=ks[i];n.classList.add('lspN');lay.appendChild(n)});setTimeout(()=>{for(const n of fresh)n.classList.remove('lspN')},260)}}
+  if(add){const t=document.createElement('template');t.innerHTML=add;const fresh=[...t.content.children];
+   /* task PR3 (8 Dec, 0.914 trace): while zooming or scrolling every pass moved the lights, and each moved light counted as new and faded in
+      again: 1,233 fade animations in 4 s, each one a layer made and thrown away (the "100 to 190 animations" of the reports). A light fades in
+      only when the change stands alone: at most 24 new boxes and no other new boxes in this room in the last 0.4 s. UI.pr3Lf=false = always fade. */
+   const nw=performance.now(),fade=(typeof UI!=='undefined'&&UI.pr3Lf===false)||(fresh.length<=24&&nw-(room.addT||0)>400);room.addT=nw;
+   fresh.forEach((n,i)=>{n._k=ks[i];if(fade)n.classList.add('lspN');lay.appendChild(n)});if(fade)setTimeout(()=>{for(const n of fresh)n.classList.remove('lspN')},260)}}
  function lspDirty(){for(const r of ROOMS)r.flatDirty=true;lspSoon()}
  function lspPass(){tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r)}catch(e){console.error('light engine (LSP)',e)}}}
  /* a change is taken up in the very next frame (a fader cap being dragged is followed at the screen's own rate), and once more when a short motion has ended */
