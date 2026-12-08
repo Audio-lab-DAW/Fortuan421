@@ -15730,3 +15730,7 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskOV_H13.py` (`#
 ## 8 Dec 2026: task NB (tag check)
 - native-app-133 is out (built from v0.911, task PR3; no engine change, alengine stays 1.27). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
 Summary line: task NB: native-app-133 out (page build v0.911); nothing new to build.
+
+## 8 Dec 2026: task NB (tag check)
+- native-app-134 is out (page build from main, no engine change; alengine stays 1.27). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
+Summary line: task NB: native-app-134 out; nothing new to build.
