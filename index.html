@@ -6706,10 +6706,10 @@ function mapGeom(w,h){const L=mapLen(),RB=Math.max(S.tracks.length,1)+.15,RT=-.1
 function mapBox(w,h){const M=mapGeom(w,h),x=M.bx(V.x),y=M.ry(V.y/V.th),x1=M.bx(V.x+arrW/V.ppb),y1=M.ry((V.y+laneH)/V.th),cx0=clamp(x,0,w-8),cx1=clamp(x1,cx0+8,w),cy0=clamp(y,0,h-8),cy1=clamp(y1,cy0+8,h);return{x:cx0,y:cy0,w:cx1-cx0,h:cy1-cy0}}
 const LFMAPH={k:''};
 function mapPH(g,w,h,M){
-  g.fillStyle='#3ecf8e';g.fillRect(M.bx(curDisp()),0,1,h);lfMapSel(g,M,w,h);/* live fix: selected clips show on the Map */
+  mphDraw(g,M.bx(curDisp()),h)/* task MPH */;lfMapSel(g,M,w,h);/* live fix: selected clips show on the Map */
   /* live fix: where you are looking is a rounded frame in the accent colour, shaped like a trim box: solid side handles with a grip line, thin top and bottom
      edges joining them, a slightly lifted inside and a dark line round it. Outside is only a little darker, so the rest of the song stays readable */
-  const B=mapBox(w,h);g.fillStyle='rgba(0,0,0,.2)';g.fillRect(0,0,B.x,h);g.fillRect(B.x+B.w,0,w-B.x-B.w,h);g.fillRect(B.x,0,B.w,B.y);g.fillRect(B.x,B.y+B.h,B.w,h-B.y-B.h);
+  const B=mphSnapB(mapBox(w,h))/* task MPH: whole device pixels */;g.fillStyle='rgba(0,0,0,.2)';g.fillRect(0,0,B.x,h);g.fillRect(B.x+B.w,0,w-B.x-B.w,h);g.fillRect(B.x,0,B.w,B.y);g.fillRect(B.x,B.y+B.h,B.w,h-B.y-B.h);
   const ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||'#7fb0ff',r=Math.min(8,B.w/3,B.h/2.5),side=Math.max(2,Math.min(5,B.w/5)),edge=1;
   const path=(x,y,W,H,R)=>{R=Math.max(0,Math.min(R,W/2,H/2));if(g.roundRect)g.roundRect(x,y,W,H,R);else g.rect(x,y,W,H)};
   g.save();g.fillStyle='rgba(255,255,255,.09)';g.beginPath();path(B.x,B.y,B.w,B.h,r);g.fill();
@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.926',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.927',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9330,7 +9330,7 @@ function lfSgRec(L,R,o,use,sr){const K=LFSG.K,len=L.length,bN=curDisp();let bS;t
 /* called each Map frame before the rest check: a playhead moved while paused, or the switch between the song view and the live-keys view, redraws the waveform once; nothing else at rest */
 function lfSgWatch(){if(play.on){LFMV.so=0;LFMV.live=false;LFSG.pt=performance.now();/* a quiet part of the song: the analyser rests, but the playhead still moves */if(LFMV.ov&&performance.now()-(LFMV.ov.act||-1e9)>=1800)LFMV.force=Math.max(LFMV.force||0,1)}else{const pb=curDisp();if(pb!==LFMV.pb){if(LFMV.pb!==undefined)LFMV.so=0;LFMV.pb=pb;LFMV.force=Math.max(LFMV.force||0,1)}}const md=lfSgOn();if(md!==LFMV.md){LFMV.md=md;LFMV.force=Math.max(LFMV.force||0,1)}}
 function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,s=lfSgSt(),mid=h/2,mic=!!st.micro,pb=curDisp(),bpp=lfSgBpp(z),cpp=bpp*K,ax=Math.round(w*lfSgAx()),
-   A=lfSgFol()?pb+(LFMV.so||0):(LFMV.sa!=null?LFMV.sa:pb),bx=x=>A+(x-ax)*bpp,xb=b=>ax+(b-A)/bpp,showB=U.beat!==false&&!mic,showR=U.bars!==false&&!mic,showC=U.clip!==false,
+   A=lfSgFol()?pb+(LFMV.so||0):(LFMV.sa!=null?LFMV.sa:pb),Aq=cpp>=1.2?Math.round(A/bpp)*bpp:A/* task MPH: whole columns, so the wave shifts without shimmer */,bx=x=>Aq+(x-ax)*bpp,xb=b=>ax+(b-Aq)/bpp,showB=U.beat!==false&&!mic,showR=U.bars!==false&&!mic,showC=U.clip!==false,
    sty=U.style==='bars'||U.style==='outline'?U.style:'line',ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||'#f5c84c';
   g.clearRect(0,0,w,h);g.font=ANZF;g.lineWidth=1;g.lineJoin='round';
   if(showB||showR){const b0=Math.max(0,Math.ceil(bx(0))),b1=Math.floor(bx(w)),nb=b1-b0,per=nb<w/5?1:nb<w/1.2?4:nb<w/.3?16:0;let lastL=-1e9;
@@ -9349,7 +9349,7 @@ function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,
     else if(cpp<1.2){const y=mid-clamp(vs,-1,1)*mid*.94,q=pth(bkt);if(hx!==null){q.moveTo(hx,hy);q.lineTo(x,y)}hx=x;hy=y}
     else{const f1=hx===null||Math.abs(yt-ht)<=Math.abs(yb-ht)?yt:yb,f2=f1===yt?yb:yt,q=pth(bkt);q.moveTo(hx===null?x:hx,hx===null?f1:ht);q.lineTo(x,f1);q.lineTo(x,f2);hx=x;ht=f2}}
   cline(w);for(let b=0;b<16;b++)if(P[b]){g.strokeStyle=tab[b];g.stroke(P[b])}
-  if(U.ph!==false){const x=xb(pb);if(x>=-2&&x<=w+2){g.fillStyle='#3ecf8e';g.fillRect(Math.round(x)-1,0,2,h);if(!mic){g.beginPath();g.moveTo(Math.round(x)-4,0);g.lineTo(Math.round(x)+4,0);g.lineTo(Math.round(x),5);g.fill()}}}
+  LFSG.A=A;LFSG.ax=ax;LFSG.bpp=bpp;LFSG.phx=null;if(U.ph!==false){const x=ax+(pb-A)/bpp;if(x>=-2&&x<=w+2){LFSG.phx=x;mphDraw(g,x,h)}}/* task MPH */
   if(!mic&&h>=34){const sec=w*bpp*60/(+S.bpm||120);g.fillStyle='rgba(255,255,255,.4)';g.textAlign='right';g.fillText(sec.toFixed(sec<10?(sec<1?2:1):0)+' s',w-4,h-4);g.textAlign='left';
     if(!(s.hi>s.lo)){g.fillStyle='rgba(255,255,255,.35)';g.textAlign='center';g.fillText('Play the song to draw its wave',w/2,mid-4);g.textAlign='left'}}}
 function lfMvWz(f,xp){const U=UI.lfWv=UI.lfWv||{},m=LFMV.ov&&LFMV.ov.ms.wave,z0=clamp(U.z||1,.08,60);U.z=clamp(z0*f,.08,60);
@@ -56764,6 +56764,35 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
 {const _a=lfMvTick;lfMvTick=function(now){try{if(typeof now==='number'&&LFMV.t&&now-LFMV.t<13&&!(LFMV.force>0))LFMV.sk=0}catch(e){}const t0=LFMV.t,r=_a.apply(this,arguments);if(LFMV.t!==t0)API10.n++;return r};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}
  /* for tools/ui-tests/taskAPI_10a.py: draws counted, a tick by hand, a change, the strip's state */
  window.API10={n:0,tick:t=>lfMvTick(t),kick:()=>{LFMV.t=0},on:()=>LFMV.on}}
+/* task MPH (8 Dec, the user): the playhead on the Map and on the Map wave works like the arrangement's: grab it and drag it (the song
+   stops while you drag and plays on when you let go; Alt moves it off the grid), double-click to play from there. Follow stays the
+   arrangement's. Both are drawn in the playhead look from Settings, on whole device pixels so they stay hairline sharp while scrolling.
+   No extra work per frame: the shape is a few rectangles drawn where the old line was. */
+function mphDraw(g,x,h){const P=phCfg(),k=(window.devicePixelRatio||1)*ZOOM;phDraw(g,Math.round((x-P.w/2)*k)/k,0,h,P.c,P.s,P.w)}
+function mphSnapB(B){const k=(window.devicePixelRatio||1)*ZOOM,x=Math.round(B.x*k)/k,y=Math.round(B.y*k)/k;return{x,y,w:Math.round((B.x+B.w)*k)/k-x,h:Math.round((B.y+B.h)*k)/k-y}}
+const MPHG={d:null,tol:6};
+function mphWave(t){const c=t&&t.closest&&t.closest('#lfMv [data-m=wave]');return c&&!t.closest('.lfwb')?c:null}
+function mphWaveHit(pn,e){if(!lfSgOn()||LFSG.bpp==null)return null;const cv=pn.querySelector('canvas');if(!cv)return null;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/ZOOM;return{cv,x,b:LFSG.A+(x-LFSG.ax)*LFSG.bpp,on:LFSG.phx!=null&&Math.abs(x-LFSG.phx)<MPHG.tol}}
+function mphMapHit(e){const p=mapPt(e),M=mapGeom(p.W,p.H);return{x:p.x,b:M.xb(p.x),on:Math.abs(p.x-M.bx(curDisp()))<MPHG.tol,M}}
+function mphSnapPos(b,alt,bpx){const gb=snapA(b,alt);return Math.max(0,alt||Math.abs(gb-b)/bpx<5?gb:Math.round(b*16)/16)}
+function mphMove(e){const d=MPHG.d;if(!d)return;let b;
+  if(d.k==='w'){const r=d.cv.getBoundingClientRect(),x=(e.clientX-r.left)/ZOOM;b=d.A+(x-d.ax)*d.bpp}else b=d.M.xb(mapPt(e).x);
+  pos=Math.max(0,snapA(b,e.altKey));if(d.k==='w'&&d.fol){LFMV.so=d.A-pos;LFMV.pb=curDisp()}LFMV.t=0;LFMV.force=Math.max(LFMV.force||0,1);dirty=true}
+function mphUp(){const d=MPHG.d;if(!d)return;MPHG.d=null;removeEventListener('pointermove',mphMove,true);removeEventListener('pointerup',mphUp,true);removeEventListener('pointercancel',mphUp,true);
+  if(d.k==='w'&&d.fol){LFMV.so=0;LFMV.pb=undefined}LFMV.force=Math.max(LFMV.force||0,1);dirty=true;if(d.was)start()}
+function mphGrab(e,d,el,b){e.preventDefault();e.stopPropagation();try{el.setPointerCapture(e.pointerId)}catch(x){}d.was=play.on;if(d.was)stop();pos=Math.max(0,snapA(b,e.altKey));
+  if(d.k==='w'&&d.fol){LFMV.so=d.A-pos;LFMV.pb=curDisp()}MPHG.d=d;addEventListener('pointermove',mphMove,true);addEventListener('pointerup',mphUp,true);addEventListener('pointercancel',mphUp,true);LFMV.t=0;LFMV.force=Math.max(LFMV.force||0,1);dirty=true}
+document.addEventListener('pointerdown',e=>{if(e.button||MPHG.d)return;
+  if(e.target===map){const H=mphMapHit(e);if(H.on)mphGrab(e,{k:'m',M:H.M},map,H.b);return}
+  const pn=mphWave(e.target);if(!pn)return;const H=mphWaveHit(pn,e);if(!H||!H.on)return;
+  mphGrab(e,{k:'w',cv:H.cv,A:LFSG.A,ax:LFSG.ax,bpp:LFSG.bpp,fol:lfSgFol()},H.cv,H.b)},true);
+document.addEventListener('dblclick',e=>{let b,bpx;
+  if(e.target===map){const H=mphMapHit(e);if(!H.on)return;b=H.b;bpx=H.M.bpx}
+  else{const pn=mphWave(e.target);if(!pn)return;const H=mphWaveHit(pn,e);if(!H)return;b=H.b;bpx=LFSG.bpp}
+  e.preventDefault();e.stopPropagation();if(play.on)stop();pos=mphSnapPos(b,e.altKey,bpx);start();LFMV.force=Math.max(LFMV.force||0,1);dirty=true},true);
+/* the cursor shows the playhead can be grabbed */
+map.addEventListener('pointermove',e=>{if(!md&&!MPHG.d&&mphMapHit(e).on)map.style.cursor='ew-resize'});
+document.addEventListener('pointermove',e=>{const pn=e.buttons?null:mphWave(e.target);if(!pn)return;const H=mphWaveHit(pn,e),c=H&&H.on?'ew-resize':'grab';if(pn.style.cursor!==c)pn.style.cursor=c},{passive:true});
 /* live fix (6 Dec, the user): drop-down and context menus everywhere show the picked item clearly: no empty boxes for the items not
    picked, a check mark for the picked one, and its row lit with a thin bar on the left; and menus are only as wide as their items need. */
 {const st=document.createElement('style');const M='html body #ctxm#ctxm:not(#_a)';
