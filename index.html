@@ -56224,6 +56224,9 @@ function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===fa
        there's still some glass effects"): every channel strip gets a solid background like the selected one; glass shows only between strips
        (section 17 refreshes it less often). UI.pr3Mo=false = see-through strips. */
     (UI.pr3Mo===false?'':'html body #mixWin .mx[data-id]:not(.sel):not(.master){background-color:rgb(23,25,29)!important}')+
+    /* 8 Dec (Ilja: "can we do something about the glass effect there to save some CPU"): no glass behind the Mixer at all (section 18);
+       the window and its tab take the solid look floating windows have when glass is off. UI.pr3Mg=false = glass in the gaps. */
+    (UI.pr3Mg===false||UI.pr3Mo===false?'':'html body #mixWin.fwin.pr3ng,html body #mixWin.pr3ng>.fwh{background:rgb(var(--gtr2))!important}')+
     (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}')+
     /* 8 Dec: what a layer list rebuild costs grows with the number of see-through, clipped or moved parts on the page (about 3,500 with the
        Mixer open). The tick marks of the pan dials (5 lines and the needle per dial, on every track header and Mixer strip) and the small
@@ -56492,6 +56495,12 @@ function pr3OvPh(){const L=document.getElementById('ovwL');if(!L)return;let B=PR
 function pr3MoOnly(L){if(UI.pr3Mo===false||!L||!L.ids||!L.ids.size)return false;const w=document.getElementById('mixWin');if(!w||w.hidden)return false;const h=w.querySelector(':scope>.fwh');
   for(const id of L.ids)if(id!==w._glf&&!(h&&id===h._glf))return false;return true}
 {const _gf=glfFeed;glfFeed=function(L,full){try{if(!full&&L&&pr3MoOnly(L)){const now=performance.now();if(now-(L._pr3F||0)<125){L.dT=now;return}L._pr3F=now;L.dT=now-1000}}catch(e){}return _gf.apply(this,arguments)}}
+/* 18. No glass behind the Mixer (8 Dec, Ilja's pick): with solid strips the glass showed only in the thin gaps, yet the engine still blurred
+   the arrangement behind the whole window (15-40 ms of page work a second in the 0.922 trace, plus the blur on the graphics card). The Mixer
+   window and its tab are no longer floating glass: they get the solid window look. UI.pr3Mg=false = old. */
+function pr3NoGl(){return UI.pr3Mg!==false&&UI.pr3Mo!==false}
+{const _gc=glfCands;glfCands=function(n){const L=_gc.apply(this,arguments);const w=document.getElementById('mixWin');const on=pr3NoGl();if(w&&w.classList.contains('pr3ng')!==on)w.classList.toggle('pr3ng',on);
+  if(!on||!w)return L;return L.filter(x=>x[0]!==w&&!(x[0].parentElement===w&&x[0].classList.contains('fwh')))}}
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
