@@ -27,6 +27,7 @@ CHECKS=(
   "nb_auto_check:out-auto"        # automation read every quantum, a step within half a quantum, no click
   "nb_export_check:out-export"    # offline render equals the reference, byte-identical twice, cancel
   "nb_record_check:out-record"    # takes through the null device's loop-back input, within 1 ms, no stop at loop end
+  "nb_seamless_check:out-seamless"   # task SM: tracks added while playing: the untouched song, sample for sample
   "nb_live_check:out-live"        # live notes with the transport standing and playing, no reload, no answer flood
   "nb_meters_check:out-meters"    # ~60 lines a second, post-fader meters, the master's samples exactly as played
   "nb_twobuf_check:out-twobuf"    # two buffers (H26) and the workgroup lines
