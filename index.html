@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.925',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.926',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -56619,46 +56619,38 @@ function fdqPick(n){n=clamp(Math.round(+n)||1,1,FDS.length);UI.mxs=Object.assign
  'box-shadow:0 3px 7px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.34),inset 0 2px 2px rgba(255,255,255,.45),inset 0 -2px 3px rgba(150,200,255,.22)!important;'+
  'transform:perspective(70px) rotateX(calc((var(--lfg,.5) - .5) * -26deg))!important;transition:transform .12s linear}';
  document.head.appendChild(st)}
-/* task FGR (7 Dec, the user): the glass fader caps refract what is behind them (meter bars, scale lines, the groove), like the floating
-   glass does. Each design's cap gets backdrop-filter:url(#fgrN), an SVG feDisplacementMap fed by a lens map drawn once here on a small
-   canvas (a dome: no bend in the middle, strong bend at the rim, like a real lens edge). Cost: one small filter per visible cap, done by
-   the compositor; nothing runs per frame in JS. Designs: 6 Glass (round disc), 10 Neon (see-through capsule), 12 In the groove
-   (hairline outline). An exception to GS2's rule (no backdrop-filter anywhere): only these caps, a few hundred pixels each. Browsers without SVG backdrop
-   filters (Safari) show the cap without the bend. FGR_HOOKS.add(n,{w,h,r,b,s}) adds a design. */
-/* FGR 2 (7 Dec 00:40, the user: "it should come from the top and the bottom ... the radius much smaller ... a tiny bit of blur", and
-   less CPU): the bend is vertical only, in a thin rim band (b px) along the top and bottom edges, squeezing in what is just outside
-   the edge like the rim of a glass slab; nothing bends sideways (that pulled the meters to the left). A 0.45 px blur under it.
-   Cheaper: 3 filter steps (was 4), and off in Lite mode (body.lite). */
-const FGR={D:{6:{w:22,h:22,r:11,b:7,s:16,bl:.38},10:{w:28,h:12,r:6,b:5,s:12,bl:.38},12:{w:28,h:14,r:4,b:6,s:14,bl:.38}}};
-function fgrMap(w,h,r,b){const S=4,W=w*S,H=h*S,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),im=g.createImageData(W,H),d=im.data,R=r*S,B=b*S,cx=W/2,cy=H/2;
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const px=x+.5-cx,py=y+.5-cy,qx=Math.abs(px)-(W/2-R),qy=Math.abs(py)-(H/2-R);
-    /* signed distance to the rounded box; ny = the vertical part of its outward normal (1 on the flat top and bottom, 0 at the sides) */
-    const ox=Math.max(qx,0),oy=Math.max(qy,0),ol=Math.hypot(ox,oy),sd=ol+Math.min(Math.max(qx,qy),0)-R;
-    const ny=ol>0?oy/ol*Math.sign(py):(qy>=qx?Math.sign(py):0),t=clamp(1+sd/B,0,1),dy=ny*t*Math.sqrt(t);/* rim band only, steepest at the edge */
-    const i=(y*W+x)*4;d[i]=128;d[i+1]=Math.round(128+dy*127);d[i+2]=128;d[i+3]=255}
-  g.putImageData(im,0,0);return c.toDataURL()}
-function fgrBuild(){let sv=document.getElementById('fgrSvg');if(!sv){sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.id='fgrSvg';sv.setAttribute('aria-hidden','true');
-  sv.setAttribute('width','0');sv.setAttribute('height','0');sv.style.cssText='position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';document.body.appendChild(sv)}
-  let h='';for(const n in FGR.D){const o=FGR.D[n];
-    h+=`<filter id="fgr${n}" x="0" y="0" width="${o.w}" height="${o.h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">`+
-      `<feImage href="${fgrMap(o.w,o.h,o.r,o.b)}" x="0" y="0" width="${o.w}" height="${o.h}" preserveAspectRatio="none" result="m"/>`+
-      `<feGaussianBlur in="SourceGraphic" stdDeviation="${o.bl||.3}" result="b"/>`+
-      `<feDisplacementMap in="b" in2="m" scale="${o.s}" xChannelSelector="R" yChannelSelector="G"/></filter>`}
-  sv.innerHTML=h}
-function fgrCss(){let st=document.getElementById('fgrCss');if(!st){st=document.createElement('style');st.id='fgrCss';document.head.appendChild(st)}
-  const T=n=>`html body:not(.lite) .fd${n}.fd${n} .mxf .fv i::after`;
-  st.textContent=
-  /* 6 Glass: the disc bends what is behind it at its top and bottom rim */
-  `@supports (backdrop-filter:url(#a)){${T(6)}{-webkit-backdrop-filter:url(#fgr6) brightness(1.12)!important;backdrop-filter:url(#fgr6) brightness(1.12)!important}`+
-  /* 10 Neon: the capsule is see-through tinted glass inside its neon rim */
-  `${T(10)}{background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.02) 55%,rgba(255,255,255,.08))!important;-webkit-backdrop-filter:url(#fgr10) brightness(1.12)!important;backdrop-filter:url(#fgr10) brightness(1.12)!important;`+
-    `box-shadow:0 0 0 1.5px var(--c),0 0 10px var(--c),inset 0 0 5px color-mix(in srgb,var(--c) 45%,transparent),inset 0 1px 0 rgba(255,255,255,.35)!important}`+
-  /* 12 In the groove: a hairline outline, the inside bends the meters and the groove */
-  `${T(12)}{background:linear-gradient(rgba(255,255,255,.12),rgba(255,255,255,0) 50%,rgba(255,255,255,.05))!important;-webkit-backdrop-filter:url(#fgr12) brightness(1.12)!important;backdrop-filter:url(#fgr12) brightness(1.12)!important}}`+
-  /* the hairline outline (all browsers) */
-  `html body .fd12.fd12 .mxf .fv i::after{box-shadow:inset 0 0 0 .5px #eef1f6,0 0 0 .5px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.7)!important}`}
-const FGR_HOOKS={add(n,o){FGR.D[n]=o;fgrBuild();fgrCss()}};
-setTimeout(()=>{try{fgrBuild();fgrCss()}catch(e){console.error('AudioLab fader glass',e)}},60);
+/* task FGZ (8 Dec, Ilja: "I don't really like the diffraction effect ... something gloss-like or blur-like that's very efficient, that costs almost
+   no CPU"): the see-through fader caps (6 Glass, 10 Neon, 12 In the groove) no longer read what is behind them. Any backdrop-filter (blur or the
+   old SVG bend) is a render pass per cap, redone every frame because the level bars behind the caps move. These caps are painted once into the
+   cap's own tile: a frosted (milky, grainy) body hides the sharp line behind it, and a soft glow of the track colour at the bottom stands in for
+   the blurred level line, which always enters the cap from below. Gradients, a 48 px grain tile made once here and box-shadows only: nothing runs
+   per frame, no filter, no blend mode, no mask. Styles (UI.fgzSty): 'frost' (default), 'gloss' (clear candy glass with a top highlight),
+   'prism' (frost with a cyan/pink edge and a faint rainbow sheen). FGZ_HOOKS.set(style). Replaces task FGR's refraction (PRs 35, 38). */
+const FGZ={grain:''};
+function fgzGrain(){if(FGZ.grain)return FGZ.grain;try{const N=48,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),im=g.createImageData(N,N),d=im.data;
+  for(let i=0;i<d.length;i+=4){const v=Math.random()<.5?255:0;d[i]=d[i+1]=d[i+2]=v;d[i+3]=Math.round(Math.random()*Math.random()*46)}
+  g.putImageData(im,0,0);FGZ.grain=c.toDataURL()}catch(e){FGZ.grain=''}return FGZ.grain}
+function fgzCss(){let st=document.getElementById('fgzCss');if(!st){st=document.createElement('style');st.id='fgzCss';document.head.appendChild(st)}
+  const S=(UI&&UI.fgzSty)||'frost',C='var(--c,#8ab4ff)',G=fgzGrain(),gr=G?`url(${G}) 0 0/24px 24px repeat`:'none';
+  const T=n=>`html body .fd${n}.fd${n}.fd${n}.fd${n} .mxf .fv i::after`;
+  /* the colour glow from below (the level line seen through frosted glass) */
+  const glow=(a,h)=>`radial-gradient(${h||'55% 85%'} at 50% 100%,color-mix(in srgb,${C} ${a}%,transparent),transparent 72%)`;
+  const L={
+    frost:{bg:`linear-gradient(rgba(255,255,255,.30),rgba(255,255,255,.07) 46%,rgba(255,255,255,0) 54%),${glow(60)},${gr},linear-gradient(rgba(206,218,234,.24),rgba(206,218,234,.16)),rgba(30,33,40,.86)`,
+      sh:'inset 0 0 0 1px rgba(255,255,255,.26),inset 0 1px 0 rgba(255,255,255,.55),inset 0 0 5px rgba(255,255,255,.16),0 3px 8px rgba(0,0,0,.55)'},
+    gloss:{bg:`radial-gradient(130% 75% at 50% 0%,rgba(255,255,255,.58),rgba(255,255,255,.14) 62%,rgba(255,255,255,0) 63%),${glow(70,'65% 70%')},linear-gradient(rgba(14,16,21,.20),rgba(14,16,21,.55))`,
+      sh:'inset 0 0 0 1px rgba(255,255,255,.34),inset 0 -1px 0 rgba(255,255,255,.22),0 3px 8px rgba(0,0,0,.5)'},
+    prism:{bg:`linear-gradient(115deg,rgba(0,0,0,0) 28%,rgba(120,225,255,.20) 42%,rgba(255,150,225,.18) 54%,rgba(0,0,0,0) 66%),linear-gradient(rgba(255,255,255,.26),rgba(255,255,255,.05) 50%,rgba(255,255,255,0) 56%),${glow(55)},${gr},linear-gradient(rgba(200,228,245,.22),rgba(200,228,245,.14)),rgba(26,32,40,.86)`,
+      sh:'inset 1px 0 0 rgba(110,225,255,.6),inset -1px 0 0 rgba(255,110,210,.55),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(255,255,255,.18),inset 0 0 5px rgba(170,230,255,.16),0 3px 8px rgba(0,0,0,.55)'}}[S]||null;
+  if(!L){st.textContent='';return}
+  /* 6 Glass keeps its white centre line; 10 Neon keeps its neon rim; 12 In the groove keeps its hairline */
+  const ln='linear-gradient(transparent 10px,rgba(255,255,255,.9) 10px,rgba(255,255,255,.9) 12px,transparent 12px),';
+  const r=(n,pre,sh)=>`${T(n)}{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:${pre}${L.bg}!important;box-shadow:${sh}!important}`;
+  st.textContent=r(6,ln,L.sh)+
+    r(10,'',`0 0 0 1.5px ${C},0 0 10px ${C},`+L.sh)+
+    r(12,'','inset 0 0 0 .5px #eef1f6,0 0 0 .5px rgba(0,0,0,.45),'+L.sh)}
+const FGZ_HOOKS={set(s){UI.fgzSty=s;try{saveUI()}catch(e){}fgzCss()}};
+setTimeout(()=>{try{const sv=document.getElementById('fgrSvg');if(sv)sv.remove();fgzCss()}catch(e){console.error('AudioLab fader frost',e)}},60);
 /* live fix (6 Dec, the user): the LED ladder design (3) in 3D. Every LED sits in a small recessed cell: unlit cells are dark holes with
    a lit lower lip, lit cells get bright walls round a hot core, and the ladder glows in the colour of its top LED. The fader cap is a
    bevelled 3D block that is lit by the LEDs beside it (colour and strength follow the level against the cap's height). A light 66 ms
