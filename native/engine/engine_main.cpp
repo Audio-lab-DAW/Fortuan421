@@ -147,6 +147,9 @@
 //   (Emit, Vector Grain), then the cubic. Check nb_sincread_check.
 // alengine 1.27 (task NB, 8 Dec, task GEM's Gate note): the Gate's Hold at exactly 0 ms holds 0 ms (it fell back to 40 ms). No message
 //   changed.
+// alengine 1.28 (task NB, 8 Dec, task GEM's Chorus and Bitcrusher notes): the Chorus' Rate sync follows the song's tempo
+//   (it read Rate only); the Bitcrusher's Anti-alias low pass runs on every input frame before the sample-and-hold (its cutoff
+//   was divided by Downsample). No message changed. Check nb_chosync_check.
 // alengine 1.25 (task NB, task API's 'NB needs' of 7 Dec): CLIP ENVELOPES. A clip of "clips" or "aclips" may carry
 //   "env":{"vol"|"pan"|"cut"|"res":[[beat in the clip, value 0..1, curve],...]} (the page's c.env without the lanes that are
 //   off); MIDI clips also "fi"/"fo" (beats), "gain" (dB), "ki"/"ko" (fade curve exponents). Played as the web engine's clipChain
@@ -2552,7 +2555,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.27\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.28\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

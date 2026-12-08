@@ -29,11 +29,14 @@ struct Crush : Processor {
         for (int i = 0; i < n; i++) {
             const double mix = kgM.step(mixT), go = kgO.step(goT);
             const double xs[2] = {(double)L[i], (double)R[i]};
+            // task NB (GEM's Bitcrusher note, 8 Dec): the Anti-alias low pass runs on every input frame, before the
+            // sample-and-hold, so its cutoff is the knob's frequency at every Downsample setting (it ran only on the held
+            // frames before, which divided the cutoff by the rate)
+            for (int c = 0; c < 2; c++) pl[c] += pc * (xs[c] * dr - pl[c]);
             ph += 1;
             if (ph >= rt * (1 + (rnd->next() * 2 - 1) * jt)) {
                 ph -= rt;
                 for (int c = 0; c < 2; c++) {
-                    pl[c] += pc * (xs[c] * dr - pl[c]);
                     double v = pl[c], d = 0;
                     if (dithOn) { const double r1 = rnd->next(); const double r2 = rnd->next(); d = (r1 - r2) * dith; }
                     v = md == 1 ? std::floor((v + d) * q) / q : md == 2 ? std::trunc((v + d) * q) / q : js::round((v + d) * q) / q;

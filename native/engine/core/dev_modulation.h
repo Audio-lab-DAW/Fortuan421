@@ -17,6 +17,13 @@ namespace mod {
 using namespace js;
 
 // ---------- chorus / flanger / ensemble ----------
+// the app's SDIV (index.html): a Rate sync note length in beats; 0 = free
+inline double cho_sdiv(const std::string& s) {
+    static const struct { const char* k; double b; } T[] = {{"1/32", .125}, {"1/16", .25}, {"1/16 dotted", .375}, {"1/8 triplet", 1.0 / 3}, {"1/8", .5},
+        {"1/8 dotted", .75}, {"1/4 triplet", 2.0 / 3}, {"1/4", 1}, {"1/4 dotted", 1.5}, {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8}, {"4 bars", 16}};
+    for (const auto& t : T) if (s == t.k) return t.b;
+    return 0;
+}
 struct Cho : Processor {
     double sr;
     static constexpr int M = 8192;
@@ -24,14 +31,18 @@ struct Cho : Processor {
     int w = 0;
     double ph = 0, ph2 = 0, fbv[4][2] = {{0, 0}, {0, 0}, {0, 0}, {0, 0}}, hp[2] = {0, 0}, lp[2] = {0, 0}, c = 0;
     KGlide kgM;   // task NB knob glides: Mix
-    explicit Cho(RenderContext& ctx) : sr(ctx.sampleRate) {
+    RenderContext& cx;   // task NB (GEM's Chorus note, 8 Dec): Rate sync follows the song's tempo
+    explicit Cho(RenderContext& ctx) : sr(ctx.sampleRate), cx(ctx) {
         for (auto& v : ln) for (auto& x : v) x.assign(M, 0.f);
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const std::string mode = p.orStr("mode", "chorus");
         const bool fl = mode == "flanger", ens = mode == "ensemble", dim = mode == "dimension";
         const int V = fl ? 1 : ens ? 3 : dim ? 4 : 2;
-        const double rate = js::max(.01, p.orNum("rate", .6)), dph = rate / sr, dm = js::max(0, p.orNum("depth", 0)) / 100,
+        // task NB (GEM's Chorus note, 8 Dec): a Rate sync other than 'free' sets the rate from the note length and the
+        // song's tempo (the page's 1/(SDIV[sync]*60/bpm)), so the synced presets lock to the beat in 421Thalamus too
+        const double syb = cho_sdiv(p.orStr("sync", "free")), cbpm = double(cx.bpm) > 1 ? double(cx.bpm) : 120;
+        const double rate = syb > 0 ? cbpm / 60 / syb : js::max(.01, p.orNum("rate", .6)), dph = rate / sr, dm = js::max(0, p.orNum("depth", 0)) / 100,
                      bd = js::max(.3, p.orNum("delay", 8)), fb = p.orNum("fb", 0) / 100,
                      wid = js::max(0, js::min(1, p.nnNum("width", 80) / 100)), mixT = p.nnNum("mix", 50) / 100,   // task NB knob glides
                      hpc = 1 - js::exp(-TAU * p.orNum("lowcut", 20) / sr),
