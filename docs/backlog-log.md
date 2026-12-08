@@ -15741,3 +15741,8 @@ Summary line: task NB: native-app-134 out; nothing new to build.
 - QA: the five 'regressions' of the v0.908 nightly (taskFT_C3c 57/57, taskFT_F23 17/17, taskNP_21 18/18, taskXT_DL6 42/42, loopbar pass) all pass alone on v0.914; run together on a 2-core machine they fail the same way (timeouts, timing): runner load, not the app. Recheck after the next nightly.
 - Test on your Mac: nothing new this run (no app change).
 Summary line: task CW run 1: no speed row open in the cloud; UP R18 areas 3 and 1 clean on v0.914; the v0.908 nightly's 5 failing tests pass alone (runner load).
+
+## 8 Dec 2026: task CW run 1, step 2 (UP round 18 area 2)
+- Headers, arrangement and clips on v0.914: taskUP_2 22/22, taskUP_10 10/10, taskUP_18 11/11, dark + Light screenshots looked at: clean, no app change (the group lane hint across the summary bars is lane A's older note).
+- Test on your Mac: nothing new (no app change).
+Summary line: task CW: UP round 18 area 2 clean on v0.914; next area 4.

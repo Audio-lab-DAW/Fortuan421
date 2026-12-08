@@ -6,7 +6,7 @@ Rules: docs/lanes/api-lane-prompt.md + api-takeover.md (one worker, log 'task CW
 - Speed (docs/perf/later.md): nothing cloud-side open. Row 15 waits on a Mac report; task PR3 is working the mixer's cost from
   Ilja's Mac report right now (v0.911-0.914): do not touch the mixer's speed while PR3 pushes. Rows 7 (cloud-only), 9 (Chromium
   flags, needs the native app on the Mac) and 32 (Mac A/B) are not cloud work.
-- UP round 18: area 3 (mixer, PR3's newest) and area 1 clean on v0.914. Next: area 2, then 4 to 8, then R19 from the newest parts.
+- UP round 18: area 3 (mixer, PR3's newest) and areas 1 and 2 clean on v0.914. Next: area 4 (taskUP_12), then 5 to 8, then R19 from the newest parts.
 - QA: the v0.908 nightly's 5 'regressions' (taskFT_C3c, taskFT_F23, taskNP_21, taskXT_DL6, loopbar) all pass alone on v0.914;
   they failed only when run 8 at a time on 2 cores here too (timeouts, timing): runner load, no app change. Recheck after the next nightly.
 ## Tips
