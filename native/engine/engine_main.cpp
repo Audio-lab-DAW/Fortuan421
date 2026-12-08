@@ -155,6 +155,9 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.31 (task NB, 9 Dec, ci_local after task SM's 1.29): the analysis taps (Meter, Loudness, Spectrum, Tuner) hold
+//   their devices' rings weakly: a device built for a reload while playing and then dropped by the hand-over kept the id, so
+//   the readings stopped after every reload (nb_tap_check). No message changed.
 // alengine 1.30 (task SM fix, 8 Dec): the hand-over only while the song plays; a project sent while stopped starts clean as
 //   before (1.29 kept the old tails into the next Play: nb_params_check and nb_record_check failed in native-app 146 and 147).
 // alengine 1.25 (task NB, task API's 'NB needs' of 7 Dec): CLIP ENVELOPES. A clip of "clips" or "aclips" may carry
@@ -1253,7 +1256,7 @@ static void render(void*, float** out, int, int frames) {
 // for the Spectrum, Tuner and Meter the frames that passed (16-bit, base64, at most 8192 frames a line). The readings'
 // state is kept by id, so reloading the project (a knob that rebuilds, another device added) does not restart them.
 struct TapRead {
-    struct St { std::shared_ptr<tap::Ring> ring; uint64_t rd = 0; tap::Meter met; double rate = 0; int kind = 0; std::chrono::steady_clock::time_point seen; };
+    struct St { std::weak_ptr<tap::Ring> ring; uint64_t rd = 0; tap::Meter met; double rate = 0; int kind = 0; std::chrono::steady_clock::time_point seen; };
     std::map<std::string, St> st; std::vector<int16_t> pcm;
     std::string line(double rate) {
         std::vector<std::shared_ptr<tap::Ring>> live; std::vector<std::string> resets;
@@ -1264,7 +1267,7 @@ struct TapRead {
         const auto now = std::chrono::steady_clock::now();
         for (auto& r : live) {   // newest last: a project being loaded takes over its ids
             St& s = st[r->id];
-            if (s.ring != r) { s.ring = r; s.rd = r->w.load(std::memory_order_acquire); }
+            if (s.ring.lock() != r) { s.ring = r; s.rd = r->w.load(std::memory_order_acquire); }   // task NB 1.31: weak (a device built for a reload and dropped by task SM's hand-over no longer holds the id)
             if (s.kind != r->kind) { s.kind = r->kind; s.rate = 0; }
             s.seen = now;
         }
@@ -1273,8 +1276,8 @@ struct TapRead {
         for (auto it = st.begin(); it != st.end();) {
             St& s = it->second;
             if (now - s.seen > std::chrono::seconds(10)) { it = st.erase(it); continue; }   // the device was removed
-            if (!s.ring) { ++it; continue; }
-            tap::Ring& r = *s.ring; const uint64_t w = r.w.load(std::memory_order_acquire);
+            const std::shared_ptr<tap::Ring> rp = s.ring.lock(); if (!rp) { ++it; continue; }
+            tap::Ring& r = *rp; const uint64_t w = r.w.load(std::memory_order_acquire);
             if (w - s.rd > tap::Ring::N / 2) s.rd = w - tap::Ring::N / 2;
             const uint64_t n = w - s.rd;
             const bool meas = s.kind == tap::LOUD || s.kind == tap::MEASURE, smp = s.kind != tap::LOUD;
@@ -2694,7 +2697,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.30\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.31\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
