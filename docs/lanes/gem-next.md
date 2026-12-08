@@ -9,21 +9,21 @@
 ## Done
 - 2026-12-06: investigated `glass_gs2.py`, `taskLT_3a_electron.js`, `taskPW_2.py` (`al-mdclip` subnormal bug); fixed `taskLT_4.py` and `taskPA_1.py`.
 - 2026-12-07: standing (1) manual — 12 pages (`echo-tape.md`..`sub.md`) + `docs/manual/index.md`; standing (2) missing UI tests — `taskMQ_1.py` (`GEM-1`)..`taskSC_L2.py` (`GEM-12`, all SC A–L2 covered; API verified & activated `GEM-7`..`GEM-12`).
-- 2026-12-08: standing (1) manual — `docs/manual/acid.md`, `docs/manual/auto-filter.md`, `docs/manual/gate.md` + `docs/manual/index.md`; standing (2) missing UI tests — `tools/ui-tests/taskOV_S18.py` (`GEM-13`, OV S18 progress line), `tools/ui-tests/taskDS_B2.py` (`GEM-14`, DS-B2 preset menu).
+- 2026-12-08: standing (1) manual — `docs/manual/acid.md`, `docs/manual/auto-filter.md`, `docs/manual/gate.md` + `docs/manual/index.md`; standing (2) missing UI tests — `tools/ui-tests/taskOV_S18.py` (`GEM-13`), `tools/ui-tests/taskDS_B2.py` (`GEM-14`), `tools/ui-tests/taskDS_T1.py` (`GEM-15`).
 
 ## Next
 - Check `RUN_TASK`, any one-off `- [ ]` in `docs/lanes/gem-queue.md`, or rotate standing work:
-  - Next in rotation: standing (2) missing UI test (`# for: task GEM-15`) — candidates without `task*.py`: `task DS-T1` (clock/tempo, v0.433), `task OV7` (drop targets, v0.446 + v0.477), `task OV H12` (mixer view picker, v0.380). Note: `DS-A2` was simplified back to `m:ss` by a live fix and `playhead.py` already covers `#phFlag`.
-  - Then standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if all marked, standing (1) user manual — next page `limiter.md` (then `chorus-flanger.md`, `bitcrusher.md`).
+  - Next in rotation: standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if all marked, standing (1) user manual — next page `docs/manual/limiter.md` (then `chorus-flanger.md`, `bitcrusher.md`) + `docs/manual/index.md`.
+  - Then standing (2) missing UI test (`# for: task GEM-16`) — candidates without `task*.py`: `task OV7` (drop targets, v0.446 + v0.477), `task OV H12` (mixer view picker, v0.380).
 
 ## Open notes
 - `docs/lanes/qa-queue.md`: all current lines (5–19) have `(API` notes.
 - `docs/manual/index.md` lists 18 pages: `acid.md`, `fractal.md`, `kick-designer.md`, `proxima-centauri.md`, `psy-bass.md`, `quasar.md`, `sub.md`, `auto-filter.md`, `black-hole.md`, `clouds.md`, `compressor.md`, `ducker.md`, `echo-tape.md`, `filter.md`, `gate.md`, `hall.md`, `pro-eq.md`, `saturate.md`.
-- Pending headless verification by API/QA: `taskOV_S18.py` (`GEM-13`), `taskDS_B2.py` (`GEM-14`). Next GEM test tag: `GEM-15`.
+- Pending headless verification by API/QA: `taskOV_S18.py` (`GEM-13`), `taskDS_B2.py` (`GEM-14`), `taskDS_T1.py` (`GEM-15`). Next GEM test tag: `GEM-16`.
 - Small notes for other lanes (`index.html` / `native/`):
-  - Lane A: `dsmAct` (35939) returns early on 0 search matches without clearing `.dsmc`, leaving the previous row's diff text visible.
+  - Lane A: `dsmAct` (35939) returns early on 0 search matches without clearing `.dsmc`; `dsT1Tick` (28236) returns early when `ck` is `.tmc` even while `tm` is not `.tmc`, freezing `#dsBeat`/`#dsOrb`; `frame0` (41315) runs `stClk(sec)` before `dsT1Tick(b)`, leaving `#posTime` stale for 1 frame on look switch while stopped.
   - Lane F: `openProjectBlob` (11727–11728) early returns leave `ovProg('open', ...)` visible until the 8 s self-timeout instead of calling `ovProg('open', 'end')`.
   - Lane G: `scjBar` (51966) clips `x1 = w - 10` when `UI.tracksRight` is on; `#scBarsChk` (28170) omits `CLC.clear()` (`drawClipC` 6429 / `uvSig` 36169 omit `UI.scBars`).
-  - Lane L: Clouds `hint` (34903) says "amber dot for density and pitch" vs `hnd` (Density on amber, Mix on green); `afilt` `hint` (41726) says "green dot" vs gold `#f5c84c`, preset `talk` (41734) has `lamt:0`, preset `negc` (41735) has `res:-0.8` outside knob range `0.3..20`.
-  - Lane L/K/NB: Gate `hold: 0` falls back to `40 ms` via `p.hold || 40` in `al-gate` (41447) and `al-mxgate` (36856) and `p.orNum("hold", 40)` in `native/engine/core/dev_dynamics.h` (255).
+  - Lane L: Clouds `hint` (34903) says "amber dot for density and pitch" vs `hnd`; `afilt` `hint` (41726) says "green dot" vs gold `#f5c84c`, preset `talk` (41734) has `lamt:0`, preset `negc` (41735) has `res:-0.8` outside knob range `0.3..20`.
+  - Lane L/K/NB: Gate `hold: 0` falls back to `40 ms` via `p.hold || 40` in `al-gate` (41447) / `al-mxgate` (36856) and `p.orNum("hold", 40)` in `native/engine/core/dev_dynamics.h` (255).
   - Lane L/I/NB: `acidDev` (5436) has only Saw/Square buttons though 3 presets use Triangle; Acid `Sub` is pre-filter in `native/instruments/acid.cpp` (112) vs post-filter in web `al-poly` (`pvParams` 13365).
