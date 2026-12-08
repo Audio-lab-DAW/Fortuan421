@@ -8530,7 +8530,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.908',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.909',BUILD='7 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -21441,7 +21441,7 @@ function abxLights(w){const now=performance.now(),L=new Map(),sel=id=>id===selT|
   for(const m of t.mods||[]){if(m.type!=='side'||m.off||!m.p||typeof m.p.src!=='string')continue;const s=trkById(m.p.src);if(!s||s===t||!(sel(t.id)||sel(s.id)))continue;const st=MOD.st.get(m.id),v=st?clamp(Math.abs(st.v||0),0,1):0;put(t.id,v,s.color||'#ff7a7a','t');put(s.id,v*.8,s.color||'#ff7a7a','s')}}
  for(const[id,o] of ABXL2)if(!L.has(id)){const el=w.querySelector(`.mx[data-id="${id}"]`);if(el){el.classList.remove('abxl','abxt','abxs');el.style.removeProperty('--abxp');el.style.removeProperty('--abxc')}ABXL2.delete(id)}
  for(const[id,o] of L){const el=w.querySelector(`.mx[data-id="${id}"]`);if(!el)continue;const pv=ABXL2.get(id),v=Math.round(o.v*50)/50,k=v+'|'+o.c+'|'+o.r;if(pv&&pv.k===k&&el.classList.contains('abxl'))continue;ABXL2.set(id,{k});
-  el.classList.add('abxl');el.classList.toggle('abxt',o.r.includes('t'));el.classList.toggle('abxs',o.r.includes('s'));el.style.setProperty('--abxp',v.toFixed(2));el.style.setProperty('--abxc',o.c)}}
+  if(!el.classList.contains('abxl'))el.classList.add('abxl');/* task PR3: writing a class that is there still counts as a change for watchers (it woke the light engine at every sidechain level step) */el.classList.toggle('abxt',o.r.includes('t'));el.classList.toggle('abxs',o.r.includes('s'));el.style.setProperty('--abxp',v.toFixed(2));el.style.setProperty('--abxc',o.c)}}
 {const _dm=drawMixer;drawMixer=function(){const r=_dm.apply(this,arguments);try{abxTick()}catch(e){console.error('AudioLab sidechain window',e)}return r}}
 /* close or hide with the mixer; rebuild when the mixer is redrawn (names, colours) */
 {const _rm=renderMixer;renderMixer=function(){const r=_rm.apply(this,arguments);try{ABXL2.clear();for(const W of ABXW.values())if(!abxFind(W.fid))abxClose(W.fid)}catch(e){}return r}}
@@ -31113,7 +31113,7 @@ setTimeout(()=>{
 const LTB3={cd:0,mq:0,mw:0};
 function ltB3Off(k){const o=typeof UI!=='undefined'&&UI.ltH15;return!!(o&&o[k]===false)}
 /* cable dots */
-{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
+{const st=document.createElement('style');st.textContent='body.ltcd #mixWin svg.cabs .cdir{animation:none!important}';document.head.appendChild(st)}/* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) *//* task PR3: the dots step at most every 66 ms (they move about 5 px a second, so a step is under half a pixel) */
 function ltCdTick(){const on=!ltB3Off('cd');document.body.classList.toggle('ltcd',on);if(!on||document.hidden)return;
   const w=document.getElementById('mixWin');if(!w||w.hidden)return;const sv=w._ltSv&&w._ltSv.isConnected?w._ltSv:(w._ltSv=w.querySelector('svg.cabs'));
   if(!sv||sv.classList.contains('cstill')||sv._ltF===FRN)return;sv._ltF=FRN;/* at most once a drawn frame */const v=(-12.5*((performance.now()%2400)/2400)).toFixed(2);if(sv._ltCd===v)return;sv._ltCd=v;let L=sv._ltL;if(!L||!L.length||!L[0].isConnected||L[0].parentNode!==sv&&!sv.contains(L[0]))L=sv._ltL=sv.querySelectorAll('.cdir');for(const e of L)e.style.strokeDashoffset=v;LTB3.cd++}
@@ -56203,7 +56203,24 @@ try{pr3Css()}catch(e){}
 {const _d=drawMixer;let lt=0,ema=8;drawMixer=function(){const n=performance.now();if(lt&&n>lt&&n-lt<500)ema+=(n-lt-ema)*.1;lt=n;
   if(UI.pr3Mx!==false){const k=ema*2>=30?2:ema*4>=30?4:8;/* draw frames are multiples of 2 (and of 4 for the pan field), so the other ticks stay in step */if(FRN%k){if(!(FRN%2)){PR3.mxSkip=(PR3.mxSkip||0)+1}return FRN%2?_d.apply(this,arguments):undefined}}
   return _d.apply(this,arguments)};try{Object.defineProperty(drawMixer,'name',{value:'drawMixer'})}catch(e){}}
-window.PR3_HOOKS={st:PR3,css:pr3Css};
+/* 8 Dec (native 0.908 trace, Mixer open): the slow glow patterns of lit buttons (lfGlassSmoke 19 s, lspSwirl, lspSweep ...) are endless transform
+   animations, which the compositor runs on every screen refresh: the screen was put together 114 times a second while the page made 42 frames,
+   and each of those extra pictures costs the graphics process about 3.7 ms (over a quarter of its time). Endless, slow (3 s or longer), smooth
+   animations of transform/opacity are now held and moved on by hand at most 30 times a second, in step with the page's own frames: the same
+   motion (a 19 s drift in 33 ms steps), no extra pictures. UI.pr3An=false = as before. */
+const PR3A=new Map();let pr3AnT=0,pr3AnR=0;
+function pr3AnScan(){if(UI.pr3An===false){for(const[a] of PR3A){try{a.play()}catch(e){}}PR3A.clear();return}
+  let L=[];try{L=document.getAnimations()}catch(e){return}const now=performance.now();
+  for(const a of L){if(PR3A.has(a)||a.playState!=='running'||!a.effect||!a.animationName)continue;let t;try{t=a.effect.getComputedTiming()}catch(e){continue}
+    if(t.iterations!==Infinity||!(t.duration>=3000)||/^steps/.test(t.easing||''))continue;
+    let ok=true;try{for(const k of a.effect.getKeyframes())for(const p in k)if(!/^(offset|easing|composite|computedOffset|transform|opacity|translate|rotate|scale)$/.test(p)){ok=false;break}}catch(e){ok=false}
+    if(!ok)continue;try{const ct=a.currentTime;a.pause();PR3A.set(a,{off:(typeof ct==='number'?ct:0)-now})}catch(e){}}
+  for(const[a] of PR3A){const tg=a.effect&&a.effect.target;if(!tg||!tg.isConnected||a.playState==='idle'||a.playState==='finished')PR3A.delete(a)}
+  if(PR3A.size&&!pr3AnR)pr3AnR=requestAnimationFrame(pr3AnStep)}
+function pr3AnStep(now){pr3AnR=0;if(!PR3A.size||UI.pr3An===false)return;if(now-pr3AnT>=33){pr3AnT=now;for(const[a,o] of PR3A){try{if(a.playState==='paused')a.currentTime=o.off+now;else PR3A.delete(a)}catch(e){PR3A.delete(a)}}PR3.anStep=(PR3.anStep||0)+1}
+  pr3AnR=requestAnimationFrame(pr3AnStep)}
+setInterval(()=>{try{pr3AnScan()}catch(e){}},400);document.addEventListener('animationstart',()=>{setTimeout(()=>{try{pr3AnScan()}catch(e){}},0)},true);
+window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
 /* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
@@ -57027,9 +57044,9 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   lamp()}
  /* task LSP 8: a room is watched from the moment it exists (the mixer window is built when first opened) */
  function lspWatch(r,fx){ro.observe(fx);new MutationObserver(ms=>{if(r.lay&&!r.lay.isConnected&&fx.isConnected)fx.appendChild(r.lay);for(const m of ms){if(own(m.target))continue;
-     if(m.type==='attributes'){if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
+     if(m.type==='attributes'){/* 8 Dec (0.908 trace): a class written again with the same value (classList.add of a class that is there) is no change: it started a light pass 9 times a second with the Mixer open */if(m.attributeName==='class'&&m.oldValue===m.target.getAttribute('class'))continue;if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
      else{for(const n of m.addedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}for(const n of m.removedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}}}})
-    .observe(fx,{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-pressed','hidden','style']})}
+    .observe(fx,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['class','aria-pressed','hidden','style']})}
  function lspStart(){
   /* a new look repaints the buttons: read their colours again; a click or a key may have lit something anywhere */
   new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
