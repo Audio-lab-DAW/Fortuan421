@@ -13,7 +13,13 @@ function pr3Css(){let st=document.getElementById('pr3Css');const a=UI.pr3Fm===fa
        clocks made the whole transport bar's layer be redrawn every frame (0.8 to 1.6 ms of the graphics process); each clock box is now its own
        layer (UI.pr3Ck=false = off). In the Mixer a strip's whole layer was redrawn whenever its level bars moved (about ten layers a frame,
        0.5 to 1.5 ms each); the pair of bars of a strip is one small layer now (not one per bar, as before v0.904). UI.pr3Fl=false = off. */
-    (UI.pr3Ck===false?'':'#tr .lcd.mdtk{will-change:transform}')+(UI.pr3Fl===false?'':'#mixWin .mxf .fm{will-change:transform}');
+    (UI.pr3Ck===false?'':'#tr .lcd.mdtk{will-change:transform}')+(UI.pr3Fl===false?'':'#mixWin .mxf .fm{will-change:transform}')+
+    /* 8 Dec, 0.910 trace: the small pan marker in the devices panel fades between yellow and green (background-color .3s). Chromium runs a
+       background colour fade on the compositor: for as long as it runs, a new picture of the page is made at every screen refresh (240 a second on
+       the user's screen: about 70 extra pictures a second while a song plays, each one a full pass of the graphics process). The same fade now runs
+       on the text colour, which the page thread does in the frames it makes anyway (the marker is painted in currentColor): same look.
+       UI.pr3Pb=false = off. */
+    (UI.pr3Pb===false?'':'.hb.pan.pan.pan:not(#_a):not(#_b) .pbm{color:#f5c84c;background-color:currentColor;transition:left .28s cubic-bezier(.25,.7,.35,1),color .3s}.hb.pan.pan.pan.pbok:not(#_a):not(#_b) .pbm{color:#3ecf8e}');
   if(!a&&!b){if(st)st.remove();return}
   if(!st){st=document.createElement('style');st.id='pr3Css';document.head.appendChild(st)}st.textContent=a+b}
 try{pr3Css()}catch(e){}
