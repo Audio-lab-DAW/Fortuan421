@@ -24,3 +24,4 @@ v0.955 live fix: the selected track on the Push pulses slowly from dim to full i
 v0.957 live fix: the selected track on the Push pulses smoothly from dim to full in its exact track colour (many brightness steps); Settings > MIDI controllers has a Smooth pulse switch.
 v0.958 task LSP 27: Solo on the tracks follows the theme colour, like Solo in the Mixer
 v0.961 task LNV: the master volume is one control in the tracks view, the Mixer and the transport; Push knobs and faders move every copy of a control at once (no Mixer lag)
+v0.963 task MPS: the loudness map stays calm while a Push or MIDI knob turns (measures once the knob rests, no dimming), 'updating' without a percentage
