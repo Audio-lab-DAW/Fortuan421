@@ -57,7 +57,7 @@ P1M.on=(d,c,a)=>{const b=p1b(d),s=P1M.st;
 /* lights: bright when off but usable, the editor's own look when on; a wave glow steps through the shades the Push has */
 P1M.levels=(led,v)=>{if(led==='single')return[0,1,127];if(led==='bi'){const g=Math.floor(((v.v|0)-1)/6)*6;return[0,g+1,g+4]}
   const k=v.c|0;if(k===3||k<=2&&k>0)return[0,1,2,3];if(k>=4&&k<=63){const g=k-((k-4)%4);return[0,g+3,g+2,g+1]}return[0,k]};
-P1M.WSEC=[4,2.5,1.6,1,.6];
+P1M.WSEC=[4,2.5,1.6,1,.6,1.2];
 P1M.RB=[5,9,13,17,21,25,29,33,37,41,45,49,53,57];   /* rainbow: palette colours around the colour wheel, one full turn per period */
 P1M.val=(d,c,v)=>{if(!v)return 0;if(c.led==='rgb'){if(v.c===-1){const t=P1M.trk(d,c.idx);return t?p1Col(t.color):0}return v.c|0}
   if(c.led==='single')return v.v===4?127:v.v|0;return v.v|0};
@@ -65,10 +65,11 @@ function p1mLights(d){if(!d||!d.p1||ctlOff(d)||!P1M.use())return;const wv=[];
   for(const c of Object.values(P1M.by.id)){if(c.k!=='b')continue;const e=P1M.get(c.id);const num=c.num,st=0xB0;
     if(!e||e.a==='none'){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
     if((c.grp==='up'||c.grp==='lo')&&!P1M.trk(d,c.idx)){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
-    const on=P1M.on(d,c,e.a),v=on?(e.on||e.off):e.off;if(!v){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
+    let on=P1M.on(d,c,e.a),v=on?(e.on||e.off):e.off;
+    if(e.a==='tsel'&&c.led==='rgb'&&v){const t=P1M.trk(d,c.idx);v=Object.assign({},v,{c:t?p1Col(t.color):0})}   /* a track's own colour, as in the song */if(!v){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
     const rb=c.led==='rgb'&&v.an==='rainbow';if(rb){wv.push({num,lv:P1M.RB,ws:v.ws,rb:true});continue}
-    const wave=c.led==='rgb'?v.an==='wave':!!v.wv,val=P1M.val(d,c,v);
-    if(wave&&val>0){wv.push({num,lv:P1M.levels(c.led,c.led==='rgb'?{c:val}:v),ws:v.ws});continue}
+    const wave=c.led==='rgb'?(v.an==='wave'||v.an==='dimwave'):!!v.wv,val=P1M.val(d,c,v);
+    if(wave&&val>0){let lv=P1M.levels(c.led,c.led==='rgb'?{c:val}:v);if(v.an==='dimwave'&&lv.length>2)lv=lv.slice(lv.length>3?2:1);wv.push({num,lv,ws:v.ws});continue}
     if(c.led==='rgb'&&v.an&&v.an!=='wave'&&val>0){if(P1M.sent[num]!==val){P1M.sent[num]=val;p1Raw(d,[st,num,val])}p1Raw(d,[st|((v.an==='pulse'?6:11)+Math.min(4,v.sp|0)),num,v.an==='blink'?0:Math.max(1,val)]);continue}
     if(P1M.sent[num]!==val){P1M.sent[num]=val;p1Raw(d,[st,num,val])}}
   P1M.wv=wv;P1M.dev=d;if(wv.length&&!P1M.iv)P1M.iv=setInterval(P1M.tick,40);if(!wv.length&&P1M.iv){clearInterval(P1M.iv);P1M.iv=0}}
