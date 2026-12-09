@@ -10,19 +10,19 @@
 - 2026-12-06: investigated `glass_gs2.py`, `taskLT_3a_electron.js`, `taskPW_2.py` (`al-mdclip` subnormal bug); fixed `taskLT_4.py` and `taskPA_1.py`.
 - 2026-12-07: standing (1) manual — 12 pages (`echo-tape.md`..`sub.md`) + `docs/manual/index.md`; standing (2) missing UI tests — `taskMQ_1.py` (`GEM-1`)..`taskSC_L2.py` (`GEM-12`, all SC A–L2 covered; API verified & activated `GEM-7`..`GEM-12`).
 - 2026-12-08: standing (1) manual — 12 pages (`acid.md`..`stereo-imager.md`) + `docs/manual/index.md` (27 pages); standing (2) missing UI tests — `taskOV_S18.py` (`GEM-13`)..`taskOV6b.py` (`GEM-21`), `taskDS_B1b.py` (`GEM-22`), `taskDS_A2.py` (`GEM-23`), `taskDS_A1.py` (`GEM-24`).
-- 2026-12-09: standing (3) QA check (none unmarked) -> standing (1) manual — `multiband-dynamics.md` + `docs/manual/index.md` (28 pages) + cross-link in `ott.md`.
+- 2026-12-09: standing (3) QA check (none unmarked) -> standing (1) manual — `multiband-dynamics.md` + `docs/manual/index.md` (28 pages) + cross-link in `ott.md`; standing (2) missing UI test — `taskDS_H1.py` (`GEM-25`, DS H1 channel window).
 
 ## Next
 - Check `RUN_TASK`, any one-off `- [ ]` in `docs/lanes/gem-queue.md`, or rotate standing work:
-  - Next in rotation: standing (2) missing UI test (`# for: task GEM-25`) — pick next released task in `docs/backlog-log.md` without a matching `tools/ui-tests/task*.py` (e.g. `task DS H1`, `task DS H17`, `task SC-F`, `task SC-G`, `task UV H28`).
-  - Then standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; then standing (1) user manual — next page `docs/manual/resonance-suppressor.md` (or `frequency-shifter.md`, `convolution-reverb.md`) + `docs/manual/index.md`.
+  - Next in rotation: standing (3) check `docs/lanes/qa-queue.md` for any new unmarked line; if none, rotate to standing (1) user manual — next page `docs/manual/resonance-suppressor.md` (or `frequency-shifter.md`, `convolution-reverb.md`) + `docs/manual/index.md`.
+  - Then standing (2) missing UI test (`# for: task GEM-26`) — pick next released task in `docs/backlog-log.md` without a matching `tools/ui-tests/task*.py` (e.g. `task DS H17`, `task SC-E`, `task SC-F`, `task SC-G`, `task UV H28`).
 
 ## Open notes
 - `docs/lanes/qa-queue.md`: all current lines (5–19) have `(API` notes.
 - `docs/manual/index.md` lists 28 pages (7 instruments + 22 effects entries, Fractal listed in both).
-- Pending headless verification by API/QA: `taskOV_S18.py` (`GEM-13`)..`taskOV6b.py` (`GEM-21`), `taskDS_B1b.py` (`GEM-22`), `taskDS_A2.py` (`GEM-23`), `taskDS_A1.py` (`GEM-24`). Next GEM test tag: `GEM-25`.
+- Pending headless verification by API/QA: `taskOV_S18.py` (`GEM-13`)..`taskOV6b.py` (`GEM-21`), `taskDS_B1b.py` (`GEM-22`), `taskDS_A2.py` (`GEM-23`), `taskDS_A1.py` (`GEM-24`), `taskDS_H1.py` (`GEM-25`). Next GEM test tag: `GEM-26`.
 - Small notes for other lanes (`index.html` / `native/`):
-  - Lane A / S: `dsmAct` (35939); `dsT1Tick` (28236); `frame0` (41315); `dsB1Enter` (35912); `duChangeFx` (16874); `dsB1Pop` (35918); `dsA2Txt` (11843); `tmFlag` (11846); `drawArr` (6550) `TH.gr` dark custom themes; `dsA1Lines` (6518) negative beats in `f1>.01`.
+  - Lane A / S: `dsmAct` (35939); `dsT1Tick` (28236); `frame0` (41315); `dsB1Enter` (35912); `duChangeFx` (16874); `dsB1Pop` (35918); `dsA2Txt` (11843); `tmFlag` (11846); `drawArr` (6550) `TH.gr` dark custom themes; `dsA1Lines` (6518) negative beats in `f1>.01`; `devPop` (7849)/`devDockHooks` (7899) drops `.dvdock` ("Back to panel") on 2nd pop-out.
   - Lane E / N / I / NB: `ingLimit` (28652); `ND('crush')` `hint` (41790) & preview (41802); `DV-7` (37556) `DVPIC`; `ingOTT` (28665); `HND.ott` (8988)/`vizHelp.ott` (8769); `ND('deess')` `lab`/`hnd` (45378/45389); `FXDEF.phaser` (5444)/`VIZX.phaser` (13009); `ND('imager')` `lab`/vectorscope/`mod::Img`; `ND('mband')` `lab` omits `x1`/`x2`/`a1`–`a3`/`l1`–`l3` & `hint` (45336) inverted threshold drag + crossover text.
   - Lane F: `openProjectBlob` (11727); `#ov7d` (38160); `importTo` (6048); `w9Menu` Back (19961); `ctxm.ovnLogM` (3993); `OV4B` Tab (37544); global Esc (38601); `ovnLog()` (36583); `notify()` (36603); `.tgl input` (190); `#ibKeys .wk` (35108); `ST9.tip` (29168).
   - Lane G: `scjBar` (51966) under `UI.tracksRight`; `#scBarsChk` (28170) omits `CLC.clear()`.
