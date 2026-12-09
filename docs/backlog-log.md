@@ -15916,3 +15916,8 @@ Summary line: task GEM: added Resonance Suppressor user manual page (`docs/manua
 - ci_local PASS 62/62 checks + the packaged app 3/3 runs; build requested (v0.939).
 - Test on your Mac (after the next native build): Resonance Suppressor on a track panned hard right with a ringing sound: its reduction read-out moves (it stayed at 0 dB before). RL1 first as always: a VST3 instrument added to an open song plays.
 - Summary line: task NB: native-app-152 = 1.31; alengine 1.32 makes the Resonance Suppressor's reduction meters read both channels (GEM note); ci_local 62/62 + app 3/3; build requested.
+
+## task PHY1 Prism (9 Dec 2026)
+- tools/phy-lab/prism.py: chain of 2nd-order all-pass sections placed by density (group delay = sections per Hz), so Spread and both directions work; band split by x - band (exact), transient gate, feedback with a fixed 32-sample loop delay, sweep per 32-sample block. Verified: |H| = 1 to 2e-13, analytic group delay = numeric phase derivative, noise rms 0.9997, bypass exact to 4e-16, feedback 95 % stable. Section 1 of docs/physical-dsp.md (formulas, constants, reference numbers), 10 presets in docs/physical-presets.json.
+- Lattice skipped, Cortex paused (the user, 9 Dec 04:15). PHY2 can start Prism.
+- Summary line: task PHY1: Prism section and 10 presets are on main (docs/physical-dsp.md section 1); PHY2 can build `prism`.

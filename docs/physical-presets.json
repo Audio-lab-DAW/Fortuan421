@@ -1,0 +1,195 @@
+{
+ "_doc": "Preset recipes of the physical family (task PHY1). values use the ids of docs/physical-devices.md; sync is a fraction of a 4/4 bar.",
+ "prism": [
+  {
+   "name": "Laser Down",
+   "note": "Classic zap: highs arrive first, a falling chirp.",
+   "values": {
+    "amt": 96,
+    "pitch": 2400,
+    "spread": 70,
+    "dir": "Down",
+    "fb": 0,
+    "tone": 12000,
+    "sync": "Off",
+    "sdepth": 2,
+    "band": "All",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 0,
+    "mix": 100
+   }
+  },
+  {
+   "name": "Laser Up",
+   "note": "The reverse: lows first, a rising chirp.",
+   "values": {
+    "amt": 192,
+    "pitch": 1500,
+    "spread": 45,
+    "dir": "Up",
+    "fb": 0,
+    "tone": 12000,
+    "sync": "Off",
+    "sdepth": 2,
+    "band": "All",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 0,
+    "mix": 100
+   }
+  },
+  {
+   "name": "Kick Punch",
+   "note": "Only the attack is smeared: a short falling click on top of a kick.",
+   "values": {
+    "amt": 20,
+    "pitch": 110,
+    "spread": 40,
+    "dir": "Down",
+    "fb": 0,
+    "tone": 8000,
+    "sync": "Off",
+    "sdepth": 2,
+    "band": "All",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 100,
+    "mix": 70
+   }
+  },
+  {
+   "name": "Snare Crack",
+   "note": "A bright chirp on the hit, the body stays dry.",
+   "values": {
+    "amt": 48,
+    "pitch": 3500,
+    "spread": 60,
+    "dir": "Down",
+    "fb": 0,
+    "tone": 10000,
+    "sync": "Off",
+    "sdepth": 2,
+    "band": "All",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 100,
+    "mix": 60
+   }
+  },
+  {
+   "name": "Spring Drip",
+   "note": "Feedback repeats the chirp: a spring tank drip.",
+   "values": {
+    "amt": 160,
+    "pitch": 4200,
+    "spread": 45,
+    "dir": "Down",
+    "fb": 55,
+    "tone": 5000,
+    "sync": "Off",
+    "sdepth": 2,
+    "band": "All",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 0,
+    "mix": 50
+   }
+  },
+  {
+   "name": "Reese Motion",
+   "note": "Slow sweep over the mids of a bass, lows-first with a little feedback.",
+   "values": {
+    "amt": 64,
+    "pitch": 600,
+    "spread": 55,
+    "dir": "Up",
+    "fb": 35,
+    "tone": 3500,
+    "sync": "1",
+    "sdepth": 2,
+    "band": "Mid",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 0,
+    "mix": 60
+   }
+  },
+  {
+   "name": "Psy Tick",
+   "note": "Tiny chirp on every hat or tick, highs only.",
+   "values": {
+    "amt": 24,
+    "pitch": 5000,
+    "spread": 25,
+    "dir": "Down",
+    "fb": 0,
+    "tone": 14000,
+    "sync": "Off",
+    "sdepth": 2,
+    "band": "Hi",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 100,
+    "mix": 80
+   }
+  },
+  {
+   "name": "Underwater",
+   "note": "Long smear with dark feedback.",
+   "values": {
+    "amt": 128,
+    "pitch": 500,
+    "spread": 85,
+    "dir": "Down",
+    "fb": 40,
+    "tone": 1800,
+    "sync": "Off",
+    "sdepth": 2,
+    "band": "All",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 0,
+    "mix": 70
+   }
+  },
+  {
+   "name": "Zap Sweep 1/4",
+   "note": "Pitch falls 4 octaves every quarter of a bar.",
+   "values": {
+    "amt": 96,
+    "pitch": 5000,
+    "spread": 50,
+    "dir": "Down",
+    "fb": 20,
+    "tone": 9000,
+    "sync": "1/4",
+    "sdepth": 4,
+    "band": "All",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 0,
+    "mix": 100
+   }
+  },
+  {
+   "name": "Glass Smear",
+   "note": "Wide, bright, lows-first haze.",
+   "values": {
+    "amt": 200,
+    "pitch": 2500,
+    "spread": 60,
+    "dir": "Up",
+    "fb": 25,
+    "tone": 14000,
+    "sync": "Off",
+    "sdepth": 2,
+    "band": "All",
+    "xlo": 150,
+    "xhi": 3000,
+    "trans": 0,
+    "mix": 45
+   }
+  }
+ ]
+}
