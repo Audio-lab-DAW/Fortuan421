@@ -98,7 +98,7 @@
  function lspGrad(L,R,a,w,reach,k){/* one lamp seen from one box: full strength over the lamp itself, then an exponential fall */
   const rx=L.w/2+reach,ry=L.h/2+reach,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let s='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,'+mix(a,w)+' '+(c0*100).toFixed(1)+'%';
   for(const u of [.15,.3,.45,.6,.8])s+=','+mix(a*Math.exp(-(k||3.4)*u),w)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return s+',transparent 100%)'}
- function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));const flats=fx.matches(FLAT)?[fx]:[...fx.querySelectorAll(FLAT)];
+ function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(fx.classList.contains('uvz')&&room.lay&&room.lay.isConnected)return;/* task LSP 25: a pinch holds the header; its lights follow the rows (lspUv) */if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));const flats=fx.matches(FLAT)?[fx]:[...fx.querySelectorAll(FLAT)];
   if(!els.length&&!flats.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
   const GN=room.gain||1,FAR=room.far||1,fr=fx.getBoundingClientRect(),k=(fx.offsetWidth&&fr.width/fx.offsetWidth)||1,ox=fr.left+fx.clientLeft*k,oy=fr.top+fx.clientTop*k,sx=fx.scrollLeft,sy=fx.scrollTop,cache=new Map(),
    loc=r=>({x:(r.left-ox)/k+sx,y:(r.top-oy)/k+sy,w:r.width/k,h:r.height/k}),
@@ -284,12 +284,31 @@
      if(m.type==='attributes'){/* 8 Dec (0.908 trace): a class written again with the same value (classList.add of a class that is there) is no change: it started a light pass 9 times a second with the Mixer open */if(m.attributeName==='class'&&m.oldValue===m.target.getAttribute('class'))continue;if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
      else{for(const n of m.addedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}for(const n of m.removedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}}}})
     .observe(fx,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['class','aria-pressed','hidden','style']})}
+ /* task LSP 25 (Ilja, 9 Dec 02:23): while pinch-zooming, the view engine holds the header's layout and only moves each row (transform) and
+    cuts it (clip-path) every frame (uvHdrPose, lane O); it moved the whole light layer by the list's tail offset, so the lights slid as one block.
+    (lights move with the CSS translate property, which adds to their own transform; a light reaching into the cut part of its row is hidden) Now each
+    light is given to the row it lies on when the pinch starts, and takes that row's move and cut in the same frame (a style write the engine
+    makes is seen as a mutation, before paint). Nothing is measured per frame but the rows' two style strings; at rest the lights are relit. */
+ const UVL={on:false,rows:null};
+ function lspUvRows(hd,lay){const rows=[];for(const el of hd.children){if(el===lay||!(el.classList.contains('hdr')||el.classList.contains('lhd')))continue;rows.push({el,t:el.offsetTop,h:el.offsetHeight,L:[],tr:null,cp:null})}
+  rows.sort((a,b)=>a.t-b.t);
+  for(const n of lay.children){const t=n.offsetTop,h=n.offsetHeight,c=t+h/2;let r=null;for(const q of rows){if(c>=q.t&&c<q.t+q.h){r=q;break}}if(!r){let d=1e9;for(const q of rows){const e=Math.min(Math.abs(c-q.t),Math.abs(c-q.t-q.h));if(e<d){d=e;r=q}}}if(r)r.L.push({n,t,h,cp:''})}
+  return rows}
+ function lspUvTick(){const hd=document.getElementById('hdrin');if(!hd)return;const room=ROOMS.find(q=>q.el===hd),lay=room&&room.lay;const on=hd.classList.contains('uvz')&&!!lay&&lay.isConnected;
+  if(!on){if(UVL.on){UVL.on=false;for(const r of UVL.rows||[])for(const l of r.L){l.n.style.translate='';l.n.style.visibility=''}UVL.rows=null;if(room){room.flatDirty=true;room.hot=false;try{lspRoom(room)}catch(e){console.error('light engine (LSP)',e)}}}return}
+  /* the view engine moves every child of the header while it holds, this layer too (as 'the rest below the tracks'): the layer stays, its lights move */
+  if(lay.style.transform)lay.style.transform='';
+  if(!UVL.on){UVL.on=true;UVL.rows=lspUvRows(hd,lay)}
+  for(const r of UVL.rows){const tr=r.el.style.transform,cp=r.el.style.clipPath;if(tr===r.tr&&cp===r.cp)continue;r.tr=tr;r.cp=cp;
+   const m=/translate3d\(\s*0(?:px)?\s*,\s*(-?[\d.]+)px/.exec(tr||''),dy=m?+m[1]:0,k=/inset\(\s*0(?:px)?\s+0(?:px)?\s+([\d.]+)px/.exec(cp||''),cut=k?+k[1]:0,bot=r.t+r.h-cut,T=dy?'0 '+dy.toFixed(2)+'px':'';
+   for(const l of r.L){if(l.n.style.translate!==T)l.n.style.translate=T;const c=l.t+l.h-bot>1.5?'hidden':'';if(c!==l.cp){l.cp=c;l.n.style.visibility=c}}}}
  function lspStart(){
   /* a new look repaints the buttons: read their colours again; a click or a key may have lit something anywhere */
   new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
   new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.body,{attributes:true,attributeFilter:['class','style','data-theme']});
   addEventListener('pointerup',lspSoon,{passive:true,capture:true});addEventListener('keyup',lspSoon,{passive:true,capture:true});
   try{lspSun()}catch(e){console.error('light engine (LSP), sun',e)}
+  {const hd=document.getElementById('hdrin');if(hd)new MutationObserver(ms=>{for(const m of ms)if(m.target===hd||m.target.parentElement===hd){lspUvTick();return}}).observe(hd,{subtree:true,attributes:true,attributeFilter:['style','class']})}
   addEventListener('resize',lspDirty,{passive:true});lspSoon()}
  /* ---- task LSP 10 (Ilja, 7 Dec 2026): the level meters light the fader caps of the mixer. In the fader designs with a solid cap (FD3D; Glass,
     Neon and In the groove are another task's) each cap carries a shading layer with the cap's own shape. The two level bars stand left and
