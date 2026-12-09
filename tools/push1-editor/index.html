@@ -43,6 +43,14 @@ button,select,input{font:inherit;color:inherit}
 .sw{display:grid;grid-template-columns:repeat(16,1fr);gap:2px}
 .sw i{display:block;aspect-ratio:1;border-radius:3px;cursor:pointer;outline:1px solid #0006}
 .sw i.on{outline:2px solid #fff;outline-offset:1px;z-index:1}
+.cdd{border:1px solid var(--line);border-radius:8px;background:#1d1e25}
+.cdd summary{display:flex;align-items:center;gap:8px;padding:6px 8px;cursor:pointer;list-style:none}
+.cdd summary i{width:34px;height:18px;border-radius:4px;outline:1px solid #0008}
+.cdd summary::after{content:"▾";margin-left:auto;color:var(--mut)}
+.cdp{padding:4px 8px 8px;max-height:340px;overflow:auto}
+.cdp h4{margin:8px 0 3px;font:600 11px sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
+.cdp .sw{grid-template-columns:repeat(8,1fr);gap:3px}
+.cdp .tc{display:block;width:100%;margin-top:6px;background:#242633;border:1px solid var(--line);border-radius:6px;padding:5px;cursor:pointer;color:#e9e9ef}
 .bi{display:grid;grid-template-columns:62px repeat(6,1fr);gap:3px;align-items:center;font-size:11px;color:var(--mut)}
 .bi i{display:block;height:18px;border-radius:4px;cursor:pointer;outline:1px solid #0006}
 .bi i.on{outline:2px solid #fff}
@@ -525,14 +533,25 @@ function p1eActFill(c,cur,filter,q){
   for(const[g,l]of P1E_ACT){const f=l.filter(([k,nm])=>ok(k,nm,g)&&!(words.length===0&&sug.includes(k)));if(!f.length)continue;h+='<div class="ag">'+esc(g)+'</div>'+f.map(([k])=>item(k)).join('');n+=f.length}
   el.innerHTML=n?h:'<div class="none">Nothing found. Try another word, for example “mute”, “tempo” or “clip”.</div>';
   const on=el.querySelector('.ai.on');if(on&&!q)on.scrollIntoView({block:'nearest'})}
-function p1eWaveRow(v,slot){const w=v&&v.wv;return'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="wv"><option value="">Steady or blink</option><option value="1"'+(w?' selected':'')+'>Wave glow</option></select>'+
-  (w?'<select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((v.ws==null?1:v.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select>':'')+'</div>'}
+const P1E_GRP=(()=>{const G=[['Off, white and grey'],['Red'],['Orange and brown'],['Yellow'],['Lime'],['Green'],['Teal and cyan'],['Blue'],['Purple'],['Pink']],hsl=h=>{const r=parseInt(h.slice(0,2),16)/255,g=parseInt(h.slice(2,4),16)/255,b=parseInt(h.slice(4,6),16)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let H=0;
+  if(d){H=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;H=(H*60+360)%360}return[H,mx?d/mx:0,mx]};
+  const o=G.map(g=>({n:g[0],l:[]}));
+  P1E_PAL.forEach((c,i)=>{const[H,S,V]=hsl(c.replace('#',''));let k;
+    if(S<.2||V<.05)k=0;else k=H<15||H>=345?1:H<40?2:H<70?3:H<110?4:H<165?5:H<200?6:H<255?7:H<300?8:9;o[k].l.push([i,V,S])});
+  o.forEach(g=>g.l.sort((a,b)=>b[1]-a[1]||b[2]-a[2]));return o})();
+function p1eColName(i){if(i===-1)return'Track colour';for(const g of P1E_GRP){const k=g.l.findIndex(x=>x[0]===i);if(k>=0)return g.n+' '+(k+1)+' of '+g.l.length}return'Colour '+i}
+function p1eColDD(cur,slot){const i=cur.c|0;
+  return'<details class="cdd"><summary><i style="background:'+(cur.c===-1?'linear-gradient(90deg,#f55,#fb5,#5d5,#59f)':P1E_PAL[i])+'"></i>'+esc(i===0&&cur.c!==-1?'Off (dark)':p1eColName(cur.c))+'</summary><div class="cdp">'+
+    '<button class="tc" data-slot="'+slot+'" data-trk="1">Track colour (uses each track’s own colour)</button>'+
+    P1E_GRP.map(g=>g.l.length?'<h4>'+g.n+'</h4><div class="sw" data-slot="'+slot+'">'+g.l.map(([k])=>'<i style="background:'+P1E_PAL[k]+'" title="'+esc(p1eColName(k))+'" data-c="'+k+'" class="'+(i===k&&cur.c!==-1?'on':'')+'"></i>').join('')+'</div>':'').join('')+'</div></details>'}
+function p1eMotion(cur,slot){const an=cur.an||'';const B=[['','Steady'],['wave','Wave glow'],['pulse','Pulse'],['blink','Blink']];
+  return'<div class="seg2" style="margin-top:6px">'+B.map(([k,n])=>'<button data-slot="'+slot+'" data-an="'+k+'" class="'+(an===k?'on':'')+'">'+n+'</button>').join('')+'</div>'+
+    (an==='wave'?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((cur.ws==null?1:cur.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select></div>':
+     an?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="sp">'+P1E_SPD.map((s,i)=>'<option value="'+i+'"'+((cur.sp|0)===i?' selected':'')+'>every '+s+' note</option>').join('')+'</select></div>':'')}
+function p1eWaveRow(v,slot){const w=v&&v.wv;return'<div class="seg2" style="margin-top:6px"><button data-slot="'+slot+'" data-wv="" class="'+(w?'':'on')+'">Steady or blink</button><button data-slot="'+slot+'" data-wv="1" class="'+(w?'on':'')+'">Wave glow</button></div>'+
+  (w?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((v.ws==null?1:v.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select></div>':'')}
 function p1eLedPicker(c,v,slot){
-  if(c.led==='rgb'){const cur=v||R(0);let h='<div class="sw" data-slot="'+slot+'">';
-    P1E_PAL.forEach((col,i)=>h+='<i style="background:'+col+'" title="Colour '+i+'" data-c="'+i+'" class="'+((cur.c|0)===i?'on':'')+'"></i>');h+='</div>';
-    h+='<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="an"><option value="">Steady</option><option value="pulse"'+(cur.an==='pulse'?' selected':'')+'>Pulse</option><option value="blink"'+(cur.an==='blink'?' selected':'')+'>Blink</option><option value="wave"'+(cur.an==='wave'?' selected':'')+'>Wave glow</option></select>'+
-      (cur.an==='wave'?'<select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((cur.ws==null?1:cur.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select>':
-      '<select data-slot="'+slot+'" data-k="sp">'+P1E_SPD.map((s,i)=>'<option value="'+i+'"'+((cur.sp|0)===i?' selected':'')+'>every '+s+' note</option>').join('')+'</select>')+'</div>';
+  if(c.led==='rgb'){const cur=v||R(0);let h=p1eColDD(cur,slot)+p1eMotion(cur,slot);
     if(cur.c===-1)h+='<div class="note">Uses the track’s own colour.</div>';return h}
   if(c.led==='bi'){const n=(v&&v.v)|0;let h='<div class="bi" data-slot="'+slot+'"><span></span>'+['Dim','Dim ~','Dim ~~','Bright','Bright ~','Bright ~~'].map(s=>'<span style="text-align:center">'+s+'</span>').join('');
     P1E_BI.forEach(([nm,col],k)=>{h+='<span>'+nm+'</span>';for(let s=0;s<6;s++){const val=k*6+s+1;h+='<i data-v="'+val+'" class="'+(n===val?'on ':'')+(s%3===1?'bS':s%3===2?'bF':'')+'" style="background:'+col+';opacity:'+(s<3?.45:1)+'" title="'+nm+', '+P1E_BIST[s]+'"></i>'}});
@@ -617,6 +636,8 @@ function p1eSideWire(c){
   const setv=(slot,fn)=>{if(slot.startsWith('role:')){const r=slot.slice(5),G=P1E.grid[UIx.pm];G.roles[r]=G.roles[r]||R(0);fn(G.roles[r]);p1eSave();p1eRender();return}
     p1eEdit(c,e=>{e[slot]=e[slot]||(c.led==='rgb'?R(0):L(0));fn(e[slot])})};
   sd.querySelectorAll('.sw').forEach(w=>w.onclick=ev=>{const i=ev.target.dataset.c;if(i==null)return;setv(w.dataset.slot,o=>o.c=+i)});
+  sd.querySelectorAll('.tc[data-trk]').forEach(b=>b.onclick=()=>setv(b.dataset.slot,o=>o.c=-1));
+  sd.querySelectorAll('.seg2 button[data-slot]').forEach(b=>b.onclick=()=>setv(b.dataset.slot,o=>{if(b.dataset.an!=null){o.an=b.dataset.an||undefined}else o.wv=b.dataset.wv?1:undefined}));
   sd.querySelectorAll('select[data-slot]').forEach(s=>s.onchange=()=>setv(s.dataset.slot,o=>{const k=s.dataset.k;if(k==='an')o.an=s.value||undefined;else if(k==='wv')o.wv=s.value?1:undefined;else if(k==='ws')o.ws=+s.value;else o.sp=+s.value}));
   sd.querySelectorAll('.bi').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot,o=>o.v=+v)});
   sd.querySelectorAll('.st').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot||ev.target.dataset.slot,o=>o.v=+v)});
