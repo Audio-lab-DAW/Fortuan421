@@ -25,3 +25,4 @@ v0.957 live fix: the selected track on the Push pulses smoothly from dim to full
 v0.958 task LSP 27: Solo on the tracks follows the theme colour, like Solo in the Mixer
 v0.961 task LNV: the master volume is one control in the tracks view, the Mixer and the transport; Push knobs and faders move every copy of a control at once (no Mixer lag)
 v0.963 task MPS: the loudness map stays calm while a Push or MIDI knob turns (measures once the knob rests, no dimming), 'updating' without a percentage
+v0.964 task LSP 31: realistic light, one engine: lit buttons light the edges and sunk-in walls that face them (thin, fast falloff, no blur); track lights no longer vanish while zooming
