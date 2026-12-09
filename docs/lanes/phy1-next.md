@@ -6,4 +6,4 @@ Rules: git pull --rebase before editing and before every push; append only to do
 Done: 1 Prism (run 1): prism.py, section 1 of physical-dsp.md, 10 presets (2nd-order all-pass chain placed by density; 32-sample feedback delay).
 Done: 2 Resonant Matter (run 1): modal.py, section 2 (ratios verified, bar 5th = 13.344, glass bowl factor n, Strike default 36, Bloom = conserved power budget), 14 presets.
 Done: 3 Filament (run 1): waveguide.py, section 3 of physical-dsp.md, 12 presets (key fila). Jet tube is a saturating full-period loop (decision), stiff string M = 32 all-pass stages.
-Next: 4 docs/physical-listen.html (short renders of our own sounds for Prism, Resonant Matter, Filament; our own wavs/base64 only, small), then log 'task PHY1 complete' (final numbers + plain 'Test on your Mac' list) and disable the scheduled task 'Task PHY1' (no tool: ONE line for the scheduling chat).
+Done: 4 listening page (run 2). task PHY1 complete logged; lane is finished, any later run ends at once.

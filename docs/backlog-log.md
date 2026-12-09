@@ -16042,3 +16042,9 @@ Summary line: task NB: device displays that read their own analyser (Blur's ring
 - task CW complete. Left, not cloud work: row 22 (needs the user), 23 (lanes A and K), 7, 9, 14 (Mac or task EQS), and two checks for a Mac trace written in row 15. No app change, no new version.
 - Test on your Mac: nothing new to test from this step (no app change). If you record a Performance report with the Mixer open while playing, send it to the scheduling chat: row 15's two Mac checks read it.
 - Summary line: task CW complete: row 15 closed for the cloud (the cloud's glass cost is the cloud's software compositing, not the Mac's; only one glass engine draws now), rows 16-18 closed; no app change; left: 22 (user), 23 (lanes A/K), 7/9/14 (Mac/EQS).
+
+## task PHY1 listening page and complete (9 Dec 2026)
+- docs/physical-listen.html: 12 short renders (4 presets each of Prism, Resonant Matter, Filament), our own sounds only, 24 kHz mono, 1.8 s, about 1.4 MB. Lattice skipped, Cortex paused as instructed.
+- Final numbers: Prism 10 presets, Resonant Matter 14, Filament 12 (36 recipes in docs/physical-presets.json); sections 1 to 3 of docs/physical-dsp.md; lab code in tools/phy-lab/.
+- Test on your Mac: 1) open docs/physical-listen.html in a browser and play the 12 clips. 2) Prism: Laser Down should chirp falling, Laser Up rising, Kick Punch adds a short click only on the attack. 3) Resonant Matter: Marimba short and warm, Vibraphone long, Glass Harp bowl-like. 4) Filament: Nylon Pluck soft, Steel Harp bright, Stiff Piano String slightly inharmonic. Tell the scheduling chat which clips sound wrong.
+- Summary line: task PHY1 complete: Prism, Resonant Matter and Filament sections and presets plus the listening page are on main; Task PHY1 needs switching off.
