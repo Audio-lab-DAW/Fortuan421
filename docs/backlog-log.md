@@ -15921,3 +15921,13 @@ Summary line: task GEM: added Resonance Suppressor user manual page (`docs/manua
 - tools/phy-lab/prism.py: chain of 2nd-order all-pass sections placed by density (group delay = sections per Hz), so Spread and both directions work; band split by x - band (exact), transient gate, feedback with a fixed 32-sample loop delay, sweep per 32-sample block. Verified: |H| = 1 to 2e-13, analytic group delay = numeric phase derivative, noise rms 0.9997, bypass exact to 4e-16, feedback 95 % stable. Section 1 of docs/physical-dsp.md (formulas, constants, reference numbers), 10 presets in docs/physical-presets.json.
 - Lattice skipped, Cortex paused (the user, 9 Dec 04:15). PHY2 can start Prism.
 - Summary line: task PHY1: Prism section and 10 presets are on main (docs/physical-dsp.md section 1); PHY2 can build `prism`.
+
+## 9 December 2026, task RG: release gate on GitHub, v0.938 nightly full suite failed (a warning, nothing blocked)
+- Snapshot 0adc9dbe77 (v0.938) against v0.933; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/48215219810 (logs in its artifacts).
+- Failed: c start-up smoke test (mackie-loop,mackie-loop-on,noise; 60 s idle, mouse over the window) [smoke-4]: not clean: mackie-loop-on
+- Failed: b UI tests 1/10 (56 run, 1 skipped) [ui-1]: regressions: taskDV_3.py
+- Failed: b UI tests 8/10 (55 run, 1 skipped) [ui-8]: regressions: taskSND_12.py
+- Harness: UI test shards without a result: 8 of 10 came back
+- Likely: taskDV_3.py: the test was last changed by: 92c1375f tools and docs (task WS-F, lane Q): the Fractals test song in tools/test-songs (project, fractals.jso
+- Likely: taskSND_12.py: the test was last changed by: 59973017 v0.523: task SND-12: analog Hi-Fi voice in the pooled engine: band-limited saw, square and triangle, 
+- Installed apps keep v0.933. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
