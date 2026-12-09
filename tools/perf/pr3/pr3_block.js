@@ -321,18 +321,24 @@ function pr3FrOn(){return pr3NoGl()&&UI.pr3Fr!==false}
 function pr3FrDraw(){const w=document.getElementById('mixWin');if(!w||w.hidden||!pr3FrOn()){if(PR3F.cv&&PR3F.cv.isConnected)PR3F.cv.remove();if(w)w.classList.remove('pr3fr');return}
   let c=PR3F.cv;if(!c||c.parentElement!==w){c=PR3F.cv||document.createElement('canvas');c.className='pr3Fr';c.setAttribute('aria-hidden','true');PR3F.cv=c;PR3F.g=null;w.prepend(c)}
   if(!w.classList.contains('pr3fr'))w.classList.add('pr3fr');
-  const R=w.getBoundingClientRect();if(R.width<20||R.height<20)return;const W=Math.max(8,Math.round(R.width/8/ZOOM)),H=Math.max(8,Math.round(R.height/8/ZOOM));
+  const R=w.getBoundingClientRect();if(R.width<20||R.height<20)return;const W=Math.max(8,Math.round(R.width/3/ZOOM)),H=Math.max(8,Math.round(R.height/3/ZOOM));
   if(c.width!==W||c.height!==H){c.width=W;c.height=H;PR3F.g=null}const g=PR3F.g||(PR3F.g=c.getContext('2d',{alpha:false}));
   g.setTransform(1,0,0,1,0,0);g.filter='none';g.globalAlpha=1;g.fillStyle='rgb(14,16,20)';g.fillRect(0,0,W,H);
   try{const A=arr.getBoundingClientRect();if(A.width>4&&arr.width>4){const sx=W/R.width,sy=H/R.height,m=1.06,cx=W/2,cy=H/2,kx=arr.width/A.width,ky=arr.height/A.height;
     /* the part of the song view under the window, magnified m times about the window's middle */
     const x0=Math.max(A.left,R.left),y0=Math.max(A.top,R.top),x1=Math.min(A.right,R.right),y1=Math.min(A.bottom,R.bottom);
-    if(x1>x0&&y1>y0){g.filter='blur(1.2px)';g.globalAlpha=.75;const dx=cx+((x0-R.left)*sx-cx)*m,dy=cy+((y0-R.top)*sy-cy)*m;
+    if(x1>x0&&y1>y0){g.filter='blur(.7px)';g.globalAlpha=.8;const dx=cx+((x0-R.left)*sx-cx)*m,dy=cy+((y0-R.top)*sy-cy)*m;
       g.drawImage(arr,(x0-A.left)*kx,(y0-A.top)*ky,(x1-x0)*kx,(y1-y0)*ky,dx,dy,(x1-x0)*sx*m,(y1-y0)*sy*m);g.filter='none';g.globalAlpha=1}}}catch(e){}
   /* sheen: light along the top, a soft dark fall towards the bottom, faint light on the side rims */
   let gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'rgba(255,255,255,.16)');gr.addColorStop(.06,'rgba(255,255,255,.05)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=gr;g.fillRect(0,0,W,H);
   gr=g.createLinearGradient(0,0,W,0);gr.addColorStop(0,'rgba(255,255,255,.07)');gr.addColorStop(.03,'rgba(255,255,255,0)');gr.addColorStop(.97,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(255,255,255,.07)');g.fillStyle=gr;g.fillRect(0,0,W,H)}
-setInterval(()=>{try{const w=document.getElementById('mixWin');if(!w||w.hidden||document.hidden){if(PR3F.cv&&PR3F.cv.isConnected&&(!w||!pr3FrOn()))pr3FrDraw();return}
-  const now=performance.now();if(!play.on&&now-PR3F.t<1000&&!dirty)return;PR3F.t=now;pr3FrDraw()}catch(e){}},200);
+/* 9 Dec (Ilja: the blur was too strong and coarse, and it lagged while the window moved): the canvas is now 1/3 of the window (finer), blurred
+   only ~2 px on screen, and redrawn on every frame while the window moves or resizes (the picture behind follows at once), about 30 times a
+   second while the song plays (content behind the glass may be a little slower), once a second when stopped. */
+let pr3FrK='',pr3FrRaf=0;
+function pr3FrLoop(now){pr3FrRaf=requestAnimationFrame(pr3FrLoop);try{const w=document.getElementById('mixWin');if(!w||w.hidden||document.hidden){if(PR3F.cv&&PR3F.cv.isConnected&&(!w||!pr3FrOn()))pr3FrDraw();return}
+  const st=w.style,k=st.left+'|'+st.top+'|'+st.width+'|'+st.height+'|'+st.transform,moved=k!==pr3FrK;pr3FrK=k;
+  const gap=moved?0:play.on?32:(dirty?200:1000);if(now-PR3F.t<gap)return;PR3F.t=now;pr3FrDraw()}catch(e){}}
+if(!pr3FrRaf)pr3FrRaf=requestAnimationFrame(pr3FrLoop);
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */

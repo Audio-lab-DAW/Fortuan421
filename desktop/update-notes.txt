@@ -11,3 +11,4 @@ v0.864 task PR2: the performance report records 15, 30, 60 (default) or 120 seco
 v0.934 task LSP 24: no more ghost lights under the track headers (controls hidden or cut off by the header get no light, also while zooming); a row of header controls stays until about a fifth of it is cut off
 v0.935 track controls: every ready-made layout (Everything, Mixing, Minimal, Standard, Reset) now places all its controls, in Normal, Compact and Per track; the Drag and drop tray stays usable and shows the Track icon.
 v0.936 task LSP 25: the track lights follow the tracks during a trackpad pinch zoom (the zoom moved the whole light layer as one block)
+0.937: Mixer level bars and slots without grain; frost finer, softer blur, redrawn every frame while the window moves (task MXQ)
