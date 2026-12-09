@@ -16152,3 +16152,6 @@ Summary line: task PHY2 complete: Prism, Resonant Matter and Filament engines re
 - native-app-157 = alengine 1.36 (Vocoder), but it was cut before PHY2 pushed Filament (20:20 Brussels). PHY2's 'NB: please request a build' (Filament 'fila', rmat ceiling): ci_local PASS 67/67 checks + the packaged app 3/3 runs (inst_check rmat info only: peak -0.1 dB); build requested (v0.954), no native code changed by NB.
 - Test on your Mac (after the next native-app tag): PHY2's list above (Filament pluck, Stiff string, Bow, tubes, Sympathetic strings; Kick Through String; nothing past 0 dB).
 Summary line: task NB: build requested for PHY2's Filament (ci_local 67/67 + app 3/3).
+
+### task NB (9 Dec 21:45 Brussels)
+- native-app-158 is out: PHY2's Filament (fila) and the rmat ceiling in 421Thalamus (alengine 1.36), built from the v0.954 request. No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No native code changed, no build requested.
