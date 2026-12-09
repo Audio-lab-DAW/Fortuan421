@@ -58,6 +58,7 @@ P1M.on=(d,c,a)=>{const b=p1b(d),s=P1M.st;
 P1M.levels=(led,v)=>{if(led==='single')return[0,1,127];if(led==='bi'){const g=Math.floor(((v.v|0)-1)/6)*6;return[0,g+1,g+4]}
   const k=v.c|0;if(k===3||k<=2&&k>0)return[0,1,2,3];if(k>=4&&k<=63){const g=k-((k-4)%4);return[0,g+3,g+2,g+1]}return[0,k]};
 P1M.WSEC=[4,2.5,1.6,1,.6];
+P1M.RB=[5,9,13,17,21,25,29,33,37,41,45,49,53,57];   /* rainbow: palette colours around the colour wheel, one full turn per period */
 P1M.val=(d,c,v)=>{if(!v)return 0;if(c.led==='rgb'){if(v.c===-1){const t=P1M.trk(d,c.idx);return t?p1Col(t.color):0}return v.c|0}
   if(c.led==='single')return v.v===4?127:v.v|0;return v.v|0};
 function p1mLights(d){if(!d||!d.p1||ctlOff(d)||!P1M.use())return;const wv=[];
@@ -65,13 +66,14 @@ function p1mLights(d){if(!d||!d.p1||ctlOff(d)||!P1M.use())return;const wv=[];
     if(!e||e.a==='none'){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
     if((c.grp==='up'||c.grp==='lo')&&!P1M.trk(d,c.idx)){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
     const on=P1M.on(d,c,e.a),v=on?(e.on||e.off):e.off;if(!v){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
+    const rb=c.led==='rgb'&&v.an==='rainbow';if(rb){wv.push({num,lv:P1M.RB,ws:v.ws,rb:true});continue}
     const wave=c.led==='rgb'?v.an==='wave':!!v.wv,val=P1M.val(d,c,v);
     if(wave&&val>0){wv.push({num,lv:P1M.levels(c.led,c.led==='rgb'?{c:val}:v),ws:v.ws});continue}
     if(c.led==='rgb'&&v.an&&v.an!=='wave'&&val>0){if(P1M.sent[num]!==val){P1M.sent[num]=val;p1Raw(d,[st,num,val])}p1Raw(d,[st|((v.an==='pulse'?6:11)+Math.min(4,v.sp|0)),num,v.an==='blink'?0:Math.max(1,val)]);continue}
     if(P1M.sent[num]!==val){P1M.sent[num]=val;p1Raw(d,[st,num,val])}}
-  P1M.wv=wv;P1M.dev=d;if(wv.length&&!P1M.iv)P1M.iv=setInterval(P1M.tick,60);if(!wv.length&&P1M.iv){clearInterval(P1M.iv);P1M.iv=0}}
+  P1M.wv=wv;P1M.dev=d;if(wv.length&&!P1M.iv)P1M.iv=setInterval(P1M.tick,40);if(!wv.length&&P1M.iv){clearInterval(P1M.iv);P1M.iv=0}}
 P1M.tick=()=>{const d=P1M.dev;if(!d||!d.p1||ctlOff(d)||!P1M.use()){clearInterval(P1M.iv);P1M.iv=0;return}const t=performance.now()/1000;
-  for(const w of P1M.wv){const per=P1M.WSEC[w.ws==null?1:w.ws],ph=(1-Math.cos(2*Math.PI*t/per))/2,L=w.lv,val=L[Math.min(L.length-1,Math.floor(ph*L.length))];
+  for(const w of P1M.wv){const per=P1M.WSEC[w.ws==null?1:w.ws],ph=w.rb?(t/per)%1:(1-Math.cos(2*Math.PI*t/per))/2,L=w.lv,val=L[Math.min(L.length-1,Math.floor(ph*L.length))];
     if(P1M.sent[w.num]===val)continue;P1M.sent[w.num]=val;p1Raw(d,[0xB0,w.num,val])}};
 {const _b=p1Btns;p1Btns=function(d){const r=_b.apply(this,arguments);try{if(d&&d.p1&&P1M.use()){P1M.sent={};p1mLights(d)}}catch(e){console.error('Fortuan 4:2:1 Push 1 mapping',e)}return r}}
 /* messages: a button runs its mapped action */

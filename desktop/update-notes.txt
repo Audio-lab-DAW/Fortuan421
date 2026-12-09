@@ -15,3 +15,4 @@ v0.882 live fix: the Level view at the bottom snaps to the meters' width or to t
 v0.880 live fix: the transport bar's top edge and everything on it sit 1 px lower; the bottom stays, so the bar is 1 px thinner.
 v0.879 live fix: the selected mixer channel lights up softly in its own colour, like a selected track, with a faint outline in that colour instead of the amber ring.
 v0.951 live fix: the Push 1 follows the mapping made in the Push 1 editor (Settings > MIDI controllers: load a mapping file): mode buttons open Device, Mixer, Track controls, Piano roll and Browser, track rows, transport and edit buttons run their mapped action, and the lights are bright when off and wave when on.
+v0.954 live fix: the selected track on the Push glides through every colour (rainbow) instead of pulsing, in the Push 1 editor and on the Push.
