@@ -6639,12 +6639,21 @@ const mpqWait=ms=>new Promise(r=>setTimeout(r,ms));
 function mpqState(g,w,h){const MH=mshOf(),y=AY+TOTH+MSY0-V.y;if(y>h||y+MH<AY)return;const D=MAP.d,n=performance.now();
   if(D&&!MPQ.run&&!MAP.tm&&!MAP.et&&n-MPQ.chk>2000&&AOS.fg&&!IBCTX&&!play.on){MPQ.chk=n;try{const H=mpqHashes(D);let t=0;for(let ci=0;ci<H.length;ci++)if(D.h[ci]!==H[ci])t++;MPQ.todo=t;MPQ.nch=H.length;if(t)mapSchedule(60)}catch(e){}}
   if(MH<30||!D)return;const view=UI.mapView||'loud';g.save();g.font='600 9px Inter,system-ui,sans-serif';const x=Math.max(X0,0)+10+g.measureText('MASTER · '+({loud:'loudness map',wave:'waveform',color:'colour waveform',outline:'outline waveform'}[view]||'')).width,nch=Math.max(1,MPQ.nch),todo=Math.min(nch,MPQ.todo);
-  if(todo>0){g.fillStyle='rgba(255,255,255,.5)';g.fillText(' · updating '+Math.min(99,Math.floor((nch-todo)/nch*100))+' %',x,y+11)}else{g.fillStyle='rgba(62,207,142,.8)';g.fillText(' · up to date',x,y+11)}g.restore()}
+  if(todo>0){g.fillStyle='rgba(255,255,255,.5)';g.fillText(' · updating',x,y+11)}else{g.fillStyle='rgba(62,207,142,.8)';g.fillText(' · up to date',x,y+11)}g.restore()}
 {const _d=drawMasterLane;drawMasterLane=function(g,w,h){const r=_d.apply(this,arguments);try{mpqState(g,w,h)}catch(e){}return r}}
 /* the glass engine's copy of the lane is rebuilt when the map's values change (its own check only counts measured cells, and not while playing) */
 {const _q=uvXQuick;uvXQuick=function(){return gleStr(_q.apply(this,arguments),'mq'+MPQ.gen)}}
 function mapSchedule(ms){MPQ.chg++;if(!MAP.et)MAP.et=setTimeout(()=>{MAP.et=0;try{mapEstimate()}catch(e){}},30);clearTimeout(MAP.tm);MAP.tm=setTimeout(()=>{MAP.tm=0;if(MPQ.run){MAP.again=1;return}if(IBCTX)return;mapAnalyze()},ms||150)}
 const MAPCH=16,MAPPRE=1;
+/* ===== task MPS (9 Dec 2026, the user: turning a Push knob such as a release made the loudness map update all the time and blink under the clips;
+   "I want it to look seamless and fluid"): a controller knob or fader (Push, learned MIDI; AQO.g is stamped by ctlIn and p1bCc) counts as hands on
+   the song like a mouse drag: the map follows the move with its instant estimate and measures only once the knob has rested for 0.6 s.
+   Out-of-date cells keep full strength (no dimming), and the state text says "updating" without a percentage. ===== */
+const MPS={rest:600};
+const mpsKnob=()=>{const g=typeof AQO==='object'&&AQO?AQO.g:-1e9;return performance.now()-g<MPS.rest};
+{const _h=mpqHands;mpqHands=function(){return mpsKnob()||_h.apply(this,arguments)}}
+{const _s=mapSchedule;mapSchedule=function(ms){if(mpsKnob()){const k=performance.now()-AQO.g;ms=Math.max(ms||150,MPS.rest+50-k)}return _s.call(this,ms)}}
+/* ===== end of task MPS ===== */
 /* how far back to start rendering a piece so notes that are still ringing at its start are heard (pads, held bass) */
 function mapPre(b){let pre=MAPPRE;for(const t of S.tracks){if(!t.inst)continue;for(const c of t.clips){if(c.mute||!c.notes||c.start>=b||c.start+c.len<=b)continue;for(const n of c.notes){if(n.m||n.s<c.off)continue;const nb=c.start+n.s-c.off;if(nb<b&&nb+n.l>b)pre=Math.max(pre,b-nb+.25)}}}return Math.min(32,pre)}
 const mapSigs=()=>{const m=new Map(),mod=new Set();/* a parameter that a modulator (or a modulated macro) keeps moving is not an edit: leave it out, or the map would be re-measured for ever */
@@ -6702,7 +6711,7 @@ function drawMasterLane(g,w,h){
   const colW=view==='loud'?2:1,cells=Math.max(1,Math.round(4*colW/V.ppb)),spc=Math.max(1,4/V.ppb*colW);
   let pmx=0,pmn=0;
   for(let x=X0;x<w;x+=colW){const bb=V.x+(x-X0)/V.ppb;if(bb<0)continue;const i0=Math.floor(bb*4);
-    if(view==='loud'){if(!D||i0>=D.N)continue;let lu=-120,pk=0,meas=false;const mgd=20*Math.log10(Math.max(1e-6,MG));for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]===2)meas=true}
+    if(view==='loud'){if(!D||i0>=D.N)continue;let lu=-120,pk=0,meas=false;const mgd=20*Math.log10(Math.max(1e-6,MG));for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]>=2)meas=true}
       lu+=mgd;const f=clamp((lu+48)/48,0,1);if(f<=0)continue;const hh2=f*amp,pd=pk>0?20*Math.log10(pk*MG):-120,clip=pd>=-.1;g.globalAlpha=meas?1:.42;g.fillStyle=heatCol(f);g.fillRect(x,base-hh2,colW,hh2);
       if(meas&&pd>-48){const py=base-clamp((pd+48)/48,0,1)*amp;g.fillStyle=clip?'#ff1d6e':'rgba(235,240,250,.55)';g.fillRect(x,py,colW,clip?2:1)}g.globalAlpha=1;continue}
     if(!D||i0>=D.N)continue;let mn=0,mx=0,lo=0,md=0,hi=0,n=0;for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.mn[i]<mn)mn=D.mn[i];if(D.mx[i]>mx)mx=D.mx[i];lo+=D.lo[i];md+=D.mid[i];hi+=D.hi[i];n++}
@@ -8655,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.962',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.963',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -38166,7 +38175,7 @@ function uvXTop(L){const BIG=1e6,out=[],P=loopShow();
   const D=MAP.d,MH=mshOf(),y=TOTH+MSY0,view=UI.mapView||'loud';L.lanes.push({y,h:MH,color:gleCol('#121418')});L.lanes.push({y,h:1,color:[207/255,211/255,219/255,.3]});
   if(D&&D.N){const MG=masterGain(),pad=Math.max(3,Math.round(MH*.08)),mid=y+MH/2,hh=MH/2-pad,base=y+MH-pad,amp=Math.max(6,MH-pad*2-8),cb=Math.max(1,Math.ceil(D.N/UVXM.cols)),mgd=20*Math.log10(Math.max(1e-6,MG)),wc=[205/255,212/255,225/255,1];
     for(let i0=0;i0<D.N;i0+=cb){const x=i0/4,w=Math.min(cb,D.N-i0)/4,i1=Math.min(D.N,i0+cb);
-      if(view==='loud'){let lu=-120,meas=false;for(let i=i0;i<i1;i++){if(D.lu[i]>lu)lu=D.lu[i];if(D.st[i]===2)meas=true}const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;
+      if(view==='loud'){let lu=-120,meas=false;for(let i=i0;i<i1;i++){if(D.lu[i]>lu)lu=D.lu[i];if(D.st[i]>=2)meas=true}const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;
         out.push({x,y:base-f*amp,w,h:f*amp,color:gleCol(heatCol(Math.round(f*32)/32)),alpha:meas?1:.42});continue}
       let mn=0,mx=0,lo=0,md=0,hi=0;for(let i=i0;i<i1;i++){if(D.mn[i]<mn)mn=D.mn[i];if(D.mx[i]>mx)mx=D.mx[i];lo+=D.lo[i];md+=D.mid[i];hi+=D.hi[i]}
       const a1=Math.tanh(mx*MG*1.3)*hh,a2=Math.tanh(-mn*MG*1.3)*hh;if(a1+a2<.4)continue;let col=wc;
@@ -38176,7 +38185,7 @@ function uvXTop(L){const BIG=1e6,out=[],P=loopShow();
 {const _sig=gleSig;gleSig=function(){let h=_sig.apply(this,arguments);if(!UVX.on)return h;const P=loopShow(),D=MAP.d;if(D&&!D._uvx)D._uvx=++UVXM.id;
   return gleStr(h,'uvt'+(P?P.a+','+P.b+','+(P.on?1:0):'-')+'|'+(UI.mapView||'loud')+'|'+mshOf()+'|'+Math.round(masterGain()*1000)+'|'+(D?D._uvx+':'+D.N:'-'))}}
 /* task QA 25 (lane A, for lane O): the measured count is kept while playing, so Play and Stop alone do not change the hash */
-{const _q=uvXQuick;uvXQuick=function(){let h=_q.apply(this,arguments);const D=MAP.d;if(D&&D.st){if(!play.on||UVXM.md!==D){let m=0;for(let i=0;i<D.N;i+=4)if(D.st[i]===2)m++;UVXM.m=m;UVXM.md=D}h=gleStr(h,'m'+UVXM.m)}return h}}
+{const _q=uvXQuick;uvXQuick=function(){let h=_q.apply(this,arguments);const D=MAP.d;if(D&&D.st){if(!play.on||UVXM.md!==D){let m=0;for(let i=0;i<D.N;i+=4)if(D.st[i]>=2)m++;UVXM.m=m;UVXM.md=D}h=gleStr(h,'m'+UVXM.m)}return h}}
 {const _b=gleBuild;gleBuild=function(){const L=_b.apply(this,arguments);if(UVX.on&&L&&L.clips)try{uvXTop(L)}catch(e){console.error('AudioLab glass content (top)',e)}return L}}
 /* the ruler strip: where it is on the page (with GLF's slow read), its copy after the frame */
 function uvRRect(){UVR.R=null;if(!UVR.on||!arr||!arr.isConnected||!arr.width||!arr.height||AY-TY<4)return;const r=arr.getBoundingClientRect();if(r.width<8||r.height<8)return;
@@ -57881,7 +57890,7 @@ function lfOvwLoud(g,w,h,e){if(!(e>0))return;const right=!!UI.tracksRight,cw=HDR
   g.beginPath();g.rect(Xc,y0+1,aw,LFOVL-1);g.clip();
   const MG=masterGain(),mgd=20*Math.log10(Math.max(1e-6,MG)),base=y1-3,amp=LFOVL-7;g.fillStyle='rgba(255,255,255,.07)';g.fillRect(Xc,base,aw,1);
   if(D){const colW=2,cells=Math.max(1,Math.round(4*colW/pe));for(let x=Xc;x<Xc+aw;x+=colW){const bb=(x-xo)/pe;if(bb<0)continue;const i0=Math.floor(bb*4);if(i0>=D.N)break;let lu=-120,meas=false;
-    let pk=0;for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]===2)meas=true}const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;g.globalAlpha=e*(meas?1:.42);g.fillStyle=lfLoudCol(f,pk>0?20*Math.log10(pk*MG):-120);g.fillRect(x,base-f*amp,colW,f*amp)}}
+    let pk=0;for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]>=2)meas=true}const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;g.globalAlpha=e*(meas?1:.42);g.fillStyle=lfLoudCol(f,pk>0?20*Math.log10(pk*MG):-120);g.fillRect(x,base-f*amp,colW,f*amp)}}
   g.restore();g.textBaseline='alphabetic'}
 {const _p=ovwPaint;ovwPaint=function(g,w,h,e){const r=_p.apply(this,arguments);try{lfOvwLoud(g,w,h,e)}catch(err){}return r}}
 /* live fix (6 Dec, the user): the start splash stays 2.5 s after loading, with no 'Click to continue' line (a click or key still skips it) */
@@ -57893,7 +57902,7 @@ function lfLoudCol(f,pd){/* green for most levels; blue only in quiet parts (bel
 {const _d=drawMasterLane;drawMasterLane=function(g,w,h){if((UI.mapView||'loud')!=='loud'||!MAP.d)return _d.apply(this,arguments);const hc=heatCol;heatCol=()=>'rgba(0,0,0,0)';let r;try{r=_d.apply(this,arguments)}finally{heatCol=hc}
   try{const MH=mshOf(),y=AY+TOTH+MSY0-V.y;if(y>h||y+MH<AY)return r;const D=MAP.d,MG=masterGain(),mgd=20*Math.log10(Math.max(1e-6,MG)),pad=Math.max(3,Math.round(MH*.08)),base=y+MH-pad,amp=Math.max(6,MH-pad*2-8),colW=2,cells=Math.max(1,Math.round(4*colW/V.ppb));
     g.save();g.beginPath();g.rect(X0,y+1,w-X0,MH-2);g.clip();
-    for(let x=X0;x<w;x+=colW){const bb=V.x+(x-X0)/V.ppb;if(bb<0)continue;const i0=Math.floor(bb*4);if(i0>=D.N)break;let lu=-120,pk=0,meas=false;for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]===2)meas=true}
+    for(let x=X0;x<w;x+=colW){const bb=V.x+(x-X0)/V.ppb;if(bb<0)continue;const i0=Math.floor(bb*4);if(i0>=D.N)break;let lu=-120,pk=0,meas=false;for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]>=2)meas=true}
       const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;const hh2=f*amp,pd=pk>0?20*Math.log10(pk*MG):-120;g.globalAlpha=meas?1:.42;g.fillStyle=lfLoudCol(f,pd);g.fillRect(x,base-hh2,colW,hh2);
       if(meas&&pd>-48){const clip=pd>=-.1,py=base-clamp((pd+48)/48,0,1)*amp;g.fillStyle=clip?'#ff1d6e':'rgba(235,240,250,.55)';g.fillRect(x,py,colW,clip?2:1)}}
     g.restore();if(MH>=30){g.fillStyle='rgba(255,255,255,.22)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('MASTER · loudness map'+(MAP.busy?' · analysing…':''),Math.max(X0,0)+10,y+11);mpqState(g,w,h)}}catch(e){}return r}}
