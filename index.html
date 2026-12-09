@@ -8542,7 +8542,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.937',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.938',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -57241,10 +57241,10 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
      by angle, so there is no seam), never on the controls themselves; glass shows the lamp mirrored instead and keeps shadows fainter and crisper. */
 (function lspLight(){const G='var(--lspC,var(--lfGlow,var(--tm-accent,#4c8dff)))',mix=(p,w)=>'color-mix(in srgb,'+(w?'color-mix(in srgb,'+G+' '+(100-w)+'%,#fff)':G)+' '+Math.max(0,+p).toFixed(1)+'%,transparent)',
  grp=['.seg','.abt','.etm','.ndtb','.eqty'],GRP=grp.join(','),LIT=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
- LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5],['#mixWin .mxf .fm',-2]/* task MXQ (9 Dec): the Mixer's level bars (and the slot they sit in) are sunk in, no grain inside *//* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
+ LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5]/* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
  REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',WELL='#hdrin .hdr .hb'/* task LSP 22: the track volume slider, a well cut into the header */,st=document.createElement('style'),
- GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on',
+ GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on',MVR=34,MVL=16,/* task LSP 26 (Ilja, 9 Dec 03:31): record and the automation lanes button throw their light further, no brighter close by */THROW='button.arm.on,button.rec,#bRec.on,#bRec.rec,.lnb.on',THR=1.6,
  ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master'},{sel:'#mixWin .mx.master'}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
@@ -57261,11 +57261,16 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   '.lspL>i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}'+
   /* task LSP 24 (Ilja, 9 Dec 01:14): while the tracks are scaled, a row of header controls stays until about a fifth of it is cut off, then it goes
      (it was dropped as soon as one pixel was missing); the part that does not fit is cut by the header's control area */
-  'html body #hdrin#hdrin#hdrin#hdrin.hcz:not(.tiny) .hdr.hdr .zm .zw{max-height:max(calc(var(--zp,21px) - 3px),calc(round(down,calc(var(--th) - 27px + (var(--zp,21px) - 3px) * .2),var(--zp,21px)) - 3px))!important}'+
-  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.hgd:not(.ufsm) .hdr.hdr .zm .zw{max-height:max(18px,calc(round(down,calc(var(--th) - 6px + 3.6px),21px) - 3px))!important}'+
-  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.ufsm:not(.tiny):not(.hgd) .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 23px + 2.2px),13px) - 2px))!important}'+
-  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.hgd.ufsm .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 6px + 2.2px),13px) - 2px))!important}'+
+  'html body #hdrin#hdrin#hdrin#hdrin.hcz:not(.tiny) .hdr.hdr .zm .zw{max-height:max(calc(var(--zp,21px) - 3px),calc(round(down,calc(var(--th) - 27px + (var(--zp,21px) - 3px) * .5),var(--zp,21px)) - 3px))!important}'+
+  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.hgd:not(.ufsm) .hdr.hdr .zm .zw{max-height:max(18px,calc(round(down,calc(var(--th) - 6px + 9px),21px) - 3px))!important}'+
+  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.ufsm:not(.tiny):not(.hgd) .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 23px + 5.5px),13px) - 2px))!important}'+
+  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.hgd.ufsm .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 6px + 5.5px),13px) - 2px))!important}'+
   '.lspL>.lspP{background:var(--p)}'+
+  '.lspL>.lspMv{opacity:calc(var(--mv,0) * var(--mk,1));box-shadow:inset var(--mx) var(--my) 0 var(--mvc,#1fc8e0),inset calc(var(--mx) * 3) calc(var(--my) * 3) 3px color-mix(in srgb,var(--mvc,#1fc8e0) 22%,transparent)}'+
+  /* task LSP 26: Mute, Solo and Record in the Mixer in exactly the track header's colours (mute yellow, solo red, record red) */
+  'html body #mixWin .mx button.m.on{background:linear-gradient(rgb(255,212,94),rgb(224,167,33))!important;color:rgb(27,20,4)!important;border-color:rgb(138,100,14)!important}'+
+  'html body #mixWin .mx button.s.on{background:linear-gradient(rgb(255,116,116),rgb(214,60,60))!important;color:#fff!important;border-color:rgb(122,20,20)!important}'+
+  'html body #mixWin .mx button.arm.on{background:rgb(232,65,60)!important;color:#fff!important}'+
   /* a lit edge: the distance fall (--r) times the facing (--a: a ramp towards the lamp), kept to a 1.25 px ring */
   /* task LSP 7: a lit control is a bevelled body. Its highlight and shade are inset shadows (so they follow its round shape, inside it), one layer per lamp, faded with the distance from that lamp by a mask */
   '.lspL>.lspM::before,.lspL>.lspM::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--hi);-webkit-mask:var(--r);mask:var(--r)}'+
@@ -57343,7 +57348,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   if(room.deep)for(const d of fx.querySelectorAll(':scope>.dev'))if(!seen.has(d)){seen.add(d);ro.observe(d)}
   const Ls=[],out=[];
   for(const el of els){const pc=el.id==='bLogo'?'':lspPaint(el);if(pc==null)continue;const b=box(el);if(!b)continue;if(pc)b.col='--lspC:'+pc+';';
-   b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;
+   b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;b.thr=!b.frame&&el.matches(THROW)?THR:1;
    /* a lamp can name its own colour and a round bulb in its middle (the sun of the Settings mark) */
    const d=el.dataset;if(d.lspC)b.col='--lspC:'+d.lspC.replace(/[^#\w(),.% ]/g,'')+';';if(+d.lspBulb){const s=+d.lspBulb,cy=d.lspY!=null&&d.lspY!==''?+d.lspY:b.h/2;b.x+=b.w/2-s/2;b.y+=cy-s/2;b.w=b.h=s;b.rad='50%';b.bulb=true}
    b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));Ls.push(b)}
@@ -57354,7 +57359,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
        with an automation lane open) is not lit: its highlight and shadow showed as ghost boxes below the header. Lit only when (almost) whole. */
     {const cv=lspClip(el,r0,fx,cache);if(!cv||cv.w*cv.h<r0.width*r0.height*.97)continue}
    const R0=loc(r0);let near=false;
-    for(const L of Ls){const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0);if(Math.hypot(dx,dy)<REACH){near=true;break}}
+    for(const L of Ls){const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0);if(Math.hypot(dx,dy)<REACH*L.thr){near=true;break}}
     R0.el=el;ALL.push(R0);if(near){R0.H=lspHeight(el);C.push(R0)}}
    /* the pool of each lamp: wide lamps spread and soften, small ones stay tight; the lamp itself is cut out */
    /* task LSP 6: light shows only where it lands. Every control (and the lamp's whole group) is cut out of the pool, largest first, never two holes over each other */
@@ -57387,18 +57392,18 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    const HBS={};
    for(const R0 of C){const el=R0.el,H=R0.H,near=[],cx=R0.x+R0.w/2,cy=R0.y+R0.h/2;if(!H||lit.has(el))continue;
     for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp&&((L.tight&&lspBody(L.grp))||(Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w))<1.5&&Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h))<1.5)))continue;/* one body with the lamp */
-     const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0),d=Math.hypot(dx,dy);if(d>=REACH)continue;
+     const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0),d=Math.hypot(dx,dy);if(d>=REACH*L.thr)continue;
      /* the lamp's nearest point, and whether something that stands out is in the way */
-     const qx=Math.min(Math.max(cx,L.x),L.x+L.w),qy=Math.min(Math.max(cy,L.y),L.y+L.h);let I=Math.exp(-d/(LAM*FAR))*L.pow;
+     const qx=Math.min(Math.max(cx,L.x),L.x+L.w),qy=Math.min(Math.max(cy,L.y),L.y+L.h);let I=Math.exp(-d/(LAM*FAR*L.thr))*L.pow;
      const sx0=Math.min(qx,cx),sx1=Math.max(qx,cx),sy0=Math.min(qy,cy),sy1=Math.max(qy,cy);
      for(const B of C){if(B===R0||B.H<=0||B.x>sx1||B.y>sy1||B.x+B.w<sx0||B.y+B.h<sy0||B.el===L.el||!lspCross(qx,qy,cx,cy,B)||B.el.contains(el)||el.contains(B.el)||(L.tight&&B.el.parentElement===L.grp))continue;I*=.22;break}
      let vx=qx-cx,vy=qy-cy;const m=Math.hypot(vx,vy)||1;vx/=m;vy/=m;if(I>.02)near.push({L,d,I,vx,vy,ang:Math.atan2(vx,-vy)*180/Math.PI})}
     if(!near.length)continue;const R=box(el);if(!R)continue;near.sort((a,b)=>b.I-a.I);near.length=Math.min(near.length,2);
     /* task LSP 7: bevel shading. v = the direction to the lamp; an inset shadow moved away from the lamp lies on the edge that faces it */
     const pe=el.parentElement;let mk=mats.get(pe);if(mk===undefined){mk=lspMat(el,fx)[0];mats.set(pe,mk)}const glass=mk==='glass',up=H>0,wl=!up&&el.matches(WELL),A=Math.abs(H),bw=Math.min(2.2,.5+A*.3),
-     fall=q=>{const L=q.L,rx=L.w/2+RIM*FAR,ry=L.h/2+RIM*FAR,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let m='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,#000 '+(c0*100).toFixed(1)+'%';
+     fall=q=>{const L=q.L,rx=L.w/2+RIM*FAR*L.thr,ry=L.h/2+RIM*FAR*L.thr,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let m='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,#000 '+(c0*100).toFixed(1)+'%';
       for(const u of [.15,.3,.45,.6,.8])m+=',rgba(0,0,0,'+Math.exp(-2.5*u).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return m+',transparent 100%)'},
-     shade=(q,F)=>{const o=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))*(q.L.frame?1:1/q.L.pow))*GN*(q.L.frame?.55:1)*F,x=q.vx,y=q.vy,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k));/* the highlight is a hairline: one device pixel */
+     shade=(q,F)=>{const o=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR*q.L.thr))*(q.L.frame?1:1/q.L.pow))*GN*(q.L.frame?.55:1)*F,x=q.vx,y=q.vy,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k));/* the highlight is a hairline: one device pixel */
       const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(Math.min(100,84*o),60)+',inset '+f2(-x*bw*.7)+' '+f2(-y*bw*.7)+' '+f2(bw*1.3)+' '+mix(Math.min(26,7*o),25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+Math.min(.4,.14*o).toFixed(3)+')'
        :wl?/* task LSP 22 (Ilja, 8 Dec 15:56): the track volume slider reads as a real well. The lip on the lamp's side throws a deep soft shadow into it; the far wall takes the light as a soft band
        that fades down into the floor (no hard line on the border); and the outer lip on the lamp's side, the one edge that looks at the lamp, catches a thin highlight outside the well */
@@ -57408,11 +57413,11 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
        /* task LSP 17 (Ilja, 7 Dec 04:44): the lit far wall shows how deep the slot is: under the hairline a soft band as deep as the shade on the lamp's side */
        ',inset '+f2(x*A*.75)+' '+f2(y*A*.75)+' '+f2(A*.7+.3)+' '+mix(Math.min(34,18*o),20)},
      /* task LSP 13: the distance fall as one number (the old mask's value near the edge that faces the lamp), so a small control needs no mask */
-     fallAt=q=>{const L=q.L,rx=L.w/2+RIM*FAR,ry=L.h/2+RIM*FAR,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry)),lx=L.x+L.w/2,ly=L.y+L.h/2,nx=Math.min(Math.max(lx,R.x),R.x+R.w),ny=Math.min(Math.max(ly,R.y),R.y+R.h),
+     fallAt=q=>{const L=q.L,rx=L.w/2+RIM*FAR*L.thr,ry=L.h/2+RIM*FAR*L.thr,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry)),lx=L.x+L.w/2,ly=L.y+L.h/2,nx=Math.min(Math.max(lx,R.x),R.x+R.w),ny=Math.min(Math.max(ly,R.y),R.y+R.h),
        tx=nx+(cx-nx)*.3,ty=ny+(cy-ny)*.3,t=Math.hypot((tx-lx)/rx,(ty-ly)/ry);if(t<=c0)return 1;if(t>=1)return 0;const u=(t-c0)/(1-c0);return u<=.8?Math.exp(-2.5*u):Math.exp(-2)*(1-u)/.2};
     let sh='';if(up)for(const q of near){/* the shadow it throws: its length from the height (the lamp counts as HL px high), its softness from the lamp's width */
        /* task LSP 18 (Ilja, 7 Dec 04:50): a shadow only where the same lamp also gives a highlight (the same fall with the distance), fainter than before, and short and tight so the control sits on its panel instead of floating above it */
-       const hs=Math.pow(Math.min(1,1.3*Math.min(1,Math.sqrt(q.L.w*q.L.h)/HSZ)*Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR)))*Math.exp(-q.d/(HLAM*FAR))),1.2);if(hs<.1)continue;
+       const hs=Math.pow(Math.min(1,1.3*Math.min(1,Math.sqrt(q.L.w*q.L.h)/HSZ)*Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR*q.L.thr)))*Math.exp(-q.d/(HLAM*FAR*q.L.thr))),1.2);if(hs<.1)continue;
        const len=Math.min(.5+A*.4,A*Math.max(q.d,4)/(HL-A)),pen=Math.min(2.2,.8+q.L.span*len/Math.max(q.d+q.L.span*.5,6)*.5)*(glass?.6:1),al=Math.min(.42,(glass?.15:.24)*hs*Math.min(GN,1.5));
        sh+=(sh?',':'')+px(-q.vx*len*.5)+' '+px(-q.vy*len*.5)+' '+px(pen*.7+1)+' rgba(0,0,0,'+al.toFixed(3)+'),'+px(-q.vx*len)+' '+px(-q.vy*len)+' '+px(pen+1.5)+' rgba(0,0,0,'+(al*.5).toFixed(3)+')'}
     /* task LSP 14 (Ilja, 7 Dec 03:40): the highlight of a raised control lies on its top face (inside its border, with the face's own rounder corners); it is thickest where the face looks at the lamp and thins out along the sides. One clipped element, no mask */
@@ -57425,7 +57430,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
        corner=(cx,cy,r,a0)=>{if(r<.3)return;for(let i=1;i<6;i++){const a=a0+i*Math.PI/12;add(cx+Math.cos(a)*r,cy+Math.sin(a)*r,Math.cos(a),Math.sin(a))}};
       edge(rs[0],0,fw-rs[1],0,0,-1);corner(fw-rs[1],rs[1],rs[1],-Math.PI/2);edge(fw,rs[1],fw,fh-rs[2],1,0);corner(fw-rs[2],fh-rs[2],rs[2],0);edge(fw-rs[3],fh,rs[3],fh,0,1);corner(rs[3],fh-rs[3],rs[3],Math.PI/2);edge(0,fh-rs[3],0,rs[0],-1,0);corner(rs[0],rs[0],rs[0],Math.PI);
       /* per point: how strongly the lamp reaches it (its size, what stands in the way, the distance) times how squarely the rim looks at it */
-      const n=P.length,occ=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))),size=Math.min(1,Math.sqrt(L.w*L.h)/HSZ),lam=HLAM*FAR,rim=!!RIMEL&&el.matches(RIMEL),T=HT*Math.min(.7,Math.max(.55,Math.min(fw,fh)/HREF))*(rim?.8:1);let mx=0;
+      const n=P.length,occ=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR*L.thr))),size=Math.min(1,Math.sqrt(L.w*L.h)/HSZ),lam=HLAM*FAR*L.thr,rim=!!RIMEL&&el.matches(RIMEL),T=HT*Math.min(.7,Math.max(.55,Math.min(fw,fh)/HREF))*(rim?.8:1);let mx=0;
       let I=P.map(p=>{const v=Math.min(1,1.3*size*occ*Math.exp(-p[4]/lam))*Math.min(1,p[5]/.4);if(v>mx)mx=v;return v});if(mx<.05)return null;
       /* task LSP 16: the ends of a lit run fade out over a few points instead of stopping short */
       for(let t=0;t<1;t++)I=I.map((v,i)=>(I[(i-1+n)%n]+2*v+I[(i+1)%n])/4);
@@ -57445,6 +57450,15 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
     else{/* one element, no mask: the bevel and the thrown shadow in one box-shadow (each lamp's colour written out) */
      const f0=fallAt(n0),f1=n1?fallAt(n1):0,one=(q,F)=>{if(F<=.03)return '';const c=/--lspC:([^;]+);/.exec(q.L.col||'');return c?shade(q,F).split(G).join(c[1]):shade(q,F)},a=one(n0,f0),b=n1?one(n1,f1):'',all=[a,b,sh].filter(Boolean).join(',');
      if(all)out.push('<i class="lspR" style="'+n0.L.col+pos(R)+';box-shadow:'+all+'"></i>')}}
+   /* task LSP 26 (Ilja, 9 Dec 03:31): the track level meters light the controls beside them. Each raised control near a meter (same track) gets one
+      static element: a hairline and a soft band on the edge that faces the meter, in the meter's colour; lspMvTick (15 a second, only numbers) sets
+      how much it shows from the meter's level. No pass per frame, no mask, nothing new to lay out */
+   if(room.sel==='#hdrin')for(const vm of fx.querySelectorAll('.hdr .vm')){const r=vm.getBoundingClientRect();if(r.width<3||r.height<6)continue;const cv=lspClip(vm,r,fx,cache);if(!cv||cv.w*cv.h<r.width*r.height*.97)continue;
+     const M=loc(r),hd=vm.closest('.hdr'),id=hd&&hd.dataset.id;if(!id)continue;
+     for(const R0 of ALL){const e=R0.el;if(vm.contains(e)||e.closest('.hdr')!==hd||!(lspHeight(e)>0))continue;const dx=Math.max(M.x-(R0.x+R0.w),R0.x-(M.x+M.w),0),dy=Math.max(M.y-(R0.y+R0.h),R0.y-(M.y+M.h),0),d=Math.hypot(dx,dy),kk=Math.exp(-d/MVL);if(d>MVR||kk<.1)continue;
+      const cx=R0.x+R0.w/2,cy=R0.y+R0.h/2,qx=Math.min(Math.max(cx,M.x),M.x+M.w),qy=Math.min(Math.max(cy,M.y),M.y+M.h);let vx=qx-cx,vy=qy-cy;const m=Math.hypot(vx,vy)||1;vx/=m;vy/=m;
+      out.push('<i class="lspMv" data-mv="'+id.replace(/[^\w-]/g,'')+'" style="'+pos(R0)+';--mx:'+(-vx*.9).toFixed(2)+'px;--my:'+(-vy*.9).toFixed(2)+'px;--mk:'+kk.toFixed(2)+'"></i>')}}
+   room.mvDirty=true;
    for(const kb in HBS){const B=HBS[kb];for(const h of B.m.values())out.push('<i class="lspH" style="'+h.col+'left:0;top:'+px(B.y)+';width:'+px(fx.scrollWidth)+';height:440px;background:'+mix(h.al,10)+';clip-path:path(\''+h.d+'\')"></i>')}
    /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
    for(const L of Ls){if(L.bulb)continue;const M=L.frame?['matte',fx]:lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx||(room.open&&!glass)?null:loc(M[1].getBoundingClientRect())/* task LSP 16: room.open = its surfaces lie edge to edge, so the lit grain is not cut off at the edge of the lamp's own surface */,e=Math.min(52,34+L.span*.2),
@@ -57522,12 +57536,21 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   for(const r of UVL.rows){const tr=r.el.style.transform,cp=r.el.style.clipPath;if(tr===r.tr&&cp===r.cp)continue;r.tr=tr;r.cp=cp;
    const m=/translate3d\(\s*0(?:px)?\s*,\s*(-?[\d.]+)px/.exec(tr||''),dy=m?+m[1]:0,k=/inset\(\s*0(?:px)?\s+0(?:px)?\s+([\d.]+)px/.exec(cp||''),cut=k?+k[1]:0,bot=r.t+r.h-cut,T=dy?'0 '+dy.toFixed(2)+'px':'';
    for(const l of r.L){if(l.n.style.translate!==T)l.n.style.translate=T;const c=l.t+l.h-bot>1.5?'hidden':'';if(c!==l.cp){l.cp=c;l.n.style.visibility=c}}}}
+ /* task LSP 26: the meters' light, from the bar heights the meters already write (bar._h, px); one opacity number and one colour per element, only when they change */
+ const MVT={G:null};
+ /* the meter's own colours (its gradient, from the bottom): the light takes the colour the bar shows at its top */
+ function lspMvStops(b){const out=[];if(!b)return out;const bg=getComputedStyle(b).backgroundImage;let last=0;for(const m of bg.matchAll(/(rgba?\([^)]*\)|#[0-9a-f]{3,8})\s*(-?[\d.]+%)?/gi)){const pc=m[2]!=null?parseFloat(m[2]):last;last=pc;out.push([pc,m[1]])}return out}
+ function lspMvTick(){if(document.hidden)return;const room=ROOMS.find(q=>q.sel==='#hdrin'),lay=room&&room.lay;if(!lay||!lay.isConnected||!lay.querySelector(':scope>.lspMv')){MVT.G=null;return}
+  if(room.mvDirty||!MVT.G){room.mvDirty=false;const G=new Map();for(const n of lay.querySelectorAll(':scope>.lspMv')){const id=n.dataset.mv;let g=G.get(id);if(!g){const hd=document.querySelector('#hdrin .hdr[data-id="'+id+'"]'),bars=hd?[...hd.querySelectorAll('.vm b')]:[];g={els:[],bars,H:bars.length&&bars[0].parentElement?bars[0].parentElement.clientHeight:0,v:-1,c:'',st:lspMvStops(bars[0]),gs:0};if(bars[0]){const m=/\s(-?[\d.]+)px\s*$/.exec(getComputedStyle(bars[0]).backgroundSize);g.gs=m?+m[1]:0}G.set(id,g)}g.els.push(n)}MVT.G=G}
+  for(const g of MVT.G.values()){if(!g.H)continue;let lv=0;for(const b of g.bars){const h=+b._h||0;if(h>lv)lv=h}lv=Math.min(1,lv/g.H);const v=Math.round(Math.pow(lv,1.4)*20)/20;let c=g.st.length?g.st[0][1]:'#1fc8e0';const at=g.gs>0?lv*g.H/g.gs*100:lv*100;for(const q of g.st)if(q[0]<=at+.01)c=q[1];
+   if(v===g.v&&c===g.c)continue;g.v=v;g.c=c;for(const n of g.els){n.style.setProperty('--mv',v);n.style.setProperty('--mvc',c)}}}
  function lspStart(){
   /* a new look repaints the buttons: read their colours again; a click or a key may have lit something anywhere */
   new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
   new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.body,{attributes:true,attributeFilter:['class','style','data-theme']});
   addEventListener('pointerup',lspSoon,{passive:true,capture:true});addEventListener('keyup',lspSoon,{passive:true,capture:true});
   try{lspSun()}catch(e){console.error('light engine (LSP), sun',e)}
+  setInterval(()=>{try{lspMvTick()}catch(e){}},66);
   {const hd=document.getElementById('hdrin');if(hd)new MutationObserver(ms=>{for(const m of ms)if(m.target===hd||m.target.parentElement===hd){lspUvTick();return}}).observe(hd,{subtree:true,attributes:true,attributeFilter:['style','class']})}
   addEventListener('resize',lspDirty,{passive:true});lspSoon()}
  /* ---- task LSP 10 (Ilja, 7 Dec 2026): the level meters light the fader caps of the mixer. In the fader designs with a solid cap (FD3D; Glass,
