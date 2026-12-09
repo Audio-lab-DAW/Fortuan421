@@ -24,6 +24,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Echo Tape](echo-tape.md) — Tape and analogue echo with seven machines, four modes, swing, smear, ducking, and a live echo-trail display (421Thalamus).
 - [Filter](filter.md) — Seven-model character and utility filter (Ladder 24, Diode 24, MS-20 12, SVF 12/24, Comb, and Formant vowels) with built-in drive, smooth sweeps, and 2× oversampling.
 - [Fractal](fractal.md) — Pulse-pattern gate, stutter, sidechain pump, and audio-rate chopper with step and freehand drawing, phaser, and 3D width (also an instrument).
+- [Frequency Shifter](frequency-shifter.md) — Single-sideband Bode-style frequency shifter and ring modulator (`±2000 Hz`) with `Shift + ring` mode, `Feedback`, sine LFO, `Spectrum direction` flip, live input/output spectrum, and 20 presets.
 - [Gate](gate.md) — Noise gate and downward expander with live 4-second history, envelope diagram, hysteresis, hold, look-ahead, key high/low-pass filters with Key listen, and external sidechain.
 - [Hall](hall.md) — Smooth algorithmic Hall and Plate reverb with live decay curve, octave-up Shimmer, infinite Freeze, and built-in Ducking.
 - [Limiter](limiter.md) — Brickwall look-ahead peak limiter with live 4-second gain-reduction history, Transparent/Punchy/Aggressive/True peak 4x styles, and ITU-R BS.1770 4× inter-sample protection.
