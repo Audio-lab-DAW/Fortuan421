@@ -50,6 +50,9 @@ button,select,input{font:inherit;color:inherit}
 .st button{background:#1d1e25;border:1px solid var(--line);border-radius:6px;padding:4px 7px;cursor:pointer;font-size:12px}
 .st button.on{border-color:#fff;background:#2a2b33}
 .ledbox{background:#1a1b21;border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:6px}
+.ledbox.lb-off{border:1.5px solid #e5484d;box-shadow:0 0 0 1px #e5484d22,inset 0 0 18px #e5484d10}
+.ledbox.lb-on{border:1.5px solid #3ecf6a;box-shadow:0 0 0 1px #3ecf6a22,inset 0 0 18px #3ecf6a10;margin-top:10px}
+.ledbox.lb-off b{color:#ff8a8d}.ledbox.lb-on b{color:#7fe39a}
 .ledbox b{font-size:12px;font-weight:600;display:block;margin-bottom:6px}
 .asrch{width:100%;background:#1d1e25;border:1px solid var(--line);border-radius:7px;padding:6px 8px 6px 28px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8d99' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:14px;background-position:8px 50%}
 .alist{margin-top:6px;max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#17181d}
@@ -518,7 +521,7 @@ function p1eSide(){
     .map(([v,n])=>'<option value="'+v+'"'+(v===tgtDefault?' selected':'')+'>'+esc(n)+(UIx.mod?', holding '+esc(UIx.mod):'')+'</option>').join('')+'</select>';
   if(c.kind==='enc')h+='<div class="note">Touching the knob shows its name and value across its column on the screen (Fortuan does this today).</div>';
   if(c.kind==='strip'){h+='<h3>Lights</h3><div class="note">The strip has 24 lights. In Pitch bend the middle is lit; for volume or a parameter it fills like a bar.</div>'}
-  if(c.led!=='none'&&c.led!=='strip'){h+='<h3>Light</h3><div class="ledbox"><b>When on (active, selected, playing)</b>'+p1eLedPicker(c,e.on,'on')+'</div><div class="ledbox"><b>When off but usable</b>'+p1eLedPicker(c,e.off,'off')+'</div>';
+  if(c.led!=='none'&&c.led!=='strip'){h+='<h3>Light</h3><div class="ledbox lb-off"><b>When off but usable</b>'+p1eLedPicker(c,e.off,'off')+'</div><div class="ledbox lb-on"><b>When on (active, selected, playing)</b>'+p1eLedPicker(c,e.on,'on')+'</div>';
     if(c.led==='single')h+='<div class="note">This button has one LED colour'+(c.col?'':' (the real hue gets checked against your photo)')+': only off, dim and bright, steady or blinking.</div>'}
   sd.innerHTML=h;p1eSideWire(c)}
 function p1eAddr(c){const p=[];if(c.msg==='cc')p.push('CC '+c.num);if(c.msg==='note')p.push('Note '+c.num);if(c.msg==='pb')p.push('Pitch bend');if(c.touch!=null)p.push('touch note '+c.touch);
