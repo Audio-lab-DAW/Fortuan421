@@ -54,13 +54,15 @@
   '.lspL>.lspM::after{box-shadow:var(--hi2,none);-webkit-mask:var(--r2,none);mask:var(--r2,none)}'+
   '.lspL>.lspG>b{position:absolute;inset:0;opacity:.33;background-size:128px 128px}'+
   /* task LSP 22: the track volume slider is a well in the header even with no lamp near: the top wall in shade, a faint lit bottom wall, the outer bottom lip catching the room light */
-  'html body #hdrin .hdr .hb{box-shadow:0 1px 1.5px rgba(255,255,255,.06),0 -1px 1.5px rgba(0,0,0,.4)!important}'+
+  'html body #hdrin .hdr .hb{box-shadow:0 1px 0 rgba(255,255,255,.075),0 -.5px 0 rgba(0,0,0,.5)!important}'+
   /* the walls' shade lies over the handle and the readout too (they sit down in the well), on a plain static layer of the slider itself */
-  'html body #hdrin .hdr .hb::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;box-shadow:inset 0 2px 3px rgba(0,0,0,.9),inset 1px 0 2px rgba(0,0,0,.35),inset 0 -1px 2px rgba(255,255,255,.05)}'+
+  'html body #hdrin .hdr .hb::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;box-shadow:inset 0 3.6px .4px rgba(0,0,0,.22),inset 0 2.4px .4px rgba(0,0,0,.25),inset 0 1.2px .3px rgba(0,0,0,.32),inset 0 -3px .4px rgba(255,255,255,.028),inset 0 -1.5px .3px rgba(255,255,255,.04),inset 0 0 0 .5px rgba(0,0,0,.55),inset 0 0 4px rgba(0,0,0,.35)}'+
   /* task LSP 29 (Ilja, 9 Dec 21:44): the track pan, its arc and the stereo field behind it sit on a screen sunk into the header, like the volume slider and the meter */
-  'html body #hdrin .hdr .lfpw:not(.lfpf){background:#15171d;border-radius:2px;box-shadow:0 1px 1.5px rgba(255,255,255,.06),0 -1px 1.5px rgba(0,0,0,.4)}'+
+  'html body #hdrin .hdr .lfpw:not(.lfpf){background:#15171d;border-radius:2px;box-shadow:0 1px 0 rgba(255,255,255,.075),0 -.5px 0 rgba(0,0,0,.5)}'+
+  /* task LSP 30: the track meter is a sunk-in screen with the same walls */
+  'html body #hdrin .hdr .vm{position:relative;box-shadow:0 1px 0 rgba(255,255,255,.075),0 -.5px 0 rgba(0,0,0,.5)}html body #hdrin .hdr .vm::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;box-shadow:inset 0 3.6px .4px rgba(0,0,0,.22),inset 0 2.4px .4px rgba(0,0,0,.25),inset 0 1.2px .3px rgba(0,0,0,.32),inset 0 -3px .4px rgba(255,255,255,.028),inset 0 -1.5px .3px rgba(255,255,255,.04),inset 0 0 0 .5px rgba(0,0,0,.55),inset 0 0 4px rgba(0,0,0,.35)}'+
   'html body #hdrin .hdr .lfpw:not(.lfpf)>.hpd{gap:1px}html body #hdrin .hdr .lfpw:not(.lfpf) .hpd .hpb{stroke:#333844}'+
-  'html body #hdrin .hdr .lfpw:not(.lfpf)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;box-shadow:inset 0 2px 3px rgba(0,0,0,.9),inset 1px 0 2px rgba(0,0,0,.35),inset 0 -1px 2px rgba(255,255,255,.05)}'+
+  'html body #hdrin .hdr .lfpw:not(.lfpf)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;box-shadow:inset 0 3.6px .4px rgba(0,0,0,.22),inset 0 2.4px .4px rgba(0,0,0,.25),inset 0 1.2px .3px rgba(0,0,0,.32),inset 0 -3px .4px rgba(255,255,255,.028),inset 0 -1.5px .3px rgba(255,255,255,.04),inset 0 0 0 .5px rgba(0,0,0,.55),inset 0 0 4px rgba(0,0,0,.35)}'+
   '.lspL>.lspF{opacity:.055;background-size:128px 128px;background-image:'+flat+'}'+
   '.lspL>.lspS{background:linear-gradient(180deg,'+mix(26,35)+','+mix(9,20)+' 42%,transparent);transform:perspective(60px) rotateX(-16deg);transform-origin:50% 0;filter:blur(.6px)}'+
   /* task LSP 15: the picture tile of a track floats a little above the header: a close, soft shadow */
@@ -186,16 +188,11 @@
       for(const u of [.15,.3,.45,.6,.8])m+=',rgba(0,0,0,'+Math.exp(-2.5*u).toFixed(3)+') '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return m+',transparent 100%)'},
      shade=(q,F)=>{const o=Math.min(1,q.I/Math.exp(-q.d/(LAM*FAR))*(q.L.frame?1:1/q.L.pow))*GN*(q.L.frame?.55:1)*F,x=q.vx,y=q.vy,hl=Math.max(.5,1/((window.devicePixelRatio||1)*k));/* the highlight is a hairline: one device pixel */
       const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(Math.min(100,84*o),60)+',inset '+f2(-x*bw*.7)+' '+f2(-y*bw*.7)+' '+f2(bw*1.3)+' '+mix(Math.min(26,7*o),25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+Math.min(.4,.14*o).toFixed(3)+')'
-       :wl?/* task LSP 22 (Ilja, 8 Dec 15:56): the track volume slider reads as a real well. The lip on the lamp's side throws a deep soft shadow into it; the far wall takes the light as a soft band
-       that fades down into the floor (no hard line on the border); and the outer lip on the lamp's side, the one edge that looks at the lamp, catches a thin highlight outside the well */
-       /* task LSP 28 (Ilja, 9 Dec 21:38): the hairline read as a selection ring round the slider and the meter. Now the light falls on the far wall like on a plastic wall going down:
-       a soft lit band on the wall itself, a wide faint wash that fades down over the floor, and a soft (blurred) lip instead of a line. Same element, a few more blurred layers, nothing per frame */
-       'inset '+f2(-x*A*.9)+' '+f2(-y*A*.9)+' '+f2(A*1.2)+' rgba(0,0,0,'+Math.min(.7,.55*o).toFixed(3)+'),inset '+f2(x*A*.7)+' '+f2(y*A*.7)+' '+f2(A*1.7)+' '+mix(Math.min(42,30*o),30)+
-       ',inset '+f2(x*A*1.8)+' '+f2(y*A*1.8)+' '+f2(A*3.6)+' '+mix(Math.min(20,14*o),18)+
-       ','+f2(x*.9)+' '+f2(y*.9)+' 1.8px -.6px '+mix(Math.min(30,19*o),40)
-       :'inset '+f2(-x*A*.7)+' '+f2(-y*A*.7)+' '+f2(A*.8+.4)+' rgba(0,0,0,'+Math.min(.7,.5*o).toFixed(3)+'),inset '+f2(x*hl)+' '+f2(y*hl)+' 0 '+mix(Math.min(90,46*o),50)+
-       /* task LSP 17 (Ilja, 7 Dec 04:44): the lit far wall shows how deep the slot is: under the hairline a soft band as deep as the shade on the lamp's side */
-       ',inset '+f2(x*A*.75)+' '+f2(y*A*.75)+' '+f2(A*.7+.3)+' '+mix(Math.min(34,18*o),20)},
+       /* task LSP 30 (Ilja, 9 Dec 21:57, his soft-3D reference pictures): a sunk-in screen reads by its walls, not by a glow. The wall that looks at the lamp catches the light
+       as a crisp band of the well's own outline (an unblurred inset shadow moved towards the lamp follows the corner radius): brightest at the lip, fading in three steps, with a clean
+       edge where it meets the floor. The wall on the lamp's side lies in shade the same way. No wide blur, no hairline ring, nothing per frame */
+       :(()=>{const W=Math.min(4.2,A*1.6+.8),r=[];for(const [kk,al] of [[1,15],[.66,15],[.33,19]])r.push('inset '+f2(x*W*kk)+' '+f2(y*W*kk)+' .4px '+mix(Math.min(30,al*o),30));
+         for(const [kk,al] of [[1,.17],[.62,.2],[.3,.2]])r.push('inset '+f2(-x*W*kk)+' '+f2(-y*W*kk)+' .35px rgba(0,0,0,'+Math.min(.34,al*o).toFixed(3)+')');return r.join(',')})()},
      /* task LSP 13: the distance fall as one number (the old mask's value near the edge that faces the lamp), so a small control needs no mask */
      fallAt=q=>{const L=q.L,rx=L.w/2+RIM*FAR,ry=L.h/2+RIM*FAR,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry)),lx=L.x+L.w/2,ly=L.y+L.h/2,nx=Math.min(Math.max(lx,R.x),R.x+R.w),ny=Math.min(Math.max(ly,R.y),R.y+R.h),
        tx=nx+(cx-nx)*.3,ty=ny+(cy-ny)*.3,t=Math.hypot((tx-lx)/rx,(ty-ly)/ry);if(t<=c0)return 1;if(t>=1)return 0;const u=(t-c0)/(1-c0);return u<=.8?Math.exp(-2.5*u):Math.exp(-2)*(1-u)/.2};
