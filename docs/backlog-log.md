@@ -15986,3 +15986,12 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskDS_H10.py` (`#
 
 ## task NB (9 Dec 2026, 07:45 Brussels)
 - No new tag needed (native-app-153 = 1.32, the last request); no new NB needs (PHY3 page sides wait for the PHY2 engine lane, not NB). Summary line: task NB: nothing to build; PHY devices are PHY2's engine work.
+
+## task PHY2 Prism and the shared kit (9 Dec 2026, run 1)
+- native/instruments/phy_kit.h (the physical family's kit: the dispersion chain of 2nd-order all-pass sections placed by density, LR4, one-pole, DC blocker, soft limiter, ramp; Mallet, Pluck, bow friction, a repeatable random generator, note names). native/engine/core/dev_prism.h: Prism ('prism', registered in devices.cpp in a marked block), every contract id (amt, pitch, spread, dir, fb, tone, sync, sdepth, band, xlo, xhi, trans, mix), latency 0.
+- Checked against PHY1 (native/instruments/tests/phy_check.cpp, CMake target phy_check): centres within 0.005 Hz, radii 5e-6, group delay Down and Up within 0.0005 ms, noise rms 0.9997, impulse energy 1.000000 and peak 0.697 at sample 1, Band Mid at Amount 0 = input exactly, feedback 95 % peak 0.70 and dying, display report 34 numbers (32 delays in ms, level in, level out).
+- One change from physical-dsp.md 1 (steps 5, 6): one section per block re-placed every section and clicked on a sine (step 0.14), and the Sweep's jump back moved the phase at once (0.37). Both now cross-fade over 20 ms from the frozen chain to a second chain: steps 0.013 (the sine's own). CPU (stereo, 48 kHz): Amount 32 0.4 %, Amount 256 3.1 % of one core. No allocation, lock or file access on the audio thread; sleeps 3 s after its tail.
+- ci_local: PASS 62/62 checks (plus phy_check: PASS 0 failed).
+- Test on your Mac (once the page side, PHY3, is in): put Prism on a drum track; a click or kick becomes a laser 'pew' (Down) or a rising chirp (Up); turn Amount and Pitch while it plays: no clicks; Sweep 1/4 with depth 2: the zap moves down each beat; Band Lo with Transient 100: only the kick's attack smears.
+- NB: please request a build (Prism in 421Thalamus). NB needs: add phy_check to ci_local.sh (build target phy_check, run build/instruments/phy_check).
+Summary line: task PHY2: Prism engine and the physical kit released, all PHY1 reference numbers pass, CPU 0.4 % (Amount 32), ci_local 62/62.

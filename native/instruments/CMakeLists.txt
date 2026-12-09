@@ -44,3 +44,11 @@ target_compile_definitions(as_field_level PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 add_executable(as_consonant_check ${AL_NATIVE}/../tools/native-lab/as_consonant_check.cpp $<TARGET_OBJECTS:al_instruments>)
 target_include_directories(as_consonant_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
 target_compile_definitions(as_consonant_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+# ==== task PHY2: the physical family's checks (Prism, Resonant Matter, Filament) against task PHY1's numbers ====
+add_executable(phy_check tests/phy_check.cpp $<TARGET_OBJECTS:al_instruments>)
+target_include_directories(phy_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
+target_compile_definitions(phy_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+if(NOT MSVC)
+  target_compile_options(phy_check PRIVATE -ffp-contract=off -fno-fast-math)
+endif()
+# ==== end task PHY2 ====
