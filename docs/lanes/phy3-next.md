@@ -7,7 +7,7 @@ Order: Prism -> Resonant Matter (rmat) -> Filament (fila). Per device: release o
 
   command fx.<type>.add, presets from PHYPRESETS), phyArrange (sections panel from r.sec/r.glob/r.tip/r.short, folds in UI.phyFold), phyDraw (cached canvas,
   'plays in 421Thalamus only' note), report feed (PHY.reg[type].rep floats via nbMIn e.dr), PX busy hook. Test tools/ui-tests/taskPHY3_1.py (copy for the next).
-## Next
+## Next (all three done; task complete, lane off)
 - rmat: add 'rmat' with phyReg (instrument AND effect: check how Quasar ('acen' / AS4) registers an instrument with an effect mode; kit ids in contract section 0;
   Render button like Quasar), add to PHYPRESETS (tools/edits/taskPHY3_1.py shows how to embed JSON), ids in docs/ids-devices.txt, display = Chladni figure.
 - fila after that. PHY2 needs lines go in the log.

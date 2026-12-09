@@ -1,3 +1,4 @@
+v0.942 new device: Filament, a physical string and tube instrument and effect (Physical group); plays in 421Thalamus.
 v0.941 new device: Resonant Matter, a physical instrument and effect (Physical group): bars, plates, bells, glass and skins; plays in 421Thalamus.
 v0.940 new device: Prism, a dispersion effect (Tone group) that turns clicks into chirps; plays in 421Thalamus.
 v0.896 live fix: pressing solo, mute or any mixer button no longer makes the channels grow taller for a moment.
