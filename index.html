@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.964',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.965',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -58398,9 +58398,11 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
     if(up&&sh)out.push('<i class="lspR"'+anc(R)+' style="'+pos(R)+';box-shadow:'+sh+'"></i>');band(near[0]);if(near[1])band(near[1])}
    /* one element per lamp (and, on the tracks, per line of controls, so each goes with its own controls while the tracks are pinched) */
    for(const g of HG.values()){const L=g.L,sd=lspS0(L,FAR),a=100*L.pow,w=g.x1-g.x0,h=g.y1-g.y0,cxy=px(L.x+L.w/2-g.x0)+' '+px(L.y+L.h/2-g.y0),re=Math.min(REACH*FAR,sd*3.2),rx=L.w/2+re,ry=L.h/2+re,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));
-    let bg='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at '+cxy+','+mix(a,14)+' '+(c0*100).toFixed(1)+'%';for(const u of [.08,.16,.24,.32,.4,.5,.62,.8]){const dd=u*re;bg+=','+mix(a*(1-u*u)/(1+dd*dd*dd/(sd*sd*sd)),14)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%'}bg+=',transparent 100%)';
+    /* task LSP 32 (Ilja, 9 Dec 22:47: the reach is right, but right beside a lamp the highlight was too harsh): the curve is flattened at the top. Close by it is
+       about 40 % gentler, a few buttons away it is as before, and the glint is only a soft lift */
+    const soft=v=>.62*Math.pow(v,.6);let bg='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at '+cxy+','+mix(a*soft(1),14)+' '+(c0*100).toFixed(1)+'%';for(const u of [.08,.16,.24,.32,.4,.5,.62,.8]){const dd=u*re;bg+=','+mix(a*(1-u*u)*soft(1/(1+dd*dd*dd/(sd*sd*sd))),14)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%'}bg+=',transparent 100%)';
     /* the glint: the edge mirrors the lamp over about the lamp's own length, whiter, only close by */
-    if(!L.frame){const sp=7*FAR,sx=L.w/2+sp,sy=L.h/2+sp,c1=Math.min(.8,Math.min(L.w,L.h)/2/Math.max(sx,sy));bg='radial-gradient(ellipse '+px(sx)+' '+px(sy)+' at '+cxy+','+mix(a*.6,60)+' '+(c1*100).toFixed(1)+'%,'+mix(a*.22,45)+' '+((c1+(1-c1)*.55)*100).toFixed(1)+'%,transparent 100%),'+bg}
+    if(!L.frame){const sp=7*FAR,sx=L.w/2+sp,sy=L.h/2+sp,c1=Math.min(.8,Math.min(L.w,L.h)/2/Math.max(sx,sy));bg='radial-gradient(ellipse '+px(sx)+' '+px(sy)+' at '+cxy+','+mix(a*.2,40)+' '+(c1*100).toFixed(1)+'%,'+mix(a*.08,30)+' '+((c1+(1-c1)*.55)*100).toFixed(1)+'%,transparent 100%),'+bg}
     let d='';for(const pc of g.pcs){d+='M';for(let i=0;i<pc.length;i++)d+=(i?'L':'')+(pc[i][0]-g.x0).toFixed(2)+' '+(pc[i][1]-g.y0).toFixed(2);d+='Z'}
     out.push('<i class="lspH"'+anc({x:g.x0,y:g.y0,w:0,h:g.b-g.y0})+' style="'+L.col+'left:'+px(g.x0)+';top:'+px(g.y0)+';width:'+px(w)+';height:'+px(h)+';background:'+bg+';clip-path:path(\''+d+'\')"></i>')}
    /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
