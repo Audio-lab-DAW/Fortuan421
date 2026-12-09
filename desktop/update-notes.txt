@@ -1,3 +1,4 @@
+v0.947 Proxima Centauri: split device. The cockpit on the left is sharp at any UI size and every control on it can be dragged or clicked; the parameters sit on the right in tabs (Voice, Reactor, Punch, Bend, Lattice, Beam, Focus, Talk, Abduction, Field, Waves, Envelopes) under the preset row, and the pin no longer covers play.
 v0.946 Resonant Matter and Filament: display left, all dials in the column on the right with the preset row, so nothing is cut off and the pin no longer covers play; the play button is now a labelled Preview (middle C, hold for longer).
 v0.942 new device: Filament, a physical string and tube instrument and effect (Physical group); plays in 421Thalamus.
 v0.941 new device: Resonant Matter, a physical instrument and effect (Physical group): bars, plates, bells, glass and skins; plays in 421Thalamus.
