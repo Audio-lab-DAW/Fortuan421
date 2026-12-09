@@ -2,6 +2,9 @@
 // Build: the CMake target phy_check (native/instruments/CMakeLists.txt); run: build/instruments/phy_check  (exit code 1 on a failure)
 //   prism   placement (centres, radii), group delay Down and Up, white noise rms, impulse energy and peak, Band Mid at Amount 0,
 //           feedback 95 % stays bounded, Sweep and Amount moves stay finite without steps, the display report, CPU
+//   rmat    mode ratios of every shape, frequencies, T60s and mode gains at the defaults, the Mallet render (peak, rms, L = R),
+//           Bloom (high band against PHY1's lab render, energy conserved, bounded at velocity 4), Bow sustains, every shape and
+//           exciter finite, two renders bit-identical, no click at a stolen voice, the display report, CPU (8 voices x 64 modes)
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -9,6 +12,9 @@
 #include <string>
 #include <vector>
 #include "../../engine/core/dev_prism.h"
+#include "../instrument.h"
+
+namespace al { namespace inst { Instrument* phy2MakeRmat(); double phy2RmatProbe(Instrument* I, int what, int v, int k); } }
 
 using namespace al;
 namespace {
@@ -128,10 +134,120 @@ void prismChecks() {
     }
 }
 
+// ---- Resonant Matter ----
+using al::inst::Instrument;
+struct IRun {
+    std::unique_ptr<Instrument> I;
+    explicit IRun(const std::string& p, double sr = 48000) { I.reset(al::inst::phy2MakeRmat()); I->prepare(sr); I->setJson(js(p)); }
+    void go(int frames, std::vector<float>& L, std::vector<float>& R) {
+        L.assign(frames, 0); R.assign(frames, 0);
+        for (int i = 0; i < frames; i += 128) I->process(&L[i], &R[i], std::min(128, frames - i));
+    }
+    double pr(int what, int v = 0, int k = 0) { return al::inst::phy2RmatProbe(I.get(), what, v, k); }
+};
+double bandDb(const std::vector<float>& x, double t) {   // 3 to 9 kHz (LR4 high pass then LR4 low pass), rms of 20 ms from t
+    phy::Lr4 h, l; h.make(3000, 48000, true); l.make(9000, 48000, false);
+    const int i0 = (int)(t * 48000); double e = 0;
+    for (int i = 0; i < i0 + 960 && i < (int)x.size(); i++) { const double y = l.tick(h.tick(x[i])); if (i >= i0) e += y * y; }
+    return 10 * std::log10(e / 960 + 1e-30);
+}
+void rmatChecks() {
+    std::vector<float> L, R;
+    struct SR { const char* shape; double r[8]; int n; } tab[] = {
+        {"Bar", {1, 2.75654, 5.40392, 8.93295, 13.3443, 18.6379}, 6}, {"Membrane", {1, 1.593, 2.136, 2.295, 2.653, 2.917, 3.155, 3.500}, 8},
+        {"Plate", {1, 2.5, 2.5, 4, 5, 5, 6.5, 6.5}, 8}, {"Bell", {0.5, 1, 1.2, 1.5, 2, 2.5, 2.6667, 3}, 8},
+        {"Glass bowl", {1, 1.0015, 2.828, 2.833, 5.423, 5.431, 8.771, 8.784}, 8}, {"Tube", {1, 2, 3, 4, 5, 6, 7, 8}, 8}};
+    for (const SR& t : tab) {
+        IRun I(std::string("{\"shape\":\"") + t.shape + "\"}"); I.go(128, L, R); double worst = 0;
+        for (int k = 0; k < t.n; k++) worst = std::max(worst, std::fabs(I.pr(6, 0, k) - t.r[k]) / t.r[k]);
+        ok(worst < 6e-4, (std::string("rmat ratios ") + t.shape + " (worst relative)").c_str(), worst, 0);
+    }
+    {   // the defaults at 220 Hz
+        IRun I("{}"); I.I->noteOn(0, 57, 1.0); I.go(2 * 48000, L, R);
+        const double f[8] = {220.00, 606.44, 1188.86, 1965.25, 2935.74, 4100.34, 5459.03, 7011.82};
+        const double T[8] = {1.411, 1.164, 0.837, 0.559, 0.368, 0.247, 0.170, 0.121};
+        const double gs[6] = {-0.4385, -0.6039, 0.0322, 0.6520, 0.5314, -0.1970}, gl[6] = {-0.5202, -0.4830, 0.3278, 0.7000, 0.1111, -0.6299}, gr[6] = {-0.5202, 0.4830, 0.3278, -0.7000, 0.1111, 0.6299};
+        double ef = 0, et = 0, eg = 0;
+        for (int k = 0; k < 8; k++) { ef = std::max(ef, std::fabs(I.pr(1, 0, k) - f[k])); et = std::max(et, std::fabs(I.pr(2, 0, k) / T[k] - 1)); }
+        for (int k = 0; k < 6; k++) eg = std::max({eg, std::fabs(I.pr(3, 0, k) - gs[k]), std::fabs(I.pr(4, 0, k) - gl[k]), std::fabs(I.pr(5, 0, k) - gr[k])});
+        ok(I.pr(0) == 14, "rmat Bar 32 modes at 220 Hz: modes below 0.45 fs", I.pr(0), 14);
+        ok(ef < 0.02, "rmat frequencies, first 8 (worst Hz)", ef, 0);
+        ok(et < 0.005, "rmat T60, first 8 (worst relative)", et, 0);
+        ok(eg < 2e-4, "rmat gains Strike, pick L, pick R (worst)", eg, 0);
+        double pk = 0, e = 0; for (int i = 0; i < 2 * 48000; i++) pk = std::max(pk, (double)std::fabs(L[i]));
+        for (int i = 0; i < 24000; i++) e += (double)L[i] * L[i];
+        ok(near(I.pr(8), 0.9307, 0.01, 0), "rmat Mallet peak (before the limiter)", I.pr(8), 0.9307);
+        ok(near(std::sqrt(e / 24000), 0.20049, 0.01, 0), "rmat Mallet rms of the first 0.5 s", std::sqrt(e / 24000), 0.20049);
+        IRun W("{\"pwid\":0}"); W.I->noteOn(0, 57, 1.0); W.go(48000, L, R);
+        double d = 0; for (int i = 0; i < 48000; i++) d = std::max(d, (double)std::fabs(L[i] - R[i]));
+        ok(d < 1e-3, "rmat Width 0: L = R", d, 0);
+    }
+    {   // Bloom: the 3 to 9 kHz band against PHY1's lab render (modal.py, same measurement), Plate 48 modes, 150 Hz
+        // PHY1's modal.py render (f0 150 Hz) measured with this file's bandDb: the lab's own numbers in physical-dsp.md use another
+        // band filter (-34.0 -32.5 -27.3 -27.7 -39.0 / -33.9 -36.7 -39.8 -46.1 -57.0); with scipy's filter both renders agree to 0.1 dB
+        const double want[2][5] = {{-35.0, -33.4, -31.7, -32.3, -43.6}, {-34.1, -36.1, -39.0, -44.6, -54.8}};
+        const double ts[5] = {0.02, 0.2, 0.4, 0.8, 1.5};
+        double worst = 0, imb = 0;
+        for (int b = 0; b < 2; b++) {
+            IRun I(std::string("{\"shape\":\"Plate\",\"modes\":48,\"damp\":6,\"mat\":90,\"hard\":70,\"fine\":37.02,\"bloom\":") + (b ? "0" : "100") + "}");
+            I.I->noteOn(0, 50, 1.0); I.go((int)(1.6 * 48000), L, R);   // note 50 + 37.02 cents = 150 Hz (the lab)
+            if (!b) imb = I.pr(7);
+            std::printf("INFO rmat Bloom %s: ", b ? "0  " : "100");
+            for (int j = 0; j < 5; j++) { const double g = bandDb(L, ts[j]); std::printf("%.1f ", g); worst = std::max(worst, std::fabs(g - want[b][j])); }
+            std::printf("dB (lab %.1f %.1f %.1f %.1f %.1f)\n", want[b][0], want[b][1], want[b][2], want[b][3], want[b][4]);
+        }
+        ok(worst < 1.0, "rmat Bloom high band against the lab (worst dB)", worst, 0);
+        ok(imb < 1e-9, "rmat Bloom energy books balance (relative)", imb, 0);
+        IRun H("{\"bloom\":100,\"hard\":100}"); H.I->noteOn(0, 57, 4.0); H.go(2 * 48000, L, R);
+        bool fin = true; for (float v : L) fin = fin && std::isfinite(v);
+        ok(fin && H.pr(8) < 8, "rmat velocity 4, Bloom 100, Hardness 100: peak before the limiter", H.pr(8), 4.6);
+    }
+    {   // Bow sustains (Bar 220 Hz, Decay 2 s): lab late rms 0.0915, peak 0.370
+        IRun I("{\"exc\":\"Bow\",\"damp\":2}"); I.I->noteOn(0, 57, 1.0); I.go(2 * 48000, L, R);
+        double e = 0; for (int i = 48000; i < 96000; i++) e += (double)L[i] * L[i]; e = std::sqrt(e / 48000);
+        ok(near(e, 0.0915, 0.1, 0), "rmat Bow late rms (lab 0.0915)", e, 0.0915);
+        ok(near(I.pr(8), 0.370, 0.1, 0), "rmat Bow peak (lab 0.370)", I.pr(8), 0.370);
+    }
+    {   // every shape and exciter: sound, finite, sane; two renders bit-identical
+        int bad = 0;
+        for (const char* sh : {"Bar", "Plate", "Bell", "Glass bowl", "Membrane", "Tube", "Free"})
+            for (const char* ex : {"Mallet", "Pluck", "Bow"}) {
+                const std::string p = std::string("{\"shape\":\"") + sh + "\",\"exc\":\"" + ex + "\",\"bloom\":50,\"noise\":-30,\"inh\":40,\"modes\":64}";
+                IRun A(p), B(p); std::vector<float> L2, R2;
+                for (int n : {36, 60, 96}) { A.I->noteOn(0, n, 0.8); B.I->noteOn(0, n, 0.8); }
+                A.go(48000, L, R); B.go(48000, L2, R2);
+                double pk = 0; bool fin = true, same = true;
+                for (int i = 0; i < 48000; i++) { fin = fin && std::isfinite(L[i]); pk = std::max(pk, (double)std::fabs(L[i])); same = same && L[i] == L2[i] && R[i] == R2[i]; }
+                if (!fin || pk < 1e-3 || pk > 1.5 || !same) { bad++; std::printf("  bad: %s %s peak %g same %d\n", sh, ex, pk, (int)same); }
+            }
+        ok(bad == 0, "rmat 7 shapes x 3 exciters: sound, finite, repeatable", bad, 0);
+    }
+    {   // a stolen voice (Voices 1) and Glide: no step beyond the sound's own
+        IRun I("{\"voices\":1,\"shape\":\"Tube\",\"exc\":\"Bow\",\"glide\":80}");
+        std::vector<float> L2(48000), R2(48000); I.I->noteOn(0, 48, 1); double st = 0;
+        for (int i = 0; i < 48000; i += 128) { if (i == 24064) I.I->noteOn(0, 55, 1); I.I->process(&L2[i], &R2[i], 128); }
+        double own = 0; for (int i = 12000; i < 24000; i++) own = std::max(own, (double)std::fabs(L2[i] - L2[i - 1]));
+        for (int i = 24000; i < 26000; i++) st = std::max(st, (double)std::fabs(L2[i] - L2[i - 1]));
+        ok(st < 2.5 * own + 0.01, "rmat voice stolen (Voices 1, Glide 80 ms): largest step", st, own);
+    }
+    {   // display report
+        IRun I("{}"); I.I->noteOn(0, 57, 1.0); I.go(4800, L, R);
+        float o[64]; uint32_t seq = 0; const int n = I.I->drRead(o, seq);
+        ok(n == 64 && seq > 0 && std::fabs(o[1] - 220) < 0.01 && o[3] == 14 && o[16] > -60, "rmat display report (lowest Hz)", o[1], 220);
+    }
+    for (int bl : {0, 100}) {   // CPU: 8 voices, 64 modes each
+        IRun I(std::string("{\"voices\":8,\"modes\":64,\"shape\":\"Tube\",\"damp\":20,\"bloom\":") + std::to_string(bl) + "}");
+        for (int k = 0; k < 8; k++) I.I->noteOn(0, 33 + k, 1.0);
+        const auto t0 = std::chrono::steady_clock::now(); I.go(10 * 48000, L, R);
+        const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("INFO rmat CPU 8 voices x 64 modes, Bloom %d, 48 kHz: %.2f %% of one core\n", bl, 100 * s / 10);
+    }
+}
 }  // namespace
 
 int main() {
     prismChecks();
+    rmatChecks();
     std::printf("phy_check: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }

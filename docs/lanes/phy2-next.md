@@ -17,9 +17,10 @@ Wait rule: a device starts only once its section is in physical-dsp.md (all thre
 ## Done
 - Run 1 (9 Dec): kit part 1 and 2 (dispersion chain, LR4, one-pole, DC block, soft limit, Mallet, Pluck, bow friction, Rng,
   note names); Prism (dev_prism.h, registered 'prism'); phy_check prism part (all PHY1 numbers pass).
+- Run 1: Resonant Matter (rmat.cpp, registered 'rmat'), all PHY1 numbers pass; Bloom matches modal.py within 0.1 dB.
 
 ## Next
-- Resonant Matter (rmat.cpp), then Filament (fila.cpp): physical-dsp.md section 3 and tools/phy-lab/waveguide.py; reuse Prism's chain for Stiff string,
+- Filament (fila.cpp): physical-dsp.md section 3 and tools/phy-lab/waveguide.py; reuse Prism's chain for Stiff string,
   the kit's exciters (+ Breath, Filament only). Then log 'task PHY2 complete' and disable the scheduled task 'Task PHY2'.
 
 ## Decisions and notes for others
