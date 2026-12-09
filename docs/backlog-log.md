@@ -16035,3 +16035,10 @@ Summary line: task GEM: added plain-language user manual page for Blur (`docs/ma
 - Checks: lint clean; start-up smoke (gate.py --quick --only c --scen none --rev HEAD) clean on v0.943.
 - Test on your Mac (after the gate promotes v0.943): put Blur on a playing track: its ring pulses with the sound; a Reverb's display glows with it too; stop: the displays calm down.
 Summary line: task NB: device displays that read their own analyser (Blur's ring, Reverb's glow) now move with the sound in 421Thalamus (track samples as their source), v0.943; no build needed.
+
+### task CW row 15 closed for the cloud, rows 16 to 18 closed; task CW complete (9 Dec, 13:10 Brussels)
+- Measured on v0.943 (gate size, mixer and devices open, playing; tools/perf/frame_budget.py and new probes tools/perf/cw/cw15a/b/c.py): 3.2 fps with glass, 12.2 with solid.
+- Row 15: the research's steps 1 to 3 are already in the glass engine; only one engine (GLE) draws while playing, 4 scene renders a second, so one shared context (step 4) has nothing to merge. The cloud's 'glass' 20.6 ms a frame is the arrangement's own drawing being flushed by the first canvas that copies it (A/B without that copy: glass 20.8 -> 3.2 ms but 'other' 10.8 -> 29.5 ms, page work a second 911 -> 904, no gain, nothing applied), and glass vs solid is the cloud's software compositing reading each WebGL frame back (615 ms a second), which a Mac does not do. Rows 16, 17, 18 depended on step 4: closed with their earlier numbers (gain inside noise).
+- task CW complete. Left, not cloud work: row 22 (needs the user), 23 (lanes A and K), 7, 9, 14 (Mac or task EQS), and two checks for a Mac trace written in row 15. No app change, no new version.
+- Test on your Mac: nothing new to test from this step (no app change). If you record a Performance report with the Mixer open while playing, send it to the scheduling chat: row 15's two Mac checks read it.
+- Summary line: task CW complete: row 15 closed for the cloud (the cloud's glass cost is the cloud's software compositing, not the Mac's; only one glass engine draws now), rows 16-18 closed; no app change; left: 22 (user), 23 (lanes A/K), 7/9/14 (Mac/EQS).
