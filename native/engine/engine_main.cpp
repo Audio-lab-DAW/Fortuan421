@@ -155,6 +155,9 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.33 (task NB, 9 Dec, task PHY2's NB needs): Effect mode on an audio track: a listening instrument (Resonant Matter
+//   in mode 'Effect') on a track with audio clips or an input buffer hears the track's own sound (mono) through input(); before,
+//   only a monitored input reached it (mix/bus_graph.h nbClips, nbTrackAudio). 'caps' answers effIn:true. Check nb_effmode_check.
 // alengine 1.32 (task NB, 9 Dec): the Resonance Suppressor's reduction meters read both channels (GEM note).
 // alengine 1.31 (task NB, 9 Dec, ci_local after task SM's 1.29): the analysis taps (Meter, Loudness, Spectrum, Tuner) hold
 //   their devices' rings weakly: a device built for a reload while playing and then dropped by the hand-over kept the id, so
@@ -2698,7 +2701,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.32\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.33\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2850,7 +2853,7 @@ static int run() {
         else if (c == "live") { const std::string r = queueLive(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NB, live notes
         else if (c == "mpe") { const std::string r = queueMpe(m); if (!rq.empty() || r.compare(0, 9, "\"ok\":true") != 0) say(re + r + "}"); }   // task NP 23, live MPE
         else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true}");   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+        else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true}");   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
         else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
             std::string e; bool ok = true; al::np::CinSet* S = nullptr;
             if (m.has("on") && !m.flag("on")) NPC.put(nullptr);

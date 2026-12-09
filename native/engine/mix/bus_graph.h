@@ -540,6 +540,40 @@ struct BusGraph {
         for (int i = 0; i < Q; i++) { const float x = a[i], y = b[i]; pl = std::max(pl, std::fabs(x)); pr = std::max(pr, std::fabs(y)); sl += (double)x * x; sr2 += (double)y * y; slr += (double)x * y; }
         nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;
     }
+    // task NB 1.33: a track's audio clips summed into L/R for this quantum (each one where it overlaps it); split out of
+    // renderNode so an instrument in Effect mode on an audio track hears the same sound (nbTrackAudio)
+    void nbClips(BusNode& nd, float* L, float* R, int Q, size_t pos) {
+        for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f;
+        const long p0 = (long)pos, p1 = p0 + Q;
+        for (const AClip& c : nd.aclips) {
+            if (c.at >= p1 || c.at + c.len <= p0) continue;
+            const long a = std::max(p0, c.at), b = std::min(p1, c.at + c.len);
+            const std::vector<float>& cl = *c.L; const std::vector<float>& cr = *c.R;
+            const bool fd = (c.fi > 0 && a < c.at + c.fi) || (c.fo > 0 && b > c.at + c.len - c.fo);
+            if (c.env) {   // task NB 1.25: the clip through its envelopes, 256 frames at a time
+                float tL[256], tR[256];
+                for (long f0 = a; f0 < b; f0 += 256) {
+                    const int m = (int)std::min(256L, b - f0);
+                    for (int j = 0; j < m; j++) { const long f = f0 + j, k = c.off + (f - c.at);
+                        if (k < 0 || k >= (long)cl.size()) { tL[j] = tR[j] = 0.f; continue; }
+                        const float g = fd ? c.level(f - c.at) : c.gain; tL[j] = cl[k] * g; tR[j] = cr[k] * g; }
+                    c.env->process(tL, tR, m, f0 - c.at);
+                    for (int j = 0; j < m; j++) { L[f0 + j - p0] += tL[j]; R[f0 + j - p0] += tR[j]; }
+                }
+                continue;
+            }
+            for (long f = a; f < b; f++) {
+                const long k = c.off + (f - c.at);
+                if (k < 0 || k >= (long)cl.size()) continue;
+                const float g = fd ? c.level(f - c.at) : c.gain;
+                L[f - p0] += cl[k] * g; R[f - p0] += cr[k] * g;
+            }
+        }
+    }
+    void nbTrackAudio(BusNode& nd, float* L, float* R, int Q, size_t pos) {
+        if (nd.hasSrc) { for (int i = 0; i < Q; i++) { size_t k = pos + i; L[i] = k < nd.srcL.size() ? nd.srcL[k] : 0.f; R[i] = nd.srcMono ? L[i] : (k < nd.srcR.size() ? nd.srcR[k] : 0.f); } }
+        else nbClips(nd, L, R, Q, pos);
+    }
     // one node's quantum (task NB H26: split out of renderQuantum so the live path and the playback path each run their own
     // nodes). w: eight scratch blocks; srcL/srcR: every node's output this quantum; monIn: the input for monitoring or null
     void renderNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool meter) {
@@ -567,6 +601,11 @@ struct BusGraph {
                     const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0; float* x = w[2];
                     for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[nd.monC0] + f[nd.monC1]) : k0 ? f[nd.monC0] : k1 ? f[nd.monC1] : 0.f; }
                     nd.inst->input(x, Q); nd.instIn = true;
+                } else if (!liveOnly && (nd.hasSrc || !nd.aclips.empty())) {   // ---- task NB 1.33 (PHY2's NB needs): Effect mode on an
+                    // audio track: the track's own sound (its audio clips or its buffer), mono, is the listening instrument's input
+                    nbTrackAudio(nd, L, R, Q, pos); float* x = w[2];
+                    for (int i = 0; i < Q; i++) { x[i] = .5f * (L[i] + R[i]); L[i] = R[i] = 0.f; }
+                    nd.inst->input(x, Q); nd.instIn = true;   // ---- end task NB 1.33 ----
                 } else if (nd.instIn) { nd.inst->inputEnd(); nd.instIn = false; }
             }
             nd.inst->process(L, R, Q); }
@@ -612,32 +651,7 @@ struct BusGraph {
             for (int i = 0; i < Q; i++) { size_t k = pos + i; L[i] = k < nd.srcL.size() ? nd.srcL[k] : 0.f; R[i] = nd.srcMono ? L[i] : (k < nd.srcR.size() ? nd.srcR[k] : 0.f); }
             mono = nd.srcMono;
         } else if (!nd.aclips.empty()) {        // audio clips (task NB, the bridge): each one where it overlaps this quantum
-            for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f;
-            const long p0 = (long)pos, p1 = p0 + Q;
-            for (const AClip& c : nd.aclips) {
-                if (c.at >= p1 || c.at + c.len <= p0) continue;
-                const long a = std::max(p0, c.at), b = std::min(p1, c.at + c.len);
-                const std::vector<float>& cl = *c.L; const std::vector<float>& cr = *c.R;
-                const bool fd = (c.fi > 0 && a < c.at + c.fi) || (c.fo > 0 && b > c.at + c.len - c.fo);
-                if (c.env) {   // task NB 1.25: the clip through its envelopes, 256 frames at a time
-                    float tL[256], tR[256];
-                    for (long f0 = a; f0 < b; f0 += 256) {
-                        const int m = (int)std::min(256L, b - f0);
-                        for (int j = 0; j < m; j++) { const long f = f0 + j, k = c.off + (f - c.at);
-                            if (k < 0 || k >= (long)cl.size()) { tL[j] = tR[j] = 0.f; continue; }
-                            const float g = fd ? c.level(f - c.at) : c.gain; tL[j] = cl[k] * g; tR[j] = cr[k] * g; }
-                        c.env->process(tL, tR, m, f0 - c.at);
-                        for (int j = 0; j < m; j++) { L[f0 + j - p0] += tL[j]; R[f0 + j - p0] += tR[j]; }
-                    }
-                    continue;
-                }
-                for (long f = a; f < b; f++) {
-                    const long k = c.off + (f - c.at);
-                    if (k < 0 || k >= (long)cl.size()) continue;
-                    const float g = fd ? c.level(f - c.at) : c.gain;
-                    L[f - p0] += cl[k] * g; R[f - p0] += cr[k] * g;
-                }
-            }
+            nbClips(nd, L, R, Q, pos);   // task NB 1.33: the clip summing moved into nbClips (also feeds Effect mode)
             mono = false;
         } else { bool none; mono = sumInputs(nd.in, L, R, sL, sR, Q, none, srcL, srcR); }
         if (auxAny && (nd.inst || nd.hasSrc || !nd.aclips.empty()))   // task NB 0.84: a source track also hears the second outputs it takes

@@ -108,3 +108,4 @@ v0.933+: task SM fix build for alengine 1.30 (the seamless hand-over only while 
 v0.935: task NB build for alengine 1.31 (analysis taps hold their rings weakly: Meter/Loudness/Spectrum readings go on after a reload while playing); carries SM's 1.29/1.30 and MAC 2 (their requests since 22:17 UTC gave no tag yet); ci_local PASS 62/62 + app 3/3
 v0.935 retry 1: task NB build for alengine 1.31 (no tag 100 min after the 01:02 UTC request; gh api refused, no run id); ci_local PASS 62/62 + app 3/3
 v0.939: task NB build for alengine 1.32 (Resonance Suppressor reduction meters read both channels, GEM note); ci_local PASS 62/62 + app 3/3
+v0.942: task NB build for alengine 1.33 (Effect mode on an audio track: a listening instrument hears the track's clips or buffer, PHY2's NB needs) + Prism and Resonant Matter (task PHY2); ci_local PASS 64/64 + app 3/3
