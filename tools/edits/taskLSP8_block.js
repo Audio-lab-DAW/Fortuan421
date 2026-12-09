@@ -23,7 +23,7 @@
  grp=['.seg','.abt','.etm','.ndtb','.eqty'],GRP=grp.join(','),LIT=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
  LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst',-2],['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5],['#mixWin .mxf .fm',-2]/* task MXQ (9 Dec): the Mixer's level bars (and the slot they sit in) are sunk in, no grain inside *//* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
- REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',WELL='#hdrin .hdr .hb'/* task LSP 22: the track volume slider, a well cut into the header */,st=document.createElement('style'),
+ REACH=92,LAM=30,RIM=84,HL=14,BIGR=96,HK=[1.4,.85,.35]/* task LSP 15: the widths of the nested highlight shapes */,HT=2.3,HREF=30,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',WELL='#hdrin .hdr .hb,#hdrin .vm'/* task LSP 22: the track volume slider, a well cut into the header; task LSP 28: the track meter is lit the same soft way */,st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on',
  ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master'},{sel:'#mixWin .mx.master'}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
@@ -54,9 +54,9 @@
   '.lspL>.lspM::after{box-shadow:var(--hi2,none);-webkit-mask:var(--r2,none);mask:var(--r2,none)}'+
   '.lspL>.lspG>b{position:absolute;inset:0;opacity:.33;background-size:128px 128px}'+
   /* task LSP 22: the track volume slider is a well in the header even with no lamp near: the top wall in shade, a faint lit bottom wall, the outer bottom lip catching the room light */
-  'html body #hdrin .hdr .hb{box-shadow:0 1px 0 rgba(255,255,255,.1),0 -1px 0 rgba(0,0,0,.45)!important}'+
+  'html body #hdrin .hdr .hb{box-shadow:0 1px 1.5px rgba(255,255,255,.06),0 -1px 1.5px rgba(0,0,0,.4)!important}'+
   /* the walls' shade lies over the handle and the readout too (they sit down in the well), on a plain static layer of the slider itself */
-  'html body #hdrin .hdr .hb::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;box-shadow:inset 0 2px 3px rgba(0,0,0,.9),inset 1px 0 2px rgba(0,0,0,.35),inset 0 -1px 0 rgba(255,255,255,.06)}'+
+  'html body #hdrin .hdr .hb::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;box-shadow:inset 0 2px 3px rgba(0,0,0,.9),inset 1px 0 2px rgba(0,0,0,.35),inset 0 -1px 2px rgba(255,255,255,.05)}'+
   '.lspL>.lspF{opacity:.055;background-size:128px 128px;background-image:'+flat+'}'+
   '.lspL>.lspS{background:linear-gradient(180deg,'+mix(26,35)+','+mix(9,20)+' 42%,transparent);transform:perspective(60px) rotateX(-16deg);transform-origin:50% 0;filter:blur(.6px)}'+
   /* task LSP 15: the picture tile of a track floats a little above the header: a close, soft shadow */
@@ -184,8 +184,11 @@
       const f2=v=>v.toFixed(2)+'px';return up?'inset '+f2(-x*hl)+' '+f2(-y*hl)+' 0 '+mix(Math.min(100,84*o),60)+',inset '+f2(-x*bw*.7)+' '+f2(-y*bw*.7)+' '+f2(bw*1.3)+' '+mix(Math.min(26,7*o),25)+',inset '+f2(x*hl)+' '+f2(y*hl)+' 0 rgba(0,0,0,'+Math.min(.4,.14*o).toFixed(3)+')'
        :wl?/* task LSP 22 (Ilja, 8 Dec 15:56): the track volume slider reads as a real well. The lip on the lamp's side throws a deep soft shadow into it; the far wall takes the light as a soft band
        that fades down into the floor (no hard line on the border); and the outer lip on the lamp's side, the one edge that looks at the lamp, catches a thin highlight outside the well */
-       'inset '+f2(-x*A*.9)+' '+f2(-y*A*.9)+' '+f2(A*1.2)+' rgba(0,0,0,'+Math.min(.75,.6*o).toFixed(3)+'),inset '+f2(x*A*.5)+' '+f2(y*A*.5)+' '+f2(A*.9)+' '+mix(Math.min(50,34*o),25)+
-       ','+f2(x*hl)+' '+f2(y*hl)+' 0 '+mix(Math.min(85,55*o),55)
+       /* task LSP 28 (Ilja, 9 Dec 21:38): the hairline read as a selection ring round the slider and the meter. Now the light falls on the far wall like on a plastic wall going down:
+       a soft lit band on the wall itself, a wide faint wash that fades down over the floor, and a soft (blurred) lip instead of a line. Same element, a few more blurred layers, nothing per frame */
+       'inset '+f2(-x*A*.9)+' '+f2(-y*A*.9)+' '+f2(A*1.2)+' rgba(0,0,0,'+Math.min(.7,.55*o).toFixed(3)+'),inset '+f2(x*A*.7)+' '+f2(y*A*.7)+' '+f2(A*1.7)+' '+mix(Math.min(42,30*o),30)+
+       ',inset '+f2(x*A*1.8)+' '+f2(y*A*1.8)+' '+f2(A*3.6)+' '+mix(Math.min(20,14*o),18)+
+       ','+f2(x*.9)+' '+f2(y*.9)+' 1.8px -.6px '+mix(Math.min(30,19*o),40)
        :'inset '+f2(-x*A*.7)+' '+f2(-y*A*.7)+' '+f2(A*.8+.4)+' rgba(0,0,0,'+Math.min(.7,.5*o).toFixed(3)+'),inset '+f2(x*hl)+' '+f2(y*hl)+' 0 '+mix(Math.min(90,46*o),50)+
        /* task LSP 17 (Ilja, 7 Dec 04:44): the lit far wall shows how deep the slot is: under the hairline a soft band as deep as the shade on the lamp's side */
        ',inset '+f2(x*A*.75)+' '+f2(y*A*.75)+' '+f2(A*.7+.3)+' '+mix(Math.min(34,18*o),20)},
