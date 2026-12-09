@@ -1,3 +1,4 @@
+v0.966 Map wave: zooming with the pointer on the left side (Follow on, paused) is now as smooth as on the right; the spot under the pointer stays put instead of jittering.
 v0.962 Track screens: the volume slider, meter and pan get real sunk-in walls (lit wall facing the light, shaded wall, clean lip). Pan: the screen is now a stereoscope with a pan line; a slider screen under it shows C or the pan number.
 v0.960 Track pan: the pan arc and the stereo field behind it now sit on a small sunk-in screen, like the volume slider and the level meter, and lit buttons light it the same soft way.
 v0.959 Track volume slider and level meter: the light from lit buttons now falls on them as a soft, wide glow down their inner walls instead of a thin line round the edge.
