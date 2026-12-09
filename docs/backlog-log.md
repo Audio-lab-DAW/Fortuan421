@@ -16071,3 +16071,7 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskSC_F.py` (`# f
 - ci_local.sh --app: PASS 65/65 checks + the packaged app 3/3 runs on 2 cores. Lint clean, start-up smoke clean. Build requested.
 - Test on your Mac (after the next native-app build): put Tape Stop / Stutter on a playing drum loop, click steps 4, 8, 12, 16 with Effect 'Reverse': those beats play backwards in time with the song; try Step size 1/8 and Effect 'Stutter' with Stutter size 1/32; the platter turns red and shows the speed while a step plays; Trigger still holds it on.
 Summary line: task NB: the Tape Stop's step pattern and Stutter size now play in 421Thalamus and the platter moves (alengine 1.34, v0.944); build requested.
+
+## task NB (9 Dec 2026, 14:45 Brussels)
+- native-app-155 is out: alengine 1.34 (Tape Stop / Stutter steps and platter in 421Thalamus), built from the 14:11 Brussels request. No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No native code changed, no build requested.
+Summary line: task NB: native-app-155 = 1.34 is out; nothing new to build.
