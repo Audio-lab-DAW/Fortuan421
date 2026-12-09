@@ -341,7 +341,7 @@ const P1E_DEV=[['Venom',['Cutoff','Reso','Attack','Decay','Sustain','Release','D
   ['EQ',[]],['Delay',[]],['Reverb',[]]];
 
 /* ================= 6. State ================= */
-const P1E_KEY='p1e.v1';
+const P1E_KEY='p1e.v2';
 let P1E=(()=>{try{const j=JSON.parse(localStorage.getItem(P1E_KEY));if(j&&j.v===1)return j}catch(e){}return p1eDefaults()})();
 const UIx={pm:'note',km:'device',mod:'',sel:null,lcdCur:null,hit:{},touch:{},strip:-1,rot:{}};
 const p1eSave=()=>{try{localStorage.setItem(P1E_KEY,JSON.stringify(P1E))}catch(e){};p1eMirrorAll()};
