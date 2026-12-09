@@ -8542,7 +8542,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.933',BUILD='8 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.934',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -57228,6 +57228,12 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  ring='linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0)';
  let css='.lspL{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}'+
   '.lspL>i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}'+
+  /* task LSP 24 (Ilja, 9 Dec 01:14): while the tracks are scaled, a row of header controls stays until about a fifth of it is cut off, then it goes
+     (it was dropped as soon as one pixel was missing); the part that does not fit is cut by the header's control area */
+  'html body #hdrin#hdrin#hdrin#hdrin.hcz:not(.tiny) .hdr.hdr .zm .zw{max-height:max(calc(var(--zp,21px) - 3px),calc(round(down,calc(var(--th) - 27px + (var(--zp,21px) - 3px) * .2),var(--zp,21px)) - 3px))!important}'+
+  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.hgd:not(.ufsm) .hdr.hdr .zm .zw{max-height:max(18px,calc(round(down,calc(var(--th) - 6px + 3.6px),21px) - 3px))!important}'+
+  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.ufsm:not(.tiny):not(.hgd) .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 23px + 2.2px),13px) - 2px))!important}'+
+  'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.hgd.ufsm .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 6px + 2.2px),13px) - 2px))!important}'+
   '.lspL>.lspP{background:var(--p)}'+
   /* a lit edge: the distance fall (--r) times the facing (--a: a ramp towards the lamp), kept to a 1.25 px ring */
   /* task LSP 7: a lit control is a bevelled body. Its highlight and shade are inset shadows (so they follow its round shape, inside it), one layer per lamp, faded with the distance from that lamp by a mask */
@@ -57312,7 +57318,11 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));Ls.push(b)}
   {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
    /* everything in relief near a lamp, measured once */
-   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;const R0=loc(r0);let near=false;
+   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
+    /* task LSP 24 (Ilja, 9 Dec 01:14): a control hidden or cut off by its clipping parent (a header row that no longer fits, while zooming or
+       with an automation lane open) is not lit: its highlight and shadow showed as ghost boxes below the header. Lit only when (almost) whole. */
+    {const cv=lspClip(el,r0,fx,cache);if(!cv||cv.w*cv.h<r0.width*r0.height*.97)continue}
+   const R0=loc(r0);let near=false;
     for(const L of Ls){const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0);if(Math.hypot(dx,dy)<REACH){near=true;break}}
     R0.el=el;ALL.push(R0);if(near){R0.H=lspHeight(el);C.push(R0)}}
    /* the pool of each lamp: wide lamps spread and soften, small ones stay tight; the lamp itself is cut out */
