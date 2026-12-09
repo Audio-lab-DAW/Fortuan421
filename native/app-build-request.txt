@@ -105,3 +105,4 @@ v0.908+: task NB build for alengine 1.28 (Chorus Rate sync follows the tempo; Bi
 v0.932: task SM build for alengine 1.29 (seamless reload: adding a track while playing keeps every other track's voices, tails and gain; nb_seamless_check 7/7, engine_project_test 13/13, nb_twobuf_check 34/34)
 v0.933: task MAC 2 build for the shell's al:midi-relaunch (a failed MIDI start on macOS restarts the app once; Chromium keeps a failed CoreMIDI start for the app's life); page test mac_midi_2_test.js 4/4, lint clean
 v0.933+: task SM fix build for alengine 1.30 (the seamless hand-over only while playing; 1.29 broke nb_params_check and nb_record_check in runs 146/147); ci_local PASS 61/61, nb_seamless_check 7/7
+v0.935: task NB build for alengine 1.31 (analysis taps hold their rings weakly: Meter/Loudness/Spectrum readings go on after a reload while playing); carries SM's 1.29/1.30 and MAC 2 (their requests since 22:17 UTC gave no tag yet); ci_local PASS 62/62 + app 3/3

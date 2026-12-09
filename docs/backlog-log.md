@@ -15885,3 +15885,7 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskDS_A1.py` (`# 
 - Left in later.md: row 15 (the mixer layer's per-frame work: task PR3 is on the mixer right now; one shared glass context), 16/17/18 depend on 15, 22 needs the user (more wave detail when zoomed = a look change), 23 real virtual lists (lanes A and K own the rows), 7/9/14 not cloud work.
 - Test on your Mac: nothing changed in the app.
 - Summary line: task CW: later.md rows 20 (knobs 0.09 ms a redraw) and 21 (read-out text 0.31 ms a frame) measured under the 0.5 ms rule and closed, not built; row 15 waits for PR3 to finish the mixer.
+### task NB (9 Dec, 02:10 Brussels)
+- Tags: newest still native-app-143; no tag yet for task SM's and MAC 2's requests (22:17 to 23:05 UTC; gh api refused from here, so no run id). ci_local.sh --app: PASS 62/62 checks + the packaged app 3/3 runs on 2 cores. Build requested for alengine 1.31 (carries 1.29, 1.30 and MAC 2's shell change). No new 'NB needs'.
+- Test on your Mac (once the new native-app tag is out): play a song with a Meter or Loudness device, add a track while playing: the readings go on; stop, add a track: no old tails.
+- Summary line: task NB: ci_local 62/62 + app 3/3; build requested for alengine 1.31 (with SM 1.29/1.30 and MAC 2).
