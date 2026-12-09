@@ -8565,7 +8565,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.938',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.939',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -39770,7 +39770,7 @@ const P1G={SL:[
   ['pad','Pads',['Low','Medium','Full'],2,'How bright the 64 pads light. Push 1 has three shades of each pad colour; the slider snaps to them. Kept for every project.'],
   ['r1','Track select row (upper, orange)',['Low','Medium','Full'],2,'The upper row under the display. Full: the selected track bright, the others dim. Medium: the selected track bright, the others dark. Low: the selected track dim, the others dark. The selected track always stays brighter than the rest.'],
   ['r2','Arm row (lower, red; also mute and solo)',['Low','Medium','Full'],2,'The lower row under the display, also when Mute or Solo switch it. Push 1 has three shades of each colour here; the armed (muted, soloed) tracks always stay brighter than the others.'],
-  ['on','Buttons that are on',['Off','Dim','Bright'],2,'Buttons whose function is on now (Play while playing, the chosen mode, Shift held). Push 1 buttons have two steps, dim and bright; the slider snaps to them.'],
+  ['on','Buttons that are on',['Off','Dim','Bright'],2,'Buttons whose function is on now (Play while playing, the chosen mode, Shift held). Push 1 buttons have two steps, dim and bright (sent as 127, much brighter than Ableton’s 4); the slider snaps to them.'],
   ['off','Buttons that are off but do something',['Off','Dim','Bright'],1,'Buttons Fortuan 4:2:1 uses that are not on now. Dim by default, so you can see where they are.'],
   ['un','Buttons Fortuan 4:2:1 does not use',['Off','Dim','Bright'],0,'Buttons that do nothing in Fortuan 4:2:1 (Master, Select, Add Effect, Add Track, Repeat, Accent, Automation, Fixed Length, Browse, Track, Clip, Double, empty scene buttons). Dark by default.']],
   U:[28,48,52,53,56,57,89,90,111,112,113,117],turnMs:300,spStep:3,n:{touch:0,rel:0,jump:0,led:0}};
@@ -39781,7 +39781,7 @@ function p1gRelight(){for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='p
 function p1gSetLv(k,v){const o=Object.assign({},(UI.p1&&UI.p1.lv)||{});if(v==null)delete o[k];else o[k]=v|0;p1Set('lv',o);p1gRelight()}
 /* 1. one translation for every LED: pads (palette), the two rows, the scene buttons (two colours) and the one-colour buttons */
 function p1gPadC(c,lv){if(!(c>0)||lv>=2)return c;if(c<=3)return lv===1?(c===3?2:1):1;if(c>63)return c;const g=c-((c-4)%4),off=(c-4)%4,to=lv===1?2:3;return off>=to?c:g+to}
-function p1gLed(d,n,v){const one=L=>[0,1,4][L];
+function p1gLed(d,n,v){const one=L=>[0,1,127][L];/* 127 lights the one-colour buttons much brighter than 4 (tested on a real Push 1, 9 Dec 2026) */
   if(n>=20&&n<=27){if(!(v>0)||v>24)return v;const L=p1gLv('r1'),g=Math.floor((v-1)/6)*6,lit=(v-1)%6>=3;return L===2?v:L===1?(lit?v:0):(lit?g+1:0)}
   if(n>=102&&n<=109){if(!(v>=4)||v>63)return v;const L=p1gLv('r2'),g=v-((v-4)%4),act=(v-4)%4<=1;return L===2?v:L===1?(act?g+2:g+3):(act?g+3:0)}
   if(n>=36&&n<=43){if(v>24)return v;const lit=v>0&&(v-1)%6>=3,g=v>0?Math.floor((v-1)/6)*6:6,L=p1gLv(v===0?'un':lit?'on':'off');return[0,g+1,g+4][L]}
