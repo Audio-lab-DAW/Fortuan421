@@ -4,5 +4,6 @@ Order: 1 Prism, 2 Resonant Matter (modal.py, 14 presets), 3 Filament (waveguide.
 Read: docs/physical-devices.md sections 0-3 and 5 (skip 4), docs/physical-dsp.md (what is decided).
 Rules: git pull --rebase before editing and before every push; append only to docs/backlog-log.md (headed 'task PHY1 <what>', one summary line); identity Audio-lab-DAW, no attribution lines; push each device section on its own. Push refused: git format-patch into project doc claude/fortuan-phy1-unpushed.md and end. Newest 'task PHY1' commit under 20 min old: end at once.
 Done: 1 Prism (run 1): prism.py, section 1 of physical-dsp.md, 10 presets (2nd-order all-pass chain placed by density; 32-sample feedback delay).
-Next: 2 Resonant Matter: verify ratios (bar, membrane Bessel zeros, plate, bell, tube, glass bowl) with scipy and a source link, decide Bloom (bounded energy), section 2, 14 presets (docs/physical-presets.json key 'rmat').
+Done: 2 Resonant Matter (run 1): modal.py, section 2 (ratios verified, bar 5th = 13.344, glass bowl factor n, Strike default 36, Bloom = conserved power budget), 14 presets.
+Next: 3 Filament: waveguide.py (string, stiff string f_n = n f0 sqrt(1+B n^2), tube reed/jet, sympathetic strings, bowing/breath junction), section 3, 12 presets key 'fila'. Then 4 listening page.
 Presets JSON: {"prism":[{name,note,values}],"rmat":[...],"fila":[...]}; add keys, keep the rest.

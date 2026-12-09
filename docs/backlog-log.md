@@ -15931,3 +15931,6 @@ Summary line: task GEM: added Resonance Suppressor user manual page (`docs/manua
 - Likely: taskDV_3.py: the test was last changed by: 92c1375f tools and docs (task WS-F, lane Q): the Fractals test song in tools/test-songs (project, fractals.jso
 - Likely: taskSND_12.py: the test was last changed by: 59973017 v0.523: task SND-12: analog Hi-Fi voice in the pooled engine: band-limited saw, square and triangle, 
 - Installed apps keep v0.933. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+## task PHY1 Resonant Matter (9 Dec 2026)
+- tools/phy-lab/modal.py + section 2 of docs/physical-dsp.md + 14 presets (key rmat). Ratios recomputed from the characteristic equations: contract fixes: free-free bar 5th ratio is 13.344 (not 14.77); glass bowl law needs the factor n; Strike default 36 % (23 % silences a bar's fundamental). Bloom = bounded power budget: power moves up to the next two modes, sum conserved to 1e-16 per block, hard hits swell (+7 dB in 3 to 9 kHz) and soft ones do not. Exciters (mallet, pluck, bow, audio, noise) specified; bow sustains; loudness constant across Strike and Pick-up.
+- Summary line: task PHY1: Resonant Matter section and 14 presets are on main (docs/physical-dsp.md section 2); PHY2 can build `rmat` (Strike default 36, Bloom as a conserved power budget).
