@@ -8565,7 +8565,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.948',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.949',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -50961,7 +50961,7 @@ try{if(typeof PRESETS==='object'&&PRESETS.acen){
 #fxin .acxd .acxK{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:4px 8px;align-content:start;justify-content:start}
 #fxin .acxd .acxK>.kn{margin:0!important;width:72px;min-width:72px;max-width:72px}
 #fxin .acxd .acxK .kn>span{display:block;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:10.5px}
-#fxin .acxd .dfs:has(.acxR){min-width:720px}
+#fxin .acxd .dfs:has(.acxR){min-width:780px}
 #fxin .acxd .acxK[data-acxp="bend"]>.as4ws:first-child,#fxin .acxd .acxK[data-acxp="lattice"]>.as4ws:first-child,#fxin .acxd .acxK[data-acxp="beam"]>.as4ws:first-child{grid-template-rows:repeat(4,auto);grid-auto-columns:minmax(150px,max-content)}
 #fxin .acxd .acxT{padding:0 7px}
 #fxin .acxd .acxK .as4em{width:auto}#fxin .acxd .acxK .as4emf{width:104px;height:104px}#fxin .acxd .acxK .as4em .as4note{display:none}
@@ -51350,6 +51350,40 @@ function qsvTick(){QSV.vt=performance.now();if(QSV.seen===QSV.gen&&!QSV.cv.lengt
 /* for tests and the scheduling chat: feed a stand-in report, read the counters */
 window.QS_HOOKS=Object.assign(window.QS_HOOKS||{},{feed:qsvFeed,tick:qsvTick,stat:()=>({lines:QSV.lines,fed:QSV.fed,paints:QSV.paints,stills:QSV.stills,skips:QSV.skips,paintMs:QSV.paints?QSV.pms/QSV.paints:0,stillMs:QSV.stills?(QSV.sms||0)/QSV.stills:0,moveMs:QSV.paints?(QSV.pms-(QSV.sms||0))/QSV.paints:0,bh:QSV.bh||0})});
 /* ===== end task QS3 Q3 ===== */
+/* ===== task ACX 2 (9 Dec 2026, Ilja): Quasar as a split device like Proxima Centauri: the display on the left (as tall as the device),
+   the parameters on the right in tabs under the preset row (the right column is a DF_SIDE 'spside', so presets and the pin sit on top of
+   it). acxSplit is shared: it takes a panel's HTML, keeps the visual, and shows one tab of its sections at a time (same controls, same
+   handlers). Tabs: UI.acxTabs[<device>]. ===== */
+function acxSplit(h,o){const T=document.createElement('template');T.innerHTML=h;const D=T.content.querySelector('.dev'),B=D&&D.querySelector(':scope>.devb');if(!B)return h;
+  const U=UI.acxTabs=UI.acxTabs||{},tab=o.tabs.find(x=>x[0]===U[o.ui])||o.tabs[0];
+  const pane=tab[2].map(id=>{if(id[0]==='@'){const e=B.querySelector(id.slice(1));return e?`<div class="${esc(e.className)} acxWhole">${e.innerHTML}</div>`:''}
+    const x=B.querySelector(`[${o.attr}="${id}"]>${o.inner}`);return x?(o.sub&&tab[2].length>1?`<span class="acxSub">${esc(x.parentNode.querySelector(':scope>button,:scope>span')?.textContent||'')}</span>`:'')+x.innerHTML:''}).join('');
+  const vis=B.querySelector(o.left),tabs=`<div class="acxTabs" role="tablist" aria-label="${esc(o.name)} parameters">${o.tabs.map(([k,n,,tp])=>`<button class="acxT${k===tab[0]?' on':''}" role="tab" aria-selected="${k===tab[0]}" data-acxt="${k}" data-acxu="${o.ui}" title="${esc(tp)}">${esc(n)}</button>`).join('')}</div>`;
+  B.innerHTML=`<div class="acxL"><div class="acxV">${vis?vis.innerHTML:''}</div></div><div class="spside acxR">${tabs}<div class="${o.inner.slice(1)} acxK" role="tabpanel" data-acxp="${tab[0]}" aria-label="${esc(tab[1])}">${pane}</div>${o.foot||''}</div>`;
+  D.classList.add('acxd');return T.innerHTML}
+const ACXQ={name:'Quasar',ui:'quasar',attr:'data-qsec',inner:'.qsk',left:'.qsd0',sub:1,
+  tabs:[['fate','Fate',['@.qsfate','voice'],'Fate: what a note does, and the voice'],['bin','Binary',['gbin'],'Binary: two holes spiralling in'],['rng','Ring',['grng'],'Ring: the ringdown after the merge'],
+    ['drn','Drone',['gdrn'],'Drone: the hole\'s low hum'],['dsk','Disk',['gdsk'],'Disk: the hot disk around the hole'],['mat','Matter',['gmat'],'Matter: a wavetable falling in'],
+    ['grav','Gravity',['hMass','hHorizon','hFreeze'],'The hole: Mass, Horizon, Freeze'],['light','Light',['hRedshift','hTidal','hOrbit'],'The hole: Redshift, Tidal, Orbit'],
+    ['spin','Spin',['hSpin','hDisk'],'The hole: Spin and its disk'],['glow','Glow',['hPhoton ring','hHawking'],'The hole: Photon ring, Hawking'],
+    ['space','Space',['hSpace'],'The hole: Space'],['glob','Global',['glob'],'Level, Morph, Mix, state B, Render, Preview and Real scale']]};
+{const _p=qsPanel;qsPanel=function(t,I){const F=UI.qsFold;UI.qsFold={hole:true};for(const s of (typeof BH4P==='object'?BH4P.sec:[]))UI.qsFold['h'+s[0]]=true;let h;
+  try{h=_p(t,I)}finally{UI.qsFold=F}try{return acxSplit(h,ACXQ)}catch(e){console.warn('task ACX 2',e);return h}}}
+try{fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-acxt][data-acxu]');if(!b)return;e.stopImmediatePropagation();const U=UI.acxTabs=UI.acxTabs||{};
+  if(U[b.dataset.acxu]===b.dataset.acxt)return;U[b.dataset.acxu]=b.dataset.acxt;try{saveUI()}catch(er){}renderFx()},true)}catch(e){console.warn('task ACX 2',e)}
+{const st=document.createElement('style');st.id='acxCss2';st.textContent=`
+#fxin .acxd .acxL>.acxV{height:100%;aspect-ratio:320/172;flex:none}#fxin .acxd .acxL canvas.qsviz{height:100%;width:100%}
+#fxin .acxd .acxK>.acxWhole{grid-row:1/-1;display:flex;flex-direction:column;gap:4px;width:250px;padding:0}
+#fxin .acxd .acxK>.acxWhole .qsh0{display:none}#fxin .acxd .acxK>.acxWhole .qswhat{margin:0;font-size:10.5px;line-height:1.25}
+#fxin .acxd .acxK>.acxWhole .qsfg{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}#fxin .acxd .acxK>.acxWhole .qsfg .smtg{height:22px;margin:0;font-size:11px}
+#fxin .acxd .acxK>.acxWhole .qsrow{display:flex;gap:6px;align-items:end}
+#fxin .acxd .acxK>.acxSub{grid-row:1/-1;writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:color-mix(in srgb,currentColor 70%,transparent);text-align:center}
+#fxin .acxd .acxK>.qssw{grid-row:1/-1;display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;grid-auto-columns:minmax(84px,112px);gap:2px 6px;align-content:start}
+#fxin .acxd .acxK>.qssw>.smtg{height:20px;min-height:20px;margin:0;font-size:11px;padding:0 6px}
+#fxin .acxd .acxK .qssel select{height:20px}
+#fxin .acxd .acxK>.qsscale{grid-row:1/-1;display:flex;flex-direction:column;gap:4px;width:150px}
+`;document.head.appendChild(st)}
+/* ===== end task ACX 2 ===== */
 /* task NB FX run 47: the analysis devices in 421Brain (alengine 0.43, core/dev_tap.h). Loudness, Spectrum, Tuner and Meter play
    in the engine (the sound passes untouched); the page sends each one's id (p._nbid) and the engine's meter lines carry, per
    device, the readings its 'al-meter' would post every 100 ms (Loudness, Meter) and the frames that passed (Spectrum, Tuner,
