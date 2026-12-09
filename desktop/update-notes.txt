@@ -19,3 +19,4 @@ v0.951 live fix: the Push 1 follows the mapping made in the Push 1 editor (Setti
 v0.954 live fix: the selected track on the Push glides through every colour (rainbow) instead of pulsing, in the Push 1 editor and on the Push.
 v0.955 live fix: the selected track on the Push pulses slowly from dim to full in its own colour (never dark); the Push shows each track in the song's own colour. Rainbow stays an option in the Push 1 editor.
 v0.957 live fix: the selected track on the Push pulses smoothly from dim to full in its exact track colour (many brightness steps); Settings > MIDI controllers has a Smooth pulse switch.
+v0.958 task LSP 27: Solo on the tracks follows the theme colour, like Solo in the Mixer

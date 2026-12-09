@@ -41,6 +41,8 @@
   '.lspL>i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}'+
   /* task LSP 24 (Ilja, 9 Dec 01:14): while the tracks are scaled, a row of header controls stays until about a fifth of it is cut off, then it goes
      (it was dropped as soon as one pixel was missing); the part that does not fit is cut by the header's control area */
+  /* task LSP 27 (Ilja, 9 Dec): Solo on the tracks takes the theme accent, the same fill as Solo in the Mixer (.mxb .s.on) */
+  'html body #hdrin#hdrin#hdrin .hdr.hdr button.s.on{background:linear-gradient(color-mix(in srgb,var(--blf) 82%,#fff),var(--blf))!important;color:var(--onblf,#fff)!important;border-color:color-mix(in srgb,var(--blf) 45%,#000)!important;box-shadow:0 0 7px 1px rgba(var(--bl3),.85),inset 0 0 4px rgba(255,255,255,.45)!important}'+
   'html body #hdrin#hdrin#hdrin#hdrin.hcz:not(.tiny) .hdr.hdr .zm .zw{max-height:max(calc(var(--zp,21px) - 3px),calc(round(down,calc(var(--th) - 27px + (var(--zp,21px) - 3px) * .2),var(--zp,21px)) - 3px))!important}'+
   'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.hgd:not(.ufsm) .hdr.hdr .zm .zw{max-height:max(18px,calc(round(down,calc(var(--th) - 6px + 3.6px),21px) - 3px))!important}'+
   'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.ufsm:not(.tiny):not(.hgd) .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 23px + 2.2px),13px) - 2px))!important}'+
