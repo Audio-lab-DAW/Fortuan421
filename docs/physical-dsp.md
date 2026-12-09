@@ -83,3 +83,50 @@ Law (every 32 samples): P_k = A_k^2 = (y1^2 + y2^2 - 2 cos(theta) y1 y2) / sin^2
 - g_Strike first 6: -0.4385 -0.6039 0.0322 0.6520 0.5314 -0.1970; gL: -0.5202 -0.4830 0.3278 0.7000 0.1111 -0.6299; gR: -0.5202 0.4830 0.3278 -0.7000 0.1111 0.6299.
 - Mallet, velocity 1, 2 s: peak 0.9307, rms of the first 0.5 s (L) 0.20049, L = R to 1e-3 at Width 0.
 - Checks for PHY2: modes' ratios within 1e-4 of the table; T60 of mode 1 within 3 % of Decay; Bloom sum of flows below 1e-9 of the power; no sample above 8 at velocity 4 with Bloom 100 and Hardness 100 (measured 4.6), before the limiter; two renders bit-identical.
+
+---
+
+## 3. Filament (type `fila`), verified 9 Dec 2026
+
+Prototype: tools/phy-lab/waveguide.py (`python3 tools/phy-lab/waveguide.py` prints the numbers below). One voice, two pick-ups.
+
+### String topology (Models 'String' and 'Stiff string')
+Two delay lines meet at the excitation point (Smith's bowed-string layout, also used for plucks and mallets): a **neck side** line of nn samples and a **bridge side** line of nb samples, nb + nn = Dint, nb = round(Dint (1 - s)), s = fold(Strike/100 x L) clamped 0.02..0.98. Per sample: yb = bridge line out (read nb - 1 - shift samples back, linear interpolation), yn = neck line out.
+1. Bridge reflection: lp = (1 - c) yb + c lp (1-pole low pass); v = g lp; then (Stiff string only) M all-pass stages with the same coefficient a; then the tuning all-pass with coefficient eta; bridge_refl = -(result). Nut: nut_refl = -yn.
+2. Excitation value `newv`: Pluck, Mallet, Audio, Noise as the kit (see section 2; Pluck here is a 3 ms Hann noise burst with a 1-pole low pass at 1500 x 8^(Hardness/100) Hz, unit energy; no comb, the junction position is the comb). **Bow:** dv = v_bow - (bridge_refl + nut_refl), v_bow = 0.05 + 0.4 Speed/100, newv = 0.25 dv x T(dv), T = min(1, (|dv x slope| + 0.75)^-4), slope = 5 - 4 P, P = 0.1 + 0.8 Pressure/100 (the STK bow table).
+3. Write: neck line in = bridge_refl + newv; bridge line in = nut_refl + newv. Output sample z = yb.
+4. **Pick-ups:** out_i = 0.7 (z[n] - z[n - D_i]), D_i = round(clamp(fold(pos_i x L), 0.02, 0.98) x Dint), pos_L = Pick - 0.2 Width, pos_R = Pick + 0.2 Width (Width = Pick-up spread 0..100 % -> 0..0.4); the comb nulls the partials that have a node at the pick-up. Then the Body resonators and the DC blocker (one-pole high pass 0.0005). Defaults: Strike 23 %, Pick 20 %, Width 50 %.
+5. fold(x) = x mod 2, then 2 - x if above 1. **Length** L (Real = 1): scales Strike and Pick positions before folding. L = 4 puts four copies of the position comb on the string (an "impossible", very long string, colder tone: rms 0.017 against 0.025). It does not change pitch.
+
+### Tuning, loss, brightness (exact)
+- w0 = 2 pi f0 / fs. Loop low pass c = 0.85 (1 - Brightness/100), H_lp = (1 - c) / (1 - c e^-jw). Tuning all-pass H = (eta + e^-jw) / (1 + eta e^-jw), eta found by bisection (brentq on [-0.45, 0.6]) so its phase delay at w0 equals d.
+- Required delay Dreq = fs/f0 - tau_lp(w0) - tau_disp(w0) (phase delays, tau = -angle(H)/w). Dint = floor(Dreq - 0.5); d = Dreq - Dint (0.5 .. 1.5). The loop is exactly in tune at f0: **measured error 0.2 to 0.7 cents** at 82, 220, 440 and 1318 Hz (pluck, autocorrelation).
+- Loop gain g = min(1, 10^(-3/(Sustain x f0)) / |H_lp(w0)|). Measured T60 (fit of the envelope 0.05 .. 0.6 T) = 1.00 s for Sustain 1 and 4.00 s for Sustain 4. Highs die faster by the low pass (Brightness). At very low Brightness and long Sustain g is capped at 1 and the fundamental then rings a bit shorter than asked.
+- Pick-up out of range: partials above 0.4 fs are not tuned (nmax = min(30, 0.4 fs / f0)).
+
+### Stiff string (checked against Fletcher)
+Target partials f_n = n f0 sqrt(1 + B n^2) (Fletcher, Rossing; Fletcher 1964). B = 0.003 (Stiffness/100)^2 (0 .. 0.003; a piano is 1e-4 to 1e-3, so 60 % is a piano treble string, 100 % is beyond). Dispersion = **M = 32 first-order all-pass stages with one coefficient a** in the bridge reflection (zero stages when Stiffness = 0). a is found at each note-on by a bounded 1-D minimisation (golden-section, a in (-0.98, -0.001), 1e-4) of the sum of squared cent errors of partials 2..nmax; each trial solves the loop resonances w x (Dint + tau_ap + tau_lp + tau_disp)(w) = 2 pi n for n = 1..nmax (root bracketed on a 400-point grid). PHY2 may instead precompute a table of a over (B, log f0) and interpolate. Fit quality (max |cents| of partials 2..12): Stiffness 30 %: 3.7 to 4.2; 60 %: 5.2 to 6.8; 100 %: 31 to 53 (the chain cannot follow the strongest stiffness; fine for a "glass" string). M = 8 or 16 fits clearly worse (B = 0.002: 147 and 77 cents at M = 8, 16; 8 cents at M = 32). The rendered partials agree with the solved resonances within 0.7 cents (so the engine can be checked against the table). Reference, Stiffness 60, f0 = 110 Hz: Dint 189, eta 0.27113, a -0.77022, g 0.9845, B 0.00108; partials (Hz) 110.00 220.37 331.50 443.74 557.48 673.06 790.86 911.21 1034.46 1160.90 1290.84 1424.56 (target 110.06 220.47 331.60 443.79 557.38 672.71 790.11 909.90 1032.39 1157.88 1286.63 1418.94).
+
+### Tension mod (twang)
+Smoothed output power en += (1 - e^(-1/(0.03 fs))) (yb^2 - en); the bridge line is read shorter by shift = nb x (1 - 1/(1 + dP)), dP = 0.05 (Tension mod/100) en / (en + 0.002): the pitch rises with the amplitude and relaxes as the note dies. Measured at Tension mod 100, hard pluck: +20.8 cents at 30 ms, +3.7 at 150 ms, +0.8 at 400 ms; a hit at velocity 0.3 gives +3 cents.
+
+### Sympathetic strings
+Up to 6 plain loops (delay, 1-pole low pass c = 0.2, tuning all-pass, T60 8 s, tuned like the main string), excited by 10^(Sympathetic/20) x yb and summed into z (not fed back). Tunings from the main note f0: Octaves 2, 1/2, 4, 1/4, 8, 1.0007; Fifths 1.5, 3, 0.75, 2, 4.5, 6; Chord (major triad and octaves) 1.25, 1.5, 2, 2.5, 3, 4; Song key: root, third and fifth of the song key folded into the octave above f0, then the same one octave up. Strings above 0.4 fs are skipped. Measured: Sympathetic -20 dB, Fifths, main Sustain 1 s: rms 0.017 in 2 to 3 s where the main string alone is silent (2.7e-9).
+
+### Body (Resonator body)
+A parallel bank of 2nd-order band passes added to the dry output: out = x + sum 2 g_i BP_i(x), BP = RBJ band pass (peak gain 1), (Hz, Q, g): Guitar (98, 8, 0.8) (205, 10, 0.7) (410, 12, 0.5) (1100, 14, 0.3); Violin (280, 14, 0.7) (450, 12, 0.6) (530, 14, 0.5) (700, 16, 0.4) (1500, 18, 0.25); Sitar bridge (160, 9, 0.5) (330, 12, 0.5) (760, 16, 0.4) (1800, 20, 0.3); Box (180, 8, 0.8) (330, 9, 0.6) (570, 10, 0.5). **Sitar bridge** also adds the jawari contact in the bridge reflection: v > 0.04 becomes 0.04 + 0.3 (v - 0.04) (a one-sided limit: the buzz grows with level). Guesses to be tuned by ear in the app, as the contract says.
+
+### Tubes
+Both use the Breath exciter: pressure = (0.25 + 0.55 Pressure/100) x velocity, a 40 ms attack, held until note off, 50 ms release; turbulence noise = max(10^(Noise/20), 0.01). Brightness: bore low pass c = 0.6 (1 - Brightness/100) + 0.05. End loss rend = min(0.995, 10^(-3 / (Sustain x f0 x 2))).
+- **Tube (reed)** (closed-open, odd harmonics): one delay of fs/(2 f0) - 1.5 + 1.1 samples (the 1.1 is the measured correction), linear interpolation; pd = -rend x lp - breath; reed r = clamp(0.7 + slope x pd, -1, 1), slope = -(0.2 + 0.3 Hardness/100); line input = breath + pd x r (the STK single-reed table, Smith 1986). Measured pitch error 0.2, 0.2, 0.6, 0.9 cents at 110, 220, 440, 880 Hz; second harmonic -34 to -57 dB below the first (odd harmonics, as a clarinet), third -10 to -17 dB.
+- **Tube (jet)** (open-open, all harmonics): a design decision: the classic STK jet delay loop did not stay stable in the lab (it locks onto high loop modes), so the jet is a **saturating full-period loop**: one delay of fs/f0 - 1.5 + 1.15 samples; u = gl x lp + 0.08 x breath x noise x randn, gl = rend (0.92 + 0.6 min(1, breath/0.5)) (below 1 without breath: the tone dies by Sustain; above 1 with breath: it starts from the noise); line input = tanh(u x drive) / drive, drive = 1 + 3 Hardness/100 (a harder jet = more harmonics). Measured pitch error 0.2, 0.2, 0.1, 0.6 cents; decays to silence after note off.
+
+### Level and limits
+Peaks at velocity 1 with defaults: pluck 0.43, mallet 0.43, bow 0.65 (Speed 40, Pressure 55), reed 0.5, jet 0.3 to 0.5: no normalisation per setting; the engine ends with the same soft limiter at 0.9 as Resonant Matter. Cost per sample per voice: Stiff string 32 x 3 + about 25; Sympathetic 6 x 8; tubes about 20.
+
+### Reference numbers for the engine check (48 kHz)
+- Default String at 220 Hz: Dint 217, eta 0.199861, c 0.34, g 0.992502; pitch within 1 cent; Sustain T60 within 3 %.
+- Stiff 60 at 110 Hz: the table above, partials within 0.5 % of it (the engine may use its own fit; then within 10 cents of the target at n <= 12).
+- Tension mod 100: first-30-ms pitch +15 to +30 cents.
+- Tubes: pitch within 5 cents at 110..880 Hz; reed second harmonic at least 25 dB below the first.
+- Two renders with the same seed are bit-identical.

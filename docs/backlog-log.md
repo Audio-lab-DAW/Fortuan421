@@ -15934,3 +15934,7 @@ Summary line: task GEM: added Resonance Suppressor user manual page (`docs/manua
 ## task PHY1 Resonant Matter (9 Dec 2026)
 - tools/phy-lab/modal.py + section 2 of docs/physical-dsp.md + 14 presets (key rmat). Ratios recomputed from the characteristic equations: contract fixes: free-free bar 5th ratio is 13.344 (not 14.77); glass bowl law needs the factor n; Strike default 36 % (23 % silences a bar's fundamental). Bloom = bounded power budget: power moves up to the next two modes, sum conserved to 1e-16 per block, hard hits swell (+7 dB in 3 to 9 kHz) and soft ones do not. Exciters (mallet, pluck, bow, audio, noise) specified; bow sustains; loudness constant across Strike and Pick-up.
 - Summary line: task PHY1: Resonant Matter section and 14 presets are on main (docs/physical-dsp.md section 2); PHY2 can build `rmat` (Strike default 36, Bloom as a conserved power budget).
+
+## task PHY1 Filament (9 Dec 2026)
+- tools/phy-lab/waveguide.py + section 3 of docs/physical-dsp.md + 12 presets (key fila). String in tune to 0.2 to 0.7 cents, Sustain T60 exact, stiff string by 32 all-pass stages (partials within 7 cents to n = 12 up to Stiffness 60 %), Tension mod +21 cents at the hit, sympathetic strings, 4 bodies, bow (STK table), reed tube (odd harmonics, 0.2 to 0.9 cents), jet tube as a saturating full-period loop (decision, 0.1 to 0.6 cents). Stiffness range now 0..0.003 B (contract text said only 'loop dispersion').
+- Summary line: task PHY1: Filament section and 12 presets are on main (docs/physical-dsp.md section 3); PHY2 can build `fila`.
