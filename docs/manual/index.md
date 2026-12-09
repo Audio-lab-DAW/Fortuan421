@@ -15,6 +15,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Auto Filter](auto-filter.md) — Twelve-model self-moving filter (12/24 dB LP/HP, BP, Notch, Peak, Formant vowels, Comb, and Hi-Fi Ladder/Diode/MS-20) with tempo-synced LFO, bipolar envelope follower, Drive, and 2× Hi-Fi mode.
 - [Bitcrusher](bitcrusher.md) — Bit-depth and sample-rate reducer with clock Jitter, triangular Dither, Anti-alias and Output LP filters, Drive, four Quantiser modes (Round, Floor, Truncate, Fold wrap), parallel Mix, and live staircase scope.
 - [Black Hole](black-hole.md) — Pulls long pads and tails into a shrinking, darkening, redshifted fall (421Thalamus).
+- [Blur](blur.md) — Four-tap stereo smear, haze, freeze-pad, and loop-stutter effect with orbiting ring display, three canvas handles (`Size · blur`, `Hold`, `Mix`), loop `Tone` low-pass filter, and 23 presets.
 - [Chorus / Flanger](chorus.md) — Four-mode stereo modulation effect (Chorus, Ensemble, Flanger, Dimension) with Sine/Triangle LFO, tempo sync, positive/negative Feedback, stereo Width, and Wet low/high cut filters.
 - [Clipper](clipper.md) — Hard-to-soft peak clipper with up to 8× Minimum/Linear-phase oversampling, 4× true-peak safety, live transfer curve, cut strip, 300 ms scope, Gain match, and Hear what is cut (delta).
 - [Clouds](clouds.md) — Granular texture effect with up to 64 overlapping grains, pitch shift and scatter, reverse, freeze drone, feedback wash, and interactive grain display.
