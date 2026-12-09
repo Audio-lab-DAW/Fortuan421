@@ -61,7 +61,7 @@ body.tr-right #hglass{border-right:0;border-left:1px solid rgba(255,255,255,.1)}
 .ms .mb2{display:flex;gap:2px}
 .ms button{flex:1;min-height:18px;height:18px;padding:0;font:var(--fw6) var(--fs1) var(--ffu);border-radius:3px;background:linear-gradient(#45474e,#383a40);border-color:#1c1d21}
 .ms .m.on{background:linear-gradient(#f5c650,#d9a42a);color:#1b1404;border-color:#6d500c}
-.ms .s.on{background:linear-gradient(#f06060,#c93838);color:#fff;border-color:#661212}
+.ms .s.on{background:linear-gradient(color-mix(in srgb,var(--blf) 82%,#fff),var(--blf));color:var(--onblf,#fff);border-color:color-mix(in srgb,var(--blf) 45%,#000)}
 .ms .pic{flex:1;min-height:0;max-height:44px;border:1px solid #42444b;border-radius:3px;background:#2a2c31;display:grid;place-items:center;color:#7d8089}
 .ms .pic svg{width:18px;height:18px}
 .hm{display:flex;flex-direction:column;gap:4px;padding:4px 6px 4px 2px;min-width:0}
@@ -3535,7 +3535,7 @@ body.fx-top .fxhint .up{transform:rotate(180deg)}body.fx-top #fxTitle:hover .fxh
 .tdb{display:flex;gap:7px;padding:2px 6px 4px;flex:1;min-height:0}.tdv{display:flex;gap:3px;align-items:stretch}.tdv .fv{width:16px;height:auto;flex:none}
 .tdm{display:flex;gap:1px;width:9px;background:#060708;border-radius:2px;padding:1px}.tdm i{flex:1;position:relative;background:#060708}.tdm i+i{border-left:1px solid rgba(255,255,255,.09)}.tdm b{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(to top,#1fc8e0 0 70%,#e8d33a 70% 90%,#ff4d4d 90%);background-size:100% 140px;background-position:bottom}
 .tdr{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0;justify-content:center}.tdvo{font:var(--fw6) var(--fs1) var(--ffu);color:#e9ebf0}.tdr .hb{height:16px}
-.tdbs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}.tdbtn{min-height:18px!important;height:18px;padding:0!important;font:var(--fw6) var(--fs1)/12px var(--ffu)}.tdbtn.on{background:#f5c84c;color:#1b1404;border-color:#6d500c}.tdbtn[data-tda=solo].on{background:#f06060;color:#fff}.tdbtn[data-tda=arm].on{background:#ff4d4d;color:#fff}.tdbtn[data-tda=phase].on,.tdbtn[data-tda=mono].on{background:var(--blf);color:#fff}.tdbtn[data-tda=mono]{grid-column:span 2}
+.tdbs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}.tdbtn{min-height:18px!important;height:18px;padding:0!important;font:var(--fw6) var(--fs1)/12px var(--ffu)}.tdbtn.on{background:#f5c84c;color:#1b1404;border-color:#6d500c}.tdbtn[data-tda=solo].on{background:var(--blf);color:var(--onblf,#fff);border-color:color-mix(in srgb,var(--blf) 45%,#000)}.tdbtn[data-tda=arm].on{background:#ff4d4d;color:#fff}.tdbtn[data-tda=phase].on,.tdbtn[data-tda=mono].on{background:var(--blf);color:#fff}.tdbtn[data-tda=mono]{grid-column:span 2}
 #icp{width:380px;max-height:460px;grid-template-rows:auto auto minmax(0,1fr)}.icgw{overflow:auto;padding:0 8px 8px}.icgh{font:var(--fw6) var(--fs1) var(--ffu);letter-spacing:0;text-transform:none;color:#7d8090;padding:8px 2px 4px}.icgw .icg{padding:0;overflow:visible}
 .icg.ico button{color:var(--icc,#d6d8e0)}.icg.ico button svg{display:block;margin:auto}
 .iccol{display:flex;align-items:center;gap:5px;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.07);font-size:var(--fs1);color:#8a8d99}.iccol span{margin-right:4px}.iccol button{width:16px;height:16px;min-height:16px!important;padding:0!important;border-radius:50%;background:var(--c)!important;border:1px solid rgba(0,0,0,.4);box-shadow:none}.iccol button.on{box-shadow:0 0 0 2px #121318,0 0 0 3.5px #fff}
@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.970',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.971',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
