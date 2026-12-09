@@ -7816,8 +7816,8 @@ document.addEventListener('keydown',e=>{const c=e.getModifierState&&e.getModifie
 document.addEventListener('keyup',e=>{if(e.key==='CapsLock'||e.getModifierState){const c=e.getModifierState('CapsLock');if(c!==CAPS){CAPS=!!c;kbSync()}}if(LIVE.has('c'+e.code)){kbsOff('c'+e.code);if(kbOn())kbDraw()}},true);
 
 function flashArm(){for(const b of hdrin.querySelectorAll('[data-a=arm].on'))b.animate([{filter:'brightness(1.8)'},{filter:'none'}],{duration:180})}
-{let d=null;hdrin.addEventListener('pointerdown',e=>{const r=e.target.closest('.lrz');if(!r)return;e.preventDefault();e.stopPropagation();d={y0:e.clientY,z0:UI.laneZ||1,lh:LH};r.setPointerCapture(e.pointerId)},true);
- addEventListener('pointermove',e=>{if(!d)return;UI.laneZ=clamp(d.z0*(d.lh+(e.clientY-d.y0)/ZOOM)/d.lh,.3,4);dirty=true});addEventListener('pointerup',()=>{if(d){d=null;saveUI()}})}
+{let d=null;hdrin.addEventListener('pointerdown',e=>{const r=e.target.closest('.lrz');if(!r)return;e.preventDefault();e.stopPropagation();const lh=r.closest('.lhd'),ti=lh?S.tracks.findIndex(t=>String(t.id)===lh.dataset.id):-1;d={y0:e.clientY,z0:UI.laneZ||1,lh:LH,a:ti>=0?rccAt(ti,lh.dataset.ek):null};r.setPointerCapture(e.pointerId)},true);
+ addEventListener('pointermove',e=>{if(!d)return;UI.laneZ=clamp(d.z0*(d.lh+2*(e.clientY-d.y0)/ZOOM)/d.lh,.3,4);if(d.a)rccKeep(d.a);dirty=true});addEventListener('pointerup',()=>{if(d){d=null;saveUI()}})}
 const ML={on:false,sel:null,last:null};
 function midiLearn(on){ML.on=on??!ML.on;ML.sel=null;document.body.classList.toggle('mlearn',ML.on);if(ML.on){initMidi();mlMark();toast('MIDI learn: click any knob or slider, then move a knob, fader or button on your controller. Shift-click keeps the link in this project only, Alt-click removes it. Press ⌘L or Esc to finish.')}else toast('MIDI learn off')}
 function mlMark(){const ids=new Set(ctlIndex().byT.keys());for(const el of document.querySelectorAll('[data-c]')){const b=ctlBid(el.dataset.c);el.classList.toggle('mmap',ids.has(b));el.classList.toggle('msel',ML.sel===b)}}
@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.969',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.970',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -8696,9 +8696,13 @@ function cpuPopFill(){const sr=ctx?ctx.sampleRate:0,bl=ctx&&ctx.baseLatency?Math
 
 
   $('#cpuRst').onclick=e=>{e.stopPropagation();CPU.drop=CPU.late=0;CPU.dropT=CPU.lateT=-9;CPU.pkMax=0;cpuPopFill()}}
+/* task RCC: track and lane resizing keeps the dragged row's centre where it is on screen (grows/shrinks at top and bottom) */
+function rccMid(a){layoutRows();const t=S.tracks[a.i];if(!t)return null;if(a.k==null)return TRY[a.i]+V.th/2;const j=(t.lanes||[]).indexOf(a.k);return j<0?null:TRY[a.i]+V.th+j*LH+LH/2}
+function rccAt(i,k){const a={i,k};const m=rccMid(a);if(m==null)return null;a.s=m-V.y;return a}
+function rccKeep(a){if(!a)return;const m=rccMid(a);if(m==null)return;V.y=m-a.s;clampV()}
 /* --- track height drag: all tracks share one height --- */
-{let rz=null;hdrin.addEventListener('pointerdown',e=>{const r=e.target.closest('.rsz');if(!r)return;e.preventDefault();e.stopPropagation();const i=+r.dataset.ri;rz={y0:e.clientY,th0:V.th,n:i+(r.classList.contains('top')?0:1)||1};document.body.style.cursor='ns-resize'},true);
- addEventListener('pointermove',e=>{if(!rz)return;const dy=(e.clientY-rz.y0)/ZOOM;V.th=clamp(rz.th0+dy/rz.n,24,240);clampV();dirty=true});
+{let rz=null;hdrin.addEventListener('pointerdown',e=>{const r=e.target.closest('.rsz');if(!r)return;e.preventDefault();e.stopPropagation();const i=+r.dataset.ri;rz={y0:e.clientY,th0:V.th,sg:r.classList.contains('top')?-1:1,a:rccAt(i,null)};document.body.style.cursor='ns-resize'},true);
+ addEventListener('pointermove',e=>{if(!rz)return;const dy=(e.clientY-rz.y0)/ZOOM;V.th=clamp(rz.th0+2*rz.sg*dy,24,240);clampV();rccKeep(rz.a);dirty=true});
  addEventListener('pointerup',()=>{if(rz){rz=null;document.body.style.cursor=''}})}
 /* --- track icons --- */
 /* 100 music icons (24×24 line art, stroke = currentColor) */
