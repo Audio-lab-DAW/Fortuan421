@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.968',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.969',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9464,25 +9464,25 @@ function lfSgRec(L,R,o,use,sr){const K=LFSG.K,len=L.length,bN=curDisp();let bS;t
 /* called each Map frame before the rest check: a playhead moved while paused, or the switch between the song view and the live-keys view, redraws the waveform once; nothing else at rest */
 function lfSgWatch(){if(play.on){LFMV.so=0;LFMV.live=false;LFSG.pt=performance.now();/* a quiet part of the song: the analyser rests, but the playhead still moves */if(LFMV.ov&&performance.now()-(LFMV.ov.act||-1e9)>=1800)LFMV.force=Math.max(LFMV.force||0,1)}else{const pb=curDisp();if(pb!==LFMV.pb){if(LFMV.pb!==undefined)LFMV.so=0;LFMV.pb=pb;LFMV.force=Math.max(LFMV.force||0,1)}}const md=lfSgOn();if(md!==LFMV.md){LFMV.md=md;LFMV.force=Math.max(LFMV.force||0,1)}}
 function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,s=lfSgSt(),mid=h/2,mic=!!st.micro,pb=curDisp(),bpp=lfSgBpp(z),cpp=bpp*K,ax=Math.round(w*lfSgAx()),
-   A=lfSgFol()?pb+(LFMV.so||0):(LFMV.sa!=null?LFMV.sa:pb),Aq=cpp>=1.2?Math.round(A/bpp)*bpp:A/* task MPH: whole columns, so the wave shifts without shimmer */,bx=x=>Aq+(x-ax)*bpp,xb=b=>ax+(b-Aq)/bpp,showB=U.beat!==false&&!mic,showR=U.bars!==false&&!mic,showC=U.clip!==false,
+   A=lfSgFol()?pb+(LFMV.so||0):(LFMV.sa!=null?LFMV.sa:pb),Aq=A,bx=x=>Aq+(x-ax)*bpp,xb=b=>ax+(b-Aq)/bpp,dps=(()=>{try{const a=g.getTransform().a;return a>0&&isFinite(a)?a:1}catch(e){return 1}})(),D=Math.round(A/bpp*dps)-Math.round(ax*dps),kb=Math.floor(D/dps+1e-9),fo=D/dps-kb/* task MWJ: the wave moves in whole device pixels (D) and screen column x always shows song column kb+x, drawn at x-fo, so it never changes shape while it scrolls */,showB=U.beat!==false&&!mic,showR=U.bars!==false&&!mic,showC=U.clip!==false,
    sty=U.style==='bars'||U.style==='outline'?U.style:'line',ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||'#f5c84c';
   g.clearRect(0,0,w,h);g.font=ANZF;g.lineWidth=1;g.lineJoin='round';
   if(showB||showR){const b0=Math.max(0,Math.ceil(bx(0))),b1=Math.floor(bx(w)),nb=b1-b0,per=nb<w/5?1:nb<w/1.2?4:nb<w/.3?16:0;let lastL=-1e9;
-    if(per)for(let b=Math.ceil(b0/per)*per;b<=b1;b+=per){const x=Math.round(xb(b));if(b%4===0&&showR){g.globalAlpha=.45;g.fillStyle=ac;g.fillRect(x,0,1,h);g.globalAlpha=1;if(h>40&&x-lastL>26){g.globalAlpha=.85;g.fillText(b/4+1,x+3,10);g.globalAlpha=1;lastL=x}}else if(showB){g.fillStyle='rgba(255,255,255,.1)';g.fillRect(x,0,1,h)}}}
+    if(per)for(let b=Math.ceil(b0/per)*per;b<=b1;b+=per){const x=Math.round(b/bpp*dps-D)/dps;if(b%4===0&&showR){g.globalAlpha=.45;g.fillStyle=ac;g.fillRect(x,0,1,h);g.globalAlpha=1;if(h>40&&x-lastL>26){g.globalAlpha=.85;g.fillText(b/4+1,x+3,10);g.globalAlpha=1;lastL=x}}else if(showB){g.fillStyle='rgba(255,255,255,.1)';g.fillRect(x,0,1,h)}}}
   const tab=lfWTab(st.col,U.heat!==false),P=new Array(16),pth=b=>P[b]||(P[b]=new Path2D()),bk=a=>a>=.999?15:Math.min(15,Math.floor(Math.pow(Math.min(1,a),.7)*16));
   let ck=null,ckk=-2;const get=c=>{if(c<s.lo||c>=s.hi)return-1;const k=c>>12;if(k!==ckk){ckk=k;ck=s.ch.get(k)||null}return ck&&ck.f[c&4095]?(c&4095):-1};
   let hx=null,hy=0,ht=0,hb=0,r0=-1;const cline=x=>{if(r0>=0&&!mic){g.fillStyle='rgba(255,255,255,.07)';g.fillRect(r0,mid,x-r0,1)}r0=-1};
-  for(let x=0;x<w;x++){let mn=0,mx=0,vs=0,has=false,cl=0;
-    if(cpp<1.2){const cf=bx(x+.5)*K-.5,c=Math.floor(cf),fr=cf-c,ja=get(c);if(ja>=0){const va=ck.v;let a0=va[ja*3],a1=va[ja*3+1],a2=va[ja*3+2];cl=ck.f[ja]&2;const jb=get(c+1);if(jb>=0){const vb=ck.v;a0+=(vb[jb*3]-a0)*fr;a1+=(vb[jb*3+1]-a1)*fr;a2+=(vb[jb*3+2]-a2)*fr}mn=a0/127;mx=a1/127;vs=a2/127;has=true}}
-    else{const c0=Math.max(s.lo,Math.floor(bx(x)*K)),c1=Math.min(s.hi,Math.max(Math.floor(bx(x)*K)+1,Math.floor(bx(x+1)*K)));for(let c=c0;c<c1;c++){const j=get(c);if(j<0)continue;const v=ck.v,a=v[j*3]/127,b=v[j*3+1]/127;if(!has||a<mn)mn=a;if(!has||b>mx)mx=b;if(ck.f[j]&2)cl=1;has=true}}
+  for(let xi=0;xi<=w;xi++){const k=kb+xi,x=xi-fo;let mn=0,mx=0,vs=0,has=false,cl=0;
+    if(cpp<1.2){const cf=(k+.5)*cpp-.5,c=Math.floor(cf),fr=cf-c,ja=get(c);if(ja>=0){const va=ck.v;let a0=va[ja*3],a1=va[ja*3+1],a2=va[ja*3+2];cl=ck.f[ja]&2;const jb=get(c+1);if(jb>=0){const vb=ck.v;a0+=(vb[jb*3]-a0)*fr;a1+=(vb[jb*3+1]-a1)*fr;a2+=(vb[jb*3+2]-a2)*fr}mn=a0/127;mx=a1/127;vs=a2/127;has=true}}
+    else{const k0=Math.floor(k*cpp),c0=Math.max(s.lo,k0),c1=Math.min(s.hi,Math.max(k0+1,Math.floor((k+1)*cpp)));for(let c=c0;c<c1;c++){const j=get(c);if(j<0)continue;const v=ck.v,a=v[j*3]/127,b=v[j*3+1]/127;if(!has||a<mn)mn=a;if(!has||b>mx)mx=b;if(ck.f[j]&2)cl=1;has=true}}
     if(!has){hx=null;cline(x);continue}if(r0<0)r0=x;
     const yt=mid-Math.min(1,mx)*mid*.94,yb=mid-Math.max(-1,mn)*mid*.94,bkt=bk(Math.max(mx,-mn));
     if(cl&&showC){g.fillStyle='rgba(255,45,85,.28)';g.fillRect(x,0,1,h)}
     if(sty==='bars'){g.fillStyle=tab[bkt];g.fillRect(x,yt,1,Math.max(1,yb-yt))}
     else if(sty==='outline'){const q=pth(bkt);if(hx!==null){q.moveTo(hx,ht);q.lineTo(x,yt);q.moveTo(hx,hb);q.lineTo(x,yb)}hx=x;ht=yt;hb=yb}
     else if(cpp<1.2){const y=mid-clamp(vs,-1,1)*mid*.94,q=pth(bkt);if(hx!==null){q.moveTo(hx,hy);q.lineTo(x,y)}hx=x;hy=y}
-    else{const f1=hx===null||Math.abs(yt-ht)<=Math.abs(yb-ht)?yt:yb,f2=f1===yt?yb:yt,q=pth(bkt);q.moveTo(hx===null?x:hx,hx===null?f1:ht);q.lineTo(x,f1);q.lineTo(x,f2);hx=x;ht=f2}}
-  cline(w);for(let b=0;b<16;b++)if(P[b]){g.strokeStyle=tab[b];g.stroke(P[b])}
+    else{const f1=k&1?yb:yt/* task MWJ: top-first on even song columns, bottom-first on odd, so the line's joins never depend on where the left edge is */,f2=f1===yt?yb:yt,q=pth(bkt);q.moveTo(hx===null?x:hx,hx===null?f1:ht);q.lineTo(x,f1);q.lineTo(x,f2);hx=x;ht=f2}}
+  cline(w+1-fo);for(let b=0;b<16;b++)if(P[b]){g.strokeStyle=tab[b];g.stroke(P[b])}
   LFSG.A=A;LFSG.ax=ax;LFSG.bpp=bpp;LFSG.phx=null;if(U.ph!==false){const x=ax+(pb-A)/bpp;if(x>=-2&&x<=w+2){LFSG.phx=x;mphDraw(g,x,h)}}/* task MPH */
   if(!mic&&h>=34){const sec=w*bpp*60/(+S.bpm||120);g.fillStyle='rgba(255,255,255,.4)';g.textAlign='right';g.fillText(sec.toFixed(sec<10?(sec<1?2:1):0)+' s',w-4,h-4);g.textAlign='left';
     if(!(s.hi>s.lo)){g.fillStyle='rgba(255,255,255,.35)';g.textAlign='center';g.fillText('Play the song to draw its wave',w/2,mid-4);g.textAlign='left'}}}
