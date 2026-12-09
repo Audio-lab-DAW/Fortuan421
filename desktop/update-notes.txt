@@ -17,3 +17,4 @@ v0.936 task LSP 25: the track lights follow the tracks during a trackpad pinch z
 0.937: Mixer level bars and slots without grain; frost finer, softer blur, redrawn every frame while the window moves (task MXQ)
 0.938: moving an automated knob or fader turns that automation off (like Ableton); new on/off button on each automation lane, left of its X (task AQO)
 0.939: Push 1 buttons that are on light much brighter (value 127 instead of 4, tested on a real Push 1) (task P1E)
+0.943: device displays (Blur's ring, Reverb's glow) move with the sound while 421Thalamus plays (task NB)

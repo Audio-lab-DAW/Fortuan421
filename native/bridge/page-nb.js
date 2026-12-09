@@ -432,6 +432,13 @@ function nbMSrc(an){const M=nbMMap();let s=M.get(an);if(s)return s.c===-2?null:s
 function nbMVal(s){return s.id==='@m'?NBM.m:NBM.t.get(s.id)}
 /* the engine answers while it plays, and while it is stopped only when it sounds (a live key); else the web engine's data */
 function nbMUse(an){if(!nbMLive())return null;const s=nbMSrc(an);if(!s)return null;const v=nbMVal(s);if(!v)return null;if(!NBM.playing&&!(v[0]>1e-6||v[1]>1e-6))return null;return s}
+/* task NB GEM-blur (9 Dec): a device display's own analyser (X.an of a track's or the master's device) has no engine source, so
+   in 421Thalamus it read the silent web graph (task GEM: Blur's ring never pulsed). It now answers from its track's samples (the
+   master's for a master device) while the engine sounds: the track's sound after its chain, close enough for a live display. */
+function nbFxaMap(){const now=performance.now();if(NBM.fxa&&now-NBM.fxaAt<500)return NBM.fxa;const M=new Map();NBM.fxaAt=now;NBM.fxa=M;
+  try{for(const[id,N]of NODES){const k=String(id);if(N&&N.fxm)for(const X of N.fxm.values())if(X&&X.an)M.set(X.an,{id:k,c:-1})}}catch(e){}
+  try{if(typeof MFXM!=='undefined')for(const X of MFXM.values())if(X&&X.an)M.set(X.an,{id:'@m',c:-1})}catch(e){}return M}
+{const _s=nbMSrc;nbMSrc=function(an){return _s(an)||nbFxaMap().get(an)||null}}
 function nbMTD(an,s,a){const n=Math.min(a.length,an.fftSize);if(s.id==='@m'){const L=NBM.L,R=NBM.R,w=NBM.w;
     for(let i=0;i<n;i++){const k=(w-n+i)&32767;a[i]=s.c===0?L[k]:s.c===1?R[k]:(L[k]+R[k])/2}return n}
   {const sn=NBM.ts.get(s.id),F=sn?sn.L.length:0,v=NBM.t.get(s.id);if(F&&v&&performance.now()-sn.at<160){/* task NB scopes: the track's own samples, while fresh;
