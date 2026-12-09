@@ -16010,3 +16010,7 @@ Summary line: task PHY2: Resonant Matter engine released, all PHY1 reference num
 - ci_local.sh --app: PASS 64/64 checks + the packaged app 3/3 runs on 2 cores. Build requested (v0.942, carries PHY2's Prism and Resonant Matter).
 - Test on your Mac (once PHY3's panel can put Resonant Matter on an audio track in Effect mode): a drum loop on an audio track with Resonant Matter, Effect, Bar: every hit rings the bar at Key note; Mix 0: the loop as it was.
 - Summary line: task NB: alengine 1.33 Effect mode (instrument hears its audio track) + phy_check in ci_local; ci_local 64/64 + app 3/3; build requested for PHY2's Prism and Resonant Matter.
+
+## task NB (9 Dec 2026, 10:45 Brussels)
+- native-app-154 is out: alengine 1.33 (Effect mode on an audio track) with PHY2's Prism and Resonant Matter, built from the 09:20 Brussels request. No new 'NB needs' or 'NB: please request a build'; Song key / MIDI track pitch source still waits for PHY3's scene field; N1 part 4, W5 ASIO and CLAP still wait for the user. No native code changed, no build requested.
+- Summary line: task NB: native-app-154 = 1.33 + PHY2's Prism and Resonant Matter is out; nothing new to build.
