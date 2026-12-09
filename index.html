@@ -8565,7 +8565,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.948',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.949',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -49597,11 +49597,16 @@ function phiEng(r){return phyNative()?'Plays in 421Thalamus.':'Plays in 421Thala
 function phiKn(r,I,k){const d=r.p[k];if(!d)return'';return ctl('kn','fx:'+r.pfx+':'+k,r.lab[k]||PHYK.lab[k]||k,PHYK.INT.has(k)?specSnap(d,1):specD(d),()=>I[k]??d[2],v=>{I[k]=v;changed(false)})}
 function phiSel(r,I,k){const s=r.sel.find(x=>x[0]===k);if(!s)return'';const O=s[2].map(x=>Array.isArray(x)?x:[x,x]);
   return`<label class="phisel" data-bk="${k}" title="${esc(r.tip[k]||PHYK.tip[k]||'')}"><span>${esc(s[1])}</span><select data-phs="${k}" aria-label="${esc(s[1])}">${O.map(([v,l])=>`<option value="${esc(v)}"${String(I[k])===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`}
-function phiPanel(r,t,I){const sec=(n,ks,ss,cls)=>`<section class="phis${cls?' '+cls:''}" data-ps="${esc(n)}"><span class="phih">${esc(n)}</span><div class="phik">${ks.map(k=>phiKn(r,I,k)).join('')}${ss.length?`<div class="phisw">${ss.map(k=>phiSel(r,I,k)).join('')}</div>`:''}</div></section>`;
-  const vis=r.visI?r.visI(I):{};const body=r.sec.filter(s=>!vis[s[0]]).map(([n,ks,ss])=>sec(n,ks,ss)).join('');
-  const glob=`<section class="phis phiglob" data-ps="glob"><span class="phih">${esc(r.name)}</span><div class="phik">${phiKn(r,I,'mix')}<div class="phisw">${phiSel(r,I,'mode')}<button class="smtg" data-phb="render" title="${esc('Render: 421Thalamus plays middle C once and puts the sound on a new audio track right under this one. Needs 421Thalamus.')}">Render</button></div></div></section>`;
-  return instShell(t,I,r.name,`<div class="phid0"><canvas class="phiviz" data-pht="${esc(String(t.id))}" data-pho="${r.type}" role="img" aria-label="${esc(r.name)} display"></canvas></div><div class="phibody spside">${body}${glob}</div>`,'phid').replace('<button data-ip="play" aria-label="Preview" title="Preview: plays one middle C with this sound, so you can hear the preset without writing any notes.">▶</button>','<button data-ip="play" class="phiplay" aria-label="Preview" title="'+esc('Preview: plays middle C with this sound, so you can hear the preset without writing any notes. Hold it down for a longer note. Plays in 421Thalamus.')+'">▶ Preview</button>')}
-const PHYI={st:new Map(),ix:new Set(),ixAt:-1e9,cv:[],gen:0,seen:-1,last:-1e9,vt:-1e9,drawnAt:-1e9,err:0,hear:null,busy:false,warned:new Set(),cache:new WeakMap()};
+function phiPanel(r,t,I){/* task PHYUI 2: titled boxes in columns (a column can stack boxes), split over tabs */
+  const vis=r.visI?r.visI(I):{},S=new Map(r.sec.map(x=>[x[0],x])),cur=Math.min((PHYI.tab.get(String(t.id))|0),r.tabs.length-1);
+  const box=(n,ks,ss,one,title,extra)=>{const c=one||ks.length<=3?Math.max(1,ks.length):Math.ceil(ks.length/2);
+    return`<section class="phis" data-ps="${esc(n)}"><span class="phih">${esc(title||n)}</span><div class="phir">${ks.length?`<div class="phik" style="--pc:${c}">${ks.map(k=>phiKn(r,I,k)).join('')}</div>`:''}${ss.length||extra?`<div class="phisw${one&&ss.length>1?' phiswh':''}">${ss.map(k=>phiSel(r,I,k)).join('')}${extra||''}</div>`:''}</div></section>`};
+  const rb=`<button class="smtg" data-phb="render" title="${esc('Render: 421Thalamus plays middle C once and puts the sound on a new audio track right under this one. Needs 421Thalamus.')}">Render</button>`;
+  const one=(n,st)=>{if(n==='glob')return box('glob',['mix'],['mode'],st,'Output',rb);const x=S.get(n);if(!x||vis[n])return'';return box(x[0],x[1],x[2],st)};
+  const tabs=`<div class="phitabs" role="tablist">${r.tabs.map((tb,k)=>`<button role="tab" data-phtab="${k}" class="${k===cur?'on':''}" aria-selected="${k===cur}" title="${esc(tb[2]||'')}">${esc(tb[0])}</button>`).join('')}</div>`;
+  const pages=`<div class="phipgs">${r.tabs.map((tb,k)=>`<div class="phipg${k===cur?' on':''}" data-phpg="${k}">${tb[1].map(col=>{const ok=col.filter(n=>n==='glob'||(S.has(n)&&!vis[n]));if(!ok.length)return'';return`<div class="phicol">${ok.map(n=>one(n,ok.length>1)).join('')}</div>`}).join('')}</div>`).join('')}</div>`;
+  return instShell(t,I,r.name,`<div class="phid0"><canvas class="phiviz" data-pht="${esc(String(t.id))}" data-pho="${r.type}" role="img" aria-label="${esc(r.name)} display"></canvas></div><div class="phibody spside">${tabs}${pages}</div>`,'phid').replace('<button data-ip="play" aria-label="Preview" title="Preview: plays one middle C with this sound, so you can hear the preset without writing any notes.">▶</button>','<button data-ip="play" class="phiplay" aria-label="Preview" title="'+esc('Preview: plays middle C with this sound, so you can hear the preset without writing any notes. Hold it down for a longer note. Plays in 421Thalamus.')+'">▶ Preview</button>')}
+const PHYI={tab:new Map(),st:new Map(),ix:new Set(),ixAt:-1e9,cv:[],gen:0,seen:-1,last:-1e9,vt:-1e9,drawnAt:-1e9,err:0,hear:null,busy:false,warned:new Set(),cache:new WeakMap()};
 function phiIs(id){if(PHYI.ix.has(id))return true;const now=performance.now();if(now-PHYI.ixAt<500)return false;PHYI.ixAt=now;PHYI.ix.clear();try{for(const t of S.tracks)if(t.inst&&PHY.reg[t.inst.preset])PHYI.ix.add(String(t.id))}catch(e){}return PHYI.ix.has(id)}
 {const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{if(e&&e.di)for(const id in e.di)if(phiIs(id)){const a=e.di[id],tt=S.tracks.find(x=>String(x.id)===id),rr=tt&&tt.inst&&PHY.reg[tt.inst.preset],N=rr&&rr.rep||72;if(a&&typeof a.length==='number'&&a.length>=N){const o=a.length-N,s=PHYI.st.get(id)||{v:new Float32Array(N),seq:0,at:0};
   for(let i=0;i<N;i++){const x=+a[i+o];s.v[i]=Number.isFinite(x)?x:0}s.seq++;s.at=PHYI.last=performance.now();PHYI.st.set(id,s)}}}catch(err){}return r}}
@@ -49668,6 +49673,22 @@ function phiReg(r){const IP={init:{n:'Default',g:'Basics',t:r.defNote}},ins=r.pr
 .phid .phisel{display:flex;flex-direction:column;gap:1px;font-size:10px;color:color-mix(in srgb,currentColor 72%,transparent);white-space:nowrap}
 .phid .phisel select{height:20px;font-size:11px;padding:0 4px;width:100%;color:#dcdee6}.phid .phisel select option{color:initial}
 .phid .phisw>button{height:22px;min-height:22px;font-size:11px;padding:0 8px;margin:0}
+/* task PHYUI 2: boxes, columns, tabs */
+#fxin .dfs .phid .phibody.spside,#fxin .phid .phibody.spside{flex-direction:column;gap:4px;align-items:stretch}
+.phid .phitabs{display:flex;gap:2px;flex:none}
+.phid .phitabs>button{height:20px;min-height:20px;padding:0 12px;margin:0;font-size:10.5px;font-weight:600;letter-spacing:.04em;border-radius:6px;background:transparent;border:1px solid color-mix(in srgb,currentColor 16%,transparent);color:color-mix(in srgb,currentColor 66%,transparent)}
+.phid .phitabs>button.on{background:color-mix(in srgb,#c9b27c 18%,transparent);border-color:color-mix(in srgb,#c9b27c 60%,transparent);color:#e6d3a3}
+.phid .phipgs{display:grid;flex:1;min-height:0}
+.phid .phipg{grid-area:1/1;display:flex;flex-direction:row;gap:6px;align-items:flex-start;visibility:hidden;pointer-events:none}
+.phid .phipg.on{visibility:visible;pointer-events:auto}
+.phid .phicol{display:flex;flex-direction:column;gap:6px}
+.phid .phibody .phis{flex:none;display:flex;flex-direction:column;padding:3px 8px 4px;border-radius:7px;box-shadow:none!important;border:1px solid color-mix(in srgb,currentColor 13%,transparent);background:color-mix(in srgb,currentColor 3%,transparent)}
+.phid .phibody .phis:first-child{padding-left:8px}
+.phid .phibody .phih{height:15px;font-size:9.5px}
+.phid .phir{display:flex;flex-direction:row;gap:10px;align-items:flex-start}
+#fxin .phid .phik{display:grid;grid-template-columns:repeat(var(--pc,3),max-content);grid-template-rows:none;grid-auto-flow:row;gap:2px 12px}
+.phid .phisw{grid-row:auto;display:flex;flex-direction:column;gap:3px;width:108px;padding-top:1px}
+.phid .phisw.phiswh{flex-direction:row;width:auto;gap:8px}.phid .phisw.phiswh>.phisel{width:100px}
 #fxin .phid .dspr>button.phiplay{width:auto;padding:0 9px;white-space:nowrap}#fxin .phid .dspr>button.phiplay.on{color:#c9b27c}#fxin .phid .phik{column-gap:12px}#fxin .phid .phik>.kn{min-width:max-content}`;document.head.appendChild(st)}
 /* task PHYUI: the preset row's Preview on Resonant Matter and Filament: press plays middle C in 421Thalamus, release (at least 0.35 s later) lets it ring out */
 {let pv=null,pvT=0,pvB=null;const off=()=>{const h=pv;pv=null;if(pvB){pvB.classList.remove('on');pvB=null}try{if(h&&h.off)h.off()}catch(e){}};
@@ -49676,6 +49697,9 @@ function phiReg(r){const IP={init:{n:'Default',g:'Basics',t:r.defNote}},ins=r.pr
     try{pv=voiceOn(t,60,.85)}catch(x){pv=null}pvT=performance.now();pvB=b;b.classList.add('on')},true);
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"]');if(b){e.stopPropagation();e.preventDefault()}},true);
   const up=()=>{if(!pv)return;setTimeout(off,Math.max(0,350-(performance.now()-pvT)))};addEventListener('pointerup',up);addEventListener('pointercancel',up);addEventListener('blur',up)}
+/* task PHYUI 2: tab clicks on the physical panels */
+fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.phid [data-phtab]');if(!b)return;const t=curT();if(!t)return;const k=+b.dataset.phtab;PHYI.tab.set(String(t.id),k);
+  const D=b.closest('.phid');for(const x of D.querySelectorAll('[data-phtab]')){const on=+x.dataset.phtab===k;x.classList.toggle('on',on);x.setAttribute('aria-selected',on)}for(const x of D.querySelectorAll('[data-phpg]'))x.classList.toggle('on',+x.dataset.phpg===k)});
 /* ---------- Resonant Matter ---------- */
 const PHYM={shapes:['Bar','Plate','Bell','Glass bowl','Membrane','Tube','Free']};
 /* the shape's mode ratios (docs/physical-dsp.md section 2), n of them; Free reads free1..free8, then repeats an octave up per 8 */
@@ -49727,7 +49751,7 @@ const PHYMR={type:'rmat',pfx:'rm',name:'Resonant Matter',cat:'Physical',vw:560,g
   sel:[['shape','Shape',PHYM.shapes],['exc','Exciter',['Mallet','Pluck','Bow','Audio']],['mode','Mode',['Instrument','Effect']],['ksrc','Pitch from',['Fixed','Song key']],['knote','Note',PHYK.notes]],
   glob:[['mix'],['mode']],sec:[['Body',['modes','size','mat'],['shape']],['Ring',['damp','inh','bloom'],[]],['Touch',['mute','bright'],[]],['Ratios',['free1','free2','free3','free4','free5','free6','free7','free8'],[]],
     ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Where',['strike','pick','pwid'],[]],['Voice',['voices','glide','tune','fine'],[]],['Effect pitch',[],['ksrc','knote']]],
-  fold0:['Ratios','Voice','Effect pitch'],tip:Object.assign({},PHYK.tip,PHYMT),short:{},
+  tabs:[['Sound',[['Body'],['Ring','Touch'],['Ratios']],'What it is and how it rings'],['Playing',[['Exciter','Where'],['Voice','glob'],['Effect pitch']],'How it is played, the voices and the output']],fold0:['Ratios','Voice','Effect pitch'],tip:Object.assign({},PHYK.tip,PHYMT),short:{},
   pre:PHYPRESETS.rmat,defNote:'A free steel-like bar struck with a mallet: a clean, bright note.',rep:72,
   visI:I=>({Ratios:I.shape!=='Free','Effect pitch':I.mode!=='Effect'}),
   key:I=>[I.shape,I.modes,I.size,I.inh,I.bloom,I.damp,I.tune,I.fine,I.free1,I.free2,I.free3,I.free4,I.free5,I.free6,I.free7,I.free8].join(','),paint:phyRmatPaint};
@@ -49781,7 +49805,7 @@ const PHYFR={type:'fila',pfx:'fl',name:'Filament',cat:'Physical',vw:560,grp:['Ph
     ['bodyr','Resonator body',['None','Guitar','Violin','Sitar bridge','Box']],['exc','Exciter',['Mallet','Pluck','Bow','Breath','Audio']],['mode','Mode',['Instrument','Effect']],['ksrc','Pitch from',['Fixed','Song key']],['knote','Note',PHYK.notes]],
   glob:[['mix'],['mode']],sec:[['String',['loss','bright','stiff'],['body','len']],['Twang',['nonlin'],[]],['Sympathetic',['symp'],['syset']],['Body',[],['bodyr']],
     ['Exciter',['hard','bpres','bspd','noise'],['exc']],['Where',['strike','pick','pwid'],[]],['Voice',['voices','glide','tune','fine'],[]],['Effect pitch',[],['ksrc','knote']]],
-  fold0:['Twang','Voice','Effect pitch'],tip:Object.assign({},PHYK.tip,PHYFT,{bpres:'Pressure: how hard the bow presses, or how hard the breath blows (Breath exciter).'}),short:{},
+  tabs:[['Sound',[['String','Twang'],['Sympathetic','Body']],'The string or tube, its twang, the sympathetic strings and the body'],['Playing',[['Exciter','Where'],['Voice','glob'],['Effect pitch']],'How it is played, the voices and the output']],fold0:['Twang','Voice','Effect pitch'],tip:Object.assign({},PHYK.tip,PHYFT,{bpres:'Pressure: how hard the bow presses, or how hard the breath blows (Breath exciter).'}),short:{},
   pre:PHYPRESETS.fila,defNote:'A plain plucked string: a quiet, warm note.',rep:38,
   visI:I=>({'Effect pitch':I.mode!=='Effect'}),
   key:I=>[I.body,I.len,I.symp,I.syset,I.strike,I.pick,I.pwid,I.loss,I.stiff].join(','),paint:phyFilaPaint};
