@@ -3115,7 +3115,7 @@ html.xtpicking,html.xtpicking *{cursor:crosshair!important}html.xtpicking [data-
 .ibkeys .wk.dn{background:linear-gradient(#cfe0ff,#8fb4ff)}.ibkeys .bk.dn{background:linear-gradient(var(--blue),var(--blu2))}
 .ibhint{font-size:var(--fs1);color:var(--mut);margin:0;line-height:1.4}
 .ibempty{margin:auto;text-align:center;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:8px}
-.ibc{flex-direction:row!important;align-items:center;gap:10px!important}.ibc span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ibc{flex-direction:row!important;align-items:center;gap:10px!important}.ibc span:not(.ibdv *){display:flex;flex-direction:column;gap:2px;min-width:0}
 .ibc .plogo{flex:none;border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,.35)}
 .ibg{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))!important}
 .idev .devh .plogo{border-radius:5px;flex:none}
@@ -3872,7 +3872,7 @@ body.child #ptabs{display:none!important}
 .ibc{box-shadow:none;text-align:left;display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:9px;min-height:60px}
 .ibc:hover{background:rgba(255,255,255,.09)}
 .ibc.on{background:rgba(var(--bl3),.25);border-color:var(--blue)}
-.ibc small{color:var(--mut)}
+.ibc small:not(.ibdv *){color:var(--mut)}
 .pri{background:var(--blf);border-color:var(--blf);color:#fff;font-weight:var(--fw6)}
 .pri:disabled{opacity:.4}
 #dlg .sheet{width:min(360px,90vw)}
@@ -8655,7 +8655,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.952',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.953',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -13120,7 +13120,7 @@ setTimeout(()=>{const g=document.getElementById('fxGrip');if(g)g.remove();const 
    The picture (the black box you can grab) runs from the top edge to the bottom edge with no title above it.
    The title, gain, preset and the parameters sit together in the column beside it. With the parameters hidden the title becomes a slim strip. */
 const DF_SIDE='.fxsl,.pars,.plk2,.pzks,.wtks,.vnks,.padp,.pgx,.spside';
-function devFill(){const root=document.getElementById('fxin');if(!root)return;
+function devFill(r){const root=r&&r.nodeType===1?r:document.getElementById('fxin');if(!root)return;/* task ACX 3: also a browser card's device (r) */
   for(const D of root.querySelectorAll('.dev')){if(D._fill)continue;D._fill=1;{const o2=D.querySelector('.eqmain>.eqov2'),sd=D.querySelector('.eqside');if(o2&&sd)sd.append(o2)}{const cut=D.querySelector('.spf [data-c="fx:sm:cut"]');if(cut&&!D.querySelector('.spfv')){const cv=document.createElement('canvas');cv.className='spfv';cv.title='The filter: what it lets through. Set it with Frequency and Res.';cut.after(cv)}}if(D.classList.contains('tdev')||D.classList.contains('add')||D.classList.contains('macdev')||D.classList.contains('modcol')||D.classList.contains('stk')||D.querySelector('.gwrap')||D.querySelector('.eqbands,.eqwrap,.eqg'))continue;
     const H=D.querySelector(':scope>.devh'),B=D.querySelector(':scope>.devb');if(!H||!B)continue;const tb=D.querySelector(':scope>.ndtb');
     let kids=[...B.children];if(kids.length===1&&kids[0].matches('.pl2,.sf2,.sp2')){const w=kids[0];kids=[...w.children];if(w.matches('.sp2')){const sd=document.createElement('div');sd.className='spside';sd.append(...kids.slice(1));kids=[kids[0],sd]}}
@@ -51501,7 +51501,7 @@ function qsvStill(g,w,h,I,sc,nat){const L=window.LOOK||{},T=L.tm||{},ink=T.inkD|
   const no=Math.max(0,Math.min(6,Math.round(+I.orbits||0)));g.strokeStyle=un;for(let k=no;k>=1;k--){g.globalAlpha=.16;g.lineWidth=hr;g.beginPath();g.arc(cx,cy,R*(1.06+.045*k),0,2*PI);g.stroke()}
   g.globalAlpha=.6;g.lineWidth=hr*1.5;g.beginPath();g.arc(cx,cy,R*1.06,0,2*PI);g.stroke();g.lineWidth=Math.max(hr,1/sc);half(false);g.restore()}
   const fl=I.fate==='Event'?(I.event||'Merge'):(I.fate||'Merge');txt(g,'Fate '+fl,10,16,ink,10);
-  txt(g,+I.real?qsSun(I.msun):'Mass '+Math.round(+I.mass||0)+' %',w-10,16,ink,10,'right');
+  txt(g,+I.real?qsSun(I.msun):'Mass '+Math.round(+I.mass||0)+' %',w-10,16+(QSV.low||0),ink,10,'right');/* task ACX 3: under the frame's floating buttons while the parameters are hidden */
   if(!nat){g.fillStyle='rgba(7,8,12,.74)';g.fillRect(0,h/2-22,w,40);txt(g,'Quasar plays in 421Thalamus only',w/2,h/2-6,'rgba(255,255,255,.88)',12,'center');
     txt(g,typeof nbApi==='function'&&nbApi()?'Turn it on in View > Play Through 421Thalamus.':'It plays in the Fortuan 4:2:1 desktop app.',w/2,h/2+10,'rgba(255,255,255,.6)',10,'center')}
   return G}
@@ -51533,7 +51533,7 @@ function qsvMove(g,w,h,I,sc,v,s,now,G0){const L=window.LOOK||{},T=L.tm||{},ink=T
   else if(qsNative())txt(g,'Play a note',w/2,h-8,mut,9,'center')}
 /* one canvas: nothing to do when the report and the knobs are as last drawn; else the still part from its cache and the moving part */
 function qsvOne(cv,t){const I=t.inst,now=performance.now(),nat=qsNative(),s=QSV.st.get(String(t.id)),live=!!(nat&&s&&now-s.at<1500),r=fitRect(cv);
-  if(!r.width||!r.height)return;const T=(window.LOOK&&LOOK.tm)||{},sk=qsvKey(I,nat)+'|'+r.width+'x'+r.height+'|'+ZOOM+'|'+(window.devicePixelRatio||1)+'|'+(T.display||'')+(T.inkD||'')+((window.LOOK&&LOOK.unit)||''),
+  if(!r.width||!r.height)return;const T=(window.LOOK&&LOOK.tm)||{},sk=qsvKey(I,nat)+'|'+r.width+'x'+r.height+'|'+ZOOM+'|'+(window.devicePixelRatio||1)+'|'+(T.display||'')+(T.inkD||'')+((window.LOOK&&LOOK.unit)||'')+'|'+(QSV.low=cv.closest('.dfclosed,.dvshut,.dushut')?34:0),
     flash=live&&now-s.mergeAt<700,key=sk+'|'+(live?s.seq:-1)+(flash?'f'+Math.floor(now/33):'');
   if(cv._qsk===key){QSV.skips++;return}const t0=performance.now(),{g,w,h}=fit(cv),sc=cv.width/Math.max(1,w);
   let c=QSV.cache.get(cv);if(!c){const o=typeof OffscreenCanvas==='function'?new OffscreenCanvas(1,1):document.createElement('canvas');c={o,g:o.getContext('2d'),k:''};QSV.cache.set(cv,c)}
@@ -51586,6 +51586,65 @@ try{fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 #fxin .acxd .acxK>.qsscale{grid-row:1/-1;display:flex;flex-direction:column;gap:4px;width:150px}
 `;document.head.appendChild(st)}
 /* ===== end task ACX 2 ===== */
+/* ===== task ACX 3 (9 Dec 2026, Ilja: "they look bricked in the browser ... look exactly like in the devices"): a device in the
+   instrument and effect browser's cards is built by the same panel code, but the devices panel's look lives in rules under #fxin and
+   its frame (display left, parameters column right with the preset row) is made by devFill after the panel renders. So the cards got
+   neither. Here every #fxin rule is mirrored once for '#ibPlane .ibdvi' (rules that style #fxin itself are left out), rebuilt when the
+   page's style sheets grew, and each card's device goes through devFill. ===== */
+const ACXM={n:-1,el:null};
+/* a selector list split at its top-level commas (not inside :is(), :not(), :where() or [..]) */
+function acxSelSplit(t){const o=[];let d=0,a=0;for(let i=0;i<t.length;i++){const c=t[i];if(c==='('||c==='[')d++;else if(c===')'||c===']')d--;else if(c===','&&!d){o.push(t.slice(a,i));a=i+1}}o.push(t.slice(a));return o}
+function acxMirrorCss(){let n=0;const S=[...document.styleSheets];for(const sh of S){try{n+=sh.cssRules.length}catch(e){}}if(n===ACXM.n)return;ACXM.n=n;
+  const self=/#fxin(?:[.:\[][^\s,>+~]*)?\s*$/,out=[],one=(r)=>{if(r.selectorText!==undefined){if(r.selectorText.indexOf('#fxin')<0)return'';const parts=acxSelSplit(r.selectorText).filter(x=>x.indexOf('#fxin')>=0&&!self.test(x.trim()));
+      if(!parts.length)return'';return parts.map(x=>x.trim().split('#fxin').join('#ibPlane .ibdvi')).join(',')+'{'+r.style.cssText+'}'}
+    if(r.cssRules&&(r.media||r.conditionText!==undefined)){let t='';for(const c of r.cssRules)t+=one(c);if(!t)return'';const head=r.cssText.slice(0,r.cssText.indexOf('{'));return head+'{'+t+'}'}return''};
+  for(const sh of S){if(sh.ownerNode===ACXM.el)continue;let R;try{R=sh.cssRules}catch(e){continue}for(const r of R){const t=one(r);if(t)out.push(t)}}
+  if(!ACXM.el){ACXM.el=document.createElement('style');ACXM.el.id='acxIbCss'}ACXM.el.textContent=out.join('\n');document.head.appendChild(ACXM.el);
+  try{ACXM.n=0;for(const sh of document.styleSheets){try{ACXM.n+=sh.ownerNode===ACXM.el?0:sh.cssRules.length}catch(e){}}}catch(e){}}
+function acxIbFill(box){if(!box)return;try{const d=document.querySelector('#fxin .dev.df'),h=d?d.offsetHeight:0;document.documentElement.style.setProperty('--acxIbH',(h>=150&&h<=600?h:246)+'px')}catch(e){}try{acxMirrorCss()}catch(e){console.warn('task ACX 3 css',e)}try{for(const d of box.querySelectorAll('.dev'))d._fill=0;devFill(box)}catch(e){console.warn('task ACX 3',e)}}
+/* the card's picture is the devices panel itself: the card's track is put in the song for a moment and renderFx draws it in the
+   panel, with every later lane's touch-ups; its device is then moved into the card, everything goes back, and the panel is rendered
+   again once (in a microtask, before the next paint). The card is a still picture: its controls are not wired. */
+const ACXR={on:0,redo:0,ms:0,n:0,cache:new Map(),live:null};
+function acxIbPick(H){const fx=ib.mode==='fx';for(const d of H.querySelectorAll(':scope>.dev')){if(d.matches('.tdev,.add,.macdev,.modcol,.stk'))continue;if(fx?d.dataset.d==='fx':d.dataset.d!=='fx')return d}return null}
+/* Proxima Centauri's cockpit: drawn once, then let go (not destroyed) so the panel mounts its own again and the card keeps the picture */
+function acxIbCk(D){if(typeof AS4CK!=='object'||!AS4CK.ck||!AS4CK.host||!D.contains(AS4CK.host))return;try{AS4CK.ck.resize();AS4CK.ck.draw(performance.now()/1000)}catch(e){}
+  try{if(AS4CK.io)AS4CK.io.disconnect();if(AS4CK.ro)AS4CK.ro.disconnect()}catch(e){}AS4CK.ck=null;AS4CK.host=null;AS4CK.vis=false;AS4CK.more=false}
+/* t shown as the selected track for a moment (IBCTX off, so no device takes its small browser form) */
+function acxIbAs(t,fn){const sel=selT,was=IBCTX,sv=[IVZ,KVIZ,PADEL,VIZ];S.tracks.push(t);selT=t.id;IBCTX=null;ACXR.on=1;
+  try{return fn()}finally{const i=S.tracks.lastIndexOf(t);if(i>=0)S.tracks.splice(i,1);selT=sel;IBCTX=was;ACXR.on=0;[IVZ,KVIZ,PADEL,VIZ]=sv}}
+function acxIbRender(t,live){if(!fxin||ACXR.on||typeof S==='undefined'||!S.tracks)return null;
+  try{const d=fxin.querySelector('.dev.df'),h=d?d.offsetHeight:0;if(h>=150&&h<=600)document.documentElement.style.setProperty('--acxIbH',h+'px')}catch(e){}
+  const t0=performance.now();let D=null;
+  acxIbAs(t,()=>{try{renderFx();try{drawIV()}catch(e){}try{drawKick()}catch(e){}try{if(ib.mode==='fx')drawViz()}catch(e){}D=acxIbPick(fxin);if(D){acxIbCk(D);D.remove();
+    /* the selected card stays playable: its controls get their own names (the panel's are cleared when it renders again) and change the card's track */
+    if(live)for(const el of D.querySelectorAll('[data-c^="fx:"]')){const k=el.dataset.c,C=CT.get(k);if(!C)continue;const s0=C.set,n='acxl:'+k.slice(3);
+      CT.set(n,{...C,set:v=>{const w=IBCTX;IBCTX=t;try{s0(v)}finally{IBCTX=w}}});el.dataset.c=n}}}catch(e){console.warn('task ACX 3 card',t&&t.id,e)}});
+  if(!ACXR.redo){ACXR.redo=1;queueMicrotask(()=>{ACXR.redo=0;try{renderFx()}catch(e){console.warn('task ACX 3 panel',e)}})}
+  ACXR.ms+=performance.now()-t0;ACXR.n++;if(D&&(!ACXM.el||performance.now()-(ACXM.at||0)>3000)){ACXM.at=performance.now();try{acxMirrorCss()}catch(e){console.warn('task ACX 3 css',e)}}return D}
+function acxIbPut(el,D,t){if(el.id==='ibLive'&&!D.closest)el.removeAttribute('id');const inn=document.createElement('div');inn.className='ibdvi acxreal';inn.append(D);el.replaceChildren(inn);el._t=t}
+/* a still copy (canvas pictures copied too) */
+function acxIbCopy(D){const C=D.cloneNode(true),a=D.querySelectorAll('canvas'),b=C.querySelectorAll('canvas');for(let i=0;i<a.length;i++){const x=a[i],y=b[i];if(!x.width||!x.height)continue;y.width=x.width;y.height=x.height;try{y.getContext('2d').drawImage(x,0,0)}catch(e){}}return C}
+function acxIbStamp(){const T=(window.LOOK&&LOOK.tm)||{};return[ib.mode,ZOOM,window.devicePixelRatio||1,T.display||'',T.inkD||'',(window.LOOK&&LOOK.unit)||''].join('|')}
+function acxIbReal(el){const k=el.dataset.k;if(!k||IBCTX)return false;const key=ib.mode+':'+k,st=acxIbStamp(),c=ACXR.cache.get(key);
+  if(c&&c.st===st){if(el.id==='ibLive')el.removeAttribute('id');acxIbPut(el,acxIbCopy(c.D),c.t);return true}
+  const t=ibMkAny(k),D=acxIbRender(t,false);if(!D)return false;for(const x of D.querySelectorAll('[tabindex],button,select,input'))x.setAttribute('tabindex','-1');
+  if(el.id==='ibLive')el.removeAttribute('id');acxIbPut(el,D,t);ACXR.cache.set(key,{st,D:acxIbCopy(D),t});return true}
+{const _t=ibThumbOne;ibThumbOne=function(el){let ok=false;try{ok=acxIbReal(el)}catch(e){console.warn('task ACX 3',e)}if(ok)return;const r=_t.apply(this,arguments);acxIbFill(el);return r}}
+/* the selected card: the same panel picture, still playable */
+function acxIbLive(){const tile=ib.sel&&document.querySelector(`#ibPlane .ibc[data-k="${ib.sel}"]`),box=tile&&tile.querySelector('.ibdv');if(!box||!ib.t)return false;
+  const i0=box.firstChild,w=i0?i0.offsetWidth:0,h=i0?i0.offsetHeight:0;for(const k of[...CT.keys()])if(k.startsWith('acxl:'))CT.delete(k);
+  const D=acxIbRender(ib.t,true);if(!D)return false;const old=document.getElementById('ibLive');if(old&&old!==box)old.removeAttribute('id');box.id='ibLive';acxIbPut(box,D,ib.t);
+  IBL={ivz:[...D.querySelectorAll('canvas.ivz')],kviz:D.querySelector('canvas.kviz'),pads:[...D.querySelectorAll('.pad')],viz:[...D.querySelectorAll('canvas.viz')],acx:1};ACXR.live=ib.t;
+  if(ib.mode==='fx')try{ibFxApply()}catch(e){}const i=box.firstChild;if(w&&(Math.abs(i.offsetWidth-w)>2||Math.abs(i.offsetHeight-h)>2))try{ibLayout()}catch(e){}try{dsB1Fit(box)}catch(e){}return true}
+{const _l=ibLiveRender;ibLiveRender=function(){{const v=$('#ibList');if(v)v.dataset.k=''}let ok=false;try{ok=acxIbLive()}catch(e){console.warn('task ACX 3 live',e)}if(ok)return;ACXR.live=null;
+  const r=_l.apply(this,arguments);const b=document.getElementById('ibLive');if(b){const i=b.firstChild,w=i?i.offsetWidth:0,h=i?i.offsetHeight:0;acxIbFill(b);
+  if(i&&(Math.abs(i.offsetWidth-w)>2||Math.abs(i.offsetHeight-h)>2))try{ibLayout()}catch(e){}}return r}}
+/* its pictures move as the panel's do: drawn with the card's track as the selected one */
+{const _d=drawIBLive;drawIBLive=function(){if(!IBL||!IBL.acx||!ib||ib.t!==ACXR.live||$('#ib').hidden||!$('#ibLive'))return _d.apply(this,arguments);
+  acxIbAs(ib.t,()=>{IVZ=IBL.ivz;KVIZ=IBL.kviz;PADEL=IBL.pads;VIZ=IBL.viz;try{if(ib.mode==='fx')drawViz();else{drawIV();drawKick();drawPads()}}catch(e){}})}}
+{const st=document.createElement('style');st.id='acxIbCss0';st.textContent=`#ibPlane .ibdvi .dev.df{height:var(--acxIbH,246px);min-height:0}#ibPlane .ibdvi .dvtr,#ibPlane .ibdvi .dvrail{display:none}`;document.head.appendChild(st)}
+/* ===== end task ACX 3 ===== */
 /* task NB FX run 47: the analysis devices in 421Brain (alengine 0.43, core/dev_tap.h). Loudness, Spectrum, Tuner and Meter play
    in the engine (the sound passes untouched); the page sends each one's id (p._nbid) and the engine's meter lines carry, per
    device, the readings its 'al-meter' would post every 100 ms (Loudness, Meter) and the frames that passed (Spectrum, Tuner,
