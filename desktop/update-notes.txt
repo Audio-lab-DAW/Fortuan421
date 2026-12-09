@@ -8,25 +8,3 @@ v0.950 keyboard piano: Scale and Chord buttons at the left of the head. Scale lo
 v0.949 Quasar: split device like Proxima Centauri. The display on the left fills the device height; the parameters sit on the right in tabs (Fate, Binary, Ring, Drone, Disk, Matter, Gravity, Light, Spin, Glow, Space, Global) under the preset row.
 v0.948 Proxima Centauri: split device. The cockpit on the left is sharp at any UI size and every control on it can be dragged or clicked; the parameters sit on the right in tabs (Voice, Reactor, Punch, Bend, Lattice, Beam, Focus, Talk, Abduction, Field, Waves, Envelopes) under the preset row, and the pin no longer covers play.
 v0.947 Resonant Matter and Filament: parameters in titled boxes on two tabs (Sound, Playing), small boxes stacked, much less empty space.
-v0.946 Resonant Matter and Filament: display left, all dials in the column on the right with the preset row, so nothing is cut off and the pin no longer covers play; the play button is now a labelled Preview (middle C, hold for longer).
-v0.942 new device: Filament, a physical string and tube instrument and effect (Physical group); plays in 421Thalamus.
-v0.941 new device: Resonant Matter, a physical instrument and effect (Physical group): bars, plates, bells, glass and skins; plays in 421Thalamus.
-v0.940 new device: Prism, a dispersion effect (Tone group) that turns clicks into chirps; plays in 421Thalamus.
-v0.896 live fix: pressing solo, mute or any mixer button no longer makes the channels grow taller for a moment.
-v0.890 live fix: the selected mixer channel is tinted as subtly as a selected track, and the yellow reflections beside it are gone.
-v0.887 live fix: while a track is soloed, the tracks you don't hear get a little darker (headers and clips) and the lighting effects dim slightly.
-v0.884 live fix: when the map is short and the Level view shows only its bars, the view shrinks to the bars' width; it comes back when the map is taller.
-v0.882 live fix: the Level view at the bottom snaps to the meters' width or to the width that holds the numbers, so there is never an empty black strip on its right.
-v0.880 live fix: the transport bar's top edge and everything on it sit 1 px lower; the bottom stays, so the bar is 1 px thinner.
-v0.879 live fix: the selected mixer channel lights up softly in its own colour, like a selected track, with a faint outline in that colour instead of the amber ring.
-v0.951 live fix: the Push 1 follows the mapping made in the Push 1 editor (Settings > MIDI controllers: load a mapping file): mode buttons open Device, Mixer, Track controls, Piano roll and Browser, track rows, transport and edit buttons run their mapped action, and the lights are bright when off and wave when on.
-v0.954 live fix: the selected track on the Push glides through every colour (rainbow) instead of pulsing, in the Push 1 editor and on the Push.
-v0.955 live fix: the selected track on the Push pulses slowly from dim to full in its own colour (never dark); the Push shows each track in the song's own colour. Rainbow stays an option in the Push 1 editor.
-v0.957 live fix: the selected track on the Push pulses smoothly from dim to full in its exact track colour (many brightness steps); Settings > MIDI controllers has a Smooth pulse switch.
-v0.958 task LSP 27: Solo on the tracks follows the theme colour, like Solo in the Mixer
-v0.961 task LNV: the master volume is one control in the tracks view, the Mixer and the transport; Push knobs and faders move every copy of a control at once (no Mixer lag)
-v0.963 task MPS: the loudness map stays calm while a Push or MIDI knob turns (measures once the knob rests, no dimming), 'updating' without a percentage
-v0.964 task LSP 31: realistic light, one engine: lit buttons light the edges and sunk-in walls that face them (thin, fast falloff, no blur); track lights no longer vanish while zooming
-v0.965 task LSP 32: the highlight right beside a lit button is gentler; the reach stays
-v0.967 task LSP 33: the edge light sits exactly on the button's edge and wraps less round the corners
-v0.968 task PNW: track pan stereoscope: no white guide lines, sound spread wider, hairline centre and pan line; no slider below, the number shows on the scope while you hold the pan
