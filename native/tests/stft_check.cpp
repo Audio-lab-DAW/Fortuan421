@@ -184,6 +184,22 @@ int main() {
     for (int bl : {32, 512}) { run<stft::PitchCorrect>(PC("major", 0, 20, 100), L2, R2, v, bl); check("pcorr blocks of " + std::to_string(bl) + " give the same bits as 128", diffSum(L, L2) == 0, diffSum(L, L2)); }
     run<stft::Reson>(RS(60, 1.2, 8, 150, 12000, 10, 120, 12, "hard"), L, R, hv, 128);
     for (int bl : {32, 512}) { run<stft::Reson>(RS(60, 1.2, 8, 150, 12000, 10, 120, 12, "hard"), L2, R2, hv, bl); check("reson blocks of " + std::to_string(bl) + " give the same bits as 128", diffSum(L, L2) == 0, diffSum(L, L2)); }
+    // ---- task NB 1.35: the display report (the meter line's "dr") of both pitch devices ----
+    {
+        float o[64]; uint32_t sq = 0, sq0 = 0; int n = 0; double lastF = 0, lastT = 0; int seqs = 0;
+        run<stft::PitchCorrect>(PC("chrom", 0, 1, 100), L, R, v, 128, [&](stft::PitchCorrect& d, size_t) { n = d.drRead(o, sq); if (sq != sq0) { seqs++; sq0 = sq; } lastF = o[0]; lastT = o[1]; });
+        check("pcorr dr: 3 numbers", n == 3, n);
+        check("pcorr dr: about one report every 3 hops (reports in 2.5 s)", seqs > 70 && seqs < 85, seqs);
+        check("pcorr dr: f0 = the input 455 Hz (Hz)", std::fabs(lastF - 455) < 4, lastF);
+        check("pcorr dr: target note = A#4 (MIDI 70)", std::fabs(lastT - 70) < .01, lastT);
+        run<stft::PitchShifter>(PS(7, 0, true), L, R, v, 128, [&](stft::PitchShifter& d, size_t) { n = d.drRead(o, sq); lastF = o[0]; lastT = o[1]; });
+        const double m = 69 + 12 * std::log2(455.0 / 440);
+        check("pshift dr: f0 = the input 455 Hz (Hz)", n == 3 && std::fabs(lastF - 455) < 4, lastF);
+        check("pshift dr: the shifted note = input + 7 (MIDI)", std::fabs(lastT - (m + 7)) < .1, lastT);
+        std::vector<float> sil(v.size(), 0.f);
+        run<stft::PitchShifter>(PS(7, 0, true), L, R, sil, 128, [&](stft::PitchShifter& d, size_t) { d.drRead(o, sq); lastF = o[0]; });
+        check("pshift dr: silence = no pitch (f0 0)", lastF == 0, lastF);
+    }
     printf("stft_check: %s %d/%d\n", fails ? "FAIL" : "PASS", total - fails, total);
     return fails ? 1 : 0;
 }

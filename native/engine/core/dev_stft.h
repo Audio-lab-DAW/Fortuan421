@@ -223,6 +223,7 @@ struct PShift : Stft {
         double* xr = yr.data(); double* xi = yi.data(); double* ar = zr.data(); double* ai = zi.data();
         for (int i = 0; i < N; i++) { const double v = i < W ? (double)dc[(dw + i) & (N - 1)] : 0.0; xr[i] = v; xi[i] = 0; ar[i] = i < J ? v : 0.0; ai[i] = 0; }
         double ea = 0; for (int j = 0; j < J; j++) ea += ar[j] * ar[j];
+        if (ea < 1e-8 * J) return 0;   // task NB 1.35: silence (under -80 dBFS rms) has no pitch (it read 1000 Hz)
         std::vector<double>& pb = pre2; pb[0] = 0; for (int i = 0; i < W; i++) pb[i + 1] = pb[i] + xr[i] * xr[i];
         fft.run(xr, xi, false); fft.run(ar, ai, false);
         for (int k = 0; k < N; k++) { const double r2 = ar[k] * xr[k] + ai[k] * xi[k], i2 = ar[k] * xi[k] - ai[k] * xr[k]; xr[k] = r2; xi[k] = i2; }
@@ -258,8 +259,11 @@ struct PShift : Stft {
             const double a = speed <= 1 ? 1 : 1 - std::exp(-hs * 1000 / speed);
             rr += (raw - rr) * a;
             r *= rr;
+        } else if (hc % 3 == 2) {   // task NB 1.35: the Pitch Shifter's keyboard shows the detected note (display only)
+            f0 = yin(); tg = f0 > 0 ? 69 + 12 * std::log2(f0 / 440) + 12 * lr : 0;
         }
         rShow = r;
+        if (++hc % 3 == 0) drSeq++;   // task NB 1.35: one report every 3 hops, as the web worklet posts
     }
     void spectrum(int c) override {
         const double fpb = sr / N, ex = kTau * H / N;
@@ -292,6 +296,10 @@ struct PShift : Stft {
         }
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"f0", f0}, {"tg", tg}, {"r", rShow}}; }
+    // task NB 1.35 (task GEM's notes): the display report ("dr" in the meter line): f0 in Hz (0 = no pitch), tg the target
+    // note (MIDI, cents as fractions; the Pitch Shifter: the shifted note) and r the ratio, for the keyboard and the pitch lines
+    uint32_t drSeq = 0; int hc = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)f0; o[1] = (float)tg; o[2] = (float)rShow; return 3; }
 };
 
 struct PitchShifter : PShift { explicit PitchShifter(RenderContext& c) : PShift(c, false) {} };

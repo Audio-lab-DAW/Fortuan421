@@ -155,6 +155,9 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.35 (task NB, 9 Dec, task GEM's Pitch & Formant / Pitch Correction notes): both pitch devices report for their
+//   displays ("dr": f0 in Hz, target note, ratio; one report every 3 hops as the web worklet posts); the Pitch Shifter finds the
+//   input's pitch every 3rd hop for its keyboard; silence has no pitch (YIN read 1000 Hz). No message changed. Check nb_pitchdr_check.
 // alengine 1.34 (task NB, 9 Dec, task GEM's Tape Stop / Stutter note): the Tape Stop's 16-step pattern plays in 421Thalamus (the
 //   page's own params: steps on the song's beats, Step size and Stutter size as note lengths); its display report ("dr": engaged,
 //   speed) moves the platter. No message changed.
@@ -2704,7 +2707,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.34\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.35\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
