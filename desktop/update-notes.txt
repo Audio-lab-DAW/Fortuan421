@@ -1,3 +1,4 @@
+v0.940 new device: Prism, a dispersion effect (Tone group) that turns clicks into chirps; plays in 421Thalamus.
 v0.896 live fix: pressing solo, mute or any mixer button no longer makes the channels grow taller for a moment.
 v0.890 live fix: the selected mixer channel is tinted as subtly as a selected track, and the yellow reflections beside it are gone.
 v0.887 live fix: while a track is soloed, the tracks you don't hear get a little darker (headers and clips) and the lighting effects dim slightly.
