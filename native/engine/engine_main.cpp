@@ -155,6 +155,7 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.32 (task NB, 9 Dec): the Resonance Suppressor's reduction meters read both channels (GEM note).
 // alengine 1.31 (task NB, 9 Dec, ci_local after task SM's 1.29): the analysis taps (Meter, Loudness, Spectrum, Tuner) hold
 //   their devices' rings weakly: a device built for a reload while playing and then dropped by the hand-over kept the id, so
 //   the readings stopped after every reload (nb_tap_check). No message changed.
@@ -2697,7 +2698,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.31\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.32\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

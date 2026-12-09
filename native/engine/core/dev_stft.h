@@ -119,7 +119,7 @@ struct Stft : Processor {
 // ---------- Resonance Suppressor ----------
 struct Reson : Stft {
     std::vector<double> gr[2], mag, sm, pre;
-    double depth = .5, sel = 1, lo = 80, hi = 12000, att = .5, rel = .1, floorG = .125, soft = 1, grAvg = 0, grMax = 0;
+    double depth = .5, sel = 1, lo = 80, hi = 12000, att = .5, rel = .1, floorG = .125, soft = 1, grAvg = 0, grMax = 0, grA0 = 0, grM0 = 0;
     int w = 24;
     explicit Reson(RenderContext& c) : Stft(c) {
         for (auto& g : gr) g.assign(NH, 1.0);
@@ -155,9 +155,13 @@ struct Reson : Stft {
             const double tg = std::max(floorG, t), g0 = g[k];
             g[k] = g0 + (tg - g0) * (tg < g0 ? att : rel);
             re[k] *= g[k]; im[k] *= g[k];
-            if (c == 0 && f >= lo && f <= hi) { sum += g[k]; nb++; mx = std::min(mx, g[k]); }
+            if (f >= lo && f <= hi) { sum += g[k]; nb++; mx = std::min(mx, g[k]); }
         }
-        if (c == 0) { grAvg = gainToDb(nb ? sum / nb : 1); grMax = gainToDb(mx); }
+        // task NB (GEM note, 9 Dec): both channels are read; the meters show the channel with more reduction, so a
+        // right-panned sound no longer reads as flat (the left channel is held until the right one of the same hop).
+        const double av = gainToDb(nb ? sum / nb : 1), mxd = gainToDb(mx);
+        if (c == 0) { grA0 = av; grM0 = mxd; }
+        else { grAvg = std::min(grA0, av); grMax = std::min(grM0, mxd); }
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"grAvgDb", grAvg}, {"grMaxDb", grMax}}; }
 };
