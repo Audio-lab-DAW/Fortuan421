@@ -515,6 +515,8 @@ function p1eTestPanel(){return'<h2>LED test</h2><div class="sub">Needs your real
   '<div class="note">Exact colour uses a Push message that skips the 128-colour palette. Only tried by others on the pads.</div>'+
   '<h3>Start-up message</h3><div class="st"><button data-t="welcome">Send Ableton’s “welcome” message</button></div>'+
   '<div class="note">Ableton sends it when it connects. Fortuan does not. Press it, then run one of the tests above.</div>'+
+  '<h3>Screen characters</h3><div class="st"><button data-t="chars">Show all 128 characters</button><button data-t="blocks">Show the block shapes</button><button data-t="clrscr">Clear the screen</button></div>'+
+  '<div class="note">The Push 1 screen is a character display with a built-in set of 128 characters, not pixels. These tests print every character on the Push. Take a photo of the screen and send it to me, so I can see the real shapes (some are blocks and bars) and draw with them.</div>'+
   '<h3>Back</h3><div class="st"><button data-t="off">All lights off</button><button data-t="done">Close the test</button></div><div class="note" id="tNote"></div>'+
   '<h3>Also check</h3><div class="note">1. Is the Push’s own power adapter plugged in? On USB power only the Push lights much dimmer and some colours look different (Ableton forum). 2. Settings > MIDI controllers > Push 1 in Fortuan has brightness sliders (pads, rows, buttons on / off / unused); make sure they are on Full / Bright.</div>'}
 function p1eTestRun(t){
@@ -524,6 +526,11 @@ function p1eTestRun(t){
     const hex=(v,i)=>[(v>>4)&15,v&15];
     const rgbPad=(n,r,g,b)=>p1eSend(SX.concat([4,0,8,n,0],hex(r),hex(g),hex(b),[0xF7]));
     const left=c=>c.x<185;
+    const line=(l,codes)=>{const a=[...codes].slice(0,68);while(a.length<68)a.push(32);p1eSend(SX.concat([0x18+l,0,0x45,0],a,[0xF7]))};
+    if(t==='chars'){const r=(a,b)=>Array.from({length:b-a},(_,i)=>a+i);line(0,r(0,64));line(1,r(64,128));
+      line(2,[...'0123456789'.repeat(7)].map(c=>c.charCodeAt(0)));line(3,[...'codes 0-63 / 64-127. columns above'].map(c=>c.charCodeAt(0)));$('#tNote').textContent='Characters 0 to 127 are on the Push (top line 0 to 63, second line 64 to 127). Photograph the screen.';return}
+    if(t==='blocks'){const seq=[3,4,5,6,29],rep=(a,n)=>Array.from({length:n},(_,i)=>a[i%a.length]);line(0,rep(seq,68));line(1,rep([3,3,4,4,5,5,6,6,29,29],68));line(2,rep([29],68));line(3,[...'3 4 5 6 29 = bar L, bar R, split, dash, block'].map(c=>c.charCodeAt(0)));$('#tNote').textContent='Block shapes sent. Photograph the screen.';return}
+    if(t==='clrscr'){for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]));$('#tNote').textContent='Screen cleared.';return}
     if(t==='welcome'){p1eSend(SX.concat([1,1,0xF7]));$('#tNote').textContent='Sent.';return}
     if(t==='off'||t==='s4'||t==='s127'||t==='half'||t==='padw'||t==='padrgb'||t==='padhalf'){
       for(const c of cs){let v=0,st=c.msg==='note'?0x90:0xB0;
