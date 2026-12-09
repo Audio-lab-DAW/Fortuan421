@@ -1,11 +1,11 @@
 {
-  "version": "0.933",
-  "sha256": "3348167868994ca0e448eb05d99999c37622dbf9aa5f9dd2454c8bb317fc8ab3",
-  "size": 9294294,
+  "version": "0.943",
+  "sha256": "ae719c85722f44baefa3c75732dd07a75c550026f7524c0091fc164a6401d45d",
+  "size": 9373378,
   "minShell": "0.147.0",
   "notes": "",
   "index": "index.html",
-  "commit": "e3d46a4cd5f4a7935f4e08821680bc91a25d84e8",
-  "promoted": "2026-12-08 22:55:53 UTC",
-  "gate": "https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/48180236369"
+  "commit": "b58e555b47546b76cd21e235d336a5c4ac46eada",
+  "promoted": "2026-12-09 12:14:37 UTC",
+  "gate": "https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/48298121192"
 }
