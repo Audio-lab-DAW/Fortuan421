@@ -118,6 +118,8 @@ button,select,input{font:inherit;color:inherit}
 @keyframes blS{0%,49%{opacity:1}50%,100%{opacity:.12}}
 @keyframes wvK{0%,100%{opacity:1}50%{opacity:.07}}
 .wv{animation:wvK var(--wd,1.6s) ease-in-out infinite}
+@keyframes wdK{0%,100%{opacity:1}50%{opacity:.4}}
+.wd{animation:wdK var(--wd,1.6s) ease-in-out infinite}
 @keyframes rbH{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}
 .rb{animation:rbH var(--wd,1.6s) linear infinite}
 @keyframes puS{0%,100%{opacity:1}50%{opacity:.25}}
@@ -234,13 +236,14 @@ const P1E_BIST=['Dim','Dim, slow blink','Dim, fast blink','Bright','Bright, slow
 const P1E_SGL=['Off','Dim','Dim, slow blink','Dim, fast blink','Bright','Bright, slow blink','Bright, fast blink'];
 const P1E_SPD=['1/24','1/16','1/8','1/4','1/2'];
 // wave glow: a smooth slow fade in and out (on screen smooth; on the real Push stepped through the shades it has)
-const P1E_WSEC=[4,2.5,1.6,1,.6],P1E_WNAME=['Very slow','Slow','Medium','Fast','Quick'];
+const P1E_WSEC=[4,2.5,1.6,1,.6,1.2],P1E_WNAME=['Very slow','Slow','Medium','Fast','Quick','Brisk'];
 // what a stored LED looks like on screen: {col, alpha, anim}
 function p1eLook(c,v){
   if(!v)return null;
   if(c.led==='rgb'){const col=P1E_PAL[v.c|0];if(!(v.c|0))return null;let a=1;
     // dark palette entries are still visibly lit on the hardware: boost them a little
     if(v.an==='wave')return{col,alpha:1,anim:'wv',wd:P1E_WSEC[v.ws==null?1:v.ws]};
+    if(v.an==='dimwave')return{col,alpha:1,anim:'wd',wd:P1E_WSEC[v.ws==null?1:v.ws]};
     if(v.an==='rainbow')return{col:'#ff0000',alpha:1,anim:'rb',wd:P1E_WSEC[v.ws==null?1:v.ws]};
     return{col,alpha:a,anim:v.an==='pulse'?(v.sp>=3?'pS':'pF'):v.an==='blink'?(v.sp>=3?'bS':'bF'):''}}
   if(c.led==='bi'){const n=v.v|0;if(!n)return null;const k=Math.floor((n-1)/6),s=(n-1)%6;
@@ -333,7 +336,7 @@ function p1eDefaults(){
   [['undo','redo'],['play','loop'],['stop','stopall'],['rec','overdub'],['new','newaudio'],['dup','dupsec'],['delete','deltrack'],['quantize','quantstr'],['tap','tempoUp'],
    ['metro','countin'],['double','halve'],['auto','clearauto'],['up','scroll'],['down','scroll'],['left','secprev'],['right','secnext']].forEach(([id,a])=>lt(id,a,null,'all|shift'));
   put('all|','encT',{a:'tempo'});put('all|','encS',{a:'songpos'});put('all|','encM',{a:'mastervol'});put('all|','strip',{a:'s_bend',strip:'bend'});
-  for(let i=0;i<8;i++){put('all|','up'+i,{a:'tarm',on:L(5),off:L(0)});lt('lo'+i,'tsel',P1E_TR[i][1]);m['all|']['lo'+i].on=R(5,{an:'rainbow',ws:4});   // the selected track glides through every colour
+  for(let i=0;i<8;i++){put('all|','up'+i,{a:'tarm',on:L(5),off:L(0)});lt('lo'+i,'tsel',P1E_TR[i][1]);m['all|']['lo'+i].on=R(P1E_TR[i][1],{an:'dimwave',ws:5});   // the selected track: slow pulse from dim to full, never dark
     put('k:device|','enc'+i,{a:'dparam'});put('k:vol|','enc'+i,{a:'tvol'});put('k:pan|','enc'+i,{a:'tpan'});put('k:scales|','enc'+i,{a:'sc_set'});
     put('k:track|','enc'+i,{a:'ctrl_track'});put('k:clip|','enc'+i,{a:'ctrl_clip'});put('k:browse|','enc'+i,{a:'ctrl_browse'})}
   for(let r=0;r<8;r++){const id='sc'+(43-r);lt(id,'seclaunch',22,'p:session|');lt(id,'secnow',22,'p:session|shift');lt(id,'rate',22,'p:note|');lt(id,'rate',22,'p:drum|')}
@@ -490,7 +493,7 @@ function p1eFit(){const st=$('#stage'),W=st.clientWidth-36,H=st.clientHeight-50,
 addEventListener('resize',p1eFit);
 function p1eApplyLook(c,el,v){
   const lk=p1eLook(c,v);const tgt=(c.kind==='pad'||c.grp==='up'||c.grp==='lo')?el.querySelector('.l'):el;
-  tgt.classList.remove('bS','bF','pS','pF','wv','rb');if(lk&&lk.wd)tgt.style.setProperty('--wd',lk.wd+'s');
+  tgt.classList.remove('bS','bF','pS','pF','wv','rb','wd');if(lk&&lk.wd)tgt.style.setProperty('--wd',lk.wd+'s');
   if(c.kind==='pad'||c.grp==='up'||c.grp==='lo'){
     if(!lk){tgt.style.opacity=0;return}
     const shown=lk.col.toUpperCase()==='#FFFFFF'?'#f6e3ea':lk.col;
@@ -547,9 +550,9 @@ function p1eColDD(cur,slot){const i=cur.c|0;
   return'<details class="cdd"><summary><i style="background:'+(cur.c===-1?'linear-gradient(90deg,#f55,#fb5,#5d5,#59f)':P1E_PAL[i])+'"></i>'+esc(i===0&&cur.c!==-1?'Off (dark)':p1eColName(cur.c))+'</summary><div class="cdp">'+
     '<button class="tc" data-slot="'+slot+'" data-trk="1">Track colour (uses each track’s own colour)</button>'+
     P1E_GRP.map(g=>g.l.length?'<h4>'+g.n+'</h4><div class="sw" data-slot="'+slot+'">'+g.l.map(([k])=>'<i style="background:'+P1E_PAL[k]+'" title="'+esc(p1eColName(k))+'" data-c="'+k+'" class="'+(i===k&&cur.c!==-1?'on':'')+'"></i>').join('')+'</div>':'').join('')+'</div></details>'}
-function p1eMotion(cur,slot){const an=cur.an||'';const B=[['','Steady'],['wave','Wave glow'],['rainbow','Rainbow'],['pulse','Pulse'],['blink','Blink']];
+function p1eMotion(cur,slot){const an=cur.an||'';const B=[['','Steady'],['wave','Wave glow'],['dimwave','Dim wave'],['rainbow','Rainbow'],['pulse','Pulse'],['blink','Blink']];
   return'<div class="seg2" style="margin-top:6px">'+B.map(([k,n])=>'<button data-slot="'+slot+'" data-an="'+k+'" class="'+(an===k?'on':'')+'">'+n+'</button>').join('')+'</div>'+
-    ((an==='wave'||an==='rainbow')?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((cur.ws==null?1:cur.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select></div>':
+    ((an==='wave'||an==='dimwave'||an==='rainbow')?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((cur.ws==null?1:cur.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select></div>':
      an?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="sp">'+P1E_SPD.map((s,i)=>'<option value="'+i+'"'+((cur.sp|0)===i?' selected':'')+'>every '+s+' note</option>').join('')+'</select></div>':'')}
 function p1eWaveRow(v,slot){const w=v&&v.wv;return'<div class="seg2" style="margin-top:6px"><button data-slot="'+slot+'" data-wv="" class="'+(w?'':'on')+'">Steady or blink</button><button data-slot="'+slot+'" data-wv="1" class="'+(w?'on':'')+'">Wave glow</button></div>'+
   (w?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((v.ws==null?1:v.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select></div>':'')}
@@ -764,7 +767,8 @@ function p1eIn(ev){const d=ev.data,st=d[0]&0xF0;let c=null,press=false;
 const p1eSend=b=>{try{P1E_M.out&&P1E_M.out.send(b)}catch(e){}};
 // Wave glow on the real Push: the Push can only show a few levels, so the fade is stepped through the shades each light has.
 P1E_M.wv=[];P1E_M.wvLast={};
-function p1eWaveLevels(c,v){
+function p1eWaveLevels(c,v){const L=p1eWaveLevels0(c,v);return v.an==='dimwave'&&L.length>2?L.slice(L.length>3?2:1):L}
+function p1eWaveLevels0(c,v){
   if(c.led==='single')return[0,1,127];
   if(c.led==='bi'){const g=Math.floor(((v.v|0)-1)/6)*6;return[0,g+1,g+4]}
   const k=v.c|0;if(k===3||k<=2&&k>0)return[0,1,2,3];if(k>=4&&k<=63){const g=k-((k-4)%4);return[0,g+3,g+2,g+1]}return[0,k]}
@@ -784,7 +788,7 @@ function p1eMirrorAll(){
     let v;if(c.kind==='pad')v=p1ePadLed(c);else{const {e}=p1eGet(c.id);v=(!e||e.a==='none')?null:(p1eIsOn(c.id)?(e.on||e.off):e.off)}
     const rb=!!v&&c.led==='rgb'&&v.an==='rainbow';
     if(rb){P1E_M.wv.push({id:c.id,st:c.msg==='note'?0x90:0xB0,num:c.num,lv:P1E_RB,ws:v.ws,rb:true});continue}
-    const wave=v&&((c.led==='rgb'&&v.an==='wave')||(c.led!=='rgb'&&v.wv));
+    const wave=v&&((c.led==='rgb'&&(v.an==='wave'||v.an==='dimwave'))||(c.led!=='rgb'&&v.wv));
     if(wave&&(c.led==='single'||c.led==='bi'||(v.c|0)>0)){P1E_M.wv.push({id:c.id,st:c.msg==='note'?0x90:0xB0,num:c.num,lv:p1eWaveLevels(c,v),ws:v.ws});continue}
     if(c.led==='rgb'){const col=v?(v.c===-1?0:v.c|0):0;const st=c.msg==='note'?0x90:0xB0;p1eSend([st,c.num,col]);
       if(v&&v.an&&v.an!=='wave'){const ch=(v.an==='pulse'?6:11)+Math.min(4,v.sp|0);p1eSend([st|ch,c.num,v.an==='blink'?0:Math.max(1,col)])}}
