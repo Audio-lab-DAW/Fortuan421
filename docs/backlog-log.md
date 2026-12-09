@@ -16147,3 +16147,8 @@ Summary line: task PHY2: Filament engine released, all PHY1 reference numbers pa
 - Left for later: Hi-Fi 2x oversampling of the nonlinear parts (Bow, jet, Bloom); 'Song key' and 'MIDI track' as the pitch source and the Song key sympathetic tuning (they use the note until NB and PHY3 hand the song key over); Stiffness above about 80 % fits Fletcher only loosely (as PHY1 measured: the 32-stage chain cannot follow it); Lattice ('latt') is not built (the user, 9 Dec).
 - The scheduled task 'Task PHY2' is switched off by this run.
 Summary line: task PHY2 complete: Prism, Resonant Matter and Filament engines released in 2 of 6 runs, all PHY1 numbers pass; the scheduled task is off.
+
+## task NB (9 Dec 2026, 21:15 Brussels)
+- native-app-157 = alengine 1.36 (Vocoder), but it was cut before PHY2 pushed Filament (20:20 Brussels). PHY2's 'NB: please request a build' (Filament 'fila', rmat ceiling): ci_local PASS 67/67 checks + the packaged app 3/3 runs (inst_check rmat info only: peak -0.1 dB); build requested (v0.954), no native code changed by NB.
+- Test on your Mac (after the next native-app tag): PHY2's list above (Filament pluck, Stiff string, Bow, tubes, Sympathetic strings; Kick Through String; nothing past 0 dB).
+Summary line: task NB: build requested for PHY2's Filament (ci_local 67/67 + app 3/3).

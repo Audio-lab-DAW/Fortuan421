@@ -112,3 +112,4 @@ v0.942: task NB build for alengine 1.33 (Effect mode on an audio track: a listen
 v0.944: task NB build for alengine 1.34 (Tape Stop / Stutter step pattern and platter in 421Thalamus, GEM note); ci_local PASS 65/65 + app 3/3
 v0.945: task NB build for alengine 1.35 (Pitch & Formant / Pitch Correction displays from 421Thalamus, GEM notes); ci_local PASS 66/66 + app 3/3
 v0.952: task NB build for alengine 1.36 (Vocoder: Chord menu, band bars, Band width; GEM notes); ci_local PASS 67/67 + app 3/3
+v0.954: task NB build for PHY2's Filament ('fila') and the rmat ceiling in 421Thalamus (alengine 1.36); ci_local PASS 67/67 + app 3/3
