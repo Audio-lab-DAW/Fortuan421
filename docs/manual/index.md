@@ -27,6 +27,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Gate](gate.md) — Noise gate and downward expander with live 4-second history, envelope diagram, hysteresis, hold, look-ahead, key high/low-pass filters with Key listen, and external sidechain.
 - [Hall](hall.md) — Smooth algorithmic Hall and Plate reverb with live decay curve, octave-up Shimmer, infinite Freeze, and built-in Ducking.
 - [Limiter](limiter.md) — Brickwall look-ahead peak limiter with live 4-second gain-reduction history, Transparent/Punchy/Aggressive/True peak 4x styles, and ITU-R BS.1770 4× inter-sample protection.
+- [Multiband Dynamics](multiband-dynamics.md) — Three-band Linkwitz–Riley (24 dB/oct) or Mid / Side compressor with 6.2 ms look-ahead, draggable thresholds/ratios/crossovers, band Listen solo, per-band GR meters, and external Sidechain.
 - [OTT](ott.md) — Three-band upward and downward multiband dynamics processor (120 Hz / 2.5 kHz crossovers) with 6 ms look-ahead, parallel Depth blend, per-band gain and GR meters, and external Sidechain.
 - [Phaser](phaser.md) — Six-stage all-pass phaser with live sweeping notch display, direct canvas handles (`Rate`, `Depth`, `Fb`, `Mix`), 22 presets, and zero latency.
 - [Pro EQ](pro-eq.md) — Up-to-12-band visual parametric EQ with analog-matched filters, Butterworth cuts, Dynamic EQ with sidechain, Mid/Side, Linear phase, Auto gain, and a Pre/Post spectrum analyser.
