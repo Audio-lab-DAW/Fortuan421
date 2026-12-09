@@ -16,3 +16,4 @@ v0.880 live fix: the transport bar's top edge and everything on it sit 1 px lowe
 v0.879 live fix: the selected mixer channel lights up softly in its own colour, like a selected track, with a faint outline in that colour instead of the amber ring.
 v0.951 live fix: the Push 1 follows the mapping made in the Push 1 editor (Settings > MIDI controllers: load a mapping file): mode buttons open Device, Mixer, Track controls, Piano roll and Browser, track rows, transport and edit buttons run their mapped action, and the lights are bright when off and wave when on.
 v0.954 live fix: the selected track on the Push glides through every colour (rainbow) instead of pulsing, in the Push 1 editor and on the Push.
+v0.955 live fix: the selected track on the Push pulses slowly from dim to full in its own colour (never dark); the Push shows each track in the song's own colour. Rainbow stays an option in the Push 1 editor.
