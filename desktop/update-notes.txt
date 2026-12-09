@@ -28,3 +28,4 @@ v0.961 task LNV: the master volume is one control in the tracks view, the Mixer 
 v0.963 task MPS: the loudness map stays calm while a Push or MIDI knob turns (measures once the knob rests, no dimming), 'updating' without a percentage
 v0.964 task LSP 31: realistic light, one engine: lit buttons light the edges and sunk-in walls that face them (thin, fast falloff, no blur); track lights no longer vanish while zooming
 v0.965 task LSP 32: the highlight right beside a lit button is gentler; the reach stays
+v0.967 task LSP 33: the edge light sits exactly on the button's edge and wraps less round the corners

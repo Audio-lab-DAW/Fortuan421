@@ -119,6 +119,9 @@
     s.bw=el.tagName==='svg'?0:parseFloat(getComputedStyle(el).borderTopWidth)||0;shapes.set(el,s);SHP.set(el,{key,s});return s},shapes=new Map(),mats=new Map(),
    framed=e=>{const c=getComputedStyle(e),t=v=>!v||v==='transparent'||/,\s*0\)$/.test(v);return c.backgroundImage!=='none'||!t(c.backgroundColor)||(parseFloat(c.borderTopWidth)>0&&!t(c.borderTopColor))},
    rad=el=>shape(el).map(v=>v.toFixed(1)+'px').join(' '),
+   /* task LSP 33 (Ilja, 9 Dec 23:52: "align the light perfectly with the button"): the browser draws a control's box on whole screen pixels, while its measured
+      place can lie between two; the edge light is put where the control is drawn, not where it is measured (a sliver of the button showed between its rim and the light) */
+   DPR=window.LSP_DPR||window.devicePixelRatio||1,snx=v=>(Math.round(((v-sx)*k+ox)*DPR)/DPR-ox)/k+sx,sny=v=>(Math.round(((v-sy)*k+oy)*DPR)/DPR-oy)/k+sy,
    anc=b=>room.rows?' data-a="'+Math.round(b.y+b.h/2)+','+Math.round(b.y+b.h)+'"':''/* task LSP 31: what a light belongs to (its lamp or the control it lies on): the middle and the lower edge, for the pinch */,
    px=v=>v.toFixed(1)+'px',pos=b=>'left:'+px(b.x)+';top:'+px(b.y)+';width:'+px(b.w)+';height:'+px(b.h)+';border-radius:'+(b.rad||rad(b.el)),
    rnum=b=>b.rad==='50%'?Array(4).fill(Math.min(b.w,b.h)/2):b.el?shape(b.el):[0,0,0,0],
@@ -198,17 +201,17 @@
        is comes from the distance to the lamp, point by point (close = bright, falling off fast like an LED), with a short whiter glint where the edge mirrors the lamp itself.
        In a sunk-in control the lamp-side rim keeps the lower part of the far wall in shadow when the lamp is far away, so the band gets thinner there.
        All the edges one lamp lights are ONE clipped element with a gradient centred on the lamp: no blur, no mask, nothing per frame. */
-    const band=q=>{const L=q.L;if(L.frame)return;/* the selected track is no lamp for edges: it only tints the surface round itself */const S=shape(el),rim=!!RIMEL&&el.matches(RIMEL),bw=rim?0:Math.min(S.bw||0,2),fw=R.w-2*bw,fh=R.h-2*bw;if(fw<4||fh<4)return;
-      const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],X0=R.x+bw,Y0=R.y+bw,lx0=L.x-X0,lx1=L.x+L.w-X0,ly0=L.y-Y0,ly1=L.y+L.h-Y0,sd=lspS0(L,FAR),
+    const band=q=>{const L=q.L;if(L.frame)return;/* the selected track is no lamp for edges: it only tints the surface round itself */const S=shape(el),rim=!!RIMEL&&el.matches(RIMEL),b0=rim?0:Math.min(S.bw||0,2),bw=b0?Math.max(1,Math.floor(b0*k*DPR+.01))/(k*DPR):0,RX=snx(R.x),RY=sny(R.y),fw=snx(R.x+R.w)-RX-2*bw,fh=sny(R.y+R.h)-RY-2*bw;if(fw<4||fh<4)return;
+      const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],X0=RX+bw,Y0=RY+bw,lx0=L.x-X0,lx1=L.x+L.w-X0,ly0=L.y-Y0,ly1=L.y+L.h-Y0,sd=lspS0(L,FAR),
        cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):Math.min(1.5,Math.max(.9,A*.6)),
        add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),dx=qx-x,dy=qy-y,d=Math.hypot(dx,dy)||.01;let f=(dx*nx+dy*ny)/d,lit=1;
         if(!up){f=-f;if(f>0){/* how far the light travels over the opening before it meets this wall, and from that how deep the wall is lit */
           let t=d;if(dx>0)t=Math.min(t,(fw-x)*d/dx);else if(dx<0)t=Math.min(t,-x*d/dx);if(dy>0)t=Math.min(t,(fh-y)*d/dy);else if(dy<0)t=Math.min(t,-y*d/dy);lit=Math.min(1,2.5*t/(Math.max(.5,d-t)*A))}}
-        const I=1/(1+d*d*d/(sd*sd*sd)),e=f<=.03?0:f>=.2?1:(f-.03)/.17;P.push([x,y,nx,ny,I<.04?0:cw*e*e*(3-2*e)*(lit>=.5?1:lit<=.15?0:(lit-.15)/.35)])},
+        const I=1/(1+d*d*d/(sd*sd*sd)),e=f<=.12?0:f>=.5?1:(f-.12)/.38;/* task LSP 33: the band ends inside the corner, it does not run on along the next side */P.push([x,y,nx,ny,I<.04?0:cw*e*e*(3-2*e)*(lit>=.5?1:lit<=.15?0:(lit-.15)/.35)])},
        edge=(x0,y0,x1,y1,nx,ny)=>{const n=Math.max(2,Math.min(18,Math.round(Math.hypot(x1-x0,y1-y0)/2.5)));for(let i=0;i<=n;i++)add(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,nx,ny)},
        corner=(cx,cy,r,a0)=>{if(r<.3)return;for(let i=1;i<6;i++){const a=a0+i*Math.PI/12;add(cx+Math.cos(a)*r,cy+Math.sin(a)*r,Math.cos(a),Math.sin(a))}};
       edge(rs[0],0,fw-rs[1],0,0,-1);corner(fw-rs[1],rs[1],rs[1],-Math.PI/2);edge(fw,rs[1],fw,fh-rs[2],1,0);corner(fw-rs[2],fh-rs[2],rs[2],0);edge(fw-rs[3],fh,rs[3],fh,0,1);corner(rs[3],fh-rs[3],rs[3],Math.PI/2);edge(0,fh-rs[3],0,rs[0],-1,0);corner(rs[0],rs[0],rs[0],Math.PI);
-      const n=P.length,lim=m*.6;let W=P.map(p=>p[4]),st=-1;W=W.map((v,i)=>(W[(i-1+n)%n]+2*v+W[(i+1)%n])/4);W=W.map((v,i)=>{const w=(W[(i-1+n)%n]+2*v+W[(i+1)%n])/4;return w<.1?0:Math.min(w,lim)});
+      const n=P.length,lim=m*.6;let W=P.map(p=>p[4]),st=-1;W=W.map((v,i)=>{const w=v?(W[(i-1+n)%n]+2*v+W[(i+1)%n])/4:0;return w<.1?0:Math.min(w,lim)});
       for(let i=0;i<n;i++)if(!W[i]){st=i;break}if(st<0)st=0;
       /* something that stands in the way keeps the light off the lower part of the edge: a thinner line, not a fainter one; the same for the track picture, which stands higher than the lamps */
       if(q.I<Math.exp(-q.d/(LAM*FAR))*L.pow*.6)W=W.map(v=>v*.45);if(rim)W=W.map(v=>v*.7);
@@ -219,7 +222,7 @@
        if(!g){g={L,pcs:[],x0:1e9,y0:1e9,x1:-1e9,y1:-1e9,b:0};HG.set(key,g)}g.pcs.push(pc);g.x0=Math.min(g.x0,R.x);g.y0=Math.min(g.y0,R.y);g.x1=Math.max(g.x1,R.x+R.w);g.y1=Math.max(g.y1,R.y+R.h);g.b=Math.max(g.b,R.y+R.h);j=e}};
     if(up&&sh)out.push('<i class="lspR"'+anc(R)+' style="'+pos(R)+';box-shadow:'+sh+'"></i>');band(near[0]);if(near[1])band(near[1])}
    /* one element per lamp (and, on the tracks, per line of controls, so each goes with its own controls while the tracks are pinched) */
-   for(const g of HG.values()){const L=g.L,sd=lspS0(L,FAR),a=100*L.pow,w=g.x1-g.x0,h=g.y1-g.y0,cxy=px(L.x+L.w/2-g.x0)+' '+px(L.y+L.h/2-g.y0),re=Math.min(REACH*FAR,sd*3.2),rx=L.w/2+re,ry=L.h/2+re,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));
+   for(const g of HG.values()){g.x0=Math.floor(g.x0);g.y0=Math.floor(g.y0);const L=g.L,sd=lspS0(L,FAR),a=100*L.pow,w=g.x1-g.x0,h=g.y1-g.y0,cxy=px(L.x+L.w/2-g.x0)+' '+px(L.y+L.h/2-g.y0),re=Math.min(REACH*FAR,sd*3.2),rx=L.w/2+re,ry=L.h/2+re,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));
     /* task LSP 32 (Ilja, 9 Dec 22:47: the reach is right, but right beside a lamp the highlight was too harsh): the curve is flattened at the top. Close by it is
        about 40 % gentler, a few buttons away it is as before, and the glint is only a soft lift */
     const soft=v=>.62*Math.pow(v,.6);let bg='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at '+cxy+','+mix(a*soft(1),14)+' '+(c0*100).toFixed(1)+'%';for(const u of [.08,.16,.24,.32,.4,.5,.62,.8]){const dd=u*re;bg+=','+mix(a*(1-u*u)*soft(1/(1+dd*dd*dd/(sd*sd*sd))),14)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%'}bg+=',transparent 100%)';
