@@ -50451,7 +50451,7 @@ function asEmBox(o){asEm(o.k);o.x=asEx-10;o.y=asEy-10;o.bx=asEx-11;o.by=asEy-11;
 /* the face: built once per layout */
 function asBuildFace(){const g=G;asCt=[];asById={};asFace={};
   for(let k=0;k<3;k++)asAdd({kind:'rt',k,x:0,y:0,w:0,h:0,ids:['e'+(k+1)+'x','e'+(k+1)+'y','belly','config','asel'],box:asRtBox});
-  for(let i=0;i<8;i++){const w=g.tr.w/8-(g.cp?0:8),x=g.tr.x+g.tr.w*i/8+(g.cp?0:12);asAdd({kind:'tab',k:i,id:'tab'+i,x,y:g.tr.y+2,w:w-4,h:17,cx:x+(w-4)/2,cy:g.tr.y+11,bx:x-1,by:g.tr.y+1,bw:w-2,bh:19,ids:['tab']})}
+  if(!opt.noTray)for(let i=0;i<8;i++){const w=g.tr.w/8-(g.cp?0:8),x=g.tr.x+g.tr.w*i/8+(g.cp?0:12);asAdd({kind:'tab',k:i,id:'tab'+i,x,y:g.tr.y+2,w:w-4,h:17,cx:x+(w-4)/2,cy:g.tr.y+11,bx:x-1,by:g.tr.y+1,bw:w-2,bh:19,ids:['tab']})}
   for(const q of g.cry){asFace[q.id]=1;asAdd({kind:'cry',id:q.id,q,x:q.x-q.w/2-2,y:q.y-q.h-2,w:q.w+4,h:q.h+4,bx:q.x-q.w*1.3,by:q.y-q.h-2,bw:q.w*2.6,bh:q.h+2+q.w*.6,ids:[q.id]})}
   for(const k of g.kn){asFace[k.id]=1;asAdd({kind:'kn',id:k.id,cx:k.x,cy:k.y,r:g.kr,x:k.x-g.kr-4,y:k.y-g.kr-4,w:g.kr*2+8,h:g.kr*2+8,ids:[k.id]})}
   for(const k of g.sw){asFace[k.id]=1;asAdd({kind:'sw',id:k.id,cx:k.x,cy:k.y,pw:44,x:k.x-22,y:k.y-8,w:44,h:16,ids:[k.id]})}
@@ -50465,7 +50465,7 @@ function asBuildFace(){const g=G;asCt=[];asById={};asFace={};
   asNFace=asCt.length}
 /* the tray: rebuilt when the station or its page changes */
 function asBuildTray(){const g=G,t=g.tr;
-  for(let i=asCt.length-1;i>=asNFace;i--){const o=asCt[i];for(const id of o.ids){const l=asById[id],j=l.indexOf(o);if(j>=0)l.splice(j,1)}}asCt.length=asNFace;axt.textContent='';
+  for(let i=asCt.length-1;i>=asNFace;i--){const o=asCt[i];for(const id of o.ids){const l=asById[id],j=l.indexOf(o);if(j>=0)l.splice(j,1)}}asCt.length=asNFace;axt.textContent='';if(opt.noTray)return;
   const ids=AS_ST[asStn].ids.filter(id=>!asFace[id]),pages=ids.length>t.n?Math.ceil(ids.length/(t.n-1)):1,per=pages>1?t.n-1:t.n;if(asPg>=pages)asPg=0;
   const sw=(t.w-24)/t.n,cy=t.y+34,show=ids.slice(asPg*per,asPg*per+per),x0=t.x+12+(pages>1?0:(t.n-show.length)*sw/2);
   show.forEach((id,i)=>{const cx=x0+sw*(i+.5),bb={bx:cx-sw/2+1,by:t.y+21,bw:sw-2,bh:t.h-23,lab:1,r:9,cx,cy,ids:[id]};let o;
@@ -50576,9 +50576,13 @@ axt.setAttribute('role','group');axt.setAttribute('aria-label','Tray');txt.type=
 txt.addEventListener('keydown',ev=>ev.stopPropagation());
 const cock={addEventListener:(t,f)=>host.addEventListener(t,f,{signal:asAb.signal}),setPointerCapture:id=>{try{host.setPointerCapture(id)}catch(e){}},querySelectorAll:q=>host.querySelectorAll(q)};
 function asBox(el,x,y,w,h){el.style.left=(asOx+x*asK)+'px';el.style.top=(asOy+y*asK)+'px';el.style.width=(w*asK)+'px';el.style.height=(h*asK)+'px'}
+/* task ACX: the page may be zoomed (Settings > scale: CSS zoom on the page), so the canvas gets the zoom in its pixels and a press is
+   measured in the container's own points (asZm = drawn width / layout width); options.noTray leaves the tray to the plain tabs beside it */
+let asZm=1;
+function asZmOf(r){const w=host.offsetWidth;return w>0&&r&&r.width>0?r.width/w:1}
 function asSetup(w,h){
   asW=w||opt.width||host.clientWidth||900;asH=h||opt.height||host.clientHeight||420;
-  G=asGeo(asW<760);const g=G;asK=Math.min(asW/g.W,asH/g.H);asOx=(asW-g.W*asK)/2;asOy=(asH-g.H*asK)/2;asD=opt.dpr||window.devicePixelRatio||1;const d=asD;asS=d*asK;asFs=g.fs*Math.max(1,.85/asK);
+  G=asGeo(asW<760);if(opt.noTray)G.H=G.tr.y-4;const g=G;asK=Math.min(asW/g.W,asH/g.H);asOx=(asW-g.W*asK)/2;asOy=(asH-g.H*asK)/2;asZm=asZmOf(host.getBoundingClientRect());asD=(opt.dpr||window.devicePixelRatio||1)*asZm;const d=asD;asS=d*asK;asFs=g.fs*Math.max(1,.85/asK);
   asCl[0]=-asOx/asK;asCl[1]=-asOy/asK;asCl[2]=asW/asK;asCl[3]=asH/asK;
   const cs=asCv.map(cv=>{cv.width=Math.round(asW*d);cv.height=Math.round(asH*d);const c=cv.getContext('2d');c.setTransform(asS,0,0,asS,asOx*d,asOy*d);return c});
   asC0=cs[0];asC1=cs[1];asC2=cs[2];asC3=cs[3];asTx=asOx*d;asTy=asOy*d;asBx.fill(0);asBSig=NaN;for(const c of [asC2,asC3]){c.lineJoin='round';c.lineCap='round'}
@@ -50628,7 +50632,7 @@ function asDraw(now){if(asDead)return false;asTrack(now);const t0=opt.auto?perfo
     if(asEma>.5){asUnder=0;if(++asOver>30&&asLod<2){asLod++;asOver=0;asZf=1}}else if(asEma<.2){asOver=0;if(++asUnder>480&&asLod>0){asLod--;asUnder=0;asZf=1}}else asOver=asUnder=0}
   return !!skip||asRep.env>0||asRep.abd>.004||P.abd===1}
 /* pointer input (the container's place on the page is read once per press, never per frame) */
-function asPt(ev){if(ev.type==='pointerdown'||!asRc)asRc=host.getBoundingClientRect();return{x:(ev.clientX-asRc.left-asOx)/asK,y:(ev.clientY-asRc.top-asOy)/asK}}
+function asPt(ev){if(ev.type==='pointerdown'||!asRc){asRc=host.getBoundingClientRect();asZm=asZmOf(asRc)}return{x:((ev.clientX-asRc.left)/asZm-asOx)/asK,y:((ev.clientY-asRc.top)/asZm-asOy)/asK}}
 function asHit(x,y){for(let i=asCt.length-1;i>=0;i--){const o=asCt[i];if(!o.w)continue;if(o.round){const cx=o.x+o.w/2,cy=o.y+o.w/2;if(Math.hypot(x-cx,y-cy)<o.w/2&&(o.kind!=='dome'||y<o.y+o.h))return o}else if(x>=o.x&&x<=o.x+o.w&&y>=o.y&&y<=o.y+o.h)return o}return null}
 let asDrag=null;
 cock.addEventListener('pointerdown',ev=>{if(ev.target===txt)return;const p=asPt(ev),o=asHit(p.x,p.y);if(!o)return;ev.preventDefault();cock.setPointerCapture(ev.pointerId);const k=o.kind;
@@ -50870,6 +50874,82 @@ function as4cTakeDirty(){const c=AS4CK.ck;if(!c||!AS4CK.dirty.size)return;const 
 {const _u=as4cUnmount;as4cUnmount=function(){AS4CK.dirty.clear();return _u.apply(this,arguments)}}
 window.AS4_HOOKS=Object.assign(window.AS4_HOOKS||{},{dirty:()=>[...AS4CK.dirty],tick:()=>as4cTick()});
 /* ===== end task AS4 C5 ===== */
+/* ===== task ACX (9 Dec 2026, Ilja): Proxima Centauri reworked as a split device, like Resonant Matter and Filament: the cockpit on the
+   left (sharp at any UI zoom, every control on it can be dragged or clicked; its own tray is left out), the parameters on the right
+   in tabs (one tab at a time, so the device is no taller than the cockpit). The tab's controls are the plain panel's own (same ids,
+   same handlers, same automation names); the right column is a DF_SIDE element ('spside'), so the frame's preset row and pin sit on
+   top of it and never over the cockpit. The sound is unchanged. ===== */
+/* a tab is whole sections of the plain panel, or picked knobs ('k') and pickers ('w') of one section; 'cfg' puts the amplifiers' Config
+   and Selected first. Picked tabs keep every tab about as wide as the others, so the device does not jump when the tab changes. */
+const ACX={tabs:[['voice','Voice',['mode'],'Mode, voices, glide, tuning and note length'],
+  ['reactor','Reactor',{s:'reactor',k:['charge','half','stab','fiss','fus','e115','ipos','sstart','ssize','ctrack','seed'],w:['iso','plock']},'The reactor: Charge, Half-life, Stability, Fission, Fusion, Element 115 and the isotope'],
+  ['punch','Punch',{s:'reactor',k:['cenv','ctime','penv','ptime','accent','sub'],w:['suboct','subiso']},'The start of each note: Charge sweep, Pitch snap, Accent, and the Sub under it'],
+  ['bend','Bend',{s:'amps',cfg:1,k:['a1','a1amt','lens','folds']},'Amplifier 1, Bend: level, Mass, Lens, Folds'],
+  ['lattice','Lattice',{s:'amps',cfg:1,k:['a2','a2amt','lshape','lsize','lring'],w:['lfix']},'Amplifier 2, Lattice: the crystal'],
+  ['beam','Beam',{s:'amps',cfg:1,k:['a3','a3amt','bsweep','btime'],w:['bpol']},'Amplifier 3, Beam: the zap and laser'],
+  ['focus','Focus',['focus'],'Focus and where the three emitters sit'],
+  ['tx','Talk',['tx'],'Transmission: the words it speaks and how'],['abd','Abduction',['abd'],'The Abduction pull'],['field','Field',['field','global'],'Space, Shimmer, Echo, Level, Morph and state B'],
+  ['waves','Waves',{src:[['w1to','Wave 1'],['w2to','Wave 2']],k:['w1rate','w1amt','w2rate','w2amt'],w:['w1sync','w1note','w1shape','w2sync','w2note','w2shape']},'Waves 1 and 2: drag a Wave onto a knob (on this tab or in the cockpit) to make it move that knob'],
+  ['env','Envelopes',{k:['aa','ah','ad','as','ar'],src:[['mto','Env 2']],k2:['ma','mh','md','ms','mr','mamt']},'The amplitude envelope, and Envelope 2 with what it moves']],
+  SEC:['mode','reactor','amps','focus','tx','abd','field','motion','env','global']};
+{const t=ACX.tabs.find(x=>x[0]==='field');if(t)t[3]='Space, Shimmer, Echo, and the whole: Level, Morph and state B'}
+function acxTab(){const k=UI.acxTab;return ACX.tabs.find(x=>x[0]===k)||ACX.tabs[0]}
+function acxPanel(prev,t,I){const F=UI.as4Fold,V=UI.as4View;UI.as4Fold=Object.fromEntries(ACX.SEC.map(k=>[k,true]));UI.as4View='plain';let h;
+  try{h=prev(t,I)}finally{UI.as4Fold=F;UI.as4View=V}
+  const T=document.createElement('template');T.innerHTML=h;const D=T.content.firstElementChild,B=D&&D.querySelector(':scope>.devb');if(!B)return h;
+  const tab=acxTab(),sec=id=>B.querySelector(`[data-as4sec="${id}"]>.as4k`);let pane;
+  if(Array.isArray(tab[2]))pane=tab[2].map(id=>{const x=sec(id);return x?x.innerHTML:''}).join('');
+  else{const P=tab[2],x=P.s?sec(P.s):null,kn=ks=>(ks||[]).map(k=>{const e=B.querySelector(`[data-c="fx:acen:${k}"]`);return e?e.outerHTML:''}).join('');pane='';
+    if(x&&P.cfg){const c=x.querySelector(':scope>.as4ws');if(c)pane+=c.outerHTML}
+    if(P.src&&!P.k2)pane+=`<div class="as4srcs">${P.src.map(([k,n])=>as4Src(I,k,n)).join('')}</div>`;
+    pane+=kn(P.k);if(P.k2)pane+=`<div class="as4srcs">${P.src.map(([k,n])=>as4Src(I,k,n)).join('')}</div>`+kn(P.k2);
+    const w=(P.w||[]).map(k=>as4Sw(I,k)).join('');if(w)pane+=`<div class="as4ws">${w}</div>`}
+  const tabs=`<div class="acxTabs" role="tablist" aria-label="${esc(ACEN_NAME)} parameters">${ACX.tabs.map(([k,n,,tp])=>`<button class="acxT${k===tab[0]?' on':''}" role="tab" aria-selected="${k===tab[0]}" data-acxt="${k}" title="${esc(tp)}">${esc(n)}</button>`).join('')}</div>`;
+  const bar=as4cBar(true).replace(/<div class="as4seg">[\s\S]*?<\/div>/,'');
+  B.innerHTML=`<div class="acxL"><div class="as4ck" data-as4ck="${esc(String(t.id))}" aria-label="${esc(ACEN_NAME)} cockpit"></div></div>`+
+    `<div class="spside acxR">${tabs}<div class="as4k acxK" role="tabpanel" data-acxp="${tab[0]}" aria-label="${esc(tab[1])}">${pane}</div>${bar}</div>`;
+  D.classList.add('as4cd','acxd');return D.outerHTML}
+{const _p=as4Panel;as4Panel=function(t,I){try{return acxPanel(_p,t,I)}catch(e){console.warn('task ACX',e);return _p(t,I)}}}
+/* the cockpit without its tray (the tabs beside it hold those controls); a new page zoom gives it new pixels */
+{const _m=as4cMount;as4cMount=function(){const h=fxin.querySelector('.acxd .as4ck');if(h&&h!==AS4CK.host){const _a=asCockpit;asCockpit=function(host,S,R,o){return _a(host,S,R,Object.assign({},o,{noTray:true,readout:x=>{const r=fxin.querySelector('.acxd .as4ro');if(r)r.textContent=x}}))};
+  try{return _m.apply(this,arguments)}finally{asCockpit=_a}}return _m.apply(this,arguments)}}
+{const _s=applyScale;applyScale=function(){const r=_s.apply(this,arguments);try{if(AS4CK.ck){AS4CK.ck.resize();as4cKick()}}catch(e){}return r}}
+try{if(typeof PRESETS==='object'&&PRESETS.acen){
+  fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-acxt]');if(!b)return;e.stopImmediatePropagation();if(UI.acxTab===b.dataset.acxt)return;UI.acxTab=b.dataset.acxt;try{saveUI()}catch(er){}renderFx()},true);
+  fxin.addEventListener('keydown',e=>{const b=e.target.closest&&e.target.closest('[data-acxt]');if(!b||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();e.stopPropagation();
+    const i=ACX.tabs.findIndex(x=>x[0]===b.dataset.acxt),n=ACX.tabs[(i+(e.key==='ArrowRight'?1:ACX.tabs.length-1))%ACX.tabs.length][0];UI.acxTab=n;try{saveUI()}catch(er){}renderFx();
+    const f=fxin.querySelector(`[data-acxt="${n}"]`);if(f)f.focus()},true);
+}}catch(e){console.warn('Fortuan 4:2:1 '+ACEN_NAME+' ACX',e)}
+{const st=document.createElement('style');st.id='acxCss';st.textContent=`
+#fxin .acxd .dfv{justify-content:flex-start;align-items:stretch}
+#fxin .acxd .acxL{display:flex;height:100%;min-height:150px;max-height:340px}
+#fxin .acxd .acxL .as4ck{flex:none;height:100%;width:auto;max-width:none;aspect-ratio:560/236;align-self:flex-start}
+#fxin .dfs .acxR{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:0;height:100%}
+#fxin .acxd .acxR .as4cv{margin-top:auto;flex-wrap:nowrap;gap:6px;min-height:22px}
+#fxin .acxd .acxR .as4cv .smtg{height:20px;min-height:20px;font-size:11px;padding:0 8px}
+#fxin .acxd .acxR .as4ro{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
+#fxin .acxd .acxR .as4cn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+#fxin .acxd .acxTabs{display:flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:9px;background:color-mix(in srgb,currentColor 7%,transparent)}
+#fxin .acxd .acxT{flex:1 1 auto;height:24px;min-height:24px;margin:0;padding:0 9px;border:0;border-radius:7px;background:none;color:color-mix(in srgb,currentColor 78%,transparent);font-size:11px;font-weight:600;white-space:nowrap;cursor:pointer}
+#fxin .acxd .acxT:hover{color:inherit;background:color-mix(in srgb,currentColor 9%,transparent)}
+#fxin .acxd .acxT.on{background:#63ccff;color:#04121c}
+#fxin .acxd .acxT:focus-visible{outline:2px solid #63ccff;outline-offset:1px}
+#fxin .acxd .acxK{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:4px 8px;align-content:start;justify-content:start}
+#fxin .acxd .acxK>.kn{margin:0!important;width:72px;min-width:72px;max-width:72px}
+#fxin .acxd .acxK .kn>span{display:block;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:10.5px}
+#fxin .acxd .dfs:has(.acxR){min-width:720px}
+#fxin .acxd .acxK[data-acxp="bend"]>.as4ws:first-child,#fxin .acxd .acxK[data-acxp="lattice"]>.as4ws:first-child,#fxin .acxd .acxK[data-acxp="beam"]>.as4ws:first-child{grid-template-rows:repeat(4,auto);grid-auto-columns:minmax(150px,max-content)}
+#fxin .acxd .acxT{padding:0 7px}
+#fxin .acxd .acxK .as4em{width:auto}#fxin .acxd .acxK .as4emf{width:104px;height:104px}#fxin .acxd .acxK .as4em .as4note{display:none}
+#fxin .acxd .acxK .as4srcs{gap:3px;width:140px}#fxin .acxd .acxK .as4srcw{gap:1px}#fxin .acxd .acxK .as4src{height:20px}#fxin .acxd .acxK .as4srcw select{height:20px}
+#fxin .acxd .acxK .as4none{text-align:left}
+#fxin .acxd .acxK>.as4sub{writing-mode:vertical-rl;transform:rotate(180deg)}
+#fxin .acxd .acxK>.as4ws{grid-template-rows:repeat(3,auto);row-gap:2px}
+#fxin .acxd .acxK .as4sel{gap:0}#fxin .acxd .acxK .as4sel select{height:20px}
+#fxin .acxd .acxK>.as4mcol{width:210px}#fxin .acxd .acxK .as4modes .smtg{height:22px;font-size:11px}#fxin .acxd .acxK .as4what{font-size:10.5px;line-height:1.25}
+`;document.head.appendChild(st)}
+window.AS4_HOOKS=Object.assign(window.AS4_HOOKS||{},{acxTabs:()=>ACX.tabs.map(x=>x[0])});
+/* ===== end task ACX ===== */
 /* ===== task QS3 Q1: Quasar ('quasar'), the page side of the black hole instrument that plays only in 421Thalamus (engine: task QS2,
    native/instruments/quasar.cpp). The contract is docs/quasar-instrument.md, section 4: Quasar's own ids, and the Black Hole effect's
    ids (docs/black-hole-device.md section 4, read from BH4.p, BH4.lab and BH4.init, never copied) for the hole's sections.
