@@ -6,6 +6,8 @@
 // Part 1 (with Prism): the dispersion chain (2nd-order all-pass sections placed by density, physical-dsp.md 1), the LR4
 // band split, a one-pole, a DC blocker, a soft state limiter and a linear smoother.
 // Part 2 (with Resonant Matter): exciters (Mallet, Pluck, Bow), a repeatable random generator, note names.
+// Part 3 (with Filament): first-order all-pass and loop low pass phase helpers, the tuning all-pass solver, fold, Filament's
+// pluck burst, the STK bow table.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -163,6 +165,45 @@ inline int noteOfName(const char* s) {
     char* e = nullptr; const long oct = std::strtol(s, &e, 10); if (e == s) return -1;
     return (int)clampd((double)(n + (oct + 2) * 12), 0, 127);
 }
+
+// ==== Part 3 (with Filament): waveguide helpers (physical-dsp.md 3) ====
+// phase (radians, <= 0) and phase delay (samples) of the first-order all-pass (a + z^-1) / (1 + a z^-1), |a| < 1
+inline double ap1Phase(double a, double w) { return -w + 2 * std::atan(a * std::sin(w) / (1 + a * std::cos(w))); }
+inline double ap1Delay(double a, double w) { return -ap1Phase(a, w) / w; }
+inline double ap1Group(double a, double w) { return (1 - a * a) / (1 + 2 * a * std::cos(w) + a * a); }
+// the one-pole loop low pass (1 - c) / (1 - c z^-1): phase, phase delay, group delay, magnitude
+inline double lp1Phase(double c, double w) { return -std::atan(c * std::sin(w) / (1 - c * std::cos(w))); }
+inline double lp1Delay(double c, double w) { return -lp1Phase(c, w) / w; }
+inline double lp1Group(double c, double w) { return (c * std::cos(w) - c * c) / (1 - 2 * c * std::cos(w) + c * c); }
+inline double lp1Mag(double c, double w) { return (1 - c) / std::sqrt(1 - 2 * c * std::cos(w) + c * c); }
+// the tuning all-pass coefficient whose phase delay at w0 is d samples (d in 0.5..1.5), by bisection on [-0.45, 0.6]
+inline double ap1ForDelay(double d, double w0) {
+    double lo = -0.45, hi = 0.6;   // the delay falls as the coefficient rises
+    for (int i = 0; i < 52; i++) { const double m = 0.5 * (lo + hi); if (ap1Delay(m, w0) > d) lo = m; else hi = m; }
+    return 0.5 * (lo + hi);
+}
+// a position folded back into 0..1 (Filament's Length: x mod 2, mirrored above 1)
+inline double fold01(double x) { x = std::fmod(x, 2.0); if (x < 0) x += 2; return x > 1 ? 2 - x : x; }
+// Filament's pluck: 3 ms of Hann-windowed noise (numpy's symmetric window), a one-pole low pass at 1500 x 8^(Hardness/100) Hz,
+// unit energy, no comb (the junction position is the comb). A fixed buffer made at note-on.
+struct PluckBurst {
+    static constexpr int kMax = 1024;
+    float b[kMax]; int n = 0, k = 0;
+    void start(double hardPct, double vel, double fs, Rng& rng) {
+        n = std::min(kMax, (int)(fs * 0.003)); k = 0;
+        double e[kMax], e2 = 0, z = 0; const double a = 1 - std::exp(-2 * kPi * 1500 * std::pow(8.0, hardPct / 100) / fs);
+        for (int i = 0; i < n; i++) { const double h = n > 1 ? 0.5 - 0.5 * std::cos(2 * kPi * i / (n - 1)) : 1; z += a * (rng.gauss() * h - z); e[i] = z; e2 += z * z; }
+        const double g = vel / (std::sqrt(e2) + 1e-9);
+        for (int i = 0; i < n; i++) b[i] = (float)(e[i] * g);
+    }
+    inline double tick() { return k < n ? (double)b[k++] : 0.0; }
+    bool done() const { return k >= n; }
+};
+// the STK bow table: T = min(1, (|dv slope| + 0.75)^-4), slope = 5 - 4 P, P = 0.1 + 0.8 Pressure/100; the string bow's
+// own speed 0.05 + 0.4 Speed/100 (physical-dsp.md 3, step 2)
+inline double stkBow(double dv, double P) { const double s = std::fabs(dv * (5.0 - 4.0 * P)) + 0.75; const double s2 = s * s; return std::min(1.0, 1.0 / (s2 * s2)); }
+inline double stkBowPress(double pct) { return 0.1 + 0.8 * pct / 100; }
+inline double stkBowSpeed(double pct) { return 0.05 + 0.4 * pct / 100; }
 
 }  // namespace phy
 }  // namespace al

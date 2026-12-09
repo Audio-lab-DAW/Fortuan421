@@ -5,6 +5,10 @@
 //   rmat    mode ratios of every shape, frequencies, T60s and mode gains at the defaults, the Mallet render (peak, rms, L = R),
 //           Bloom (high band against PHY1's lab render, energy conserved, bounded at velocity 4), Bow sustains, every shape and
 //           exciter finite, two renders bit-identical, no click at a stolen voice, the display report, CPU (8 voices x 64 modes)
+//   fila    the loop design at 220 Hz, Mallet, Bow, Sympathetic, body, Sitar and Length renders sample by sample against the lab
+//           (waveguide.py), pitch at 4 notes, Sustain T60, the stiff string (fit, table, solved and rendered partials against
+//           Fletcher), Tension mod, both tubes (pitch, the reed's odd harmonics), every model and exciter, repeatable renders, a
+//           stolen voice, the effect mode, the display report, CPU
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -14,7 +18,8 @@
 #include "../../engine/core/dev_prism.h"
 #include "../instrument.h"
 
-namespace al { namespace inst { Instrument* phy2MakeRmat(); double phy2RmatProbe(Instrument* I, int what, int v, int k); } }
+namespace al { namespace inst { Instrument* phy2MakeRmat(); double phy2RmatProbe(Instrument* I, int what, int v, int k);
+    Instrument* phy2MakeFila(); double phy2FilaProbe(Instrument* I, int what, int v, int n); } }
 
 using namespace al;
 namespace {
@@ -218,7 +223,7 @@ void rmatChecks() {
                 A.go(48000, L, R); B.go(48000, L2, R2);
                 double pk = 0; bool fin = true, same = true;
                 for (int i = 0; i < 48000; i++) { fin = fin && std::isfinite(L[i]); pk = std::max(pk, (double)std::fabs(L[i])); same = same && L[i] == L2[i] && R[i] == R2[i]; }
-                if (!fin || pk < 1e-3 || pk > 1.5 || !same) { bad++; std::printf("  bad: %s %s peak %g same %d\n", sh, ex, pk, (int)same); }
+                if (!fin || pk < 1e-3 || pk > 1.0 || !same) { bad++; std::printf("  bad: %s %s peak %g same %d\n", sh, ex, pk, (int)same); }
             }
         ok(bad == 0, "rmat 7 shapes x 3 exciters: sound, finite, repeatable", bad, 0);
     }
@@ -243,11 +248,204 @@ void rmatChecks() {
         std::printf("INFO rmat CPU 8 voices x 64 modes, Bloom %d, 48 kHz: %.2f %% of one core\n", bl, 100 * s / 10);
     }
 }
+
+// ---- Filament ----
+struct FRun {
+    std::unique_ptr<Instrument> I;
+    explicit FRun(const std::string& p, double sr = 48000) { I.reset(al::inst::phy2MakeFila()); I->prepare(sr); I->setJson(js(p)); }
+    void go(int frames, std::vector<float>& L, std::vector<float>& R, int holdFrames = -1, int note = -1) {
+        L.assign(frames, 0); R.assign(frames, 0);
+        for (int i = 0; i < frames; i += 128) {
+            if (holdFrames >= 0 && note >= 0 && i <= holdFrames && holdFrames < i + 128) I->noteOff(holdFrames - i, note);
+            I->process(&L[i], &R[i], std::min(128, frames - i));
+        }
+    }
+    double pr(int what, int v = 0, int n = 0) { return al::inst::phy2FilaProbe(I.get(), what, v, n); }
+};
+double acPitch(const std::vector<float>& x, int i0, int n, double f0) {   // waveguide.py ac_pitch
+    double mu = 0; for (int i = 0; i < n; i++) mu += x[i0 + i]; mu /= n;
+    const int lo = (int)(48000 / (f0 * 1.4)), hi = (int)(48000 / (f0 * 0.7));
+    std::vector<double> r(hi + 2, 0.0);
+    for (int k = lo - 1; k <= hi + 1; k++) { double a = 0; for (int i = 0; i + k < n; i++) a += (x[i0 + i] - mu) * (x[i0 + i + k] - mu); r[k] = a; }
+    int k = lo; for (int j = lo; j < hi; j++) if (r[j] > r[k]) k = j;
+    const double a = r[k - 1], b = r[k], c = r[k + 1];
+    return 48000 / (k + 0.5 * (a - c) / (a - 2 * b + c));
+}
+double cents(double f, double f0) { return 1200 * std::log2(f / f0); }
+double hz(int note, double fine = 0) { return 440 * std::pow(2.0, (note - 69 + fine / 100) / 12); }
+double goertzel(const std::vector<float>& x, int i0, int n, double f) {   // Hann-windowed magnitude at f
+    const double w = 2 * phy::kPi * f / 48000; double re = 0, im = 0;
+    for (int i = 0; i < n; i++) { const double h = 0.5 - 0.5 * std::cos(2 * phy::kPi * i / (n - 1)), v = x[i0 + i] * h; re += v * std::cos(w * i); im -= v * std::sin(w * i); }
+    return std::sqrt(re * re + im * im);
+}
+double peakNear(const std::vector<float>& x, int i0, int n, double f) {   // the strongest frequency within 1.5 % of f (0.05 cent grid, then a parabola)
+    double best = f, bm = -1;
+    for (double c = -26.2; c <= 26; c += 0.5) { const double ff = f * std::pow(2.0, c / 1200), m = goertzel(x, i0, n, ff); if (m > bm) { bm = m; best = ff; } }
+    for (double st = 0.25; st > 0.004; st *= 0.5) for (int it = 0; it < 4; it++) {
+        const double up = best * std::pow(2.0, st / 1200), dn = best / std::pow(2.0, st / 1200), mu = goertzel(x, i0, n, up), md = goertzel(x, i0, n, dn);
+        if (mu > bm) { bm = mu; best = up; } else if (md > bm) { bm = md; best = dn; } else break;
+    }
+    return best;
+}
+void filaChecks() {
+    std::vector<float> L, R;
+    {   // the loop design at the defaults, 220 Hz (physical-dsp.md 3: Dint 217, eta 0.199861, c 0.34, g 0.992502)
+        FRun F("{}"); F.I->noteOn(0, 57, 1.0); F.go(128, L, R);
+        ok(F.pr(0) == 217 && std::fabs(F.pr(1) - 0.199861) < 2e-6 && std::fabs(F.pr(2) - 0.34) < 1e-12 && std::fabs(F.pr(3) - 0.992502) < 2e-6,
+           "fila default 220 Hz: Dint, eta, c, g (eta shown)", F.pr(1), 0.199861);
+    }
+    struct LabRender { const char* what; const char* p; int note; int frames; int hold; double s[4]; double pk, rms; int r0; };
+    // waveguide.py render_string, 48 kHz: samples L[1000], L[5000], L[20000], R[5000], the peak and rms of L from r0
+    const LabRender lab[] = {
+        {"Mallet", "{\"exc\":\"Mallet\"}", 57, 24000, -1, {-0.00000184, 0.06000277, 0.00000231, 0.10932224}, 0.152131, 0.052646, 0},
+        {"Bow (Speed 40, Pressure 55)", "{\"exc\":\"Bow\",\"bspd\":40,\"bpres\":55}", 57, 48000, -1, {-0.00355765, -0.00449638, -0.06932548, 0.15403203}, 0.564347, 0.175187, 24000},
+        {"Sympathetic -20 dB", "{\"exc\":\"Mallet\",\"symp\":-20,\"loss\":1}", 57, 24000, -1, {0.07435653, 0.61313553, -0.52429006, 0.72368888}, 0, 0, 0},
+        {"Guitar body", "{\"exc\":\"Mallet\",\"bodyr\":\"Guitar\"}", 57, 24000, -1, {-0.01414673, 0.10716144, -0.00249777, 0.18526495}, 0.222925, 0.067029, 0},
+        {"Sitar bridge, Tension mod 100", "{\"exc\":\"Mallet\",\"bodyr\":\"Sitar bridge\",\"nonlin\":100,\"hard\":100}", 57, 24000, -1, {-0.00222170, 0.00240951, 0.00768790, 0.00308055}, 0.407879, 0.016683, 0},
+        {"Length 4", "{\"exc\":\"Mallet\",\"len\":4}", 57, 24000, -1, {-0.07596991, 0.00000889, -0.03296123, 0.08817859}, 0.156481, 0.042943, 0}};
+    for (const LabRender& t : lab) {
+        FRun F(t.p); F.I->noteOn(0, t.note, 1.0); F.go(t.frames, L, R);
+        const double got[4] = {L[1000], L[5000], L[20000], R[5000]}; double e = 0;
+        for (int j = 0; j < 4; j++) e = std::max(e, std::fabs(got[j] - t.s[j]));
+        double pk = 0, rr = 0; for (int i = t.r0; i < t.frames; i++) { pk = std::max(pk, (double)std::fabs(L[i])); rr += (double)L[i] * L[i]; }
+        rr = std::sqrt(rr / (t.frames - t.r0));
+        const bool pass = e < 2e-5 && (t.pk == 0 || (near(pk, t.pk, 1e-3, 0) && near(rr, t.rms, 1e-3, 0)));
+        ok(pass, (std::string("fila ") + t.what + " = the lab (worst sample)").c_str(), e, 0);
+        if (t.pk > 0) std::printf("INFO   peak %.6f (lab %.6f), rms %.6f (lab %.6f)\n", pk, t.pk, rr, t.rms);
+    }
+    {   // pitch, Pluck, Sustain 8, Brightness 90 (lab: 0.2 to 0.7 cents)
+        double worst = 0;
+        for (int note : {40, 57, 69, 88}) {
+            FRun F("{\"loss\":8,\"bright\":90}"); F.I->noteOn(0, note, 1.0); F.go(8200, L, R);
+            const double ce = cents(acPitch(L, 4000, 4096, hz(note)), hz(note)); std::printf("INFO   %.1f Hz: %+.2f cents\n", hz(note), ce);
+            worst = std::max(worst, std::fabs(ce));
+        }
+        ok(worst < 1.0, "fila pitch at 82, 220, 440, 1319 Hz (worst cents)", worst, 0);
+    }
+    for (double loss : {1.0, 4.0}) {   // Sustain = T60 (Brightness 100, Pick 50, Width 0)
+        const int n = (int)((loss * 1.3 + 0.5) * 48000);
+        FRun F(std::string("{\"loss\":") + std::to_string(loss) + ",\"bright\":100,\"pick\":50,\"pwid\":0}"); F.I->noteOn(0, 57, 1.0); F.go(n, L, R);
+        std::vector<double> c(n + 1, 0.0); for (int i = 0; i < n; i++) c[i + 1] = c[i] + (double)L[i] * L[i];
+        const int i0 = (int)(0.05 * 48000), i1 = (int)(loss * 0.6 * 48000);
+        double sx = 0, sy = 0, sxx = 0, sxy = 0; const int m = i1 - i0;
+        for (int i = i0; i < i1; i++) {
+            const int a = std::max(0, i - 1200), b = std::min(n, i + 1200);
+            const double e = std::sqrt((c[b] - c[a]) / 2400), x = i / 48000.0, y = 20 * std::log10(e + 1e-12);
+            sx += x; sy += y; sxx += x * x; sxy += x * y;
+        }
+        const double slope = (m * sxy - sx * sy) / (m * sxx - sx * sx), t60 = -60 / slope;
+        ok(near(t60, loss, 0.03, 0), (std::string("fila Sustain ") + std::to_string((int)loss) + " s: measured T60").c_str(), t60, loss);
+    }
+    {   // the stiff string, Stiffness 60, 110 Hz (note 45): the fit, the table, the loop's partials, the rendered partials
+        const double fn = 110.0 / 48000;
+        const double aFit = al::inst::phy2FilaProbe(nullptr, 102, 60, (int)std::lround(fn * 1e6));
+        ok(std::fabs(aFit + 0.77022) < 0.003, "fila stiff fit a, Stiffness 60, 110 Hz (lab -0.77022)", aFit, -0.77022);
+        FRun F("{\"body\":\"Stiff string\",\"stiff\":60,\"exc\":\"Mallet\",\"loss\":10}"); F.I->noteOn(0, 45, 1.0); F.go(int(1.2 * 48000), L, R);
+        std::printf("INFO fila stiff 60, 110 Hz: Dint %g, eta %.5f, a (table) %.5f, g %.5f (lab 189, 0.27113, -0.77022, 0.98450)\n", F.pr(0), F.pr(1), F.pr(4), F.pr(3));
+        const double tab[12] = {110.00, 220.37, 331.50, 443.74, 557.48, 673.06, 790.86, 911.21, 1034.46, 1160.90, 1290.84, 1424.56};
+        double eTab = 0, eFl = 0, eRen = 0;
+        for (int k = 1; k <= 12; k++) {
+            const double f = F.pr(100, 0, k), tgt = 110 * k * std::sqrt(1 + 0.00108 * k * k);
+            eTab = std::max(eTab, std::fabs(f / tab[k - 1] - 1)); eFl = std::max(eFl, std::fabs(cents(f, tgt)));
+            if (k <= 8) eRen = std::max(eRen, std::fabs(cents(peakNear(L, 9600, 48000, f), f)));
+        }
+        ok(eTab < 0.005, "fila stiff partials 1-12 against the lab's table (worst rel)", eTab, 0);
+        ok(eFl < 10, "fila stiff partials 1-12 against Fletcher (worst cents)", eFl, 0);
+        ok(eRen < 1.5, "fila stiff rendered partials 1-8 = the loop's (worst cents)", eRen, 0);
+        // the table against a fit at the note, over the range (Stiffness 30 and 100, 55 to 1760 Hz): partials vs Fletcher
+        double worst30 = 0;
+        for (int note : {33, 45, 57, 69, 81}) {
+            FRun G("{\"body\":\"Stiff string\",\"stiff\":30,\"bright\":66}"); G.I->noteOn(0, note, 1.0); G.go(128, L, R);
+            const double f0 = hz(note), B = 0.003 * 0.09; const int nmax = std::min(12, (int)(0.4 * 48000 / f0));
+            for (int k = 2; k <= nmax; k++) worst30 = std::max(worst30, std::fabs(cents(G.pr(100, 0, k), f0 * k * std::sqrt(1 + B * k * k))));
+        }
+        ok(worst30 < 8, "fila Stiffness 30, 55-880 Hz, table a: partials vs Fletcher (worst cents)", worst30, 0);
+    }
+    {   // Tension mod 100, hard pluck (lab +20.8 cents at 30 ms)
+        FRun F("{\"nonlin\":100,\"loss\":3,\"hard\":100}"); F.I->noteOn(0, 57, 1.0); F.go(int(0.6 * 48000), L, R);
+        const double c30 = cents(acPitch(L, 1440, 4096, 220), 220), c400 = cents(acPitch(L, 19200, 4096, 220), 220);
+        ok(c30 >= 15 && c30 <= 30 && c400 < c30, "fila Tension mod 100: pitch at 30 ms (cents)", c30, 20.8);
+    }
+    {   // tubes: pitch within 5 cents at 110..880 Hz, the reed's second harmonic 25 dB below the first
+        double wr = 0, wj = 0, h2 = 1e9;
+        for (int note : {45, 57, 69, 81}) {
+            FRun A("{\"body\":\"Tube (reed)\",\"exc\":\"Breath\",\"bpres\":60}"); A.I->noteOn(0, note, 1.0); A.go(int(1.5 * 48000), L, R, int(1.1 * 48000), note);
+            wr = std::max(wr, std::fabs(cents(acPitch(L, 19200, 16384, hz(note)), hz(note))));
+            h2 = std::min(h2, 20 * std::log10(goertzel(L, 19200, 16384, hz(note)) / goertzel(L, 19200, 16384, 2 * hz(note))));
+            double late = 0; for (int i = int(1.4 * 48000); i < int(1.5 * 48000); i++) late = std::max(late, (double)std::fabs(L[i]));
+            if (late > 0.01) wr = 99;   // it must stop after the note off
+            FRun J("{\"body\":\"Tube (jet)\",\"exc\":\"Breath\",\"bpres\":60,\"loss\":2}"); J.I->noteOn(0, note, 1.0); J.go(int(1.5 * 48000), L, R, int(1.1 * 48000), note);
+            wj = std::max(wj, std::fabs(cents(acPitch(L, 19200, 16384, hz(note)), hz(note))));
+        }
+        ok(wr < 5, "fila Tube (reed) pitch 110-880 Hz (worst cents)", wr, 0);
+        ok(wj < 5, "fila Tube (jet) pitch 110-880 Hz (worst cents)", wj, 0);
+        ok(h2 >= 25, "fila Tube (reed) 2nd harmonic below the 1st (least dB)", h2, 25);
+    }
+    {   // every model x exciter x body: sound, finite, sane; two renders bit-identical
+        int bad = 0;
+        for (const char* mo : {"String", "Stiff string", "Tube (reed)", "Tube (jet)"})
+            for (const char* ex : {"Mallet", "Pluck", "Bow", "Breath"})
+                for (const char* bo : {"None", "Violin", "Sitar bridge"}) {
+                    const std::string p = std::string("{\"body\":\"") + mo + "\",\"exc\":\"" + ex + "\",\"bodyr\":\"" + bo +
+                        "\",\"stiff\":70,\"symp\":-30,\"syset\":\"Chord\",\"nonlin\":50,\"noise\":-40,\"voices\":8}";
+                    FRun A(p), B(p); std::vector<float> L2, R2;
+                    for (int nt : {28, 60, 100}) { A.I->noteOn(0, nt, 0.9); B.I->noteOn(0, nt, 0.9); }
+                    A.go(48000, L, R, 36000, 60); B.go(48000, L2, R2, 36000, 60);
+                    double pk = 0; bool fin = true, same = true;
+                    for (int i = 0; i < 48000; i++) { fin = fin && std::isfinite(L[i]) && std::isfinite(R[i]); pk = std::max(pk, (double)std::fabs(L[i])); same = same && L[i] == L2[i] && R[i] == R2[i]; }
+                    if (!fin || pk < 1e-3 || pk > 1.0 || !same) { bad++; std::printf("  bad: %s %s %s peak %g same %d\n", mo, ex, bo, pk, (int)same); }
+                }
+        ok(bad == 0, "fila 4 models x 4 exciters x 3 bodies: sound, finite, repeatable", bad, 0);
+    }
+    {   // a stolen voice (Voices 1) and Glide: no step beyond the sound's own
+        FRun F("{\"voices\":1,\"exc\":\"Bow\",\"glide\":80}");
+        std::vector<float> L2(48000), R2(48000); F.I->noteOn(0, 48, 1);
+        for (int i = 0; i < 48000; i += 128) { if (i == 24064) F.I->noteOn(0, 55, 1); F.I->process(&L2[i], &R2[i], 128); }
+        double own = 0, st = 0;
+        for (int i = 12000; i < 24000; i++) own = std::max(own, (double)std::fabs(L2[i] - L2[i - 1]));
+        for (int i = 24000; i < 26000; i++) st = std::max(st, (double)std::fabs(L2[i] - L2[i - 1]));
+        ok(st < 2.5 * own + 0.01, "fila voice stolen (Voices 1, Glide 80 ms): largest step", st, own);
+    }
+    {   // the effect: a click train through a string at C2 (Kick Through String), Mix 60 %
+        FRun F("{\"mode\":\"Effect\",\"exc\":\"Audio\",\"knote\":\"C2\",\"mix\":60,\"loss\":2.5,\"bright\":45}");
+        std::vector<float> in(48000, 0.f); for (int i = 0; i < 48000; i += 12000) in[i] = 0.8f;
+        L.assign(48000, 0); R.assign(48000, 0);
+        for (int i = 0; i < 48000; i += 128) { F.I->input(&in[i], 128); F.I->process(&L[i], &R[i], 128); F.I->inputEnd(); }
+        const double f = acPitch(L, 2000, 8192, hz(48));
+        ok(std::fabs(cents(f, hz(48))) < 3, "fila effect: the input rings a string at Key note C2 (cents)", cents(f, hz(48)), 0);
+    }
+    {   // display report
+        FRun F("{\"symp\":-30}"); F.I->noteOn(0, 57, 1.0); F.go(4800, L, R);
+        float o[64]; uint32_t seq = 0; const int n = F.I->drRead(o, seq); double disp = 0;
+        for (int j = 16; j < 48; j++) disp = std::max(disp, (double)std::fabs(o[j]));
+        ok(n == 64 && seq > 0 && std::fabs(o[1] - 220) < 0.01 && std::fabs(o[2] - 0.23) < 1e-6 && o[5] == 1 && o[6] == 6 && o[8] > -150 && disp > 1e-4,
+           "fila display report (note Hz)", o[1], 220);
+    }
+    struct Cpu { const char* what; const char* p; } cpu[] = {
+        {"String, Pluck", "{\"voices\":8,\"loss\":20}"},
+        {"Stiff string 32 stages + 6 sympathetic + Violin body", "{\"voices\":8,\"body\":\"Stiff string\",\"stiff\":60,\"symp\":-30,\"bodyr\":\"Violin\",\"loss\":20}"},
+        {"Tube (reed)", "{\"voices\":8,\"body\":\"Tube (reed)\",\"exc\":\"Breath\"}"}};
+    for (const Cpu& c : cpu) {   // 8 voices, 10 s at 48 kHz
+        FRun F(c.p); for (int k = 0; k < 8; k++) F.I->noteOn(0, 40 + 3 * k, 1.0);
+        const auto t0 = std::chrono::steady_clock::now(); F.go(10 * 48000, L, R);
+        const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("INFO fila CPU 8 voices, %s, 48 kHz: %.2f %% of one core\n", c.what, 100 * s / 10);
+    }
+    {   // the one-off cost of the dispersion table (made once per process, off the audio thread) and of a note-on
+        const auto t0 = std::chrono::steady_clock::now(); FRun F("{\"body\":\"Stiff string\",\"stiff\":50,\"symp\":-30}");
+        const auto t1 = std::chrono::steady_clock::now(); for (int k = 0; k < 64; k++) F.I->noteOn(0, 30 + k, 1.0); F.go(128, L, R);
+        const auto t2 = std::chrono::steady_clock::now();
+        std::printf("INFO fila first instance (table already made: %s) %.1f ms, 64 note-ons %.3f ms\n", "yes", 1e3 * std::chrono::duration<double>(t1 - t0).count(), 1e3 * std::chrono::duration<double>(t2 - t1).count());
+    }
+}
 }  // namespace
 
 int main() {
     prismChecks();
     rmatChecks();
+    { const auto t0 = std::chrono::steady_clock::now(); delete al::inst::phy2MakeFila();
+      std::printf("INFO fila dispersion table made once: %.0f ms\n", 1e3 * std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()); }
+    filaChecks();
     std::printf("phy_check: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }

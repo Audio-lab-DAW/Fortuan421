@@ -199,7 +199,7 @@ protected:
             prePeak_ = std::max(prePeak_, std::max(std::fabs(yl), std::fabs(yr)));
             if (!std::isfinite(yl) || !std::isfinite(yr)) { emergency(); yl = yr = 0; }
             if (eff_) { const double m = mix_; yl = inx + m * (yl - inx); yr = inx + m * (yr - inx); }
-            L[i] = (float)softLimit(yl, 0.9, 1.5); R[i] = (float)softLimit(yr, 0.9, 1.5);
+            L[i] = (float)softLimit(yl, 0.9, 1.0); R[i] = (float)softLimit(yr, 0.9, 1.0);   // never above full scale (NB, 9 Dec)
             count_++;
             if (++blk_ == kBlk) { blk_ = 0; blockEnd(); }
         }
