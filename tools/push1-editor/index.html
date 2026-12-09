@@ -321,7 +321,7 @@ function p1eDefaults(){
   [['undo','redo'],['play','loop'],['stop','stopall'],['rec','overdub'],['new','newaudio'],['dup','dupsec'],['delete','deltrack'],['quantize','quantstr'],['tap','tempoUp'],
    ['metro','countin'],['double','halve'],['auto','clearauto'],['up','scroll'],['down','scroll'],['left','secprev'],['right','secnext']].forEach(([id,a])=>lt(id,a,null,'all|shift'));
   put('all|','encT',{a:'tempo'});put('all|','encS',{a:'songpos'});put('all|','encM',{a:'mastervol'});put('all|','strip',{a:'s_bend',strip:'bend'});
-  for(let i=0;i<8;i++){lt('up'+i,'tarm',5);lt('lo'+i,'tsel',P1E_TR[i][1]);
+  for(let i=0;i<8;i++){put('all|','up'+i,{a:'tarm',on:L(5),off:L(0)});lt('lo'+i,'tsel',P1E_TR[i][1]);
     put('k:device|','enc'+i,{a:'dparam'});put('k:vol|','enc'+i,{a:'tvol'});put('k:pan|','enc'+i,{a:'tpan'});put('k:scales|','enc'+i,{a:'sc_set'});
     put('k:track|','enc'+i,{a:'ctrl_track'});put('k:clip|','enc'+i,{a:'ctrl_clip'});put('k:browse|','enc'+i,{a:'ctrl_browse'})}
   for(let r=0;r<8;r++){const id='sc'+(43-r);lt(id,'seclaunch',22,'p:session|');lt(id,'secnow',22,'p:session|shift');lt(id,'rate',22,'p:note|');lt(id,'rate',22,'p:drum|')}
