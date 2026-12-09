@@ -546,7 +546,7 @@ function p1eTestPanel(){return'<h2>LED test</h2><div class="sub">Needs your real
   '<h3>Also check</h3><div class="note">1. Is the Push’s own power adapter plugged in? On USB power only the Push lights much dimmer and some colours look different (Ableton forum). 2. Settings > MIDI controllers > Push 1 in Fortuan has brightness sliders (pads, rows, buttons on / off / unused); make sure they are on Full / Bright.</div>'}
 function p1eTestRun(t){
   if(t==='done'){UIx.sel=null;p1eRender();return}
-  const run=()=>{const o=P1E_M.out;if(!o){return}
+  const run=()=>{const o=P1E_M.out;if(!o){return}p1eLive();
     const W=(a,b,c)=>p1eSend([a,b,c]);const cs=P1E_CTL.filter(c=>c.kind!=='enc'&&c.kind!=='lcd'&&c.kind!=='strip');
     const hex=(v,i)=>[(v>>4)&15,v&15];
     const rgbPad=(n,r,g,b)=>p1eSend(SX.concat([4,0,8,n,0],hex(r),hex(g),hex(b),[0xF7]));
@@ -693,13 +693,15 @@ const alertBox=t=>{$('#midiSt').textContent=t};
 /* ================= 14. The real Push (Web MIDI) ================= */
 const P1E_M={acc:null,in:null,out:null,mirror:false,clock:0,last:{}};
 const SX=[0xF0,0x47,0x7F,0x15];
+// Live mode: the Push only takes lights and screen text in Live mode (Fortuan's driver sends the same, p1Modes). A Push left in User mode ignores them.
+const p1eLive=()=>{p1eSend(SX.concat([0x62,0,1,0,0xF7]))};
 async function p1eConnect(){
   if(!navigator.requestMIDIAccess){alertBox('This browser has no MIDI. Use Chrome or the Fortuan app.');return}
   try{P1E_M.acc=await navigator.requestMIDIAccess({sysex:true})}catch(e){alertBox('MIDI not allowed: '+e.message);return}
   const pick=list=>{const a=[...list.values()].filter(p=>/push/i.test(p.name)&&!/push ?[23]/i.test(p.name));return a.find(p=>/live|MIDIIN\b|^Ableton Push$/i.test(p.name))||a[0]||null};
   P1E_M.in=pick(P1E_M.acc.inputs);P1E_M.out=pick(P1E_M.acc.outputs);
   if(!P1E_M.in){alertBox('No Push 1 found. Plug it in and press Connect again.');return}
-  P1E_M.in.onmidimessage=p1eIn;$('#bConn').classList.add('on');alertBox('Connected: '+P1E_M.in.name+'. Press a control on the Push.')}
+  P1E_M.in.onmidimessage=p1eIn;p1eLive();$('#bConn').classList.add('on');alertBox('Connected: '+P1E_M.in.name+'. Press a control on the Push.')}
 function p1eIn(ev){const d=ev.data,st=d[0]&0xF0;let c=null,press=false;
   if(st===0x90||st===0x80){const on=st===0x90&&d[2]>0;c=P1E_NOTE[d[1]];if(!c)return;
     if(c.kind==='enc'){UIx.touch[c.id]=on;if(on)UIx.sel=c.id}else if(c.kind==='strip'){if(!on)UIx.strip=-1}else{UIx.hit[c.id]=on;press=on}}
@@ -737,7 +739,7 @@ function p1eMirrorAll(){
 $('#bConn').onclick=p1eConnect;
 $('#bTest').onclick=()=>{UIx.sel='__test';p1eRender()};
 $('#bMirror').onclick=async()=>{if(!P1E_M.out)await p1eConnect();if(!P1E_M.out)return;P1E_M.mirror=!P1E_M.mirror;$('#bMirror').classList.toggle('on',P1E_M.mirror);
-  clearInterval(P1E_M.clock);clearInterval(P1E_M.wvT);if(P1E_M.mirror){p1eMirrorAll();P1E_M.clock=setInterval(()=>p1eSend([0xF8]),1000/48);P1E_M.wvT=setInterval(p1eWaveTick,60)}else{for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]))}};
+  clearInterval(P1E_M.clock);clearInterval(P1E_M.wvT);if(P1E_M.mirror){p1eLive();setTimeout(p1eMirrorAll,200);P1E_M.clock=setInterval(()=>p1eSend([0xF8]),1000/48);P1E_M.wvT=setInterval(p1eWaveTick,60)}else{for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]))}};
 
 p1eBuild();
 // #pm=session&km=vol&sel=lcd opens the editor on that view (links from Settings later, and screenshots)
