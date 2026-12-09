@@ -243,7 +243,7 @@ function p1eLook(c,v){
   if(c.led==='rgb'){const col=P1E_PAL[v.c|0];if(!(v.c|0))return null;let a=1;
     // dark palette entries are still visibly lit on the hardware: boost them a little
     if(v.an==='wave')return{col,alpha:1,anim:'wv',wd:P1E_WSEC[v.ws==null?1:v.ws]};
-    if(v.an==='dimwave')return{col,alpha:1,anim:'wd',wd:P1E_WSEC[v.ws==null?1:v.ws]};
+    if(v.an==='dimwave'||v.an==='smooth')return{col,alpha:1,anim:'wd',wd:P1E_WSEC[v.ws==null?1:v.ws]};
     if(v.an==='rainbow')return{col:'#ff0000',alpha:1,anim:'rb',wd:P1E_WSEC[v.ws==null?1:v.ws]};
     return{col,alpha:a,anim:v.an==='pulse'?(v.sp>=3?'pS':'pF'):v.an==='blink'?(v.sp>=3?'bS':'bF'):''}}
   if(c.led==='bi'){const n=v.v|0;if(!n)return null;const k=Math.floor((n-1)/6),s=(n-1)%6;
@@ -336,7 +336,7 @@ function p1eDefaults(){
   [['undo','redo'],['play','loop'],['stop','stopall'],['rec','overdub'],['new','newaudio'],['dup','dupsec'],['delete','deltrack'],['quantize','quantstr'],['tap','tempoUp'],
    ['metro','countin'],['double','halve'],['auto','clearauto'],['up','scroll'],['down','scroll'],['left','secprev'],['right','secnext']].forEach(([id,a])=>lt(id,a,null,'all|shift'));
   put('all|','encT',{a:'tempo'});put('all|','encS',{a:'songpos'});put('all|','encM',{a:'mastervol'});put('all|','strip',{a:'s_bend',strip:'bend'});
-  for(let i=0;i<8;i++){put('all|','up'+i,{a:'tarm',on:L(5),off:L(0)});lt('lo'+i,'tsel',P1E_TR[i][1]);m['all|']['lo'+i].on=R(P1E_TR[i][1],{an:'dimwave',ws:5});   // the selected track: slow pulse from dim to full, never dark
+  for(let i=0;i<8;i++){put('all|','up'+i,{a:'tarm',on:L(5),off:L(0)});lt('lo'+i,'tsel',P1E_TR[i][1]);m['all|']['lo'+i].on=R(P1E_TR[i][1],{an:'smooth',ws:5});   // the selected track: slow pulse from dim to full in exact colours, never dark
     put('k:device|','enc'+i,{a:'dparam'});put('k:vol|','enc'+i,{a:'tvol'});put('k:pan|','enc'+i,{a:'tpan'});put('k:scales|','enc'+i,{a:'sc_set'});
     put('k:track|','enc'+i,{a:'ctrl_track'});put('k:clip|','enc'+i,{a:'ctrl_clip'});put('k:browse|','enc'+i,{a:'ctrl_browse'})}
   for(let r=0;r<8;r++){const id='sc'+(43-r);lt(id,'seclaunch',22,'p:session|');lt(id,'secnow',22,'p:session|shift');lt(id,'rate',22,'p:note|');lt(id,'rate',22,'p:drum|')}
@@ -550,9 +550,9 @@ function p1eColDD(cur,slot){const i=cur.c|0;
   return'<details class="cdd"><summary><i style="background:'+(cur.c===-1?'linear-gradient(90deg,#f55,#fb5,#5d5,#59f)':P1E_PAL[i])+'"></i>'+esc(i===0&&cur.c!==-1?'Off (dark)':p1eColName(cur.c))+'</summary><div class="cdp">'+
     '<button class="tc" data-slot="'+slot+'" data-trk="1">Track colour (uses each track’s own colour)</button>'+
     P1E_GRP.map(g=>g.l.length?'<h4>'+g.n+'</h4><div class="sw" data-slot="'+slot+'">'+g.l.map(([k])=>'<i style="background:'+P1E_PAL[k]+'" title="'+esc(p1eColName(k))+'" data-c="'+k+'" class="'+(i===k&&cur.c!==-1?'on':'')+'"></i>').join('')+'</div>':'').join('')+'</div></details>'}
-function p1eMotion(cur,slot){const an=cur.an||'';const B=[['','Steady'],['wave','Wave glow'],['dimwave','Dim wave'],['rainbow','Rainbow'],['pulse','Pulse'],['blink','Blink']];
+function p1eMotion(cur,slot){const an=cur.an||'';const B=[['','Steady'],['wave','Wave glow'],['dimwave','Dim wave'],['smooth','Smooth wave'],['rainbow','Rainbow'],['pulse','Pulse'],['blink','Blink']];
   return'<div class="seg2" style="margin-top:6px">'+B.map(([k,n])=>'<button data-slot="'+slot+'" data-an="'+k+'" class="'+(an===k?'on':'')+'">'+n+'</button>').join('')+'</div>'+
-    ((an==='wave'||an==='dimwave'||an==='rainbow')?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((cur.ws==null?1:cur.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select></div>':
+    ((an==='wave'||an==='dimwave'||an==='smooth'||an==='rainbow')?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((cur.ws==null?1:cur.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select></div>':
      an?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="sp">'+P1E_SPD.map((s,i)=>'<option value="'+i+'"'+((cur.sp|0)===i?' selected':'')+'>every '+s+' note</option>').join('')+'</select></div>':'')}
 function p1eWaveRow(v,slot){const w=v&&v.wv;return'<div class="seg2" style="margin-top:6px"><button data-slot="'+slot+'" data-wv="" class="'+(w?'':'on')+'">Steady or blink</button><button data-slot="'+slot+'" data-wv="1" class="'+(w?'on':'')+'">Wave glow</button></div>'+
   (w?'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((v.ws==null?1:v.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select></div>':'')}
@@ -775,7 +775,9 @@ function p1eWaveLevels0(c,v){
 // Rainbow: palette colours around the colour wheel (red, orange, yellow, lime, greens, cyan, blues, purple, magenta, pink)
 const P1E_RB=[5,9,13,17,21,25,29,33,37,41,45,49,53,57];
 function p1eWaveTick(){if(!P1E_M.mirror||!P1E_M.wv.length)return;const t=performance.now()/1000;
-  for(const w of P1E_M.wv){const per=P1E_WSEC[w.ws==null?1:w.ws],ph=w.rb?(t/per)%1:(1-Math.cos(2*Math.PI*t/per))/2,L=w.lv,val=L[Math.min(L.length-1,Math.floor(ph*L.length))];
+  for(const w of P1E_M.wv){if(w.sm){const per=P1E_WSEC[w.ws==null?1:w.ws],ph=(1-Math.cos(2*Math.PI*t/per))/2,f=Math.pow(.35+.65*ph,2.2),q=Math.round(f*48);
+      if(P1E_M.wvLast[w.id]===q)continue;P1E_M.wvLast[w.id]=q;const hx=v=>{const x=Math.round(v*f);return[(x>>4)&15,x&15]};p1eSend(SX.concat([4,0,8,w.n,0],hx(w.rgb[0]),hx(w.rgb[1]),hx(w.rgb[2]),[0xF7]));continue}
+    const per=P1E_WSEC[w.ws==null?1:w.ws],ph=w.rb?(t/per)%1:(1-Math.cos(2*Math.PI*t/per))/2,L=w.lv,val=L[Math.min(L.length-1,Math.floor(ph*L.length))];
     if(P1E_M.wvLast[w.id]===val)continue;P1E_M.wvLast[w.id]=val;p1eSend([w.st,w.num,val])}}
 function p1eMirrorAll(){
   if(!P1E_M.mirror||!P1E_M.out)return;
@@ -786,6 +788,8 @@ function p1eMirrorAll(){
   P1E_M.wv=[];P1E_M.wvLast={};
   for(const c of P1E_CTL){if(c.kind==='enc'||c.kind==='lcd'||c.kind==='strip')continue;
     let v;if(c.kind==='pad')v=p1ePadLed(c);else{const {e}=p1eGet(c.id);v=(!e||e.a==='none')?null:(p1eIsOn(c.id)?(e.on||e.off):e.off)}
+    const sm=!!v&&c.led==='rgb'&&v.an==='smooth'&&(c.grp==='lo'||c.kind==='pad');
+    if(sm){const hx=P1E_PAL[v.c|0]||'#ffffff';p1eSend([c.msg==='note'?0x90:0xB0,c.num,v.c|0]);P1E_M.wv.push({id:c.id,sm:true,n:c.kind==='pad'?c.num-36:64+c.idx,rgb:[1,3,5].map(i=>parseInt(hx.slice(i,i+2),16)),ws:v.ws});continue}
     const rb=!!v&&c.led==='rgb'&&v.an==='rainbow';
     if(rb){P1E_M.wv.push({id:c.id,st:c.msg==='note'?0x90:0xB0,num:c.num,lv:P1E_RB,ws:v.ws,rb:true});continue}
     const wave=v&&((c.led==='rgb'&&(v.an==='wave'||v.an==='dimwave'))||(c.led!=='rgb'&&v.wv));
@@ -796,7 +800,7 @@ function p1eMirrorAll(){
 $('#bConn').onclick=p1eConnect;
 $('#bTest').onclick=()=>{UIx.sel='__test';p1eRender()};
 $('#bMirror').onclick=async()=>{if(!P1E_M.out)await p1eConnect();if(!P1E_M.out)return;P1E_M.mirror=!P1E_M.mirror;$('#bMirror').classList.toggle('on',P1E_M.mirror);
-  clearInterval(P1E_M.clock);clearInterval(P1E_M.wvT);if(P1E_M.mirror){p1eLive();setTimeout(p1eMirrorAll,200);P1E_M.clock=setInterval(()=>p1eSend([0xF8]),1000/48);P1E_M.wvT=setInterval(p1eWaveTick,40)}else{for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]))}};
+  clearInterval(P1E_M.clock);clearInterval(P1E_M.wvT);if(P1E_M.mirror){p1eLive();setTimeout(p1eMirrorAll,200);P1E_M.clock=setInterval(()=>p1eSend([0xF8]),1000/48);P1E_M.wvT=setInterval(p1eWaveTick,30)}else{for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]))}};
 
 p1eBuild();
 // #pm=session&km=vol&sel=lcd opens the editor on that view (links from Settings later, and screenshots)
