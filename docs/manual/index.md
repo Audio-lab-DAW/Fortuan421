@@ -23,6 +23,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Convolution Reverb](convolution-reverb.md) — Impulse-response reverb with eight generated spaces (Room to Cathedral, Spring, and Ambient bloom), optional True stereo, custom IR file loading, live IR and frequency-decay display, and 23 presets.
 - [De-Esser](de-esser.md) — Zero-latency Split-band and Wide-band sibilance and harshness controller (`2–14 kHz`) with live spectrum, detector meter, `Listen to detector`, and 4-second gain-reduction history.
 - [Ducker](ducker.md) — Audio-rate sidechain ducker with mixer cable window, live and preview curves, look-ahead, filtered and 32-band Spectral focus, single-band clash ducking, and one-click return tail ducking.
+- [Echo delay](echo-delay.md) — Zero-latency tempo-synced stereo and ping-pong delay with feedback-loop `Low cut`/`High cut` filters, progressive `Diffusion`, automatic `Duck`ing, live echo-trail display with direct handles, and 30 presets.
 - [Echo Tape](echo-tape.md) — Tape and analogue echo with seven machines, four modes, swing, smear, ducking, and a live echo-trail display (421Thalamus).
 - [Filter](filter.md) — Seven-model character and utility filter (Ladder 24, Diode 24, MS-20 12, SVF 12/24, Comb, and Formant vowels) with built-in drive, smooth sweeps, and 2× oversampling.
 - [Fractal](fractal.md) — Pulse-pattern gate, stutter, sidechain pump, and audio-rate chopper with step and freehand drawing, phaser, and 3D width (also an instrument).
