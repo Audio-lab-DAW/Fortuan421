@@ -111,6 +111,16 @@ button,select,input{font:inherit;color:inherit}
 .pF{animation:puS .4s ease-in-out infinite}
 #lcdEdit{display:none}
 .kbd{font-family:"SF Mono",Menlo,Consolas,monospace;background:#1d1e25;border:1px solid var(--line);border-radius:5px;padding:5px 7px;width:100%;letter-spacing:1px}
+.seg2{display:flex;gap:2px;background:#1b1c22;border:1px solid var(--line);border-radius:8px;padding:2px;margin-top:6px}
+.seg2 button{flex:1;background:none;border:0;border-radius:6px;padding:5px 4px;cursor:pointer;color:#b9bbc6}
+.seg2 button.on{background:#2c3a5c;color:#fff}
+.fld{display:grid;grid-template-columns:86px 1fr;gap:6px 8px;align-items:center;margin-top:8px;font-size:12px}
+.fld label{color:var(--mut)}
+.fld input[type=range]{width:100%}
+.fld input[type=number],.fld select,.fld input[type=text]{width:100%;background:#1d1e25;border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.glyphs button.br{outline:2px solid var(--acc)}
+#lcd.draw .ch{cursor:crosshair}
+#lcd .ch.fld-on{background:#5a2c0d}
 .glyphs{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}
 .glyphs button{width:26px;height:24px;background:#1d1e25;border:1px solid var(--line);border-radius:5px;cursor:pointer;font-family:"SF Mono",Menlo,monospace}
 </style>
@@ -378,7 +388,33 @@ function p1eDispDefault(km){
   if(km==='clip')return[p1eCells(['Position','Length','Offset','Loop','Transp.','Detune','Gain','Warp']),p1eCells(['1.1.1','4.0.0','0.0.0','On','0 st','0 ct','0.0 dB','Beats']),p1eBlocks(['Drop: Bass','','','planned']),p1eCells(T)];
   if(km==='browse')return[p1eCells(['Sounds','Drums','Effects','Samples','','','','']),p1eCells(['>Bass','Kits','Delay','Loops','','','','']),p1eCells(['Keys','Single','EQ','One-shot','','','','']),p1eBlocks(['','','planned','Load'])];
   return['','','',''].map(()=>p1eCells([]))}
-const p1eDisp=()=>P1E.disp[UIx.km]||p1eDispDefault(UIx.km);
+// Screen fields: a field is one of the 8 spots of a line (8 characters). It can be Text (typed or drawn), a Number, a Bar or Icons.
+// P1E.fld[mode]['line.cell'] = {t:'num'|'bar'|'icon', ...}. They are laid over the text of the screen. sv = the sample value (0..1) shown in the editor.
+const P1E_UNITS=[['','none'],['%','%'],[' dB','dB'],[' Hz','Hz (kHz above 1000)'],[' ms','ms'],[' s','s'],[' st','semitones'],[' BPM','BPM'],['x','custom']];
+const P1E_BARS=[['fill','Bar fills from the left'],['pan','Centred, grows both ways'],['dots','Dots (no half steps)'],['marker','One marker']];
+const p1eAlign=(t,a)=>{t=String(t);if(t.length>8)t=t.slice(0,8);const n=8-t.length;return a==='r'?' '.repeat(n)+t:a==='c'?' '.repeat(n>>1)+t+' '.repeat(n-(n>>1)):t+' '.repeat(n)};
+function p1eNumText(f){const v=f.min+(f.max-f.min)*f.sv;let u=f.unit==='x'?(f.cu||''):f.unit,n=v,suf=u;
+  if(f.unit===' Hz'&&Math.abs(v)>=1000){n=v/1000;suf=' kHz'}
+  let t=(f.sign&&n>0?'+':'')+n.toFixed(f.dec)+suf;if(t.length>8)t=(f.sign&&n>0?'+':'')+n.toFixed(Math.max(0,f.dec-1))+suf;if(t.length>8)t=(f.sign&&n>0?'+':'')+n.toFixed(0)+suf.trim();
+  return p1eAlign(t,f.al)}
+function p1eBarText(f){const L=Math.max(2,Math.min(8,f.len|0)),v=Math.max(0,Math.min(1,f.sv));let a=[];
+  if(f.style==='pan'){const c=L>>1;a=Array(L).fill('╌');a[c-1]='▐';a[c]='▍';const pos=(v-.5)*2,k=Math.round(Math.abs(pos)*(c-1));
+    if(pos>0)for(let i=0;i<k;i++)a[c+1+i]='▮';else for(let i=0;i<k;i++)a[c-2-i]='▮'}
+  else if(f.style==='dots'){const n=Math.round(v*L);for(let i=0;i<L;i++)a.push(i<n?'▮':'╌')}
+  else if(f.style==='marker'){const n=Math.round(v*(L-1));for(let i=0;i<L;i++)a.push(i===n?'▮':'╌')}
+  else{const n=Math.round(v*L*2);for(let i=0;i<L;i++)a.push(n-2*i>=2?'▮':n-2*i===1?'▍':'╌')}
+  return p1eAlign(a.join(''),f.al)}
+const p1eIconText=f=>p1eAlign((f.g||'►').repeat(Math.max(1,Math.min(8,f.n|0))),f.al);
+const p1eFieldText=f=>f.t==='num'?p1eNumText(f):f.t==='bar'?p1eBarText(f):p1eIconText(f);
+const p1eFldMake=(t,old)=>{const o=old||{};const al=o.al||'l',sv=o.sv==null?.6:o.sv;
+  return t==='num'?{t,min:o.min!=null?o.min:0,max:o.max!=null?o.max:100,dec:o.dec!=null?o.dec:1,unit:o.unit!=null?o.unit:'%',cu:o.cu||'',sign:!!o.sign,al,sv}
+    :t==='bar'?{t,style:o.style||'fill',len:o.len||8,al,sv}:{t,g:o.g||'►',n:o.n||1,al,sv}};
+const p1eFlds=(km)=>(P1E.fld&&P1E.fld[km])||{};
+function p1eDispBase(km){return P1E.disp[km]||p1eDispDefault(km)}
+function p1eDispFor(km){const D=p1eDispBase(km).slice(),F=p1eFlds(km);
+  for(const k in F){const[l,c]=k.split('.').map(Number),c0=P1E_CELL0[c],t=p1eFieldText(F[k]),sl=(D[l]||' '.repeat(68)).split('');for(let i=0;i<8;i++)sl[c0+i]=t[i];D[l]=sl.join('')}
+  return D}
+const p1eDisp=()=>p1eDispFor(UIx.km);
 
 /* ================= 9. Drawing ================= */
 const $=s=>document.querySelector(s),push=$('#push');
@@ -432,9 +468,9 @@ function p1eRender(){
     if(!e||e.a==='none'){p1eApplyLook(c,el,null);continue}
     p1eApplyLook(c,el,on?(e.on||e.off):(e.off||null))}
   p1eSeg();p1eSide()}
-function p1eRenderLcd(){const D=p1eDisp(),cur=UIx.lcdCur;
+function p1eRenderLcd(){const L0=document.getElementById('lcd');if(L0)L0.classList.toggle('draw',!!UIx.draw&&UIx.sel==='lcd');const D=p1eDisp(),cur=UIx.lcdCur;
   document.querySelectorAll('#lcd .ln').forEach(ln=>{const l=+ln.dataset.l;ln.querySelectorAll('.ch').forEach(ch=>{const col=+ch.dataset.col;ch.textContent=(D[l]||'')[col]||' ';
-    const cell=p1eCellOf(col);ch.classList.toggle('cell',!!cur&&cur.l===l&&cur.cell===cell)})})}
+    const cell=p1eCellOf(col);ch.classList.toggle('cell',!!cur&&cur.l===l&&cur.cell===cell);ch.classList.toggle('fld-on',!!p1eFlds(UIx.km)[l+'.'+cell])})})}
 // 8 fields per line, starting at columns 0, 8, 17, 25, 34, 42, 51, 59 (as Fortuan writes them)
 const P1E_CELL0=[0,8,17,25,34,42,51,59];
 const p1eCellOf=col=>{let k=0;for(let i=0;i<8;i++)if(col>=P1E_CELL0[i])k=i;return k};
@@ -547,21 +583,62 @@ function p1eSideWire(c){
   sd.querySelectorAll('.st').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot||ev.target.dataset.slot,o=>o.v=+v)});
 }
 // screen editor
-function p1eLcdPanel(){const cur=UIx.lcdCur||{l:0,cell:0};const D=p1eDisp(),c0=P1E_CELL0[cur.cell];
-  const txt=(D[cur.l]||'').slice(c0,c0+8);
-  return'<h3>Screen in '+esc(P1E_KMODES.find(x=>x[0]===UIx.km)[1])+'</h3><div class="note">Line '+(cur.l+1)+', above knob '+(cur.cell+1)+'. 8 characters per knob; the Push has a fixed font.</div>'+
-    '<input class="kbd" id="lcdIn" maxlength="8" value="'+esc(txt)+'" style="margin-top:6px"><div class="glyphs">'+
-    Object.values(P1E_GL).map(g=>'<button data-g="'+g+'" title="Push character">'+g+'</button>').join('')+'</div>'+
-    '<div class="note">► marks the selected item, █ in front of a name means automated, ▮ ▍ ╌ build value bars.</div>'+
-    '<h3>Lines</h3><div class="note">Usual layout: 1 names, 2 values, 3 bars, 4 tracks or devices (as Ableton and Fortuan do today). Live values (names, levels) come from the song; what you type here is the look.</div>'+
-    '<div class="st" style="margin-top:8px"><button id="lcdReset">Reset this screen</button></div>'}
-function p1eLcdWire(){const inp=$('#lcdIn');if(!inp)return;
-  const write=v=>{const cur=UIx.lcdCur||{l:0,cell:0};const D=p1eDisp().slice();const c0=P1E_CELL0[cur.cell];const s=(D[cur.l]||' '.repeat(68)).split('');const t=pad8(v);
-    for(let i=0;i<8;i++)s[c0+i]=t[i];D[cur.l]=s.join('');P1E.disp[UIx.km]=D;p1eSave();p1eRenderLcd()};
-  inp.oninput=()=>write(inp.value);inp.focus();
-  document.querySelectorAll('.glyphs button').forEach(b=>b.onmousedown=ev=>{ev.preventDefault();const p=inp.selectionStart;inp.value=(inp.value.slice(0,p)+b.dataset.g+inp.value.slice(p)).slice(0,8);inp.setSelectionRange(p+1,p+1);write(inp.value)});
-  $('#lcdReset').onclick=()=>{delete P1E.disp[UIx.km];p1eSave();p1eRender()};
-  inp.onkeydown=ev=>{if(ev.key==='Tab'||ev.key==='Enter'){ev.preventDefault();const cur=UIx.lcdCur||{l:0,cell:0};let n=cur.cell+(ev.shiftKey?-1:1),l=cur.l;if(n>7){n=0;l=(l+1)%4}if(n<0){n=7;l=(l+3)%4}UIx.lcdCur={l,cell:n};p1eRender()}}}
+function p1eLcdPanel(){const cur=UIx.lcdCur||{l:0,cell:0},key=cur.l+'.'+cur.cell,F=p1eFlds(UIx.km)[key],D=p1eDispBase(UIx.km),c0=P1E_CELL0[cur.cell];
+  const typ=F?F.t:'text',txt=(D[cur.l]||'').slice(c0,c0+8);
+  const T=[['text','Text'],['num','Number'],['bar','Bar'],['icon','Icons']];
+  let h='<h3>Screen in '+esc(P1E_KMODES.find(x=>x[0]===UIx.km)[1])+'</h3><div class="note">Line '+(cur.l+1)+', spot '+(cur.cell+1)+' (above knob '+(cur.cell+1)+'). Each spot is 8 characters; the Push has a fixed font. Click a spot on the screen to pick it.</div>'+
+    '<div class="seg2" id="fType">'+T.map(([k,n])=>'<button data-t="'+k+'" class="'+(k===typ?'on':'')+'">'+n+'</button>').join('')+'</div>';
+  const row=(l,c)=>'<label>'+l+'</label><div>'+c+'</div>',num=(id,v,mn,mx,st)=>'<input type="number" id="'+id+'" value="'+v+'" min="'+mn+'" max="'+mx+'" step="'+(st||1)+'">';
+  const alg=al=>'<select id="fAl"><option value="l"'+(al==='l'?' selected':'')+'>Left</option><option value="c"'+(al==='c'?' selected':'')+'>Centre</option><option value="r"'+(al==='r'?' selected':'')+'>Right</option></select>';
+  if(typ==='text'){h+='<input class="kbd" id="lcdIn" maxlength="8" value="'+esc(txt)+'" style="margin-top:8px"><div class="note">Type the text, or put in Push characters from the list below.</div>'}
+  else if(typ==='num'){h+='<div class="fld">'+row('Low value',num('fMin',F.min,-9999,9999,'any'))+row('High value',num('fMax',F.max,-9999,9999,'any'))+
+      row('Decimals',num('fDec',F.dec,0,3))+row('Unit','<select id="fUnit">'+P1E_UNITS.map(([u,n])=>'<option value="'+u+'"'+(F.unit===u?' selected':'')+'>'+n+'</option>').join('')+'</select>')+
+      (F.unit==='x'?row('Your unit','<input type="text" id="fCu" maxlength="4" value="'+esc(F.cu)+'">'):'')+
+      row('Plus sign','<select id="fSign"><option value="">Only minus</option><option value="1"'+(F.sign?' selected':'')+'>Show + too</option></select>')+row('Placed','<span>'+alg(F.al)+'</span>')+'</div>'}
+  else if(typ==='bar'){h+='<div class="fld">'+row('Style','<select id="fStyle">'+P1E_BARS.map(([k,n])=>'<option value="'+k+'"'+(F.style===k?' selected':'')+'>'+n+'</option>').join('')+'</select>')+
+      row('Length','<input type="range" id="fLen" min="2" max="8" value="'+F.len+'"><small id="fLenV" style="color:var(--mut)">'+F.len+' characters</small>')+row('Placed','<span>'+alg(F.al)+'</span>')+'</div>'}
+  else{h+='<div class="note" style="margin-top:8px">Pick the character, then how many in a row.</div><div class="fld">'+row('Character','<span id="fG" style="font:20px monospace">'+esc(F.g)+'</span>')+row('How many',num('fN',F.n,1,8))+row('Placed','<span>'+alg(F.al)+'</span>')+'</div>'}
+  if(typ==='num'||typ==='bar')h+='<div class="fld">'+row('Try a value','<input type="range" id="fSv" min="0" max="100" value="'+Math.round(F.sv*100)+'">')+'</div>';
+  h+='<div class="glyphs" id="fGl">'+Object.values(P1E_GL).map(g=>'<button data-g="'+g+'" title="Push character">'+g+'</button>').join('')+'</div>'+
+    '<div class="note">► selected, █ automated, ▮ ▍ ╌ value bars, ▣ folder, ≡ rack, arrows, ° ♭ …</div>'+
+    '<h3>Draw on the screen</h3><div class="st"><button id="bDraw" class="'+(UIx.draw?'on':'')+'">'+(UIx.draw?'Drawing is on':'Draw with a character')+'</button><button id="bBrushSp" class="'+(UIx.brush===' '?'on':'')+'">Eraser</button></div>'+
+    '<div class="note">'+(UIx.draw?'Pick a character above as the brush (it gets a blue frame), then click or drag over the screen. Painting over a spot with a Number, Bar or Icons turns that spot into plain text.':'Turn it on, pick a character as the brush, then paint on the screen like a pixel editor, using only the characters the Push has.')+'</div>'+
+    '<h3>This line</h3><div class="st"><button id="bLine"'+(typ==='text'?' disabled style="opacity:.4"':'')+'>Use this for all 8 spots</button><button id="bClrLine">Clear the line</button></div>'+
+    '<div class="note">Line 1 is usually names, 2 numbers, 3 bars, 4 tracks or devices (as Ableton and Fortuan do). Live names and values come from the song; what you set here is how they are shown.</div>'+
+    '<div class="st" style="margin-top:8px"><button id="lcdReset">Reset this screen</button></div>';
+  return h}
+function p1eLcdWire(){
+  const km=UIx.km,cur=()=>UIx.lcdCur||{l:0,cell:0},key=()=>cur().l+'.'+cur().cell;
+  const F=()=>p1eFlds(km)[key()],setF=f=>{P1E.fld=P1E.fld||{};(P1E.fld[km]=P1E.fld[km]||{})[key()]=f},delF=()=>{if(P1E.fld&&P1E.fld[km])delete P1E.fld[km][key()]};
+  const writeTxt=(l,c0,t)=>{const D=p1eDispBase(km).slice(),sl=(D[l]||' '.repeat(68)).split('');for(let i=0;i<t.length&&c0+i<68;i++)sl[c0+i]=t[i];D[l]=sl.join('');P1E.disp[km]=D};
+  const live=()=>{p1eSave();p1eRenderLcd()},again=()=>{p1eSave();p1eRender()};
+  $('#fType').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const t=b.dataset.t,f=F();
+    if(t==='text'){if(f){const c0=P1E_CELL0[cur().cell];writeTxt(cur().l,c0,p1eFieldText(f));delF()}}else setF(p1eFldMake(t,f&&f.t!==t?f:f));again()};
+  const inp=$('#lcdIn');if(inp){inp.oninput=()=>{writeTxt(cur().l,P1E_CELL0[cur().cell],pad8(inp.value));live()};if(!UIx.draw)inp.focus();
+    inp.onkeydown=ev=>{if(ev.key==='Tab'||ev.key==='Enter'){ev.preventDefault();let n=cur().cell+(ev.shiftKey?-1:1),l=cur().l;if(n>7){n=0;l=(l+1)%4}if(n<0){n=7;l=(l+3)%4}UIx.lcdCur={l,cell:n};p1eRender()}}}
+  const bind=(id,fn,ev)=>{const e=$(id);if(e)e[ev||'oninput']=()=>{const f=F();if(f){fn(f,e);live()}}},bindR=(id,fn)=>{const e=$(id);if(e)e.onchange=()=>{const f=F();if(f){fn(f,e);again()}}};
+  bind('#fMin',(f,e)=>f.min=+e.value);bind('#fMax',(f,e)=>f.max=+e.value);bind('#fDec',(f,e)=>f.dec=Math.max(0,Math.min(3,+e.value|0)));bind('#fCu',(f,e)=>f.cu=e.value);bind('#fN',(f,e)=>f.n=Math.max(1,Math.min(8,+e.value|0)));
+  bindR('#fUnit',(f,e)=>f.unit=e.value);bindR('#fSign',(f,e)=>f.sign=!!e.value);bindR('#fStyle',(f,e)=>f.style=e.value);bindR('#fAl',(f,e)=>f.al=e.value);
+  bind('#fLen',(f,e)=>{f.len=+e.value;$('#fLenV').textContent=f.len+' characters'});bind('#fSv',(f,e)=>f.sv=e.value/100);
+  document.querySelectorAll('#fGl button').forEach(b=>b.onmousedown=ev=>{ev.preventDefault();const g=b.dataset.g,f=F();
+    if(UIx.draw){UIx.brush=g;document.querySelectorAll('#fGl button').forEach(x=>x.classList.toggle('br',x===b));$('#bBrushSp').classList.remove('on');return}
+    if(f&&f.t==='icon'){f.g=g;$('#fG').textContent=g;live();return}
+    if(inp){const p=inp.selectionStart;inp.value=(inp.value.slice(0,p)+g+inp.value.slice(p)).slice(0,8);inp.setSelectionRange(p+1,p+1);inp.oninput()}});
+  document.querySelectorAll('#fGl button').forEach(b=>b.classList.toggle('br',!!UIx.draw&&UIx.brush===b.dataset.g));
+  $('#bDraw').onclick=()=>{UIx.draw=!UIx.draw;if(UIx.draw&&UIx.brush==null)UIx.brush='▮';p1eRender()};
+  $('#bBrushSp').onclick=()=>{UIx.draw=true;UIx.brush=' ';p1eRender()};
+  $('#bLine').onclick=()=>{const f=F();if(!f)return;P1E.fld=P1E.fld||{};P1E.fld[km]=P1E.fld[km]||{};const sv=[.9,.7,.5,.3,.8,.4,.6,.2];
+    for(let c=0;c<8;c++)P1E.fld[km][cur().l+'.'+c]=Object.assign({},f,{sv:f.t==='icon'?f.sv:sv[c]});again()};
+  $('#bClrLine').onclick=()=>{const D=p1eDispBase(km).slice();D[cur().l]=' '.repeat(68);P1E.disp[km]=D;for(let c=0;c<8;c++)if(P1E.fld&&P1E.fld[km])delete P1E.fld[km][cur().l+'.'+c];again()};
+  $('#lcdReset').onclick=()=>{delete P1E.disp[km];if(P1E.fld)delete P1E.fld[km];again()}}
+// painting on the screen
+function p1ePaint(ch){const ln=ch.closest('.ln');if(!ln||UIx.brush==null)return;const l=+ln.dataset.l,col=+ch.dataset.col,km=UIx.km,cell=p1eCellOf(col);
+  const fk=l+'.'+cell;if(P1E.fld&&P1E.fld[km]&&P1E.fld[km][fk]){const D=p1eDispFor(km);P1E.disp[km]=D;delete P1E.fld[km][fk]}
+  const D=p1eDispBase(km).slice(),sl=(D[l]||' '.repeat(68)).split('');sl[col]=UIx.brush;D[l]=sl.join('');P1E.disp[km]=D;p1eSave();p1eRenderLcd()}
+{let down=false;const lcd=()=>document.getElementById('lcd');
+ addEventListener('mousedown',ev=>{const ch=ev.target.closest&&ev.target.closest('#lcd .ch');if(ch&&UIx.draw&&UIx.sel==='lcd'){down=true;p1ePaint(ch);ev.preventDefault();ev.stopPropagation()}},true);
+ addEventListener('mouseover',ev=>{if(!down)return;const ch=ev.target.closest&&ev.target.closest('#lcd .ch');if(ch)p1ePaint(ch)});
+ addEventListener('mouseup',()=>{down=false})}
 
 /* ================= 12. Clicks on the drawing ================= */
 const P1E_GOTO={note:['pm','note'],session:['pm','session'],device:['km','device'],vol:['km','vol'],pan:['km','pan'],track:['km','track'],clip:['km','clip'],browse:['km','browse'],scales:['km','scales'],
@@ -634,6 +711,13 @@ p1eBuild();
 {const h=new URLSearchParams(location.hash.slice(1));if(h.get('pm'))UIx.pm=h.get('pm');if(h.get('km'))UIx.km=h.get('km');if(h.get('mod'))UIx.mod=h.get('mod');if(h.get('sel'))UIx.sel=h.get('sel')}
 if(new URLSearchParams(location.hash.slice(1)).get('demo')==='wave'){const m=P1E.map['all|']=P1E.map['all|']||{};  // in memory only, for screenshots and tests
   m.play=Object.assign({},m.play,{on:{v:4,wv:1,ws:1}});m.metro=Object.assign({},m.metro,{on:{v:4,wv:1,ws:3}});m.up3=Object.assign({},m.up3,{on:{v:10,wv:1,ws:2}});m.lo3=Object.assign({},m.lo3,{on:{c:21,an:'wave',ws:1}})}
+if(new URLSearchParams(location.hash.slice(1)).get('demo')==='screen'){UIx.sel='lcd';UIx.lcdCur={l:1,cell:4};   // in memory only, for screenshots and tests
+  P1E.fld={device:{'1.4':{t:'num',min:20,max:20000,dec:1,unit:' Hz',cu:'',sign:false,al:'r',sv:.9},'1.5':{t:'num',min:0,max:100,dec:0,unit:'%',cu:'',sign:false,al:'r',sv:.79},
+   '2.0':{t:'bar',style:'fill',len:8,al:'l',sv:.39},'2.1':{t:'bar',style:'pan',len:8,al:'l',sv:.85},'2.2':{t:'bar',style:'dots',len:6,al:'l',sv:.5},'2.3':{t:'bar',style:'marker',len:8,al:'l',sv:.3},
+   '2.4':{t:'icon',g:'►',n:3,al:'l',sv:.6}}}}
+if(new URLSearchParams(location.hash.slice(1)).get('demo')==='paint'){UIx.sel='lcd';UIx.draw=true;UIx.lcdCur={l:3,cell:3};p1eRender();   // in memory only: paints a few characters like a mouse drag would
+  const paint=(l,cols,g)=>{UIx.brush=g;for(const c of cols){const ch=document.querySelector('#lcd .ln[data-l="'+l+'"] .ch[data-col="'+c+'"]');p1ePaint(ch)}};
+  paint(3,[40,41,42,43,44],'►');paint(3,[45,46],'▣');paint(0,[60,61,62],' ');paint(2,[20,21],'█')}
 p1eRender();
 window.P1E_DEBUG={P1E_CTL,get state(){return P1E},UIx,p1eRender};
 </script>
