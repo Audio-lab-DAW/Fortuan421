@@ -12,3 +12,4 @@ v0.934 task LSP 24: no more ghost lights under the track headers (controls hidde
 v0.935 track controls: every ready-made layout (Everything, Mixing, Minimal, Standard, Reset) now places all its controls, in Normal, Compact and Per track; the Drag and drop tray stays usable and shows the Track icon.
 v0.936 task LSP 25: the track lights follow the tracks during a trackpad pinch zoom (the zoom moved the whole light layer as one block)
 0.937: Mixer level bars and slots without grain; frost finer, softer blur, redrawn every frame while the window moves (task MXQ)
+0.938: moving an automated knob or fader turns that automation off (like Ableton); new on/off button on each automation lane, left of its X (task AQO)

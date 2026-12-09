@@ -3553,7 +3553,7 @@ body.fx-top .fxhint .up{transform:rotate(180deg)}body.fx-top #fxTitle:hover .fxh
 .dev[data-d=inst] .pars{grid-template-rows:repeat(5,auto)!important;gap:4px 6px!important}.idev .okn{display:contents}
 .idev.hidek:not(.kopen) .hb,.idev.hidek:not(.kopen) .pars{display:none!important}
 .lnb{display:flex!important;align-items:center;gap:2px;padding:0 4px!important;min-width:30px}.lnb svg{width:12px;height:12px}.lnb b{font:var(--fw6) var(--fs1) var(--ffu)}.lnb i{font-style:normal;font-size:var(--fs1);opacity:.7}.lnb.on{color:#ffe08a;border-color:rgba(255,224,138,.5)}
-.lhd{position:relative}.lhd .evi{width:13px;height:13px;color:var(--ec);flex:none}.lhd button svg{width:11px;height:11px}.lhd .lw.on{background:#ff4d4d;color:#fff;border-color:#ff4d4d}
+.lhd{position:relative}.lhd .evi{width:13px;height:13px;color:var(--ec);flex:none}.lhd button svg{width:11px;height:11px}.lhd .lw.on{background:#ff4d4d;color:#fff;border-color:#ff4d4d}.lhd .lon{color:var(--ec)}.lhd .lon.off{color:#7d818c;opacity:.75}.lhd.aqof b,.lhd.aqof .evi{opacity:.5}
 .lrz{position:absolute;left:0;right:0;bottom:-2px;height:5px;cursor:ns-resize}.lrz:hover{background:rgba(var(--bl3),.45)}
 .evr .evi{width:15px;height:15px;color:var(--ec);flex:none}.evb{width:24px;height:22px;min-height:22px!important;padding:0!important;display:grid;place-items:center}.evb svg{width:13px;height:13px}.evb.on{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)}
 .evgen h5{display:flex;align-items:center;gap:6px}.evgen h5 .evi{width:14px;height:14px;color:var(--ec,#ffe08a)}
@@ -6448,7 +6448,7 @@ const DSACP=['#ffe08a','#8fe3ff','#b583ff','#ff9a8a','#7fd0ff','#8df0a6','#ff8fd
 function dsAutoCol(k){const A=S.acol||(S.acol={});if(A[k])return A[k];if(ENVCOL[k])return ENVCOL[k];let n=0;for(const q in A)if(!ENVCOL[q])n++;return A[k]=DSACP[(4+n)%DSACP.length]}
 function dsAutoPick(k){const i=document.createElement('input');i.type='color';i.value=dsAutoCol(k).length===7?dsAutoCol(k):'#ffe08a';i.style.cssText='position:fixed;left:-99px;top:0;opacity:0';document.body.appendChild(i);
   i.addEventListener('input',()=>{(S.acol||(S.acol={}))[k]=i.value;renderHeaders();changed(false)});i.addEventListener('change',()=>i.remove());i.click()}
-function dsAutoIds(t){if(t._dsAo&&t._dsAo.n===FRN)return t._dsAo.ids;const ids=[];for(const id in(S.pauto||{})){const p=S.pauto[id];if(!p||!p.length)continue;let o=null;try{o=paOwner(id)}catch(e){}if(o===t)ids.push(id)}t._dsAo={n:FRN,ids};return ids}
+function dsAutoIds(t){if(t._dsAo&&t._dsAo.n===FRN)return t._dsAo.ids;const ids=[];for(const id in(S.pauto||{})){const p=S.pauto[id];if(!p||!p.length||aqoOff(id))continue;let o=null;try{o=paOwner(id)}catch(e){}if(o===t)ids.push(id)}t._dsAo={n:FRN,ids};return ids}
 function dsAutoOver(g,t,c,G){if((t.lanes&&t.lanes.length)||G.bh<16||G.w<6)return;const ks=[];for(const k of ENVK){const p=c.env&&c.env[k];if(p&&p.length&&!(c.envOff&&c.envOff[k]))ks.push([k,p,0])}
   if(S.pauto)for(const id of dsAutoIds(t)){const p=S.pauto[id];if(p&&p.length)ks.push(['p:'+id,p,1])}
   if(!ks.length)return;g.save();g.beginPath();g.rect(G.x+1,G.by+1,G.w-2,G.y+G.h-G.by-2);g.clip();g.lineJoin='round';
@@ -7111,6 +7111,29 @@ function paEnum(){const out=[];const add=(id,label,owner,spec,get,set)=>out.push
       PACT.set(id,{label:t.name+' · '+(typeof nm==='string'?nm:'Device')+' · '+(c.label||cid.slice(3)),owner:t,spec:c.spec,get:c.get,set:c.set,inst:t.inst})}}
     for(const[id,c]of PACT){if(!S.tracks.includes(c.owner)||c.owner.inst!==c.inst){PACT.delete(id);continue}out.push({id,label:c.label,owner:c.owner,spec:c.spec,get:c.get,set:c.set})}}
   return out}
+/* task AQO: automation override + lane on/off. aqoOff(id): the parameter lane is switched off (kept, not played). */
+var AQO={g:-1e9,S:null,tst:new Map()};
+function aqoOff(id){const o=S.pautoOff;return!!(o&&o[id])}
+function aqoSet(id,off){if(off){S.pautoOff=S.pautoOff||{};S.pautoOff[id]=1}else if(S.pautoOff){delete S.pautoOff[id];if(!Object.keys(S.pautoOff).length)delete S.pautoOff}}
+/* a real hand on a control in the last 1.5 s: pointer down or dragging, wheel, a key without Cmd/Ctrl, a MIDI message */
+function aqoUser(now){return now-AQO.g<1500}
+for(const ev of['pointerdown','wheel'])document.addEventListener(ev,()=>{AQO.g=performance.now()},true);
+document.addEventListener('pointermove',e=>{if(e.buttons)AQO.g=performance.now()},true);
+document.addEventListener('keydown',e=>{if(!e.metaKey&&!e.ctrlKey)AQO.g=performance.now()},true);
+/* the user moved an automated parameter: its automation goes off, the value stays where they put it */
+/* repaint only the lane headers (a full renderHeaders in the middle of a fader drag would drop the drag) */
+function aqoPaint(k){for(const l of document.querySelectorAll('.lhd')){if(l.dataset.ek!==k)continue;const t=S.tracks.find(q=>q.id===l.dataset.id);if(!t)continue;const off=aqoLaneOff(t,k),b=l.querySelector('[data-la=on]');l.classList.toggle('aqof',off);if(b){b.classList.toggle('off',off);b.title=off?'Automation off: this lane is kept but not played. Click to turn it on.':'Automation on. Click to turn this lane off (kept, not played).'}}}
+function aqoOverride(id){aqoSet(id,true);dirty=true;try{aqoPaint('p:'+id)}catch(e){}try{changed(false)}catch(e){}
+  const now=performance.now(),l=AQO.tst.get(id)||0;if(now-l>4000){AQO.tst.set(id,now);toast(paLabel(id)+': automation off because you moved it. Turn it back on with the power button on its lane.')}}
+/* clip envelope lanes: off when every clip that has points for k has it switched off (no points yet: when every clip has) */
+function aqoEnvOff(t,k){const C=t.clips||[];let any=false;for(const c of C){const p=c.env&&c.env[k];if(!p||!p.length)continue;any=true;if(!(c.envOff&&c.envOff[k]))return false}return any||(C.length>0&&C.every(c=>c.envOff&&c.envOff[k]))}
+function aqoLaneOff(t,k){return /^p:/.test(k)?aqoOff(k.slice(2)):aqoEnvOff(t,k)}
+function aqoBtn(t,k){if(/^tk:/.test(k))return'';const off=aqoLaneOff(t,k);
+  return`<button data-la="on" class="lon${off?' off':''}" title="${off?'Automation off: this lane is kept but not played. Click to turn it on.':'Automation on. Click to turn this lane off (kept, not played).'}"><svg viewBox="0 0 16 16"><path d="M5.2 4.3a5 5 0 1 0 5.6 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8 2.2v5.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`}
+function aqoToggle(t,k){pushUndo();let off;
+  if(/^p:/.test(k)){const id=k.slice(2);off=!aqoOff(id);aqoSet(id,off);if(!off)AQO.tst.delete(id)}
+  else{off=!aqoEnvOff(t,k);for(const c of t.clips||[]){c.envOff=c.envOff||{};if(off)c.envOff[k]=true;else delete c.envOff[k]}}
+  dirty=true;renderHeaders();changed(!/^p:/.test(k));toast((laneInfo(k).name||'Automation')+(off?': automation off':': automation on'))}
 function paRec(id,n,now){const b=curDisp(),t=paOwner(id)||selTrack();S.pauto=S.pauto||{};{const e=PAREG.get(id);if(e){S.pautoL=S.pautoL||{};S.pautoL[id]=e.label}}const pts=S.pauto[id]=S.pauto[id]||[];
   let s=PASESS.get(id);if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}
   const lo=Math.min(s.b,b),hi=Math.max(s.b,b);
@@ -7126,7 +7149,7 @@ function paScan(now){const E=paEnum();PAREG.clear();
     if(paArmed(e.owner))paRec(e.id,n,now)}
   return E}
 function paApply(now,E){const b=curDisp();let touched=false;
-  for(const e of E){const pts=S.pauto[e.id];if(!pts||!pts.length)continue;
+  for(const e of E){const pts=S.pauto[e.id];if(!pts||!pts.length||aqoOff(e.id))continue;
     const s=PASESS.get(e.id);if(s&&now-s.t<350)continue;
     if(e.owner&&e.owner.read===false)continue;
     const n=envAt(pts,b,.5),cur=e.spec.n(e.get());if(Math.abs(cur-n)<.0005)continue;
@@ -7145,23 +7168,23 @@ function pmSig(){const s=PM1.sig;let i=0,ch=false;const p=v=>{if(s[i]!==v){s[i]=
     const M=t.macro;p(M);if(M&&M.items){p(M.items.length);for(const it of M.items){p(it);p(it.kind);p(it.name)}}}
   let ct=null;try{ct=curT()}catch(e){}p(ct);p(ct&&ct.inst);p(CT.size);CT.forEach(p);
   if(s.length!==i){s.length=i;ch=true}return ch}
-function pmScan(now){const P=PM1,d=pmSig();
+function pmScan(now){const P=PM1;if(AQO.S!==S){AQO.S=S;PALAST.clear()}const d=pmSig();
   if(!P.E||d||now-P.t>1000||now<P.t){P.E=paEnum();P.t=now;P.n++;PAREG.clear();for(const e of P.E)PAREG.set(e.id,e)}
   const E=P.E;
   for(const e of E){let raw;try{raw=e.get()}catch(err){continue}if(typeof raw!=='number'||!isFinite(raw))continue;
     const n=e.spec.n(raw),last=PALAST.get(e.id);PALAST.set(e.id,n);
     if(last===undefined||Math.abs(n-last)<1e-4)continue;
     if(MAC.learn)macLearn(e,last,n);if(!e.id.startsWith('x:'))macFollow(e,n);
-    if(paArmed(e.owner))paRec(e.id,n,now)}
+    if(paArmed(e.owner))paRec(e.id,n,now);else if(!d&&aqoUser(now)&&S.pauto&&S.pauto[e.id]&&S.pauto[e.id].length&&!aqoOff(e.id))aqoOverride(e.id)}
   return E}
-function laneInfo(k){if(k.startsWith('p:')){const id=k.slice(2),e=PAREG.get(id);return{name:paLabel(id),col:dsAutoCol(k),ic:paIc(),def:e?e.spec.n(e.get()):.5,pts:(S.pauto||{})[id]||[],id}}
+function laneInfo(k){if(k.startsWith('p:')){const id=k.slice(2),e=PAREG.get(id);return{name:paLabel(id),col:dsAutoCol(k),ic:paIc(),def:e?e.spec.n(e.get()):.5,pts:(S.pauto||{})[id]||[],id,off:aqoOff(id)}}
   return{name:ENVNAME[k],col:dsAutoCol(k),ic:EVIC[k],def:ENVDEF[k],pts:null,id:null}}
 function paSyncBtn(){const b=$('#bAR');if(b){b.classList.toggle('on',!!UI.autoRec);b.setAttribute('aria-pressed',!!UI.autoRec)}}
-function paDrawLane(g,w,top,vy,LI,col){const pts=LI.pts,px=b=>X0+(b-V.x)*V.ppb,b1=V.x+(w-X0)/V.ppb;
+function paDrawLane(g,w,top,vy,LI,col){if(LI.off)col='#8a8d96';const pts=LI.pts,px=b=>X0+(b-V.x)*V.ppb,b1=V.x+(w-X0)/V.ppb;
   g.save();g.beginPath();g.rect(X0,top,w-X0,LH);g.clip();
   g.beginPath();g.moveTo(X0,vy(envAt(pts,V.x,LI.def)));envTrace(g,pts,px,vy);g.lineTo(w,vy(envAt(pts,b1,LI.def)));
   g.strokeStyle=pts.length?col:'rgba(255,255,255,.3)';g.lineWidth=lfAutoLine();if(!pts.length)g.setLineDash([3,3]);g.stroke();g.setLineDash([]);const SL=uvAInSel(LI.id)?PSEL.set:null;if(pts.length>1&&SL&&SL.size)envHandles(g,pts,px,vy,col,44,SL);
-  if(pts.length){g.lineTo(w,top+LH);g.lineTo(X0,top+LH);g.closePath();g.fillStyle=col+'1c';g.fill()}
+  if(pts.length&&!LI.off){g.lineTo(w,top+LH);g.lineTo(X0,top+LH);g.closePath();g.fillStyle=col+'1c';g.fill()}
   g.fillStyle=col;const lfD=lfAutoDot();for(const q of pts){const sel=SL&&SL.has(q);/* selected points stay visible even when the others are hidden */if(!sel&&lfD.a<=0)continue;g.globalAlpha=sel?1:lfD.a;g.beginPath();g.arc(px(q.b),vy(q.v),lfD.r,0,7);g.fill();g.globalAlpha=1;if(sel){g.beginPath();g.arc(px(q.b),vy(q.v),lfD.r+2,0,7);g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke()}}
   g.restore()}
 function paMenuItems(t,ref){const ids=new Set(Object.keys(S.pauto||{}));for(const k of t.lanes||[])if(k.startsWith('p:'))ids.add(k.slice(2));if(!ids.size)return[];
@@ -7741,7 +7764,7 @@ function renderHeaders(){
       <div class="rw r2">${ctl('hb','hd:'+t.id,'Volume',SPEC_VOL,()=>t.vol,v=>{awTouch(t,'vol',v);t.vol=v;if(t.id===selT)paintSel('fx:vol');changed(false)})}</div>
       <div class="rw r3"><span class="bts"><button class="arm${t.arm?' on':''}" data-a="arm" aria-label="Record arm" title="Record arm. Arm this track to record into it: the keyboard and MIDI notes you play go to an armed instrument track, and an armed audio track records its input. Press Record in the transport, or arm several tracks to record them together.">●</button><button data-a="edit" aria-label="Edit channel" title="Edit channel. Opens this track's devices, instrument and effects.">e</button><button class="rd${t.read===false?'':' on'}" data-a="read" aria-label="Read envelopes" title="Read automation. When on, the track follows its drawn volume, pan and filter lanes. Turn off to ignore the lanes and use the fader and knobs as set.">R</button></span>${ctl('hb','hp:'+t.id,'Pan',SPEC_PAN,()=>t.pan,v=>{awTouch(t,'pan',v);t.pan=v;if(t.id===selT)paintSel('fx:pan');changed(false)})}</div>
       </div>
-    <div class="vm" title="Level"><i><b></b></i><i><b></b></i></div>${i===0?`<i class="rsz top" data-ri="0"></i>`:''}<i class="rsz" data-ri="${i}"></i></div>${(t.lanes||[]).map(k=>`<div class="lhd" data-id="${t.id}" data-ek="${k}" style="--c:${t.color};--ec:${laneInfo(k).col}"><span class="evd"></span>${laneInfo(k).ic}<b>${esc(laneInfo(k).name)}</b>${/^(p|tk):/.test(k)?'':`<button data-la="w" class="lw${t.aw?' on':''}" title="Write automation: while playing, moving this track's volume or pan (mouse or MIDI) records into the clips">W</button><button data-la="ed" title="Envelope editor"><svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L11 2.5l2.5 2.5L6.5 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>`}<button data-la="x" title="Hide lane">✕</button><i class="lrz" title="Drag to make all lanes taller or shorter"></i></div>`).join('')}`).join('')+
+    <div class="vm" title="Level"><i><b></b></i><i><b></b></i></div>${i===0?`<i class="rsz top" data-ri="0"></i>`:''}<i class="rsz" data-ri="${i}"></i></div>${(t.lanes||[]).map(k=>`<div class="lhd${aqoLaneOff(t,k)?' aqof':''}" data-id="${t.id}" data-ek="${k}" style="--c:${t.color};--ec:${laneInfo(k).col}"><span class="evd"></span>${laneInfo(k).ic}<b>${esc(laneInfo(k).name)}</b>${/^(p|tk):/.test(k)?'':`<button data-la="w" class="lw${t.aw?' on':''}" title="Write automation: while playing, moving this track's volume or pan (mouse or MIDI) records into the clips">W</button><button data-la="ed" title="Envelope editor"><svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L11 2.5l2.5 2.5L6.5 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>`}${aqoBtn(t,k)}<button data-la="x" title="Hide lane">✕</button><i class="lrz" title="Drag to make all lanes taller or shorter"></i></div>`).join('')}`).join('')+
     `<div class="autrow"><span>Automation</span></div><div class="addrow"><button data-add="audio" title="Add audio track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg><span>Audio</span><b>＋</b></button><button data-add="inst" title="Add instrument track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M6.5 13h3M10.5 13h3M14.5 13h3" stroke-width="1.6"/></svg><span>Instrument</span><b>＋</b></button><button data-add="return" title="Add a return track: a bus that other tracks send to with their Send knobs (for a shared reverb or delay)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 4v7a4 4 0 0 1-4 4H5M9 11l-4 4 4 4"/></svg><span>Return</span><b>＋</b></button></div>`+
     `<div class="mhdr${selT==='__m'?' sel':''}" title="Master track: the final output of the whole song. Everything is summed here, passes the master effects and the limiter, then goes to your speakers."><div class="mtc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M9.1 9.1a4 4 0 0 0 0 5.8M14.9 9.1a4 4 0 0 1 0 5.8"/></svg></div><div class="mbd"><div class="mr1"><b>MASTER</b><span class="mdb" id="mhDb">-∞</span></div><div class="mr2">${ctl('hb','hp:master','Master',SPEC_MASTER,()=>S.master,v=>{S.master=v;const e=$('#mBtnV');if(e)lkOut(e,SPEC_MASTER.f(v));paintSel('mx:master');changed(false)})}</div><div class="mr3"><button data-mact="fx" title="Master effects: devices that process the whole mix (EQ, compressor, limiter...)">FX</button><button data-mact="mixer" title="Open the mixer">Mixer</button><button data-mact="view" title="Choose what the master lane shows: loudness map, waveform, colour waveform, outline waveform. Also beat lines and re-analyse.">Map ▾</button></div><canvas class="mhm"></canvas></div><i class="mrz top" title="Drag to resize the master track from the top"></i><i class="mrz bot" title="Drag to resize the master track from the bottom"></i></div>`;{const ar=hdrin.querySelector('.autrow'),a1=$('#bAR'),a2=$('#bAut');if(ar&&a1&&a2){if(!a1.querySelector('span'))a1.insertAdjacentHTML('beforeend','<span>Write</span>');if(!a2.querySelector('span'))a2.insertAdjacentHTML('beforeend','<span>Lanes</span>');ar.append(a1,a2)}}
   paintAll(hdrin);renderMixer();
@@ -8542,7 +8565,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.937',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.938',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -8810,7 +8833,7 @@ hdrin.addEventListener('click',e=>{
   {head:'Grid and analysis'},{label:'Beat and bar lines',ic:mi('M3 2v12M8 2v12M13 2v12'),sw:true,check:UI.mapBeats!==false,act:()=>{UI.mapBeats=UI.mapBeats===false;saveUI();dirty=true}},{label:'Re-analyse now',ic:mi('M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3'),act:()=>{MAP.d=null;mapAnalyze()}},{label:'Clear live loudness',ic:mi('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5'),act:()=>{MPK.fill(0);dirty=true}},{label:'Reset height',ic:mi('M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3'),act:()=>{UI.mS=1;saveUI();clampV();dirty=true}},'-',
   {head:'Reference song'},{label:'Reference tracks…',ic:mi('M3 4h10M3 8h10M3 12h6'),sub:'up to eight, loudness matched',act:()=>ftrOpen()},{label:REF.buf?'Load another reference…':'Load a reference song…',ic:mi('M8 2v8M5 7l3 3 3-3M3 13h10'),sub:'or drop an audio file on the map',act:()=>refPick()},{label:'Reference on',ic:mi('M2 8s2.5-4.5 6-4.5S14 8 14 8s-2.5 4.5-6 4.5S2 8 2 8zM8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z'),sw:true,check:!!REF.on,dis:!REF.buf,sub:REF.buf?REF.name:'none loaded',act:()=>refToggle()},{label:'Remove reference',ic:mi('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5'),danger:true,dis:!REF.buf,act:()=>refRemove()}])}return}
   const ad=e.target.closest('[data-add]');if(ad){const k=ad.dataset.add;if(k==='return')retNew();else if(k==='audio')addAudioTrack();else openBrowser(null);return}
-  const lh=e.target.closest('.lhd');if(lh){const t=S.tracks.find(q=>q.id===lh.dataset.id),k=lh.dataset.ek,la=(e.target.closest('[data-la]')||{dataset:{}}).dataset.la;if(e.target.closest('.evd')){dsAutoPick(k);return}if(la==='w'){t.aw=!t.aw;renderHeaders();toast(t.aw?'Write is on for '+t.name+': press play and move the volume or pan. Points are recorded into the clips.':'Write off');return}if(la==='x'){t.lanes=t.lanes.filter(q=>q!==k);renderHeaders();changed(false)}else if(la==='ed'){const c=t.clips.find(q=>q.id===selC)||t.clips[0];if(c)openEnvEditor(t,c,k);else toast('This track has no clips yet.')}return}
+  const lh=e.target.closest('.lhd');if(lh){const t=S.tracks.find(q=>q.id===lh.dataset.id),k=lh.dataset.ek,la=(e.target.closest('[data-la]')||{dataset:{}}).dataset.la;if(e.target.closest('.evd')){dsAutoPick(k);return}if(la==='on'){aqoToggle(t,k);return}if(la==='w'){t.aw=!t.aw;renderHeaders();toast(t.aw?'Write is on for '+t.name+': press play and move the volume or pan. Points are recorded into the clips.':'Write off');return}if(la==='x'){t.lanes=t.lanes.filter(q=>q!==k);renderHeaders();changed(false)}else if(la==='ed'){const c=t.clips.find(q=>q.id===selC)||t.clips[0];if(c)openEnvEditor(t,c,k);else toast('This track has no clips yet.')}return}
   const h=e.target.closest('.hdr');if(!h)return;const t=S.tracks.find(t=>t.id===h.dataset.id),ae=e.target.closest('[data-a]'),a=ae&&ae.dataset.a;
   if(a==='vol')return;if(a==='aar'){t.autoArm=!t.autoArm;renderHeaders();changed(false);toast(t.autoArm?t.name+' records automation':t.name+' does not record automation');return}if(a==='lanes'){if(LMCL&&performance.now()-LMCL<600){LMCL=0;return}lanesToggle(t);return}
   if(a==='mute'){pushUndo();t.mute=!t.mute;changed(true);return}
@@ -27934,7 +27957,7 @@ const CONTROLS=[
  ['track.output','.hdr [data-z=out]','track Output button'],['track.sends','.hdr [data-z=sends]','track Sends button'],['track.color','.hdr [data-z=color]','track colour button'],
  ['track.meter','.hdr .vm','track level meter'],['track.resize','.hdr .rsz','track height handle'],
  ['track.lane.write','.lhd [data-la=w]','lane Write button'],['track.lane.editor','.lhd [data-la=ed]','lane Envelope editor button'],
- ['track.lane.hide','.lhd [data-la=x]','lane Hide button'],['track.lane.resize','.lhd .lrz','lane height handle'],
+ ['track.lane.onoff','.lhd [data-la=on]','lane automation on/off button'],['track.lane.hide','.lhd [data-la=x]','lane Hide button'],['track.lane.resize','.lhd .lrz','lane height handle'],
  ['track.recordAutomation','#bAR','Record automation button'],['track.showAutomation','#bAut','Show all automation button'],
  ['track.add.audio','.addrow [data-add=audio]','Add audio track button'],['track.add.instrument','.addrow [data-add=inst]','Add instrument track button'],
  ['track.add.return','.addrow [data-add=return]','Add return track button'],
@@ -30168,7 +30191,7 @@ LT_HOOKS.renderAhead=on=>{if(on!=null){UI.ltRa=!!on;try{saveUI()}catch(e){}}retu
    the rest exact): Bitcrusher's rate, the delays (their wow LFO and the drive curve) and the rest leave an automated track live */
 const LTRA_PA=new Set(['eq','comp','drive','filter','filter2','ott','spec','loud','limit','gate','ftrot','mutil','tuner','imager','mband','trans','deess']);
 /* the automation ids of a track's devices, sorted; null when something else of the track is automated */
-function ltRaPa(t){const A=S.pauto,ids=[];if(!A)return ids;for(const id in A){if(!A[id]||!A[id].length||/^t:[^:]+:(vol|pan)$/.test(id))continue;let o=null;try{o=paOwner(id)}catch(e){}
+function ltRaPa(t){const A=S.pauto,ids=[];if(!A)return ids;for(const id in A){if(!A[id]||!A[id].length||aqoOff(id)||/^t:[^:]+:(vol|pan)$/.test(id))continue;let o=null;try{o=paOwner(id)}catch(e){}
   if(!(o===t||(!o&&id.indexOf(t.id)>=0)))continue;if(o&&o.read===false)continue;const pp=id.split(':');if(pp[0]!=='f'||pp[1]!==t.id)return null;
   const f=t.fx.find(x=>x.id===pp[2]);if(!f||!f.on)continue;if(!LTRA_PA.has(f.type))return null;const G=FXDEF[f.type],k=pp.slice(3).join(':');if(!G||!G.p||!G.p[k]||typeof(f.p||{})[k]!=='number')return null;ids.push(id)}
  return ids.sort()}
@@ -36780,7 +36803,7 @@ function mxSuspWrap(oc){if(!oc||oc._mxS||typeof oc.suspend!=='function')return;o
 /* parameter automation in an offline render */
 function mxCurve(P,fn,sr,L){const stp=64,N=Math.max(2,Math.ceil(L/stp)+1),cv=new Float32Array(N);let same=true;for(let i=0;i<N;i++){cv[i]=fn(i*stp/sr);if(same&&Math.abs(cv[i]-cv[0])>1e-7)same=false}
   if(same){P.value=cv[0];return}try{P.setValueCurveAtTime(cv,0,(N-1)*stp/sr)}catch(e){console.warn('AudioLab automation curve',e);P.value=cv[0]}}
-function mxPaPlan(oc,b0,NN,FXN,mst,fast){const A=S.pauto;if(!A)return 0;const ids=Object.keys(A).filter(k=>A[k]&&A[k].length);if(!ids.length)return 0;
+function mxPaPlan(oc,b0,NN,FXN,mst,fast){const A=S.pauto;if(!A)return 0;const ids=Object.keys(A).filter(k=>A[k]&&A[k].length&&!aqoOff(k));if(!ids.length)return 0;
   const sr=oc.sampleRate,q=oc.renderQuantumSize||128,s0=secOf(b0),L=oc.length,B=tau=>beatOf(s0+tau),E=new Map(),vmR=new Set(),jobs=new Map();let n=0;
   try{for(const e of paEnum())E.set(e.id,e)}catch(e){}
   for(const t of S.tracks)for(const m of t.mods||[])if(m&&m.type==='vmap'&&!m.off)for(const r of m.routes||[])vmR.add(r.pid);
@@ -37997,7 +38020,8 @@ const UVX={on:true,ver:0,vs:0,t:0,tm:0,pt:0,ps:'',gap:150,C:new Map(),wBars:160,
 function uvXQuick(){let h=0x1234;const m=x=>{h=(Math.imul(h^(x|0),0x9E3779B1)+0x7F4A7C15)|0};
   for(const t of S.tracks){m(t.lanes?t.lanes.length:0);if(t.lanes)for(const k of t.lanes)h=gleStr(h,k);for(const c of t.clips){const N=c.notes;if(N){m(N.length);if(N.length){m(N[0].s*997);m(N[N.length-1].s*991+N[N.length-1].p)}}
     if(c.env)for(const k in c.env){const p=c.env[k];if(p&&p.length){m(p.length);m(p[p.length-1].v*4096+p[p.length-1].b*64)}}}}
-  if(S.pauto)for(const id in S.pauto){const p=S.pauto[id];if(p&&p.length){m(p.length);m(p[p.length-1].v*4096+p[p.length-1].b*64)}}return h}
+  if(S.pauto)for(const id in S.pauto){const p=S.pauto[id];if(p&&p.length){m(p.length);m(p[p.length-1].v*4096+p[p.length-1].b*64);m(aqoOff(id)?7:3)}}
+  for(const t of S.tracks)for(const c of t.clips)if(c.envOff)for(const k in c.envOff)m(c.envOff[k]?11:5);return h}
 function uvXSig(){const now=performance.now();if(UVX.ver!==UVX.vs){if(now-UVX.t>=UVX.gap){UVX.vs=UVX.ver;UVX.t=now}else if(!UVX.tm)UVX.tm=setTimeout(()=>{UVX.tm=0;dirty=true},UVX.gap)}
   if(now-UVX.pt>1000){UVX.pt=now;const q=uvXQuick();if(q!==UVX.ps){UVX.ps=q;UVX.vs=++UVX.ver;UVX.t=now}}return UVX.vs}
 /* a line of points [b, v] from an envelope between e0 and e1 (curves in 14 steps, as envTrace) */
@@ -38028,7 +38052,7 @@ function uvXBuild(L){const t0=performance.now();UVX.n.build++;const ex=[],lanes=
     let pk='';if(ov&&S.pauto)for(const id of dsAutoIds(t)){const p=S.pauto[id];if(p&&p.length)pk+=id+':'+p.length+':'+p.map(q=>q.b+','+q.v+','+(q.c||0)).join(';')+'|'}
     for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const r=uvXClip(t,c,y,pm?PREVMAP(c.start):c.start,ov,pk);if(ex.length+r.length>UVX.max){cut++;continue}for(const q of r)ex.push(q)}
     if(!ov)t.lanes.forEach((k,j)=>{const top=y+th+j*LH;lanes.push({y:top,h:LH,color:[0,0,0,.28]});if(/^tk:/.test(k))return;const LI=laneInfo(k),col=gleCol(LI.col),yf=v=>top+3+(1-v)*(LH-6),lw=Math.max(UVX.lw,lfAutoLine()*1.5);
-      if(LI.id){if(LI.pts.length)uvXLine(ex,uvXPoly(LI.pts,LI.def,0,end),yf,col,1,lw,top+LH,.11)}
+      if(LI.id){if(LI.pts.length)uvXLine(ex,uvXPoly(LI.pts,LI.def,0,end),yf,col,LI.off?.35:1,lw,top+LH,LI.off?.04:.11)}
       else for(const c of t.clips){const p=c.env&&c.env[k];if(!p||!p.length)continue;const x0=pm?PREVMAP(c.start):c.start,off=c.envOff&&c.envOff[k];uvXLine(ex,uvXPoly(p,LI.def,0,c.len).map(q=>[x0+q[0],q[1]]),yf,col,off?.35:1,lw,top+LH,off?.04:.11)}})}
   if(UVX.C.size>64)for(const[k,e] of UVX.C)if(e.u!==UVX.n.build)UVX.C.delete(k);
   /* under the darker area after the song end, which stays the last rectangle */
@@ -38812,7 +38836,7 @@ function ctlMsg(d,data){CTL.n.in++;if(ctlOff(d))return;if(ctlGuard(d,data))retur
 const ctlLabel=id=>{if(String(id)[0]==='@'&&typeof ctlTLabel==='function')return ctlTLabel(id);const C=CT.get(id),l=(C&&C.label)||String(id).replace(/^[a-z0-9]+:/i,'');let dn='';try{const el=document.querySelector(`[data-c="${CSS.escape(id)}"]`)||document.querySelector(`[data-c^="pn:"][data-c$=":${CSS.escape(id)}"]`),D=el&&el.closest('.dev'),h=D&&D.querySelector(':scope>.devh>span');dn=h?h.textContent.trim():''}catch(e){}return dn&&dn!==l?dn+': '+l:l};
 const ctlMsgName=m=>(m.type==='cc'?'CC '+m.num:m.type==='pb'?'Pitch bend':'Note '+m.num)+' (channel '+(m.ch+1)+')';
 /* returns true when the message was used (learned or moved a mapped control) */
-function ctlIn(d,type,ch,num,raw){const dn=d?d.name:'*';
+function ctlIn(d,type,ch,num,raw){AQO.g=performance.now();const dn=d?d.name:'*';
   if(ML.on){if(type!=='cc'&&!ML.sel)return false;const id=ML.sel||ML.last;if(id)ctlLearn(dn,type,ch,num,raw,id);return true}
   const ms=ctlIndex().byM.get(ctlKey(type,ch,num));if(!ms)return false;let pm=ms.filter(m=>m.dev==='*'||m.dev===dn);if(!pm.length)return false;
   if(pm.some(m=>m.scope==='project'))pm=pm.filter(m=>m.scope==='project');for(const m of pm)ctlMove(m,raw);return true}
@@ -39099,7 +39123,7 @@ function p1bDisp(d){const b=p1b(d),T=S.tracks;if(selT!==b.sel){b.sel=selT;const 
   p1Line(d,2,p1Cell([b.em==='vol'?'Volume':'Pan','Tracks '+(b.tb+1)+'-'+(b.tb+row.length)+' of '+T.length,'Lower row: '+({arm:'Arm',mute:'Mute',solo:'Solo'})[b.lr],'Device: back']));
   p1Line(d,3,p1Cell8(p1b8(row.map(x=>nm(x,1)))))}
 /* buttons: what they do and how they are lit (Push 1 button LEDs: 0 off, 1 dim, 4 lit; the two rows under the display take colours) */
-function p1bCc(d,n,v){const b=p1b(d),C=P1B.CC,on=v>0;
+function p1bCc(d,n,v){AQO.g=performance.now();const b=p1b(d),C=P1B.CC,on=v>0;
   if(n===C.shift){b.shift=on;p1Btns(d);return true}
   if(P1.ENC.includes(n)){p1bEnc(d,P1.ENC.indexOf(n),v);return true}
   if(n===P1B.TEMPO){const dl=v<64?v:v-128;if(dl)p1bTempo(b,S.bpm+Math.sign(dl));p1Disp(d);return true}
@@ -47255,7 +47279,7 @@ const NBA_INST=new Set(['ac','i','pl','pc','sf','k','pz','wt','grw']);   /* inst
 function nbAutoList(){const L=[],solo=S.tracks.some(t=>t.solo),pa=S.pauto||{},M=65;
   const map=f=>{const r=[];for(let j=0;j<M;j++){let v=+f(j/(M-1));if(!isFinite(v))v=0;r.push(Math.round(v*1e6)/1e6)}return r};
   const pts=P=>{const r=[];for(const q of P)r.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);return r};
-  for(const id in pa){const P=pa[id];if(!P||!P.length)continue;const sp=id.split(':'),e=PAREG.get(id);let o=null;
+  for(const id in pa){const P=pa[id];if(!P||!P.length||(typeof aqoOff==='function'&&aqoOff(id)))continue;const sp=id.split(':'),e=PAREG.get(id);let o=null;
     if(id==='m:master')o={n:'@master',k:'gain',map:map(n=>{const m=SPEC_MASTER.v(n);return m<=-60?0:(UI.bitPerfect?1:Math.pow(10,(UI.headroom??-6)/20))*Math.pow(10,m/20)})};
     else{const t=S.tracks.find(x=>String(x.id)===sp[1]);if(!t)continue;const bus=t.kind==='group'||t.kind==='return';
       if(sp[0]==='t'&&sp[2]==='vol'){if(!trkAudible(t,solo))continue;o={n:String(t.id),k:'vol',map:map(SPEC_VOL.v)}}
@@ -47269,7 +47293,7 @@ function nbAutoList(){const L=[],solo=S.tracks.some(t=>t.solo),pa=S.pauto||{},M=
   return L}
 /* sends the lanes when they (or the structure they point into, or mute and solo) changed; at most every 150 ms */
 function nbAutoSync(force){if(!NBE.on||!NBE.ready||NBA.busy)return;const now=performance.now();if(!force&&now-NBA.t<150)return;NBA.t=now;let pre;
-  try{const solo=S.tracks.some(t=>t.solo);pre=JSON.stringify(S.pauto||{})+'|'+NBP.skLite+'|'+S.tracks.map(t=>trkAudible(t,solo)?1:0).join('')+'|'+UI.headroom+'|'+!!UI.bitPerfect+'|'+PAREG.size}catch(e){return}
+  try{const solo=S.tracks.some(t=>t.solo);pre=JSON.stringify(S.pauto||{})+'|'+JSON.stringify(S.pautoOff||{})+'|'+NBP.skLite+'|'+S.tracks.map(t=>trkAudible(t,solo)?1:0).join('')+'|'+UI.headroom+'|'+!!UI.bitPerfect+'|'+PAREG.size}catch(e){return}
   if(!force&&pre===NBA.pre)return;let js;try{js=JSON.stringify(nbAutoList())}catch(e){console.warn('AudioLab native automation',e);return}NBA.pre=pre;
   if(!force&&js===NBA.sent)return;const A=nbApi();if(!A)return;NBA.busy=true;
   nbRun(()=>A.cmd('auto',{list:js}).then(r=>{if(r&&r.ok){NBA.sent=js;NBA.n=r.lanes|0;NBA.miss=r.missing||[]}else NBA.pre=''})).finally(()=>{NBA.busy=false})}
@@ -47484,7 +47508,7 @@ function pwauPaint(){for(const el of document.querySelectorAll('[data-c]')){cons
 function pwauFlush(){if(!PWAU.stale)return;PWAU.stale=false;PWAU.gs=false;PWAU.flush++;try{changed(false)}catch(e){}}
 {const _pa=paApply;paApply=function(now,E){if(!pwauOn())return _pa.apply(this,arguments);pwauMap();
   const b=curDisp();let eng=false,web=false,sync=false,N=0;
-  for(const e of E){const pts=S.pauto[e.id];if(!pts||!pts.length)continue;
+  for(const e of E){const pts=S.pauto[e.id];if(!pts||!pts.length||aqoOff(e.id))continue;
     const s=PASESS.get(e.id);if(s&&now-s.t<350)continue;
     if(e.owner&&e.owner.read===false)continue;
     const n=envAt(pts,b,.5),cur=e.spec.n(e.get());if(Math.abs(cur-n)<.0005)continue;
@@ -53129,7 +53153,7 @@ function npRkCosts(L){const out=[];for(const c of L||[]){if(!c){out.push(c);cont
   try{return _cn.apply(this,arguments)}finally{if(orig)s.costs=orig}}}
 /* (3) the Rack's Output lane ('f:<track>:<rack>:out') as a volume lane on each playing chain node (an empty rack: its dry node) */
 function npRkOutLanes(){const out=[],pa=S.pauto||{},M=65;
-  for(const t of S.tracks){const fl=(t.fx||[]).filter(f=>f&&f.on!==false&&f.type);fl.forEach((f,i)=>{if(f.type!==FTR33.TYPE)return;const P=pa['f:'+t.id+':'+f.id+':out'];if(!P||!P.length)return;
+  for(const t of S.tracks){const fl=(t.fx||[]).filter(f=>f&&f.on!==false&&f.type);fl.forEach((f,i)=>{if(f.type!==FTR33.TYPE)return;const P=pa['f:'+t.id+':'+f.id+':out'];if(!P||!P.length||aqoOff('f:'+t.id+':'+f.id+':out'))return;
     const p=f.p||{},ch=ftF33Chains(p),act=ftF33Act(p),sp=specD(FXDEF[FTR33.TYPE].p.out),pts=[];for(const q of P)pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);
     const lane=(id,g)=>{const map=[];for(let x=0;x<M;x++){let v=ftF33Db(+sp.v(x/(M-1))||0)*g;if(!isFinite(v))v=0;map.push(Math.round(v*1e6)/1e6)}out.push({n:id,k:'vol',map,pts:pts.slice()})};
     const base=String(t.id)+'~rk'+i;
@@ -53789,7 +53813,7 @@ function ftF33MacDom(){const t=curT(),box=typeof fxin!=='undefined'&&fxin;if(!t|
 /* 421Brain: a macro lane becomes one lane per mapped knob, on the chain node */
 function ftF33NbMacLanes(){const out=[],pa=S.pauto||{},M=65;
   for(const t of S.tracks){const fl=(t.fx||[]).filter(f=>f&&f.on!==false&&f.type);fl.forEach((f,i)=>{if(f.type!==FTR33.TYPE)return;const p=f.p||{},ch=ftF33Chains(p),act=ftF33Act(p),mm=ftF33Mm(p);if(!mm.length)return;
-    for(let m=1;m<=FTR33B.N;m++){const P=pa['f:'+t.id+':'+f.id+':m'+m];if(!P||!P.length)continue;const pts=[];for(const q of P)pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);const ms=specD(FXDEF[FTR33.TYPE].p['m'+m]);
+    for(let m=1;m<=FTR33B.N;m++){const P=pa['f:'+t.id+':'+f.id+':m'+m];if(!P||!P.length||aqoOff('f:'+t.id+':'+f.id+':m'+m))continue;const pts=[];for(const q of P)pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);const ms=specD(FXDEF[FTR33.TYPE].p['m'+m]);
       for(const q of mm){if(q.m!==m)continue;ch.forEach((c,j)=>{if(!act[j])return;const L=(c.fx||[]).filter(d=>d&&ftF33Ok(d.type)&&d.on!==false&&d.type),di=L.findIndex(d=>d.id===q.d);if(di<0)return;const d=L[di],s=ftF33Spec(d,q.k);if(!s||typeof d.p[q.k]!=='number')return;
         const map=[];for(let x=0;x<M;x++){const mv=clamp((+ms.v(x/(M-1))||0)/100,0,1);let v=+s.v(clamp((+q.lo||0)+((+q.hi||0)-(+q.lo||0))*mv,0,1));if(!isFinite(v))v=0;map.push(Math.round(v*1e6)/1e6)}
         out.push({n:String(t.id)+'~rk'+i+'c'+j,k:'fx',i:di,key:q.k,map,pts})})}}})}

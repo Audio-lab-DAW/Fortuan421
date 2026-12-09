@@ -107,7 +107,7 @@ const NBA_INST=new Set(['ac','i','pl','pc','sf','k','pz','wt','grw']);   /* inst
 function nbAutoList(){const L=[],solo=S.tracks.some(t=>t.solo),pa=S.pauto||{},M=65;
   const map=f=>{const r=[];for(let j=0;j<M;j++){let v=+f(j/(M-1));if(!isFinite(v))v=0;r.push(Math.round(v*1e6)/1e6)}return r};
   const pts=P=>{const r=[];for(const q of P)r.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);return r};
-  for(const id in pa){const P=pa[id];if(!P||!P.length)continue;const sp=id.split(':'),e=PAREG.get(id);let o=null;
+  for(const id in pa){const P=pa[id];if(!P||!P.length||(typeof aqoOff==='function'&&aqoOff(id)))continue;const sp=id.split(':'),e=PAREG.get(id);let o=null;
     if(id==='m:master')o={n:'@master',k:'gain',map:map(n=>{const m=SPEC_MASTER.v(n);return m<=-60?0:(UI.bitPerfect?1:Math.pow(10,(UI.headroom??-6)/20))*Math.pow(10,m/20)})};
     else{const t=S.tracks.find(x=>String(x.id)===sp[1]);if(!t)continue;const bus=t.kind==='group'||t.kind==='return';
       if(sp[0]==='t'&&sp[2]==='vol'){if(!trkAudible(t,solo))continue;o={n:String(t.id),k:'vol',map:map(SPEC_VOL.v)}}
@@ -121,7 +121,7 @@ function nbAutoList(){const L=[],solo=S.tracks.some(t=>t.solo),pa=S.pauto||{},M=
   return L}
 /* sends the lanes when they (or the structure they point into, or mute and solo) changed; at most every 150 ms */
 function nbAutoSync(force){if(!NBE.on||!NBE.ready||NBA.busy)return;const now=performance.now();if(!force&&now-NBA.t<150)return;NBA.t=now;let pre;
-  try{const solo=S.tracks.some(t=>t.solo);pre=JSON.stringify(S.pauto||{})+'|'+NBP.skLite+'|'+S.tracks.map(t=>trkAudible(t,solo)?1:0).join('')+'|'+UI.headroom+'|'+!!UI.bitPerfect+'|'+PAREG.size}catch(e){return}
+  try{const solo=S.tracks.some(t=>t.solo);pre=JSON.stringify(S.pauto||{})+'|'+JSON.stringify(S.pautoOff||{})+'|'+NBP.skLite+'|'+S.tracks.map(t=>trkAudible(t,solo)?1:0).join('')+'|'+UI.headroom+'|'+!!UI.bitPerfect+'|'+PAREG.size}catch(e){return}
   if(!force&&pre===NBA.pre)return;let js;try{js=JSON.stringify(nbAutoList())}catch(e){console.warn('AudioLab native automation',e);return}NBA.pre=pre;
   if(!force&&js===NBA.sent)return;const A=nbApi();if(!A)return;NBA.busy=true;
   nbRun(()=>A.cmd('auto',{list:js}).then(r=>{if(r&&r.ok){NBA.sent=js;NBA.n=r.lanes|0;NBA.miss=r.missing||[]}else NBA.pre=''})).finally(()=>{NBA.busy=false})}
