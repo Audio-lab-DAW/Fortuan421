@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.965',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.966',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9487,7 +9487,7 @@ function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,
   if(!mic&&h>=34){const sec=w*bpp*60/(+S.bpm||120);g.fillStyle='rgba(255,255,255,.4)';g.textAlign='right';g.fillText(sec.toFixed(sec<10?(sec<1?2:1):0)+' s',w-4,h-4);g.textAlign='left';
     if(!(s.hi>s.lo)){g.fillStyle='rgba(255,255,255,.35)';g.textAlign='center';g.fillText('Play the song to draw its wave',w/2,mid-4);g.textAlign='left'}}}
 function lfMvWz(f,xp){const U=UI.lfWv=UI.lfWv||{},m=LFMV.ov&&LFMV.ov.ms.wave,z0=clamp(U.z||1,.08,60);U.z=clamp(z0*f,.08,60);
-  if(lfSgOn()){if(xp!=null&&m&&(!play.on||!lfSgFol())){const d=(xp-Math.round(m.w*lfSgAx()))*(lfSgBpp(z0)-lfSgBpp(U.z));if(lfSgFol())LFMV.so=(LFMV.so||0)+d;else LFMV.sa=(LFMV.sa!=null?LFMV.sa:curDisp())+d}}
+  if(lfSgOn()){if(xp!=null&&m&&(!play.on||!lfSgFol())){const d=(xp-Math.round(m.w*lfSgAx()))*(lfSgBpp(z0)-lfSgBpp(U.z));if(lfSgFol()){/* task MZL: zoom from where the wave is drawn right now (the eased anchor) and move that anchor too, so it does not glide after the zoom and fight the next wheel step (left-side zoom jitter) */const pb=curDisp(),A0=LFSG.eA!=null&&isFinite(LFSG.eA)?LFSG.eA:pb+(LFMV.so||0);LFSG.eA=A0+d;LFMV.so=A0+d-pb}else LFMV.sa=(LFMV.sa!=null?LFMV.sa:curDisp())+d}}
   else if(xp!=null&&m&&m.n&&!play.on){/* paused: zoom around the pointer, the moment under it stays under it */const w=m.w,n=m.n,cpp0=LFWC/z0,cpp1=LFWC/U.z,off0=clamp(LFMV.wo||0,0,Math.max(0,n-Math.min(n,w*cpp0))),cp=n-off0-1-(w-xp)*cpp0;LFMV.wo=clamp(n-cp-1-(w-xp)*cpp1,0,Math.max(0,n-Math.min(n,w*cpp1)))}
   LFMV.t=0;LFMV.force=Math.max(LFMV.force||0,1);if(LFMV.ov&&LFMV.ov.ms.wave)LFMV.ov.ms.wave.zz=U.z;LFMV.zd=1}
 /* the little tick boxes on each view: grey and faint until the pointer is over the view, then the accent colour when on. Choices live in UI.lfT[view] (the waveform also keeps its zoom in UI.lfWv) */
