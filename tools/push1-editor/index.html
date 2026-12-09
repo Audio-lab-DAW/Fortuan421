@@ -108,6 +108,7 @@ button,select,input{font:inherit;color:inherit}
   <div class="seg" id="segKnob"><span>Knobs &amp; screen</span></div>
   <div class="seg" id="segMod"><span>Holding</span></div>
   <button class="tb" id="bConn" title="Use your real Push: press a control on it to pick it here">Connect Push</button>
+  <button class="tb" id="bTest" title="Compare light levels on your real Push">LED test</button>
   <button class="tb" id="bMirror" title="Show these lights and this screen on your real Push">Show on Push</button>
   <span id="midiSt"></span>
   <span style="flex:1"></span>
@@ -410,8 +411,37 @@ function p1eLedPicker(c,v,slot){
     h+='</div><div class="st" style="margin-top:6px"><button data-slot="'+slot+'" data-v="0" class="'+(n?'':'on')+'">Off</button></div><div class="note">~ slow blink, ~~ fast blink. This row has only red and green LEDs (amber and yellow are both mixed).</div>';return h}
   if(c.led==='single'){const n=(v&&v.v)|0;return'<div class="st" data-slot="'+slot+'">'+P1E_SGL.map((s,i)=>'<button data-v="'+i+'" class="'+(n===i?'on':'')+'">'+s+'</button>').join('')+'</div>'}
   return''}
+/* ---- LED test: compare how bright the real Push can get (values Fortuan sends vs other values) ---- */
+function p1eTestPanel(){return'<h2>LED test</h2><div class="sub">Needs your real Push (close the Fortuan app first). Each button lights the Push so you can compare by eye. Tell me which looks brighter.</div>'+
+  '<h3>Buttons with one colour</h3><div class="st"><button data-t="s4">All at 4 (what Fortuan and Ableton send for “on”)</button><button data-t="s127">All at 127</button><button data-t="half">Left half 4, right half 127</button></div>'+
+  '<div class="note">If 127 looks brighter than 4, Fortuan can switch to it.</div>'+
+  '<h3>Pads and the lower row</h3><div class="st"><button data-t="padw">All white (palette 3)</button><button data-t="padrgb">All white, exact colour (255,255,255)</button><button data-t="padhalf">Left half palette, right half exact</button></div>'+
+  '<div class="note">Exact colour uses a Push message that skips the 128-colour palette. Only tried by others on the pads.</div>'+
+  '<h3>Start-up message</h3><div class="st"><button data-t="welcome">Send Ableton’s “welcome” message</button></div>'+
+  '<div class="note">Ableton sends it when it connects. Fortuan does not. Press it, then run one of the tests above.</div>'+
+  '<h3>Back</h3><div class="st"><button data-t="off">All lights off</button><button data-t="done">Close the test</button></div><div class="note" id="tNote"></div>'+
+  '<h3>Also check</h3><div class="note">1. Is the Push’s own power adapter plugged in? On USB power only the Push lights much dimmer and some colours look different (Ableton forum). 2. Settings > MIDI controllers > Push 1 in Fortuan has brightness sliders (pads, rows, buttons on / off / unused); make sure they are on Full / Bright.</div>'}
+function p1eTestRun(t){
+  if(t==='done'){UIx.sel=null;p1eRender();return}
+  const run=()=>{const o=P1E_M.out;if(!o){return}
+    const W=(a,b,c)=>p1eSend([a,b,c]);const cs=P1E_CTL.filter(c=>c.kind!=='enc'&&c.kind!=='lcd'&&c.kind!=='strip');
+    const hex=(v,i)=>[(v>>4)&15,v&15];
+    const rgbPad=(n,r,g,b)=>p1eSend(SX.concat([4,0,8,n,0],hex(r),hex(g),hex(b),[0xF7]));
+    const left=c=>c.x<185;
+    if(t==='welcome'){p1eSend(SX.concat([1,1,0xF7]));$('#tNote').textContent='Sent.';return}
+    if(t==='off'||t==='s4'||t==='s127'||t==='half'||t==='padw'||t==='padrgb'||t==='padhalf'){
+      for(const c of cs){let v=0,st=c.msg==='note'?0x90:0xB0;
+        if(c.led==='single'){v=t==='s4'?4:t==='s127'?127:t==='half'?(left(c)?4:127):0}
+        else if(c.led==='bi'){v=t==='off'?0:10}
+        else if(c.led==='rgb'){v=t==='padw'||t==='padrgb'||t==='padhalf'?3:0}
+        W(st,c.num,v)}
+      if(t==='padrgb'||t==='padhalf')for(const c of cs){if(c.kind==='pad'&&(t==='padrgb'||!left(c)))rgbPad(c.num-36,255,255,255);if(c.grp==='lo'&&t==='padrgb')rgbPad(64+c.idx,255,255,255)}
+      $('#tNote').textContent={off:'All off.',s4:'Single-colour buttons at 4.',s127:'Single-colour buttons at 127.',half:'Left half at 4, right half at 127.',padw:'Pads at palette white.',padrgb:'Pads at exact white (255,255,255).',padhalf:'Left palette white, right exact white.'}[t]}};
+  if(P1E_M.mirror){P1E_M.mirror=false;$('#bMirror').classList.remove('on');clearInterval(P1E_M.clock)}
+  if(!P1E_M.out){p1eConnect().then(()=>{if(P1E_M.out)run();else $('#tNote').textContent='No Push found. Plug it in, close Fortuan, and try again.'})}else run()}
 function p1eSide(){
   const sd=$('#side');const id=UIx.sel;
+  if(id==='__test'){sd.innerHTML=p1eTestPanel();sd.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>p1eTestRun(b.dataset.t));return}
   if(!id){sd.innerHTML='<h2>Push 1</h2><div class="sub">Click any pad, button, knob, the touch strip or the screen.</div>'+
     '<h3>What you see</h3><div class="note">The lights and the screen show what the Push would show in the modes picked at the top: '+esc(P1E_PMODES.find(x=>x[0]===UIx.pm)[1])+' on the pads, '+esc(P1E_KMODES.find(x=>x[0]===UIx.km)[1])+' on the knobs and screen'+(UIx.mod?', while holding '+esc(UIx.mod):'')+'.</div>'+
     '<h3>Tags</h3><div class="note"><span class="tag built">today</span> Fortuan already does this.<br><span class="tag plan">planned</span> Not built yet, the editor keeps your choice.<br><span class="tag inf">position guessed</span> Where the button sits is a guess until checked against a photo.</div>'+
@@ -517,6 +547,7 @@ function p1eMirrorAll(){
       if(v&&v.an){const ch=(v.an==='pulse'?6:11)+Math.min(4,v.sp|0);p1eSend([st|ch,c.num,v.an==='blink'?0:Math.max(1,col)])}}
     else p1eSend([0xB0,c.num,v?v.v|0:0])}}
 $('#bConn').onclick=p1eConnect;
+$('#bTest').onclick=()=>{UIx.sel='__test';p1eRender()};
 $('#bMirror').onclick=async()=>{if(!P1E_M.out)await p1eConnect();if(!P1E_M.out)return;P1E_M.mirror=!P1E_M.mirror;$('#bMirror').classList.toggle('on',P1E_M.mirror);
   clearInterval(P1E_M.clock);if(P1E_M.mirror){p1eMirrorAll();P1E_M.clock=setInterval(()=>p1eSend([0xF8]),1000/48)}else{for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]))}};
 
