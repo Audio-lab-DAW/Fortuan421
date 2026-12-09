@@ -15938,3 +15938,7 @@ Summary line: task GEM: added Resonance Suppressor user manual page (`docs/manua
 ## task PHY1 Filament (9 Dec 2026)
 - tools/phy-lab/waveguide.py + section 3 of docs/physical-dsp.md + 12 presets (key fila). String in tune to 0.2 to 0.7 cents, Sustain T60 exact, stiff string by 32 all-pass stages (partials within 7 cents to n = 12 up to Stiffness 60 %), Tension mod +21 cents at the hit, sympathetic strings, 4 bodies, bow (STK table), reed tube (odd harmonics, 0.2 to 0.9 cents), jet tube as a saturating full-period loop (decision, 0.1 to 0.6 cents). Stiffness range now 0..0.003 B (contract text said only 'loop dispersion').
 - Summary line: task PHY1: Filament section and 12 presets are on main (docs/physical-dsp.md section 3); PHY2 can build `fila`.
+
+### task NB (9 Dec, 05:45 Brussels): native-app-153 = 1.32
+- native-app-153 is out: alengine 1.32 (Resonance Suppressor meters read both channels), built from the 05:00 Brussels request. No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested, no native code changed.
+- Summary line: task NB: native-app-153 = 1.32 is out; nothing new to build.
