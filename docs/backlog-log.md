@@ -15903,5 +15903,5 @@ Summary line: task GEM: added Multiband Dynamics user manual page (`docs/manual/
 - Note for Lane A (`index.html`): `devPop(true)` (line 7849) resets `w.querySelector('.fwx').innerHTML` to `<button class="fwdock">` on every pop, while `devDockHooks()` (line 7899) returns early once `w._hooked` is set; so popping `#devWin` out a second time drops `.dvdock` ("Back to panel") and leaves only the icon-only `.fwdock` button.
 Summary line: task GEM: added missing UI test `tools/ui-tests/taskDS_H1.py` (`# for: task GEM-25`) for DS H1 channel window.
 
-### task NB (9 Dec 2026, 04:20 Brussels)
+### task NB (9 Dec 2026, 04:00 Brussels)
 - Summary line: task NB: no tag for the 1.31 build request (01:02 UTC, newest is still native-app-150 from v0.929) after 100 minutes, so build requested again (retry 1 of v0.935, carries SM 1.29/1.30 and MAC 2); ci_local PASS 62/62 checks + the packaged app 3/3 runs; gh api still refused (repository access not enabled for this run), so no run id; no new 'NB needs'.
