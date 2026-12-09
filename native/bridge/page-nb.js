@@ -439,6 +439,12 @@ function nbFxaMap(){const now=performance.now();if(NBM.fxa&&now-NBM.fxaAt<500)re
   try{for(const[id,N]of NODES){const k=String(id);if(N&&N.fxm)for(const X of N.fxm.values())if(X&&X.an)M.set(X.an,{id:k,c:-1})}}catch(e){}
   try{if(typeof MFXM!=='undefined')for(const X of MFXM.values())if(X&&X.an)M.set(X.an,{id:'@m',c:-1})}catch(e){}return M}
 {const _s=nbMSrc;nbMSrc=function(an){return _s(an)||nbFxaMap().get(an)||null}}
+/* task NB 1.34 (9 Dec, task GEM's Tape Stop note): the Tape Stop's platter in 421Thalamus. alengine 1.34 plays its 16-step pattern
+   from the page's own params and reports [engaged, speed] in the meter line's "dr"; the platter reads X.eng and X.spd from it. */
+function nbTsIn(e){if(!e||!e.dr||!NBE.on)return;for(const id in e.dr){const v=e.dr[id];if(!Array.isArray(v)||v.length!==3)continue;
+  let X=null;try{X=nbTpX(id)}catch(er){}if(!X||X.spd===undefined)continue;X.eng=+v[1]>.5;X.spd=Number.isFinite(+v[2])?+v[2]:1}}
+{const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{nbTsIn(e)}catch(err){}return r}}
+/* end task NB 1.34 */
 function nbMTD(an,s,a){const n=Math.min(a.length,an.fftSize);if(s.id==='@m'){const L=NBM.L,R=NBM.R,w=NBM.w;
     for(let i=0;i<n;i++){const k=(w-n+i)&32767;a[i]=s.c===0?L[k]:s.c===1?R[k]:(L[k]+R[k])/2}return n}
   {const sn=NBM.ts.get(s.id),F=sn?sn.L.length:0,v=NBM.t.get(s.id);if(F&&v&&performance.now()-sn.at<160){/* task NB scopes: the track's own samples, while fresh;

@@ -87,6 +87,7 @@ CHECKS=(
   "ct_deess_check:out-ctdeess"  # task CT (8 Dec): the De-Esser's knobs and its 19 presets work on a voice (34 checks); added by task NB
   "nb_effmode_check:out-effmode"  # task NB (9 Dec, alengine 1.33, task PHY2's NB needs): Effect mode on an audio track: a listening instrument hears the track's clips or buffer
   "nb_phy_check:out-phy"  # task PHY2 (9 Dec): Prism, the physical kit and Resonant Matter against PHY1's numbers (phy_check; inst_check rmat for information); added by task NB
+  "nb_tstop_check:out-tstop"  # task NB (9 Dec, alengine 1.34, task GEM's note): the Tape Stop's 16-step pattern from the page's own params, on the song's beats; translated fields as before
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

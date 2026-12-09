@@ -376,18 +376,26 @@ struct Tps : Processor {
     }
     bool runsOnSilence() const override { return true; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
-        const double bpm = p.orNum("bpm", 120), spb = 60 / bpm, st = p.orNum("rate", .25), ms = sr / 1000;
+        // task NB 1.34 (task GEM's Tape Stop note, 9 Dec): the page sends the device's own params (rate '1/4', slen '1/16', no
+        // run, bpm or t0); then the steps run on the song's beat line (RenderContext bpm and beat0, tempo map included) and the
+        // sizes are note lengths. A numeric rate (the worklet's translated fields) keeps the old path, unchanged.
+        const bool pg = p.at("rate").t == JValue::String || p.at("slen").t == JValue::String;
+        const double cbpm = double(ctx->bpm) > 1 ? double(ctx->bpm) : 120;
+        const double bpm = pg ? cbpm : p.orNum("bpm", 120), spb = 60 / bpm, ms = sr / 1000;
+        const double st = pg ? (cho_sdiv(p.orStr("rate", "1/4")) > 0 ? cho_sdiv(p.orStr("rate", "1/4")) : .25) : p.orNum("rate", .25);
+        const double lenB = pg ? (cho_sdiv(p.orStr("slen", "1/16")) > 0 ? cho_sdiv(p.orStr("slen", "1/16")) : .25) : p.orNum("len", 1.0 / 8);
+        const double b0 = pg ? double(ctx->beat0) : 0, bpf = bpm / (60.0 * sr);
         const JValue& stv = p.at("steps");
         std::vector<double> steps;
         if (Params::truthy(stv) && stv.t == JValue::Array) for (auto& e : stv.a) steps.push_back(Params::truthy(e) ? 1 : 0);
         const std::string fx = p.orStr("fx", "tape");
         const int fxi = fx == "tape" ? 0 : fx == "half" ? 1 : fx == "double" ? 2 : fx == "rev" ? 3 : fx == "stutter" ? 4 : 5;
-        const bool run = p.truthy("run"), hold = p.truthy("hold");
+        const bool run = pg || p.truthy("run"), hold = p.truthy("hold");
         const double pt0 = p.num("t0"), now = winStart / sr;  // currentTime of the 128-frame window
         const double Nd = N;
         for (int i = 0; i < n; i++) {
             b[0][w] = L[i]; b[1][w] = R[i];
-            const double tm = now + (winOff + i) / sr, beat = run ? (tm - pt0) / spb : -1;
+            const double tm = now + (winOff + i) / sr, beat = pg ? b0 + (winStart + winOff + i) * bpf : run ? (tm - pt0) / spb : -1;
             bool on = hold;
             if (beat >= 0 && !steps.empty()) {
                 const double idx = std::floor(beat / st + 1e-6), sl = (double)steps.size();
@@ -396,7 +404,7 @@ struct Tps : Processor {
             }
             if (on && !eng) {
                 eng = true; rp = w; sp = 1; ls = w; stt = 0;
-                fl = js::max(64, js::round(p.orNum("len", 1.0 / 8) * spb * sr));
+                fl = js::max(64, js::round(lenB * spb * sr));
             } else if (!on && eng) { eng = false; fade = 0; }
             double yl = L[i], yr = R[i];
             if (eng) {
@@ -434,9 +442,12 @@ struct Tps : Processor {
             w = (w + 1) % N;
         }
         c += n;
-        if (c >= 1024) c = 0;
+        if (c >= 1024) { c = 0; drSeq++; }   // task NB 1.34: the platter's report about 47 times a second
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"eng", eng ? 1.0 : 0.0}, {"sp", sp}}; }
+    // task NB 1.34: the display report ("dr" in the meter line): engaged (0/1) and the playback speed, for the platter
+    uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = eng ? 1.f : 0.f; o[1] = (float)(eng ? sp : 1.0); return 2; }
     void flushTiny() override { z(rp); z(sp); z(lpF); z(ls); z(fade); z(t0); z(c); z(stt); z(fl); z(lastL); z(lastR); }
 };
 
