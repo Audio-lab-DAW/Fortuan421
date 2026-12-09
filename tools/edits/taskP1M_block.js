@@ -67,14 +67,19 @@ function p1mLights(d){if(!d||!d.p1||ctlOff(d)||!P1M.use())return;const wv=[];
     if((c.grp==='up'||c.grp==='lo')&&!P1M.trk(d,c.idx)){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
     let on=P1M.on(d,c,e.a),v=on?(e.on||e.off):e.off;
     if(e.a==='tsel'&&c.led==='rgb'&&v){const t=P1M.trk(d,c.idx);v=Object.assign({},v,{c:t?p1Col(t.color):0})}   /* a track's own colour, as in the song */if(!v){if(P1M.sent[num]!==0){P1M.sent[num]=0;p1Raw(d,[st,num,0])}continue}
+    const sm=c.led==='rgb'&&v.an==='smooth'&&c.grp==='lo';
+    if(sm&&UI.p1m&&UI.p1m.nosmooth)v=Object.assign({},v,{an:'dimwave'});
+    else if(sm){const t=P1M.trk(d,c.idx),m=t&&/^#?([0-9a-f]{6})$/i.exec(String(t.color||'').trim());if(m){const n=parseInt(m[1],16),pc=p1Col(t.color);if(P1M.sent[num]!==pc){P1M.sent[num]=pc;p1Raw(d,[st,num,pc])}wv.push({sm:true,num,n:64+c.idx,rgb:[n>>16&255,n>>8&255,n&255],ws:v.ws});continue}}
     const rb=c.led==='rgb'&&v.an==='rainbow';if(rb){wv.push({num,lv:P1M.RB,ws:v.ws,rb:true});continue}
-    const wave=c.led==='rgb'?(v.an==='wave'||v.an==='dimwave'):!!v.wv,val=P1M.val(d,c,v);
+    const wave=c.led==='rgb'?(v.an==='wave'||v.an==='dimwave'||v.an==='smooth'):!!v.wv,val=P1M.val(d,c,v);
     if(wave&&val>0){let lv=P1M.levels(c.led,c.led==='rgb'?{c:val}:v);if(v.an==='dimwave'&&lv.length>2)lv=lv.slice(lv.length>3?2:1);wv.push({num,lv,ws:v.ws});continue}
     if(c.led==='rgb'&&v.an&&v.an!=='wave'&&val>0){if(P1M.sent[num]!==val){P1M.sent[num]=val;p1Raw(d,[st,num,val])}p1Raw(d,[st|((v.an==='pulse'?6:11)+Math.min(4,v.sp|0)),num,v.an==='blink'?0:Math.max(1,val)]);continue}
     if(P1M.sent[num]!==val){P1M.sent[num]=val;p1Raw(d,[st,num,val])}}
-  P1M.wv=wv;P1M.dev=d;if(wv.length&&!P1M.iv)P1M.iv=setInterval(P1M.tick,40);if(!wv.length&&P1M.iv){clearInterval(P1M.iv);P1M.iv=0}}
+  P1M.wv=wv;P1M.dev=d;if(wv.length&&!P1M.iv)P1M.iv=setInterval(P1M.tick,30);if(!wv.length&&P1M.iv){clearInterval(P1M.iv);P1M.iv=0}}
 P1M.tick=()=>{const d=P1M.dev;if(!d||!d.p1||ctlOff(d)||!P1M.use()){clearInterval(P1M.iv);P1M.iv=0;return}const t=performance.now()/1000;
-  for(const w of P1M.wv){const per=P1M.WSEC[w.ws==null?1:w.ws],ph=w.rb?(t/per)%1:(1-Math.cos(2*Math.PI*t/per))/2,L=w.lv,val=L[Math.min(L.length-1,Math.floor(ph*L.length))];
+  for(const w of P1M.wv){if(w.sm){const per=P1M.WSEC[w.ws==null?1:w.ws],ph=(1-Math.cos(2*Math.PI*t/per))/2,f=Math.pow(.35+.65*ph,2.2),q='s'+Math.round(f*48);
+      if(P1M.sent[w.num]===q)continue;P1M.sent[w.num]=q;const hx=x=>{const y=Math.round(x*f);return[(y>>4)&15,y&15]};p1Raw(d,P1.SX.concat([4,0,8,w.n,0],hx(w.rgb[0]),hx(w.rgb[1]),hx(w.rgb[2]),[0xF7]));continue}
+    const per=P1M.WSEC[w.ws==null?1:w.ws],ph=w.rb?(t/per)%1:(1-Math.cos(2*Math.PI*t/per))/2,L=w.lv,val=L[Math.min(L.length-1,Math.floor(ph*L.length))];
     if(P1M.sent[w.num]===val)continue;P1M.sent[w.num]=val;p1Raw(d,[0xB0,w.num,val])}};
 {const _b=p1Btns;p1Btns=function(d){const r=_b.apply(this,arguments);try{if(d&&d.p1&&P1M.use()){P1M.sent={};p1mLights(d)}}catch(e){console.error('Fortuan 4:2:1 Push 1 mapping',e)}return r}}
 /* messages: a button runs its mapped action */
@@ -97,9 +102,10 @@ function p1mBox(){const b=CTL.host,w=b&&b.querySelector('.p1set');if(!w||w.query
   const x=document.createElement('div');x.className='p1mbox';x.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px';
   const src=UI.p1m&&UI.p1m.map?'your editor mapping':'the built-in mapping (the editor defaults)';
   x.innerHTML='<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="p1mUse"'+(P1M.use()?' checked':'')+'> Follow the Push 1 editor mapping</label><span style="opacity:.7">Using '+src+'.</span>'+
-    '<button type="button" data-p1m="load">Load mapping file…</button><button type="button" data-p1m="def">Back to built-in</button><input type="file" accept=".json,application/json" hidden id="p1mFile">';
+    '<label style="display:flex;gap:6px;align-items:center" title="The selected track pulses in its exact colour with many brightness steps (exact RGB message). Turn off if your Push stays steady."><input type="checkbox" id="p1mSm"'+(UI.p1m&&UI.p1m.nosmooth?'':' checked')+'> Smooth pulse</label><button type="button" data-p1m="load">Load mapping file…</button><button type="button" data-p1m="def">Back to built-in</button><input type="file" accept=".json,application/json" hidden id="p1mFile">';
   const bar=w.querySelector('.cbar');if(bar)bar.before(x);else w.prepend(x);
   x.addEventListener('change',e=>{if(e.target.id==='p1mUse'){e.stopPropagation();UI.p1m=Object.assign({},UI.p1m||{},{off:!e.target.checked});saveUI();P1M.sent={};p1All()}
+    if(e.target.id==='p1mSm'){e.stopPropagation();UI.p1m=Object.assign({},UI.p1m||{},{nosmooth:!e.target.checked});saveUI();P1M.sent={};p1All()}
     if(e.target.id==='p1mFile'){e.stopPropagation();const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const j=JSON.parse(t);if(j.v!==1||!j.map)throw 0;UI.p1m=Object.assign({},j,{off:false});saveUI();P1M.sent={};p1All();x.remove();p1mBox();toast('Push 1 mapping loaded.')}catch(er){toast('That file is not a Push 1 editor mapping.')}})}});
   x.addEventListener('click',e=>{const t=e.target.closest('[data-p1m]');if(!t)return;e.stopPropagation();if(t.dataset.p1m==='load')x.querySelector('#p1mFile').click();else{UI.p1m=null;saveUI();P1M.sent={};p1All();x.remove();p1mBox()}})}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{p1mBox()}catch(e){console.error('Fortuan 4:2:1 Push 1 mapping',e)}return r}}
