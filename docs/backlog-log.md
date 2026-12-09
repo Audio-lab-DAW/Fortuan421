@@ -15889,3 +15889,6 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskDS_A1.py` (`# 
 - Tags: newest still native-app-143; no tag yet for task SM's and MAC 2's requests (22:17 to 23:05 UTC; gh api refused from here, so no run id). ci_local.sh --app: PASS 62/62 checks + the packaged app 3/3 runs on 2 cores. Build requested for alengine 1.31 (carries 1.29, 1.30 and MAC 2's shell change). No new 'NB needs'.
 - Test on your Mac (once the new native-app tag is out): play a song with a Meter or Loudness device, add a track while playing: the readings go on; stop, add a track: no old tails.
 - Summary line: task NB: ci_local 62/62 + app 3/3; build requested for alengine 1.31 (with SM 1.29/1.30 and MAC 2).
+
+### task NB (9 Dec 2026, 02:40 Brussels)
+- Summary line: task NB: native-app-150 is out (built from v0.929, task PR3's page; no engine change, before SM's 1.29); the 1.31 build request (02:02 Brussels, carries SM 1.29/1.30 and MAC 2) is under 60 minutes old, so no retry yet; no new 'NB needs'; gh api still refused (repository access not enabled for this run), so no run id.
