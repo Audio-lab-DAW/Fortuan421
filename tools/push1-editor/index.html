@@ -90,6 +90,8 @@ button,select,input{font:inherit;color:inherit}
 .strip i.f{background:#ffa23a;box-shadow:0 0 6px #ff8a1f}
 .logo{position:absolute;color:#6b6d73;font:500 37px/1 "Futura","Century Gothic","Avenir Next",sans-serif;letter-spacing:.5px}
 @keyframes blS{0%,49%{opacity:1}50%,100%{opacity:.12}}
+@keyframes wvK{0%,100%{opacity:1}50%{opacity:.07}}
+.wv{animation:wvK var(--wd,1.6s) ease-in-out infinite}
 @keyframes puS{0%,100%{opacity:1}50%{opacity:.25}}
 .bS{animation:blS 1s steps(1) infinite}
 .bF{animation:blS .25s steps(1) infinite}
@@ -192,15 +194,20 @@ const P1E_BI=[['Red','#ff3b2f'],['Amber','#ff9a1f'],['Yellow','#ffe23a'],['Green
 const P1E_BIST=['Dim','Dim, slow blink','Dim, fast blink','Bright','Bright, slow blink','Bright, fast blink'];
 const P1E_SGL=['Off','Dim','Dim, slow blink','Dim, fast blink','Bright','Bright, slow blink','Bright, fast blink'];
 const P1E_SPD=['1/24','1/16','1/8','1/4','1/2'];
+// wave glow: a smooth slow fade in and out (on screen smooth; on the real Push stepped through the shades it has)
+const P1E_WSEC=[4,2.5,1.6,1,.6],P1E_WNAME=['Very slow','Slow','Medium','Fast','Quick'];
 // what a stored LED looks like on screen: {col, alpha, anim}
 function p1eLook(c,v){
   if(!v)return null;
   if(c.led==='rgb'){const col=P1E_PAL[v.c|0];if(!(v.c|0))return null;let a=1;
     // dark palette entries are still visibly lit on the hardware: boost them a little
+    if(v.an==='wave')return{col,alpha:1,anim:'wv',wd:P1E_WSEC[v.ws==null?1:v.ws]};
     return{col,alpha:a,anim:v.an==='pulse'?(v.sp>=3?'pS':'pF'):v.an==='blink'?(v.sp>=3?'bS':'bF'):''}}
   if(c.led==='bi'){const n=v.v|0;if(!n)return null;const k=Math.floor((n-1)/6),s=(n-1)%6;
+    if(v.wv)return{col:P1E_BI[k][1],alpha:1,anim:'wv',wd:P1E_WSEC[v.ws==null?1:v.ws]};
     return{col:P1E_BI[k][1],alpha:s<3?.38:1,anim:[ '', 'bS','bF'][s%3]}}
   if(c.led==='single'){const n=v.v|0;if(!n)return null;const col=c.col||'#ffa733';
+    if(v.wv)return{col,alpha:1,anim:'wv',wd:P1E_WSEC[v.ws==null?1:v.ws]};
     return{col,alpha:n<4?.38:1,anim:['','','bS','bF','','bS','bF'][n]}}
   return null}
 
@@ -362,7 +369,7 @@ function p1eFit(){const st=$('#stage'),W=st.clientWidth-36,H=st.clientHeight-50,
 addEventListener('resize',p1eFit);
 function p1eApplyLook(c,el,v){
   const lk=p1eLook(c,v);const tgt=(c.kind==='pad'||c.grp==='up'||c.grp==='lo')?el.querySelector('.l'):el;
-  tgt.classList.remove('bS','bF','pS','pF');
+  tgt.classList.remove('bS','bF','pS','pF','wv');if(lk&&lk.wd)tgt.style.setProperty('--wd',lk.wd+'s');
   if(c.kind==='pad'||c.grp==='up'||c.grp==='lo'){
     if(!lk){tgt.style.opacity=0;return}
     const shown=lk.col.toUpperCase()==='#FFFFFF'?'#f6e3ea':lk.col;
@@ -371,7 +378,7 @@ function p1eApplyLook(c,el,v){
     if(lk.anim)tgt.classList.add(lk.anim);return}
   // labelled buttons: the label is backlit
   if(!lk){el.style.color='#3a3b40';el.style.textShadow='none';return}
-  const col=lk.col;el.style.color=lk.alpha<1?col+'88':col;el.style.textShadow=lk.alpha<1?'none':'0 0 6px '+col+'aa';if(lk.anim)el.classList.add(lk.anim)}
+  const col=lk.col;el.style.color=lk.alpha<1?col+'88':col;el.style.textShadow=lk.alpha<1?'none':'0 0 6px '+col+'aa';el.classList.remove('wv');if(lk.anim)el.classList.add(lk.anim)}
 function p1eRender(){
   for(const c of P1E_CTL){const el=c.el;if(!el)continue;el.classList.toggle('sel',UIx.sel===c.id);el.classList.toggle('hit',!!UIx.hit[c.id]&&c.kind!=='pad');
     if(c.kind==='pad'){p1eApplyLook(c,el,p1ePadLed(c));continue}
@@ -400,16 +407,19 @@ const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 function p1eActSelect(cur,filter){
   let h='<select id="sAct">';for(const[g,l]of P1E_ACT){const f=l.filter(x=>!filter||filter(x[0]));if(!f.length)continue;h+='<optgroup label="'+esc(g)+'">';
     for(const[k,n,b]of f)h+='<option value="'+k+'"'+(k===cur?' selected':'')+'>'+esc(n)+(b?'':' · planned')+'</option>';h+='</optgroup>'}return h+'</select>'}
+function p1eWaveRow(v,slot){const w=v&&v.wv;return'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="wv"><option value="">Steady or blink</option><option value="1"'+(w?' selected':'')+'>Wave glow</option></select>'+
+  (w?'<select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((v.ws==null?1:v.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select>':'')+'</div>'}
 function p1eLedPicker(c,v,slot){
   if(c.led==='rgb'){const cur=v||R(0);let h='<div class="sw" data-slot="'+slot+'">';
     P1E_PAL.forEach((col,i)=>h+='<i style="background:'+col+'" title="Colour '+i+'" data-c="'+i+'" class="'+((cur.c|0)===i?'on':'')+'"></i>');h+='</div>';
-    h+='<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="an"><option value="">Steady</option><option value="pulse"'+(cur.an==='pulse'?' selected':'')+'>Pulse</option><option value="blink"'+(cur.an==='blink'?' selected':'')+'>Blink</option></select>'+
-      '<select data-slot="'+slot+'" data-k="sp">'+P1E_SPD.map((s,i)=>'<option value="'+i+'"'+((cur.sp|0)===i?' selected':'')+'>every '+s+' note</option>').join('')+'</select></div>';
+    h+='<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="an"><option value="">Steady</option><option value="pulse"'+(cur.an==='pulse'?' selected':'')+'>Pulse</option><option value="blink"'+(cur.an==='blink'?' selected':'')+'>Blink</option><option value="wave"'+(cur.an==='wave'?' selected':'')+'>Wave glow</option></select>'+
+      (cur.an==='wave'?'<select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((cur.ws==null?1:cur.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select>':
+      '<select data-slot="'+slot+'" data-k="sp">'+P1E_SPD.map((s,i)=>'<option value="'+i+'"'+((cur.sp|0)===i?' selected':'')+'>every '+s+' note</option>').join('')+'</select>')+'</div>';
     if(cur.c===-1)h+='<div class="note">Uses the track’s own colour.</div>';return h}
   if(c.led==='bi'){const n=(v&&v.v)|0;let h='<div class="bi" data-slot="'+slot+'"><span></span>'+['Dim','Dim ~','Dim ~~','Bright','Bright ~','Bright ~~'].map(s=>'<span style="text-align:center">'+s+'</span>').join('');
     P1E_BI.forEach(([nm,col],k)=>{h+='<span>'+nm+'</span>';for(let s=0;s<6;s++){const val=k*6+s+1;h+='<i data-v="'+val+'" class="'+(n===val?'on ':'')+(s%3===1?'bS':s%3===2?'bF':'')+'" style="background:'+col+';opacity:'+(s<3?.45:1)+'" title="'+nm+', '+P1E_BIST[s]+'"></i>'}});
-    h+='</div><div class="st" style="margin-top:6px"><button data-slot="'+slot+'" data-v="0" class="'+(n?'':'on')+'">Off</button></div><div class="note">~ slow blink, ~~ fast blink. This row has only red and green LEDs (amber and yellow are both mixed).</div>';return h}
-  if(c.led==='single'){const n=(v&&v.v)|0;return'<div class="st" data-slot="'+slot+'">'+P1E_SGL.map((s,i)=>'<button data-v="'+i+'" class="'+(n===i?'on':'')+'">'+s+'</button>').join('')+'</div>'}
+    h+='</div><div class="st" style="margin-top:6px"><button data-slot="'+slot+'" data-v="0" class="'+(n?'':'on')+'">Off</button></div>'+p1eWaveRow(v,slot)+'<div class="note">~ slow blink, ~~ fast blink. This row has only red and green LEDs (amber and yellow are both mixed).</div>';return h}
+  if(c.led==='single'){const n=(v&&v.v)|0;return'<div class="st" data-slot="'+slot+'">'+P1E_SGL.map((s,i)=>'<button data-v="'+i+'" class="'+(n===i?'on':'')+'">'+s+'</button>').join('')+'</div>'+p1eWaveRow(v,slot)}
   return''}
 /* ---- LED test: compare how bright the real Push can get (values Fortuan sends vs other values) ---- */
 function p1eTestPanel(){return'<h2>LED test</h2><div class="sub">Needs your real Push (close the Fortuan app first). Each button lights the Push so you can compare by eye. Tell me which looks brighter.</div>'+
@@ -476,7 +486,7 @@ function p1eSideWire(c){
   const setv=(slot,fn)=>{if(slot.startsWith('role:')){const r=slot.slice(5),G=P1E.grid[UIx.pm];G.roles[r]=G.roles[r]||R(0);fn(G.roles[r]);p1eSave();p1eRender();return}
     p1eEdit(c,e=>{e[slot]=e[slot]||(c.led==='rgb'?R(0):L(0));fn(e[slot])})};
   sd.querySelectorAll('.sw').forEach(w=>w.onclick=ev=>{const i=ev.target.dataset.c;if(i==null)return;setv(w.dataset.slot,o=>o.c=+i)});
-  sd.querySelectorAll('select[data-slot]').forEach(s=>s.onchange=()=>setv(s.dataset.slot,o=>{if(s.dataset.k==='an'){o.an=s.value||undefined}else o.sp=+s.value}));
+  sd.querySelectorAll('select[data-slot]').forEach(s=>s.onchange=()=>setv(s.dataset.slot,o=>{const k=s.dataset.k;if(k==='an')o.an=s.value||undefined;else if(k==='wv')o.wv=s.value?1:undefined;else if(k==='ws')o.ws=+s.value;else o.sp=+s.value}));
   sd.querySelectorAll('.bi').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot,o=>o.v=+v)});
   sd.querySelectorAll('.st').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot||ev.target.dataset.slot,o=>o.v=+v)});
   if(c.kind==='strip'&&sa)sa.addEventListener('change',()=>{P1E.strip=sa.value==='s_bend'?'bend':'bar';p1eSave();p1eRender()})}
@@ -535,25 +545,39 @@ function p1eIn(ev){const d=ev.data,st=d[0]&0xF0;let c=null,press=false;
   if(c&&!press&&P1E_GOTO[c.id]&&P1E_GOTO[c.id][0]==='mod')UIx.mod='';
   p1eRender()}
 const p1eSend=b=>{try{P1E_M.out&&P1E_M.out.send(b)}catch(e){}};
+// Wave glow on the real Push: the Push can only show a few levels, so the fade is stepped through the shades each light has.
+P1E_M.wv=[];P1E_M.wvLast={};
+function p1eWaveLevels(c,v){
+  if(c.led==='single')return[0,1,127];
+  if(c.led==='bi'){const g=Math.floor(((v.v|0)-1)/6)*6;return[0,g+1,g+4]}
+  const k=v.c|0;if(k===3||k<=2&&k>0)return[0,1,2,3];if(k>=4&&k<=63){const g=k-((k-4)%4);return[0,g+3,g+2,g+1]}return[0,k]}
+function p1eWaveTick(){if(!P1E_M.mirror||!P1E_M.wv.length)return;const t=performance.now()/1000;
+  for(const w of P1E_M.wv){const per=P1E_WSEC[w.ws==null?1:w.ws],ph=(1-Math.cos(2*Math.PI*t/per))/2,L=w.lv,val=L[Math.min(L.length-1,Math.floor(ph*L.length))];
+    if(P1E_M.wvLast[w.id]===val)continue;P1E_M.wvLast[w.id]=val;p1eSend([w.st,w.num,val])}}
 function p1eMirrorAll(){
   if(!P1E_M.mirror||!P1E_M.out)return;
   // the screen
   const D=p1eDisp();D.forEach((s,l)=>{const codes=[...(s+' '.repeat(68)).slice(0,68)].map(ch=>P1E_GLR[ch]!=null?P1E_GLR[ch]:(ch.charCodeAt(0)<127?ch.charCodeAt(0):63));
     p1eSend(SX.concat([0x18+l,0,0x45,0],codes,[0xF7]))});
   // lights
+  P1E_M.wv=[];P1E_M.wvLast={};
   for(const c of P1E_CTL){if(c.kind==='enc'||c.kind==='lcd'||c.kind==='strip')continue;
     let v;if(c.kind==='pad')v=p1ePadLed(c);else{const {e}=p1eGet(c.id);v=(!e||e.a==='none')?null:(p1eIsOn(c.id)?(e.on||e.off):e.off)}
+    const wave=v&&((c.led==='rgb'&&v.an==='wave')||(c.led!=='rgb'&&v.wv));
+    if(wave&&(c.led==='single'||c.led==='bi'||(v.c|0)>0)){P1E_M.wv.push({id:c.id,st:c.msg==='note'?0x90:0xB0,num:c.num,lv:p1eWaveLevels(c,v),ws:v.ws});continue}
     if(c.led==='rgb'){const col=v?(v.c===-1?0:v.c|0):0;const st=c.msg==='note'?0x90:0xB0;p1eSend([st,c.num,col]);
-      if(v&&v.an){const ch=(v.an==='pulse'?6:11)+Math.min(4,v.sp|0);p1eSend([st|ch,c.num,v.an==='blink'?0:Math.max(1,col)])}}
-    else p1eSend([0xB0,c.num,v?v.v|0:0])}}
+      if(v&&v.an&&v.an!=='wave'){const ch=(v.an==='pulse'?6:11)+Math.min(4,v.sp|0);p1eSend([st|ch,c.num,v.an==='blink'?0:Math.max(1,col)])}}
+    else p1eSend([0xB0,c.num,v?(c.led==='single'&&v.v===4?127:v.v|0):0])}}
 $('#bConn').onclick=p1eConnect;
 $('#bTest').onclick=()=>{UIx.sel='__test';p1eRender()};
 $('#bMirror').onclick=async()=>{if(!P1E_M.out)await p1eConnect();if(!P1E_M.out)return;P1E_M.mirror=!P1E_M.mirror;$('#bMirror').classList.toggle('on',P1E_M.mirror);
-  clearInterval(P1E_M.clock);if(P1E_M.mirror){p1eMirrorAll();P1E_M.clock=setInterval(()=>p1eSend([0xF8]),1000/48)}else{for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]))}};
+  clearInterval(P1E_M.clock);clearInterval(P1E_M.wvT);if(P1E_M.mirror){p1eMirrorAll();P1E_M.clock=setInterval(()=>p1eSend([0xF8]),1000/48);P1E_M.wvT=setInterval(p1eWaveTick,60)}else{for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]))}};
 
 p1eBuild();
 // #pm=session&km=vol&sel=lcd opens the editor on that view (links from Settings later, and screenshots)
 {const h=new URLSearchParams(location.hash.slice(1));if(h.get('pm'))UIx.pm=h.get('pm');if(h.get('km'))UIx.km=h.get('km');if(h.get('mod'))UIx.mod=h.get('mod');if(h.get('sel'))UIx.sel=h.get('sel')}
+if(new URLSearchParams(location.hash.slice(1)).get('demo')==='wave'){const m=P1E.map['all|']=P1E.map['all|']||{};  // in memory only, for screenshots and tests
+  m.play=Object.assign({},m.play,{on:{v:4,wv:1,ws:1}});m.metro=Object.assign({},m.metro,{on:{v:4,wv:1,ws:3}});m.up3=Object.assign({},m.up3,{on:{v:10,wv:1,ws:2}});m.lo3=Object.assign({},m.lo3,{on:{c:21,an:'wave',ws:1}})}
 p1eRender();
 window.P1E_DEBUG={P1E_CTL,get state(){return P1E},UIx,p1eRender};
 </script>
