@@ -277,7 +277,8 @@ struct Voc : Processor {
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const int nbw = (int)js::max(4, js::min(32, js::round(p.orNum("bands", 16))));
         if (nbw != nb) build(nbw);
-        const double fsh = js::pow(2.0, p.orNum("formant", 0) / 12), bw = p.orNum("bw", 1.2), qq = js::max(.5, nb / (6 / bw)),
+        // task NB 1.36 (task GEM's Vocoder note 3): a wider Band width now widens the bands (lower Q); the default 1.2 keeps its Q
+        const double fsh = js::pow(2.0, p.orNum("formant", 0) / 12), bw = js::max(.1, p.orNum("bw", 1.2)), qq = js::max(.5, nb * .24 / bw),
                      ca = 1 - js::exp(-1 / (js::max(.2, p.orNum("att", 3)) / 1000 * sr)),
                      cr = 1 - js::exp(-1 / (js::max(1, p.orNum("rel", 40)) / 1000 * sr)),
                      mix = p.nnNum("mix", 100) / 100, go = dB(p.orNum("out", 0)), un = p.orNum("sib", 0) / 100,
@@ -294,9 +295,13 @@ struct Voc : Processor {
         if (vp != pv || !haveVfr) {
             vp = pv; haveVfr = true;
             const double pi = p.nnNum("pitch", 48);
-            const JValue& chv = p.at("chord");
             std::vector<double> cc;
-            if (Params::truthy(chv) && chv.t == JValue::Array) for (auto& e : chv.a) cc.push_back(Params::toNumber(e));
+            // task NB 1.36 (task GEM's Vocoder note 1): the Chord menu writes only chordName; the page's CHD table decides, as the
+            // worklet's x.sp does; the raw 'chord' array only when chordName is missing or unknown
+            if (!vocChord(p.orStr("chordName", ""), cc)) {
+                const JValue& chv = p.at("chord");
+                if (Params::truthy(chv) && chv.t == JValue::Array) for (auto& e : chv.a) cc.push_back(Params::toNumber(e));
+            }
             vfr.assign(1 + cc.size(), 0);
             vfr[0] = 440 * js::pow(2.0, (pi - 69) / 12);
             for (size_t j = 0; j < cc.size(); j++) vfr[j + 1] = 440 * js::pow(2.0, (pi + cc[j] - 69) / 12);
@@ -308,7 +313,7 @@ struct Voc : Processor {
             const double m = ((double)L[i] + (double)R[i]) * .5;
             double car = 0;
             for (int v = 0; v < nv; v++) {
-                const double f = vfr[v] * js::pow(2.0, oct + (v % 2 ? det : -det) / 1200);
+                const double f = vfr[v] * js::pow(2.0, oct + (nv == 1 ? 0 : (v % 2 ? det : -det)) / 1200);   // task NB 1.36: one note = no detune
                 ph2[v] = std::fmod(ph2[v] + f / sr, 1.0);
                 const double ph = ph2[v];
                 car += cmi == 0 ? (2 * ph - 1) : cmi == 1 ? (ph < .3 ? 1 : -1) : cmi == 2 ? (ph < .5 ? 1 : -1) : js::sin(TAU * ph);
@@ -341,7 +346,16 @@ struct Voc : Processor {
             oR[i] = f32((double)R[i] * (1 - mix) + (oo / nb * 2.2 + sib) * mix * go);
         }
         c += n;
-        if (c >= 1024) c = 0;
+        if (c >= 1024) { c = 0; drSeq++; }   // task NB 1.36: the band report, as often as the worklet posts {b}
+    }
+    // task NB 1.36 (task GEM's Vocoder note 2): the modulator's band levels for the display (X.m.b), nb numbers (4 to 32)
+    uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; for (int b = 0; b < nb && b < DR_MAX; b++) o[b] = me[b]; return std::min(nb, (int)DR_MAX); }
+    static bool vocChord(const std::string& k, std::vector<double>& cc) {
+        static const struct { const char* k; std::vector<double> v; } T[] = {{"single", {}}, {"oct", {12}}, {"fifth", {7}}, {"power", {7, 12}},
+            {"maj", {4, 7}}, {"min", {3, 7}}, {"maj7", {4, 7, 11}}, {"min7", {3, 7, 10}}, {"sus", {5, 7}}, {"maj9", {4, 7, 11, 14}}, {"min9", {3, 7, 10, 14}}};
+        for (const auto& t : T) if (k == t.k) { cc = t.v; return true; }
+        return false;
     }
     std::vector<std::pair<std::string, double>> meters() const override {
         std::vector<std::pair<std::string, double>> r;

@@ -13,7 +13,7 @@ set(AL_NATIVE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp acid.cpp
   plant.cpp quasar.cpp sfx.cpp pzdrums.cpp sbass.cpp perc.cpp sampler.cpp venom.cpp wtab.cpp growl.cpp fractal.cpp particle_fm.cpp bounce.cpp emit.cpp vgrain.cpp grid.cpp fm6.cpp vx_synth.cpp vx_kit.cpp xs_inst.cpp
   acen.cpp   # task NI: the rest of the app's instruments; task AS3: Proxima Centauri (acen)
-  rmat.cpp)   # ==== task PHY2: Resonant Matter (rmat) ====
+  rmat.cpp fila.cpp)   # ==== task PHY2: Resonant Matter (rmat), Filament (fila) ====
 # the Kick's hit (engine/core/inst_kick.h) uses the browser's maths functions: LLVM libc, header only (as al_jsmath)
 target_include_directories(al_instruments PUBLIC ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
 target_compile_definitions(al_instruments PUBLIC LIBC_NAMESPACE=__llvm_libc_al)
