@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Push 1 editor · Fortuan 4:2:1</title>
+<!-- for: task P1E. Standalone Push 1 editor (task P1E, 9 Dec 2026). Later moves into Settings > MIDI controllers.
+     One list of the Push 1's physical controls (P1E_CTL) drives the drawing, the MIDI input, the LED pickers and the mapping.
+     Numbers: /mnt/project-files/research/reports/Push 1 programming and protocol.md (Live's Push scripts, DrivenByMoss, push-wrapper).
+     Positions marked inf:1 are guesses until checked against a photo of a real Push 1. -->
+<style>
+:root{--bg:#0c0d10;--panel:#15161b;--line:#262833;--tx:#d9dbe3;--mut:#8b8d99;--acc:#4c8dff;--ok:#3ecf8e;--warn:#f5c84c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+button,select,input{font:inherit;color:inherit}
+#top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:#101116}
+#top h1{font-size:14px;margin:0 6px 0 0;font-weight:600;letter-spacing:.2px}
+#top h1 small{color:var(--mut);font-weight:400}
+.seg{display:flex;align-items:center;gap:2px;background:#1b1c22;border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg>span{color:var(--mut);padding:0 6px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+.seg button{background:none;border:0;border-radius:6px;padding:4px 9px;cursor:pointer;color:#b9bbc6}
+.seg button:hover{background:#24252d}
+.seg button.on{background:#2c3a5c;color:#fff}
+.tb{background:#1b1c22;border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+.tb:hover{background:#24252d}
+.tb.on{border-color:var(--ok);color:var(--ok)}
+#midiSt{color:var(--mut);font-size:12px}
+#main{display:flex;height:calc(100% - 52px);min-height:0}
+#stage{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:18px;position:relative}
+#fit{transform-origin:0 0;position:absolute;left:0;top:0}
+#side{width:340px;flex:none;border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:14px}
+#side h2{font-size:15px;margin:0 0 2px}
+#side .sub{color:var(--mut);font-size:12px;margin-bottom:12px}
+#side h3{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut);margin:16px 0 6px;font-weight:600}
+#side select,#side input[type=text]{width:100%;background:#1d1e25;border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+.note{font-size:12px;color:var(--mut);margin-top:6px}
+.tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:9px;margin-left:6px;vertical-align:1px}
+.tag.built{background:#173a2a;color:var(--ok)}
+.tag.plan{background:#3a3217;color:var(--warn)}
+.tag.inf{background:#2a2433;color:#c7a6ff}
+.row2{display:flex;gap:8px}
+.row2>*{flex:1}
+.sw{display:grid;grid-template-columns:repeat(16,1fr);gap:2px}
+.sw i{display:block;aspect-ratio:1;border-radius:3px;cursor:pointer;outline:1px solid #0006}
+.sw i.on{outline:2px solid #fff;outline-offset:1px;z-index:1}
+.bi{display:grid;grid-template-columns:62px repeat(6,1fr);gap:3px;align-items:center;font-size:11px;color:var(--mut)}
+.bi i{display:block;height:18px;border-radius:4px;cursor:pointer;outline:1px solid #0006}
+.bi i.on{outline:2px solid #fff}
+.st{display:flex;flex-wrap:wrap;gap:4px}
+.st button{background:#1d1e25;border:1px solid var(--line);border-radius:6px;padding:4px 7px;cursor:pointer;font-size:12px}
+.st button.on{border-color:#fff;background:#2a2b33}
+.ledbox{background:#1a1b21;border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:6px}
+.ledbox b{font-size:12px;font-weight:600;display:block;margin-bottom:6px}
+.hint{position:absolute;left:14px;bottom:10px;color:var(--mut);font-size:12px;pointer-events:none}
+
+/* ---- the Push 1 drawing (3 px per mm), looks taken from Ilja's photos ---- */
+#push{position:relative;width:1110px;height:876px;border-radius:14px;background:
+  radial-gradient(130% 90% at 40% 0%,#222326 0%,#18191b 50%,#121314 100%);box-shadow:0 30px 80px #000c,inset 0 1px 0 #ffffff12,inset 0 -3px 0 #0009}
+.c{position:absolute;cursor:pointer}
+.c.sel{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px;z-index:5}
+.c.hit{filter:brightness(1.7)}
+.pad{border-radius:5px;background:linear-gradient(#5c5d61,#4c4d51);box-shadow:inset 0 1px 0 #ffffff20,inset 0 -2px 3px #0005,0 2px 3px #000c}
+.pad .l{position:absolute;inset:0;border-radius:5px;opacity:0;transition:opacity .08s}
+.pad.cut-br,.pad.cut-br .l{clip-path:polygon(0 0,100% 0,100% 84%,93% 100%,0 100%)}
+.pad.cut-bl,.pad.cut-bl .l{clip-path:polygon(0 0,100% 0,100% 100%,7% 100%,0 84%)}
+.pad.cut-tr,.pad.cut-tr .l{clip-path:polygon(0 0,93% 0,100% 16%,100% 100%,0 100%)}
+.pad.cut-tl,.pad.cut-tl .l{clip-path:polygon(7% 0,100% 0,100% 100%,0 100%,0 16%)}
+.btn{border-radius:4px;background:linear-gradient(#202124,#18191b);box-shadow:inset 0 1px 0 #ffffff0d,0 2px 3px #000c;display:flex;align-items:flex-start;justify-content:flex-start;text-align:left;
+  font-size:10.5px;line-height:1.05;font-weight:500;letter-spacing:-.2px;color:#3b3c40;overflow:hidden;padding:4px 4px;word-break:break-word}
+.btn.ctr{align-items:center;justify-content:center;padding:0}
+.btn.row{padding:0}
+.btn.row .l{position:absolute;inset:0;border-radius:4px;opacity:0}
+.btn svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:2.6}
+.btn.arw{border-radius:5px;transform:rotate(45deg)}
+.btn.arw svg{transform:rotate(-45deg);width:62%;height:62%}
+#arwbed{position:absolute;border-radius:14px;background:#0f1011;box-shadow:inset 0 2px 5px #000c;transform:rotate(45deg)}
+.enc{border-radius:50%;background:radial-gradient(circle,#0e0f10 0 56%,#2a2b2e 60%,#18191b 72%,#0d0e0f 100%);box-shadow:0 2px 6px #000c}
+.enc::before{content:"";position:absolute;left:21%;top:21%;right:21%;bottom:21%;border-radius:50%;background:radial-gradient(circle at 45% 38%,#4a4b50 0%,#2a2b2f 45%,#18191b 80%);box-shadow:0 3px 5px #000a,inset 0 1px 1px #ffffff22}
+.enc::after{content:"";position:absolute;left:50%;top:22%;width:2px;height:16%;margin-left:-1px;background:#8e9097;border-radius:1px;transform-origin:50% 175%;transform:rotate(var(--rot,0deg))}
+.enc.touch{box-shadow:0 0 0 2px #ff9b2eaa,0 2px 6px #000c}
+.lbl{position:absolute;font-size:10px;color:#5d5f66;text-align:center;letter-spacing:.3px;pointer-events:none;white-space:nowrap}
+#lcd{position:absolute;background:#120803;border-radius:4px;box-shadow:inset 0 2px 8px #000,0 0 0 3px #1d1e20,0 0 0 4px #2c2d30;display:flex;gap:6px;padding:8px 10px}
+#lcd .sg{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+#lcd .ln{display:flex;font:bold 13.5px/1 "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9b2e;text-shadow:0 0 5px #ff7a1a99;white-space:pre;gap:1.5px}
+#lcd .ch{flex:1 1 0;min-width:0;overflow:hidden;text-align:center;cursor:text;background:#2a1207;border-radius:1px;height:19px;line-height:19px}
+#lcd .ch.cell{background:#4a230c}
+.strip{border-radius:5px;background:linear-gradient(90deg,#0c0d0e,#151618 40%,#0c0d0e);box-shadow:inset 0 2px 4px #000;}
+.strip i{position:absolute;left:3px;width:5px;height:5px;margin-top:-2.5px;border-radius:50%;background:#2a1a0e}
+.strip i.d{background:#a3561c}
+.strip i.f{background:#ffa23a;box-shadow:0 0 6px #ff8a1f}
+.logo{position:absolute;color:#6b6d73;font:500 37px/1 "Futura","Century Gothic","Avenir Next",sans-serif;letter-spacing:.5px}
+@keyframes blS{0%,49%{opacity:1}50%,100%{opacity:.12}}
+@keyframes puS{0%,100%{opacity:1}50%{opacity:.25}}
+.bS{animation:blS 1s steps(1) infinite}
+.bF{animation:blS .25s steps(1) infinite}
+.pS{animation:puS 1s ease-in-out infinite}
+.pF{animation:puS .4s ease-in-out infinite}
+#lcdEdit{display:none}
+.kbd{font-family:"SF Mono",Menlo,Consolas,monospace;background:#1d1e25;border:1px solid var(--line);border-radius:5px;padding:5px 7px;width:100%;letter-spacing:1px}
+.glyphs{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}
+.glyphs button{width:26px;height:24px;background:#1d1e25;border:1px solid var(--line);border-radius:5px;cursor:pointer;font-family:"SF Mono",Menlo,monospace}
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>Push 1 editor <small>Fortuan 4:2:1</small></h1>
+  <div class="seg" id="segPad"><span>Pads</span></div>
+  <div class="seg" id="segKnob"><span>Knobs &amp; screen</span></div>
+  <div class="seg" id="segMod"><span>Holding</span></div>
+  <button class="tb" id="bConn" title="Use your real Push: press a control on it to pick it here">Connect Push</button>
+  <button class="tb" id="bMirror" title="Show these lights and this screen on your real Push">Show on Push</button>
+  <span id="midiSt"></span>
+  <span style="flex:1"></span>
+  <button class="tb" id="bExport">Export</button>
+  <button class="tb" id="bImport">Import</button>
+  <button class="tb" id="bReset">Reset</button>
+</div>
+<div id="main">
+  <div id="stage"><div id="fit"><div id="push"></div></div>
+    <div class="hint">Click a control to edit it. Double-click a mode button to switch to that mode. Click the screen to edit its text.</div></div>
+  <div id="side"></div>
+</div>
+<input type="file" id="fImport" accept=".json,application/json" style="display:none">
+<script>
+'use strict';
+/* ================= 1. The Push 1's controls (one list for drawing, MIDI, LEDs, mapping) ================= */
+const P1E_S=3;                      // px per mm in the drawing
+const P1E_CTL=[];
+const p1eAdd=o=>(P1E_CTL.push(o),o);
+// geometry (mm), measured from Ilja's top-view photos (9 Dec 2026), body 370 x 292 (Sound On Sound, Engadget).
+// Pads are wider than tall: 25.6 x 18.7 mm on a 28.6 x 21.8 mm pitch.
+const P1E_G={W:370,H:292,gx:63,px:28.6,py:21.8,pw:25.6,ph:18.7,padY:99.6,rowY1:75,rowY2:88,rowH:9.6,lcdX:65,lcdY:36.5,lcdW:223,lcdH:27.6,encY:18.7,
+  scX:294,scW:19.5,rX1:319.5,rX2:338.5,rW:18};
+const P1E_padTop=r=>P1E_G.padY+r*P1E_G.py;            // r: 0 = top row
+const P1E_colX=c=>P1E_G.gx+c*P1E_G.px;
+// pads: note 36 bottom-left, 99 top-right; the four middle pads have a corner cut towards the centre
+for(let r=0;r<8;r++)for(let c=0;c<8;c++){const n=36+(7-r)*8+c;const cut=(r===3||r===4)&&(c===3||c===4)?(r===3?'b':'t')+(c===3?'r':'l'):'';
+  p1eAdd({id:'pad'+n,label:'Pad '+(8-r)+'.'+(c+1),kind:'pad',led:'rgb',msg:'note',num:n,row:7-r,col:c,cut,x:P1E_colX(c),y:P1E_padTop(r),w:P1E_G.pw,h:P1E_G.ph,axis:'pad'})}
+// two rows of 8 between the screen and the pads (upper: amber/red/green, lower: full colour)
+for(let i=0;i<8;i++){
+  p1eAdd({id:'up'+i,label:'Upper row '+(i+1),kind:'button',grp:'up',idx:i,led:'bi',msg:'cc',num:20+i,x:P1E_colX(i),y:P1E_G.rowY1,w:P1E_G.pw,h:P1E_G.rowH,axis:'knob',row:1});
+  p1eAdd({id:'lo'+i,label:'Lower row '+(i+1),kind:'button',grp:'lo',idx:i,led:'rgb',msg:'cc',num:102+i,x:P1E_colX(i),y:P1E_G.rowY2,w:P1E_G.pw,h:P1E_G.rowH,axis:'all',row:1})}
+// scene / time-division buttons right of the pads: CC 43 top ... CC 36 bottom (labels as printed: 1/32t top, 1/4 bottom)
+const P1E_DIV=['1/32t','1/32','1/16t','1/16','1/8t','1/8','1/4t','1/4'];
+for(let r=0;r<8;r++)p1eAdd({id:'sc'+(43-r),label:P1E_DIV[r],kind:'button',grp:'scene',idx:r,led:'bi',msg:'cc',num:43-r,x:P1E_G.scX,y:P1E_padTop(r),w:P1E_G.scW,h:P1E_G.ph,axis:'pad'});
+// encoders: nine in a row along the top edge, the 9th (master) above the scene column; Tempo and Swing left of the button rows
+for(let i=0;i<8;i++)p1eAdd({id:'enc'+i,label:'Knob '+(i+1),kind:'enc',grp:'enc',idx:i,led:'none',msg:'cc',num:71+i,touch:i,x:P1E_colX(i)+P1E_G.pw/2-9,y:P1E_G.encY-9,w:18,h:18,axis:'knob'});
+p1eAdd({id:'encM',label:'Master knob',kind:'enc',led:'none',msg:'cc',num:79,touch:8,x:P1E_G.scX+P1E_G.scW/2+3-9,y:P1E_G.encY-9,w:18,h:18,axis:'all'});
+p1eAdd({id:'encT',label:'Tempo knob',kind:'enc',small:1,led:'none',msg:'cc',num:14,touch:10,x:23.7-7.5,y:83-7.5,w:15,h:15,axis:'all'});
+p1eAdd({id:'encS',label:'Swing knob',kind:'enc',small:1,led:'none',msg:'cc',num:15,touch:9,x:49.3-7.5,y:83-7.5,w:15,h:15,axis:'all'});
+// touch strip, left of the pads, its 24 lights along its left edge
+p1eAdd({id:'strip',label:'Touch strip',kind:'strip',led:'strip',msg:'pb',touch:12,x:38.5,y:P1E_G.padY,w:20,h:8*P1E_G.py-3,axis:'all'});
+// labelled buttons (single-colour backlit labels: amber, Stop red, Solo blue, Record red, Play green)
+const P1E_B=(id,label,num,x,y,w,h,o)=>p1eAdd(Object.assign({id,label,kind:'button',led:'single',msg:'cc',num,x,y,w,h,axis:'all'},o||{}));
+const LX=11.8,LW=21.7;
+P1E_B('tap','Tap Tempo',3,LX,33.5,LW,19.8);
+P1E_B('metro','Metronome',9,LX,55,LW,12);
+[['undo','Undo',119,98.6,12.8],['delete','Delete',118,113.4,12.8],['double','Double',117,128.2,12],['quantize','Quantize',116,141,13],
+ ['fixed','Fixed Length',90,164.7,12.9],['auto','Automation',89,179.5,11.9],['dup','Duplicate',88,192.4,12.8],['new','New',87,208,20.5],
+ ['rec','Record',86,231.8,20.7,{icon:'rec',col:'#ff3030'}],['play','Play',85,254.6,19.6,{icon:'play',col:'#3ee05a'}]]
+  .forEach(([id,l,n,y,h,o])=>P1E_B(id,l,n,LX,y,LW,h,o));
+P1E_B('master','Master',28,P1E_G.scX,P1E_G.rowY1,P1E_G.scW,P1E_G.rowH);
+P1E_B('stop','Stop',29,P1E_G.scX,P1E_G.rowY2,P1E_G.scW,P1E_G.rowH,{col:'#ff3a2a'});
+const RX1=P1E_G.rX1,RX2=P1E_G.rX2,RW=P1E_G.rW;
+P1E_B('in','In',62,RX1,P1E_G.rowY1,RW,P1E_G.rowH,{icon:'in'});P1E_B('out','Out',63,RX2,P1E_G.rowY1,RW,P1E_G.rowH,{icon:'out'});
+P1E_B('mute','Mute',60,RX1,P1E_G.rowY2,RW,P1E_G.rowH);P1E_B('solo','Solo',61,RX2,P1E_G.rowY2,RW,P1E_G.rowH,{col:'#3d7bff'});
+[['scales','Scales',58,'user','User',59,97.6],['repeat','Repeat',56,'accent','Accent',57,112.5],['octdn','Octave Down',54,'octup','Octave Up',55,126.3],
+ ['addfx','Add Effect',52,'addtrk','Add Track',53,163.7],['note','Note',50,'session','Session',51,177.6],['select','Select',48,'shift','Shift',49,191.4]]
+  .forEach(p=>{P1E_B(p[0],p[1],p[2],RX1,p[6],RW,12.4);P1E_B(p[3],p[4],p[5],RX2,p[6],RW,12.4)});
+{const cx=(RX1+RX2+RW)/2,cy=238.7,a=11,o=8.6;   // the arrow diamond, bottom right
+ P1E_B('up','Up',46,cx-a/2,cy-o-a/2,a,a,{arrow:'up'});P1E_B('down','Down',47,cx-a/2,cy+o-a/2,a,a,{arrow:'down'});
+ P1E_B('left','Left',44,cx-o-a/2,cy-a/2,a,a,{arrow:'left'});P1E_B('right','Right',45,cx+o-a/2,cy-a/2,a,a,{arrow:'right'})}
+// six mode buttons right of the screen
+[['vol','Volume',114,'pan','Pan & Send',115,25.6],['track','Track',112,'clip','Clip',113,40.4],['device','Device',110,'browse','Browse',111,53.6]]
+  .forEach(p=>{P1E_B(p[0],p[1],p[2],RX1,p[6],RW,12.4);P1E_B(p[3],p[4],p[5],RX2,p[6],RW,12.4)});
+P1E_CTL.push({id:'lcd',label:'Screen',kind:'lcd',led:'none',x:P1E_G.lcdX,y:P1E_G.lcdY,w:P1E_G.lcdW,h:P1E_G.lcdH,axis:'knob'});
+const P1E_BY={};P1E_CTL.forEach(c=>P1E_BY[c.id]=c);
+const P1E_CC={},P1E_NOTE={};P1E_CTL.forEach(c=>{if(c.msg==='cc')P1E_CC[c.num]=c;if(c.msg==='note')P1E_NOTE[c.num]=c;if(c.touch!=null)P1E_NOTE[c.touch]=c});
+
+/* ================= 2. LED tables (Push 1) ================= */
+const P1E_PAL=('000000 1E1E1E 7F7F7F FFFFFF FF4C4C FF0000 590000 190000 FFBD6C FF5400 591D00 271B00 FFFF4C FFFF00 595900 191900 '+
+'88FF4C 54FF00 1D5900 142B00 4CFF4C 00FF00 005900 001900 4CFF5E 00FF19 00590D 001902 4CFF88 00FF55 00591D 001F12 '+
+'4CFFB7 00FF99 005935 001912 4CC3FF 00A9FF 004152 001019 4C88FF 0055FF 001D59 000819 4C4CFF 0000FF 000059 000019 '+
+'874CFF 5400FF 190064 0F0030 FF4CFF FF00FF 590059 190019 FF4C87 FF0054 59001D 220013 FF1500 993500 795100 436400 '+
+'033900 005735 00547F 0000FF 00454F 2500CC 7F7F7F 202020 FF0000 BDFF2D AFED06 64FF09 108B00 00FF87 00A9FF 002AFF '+
+'3F00FF 7A00FF B21A7D 402100 FF4A00 88E106 72FF15 00FF00 3BFF26 59FF71 38FFCC 5B8AFF 3151C6 877FE9 D31DFF FF005D '+
+'FF7F00 B9B000 90FF00 835D07 392B00 144C10 0D5038 15152A 16205A 693C1C A8000A DE513D D86A1C FFE126 9EE12F 67B50F '+
+'1E1E30 DCFF6B 80FFBD 9A99FF 8E66FF 404040 757575 E0FFFF A00000 350000 1AD000 074200 B9B000 3F3100 B35F00 4B1502').split(' ').map(h=>'#'+h);
+// two-colour buttons: 0 off, then 6 values per colour (dim, dim slow blink, dim fast blink, full, full slow blink, full fast blink)
+const P1E_BI=[['Red','#ff3b2f'],['Amber','#ff9a1f'],['Yellow','#ffe23a'],['Green','#4cff5a']];
+const P1E_BIST=['Dim','Dim, slow blink','Dim, fast blink','Bright','Bright, slow blink','Bright, fast blink'];
+const P1E_SGL=['Off','Dim','Dim, slow blink','Dim, fast blink','Bright','Bright, slow blink','Bright, fast blink'];
+const P1E_SPD=['1/24','1/16','1/8','1/4','1/2'];
+// what a stored LED looks like on screen: {col, alpha, anim}
+function p1eLook(c,v){
+  if(!v)return null;
+  if(c.led==='rgb'){const col=P1E_PAL[v.c|0];if(!(v.c|0))return null;let a=1;
+    // dark palette entries are still visibly lit on the hardware: boost them a little
+    return{col,alpha:a,anim:v.an==='pulse'?(v.sp>=3?'pS':'pF'):v.an==='blink'?(v.sp>=3?'bS':'bF'):''}}
+  if(c.led==='bi'){const n=v.v|0;if(!n)return null;const k=Math.floor((n-1)/6),s=(n-1)%6;
+    return{col:P1E_BI[k][1],alpha:s<3?.38:1,anim:[ '', 'bS','bF'][s%3]}}
+  if(c.led==='single'){const n=v.v|0;if(!n)return null;const col=c.col||'#ffa733';
+    return{col,alpha:n<4?.38:1,anim:['','','bS','bF','','bS','bF'][n]}}
+  return null}
+
+/* ================= 3. What Fortuan can do (actions) ================= */
+// b: 1 = Fortuan's Push driver does this today (v0.238 to v0.600), 0 = planned
+const P1E_ACT=[
+ ['Nothing',[['none','Nothing (dark)',1]]],
+ ['Transport',[['play','Play / stop',1],['stop','Stop',1],['record','Record',1],['loop','Loop on / off',1],['metro','Metronome on / off',1],['tap','Tap tempo',1],
+   ['tempo','Tempo',1],['songpos','Move the song position',1],['swing','Swing',0],['follow','Follow playhead on / off',0]]],
+ ['Edit',[['undo','Undo',1],['redo','Redo',1],['delete','Delete selected clip',1],['duplicate','Duplicate clip or track',1],['double','Double the loop / clip',0],
+   ['quantize','Quantize selected clip',1],['fixedlen','Fixed length for recording',0],['automation','Automation write on / off',0],['newtrack','New instrument track',1],
+   ['newaudio','New audio track',0],['addfx','Add an effect',0]]],
+ ['Pads and modes',[['m_note','Pads: play notes',1],['m_session','Pads: launch sections',1],['m_device','Knobs: device',1],['m_volume','Knobs: volume',1],
+   ['m_pan','Knobs: pan & sends',1],['m_track','Knobs: track settings',0],['m_clip','Knobs: clip settings',0],['m_browse','Knobs: browser',0],['m_scales','Knobs: scale and layout',1],
+   ['octdn','Octave down',1],['octup','Octave up',1],['accent','Accent (full velocity)',0],['repeat','Note repeat',0],['shift','Shift (hold)',1],['select','Select (hold)',0],['user','Leave to the Push (User mode)',1]]],
+ ['Tracks',[['tsel','Select track (this column)',1],['tarm','Arm track (this column)',1],['tmute','Mute track (this column)',1],['tsolo','Solo track (this column)',1],
+   ['tstop','Stop track (this column)',0],['row_mute','Lower row shows mute',1],['row_solo','Lower row shows solo',1],['tprev','Previous track',1],['tnext','Next track',1],
+   ['bankL','Previous 8 tracks / page',1],['bankR','Next 8 tracks / page',1]]],
+ ['Mixer',[['tvol','Volume of this column’s track',1],['tpan','Pan of this column’s track',1],['tsend','Send of this column’s track',0],['mastervol','Master volume',1],['mastersel','Select the master track',0]]],
+ ['Devices',[['dparam','Device parameter (this column)',1],['dprev','Previous device',1],['dnext','Next device',1],['dbankL','Previous parameter bank',1],['dbankR','Next parameter bank',1],['donoff','Device on / off',0]]],
+ ['Scale settings',[['sc_set','Scale setting (this column)',1]]],
+ ['Sections and clips',[['seclaunch','Launch section (this row)',1],['secnow','Launch section at once',1],['cliplaunch','Launch clip',0],['rate','Note repeat rate (this row)',0],['scroll','Scroll the grid',1]]],
+ ['Pad grid',[['g_key','Notes in the key',1],['g_chrom','Chromatic notes',1],['g_drum','Drum pads + 16 steps',1],['g_sections','Sections × tracks',1],['g_clips','Clips × tracks',0]]],
+ ['Touch strip',[['s_bend','Pitch bend',1],['s_mod','Modulation',1],['s_vol','Volume of the selected track',0],['s_last','Last touched parameter',0],['s_scroll','Scroll the song',0]]]];
+const P1E_A={};P1E_ACT.forEach(([g,l])=>l.forEach(([k,n,b])=>P1E_A[k]={k,n,b,g}));
+
+/* ================= 4. Modes, layers and the defaults (today's Fortuan behaviour) ================= */
+const P1E_PMODES=[['note','Note'],['drum','Note · drum kit'],['session','Session']];
+const P1E_KMODES=[['device','Device'],['vol','Volume'],['pan','Pan & Send'],['track','Track'],['clip','Clip'],['browse','Browse'],['scales','Scales']];
+const P1E_MODS=[['','Nothing'],['shift','Shift'],['select','Select'],['delete','Delete']];
+const L=(v,o)=>Object.assign({v},o||{});            // bi / single LED value
+const R=(c,o)=>Object.assign({c},o||{});            // RGB palette colour
+// layers: key 'all|mod', 'p:note|mod', 'k:device|mod'
+function p1eDefaults(){
+  const m={};const put=(layer,id,o)=>{(m[layer]=m[layer]||{})[id]=o};
+  const g='all|';
+  put(g,'play',{a:'play',on:L(4),off:L(1)});put(g,'rec',{a:'record',on:L(5),off:L(1)});put(g,'stop',{a:'stop',on:L(4),off:L(1)});
+  put(g,'metro',{a:'metro',on:L(5),off:L(1)});put(g,'tap',{a:'tap',on:L(4),off:L(1)});put(g,'undo',{a:'undo',on:L(4),off:L(1)});
+  put('all|shift','undo',{a:'redo',on:L(4),off:L(1)});put('all|shift','play',{a:'loop',on:L(4),off:L(1)});
+  put(g,'new',{a:'newtrack',on:L(4),off:L(1)});put(g,'dup',{a:'duplicate',on:L(4),off:L(1)});put(g,'delete',{a:'delete',on:L(4),off:L(1)});
+  put(g,'quantize',{a:'quantize',on:L(4),off:L(1)});put(g,'double',{a:'none'});put(g,'fixed',{a:'none'});put(g,'auto',{a:'none'});
+  put(g,'device',{a:'m_device',on:L(4),off:L(1)});put(g,'vol',{a:'m_volume',on:L(4),off:L(1)});put(g,'pan',{a:'m_pan',on:L(4),off:L(1)});
+  put(g,'track',{a:'none'});put(g,'clip',{a:'none'});put(g,'browse',{a:'none'});put(g,'scales',{a:'m_scales',on:L(4),off:L(1)});
+  put(g,'note',{a:'m_note',on:L(4),off:L(1)});put(g,'session',{a:'m_session',on:L(4),off:L(1)});put(g,'shift',{a:'shift',on:L(4),off:L(1)});
+  put(g,'select',{a:'none'});put(g,'user',{a:'user'});put(g,'repeat',{a:'none'});put(g,'accent',{a:'none'});put(g,'addfx',{a:'none'});put(g,'addtrk',{a:'none'});
+  put(g,'octdn',{a:'octdn',on:L(4),off:L(1)});put(g,'octup',{a:'octup',on:L(4),off:L(1)});
+  put(g,'mute',{a:'row_mute',on:L(4),off:L(1)});put(g,'solo',{a:'row_solo',on:L(4),off:L(1)});put(g,'master',{a:'none'});
+  put(g,'in',{a:'bankL',on:L(4),off:L(1)});put(g,'out',{a:'bankR',on:L(4),off:L(1)});
+  put(g,'left',{a:'dprev',on:L(4),off:L(1)});put(g,'right',{a:'dnext',on:L(4),off:L(1)});put(g,'up',{a:'tprev',on:L(4),off:L(1)});put(g,'down',{a:'tnext',on:L(4),off:L(1)});
+  put(g,'encT',{a:'tempo'});put(g,'encS',{a:'songpos'});put(g,'encM',{a:'mastervol'});put(g,'strip',{a:'s_bend',strip:'bend'});
+  for(let i=0;i<8;i++){put(g,'up'+i,{a:'tsel',on:L(10),off:L(7)});put(g,'lo'+i,{a:'tarm',on:R(5),off:R(6)});
+    put('k:device|','enc'+i,{a:'dparam'});put('k:vol|','enc'+i,{a:'tvol'});put('k:pan|','enc'+i,{a:'tpan'});put('k:scales|','enc'+i,{a:'sc_set'});
+    put('k:track|','enc'+i,{a:'none'});put('k:clip|','enc'+i,{a:'none'});put('k:browse|','enc'+i,{a:'none'})}
+  for(let r=0;r<8;r++){put('p:session|','sc'+(43-r),{a:'seclaunch',on:L(22),off:L(19)});put('p:session|shift','sc'+(43-r),{a:'secnow',on:L(22),off:L(19)});
+    put('p:note|','sc'+(43-r),{a:'none'});put('p:drum|','sc'+(43-r),{a:'none'})}
+  // pad grids: one setting for the whole grid per pad mode, colours by role
+  const grid={note:{a:'g_key',roles:{root:R(41),inkey:R(3),out:R(0),held:R(21)}},
+    drum:{a:'g_drum',roles:{sound:R(13),empty:R(15),selsound:R(37),stepon:R(45),stepoff:R(1),playhead:R(21)}},
+    session:{a:'g_sections',roles:{has:R(-1),playing:R(21,{an:'pulse',sp:3}),queued:R(3,{an:'blink',sp:2}),empty:R(0)}}};
+  return{v:1,map:m,grid,disp:{},strip:'bend'}}
+const P1E_ROLES={note:[['root','Root note (Fortuan: the track’s colour)'],['inkey','In the key'],['out','Not in the key'],['held','Held / playing']],
+  drum:[['sound','Drum pad with a sound'],['empty','Drum pad, empty'],['selsound','Selected drum pad'],['stepon','Step on'],['stepoff','Step off'],['playhead','Playhead step']],
+  session:[['has','Section with something on this track (−1 = track colour)'],['playing','Section playing now'],['queued','Section queued'],['empty','Nothing there']]};
+
+/* ================= 5. Example song for the preview (names only) ================= */
+const P1E_TR=[['Kick',5],['Bass',45],['Drums',9],['Acid',17],['Lead',53],['Pad',37],['Pluck',29],['Vocals',57]];
+const P1E_SEC=['Intro','Build','Drop','Break','Build 2','Drop 2','Outro',''];
+const P1E_DEV=[['Venom',['Cutoff','Reso','Attack','Decay','Sustain','Release','Drive','Mix'],['2.40 kHz','38 %','4 ms','220 ms','-6.0 dB','310 ms','12 %','100 %'],[10,6,1,7,12,9,2,16]],
+  ['EQ',[]],['Delay',[]],['Reverb',[]]];
+
+/* ================= 6. State ================= */
+const P1E_KEY='p1e.v1';
+let P1E=(()=>{try{const j=JSON.parse(localStorage.getItem(P1E_KEY));if(j&&j.v===1)return j}catch(e){}return p1eDefaults()})();
+const UIx={pm:'note',km:'device',mod:'',sel:null,lcdCur:null,hit:{},touch:{},strip:-1,rot:{}};
+const p1eSave=()=>{try{localStorage.setItem(P1E_KEY,JSON.stringify(P1E))}catch(e){};p1eMirrorAll()};
+// which layer an entry comes from: pad mode, knob mode, every mode; with the held modifier first, then without
+function p1eLayers(mod){const m=mod==null?UIx.mod:mod,o=[];
+  if(m)o.push('p:'+UIx.pm+'|'+m,'k:'+UIx.km+'|'+m,'all|'+m);o.push('p:'+UIx.pm+'|','k:'+UIx.km+'|','all|');return o}
+function p1eGet(id){for(const k of p1eLayers()){const e=P1E.map[k]&&P1E.map[k][id];if(e)return{e,k}}return{e:{a:'none'},k:null}}
+const p1eLayerName=k=>{if(!k)return'not set';const[a,m]=k.split('|');const mm=m?' while holding '+P1E_MODS.find(x=>x[0]===m)[1]:'';
+  if(a==='all')return'every mode'+mm;const[t,v]=a.split(':');const n=(t==='p'?P1E_PMODES:P1E_KMODES).find(x=>x[0]===v);return(t==='p'?'pads in ':'knobs in ')+(n?n[1]:v)+mm};
+
+/* ================= 7. What is "on" in the preview ================= */
+function p1eIsOn(id){
+  const modeBtn={note:'note',drum:'note',session:'session'}[UIx.pm];if(id===modeBtn)return true;
+  const kb={device:'device',vol:'vol',pan:'pan',track:'track',clip:'clip',browse:'browse',scales:'scales'}[UIx.km];if(id===kb)return true;
+  if(UIx.mod&&id===UIx.mod)return true;
+  if(id==='metro')return true;if(id==='up1')return true;if(id==='lo0'||id==='lo3')return true;
+  if(UIx.pm==='session'&&id==='sc41')return true;
+  return!!UIx.hit[id]}
+// pad colour in the preview grid
+const P1E_SC=[0,2,3,5,7,8,10];   // C minor (natural)
+function p1ePadLed(c){
+  const G=P1E.grid[UIx.pm],rl=G.roles,held=UIx.hit[c.id];
+  if(UIx.pm==='note'){if(held)return rl.held;const semi=(c.col*5+c.row*0)%12;
+    // rows in fourths, in key: walk the scale degrees (3 scale steps up per row, as Fortuan's default "4ths")
+    const deg=c.row*3+c.col,inK=true;if(G.a==='g_chrom'){const s=(c.row*5+c.col)%12;return s===0?rl.root:P1E_SC.includes(s)?rl.inkey:rl.out}
+    return deg%7===0?rl.root:rl.inkey}
+  if(UIx.pm==='drum'){if(c.row<4&&c.col<4){const n=c.row*4+c.col;if(held)return rl.selsound;return n===0?rl.selsound:n<11?rl.sound:rl.empty}
+    if(c.row>=6){const st=(7-c.row)*8+c.col;if(st===5)return rl.playhead;return[0,4,8,12,10].includes(st)?rl.stepon:rl.stepoff}
+    if(c.row>=4&&c.col>=4)return R(0);return R(0)}
+  if(UIx.pm==='session'){const t=c.col,s=7-c.row;if(s>=7)return rl.empty;const has=(t*3+s*5)%7!==0||s===2;
+    if(s===2&&has)return rl.playing;if(s===3&&t<3)return rl.queued;if(!has)return rl.empty;return rl.has.c===-1?R(P1E_TR[t][1]):rl.has}
+  return R(0)}
+
+/* ================= 8. The screen: 4 lines x 68 characters ================= */
+// Push 1 special characters (codes) and how this page draws them
+const P1E_GL={0:'↑',1:'↓',2:'≡',3:'▍',4:'▐',5:'▮',6:'╌',7:'▣',8:'¦',9:'°',27:'♭',28:'…',29:'█',30:'→',31:'←',127:'►'};
+const P1E_GLR={};Object.entries(P1E_GL).forEach(([k,v])=>P1E_GLR[v]=+k);
+'ÄÇÖÜßàäçèéêîñöüøü'.split('').forEach((ch,i)=>{if(!P1E_GLR[ch])P1E_GLR[ch]=10+i});
+const pad8=s=>(s+'        ').slice(0,8);
+const p1eCells=a=>{let o='';for(let b=0;b<4;b++)o+=pad8(a[b*2]||'')+pad8(a[b*2+1]||'')+' ';return o};   // 8 fields -> 68 chars (Fortuan's p1Cell8)
+const p1eBlocks=a=>a.map(x=>(String(x)+' '.repeat(17)).slice(0,16)+' ').join('');                      // 4 blocks of 16 (Fortuan's p1Cell)
+const p1eBar=n=>{let s='';for(let i=0;i<8;i++){const v=n-i*2;s+=v>=2?'▮':v===1?'▍':'╌'}return s};        // 0..16
+// what Fortuan's Push driver shows today (from Ilja's photos of his Push, 9 Dec 2026)
+function p1eDispDefault(km){
+  const T=['Kick','>Bass','Riff','Riff 169','Pad','Hats','Open hat','Clap'];
+  if(km==='device')return[p1eCells(['A Pos','B Pos','Uni','Detune','Cutoff','Reso','Drive','Drive']),p1eCells(['39%','85%','1','76%','20.0 kHz','79%','65%','73%']),
+    p1eBlocks(['Bass','Venom 2/3','Bank 1 of 3','A minor, Oct 2']),p1eCells(T)];
+  if(km==='vol')return[p1eCells(T),p1eCells(['-18.8','-23.2','-17.1','-9.6','-15.8','-9.7','-11.4','-20.3']),p1eBlocks(['Now: Drop','','Launch: Next bar','Note: back']),p1eBlocks(['Drop 2 (Drop','','',''])];
+  if(km==='pan')return[p1eCells(T),p1eCells(['C','12L','C','30R','8R','C','25L','C']),p1eCells(['╌╌╌▐▍╌╌╌','╌╌▮▮▍╌╌╌','╌╌╌▐▍╌╌╌','╌╌╌▐▮▮▮╌','╌╌╌▐▮╌╌╌','╌╌╌▐▍╌╌╌','╌╌▮▮▍╌╌╌','╌╌╌▐▍╌╌╌']),p1eBlocks(['Pan','','',''])];
+  if(km==='scales')return[p1eCells(['Root','Scale','Layout','Rows','Velocity','Pressure','Strip','Octave']),p1eCells(['A','minor','In key','Fourths','Linear','Off','Pitch be','2']),
+    p1eCells([]),p1eBlocks(['Turn to change','','','Scales: back'])];
+  if(km==='track')return[p1eCells(['Input','Monitor','Output','Colour','','','','']),p1eCells(['All Ins','Auto','Master','Blue','','','','']),p1eBlocks(['Bass','','','planned']),p1eCells(T)];
+  if(km==='clip')return[p1eCells(['Position','Length','Offset','Loop','Transp.','Detune','Gain','Warp']),p1eCells(['1.1.1','4.0.0','0.0.0','On','0 st','0 ct','0.0 dB','Beats']),p1eBlocks(['Drop: Bass','','','planned']),p1eCells(T)];
+  if(km==='browse')return[p1eCells(['Sounds','Drums','Effects','Samples','','','','']),p1eCells(['>Bass','Kits','Delay','Loops','','','','']),p1eCells(['Keys','Single','EQ','One-shot','','','','']),p1eBlocks(['','','planned','Load'])];
+  return['','','',''].map(()=>p1eCells([]))}
+const p1eDisp=()=>P1E.disp[UIx.km]||p1eDispDefault(UIx.km);
+
+/* ================= 9. Drawing ================= */
+const $=s=>document.querySelector(s),push=$('#push');
+const px=v=>v*P1E_S+'px';
+const P1E_ICON={rec:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>',play:'<svg viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z"/></svg>',
+  in:'<svg viewBox="0 0 24 24"><path d="M4 5v6h14m-4-4 4 4-4 4"/></svg>',out:'<svg viewBox="0 0 24 24"><path d="M20 5v6H6m4-4-4 4 4 4"/></svg>',
+  up:'<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',down:'<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  left:'<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',right:'<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>'};
+function p1eBuild(){
+  push.innerHTML='';
+  const lbl=(t,x,y,w)=>{const d=document.createElement('div');d.className='lbl';d.textContent=t;d.style.left=px(x);d.style.top=px(y);d.style.width=px(w);push.appendChild(d)};
+  {const u=P1E_BY.up,dn=P1E_BY.down,b=document.createElement('div');b.id='arwbed';const cx=u.x+u.w/2,cy=(u.y+dn.y+dn.h)/2,sz=24;
+   b.style.left=px(cx-sz/2);b.style.top=px(cy-sz/2);b.style.width=b.style.height=px(sz);push.appendChild(b)}
+  for(const c of P1E_CTL){
+    const d=document.createElement('div');d.dataset.id=c.id;d.style.left=px(c.x);d.style.top=px(c.y);d.style.width=px(c.w);d.style.height=px(c.h);
+    if(c.kind==='pad'){d.className='c pad'+(c.cut?' cut-'+c.cut:'');d.innerHTML='<div class="l"></div>'}
+    else if(c.kind==='enc'){d.className='c enc'+(c.small?' small':'')}
+    else if(c.kind==='strip'){d.className='c strip';d.innerHTML=Array.from({length:24},(_,i)=>'<i style="top:'+(4+(23-i)*(c.h*P1E_S-8)/23)+'px"></i>').join('')}
+    else if(c.kind==='lcd'){d.className='c';d.id='lcd';d.innerHTML=[0,1,2,3].map(s=>'<div class="sg">'+[0,1,2,3].map(l=>'<div class="ln" data-l="'+l+'">'+
+      Array.from({length:17},(_,k)=>'<span class="ch" data-col="'+(s*17+k)+'"></span>').join('')+'</div>').join('')+'</div>').join('')}
+    else if(c.grp==='up'||c.grp==='lo'){d.className='c btn row';d.innerHTML='<div class="l"></div>'}
+    else if(c.arrow){d.className='c btn ctr arw';d.innerHTML=P1E_ICON[c.arrow]}
+    else if(c.icon){d.className='c btn ctr';d.innerHTML=P1E_ICON[c.icon]}
+    else{d.className='c btn';d.innerHTML='<span>'+c.label.replace(' ','<br>').replace('Pan<br>&','Pan &amp;<br>')+'</span>'}
+    push.appendChild(d);c.el=d}
+  lbl('Tempo',16,92,16);lbl('Swing',41.5,92,16);
+  const lg=document.createElement('div');lg.className='logo';lg.textContent='Ableton';lg.style.left=px(12);lg.style.top=px(10);push.appendChild(lg);
+  p1eFit()}
+function p1eFit(){const st=$('#stage'),W=st.clientWidth-36,H=st.clientHeight-50,s=Math.min(W/1110,H/876,1.4);
+  const f=$('#fit');f.style.transform='scale('+s+')';f.style.left=((st.clientWidth-1110*s)/2)+'px';f.style.top=((st.clientHeight-876*s)/2-8)+'px'}
+addEventListener('resize',p1eFit);
+function p1eApplyLook(c,el,v){
+  const lk=p1eLook(c,v);const tgt=(c.kind==='pad'||c.grp==='up'||c.grp==='lo')?el.querySelector('.l'):el;
+  tgt.classList.remove('bS','bF','pS','pF');
+  if(c.kind==='pad'||c.grp==='up'||c.grp==='lo'){
+    if(!lk){tgt.style.opacity=0;return}
+    const shown=lk.col.toUpperCase()==='#FFFFFF'?'#f6e3ea':lk.col;
+    tgt.style.background=c.kind==='pad'?'radial-gradient(circle at 50% 45%,#ffffff55,transparent 70%),'+shown:shown;tgt.style.opacity=lk.alpha;
+    tgt.style.boxShadow=c.kind==='pad'?'0 0 14px '+lk.col+'aa, inset 0 0 8px #fff3':'0 0 8px '+lk.col;
+    if(lk.anim)tgt.classList.add(lk.anim);return}
+  // labelled buttons: the label is backlit
+  if(!lk){el.style.color='#3a3b40';el.style.textShadow='none';return}
+  const col=lk.col;el.style.color=lk.alpha<1?col+'88':col;el.style.textShadow=lk.alpha<1?'none':'0 0 6px '+col+'aa';if(lk.anim)el.classList.add(lk.anim)}
+function p1eRender(){
+  for(const c of P1E_CTL){const el=c.el;if(!el)continue;el.classList.toggle('sel',UIx.sel===c.id);el.classList.toggle('hit',!!UIx.hit[c.id]&&c.kind!=='pad');
+    if(c.kind==='pad'){p1eApplyLook(c,el,p1ePadLed(c));continue}
+    if(c.kind==='enc'){el.style.setProperty('--rot',(UIx.rot[c.id]||0)+'deg');el.classList.toggle('touch',!!UIx.touch[c.id]);continue}
+    if(c.kind==='strip'){const iz=el.querySelectorAll('i');const mode=P1E.strip;iz.forEach((x,i)=>{x.className=UIx.strip>=0?(Math.abs(i-UIx.strip)<1?'f':''):(mode==='bend'?(i===11||i===12?'f':''):(i<8?'d':''))});continue}
+    if(c.kind==='lcd'){p1eRenderLcd();continue}
+    const {e}=p1eGet(c.id);const on=p1eIsOn(c.id);
+    if(!e||e.a==='none'){p1eApplyLook(c,el,null);continue}
+    p1eApplyLook(c,el,on?(e.on||e.off):(e.off||null))}
+  p1eSeg();p1eSide()}
+function p1eRenderLcd(){const D=p1eDisp(),cur=UIx.lcdCur;
+  document.querySelectorAll('#lcd .ln').forEach(ln=>{const l=+ln.dataset.l;ln.querySelectorAll('.ch').forEach(ch=>{const col=+ch.dataset.col;ch.textContent=(D[l]||'')[col]||' ';
+    const cell=p1eCellOf(col);ch.classList.toggle('cell',!!cur&&cur.l===l&&cur.cell===cell)})})}
+// 8 fields per line, starting at columns 0, 8, 17, 25, 34, 42, 51, 59 (as Fortuan writes them)
+const P1E_CELL0=[0,8,17,25,34,42,51,59];
+const p1eCellOf=col=>{let k=0;for(let i=0;i<8;i++)if(col>=P1E_CELL0[i])k=i;return k};
+
+/* ================= 10. Top bar ================= */
+function p1eSeg(){
+  const mk=(id,list,cur,set)=>{const s=$(id);s.querySelectorAll('button').forEach(b=>b.remove());
+    list.forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.className=k===cur?'on':'';b.onclick=()=>{set(k);p1eRender();p1eMirrorAll()};s.appendChild(b)})};
+  mk('#segPad',P1E_PMODES,UIx.pm,k=>UIx.pm=k);mk('#segKnob',P1E_KMODES,UIx.km,k=>{UIx.km=k;UIx.lcdCur=null});mk('#segMod',P1E_MODS,UIx.mod,k=>UIx.mod=k)}
+
+/* ================= 11. The side panel ================= */
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+function p1eActSelect(cur,filter){
+  let h='<select id="sAct">';for(const[g,l]of P1E_ACT){const f=l.filter(x=>!filter||filter(x[0]));if(!f.length)continue;h+='<optgroup label="'+esc(g)+'">';
+    for(const[k,n,b]of f)h+='<option value="'+k+'"'+(k===cur?' selected':'')+'>'+esc(n)+(b?'':' · planned')+'</option>';h+='</optgroup>'}return h+'</select>'}
+function p1eLedPicker(c,v,slot){
+  if(c.led==='rgb'){const cur=v||R(0);let h='<div class="sw" data-slot="'+slot+'">';
+    P1E_PAL.forEach((col,i)=>h+='<i style="background:'+col+'" title="Colour '+i+'" data-c="'+i+'" class="'+((cur.c|0)===i?'on':'')+'"></i>');h+='</div>';
+    h+='<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="an"><option value="">Steady</option><option value="pulse"'+(cur.an==='pulse'?' selected':'')+'>Pulse</option><option value="blink"'+(cur.an==='blink'?' selected':'')+'>Blink</option></select>'+
+      '<select data-slot="'+slot+'" data-k="sp">'+P1E_SPD.map((s,i)=>'<option value="'+i+'"'+((cur.sp|0)===i?' selected':'')+'>every '+s+' note</option>').join('')+'</select></div>';
+    if(cur.c===-1)h+='<div class="note">Uses the track’s own colour.</div>';return h}
+  if(c.led==='bi'){const n=(v&&v.v)|0;let h='<div class="bi" data-slot="'+slot+'"><span></span>'+['Dim','Dim ~','Dim ~~','Bright','Bright ~','Bright ~~'].map(s=>'<span style="text-align:center">'+s+'</span>').join('');
+    P1E_BI.forEach(([nm,col],k)=>{h+='<span>'+nm+'</span>';for(let s=0;s<6;s++){const val=k*6+s+1;h+='<i data-v="'+val+'" class="'+(n===val?'on ':'')+(s%3===1?'bS':s%3===2?'bF':'')+'" style="background:'+col+';opacity:'+(s<3?.45:1)+'" title="'+nm+', '+P1E_BIST[s]+'"></i>'}});
+    h+='</div><div class="st" style="margin-top:6px"><button data-slot="'+slot+'" data-v="0" class="'+(n?'':'on')+'">Off</button></div><div class="note">~ slow blink, ~~ fast blink. This row has only red and green LEDs (amber and yellow are both mixed).</div>';return h}
+  if(c.led==='single'){const n=(v&&v.v)|0;return'<div class="st" data-slot="'+slot+'">'+P1E_SGL.map((s,i)=>'<button data-v="'+i+'" class="'+(n===i?'on':'')+'">'+s+'</button>').join('')+'</div>'}
+  return''}
+function p1eSide(){
+  const sd=$('#side');const id=UIx.sel;
+  if(!id){sd.innerHTML='<h2>Push 1</h2><div class="sub">Click any pad, button, knob, the touch strip or the screen.</div>'+
+    '<h3>What you see</h3><div class="note">The lights and the screen show what the Push would show in the modes picked at the top: '+esc(P1E_PMODES.find(x=>x[0]===UIx.pm)[1])+' on the pads, '+esc(P1E_KMODES.find(x=>x[0]===UIx.km)[1])+' on the knobs and screen'+(UIx.mod?', while holding '+esc(UIx.mod):'')+'.</div>'+
+    '<h3>Tags</h3><div class="note"><span class="tag built">today</span> Fortuan already does this.<br><span class="tag plan">planned</span> Not built yet, the editor keeps your choice.<br><span class="tag inf">position guessed</span> Where the button sits is a guess until checked against a photo.</div>'+
+    '<h3>Your Push</h3><div class="note">Connect Push lets you press a control on the real Push to pick it here. Show on Push puts these lights and this screen on it (close Fortuan 4:2:1 first, both cannot talk to it at once).</div>';return}
+  const c=P1E_BY[id];
+  let h='<h2>'+esc(c.arrow||c.label)+(c.inf?'<span class="tag inf">position guessed</span>':'')+'</h2><div class="sub">'+esc(p1eAddr(c))+'</div>';
+  if(c.kind==='lcd'){sd.innerHTML=h+p1eLcdPanel();p1eLcdWire();return}
+  if(c.kind==='pad'){const G=P1E.grid[UIx.pm];
+    h+='<h3>Pad grid in '+esc(P1E_PMODES.find(x=>x[0]===UIx.pm)[1])+'</h3>'+p1eActSelect(G.a,k=>k.startsWith('g_'))+'<div class="note">The 64 pads work as one grid. Pick the other pad modes at the top to set their grid.</div>';
+    h+='<h3>Pad colours</h3>';for(const[r,n]of P1E_ROLES[UIx.pm])h+='<div class="ledbox"><b>'+esc(n)+'</b>'+p1eLedPicker(c,G.roles[r],'role:'+r)+'</div>';
+    sd.innerHTML=h;p1eSideWire(c);return}
+  const {e,k}=p1eGet(id);const A=P1E_A[e.a]||P1E_A.none;
+  const axisKey=c.axis==='pad'?'p:'+UIx.pm:c.axis==='knob'?'k:'+UIx.km:'all';
+  const tgtDefault=(k&&k.split('|')[0])||axisKey;
+  h+='<h3>Does</h3>'+p1eActSelect(e.a,c.kind==='enc'?null:x=>!x.startsWith('g_'))+'<div class="note">'+(A.b?'<span class="tag built">today</span> ':'<span class="tag plan">planned</span> ')+'Set for '+esc(p1eLayerName(k))+'.</div>';
+  h+='<h3>Change it for</h3><select id="sLayer">'+[['all','Every mode'],['p:'+UIx.pm,'Pads in '+P1E_PMODES.find(x=>x[0]===UIx.pm)[1]+' only'],['k:'+UIx.km,'Knobs in '+P1E_KMODES.find(x=>x[0]===UIx.km)[1]+' only']]
+    .map(([v,n])=>'<option value="'+v+'"'+(v===tgtDefault?' selected':'')+'>'+esc(n)+(UIx.mod?', holding '+esc(UIx.mod):'')+'</option>').join('')+'</select>';
+  if(c.kind==='enc')h+='<div class="note">Touching the knob shows its name and value across its column on the screen (Fortuan does this today).</div>';
+  if(c.kind==='strip'){h+='<h3>Lights</h3><div class="note">The strip has 24 lights. In Pitch bend the middle is lit; for volume or a parameter it fills like a bar.</div>'}
+  if(c.led!=='none'&&c.led!=='strip'){h+='<h3>Light</h3><div class="ledbox"><b>When on (active, selected, playing)</b>'+p1eLedPicker(c,e.on,'on')+'</div><div class="ledbox"><b>When off but usable</b>'+p1eLedPicker(c,e.off,'off')+'</div>';
+    if(c.led==='single')h+='<div class="note">This button has one LED colour'+(c.col?'':' (the real hue gets checked against your photo)')+': only off, dim and bright, steady or blinking.</div>'}
+  sd.innerHTML=h;p1eSideWire(c)}
+function p1eAddr(c){const p=[];if(c.msg==='cc')p.push('CC '+c.num);if(c.msg==='note')p.push('Note '+c.num);if(c.msg==='pb')p.push('Pitch bend');if(c.touch!=null)p.push('touch note '+c.touch);
+  p.push({rgb:'full-colour light',bi:'red / amber / yellow / green light',single:'single-colour light',none:'no light',strip:'24 lights'}[c.led]||'');if(c.kind==='lcd')return'4 lines × 68 characters, in 4 blocks of 17';return p.join(' · ')}
+function p1eEdit(c,fn){ // write into the chosen layer
+  const lay=($('#sLayer')&&$('#sLayer').value||'all')+'|'+UIx.mod;const cur=p1eGet(c.id).e;
+  const m=P1E.map[lay]=P1E.map[lay]||{};const e=m[c.id]=m[c.id]||JSON.parse(JSON.stringify(cur));fn(e);p1eSave();p1eRender()}
+function p1eSideWire(c){
+  const sd=$('#side');
+  const sa=sd.querySelector('#sAct');if(sa)sa.onchange=()=>{if(c.kind==='pad'){P1E.grid[UIx.pm].a=sa.value;p1eSave();p1eRender();return}
+    p1eEdit(c,e=>{e.a=sa.value;if(c.led!=='none'&&sa.value!=='none'){if(!e.on)e.on=c.led==='rgb'?R(5):c.led==='bi'?L(10):L(4);if(!e.off)e.off=c.led==='rgb'?R(6):c.led==='bi'?L(7):L(1)}})};
+  const setv=(slot,fn)=>{if(slot.startsWith('role:')){const r=slot.slice(5),G=P1E.grid[UIx.pm];G.roles[r]=G.roles[r]||R(0);fn(G.roles[r]);p1eSave();p1eRender();return}
+    p1eEdit(c,e=>{e[slot]=e[slot]||(c.led==='rgb'?R(0):L(0));fn(e[slot])})};
+  sd.querySelectorAll('.sw').forEach(w=>w.onclick=ev=>{const i=ev.target.dataset.c;if(i==null)return;setv(w.dataset.slot,o=>o.c=+i)});
+  sd.querySelectorAll('select[data-slot]').forEach(s=>s.onchange=()=>setv(s.dataset.slot,o=>{if(s.dataset.k==='an'){o.an=s.value||undefined}else o.sp=+s.value}));
+  sd.querySelectorAll('.bi').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot,o=>o.v=+v)});
+  sd.querySelectorAll('.st').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot||ev.target.dataset.slot,o=>o.v=+v)});
+  if(c.kind==='strip'&&sa)sa.addEventListener('change',()=>{P1E.strip=sa.value==='s_bend'?'bend':'bar';p1eSave();p1eRender()})}
+// screen editor
+function p1eLcdPanel(){const cur=UIx.lcdCur||{l:0,cell:0};const D=p1eDisp(),c0=P1E_CELL0[cur.cell];
+  const txt=(D[cur.l]||'').slice(c0,c0+8);
+  return'<h3>Screen in '+esc(P1E_KMODES.find(x=>x[0]===UIx.km)[1])+'</h3><div class="note">Line '+(cur.l+1)+', above knob '+(cur.cell+1)+'. 8 characters per knob; the Push has a fixed font.</div>'+
+    '<input class="kbd" id="lcdIn" maxlength="8" value="'+esc(txt)+'" style="margin-top:6px"><div class="glyphs">'+
+    Object.values(P1E_GL).map(g=>'<button data-g="'+g+'" title="Push character">'+g+'</button>').join('')+'</div>'+
+    '<div class="note">► marks the selected item, █ in front of a name means automated, ▮ ▍ ╌ build value bars.</div>'+
+    '<h3>Lines</h3><div class="note">Usual layout: 1 names, 2 values, 3 bars, 4 tracks or devices (as Ableton and Fortuan do today). Live values (names, levels) come from the song; what you type here is the look.</div>'+
+    '<div class="st" style="margin-top:8px"><button id="lcdReset">Reset this screen</button></div>'}
+function p1eLcdWire(){const inp=$('#lcdIn');if(!inp)return;
+  const write=v=>{const cur=UIx.lcdCur||{l:0,cell:0};const D=p1eDisp().slice();const c0=P1E_CELL0[cur.cell];const s=(D[cur.l]||' '.repeat(68)).split('');const t=pad8(v);
+    for(let i=0;i<8;i++)s[c0+i]=t[i];D[cur.l]=s.join('');P1E.disp[UIx.km]=D;p1eSave();p1eRenderLcd()};
+  inp.oninput=()=>write(inp.value);inp.focus();
+  document.querySelectorAll('.glyphs button').forEach(b=>b.onmousedown=ev=>{ev.preventDefault();const p=inp.selectionStart;inp.value=(inp.value.slice(0,p)+b.dataset.g+inp.value.slice(p)).slice(0,8);inp.setSelectionRange(p+1,p+1);write(inp.value)});
+  $('#lcdReset').onclick=()=>{delete P1E.disp[UIx.km];p1eSave();p1eRender()};
+  inp.onkeydown=ev=>{if(ev.key==='Tab'||ev.key==='Enter'){ev.preventDefault();const cur=UIx.lcdCur||{l:0,cell:0};let n=cur.cell+(ev.shiftKey?-1:1),l=cur.l;if(n>7){n=0;l=(l+1)%4}if(n<0){n=7;l=(l+3)%4}UIx.lcdCur={l,cell:n};p1eRender()}}}
+
+/* ================= 12. Clicks on the drawing ================= */
+const P1E_GOTO={note:['pm','note'],session:['pm','session'],device:['km','device'],vol:['km','vol'],pan:['km','pan'],track:['km','track'],clip:['km','clip'],browse:['km','browse'],scales:['km','scales'],
+  shift:['mod','shift'],select:['mod','select'],delete:['mod','delete']};
+push.addEventListener('click',ev=>{const el=ev.target.closest('.c');if(!el)return;const id=el.dataset.id;
+  if(id==='lcd'){const ch=ev.target.closest('.ch'),ln=ev.target.closest('.ln');if(ch&&ln)UIx.lcdCur={l:+ln.dataset.l,cell:p1eCellOf(+ch.dataset.col)}}
+  UIx.sel=id;p1eRender()});
+push.addEventListener('dblclick',ev=>{const el=ev.target.closest('.c');if(!el)return;const g=P1E_GOTO[el.dataset.id];if(!g)return;
+  if(g[0]==='mod')UIx.mod=UIx.mod===g[1]?'':g[1];else if(el.dataset.id==='note'&&UIx.pm==='note')UIx.pm='drum';else UIx[g[0]]=g[1];p1eRender();p1eMirrorAll()});
+addEventListener('keydown',ev=>{if(ev.key==='Escape'&&document.activeElement.tagName!=='INPUT'){UIx.sel=null;UIx.lcdCur=null;p1eRender()}});
+
+/* ================= 13. Export / import / reset ================= */
+$('#bExport').onclick=()=>{const b=new Blob([JSON.stringify(P1E,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='push1-mapping.json';a.click()};
+$('#bImport').onclick=()=>$('#fImport').click();
+$('#fImport').onchange=ev=>{const f=ev.target.files[0];if(!f)return;f.text().then(t=>{try{const j=JSON.parse(t);if(j.v!==1)throw 0;P1E=j;p1eSave();p1eRender()}catch(e){alertBox('That file is not a Push 1 mapping.')}})};
+$('#bReset').onclick=()=>{if($('#bReset').dataset.arm){P1E=p1eDefaults();p1eSave();delete $('#bReset').dataset.arm;$('#bReset').textContent='Reset';p1eRender()}else{$('#bReset').dataset.arm=1;$('#bReset').textContent='Click again to reset';setTimeout(()=>{delete $('#bReset').dataset.arm;$('#bReset').textContent='Reset'},3000)}};
+const alertBox=t=>{$('#midiSt').textContent=t};
+
+/* ================= 14. The real Push (Web MIDI) ================= */
+const P1E_M={acc:null,in:null,out:null,mirror:false,clock:0,last:{}};
+const SX=[0xF0,0x47,0x7F,0x15];
+async function p1eConnect(){
+  if(!navigator.requestMIDIAccess){alertBox('This browser has no MIDI. Use Chrome or the Fortuan app.');return}
+  try{P1E_M.acc=await navigator.requestMIDIAccess({sysex:true})}catch(e){alertBox('MIDI not allowed: '+e.message);return}
+  const pick=list=>{const a=[...list.values()].filter(p=>/push/i.test(p.name)&&!/push ?[23]/i.test(p.name));return a.find(p=>/live|MIDIIN\b|^Ableton Push$/i.test(p.name))||a[0]||null};
+  P1E_M.in=pick(P1E_M.acc.inputs);P1E_M.out=pick(P1E_M.acc.outputs);
+  if(!P1E_M.in){alertBox('No Push 1 found. Plug it in and press Connect again.');return}
+  P1E_M.in.onmidimessage=p1eIn;$('#bConn').classList.add('on');alertBox('Connected: '+P1E_M.in.name+'. Press a control on the Push.')}
+function p1eIn(ev){const d=ev.data,st=d[0]&0xF0;let c=null,press=false;
+  if(st===0x90||st===0x80){const on=st===0x90&&d[2]>0;c=P1E_NOTE[d[1]];if(!c)return;
+    if(c.kind==='enc'){UIx.touch[c.id]=on;if(on)UIx.sel=c.id}else if(c.kind==='strip'){if(!on)UIx.strip=-1}else{UIx.hit[c.id]=on;press=on}}
+  else if(st===0xB0){c=P1E_CC[d[1]];if(!c)return;
+    if(c.kind==='enc'){const dv=d[2]<64?d[2]:d[2]-128;UIx.rot[c.id]=((UIx.rot[c.id]||0)+dv*4)%360;UIx.sel=c.id}else{UIx.hit[c.id]=d[2]>0;press=d[2]>0}}
+  else if(st===0xE0){const v=(d[2]<<7)|d[1];UIx.strip=Math.round(v/16383*23);UIx.sel='strip'}
+  else if(st===0xA0||st===0xD0)return;
+  if(press&&c){UIx.sel=c.id;const g=P1E_GOTO[c.id];if(g&&g[0]!=='mod'){UIx[g[0]]=g[1];p1eMirrorAll()}if(g&&g[0]==='mod')UIx.mod=g[1]}
+  if(c&&!press&&P1E_GOTO[c.id]&&P1E_GOTO[c.id][0]==='mod')UIx.mod='';
+  p1eRender()}
+const p1eSend=b=>{try{P1E_M.out&&P1E_M.out.send(b)}catch(e){}};
+function p1eMirrorAll(){
+  if(!P1E_M.mirror||!P1E_M.out)return;
+  // the screen
+  const D=p1eDisp();D.forEach((s,l)=>{const codes=[...(s+' '.repeat(68)).slice(0,68)].map(ch=>P1E_GLR[ch]!=null?P1E_GLR[ch]:(ch.charCodeAt(0)<127?ch.charCodeAt(0):63));
+    p1eSend(SX.concat([0x18+l,0,0x45,0],codes,[0xF7]))});
+  // lights
+  for(const c of P1E_CTL){if(c.kind==='enc'||c.kind==='lcd'||c.kind==='strip')continue;
+    let v;if(c.kind==='pad')v=p1ePadLed(c);else{const {e}=p1eGet(c.id);v=(!e||e.a==='none')?null:(p1eIsOn(c.id)?(e.on||e.off):e.off)}
+    if(c.led==='rgb'){const col=v?(v.c===-1?0:v.c|0):0;const st=c.msg==='note'?0x90:0xB0;p1eSend([st,c.num,col]);
+      if(v&&v.an){const ch=(v.an==='pulse'?6:11)+Math.min(4,v.sp|0);p1eSend([st|ch,c.num,v.an==='blink'?0:Math.max(1,col)])}}
+    else p1eSend([0xB0,c.num,v?v.v|0:0])}}
+$('#bConn').onclick=p1eConnect;
+$('#bMirror').onclick=async()=>{if(!P1E_M.out)await p1eConnect();if(!P1E_M.out)return;P1E_M.mirror=!P1E_M.mirror;$('#bMirror').classList.toggle('on',P1E_M.mirror);
+  clearInterval(P1E_M.clock);if(P1E_M.mirror){p1eMirrorAll();P1E_M.clock=setInterval(()=>p1eSend([0xF8]),1000/48)}else{for(let l=0;l<4;l++)p1eSend(SX.concat([0x1C+l,0,0,0xF7]))}};
+
+p1eBuild();
+// #pm=session&km=vol&sel=lcd opens the editor on that view (links from Settings later, and screenshots)
+{const h=new URLSearchParams(location.hash.slice(1));if(h.get('pm'))UIx.pm=h.get('pm');if(h.get('km'))UIx.km=h.get('km');if(h.get('mod'))UIx.mod=h.get('mod');if(h.get('sel'))UIx.sel=h.get('sel')}
+p1eRender();
+window.P1E_DEBUG={P1E_CTL,get state(){return P1E},UIx,p1eRender};
+</script>
+</body>
+</html>
