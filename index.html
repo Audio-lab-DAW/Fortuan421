@@ -8542,7 +8542,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.934',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.935',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -52141,6 +52141,31 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
  Q+'.lfxT>.tc>*,'+Q+'.lfxB>.tc>*{display:none!important}'+Q+'.lfxL>.tc>*,'+Q+'.lfxR>.tc>*{display:block!important}'+
  Q+' .zm .zw>.zr1{display:flex!important}'+Q+'.lfxNT.lfxNT .zm .zw>.zr1{display:none!important}';
  document.head.appendChild(st)}
+/* live fix (9 Dec, the user: "when you press Everything, it doesn't show everything, and the drag and drop underneath breaks"): a ready-made layout
+   (or Reset) kept the squares of the layout picked before it, so controls the new one adds had no square and never showed (Everything, Mixing's
+   sends and output). Picking one now lays it out afresh; any shown control still without a square (older saved layouts, a track's own moves on top
+   of the shared layout) gets the first free one. The tray's 'Every control is on the track' line spans the whole tray instead of one square,
+   and the Track icon tile (and its drag ghost) shows in the tray when the layout hides the icon. */
+/* Mixing: Mute and Solo side by side under the volume, the round pan dial, sends and output next to the name and volume */
+const TCPPOS={mix:{icon:[0,0],title:[2,0],pan:[6,0],level:[9,0],vol:[2,1],sends:[6,1],out:[7,1],mute:[2,2],solo:[4,2]}};
+function tcpFill(c){if(!c||!c.pos||!Array.isArray(c.order))return c;const pos=Object.assign({},c.pos),used=new Set(),miss=[];
+  for(const k of c.order){if(k==='strip')continue;const q=pos[k];if(q&&ufGdFits(k,q,c,used)){for(const x of ufGdCells(k,q,c))used.add(x)}else miss.push(k)}
+  if(!miss.length)return c;for(const k of miss){const q=ufGdFree(k,c,used);if(!q){delete pos[k];continue}pos[k]=q;for(const x of ufGdCells(k,q,c))used.add(x)}c.pos=pos;return c}
+{const _g=hczGet;hczGet=function(){const c=_g.apply(this,arguments);try{return tcpFill(c)}catch(e){return c}}}
+{const _s=hczSet;hczSet=function(patch,quiet){const pk=LFHG.pk,fresh=patch===HCZD||(pk&&pk!=='custom'&&HCZP[pk]),r=_s.apply(this,arguments);if(!fresh)return r;
+  try{lfHgWith(lfHgSlot(),()=>{if(!UI.hcz)return;const c=hczGet();const L=TCPPOS[pk],ok=L&&c.order.every(k=>k==='strip'||L[k]);UI.hcz.pos=tcpFill(Object.assign({},c,{pos:ok?JSON.parse(JSON.stringify(L)):lfHgDef(Object.assign({},c,{pos:null}))})).pos});saveUI();renderHeaders();if(quiet)hczCardSync();else hczEdSync()}catch(e){console.error('track controls layout',e)}return r}}
+/* the lit layout button follows the layout being edited (Compact has its own), and with Per track on in Compact the picture shows the selected
+   track: the Compact copy is drawn after a fresh render of the headers, which had put the selection back on it */
+{const _s=hczEdSync;hczEdSync=function(){const r=_s.apply(this,arguments),p=document.getElementById('hczEd');if(!p||p.hidden)return r;
+  try{const mode=lfHgWith(lfHgSlot(),()=>lfHg2().mode)||'std';for(const b of p.querySelectorAll('.zpg .zpb[data-zp]')){const on=b.dataset.zp===mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));if(b.getAttribute('role')==='tab')b.setAttribute('aria-selected',String(on))}}catch(e){console.error('track controls',e)}return r}}
+const TCP={sw:null};
+/* Per track: a track whose own layout hides the icon (or shows it while the shared one hides it). The #hdrin rules say :not(.hczM) so that
+   hczCss does not copy them onto the editor's small copies (the tray tiles must keep their icon) */
+{const _c=lfPtCls;lfPtCls=function(h,c){const r=_c.apply(this,arguments);try{const on=c.order.includes('icon');h.classList.toggle('tcpNI',!on);h.classList.toggle('tcpYI',on)}catch(e){}return r}}
+{const st=document.createElement('style');const H='html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin:not(.hczM)',E='html body #hczEd#hczEd#hczEd#hczEd#hczEd#hczEd ';st.textContent=H+' .hdr.hdr.lfx.tcpNI .ms,'+E+'.hczM .hdr.hdr.lfx.tcpNI .ms{display:none!important}'+H+'.zicH .hdr.hdr.lfx.tcpYI .ms,'+E+'.hczM.zicH .hdr.hdr.lfx.tcpYI .ms{display:flex!important}'+H+'.zicH .hdr.hdr:not(.tcpYI) .ms,'+E+'.lfzlive.zicH .hdr.hdr:not(.tcpYI) .ms{display:none!important}'+'html body :is(#hczNone,.hczM).zbare.zbare.zicH .hdr.hdr .ms{display:flex!important}';document.head.appendChild(st)}
+{const _r=renderHeaders;renderHeaders=function(){const r=_r.apply(this,arguments);if(TCP.sw&&LFHG.hdrAs)try{for(const h of hdrin.querySelectorAll('.hdr')){const t=trkById(h.dataset.id);if(t&&(t.kind==='inst'||t.kind==='audio'))h.classList.toggle('sel',h.dataset.id!==TCP.sw)}}catch(e){}return r}}
+{const _l=lfHczLive;lfHczLive=function(){const w=TCP.sw;TCP.sw=lfHgEdOpen()&&selT&&selT!=='__m'?selT:null;try{return _l.apply(this,arguments)}finally{TCP.sw=w}}}
+{const st=document.createElement('style');st.textContent='html body #hczEd#hczEd#hczEd#hczEd .ztray.lfhgtr>.zenone{grid-column:1/-1!important;grid-row:span 2!important;align-self:center!important;justify-self:center!important;text-align:center!important;white-space:normal!important;padding:0 10px!important;margin:0!important;line-height:1.35!important;color:#8b909c}';document.head.appendChild(st)}
 /* live fix: the Envelope editor button on a lane opens a small editor next to the pointer, like a drop-down: only that lane's envelope
    (its shape and controls, without the list of all envelopes), sized to what it shows, not resizable. Another lane's button switches it to that envelope. */
 const LFEV={x:0,y:0,one:false};
