@@ -16098,3 +16098,7 @@ Summary line: task GEM: added plain-language user manual page for Pitch Correcti
 - ci_local.sh --app: PASS 66/66 checks + the packaged app 3/3 runs on 2 cores; lint clean; start-up smoke PASS. Build requested (v0.945).
 - Test on your Mac (after the new build): 1. Put Pitch Correction on a vocal track, play: the white detected line, the green corrected line and the note with cents move. 2. Pitch & Formant on a sung or played note: the keyboard lights the detected note (blue) next to the shifted one (gold). 3. Stop: the read-outs go quiet, no stray note.
 Summary line: task NB: Pitch & Formant and Pitch Correction displays now follow 421Thalamus (alengine 1.35, v0.945); build requested.
+
+## task NB (9 Dec 2026, 17:45 Brussels)
+- native-app-156 is out: alengine 1.35 (Pitch & Formant and Pitch Correction displays from 421Thalamus), built from the 17:07 Brussels request. No new 'NB needs' or 'NB: please request a build' (PHYUI v0.946 is page only); N1 part 4, W5 ASIO and CLAP still wait for the user. No native code changed, no build requested.
+Summary line: task NB: native-app-156 (= 1.35) out; nothing new to build.
