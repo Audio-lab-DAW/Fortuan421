@@ -19,7 +19,7 @@ NOBUILD=0; APP=0; for a in "$@"; do case $a in --no-build) NOBUILD=1;; --app) AP
 if [ $NOBUILD = 0 ]; then
   J=${CI_JOBS:-4}
   cmake -S native -B build -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; echo "ci_local: FAIL cmake"; exit 1; }
-  cmake --build build --target alengine albus quasar_check acen_check inst_check alauxcheck as_ref_dump as_field_level as_consonant_check api_fx_idle_cost phy_check alstftcheck -j "$J" || { echo "ci_local: FAIL build"; exit 1; }
+  cmake --build build --target alengine albus quasar_check acen_check inst_check alauxcheck as_ref_dump as_field_level as_consonant_check api_fx_idle_cost phy_check alstftcheck alvoccheck -j "$J" || { echo "ci_local: FAIL build"; exit 1; }
 fi
 # every check gets an ABSOLUTE out dir (songs name their audio clips by path; a relative one doubled, runs #12 to #14)
 CHECKS=(
@@ -89,6 +89,7 @@ CHECKS=(
   "nb_phy_check:out-phy"  # task PHY2 (9 Dec): Prism, the physical kit and Resonant Matter against PHY1's numbers (phy_check; inst_check rmat for information); added by task NB
   "nb_tstop_check:out-tstop"  # task NB (9 Dec, alengine 1.34, task GEM's note): the Tape Stop's 16-step pattern from the page's own params, on the song's beats; translated fields as before
   "nb_pitchdr_check:out-pitchdr"  # task NB (9 Dec, alengine 1.35, task GEM's notes): Pitch & Formant and Pitch Correction report f0 / target note / ratio for their displays
+  "nb_voc_check:out-voc"  # task NB (9 Dec, alengine 1.36, task GEM's Vocoder notes): Chord menu decides the notes, band levels for the display, Band width widens
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

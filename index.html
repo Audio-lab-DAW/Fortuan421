@@ -8655,7 +8655,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.951',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.952',BUILD='9 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -48434,6 +48434,15 @@ function nbPsIn(e){if(!e||!e.dr||!NBE.on)return;for(const id in e.dr){const v=e.
   else if(f0>0){X.lastF=hz2n(f0);X.lt=now}}}
 {const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{nbPsIn(e)}catch(err){}return r}}
 /* end task NB 1.35 */
+/* task NB 1.36 (9 Dec, task GEM's Vocoder note 2): the Vocoder's band bars in 421Thalamus. alengine 1.36 reports the modulator's
+   band levels (one number per band) in the meter line's "dr"; they go into X.m.b, where the display reads the worklet's {b}. */
+const NBVC={ix:new Map(),at:0};
+function nbVcT(id){const now=performance.now();if(NBVC.ix.has(id)||now-NBVC.at<500)return NBVC.ix.has(id);NBVC.at=now;NBVC.ix=new Map();
+  try{const add=fx=>{for(const f of fx||[])if(f&&f.type==='vocoder')NBVC.ix.set(String(f.id),1)};for(const tr of S.tracks)add(tr.fx);add(S.mfx)}catch(e){}return NBVC.ix.has(id)}
+function nbVcIn(e){if(!e||!e.dr||!NBE.on)return;for(const id in e.dr){const v=e.dr[id];if(!Array.isArray(v)||v.length<5||v.length>33||!nbVcT(id))continue;
+  let X=null;try{X=nbTpX(id)}catch(er){}if(!X||!X.m)continue;X.m.b=v.slice(1).map(x=>Number.isFinite(+x)?+x:0)}}
+{const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{nbVcIn(e)}catch(err){}return r}}
+/* end task NB 1.36 */
 function nbMTD(an,s,a){const n=Math.min(a.length,an.fftSize);if(s.id==='@m'){const L=NBM.L,R=NBM.R,w=NBM.w;
     for(let i=0;i<n;i++){const k=(w-n+i)&32767;a[i]=s.c===0?L[k]:s.c===1?R[k]:(L[k]+R[k])/2}return n}
   {const sn=NBM.ts.get(s.id),F=sn?sn.L.length:0,v=NBM.t.get(s.id);if(F&&v&&performance.now()-sn.at<160){/* task NB scopes: the track's own samples, while fresh;
