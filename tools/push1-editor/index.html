@@ -51,6 +51,15 @@ button,select,input{font:inherit;color:inherit}
 .st button.on{border-color:#fff;background:#2a2b33}
 .ledbox{background:#1a1b21;border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:6px}
 .ledbox b{font-size:12px;font-weight:600;display:block;margin-bottom:6px}
+.asrch{width:100%;background:#1d1e25;border:1px solid var(--line);border-radius:7px;padding:6px 8px 6px 28px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8d99' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:14px;background-position:8px 50%}
+.alist{margin-top:6px;max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#17181d}
+.alist .ag{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);padding:7px 9px 3px;position:sticky;top:0;background:#17181d}
+.alist .ag.sug{color:#8fb4ff}
+.alist .ai{display:flex;align-items:center;gap:6px;padding:5px 9px;cursor:pointer;font-size:12.5px}
+.alist .ai:hover{background:#22232b}
+.alist .ai.on{background:#2c3a5c;color:#fff}
+.alist .ai .tag{margin-left:auto}
+.alist .none{padding:10px;color:var(--mut);font-size:12px}
 .hint{position:absolute;left:14px;bottom:10px;color:var(--mut);font-size:12px;pointer-events:none}
 
 /* ---- the Push 1 drawing (3 px per mm), looks taken from Ilja's photos ---- */
@@ -232,6 +241,37 @@ const P1E_ACT=[
  ['Sections and clips',[['seclaunch','Launch section (this row)',1],['secnow','Launch section at once',1],['cliplaunch','Launch clip',0],['rate','Note repeat rate (this row)',0],['scroll','Scroll the grid',1]]],
  ['Pad grid',[['g_key','Notes in the key',1],['g_chrom','Chromatic notes',1],['g_drum','Drum pads + 16 steps',1],['g_sections','Sections × tracks',1],['g_clips','Clips × tracks',0]]],
  ['Touch strip',[['s_bend','Pitch bend',1],['s_mod','Modulation',1],['s_vol','Volume of the selected track',0],['s_last','Last touched parameter',0],['s_scroll','Scroll the song',0]]]];
+{const add=(g,l)=>{let G=P1E_ACT.find(x=>x[0]===g);if(!G){G=[g,[]];P1E_ACT.push(G)}G[1].push(...l)};
+ add('Transport',[['stopall','Stop everything (all tracks and clips)',0],['tempoUp','Tempo +1 BPM',0],['tempoDn','Tempo −1 BPM',0],['nudgeL','Nudge tempo down (hold)',0],['nudgeR','Nudge tempo up (hold)',0],['tostart','Back to the start',0],['countin','Count-in on / off',0],['cuevol','Cue / preview volume',0]]);
+ add('Recording',[['overdub','Overdub on / off',0],['capture','Capture what I just played',0],['punch','Punch in / out',0],['recarmsel','Arm the selected track',0],['autoarm','Arm follows selection',0],['recquant','Record quantize on / off',0]]);
+ add('Edit',[['dupsec','Duplicate the section',0],['newclip','New empty clip',0],['newscene','New section',0],['deltrack','Delete the selected track',0],['clearauto','Clear automation',0],['quantstr','Quantize strength',0],['consolidate','Bounce clip in place',0],['split','Split clip at the playhead',0],['halve','Halve the loop / clip',0]]);
+ add('View',[['openmixer','Open the mixer',0],['openbrowser','Open the browser',0],['openpiano','Open the piano roll',0],['zoomIn','Zoom in',0],['zoomOut','Zoom out',0],['zoom','Zoom (turn)',0],['follow2','Follow playhead on / off',0]]);
+ add('Tracks',[['tsolosel','Solo the selected track',0],['tmutesel','Mute the selected track',0],['unmuteall','Unmute all tracks',0],['unsoloall','Unsolo all tracks',0],['tcolour','Track colour',0],['tfold','Fold / unfold group',0]]);
+ add('Sections and clips',[['secprev','Previous section',0],['secnext','Next section',0],['loopsec','Loop this section',0]]);
+ add('Devices',[['dsel','Select device (this column)',0],['dexpand','Show / hide device',0],['dwin','Open the device window',0],['drand','Randomize the device',0],['dpreset','Next preset',0]]);
+ add('Pads and modes',[['m_drum','Pads: drum kit',1],['m_seq','Pads: step sequencer',0],['m_chords','Pads: chords',0],['semiDn','Transpose −1 semitone',0],['semiUp','Transpose +1 semitone',0],['vellock','Fixed velocity on / off',0],['layout','Next pad layout',0],['latch','Hold notes (latch)',0],['arp','Arpeggiator on / off',0]]);
+ add('Mixer',[['tsend2','Send B of this column’s track',0],['twidth','Stereo width of this column’s track',0],['mastersel2','Show master in the mixer',0]]);}
+// suggestions per control: shown first in its list (Ableton, DrivenByMoss and Fortuan's own habits)
+function p1eSug(c){const id=c.id;
+  if(c.kind==='pad')return['g_key','g_chrom','g_drum','g_sections','g_clips'];
+  if(c.kind==='strip')return['s_bend','s_mod','s_vol','s_last','s_scroll'];
+  if(c.grp==='up')return['tsel','tmute','tsolo','tarm','tstop','dsel'];
+  if(c.grp==='lo')return['tarm','tmute','tsolo','tstop','tsel','cliplaunch'];
+  if(c.grp==='scene')return['seclaunch','secnow','rate','cliplaunch','loopsec'];
+  if(c.grp==='enc')return['dparam','tvol','tpan','tsend','sc_set','twidth'];
+  const S={play:['play','stop','loop','tostart','follow'],rec:['record','overdub','recarmsel','capture','punch'],stop:['stop','stopall','tstop','tostart'],
+   metro:['metro','countin','tap','follow'],tap:['tap','tempoUp','tempoDn','metro'],undo:['undo','redo'],delete:['delete','deltrack','clearauto','split'],
+   double:['double','halve','duplicate','dupsec'],quantize:['quantize','recquant','quantstr'],fixed:['fixedlen','loopsec','newclip'],auto:['automation','clearauto','autoarm'],
+   dup:['duplicate','dupsec','double','consolidate'],new:['newtrack','newaudio','newclip','newscene'],
+   vol:['m_volume','openmixer'],pan:['m_pan','tsend'],track:['m_track','tfold','tcolour'],clip:['m_clip','openpiano','consolidate'],device:['m_device','dwin','dexpand'],browse:['m_browse','openbrowser','addfx'],
+   master:['mastersel','mastersel2','openmixer'],mute:['row_mute','tmutesel','unmuteall'],solo:['row_solo','tsolosel','unsoloall'],
+   in:['bankL','dbankL','secprev','zoomOut'],out:['bankR','dbankR','secnext','zoomIn'],
+   left:['dprev','tprev','secprev','bankL'],right:['dnext','tnext','secnext','bankR'],up:['tprev','scroll','octup','secprev'],down:['tnext','scroll','octdn','secnext'],
+   scales:['m_scales','layout'],user:['user','latch','arp'],repeat:['repeat','arp','latch'],accent:['accent','vellock'],
+   octdn:['octdn','semiDn'],octup:['octup','semiUp'],addfx:['addfx','m_browse','openbrowser'],addtrk:['newtrack','newaudio','newscene'],
+   note:['m_note','m_drum','m_seq','m_chords'],session:['m_session','openmixer'],select:['select','shift'],shift:['shift','select'],
+   encT:['tempo','swing','songpos','zoom'],encS:['songpos','swing','tempo','zoom'],encM:['mastervol','cuevol','zoom','tempo']};
+  return S[id]||[]}
 const P1E_A={};P1E_ACT.forEach(([g,l])=>l.forEach(([k,n,b])=>P1E_A[k]={k,n,b,g}));
 
 /* ================= 4. Modes, layers and the defaults (today's Fortuan behaviour) ================= */
@@ -404,9 +444,16 @@ function p1eSeg(){
 
 /* ================= 11. The side panel ================= */
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
-function p1eActSelect(cur,filter){
-  let h='<select id="sAct">';for(const[g,l]of P1E_ACT){const f=l.filter(x=>!filter||filter(x[0]));if(!f.length)continue;h+='<optgroup label="'+esc(g)+'">';
-    for(const[k,n,b]of f)h+='<option value="'+k+'"'+(k===cur?' selected':'')+'>'+esc(n)+(b?'':' · planned')+'</option>';h+='</optgroup>'}return h+'</select>'}
+function p1eActSelect(cur,filter){return'<input class="asrch" id="aSearch" placeholder="Search actions…" autocomplete="off" spellcheck="false"><div class="alist" id="aList" data-cur="'+esc(cur||'')+'"></div>'}
+function p1eActFill(c,cur,filter,q){
+  const el=$('#aList');if(!el)return;const words=(q||'').toLowerCase().split(/\s+/).filter(Boolean);
+  const ok=(k,n,g)=>(!filter||filter(k))&&words.every(w=>(n+' '+g+' '+k).toLowerCase().includes(w));
+  const item=(k)=>{const A=P1E_A[k];if(!A)return'';return'<div class="ai'+(k===cur?' on':'')+'" data-k="'+k+'">'+esc(A.n)+(A.b?'<span class="tag built">today</span>':'<span class="tag plan">planned</span>')+'</div>'};
+  let h='',n=0;const sug=p1eSug(c).filter(k=>P1E_A[k]&&ok(k,P1E_A[k].n,P1E_A[k].g));
+  if(sug.length){h+='<div class="ag sug">Suggested for '+esc(c.arrow||c.label)+'</div>'+sug.map(item).join('');n+=sug.length}
+  for(const[g,l]of P1E_ACT){const f=l.filter(([k,nm])=>ok(k,nm,g)&&!(words.length===0&&sug.includes(k)));if(!f.length)continue;h+='<div class="ag">'+esc(g)+'</div>'+f.map(([k])=>item(k)).join('');n+=f.length}
+  el.innerHTML=n?h:'<div class="none">Nothing found. Try another word, for example “mute”, “tempo” or “clip”.</div>';
+  const on=el.querySelector('.ai.on');if(on&&!q)on.scrollIntoView({block:'nearest'})}
 function p1eWaveRow(v,slot){const w=v&&v.wv;return'<div class="row2" style="margin-top:6px"><select data-slot="'+slot+'" data-k="wv"><option value="">Steady or blink</option><option value="1"'+(w?' selected':'')+'>Wave glow</option></select>'+
   (w?'<select data-slot="'+slot+'" data-k="ws">'+P1E_WNAME.map((s,i)=>'<option value="'+i+'"'+((v.ws==null?1:v.ws)===i?' selected':'')+'>'+s+' ('+P1E_WSEC[i]+' s)</option>').join('')+'</select>':'')+'</div>'}
 function p1eLedPicker(c,v,slot){
@@ -481,15 +528,21 @@ function p1eEdit(c,fn){ // write into the chosen layer
   const m=P1E.map[lay]=P1E.map[lay]||{};const e=m[c.id]=m[c.id]||JSON.parse(JSON.stringify(cur));fn(e);p1eSave();p1eRender()}
 function p1eSideWire(c){
   const sd=$('#side');
-  const sa=sd.querySelector('#sAct');if(sa)sa.onchange=()=>{if(c.kind==='pad'){P1E.grid[UIx.pm].a=sa.value;p1eSave();p1eRender();return}
-    p1eEdit(c,e=>{e.a=sa.value;if(c.led!=='none'&&sa.value!=='none'){if(!e.on)e.on=c.led==='rgb'?R(5):c.led==='bi'?L(10):L(4);if(!e.off)e.off=c.led==='rgb'?R(6):c.led==='bi'?L(7):L(1)}})};
+  const sa=sd.querySelector('#aList'),qs=sd.querySelector('#aSearch');
+  const filt=c.kind==='pad'?k=>k.startsWith('g_'):c.kind==='enc'?null:x=>!x.startsWith('g_');
+  const pick=val=>{if(c.kind==='pad'){P1E.grid[UIx.pm].a=val;p1eSave();p1eRender();return}
+    if(c.kind==='strip'){P1E.strip=val==='s_bend'?'bend':'bar'}
+    p1eEdit(c,e=>{e.a=val;if(c.led!=='none'&&val!=='none'){if(!e.on)e.on=c.led==='rgb'?R(5):c.led==='bi'?L(10):L(4);if(!e.off)e.off=c.led==='rgb'?R(6):c.led==='bi'?L(7):L(1)}})};
+  if(sa){const cur=sa.dataset.cur;p1eActFill(c,cur,filt,UIx.aq||'');if(qs){qs.value=UIx.aq||'';qs.oninput=()=>{UIx.aq=qs.value;p1eActFill(c,cur,filt,qs.value)};
+      qs.onkeydown=ev=>{if(ev.key==='Enter'){const f=sa.querySelector('.ai');if(f)pick(f.dataset.k)}if(ev.key==='Escape'){qs.value='';UIx.aq='';p1eActFill(c,cur,filt,'')}}}
+    sa.onclick=ev=>{const it=ev.target.closest('.ai');if(it){UIx.aq='';pick(it.dataset.k)}}}
   const setv=(slot,fn)=>{if(slot.startsWith('role:')){const r=slot.slice(5),G=P1E.grid[UIx.pm];G.roles[r]=G.roles[r]||R(0);fn(G.roles[r]);p1eSave();p1eRender();return}
     p1eEdit(c,e=>{e[slot]=e[slot]||(c.led==='rgb'?R(0):L(0));fn(e[slot])})};
   sd.querySelectorAll('.sw').forEach(w=>w.onclick=ev=>{const i=ev.target.dataset.c;if(i==null)return;setv(w.dataset.slot,o=>o.c=+i)});
   sd.querySelectorAll('select[data-slot]').forEach(s=>s.onchange=()=>setv(s.dataset.slot,o=>{const k=s.dataset.k;if(k==='an')o.an=s.value||undefined;else if(k==='wv')o.wv=s.value?1:undefined;else if(k==='ws')o.ws=+s.value;else o.sp=+s.value}));
   sd.querySelectorAll('.bi').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot,o=>o.v=+v)});
   sd.querySelectorAll('.st').forEach(w=>w.onclick=ev=>{const v=ev.target.dataset.v;if(v==null)return;setv(w.dataset.slot||ev.target.dataset.slot,o=>o.v=+v)});
-  if(c.kind==='strip'&&sa)sa.addEventListener('change',()=>{P1E.strip=sa.value==='s_bend'?'bend':'bar';p1eSave();p1eRender()})}
+}
 // screen editor
 function p1eLcdPanel(){const cur=UIx.lcdCur||{l:0,cell:0};const D=p1eDisp(),c0=P1E_CELL0[cur.cell];
   const txt=(D[cur.l]||'').slice(c0,c0+8);
@@ -512,7 +565,7 @@ const P1E_GOTO={note:['pm','note'],session:['pm','session'],device:['km','device
   shift:['mod','shift'],select:['mod','select'],delete:['mod','delete']};
 push.addEventListener('click',ev=>{const el=ev.target.closest('.c');if(!el)return;const id=el.dataset.id;
   if(id==='lcd'){const ch=ev.target.closest('.ch'),ln=ev.target.closest('.ln');if(ch&&ln)UIx.lcdCur={l:+ln.dataset.l,cell:p1eCellOf(+ch.dataset.col)}}
-  UIx.sel=id;p1eRender()});
+  if(UIx.sel!==id)UIx.aq='';UIx.sel=id;p1eRender()});
 push.addEventListener('dblclick',ev=>{const el=ev.target.closest('.c');if(!el)return;const g=P1E_GOTO[el.dataset.id];if(!g)return;
   if(g[0]==='mod')UIx.mod=UIx.mod===g[1]?'':g[1];else if(el.dataset.id==='note'&&UIx.pm==='note')UIx.pm='drum';else UIx[g[0]]=g[1];p1eRender();p1eMirrorAll()});
 addEventListener('keydown',ev=>{if(ev.key==='Escape'&&document.activeElement.tagName!=='INPUT'){UIx.sel=null;UIx.lcdCur=null;p1eRender()}});
