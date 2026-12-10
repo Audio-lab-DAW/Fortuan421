@@ -13,6 +13,7 @@ with sync_playwright() as p:
   for ppb,th in [(4,60),(7,60),(12,60),(40,60),(80,140)]:
     print('zoom',ppb,th,ev(pg,"(()=>{V.ppb=%d;V.th=%d;layoutRows();renderHeaders();dirty=true;const A=window.__A,ia=S.tracks.indexOf(A),top=AY+TRY[ia]+V.th-V.y;const H=tlLaneHs(A,'vol',top,1e9)[0];return JSON.stringify({hk:tlHK(),dot:lfAutoDot(),hit:!!tlTrimHit(H.x,H.y)})})()"%(ppb,th)));pg.wait_for_timeout(400);pg.screenshot(path='/tmp/tlat/z%d.png'%ppb)
   ev(pg,"(()=>{V.ppb=40;V.th=60;layoutRows();renderHeaders();dirty=true;return 1})()");pg.wait_for_timeout(400)
+  print('cursor',ev(pg,"(()=>{const A=window.__A,ia=S.tracks.indexOf(A),top=AY+TRY[ia]+V.th-V.y;const H=tlLaneHs(A,'vol',top,1e9)[0];const R=arr.getBoundingClientRect(),z=ZOOM;const mv=(x,y)=>{arr.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,buttons:0,clientX:R.left+x*z,clientY:R.top+y*z}));const c=arr.style.cursor;return c.startsWith('url')?'pencil':c};return JSON.stringify({on:mv(H.x,H.y),near:mv(H.x+8,H.y+12),off:mv(H.x+60,H.y),bar:mv(H.fx+30,top+2),mid:mv(H.fx+30,top+20)})})()"))
   r=ev(pg,"""(async()=>{const A=window.__A,B=window.__B,R=arr.getBoundingClientRect(),z=ZOOM,cl=(x,y)=>({clientX:R.left+x*z,clientY:R.top+y*z});const sl=ms=>new Promise(r=>setTimeout(r,ms));
     const ia=S.tracks.indexOf(A),topA=AY+TRY[ia]+V.th-V.y;const o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1};
     /* trim handle on A's envelope */
