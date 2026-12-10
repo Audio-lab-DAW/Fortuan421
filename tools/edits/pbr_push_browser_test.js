@@ -1,7 +1,7 @@
 // for: task PBR
 // NODE_PATH=/tmp/pw/node_modules node tools/edits/pbr_push_browser_test.js index.html   (needs playwright and /usr/bin/google-chrome)
 const { chromium } = require('playwright');
-const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PBR={', 'window.__T={P1M,UI:()=>UI,S:()=>S,sel:()=>selT,mk:(k,p)=>mkTrack(k,p),p1b,ib:()=>ib};const PBR={');
+const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PBR={', 'window.__T={P1M,UI:()=>UI,S:()=>S,sel:()=>selT,mk:(k,p)=>mkTrack(k,p),p1b,ib:()=>ib,selectTrack};const PBR={');
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
   for (const p1m of [true, false]) {
@@ -39,6 +39,17 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
       await wait(300); R.flash = out.filter(a => a[0] === 0xF0 && a[4] === 4).length;
       const t = S.tracks.find(x => x.id === T.sel()), f0 = t.fx.length; press(52); await wait(100); R.fxL = lines(); R.fxApp = [T.ib().mode, T.ib().sel]; press(48); R.fxAdded = [t.fx.length - f0, t.fx.map(f => f.type + ':' + (f.p.pre || '')).join(',')];
       press(53); R.trkL = lines()[1]; const n1 = S.tracks.length; press(48); R.audio = S.tracks[S.tracks.length - 1].kind + ' ' + (S.tracks.length - n1);
+      // lights while the device browser is open: Device pulses, other buttons dark; after closing: back
+      press(110); if (!B()) press(110); out.length = 0; await wait(900); const cc = n => out.filter(a => (a[0] & 0xF0) === 0xB0 && a[1] === n).map(a => a[2]);
+      R.devPulse = [...new Set(cc(110))]; R.playDark = cc(85).slice(-1)[0]; R.sceneDark = cc(36).slice(-1)[0]; R.selLit = cc(48).slice(-1)[0]; R.arrowLit = cc(47).slice(-1)[0]; const pads = {}; for (const [i, v] of d.p1.brP || []) pads[36 + i] = v; R.padPic = [7,6,5,4,3,2,1,0].map(y => [0,1,2,3,4,5,6,7].map(x => String(pads[36 + y * 8 + x] ?? '.').padStart(2)).join(' '));
+      out.length = 0; press(47); R.padMoves = out.filter(a => a[0] === 0x90).length;
+      out.length = 0; press(110); await wait(600); R.closedDev = [...new Set(cc(110))]; R.playBack = cc(85).slice(-1)[0]; R.padsBack = out.filter(a => a[0] === 0x90 && a[1] >= 36).length;
+      // Browse: presets of the current device
+      const vt = S.tracks.find(x => x.inst && x.inst.preset === 'venom'); T.selectTrack(vt.id); await wait(50);
+      press(111); R.preL = lines(); const t2 = S.tracks.find(x => x.id === T.sel()), D = t2.inst ? t2.inst.ipk : null; press(47); press(47); R.preL2 = lines()[0];
+      out.length = 0; await wait(400); R.browsePulse = [...new Set(cc(111))];
+      press(48); R.preApplied = [D, t2.inst && t2.inst.ipk, !B()];
+      press(111); press(26); R.trackCloses = !B();
       press(111); await wait(100); press(114); R.volClose = !B() && T.p1b(d).em === 'vol' && document.querySelector('#ib').hidden;
       return R;
     }, p1m);
