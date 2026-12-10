@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.992',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.993',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -12865,17 +12865,17 @@ function tgBrackets(){const L=[...hdrin.querySelectorAll(':scope>.tgbr')],sp=tgS
   for(const s of sp){let b=L[n++];if(!b){b=document.createElement('i');b.className='tgbr';b.setAttribute('aria-hidden','true');hdrin.appendChild(b)}
     const l=s.d*TG.IND,css=`top:${s.hb.toFixed(2)}px;height:${(s.bot-s.hb).toFixed(2)}px;left:${l}px;width:calc(100% - ${l}px);--gc:${s.g.color}`;if(b._css!==css){b.style.cssText=css;b._css=css}}
   for(;n<L.length;n++)L[n].remove()}
-const TGI={o:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1.5 13V3.5h4.5l1.5 1.5h5.5v2"/><path d="M1.5 13l2.2-5.5h11L12.5 13z"/></svg>',c:ICGRP};
+const TGI={m:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4h5l1.5 1.5h6.5v7.5h-13z"/></svg>',o:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1.5 13V3.5h4.5l1.5 1.5h5.5v2"/><path d="M1.5 13l2.2-5.5h11L12.5 13z"/></svg>',c:ICGRP};
 /* indent, numbers, the folder-tab look of a group header and its count */
 function tgDecor(){if(typeof hdrin==='undefined'||!hdrin)return;const ix=new Map();S.tracks.forEach((t,i)=>ix.set(t.id,i));
   for(const el of hdrin.children){const id=el.dataset&&el.dataset.id;if(!id)continue;const t=trkById(id);if(!t)continue;const isH=el.classList.contains('hdr');if(!isH&&!el.classList.contains('lhd'))continue;
     const ml=grpAnc(t).length*TG.IND;if(el._tgml!==ml){el._tgml=ml;if(ml){el.style.setProperty('margin-left',ml+'px','important');el.style.setProperty('width','calc(100% - '+ml+'px)','important')}else{el.style.removeProperty('margin-left');el.style.removeProperty('width')}}
-    if(!isH)continue;{const nb=el.querySelector('.tc>b'),s=String((ix.get(id)|0)+1);if(nb&&nb.textContent!==s)nb.textContent=s}
+    if(!isH)continue;{const nb=el.querySelector('.tc>b');if(nb){if(t.kind==='group'){if(!nb._tgm){nb._tgm=1;nb.classList.add('tgmi');nb.innerHTML=TGI.m;nb.title='Group (map)'}}else{if(nb._tgm){nb._tgm=0;nb.classList.remove('tgmi');nb.title=''}const s=String((ix.get(id)|0)+1);if(nb.textContent!==s)nb.textContent=s}}}/* task TGF2: a group shows the map icon at the top of its strip, not a number */
     const G=t.kind==='group';el.classList.toggle('tggrp',G);el.classList.toggle('tgfold',G&&!!t.fold);if(!G)continue;
     const b=el.querySelector('.gfold');if(b){b.classList.toggle('open',!t.fold);b.title=(t.fold?'Unfold':'Fold')+' the group (its tracks keep playing)'}
     const pic=el.querySelector('.pic');if(!pic)continue;if(!t.icon&&pic._tgf!==!!t.fold){pic._tgf=!!t.fold;pic.innerHTML=t.fold?TGI.c:TGI.o}
-    const n=grpMembers(t,false).length,txt=String(n),tip=n+' track'+(n===1?'':'s')+' in this group'+(t.fold?' (folded away: click to unfold)':' (click to fold)');let c=pic.querySelector('.tgcnt');
-    if(!c){c=document.createElement('i');c.className='tgcnt';pic.appendChild(c)}if(c.textContent!==txt)c.textContent=txt;if(pic.title!==tip)pic.title=tip}
+    const n=grpMembers(t,false).length,txt=String(n),tip=n+' track'+(n===1?'':'s')+' in this group'+(t.fold?' (folded away)':'');{const o=pic.querySelector('.tgcnt');if(o)o.remove();if(pic.title)pic.title=''}const tc=el.querySelector('.tc');let c=tc&&tc.querySelector(':scope>.tgcnt');
+    if(tc&&!c){c=document.createElement('i');c.className='tgcnt';tc.appendChild(c)}if(c){if(c.textContent!==txt)c.textContent=txt;if(c.title!==tip)c.title=tip}}/* task TGF2: the count sits at the bottom of the colour strip */
   tgApplyDom()}
 {const _bh=busHdrs;busHdrs=function(){const r=_bh.apply(this,arguments);try{tgDecor()}catch(e){console.error(e)}queueMicrotask(()=>{try{tgDecor()}catch(e){console.error(e)}})/* the Track controls grid rebuilds the header after this */;return r}}
 /* the folder picture on a group header folds it too */
@@ -12929,7 +12929,7 @@ const tgCss=document.createElement('style');tgCss.id='tgCss';{const Q='html body
   Q+' .hdr.hdr.tggrp.tgfold{border-bottom-left-radius:11px!important;box-shadow:inset 3px 0 0 var(--c),inset 0 2px 0 var(--c),inset 0 -2px 0 color-mix(in srgb,var(--c) 75%,transparent),0 3px 0 -1px color-mix(in srgb,var(--c) 35%,transparent)!important}'+
   Q+' .hdr.hdr.tggrp .nm{font-weight:700!important;letter-spacing:.02em}'+Q+' .hdr.hdr.tggrp .pic{cursor:pointer;color:var(--c)!important}'+
   Q+' .hdr.hdr.tggrp .tc .gfold{font-size:13px!important;width:18px!important;height:18px!important}'+
-  Q+' .hdr.hdr.tggrp .pic{position:relative!important;overflow:visible!important}'+'#hdrin .tggrp .pic>.tgcnt{position:absolute;right:-5px;bottom:-4px;min-width:15px;height:15px;padding:0 4px;box-sizing:border-box;border-radius:8px;font:700 10px/15px Inter,system-ui,sans-serif;font-style:normal;text-align:center;color:#fff;background:var(--c);box-shadow:0 0 0 2px rgba(0,0,0,.55);pointer-events:none;z-index:3}'+'#hdrin .tggrp.tgfold .pic>.tgcnt{right:-6px;bottom:-5px;min-width:17px;height:17px;line-height:17px;font-size:11px}'+
+  Q+' .hdr.hdr.tggrp .tc{position:relative}'+Q+' .hdr.hdr.tggrp .tc>b.tgmi{display:grid!important;place-items:center;color:inherit}'+Q+' .hdr.hdr.tggrp .tc>b.tgmi svg{display:block!important;width:12px!important;height:12px!important}'+'#hdrin .tggrp .tc>.tgcnt{position:absolute;left:0;right:0;bottom:3px;text-align:center;font:800 11px/13px Inter,system-ui,sans-serif;font-style:normal;color:inherit;pointer-events:auto;z-index:3}'+
   '#hdrin>.tgbr{position:absolute;pointer-events:none;z-index:6;box-sizing:border-box;border-left:3px solid var(--gc);border-bottom:2px solid color-mix(in srgb,var(--gc) 80%,transparent);border-bottom-left-radius:11px;background:linear-gradient(90deg,color-mix(in srgb,var(--gc) 18%,transparent),color-mix(in srgb,var(--gc) 8%,transparent) '+TG.IND+'px,transparent '+TG.IND+'px)}'+
   Q+' .hdr.hdr.tgdrag,'+Q+' .lhd.lhd.tgdrag{z-index:40!important;position:relative;background:color-mix(in srgb,var(--c) 16%,#1c1d23)!important;backdrop-filter:none!important;box-shadow:0 12px 30px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.22)!important}'+
   'body.tgdragging,body.tgdragging *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}';document.head.appendChild(tgCss)}
