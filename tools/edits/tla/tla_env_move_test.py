@@ -1,0 +1,27 @@
+import subprocess,time
+from playwright.sync_api import sync_playwright
+srv=subprocess.Popen(['python3','-m','http.server','8799','-d','/tmp/tlat/site'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
+errs=[]
+def ev(pg,code):return pg.evaluate("c=>__E(c)",code)
+with sync_playwright() as p:
+  b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
+  pg=b.new_context(service_workers='block',viewport={'width':1600,'height':1000}).new_page();pg.on('pageerror',lambda e:errs.append(str(e)[:300]));pg.on('console',lambda m:m.type=='error' and errs.append(m.text[:300]))
+  pg.goto('http://localhost:8799/index.html');pg.wait_for_timeout(6000)
+  print(ev(pg,"""(()=>{for(const n of ['A','B']){const t=mkTrack('inst','venom',n,'#7ad');t.clips=[{id:'c'+n,kind:'midi',start:n==='A'?0:2,len:8,notes:[],name:n}];S.tracks.push(t)}const[A,B]=S.tracks;A.clips[0].env={vol:[{b:0,v:.3},{b:2,v:.9},{b:4,v:.3}]};A.lanes=['vol'];
+    const id='t:'+B.id+':pan';S.pauto=S.pauto||{};S.pauto[id]=[{b:0,v:.5},{b:4,v:.8}];B.lanes=['p:'+id];window.__A=A;window.__B=B;V.x=-1;V.ppb=40;layoutRows();renderHeaders();dirty=true;return 'ok '+dsAutoCol('vol')})()"""))
+  pg.wait_for_timeout(600);pg.screenshot(path='/tmp/tlat/e1.png')
+  r=ev(pg,"""(async()=>{const A=window.__A,B=window.__B,R=arr.getBoundingClientRect(),z=ZOOM,cl=(x,y)=>({clientX:R.left+x*z,clientY:R.top+y*z});const sl=ms=>new Promise(r=>setTimeout(r,ms));
+    const ia=S.tracks.indexOf(A),topA=AY+TRY[ia]+V.th-V.y;const o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1};
+    /* trim handle on A's envelope */
+    const H=tlLaneHs(A,'vol',topA,1e9)[0];const hit=!!tlTrimHit(H.x,H.y);arr.dispatchEvent(new PointerEvent('pointerdown',{...o,...cl(H.x,H.y)}));arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(H.x,H.y-(LH-6)*.1)}));await sl(50);arr.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,...cl(H.x,H.y)}));
+    const trimmed=A.clips[0].env.vol.map(q=>+q.v.toFixed(2));
+    /* grab the grip at beat 1 and drop on track B at beat 4 */
+    const gx=X0+(1-V.x)*V.ppb,gy=topA+3;const g=!!tlGripHit(gx,gy);arr.dispatchEvent(new PointerEvent('pointerdown',{...o,...cl(gx,gy)}));
+    const ib=S.tracks.indexOf(B),yB=AY+TRY[ib]+V.th/2-V.y;arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(gx+20,gy+10)}));arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(X0+(4-V.x)*V.ppb,yB)}));await sl(300);
+    const live={lanesB:B.lanes.slice(),envB:(B.clips[0].env||{}).vol};window.__live=live;return JSON.stringify({hit,trimmed,g,live:{lanesB:live.lanesB,n:live.envB&&live.envB.length}})})()""")
+  print(r);pg.wait_for_timeout(300);pg.screenshot(path='/tmp/tlat/e2.png')
+  print(ev(pg,"""(async()=>{const A=window.__A,B=window.__B;arr.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1,button:0,buttons:0,clientX:0,clientY:0}));await new Promise(r=>setTimeout(r,200));
+    return JSON.stringify({A:A.clips[0].env.vol,B:B.clips[0].env.vol.map(q=>[q.b,+q.v.toFixed(2)]),lanesB:B.lanes})})()"""))
+  print(ev(pg,"(()=>{undo();return JSON.stringify({A:S.tracks[0].clips[0].env.vol.length,B:(S.tracks[1].clips[0].env||{}).vol})})()") if ev(pg,"(()=>typeof undo)()")=='function' else 'no undo fn')
+  b.close()
+srv.kill();print('errors',errs[:8])
