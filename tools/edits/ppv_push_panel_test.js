@@ -25,12 +25,18 @@ const shots = process.argv[3] || '';
   R.noTitleBar = await pg.evaluate(() => { const h = document.querySelector('#p1pWin>.fwh'), w = document.getElementById('p1pWin'); return getComputedStyle(h.querySelector('.fwt')).display === 'none' && h.getBoundingClientRect().bottom <= w.getBoundingClientRect().top + 1 });
   await rep(); await pg.waitForTimeout(150);
   R.repeatAgainHides = !(await shown());
-  // opened by Scales, Repeat on then off: hides
+  // opened by Scales, Repeat on then off: stays (Repeat did not open it); Scales off then closes it
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) }); await pg.waitForTimeout(100);
   R.scalesOpens = await shown();
   await rep(); await pg.waitForTimeout(80); await rep(); await pg.waitForTimeout(120);
-  R.repeatHidesAfterScales = !(await shown());
-  await pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) }); await pg.waitForTimeout(60);
+  R.repeatKeepsAfterScales = await shown();
+  await pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) }); await pg.waitForTimeout(120);
+  R.scalesOffHides = !(await shown());
+  // opened by hand, Repeat on then off: stays
+  await pg.evaluate(() => p1pOpen('arp')); await pg.waitForTimeout(100);
+  await rep(); await pg.waitForTimeout(500); await rep(); await pg.waitForTimeout(500);
+  R.handOpenStays = await shown();
+  await pg.evaluate(() => p1pHide()); await pg.waitForTimeout(100);
   await rep(); await pg.waitForTimeout(150);
   // two-way: Push rate button -> panel; panel -> Push
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 40, 127]); __pf.msg(__d, [0xB0, 40, 0]) }); await pg.waitForTimeout(60);

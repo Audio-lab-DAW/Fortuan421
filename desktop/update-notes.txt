@@ -66,3 +66,4 @@ v1.020 task PNW 2: every track pan screen shows only the full stereo field (no s
 v1.021: Push panel: plain octave buttons, Gate and Swing moved up, Velocity under the pads, dimmer pads, brighter green for played pads and rate keys.
 1.024: in the Mixer the blue Push box goes only around the channels the Push works on.
 1.026: the blue Push box stays in its window's layer; windows above it cover it.
+v1.027: Push panel: Repeat off closes the panel only when Repeat opened it.
