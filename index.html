@@ -8680,7 +8680,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.041',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.042',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -59609,6 +59609,40 @@ const LFFDS={t:0};for(const k of['wheel','touchmove','keydown'])addEventListener
 /* live fix (7 Dec, Ilja): Compact mixer in the mixer settings is a toggle switch, not a tick box */
 {const _h=mxsHtml;mxsHtml=function(){return _h.apply(this,arguments).replace('Off shows the full mixer. The mixer also switches by itself when you resize the window.','On, the mixer stays compact however large you make it. Off shows the full mixer, which turns compact by itself when the window gets small.').replace('type="checkbox" data-mxs="compact"','type="checkbox" role="switch" data-mxs="compact"')}}
 {const st=document.createElement('style');st.textContent='.mxsp .mxst input[data-mxs=compact]:not(#_a){-webkit-appearance:none;appearance:none;position:relative;width:30px;height:17px;border-radius:9px;background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);cursor:pointer;transition:background .15s}.mxsp .mxst input[data-mxs=compact]:not(#_a)::before{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#e8ebf2;box-shadow:0 1px 2px rgba(0,0,0,.4);transition:transform .15s}.mxsp .mxst input[data-mxs=compact]:not(#_a):checked{background:#4cc9f0}.mxsp .mxst input[data-mxs=compact]:not(#_a):checked::before{transform:translateX(13px)}.mxsp .mxst input[data-mxs=compact]:not(#_a):focus-visible{outline:2px solid #4cc9f0;outline-offset:2px}';document.head.appendChild(st)}
+/* live fix (10 Dec, Ilja): the Mixer settings pop-up is streamlined. Same settings and same data attributes (the existing handlers still work); the pop-up only regroups them: Window (switch chips), Channels (width, pan, what each channel shows as chips), Master (chips), Look (two rows: level meters, fader design). The Settings page copy (adv) is untouched. UI.mxsOld=true brings the old layout back. */
+{STI.pin=STI.pin||'<path d="M9 3.5h6M10 3.5l-.7 6L6.5 12.5h11L14.7 9.5 14 3.5M12 12.5v8"/>';
+const _mx2=mxsHtml;mxsHtml=function(adv){const h=_mx2.apply(this,arguments);if(adv||(typeof UI!=='undefined'&&UI.mxsOld))return h;
+  try{const t=document.createElement('template');t.innerHTML=h;const C=t.content,
+    L=s=>{const e=C.querySelector(s);return e?(e.closest('label')||e).outerHTML:''},
+    chip=(s,txt)=>{let x=L(s);if(txt)x=x.replace(/<span>[^<]*<\/span>/,'<span>'+txt+'</span>');return x},
+    ok=['[data-mxspo]','[data-mxs=compact]','[data-mxs=cab]','[data-mxs=pin]','[data-mxs=w]','[data-mxpan]','[data-mxs=fx]','[data-mxs=snd]','[data-mxs=view]','[data-mxs=pan]','[data-mxs=btn]','[data-mxs=sc]','[data-mxs=val]','[data-mxs=mLu]','[data-mxs=mTp]','[data-mxs=mTgt]','[data-mxs=mCorr]','[data-mxsmtr]','[data-fdsel]','[data-mxsmore]','[data-mxsx]'];
+    if(ok.some(s=>!C.querySelector(s)))return h;
+    const pin=chip('[data-mxs=pin]','Master in view').replace('<input','<i class="mxsi" data-ik="pin" aria-hidden="true">'+stSvg(STI.pin)+'</i><input'),
+      pn=L('[data-mxpan]').replace('<span>Pan control</span>','<i class="mxsi" data-ik="pan" aria-hidden="true">'+stSvg(STI.pan)+'</i><span>Pan style</span>'),
+      mtr=C.querySelector('[data-mxsmtr]'),fd=C.querySelector('[data-fdsel]'),
+      fdb=fd.outerHTML.replace(/<small>[^<]*<\/small>/,'<small>Faders and meters, in the mixer and on every track</small>'),
+      mt=mtr.outerHTML.replace('Level meters: speed, reading, colours…','Level meters');
+    return '<div class="mxs2"><div class="mxsh0">Mixer settings'+C.querySelector('[data-mxsx]').outerHTML+'</div>'+
+      '<h5>Window</h5><div class="mxsg mxs2c">'+chip('[data-mxspo]','Spectrum overlay')+chip('[data-mxs=compact]','Compact mixer')+chip('[data-mxs=cab]','Cables')+pin+'</div>'+
+      '<h5>Channels</h5><div class="mxs2r">'+L('[data-mxs=w]')+pn+'</div><div class="mxsg mxs2c">'+chip('[data-mxs=fx]','Effect slots')+chip('[data-mxs=snd]')+chip('[data-mxs=view]')+chip('[data-mxs=pan]','Pan')+chip('[data-mxs=btn]','Mute, solo, rec')+chip('[data-mxs=sc]')+chip('[data-mxs=val]','Volume number')+'</div>'+
+      '<h5>Master shows</h5><div class="mxsg mxs2c">'+chip('[data-mxs=mLu]')+chip('[data-mxs=mTp]')+chip('[data-mxs=mTgt]')+chip('[data-mxs=mCorr]')+'</div>'+
+      '<h5>Look</h5><div class="mxs2l">'+fdb+mt+'</div>'+C.querySelector('[data-mxsmore]').outerHTML+'</div>'}catch(e){console.error('Mixer settings layout',e);return h}}}
+{const st=document.createElement('style');st.textContent=`
+.mxsp .mxs2 h5{margin:11px 0 5px}
+.mxsp .mxs2 .mxs2c{grid-template-columns:1fr 1fr;gap:5px}
+.mxsp .mxs2 .mxst{min-height:30px;padding:2px 8px 2px 4px;gap:7px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);transition:background .12s,border-color .12s;white-space:nowrap}
+.mxsp .mxs2 .mxst:hover{background:rgba(255,255,255,.08)}
+.mxsp .mxs2 .mxst:has(input:checked){background:rgba(76,201,240,.14);border-color:rgba(76,201,240,.55);color:#eef1f6}
+.mxsp .mxs2 .mxst:has(input:focus-visible){outline:2px solid #4cc9f0;outline-offset:1px}
+.mxsp .mxs2 .mxst input[type=checkbox]:not(#_a):not(#_b){-webkit-appearance:none;appearance:none;position:absolute;opacity:0;width:0;height:0;margin:0;pointer-events:none;background:none;box-shadow:none}
+.mxsp .mxs2 .mxst input[type=checkbox]:not(#_a):not(#_b)::before{display:none}
+.mxsp .mxs2 .mxst{position:relative}.mxsp .mxs2 .mxst .mxsi{background:none}
+.mxsp .mxs2 .mxs2r{display:grid;gap:4px}.mxsp .mxs2 .mxs2r .mxsr{grid-template-columns:22px 70px 1fr 52px;margin:0}.mxsp .mxs2 .mxs2r .mxsr select{grid-column:3/5}
+.mxsp .mxs2 .mxs2r+.mxs2c{margin-top:8px}
+.mxsp .mxs2 .mxs2l{display:grid;grid-template-columns:1fr;gap:6px}
+.mxsp .mxs2 .fdsel{padding:4px 10px 4px 4px}.mxsp .mxs2 .fdsel .fdselp .fdp{width:32px;height:42px}.mxsp .mxs2 .fdsel .fdselp .fdp .fwrap{height:42px;left:-27px}
+.mxsp .mxs2 .fdsel .fdselt small{line-height:13px}
+.mxsp .mxs2 .mxsmore[data-mxsmore]{margin-top:10px}`;document.head.appendChild(st)}
 /* live fix: the moving Fortuan marks (Settings card, start screen, small marks) draw at the screen's real resolution including the app's zoom, so they are sharp on Retina */
 function lfFbmHi(_o){return function(){const r=window.devicePixelRatio||1,z=typeof ZOOM==='number'&&ZOOM>0?ZOOM:1;const d=Object.getOwnPropertyDescriptor(window,'devicePixelRatio');if(z===1||!d||!d.configurable)return _o.apply(this,arguments);try{Object.defineProperty(window,'devicePixelRatio',{value:Math.min(4,r*z),configurable:true,writable:true})}catch(e){return _o.apply(this,arguments)}try{return _o.apply(this,arguments)}finally{Object.defineProperty(window,'devicePixelRatio',d)}}}
 fbmTop=lfFbmHi(fbmTop);fbmTilt=lfFbmHi(fbmTilt);

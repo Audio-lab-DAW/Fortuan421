@@ -16,3 +16,4 @@ v1.038: Mixer draws first in each frame and writes its styles in one go (drawMix
 v1.039: Mixer leather much finer and fainter; the window tab stays plain so its grab handle shows.
 v1.040: Mixer background is now fine paper lit from the top, also in the window tab; the grab handle sits in a plain box.
 v1.041: compact Mixer button: icon centred and the size of its neighbours.
+v1.042: Mixer settings pop-up streamlined: switch chips for Window, Channels and Master, width and pan in one block, fader design and level meters as two rows.
