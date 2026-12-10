@@ -1,3 +1,4 @@
+v0.986 Push 1 browser: the 4 screen boxes are Group, Instrument/Effect, Preset and where it goes; knobs 1-2, 3-4 and 5-6 scroll them (hold a knob and Up/Down moves its list). The app's browser follows the Push and the other way round.
 v0.985 Push 1: the octave, accent and scales light cues on the pads are now a colour (easy to see on white pads), and every pad is repainted afterwards so nothing can stay lit.
 v0.984 Glass looks sharp again at every UI size: in the Mac app at a large UI size (for example 170 % on a 4K screen) the frosted glass was drawn at too few pixels and stretched, so it looked soft and blocky. It now draws at the screen's real pixels, like the web preview.
 v0.983 Push 1 Metronome button: dim when off; when on it glows smoothly once per beat at the song tempo (free at the BPM when stopped, on the beat when playing).
