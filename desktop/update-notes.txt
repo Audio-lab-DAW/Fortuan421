@@ -1,3 +1,4 @@
+v0.973 Push 1: the Accent button turns accent on or off. While it is on the button pulses and every pad plays at full velocity (127), however hard you hit it.
 v0.972 Quasar: the parameter tabs (Binary, Matter, Gravity and the rest) switch again when clicked; the arrow keys move between them too.
 v0.971 Solo in the track strip left of the devices now takes the theme colour, like every other Solo.
 v0.970 Tracks and automation lanes: dragging a height handle now grows or shrinks the row at the top and bottom together, so the row stays where it is on screen instead of everything shifting up.

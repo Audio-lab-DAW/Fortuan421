@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.972',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.973',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -39120,7 +39120,7 @@ function p1Paint(d){if(!d||!d.p1||ctlOff(d))return;p1Disp(d);p1Pads(d);p1Btns(d)
 const p1All=()=>{for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1')p1Paint(d)};
 function p1Modes(d){const o=p1S();if(!CTL.sysex)return;p1Send(d,P1.SX.concat([0x62,0,1,0,0xF7]));/* Live mode */
   p1Send(d,P1.SX.concat([0x5C,0,1,o.at==='chan'?1:0,0xF7]));/* pressure: per pad or whole grid */p1Send(d,P1.SX.concat([0x63,0,1,o.strip==='mod'?10:6,0xF7]))/* strip: pitch bend or mod wheel */}
-const p1Vel=(v,o)=>{const x=v/127;return o.vc==='fixed'?100/127:o.vc==='soft'?Math.pow(x,.6):o.vc==='hard'?Math.pow(x,1.6):x};
+const p1Vel=(v,o)=>{if(P1.accNow)return 1;const x=v/127;return o.vc==='fixed'?100/127:o.vc==='soft'?Math.pow(x,.6):o.vc==='hard'?Math.pow(x,1.6):x};
 /* plays like a keyboard on the armed tracks, or the selected instrument track when none is armed (as Live's Push does) */
 function p1On(m,v){const key='p1:'+m;if(LIVE.has(key))return;const ts=p1Track();if(!ts.length)return;const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)}));const b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b});flashArm()}
 function p1Enc(d,i,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.acc[i]=(st.acc[i]||0)+dl;if(Math.abs(st.acc[i])<3)return;const dir=Math.sign(st.acc[i]);st.acc[i]=0;const o=p1S();
@@ -39875,7 +39875,7 @@ const P1G={SL:[
   ['r2','Arm row (lower, red; also mute and solo)',['Low','Medium','Full'],2,'The lower row under the display, also when Mute or Solo switch it. Push 1 has three shades of each colour here; the armed (muted, soloed) tracks always stay brighter than the others.'],
   ['on','Buttons that are on',['Off','Dim','Bright'],2,'Buttons whose function is on now (Play while playing, the chosen mode, Shift held). Push 1 buttons have two steps, dim and bright (sent as 127, much brighter than Ableton’s 4); the slider snaps to them.'],
   ['off','Buttons that are off but do something',['Off','Dim','Bright'],1,'Buttons Fortuan 4:2:1 uses that are not on now. Dim by default, so you can see where they are.'],
-  ['un','Buttons Fortuan 4:2:1 does not use',['Off','Dim','Bright'],0,'Buttons that do nothing in Fortuan 4:2:1 (Master, Select, Add Effect, Add Track, Repeat, Accent, Automation, Fixed Length, Browse, Track, Clip, Double, empty scene buttons). Dark by default.']],
+  ['un','Buttons Fortuan 4:2:1 does not use',['Off','Dim','Bright'],0,'Buttons that do nothing in Fortuan 4:2:1 (Master, Select, Add Effect, Add Track, Repeat, Automation, Fixed Length, Browse, Track, Clip, Double, empty scene buttons). Dark by default.']],
   U:[28,48,52,53,56,57,89,90,111,112,113,117],turnMs:300,spStep:3,n:{touch:0,rel:0,jump:0,led:0}};
 window.P1G=P1G;
 P1G.LED=new Set([3,9,29,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,63,85,86,87,88,89,90,110,111,112,113,114,115,116,117,118,119,28]);
@@ -39996,7 +39996,7 @@ P1M.on=(d,c,a)=>{const b=p1b(d),s=P1M.st;
     case'm_device':return b.em==='dev';case'm_volume':return b.em==='vol';case'm_pan':return b.em==='pan';
     case'm_track':case'm_clip':case'm_browse':case'm_scales':return s.km==={m_track:'track',m_clip:'clip',m_browse:'browse',m_scales:'scales'}[a];
     case'm_note':return s.pm==='note';case'm_session':return s.pm==='session'||!!(d.p1&&d.p1.ses);case'm_drum':return s.pm==='drum';
-    case'shift':return!!b.shift;case'row_mute':return b.lr==='mute';case'row_solo':return b.lr==='solo';
+    case'shift':return!!b.shift;case'accent':return!!(d.p1&&d.p1.accent);case'row_mute':return b.lr==='mute';case'row_solo':return b.lr==='solo';
     case'tsel':{const t=P1M.trk(d,c.idx);return!!t&&t.id===selT}case'tarm':{const t=P1M.trk(d,c.idx);return!!t&&!!t.arm}
     case'tmute':{const t=P1M.trk(d,c.idx);return!!t&&!!t.mute}case'tsolo':{const t=P1M.trk(d,c.idx);return!!t&&!!t.solo}}
   return!!(P1M.flash&&P1M.flash[c.id])};
@@ -40055,6 +40055,23 @@ function p1mBox(){const b=CTL.host,w=b&&b.querySelector('.p1set');if(!w||w.query
     if(e.target.id==='p1mFile'){e.stopPropagation();const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const j=JSON.parse(t);if(j.v!==1||!j.map)throw 0;UI.p1m=Object.assign({},j,{off:false});saveUI();P1M.sent={};p1All();x.remove();p1mBox();toast('Push 1 mapping loaded.')}catch(er){toast('That file is not a Push 1 editor mapping.')}})}});
   x.addEventListener('click',e=>{const t=e.target.closest('[data-p1m]');if(!t)return;e.stopPropagation();if(t.dataset.p1m==='load')x.querySelector('#p1mFile').click();else{UI.p1m=null;saveUI();P1M.sent={};p1All();x.remove();p1mBox()}})}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{p1mBox()}catch(e){console.error('Fortuan 4:2:1 Push 1 mapping',e)}return r}}
+/* task P1A (Ilja, 10 Dec 2026): Accent on the Push 1. A press turns accent on or off; while on, the button pulses like every button that is on
+   and every pad (notes, drum pads) plays at full velocity, 127, however hard it is hit. A learned mapping on the button, or another action
+   given to it in the Push 1 editor mapping, wins. Without the editor mapping (P1M off) the pulse is drawn here. */
+const P1A={iv:0,d:null,sent:-1};
+function p1aMine(d,ch){if(p1fMapped(d,'cc',ch,P1.CC.accent,true))return false;if(P1M.use()){const e=P1M.get('accent');if(e&&e.a!=='accent')return false}return true}
+function p1aLight(d){if(!d||!d.p1)return;const on=!!d.p1.accent&&!ctlOff(d)&&!P1M.use();
+  if(on&&!P1A.iv){P1A.d=d;P1A.sent=-1;P1A.iv=setInterval(p1aTick,30)}
+  if(!on&&P1A.iv&&P1A.d===d){clearInterval(P1A.iv);P1A.iv=0;if(!ctlOff(d)&&!P1M.use()){d.p1.btn.set(P1.CC.accent,1);p1Raw(d,[0xB0,P1.CC.accent,p1gLed(d,P1.CC.accent,1)])}}}
+function p1aTick(){const d=P1A.d;if(!d||!d.p1||!d.p1.accent||ctlOff(d)||P1M.use()||CTL.devs.get(d.id)!==d){clearInterval(P1A.iv);P1A.iv=0;return}
+  const per=P1M.WSEC[4],ph=(1-Math.cos(2*Math.PI*(performance.now()/1000)/per))/2,L=[0,1,127],v=L[Math.min(2,Math.floor(ph*3))];
+  if(P1A.sent!==v){P1A.sent=v;p1Raw(d,[0xB0,P1.CC.accent,v])}}
+{const _b=p1Btns;p1Btns=function(d){const r=_b.apply(this,arguments);try{p1aLight(d)}catch(e){console.error('Fortuan 4:2:1 Push 1 accent',e)}return r}}
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
+  pf.msg=function(d,a){const st=d.p1,s=a[0],c=s&0xf0;if(!st||s>=0xF0||ML.on)return _m.apply(this,arguments);
+    if(c===0xB0&&a[1]===P1.CC.accent&&p1aMine(d,s&15)){if(a[2]>0){st.accent=!st.accent;P1M.sent={};p1Btns(d)}return}
+    if(c===0x90&&a[2]>0&&st.accent&&a[1]>=36&&a[1]<=99){P1.accNow=true;try{return _m.call(this,d,[a[0],a[1],127])}finally{P1.accNow=false}}
+    return _m.apply(this,arguments)}}
 
 /* the Push 1 block on the page: the brightness sliders, grouped */
 const P1GCSS=`.p1gbr{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,460px));gap:4px 16px;padding:2px 4px}.p1gbr h5{grid-column:1/-1;margin:4px 0 0;font:var(--fw6) var(--fs1) var(--ffu);opacity:.7}
