@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.024',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.025',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -48427,11 +48427,14 @@ function tutScan(){const o=document.getElementById('tutl');if(!o)return;const z=
   const sels=['[title]','[data-tip]',...Object.keys(TIPS),...Object.keys(TUTX)];let nodes=[];try{nodes=document.querySelectorAll(sels.join(','))}catch(e){}
   const vis=(el,r)=>{const pts=[[.5,.5],[.25,.3],[.75,.7],[.15,.5],[.85,.5]];for(const[a,b] of pts){const h=document.elementFromPoint(r.left+r.width*a,r.top+r.height*b);if(h&&(h===el||el.contains(h)||(h.closest&&h.closest('#tutl'))))return true}return false};
   for(const el of nodes){if(seen.has(el)||el.closest('#tutl,#tutcard,#tip,#tutbar'))continue;seen.add(el);const r=el.getBoundingClientRect();if(r.width<10||r.height<9||r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth)continue;if(el.id==='arr'||el.id==='map'||el.id==='tr'||el.id==='fx'||el.id==='ptabs'||el.id==='hdrin'||el.id==='hdrcol')continue;const cs=getComputedStyle(el);if(cs.visibility==='hidden'||+cs.opacity<.05)continue;if(!tutText(el)||!vis(el,r))continue;list.push({el,r})}
-  for(const v of tutVirt())list.push(v);
+  for(const v of tutVirt())if(hvwSeen(v.r))list.push(v);
   list.sort((a,b)=>a.r.width*a.r.height-b.r.width*b.r.height);const keep=[];
   for(const a of list){const A=a.r.width*a.r.height;let clash=false;for(const b of keep){const w=Math.min(a.r.right,b.r.right)-Math.max(a.r.left,b.r.left),h=Math.min(a.r.bottom,b.r.bottom)-Math.max(a.r.top,b.r.top);if(w<=0||h<=0)continue;const ov=w*h,B=b.r.width*b.r.height;if(ov>Math.min(A,B)*.35&&!(A>B*6&&a.virt)){clash=true;break}}if(!clash)keep.push(a)}
   o.innerHTML=keep.slice(0,200).map((a,i)=>`<i class="tl${a.virt?' tv2':''}" data-i="${i}" style="left:${a.r.left/z-2}px;top:${a.r.top/z-2}px;width:${a.r.width/z+4}px;height:${a.r.height/z+4}px"></i>`).join('');TUT.els=keep}
 /* areas that are drawn on canvas, so they have no element of their own */
+/* task HVW: a canvas area counts only where the song view is the top thing (no window, sheet, menu or panel over it) */
+function hvwOk(h){return !!(h&&(h===arr||h.closest&&h.closest('#main')&&!h.closest('.fwin,.modal,.sheet,.pop,#ctxm,#hdrcol')))}
+function hvwSeen(r){for(const[a,b] of[[.5,.5],[.2,.5],[.8,.5],[.5,.2],[.5,.8]]){if(hvwOk(document.elementFromPoint(r.left+r.width*a,r.top+r.height*b)))return true}return false}
 function tutVirt(){const out=[];try{const R=arr.getBoundingClientRect(),z=ZOOM,W=R.width/z,box=(x0,y0,x1,y1,t,vi)=>{const r={left:R.left+x0*z,top:R.top+y0*z,right:R.left+x1*z,bottom:R.top+y1*z};r.width=r.right-r.left;r.height=r.bottom-r.top;if(r.width>8&&r.height>6&&r.bottom>R.top&&r.top<R.bottom)out.push({r,virt:t,el:null})};
   box(X0,TY,W,TY+RUL,'Ruler|Double-click to play from that spot. Drag along it to draw a loop; drag the loop to move it or its edges to resize it; right-click the loop to remove it. Drag up or down on the ruler to zoom.|loop');
   box(X0,TY+RUL,W,AY,'Sections|Coloured blocks that name parts of the song (Intro, Drop…). Click one to loop it, drag to move it, right-click for more. Double-click to rename.|section');
@@ -48455,7 +48458,7 @@ function tutSet(on){TUT.on=on;document.body.classList.toggle('tut',on);const b=d
   let o=document.getElementById('tutl');if(on){if(!o){o=document.createElement('div');o.id='tutl';document.body.appendChild(o);const sv=document.createElementNS(NS,'svg');sv.id='tuta';document.body.appendChild(sv);const h=document.createElement('div');h.id='tuth';document.body.appendChild(h);const bar=document.createElement('div');bar.id='tutbar';bar.innerHTML='<b>Tutorial mode</b><span>Hover any button or area to see what it does. Nothing you click changes anything.</span><button id="tutlm" style="background:none;border:1px solid rgba(76,201,240,.6);color:#8fe3ff">Learn</button><button id="tutx">Done</button>';document.body.appendChild(bar);bar.querySelector('#tutx').onclick=()=>tutSet(false);bar.querySelector('#tutlm').onclick=()=>{tutSet(false);try{lmLsOfferClose();lmLsOffer(true)}catch(e){}}}
     o.hidden=false;document.getElementById('tutbar').hidden=false;tutScan();TUT.iv=setInterval(()=>{if(TUT.on&&!TUT.cur)tutScan()},900)}
   else{clearInterval(TUT.iv);if(o)o.hidden=true;const bar=document.getElementById('tutbar');if(bar)bar.hidden=true;tutHide()}}
-document.addEventListener('pointermove',e=>{if(!TUT.on)return;let el=tutTarget(e.target);if(!el&&TUT.els){const v=TUT.els.find(a=>a.virt&&e.clientX>=a.r.left&&e.clientX<=a.r.right&&e.clientY>=a.r.top&&e.clientY<=a.r.bottom);if(v)el=v}if(el===TUT.cur)return;if(!el){TUT.cur=null;tutHide();return}TUT.cur=el;tutShow(el)},true);
+document.addEventListener('pointermove',e=>{if(!TUT.on)return;let el=tutTarget(e.target);if(!el&&TUT.els&&hvwOk(e.target)){const v=TUT.els.find(a=>a.virt&&e.clientX>=a.r.left&&e.clientX<=a.r.right&&e.clientY>=a.r.top&&e.clientY<=a.r.bottom);if(v)el=v}if(el===TUT.cur)return;if(!el){TUT.cur=null;tutHide();return}TUT.cur=el;tutShow(el)},true);
 document.addEventListener('click',e=>{if(!TUT.on)return;if(e.target.closest('#bTut,#tutbar'))return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()},true);
 for(const ev of['pointerdown','mousedown','dblclick','contextmenu','keydown','wheel'])document.addEventListener(ev,e=>{if(!TUT.on)return;if(e.target.closest&&e.target.closest('#bTut,#tutbar'))return;if(ev==='keydown'){if(e.key==='Escape'){tutSet(false)}else if(e.key==='F1'){e.preventDefault();tutSet(false)}else if(!e.metaKey&&!e.ctrlKey){e.preventDefault();e.stopImmediatePropagation()}return}if(ev==='wheel')return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()},true);
 addEventListener('resize',()=>{if(TUT.on){tutHide();tutScan()}});
