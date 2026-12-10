@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.021',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.022',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -24092,7 +24092,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
   var TB = 'vec4 tb(sampler2D s,vec2 u){vec2 z=vec2(textureSize(s,0)),q=u*z-.5,f=fract(q),i=q-f,f2=f*f,f3=f2*f,w0=(1.-3.*f+3.*f2-f3)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3,s0=w0+w1,s1=w2+w3,a=(i-.5+w1/s0)/z,b=(i+1.5+w3/s1)/z;' +
     'return mix(mix(texture(s,vec2(a.x,a.y)),texture(s,vec2(b.x,a.y)),s1.x),mix(texture(s,vec2(a.x,b.y)),texture(s,vec2(b.x,b.y)),s1.x),s1.y);}';
   function fsGlass(model, look) {
-    return '#version 300 es\nprecision highp float;uniform sampler2D t,t0;uniform vec2 res;uniform vec4 rc,tint,rimp,ed;uniform vec3 face,shd;uniform vec2 md;uniform float rad,band,amt,dpr,sq,lr,clr;uniform vec2 lk;in vec2 p;out vec4 o;' + SDF + KF + TB +
+    return '#version 300 es\nprecision highp float;uniform sampler2D t,t0;uniform vec2 res;uniform vec4 rc,tint,rimp,ed,rk;uniform vec3 face,shd;uniform vec2 md;uniform float rad,band,amt,dpr,sq,lr,clr;uniform vec2 lk;in vec2 p;out vec4 o;' + SDF + KF + TB +
     'void main(){vec2 hb=rc.zw*.5,l=p-rc.xy-hb;float d=sd(l,hb,rad),a=clamp(.5-d,0.,1.),sh=0.;' +
     'if(shd.z>0.){float ds=sd(l-vec2(0.,shd.x),hb,rad);sh=shd.z*(1.-smoothstep(-shd.y,shd.y,ds));}' +
     'if(a<=0.){if(sh<.003)discard;o=vec4(0.,0.,0.,sh*md.y);return;}' +
@@ -24106,7 +24106,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
     'vec2 sp=p-dv*amt*lk;c=tb(t,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb;') +
     'if(clr>0.)c=mix(c,tb(t0,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb,clr);' +
     'float L=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(L),c,face.x)*face.y+face.z;c=mix(c,tint.rgb,tint.a);}' +
-    'float rim=1.-smoothstep(0.,rimp.x,-d);c+=rim*(rimp.y+rimp.z*lit);' +
+    'float rim=1.-smoothstep(0.,rimp.x,-d);{vec2 dq=hb-abs(l);rim*=dq.y<dq.x?(l.y<0.?rk.x:rk.z):(l.x<0.?rk.w:rk.y);}c+=rim*(rimp.y+rimp.z*lit);' +
     'c=mix(c,vec3(1.),rimp.w*(1.-smoothstep(dpr-.5,dpr+.5,-d)));' +
     'float al=a*md.y;o=vec4(c*al,al+sh*md.y*(1.-a));}';
   }
@@ -24601,6 +24601,8 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
         gl.uniform4f(u.rimp, opt.rim.width * D, hc ? 0 : opt.rim.base, hc ? 0 : opt.rim.lit, hc ? 0.6 : 0);
         gl.uniform3f(u.shd, 8 * D, (4 + 20 * tt) * D, sm > 0 ? sm * (0.04 + 0.56 * tt) : 0);
         gl.uniform1f(u.sq, p.sq); m = p.em; gl.uniform4f(u.ed, m & 1, m >> 1 & 1, m >> 2 & 1, m >> 3 & 1);
+        /* task MXE: rimEdges = which edges carry the rim light (letters t r b l; default all) */
+        if (u.rk) { var rE = p.rimEdges == null ? 'trbl' : String(p.rimEdges); gl.uniform4f(u.rk, rE.indexOf('t') >= 0 ? 1 : 0, rE.indexOf('r') >= 0 ? 1 : 0, rE.indexOf('b') >= 0 ? 1 : 0, rE.indexOf('l') >= 0 ? 1 : 0); }
         gl.uniform2f(u.md, t ? 0 : 1, p.opacity);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
@@ -24690,7 +24692,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
       if (d.rect) { r = rectOf(d.rect); if (r.x !== p.x || r.y !== p.y || r.w !== p.w || r.h !== p.h) { p.x = r.x; p.y = r.y; p.w = r.w; p.h = r.h; ch = true; } }
       if (d.kind != null && d.kind !== p.kind) { p.kind = d.kind; p.K = kinds[d.kind] || kinds.window; ch = true; }
       if (d.z != null && d.z !== p.z) { p.z = +d.z; ch = true; sortOrder(); }
-      ['radius', 'opacity', 'visible', 'over', 'tint', 'solid', 'tintAmount', 'shadow', 'lens', 'edges', 'corners', 'lensX', 'lensY', 'clear'].forEach(function (k) {
+      ['radius', 'opacity', 'visible', 'over', 'tint', 'solid', 'tintAmount', 'shadow', 'lens', 'edges', 'corners', 'lensX', 'lensY', 'clear', 'rimEdges'].forEach(function (k) {
         if (k in d && d[k] !== p[k]) { p[k] = d[k]; ch = true; if (k === 'over') bDirty = true; }
       });
       return ch;
@@ -25493,7 +25495,7 @@ function glfTick(now){const on=GLE.on&&!!GLE.g&&!GLF.fail;if(!on){if(GLF.act||GL
     else if(L.fit){L.fit=null;L.cv.classList.remove('fit');L.cv.style.width=L.cv.style.height=L.cv.style.transform='';g.setOrigin(0,0);g.setBounds(null)}
     if(!L.vis){L.vis=true;L.cv.hidden=false;L.sig=-1;L.view='';L.ph=null}
     glfSetSrc(L);
-    const ids=new Set();W.forEach((it,j)=>{ids.add(it.id);const d={rect:it.R,radius:Math.min(it.rad,Math.min(it.R[2],it.R[3])/2),kind:it.k==='tab'?'window':it.k,opacity:it.op,z:it.k==='tab'?-1:j,visible:true,over:'flats',clear:uvPClr(it.k)};
+    const ids=new Set();W.forEach((it,j)=>{ids.add(it.id);const d={rect:it.R,radius:Math.min(it.rad,Math.min(it.R[2],it.R[3])/2),kind:it.k==='tab'?'window':it.k,opacity:it.op,z:it.k==='tab'?-1:j,visible:true,over:'flats',clear:uvPClr(it.k)};try{if(window.MXE_HOOKS&&MXE_HOOKS.panel)MXE_HOOKS.panel(it,d)}catch(e){}/* task MXE */
       if(L.ids.has(it.id))g.updatePanel(it.id,d);else{d.id=it.id;g.addPanel(d)}});
     for(const id of L.ids)if(!ids.has(id))g.removePanel(id);L.ids=ids;
     glfFlats(L,items,GLF.disp||[],GLF.dock||[]);
@@ -59122,6 +59124,45 @@ try{mxgDk();const el=document.getElementById('setGDark'),o=document.getElementBy
 (function mxgCss(){const s=document.createElement('style');s.id='mxgCss';s.textContent='html body #mixWin.pr3fr .mx[data-id]:not(.sel):not(.master){background-color:rgba(23,25,29,var(--mxga,1))!important}';document.head.appendChild(s)})();
 window.MXG_HOOKS={st:MXG,dirty:mxgDirty,sig:MXG_SIG,dk:mxgDk};
 /* ===== end task MXG ===== */
+/* ===== task MXE (10 Dec, Ilja: "the frame rate of the frosting of the mixer is still extremely low. Why is the frosting on the settings
+   fast and low on CPU but not on the mixer, even though it's the same engine supposedly?") =====
+   It was not the same engine: section 18 took the Mixer off the glass engine (8 Dec) and section 19 gave it a small 2D copy redrawn about 30
+   times a second while playing and once a second when stopped, and section 17 sent the arrangement to the Mixer's glass only 8 times a
+   second. Now the Mixer is floating glass again, exactly like Settings: the same engine (GLF), every frame, no throttle, the same
+   Transparency, Frosting and Dark tint. The strips are lightly tinted glass that follows Transparency (solid at 0 %).
+   UI.mxeOn=false = the 8 Dec Mixer (solid window + cheap frost). */
+{const _n=pr3NoGl;pr3NoGl=function(){return UI.mxeOn===false?_n.apply(this,arguments):false}}
+{const _m=pr3MoOnly;pr3MoOnly=function(L){return UI.mxeOn===false?_m.apply(this,arguments):false}}
+function mxeSync(){const w=document.getElementById('mixWin');if(!w)return;const on=UI.mxeOn!==false;if(w.classList.contains('mxe')!==on)w.classList.toggle('mxe',on);
+  let t=1;try{t=mxgT()}catch(e){}const v=(.12+.88*(1-t)).toFixed(3);if(w.style.getPropertyValue('--mxea')!==v)w.style.setProperty('--mxea',v)}
+{const _d=mxgDirty;mxgDirty=function(){const r=_d.apply(this,arguments);try{mxeSync()}catch(e){}return r}}
+{const _gc=glfCands;glfCands=function(){const L=_gc.apply(this,arguments);try{mxeSync()}catch(e){}return L}}
+(function mxeCss(){const s=document.createElement('style');s.id='mxeCss';s.textContent='html body #mixWin.mxe.mxe .mx[data-id]:not(.sel):not(.master){background-color:rgba(23,25,29,var(--mxea,.12))!important}';document.head.appendChild(s)})();
+/* One shape (Ilja: the raised tab with the grip, Push and Waveform buttons is frosted as one piece with the Mixer, and the line goes around
+   the whole shape): the window's own top line is hidden and drawn by i.mxeTop only from the left corner up to the tab, so no line runs
+   between the tab and the body; the tab's sides continue into the window's sides, in the same colour. Sizes come from a ResizeObserver
+   (read after layout, never forcing one). */
+function mxeTop(){const w=document.getElementById('mixWin'),h=w&&w.querySelector(':scope>.fwh');if(!w||!h)return;let i=w.querySelector(':scope>i.mxeTop');
+  if(!i){i=document.createElement('i');i.className='mxeTop';i.setAttribute('aria-hidden','true');w.appendChild(i)}
+  if(!MXE.ro&&typeof ResizeObserver==='function'){MXE.ro=new ResizeObserver(()=>{const W=w.offsetWidth,T=h.offsetWidth,v=Math.max(0,W-T+1)+'px';if(w.style.getPropertyValue('--mxetw')!==v)w.style.setProperty('--mxetw',v)});MXE.ro.observe(w);MXE.ro.observe(h)}}
+const MXE={ro:null};
+{const _s=mxeSync;mxeSync=function(){const r=_s.apply(this,arguments);try{if(UI.mxeOn!==false){const w=document.getElementById('mixWin');if(w&&!w.hidden&&!w.querySelector(':scope>i.mxeTop'))mxeTop()}}catch(e){}return r}}
+(function mxeCss2(){const s=document.createElement('style');s.id='mxeCss2';s.textContent=
+  'html body #mixWin.mxe.mxe{border-top-color:transparent!important}'+
+  'html body #mixWin:not(.mxe)>i.mxeTop{display:none}'+
+  'html body #mixWin.mxe>i.mxeTop{position:absolute;left:-1px;top:-1px;width:var(--mxetw,0);height:14px;box-sizing:border-box;border:1px solid transparent;border-top-color:rgba(255,255,255,.24);border-top-left-radius:12px;pointer-events:none;z-index:7;display:block;margin:0;padding:0}'+
+  'html body #mixWin.mxe>.fwh{border-color:rgba(255,255,255,.24)!important}'+
+  /* the window's inner top light (::after inset shadows) would still draw a line under the tab: cut its top 10 px there */
+  'html body #mixWin.mxe.mxe::after{clip-path:polygon(0 0,var(--mxetw,100%) 0,var(--mxetw,100%) 10px,100% 10px,100% 100%,0 100%)}';document.head.appendChild(s)})();
+try{mxeSync()}catch(e){}
+/* the glass engine bends the picture along every edge of a panel (the lens), which drew a bright seam where the tab meets the body: the body
+   bends only on its left, right and bottom edges, the tab on its top, left and right edges, so the two read as one piece of glass */
+function mxeEdges(it){if(UI.mxeOn===false||!it||!it.el)return '';const w=document.getElementById('mixWin');if(!w)return '';if(it.el===w)return 'lrb';if(it.el.parentElement===w&&it.el.classList.contains('fwh'))return 'tlr';return ''}
+/* the window's 1 px top border row was not under any glass panel (the panels start inside the border), so with the top line hidden the
+   unblurred song view showed through as a thin bright seam: the body's glass now starts 1 px higher and the tab's reaches 1 px lower */
+function mxePanel(it,d){const e=mxeEdges(it);if(!e)return;d.edges=e;d.rimEdges=e;const R=d.rect;if(!R)return;d.rect=e==='lrb'?[R[0],R[1]-1,R[2],R[3]+1]:[R[0],R[1],R[2],R[3]+1]}
+window.MXE_HOOKS={sync:mxeSync,top:mxeTop,edges:mxeEdges,panel:mxePanel};
+/* ===== end task MXE ===== */
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */

@@ -1,3 +1,4 @@
+1.022: the Mixer is on the same glass engine as Settings again (every frame, follows Transparency, Frosting and Dark tint); its top tab is frosted as one piece with one outline.
 1.015: Mixer glass follows Transparency and Frosting, faster Mixer (no page layout per frost redraw), new Glass > Dark tint slider.
 v1.014 Frosting frosts at every setting: windows, sheets and the track headers no longer mix in a sharp copy of what is behind them, and each Frosting step blurs one level deeper (Light = the old Regular, Regular = the old Heavy, Heavy stronger still).
 v1.013 Glass as one system: every glass surface (panels, devices, windows, menus, the track header strip) follows the same level, lens and frosting at once; the copies of the page behind windows reuse their styles, so they cost a little less.
