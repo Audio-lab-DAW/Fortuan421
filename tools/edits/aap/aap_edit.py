@@ -29,6 +29,8 @@ rep("const LI=laneInfo(k),col=LI.col,vy=v=>top+3+(1-v)*(LH-6),d=LI.def;","if(k==
 rep("if(/^tk:/.test(k))return;const LI=laneInfo(k),col=gleCol(LI.col)","if(/^tk:/.test(k)||k==='+')return;const LI=laneInfo(k),col=gleCol(LI.col)")
 rep("${(()=>{const n=(t.lanes&&t.lanes.length)||ENVK","${(()=>{const n=(t.lanes&&t.lanes.filter(k=>k!=='+').length)||ENVK")
 rep("${(t.lanes||[]).map(k=>`<div class=\"lhd","${(t.lanes||[]).map(k=>k==='+'?aapEmpty(t):`<div class=\"lhd")
+# v1.086 (Ilja, 23:18): the lane's name on its own line above the lane's buttons, when the lane is tall enough (class lh2 on #hdrin)
+rep("hdrin.classList.toggle('big',V.th>=92);","hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('lh2',LH>=28);")
 blk=open(os.path.join(here,'aap_block.js'),encoding='utf-8').read().rstrip('\n')+'\n';A='/* ===== task AAP (10 Dec 2026';Z='/* ===== end of task AAP ===== */\n'
 if A in s:
     i=s.index(A);j=s.index(Z,i)+len(Z);s=s[:i]+blk+s[j:]

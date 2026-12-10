@@ -6620,7 +6620,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(SELR){const r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),x1=X0+(SELR.b0-V.x)*V.ppb,x2=X0+(SELR.b1-V.x)*V.ppb,y1=AY+TRY[r0]-V.y,y2=AY+TRY[r1]+V.th-V.y;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.fillStyle=lkSel(.12);g.fillRect(x1,y1,x2-x1,y2-y1);g.strokeStyle=lkSel(.95);g.lineWidth=1;g.setLineDash([5,3]);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));g.setLineDash([]);g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText(`${+(SELR.b1-SELR.b0).toFixed(2)} beats · drag to move · Shift-drag to insert · ⌫ to delete`,x1+6,Math.max(y1,AY)+12);g.restore()}
   thUnder(g,w,h);if(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))ARRWH=null;else arrSnap();arrPH(g,w,h);tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,w);clipCacheSweep();
   const hc=paDomQ(document,'#hdrcol');paSet(hc,'top',TY+'px');/* task PA 3 */{const capH=18,top0=(AY-TY)-capH-V.y,ch=ascHcH(hc,h),nT=S.tracks.length,bot=(AY-TY)-V.y+ascAddY(),gt0=(AY-TY)-capH,gt=clamp(top0+capH,0,ch),gb=clamp(Math.min(bot,(AY-TY)-V.y+TOTH),0,Math.max(0,ch-(BY||0)))/* the header glass stops where the device panel begins: glass under glass means both are recalculated and each change in one drags the other along */,gl=paDomQ(document,'#hglass'),cp=paDomQ(hc,'.cap');paSet(gl,'top',gt+'px');paSet(gl,'height',Math.max(0,gb-gt)+'px');paSet(gl,'display',gb-gt>1?'':'none');HGR.t=TY+gt;HGR.b=TY+gb;HGR.on=gb-gt>1;try{if(GB.on)gbClip()}catch(e){}paSet(cp,'top',top0+'px');const hid=top0+capH<=0;paSet(cp,'display',hid?'none':'');paSet(cp,'clip-path',top0<0?`inset(${-top0}px 0 0 0)`:'')}
-  {const tp=(AY-TY)+'px';if(hdrin.style.top!==tp)hdrin.style.top=tp}  {const dp=(window.devicePixelRatio||1)*ZOOM;paSet(hdrin,'transform',`translate3d(0,${(-Math.round(V.y*dp)/dp).toFixed(3)}px,0)`)}if(!(UV&&UV.hold&&uvHdrPose())){/* UV-1 (S13): laid out at rest only */paSet(hdrin,'--th',V.th+'px');{const m=mshOf();paSet(hdrin,'--msh',m+'px');{const mh=paDomQ(hdrin,'.mhdr');if(mh)paSet(mh,'top',(TOTH+MSY0)+'px')}hdrin.classList.toggle('mcomp',m<64);hdrin.classList.toggle('mtiny',m<38)}paSet(hdrin,'--lh',LH+'px');paSet(hdrin,'--mh',Math.max(4,V.th-7)+'px');hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('huge',V.th>=150);hdrin.classList.toggle('small',V.th<70);hdrin.classList.toggle('noaut',V.th<88);hdrin.classList.toggle('tiny',V.th<46);hdrin.classList.toggle('micro',V.th<28);hdrin.classList.toggle('nano',V.th<21);}if(UI.collAll&&Math.abs(V.th-(UI.collTh||0))>3)UI.collAll=false;{const b=document.getElementById('bColl');if(b){const c=!!UI.collAll;if(b.classList.contains('on')!==c)b.classList.toggle('on',c)}}
+  {const tp=(AY-TY)+'px';if(hdrin.style.top!==tp)hdrin.style.top=tp}  {const dp=(window.devicePixelRatio||1)*ZOOM;paSet(hdrin,'transform',`translate3d(0,${(-Math.round(V.y*dp)/dp).toFixed(3)}px,0)`)}if(!(UV&&UV.hold&&uvHdrPose())){/* UV-1 (S13): laid out at rest only */paSet(hdrin,'--th',V.th+'px');{const m=mshOf();paSet(hdrin,'--msh',m+'px');{const mh=paDomQ(hdrin,'.mhdr');if(mh)paSet(mh,'top',(TOTH+MSY0)+'px')}hdrin.classList.toggle('mcomp',m<64);hdrin.classList.toggle('mtiny',m<38)}paSet(hdrin,'--lh',LH+'px');paSet(hdrin,'--mh',Math.max(4,V.th-7)+'px');hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('lh2',LH>=28);hdrin.classList.toggle('huge',V.th>=150);hdrin.classList.toggle('small',V.th<70);hdrin.classList.toggle('noaut',V.th<88);hdrin.classList.toggle('tiny',V.th<46);hdrin.classList.toggle('micro',V.th<28);hdrin.classList.toggle('nano',V.th<21);}if(UI.collAll&&Math.abs(V.th-(UI.collTh||0))>3)UI.collAll=false;{const b=document.getElementById('bColl');if(b){const c=!!UI.collAll;if(b.classList.contains('on')!==c)b.classList.toggle('on',c)}}
 }
 
 function mapSongEnd(){let e=0;for(const t of S.tracks)for(const c of t.clips)e=Math.max(e,c.start+c.len);return Math.ceil(e)}
@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.086',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.087',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60585,7 +60585,7 @@ function aapEmpty(t){return`<div class="lhd aape" data-id="${t.id}" data-ek="+" 
 /* the top right of a track's lanes: its own small group, not part of a lane: Write automation (only when the track controls don't show it,
    so there is never a second one) and the ＋. Both lit like the lanes button (the light engine takes the ＋ as a yellow lamp). */
 const AAPPEN='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12.5 5 8.5l2.5 2 3-4.5"/><path d="M10.5 6l3-3 1.5 1.5-3 3z" fill="currentColor"/></svg>';
-function aapPlace(){for(const t of S.tracks){if(!t.lanes||!t.lanes.length)continue;const L=hdrin.querySelectorAll('.lhd[data-id="'+t.id+'"]');if(!L.length)continue;
+function aapPlace(){for(const t of S.tracks){if(!t.lanes||!t.lanes.length)continue;const L=hdrin.querySelectorAll('.lhd[data-id="'+t.id+'"]');if(!L.length)continue;for(const l of L){const b=l.querySelector(':scope>b');if(b&&!b.title&&b.textContent)b.title=b.textContent}
   const h=hdrin.querySelector('.hdr[data-id="'+t.id+'"]'),w=!(h&&h.querySelector('.aar')),f=L[0],X=f.querySelector(':scope>.aapX'),sig=(w?1:0)+(t.autoArm?2:0);
   if(X&&+X.dataset.s===sig)continue;if(X)X.remove();
   const x=document.createElement('span');x.className='aapX';x.dataset.s=sig;
@@ -60640,6 +60640,9 @@ laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();chan
 .lhd>.aapX>.aar:hover{background:rgba(255,255,255,.14);color:#e5484d}
 .lhd>.aapX>.aar.on{background:#e5484d;border-color:#ff8a8e;color:#fff;box-shadow:0 0 6px 1px rgba(229,72,77,.85),0 0 14px 2px rgba(229,72,77,.45)}
 .lhd.aape .aapEb{font-weight:400;color:#8a8f9c;font-style:italic}
+#hdrin.lh2 .lhd:not(.aape){flex-wrap:wrap;align-content:center;justify-content:flex-end;row-gap:2px;column-gap:4px}
+#hdrin.lh2 .lhd:not(.aape)>b{flex:1 0 calc(100% - 44px);min-width:0;line-height:13px}
+#hdrin.lh2 .lhd:not(.aape)>button{min-height:16px;height:16px}
 #ctxm.aapM{width:300px;max-width:300px;min-width:300px;padding:6px}
 #ctxm.aapM .aapS{margin:2px 2px 6px;height:26px;padding:0 9px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.28);color:#e6e8ee;font:var(--fs2,12px) var(--ffu,Inter,sans-serif);outline:none}
 #ctxm.aapM .aapS:focus{border-color:rgba(62,207,142,.6)}

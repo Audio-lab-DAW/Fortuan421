@@ -76,7 +76,7 @@ function aapEmpty(t){return`<div class="lhd aape" data-id="${t.id}" data-ek="+" 
 /* the top right of a track's lanes: its own small group, not part of a lane: Write automation (only when the track controls don't show it,
    so there is never a second one) and the ＋. Both lit like the lanes button (the light engine takes the ＋ as a yellow lamp). */
 const AAPPEN='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12.5 5 8.5l2.5 2 3-4.5"/><path d="M10.5 6l3-3 1.5 1.5-3 3z" fill="currentColor"/></svg>';
-function aapPlace(){for(const t of S.tracks){if(!t.lanes||!t.lanes.length)continue;const L=hdrin.querySelectorAll('.lhd[data-id="'+t.id+'"]');if(!L.length)continue;
+function aapPlace(){for(const t of S.tracks){if(!t.lanes||!t.lanes.length)continue;const L=hdrin.querySelectorAll('.lhd[data-id="'+t.id+'"]');if(!L.length)continue;for(const l of L){const b=l.querySelector(':scope>b');if(b&&!b.title&&b.textContent)b.title=b.textContent}
   const h=hdrin.querySelector('.hdr[data-id="'+t.id+'"]'),w=!(h&&h.querySelector('.aar')),f=L[0],X=f.querySelector(':scope>.aapX'),sig=(w?1:0)+(t.autoArm?2:0);
   if(X&&+X.dataset.s===sig)continue;if(X)X.remove();
   const x=document.createElement('span');x.className='aapX';x.dataset.s=sig;
@@ -131,6 +131,9 @@ laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();chan
 .lhd>.aapX>.aar:hover{background:rgba(255,255,255,.14);color:#e5484d}
 .lhd>.aapX>.aar.on{background:#e5484d;border-color:#ff8a8e;color:#fff;box-shadow:0 0 6px 1px rgba(229,72,77,.85),0 0 14px 2px rgba(229,72,77,.45)}
 .lhd.aape .aapEb{font-weight:400;color:#8a8f9c;font-style:italic}
+#hdrin.lh2 .lhd:not(.aape){flex-wrap:wrap;align-content:center;justify-content:flex-end;row-gap:2px;column-gap:4px}
+#hdrin.lh2 .lhd:not(.aape)>b{flex:1 0 calc(100% - 44px);min-width:0;line-height:13px}
+#hdrin.lh2 .lhd:not(.aape)>button{min-height:16px;height:16px}
 #ctxm.aapM{width:300px;max-width:300px;min-width:300px;padding:6px}
 #ctxm.aapM .aapS{margin:2px 2px 6px;height:26px;padding:0 9px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.28);color:#e6e8ee;font:var(--fs2,12px) var(--ffu,Inter,sans-serif);outline:none}
 #ctxm.aapM .aapS:focus{border-color:rgba(62,207,142,.6)}
