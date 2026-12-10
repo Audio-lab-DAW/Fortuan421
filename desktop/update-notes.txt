@@ -42,3 +42,4 @@ v0.949 Quasar: split device like Proxima Centauri. The display on the left fills
 v0.948 Proxima Centauri: split device. The cockpit on the left is sharp at any UI size and every control on it can be dragged or clicked; the parameters sit on the right in tabs (Voice, Reactor, Punch, Bend, Lattice, Beam, Focus, Talk, Abduction, Field, Waves, Envelopes) under the preset row, and the pin no longer covers play.
 v0.947 Resonant Matter and Filament: parameters in titled boxes on two tabs (Sound, Playing), small boxes stacked, much less empty space.
 0.999: Push adds new tracks inside the group (map) you're in and scrolls to them; a blue box shows where the Push is working.
+1.003: the blue Push box sits exactly around the track header and the Mixer, at every app scale.

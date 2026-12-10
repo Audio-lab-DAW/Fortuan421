@@ -27,7 +27,7 @@ function pfbShowDev(sel){requestAnimationFrame(()=>requestAnimationFrame(()=>{tr
     else if(t0&&Array.isArray(t0.fx)&&t0.fx.length>nf){const f=t0.fx[t0.fx.length-1];pfbShowDev('.dev[data-d="fx"][data-id="'+CSS.escape(f.id)+'"]');PFB.key=''}}
   catch(e){console.error('Fortuan 4:2:1 Push focus',e)}return r}}
 /* the focus box */
-const PFB_CSS=`#pfbL{position:fixed;left:0;top:0;width:0;height:0;z-index:2147483000;pointer-events:none}
+const PFB_CSS=`#pfbL{position:fixed;left:0;top:0;width:1000px;height:0;z-index:2147483000;pointer-events:none}
 #pfbL>i{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid #3d8bff;border-radius:7px;box-shadow:0 0 0 1px rgba(61,139,255,.12),0 0 9px rgba(61,139,255,.28);pointer-events:none;opacity:0;transition:opacity .12s linear;will-change:transform;display:block}
 #pfbL>i.on{opacity:1}`;
 function pfbLayer(){if(PFB.L&&PFB.L.isConnected)return PFB.L;const st=document.createElement('style');st.id='pfbCss';st.textContent=PFB_CSS;document.head.appendChild(st);
@@ -37,26 +37,32 @@ const pfbHdr=id=>document.querySelector('#hdrin .hdr[data-id="'+CSS.escape(id)+'
 const pfbMix=id=>document.querySelector('#mixWin:not([hidden]) .mx[data-id="'+CSS.escape(id)+'"]');
 function pfbDevEls(){const fx=document.getElementById('fxin'),out=[];if(!fx)return out;
   for(const D of fx.querySelectorAll('.dev'))if([...D.querySelectorAll('[data-c^="fx:"]')].some(e=>{if(e.closest('.dev')!==D)return false;const C=CT.get(e.dataset.c);return C&&C.spec&&C.get&&C.set}))out.push(D);return out}
-/* what the Push works on: a list of targets {els:[...], row:true (spans the lane), clip:element} */
+/* what the Push works on: a list of targets {els:[...], clip:element} */
 function pfbPlan(d){const b=p1b(d),B=d.p1.br,T=[],t=curT(),sel=t&&S.tracks.includes(t)?t:null,fx=document.getElementById('fxin'),clipH=document.getElementById('hdrclip')||document.getElementById('hdrcol');
-  const mixOpen=!!document.querySelector('#mixWin:not([hidden])'),ms=document.querySelector('#mixWin .mxs');
-  const row=ts=>{const h=ts.map(x=>pfbHdr(x.id)).filter(Boolean);if(h.length)T.push({els:h,row:true,clip:clipH});if(mixOpen){const m=ts.map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:ms})}};
+  const mixOpen=!!document.querySelector('#mixWin:not([hidden])');
+  /* v2 (Ilja, 10 Dec 03:13): only the header of the track the Push works on (not across the clips); with the Mixer open, one box exactly around the Mixer */
+  const mixW=mixOpen?document.getElementById('mixWin'):null,row=ts=>{const h=pfbHdr(ts[0].id);if(h)T.push({els:[h],clip:clipH,under:mixW})};if(mixW)T.push({els:[mixW]});
   if(B){if(!$('#ib').hidden){const sh=document.querySelector('#ib>.sheet');if(sh)T.push({els:[sh]})}
     if(sel)row([sel]);
     if(B.kind==='pre'){try{const D=pbrPDevs(),x=D[clamp(B.dv,0,D.length-1)];const el=x&&fx&&(x.mode==='inst'?fx.querySelector('.dev[data-d="inst"]'):fx.querySelector('.dev[data-d="fx"][data-id="'+CSS.escape(x.f.id)+'"]'));if(el)T.push({els:[el],clip:fx})}catch(e){}}
     return T}
-  if(b.em==='vol'||b.em==='pan'){const ts=p1bRow(d).filter(Boolean);if(ts.length)row(ts)}
-  else{if(sel)row([sel]);try{const P=p1bParams(d);if(P.i>=0){const el=pfbDevEls()[P.i];if(el)T.push({els:[el],clip:fx})}}catch(e){}}
+  if(sel)row([sel]);if(b.em!=='vol'&&b.em!=='pan'){try{const P=p1bParams(d);if(P.i>=0){const el=pfbDevEls()[P.i];if(el)T.push({els:[el],clip:fx})}}catch(e){}}
   if(typeof PRP!=='undefined'&&PRP.on&&PRP.pg){const w=document.querySelector('#p1pWin:not([hidden])');if(w)T.push({els:[w]})}
   return T.slice(0,4)}
 function pfbKey(d){const b=p1b(d),B=d.p1.br,t=curT();return[d.id,selT,b.em,b.dev[selT],b.tb,B?B.kind+':'+(B.dv|0):'',$('#ib').hidden?0:1,
   document.querySelector('#mixWin:not([hidden])')?1:0,(typeof PRP!=='undefined'&&PRP.on&&PRP.pg)?1:0,t&&t.fx?t.fx.length:-1,S.tracks.length,S.tracks.reduce((n,x)=>n+(x.fold?1:0),0)].join('|')}
 function pfbRect(T){let l=1e9,tp=1e9,r=-1e9,bt=-1e9;for(const e of T.els){const q=e.getBoundingClientRect();if(q.width<1||q.height<1)continue;l=Math.min(l,q.left);tp=Math.min(tp,q.top);r=Math.max(r,q.right);bt=Math.max(bt,q.bottom)}
   if(r<l)return null;
-  if(T.row){const a=document.getElementById('arr'),q=a&&a.getBoundingClientRect();if(q&&q.width){l=Math.min(l,q.left);r=Math.max(r,q.right)}}
-  if(T.clip){const c=T.clip.getBoundingClientRect();if(c.width&&c.height){if(T.row){tp=Math.max(tp,c.top);bt=Math.min(bt,c.bottom)}else{l=Math.max(l,c.left);r=Math.min(r,c.right);tp=Math.max(tp,c.top);bt=Math.min(bt,c.bottom)}}}
+  /* a header under the Mixer window gets no box (it would float on the Mixer) */
+  if(T.under&&!T.under.hidden){const u=T.under.getBoundingClientRect();if(u.width&&l<u.right&&r>u.left&&tp<u.bottom&&bt>u.top)return null}
+  if(T.clip){const c=T.clip.getBoundingClientRect();if(c.width&&c.height){l=Math.max(l,c.left);r=Math.min(r,c.right);tp=Math.max(tp,c.top);bt=Math.min(bt,c.bottom)}}
   l=Math.max(l,0);tp=Math.max(tp,0);r=Math.min(r,innerWidth);bt=Math.min(bt,innerHeight);if(r-l<6||bt-tp<6)return null;
-  return[Math.round(l)-1,Math.round(tp)-1,Math.round(r-l)+2,Math.round(bt-tp)+2]}
+  /* the page is zoomed (Settings > scale: zoom on <html>), so the layer's own px differ from the measured ones: divide by the measured
+     factor; edges snapped to whole device pixels, 1 px outside the element */
+  const dp=window.LSP_DPR||devicePixelRatio||1,sn=v=>Math.round(v*dp)/dp,k=pfbK();l=sn(l-1);tp=sn(tp-1);r=sn(r+1);bt=sn(bt+1);
+  return[+(l/k).toFixed(3),+(tp/k).toFixed(3),+((r-l)/k).toFixed(3),+((bt-tp)/k).toFixed(3)]}
+/* measured px per layer px: the layer is 1000 layer-px wide (no paint), its measured width gives the page zoom */
+function pfbK(){const L=PFB.L;if(!L)return 1;const w=L.getBoundingClientRect().width;return w>1?w/1000:1}
 function pfbHide(){for(let i=0;i<PFB.box.length;i++)if(PFB.last[i]){PFB.last[i]='';PFB.box[i].classList.remove('on')}PFB.key=''}
 function pfbTick(){PFB.raf=0;const d=typeof p1pDev==='function'?p1pDev():null;
   if(!d||document.hidden){pfbHide();PFB.to=setTimeout(pfbKick,d?300:400);return}
