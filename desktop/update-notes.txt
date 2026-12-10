@@ -1,3 +1,4 @@
+v1.006 Push: Session and Note are one pair (Session again goes back to Note; only the one you are in is lit); a pressed or played pad lights at full brightness even with the pad brightness on Low or Medium.
 v1.005 Push mixer mode: Master and Stop are dark; Master lights only just under clipping and Stop only while the master clips; the button columns' line is truly off between moves.
 v1.004 Push: Tap Tempo opens and closes the Mixer (Shift + Tap Tempo taps the tempo), with a pad wave from the top left when it opens and pads closing in to the middle when it closes; Tap Tempo glows on and off while the Mixer is open.
 v1.002 Session view on Launchpad and APC: their Session grid launches the clip launcher's clips and scenes like the Push; the keyboard piano's mini view follows whichever pad controller is connected (Push first, else Launchpad or APC).
