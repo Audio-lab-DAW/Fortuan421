@@ -155,6 +155,8 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.37 (task NB, 10 Dec, task GEM's Sidechain note): the Sidechain's dry stops at 0 when Punch and Sustain are both
+//   near -100% (it went to -0.1, a phase flip). No message changed. Check nb_sidedry_check.
 // alengine 1.36 (task NB, 9 Dec, task GEM's Vocoder notes): the Vocoder's Chord menu (chordName, the page's CHD) decides the
 //   carrier's notes (the stale 'chord' array only without a chordName); its band levels report for the display ("dr": one number
 //   per band, about every 1024 frames, as the worklet posts {b}); a wider Band width widens the bands (Q = bands x 0.24 / width,
@@ -2711,7 +2713,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.36\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.37\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

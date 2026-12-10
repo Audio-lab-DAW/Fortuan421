@@ -90,6 +90,7 @@ CHECKS=(
   "nb_tstop_check:out-tstop"  # task NB (9 Dec, alengine 1.34, task GEM's note): the Tape Stop's 16-step pattern from the page's own params, on the song's beats; translated fields as before
   "nb_pitchdr_check:out-pitchdr"  # task NB (9 Dec, alengine 1.35, task GEM's notes): Pitch & Formant and Pitch Correction report f0 / target note / ratio for their displays
   "nb_voc_check:out-voc"  # task NB (9 Dec, alengine 1.36, task GEM's Vocoder notes): Chord menu decides the notes, band levels for the display, Band width widens
+  "nb_sidedry_check:out-sidedry"  # task NB (10 Dec, alengine 1.37, task GEM's Sidechain note): Punch and Sustain -100% = dry at 0, never phase flipped
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

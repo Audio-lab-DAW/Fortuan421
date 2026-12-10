@@ -93,7 +93,8 @@ struct Side : Processor {
         if (curve.empty()) glideCurve((size_t)std::max(1, ctx.quantum));
         const double pu = p.num("punch") / 100, su = p.num("sustain") / 100;
         pgG = (float)(pu > 0 ? pu * 2.2 : 0);
-        dryG = (float)(1 + (pu < 0 ? pu * .6 : 0) + (su < 0 ? su * .5 : 0));
+        // task NB 1.37 (task GEM's Sidechain note): Punch and Sustain both near -100% took the dry below 0 (-0.1, a phase flip); it stops at 0
+        dryG = (float)js::max(0.0, 1 + (pu < 0 ? pu * .6 : 0) + (su < 0 ? su * .5 : 0));
         sgG = (float)(su > 0 ? su * 3 : 0);
         syncB = syncBeats(p.at("sync"));
         osc.setFrequency(1 / (syncB * 60 / double(ctx.bpm)), 0);
