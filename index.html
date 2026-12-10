@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.011',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.012',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -38191,8 +38191,8 @@ function uvPClr(k){if(k==='menu')return 0;try{if(fxLevel()==='zero')return 0}cat
 const GF_K={light:1,regular:.4,heavy:0};function gfK(){try{const k=GF_K[gleBlur()];return k==null?1:k}catch(e){return 1}}
 {const _p=uvPClr;uvPClr=function(k){return +(_p(k)*gfK()).toFixed(3)}}
 /* task GF 2: Heavy frosting paints lighter page copies */
-const GF2={base:null,heavy:{s:.35,dt:400,dtPlay:1000,dtCv:2000}};
-function gf2Apply(){try{if(!GF2.base)GF2.base={s:UVP.s,dt:UVP.dt,dtPlay:UVP.dtPlay,dtCv:UVP.dtCv};const H=gleBlur()==='heavy',v=H?GF2.heavy:GF2.base;if(UVP.s===v.s&&UVP.dt===v.dt)return;Object.assign(UVP,v);for(const T of UVP.T){T.dirty=true}}catch(e){}}
+const GF2={base:null,heavy:{s:.35}/* task GF 3: same refresh rates as Light (Ilja: no lag) */};
+function gf2Apply(){try{if(!GF2.base)GF2.base={s:UVP.s,dt:UVP.dt,dtPlay:UVP.dtPlay,dtCv:UVP.dtCv};const H=gleBlur()==='heavy',v=H?GF2.heavy:GF2.base;if(UVP.s===v.s)return;UVP.s=v.s;for(const T of UVP.T){T.dirty=true}}catch(e){}}
 {const _ga=gleApply;gleApply=function(){const r=_ga.apply(this,arguments);gf2Apply();return r}}
 gf2Apply();
 {const _h=uvHgClr;uvHgClr=function(){return +(_h()*gfK()).toFixed(3)};try{UV_HOOKS.hgClear=uvHgClr}catch(e){}}
