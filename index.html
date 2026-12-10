@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.087',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.088',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60285,15 +60285,13 @@ addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{
 /* clip envelope move: the envelope follows the pointer to any clip on any track (lane under the pointer, else the same kind of lane,
    shown live on that track while dragging); Alt copies. Every move starts again from the copies taken at pointer down. */
 function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)return;E.go=true}
-  if(E.cur){if(E.cur.pid){if(E.cur.orig)S.pauto[E.cur.pid]=E.cur.orig.map(q=>Object.assign({},q));else delete S.pauto[E.cur.pid]}else E.cur.c.env[E.cur.k]=E.cur.orig.map(q=>Object.assign({},q))}E.c.env[E.k]=E.p0.map(q=>Object.assign({},q));E.cur=null;
-  const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=S.tracks[ti];let k2=E.k,LA=laneAt(x,y);const onP=!!(LA&&LA.t===tt&&LA.k.startsWith('p:'));if(LA&&LA.t===tt&&!onP)k2=LA.k;
+  if(E.cur){E.cur.c.env[E.cur.k]=E.cur.orig.map(q=>Object.assign({},q))}E.c.env[E.k]=E.p0.map(q=>Object.assign({},q));E.cur=null;
+  const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=S.tracks[ti];/* an envelope stays its own parameter (Ilja, 10 Dec): a Volume envelope only ever lands on Volume, on any clip of any track */
+  const k2=E.k;
   for(const r of E.tmp.splice(0))if(r.t!==tt||r.k!==k2){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);E.re=1}else E.tmp.push(r);
-  if(!onP&&tt&&!HIDT.has(tt)&&tt.clips&&tt.clips.length&&!(tt.lanes||[]).includes(k2)){tt.lanes=[...(tt.lanes||[]),k2];E.tmp.push({t:tt,k:k2});E.re=1}
+  if(tt&&!HIDT.has(tt)&&tt.clips&&tt.clips.length&&!(tt.lanes||[]).includes(k2)){tt.lanes=[...(tt.lanes||[]),k2];E.tmp.push({t:tt,k:k2});E.re=1}
   if(E.re){E.re=0;layoutRows();renderHeaders()}
   const db=snapA(b-E.b0,false),tc=tt&&laneClip(tt,b);dirty=true;try{uvATouch(E.k,E.t)}catch(er){}
-  /* onto a parameter lane of that track (e.g. Volume envelope onto a synth's knob): the dots go there at song positions, same 0..1 heights */
-  if(onP){const pid=LA.k.slice(2),sh2=E.c.start+db,mv2=E.p0.map(q=>Object.assign({},q,{b:q.b+sh2})).filter(q=>q.b>=0);if(!mv2.length)return;if(!(e&&e.altKey))E.c.env[E.k]=[];S.pauto=S.pauto||{};const ex=S.pauto[pid];
-    E.cur={pid,k:LA.k,t:tt,orig:ex?ex.map(q=>Object.assign({},q)):null};const lo=mv2[0].b,hi=mv2[mv2.length-1].b;S.pauto[pid]=[...(ex||[]).filter(q=>q.b<lo-1e-6||q.b>hi+1e-6),...mv2].sort((a,z)=>a.b-z.b);try{uvATouch(LA.k,tt)}catch(er){}return}
   if(!tc)return;
   const sh=E.c.start-tc.start+db,mv=E.p0.map(q=>Object.assign({},q,{b:q.b+sh})).filter(q=>q.b>=-1e-6&&q.b<=tc.len+1e-6);
   if(!(e&&e.altKey)&&!(tc===E.c&&k2===E.k))E.c.env[E.k]=[];
@@ -60312,7 +60310,7 @@ addEventListener('pointermove',e=>{if(TL.E){/* while an envelope is held only it
 addEventListener('pointermove',()=>{if(TL.curX&&TL.cur&&!TL.T&&!TL.E){arr.style.cursor=TL.cur}TL.curX=0});
 addEventListener('pointerup',()=>{if(TL.E){const E=TL.E;TL.E=null;arr.style.cursor='';
     if(!E.go){/* a click on the grip: nothing moved */}else if(!E.cur){E.c.env[E.k]=E.p0;for(const r of E.tmp)r.t.lanes=r.t.lanes.filter(q=>q!==r.k);if(E.tmp.length){layoutRows();renderHeaders()}toast('Envelope not moved: drop it on a clip')}
-    else{const n=E.cur.pid?' to '+paLabel(E.cur.pid):E.cur.c===E.c&&E.cur.k===E.k?'':' to '+(S.tracks.find(t=>(t.clips||[]).includes(E.cur.c))||{}).name;for(const r of E.tmp)if(E.cur.pid||r.k!==E.cur.k||!(r.t.clips||[]).includes(E.cur.c)){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);layoutRows();renderHeaders()}if(n)toast('Envelope moved'+n)}
+    else{const n=E.cur.c===E.c&&E.cur.k===E.k?'':' to '+(S.tracks.find(t=>(t.clips||[]).includes(E.cur.c))||{}).name;for(const r of E.tmp)if(r.k!==E.cur.k||!(r.t.clips||[]).includes(E.cur.c)){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);layoutRows();renderHeaders()}if(n)toast('Envelope moved'+n)}
     dirty=true;changed(true);return}
   if(!TL.T)return;const T=TL.T;TL.T=null;arr.style.cursor='';TL.cur='';dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
 /* ===== end of task TLA ===== */

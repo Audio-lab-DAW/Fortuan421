@@ -61,3 +61,4 @@ v1.083: Automation editor: Shape generator tab shows its shape at once and Edito
 v1.084: Automation editor: the graph in the window is editable (drag dots, press empty space to add one, double-click a dot to delete, drag the diamond on a long segment to bend it), in both tabs.
 v1.085: the grab hand shows only over the automation trim handle itself (its hit area now matches the drawn tab); an envelope's top bar shows the move cursor.
 v1.086: each clip envelope has a named bar on top (grab hand) to move it; it can be dropped on any clip of any track or on another automation lane of the same track, and nothing else reacts while it is held.
+v1.088: a moved clip envelope stays its own parameter (a Volume envelope always lands on Volume), on any clip of any track.
