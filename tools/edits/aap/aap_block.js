@@ -46,7 +46,7 @@ function aapList(){const L=AAP.c,q=AAP.q.trim().toLowerCase(),host=ctxm.querySel
 function aapMark(scroll){const B=ctxm.querySelectorAll('.aapR');B.forEach(b=>b.classList.toggle('sel',+b.dataset.ai===AAP.sel));const b=ctxm.querySelector('.aapR.sel');if(scroll&&b)b.scrollIntoView({block:'nearest'})}
 function aapPick(c,keep){const t=AAP.t;if(!t||!c)return;t.lanes=t.lanes||[];
   if(c.on){t.lanes=t.lanes.filter(q=>q!==c.k);c.on=false}
-  else{t.lanes.push(c.k);c.on=true;if(c.id){const e=PAREG.get(c.id);S.pautoL=S.pautoL||{};S.pautoL[c.id]=(e&&e.label)||c.full||c.nm;dsAutoCol(c.k)}
+  else{t.lanes=t.lanes.filter(k=>k!=='+');t.lanes.push(c.k);c.on=true;if(c.id){const e=PAREG.get(c.id);S.pautoL=S.pautoL||{};S.pautoL[c.id]=(e&&e.label)||c.full||c.nm;dsAutoCol(c.k)}
     const g=c.id?aapGen(t,c.id):'env:'+c.k,H=UI.aapHist=UI.aapHist||{},o=H[g]||(H[g]={n:0});o.n++;o.t=Date.now();
     const ks=Object.keys(H);if(ks.length>200){ks.sort((a,z)=>(H[a].t||0)-(H[z].t||0));for(const k of ks.slice(0,ks.length-200))delete H[k]}try{saveUI()}catch(e){}}
   renderHeaders();changed(false);dirty=true;if(keep){aapList();aapMark(false)}else closeMenu()}
@@ -68,6 +68,11 @@ addEventListener('keydown',e=>{if(ctxm.hidden||!ctxm.classList.contains('aapM')|
 ctxm.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.aapR');if(!b||!ctxm.classList.contains('aapM'))return;e.stopImmediatePropagation();AAP.sel=+b.dataset.ai;aapPick(AAP.rows[AAP.sel],e.shiftKey||e.metaKey||e.ctrlKey)},true);
 ctxm.addEventListener('pointermove',e=>{const b=e.target.closest&&e.target.closest('.aapR');if(!b||+b.dataset.ai===AAP.sel)return;AAP.sel=+b.dataset.ai;aapMark(false)});
 {const _o=openMenu;openMenu=function(){ctxm.classList.remove('aapM');return _o.apply(this,arguments)}}
+/* the empty automation area (v1.069): t.lanes ['+'] = open with no lane yet, one row with only the ＋. It goes as soon as a real lane is open. */
+function aapEmpty(t){return`<div class="lhd aape" data-id="${t.id}" data-ek="+" style="--c:${t.color};--ec:#ffe08a"><b class="aapEb"></b><i class="lrz" title="Drag to make all lanes taller or shorter"></i></div>`}
+{const _la=laneAt;laneAt=function(){const r=_la.apply(this,arguments);return r&&r.k==='+'?null:r}}
+{const _li=laneInfo;laneInfo=function(k){if(k==='+')return{name:'',col:'#ffe08a',ic:'',def:.5,pts:null,id:null};return _li.apply(this,arguments)}}
+{const _rh=renderHeaders;renderHeaders=function(){try{for(const t of S.tracks)if(t.lanes&&t.lanes.length>1&&t.lanes.includes('+'))t.lanes=t.lanes.filter(k=>k!=='+')}catch(e){}return _rh.apply(this,arguments)}}
 /* the top right of a track's lanes: its own small group, not part of a lane: Write automation (only when the track controls don't show it,
    so there is never a second one) and the ＋. Both lit like the lanes button (the light engine takes the ＋ as a yellow lamp). */
 const AAPPEN='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12.5 5 8.5l2.5 2 3-4.5"/><path d="M10.5 6l3-3 1.5 1.5-3 3z" fill="currentColor"/></svg>';
@@ -96,7 +101,7 @@ function aapClear(t){const ids=Object.keys(S.pauto||{}).filter(id=>{try{return p
   if(!confirm('Remove all automation on '+t.name+' (its parameter lanes and the clip envelopes)?'))return;pushUndo();for(const id of ids){delete S.pauto[id];if(S.pautoOff)delete S.pautoOff[id]}for(const c of t.clips)c.env={};renderHeaders();changed(true);dirty=true}
 laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();changed(false);dirty=true},z=ZOOM||1,cx=x*z,cy=y*z;
   const envN=k=>t.clips.reduce((n,c)=>n+((c.env&&c.env[k])?c.env[k].length:0),0),mine=Object.keys(S.pauto||{}).filter(id=>{try{return paOwner(id)===t&&S.pauto[id].length}catch(e){return false}});
-  const inUse=[...mine.map(id=>'p:'+id),...ENVK.filter(k=>envN(k))],anyPts=inUse.length>0,open=t.lanes.filter(k=>!/^tk:/.test(k)),offN=open.filter(k=>aqoLaneOff(t,k)).length;
+  const inUse=[...mine.map(id=>'p:'+id),...ENVK.filter(k=>envN(k))],anyPts=inUse.length>0,open=t.lanes.filter(k=>!/^tk:/.test(k)&&k!=='+'),offN=open.filter(k=>aqoLaneOff(t,k)).length;
   const m=typeof tlMode==='function'?tlMode():'write',g=+(UI.autoGlide??250),setM=k=>{UI.autoMode=k;try{TL.a.clear()}catch(e){}saveUI();try{tlBadge()}catch(e){}toast('Automation record mode: '+({write:'Write',touch:'Touch',latch:'Latch'})[k])};
   const edId=open.find(k=>k.startsWith('p:')&&((S.pauto||{})[k.slice(2)]||[]).length>1)||mine.map(id=>'p:'+id).find(k=>S.pauto[k.slice(2)].length>1);
   const plus='<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
@@ -125,6 +130,7 @@ laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();chan
 .lhd>.aapX>.aar{position:static!important;transform:none!important;border-radius:50%;width:17px;min-width:17px!important}
 .lhd>.aapX>.aar:hover{background:rgba(255,255,255,.14);color:#e5484d}
 .lhd>.aapX>.aar.on{background:#e5484d;border-color:#ff8a8e;color:#fff;box-shadow:0 0 6px 1px rgba(229,72,77,.85),0 0 14px 2px rgba(229,72,77,.45)}
+.lhd.aape .aapEb{font-weight:400;color:#8a8f9c;font-style:italic}
 #ctxm.aapM{width:300px;max-width:300px;min-width:300px;padding:6px}
 #ctxm.aapM .aapS{margin:2px 2px 6px;height:26px;padding:0 9px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.28);color:#e6e8ee;font:var(--fs2,12px) var(--ffu,Inter,sans-serif);outline:none}
 #ctxm.aapM .aapS:focus{border-color:rgba(62,207,142,.6)}
