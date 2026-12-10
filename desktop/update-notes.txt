@@ -18,3 +18,4 @@ v1.040: Mixer background is now fine paper lit from the top, also in the window 
 v1.041: compact Mixer button: icon centred and the size of its neighbours.
 v1.042: Capture button is wider: track name, notes and controls waiting, a flash on every new note or knob move, and a small scrolling clip of the last 10 seconds; right-click shows each track's capture history to drag takes onto the arrangement.
 v1.043 task PNW 3: drum tracks' pan screens show the stereo field too (no needle between hits with 421Thalamus)
+v1.044: Mixer settings pop-up streamlined: switch chips for Window, Channels and Master, width and pan in one block, fader design and level meters as two rows.
