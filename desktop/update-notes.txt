@@ -1,3 +1,4 @@
+v0.997 Keyboard piano: a Push mode left of Piano, picked by itself while a Push 1 is connected. A mini Push shows every pad light of the Push (note, drum, session, scales), the buttons right of the pads, and the notes you play; click a mini pad to play it.
 v0.996 Group (map) volume is relative: its fader shows the loudest track in it and moves all its tracks together by the same amount, keeping their balance (the group bus stays at 0 dB). The frame around a group is thinner and stays lined up when track heights or sizes change.
 v0.995 Push 1 browser: press a lit pad in the pad picture to jump that list (group, device or preset) to the row it shows.
 v0.994 Push panel: with a Push 1 connected, a Push button opens a panel with the arpeggiator (what it holds and plays), scales with the 64 pads as lit on the Push, and Accent, velocity, pressure and strip. Changes on the Push or in the panel show on both at once; it opens by itself when you turn on Repeat or Scales.
