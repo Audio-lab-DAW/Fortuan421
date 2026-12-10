@@ -8705,7 +8705,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.063',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.064',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -25683,7 +25683,7 @@ const ASC={gen:0};/* counts edits (changed()), so kept layout answers are asked 
    header column was last given (its row height and classes are set at the end of drawArr), so the drawing after a change asks again, as before. */
 const ASCY={k:'',v:0,t:0,hk:'',hv:0};
 function ascAddY(){const st=hdrin.style,k=[st.getPropertyValue('--th'),st.getPropertyValue('--lh'),st.getPropertyValue('--msh'),st.getPropertyValue('--mh'),hdrin.className,TOTH,S.tracks.length,hdrin.childElementCount,ASC.gen,UI.tracksRight?1:0,ZOOM].join('|'),n=performance.now();
-  if(k!==ASCY.k||n-ASCY.t>2000){ASCY.k=k;ASCY.t=n;const ab=hdrin.querySelector('.addrow button'),ar=ab&&ab.closest('.addrow');ASCY.v=ab&&ar?ar.offsetTop+ab.offsetTop+ab.offsetHeight/2:TOTH+34}return ASCY.v}
+  if(k!==ASCY.k||n-ASCY.t>2000){ASCY.k=k;ASCY.t=n;const ms=()=>{const ab=hdrin.querySelector('.addrow button'),ar=ab&&ab.closest('.addrow');ASCY.v=ab&&ar?ar.offsetTop+ab.offsetTop+ab.offsetHeight/2:TOTH+34};/* task PCU 7: measured at the front of the next frame (one frame late while zooming) instead of forcing a style pass in drawArr */if(ASCY.v!=null&&window.pcuFirst&&UI.pcuFirst!==false){if(!ASCY.q){ASCY.q=1;window.pcuFirst(()=>{ASCY.q=0;ms();try{dirty=true}catch(e){}})}}else ms()}return ASCY.v}
 function ascHcH(hc,h){const k=arr.height+'|'+innerHeight+'|'+ZOOM+'|'+BY+'|'+TY,n=performance.now();if(k!==ASCY.hk||n-ASCY.ht>2000){ASCY.hk=k;ASCY.ht=n;ASCY.hv=hc.clientHeight}return ASCY.hv||h}
 
 /* ---- the frame-rate read-out ---- */
@@ -37672,7 +37672,7 @@ try{const mo=new MutationObserver(()=>{try{dsTabMode()}catch(e){}});for(const id
    if(hide){if(!bar.hidden){bar.hidden=true;key=''}return}
    const z=ZOOM||1,L=r.left/z+14,W=Math.max(40,r.width/z-28),T=r.bottom/z,tw=Math.max(24,W*fxin.clientWidth/fxin.scrollWidth),tx=(W-tw)*Math.min(1,Math.max(0,fxin.scrollLeft/over)),k=[L,W,T,tw,tx].map(v=>v.toFixed(1)).join();
    bar.hidden=false;if(k===key)return;key=k;Object.assign(bar.style,{left:L+'px',top:T+'px',width:W+'px'});th.style.width=tw+'px';th.style.left=tx+'px'};
- const soon=()=>{if(!q)q=requestAnimationFrame(place)};
+ const soon=()=>{if(!q)q=(window.pcuFirst||requestAnimationFrame)(place)};
  let off=0;const show=()=>{bar.classList.add('show');clearTimeout(off);off=setTimeout(()=>{if(bar.matches(':hover')||bar.classList.contains('on'))show();else bar.classList.remove('show')},900)};
  fxin.addEventListener('scroll',()=>{show();soon()},{passive:true});addEventListener('resize',soon);
  try{const ro=new ResizeObserver(soon);for(const id of['fx','fxin','dockB','dockT']){const e=document.getElementById(id);if(e)ro.observe(e)}{let mt=0;new MutationObserver(()=>{if(mt)return;mt=setTimeout(()=>{mt=0;soon()},UI.pr3Eq===false?0:120)}).observe(fxin,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']})}}catch(e){}/* task PR3: at most every 120 ms */
@@ -54185,7 +54185,7 @@ try{window.UF_HOOKS=window.UF_HOOKS||{};window.UF_HOOKS.scope=()=>({on:!!UFS.on,
    if(!ok&&sl&&sl.classList.contains('pnsOn')){sl.classList.remove('pnsOn');const o=sl._pnsR;if(o){sl.style.setProperty('grid-row-start',o[0],o[2]);sl.style.setProperty('grid-row-end',o[1],o[2]);sl._pnsR=null}ch=true}
    if(w.classList.contains('pnsK')===ok){w.classList.toggle('pnsK',!ok);ch=true}}
   if(ch&&window.LSP_HOOKS&&LSP_HOOKS.refresh)LSP_HOOKS.refresh()}
- let q=0;const soon=()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;pnsLay()})};
+ let q=0;const soon=()=>{if(q)return;q=(window.pcuFirst||requestAnimationFrame)(()=>{q=0;pnsLay()})};
  /* task PNW: while a pan is held its number shows on the scope (the headers may be rebuilt by the press, so the held track id is kept and re-applied) */
  let pnsG=null;const pnsGSet=id=>{pnsG=id;for(const e of document.querySelectorAll('#hdrin .lfpw.pnsG'))if(e.dataset.id!==id)e.classList.remove('pnsG');if(id)for(const e of document.querySelectorAll('#hdrin .hdr .zw>.lfpw:not(.lfpf)'))if(e.dataset.id===id)e.classList.add('pnsG')};
  addEventListener('pointerdown',e=>{const w=e.target&&e.target.closest&&e.target.closest('#hdrin .hdr .zw>.lfpw:not(.lfpf)');if(w&&w.dataset.id)pnsGSet(w.dataset.id)},true);
@@ -58913,6 +58913,9 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
   txt=txt.replace(/\n\(Numbers come from this computer[^\n]*$/,'')+'\n'+more.join('\n')+'\n\n(Numbers come from this computer. Send the whole file back in the chat'+(PR2.traceFile?', with the trace file next to it':'')+'.)';
   PR2.file='';try{if(D&&D.perf&&D.perf.save)PR2.file=await D.perf.save(name,txt,false);else pr2Download(name+'.txt',txt)}catch(e){}
   pr2Labels();return txt}}
+/* task PCU 5: who holds the page's memory (estimated sizes of the top-level names) */
+function pcuMemLines(){if(UI.pcuMem===false)return[];const t0=performance.now(),names=new Set();for(const sc of document.scripts){if(sc.src)continue;const re=/^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/gm;let m;const tx=sc.textContent;while((m=re.exec(tx)))names.add(m[1])}for(const k of Object.keys(window))names.add(k);const seen=new WeakSet(),R=[];let left=4e6,cut=false;const walk=root=>{let b=0,n=0;const st=[root];while(st.length){const o=st.pop();if(o==null)continue;const ty=typeof o;if(ty==='string'){b+=12+o.length;continue}if(ty!=='object'&&ty!=='function')continue;if(seen.has(o))continue;seen.add(o);n++;if(--left<0||(n&4095)===0&&performance.now()-t0>1500){cut=true;break}if(ArrayBuffer.isView(o)){b+=o.byteLength+64;continue}if(o instanceof ArrayBuffer){b+=o.byteLength+32;continue}if(o instanceof Node||o instanceof Window||o instanceof BaseAudioContext||o instanceof AudioNode||ty==='function'){b+=64;continue}if(o instanceof Map){b+=48+40*o.size;for(const[k,v]of o){st.push(k,v)}continue}if(o instanceof Set){b+=48+24*o.size;for(const v of o)st.push(v);continue}if(Array.isArray(o)){b+=16+8*o.length;for(let i=0;i<o.length;i++)st.push(o[i]);continue}let ks;try{ks=Object.keys(o)}catch(e){continue}b+=24+12*ks.length;for(const k of ks){let v;try{v=o[k]}catch(e){continue}if(v!=null&&typeof v!=='number'&&typeof v!=='boolean')st.push(v)}}return[b,n]};for(const nm of names){if(cut)break;let v;try{v=(0,eval)(nm)}catch(e){continue}if(v==null||typeof v!=='object'&&typeof v!=='string')continue;const[b,n]=walk(v);if(b>2e6)R.push([nm,b,n])}R.sort((a,b)=>b[1]-a[1]);let mem='';try{mem=' · heap now '+(performance.memory.usedJSHeapSize/1048576).toFixed(0)+' MB'}catch(e){}return['','== MEMORY HOLDERS (estimated; top-level names, what each reaches first'+mem+', '+(performance.now()-t0).toFixed(0)+' ms'+(cut?', cut short':'')+')'].concat(R.length?R.slice(0,20).map(r=>'  '+(r[1]/1048576).toFixed(1).padStart(7)+' MB  '+r[0]+'  ('+r[2]+' objects)'):['  none over 2 MB'])}
+{const _ps=pr2Sections;pr2Sections=function(){const L=_ps.apply(this,arguments);try{L.push(...pcuMemLines())}catch(e){L.push('','== MEMORY HOLDERS failed: '+e)}return L}}
 function pr2Download(fn,txt){try{const u=URL.createObjectURL(new Blob([txt],{type:'text/plain'})),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},8000)}catch(e){}}
 const pr2F=(v,d)=>v==null||!isFinite(v)?'–':(+v).toFixed(d==null?1:d);
 function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltpFrames(t0,t1),nf=Math.max(1,K.length);
@@ -60878,7 +60881,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  const UVL={on:false,rows:null};
  function lspUvRows(lay){const rows=[];for(const c of lay.children)if(c._row)rows.push({el:c._row,c,t:c._row.offsetTop,h:c._row.offsetHeight,tr:null,cp:null});return rows}
  function lspUvTick(){const hd=document.getElementById('hdrin');if(!hd)return;const room=ROOMS.find(q=>q.el===hd),lay=room&&room.lay;const on=hd.classList.contains('uvz')&&!!lay&&lay.isConnected;
-  if(!on){if(UVL.on){UVL.on=false;for(const r of UVL.rows||[]){r.c.style.translate='';r.c.style.clipPath=''}UVL.rows=null;if(room){room.flatDirty=true;room.hot=false;try{lspRoom(room)}catch(e){console.error('light engine (LSP)',e)}}}return}
+  if(!on){if(UVL.on){UVL.on=false;for(const r of UVL.rows||[]){r.c.style.translate='';r.c.style.clipPath=''}UVL.rows=null;if(room){room.flatDirty=true;room.hot=false;const go=()=>{try{lspRoom(room)}catch(e){console.error('light engine (LSP)',e)}};if(window.pcuFirst&&UI.pcuFirst!==false)window.pcuFirst(go);else go()}}return}
   /* the view engine moves every child of the header while it holds, this layer too (as 'the rest below the tracks'): the layer stays, its lights move */
   if(lay.style.transform)lay.style.transform='';
   if(!UVL.on){UVL.on=true;UVL.rows=lspUvRows(lay)}

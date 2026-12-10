@@ -53,4 +53,46 @@ all_("PFB.raf=requestAnimationFrame(pfbTick)", "PFB.raf=(window.pcuFirst||reques
 A4 = "if(LFMV.t!==t0)API10.n++;return r};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}"
 rep(A4, A4 + "}\n/* task PCU 4: the Map strip's live views at most about 30 a second (UI.pcuMv=false = every frame) */\n{const _p=lfMvTick;let lt=0;lfMvTick=function(now){if(typeof now==='number'&&UI.pcuMv!==false&&!(LFMV.force>0)&&lt&&now>lt&&now-lt<31){requestAnimationFrame(lfMvTick);return}if(typeof now==='number')lt=now;return _p.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}", "task PCU 4: the Map strip")
 
+
+# 5. (1.050 report: page heap 588 MB after hours; the app here stays near 30 MB, so something grows only on the Mac) the report lists the
+#    biggest holders: every top-level name of the page, its size estimated by walking what it reaches (each object counted once, the
+#    biggest root first claims what roots share), at most about 1.5 s. UI.pcuMem=false = left out.
+A5 = "function pr2Download(fn,txt){"
+rep(A5, "/* task PCU 5: who holds the page's memory (estimated sizes of the top-level names) */\n"
+ "function pcuMemLines(){if(UI.pcuMem===false)return[];const t0=performance.now(),names=new Set();"
+ "for(const sc of document.scripts){if(sc.src)continue;const re=/^(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=/gm;let m;const tx=sc.textContent;while((m=re.exec(tx)))names.add(m[1])}"
+ "for(const k of Object.keys(window))names.add(k);const seen=new WeakSet(),R=[];let left=4e6,cut=false;"
+ "const walk=root=>{let b=0,n=0;const st=[root];while(st.length){const o=st.pop();if(o==null)continue;const ty=typeof o;"
+ "if(ty==='string'){b+=12+o.length;continue}if(ty!=='object'&&ty!=='function')continue;if(seen.has(o))continue;seen.add(o);n++;"
+ "if(--left<0||(n&4095)===0&&performance.now()-t0>1500){cut=true;break}"
+ "if(ArrayBuffer.isView(o)){b+=o.byteLength+64;continue}if(o instanceof ArrayBuffer){b+=o.byteLength+32;continue}"
+ "if(o instanceof Node||o instanceof Window||o instanceof BaseAudioContext||o instanceof AudioNode||ty==='function'){b+=64;continue}"
+ "if(o instanceof Map){b+=48+40*o.size;for(const[k,v]of o){st.push(k,v)}continue}if(o instanceof Set){b+=48+24*o.size;for(const v of o)st.push(v);continue}"
+ "if(Array.isArray(o)){b+=16+8*o.length;for(let i=0;i<o.length;i++)st.push(o[i]);continue}"
+ "let ks;try{ks=Object.keys(o)}catch(e){continue}b+=24+12*ks.length;for(const k of ks){let v;try{v=o[k]}catch(e){continue}if(v!=null&&typeof v!=='number'&&typeof v!=='boolean')st.push(v)}}"
+ "return[b,n]};"
+ "for(const nm of names){if(cut)break;let v;try{v=(0,eval)(nm)}catch(e){continue}if(v==null||typeof v!=='object'&&typeof v!=='string')continue;const[b,n]=walk(v);if(b>2e6)R.push([nm,b,n])}"
+ "R.sort((a,b)=>b[1]-a[1]);let mem='';try{mem=' · heap now '+(performance.memory.usedJSHeapSize/1048576).toFixed(0)+' MB'}catch(e){}"
+ "return['','== MEMORY HOLDERS (estimated; top-level names, what each reaches first'+mem+', '+(performance.now()-t0).toFixed(0)+' ms'+(cut?', cut short':'')+')']"
+ ".concat(R.length?R.slice(0,20).map(r=>'  '+(r[1]/1048576).toFixed(1).padStart(7)+' MB  '+r[0]+'  ('+r[2]+' objects)'):['  none over 2 MB'])}\n"
+ "{const _ps=pr2Sections;pr2Sections=function(){const L=_ps.apply(this,arguments);try{L.push(...pcuMemLines())}catch(e){L.push('','== MEMORY HOLDERS failed: '+e)}return L}}\n"
+ + A5, "function pcuMemLines(")
+
+
+# 6. (zoom and scroll snags: forced style passes in the frame, headless zoom trace: pan stereoscopes pnsLay 96 ms in 3 s, the light engine
+#    re-measuring the headers when a pinch ends 82 ms, the devices scrollbar place 40 ms) these measuring callbacks run at the front of the
+#    next frame (pcuFirst), before the loops write styles; the light engine's re-measure after a pinch moves there too (one frame later).
+all_("let q=0;const soon=()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;pnsLay()})};", "let q=0;const soon=()=>{if(q)return;q=(window.pcuFirst||requestAnimationFrame)(()=>{q=0;pnsLay()})};")
+all_("const soon=()=>{if(!q)q=requestAnimationFrame(place)};", "const soon=()=>{if(!q)q=(window.pcuFirst||requestAnimationFrame)(place)};")
+all_("if(room){room.flatDirty=true;room.hot=false;try{lspRoom(room)}catch(e){console.error('light engine (LSP)',e)}}}return}",
+     "if(room){room.flatDirty=true;room.hot=false;const go=()=>{try{lspRoom(room)}catch(e){console.error('light engine (LSP)',e)}};if(window.pcuFirst&&UI.pcuFirst!==false)window.pcuFirst(go);else go()}}return}")
+
+
+# 7. ascAddY (the add-track row's height for the arrangement drawing) measured the headers inside drawArr on every zoom frame (a forced
+#    style pass, 44 ms in 3 s): when its key changes it now keeps the last value for this frame and measures at the front of the next one.
+A7 = "if(k!==ASCY.k||n-ASCY.t>2000){ASCY.k=k;ASCY.t=n;const ab=hdrin.querySelector('.addrow button'),ar=ab&&ab.closest('.addrow');ASCY.v=ab&&ar?ar.offsetTop+ab.offsetTop+ab.offsetHeight/2:TOTH+34}return ASCY.v}"
+rep(A7, "if(k!==ASCY.k||n-ASCY.t>2000){ASCY.k=k;ASCY.t=n;const ms=()=>{const ab=hdrin.querySelector('.addrow button'),ar=ab&&ab.closest('.addrow');ASCY.v=ab&&ar?ar.offsetTop+ab.offsetTop+ab.offsetHeight/2:TOTH+34};"
+ "/* task PCU 7: measured at the front of the next frame (one frame late while zooming) instead of forcing a style pass in drawArr */"
+ "if(ASCY.v!=null&&window.pcuFirst&&UI.pcuFirst!==false){if(!ASCY.q){ASCY.q=1;window.pcuFirst(()=>{ASCY.q=0;ms();try{dirty=true}catch(e){}})}}else ms()}return ASCY.v}", "task PCU 7")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
