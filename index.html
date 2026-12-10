@@ -8665,7 +8665,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.983',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.984',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -24044,6 +24044,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
       sharp: o.sharp != null ? +o.sharp : 0,                   /* task GBR: the backdrop faces see unblurred (clear), in target px per device px (0 = the first blur level) */
       sharpMax: o.sharpMax || 4e6,                             /* task GBR: at most this many pixels for that copy */
       dpr: o.dpr || 0,                                         /* 0 = follow the screen */
+      zoom: typeof o.zoom === 'function' ? o.zoom : null,      /* task GZ: the page's CSS zoom (UI size); device px per canvas px = devicePixelRatio * zoom */
       tint: o.tint || [0.086, 0.11, 0.165],                    /* panel colour mixed into the face (rgb 22 28 42) */
       solid: o.solid || [0.086, 0.11, 0.165],                  /* the plain tint used by Static, Reduce Transparency and the fallback */
       backdropColor: o.backdropColor || [0.039, 0.039, 0.047], /* where the backdrop picture does not reach */
@@ -24699,7 +24700,8 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
 
       /* call when the canvas changed size (done automatically with a ResizeObserver unless autoResize:false) */
       resize: function (cw, ch, dpr) {
-        var d = dpr || opt.dpr || Math.min(opt.maxDpr, root.devicePixelRatio || 1), w, h;
+        var z = 1; if (opt.zoom) { try { z = +opt.zoom() || 1; } catch (e) { z = 1; } }
+        var d = dpr || opt.dpr || Math.min(opt.maxDpr, (root.devicePixelRatio || 1) * z), w, h;
         cw = cw || canvas.clientWidth; ch = ch || canvas.clientHeight; if (!cw || !ch) return false;
         w = Math.round(cw * d); h = Math.round(ch * d);
         if (w === W && h === H && d === D) return false;
@@ -24847,7 +24849,7 @@ function gleSync(){const g=GLE.g,on=GLE.on&&!!g&&!!GLE.cv,m=on?GLE.cv.getBoundin
     if(el.classList.contains('glsol')===face)el.classList.toggle('glsol',!face)}}
 function gleKill(){if(GLE.g){try{GLE.g.destroy()}catch(e){}GLE.g=null}if(GLE.cv){GLE.cv.remove();GLE.cv=null}}
 function gleMake(){if(GLE.g||GLE.fail)return;const c=document.createElement('canvas');c.id='glassCv';c.setAttribute('aria-hidden','true');arr.parentElement.prepend(c);let g=null;
-  try{g=AudioLabGlass.create(c,{level:'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,kinds:{docked:{shadow:0,tint:0,fixed:true,edges:'auto'}},
+  try{g=AudioLabGlass.create(c,{level:'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,zoom:ZF/* task GZ */,kinds:{docked:{shadow:0,tint:0,fixed:true,edges:'auto'}},
     onFallback:(on,why)=>{GLE.lost=!!on&&why==='lost'}})}catch(e){console.warn('AudioLab glass engine: '+(e&&e.message||e))}
   /* no WebGL2 (or the shaders did not build): no engine at all, the docked panels are solid */
   if(!g||g.mode!=='gl'){GLE.fail=(g&&g.reason)||'no webgl2';try{if(g)g.destroy()}catch(e){}c.remove();return}
@@ -25291,7 +25293,7 @@ function glfInfo(el,n){let c=el._glfI;if(c&&n-c.t<250)return c;let z=0,top=el;fo
 const glfOvl=(a,b)=>a[0]<b[0]+b[2]-1&&b[0]<a[0]+a[2]-1&&a[1]<b[1]+b[3]-1&&b[1]<a[1]+a[3]-1;
 /* one layer: an engine on its own canvas */
 function glfLayer(i){let L=GLF.L[i];if(L)return L;if(GLF.fail)return null;const c=document.createElement('canvas');c.className='glfCv';c.setAttribute('aria-hidden','true');c.hidden=true;document.body.prepend(c);let g=null;
-  try{g=AudioLabGlass.create(c,{level:GLE.lv==='light'?'light':'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,copyQuality:'medium'/* task GSM */,sharp:1/* task GBR */,
+  try{g=AudioLabGlass.create(c,{level:GLE.lv==='light'?'light':'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,zoom:ZF/* task GZ */,copyQuality:'medium'/* task GSM */,sharp:1/* task GBR */,
     kinds:{window:{shadow:0,tint:0},sheet:{shadow:0,tint:0},menu:{shadow:0,tint:0},pill:{shadow:0,tint:0}}})}catch(e){console.warn('AudioLab glass engine (floating): '+(e&&e.message||e))}
   if(!g||g.mode!=='gl'){GLF.fail=(g&&g.reason)||'no webgl2';try{if(g)g.destroy()}catch(e){}c.remove();return null}
   try{g.setFollow(gvSw('h2'));g.setLook(gvSw('h4')?1:0)}catch(e){}L=GLF.L[i]={i,cv:c,g,z:null,before:null,ids:new Set(),flats:new Map(),vis:false,sig:-1,src:'',fit:null,view:'',ph:null};GLF.n.made++;return L}
@@ -28565,7 +28567,7 @@ const DVG={g:null,cv:null,fail:'',lv:'',lens:'',blur:'',hot:0,faces:new Map(),fl
 function dvgDirty(){DVG.hot=performance.now()+320}
 function dvgKill(){if(DVG.g){try{DVG.g.destroy()}catch(e){}}if(DVG.cv)DVG.cv.remove();DVG.g=null;DVG.cv=null;DVG.faces.clear();DVG.flats.clear();DVG.lv='';document.body.classList.remove('dvg')}
 function dvgMake(fi){if(DVG.fail)return null;const c=document.createElement('canvas');c.className='dvgCv';c.setAttribute('aria-hidden','true');fi.after(c);let g=null;
-  try{g=AudioLabGlass.create(c,{level:GLE.lv==='light'?'light':'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,kinds:{window:{shadow:0,tint:0},pill:{shadow:0,tint:0}}})}catch(e){console.warn('AudioLab glass engine (devices): '+(e&&e.message||e))}
+  try{g=AudioLabGlass.create(c,{level:GLE.lv==='light'?'light':'glass',lens:gleLens(),blur:gleBlur(),maxDpr:2,zoom:ZF/* task GZ */,kinds:{window:{shadow:0,tint:0},pill:{shadow:0,tint:0}}})}catch(e){console.warn('AudioLab glass engine (devices): '+(e&&e.message||e))}
   if(!g||g.mode!=='gl'){DVG.fail=(g&&g.reason)||'no webgl2';try{if(g)g.destroy()}catch(e){}c.remove();return null}
   /* flats need a backdrop: a 2 x 2 picture in the display colour (section 8, finding 2) */
   const bd=document.createElement('canvas');bd.width=bd.height=2;const x=bd.getContext('2d');x.fillStyle='#06070a';x.fillRect(0,0,2,2);DVG.bd=bd;
@@ -51444,6 +51446,8 @@ function acxPanel(prev,t,I){const F=UI.as4Fold,V=UI.as4View;UI.as4Fold=Object.fr
 {const _m=as4cMount;as4cMount=function(){const h=fxin.querySelector('.acxd .as4ck');if(h&&h!==AS4CK.host){const _a=asCockpit;asCockpit=function(host,S,R,o){return _a(host,S,R,Object.assign({},o,{noTray:true,readout:x=>{const r=fxin.querySelector('.acxd .as4ro');if(r)r.textContent=x}}))};
   try{return _m.apply(this,arguments)}finally{asCockpit=_a}}return _m.apply(this,arguments)}}
 {const _s=applyScale;applyScale=function(){const r=_s.apply(this,arguments);try{if(AS4CK.ck){AS4CK.ck.resize();as4cKick()}}catch(e){}return r}}
+/* task GZ: glass engines follow the UI size (devicePixelRatio * ZOOM) */
+{const _s=applyScale;applyScale=function(){const r=_s.apply(this,arguments);try{const E=[GLE.g,...GLF.L.map(L=>L&&L.g)];if(typeof DVG==='object'&&DVG)E.push(DVG.g);for(const g of E)if(g&&g.resize)g.resize();dirty=true}catch(e){}return r}}
 try{if(typeof PRESETS==='object'&&PRESETS.acen){
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-acxt]:not([data-acxu])');if(!b)return;e.stopImmediatePropagation();if(UI.acxTab===b.dataset.acxt)return;UI.acxTab=b.dataset.acxt;try{saveUI()}catch(er){}renderFx()},true);
   fxin.addEventListener('keydown',e=>{const b=e.target.closest&&e.target.closest('[data-acxt]:not([data-acxu])');if(!b||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();e.stopPropagation();
