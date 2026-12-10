@@ -61,3 +61,6 @@ function pmxClose(){const w=document.getElementById('mixWin'),x=w&&w.querySelect
     pmxMode(d,'pan')}}
 /* the Mixer opened in the app: volume mode first */
 {const _o=pmxSync;pmxSync=function(){const was=PMX.mo;const r=_o.apply(this,arguments);try{if(PMX.mo&&!was)for(const d of pmxDevs()){const b=p1b(d);if(b.em==='pan'||b.em==='snd'){b.em='vol';b.sret=null}}}catch(e){}return r}}
+/* PMX5 (Ilja, 10 Dec 23:48): with the Mixer closed Volume must not pulse: the mapping's own "on" for Volume / Pan & Send only counts while the Mixer
+   mode is active (then the glow above drives them); otherwise both stay steady (Pan & Send dark) */
+{const _on=P1M.on;P1M.on=function(d,c,a){if((a==='m_volume'||a==='m_pan')&&!pmxOn(d))return false;return _on.apply(this,arguments)}}

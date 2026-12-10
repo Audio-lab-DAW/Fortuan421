@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.075',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.076',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41889,6 +41889,9 @@ function pmxClose(){const w=document.getElementById('mixWin'),x=w&&w.querySelect
     pmxMode(d,'pan')}}
 /* the Mixer opened in the app: volume mode first */
 {const _o=pmxSync;pmxSync=function(){const was=PMX.mo;const r=_o.apply(this,arguments);try{if(PMX.mo&&!was)for(const d of pmxDevs()){const b=p1b(d);if(b.em==='pan'||b.em==='snd'){b.em='vol';b.sret=null}}}catch(e){}return r}}
+/* PMX5 (Ilja, 10 Dec 23:48): with the Mixer closed Volume must not pulse: the mapping's own "on" for Volume / Pan & Send only counts while the Mixer
+   mode is active (then the glow above drives them); otherwise both stay steady (Pan & Send dark) */
+{const _on=P1M.on;P1M.on=function(d,c,a){if((a==='m_volume'||a==='m_pan')&&!pmxOn(d))return false;return _on.apply(this,arguments)}}
 /* ===== end of task PMX ===== */
 /* ===== task PPR (Ilja, 10 Dec 2026): "double press the play button on the Ableton Push and that will return you all the way back to your
    previous position or to the beginning of the song". Two Play presses within 0.45 s (a third within 0.45 s of the second goes to the song start): the first one behaves as always (starts or pauses); the

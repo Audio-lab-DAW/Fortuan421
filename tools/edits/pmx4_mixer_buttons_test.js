@@ -31,6 +31,7 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
     for (let i = 0; i < R.returns; i++) { press(115); await wait(150) } R.backToPan = em();
     press(114); await wait(200); R.volBack = [em(), vis()];
     press(114); await wait(500); R.volCloses = !vis();
+    out.length = 0; await wait(2000); R.volClosedSteady = sent(114); R.panClosedSteady = sent(115);
     out.length = 0; await wait(400); p1Btns(d); await wait(100); R.panDarkAfter = d.p1.btn.get(115);
     openMixer(); await wait(600); R.appOpen = [em(), !!d.p1.pmxA]; out.length = 0; await wait(1800); R.appGlow = sent(114);
     document.querySelector('#mixWin .fwc').click(); await wait(500); R.appClose = [vis(), !!d.p1.pmxA, d.p1.btn.get(115)];
