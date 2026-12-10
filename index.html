@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.991',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.992',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -39378,9 +39378,12 @@ function p1bStep(t,k){const L=p1bLane(t);pushUndo();let c=L.c;if(!c){c=mkClip({s
   if(L.on[k])c.notes=c.notes.filter(n=>!(n.p===L.pd&&Math.abs(n.s-rel)<.13));else{c.notes.push({p:L.pd,s:rel,l:.25,v:.8});c.notes.sort((a,b)=>a.s-b.s);if(L.B+4>c.start+c.len)c.len=L.B+4-c.start}changed(false)}
 function p1bClear(t,i){const L=p1bLane({inst:{psel:i},clips:t.clips});if(!L.c||!L.on.some(Boolean))return;pushUndo();const c=L.c,a=L.B-c.start+(c.off||0);c.notes=c.notes.filter(n=>!(n.p===L.pd&&n.s>=a-.13&&n.s<a+4-.13));changed(false)}
 function p1bDOn(t,p,v){const key='p1d:'+p;if(LIVE.has(key))return;const hs=[{t,h:voiceOn(t,p,v)}],b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p,v,hs,b});flashArm()}
-function p1bPads(d,t){const st=d.p1,b=p1b(d),I=t.inst;ensurePads(I);const tc=p1Col(t.color),L=p1bLane(t),ps=I.psel|0;
+/* task P1DC: each kit pad lights in its own colour, the one the app's pad grid shows (kick red, snare orange, hats green...):
+   idle = full colour, selected = the pale shade of it, hit = white, muted = dim, empty = off; the step lane takes the selected pad's colour */
+function p1dcCol(pd,tc){if(!pd||pd.type==='off')return 0;const c=p1Col((DTYPE[pd.type]||DTYPE.smp)[1]);return c>=4&&c<=63?c:tc}
+function p1bPads(d,t){const st=d.p1,b=p1b(d),I=t.inst;ensurePads(I);const tc=p1Col(t.color),L=p1bLane(t),ps=I.psel|0,sc=p1dcCol(I.pads[ps],tc)||tc;
   for(let y=0;y<8;y++)for(let x=0;x<8;x++){const n=36+y*8+x;let c=0;
-    if(x<4&&y<4){const i=y*4+x,pd=I.pads[i];c=b.dh.has(i)?21:i===ps?3:pd&&pd.mute?1:tc}else if(y>=6){const k=(7-y)*8+x;c=L.on[k]?tc:k%4===0?2:1}
+    if(x<4&&y<4){const i=y*4+x,pd=I.pads[i],pc=p1dcCol(pd,tc);c=b.dh.has(i)?3:!pc?0:pd.mute?1:i===ps?pc-((pc-4)%4):pc}else if(y>=6){const k=(7-y)*8+x;c=L.on[k]?sc:k%4===0?2:1}
     if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}}}
 function p1bPad(d,a){const st=d.p1,b=p1b(d),t=p1bDT(),c=a[0]&0xf0,x=(a[1]-36)%8,y=(a[1]-36)>>3,o=p1S();if(!t)return;
   if(c===0x90&&a[2]>0){if(x<4&&y<4){const i=y*4+x;if(b.del){p1bClear(t,i);b.delUsed=true}else{if((t.inst.psel|0)!==i){t.inst.psel=i;renderFx()}b.dh.add(i);p1bDOn(t,36+i,p1Vel(a[2],o))}}
