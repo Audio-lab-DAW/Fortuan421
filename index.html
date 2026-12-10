@@ -2762,6 +2762,7 @@ body.gls #mapw.cfon,body.fxmin #mapw.cfon,#mapw.cfon.glfsol{background:rgb(var(-
 .ws .wsNone,.ws .wsQuiet{color:#7f8391;font-size:12px;padding:10px 10px}
 .ws .wsQuiet{padding:2px 2px;grid-column:1/-1}
 .ws .wsG{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ws .wsG.etg{grid-template-columns:repeat(3,minmax(0,1fr));flex-shrink:0}.ws .wsG.etg .wsTile{padding:6px 10px;gap:1px}.ws .wsG.etg .wsTile small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ws .wsTile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:8px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.025);color:#e6e8ee;cursor:pointer;font:inherit;min-width:0}
 .ws .wsTile[hidden]{display:none}
 .ws .wsTile:hover{background:rgba(255,255,255,.05)}
@@ -2782,7 +2783,7 @@ body.gls #mapw.cfon,body.fxmin #mapw.cfon,#mapw.cfon.glfsol{background:rgb(var(-
 body.lite .ws .wsCard{box-shadow:none}
 @media (prefers-reduced-motion:reduce){.ws,.ws .wsSw i::after{transition:none}}
 /* D3: no demo songs in the New project window */
-#np #npTpl [data-t="demo"],#np #npDemo,#np h4:has(+#npDemo){display:none!important}
+#np #npDemo,#np h4:has(+#npDemo){display:none!important}
 /* WS-1b: 'Start screen drawings…' under the start screen's row in Settings, General */
 .wsdr{margin:2px 0 6px 24px}.wsdr>summary{cursor:pointer;color:#a9aebb;font-size:12px;padding:3px 0;list-style:none}.wsdr>summary::-webkit-details-marker{display:none}
 .wsdr>summary:hover{color:#e6e8ee}.wsdr .wsdrN{color:#ffb547;font:11px/1 'JetBrains Mono',ui-monospace,monospace;margin-left:6px}
@@ -4612,7 +4613,7 @@ var SPLBG=(function(){var W=window,D=document,PI=Math.PI,TAU=PI*2,S=null,
   <div class="npb">
     <h4>Name</h4><input id="npName" type="text" value="Untitled" style="background:#0b0c0f;border:1px solid #2b2c34;border-radius:5px;padding:6px 8px;color:#eceef2;font-size:var(--fs4)">
     <h4>Start from</h4>
-    <div class="tplg" id="npTpl"><button data-t="empty" class="on"><b>Empty</b><small>Just the tracks you ask for below.</small></button><button data-t="beat"><b>Beat starter</b><small>Drums and a bassline, ready to build on.</small></button><button data-t="audio"><b>Audio tracks</b><small>Vocals, guitar, bass and drums tracks to drop files into.</small></button><button data-t="demo"><b>Demo song</b><small>The full example song with chords and a melody.</small></button></div>
+    <div class="tplg" id="npTpl"><button data-t="empty" class="on"><b>Empty</b><small>Just the tracks you ask for below.</small></button></div>
     <div class="exgrid"><label>Tempo (BPM)<input id="npBpm" type="number" min="40" max="240" value="120" class="ttn" style="width:auto"></label><label>Colour of the first track<select id="npCol"><option value="0">Blue</option><option value="1">Green</option><option value="2">Yellow</option><option value="3">Red</option><option value="5">Purple</option></select></label>
       <label>Audio tracks (Empty only)<input id="npA" type="number" min="0" max="16" value="1" class="ttn" style="width:auto"></label><label>Instrument tracks (Empty only)<input id="npI" type="number" min="0" max="16" value="1" class="ttn" style="width:auto"></label></div>
     <label class="chk"><input type="checkbox" id="npClick"> Metronome on</label>
@@ -8664,7 +8665,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.981',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.982',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -33373,7 +33374,7 @@ function wsBuild(){let el=document.getElementById('wsS');if(el)return el;el=docu
  <section class="wsL"><div class="wsH wsRise"><span class="wsT">Recent projects</span><label class="wsQ" title="Type to search your projects and templates"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><input id="wsQ" type="text" placeholder="Type to search" aria-label="Search projects and templates" spellcheck="false" autocomplete="off"></label></div><div class="wsList" id="wsList" role="listbox" aria-label="Recent projects"></div></section>
  <section class="wsR"><div class="wsT wsRise">Start something new</div>
   <button class="wsTile wsPri wsRise" data-a="new" data-k="empty" title="A new project with one audio and one instrument track at 120 BPM (${K}N)"><span class="wsTh"><b>New empty project</b><kbd>${K}N</kbd></span><small>One audio and one instrument track, 120 BPM.</small></button>
-  <div class="wsG wsRise"><button class="wsTile" data-a="new" data-k="beat" title="A new project with a kick and a rolling bassline at 145 BPM"><b>Beat starter</b><small>A kick and a rolling bassline at 145 BPM, ready to build on.</small></button><button class="wsTile" data-a="new" data-k="audio" title="A new project with four audio tracks to drop recordings into"><b>Audio tracks</b><small>Vocals, guitar, bass and drums tracks to drop files into.</small></button></div>
+  <div class="wsT2 wsRise">Templates</div><div class="wsG wsRise etg" id="wsEt">${etTiles()}</div>
   <div class="wsT2 wsRise">My templates</div><div class="wsG wsRise" id="wsMy"></div>
   <div class="wsG wsRise"><button class="wsTile" data-a="file" title="Open a .421 song or an older .audiolab project from your computer (${K}O)"><span class="wsTh"><b>Open a file…</b><kbd>${K}O</kbd></span><small>A .421 song (or an older .audiolab project) from your computer.</small></button><button class="wsTile" data-a="more" title="The New project window: name, tempo, track count, your templates"><b>More options…</b><small>Name, tempo and track count before you start.</small></button></div>
  </section>
@@ -33448,12 +33449,68 @@ function wsClose(){if(!WS.on)return;WS.on=false;WS.hand=null;if(WS.raf){cancelAn
   if(el){el.classList.add('out');setTimeout(()=>{if(!WS.on){el.hidden=true;el.classList.remove('out','hand','fade');if(WS.cv){WS.cv.width=1;WS.cv.height=1}}},130);if(el.contains(document.activeElement))try{document.activeElement.blur()}catch(e){}}}
 /* what the rows and tiles do */
 function wsDropBlank(keepId){const b=PJ.list.filter(p=>p.wsBlank&&p.id!==keepId&&wsIsBlank(p));if(!b.length)return;PJ.list=PJ.list.filter(p=>!b.includes(p));renderTabs();saveProjects()}
-function wsMakeS(kind){const keep=S;let NS;try{if(kind==='beat'){demo();NS=S;NS.tracks=NS.tracks.slice(0,2);NS.tracks.forEach(t=>t.clips.forEach(c=>c.envShow=null));NS.sections=[];NS.loop=true}
-  else{NS={bpm:120,loop:true,click:false,master:0,tracks:[],sections:[]};S=NS;if(kind==='audio')['Vocals','Guitar','Bass','Drums'].forEach((n,i)=>NS.tracks.push(mkTrack('audio',null,n,PAL[i%PAL.length])));else{NS.tracks.push(mkTrack('audio',null,'Audio 1',PAL[0]));NS.tracks.push(mkTrack('inst','saw',null,PAL[1%PAL.length]))}}}finally{S=keep}return NS}
+/* task ET (10 Dec 2026, Ilja): empty project templates instead of the genre starters and the Beat starter. Each one is only
+   a layout: named and coloured tracks, groups (buses) with their tracks routed in, return tracks with a reverb or delay and the
+   sends already set, a master chain where it helps, song-form markers, tempo and metronome. No clips, no notes, no sound files.
+   Colours follow one family code in every template: drums red, bass orange, guitars yellow, keys and music green, vocals blue,
+   effects and ear candy pink, returns light. Spec: [kind,name,colour,extra]; kind a = audio, i:<preset> = instrument, G = group
+   (extra = its tracks), extra.s = sends {return index: level}, extra.fx = effects on the track. */
+const ETPL={ORD:['beat','band','song','voice','mix'],
+ R:{rev:['Reverb','reverb',{decay:2.2,mix:100}],plate:['Short reverb','reverb',{decay:.9,predelay:10,mix:100}],hall:['Long reverb','reverb',{decay:3.2,predelay:30,mix:100}],dly:['Delay','delay',{sync:'1/8',feedback:35,mix:100,lowcut:250,highcut:6000}]},
+ T:{
+ beat:{n:'Beatmaking',d:'Drums, bass and music groups, vocal chops, FX, reverb and delay returns.',bpm:128,click:false,loop:true,ret:['rev','dly'],
+  tr:[['G','Drums','#ff6b6b',[['i:drums','Drum kit','#ff6b6b'],['a','Drum loops','#ff6b6b'],['a','Percussion','#ff6b6b']]],
+   ['i:sub','Bass','#ff9a3c'],
+   ['G','Music','#3ecf8e',[['i:pad','Chords','#3ecf8e',{s:{0:.15}}],['i:saw','Lead','#3ecf8e',{s:{0:.15,1:.12}}],['i:pluck','Pluck','#3ecf8e',{s:{1:.12}}]]],
+   ['a','Vocal chops','#4c8dff',{s:{0:.15}}],['a','FX and risers','#ff7ac8',{s:{0:.2}}]]},
+ band:{n:'Band recording',d:'Drum mics, bass, guitars, keys and vocals in groups, metronome on.',bpm:120,click:true,loop:false,ret:['rev','dly'],
+  tr:[['G','Drums','#ff6b6b',[['a','Kick','#ff6b6b'],['a','Snare','#ff6b6b'],['a','Toms','#ff6b6b'],['a','Overheads','#ff6b6b'],['a','Room','#ff6b6b']]],
+   ['a','Bass','#ff9a3c'],
+   ['G','Guitars','#f5c84c',[['a','Guitar 1','#f5c84c'],['a','Guitar 2','#f5c84c'],['a','Acoustic','#f5c84c']]],
+   ['a','Keys','#3ecf8e'],
+   ['G','Vocals','#4c8dff',[['a','Lead vocal','#4c8dff',{s:{0:.18,1:.1}}],['a','Backing vocal 1','#4c8dff',{s:{0:.22}}],['a','Backing vocal 2','#4c8dff',{s:{0:.22}}]]]]},
+ song:{n:'Songwriter',d:'Vocal, guitar, piano, drums and bass with the song form marked out.',bpm:100,click:true,loop:false,ret:['rev'],
+  form:[['Intro',4],['Verse 1',8],['Pre-chorus',4],['Chorus',8],['Verse 2',8],['Pre-chorus',4],['Chorus',8],['Bridge',8],['Chorus',8],['Outro',4]],
+  tr:[['a','Lead vocal','#4c8dff',{s:{0:.18}}],['a','Harmony','#4c8dff',{s:{0:.22}}],['a','Guitar','#f5c84c'],['i:keys','Piano','#3ecf8e',{s:{0:.1}}],['i:drums','Drums','#ff6b6b'],['i:bass','Bass','#ff9a3c']]},
+ voice:{n:'Podcast and voice',d:'Host and two guests with a voice chain, music and sound effects, a safe master.',bpm:120,click:false,loop:false,ret:[],master:['limit'],
+  tr:[['G','Voices','#4c8dff',[['a','Host','#4c8dff',{fx:['vlc','vcomp']}],['a','Guest 1','#4cc9f0',{fx:['vlc','vcomp']}],['a','Guest 2','#4cc9f0',{fx:['vlc','vcomp']}]]],
+   ['a','Music','#3ecf8e'],['a','Sound effects','#ff7ac8']]},
+ mix:{n:'Mix session',d:'Drum, bass, music and vocal buses for stems, three returns, a master chain.',bpm:120,click:false,loop:false,ret:['plate','hall','dly'],master:['meq','mcomp','limit'],
+  tr:[['G','Drum bus','#ff6b6b',[['a','Drums 1','#ff6b6b'],['a','Drums 2','#ff6b6b']],{fx:['bcomp']}],
+   ['G','Bass bus','#ff9a3c',[['a','Bass','#ff9a3c']],{fx:['bcomp']}],
+   ['G','Music bus','#3ecf8e',[['a','Music 1','#3ecf8e'],['a','Music 2','#3ecf8e'],['a','Music 3','#3ecf8e']],{fx:['bcomp']}],
+   ['G','Vocal bus','#4c8dff',[['a','Lead vocal','#4c8dff',{s:{0:.15,2:.08}}],['a','Backing vocals','#4c8dff',{s:{1:.2}}]],{fx:['bcomp']}]]}},
+ /* effect setups: vlc = voice low cut at 80 Hz, vcomp = 3:1 voice compressor, bcomp = bus glue compressor (off, ready to switch on),
+    meq = flat master EQ, mcomp = gentle master compressor (off), limit = streaming-safe limiter (-1 dB ceiling) */
+ FX:{vlc:['eq',p=>{const b=p.bands[0];b.on=true;b.f=80}],vcomp:['comp',p=>Object.assign(p,{threshold:-20,ratio:3,attack:8,release:150,makeup:3})],
+  bcomp:['comp',(p,f)=>{Object.assign(p,{threshold:-12,ratio:2,attack:30,release:200,makeup:0});f.on=false}],meq:['eq',()=>{}],
+  mcomp:['comp',(p,f)=>{Object.assign(p,{threshold:-10,ratio:1.5,attack:30,release:250,makeup:0});f.on=false}],
+  limit:['limit',p=>Object.assign(p,{gain:0,ceil:-1,rel:150,look:3,out:0,style:'transparent',tp:true})]},
+ SC:['#4cc9f0','#3ecf8e','#f5c84c','#ff9a3c','#b583ff','#ff7ac8']};
+function etFx(k){const d=ETPL.FX[k];if(!d||!FXDEF[d[0]])return null;const f=mkFx(d[0]);try{d[1](f.p,f)}catch(e){}return f}
+/* builds one template as a new song (S is left as it was) */
+function etMake(k,o){const T=ETPL.T[k];if(!T)throw new Error('no such template: '+k);o=o||{};const keep=S;
+  const NS={bpm:o.bpm||T.bpm,loop:T.loop,click:o.click!=null?!!o.click:T.click,master:0,tracks:[],sections:[],mfx:[]};S=NS;
+  try{const rets=T.ret.map((r,i)=>{const[n,ty,set]=ETPL.R[r];const t={id:rid(),kind:'return',name:n,color:['#7fd0ff','#c39bff','#ffb36b','#9be38a'][i%4],vol:.8,pan:0,mute:false,solo:false,fx:[],clips:[]};
+      if(FXDEF[ty]){const f=mkFx(ty);Object.assign(f.p,set);t.fx.push(f)}return t});
+    const add=(e,grp)=>{const[kd,name,col,a,b]=e,x=kd==='G'?(b||{}):(a||{});let t;
+      if(kd==='G'){t={id:rid(),kind:'group',name,color:col,vol:.8,pan:0,mute:false,solo:false,fx:[],clips:[],fold:false}}
+      else if(kd.startsWith('i:'))t=mkTrack('inst',kd.slice(2),name,col);else t=mkTrack('audio',null,name,col);
+      if(grp)t.grp=grp.id;for(const fk of x.fx||[]){const f=etFx(fk);if(f)t.fx.push(f)}
+      if(x.s){t.sends={};for(const ri in x.s)if(rets[ri])t.sends[rets[ri].id]=x.s[ri]}
+      NS.tracks.push(t);if(kd==='G')for(const m of a||[])add(m,t)};
+    for(const e of T.tr)add(e,null);NS.tracks.push(...rets);
+    for(const fk of T.master||[]){const f=etFx(fk);if(f)NS.mfx.push(f)}
+    let at=0;(T.form||[]).forEach(([name,bars],i)=>{NS.sections.push({id:rid(),name,start:at,len:bars*4,color:ETPL.SC[i%ETPL.SC.length]});at+=bars*4})}
+  finally{S=keep}return NS}
+function etTiles(){return ETPL.ORD.map(k=>{const T=ETPL.T[k];return`<button class="wsTile" data-a="new" data-k="et:${k}" title="${esc(T.n)}: ${esc(T.d)} Empty: no clips, ${T.bpm} BPM."><b>${esc(T.n)}</b><small>${esc(T.d)}</small></button>`}).join('')}
+function etNpBtns(){return ETPL.ORD.map(k=>{const T=ETPL.T[k];return`<button data-t="et:${k}"><b>${esc(T.n)}</b><small>${esc(T.d)}</small></button>`}).join('')}
+window.ET_HOOKS={list:()=>ETPL.ORD.map(k=>({id:k,name:ETPL.T[k].n,bpm:ETPL.T[k].bpm})),make:etMake};
+function wsMakeS(kind){if(kind&&kind.startsWith('et:'))return etMake(kind.slice(3));const keep=S;let NS;try{NS={bpm:120,loop:true,click:false,master:0,tracks:[],sections:[]};S=NS;NS.tracks.push(mkTrack('audio',null,'Audio 1',PAL[0]));NS.tracks.push(mkTrack('inst','saw',null,PAL[1%PAL.length]))}finally{S=keep}return NS}
 function wsNewTab(name,NS){if(pFull())return false;const prev=PJ.cur,id='p'+rid();PJ.list.push({id,name,S:NS});saveProjects();switchProject(id);wsDropBlank(id);void prev;return true}
 async function wsAct(b){if(!b)return;const a=b.dataset.a;
   if(a==='row'){const r=(WS.recent||[])[+b.dataset.i];if(!r)return;wsGo(r);return}
-  if(a==='new'){const k=b.dataset.k;if(k==='empty'&&wsIsBlank(curP())){wsClose();return}const NS=wsMakeS(k);wsNewTab(k==='beat'?'Beat starter':k==='audio'?'Audio tracks':'Untitled',NS)&&toast(k==='empty'?'New empty project.':'New project from '+(k==='beat'?'Beat starter':'Audio tracks')+'.');return}
+  if(a==='new'){const k=b.dataset.k;if(k==='empty'&&wsIsBlank(curP())){wsClose();return}const NS=wsMakeS(k),T=k.startsWith('et:')&&ETPL.T[k.slice(3)];wsNewTab(T?T.n:'Untitled',NS)&&toast(T?'New project from the '+T.n+' template ('+NS.tracks.length+' tracks, empty).':'New empty project.');return}
   if(a==='tpl'){const r=(await tplAll()).find(q=>q.id===b.dataset.t);if(!r){toast('That template is gone.');wsMy();return}const NS=JSON.parse(JSON.stringify(r.S));if(wsNewTab(r.name.slice(0,40),NS))toast(`New project from the template “${r.name}”.`);return}
   if(a==='file'){wsFile();return}
   if(a==='more'){wsClose();npOpen();return}}
@@ -33487,7 +33544,7 @@ if(WS.pend&&typeof SP1==='object'){SP1.hold=1000;/* live fix: the loaded splash 
 function wsBootOpen(n){try{if(!WS.pend||document.getElementById('splash'))return;if(typeof PJ!=='object'||!PJ){if((n||0)<50)setTimeout(()=>wsBootOpen((n||0)+1),100);return}WS.pend=false;wsOpen({})}catch(e){console.error('AudioLab start screen',e)}}
 setTimeout(wsBootOpen,0);
 /* D3: no demo songs in the app's menus and dialogs (the functions stay for the release gate and the tests) */
-setTimeout(()=>{try{const pa=document.getElementById('pAdd');if(pa)pa.onclick=e=>{const r=e.currentTarget.getBoundingClientRect();openMenu(r.left,r.bottom+3,[{label:'New project…',sub:'Start from empty, a beat or a template',act:npOpen},{label:'Open project…',sub:'Choose a .421 song',key:'⌘O',act:()=>openProjectFile()},{label:'Start screen…',sub:'Recent projects, templates and a new empty project',act:()=>wsOpen({})}])}}catch(e){}
+setTimeout(()=>{try{const pa=document.getElementById('pAdd');if(pa)pa.onclick=e=>{const r=e.currentTarget.getBoundingClientRect();openMenu(r.left,r.bottom+3,[{label:'New project…',sub:'Start from empty or a template',act:npOpen},{label:'Open project…',sub:'Choose a .421 song',key:'⌘O',act:()=>openProjectFile()},{label:'Start screen…',sub:'Recent projects, templates and a new empty project',act:()=>wsOpen({})}])}}catch(e){}
   try{WS_HOOKS.settingsRow()}catch(e){}},0);
 Object.assign(WS_HOOKS,{
   open:()=>wsOpen({}),close:()=>wsClose(),isOpen:()=>WS.on,
@@ -38660,14 +38717,15 @@ const xAny=()=>CHILD||PW.size>0;
  addEventListener('pointerup',()=>{if(g&&g.mv&&!g.go){const oi=PJ.list.findIndex(p=>p.id===g.id),to=g.to;if(oi>=0&&to!=null&&to!==oi){const[p]=PJ.list.splice(oi,1);PJ.list.splice(to,0,p);saveProjects()}tabsRoom(null);renderTabs();$('#ptl').addEventListener('click',ev=>{ev.stopPropagation()},{capture:true,once:true})}g=null})}
 $('#ptl').ondblclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=PJ.list.find(q=>q.id===b.dataset.p),v=await askText('Rename project',p.name);if(v){p.name=v.slice(0,40);renderTabs();saveProjects()}};
 let npT='empty';
+{const b=document.getElementById('npTpl');if(b&&!b.querySelector('[data-t^="et:"]'))b.insertAdjacentHTML('beforeend',etNpBtns())}
 const PMAX=7,PMAXW=3,PCOUNT=()=>PJ.list.length+(typeof PW!=='undefined'?PW.size:0);
 /* up to 7 projects in tabs (only the one on screen is loaded and playing: the others are frozen as saved data and use no CPU), and up to 3 of them pulled out into windows at once */
 function pLimit(title,text){askChoice(title,text,[{label:'OK',v:1,cls:'pri'}]).catch(()=>{})}
 const pFull=()=>{if(PCOUNT()>=PMAX){pLimit('Project limit reached','You have '+PMAX+' projects open, which is the limit. Close a project tab first, then try again.');return true}return false};
 const npOpen=()=>{if(pFull())return;$('#np').hidden=false;if(npT.startsWith('tpl:'))npT='empty';tplRender();$('#npName').value='Project '+(PJ.list.length+1);$('#npBpm').value=S.bpm;$('#npName').select()};
 const withSplash=fn=>{if(CHILD||UI.splash===false||SPL){fn();return}showSplash();setTimeout(fn,60)};
-$('#pAdd').onclick=e=>{const r=e.currentTarget.getBoundingClientRect(),z=ZOOM;openMenu(r.left,r.bottom+3,[{label:'New project…',sub:'Start from empty, a beat or a template',act:npOpen},{label:'Open project…',sub:'Choose a .421 song',key:'⌘O',act:()=>openProjectFile()},{label:'Demo: Fractals remake',sub:'Melodic full-on psytrance at 145 BPM on the structure of Electric Universe – Fractals',act:()=>openDemoFractals()}])};
-$('#npTpl').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;npT=b.dataset.t;for(const x of $('#npTpl').children)x.classList.toggle('on',x===b);for(const x of $('#npMy').querySelectorAll('[data-tp]'))x.classList.remove('on')};
+$('#pAdd').onclick=e=>{const r=e.currentTarget.getBoundingClientRect(),z=ZOOM;openMenu(r.left,r.bottom+3,[{label:'New project…',sub:'Start from empty or a template',act:npOpen},{label:'Open project…',sub:'Choose a .421 song',key:'⌘O',act:()=>openProjectFile()},{label:'Demo: Fractals remake',sub:'Melodic full-on psytrance at 145 BPM on the structure of Electric Universe – Fractals',act:()=>openDemoFractals()}])};
+$('#npTpl').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;npT=b.dataset.t;{const T=npT.startsWith('et:')&&ETPL.T[npT.slice(3)];if(T){$('#npBpm').value=T.bpm;$('#npClick').checked=T.click;const nm=$('#npName');if(/^Project \d+$/.test(nm.value)||ETPL.ORD.some(q=>ETPL.T[q].n===nm.value))nm.value=T.n}}for(const x of $('#npTpl').children)x.classList.toggle('on',x===b);for(const x of $('#npMy').querySelectorAll('[data-tp]'))x.classList.remove('on')};
 $('#npX').onclick=$('#npCancel').onclick=()=>{$('#np').hidden=true};
 /* templates: a project setup saved to start from; stored with the Time Machine in IndexedDB */
 async function tplAll(){try{const db=await tmDB();return(await idbReq(tmTx(db,'tpl').objectStore('tpl').getAll())).sort((a,b)=>b.t-a.t)}catch(e){return[]}}
@@ -38684,10 +38742,9 @@ $('#npTplSave').onclick=()=>tplSave();$('#pfTpl').onclick=()=>tplSave();
 $('#npGo').onclick=async()=>{if(npT.startsWith('tpl:')){const r=(await tplAll()).find(q=>q.id===npT.slice(4));if(!r){toast('That template is gone.');return}const NS=JSON.parse(JSON.stringify(r.S));NS.bpm=clamp(+$('#npBpm').value||NS.bpm,40,240);const id='p'+rid();PJ.list.push({id,name:($('#npName').value.trim()||r.name).slice(0,40),S:NS});$('#np').hidden=true;withSplash(()=>{switchProject(id);toast(`New project from the template “${r.name}”.`)});return}
   npGo0()};
 function npGo0(){const old=S,bpm=clamp(+$('#npBpm').value||120,40,240),col=+$('#npCol').value;let NS;
-  if(npT==='demo'||npT==='beat'){demo();NS=S;if(npT==='beat'){NS.tracks=NS.tracks.slice(0,2);NS.tracks.forEach(t=>t.clips.forEach(c=>c.envShow=null))}}
+  if(npT.startsWith('et:')&&ETPL.T[npT.slice(3)])NS=etMake(npT.slice(3),{bpm,click:$('#npClick').checked});
   else{S={bpm,loop:true,click:false,master:0,tracks:[]};NS=S;
-    if(npT==='audio')['Vocals','Guitar','Bass','Drums'].forEach((n,i)=>NS.tracks.push(mkTrack('audio',null,n,PAL[(col+i)%PAL.length])));
-    else{for(let i=0;i<clamp(+$('#npA').value||0,0,16);i++)NS.tracks.push(mkTrack('audio',null,'Audio '+(i+1),PAL[(col+NS.tracks.length)%PAL.length]));for(let i=0;i<clamp(+$('#npI').value||0,0,16);i++)NS.tracks.push(mkTrack('inst','saw',null,PAL[(col+NS.tracks.length)%PAL.length]))}}
+    {for(let i=0;i<clamp(+$('#npA').value||0,0,16);i++)NS.tracks.push(mkTrack('audio',null,'Audio '+(i+1),PAL[(col+NS.tracks.length)%PAL.length]));for(let i=0;i<clamp(+$('#npI').value||0,0,16);i++)NS.tracks.push(mkTrack('inst','saw',null,PAL[(col+NS.tracks.length)%PAL.length]))}}
   NS.bpm=bpm;NS.click=$('#npClick').checked;S=old;const id='p'+rid();PJ.list.push({id,name:($('#npName').value.trim()||'Untitled').slice(0,40),S:NS});$('#np').hidden=true;withSplash(()=>{switchProject(id);toast('New project opened in a new tab.')})};
 const outSel=$('#outSel');
 async function listOuts(){try{const ds=await navigator.mediaDevices.enumerateDevices();const outs=ds.filter(d=>d.kind==='audiooutput'&&d.deviceId!=='default'&&d.deviceId!=='communications'&&d.deviceId);const cur=outSel.value;
@@ -38809,7 +38866,6 @@ const SCA=[
  {id:'audio.spectralExtract',g:'edit',l:'Spectral editor: extract the selection',d:'copy the selected sound to a new audio track below',ic:'M3 16V4M3 16h14M7 6h8v6H7z',run:()=>ftF22bApply('ext')},
  {id:'midi.sync',g:'project',l:'MIDI clock and time code…',d:'send clock and time code to other devices, or follow another device',ic:'M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M10 6v4l3 2',run:()=>ftF39Toggle()},
  {id:'osc.panel',g:'project',l:'OSC remote control…',d:'control Fortuan 4:2:1 from a phone, a tablet or another program over the network',ic:'M4 10a6 6 0 0 1 12 0M7 10a3 3 0 0 1 6 0M10 10v6',run:()=>ftF39bToggle()},
- {id:'file.genreStarter',g:'project',l:'New project from a genre starter…',d:'psytrance (Electric Universe style), full-on, progressive or techno, with the whole form laid out',ic:'M4 4h12v12H4zM4 9h12M9 4v12',run:()=>ftF34Menu(Math.round(innerWidth/2-170),Math.round(innerHeight/3))},
  {id:'file.exportDawproject',g:'project',l:'Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)…',d:'tracks, clips, notes, audio, automation, markers; a report says what was left out',ic:'M4 3h8l4 4v10H4zM12 3v4h4M7 11h6M7 14h4',run:()=>{ftF32Export();return true}},
  {id:'file.importDawproject',g:'project',l:'Open a DAWproject (from Bitwig, Studio One, Cubase and other apps)…',d:'opens as a new project: tracks, clips, notes, audio, automation, markers; a report says what was left out',ic:'M4 3h8l4 4v10H4zM12 3v4h4M10 9v6M7 12l3 3 3-3',run:()=>{ftF32ImportPick();return true}},
  {id:'view.cpuPer',g:'view',l:'CPU per track and device',d:'a small CPU read-out on every track header, mixer strip and device (on or off)',ic:'M4 16V9M8 16V5M12 16v-4M16 16V7',run:()=>ftF37Toggle()},
@@ -56107,65 +56163,6 @@ try{const prev=window.UF_HOOKS.costs;window.UF_HOOKS.costs=function(){const r=ft
   b.textContent='Show on tracks';b.title='CPU per track and device: a small read-out on every track header, mixer strip and device';b.setAttribute('aria-pressed',ftF37On()?'true':'false');b.onclick=()=>ftF37Toggle();if(s)s.before(b);else d.querySelector('.ufph').appendChild(b)}}catch(e){}return d}}
 FT_HOOKS.cpu={on:ftF37On,set:ftF37Set,toggle:ftF37Toggle,calc:ftF37Calc,map:()=>{const M=ftF37Map();return[...M.entries()]},costs:ftF37Costs,paint:ftF37Paint,last:()=>FT37.last,txt:ftF37Txt};
 setTimeout(()=>{try{if(ftF37On())ftF37Set(true,true)}catch(e){}},3000);
-/* v0.639 (task FT-F34, lane I2): genre starter projects. Four ready-to-play songs to start from: psytrance in the Electric Universe
-   style (145 BPM, A minor, melodic twister lead over a rolling bass), full-on (145, G), progressive (138, F, offbeat bass, plucks) and
-   techno (130, A, offbeat bass, acid line). Each has the whole form as sections (DJ intro and outro of kick and hats, build, breakdown,
-   drop) with clips in every section, so Play sounds at once. Only instruments and effects 421Brain plays: Kick designer, Psy Bass,
-   Acid, Drum kit, the basic synth (pad, pluck), Pro EQ, Echo delay, Space reverb. Shown on the start screen (Genre starters) and as the
-   command file.genreStarter; the .421 files of the four are in templates/genre/ (made by tools/ui-tests/taskFT_F34.py). */
-const FT34={G:{
-  psy:{n:'Psytrance, Electric Universe style',t:'Psytrance',d:'145 BPM in A minor: rolling bass, twisting lead, pads. Long DJ intro.',bpm:145,root:45,kick:'psyroll',bass:'fract',bp:'kbbb',lead:'acid',lp:'psy',
-    seq:[0,0,12,0,3,0,7,0,5,0,10,0,3,7,0,12],prog:[0,0,-4,-2],form:[['Intro','intro',32],['Build-up','build',16],['Breakdown','break',16],['Drop','drop',32],['Break 2','break',8],['Drop 2','drop',32],['Outro','intro',16]]},
-  full:{n:'Full-on psytrance',t:'Full-on',d:'145 BPM in G minor: bright rolling bass, melodic pluck arp.',bpm:145,root:43,kick:'psyzap',bass:'fobr',bp:'kbbb',lead:'pluck',lp:'',
-    seq:[0,3,7,12,7,3,0,3,7,10,15,10,7,3,7,12],prog:[0,-4,-2,-5],form:[['Intro','intro',16],['Build-up','build',16],['Breakdown','break',16],['Drop','drop',32],['Outro','intro',16]]},
-  prog:{n:'Progressive psytrance',t:'Progressive',d:'138 BPM in F minor: offbeat bass, plucks with delay.',bpm:138,root:41,kick:'melodic',bass:'progoff',bp:'off2',lead:'pluck',lp:'',
-    seq:[0,-1,7,-1,3,-1,10,-1,0,-1,7,-1,5,-1,3,-1],prog:[0,0,-4,-2],form:[['Intro','intro',32],['Groove','groove',32],['Breakdown','break',16],['Drop','drop',32],['Outro','intro',16]]},
-  techno:{n:'Techno',t:'Techno',d:'130 BPM in A minor: offbeat bass, acid line, open hats.',bpm:130,root:45,kick:'techno',bass:'prog',bp:'off1',lead:'acid',lp:'classic',
-    seq:[0,-1,12,0,-1,3,0,-1,10,0,-1,7,0,12,-1,0],prog:[0,0,0,0],form:[['Intro','intro',16],['Groove','groove',32],['Breakdown','break',16],['Drop','drop',32],['Outro','intro',16]]}},
-  ORD:['psy','full','prog','techno'],SC:{intro:'#4cc9f0',build:'#f5c84c',groove:'#3ecf8e',break:'#b583ff',drop:'#ff6b6b'},
-  PARTS:{intro:['kick','hats'],build:['kick','bass','hats','lead'],groove:['kick','bass','hats','lead'],break:['pad','pluck','lead'],drop:['kick','bass','hats','lead','pad','pluck']}};
-/* the notes of one part for one section (beats from the clip's start); bar = the song bar the section starts on */
-function ftF34Notes(g,part,kind,bars){const G=FT34.G[g],n=[],chord=b=>G.prog[Math.floor((b%8)/2)],beats=bars*4;
-  if(part==='kick'){for(let b=0;b<beats;b++)n.push({p:36,s:b,l:.25,v:.98});return n}
-  if(part==='bass'){const on=G.bp==='kbbb'?[.25,.5,.75]:G.bp==='off2'?[.5,.75]:[.5];
-    for(let b=0;b<beats;b++){const r=G.root+chord(Math.floor(b/4));on.forEach((o,i)=>n.push({p:r,s:b+o,l:G.bp==='off1'?.4:.2,v:[.9,.75,.82][i]||.85}))}return n}
-  if(part==='hats'){const clap=kind!=='intro';for(let b=0;b<beats;b++){n.push({p:46,s:b+.5,l:.2,v:g==='techno'?.62:.55});
-      if(g!=='techno'||kind==='drop')n.push({p:42,s:b+.25,l:.1,v:.28},{p:42,s:b+.75,l:.1,v:.32});if(clap&&b%2===1)n.push({p:39,s:b,l:.2,v:.8})}
-    if(kind!=='intro')n.push({p:49,s:0,l:1,v:.7});return n}
-  if(part==='pad'){for(let bar=0;bar<bars;bar+=2){const o=chord(bar),c=o===0?[0,3,7]:o===-4?[-4,0,3]:o===-2?[-2,2,5]:[-5,-2,2];c.forEach(x=>n.push({p:G.root+12+x,s:bar*4,l:8,v:.6}))}return n}
-  if(part==='pluck'){for(let b=0;b<beats;b++){const o=chord(Math.floor(b/4)),up=[0,3,7,12].map(x=>G.root+24+o+x);for(let k=0;k<2;k++)n.push({p:up[(b*2+k)%4],s:b+k*.5,l:.35,v:k?.58:.72})}return n}
-  if(part==='lead'){const L=G.lead==='acid'?G.root+12:G.root+24;for(let b=0;b<beats;b++){const o=chord(Math.floor(b/4));for(let k=0;k<4;k++){const x=G.seq[((b%4)*4+k)%16];if(x<0)continue;
-      n.push({p:L+o+x+(kind==='drop'&&b%16>=12?2:0),s:b+k*.25,l:.2,v:k===0?.9:.7})}}return n}
-  return n}
-/* builds the song (a fresh S) for genre g without touching the open project */
-function ftF34Make(g){const G=FT34.G[g];if(!G)throw new Error('no such genre starter: '+g);const keep=S;let NS;
-  try{NS={bpm:G.bpm,loop:true,click:false,master:0,tracks:[],sections:[]};S=NS;
-    const T=(kind,pre,name,col,ex)=>{const t=mkTrack(kind,pre,name,col);if(ex)Object.assign(t.inst,ex);NS.tracks.push(t);return t};
-    const tr={kick:T('inst','kick','Kick','#ff6b6b',{...kickParams(G.kick)}),bass:T('inst','psyb',g==='techno'?'Offbeat bass':'Rolling bass','#4c8dff',{...psbParams(G.bass),ipk:G.bass}),
-      hats:T('inst','drums','Hats and clap','#f5c84c',{gain:.75}),
-      lead:G.lead==='acid'?T('inst','acid',g==='techno'?'Acid line':'Twister lead','#ff9a3c',{...acidParams(G.lp),ipk:G.lp,gain:.28}):T('inst','pluck','Lead pluck','#ff9a3c',{gain:.34}),
-      pad:T('inst','pad','Pad','#b583ff'),pluck:T('inst','pluck','Arp','#4cc9f0',{gain:.3})};
-    ensurePads(tr.hats.inst);
-    let at=0;for(const[name,kind,bars]of G.form){NS.sections.push({id:rid(),name,start:at,len:bars*4,color:FT34.SC[kind]});
-      for(const part of FT34.PARTS[kind]){if(part==='lead'&&kind==='break'&&g!=='psy')continue;const notes=ftF34Notes(g,part,kind,bars);if(notes.length)tr[part].clips.push(mkClip({start:at,len:bars*4,name:name,notes}))}
-      at+=bars*4}
-    const eq=mkFx('eq');if(eq.p.bands&&eq.p.bands[0]){eq.p.bands[0].on=true;eq.p.bands[0].f=38}tr.bass.fx.push(eq);
-    const dl=mkFx('delay');dl.p.sync=g==='prog'?'1/4 dotted':'1/8 dotted';dl.p.mix=g==='prog'?30:20;const rl=mkFx('reverb');rl.p.mix=18;tr.lead.fx.push(dl,rl);
-    const rp=mkFx('reverb');rp.p.decay=4.5;rp.p.mix=40;tr.pad.fx.push(rp);const da=mkFx('delay');da.p.ping=true;da.p.mix=22;tr.pluck.fx.push(da,mkFx('reverb'));
-    NS.ftGenre=g}finally{S=keep}return NS}
-function ftF34Open(g){const G=FT34.G[g];if(!G)return false;let NS;try{NS=ftF34Make(g)}catch(e){toast('The starter could not be made: '+(e&&e.message||e));return false}
-  if(typeof pFull==='function'&&pFull())return false;const id='p'+rid();PJ.list.push({id,name:G.t+' starter',S:NS});try{saveProjects()}catch(e){}
-  try{if(typeof WS==='object'&&WS.on)wsClose()}catch(e){}switchProject(id);try{if(typeof wsDropBlank==='function')wsDropBlank(id)}catch(e){}
-  toast(`New project from the ${G.t} starter: ${G.bpm} BPM, ${NS.sections.length} sections. Press Space to play.`);return true}
-function ftF34Menu(x,y){openMenu(x,y,FT34.ORD.map(g=>{const G=FT34.G[g];return{label:G.n,sub:G.d,act:()=>ftF34Open(g)}}))}
-function ftF34Tiles(){return FT34.ORD.map(g=>{const G=FT34.G[g];return`<button class="wsTile" data-a="ftgen" data-g="${g}" title="A new project from the ${esc(G.n)} starter: ${esc(G.d)}"><b>${esc(G.t)}</b><small>${G.bpm} BPM</small></button>`}).join('')}
-/* one compact row of four, so the start screen's column keeps its height (the column would squeeze its other tiles) */
-{const st=document.createElement('style');st.textContent='.ws .wsG.ftg34{grid-template-columns:repeat(4,minmax(0,1fr));flex-shrink:0}.ws .wsG.ftg34 .wsTile{padding:6px 10px;gap:1px}';document.head.appendChild(st)}
-/* the start screen: a Genre starters row above My templates */
-{const _b=wsBuild;wsBuild=function(){const had=!!document.getElementById('wsS'),el=_b.apply(this,arguments);try{if(!had&&el&&!el.querySelector('[data-a="ftgen"]')){const my=el.querySelector('#wsMy'),h=my&&my.previousElementSibling;
-  if(h){const t=document.createElement('div');t.className='wsT2 wsRise';t.textContent='Genre starters';const gr=document.createElement('div');gr.className='wsG wsRise ftg34';gr.innerHTML=ftF34Tiles();h.before(t,gr)}}}catch(e){}return el}}
-{const _a=wsAct;wsAct=async function(b){if(b&&b.dataset&&b.dataset.a==='ftgen'){ftF34Open(b.dataset.g);return}return _a.apply(this,arguments)}}
-FT_HOOKS.genres={list:()=>FT34.ORD.map(g=>({id:g,name:FT34.G[g].n,bpm:FT34.G[g].bpm})),make:ftF34Make,open:ftF34Open,menu:ftF34Menu};
 /* v0.642 (task FT-F32a, lane I2): DAWproject export. The open song becomes a .dawproject file (DAWproject 1.0, checked against
    Project.xsd and MetaData.xsd of github.com/bitwig/dawproject, MIT) that Bitwig, Studio One, Cubase and other hosts open: tempo (and the
    tempo map), 4/4, tracks with their channels (volume, pan, mute, solo, sends pre or post, groups as folder tracks with a submix channel,

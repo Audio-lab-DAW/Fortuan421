@@ -3,7 +3,7 @@ Checks (at the user's size, 1254 x 651 CSS px at 1.75x = 2194 x 1139):
   - fresh profile: the splash hands over to the start screen; no demo song loaded (one empty 'Untitled' project), no demo toast;
     the hand-over runs about 1000 ms and ends with no per-frame work but the band's ambient drawing; the drawing is one of the
     picked set; Enter with no projects makes the empty project (the start screen closes, still one tab)
-  - every built-in tile opens its project (Beat starter, Audio tracks), a saved project opens, a template opens
+  - every built-in template tile opens its empty project (task ET: Beatmaking, Band recording), a saved project opens, a template opens
   - old profile (after a reload): the projects are listed as recent, the one open at quit first; Enter opens it; search filters
     and Escape clears it; arrows move the selection
   - Show at start-up off: the next start opens the last project with no start screen; the Settings row is there
@@ -64,10 +64,11 @@ with sync_playwright() as p:
     fr = J("(()=>{let n=0;const r=window.requestAnimationFrame;window.__wsN=0;return 1})()")
     R("WS_HOOKS.open();0"); pg.wait_for_timeout(500); ck('the + menu hook opens it again', J('WS.on'))
     # each tile
-    for k, name, ntr in [('beat', 'Beat starter', 2), ('audio', 'Audio tracks', 4)]:
+    for k, name, ntr in [('et:beat', 'Beatmaking', 13), ('et:band', 'Band recording', 18)]:  # task ET: empty templates
         if not J('WS.on'): R('wsOpen({});0'); pg.wait_for_timeout(300)
         pg.click('#wsS [data-a="new"][data-k="%s"]' % k); pg.wait_for_timeout(500); st = J(ST)
         ck('tile %s opens a new project (%d tracks) and closes the start screen' % (name, ntr), st['cur'] == name and st['n'] == ntr and not st['on'], st)
+        ck('tile %s has no clips' % name, J('S.tracks.every(t=>!t.clips.length)'))
     ck('the untouched empty project was dropped', 'Untitled' not in J('PJ.list.map(p=>p.name)'), J('PJ.list.map(p=>p.name)'))
     # a template and a saved project
     R("(async()=>{const T=JSON.parse(JSON.stringify(S));const db=await tmDB(),tx=tmTx(db,'tpl','readwrite');tx.objectStore('tpl').put({id:'tpWS',name:'WS test template',t:Date.now(),kind:'setup',S:T,st:{tr:T.tracks.length,bpm:T.bpm,cl:0}});await tmDone(tx)})();0")
@@ -77,10 +78,10 @@ with sync_playwright() as p:
     pg.click('#wsS [data-a="tpl"]'); pg.wait_for_timeout(500); st = J(ST)
     ck('the template opens', st['cur'] == 'WS test template' and not st['on'], st)
     R('wsOpen({});0'); pg.wait_for_timeout(500); st = J(ST)
-    ck('recent lists the tabs and the saved project', set(['Beat starter', 'Audio tracks', 'WS test template', 'WS saved song']) <= set(st['rows']), st['rows'])
+    ck('recent lists the tabs and the saved project', set(['Beatmaking', 'Band recording', 'WS test template', 'WS saved song']) <= set(st['rows']), st['rows'])
     i = st['rows'].index('WS saved song'); pg.click('#wsS .wsRow[data-i="%d"]' % i); pg.wait_for_timeout(500); st = J(ST)
     ck('a saved project opens in a new tab', st['cur'] == 'WS saved song' and not st['on'], st)
-    R("switchProject(PJ.list.find(p=>p.name==='Beat starter').id);saveProjects();0"); pg.wait_for_timeout(300)
+    R("switchProject(PJ.list.find(p=>p.name==='Beatmaking').id);saveProjects();0"); pg.wait_for_timeout(300)
     # menus and the New project window
     pg.click('#pAdd'); pg.wait_for_timeout(300); menu = pg.evaluate("document.getElementById('ctxm').textContent")
     ck('the + menu has Start screen and no Fractals demo', 'Start screen' in menu and 'Fractals' not in menu, menu[:160])
@@ -90,8 +91,8 @@ with sync_playwright() as p:
 
     print('old profile (reload)')
     boot(); pg.wait_for_timeout(1700); st = J(ST)
-    ck('the stored tabs come back (no Fractals, no demo added)', set(['Beat starter', 'Audio tracks', 'WS test template', 'WS saved song']) <= set(st['tabs']) and not any('Fractals' in t or 'demo' in t.lower() for t in st['tabs']), st['tabs'])
-    ck('the start screen lists them, the one open at quit first', st['on'] and st['rows'][:1] == ['Beat starter'], st['rows'])
+    ck('the stored tabs come back (no Fractals, no demo added)', set(['Beatmaking', 'Band recording', 'WS test template', 'WS saved song']) <= set(st['tabs']) and not any('Fractals' in t or 'demo' in t.lower() for t in st['tabs']), st['tabs'])
+    ck('the start screen lists them, the one open at quit first', st['on'] and st['rows'][:1] == ['Beatmaking'], st['rows'])
     pg.screenshot(path=os.path.join(OUT, 'old_dark.png'))
     pg.keyboard.type('saved'); pg.wait_for_timeout(200)
     rows = pg.evaluate("[...document.querySelectorAll('#wsList .wsRow b')].map(e=>e.textContent)")
@@ -100,7 +101,7 @@ with sync_playwright() as p:
     ck('Escape clears the search first', J('WS.on') and pg.locator('#wsList .wsRow').count() >= 4)
     pg.keyboard.press('ArrowDown'); ck('arrows move the selection', J('WS.sel') == 1)
     pg.keyboard.press('ArrowUp'); pg.keyboard.press('Enter'); pg.wait_for_timeout(400); st = J(ST)
-    ck('Enter opens the last project', st['cur'] == 'Beat starter' and not st['on'], st)
+    ck('Enter opens the last project', st['cur'] == 'Beatmaking' and not st['on'], st)
 
     print('Light mode and Show at start-up')
     R("UI.lite=true;applyLite();wsOpen({});0"); pg.wait_for_timeout(800)
@@ -110,7 +111,7 @@ with sync_playwright() as p:
     pg.click('#wsSw'); ck('the switch turns Show at start-up off', J('UI.wsShow') is False)
     R("wsClose();saveUI();0"); pg.wait_for_timeout(300)
     boot(); pg.wait_for_timeout(2500); st = J(ST)
-    ck('with it off the app starts on the last project, no start screen', not st['on'] and st['cur'] == 'Beat starter', st)
+    ck('with it off the app starts on the last project, no start screen', not st['on'] and st['cur'] == 'Beatmaking', st)
     ck('the Settings row is there and off', pg.evaluate("(()=>{const c=document.getElementById('wsSet');return!!c&&!c.checked})()") and J("STX.has('wsStart')"))
     R("UI.wsShow=true;saveUI();0")
 
