@@ -1,7 +1,7 @@
 // for: task PMX
 // NODE_PATH=/tmp/pw/node_modules node tools/edits/pmx_push_mixer_test.js index.html   (needs playwright and /usr/bin/google-chrome)
 const { chromium } = require('playwright');
-const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PMX={', 'window.__T={UI:()=>UI,S:()=>S,sel:()=>selT,mk:(k,p)=>mkTrack(k,p),p1b,NODES:()=>NODES,setAn:(l,r)=>{anL=l;anR=r},openMixer:()=>openMixer()};const PMX={');
+const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PMX={', 'window.__T={UI:()=>UI,S:()=>S,sel:()=>selT,mk:(k,p)=>mkTrack(k,p),p1b,NODES:()=>NODES,setAn:(l,r)=>{anL=l;anR=r},openMixer:()=>openMixer(),p1w:()=>[P1W.n,P1W.fx&&P1W.fx.k]};const PMX={');
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
   const pg = await b.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e)));
@@ -50,6 +50,17 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
     // closing the Mixer leaves
     w.querySelector('.fwc').click(); await wait(100); R.closed = [d.p1.pmxA | 0, R.closedEm = T.p1b(d).em]; R.gridAfter = grid().slice(0, 2);
     T.openMixer(); await wait(100); R.reopen = [d.p1.pmxA | 0, !!d.p1.pmxOut, !!d.p1.scales, !!d.p1.br, w.hidden, PMX.mo, T.UI().p1mx];
+    // PMX2: Tap Tempo closes / opens the Mixer with pad cues; Shift + Tap taps tempo; Tap glows while open
+    const cues = []; const _c = window.p1Cue; window.P1W && (P1W.cue = (dd, k) => { cues.push(k); return _c(dd, k) });
+    const bpm0 = S.bpm; out.length = 0;
+    press(3); await wait(20); cues.push(T.p1w()); await wait(130); R.tapClose = [!!w.hidden, S.bpm === bpm0, d.p1.pmxA | 0];
+    await wait(400); R.tapDim = d.p1.btn.get(3);
+    press(3); await wait(20); cues.push(T.p1w()); await wait(130); R.tapOpen = [!w.hidden, d.p1.pmxA | 0];
+    const tv = []; for (let i = 0; i < 40; i++) { tv.push(d.p1.btn.get(3)); await wait(50) } R.tapGlow = [...new Set(tv)];
+    R.cues = cues;
+    R.cuePads = out.filter(a => a[0] === 0x90 && a[1] >= 36).length;
+    pf.msg(d, [0xB0, 49, 127]); press(3); await wait(30); press(3); pf.msg(d, [0xB0, 49, 0]); R.shiftTap = [!w.hidden, T.p1b(d).tap.length];
+    w.hidden = true; await wait(20); R.appClose = T.p1w();
     return R;
   });
   console.log(JSON.stringify(R, null, 1)); console.log('errors', errs.filter(e => !/Failed to load|404/.test(e)));
