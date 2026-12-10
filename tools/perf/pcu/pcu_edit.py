@@ -3,7 +3,8 @@
 1. One screen-frame request for all frame loops: the page's 7+ endless loops (frame, lfMvTick, s1Loop, pr3FrLoop, pr3AnStep, pr4Loop, the
    glass loop ...) each asked the browser for the next frame on their own. On the Mac the browser's own requestAnimationFrame showed
    88 ms/s in the 1.033 trace (each request ~0.16 ms). Now the activity gate (AO) asks once a frame and runs every callback in the same
-   order, with the same timestamp, in one browser callback. UI.pcuRaf=false = old (one browser request per callback)."""
+   order, with the same timestamp, in one browser callback. UI.pcuRaf=false = old (one browser request per callback).
+2. Slow glow patterns step less often while the song is stopped (see below). UI.pcuAn=false = old."""
 import sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 P = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'index.html')
@@ -19,4 +20,14 @@ NEW_RAF = ("/* task PCU: one browser frame request for all callbacks (B.m = next
  " W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}if(typeof f==='function'&&!pcuOff()){const id=++B.n;B.m.set(id,f);if(!B.nid)B.nid=nraf(pcuFire);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};\n"
  " W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;if(id>=(1<<30)&&!A.al.has(id)){if(!B.m.delete(id)&&B.c)B.c.delete(id);if(!B.m.size&&B.nid){ncaf(B.nid);B.nid=0}return}")
 rep(OLD_RAF, NEW_RAF)
+# 2. Slow glow drifts while nothing plays (Ilja, 10 Dec 17:34: "Yes, you can slow the refresh rate. CPU is the most important"): every step of a
+#    held glow pattern (pr3AnStep) is a full rebuild of the browser's layer list; with the song stopped it was the only one, 30 a second.
+#    While stopped (Mixer closed) a pattern now steps about every 1/150 of its cycle, at most every 150 ms and never faster than before:
+#    the 23 s sweep on the lit button moves ~0.2 px a step, the same look. UI.pcuAn=false = every 33 ms as before.
+rep("function pr3AnStep(now){pr3AnR=0;",
+    "/* task PCU 2: the step interval while nothing plays: 1/150 of the shortest held cycle, 33 to 150 ms (UI.pcuAn=false = 33 ms) */\n"
+    "function pcuAnGap(){if(UI.pcuAn===false)return 33;try{if(play.on)return 33}catch(e){return 33}let d=Infinity;for(const[a,o]of PR3A){if(o.d===undefined){try{o.d=+a.effect.getTiming().duration||3000}catch(e){o.d=3000}}if(o.d<d)d=o.d}return Math.max(33,Math.min(150,d/150))}\n"
+    "function pr3AnStep(now){pr3AnR=0;")
+rep("(now-pr3AnT>=33&&pr3DomAt(now))", "(now-pr3AnT>=pcuAnGap()&&pr3DomAt(now))")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
