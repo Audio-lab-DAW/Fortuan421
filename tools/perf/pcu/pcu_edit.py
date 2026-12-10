@@ -47,4 +47,10 @@ all_("requestAnimationFrame(lfT1Fade)", "(window.pcuFirst||requestAnimationFrame
 all_("tA=requestAnimationFrame(lspPass)", "tA=(window.pcuFirst||requestAnimationFrame)(lspPass)")
 all_("PFB.raf=requestAnimationFrame(pfbTick)", "PFB.raf=(window.pcuFirst||requestAnimationFrame)(pfbTick)")
 
+# 4. (Ilja 10 Dec 17:34 and 19:34: lower refresh rates where it keeps the look; CPU first) the Map strip's live views (lfMvTick: wave, spectrum,
+#    level; 40 ms/s in the 1.050 report) draw at most every 31 ms (about 30 a second) instead of every frame. A forced redraw (zoom, resize,
+#    a click on the strip: LFMV.force) still draws at once. UI.pcuMv=false = every frame as before.
+A4 = "if(LFMV.t!==t0)API10.n++;return r};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}"
+rep(A4, A4 + "}\n/* task PCU 4: the Map strip's live views at most about 30 a second (UI.pcuMv=false = every frame) */\n{const _p=lfMvTick;let lt=0;lfMvTick=function(now){if(typeof now==='number'&&UI.pcuMv!==false&&!(LFMV.force>0)&&lt&&now>lt&&now-lt<31){requestAnimationFrame(lfMvTick);return}if(typeof now==='number')lt=now;return _p.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}", "task PCU 4: the Map strip")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')

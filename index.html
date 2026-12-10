@@ -8684,7 +8684,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.055',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.056',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -59730,7 +59730,9 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
   const{g,w,h}=fit(LFSG.cv);if(w>=6&&h>=6)lfSgDraw(g,w,h,LFSG.lst)}}catch(e){}return r}}
 /* task API 10a (speed row 10, the user's yes 7 Dec 01:53): the Map strip's views draw at most ~60 a second (was every second frame,
    120 at 240 Hz); a frame under 13 ms after the last draw is a rest frame (the wave above still scrolls every frame). */
-{const _a=lfMvTick;lfMvTick=function(now){try{if(typeof now==='number'&&LFMV.t&&now-LFMV.t<13&&!(LFMV.force>0))LFMV.sk=0}catch(e){}const t0=LFMV.t,r=_a.apply(this,arguments);if(LFMV.t!==t0)API10.n++;return r};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}
+{const _a=lfMvTick;lfMvTick=function(now){try{if(typeof now==='number'&&LFMV.t&&now-LFMV.t<13&&!(LFMV.force>0))LFMV.sk=0}catch(e){}const t0=LFMV.t,r=_a.apply(this,arguments);if(LFMV.t!==t0)API10.n++;return r};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}
+/* task PCU 4: the Map strip's live views at most about 30 a second (UI.pcuMv=false = every frame) */
+{const _p=lfMvTick;let lt=0;lfMvTick=function(now){if(typeof now==='number'&&UI.pcuMv!==false&&!(LFMV.force>0)&&lt&&now>lt&&now-lt<31){requestAnimationFrame(lfMvTick);return}if(typeof now==='number')lt=now;return _p.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}
  /* for tools/ui-tests/taskAPI_10a.py: draws counted, a tick by hand, a change, the strip's state */
  window.API10={n:0,tick:t=>lfMvTick(t),kick:()=>{LFMV.t=0},on:()=>LFMV.on}}
 /* task MPH (8 Dec, the user): the playhead on the Map and on the Map wave works like the arrangement's: grab it and drag it (the song
