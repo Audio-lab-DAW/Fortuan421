@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.019',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.020',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -53800,7 +53800,14 @@ function ufScCols(){const now=performance.now();if(UFS.col&&now-UFS.colAt<1500)r
   let unit='#f5c84c';try{unit=INS.look().unit||unit}catch(e){}
   UFS.col={ink:v('--tm-ink','#ececf1'),mut:v('--tm-mut','#8b8b97'),line:v('--tm-line','#25252c'),unit};UFS.colAt=now;return UFS.col}
 /* the canvas of one header pan: as large as the dial, its centre at the dial's centre (viewBox 0 0 48 28, centre 24,24) */
-function ufScGeo(p){const sv=p.querySelector('.hpd svg')||p.querySelector('svg');if(!sv)return null;const Z=ZOOM||1,sr=sv.getBoundingClientRect(),pr=p.getBoundingClientRect();if(sr.width<4)return null;
+function ufScGeo(p){const sv=p.querySelector('.hpd svg')||p.querySelector('svg');if(!sv)return null;
+  /* task PNW 2: a PNS screen (the track pan screen) fills its box by CSS, sized from layout (no measured boxes, so zoom, pinch and late styles can't leave it small or off-centre) */
+  if(p.matches('.hdr .zw>.lfpw:not(.lfpf)')){const pw=p.clientWidth,ph=p.clientHeight;if(pw<8||ph<4)return null;
+    let cv=p._ufsc;if(!cv||!cv.isConnected){cv=document.createElement('canvas');cv.className='ufsc';cv.setAttribute('aria-hidden','true');p.prepend(cv);p._ufsc=cv;p._ufg=null}
+    const w=pw-4,h=ph-2,k='pns'+w+'x'+h;let g=p._ufg;if(g&&g.k===k)return g;
+    const s=Math.min(w/48,h/28),d=Math.min(2,devicePixelRatio||1)*(ZOOM||1);
+    g={k,w,h,d,cx:w/2,cy:(h-28*s)/2+24*s,cv};g.R=Math.max(6,Math.min(g.cy-1,w/2-1));g.kx=Math.max(1,Math.min(4,(w/2-1)/g.R));g.wd=g.kx>1?1.6:1;
+    cv.style.cssText='';const W=Math.max(1,Math.round(w*d)),H=Math.max(1,Math.round(h*d));if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}else cv.getContext('2d').clearRect(0,0,W,H);p._ufg=g;return g}const Z=ZOOM||1,sr=sv.getBoundingClientRect(),pr=p.getBoundingClientRect();if(sr.width<4)return null;
   let cv=p._ufsc;if(!cv||!cv.isConnected){cv=document.createElement('canvas');cv.className='ufsc';cv.setAttribute('aria-hidden','true');p.prepend(cv);p._ufsc=cv;p._ufg=null}
   const w=sr.width/Z,h=sr.height/Z,k=w+'x'+h;let g=p._ufg;if(g&&g.k===k)return g;
   const vb=sv.viewBox.baseVal,s=Math.min(w/vb.width,h/vb.height),ox=(w-vb.width*s)/2-vb.x*s,oy=(h-vb.height*s)/2-vb.y*s,d=Math.min(2,devicePixelRatio||1)*Z;
@@ -53851,7 +53858,7 @@ try{window.UF_HOOKS=window.UF_HOOKS||{};window.UF_HOOKS.scope=()=>({on:!!UFS.on,
  st.textContent=
   S+'>.hpd{position:absolute!important;inset:0;width:auto!important;height:auto!important;gap:0!important;cursor:ew-resize}'+
   S+' .hpd svg{position:absolute!important;left:2px;top:1px;width:calc(100% - 4px)!important;height:calc(100% - 2px)!important}'+
-  S+' .hpd svg>*{visibility:hidden!important}'+
+  S+' .hpd svg>*{visibility:hidden!important}'+S+'>.ufsc{left:2px!important;top:1px!important;width:calc(100% - 4px)!important;height:calc(100% - 2px)!important}'+/* task PNW 2 */
   /* UF3's goniometer is a half disc as high as the screen; stretched sideways it fills the whole screen */
   
   S+' .hpd output,'+S+' .hpd span{display:none!important}'+
