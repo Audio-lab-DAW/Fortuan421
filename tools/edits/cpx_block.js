@@ -1,17 +1,25 @@
 /* ===================== task CPX (Ilja, 10 Dec 2026, 17:57): a wider Capture button that says what it holds, flashes on every new note or
    knob move, and shows the selected track's last seconds as a tiny scrolling clip (notes + hairline automation). Each track keeps its own
    history: right-click the button to go back in time, pick a track, select takes and drag them onto the arrangement.
+   v1.066 (Ilja, 21:41): no word on the button (icon, mini clip, count); the mini clip runs on its own clock per track that only moves while
+   you play (it stops ~1.5 s after the last note or knob move, so nothing scrolls away) and its width is set in bars (seconds as an option).
    Cost: the mini clip draws only while something happened in its last 10 seconds (10 times a second), otherwise it is still. ===================== */
-const CPX={par:[],pmax:4000,win:10000,tid:undefined,fl:0,tm:0,pend:new Map(),pt:0,sel:new Set(),H:null,htid:null};
+const CPX={par:[],pmax:4000,clk:new Map(),hold:1500,tid:undefined,fl:0,tm:0,pend:new Map(),pt:0,sel:new Set(),H:null,htid:null};
+/* each track's play clock: it advances only while a note is held there or for CPX.hold ms after its last note or control move */
+function cpxHeld(tid){for(const L of LIVE.values())if(L&&L.hs&&L.hs.some(x=>x.t&&x.t.id===tid))return true;return false}
+function cpxClk(tid,now){now=now||performance.now();let c=CPX.clk.get(tid);if(!c){c={vt:0,lr:now,le:-1e9};CPX.clk.set(tid,c)}const end=cpxHeld(tid)?now:Math.min(now,c.le+CPX.hold);if(end>c.lr)c.vt+=end-c.lr;c.lr=now;return c}
+function cpxWinMs(){const u=UI.cpxWu||'bars',n=UI.cpxWn||(u==='bars'?4:10);return u==='bars'?n*4*60000/Math.max(20,S.bpm||120):n*1000}
 /* every note that starts sounding (keyboard, MIDI, Push, pads) is stamped, so the capture and the history see all of them */
-{const _set=LIVE.set.bind(LIVE);LIVE.set=function(k,v){if(v&&typeof v==='object'&&v.rt==null&&!LIVE.has(k)){v.rt=performance.now();v.rb=play.on&&!play.counting?curDisp():null}const r=_set(k,v);if(v&&v.hs)cpxEv(v.hs.map(x=>x.t&&x.t.id));return r}}
+{const _set=LIVE.set.bind(LIVE);LIVE.set=function(k,v){if(v&&typeof v==='object'&&v.rt==null&&!LIVE.has(k)){v.rt=performance.now();v.rb=play.on&&!play.counting?curDisp():null}const isNew=v&&v.hs&&!LIVE.has(k);if(isNew){const now=performance.now();v.cv={};for(const x of v.hs){if(!x.t)continue;const c=cpxClk(x.t.id,now);v.cv[x.t.id]=c.vt;c.le=now}}const r=_set(k,v);if(isNew)cpxEv(v.hs.map(x=>x.t&&x.t.id));return r}}
+/* when a note really stops, its end is stamped on each track's clock (sustained notes stop later) */
+{const _off2=noteOff;noteOff=function(key){const L=LIVE.get(key);const r=_off2.apply(this,arguments);if(L&&L.cv&&!LIVE.has(key)){const now=performance.now(),cv={};for(const tid in L.cv){const c=cpxClk(tid,now);cv[tid]=[L.cv[tid],c.vt];c.le=now}L.cve=cv;const N=RETRO.notes;for(let i=N.length-1;i>=Math.max(0,N.length-8);i--)if(N[i].t0===L.rt&&N[i].p===L.p){N[i].cv=cv;break}cpxWake()}return r}}
 function cpxTid(){const t=curT&&curT();return t&&S.tracks.includes(t)?t.id:(S.tracks[0]&&S.tracks[0].id)}
 function cpxTrack(id){return S.tracks.find(t=>t.id===id)||null}
 /* a knob, fader or slider moved by hand: which track it belongs to */
 function cpxOwner(id){if(!id||id==='ms')return null;const p=String(id).split(':');return S.tracks.find(t=>p.includes(String(t.id)))||(id.startsWith('fx:')?(curT&&curT()):null)}
 function cpxParQ(id){if(!id)return;CPX.pend.set(id,1);if(!CPX.pt)CPX.pt=setTimeout(cpxParFlush,40)}
 function cpxParFlush(){CPX.pt=0;const now=performance.now();for(const id of CPX.pend.keys()){const C=CT.get(id),t=cpxOwner(id);if(!C||!t||!C.spec||!C.get||!S.tracks.includes(t))continue;let n;try{n=C.spec.n(C.get())}catch(e){continue}if(!isFinite(n))continue;
-  const lb=C.label||id.split(':').pop(),k=t.id+'|'+lb,L=CPX.par,last=L.length&&L[L.length-1];if(last&&last.k===k&&Math.abs(last.n-n)<.002)continue;L.push({tr:t.id,k,lb,n,t:now});if(L.length>CPX.pmax)L.splice(0,L.length-CPX.pmax);cpxEv([t.id])}CPX.pend.clear()}
+  const lb=C.label||id.split(':').pop(),k=t.id+'|'+lb,L=CPX.par,last=L.length&&L[L.length-1];if(last&&last.k===k&&Math.abs(last.n-n)<.002)continue;const ck=cpxClk(t.id,now);L.push({tr:t.id,k,lb,n,t:now,v:ck.vt});ck.le=now;if(L.length>CPX.pmax)L.splice(0,L.length-CPX.pmax);cpxEv([t.id])}CPX.pend.clear()}
 document.addEventListener('pointermove',()=>{if(typeof cd==='object'&&cd&&cd.el)cpxParQ(cd.el.dataset.c)},{passive:true});
 document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('[data-c]');if(el)cpxParQ(el.dataset.c)},{passive:true});
 document.addEventListener('dblclick',e=>{const el=e.target.closest&&e.target.closest('[data-c]');if(el)cpxParQ(el.dataset.c)});
@@ -31,29 +39,27 @@ function cpxPaintClip(g,w,h,a,b,ns,ps,held){const span=Math.max(1,b-a),X=t=>(t-a
   if(hi<lo){lo=60;hi=72}if(hi-lo<12){const m=(hi+lo)/2;lo=m-6;hi=m+6}const Y=p=>2+(1-(p-lo)/(hi-lo))*(h-6);
   const ks=[...new Set(ps.map(p=>p.k))];g.lineWidth=1;for(const k of ks){const P=ps.filter(p=>p.k===k);if(!P.length)continue;g.strokeStyle=cpxKeyCol(k,ks);g.globalAlpha=.8;g.beginPath();let first=true;for(const p of P){const x=X(p.t),y=1+(1-p.n)*(h-2);if(first){g.moveTo(Math.max(0,x),y);first=false}else g.lineTo(x,y)}g.lineTo(Math.min(w,X(b)),1+(1-P[P.length-1].n)*(h-2));g.stroke()}
   g.globalAlpha=1;g.fillStyle='#8ff0c0';for(const n of ns){const x=X(n.t0),x2=X(n.t1);g.fillRect(x,Y(n.p)-1,Math.max(1.5,x2-x),2)}g.fillStyle='#d4ffe9';for(const L of held){const x=X(L.rt);g.fillRect(x,Y(L.p)-1,Math.max(1.5,w-x),2)}}
-function cpxDraw(){const cv=$('#bCap .cpxV');if(!cv)return false;const z=(typeof ZOOM==='number'&&ZOOM>0?ZOOM:1)*(devicePixelRatio||1),W=64,H=22,pw=Math.round(W*z),ph=Math.round(H*z);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}
-  const g=cv.getContext('2d');g.setTransform(z,0,0,z,0,0);g.clearRect(0,0,W,H);const tid=cpxTid(),now=performance.now(),a=now-CPX.win;
-  const ns=[],held=[];for(let i=RETRO.notes.length-1;i>=0;i--){const n=RETRO.notes[i];if(n.t1<a)break;if(n.tr.includes(tid))ns.push(n)}
-  for(const L of LIVE.values())if(L&&L.rt!=null&&L.hs&&L.hs.some(x=>x.t&&x.t.id===tid))held.push(L);
-  const ps=[];let before=new Map();for(const p of CPX.par){if(p.tr!==tid)continue;if(p.t<a){before.set(p.k,p);continue}ps.push(p)}
-  /* a hairline that started before the window enters from the left edge */
+function cpxDraw(){const cv=$('#bCap .cpxV');if(!cv)return false;const z=(typeof ZOOM==='number'&&ZOOM>0?ZOOM:1)*(devicePixelRatio||1),W=72,H=22,pw=Math.round(W*z),ph=Math.round(H*z);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}
+  const g=cv.getContext('2d');g.setTransform(z,0,0,z,0,0);g.clearRect(0,0,W,H);const tid=cpxTid(),now=performance.now(),ck=cpxClk(tid,now),win=cpxWinMs(),b=ck.vt,a=b-win;
+  const ns=[],held=[];for(let i=RETRO.notes.length-1,k=0;i>=0&&k<400;i--,k++){const n=RETRO.notes[i],q=n.cv&&n.cv[tid];if(!q)continue;if(q[1]<a)break;ns.push({p:n.p,t0:q[0],t1:q[1]})}
+  for(const L of LIVE.values())if(L&&L.cv&&L.cv[tid]!=null)held.push({p:L.p,rt:L.cv[tid]});
+  const ps=[],before=new Map();for(const p of CPX.par){if(p.tr!==tid||p.v==null)continue;const q={k:p.k,n:p.n,t:p.v};if(q.t<a){before.set(p.k,q);continue}ps.push(q)}
   for(const p of before.values())if(ps.some(q=>q.k===p.k))ps.unshift({...p,t:a});
-  g.strokeStyle='rgba(255,255,255,.07)';g.beginPath();for(let s=1;s<CPX.win/1000;s+=2){const x=Math.round(s/(CPX.win/1000)*W)+.5;g.moveTo(x,2);g.lineTo(x,H-2)}g.stroke();
-  cpxPaintClip(g,W,H,a,now,ns,ps,held);return ns.length>0||held.length>0||ps.length>0}
+  /* bar lines (or second lines) so the picture reads like a clip */
+  const step=(UI.cpxWu||'bars')==='bars'?4*60000/Math.max(20,S.bpm||120):1000;g.strokeStyle='rgba(255,255,255,.08)';g.beginPath();for(let t=Math.ceil(a/step)*step;t<b;t+=step){const x=Math.round((t-a)/win*W)+.5;g.moveTo(x,2);g.lineTo(x,H-2)}g.stroke();
+  cpxPaintClip(g,W,H,a,b,ns,ps,held);return held.length>0||now<ck.le+CPX.hold+50}
 /* the words on the button: which track, how many notes and moved controls are waiting */
 function cpxText(){const b=$('#bCap');if(!b)return;const tid=cpxTid(),t=cpxTrack(tid),T=cpxTakes(tid)[0],n=capGroup(tid).length,k=T&&!T.used?T.keys.length:0;
-  const nm=b.querySelector('.cpxN'),c=b.querySelector('.cpxC'),s1='Capture'+(t?' · '+t.name:''),s2=n||k?(n?n+' note'+(n>1?'s':''):'')+(n&&k?' · ':'')+(k?k+' control'+(k>1?'s':''):''):'nothing yet';
-  if(nm.textContent!==s1)nm.textContent=s1;if(c.textContent!==s2)c.textContent=s2;b.classList.toggle('cpxHas',!!(n||k))}
+  const c=b.querySelector('.cpxC'),s2=n>999?'999+':n?String(n):'';if(c.textContent!==s2)c.textContent=s2;b.classList.toggle('cpxHas',!!(n||k));
+  const tt=(t?t.name+': ':'')+(n||k?(n?n+' note'+(n>1?'s':''):'')+(n&&k?' and ':'')+(k?k+' control'+(k>1?'s':'')+' moved':'')+' waiting':'nothing played yet')+'. Click for the panel, drag onto the arrangement to place it, right-click for history and options. ⇧⌘C captures straight away.';if(b.title!==tt)b.title=tt}
 function cpxPaint(){cpxText();cpxDraw();if(CPX.H)cpxHistDraw()}
 /* follow the selected track */
 setInterval(()=>{if(document.hidden)return;const t=cpxTid();if(t!==CPX.tid){CPX.tid=t;CPX.dirty=1;cpxWake()}},300);
-{const b=$('#bCap');if(b&&!b.querySelector('.cpxV')){b.insertAdjacentHTML('beforeend','<span class="cpxT"><b class="cpxN">Capture</b><small class="cpxC">nothing yet</small></span><canvas class="cpxV" aria-hidden="true"></canvas>');setTimeout(cpxPaint,0)}}
-const CPXCSS=`#tr .cb #bCap{width:auto!important;min-width:176px;max-width:236px;display:flex;align-items:center;gap:7px;padding:0 6px 0 7px;justify-content:flex-start;overflow:hidden;position:relative}
+{const b=$('#bCap');if(b&&!b.querySelector('.cpxV')){b.insertAdjacentHTML('beforeend','<canvas class="cpxV" aria-hidden="true"></canvas><small class="cpxC"></small>');setTimeout(cpxPaint,0)}}
+const CPXCSS=`#tr .cb #bCap{width:auto!important;min-width:0;display:flex;align-items:center;gap:6px;padding:0 6px 0 6px;justify-content:flex-start;overflow:hidden;position:relative}
 #bCap .cpn{display:none!important}#bCap .cpi{flex:none}
-#bCap .cpxT{display:flex;flex-direction:column;align-items:flex-start;min-width:0;flex:1 1 auto;line-height:1.1;text-align:left}
-#bCap .cpxN{font:var(--fw6) var(--fs1) var(--ffu);color:#cfe9f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-#bCap .cpxC{font:var(--fw5) var(--fs1) var(--ffu);color:#8a93a6;white-space:nowrap;font-variant-numeric:tabular-nums}#bCap.cpxHas .cpxC{color:#3ecf8e}
-#bCap .cpxV{flex:none;width:64px;height:22px;border-radius:4px;background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+#bCap .cpxC{font:var(--fw6) var(--fs1) var(--ffu);color:#8a93a6;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:1.4em;text-align:left}#bCap .cpxC:empty{display:none}#bCap.cpxHas .cpxC{color:#3ecf8e}
+#bCap .cpxV{flex:none;width:72px;height:22px;border-radius:4px;background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
 #bCap::after{content:'';position:absolute;inset:0;border-radius:inherit;background:#3ecf8e;opacity:0;pointer-events:none}
 #bCap.cpxFa::after{animation:cpxFa .26s ease-out}#bCap.cpxFb::after{animation:cpxFb .26s ease-out}@keyframes cpxFa{0%{opacity:.38}100%{opacity:0}}@keyframes cpxFb{0%{opacity:.38}100%{opacity:0}}
 #cpxH{position:fixed;z-index:9400;width:420px;max-height:min(560px,80vh);padding:12px;border-radius:14px;background:rgba(19,20,27,.98);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.65);color:#d9dce6;font-size:var(--fs2);display:flex;flex-direction:column;gap:10px}
@@ -80,7 +86,7 @@ function cpxHistDraw(){const P=CPX.H;if(!P)return;const s=P.querySelector('.cpxS
   const opts=S.tracks.filter(t=>ids.has(t.id)||t.id===CPX.htid).map(t=>`<option value="${esc(t.id)}"${t.id===CPX.htid?' selected':''}>${esc(t.name)}</option>`).join('');if(s.innerHTML!==opts)s.innerHTML=opts;
   const T=CPX.T=cpxTakes(CPX.htid),L=P.querySelector('.cpxL');
   if(!T.length){L.innerHTML=`<div class="cpxE">Nothing played or moved on this track yet.<br>Everything you play or turn here is kept, even when nothing is recording.</div>`}
-  else{L.innerHTML=T.slice(0,40).map((x,i)=>`<div class="cpxK${CPX.sel.has(i)?' on':''}" data-i="${i}" title="Click to select (Shift for more), drag onto the arrangement to place it"><canvas></canvas><div class="cpxM"><b>${x.notes.length} note${x.notes.length===1?'':'s'}</b><span>${((x.b-x.a)/1000).toFixed(1)} s</span>${x.keys.length?`<span>${esc(x.keys.slice(0,3).join(', '))}${x.keys.length>3?' +'+(x.keys.length-3):''}</span>`:''}${x.used?'<span class="pl">placed</span>':''}<i>${cpxAgo(x.b)}</i></div></div>`).join('');
+  else{L.innerHTML=T.slice(0,40).map((x,i)=>`<div class="cpxK${CPX.sel.has(i)?' on':''}" data-i="${i}" title="Click to select (Shift for more), drag onto the arrangement to place it"><canvas></canvas><div class="cpxM"><b>${x.notes.length} note${x.notes.length===1?'':'s'}</b><span>${(UI.cpxWu||'bars')==='bars'?Math.max(1,Math.round((x.b-x.a)/1000*Math.max(20,S.bpm||120)/240))+' bar'+(Math.round((x.b-x.a)/1000*Math.max(20,S.bpm||120)/240)>1?'s':''):((x.b-x.a)/1000).toFixed(1)+' s'}</span>${x.keys.length?`<span>${esc(x.keys.slice(0,3).join(', '))}${x.keys.length>3?' +'+(x.keys.length-3):''}</span>`:''}${x.used?'<span class="pl">placed</span>':''}<i>${cpxAgo(x.b)}</i></div></div>`).join('');
     L.querySelectorAll('.cpxK').forEach(k=>{const x=T[+k.dataset.i],cv=k.querySelector('canvas');const{g,w,h}=fit(cv);g.clearRect(0,0,w,h);const pad=(x.b-x.a)*.04+200;cpxPaintClip(g,w,h,x.a-pad,x.b+pad,x.notes,x.pars,[])})}
   cpxHistSel()}
 function cpxHistSel(){const P=CPX.H;if(!P)return;P.querySelectorAll('.cpxK').forEach(k=>k.classList.toggle('on',CPX.sel.has(+k.dataset.i)));const G=cpxSelNotes();P.querySelector('.cpxI').textContent=CPX.sel.size?CPX.sel.size+' selected · '+G.length+' notes':'Select takes, or drag one onto the arrangement';P.querySelector('[data-cx="place"]').disabled=!G.length}
@@ -94,3 +100,7 @@ function cpxHistDragWire(P){let d=null;P.addEventListener('pointerdown',e=>{cons
       if(!C){d=null;toast('This take has no notes to place (only control moves).');return}d.on=capDragStart(e,C);d.k._drag=true;try{d.k.setPointerCapture(d.id)}catch(x){}P.style.visibility='hidden'}else if(d.on)capDragMove(e)});
   const up=e=>{if(!d)return;const was=d.on,k=d.k;d=null;if(was){P.style.visibility='';capDragEnd(e);setTimeout(()=>{k._drag=false;cpxHistDraw()},0)}};P.addEventListener('pointerup',up);
   P.addEventListener('pointercancel',()=>{if(d&&d.on&&CAPDRAG){CAPDRAG.gh.remove();CAPDRAG=null;dirty=true}P.style.visibility='';d=null})}
+/* the mini clip's width: bars by default, seconds as an option (in the Capture options menu) */
+{const _cm=capMenu;capMenu=function(x,y){const _om=openMenu;openMenu=function(cx,cy,items){openMenu=_om;const u=UI.cpxWu||'bars',n=UI.cpxWn||(u==='bars'?4:10),set=(uu,nn)=>{UI.cpxWu=uu;UI.cpxWn=nn;saveUI();cpxWake()};
+  const add=[{head:'Mini clip on the button shows'},...[1,2,4,8].map(v=>({label:v+' bar'+(v>1?'s':''),check:u==='bars'&&n===v,act:()=>set('bars',v)})),...[5,10,20].map(v=>({label:v+' seconds',check:u==='sec'&&n===v,act:()=>set('sec',v)}))];
+  const i=items.findIndex(it=>it&&it.head==='Quantize the capture');if(i>0)items.splice(i,0,...add);else items.push('-',...add);return _om.call(this,cx,cy,items)};try{return _cm.apply(this,arguments)}finally{openMenu=_om}}}
