@@ -15,7 +15,7 @@ blk=r"""
    Settings are kept in UI.p1arp. PRP.lis = listeners (the app's Push panel). A learned mapping, or another action in the editor mapping, wins. */
 const PRP={CC:56,RATES:[['1/4',1],['1/4t',2/3],['1/8',.5],['1/8t',1/3],['1/16',.25],['1/16t',1/6],['1/32',.125],['1/32t',1/12]],
   STY:[['up','Up'],['down','Down'],['updown','Up-down'],['downup','Down-up'],['conv','Converge'],['div','Diverge'],['order','As played'],['rand','Random'],['chord','Repeat'],['thumb','Thumb'],['pinky','Pinky']],
-  VEL:[['hit','As hit'],['fixed','Fixed'],['beat','Beat accent'],['ramp','Ramp up']],
+  VEL:[['hit','As hit'],['fixed','Fixed'],['beat','On beat'],['ramp','Ramp up']],
   MODE:[110,111,112,113,114,115,50,51,52,53,59],
   on:false,pg:false,d:null,cur:null,pad:new Map(),held:new Map(),down:new Set(),out:new Map(),iv:0,k:-1,cnt:0,ft0:0,ser:0,ord:0,acc:[],now:[],nowT:0,lis:new Set(),lt:{iv:0,sent:-1}};
 window.PRP=PRP;
