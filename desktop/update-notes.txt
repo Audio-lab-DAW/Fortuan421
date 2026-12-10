@@ -31,3 +31,4 @@ v1.053: Push: held pads flash with each arpeggiator note, dim green between.
 v1.054: Push: Volume opens and closes the Mixer; Pan & Send switches the knobs to pan, then sends; the active one glows.
 v1.055: the Push focus box, the light engine's pass and the clock line's fade measure the page at the start of each frame, before anything has changed it, so they no longer force extra layout passes (UI.pcuFirst=false for the old order).
 v1.056: the Map strip's live views (wave, spectrum, level) draw about 30 times a second instead of every frame; zoom, resize and clicks still redraw at once (UI.pcuMv=false for every frame).
+v1.057: every automation lane has the pencil (Automation editor: shapes, waves and Simplify with an Amount and preview); recorded knob moves and smooth shapes are kept as few dots with bent lines.
