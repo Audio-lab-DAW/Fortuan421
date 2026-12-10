@@ -7165,7 +7165,13 @@ function paApply(now,E){const b=curDisp();let touched=false;
     const n=envAt(pts,b,.5),cur=e.spec.n(e.get());if(Math.abs(cur-n)<.0005)continue;
     e.set(e.spec.v(n));PALAST.set(e.id,n);touched=true}
   if(touched){paintAll(document);changed(false)}}
-function paTick(now){if(now-PAT<33)return;PAT=now;const E=pmScan(now);if(play.on&&S.pauto&&Object.keys(S.pauto).length)paApply(now,E)}
+/* task PR4 (Ilja, 10 Dec 2026, perf 1.033): small background loops step down while the page itself is struggling. pr4S() = true when the smoothed frame time is over ~26 ms (under about 40 fps), back off under 21 ms; nothing changes while the app is fast. Switch: UI.pr4Lo=false = as before. */
+const PR4={e:16,t:0,on:false,l:{}};
+function pr4Loop(t){requestAnimationFrame(pr4Loop);if(PR4.t){const d=Math.min(250,t-PR4.t);PR4.e+=(d-PR4.e)*.08;if(!PR4.on&&PR4.e>26)PR4.on=true;else if(PR4.on&&PR4.e<21)PR4.on=false}PR4.t=t}
+requestAnimationFrame(pr4Loop);
+function pr4S(){return PR4.on&&UI.pr4Lo!==false&&!document.hidden}
+function pr4Skip(k,ms,now){if(!pr4S())return false;now=now||performance.now();if(now-(PR4.l[k]||0)<ms)return true;PR4.l[k]=now;return false}
+function paTick(now){if(now-PAT<(pr4S()&&!MAC.learn&&!(play.on&&S.pauto&&Object.keys(S.pauto).length)?66:33))return;/* task PR4: no automation and no learn: 15 scans a second are enough while the page struggles */PAT=now;const E=pmScan(now);if(play.on&&S.pauto&&Object.keys(S.pauto).length)paApply(now,E)}
 /* task PM1: paTick's list of parameters is reused between ticks (paEnum built 200+ entries with three closures each, 30
    times a second). pmSig compares the song's structure with the last tick's, without allocating: tracks, names,
    instruments, devices and their parameter counts, macros, the selected track and the device panel's controls (CT). A
@@ -8671,7 +8677,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.035',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.036',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9683,7 +9689,7 @@ function lfMvFrame(ov,now,dt){const el=ov.el;let sig=false;
     c.classList.toggle('tiny',h<44||w<90);c.classList.toggle('nar',w<190);fn(ov,M,g,w,h,st)}
   LFMV.force=0}
 function lfMvTick(now){requestAnimationFrame(lfMvTick);if(document.hidden)return;try{lfMvInit();if(now-LFMV.chk>250){LFMV.chk=now;lfMvVis()}
-  lfAuFrame(now);if(!LFMV.on)return;if((LFMV.sk^=1)&&LFMV.t)return;const dt=Math.min(.1,(now-(LFMV.t||now))/1000||.033);LFMV.t=now;lfMvFrame(LFMV.ov,now,dt)}catch(e){if(!LFMV.err){LFMV.err=1;console.error(e)}}}
+  lfAuFrame(now);if(!LFMV.on)return;if((LFMV.sk^=1)&&LFMV.t)return;if(LFMV.t&&!(LFMV.force>0)&&now-LFMV.t<80&&pr4S())return;/* task PR4: the Map strip's analysers draw at most 12 times a second while the page struggles */const dt=Math.min(.1,(now-(LFMV.t||now))/1000||.033);LFMV.t=now;lfMvFrame(LFMV.ov,now,dt)}catch(e){if(!LFMV.err){LFMV.err=1;console.error(e)}}}
 requestAnimationFrame(lfMvTick);
 /* live fix: the Mixer button as an instrument module (the science look: black screen, hairline frame, small capitals for the label, equal-width digits with the unit in amber, a fine dB scale under the meter with long marks at -48 -36 -24 -12 -6 -3 0). CSS only, plus lfSciSync which tells the scale where the meter is */
 {const st=document.createElement('style');st.textContent='html body #tr .mgrp #mBtn{position:relative;background:#050608!important;border:0!important;border-radius:0!important;box-shadow:inset 0 2px 7px rgba(0,0,0,.7)!important;padding:0 9px 0 8px!important;gap:8px;color:var(--mut)!important;transition:border-color .12s ease,box-shadow .12s ease}'+
@@ -13167,7 +13173,7 @@ const BUB=[...Array(16)].map((_,i)=>({x:i/16,s:.7+Math.random()*.5,r:.75+Math.ra
 function bubPaint(cv,t){const r=fitRect(cv);if(!r.width)return;const d=Math.min(2,devicePixelRatio||1),W=Math.round(r.width/ZOOM*d),H=Math.round(r.height/ZOOM*d);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const g=cv.getContext('2d');g.clearRect(0,0,W,H);
   const cy=H*.86,amp=H*.07,L=[];for(const b of BUB){const u=((b.x+t*.018*b.s)%1+1)%1,x=-W*.1+u*W*1.2,ph=u*6.283*1.4-t*.5+b.ph,dep=Math.cos(ph),y=cy+Math.sin(ph)*amp-Math.max(0,Math.sin(t*.35+b.bob))*H*.05,rad=(W*.045+W*.035*(dep+1)/2)*b.r,a=(.10+.16*(dep+1)/2)*Math.min(1,u*6,(1-u)*6);L.push([dep,x,y,rad,b.c,a])}
   L.sort((p,q)=>p[0]-q[0]);for(const[,x,y,rad,c,a] of L){const gr=g.createRadialGradient(x-rad*.3,y-rad*.35,rad*.1,x,y,rad);gr.addColorStop(0,`rgba(220,234,248,${(a*1.2).toFixed(3)})`);gr.addColorStop(.5,`rgba(${HXC[c]},${a.toFixed(3)})`);gr.addColorStop(1,`rgba(${HXC[c]},0)`);g.fillStyle=gr;g.beginPath();g.arc(x,y,rad,0,7);g.fill()}}
-let HXT0=performance.now();function hxTick(){{const bc=ltHxBub();if(bc&&bc.offsetParent)bubPaint(bc,(performance.now()-HXT0)/1000)}const t=(performance.now()-HXT0)/1000;for(const cv of ltHxCvs()){if(!cv.isConnected||!cv.offsetParent)continue;hxPaint(cv,AT&&AT.reduce?2:t,cv.classList.contains('ldbc'))}}
+let HXT0=performance.now();function hxTick(){if(pr4Skip('hx',50))return;/* task PR4 */{const bc=ltHxBub();if(bc&&bc.offsetParent)bubPaint(bc,(performance.now()-HXT0)/1000)}const t=(performance.now()-HXT0)/1000;for(const cv of ltHxCvs()){if(!cv.isConnected||!cv.offsetParent)continue;hxPaint(cv,AT&&AT.reduce?2:t,cv.classList.contains('ldbc'))}}
 const ldBadge=(px,txt)=>`<span class="ldb" style="--s:${mdOrbPx(px||28)}px">${mdOrb(px||28,null,txt||'Working')}${txt?`<span>${esc(txt)}</span>`:''}</span>`;/* task MD1: the orbit loader */
 /* a small "busy" pill with the badge, for things that take a moment (opening a project, importing) */
 let BUSYN=0;function busyOn(txt){BUSYN++;let b=document.getElementById('busyPill');if(!b){b=document.createElement('div');b.id='busyPill';document.body.appendChild(b)}b.innerHTML=ldBadge(22,txt||'Working…');b.hidden=false}
@@ -14040,7 +14046,7 @@ function anzWire(ov){const el=ov.el;let d=null;const fl=()=>(ov.dock||'float')==
     else if(a==='add')openMenu(r.left,r.bottom+3,[{head:'Compare with'},...['master',...S.tracks.map(t=>t.id)].filter(k=>!ov.src.includes(k)).map(k=>({label:spoName(k),dot:spoCol(k),act:()=>{ov.src.push(k);spoHead(ov);ov.idle=0;spoSave()}}))])})}
 
 /* drawing: every module has a canvas of its own. Nothing moves when there is no sound: after about two seconds of silence the pictures are only checked a few times a second. */
-spoDraw=function(){SPO.raf=0;if(!SPO.list.length)return;SPO.raf=requestAnimationFrame(spoDraw);const now=performance.now(),last=SPO.last||0;if(document.hidden||now-last<(UI.lite?33:14))return;const dt=Math.min(.1,last?(now-last)/1000:.016);SPO.last=now;
+spoDraw=function(){SPO.raf=0;if(!SPO.list.length)return;SPO.raf=requestAnimationFrame(spoDraw);const now=performance.now(),last=SPO.last||0;if(document.hidden||now-last<(UI.lite?33:pr4S()?33:14))return;/* task PR4 */const dt=Math.min(.1,last?(now-last)/1000:.016);SPO.last=now;
   for(const ov of SPO.list){try{anzFrame(ov,now,dt)}catch(e){if(!SPO.err){SPO.err=1;console.error(e)}}}};
 function anzFrame(ov,now,dt){const el=ov.el;if(!el.isConnected)return;let sig=false;
   if(ctx&&ctx.state==='running')for(const k of ov.src){const p=anzPair(k);if(p&&(mtrPeak(p[0])>1e-4||mtrPeak(p[1])>1e-4)){sig=true;break}}
@@ -53903,13 +53909,15 @@ try{window.UF_HOOKS=window.UF_HOOKS||{};window.UF_HOOKS.scope=()=>({on:!!UFS.on,
  const seen=new WeakSet(),span=v=>{const m=/(\d+)\s*\/\s*span\s*(\d+)/.exec(v||'');return m?[+m[1],+m[2]]:null};
  function pnsN(w){const n=w.querySelector('.hpd .hpn');if(!n)return;const x=+n.getAttribute('x2');if(!isFinite(x))return;const v=Math.asin(Math.max(-1,Math.min(1,(x-24)/15)))/Math.PI+.5;w.style.setProperty('--pn',v.toFixed(4));const sl=w.parentElement&&w.parentElement.querySelector(':scope>.lfps');if(sl){sl.classList.toggle('pnsR',v>.502);sl.classList.toggle('pnsL',v<.498)}}
  function pnsLay(){const H=document.getElementById('hdrin');if(!H)return;let ch=false;{const hw=(1/Math.max(1,(window.devicePixelRatio||1)*(typeof ZOOM==='number'&&ZOOM>0?ZOOM:1))).toFixed(4)+'px';if(H.style.getPropertyValue('--pnsHw')!==hw)H.style.setProperty('--pnsHw',hw)}/* task PNW */
-  for(const w of H.querySelectorAll('.hdr .zw>.lfpw:not(.lfpf)')){const zw=w.parentElement,sl=zw.querySelector(':scope>.lfps');
+  const WS=H.querySelectorAll('.hdr .zw>.lfpw:not(.lfpf)'),RD=UI.pr4Pns===false?null:new Map();/* task PR4: all measuring first, in one layout, before the loop writes anything (was one forced layout and one style recalc per header) */
+  if(RD)for(const w of WS){if(!seen.has(w))continue;const o={ow:w.offsetWidth};if(o.ow){const sv=w.querySelector('.hpd svg');if(sv)o.b=sv.getBoundingClientRect()}RD.set(w,o)}
+  for(const w of WS){const zw=w.parentElement,sl=zw.querySelector(':scope>.lfps');
    if(!seen.has(w)){seen.add(w);w.insertAdjacentHTML('beforeend','<i class="pnsC"></i><i class="pnsP"></i>');const n=w.querySelector('.hpd .hpn');if(n)new MutationObserver(()=>pnsN(w)).observe(n,{attributes:true,attributeFilter:['x2']})}
-   pnsN(w);w.classList.toggle('pnsG',!!pnsG&&w.dataset.id===pnsG);if(!w.offsetWidth){continue}
-   {const sv=w.querySelector('.hpd svg');if(sv){const b=sv.getBoundingClientRect(),vb=sv.viewBox&&sv.viewBox.baseVal;if(b.width>4&&vb&&vb.width){const k0=Math.min(b.width/vb.width,b.height/vb.height),cy=(b.height-vb.height*k0)/2-vb.y*k0+24*k0,R=Math.max(6,Math.min(cy-1,b.width/2-1)),k=Math.max(1,Math.min(4,b.width/(2*R)));w.style.setProperty('--pnsk',k.toFixed(3))}}}
+   pnsN(w);w.classList.toggle('pnsG',!!pnsG&&w.dataset.id===pnsG);const _r=RD&&RD.get(w);if(!(_r?_r.ow:w.offsetWidth)){continue}
+   {const sv=w.querySelector('.hpd svg');if(sv){const b=_r&&_r.b||sv.getBoundingClientRect(),vb=sv.viewBox&&sv.viewBox.baseVal;if(b.width>4&&vb&&vb.width){const k0=Math.min(b.width/vb.width,b.height/vb.height),cy=(b.height-vb.height*k0)/2-vb.y*k0+24*k0,R=Math.max(6,Math.min(cy-1,b.width/2-1)),k=Math.max(1,Math.min(4,b.width/(2*R)));w.style.setProperty('--pnsk',k.toFixed(3))}}}
    /* the screen and the slider are the same control (one data-c); a drag paints only the one being dragged, so the other follows here */
    if(sl&&!sl._pnsO){const o1=sl.querySelector('output'),o2=w.querySelector('.hpd output'),id=sl.dataset.c;if(o1&&o2&&id){sl._pnsO=1;const sync=()=>{if(o1.textContent!==o2.textContent&&typeof ctlPaintId==='function')try{ctlPaintId(id)}catch(e){}};const mo=new MutationObserver(sync);mo.observe(o1,{childList:true,characterData:true,subtree:true});mo.observe(o2,{childList:true,characterData:true,subtree:true})}}
-   const cs=getComputedStyle(w),C=span(cs.gridColumn),R=span(cs.gridRow);let ok=false;
+   let C=null,R=null;if(0){const cs=getComputedStyle(w);C=span(cs.gridColumn);R=span(cs.gridRow)}let ok=false;/* task PR4: C and R are only used by the switched-off slider branch below */
    if(0/* task PNW: the slider screen under the scope is gone (Ilja 22:51) */&&sl&&C&&R&&getComputedStyle(zw).display==='grid'){const r=R[0]+R[1];ok=true;
     for(const e of zw.children){if(e===w||e===sl||e.classList.contains('lfpw')||!e.offsetWidth)continue;const c2=span(getComputedStyle(e).gridColumn),r2=span(getComputedStyle(e).gridRow);if(!c2||!r2)continue;
      if(r2[0]<=r&&r<r2[0]+r2[1]&&c2[0]<C[0]+C[1]&&C[0]<c2[0]+c2[1]){ok=false;break}}
