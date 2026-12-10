@@ -8680,7 +8680,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.045',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.046',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41585,7 +41585,7 @@ try{for(const id of CT.keys())lnvWrap(id)}catch(e){console.error('Fortuan 4:2:1 
    the pad and button lights that changed. ===== */
 const PMX={iv:0,n:0,raw:0,mo:false,lv:new Map(),m:-90,clipT:-1e9,pv:null,buf:new Map(),
   THR:[-48,-36,-27,-20,-14,-9,-5,-1.5],PADC:[0,21,21,21,21,13,9,5],SCC:[22,22,22,22,22,16,10,4],
-  COLS:[[48,49],[50,51],[52,53],[54,55],[56,57],[58,59],[60,61],[62,63],[110,111],[112,113],[114,115]],
+  COLS:[[48,49],[50,51],[52,53],[54,55],[56,57],[58,59],[60,61],[62,63],[110,111],[112,113],[114]],/* 115 = Pan & Send glows for the open Mixer (task PMX3b) */
   LEAVE:[50,51,58,110,111,52,53,56],OWN:new Set([28,29,36,37,38,39,40,41,42,43]),sends:0};
 for(const r of PMX.COLS)for(const c of r)PMX.OWN.add(c);
 window.PMX=PMX;
@@ -41695,7 +41695,9 @@ if(typeof pfbPlan==='function'&&typeof pfbKey==='function'){const _pl=pfbPlan,_k
    the top left to the bottom right, closing a different one: the pads close in from the outside to the middle (both through task P1W's cue
    timer, also when the Mixer opens or closes in the app). While the Mixer is open, Tap Tempo glows smoothly on and almost off (shades
    1 -> 4 -> 127, a 1.6 s cosine, sent only when the shade changes); closed it is dim as before. */
-PMX.TAP=3;PMX.tp={tm:0,sent:-1,d:null,t0:0};
+/* task PMX3b (Ilja, 10 Dec 17:12): the Mixer button is Pan & Send now (CC 115), Tap Tempo taps the tempo again. Pan & Send glows
+   while the Mixer is open; closing the Mixer in the app (X) brings it back to its normal light. Shift + Pan & Send = the old pan mode. */
+PMX.TAP=115;PMX.tp={tm:0,sent:-1,d:null,t0:0};
 function pmxCue(open){if(typeof P1W==='undefined'||!P1W.cue)return;for(const d of pmxDevs())P1W.cue(d,open?'mxo':'mxc');pmxTap()}
 {const _at=p1wAt;p1wAt=function(fx,x,y,ms){
   if(fx.k==='mxo'){const s0=x+(7-y),f=-1.5+17*ms/fx.ms,dd=Math.abs(s0-f);return dd<.5?1:dd<1.5?.4:0}
@@ -41704,17 +41706,19 @@ function pmxCue(open){if(typeof P1W==='undefined'||!P1W.cue)return;for(const d o
 {const _st=p1wStart;p1wStart=function(d,k){const r=_st.apply(this,arguments);if((k==='mxo'||k==='mxc')&&P1W.fx&&P1W.fx.k===k)P1W.fx.ms=k==='mxo'?300:280;return r}}
 function pmxTapOwn(d){return!!(d&&d.p1&&!ctlOff(d)&&pmxMix()&&!(typeof p1fMapped==='function'&&p1fMapped(d,'cc',0,PMX.TAP,true)))}
 function pmxTapTick(){const T=PMX.tp;T.tm=0;const d=pmxDevs()[0]||null;
-  if(!d||!pmxTapOwn(d)){if(T.d&&T.d.p1&&CTL.devs.get(T.d.id)===T.d&&!ctlOff(T.d)){T.d.p1.btn.set(PMX.TAP,1);p1Raw(T.d,[0xB0,PMX.TAP,1])}T.d=null;T.sent=-1;return}
+  if(!d||!pmxTapOwn(d)){const o=T.d;T.d=null;T.sent=-1;if(o&&o.p1&&CTL.devs.get(o.id)===o&&!ctlOff(o)){o.p1.btn.set(PMX.TAP,1);p1Raw(o,[0xB0,PMX.TAP,1]);try{P1M.sent={};p1Btns(o)}catch(e){}}return}
   if(T.d!==d){T.d=d;T.sent=-1;T.t0=performance.now()}
   const ph=((performance.now()-T.t0)/1600)%1,g=(1-Math.cos(2*Math.PI*ph))/2,v=g>.62?127:g>.22?4:1;
   if(T.sent!==v){T.sent=v;d.p1.btn.set(PMX.TAP,v);p1Raw(d,[0xB0,PMX.TAP,v])}T.tm=setTimeout(pmxTapTick,60)}
 function pmxTap(){if(!PMX.tp.tm)pmxTapTick()}
+/* the mapping's own light for Pan & Send must not cover the glow: after every button repaint the current shade goes out again */
+{const _b=p1Btns;p1Btns=function(d){const r=_b.apply(this,arguments);const T=PMX.tp;if(T.tm&&T.d===d&&T.sent>=0){try{P1M.sent[PMX.TAP]=T.sent;p1Raw(d,[0xB0,PMX.TAP,T.sent])}catch(e){}}return r}}
 /* while it glows, the older light code's Tap Tempo messages are dropped */
 {const _s=ctlSend;ctlSend=function(d,bytes){if(bytes&&bytes.length===3&&bytes[0]===0xB0&&bytes[1]===PMX.TAP&&d&&d===PMX.tp.d&&PMX.tp.tm)return true;return _s.apply(this,arguments)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
   pf.msg=function(d,a){const st=d&&d.p1;if(!st||ML.on||a[0]!==0xB0||a[1]!==PMX.TAP)return _m.apply(this,arguments);
     const ms=ctlIndex().byM.get(ctlKey('cc',0,PMX.TAP));if(ms&&ms.some(m=>m.dev==='*'||m.dev===d.name))return _m.apply(this,arguments);
-    if(p1b(d).shift)return _m.apply(this,arguments);/* Shift + Tap Tempo: tap the tempo */
+    if(p1b(d).shift)return _m.apply(this,arguments);/* Shift + Pan & Send: the pan mode as before */
     if(a[2]>0){if(pmxMix()){const w=document.getElementById('mixWin'),x=w&&w.querySelector('.fwc');if(x)x.click();else if(w)w.hidden=true}else openMixer();setTimeout(()=>{try{pmxSync()}catch(e){}},0)}
     return}}
 /* ===== end of task PMX ===== */
