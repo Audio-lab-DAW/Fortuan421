@@ -60,7 +60,7 @@ function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec)
 function asmRange(){const W=ASM.w,R=asmRanges(W);return R.find(r=>r.k===W.rk)||R[0]}
 const asmBar=b=>{try{const p=barPos(b);return(p.bar+1)+(p.beat?'.'+(p.beat+1):'')}catch(e){return(+b).toFixed(1)}};
 function asmMake(t,id,c,k,x,y){if(ASM.w)asmRevert();const raw=c?(c.env&&c.env[k]):(S.pauto&&S.pauto[id]);
-  ASM.w={t,id,ec:c||null,ek:k||null,rk:null,tab:'edit',nb:4,seed:1,orig:raw?asmCl(raw):null,oe:c?new Map(S.tracks.flatMap(tt=>tt.clips).map(cc=>[cc.id,cc.env&&cc.env[k]?asmCl(cc.env[k]):null])):null,rep:true,gn:1,base:null,bk:null,dirty:false,applied:false,o:{shape:'sine',depth:60,center:.5,rate:1,phase:0,curve:0},tl:{scale:100,off:0,tilt:0,ra:0,rb:100,rc:0}};
+  ASM.w={t,id,ec:c||null,ek:k||null,rk:null,tab:'edit',nb:4,seed:1,orig:raw?asmCl(raw):null,oe:c?new Map(S.tracks.flatMap(tt=>tt.clips).map(cc=>[cc.id,cc.env&&cc.env[k]?asmCl(cc.env[k]):null])):null,rep:true,gn:1,base:null,bk:null,dirty:false,applied:false,o:{shape:'sine',depth:60,center:.5,rate:1,phase:0,curve:0},tl:{scale:0,off:0,tilt:0,bend:0}};
   const w=fwin('asmWin','Automation editor',{x:220,y:110,w:344,h:420},()=>{asmRevert();ASM.w=null});w.style.zIndex=++FWZ;w.style.width='344px';w.classList.add('asmfix');if(c)ASM.w.gn=1+asmGrp(ASM.w,c).length;asmRender();
   if(x!=null)requestAnimationFrame(()=>{const z=ZOOM||1,b=w.getBoundingClientRect();let X=x,Y=y+10;if(X+b.width>innerWidth-8)X=innerWidth-8-b.width;if(Y+b.height>innerHeight-8)Y=Math.max(8,y-10-b.height);w.style.left=Math.max(8,X)/z+'px';w.style.top=Y/z+'px'})}
 const asmOpen=(t,id,x,y)=>asmMake(t,id,null,null,x,y),asmOpenEnv=(t,c,k)=>asmMake(t,null,c,k,null,null);
@@ -68,11 +68,11 @@ function asmRevert(){const W=ASM.w;if(!W||W.applied||!W.dirty)return;try{if(W.ec
   if(UNDO.length===W.ulen)UNDO.pop()}catch(e){console.error('task ASM revert',e)}W.dirty=false}
 function asmBegin(W){if(W.dirty)return;W.dirty=true;pushUndo();W.ulen=UNDO.length}
 function asmWork(fn){const W=ASM.w;if(!W)return;asmBegin(W);const L=asmArr(W),r=fn(L,W);asmCommit(W,L);asmShow(W);asmPreview();return r}
-const asmND={scale:100,off:0,tilt:0};
+const asmND={scale:0,off:0,tilt:0,bend:0};
 function asmNeutral(g){const W=ASM.w,w=document.getElementById('asmWin');W.t0=null;W.lastArr=null;for(const k in asmND)if(k!==g){W.tl[k]=asmND[k];const i=w&&w.querySelector('[data-ag="t_'+k+'"]');if(i){i.value=asmND[k];const o=i.parentElement.querySelector('output');if(o)o.textContent=asmND[k]+'%'}}}
 /* a live control: its group keeps one base (the lane before the group's first change); every move restores the base and applies the control again */
 function asmLive(g,fn){const W=ASM.w;if(!W)return;if(W.bk!==g){W.bk=g;W.base=null;asmNeutral(g)}asmWork(L=>{if(!W.base)W.base=asmCl(L);else{if(g==='gen')asmGenHarvest(W,L);else if(W.lastArr&&asmDiff(L,W.lastArr)){W.base=asmCl(L);W.t0=W.tp?{...W.tp}:null}L.splice(0,L.length,...asmCl(W.base))}
-    const r=fn(L,W);W.lastArr=asmCl(L);W.tp={scale:W.tl.scale,off:W.tl.off,tilt:W.tl.tilt};return r})}
+    const r=fn(L,W);W.lastArr=asmCl(L);W.tp={scale:W.tl.scale,off:W.tl.off,tilt:W.tl.tilt,bend:W.tl.bend};return r})}
 /* a dot moved by hand between two moves of a tool: the lane as it is now becomes the tool's new base (the slider keeps working relative to where it was) */
 function asmDiff(A,B){if(A.length!==B.length)return true;for(let i=0;i<A.length;i++){const a=A[i],b=B[i];if(Math.abs(a.b-b.b)>1e-6||Math.abs(a.v-b.v)>1e-6||(a.c||0)!==(b.c||0))return true}return false}
 const asmFree=()=>{const W=ASM.w;if(W){W.bk=null;W.base=null;W.t0=null;W.lastArr=null;W.ov=[];W.lastCur=null}},asmOvOff=()=>{const W=ASM.w;if(W){W.ov=[];W.lastCur=null}};
@@ -101,15 +101,17 @@ function asmCutArr(L,a,b,def){const e=1e-6;
     const v=envAt(L,x,def);i=L.findIndex(q2=>q2.b>x);L.splice(i,0,{b:x,v})}
   return[L.findIndex(q=>Math.abs(q.b-a)<e),L.findIndex(q=>Math.abs(q.b-b)<e)]}
 function asmFlatten(seg){const o=[];for(let i=0;i<seg.length;i++){const p=seg[i],q=seg[i+1];o.push({b:p.b,v:p.v,...(p.c&&!q?{c:p.c}:{})});if(p.c&&q&&q.b-p.b>1e-9){for(let k=1;k<8;k++){const t=k/8;o.push({b:p.b+(q.b-p.b)*t,v:p.v+(q.v-p.v)*crvF(t,p.c)})}}}return o}
-function asmToolOn(L,W,kind){const r=asmRange(),T0=W.tl,t0=W.t0,T={...T0,scale:t0&&t0.scale>0?T0.scale/t0.scale*100:T0.scale,off:T0.off-(t0?t0.off:0),tilt:T0.tilt-(t0?t0.tilt:0)};if(r.b-r.a<=1e-6)return;if(kind!=='ramp'&&L.length<2)return;
-  const[i0,i1]=asmCutArr(L,r.a,r.b,asmDef(W));const seg=L.slice(i0,i1+1);let R=seg;const vs=seg.map(q=>q.v),mn=Math.min(...vs),mx=Math.max(...vs),m=(mn+mx)/2,len=r.b-r.a;
+function asmToolOn(L,W,kind){const r=asmRange(),T0=W.tl,t0=W.t0,T={scale:T0.scale-(t0?t0.scale:0),off:T0.off-(t0?t0.off:0),tilt:T0.tilt-(t0?t0.tilt:0),bend:T0.bend-(t0?t0.bend:0)};if(r.b-r.a<=1e-6||L.length<2)return;
+  if(kind in T&&!T[kind])return;
+  /* the tools never remove or merge dots: they only move them (bent segments are sampled first where a ramp or bend needs it) */
+  const[i0,i1]=asmCutArr(L,r.a,r.b,asmDef(W));const seg=L.slice(i0,i1+1);let R=seg;const vs=seg.map(q=>q.v),mn=Math.min(...vs),mx=Math.max(...vs),m=(mn+mx)/2,len=r.b-r.a,u=q=>(q.b-r.a)/len;
   if(kind==='rev'){R=[];for(let k=seg.length-1;k>=0;k--){const q=seg[k],pr=seg[k-1];R.push({b:r.a+r.b-q.b,v:q.v,...(pr&&pr.c?{c:-pr.c}:{})})}}
   else if(kind==='flip')R=seg.map(q=>({...q,v:clamp(2*m-q.v,0,1)}));
-  else if(kind==='scale')R=seg.map(q=>({...q,v:clamp(m+(q.v-m)*T.scale/100,0,1)}));
+  else if(kind==='scale')R=seg.map(q=>({...q,v:clamp(m+(q.v-m)*Math.max(0,1+T.scale/100),0,1)}));
   else if(kind==='off')R=seg.map(q=>({...q,v:clamp(q.v+T.off/100,0,1)}));
-  else if(kind==='tilt')R=asmFlatten(seg).map(q=>({...q,v:clamp(q.v+T.tilt/100*2*((q.b-r.a)/len-.5),0,1)}));
-  else if(kind==='ramp')R=[{b:r.a,v:T.ra/100,...(T.rc?{c:T.rc/100}:{})},{b:r.b,v:T.rb/100}];
-  L.splice(i0,i1-i0+1,...R);if(kind!=='ramp')asmLane(null,r.a,r.b,asmTol(20),L)}
+  else if(kind==='tilt')R=asmFlatten(seg).map(q=>({...q,v:clamp(q.v+T.tilt/100*2*(u(q)-.5),0,1)}));
+  else if(kind==='bend')R=asmFlatten(seg).map(q=>({...q,v:clamp(q.v+T.bend/100*.5*Math.sin(Math.PI*u(q)),0,1)}));
+  L.splice(i0,i1-i0+1,...R)}
 function asmSaved(){return Array.isArray(UI.asmSaved)?UI.asmSaved:(UI.asmSaved=[])}
 function asmSave(name){const W=ASM.w;if(!W)return;const r=asmRange(),L=asmCl(asmArr(W));if(L.length<2){toast('Nothing to save: this lane has fewer than 2 dots.');return}
   const len=r.b-r.a,[i0,i1]=asmCutArr(L,r.a,r.b,asmDef(W));let P=L.slice(i0,i1+1).map(q=>({b:(q.b-r.a)/len,v:Math.round(q.v*1e4)/1e4,...(q.c?{c:q.c}:{})}));
@@ -130,8 +132,7 @@ function asmRender(){const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W
    ${per?`<div class="asmrow"><span>Cycles</span><div class="seg">${RATES.map(([v,l])=>`<button data-at="${v}" class="${Math.abs(o.rate-v)<1e-3&&!W.cuC?'on':''}">${l}</button>`).join('')}<button data-ac="cyc" class="${W.cuC||!RATES.some(([v])=>Math.abs(o.rate-v)<1e-3)?'on':''}">Custom</button></div></div>${W.cuC||!RATES.some(([v])=>Math.abs(o.rate-v)<1e-3)?`<div class="asmrow asmcu"><div class="seg"><button data-au="bar" class="${W.cu==='hz'?'':'on'}">per bar</button><button data-au="hz" class="${W.cu==='hz'?'on':''}">Hz</button></div><input type="range" data-ag="cyc" min="0" max="1000" step="1" value="${asmLgI(W.cu==='hz'?asmHz(o.rate):o.rate,W.cu==='hz'?.05:.0625,W.cu==='hz'?30:32)}"><output>${asmCyTxt(W)}</output></div>`:''}`:''}
    <div class="asmg">${sl('depth','Depth',0,100,o.depth,'%')}${sl('center','Centre',0,100,Math.round(o.center*100),'%')}${per?sl('phase','Phase',0,360,o.phase,'°'):''}${sl('curve','Curve',-50,50,o.curve,'')}</div>`;
   else body=`<div class="asmrow"><button data-aa="rev" title="Play the range backwards">Reverse</button><button data-aa="flip" title="Turn the range upside down around its middle">Flip</button></div>
-   <div class="asmg">${sl('t_scale','Scale',0,200,tl.scale,'%')}${sl('t_off','Offset',-100,100,tl.off,'%')}${sl('t_tilt','Tilt',-100,100,tl.tilt,'%')}${sl('amt','Simplify',0,100,amt,'')}</div>
-   <div class="asmg asmg3">${sl('t_ra','Ramp',0,100,tl.ra,'%')}${sl('t_rb','to',0,100,tl.rb,'%')}${sl('t_rc','Bend',-100,100,tl.rc,'')}</div>
+   <div class="asmg">${sl('t_scale','Scale',-100,100,tl.scale,'%')}${sl('t_off','Offset',-100,100,tl.off,'%')}${sl('t_tilt','Ramp',-100,100,tl.tilt,'%')}${sl('t_bend','Bend',-100,100,tl.bend,'%')}${sl('amt','Simplify',0,100,amt,'')}</div>
    <div class="asmsv"><input type="text" class="asmnm" maxlength="24" placeholder="Save the range as a shape"><button data-aa="save">Save</button></div>
    <div class="asmsl">${asmSaved().map((s,k)=>`<button class="asmth" data-ai="${k}" title="${esc(s.n)}: drop onto the range"><canvas data-ak="${k}"></canvas><i data-ax="${k}" title="Delete">&times;</i></button>`).join('')}</div>`;
   fb.innerHTML=`<div class="asmw" style="--ec:${col}">${hdr}${body}<div class="asmft">${W.ec&&W.gn>1?`<label class="tgl" title="Apply every edit to the other copies of this clip too"><input type="checkbox" data-aa="repT"${W.rep!==false?' checked':''}><i></i><span>${W.gn-1} repeat${W.gn>2?'s':''}</span></label>`:''}${gen||W.ec?'':`<label class="chk" title="After you record a knob move, simplify it with the Simplify amount"><input type="checkbox" data-aa="rec"${UI.asmRec!==false?' checked':''}> Simplify recordings</label>`}<button class="pri" data-aa="apply">Apply to range</button></div></div>`;
@@ -166,7 +167,7 @@ document.addEventListener('input',e=>{const w=document.getElementById('asmWin'),
   if(k==='len'){asmOvOff();W.nb=v;W.rk='bars';if(o)o.textContent=v+' bars';const b=w.querySelector('.asmbp [data-ar]');if(b)b.textContent=v+(v===1?' bar':' bars')+' from here';asmLive('gen',asmGenOn);return}
   if(k==='cyc'){const hz=W.cu==='hz',x=asmLg(v,hz?.05:.0625,hz?30:32);W.o.rate=hz?x*240/asmBpm():x;if(o)o.textContent=asmCyTxt(W);asmLive('gen',asmGenOn);return}
   if(k==='amt'){UI.asmAmt=v;clearTimeout(ASM.sv);ASM.sv=setTimeout(saveUI,400);asmLive('amt',(L,W2)=>{const r=asmRange();asmLane(null,r.a,r.b,asmTol(v),L)});return}
-  if(k.startsWith('t_')){const n=k.slice(2);W.tl[n]=v;asmLive(/^(scale|off|tilt)$/.test(n)?n:'ramp',(L,W2)=>asmToolOn(L,W2,/^(scale|off|tilt)$/.test(n)?n:'ramp'));return}
+  if(k.startsWith('t_')){const n=k.slice(2);W.tl[n]=v;asmLive(n,(L,W2)=>asmToolOn(L,W2,n));return}
   W.o[k]=k==='center'?v/100:v;asmLive('gen',asmGenOn)});
 /* the pencil on every parameter lane (clip envelope lanes already have one) */
 function asmPencils(){try{for(const h of hdrin.querySelectorAll('.lhd[data-ek^="p:"]')){if(h.querySelector('[data-la="ed"]'))continue;const bt=document.createElement('button');bt.dataset.la='ed';bt.title='Automation editor: shapes, waves and Simplify';
