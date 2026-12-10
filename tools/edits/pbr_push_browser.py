@@ -3,7 +3,8 @@
 import sys,re
 p=sys.argv[1];s=open(p,encoding='utf-8').read()
 old=re.search(r"\n/\* task PBR \(Ilja, 10 Dec 2026\).*?pads flash\.'\}\}catch\(e\)\{\}return r\}\}",s,re.S)
-if old: s=s[:old.start()]+s[old.end():];print('replaced the older PBR block')
+at=None
+if old: at=old.start();s=s[:at]+s[old.end():];print('replaced the older PBR block in place')
 def rep(a,b):
     global s
     assert s.count(a)==1,a[:70]
@@ -64,15 +65,38 @@ function pbrBlock(d,a){if(PBR.raw||!d.p1||!d.p1.br||!a||!a.length)return false;c
 function pbrHook(d){const o=d&&d.out;if(!o||o.__pbr)return;const f=o.send;o.send=function(a){if(pbrBlock(d,a))return;return f.apply(this,arguments)};o.__pbr=1}
 /* the pad picture: three lists of 8 rows; each entry {col:hex, on:bool}; act = which list is active (0 1 2) */
 const pbrShade=(hex,lv)=>{const c=p1Col(hex);if(c<4||c>63)return lv>=2?3:lv?2:1;const g=c-((c-4)%4);return lv>=3?3:lv===2?g+1:lv===1?g+2:g+3};
-function pbrPadsOf(lists,act){const P=new Array(64).fill(0);lists.forEach((L,li)=>{if(!L)return;const x0=li*3,n=L.n,wo=L.wo;
-    for(let r=0;r<8;r++){const k=wo+r;if(k>=n)break;const on=k===L.cur,c=on?pbrShade(L.col(k),li===act?3:2):pbrShade(L.col(k),li===act?1:0),y=7-r;P[y*8+x0]=c;P[y*8+x0+1]=c}});return P}
+function pbrPadsOf(lists,act,wv,wo8){const P=new Array(64).fill(0);lists.forEach((L,li)=>{if(!L)return;const x0=li*3,n=L.n,wo=L.wo,o=wv&&wv.li===li?wo8:null;
+    for(let r=0;r<8;r++){const k=wo+r,y=7-r,w=o&&o[r];let c;if(k>=n){if(!w)continue;c=w<0?0:pbrShade(L.col(n-1),Math.min(w,2))}/* the end cue may run past the last row */
+      else{const on=k===L.cur;c=on?pbrShade(L.col(k),li===act?3:2):pbrShade(L.col(k),li===act?1:0);if(w)c=w<0?0:w>=3?3:pbrShade(L.col(k),w)}
+      P[y*8+x0]=c;P[y*8+x0+1]=c}});return P}
+/* endless pad lists (a general system for any 8-row pad column; Ilja, 10 Dec 21:21): pressing the bottom pad while more rows are below picks
+   that row AND scrolls the column one row down (the highlight lands one row up, so pressing the bottom pad again keeps going); the top pad
+   does the same upwards. At the very end a press cannot scroll: an end-stop cue runs to the end and knocks there twice.
+   pbrPadHit(L,r): L = {n, cur, wo} (rows, chosen row, first row shown), r = pad row from the top (0..7); returns {k, wo, dir, end, row} or null. */
+function pbrPadHit(L,r){if(!L)return null;const k=L.wo+r;if(r<0||r>7||k>=L.n)return null;
+  if(r===7&&L.wo+8<L.n)return{k,wo:L.wo+1,dir:1};
+  if(r===0&&L.wo>0)return{k,wo:L.wo-1,dir:-1};
+  if(k===L.n-1&&L.n>1)return{k,wo:L.wo,dir:1,end:true,row:r};/* the last row: nothing further down */
+  if(k===0&&L.n>1)return{k,wo:L.wo,dir:-1,end:true,row:0};/* the first row: nothing further up */
+  return{k,wo:L.wo,dir:0}}
+/* the wave over one column: rows lit {row: 3 white, 2 full, 1 dim, -1 off}, or null when it is over. Down = top to bottom, up = bottom to top;
+   an end cue runs to its end row, then knocks there (white, off, white, off, white). */
+PBR.WR=22;PBR.WK=60;
+function pbrWaveAt(wv,now){const R=PBR.WR,t=now-wv.t0,dn=wv.dir>0,e=wv.end?wv.row:dn?7:0,len=dn?e:7-e,p=t/R;
+  if(wv.end&&p>=len){const b=Math.floor((t-len*R)/PBR.WK);return b>=5?null:{[e]:b%2?-1:3}}
+  if(p>len+3)return null;const o={};for(let j=0;j<=len;j++){const dd=p-j;if(dd>=0&&dd<3)o[dn?j:7-j]=dd<1?3:dd<2?2:1}return o}
+function pbrWave(d,li,dir,row){const B=d.p1.br;if(!B||!dir||(UI.p1&&UI.p1.nowave))return;B.wv={li,dir,end:row>=0,row:row>=0?row:0,t0:performance.now()};
+  (PBR.wd||(PBR.wd=new Set())).add(d);if(!PBR.wiv)PBR.wiv=setInterval(pbrWvTick,16);pbrPads(d)}
+function pbrWvTick(){for(const d of PBR.wd){const B=d.p1&&d.p1.br;if(!B||!B.wv||ctlOff(d)){PBR.wd.delete(d);if(B)B.wv=null;continue}try{pbrPads(d)}catch(e){PBR.wd.delete(d)}}
+  if(!PBR.wd.size){clearInterval(PBR.wiv);PBR.wiv=0}}
 function pbrPads(d){const st=d.p1,B=st.br;if(!B||ctlOff(d))return;let lists;const A=['grp','item','pre'].indexOf(pbrAct(B));
   const mkL=(n,cur,key,col)=>{B.pw=B.pw||{};const wo=pbrWin(cur,B.pw[key]|0,n,8);B.pw[key]=wo;return{n,cur,wo,col}};
   if(B.kind==='pre'){const D=pbrPDevs(),dv=clamp(B.dv,0,Math.max(0,D.length-1)),P=pbrPPres(D[dv]),q=P.it[clamp(B.pi,0,P.it.length-1)],gi=q?q.gi:0,g=P.gs[gi],t=curT(),tc=(t&&t.color)||'#4c8dff';
     lists=[mkL(P.gs.length,gi,'g',()=>'#b583ff'),mkL(D.length,dv,'i',()=>tc),g?mkL(g.n,B.pi-g.first,'p',()=>'#f5c84c'):null]}
   else{const L=pbrList(B.kind);if(!L.it.length)return;const x=L.it[clamp(B.i,0,L.it.length-1)],g=L.gs[x.gi],PR=pbrPres(x);
     lists=[mkL(L.gs.length,x.gi,'g',k=>L.gs[k].col||'#8b8b97'),mkL(g.n,B.i-g.first,'i',()=>g.col||'#8b8b97'),mkL(PR.length,clamp(B.pr[x.k]|0,0,PR.length-1),'p',()=>'#f5c84c')]}
-  B.pl=lists;const P=pbrPadsOf(lists,A),c=st.brP||(st.brP=new Map());for(let i=0;i<64;i++){if(c.get(i)!==P[i]){c.set(i,P[i]);pbrRaw(d,[0x90,36+i,P[i]])}}}
+  B.pl=lists;let o=null;if(B.wv){o=pbrWaveAt(B.wv,performance.now());if(!o)B.wv=null}
+  const P=pbrPadsOf(lists,A,B.wv,o),c=st.brP||(st.brP=new Map());for(let i=0;i<64;i++){if(c.get(i)!==P[i]){c.set(i,P[i]);pbrRaw(d,[0x90,36+i,P[i]])}}}
 function pbrRaw(d,a){PBR.raw=true;try{p1Raw(d,a)}finally{PBR.raw=false}}
 function pbrDark(d){const c=d.p1.brL||(d.p1.brL={});for(const k in P1M.by.cc){const n=+k;if(P1M.by.cc[k].k!=='b'||pbrKeep(d,n))continue;if(c[n]!==0){c[n]=0;pbrRaw(d,[0xB0,n,0])}}}
 const pbrName=x=>x.mode==='audio'?'Audio track':x.mode==='fx'?FXDEF[x.k].name:PRESETS[x.k].name;
@@ -101,19 +125,21 @@ function pbrPulseTick(){const ds=pbrDevsOpen();if(!ds.length){clearInterval(PBR.
 function pbrClose(d){const st=d.p1;if(!st||!st.br)return;const op=st.br.opened,Bo=st.br;st.br=null;if(Bo.kind==='pre'){pbrPanClose();if(!Bo.done&&Bo.snap&&Bo.snap.size){clearTimeout(PBR.pt);PBR.pt=0;try{for(const y of pbrPDevs(Bo.t))pbrPRestore(Bo,y)}catch(e){console.error('Fortuan 4:2:1 Push 1 preset browser',e)}}}if(op&&!$('#ib').hidden){PBR.inM=true;try{$('#ibCancel').click()}catch(e){}finally{PBR.inM=false}}st.brL=null;st.brP=null;st.btn.clear();st.led.clear();P1M.sent={};p1Paint(d)}
 /* the display: each box is titled on line 1 (the active one, whose list Up and Down move, in capitals), its list (3 rows) below;
    the fourth box: Select, where it goes, what it is */
+/* titles stay in normal case (Ilja, 10 Dec 21:24); the list of a held knob gets an arrow (code 31) at the right end of its box */
+const pbrHeld=B=>B.hold&&B.hold.size?pbrAct(B):null,pbrTiH=n=>n.slice(0,14).padEnd(15)+'\x1F';
 const pbrAct=B=>{let h=B.kind==='pre'?'pre':'item',t=-1;for(const[e,w] of B.hold)if(w>t){t=w;h=['grp','item','pre'][e>>1]||h}return h};
 function pbrDisp(d){const st=d.p1,B=st.br;if(B.sel!==selT){pbrClose(d);return true}if(B.kind==='pre')return pbrPDisp(d);const L=pbrList(B.kind);if(!L.it.length){st.br=null;return false}B.i=clamp(B.i,0,L.it.length-1);
   const x=L.it[B.i],gi=x.gi,g=L.gs[gi],ii=B.i-g.first,PR=pbrPres(x),pi=clamp(B.pr[x.k]|0,0,PR.length-1);B.go=pbrWin(gi,B.go,L.gs.length,3);B.io=pbrWin(ii,B.gk===gi?B.io:0,g.n,3);B.gk=gi;
   B.po=pbrWin(pi,B.pk===x.k?B.po:0,PR.length,3);B.pk=x.k;
   const t=curT(),desc=pbrWrap(p1bA(pbrDesc(x)),16,2),tgt=x.mode==='fx'?(t?'On '+p1bA(t.name):'Pick a track'):'As a new track',
-    r3=['Select: add',tgt,desc[0]||'',desc[1]||''],mk=(on,n)=>(on?P1GL.sel:' ')+p1bA(n),A=pbrAct(B),ti=(w,n)=>w===A?n.toUpperCase():n;
+    r3=['Select: add',tgt,desc[0]||'',desc[1]||''],mk=(on,n)=>(on?P1GL.sel:' ')+p1bA(n),A=pbrAct(B),ti=(w,n)=>pbrHeld(B)===w?pbrTiH(n):n;
   p1Line(d,0,p1Cell([ti('grp','Group'),ti('item',x.mode==='fx'?'Effect':x.mode==='audio'?'Track':'Instrument'),ti('pre',PR.length>1?'Preset '+(pi+1)+'/'+PR.length:'Preset'),r3[0]]));
   for(let r=0;r<3;r++){const G=L.gs[B.go+r],k=B.io+r,X=k<g.n?L.it[g.first+k]:null,P=PR[B.po+r];
     p1Line(d,r+1,p1Cell([G?mk(B.go+r===gi,G.name):'',X?mk(g.first+k===B.i,pbrName(X)):'',P?mk(B.po+r===pi,P.n):'',r3[r+1]]))}
   return true}
 /* Browse: groups | the track's devices | presets | where */
 function pbrPDisp(d){const B=d.p1.br,D=pbrPDevs(B.t);if(!D.length){pbrClose(d);return true}B.dv=clamp(B.dv,0,D.length-1);const x=D[B.dv],P=pbrPPres(x),N=P.it.length;
-  B.pi=clamp(B.pi,0,Math.max(0,N-1));const q=P.it[B.pi],gi=q?q.gi:0,g=P.gs[gi]||{first:0,n:0},ii=B.pi-g.first,A=pbrAct(B),ti=(w,n)=>w===A?n.toUpperCase():n,mk=(on,n)=>(on?P1GL.sel:' ')+p1bA(n);
+  B.pi=clamp(B.pi,0,Math.max(0,N-1));const q=P.it[B.pi],gi=q?q.gi:0,g=P.gs[gi]||{first:0,n:0},ii=B.pi-g.first,A=pbrAct(B),ti=(w,n)=>pbrHeld(B)===w?pbrTiH(n):n,mk=(on,n)=>(on?P1GL.sel:' ')+p1bA(n);
   B.go=pbrWin(gi,B.go,P.gs.length,3);B.io=pbrWin(ii,B.gk===gi?B.io:0,g.n,3);B.gk=gi;B.do=pbrWin(B.dv,B.do|0,D.length,3);const t=B.t,cn=(P.it.find(z=>z.k===x.cur)||{}).n;
   const r3=[N?'Select: use':'No presets',t?'On '+p1bA(t.name):'',cn?'Now: '+p1bA(cn):'',''];
   p1Line(d,0,p1Cell([ti('grp','Group'),ti('item','Device'),ti('pre',N?'Preset '+(B.pi+1)+'/'+N:'Preset'),r3[0]]));
@@ -225,8 +251,9 @@ function pbrFlTick(){const now=performance.now();
     if(!B){if(c===0xB0&&on&&!st.scales&&PBR.K[n]){const b=p1b(d);if((n!==PBR.CC.dev||(b.em==='dev'&&!b.shift))&&pbrMine(d,ch,n)){st.brEat=n;pbrOpen(d,PBR.K[n]);return}}
       return _m.apply(this,arguments)}
     if(c===0x90||c===0x80){if(n<=10){if(n<6){if(c===0x90&&on)B.hold.set(n,performance.now());else B.hold.delete(n);p1Disp(d);pbrLights(d)}return}/* knob touches: the held knob's list is the active one; no touch read-out over the list */
-      if(c===0x90&&on&&n>=36&&n<=99&&B.kind!=='pre'){const x=(n-36)%8,y=(n-36)>>3,li=x<2?0:x===3||x===4?1:x>=6?2:-1,L=li>=0&&B.pl&&B.pl[li],k=L?L.wo+7-y:-1;
-        if(L&&k<L.n&&k!==L.cur)pbrMove(d,['grp','item','pre'][li],k-L.cur);return}/* pads show the browser: a press picks the row it shows; note-offs still pass */
+      if(c===0x90&&on&&n>=36&&n<=99&&B.kind!=='pre'){const x=(n-36)%8,y=(n-36)>>3,li=x<2?0:x===3||x===4?1:x>=6?2:-1,L=li>=0&&B.pl&&B.pl[li],h=L&&pbrPadHit(L,7-y);
+        if(h){if(h.wo!==L.wo){B.pw[['g','i','p'][li]]=h.wo}if(h.k!==L.cur)pbrMove(d,['grp','item','pre'][li],h.k-L.cur);else if(h.wo!==L.wo)pbrPads(d);
+          if(h.dir&&(h.end||h.wo!==L.wo))pbrWave(d,li,h.dir,h.end?h.row:-1)}return}/* pads show the browser: a press picks the row it shows; the edge pads scroll (pbrPadHit); note-offs still pass */
       return _m.apply(this,arguments)}
     if(c!==0xB0)return _m.apply(this,arguments);
     const C=P1B.CC,e=P1.ENC.indexOf(n),dl=a[2]<64?a[2]:a[2]-128;
@@ -244,6 +271,7 @@ function pbrFlTick(){const now=performance.now();
     else{const k=PBR.K[n];if(k===B.kind)pbrClose(d);else pbrOpen(d,k)}}}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{const w=CTL.host&&CTL.host.querySelector('.p1set'),h=w&&w.querySelector('.p1help');
   if(h&&!h.dataset.pbr){h.dataset.pbr=1;h.textContent+=' Device again (in Device mode), Browse, Add Effect or Add Track: a list of instruments and effects on the display; knobs 1-2 pick the group, 3-4 the device, 5-6 its preset (hold a knob and Up/Down move its list), Select adds it. Browse: the presets of the device the knobs are on; Select puts one on and the pads flash.'}}catch(e){}return r}}"""
-rep(anchor,blk+anchor)
-v=re.search(r"const VERSION='0\.(\d+)'",s);nv='0.%03d'%(int(v.group(1))+1);s=s.replace(v.group(0),"const VERSION='"+nv+"'",1);print('version',nv)
+if at is not None: s=s[:at]+blk+s[at:]
+else: rep(anchor,blk+anchor)
+v=re.search(r"const VERSION='(\d+)\.(\d+)'",s);nv='%s.%03d'%(v.group(1),int(v.group(2))+1);s=s.replace(v.group(0),"const VERSION='"+nv+"'",1);print('version',nv)
 open(p,'w',encoding='utf-8').write(s);print('ok')
