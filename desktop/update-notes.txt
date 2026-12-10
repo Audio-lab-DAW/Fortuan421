@@ -53,3 +53,4 @@ v1.076: Push 1 Volume and Pan & Send buttons no longer pulse while the Mixer is 
 v1.077: clip envelopes can be picked up by the bar on their top and dropped on any clip of any track (shown live on that track while dragging, Alt copies); every automation has its trim handle just left of its first dot, in its colour.
 v1.078: Automation editor: on clip lanes Whole lane edits every clip and N bars from here starts at the selected clip; edits also go to repeats (copies) with a switch; dots you move by hand stay when you change Depth, Centre, Curve or rate (until you pick another shape); the reroll button sits on the Random chip; no empty space at the bottom.
 1.079: the blue Push box moves as one with what it marks (scroll, zoom, devices) - no lag.
+v1.080: the automation trim handle grows and shrinks with zoom like the dots, fades out with them, and cannot be grabbed while hidden.
