@@ -16297,3 +16297,8 @@ Summary line: task NB 1.37: Sidechain dry clamped at 0 (nb_sidedry_check 68th); 
 - native-app-159 is still the newest tag (= v1.033 request, built); no new 'NB needs' or 'NB: please request a build'. ci_local.sh --app: PASS 68/68 checks + the packaged app 3/3 runs on 2 cores (the 15:30 R2/R4 failures were load flakes). Build requested (v1.041) for 1.37, carrying the page up to v1.041. N1 part 4, W5 ASIO and CLAP still wait for the user.
 - Test on your Mac (after the build): RL1 first (a VST3 instrument added into an open song sounds at once); Sidechain with Punch -100% and Sustain -100%, Depth 0: silent, not a thin inverted copy; Punch -100% alone still plays quieter.
 Summary line: task NB: ci_local 68/68 + app 3/3; build requested for alengine 1.37 (v1.041).
+
+## task NB (10 Dec, 22:45 UTC): new tags, nothing to build
+- native-app-161 is out (built from main at v1.049: carries my alengine 1.37 request of v1.041, Sidechain dry stops at 0); native-app-165 is out (task SLF's v1.071 request, alengine 1.38, LFO/Random/Steps modulators in the engine). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No native code changed, no build requested.
+- Test on your Mac (native-app-165): RL1 first (a VST3 instrument added into an open song sounds at once); Sidechain with Punch -100% and Sustain -100%, Depth 0: silent; an LFO on a filter cutoff sweeps smoothly with no steps.
+Summary line: task NB: native-app-161 (1.37) and native-app-165 (SLF 1.38) out; nothing new to build.
