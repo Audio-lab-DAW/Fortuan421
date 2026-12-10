@@ -395,11 +395,17 @@
     g+' left 2px/2px calc(100% - 4px) no-repeat,'+g+' right 2px/2px calc(100% - 4px) no-repeat;'+
     'box-shadow:inset 0 1.5px 1px -.5px rgba(0,0,0,.75),inset 0 -1px 0 rgba(255,255,255,.05)}';
   /* 10 Dec 07:42 (Ilja): where the glass used to be (the window and the gaps between the channels), a glass texture; several to compare
-     (LSP_HOOKS.mixTex('frost'|'hammered'|'reeded'|'sand'), kept in localStorage 'fortuanLspMxTex'). Each is a small tile drawn once by the browser; nothing moves. */
+     (LSP_HOOKS.mixTex('gloss'|'frost'|'hammered'|'reeded'|'sand'), kept in localStorage 'fortuanLspMxTex2'; gloss is the default). Each is a small tile drawn once by the browser; nothing moves. */
   const svg=(w,h,body)=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'+body+'</svg>')+'")',
    noise=(id,f,o,a,b,extra)=>'<filter id="'+id+'" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="'+f+'" numOctaves="'+o+'" stitchTiles="stitch"/>'+(extra||'')+'<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 '+a+' 0 0 0 '+b+'"/></filter>',
    SH='linear-gradient(165deg,rgba(255,255,255,.045),rgba(255,255,255,0) 35%,rgba(255,255,255,0) 70%,rgba(255,255,255,.02))';
   MXS.TEX={
+   /* 10 Dec 16:27 (Ilja: the frost "does not look like a glossy glass effect, it's full of dots"): glossy glass, no grain at all. A bright
+      edge along the top, two soft diagonal reflections across the whole window, a very soft cloudiness (blurred, so no dots) and a darker foot */
+   gloss:'linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.02) 6%,rgba(255,255,255,0) 22%) 0 0/100% 100% no-repeat,'+
+    'linear-gradient(112deg,rgba(255,255,255,0) 18%,rgba(255,255,255,.045) 27%,rgba(255,255,255,.012) 33%,rgba(255,255,255,0) 40%,rgba(255,255,255,0) 58%,rgba(255,255,255,.03) 63%,rgba(255,255,255,0) 70%) 0 0/100% 100% no-repeat,'+
+    svg(320,320,'<filter id="g" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".008" numOctaves="2" stitchTiles="stitch"/><feGaussianBlur stdDeviation="10" edgeMode="wrap"/><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .32 0 0 0 -.12"/></filter><rect width="320" height="320" filter="url(#g)"/>')+' 0 0/320px 320px,'+
+    'linear-gradient(0deg,rgba(0,0,0,.22),rgba(0,0,0,0) 35%) 0 0/100% 100% no-repeat',
    /* fine frosted glass: dense soft grain, a little lighter than the window */
    frost:SH+','+svg(160,160,noise('f',.9,2,.55,-.24)+'<rect width="160" height="160" filter="url(#f)"/>')+' 0 0/160px 160px',
    /* hammered glass: wide soft dents lit from the top left */
@@ -409,7 +415,7 @@
    /* sandblasted glass: very fine grain with a few bright specks */
    sand:SH+','+svg(140,140,noise('s',1.6,1,1.2,-.62)+'<rect width="140" height="140" filter="url(#s)"/>')+' 0 0/140px 140px,'+svg(140,140,noise('t',2.4,1,3.2,-2.1)+'<rect width="140" height="140" filter="url(#t)"/>')+' 0 0/140px 140px'};
   MXS.tex=document.createElement('style');MXS.tex.id='lspMxTex';
-  MXS.texSet=n=>{if(!MXS.TEX[n])n='frost';MXS.texN=n;MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+MXS.TEX[n]+',rgb(var(--gtr2))!important}'};
+  MXS.texSet=n=>{if(!MXS.TEX[n])n='gloss';MXS.texN=n;MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+MXS.TEX[n]+',rgb(var(--gtr2))!important}'};
   MXS.wst=document.createElement('style');MXS.wst.id='lspMxWw';MXS.wst.textContent=MXS.ww('linear-gradient(#2fc27c,#2fc27c)')}
  /* the level bars write their level (pr3Bar, PR3 block); the well's walls follow in steps of 1/25, only when they move: the cover's edge
     sits at the level (background-position y = level in %, on a cover twice the well's height) */
@@ -424,7 +430,7 @@
  const mxF=(d,s)=>1/(1+Math.pow(Math.max(0,d)/s,3)),mxC=(c,a,wt)=>'color-mix(in srgb,'+(wt?'color-mix(in srgb,'+c+' '+(100-wt)+'%,#fff)':c)+' '+Math.max(0,Math.min(100,a*100)).toFixed(1)+'%,transparent)',
   mxSeg=(a0,a1,len,s,A,c,wt)=>{/* one wall: the lamp covers a0..a1 along it; stops in px along the wall's length */const T=[a0-s*3,a0-s*1.8,a0-s*1.1,a0-s*.6,a0-s*.25,a0,a1,a1+s*.25,a1+s*.6,a1+s*1.1,a1+s*1.8,a1+s*3],o=[];
    for(const t of T){if(t<-s||t>len+s)continue;const d=Math.max(0,a0-t,t-a1),v=A*mxF(d,s);o.push(mxC(c,v,wt)+' '+t.toFixed(1)+'px')}return o.length>1?o.join(','):''};
- function lspMxScr(r){const fx=r.el,w=document.getElementById('mixWin');if(!fx||!w||!fx.isConnected)return;if(!MXS.st.isConnected)document.head.appendChild(MXS.st);if(!MXS.wst.isConnected)document.head.appendChild(MXS.wst);{let n='frost';try{n=localStorage.getItem('fortuanLspMxTex')||n}catch(e){}if(MXS.texN!==n)MXS.texSet(n);if(!MXS.tex.isConnected)document.head.appendChild(MXS.tex)}
+ function lspMxScr(r){const fx=r.el,w=document.getElementById('mixWin');if(!fx||!w||!fx.isConnected)return;if(!MXS.st.isConnected)document.head.appendChild(MXS.st);if(!MXS.wst.isConnected)document.head.appendChild(MXS.wst);{let n='gloss';try{n=localStorage.getItem('fortuanLspMxTex2')||n}catch(e){}/* a new key: the frost some had picked by default is not kept */if(MXS.texN!==n)MXS.texSet(n);if(!MXS.tex.isConnected)document.head.appendChild(MXS.tex)}
   MXS.off=window.LSP_MX_OFF===true;/* set by the main block from UI.lspMx (UI is not reachable from here) */if(document.documentElement.classList.contains('lspMxOff')!==MXS.off)document.documentElement.classList.toggle('lspMxOff',MXS.off);if(MXS.off)return;lspMxWrap();
   /* the bars' own gradient, once per fader design */
   if(MXS.gk!==w.className){const u=w.querySelector('.mx:not(.master) .fm u');if(u){MXS.gk=w.className;const g=lspMxFirst(getComputedStyle(u).backgroundImage||'');if(/gradient/.test(g)&&g!==MXS.g){MXS.g=g;MXS.wst.textContent=MXS.ww(g)}}}
@@ -448,5 +454,5 @@
      for(const u of [0,.12,.25,.4,.55,.7,.85,1]){const d=Math.max(0,u*rx-hw),v=u>=1?0:Aw*mxF(d,led?s*1.6:s);g+=','+mxC(l.c,v,22)+' '+(u*100).toFixed(0)+'%'}Rg.push(g+')')}}
    const bg=P.concat(['linear-gradient('+FLC+','+FLC+')'+bp],Rg,['linear-gradient('+WLC+','+WLC+')']).join(',');
    if(L.length)m.style.setProperty('background',bg,'important');else m.style.removeProperty('background')}}
- window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{mixTex(n){try{localStorage.setItem('fortuanLspMxTex',n)}catch(e){}MXS.texSet(n);if(!MXS.tex.isConnected)document.head.appendChild(MXS.tex);return MXS.texN}});
+ window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{mixTex(n){try{localStorage.setItem('fortuanLspMxTex2',n)}catch(e){}MXS.texSet(n);if(!MXS.tex.isConnected)document.head.appendChild(MXS.tex);return MXS.texN}});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',lspStart);else lspStart()})();
