@@ -4637,8 +4637,11 @@ var SPLBG=(function(){var W=window,D=document,PI=Math.PI,TAU=PI*2,S=null,
 const AO=(()=>{const W=window,nraf=W.requestAnimationFrame.bind(W),ncaf=W.cancelAnimationFrame.bind(W),nsi=W.setInterval.bind(W),nci=W.clearInterval.bind(W),nst=W.setTimeout.bind(W),nct=W.clearTimeout.bind(W);
  const A={lv:0,gate:false,q:new Map(),al:new Map(),qn:0,iv:new Map(),held:new Map(),nraf,ncaf,nsi,nci,nst,nct};
  /* frames: while the gate is shut a frame that is asked for, or that comes due, waits in A.q (it keeps its number, so cancelling still works) */
- W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};
- W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;const a=A.al.get(id);if(a!=null){A.al.delete(id);ncaf(a);return}if(id>0)ncaf(id)};
+ /* task PCU: one browser frame request for all callbacks (B.m = next frame's list, B.c = the list running now; ids from 2^30 up so they never meet the browser's own); UI.pcuRaf=false = one request each, as before */
+ const B={m:new Map(),c:null,n:1<<30,nid:0};A.pcu=B;const pcuOff=()=>{try{return UI.pcuRaf===false}catch(e){return false}};
+ const pcuFire=function(t){B.nid=0;const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
+ W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}if(typeof f==='function'&&!pcuOff()){const id=++B.n;B.m.set(id,f);if(!B.nid)B.nid=nraf(pcuFire);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};
+ W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;if(id>=(1<<30)&&!A.al.has(id)){if(!B.m.delete(id)&&B.c)B.c.delete(id);if(!B.m.size&&B.nid){ncaf(B.nid);B.nid=0}return}const a=A.al.get(id);if(a!=null){A.al.delete(id);ncaf(a);return}if(id>0)ncaf(id)};
  A.open=function(){A.gate=false;const L=[...A.q];A.q.clear();for(const[id,f]of L){const nid=nraf(function(t){A.al.delete(id);if(A.gate){A.q.set(id,f);return}f(t)});A.al.set(id,nid)}};
  A.pump=function(){const L=[...A.q];A.q.clear();const t=performance.now();for(const[,f]of L){try{f(t)}catch(e){console.error('AudioLab frame',e)}}};
  /* repeating timers: remembered, so they can be taken away and put back with the same number */
@@ -8680,7 +8683,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.048',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.049',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
