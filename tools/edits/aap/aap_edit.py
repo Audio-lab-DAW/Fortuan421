@@ -15,10 +15,11 @@ rep("let PSEL={id:null,set:new Set()};let PAR=null,PAT=0,PD=null,PAREG=new Map()
     "let PSEL={id:null,set:new Set()};let PAR=null,PAT=0,PD=null,PAREG=new Map(),PALAST=new Map(),PASESS=new Map(),AAPT=new Map();")
 rep("    if(MAC.learn)macLearn(e,last,n);if(!e.id.startsWith('x:'))macFollow(e,n);\n    if(paArmed(e.owner))paRec(e.id,n,now);else if(!d&&aqoUser(now)",
     "    if(MAC.learn)macLearn(e,last,n);if(!e.id.startsWith('x:'))macFollow(e,n);if(!d&&aqoUser(now))AAPT.set(e.id,now);\n    if(paArmed(e.owner))paRec(e.id,n,now);else if(!d&&aqoUser(now)")
-# the ＋ on the first (top) lane of each track, at its right end
-rep("${(t.lanes||[]).map(k=>`<div class=\"lhd${aqoLaneOff(t,k)?' aqof':''}\"","${(t.lanes||[]).map((k,li)=>`<div class=\"lhd${aqoLaneOff(t,k)?' aqof':''}\"")
-rep("<button data-la=\"x\" title=\"Hide lane\">✕</button><i class=\"lrz\" title=\"Drag to make all lanes taller or shorter\"></i></div>`).join('')}`).join('')+",
-    "<button data-la=\"x\" title=\"Hide lane\">✕</button>${li===0?aapBtn(t):''}<i class=\"lrz\" title=\"Drag to make all lanes taller or shorter\"></i></div>`).join('')}`).join('')+")
+# v1.067: the ＋ is no longer inside the first lane's row (it has its own group at the top right, placed by aapPlace)
+rep("${(t.lanes||[]).map((k,li)=>`<div class=\"lhd${aqoLaneOff(t,k)?' aqof':''}\"","${(t.lanes||[]).map(k=>`<div class=\"lhd${aqoLaneOff(t,k)?' aqof':''}\"")
+rep("<button data-la=\"x\" title=\"Hide lane\">✕</button>${li===0?aapBtn(t):''}<i class=\"lrz\"","<button data-la=\"x\" title=\"Hide lane\">✕</button><i class=\"lrz\"")
+# the ＋ is a yellow lamp in the light engine, like the lanes button
+rep("SOFT='#bTM',TINT='.lnb.on',","SOFT='#bTM',TINT='.lnb.on,.aapP.on',")
 rep("'#hdrin .hdr .lnb':'Automation lanes|Click to open or close the lanes under this track. Right-click to choose which lanes, and to switch Read and Write.|autlanes',",
     "'#hdrin .hdr .lnb':'Automation lanes|Click to open or close the lanes under this track. Add a lane with the ＋ at the top right of its lanes. Right-click for automation settings.|autlanes',")
 blk=open(os.path.join(here,'aap_block.js'),encoding='utf-8').read().rstrip('\n')+'\n';A='/* ===== task AAP (10 Dec 2026';Z='/* ===== end of task AAP ===== */\n'
