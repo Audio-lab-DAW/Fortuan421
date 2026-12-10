@@ -4639,9 +4639,10 @@ const AO=(()=>{const W=window,nraf=W.requestAnimationFrame.bind(W),ncaf=W.cancel
  /* frames: while the gate is shut a frame that is asked for, or that comes due, waits in A.q (it keeps its number, so cancelling still works) */
  /* task PCU: one browser frame request for all callbacks (B.m = next frame's list, B.c = the list running now; ids from 2^30 up so they never meet the browser's own); UI.pcuRaf=false = one request each, as before */
  const B={m:new Map(),c:null,n:1<<30,nid:0};A.pcu=B;const pcuOff=()=>{try{return UI.pcuRaf===false}catch(e){return false}};
- const pcuFire=function(t){B.nid=0;const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
- W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}if(typeof f==='function'&&!pcuOff()){const id=++B.n;B.m.set(id,f);if(!B.nid)B.nid=nraf(pcuFire);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};
- W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;if(id>=(1<<30)&&!A.al.has(id)){if(!B.m.delete(id)&&B.c)B.c.delete(id);if(!B.m.size&&B.nid){ncaf(B.nid);B.nid=0}return}const a=A.al.get(id);if(a!=null){A.al.delete(id);ncaf(a);return}if(id>0)ncaf(id)};
+ const pcuFire=function(t){B.nid=0;const F=B.f;if(F&&F.size){B.f=new Map();for(const[id,f]of F){if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
+ W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}if(typeof f==='function'&&!pcuOff()){const id=++B.n;if(B.wf){B.wf=0;B.f.set(id,f)}else B.m.set(id,f);if(!B.nid)B.nid=nraf(pcuFire);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};
+ B.f=new Map();B.wf=0;/* pcuFirst goes through the page's whole requestAnimationFrame chain (the report's timers and names), and the innermost one puts it in front */W.pcuFirst=function(f){let o=false;try{o=UI.pcuFirst===false}catch(e){}if(o)return W.requestAnimationFrame(f);B.wf=1;try{return W.requestAnimationFrame(f)}finally{B.wf=0}};
+ W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;if(id>=(1<<30)&&!A.al.has(id)){if(B.f.delete(id))return;if(!B.m.delete(id)&&B.c)B.c.delete(id);if(!B.m.size&&B.nid){ncaf(B.nid);B.nid=0}return}const a=A.al.get(id);if(a!=null){A.al.delete(id);ncaf(a);return}if(id>0)ncaf(id)};
  A.open=function(){A.gate=false;const L=[...A.q];A.q.clear();for(const[id,f]of L){const nid=nraf(function(t){A.al.delete(id);if(A.gate){A.q.set(id,f);return}f(t)});A.al.set(id,nid)}};
  A.pump=function(){const L=[...A.q];A.q.clear();const t=performance.now();for(const[,f]of L){try{f(t)}catch(e){console.error('AudioLab frame',e)}}};
  /* repeating timers: remembered, so they can be taken away and put back with the same number */
@@ -8683,7 +8684,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.054',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.055',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -28642,7 +28643,7 @@ function lfT1Line(b){b=Math.max(0,b||0);const left=Math.max(0,secOf(songEnd())-s
   return tx}
 function lfT1Fade(){const e=DST1.sub;if(!e||!e.firstChild)return;const box=e.parentElement,R=box.getBoundingClientRect();if(!R.width||!box.offsetWidth)return;const r=document.createRange();r.selectNodeContents(e);const k=box.offsetWidth/R.width,end=Math.min(r.getBoundingClientRect().right,e.getBoundingClientRect().right);
   box.style.setProperty('--lft1',Math.max(0,(end-R.left)*k-box.clientLeft-7+2).toFixed(1)+'px')}/* 7 px: where the lines start inside the box; 2 px of air after the text */
-{const _t=dsT1Tick;dsT1Tick=function(b){_t(b);const e=DST1.sub;if(!e||!DST1.on)return;const tx=lfT1Line(b);if(!DST1.ro&&window.ResizeObserver){DST1.ro=new ResizeObserver(()=>requestAnimationFrame(lfT1Fade));DST1.ro.observe(e);DST1.ro.observe(e.parentElement)}if(tx!==DST1.lf||e.textContent!==tx){DST1.lf=tx;e.textContent=tx;e.title=tx;requestAnimationFrame(lfT1Fade)}}}
+{const _t=dsT1Tick;dsT1Tick=function(b){_t(b);const e=DST1.sub;if(!e||!DST1.on)return;const tx=lfT1Line(b);if(!DST1.ro&&window.ResizeObserver){DST1.ro=new ResizeObserver(()=>(window.pcuFirst||requestAnimationFrame)(lfT1Fade));DST1.ro.observe(e);DST1.ro.observe(e.parentElement)}if(tx!==DST1.lf||e.textContent!==tx){DST1.lf=tx;e.textContent=tx;e.title=tx;(window.pcuFirst||requestAnimationFrame)(lfT1Fade)}}}
 dsT1Init();
 /* task DS-P2 (lane A, design round 2, PN3, PV3, PG1): piano roll notes with a crisp edge, lit top and name inside,
    velocity as bars with their value, other tracks' notes as faint outlines. Drawn with the piano roll (only on change). */
@@ -41556,8 +41557,8 @@ function pfbTick(){PFB.raf=0;const d=typeof p1pDev==='function'?p1pDev():null;
     for(let i=0;i<PFB.box.length;i++){const T=PFB.els[i],bx=PFB.box[i],H=T?pfbHost(T):PFB.L;if(bx.parentNode!==H){H.appendChild(bx);PFB.last[i]=''}const R=T&&pfbRect(T,H),s=R?R.join(','):'';if(s===PFB.last[i])continue;PFB.last[i]=s;
       if(!R){bx.classList.remove('on');continue}bx.style.transform='translate('+R[0]+'px,'+R[1]+'px)';bx.style.width=R[2]+'px';bx.style.height=R[3]+'px';bx.classList.add('on')}}
   catch(e){console.error('Fortuan 4:2:1 Push focus',e);pfbHide()}
-  PFB.raf=requestAnimationFrame(pfbTick)}
-function pfbKick(){clearTimeout(PFB.to);PFB.to=0;if(!PFB.raf)PFB.raf=requestAnimationFrame(pfbTick)}
+  PFB.raf=(window.pcuFirst||requestAnimationFrame)(pfbTick)}
+function pfbKick(){clearTimeout(PFB.to);PFB.to=0;if(!PFB.raf)PFB.raf=(window.pcuFirst||requestAnimationFrame)(pfbTick)}
 setTimeout(pfbKick,1500);
 /* end of task PFB */
 /* the Push 1 block on the page: the brightness sliders, grouped */
@@ -60379,8 +60380,8 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  function lspPass(){tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  /* a change is taken up in the very next frame (a fader cap being dragged is followed at the screen's own rate), and once more when a short motion has ended */
  /* task LSP 8: only the room where something changed is worked through; a click, a key, a resize or a new look goes round all of them */
- function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=requestAnimationFrame(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
- function lspSoon2(){for(const q of ROOMS)if(q.late){q.late=false;q.hot=true}if(!tA)tA=requestAnimationFrame(lspPass)}
+ function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=(window.pcuFirst||requestAnimationFrame)(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
+ function lspSoon2(){for(const q of ROOMS)if(q.late){q.late=false;q.hot=true}if(!tA)tA=(window.pcuFirst||requestAnimationFrame)(lspPass)}
  /* task LSP 23 (Ilja, 8 Dec 21:38): resizing the tracks left the lights behind (ghosting): the room's new size was seen after layout, and its
     lights were placed one frame later, by then for rows that had moved again. Now a room that changed size is relit right here, after this
     frame's layout and before its paint, so the lights move in the same frame as the rows. No extra work: the same pass, only earlier; the
