@@ -11,3 +11,4 @@ v1.009 Frosting works: at Heavy the glass behind windows, sheets and the track h
 1.034: Mixer background is smooth glossy glass (no dotted grain).
 v1.035: Mixer background is now a matte leather texture lit from the top, drawn once at start (no live filters).
 v1.036: Lighter while the page struggles: spectrum overlay, Map strip, parameter scan and hex animation step down only under ~40 fps; header pan scopes measured in one layout (UI.pr4Lo / UI.pr4Pns = false for the old way).
+v1.037: Device pictures (EQ, compressor and the like) are drawn at the start of each frame, which halves the page work of a frame in the headless test.
