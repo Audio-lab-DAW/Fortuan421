@@ -95,4 +95,23 @@ rep(A7, "if(k!==ASCY.k||n-ASCY.t>2000){ASCY.k=k;ASCY.t=n;const ms=()=>{const ab=
  "/* task PCU 7: measured at the front of the next frame (one frame late while zooming) instead of forcing a style pass in drawArr */"
  "if(ASCY.v!=null&&window.pcuFirst&&UI.pcuFirst!==false){if(!ASCY.q){ASCY.q=1;window.pcuFirst(()=>{ASCY.q=0;ms();try{dirty=true}catch(e){}})}}else ms()}return ASCY.v}", "task PCU 7")
 
+
+# 9. (Ilja's 1.050 reports 10 Dec 23:18/23:19, Mac traces: every page freeze over 400 ms (0.5 to 1.3 s, after Stop, on clicks) is one main-thread
+#    task posted by audioWorklet.addModule of an OfflineAudioContext. Chrome runs ALL offline contexts' worklets on one shared thread; making a
+#    new offline context's worklet waits (blocking the page) until that thread finishes the render it is doing (the loudness Map renders the song
+#    piece by piece, about 1 s each). Now addModule on an offline context waits, without blocking, until no offline render is running.
+#    UI.pcuOff=false = as before. Also inserted before the page's own startRendering wrappers so it counts only the real render.
+A9 = "let UNDO=[],REDO=[],saveT=null;"
+rep(A9, "/* task PCU 9: an offline context's addModule waits (async) while another offline render runs on Chrome's shared offline worklet thread */\n"
+ "{const OP=window.OfflineAudioContext&&OfflineAudioContext.prototype,AW=window.AudioWorklet&&AudioWorklet.prototype,D=window.BaseAudioContext&&Object.getOwnPropertyDescriptor(BaseAudioContext.prototype,'audioWorklet');"
+ "if(OP&&AW&&D&&D.get&&OP.startRendering&&AW.addModule){const Q=window.PCUOFF={on:new Set(),wait:[],ofw:new WeakSet(),held:0,ms:0,renders:0};"
+ "const busy=()=>{for(const c of Q.on){if(c.state==='running')return true}return false};"
+ "const flush=()=>{if(busy()||!Q.wait.length)return;const L=Q.wait;Q.wait=[];for(const f of L)f()};Q.flush=flush;"
+ "const g=D.get;Object.defineProperty(BaseAudioContext.prototype,'audioWorklet',{configurable:true,enumerable:D.enumerable,get(){const w=g.call(this);try{if(w&&this instanceof OfflineAudioContext)Q.ofw.add(w)}catch(e){}return w}});"
+ "const sr=OP.startRendering;OP.startRendering=function(){const c=this;Q.renders++;Q.on.add(c);const fin=()=>{Q.on.delete(c);try{c.removeEventListener('statechange',flush)}catch(e){}flush()};try{c.addEventListener('statechange',flush)}catch(e){}"
+ "let p;try{p=sr.apply(this,arguments)}catch(e){fin();throw e}Promise.resolve(p).then(fin,fin);return p};"
+ "const am=AW.addModule;AW.addModule=function(){const me=this,a=arguments;let off=false;try{off=typeof UI==='object'&&UI&&UI.pcuOff===false}catch(e){}"
+ "if(off||!Q.ofw.has(me)||!busy())return am.apply(me,a);Q.held++;const t0=performance.now();"
+ "return new Promise((res,rej)=>{let ok=false;const go=()=>{if(ok)return;ok=true;Q.ms+=performance.now()-t0;try{res(am.apply(me,a))}catch(e){rej(e)}};Q.wait.push(go);setTimeout(go,8000)})}}}\n" + A9, "task PCU 9:")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
