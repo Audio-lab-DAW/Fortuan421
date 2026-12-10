@@ -8665,7 +8665,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.986',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.987',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40201,7 +40201,7 @@ function p1wAt(fx,x,y,ms){const tri=(u)=>u<=0||u>=1?0:u<.35?u/.35:(1-u)/.65;
   if(fx.k==='sc'){if(y%2)return 0;return tri((ms-(y>>1)*28)/(fx.ms-84))}
   return 0}
 function p1wStart(d,k){if(!d||!d.p1||ctlOff(d))return;if(UI.p1&&UI.p1.nowave)return;
-  if(P1W.fx&&P1W.d&&P1W.d!==d)p1wEnd();clearTimeout(P1W.rt);P1W.rt=0;P1W.d=d;P1W.fx={k,t0:performance.now(),ms:k==='acc'?200:k==='sc'?260:230};P1W.n++;
+  if(P1W.fx&&P1W.d&&P1W.d!==d)p1wEnd();clearTimeout(P1W.rt);P1W.rt=0;P1W.d=d;P1W.fx={k,t0:performance.now(),ms:k==='acc'?200:k==='sc'?260:230};P1W.n++;try{console.info('[Push cue]',{acc:'accent flash',sc:'scales stairs',up:'octave up wave',dn:'octave down wave'}[k],'v'+VERSION,'octave '+p1S().oct)}catch(e){}/* task P1W3: one line per cue, to check on the Mac (View > Toggle Developer Tools) */
   p1wTick();if(!P1W.iv)P1W.iv=setInterval(p1wTick,P1W.T)}
 function p1wSend(d,n,c){P1W.own=true;try{p1Send(d,[0x90,n,c])}finally{P1W.own=false}}
 function p1wTick(){const d=P1W.d,fx=P1W.fx;if(!d||!d.p1||ctlOff(d)||CTL.devs.get(d.id)!==d){p1wEnd(true);return}
