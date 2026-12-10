@@ -27,7 +27,7 @@ function pfbShowDev(sel){requestAnimationFrame(()=>requestAnimationFrame(()=>{tr
     else if(t0&&Array.isArray(t0.fx)&&t0.fx.length>nf){const f=t0.fx[t0.fx.length-1];pfbShowDev('.dev[data-d="fx"][data-id="'+CSS.escape(f.id)+'"]');PFB.key=''}}
   catch(e){console.error('Fortuan 4:2:1 Push focus',e)}return r}}
 /* the focus box */
-const PFB_CSS=`#pfbL{position:fixed;left:0;top:0;width:1000px;height:0;z-index:2147483000;pointer-events:none}
+const PFB_CSS=`#pfbL{position:fixed;left:0;top:0;width:1000px;height:0;z-index:8000;pointer-events:none}
 #pfbL>i{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid #3d8bff;border-radius:7px;box-shadow:0 0 0 1px rgba(61,139,255,.12),0 0 9px rgba(61,139,255,.28);pointer-events:none;opacity:0;transition:opacity .12s linear;will-change:transform;display:block}
 #pfbL>i.on{opacity:1}`;
 function pfbLayer(){if(PFB.L&&PFB.L.isConnected)return PFB.L;const st=document.createElement('style');st.id='pfbCss';st.textContent=PFB_CSS;document.head.appendChild(st);

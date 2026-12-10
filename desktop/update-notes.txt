@@ -1,3 +1,4 @@
+v1.008 Push: the blue Push box now sits behind menus, dialogs and the start screen (still over the page and device windows); the 1/16t (rate) button no longer flashes in Note mode unless Repeat is on.
 v1.007 Push 1: press Play twice quickly to stop and go back to where you started playing (or to the song start).
 v1.006 Push: Session and Note are one pair (Session again goes back to Note; only the one you are in is lit); a pressed or played pad lights at full brightness even with the pad brightness on Low or Medium.
 v1.005 Push mixer mode: Master and Stop are dark; Master lights only just under clipping and Stop only while the master clips; the button columns' line is truly off between moves.
