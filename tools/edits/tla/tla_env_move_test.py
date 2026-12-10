@@ -27,12 +27,14 @@ with sync_playwright() as p:
   print(ev(pg,"""(async()=>{const A=window.__A,B=window.__B;arr.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1,button:0,buttons:0,clientX:0,clientY:0}));await new Promise(r=>setTimeout(r,200));
     return JSON.stringify({A:A.clips[0].env.vol,B:B.clips[0].env.vol.map(q=>[q.b,+q.v.toFixed(2)]),lanesB:B.lanes})})()"""))
   print(ev(pg,"(()=>{undo();return JSON.stringify({A:S.tracks[0].clips[0].env.vol.length,B:(S.tracks[1].clips[0].env||{}).vol})})()") if ev(pg,"(()=>typeof undo)()")=='function' else 'no undo fn')
-  print('toP',ev(pg,"""(async()=>{const A=S.tracks[0];A.clips[0].env={vol:[{b:0,v:.3},{b:2,v:.9},{b:4,v:.3}]};const pid='t:'+A.id+':pan';S.pauto[pid]=[{b:0,v:.5},{b:8,v:.5}];A.lanes=['vol','p:'+pid];V.x=-1;V.ppb=40;V.th=60;layoutRows();renderHeaders();dirty=true;await new Promise(r=>setTimeout(r,300));
-    const R=arr.getBoundingClientRect(),z=ZOOM,cl=(x,y)=>({clientX:R.left+x*z,clientY:R.top+y*z}),o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1};const ia=S.tracks.indexOf(A),top=AY+TRY[ia]+V.th-V.y;
-    const gx=X0+(1-V.x)*V.ppb,gy=top+5;const cur=(()=>{arr.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,buttons:0,...cl(gx,gy)}));return arr.style.cursor})();
-    arr.dispatchEvent(new PointerEvent('pointerdown',{...o,...cl(gx,gy)}));arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(gx+20,gy+40)}));const y2=top+LH+LH/2;arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(X0+(3-V.x)*V.ppb,y2)}));
-    await new Promise(r=>setTimeout(r,200));const live=S.pauto[pid].length;arr.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,...cl(0,0)}));
-    return JSON.stringify({cur,live,P:S.pauto[pid].map(q=>[q.b,+q.v.toFixed(2)]),env:A.clips[0].env.vol.length,lanes:A.lanes})})()"""))
-  pg.wait_for_timeout(300);pg.screenshot(path='/tmp/tlat/bar.png')
+  print('free',ev(pg,"""(async()=>{const A=S.tracks[0];A.clips[0].env={vol:[{b:0,v:.3},{b:2,v:.9},{b:4,v:.3}]};A.lanes=['vol'];V.x=-1;V.ppb=40;V.th=60;layoutRows();renderHeaders();dirty=true;await new Promise(r=>setTimeout(r,300));
+    const R=arr.getBoundingClientRect(),z=ZOOM,cl=(x,y)=>({clientX:R.left+x*z,clientY:R.top+y*z}),o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1};const ia=S.tracks.indexOf(A),top=AY+TRY[ia]+V.th-V.y,sl=ms=>new Promise(r=>setTimeout(r,ms));
+    const gx=X0+(1-V.x)*V.ppb,gy=top+5;arr.dispatchEvent(new PointerEvent('pointerdown',{...o,...cl(gx,gy)}));arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(gx+20,gy)}));
+    arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(X0+(18-V.x)*V.ppb,gy)}));await sl(300);const gap={n:TL.E.n,ap:TL.E.ap.length,env:A.clips[0].env.vol.length};window.__shot=1;
+    return JSON.stringify({gap})})()"""))
+  pg.wait_for_timeout(300);pg.screenshot(path='/tmp/tlat/ghost.png')
+  print('free2',ev(pg,"""(async()=>{const A=S.tracks[0];const R=arr.getBoundingClientRect(),z=ZOOM,cl=(x,y)=>({clientX:R.left+x*z,clientY:R.top+y*z}),o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1};const ia=S.tracks.indexOf(A),top=AY+TRY[ia]+V.th-V.y,sl=ms=>new Promise(r=>setTimeout(r,ms));
+    arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(X0+(5-V.x)*V.ppb,top+5)}));await sl(100);const mid=A.clips[0].env.vol.map(q=>[q.b,+q.v.toFixed(2)]);arr.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,...cl(0,0)}));
+    return JSON.stringify({mid,after:A.clips[0].env.vol.map(q=>[q.b,+q.v.toFixed(2)])})})()"""))
   b.close()
 srv.kill();print('errors',errs[:8])
