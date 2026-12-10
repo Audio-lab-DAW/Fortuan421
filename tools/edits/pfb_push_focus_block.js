@@ -41,7 +41,9 @@ function pfbDevEls(){const fx=document.getElementById('fxin'),out=[];if(!fx)retu
 function pfbPlan(d){const b=p1b(d),B=d.p1.br,T=[],t=curT(),sel=t&&S.tracks.includes(t)?t:null,fx=document.getElementById('fxin'),clipH=document.getElementById('hdrclip')||document.getElementById('hdrcol');
   const mixOpen=!!document.querySelector('#mixWin:not([hidden])');
   /* v2 (Ilja, 10 Dec 03:13): only the header of the track the Push works on (not across the clips); with the Mixer open, one box exactly around the Mixer */
-  const mixW=mixOpen?document.getElementById('mixWin'):null,row=ts=>{const h=pfbHdr(ts[0].id);if(h)T.push({els:[h],clip:clipH,under:mixW})};if(mixW)T.push({els:[mixW]});
+  const mixW=mixOpen?document.getElementById('mixWin'):null,row=ts=>{const h=pfbHdr(ts[0].id);if(h)T.push({els:[h],clip:clipH,under:mixW})};
+  /* v3 (Ilja, 10 Dec 06:46): in the Mixer only the channels the Push works on (the 8-strip bank in volume / pan, else the selected track's strip), not the whole Mixer */
+  if(mixW){const ts=(b.em==='vol'||b.em==='pan')?p1bRow(d).filter(Boolean):sel?[sel]:[],m=ts.map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')})}
   if(B){if(!$('#ib').hidden){const sh=document.querySelector('#ib>.sheet');if(sh)T.push({els:[sh]})}
     if(sel)row([sel]);
     if(B.kind==='pre'){try{const D=pbrPDevs(),x=D[clamp(B.dv,0,D.length-1)];const el=x&&fx&&(x.mode==='inst'?fx.querySelector('.dev[data-d="inst"]'):fx.querySelector('.dev[data-d="fx"][data-id="'+CSS.escape(x.f.id)+'"]'));if(el)T.push({els:[el],clip:fx})}catch(e){}}

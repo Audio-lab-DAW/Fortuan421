@@ -121,7 +121,8 @@ try{for(const id of CT.keys())pmxWrap(id)}catch(e){}
 setTimeout(()=>{try{pmxWatch();pmxSync()}catch(e){}},0);
 /* the blue Push focus box (task PFB's layer): around the whole Mixer, and around the 8 strips the pads show */
 if(typeof pfbPlan==='function'&&typeof pfbKey==='function'){const _pl=pfbPlan,_k=pfbKey;
-  pfbPlan=function(d){if(!pmxOn(d))return _pl.apply(this,arguments);const w=document.getElementById('mixWin'),T=[];if(w&&!w.hidden)T.push({els:[w]});
+  /* (task PFB v3, Ilja 10 Dec 06:46: only the 8 strips the Push works on, plus the track header box; no box round the whole Mixer) */
+  pfbPlan=function(d){if(!pmxOn(d))return _pl.apply(this,arguments);const T=(_pl.apply(this,arguments)||[]).filter(x=>x&&x.under!==undefined&&x.els&&x.els[0]&&x.els[0].matches&&x.els[0].matches('#hdrin .hdr')).slice(0,1);
     const m=p1bRow(d).map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')});return T};
   pfbKey=function(d){return _k.apply(this,arguments)+'|pmx'+(pmxOn(d)?1:0)}}
 {const st=document.createElement('style');st.textContent=(typeof pfbPlan==='function'?'':'#mixWin.p1mxOn{outline:1.5px solid #3d8bff;outline-offset:1px}')+

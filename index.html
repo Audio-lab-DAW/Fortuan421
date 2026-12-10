@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.023',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.024',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41360,7 +41360,9 @@ function pfbDevEls(){const fx=document.getElementById('fxin'),out=[];if(!fx)retu
 function pfbPlan(d){const b=p1b(d),B=d.p1.br,T=[],t=curT(),sel=t&&S.tracks.includes(t)?t:null,fx=document.getElementById('fxin'),clipH=document.getElementById('hdrclip')||document.getElementById('hdrcol');
   const mixOpen=!!document.querySelector('#mixWin:not([hidden])');
   /* v2 (Ilja, 10 Dec 03:13): only the header of the track the Push works on (not across the clips); with the Mixer open, one box exactly around the Mixer */
-  const mixW=mixOpen?document.getElementById('mixWin'):null,row=ts=>{const h=pfbHdr(ts[0].id);if(h)T.push({els:[h],clip:clipH,under:mixW})};if(mixW)T.push({els:[mixW]});
+  const mixW=mixOpen?document.getElementById('mixWin'):null,row=ts=>{const h=pfbHdr(ts[0].id);if(h)T.push({els:[h],clip:clipH,under:mixW})};
+  /* v3 (Ilja, 10 Dec 06:46): in the Mixer only the channels the Push works on (the 8-strip bank in volume / pan, else the selected track's strip), not the whole Mixer */
+  if(mixW){const ts=(b.em==='vol'||b.em==='pan')?p1bRow(d).filter(Boolean):sel?[sel]:[],m=ts.map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')})}
   if(B){if(!$('#ib').hidden){const sh=document.querySelector('#ib>.sheet');if(sh)T.push({els:[sh]})}
     if(sel)row([sel]);
     if(B.kind==='pre'){try{const D=pbrPDevs(),x=D[clamp(B.dv,0,D.length-1)];const el=x&&fx&&(x.mode==='inst'?fx.querySelector('.dev[data-d="inst"]'):fx.querySelector('.dev[data-d="fx"][data-id="'+CSS.escape(x.f.id)+'"]'));if(el)T.push({els:[el],clip:fx})}catch(e){}}
@@ -41560,7 +41562,8 @@ try{for(const id of CT.keys())pmxWrap(id)}catch(e){}
 setTimeout(()=>{try{pmxWatch();pmxSync()}catch(e){}},0);
 /* the blue Push focus box (task PFB's layer): around the whole Mixer, and around the 8 strips the pads show */
 if(typeof pfbPlan==='function'&&typeof pfbKey==='function'){const _pl=pfbPlan,_k=pfbKey;
-  pfbPlan=function(d){if(!pmxOn(d))return _pl.apply(this,arguments);const w=document.getElementById('mixWin'),T=[];if(w&&!w.hidden)T.push({els:[w]});
+  /* (task PFB v3, Ilja 10 Dec 06:46: only the 8 strips the Push works on, plus the track header box; no box round the whole Mixer) */
+  pfbPlan=function(d){if(!pmxOn(d))return _pl.apply(this,arguments);const T=(_pl.apply(this,arguments)||[]).filter(x=>x&&x.under!==undefined&&x.els&&x.els[0]&&x.els[0].matches&&x.els[0].matches('#hdrin .hdr')).slice(0,1);
     const m=p1bRow(d).map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')});return T};
   pfbKey=function(d){return _k.apply(this,arguments)+'|pmx'+(pmxOn(d)?1:0)}}
 {const st=document.createElement('style');st.textContent=(typeof pfbPlan==='function'?'':'#mixWin.p1mxOn{outline:1.5px solid #3d8bff;outline-offset:1px}')+
