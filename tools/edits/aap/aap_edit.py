@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""task AAP: automation ＋ (add lane, searchable, ranked) and the automation button's settings menu. Idempotent. Usage: python3 aap_edit.py <repo> [version]"""
+import sys,os
+root=sys.argv[1] if len(sys.argv)>1 else '.'
+here=os.path.dirname(os.path.abspath(__file__))
+p=os.path.join(root,'index.html');s=open(p,encoding='utf-8').read()
+def rep(a,b,n=1):
+    global s
+    if b in s:return
+    c=s.count(a)
+    if c!=n:raise SystemExit('anchor count %d!=%d: %s'%(c,n,a[:80]))
+    s=s.replace(a,b)
+# "last moved" stamps: only when a value really changed by hand (pmScan already finds the change)
+rep("let PSEL={id:null,set:new Set()};let PAR=null,PAT=0,PD=null,PAREG=new Map(),PALAST=new Map(),PASESS=new Map();",
+    "let PSEL={id:null,set:new Set()};let PAR=null,PAT=0,PD=null,PAREG=new Map(),PALAST=new Map(),PASESS=new Map(),AAPT=new Map();")
+rep("    if(MAC.learn)macLearn(e,last,n);if(!e.id.startsWith('x:'))macFollow(e,n);\n    if(paArmed(e.owner))paRec(e.id,n,now);else if(!d&&aqoUser(now)",
+    "    if(MAC.learn)macLearn(e,last,n);if(!e.id.startsWith('x:'))macFollow(e,n);if(!d&&aqoUser(now))AAPT.set(e.id,now);\n    if(paArmed(e.owner))paRec(e.id,n,now);else if(!d&&aqoUser(now)")
+# the ＋ on the first (top) lane of each track, at its right end
+rep("${(t.lanes||[]).map(k=>`<div class=\"lhd${aqoLaneOff(t,k)?' aqof':''}\"","${(t.lanes||[]).map((k,li)=>`<div class=\"lhd${aqoLaneOff(t,k)?' aqof':''}\"")
+rep("<button data-la=\"x\" title=\"Hide lane\">✕</button><i class=\"lrz\" title=\"Drag to make all lanes taller or shorter\"></i></div>`).join('')}`).join('')+",
+    "<button data-la=\"x\" title=\"Hide lane\">✕</button>${li===0?aapBtn(t):''}<i class=\"lrz\" title=\"Drag to make all lanes taller or shorter\"></i></div>`).join('')}`).join('')+")
+rep("'#hdrin .hdr .lnb':'Automation lanes|Click to open or close the lanes under this track. Right-click to choose which lanes, and to switch Read and Write.|autlanes',",
+    "'#hdrin .hdr .lnb':'Automation lanes|Click to open or close the lanes under this track. Add a lane with the ＋ at the top right of its lanes. Right-click for automation settings.|autlanes',")
+blk=open(os.path.join(here,'aap_block.js'),encoding='utf-8').read().rstrip('\n')+'\n';A='/* ===== task AAP (10 Dec 2026';Z='/* ===== end of task AAP ===== */\n'
+if A in s:
+    i=s.index(A);j=s.index(Z,i)+len(Z);s=s[:i]+blk+s[j:]
+else:
+    k=s.index("\n}\n\n{const u=document.querySelector('#bUndo')")+1;s=s[:k]+blk+s[k:]
+if len(sys.argv)>2:
+    import re;s=re.sub(r"VERSION='\d+\.\d+'","VERSION='%s'"%sys.argv[2],s,count=1)
+open(p,'w',encoding='utf-8').write(s);print('ok')
