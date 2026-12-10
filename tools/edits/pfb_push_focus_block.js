@@ -32,7 +32,8 @@ function pfbShowDev(sel){requestAnimationFrame(()=>requestAnimationFrame(()=>{tr
    itself (track header, device) sit in a page-level layer under every window (windows start at z-index 50). */
 const PFB_CSS=`#pfbL{position:fixed;left:0;top:0;width:1000px;height:0;z-index:45;pointer-events:none}
 .pfbB{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid #3d8bff;border-radius:7px;box-shadow:0 0 0 1px rgba(61,139,255,.12),0 0 9px rgba(61,139,255,.28);pointer-events:none;opacity:0;transition:opacity .12s linear;will-change:transform;display:block;z-index:2147483000;margin:0;padding:0}
-.pfbB.on{opacity:1}`;
+.pfbB.on{opacity:1}
+.pfbP{position:absolute;left:0;top:0;width:1000px;height:0;margin:0;padding:0;border:0;pointer-events:none;visibility:hidden;display:block}`;
 function pfbLayer(){if(PFB.L&&PFB.L.isConnected)return PFB.L;if(!document.getElementById('pfbCss')){const st=document.createElement('style');st.id='pfbCss';st.textContent=PFB_CSS;document.head.appendChild(st)}
   const L=document.createElement('div');L.id='pfbL';L.setAttribute('aria-hidden','true');document.body.appendChild(L);
   for(const b of PFB.box||[])b.remove();PFB.L=L;PFB.box=[];for(let i=0;i<4;i++){const b=document.createElement('i');b.className='pfbB';L.appendChild(b);PFB.box.push(b)}PFB.last=[];return L}
@@ -48,7 +49,7 @@ function pfbPlan(d){const b=p1b(d),B=d.p1.br,T=[],t=curT(),sel=t&&S.tracks.inclu
   /* v2 (Ilja, 10 Dec 03:13): only the header of the track the Push works on (not across the clips); with the Mixer open, one box exactly around the Mixer */
   const mixW=mixOpen?document.getElementById('mixWin'):null,row=ts=>{const h=pfbHdr(ts[0].id);if(h)T.push({els:[h],clip:clipH,under:mixW})};
   /* v3 (Ilja, 10 Dec 06:46): in the Mixer only the channels the Push works on (the 8-strip bank in volume / pan, else the selected track's strip), not the whole Mixer */
-  if(mixW){const ts=(b.em==='vol'||b.em==='pan')?p1bRow(d).filter(Boolean):sel?[sel]:[],m=ts.map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')})}
+  if(mixW){const ts=(b.em==='vol'||b.em==='pan')?p1bRow(d).filter(Boolean):sel?[sel]:[],m=ts.map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs'),stop:document.querySelector('#mixWin .mx.master')})}
   if(B){if(!$('#ib').hidden){const sh=document.querySelector('#ib>.sheet');if(sh)T.push({els:[sh]})}
     if(sel)row([sel]);
     if(B.kind==='pre'){try{const D=pbrPDevs(),x=D[clamp(B.dv,0,D.length-1)];const el=x&&fx&&(x.mode==='inst'?fx.querySelector('.dev[data-d="inst"]'):fx.querySelector('.dev[data-d="fx"][data-id="'+CSS.escape(x.f.id)+'"]'));if(el)T.push({els:[el],clip:fx})}catch(e){}}
@@ -63,14 +64,21 @@ function pfbRect(T,H){let l=1e9,tp=1e9,r=-1e9,bt=-1e9;for(const e of T.els){cons
   /* a header under the Mixer window gets no box (it would float on the Mixer) */
   if(T.under&&!T.under.hidden){const u=T.under.getBoundingClientRect();if(u.width&&l<u.right&&r>u.left&&tp<u.bottom&&bt>u.top)return null}
   if(T.clip){const c=T.clip.getBoundingClientRect();if(c.width&&c.height){l=Math.max(l,c.left);r=Math.min(r,c.right);tp=Math.max(tp,c.top);bt=Math.min(bt,c.bottom)}}
+  /* strips scrolled under the pinned Master channel are hidden: the box ends at the Master's left edge */
+  if(T.stop){const m=T.stop.getBoundingClientRect();if(m.width&&m.left>l&&m.left<r)r=m.left}
   l=Math.max(l,0);tp=Math.max(tp,0);r=Math.min(r,innerWidth);bt=Math.min(bt,innerHeight);if(r-l<6||bt-tp<6)return null;
   /* the page is zoomed (Settings > scale: zoom on <html>), so the layer's own px differ from the measured ones: divide by the measured
      factor; edges snapped to whole device pixels, 1 px outside the element */
-  const dp=window.LSP_DPR||devicePixelRatio||1,sn=v=>Math.round(v*dp)/dp,k=pfbK();l=sn(l-1);tp=sn(tp-1);r=sn(r+1);bt=sn(bt+1);
+  /* v5 (Ilja, 10 Dec 18:24): the Mixer window has its own zoom (.95) on top of the page scale, so each host is measured by a probe of its
+     own (1000 host-px wide, at the host's 0,0): its measured left/top is the origin, its width/1000 the host's real scale. Follows window
+     resize, strip width, page scale, window zoom and themes without knowing any of them. */
+  const dp=window.LSP_DPR||devicePixelRatio||1,sn=v=>Math.round(v*dp)/dp,P=pfbProbe(H||PFB.L).getBoundingClientRect(),k=P.width>1?P.width/1000:1;l=sn(l-1);tp=sn(tp-1);r=sn(r+1);bt=sn(bt+1);
   /* inside a window: relative to the window's padding box */
-  let ox=0,oy=0;if(H&&H!==PFB.L){const h=H.getBoundingClientRect();ox=h.left+H.clientLeft*k;oy=h.top+H.clientTop*k}
+  const ox=P.left,oy=P.top;
   return[+((l-ox)/k).toFixed(3),+((tp-oy)/k).toFixed(3),+((r-l)/k).toFixed(3),+((bt-tp)/k).toFixed(3)]}
 /* measured px per layer px: the layer is 1000 layer-px wide (no paint), its measured width gives the page zoom */
+const PFBP=new WeakMap();
+function pfbProbe(H){if(H===PFB.L)return H;let p=PFBP.get(H);if(!p||p.parentNode!==H){p=document.createElement('i');p.className='pfbP';p.setAttribute('aria-hidden','true');H.appendChild(p);PFBP.set(H,p)}return p}
 function pfbK(){const L=PFB.L;if(!L)return 1;const w=L.getBoundingClientRect().width;return w>1?w/1000:1}
 function pfbHide(){for(let i=0;i<PFB.box.length;i++)if(PFB.last[i]){PFB.last[i]='';PFB.box[i].classList.remove('on')}PFB.key=''}
 function pfbTick(){PFB.raf=0;const d=typeof p1pDev==='function'?p1pDev():null;

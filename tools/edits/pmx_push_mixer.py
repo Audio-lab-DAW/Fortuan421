@@ -123,7 +123,7 @@ setTimeout(()=>{try{pmxWatch();pmxSync()}catch(e){}},0);
 if(typeof pfbPlan==='function'&&typeof pfbKey==='function'){const _pl=pfbPlan,_k=pfbKey;
   /* (task PFB v3, Ilja 10 Dec 06:46: only the 8 strips the Push works on, plus the track header box; no box round the whole Mixer) */
   pfbPlan=function(d){if(!pmxOn(d))return _pl.apply(this,arguments);const T=(_pl.apply(this,arguments)||[]).filter(x=>x&&x.under!==undefined&&x.els&&x.els[0]&&x.els[0].matches&&x.els[0].matches('#hdrin .hdr')).slice(0,1);
-    const m=p1bRow(d).map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')});return T};
+    const m=p1bRow(d).map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs'),stop:document.querySelector('#mixWin .mx.master')});return T};
   pfbKey=function(d){return _k.apply(this,arguments)+'|pmx'+(pmxOn(d)?1:0)}}
 {const st=document.createElement('style');st.textContent=(typeof pfbPlan==='function'?'':'#mixWin.p1mxOn{outline:1.5px solid #3d8bff;outline-offset:1px}')+
   '#mixWin>.fwh #p1mxB{order:-1;margin-right:6px;gap:5px}#mixWin>.fwh #p1mxB svg{width:14px;height:14px}#mixWin>.fwh #p1mxB.on{color:#7fb8ff}#mixWin>.fwh #p1mxB[hidden]{display:none!important}';document.head.appendChild(st)}
