@@ -146,6 +146,7 @@ struct BusNode {
     std::vector<ClipEnv> cenv;               // task NB 1.25: the MIDI clips' envelopes and fades (empty when none), sorted by start
     bool isSource() const { return inst || hasSrc || !aclips.empty(); }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
+    uint32_t liveOns = 0;                    // task SLF: live keys pressed so far (a Note modulator restarts on a new one)
     int userDelay = -1;                      // the delay the scene asked for; prepare() adds the instruments' alignment
     int ownLat = 0;                          // task NB defaults (NP 5): the source's own latency (instrument + devices), set by prepare()
     // task NB H29 (lane J's timing nudge, v0.471): this node's nudge in samples (the early shift plus its path's own nudges,
