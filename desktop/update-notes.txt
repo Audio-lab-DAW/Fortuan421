@@ -62,3 +62,4 @@ v1.084: Automation editor: the graph in the window is editable (drag dots, press
 v1.085: the grab hand shows only over the automation trim handle itself (its hit area now matches the drawn tab); an envelope's top bar shows the move cursor.
 v1.086: each clip envelope has a named bar on top (grab hand) to move it; it can be dropped on any clip of any track or on another automation lane of the same track, and nothing else reacts while it is held.
 v1.088: a moved clip envelope stays its own parameter (a Volume envelope always lands on Volume), on any clip of any track.
+v1.089: right-drag select in the arrangement follows Ctrl live: press Ctrl mid-drag to switch to the range mode (partial clips), release to go back to the box.

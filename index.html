@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.088',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.089',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9318,7 +9318,7 @@ arr.addEventListener('pointerdown',e=>{
 });
 arr.addEventListener('pointermove',e=>{
   const{x,y}=arrPt(e);
-  if(RS&&!RS.fake){if(!RS.moved&&Math.hypot(x-RS.x0,y-RS.y0)<5)return;RS.moved=true;if(!RS.alt){akMarq(x,y);return}const b=V.x+(x-X0)/V.ppb,i=clamp(trackAt(y-AY+V.y),0,S.tracks.length-1),fr=e.shiftKey,b0=Math.max(0,snapA(Math.min(RS.b0,b),fr)),b1=Math.max(b0+.0625,snapA(Math.max(RS.b0,b),fr));SELR={b0,b1,r0:RS.r0,r1:i};SELCS.clear();for(const t of rowsOf(RS.r0,i))for(const c of t.clips)if(c.start>=b0-1e-6&&c.start+c.len<=b1+1e-6)SELCS.add(c.id);selC=null;dirty=true;return}
+  if(RS&&!RS.fake){if(!RS.moved&&Math.hypot(x-RS.x0,y-RS.y0)<5)return;if(!RS.moved){RS.moved=true;RS.alt=uvAk('withClips',e)}else rsFollow(uvAk('withClips',e));/* task RSL: the Ctrl range mode follows the live key state */rsStep(x,y,e.shiftKey);return}
   if(!ad){const H=arrHit(x,y);if(x>=X0&&laneAt(x,y)){const LA0=laneAt(x,y),c0=laneClip(LA0.t,V.x+(x-X0)/V.ppb);let onH=false;if(c0&&c0.env&&c0.env[LA0.k]){const pts=c0.env[LA0.k],xx=X0+(c0.start-V.x)*V.ppb;onH=pts.some((p2,i2)=>{if(i2<1)return false;const a=pts[i2-1];return(p2.b-a.b)*V.ppb>=30&&Math.hypot(xx+(a.b+p2.b)/2*V.ppb-x,LA0.top+3+(1-(a.v+(p2.v-a.v)*crvF(.5,a.c)))*(LH-6)-y)<8})}arr.style.cursor=onH?'ns-resize':CUR_PEN;return}const hc=H.c?H.c.id:null;if(hc!==hovC){hovC=hc;dirty=true}const phx=X0+(curDisp()-V.x)*V.ppb;if(y>=TY+RUL&&y<TY+RUL+SECH){const sc=secAt(V.x+(x-X0)/V.ppb);if(sc){const xs=X0+(sc.start-V.x)*V.ppb,xe=xs+sc.len*V.ppb;arr.style.cursor=x-xs<6||xe-x<6?'ew-resize':'pointer'}else arr.style.cursor='copy';return}arr.style.cursor=FB&&x>=FB.x&&x<=FB.x+FB.w&&y>=FB.y&&y<=FB.y+FB.h?'pointer':Math.abs(x-phx)<6?'ew-resize':y<AY?'pointer':H.c?(e.altKey&&H.zone==='move'?'text':CUR[H.zone]):'grab';return}
   if(ad.k==='ajsh'&&!ajShStart(x,y))return;
   if(ad.k==='sec'||ad.k==='secnew'){const b=V.x+(x-X0)/V.ppb;
@@ -22521,6 +22521,10 @@ function akResolve(){let n=0;for(const t of S.tracks)for(const c of t.clips)if(c
 function akCommit(items){const mp=new Map(),au=items.filter(it=>!it.c.notes&&it.t.kind==='inst');for(const it of items){if(it.c.notes&&it.t.kind==='audio'){const srcT=S.tracks[it.ti]||it.t;it.t.clips=it.t.clips.filter(q=>q!==it.c);const na=akBounceInto(it.t,it.c,srcT);mp.set(it.c.id,na.id);it.c=na}}
   if(mp.size){const m=i=>mp.get(i)||i;if(SELCS.size)SELCS=new Set([...SELCS].map(m));if(selC)selC=m(selC);toast('Bouncing '+mp.size+' MIDI clip'+(mp.size>1?'s':'')+' to audio…')}if(au.length)a2dCommit(au);return mp.size+au.length}
 /* right-drag: a rectangle that selects every clip it touches, also partly (Shift adds to the selection); Alt+right-drag keeps the old range box */
+/* task RSL: right-drag select follows Ctrl live. Ctrl (withClips) = time range over the rows (SELR, partial clips); no Ctrl = box marquee. Pressing or releasing Ctrl mid-drag switches mode at once. */
+function rsStep(x,y,fr){const R=RS;if(!R||R.fake)return;R.px=x;R.py=y;if(!R.alt){akMarq(x,y);return}const b=V.x+(x-X0)/V.ppb,i=clamp(trackAt(y-AY+V.y),0,S.tracks.length-1),b0=Math.max(0,snapA(Math.min(R.b0,b),fr)),b1=Math.max(b0+.0625,snapA(Math.max(R.b0,b),fr));SELR={b0,b1,r0:R.r0,r1:i};SELCS.clear();for(const t of rowsOf(R.r0,i))for(const c of t.clips)if(c.start>=b0-1e-6&&c.start+c.len<=b1+1e-6)SELCS.add(c.id);selC=null;dirty=true}
+function rsFollow(al){const R=RS;if(!R||R.fake||!R.moved||R.alt===al)return false;R.alt=al;if(al){R.rect=null;if(R.psb!==undefined){PSEL.set=new Set(R.psb?R.psb.set:[]);PSEL.ids=R.psb&&R.psb.ids.size?R.psb.ids:null;R.psb=undefined}}else SELR=null;return true}
+for(const ty of['keydown','keyup'])window.addEventListener(ty,e=>{if(!RS||RS.fake||!RS.moved||e.repeat||!/^(Control|Alt)$/.test(e.key))return;if(rsFollow(uvAk('withClips',e)))rsStep(RS.px,RS.py,e.shiftKey)},true);
 function akMarq(x,y){const R=RS;R.px=x;R.py=y;const ax=X0+(R.b0-V.x)*V.ppb,ay=AY+R.yc0-V.y,x0=Math.min(ax,x),x1=Math.max(ax,x),y0=Math.min(ay,y),y1=Math.max(ay,y);R.rect={x0,y0,x1,y1};
   const ids=new Set(R.sh?R.base:[]);S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;for(const c of t.clips){const G=clipGeom(i,c);if(G.x<=x1&&G.x+G.w>=x0&&G.y<=y1&&G.y+G.h>=y0)ids.add(c.id)}});
   SELR=null;if(ids.size>1){SELCS=ids;selC=[...ids][0]}else{SELCS.clear();selC=ids.size?[...ids][0]:null}uvAMarq(R);dirty=true;if(!AKA)AKA=requestAnimationFrame(akAuto)}
