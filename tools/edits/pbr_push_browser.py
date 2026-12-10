@@ -32,7 +32,11 @@ blk=r"""
    7-8 the presets (columns 3 and 6 dark). Each pair shows 8 rows of its list, top row first, each row in its group's colour (darkest
    shade; the active list one shade brighter); the highlighted row is a bright bar (white in the active list) that moves as you scroll,
    and the list slides under it at the ends. Only changed pads are sent. Pads don't play while browsing (note-offs still pass);
-   pressing a lit pad (Ilja, 01:35) moves that list's highlight to the row the pad shows. The same button again closes; any other mode button closes and does its job.
+   pressing a lit pad (Ilja, 01:35) moves that list's highlight to the row the pad shows.
+   v4 (Ilja, 01:37): Browse is lit steady when its list is closed and pulses while open. In Browse the pads stay normal playing pads and
+   the highlighted preset is put on the device at once (live), so it can be played; Select keeps it (one undo step from the state before
+   Browse), leaving any other way puts every device back as it was. A Presets window on the computer screen lists the same presets,
+   highlighted in step with the Push both ways (a click picks; Use = Select, Cancel or x = leave). The same button again closes; any other mode button closes and does its job.
    A learned mapping, or another action given to the button in the Push 1 editor mapping, wins. PBR.flash(d) is the confirm flash for other code. */
 const PBR={CC:{sel:48,addfx:52,addtrk:53,dev:110,browse:111},ID:{48:'select',52:'addfx',53:'addtrk',110:'device',111:'browse'},fl:new Map(),iv:0,last:{},
   T:{dev:'Add a device',fx:'Add an effect',trk:'Add a track'},K:{110:'dev',111:'pre',52:'fx',53:'trk'},BTN:{dev:110,pre:111,fx:52,trk:53}};
@@ -42,7 +46,7 @@ function pbrList(kind){const it=[],gs=[],add=(G,mode)=>{for(const[g,col,keys] of
   if(kind==='trk'){gs.push({name:'Audio',col:'#3ecf8e',mode:'audio',first:0,n:1});it.push({k:'@audio',mode:'audio',gi:0})}
   if(kind!=='fx')add(IBG,'inst');if(kind!=='trk')add(FBG,'fx');return{it,gs}}
 /* Browse: the devices of the selected track and their presets (groups as the app's preset menus show them) */
-function pbrPDevs(){const t=curT(),out=[];if(!t||!S.tracks.includes(t))return out;if(t.inst&&t.inst.preset)out.push({mode:'inst',k:t.inst.preset,name:(PRESETS[t.inst.preset]||{}).name||'Instrument',cur:t.inst.ipk||''});
+function pbrPDevs(t){t=t||curT();const out=[];if(!t||!S.tracks.includes(t))return out;if(t.inst&&t.inst.preset)out.push({mode:'inst',k:t.inst.preset,name:(PRESETS[t.inst.preset]||{}).name||'Instrument',cur:t.inst.ipk||''});
   for(const f of t.fx||[])if(FXDEF[f.type])out.push({mode:'fx',k:f.type,f,name:FXDEF[f.type].name,cur:(f.p&&f.p.pre)||''});return out}
 function pbrPPres(x){const L=[];if(!x)return{it:L,gs:[]};
   if(x.mode==='inst'){const P=IPRE[x.k];if(P)for(const[k,v] of Object.entries(P[0])){const n=String((v&&v.n)||k),i=n.indexOf(' \u00b7 ');L.push({k,g:(v&&v.g)||(i>0?n.slice(0,i):'Presets'),n:i>0?n.slice(i+3):n})}}
@@ -55,7 +59,7 @@ PBR.KEEP=[44,45,46,47,48,62,63];
 const pbrKeep=(d,n)=>PBR.KEEP.includes(n)||n===pbrBtnOf(d.p1.br.kind);
 function pbrBlock(d,a){if(PBR.raw||!d.p1||!d.p1.br||!a||!a.length)return false;const s=a[0];
   if((s&0xF0)===0xB0)return!!(P1M.by.cc[a[1]]&&P1M.by.cc[a[1]].k==='b')&&!pbrKeep(d,a[1]);
-  if((s&0xF0)===0x90)return a[1]>=36&&a[1]<=99;/* the pads show the browser */
+  if((s&0xF0)===0x90)return d.p1.br.kind!=='pre'&&a[1]>=36&&a[1]<=99;/* the pads show the device browser; in Browse they play */
   return s===0xF0&&a[4]===4&&a[7]>=64&&a[7]<72}/* the lower row's exact-colour messages */
 function pbrHook(d){const o=d&&d.out;if(!o||o.__pbr)return;const f=o.send;o.send=function(a){if(pbrBlock(d,a))return;return f.apply(this,arguments)};o.__pbr=1}
 /* the pad picture: three lists of 8 rows; each entry {col:hex, on:bool}; act = which list is active (0 1 2) */
@@ -81,20 +85,20 @@ const pbrWin=(cur,off,n,R)=>clamp(cur<off?cur:cur>off+R-1?cur-R+1:off,0,Math.max
 function pbrPres(x){const out=[{k:null,n:'Default'}];if(x.mode==='inst'){const P=IPRE[x.k];if(P)for(const[k,v] of Object.entries(P[0]))out.push({k,n:(v&&v.n)||k})}
   else if(x.mode==='fx'){const O=x.k==='eq'?EQPRE:FXPRE[x.k],M=FXMETA[x.k]||{};if(O)for(const[k,v] of Object.entries(O)){if(M[k]&&M[k].h)continue;const t=String(v[0]),i=t.indexOf('|');out.push({k,n:i<0?t:t.slice(i+1)})}}return out}
 function pbrOpen(d,kind){const st=d.p1;
-  if(kind==='pre'){const D=pbrPDevs();if(!D.length){toast('Select a track with a device, then press Browse on the Push for its presets.');return}
+  if(kind==='pre'){const D=pbrPDevs();if(st.br)pbrClose(d);if(!D.length){toast('Select a track with a device, then press Browse on the Push for its presets.');return}
     let dv=0;try{const P=p1bParams(d),nm=P.i>=0&&P.devs[P.i]&&!P.devs[P.i].tr?P.devs[P.i].name:'';const j=nm?D.findIndex(x=>x.name===nm):-1;if(j>=0)dv=j;else if(P.i>0)dv=clamp(P.i-(P.devs[0]&&P.devs[0].tr?1:0),0,D.length-1)}catch(e){}
     if(st.br&&st.br.opened&&!$('#ib').hidden){PBR.inM=true;try{$('#ibCancel').click()}catch(e){}finally{PBR.inM=false}}
-    st.br={kind,dv,pi:-1,go:0,io:0,gk:-1,acc:{},hold:new Map(),sel:selT};pbrPSync(st.br);st.brL=null;pbrHook(d);P1M.sent={};p1Paint(d);pbrPulse();return}
+    st.br={kind,dv,pi:-1,go:0,io:0,gk:-1,acc:{},hold:new Map(),sel:selT,t:curT(),snap:new Map()};pbrPSync(st.br);st.brL=null;pbrHook(d);P1M.sent={};p1Paint(d);pbrPulse();return}
   const L=pbrList(kind);if(!L.it.length)return;let i=L.it.findIndex(x=>x.k===PBR.last[kind]);if(i<0)i=0;
   st.br={kind,i,go:0,io:0,gk:-1,po:0,pk:'',pr:{},acc:{},hold:new Map(),sel:selT,opened:st.br&&st.br.opened};st.brL=null;pbrHook(d);P1M.sent={};p1Paint(d);pbrMirror(d);pbrPulse()}
 /* the preset under the cursor starts on the device's own preset */
-function pbrPSync(B){const D=pbrPDevs(),x=D[clamp(B.dv,0,D.length-1)],P=pbrPPres(x);B.pi=Math.max(0,P.it.findIndex(q=>q.k===(x&&x.cur)))}
+function pbrPSync(B){const D=pbrPDevs(B.t),x=D[clamp(B.dv,0,D.length-1)],P=pbrPPres(x);B.pi=Math.max(0,P.it.findIndex(q=>q.k===(x&&x.cur)))}
 /* the opener's pulse: only while its list is open */
 function pbrPulse(){if(!PBR.pv)PBR.pv=setInterval(pbrPulseTick,30);pbrPulseTick()}
 function pbrPulseTick(){const ds=pbrDevsOpen();if(!ds.length){clearInterval(PBR.pv);PBR.pv=0;return}
   const ph=(1-Math.cos(2*Math.PI*(performance.now()/1000)/P1M.WSEC[4]))/2,v=[0,1,127][Math.min(2,Math.floor(ph*3))];
   for(const d of ds){const n=pbrBtnOf(d.p1.br.kind),c=d.p1.brL||(d.p1.brL={});if(c[n]!==v){c[n]=v;pbrRaw(d,[0xB0,n,v])}}}
-function pbrClose(d){const st=d.p1;if(!st||!st.br)return;const op=st.br.opened;st.br=null;if(op&&!$('#ib').hidden){PBR.inM=true;try{$('#ibCancel').click()}catch(e){}finally{PBR.inM=false}}st.brL=null;st.brP=null;st.btn.clear();st.led.clear();P1M.sent={};p1Paint(d)}
+function pbrClose(d){const st=d.p1;if(!st||!st.br)return;const op=st.br.opened,Bo=st.br;st.br=null;if(Bo.kind==='pre'){pbrPanClose();if(!Bo.done&&Bo.snap&&Bo.snap.size){clearTimeout(PBR.pt);PBR.pt=0;try{for(const y of pbrPDevs(Bo.t))pbrPRestore(Bo,y)}catch(e){console.error('Fortuan 4:2:1 Push 1 preset browser',e)}}}if(op&&!$('#ib').hidden){PBR.inM=true;try{$('#ibCancel').click()}catch(e){}finally{PBR.inM=false}}st.brL=null;st.brP=null;st.btn.clear();st.led.clear();P1M.sent={};p1Paint(d)}
 /* the display: each box is titled on line 1 (the active one, whose list Up and Down move, in capitals), its list (3 rows) below;
    the fourth box: Select, where it goes, what it is */
 const pbrAct=B=>{let h=B.kind==='pre'?'pre':'item',t=-1;for(const[e,w] of B.hold)if(w>t){t=w;h=['grp','item','pre'][e>>1]||h}return h};
@@ -108,25 +112,51 @@ function pbrDisp(d){const st=d.p1,B=st.br;if(B.sel!==selT){pbrClose(d);return tr
     p1Line(d,r+1,p1Cell([G?mk(B.go+r===gi,G.name):'',X?mk(g.first+k===B.i,pbrName(X)):'',P?mk(B.po+r===pi,P.n):'',r3[r+1]]))}
   return true}
 /* Browse: groups | the track's devices | presets | where */
-function pbrPDisp(d){const B=d.p1.br,D=pbrPDevs();if(!D.length){pbrClose(d);return true}B.dv=clamp(B.dv,0,D.length-1);const x=D[B.dv],P=pbrPPres(x),N=P.it.length;
+function pbrPDisp(d){const B=d.p1.br,D=pbrPDevs(B.t);if(!D.length){pbrClose(d);return true}B.dv=clamp(B.dv,0,D.length-1);const x=D[B.dv],P=pbrPPres(x),N=P.it.length;
   B.pi=clamp(B.pi,0,Math.max(0,N-1));const q=P.it[B.pi],gi=q?q.gi:0,g=P.gs[gi]||{first:0,n:0},ii=B.pi-g.first,A=pbrAct(B),ti=(w,n)=>w===A?n.toUpperCase():n,mk=(on,n)=>(on?P1GL.sel:' ')+p1bA(n);
-  B.go=pbrWin(gi,B.go,P.gs.length,3);B.io=pbrWin(ii,B.gk===gi?B.io:0,g.n,3);B.gk=gi;B.do=pbrWin(B.dv,B.do|0,D.length,3);const t=curT(),cn=(P.it.find(z=>z.k===x.cur)||{}).n;
+  B.go=pbrWin(gi,B.go,P.gs.length,3);B.io=pbrWin(ii,B.gk===gi?B.io:0,g.n,3);B.gk=gi;B.do=pbrWin(B.dv,B.do|0,D.length,3);const t=B.t,cn=(P.it.find(z=>z.k===x.cur)||{}).n;
   const r3=[N?'Select: use':'No presets',t?'On '+p1bA(t.name):'',cn?'Now: '+p1bA(cn):'',''];
   p1Line(d,0,p1Cell([ti('grp','Group'),ti('item','Device'),ti('pre',N?'Preset '+(B.pi+1)+'/'+N:'Preset'),r3[0]]));
   for(let r=0;r<3;r++){const G=P.gs[B.go+r],X=D[B.do+r],k=B.io+r,Q=k<g.n?P.it[g.first+k]:null;
     p1Line(d,r+1,p1Cell([G?mk(B.go+r===gi,G.name):'',X?mk(B.do+r===B.dv,X.name):'',Q?mk(g.first+k===B.pi,Q.n):'',r3[r+1]]))}
-  return true}
-function pbrPMove(d,how,dl){const B=d.p1.br,D=pbrPDevs();if(!D.length)return;B.dv=clamp(B.dv,0,D.length-1);const P=pbrPPres(D[B.dv]);
-  if(how==='item'){const v=clamp(B.dv+dl,0,D.length-1);if(v!==B.dv){B.dv=v;pbrPSync(B)}}
+  pbrPanSync(d);return true}
+function pbrPMove(d,how,dl){const B=d.p1.br,D=pbrPDevs(B.t);if(!D.length)return;B.dv=clamp(B.dv,0,D.length-1);const P=pbrPPres(D[B.dv]);
+  if(how==='item'){const v=clamp(B.dv+dl,0,D.length-1);if(v!==B.dv){pbrPRestore(B,D[B.dv]);B.dv=v;pbrPSync(B)}}
   else if(how==='pre')B.pi=clamp(B.pi+dl,0,Math.max(0,P.it.length-1));
   else if(P.it.length){const gi=clamp(P.it[clamp(B.pi,0,P.it.length-1)].gi+dl,0,P.gs.length-1);B.pi=P.gs[gi].first}
-  AQO.g=performance.now();p1Disp(d);pbrLights(d)}
+  AQO.g=performance.now();p1Disp(d);pbrLights(d);pbrPLive(d)}
 /* Select in Browse: the preset goes on the device (one undo step), the pads flash, the list closes */
-function pbrPPick(d){const B=d.p1.br,D=pbrPDevs(),x=D[clamp(B.dv,0,D.length-1)],P=pbrPPres(x),q=P.it[clamp(B.pi,0,P.it.length-1)];if(!x||!q)return;const t=curT();
+function pbrPPick(d){const B=d.p1.br,D=pbrPDevs(B.t),x=D[clamp(B.dv,0,D.length-1)],P=pbrPPres(x),q=P.it[clamp(B.pi,0,P.it.length-1)];if(!x||!q)return;const t=B.t;
+  clearTimeout(PBR.pt);PBR.pt=0;for(const y of D)pbrPRestore(B,y,true);
   try{if(x.mode==='inst'){if(t&&t.inst&&IPRE[t.inst.preset])instApply(t.inst,q.k)}
     else{const f=x.f;if(!f)return;pushUndo();if(x.k==='eq')eqApplyPreset(f,q.k);else{Object.assign(f.p,JSON.parse(JSON.stringify(FXPRE[x.k][q.k][1])));f.p.pre=q.k}changed(true)}}
   catch(e){console.error('Fortuan 4:2:1 Push 1 preset browser',e);return}
-  PBR.flash(d);pbrClose(d)}
+  B.done=true;PBR.flash(d);pbrClose(d)}
+/* live preset: the highlighted preset is on the device (no undo step); the state before Browse is kept per device to put back */
+const pbrPKey=x=>x.mode==='inst'?'inst':x.f.id;
+function pbrPSnap(B,x){const k=pbrPKey(x);if(B.snap.has(k))return;B.snap.set(k,JSON.parse(JSON.stringify(x.mode==='inst'?B.t.inst:x.f.p)))}
+function pbrPRestore(B,x,quiet){if(!x)return;const k=pbrPKey(x),v=B.snap.get(k);if(!v)return;B.snap.delete(k);clearTimeout(PBR.pt);PBR.pt=0;
+  const o=x.mode==='inst'?B.t.inst:x.f.p;for(const q of Object.keys(o))delete o[q];Object.assign(o,JSON.parse(JSON.stringify(v)));
+  if(!quiet){if(x.mode==='inst'){changed(false);renderFx()}else changed(true)}}
+function pbrPLive(d){if(PBR.pt)return;PBR.pt=setTimeout(()=>{PBR.pt=0;const B=d.p1&&d.p1.br;if(!B||B.kind!=='pre')return;const D=pbrPDevs(B.t),x=D[clamp(B.dv,0,D.length-1)],P=pbrPPres(x),q=P.it[clamp(B.pi,0,P.it.length-1)];if(!x||!q)return;
+    try{pbrPSnap(B,x);if(x.mode==='inst'){if(!IPRE[x.k]||B.t.inst.ipk===q.k)return;Object.assign(B.t.inst,JSON.parse(JSON.stringify(IPRE[x.k][1](q.k))),{ipk:q.k});changed(false);renderFx()}
+      else{const f=x.f;if(f.p.pre===q.k)return;if(x.k==='eq')eqApplyPreset(f,q.k);else{Object.assign(f.p,JSON.parse(JSON.stringify(FXPRE[x.k][q.k][1])));f.p.pre=q.k}changed(true)}}catch(e){console.error('Fortuan 4:2:1 Push 1 preset browser',e)}},60)}
+/* the Presets window on the computer screen: the same list, in step with the Push */
+const PBRCSS=`#pbrPan{position:fixed;right:18px;top:70px;width:280px;max-height:70vh;display:flex;flex-direction:column;z-index:9000;background:var(--panel,#1c1e25);color:var(--fg,#e8eaf0);border:1px solid rgba(255,255,255,.14);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);font:13px/1.3 var(--ffu,system-ui)}
+#pbrPan header{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.1)}#pbrPan header b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pbrPan .pbrl{overflow:auto;padding:4px 6px}#pbrPan h5{margin:8px 4px 2px;font-size:11px;opacity:.6;text-transform:uppercase;letter-spacing:.04em}
+#pbrPan .pbrl button{display:block;width:100%;text-align:left;padding:4px 8px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}#pbrPan .pbrl button:hover{background:rgba(255,255,255,.07)}
+#pbrPan .pbrl button.on{background:var(--acc,#4c8dff);color:#fff}#pbrPan footer{display:flex;gap:6px;justify-content:flex-end;padding:8px 10px;border-top:1px solid rgba(255,255,255,.1)}
+#pbrPan footer button,#pbrPan header button{padding:4px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer}`;
+function pbrPanSync(d){const B=d.p1.br;if(!B||B.kind!=='pre')return;if(!document.getElementById('pbrCss')){const s=document.createElement('style');s.id='pbrCss';s.textContent=PBRCSS;document.head.appendChild(s)}
+  let w=document.getElementById('pbrPan');if(!w){w=document.createElement('div');w.id='pbrPan';w.setAttribute('role','dialog');w.setAttribute('aria-label','Presets');document.body.appendChild(w);
+    w.addEventListener('click',e=>{const dd=PBR.panD,b=e.target.closest('button');if(!b||!dd||!dd.p1||!dd.p1.br||dd.p1.br.kind!=='pre')return;const B2=dd.p1.br;
+      if(b.dataset.pbrp!=null){B2.pi=+b.dataset.pbrp;p1Disp(dd);pbrLights(dd);pbrPLive(dd)}else if(b.dataset.pbra==='use')pbrPick(dd);else pbrClose(dd)})}
+  PBR.panD=d;const D=pbrPDevs(B.t),x=D[clamp(B.dv,0,D.length-1)],P=pbrPPres(x),key=(x?pbrPKey(x):'')+'|'+P.it.length;
+  if(w.dataset.k!==key){w.dataset.k=key;let h='',g0=null;P.it.forEach((q,i)=>{if(q.g!==g0){g0=q.g;h+=`<h5>${esc(q.g)}</h5>`}h+=`<button data-pbrp="${i}">${esc(q.n)}</button>`});
+    w.innerHTML=`<header><b>Presets · ${esc(x?x.name:'')} on ${esc(B.t?B.t.name:'')}</b><button data-pbra="x" title="Close (puts the device back)" aria-label="Close">✕</button></header><div class="pbrl">${h||'<p style="opacity:.7;padding:6px">No presets for this device.</p>'}</div><footer><button data-pbra="x">Cancel</button><button data-pbra="use">Use</button></footer>`}
+  let on=null;for(const b of w.querySelectorAll('[data-pbrp]')){const v=+b.dataset.pbrp===B.pi;b.classList.toggle('on',v);if(v)on=b}if(on)try{on.scrollIntoView({block:'nearest'})}catch(e){}}
+function pbrPanClose(){const w=document.getElementById('pbrPan');if(w)w.remove();PBR.panD=null}
 /* the app's browser follows the Push list */
 function pbrMirror(d){const B=d.p1&&d.p1.br;if(!B||B.kind==='pre')return;const L=pbrList(B.kind),x=L.it[clamp(B.i,0,L.it.length-1)];if(!x||x.mode==='audio')return;
   PBR.inM=true;try{const fx=x.mode==='fx',t=curT(),sh=$('#ib');
@@ -148,7 +178,7 @@ document.addEventListener('click',e=>{if(PBR.inM||!e.target.closest||!e.target.c
 new MutationObserver(()=>{if(!$('#ib').hidden||PBR.inM||PBR.pick)return;for(const d of pbrDevsOpen())if(d.p1.br.opened)pbrClose(d)}).observe($('#ib'),{attributes:true,attributeFilter:['hidden']});
 /* lights while browsing: Select and the arrows that can move are lit, the button that opened the list too */
 function pbrLights(d){const st=d.p1,B=st&&st.br;if(!B||ctlOff(d))return;const C=P1B.CC;
-  if(B.kind==='pre'){const c=st.brL||(st.brL={}),set=(n,v)=>{const w=[0,1,1,1,127][v]||0;if(c[n]!==w){c[n]=w;pbrRaw(d,[0xB0,n,w])}}/* one-colour buttons: 127 lit, 1 dim (Select is 'unused' to the brightness code) */,D=pbrPDevs(),P=pbrPPres(D[clamp(B.dv,0,D.length-1)]),N=P.it.length,q=P.it[clamp(B.pi,0,N-1)],gi=q?q.gi:0,A=pbrAct(B),
+  if(B.kind==='pre'){const c=st.brL||(st.brL={}),set=(n,v)=>{const w=[0,1,1,1,127][v]||0;if(c[n]!==w){c[n]=w;pbrRaw(d,[0xB0,n,w])}}/* one-colour buttons: 127 lit, 1 dim (Select is 'unused' to the brightness code) */,D=pbrPDevs(B.t),P=pbrPPres(D[clamp(B.dv,0,D.length-1)]),N=P.it.length,q=P.it[clamp(B.pi,0,N-1)],gi=q?q.gi:0,A=pbrAct(B),
       can=A==='grp'?[gi>0,gi<P.gs.length-1]:A==='item'?[B.dv>0,B.dv<D.length-1]:[B.pi>0,B.pi<N-1];
     set(PBR.CC.sel,N?4:1);set(C.up,can[0]?4:1);set(C.down,can[1]?4:1);set(C.left,gi>0?4:1);set(C.right,gi<P.gs.length-1?4:1);set(C.pgL,B.pi>0?4:1);set(C.pgR,B.pi<N-1?4:1);
     pbrDark(d);return}
@@ -183,10 +213,10 @@ function pbrFlTick(){const now=performance.now();
     if(CTL.sysex){const q=Math.round(f*48);if(q===F.q)continue;F.q=q;const y=Math.round(255*q/48),h=y>>4,l=y&15;for(let i=0;i<64;i++)p1Raw(d,P1.SX.concat([4,0,8,i,0,h,l,h,l,h,l,0xF7]))}
     else{const q=f>.55?3:f>.22?2:f>.06?1:0;if(q===F.q)continue;F.q=q;for(let n=36;n<100;n++)p1Raw(d,[0x90,n,q])}}
   if(!PBR.fl.size){clearInterval(PBR.iv);PBR.iv=0}}
-{const _p=p1Pads;p1Pads=function(d){if(d&&PBR.fl.has(d))return;if(d&&d.p1&&d.p1.br&&!ctlOff(d)){try{pbrPads(d)}catch(e){console.error('Fortuan 4:2:1 Push 1 browser pads',e)}return}return _p.apply(this,arguments)}}
-{const _d=p1Disp;p1Disp=function(d){if(d&&d.p1&&d.p1.br&&!ctlOff(d)){try{if(pbrDisp(d)){if(d.p1.br)pbrPads(d);return}}catch(e){console.error('Fortuan 4:2:1 Push 1 browser',e);d.p1.br=null}}return _d.apply(this,arguments)}}
+{const _p=p1Pads;p1Pads=function(d){if(d&&PBR.fl.has(d))return;if(d&&d.p1&&d.p1.br&&d.p1.br.kind!=='pre'&&!ctlOff(d)){try{pbrPads(d)}catch(e){console.error('Fortuan 4:2:1 Push 1 browser pads',e)}return}return _p.apply(this,arguments)}}
+{const _d=p1Disp;p1Disp=function(d){if(d&&d.p1&&d.p1.br&&!ctlOff(d)){try{if(pbrDisp(d)){if(d.p1.br&&d.p1.br.kind!=='pre')pbrPads(d);return}}catch(e){console.error('Fortuan 4:2:1 Push 1 browser',e);d.p1.br=null}}return _d.apply(this,arguments)}}
 {const _b=p1Btns;p1Btns=function(d){const r=_b.apply(this,arguments);try{if(d&&d.p1&&!ctlOff(d)&&P1M.use()&&P1M.wv.some(w=>w.num===110||w.num===111)){P1M.wv=P1M.wv.filter(w=>w.num!==110&&w.num!==111)}
-    if(d&&d.p1&&!d.p1.br&&!ctlOff(d)&&P1M.use()){p1Raw(d,[0xB0,110,p1gLed(d,110,p1b(d).em==='dev'?4:1)]);p1Raw(d,[0xB0,111,p1gLed(d,111,1)])}
+    if(d&&d.p1&&!d.p1.br&&!ctlOff(d)){if(P1M.use())p1Raw(d,[0xB0,110,p1gLed(d,110,p1b(d).em==='dev'?4:1)]);if(!p1fMapped(d,'cc',0,111,true))p1Raw(d,[0xB0,111,127])}/* Browse: lit steady while closed */
     if(d&&d.p1&&d.p1.br){d.p1.brL=null;pbrLights(d);pbrPulse()}}catch(e){console.error('Fortuan 4:2:1 Push 1 browser',e)}return r}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg,_y=pf.bye;
   pf.bye=function(d){try{PBR.fl.delete(d);if(d.p1)d.p1.br=null}catch(e){}return _y.apply(this,arguments)};
@@ -195,7 +225,7 @@ function pbrFlTick(){const now=performance.now();
     if(!B){if(c===0xB0&&on&&!st.scales&&PBR.K[n]){const b=p1b(d);if((n!==PBR.CC.dev||(b.em==='dev'&&!b.shift))&&pbrMine(d,ch,n)){st.brEat=n;pbrOpen(d,PBR.K[n]);return}}
       return _m.apply(this,arguments)}
     if(c===0x90||c===0x80){if(n<=10){if(n<6){if(c===0x90&&on)B.hold.set(n,performance.now());else B.hold.delete(n);p1Disp(d);pbrLights(d)}return}/* knob touches: the held knob's list is the active one; no touch read-out over the list */
-      if(c===0x90&&on&&n>=36&&n<=99){const x=(n-36)%8,y=(n-36)>>3,li=x<2?0:x===3||x===4?1:x>=6?2:-1,L=li>=0&&B.pl&&B.pl[li],k=L?L.wo+7-y:-1;
+      if(c===0x90&&on&&n>=36&&n<=99&&B.kind!=='pre'){const x=(n-36)%8,y=(n-36)>>3,li=x<2?0:x===3||x===4?1:x>=6?2:-1,L=li>=0&&B.pl&&B.pl[li],k=L?L.wo+7-y:-1;
         if(L&&k<L.n&&k!==L.cur)pbrMove(d,['grp','item','pre'][li],k-L.cur);return}/* pads show the browser: a press picks the row it shows; note-offs still pass */
       return _m.apply(this,arguments)}
     if(c!==0xB0)return _m.apply(this,arguments);

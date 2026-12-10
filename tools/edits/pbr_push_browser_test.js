@@ -48,8 +48,12 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
       // Browse: presets of the current device
       const vt = S.tracks.find(x => x.inst && x.inst.preset === 'venom'); T.selectTrack(vt.id); await wait(50);
       press(111); R.preL = lines(); const t2 = S.tracks.find(x => x.id === T.sel()), D = t2.inst ? t2.inst.ipk : null; press(47); press(47); R.preL2 = lines()[0];
-      out.length = 0; await wait(400); R.browsePulse = [...new Set(cc(111))];
-      press(48); R.preApplied = [D, t2.inst && t2.inst.ipk, !B()];
+      out.length = 0; await wait(400); R.browsePulse = [...new Set(cc(111))]; R.pv = [!!PBR.pv, B() && B().kind, out.filter(a => a[1] === 111).length];
+      await wait(150); R.live = t2.inst.ipk; R.pan = [!!document.getElementById('pbrPan'), (document.querySelector('#pbrPan .on') || {}).textContent];
+      out.length = 0; pf.msg(d, [0x90, 44, 100]); pf.msg(d, [0x80, 44, 0]); R.padPlays = out.filter(a => a[0] === 0x90 && a[1] === 44).length;
+      press(48); R.preApplied = [D, t2.inst && t2.inst.ipk, !B(), !document.getElementById('pbrPan')];
+      const D2 = t2.inst.ipk; press(111); press(47); await wait(150); const mid = t2.inst.ipk; press(114); R.cancel = [D2, mid, t2.inst.ipk];
+      out.length = 0; pf.msg(d, [0xB0, 49, 127]); pf.msg(d, [0xB0, 49, 0]); R.browseLit = cc(111).slice(-1)[0];
       press(111); press(26); R.trackCloses = !B();
       press(111); await wait(100); press(114); R.volClose = !B() && T.p1b(d).em === 'vol' && document.querySelector('#ib').hidden;
       return R;
