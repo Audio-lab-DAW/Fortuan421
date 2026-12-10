@@ -69,4 +69,5 @@ v1.021: Push panel: plain octave buttons, Gate and Swing moved up, Velocity unde
 1.026: the blue Push box stays in its window's layer; windows above it cover it.
 v1.027: Push panel: Repeat off closes the panel only when Repeat opened it.
 1.029: Mixer without frost (much lighter on the computer): solid channels with a lit texture, the effects box is a sunk screen lit by its instruments and effects, level bars sit in sunk wells whose walls catch the level light.
-v1.030: Push: Scales and Repeat switch straight to each other; same button again turns it off.
+1.030: Mixer 5 % smaller with a glass texture behind the channels; dimmer, rounded light in the effects box; lit texture on the devices panel and the transport bar.
+v1.031: Push: Scales and Repeat switch straight to each other; same button again turns it off.
