@@ -1,3 +1,4 @@
+1.063: Push browser pads scroll endlessly (bottom/top pad scrolls one row with a wave, end-stop knock at the ends); titles no longer in capitals, a held knob shows an arrow.
 v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on its own, every frame and on a timer, and keeps up to 5 seconds of the engine's sound, so slow frames or a short freeze no longer leave empty stretches.
 v1.059 Push 1: press Play three times quickly to go to the start of the song (two times still goes back to where you started playing).
 v1.051 Push: with a Push connected the app only goes to sleep in the background after 5 minutes without using it, and any Push button wakes it at once, so the lights breathe smoothly again (macOS can no longer slow the app down while you use the Push).
