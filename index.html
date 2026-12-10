@@ -8683,7 +8683,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.050',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.051',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -23937,9 +23937,16 @@ function aoJob(){try{if(EXFZ||FRZBUSY||RB.act>0||BUSYN>0||(VAI&&VAI.busy))return
   return AOS.off>0||AOS.net>0||AOS.jobs.size>0}
 function aoSounding(){try{return LIVE.size>0||!!(ctx&&ctx.state==='running'&&ctx.currentTime-LHIT<3)}catch(e){return false}}
 /* why the audio engine has to stay on although nothing plays ('' = it may be suspended) */
+/* task IFG 3 (Ilja, 10 Dec 2026): a connected controller surface keeps the app awake in the background for 5 minutes after it was last
+   used (or after the app went away); any press wakes it at once (ifgWake from the ctlMsg wrapper). UI.ifgSurfMs = the time, UI.ifgSurf=false = off. */
+function ifgSurfDev(){try{if(UI.ifgSurf===false||typeof CTL!=='object'||!CTL||!CTL.devs)return null;const now=performance.now();
+  if(AOS.lv&&now-Math.max(CTL.ifgT||0,AOS.bgT||0)>(+UI.ifgSurfMs>0?+UI.ifgSurfMs:300000))return null;
+  for(const d of CTL.devs.values())if(d&&d.prof&&!(typeof ctlOff==='function'&&ctlOff(d)))return d}catch(e){}return null}
+function ifgWake(d){const was=AOS.lv===2;if(d&&d.prof)CTL.ifgT=performance.now();aoMidi();
+  if(was&&d&&d.p1)AO.nst(()=>{try{if(typeof P1M==='object'&&P1M)P1M.sent={};if(typeof p1All==='function')p1All()}catch(e){}},0)}
 function aoAudioKeep(){try{if(UI.keepAwake)return 'Keep the audio engine awake is switched on (Settings, Audio)';
   const t=S.tracks.find(t=>t.arm||t.rec||ltMonOn(t));if(t)return 'the track "'+t.name+'" is armed or monitored, so its input stays live';
-  /* task IFG 2 */if(UI.ifgSurf!==false&&typeof CTL==='object'&&CTL&&CTL.devs)for(const d of CTL.devs.values())if(d&&d.prof&&!(typeof ctlOff==='function'&&ctlOff(d)))return 'the controller "'+d.name+'" is connected, so its lights and buttons stay live';
+  /* task IFG 2, 3 */{const d=ifgSurfDev();if(d)return 'the controller "'+d.name+'" is connected and was used in the last 5 minutes, so its lights and buttons stay live'}
   if(performance.now()-AOS.midiT<AOG.midi)return 'keys or a MIDI controller were played in the last 30 seconds'}catch(e){}return ''}
 /* is the master silent? A steady or slowly drifting offset is not sound (a stopped voice can leave one until its track goes to sleep), so the straight line through the 46 ms that are read is taken away first; what is left has to stay under -80 dB */
 function aoSilent(){try{if(!anL||!ctx||ctx.state!=='running')return true;const b=AOS.sb||(AOS.sb=new Float32Array(2048)),n=b.length;for(const an of[anL,anR]){an.getFloatTimeDomainData(b);let a0=0,a1=0;for(let i=0;i<64;i++){a0+=b[i];a1+=b[n-64+i]}a0/=64;a1/=64;const k=(a1-a0)/(n-64),c=a0-k*31.5;for(let i=0;i<n;i+=2){const v=b[i]-(c+k*i);if(v>1e-4||v<-1e-4)return false}}}catch(e){}return true}
@@ -23953,7 +23960,7 @@ function aoSuspend(){aoCtxHook();if(!ctx||ctx.state!=='running'||AOS.susp)return
 function aoResume(){if(!AOS.susp)return;AOS.susp=false;AOS.sk++;const c=ctx;if(!c)return;try{WD.lastWall=0;WD.stall=0;WD.susp=0}catch(e){}
   const up=()=>aoGainUp(c);if(c.state==='suspended')c.resume().then(up,up);else up()}
 function aoCtxHook(){try{if(ctx&&ctx!==AOS.cx){AOS.cx=ctx;AOS.susp=false;const c=ctx;c.addEventListener('statechange',()=>{if(c===ctx&&c.state==='running'&&AOS.susp&&AOS.lv===2){/* a key, a preview or Play woke the audio while the app was frozen */AOS.susp=false;aoGainUp(c);AOS.busyT=performance.now();aoEval('audio')}})}}catch(e){}}
-function aoHost(){const HA=AOS.ha;if(!HA||!HA.set)return;const s={playing:aoPlaying(),frozen:AOS.lv===2,level:AOS.lv},k=s.playing+'|'+s.level;if(k!==AOS.hk){AOS.hk=k;try{HA.set(s)}catch(e){}}}
+function aoHost(){const HA=AOS.ha;if(!HA||!HA.set)return;const s={playing:aoPlaying()||(AOS.lv>0&&!!ifgSurfDev())/* task IFG 3: no App Nap while a used controller keeps the app awake */,frozen:AOS.lv===2,level:AOS.lv},k=s.playing+'|'+s.level;if(k!==AOS.hk){AOS.hk=k;try{HA.set(s)}catch(e){}}}
 function aoBeat(on){const ms=on?(AOS.lv===2?1000:500):0;if(ms===AOS.hbMs)return;if(AOS.hb){AO.nci(AOS.hb);AOS.hb=0}AOS.hbMs=ms;if(ms)AOS.hb=AO.nsi(()=>{if(AOS.peers.size)aoSay(true);aoEval('beat')},ms)}
 /* the frame loop also does three things for the sound: parameter automation (paTick), modulators (modTick) and the reference track (refSync). While the drawing is off and something sounds, these run from a timer of their own, 30 times a second, so a song sounds the same in the background. */
 function aoSoundTick(){const now=performance.now();try{paTick(now)}catch(e){}try{if(S.tracks.some(t=>t.mods&&t.mods.length))modTick(now)}catch(e){}try{refSync(false)}catch(e){}}
@@ -58571,7 +58578,7 @@ function pxDecide(now){if(PXF.dt===now)return PXF.dv;PXF.dt=now;let v=false;
   if(pxDecide(now)){/* the idle frame */PXF.idle=true;PXF.skip++;FRN+=4;fpsTrack(now);if(now-LATM>=33){LATM=now;hxTick()}cpuFrame(0);return}
   PXF.full++;pxReadPhase(now);const r=_f0.apply(this,arguments);
   if(MT2.l>-80||MT2.r>-80)PXF.loud=now;PXF.mods=S.tracks.some(t=>t.mods&&t.mods.length);return r}}
-{const _cm=ctlMsg;ctlMsg=function(d,data){PXF.wake=performance.now();if(data&&data[0]<0xF0&&!(typeof UI!=='undefined'&&UI.ifg===false))LINT=PXF.wake;/* task IFG */return _cm.apply(this,arguments)}}
+{const _cm=ctlMsg;ctlMsg=function(d,data){PXF.wake=performance.now();if(data&&data[0]<0xF0&&!(typeof UI!=='undefined'&&UI.ifg===false))LINT=PXF.wake;/* task IFG */if(data&&data[0]<0xF0)try{if(typeof ifgWake==='function')ifgWake(d)}catch(e){}/* task IFG 3 */return _cm.apply(this,arguments)}}
 try{const _run=AudioLab.run;AudioLab.run=function(code){PXF.wake=performance.now();return _run.call(this,code)}}catch(e){console.error('task PX 1a',e)}
 for(const ev of['keyup','input','change','dragover','drop','touchstart','resize','focus'])addEventListener(ev,pxWake,{passive:true,capture:true});
 document.addEventListener('visibilitychange',pxWake);
