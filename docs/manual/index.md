@@ -32,6 +32,7 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Hall](hall.md) — Smooth algorithmic Hall and Plate reverb with live decay curve, octave-up Shimmer, infinite Freeze, and built-in Ducking.
 - [LFO Shaper](lfo-shaper.md) — Drawn-curve rhythmic shaper for **Volume** (trance gates, sidechain pumps, tremolos), **Filter** (6-octave low-pass sweeps), and **Pan** (auto-pan / ping-pong), with tempo sync (`1/32` to `4 bars`) or `Free (Hz)`, draggable points and segment bends, 6 curve tools, and 32 presets.
 - [Limiter](limiter.md) — Brickwall look-ahead peak limiter with live 4-second gain-reduction history, Transparent/Punchy/Aggressive/True peak 4x styles, and ITU-R BS.1770 4× inter-sample protection.
+- [Loudness](loudness.md) — Zero-latency ITU-R BS.1770-5 / EBU R128 loudness (`M`, `S`, `I`, `LRA`), 4× oversampled True Peak (`dBTP`), scrolling target-band history, stereo goniometer, phase correlation meter, and 13 presets.
 - [Multiband Dynamics](multiband-dynamics.md) — Three-band Linkwitz–Riley (24 dB/oct) or Mid / Side compressor with 6.2 ms look-ahead, draggable thresholds/ratios/crossovers, band Listen solo, per-band GR meters, and external Sidechain.
 - [OTT](ott.md) — Three-band upward and downward multiband dynamics processor (120 Hz / 2.5 kHz crossovers) with 6 ms look-ahead, parallel Depth blend, per-band gain and GR meters, and external Sidechain.
 - [Phaser](phaser.md) — Six-stage all-pass phaser with live sweeping notch display, direct canvas handles (`Rate`, `Depth`, `Fb`, `Mix`), 22 presets, and zero latency.
