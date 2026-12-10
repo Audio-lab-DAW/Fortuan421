@@ -5086,7 +5086,7 @@ function syncGraph(){
     if(sig!==N.sig){N.sig=sig;mxDplCut(N);try{N.in.disconnect()}catch(e){}for(const[,x] of N.fxm){try{x.out.disconnect()}catch(e){}if(x.anOut)x.out.connect(x.an)}
       if(N.mxh){N.in.connect(N.mxcg);N.mxhIn=N.in}let prev=N.mxh||N.in;for(const f of t.fx){if(!f.on||(t.fxByp&&f.type!=='chord'&&f.type!=='arp'))continue;const x=N.fxm.get(f.id);prev=mxDplLink(N,t,f,x,prev)}prev.connect(N.pdc)}
     for(const f of t.fx)N.fxm.get(f.id).set(f.p);
-    N.vol.gain.setTargetAtTime(trkAudible(t,solo)?t.vol*ftXfG(t)*ftF27G(t):0,ctx.currentTime,.01);
+    N.vol.gain.setTargetAtTime(trkAudible(t,solo)?tgBusV(t)*ftXfG(t)*ftF27G(t):0,ctx.currentTime,.01);
     N.pan.pan.value=t.pan;N.ut.set(t);
     {const d=(PDC.get(t.id)||0)/ctx.sampleRate;if(d!==N.pdcV)mxPdcSet(N,d)}
   }
@@ -6604,7 +6604,7 @@ function mapEstimate(){if(!S.tracks.length)return;const D=mapAlloc();if(!D)retur
   MPQ.todo=need.length;MPQ.nch=nch;if(!need.length&&MAP.A&&MAP.A.length===N){if(MPQ.lu){MPQ.lu=0;mapLU(D)}return}
   const A=new Float32Array(N),LO=new Float32Array(N),MD=new Float32Array(N),HI=new Float32Array(N),solo=S.tracks.some(t=>t.solo),spb=60/S.bpm;
   const add=(q,a,fl,fm,fh)=>{if(q<0||q>=N||!(a>=0)||!isFinite(a))return;A[q]+=a;const e=a*a;LO[q]+=e*fl;MD[q]+=e*fm;HI[q]+=e*fh};
-  for(const t of S.tracks){if(solo?!t.solo:t.mute)continue;let ag=1,am=false;{/* task MQ 1: the groups a track plays through count too (their faders and mutes) */let p=t,k=0;while(k++<8){let gp=null;try{gp=mxDestT(p)}catch(e){}if(!gp||gp===t)break;ag*=gp.vol;if(gp.mute)am=true;p=gp}}if(am)continue;const I=t.inst,pr=I&&I.preset,tg=ag*t.vol*(I&&I.gain!=null?Math.min(1.2,I.gain*1.4):.8);
+  for(const t of S.tracks){if(solo?!t.solo:t.mute)continue;let ag=1,am=false;{/* task MQ 1: the groups a track plays through count too (their faders and mutes) */let p=t,k=0;while(k++<8){let gp=null;try{gp=mxDestT(p)}catch(e){}if(!gp||gp===t)break;ag*=tgBusV(gp);if(gp.mute)am=true;p=gp}}if(am)continue;const I=t.inst,pr=I&&I.preset,tg=ag*t.vol*(I&&I.gain!=null?Math.min(1.2,I.gain*1.4):.8);
     for(const c of t.clips){if(c.mute)continue;const q0=Math.max(0,Math.floor(c.start*4)),q1=Math.min(N,Math.ceil((c.start+c.len)*4));
       if(c.notes){const perc=pr==='kick'||pr==='drums'||pr==='perc'||pr==='pluck'||pr==='keys'||/^z/.test(pr||''),sfx=pr==='sfx';
         for(const n of c.notes){if(n.m||n.s<c.off||n.s>=c.off+c.len)continue;const nb=c.start+n.s-c.off,ln=Math.min(n.l,c.off+c.len-n.s),f=440*Math.pow(2,(n.p-69)/12);let fl=f<200?1:f<500?.4:.12,fm=f<200?.15:f<2000?.7:.3,fh=f<2000?.1:.7;
@@ -7227,7 +7227,7 @@ setTimeout(paSyncBtn,0);
 var TRY=[],TOTH=0,LH=34,HIDT=new WeakSet(),TSEL=new Set();const ENVK=['vol','pan','cut','res'];
 /* task TGF: rows of a group that is folding or unfolding shrink or grow (k), rows that make room while a track is dragged glide (offset) */
 var TG=null,TGKV=new Map(),TGO=new Map();
-function layoutRows(){LH=uvLaneH();let y=0;HIDT=new WeakSet();const G=TG;if(G&&G.s!==S){G.s=S;G.hv.clear();G.f.clear();G.m.clear();G.p.clear()}TGKV.clear();TGO.clear();
+function layoutRows(){LH=uvLaneH();let y=0;HIDT=new WeakSet();const G=TG;if(G)tgVolInstall();if(G&&G.s!==S){G.s=S;G.hv.clear();G.f.clear();G.m.clear();G.p.clear()}TGKV.clear();TGO.clear();
   for(const t of S.tracks)if(grpAnc(t).some(g=>g.fold))HIDT.add(t);
   if(G){let st=false;for(const t of S.tracks){const hd=HIDT.has(t),pv=G.hv.get(t.id);if(pv!==undefined&&pv!==hd){const a=G.f.get(t.id),now=performance.now(),k0=a?tgKAt(a,now):(pv?0:1);G.f.set(t.id,{k0,k1:hd?0:1,t0:now});st=true}G.hv.set(t.id,hd)}if(st)tgRun()}
   const an=G&&(G.f.size||G.m.size||G.p.size);if(an)G.now=performance.now();
@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.994',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.995',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -10563,7 +10563,7 @@ async function renderMix(sr,b0,b1,tail,lim,only,fast,prog){SIDE_B0=b0;RQOFF=RQOK
   out.connect(oc.destination);const solo=S.tracks.some(t=>t.solo),NN=new Map(),PDC=only||fast?(typeof ltNgOnly==='function'?ltNgOnly(sr,only,fast):new Map()):pdcMap(sr);/* task LT H29: one-track renders keep the timing nudges */
   const ABK=only||fast?new Set():abxKeys(),ABD=[],FXN=new Map(),PX=PDC.mx||null;/* v0.205: a track that triggers a Ducker is built even when it is not heard (its fader at 0) */
   for(const t of S.tracks){const _aud=!!only||trkAudible(t,solo);if(only?t.id!==only:!_aud&&!ABK.has(t.id))continue;
-    const tin=oc.createGain(),vol=oc.createGain(),pn=oc.createStereoPanner();vol.gain.value=_aud?t.vol*ftF27G(t):0;pn.pan.value=t.pan;let prev=tin,hin=tin;{const cc=PX?PX.c.get(t.id)||0:0;if(cc>0){const dl=oc.createDelay(1);dl.delayTime.value=cc/sr;hin=oc.createGain();tin.connect(dl);dl.connect(hin);prev=hin}}
+    const tin=oc.createGain(),vol=oc.createGain(),pn=oc.createStereoPanner();vol.gain.value=_aud?tgBusV(t)*ftF27G(t):0;pn.pan.value=t.pan;let prev=tin,hin=tin;{const cc=PX?PX.c.get(t.id)||0:0;if(cc>0){const dl=oc.createDelay(1);dl.delayTime.value=cc/sr;hin=oc.createGain();tin.connect(dl);dl.connect(hin);prev=hin}}
     for(const f of fast?[]:t.fx){if(!f.on)continue;const x=mkFxNode(oc,f.type);x.set(f.p);prev.connect(x.in);prev=x.out;FXN.set(f.id,{x,f,t});if(f.type==='duck'&&x.key)ABD.push([x,f.p&&f.p.src,t.id,f.id]);else if(mxScOk(f)){const M=mxKeyUp(oc,x,f);if(M)ABD.push([M,f.p.sc.src,t.id,f.id,f])}}{const d=PDC.get(t.id)||0;if(d>0){const dl=oc.createDelay(1);dl.delayTime.value=d/sr;prev.connect(dl);prev=dl}}prev=mxBmOff(oc,t,mxUtilOff(oc,t,prev));prev.connect(vol);vol.connect(pn);NN.set(t.id,{tin,hin,pn,vol,pre:prev,aud:_aud});if(typeof vmOffTrk==='function')vmOffTrk(oc,t,vol,pn)}
   for(const t of S.tracks){const n=NN.get(t.id);if(!n)continue;const gp=only?null:mxDestT(t),G=gp&&NN.get(gp.id);if(!(gp&&!G&&mxOutT(t)))mxOffD(oc,n.pn,G?G.hin:mst,PX?PX.eo.get(t.id):0);
     if(!only&&t.kind!=='return')for(const rid of ftTRids(t)){const R=NN.get(rid),lv=(t.sends||{})[rid]||0;if(!R||!(lv>0||ftTHas(t,rid))||rid===t.id)continue;if(!mxSendOk(t,rid))continue;const pr=!!(t.sendPre&&t.sendPre[rid]),sg=oc.createGain();sg.gain.value=pr?(n.aud?lv:0):lv;(n.sgs=n.sgs||new Map()).set(rid,{sg,pr});/* task FT-F21 */(pr?n.pre:n.pn).connect(sg);mxOffD(oc,sg,R.hin,PX?PX.es.get(t.id+'>'+rid):0)}
@@ -12810,7 +12810,7 @@ const RETN=()=>S.tracks.filter(t=>t.kind==='return');
 function retNew(fxType,from){pushUndo();const n=RETN().length,r={id:rid(),kind:'return',name:'Return '+String.fromCharCode(65+n%26),color:['#7fd0ff','#c39bff','#ffb36b','#9be38a'][n%4],vol:.8,pan:0,mute:false,solo:false,fx:[],clips:[]};
   if(fxType&&FXDEF[fxType])r.fx.push(mkFx(fxType));S.tracks.push(r);if(from){from.sends=from.sends||{};from.sends[r.id]=.5}changed(true);toast(r.name+' added'+(fxType?' with '+FXDEF[fxType].name:'')+'. Turn up a track’s Send knob in the mixer to feed it.');return r}
 function groupTracks(list){list=[...new Set(list)].filter(t=>t&&t.kind!=='return');if(!list.length)return;list.sort((a,b)=>S.tracks.indexOf(a)-S.tracks.indexOf(b));pushUndo();
-  const parent=grpOf(list[0]),n=S.tracks.filter(t=>t.kind==='group').length+1,g={id:rid(),kind:'group',name:'Group '+n,color:list[0].color,vol:.8,pan:0,mute:false,solo:false,fx:[],clips:[],fold:false};if(parent&&list.every(t=>grpOf(t)===parent))g.grp=parent.id;
+  const parent=grpOf(list[0]),n=S.tracks.filter(t=>t.kind==='group').length+1,g={id:rid(),kind:'group',name:'Group '+n,color:list[0].color,vol:1,rel:1,pan:0,mute:false,solo:false,fx:[],clips:[],fold:false};if(parent&&list.every(t=>grpOf(t)===parent))g.grp=parent.id;
   const at=S.tracks.indexOf(list[0]);const moving=[];for(const t of list){moving.push(t,...grpMembers(t,true).filter(m=>!list.includes(m)))}
   S.tracks=S.tracks.filter(t=>!moving.includes(t));const ins=Math.min(at,S.tracks.length);S.tracks.splice(ins,0,g,...moving);for(const t of list)t.grp=g.id;TSEL.clear();selT=g.id;changed(true);toast(list.length+' track'+(list.length>1?'s':'')+' grouped into '+g.name+'. Click ▸ on the group to fold it.')}
 function ungroup(g){if(!g||g.kind!=='group')return;pushUndo();for(const t of S.tracks)if(t.grp===g.id)t.grp=g.grp;S.tracks=S.tracks.filter(t=>t!==g);if(selT===g.id)selT=S.tracks[0]&&S.tracks[0].id;changed(true);toast('Group removed. Its tracks stay.')}
@@ -12861,10 +12861,33 @@ function tgApplyDom(){if(typeof hdrin==='undefined'||!hdrin)return;const dr=TG.d
     const tr=o?'0 '+o.toFixed(2)+'px':'';if((el._tgo||'')!==tr){el.style.translate=tr;el._tgo=tr}
     el.classList.toggle('tgdrag',!!(dr&&dr.has(id)))}
   tgBrackets()}
-function tgBrackets(){const L=[...hdrin.querySelectorAll(':scope>.tgbr')],sp=tgSpans().filter(s=>s.bot-s.hb>1);let n=0;
-  for(const s of sp){let b=L[n++];if(!b){b=document.createElement('i');b.className='tgbr';b.setAttribute('aria-hidden','true');hdrin.appendChild(b)}
-    const l=s.d*TG.IND,css=`top:${s.hb.toFixed(2)}px;height:${(s.bot-s.hb).toFixed(2)}px;left:${l}px;width:calc(100% - ${l}px);--gc:${s.g.color}`;if(b._css!==css){b.style.cssText=css;b._css=css}}
+function tgBrackets(){if(typeof hdrin==='undefined'||!hdrin)return;const L=[...hdrin.querySelectorAll(':scope>.tgbr')],E=new Map();
+  for(const el of hdrin.children){const id=el.dataset&&el.dataset.id;if(!id||!(el.classList.contains('hdr')||el.classList.contains('lhd')))continue;if(!E.has(id))E.set(id,[]);E.get(id).push(el)}
+  const bot=t=>{let b=-1;for(const el of E.get(t.id)||[])if(el.offsetHeight>0)b=Math.max(b,el.offsetTop+el.offsetHeight+(TGO.get(t)||0));return b},dr=TG.drag&&TG.drag.ids;let n=0;
+  /* task TGV: measured from the rows on screen, so it never drifts from them when heights or sizes change */
+  for(const g of S.tracks){if(g.kind!=='group')continue;const gh=(E.get(g.id)||[])[0];if(!gh||gh.offsetHeight<=0)continue;const hb=bot(g);let b=hb;
+    for(const m of grpMembers(g,true)){if(dr&&dr.has(m.id)&&!dr.has(g.id))continue;b=Math.max(b,bot(m))}if(b-hb<=1)continue;
+    let x=L[n++];if(!x){x=document.createElement('i');x.className='tgbr';x.setAttribute('aria-hidden','true');hdrin.appendChild(x)}
+    const l=gh.offsetLeft,css=`top:${hb.toFixed(2)}px;height:${(b-hb).toFixed(2)}px;left:${l}px;width:calc(100% - ${l}px);--gc:${g.color}`;if(x._css!==css){x.style.cssText=css;x._css=css}}
   for(;n<L.length;n++)L[n].remove()}
+if(typeof ResizeObserver!=='undefined'&&typeof hdrin!=='undefined'&&hdrin)new ResizeObserver(()=>{try{tgBrackets()}catch(e){}}).observe(hdrin);
+/* ====== task TGV: a group's volume is relative (Ilja, 10 Dec): its fader shows the loudest track in it; moving it moves every track's fader
+   by the same dB, so their balance stays and you see them move together. The group bus itself plays at 0 dB (no second change). ====== */
+const TGVMAX=Math.pow(10,6/20),TGVI=new WeakSet();
+function tgBusV(t){return t&&t.kind==='group'&&t.rel?1:(t?t.vol:1)}
+function tgVolOf(g){let m=0;for(const x of grpMembers(g,false)){const v=+x.vol||0;if(v>m)m=v}return m>1e-4?m:(grpMembers(g,false).length?0:(g._v!=null?g._v:1))}
+function tgVolSet(g,v){v=Math.max(0,+v||0);const ms=grpMembers(g,false);if(!ms.length){g._v=v;return}const cur=tgVolOf(g);
+  if(cur<=1e-4){if(v>1e-4){const R=g._rat||{};for(const x of ms)x.vol=Math.min(TGVMAX,v*(R[x.id]!=null?R[x.id]:1));delete g._rat}tgVolPaint(g);return}
+  let r=v/cur;if(cur*r>TGVMAX)r=TGVMAX/cur;
+  if(cur*r<=1e-4){const R={};for(const x of ms)R[x.id]=(+x.vol||0)/cur;g._rat=R;for(const x of ms)x.vol=0}/* down to silence: the balance is kept for the way back */
+  else for(const x of ms){const nv=(+x.vol||0)*r;x.vol=nv<=1e-4?0:Math.min(TGVMAX,nv)}
+  tgVolPaint(g)}
+function tgVolInstall(){for(const t of S.tracks){if(t.kind!=='group'||TGVI.has(t))continue;TGVI.add(t);const k=+t.vol;
+    if(!t.rel){if(isFinite(k)&&k>=0&&Math.abs(k-1)>1e-6)for(const x of grpMembers(t,false))x.vol=Math.min(TGVMAX,(+x.vol||0)*k);t.rel=1}/* an older group's own level moves into its tracks once: it sounds the same */
+    delete t.vol;Object.defineProperty(t,'vol',{get(){return tgVolOf(this)},set(v){tgVolSet(this,v)},enumerable:true,configurable:true})}}
+let TGVP=0;const TGVQ=new Set();
+function tgVolPaint(g){for(const m of grpMembers(g,true))TGVQ.add(m.id);if(TGVP)return;TGVP=requestAnimationFrame(()=>{TGVP=0;const ids=[...TGVQ];TGVQ.clear();
+  for(const id of ids){try{paintSel('hd:'+id);paintSel('mx:'+id+':vol')}catch(e){}}if(ids.includes(selT))try{paintSel('fx:vol')}catch(e){}dirty=true})}
 const TGI={m:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4h5l1.5 1.5h6.5v7.5h-13z"/></svg>',o:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1.5 13V3.5h4.5l1.5 1.5h5.5v2"/><path d="M1.5 13l2.2-5.5h11L12.5 13z"/></svg>',c:ICGRP};
 /* indent, numbers, the folder-tab look of a group header and its count */
 function tgDecor(){if(typeof hdrin==='undefined'||!hdrin)return;const ix=new Map();S.tracks.forEach((t,i)=>ix.set(t.id,i));
@@ -12884,7 +12907,7 @@ hdrin.addEventListener('click',e=>{const p=e.target.closest&&e.target.closest('.
 function tgCanvas(g,w,h){for(const[t,k]of TGKV){const i=S.tracks.indexOf(t),y=AY+TRY[i]-V.y,hh=tgRowH(t)*k;if(hh<.5||y>h||y+hh<AY)continue;g.fillStyle=i%2?TH.lane1:TH.lane0;g.fillRect(0,y,w,hh);g.fillStyle=t.color+'55';g.fillRect(X0,y,2,hh)}
   for(const s of tgSpans()){const y0=AY+s.top-V.y,y1=AY+s.bot-V.y;if(y1<AY||y0>h)continue;const c=s.g.color;g.save();
     if(s.bot-s.hb>1){g.globalAlpha=.05;g.fillStyle=c;g.fillRect(X0,AY+s.hb-V.y,w-X0,s.bot-s.hb)}
-    g.globalAlpha=.9;g.fillStyle=c;const x=X0+3+s.d*4;g.beginPath();if(g.roundRect)g.roundRect(x,y0+3,3,Math.max(3,y1-y0-6),1.5);else g.rect(x,y0+3,3,Math.max(3,y1-y0-6));g.fill();g.restore()}}
+    g.globalAlpha=.9;g.fillStyle=c;const x=X0+3+s.d*4;g.beginPath();if(g.roundRect)g.roundRect(x,y0+3,1.5,Math.max(3,y1-y0-6),.75);else g.rect(x,y0+3,1.5,Math.max(3,y1-y0-6));g.fill();g.restore()}}
 {const _dg=drawGroupLanes;drawGroupLanes=function(g,w,h){_dg(g,w,h);try{tgCanvas(g,w,h)}catch(e){console.error(e)}}}
 /* ---- live drag: which part of a header can be grabbed ---- */
 function tgGrabOk(tg,h){if(!h||!h.classList.contains('hdr'))return false;return!tg.closest('button,input,select,textarea,a,label,[data-c],[data-a],[contenteditable="true"],.rsz,.lrz,.mrz,canvas,.vm,[role="slider"],.gfold,.lhd')}
@@ -12925,12 +12948,12 @@ function tgDragEnd(T,keep){const t=T.blk[0];TG.drag=null;document.body.classList
 const tgCss=document.createElement('style');tgCss.id='tgCss';{const Q='html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin#hdrin';tgCss.textContent=
   Q+' .hdr.hdr.hid,'+Q+' .lhd.lhd.hid{display:none!important}'+
   Q+' .hdr.hdr.gm{box-shadow:none!important}'+Q+' .hdr.gm .tc{padding-left:0!important}'+
-  Q+' .hdr.hdr.tggrp{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 30%,transparent),color-mix(in srgb,var(--c) 8%,transparent) 80%)!important;border-top-left-radius:11px!important;box-shadow:inset 3px 0 0 var(--c),inset 0 2px 0 var(--c)!important}'+
-  Q+' .hdr.hdr.tggrp.tgfold{border-bottom-left-radius:11px!important;box-shadow:inset 3px 0 0 var(--c),inset 0 2px 0 var(--c),inset 0 -2px 0 color-mix(in srgb,var(--c) 75%,transparent),0 3px 0 -1px color-mix(in srgb,var(--c) 35%,transparent)!important}'+
+  Q+' .hdr.hdr.tggrp{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 30%,transparent),color-mix(in srgb,var(--c) 8%,transparent) 80%)!important;border-top-left-radius:11px!important;box-shadow:inset 1px 0 0 var(--c),inset 0 1px 0 var(--c)!important}'+
+  Q+' .hdr.hdr.tggrp.tgfold{border-bottom-left-radius:11px!important;box-shadow:inset 1px 0 0 var(--c),inset 0 1px 0 var(--c),inset 0 -1px 0 color-mix(in srgb,var(--c) 75%,transparent)!important}'+
   Q+' .hdr.hdr.tggrp .nm{font-weight:700!important;letter-spacing:.02em}'+Q+' .hdr.hdr.tggrp .pic{cursor:pointer;color:var(--c)!important}'+
   Q+' .hdr.hdr.tggrp .tc .gfold{font-size:13px!important;width:18px!important;height:18px!important}'+
   Q+' .hdr.hdr.tggrp .tc{position:relative}'+Q+' .hdr.hdr.tggrp .tc>b.tgmi{display:grid!important;place-items:center;color:inherit}'+Q+' .hdr.hdr.tggrp .tc>b.tgmi svg{display:block!important;width:12px!important;height:12px!important}'+'#hdrin .tggrp .tc>.tgcnt{position:absolute;left:0;right:0;bottom:3px;text-align:center;font:800 11px/13px Inter,system-ui,sans-serif;font-style:normal;color:inherit;pointer-events:auto;z-index:3}'+
-  '#hdrin>.tgbr{position:absolute;pointer-events:none;z-index:6;box-sizing:border-box;border-left:3px solid var(--gc);border-bottom:2px solid color-mix(in srgb,var(--gc) 80%,transparent);border-bottom-left-radius:11px;background:linear-gradient(90deg,color-mix(in srgb,var(--gc) 18%,transparent),color-mix(in srgb,var(--gc) 8%,transparent) '+TG.IND+'px,transparent '+TG.IND+'px)}'+
+  '#hdrin>.tgbr{position:absolute;pointer-events:none;z-index:6;box-sizing:border-box;border-left:1px solid var(--gc);border-bottom:1px solid color-mix(in srgb,var(--gc) 85%,transparent);border-bottom-left-radius:11px;background:linear-gradient(90deg,color-mix(in srgb,var(--gc) 18%,transparent),color-mix(in srgb,var(--gc) 8%,transparent) '+TG.IND+'px,transparent '+TG.IND+'px)}'+
   Q+' .hdr.hdr.tgdrag,'+Q+' .lhd.lhd.tgdrag{z-index:40!important;position:relative;background:color-mix(in srgb,var(--c) 16%,#1c1d23)!important;backdrop-filter:none!important;box-shadow:0 12px 30px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.22)!important}'+
   'body.tgdragging,body.tgdragging *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}';document.head.appendChild(tgCss)}
 /* sends in the mixer: one small bar per return under the inserts */
@@ -26811,7 +26834,7 @@ async function NI_jourRender(t,b0,b1,steps,taps){const sr=taps.sr||NI_JOUR_SR,pr
   try{const D=oc.destination;D.channelCount=2*nT;D.channelCountMode='explicit';D.channelInterpretation='discrete';const mg=oc.createChannelMerger(2*nT);mg.connect(D);
     const tapAt=new Map(taps.map((k,i)=>[k,i])),tap=(node,k)=>{const i=tapAt.get(k);if(i==null)return;const up=oc.createGain();up.channelCount=2;up.channelCountMode='explicit';up.channelInterpretation='speakers';
       const sp=oc.createChannelSplitter(2);node.connect(up);up.connect(sp);sp.connect(mg,0,2*i);sp.connect(mg,1,2*i+1)};
-    const tin=oc.createGain(),vol=oc.createGain(),pn=oc.createStereoPanner();vol.gain.value=t.vol*ftF27G(t);pn.pan.value=t.pan;let prev=tin,k=0;tap(tin,k++);
+    const tin=oc.createGain(),vol=oc.createGain(),pn=oc.createStereoPanner();vol.gain.value=tgBusV(t)*ftF27G(t);pn.pan.value=t.pan;let prev=tin,k=0;tap(tin,k++);
     for(const f of t.fx||[]){if(!f.on)continue;const x=mkFxNode(oc,f.type);x.set(f.p);prev.connect(x.in);prev=x.out;tap(prev,k++)}
     prev.connect(vol);vol.connect(pn);tap(pn,k++);if(typeof vmOffTrk==='function')vmOffTrk(oc,t,vol,pn);
     /* the clips, as renderMix schedules them */
@@ -33598,7 +33621,7 @@ function etMake(k,o){const T=ETPL.T[k];if(!T)throw new Error('no such template: 
   try{const rets=T.ret.map((r,i)=>{const[n,ty,set]=ETPL.R[r];const t={id:rid(),kind:'return',name:n,color:['#7fd0ff','#c39bff','#ffb36b','#9be38a'][i%4],vol:.8,pan:0,mute:false,solo:false,fx:[],clips:[]};
       if(FXDEF[ty]){const f=mkFx(ty);Object.assign(f.p,set);t.fx.push(f)}return t});
     const add=(e,grp)=>{const[kd,name,col,a,b]=e,x=kd==='G'?(b||{}):(a||{});let t;
-      if(kd==='G'){t={id:rid(),kind:'group',name,color:col,vol:.8,pan:0,mute:false,solo:false,fx:[],clips:[],fold:false}}
+      if(kd==='G'){t={id:rid(),kind:'group',name,color:col,vol:1,rel:1,pan:0,mute:false,solo:false,fx:[],clips:[],fold:false}}
       else if(kd.startsWith('i:'))t=mkTrack('inst',kd.slice(2),name,col);else t=mkTrack('audio',null,name,col);
       if(grp)t.grp=grp.id;for(const fk of x.fx||[]){const f=etFx(fk);if(f)t.fx.push(f)}
       if(x.s){t.sends={};for(const ri in x.s)if(rets[ri])t.sends[rets[ri].id]=x.s[ri]}
@@ -44503,7 +44526,7 @@ const ftx8Label=(t,tp)=>{if(!tp||tp==='fx')return'';if(tp==='in')return'before e
 function ftx8Chain(oc,t,tin,tp){/* the track's effect chain up to the tap point: returns the last node */
   tp=tp||'fx';let prev=tin;if(tp==='in')return prev;const stopId=String(tp).slice(0,2)==='d:'?String(tp).slice(2):null;
   for(const f of t.fx){if(f.on){const x=mkFxNode(oc,f.type);x.set(f.p);prev.connect(x.in);prev=x.out}if(stopId&&f.id===stopId)break}
-  if(tp==='fader'){const vol=oc.createGain(),pn=oc.createStereoPanner();vol.gain.value=t.vol*ftF27G(t);pn.pan.value=t.pan;prev.connect(vol);vol.connect(pn);prev=pn}
+  if(tp==='fader'){const vol=oc.createGain(),pn=oc.createStereoPanner();vol.gain.value=tgBusV(t)*ftF27G(t);pn.pan.value=t.pan;prev.connect(vol);vol.connect(pn);prev=pn}
   return prev}
 const frzCutTo=(t,m)=>{const c=frzCut(t);if(m&&m.upTo){const k=t.fx.findIndex(f=>f.id===m.upTo);if(k>=0)return Math.min(c,k+1)}return c};
 function ftx8FreezeMenu(t,x,y){const A=t.fx.filter(f=>f.on&&!MIDIFX.has(f.type));
@@ -48165,7 +48188,7 @@ function nbScene(lite){   /* lite (the knob check every 25 ms): no clips, no sou
   const solo=S.tracks.some(t=>t.solo),ids=new Set(S.tracks.map(t=>String(t.id))),nodes=[],inputs={'@master':[]},bufs=[],add=(to,c)=>{(inputs[to]=inputs[to]||[]).push(c)};
   let NG=null;if(!lite&&typeof ltNgPlan==='function'){try{const P=ltNgPlan(1e6,false);if(P&&P.any)NG=P}catch(e){NG=null}}   /* task NB H29: lane J's timing nudge, its plan at 1 MHz = microseconds (alengine 0.24) */
   for(const t of S.tracks){const id=String(t.id),aud=trkAudible(t,solo),bus=t.kind==='group'||t.kind==='return';
-    const n={id,kind:bus?t.kind:(t.inst?'midi':'audio'),vol:aud?(+t.vol||0):0,pan:+t.pan||0,fx:nbFx(t.fx)};
+    const n={id,kind:bus?t.kind:(t.inst?'midi':'audio'),vol:aud?(+tgBusV(t)||0):0,pan:+t.pan||0,fx:nbFx(t.fx)};
     if(NG){const x=NG.x.get(t.id);if(x>0)n.nudgeUs=x}
     if(lite){if(!bus&&t.inst)n.inst=niSmpInst(t.inst,null)}
     else if(!bus&&t.inst)n.inst=niSmpInst(t.inst,bufs),n.clips=(t.clips||[]).filter(c=>c.notes&&!c.mute).map(c=>{const o={s:c.start,l:c.len,off:c.off||0,notes:nbMfx(t,c.notes)};if(c.cc){const C={};for(const k in c.cc)if((k==='pb'||/^\d+$/.test(k))&&c.cc[k]&&c.cc[k].length)C[k]=c.cc[k];if(Object.keys(C).length)o.cc=C}return o});/* alengine 0.19: the clip's pitch bend and controller lanes play in the engine too */

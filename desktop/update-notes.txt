@@ -1,3 +1,4 @@
+v0.995 Group (map) volume is relative: its fader shows the loudest track in it and moves all its tracks together by the same amount, keeping their balance (the group bus stays at 0 dB). The frame around a group is thinner and stays lined up when track heights or sizes change.
 v0.994 Push panel: with a Push 1 connected, a Push button opens a panel with the arpeggiator (what it holds and plays), scales with the 64 pads as lit on the Push, and Accent, velocity, pressure and strip. Changes on the Push or in the panel show on both at once; it opens by itself when you turn on Repeat or Scales.
 v0.993 Group headers: the map icon sits at the top of the colour strip instead of a number, and the track count sits at the bottom of the strip.
 v0.992 Push 1 browser: Browse goes straight to the presets of the current device; only the open browser's button pulses and every other button light is off; the pads show a small picture of the lists that moves as you scroll.
