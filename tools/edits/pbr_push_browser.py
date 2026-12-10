@@ -31,7 +31,8 @@ blk=r"""
    The pads (Ilja, 01:24) become a small picture of the lists, as tactile feedback while scrolling: columns 1-2 the groups, 4-5 the devices,
    7-8 the presets (columns 3 and 6 dark). Each pair shows 8 rows of its list, top row first, each row in its group's colour (darkest
    shade; the active list one shade brighter); the highlighted row is a bright bar (white in the active list) that moves as you scroll,
-   and the list slides under it at the ends. Only changed pads are sent. Pads don't play while browsing (note-offs still pass). The same button again closes; any other mode button closes and does its job.
+   and the list slides under it at the ends. Only changed pads are sent. Pads don't play while browsing (note-offs still pass);
+   pressing a lit pad (Ilja, 01:35) moves that list's highlight to the row the pad shows. The same button again closes; any other mode button closes and does its job.
    A learned mapping, or another action given to the button in the Push 1 editor mapping, wins. PBR.flash(d) is the confirm flash for other code. */
 const PBR={CC:{sel:48,addfx:52,addtrk:53,dev:110,browse:111},ID:{48:'select',52:'addfx',53:'addtrk',110:'device',111:'browse'},fl:new Map(),iv:0,last:{},
   T:{dev:'Add a device',fx:'Add an effect',trk:'Add a track'},K:{110:'dev',111:'pre',52:'fx',53:'trk'},BTN:{dev:110,pre:111,fx:52,trk:53}};
@@ -67,7 +68,7 @@ function pbrPads(d){const st=d.p1,B=st.br;if(!B||ctlOff(d))return;let lists;cons
     lists=[mkL(P.gs.length,gi,'g',()=>'#b583ff'),mkL(D.length,dv,'i',()=>tc),g?mkL(g.n,B.pi-g.first,'p',()=>'#f5c84c'):null]}
   else{const L=pbrList(B.kind);if(!L.it.length)return;const x=L.it[clamp(B.i,0,L.it.length-1)],g=L.gs[x.gi],PR=pbrPres(x);
     lists=[mkL(L.gs.length,x.gi,'g',k=>L.gs[k].col||'#8b8b97'),mkL(g.n,B.i-g.first,'i',()=>g.col||'#8b8b97'),mkL(PR.length,clamp(B.pr[x.k]|0,0,PR.length-1),'p',()=>'#f5c84c')]}
-  const P=pbrPadsOf(lists,A),c=st.brP||(st.brP=new Map());for(let i=0;i<64;i++){if(c.get(i)!==P[i]){c.set(i,P[i]);pbrRaw(d,[0x90,36+i,P[i]])}}}
+  B.pl=lists;const P=pbrPadsOf(lists,A),c=st.brP||(st.brP=new Map());for(let i=0;i<64;i++){if(c.get(i)!==P[i]){c.set(i,P[i]);pbrRaw(d,[0x90,36+i,P[i]])}}}
 function pbrRaw(d,a){PBR.raw=true;try{p1Raw(d,a)}finally{PBR.raw=false}}
 function pbrDark(d){const c=d.p1.brL||(d.p1.brL={});for(const k in P1M.by.cc){const n=+k;if(P1M.by.cc[k].k!=='b'||pbrKeep(d,n))continue;if(c[n]!==0){c[n]=0;pbrRaw(d,[0xB0,n,0])}}}
 const pbrName=x=>x.mode==='audio'?'Audio track':x.mode==='fx'?FXDEF[x.k].name:PRESETS[x.k].name;
@@ -194,7 +195,8 @@ function pbrFlTick(){const now=performance.now();
     if(!B){if(c===0xB0&&on&&!st.scales&&PBR.K[n]){const b=p1b(d);if((n!==PBR.CC.dev||(b.em==='dev'&&!b.shift))&&pbrMine(d,ch,n)){st.brEat=n;pbrOpen(d,PBR.K[n]);return}}
       return _m.apply(this,arguments)}
     if(c===0x90||c===0x80){if(n<=10){if(n<6){if(c===0x90&&on)B.hold.set(n,performance.now());else B.hold.delete(n);p1Disp(d);pbrLights(d)}return}/* knob touches: the held knob's list is the active one; no touch read-out over the list */
-      if(c===0x90&&on&&n>=36&&n<=99)return;/* pads show the browser; note-offs still pass */
+      if(c===0x90&&on&&n>=36&&n<=99){const x=(n-36)%8,y=(n-36)>>3,li=x<2?0:x===3||x===4?1:x>=6?2:-1,L=li>=0&&B.pl&&B.pl[li],k=L?L.wo+7-y:-1;
+        if(L&&k<L.n&&k!==L.cur)pbrMove(d,['grp','item','pre'][li],k-L.cur);return}/* pads show the browser: a press picks the row it shows; note-offs still pass */
       return _m.apply(this,arguments)}
     if(c!==0xB0)return _m.apply(this,arguments);
     const C=P1B.CC,e=P1.ENC.indexOf(n),dl=a[2]<64?a[2]:a[2]-128;
