@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.013',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.014',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -24024,7 +24024,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
   /* lens presets: [divisor of the short side, maximum band in px]. Apple's rule: band = min(short side / 4, 20). The user's default is wide (up to 45 px). */
   var LENS = { off: [0, 0], fine: [4, 12], apple: [4, 20], wide: [3, 45] };
   /* blur presets: how deep the pyramid goes (deepest level 1/4, 1/8, 1/16 of the size at level Glass) */
-  var BLUR = { light: 2, regular: 3, heavy: 4 };
+  var BLUR = { light: 3, regular: 4, heavy: 5 };   /* task GF 4: one level deeper each (was 2, 3, 4) */
   /* levels. base = size of the backdrop target (4 = quarter, 8 = an eighth of the canvas in CSS px); cut = pyramid levels left out;
      rate = backdrop refreshes per second (0 = every change; canvas copies have their own cap, copyRate) */
   var LEVELS = { glass: { base: 4, cut: 1, lens: true, rate: 0 }, light: { base: 8, cut: 2, lens: false, rate: 30 }, solid: { base: 4, cut: 1, lens: false, rate: 0, st: true } };
@@ -38215,7 +38215,7 @@ function uvPDockA(id){let t=Math.max(0,Math.min(1,(UI.trans??100)/100));try{if(f
 /* window faces: the backdrop before its blur mixed in (H19's panel option clear); menus stay frosted */
 function uvPClr(k){if(k==='menu')return 0;try{if(fxLevel()==='zero')return 0}catch(e){}const t=Math.max(0,Math.min(1,(UI.trans??100)/100));return +(UVP.clr*t).toFixed(3)}
 /* task GF: the clear mix follows Frosting */
-const GF_K={light:1,regular:.4,heavy:0};function gfK(){try{const k=GF_K[gleBlur()];return k==null?1:k}catch(e){return 1}}
+const GF_K={light:0,regular:0,heavy:0}/* task GF 4: frosted at every Frosting (was 1, .4, 0) */;function gfK(){try{const k=GF_K[gleBlur()];return k==null?1:k}catch(e){return 1}}
 {const _p=uvPClr;uvPClr=function(k){return +(_p(k)*gfK()).toFixed(3)}}
 /* task GF 2: Heavy frosting paints lighter page copies */
 const GF2={base:null,heavy:{s:.35}/* task GF 3: same refresh rates as Light (Ilja: no lag) */};
