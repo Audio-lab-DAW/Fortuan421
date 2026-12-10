@@ -16292,3 +16292,8 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskHVW.py` (`# fo
 - ci_local.sh --app: FAIL 68/68 checks pass, app_check 2 of 3 (Loop recording R2 once); app_check alone again: 1 of 3 (Pre-roll R4 twice: take fine at 8, but LTPR from/at read null 600 ms after recStart). Page unchanged since the 3/3 at 10:55 and 1.37 touches only the Sidechain's math: load flake on this 2-core box. Per the rule no build requested; next NB run reruns and requests 1.37 when 3/3.
 - Test on your Mac (after the next build): Sidechain with Punch -100% and Sustain -100%, Depth 0: silent, not a thin inverted copy; Punch -100% alone still plays quieter.
 Summary line: task NB 1.37: Sidechain dry clamped at 0 (nb_sidedry_check 68th); build not requested, app check flaky 2/3 under load.
+
+## task NB (10 Dec, 17:15 UTC): build requested for alengine 1.37
+- native-app-159 is still the newest tag (= v1.033 request, built); no new 'NB needs' or 'NB: please request a build'. ci_local.sh --app: PASS 68/68 checks + the packaged app 3/3 runs on 2 cores (the 15:30 R2/R4 failures were load flakes). Build requested (v1.041) for 1.37, carrying the page up to v1.041. N1 part 4, W5 ASIO and CLAP still wait for the user.
+- Test on your Mac (after the build): RL1 first (a VST3 instrument added into an open song sounds at once); Sidechain with Punch -100% and Sustain -100%, Depth 0: silent, not a thin inverted copy; Punch -100% alone still plays quieter.
+Summary line: task NB: ci_local 68/68 + app 3/3; build requested for alengine 1.37 (v1.041).

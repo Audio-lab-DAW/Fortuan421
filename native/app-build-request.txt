@@ -114,3 +114,4 @@ v0.945: task NB build for alengine 1.35 (Pitch & Formant / Pitch Correction disp
 v0.952: task NB build for alengine 1.36 (Vocoder: Chord menu, band bars, Band width; GEM notes); ci_local PASS 67/67 + app 3/3
 v0.954: task NB build for PHY2's Filament ('fila') and the rmat ceiling in 421Thalamus (alengine 1.36); ci_local PASS 67/67 + app 3/3
 v1.033: task NB build for the new app icon (LOGO-XL v0.976) and the record-on queue fix (page); ci_local PASS 67/67 + app 3/3
+v1.041: task NB build for alengine 1.37 (Sidechain dry stops at 0; GEM note), carries the page up to v1.041; ci_local PASS 68/68 + app 3/3
