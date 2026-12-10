@@ -56,3 +56,4 @@ v0.947 Resonant Matter and Filament: parameters in titled boxes on two tabs (Sou
 1.003: the blue Push box sits exactly around the track header and the Mixer, at every app scale.
 1.010: Push panel redone as a small Push: visual arpeggiator, Push-style glowing buttons, Repeat toggles the panel, no title bar.
 1.016: Push panel keys look like the real Push, arpeggiator shown as the Push screen, window scales in its own shape.
+1.017: Push panel: amber Push screen holds the arpeggiator steps; key info and the Pads box sit in the button block; taller pads.
