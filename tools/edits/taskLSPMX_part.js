@@ -5,8 +5,8 @@
     outside the screen. The walls of a level well catch the light of the level bars, in the bars' own colours, up to the level.
     Everything is drawn ahead: a screen's light is a list of gradients written once when its effects change (the engine's mixer pass); a well's
     wall light is the bars' own gradient covered above the level, so per frame only one number per bar changes, and only when it moves a step.
-    UI.lspMx=false = the look before. */
- const MXS={st:document.createElement('style'),g:'',gk:'',wr:false,off:false};
+    UI.lspMx=false = the look before (read in the main block, passed here as window.LSP_MX_OFF). */
+ const MXS={st:document.createElement('style'),g:'',gk:'',wr:false,off:false},FLC='#0a0b0f',WLC='#121318';
  {const S='html:not(.lspMxOff) body #mixWin#mixWin',FL='#0a0b0f',cov='linear-gradient(to top,transparent calc(50% - 4px),'+FL+' calc(50% + 5px))';
   MXS.st.id='lspMxCss';MXS.st.textContent=
    /* the channel bodies: solid, the glass shows only between them (the selected one and the master were solid already) */
@@ -16,9 +16,8 @@
    /* the lit grain round a lamp (Mute, Solo, arm ...) shows more on the channels' texture (Ilja: the lights react on the texture) */
    S+' .lspL .lspG>b{opacity:.55}'+
    /* the effects screen: a dark glass floor sunk into the channel; crisp shaded top wall, faint lit lip below. Its light: --lspMxP (floor, under the tiles) and --lspMxW (walls, over the shading) */
-   S+' .mx .mxi{position:relative;background-color:'+FL+'!important;background-image:var(--lspMxP,none)!important;border-radius:5px;'+
+   S+' .mx .mxi{position:relative;border:1.5px solid transparent!important;padding:.5px!important;background:linear-gradient('+FLC+','+FLC+') border-box padding-box,linear-gradient('+WLC+','+WLC+')!important;border-radius:5px;'+
     'box-shadow:inset 0 1px 0 rgba(0,0,0,.8),inset 0 3px 4px -1px rgba(0,0,0,.6),inset 1px 0 1px -.5px rgba(0,0,0,.5),inset -1px 0 1px -.5px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.035),0 1px 0 rgba(255,255,255,.075),0 -.5px 0 rgba(0,0,0,.5)!important}'+
-   S+' .mx .mxi::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:var(--lspMxW,none)}'+
    /* an effect's LED is a small lens now; its light is the screen's, not a halo round it (Ilja, LSP 5) */
    S+' .mx .mxi .slot .pw{box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 -1px 1px rgba(0,0,0,.3)!important}'+
    /* the level well: a plain dark floor 2 px round the bars (no grain), a crisp dark top edge, a faint lit lip below */
@@ -27,13 +26,28 @@
       (i.lspWw): the bars' own gradient on the two walls, dimmed, under a dark cover twice the well's height whose edge is moved to the level with
       background-position (a paint-only change of one box; nothing inherits it) */
    /* the Mixer window itself (Ilja, 10 Dec 07:22: no frost any more, texture instead): solid, with the same grain as the channels, faint */
-   S+'.pr3ng,'+S+'.pr3ng>.fwh{background:linear-gradient(rgba(var(--gtr2),.9),rgba(var(--gtr2),.9)),'+flat+' 0 0/128px 128px,rgb(var(--gtr2))!important}'+
    '.lspWw{display:none}';
   /* the wall rule holds the bars' gradient as written text, not a var(): a var() in it is parsed again at every restyle of the box, which is every level step */
   MXS.ww=g=>'html:not(.lspMxOff) body #mixWin#mixWin .mxf .fm>i.lspWw{display:block;position:absolute;left:-2px;right:-2px;top:-2px;bottom:-2px;border-radius:2.5px;pointer-events:none;z-index:0;'+
     'background:'+cov+' 0 0/2px 200% no-repeat,'+cov+' 100% 0/2px 200% no-repeat,linear-gradient(to right,rgba(10,11,15,.78),rgba(10,11,15,.3)) left top/2px 100% no-repeat,linear-gradient(to left,rgba(10,11,15,.78),rgba(10,11,15,.3)) right top/2px 100% no-repeat,'+
     g+' left 2px/2px calc(100% - 4px) no-repeat,'+g+' right 2px/2px calc(100% - 4px) no-repeat;'+
     'box-shadow:inset 0 1.5px 1px -.5px rgba(0,0,0,.75),inset 0 -1px 0 rgba(255,255,255,.05)}';
+  /* 10 Dec 07:42 (Ilja): where the glass used to be (the window and the gaps between the channels), a glass texture; several to compare
+     (LSP_HOOKS.mixTex('frost'|'hammered'|'reeded'|'sand'), kept in localStorage 'fortuanLspMxTex'). Each is a small tile drawn once by the browser; nothing moves. */
+  const svg=(w,h,body)=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'+body+'</svg>')+'")',
+   noise=(id,f,o,a,b,extra)=>'<filter id="'+id+'" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="'+f+'" numOctaves="'+o+'" stitchTiles="stitch"/>'+(extra||'')+'<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 '+a+' 0 0 0 '+b+'"/></filter>',
+   SH='linear-gradient(165deg,rgba(255,255,255,.045),rgba(255,255,255,0) 35%,rgba(255,255,255,0) 70%,rgba(255,255,255,.02))';
+  MXS.TEX={
+   /* fine frosted glass: dense soft grain, a little lighter than the window */
+   frost:SH+','+svg(160,160,noise('f',.9,2,.55,-.24)+'<rect width="160" height="160" filter="url(#f)"/>')+' 0 0/160px 160px',
+   /* hammered glass: wide soft dents lit from the top left */
+   hammered:SH+','+svg(220,220,'<filter id="h" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale="5" lighting-color="#fff"><feDistantLight azimuth="225" elevation="48"/></feDiffuseLighting><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .5 0 0 0 -.33"/></filter><rect width="220" height="220" filter="url(#h)"/>')+' 0 0/220px 220px,'+svg(220,220,'<filter id="d" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale="5" lighting-color="#fff"><feDistantLight azimuth="225" elevation="48"/></feDiffuseLighting><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.6 0 0 0 .3"/></filter><rect width="220" height="220" filter="url(#d)"/>')+' 0 0/220px 220px',
+   /* reeded glass: fine vertical ribs, each with a lit and a shaded side */
+   reeded:SH+',repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0,rgba(255,255,255,.012) 1.6px,rgba(0,0,0,.16) 3.4px,rgba(255,255,255,.03) 4px),'+svg(128,128,noise('r',.8,1,.3,-.14)+'<rect width="128" height="128" filter="url(#r)"/>')+' 0 0/128px 128px',
+   /* sandblasted glass: very fine grain with a few bright specks */
+   sand:SH+','+svg(140,140,noise('s',1.6,1,1.2,-.62)+'<rect width="140" height="140" filter="url(#s)"/>')+' 0 0/140px 140px,'+svg(140,140,noise('t',2.4,1,3.2,-2.1)+'<rect width="140" height="140" filter="url(#t)"/>')+' 0 0/140px 140px'};
+  MXS.tex=document.createElement('style');MXS.tex.id='lspMxTex';
+  MXS.texSet=n=>{if(!MXS.TEX[n])n='frost';MXS.texN=n;MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+MXS.TEX[n]+',rgb(var(--gtr2))!important}'};
   MXS.wst=document.createElement('style');MXS.wst.id='lspMxWw';MXS.wst.textContent=MXS.ww('linear-gradient(#2fc27c,#2fc27c)')}
  /* the level bars write their level (pr3Bar, PR3 block); the well's walls follow in steps of 1/25, only when they move: the cover's edge
     sits at the level (background-position y = level in %, on a cover twice the well's height) */
@@ -48,25 +62,28 @@
  const mxF=(d,s)=>1/(1+Math.pow(Math.max(0,d)/s,3)),mxC=(c,a,wt)=>'color-mix(in srgb,'+(wt?'color-mix(in srgb,'+c+' '+(100-wt)+'%,#fff)':c)+' '+Math.max(0,Math.min(100,a*100)).toFixed(1)+'%,transparent)',
   mxSeg=(a0,a1,len,s,A,c,wt)=>{/* one wall: the lamp covers a0..a1 along it; stops in px along the wall's length */const T=[a0-s*3,a0-s*1.8,a0-s*1.1,a0-s*.6,a0-s*.25,a0,a1,a1+s*.25,a1+s*.6,a1+s*1.1,a1+s*1.8,a1+s*3],o=[];
    for(const t of T){if(t<-s||t>len+s)continue;const d=Math.max(0,a0-t,t-a1),v=A*mxF(d,s);o.push(mxC(c,v,wt)+' '+t.toFixed(1)+'px')}return o.length>1?o.join(','):''};
- function lspMxScr(r){const fx=r.el,w=document.getElementById('mixWin');if(!fx||!w||!fx.isConnected)return;if(!MXS.st.isConnected)document.head.appendChild(MXS.st);if(!MXS.wst.isConnected)document.head.appendChild(MXS.wst);
-  MXS.off=typeof UI!=='undefined'&&UI.lspMx===false;if(document.documentElement.classList.contains('lspMxOff')!==MXS.off)document.documentElement.classList.toggle('lspMxOff',MXS.off);if(MXS.off)return;lspMxWrap();
+ function lspMxScr(r){const fx=r.el,w=document.getElementById('mixWin');if(!fx||!w||!fx.isConnected)return;if(!MXS.st.isConnected)document.head.appendChild(MXS.st);if(!MXS.wst.isConnected)document.head.appendChild(MXS.wst);{let n='frost';try{n=localStorage.getItem('fortuanLspMxTex')||n}catch(e){}if(MXS.texN!==n)MXS.texSet(n);if(!MXS.tex.isConnected)document.head.appendChild(MXS.tex)}
+  MXS.off=window.LSP_MX_OFF===true;/* set by the main block from UI.lspMx (UI is not reachable from here) */if(document.documentElement.classList.contains('lspMxOff')!==MXS.off)document.documentElement.classList.toggle('lspMxOff',MXS.off);if(MXS.off)return;lspMxWrap();
   /* the bars' own gradient, once per fader design */
   if(MXS.gk!==w.className){const u=w.querySelector('.mx:not(.master) .fm u');if(u){MXS.gk=w.className;const g=lspMxFirst(getComputedStyle(u).backgroundImage||'');if(/gradient/.test(g)&&g!==MXS.g){MXS.g=g;MXS.wst.textContent=MXS.ww(g)}}}
-  for(const m of fx.querySelectorAll('.mxi')){const R=m.getBoundingClientRect();if(R.width<6||R.height<6){if(m._lk){m._lk='';m.style.removeProperty('--lspMxP');m.style.removeProperty('--lspMxW')}continue}
+  for(const m of fx.querySelectorAll('.mxi')){const R=m.getBoundingClientRect();if(R.width<6||R.height<6){if(m._lk){m._lk='';m.style.removeProperty('background')}continue}
    const k=(m.offsetWidth&&R.width/m.offsetWidth)||1,W=R.width/k,H=R.height/k,L=[];
    for(const sl of m.children){const cl=sl.classList;if(!cl||!cl.contains('slot')||cl.contains('add')||cl.contains('off'))continue;const b=sl.getBoundingClientRect();if(b.width<2||b.bottom<=R.top+1||b.top>=R.bottom-1)continue;
     if(cl.contains('inst')){const c=getComputedStyle(sl).getPropertyValue('--c').trim();if(c)L.push({x:(b.left-R.left)/k,y:(b.top-R.top)/k,w:b.width/k,h:b.height/k,c,a:.9,s:15})}
     else{const p=sl.querySelector('.pw');if(!p)continue;const q=p.getBoundingClientRect();if(q.width<1)continue;const c=getComputedStyle(p).backgroundColor;if(!c||/^rgba?\(\s*0,\s*0,\s*0,\s*0\)/.test(c))continue;
-     L.push({x:(q.left-R.left)/k,y:(q.top-R.top)/k,w:q.width/k,h:q.height/k,c,a:1,s:8})}}
+     L.push({x:(q.left-R.left)/k,y:(q.top-R.top)/k,w:q.width/k,h:q.height/k,c,a:1,s:8,led:true})}}
    const key=W.toFixed(1)+'|'+H.toFixed(1)+'|'+L.map(l=>l.x.toFixed(1)+','+l.y.toFixed(1)+','+l.w.toFixed(1)+','+l.h.toFixed(1)+l.c).join(';');if(m._lk===key)continue;m._lk=key;
-   const P=[],Wl=[],ww='1.5px';
-   for(const l of L){const cx=l.x+l.w/2,cy=l.y+l.h/2,A=l.a,s=l.s;
+   /* 10 Dec 07:42 (Ilja): the wall light much dimmer (the green most), the green reaching the far wall too, very dimly, and following the
+      round corners. The wall is now the screen's own 1.5 px border ring: each lamp's light on it is a radial gradient (clipped to the ring, which
+      the browser rounds with the corners), the floor covers the inside; the light on the floor is clipped to the inside. One background, inline. */
+   const P=[],Rg=[],bp=' border-box padding-box';
+   for(const l of L){const cx=l.x+l.w/2,cy=l.y+l.h/2,A=l.a,s=l.s,led=l.led;
     /* the floor round the tile: light that lands, faint, a little wider than the lamp */
-    const rx=l.w/2+s*2.2,ry=l.h/2+s*1.6,c0=Math.min(.7,Math.max(l.w/2/rx,l.h/2/ry));let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px,'+mxC(l.c,A*.55)+' '+(c0*100).toFixed(1)+'%';
-    for(const u of [.2,.4,.6,.8])g+=','+mxC(l.c,A*.55*mxF(u*3,1))+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';P.push(g+',transparent 100%)');
-    /* the four walls, each as near as it is (a wall the lamp touches is lit fully along the lamp) */
-    const wl=[['left',l.x,'v'],['right',W-(l.x+l.w),'v'],['top',l.y,'h'],['bottom',H-(l.y+l.h),'h']];
-    for(const [sd,dist,dir] of wl){const Aw=A*1.15*mxF(dist,s);if(Aw<.03)continue;
-     const st=dir==='v'?mxSeg(l.y,l.y+l.h,H,s,Aw,l.c,22):mxSeg(l.x,l.x+l.w,W,s,Aw,l.c,22);if(!st)continue;
-     Wl.push('linear-gradient('+(dir==='v'?'to bottom':'to right')+','+st+') '+(dir==='v'?sd+' top/'+ww+' 100%':'left '+sd+'/100% '+ww)+' no-repeat')}}
-   m.style.setProperty('--lspMxP',P.length?P.join(','):'none');m.style.setProperty('--lspMxW',Wl.length?Wl.join(','):'none')}}
+    {const rx=l.w/2+s*2.2,ry=l.h/2+s*1.6,c0=Math.min(.7,Math.max(l.w/2/rx,l.h/2/ry));let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px,'+mxC(l.c,A*.5)+' '+(c0*100).toFixed(1)+'%';
+     for(const u of [.2,.4,.6,.8])g+=','+mxC(l.c,A*.5*mxF(u*3,1))+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';P.push(g+',transparent 100%)'+bp)}
+    /* the walls (the ring): an LED reaches across the screen to the far wall, faintly; a tile lights the walls beside it */
+    {const rx=led?Math.max(W-l.x,l.x+l.w)+4:l.w/2+s*3,ry=l.h/2+s*(led?2.6:2.4),hw=l.w/2,Aw=A*(led?.2:.36);let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px';
+     for(const u of [0,.12,.25,.4,.55,.7,.85,1]){const d=Math.max(0,u*rx-hw),v=u>=1?0:Aw*mxF(d,led?s*1.6:s);g+=','+mxC(l.c,v,22)+' '+(u*100).toFixed(0)+'%'}Rg.push(g+')')}}
+   const bg=P.concat(['linear-gradient('+FLC+','+FLC+')'+bp],Rg,['linear-gradient('+WLC+','+WLC+')']).join(',');
+   if(L.length)m.style.setProperty('background',bg,'important');else m.style.removeProperty('background')}}
+ window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{mixTex(n){try{localStorage.setItem('fortuanLspMxTex',n)}catch(e){}MXS.texSet(n);if(!MXS.tex.isConnected)document.head.appendChild(MXS.tex);return MXS.texN}});
