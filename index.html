@@ -8680,7 +8680,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.044',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.045',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41690,7 +41690,7 @@ if(typeof pfbPlan==='function'&&typeof pfbKey==='function'){const _pl=pfbPlan,_k
     const m=p1bRow(d).map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')});return T};
   pfbKey=function(d){return _k.apply(this,arguments)+'|pmx'+(pmxOn(d)?1:0)}}
 {const st=document.createElement('style');st.textContent=(typeof pfbPlan==='function'?'':'#mixWin.p1mxOn{outline:1.5px solid #3d8bff;outline-offset:1px}')+
-  '#mixWin>.fwh #p1mxB{order:-1;margin-right:6px;gap:5px}#mixWin>.fwh #p1mxB svg{width:14px;height:14px}#mixWin>.fwh #p1mxB.on{color:#7fb8ff}#mixWin>.fwh #p1mxB[hidden]{display:none!important}';document.head.appendChild(st)}
+  '#mixWin>.fwh #p1mxB{order:-1;margin-right:6px;gap:5px;display:inline-flex!important;flex-direction:row;align-items:center;justify-content:center;white-space:nowrap;width:auto!important;height:28px!important;min-height:28px!important;padding:0 9px 0 7px!important;box-sizing:border-box;border-radius:7px;font:var(--fw6) var(--fs1) var(--ffu)}#mixWin>.fwh #p1mxB span{font:inherit;line-height:1}#mixWin>.fwh #p1mxB svg{width:14px;height:14px}#mixWin>.fwh #p1mxB.on{color:#7fb8ff}#mixWin>.fwh #p1mxB[hidden]{display:none!important}';document.head.appendChild(st)}
 /* task PMX2 (Ilja, 10 Dec 02:15): Tap Tempo opens and closes the Mixer (Shift + Tap Tempo taps the tempo). Opening plays a pad wave from
    the top left to the bottom right, closing a different one: the pads close in from the outside to the middle (both through task P1W's cue
    timer, also when the Mixer opens or closes in the app). While the Mixer is open, Tap Tempo glows smoothly on and almost off (shades
