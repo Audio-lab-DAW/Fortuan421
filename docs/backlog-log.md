@@ -16208,3 +16208,18 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskSC_H31.py` (`#
 - Standing work (3) QA queue check: no unmarked lines left in `docs/lanes/qa-queue.md`; rotated to standing work (1) user manual: wrote `docs/manual/timeless-delay.md` and updated `docs/manual/index.md` (41 pages). Covers the zero-latency tempo-synced tape & dub delay (4 dials `Drive`, `Wow`, `Rate`, `Width`; 8 sliders `Time` `0.02–2 s` with `50 ms` glide, `Feedback` `0–98%` & Drive loop-gain interaction, additive `Mix`, feedback-loop `Low cut`/`High cut`, `SND-14` unity-gain `Tape`, 4-allpass `Diffusion`, wet `Duck`, `Gain` `±24 dB`), 2× ADAA **Hi-Fi** mode, open-by-default rail, live display & 3 handles, all 28 presets (`FXSPEC.tdelay`), 421Thalamus (`tdl::TDelay`) vs web engine, 4 recipes, and troubleshooting.
 - Small notes for other lanes (`index.html`, not edited here): (1) Lane L / NB (`4738`, `dev_tdelay.h:373`): `L.sh -> R.cross -> L.d` and `R.sh -> L.cross -> R.d` feed each channel back into itself, so with `Ping-pong` on (`inR=0`, `self=0`) wet echoes play only on the left channel while the right stays dry; (2) Lane E (`9135–9136`, `8914`): `HND.tdelay` reads `(vd&&vd.T)` while `HD` drag has `vd=null` so `T` rescales mid-drag above `0.185 s`, and `vizHelp.tdelay` omits the `Mix` and `Wow` handles.
 Summary line: task GEM: added plain-language user manual page for Timeless delay (`docs/manual/timeless-delay.md`) and updated `docs/manual/index.md`.
+
+## 10 December 2026, task RG: release gate on GitHub, v1.007 nightly full suite failed (a warning, nothing blocked)
+- Snapshot 12c20604d1 (v1.007) against v0.965; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/48463425774 (logs in its artifacts).
+- Failed: e Fractals levels and exports [core]: changed: Fractals Kick -20.40067 dB  65495d343659  (master -10 dB) | Fractals Bass -38.67261 dB  0ee153a55ec1  (master -10 dB) (reference: Fractals Kick -18.46250 dB  fa17e9cde879  (master -10 dB) | Fractals Bass -36.73441 dB  b9e5ac9bb21a  (master -10 dB))
+- Failed: c start-up smoke test (mackie-loop,mackie-loop-on,noise; 60 s idle, mouse over the window) [smoke-4]: not clean: mackie-loop-on
+- Failed: b UI tests 10/10 (55 run, 3 skipped) [ui-10]: regressions: taskMX_1.py
+- Failed: b UI tests 2/10 (54 run, 4 skipped) [ui-2]: regressions: taskSG2_2.py, taskVX_4.py
+- Failed: b UI tests 3/10 (53 run, 5 skipped) [ui-3]: regressions: taskNI_sideb0.py, taskXT_DL12_electron.js
+- Harness: UI test shards without a result: 5 of 10 came back
+- Likely: taskMX_1.py: the test was last changed by: 446b0721 v0.485: task SND-8a: Kick at 4x with ADAA drive and Zap click, Hat band-limited, Vel to tone and Vari
+- Likely: taskNI_sideb0.py: the test was last changed by: f95b21d4 v0.645: task QA 2: full UI sweep (191/321 on v0.631); Drive's delay compensation fixed (fxLat said 19
+- Likely: taskSG2_2.py: the test was last changed by: aa7cf55a task QA 20 (lane A, tests only): taskSG2_2/SG2_3 no longer hang (their body-class observer woke itsel
+- Likely: taskVX_4.py: the test was last changed by: d3e6d3d9 v0.623: task VX-4 (lane V): Mouth Kit records your beatboxed hits as drum notes into the take (placed
+- Likely: taskXT_DL12_electron.js: the test was last changed by: fcf2392c tools (task XT, lane H): the tests' '# for:' lines (DL1, DL2, DL3, DL4, DL12)
+- Installed apps keep v0.965. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
