@@ -49,3 +49,4 @@ v1.071: LFO, Random and Steps modulators now run inside 421Thalamus (alengine 1.
 v1.073: no more page freezes of 0.5 to 7 s while the loudness Map (or an export) renders in the background: a new background render waits for the running one instead of blocking the page
 v1.074: Automation editor redesign: title and coloured track/parameter chips in one row (no header bar), real tabs (Shape generator left, Editor right), separate range pills with a bars dropdown, Length and Cycles with Custom sliders (cycles per bar or Hz), fixed size that fits the content.
 v1.075: automation lanes start at the song start (no line in the empty space before it), and the trim handle sits once on the line just right of the first dot (no more ghost copies when scrolled left).
+v1.076: Push 1 Volume and Pan & Send buttons no longer pulse while the Mixer is closed; only the active one glows while it is open.
