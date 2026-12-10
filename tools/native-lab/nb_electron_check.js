@@ -147,6 +147,9 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
     // null device's input: a loop-back of its own output, so the take holds the song), placed at the play's beat
     {
       const made = await R("(()=>{const t=mkTrack('audio',null,'NB rec');S.tracks.push(t);t.arm=true;window.__nbRec=t.id;changed(true);pos=8;recStart();return 1})()");
+      // task NB (10 Dec): the times count from when the ENGINE plays: on a busy 2-core box the page's play reaches it late (the
+      // new track's project goes first) and the engine joins at the playhead (nbTick): the take then starts at that beat, b0
+      let b0 = 8; for (let i = 0; i < 100; i++) { const s = await page.evaluate(() => window.audiolabDesktop.nativeEngine.cmd('status')); if (s && s.playing) { b0 = s.beat; break; } await sleep(50); }
       await sleep(2500);
       // alengine 0.16: the take shows while it records (peak blocks from the engine), with no false "has no input" count
       const live = JSON.parse(await R("(()=>{const k=NBR.k.get(String(window.__nbRec));const P=k&&k.passes.get(k.cur);return JSON.stringify({on:NBR.on,tiles:P?P.tiles.length:0,lastB:LTR.lastB,err:typeof ltErrN==='function'?ltErrN():-1,why:typeof LTRE!=='undefined'?{drop:LTRE.drop,input:LTRE.input,stall:LTRE.stall,rs:LTRE.rs,wait:LTRE.wait,err:LTRE.err,disk:LTRE.disk,ls:LTRE.ls.slice(0,4),eng:NBR.cnt,u:urNow(),u0:LTRE.u0,cpu:CPU.drop,d0:LTRE.d0}:null})})()"));
@@ -167,7 +170,7 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
       check(cl && cl.takes.length === 1 && cl.takes[0].name === 'Vocal' && cl.takes[0].frames === 48000 && ld && ld.ok && ld.n === 48000 && ld.v === 0.25 && cl2.takes.length === 0, 'Record (R1): a take a crash left open is offered, read back whole (its sizes unwritten), then not again', { list: cl && cl.takes, load: ld, after: cl2 && cl2.takes.length });
       const x = JSON.parse(await R("(()=>{const t=S.tracks.find(t=>t.id===window.__nbRec);const c=t&&t.clips[0];const e=c&&BUFS.get(c.buf),b=e&&e.buf;let pk=0;if(b){const d=b.getChannelData(0);for(let i=0;i<d.length;i+=7)pk=Math.max(pk,Math.abs(d[i]))}return JSON.stringify({clips:t?t.clips.length:-1,start:c&&c.start,len:c&&c.len,dur:c&&c.dur,pk,buf:!!b})})()"));
       const est = await page.evaluate(() => window.audiolabDesktop.nativeEngine.cmd('status'));
-      check(made && x.clips === 1 && x.dur > 2 && Math.abs(x.start - 8) < 0.5 && (x.pk > 0.01 || !x.buf) && est && !est.recArmed && est.takes >= 1, 'Record: an armed audio track records a take through the native engine, at the play\'s beat', Object.assign(x, { takes: est && est.takes, recFrames: est && est.recFrames }));
+      check(made && x.clips === 1 && x.dur > 2 && x.start > 8 - 0.05 && x.start < Math.max(8.5, b0 + 0.05) && (x.pk > 0.01 || !x.buf) && est && !est.recArmed && est.takes >= 1, 'Record: an armed audio track records a take through the native engine, at the play\'s beat', Object.assign(x, { engineFrom: b0, takes: est && est.takes, recFrames: est && est.recFrames }));
       await R("(()=>{S.tracks=S.tracks.filter(t=>t.id!==window.__nbRec);changed(true);return 1})()");
     }
     // R4 pre-roll (lane J's setting, v0.425): Record from a stopped song at bar 3 with 1 bar of pre-roll: the engine plays

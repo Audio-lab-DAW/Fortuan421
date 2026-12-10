@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.032',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.033',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -49884,7 +49884,11 @@ try{const _rdN=ltRecDraw;ltRecDraw=function(g,t,y){const k=NBR.on&&t&&NBR.k.get(
 try{const _rsN=recStart;recStart=function(){const A=nbApi(),aud=S.tracks.filter(t=>t.arm&&t.kind==='audio'),self=this,args=arguments;
   if(!(NBE.on&&NBE.ready&&A&&A.record&&aud.length&&!REC.on&&!NBR.on))return _rsN.apply(self,args);
   const ch=UI.inCh==='r'?[1]:UI.inCh==='l'?[0]:[0,1];NBR.on=true;NBR.k.clear();NBR.cnt={drop:0,disk:0,stall:0,input:0};NBR.names=aud.map(t=>t.name);
-  NBR.ready=nbInName().then(name=>A.record({on:true,name,project:String(S.name||''),tracks:aud.map(t=>({id:String(t.id),name:String(t.name||''),ch}))})).catch(e=>({ok:false,error:String(e&&e.message||e)}));
+  /* task NB (10 Dec): 'record on' goes through the engine's command queue (nbRun), after a Stop still waiting there or not yet
+     sent by nbTick: sent past them, the engine was still playing the last play and began a stray tiny take there (a second
+     clip about 4 s after Stop on a busy machine, the packaged-app check's Pre-roll R4) */
+  if(!play.on&&NBE.last&&NBE.last.on){NBE.last={on:false,pass:NBE.starts};nbRun(()=>A.cmd('stop'))}
+  NBR.ready=nbInName().then(name=>nbRun(()=>A.record({on:true,name,project:String(S.name||''),tracks:aud.map(t=>({id:String(t.id),name:String(t.name||''),ch}))}).catch(e=>({ok:false,error:String(e&&e.message||e)})))).catch(e=>({ok:false,error:String(e&&e.message||e)}));
   NBR.ready.then(r=>{const ok=r&&r.ok;if(ok&&!NBR.on)return;   /* stopped before the engine was ready: recStop ends it */
     if(!ok){NBR.on=false;toast('421Thalamus could not record ('+((r&&r.error)||'no answer')+'): the browser records instead.')}
     const hide=ok?aud.map(t=>[t,t._mic]):[];for(const[t]of hide)t._mic=null;   /* the engine records these, not the browser */
