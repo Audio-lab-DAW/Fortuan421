@@ -44,3 +44,4 @@ v1.062: the Modulators tab shows one modulator at a time with tabs on top (pictu
 v1.063: freezes: the performance report's trace now keeps the last seconds (it kept the first 52 s), lists what holds the page memory; fewer forced layouts while zooming (pan scopes, lights, devices scrollbar, add row)
 v1.065: Envelope editor: Apply closes the window and sits on the right; closing it any other way discards the live preview (only Apply keeps it); Live is a sliding switch; the bottom hint is a small muted line.
 v1.067: Capture button shows no word (icon, mini clip, count); its mini clip stops scrolling 1.5 s after you stop playing and shows 4 bars by default (bars or seconds in its options).
+v1.070: one Automation editor for every pencil (lanes and clip envelopes): everything is live, X or Esc reverts, Apply to range keeps; no scrolling, smaller window; Shape generator, range tools (reverse, flip, scale, offset, tilt, ramp) and saved shapes.
