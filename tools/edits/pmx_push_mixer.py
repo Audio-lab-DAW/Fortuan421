@@ -119,7 +119,7 @@ setTimeout(()=>{try{pmxWatch();pmxSync()}catch(e){}},0);
 /* the blue Push focus box (task PFB's layer): around the whole Mixer, and around the 8 strips the pads show */
 if(typeof pfbPlan==='function'&&typeof pfbKey==='function'){const _pl=pfbPlan,_k=pfbKey;
   pfbPlan=function(d){if(!pmxOn(d))return _pl.apply(this,arguments);const w=document.getElementById('mixWin'),T=[];if(w&&!w.hidden)T.push({els:[w]});
-    const m=p1bRow(d).map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')});return T};
+    /* (task PFB v2, Ilja 10 Dec 03:13: one box exactly around the Mixer, no second box round the strips) */return T};
   pfbKey=function(d){return _k.apply(this,arguments)+'|pmx'+(pmxOn(d)?1:0)}}
 {const st=document.createElement('style');st.textContent=(typeof pfbPlan==='function'?'':'#mixWin.p1mxOn{outline:1.5px solid #3d8bff;outline-offset:1px}')+
   '#mixWin>.fwh #p1mxB{order:-1;margin-right:6px;gap:5px}#mixWin>.fwh #p1mxB svg{width:14px;height:14px}#mixWin>.fwh #p1mxB.on{color:#7fb8ff}#mixWin>.fwh #p1mxB[hidden]{display:none!important}';document.head.appendChild(st)}
