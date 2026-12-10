@@ -6,12 +6,12 @@
    rate buttons (1/4 to 1/32t) where the Push has them, then Scales, Repeat (the arpeggiator), Accent and Octave down/up where they sit on
    the Push. Those buttons look like the Push's and glow in the colour of the Push's own light; one that pulses on the Push pulses here on
    the same clock (performance.now, the clock of the Push wave), so both breathe together. Style is picked by shape, the octaves on a small
-   keyboard, the root on a piano octave. Swing and velocity sit behind More. Everything is the same state the Push uses (two-way).
+   keyboard, the root on a piano octave. Octaves are plain numbered buttons; Velocity sits under the pads. Everything is the same state the Push uses (two-way).
    It opens by itself when Repeat or Scales is turned on at the Push and closes again when that is turned off at the Push.
    Light engine: the panel is a room; the room is now a positioned box, so the lights sit on the buttons (before, the layer hung from the
    window and every highlight was drawn one title bar too high: the streaks across the buttons). */
 const P1P={RWS:2,rIv:0,rSent:-1,q:0,sig:{},sc:false,arp:false,hiT:0,lsp:false,ui:0,hist:[],lc:-1,
-  AMB:'255 176 64',BI:['255 74 58','255 176 64','255 225 74','77 224 106'],
+  AMB:'255 176 64',BI:['255 74 58','255 176 64','255 225 74','100 255 128'],
   ICON:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="2.5" width="18" height="19" rx="2.5"/><path d="M6.5 6h11" stroke-width="2.2" stroke-linecap="round"/><g fill="currentColor" stroke="none">'+
     [0,1,2,3].map(j=>[0,1,2,3].map(i=>'<rect x="'+(6.2+i*3.1)+'" y="'+(9+j*3)+'" width="2.2" height="2" rx=".4"/>').join('')).join('')+'</g></svg>'};
 window.P1P=P1P;
@@ -36,7 +36,7 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pScr canvas{display:block;width:100%;height:100%}.p1pScr span{position:absolute;right:0;bottom:2px;font:700 12px/1 "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);pointer-events:none;background:#2a1106;padding:0 0 0 6px}
 .p1pL,.p1pRt{display:flex;flex-direction:column;gap:10px;min-width:0}
 .p1pDeck{flex:none;display:grid;grid-template-columns:470px 38px;gap:6px;align-items:start}
-.p1pPads{display:grid;grid-template-columns:repeat(8,52px);grid-template-rows:repeat(8,38px);gap:6px;padding:6px;border-radius:7px;background:#07080b;box-shadow:inset 0 1px 2px rgba(0,0,0,.7)}.p1pPads i{min-height:0;border-radius:3px;background:#23252c}
+.p1pPads{display:grid;grid-template-columns:repeat(8,52px);grid-template-rows:repeat(8,38px);gap:6px;padding:6px;border-radius:7px;background:#07080b;box-shadow:inset 0 1px 2px rgba(0,0,0,.7)}.p1pPads i{min-height:0;border-radius:3px;background:#23252c}.p1pPads i.pl{box-shadow:0 0 6px rgba(92,255,138,.75),0 0 14px rgba(92,255,138,.35)}
 .p1pRates{display:grid;grid-template-rows:repeat(8,38px);gap:6px;padding:6px 0}.p1pRates .p1pk span,.p1pRates .p1pk>i{top:5px;bottom:auto;left:5px;right:1px;font-size:9.5px}
 .p1pk{--led:255 176 64;--ink:150 86 34;position:relative;display:block;min-width:0;min-height:0!important;height:40px;padding:0!important;border-radius:4px!important;border:1px solid #050505!important;background:linear-gradient(#1c1c1e,#141415 55%,#101011)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -2px 3px rgba(0,0,0,.45),0 0 0 2px #0a0a0b,0 2px 3px rgba(0,0,0,.55);overflow:hidden;cursor:pointer;text-align:left}
 .p1pk[data-led=bi]{--ink:46 104 44}.p1pRates .p1pk{height:auto}
@@ -50,13 +50,13 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pc{position:relative;display:flex;flex-direction:column;gap:8px;padding:9px 10px 10px;border-radius:10px;background:linear-gradient(#17181e,#101116);border:1px solid rgba(255,255,255,.075);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 0 rgba(0,0,0,.45);min-width:0;transition:border-color .25s,box-shadow .25s}
 .p1pc.hi{border-color:rgba(var(--bl3,76,141,255),.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 0 0 1px rgba(var(--bl3,76,141,255),.35)}
 .p1pc h5{margin:0;font:var(--fw6) var(--fs1) var(--ffu);color:#cfd3db}
-.p1pT{display:flex;flex-direction:column;gap:8px;min-width:0}.p1pc[data-c="set"]{min-height:338px;box-sizing:border-box}/* both tabs the same height: the window keeps its scale */.p1pT[hidden]{display:none!important}
+.p1pT{display:flex;flex-direction:column;gap:8px;min-width:0}.p1pc[data-c="set"]{min-height:261px;box-sizing:border-box}/* both tabs the same height: the window keeps its scale */.p1pT[hidden]{display:none!important}
 .p1pLatch{display:flex;align-items:center;gap:6px;min-height:22px;height:22px;padding:0 9px}.p1pLatch::before{content:'';width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}.p1pLatch.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}.p1pLatch.on::before{background:#fff;box-shadow:0 0 5px #fff}
 .p1pSty{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.p1pSty button,.p1pVel button{min-width:0;min-height:0;height:28px;padding:0;display:grid;place-items:center;color:#aab0bf}.p1pSty svg{width:30px;height:18px}
 .p1pSty button.on,.p1pVel button.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}
 .p1pVel{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.p1pVel button{height:auto;padding:4px 0 3px;gap:2px;font:var(--fw5) 9.5px/1 var(--ffu)}.p1pVel svg{width:26px;height:14px}
-.p1pOc{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}.p1pOc button{min-width:0;min-height:0;height:30px;padding:3px 3px 2px;display:block;background:#0b0c10;border-color:rgba(255,255,255,.08)}.p1pOc svg{display:block;width:100%;height:100%}
-.p1pOc .w{fill:#4b4f5a}.p1pOc .k{fill:#0b0c10}.p1pOc button.on .w{fill:#d4d8e1}.p1pOc button.on{border-color:rgba(255,255,255,.2)}
+.p1pOc{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.p1pOc button{min-width:0;min-height:0;height:24px;padding:0;font:var(--fw6) var(--fs1)/1 var(--ffu);font-variant-numeric:tabular-nums;color:#aab0bf}
+.p1pOc button.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}.p1pVc{flex:none}.p1pVc .p1pVel button{display:flex;align-items:center;justify-content:center;gap:6px;padding:5px 0}
 .p1pLcd{position:relative;display:grid;grid-template-columns:repeat(7,1fr) .35fr;gap:0 6px;padding:8px 12px 7px;font:700 13px/18px "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);user-select:none;cursor:ns-resize;touch-action:none;transition:box-shadow .25s}
 
 
@@ -82,7 +82,6 @@ function p1pStyIcon(st){const W=30,H=18;if(st==='custom')return'<svg viewBox="0 
   return'<svg viewBox="0 0 30 18" fill="none" stroke="currentColor" aria-hidden="true">'+(st==='rand'?'':'<polyline stroke-width="1.1" stroke-opacity=".55" stroke-linejoin="round" points="'+q.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'"/>')+
     '<g fill="currentColor" stroke="none">'+q.map((v,i)=>'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="1.7"/>').join('')+'</g></svg>'}
 const p1pVelIcon=k=>{const L={hit:[.55,.95,.45,.8],fixed:[.8,.8,.8,.8],beat:[1,.55,.55,.55],ramp:[.35,.55,.78,1]}[k]||[.8,.8,.8,.8];return'<svg viewBox="0 0 26 14" fill="currentColor" aria-hidden="true">'+L.map((v,i)=>'<rect x="'+(2+i*6)+'" y="'+(13-v*12).toFixed(1)+'" width="4" height="'+(v*12).toFixed(1)+'" rx="1"/>').join('')+'</svg>'};
-const P1P_OCT='<svg viewBox="0 0 42 20" preserveAspectRatio="none" aria-hidden="true">'+[0,1,2,3,4,5,6].map(i=>'<rect class="w" x="'+(i*6+.3)+'" y="0" width="5.4" height="20" rx=".8"/>').join('')+[0,1,3,4,5].map(i=>'<rect class="k" x="'+((i+1)*6-1.8)+'" y="0" width="3.6" height="12"/>').join('')+'</svg>';
 function p1pCss(){if(document.getElementById('p1pCss'))return;const st=document.createElement('style');st.id='p1pCss';st.textContent=P1PCSS;document.head.appendChild(st)}
 function p1pHide(){const w=document.getElementById('p1pWin');if(w&&!w.hidden){w.hidden=true;p1pBtn()}}
 /* the button left of the Mixer: shown only while a Push 1 is connected, lit while the panel is open */
@@ -105,6 +104,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
      '<div class="p1pScr" title="What the arpeggiator plays: one bar per step. Height = the note, width = gate, shifted steps = swing, the bars below = velocity. The lit step is the one sounding now."><canvas></canvas><span data-k="cap"></span></div></div>'+
      '<div class="p1pL"><div class="p1pDeck"><div class="p1pPads" title="The 64 pads as the Push shows them: root in the track colour, in key light, held green, arpeggiator notes yellow">'+'<i></i>'.repeat(64)+'</div>'+
        '<div class="p1pRates" data-g="rate" role="group" aria-label="Arpeggiator rate">'+PRP.RATES.map(([n],i)=>[n,i]).reverse().map(([n,i])=>p1pKey('data-v="'+i+'"',43-i,'bi',n,'','Rate '+n+(n.endsWith('t')?' triplet':'')+' (the same button on the Push)')).join('')+'</div></div>'+
+      '<section class="p1pc p1pVc" data-c="vel" title="Arpeggiator velocity: how hard each step plays"><div class="p1pH"><span>Velocity</span><b data-k="veln"></b></div><div class="p1pVel" data-g="vel" role="group" aria-label="Velocity">'+PRP.VEL.map(([v,t])=>'<button type="button" data-v="'+v+'" title="'+esc(t)+'">'+p1pVelIcon(v)+'<span>'+esc(t)+'</span></button>').join('')+'</div></section>'+
       '</div>'+
      '<div class="p1pRt"><div class="p1pBlk">'+
        p1pKey('data-a="scales"',P1.CC.scales,'single','Scales','','Scales on the Push (its knobs change key and layout)','grid-area:1/1','lt')+
@@ -119,11 +119,9 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
        '<div class="p1pT" data-t="arp">'+
         '<div class="p1pH"><span>Style</span><b data-k="sty"></b><button type="button" class="p1pLatch" data-a="hold" title="Hold: notes go on after you let go, until new pads are pressed">Hold</button></div>'+
         '<div class="p1pSty" data-g="style" role="group" aria-label="Style">'+PRP.STY.map(([v,t])=>'<button type="button" data-v="'+v+'" title="'+esc(t)+'" aria-label="'+esc(t)+'">'+p1pStyIcon(v)+'</button>').join('')+'</div>'+
-        '<div class="p1pH"><span>Octaves</span><b data-k="octn"></b></div>'+
-        '<div class="p1pOc" data-g="oct" role="group" aria-label="Octaves">'+[1,2,3,4].map(n=>'<button type="button" data-v="'+n+'" title="'+n+(n>1?' octaves':' octave')+'" aria-label="'+n+(n>1?' octaves':' octave')+'">'+P1P_OCT+'</button>').join('')+'</div>'+
+        '<div class="p1pR"><span>Octaves</span><div class="p1pOc" data-g="oct" role="group" aria-label="Octaves">'+[1,2,3,4].map(n=>'<button type="button" data-v="'+n+'" title="'+n+(n>1?' octaves':' octave')+'">'+n+'</button>').join('')+'</div></div>'+
         '<div class="p1pR"><span>Gate</span><div class="p1pRg"><input type="range" min="5" max="200" step="1" data-r="gate" aria-label="Gate: how long each note sounds"><output data-o="gate"></output></div></div>'+
-        '<div class="p1pAdv"><div class="p1pR"><span>Swing</span><div class="p1pRg"><input type="range" min="0" max="75" step="1" data-r="swing" aria-label="Swing"><output data-o="swing"></output></div></div>'+
-         '<div class="p1pH"><span>Velocity</span></div><div class="p1pVel" data-g="vel" role="group" aria-label="Velocity">'+PRP.VEL.map(([v,t])=>'<button type="button" data-v="'+v+'" title="'+esc(t)+'">'+p1pVelIcon(v)+'<span>'+esc(t)+'</span></button>').join('')+'</div></div>'+
+        '<div class="p1pR"><span>Swing</span><div class="p1pRg"><input type="range" min="0" max="75" step="1" data-r="swing" aria-label="Swing"><output data-o="swing"></output></div></div>'+
         '</div>'+
        '<div class="p1pT" data-t="sc" hidden>'+
         '<div class="p1pH"><span>Root</span><b data-k="root"></b></div>'+
@@ -296,8 +294,8 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
     p1pGlow(b,s);const pr=isR?(+b.dataset.v)===(a.rate|0):!!ON[b.dataset.a];if(b.getAttribute('aria-checked')!==String(pr))b.setAttribute('aria-checked',String(pr))}
   /* arpeggiator */
   const tab=UI.p1pTab==='sc'?'sc':'arp';if(S0.tab!==tab){S0.tab=tab;for(const x of B.querySelectorAll('.p1pT'))x.hidden=x.dataset.t!==tab;try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}}segs('tab',tab);
-  segs('style',a.style);{const el=B.querySelector('[data-g="oct"]');for(const b of el.children)p1pOn(b,(+b.dataset.v)<=(a.oct|0))}segs('vel',a.vel);p1pOn(B.querySelector('[data-a="hold"]'),a.hold);
-  p1pTxt(B.querySelector('[data-k="sty"]'),prpStyle(a)[1]);p1pTxt(B.querySelector('[data-k="octn"]'),String(a.oct|0));
+  segs('style',a.style);{const el=B.querySelector('[data-g="oct"]');for(const b of el.children)p1pOn(b,(+b.dataset.v)===(a.oct|0))}segs('vel',a.vel);p1pOn(B.querySelector('[data-a="hold"]'),a.hold);
+  p1pTxt(B.querySelector('[data-k="sty"]'),prpStyle(a)[1]);p1pTxt(B.querySelector('[data-k="veln"]'),(PRP.VEL.find(x=>x[0]===a.vel)||['',''])[1]);
   for(const k of['gate','swing']){const r=B.querySelector('input[data-r="'+k+'"]');if(r&&+r.value!==Math.round(a[k])&&document.activeElement!==r)r.value=Math.round(a[k]);p1pTxt(B.querySelector('output[data-o="'+k+'"]'),Math.round(a[k])+'%')}
   p1pLcdPaint(B,d,a);p1pArpDraw(B);
   /* scales */
@@ -308,8 +306,8 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   p1pTxt(B.querySelector('[data-k="key"]'),P1.NN[root]+' '+PR.scale);p1pTxt(B.querySelector('[data-k="root"]'),P1.NN[root]+' '+PR.scale);p1pTxt(B.querySelector('[data-k="oct"]'),'Octave '+o.oct);
   const tc=(t&&/^#?[0-9a-f]{6}$/i.test(String(t.color||'').trim()))?String(t.color).trim().replace(/^#?/,'#'):'#4c8dff',now=new Set(PRP.now.map(p=>p+24)),hd=st?st.held:new Set(),drum=!!(st&&typeof p1bDT==='function'&&p1bDT());
   const pads=B.querySelectorAll('.p1pPads i');for(let y=0;y<8;y++)for(let x=0;x<8;x++){const el=pads[(7-y)*8+x];if(!el)continue;let c;
-    const sw=d&&P1W.d===d&&P1W.sh.get(36+y*8+x);if(sw){c=kbpCol(sw)}else if(drum){c=x<4&&y<4?'rgba(255,255,255,.22)':'#1a1c22'}else{const q=p1Pad(x,y,o);c=q.m<0||q.m>127?'#0d0e12':now.has(q.m)?'#f5c84c':hd.has(q.m)?'#3ecf8e':q.root?tc:q.in?'#cfd4de':'#23252c'}
-    if(el.dataset.c!==c){el.dataset.c=c;el.style.background=c}}
+    const sw=d&&P1W.d===d&&P1W.sh.get(36+y*8+x);if(sw){c=kbpCol(sw)}else if(drum){c=x<4&&y<4?'rgba(255,255,255,.22)':'#1a1c22'}else{const q=p1Pad(x,y,o);c=q.m<0||q.m>127?'#0d0e12':now.has(q.m)?'#f5c84c':hd.has(q.m)?'#5cff8a':q.root?tc:q.in?'#a4a9b3':'#202228'}
+    if(el.dataset.c!==c){el.dataset.c=c;el.style.background=c;el.classList.toggle('pl',c==='#5cff8a')}}
   /* pads: velocity curve, pressure, strip */
   segs('vc',o.vc);segs('at',o.at);segs('strip',o.strip);
   p1pBtn()}
