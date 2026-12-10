@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.080',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.081',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60054,10 +60054,13 @@ function asmRevert(){const W=ASM.w;if(!W||W.applied||!W.dirty)return;try{if(W.ec
 function asmBegin(W){if(W.dirty)return;W.dirty=true;pushUndo();W.ulen=UNDO.length}
 function asmWork(fn){const W=ASM.w;if(!W)return;asmBegin(W);const L=asmArr(W),r=fn(L,W);asmCommit(W,L);asmShow(W);asmPreview();return r}
 const asmND={scale:100,off:0,tilt:0};
-function asmNeutral(g){const W=ASM.w,w=document.getElementById('asmWin');for(const k in asmND)if(k!==g){W.tl[k]=asmND[k];const i=w&&w.querySelector('[data-ag="t_'+k+'"]');if(i){i.value=asmND[k];const o=i.parentElement.querySelector('output');if(o)o.textContent=asmND[k]+'%'}}}
+function asmNeutral(g){const W=ASM.w,w=document.getElementById('asmWin');W.t0=null;W.lastArr=null;for(const k in asmND)if(k!==g){W.tl[k]=asmND[k];const i=w&&w.querySelector('[data-ag="t_'+k+'"]');if(i){i.value=asmND[k];const o=i.parentElement.querySelector('output');if(o)o.textContent=asmND[k]+'%'}}}
 /* a live control: its group keeps one base (the lane before the group's first change); every move restores the base and applies the control again */
-function asmLive(g,fn){const W=ASM.w;if(!W)return;if(W.bk!==g){W.bk=g;W.base=null;asmNeutral(g)}asmWork(L=>{if(!W.base)W.base=asmCl(L);else{if(g==='gen')asmGenHarvest(W,L);L.splice(0,L.length,...asmCl(W.base))}return fn(L,W)})}
-const asmFree=()=>{const W=ASM.w;if(W){W.bk=null;W.base=null;W.ov=[];W.lastCur=null}},asmOvOff=()=>{const W=ASM.w;if(W){W.ov=[];W.lastCur=null}};
+function asmLive(g,fn){const W=ASM.w;if(!W)return;if(W.bk!==g){W.bk=g;W.base=null;asmNeutral(g)}asmWork(L=>{if(!W.base)W.base=asmCl(L);else{if(g==='gen')asmGenHarvest(W,L);else if(W.lastArr&&asmDiff(L,W.lastArr)){W.base=asmCl(L);W.t0=W.tp?{...W.tp}:null}L.splice(0,L.length,...asmCl(W.base))}
+    const r=fn(L,W);W.lastArr=asmCl(L);W.tp={scale:W.tl.scale,off:W.tl.off,tilt:W.tl.tilt};return r})}
+/* a dot moved by hand between two moves of a tool: the lane as it is now becomes the tool's new base (the slider keeps working relative to where it was) */
+function asmDiff(A,B){if(A.length!==B.length)return true;for(let i=0;i<A.length;i++){const a=A[i],b=B[i];if(Math.abs(a.b-b.b)>1e-6||Math.abs(a.v-b.v)>1e-6||(a.c||0)!==(b.c||0))return true}return false}
+const asmFree=()=>{const W=ASM.w;if(W){W.bk=null;W.base=null;W.t0=null;W.lastArr=null;W.ov=[];W.lastCur=null}},asmOvOff=()=>{const W=ASM.w;if(W){W.ov=[];W.lastCur=null}};
 const ASMSH=[...Object.entries(ENVSH),['rand','Smooth random']];
 function asmGenPts(o,len,seed){if(o.shape==='rand'){const per=4/Math.max(.0625,o.rate),n=Math.max(1,Math.ceil(len/per-1e-9)),d=o.depth/100,P=[];let x=seed*12.9898;
     for(let i=0;i<=n;i++){x=Math.sin(x+i*78.233+1.7)*43758.5453;const u=x-Math.floor(x);P.push({b:Math.min(len,i*per),v:clamp(o.center+d*(u-.5),0,1)})}return P}
@@ -60083,7 +60086,7 @@ function asmCutArr(L,a,b,def){const e=1e-6;
     const v=envAt(L,x,def);i=L.findIndex(q2=>q2.b>x);L.splice(i,0,{b:x,v})}
   return[L.findIndex(q=>Math.abs(q.b-a)<e),L.findIndex(q=>Math.abs(q.b-b)<e)]}
 function asmFlatten(seg){const o=[];for(let i=0;i<seg.length;i++){const p=seg[i],q=seg[i+1];o.push({b:p.b,v:p.v,...(p.c&&!q?{c:p.c}:{})});if(p.c&&q&&q.b-p.b>1e-9){for(let k=1;k<8;k++){const t=k/8;o.push({b:p.b+(q.b-p.b)*t,v:p.v+(q.v-p.v)*crvF(t,p.c)})}}}return o}
-function asmToolOn(L,W,kind){const r=asmRange(),T=W.tl;if(r.b-r.a<=1e-6)return;if(kind!=='ramp'&&L.length<2)return;
+function asmToolOn(L,W,kind){const r=asmRange(),T0=W.tl,t0=W.t0,T={...T0,scale:t0&&t0.scale>0?T0.scale/t0.scale*100:T0.scale,off:T0.off-(t0?t0.off:0),tilt:T0.tilt-(t0?t0.tilt:0)};if(r.b-r.a<=1e-6)return;if(kind!=='ramp'&&L.length<2)return;
   const[i0,i1]=asmCutArr(L,r.a,r.b,asmDef(W));const seg=L.slice(i0,i1+1);let R=seg;const vs=seg.map(q=>q.v),mn=Math.min(...vs),mx=Math.max(...vs),m=(mn+mx)/2,len=r.b-r.a;
   if(kind==='rev'){R=[];for(let k=seg.length-1;k>=0;k--){const q=seg[k],pr=seg[k-1];R.push({b:r.a+r.b-q.b,v:q.v,...(pr&&pr.c?{c:-pr.c}:{})})}}
   else if(kind==='flip')R=seg.map(q=>({...q,v:clamp(2*m-q.v,0,1)}));
@@ -60129,7 +60132,10 @@ function asmPreview(){const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!
   g.fillStyle='rgba(255,255,255,.45)';g.font='10px system-ui,sans-serif';g.fillText(P.length+' dots · bars '+asmBar(r.a)+' to '+asmBar(r.b),6,11)}
 function asmApply(){const W=ASM.w,w=document.getElementById('asmWin');if(!W||!w)return;W.applied=true;const x=w.querySelector('.fwc');if(x)x.click()}
 document.addEventListener('click',e=>{const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W||!w.contains(e.target))return;const b=e.target.closest('[data-atab],[data-ar],[data-as],[data-at],[data-an],[data-ac],[data-au],[data-aa],[data-ai],[data-ax]');if(!b)return;const d=b.dataset;
-  if(d.atab){asmFree();W.tab=d.atab;asmRender();return}
+  if(d.atab){if(d.atab===W.tab)return;
+    if(d.atab==='gen'){asmFree();W.tab='gen';asmRender();asmLive('gen',asmGenOn);return}
+    if(W.bk==='gen'&&W.base){const pre=W.base;asmWork(L=>{L.splice(0,L.length,...asmCl(pre))})}
+    asmFree();W.tab='edit';asmRender();return}
   if(d.ar){W.rk=d.ar;asmOvOff();const live=W.tab==='gen'&&W.bk==='gen'&&W.base;if(!live)asmFree();asmRender();if(live)asmLive('gen',asmGenOn);return}
   if(d.as){W.o.shape=d.as;asmOvOff();asmRender();asmLive('gen',asmGenOn);return}if(d.at){W.o.rate=+d.at;W.cuC=false;asmRender();asmLive('gen',asmGenOn);return}
   if(d.an){asmOvOff();W.nb=+d.an;W.rk='bars';W.cuL=false;asmRender();asmLive('gen',asmGenOn);return}
