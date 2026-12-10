@@ -14,3 +14,4 @@ v1.036: Lighter while the page struggles: spectrum overlay, Map strip, parameter
 v1.037: Device pictures (EQ, compressor and the like) are drawn at the start of each frame, which halves the page work of a frame in the headless test.
 v1.038: Mixer draws first in each frame and writes its styles in one go (drawMixer's forced style passes gone); zooming across the compact track size no longer rebuilds the Mixer or measures each meter (UI.mxkDw / mxkOrd / mxkHo / mxkHp / mxkHm = false for the old way).
 v1.039: Mixer leather much finer and fainter; the window tab stays plain so its grab handle shows.
+v1.040: Mixer background is now fine paper lit from the top, also in the window tab; the grab handle sits in a plain box.
