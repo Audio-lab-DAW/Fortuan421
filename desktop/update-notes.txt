@@ -1,3 +1,4 @@
+v0.985 Push 1: the octave, accent and scales light cues on the pads are now a colour (easy to see on white pads), and every pad is repainted afterwards so nothing can stay lit.
 v0.984 Glass looks sharp again at every UI size: in the Mac app at a large UI size (for example 170 % on a 4K screen) the frosted glass was drawn at too few pixels and stretched, so it looked soft and blocky. It now draws at the screen's real pixels, like the web preview.
 v0.983 Push 1 Metronome button: dim when off; when on it glows smoothly once per beat at the song tempo (free at the BPM when stopped, on the beat when playing).
 v0.982 New project: the genre starters, Beat starter and Audio tracks are gone; five empty templates instead (Beatmaking, Band recording, Songwriter, Podcast and voice, Mix session): named, coloured tracks, groups, reverb and delay returns, no clips.
