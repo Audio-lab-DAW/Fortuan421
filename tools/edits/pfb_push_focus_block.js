@@ -27,18 +27,20 @@ function pfbShowDev(sel){requestAnimationFrame(()=>requestAnimationFrame(()=>{tr
     else if(t0&&Array.isArray(t0.fx)&&t0.fx.length>nf){const f=t0.fx[t0.fx.length-1];pfbShowDev('.dev[data-d="fx"][data-id="'+CSS.escape(f.id)+'"]');PFB.key=''}}
   catch(e){console.error('Fortuan 4:2:1 Push focus',e)}return r}}
 /* the focus box */
-/* v4 (Ilja, 10 Dec 06:52): a box never shows over a window that lies above it. A box for something inside a window (Mixer, Push panel,
-   the browser) lives inside that window, so it takes the window's own layer and is covered by every window above it; boxes for the page
-   itself (track header, device) sit in a page-level layer under every window (windows start at z-index 50). */
-const PFB_CSS=`#pfbL{position:fixed;left:0;top:0;width:1000px;height:0;z-index:45;pointer-events:none}
-.pfbB{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid #3d8bff;border-radius:7px;box-shadow:0 0 0 1px rgba(61,139,255,.12),0 0 9px rgba(61,139,255,.28);pointer-events:none;opacity:0;transition:opacity .12s linear;will-change:transform;display:block;z-index:2147483000;margin:0;padding:0}
+/* v6 (Ilja, 10 Dec 23:58): the box lagged behind scrolling, zooming and the device panel moving. Now each box is a CHILD of what it marks,
+   so the browser moves it with the content in the same frame (scroll, pinch, zoom, fold, window drag, window layers, themes) and nothing
+   is measured per frame:
+   - one element with its own box (track header .hdr, mixer strip .mx, the browser sheet, a window): the box fills it (inset);
+   - otherwise (a device card in the device panel, the 8-strip mixer bank): the box sits in their common offsetParent (#fxin, .mxs, both
+     scroll containers) at their offsets, so it scrolls with them; offsets are re-read only when something in that container resizes
+     (ResizeObserver: strip width, device added, window resize). The pinned Master (z-index 5) covers a box that slides under it.
+   Earlier: v4 window layers, v5 Mixer zoom: both now come for free. */
+const PFB_CSS=`.pfbB{position:absolute;box-sizing:border-box;border:1.5px solid #3d8bff;border-radius:7px;box-shadow:0 0 0 1px rgba(61,139,255,.12),0 0 9px rgba(61,139,255,.28);pointer-events:none;opacity:0;transition:opacity .12s linear;display:block;margin:0;padding:0;z-index:4}
 .pfbB.on{opacity:1}
-.pfbP{position:absolute;left:0;top:0;width:1000px;height:0;margin:0;padding:0;border:0;pointer-events:none;visibility:hidden;display:block}`;
-function pfbLayer(){if(PFB.L&&PFB.L.isConnected)return PFB.L;if(!document.getElementById('pfbCss')){const st=document.createElement('style');st.id='pfbCss';st.textContent=PFB_CSS;document.head.appendChild(st)}
-  const L=document.createElement('div');L.id='pfbL';L.setAttribute('aria-hidden','true');document.body.appendChild(L);
-  for(const b of PFB.box||[])b.remove();PFB.L=L;PFB.box=[];for(let i=0;i<4;i++){const b=document.createElement('i');b.className='pfbB';L.appendChild(b);PFB.box.push(b)}PFB.last=[];return L}
-/* the window a target is in (its box goes inside it), or the page layer */
-const pfbHost=T=>{const e=T&&T.els[0];return(e&&e.closest&&e.closest('.fwin,.modal'))||PFB.L};
+.pfbB.pfbF{left:-1px;top:-1px;right:-1px;bottom:-1px;z-index:50}
+.pfbB.pfbF.pfbIn{left:0;top:0;right:0;bottom:0}`;
+function pfbCss(){if(!document.getElementById('pfbCss')){const st=document.createElement('style');st.id='pfbCss';st.textContent=PFB_CSS;document.head.appendChild(st)}}
+function pfbBx(i){let b=PFB.box[i];if(!b){b=document.createElement('pfb-b');b.className='pfbB';b.setAttribute('aria-hidden','true');PFB.box[i]=b}return b}
 const pfbHdr=id=>document.querySelector('#hdrin .hdr[data-id="'+CSS.escape(id)+'"]');
 const pfbMix=id=>document.querySelector('#mixWin:not([hidden]) .mx[data-id="'+CSS.escape(id)+'"]');
 function pfbDevEls(){const fx=document.getElementById('fxin'),out=[];if(!fx)return out;
@@ -59,33 +61,26 @@ function pfbPlan(d){const b=p1b(d),B=d.p1.br,T=[],t=curT(),sel=t&&S.tracks.inclu
   return T.slice(0,4)}
 function pfbKey(d){const b=p1b(d),B=d.p1.br,t=curT();return[d.id,selT,b.em,b.dev[selT],b.tb,B?B.kind+':'+(B.dv|0):'',$('#ib').hidden?0:1,
   document.querySelector('#mixWin:not([hidden])')?1:0,(typeof PRP!=='undefined'&&PRP.on&&PRP.pg)?1:0,t&&t.fx?t.fx.length:-1,S.tracks.length,S.tracks.reduce((n,x)=>n+(x.fold?1:0),0)].join('|')}
-function pfbRect(T,H){let l=1e9,tp=1e9,r=-1e9,bt=-1e9;for(const e of T.els){const q=e.getBoundingClientRect();if(q.width<1||q.height<1)continue;l=Math.min(l,q.left);tp=Math.min(tp,q.top);r=Math.max(r,q.right);bt=Math.max(bt,q.bottom)}
-  if(r<l)return null;
-  /* a header under the Mixer window gets no box (it would float on the Mixer) */
-  if(T.under&&!T.under.hidden){const u=T.under.getBoundingClientRect();if(u.width&&l<u.right&&r>u.left&&tp<u.bottom&&bt>u.top)return null}
-  if(T.clip){const c=T.clip.getBoundingClientRect();if(c.width&&c.height){l=Math.max(l,c.left);r=Math.min(r,c.right);tp=Math.max(tp,c.top);bt=Math.min(bt,c.bottom)}}
-  /* strips scrolled under the pinned Master channel are hidden: the box ends at the Master's left edge */
-  if(T.stop){const m=T.stop.getBoundingClientRect();if(m.width&&m.left>l&&m.left<r)r=m.left}
-  l=Math.max(l,0);tp=Math.max(tp,0);r=Math.min(r,innerWidth);bt=Math.min(bt,innerHeight);if(r-l<6||bt-tp<6)return null;
-  /* the page is zoomed (Settings > scale: zoom on <html>), so the layer's own px differ from the measured ones: divide by the measured
-     factor; edges snapped to whole device pixels, 1 px outside the element */
-  /* v5 (Ilja, 10 Dec 18:24): the Mixer window has its own zoom (.95) on top of the page scale, so each host is measured by a probe of its
-     own (1000 host-px wide, at the host's 0,0): its measured left/top is the origin, its width/1000 the host's real scale. Follows window
-     resize, strip width, page scale, window zoom and themes without knowing any of them. */
-  const dp=window.LSP_DPR||devicePixelRatio||1,sn=v=>Math.round(v*dp)/dp,P=pfbProbe(H||PFB.L).getBoundingClientRect(),k=P.width>1?P.width/1000:1;l=sn(l-1);tp=sn(tp-1);r=sn(r+1);bt=sn(bt+1);
-  /* inside a window: relative to the window's padding box */
-  const ox=P.left,oy=P.top;
-  return[+((l-ox)/k).toFixed(3),+((tp-oy)/k).toFixed(3),+((r-l)/k).toFixed(3),+((bt-tp)/k).toFixed(3)]}
-/* measured px per layer px: the layer is 1000 layer-px wide (no paint), its measured width gives the page zoom */
-const PFBP=new WeakMap();
-function pfbProbe(H){if(H===PFB.L)return H;let p=PFBP.get(H);if(!p||p.parentNode!==H){p=document.createElement('i');p.className='pfbP';p.setAttribute('aria-hidden','true');H.appendChild(p);PFBP.set(H,p)}return p}
-function pfbK(){const L=PFB.L;if(!L)return 1;const w=L.getBoundingClientRect().width;return w>1?w/1000:1}
-function pfbHide(){for(let i=0;i<PFB.box.length;i++)if(PFB.last[i]){PFB.last[i]='';PFB.box[i].classList.remove('on')}PFB.key=''}
+/* place box i on target T; fill = a child that fills the element, span = in the common offsetParent at the targets' offsets */
+const pfbFill=e=>e.matches('.hdr,.mx,.sheet,.fwin,.modal');
+function pfbPlace(i,T){const bx=pfbBx(i);if(!T||!T.els.length){bx.classList.remove('on');PFB.sp[i]=null;return}
+  const e0=T.els[0],fill=T.els.length===1&&pfbFill(e0),H=fill?e0:e0.offsetParent;if(!H){bx.classList.remove('on');PFB.sp[i]=null;return}
+  if(bx.parentNode!==H)H.appendChild(bx);
+  if(fill){PFB.sp[i]=null;bx.className='pfbB pfbF'+(e0.matches('.fwin,.modal,.sheet')?' pfbIn':'')+' on';bx.style.cssText='';return}
+  PFB.sp[i]={H,els:T.els.filter(e=>e.offsetParent===H)};bx.className='pfbB on';pfbSpan(i);
+  try{PFB.ro.observe(H);for(const c of H.children)if(c!==bx&&!c.classList.contains('pfbB'))PFB.ro.observe(c)}catch(e){}}
+function pfbSpan(i){const P=PFB.sp[i],bx=PFB.box[i];if(!P||!bx)return;let l=1e9,t=1e9,r=-1e9,b=-1e9;
+  for(const e of P.els){if(!e.isConnected||!e.offsetWidth)continue;l=Math.min(l,e.offsetLeft);t=Math.min(t,e.offsetTop);r=Math.max(r,e.offsetLeft+e.offsetWidth);b=Math.max(b,e.offsetTop+e.offsetHeight)}
+  if(r<l){bx.classList.remove('on');return}
+  const s='left:'+(l-1)+'px;top:'+(t-1)+'px;width:'+(r-l+2)+'px;height:'+(b-t+2)+'px';if(bx.style.cssText!==s)bx.style.cssText=s;bx.classList.add('on')}
+PFB.sp=[];PFB.ro=typeof ResizeObserver==='function'?new ResizeObserver(()=>{for(let i=0;i<PFB.sp.length;i++)if(PFB.sp[i])pfbSpan(i)}):{observe(){},disconnect(){}};
+function pfbHide(){for(const b of PFB.box)if(b)b.classList.remove('on');PFB.sp=[];PFB.key='';try{PFB.ro.disconnect()}catch(e){}}
+/* per frame only: has what the Push works on changed, or was a marked element re-rendered? */
 function pfbTick(){PFB.raf=0;const d=typeof p1pDev==='function'?p1pDev():null;
   if(!d||document.hidden){pfbHide();PFB.to=setTimeout(pfbKick,d?300:400);return}
-  try{pfbLayer();const k=pfbKey(d);if(k!==PFB.key||PFB.els.some(T=>T.els.some(e=>!e.isConnected))){PFB.key=k;PFB.els=pfbPlan(d)}
-    for(let i=0;i<PFB.box.length;i++){const T=PFB.els[i],bx=PFB.box[i],H=T?pfbHost(T):PFB.L;if(bx.parentNode!==H){H.appendChild(bx);PFB.last[i]=''}const R=T&&pfbRect(T,H),s=R?R.join(','):'';if(s===PFB.last[i])continue;PFB.last[i]=s;
-      if(!R){bx.classList.remove('on');continue}bx.style.transform='translate('+R[0]+'px,'+R[1]+'px)';bx.style.width=R[2]+'px';bx.style.height=R[3]+'px';bx.classList.add('on')}}
+  try{pfbCss();const k=pfbKey(d);if(k!==PFB.key||PFB.els.some(T=>T.els.some(e=>!e.isConnected))){PFB.key=k;PFB.els=pfbPlan(d)||[];try{PFB.ro.disconnect()}catch(e){}
+      for(let i=0;i<4;i++)pfbPlace(i,PFB.els[i])}
+    else for(let i=0;i<4;i++){const b=PFB.box[i],T=PFB.els[i];if(T&&b&&!b.isConnected)pfbPlace(i,T)}}
   catch(e){console.error('Fortuan 4:2:1 Push focus',e);pfbHide()}
   PFB.raf=requestAnimationFrame(pfbTick)}
 function pfbKick(){clearTimeout(PFB.to);PFB.to=0;if(!PFB.raf)PFB.raf=requestAnimationFrame(pfbTick)}
