@@ -31,7 +31,7 @@ const pmxOn=d=>!!(d&&d.p1&&d.p1.pmxA);
 const pmxDevs=()=>[...CTL.devs.values()].filter(d=>d.prof&&d.prof.id==='push1'&&d.p1&&!ctlOff(d));
 function pmxWant(d){const st=d.p1;return pmxUse()&&pmxMix()&&!st.pmxOut&&!st.scales&&!st.br&&!ctlOff(d)}
 /* while in mixer mode, the pads, the right-hand meters and the two button columns are this block's: other layers' writes to them are held back */
-function pmxBlock(d,a){if(PMX.raw||!d.p1||!d.p1.pmxA||!a||a.length<3)return false;const c=a[0]&0xF0;
+function pmxBlock(d,a){if(PMX.raw||(typeof P1W!=='undefined'&&P1W.own)||!d.p1||!d.p1.pmxA||!a||a.length<3)return false;const c=a[0]&0xF0;
   if((c===0x90||c===0x80)&&a[1]>=36&&a[1]<=99)return true;return c===0xB0&&PMX.OWN.has(a[1])}
 function pmxHook(d){const o=d&&d.out;if(!o||o.__pmx)return;const f=o.send;o.send=function(a){if(pmxBlock(d,a))return;return f.apply(this,arguments)};o.__pmx=1}
 const pmxTx=(d,a)=>{PMX.raw=1;try{p1Send(d,a);PMX.sends++}finally{PMX.raw=0}};
@@ -42,14 +42,14 @@ function pmxPk(an){if(!an||!an.getFloatTimeDomainData)return 0;const n=an.fftSiz
   try{an.getFloatTimeDomainData(b)}catch(e){return 0}let m=0;for(let i=0;i<n;i++){const v=b[i]<0?-b[i]:b[i];if(v>m)m=v}return m}
 const pmxDb=x=>x>1e-6?20*Math.log10(x):-90;
 /* enter / leave, the Mixer's box and button, the timer */
-function pmxSync(){pmxWatch();const mo=pmxMix();if(mo&&!PMX.mo)for(const d of pmxDevs())d.p1.pmxOut=false;PMX.mo=mo;let any=false;
+function pmxSync(){pmxWatch();const mo=pmxMix();if(mo&&!PMX.mo)for(const d of pmxDevs())d.p1.pmxOut=false;if(mo!==PMX.mo&&PMX.ready)pmxCue(mo);PMX.mo=mo;PMX.ready=1;let any=false;
   for(const d of pmxDevs()){const st=d.p1,want=pmxWant(d),b=p1b(d);
     if(want&&!st.pmxA){st.pmxA=1;st.pmxEm=b.em;if(b.em==='dev')b.em='vol';pmxHook(d);PMX.n++;p1Paint(d)}
     else if(!want&&st.pmxA)pmxLeave(d);
     if(st.pmxA)any=true}
   for(const d of CTL.devs.values())if(d.p1&&d.p1.pmxA&&(ctlOff(d)||!(d.prof&&d.prof.id==='push1')))d.p1.pmxA=0;
   if(any&&!PMX.iv)PMX.iv=setInterval(pmxTick,40);else if(!any&&PMX.iv){clearInterval(PMX.iv);PMX.iv=0}
-  pmxUi(any)}
+  pmxUi(any);if(mo&&typeof pmxTap==='function')pmxTap()}
 function pmxLeave(d){const st=d.p1,b=p1b(d);st.pmxA=0;if(st.pmxEm==='dev')b.em='dev';st.pmxEm=null;
   for(const c of PMX.OWN)if(st.btn.get(c))p1Send(d,[0xB0,c,0]);for(let n=36;n<100;n++)st.led.delete(n);for(const c of PMX.OWN)st.btn.delete(c);try{if(typeof P1M!=='undefined'&&P1M)P1M.sent={}}catch(e){}p1Paint(d)}
 function pmxUi(any){const w=document.getElementById('mixWin');if(!w)return;const h=w.querySelector('.fwh');if(!h)return;let bt=h.querySelector('#p1mxB');
@@ -119,10 +119,36 @@ setTimeout(()=>{try{pmxWatch();pmxSync()}catch(e){}},0);
 /* the blue Push focus box (task PFB's layer): around the whole Mixer, and around the 8 strips the pads show */
 if(typeof pfbPlan==='function'&&typeof pfbKey==='function'){const _pl=pfbPlan,_k=pfbKey;
   pfbPlan=function(d){if(!pmxOn(d))return _pl.apply(this,arguments);const w=document.getElementById('mixWin'),T=[];if(w&&!w.hidden)T.push({els:[w]});
-    /* (task PFB v2, Ilja 10 Dec 03:13: one box exactly around the Mixer, no second box round the strips) */return T};
+    const m=p1bRow(d).map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:document.querySelector('#mixWin .mxs')});return T};
   pfbKey=function(d){return _k.apply(this,arguments)+'|pmx'+(pmxOn(d)?1:0)}}
 {const st=document.createElement('style');st.textContent=(typeof pfbPlan==='function'?'':'#mixWin.p1mxOn{outline:1.5px solid #3d8bff;outline-offset:1px}')+
   '#mixWin>.fwh #p1mxB{order:-1;margin-right:6px;gap:5px}#mixWin>.fwh #p1mxB svg{width:14px;height:14px}#mixWin>.fwh #p1mxB.on{color:#7fb8ff}#mixWin>.fwh #p1mxB[hidden]{display:none!important}';document.head.appendChild(st)}
+/* task PMX2 (Ilja, 10 Dec 02:15): Tap Tempo opens and closes the Mixer (Shift + Tap Tempo taps the tempo). Opening plays a pad wave from
+   the top left to the bottom right, closing a different one: the pads close in from the outside to the middle (both through task P1W's cue
+   timer, also when the Mixer opens or closes in the app). While the Mixer is open, Tap Tempo glows smoothly on and almost off (shades
+   1 -> 4 -> 127, a 1.6 s cosine, sent only when the shade changes); closed it is dim as before. */
+PMX.TAP=3;PMX.tp={tm:0,sent:-1,d:null,t0:0};
+function pmxCue(open){if(typeof P1W==='undefined'||!P1W.cue)return;for(const d of pmxDevs())P1W.cue(d,open?'mxo':'mxc');pmxTap()}
+{const _at=p1wAt;p1wAt=function(fx,x,y,ms){
+  if(fx.k==='mxo'){const s0=x+(7-y),f=-1.5+17*ms/fx.ms,dd=Math.abs(s0-f);return dd<.5?1:dd<1.5?.4:0}
+  if(fx.k==='mxc'){const r=Math.max(Math.abs(x-3.5),Math.abs(y-3.5)),f=4.5-5*ms/fx.ms,dd=Math.abs(r-f);return dd<.5?1:dd<1.1?.4:0}
+  return _at.apply(this,arguments)}}
+{const _st=p1wStart;p1wStart=function(d,k){const r=_st.apply(this,arguments);if((k==='mxo'||k==='mxc')&&P1W.fx&&P1W.fx.k===k)P1W.fx.ms=k==='mxo'?300:280;return r}}
+function pmxTapOwn(d){return!!(d&&d.p1&&!ctlOff(d)&&pmxMix()&&!(typeof p1fMapped==='function'&&p1fMapped(d,'cc',0,PMX.TAP,true)))}
+function pmxTapTick(){const T=PMX.tp;T.tm=0;const d=pmxDevs()[0]||null;
+  if(!d||!pmxTapOwn(d)){if(T.d&&T.d.p1&&CTL.devs.get(T.d.id)===T.d&&!ctlOff(T.d)){T.d.p1.btn.set(PMX.TAP,1);p1Raw(T.d,[0xB0,PMX.TAP,1])}T.d=null;T.sent=-1;return}
+  if(T.d!==d){T.d=d;T.sent=-1;T.t0=performance.now()}
+  const ph=((performance.now()-T.t0)/1600)%1,g=(1-Math.cos(2*Math.PI*ph))/2,v=g>.62?127:g>.22?4:1;
+  if(T.sent!==v){T.sent=v;d.p1.btn.set(PMX.TAP,v);p1Raw(d,[0xB0,PMX.TAP,v])}T.tm=setTimeout(pmxTapTick,60)}
+function pmxTap(){if(!PMX.tp.tm)pmxTapTick()}
+/* while it glows, the older light code's Tap Tempo messages are dropped */
+{const _s=ctlSend;ctlSend=function(d,bytes){if(bytes&&bytes.length===3&&bytes[0]===0xB0&&bytes[1]===PMX.TAP&&d&&d===PMX.tp.d&&PMX.tp.tm)return true;return _s.apply(this,arguments)}}
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
+  pf.msg=function(d,a){const st=d&&d.p1;if(!st||ML.on||a[0]!==0xB0||a[1]!==PMX.TAP)return _m.apply(this,arguments);
+    const ms=ctlIndex().byM.get(ctlKey('cc',0,PMX.TAP));if(ms&&ms.some(m=>m.dev==='*'||m.dev===d.name))return _m.apply(this,arguments);
+    if(p1b(d).shift)return _m.apply(this,arguments);/* Shift + Tap Tempo: tap the tempo */
+    if(a[2]>0){if(pmxMix()){const w=document.getElementById('mixWin'),x=w&&w.querySelector('.fwc');if(x)x.click();else if(w)w.hidden=true}else openMixer();setTimeout(()=>{try{pmxSync()}catch(e){}},0)}
+    return}}
 /* ===== end of task PMX ===== */
 '''
 s=s[:k]+blk+s[k:]
