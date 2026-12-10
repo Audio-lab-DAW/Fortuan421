@@ -42,6 +42,11 @@ with sync_playwright() as p:
      const v0=S.pauto[id].map(q=>q.v);const o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1};arr.dispatchEvent(new PointerEvent('pointerdown',{...o,clientX:cx,clientY:cy}));arr.dispatchEvent(new PointerEvent('pointermove',{...o,clientX:cx,clientY:cy-(LH-6)*.1*z}));
      window.__lab=TL.T&&TL.T.lab;await new Promise(r=>setTimeout(r,200));arr.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,clientX:cx,clientY:cy-10}));return JSON.stringify({v0,v1:S.pauto[id].map(q=>+q.v.toFixed(3)),lab:window.__lab,hit:!!tlTrimHit(p.x,p.y)})})()"""))
   pg.wait_for_timeout(500)
+  for vx in [-2,-6,-10,-14,-18,-24]:
+    ev(pg,"(()=>{V.x=%d;dirty=true;return 1})()"%vx);pg.wait_for_timeout(250)
+  pg.screenshot(path='/tmp/tlat/neg.png')
+  print('neghit',ev(pg,"(()=>{const id=window.__id,t=window.__t,i=S.tracks.indexOf(t);const top=AY+TRY[i]+V.th-V.y;const p=tlTrimPos(top,v=>top+3+(1-v)*(LH-6),S.pauto[id]);return JSON.stringify({p,x0:X0+(0-V.x)*V.ppb,hit:!!tlTrimHit(p.x,p.y),hitEdge:!!tlTrimHit(X0+10,p.y)})})()"))
+  ev(pg,"(()=>{V.x=0;dirty=true;return 1})()");pg.wait_for_timeout(300)
   ev(pg,"(()=>{const t=window.__t;LH=60;layoutRows();renderHeaders();dirty=true;return 1})()");pg.wait_for_timeout(600)
   pg.screenshot(path='/tmp/tlat/lane.png')
   print('nb',ev(pg,"(()=>{const L=nbAutoList();const x=L.find(o=>o.pts&&o.pts.length>9);return JSON.stringify({n:L.length,pts:x?x.pts.length:0})})()"))
