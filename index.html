@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.017',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.018',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40529,7 +40529,7 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 #p1pWin>.fwh .fwt,#p1pWin>.fwh .fwx{display:none}#p1pWin>.fwh::before{content:'';width:22px;height:14px;border-radius:4px;background:radial-gradient(circle,rgba(255,255,255,.4) 1.1px,transparent 1.3px) 0 0/6px 5px}
 #p1pWin>.fwh .fwc{width:26px;height:26px;min-height:26px!important;padding:0!important;display:grid;place-items:center;border-radius:7px}
 #p1pWin>.fwb{overflow:hidden;border-radius:11px 0 11px 11px;background:linear-gradient(rgba(16,17,22,.96),rgba(10,11,14,.96))}
-.p1p{position:relative;width:700px;height:max-content;align-self:start;flex:none;box-sizing:border-box;transform-origin:0 0;display:grid;grid-template-columns:minmax(0,1fr) 322px;gap:10px;padding:10px;align-items:stretch}
+.p1p{position:relative;width:866px;height:max-content;align-self:start;flex:none;box-sizing:border-box;transform-origin:0 0;display:grid;grid-template-columns:514px 322px;gap:10px;padding:10px;align-items:start}
 .p1pTop{grid-column:1/-1;display:flex;gap:10px;align-items:center;height:24px;padding:0 2px;font:500 11.5px/1 Futura,"Futura PT","Avenir Next",Avenir,"Century Gothic",sans-serif;letter-spacing:.01em;color:var(--mut,#8d93a3);min-width:0}
 .p1pTop b{color:#ffb054;text-shadow:0 0 4px rgba(255,140,40,.45);font-weight:var(--fw6)}.p1pTop .p1pDot{width:8px;height:8px;border-radius:50%;background:#3ecf8e;box-shadow:0 0 6px #3ecf8e;flex:none}.p1pTop .p1pDot.off{background:#555;box-shadow:none}
 .p1pTop span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p1pTop label{margin-left:auto;display:flex;gap:5px;align-items:center;white-space:nowrap}
@@ -40537,31 +40537,39 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pScreen{grid-column:1/-1;position:relative;border-radius:6px;background:#2a1106;box-shadow:inset 0 2px 8px rgba(0,0,0,.85),0 0 0 3px #17181b,0 0 0 4px #2c2d31;transition:box-shadow .25s}
 .p1pScreen::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle,transparent .55px,rgba(42,17,6,.55) .95px) 0 0/2px 2px}
 .p1pScreen.hi{box-shadow:inset 0 2px 8px rgba(0,0,0,.85),0 0 0 3px #17181b,0 0 0 4px rgba(var(--bl3,76,141,255),.8)}
-.p1pScr{position:relative;height:104px;margin:0 12px 6px;border-top:1px dashed rgba(255,157,58,.22)}
+.p1pLh{display:flex;align-items:baseline;gap:10px;padding:7px 12px 0;font:500 12px/1 Futura,"Futura PT","Avenir Next",Avenir,"Century Gothic",sans-serif;color:rgba(255,176,84,.6)}.p1pLh b{font-weight:600;font-size:13px;color:#ffb054;text-shadow:0 0 5px rgba(255,140,40,.6)}
+.p1pScr{position:relative;height:72px;margin:0 12px 6px;border-top:1px dashed rgba(255,157,58,.22)}
 .p1pScr canvas{display:block;width:100%;height:100%}.p1pScr span{position:absolute;right:0;bottom:2px;font:700 12px/1 "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);pointer-events:none;background:#2a1106;padding:0 0 0 6px}
 .p1pL,.p1pRt{display:flex;flex-direction:column;gap:10px;min-width:0}
-.p1pDeck{flex:1 1 auto;display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:6px;align-items:stretch;min-height:0}
-.p1pPads{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);gap:3px;padding:6px;border-radius:7px;background:#07080b;box-shadow:inset 0 1px 2px rgba(0,0,0,.7)}.p1pPads i{min-height:0;border-radius:3px;background:#23252c}
-.p1pRates{display:grid;grid-template-rows:repeat(8,1fr);gap:4px;padding:6px 0}
+.p1pDeck{flex:none;display:grid;grid-template-columns:470px 38px;gap:6px;align-items:start}
+.p1pPads{display:grid;grid-template-columns:repeat(8,52px);grid-template-rows:repeat(8,38px);gap:6px;padding:6px;border-radius:7px;background:#07080b;box-shadow:inset 0 1px 2px rgba(0,0,0,.7)}.p1pPads i{min-height:0;border-radius:3px;background:#23252c}
+.p1pRates{display:grid;grid-template-rows:repeat(8,38px);gap:6px;padding:6px 0}.p1pRates .p1pk span,.p1pRates .p1pk>i{top:5px;bottom:auto;left:5px;right:1px;font-size:9.5px}
 .p1pk{--led:255 176 64;--ink:150 86 34;position:relative;display:block;min-width:0;min-height:0!important;height:40px;padding:0!important;border-radius:4px!important;border:1px solid #050505!important;background:linear-gradient(#1c1c1e,#141415 55%,#101011)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -2px 3px rgba(0,0,0,.45),0 0 0 2px #0a0a0b,0 2px 3px rgba(0,0,0,.55);overflow:hidden;cursor:pointer;text-align:left}
 .p1pk[data-led=bi]{--ink:46 104 44}.p1pRates .p1pk{height:auto}
 .p1pk span,.p1pk>i{position:absolute;left:7px;right:4px;bottom:5px;display:flex;flex-direction:column;align-items:flex-start;font:500 11.5px/1.05 Futura,"Futura PT","Avenir Next",Avenir,"Century Gothic","Trebuchet MS",sans-serif;letter-spacing:.01em;font-style:normal;white-space:nowrap;pointer-events:none}
 .p1pk span{color:rgb(var(--ink))}.p1pk>i{opacity:0;color:rgb(var(--led));text-shadow:0 0 3px rgb(var(--led)/.85),0 0 9px rgb(var(--led)/.45)}
-.p1pk em{position:absolute;top:4px;right:6px;font:var(--fw5) 8.5px/1 var(--ffu);font-style:normal;color:rgba(255,255,255,.3);pointer-events:none}
+.p1pk.lt span,.p1pk.lt>i{top:6px;bottom:auto}.p1pk.lm span,.p1pk.lm>i{top:50%;bottom:auto;transform:translateY(-50%)}
+.p1pk em{position:absolute;bottom:5px;right:6px;font:var(--fw5) 8.5px/1 var(--ffu);font-style:normal;color:rgba(255,255,255,.3);pointer-events:none}
 .p1pk small{font:inherit;font-size:.82em}.p1pk.hot{--lspLamp:rgb(var(--led))}.p1pk:active{transform:translateY(1px)}
-.p1pBlk{display:grid;grid-template-columns:64px 64px minmax(0,1fr);grid-template-rows:repeat(3,40px);gap:6px;padding:2px}.p1pBlk>.p1pKey{grid-area:1/2;align-self:center;padding:0 2px;font-size:10.5px}.p1pKey b{overflow:hidden;text-overflow:ellipsis}
+.p1pBlk{display:grid;grid-template-columns:62px 62px minmax(0,1fr);grid-template-rows:repeat(3,45px);gap:6px;padding:2px}.p1pBlk>.p1pKey{grid-area:1/2;align-self:center;padding:0 2px;font-size:10.5px}.p1pKey b{overflow:hidden;text-overflow:ellipsis}
 .p1pBlk>.p1pPc{grid-area:1/3/4/4;display:flex;flex-direction:column;justify-content:space-between;gap:3px;padding:5px 7px 6px;margin-left:4px;border-radius:8px}.p1pPc .p1pR{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:9.5px;line-height:1}.p1pPc .p1pR .seg button{height:19px;min-height:19px;font-size:9.5px;padding:0 1px}.p1pKey{display:flex;flex-direction:column;justify-content:center;padding:0 6px;font:var(--fw6) var(--fs1)/1.25 var(--ffu);color:#e8ebf2;min-width:0;white-space:nowrap;overflow:hidden}.p1pKey small{font-weight:var(--fw5);color:var(--mut,#8d93a3)}
 .p1pc{position:relative;display:flex;flex-direction:column;gap:8px;padding:9px 10px 10px;border-radius:10px;background:linear-gradient(#17181e,#101116);border:1px solid rgba(255,255,255,.075);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 0 rgba(0,0,0,.45);min-width:0;transition:border-color .25s,box-shadow .25s}
 .p1pc.hi{border-color:rgba(var(--bl3,76,141,255),.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 0 0 1px rgba(var(--bl3,76,141,255),.35)}
 .p1pc h5{margin:0;font:var(--fw6) var(--fs1) var(--ffu);color:#cfd3db}
-.p1pT{display:flex;flex-direction:column;gap:8px;min-width:0}
-.p1pLcd{position:relative;display:grid;grid-template-columns:repeat(8,1fr);gap:0 6px;padding:8px 12px 7px;font:700 13px/18px "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);user-select:none;cursor:ns-resize;touch-action:none;transition:box-shadow .25s}
+.p1pT{display:flex;flex-direction:column;gap:8px;min-width:0}.p1pT[hidden]{display:none!important}
+.p1pLatch{display:flex;align-items:center;gap:6px;min-height:22px;height:22px;padding:0 9px}.p1pLatch::before{content:'';width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}.p1pLatch.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}.p1pLatch.on::before{background:#fff;box-shadow:0 0 5px #fff}
+.p1pSty{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.p1pSty button,.p1pVel button{min-width:0;min-height:0;height:28px;padding:0;display:grid;place-items:center;color:#aab0bf}.p1pSty svg{width:30px;height:18px}
+.p1pSty button.on,.p1pVel button.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}
+.p1pVel{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.p1pVel button{height:auto;padding:4px 0 3px;gap:2px;font:var(--fw5) 9.5px/1 var(--ffu)}.p1pVel svg{width:26px;height:14px}
+.p1pOc{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}.p1pOc button{min-width:0;min-height:0;height:30px;padding:3px 3px 2px;display:block;background:#0b0c10;border-color:rgba(255,255,255,.08)}.p1pOc svg{display:block;width:100%;height:100%}
+.p1pOc .w{fill:#4b4f5a}.p1pOc .k{fill:#0b0c10}.p1pOc button.on .w{fill:#d4d8e1}.p1pOc button.on{border-color:rgba(255,255,255,.2)}
+.p1pLcd{position:relative;display:grid;grid-template-columns:repeat(7,1fr) .35fr;gap:0 6px;padding:8px 12px 7px;font:700 13px/18px "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);user-select:none;cursor:ns-resize;touch-action:none;transition:box-shadow .25s}
 
 
 .p1pLc{display:flex;flex-direction:column;min-width:0;border-radius:2px}.p1pLc:hover{background:rgba(255,157,58,.07)}.p1pLc.nil{pointer-events:none}
 .p1pLc>b,.p1pL4>b{display:block;white-space:pre;overflow:hidden;text-overflow:clip;font-weight:inherit}.p1pLc>b:nth-child(2){cursor:pointer}
 .p1pLc .bar{display:flex;align-items:center;gap:1.5px;height:18px}.p1pLc .bar i{flex:1 1 0;height:11px;background:currentColor;box-shadow:0 0 4px rgba(255,140,40,.7)}.p1pLc .bar i.e{height:2px;opacity:.85}
-.p1pL4{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:0 6px}
+.p1pL4{grid-column:1/-1;display:grid;grid-template-columns:2fr 2fr 2fr 1.35fr;gap:0 6px}
 .p1pH{display:flex;align-items:center;gap:6px;font:var(--fw5) var(--fs1) var(--ffu);color:var(--mut,#8d93a3)}.p1pH b{color:#e8ebf2;font-weight:var(--fw6)}.p1pH button{margin-left:auto}
 .p1pR{display:grid;grid-template-columns:58px minmax(0,1fr);gap:6px;align-items:center;font:var(--fw5) var(--fs1) var(--ffu);color:var(--mut,#8d93a3)}
 .p1pR .seg{min-width:0;flex-wrap:nowrap}.p1pR .seg button,.p1pTabs button{flex:1 1 0;min-width:0;padding:0 3px;min-height:22px;height:22px;font:var(--fw6) var(--fs1) var(--ffu)}
@@ -40572,9 +40580,15 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 function p1pDev(){for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1'&&d.p1&&!ctlOff(d))return d;return null}
 const p1pSeg=(g,L,lab,cls)=>'<div class="seg'+(cls?' '+cls:'')+'" data-g="'+g+'" role="group" aria-label="'+esc(lab)+'">'+L.map(([v,t,tip])=>'<button type="button" data-v="'+esc(String(v))+'"'+(tip?' title="'+esc(tip)+'"':'')+'>'+esc(t)+'</button>').join('')+'</div>';
 /* a button that looks like one on the Push: the label twice, dark and (in the glow layer) lit */
-const p1pKey=(attr,num,led,lab,cap,tip,pos)=>{const t=String(lab).split('\n').map(x=>'<b style="font-weight:inherit">'+esc(x).replace(/(\d)t$/,'$1<small>t</small>')+'</b>').join('');
-  return'<button type="button" class="p1pk" '+attr+' data-n="'+num+'" data-led="'+led+'" title="'+esc(tip)+'" aria-label="'+esc(tip)+'"'+(pos?' style="'+pos+'"':'')+'>'+(cap?'<em>'+esc(cap)+'</em>':'')+'<span>'+t+'</span><i aria-hidden="true">'+t+'</i></button>'};
+const p1pKey=(attr,num,led,lab,cap,tip,pos,lp)=>{const t=String(lab).split('\n').map(x=>'<b style="font-weight:inherit">'+esc(x).replace(/(\d)t$/,'$1<small>t</small>')+'</b>').join('');
+  return'<button type="button" class="p1pk'+(lp?' '+lp:'')+'" '+attr+' data-n="'+num+'" data-led="'+led+'" title="'+esc(tip)+'" aria-label="'+esc(tip)+'"'+(pos?' style="'+pos+'"':'')+'>'+(cap?'<em>'+esc(cap)+'</em>':'')+'<span>'+t+'</span><i aria-hidden="true">'+t+'</i></button>'};
 /* the shape of a style, drawn from the arpeggiator's own order of four notes */
+function p1pStyIcon(st){const W=30,H=18;if(st==='chord')return'<svg viewBox="0 0 30 18" fill="currentColor" aria-hidden="true">'+[0,1,2,3].map(i=>[3,8,13].map(y=>'<rect x="'+(2.5+i*7)+'" y="'+y+'" width="4.5" height="2.4" rx="1"/>').join('')).join('')+'</svg>';
+  let q=arSeq(st==='order'?[2,0,3,1]:[0,1,2,3],st,1,seedR(11));if(st==='up'||st==='down'||st==='order'||st==='rand')q=q.concat(q);q=q.slice(0,8);const n=q.length,X=i=>2.5+i*(W-5)/Math.max(1,n-1),Y=v=>H-3-v*(H-6)/3;
+  return'<svg viewBox="0 0 30 18" fill="none" stroke="currentColor" aria-hidden="true">'+(st==='rand'?'':'<polyline stroke-width="1.1" stroke-opacity=".55" stroke-linejoin="round" points="'+q.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'"/>')+
+    '<g fill="currentColor" stroke="none">'+q.map((v,i)=>'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="1.7"/>').join('')+'</g></svg>'}
+const p1pVelIcon=k=>{const L={hit:[.55,.95,.45,.8],fixed:[.8,.8,.8,.8],beat:[1,.55,.55,.55],ramp:[.35,.55,.78,1]}[k]||[.8,.8,.8,.8];return'<svg viewBox="0 0 26 14" fill="currentColor" aria-hidden="true">'+L.map((v,i)=>'<rect x="'+(2+i*6)+'" y="'+(13-v*12).toFixed(1)+'" width="4" height="'+(v*12).toFixed(1)+'" rx="1"/>').join('')+'</svg>'};
+const P1P_OCT='<svg viewBox="0 0 42 20" preserveAspectRatio="none" aria-hidden="true">'+[0,1,2,3,4,5,6].map(i=>'<rect class="w" x="'+(i*6+.3)+'" y="0" width="5.4" height="20" rx=".8"/>').join('')+[0,1,3,4,5].map(i=>'<rect class="k" x="'+((i+1)*6-1.8)+'" y="0" width="3.6" height="12"/>').join('')+'</svg>';
 function p1pCss(){if(document.getElementById('p1pCss'))return;const st=document.createElement('style');st.id='p1pCss';st.textContent=P1PCSS;document.head.appendChild(st)}
 function p1pHide(){const w=document.getElementById('p1pWin');if(w&&!w.hidden){w.hidden=true;p1pBtn()}}
 /* the button left of the Mixer: shown only while a Push 1 is connected, lit while the panel is open */
@@ -40583,7 +40597,8 @@ function p1pBtn(){const tr=document.getElementById('tr'),mg=tr&&tr.querySelector
     g.innerHTML='<button type="button" id="p1pB" title="Ableton Push: the arpeggiator, scales, accent and pads of your Push, live. Opens by itself when you turn on Repeat or Scales on the Push." aria-label="Ableton Push panel">'+P1P.ICON+'<span>Push</span></button>';
     mg.before(g);g.querySelector('button').addEventListener('click',()=>{const w=document.getElementById('p1pWin');if(w&&!w.hidden){w.hidden=true;p1pBtn()}else p1pOpen()})}
   const on=!!p1pDev();if(g.hidden===on)g.hidden=!on;const w=document.getElementById('p1pWin'),b=g.querySelector('button'),o=!!(w&&!w.hidden);if(b.classList.contains('on')!==o)b.classList.toggle('on',o)}
-function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max(20,innerWidth-760),y:96,w:Math.min(702,innerWidth-40),h:Math.min(640,innerHeight-130)},()=>p1pBtn());
+function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max(20,innerWidth-900),y:96,w:Math.min(868,innerWidth-40),h:Math.min(700,innerHeight-130)},()=>p1pBtn());
+  if(UI.p1pDW!==P1P_DW){UI.p1pDW=P1P_DW;saveUIq();w.style.width=Math.min(P1P_DW+2,innerWidth-40)+'px';w.style.height='2000px';if(w.offsetLeft+P1P_DW>innerWidth)w.style.left=Math.max(10,innerWidth-P1P_DW-30)+'px'}/* the panel's full size changed: open it at the new full size once */
   if(!w.dataset.init){w.dataset.init=1;const K=Object.keys(SCALES),WK=[0,2,4,5,7,9,11],BK=[[1,0],[3,1],[6,3],[8,4],[10,5]];
     const fh=w.querySelector(':scope>.fwh');if(fh)fh.title='Drag to move the Push panel';
     w.querySelector('.fwb').innerHTML='<div class="p1p">'+
@@ -40596,16 +40611,25 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
        '<div class="p1pRates" data-g="rate" role="group" aria-label="Arpeggiator rate">'+PRP.RATES.map(([n],i)=>[n,i]).reverse().map(([n,i])=>p1pKey('data-v="'+i+'"',43-i,'bi',n,'','Rate '+n+(n.endsWith('t')?' triplet':'')+' (the same button on the Push)')).join('')+'</div></div>'+
       '</div>'+
      '<div class="p1pRt"><div class="p1pBlk">'+
-       p1pKey('data-a="scales"',P1.CC.scales,'single','Scales','','Scales on the Push (its knobs change key and layout)','grid-area:1/1')+
-       p1pKey('data-a="arp"',PRP.CC,'single','Repeat','Arp','Arpeggiator on or off (Repeat on the Push)','grid-area:2/1')+p1pKey('data-a="accent"',P1.CC.accent,'single','Accent','','Accent: every pad plays at full velocity (127)','grid-area:2/2')+
-       p1pKey('data-a="octdn"',P1.CC.oct_dn,'single','Octave\nDown','','Pads one octave down','grid-area:3/1')+p1pKey('data-a="octup"',P1.CC.oct_up,'single','Octave\nUp','','Pads one octave up','grid-area:3/2')+
+       p1pKey('data-a="scales"',P1.CC.scales,'single','Scales','','Scales on the Push (its knobs change key and layout)','grid-area:1/1','lt')+
+       p1pKey('data-a="arp"',PRP.CC,'single','Repeat','Arp','Arpeggiator on or off (Repeat on the Push)','grid-area:2/1','lt')+p1pKey('data-a="accent"',P1.CC.accent,'single','Accent','','Accent: every pad plays at full velocity (127)','grid-area:2/2','lt')+
+       p1pKey('data-a="octdn"',P1.CC.oct_dn,'single','Octave\nDown','','Pads one octave down','grid-area:3/1','lm')+p1pKey('data-a="octup"',P1.CC.oct_up,'single','Octave\nUp','','Pads one octave up','grid-area:3/2','lm')+
        '<div class="p1pKey"><b data-k="key"></b><small data-k="oct"></small></div>'+
        '<section class="p1pc p1pPc" data-c="acc" title="Pads: velocity curve, pressure and the touch strip">'+
         '<div class="p1pR"><span>Pad velocity</span>'+p1pSeg('vc',P1.OPT.vc,'Velocity curve')+'</div>'+
         '<div class="p1pR"><span>Pressure</span>'+p1pSeg('at',P1.OPT.at.map(([v,t])=>[v,v==='chan'?'All':t]),'Pressure')+'</div>'+
         '<div class="p1pR"><span>Strip</span>'+p1pSeg('strip',P1.OPT.strip.map(([v,t])=>[v,v==='pb'?'Pitch':v==='mod'?'Mod':t]),'Touch strip')+'</div></section></div>'+
-      '<section class="p1pc" data-c="set"><h5>Scales</h5>'+
-       '<div class="p1pT" data-t="sc">'+
+      '<section class="p1pc" data-c="set">'+p1pSeg('tab',[['arp','Arpeggiator'],['sc','Scales']],'What to set','p1pTabs')+
+       '<div class="p1pT" data-t="arp">'+
+        '<div class="p1pH"><span>Style</span><b data-k="sty"></b><button type="button" class="p1pLatch" data-a="hold" title="Hold: notes go on after you let go, until new pads are pressed">Hold</button></div>'+
+        '<div class="p1pSty" data-g="style" role="group" aria-label="Style">'+PRP.STY.map(([v,t])=>'<button type="button" data-v="'+v+'" title="'+esc(t)+'" aria-label="'+esc(t)+'">'+p1pStyIcon(v)+'</button>').join('')+'</div>'+
+        '<div class="p1pH"><span>Octaves</span><b data-k="octn"></b></div>'+
+        '<div class="p1pOc" data-g="oct" role="group" aria-label="Octaves">'+[1,2,3,4].map(n=>'<button type="button" data-v="'+n+'" title="'+n+(n>1?' octaves':' octave')+'" aria-label="'+n+(n>1?' octaves':' octave')+'">'+P1P_OCT+'</button>').join('')+'</div>'+
+        '<div class="p1pR"><span>Gate</span><div class="p1pRg"><input type="range" min="5" max="200" step="1" data-r="gate" aria-label="Gate: how long each note sounds"><output data-o="gate"></output></div></div>'+
+        '<div class="p1pAdv"><div class="p1pR"><span>Swing</span><div class="p1pRg"><input type="range" min="0" max="75" step="1" data-r="swing" aria-label="Swing"><output data-o="swing"></output></div></div>'+
+         '<div class="p1pH"><span>Velocity</span></div><div class="p1pVel" data-g="vel" role="group" aria-label="Velocity">'+PRP.VEL.map(([v,t])=>'<button type="button" data-v="'+v+'" title="'+esc(t)+'">'+p1pVelIcon(v)+'<span>'+esc(t)+'</span></button>').join('')+'</div></div>'+
+        '</div>'+
+       '<div class="p1pT" data-t="sc" hidden>'+
         '<div class="p1pH"><span>Root</span><b data-k="root"></b></div>'+
         '<div class="p1pKb" data-g="root" role="group" aria-label="Root">'+WK.map(p=>'<button type="button" class="wk" data-v="'+p+'">'+P1.NN[p]+'</button>').join('')+BK.map(([p,i])=>'<button type="button" class="bk" data-v="'+p+'" style="left:calc('+((i+1)*100/7).toFixed(3)+'% - 5.25%)">'+P1.NN[p]+'</button>').join('')+'</div>'+
         '<div class="p1pR"><span>Scale</span><select data-s="scale" aria-label="Scale">'+K.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('')+'</select></div>'+
@@ -40621,8 +40645,8 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
   if(!P1P.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){P1P.lsp=true;try{LSP_HOOKS.material('#p1pWin .p1pc','matte');LSP_HOOKS.relief('#p1pWin .p1pScr,#p1pWin .p1pPads',-2);LSP_HOOKS.room({sel:'#p1pWin .p1p',skip:'.p1pk'})/* the Push keys are black rubber: their own light is the label, no bevel light */}catch(e){}}
   P1P.sig={};if(card)p1pHi(card);p1pPaint();p1pBtn();try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}return w}
 /* show a part: the arpeggiator's or the scales' settings (the old cards 'arp', 'sc', 'acc') */
-function p1pHi(card){const w=document.getElementById('p1pWin');if(!w)return;
-  const c=w.querySelector(card==='arp'?'.p1pScreen':'.p1pc[data-c="'+(card==='acc'?'acc':'set')+'"]');if(!c)return;for(const x of w.querySelectorAll('.p1pc.hi'))if(x!==c)x.classList.remove('hi');
+function p1pHi(card){const w=document.getElementById('p1pWin');if(!w)return;if(card==='arp'||card==='sc'){UI.p1pTab=card;P1P.sig.tab=''}
+  const c=w.querySelector(card==='arp'?'.p1pc[data-c="set"]':'.p1pc[data-c="'+(card==='acc'?'acc':'set')+'"]');if(!c)return;for(const x of w.querySelectorAll('.p1pc.hi'))if(x!==c)x.classList.remove('hi');
   c.classList.add('hi');clearTimeout(P1P.hiT);P1P.hiT=setTimeout(()=>c.classList.remove('hi'),1600);p1pSoon()}
 /* the arpeggiator as the Push screen shows it (task PRP's page): name, value and bar over each knob, what it does on the bottom line.
    A column works like the knob above it: drag up or down, or the mouse wheel; a click on the value steps it (lists go round). */
@@ -40647,7 +40671,7 @@ function p1pLcdWire(L){let g=null;
   L.addEventListener('wheel',e=>{const c=e.target.closest('.p1pLc');if(!c)return;e.preventDefault();const n=e.deltaY<0?3:-3;p1pLcdTurn(+c.dataset.i,+c.dataset.i===3||+c.dataset.i===4?n/3*(e.shiftKey?1:5):n)},{passive:false})}
 /* the window keeps the panel's shape: at most its full size, smaller makes everything smaller (one scale, no scrolling). The edge that
    moved most sets the scale; the other edge follows. */
-const P1P_DW=700;
+const P1P_DW=866;/* task PPV 4: pads at the Push 1's own size ratio (25.6 x 18.7 mm, 3 mm gaps) = 52 x 38 px, rate keys square */
 function p1pFit(w){const B=w&&w.querySelector('.p1p');if(!B||w.hidden||!w.isConnected)return;const DH=B.offsetHeight;if(!DH)return;
   const cw=w.clientWidth,ch=w.clientHeight,F=P1P.fit||(P1P.fit={w:0,h:0,s:1}),dw=Math.abs(cw-F.w)/P1P_DW,dh=Math.abs(ch-F.h)/DH;
   let s=F.w?(dw>=dh?cw/P1P_DW:ch/DH):Math.min(cw/P1P_DW,ch/DH);s=clamp(s,.45,1);
@@ -40659,6 +40683,7 @@ function p1pFitWire(w){let q=0;const go=()=>{if(q)return;q=requestAnimationFrame
 /* what the Push shows changes with it: display, lights, pads */
 function p1pPush(){try{p1All();ctlPagePaint()}catch(e){}}
 function p1pSet(d,g,v){
+  if(g==='tab'){UI.p1pTab=v==='sc'?'sc':'arp';saveUIq();return}
   if(g==='rate'||g==='oct'){prpSet(g,+v);if(d){P1M.sent={};p1Btns(d)}return}
   if(g==='vel'||g==='style')return prpSet(g,v);
   if(g==='root'){PR.root=+v|0;changed(false);return p1pPush()}
@@ -40698,7 +40723,7 @@ function p1pArpDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;
   const sig=[W,Hc,dpr,o.style,o.rate,oct,o.gate,o.swing,o.vel,ps.join('.'),live?1:0,page,cur,k0&1,Math.round(hv*20)].join('|');if(P1P.sig.cv===sig)return;P1P.sig.cv=sig;
   const pw=Math.round(W*dpr),ph=Math.round(Hc*dpr);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,Hc);
-  const x0=0,sw=W/N,yT=20,yB=Hc-34,vT=Hc-26,vB=Hc-5,A='255,157,58',C='255,222,170';
+  const x0=0,sw=W/N,yT=17,yB=Hc-20,vT=Hc-15,vB=Hc-3,A='255,157,58',C='255,222,170';
   const rr=(x,y,w,h,q)=>{g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,q);else g.rect(x,y,w,h);g.fill()};
   let lo=Infinity,hi=-Infinity;for(const p of ps){lo=Math.min(lo,p);hi=Math.max(hi,p+12*(oct-1))}const span=Math.max(1,hi-lo),bh=clamp((yB-yT)/(span+1),3.5,11);
   const Y=p=>hi===lo?(yT+yB-bh)/2:yB-bh-(p-lo)/span*(yB-yT-bh);
@@ -40714,7 +40739,7 @@ function p1pArpDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;
     let v=hv;if(o.vel==='fixed')v=100/127;else if(o.vel==='beat')v=hv*(beat(i)?1:.68);else if(o.vel==='ramp')v=hv*(.5+.5*pos);v=clamp(v,.05,1);
     if(!ns){g.fillStyle='rgba('+A+','+(.09*dim/.5).toFixed(3)+')';rr(x,yT,Math.min(w,sw-3),yB-yT,3);g.fillStyle='rgba('+A+','+(.6*dim).toFixed(2)+')';g.fillText('?',x+Math.min(w,sw-3)/2,(yT+yB)/2)}
     else{g.fillStyle='rgba('+col+','+(a*(gate>1?.8:1)).toFixed(2)+')';for(const p of ns)rr(x,Y(p),w,bh,Math.min(3,bh/2));
-      if(ns.length===1&&sw>=20){g.fillStyle='rgba('+(isC?C:A)+','+((isC?1:.6)*(live?1:.8)).toFixed(2)+')';g.fillText(prpNm(ns[0]),x0+i*sw+sw/2,9)}}
+      if(ns.length===1&&sw>=20){g.fillStyle='rgba('+(isC?C:A)+','+((isC?1:.6)*(live?1:.8)).toFixed(2)+')';g.fillText(prpNm(ns[0]),x0+i*sw+sw/2,8)}}
     const vh=Math.max(2,(vB-vT)*v);g.fillStyle='rgba('+col+','+(a*(isC?1:.62)).toFixed(2)+')';rr(x,vB-vh,Math.max(3,sw*.4),vh,1.5)}
   p1pTxt(B.querySelector('[data-k="cap"]'),live?'':PRP.on?'Hold pads on the Push to play':'Preview. Press Repeat to start')}
 function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!w.dataset.init)return;const B=w.querySelector('.p1p'),d=p1pDev(),o=p1S(),a=prpS(),S0=P1P.sig;
@@ -40732,6 +40757,10 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
     else{s=p1pLed(d,num,kind,ON[b.dataset.a]);if(!d&&!ON[b.dataset.a])s=[P1P.AMB,.4,0]}
     p1pGlow(b,s);const pr=isR?(+b.dataset.v)===(a.rate|0):!!ON[b.dataset.a];if(b.getAttribute('aria-pressed')!==String(pr))b.setAttribute('aria-pressed',String(pr))}
   /* arpeggiator */
+  const tab=UI.p1pTab==='sc'?'sc':'arp';if(S0.tab!==tab){S0.tab=tab;for(const x of B.querySelectorAll('.p1pT'))x.hidden=x.dataset.t!==tab;try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}}segs('tab',tab);
+  segs('style',a.style);{const el=B.querySelector('[data-g="oct"]');for(const b of el.children)p1pOn(b,(+b.dataset.v)<=(a.oct|0))}segs('vel',a.vel);p1pOn(B.querySelector('[data-a="hold"]'),a.hold);
+  p1pTxt(B.querySelector('[data-k="sty"]'),prpStyle(a)[1]);p1pTxt(B.querySelector('[data-k="octn"]'),String(a.oct|0));
+  for(const k of['gate','swing']){const r=B.querySelector('input[data-r="'+k+'"]');if(r&&+r.value!==Math.round(a[k])&&document.activeElement!==r)r.value=Math.round(a[k]);p1pTxt(B.querySelector('output[data-o="'+k+'"]'),Math.round(a[k])+'%')}
   p1pLcdPaint(B,d,a);p1pArpDraw(B);
   /* scales */
   const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0;

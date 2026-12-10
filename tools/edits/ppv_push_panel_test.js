@@ -49,14 +49,14 @@ const shots = process.argv[3] || '';
   // light layer sits on the buttons (no offset by a title bar)
   R.lightAligned = await pg.evaluate(() => { const L = document.querySelector('#p1pWin .p1p>.lspL'); if (!L) return 'no layer'; const p = L.getBoundingClientRect(), q = document.querySelector('#p1pWin .p1p').getBoundingClientRect(); return Math.abs(p.top - q.top) < 3 });
   // scales tab, root from the panel
-  await pg.click('#p1pWin .p1pKb button[data-v="9"]');
+  await pg.click('#p1pWin [data-g=tab] button[data-v=sc]'); await pg.click('#p1pWin .p1pKb button[data-v="9"]');
   R.rootToPush = await pg.evaluate(() => __d.p1.disp[1].slice(0, 10));
   if (shots) await pg.screenshot({ path: shots + '/ppv-scales.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) });
   await pg.click('#p1pWin .p1pk[data-a=accent]'); R.accent = await pg.evaluate(() => !!__d.p1.accent);
   await pg.click('#p1pWin .p1pk[data-a=arp]'); R.arpOffStaysOpen = await pg.evaluate(() => !PRP.on && !document.getElementById('p1pWin').hidden);
   // the window keeps its shape: smaller = everything smaller, never bigger than the full size
-  R.fit = await pg.evaluate(async () => { const w = document.getElementById('p1pWin'), B = w.querySelector('.p1p'), r0 = [w.clientWidth, w.clientHeight]; w.style.width = '480px'; await new Promise(r => setTimeout(r, 120)); const r1 = [w.clientWidth, w.clientHeight, B.style.transform]; w.style.width = '1400px'; await new Promise(r => setTimeout(r, 120)); return { full: r0, small: r1, big: [w.clientWidth, w.clientHeight], ratio: +(r0[0] / r0[1]).toFixed(3) + ' / ' + (r1[0] / r1[1]).toFixed(3), scroll: w.querySelector('.fwb').scrollHeight <= w.querySelector('.fwb').clientHeight + 2 } });
-  if (shots) { await pg.evaluate(async () => { document.getElementById('p1pWin').style.width = '520px'; await new Promise(r => setTimeout(r, 150)) }); await pg.screenshot({ path: shots + '/ppv-small.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) }) }
+  R.fit = await pg.evaluate(async () => { const w = document.getElementById('p1pWin'), B = w.querySelector('.p1p'), r0 = [w.clientWidth, w.clientHeight]; w.style.width = '480px'; await new Promise(r => setTimeout(r, 120)); const r1 = [w.clientWidth, w.clientHeight, B.style.transform]; w.style.width = '1800px'; await new Promise(r => setTimeout(r, 120)); return { full: r0, small: r1, big: [w.clientWidth, w.clientHeight], ratio: +(r0[0] / r0[1]).toFixed(3) + ' / ' + (r1[0] / r1[1]).toFixed(3), scroll: w.querySelector('.fwb').scrollHeight <= w.querySelector('.fwb').clientHeight + 2 } });
+  if (shots) { await pg.evaluate(async () => { document.getElementById('p1pWin').style.width = '600px'; await new Promise(r => setTimeout(r, 150)) }); await pg.screenshot({ path: shots + '/ppv-small.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) }) }
   await pg.click('#p1pWin>.fwh .fwc'); R.closed = await pg.evaluate(() => document.getElementById('p1pWin').hidden);
   console.log(JSON.stringify(R), 'errors', errs.slice(0, 3));
   await b.close();
