@@ -1,3 +1,4 @@
+v1.010 Heavy frosting: the copies of the page behind windows are made smaller and less often (the blur hides the detail anyway), so glass costs a little less. No visible change.
 v1.009 Frosting works: at Heavy the glass behind windows, sheets and the track headers is fully frosted (nothing readable behind it), at Regular mostly frosted, Light stays clearer as before. Heavy is also a little lighter on the computer.
 v1.008 Push: the blue Push box now sits behind menus, dialogs and the start screen (still over the page and device windows); the 1/16t (rate) button no longer flashes in Note mode unless Repeat is on.
 v1.007 Push 1: press Play twice quickly to stop and go back to where you started playing (or to the song start).
