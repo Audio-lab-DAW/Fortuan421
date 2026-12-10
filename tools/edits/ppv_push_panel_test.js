@@ -1,7 +1,7 @@
 // for: task PPV
 // NODE_PATH=/tmp/pw/node_modules node tools/edits/ppv_push_panel_test.js index.html [shot-dir]   (needs playwright and /usr/bin/google-chrome)
 const { chromium } = require('playwright');
-const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'window.__T={UI:()=>UI,S:()=>S,mk:(k,p)=>mkTrack(k,p),PR:()=>PR};const PRP={');
+const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'window.__T={UI:()=>UI,S:()=>S,mk:(k,p)=>mkTrack(k,p),PR:()=>PR,prpS:()=>prpS(),P1M:()=>P1M};const PRP={');
 const shots = process.argv[3] || '';
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
@@ -34,7 +34,7 @@ const shots = process.argv[3] || '';
   await rep(); await pg.waitForTimeout(150);
   // two-way: Push rate button -> panel; panel -> Push
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 40, 127]); __pf.msg(__d, [0xB0, 40, 0]) }); await pg.waitForTimeout(60);
-  R.pushRate = await pg.evaluate(() => document.querySelector('#p1pWin .p1pRates .p1pk[aria-pressed=true]').textContent.slice(0, 4));
+  R.pushRate = await pg.evaluate(() => document.querySelector('#p1pWin .p1pRates .p1pk[aria-checked=true]').textContent.slice(0, 4));
   await pg.click('#p1pWin .p1pRates .p1pk[data-v="4"]'); await pg.click('#p1pWin .p1pLc[data-i="2"]>b:nth-child(2)'); await pg.click('#p1pWin .p1pLc[data-i="0"]>b:nth-child(2)'); await pg.click('#p1pWin .p1pLc[data-i="0"]>b:nth-child(2)');
   { const bx = await pg.locator('#p1pWin .p1pLc[data-i="3"]').boundingBox(); await pg.mouse.move(bx.x + bx.width / 2, bx.y + 30); await pg.mouse.down(); await pg.mouse.move(bx.x + bx.width / 2, bx.y - 10, { steps: 5 }); await pg.mouse.up() }
   R.lcd = await pg.evaluate(() => [...document.querySelectorAll('#p1pWin .p1pLcd .p1pLc')].slice(0, 7).map(c => c.children[1].textContent).join('|'));
@@ -46,6 +46,14 @@ const shots = process.argv[3] || '';
   R.live = await pg.evaluate(() => [PRP.cnt > 2, [...document.querySelectorAll('#p1pWin .p1pPads i')].filter(i => i.dataset.c === '#f5c84c' || i.dataset.c === '#3ecf8e').length]);
   if (shots) await pg.screenshot({ path: shots + '/ppv-arp.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) });
   await pg.evaluate(() => { __pf.msg(__d, [0x80, 36, 0]); __pf.msg(__d, [0x80, 38, 0]); __pf.msg(__d, [0x80, 40, 0]) });
+  // round 5: 16 styles; a pad click in the panel = a Push pad; dragging a step makes a Custom arpeggiator; the selected rate waves dim-bright; pin
+  R.styles = await pg.evaluate(() => PRP.STY.length);
+  R.padClick = await pg.evaluate(async () => { const n0 = PRP.held.size; const el = document.querySelectorAll('#p1pWin .p1pPads i')[56]; const r = el.getBoundingClientRect(); return [n0, r.x + r.width / 2, r.y + r.height / 2] });
+  await pg.mouse.move(R.padClick[1], R.padClick[2]); await pg.mouse.down(); await pg.waitForTimeout(80); R.padHeld = await pg.evaluate(() => PRP.held.size); await pg.mouse.up(); await pg.waitForTimeout(50); R.padReleased = await pg.evaluate(() => PRP.held.size);
+  { const bx = await pg.locator('#p1pWin .p1pScr canvas').boundingBox(); await pg.mouse.move(bx.x + bx.width * 0.03, bx.y + bx.height * 0.5); await pg.mouse.down(); await pg.mouse.move(bx.x + bx.width * 0.2, bx.y + 12, { steps: 6 }); await pg.mouse.up() }
+  R.custom = await pg.evaluate(() => [__T.prpS().style, (__T.UI().p1arp.cust || []).slice(0, 4).join(','), __d.p1.disp[1].slice(0, 8)]);
+  R.rateWave = await pg.evaluate(() => { const P1M = __T.P1M(); const n = 43 - (__T.prpS().rate | 0); const w = P1M.use() ? P1M.wv.find(x => x.num === n) : null; return P1M.use() ? (w ? w.lv.join('/') : 'none') : 'own:' + !!P1P.rIv });
+  R.pin = await pg.evaluate(async () => { const w = document.getElementById('p1pWin'); w.querySelector('.p1pPin').click(); await new Promise(r => setTimeout(r, 150)); const a = [w.classList.contains('p1pPinned'), getComputedStyle(w.querySelector('.fwc')).display, w.querySelector('.p1pPads').offsetParent === null, w.clientHeight]; w.querySelector('.p1pPin').click(); await new Promise(r => setTimeout(r, 150)); a.push(w.clientHeight); return a });
   // light layer sits on the buttons (no offset by a title bar)
   R.lightAligned = await pg.evaluate(() => { const L = document.querySelector('#p1pWin .p1p>.lspL'); if (!L) return 'no layer'; const p = L.getBoundingClientRect(), q = document.querySelector('#p1pWin .p1p').getBoundingClientRect(); return Math.abs(p.top - q.top) < 3 });
   // scales tab, root from the panel

@@ -58,3 +58,4 @@ v0.947 Resonant Matter and Filament: parameters in titled boxes on two tabs (Sou
 1.016: Push panel keys look like the real Push, arpeggiator shown as the Push screen, window scales in its own shape.
 1.017: Push panel: amber Push screen holds the arpeggiator steps; key info and the Pads box sit in the button block; taller pads.
 1.018: Push panel: pads at the real Push 1 ratio, square rate keys, labels where the Push has them, Arpeggiator/Scales box back with everything open.
+1.019: Push panel: clickable pads, custom arpeggiator by dragging steps, 16 styles, selected rate glows, pad sweeps mirrored, pin to screen only.
