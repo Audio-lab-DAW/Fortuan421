@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""task TLA: Touch/Latch recording, segment shapes, trim handle. Idempotent. Usage: python3 tla_edit.py <repo> [version]"""
+import sys,os
+root=sys.argv[1] if len(sys.argv)>1 else '.'
+here=os.path.dirname(os.path.abspath(__file__))
+p=os.path.join(root,'index.html');s=open(p,encoding='utf-8').read()
+def rd(n):return open(os.path.join(here,n),encoding='utf-8').read().rstrip('\n')+'\n'
+def rep(a,b,n=1):
+    global s
+    if b in s:return
+    c=s.count(a)
+    if c!=n:raise SystemExit('anchor count %d!=%d: %s'%(c,n,a[:80]))
+    s=s.replace(a,b)
+# 1. shapes, early (envAt runs at start-up)
+early=rd('tla_early.js');A='/* task TLA (10 Dec 2026): segment shapes.'
+if A in s:
+    i=s.index(A);j=s.index('  return r}\n',s.index('function tlBake',i))+len('  return r}\n');s=s[:i]+early+s[j:]
+else:
+    k=s.index('const crvC=f=>');s=s[:k]+early+s[k:]
+rep("return a.v+(z.v-a.v)*crvF((b-a.b)/Math.max(1e-9,z.b-a.b),a.c)}","return a.v+(z.v-a.v)*tlF((b-a.b)/Math.max(1e-9,z.b-a.b),a)}")
+rep("if(p&&p.c){const n=14;for(let k=1;k<n;k++){const t=k/n;g.lineTo(px(p.b+(q.b-p.b)*t),py(p.v+(q.v-p.v)*crvF(t,p.c)))}}",
+    "if(p&&(p.c||p.s)){const n=p.s?tlN(px(q.b)-px(p.b)):14;for(let k=1;k<n;k++){const t=k/n;g.lineTo(px(p.b+(q.b-p.b)*t),py(p.v+(q.v-p.v)*tlF(t,p)))}}")
+rep("const x=px((a.b+z.b)/2),y=py(a.v+(z.v-a.v)*crvF(.5,a.c));","const x=px((a.b+z.b)/2),y=py(a.v+(z.v-a.v)*tlF(.5,a));")
+rep("(LA.top+3+(1-(a.v+(z.v-a.v)*crvF(.5,a.c)))*(LH-6))","(LA.top+3+(1-(a.v+(z.v-a.v)*tlF(.5,a)))*(LH-6))")
+rep("if(pv&&pv.c){const n=Math.max(4,Math.min(16,Math.ceil((q.b-pb)*4)));","if(pv&&(pv.c||pv.s)){const n=pv.s?Math.max(16,Math.min(512,Math.ceil((q.b-pb)*48))):Math.max(4,Math.min(16,Math.ceil((q.b-pb)*4)));")
+# 421Thalamus gets shaped segments as plain points
+rep("const pts=P=>{const r=[];for(const q of P)r.push(","const pts=P=>{const r=[];for(const q of tlBake(P))r.push(")
+rep("pts=[];for(const q of P)pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);","pts=[];for(const q of tlBake(P))pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);",2)
+rep("p.map(q=>q.b+','+q.v+','+(q.c||0)).join(';')","p.map(q=>q.b+','+q.v+','+(q.c||0)+(q.s||'')).join(';')")
+# the diamond on a shaped segment: up/down = more/fewer steps or waves
+rep("ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3)/(LH-6),dv=z.v-a.v;if(Math.abs(dv)>.02)",
+    "ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3)/(LH-6),dv=z.v-a.v;if(a.s){if(ad.tlY==null){ad.tlY=y;ad.tlC=+a.c||0}a.c=Math.round(clamp(ad.tlC+(ad.tlY-y)/50,-1,1)*100)/100}else if(Math.abs(dv)>.02)")
+# a loop jump during recording starts a fresh sweep instead of clearing the whole loop
+rep("if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}\n","if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}else if(play.on&&b<s.b-1e-3)s.b=b;\n")
+rep("PAT=now;const E=pmScan(now);","PAT=now;const E=pmScan(now);try{tlTick(now)}catch(e){console.error('task TLA',e)}")
+# 2. the block, inside the main script's block
+blk=rd('tla_block.js');A='/* ===== task TLA (10 Dec 2026';Z='/* ===== end of task TLA ===== */\n'
+if A in s:
+    i=s.index(A);j=s.index(Z,i)+len(Z);s=s[:i]+blk+s[j:]
+else:
+    k=s.index("\n}\n\n{const u=document.querySelector('#bUndo')")+1;s=s[:k]+blk+s[k:]
+if len(sys.argv)>2:
+    import re;s=re.sub(r"VERSION='\d+\.\d+'","VERSION='%s'"%sys.argv[2],s,count=1)
+open(p,'w',encoding='utf-8').write(s);print('ok')

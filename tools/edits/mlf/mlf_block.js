@@ -81,10 +81,10 @@ function mlLoop(c,k){const L=c.envLoop&&+c.envLoop[k];return L>0?Math.min(L,c.le
 function mlIds(){const key=MLF.ver;if(MLF.ids&&MLF.idk===key&&MLF.is===S)return MLF.ids;const s=new Set();for(const t of S.tracks)for(const c of t.clips||[])if(c.env)for(const k in c.env)if(MLE(k)&&c.env[k]&&c.env[k].length)s.add(k.slice(2));MLF.ids=s;MLF.idk=key;MLF.is=S;return s}
 /* one absolute lane per parameter: the knob's own value (or its automation) outside clips, the clip's envelope (looped) inside */
 function mlUnroll(id,clips){const pa=(S.pauto||{})[id],hasPa=!!(pa&&pa.length&&!aqoOff(id)),bv=mlBase(id),baseAt=b=>hasPa?envAt(pa,b,bv):bv,out=[],E=1e-4,k='e:'+id;let end=-1e9;
-  const paIn=(lo,hi)=>{if(hasPa)for(const q of pa)if(q.b>=lo&&q.b<hi)out.push({b:q.b,v:q.v,c:q.c||0})};
+  const paIn=(lo,hi)=>{if(hasPa)for(const q of pa)if(q.b>=lo&&q.b<hi)out.push(Object.assign({},q,{c:q.c||0}))};
   for(const c of[...clips].sort((a,z)=>a.start-z.start)){const s=Math.max(c.start,end),e=c.start+c.len;if(e<=s+E)continue;paIn(end,s);if(s-E>end)out.push({b:Math.max(0,s-E),v:baseAt(s-E),c:0});
     const P=c.env[k],L=mlLoop(c,k);for(let r=Math.floor((s-c.start)/L+1e-9);c.start+r*L<e-E;r++){const o=c.start+r*L,lo=Math.max(o,s),hi=Math.min(o+L,e);out.push({b:lo,v:envAt(P,lo-o,.5),c:0});
-      for(const q of P){const bb=o+q.b;if(bb>lo+E&&bb<hi-2*E)out.push({b:bb,v:q.v,c:q.c||0})}out.push({b:hi-E,v:envAt(P,hi-E-o,.5),c:0})}
+      for(const q of P){const bb=o+q.b;if(bb>lo+E&&bb<hi-2*E)out.push(Object.assign({},q,{b:bb,c:q.c||0}))}out.push({b:hi-E,v:envAt(P,hi-E-o,.5),c:0})}
     out.push({b:e,v:baseAt(e),c:0});end=e}
   paIn(end,1e12);return out.sort((a,z)=>a.b-z.b)}
 function mlMerged(){const ids=mlIds();if(!ids.size)return null;const key=MLF.ver;if(play.on&&MLF.cache&&MLF.ck===key&&MLF.cs===S)return MLF.cache;const M={};
@@ -105,7 +105,7 @@ function mlWith(fn){if(MLF.sw)return fn();let M=null;try{M=mlMerged()}catch(e){}
 {const _s=nbAutoSync;nbAutoSync=function(){const a=arguments,th=this;return mlWith(()=>_s.apply(th,a))}}
 {const _p=mxPaPlan;mxPaPlan=function(){const a=arguments,th=this;return mlWith(()=>_p.apply(th,a))}}
 /* lanes: a looped envelope is drawn repeated over the whole clip, with a mark where each loop starts */
-function mlRep(P,L,len){const out=[];for(let o=0;o<len-1e-6;o+=L){const hi=Math.min(L,len-o);out.push({b:o,v:envAt(P,0,.5)});for(const q of P)if(q.b>0&&q.b<hi-1e-4)out.push({b:o+q.b,v:q.v,c:q.c||0});out.push({b:o+hi-1e-4,v:envAt(P,hi-1e-4,.5)})}return out}
+function mlRep(P,L,len){const out=[];for(let o=0;o<len-1e-6;o+=L){const hi=Math.min(L,len-o);out.push({b:o,v:envAt(P,0,.5)});for(const q of P)if(q.b>0&&q.b<hi-1e-4)out.push(Object.assign({},q,{b:o+q.b,c:q.c||0}));out.push({b:o+hi-1e-4,v:envAt(P,hi-1e-4,.5)})}return out}
 {const _d=drawLanes;drawLanes=function(g,w,h){const sw=[];try{S.tracks.forEach((t,i)=>{if(!t.lanes||HIDT.has(t))return;t.lanes.forEach((k,j)=>{if(!MLE(k))return;for(const c of t.clips){const P=c.env&&c.env[k],L=c.envLoop&&+c.envLoop[k];if(!(L>0)||L>=c.len||!P||!P.length)continue;sw.push([c,k,P,i,j,L]);c.env[k]=mlRep(P,L,c.len)}})})}catch(e){}
   try{return _d.apply(this,arguments)}finally{for(const[c,k,P]of sw)c.env[k]=P;
     try{for(const[c,k,P,i,j,L]of sw){const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)continue;g.save();g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([2,3]);g.lineWidth=1;for(let o=L;o<c.len-1e-6;o+=L){const x=Math.round(X0+(c.start+o-V.x)*V.ppb)+.5;if(x<X0||x>w)continue;g.beginPath();g.moveTo(x,top+2);g.lineTo(x,top+LH-2);g.stroke()}g.restore()}}catch(e){}}}}
