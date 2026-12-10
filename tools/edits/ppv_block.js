@@ -227,7 +227,7 @@ function p1pAct(d,a){const o=p1S();
   if(a==='hold')return prpSet('hold',!prpS().hold);
   if(a==='octup'||a==='octdn'){const n=clamp(o.oct+(a==='octup'?1:-1),0,8);if(12*(n+1)+(PR.root|0)<=127)p1Set('oct',n);return p1pPush()}
   if(!d){toast('Connect your Push 1 to use this.');return}
-  if(a==='arp'){prpOnOff(d,!(PRP.on&&PRP.d===d));if(PRP.on)p1pHi('arp');return}
+  if(a==='arp'){if(!(d.p1.scales&&p1pToArp(d)))prpOnOff(d,!(PRP.on&&PRP.d===d));if(PRP.on)p1pHi('arp');return}
   if(a==='scales'){d.p1.scales=!d.p1.scales;P1M.sent={};p1Paint(d);if(d.p1.scales)p1pHi('sc');return}
   if(a==='accent'){d.p1.accent=!d.p1.accent;P1M.sent={};return p1Btns(d)}}
 function p1pSoon(){if(P1P.q)return;const w=document.getElementById('p1pWin');if(!w||w.hidden)return;P1P.q=requestAnimationFrame(()=>{P1P.q=0;try{p1pPaint()}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}})}
@@ -340,6 +340,12 @@ function p1pRateWave(d){if(!d||!d.p1||ctlOff(d))return;const on=PRP.on&&PRP.d===
 {const _p=p1Pads;p1Pads=function(d){const r=_p.apply(this,arguments);p1pSoon();return r}}
 PRP.lis.add(()=>{{const rt=prpS().rate|0;if(P1P.lr!==rt){const fst=P1P.lr==null;P1P.lr=rt;const d=PRP.d;if(!fst&&d&&d.p1&&!ctlOff(d)){P1M.sent={};try{p1Btns(d)}catch(e){}}}}if(PRP.cnt!==P1P.lc){P1P.lc=PRP.cnt;const i=(PRP.cnt-1)%16;if(PRP.cnt<=1||i===0)P1P.hist=[];if(PRP.cnt>0)P1P.hist[i]=PRP.now.slice()}/* what a Random arpeggio really played */
   const d=PRP.d;if(d)p1pWatch(d);else p1pSoon()});
+/* task PPV 8 (Ilja, 10 Dec 06:51): Scales and Repeat switch straight to each other. Repeat while Scales is up goes to the arpeggiator at once
+   (it no longer turns the arpeggiator off, or needs Scales turned off first); Scales while the arpeggiator is up already goes straight to
+   Scales. Only pressing the same button again turns it off. Same for the panel's Repeat key. */
+function p1pToArp(d){d.p1.scales=false;P1M.sent={};if(PRP.on&&PRP.d===d){PRP.pg=true;try{p1Paint(d);p1Btns(d);p1Disp(d)}catch(e){}prpChg();return true}return false}/* arpeggiator off: prpOnOff paints next (painting here would let the panel close as "Scales off" first) */
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
+  pf.msg=function(d,a){const st=d&&d.p1;if(st&&st.scales&&a&&(a[0]&0xf0)===0xB0&&a[1]===PRP.CC&&!ML.on&&prpMine(d,a[0]&15)){if(a[2]>0&&p1pToArp(d))return;}return _m.apply(this,arguments)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_a=pf.attach,_dt=pf.detach,_y=pf.bye;
   pf.attach=function(d){const r=_a.apply(this,arguments);setTimeout(()=>{p1pBtn();p1pSoon()},0);return r};
   pf.detach=function(d){const r=_dt.apply(this,arguments);setTimeout(()=>{p1pBtn();p1pSoon()},0);return r};

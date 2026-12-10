@@ -28,9 +28,15 @@ const shots = process.argv[3] || '';
   // opened by Scales, Repeat on then off: stays (Repeat did not open it); Scales off then closes it
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) }); await pg.waitForTimeout(100);
   R.scalesOpens = await shown();
-  await rep(); await pg.waitForTimeout(80); await rep(); await pg.waitForTimeout(120);
-  R.repeatKeepsAfterScales = await shown();
-  await pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) }); await pg.waitForTimeout(120);
+  await rep(); await pg.waitForTimeout(80);
+  R.scalesToRepeat = await pg.evaluate(() => [__d.p1.scales, PRP.on, PRP.pg].join());
+  await pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) }); await pg.waitForTimeout(80);
+  R.repeatToScales = await pg.evaluate(() => [__d.p1.scales, PRP.on].join());
+  await rep(); await pg.waitForTimeout(80);
+  R.scalesToRepeat2 = await pg.evaluate(() => [__d.p1.scales, PRP.on, PRP.pg].join());
+  await rep(); await pg.waitForTimeout(120);
+  R.repeatKeepsAfterScales = await shown() && !(await pg.evaluate(() => PRP.on));
+  await pg.evaluate(() => { for (const v of [127, 0, 127, 0]) __pf.msg(__d, [0xB0, 58, v]) }); await pg.waitForTimeout(120);
   R.scalesOffHides = !(await shown());
   // opened by hand, Repeat on then off: stays
   await pg.evaluate(() => p1pOpen('arp')); await pg.waitForTimeout(100);
