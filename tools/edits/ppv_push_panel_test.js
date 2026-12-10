@@ -69,8 +69,14 @@ const shots = process.argv[3] || '';
   // light layer sits on the buttons (no offset by a title bar)
   R.lightAligned = await pg.evaluate(() => { const L = document.querySelector('#p1pWin .p1p>.lspL'); if (!L) return 'no layer'; const p = L.getBoundingClientRect(), q = document.querySelector('#p1pWin .p1p').getBoundingClientRect(); return Math.abs(p.top - q.top) < 3 });
   // scales tab, root from the panel
-  await pg.click('#p1pWin [data-g=tab] button[data-v=sc]'); await pg.click('#p1pWin .p1pKb button[data-v="9"]');
+  await pg.click('#p1pWin [data-g=tab] button[data-v=sc]'); await pg.click('#p1pWin .p1pKb [data-v="9"]');
   R.rootToPush = await pg.evaluate(() => __d.p1.disp[1].slice(0, 10));
+  R.keyOutline = await pg.evaluate(() => { const k = document.querySelector('#p1pWin .p1pKb .on'); return k && k.dataset.v + ':' + getComputedStyle(k).outlineStyle });
+  await pg.selectOption('#p1pWin .p1pT[data-t=sc] select[data-s=root]', '2'); await pg.waitForTimeout(150);
+  R.rootSelect = await pg.evaluate(() => [document.querySelector('#p1pWin .p1pKb .on').dataset.v, document.querySelector('#p1pWin .p1pKey select').value].join());
+  await pg.evaluate(() => { __pf.msg(__d, [0xB0, 55, 127]); __pf.msg(__d, [0xB0, 55, 0]) }); await pg.waitForTimeout(200);
+  R.octCounter = await pg.evaluate(() => [document.querySelector('#p1pWin [data-k=octc]').textContent, document.querySelectorAll('#p1pWin [data-k=octd] u').length, [...document.querySelectorAll('#p1pWin [data-k=octd] u')].findIndex(u => u.classList.contains('on'))].join());
+  R.power = await pg.evaluate(() => [...document.querySelectorAll('#p1pWin .p1pPw')].map(x => x.dataset.p + (x.classList.contains('on') ? ':on' : ':off')).join());
   if (shots) await pg.screenshot({ path: shots + '/ppv-scales.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) });
   await pg.click('#p1pWin .p1pk[data-a=accent]'); R.accent = await pg.evaluate(() => !!__d.p1.accent);
   await pg.click('#p1pWin .p1pk[data-a=arp]'); R.arpOffStaysOpen = await pg.evaluate(() => !PRP.on && !document.getElementById('p1pWin').hidden);

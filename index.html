@@ -8683,7 +8683,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.051',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.052',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40674,7 +40674,7 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pk em{position:absolute;bottom:5px;right:6px;font:var(--fw5) 8.5px/1 var(--ffu);font-style:normal;color:rgba(255,255,255,.3);pointer-events:none}
 .p1pk small{font:inherit;font-size:.82em}.p1pk.hot{--lspLamp:rgb(var(--led))}.p1pk:active{transform:translateY(1px)}
 .p1pBlk{display:grid;grid-template-columns:62px 62px minmax(0,1fr);grid-template-rows:repeat(3,45px);gap:6px;padding:2px}.p1pBlk>.p1pKey{grid-area:1/2;align-self:center;padding:0 2px;font-size:10.5px}.p1pKey b{overflow:hidden;text-overflow:ellipsis}
-.p1pBlk>.p1pPc{grid-area:1/3/4/4;display:flex;flex-direction:column;justify-content:space-between;gap:3px;padding:5px 7px 6px;margin-left:4px;border-radius:8px}.p1pPc .p1pR{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:9.5px;line-height:1}.p1pPc .p1pR .seg button{height:19px;min-height:19px;font-size:9.5px;padding:0 1px}.p1pKey{display:flex;flex-direction:column;justify-content:center;padding:0 6px;font:var(--fw6) var(--fs1)/1.25 var(--ffu);color:#e8ebf2;min-width:0;white-space:nowrap;overflow:hidden}.p1pKey small{font-weight:var(--fw5);color:var(--mut,#8d93a3)}
+.p1pBlk>.p1pPc{grid-area:1/3/3/4;display:flex;flex-direction:column;justify-content:space-between;gap:3px;padding:5px 7px 6px;margin-left:4px;border-radius:8px}.p1pPc .p1pR{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:3px;font-size:9.5px;line-height:1;white-space:nowrap}.p1pPc .p1pR .seg button{font-size:9px!important;white-space:nowrap;padding:0!important}.p1pPc .p1pR .seg button{height:19px;min-height:19px;font-size:9.5px;padding:0 1px}.p1pKey{display:flex;flex-direction:column;justify-content:center;padding:0 6px;font:var(--fw6) var(--fs1)/1.25 var(--ffu);color:#e8ebf2;min-width:0;white-space:nowrap;overflow:hidden}.p1pKey small{font-weight:var(--fw5);color:var(--mut,#8d93a3)}
 .p1pc{position:relative;display:flex;flex-direction:column;gap:8px;padding:9px 10px 10px;border-radius:10px;background:linear-gradient(#17181e,#101116);border:1px solid rgba(255,255,255,.075);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 0 rgba(0,0,0,.45);min-width:0;transition:border-color .25s,box-shadow .25s}
 .p1pc.hi{border-color:rgba(var(--bl3,76,141,255),.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 0 0 1px rgba(var(--bl3,76,141,255),.35)}
 .p1pc h5{margin:0;font:var(--fw6) var(--fs1) var(--ffu);color:#cfd3db}
@@ -40696,9 +40696,15 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pR{display:grid;grid-template-columns:58px minmax(0,1fr);gap:6px;align-items:center;font:var(--fw5) var(--fs1) var(--ffu);color:var(--mut,#8d93a3)}
 .p1pR .seg{min-width:0;flex-wrap:nowrap}.p1pR .seg button,.p1pTabs button{flex:1 1 0;min-width:0;padding:0 3px;min-height:22px;height:22px;font:var(--fw6) var(--fs1) var(--ffu)}
 .p1pR select{min-width:0;height:24px}.p1pR .p1pRg{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:6px;align-items:center}.p1pR output{font-variant-numeric:tabular-nums;color:#e8ebf2;text-align:right}
-.p1pKb{position:relative;display:flex;gap:2px;height:52px}.p1pKb button{min-width:0;min-height:0;padding:0 0 3px;display:flex;align-items:flex-end;justify-content:center;font:var(--fw6) 10px/1 var(--ffu)}
-.p1pKb .wk{flex:1 1 0;height:100%;background:#c6cad3;border-color:#000;color:#23252c;border-radius:0 0 4px 4px}.p1pKb .bk{position:absolute;top:0;width:10.5%;height:31px;background:#16171b;border-color:#000;color:#9aa0ae;border-radius:0 0 3px 3px;z-index:1;font-size:8.5px}
-.p1pKb button:not(.in){opacity:.42}.p1pKb button.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff;opacity:1}`;
+.p1pKb{position:relative;display:flex;gap:2px;height:52px}.p1pKb>div{box-sizing:border-box;min-width:0;padding:0 0 3px;display:flex;align-items:flex-end;justify-content:center;font:var(--fw6) 10px/1 var(--ffu);border:1px solid #000;cursor:pointer;user-select:none}
+.p1pKb .wk{flex:1 1 0;height:100%;background:#c6cad3;color:#23252c;border-radius:0 0 4px 4px}.p1pKb .bk{position:absolute;top:0;width:10.5%;height:31px;background:#16171b;color:#9aa0ae;border-radius:0 0 3px 3px;z-index:1;font-size:8.5px}
+.p1pKb>div:not(.in){opacity:.42}.p1pKb>div.on{opacity:1;outline:2px solid #4c8dff;outline-offset:-2px;z-index:2;font-weight:800}.p1pKb .wk.on{color:#0d3a8f}.p1pKb .bk.on{color:#fff}.p1pKb>div:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+/* task PPV 9: root drop-downs, on/off marks on the tabs, the pad octave counter */
+.p1pRoot{height:22px;min-width:0;padding:0 4px;font:var(--fw6) var(--fs1) var(--ffu);color:#e8ebf2;background:#0d0e12;border:1px solid rgba(255,255,255,.12);border-radius:5px}.p1pKey .p1pRoot{height:20px;max-width:100%;margin-bottom:1px}
+.p1pPw{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px;border-radius:50%;border:1.6px solid currentColor;border-top-color:transparent;position:relative;opacity:.45;box-sizing:border-box}.p1pPw::before{content:'';position:absolute;left:50%;top:-3px;width:1.6px;height:6px;margin-left:-.8px;background:currentColor;border-radius:1px}
+.p1pPw.on{opacity:1;color:#ffb040;filter:drop-shadow(0 0 3px rgba(255,170,60,.9))}
+.p1pBlk>.p1pOctC{grid-area:3/3;display:flex;flex-direction:row;align-items:center;gap:8px;margin-left:4px;padding:0 8px;border-radius:8px;font:var(--fw5) var(--fs1) var(--ffu);color:var(--mut,#8d93a3)}.p1pOctC b{font:700 20px/1 "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ffb040;text-shadow:0 0 6px rgba(255,150,40,.6);min-width:26px;text-align:center}
+.p1pOctC i{display:flex;gap:2px;flex:1;min-width:0}.p1pOctC i u{flex:1;height:9px;border-radius:2px;background:#2a2d35}.p1pOctC i u.on{background:#ffb040;box-shadow:0 0 5px rgba(255,160,50,.7)}`;
 function p1pDev(){for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1'&&d.p1&&!ctlOff(d))return d;return null}
 const p1pSeg=(g,L,lab,cls)=>'<div class="seg'+(cls?' '+cls:'')+'" data-g="'+g+'" role="group" aria-label="'+esc(lab)+'">'+L.map(([v,t,tip])=>'<button type="button" data-v="'+esc(String(v))+'"'+(tip?' title="'+esc(tip)+'"':'')+'>'+esc(t)+'</button>').join('')+'</div>';
 /* a button that looks like one on the Push: the label twice, dark and (in the glow layer) lit */
@@ -40738,12 +40744,12 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
        p1pKey('data-a="scales"',P1.CC.scales,'single','Scales','','Scales on the Push (its knobs change key and layout)','grid-area:1/1','lt')+
        p1pKey('data-a="arp"',PRP.CC,'single','Repeat','Arp','Arpeggiator on or off (Repeat on the Push)','grid-area:2/1','lt')+p1pKey('data-a="accent"',P1.CC.accent,'single','Accent','','Accent: every pad plays at full velocity (127)','grid-area:2/2','lt')+
        p1pKey('data-a="octdn"',P1.CC.oct_dn,'single','Octave\nDown','','Pads one octave down','grid-area:3/1','lm')+p1pKey('data-a="octup"',P1.CC.oct_up,'single','Octave\nUp','','Pads one octave up','grid-area:3/2','lm')+
-       '<div class="p1pKey"><b data-k="key"></b><small data-k="oct"></small></div>'+
+       '<div class="p1pKey">'+'<select class="p1pRoot" data-s="root" aria-label="Root">'+[0,1,2,3,4,5,6,7,8,9,10,11].map(p=>'<option value="'+p+'">'+P1.NN[p]+'</option>').join('')+'</select>'+'<small data-k="key"></small></div>'+'<div class="p1pc p1pOctC" title="Pad octave: Octave Up and Down on the Push move it"><span>Octave</span><b data-k="octc"></b><i data-k="octd"></i></div>'+
        '<section class="p1pc p1pPc" data-c="acc" title="Pads: velocity curve, pressure and the touch strip">'+
-        '<div class="p1pR"><span>Pad velocity</span>'+p1pSeg('vc',P1.OPT.vc,'Velocity curve')+'</div>'+
-        '<div class="p1pR"><span>Pressure</span>'+p1pSeg('at',P1.OPT.at.map(([v,t])=>[v,v==='chan'?'All':t]),'Pressure')+'</div>'+
+        '<div class="p1pR"><span>Velocity</span>'+p1pSeg('vc',P1.OPT.vc,'Velocity curve')+'</div>'+
+        '<div class="p1pR"><span>Pressure</span>'+p1pSeg('at',P1.OPT.at.map(([v,t])=>[v,v==='chan'?'All':/pad/i.test(t)?'Per pad':t]),'Pressure')+'</div>'+
         '<div class="p1pR"><span>Strip</span>'+p1pSeg('strip',P1.OPT.strip.map(([v,t])=>[v,v==='pb'?'Pitch':v==='mod'?'Mod':t]),'Touch strip')+'</div></section></div>'+
-      '<section class="p1pc" data-c="set">'+p1pSeg('tab',[['arp','Arpeggiator'],['sc','Scales']],'What to set','p1pTabs')+
+      '<section class="p1pc" data-c="set">'+p1pSeg('tab',[['arp','Arpeggiator'],['sc','Scales']],'What to set','p1pTabs').replace('>Arpeggiator<','><i class="p1pPw" data-p="arp" title="Arpeggiator on or off (Repeat)"></i>Arpeggiator<').replace('>Scales<','><i class="p1pPw" data-p="sc" title="Scales on or off"></i>Scales<')+
        '<div class="p1pT" data-t="arp">'+
         '<div class="p1pH"><span>Style</span><b data-k="sty"></b><button type="button" class="p1pLatch" data-a="hold" title="Hold: notes go on after you let go, until new pads are pressed">Hold</button></div>'+
         '<div class="p1pSty" data-g="style" role="group" aria-label="Style">'+PRP.STY.map(([v,t])=>'<button type="button" data-v="'+v+'" title="'+esc(t)+'" aria-label="'+esc(t)+'">'+p1pStyIcon(v)+'</button>').join('')+'</div>'+
@@ -40752,17 +40758,18 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
         '<div class="p1pR"><span>Swing</span><div class="p1pRg"><input type="range" min="0" max="75" step="1" data-r="swing" aria-label="Swing"><output data-o="swing"></output></div></div>'+
         '</div>'+
        '<div class="p1pT" data-t="sc" hidden>'+
-        '<div class="p1pH"><span>Root</span><b data-k="root"></b></div>'+
-        '<div class="p1pKb" data-g="root" role="group" aria-label="Root">'+WK.map(p=>'<button type="button" class="wk" data-v="'+p+'">'+P1.NN[p]+'</button>').join('')+BK.map(([p,i])=>'<button type="button" class="bk" data-v="'+p+'" style="left:calc('+((i+1)*100/7).toFixed(3)+'% - 5.25%)">'+P1.NN[p]+'</button>').join('')+'</div>'+
+        '<div class="p1pH"><span>Root</span>'+'<select class="p1pRoot" data-s="root" aria-label="Root">'+[0,1,2,3,4,5,6,7,8,9,10,11].map(p=>'<option value="'+p+'">'+P1.NN[p]+'</option>').join('')+'</select>'+'<b data-k="root"></b></div>'+
+        '<div class="p1pKb" data-g="root" role="group" aria-label="Root">'+WK.map(p=>'<div class="wk" role="radio" tabindex="0" data-v="'+p+'" aria-label="Root '+P1.NN[p]+'">'+P1.NN[p]+'</div>').join('')+BK.map(([p,i])=>'<div class="bk" role="radio" tabindex="0" data-v="'+p+'" aria-label="Root '+P1.NN[p]+'" style="left:calc('+((i+1)*100/7).toFixed(3)+'% - 5.25%)">'+P1.NN[p]+'</div>').join('')+'</div>'+
         '<div class="p1pR"><span>Scale</span><select data-s="scale" aria-label="Scale">'+K.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('')+'</select></div>'+
         '<div class="p1pR"><span>Layout</span>'+p1pSeg('lay',P1.OPT.lay,'Layout')+'</div>'+
         '<div class="p1pR"><span>Rows</span>'+p1pSeg('rows',P1.OPT.rows,'Rows')+'</div></div></section></div></div>';
     const B=w.querySelector('.p1p');
-    B.addEventListener('keydown',e=>{const k=e.target.closest&&e.target.closest('.p1pk');if(k&&(e.key==='Enter'||e.key===' ')){e.preventDefault();k.click()}});
-    B.addEventListener('click',e=>{const t=e.target.closest('button,.p1pk');if(!t||!B.contains(t))return;const d=p1pDev(),g=t.parentNode.dataset&&t.parentNode.dataset.g,v=t.dataset.v;P1P.ui=performance.now();
+    B.addEventListener('keydown',e=>{const k=e.target.closest&&e.target.closest('.p1pk,.p1pKb>div');if(k&&(e.key==='Enter'||e.key===' ')){e.preventDefault();k.click()}});
+    B.addEventListener('click',e=>{const t=e.target.closest('button,.p1pk,.p1pKb>div');if(!t||!B.contains(t))return;const d=p1pDev(),g=t.parentNode.dataset&&t.parentNode.dataset.g,v=t.dataset.v;P1P.ui=performance.now();
       try{if(g)p1pSet(d,g,v);else p1pAct(d,t.dataset.a)}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon()});
     B.addEventListener('input',e=>{const r=e.target.closest('input[data-r]');if(r){prpSet(r.dataset.r,+r.value);p1pSoon()}});
     B.addEventListener('change',e=>{const t=e.target;try{if(t.matches('select[data-s="scale"]')){PR.scale=t.value;changed(false);p1pPush()}
+      else if(t.matches('select[data-s="root"]')){P1P.ui=performance.now();p1pSet(p1pDev(),'root',t.value)}
       else if(t.matches('input[data-a="auto"]')){UI.p1pAuto=t.checked;saveUI()}}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon()});
     p1pLcdWire(B.querySelector('.p1pLcd'));p1pStepWire(B.querySelector('.p1pScr'));p1pPadWire(B.querySelector('.p1pPads'));try{new ResizeObserver(()=>{P1P.sig.cv='';p1pSoon()}).observe(B.querySelector('.p1pScr'))}catch(e){}p1pFitWire(w);if(UI.p1pPin)setTimeout(()=>p1pPinSet(w,true),0)}
   if(!P1P.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){P1P.lsp=true;try{LSP_HOOKS.material('#p1pWin .p1pc','matte');LSP_HOOKS.relief('#p1pWin .p1pScr,#p1pWin .p1pPads',-2);LSP_HOOKS.room({sel:'#p1pWin .p1p',lit:'button.on,button[aria-pressed="true"],#p1pWin .p1pk.hot'})/* the Push keys are black rubber: their own light is the label, no bevel light */}catch(e){}}
@@ -40931,7 +40938,11 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   {const el=B.querySelector('[data-g="root"]');for(const b of el.children){const p=+b.dataset.v,inn=sc.includes(((p-root)%12+12)%12);p1pOn(b,p===root);if(b.classList.contains('in')!==inn)b.classList.toggle('in',inn)}}
   segs('lay',o.lay);segs('rows',o.rows);
   const se=B.querySelector('select[data-s="scale"]');if(se&&se.value!==PR.scale&&document.activeElement!==se)se.value=PR.scale;
-  p1pTxt(B.querySelector('[data-k="key"]'),P1.NN[root]+' '+PR.scale);p1pTxt(B.querySelector('[data-k="root"]'),P1.NN[root]+' '+PR.scale);p1pTxt(B.querySelector('[data-k="oct"]'),'Octave '+o.oct);
+  p1pTxt(B.querySelector('[data-k="key"]'),PR.scale);p1pTxt(B.querySelector('[data-k="root"]'),PR.scale);
+  for(const x of B.querySelectorAll('select[data-s="root"]'))if(+x.value!==root&&document.activeElement!==x)x.value=String(root);
+  {const on={arp:!!(PRP.on&&(!d||PRP.d===d)),sc:!!(d&&d.p1&&d.p1.scales)};for(const x of B.querySelectorAll('.p1pPw'))p1pOn(x,on[x.dataset.p])}
+  {p1pTxt(B.querySelector('[data-k="octc"]'),String(o.oct));const D=B.querySelector('[data-k="octd"]');let lo=o.oct,hi=o.oct;try{while(lo>-10&&p1OctOk(lo-1,o))lo--;while(hi<10&&p1OctOk(hi+1,o))hi++}catch(e){}
+   const k=lo+':'+hi+':'+o.oct;if(D&&D.dataset.s!==k){D.dataset.s=k;let h='';for(let n=lo;n<=hi;n++)h+='<u'+(n===o.oct?' class="on"':'')+'></u>';D.innerHTML=h}}
   const tc=(t&&/^#?[0-9a-f]{6}$/i.test(String(t.color||'').trim()))?String(t.color).trim().replace(/^#?/,'#'):'#4c8dff',now=new Set(PRP.now.map(p=>p+24)),hd=st?st.held:new Set(),drum=!!(st&&typeof p1bDT==='function'&&p1bDT());
   const pads=B.querySelectorAll('.p1pPads i');for(let y=0;y<8;y++)for(let x=0;x<8;x++){const el=pads[(7-y)*8+x];if(!el)continue;let c;
     const sw=d&&P1W.d===d&&P1W.sh.get(36+y*8+x);if(sw){c=kbpCol(sw)}else if(drum){c=x<4&&y<4?'rgba(255,255,255,.22)':'#1a1c22'}else{const q=p1Pad(x,y,o);c=q.m<0||q.m>127?'#0d0e12':now.has(q.m)?'#f5c84c':hd.has(q.m)?'#5cff8a':q.root?tc:q.in?'#a4a9b3':'#202228'}
