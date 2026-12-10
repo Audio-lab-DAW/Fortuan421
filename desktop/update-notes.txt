@@ -1,3 +1,4 @@
+v1.059 Push 1: press Play three times quickly to go to the start of the song (two times still goes back to where you started playing).
 v1.051 Push: with a Push connected the app only goes to sleep in the background after 5 minutes without using it, and any Push button wakes it at once, so the lights breathe smoothly again (macOS can no longer slow the app down while you use the Push).
 1.028: track headers get half the Dark tint; Frosting Light and Regular less blurry (Heavy unchanged); no blur flicker while moving a window (page copies near it are ready ahead).
 1.025: help view no longer picks clips or song view areas behind the Mixer or other windows.
