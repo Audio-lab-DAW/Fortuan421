@@ -22,3 +22,4 @@ v1.044: Mixer settings pop-up streamlined: switch chips for Window, Channels and
 v1.045: the Push button at the top of the Mixer is a proper button again: icon and label side by side.
 v1.046: Push: Pan & Send opens and closes the Mixer and glows while it is open; Tap Tempo taps again.
 v1.047: Mixer paper finer with low-light relief; tab and window join seamlessly, darker at the top, lighter below.
+v1.048: the page asks the browser for each screen frame once instead of once per animation loop (7+ loops), which cuts per-frame overhead; no visible change (UI.pcuRaf=false for the old way).
