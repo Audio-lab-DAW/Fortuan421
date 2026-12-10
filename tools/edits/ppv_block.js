@@ -21,7 +21,7 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 #p1pWin>.fwh .fwt,#p1pWin>.fwh .fwx{display:none}#p1pWin>.fwh::before{content:'';width:22px;height:14px;border-radius:4px;background:radial-gradient(circle,rgba(255,255,255,.4) 1.1px,transparent 1.3px) 0 0/6px 5px}
 #p1pWin>.fwh .fwc{width:26px;height:26px;min-height:26px!important;padding:0!important;display:grid;place-items:center;border-radius:7px}
 #p1pWin>.fwb{overflow:hidden;border-radius:11px 0 11px 11px;background:linear-gradient(rgba(16,17,22,.96),rgba(10,11,14,.96))}
-.p1p{position:relative;width:700px;height:max-content;align-self:start;flex:none;box-sizing:border-box;transform-origin:0 0;display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:10px;padding:10px;align-items:start}
+.p1p{position:relative;width:700px;height:max-content;align-self:start;flex:none;box-sizing:border-box;transform-origin:0 0;display:grid;grid-template-columns:minmax(0,1fr) 322px;gap:10px;padding:10px;align-items:stretch}
 .p1pTop{grid-column:1/-1;display:flex;gap:10px;align-items:center;height:24px;padding:0 2px;font:500 11.5px/1 Futura,"Futura PT","Avenir Next",Avenir,"Century Gothic",sans-serif;letter-spacing:.01em;color:var(--mut,#8d93a3);min-width:0}
 .p1pTop b{color:#ffb054;text-shadow:0 0 4px rgba(255,140,40,.45);font-weight:var(--fw6)}.p1pTop .p1pDot{width:8px;height:8px;border-radius:50%;background:#3ecf8e;box-shadow:0 0 6px #3ecf8e;flex:none}.p1pTop .p1pDot.off{background:#555;box-shadow:none}
 .p1pTop span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p1pTop label{margin-left:auto;display:flex;gap:5px;align-items:center;white-space:nowrap}
@@ -32,8 +32,8 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pScr{position:relative;height:104px;margin:0 12px 6px;border-top:1px dashed rgba(255,157,58,.22)}
 .p1pScr canvas{display:block;width:100%;height:100%}.p1pScr span{position:absolute;right:0;bottom:2px;font:700 12px/1 "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);pointer-events:none;background:#2a1106;padding:0 0 0 6px}
 .p1pL,.p1pRt{display:flex;flex-direction:column;gap:10px;min-width:0}
-.p1pDeck{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:6px;align-items:stretch}
-.p1pPads{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;padding:6px;border-radius:7px;background:#07080b;box-shadow:inset 0 1px 2px rgba(0,0,0,.7)}.p1pPads i{aspect-ratio:1.37;border-radius:3px;background:#23252c}
+.p1pDeck{flex:1 1 auto;display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:6px;align-items:stretch;min-height:0}
+.p1pPads{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);gap:3px;padding:6px;border-radius:7px;background:#07080b;box-shadow:inset 0 1px 2px rgba(0,0,0,.7)}.p1pPads i{min-height:0;border-radius:3px;background:#23252c}
 .p1pRates{display:grid;grid-template-rows:repeat(8,1fr);gap:4px;padding:6px 0}
 .p1pk{--led:255 176 64;--ink:150 86 34;position:relative;display:block;min-width:0;min-height:0!important;height:40px;padding:0!important;border-radius:4px!important;border:1px solid #050505!important;background:linear-gradient(#1c1c1e,#141415 55%,#101011)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -2px 3px rgba(0,0,0,.45),0 0 0 2px #0a0a0b,0 2px 3px rgba(0,0,0,.55);overflow:hidden;cursor:pointer;text-align:left}
 .p1pk[data-led=bi]{--ink:46 104 44}.p1pRates .p1pk{height:auto}
@@ -41,7 +41,8 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pk span{color:rgb(var(--ink))}.p1pk>i{opacity:0;color:rgb(var(--led));text-shadow:0 0 3px rgb(var(--led)/.85),0 0 9px rgb(var(--led)/.45)}
 .p1pk em{position:absolute;top:4px;right:6px;font:var(--fw5) 8.5px/1 var(--ffu);font-style:normal;color:rgba(255,255,255,.3);pointer-events:none}
 .p1pk small{font:inherit;font-size:.82em}.p1pk.hot{--lspLamp:rgb(var(--led))}.p1pk:active{transform:translateY(1px)}
-.p1pBlk{display:grid;grid-template-columns:64px 64px minmax(0,1fr);grid-template-rows:repeat(3,40px);gap:6px;padding:2px}.p1pBlk>.p1pKey{grid-column:3;grid-row:1/4;align-self:center}.p1pKey{display:flex;flex-direction:column;justify-content:center;padding:0 6px;font:var(--fw6) var(--fs1)/1.25 var(--ffu);color:#e8ebf2;min-width:0;white-space:nowrap;overflow:hidden}.p1pKey small{font-weight:var(--fw5);color:var(--mut,#8d93a3)}
+.p1pBlk{display:grid;grid-template-columns:64px 64px minmax(0,1fr);grid-template-rows:repeat(3,40px);gap:6px;padding:2px}.p1pBlk>.p1pKey{grid-area:1/2;align-self:center;padding:0 2px;font-size:10.5px}.p1pKey b{overflow:hidden;text-overflow:ellipsis}
+.p1pBlk>.p1pPc{grid-area:1/3/4/4;display:flex;flex-direction:column;justify-content:space-between;gap:3px;padding:5px 7px 6px;margin-left:4px;border-radius:8px}.p1pPc .p1pR{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:9.5px;line-height:1}.p1pPc .p1pR .seg button{height:19px;min-height:19px;font-size:9.5px;padding:0 1px}.p1pKey{display:flex;flex-direction:column;justify-content:center;padding:0 6px;font:var(--fw6) var(--fs1)/1.25 var(--ffu);color:#e8ebf2;min-width:0;white-space:nowrap;overflow:hidden}.p1pKey small{font-weight:var(--fw5);color:var(--mut,#8d93a3)}
 .p1pc{position:relative;display:flex;flex-direction:column;gap:8px;padding:9px 10px 10px;border-radius:10px;background:linear-gradient(#17181e,#101116);border:1px solid rgba(255,255,255,.075);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 0 rgba(0,0,0,.45);min-width:0;transition:border-color .25s,box-shadow .25s}
 .p1pc.hi{border-color:rgba(var(--bl3,76,141,255),.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 0 0 1px rgba(var(--bl3,76,141,255),.35)}
 .p1pc h5{margin:0;font:var(--fw6) var(--fs1) var(--ffu);color:#cfd3db}
@@ -85,15 +86,16 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
      '<div class="p1pScr" title="What the arpeggiator plays: one bar per step. Height = the note, width = gate, shifted steps = swing, the bars below = velocity. The lit step is the one sounding now."><canvas></canvas><span data-k="cap"></span></div></div>'+
      '<div class="p1pL"><div class="p1pDeck"><div class="p1pPads" title="The 64 pads as the Push shows them: root in the track colour, in key light, held green, arpeggiator notes yellow">'+'<i></i>'.repeat(64)+'</div>'+
        '<div class="p1pRates" data-g="rate" role="group" aria-label="Arpeggiator rate">'+PRP.RATES.map(([n],i)=>[n,i]).reverse().map(([n,i])=>p1pKey('data-v="'+i+'"',43-i,'bi',n,'','Rate '+n+(n.endsWith('t')?' triplet':'')+' (the same button on the Push)')).join('')+'</div></div>'+
-      '<section class="p1pc" data-c="acc"><h5>Pads</h5>'+
-       '<div class="p1pR"><span>Velocity</span>'+p1pSeg('vc',P1.OPT.vc,'Velocity curve')+'</div>'+
-       '<div class="p1pR"><span>Pressure</span>'+p1pSeg('at',P1.OPT.at,'Pressure')+'</div>'+
-       '<div class="p1pR"><span>Strip</span>'+p1pSeg('strip',P1.OPT.strip,'Touch strip')+'</div></section></div>'+
+      '</div>'+
      '<div class="p1pRt"><div class="p1pBlk">'+
        p1pKey('data-a="scales"',P1.CC.scales,'single','Scales','','Scales on the Push (its knobs change key and layout)','grid-area:1/1')+
        p1pKey('data-a="arp"',PRP.CC,'single','Repeat','Arp','Arpeggiator on or off (Repeat on the Push)','grid-area:2/1')+p1pKey('data-a="accent"',P1.CC.accent,'single','Accent','','Accent: every pad plays at full velocity (127)','grid-area:2/2')+
        p1pKey('data-a="octdn"',P1.CC.oct_dn,'single','Octave\nDown','','Pads one octave down','grid-area:3/1')+p1pKey('data-a="octup"',P1.CC.oct_up,'single','Octave\nUp','','Pads one octave up','grid-area:3/2')+
-       '<div class="p1pKey"><b data-k="key"></b><small data-k="oct"></small></div></div>'+
+       '<div class="p1pKey"><b data-k="key"></b><small data-k="oct"></small></div>'+
+       '<section class="p1pc p1pPc" data-c="acc" title="Pads: velocity curve, pressure and the touch strip">'+
+        '<div class="p1pR"><span>Pad velocity</span>'+p1pSeg('vc',P1.OPT.vc,'Velocity curve')+'</div>'+
+        '<div class="p1pR"><span>Pressure</span>'+p1pSeg('at',P1.OPT.at.map(([v,t])=>[v,v==='chan'?'All':t]),'Pressure')+'</div>'+
+        '<div class="p1pR"><span>Strip</span>'+p1pSeg('strip',P1.OPT.strip.map(([v,t])=>[v,v==='pb'?'Pitch':v==='mod'?'Mod':t]),'Touch strip')+'</div></section></div>'+
       '<section class="p1pc" data-c="set"><h5>Scales</h5>'+
        '<div class="p1pT" data-t="sc">'+
         '<div class="p1pH"><span>Root</span><b data-k="root"></b></div>'+
