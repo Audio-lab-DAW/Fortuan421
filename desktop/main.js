@@ -854,7 +854,9 @@ ipcMain.handle('al:trace-start', async () => {
      keeps Chromium tracing, and every later start then failed. Such a trace is now stopped and thrown away first, the buffer is a ring
      (the last seconds are kept when it fills), and a failure comes back as its message for the report. */
   const { contentTracing } = require('electron');
-  const opts = { recording_mode: 'record-continuously', trace_buffer_size_in_kb: 400000, included_categories: PR2_CATS };
+  /* 10 Dec (1.050 report: the trace stopped at 52 s, before the freezes): Chromium reads the mode as record_mode; recording_mode alone was
+     ignored, so the buffer filled and kept the START. Both keys now: the ring keeps the last part of the recording. */
+  const opts = { record_mode: 'record-continuously', recording_mode: 'record-continuously', trace_buffer_size_in_kb: 400000, included_categories: PR2_CATS };
   try { await contentTracing.startRecording(opts); pr2Tracing = true; return true; }
   catch (e) {
     try { await contentTracing.stopRecording(path.join(app.getPath('temp'), 'fortuan-stale-trace.json')); } catch (x) { /* ignore */ }
