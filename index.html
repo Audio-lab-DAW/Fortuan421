@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.977',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.978',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54486,7 +54486,15 @@ function npMpScene(sc){if(!sc||!sc.nodes||!npMpOn())return;const byId=new Map(S.
    leaves only the MIDI effects; that track's device automation waits while its effects are off. Pre-fader sends: NB needs (see log). */
 function apiNbTrk(sc){if(!sc||!Array.isArray(sc.nodes))return;const by=new Map(S.tracks.map(t=>[String(t.id),t]));
   for(const n of sc.nodes){const t=n&&by.get(n.id);if(!t)continue;if(t.fxByp&&Array.isArray(n.fx))n.fx=n.fx.filter(f=>MIDIFX.has(f.type));
-    const w=clamp(+(t.width??100)||0,0,400),tr=+t.trim||0,ph=!!t.phase;if(w!==100||tr!==0||ph)(n.fx=n.fx||[]).push({type:'util',id:'apiTrk'+t.id,p:{gain:tr,width:w,phl:ph,phr:ph}})}}
+    const w=clamp(+(t.width??100)||0,0,400),tr=(+t.trim||0)+qgOg(n),ph=!!t.phase;if(w!==100||tr!==0||ph)(n.fx=n.fx||[]).push({type:'util',id:'apiTrk'+t.id,p:{gain:tr,width:w,phl:ph,phr:ph}})}}
+/* Quasar gain fix (10 Dec 2026, Ilja: "I put it on minus 24 decibels and it stays at the same volume"): an instrument's own Gain
+   fader (I.og, the device's bottom-right Gain) reached 421Thalamus only for the instruments that read 'og' themselves (QGOG, measured
+   with albus); Quasar, Proxima Centauri, the analog synths, drums, sampler and the rest ignored it. For those the Gain now joins the
+   track's util at the end of the chain (the same util as Trim, so device indexes and automation stay as they are). In the web engine
+   the Gain sits right after the instrument; here it sits after the devices: the same for level, but a compressor or saturator on the
+   track sees the instrument at its own level. */
+const QGOG=new Set(['bball','crk','fm6','vfm','orb','emit','vxsyn','wtab','sbass','vgrain','venom']);
+function qgOg(n){const I=n&&n.inst;if(!I||!I.preset||I.preset==='vst3'||QGOG.has(I.preset))return 0;const v=+I.og;return Number.isFinite(v)?clamp(v,-24,24):0}
 {const _ns=nbScene;nbScene=function(lite){const r=_ns.apply(this,arguments);try{apiNbTrk(r&&r.scene)}catch(e){console.error('task API-110 (421Thalamus)',e)}return r}}
 {const _al=nbAutoList;nbAutoList=function(){const L=_al.apply(this,arguments);try{return L.filter(o=>!(o&&o.k==='fx'&&S.tracks.some(t=>String(t.id)===o.n&&t.fxByp)))}catch(e){return L}}}
 /* task API-111 (7 Dec 2026, native port line): a track's 'Read automation' off (t.read===false) stops its lanes in the web engine
