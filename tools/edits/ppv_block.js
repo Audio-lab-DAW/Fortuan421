@@ -314,9 +314,12 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
 /* the Push changes things: follow in the next frame. Turning Repeat or Scales on at the Push opens the panel by itself, turning it off there
    closes it again (not when it was switched in the panel itself: the window would vanish under the mouse) */
 function p1pWatch(d){try{const st=d&&d.p1;if(st&&!ctlOff(d)&&UI.p1pAuto!==false){const sc=!!st.scales,ar=!!PRP.on,ui=performance.now()-P1P.ui<400;
-    if(sc&&!P1P.sc)p1pOpen('sc');else if(ar&&!P1P.arp)p1pOpen('arp');
-    else if(!ui&&P1P.arp&&!ar)p1pHide();/* Repeat again at the Push: the panel goes away, also when Scales opened it */
-    else if(!ui&&P1P.sc&&!sc&&!ar)p1pHide();
+    /* task PPV 7 (Ilja, 10 Dec 06:21): Repeat off closes the panel only when Repeat opened it; a panel that was already open stays.
+       P1P.by = what opened it ('arp' | 'sc'), null when it was open already or was opened by hand. */
+    const W=document.getElementById('p1pWin'),vis=!!(W&&W.isConnected&&!W.hidden);if(!vis)P1P.by=null;
+    if(sc&&!P1P.sc){if(!vis)P1P.by='sc';p1pOpen('sc')}else if(ar&&!P1P.arp){if(!vis)P1P.by='arp';p1pOpen('arp')}
+    else if(!ui&&P1P.arp&&!ar){if(P1P.by==='arp'){p1pHide();P1P.by=null}}
+    else if(!ui&&P1P.sc&&!sc&&!ar){if(P1P.by==='sc'){p1pHide();P1P.by=null}}
     else if(!ui&&P1P.sc&&!sc&&ar)p1pHi('arp');
     P1P.sc=sc;P1P.arp=ar}else if(st){P1P.sc=!!st.scales;P1P.arp=!!PRP.on}}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}p1pSoon()}
 /* task PPV 5 (Ilja, 10 Dec 06:16): the selected rate glows from low to high and back, smooth, on the Push and in the panel on one clock
