@@ -7125,7 +7125,7 @@ function mabMount(){const w=$('#mixWin');if(!w)return;const hdr=w.querySelector(
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ab]');if(!b)return;const k=b.dataset.ab;if(k==='copy')mabCopy();else mabSwitch(k)});
 
 /* ---------- parameter automation: every stored value in the DAW can be recorded and played back ---------- */
-let PSEL={id:null,set:new Set()};let PAR=null,PAT=0,PD=null,PAREG=new Map(),PALAST=new Map(),PASESS=new Map();
+let PSEL={id:null,set:new Set()};let PAR=null,PAT=0,PD=null,PAREG=new Map(),PALAST=new Map(),PASESS=new Map(),AAPT=new Map();
 const paIc=()=>EVI('M1.5 12c2.5 0 3-7 6.5-7s4 7 6.5 7');
 const PACT=new Map();const paLabel=id=>{const e=PAREG.get(id);return(e&&e.label)||((S.pautoL||{})[id])||id};
 const paOwner=id=>{const p=id.split(':');return S.tracks.find(t=>p.includes(t.id))||null};
@@ -7218,7 +7218,7 @@ function pmScan(now){const P=PM1;if(AQO.S!==S){AQO.S=S;PALAST.clear()}const d=pm
   for(const e of E){let raw;try{raw=e.get()}catch(err){continue}if(typeof raw!=='number'||!isFinite(raw))continue;
     const n=e.spec.n(raw),last=PALAST.get(e.id);PALAST.set(e.id,n);
     if(last===undefined||Math.abs(n-last)<1e-4)continue;
-    if(MAC.learn)macLearn(e,last,n);if(!e.id.startsWith('x:'))macFollow(e,n);
+    if(MAC.learn)macLearn(e,last,n);if(!e.id.startsWith('x:'))macFollow(e,n);if(!d&&aqoUser(now))AAPT.set(e.id,now);
     if(paArmed(e.owner))paRec(e.id,n,now);else if(!d&&aqoUser(now)&&S.pauto&&S.pauto[e.id]&&S.pauto[e.id].length&&!aqoOff(e.id))aqoOverride(e.id)}
   return E}
 function laneInfo(k){if(k.startsWith('p:')){const id=k.slice(2),e=PAREG.get(id);return{name:paLabel(id),col:dsAutoCol(k),ic:paIc(),def:e?e.spec.n(e.get()):.5,pts:(S.pauto||{})[id]||[],id,off:aqoOff(id)}}
@@ -7475,7 +7475,7 @@ const TIPS={
  '#bAR':'Write automation (all tracks)|While this is on, every fader, knob or pan you move during playback is written as an automation line, and plays back next time.|autwrite',
  '#bAut':'Show automation lanes|Opens the automation lanes of every track. Click again to go back. Right-click to hide them all.|autlanes',
  '#hdrin .hdr .aar':'Write automation on this track|Red and glowing = moves you make on this track while playing are recorded as automation.|autwrite',
- '#hdrin .hdr .lnb':'Automation lanes|Click to open or close the lanes under this track. Right-click to choose which lanes, and to switch Read and Write.|autlanes',
+ '#hdrin .hdr .lnb':'Automation lanes|Click to open or close the lanes under this track. Add a lane with the ＋ at the top right of its lanes. Right-click for automation settings.|autlanes',
  '#liteCard':'Light mode|A lighter version of the app for weak computers. Turns off the glass blur and refraction, draws the screen at 30 frames per second, keeps the logo still, limits supersaw and pad voices to 3 per note and halves granular grain density. Your project and exports are not changed.',
  '#asOn':'Autosave|On by default. Every few minutes, songs with changes are kept in a recovery journal on this computer (the last 20 versions per song). The song file changes only when you save.',
  '#bpCard':'Bit-perfect mode|A direct connection to your DAC. The mix goes to the Gryphon untouched: no headroom trim, no safety limiter, no balance, mono or DC filter, and export dither is switched off. Set the DAC rate in Audio MIDI Setup to match the app so nothing is resampled. Keep your levels below 0 dB yourself.',
@@ -7907,7 +7907,7 @@ function renderHeaders(){
       <div class="rw r2">${ctl('hb','hd:'+t.id,'Volume',SPEC_VOL,()=>t.vol,v=>{awTouch(t,'vol',v);t.vol=v;if(t.id===selT)paintSel('fx:vol');changed(false)})}</div>
       <div class="rw r3"><span class="bts"><button class="arm${t.arm?' on':''}" data-a="arm" aria-label="Record arm" title="Record arm. Arm this track to record into it: the keyboard and MIDI notes you play go to an armed instrument track, and an armed audio track records its input. Press Record in the transport, or arm several tracks to record them together.">●</button><button data-a="edit" aria-label="Edit channel" title="Edit channel. Opens this track's devices, instrument and effects.">e</button><button class="rd${t.read===false?'':' on'}" data-a="read" aria-label="Read envelopes" title="Read automation. When on, the track follows its drawn volume, pan and filter lanes. Turn off to ignore the lanes and use the fader and knobs as set.">R</button></span>${ctl('hb','hp:'+t.id,'Pan',SPEC_PAN,()=>t.pan,v=>{awTouch(t,'pan',v);t.pan=v;if(t.id===selT)paintSel('fx:pan');changed(false)})}</div>
       </div>
-    <div class="vm" title="Level"><i><b></b></i><i><b></b></i></div>${i===0?`<i class="rsz top" data-ri="0"></i>`:''}<i class="rsz" data-ri="${i}"></i></div>${(t.lanes||[]).map(k=>`<div class="lhd${aqoLaneOff(t,k)?' aqof':''}" data-id="${t.id}" data-ek="${k}" style="--c:${t.color};--ec:${laneInfo(k).col}"><span class="evd"></span>${laneInfo(k).ic}<b>${esc(laneInfo(k).name)}</b>${/^(p|tk):/.test(k)?'':`<button data-la="w" class="lw${t.aw?' on':''}" title="Write automation: while playing, moving this track's volume or pan (mouse or MIDI) records into the clips">W</button><button data-la="ed" title="Envelope editor"><svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L11 2.5l2.5 2.5L6.5 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>`}${aqoBtn(t,k)}<button data-la="x" title="Hide lane">✕</button><i class="lrz" title="Drag to make all lanes taller or shorter"></i></div>`).join('')}`).join('')+
+    <div class="vm" title="Level"><i><b></b></i><i><b></b></i></div>${i===0?`<i class="rsz top" data-ri="0"></i>`:''}<i class="rsz" data-ri="${i}"></i></div>${(t.lanes||[]).map((k,li)=>`<div class="lhd${aqoLaneOff(t,k)?' aqof':''}" data-id="${t.id}" data-ek="${k}" style="--c:${t.color};--ec:${laneInfo(k).col}"><span class="evd"></span>${laneInfo(k).ic}<b>${esc(laneInfo(k).name)}</b>${/^(p|tk):/.test(k)?'':`<button data-la="w" class="lw${t.aw?' on':''}" title="Write automation: while playing, moving this track's volume or pan (mouse or MIDI) records into the clips">W</button><button data-la="ed" title="Envelope editor"><svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L11 2.5l2.5 2.5L6.5 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>`}${aqoBtn(t,k)}<button data-la="x" title="Hide lane">✕</button>${li===0?aapBtn(t):''}<i class="lrz" title="Drag to make all lanes taller or shorter"></i></div>`).join('')}`).join('')+
     `<div class="autrow"><span>Automation</span></div><div class="addrow"><button data-add="audio" title="Add audio track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg><span>Audio</span><b>＋</b></button><button data-add="inst" title="Add instrument track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M6.5 13h3M10.5 13h3M14.5 13h3" stroke-width="1.6"/></svg><span>Instrument</span><b>＋</b></button><button data-add="return" title="Add a return track: a bus that other tracks send to with their Send knobs (for a shared reverb or delay)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 4v7a4 4 0 0 1-4 4H5M9 11l-4 4 4 4"/></svg><span>Return</span><b>＋</b></button></div>`+
     `<div class="mhdr${selT==='__m'?' sel':''}" title="Master track: the final output of the whole song. Everything is summed here, passes the master effects and the limiter, then goes to your speakers."><div class="mtc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M9.1 9.1a4 4 0 0 0 0 5.8M14.9 9.1a4 4 0 0 1 0 5.8"/></svg></div><div class="mbd"><div class="mr1"><b>MASTER</b><span class="mdb" id="mhDb">-∞</span></div><div class="mr2">${ctl('hb','hp:master','Master',SPEC_MASTER,()=>S.master,v=>{S.master=v;const e=$('#mBtnV');if(e)lkOut(e,SPEC_MASTER.f(v));paintSel('mx:master');changed(false)})}</div><div class="mr3"><button data-mact="fx" title="Master effects: devices that process the whole mix (EQ, compressor, limiter...)">FX</button><button data-mact="mixer" title="Open the mixer">Mixer</button><button data-mact="view" title="Choose what the master lane shows: loudness map, waveform, colour waveform, outline waveform. Also beat lines and re-analyse.">Map ▾</button></div><canvas class="mhm"></canvas></div><i class="mrz top" title="Drag to resize the master track from the top"></i><i class="mrz bot" title="Drag to resize the master track from the bottom"></i></div>`;{const ar=hdrin.querySelector('.autrow'),a1=$('#bAR'),a2=$('#bAut');if(ar&&a1&&a2){if(!a1.querySelector('span'))a1.insertAdjacentHTML('beforeend','<span>Write</span>');if(!a2.querySelector('span'))a2.insertAdjacentHTML('beforeend','<span>Lanes</span>');ar.append(a1,a2)}}
   paintAll(hdrin);renderMixer();
@@ -8708,7 +8708,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.065',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.066',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60343,6 +60343,127 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&MLF.pick){MLF.pick=
 #fxin .modcol.mlf .mcard select,#fxin .modcol.mlf .mcard .mrow button{min-height:20px;height:20px}#fxin .modcol.mlf .mcard .mlb{width:auto;margin-right:2px}#envWin .mleadd{margin:6px 4px 2px;min-height:24px;font-size:var(--fs1);border-style:dashed;opacity:.85}#envWin .mleadd:hover{opacity:1}
 #envWin .mleloop{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 6px}#envWin .mleloop input{width:64px;min-height:22px;font-size:var(--fs1)}#envWin .evr .mlel{font-style:normal;font-weight:var(--fw5,500);opacity:.7;font-size:var(--fs1)}`;document.head.appendChild(st)}
 /* ===== end of task MLF ===== */
+/* ===== task AAP (10 Dec 2026, Ilja): one ＋ at the top right of a track's automation lanes adds a lane: a searchable list of this
+   track's controls, the most relevant first (lanes with points that are hidden, knobs you just moved, what you often automate, macros,
+   common picks). The automation button's right-click menu no longer lists lanes; it has the automation settings instead.
+   Nothing runs until the list or menu opens (AAPT, the "last moved" stamps, is only written by pmScan when a value really changes). ===== */
+var AAP={t:null,c:[],q:'',sel:0,rows:[]};
+function aapBtn(t){return`<button data-la="add" class="aapP" title="Add an automation lane for ${esc(t.name)}: pick or search any of its controls" aria-label="Add automation lane">＋</button>`}
+/* the generic name of a control, the same on every track: what "you often automate" counts */
+function aapGen(t,id){if(!id)return'';const p=id.split(':');
+  if(p[0]==='t')return't:'+p[2];if(p[0]==='i')return'i:'+p[2];if(p[0]==='x'){const it=t&&t.macro&&t.macro.items.find(q=>q.id===p[2]);return'x:'+(it?it.name:p[2])}
+  if(p[0]==='f'){const m=t&&(t.fx||[]).find(q=>q.id===p[2]);return'f:'+(m?m.type:'?')+':'+p[3]}
+  if(p[0]==='c')return'c:'+(t&&t.inst&&t.inst.preset||'')+':'+p.slice(2).join(':');return id}
+function aapAgo(s){return s<60?'just now':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'}
+/* every control of this track that can have a lane, with a score and the reason it is near the top */
+function aapCands(t){let E=[];try{E=paEnum()}catch(e){}const out=[],seen=new Set(),lanes=new Set(t.lanes||[]),H=UI.aapHist||{},now=performance.now();
+  const preset=t.inst&&t.inst.preset,instNm=preset?({wtab:'Wavetable',sfx:'SFX',perc:'Perc'})[preset]||(preset[0].toUpperCase()+preset.slice(1)):'Instrument';
+  const other=new Set();for(const id in(S.pauto||{})){const P=S.pauto[id];if(!P||!P.length)continue;let o=null;try{o=paOwner(id)}catch(e){}if(o&&o!==t)other.add(aapGen(o,id))}
+  const add=(k,id,dev,nm,full,ord)=>{if(seen.has(k))return;seen.add(k);out.push({k,id,dev,nm,full,ord,on:lanes.has(k)})};
+  E.forEach((e,i)=>{if(e.owner!==t)return;const p=String(e.label||paLabel(e.id)).split(' · ');let dev=p.length>2?p[1]:'Track',nm=p.length>2?p.slice(2).join(' · '):(p.slice(1).join(' · ')||e.id);
+    if(e.id.startsWith('i:'))dev=instNm;add('p:'+e.id,e.id,dev,nm,e.label,i)});
+  for(const id in(S.pauto||{})){let o=null;try{o=paOwner(id)}catch(e){}if(o!==t||seen.has('p:'+id))continue;const p=String(paLabel(id)).split(' · ');add('p:'+id,id,p.length>2?p[1]:'Track',p.length>2?p.slice(2).join(' · '):(p.slice(1).join(' · ')||id),paLabel(id),9e3)}
+  for(const k of lanes)if(k.startsWith('p:')&&!seen.has(k)){const p=String(paLabel(k.slice(2))).split(' · ');add(k,k.slice(2),p.length>2?p[1]:'Track',p.length>2?p.slice(2).join(' · '):(p.slice(1).join(' · ')||k),paLabel(k.slice(2)),9e3)}
+  ENVK.forEach((k,i)=>add(k,null,'Clip envelopes',ENVNAME[k]+' (clip envelope)',ENVNAME[k],1e4+i));
+  for(const c of out){let s=0,why='';const pts=c.id?((S.pauto||{})[c.id]||[]).length:t.clips.reduce((n,q)=>n+((q.env&&q.env[c.k])?q.env[c.k].length:0),0);c.pts=pts;
+    const g=c.id?aapGen(t,c.id):'env:'+c.k,h=H[g],tm=c.id&&AAPT.get(c.id),nm=(c.nm||'').toLowerCase(),R=[];
+    if(pts&&!c.on){s+=100+Math.min(20,pts/5);R.push(pts+' points, lane hidden')}
+    if(tm){const a=(now-tm)/1000;if(a<1800){s+=20+80*(1-a/1800);R.push('You moved it '+aapAgo(a))}}
+    if(h&&h.n){s+=Math.min(40,12*h.n);R.push('You often automate this')}
+    if(other.has(g)){s+=12;R.push('Automated on other tracks')}
+    if(c.id&&c.id.startsWith('x:')){s+=25;R.push('Macro')}
+    if(!c.id){}else if(/^t:.*:vol$/.test(c.id))s+=22;else if(/^t:.*:pan$/.test(c.id))s+=14;
+    else if(/cut|filter|freq|tone/.test(nm))s+=18;else if(/res|reso|\bq\b/.test(nm))s+=10;else if(/mix|wet|dry|send|amount|depth/.test(nm))s+=10;else if(/drive|gain|decay|time|feedback/.test(nm))s+=6;
+    if(!c.id)s+=c.k==='vol'?6:3;
+    if(!R.length&&s>=10)R.push('Common choice');c.s=s;c.why=R[0]||''}
+  return out}
+function aapCol(c){if(!c.id)return ENVCOL[c.k]||'#ffe08a';const A=S.acol||{};return(c.on||c.pts)&&A[c.k]?A[c.k]:'rgba(255,255,255,.28)'}
+function aapRow(c,i,sub){return`<button class="aapR${c.on?' on':''}${i===AAP.sel?' sel':''}" data-ai="${i}" title="${esc(c.full||c.nm)}${c.on?' (open: click to hide)':''}"><i class="aapD" style="background:${aapCol(c)}"></i><span class="aapN">${esc(c.nm)}${sub?`<em>${esc(sub)}</em>`:''}</span>${c.on?'<b class="aapK">✓</b>':c.pts&&!sub?`<small>${c.pts}</small>`:''}</button>`}
+/* the list: Suggested (top 8) then every control by device; a search shows one list ranked by match and relevance */
+function aapList(){const L=AAP.c,q=AAP.q.trim().toLowerCase(),host=ctxm.querySelector('.aapL');if(!host)return;let h='';AAP.rows=[];
+  if(q){const T=q.split(/\s+/);const m=[];for(const c of L){const hay=(c.nm+' '+c.dev).toLowerCase();if(!T.every(w=>hay.includes(w)))continue;const n=c.nm.toLowerCase();m.push([c,c.s+(n.startsWith(q)?60:(' '+n).includes(' '+T[0])?30:0)-(c.on?40:0)])}
+    m.sort((a,z)=>z[1]-a[1]);if(!m.length)h='<p class="aapE">No control on this track matches. Try another word.</p>';
+    for(const[c]of m){AAP.rows.push(c);h+=aapRow(c,AAP.rows.length-1,c.dev)}}
+  else{const sug=L.filter(c=>!c.on&&c.s>=12).sort((a,z)=>z.s-a.s).slice(0,8);
+    if(sug.length){h+='<div class="aapH">Suggested</div>';for(const c of sug){AAP.rows.push(c);h+=aapRow(c,AAP.rows.length-1,c.why)}}
+    const G=new Map();for(const c of[...L].sort((a,z)=>a.ord-z.ord))(G.get(c.dev)||G.set(c.dev,[]).get(c.dev)).push(c);
+    for(const[dev,cs]of G){h+=`<div class="aapH">${esc(dev)}</div>`;for(const c of cs){AAP.rows.push(c);h+=aapRow(c,AAP.rows.length-1,'')}}}
+  AAP.sel=Math.max(0,Math.min(AAP.sel,AAP.rows.length-1));host.innerHTML=h}
+function aapMark(scroll){const B=ctxm.querySelectorAll('.aapR');B.forEach(b=>b.classList.toggle('sel',+b.dataset.ai===AAP.sel));const b=ctxm.querySelector('.aapR.sel');if(scroll&&b)b.scrollIntoView({block:'nearest'})}
+function aapPick(c,keep){const t=AAP.t;if(!t||!c)return;t.lanes=t.lanes||[];
+  if(c.on){t.lanes=t.lanes.filter(q=>q!==c.k);c.on=false}
+  else{t.lanes.push(c.k);c.on=true;if(c.id){const e=PAREG.get(c.id);S.pautoL=S.pautoL||{};S.pautoL[c.id]=(e&&e.label)||c.full||c.nm;dsAutoCol(c.k)}
+    const g=c.id?aapGen(t,c.id):'env:'+c.k,H=UI.aapHist=UI.aapHist||{},o=H[g]||(H[g]={n:0});o.n++;o.t=Date.now();
+    const ks=Object.keys(H);if(ks.length>200){ks.sort((a,z)=>(H[a].t||0)-(H[z].t||0));for(const k of ks.slice(0,ks.length-200))delete H[k]}try{saveUI()}catch(e){}}
+  renderHeaders();changed(false);dirty=true;if(keep){aapList();aapMark(false)}else closeMenu()}
+/* opens the list in the menu box (same glass, closes the same way); x,y = client point, the box opens below and to the left of it */
+function aapOpen(t,x,y){if(!t)return;try{if(curT()!==t)selectTrack(t.id)}catch(e){}
+  AAP.t=t;AAP.q='';AAP.sel=0;AAP.c=aapCands(t);
+  openMenu(x,y,[{head:'Add automation'}]);MENU=[];ctxm.classList.add('aapM');
+  ctxm.innerHTML=`<div class="mh">Add automation · ${esc(t.name)}</div><input class="aapS" type="search" placeholder="Search ${AAP.c.length} controls of this track" aria-label="Search controls" autocomplete="off" spellcheck="false"><div class="aapL" role="listbox"></div><p class="aapF">Shift-click adds more than one. Only this track's controls.</p>`;
+  aapList();const r0=ctxm.getBoundingClientRect();ctxm.style.left='100px';const r1=ctxm.getBoundingClientRect(),zf=r1.left>0?r1.left/100:1;
+  ctxm.style.left=clamp(x-r0.width,4,innerWidth-r0.width-6)/zf+'px';ctxm.style.top=clamp(y,4,innerHeight-r0.height-6)/zf+'px';
+  const i=ctxm.querySelector('.aapS');if(i)i.focus({preventScroll:true})}
+ctxm.addEventListener('input',e=>{if(!e.target.classList||!e.target.classList.contains('aapS'))return;AAP.q=e.target.value;AAP.sel=0;aapList()});
+/* window capture: before the menu's own keys and the app's shortcuts (Space, letters) */
+addEventListener('keydown',e=>{if(ctxm.hidden||!ctxm.classList.contains('aapM')||!e.target||!e.target.classList||!e.target.classList.contains('aapS'))return;const k=e.key,n=AAP.rows.length;
+  if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();e.stopPropagation();if(n){AAP.sel=(AAP.sel+(k==='ArrowDown'?1:n-1))%n;aapMark(true)}return}
+  if(k==='Enter'){e.preventDefault();e.stopPropagation();aapPick(AAP.rows[AAP.sel],e.shiftKey);return}
+  if(k==='Escape'){e.preventDefault();e.stopPropagation();if(e.target.value){e.target.value='';AAP.q='';aapList()}else closeMenu();return}
+  e.stopPropagation()},true);
+ctxm.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.aapR');if(!b||!ctxm.classList.contains('aapM'))return;e.stopImmediatePropagation();AAP.sel=+b.dataset.ai;aapPick(AAP.rows[AAP.sel],e.shiftKey||e.metaKey||e.ctrlKey)},true);
+ctxm.addEventListener('pointermove',e=>{const b=e.target.closest&&e.target.closest('.aapR');if(!b||+b.dataset.ai===AAP.sel)return;AAP.sel=+b.dataset.ai;aapMark(false)});
+{const _o=openMenu;openMenu=function(){ctxm.classList.remove('aapM');return _o.apply(this,arguments)}}
+hdrin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.lhd [data-la="add"]');if(!b)return;e.stopImmediatePropagation();e.preventDefault();const h=b.closest('.lhd'),t=S.tracks.find(q=>q.id===h.dataset.id);
+  if(!ctxm.hidden&&ctxm.classList.contains('aapM')&&AAP.t===t){closeMenu();return}const r=b.getBoundingClientRect();aapOpen(t,r.right,r.bottom+3)},true);
+hdrin.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('.lhd [data-la="add"]'))e.stopPropagation()},true);
+
+/* the automation button's right-click: settings, no lane list (adding lanes is the ＋) */
+function aapLanesAll(t,off){pushUndo();for(const k of t.lanes||[]){if(/^tk:/.test(k))continue;if(/^p:/.test(k)){const id=k.slice(2);aqoSet(id,off);if(!off)AQO.tst.delete(id)}else for(const c of t.clips||[]){c.envOff=c.envOff||{};if(off)c.envOff[k]=true;else delete c.envOff[k]}}
+  dirty=true;renderHeaders();changed(true);toast(t.name+': '+(off?'all open lanes off (kept, not played)':'all open lanes on'))}
+function aapClear(t){const ids=Object.keys(S.pauto||{}).filter(id=>{try{return paOwner(id)===t}catch(e){return false}});
+  if(!confirm('Remove all automation on '+t.name+' (its parameter lanes and the clip envelopes)?'))return;pushUndo();for(const id of ids){delete S.pauto[id];if(S.pautoOff)delete S.pautoOff[id]}for(const c of t.clips)c.env={};renderHeaders();changed(true);dirty=true}
+laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();changed(false);dirty=true},z=ZOOM||1,cx=x*z,cy=y*z;
+  const envN=k=>t.clips.reduce((n,c)=>n+((c.env&&c.env[k])?c.env[k].length:0),0),mine=Object.keys(S.pauto||{}).filter(id=>{try{return paOwner(id)===t&&S.pauto[id].length}catch(e){return false}});
+  const inUse=[...mine.map(id=>'p:'+id),...ENVK.filter(k=>envN(k))],anyPts=inUse.length>0,open=t.lanes.filter(k=>!/^tk:/.test(k)),offN=open.filter(k=>aqoLaneOff(t,k)).length;
+  const m=typeof tlMode==='function'?tlMode():'write',g=+(UI.autoGlide??250),setM=k=>{UI.autoMode=k;try{TL.a.clear()}catch(e){}saveUI();try{tlBadge()}catch(e){}toast('Automation record mode: '+({write:'Write',touch:'Touch',latch:'Latch'})[k])};
+  const edId=open.find(k=>k.startsWith('p:')&&((S.pauto||{})[k.slice(2)]||[]).length>1)||mine.map(id=>'p:'+id).find(k=>S.pauto[k.slice(2)].length>1);
+  const plus='<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  openMenu(cx,cy,[{head:'Automation · '+t.name},
+    {label:'Add automation lane…',ic:plus,sub:'Search this track\'s controls. Same as the ＋ at the top right of its lanes.',act:()=>setTimeout(()=>aapOpen(t,cx+300,cy),0)},
+    {head:'Show lanes'},{chips:[{label:'In use',dis:!anyPts,tip:'Open every lane that has points, hide the rest',act:()=>{t.lanes=[...inUse,...t.lanes.filter(k=>/^tk:/.test(k))];ref()}},
+      {label:'Last open',dis:!(t.lanesPrev&&t.lanesPrev.length)||!!open.length,tip:'Open the lanes you had open last time',act:()=>{t.lanes=t.lanesPrev.slice();ref()}},
+      {label:'No empty',dis:!open.some(k=>!inUse.includes(k)),tip:'Hide open lanes without points',act:()=>{t.lanes=t.lanes.filter(k=>/^tk:/.test(k)||inUse.includes(k));ref()}},
+      {label:'None',dis:!open.length,tip:'Hide all lanes of this track',act:()=>{t.lanesPrev=open.slice();t.lanes=t.lanes.filter(k=>/^tk:/.test(k));try{if(typeof paHideAll==='function')paHideAll(t)}catch(e){}ref()}}]},
+    {head:'This track'},{chips:[{label:'Read',tog:1,on:t.read!==false,tip:'Read: play back the automation of this track',act:()=>{pushUndo();t.read=t.read===false;changed(true);renderHeaders()}},
+      {label:'Record',tog:1,on:!!t.autoArm,tip:'Record automation on this track: moving any of its controls while playing writes a lane (the round button on the track)',act:()=>{t.autoArm=!t.autoArm;changed(false);renderHeaders()}},
+      {label:'Clip write',tog:1,on:!!t.aw,tip:'Write volume and pan moves into the clips\' envelopes while playing',act:()=>{t.aw=!t.aw;changed(false);renderHeaders()}}]},
+    {label:offN?'Turn all open lanes on':'Turn all open lanes off',sub:offN?offN+' of '+open.length+' open lanes are off':'Kept, not played. Same as each lane\'s power button.',dis:!open.length,act:()=>aapLanesAll(t,!offN)},
+    {label:'Automation editor…',sub:edId?'Shapes, waves and Simplify for '+paLabel(edId.slice(2)).split(' · ').slice(1).join(' · '):'Needs a parameter lane with dots',dis:!edId||typeof asmOpen!=='function',ic:'<svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L11 2.5l2.5 2.5L6.5 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',act:()=>asmOpen(t,edId.slice(2),cx,cy)},
+    '-',{head:'Record mode (all tracks)'},{chips:[['write','Write','Writes while you move a control; the old line plays again when you stop'],['touch','Touch','Writes while your hand is on the control, then glides back'],['latch','Latch','Keeps writing the last value until playback stops']].map(([k,l,tip])=>({label:l,on:m===k,tip,act:()=>setM(k)}))},
+    {head:'Glide back after Touch'},{chips:[[0,'Off'],[100,'100 ms'],[250,'250 ms'],[500,'500 ms'],[1000,'1 s']].map(([v,l])=>({label:l,on:g===v,tip:'Glide back: '+l,act:()=>{UI.autoGlide=v;saveUI();toast('Glide back: '+l)}}))},
+    {label:'Simplify recorded moves',sw:true,check:UI.asmRec!==false,sub:'Fewer dots, bent lines, 0.7 s after you record a knob',act:()=>{UI.asmRec=UI.asmRec===false;saveUI()}},
+    '-',{label:'Clear automation on this track…',danger:true,dis:!anyPts,act:()=>aapClear(t)}])};
+{const st=document.createElement('style');st.textContent=`
+.lhd .aapP{flex:none;min-width:16px!important;width:16px;margin-left:-2px;padding:0!important;font:700 13px/1 Inter,system-ui,sans-serif;color:#3ecf8e;border-color:rgba(62,207,142,.45);background:rgba(62,207,142,.1)}
+.lhd .aapP:hover{background:rgba(62,207,142,.24);color:#7ff0bd}
+#ctxm.aapM{width:300px;max-width:300px;min-width:300px;padding:6px}
+#ctxm.aapM .aapS{margin:2px 2px 6px;height:26px;padding:0 9px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.28);color:#e6e8ee;font:var(--fs2,12px) var(--ffu,Inter,sans-serif);outline:none}
+#ctxm.aapM .aapS:focus{border-color:rgba(62,207,142,.6)}
+#ctxm.aapM .aapL{max-height:min(380px,60vh);overflow-y:auto;overscroll-behavior:contain}
+#ctxm.aapM .aapH{padding:7px 8px 3px;font-size:var(--fs1);font-weight:var(--fw6,600);letter-spacing:.04em;text-transform:uppercase;color:#8a8f9c}
+#ctxm.aapM .aapR{display:flex;align-items:center;gap:7px;width:100%;min-height:24px;padding:3px 8px;border:0;border-radius:6px;background:none;color:#dfe2ea;text-align:left;cursor:pointer}
+#ctxm.aapM .aapR.sel{background:rgba(255,255,255,.09)}
+#ctxm.aapM .aapR.on{color:#9aa0ad}
+#ctxm.aapM .aapD{flex:none;width:7px;height:7px;border-radius:50%}
+#ctxm.aapM .aapN{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25;overflow:hidden}
+#ctxm.aapM .aapN,#ctxm.aapM .aapN em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ctxm.aapM .aapN em{font-style:normal;font-size:var(--fs1);color:#8a8f9c}
+#ctxm.aapM .aapR small{font-size:var(--fs1);color:#8a8f9c}
+#ctxm.aapM .aapK{color:#3ecf8e;font-weight:700}
+#ctxm.aapM .aapE{padding:10px 8px;color:#8a8f9c;font-size:var(--fs1);margin:0}
+#ctxm.aapM .aapF{margin:5px 6px 1px;font-size:var(--fs1);color:#6f7480}`;document.head.appendChild(st)}
+/* ===== end of task AAP ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
