@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.004',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.005',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41195,8 +41195,8 @@ try{for(const id of CT.keys())lnvWrap(id)}catch(e){console.error('Fortuan 4:2:1 
    connected, it should go into mixer mode and give visual feedback." The 64 pads are 8 level meters (one column a track, the same 8-track bank
    as the button rows, filled from the bottom by the track's live level, green-yellow-red, smooth fall); the display shows each column's track
    name (► selected), volume (Pan & Send: pan), its bar, and pan (or volume) with M S R for mute, solo, armed; the 8 knobs move volume or pan.
-   The 8 buttons right of the pads (1/32t at the bottom to 1/4 at the top, CC 36-43) are the master level meter, the red Stop above them lights
-   while the master clips (held 1.5 s). The two button columns on the right (Select/Shift at the bottom up to Volume/Pan & Send) stay dark and
+   The 8 buttons right of the pads (1/32t at the bottom to 1/4 at the top, CC 36-43) are the master level meter, Master lights just under
+   clipping (-0.5 dB) and the red Stop while the master clips (held 1.5 s); otherwise both are dark. The two button columns on the right (Select/Shift at the bottom up to Volume/Pan & Send) stay dark and
    light as a line going up and down while a mixer parameter moves. Pressing a pad selects that column's track; Left/Right move the bank by
    one track. Note, Session, Scales, Device, Browse, Repeat, Add Effect, Add Track leave mixer mode (Volume brings it back while the Mixer is open).
    The Mixer gets the blue Push focus box (task PFB's layer) and a Push button left of its grab handle that turns mixer mode off and on (remembered in UI.p1mx, on by
@@ -41205,7 +41205,7 @@ try{for(const id of CT.keys())lnvWrap(id)}catch(e){console.error('Fortuan 4:2:1 
 const PMX={iv:0,n:0,raw:0,mo:false,lv:new Map(),m:-90,clipT:-1e9,pv:null,buf:new Map(),
   THR:[-48,-36,-27,-20,-14,-9,-5,-1.5],PADC:[0,21,21,21,21,13,9,5],SCC:[22,22,22,22,22,16,10,4],
   COLS:[[48,49],[50,51],[52,53],[54,55],[56,57],[58,59],[60,61],[62,63],[110,111],[112,113],[114,115]],
-  LEAVE:[50,51,58,110,111,52,53,56],OWN:new Set([29,36,37,38,39,40,41,42,43]),sends:0};
+  LEAVE:[50,51,58,110,111,52,53,56],OWN:new Set([28,29,36,37,38,39,40,41,42,43]),sends:0};
 for(const r of PMX.COLS)for(const c of r)PMX.OWN.add(c);
 window.PMX=PMX;
 const pmxMix=()=>{const w=document.getElementById('mixWin');return!!(w&&w.isConnected&&!w.hidden)};
@@ -41220,6 +41220,8 @@ function pmxHook(d){const o=d&&d.out;if(!o||o.__pmx)return;const f=o.send;o.send
 const pmxTx=(d,a)=>{PMX.raw=1;try{p1Send(d,a);PMX.sends++}finally{PMX.raw=0}};
 function pmxPad(d,n,c){const st=d.p1;if(st.led.get(n)===c)return 0;st.led.set(n,c);pmxTx(d,[0x90,n,c]);return 1}
 function pmxBtn(d,cc,v){const st=d.p1;if(st.btn.get(cc)===v)return;st.btn.set(cc,v);pmxTx(d,[0xB0,cc,v])}
+/* task PMX3: one-colour buttons (Master, Stop, the two right columns) go out raw: the brightness settings (P1G) turn a 0 into dim there */
+function pmxBtnR(d,cc,v){const st=d.p1;if(st.btn.get(cc)===v)return;st.btn.set(cc,v);PMX.raw=1;try{p1Raw(d,[0xB0,cc,v]);PMX.sends++}finally{PMX.raw=0}}
 /* the loudest sample the analyser holds (421Thalamus's levels come through the same call); 0 when there is none */
 function pmxPk(an){if(!an||!an.getFloatTimeDomainData)return 0;const n=an.fftSize|0;if(!n)return 0;let b=PMX.buf.get(n);if(!b){b=new Float32Array(n);PMX.buf.set(n,b)}
   try{an.getFloatTimeDomainData(b)}catch(e){return 0}let m=0;for(let i=0;i<n;i++){const v=b[i]<0?-b[i]:b[i];if(v>m)m=v}return m}
@@ -41261,9 +41263,10 @@ function pmxFrame(d){const st=d.p1,row=p1bRow(d),now=performance.now(),T=PMX.THR
       ch+=pmxPad(d,36+y*8+x,c)}}
   const mp=Math.max(pmxPk(typeof anL!=='undefined'?anL:null),pmxPk(typeof anR!=='undefined'?anR:null));if(mp>=.999)PMX.clipT=now;
   PMX.m=Math.max(pmxDb(mp),PMX.m-1.2);for(let i=0;i<8;i++)pmxBtn(d,36+i,PMX.m>=T[i]?PMX.SCC[i]:0);
-  pmxBtn(d,P1B.CC.stop,now-PMX.clipT<1500?4:0);
+  pmxBtnR(d,28,PMX.m>=-.5?127:0);/* Master: the very top of the meter, just under clipping */
+  pmxBtnR(d,P1B.CC.stop,now-PMX.clipT<1500?127:0);/* Stop: clipping, held 1.5 s */
   const pv=PMX.pv,on=pv&&now-pv.at<1200,k=on?Math.round(clamp(pv.n,0,1)*(PMX.COLS.length-1)):-1;
-  PMX.COLS.forEach((r,i)=>{const v=!on?0:i===k?4:i<k?1:0;for(const c of r)pmxBtn(d,c,v)});
+  PMX.COLS.forEach((r,i)=>{const v=!on?0:i===k?127:i<k?1:0;for(const c of r)pmxBtnR(d,c,v)});
   if(ch&&typeof p1pSoon==='function')try{p1pSoon()}catch(e){}
   PMX.tk=(PMX.tk|0)+1;if(PMX.tk%6===0)pmxDisp(d)}
 function pmxTick(){try{pmxSync();if(!PMX.iv)return;for(const d of pmxDevs())if(d.p1.pmxA)pmxFrame(d)}catch(e){console.error('Fortuan 4:2:1 Push mixer mode',e)}}
