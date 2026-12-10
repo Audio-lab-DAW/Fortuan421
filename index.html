@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.006',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.007',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41336,6 +41336,20 @@ function pmxTap(){if(!PMX.tp.tm)pmxTapTick()}
     if(a[2]>0){if(pmxMix()){const w=document.getElementById('mixWin'),x=w&&w.querySelector('.fwc');if(x)x.click();else if(w)w.hidden=true}else openMixer();setTimeout(()=>{try{pmxSync()}catch(e){}},0)}
     return}}
 /* ===== end of task PMX ===== */
+/* ===== task PPR (Ilja, 10 Dec 2026): "double press the play button on the Ableton Push and that will return you all the way back to your
+   previous position or to the beginning of the song". Two Play presses within 0.45 s: the first one behaves as always (starts or pauses); the
+   second is swallowed and stops playback and moves the position back to where the first press started playing, or to the song start when the
+   first press paused or no start position is known. Shift + Play (loop) is untouched. ===== */
+const PPR={t:-1e9,sp:null,ret:null,win:450};
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
+  pf.msg=function(d,a){if(!d||!d.p1||ML.on||a[0]!==0xB0||a[1]!==85||!(a[2]>0)||p1b(d).shift)return _m.apply(this,arguments);
+    const now=performance.now();
+    if(now-PPR.t<PPR.win){PPR.t=-1e9;const to=PPR.ret==null?0:PPR.ret;PPR.ret=null;
+      try{if(play.on)stop();pos=Math.max(0,to);V.x=Math.min(V.x,pos);dirty=true;if(typeof toast==='function')toast(to>0?'Back to where you pressed Play':'Back to the start')}catch(e){console.error('Fortuan 4:2:1 Push 1 play return',e)}
+      return}
+    PPR.t=now;const was=!!play.on,at=was?null:pos;const r=_m.apply(this,arguments);
+    PPR.ret=(!was&&play.on&&at>0)?at:(!was&&play.on?0:null);if(was)PPR.ret=null;return r}}
+/* ===== end of task PPR ===== */
 /* ===== task PSN (Ilja, 10 Dec 2026, 02:21): "When you're in session mode and you press session again, it should go out of session and go
    back into note ... Only one or the other is on." Session already toggles back to Note; the lights did not follow: with the editor mapping
    on, Session's light read the mapping's own mode memory (set on the first Session press, never cleared), so it kept glowing in Note mode,
