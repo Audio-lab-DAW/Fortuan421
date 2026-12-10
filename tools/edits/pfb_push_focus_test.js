@@ -12,13 +12,13 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
     try { if (typeof wsClose === 'function') wsClose() } catch (e) { }
     while (S.tracks.length < 10) S.tracks.push(T.mk('inst', 'saw'));
     T.groupTracks([S.tracks[1], S.tracks[2]]); changed(true); await wait(200);
-    const G = S.tracks.find(t => t.kind === 'group'); R.boxNoPush = !!document.querySelector('#pfbL>i.on');
+    const G = S.tracks.find(t => t.kind === 'group'); R.boxNoPush = !!document.querySelector('.pfbB.on');
     const pf = CTL.profs.find(p => p.id === 'push1'); CTL.sysex = true;
     const d = { id: 'push-t', name: 'Ableton Push Live Port', prof: pf, out: { send() { } } };
     CTL.devs.set(d.id, d); pf.attach(d);
     const press = n => { pf.msg(d, [0xB0, n, 127]); pf.msg(d, [0xB0, n, 0]) };
     const m1 = S.tracks[S.tracks.indexOf(G) + 1]; T.selectTrack(m1.id); await wait(300);
-    const boxes = () => [...document.querySelectorAll('#pfbL>i.on')].map(e => e.style.transform + ' ' + e.style.width + 'x' + e.style.height);
+    const boxes = () => [...document.querySelectorAll('.pfbB.on')].map(e => e.style.transform + ' ' + e.style.width + 'x' + e.style.height);
     R.boxDev = boxes();
     press(53); await wait(100); const n0 = S.tracks.length; press(48); await wait(300);
     const nt = S.tracks.find(t => t.id === T.sel());
