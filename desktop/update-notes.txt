@@ -21,3 +21,4 @@ v1.043 task PNW 3: drum tracks' pan screens show the stereo field too (no needle
 v1.044: Mixer settings pop-up streamlined: switch chips for Window, Channels and Master, width and pan in one block, fader design and level meters as two rows.
 v1.045: the Push button at the top of the Mixer is a proper button again: icon and label side by side.
 v1.046: Push: Pan & Send opens and closes the Mixer and glows while it is open; Tap Tempo taps again.
+v1.047: Mixer paper finer with low-light relief; tab and window join seamlessly, darker at the top, lighter below.

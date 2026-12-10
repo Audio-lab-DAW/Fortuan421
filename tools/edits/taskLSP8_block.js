@@ -420,19 +420,24 @@
    const H=new Float32Array(N*N),W=i=>(i%N+N)%N;
    const vn=(g,a)=>{const V=[];for(let k=0;k<g*g;k++)V.push(rn());const c=N/g;for(let y=0;y<N;y++)for(let x=0;x<N;x++){const fx=x/c,fy=y/c,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0,
      sx=tx*tx*(3-2*tx),sy=ty*ty*(3-2*ty),v=(gx,gy)=>V[(gy%g)*g+(gx%g)];H[y*N+x]+=a*((v(x0,y0)*(1-sx)+v(x0+1,y0)*sx)*(1-sy)+(v(x0,y0+1)*(1-sx)+v(x0+1,y0+1)*sx)*sy)}};
-   vn(4,.5);vn(16,.35);vn(64,.3);
+   vn(4,.4);vn(16,.3);vn(64,.35);vn(128,.25);
    const F=new Float32Array(N*N);for(let k=0;k<N*N;k++)F[k]=rn();
    for(let y=0;y<N;y++)for(let x=0;x<N;x++)H[y*N+x]+=.22*(F[y*N+x]+F[W(y+1)*N+x]+F[y*N+W(x+1)])/3;
    for(let k=0;k<260;k++){let x=rn()*N,y=rn()*N;const a=rn()*Math.PI*2,L=6+rn()*16,h=.25+rn()*.3;let cu=(rn()-.5)*.08,an=a;
     for(let j=0;j<L;j++){an+=cu;x+=Math.cos(an);y+=Math.sin(an);H[W(Math.round(y))*N+W(Math.round(x))]+=h}}
    const cv=document.createElement('canvas');cv.width=cv.height=N;const g=cv.getContext('2d'),im=g.createImageData(N,N),D=im.data;
-   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,v=(H[W(y-1)*N+x]-H[W(y+1)*N+x])*.9+(H[i]-.9)*.12,o=i*4;
-    if(v>0){D[o]=D[o+1]=D[o+2]=255;D[o+3]=Math.min(255,v*48)}else{D[o]=D[o+1]=D[o+2]=0;D[o+3]=Math.min(255,-v*60)}}
+   /* 10 Dec 18:04 (Ilja): more relief, as if lit by a very low light from the top: slopes facing up brighter, and a tiny shadow below
+      every rise (a point is in shadow when something within 4 px above stands higher than the light's slope) */
+   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;let sh=0;for(let k=1;k<=4;k++){const d=H[W(y-k)*N+x]-H[i]-k*.035;if(d>sh)sh=d}
+    const v=(H[W(y-1)*N+x]-H[W(y+1)*N+x])*1.3+(H[i]-1.1)*.1-sh*1.6,o=i*4;
+    if(v>0){D[o]=D[o+1]=D[o+2]=255;D[o+3]=Math.min(255,v*62)}else{D[o]=D[o+1]=D[o+2]=0;D[o+3]=Math.min(255,-v*78)}}
    g.putImageData(im,0,0);return MXS.ptile='url("'+cv.toDataURL('image/png')+'")'};
   MXS.TEX={
-   paper:()=>'linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035) 18%,rgba(255,250,240,.01) 45%,rgba(255,250,240,0) 70%) 0 0/100% 100% no-repeat,'+
-    'radial-gradient(70% 38% at 50% 0,rgba(255,250,240,.05),rgba(255,250,240,0)) 0 0/100% 100% no-repeat,'+
-    'linear-gradient(0deg,rgba(0,0,0,.26),rgba(0,0,0,0) 38%) 0 0/100% 100% no-repeat,'+MXS.paper()+' 0 0/128px 128px',
+   /* 18:04 (Ilja): darker round the grab handle (the tab and the window's top edge share one shade), lighter just below, darker again at the
+      foot. The tile is anchored to the right edge (the tab sits flush right) and to the tab's bottom / the window's top, so the paper runs on */
+   paper:()=>'linear-gradient(180deg,rgba(0,0,0,.09) 0,rgba(255,250,240,.075) 46px,rgba(255,250,240,.035) 22%,rgba(255,250,240,.01) 48%,rgba(255,250,240,0) 70%) 0 0/100% 100% no-repeat,'+
+    'linear-gradient(0deg,rgba(0,0,0,.26),rgba(0,0,0,0) 38%) 0 0/100% 100% no-repeat,'+MXS.paper()+' right 0 top 0/96px 96px',
+
    leather:()=>'linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035) 18%,rgba(255,250,240,.01) 45%,rgba(255,250,240,0) 70%) 0 0/100% 100% no-repeat,'+
     'radial-gradient(70% 38% at 50% 0,rgba(255,250,240,.05),rgba(255,250,240,0)) 0 0/100% 100% no-repeat,'+
     'linear-gradient(0deg,rgba(0,0,0,.26),rgba(0,0,0,0) 38%) 0 0/100% 100% no-repeat,'+MXS.leather()+' 0 0/128px 128px',
@@ -451,7 +456,7 @@
    /* sandblasted glass: very fine grain with a few bright specks */
    sand:SH+','+svg(140,140,noise('s',1.6,1,1.2,-.62)+'<rect width="140" height="140" filter="url(#s)"/>')+' 0 0/140px 140px,'+svg(140,140,noise('t',2.4,1,3.2,-2.1)+'<rect width="140" height="140" filter="url(#t)"/>')+' 0 0/140px 140px'};
   MXS.tex=document.createElement('style');MXS.tex.id='lspMxTex';
-  MXS.texSet=n=>{if(!MXS.TEX[n])n='paper';MXS.texN=n;const t=MXS.TEX[n];MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+(typeof t==='function'?t():t)+',rgb(var(--gtr2))!important}'+(n==='leather'?S+'.pr3ng>.fwh{background:linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035)),rgb(var(--gtr2))!important}':'')+S+'.pr3ng>.fwh::before{background:radial-gradient(circle,rgba(255,255,255,.27) 1.1px,transparent 1.3px) 0 0/6px 5px,rgb(var(--gtr2))!important;opacity:1!important;box-shadow:0 0 0 4px rgb(var(--gtr2)),0 0 0 5px rgba(255,255,255,.05)}'};/* 10 Dec 17:09 (Ilja): the grab handle's dots got lost in the leather, so the tab stays plain; 17:50: paper reaches the tab too, the handle sits in a plain box */
+  MXS.texSet=n=>{if(!MXS.TEX[n])n='paper';MXS.texN=n;const t=MXS.TEX[n];MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+(typeof t==='function'?t():t)+',rgb(var(--gtr2))!important}'+(n==='leather'?S+'.pr3ng>.fwh{background:linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035)),rgb(var(--gtr2))!important}':'')+(n==='paper'?S+'.pr3ng>.fwh{background:linear-gradient(rgba(0,0,0,.09),rgba(0,0,0,.09)),'+MXS.paper()+' right 0 bottom 0/96px 96px,rgb(var(--gtr2))!important}':'')+S+'.pr3ng>.fwh::before{background:radial-gradient(circle,rgba(255,255,255,.27) 1.1px,transparent 1.3px) 0 0/6px 5px,rgb(var(--gtr2))!important;opacity:1!important;box-shadow:0 0 0 4px rgb(var(--gtr2)),0 0 0 5px rgba(255,255,255,.05)}'};/* 10 Dec 17:09 (Ilja): the grab handle's dots got lost in the leather, so the tab stays plain; 17:50: paper reaches the tab too, the handle sits in a plain box */
   MXS.wst=document.createElement('style');MXS.wst.id='lspMxWw';MXS.wst.textContent=MXS.ww('linear-gradient(#2fc27c,#2fc27c)')}
  /* the level bars write their level (pr3Bar, PR3 block); the well's walls follow in steps of 1/25, only when they move: the cover's edge
     sits at the level (background-position y = level in %, on a cover twice the well's height) */
