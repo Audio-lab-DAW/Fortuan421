@@ -16223,3 +16223,8 @@ Summary line: task GEM: added plain-language user manual page for Timeless delay
 - Likely: taskVX_4.py: the test was last changed by: d3e6d3d9 v0.623: task VX-4 (lane V): Mouth Kit records your beatboxed hits as drum notes into the take (placed
 - Likely: taskXT_DL12_electron.js: the test was last changed by: fcf2392c tools (task XT, lane H): the tests' '# for:' lines (DL1, DL2, DL3, DL4, DL12)
 - Installed apps keep v0.965. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+
+### task NB (10 Dec 2026, 07:50 Brussels)
+- No new tag since native-app-158; no new 'NB needs' or 'NB: please request a build'. ci_local 67/67 checks PASS, packaged app FAIL 2 of 3 (again), so no build (the icon build of v0.976 waits).
+- Found: the same package with the v0.954 page (141423b) passes 2 of 2; with today's page it fails about 2 of 3 on 2 cores, so it is page load since v0.955 (no recording code changed; turning off task IFG's 'awake in front' does not fix it). In a failing run the Record take starts half a beat late or comes out short, and the Pre-roll track gets a second tiny take clip (0.1 to 0.3 s) near beat 24, about 4 s after Stop; the real take at beat 8 is right. Not a bug the user hears yet; next NB run traces where the extra clip comes from (engine take or the web path) and fixes it in NB's recording block.
+Summary line: task NB: no build yet; the packaged-app check fails on today's page (passes on the v0.954 page): an extra tiny take after Stop under load, being traced next run.
