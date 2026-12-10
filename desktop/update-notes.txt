@@ -1,3 +1,4 @@
+v0.972 Quasar: the parameter tabs (Binary, Matter, Gravity and the rest) switch again when clicked; the arrow keys move between them too.
 v0.971 Solo in the track strip left of the devices now takes the theme colour, like every other Solo.
 v0.970 Tracks and automation lanes: dragging a height handle now grows or shrinks the row at the top and bottom together, so the row stays where it is on screen instead of everything shifting up.
 v0.969 Map wave: scrolling is steady now. Each pixel column keeps the same piece of the wave as it moves, so the wave no longer flickers or changes shape while it scrolls (on Retina screens it also moves in finer steps).

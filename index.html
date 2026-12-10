@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.971',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.972',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -51190,8 +51190,8 @@ function acxPanel(prev,t,I){const F=UI.as4Fold,V=UI.as4View;UI.as4Fold=Object.fr
   try{return _m.apply(this,arguments)}finally{asCockpit=_a}}return _m.apply(this,arguments)}}
 {const _s=applyScale;applyScale=function(){const r=_s.apply(this,arguments);try{if(AS4CK.ck){AS4CK.ck.resize();as4cKick()}}catch(e){}return r}}
 try{if(typeof PRESETS==='object'&&PRESETS.acen){
-  fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-acxt]');if(!b)return;e.stopImmediatePropagation();if(UI.acxTab===b.dataset.acxt)return;UI.acxTab=b.dataset.acxt;try{saveUI()}catch(er){}renderFx()},true);
-  fxin.addEventListener('keydown',e=>{const b=e.target.closest&&e.target.closest('[data-acxt]');if(!b||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();e.stopPropagation();
+  fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-acxt]:not([data-acxu])');if(!b)return;e.stopImmediatePropagation();if(UI.acxTab===b.dataset.acxt)return;UI.acxTab=b.dataset.acxt;try{saveUI()}catch(er){}renderFx()},true);
+  fxin.addEventListener('keydown',e=>{const b=e.target.closest&&e.target.closest('[data-acxt]:not([data-acxu])');if(!b||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();e.stopPropagation();
     const i=ACX.tabs.findIndex(x=>x[0]===b.dataset.acxt),n=ACX.tabs[(i+(e.key==='ArrowRight'?1:ACX.tabs.length-1))%ACX.tabs.length][0];UI.acxTab=n;try{saveUI()}catch(er){}renderFx();
     const f=fxin.querySelector(`[data-acxt="${n}"]`);if(f)f.focus()},true);
 }}catch(e){console.warn('Fortuan 4:2:1 '+ACEN_NAME+' ACX',e)}
@@ -51622,6 +51622,12 @@ const ACXQ={name:'Quasar',ui:'quasar',attr:'data-qsec',inner:'.qsk',left:'.qsd0'
   try{h=_p(t,I)}finally{UI.qsFold=F}try{return acxSplit(h,ACXQ)}catch(e){console.warn('task ACX 2',e);return h}}}
 try{fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-acxt][data-acxu]');if(!b)return;e.stopImmediatePropagation();const U=UI.acxTabs=UI.acxTabs||{};
   if(U[b.dataset.acxu]===b.dataset.acxt)return;U[b.dataset.acxu]=b.dataset.acxt;try{saveUI()}catch(er){}renderFx()},true)}catch(e){console.warn('task ACX 2',e)}
+/* Quasar tabs fix (10 Dec 2026, Ilja: "cannot click any of the tabs, just Fate is on"): Proxima's tab handler (task ACX) took every
+   [data-acxt] click first and stopped it, so Quasar's tabs only changed Proxima's tab. Proxima's handlers now skip [data-acxu]
+   buttons; Quasar's tabs also take the arrow keys like Proxima's. */
+try{fxin.addEventListener('keydown',e=>{const b=e.target.closest&&e.target.closest('[data-acxt][data-acxu]');if(!b||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;
+  const T=b.dataset.acxu==='quasar'?ACXQ.tabs:null;if(!T)return;e.preventDefault();e.stopPropagation();const U=UI.acxTabs=UI.acxTabs||{},i=T.findIndex(x=>x[0]===b.dataset.acxt),n=T[(i+(e.key==='ArrowRight'?1:T.length-1))%T.length][0];
+  U[b.dataset.acxu]=n;try{saveUI()}catch(er){}renderFx();const f=fxin.querySelector(`[data-acxu="${b.dataset.acxu}"][data-acxt="${n}"]`);if(f)f.focus()},true)}catch(e){console.warn('Quasar tabs',e)}
 {const st=document.createElement('style');st.id='acxCss2';st.textContent=`
 #fxin .acxd .acxL>.acxV{height:100%;aspect-ratio:320/172;flex:none}#fxin .acxd .acxL canvas.qsviz{height:100%;width:100%}
 #fxin .acxd .acxK>.acxWhole{grid-row:1/-1;display:flex;flex-direction:column;gap:4px;width:250px;padding:0}
