@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.976',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.977',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -57639,13 +57639,13 @@ window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C
 function lfWsDots(cv,L,R,col,n){const r=cv.getBoundingClientRect();if(r.width<4)return;const d=Math.min(2,devicePixelRatio||1),W=Math.round(r.width*d),H=Math.round(r.height*d);
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const g=cv.getContext('2d');
   g.globalCompositeOperation='destination-out';g.fillStyle='rgba(0,0,0,.3)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
-  let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]+R[i]);if(a>pk)pk=a}cv._lfpk=Math.max(pk*.7071,(cv._lfpk||0)*.9);const gain=Math.min(8,.92/Math.max(.02,cv._lfpk));
+  let pk=0,pr=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]+R[i]),q=Math.sqrt(L[i]*L[i]+R[i]*R[i]);if(a>pk)pk=a;if(q>pr)pr=q}cv._lfpk=Math.max(pk*.7071,(cv._lfpk||0)*.9);const gain=Math.min(8,.92/Math.max(.02,cv._lfpk));/* task DSW: sideways by the side level against the loudest sample (not the angle), so quiet samples stay near the middle */cv._lfpr=Math.max(pr,(cv._lfpr||0)*.9);const sk=(W/4)/.7071/Math.max(.02,cv._lfpr);
   const ds=Math.max(1.5,d*1.6);g.fillStyle=col;
   for(let i=0;i<n;i++){const l=L[i],rr=R[i];let m=(l+rr)*.7071,s=(rr-l)*.7071;const m0=m;if(m<0){m=-m;s=-s}if(m+Math.abs(s)<1e-5)continue;
-    const a=Math.atan2(s,m)/(Math.PI/2),x=W/2+a*(W/2-ds),y=H/2-Math.max(-1,Math.min(1,m0*gain))*(H/2-ds);g.globalAlpha=Math.abs(a)>.5?.6:.95;g.fillRect(x-ds/2,y-ds/2,ds,ds)}
+    const dx=Math.max(-(W/2-ds),Math.min(W/2-ds,s*sk)),x=W/2+dx,y=H/2-Math.max(-1,Math.min(1,m0*gain))*(H/2-ds);g.globalAlpha=Math.abs(dx)>W/4?.6:.95;g.fillRect(x-ds/2,y-ds/2,ds,ds)}
   g.globalAlpha=1}
 try{window.LF_HOOKS=window.LF_HOOKS||{};window.LF_HOOKS.wsDots=(cv,L,R,col)=>lfWsDots(cv,L,R,col,L.length)}catch(e){}
-function lfWsClear(cv){cv._lfpk=0;const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height)}
+function lfWsClear(cv){cv._lfpk=0;cv._lfpr=0;const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height)}
 {const _o=s1FieldDraw;s1FieldDraw=function(cv,H,col){try{let any=false;for(let k=0;k<H.length;k++)if(H[k]>1e-4){any=true;break}
   if(!any){lfWsClear(cv);return}lfWsDots(cv,S1BL,S1BR,col,512);return}catch(e){return _o.apply(this,arguments)}}}
 const LF_HPTK=(()=>{let h='';for(const a of[-90,-45,0,45,90]){const t=(a-90)*Math.PI/180,r1=a===0?20.2:20.6,r2=a===0?23.4:22.6;
