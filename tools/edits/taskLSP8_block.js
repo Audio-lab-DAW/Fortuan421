@@ -21,11 +21,11 @@
      by angle, so there is no seam), never on the controls themselves; glass shows the lamp mirrored instead and keeps shadows fainter and crisper. */
 (function lspLight(){const G='var(--lspC,var(--lfGlow,var(--tm-accent,#4c8dff)))',mix=(p,w)=>'color-mix(in srgb,'+(w?'color-mix(in srgb,'+G+' '+(100-w)+'%,#fff)':G)+' '+Math.max(0,+p).toFixed(1)+'%,transparent)',
  grp=['.seg','.abt','.etm','.ndtb','.eqty'],GRP=grp.join(','),LIT=grp.map(g=>'.dev '+g+'>button.on,.dev '+g+'>button[aria-pressed="true"]').join(','),
- LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst,#hdrin .lfpw:not(.lfpf)',-2]/* task LSP 29: the track pan (arc + stereo field) is a sunk-in screen too */,['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5],['#mixWin .mxf .fm',-2]/* task MXQ (9 Dec): the Mixer's level bars (and the slot they sit in) are sunk in, no grain inside *//* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
+ LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst,#hdrin .lfpw:not(.lfpf)',-2]/* task LSP 29: the track pan (arc + stereo field) is a sunk-in screen too */,['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5],['#mixWin .mx .mxi',-2]/* task LSP MX: the effects box is a screen sunk into the channel */,['#mixWin .mxf .fm',-2]/* task MXQ (9 Dec): the Mixer's level bars (and the slot they sit in) are sunk in, no grain inside *//* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
  REACH=92,LAM=30,HL=14,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on',
- ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true,rows:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master'},{sel:'#mixWin .mx.master'}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
+ ROOMS=[{sel:'#fxin'},{sel:'#tr',lit:'#bLogo.lspOn,'+GEN},{sel:'#hdrin',gain:1.9,far:1.35,open:true,rows:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master',mx:true,gain:1.7,far:1.25},{sel:'#mixWin .mx.master',mx:true,gain:1.7,far:1.25}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
   '<feColorMatrix in="l" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.75" result="a"/><feColorMatrix in="l" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.9 0 0 0 .95" result="b"/>'+
@@ -244,7 +244,7 @@
    const GLS=LSP_MAT.filter(m=>m[0]==='glass').map(m=>m[1]).join(','),scr=[];for(const cv of fx.querySelectorAll('canvas')){const r=cv.getBoundingClientRect();if(r.width>3&&r.height>3)scr.push(Object.assign(loc(r),{el:cv}))}
    for(const sfE of flats){if(sfE.closest('.lspL'))continue;const r=sfE.getBoundingClientRect();if(r.width<8||r.height<8)continue;let gl=false;for(let p=sfE;p&&p!==fx.parentElement;p=p.parentElement){if(p.matches(GLS)||p.dataset.lsp==='glass'){gl=true;break}if(p===fx)break}if(gl)continue;
     const g=loc(r),sub=[];for(const e of sfE.querySelectorAll(GLS+',[data-lsp="glass"]')){const q=e.getBoundingClientRect();if(q.width>3&&q.height>3)sub.push(Object.assign(loc(q),{el:e}))}
-    const list=sub.concat(scr.filter(c=>c.w*c.h<g.w*g.h*.6),ALL).filter(b=>sfE.contains(b.el));
+    const list=sub.concat(scr.filter(c=>c.w*c.h<g.w*g.h*.6),ALL).filter(b=>sfE.contains(b.el)).map(b=>b.el.classList&&b.el.classList.contains('fm')&&b.el.closest('#mixWin')?Object.assign({},b,{x:b.x-2.5,y:b.y-2.5,w:b.w+5,h:b.h+5}):b);
     out.push('<i class="lspF"'+anc(g)+' style="left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';border-radius:'+rad(sfE)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+lspHoles(g,list,0,0,g.w,g.h,new Set(),[])+'\')"></i>')}
    room.flat=out.slice(k0);room.flatDirty=false}}
   if(!out.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
@@ -266,7 +266,7 @@
    const nw=performance.now(),fade=(typeof UI!=='undefined'&&UI.pr3Lf===false)||(fresh.length<=24&&nw-(room.addT||0)>400);room.addT=nw;
    if(fade){for(const n of fresh)n.classList.add('lspN');setTimeout(()=>{for(const n of fresh)n.classList.remove('lspN')},260)}}}
  function lspDirty(){for(const r of ROOMS)r.flatDirty=true;lspSoon()}
- function lspPass(){tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r)}catch(e){console.error('light engine (LSP)',e)}}}
+ function lspPass(){tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  /* a change is taken up in the very next frame (a fader cap being dragged is followed at the screen's own rate), and once more when a short motion has ended */
  /* task LSP 8: only the room where something changed is worked through; a click, a key, a resize or a new look goes round all of them */
  function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=requestAnimationFrame(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
@@ -276,9 +276,9 @@
     frame's layout and before its paint, so the lights move in the same frame as the rows. No extra work: the same pass, only earlier; the
     other rooms still go in the next frame as before. */
  function lspRO(ents){for(const q of ROOMS)q.flatDirty=true;lspSoon();for(const en of ents){const r=ROOMS.find(q=>q.el===en.target);if(!r||!r.el.isConnected)continue;
-   r.hot=false;try{lspRoom(r)}catch(e){console.error('light engine (LSP)',e)}}}
+   r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  const ro=new ResizeObserver(lspRO),own=n=>n&&n.nodeType===1&&(n.classList.contains('lspL')||!!(n.closest&&n.closest('.lspL'))),
-  ctl=n=>n.nodeType===1&&!own(n)&&(n.tagName==='BUTTON'||n.classList.contains('dev')||n.classList.contains('kn')||!!(n.querySelector&&n.querySelector('button,.kn'))),
+  ctl=n=>n.nodeType===1&&!own(n)&&(n.tagName==='BUTTON'||n.classList.contains('dev')||n.classList.contains('kn')||n.classList.contains('slot')||!!(n.querySelector&&n.querySelector('button,.kn'))),
   cap=n=>n.classList.contains('vk')||n.classList.contains('tvk')||(n.tagName==='I'&&!!n.parentElement&&n.parentElement.classList.contains('fv'));/* a fader cap that moves: its shadow moves with it */
  /* ---- the sun of the Settings mark (task SM / PL, wrapped): it lights up on hover already and is a lamp of the engine while it shines
     (its sharp drawing when the interface is zoomed is a one-line change in smSize, see tools/edits/taskLSP2.py) */
@@ -292,7 +292,7 @@
   lamp()}
  /* task LSP 8: a room is watched from the moment it exists (the mixer window is built when first opened) */
  function lspWatch(r,fx){ro.observe(fx);new MutationObserver(ms=>{if(r.lay&&!r.lay.isConnected&&fx.isConnected)fx.appendChild(r.lay);for(const m of ms){if(own(m.target))continue;
-     if(m.type==='attributes'){/* 8 Dec (0.908 trace): a class written again with the same value (classList.add of a class that is there) is no change: it started a light pass 9 times a second with the Mixer open */if(m.attributeName==='class'&&m.oldValue===m.target.getAttribute('class'))continue;if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
+     if(m.type==='attributes'){/* 8 Dec (0.908 trace): a class written again with the same value (classList.add of a class that is there) is no change: it started a light pass 9 times a second with the Mixer open */if(m.attributeName==='class'&&m.oldValue===m.target.getAttribute('class'))continue;if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx,.mxi .slot')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
      else{for(const n of m.addedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}for(const n of m.removedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}}}})
     .observe(fx,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['class','aria-pressed','hidden','style']})}
  /* task LSP 25 (Ilja, 9 Dec 02:23): while pinch-zooming, the view engine holds the header's layout and only moves each row (transform) and
@@ -360,4 +360,76 @@
      {const e=first.em.getBoundingClientRect(),cx=e.left+e.width/2,sd=u=>{if(!u)return 0;const b=u.getBoundingClientRect(),d=b.left+b.width/2-cx;return e.width&&Math.abs(d)<e.width*.3?0:d<0?-1:1};fadSide=[sd(first.us[0]),sd(first.us[1]||first.us[0])]}/* on which side of the cap each level bar stands */
      fadStops=[];bg.replace(/(rgba?\([^)]*\)|#[0-9a-f]{3,8})\s+([\d.]+)%/gi,(m,cc,pp)=>{fadStops.push([pp/100,cc]);return m});fadGeo.textContent='#mixWin .mxf .fv i>em.lspK{left:'+c.left+';right:'+c.right+';top:'+c.top+';height:'+c.height+';border-radius:'+c.borderTopLeftRadius+'}';lspDirty()}}
    fadIdle=any?0:fadIdle+1;if(fadIdle>90)fadT=setTimeout(()=>{fadT=requestAnimationFrame(lspFadTick)},140);else fadT=setTimeout(()=>{fadT=requestAnimationFrame(lspFadTick)},26)}catch(e){console.error('light engine (LSP), faders',e)}}
+ /* ===== task LSP MX (Ilja, 10 Dec 2026): the Mixer channels, part of the light engine. Each channel body is solid (only the gaps between
+    channels stay glass) and carries more of the engine's grain; the effects box is a screen sunk into the channel and the level bars sit in a
+    sunk well, both without grain. Inside the screen every instrument shines in its own colour and every switched-on effect's small LED shines a
+    little, smaller light: the light lands on the screen's floor round the tile and on the screen's walls (brighter where they are near), never
+    outside the screen. The walls of a level well catch the light of the level bars, in the bars' own colours, up to the level.
+    Everything is drawn ahead: a screen's light is a list of gradients written once when its effects change (the engine's mixer pass); a well's
+    wall light is the bars' own gradient covered above the level, so per frame only one number per bar changes, and only when it moves a step.
+    UI.lspMx=false = the look before. */
+ const MXS={st:document.createElement('style'),g:'',gk:'',wr:false,off:false};
+ {const S='html:not(.lspMxOff) body #mixWin#mixWin',FL='#0a0b0f',cov='linear-gradient(to top,transparent calc(50% - 4px),'+FL+' calc(50% + 5px))';
+  MXS.st.id='lspMxCss';MXS.st.textContent=
+   /* the channel bodies: solid, the glass shows only between them (the selected one and the master were solid already) */
+   S+' .mx[data-id]:not(.sel):not(.master){background-color:rgb(23,25,29)!important}'+
+   /* a little more of the engine's grain on the channels; the screens and the wells are holes in it (LSP_MAP) */
+   S+' .lspL .lspF{opacity:.11}'+
+   /* the lit grain round a lamp (Mute, Solo, arm ...) shows more on the channels' texture (Ilja: the lights react on the texture) */
+   S+' .lspL .lspG>b{opacity:.55}'+
+   /* the effects screen: a dark glass floor sunk into the channel; crisp shaded top wall, faint lit lip below. Its light: --lspMxP (floor, under the tiles) and --lspMxW (walls, over the shading) */
+   S+' .mx .mxi{position:relative;background-color:'+FL+'!important;background-image:var(--lspMxP,none)!important;border-radius:5px;'+
+    'box-shadow:inset 0 1px 0 rgba(0,0,0,.8),inset 0 3px 4px -1px rgba(0,0,0,.6),inset 1px 0 1px -.5px rgba(0,0,0,.5),inset -1px 0 1px -.5px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.035),0 1px 0 rgba(255,255,255,.075),0 -.5px 0 rgba(0,0,0,.5)!important}'+
+   S+' .mx .mxi::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:var(--lspMxW,none)}'+
+   /* an effect's LED is a small lens now; its light is the screen's, not a halo round it (Ilja, LSP 5) */
+   S+' .mx .mxi .slot .pw{box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 -1px 1px rgba(0,0,0,.3)!important}'+
+   /* the level well: a plain dark floor 2 px round the bars (no grain), a crisp dark top edge, a faint lit lip below */
+   S+' .mxf .fm{background-color:'+FL+'!important;box-shadow:0 0 0 2px '+FL+',0 -2.5px 0 .5px rgba(0,0,0,.55),0 2.5px 0 .5px rgba(255,255,255,.07)!important}'+
+   /* its side walls catch the bars' light in the bars' colours, up to the level, softly above it; the top wall is in shade. One small box per well
+      (i.lspWw): the bars' own gradient on the two walls, dimmed, under a dark cover twice the well's height whose edge is moved to the level with
+      background-position (a paint-only change of one box; nothing inherits it) */
+   /* the Mixer window itself (Ilja, 10 Dec 07:22: no frost any more, texture instead): solid, with the same grain as the channels, faint */
+   S+'.pr3ng,'+S+'.pr3ng>.fwh{background:linear-gradient(rgba(var(--gtr2),.9),rgba(var(--gtr2),.9)),'+flat+' 0 0/128px 128px,rgb(var(--gtr2))!important}'+
+   '.lspWw{display:none}';
+  /* the wall rule holds the bars' gradient as written text, not a var(): a var() in it is parsed again at every restyle of the box, which is every level step */
+  MXS.ww=g=>'html:not(.lspMxOff) body #mixWin#mixWin .mxf .fm>i.lspWw{display:block;position:absolute;left:-2px;right:-2px;top:-2px;bottom:-2px;border-radius:2.5px;pointer-events:none;z-index:0;'+
+    'background:'+cov+' 0 0/2px 200% no-repeat,'+cov+' 100% 0/2px 200% no-repeat,linear-gradient(to right,rgba(10,11,15,.78),rgba(10,11,15,.3)) left top/2px 100% no-repeat,linear-gradient(to left,rgba(10,11,15,.78),rgba(10,11,15,.3)) right top/2px 100% no-repeat,'+
+    g+' left 2px/2px calc(100% - 4px) no-repeat,'+g+' right 2px/2px calc(100% - 4px) no-repeat;'+
+    'box-shadow:inset 0 1.5px 1px -.5px rgba(0,0,0,.75),inset 0 -1px 0 rgba(255,255,255,.05)}';
+  MXS.wst=document.createElement('style');MXS.wst.id='lspMxWw';MXS.wst.textContent=MXS.ww('linear-gradient(#2fc27c,#2fc27c)')}
+ /* the level bars write their level (pr3Bar, PR3 block); the well's walls follow in steps of 1/25, only when they move: the cover's edge
+    sits at the level (background-position y = level in %, on a cover twice the well's height) */
+ const MXD=new Set();let mxQ=false;
+ function lspMxFlush(){mxQ=false;for(const e of MXD){const t='0 '+Math.max(0,e._l)+'%,100% '+Math.max(0,e._r)+'%,left top,right top,left 2px,right 2px';if(e._t!==t){e._t=t;e.style.backgroundPosition=t}}MXD.clear()}
+ function lspMxWrap(){if(MXS.wr||typeof pr3Bar!=='function')return;MXS.wr=true;const _b=pr3Bar;
+  pr3Bar=function(u,c){const r=_b.apply(this,arguments);try{if(!MXS.off){const p=u.parentElement;if(p){let e=p._ww;if(!e||e.parentElement!==p){e=p._ww=document.createElement('i');e.className='lspWw';e.setAttribute('aria-hidden','true');e._l=e._r=-1;p.appendChild(e)}
+    const v=Math.round(Math.max(0,Math.min(1,1-c/100))*25)*4;if(u._wl==null)u._wl=p.querySelector('u')===u;if(u._wl?e._l!==v:e._r!==v){if(u._wl)e._l=v;else e._r=v;
+     /* both bars of a well usually move in the same frame: one write for the pair, after the meters' frame work */MXD.add(e);if(!mxQ){mxQ=true;queueMicrotask(lspMxFlush)}}}}}catch(e){}return r}}
+ function lspMxFirst(s){/* the first layer of a background-image list */let d=0;for(let i=0;i<s.length;i++){const ch=s[i];if(ch==='(')d++;else if(ch===')')d--;else if(ch===','&&!d)return s.slice(0,i)}return s}
+ /* how a lamp's light falls along a surface: the engine's law (lspS0): flat over the lamp, then with the cube of the distance */
+ const mxF=(d,s)=>1/(1+Math.pow(Math.max(0,d)/s,3)),mxC=(c,a,wt)=>'color-mix(in srgb,'+(wt?'color-mix(in srgb,'+c+' '+(100-wt)+'%,#fff)':c)+' '+Math.max(0,Math.min(100,a*100)).toFixed(1)+'%,transparent)',
+  mxSeg=(a0,a1,len,s,A,c,wt)=>{/* one wall: the lamp covers a0..a1 along it; stops in px along the wall's length */const T=[a0-s*3,a0-s*1.8,a0-s*1.1,a0-s*.6,a0-s*.25,a0,a1,a1+s*.25,a1+s*.6,a1+s*1.1,a1+s*1.8,a1+s*3],o=[];
+   for(const t of T){if(t<-s||t>len+s)continue;const d=Math.max(0,a0-t,t-a1),v=A*mxF(d,s);o.push(mxC(c,v,wt)+' '+t.toFixed(1)+'px')}return o.length>1?o.join(','):''};
+ function lspMxScr(r){const fx=r.el,w=document.getElementById('mixWin');if(!fx||!w||!fx.isConnected)return;if(!MXS.st.isConnected)document.head.appendChild(MXS.st);if(!MXS.wst.isConnected)document.head.appendChild(MXS.wst);
+  MXS.off=typeof UI!=='undefined'&&UI.lspMx===false;if(document.documentElement.classList.contains('lspMxOff')!==MXS.off)document.documentElement.classList.toggle('lspMxOff',MXS.off);if(MXS.off)return;lspMxWrap();
+  /* the bars' own gradient, once per fader design */
+  if(MXS.gk!==w.className){const u=w.querySelector('.mx:not(.master) .fm u');if(u){MXS.gk=w.className;const g=lspMxFirst(getComputedStyle(u).backgroundImage||'');if(/gradient/.test(g)&&g!==MXS.g){MXS.g=g;MXS.wst.textContent=MXS.ww(g)}}}
+  for(const m of fx.querySelectorAll('.mxi')){const R=m.getBoundingClientRect();if(R.width<6||R.height<6){if(m._lk){m._lk='';m.style.removeProperty('--lspMxP');m.style.removeProperty('--lspMxW')}continue}
+   const k=(m.offsetWidth&&R.width/m.offsetWidth)||1,W=R.width/k,H=R.height/k,L=[];
+   for(const sl of m.children){const cl=sl.classList;if(!cl||!cl.contains('slot')||cl.contains('add')||cl.contains('off'))continue;const b=sl.getBoundingClientRect();if(b.width<2||b.bottom<=R.top+1||b.top>=R.bottom-1)continue;
+    if(cl.contains('inst')){const c=getComputedStyle(sl).getPropertyValue('--c').trim();if(c)L.push({x:(b.left-R.left)/k,y:(b.top-R.top)/k,w:b.width/k,h:b.height/k,c,a:.9,s:15})}
+    else{const p=sl.querySelector('.pw');if(!p)continue;const q=p.getBoundingClientRect();if(q.width<1)continue;const c=getComputedStyle(p).backgroundColor;if(!c||/^rgba?\(\s*0,\s*0,\s*0,\s*0\)/.test(c))continue;
+     L.push({x:(q.left-R.left)/k,y:(q.top-R.top)/k,w:q.width/k,h:q.height/k,c,a:1,s:8})}}
+   const key=W.toFixed(1)+'|'+H.toFixed(1)+'|'+L.map(l=>l.x.toFixed(1)+','+l.y.toFixed(1)+','+l.w.toFixed(1)+','+l.h.toFixed(1)+l.c).join(';');if(m._lk===key)continue;m._lk=key;
+   const P=[],Wl=[],ww='1.5px';
+   for(const l of L){const cx=l.x+l.w/2,cy=l.y+l.h/2,A=l.a,s=l.s;
+    /* the floor round the tile: light that lands, faint, a little wider than the lamp */
+    const rx=l.w/2+s*2.2,ry=l.h/2+s*1.6,c0=Math.min(.7,Math.max(l.w/2/rx,l.h/2/ry));let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px,'+mxC(l.c,A*.55)+' '+(c0*100).toFixed(1)+'%';
+    for(const u of [.2,.4,.6,.8])g+=','+mxC(l.c,A*.55*mxF(u*3,1))+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';P.push(g+',transparent 100%)');
+    /* the four walls, each as near as it is (a wall the lamp touches is lit fully along the lamp) */
+    const wl=[['left',l.x,'v'],['right',W-(l.x+l.w),'v'],['top',l.y,'h'],['bottom',H-(l.y+l.h),'h']];
+    for(const [sd,dist,dir] of wl){const Aw=A*1.15*mxF(dist,s);if(Aw<.03)continue;
+     const st=dir==='v'?mxSeg(l.y,l.y+l.h,H,s,Aw,l.c,22):mxSeg(l.x,l.x+l.w,W,s,Aw,l.c,22);if(!st)continue;
+     Wl.push('linear-gradient('+(dir==='v'?'to bottom':'to right')+','+st+') '+(dir==='v'?sd+' top/'+ww+' 100%':'left '+sd+'/100% '+ww)+' no-repeat')}}
+   m.style.setProperty('--lspMxP',P.length?P.join(','):'none');m.style.setProperty('--lspMxW',Wl.length?Wl.join(','):'none')}}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',lspStart);else lspStart()})();
