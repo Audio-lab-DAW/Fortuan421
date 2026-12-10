@@ -8665,7 +8665,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.988',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.989',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -39158,6 +39158,8 @@ function p1Col(c){const m=/^#?([0-9a-f]{6})$/i.exec(String(c||'').trim());if(!m)
 function p1Pad(x,y,o){o=o||p1S();const sc=(SCALES[PR.scale]||null)||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,base=12*(o.oct+1)+root,R=P1.ROWS[o.rows]||P1.ROWS['4th'];
   if(o.lay==='key'){const n=sc.length,dg=y*R[0]+x,st=Math.floor(dg/n)*12+sc[dg%n];return{m:base+st,root:dg%n===0,in:true}}
   const st=y*R[1]+x,ss=((st%12)+12)%12;return{m:base+st,root:ss===0,in:sc.includes(ss)}}
+/* task P1W4: an octave can be chosen while at least one pad has a note: the bottom-left pad at most 127, the top-right pad at least 0 */
+function p1OctOk(n,o){o=Object.assign({},o||p1S(),{oct:n});return n>=-10&&n<=10&&p1Pad(0,0,o).m<=127&&p1Pad(7,7,o).m>=0}
 function p1PadCol(x,y,o,held,tc){const p=p1Pad(x,y,o);if(p.m>127||p.m<0)return 0;if(held&&held.has(p.m))return tc===21?3:21;return p.root?tc:p.in?3:0}
 const p1Send=(d,a)=>ctlSend(d,a);
 function p1Line(d,i,txt){const s=String(txt||'').replace(/[^\x00-\x7F]/g,'?').padEnd(68).slice(0,68);const st=d.p1;if(st.disp[i]===s)return;
@@ -39184,7 +39186,7 @@ function p1Disp(d){const o=p1S(),t=p1Track()[0],key=P1.NN[PR.root|0]+' '+PR.scal
   p1Line(d,2,t?'':p1Cell(['Select or arm an','instrument track','to play the pads','']));p1Line(d,3,p1Cell(['Scales: key and','layout','Octave up/down','']))}
 function p1Pads(d){const o=p1S(),st=d.p1,t=p1Track()[0],tc=p1Col(t&&t.color);for(let y=0;y<8;y++)for(let x=0;x<8;x++){const n=36+y*8+x,c=p1PadCol(x,y,o,st.held,tc);if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}}}
 function p1Btns(d){const o=p1S(),st=d.p1,set=(cc,v)=>{if(st.btn.get(cc)!==v){st.btn.set(cc,v);p1Send(d,[0xB0,cc,v])}};
-  set(P1.CC.oct_up,12*(o.oct+2)+(PR.root|0)<=127?(st.scales?1:4):0);set(P1.CC.oct_dn,o.oct>0?(st.scales?1:4):0);set(P1.CC.scales,st.scales?4:1);set(P1.CC.note,4)}
+  set(P1.CC.oct_up,p1OctOk(o.oct+1,o)?(st.scales?1:4):0);set(P1.CC.oct_dn,p1OctOk(o.oct-1,o)?(st.scales?1:4):0);set(P1.CC.scales,st.scales?4:1);set(P1.CC.note,4)}
 function p1Paint(d){if(!d||!d.p1||ctlOff(d))return;p1Disp(d);p1Pads(d);p1Btns(d)}
 const p1All=()=>{for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1')p1Paint(d)};
 function p1Modes(d){const o=p1S();if(!CTL.sysex)return;p1Send(d,P1.SX.concat([0x62,0,1,0,0xF7]));/* Live mode */
@@ -39196,7 +39198,7 @@ function p1Enc(d,i,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.acc[i]=(st.acc[i]
   const cyc=(k)=>{const L=P1.OPT[k],j=L.findIndex(x=>x[0]===o[k]);p1Set(k,L[(j+dir+L.length)%L.length][0])};
   if(i===0){PR.root=((PR.root|0)+dir+12)%12;changed(false)}else if(i===1){const K=Object.keys(SCALES),j=K.indexOf(PR.scale);PR.scale=K[(j+dir+K.length)%K.length];changed(false)}
   else if(i===2)cyc('lay');else if(i===3)cyc('rows');else if(i===4)cyc('vc');else if(i===5){cyc('at');p1Modes(d)}else if(i===6){cyc('strip');p1Modes(d)}
-  else if(i===7){const n=clamp(o.oct+dir,0,8);if(12*(n+1)+(PR.root|0)<=127)p1Set('oct',n)}p1All();ctlPagePaint()}
+  else if(i===7){const n=o.oct+dir;if(p1OctOk(n,o))p1Set('oct',n)}p1All();ctlPagePaint()}
 /* goodbye goes out also when the device was just switched off (ctlSend refuses a switched-off device) */
 const p1Raw=(d,a)=>{if(!d||!d.out||(a[0]===0xF0&&!CTL.sysex))return;try{d.out.send(a);ctlEcho(a);CTL.n.out++}catch(e){}};
 function p1Bye(d){if(!d.p1)return;for(let i=0;i<4;i++)p1Raw(d,P1.SX.concat([0x1C+i,0,0,0xF7]));for(let n=36;n<100;n++)p1Raw(d,[0x90,n,0]);for(const cc of d.p1.btn.keys())p1Raw(d,[0xB0,cc,0]);
@@ -39213,7 +39215,7 @@ ctlProf({id:'push1',name:'Ableton Push 1',match:p1Match,
     if(c===0xB0){const n=a[1],v=a[2];
       if(st.scales&&P1.ENC.includes(n)&&!ML.on){p1Enc(d,P1.ENC.indexOf(n),v);return}
       if(n===P1.CC.scales){if(v>0){st.scales=!st.scales;p1Paint(d)}return}
-      if(n===P1.CC.oct_up||n===P1.CC.oct_dn){if(v>0){const k=n===P1.CC.oct_up?1:-1,nx=clamp(o.oct+k,0,8);if(nx!==o.oct&&12*(nx+1)+(PR.root|0)<=127){p1Set('oct',nx);p1All();ctlPagePaint()}}return}
+      if(n===P1.CC.oct_up||n===P1.CC.oct_dn){if(v>0){const k=n===P1.CC.oct_up?1:-1,nx=o.oct+k;if(p1OctOk(nx,o)){p1Set('oct',nx);p1All();ctlPagePaint()}}return}
       if(n===P1.CC.note)return;
       midiCC(ch,n,v,d)}}});/* Push's buttons and encoders are not recorded into controller lanes; they can be learned */
 /* the pads follow the selected track, its colour and the project key */
@@ -40190,22 +40192,25 @@ function p1kLight(d){if(!d||!d.p1)return;if(!p1kOwn(d)){if(P1K.d===d&&P1K.own){P
    uses the dim and middle shades of the track colour (never full brightness), then every pad gets its real colour back.
    It runs on its own timer (pads keep playing; a pad lit by playing during a cue is held back and shown right after), sends only
    changed pads and at most P1W.CAP messages per 25 ms frame. While Scales is on, its button pulses like every other button that is on. */
-const P1W={T:25,CAP:64,fx:null,iv:0,rt:0,d:null,sh:new Map(),own:false,n:0,sc:{iv:0,d:null,sent:-1}};
+const P1W={T:14,CAP:64,fx:null,iv:0,rt:0,d:null,sh:new Map(),own:false,n:0,sc:{iv:0,d:null,sent:-1}};
 /* the overlay colour of a pad at strength i (0..1): null = its real colour */
 function p1wCol(d,i){if(!(i>0.12))return null;const t=p1Track()[0];let c=p1Col(t&&t.color);if(!(c>=4&&c<=63))c=33;/* task P1W2: always a colour (cyan without an instrument track): greys over white pads could not be seen */
   const g=c-((c-4)%4);return i>0.5?g+1:g+2}
 /* strength of a pad (x, y: 0,0 bottom left) at time ms into the cue */
 function p1wAt(fx,x,y,ms){const tri=(u)=>u<=0||u>=1?0:u<.35?u/.35:(1-u)/.65;
-  if(fx.k==='up'||fx.k==='dn'){const s=fx.k==='up'?(x+y)/14:(14-x-y)/14,w=.24,f=-w+(1+2*w)*ms/fx.ms;return Math.max(0,1-Math.abs(s-f)/w)}
-  if(fx.k==='acc')return tri(ms/fx.ms);
+  if(fx.k==='up'||fx.k==='dn'){const s=fx.k==='up'?x+y:14-x-y,f=-1.5+17*ms/fx.ms,dd=Math.abs(s-f);return dd<.5?1:dd<1.5?.4:0}/* task P1W4: a band of 3 diagonal lines, the centre one brightest */
+  if(fx.k==='acc'||fx.k==='rep')return tri(ms/fx.ms);
+  if(fx.k==='accoff'||fx.k==='repoff'||fx.k==='scoff'){const f=8.5-10*ms/fx.ms,dd=Math.abs(y-f);return dd<.5?1:dd<1.5?.4:0}/* task P1W5: rows from top to bottom */
+  if(fx.k==='rip'){const r=Math.hypot(x-3.5,y-3.5),f=-.5+6*ms/fx.ms,dd=Math.abs(r-f);return dd<.45?1:dd<1.1?.4:0}/* task P1W5: rings from the centre */
   if(fx.k==='sc'){if(y%2)return 0;return tri((ms-(y>>1)*28)/(fx.ms-84))}
   return 0}
 function p1wStart(d,k){if(!d||!d.p1||ctlOff(d))return;if(UI.p1&&UI.p1.nowave)return;
-  if(P1W.fx&&P1W.d&&P1W.d!==d)p1wEnd();clearTimeout(P1W.rt);P1W.rt=0;P1W.d=d;P1W.fx={k,t0:performance.now(),ms:k==='acc'?200:k==='sc'?260:230};P1W.n++;try{console.info('[Push cue]',{acc:'accent flash',sc:'scales stairs',up:'octave up wave',dn:'octave down wave'}[k],'v'+VERSION,'octave '+p1S().oct)}catch(e){}/* task P1W3: one line per cue, to check on the Mac (View > Toggle Developer Tools) */
-  p1wTick();if(!P1W.iv)P1W.iv=setInterval(p1wTick,P1W.T)}
+  if(P1W.fx&&P1W.d&&P1W.d!==d)p1wEnd();clearTimeout(P1W.rt);P1W.rt=0;P1W.d=d;P1W.fx={k,t0:0,v:0,ms:k==='acc'||k==='rep'?200:k==='sc'?260:k==='rip'?260:k==='accoff'||k==='repoff'||k==='scoff'?220:250};P1W.n++;
+  if(!P1W.iv)P1W.iv=setInterval(p1wTick,P1W.T)}/* task P1W6: the first frame comes from the timer, when the app is free again */
 function p1wSend(d,n,c){P1W.own=true;try{p1Send(d,[0x90,n,c])}finally{P1W.own=false}}
 function p1wTick(){const d=P1W.d,fx=P1W.fx;if(!d||!d.p1||ctlOff(d)||CTL.devs.get(d.id)!==d){p1wEnd(true);return}
-  const ms=performance.now()-(fx?fx.t0:0),done=!fx||ms>=fx.ms;let sent=0;if(done){p1wEnd();return}/* task P1W2: the end is a full repaint */
+  const now=performance.now();if(fx){if(!fx.t0)fx.t0=now;fx.v=now-fx.t0}/* task P1W6: the clock starts at the first timer frame */
+  const ms=fx?fx.v:0,done=!fx||ms>=fx.ms;let sent=0;if(done){p1wEnd();return}/* task P1W2: the end is a full repaint */
   for(let y=0;y<8;y++)for(let x=0;x<8;x++){const n=36+y*8+x,want=done?null:p1wCol(d,p1wAt(fx,x,y,ms)),has=P1W.sh.has(n)?P1W.sh.get(n):null;
     if(want===has)continue;if(sent>=P1W.CAP)continue;sent++;
     if(want==null){P1W.sh.delete(n);p1wSend(d,n,d.p1.led.has(n)?d.p1.led.get(n):0)}else{P1W.sh.set(n,want);p1wSend(d,n,want)}}
@@ -40232,7 +40237,7 @@ function p1wScTick(){const S0=P1W.sc,d=S0.d;if(!d||!d.p1||!d.p1.scales||ctlOff(d
   pf.detach=function(d){if(P1W.d===d)p1wEnd(true);if(P1W.sc.d===d){clearInterval(P1W.sc.iv);P1W.sc.iv=0}return _dt.apply(this,arguments)};
   pf.msg=function(d,a){const st=d&&d.p1;if(!st||(a[0]&0xF0)!==0xB0)return _m.apply(this,arguments);
     const o0=p1S().oct,a0=!!st.accent,s0=!!st.scales,r=_m.apply(this,arguments);
-    try{const o1=p1S().oct;if(!!st.scales&&!s0)p1wStart(d,'sc');else if(!!st.accent&&!a0)p1wStart(d,'acc');else if(o1!==o0)p1wStart(d,o1>o0?'up':'dn')}catch(e){console.error('Fortuan 4:2:1 Push 1 waves',e)}
+    try{const o1=p1S().oct;if(!!st.scales&&!s0)p1wStart(d,'sc');else if(!st.scales&&s0)p1wStart(d,'scoff');else if(!!st.accent&&!a0)p1wStart(d,'acc');else if(!st.accent&&a0)p1wStart(d,'accoff');else if(o1!==o0)p1wStart(d,o1>o0?'up':'dn')}catch(e){console.error('Fortuan 4:2:1 Push 1 waves',e)}
     return r}}
 
 /* task PBR (Ilja, 10 Dec 2026): a device browser on the Push 1 display. Device pressed again while in Device mode, or Browse, lists the instruments
@@ -40450,6 +40455,13 @@ function prpLight(d){if(!d||!d.p1||ctlOff(d)||P1M.use())return;const L=PRP.lt,on
     return _m.apply(this,arguments)}}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{const w=CTL.host&&CTL.host.querySelector('.p1set'),h=w&&w.querySelector('.p1help');
   if(h&&!h.dataset.prp){h.dataset.prp=1;h.textContent+=' Repeat: the arpeggiator. Hold pads and it plays them in time; the buttons right of the pads set the rate (1/4 to 1/32t), the knobs set style, octaves, gate, swing, hold and velocity. Repeat again turns it off.'}}catch(e){}return r}}
+
+/* task P1W5: outside every other Push wrapper (the browser takes Device and Browse presses): a ripple from the centre of the pads.
+   Repeat (being built) calls P1W.cue(d,'rep') when turned on and P1W.cue(d,'repoff') when turned off. */
+P1W.cue=(d,k)=>{try{p1wStart(d,k)}catch(e){console.error('Fortuan 4:2:1 Push 1 waves',e)}};window.p1Cue=P1W.cue;
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
+  pf.msg=function(d,a){const rp=!!(PRP.on&&PRP.d===d),r=_m.apply(this,arguments);try{const rq=!!(PRP.on&&PRP.d===d);if(d&&d.p1&&rq!==rp)p1wStart(d,rq?'rep':'repoff');/* task P1W6: Repeat on/off */
+    else if(d&&d.p1&&!ML.on&&(a[0]&0xF0)===0xB0&&(a[1]===110||a[1]===111)&&a[2]>0&&!(PBR.fl&&PBR.fl.has(d)))p1wStart(d,'rip')}catch(e){console.error('Fortuan 4:2:1 Push 1 waves',e)}return r}}
 
 /* the Push 1 block on the page: the brightness sliders, grouped */
 const P1GCSS=`.p1gbr{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,460px));gap:4px 16px;padding:2px 4px}.p1gbr h5{grid-column:1/-1;margin:4px 0 0;font:var(--fw6) var(--fs1) var(--ffu);opacity:.7}
