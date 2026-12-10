@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.980',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.981',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -39236,11 +39236,23 @@ function p1bDisp(d){const b=p1b(d),T=S.tracks;if(selT!==b.sel){b.sel=selT;const 
   p1Line(d,2,p1Cell8(p1b8(row.map(x=>p1BarOf((b.em==='vol'?'hd:':'hp:')+x.id)))));
   p1Line(d,3,p1Cell([b.em==='vol'?'Volume':'Pan','Tracks '+(b.tb+1)+'-'+(b.tb+row.length)+' of '+T.length,'Lower row: '+({arm:'Arm',mute:'Mute',solo:'Solo'})[b.lr],'Device: back']))}
 /* buttons: what they do and how they are lit (Push 1 button LEDs: 0 off, 1 dim, 4 lit; the two rows under the display take colours) */
+/* task P1V: the knob right of Tempo = the selected track's volume (its tracks-view slider control, so every view follows); Shift, or the Master selected = master volume */
+function p1vId(d){const b=p1b(d);if(b.shift||!selT||selT==='__m')return'ms';for(const id of['hd:'+selT,'mx:'+selT+':vol'])if(CT.get(id))return id;return'ms'}
+function p1vVol(d,v){const dl=v<64?v:v-128,id=p1vId(d);if(dl)p1bNudge(d,id,dl/127);p1gTurn(d,'tvol')}
+/* task P1V: the rightmost top knob = the parameter after the 8 on screen */
+function p1vNinth(d){const b=p1b(d);if(b.em==='dev'){const P=p1bParams(d);if(P.i<0)return null;const id=P.devs[P.i].ids[P.bank*8+8];return id&&CT.get(id)?id:null}const t=S.tracks[b.tb+8],id=t&&(b.em==='pan'?'hp:':'hd:')+t.id;return id&&CT.get(id)?id:null}
+function p1vKnob(d){const id=p1vNinth(d),C=id&&CT.get(id);if(!C)return{name:'Knob 9',val:'nothing',n:null};let n=null;try{n=C.spec.n?clamp(C.spec.n(C.get()),0,1):null}catch(e){}
+  const b=p1b(d),t=b.em!=='dev'&&S.tracks[b.tb+8];return{name:t?p1bA(t.name):p1bA(C.label),val:p1bA(C.spec.f(C.get())),n,bi:!!(C.spec&&C.spec.bi)}}
+/* task P1V: the Tempo knob = song position, one beat per click, at once (Shift = tempo) */
+function p1vPos(d,v){const b=p1b(d),G=p1gS(d),dir=Math.sign(v<64?v:v-128);if(!dir)return;
+  if(b.shift){p1bTempo(b,S.bpm+dir);p1gTurn(d,'pos');return}
+  if(G.q){clearTimeout(G.qT);G.qT=0;G.q=null}
+  if(!play.on){pos=p1gStep(pos,dir,false);dirty=true}else{const to=p1gStep(curBeat(),dir,false);P1G.n.jump++;stop();pos=to;start();dirty=true}p1gTurn(d,'pos')}
 function p1bCc(d,n,v){AQO.g=performance.now();const b=p1b(d),C=P1B.CC,on=v>0;
   if(n===C.shift){b.shift=on;p1Btns(d);return true}
   if(P1.ENC.includes(n)){p1bEnc(d,P1.ENC.indexOf(n),v);return true}
   if(n===P1B.TEMPO){const dl=v<64?v:v-128;if(dl)p1bTempo(b,S.bpm+Math.sign(dl));p1Disp(d);return true}
-  if(n===P1B.MASTER){const dl=v<64?v:v-128;p1bNudge(d,'ms',dl/127*(b.shift?.1:1));return true}
+  if(n===P1B.MASTER){const dl=v<64?v:v-128,id=p1vNinth(d);if(id&&dl)p1bNudge(d,id,dl/127*(b.shift?.1:1));return true}
   if(n>=P1B.ROW1&&n<P1B.ROW1+8){if(on){const t=S.tracks[b.tb+n-P1B.ROW1];if(t)selectTrack(t.id)}return true}
   if(n>=P1B.ROW2&&n<P1B.ROW2+8){if(on){const t=S.tracks[b.tb+n-P1B.ROW2];if(t)p1bLower(b,t)}return true}
   if(n===C.del){if(on){b.del=1;b.delUsed=false}else{b.del=0;if(!b.delUsed)p1bDelClip()}return true}
@@ -39850,7 +39862,7 @@ function p1fRel(d,e){for(const k of e.keys)noteOff(k);const st=d.p1;if(!st)retur
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;try{for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1'&&d.p1f&&d.p1f.pad.size){p1fStopHeld(d);if(d.p1)p1Pads(d)}}catch(e){}});
 /* the Push's message handler, outside FT-C2a, C2b and C2c's (Shift first; pads, touches, the tempo and master knobs, the strip) */
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const st=d.p1,s=a[0],c=s&0xf0;if(!st||s>=0xF0)return _m.apply(this,arguments);const P=p1fS(d),ch=s&15;
-  if(c===0xB0&&a[1]===P1B.CC.shift&&!ML.on){const b=p1b(d);b.shift=a[2]>0;if(p1fMapped(d,'cc',ch,a[1],false))return _m.apply(this,arguments);p1Btns(d);return}
+  if(c===0xB0&&a[1]===P1B.CC.shift&&!ML.on){const b=p1b(d);b.shift=a[2]>0;if(p1fMapped(d,'cc',ch,a[1],false))return _m.apply(this,arguments);p1Btns(d);try{const k=p1gAct(d);if(k==='tvol'||k==='pos')p1Disp(d)}catch(e){}return}
   if((c===0x90||c===0x80)&&a[1]>=36&&a[1]<=99){p1fSigChk(d);
     if(c===0x90&&a[2]>0){const old=P.pad.get(a[1]);if(old){P.pad.delete(a[1]);p1fRel(d,old)}
       const L0=new Set(LIVE.keys()),H0=new Set(st.held),D0=new Set((st.b&&st.b.dh)||[]),r=_m.apply(this,arguments),s2=d.p1,b=s2&&s2.b;
@@ -39908,7 +39920,7 @@ function p1gLed(d,n,v){const one=L=>[0,1,127][L];/* 127 lights the one-colour bu
 /* 3, 4, 5: what is touched (in order), an untouched turn, the song position knob */
 const p1gS=d=>d.p1g||(d.p1g={t:[],turn:null,turnT:0,spa:0,q:null,qT:0,iv:0});
 const p1gAct=d=>{const G=d.p1g;return!G?null:G.t.length?G.t[G.t.length-1]:G.turn};
-const p1gTk=n=>n<8?'e'+n:n===8?'master':n===9?'pos':'tempo';
+const p1gTk=n=>n<8?'e'+n:n===8?'master':n===9?'tvol':'pos';
 const p1gMap=(d,n)=>{const ms=ctlIndex().byM.get(ctlKey('cc',0,n));return ms?ms.find(m=>m.dev===d.name||m.dev==='*')||null:null};
 const p1gBB=b=>{const P=barPos(Math.max(0,b)+1e-6);return(P.bar+1)+'.'+(Math.floor(P.inBar*P.sig.d/4+1e-6)+1)};
 function p1gFollow(d){const G=p1gS(d);if(G.iv||!play.on||!G.t.includes('pos'))return;G.iv=setInterval(()=>{if(!play.on||!G.t.includes('pos')||CTL.devs.get(d.id)!==d||!d.p1){clearInterval(G.iv);G.iv=0;if(d.p1)p1Disp(d);return}p1Disp(d)},250)}
@@ -39937,8 +39949,9 @@ function p1gKnob(d,i){const st=d.p1,b=p1b(d),none={name:'Knob '+(i+1),short:'',v
 P1G.O=[0,9,17,26,34,43,51,60];P1G.W=[8,8,8,8,8,8,8,8];
 function p1gTxt(d,k,i,txt){txt=String(txt||'').padEnd(68).slice(0,68);const put=(s,a,t)=>s.slice(0,a)+t+s.slice(a+t.length),box=(n,x)=>i>2?txt:put(txt,n*17,String(x).slice(0,16).padEnd(17));
   if(k==='tempo')return box(0,i===0?P1GL.sel+'Tempo':i===1?(+S.bpm).toFixed(2)+' BPM':'Turn: 1 BPM');
-  if(k==='master'){const C=CT.get('ms');return box(3,i===0?P1GL.sel+'Master':i===1?(C?p1bA(C.spec.f(C.get())):''):C?p1BarOf('ms'):'')}
-  if(k==='pos'){const G=d.p1g,q=G&&G.q;return box(0,i===0?P1GL.sel+'Position':i===1?p1gBB(play.on?curBeat():pos):q?'Jump to '+p1gBB(q.to):'Shift: bars')}
+  if(k==='tvol'){const id=p1vId(d),C=CT.get(id),t=id==='ms'?null:S.tracks.find(x=>x.id===selT);return box(0,i===0?P1GL.sel+(t?p1bA(t.name).slice(0,15):'Master'):i===1?(C?p1bA(C.spec.f(C.get())):''):C?p1BarOf(id):'')}
+  if(k==='master'){const K=p1vKnob(d),c=x=>put(txt,P1G.O[7],String(x).slice(0,8).padEnd(8));return i===0?c(p1Short(K.name,8).toUpperCase()):i===1?c(K.val):i===2?(K.n==null?txt:c(p1Bar(K.n,K.bi))):txt}
+  if(k==='pos'){if(p1b(d).shift)return box(0,i===0?P1GL.sel+'Tempo':i===1?(+S.bpm).toFixed(2)+' BPM':'Turn: 1 BPM');return box(0,i===0?P1GL.sel+'Position':i===1?p1gBB(play.on?curBeat():pos):'Shift: tempo')}
   const e=+k.slice(1),K=p1gKnob(d,e),o=P1G.O[e],c=x=>put(txt,o,String(x).slice(0,8).padEnd(8));
   if(i===0)return c(p1Short(K.short||K.name,8).toUpperCase());/* the touched knob's name in capitals */
   if(i===1)return c(K.val);
@@ -39951,7 +39964,8 @@ function p1gTxt(d,k,i,txt){txt=String(txt||'').padEnd(68).slice(0,68);const put=
   pf.attach=function(d){try{clr(d)}catch(e){}return _a.apply(this,arguments)};pf.detach=function(d){try{clr(d)}catch(e){}return _d.apply(this,arguments)};pf.bye=function(d){try{clr(d)}catch(e){}return _y.apply(this,arguments)};
   pf.msg=function(d,a){const st=d.p1,s=a[0],c=s&0xf0;if(!st||s>=0xF0||ML.on)return _m.apply(this,arguments);const ch=s&15;
     if((c===0x90||c===0x80)&&a[1]<=10){p1gTouch(d,p1gTk(a[1]),c===0x90&&a[2]>0);return _m.apply(this,arguments)}
-    if(c===0xB0&&a[1]===15&&!p1fMapped(d,'cc',ch,15,true)){p1gPos(d,a[2]);return}
+    if(c===0xB0&&a[1]===15&&!p1fMapped(d,'cc',ch,15,true)){p1vVol(d,a[2]);return}
+    if(c===0xB0&&a[1]===14&&!p1fMapped(d,'cc',ch,14,true)){p1vPos(d,a[2]);return}
     if(c===0xB0){const n=a[1],e=P1.ENC.indexOf(n),k=e>=0?'e'+e:n===P1B.TEMPO?'tempo':n===P1B.MASTER?'master':null;if(k){const r=_m.apply(this,arguments);try{if(d.p1){if(e<0)p1gTurn(d,k);else if(p1gAct(d)===k)p1Disp(d)}}catch(er){}return r}}
     return _m.apply(this,arguments)}}
 /* P1M (9 Dec 2026): the Push 1 follows the mapping made in the Push 1 editor (tools/push1-editor). Outside every other Push wrapper.
