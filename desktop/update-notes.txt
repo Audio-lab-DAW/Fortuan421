@@ -27,3 +27,4 @@ v1.047: Mixer paper finer with low-light relief; tab and window join seamlessly,
 v1.049: the page asks the browser for each screen frame once instead of once per animation loop (7+ loops), which cuts per-frame overhead; no visible change (UI.pcuRaf=false for the old way).
 v1.050: while the song is stopped, the slow glow drifting across lit buttons steps about 7 times a second instead of 30 (same look, ~0.2 px a step): the page rebuilds its layer list a fifth as often when idle (UI.pcuAn=false for the old way).
 v1.052: Push panel: plain Scales piano with an outlined root, root drop-downs, on/off marks on the tabs, pad octave counter.
+v1.053: Push: held pads flash with each arpeggiator note, dim green between.
