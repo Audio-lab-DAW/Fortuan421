@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.998',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.999',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40908,6 +40908,76 @@ function pbrFlTick(){const now=performance.now();
     else{const k=PBR.K[n];if(k===B.kind)pbrClose(d);else pbrOpen(d,k)}}}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{const w=CTL.host&&CTL.host.querySelector('.p1set'),h=w&&w.querySelector('.p1help');
   if(h&&!h.dataset.pbr){h.dataset.pbr=1;h.textContent+=' Device again (in Device mode), Browse, Add Effect or Add Track: a list of instruments and effects on the display; knobs 1-2 pick the group, 3-4 the device, 5-6 its preset (hold a knob and Up/Down move its list), Select adds it. Browse: the presets of the device the knobs are on; Select puts one on and the pads flash.'}}catch(e){}return r}}
+/* task PFB (Ilja, 10 Dec 2026): "if you're inside a map and you create a new device or a new track [on the Push], it should create that inside
+   of the map, and it should scroll you towards there; and a blue box indicating where you're working with the Push".
+   1. Select on the Push (pbrPick) with a group ("map") selected, or a track inside one: a new track goes into that group, right after the
+      selected track (or at the end of the selected group), so it plays into the group's bus; a folded group opens. Every new track from the
+      Push is scrolled into view (arrangement, and the mixer when open); a new effect is scrolled into view in the device panel.
+   2. The Push focus box: a thin blue frame with a faint glow around what the Push is working on: the selected track's row (header and lane),
+      the device its knobs are on, the 8 tracks of the volume / pan bank, the app's browser when the Push list mirrors it, the mixer strip,
+      the Push panel while the arpeggiator page is up. Shown only while a Push 1 is connected. One fixed layer of at most 4 plain boxes
+      (no mask, no filter), moved by transform; the targets are looked up only when the Push's state changes, each frame only measures them. */
+const PFB={key:'',els:[],box:[],L:null,raf:0,to:0,last:[]};window.PFB=PFB;
+function pfbGrp(t){if(!t||!S.tracks.includes(t))return null;return t.kind==='group'?t:grpOf(t)}
+function pfbInto(nt,G,t0){const i0=S.tracks.indexOf(nt);if(i0<0||!S.tracks.includes(G))return;S.tracks.splice(i0,1);
+  const ref=(!t0||t0===G||!S.tracks.includes(t0))?G:t0,after=[ref,...grpMembers(ref,true)].pop();
+  S.tracks.splice(S.tracks.indexOf(after)+1,0,nt);nt.grp=G.id;delete nt.out;for(const g of[G,...grpAnc(G)])if(g.fold)g.fold=false;changed(true)}
+function pfbShowTrack(t){requestAnimationFrame(()=>{try{layoutRows();const i=S.tracks.indexOf(t);if(i<0||HIDT.has(t))return;const y=TRY[i]??i*V.th,h=V.th;
+    if(y<V.y||y+h>V.y+laneH){V.y=Math.max(0,y-Math.max(0,(laneH-h)/2));clampV();layoutRows();renderHeaders()}dirty=true;
+    const m=document.querySelector('#mixWin:not([hidden]) .mx[data-id="'+CSS.escape(t.id)+'"]');if(m)m.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}})}
+function pfbShowDev(sel){requestAnimationFrame(()=>requestAnimationFrame(()=>{try{const f=document.getElementById('fxin'),el=f&&f.querySelector(sel);if(!el)return;
+    const fr=f.getBoundingClientRect(),r=el.getBoundingClientRect();if(!fr.width)return;const k=f.clientWidth/fr.width;let dx=0;
+    if(r.right>fr.right-8)dx=(r.right-fr.right+16)*k;else if(r.left<fr.left+8)dx=(r.left-fr.left-16)*k;if(!dx)return;
+    /* the device panel keeps its scroll unless the user just scrolled it (live fix 7 Dec): say this one is wanted */
+    try{f.dispatchEvent(new WheelEvent('wheel',{bubbles:false,deltaX:0,deltaY:0}))}catch(e){}f.scrollLeft+=dx}catch(e){}}))}
+{const _pk=pbrPick;pbrPick=function(d){const B=d&&d.p1&&d.p1.br,t0=curT(),G=B&&B.kind!=='pre'?pfbGrp(t0):null,had=new Set(S.tracks),nf=t0&&Array.isArray(t0.fx)?t0.fx.length:-1;
+  const r=_pk.apply(this,arguments);
+  try{const nt=S.tracks.find(x=>!had.has(x));
+    if(nt){if(G&&!grpOf(nt))pfbInto(nt,G,t0);pfbShowTrack(nt);PFB.key=''}
+    else if(t0&&Array.isArray(t0.fx)&&t0.fx.length>nf){const f=t0.fx[t0.fx.length-1];pfbShowDev('.dev[data-d="fx"][data-id="'+CSS.escape(f.id)+'"]');PFB.key=''}}
+  catch(e){console.error('Fortuan 4:2:1 Push focus',e)}return r}}
+/* the focus box */
+const PFB_CSS=`#pfbL{position:fixed;left:0;top:0;width:0;height:0;z-index:2147483000;pointer-events:none}
+#pfbL>i{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid #3d8bff;border-radius:7px;box-shadow:0 0 0 1px rgba(61,139,255,.12),0 0 9px rgba(61,139,255,.28);pointer-events:none;opacity:0;transition:opacity .12s linear;will-change:transform;display:block}
+#pfbL>i.on{opacity:1}`;
+function pfbLayer(){if(PFB.L&&PFB.L.isConnected)return PFB.L;const st=document.createElement('style');st.id='pfbCss';st.textContent=PFB_CSS;document.head.appendChild(st);
+  const L=document.createElement('div');L.id='pfbL';L.setAttribute('aria-hidden','true');for(let i=0;i<4;i++)L.appendChild(document.createElement('i'));document.body.appendChild(L);
+  PFB.L=L;PFB.box=[...L.children];PFB.last=[];return L}
+const pfbHdr=id=>document.querySelector('#hdrin .hdr[data-id="'+CSS.escape(id)+'"]');
+const pfbMix=id=>document.querySelector('#mixWin:not([hidden]) .mx[data-id="'+CSS.escape(id)+'"]');
+function pfbDevEls(){const fx=document.getElementById('fxin'),out=[];if(!fx)return out;
+  for(const D of fx.querySelectorAll('.dev'))if([...D.querySelectorAll('[data-c^="fx:"]')].some(e=>{if(e.closest('.dev')!==D)return false;const C=CT.get(e.dataset.c);return C&&C.spec&&C.get&&C.set}))out.push(D);return out}
+/* what the Push works on: a list of targets {els:[...], row:true (spans the lane), clip:element} */
+function pfbPlan(d){const b=p1b(d),B=d.p1.br,T=[],t=curT(),sel=t&&S.tracks.includes(t)?t:null,fx=document.getElementById('fxin'),clipH=document.getElementById('hdrclip')||document.getElementById('hdrcol');
+  const mixOpen=!!document.querySelector('#mixWin:not([hidden])'),ms=document.querySelector('#mixWin .mxs');
+  const row=ts=>{const h=ts.map(x=>pfbHdr(x.id)).filter(Boolean);if(h.length)T.push({els:h,row:true,clip:clipH});if(mixOpen){const m=ts.map(x=>pfbMix(x.id)).filter(Boolean);if(m.length)T.push({els:m,clip:ms})}};
+  if(B){if(!$('#ib').hidden){const sh=document.querySelector('#ib>.sheet');if(sh)T.push({els:[sh]})}
+    if(sel)row([sel]);
+    if(B.kind==='pre'){try{const D=pbrPDevs(),x=D[clamp(B.dv,0,D.length-1)];const el=x&&fx&&(x.mode==='inst'?fx.querySelector('.dev[data-d="inst"]'):fx.querySelector('.dev[data-d="fx"][data-id="'+CSS.escape(x.f.id)+'"]'));if(el)T.push({els:[el],clip:fx})}catch(e){}}
+    return T}
+  if(b.em==='vol'||b.em==='pan'){const ts=p1bRow(d).filter(Boolean);if(ts.length)row(ts)}
+  else{if(sel)row([sel]);try{const P=p1bParams(d);if(P.i>=0){const el=pfbDevEls()[P.i];if(el)T.push({els:[el],clip:fx})}}catch(e){}}
+  if(typeof PRP!=='undefined'&&PRP.on&&PRP.pg){const w=document.querySelector('#p1pWin:not([hidden])');if(w)T.push({els:[w]})}
+  return T.slice(0,4)}
+function pfbKey(d){const b=p1b(d),B=d.p1.br,t=curT();return[d.id,selT,b.em,b.dev[selT],b.tb,B?B.kind+':'+(B.dv|0):'',$('#ib').hidden?0:1,
+  document.querySelector('#mixWin:not([hidden])')?1:0,(typeof PRP!=='undefined'&&PRP.on&&PRP.pg)?1:0,t&&t.fx?t.fx.length:-1,S.tracks.length,S.tracks.reduce((n,x)=>n+(x.fold?1:0),0)].join('|')}
+function pfbRect(T){let l=1e9,tp=1e9,r=-1e9,bt=-1e9;for(const e of T.els){const q=e.getBoundingClientRect();if(q.width<1||q.height<1)continue;l=Math.min(l,q.left);tp=Math.min(tp,q.top);r=Math.max(r,q.right);bt=Math.max(bt,q.bottom)}
+  if(r<l)return null;
+  if(T.row){const a=document.getElementById('arr'),q=a&&a.getBoundingClientRect();if(q&&q.width){l=Math.min(l,q.left);r=Math.max(r,q.right)}}
+  if(T.clip){const c=T.clip.getBoundingClientRect();if(c.width&&c.height){if(T.row){tp=Math.max(tp,c.top);bt=Math.min(bt,c.bottom)}else{l=Math.max(l,c.left);r=Math.min(r,c.right);tp=Math.max(tp,c.top);bt=Math.min(bt,c.bottom)}}}
+  l=Math.max(l,0);tp=Math.max(tp,0);r=Math.min(r,innerWidth);bt=Math.min(bt,innerHeight);if(r-l<6||bt-tp<6)return null;
+  return[Math.round(l)-1,Math.round(tp)-1,Math.round(r-l)+2,Math.round(bt-tp)+2]}
+function pfbHide(){for(let i=0;i<PFB.box.length;i++)if(PFB.last[i]){PFB.last[i]='';PFB.box[i].classList.remove('on')}PFB.key=''}
+function pfbTick(){PFB.raf=0;const d=typeof p1pDev==='function'?p1pDev():null;
+  if(!d||document.hidden){pfbHide();PFB.to=setTimeout(pfbKick,d?300:400);return}
+  try{pfbLayer();const k=pfbKey(d);if(k!==PFB.key||PFB.els.some(T=>T.els.some(e=>!e.isConnected))){PFB.key=k;PFB.els=pfbPlan(d)}
+    for(let i=0;i<PFB.box.length;i++){const T=PFB.els[i],R=T&&pfbRect(T),s=R?R.join(','):'',bx=PFB.box[i];if(s===PFB.last[i])continue;PFB.last[i]=s;
+      if(!R){bx.classList.remove('on');continue}bx.style.transform='translate('+R[0]+'px,'+R[1]+'px)';bx.style.width=R[2]+'px';bx.style.height=R[3]+'px';bx.classList.add('on')}}
+  catch(e){console.error('Fortuan 4:2:1 Push focus',e);pfbHide()}
+  PFB.raf=requestAnimationFrame(pfbTick)}
+function pfbKick(){clearTimeout(PFB.to);PFB.to=0;if(!PFB.raf)PFB.raf=requestAnimationFrame(pfbTick)}
+setTimeout(pfbKick,1500);
+/* end of task PFB */
 /* the Push 1 block on the page: the brightness sliders, grouped */
 const P1GCSS=`.p1gbr{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,460px));gap:4px 16px;padding:2px 4px}.p1gbr h5{grid-column:1/-1;margin:4px 0 0;font:var(--fw6) var(--fs1) var(--ffu);opacity:.7}
 .p1gsl{display:grid;grid-template-columns:minmax(0,1fr) 84px 46px;align-items:center;gap:6px}.p1gsl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p1gsl output{opacity:.75;font-variant-numeric:tabular-nums}.p1gbr .p1gdef{justify-self:start}
