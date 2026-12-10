@@ -40,7 +40,7 @@
   /* 10 Dec 16:37 (Ilja: the gloss felt heavy; wants a leather-like matte surface lit from the top, CPU friendly): a pebbled leather tile drawn ONCE
      on a canvas at start (cells with soft domes and dark creases, shaded by a light from above) and kept as a plain PNG picture: no SVG
      filter, nothing computed while the Mixer runs. Over it a soft light falling from the top edge down, and a darker foot */
-  MXS.leather=()=>{if(MXS.ltile)return MXS.ltile;const N=320,G=26,c=N/G,P=[];let sd=421;const rn=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  MXS.leather=()=>{if(MXS.ltile)return MXS.ltile;const N=256,G=52,c=N/G,P=[];let sd=421;const rn=()=>(sd=(sd*16807)%2147483647)/2147483647;
    for(let j=0;j<G;j++)for(let i=0;i<G;i++)P.push([(i+.15+.7*rn())*c,(j+.15+.7*rn())*c,.75+.5*rn()]);
    const H=new Float32Array(N*N),CR=new Float32Array(N*N);
    for(let y=0;y<N;y++){const cy=Math.floor(y/c);for(let x=0;x<N;x++){const cx=Math.floor(x/c);let d1=1e9,d2=1e9,k=1;
@@ -50,12 +50,12 @@
    const cv=document.createElement('canvas');cv.width=cv.height=N;const g=cv.getContext('2d'),im=g.createImageData(N,N),D=im.data;
    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,up=H[((y-1+N)%N)*N+x],dn=H[((y+1)%N)*N+x],lf=H[y*N+(x-1+N)%N],rt=H[y*N+(x+1)%N];
     let v=(up-dn)*1.5+(lf-rt)*.35-(1-CR[i])*.32+(H[i]-.6)*.18;const o=i*4;
-    if(v>0){D[o]=D[o+1]=D[o+2]=255;D[o+3]=Math.min(255,v*85)}else{D[o]=D[o+1]=D[o+2]=0;D[o+3]=Math.min(255,-v*115)}}
+    if(v>0){D[o]=D[o+1]=D[o+2]=255;D[o+3]=Math.min(255,v*38)}else{D[o]=D[o+1]=D[o+2]=0;D[o+3]=Math.min(255,-v*55)}}
    g.putImageData(im,0,0);return MXS.ltile='url("'+cv.toDataURL('image/png')+'")'};
   MXS.TEX={
    leather:()=>'linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035) 18%,rgba(255,250,240,.01) 45%,rgba(255,250,240,0) 70%) 0 0/100% 100% no-repeat,'+
     'radial-gradient(70% 38% at 50% 0,rgba(255,250,240,.05),rgba(255,250,240,0)) 0 0/100% 100% no-repeat,'+
-    'linear-gradient(0deg,rgba(0,0,0,.26),rgba(0,0,0,0) 38%) 0 0/100% 100% no-repeat,'+MXS.leather()+' 0 0/160px 160px',
+    'linear-gradient(0deg,rgba(0,0,0,.26),rgba(0,0,0,0) 38%) 0 0/100% 100% no-repeat,'+MXS.leather()+' 0 0/128px 128px',
    /* 10 Dec 16:27 (Ilja: the frost "does not look like a glossy glass effect, it's full of dots"): glossy glass, no grain at all. A bright
       edge along the top, two soft diagonal reflections across the whole window, a very soft cloudiness (blurred, so no dots) and a darker foot */
    gloss:'linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.02) 6%,rgba(255,255,255,0) 22%) 0 0/100% 100% no-repeat,'+
@@ -71,7 +71,7 @@
    /* sandblasted glass: very fine grain with a few bright specks */
    sand:SH+','+svg(140,140,noise('s',1.6,1,1.2,-.62)+'<rect width="140" height="140" filter="url(#s)"/>')+' 0 0/140px 140px,'+svg(140,140,noise('t',2.4,1,3.2,-2.1)+'<rect width="140" height="140" filter="url(#t)"/>')+' 0 0/140px 140px'};
   MXS.tex=document.createElement('style');MXS.tex.id='lspMxTex';
-  MXS.texSet=n=>{if(!MXS.TEX[n])n='leather';MXS.texN=n;const t=MXS.TEX[n];MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+(typeof t==='function'?t():t)+',rgb(var(--gtr2))!important}'};
+  MXS.texSet=n=>{if(!MXS.TEX[n])n='leather';MXS.texN=n;const t=MXS.TEX[n];MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+(typeof t==='function'?t():t)+',rgb(var(--gtr2))!important}'+(n==='leather'?S+'.pr3ng>.fwh{background:linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035)),rgb(var(--gtr2))!important}':'')};/* 10 Dec 17:09 (Ilja): the grab handle's dots got lost in the leather, so the tab stays plain */
   MXS.wst=document.createElement('style');MXS.wst.id='lspMxWw';MXS.wst.textContent=MXS.ww('linear-gradient(#2fc27c,#2fc27c)')}
  /* the level bars write their level (pr3Bar, PR3 block); the well's walls follow in steps of 1/25, only when they move: the cover's edge
     sits at the level (background-position y = level in %, on a cover twice the well's height) */
