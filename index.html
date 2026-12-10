@@ -4961,10 +4961,31 @@ function fmt(v,u){
   return v.toFixed(2);
 }
 const crvF=(t,c)=>{if(!c)return t;const pw=1+Math.abs(c)*4;return c>0?Math.pow(t,pw):1-Math.pow(1-t,pw)};
+/* task TLA (10 Dec 2026): segment shapes. A point's s = the shape of the segment that starts at it: h hold, sc S-curve, st stairs, sn sine, pu pulse;
+   its c (-1..1) then sets the steepness or how many steps / waves. Points without s bend with crvF as before. tlBake turns shaped segments into plain
+   points for 421Thalamus, so the engine and its format stay unchanged. */
+const TLSH={h:'Hold',sc:'S-curve',st:'Stairs',sn:'Sine wave',pu:'Pulse'};
+const tlK=c=>2+Math.round(((+c||0)+1)*3.5),tlNs=c=>2+Math.round(((+c||0)+1)*3);
+function tlShape(t,s,c){t=t<0?0:t>1?1:t;c=+c||0;
+  if(s==='h')return t<1?0:1;
+  if(s==='sc'){const p=1.2+(c+1)*2.5,x=Math.pow(t,p);return x/(x+Math.pow(1-t,p))}
+  if(s==='st'){const n=tlNs(c);return t>=1?1:Math.min(1,Math.floor(t*n)/(n-1))}
+  if(s==='sn')return .5-.5*Math.cos(Math.PI*(2*tlK(c)-1)*t);
+  if(s==='pu'){const x=t*(2*tlK(c)-1)/2;return t>=1?1:(x-Math.floor(x))<.5?0:1}
+  return crvF(t,c)}
+const tlF=(t,a)=>a.s?tlShape(t,a.s,a.c):crvF(t,a.c);
+const tlN=w=>Math.max(14,Math.min(600,Math.ceil(Math.abs(w)/1.5)));
+/* the jumps of a stepped shape, as 0..1 positions in the segment */
+function tlEdges(s,c){const r=[];if(s==='st'){const n=tlNs(c);for(let j=1;j<n;j++)r.push(j/n)}else if(s==='pu'){const m=2*tlK(c)-1;for(let j=1;j<m;j++)r.push(j/m)}return r}
+function tlBake(P){if(!P||!P.some(q=>q&&q.s))return P;const r=[];
+  for(let i=0;i<P.length;i++){const a=P[i],z=P[i+1];if(!a.s||!z){r.push(a);continue}r.push({b:a.b,v:a.v});const L=z.b-a.b;if(L<=1e-9)continue;const at=t=>a.v+(z.v-a.v)*tlShape(t,a.s,a.c);
+    if(a.s==='sc'||a.s==='sn'){const n=a.s==='sn'?Math.min(1024,24*tlK(a.c)):32;for(let k=1;k<n;k++)r.push({b:a.b+L*k/n,v:at(k/n)})}
+    else{const e=Math.min(1e-3,L/1e4);for(const t of tlEdges(a.s,a.c)){r.push({b:a.b+L*t-e,v:at(t-1e-9)});r.push({b:a.b+L*t,v:at(t)})}r.push({b:z.b-e,v:at(1-1e-9)})}}
+  return r}
 const crvC=f=>{f=clamp(f,.03,.97);if(Math.abs(f-.5)<.015)return 0;const pw=f<.5?Math.log(f)/Math.log(.5):Math.log(1-f)/Math.log(.5);const c=clamp((pw-1)/4,0,1);return f<.5?c:-c};
-function envTrace(g,pts,px,py){for(let i=0;i<pts.length;i++){const q=pts[i],p=pts[i-1];if(p&&p.c){const n=14;for(let k=1;k<n;k++){const t=k/n;g.lineTo(px(p.b+(q.b-p.b)*t),py(p.v+(q.v-p.v)*crvF(t,p.c)))}}g.lineTo(px(q.b),py(q.v))}}
-function envHandles(g,pts,px,py,col,minW,sel){const lfHa=clamp((V.ppb-10)/10,0,1);if(lfHa<=0)return;const lfHs=Math.min(3.6,lfAutoDot().r*1.15);g.save();g.globalAlpha*=lfHa;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if((z.b-a.b)*V.ppb<minW)continue;if(sel&&!(sel.has(a)||sel.has(z)))continue;const x=px((a.b+z.b)/2),y=py(a.v+(z.v-a.v)*crvF(.5,a.c));g.beginPath();g.moveTo(x,y-lfHs);g.lineTo(x+lfHs,y);g.lineTo(x,y+lfHs);g.lineTo(x-lfHs,y);g.closePath();g.fillStyle=a.c?col:'rgba(10,11,15,.85)';g.fill();g.strokeStyle=col;g.lineWidth=1;g.stroke()}g.restore()}
-function envAt(pts,b,def){if(!pts||!pts.length)return def;if(b<=pts[0].b)return pts[0].v;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if(b<=z.b)return a.v+(z.v-a.v)*crvF((b-a.b)/Math.max(1e-9,z.b-a.b),a.c)}return pts[pts.length-1].v}
+function envTrace(g,pts,px,py){for(let i=0;i<pts.length;i++){const q=pts[i],p=pts[i-1];if(p&&(p.c||p.s)){const n=p.s?tlN(px(q.b)-px(p.b)):14;for(let k=1;k<n;k++){const t=k/n;g.lineTo(px(p.b+(q.b-p.b)*t),py(p.v+(q.v-p.v)*tlF(t,p)))}}g.lineTo(px(q.b),py(q.v))}}
+function envHandles(g,pts,px,py,col,minW,sel){const lfHa=clamp((V.ppb-10)/10,0,1);if(lfHa<=0)return;const lfHs=Math.min(3.6,lfAutoDot().r*1.15);g.save();g.globalAlpha*=lfHa;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if((z.b-a.b)*V.ppb<minW)continue;if(sel&&!(sel.has(a)||sel.has(z)))continue;const x=px((a.b+z.b)/2),y=py(a.v+(z.v-a.v)*tlF(.5,a));g.beginPath();g.moveTo(x,y-lfHs);g.lineTo(x+lfHs,y);g.lineTo(x,y+lfHs);g.lineTo(x-lfHs,y);g.closePath();g.fillStyle=a.c?col:'rgba(10,11,15,.85)';g.fill();g.strokeStyle=col;g.lineWidth=1;g.stroke()}g.restore()}
+function envAt(pts,b,def){if(!pts||!pts.length)return def;if(b<=pts[0].b)return pts[0].v;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if(b<=z.b)return a.v+(z.v-a.v)*tlF((b-a.b)/Math.max(1e-9,z.b-a.b),a)}return pts[pts.length-1].v}
 const fullBeats=c=>c.dur*S.bpm/60;
 
 /* ---------- undo / save ---------- */
@@ -5495,7 +5516,7 @@ function clickSound(c,dest,w,lvl,kind){const hi=lvl===2,L=((hi?UI.clickHi:UI.cli
     default:{const o=osc('sine',hi?1500:1000);o.connect(g);env(.6,.05);st(o,.06)}}
 }
 function preview(t,p,v){if(!t||t.kind!=='inst')return;if(ib&&ib.t===t){ensureCtx();if(ctx.state!=='running')ctx.resume();synth(ctx,t.inst,prevIn,p,ctx.currentTime,.3,v||.8);return}ensureCtx();if(ctx.state!=='running')ctx.resume();if(!NODES.get(t.id))syncGraph();const N=NODES.get(t.id);if(N){PVCH={triv:true,dest:N.in,in:N.in,end:0};try{synth(ctx,t.inst,N.in,p,ctx.currentTime+.01,.3,v||.8)}finally{PVCH=null}}}
-function schedEnv(param,pts,mapf,def,t0,bFrom,spb,bEnd){const mf0=mapf;mapf=x=>{const v=mf0(x);return Number.isFinite(v)?v:mf0(def)};if(!Number.isFinite(t0)||!Number.isFinite(spb))return;param.setValueAtTime(mapf(envAt(pts,bFrom,def)),t0);let pb=bFrom;for(let i=0;i<pts.length;i++){const q=pts[i];if(q.b<=bFrom||q.b>bEnd)continue;const pv=pts[i-1];if(pv&&pv.c){const n=Math.max(4,Math.min(16,Math.ceil((q.b-pb)*4)));for(let k=1;k<n;k++){const bb=pb+(q.b-pb)*k/n;param.linearRampToValueAtTime(mapf(envAt(pts,bb,def)),t0+(bb-bFrom)*spb)}}param.linearRampToValueAtTime(mapf(q.v),t0+(q.b-bFrom)*spb);pb=q.b}}
+function schedEnv(param,pts,mapf,def,t0,bFrom,spb,bEnd){const mf0=mapf;mapf=x=>{const v=mf0(x);return Number.isFinite(v)?v:mf0(def)};if(!Number.isFinite(t0)||!Number.isFinite(spb))return;param.setValueAtTime(mapf(envAt(pts,bFrom,def)),t0);let pb=bFrom;for(let i=0;i<pts.length;i++){const q=pts[i];if(q.b<=bFrom||q.b>bEnd)continue;const pv=pts[i-1];if(pv&&(pv.c||pv.s)){const n=pv.s?Math.max(16,Math.min(512,Math.ceil((q.b-pb)*48))):Math.max(4,Math.min(16,Math.ceil((q.b-pb)*4)));for(let k=1;k<n;k++){const bb=pb+(q.b-pb)*k/n;param.linearRampToValueAtTime(mapf(envAt(pts,bb,def)),t0+(bb-bFrom)*spb)}}param.linearRampToValueAtTime(mapf(q.v),t0+(q.b-bFrom)*spb);pb=q.b}}
 function clipChain(cx,c,bFrom,t0,dest,spb,useEnv=true){
   const gV=cx.createGain(),pn=cx.createStereoPanner();gV.connect(pn);let last=pn;const E={};if(useEnv)for(const k in c.env||{})if(!(c.envOff&&c.envOff[k]))E[k]=c.env[k];
   if(E.vol&&E.vol.length)schedEnv(gV.gain,E.vol,ENVMAP.vol,ENVDEF.vol,t0,bFrom,spb,c.len);
@@ -7152,7 +7173,7 @@ function aqoToggle(t,k){pushUndo();let off;
   else{off=!aqoEnvOff(t,k);for(const c of t.clips||[]){c.envOff=c.envOff||{};if(off)c.envOff[k]=true;else delete c.envOff[k]}}
   dirty=true;renderHeaders();changed(!/^p:/.test(k));toast((laneInfo(k).name||'Automation')+(off?': automation off':': automation on'))}
 function paRec(id,n,now){const b=curDisp(),t=paOwner(id)||selTrack();S.pauto=S.pauto||{};{const e=PAREG.get(id);if(e){S.pautoL=S.pautoL||{};S.pautoL[id]=e.label}}const pts=S.pauto[id]=S.pauto[id]||[];
-  let s=PASESS.get(id);if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}
+  let s=PASESS.get(id);if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}else if(play.on&&b<s.b-1e-3)s.b=b;
   const lo=Math.min(s.b,b),hi=Math.max(s.b,b);
   for(let i=pts.length-1;i>=0;i--){const q=pts[i].b;if(hi-lo<1e-6?Math.abs(q-b)<1e-6:(q>lo+1e-6&&q<hi-1e-6))pts.splice(i,1)}
   pts.push({b,v:n});pts.sort((a,z)=>a.b-z.b);s.b=b;s.t=now;
@@ -7178,7 +7199,7 @@ function pr4Loop(t){requestAnimationFrame(pr4Loop);if(PR4.t){const d=Math.min(25
 requestAnimationFrame(pr4Loop);
 function pr4S(){return PR4.on&&UI.pr4Lo!==false&&!document.hidden}
 function pr4Skip(k,ms,now){if(!pr4S())return false;now=now||performance.now();if(now-(PR4.l[k]||0)<ms)return true;PR4.l[k]=now;return false}
-function paTick(now){if(now-PAT<(pr4S()&&!MAC.learn&&!(play.on&&S.pauto&&Object.keys(S.pauto).length)?66:33))return;/* task PR4: no automation and no learn: 15 scans a second are enough while the page struggles */PAT=now;const E=pmScan(now);if(play.on&&S.pauto&&Object.keys(S.pauto).length)paApply(now,E)}
+function paTick(now){if(now-PAT<(pr4S()&&!MAC.learn&&!(play.on&&S.pauto&&Object.keys(S.pauto).length)?66:33))return;/* task PR4: no automation and no learn: 15 scans a second are enough while the page struggles */PAT=now;const E=pmScan(now);try{tlTick(now)}catch(e){console.error('task TLA',e)}if(play.on&&S.pauto&&Object.keys(S.pauto).length)paApply(now,E)}
 /* task PM1: paTick's list of parameters is reused between ticks (paEnum built 200+ entries with three closures each, 30
    times a second). pmSig compares the song's structure with the last tick's, without allocating: tracks, names,
    instruments, devices and their parameter counts, macros, the selected track and the device panel's controls (CT). A
@@ -7215,7 +7236,7 @@ function paMenuItems(t,ref){const ids=new Set(Object.keys(S.pauto||{}));for(cons
 function paPrev(id,n){if(play.on)return;const e=PAREG.get(id);if(!e)return;try{e.set(e.spec.v(n))}catch(err){return}PALAST.set(id,n);PASESS.set(id,{b:curDisp(),t:performance.now()});paintAll(document);changed(false)}
 function paHit(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA||!LA.k.startsWith('p:'))return null;const id=LA.k.slice(2),pts=(S.pauto||{})[id]||[];
   let best=-1,bd=1e9;pts.forEach((q,i)=>{const d=Math.hypot(X0+(q.b-V.x)*V.ppb-x,(LA.top+3+(1-q.v)*(LH-6))-y);if(d<7&&d<bd){bd=d;best=i}});
-  let h=-1;const SL=uvAInSel(id)?PSEL.set:null;if(best<0&&SL&&SL.size)h=pts.findIndex((z,i2)=>{if(i2<1)return false;const a=pts[i2-1];if(!(SL.has(a)||SL.has(z)))return false;if((z.b-a.b)*V.ppb<44)return false;return Math.hypot(X0+((a.b+z.b)/2-V.x)*V.ppb-x,(LA.top+3+(1-(a.v+(z.v-a.v)*crvF(.5,a.c)))*(LH-6))-y)<8});
+  let h=-1;const SL=uvAInSel(id)?PSEL.set:null;if(best<0&&SL&&SL.size)h=pts.findIndex((z,i2)=>{if(i2<1)return false;const a=pts[i2-1];if(!(SL.has(a)||SL.has(z)))return false;if((z.b-a.b)*V.ppb<44)return false;return Math.hypot(X0+((a.b+z.b)/2-V.x)*V.ppb-x,(LA.top+3+(1-(a.v+(z.v-a.v)*tlF(.5,a)))*(LH-6))-y)<8});
   return{id,LA,pts,i:best,h}}
 arr.addEventListener('pointerdown',e=>{if(e.button!==0)return;const{x,y}=arrPt(e);const H=paHit(x,y);if(!H){if(PSEL.set.size){PSEL.set=new Set();dirty=true}return}
   e.stopImmediatePropagation();e.preventDefault();UVAS.pt=1;focusArea='arr';
@@ -8684,7 +8705,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.060',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.061',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9301,7 +9322,7 @@ arr.addEventListener('pointermove',e=>{
     const d=snapS(b-ad.b0),sc=ad.sc;if(!d&&!ad.moved)return;if(!ad.pushed){pushUndo();ad.pushed=true}ad.moved=true;
     if(ad.mode==='move'){ftAmDrag(ad,b,e);return}else if(ad.mode==='l'){const ns=clamp(ad.s0+d,0,ad.s0+ad.l0-1);sc.len=ad.s0+ad.l0-ns;sc.start=ns}else sc.len=Math.max(1,ad.l0+d);
     if(S.loopRange&&S.loopRange.id===sc.id)loopSet({id:sc.id,a:sc.start,b:sc.start+sc.len},!!S.loop);dirty=true;return}
-  if(ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3)/(LH-6),dv=z.v-a.v;if(Math.abs(dv)>.02)a.c=Math.round(crvC((vt-a.v)/dv)*100)/100;arr.style.cursor='ns-resize';uvATouch(ad.LA.k,ad.LA.t);return}
+  if(ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3)/(LH-6),dv=z.v-a.v;if(a.s){if(ad.tlY==null){ad.tlY=y;ad.tlC=+a.c||0}a.c=Math.round(clamp(ad.tlC+(ad.tlY-y)/50,-1,1)*100)/100}else if(Math.abs(dv)>.02)a.c=Math.round(crvC((vt-a.v)/dv)*100)/100;arr.style.cursor='ns-resize';uvATouch(ad.LA.k,ad.LA.t);return}
   if(ad.k==='lpt'){const c=ad.c,b=V.x+(x-X0)/V.ppb;ad.q.b=uvHeld(ad,x)?ad.qb0:clamp(uvSnapB(b,e)-c.start,0,c.len);ad.q.v=clamp(1-(y-ad.LA.top-3)/(LH-6),0,1);ad.pts.sort((a2,z)=>a2.b-z.b);uvATouch(ad.LA.k,ad.LA.t);return}
   if(ad.k==='block'){const b=V.x+(x-X0)/V.ppb,dB=snapA(b-ad.b0,e.altKey);let dR=trackAt(y-AY+V.y)-ad.r0;ad.moved=true;
     if(!ad.rip){/* task AK: rows are kept; a row that does not exist blocks the whole row move */const nT=S.tracks.length,lo=Math.min(...ad.items.map(i=>i.ti)),hi=Math.max(...ad.items.map(i=>i.ti));if(lo+dR<0||hi+dR>nT-1){if(!ad.blk){ad.blk=1;toast('There is no track there. The clips stay on their rows.')}dR=ad.dR0||0}else{ad.blk=0;ad.dR0=dR}}
@@ -38494,7 +38515,7 @@ function uvXClip(t,c,y,x0,ov,pk){const th=V.th,top=lfClipTop(th),by=y+2+top,bh=t
 /* everything for the scene: clip contents and the open lanes */
 function uvXBuild(L){const t0=performance.now();UVX.n.build++;const ex=[],lanes=[],th=V.th,end=Math.max(songEnd(),loopEnd())+64;let cut=0;
   for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(HIDT.has(t))continue;const y=TRY[i],pm=PREVMAP&&(!PREVT||PREVT.has(t.id)),ov=!(t.lanes&&t.lanes.length);
-    let pk='';if(ov&&S.pauto)for(const id of dsAutoIds(t)){const p=S.pauto[id];if(p&&p.length)pk+=id+':'+p.length+':'+p.map(q=>q.b+','+q.v+','+(q.c||0)).join(';')+'|'}
+    let pk='';if(ov&&S.pauto)for(const id of dsAutoIds(t)){const p=S.pauto[id];if(p&&p.length)pk+=id+':'+p.length+':'+p.map(q=>q.b+','+q.v+','+(q.c||0)+(q.s||'')).join(';')+'|'}
     for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const r=uvXClip(t,c,y,pm?PREVMAP(c.start):c.start,ov,pk);if(ex.length+r.length>UVX.max){cut++;continue}for(const q of r)ex.push(q)}
     if(!ov)t.lanes.forEach((k,j)=>{const top=y+th+j*LH;lanes.push({y:top,h:LH,color:[0,0,0,.28]});if(/^tk:/.test(k))return;const LI=laneInfo(k),col=gleCol(LI.col),yf=v=>top+3+(1-v)*(LH-6),lw=Math.max(UVX.lw,lfAutoLine()*1.5);
       if(LI.id){if(LI.pts.length)uvXLine(ex,uvXPoly(LI.pts,LI.def,0,end),yf,col,LI.off?.35:1,lw,top+LH,LI.off?.04:.11)}
@@ -49274,7 +49295,7 @@ const NBA={pre:'',sent:'',t:0,busy:false,n:0};
 const NBA_INST=new Set(['ac','i','pl','pc','sf','k','pz','wt','grw']);   /* instruments' knobs whose last name part is the instrument's own key */
 function nbAutoList(){const L=[],solo=S.tracks.some(t=>t.solo),pa=S.pauto||{},M=65;
   const map=f=>{const r=[];for(let j=0;j<M;j++){let v=+f(j/(M-1));if(!isFinite(v))v=0;r.push(Math.round(v*1e6)/1e6)}return r};
-  const pts=P=>{const r=[];for(const q of P)r.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);return r};
+  const pts=P=>{const r=[];for(const q of tlBake(P))r.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);return r};
   for(const id in pa){const P=pa[id];if(!P||!P.length||(typeof aqoOff==='function'&&aqoOff(id)))continue;const sp=id.split(':'),e=PAREG.get(id);let o=null;
     if(id==='m:master')o={n:'@master',k:'gain',map:map(n=>{const m=SPEC_MASTER.v(n);return m<=-60?0:(UI.bitPerfect?1:Math.pow(10,(UI.headroom??-6)/20))*Math.pow(10,m/20)})};
     else{const t=S.tracks.find(x=>String(x.id)===sp[1]);if(!t)continue;const bus=t.kind==='group'||t.kind==='return';
@@ -55873,7 +55894,7 @@ function npRkCosts(L){const out=[];for(const c of L||[]){if(!c){out.push(c);cont
 /* (3) the Rack's Output lane ('f:<track>:<rack>:out') as a volume lane on each playing chain node (an empty rack: its dry node) */
 function npRkOutLanes(){const out=[],pa=S.pauto||{},M=65;
   for(const t of S.tracks){const fl=(t.fx||[]).filter(f=>f&&f.on!==false&&f.type);fl.forEach((f,i)=>{if(f.type!==FTR33.TYPE)return;const P=pa['f:'+t.id+':'+f.id+':out'];if(!P||!P.length||aqoOff('f:'+t.id+':'+f.id+':out'))return;
-    const p=f.p||{},ch=ftF33Chains(p),act=ftF33Act(p),sp=specD(FXDEF[FTR33.TYPE].p.out),pts=[];for(const q of P)pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);
+    const p=f.p||{},ch=ftF33Chains(p),act=ftF33Act(p),sp=specD(FXDEF[FTR33.TYPE].p.out),pts=[];for(const q of tlBake(P))pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);
     const lane=(id,g)=>{const map=[];for(let x=0;x<M;x++){let v=ftF33Db(+sp.v(x/(M-1))||0)*g;if(!isFinite(v))v=0;map.push(Math.round(v*1e6)/1e6)}out.push({n:id,k:'vol',map,pts:pts.slice()})};
     const base=String(t.id)+'~rk'+i;
     if(!ch.length)lane(base+'c',1);else ch.forEach((q,j)=>{if(act[j])lane(base+'c'+j,ftF33Db(q.g??0))})})}
@@ -56540,7 +56561,7 @@ function ftF33MacDom(){const t=curT(),box=typeof fxin!=='undefined'&&fxin;if(!t|
 /* 421Brain: a macro lane becomes one lane per mapped knob, on the chain node */
 function ftF33NbMacLanes(){const out=[],pa=S.pauto||{},M=65;
   for(const t of S.tracks){const fl=(t.fx||[]).filter(f=>f&&f.on!==false&&f.type);fl.forEach((f,i)=>{if(f.type!==FTR33.TYPE)return;const p=f.p||{},ch=ftF33Chains(p),act=ftF33Act(p),mm=ftF33Mm(p);if(!mm.length)return;
-    for(let m=1;m<=FTR33B.N;m++){const P=pa['f:'+t.id+':'+f.id+':m'+m];if(!P||!P.length||aqoOff('f:'+t.id+':'+f.id+':m'+m))continue;const pts=[];for(const q of P)pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);const ms=specD(FXDEF[FTR33.TYPE].p['m'+m]);
+    for(let m=1;m<=FTR33B.N;m++){const P=pa['f:'+t.id+':'+f.id+':m'+m];if(!P||!P.length||aqoOff('f:'+t.id+':'+f.id+':m'+m))continue;const pts=[];for(const q of tlBake(P))pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);const ms=specD(FXDEF[FTR33.TYPE].p['m'+m]);
       for(const q of mm){if(q.m!==m)continue;ch.forEach((c,j)=>{if(!act[j])return;const L=(c.fx||[]).filter(d=>d&&ftF33Ok(d.type)&&d.on!==false&&d.type),di=L.findIndex(d=>d.id===q.d);if(di<0)return;const d=L[di],s=ftF33Spec(d,q.k);if(!s||typeof d.p[q.k]!=='number')return;
         const map=[];for(let x=0;x<M;x++){const mv=clamp((+ms.v(x/(M-1))||0)/100,0,1);let v=+s.v(clamp((+q.lo||0)+((+q.hi||0)-(+q.lo||0))*mv,0,1));if(!isFinite(v))v=0;map.push(Math.round(v*1e6)/1e6)}
         out.push({n:String(t.id)+'~rk'+i+'c'+j,k:'fx',i:di,key:q.k,map,pts})})}}})}
@@ -60074,6 +60095,75 @@ try{SCA.push({id:'auto.simplify',g:'edit',l:'Simplify automation (fewer dots, be
 {const st=document.createElement('style');st.textContent='#asmWin .fwb{overflow:auto}#asmWin .asmw{display:flex;flex-direction:column;gap:7px;padding:10px 12px 12px}#asmWin h5{margin:6px 0 0}#asmWin .asmrr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#asmWin .asmrr small{color:#9aa0ac}#asmWin .asmcv{width:100%;height:96px;border-radius:8px;display:block}#asmWin .asmcnt{font-size:var(--fs1);color:#c9ccd4;min-height:1.2em}#asmWin .evbtn{display:flex;align-items:center;gap:10px}#asmWin .a2r .seg{grid-column:2/4}#asmWin .asmtab{align-self:flex-start}#asmWin .asmtl{display:grid;grid-template-columns:44px 1fr 44px 56px;align-items:center;gap:6px;font-size:var(--fs1)}#asmWin .asmtl output{text-align:right;color:#c9ccd4}#asmWin .asmsv{display:flex;gap:6px}#asmWin .asmnm{flex:1;min-width:0}#asmWin .asmsl{display:flex;flex-direction:column;gap:5px}#asmWin .asmsi{display:grid;grid-template-columns:96px 1fr auto auto;align-items:center;gap:6px;font-size:var(--fs1)}#asmWin .asmsi canvas{width:96px;height:28px;border-radius:5px}#asmWin .asmsi b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}';document.head.appendChild(st)}
 window.ASM_T={fit:asmFit,lane:asmLane,tol:asmTol,open:asmOpen,tool:asmTool,gen:asmGenPts,save:asmSave,drop:asmDrop};
 /* ===== end of task ASM ===== */
+/* ===== task TLA (10 Dec 2026, Ilja): Touch / Latch automation recording with glide back, segment shapes menu, trim handle ===== */
+/* record modes (UI.autoMode): 'write' = as before (writes while a control moves), 'touch' = writes while the hand is on the control
+   (mouse held, a Push 1 knob touched, or a MIDI knob still turning in the last 0.4 s), then glides back to the old line over UI.autoGlide ms;
+   'latch' = from the first move it keeps writing the last value until playback stops. Right-click the record button to pick. */
+var TL={a:new Map(),ptr:false,in:0,T:null};
+addEventListener('pointerdown',()=>{TL.ptr=true},true);
+for(const ev of['pointerup','pointercancel','blur'])addEventListener(ev,()=>{TL.ptr=false},true);
+function tlMode(){const m=UI.autoMode;return m==='touch'||m==='latch'?m:'write'}
+function tlPush(){try{for(const d of CTL.devs.values()){const G=d&&d.p1g;if(G&&G.t&&G.t.some(k=>k!=='pos'))return true}}catch(e){}return false}
+/* the first move of a pass keeps a copy of the old line (the glide target) and punches in cleanly: a dot on the old line just before it */
+{const _p=paRec;paRec=function(id,n,now){
+  try{if(!TL.in&&play.on&&tlMode()!=='write'){const a=TL.a.get(id);if(a)a.t=now;else{const P=(S.pauto||{})[id]||[],old=P.map(q=>Object.assign({},q)),b=curDisp()-.02,s=PASESS.get(id);
+    TL.a.set(id,{t:now,old});if(P.length&&b>0&&!(s&&now-s.t<=350)&&!P.some(q=>Math.abs(q.b-b)<.02)){P.push({b,v:envAt(old,b,n)});P.sort((x,z)=>x.b-z.b)}}}}catch(e){console.error('task TLA',e)}
+  return _p.apply(this,arguments)};try{Object.defineProperty(paRec,'name',{value:'paRec'})}catch(e){}}
+/* glide from the released value back to the old line: the old points in (b, b+glide) go, one point lands on the old line */
+function tlGlide(id,a){const s=PASESS.get(id),pts=(S.pauto||{})[id];if(!s||!pts)return;const b=s.b,n=PALAST.get(id),G=Math.max(0,+(UI.autoGlide??250)||0)/1000*(S.bpm||120)/60;
+  s.t=0;if(G<1e-4||n==null||!a.old.length)return;const tv=envAt(a.old,b+G,n);if(Math.abs(tv-n)<1e-4&&!a.old.some(q=>q.b>b&&q.b<b+G))return;
+  for(let i=pts.length-1;i>=0;i--)if(pts[i].b>b+1e-6&&pts[i].b<b+G+1e-6)pts.splice(i,1);
+  pts.push({b:b+G,v:tv});pts.sort((x,z)=>x.b-z.b);dirty=true;try{const t=paOwner(id);uvATouch('p:'+id,t)}catch(e){}}
+function tlTick(now){const m=tlMode();if(!play.on||m==='write'){if(TL.a.size)TL.a.clear();return}if(!TL.a.size)return;
+  const held=TL.ptr||tlPush();
+  for(const[id,a]of TL.a){const e=PAREG.get(id),n=PALAST.get(id);if(!e||n==null||!S.pauto||!S.pauto[id]||!paArmed(e.owner)){TL.a.delete(id);continue}
+    if(m==='latch'||held||now-a.t<400){if(now-a.t>=25){TL.in=1;try{paRec(id,n,now)}finally{TL.in=0}}}
+    else{TL.a.delete(id);tlGlide(id,a)}}}
+function tlBadge(){const b=$('#bAR');if(!b)return;const m=tlMode();if(m==='write')b.removeAttribute('data-tl');else b.dataset.tl=m==='touch'?'T':'L';
+  b.title='Record automation ('+({write:'Write',touch:'Touch',latch:'Latch'})[m]+'). When on, moving any control in the DAW (fader, knob, pan, device setting) writes an automation lane for it on its track, and it plays back. Right-click: Write, Touch or Latch, and the glide back time.'}
+function tlModeMenu(x,y){const m=tlMode(),g=+(UI.autoGlide??250),set=k=>{UI.autoMode=k;TL.a.clear();saveUI();tlBadge();toast('Automation record mode: '+({write:'Write',touch:'Touch',latch:'Latch'})[k])};
+  openMenu(x,y,[{head:'Automation record mode'},
+    {label:'Write',check:m==='write',sub:'Writes while you move a control. When you stop moving, the old line plays again (as before).',act:()=>set('write')},
+    {label:'Touch',check:m==='touch',sub:'Writes while your hand is on the control (mouse held, Push knob touched). On release it glides back to the old line.',act:()=>set('touch')},
+    {label:'Latch',check:m==='latch',sub:'Starts when you move a control and keeps writing its last value until playback stops.',act:()=>set('latch')},
+    {head:'Glide back after Touch'},...[[0,'Off (jump back)'],[100,'100 ms'],[250,'250 ms'],[500,'500 ms'],[1000,'1 second']].map(([v,l])=>({label:l,check:g===v,act:()=>{UI.autoGlide=v;saveUI();toast('Glide back: '+l)}}))])}
+{const b=$('#bAR');if(b){b.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();tlModeMenu(e.clientX,e.clientY)});setTimeout(tlBadge,0)}
+  const st=document.createElement('style');st.textContent='#bAR[data-tl]::after{content:attr(data-tl);position:absolute;right:-5px;bottom:-5px;min-width:7px;height:8px;padding:0 1px;border-radius:3px;background:#e07a7f;color:#14151a;font:700 7px/8px Inter,system-ui,sans-serif;text-align:center;pointer-events:none}';document.head.appendChild(st)}
+
+/* segment shapes: right-click a parameter lane between two dots (not on a dot) for Curve, Hold, S-curve, Stairs, Sine wave or Pulse.
+   When the segment's dot is selected, every selected dot's segment gets the shape. */
+function tlSeg(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA||!LA.k.startsWith('p:'))return null;const id=LA.k.slice(2),pts=(S.pauto||{})[id]||[];if(pts.length<2)return null;
+  const b=V.x+(x-X0)/V.ppb;let i=pts.findIndex(q=>q.b>b);if(i<1)return null;return{id,LA,pts,a:pts[i-1],z:pts[i]}}
+function tlShapeMenu(cx,cy,G){const{id,pts,a}=G,sel=uvAInSel(id)&&PSEL.set.has(a)?[...PSEL.set].filter(q=>q!==pts[pts.length-1]&&pts.includes(q)):[a],cur=a.s||'',t=paOwner(id);
+  const put=k=>{pushUndo();for(const q of sel){if(k){if(q.s!==k)q.c=0;q.s=k}else{delete q.s;q.c=0}}dirty=true;try{uvATouch('p:'+id,t)}catch(e){}changed(false)};
+  const more=d=>{pushUndo();for(const q of sel)if(q.s)q.c=Math.round(clamp((+q.c||0)+d*(q.s==='st'?1/3:q.s==='sc'?.2:2/7),-1,1)*1000)/1000;dirty=true;try{uvATouch('p:'+id,t)}catch(e){}changed(false)};
+  const it=[{head:sel.length>1?'Shape of '+sel.length+' segments':'Segment shape'},{label:'Curve',check:!cur,sub:'A straight or bent line (drag the diamond to bend it).',act:()=>put('')}];
+  for(const k of Object.keys(TLSH))it.push({label:TLSH[k],check:cur===k,act:()=>put(k)});
+  if(cur){const w=cur==='st'?'steps':cur==='sc'?'steep':cur==='h'?'':'waves';if(w)it.push('-',{label:cur==='sc'?'Steeper':'More '+w,act:()=>more(1)},{label:cur==='sc'?'Softer':'Fewer '+w,act:()=>more(-1)})}
+  openMenu(cx,cy,it)}
+addEventListener('contextmenu',e=>{if(e.target!==arr||(RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);const H=paHit(x,y);if(!H||H.i>=0)return;const G=tlSeg(x,y);if(!G)return;
+  e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,G)},true);
+
+/* trim: a small handle at the left edge of every parameter lane that has dots. Drag it up or down and the whole line moves with it
+   (Shift: stretch it from its middle instead). One undo step per drag. */
+function tlTrimPos(top,vy,pts){const b=V.x+10/V.ppb,v=envAt(pts,b,.5);return{x:X0+10,y:clamp(vy(v),top+8,top+LH-8)}}
+function tlTrimDraw(g,top,vy,LI,col){const pts=LI.pts;if(!pts||!pts.length||LH<18)return;const p=tlTrimPos(top,vy,pts),on=TL.T&&TL.T.id===LI.id;
+  g.save();g.beginPath();g.roundRect?g.roundRect(p.x-5,p.y-8,10,16,4):g.rect(p.x-5,p.y-8,10,16);g.fillStyle=on?col:'rgba(14,15,20,.88)';g.fill();g.strokeStyle=col;g.lineWidth=1.2;g.stroke();
+  g.beginPath();g.moveTo(p.x-2.5,p.y-2.5);g.lineTo(p.x,p.y-5);g.lineTo(p.x+2.5,p.y-2.5);g.moveTo(p.x-2.5,p.y+2.5);g.lineTo(p.x,p.y+5);g.lineTo(p.x+2.5,p.y+2.5);g.strokeStyle=on?'#14151a':col;g.lineWidth=1.3;g.stroke();
+  if(on&&TL.T.lab){g.font='600 10px Inter,system-ui,sans-serif';g.textBaseline='middle';const w=g.measureText(TL.T.lab).width+8;g.fillStyle='rgba(14,15,20,.92)';g.fillRect(p.x+8,p.y-7,w,14);g.fillStyle='#fff';g.fillText(TL.T.lab,p.x+12,p.y)}
+  g.restore()}
+{const _d=paDrawLane;paDrawLane=function(g,w,top,vy,LI,col){_d.apply(this,arguments);if(LI&&LI.id)try{tlTrimDraw(g,top,vy,LI,LI.off?'#8a8d96':col)}catch(e){console.error('task TLA trim',e)}}}
+function tlTrimHit(x,y){if(x<X0||x>X0+18)return null;const LA=laneAt(x,y);if(!LA||!LA.k.startsWith('p:')||LH<18)return null;const id=LA.k.slice(2),pts=(S.pauto||{})[id];if(!pts||!pts.length)return null;
+  const p=tlTrimPos(LA.top,v=>LA.top+3+(1-v)*(LH-6),pts);return Math.abs(x-p.x)<=7&&Math.abs(y-p.y)<=10?{id,LA,pts}:null}
+addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);if(!H)return;e.preventDefault();e.stopImmediatePropagation();
+  pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const o=H.pts.map(q=>q.v),m=(Math.min(...o)+Math.max(...o))/2;TL.T={id:H.id,pts:H.pts,o,m,y0:y,t:H.LA.t,lab:'0%'};dirty=true},true);
+addEventListener('pointermove',e=>{const T=TL.T;if(!T){if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e);if(tlTrimHit(x,y))arr.style.cursor='ns-resize'}return}
+  const{y}=arrPt(e),dv=-(y-T.y0)/Math.max(1,LH-6);
+  if(e.shiftKey){const k=Math.max(0,1+dv*2);T.pts.forEach((q,i)=>{q.v=clamp(T.m+(T.o[i]-T.m)*k,0,1)});T.lab='×'+k.toFixed(2)}
+  else{T.pts.forEach((q,i)=>{q.v=clamp(T.o[i]+dv,0,1)});T.lab=(dv>=0?'+':'')+Math.round(dv*100)+'%'}
+  dirty=true;try{uvATouch('p:'+T.id,T.t)}catch(err){}try{paPrev(T.id,envAt(T.pts,curDisp(),.5))}catch(err){}},true);
+addEventListener('pointerup',()=>{if(!TL.T)return;const T=TL.T;TL.T=null;dirty=true;try{uvATouch('p:'+T.id,T.t)}catch(e){}changed(false)},true);
+/* ===== end of task TLA ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
