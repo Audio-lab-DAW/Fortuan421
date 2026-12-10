@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.012',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.013',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -28723,6 +28723,33 @@ function dvgTick(now){const fi=document.getElementById('fxin'),fo=fi&&(typeof lt
   if(DVG.flats.size&&(dvLive||dvHot||dvSettle)&&now-DVG.fT>(dvLive?50:500)){DVG.fT=now;const fr=DVG.fr||new Set();DVG.fN=(DVG.fN||0)+1;for(const k of DVG.flats.keys()){if(dvLive&&!fr.has(k)&&!(dvHot&&DVG.fN%2===0))continue;DVG.g.markFlatDirty(k);DVG.n.flatDirty++}}
   DVG.g.render(now)}
 {const _gt=glfTick;glfTick=function(now){const r=_gt.apply(this,arguments);try{dvgTick(now)}catch(e){if(!DVG.err){DVG.err=1;console.error('AudioLab glass engine (devices)',e)}}return r}}
+/* ===== task GX (10 Dec 2026, Ilja: "one blur engine for everywhere, the same, CPU light"): the glass engines as one system =====
+   One look and one settings path for every glass surface: the docked panels (#glassCv), the devices panel (.dvgCv) and the floating windows,
+   sheets and menus (.glfCv layers) follow the same level, lens, frosting, UI size and the same clear-mix table (GF_K) at once (gxApply).
+   They stay three outputs of the same engine code because they sit at three depths of the page; one shared WebGL canvas would need a
+   full-size copy on the graphics card for every output and frame.
+   GX.info() = what runs. */
+const GX={};
+/* Pre-rendered style for the page copies behind windows (UVP): a copy is painted from each element's computed style. The values it reads are kept
+   per element while its class, inline style and parent's values stay the same, so a repaint after a text change (clock, meters, values) reads
+   no styles again. A full repaint (every UVP.fullEvery ms, or after a scroll or a bigger change) reads everything fresh. UI.gxCs=false = old. */
+const GXCS={ep:0,id:0,full:0,every:8,n:{hit:0,miss:0},P:['display','visibility','opacity','backgroundColor','borderTopLeftRadius','backgroundImage','borderTopWidth','borderTopColor','color','fontStyle','fontWeight','fontSize','fontFamily','paddingLeft','overflow']};
+function gxCS(e){const gcs=GXCS.real;if(!(e instanceof HTMLElement))return gcs(e);const p=e.parentElement,pk=p&&p._gxk?p._gxk:'',k=GXCS.ep+'|'+e.className+'|'+(e.getAttribute('style')||'')+'|'+(e.hidden?1:0)+'|'+pk;
+  if(e._gxq===k&&e._gxs){GXCS.n.hit++;return e._gxs}GXCS.n.miss++;const cs=gcs(e),o={};for(const q of GXCS.P)o[q]=cs[q];e._gxs=o;e._gxq=k;e._gxk='s'+(++GXCS.id);return o}
+{const _pp=uvPPaint;uvPPaint=function(T,regs){if(UI.gxCs===false)return _pp.apply(this,arguments);if(!regs&&++GXCS.full%GXCS.every===0)GXCS.ep++;GXCS.real=window.getComputedStyle;window.getComputedStyle=gxCS;try{return _pp.apply(this,arguments)}finally{window.getComputedStyle=GXCS.real}}}
+/* the blur size of the small 2D blurs (track header strip over the ruler) per Frosting, Light = as before */
+function gxFr(){try{return{light:1,regular:1.8,heavy:3}[gleBlur()]||1}catch(e){return 1}}
+/* one settings path: level, lens and frosting reach the devices glass at once too (before, only on its next hover or scroll) */
+function gxApply(){try{const g=DVG.g;if(g){const lv=GLE.lv==='light'?'light':'glass';if(DVG.lv!==GLE.lv){DVG.lv=GLE.lv;g.setLevel(lv)}if(DVG.lens!==gleLens()){DVG.lens=gleLens();g.setLensPreset(DVG.lens)}if(DVG.blur!==gleBlur()){DVG.blur=gleBlur();g.setBlurPreset(DVG.blur)}dvgDirty()}}catch(e){}
+  try{GLF.cand=null}catch(e){}GXCS.ep++;dirty=true}
+{const _ga=gleApply;gleApply=function(){const r=_ga.apply(this,arguments);gxApply();return r}}
+/* a theme or UI size change reads every style fresh */
+if(typeof tmApply==='function'){const _t=tmApply;tmApply=function(){GXCS.ep++;return _t.apply(this,arguments)}}
+{const _s=applyScale;applyScale=function(){GXCS.ep++;return _s.apply(this,arguments)}}
+GX.info=()=>{const E=[['docked panels',GLE.g],['devices panel',DVG.g],...GLF.L.map((L,i)=>['windows and menus, layer '+(i+1),L&&L.g])];
+  return{level:GLE.lv,lens:gleLens(),frosting:gleBlur(),clear:{window:uvPClr('window'),headers:uvHgClr()},outputs:E.filter(x=>x[1]).map(([k,g])=>k+': '+g.info.width+'x'+g.info.height+' @'+g.info.dpr+(g.info.mode!=='gl'?' ('+g.info.mode+')':'')),
+    styleCache:{on:UI.gxCs!==false,...GXCS.n}}};
+/* ===== end of task GX ===== */
 /* ===== settings step S8 (task ST-S8), v0.275: scope, the marks and the Project group =====
    docs/settings-round-1.md (D5c): a small mark on each row says where a setting lives: "project" (kept in this song and its .audiolab file),
    "computer" (belongs to this machine: audio devices, rate, buffer, the DAC page, interface size) and "new" (the starting value for new
@@ -54377,7 +54404,7 @@ function lfHrFeed(){const g=GLE.g;if(g&&LFHR.eng!==g){LFHR.eng=g;const u=g.updat
   const dpr=window.devicePixelRatio||1,dz=dpr*ZOOM,W=arr.width/dz,hw=Math.min(W,HDRW),x=UI.tracksRight?W-hw:0,cw=Math.max(2,Math.round(hw*dpr)),ch=Math.max(2,Math.round(hh*dpr));
   if(el.width!==cw||el.height!==ch){el.width=cw;el.height=ch}el.style.cssText='display:block;top:'+t0+'px;height:'+hh+'px';
   const c=LFHR.g,p=4;c.setTransform(1,0,0,1,0,0);c.filter='none';c.globalAlpha=1;c.fillStyle=TH.bg||'#0c0e10';c.fillRect(0,0,cw,ch);
-  try{c.filter='blur('+(1.6*dpr).toFixed(1)+'px) saturate(1.3)';c.drawImage(arr,(x-p)*dz,(TY+t0-p)*dz,(hw+2*p)*dz,(hh+2*p)*dz,-p*dpr,-p*dpr,(hw+2*p)*dpr,(hh+2*p)*dpr)}catch(e){}
+  try{c.filter='blur('+(1.6*dpr*gxFr()).toFixed(1)+'px) saturate(1.3)'/* task GX */;c.drawImage(arr,(x-p)*dz,(TY+t0-p)*dz,(hw+2*p)*dz,(hh+2*p)*dz,-p*dpr,-p*dpr,(hw+2*p)*dpr,(hh+2*p)*dpr)}catch(e){}
   c.filter='none';c.fillStyle='rgba(12,14,19,.36)';c.fillRect(0,0,cw,ch)}
 {const _f=gleFeed;gleFeed=function(){const r=_f.apply(this,arguments);try{lfHrFeed()}catch(e){}return r}}
 {const st=document.createElement('style');st.textContent='#hdrcol #lfhrb{position:absolute;left:0;width:100%;display:none;pointer-events:none}'
