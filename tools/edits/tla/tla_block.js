@@ -47,26 +47,61 @@ function tlShapeMenu(cx,cy,G){const{id,pts,a}=G,sel=uvAInSel(id)&&PSEL.set.has(a
 addEventListener('contextmenu',e=>{if(e.target!==arr||(RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);const H=paHit(x,y);if(!H||H.i>=0)return;const G=tlSeg(x,y);if(!G)return;
   e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,G)},true);
 
-/* trim: a small handle on the line just right of the lane's first dot. Drag it up or down and the whole line moves with it
-   (Shift: stretch it from its middle instead). One undo step per drag. It sits at a song position (not a screen position), so the
-   arrangement's tile cache never copies it (v1.061 drew it at the screen's left edge: ghost copies when scrolled before the song start). */
-function tlTrimPos(top,vy,pts){const b=Math.max(0,pts[0].b)+12/V.ppb,v=envAt(pts,b,.5);return{x:X0+(b-V.x)*V.ppb,y:clamp(vy(v),top+8,top+LH-8)}}
-function tlTrimDraw(g,top,vy,LI,col){const pts=LI.pts;if(!pts||!pts.length||LH<18)return;const p=tlTrimPos(top,vy,pts),on=TL.T&&TL.T.id===LI.id;
-  g.save();g.beginPath();g.roundRect?g.roundRect(p.x-5,p.y-8,10,16,4):g.rect(p.x-5,p.y-8,10,16);g.fillStyle=on?col:'rgba(14,15,20,.88)';g.fill();g.strokeStyle=col;g.lineWidth=1.2;g.stroke();
-  g.beginPath();g.moveTo(p.x-2.5,p.y-2.5);g.lineTo(p.x,p.y-5);g.lineTo(p.x+2.5,p.y-2.5);g.moveTo(p.x-2.5,p.y+2.5);g.lineTo(p.x,p.y+5);g.lineTo(p.x+2.5,p.y+2.5);g.strokeStyle=on?'#14151a':col;g.lineWidth=1.3;g.stroke();
-  if(on&&TL.T.lab){g.font='600 10px Inter,system-ui,sans-serif';g.textBaseline='middle';const w=g.measureText(TL.T.lab).width+8;g.fillStyle='rgba(14,15,20,.92)';g.fillRect(p.x+8,p.y-7,w,14);g.fillStyle='#fff';g.fillText(TL.T.lab,p.x+12,p.y)}
-  g.restore()}
-/* nothing before the song start: the lane's line and fill begin at beat 0 */
+/* trim (Ilja, 10 Dec): a small handle just LEFT of each automation's first dot, outside the line, in the lane's colour, joined to the
+   first dot by a short stub. Every parameter lane and every clip's envelope has one. Drag it up or down and the whole line moves
+   (Shift: stretch from its middle). One undo step per drag. Handles sit at song positions, never screen positions: the arrangement's
+   tile cache copies by song position (v1.061 ghosted). Before the song start a handle may sit in the empty space. */
+/* every handle of lane j of track t (top = lane top on screen): parameter lane = one, clip envelope lane = one per clip with dots */
+function tlLaneHs(t,k,top,w){const out=[],vy=v=>top+3+(1-v)*(LH-6),Y=v=>clamp(vy(v),top+8,top+LH-8);
+  if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const x=X0+(pts[0].b-V.x)*V.ppb;out.push({t,k,id,pts,x:x-9,fx:x,y:Y(pts[0].v),fy:vy(pts[0].v),off:aqoOff(id)})}}
+  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const x=x0+pts[0].b*V.ppb;out.push({t,k,c,pts,x:x-9,fx:x,y:Y(pts[0].v),fy:vy(pts[0].v),off:!!(c.envOff&&c.envOff[k])})}
+  return out}
+function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
+function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y;
+  g.beginPath();g.moveTo(x+4,y);g.lineTo(H.fx-2,H.fy);g.strokeStyle=col;g.globalAlpha=.7;g.lineWidth=1.2;g.stroke();g.globalAlpha=1;
+  g.beginPath();g.roundRect?g.roundRect(x-4.5,y-8,9,16,4):g.rect(x-4.5,y-8,9,16);g.fillStyle=on?col:col+'33';g.fill();g.strokeStyle=col;g.lineWidth=1.2;g.stroke();
+  g.beginPath();g.moveTo(x-2.2,y-2.5);g.lineTo(x,y-4.8);g.lineTo(x+2.2,y-2.5);g.moveTo(x-2.2,y+2.5);g.lineTo(x,y+4.8);g.lineTo(x+2.2,y+2.5);g.strokeStyle=on?'#14151a':col;g.lineWidth=1.3;g.stroke();
+  if(on&&TL.T.lab){g.font='600 10px Inter,system-ui,sans-serif';g.textBaseline='middle';const tw=g.measureText(TL.T.lab).width+8;g.fillStyle='rgba(14,15,20,.92)';g.fillRect(x-tw-8,y-7,tw,14);g.fillStyle='#fff';g.fillText(TL.T.lab,x-tw-4,y)}}
+/* nothing before the song start on parameter lanes: the line and fill begin at beat 0 */
 {const _d=paDrawLane;paDrawLane=function(g,w,top,vy,LI,col){const x0=X0+(0-V.x)*V.ppb;if(x0>=w)return;g.save();if(x0>X0){g.beginPath();g.rect(x0,top,w-x0,LH);g.clip()}
-  try{_d.apply(this,arguments);if(LI&&LI.id)tlTrimDraw(g,top,vy,LI,LI.off?'#8a8d96':col)}catch(e){console.error('task TLA trim',e)}finally{g.restore()}}}
-function tlTrimHit(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA||!LA.k.startsWith('p:')||LH<18)return null;const id=LA.k.slice(2),pts=(S.pauto||{})[id];if(!pts||!pts.length)return null;
-  const p=tlTrimPos(LA.top,v=>LA.top+3+(1-v)*(LH-6),pts);if(p.x<X0+4)return null;return Math.abs(x-p.x)<=7&&Math.abs(y-p.y)<=10?{id,LA,pts}:null}
-addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);if(!H)return;e.preventDefault();e.stopImmediatePropagation();
-  pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const o=H.pts.map(q=>q.v),m=(Math.min(...o)+Math.max(...o))/2;TL.T={id:H.id,pts:H.pts,o,m,y0:y,t:H.LA.t,lab:'0%'};dirty=true},true);
-addEventListener('pointermove',e=>{const T=TL.T;if(!T){if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e);if(tlTrimHit(x,y))arr.style.cursor='ns-resize'}return}
+  try{_d.apply(this,arguments)}finally{g.restore()}}}
+/* after the lanes: the move grip on top of each clip envelope, then every trim handle (on top, so the clip clip-rects never cut them) */
+{const _d=drawLanes;drawLanes=function(g,w,h){_d.apply(this,arguments);if(LH<18)return;try{tlEachLane(h,(t,k,top)=>{const col0=dsAutoCol(k);g.save();g.beginPath();g.rect(X0,top,w-X0,LH);g.clip();
+    if(!k.startsWith('p:'))for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=Math.max(X0,X0+(c.start-V.x)*V.ppb),x1=Math.min(w,X0+(c.start+c.len-V.x)*V.ppb);if(x1<=x0)continue;
+      const mv=TL.E&&TL.E.cur&&TL.E.cur.c===c&&TL.E.cur.k===k;g.fillStyle=(c.envOff&&c.envOff[k]?'#8a8d96':col0)+(mv?'cc':'55');g.fillRect(x0,top+1,x1-x0,3)}
+    for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()})}catch(e){console.error('task TLA handles',e)}}}
+function tlTrimHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA)return null;for(const H of tlLaneHs(LA.t,LA.k,LA.top,1e9))if(Math.abs(x-H.x)<=6&&Math.abs(y-H.y)<=10)return H;return null}
+/* the move grip: the top 6 px of a clip's envelope (like a clip's title), not on a dot */
+function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>6)return null;const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b);const pts=c&&c.env&&c.env[LA.k];if(!pts||!pts.length)return null;
+  const x0=X0+(c.start-V.x)*V.ppb;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+(1-q.v)*(LH-6)-y)<7))return null;return{LA,c,k:LA.k,pts,b}}
+addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
+  if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const o=H.pts.map(q=>q.v),m=(Math.min(...o)+Math.max(...o))/2;TL.T={id:H.id,k:H.k,pts:H.pts,o,m,y0:y,t:H.t,lab:'0%'};dirty=true;return}
+  const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
+  TL.E={c:G.c,k:G.k,t:G.LA.t,p0:G.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,go:false,cur:null,tmp:[]};arr.style.cursor='grabbing'},true);
+/* clip envelope move: the envelope follows the pointer to any clip on any track (lane under the pointer, else the same kind of lane,
+   shown live on that track while dragging); Alt copies. Every move starts again from the copies taken at pointer down. */
+function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)return;E.go=true}
+  if(E.cur){E.cur.c.env[E.cur.k]=E.cur.orig.map(q=>Object.assign({},q))}E.c.env[E.k]=E.p0.map(q=>Object.assign({},q));E.cur=null;
+  const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=S.tracks[ti];let k2=E.k,LA=laneAt(x,y);if(LA&&LA.t===tt&&!LA.k.startsWith('p:'))k2=LA.k;
+  for(const r of E.tmp.splice(0))if(r.t!==tt||r.k!==k2){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);E.re=1}else E.tmp.push(r);
+  if(tt&&!HIDT.has(tt)&&tt.clips&&tt.clips.length&&!(tt.lanes||[]).includes(k2)){tt.lanes=[...(tt.lanes||[]),k2];E.tmp.push({t:tt,k:k2});E.re=1}
+  if(E.re){E.re=0;layoutRows();renderHeaders()}
+  const db=snapA(b-E.b0,false),tc=tt&&laneClip(tt,b);dirty=true;try{uvATouch(E.k,E.t)}catch(er){}if(!tc)return;
+  const sh=E.c.start-tc.start+db,mv=E.p0.map(q=>Object.assign({},q,{b:q.b+sh})).filter(q=>q.b>=-1e-6&&q.b<=tc.len+1e-6);
+  if(!(e&&e.altKey)&&!(tc===E.c&&k2===E.k))E.c.env[E.k]=[];
+  const base=tc===E.c&&k2===E.k?[]:((tc.env&&tc.env[k2])||[]);E.cur={c:tc,k:k2,orig:base.map(q=>Object.assign({},q))};
+  if(mv.length){const lo=mv[0].b,hi=mv[mv.length-1].b;tc.env=tc.env||{};tc.env[k2]=[...base.filter(q=>q.b<lo-1e-6||q.b>hi+1e-6),...mv].sort((a,z)=>a.b-z.b)}
+  else{tc.env=tc.env||{};tc.env[k2]=base.slice()}
+  try{uvATouch(k2,tt)}catch(er){}}
+addEventListener('pointermove',e=>{if(TL.E){const{x,y}=arrPt(e);try{tlEnvMove(x,y,e)}catch(er){console.error('task TLA move',er)}return}
+  const T=TL.T;if(!T){if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e);if(tlTrimHit(x,y))arr.style.cursor='ns-resize';else if(tlGripHit(x,y))arr.style.cursor='grab'}return}
   const{y}=arrPt(e),dv=-(y-T.y0)/Math.max(1,LH-6);
   if(e.shiftKey){const k=Math.max(0,1+dv*2);T.pts.forEach((q,i)=>{q.v=clamp(T.m+(T.o[i]-T.m)*k,0,1)});T.lab='×'+k.toFixed(2)}
   else{T.pts.forEach((q,i)=>{q.v=clamp(T.o[i]+dv,0,1)});T.lab=(dv>=0?'+':'')+Math.round(dv*100)+'%'}
-  dirty=true;try{uvATouch('p:'+T.id,T.t)}catch(err){}try{paPrev(T.id,envAt(T.pts,curDisp(),.5))}catch(err){}},true);
-addEventListener('pointerup',()=>{if(!TL.T)return;const T=TL.T;TL.T=null;dirty=true;try{uvATouch('p:'+T.id,T.t)}catch(e){}changed(false)},true);
+  dirty=true;try{uvATouch(T.k,T.t)}catch(err){}if(T.id)try{paPrev(T.id,envAt(T.pts,curDisp(),.5))}catch(err){}},true);
+addEventListener('pointerup',()=>{if(TL.E){const E=TL.E;TL.E=null;arr.style.cursor='';
+    if(!E.go){/* a click on the grip: nothing moved */}else if(!E.cur){E.c.env[E.k]=E.p0;for(const r of E.tmp)r.t.lanes=r.t.lanes.filter(q=>q!==r.k);if(E.tmp.length){layoutRows();renderHeaders()}toast('Envelope not moved: drop it on a clip')}
+    else{const n=E.cur.c===E.c&&E.cur.k===E.k?'':' to '+(S.tracks.find(t=>(t.clips||[]).includes(E.cur.c))||{}).name;for(const r of E.tmp)if(r.k!==E.cur.k||!(r.t.clips||[]).includes(E.cur.c)){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);layoutRows();renderHeaders()}if(n)toast('Envelope moved'+n)}
+    dirty=true;changed(true);return}
+  if(!TL.T)return;const T=TL.T;TL.T=null;dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
 /* ===== end of task TLA ===== */

@@ -50,3 +50,4 @@ v1.073: no more page freezes of 0.5 to 7 s while the loudness Map (or an export)
 v1.074: Automation editor redesign: title and coloured track/parameter chips in one row (no header bar), real tabs (Shape generator left, Editor right), separate range pills with a bars dropdown, Length and Cycles with Custom sliders (cycles per bar or Hz), fixed size that fits the content.
 v1.075: automation lanes start at the song start (no line in the empty space before it), and the trim handle sits once on the line just right of the first dot (no more ghost copies when scrolled left).
 v1.076: Push 1 Volume and Pan & Send buttons no longer pulse while the Mixer is closed; only the active one glows while it is open.
+v1.077: clip envelopes can be picked up by the bar on their top and dropped on any clip of any track (shown live on that track while dragging, Alt copies); every automation has its trim handle just left of its first dot, in its colour.
