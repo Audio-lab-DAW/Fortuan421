@@ -42,6 +42,7 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
       // lights while the device browser is open: Device pulses, other buttons dark; after closing: back
       press(110); if (!B()) press(110); out.length = 0; await wait(900); const cc = n => out.filter(a => (a[0] & 0xF0) === 0xB0 && a[1] === n).map(a => a[2]);
       R.devPulse = [...new Set(cc(110))]; R.playDark = cc(85).slice(-1)[0]; R.sceneDark = cc(36).slice(-1)[0]; R.selLit = cc(48).slice(-1)[0]; R.arrowLit = cc(47).slice(-1)[0]; const pads = {}; for (const [i, v] of d.p1.brP || []) pads[36 + i] = v; R.padPic = [7,6,5,4,3,2,1,0].map(y => [0,1,2,3,4,5,6,7].map(x => String(pads[36 + y * 8 + x] ?? '.').padStart(2)).join(' '));
+      { const i0 = B().i; pf.msg(d, [0x90, 36 + 4 * 8 + 3, 100]); pf.msg(d, [0x80, 36 + 4 * 8 + 3, 0]); R.padPick = [i0, B().i, T.ib().sel]; pf.msg(d, [0x90, 36 + 6 * 8 + 0, 100]); R.padGrp = lines()[1].slice(0, 17) + '|' + lines()[2].slice(0, 17) }
       out.length = 0; press(47); R.padMoves = out.filter(a => a[0] === 0x90).length;
       out.length = 0; press(110); await wait(600); R.closedDev = [...new Set(cc(110))]; R.playBack = cc(85).slice(-1)[0]; R.padsBack = out.filter(a => a[0] === 0x90 && a[1] >= 36).length;
       // Browse: presets of the current device
