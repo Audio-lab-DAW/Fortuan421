@@ -8677,7 +8677,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.037',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.038',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -43182,10 +43182,10 @@ function frame0(now){if(EXFZ){cpuFrame(0);return}fpsTrack(now);{const cap=+UI.fp
   if(FOLR&&UI.followResume!==false&&play.on&&!UI.follow&&performance.now()-Math.max(FOLR,LWH)>3500){FOLR=0;UI.follow=true;LFF={d:null,off:0,t0:0};dirty=true}
   if(SUBPX!==SUBAP){SUBAP=SUBPX;API4T=1}/* task API 4a: SUBAP now (the playhead reads it), the style after the drawing */
   const g30=pr3G30(now-LG30>=33);/* task PR3: with the Mixer open, the Mixer's own draw frames */if(g30)LG30=now;PAMAP.fo=!paD0;/* things inside glass panels (time display, meters, device pictures) update 30 times a second: every update makes the whole panel's glass recalculate. The playhead in the open arrangement keeps the full screen rate. */
-  const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3)||(typeof ifgBusy==='function'&&ifgBusy(now)),calm=!busy&&now-LINT>3000&&!(typeof ifgFront==='function'&&ifgFront())/* task IFG */,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31)&&pr3Cv();/* task PR3: with the Mixer open, on the frames between the Mixer's drawing frames */if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate *//* task PFX: the device pictures first, before this frame's DOM writes: setting a canvas font flushes the page's style, and that flush is cheap only while nothing is dirty yet (UI.pfxOrd=false = old order) */const PFXO=UI.pfxOrd!==false;if(vz&&PFXO){drawViz();drawKick();drawPads();drawIV()}
+  const busy=play.on||LIVE.size>0||now-LINT<2500||(ctx&&ctx.currentTime-LHIT<3)||(typeof ifgBusy==='function'&&ifgBusy(now)),calm=!busy&&now-LINT>3000&&!(typeof ifgFront==='function'&&ifgFront())/* task IFG */,vz=now-LVZ>=(calm?500:UI.lite?33:busy?15:31)&&pr3Cv();/* task PR3: with the Mixer open, on the frames between the Mixer's drawing frames */if(vz)LVZ=now;/* calm = nothing plays and the mouse has rested for 6 s: the visualisers and the logo stop repainting, so the glass above and around them is not recalculated 30 times a second for a picture that does not change *//* visualisers by time (~60 fps), not by frame, so a 240 Hz screen doesn't do 4× the analyser work; the playhead, dragging and meters run at the full screen rate *//* task PFX: the device pictures first, before this frame's DOM writes: setting a canvas font flushes the page's style, and that flush is cheap only while nothing is dirty yet (UI.pfxOrd=false = old order) */const PFXO=UI.pfxOrd!==false;if(vz&&PFXO){drawViz();drawKick();drawPads();drawIV()}if(window.MXK_HOOKS&&MXK_HOOKS.early())drawMixer();/* task MXK: the Mixer first too */
   if(dirty||phd){const full=dirty;dirty=false;drawArr(!full);if(g30||full&&!paMapSkip())drawMap(!full);drawPR();if(full||g30){const b=curDisp(),bar=Math.floor(b/4)+1,bt=Math.floor(b%4)+1,six=Math.floor((b%1)*4)+1,tk=Math.floor(((b*4)%1)*120),sec=secOf(b);
     ltTx($('#posBars'),barsStr(b));ltTx($('#locL'),barsStr(loopA()));ltTx($('#locR'),barsStr(loopB()));locSecs();ltTx($('#posTime'),stClk(sec));dsT1Tick(b)}}/* task API 4a: the shift written after the drawing, so drawArr's font set forces no restyle */if(API4T){API4T=0;arr.style.transform=SUBPX?`translate3d(${(-SUBPX).toFixed(3)}px,0,0)`:(arr._pr3h?'translate3d(0px,0,0)':'')/* task PR3 */}
-if(vz&&!PFXO){drawViz();drawKick();drawPads();drawIV()}drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5&&pr3Mt()){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
+if(vz&&!PFXO){drawViz();drawKick();drawPads();drawIV()}if(!(window.MXK_HOOKS&&MXK_HOOKS.done()))drawMixer();if(typeof vnWinDraw==='function')vnWinDraw();if(now-LATM>=33){LATM=now;if(!calm)drawAtom(performance.now());hxTick()}if(0&&vz&&!$('#set').hidden&&!(UI.lite&&document.getElementById('navAtomC')?.dataset.done)){/* the Settings logo has its own steady loop now (setLoop) */if(UI.lite)document.getElementById('navAtomC')&&(document.getElementById('navAtomC').dataset.done=1);const nc=document.getElementById('navAtomC');if(nc)paintAtom(nc,132,Math.min(2.5,devicePixelRatio||1)*ZOOM,AT.big,AT.reduce?2:performance.now()/1000)}if(now-LM30>=7.5&&pr3Mt()){/* level meters: up to 120 times a second, showing the level of this instant (no smoothing), with a peak line that holds for a second */const d3=Math.min(.1,(now-LM30)/1000);LM30=now;meters(d3);trackMeters(d3);miniMeter()}if(g30){patNow();playGlow()}if(vz){drawIBLive();if(GRIDT)drawGridBig();drawGridLink()}
   {const wk=performance.now()-_w0;FPS.js=FPS.js==null?wk:FPS.js*.95+wk*.05;cpuFrame(wk)}
 }
 (function boxSettings(){document.querySelectorAll('#setBody section').forEach(sec=>{let box=null;for(const el of [...sec.children]){if(el.tagName==='H4'&&box&&/^(Blur|Edge light|Refraction|File name|Format)$/.test(el.textContent)){el.classList.add('sub');box.appendChild(el)}else if(el.tagName==='H4'){box=document.createElement('div');if(el.textContent==='Transparency'){const t=document.createElement('div');t.className='sboxT';t.textContent='Glass';box.appendChild(t);el.classList.add('sub')}box.className='sbox';sec.insertBefore(box,el);box.appendChild(el)}else if(box)box.appendChild(el)}})})();
@@ -54434,7 +54434,7 @@ function lfHgWith(slot,fn){if(!UI.hczCmp||slot===LFHG.cur)return fn();const prev
   else{LFHG.force=lfHgHdr();try{r=lfHgWith(LFHG.force,()=>_l.apply(t,a))}finally{LFHG.force=f}}
   try{ufGdGuides()}catch(e){}return r}}
 {const _a=ufGdApply;ufGdApply=function(root){if(root&&root!==hdrin)return _a.apply(this,arguments);const a=arguments,t=this,f=LFHG.force;LFHG.force=lfHgHdr();try{return lfHgWith(LFHG.force,()=>_a.apply(t,a))}finally{LFHG.force=f}}}
-{const _u=ufSmSync;ufSmSync=function(){const was=hdrin.classList.contains('ufsm'),r=_u.apply(this,arguments);if(UI.hczCmp&&was!==hdrin.classList.contains('ufsm')&&!LFHG.rhq){LFHG.rhq=setTimeout(()=>{LFHG.rhq=0;try{renderHeaders()}catch(e){console.error(e)}},0)}return r}}
+{const _u=ufSmSync;ufSmSync=function(){const was=hdrin.classList.contains('ufsm'),r=_u.apply(this,arguments);if(UI.hczCmp&&was!==hdrin.classList.contains('ufsm')&&!LFHG.rhq){LFHG.rhq=setTimeout(()=>{LFHG.rhq=0;try{if(window.MXK_HOOKS)MXK_HOOKS.hdrOnly(renderHeaders);else renderHeaders()}catch(e){console.error(e)}},0)/* task MXK: the Mixer did not change */}return r}}
 /* the switch */
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#hczEd [data-hgm]');if(!b)return;e.stopPropagation();const v=b.dataset.hgm;
   if(v==='cmp'&&!UI.hczCmp){UI.hczCmp={hcz:UI.hcz?JSON.parse(JSON.stringify(UI.hcz)):undefined,hcz2:JSON.parse(JSON.stringify(lfHg2()))};saveUI()}
@@ -59226,6 +59226,47 @@ const TNT={k:null,g:null};
 /* ===== end task TNT ===== */
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
+/* ===== task MXK (Ilja, 10 Dec 2026): Mixer drawing and the zoom stalls, from the 1.033 report + trace (28 fps, Mixer open, playing).
+   Inserted by tools/perf/mxk/mxk_edit.py. Same look, same behaviour; each part has a switch (UI.<name>=false = as before, at once):
+   1  UI.mxkDw  Chromium brings the page's styles up to date on every canvas ctx.font write. drawMixer wrote styles (setProperty: level
+                wells, bars, read-outs) between its canvas text, so each font write after a style write was a full style pass: in the trace
+                45 % of drawMixer was 'set font' (82 ms a second of forced style). Its style writes are now queued and done in one go when
+                drawMixer ends (same frame, same values). Headless with the Stereo strip pictures: font time in drawMixer 4.2-4.8 -> 0.2 ms a frame.
+   2  UI.mxkHp  a meter seen for the first time is not measured at once (clientHeight between two meter writes = one forced layout per
+                meter: 80-110 ms after every header rebuild); its ResizeObserver gives the height before the next frame, the first frame
+                uses the unrounded level (one frame, the same picture).
+   3  UI.mxkHo  when zooming crosses the compact track size, the headers are rebuilt for the Compact layout; the Mixer was rebuilt with
+                them (renderHeaders calls renderMixer) although nothing in it changed: 100+ ms of the 380-540 ms stalls.
+   4  UI.mxkHm  header meter heights (hmfAll): all reads first, then all writes (was read, write, read ... = a layout per track).
+   5  UI.mxkOrd drawMixer runs at the start of the frame, before the arrangement, the clock texts and the arrangement's shift are written
+                (the same idea as the devices' UI.pfxOrd): its first font write then no longer pays for the frame's other style changes.
+   Counters: MXK (dq queued writes, ho header-only rebuilds). A font write cache was tried and dropped: the fonts alternate, it skipped almost none. ===== */
+const MXK={dq:0,ho:0,q:null,hoOn:0,ef:-1};
+function mxkOn(k){return!(typeof UI!=='undefined'&&UI&&UI[k]===false)}
+/* 1: drawMixer's style writes in one go at its end */
+{const SP=CSSStyleDeclaration.prototype,nsp=SP.setProperty;
+ function mxkFlush(){const q=MXK.q;MXK.q=null;if(!q)return;for(let i=0;i<q.length;i+=4){try{nsp.call(q[i],q[i+1],q[i+2],q[i+3])}catch(e){}}}
+ SP.setProperty=function(k,v,p){const q=MXK.q;if(q){q.push(this,k,v,p===undefined?'':p);MXK.dq++;return}return nsp.apply(this,arguments)};
+ const _d=drawMixer;drawMixer=function(){if(MXK.q||!mxkOn('mxkDw'))return _d.apply(this,arguments);MXK.q=[];try{return _d.apply(this,arguments)}finally{mxkFlush()}};
+ try{Object.defineProperty(drawMixer,'name',{value:'drawMixer'})}catch(e){}
+ window.MXK_FLUSH=mxkFlush}
+/* 2: first sight of a meter without a forced layout */
+{const _p=pm3dH;pm3dH=function(el){if(el._pm3dO===1||!PM3D.ro||!mxkOn('mxkHp'))return _p(el);el._pm3dO=1;PM3D.r++;PM3D.ro.observe(el);return el._hp}}
+/* 3: header-only rebuild (the compact size switch) keeps the Mixer as it is */
+{const _r=renderMixer;renderMixer=function(){if(MXK.hoOn&&mxkOn('mxkHo')){const w=document.getElementById('mixWin');if(w&&w.querySelector('.mx[data-id]')){MXK.ho++;return}}return _r.apply(this,arguments)};
+ try{Object.defineProperty(renderMixer,'name',{value:'renderMixer'})}catch(e){}}
+function mxkHdrOnly(fn){MXK.hoOn++;try{return fn()}finally{MXK.hoOn--}}
+/* 4: header meter heights, reads then writes */
+{const _h=hmfAll;hmfAll=function(){if(!mxkOn('mxkHm')||typeof hdrin==='undefined'||!hdrin)return _h.apply(this,arguments);
+ if(!HMF.ro&&typeof ResizeObserver==='function')HMF.ro=new ResizeObserver(es=>{for(const e of es)try{hmfZw(e.target)}catch(x){}});
+ const W=[];for(const vm of hdrin.querySelectorAll('.hdr .zw>.vm')){const zw=vm.parentElement;if(HMF.ro&&!zw._hmf){zw._hmf=1;HMF.ro.observe(zw)}
+  const on=UI.hmf!==false&&zw.classList.contains('zw')&&!!vm.style.gridRow;W.push(vm,on?Math.max(8,zw.clientHeight-vm.offsetTop)+'px':null)}
+ for(let i=0;i<W.length;i+=2){const vm=W[i],v=W[i+1];if(v==null){if(vm.style.maxHeight)vm.style.removeProperty('max-height')}else if(vm.style.maxHeight!==v){vm.style.setProperty('max-height',v,'important');HMF.n++}}}}
+/* 5: drawMixer first in the frame (frame0 asks early(); the old call asks done()) */
+function mxkEarly(){if(!mxkOn('mxkOrd'))return false;MXK.ef=FRN;return true}
+function mxkDone(){return MXK.ef===FRN}
+window.MXK_HOOKS={st:MXK,hdrOnly:mxkHdrOnly,early:mxkEarly,done:mxkDone};
+/* ===== end task MXK ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */
 /* live fix (6 Dec): Pan, Width and the track pan dial, clearer and calmer.
    Width (device strip): no red ends and no purple fill; behind the bracket the sound is drawn as a dot stereoscope (each sample pair a dot:
