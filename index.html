@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.022',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.023',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -23831,6 +23831,7 @@ function aoSounding(){try{return LIVE.size>0||!!(ctx&&ctx.state==='running'&&ctx
 /* why the audio engine has to stay on although nothing plays ('' = it may be suspended) */
 function aoAudioKeep(){try{if(UI.keepAwake)return 'Keep the audio engine awake is switched on (Settings, Audio)';
   const t=S.tracks.find(t=>t.arm||t.rec||ltMonOn(t));if(t)return 'the track "'+t.name+'" is armed or monitored, so its input stays live';
+  /* task IFG 2 */if(UI.ifgSurf!==false&&typeof CTL==='object'&&CTL&&CTL.devs)for(const d of CTL.devs.values())if(d&&d.prof&&!(typeof ctlOff==='function'&&ctlOff(d)))return 'the controller "'+d.name+'" is connected, so its lights and buttons stay live';
   if(performance.now()-AOS.midiT<AOG.midi)return 'keys or a MIDI controller were played in the last 30 seconds'}catch(e){}return ''}
 /* is the master silent? A steady or slowly drifting offset is not sound (a stopped voice can leave one until its track goes to sleep), so the straight line through the 46 ms that are read is taken away first; what is left has to stay under -80 dB */
 function aoSilent(){try{if(!anL||!ctx||ctx.state!=='running')return true;const b=AOS.sb||(AOS.sb=new Float32Array(2048)),n=b.length;for(const an of[anL,anR]){an.getFloatTimeDomainData(b);let a0=0,a1=0;for(let i=0;i<64;i++){a0+=b[i];a1+=b[n-64+i]}a0/=64;a1/=64;const k=(a1-a0)/(n-64),c=a0-k*31.5;for(let i=0;i<n;i+=2){const v=b[i]-(c+k*i);if(v>1e-4||v<-1e-4)return false}}}catch(e){}return true}
