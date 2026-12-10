@@ -8683,7 +8683,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.052',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.053',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40993,6 +40993,19 @@ function p1pToArp(d){d.p1.scales=false;P1M.sent={};if(PRP.on&&PRP.d===d){PRP.pg=
 /* the blue Push focus box (task PFB) is drawn above every window: one that would cross the Push panel is left out, as under the Mixer */
 {const _k=pfbKey,_p=pfbPlan;pfbKey=function(d){const w=document.getElementById('p1pWin'),o=!!(w&&!w.hidden);return _k.apply(this,arguments)+(o?'|p1p:'+w.offsetLeft+','+w.offsetTop+','+w.offsetWidth+','+w.offsetHeight:'')};
   pfbPlan=function(d){const T=_p.apply(this,arguments),w=document.getElementById('p1pWin');if(w&&!w.hidden&&Array.isArray(T))for(const x of T)if(x&&!x.under)x.under=w;return T}}
+/* task PPV 10 (Ilja, 10 Dec 19:00): while the arpeggiator plays held pads, each held pad flashes bright green exactly when its note sounds
+   and sits dim green between, so the Push shows the arpeggio's rhythm. LEDs change only on a step and when its flash ends (Note mode). */
+P1P.fl=new Set();P1P.flc=-1;P1P.flT=0;
+function p1pArpM(d){if(!(PRP.on&&d&&PRP.d===d&&PRP.held.size&&d.p1&&!ctlOff(d)))return null;const M=new Set();for(const k of PRP.held.keys())if(typeof k==='string'&&k.startsWith('p1:'))M.add(+k.slice(3));return M.size?M:null}
+{const _c=p1PadCol;p1PadCol=function(x,y,o,held,tc){const c=_c.apply(this,arguments);try{const M=p1pArpM(PRP.d);if(M){const m=p1Pad(x,y,o).m;if(M.has(m))return P1P.fl.has(m)?21:23}}catch(e){}return c}}
+PRP.lis.add(()=>{const d=PRP.d,M=p1pArpM(d);
+  if(!M){if(P1P.flD){const o=P1P.flD;P1P.flD=null;P1P.fl.clear();clearTimeout(P1P.flT);try{if(o.p1&&!ctlOff(o))p1Pads(o)}catch(e){}}return}
+  P1P.flD=d;if(PRP.cnt===P1P.flc)return;P1P.flc=PRP.cnt;
+  const H=[...PRP.held.entries()].filter(([k])=>typeof k==='string'&&k.startsWith('p1:')).map(([k,h])=>({m:+k.slice(3),p:h.p}));P1P.fl.clear();
+  for(const p of PRP.now){const h=H.find(x=>x.p===p)||H.find(x=>((p-x.p)%12+12)%12===0);if(h)P1P.fl.add(h.m)}
+  try{p1Pads(d)}catch(e){}clearTimeout(P1P.flT);
+  const o=prpS(),stp=PRP.RATES[o.rate|0][1]*60000/(S.bpm||120),ms=Math.max(25,Math.min(stp*clamp(+o.gate||60,5,200)/100,stp*.55));
+  P1P.flT=setTimeout(()=>{P1P.fl.clear();try{if(PRP.d&&PRP.d.p1)p1Pads(PRP.d)}catch(e){}},ms)});
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
 
 /* task KBP (Ilja, 10 Dec 2026): the keyboard piano gets a Push mode (button left of Piano), shown only while a Push 1 is connected and
