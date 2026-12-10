@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><path d="M190,60 H654 L854,260 V928 Q854,964 818,964 H190 Q154,964 154,928 V96 Q154,60 190,60 Z" fill="#FFFFFF" stroke="#C9C9CF" stroke-width="6"/><path d="M654,60 V224 Q654,260 690,260 H854 Z" fill="#E4E4EA" stroke="#C9C9CF" stroke-width="6" stroke-linejoin="round"/><g transform="translate(504 560) scale(0.52) translate(-512 -512)"><rect x="0.000" y="0.000" width="1024.000" height="1024.000" rx="204.800" fill="#1a1f3f"/>
-<g fill="none" stroke-width="51.200">
-<circle cx="512.000" cy="512.000" r="253.952" stroke="#ffffff" stroke-opacity="0.130"/>
-<circle cx="512.000" cy="512.000" r="354.304" stroke="#ffffff" stroke-opacity="0.130"/>
-<circle cx="512.000" cy="512.000" r="156.672" stroke="#ffffff"/>
-<path d="M512.000 765.952 A253.952 253.952 0 0 0 512.000 258.048" stroke="#ffffff" stroke-linecap="round"/>
-<path d="M866.304 512.000 A354.304 354.304 0 0 0 512.000 157.696" stroke="#ffffff" stroke-linecap="round"/>
+<g fill="none" stroke-width="64.863">
+<circle cx="512.000" cy="512.000" r="321.718" stroke="#ffffff" stroke-opacity="0.130"/>
+<circle cx="512.000" cy="512.000" r="448.849" stroke="#ffffff" stroke-opacity="0.130"/>
+<circle cx="512.000" cy="512.000" r="198.479" stroke="#ffffff"/>
+<path d="M512.000 833.718 A321.718 321.718 0 0 0 512.000 190.282" stroke="#ffffff" stroke-linecap="round"/>
+<path d="M960.849 512.000 A448.849 448.849 0 0 0 512.000 63.151" stroke="#ffffff" stroke-linecap="round"/>
 </g>
-<circle cx="512.000" cy="512.000" r="51.200" fill="#e2c85e"/>
+<circle cx="512.000" cy="512.000" r="64.863" fill="#e2c85e"/>
 </g></svg>

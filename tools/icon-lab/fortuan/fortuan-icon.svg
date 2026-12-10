@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <rect x="100.000" y="100.000" width="824.000" height="824.000" rx="164.800" fill="#1a1f3f"/>
-<g fill="none" stroke-width="41.200">
-<circle cx="512.000" cy="512.000" r="204.352" stroke="#ffffff" stroke-opacity="0.130"/>
-<circle cx="512.000" cy="512.000" r="285.104" stroke="#ffffff" stroke-opacity="0.130"/>
-<circle cx="512.000" cy="512.000" r="126.072" stroke="#ffffff"/>
-<path d="M512.000 716.352 A204.352 204.352 0 0 0 512.000 307.648" stroke="#ffffff" stroke-linecap="round"/>
-<path d="M797.104 512.000 A285.104 285.104 0 0 0 512.000 226.896" stroke="#ffffff" stroke-linecap="round"/>
+<g fill="none" stroke-width="52.194">
+<circle cx="512.000" cy="512.000" r="258.883" stroke="#ffffff" stroke-opacity="0.130"/>
+<circle cx="512.000" cy="512.000" r="361.183" stroke="#ffffff" stroke-opacity="0.130"/>
+<circle cx="512.000" cy="512.000" r="159.714" stroke="#ffffff"/>
+<path d="M512.000 770.883 A258.883 258.883 0 0 0 512.000 253.117" stroke="#ffffff" stroke-linecap="round"/>
+<path d="M873.183 512.000 A361.183 361.183 0 0 0 512.000 150.817" stroke="#ffffff" stroke-linecap="round"/>
 </g>
-<circle cx="512.000" cy="512.000" r="41.200" fill="#e2c85e"/>
+<circle cx="512.000" cy="512.000" r="52.194" fill="#e2c85e"/>
 </svg>

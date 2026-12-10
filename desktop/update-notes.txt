@@ -1,3 +1,4 @@
+v0.976 App icon: the white circles of the Fortuan logo are much bigger and reach almost to the edge of the icon (Mac app icon, Dock, Windows shortcuts, the iPhone/iPad home-screen shortcut and the browser tab). The Mac and Windows icons change with the next app download.
 v0.975 The app no longer slows its screen down while it is in front: playing the Push or a keyboard without moving the mouse stays smooth. It only rests when the window is hidden, minimised or not focused.
 v0.974 Push 1 screen: real bar graphics instead of # signs, one bar per knob that never moves; every name, number and bar stays in its own box; each knob's exact name sits right under it; the bottom line says where you are (no doubled names).
 v0.973 Push 1: the Accent button turns accent on or off. While it is on the button pulses and every pad plays at full velocity (127), however hard you hit it.

@@ -29,13 +29,13 @@ def render(code, px):
 def png_of(px, frame):
     """frame 'mac' = Apple's grid (tile 824 of 1024), 'full' = edge to edge (Windows, the web). 16 and 32 px are pixel-fitted."""
     if frame == 'full' and px == 16:
-        code = geom.svg(16, S=16, cx=8, cy=8, stroke=1.0, r=(2.5, 4.5, 6.5), dot=1.15, corner=3.4, grey=0.12)
+        code = geom.svg(16, S=16, cx=8, cy=8, stroke=1.0, r=(3.5, 5.5, 7.5), dot=1.4, corner=3.4, grey=0.12)
     elif frame == 'full' and px == 32:
-        code = geom.svg(32, S=32, cx=16, cy=16, stroke=2.0, r=(5.0, 8.0, 11.0), dot=1.75, corner=6.5, grey=0.16)
+        code = geom.svg(32, S=32, cx=16, cy=16, stroke=2.0, r=(6.0, 10.0, 14.0), dot=2.3, corner=6.5, grey=0.16)
     elif frame == 'mac' and px == 16:
-        code = geom.svg(16, S=14, cx=8, cy=8, stroke=0.9, r=(2.0, 3.9, 5.6), dot=1.0, corner=3.0, grey=0.2)
+        code = geom.svg(16, S=14, cx=8, cy=8, stroke=0.9, r=(2.5, 4.6, 6.5), dot=1.25, corner=3.0, grey=0.2)
     elif frame == 'mac' and px == 32:
-        code = geom.svg(32, S=26, cx=16, cy=16, stroke=1.6, r=(4.0, 6.5, 9.0), dot=1.5, corner=5.4, grey=0.16)
+        code = geom.svg(32, S=26, cx=16, cy=16, stroke=1.6, r=(5.0, 8.2, 11.6), dot=1.9, corner=5.4, grey=0.16)
     else:
         code = geom.svg(px, tile_frac=(824 / 1024) if frame == 'mac' else 1.0)
     return render(code, px)

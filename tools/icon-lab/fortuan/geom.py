@@ -12,6 +12,11 @@ STROKE = 0.0500
 CORNER = 0.2000         # corner radius of the tile
 MID_ARC = (-90, 90)     # degrees, 0 = right, counter-clockwise: the right half of the middle ring
 OUT_ARC = (0, 90)       # the top right quarter of the outer ring
+# Task LOGO-XL (10 Dec 2026): Ilja wants the white circles as big as possible, reaching the edge of the tile. Every mark (rings, strokes,
+# the dot) is scaled by MARK so the outer ring's outer edge sits at EDGE of the tile's side from the centre (0.5 = touching the edge;
+# before: R_OUT + STROKE / 2 = 0.371). The numbers above stay the fit to the reference picture (compare.py uses MARK = 1).
+EDGE = 0.470
+MARK = EDGE / (R_OUT + STROKE / 2)
 import math
 
 def arc_path(cx, cy, r, a0, a1):
@@ -26,9 +31,10 @@ def svg(size, tile_frac=824 / 1024, tile=True, bg=None, S=None, cx=None, cy=None
     S = S if S is not None else size * tile_frac
     cx = cx if cx is not None else size / 2
     cy = cy if cy is not None else size / 2
-    sw = stroke if stroke is not None else STROKE * S
-    ri, rm, ro = r if r is not None else (R_IN * S, R_MID * S, R_OUT * S)
-    dr = dot if dot is not None else DOT_R * S
+    M = S * MARK
+    sw = stroke if stroke is not None else STROKE * M
+    ri, rm, ro = r if r is not None else (R_IN * M, R_MID * M, R_OUT * M)
+    dr = dot if dot is not None else DOT_R * M
     cr = corner if corner is not None else CORNER * S
     o = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">' % (size, size, size, size)]
     if bg: o.append('<rect width="%d" height="%d" fill="%s"/>' % (size, size, bg))

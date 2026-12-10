@@ -30,7 +30,7 @@ DISC = 868 / 1024   # the Dock disc's diameter on the 1024 canvas (Apple's squir
 def svg(size, diam, cx=None, cy=None, stroke=None, r=None, dot=None, grey=geom.GREY_A, mark=None):
     """The disc of diameter `diam` centred on a transparent `size` canvas, the marks scaled to it (mark = the old tile's side)."""
     cx = size / 2 if cx is None else cx; cy = size / 2 if cy is None else cy
-    S = diam if mark is None else mark
+    S = (diam if mark is None else mark) * geom.MARK   # task LOGO-XL: the marks reach the disc's edge
     sw = stroke if stroke is not None else geom.STROKE * S
     ri, rm, ro = r if r is not None else (geom.R_IN * S, geom.R_MID * S, geom.R_OUT * S)
     dr = dot if dot is not None else geom.DOT_R * S
@@ -51,10 +51,11 @@ def render(code, px):
 
 
 # Edge to edge at each Windows size; 16 to 32 fitted to the pixel grid (ring centres on pixel centres for odd strokes, whole-pixel strokes).
-FIT = {16: dict(stroke=1.0, r=(2.5, 4.5, 6.5), dot=1.2, grey=0.16),
-       20: dict(stroke=1.0, r=(3.0, 5.0, 7.0), dot=1.4, grey=0.16),
-       24: dict(stroke=1.4, r=(3.6, 6.0, 8.4), dot=1.5, grey=0.16),
-       32: dict(stroke=2.0, r=(5.0, 8.0, 11.0), dot=1.8, grey=0.16)}
+# Task LOGO-XL: the outer ring now reaches the edge at every size.
+FIT = {16: dict(stroke=1.0, r=(3.5, 5.5, 7.5), dot=1.4, grey=0.16),
+       20: dict(stroke=1.0, r=(3.5, 6.5, 9.5), dot=1.7, grey=0.16),
+       24: dict(stroke=1.6, r=(4.6, 7.6, 10.8), dot=1.9, grey=0.16),
+       32: dict(stroke=2.0, r=(6.0, 10.0, 14.0), dot=2.3, grey=0.16)}
 
 
 def full(px):
