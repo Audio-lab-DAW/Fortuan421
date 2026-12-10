@@ -28,6 +28,9 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
     await wait(500); R.on = [d.p1.pmxA | 0, w.classList.contains('p1mxOn'), !!bt && !bt.hidden, bt && bt.classList.contains('on'), document.querySelectorAll('#pfbL>i.on').length];
     R.grid = grid(); R.scene = [36, 37, 38, 39, 40, 41, 42, 43].map(btn); R.stop = btn(29);
     R.lines = lines();
+    { const last = n => { const m = out.filter(a => a[0] === 0xB0 && a[1] === n); return m.length ? m[m.length - 1][2] : 'none' }; R.sentNoClip = { master: last(28), stop: last(29), shift: last(49), vol: last(114) } }
+    T.setAn(fake(1), fake(.2)); await wait(120); { const last = n => { const m = out.filter(a => a[0] === 0xB0 && a[1] === n); return m.length ? m[m.length - 1][2] : 'none' }; R.sentClip = { master: last(28), stop: last(29) } }
+    T.setAn(fake(.3), fake(.2)); await wait(1700); { const last = n => { const m = out.filter(a => a[0] === 0xB0 && a[1] === n); return m.length ? m[m.length - 1][2] : 'none' }; R.sentAfter = { master: last(28), stop: last(29) } }
     // master clips -> Stop red
     T.setAn(fake(1), fake(.2)); await wait(120); R.stopClip = btn(29);
     // parameter line: turn knob 1 (track 1 volume)
