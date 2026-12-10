@@ -8671,7 +8671,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.027',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.028',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -24025,7 +24025,8 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
   /* lens presets: [divisor of the short side, maximum band in px]. Apple's rule: band = min(short side / 4, 20). The user's default is wide (up to 45 px). */
   var LENS = { off: [0, 0], fine: [4, 12], apple: [4, 20], wide: [3, 45] };
   /* blur presets: how deep the pyramid goes (deepest level 1/4, 1/8, 1/16 of the size at level Glass) */
-  var BLUR = { light: 3, regular: 4, heavy: 5 };   /* task GF 4: one level deeper each (was 2, 3, 4) */
+  var BLUR = { light: 2, regular: 3, heavy: 5 };   /* task TNT (Ilja 10 Dec: wider range, Light and Regular less blurry) */
+  /* was */ void { light: 3, regular: 4, heavy: 5 };   /* task GF 4: one level deeper each (was 2, 3, 4) */
   /* levels. base = size of the backdrop target (4 = quarter, 8 = an eighth of the canvas in CSS px); cut = pyramid levels left out;
      rate = backdrop refreshes per second (0 = every change; canvas copies have their own cap, copyRate) */
   var LEVELS = { glass: { base: 4, cut: 1, lens: true, rate: 0 }, light: { base: 8, cut: 2, lens: false, rate: 30 }, solid: { base: 4, cut: 1, lens: false, rate: 0, st: true } };
@@ -24093,7 +24094,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
   var TB = 'vec4 tb(sampler2D s,vec2 u){vec2 z=vec2(textureSize(s,0)),q=u*z-.5,f=fract(q),i=q-f,f2=f*f,f3=f2*f,w0=(1.-3.*f+3.*f2-f3)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3,s0=w0+w1,s1=w2+w3,a=(i-.5+w1/s0)/z,b=(i+1.5+w3/s1)/z;' +
     'return mix(mix(texture(s,vec2(a.x,a.y)),texture(s,vec2(b.x,a.y)),s1.x),mix(texture(s,vec2(a.x,b.y)),texture(s,vec2(b.x,b.y)),s1.x),s1.y);}';
   function fsGlass(model, look) {
-    return '#version 300 es\nprecision highp float;uniform sampler2D t,t0;uniform vec2 res;uniform vec4 rc,tint,rimp,ed,rk;uniform vec3 face,shd;uniform vec2 md;uniform float rad,band,amt,dpr,sq,lr,clr;uniform vec2 lk;in vec2 p;out vec4 o;' + SDF + KF + TB +
+    return '#version 300 es\nprecision highp float;uniform sampler2D t,t0;uniform vec2 res;uniform vec4 rc,tint,rimp,ed,rk;uniform vec3 face,shd;uniform vec2 md;uniform float rad,band,amt,dpr,sq,lr,clr,gn;uniform vec2 lk;in vec2 p;out vec4 o;' + SDF + KF + TB +
     'void main(){vec2 hb=rc.zw*.5,l=p-rc.xy-hb;float d=sd(l,hb,rad),a=clamp(.5-d,0.,1.),sh=0.;' +
     'if(shd.z>0.){float ds=sd(l-vec2(0.,shd.x),hb,rad);sh=shd.z*(1.-smoothstep(-shd.y,shd.y,ds));}' +
     'if(a<=0.){if(sh<.003)discard;o=vec4(0.,0.,0.,sh*md.y);return;}' +
@@ -24106,7 +24107,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
     (look ? 'vec2 dd=dv*amt*lk,sp=p-dd;c=tb(t,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb;if(dot(dd,dd)>.25){vec2 sr=p-dd*1.22,sb=p-dd*.8;c.r=tb(t,vec2(sr.x/res.x,1.-sr.y/res.y)).r;c.b=tb(t,vec2(sb.x/res.x,1.-sb.y/res.y)).b;}' :
     'vec2 sp=p-dv*amt*lk;c=tb(t,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb;') +
     'if(clr>0.)c=mix(c,tb(t0,vec2(sp.x/res.x,1.-sp.y/res.y)).rgb,clr);' +
-    'float L=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(L),c,face.x)*face.y+face.z;c=mix(c,tint.rgb,tint.a);}' +
+    'float L=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(L),c,face.x)*face.y+face.z;c=mix(c,tint.rgb,tint.a);c*=gn;}' +
     'float rim=1.-smoothstep(0.,rimp.x,-d);{vec2 dq=hb-abs(l);rim*=dq.y<dq.x?(l.y<0.?rk.x:rk.z):(l.x<0.?rk.w:rk.y);}c+=rim*(rimp.y+rimp.z*lit);' +
     'c=mix(c,vec3(1.),rimp.w*(1.-smoothstep(dpr-.5,dpr+.5,-d)));' +
     'float al=a*md.y;o=vec4(c*al,al+sh*md.y*(1.-a));}';
@@ -24586,6 +24587,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
         t = st ? null : useB ? pyrB.out : pyrA && pyrA.ready ? pyrA.out : null;
         if (t && t !== bound) { gl.bindTexture(gl.TEXTURE_2D, t); bound = t; }
         /* task UV H19 part 1: clear = how much of the unblurred backdrop this panel shows (unit 1) */
+        if (u.gn) gl.uniform1f(u.gn, p.gain != null ? +p.gain : 1);   /* task TNT: panel option gain */
         if (u.clr) { var t0 = t && p.clear > 0 ? ((useB ? pyrB.sharp : pyrA.sharp) || t) : null; if (t0) { gl.uniform1i(u.t0, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t0); gl.activeTexture(gl.TEXTURE0); } gl.uniform1f(u.clr, t0 ? Math.min(1, +p.clear) : 0); }
         /* lens: band follows the panel's size; no lens with Increase Contrast or when the panel asks for none */
         if (ln[0] && (LV.lens || look) && !hc && p.lens !== false) { band = Math.max(0.5, Math.min(ln[1], sh / ln[0])) * (look ? 1.4 : 1); band = Math.min(band, sh / 2); amt = look ? Math.min(sh * 0.75, Math.max(24, band * 1.2) * 1.6) : Math.min(sh / 2, Math.max(24, band * 1.2)); } else { band = 0.5; amt = 0; }
@@ -24693,7 +24695,7 @@ if(!UI.fd7){const back=!!UI.fd22&&!!UI.mxs&&UI.mxs.fd===22;if(back)UI.mxs=Object
       if (d.rect) { r = rectOf(d.rect); if (r.x !== p.x || r.y !== p.y || r.w !== p.w || r.h !== p.h) { p.x = r.x; p.y = r.y; p.w = r.w; p.h = r.h; ch = true; } }
       if (d.kind != null && d.kind !== p.kind) { p.kind = d.kind; p.K = kinds[d.kind] || kinds.window; ch = true; }
       if (d.z != null && d.z !== p.z) { p.z = +d.z; ch = true; sortOrder(); }
-      ['radius', 'opacity', 'visible', 'over', 'tint', 'solid', 'tintAmount', 'shadow', 'lens', 'edges', 'corners', 'lensX', 'lensY', 'clear', 'rimEdges'].forEach(function (k) {
+      ['radius', 'opacity', 'visible', 'over', 'tint', 'solid', 'tintAmount', 'shadow', 'lens', 'edges', 'corners', 'lensX', 'lensY', 'clear', 'rimEdges', 'gain'].forEach(function (k) {
         if (k in d && d[k] !== p[k]) { p[k] = d[k]; ch = true; if (k === 'over') bDirty = true; }
       });
       return ch;
@@ -28742,7 +28744,7 @@ function gxCS(e){const gcs=GXCS.real;if(!(e instanceof HTMLElement))return gcs(e
   if(e._gxq===k&&e._gxs){GXCS.n.hit++;return e._gxs}GXCS.n.miss++;const cs=gcs(e),o={};for(const q of GXCS.P)o[q]=cs[q];e._gxs=o;e._gxq=k;e._gxk='s'+(++GXCS.id);return o}
 {const _pp=uvPPaint;uvPPaint=function(T,regs){if(UI.gxCs===false)return _pp.apply(this,arguments);if(!regs&&++GXCS.full%GXCS.every===0)GXCS.ep++;GXCS.real=window.getComputedStyle;window.getComputedStyle=gxCS;try{return _pp.apply(this,arguments)}finally{window.getComputedStyle=GXCS.real}}}
 /* the blur size of the small 2D blurs (track header strip over the ruler) per Frosting, Light = as before */
-function gxFr(){try{return{light:1,regular:1.8,heavy:3}[gleBlur()]||1}catch(e){return 1}}
+function gxFr(){try{return{light:.6,regular:1.2,heavy:3}/* task TNT, was 1, 1.8, 3 */[gleBlur()]||1}catch(e){return 1}}
 /* one settings path: level, lens and frosting reach the devices glass at once too (before, only on its next hover or scroll) */
 function gxApply(){try{const g=DVG.g;if(g){const lv=GLE.lv==='light'?'light':'glass';if(DVG.lv!==GLE.lv){DVG.lv=GLE.lv;g.setLevel(lv)}if(DVG.lens!==gleLens()){DVG.lens=gleLens();g.setLensPreset(DVG.lens)}if(DVG.blur!==gleBlur()){DVG.blur=gleBlur();g.setBlurPreset(DVG.blur)}dvgDirty()}}catch(e){}
   try{GLF.cand=null}catch(e){}GXCS.ep++;dirty=true}
@@ -38232,7 +38234,7 @@ function uvPSlow(n){if(!UVP.on)return;{const ks=(GLF.disp||[]).map(d=>d.k).sort(
   if(!el||!el.getClientRects().length){T.R=null;continue}const r=el.getBoundingClientRect();if(r.width<8||r.height<8||r.right<0||r.bottom<0||r.left>vw||r.top>vh){T.R=null;continue}
   const x0=Math.max(0,r.left),y0=Math.max(0,r.top),x1=Math.min(vw,r.right),y1=Math.min(vh,r.bottom),R=glfR({left:x0,top:y0,width:x1-x0,height:y1-y0});
   if(!T.R||R.join(',')!==T.R.join(',')){T.R=R;T.dirty=true}}}
-function uvPWatch(T){if(T.mo)return;const f=()=>{T.dirty=true};T.parts||(T.parts=new Set());
+function uvPWatch(T){if(T.mo)return;if(T.cv)T.dirty=true;/* task TNT: not watched for a while, so it may be stale */const f=()=>{T.dirty=true};T.parts||(T.parts=new Set());
   T.mo=new MutationObserver(L=>{if(T.dirty)return;for(const m of L){if(m.type==='attributes'?m.target.getAttribute(m.attributeName)===m.oldValue:m.type==='characterData'&&m.target.data===m.oldValue)continue;/* the same value written again */
     if(m.target===T.el&&m.attributeName==='style')continue;/* the panel's own glow and variables: caught by the full repaint every UVP.fullEvery ms */
     const e=m.type==='characterData'?m.target.parentElement:m.target;if(e&&e.nodeType===1)T.parts.add(e);else{T.dirty=true;return}}if(T.parts.size>200)T.dirty=true});T.mo.observe(T.el,{subtree:true,childList:true,attributes:true,characterData:true,attributeOldValue:true,characterDataOldValue:true});
@@ -38294,9 +38296,9 @@ function uvPRun(){UVP.q=0;const now=performance.now();for(const T of UVP.T)if(T.
   T.parts&&T.parts.clear();T.cvDue=false;try{uvPPaint(T,regs)}catch(e){T.dirty=false;T.t=now;console.error('AudioLab glass copies',e)}}}
 /* per floating layer, from glfFlats: copies its faces cover are painted if their content changed and passed on as flats */
 function uvPFlats(L,items,seen){if(!UVP.on)return;const now=performance.now(),W=items.filter(it=>it.lv===L.i&&!it.opaque);if(!W.length)return;L.uvpv||(L.uvpv=new Map());
-  for(const T of UVP.T){if(!T.R||!T.el)continue;if(!W.some(it=>glfOvl(it.R,T.R)))continue;T.hit=true;T.covT=now;uvPWatch(T);
+  for(const T of UVP.T){if(!T.R||!T.el)continue;if(!W.some(it=>glfOvl(tntGrow(it.R),T.R)))continue;T.hit=true;T.covT=now;uvPWatch(T);/* task TNT: also copies near a window (pre-rendered) */
     if(play.on&&T.hasCv&&now-(T.tc||0)>=(T.dtCv||UVP.dtCv)){T.cvDue=true;T.tc=now}
-    if((T.dirty||!T.cv||T.cvDue||T.parts&&T.parts.size)&&!T.want&&now-(T.t||0)>=(play.on&&T.cv?UVP.dtPlay:UVP.dt)){T.want=true;if(!UVP.q)UVP.q=setTimeout(uvPRun,0)}if(!T.cv)continue;
+    if((T.dirty||!T.cv||T.cvDue||T.parts&&T.parts.size)&&!T.want&&now-(T.t||0)>=(play.on&&T.cv?UVP.dtPlay:UVP.dt)){T.want=true;if(!UVP.q)UVP.q=setTimeout(uvPRun,0)}if(!T.cv||!W.some(it=>glfOvl(it.R,T.R)))continue;
     const key='p:'+T.k;glfFlat(L,key,{rect:T.R,radius:0,source:T.cv,alpha:true/* task GBR: every copy (task GSM: was the Map strip's only) */},T.R.join(',')+'|'+T.cv.width+'x'+T.cv.height,seen);
     if(L.uvpv.get(key)!==T.ver){if(L.uvpv.has(key))L.g.markFlatDirty(key);L.uvpv.set(key,T.ver)}}}
 /* after GLF's tick: copies no window covered this frame stop watching the page; their canvases go after UVP.keep ms */
@@ -59180,6 +59182,18 @@ function mxeEdges(it){if(UI.mxeOn===false||!it||!it.el)return '';const w=documen
 function mxePanel(it,d){const e=mxeEdges(it);if(!e)return;d.edges=e;d.rimEdges=e;const R=d.rect;if(!R)return;d.rect=e==='lrb'?[R[0],R[1]-1,R[2],R[3]+1]:[R[0],R[1],R[2],R[3]+1]}
 window.MXE_HOOKS={sync:mxeSync,top:mxeTop,edges:mxeEdges,panel:mxePanel};
 /* ===== end task MXE ===== */
+/* task TNT: how far around a window page copies are kept ready (CSS px) */
+function tntGrow(R){const m=TNT_M;return[R[0]-m,R[1]-m,R[2]+2*m,R[3]+2*m]}
+const TNT_M=320;
+/* ===== task TNT (10 Dec, Ilja: "have the tint 50% less tinted just for the tracks. All the rest can stay extra tinted") =====
+   Dark tint darkens all glass with one brightness filter per glass canvas. The track headers' glass (docked panel 'hglass') is lifted inside
+   the engine by (1 - tint/2) / (1 - tint), so after the filter it ends at half the tint. No extra drawing pass. */
+function tntGain(){const v=Math.max(0,Math.min(90,+(UI.gDark??0)||0))/100;return v>0?(1-v/2)/(1-v):1}
+function tntApply(){const g=GLE.g;if(!g||!g.hasPanel||!g.hasPanel('hglass'))return;const k=tntGain();if(TNT.k===k&&TNT.g===g)return;TNT.k=k;TNT.g=g;g.updatePanel('hglass',{gain:k})}
+const TNT={k:null,g:null};
+{const _s=gleSync;gleSync=function(){const r=_s.apply(this,arguments);try{if(GLE.g&&GLE.g.hasPanel('hglass')&&TNT.k!==tntGain())tntApply();else if(GLE.g!==TNT.g)tntApply()}catch(e){}return r}}
+{const _d=mxgDk;mxgDk=function(){const r=_d.apply(this,arguments);try{TNT.k=null;tntApply()}catch(e){}return r}}
+/* ===== end task TNT ===== */
 window.PR3_HOOKS={st:PR3,css:pr3Css,anim:PR3A,dom:pr3Dom,domAt:pr3DomAt,cab:PR3C,cabDraw:pr3CabDraw,dyn:PR3D,gate:pr3DynGate};
 /* ===== end task PR3 ===== */
 /* ===== live fix 6 Dec (inside the main block, so the wrappers reach the block's own functions) ===== */

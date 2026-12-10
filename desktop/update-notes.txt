@@ -1,3 +1,4 @@
+1.028: track headers get half the Dark tint; Frosting Light and Regular less blurry (Heavy unchanged); no blur flicker while moving a window (page copies near it are ready ahead).
 1.025: help view no longer picks clips or song view areas behind the Mixer or other windows.
 v1.023 Push and other controllers stay live while the app is in the background: lights, pulsing buttons, waves, the arpeggiator and the display keep running (the app no longer freezes fully while a controller is connected).
 1.022: the Mixer is on the same glass engine as Settings again (every frame, follows Transparency, Frosting and Dark tint); its top tab is frosted as one piece with one outline.
