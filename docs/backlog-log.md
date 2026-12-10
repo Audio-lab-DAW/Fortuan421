@@ -16302,3 +16302,8 @@ Summary line: task NB: ci_local 68/68 + app 3/3; build requested for alengine 1.
 - native-app-161 is out (built from main at v1.049: carries my alengine 1.37 request of v1.041, Sidechain dry stops at 0); native-app-165 is out (task SLF's v1.071 request, alengine 1.38, LFO/Random/Steps modulators in the engine). No new 'NB needs' or 'NB: please request a build'; N1 part 4, W5 ASIO and CLAP still wait for the user. No native code changed, no build requested.
 - Test on your Mac (native-app-165): RL1 first (a VST3 instrument added into an open song sounds at once); Sidechain with Punch -100% and Sustain -100%, Depth 0: silent; an LFO on a filter cutoff sweeps smoothly with no steps.
 Summary line: task NB: native-app-161 (1.37) and native-app-165 (SLF 1.38) out; nothing new to build.
+
+## 10 December 2026, task RG: release gate on GitHub, v1.078 not promoted
+- Snapshot 57523e1dd9 (v1.078) against v1.033; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/48668431020 (logs in its artifacts).
+- Harness: smoke scenarios without a result: keyboard, none, push1-loop
+- Installed apps keep v1.033. Only the gate itself failed: task RG looks at the run; the gate runs again by itself at the next slot.
