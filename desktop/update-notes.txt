@@ -1,3 +1,4 @@
+v0.974 Push 1 screen: real bar graphics instead of # signs, one bar per knob that never moves; every name, number and bar stays in its own box; each knob's exact name sits right under it; the bottom line says where you are (no doubled names).
 v0.973 Push 1: the Accent button turns accent on or off. While it is on the button pulses and every pad plays at full velocity (127), however hard you hit it.
 v0.972 Quasar: the parameter tabs (Binary, Matter, Gravity and the rest) switch again when clicked; the arrow keys move between them too.
 v0.971 Solo in the track strip left of the devices now takes the theme colour, like every other Solo.

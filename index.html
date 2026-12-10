@@ -8664,7 +8664,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='0.973',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='0.974',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -39102,9 +39102,20 @@ function p1Pad(x,y,o){o=o||p1S();const sc=(SCALES[PR.scale]||null)||[0,1,2,3,4,5
   const st=y*R[1]+x,ss=((st%12)+12)%12;return{m:base+st,root:ss===0,in:sc.includes(ss)}}
 function p1PadCol(x,y,o,held,tc){const p=p1Pad(x,y,o);if(p.m>127||p.m<0)return 0;if(held&&held.has(p.m))return tc===21?3:21;return p.root?tc:p.in?3:0}
 const p1Send=(d,a)=>ctlSend(d,a);
-function p1Line(d,i,txt){const s=String(txt||'').replace(/[^\x20-\x7E]/g,'?').padEnd(68).slice(0,68);const st=d.p1;if(st.disp[i]===s)return;
+function p1Line(d,i,txt){const s=String(txt||'').replace(/[^\x00-\x7F]/g,'?').padEnd(68).slice(0,68);const st=d.p1;if(st.disp[i]===s)return;
   if(!CTL.sysex)return;st.disp[i]=s;if(!s.trim()){p1Send(d,P1.SX.concat([0x1C+i,0,0,0xF7]));return}p1Send(d,P1.SX.concat([0x18+i,0,69,0],[...s].map(c=>c.charCodeAt(0)),[0xF7]))}
-const p1Cell=a=>a.map(x=>String(x).slice(0,16).padEnd(17)).join(''),p1Cell8=a=>a.map((x,i)=>String(x).slice(0,8).padEnd(i%2?9:8)).join('');
+const p1Cell=a=>a.map(x=>String(x).slice(0,16).padEnd(17)).join(''),p1Cell8=a=>a.map((x,i)=>(i%2?' ':'')+String(x).slice(0,8).padEnd(8)).join('');
+/* task PSB (10 Dec 2026): the Push 1's own glyphs (Ableton's codes: 5 full bar, 3 half bar, 6 empty bar, 127 the selection arrow),
+   an 8-character value bar for one knob (16 steps; a bipolar value such as pan grows from the middle) and a name shortener */
+const P1GL={sel:'\x7F',full:'\x05',half:'\x03',empty:'\x06'};
+function p1Bar(n,bi){if(n==null||!isFinite(n))return'';n=clamp(n,0,1);const F=P1GL.full,E=P1GL.empty;
+  if(!bi){const h=Math.round(n*16),f=h>>1;return(F.repeat(f)+(h&1?P1GL.half:'')).padEnd(8,E)}
+  const k=Math.round(Math.abs(n-.5)*8);if(!k)return E.repeat(3)+P1GL.half+P1GL.half+E.repeat(3);
+  const a=Array(8).fill(E);for(let j=0;j<k;j++)a[n>.5?4+j:3-j]=F;return a.join('')}
+const p1BarOf=id=>{const C=CT.get(id);if(!C||!C.spec||!C.spec.n)return'';try{return p1Bar(C.spec.n(C.get()),!!C.spec.bi)}catch(e){return''}};
+function p1Short(x,w){let t=String(x||'').trim();if(t.length<=w)return t;t=t.replace(/\s+(\S)/g,(m,c)=>c.toUpperCase());if(t.length<=w)return t;
+  const a=[...t];for(let j=a.length-1;j>0&&a.length>w;j--)if(/[aeiou]/.test(a[j])&&/[a-zA-Z]/.test(a[j-1]))a.splice(j,1);return a.length<=w?a.join(''):t.slice(0,w)}
+const p1Nm=(x,sel)=>sel?P1GL.sel+p1Short(x,7):p1Short(x,8);
 function p1Disp(d){const o=p1S(),t=p1Track()[0],key=P1.NN[PR.root|0]+' '+PR.scale,st=d.p1;
   if(st.scales){p1Line(d,0,p1Cell8(['Root','Scale','Layout','Rows','Velocity','Pressure','Strip','Octave']));
     const lab=(k)=>(P1.OPT[k].find(x=>x[0]===o[k])||P1.OPT[k][0])[1];
@@ -39214,17 +39225,16 @@ function p1bPad(d,a){const st=d.p1,b=p1b(d),t=p1bDT(),c=a[0]&0xf0,x=(a[1]-36)%8,
   p1Pads(d);p1Disp(d)}
 /* the display outside Scales */
 function p1bDisp(d){const b=p1b(d),T=S.tracks;if(selT!==b.sel){b.sel=selT;const k=T.findIndex(t=>t.id===selT);if(k>=0&&(k<b.tb||k>=b.tb+8))b.tb=Math.floor(k/8)*8}
-  const row=p1bRow(d),t=curT(),nm=(x,m)=>(m&&x.id===selT?'>':'')+p1bA(x.name),o=p1S(),dt=p1bDT();
+  const row=p1bRow(d),t=curT(),nm=(x,m)=>p1Nm(p1bA(x.name),m&&x.id===selT),o=p1S(),dt=p1bDT();
   if(b.em==='dev'){const P=p1bParams(d);
-    if(P.i<0){p1Line(d,0,p1Cell(['No devices shown','','','']));p1Line(d,1,p1Cell(['Show the devices','panel in Fortuan 4:2:1','','']))}
-    else{p1Line(d,0,p1Cell8(p1b8(P.ids.map(id=>p1bA(CT.get(id).label)))));p1Line(d,1,p1Cell8(p1b8(P.ids.map(id=>{const C=CT.get(id);return p1bA(C.spec.f(C.get()))}))))}
+    if(P.i<0){p1Line(d,0,p1Cell(['No devices shown','','','']));p1Line(d,1,p1Cell(['Show the devices','panel in Fortuan 4:2:1','','']));p1Line(d,2,'')}
+    else{p1Line(d,0,p1Cell8(p1b8(P.ids.map(id=>p1Short(p1bA(CT.get(id).label),8)))));p1Line(d,1,p1Cell8(p1b8(P.ids.map(id=>{const C=CT.get(id);return p1bA(C.spec.f(C.get()))}))));p1Line(d,2,p1Cell8(p1b8(P.ids.map(p1BarOf))))}
     const dv=P.devs[P.i],info=dt?'Pad '+((dt.inst.psel|0)+1)+' '+p1bA((dt.inst.pads||[])[dt.inst.psel|0]&&dt.inst.pads[dt.inst.psel|0].name):P1.NN[PR.root|0]+' '+PR.scale.replace('harmonic ','harm ').replace('pentatonic','pent')+', Oct '+o.oct;
-    p1Line(d,2,p1Cell([t?p1bA(t.name):'No track',dv?(x=>p1bA(dv.name).slice(0,15-x.length)+' '+x)((P.i+1)+'/'+P.devs.length):'',P.nb>1?'Bank '+(P.bank+1)+' of '+P.nb:'',info]));
-    p1Line(d,3,p1Cell8(p1b8(row.map(x=>nm(x,1)))));return}
-  p1Line(d,0,p1Cell8(p1b8(row.map(x=>nm(x,0)))));
+    p1Line(d,3,p1Cell([t?p1bA(t.name):'No track',dv?(x=>p1bA(dv.name).slice(0,15-x.length)+' '+x)((P.i+1)+'/'+P.devs.length):'',P.nb>1?'Bank '+(P.bank+1)+' of '+P.nb:'',info]));return}
+  p1Line(d,0,p1Cell8(p1b8(row.map(x=>nm(x,1)))));
   p1Line(d,1,p1Cell8(p1b8(row.map(x=>{const C=CT.get((b.em==='vol'?'hd:':'hp:')+x.id);return C?p1bA(C.spec.f(C.get())):''}))));
-  p1Line(d,2,p1Cell([b.em==='vol'?'Volume':'Pan','Tracks '+(b.tb+1)+'-'+(b.tb+row.length)+' of '+T.length,'Lower row: '+({arm:'Arm',mute:'Mute',solo:'Solo'})[b.lr],'Device: back']));
-  p1Line(d,3,p1Cell8(p1b8(row.map(x=>nm(x,1)))))}
+  p1Line(d,2,p1Cell8(p1b8(row.map(x=>p1BarOf((b.em==='vol'?'hd:':'hp:')+x.id)))));
+  p1Line(d,3,p1Cell([b.em==='vol'?'Volume':'Pan','Tracks '+(b.tb+1)+'-'+(b.tb+row.length)+' of '+T.length,'Lower row: '+({arm:'Arm',mute:'Mute',solo:'Solo'})[b.lr],'Device: back']))}
 /* buttons: what they do and how they are lit (Push 1 button LEDs: 0 off, 1 dim, 4 lit; the two rows under the display take colours) */
 function p1bCc(d,n,v){AQO.g=performance.now();const b=p1b(d),C=P1B.CC,on=v>0;
   if(n===C.shift){b.shift=on;p1Btns(d);return true}
@@ -39303,11 +39313,11 @@ function p1cPads(d){const st=d.p1,b=p1b(d),row=p1bRow(d),ss=p1cSecs(),so=st.so|0
     if(s&&t&&p1cHas(t,s))c=q&&q.id===s.id?3:play.on&&cur&&cur.id===s.id?21:p1Col(t.color);
     if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}}}}
 function p1cDisp(d){const st=d.p1,b=p1b(d),row=p1bRow(d),ss=p1cSecs(),so=st.so|0,cur=p1cCur(),q=P1C.q,qs=q&&ss.find(s=>s.id===q.id),k=b.em==='pan'?'hp:':'hd:';
-  p1Line(d,0,p1Cell8(p1b8(row.map(x=>(x.id===selT?'>':'')+p1bA(x.name)))));
+  p1Line(d,0,p1Cell8(p1b8(row.map(x=>p1Nm(p1bA(x.name),x.id===selT)))));
   p1Line(d,1,p1Cell8(p1b8(row.map(x=>{const C=CT.get(k+x.id);return C?p1bA(C.spec.f(C.get())):''}))));
   const bars=qs&&play.on?Math.max(0,Math.ceil((q.at-curBeat())/4)):0;
-  p1Line(d,2,p1Cell([cur?'Now: '+p1bA(cur.name):ss.length?'Now: no section':'No sections yet',qs?'Next: '+p1bA(qs.name):'',qs&&play.on?'in '+bars+' bar'+(bars===1?'':'s'):'Launch: '+(P1C.OPT.find(o=>o[0]===p1cMode())||P1C.OPT[0])[1],'Note: back']));
-  p1Line(d,3,ss.length?p1Cell8(p1b8(ss.slice(so,so+8).map(s=>p1bA(s.name)))):p1Cell(['Add sections in','the ruler to','launch them here','']))}
+  p1Line(d,2,p1Cell8(p1b8(row.map(x=>p1BarOf(k+x.id)))));
+  p1Line(d,3,p1Cell([cur?'Now: '+p1bA(cur.name):ss.length?'Now: no section':'No sections yet',qs?'Next: '+p1bA(qs.name):'',qs&&play.on?'in '+bars+' bar'+(bars===1?'':'s'):'Launch: '+(P1C.OPT.find(o=>o[0]===p1cMode())||P1C.OPT[0])[1],'Note: back']));}
 function p1cBtns(d){const st=d.p1,set=(cc,v)=>{if(st.btn.get(cc)!==v){st.btn.set(cc,v);p1Send(d,[0xB0,cc,v])}};set(P1C.SES,p1cOn(d)?4:1);
   const ss=p1cSecs(),so=st.so|0,cur=p1cCur(),q=P1C.q,on=p1cOn(d);
   for(let r=0;r<8;r++){const s=ss[so+r];set(P1C.SC+r,!on||!s?0:q&&q.id===s.id?16:play.on&&cur&&cur.id===s.id?22:7)}}
@@ -39918,22 +39928,22 @@ function p1gArm(d){const G=p1gS(d),q=G.q;clearTimeout(G.qT);G.qT=0;if(!q)return;
 {const _t=stop;stop=function(){try{for(const d of CTL.devs.values()){const G=d.p1g;if(G&&G.q){clearTimeout(G.qT);G.qT=0;G.q=null}}}catch(e){}return _t.apply(this,arguments)}}
 /* the knob under touch: its name, value and place (0..1) in the mode the Push is in (a mapping learned on the Push wins) */
 function p1gKnob(d,i){const st=d.p1,b=p1b(d),none={name:'Knob '+(i+1),short:'',val:'nothing here',n:null};
-  const ofC=(id,nm,sh)=>{const C=CT.get(id);if(!C)return none;let n=null;try{n=C.spec.n?clamp(C.spec.n(C.get()),0,1):null}catch(e){}return{name:nm,short:sh,val:p1bA(C.spec.f(C.get())),n}};
+  const ofC=(id,nm,sh)=>{const C=CT.get(id);if(!C)return none;let n=null;try{n=C.spec.n?clamp(C.spec.n(C.get()),0,1):null}catch(e){}return{name:nm,short:sh,val:p1bA(C.spec.f(C.get())),n,bi:!!(C.spec&&C.spec.bi)}};
   if(st.scales){const N=['Root','Scale','Layout','Rows','Velocity','Pressure','Strip','Octave'],K=[null,null,'lay','rows','vc','at','strip',null],o=p1S();
     const v=i===0?P1.NN[PR.root|0]:i===1?PR.scale:i===7?String(o.oct):(P1.OPT[K[i]].find(x=>x[0]===o[K[i]])||P1.OPT[K[i]][0])[1];return{name:N[i],short:N[i],val:p1bA(v),n:null}}
   const M=p1gMap(d,P1.ENC[i]);if(M){const l=p1bA(ctlLabel(M.target));return ofC(M.target,l,l)}
   if(p1cOn(d)||b.em!=='dev'){const t=p1bRow(d)[i],pan=b.em==='pan';if(!t)return none;return ofC((pan?'hp:':'hd:')+t.id,p1bA(t.name)+(pan?' pan':' volume'),p1bA(t.name))}
   const P=p1bParams(d),id=P.ids[i];if(!id)return none;const C=CT.get(id),dv=P.devs[P.i];return ofC(id,(dv&&!dv.tr?p1bA(dv.name)+': ':'')+p1bA(C.label),p1bA(C.label))}
-P1G.O=[0,8,17,25,34,42,51,59];P1G.W=[8,9,8,9,8,9,8,9];
-function p1gTxt(d,k,i,txt){txt=String(txt||'').padEnd(68).slice(0,68);const half=(s,right)=>(s=String(s).slice(0,33).padEnd(34),right?txt.slice(0,34)+s:s+txt.slice(34));
-  if(k==='tempo')return half(i===0?'Tempo  '+(+S.bpm).toFixed(2)+' BPM':i===1?'Turn: 1 BPM a step':'',false);
-  if(k==='master'){const C=CT.get('ms');return half(i===0?'Master  '+(C?p1bA(C.spec.f(C.get())):''):i===1?'Turn: master level, Shift: fine':'',true)}
-  if(k==='pos'){const G=d.p1g,q=G&&G.q;return half(i===0?'Position  '+p1gBB(play.on?curBeat():pos):i===1?(q?'Jump to '+p1gBB(q.to)+' on the beat':'Turn: beats, Shift: bars'):'',false)}
-  const e=+k.slice(1),K=p1gKnob(d,e),o=P1G.O[e],w=P1G.W[e],put=(s,a,t)=>s.slice(0,a)+t+s.slice(a+t.length);
-  if(i===0)return put(txt,o,(K.short||K.name).toUpperCase().slice(0,w-1).padEnd(w));
-  if(i===1)return put(txt,o,('>'+K.val).slice(0,w-1).padEnd(w));
-  const bar=K.n==null?'':'['+'#'.repeat(Math.round(K.n*14)).padEnd(14,'-')+']',s=(i===2?K.name:K.val+(bar?'  '+bar:'')).slice(0,34);
-  const a=o<=34?o:Math.max(0,o+w-s.length);return put(' '.repeat(68),a,s)}
+P1G.O=[0,9,17,26,34,43,51,60];P1G.W=[8,8,8,8,8,8,8,8];
+function p1gTxt(d,k,i,txt){txt=String(txt||'').padEnd(68).slice(0,68);const put=(s,a,t)=>s.slice(0,a)+t+s.slice(a+t.length),box=(n,x)=>i>2?txt:put(txt,n*17,String(x).slice(0,16).padEnd(17));
+  if(k==='tempo')return box(0,i===0?P1GL.sel+'Tempo':i===1?(+S.bpm).toFixed(2)+' BPM':'Turn: 1 BPM');
+  if(k==='master'){const C=CT.get('ms');return box(3,i===0?P1GL.sel+'Master':i===1?(C?p1bA(C.spec.f(C.get())):''):C?p1BarOf('ms'):'')}
+  if(k==='pos'){const G=d.p1g,q=G&&G.q;return box(0,i===0?P1GL.sel+'Position':i===1?p1gBB(play.on?curBeat():pos):q?'Jump to '+p1gBB(q.to):'Shift: bars')}
+  const e=+k.slice(1),K=p1gKnob(d,e),o=P1G.O[e],c=x=>put(txt,o,String(x).slice(0,8).padEnd(8));
+  if(i===0)return c(p1Short(K.short||K.name,8).toUpperCase());/* the touched knob's name in capitals */
+  if(i===1)return c(K.val);
+  if(i===2)return K.n==null?txt:c(p1Bar(K.n,K.bi));
+  return txt}
 {const _l=p1Line;p1Line=function(d,i,txt){try{const k=d&&d.p1g&&p1gAct(d);if(k)txt=p1gTxt(d,k,i,txt)}catch(e){}return _l.call(this,d,i,txt)}}
 /* the Push's messages, outside every other Push wrapper: touches first, the song position knob, then turns get their read-out */
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg,_a=pf.attach,_d=pf.detach,_y=pf.bye;
