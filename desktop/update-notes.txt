@@ -13,3 +13,4 @@ v1.035: Mixer background is now a matte leather texture lit from the top, drawn 
 v1.036: Lighter while the page struggles: spectrum overlay, Map strip, parameter scan and hex animation step down only under ~40 fps; header pan scopes measured in one layout (UI.pr4Lo / UI.pr4Pns = false for the old way).
 v1.037: Device pictures (EQ, compressor and the like) are drawn at the start of each frame, which halves the page work of a frame in the headless test.
 v1.038: Mixer draws first in each frame and writes its styles in one go (drawMixer's forced style passes gone); zooming across the compact track size no longer rebuilds the Mixer or measures each meter (UI.mxkDw / mxkOrd / mxkHo / mxkHp / mxkHm = false for the old way).
+v1.039: Mixer leather much finer and fainter; the window tab stays plain so its grab handle shows.
