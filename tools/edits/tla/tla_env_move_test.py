@@ -10,6 +10,9 @@ with sync_playwright() as p:
   print(ev(pg,"""(()=>{for(const n of ['A','B']){const t=mkTrack('inst','venom',n,'#7ad');t.clips=[{id:'c'+n,kind:'midi',start:n==='A'?0:2,len:8,notes:[],name:n}];S.tracks.push(t)}const[A,B]=S.tracks;A.clips[0].env={vol:[{b:0,v:.3},{b:2,v:.9},{b:4,v:.3}]};A.lanes=['vol'];
     const id='t:'+B.id+':pan';S.pauto=S.pauto||{};S.pauto[id]=[{b:0,v:.5},{b:4,v:.8}];B.lanes=['p:'+id];window.__A=A;window.__B=B;V.x=-1;V.ppb=40;layoutRows();renderHeaders();dirty=true;return 'ok '+dsAutoCol('vol')})()"""))
   pg.wait_for_timeout(600);pg.screenshot(path='/tmp/tlat/e1.png')
+  for ppb,th in [(4,60),(7,60),(12,60),(40,60),(80,140)]:
+    print('zoom',ppb,th,ev(pg,"(()=>{V.ppb=%d;V.th=%d;layoutRows();renderHeaders();dirty=true;const A=window.__A,ia=S.tracks.indexOf(A),top=AY+TRY[ia]+V.th-V.y;const H=tlLaneHs(A,'vol',top,1e9)[0];return JSON.stringify({hk:tlHK(),dot:lfAutoDot(),hit:!!tlTrimHit(H.x,H.y)})})()"%(ppb,th)));pg.wait_for_timeout(400);pg.screenshot(path='/tmp/tlat/z%d.png'%ppb)
+  ev(pg,"(()=>{V.ppb=40;V.th=60;layoutRows();renderHeaders();dirty=true;return 1})()");pg.wait_for_timeout(400)
   r=ev(pg,"""(async()=>{const A=window.__A,B=window.__B,R=arr.getBoundingClientRect(),z=ZOOM,cl=(x,y)=>({clientX:R.left+x*z,clientY:R.top+y*z});const sl=ms=>new Promise(r=>setTimeout(r,ms));
     const ia=S.tracks.indexOf(A),topA=AY+TRY[ia]+V.th-V.y;const o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1};
     /* trim handle on A's envelope */

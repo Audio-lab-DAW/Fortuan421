@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.079',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.080',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60214,16 +60214,18 @@ addEventListener('contextmenu',e=>{if(e.target!==arr||(RS&&!RS.fake)||performanc
    (Shift: stretch from its middle). One undo step per drag. Handles sit at song positions, never screen positions: the arrangement's
    tile cache copies by song position (v1.061 ghosted). Before the song start a handle may sit in the empty space. */
 /* every handle of lane j of track t (top = lane top on screen): parameter lane = one, clip envelope lane = one per clip with dots */
-function tlLaneHs(t,k,top,w){const out=[],vy=v=>top+3+(1-v)*(LH-6),Y=v=>clamp(vy(v),top+8,top+LH-8);
-  if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const x=X0+(pts[0].b-V.x)*V.ppb;out.push({t,k,id,pts,x:x-9,fx:x,y:Y(pts[0].v),fy:vy(pts[0].v),off:aqoOff(id)})}}
-  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const x=x0+pts[0].b*V.ppb;out.push({t,k,c,pts,x:x-9,fx:x,y:Y(pts[0].v),fy:vy(pts[0].v),off:!!(c.envOff&&c.envOff[k])})}
+/* size and visibility follow the dots (lfAutoDot): smaller zoomed out, a bit larger zoomed in, gone when the dots fade out */
+function tlHK(){const D=lfAutoDot();return{k:clamp(D.r/2.6,.6,1.5),a:D.a}}
+function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+(1-v)*(LH-6),Y=v=>clamp(vy(v),top+8,top+LH-8);
+  if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const x=X0+(pts[0].b-V.x)*V.ppb;out.push({t,k,id,pts,x:x-dx,fx:x,y:Y(pts[0].v),fy:vy(pts[0].v),off:aqoOff(id)})}}
+  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const x=x0+pts[0].b*V.ppb;out.push({t,k,c,pts,x:x-dx,fx:x,y:Y(pts[0].v),fy:vy(pts[0].v),off:!!(c.envOff&&c.envOff[k])})}
   return out}
 function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
-function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y;
-  g.beginPath();g.moveTo(x+4,y);g.lineTo(H.fx-2,H.fy);g.strokeStyle=col;g.globalAlpha=.7;g.lineWidth=1.2;g.stroke();g.globalAlpha=1;
-  g.beginPath();g.roundRect?g.roundRect(x-4.5,y-8,9,16,4):g.rect(x-4.5,y-8,9,16);g.fillStyle=on?col:col+'33';g.fill();g.strokeStyle=col;g.lineWidth=1.2;g.stroke();
-  g.beginPath();g.moveTo(x-2.2,y-2.5);g.lineTo(x,y-4.8);g.lineTo(x+2.2,y-2.5);g.moveTo(x-2.2,y+2.5);g.lineTo(x,y+4.8);g.lineTo(x+2.2,y+2.5);g.strokeStyle=on?'#14151a':col;g.lineWidth=1.3;g.stroke();
-  if(on&&TL.T.lab){g.font='600 10px Inter,system-ui,sans-serif';g.textBaseline='middle';const tw=g.measureText(TL.T.lab).width+8;g.fillStyle='rgba(14,15,20,.92)';g.fillRect(x-tw-8,y-7,tw,14);g.fillStyle='#fff';g.fillText(TL.T.lab,x-tw-4,y)}}
+function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y,Z=tlHK(),K=Z.k;if(Z.a<=0&&!on)return;g.save();g.globalAlpha=on?1:Z.a;
+  g.beginPath();g.moveTo(x+4.5*K,y);g.lineTo(H.fx-2,H.fy);g.strokeStyle=col;g.lineWidth=1.2;g.stroke();g.translate(x,y);g.scale(K,K);
+  g.beginPath();g.roundRect?g.roundRect(-4.5,-8,9,16,4):g.rect(-4.5,-8,9,16);g.fillStyle=on?col:col+'33';g.fill();g.strokeStyle=col;g.lineWidth=1.2;g.stroke();
+  g.beginPath();g.moveTo(-2.2,-2.5);g.lineTo(0,-4.8);g.lineTo(2.2,-2.5);g.moveTo(-2.2,2.5);g.lineTo(0,4.8);g.lineTo(2.2,2.5);g.strokeStyle=on?'#14151a':col;g.lineWidth=1.3;g.stroke();g.scale(1/K,1/K);g.translate(-x,-y);
+  if(on&&TL.T.lab){g.font='600 10px Inter,system-ui,sans-serif';g.textBaseline='middle';const tw=g.measureText(TL.T.lab).width+8;g.fillStyle='rgba(14,15,20,.92)';g.fillRect(x-tw-8,y-7,tw,14);g.fillStyle='#fff';g.fillText(TL.T.lab,x-tw-4,y)}g.restore()}
 /* nothing before the song start on parameter lanes: the line and fill begin at beat 0 */
 {const _d=paDrawLane;paDrawLane=function(g,w,top,vy,LI,col){const x0=X0+(0-V.x)*V.ppb;if(x0>=w)return;g.save();if(x0>X0){g.beginPath();g.rect(x0,top,w-x0,LH);g.clip()}
   try{_d.apply(this,arguments)}finally{g.restore()}}}
@@ -60232,7 +60234,8 @@ function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y;
     if(!k.startsWith('p:'))for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=Math.max(X0,X0+(c.start-V.x)*V.ppb),x1=Math.min(w,X0+(c.start+c.len-V.x)*V.ppb);if(x1<=x0)continue;
       const mv=TL.E&&TL.E.cur&&TL.E.cur.c===c&&TL.E.cur.k===k;g.fillStyle=(c.envOff&&c.envOff[k]?'#8a8d96':col0)+(mv?'cc':'55');g.fillRect(x0,top+1,x1-x0,3)}
     for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()})}catch(e){console.error('task TLA handles',e)}}}
-function tlTrimHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA)return null;for(const H of tlLaneHs(LA.t,LA.k,LA.top,1e9))if(Math.abs(x-H.x)<=6&&Math.abs(y-H.y)<=10)return H;return null}
+/* a hidden handle cannot be grabbed (the dots still can) */
+function tlTrimHit(x,y){const Z=tlHK();if(x<X0||LH<18||Z.a<.5)return null;const LA=laneAt(x,y);if(!LA)return null;for(const H of tlLaneHs(LA.t,LA.k,LA.top,1e9))if(Math.abs(x-H.x)<=6*Z.k&&Math.abs(y-H.y)<=10*Z.k)return H;return null}
 /* the move grip: the top 6 px of a clip's envelope (like a clip's title), not on a dot */
 function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>6)return null;const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b);const pts=c&&c.env&&c.env[LA.k];if(!pts||!pts.length)return null;
   const x0=X0+(c.start-V.x)*V.ppb;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+(1-q.v)*(LH-6)-y)<7))return null;return{LA,c,k:LA.k,pts,b}}
