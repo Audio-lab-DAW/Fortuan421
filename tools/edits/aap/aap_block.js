@@ -3,7 +3,6 @@
    common picks). The automation button's right-click menu no longer lists lanes; it has the automation settings instead.
    Nothing runs until the list or menu opens (AAPT, the "last moved" stamps, is only written by pmScan when a value really changes). ===== */
 var AAP={t:null,c:[],q:'',sel:0,rows:[]};
-function aapBtn(t){return`<button data-la="add" class="aapP" title="Add an automation lane for ${esc(t.name)}: pick or search any of its controls" aria-label="Add automation lane">＋</button>`}
 /* the generic name of a control, the same on every track: what "you often automate" counts */
 function aapGen(t,id){if(!id)return'';const p=id.split(':');
   if(p[0]==='t')return't:'+p[2];if(p[0]==='i')return'i:'+p[2];if(p[0]==='x'){const it=t&&t.macro&&t.macro.items.find(q=>q.id===p[2]);return'x:'+(it?it.name:p[2])}
@@ -69,9 +68,26 @@ addEventListener('keydown',e=>{if(ctxm.hidden||!ctxm.classList.contains('aapM')|
 ctxm.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.aapR');if(!b||!ctxm.classList.contains('aapM'))return;e.stopImmediatePropagation();AAP.sel=+b.dataset.ai;aapPick(AAP.rows[AAP.sel],e.shiftKey||e.metaKey||e.ctrlKey)},true);
 ctxm.addEventListener('pointermove',e=>{const b=e.target.closest&&e.target.closest('.aapR');if(!b||+b.dataset.ai===AAP.sel)return;AAP.sel=+b.dataset.ai;aapMark(false)});
 {const _o=openMenu;openMenu=function(){ctxm.classList.remove('aapM');return _o.apply(this,arguments)}}
-hdrin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.lhd [data-la="add"]');if(!b)return;e.stopImmediatePropagation();e.preventDefault();const h=b.closest('.lhd'),t=S.tracks.find(q=>q.id===h.dataset.id);
-  if(!ctxm.hidden&&ctxm.classList.contains('aapM')&&AAP.t===t){closeMenu();return}const r=b.getBoundingClientRect();aapOpen(t,r.right,r.bottom+3)},true);
-hdrin.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('.lhd [data-la="add"]'))e.stopPropagation()},true);
+/* the top right of a track's lanes: its own small group, not part of a lane: Write automation (only when the track controls don't show it,
+   so there is never a second one) and the ＋. Both lit like the lanes button (the light engine takes the ＋ as a yellow lamp). */
+const AAPPEN='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12.5 5 8.5l2.5 2 3-4.5"/><path d="M10.5 6l3-3 1.5 1.5-3 3z" fill="currentColor"/></svg>';
+function aapPlace(){for(const t of S.tracks){if(!t.lanes||!t.lanes.length)continue;const L=hdrin.querySelectorAll('.lhd[data-id="'+t.id+'"]');if(!L.length)continue;
+  const h=hdrin.querySelector('.hdr[data-id="'+t.id+'"]'),w=!(h&&h.querySelector('.aar')),f=L[0],X=f.querySelector(':scope>.aapX'),sig=(w?1:0)+(t.autoArm?2:0);
+  if(X&&+X.dataset.s===sig)continue;if(X)X.remove();
+  const x=document.createElement('span');x.className='aapX';x.dataset.s=sig;
+  x.innerHTML=(w?`<button class="aar aapW${t.autoArm?' on':''}" data-aap="w" aria-pressed="${!!t.autoArm}" title="Write automation on ${esc(t.name)}: while on, moving any of its controls during playback writes a lane. Right-click: automation settings. To have it in the track header instead, drag Write automation into Track controls.">${AAPPEN}</button>`:'')+
+   `<button class="aapP on" data-aap="add" title="Add an automation lane for ${esc(t.name)}: pick or search any of its controls. Right-click: automation settings." aria-label="Add automation lane">＋</button>`;
+  f.appendChild(x);f.classList.toggle('aapc',!w);f.classList.toggle('aapc2',w)}}
+{let q=false;new MutationObserver(R=>{if(q)return;let hit=false;for(const r of R){for(const n of r.addedNodes)if(n.nodeType===1&&(n.classList.contains('lhd')||n.classList.contains('hdr')||n.classList.contains('autb')||n.querySelector&&n.querySelector('.lhd,.aar'))){hit=true;break}if(hit)break}
+  if(!hit)return;q=true;queueMicrotask(()=>{q=false;try{aapPlace()}catch(e){console.error('task AAP',e)}})}).observe(hdrin,{childList:true,subtree:true})}
+setTimeout(()=>{try{aapPlace()}catch(e){}},0);
+hdrin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.aapX [data-aap]');if(!b)return;e.stopImmediatePropagation();e.preventDefault();const h=b.closest('.lhd'),t=S.tracks.find(q=>q.id===h.dataset.id);if(!t)return;
+  if(b.dataset.aap==='w'){t.autoArm=!t.autoArm;renderHeaders();changed(false);toast(t.autoArm?t.name+' records automation':t.name+' does not record automation');return}
+  if(!ctxm.hidden&&ctxm.classList.contains('aapM')&&AAP.t===t){closeMenu();return}const r=b.closest('.aapX').getBoundingClientRect();aapOpen(t,r.right,r.bottom+3)},true);
+hdrin.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('.aapX'))e.stopPropagation()},true);
+hdrin.addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.closest('.aapX');if(!b)return;e.preventDefault();e.stopImmediatePropagation();const t=S.tracks.find(q=>q.id===b.closest('.lhd').dataset.id);const z=ZOOM||1;if(t)laneMenu(t,e.clientX/z,e.clientY/z)},true);
+/* right-click a track anywhere (its header or its row in the arrangement): the menu has "Customise track controls…" */
+{const _tm=trackMenu;trackMenu=function(){try{if(typeof HCZ==='object'&&HCZ)HCZ.ctx=performance.now()}catch(e){}return _tm.apply(this,arguments)}}
 
 /* the automation button's right-click: settings, no lane list (adding lanes is the ＋) */
 function aapLanesAll(t,off){pushUndo();for(const k of t.lanes||[]){if(/^tk:/.test(k))continue;if(/^p:/.test(k)){const id=k.slice(2);aqoSet(id,off);if(!off)AQO.tst.delete(id)}else for(const c of t.clips||[]){c.envOff=c.envOff||{};if(off)c.envOff[k]=true;else delete c.envOff[k]}}
@@ -100,8 +116,15 @@ laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();chan
     {label:'Simplify recorded moves',sw:true,check:UI.asmRec!==false,sub:'Fewer dots, bent lines, 0.7 s after you record a knob',act:()=>{UI.asmRec=UI.asmRec===false;saveUI()}},
     '-',{label:'Clear automation on this track…',danger:true,dis:!anyPts,act:()=>aapClear(t)}])};
 {const st=document.createElement('style');st.textContent=`
-.lhd .aapP{flex:none;min-width:16px!important;width:16px;margin-left:-2px;padding:0!important;font:700 13px/1 Inter,system-ui,sans-serif;color:#3ecf8e;border-color:rgba(62,207,142,.45);background:rgba(62,207,142,.1)}
-.lhd .aapP:hover{background:rgba(62,207,142,.24);color:#7ff0bd}
+.lhd.aapc{padding-right:30px}.lhd.aapc2{padding-right:50px}
+.lhd>.aapX{position:absolute;right:6px;top:3px;display:flex;gap:3px;z-index:4}
+.lhd>.aapX>button{flex:none;width:19px;min-width:19px!important;height:17px;min-height:17px!important;padding:0!important;display:grid;place-items:center;border-radius:4px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#c9ccd6;font:700 13px/1 Inter,system-ui,sans-serif}
+.lhd>.aapX>button svg{width:11px;height:11px}
+.lhd>.aapX>.aapP.on{background:rgba(255,224,138,.22);border-color:#ffe08a;color:#ffe08a;box-shadow:0 0 6px rgba(255,214,102,.55)}
+.lhd>.aapX>.aapP.on:hover{background:rgba(255,224,138,.34)}
+.lhd>.aapX>.aar{position:static!important;transform:none!important;border-radius:50%;width:17px;min-width:17px!important}
+.lhd>.aapX>.aar:hover{background:rgba(255,255,255,.14);color:#e5484d}
+.lhd>.aapX>.aar.on{background:#e5484d;border-color:#ff8a8e;color:#fff;box-shadow:0 0 6px 1px rgba(229,72,77,.85),0 0 14px 2px rgba(229,72,77,.45)}
 #ctxm.aapM{width:300px;max-width:300px;min-width:300px;padding:6px}
 #ctxm.aapM .aapS{margin:2px 2px 6px;height:26px;padding:0 9px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.28);color:#e6e8ee;font:var(--fs2,12px) var(--ffu,Inter,sans-serif);outline:none}
 #ctxm.aapM .aapS:focus{border-color:rgba(62,207,142,.6)}

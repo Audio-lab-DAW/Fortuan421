@@ -1,3 +1,4 @@
+1.068: Automation ＋ now sits on its own at the top right of a track's lanes, lit yellow, with Write automation to its left when the track controls don't show it; right-click a track row for Customise track controls.
 1.066: Automation: a ＋ at the top right of a track's lanes adds a lane from a searchable list of that track's controls, most relevant first; right-click on the automation button now has the automation settings.
 1.064: Push browser pads scroll endlessly (bottom/top pad scrolls one row with a wave, end-stop knock at the ends); titles no longer in capitals, a held knob shows an arrow.
 v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on its own, every frame and on a timer, and keeps up to 5 seconds of the engine's sound, so slow frames or a short freeze no longer leave empty stretches.
