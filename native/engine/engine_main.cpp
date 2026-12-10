@@ -155,6 +155,11 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.38 (task SLF, 10 Dec, Ilja: "let's have smooth LFOs"): an 'auto' lane can carry "mods" (the page's LFO, Random and
+//   Steps modulators that target this knob, see autoMod): the engine adds them to the lane's value at every quantum from its own
+//   play position (Song), seconds since Play (Free, and Hz rates) or the track's last note (Note), so modulation moves with the
+//   audio instead of in the page's 30-60 steps a second; volume, pan and sends glide over each quantum as before. A lane without
+//   "mods" plays bit for bit as before. Check nb_slf_check.
 // alengine 1.37 (task NB, 10 Dec, task GEM's Sidechain note): the Sidechain's dry stops at 0 when Punch and Sustain are both
 //   near -100% (it went to -0.1, a phase flip). No message changed. Check nb_sidedry_check.
 // alengine 1.36 (task NB, 9 Dec, task GEM's Vocoder notes): the Vocoder's Chord menu (chordName, the page's CHD) decides the
@@ -398,6 +403,7 @@ static al::np::Listen NPL;
 static al::pw::Click PWK;
 #include "mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
 #include "mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
+#include "core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
 static al::np::Retro NPR;
 static al::np::CountIn NPC;   // task NP 29
 #include "plug/plug_keys.h"   // task NB N1: keys from a plug-in window
@@ -648,6 +654,7 @@ struct Eng {
     // reloaded project resolves it again.
     struct AutoSet; std::atomic<AutoSet*> autoNext{nullptr}, autoOld{nullptr}; AutoSet* autoCur = nullptr; std::string autoText;
     std::atomic<bool> autoDirty{false}; std::atomic<uint64_t> autoQuanta{0}, autoSets{0}; std::atomic<int> autoLanes{0};
+    std::atomic<uint64_t> modQ{0};   // task SLF: quanta played since the last Play (the Free clock of the lanes' modulators)
     std::string selfExe;   // task NB, N4: the scanner child is this program
     std::mutex cmdM;       // task NB, 0.9: one command at a time, and the latency watcher's project reload between them
     std::atomic<bool> latRun{false}; std::thread latThread;
@@ -764,7 +771,7 @@ struct Eng {
 };
 static Eng E;
 static int64_t steadyNs();
-static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr);   // task NB H26: own, live
+static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1);   // task NB H26: own, live; task SLF: fsec
 // task NB H26: whether the device's thread may touch node i now (every node unless the playback path runs)
 static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl);   // task NB H26 step 3
 static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_order_acquire); return (st != 2 && st != 3) || (i >= 0 && i < (int)E.cbLive.size() && E.cbLive[i]); }
@@ -935,11 +942,11 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now)
         const int p = std::max(0, std::min(127, e.a));   // (task NP 23: the LV_M* kinds read e.a themselves)
         switch (e.kind) {
             // task NB FX run 48: keys go through the track's Chord device too (nOn/nOff, bus_graph.h)
-            case LV_ON: if (nd.liveHeld[p]) nd.nOff(0, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.nOn(0, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
+            case LV_ON: nd.liveOns++; if (nd.liveHeld[p]) nd.nOff(0, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.nOn(0, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
             case LV_OFF: if (nd.liveHeld[p]) { nd.liveHeld[p] = 0; E.liveHeldN--; } nd.nOff(0, p, g->quantum); break;
             case LV_CC: I.control(1, p, std::max(0.f, std::min(1.f, e.v))); for (auto& x : nd.npLv) x.inst->control(1, p, std::max(0.f, std::min(1.f, e.v))); break;   // task NP 23: the live lanes take the mod wheel too
             // task NP 23: live MPE (e.a = pitch | channel << 8)
-            case LV_MON: if (nd.npOn(e.a >> 8, e.a & 127, std::max(0.01f, std::min(1.f, e.v)), g->quantum, g->sr)) E.liveHeldN++; break;
+            case LV_MON: nd.liveOns++; if (nd.npOn(e.a >> 8, e.a & 127, std::max(0.01f, std::min(1.f, e.v)), g->quantum, g->sr)) E.liveHeldN++; break;
             case LV_MOFF: if (nd.npOff(e.a >> 8, g->quantum)) E.liveHeldN--; break;
             case LV_MBEND: nd.npBend(e.a >> 8, e.v); break;
             case LV_MPRESS: nd.npPress(e.a >> 8, e.v); break;
@@ -1198,7 +1205,7 @@ static void renderProject(float* L, float* R, int frames) {
             g->renderLive((size_t)pf, E.cbLive.data(), E.cbSrcL.data(), E.cbSrcR.data(), E.qL.data(), E.qR.data());
             E.tbR.store(r + 1, std::memory_order_release);
             E.qRead = 0; E.qFill = sl.n;
-            E.playFrame.store(pf + E.qFill, std::memory_order_relaxed); E.projQuanta++;
+            E.playFrame.store(pf + E.qFill, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
         }
         if (E.qRead >= E.qFill) {
             long long pf = E.playFrame.load(std::memory_order_relaxed);
@@ -1210,7 +1217,7 @@ static void renderProject(float* L, float* R, int frames) {
             g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data());
             E.qRead = 0; E.qFill = g->quantum;
             if (la >= 0 && lb > la && pf < lb && pf + g->quantum > lb) E.qFill = (int)(lb - pf);   // the loop's end, to the frame
-            E.playFrame.store(pf + E.qFill, std::memory_order_relaxed); E.projQuanta++;
+            E.playFrame.store(pf + E.qFill, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
         }
         float a = E.qL[E.qRead], b = E.qR[E.qRead]; E.qRead++;
         if (E.playing.load(std::memory_order_relaxed)) PWK.at(i, E.playFrame.load(std::memory_order_relaxed) - E.qFill + E.qRead - 1);   // task PW 5
@@ -1464,7 +1471,7 @@ static void tbWorker() {
         applyParamsOwn(g, true, live.data());
         {   // its own automation lanes (hazard pointer: the command thread frees a set only when this one has let it go)
             Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
-            if (S == E.autoW.load(std::memory_order_acquire) && S) applyAutoSet(S, g, pos, false, 2, live.data());
+            if (S == E.autoW.load(std::memory_order_acquire) && S) applyAutoSet(S, g, pos, false, 2, live.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (w - r)) * Q / g->sr);   // task SLF: the slot plays w - r quanta from now
         }
         applyClips(g, pos, 2, live.data());   // task NB launch
         g->renderPlayback((size_t)pos, live.data());
@@ -1577,11 +1584,16 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
 //  "pts":[beat,value,curve, ...] (values 0..1 as the page draws them, curve as the page's crvF), "map":[raw at 0, ..., raw at 1]
 // (the knob's own scale sampled evenly: the page's spec.v, so the engine needs no table of scales)}.
 struct Eng::AutoSet {
-    struct Lane { int node = -1, kind = 0, slot = -1; std::string key; std::vector<double> b, v, c, map; JValue obj; double last = NAN; };
+    // task SLF: a modulator on the lane (the page's mlX/modVal for LFO, Random and Steps, the same numbers)
+    struct Mod { int type = 0, sh = 0, mode = 0, rt = 0, n = 16, sd = 0; double per = 0, hz = 1, ph = 0, amt = 1, d = 0, gl = 0; bool uni = false, bi = false;
+                 double st[16] = {}; double trig = -1; uint32_t ons = 0xFFFFFFFFu; };   // ons: not seen yet
+    struct Lane { int node = -1, kind = 0, slot = -1; std::string key; std::vector<double> b, v, c, map; JValue obj; double last = NAN;
+                  std::vector<Mod> mods; uint64_t parSeen = 0; double fLast = -1; };
     const BusGraph* g = nullptr; std::vector<Lane> lanes;
 };
 static double autoCurve(double t, double c) { if (c == 0) return t; const double pw = 1 + std::fabs(c) * 4; return c > 0 ? std::pow(t, pw) : 1 - std::pow(1 - t, pw); }
-static double autoValue(const Eng::AutoSet::Lane& L, double beat) {
+static double autoMapV(const Eng::AutoSet::Lane& L, double v);
+static double autoValue(const Eng::AutoSet::Lane& L, double beat, double modSum = 0) {
     const size_t n = L.b.size(); double v;
     if (beat <= L.b[0]) v = L.v[0];
     else if (beat >= L.b[n - 1]) v = L.v[n - 1];
@@ -1591,12 +1603,67 @@ static double autoValue(const Eng::AutoSet::Lane& L, double beat) {
         const double t = (beat - L.b[lo]) / std::max(1e-9, L.b[hi] - L.b[lo]);
         v = L.v[lo] + (L.v[hi] - L.v[lo]) * autoCurve(t, L.c[lo]);
     }
+    return autoMapV(L, v + modSum);
+}
+static double autoMapV(const Eng::AutoSet::Lane& L, double v) {
     v = std::max(0.0, std::min(1.0, v));
     const size_t m = L.map.size();
     if (m < 2) return m ? L.map[0] : v;
     const double x = v * (double)(m - 1); const size_t i = std::min(m - 2, (size_t)x);
     return L.map[i] + (L.map[i + 1] - L.map[i]) * (x - (double)i);
 }
+// ---- task SLF: the page's modulators, sample for sample the same formulas as its modVal (task MLF) ----
+static double slfH(double k, double sd) { const double x = al::js::sin(k * 12.9898 + sd * 78.233) * 43758.5453; return (x - std::floor(x)) * 2 - 1; }
+static double slfSm(double c, double sd) { const double k = std::floor(c), ph = c - k, a = slfH(k - 1, sd), z = slfH(k, sd); return a + (z - a) * (.5 - .5 * al::js::cos(ph * M_PI)); }
+// beat: the song's beat; fs: seconds on the Free clock; bpm: the tempo (Note with a beat rate)
+static double slfVal(const Eng::AutoSet::Mod& M, double beat, double fs, double bpm) {
+    const double per = M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
+    double x;
+    if (M.rt == 1) x = M.trig >= 0 ? std::max(0.0, fs - M.trig) * rate : 0.0;
+    else if (M.rt == 2) x = fs * rate;
+    else x = per > 0 ? beat / per : fs * rate;
+    double v;
+    if (M.type == 2) {   // Steps
+        const int n = std::max(2, std::min(16, M.n)); const double k = std::floor(x), fr = x - k;
+        const long long kk = (long long)k; const int i = (int)(((kk % n) + n) % n);
+        const double a = M.st[i], nx = M.st[(i + 1) % n];
+        v = (fr < 1 - M.gl || M.gl == 0) ? a : a + (nx - a) * ((fr - (1 - M.gl)) / M.gl);
+        if (M.bi) v = v * 2 - 1;
+    } else {
+        const double c = x + M.ph, k = std::floor(c), ph = c - k, sd = M.sd;
+        if (M.type == 0) switch (M.sh) {
+            case 0: v = al::js::sin(ph * 6.2832); break;
+            case 1: v = 1 - 4 * std::fabs(ph - .5); break;
+            case 2: v = ph * 2 - 1; break;
+            case 3: v = 1 - ph * 2; break;
+            case 4: v = ph < .5 ? 1 : -1; break;
+            case 5: v = slfH(k, sd); break;
+            default: v = slfSm(c, sd);
+        }
+        else v = M.mode == 0 ? slfH(k, sd) : M.mode == 1 ? slfSm(c, sd) : std::max(-1.0, std::min(1.0, .65 * slfSm(c, sd) + .45 * slfSm(c * 2.71 + 17.3, sd + 7)));
+        if (M.uni) v = v * .5 + .5;
+    }
+    return v * M.amt;
+}
+// a lane's modulators at this quantum (the Note ones restart at the track's newest note: one in this quantum's clip notes, else a live key)
+static double slfSum(Eng::AutoSet::Lane& L, BusGraph* g, long long frame, double beat, double fs, double fs0) {
+    if (L.fLast >= 0 && fs0 < L.fLast) for (auto& M : L.mods) M.trig = -1;   // Play again: the Free clock started over
+    L.fLast = fs0;
+    double s = 0;
+    for (auto& M : L.mods) {
+        if (M.rt == 1 && L.node >= 0 && L.node < (int)g->nodes.size()) {
+            BusNode& nd = g->nodes[L.node]; const long long Q = g->quantum; long long at = -1;
+            for (size_t i = nd.notePos; i < nd.notes.size() && nd.notes[i].frame < frame + Q; i++) if (nd.notes[i].on == 1) at = std::max<long long>(at, nd.notes[i].frame);
+            for (auto& xl : nd.nx) for (size_t i = xl.pos; i < xl.notes.size() && xl.notes[i].frame < frame + Q; i++) if (xl.notes[i].on == 1) at = std::max<long long>(at, xl.notes[i].frame);
+            if (at >= 0) M.trig = fs0 + (double)(std::max(frame, at) - frame) / g->sr;
+            else if (M.ons != 0xFFFFFFFFu && M.ons != nd.liveOns) M.trig = fs0;
+            M.ons = nd.liveOns;
+        }
+        s += slfVal(M, beat, fs, g->ctx.lineBpm()) * M.d;
+    }
+    return s;
+}
+// ---- end task SLF ----
 // the lanes against a graph (command thread, or loadProject before its swap); what does not resolve is named
 static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std::string& miss, std::string& err) {
     JValue a;
@@ -1632,6 +1699,15 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
             L.kind = PK_SEND; L.slot = s;
         }
         else { bad(id + " " + k); continue; }
+        if (e["mods"].t == JValue::Array) for (auto& q : e["mods"].a) {   // task SLF
+            Eng::AutoSet::Mod M; M.type = (int)q["t"].num(0); M.sh = (int)q["sh"].num(0); M.mode = (int)q["mode"].num(1); M.rt = (int)q["rt"].num(0);
+            M.n = (int)q["n"].num(16); M.sd = (int)q["sd"].num(0); M.per = q["per"].num(0); M.hz = q["hz"].num(1); M.ph = q["ph"].num(0);
+            M.amt = q["amt"].num(1); M.d = q["d"].num(0); M.gl = q["gl"].num(0); M.uni = q["uni"].num(0) != 0; M.bi = q["bi"].num(0) != 0;
+            const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
+            bool ok = M.type >= 0 && M.type <= 2 && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.d) && std::isfinite(M.gl) && M.per >= 0;
+            for (double x : M.st) ok = ok && std::isfinite(x);
+            if (ok) L.mods.push_back(M); else bad(id + " " + k + " modulator");
+        }
         S->lanes.push_back(std::move(L));
     }
     return S.release();
@@ -1643,12 +1719,12 @@ static void applyAuto(BusGraph* g, long long frame) {
     Eng::AutoSet* S = E.autoCur;
     if (!S || !g || S->g != g || S->lanes.empty()) return;
     const int st = E.tbState.load(std::memory_order_acquire);
-    applyAutoSet(S, g, frame, E.autoDirty.exchange(false), st == 2 || st == 3 ? 1 : 0, E.cbLive.empty() ? nullptr : E.cbLive.data());   // force: a knob from the page landed on an automated value: put the lane's back
+    applyAutoSet(S, g, frame, E.autoDirty.exchange(false), st == 2 || st == 3 ? 1 : 0, E.cbLive.empty() ? nullptr : E.cbLive.data(), (double)E.modQ.load(std::memory_order_relaxed) * g->quantum / g->sr);   // force: a knob from the page landed on an automated value: put the lane's back
     E.autoQuanta++;
 }
 // task NB, export: the same evaluation for a set of lanes on any graph (the live one above, or an export's own copy)
 // own (task NB H26): 0 every lane; 1 the live path's (live[i] and the master); 2 the playback path's (!live[i])
-static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live) {
+static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live, double fsec) {
     if (!S || !g || S->g != g || S->lanes.empty()) return;
     // volume, pan and the master glide over the quantum (BusNode::volNow): their target is the lane at the quantum's end, so
     // the glide draws the lane's own line; effects and instruments take the value at the quantum's middle (a step is then
@@ -1657,8 +1733,15 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
     for (auto& L : S->lanes) {
         if (own == 3) { if (!live || L.node < 0 || L.node >= (int)g->nodes.size() || !live[L.node]) continue; }   // task NB H26 step 3: one node's lanes
         else if (own && live) { const bool m = L.node < 0; const bool lv = m || (L.node < (int)g->nodes.size() && live[L.node]); if ((own == 1) != lv) continue; }
-        const double v = autoValue(L, L.kind == PK_FX || L.kind == PK_INST ? bMid : bEnd);
-        if (!force && std::fabs(v - L.last) <= 1e-9 * std::max(1.0, std::fabs(v))) continue;
+        const bool mid = L.kind == PK_FX || L.kind == PK_INST;
+        double ms = 0; bool fo = force;
+        if (!L.mods.empty()) {   // task SLF: the lane's modulators at the same moment (the Free clock: fsec, or the frame in an export)
+            const double f0 = fsec >= 0 ? fsec : (double)frame / g->sr, fs = f0 + (mid ? 0.5 : 1.0) * g->quantum / g->sr;
+            ms = slfSum(L, g, frame, mid ? bMid : bEnd, fs, f0);
+            const uint64_t pa = E.parApplied.load(std::memory_order_relaxed); if (pa != L.parSeen) { L.parSeen = pa; fo = true; }   // a knob the page sent: the lane's value back now
+        }
+        const double v = autoValue(L, mid ? bMid : bEnd, ms);
+        if (!fo && std::fabs(v - L.last) <= 1e-9 * std::max(1.0, std::fabs(v))) continue;
         L.last = v;
         if (L.kind == PK_MASTER) { g->master = (float)v; continue; }
         if (L.kind == PK_FX && L.node == -2) { Chain* c = g->masterChain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).dev->proc().set(L.obj); } continue; }
@@ -1679,7 +1762,7 @@ static bool cuRender(BusGraph* g, int k, uint64_t a) {
     for (auto& c : nd.in) { if (sa.live[c.from]) return false; E.cuSrcL[c.from] = sa.data.data() + (size_t)c.from * 2 * Q; E.cuSrcR[c.from] = E.cuSrcL[c.from] + Q; }
     for (auto& kk : nd.keys) { if (sa.live[kk.second]) return false; E.cuSrcL[kk.second] = sa.data.data() + (size_t)kk.second * 2 * Q; E.cuSrcR[kk.second] = E.cuSrcL[kk.second] + Q; }
     if (sa.frame != E.cuFrame) BusGraph::seekNode(nd, (size_t)sa.frame);   // the loop's wrap, as the queue made it
-    Eng::AutoSet* S = E.autoCur; if (S && S->g == g) applyAutoSet(S, g, sa.frame, false, 3, E.cuMask.data());
+    Eng::AutoSet* S = E.autoCur; if (S && S->g == g) applyAutoSet(S, g, sa.frame, false, 3, E.cuMask.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (a - E.tbR.load(std::memory_order_relaxed))) * Q / g->sr);
     g->ctx.currentFrame = (double)sa.frame; g->tempoHere((size_t)sa.frame);   // task NB tempo
     float* w[8] = {g->wL.data(), g->wR.data(), g->wtL.data(), g->wtR.data(), g->wvL.data(), g->wvR.data(), g->wsL.data(), g->wsR.data()};
     g->renderNode(k, (size_t)sa.frame, w, E.cuSrcL.data(), E.cuSrcR.data(), nullptr, false);
@@ -1752,6 +1835,10 @@ static std::string setAuto(const std::string& list) {
     Eng::AutoSet* S = resolveAuto(list, E.graph, miss, err);
     if (!S) return "\"ok\":false,\"error\":" + jstr("auto: " + err);
     E.autoText = list; const size_t n = S->lanes.size();
+    if (Eng::AutoSet* O = E.autoCur) if (O->g == S->g)   // task SLF: a modulator goes on where it was (its last note, the clock check); only this thread frees a set
+        for (auto& L : S->lanes) { if (L.mods.empty()) continue;
+            for (auto& K : O->lanes) if (K.node == L.node && K.kind == L.kind && K.slot == L.slot && K.key == L.key && K.mods.size() == L.mods.size()) {
+                L.fLast = K.fLast; for (size_t i = 0; i < L.mods.size(); i++) { L.mods[i].trig = K.mods[i].trig; L.mods[i].ons = K.mods[i].ons; } break; } }
     if (E.source.load() != 4) { delete E.autoCur; E.autoCur = S; delete E.autoNext.exchange(nullptr); E.autoLanes = (int)n; E.autoSets++; }   // the device's thread is not on the project
     else publishAuto(S);
     return "\"ok\":true,\"lanes\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
@@ -1972,7 +2059,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         G->seek((size_t)f0);   // the graph's sources start 'lat' frames late (delay compensation): that much more is rendered and dropped
         while (done < n) {
             if (E.bounceCancel.load()) { cancelled = true; break; }
-            applyAutoSet(AS, G, renderPos, false);
+            applyAutoSet(AS, G, renderPos, false, 0, nullptr, (double)(renderPos - f0) / G->sr);   // task SLF: Free modulators from the export's start
             G->renderQuantum((size_t)renderPos, qL.data(), qR.data());
             renderPos += Q;
             for (int i = 0; i < Q && done < n; i++) {
@@ -2713,7 +2800,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.37\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.38\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -2917,7 +3004,7 @@ static int run() {
             if ((m.has("beat") && !numArg(m, "beat", 0, 1e7, false, beat, e)) || (m.has("inMs") && !numArg(m, "inMs", 0, 30000, false, inMs, e))) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); continue; }
             if (!E.graph) { say(re + "\"ok\":false,\"error\":\"no project loaded\"}"); continue; }
             if (E.bouncing.load()) { say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}"); continue; }   // task NB, export
-            E.outPub = -1; E.stopReq = false; E.seekReq = (long long)std::llround(beat * framesPerBeat());
+            E.outPub = -1; E.stopReq = false; E.seekReq = (long long)std::llround(beat * framesPerBeat()); E.modQ = 0;   // task SLF: Free modulators start again
             { const long long wf = (long long)std::llround(inMs * E.rate.load() / 1000.0); NPC.play(wf, E.rate.load()); E.waitFrames = wf; }   // task NP 29: the count-in set first, then the head start
             E.playing = true;
             if (E.source.load() != 4) { stopSocket(); quiesce(); E.source = 4; }

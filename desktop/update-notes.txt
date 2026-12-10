@@ -45,3 +45,4 @@ v1.063: freezes: the performance report's trace now keeps the last seconds (it k
 v1.065: Envelope editor: Apply closes the window and sits on the right; closing it any other way discards the live preview (only Apply keeps it); Live is a sliding switch; the bottom hint is a small muted line.
 v1.067: Capture button shows no word (icon, mini clip, count); its mini clip stops scrolling 1.5 s after you stop playing and shows 4 bars by default (bars or seconds in its options).
 v1.070: one Automation editor for every pencil (lanes and clip envelopes): everything is live, X or Esc reverts, Apply to range keeps; no scrolling, smaller window; Shape generator, range tools (reverse, flip, scale, offset, tilt, ramp) and saved shapes.
+v1.071: LFO, Random and Steps modulators now run inside 421Thalamus (alengine 1.38) while the song plays: smooth, in time to the sample block, no zipper steps; native exports include them; Free rates start at Play.
