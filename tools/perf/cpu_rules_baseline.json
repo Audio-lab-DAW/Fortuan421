@@ -1,13 +1,13 @@
 {
  "counts": {
-  "setInterval": 173,
-  "requestAnimationFrame": 221,
-  "new canvas": 110,
+  "setInterval": 172,
+  "requestAnimationFrame": 224,
+  "new canvas": 112,
   "MutationObserver": 58,
   "ResizeObserver": 58,
-  "getComputedStyle": 105,
-  "getBoundingClientRect": 462,
-  "box-shadow": 649,
+  "getComputedStyle": 106,
+  "getBoundingClientRect": 465,
+  "box-shadow": 647,
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 32,
@@ -34,6 +34,18 @@
     "will-change": 26,
     "canvas shadowBlur": 91,
     "OfflineAudioContext": 23
+   }
+  },
+  {
+   "when": "2026-12-11",
+   "why": "PR MXC: 3 getBoundingClientRect reads only on layout change (Mixer fit/resize), replacing ~32 per-channel canvases with one shared canvas",
+   "diff": {
+    "setInterval": -1,
+    "requestAnimationFrame": 3,
+    "new canvas": 2,
+    "getComputedStyle": 1,
+    "getBoundingClientRect": 3,
+    "box-shadow": -2
    }
   }
  ]
