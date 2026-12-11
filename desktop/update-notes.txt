@@ -18,3 +18,4 @@ v1.122: after Stop the levels, Mixer waves and stereoscopes run out at full spee
 v1.123 task ASM16: Automation editor: bars from playhead (renamed), playhead blink, live follow, range box on the arrangement
 v1.124 task MSQ: Mixer channel pictures stay square and shrink with the Mixer, snap to compact instead of hiding; levels keep moving with pictures hidden
 v1.125: Ctrl right-drag one line = cutting line (moves, cuts the clips it crosses then disappears, quick laser flash); range box has corner handles that stretch clips inside; hint text removed.
+v1.126: automation lanes show the hand (drag moves the view) a little away from an automation's start; the trim handle sits at the middle of the automation's height, stays put while you draw next to it, is easier to grab and has a tooltip.
