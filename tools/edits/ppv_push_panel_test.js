@@ -1,7 +1,7 @@
 // for: task PPV
 // NODE_PATH=/tmp/pw/node_modules node tools/edits/ppv_push_panel_test.js index.html [shot-dir]   (needs playwright and /usr/bin/google-chrome)
 const { chromium } = require('playwright');
-const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'window.__T={UI:()=>UI,S:()=>S,mk:(k,p)=>mkTrack(k,p),PR:()=>PR,prpS:()=>prpS(),P1M:()=>P1M,P1W:()=>P1W};const PRP={');
+const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'window.__T={UI:()=>UI,S:()=>S,mk:(k,p)=>mkTrack(k,p),PR:()=>PR,prpS:()=>prpS(),P1M:()=>P1M,P1W:()=>P1W,LIVE:()=>LIVE};const PRP={');
 const shots = process.argv[3] || '';
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
@@ -41,6 +41,19 @@ const shots = process.argv[3] || '';
   R.scalesToRepeat = await pg.evaluate(() => [__d.p1.scales, PRP.on, PRP.pg, !!__d.p1.scOn].join());
   await sc(); await pg.waitForTimeout(80); await sc(); await pg.waitForTimeout(80);
   R.scalesOff = await pg.evaluate(() => [__d.p1.scales, !!__d.p1.scOn].join());
+  // task PCH: chords inside Scales on the 9th knob (CC 79), Shift + knob = inversion; pads play the chord, release frees every note
+  R.chords = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), o = {}; const was = PRP.on; if (PRP.on) prpOnOff(__d, false);
+    __d.p1.scales = true; p1Paint(__d); __pf.msg(__d, [0xB0, 79, 5]); await w(80);
+    const UI = __T.UI(); o.type = UI.p1ch.ch; o.line = (__d.p1.disp[2] || '').trim(); o.flash = !!(__T.P1W().fx && __T.P1W().fx.dig);
+    __d.p1.scales = false; p1Paint(__d); const pad = 36 + 2 * 8 + 1; __pf.msg(__d, [0x90, pad, 100]); await w(50);
+    o.notes = [...__T.LIVE().values()].map(L => L.p).sort((a, b) => a - b).join(); __pf.msg(__d, [0x80, pad, 0]); await w(50); o.freed = __T.LIVE().size;
+    __d.p1.scales = true; __pf.msg(__d, [0xB0, 49, 127]); __pf.msg(__d, [0xB0, 79, 5]); __pf.msg(__d, [0xB0, 49, 0]); o.inv = UI.p1ch.inv;
+    __d.p1.scales = false; __pf.msg(__d, [0x90, pad, 100]); await w(50); o.invNotes = [...__T.LIVE().values()].map(L => L.p).sort((a, b) => a - b).join(); __pf.msg(__d, [0x80, pad, 0]); await w(30);
+    __d.p1.scales = true; __pf.msg(__d, [0xB0, 49, 127]); for (let i = 0; i < 6; i++) __pf.msg(__d, [0xB0, 79, 5]); __pf.msg(__d, [0xB0, 49, 0]); o.auto = [UI.p1ch.inv, (__d.p1.disp[3] || '').slice(51).trim()]; __d.p1.scales = false;
+    const play = async q => { __pf.msg(__d, [0x90, q, 100]); await w(40); const n = [...__T.LIVE().values()].map(L => L.p).sort((a, b) => a - b); __pf.msg(__d, [0x80, q, 0]); await w(30); return n };
+    const c1 = await play(pad), c2 = await play(pad + 3), c3 = await play(pad + 1); o.autoChords = [c1, c2, c3].map(x => x.join(' ')).join(' | '); o.autoTight = Math.max(...c2, ...c3) - Math.min(...c2, ...c3) <= 12;
+    __d.p1.scales = true; for (let i = 0; i < 12; i++) __pf.msg(__d, [0xB0, 79, 127 - 4]); o.off = UI.p1ch.ch === ""; UI.p1ch.inv = 0; o.vol = __T.S().master;
+    __d.p1.scales = false; p1Paint(__d); if (was) prpOnOff(__d, true); return o });
   await pg.evaluate(() => p1pOpen('arp')); await pg.waitForTimeout(100);
   if (!(await pg.evaluate(() => PRP.on))) { await rep(); await pg.waitForTimeout(150) }
   // two-way: Push rate button -> panel; panel -> Push
