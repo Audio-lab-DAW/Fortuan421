@@ -20,3 +20,4 @@ v1.098: Capture window redone: MIDI notes and the sound buffer scroll past on on
 v1.099: Automation editor starts on Whole lane when no clip is selected.
 v1.100 task ASM12: Automation editor 'N bars from here' starts at the playhead (or the selected clip, moving the playhead there)
 v1.101 task ASM13: Automation editor Speed ramp slider (cycles speed up or slow down across the range)
+v1.102 task ASM14: Speed ramp range much wider (~400x); Custom length in whole bars
