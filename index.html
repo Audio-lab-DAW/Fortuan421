@@ -8752,7 +8752,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.192',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.193',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60813,7 +60813,7 @@ function asmCommit(W,L){if(W.ec){const e=1e-6,def=asmDef(W),done=new Set((W.cs||
       c.env=c.env||{};c.env[W.ek]=pts.map(q=>({...q,b:Math.max(0,Math.min(c.len,q.b-a))}))}
     if(W.rep!==false)for(const c of W.cs||[])for(const x of asmGrp(W,c)){if(done.has(x.c.id))continue;done.add(x.c.id);asmSetRep(W,c,x.c,x.t)}
     dirty=true;changed(false)}else asmTouch(W.id)}
-function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec){const cl=t.clips||[W.ec];o.push({k:'clip',n:'Clip',a:W.ec.start,b:W.ec.start+W.ec.len});if(cl.length>1)o.push({k:'all',n:'Whole lane',a:Math.min(...cl.map(c=>c.start)),b:Math.max(...cl.map(c=>c.start+c.len))});const ph=typeof play!=='undefined'&&play.on&&typeof curDisp==='function'?curDisp():pos,LC=cl.filter(q=>q.env&&q.env[W.ek]&&q.env[W.ek].length),lo=LC.length?Math.min(...LC.map(q=>q.start)):W.ec.start,hi=LC.length?Math.max(...LC.map(q=>q.start+q.len)):W.ec.start+W.ec.len,ea=Math.min(Math.max(ph,lo),hi),eb=Math.min(ph+nb*p0,hi);/* N bars after the playhead on this lane, clamped to the lane's envelopes (any clip of it, not just the one the editor was opened on) */o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from playhead',a:ea,b:Math.max(ea,eb)});return o}const id=W.id,L=(S.pauto&&S.pauto[id])||[];
+function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec){const cl=t.clips||[W.ec];o.push({k:'clip',n:'Clip',a:W.ec.start,b:W.ec.start+W.ec.len});if(cl.length>1)o.push({k:'all',n:'Whole lane',a:Math.min(...cl.map(c=>c.start)),b:Math.max(...cl.map(c=>c.start+c.len))});const ph=typeof play!=='undefined'&&play.on&&typeof curDisp==='function'?curDisp():pos,ea=ph,eb=ph+nb*p0;/* N bars literally from the playhead, across every clip on this lane (envelopes or not) */o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from playhead',a:ea,b:Math.max(ea,eb)});return o}const id=W.id,L=(S.pauto&&S.pauto[id])||[];
   if(typeof SELR!=='undefined'&&SELR&&SELR.b1-SELR.b0>1e-6)o.push({k:'sel',n:'Selection',a:SELR.b0,b:SELR.b1});
   const c=t&&((t.clips||[]).find(q=>q.id===selC)||(t.clips||[]).find(q=>pos>=q.start&&pos<q.start+q.len)||(t.clips||[])[0]);if(c)o.push({k:'clip',n:'Clip',a:c.start,b:c.start+c.len});
   if(S.loopRange&&S.loopRange.b-S.loopRange.a>1e-6)o.push({k:'loop',n:'Loop',a:S.loopRange.a,b:S.loopRange.b});
