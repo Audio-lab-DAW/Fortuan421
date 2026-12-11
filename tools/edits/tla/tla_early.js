@@ -24,5 +24,7 @@ function tlBake(P){if(!P||!P.some(q=>q&&q.s))return P;const r=[];
    tlPlay = what the clip chain plays: inside the block the envelope, outside it the parameter's neutral value (the block is the automation). */
 function tlBox(c,k){const pts=c.env&&c.env[k];if(!pts||!pts.length)return null;const B=c.envBox&&c.envBox[k];let s=B?B.s:0,e=B?B.e:c.len;for(const q of pts){if(q.b<s)s=q.b;if(q.b>e)e=q.b}return{s,e:Math.max(e,s+1e-6)}}
 function tlSetBox(c,k,B){if(B&&(B.s<-1e-6||B.s>1e-6||B.e<c.len-1e-6||B.e>c.len+1e-6)){(c.envBox=c.envBox||{})[k]={s:B.s,e:B.e}}else if(c.envBox){delete c.envBox[k];if(!Object.keys(c.envBox).length)delete c.envBox}}
+/* clip envelope lanes keep their values below the 10 px title bar (Ilja, 11 Dec): 11 px of the lane are not used for values */
+function tlD(k){return typeof k==='string'&&k!=='+'&&!k.startsWith('p:')&&!k.startsWith('tk:')?11:0}
 function tlPlay(c,k){const pts=c.env[k];if(!c.envBox||!c.envBox[k]||!pts.length)return pts;const B=tlBox(c,k);if(B.s<=1e-6&&B.e>=c.len-1e-6)return pts;const d=ENVDEF[k],r=[];
   if(B.s>1e-6)r.push({b:B.s-1e-4,v:d});r.push({b:B.s,v:pts[0].v},...pts);if(B.e<c.len-1e-6)r.push({b:B.e,v:pts[pts.length-1].v},{b:B.e+1e-4,v:d});return r}
