@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.144',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.145',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41222,7 +41222,13 @@ function p1pMirWire(M){if(!M)return;let g=null;const knob=(e)=>{const r=M.getBou
   const up=()=>{g=null};M.addEventListener('pointerup',up);M.addEventListener('pointercancel',up);
   M.addEventListener('wheel',e=>{e.preventDefault();turn(knob(e),e.deltaY<0?1:-1)},{passive:false})}
 function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;const W=cv.clientWidth,Hc=cv.clientHeight;if(W<60||Hc<40)return;
-  const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,dpr=Math.min(3,window.devicePixelRatio||1),sig=['sc',root,PR.scale,W,Hc,dpr].join();
+  const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,dpr=Math.min(3,window.devicePixelRatio||1);
+  /* task P1S (Ilja, 11 Dec 17:20): the notes being played right now light up on this piano, live: held pads green, arpeggiator notes yellow.
+     Placed from the octave of the lowest one (the root at or below it), so a chord shows as played; anything past two octaves folds back. */
+  const d0=p1pDev(),hs=d0&&d0.p1&&d0.p1.held?[...d0.p1.held]:[],ar=PRP.on?PRP.now.map(q=>q+24):[],all=hs.concat(ar);
+  let base=root;if(all.length){const lo=Math.min(...all);base=lo-(((lo-root)%12)+12)%12}
+  const pos=m=>root+((m-base)%24+24)%24,PH=new Set(hs.map(pos)),PA=new Set(ar.map(pos));
+  const sig=['sc',root,PR.scale,W,Hc,dpr,[...PH].join('.'),[...PA].join('.')].join();
   {const cap=B.querySelector('.p1pScr [data-k="cap"]');if(cap)p1pTxt(cap,'')}if(P1P.sig.cv===sig)return;P1P.sig.cv=sig;P1P.scv=1;P1P.geo=null;
   cv.width=Math.round(W*dpr);cv.height=Math.round(Hc*dpr);const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,Hc);
   const isB=n=>[1,3,6,8,10].includes(((n%12)+12)%12),inS=n=>sc.includes((((n-root)%12)+12)%12);
@@ -41232,6 +41238,9 @@ function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;c
     if(on){g.fillStyle=rt?'#2a1106':am(.9);g.fillText(P1.NN[((n%12)+12)%12],x+kw/2,yB-5)}});
   whites.forEach((n,i)=>{const b=n+1;if(!isB(b)||b>=root+25)return;const x=x0+(i+1)*kw-kw*.32,on=inS(b),rt=((b-root)%12)===0;
     g.fillStyle='#2a1106';g.fillRect(x-1,yT,kw*.64+2,bh+1);g.fillStyle=rt?am(.95):on?am(.6):am(.14);g.fillRect(x,yT,kw*.64,bh)});
+  if(PH.size||PA.size){const col=n=>PA.has(n)?'#f5c84c':PH.has(n)?'#5cff8a':null;
+    whites.forEach((n,i)=>{const c=col(n);if(!c)return;const x=x0+i*kw;g.fillStyle=c;g.fillRect(x+1,yB-(yB-yT)*.3,kw-2,(yB-yT)*.3);g.fillStyle='#07140b';g.fillText(P1.NN[((n%12)+12)%12],x+kw/2,yB-5)});
+    whites.forEach((n,i)=>{const b=n+1,c=col(b);if(!c||!isB(b))return;const x=x0+(i+1)*kw-kw*.32;g.fillStyle=c;g.fillRect(x,yT+bh*.55,kw*.64,bh*.45)})}
   g.textAlign='left';g.fillStyle=am(.9);g.fillText(P1.NN[root]+' '+PR.scale+'  ·  '+sc.length+' notes',x0,Hc-2)}
 /* task PPV 11b (Ilja, 11 Dec 16:38): Scales is a view. With its page up, Note, Session or any other mode button leaves it for that mode
    (the scale and layout stay as they are); Repeat already goes straight to the arpeggiator (PPV 8) and Note leaves the arpeggiator page (PRP). */
