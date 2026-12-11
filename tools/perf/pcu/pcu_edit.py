@@ -246,4 +246,26 @@ rep("if(!(H>0)){if(UI.pcuL1!==false)return;/* task PCU 15: the height comes from
 rep("drawMixer=pcuThr(drawMixer,120);trackMeters=pcuThr(trackMeters,120);", "drawMixer=pcuThr(drawMixer,24);trackMeters=pcuThr(trackMeters,24);/* task PCU 21: was 120 */", "/* task PCU 21: was 120 */")
 rep("drawMixer=pcuCap(drawMixer,31);", "drawMixer=pcuCap(drawMixer,15);/* task PCU 21: was 31 */", "/* task PCU 21: was 31 */")
 
+# 22. (Ilja, 11 Dec 15:27, build 176: "the scrolling waves are still quite laggy") the Mixer's scrolling waves move one row (~1.5 px) on
+#     every second drawing frame, so they step 30 times a second. Now the frames in between redraw only the wave views (no meters, no history,
+#     no read-outs), slid down by the part of a row that time says has passed since the last row: the wave glides at the drawing rate. The
+#     history keeps its pace (one row per second frame). Cost: the wave views draw twice as often. UI.pcuWt=false = as before.
+rep("function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;if(FRN%2)return;",
+    "function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;const pcuT=FRN%2?(UI.pcuWt!==false&&(play.on||LIVE.size>0)):false;if(FRN%2&&!pcuT)return;/* task PCU 22: in-between frames redraw the scrolling waves only */",
+    "/* task PCU 22: in-between frames")
+rep("const slow=!(drawMixer.k=((drawMixer.k|0)+1)%8);", "const slow=!pcuT&&!(drawMixer.k=((drawMixer.k|0)+1)%8);", "const slow=!pcuT&&")
+rep("const live=ctx&&aL;if(!cv.dataset.v){", "if(pcuT&&view!=='wave')continue;const live=ctx&&aL;if(!cv.dataset.v){", "if(pcuT&&view!=='wave')continue;")
+rep("if(off){H0.i=(H0.i+1)%200;", "if(off){if(pcuT)continue;H0.i=(H0.i+1)%200;", "if(off){if(pcuT)continue;")
+rep("if(view!=='meter'){const fm=cv._fm", "if(view!=='meter'&&!pcuT){const fm=cv._fm", "if(view!=='meter'&&!pcuT){")
+rep("}H0.i=(H0.i+1)%200;H0.l[H0.i]=pl;H0.r[H0.i]=pr;\n    const cm=mxCol(view),pkv=Math.max(pl,pr);H0.avg=",
+    "}let pcuO=0;if(pcuT){const dt=performance.now()-(H0.pt||0);pcuO=Math.min(1,dt/(H0.pd||33))*H/Math.min(200,Math.floor(H/1.5))}else{const n3=performance.now();if(H0.pt){const d3=n3-H0.pt;if(d3<80)H0.pd=(H0.pd||d3)*.8+d3*.2}H0.pt=n3;H0.i=(H0.i+1)%200;H0.l[H0.i]=pl;H0.r[H0.i]=pr}\n    const cm=mxCol(view),pkv=Math.max(pl,pr);if(!pcuT){H0.avg=",
+    "let pcuO=0;if(pcuT)")
+rep("if(live&&pkv>.04&&pkv>H0.avg*1.55+.01&&H0.hg>=3){H0.h[H0.i]=1;H0.hg=0}\n    if(cm==='tri'||cm==='bass'||view==='fun'){mxBands(",
+    "if(live&&pkv>.04&&pkv>H0.avg*1.55+.01&&H0.hg>=3){H0.h[H0.i]=1;H0.hg=0}}\n    if(!pcuT&&(cm==='tri'||cm==='bass'||view==='fun')){mxBands(",
+    "if(!pcuT&&(cm==='tri'")
+rep("y=k*H/rows,rh=", "y=k*H/rows+pcuO,rh=", "y=k*H/rows+pcuO,rh=")
+rep("y=k*H/rows+H/rows/2;if(px)", "y=k*H/rows+H/rows/2+pcuO;if(px)", "H/rows/2+pcuO;if(px)")
+rep("const y=k*H/rows,fade=1-k/rows*.8;g.globalAlpha=.2", "const y=k*H/rows+pcuO,fade=1-k/rows*.8;g.globalAlpha=.2", "const y=k*H/rows+pcuO,fade=1-k/rows*.8")
+rep("const y=k*H/rows+H/rows/2,fade=1-k/rows*.7", "const y=k*H/rows+H/rows/2+pcuO,fade=1-k/rows*.7", "H/rows/2+pcuO,fade=1-k/rows*.7")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
