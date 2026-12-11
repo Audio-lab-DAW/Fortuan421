@@ -391,6 +391,10 @@ let last = null;
 function setup(h) {
   H = h;
   try { useFeed(/Fortuan 4[-:]2[-:]1 Alpha/.test(String(h.name ? h.name() : ''))); } catch (e) { /* the old feed */ }   // task RN
+  /* task UPD2 b: the size of the installed app (the Updates window shows it quietly), walked once and kept */
+  let appSz = 0, appSzJob = null;
+  const walkSize = async (dir) => { let t = 0; for (const x of await fs.promises.readdir(dir, { withFileTypes: true })) { const p = path.join(dir, x.name); try { if (x.isDirectory()) t += await walkSize(p); else if (x.isFile()) t += (await fs.promises.stat(p)).size; } catch (er) { /* ignore */ } } return t; };
+  const appBytes = async () => { if (appSz) return appSz; try { const own = ownBundle(); if (!own) return 0; appSzJob = appSzJob || walkSize(own).then((t) => { appSz = t; return t; }); return await Promise.race([appSzJob, new Promise((r) => setTimeout(() => r(0), 4000))]); } catch (er) { return 0; } };
   h.ipcMain.handle('al:nu-check', async (e, o) => {
     const eng = engineInstalled();
     const installed = { page: String((h.pageVersion && h.pageVersion()) || h.app.getVersion()).replace(/\.0$/, ''), engineVersion: (o && o.engineVersion) || eng.engineVersion,
@@ -402,7 +406,7 @@ function setup(h) {
     const build = f.status === 'ok' ? f.build : null;
     const d = decide(installed, build, page);
     let prev = null, li = null; try { prev = previous(); li = readLast(); } catch (x) { /* ignore */ }
-    last = { nativeTest: true, at: Date.now(), installed, feed: f, offered: build, decision: d, lines: lines(installed, build, page), canInstall: !!ownBundle(), previous: prev, lastInstall: li };
+    last = { nativeTest: true, at: Date.now(), installed, feed: f, offered: build, decision: d, lines: lines(installed, build, page), canInstall: !!ownBundle(), previous: prev, lastInstall: li, appSize: await appBytes() };
     return last;
   });
   const ok = () => isNativeTest(h.name ? h.name() : '');
