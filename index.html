@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.151',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.152',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41349,8 +41349,11 @@ function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+
   /* PCH 5 (Ilja, 17:58): the chord setting on the bottom row, the row above empty while off and the inversion there once on; capitals only
      while the 9th knob is touched */
   else{let tc=false;try{tc=!!(d.p1g&&p1gAct(d)==='master')}catch(e){}const U=x=>tc?x.toUpperCase():x;
-   if(i===2)txt=''.padEnd(51)+(c.ch?U('Inv: '+pchInvNm(c.inv)+' (Shft)'):'').padEnd(16).slice(0,16)+'|';
-   else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+U('Chords: '+pchNm()+' ').padEnd(15,'-').slice(0,15)+'-+'}}return _l.call(this,d,i,txt)}}
+   /* PCH 6 (Ilja, 18:03): holding Shift swaps the knob to the inversion: the bottom row then names it in capitals, the row above says how */
+   let sh=false;try{sh=!!(c.ch&&p1b(d).shift)}catch(e){}
+   if(i===2)txt=''.padEnd(51)+(!c.ch?'':sh?'Shift + turn:':U('Inversion: '+pchInvNm(c.inv))).padEnd(16).slice(0,16)+'|';
+   else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+(sh?('INVERSION: '+pchInvNm(c.inv).toUpperCase()+' '):U('Chords: '+pchNm()+' ')).padEnd(15,'-').slice(0,15)+'-+'}}return _l.call(this,d,i,txt)}}
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const r=_m.apply(this,arguments);try{if(d&&d.p1&&d.p1.scales&&a&&(a[0]&0xf0)===0xB0&&a[1]===P1.CC.shift&&pchCfg().ch)p1Disp(d)}catch(e){}return r}}
 {const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&d.p1.scales)return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
 
