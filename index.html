@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.107',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.108',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -25260,6 +25260,14 @@ function gleApply(){let lv=gleLevel();const B=document.body.classList;
 gbOn=function(){return GLE.on};
 {const _fp=fxPic;fxPic=function(el){if(el&&(el.id==='tr'||el.id==='hglass'))return GLE.on&&!el.classList.contains('glsol');return _fp.apply(this,arguments)}}
 {const _gl=gbLayout;gbLayout=function(){try{gleSync()}catch(e){}const r=_gl.apply(this,arguments);/* again after the layout: which edges are free depends on what was cut away */try{if(GLE.on)gleSync()}catch(e){}return r}}
+/* task PCU 14: the glass layout check runs only when something it depends on changed */
+const PCUGL={s:'',t:0,r:false,n:0,f:0,ro:null,seen:new WeakSet(),skip:0};
+function pcuGlSig(){if(!PCUGL.ro&&typeof ResizeObserver==='function')PCUGL.ro=new ResizeObserver(()=>{PCUGL.n++});
+ if(PCUGL.ro)for(const e of[arr,GLE.cv,...GLIDS.map(i=>document.getElementById(i)),document.getElementById('fx')])if(e&&!PCUGL.seen.has(e)){PCUGL.seen.add(e);try{PCUGL.ro.observe(e)}catch(x){}}
+ return [innerWidth,innerHeight,ZOOM,document.body.className,UI.tracksRight?1:0,S.tracks.length,GLE.on?1:0,GLE.lv,PCUGL.n].join('|')}
+{const _l=gbLayout;gbLayout=function(){if(UI.pcuGl!==false&&!PCUGL.f){const n=performance.now(),s=pcuGlSig();if(s===PCUGL.s&&n-PCUGL.t<1500){PCUGL.skip++;return PCUGL.r}PCUGL.s=s;PCUGL.t=n}
+  const r=_l.apply(this,arguments);PCUGL.r=r;return r}}
+{const _c=gbCopy;gbCopy=function(fast){if(fast)return _c.apply(this,arguments);PCUGL.f=1;try{return _c.apply(this,arguments)}finally{PCUGL.f=0;if(UI.pcuGl!==false){PCUGL.s=pcuGlSig();PCUGL.t=performance.now()}}}}
 /* live edge light for windows, sheets and menus: it used to read the blurred picture. Now it reads a tiny copy of the arrangement, made only while such a panel is open (at most 11 times a second).
    The docked panels get their rim light from the engine. */
 function elTick(){EL.t=performance.now();const f=fxGet(),e=(UI.edge??0)/100;if(!f.edge||e<=0||document.hidden||arr.width<8||arr.height<8){elClear();return}

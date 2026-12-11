@@ -177,4 +177,18 @@ rep("if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es)e.target._pm3
     "if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target,r=e.contentRect;if(UI.pcuL1===false||t._pm3cW==null||Math.abs(r.width-t._pm3cW)>=.5||Math.abs(r.height-t._pm3cH)>=.5){t._pm3cW=r.width;t._pm3cH=r.height;t._pm3cD=1}}});/* task PCU 13: only a real size change */", "task PCU 13: only a real size change")
 rep("function ufScTick(){", "const PCUPN={t:0};/* task PCU 13 */\nfunction ufScTick(){", "const PCUPN=")
 
+# 14. (lever 1, glass; 1.091 trace gleSync 23 ms/s + gbLayout) the docked-glass layout check (gbLayout, with gleSync twice inside) read boxes
+#     4 times a second while drawing and every 700 ms. Now it runs only when something it depends on changed (window size, zoom, the body's
+#     classes, track count, a size change of the glass panels or the arrangement), or at least every 1.5 s. Explicit refreshes run at once.
+#     UI.pcuGl=false = as before.
+A14 = "ends on what was cut away */try{if(GLE.on)gleSync()}catch(e){}return r}}\n"
+rep(A14, A14 + "/* task PCU 14: the glass layout check runs only when something it depends on changed */\n"
+ "const PCUGL={s:'',t:0,r:false,n:0,f:0,ro:null,seen:new WeakSet(),skip:0};\n"
+ "function pcuGlSig(){if(!PCUGL.ro&&typeof ResizeObserver==='function')PCUGL.ro=new ResizeObserver(()=>{PCUGL.n++});\n"
+ " if(PCUGL.ro)for(const e of[arr,GLE.cv,...GLIDS.map(i=>document.getElementById(i)),document.getElementById('fx')])if(e&&!PCUGL.seen.has(e)){PCUGL.seen.add(e);try{PCUGL.ro.observe(e)}catch(x){}}\n"
+ " return [innerWidth,innerHeight,ZOOM,document.body.className,UI.tracksRight?1:0,S.tracks.length,GLE.on?1:0,GLE.lv,PCUGL.n].join('|')}\n"
+ "{const _l=gbLayout;gbLayout=function(){if(UI.pcuGl!==false&&!PCUGL.f){const n=performance.now(),s=pcuGlSig();if(s===PCUGL.s&&n-PCUGL.t<1500){PCUGL.skip++;return PCUGL.r}PCUGL.s=s;PCUGL.t=n}\n"
+ "  const r=_l.apply(this,arguments);PCUGL.r=r;return r}}\n"
+ "{const _c=gbCopy;gbCopy=function(fast){if(fast)return _c.apply(this,arguments);PCUGL.f=1;try{return _c.apply(this,arguments)}finally{PCUGL.f=0;if(UI.pcuGl!==false){PCUGL.s=pcuGlSig();PCUGL.t=performance.now()}}}}\n", "const PCUGL=")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
