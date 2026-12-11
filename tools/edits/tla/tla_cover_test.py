@@ -14,6 +14,10 @@ with sync_playwright() as p:
    const o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1},top=AY+TRY[0]+V.th-V.y,gy=top+3,r={},px=b=>X0+(b-V.x)*V.ppb;
    const drag=async(b0,db)=>{const gx=px(b0);arr.dispatchEvent(new PointerEvent('pointerdown',{...o,...cl(gx,gy)}));for(let i=1;i<=6;i++){arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(gx+db*V.ppb*i/6,gy)}));await sl(30)}arr.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,...cl(gx+db*V.ppb,gy)}));await sl(100)};
    const f=c=>JSON.stringify((c.env&&c.env.vol||[]).map(q=>q.b)),orig=JSON.stringify(B.env.vol);
+   const runCase=async(db)=>{await drag(3,db);const o2={a:f(A),b:f(B),cv:(B.envCov||{}).vol?B.envCov.vol[0].dots.length:0};const bb=tlBox(B,'vol');await drag(B.start+bb.s+(db===20?10:6)-16+16-(db===20?10:6)+ (db===20?10:6) ,-db);return o2};
+   r.case20=await runCase(20);r.afterBack20=f(B)+f(A)+(orig===JSON.stringify(B.env.vol));
+   r.case16=await runCase(16);r.afterBack16=f(B)+f(A)+(orig===JSON.stringify(B.env.vol));
+   r.case32=await runCase(32);r.afterBack32=f(B)+f(A)+(orig===JSON.stringify(B.env.vol));
    await drag(3,20);r.A1=f(A);r.B1=f(B);r.cov=JSON.stringify((B.envCov||{}).vol&&B.envCov.vol.map(e=>[e.s,e.e,e.dots.length]));
    const play=tlPlay(B,'vol').length;r.play=play;
    arr.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,...cl(px(16+6),top+3+tlD('vol')+(1-.9)*(LH-6-tlD('vol')))}));
