@@ -54,9 +54,16 @@ addEventListener('contextmenu',e=>{if(e.target!==arr||(RS&&!RS.fake)||performanc
 /* every handle of lane j of track t (top = lane top on screen): parameter lane = one, clip envelope lane = one per clip with dots */
 /* size and visibility follow the dots (lfAutoDot): smaller zoomed out, a bit larger zoomed in, gone when the dots fade out */
 function tlHK(){const D=lfAutoDot();return{k:clamp(D.r/2.6,.6,1.5),a:D.a}}
-function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+(1-v)*(LH-6),Y=v=>clamp(vy(v),top+8,top+LH-8);
-  if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const x=X0+(pts[0].b-V.x)*V.ppb;out.push({t,k,id,pts,x:x-dx,fx:x,y:Y(pts[0].v),fy:vy(pts[0].v),off:aqoOff(id)})}}
-  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const x=x0+pts[0].b*V.ppb;out.push({t,k,c,pts,x:x-dx,fx:x,y:Y(pts[0].v),fy:vy(pts[0].v),off:!!(c.envOff&&c.envOff[k])})}
+/* while a dot of that automation is being dragged or drawn, its handle stays where it was (Ilja, 11 Dec: it rode along with a dot drawn
+   at the start, which looked like the trim moving only that dot) */
+TL.fz=new Map();
+/* the handle sits at the first dot's time and at the middle of the automation's own height (halfway between its lowest and highest dot,
+   Ilja 11 Dec), so a drag moves everything around its centre. One pass over the dots, the same work the line drawing already does. */
+function tlMid(pts){let lo=1,hi=0;for(const q of pts){if(q.v<lo)lo=q.v;if(q.v>hi)hi=q.v}return(lo+hi)/2}
+function tlAnchor(key,pts,busy){if(!busy){const a={b:pts[0].b,v:tlMid(pts)};TL.fz.set(key,a);return a}return TL.fz.get(key)||{b:pts[0].b,v:tlMid(pts)}}
+function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+(1-v)*(LH-6),Y=v=>clamp(vy(v),top+8,top+LH-8),A0=typeof ad!=='undefined'&&ad&&ad.k==='lpt'&&ad.LA&&ad.LA.k===k?ad.c:null;
+  if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const a=tlAnchor(k,pts,!!(PD&&PD.id===id)),x=X0+(a.b-V.x)*V.ppb;out.push({t,k,id,pts,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:aqoOff(id)})}}
+  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const a=tlAnchor(c.id+'|'+k,pts,A0===c),x=x0+a.b*V.ppb;out.push({t,k,c,pts,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:!!(c.envOff&&c.envOff[k])})}
   return out}
 function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
 function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y,Z=tlHK(),K=Z.k;if(Z.a<=0&&!on)return;g.save();g.globalAlpha=on?1:Z.a;
@@ -74,12 +81,20 @@ function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y,Z=tlHK(),K
       if(x1-x0>30){g.save();g.beginPath();g.rect(x0,top,x1-x0,TLBH+1);g.clip();g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=mv?'#14151a':'rgba(255,255,255,.85)';g.fillText(ENVNAME[k]||k,x0+4,top+1+TLBH/2);g.restore()}}
     for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()});tlGhost(g,w)}catch(e){console.error('task TLA handles',e)}}}
 /* a hidden handle cannot be grabbed (the dots still can) */
-function tlTrimHit(x,y){const Z=tlHK();if(x<X0||LH<18||Z.a<.5)return null;const LA=laneAt(x,y);if(!LA)return null;for(const H of tlLaneHs(LA.t,LA.k,LA.top,1e9))if(Math.abs(x-H.x)<=4.5*Z.k+1&&Math.abs(y-H.y)<=8*Z.k+1)return H;return null}
+/* grabbable whenever it can be seen, with a hit area a little larger than the drawn tab (never under 12 x 18 px) */
+function tlTrimHit(x,y){const Z=tlHK();if(x<X0||LH<18||Z.a<.15)return null;const LA=laneAt(x,y);if(!LA)return null;for(const H of tlLaneHs(LA.t,LA.k,LA.top,1e9))if(Math.abs(x-H.x)<=Math.max(6,4.5*Z.k+2.5)&&Math.abs(y-H.y)<=Math.max(9,8*Z.k+2.5))return H;return null}
 /* the move grip: the top 6 px of a clip's envelope (like a clip's title), not on a dot */
 /* the move bar on top of each clip envelope: 10 px, with the envelope's name (Ilja, 10 Dec) */
 var TLBH=10;
 function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>TLBH+1)return null;const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b);const pts=c&&c.env&&c.env[LA.k];if(!pts||!pts.length)return null;
   const x0=X0+(c.start-V.x)*V.ppb;if(y-LA.top<0||y-LA.top>TLBH+1)return null;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+(1-q.v)*(LH-6)-y)<5))return null;return{LA,c,k:LA.k,pts,b}}
+/* outside an automation (Ilja, 11 Dec): more than 24 px left of a parameter lane's first dot, or on a clip-envelope lane away from any clip,
+   the lane acts like the background: the hand, and dragging moves the view. Close to the automation's edge the pen still draws. */
+function tlOut(x,y){if(x<X0)return false;const LA=laneAt(x,y);if(!LA)return false;
+  if(LA.k.startsWith('p:')){const pts=(S.pauto||{})[LA.k.slice(2)];return!!(pts&&pts.length&&x<X0+(pts[0].b-V.x)*V.ppb-24)}
+  const b=V.x+(x-X0)/V.ppb;if(laneClip(LA.t,b))return false;return!(LA.t.clips||[]).some(c=>Math.abs(X0+(c.start-V.x)*V.ppb-x)<24||Math.abs(X0+(c.start+c.len-V.x)*V.ppb-x)<24)}
+addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||typeof ad==='undefined'||ad)return;const{x,y}=arrPt(e);if(tlTrimHit(x,y)||!tlOut(x,y))return;
+  e.preventDefault();e.stopImmediatePropagation();if(SELR||SELCS.size)selClear();arr.setPointerCapture(e.pointerId);ad={k:'pan',x0:x,y0:y,vx:V.x,vy:V.y};arr.style.cursor='grabbing';TL.cur='';dirty=true},true);
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
   if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const o=H.pts.map(q=>q.v),m=(Math.min(...o)+Math.max(...o))/2;TL.T={id:H.id,k:H.k,pts:H.pts,o,m,y0:y,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
@@ -114,9 +129,11 @@ function tlGhost(g,w){const E=TL.E;if(!E||!E.go||!E.hand||E.n)return;const top=E
   g.strokeStyle=col;g.lineWidth=1.6;g.globalAlpha=.95;g.stroke();
   g.fillStyle=col;for(const q of H){g.beginPath();g.arc(px(q.b),py(q.v),2.5,0,7);g.fill()}
   g.fillStyle=col+'cc';g.fillRect(x0,top+1,x1-x0,TLBH);g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle='#14151a';g.fillText(ENVNAME[E.k]||E.k,x0+4,top+1+TLBH/2);g.restore()}
+/* a tooltip on the trim handle (native title, after the usual short hover) */
+function tlTip(on){const T='Trim: drag up or down to move this whole automation higher or lower. Shift-drag stretches it from its middle.';if(on){if(arr.title!==T){TL.tip0=arr.title;arr.title=T}}else if(arr.title===T)arr.title=TL.tip0||''}
 addEventListener('pointermove',e=>{if(TL.E){/* while an envelope is held only it moves: nothing else hears the pointer */e.stopImmediatePropagation();const{x,y}=arrPt(e);try{tlEnvMove(x,y,e)}catch(er){console.error('task TLA move',er)}arr.style.cursor='grabbing';return}
   const T=TL.T;if(!T){/* the hand only over the handle itself (Ilja): grab over a visible handle, move over an envelope's top bar, and our cursor is taken back as soon as the pointer leaves */
-    if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e),c=tlTrimHit(x,y)?'grab':tlGripHit(x,y)?'grab':'';if(c){arr.style.cursor=c;TL.cur=c;TL.curX=1}else if(TL.cur){if(arr.style.cursor===TL.cur)arr.style.cursor='';TL.cur=''}}return}
+    if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e),oH=tlTrimHit(x,y),c=oH||tlGripHit(x,y)||tlOut(x,y)?'grab':'';tlTip(!!oH);if(c){arr.style.cursor=c;TL.cur=c;TL.curX=1}else if(TL.cur){if(arr.style.cursor===TL.cur)arr.style.cursor='';TL.cur=''}}return}
   const{y}=arrPt(e),dv=-(y-T.y0)/Math.max(1,LH-6);
   if(e.shiftKey){const k=Math.max(0,1+dv*2);T.pts.forEach((q,i)=>{q.v=clamp(T.m+(T.o[i]-T.m)*k,0,1)});T.lab='×'+k.toFixed(2)}
   else{T.pts.forEach((q,i)=>{q.v=clamp(T.o[i]+dv,0,1)});T.lab=(dv>=0?'+':'')+Math.round(dv*100)+'%'}
