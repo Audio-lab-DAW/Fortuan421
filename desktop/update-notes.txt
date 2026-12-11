@@ -65,3 +65,4 @@ v1.168: The automation handle is locked to its song position while scrolling (no
 v1.169: Automation editor: 'N bars from playhead' starts at the playhead (not the selected clip's start) and, on a clip envelope, stays inside that clip (empty when the playhead is outside it)
 v1.170: Dragging an automation envelope: the held block is the right size and under the cursor at any UI scale, and snaps to where it would land (bar/grid, on the track under the pointer)
 v1.171: Automation editor: 'N bars from playhead' is the N bars after the playhead on the whole lane (clamped to its envelopes), and the range is always drawn on the lane while the editor is open
+v1.172: Dragging an envelope over another shows the replacement live (the held block covers the part it will replace); nothing is changed until you drop
