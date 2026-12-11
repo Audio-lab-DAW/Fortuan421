@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.158',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.159',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40750,7 +40750,7 @@ function prpStep(o,r){const H=[...PRP.held.values()].sort((a,c)=>a.n-c.n);if(!H.
   /* task PST: Strum spreads the Chord style's notes, lowest first, o.strum ms apart (one-shot timeouts, nothing runs between steps) */
   /* PST 2 (Ilja, 18:19): with Strum on, every style strums: each step plays all the held notes (with their octaves) spread strum ms apart,
      in the style's direction: Up low to high, Down high to low, Up-down / Down-up alternate per step, Random shuffled. Strum off = arpeggio. */
-  const sOn=pstMode(o)==='both'&&+o.strum>0,SN=sOn&&o.style!=='chord'?pstOrder(seq,o.style):ns,sm=sOn?clamp(+o.strum||0,0,1000):0;/* PST 4 */
+  const sOn=pstMode(o)==='both'&&+o.strum>0,SN=sOn&&o.style!=='chord'?pstOrder(seq,o.style):ns,sm=sOn?clamp(+o.strum||0,0,250):0;/* PST 4 */{const t0=performance.now();if(sm&&SN.length>1){if(PST.bz>t0&&PRP.cnt)return;PST.bz=t0+SN.length*sm-5}}/* PST 5 */
   SN.forEach((p,i)=>{const go=()=>{if(i&&!(PRP.on&&PRP.held.size))return;const src=H.find(h=>((p-h.p)%12+12)%12===0)||H[0],ts=src.ts.filter(t=>S.tracks.includes(t));if(!ts.length)return;
     const key='prp:'+(++PRP.ser),hs=ts.map(t=>({t,h:voiceOn(t,clamp(p,0,127),v)}));LIVE.set(key,{p,v,hs,b:pb});PRP.out.set(key,performance.now()+ms);if(i)try{p1pFlashNote(p)}catch(e){}/* PPV 14 */};if(i&&sm)setTimeout(go,i*sm);else go()});
   PRP.cnt++;PRP.now=(typeof SN!=='undefined'?SN:ns).slice();PRP.nowT=now;try{flashArm()}catch(e){}prpLine4();prpChg()}
@@ -40766,7 +40766,7 @@ function prpRepaint(){const d=PRP.d;if(d&&prpShown(d))p1Disp(d)}
 function prpDisp(d){const o=prpS(),Rn=PRP.RATES.length,sty=PRP.STY.findIndex(x=>x[0]===o.style),vl=PRP.VEL.findIndex(x=>x[0]===o.vel);
   p1Line(d,0,p1Cell8(['Style','Rate','Octaves','Gate','Swing','Hold','Velocity','Strum']));
   p1Line(d,1,p1Cell8([prpStyle(o)[1],PRP.RATES[o.rate|0][0],String(o.oct|0),Math.round(o.gate)+'%',Math.round(o.swing)+'%',o.hold?'On':'Off',prpVelN(o)[1],pstLbl(o)].map(x=>p1Short(x,8))));
-  p1Line(d,2,p1Cell8([p1Bar(Math.max(0,sty)/(PRP.STY.length-1)),p1Bar((o.rate|0)/(Rn-1)),p1Bar(((o.oct|0)-1)/3),p1Bar((o.gate-5)/195),p1Bar(o.swing/75),p1Bar(o.hold?1:0),p1Bar(Math.max(0,vl)/(PRP.VEL.length-1)),p1Bar(pstMode(o)==='arp'?0:(+o.strum||0)/1000)]));
+  p1Line(d,2,p1Cell8([p1Bar(Math.max(0,sty)/(PRP.STY.length-1)),p1Bar((o.rate|0)/(Rn-1)),p1Bar(((o.oct|0)-1)/3),p1Bar((o.gate-5)/195),p1Bar(o.swing/75),p1Bar(o.hold?1:0),p1Bar(Math.max(0,vl)/(PRP.VEL.length-1)),p1Bar(pstMode(o)==='arp'?0:(+o.strum||0)/250)]));
   prpLine4(d,true)}
 function prpLine4(d,force){d=d||PRP.d;if(!d||!prpShown(d))return;const t=p1Track()[0],nn=PRP.now.length?PRP.now.slice(0,3).map(prpNm).join(' '):'';
   p1Line(d,3,p1Cell(['Arpeggiator',t?p1bA(t.name):'No instrument',PRP.held.size?(nn?'> '+nn:'...'):'Hold pads to play','Repeat: off']))}
@@ -40947,7 +40947,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
         '<div class="p1pR"><span>Gate</span><div class="p1pRg"><input type="range" min="5" max="200" step="1" data-r="gate" aria-label="Gate: how long each note sounds"><output data-o="gate"></output></div></div>'+
         '<div class="p1pR"><span>Swing</span><div class="p1pRg"><input type="range" min="0" max="75" step="1" data-r="swing" aria-label="Swing"><output data-o="swing"></output></div></div>'+
         '<div class="p1pR"><span>Mode</span>'+p1pSeg('smode',[['arp','Arp'],['both','Arp + Strum'],['strum','Strum']],'Repeat mode: arpeggiator, arpeggiator strumming, or strum only (the 9th knob on the Push)')+'</div>'+
-        '<div class="p1pR"><span>Strum</span><div class="p1pRg"><input type="range" min="0" max="1000" step="5" data-r="strum" aria-label="Strum: a chord\'s notes spread in time, lowest first (Chord style and Scales chords)"><output data-o="strum"></output></div></div>'+
+        '<div class="p1pR"><span>Strum</span><div class="p1pRg"><input type="range" min="0" max="250" step="5" data-r="strum" aria-label="Strum: a chord\'s notes spread in time, lowest first (Chord style and Scales chords)"><output data-o="strum"></output></div></div>'+
         '</div>'+
        '<div class="p1pT" data-t="sc" hidden>'+
         '<div class="p1pH"><span>Root</span>'+'<select class="p1pRoot" data-s="root" aria-label="Root">'+[0,1,2,3,4,5,6,7,8,9,10,11].map(p=>'<option value="'+p+'">'+P1.NN[p]+'</option>').join('')+'</select>'+'<b data-k="root"></b></div>'+
@@ -40981,7 +40981,7 @@ function p1pHi(card){const w=document.getElementById('p1pWin');if(!w)return;if(c
 const P1P_LC=['Style','Rate','Octaves','Gate','Swing','Hold','Velocity','Strum'];
 function p1pLcdCols(a){const sty=Math.max(0,PRP.STY.findIndex(x=>x[0]===a.style)),vl=Math.max(0,PRP.VEL.findIndex(x=>x[0]===a.vel)),Rn=PRP.RATES.length;
   return[[prpStyle(a)[1],sty/(PRP.STY.length-1)],[PRP.RATES[a.rate|0][0],(a.rate|0)/(Rn-1)],[String(a.oct|0),((a.oct|0)-1)/3],[Math.round(a.gate)+'%',(a.gate-5)/195],
-    [Math.round(a.swing)+'%',a.swing/75],[a.hold?'On':'Off',a.hold?1:0],[prpVelN(a)[1],vl/(PRP.VEL.length-1)],[pstLbl(a),pstMode(a)==='arp'?0:(+a.strum||0)/1000]]}
+    [Math.round(a.swing)+'%',a.swing/75],[a.hold?'On':'Off',a.hold?1:0],[prpVelN(a)[1],vl/(PRP.VEL.length-1)],[pstLbl(a),pstMode(a)==='arp'?0:(+a.strum||0)/250]]}
 function p1pLcdPaint(B,d,a){const L=B.querySelector('.p1pLcd');if(!L)return;const C=p1pLcdCols(a),t=p1Track()[0],nn=PRP.now.length?PRP.now.slice(0,3).map(prpNm).join(' '):'';
   L.querySelectorAll('.p1pLc').forEach((c,i)=>{const b=c.children,[v,n]=C[i];p1pTxt(b[0],P1P_LC[i]);p1pTxt(b[1],p1Short(v,9));if(c.classList.contains('nil')!==(n==null))c.classList.toggle('nil',n==null);
     const h=n==null?-1:Math.round(clamp(n,0,1)*16),k=String(h);if(b[2].dataset.h!==k){b[2].dataset.h=k;b[2].style.visibility=h<0?'hidden':'';[...b[2].children].forEach((x,j)=>{const e=j>=h;if(x.classList.contains('e')!==e)x.classList.toggle('e',e)})}});
@@ -41389,7 +41389,7 @@ function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+
 {const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&d.p1.scales)return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
 /* ===== task PST 4 (Ilja, 11 Dec 18:40): Repeat has three modes on its 9th knob (top right, like Chords on the Scales page): Arp, Arp + Strum,
    Strum. Strum = hold a pad and its chord (the Scales chord, else a triad of the scale) strums once, lowest note first (Down style: highest
-   first), Strum ms apart; letting go cuts it. Strum goes up to 1000 ms; off shows "Off 100" (the remembered time). Turning the Strum knob
+   first), Strum ms apart; letting go cuts it. Strum goes up to 250 ms (PST 5, Ilja 18:49; was 1000); off shows "Off 100" (the remembered time). Turning the Strum knob
    while it is off switches it back on in its last mode (Arp + Strum by default); the panel's Strum slider with Repeat off starts Repeat
    in Strum mode. UI.p1arp.smode: 'arp'|'both'|'strum' ('' = older settings), slast = the last strum mode. ===== */
 const PST={sh:new Map()},PST_MN={arp:'Arp',both:'Arp+Strum',strum:'Strum'};
@@ -41401,7 +41401,7 @@ function pstSetMode(d,v){const o=prpS();if(pstMode(o)===v)return;const _q=PST.q;
 /* a change of Strum time: from Off it comes back on in its last mode; with Repeat off it starts Repeat in Strum mode */
 {const _s=prpSet;prpSet=function(k,v){const o=prpS(),r=_s.apply(this,arguments);try{if(k==='strum'&&!PST.q&&pstMode(o)==='arp'){const d=PRP.d||p1pDev();if(!PRP.on&&d){PST.q=1;try{_s('smode','strum')}finally{PST.q=0}prpOnOff(d,true)}else _s('smode',o.slast||'both')}}catch(e){}return r}}
 /* the Strum knob: finer steps low down, up to a second */
-function pstKnob(dl){const o=prpS(),v=pstMode(o)==='arp'?pstMs(o):+o.strum||0,st=v<100?5:v<300?10:25;prpSet('strum',clamp(Math.round(v/st)*st+Math.sign(dl)*st,5,1000))}
+function pstKnob(dl){const o=prpS(),v=pstMode(o)==='arp'?pstMs(o):+o.strum||0,st=v<100?5:10;prpSet('strum',clamp(Math.round(v/st)*st+Math.sign(dl)*st,5,250))}
 /* Strum mode: the pad's chord, once, as it is held */
 function pstPlay(d,m,v){const c=pchCfg(),ns=pchAuto(m,c.ch||'triad'),o=prpS(),ms=pstMs(o),ord=ns.map((n,i)=>[n,i]).sort((x,y)=>o.style==='down'?y[0]-x[0]:x[0]-y[0]),k0='p1:'+m;
   PST.sh.set(k0,ns.map(n=>n));P1P.hk=null;
