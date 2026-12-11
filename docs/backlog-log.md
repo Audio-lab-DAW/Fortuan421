@@ -16307,3 +16307,7 @@ Summary line: task NB: native-app-161 (1.37) and native-app-165 (SLF 1.38) out; 
 - Snapshot 57523e1dd9 (v1.078) against v1.033; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/48668431020 (logs in its artifacts).
 - Harness: smoke scenarios without a result: keyboard, none, push1-loop
 - Installed apps keep v1.033. Only the gate itself failed: task RG looks at the run; the gate runs again by itself at the next slot.
+
+## task NB (11 Dec, 04:45 UTC): new tags, nothing to build
+- native-app-166 to native-app-171 are out (page builds up to v1.110). No native/ change since SLF's 1.38 (native-app-165); no new 'NB needs' or 'NB: please request a build'. N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
+Summary line: task NB: native-app-166..171 (page builds) out; nothing new to build.
