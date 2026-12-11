@@ -4,6 +4,12 @@ Ilja, 11 Dec 15:27: "everything should join in to the right spots where everythi
 with different lighting, it doesn't become a separate engine ... I want to use it live in front of an audience, and if it's
 lagging, that's going to be a problem." Read this before you add anything that draws, moves, lights up or measures.
 
+**Ilja's answers (11 Dec 16:38 Brussels):**
+- If a feature cannot be built cheaply inside an engine, do not pick for him: ask first, with two or three concrete ways to build it and what each costs.
+- Rates: ambient effects 30/s, meters and scopes 30/s. The playhead, dragging and moving around run at the screen's full rate (240 Hz or more, never capped).
+- What matters most: stable, smooth and snappy.
+- A Live mode is wanted (manual switch in Settings, automatic by default); being planned, not built yet.
+
 **The rule in one line:** a new feature plugs into the engine that already does its kind of work. It never brings its own
 loop, timer, canvas, light, meter reading or glass. If no engine fits, stop and ask Ilja before building one.
 
