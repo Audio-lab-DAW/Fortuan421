@@ -1,0 +1,27 @@
+{
+ "kind": "fortuan-alpha",
+ "name": "Fortuan 4:2:1 Alpha",
+ "version": "1.122",
+ "page": "1.122",
+ "engine": "alengine 1.38",
+ "engineVersion": "1.38",
+ "protocol": 1,
+ "shell": "1.122.0",
+ "tag": "native-app-180",
+ "build": 180,
+ "platform": "darwin-arm64",
+ "file": "Fortuan-4-2-1-Alpha-1.122-arm64.zip",
+ "size": 156078653,
+ "sha256": "b8f679be8e98e830c87f4915be63e684497a672652b89bf372e94f77e05dbc6f",
+ "url": "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/native-app-180/Fortuan-4-2-1-Alpha-1.122-arm64.zip",
+ "notes": "421Thalamus 1.38 (the native engine) with page 1.122. Unsigned test build: the app reinstalls itself and restarts.",
+ "released": "2026-12-11T15:33:18.864Z",
+ "win": {
+  "platform": "win32-x64",
+  "file": "Fortuan-4-2-1-Alpha-Setup-1.122.exe",
+  "size": 163816335,
+  "sha256": "3f4b58ce6cf9b4a2faf2f3d015770a754f92a64ce54be89ab1e437d76cb3ae5d",
+  "url": "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/native-app-180/Fortuan-4-2-1-Alpha-Setup-1.122.exe"
+ },
+ "complete": true
+}
