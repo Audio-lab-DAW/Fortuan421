@@ -159,7 +159,7 @@ addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{
    starts or ends), dots over a gap are left out. A ghost of the whole envelope follows the pointer at all times, so it never disappears.
    Every move starts again from the copies taken at pointer down. Alt copies. */
 /* the Automation editor follows envelope moves (Ilja, 11 Dec): when an envelope of the lane it edits is lifted, dropped, moved with others or put back, its baseline is the lane as it is now and its graph is redrawn (nothing when no editor is open) */
-function tlEdSync(k){const W=ASM.w;if(!W||!W.ec||W.ek!==k)return;asmFree();W.oe=new Map(S.tracks.flatMap(tt=>tt.clips).map(cc=>[cc.id,cc.env&&cc.env[k]?asmCl(cc.env[k]):null]));W.dirty=false;try{asmPreview()}catch(e){}}
+function tlEdSync(k){const W=ASM.w;if(!W||!W.ec||W.ek!==k)return;asmFree();W.oe=new Map(S.tracks.flatMap(tt=>tt.clips).map(cc=>[cc.id,cc.env&&cc.env[k]?asmCl(cc.env[k]):null]));W.dirty=false;W.oc=null;try{asmPreview()}catch(e){}}
 function tlUndoMove(E){const k=E.k;for(const m of E.sn){const c=m.c;if(m.env){(c.env=c.env||{})[k]=m.env.map(q=>Object.assign({},q))}else if(c.env)delete c.env[k];tlBoxSet(c,k,m.box);tlCovSet(c,k,m.cov?JSON.parse(JSON.stringify(m.cov)):[])};tlEdSync(k)}
 /* FL Studio style (Ilja, 11 Dec): an envelope is one block (c.envBox[k] = {s,e}, clip-local beats, it may reach past the clip; default the whole clip)
    that moves whole: dots, held parts and bar together, to any position and any track. Nothing is cut: dots past the clip's edge are kept (they are

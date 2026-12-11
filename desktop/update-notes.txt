@@ -89,3 +89,4 @@ v1.175: Right-drag box selects the dots of the one automation you aim at (envelo
 1.192: Automation editor: Phase is centred (-180 to 180), centred sliders show a centre tick and fill from the middle, Reset button, no Undo badge on shape chips
 1.193 Automation editor: N bars from playhead covers the literal bars across several envelopes
 1.194: Release name: a beta's Mexican release name (set once, empty for now) shows next to the version in the top bar, About, Settings, start screen and window title
+1.194 Automation editor: editing a range no longer leaves stacked envelope blocks
