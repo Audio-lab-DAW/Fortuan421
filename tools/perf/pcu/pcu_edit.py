@@ -220,4 +220,15 @@ A18 = "try{if(!UI.pr3DynInit){UI.pr3DynInit=1;"
 rep(A18, "/* task PCU 18: the refreshes the automatic cap leaves out run nothing at all */\n"
  "try{AO.pcu.g=t=>{try{if(UI.pcuDg===false||!pr3DynOn())return false}catch(e){return false}if(pr3DynGate(t))return false;try{fpsTrack(t)}catch(e){}return true}}catch(e){}\n" + A18, "AO.pcu.g=t=>")
 
+# 19. (1.111 trace, playing, Mixer open: style recalculation 400 ms a second) three body:has(#ib:not([hidden])) / body:has(#set:not([hidden]))
+#     rules (the browser and Settings z-index tweaks) made every element added or removed anywhere (light pools, header rebuilds) invalidate
+#     <body> and restyle the page's spans, ~300 times a second. Same fix as task PX 2a: classes on <body> set from the two windows' hidden flag.
+rep("`body:has(#ib:not([hidden])) #kbov#kbov{z-index:9010!important}body:has(#set:not([hidden])) #kbov#kbov{z-index:60!important}`+`body:has(#ib:not([hidden])) #ibTry#ibTry{z-index:9005!important}body:has(#set:not([hidden])) #ibTry#ibTry{z-index:8999!important}`",
+    "`body.pcuib #kbov#kbov{z-index:9010!important}body.pcuset #kbov#kbov{z-index:60!important}`+`body.pcuib #ibTry#ibTry{z-index:9005!important}body.pcuset #ibTry#ibTry{z-index:8999!important}`/* task PCU 19: was body:has() */", "/* task PCU 19: was body:has() */`")
+rep("html body:has(#set:not([hidden])) #hczEd#hczEd{z-index:8990!important}", "html body.pcuset #hczEd#hczEd{z-index:8990!important}", "html body.pcuset #hczEd")
+A19 = "/* ===== (task PX 2a) the export pill's"
+rep(A19, "/* ===== task PCU 19: body.pcuib / body.pcuset follow the instrument browser and Settings windows (were body:has() rules) ===== */\n"
+ "function pcuHasSync(){const b=document.body;for(const [id,c] of [['ib','pcuib'],['set','pcuset']]){const e=document.getElementById(id),on=!!e&&!e.hidden;if(b.classList.contains(c)!==on)b.classList.toggle(c,on)}}\n"
+ "try{const mo=new MutationObserver(pcuHasSync),hook=()=>{for(const id of ['ib','set']){const e=document.getElementById(id);if(e&&!e._pcuHo){e._pcuHo=1;mo.observe(e,{attributes:true,attributeFilter:['hidden']})}}pcuHasSync()};hook();setTimeout(hook,0);setTimeout(hook,3000)}catch(e){console.error('task PCU 19',e)}\n" + A19, "function pcuHasSync(")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')

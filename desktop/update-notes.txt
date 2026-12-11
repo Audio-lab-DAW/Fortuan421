@@ -9,3 +9,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.064: Push browser pads scroll endlessly (bottom/top pad scrolls one row with a wave, end-stop knock at the ends); titles no longer in capitals, a held knob shows an arrow.
 v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on its own, every frame and on a timer, and keeps up to 5 seconds of the engine's sound, so slow frames or a short freeze no longer leave empty stretches.
 v1.114: on fast screens (120/240 Hz) the small animation loops now run only on the frames the app draws, not on every screen refresh (much less work between frames)
+v1.115: zooming, playing and opening windows restyle far less of the page (two body:has rules replaced by classes)
