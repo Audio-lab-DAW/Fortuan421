@@ -25,3 +25,4 @@ v1.129 task MSQ 2: Mixer pictures grow taller again with a taller Mixer; square 
 v1.130 task MSQ 3: compact Mixer returns to full when dragged taller; Stereo field fills its square; waves keep scrolling after late frames; still picker pictures; one pan (stereoscope screen)
 v1.131 task MSQ 4: full Mixer pictures never smaller than the full-width square; below it the Mixer snaps to compact
 v1.132 task MSQ 5/6: Mixer size mode Dynamic/Compact/Large in Mixer settings (Large grows the window, Compact its own height); waves leave missed time empty instead of stretching
+v1.133 task MSQ 7: wave rows missed through lag show a faint dotted texture (not silence); steady capped frame rates never leave gaps
