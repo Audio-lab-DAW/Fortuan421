@@ -44,14 +44,18 @@ const shots = process.argv[3] || '';
   // task PCH: chords inside Scales on the 9th knob (CC 79), Shift + knob = inversion; pads play the chord, release frees every note
   R.chords = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), o = {}; const was = PRP.on; if (PRP.on) prpOnOff(__d, false);
     __d.p1.scales = true; p1Paint(__d); __pf.msg(__d, [0xB0, 79, 5]); await w(80);
-    const UI = __T.UI(); o.type = UI.p1ch.ch; o.line = (__d.p1.disp[2] || '').trim(); o.flash = !!(__T.P1W().fx && __T.P1W().fx.dig);
+    const UI = __T.UI(); o.type = UI.p1ch.ch; o.line = (__d.p1.disp[2] || '').trim(); o.screen = __d.p1.disp.slice(); o.flash = !!(__T.P1W().fx && __T.P1W().fx.dig);
     __d.p1.scales = false; p1Paint(__d); const pad = 36 + 2 * 8 + 1; __pf.msg(__d, [0x90, pad, 100]); await w(50);
     o.notes = [...__T.LIVE().values()].map(L => L.p).sort((a, b) => a - b).join(); __pf.msg(__d, [0x80, pad, 0]); await w(50); o.freed = __T.LIVE().size;
     __d.p1.scales = true; __pf.msg(__d, [0xB0, 49, 127]); __pf.msg(__d, [0xB0, 79, 5]); __pf.msg(__d, [0xB0, 49, 0]); o.inv = UI.p1ch.inv;
     __d.p1.scales = false; __pf.msg(__d, [0x90, pad, 100]); await w(50); o.invNotes = [...__T.LIVE().values()].map(L => L.p).sort((a, b) => a - b).join(); __pf.msg(__d, [0x80, pad, 0]); await w(30);
-    __d.p1.scales = true; __pf.msg(__d, [0xB0, 49, 127]); for (let i = 0; i < 6; i++) __pf.msg(__d, [0xB0, 79, 5]); __pf.msg(__d, [0xB0, 49, 0]); o.auto = [UI.p1ch.inv, (__d.p1.disp[3] || '').slice(51).trim()]; __d.p1.scales = false;
+    __d.p1.scales = true; __pf.msg(__d, [0xB0, 49, 127]); for (let i = 0; i < 6; i++) __pf.msg(__d, [0xB0, 79, 5]); __pf.msg(__d, [0xB0, 49, 0]); o.auto = [UI.p1ch.inv, (__d.p1.disp[3] || '').slice(51).trim()]; __pf.msg(__d, [0x90, 8, 127]); await w(40); o.touch = __d.p1.disp.map(x => x.slice(51)); __pf.msg(__d, [0x90, 8, 0]); await w(20); __d.p1.scales = false;
     const play = async q => { __pf.msg(__d, [0x90, q, 100]); await w(40); const n = [...__T.LIVE().values()].map(L => L.p).sort((a, b) => a - b); __pf.msg(__d, [0x80, q, 0]); await w(30); return n };
     const c1 = await play(pad), c2 = await play(pad + 3), c3 = await play(pad + 1); o.autoChords = [c1, c2, c3].map(x => x.join(' ')).join(' | '); o.autoTight = Math.max(...c2, ...c3) - Math.min(...c2, ...c3) <= 12;
+    // task PST: Strum on the arpeggiator page (8th knob), spreads the Scales chords on the pads
+    prpOnOff(__d, true); for (let i = 0; i < 4; i++) __pf.msg(__d, [0xB0, 78, 10]); await w(60); o.strum = [__T.prpS().strum, (__d.p1.disp[0] || '').slice(60).trim(), (__d.p1.disp[1] || '').slice(60).trim(), !!(__T.P1W().fx && __T.P1W().fx.dig)]; prpOnOff(__d, false);
+    __pf.msg(__d, [0x90, pad, 100]); const n0 = __T.LIVE().size; await w(130); o.strumSpread = [n0, __T.LIVE().size]; __pf.msg(__d, [0x80, pad, 0]); await w(30);
+    prpOnOff(__d, true); for (let i = 0; i < 8; i++) __pf.msg(__d, [0xB0, 78, 127 - 9]); prpOnOff(__d, false); o.strumOff = __T.prpS().strum;
     __d.p1.scales = true; for (let i = 0; i < 12; i++) __pf.msg(__d, [0xB0, 79, 127 - 4]); o.off = UI.p1ch.ch === ""; UI.p1ch.inv = 0; o.vol = __T.S().master;
     __d.p1.scales = false; p1Paint(__d); if (was) prpOnOff(__d, true); return o });
   await pg.evaluate(() => p1pOpen('arp')); await pg.waitForTimeout(100);

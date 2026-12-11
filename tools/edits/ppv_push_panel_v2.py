@@ -9,5 +9,7 @@ a0="\n/* task P1P (Ilja, 10 Dec 2026): when a Push 1 is connected"
 end="setTimeout(()=>{try{p1pBtn()}catch(e){}},0);\n"
 assert s.count(a0)==1,'P1P block'
 a=s.index(a0);e=s.index(end,a)+len(end)
+# v1.148 had the PCH section after the end line: take it along
+if s.startswith('/* ===== task PCH',e): k='return _l.call(this,d,i,txt)}}\n';e=s.index(k,e)+len(k)
 s=s[:a]+blk+s[e:]
 open(p,'w',encoding='utf-8').write(s);print('ok')
