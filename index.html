@@ -5019,6 +5019,9 @@ function tlClipSel(col){const base=lkT().sel,key=col+'|'+base;let r=TLSELM.get(k
 /* the dashed "no automation" line of a clip is drawn only where no envelope block of that lane (of any clip, including a block moved or resized over it) covers the clip */
 function tlGaps(t,k,c){const a=c.start,z=c.start+c.len,cv=[];for(const d of t.clips||[]){if(d===c||!d.env||!d.env[k]||!d.env[k].length)continue;const B=tlBox(d,k);cv.push([d.start+B.s,d.start+B.e])}cv.sort((x,y)=>x[0]-y[0]);const o=[];let p=a;for(const[x,y]of cv){if(y<=p)continue;if(x>p)o.push([p,Math.min(x,z)]);p=Math.max(p,y);if(p>=z)break}if(p<z)o.push([p,z]);return o.filter(q=>q[1]-q[0]>1e-6)}
 /* end task TLA early */
+/* the dashed "no automation" line of a clip is drawn only where no envelope block of that lane (of any clip, including a block moved or resized over it) covers the clip */
+function tlGaps(t,k,c){const a=c.start,z=c.start+c.len,cv=[];for(const d of t.clips||[]){if(d===c||!d.env||!d.env[k]||!d.env[k].length)continue;const B=tlBox(d,k);cv.push([d.start+B.s,d.start+B.e])}cv.sort((x,y)=>x[0]-y[0]);const o=[];let p=a;for(const[x,y]of cv){if(y<=p)continue;if(x>p)o.push([p,Math.min(x,z)]);p=Math.max(p,y);if(p>=z)break}if(p<z)o.push([p,z]);return o.filter(q=>q[1]-q[0]>1e-6)}
+/* end task TLA early */
 const crvC=f=>{f=clamp(f,.03,.97);if(Math.abs(f-.5)<.015)return 0;const pw=f<.5?Math.log(f)/Math.log(.5):Math.log(1-f)/Math.log(.5);const c=clamp((pw-1)/4,0,1);return f<.5?c:-c};
 function envTrace(g,pts,px,py){for(let i=0;i<pts.length;i++){const q=pts[i],p=pts[i-1];if(p&&(p.c||p.s)){const n=p.s?tlN(px(q.b)-px(p.b)):14;for(let k=1;k<n;k++){const t=k/n;g.lineTo(px(p.b+(q.b-p.b)*t),py(p.v+(q.v-p.v)*tlF(t,p)))}}g.lineTo(px(q.b),py(q.v))}}
 function envHandles(g,pts,px,py,col,minW,sel){const lfHa=clamp((V.ppb-10)/10,0,1);if(lfHa<=0)return;const lfHs=Math.min(3.6,lfAutoDot().r*1.15);g.save();g.globalAlpha*=lfHa;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if((z.b-a.b)*V.ppb<minW)continue;if(sel&&!(sel.has(a)||sel.has(z)))continue;const x=px((a.b+z.b)/2),y=py(a.v+(z.v-a.v)*tlF(.5,a));g.beginPath();g.moveTo(x,y-lfHs);g.lineTo(x+lfHs,y);g.lineTo(x,y+lfHs);g.lineTo(x-lfHs,y);g.closePath();g.fillStyle=a.c?col:'rgba(10,11,15,.85)';g.fill();g.strokeStyle=col;g.lineWidth=1;g.stroke()}g.restore()}
@@ -8768,7 +8771,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.198',BUILD='11 December 2026';
+const VERSION='1.199',BUILD='11 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -61054,7 +61057,7 @@ window.ASM_T={fit:asmFit,lane:asmLane,tol:asmTol,open:asmOpen,openEnv:asmOpenEnv
 /* record modes (UI.autoMode): 'write' = as before (writes while a control moves), 'touch' = writes while the hand is on the control
    (mouse held, a Push 1 knob touched, or a MIDI knob still turning in the last 0.4 s), then glides back to the old line over UI.autoGlide ms;
    'latch' = from the first move it keeps writing the last value until playback stops. Right-click the record button to pick. */
-var TL={a:new Map(),ptr:false,in:0,T:null,sel:new Set(),G:null,es:new Set()};
+var TL={ep:new Map(),a:new Map(),ptr:false,in:0,T:null,sel:new Set(),G:null,es:new Set()};
 addEventListener('pointerdown',()=>{TL.ptr=true},true);
 for(const ev of['pointerup','pointercancel','blur'])addEventListener(ev,()=>{TL.ptr=false},true);
 function tlMode(){const m=UI.autoMode;return m==='touch'||m==='latch'?m:'write'}
@@ -61175,7 +61178,7 @@ function tlHDraw(g,H,col){const on=TL.T&&TL.T.hkey===H.key,x=H.x,y=H.y,Z=tlHK(),
 /* after the lanes: the move grip on top of each clip envelope, then every trim handle (on top, so the clip clip-rects never cut them) */
 {const _d=drawLanes;drawLanes=function(g,w,h){_d.apply(this,arguments);if(LH<18)return;try{tlEachLane(h,(t,k,top)=>{const col0=dsAutoCol(k);g.save();g.beginPath();g.rect(X0,top,w-X0,LH);g.clip();
     if(!k.startsWith('p:'))for(const c of tlDraw(t,k)){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const sp=tlSpan(c,k),x0=Math.max(X0,X0+(c.start+sp.s-V.x)*V.ppb),x1=Math.min(w,X0+(c.start+sp.e-V.x)*V.ppb);if(x1<=x0)continue;
-      const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c.real||c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;const es=TL.es.has(c.id+'|'+k);g.fillStyle=cc+(mv||es?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);/* a hairline box around every envelope block (Ilja, 11 Dec): its start and end read from the outline, no thick lines */g.save();g.strokeStyle=cc;g.globalAlpha=.5;g.lineWidth=1;g.strokeRect(x0+.5,top+.5,Math.max(1,x1-x0-1),LH-1);g.restore();
+      const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c.real||c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;const es=TL.es.has(c.id+'|'+k)&&(c.pi===undefined||!TL.ep.has(c.id+'|'+k)||TL.ep.get(c.id+'|'+k)===c.pi);g.fillStyle=cc+(mv||es?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);/* a hairline box around every envelope block (Ilja, 11 Dec): its start and end read from the outline, no thick lines */g.save();g.strokeStyle=cc;g.globalAlpha=.5;g.lineWidth=1;g.strokeRect(x0+.5,top+.5,Math.max(1,x1-x0-1),LH-1);g.restore();
       let tx=4;if(es){/* selected (Ilja, 11 Dec): a thin outline in the lane's own colour (lightened only as much as the dark lane needs) and a tab at each end to resize the window */const sc=tlSelCol(cc),rl=X0+(c.start+sp.s-V.x)*V.ppb,rr=X0+(c.start+sp.e-V.x)*V.ppb,ed=tlEdgeOk(c.real||c,k)&&rr-rl>22;g.strokeStyle=sc;g.lineWidth=1;g.strokeRect(x0+.5,top+.5,Math.max(1,x1-x0-1),LH-1);
         if(ed){g.fillStyle=sc;const tab=(xx)=>{g.beginPath();g.roundRect?g.roundRect(xx,top,TLTW,TLBH+1,[3,3,0,0]):g.rect(xx,top,TLTW,TLBH+1);g.fill();g.fillStyle='rgba(20,21,26,.7)';g.fillRect(xx+2,top+3,1,TLBH-5);g.fillRect(xx+TLTW-3,top+3,1,TLBH-5);g.fillStyle=sc};if(rl>=X0){tab(rl);tx=TLTW+3}if(rr<=w)tab(rr-TLTW)}}
       if(x1-x0>30){g.save();g.beginPath();g.rect(x0,top,x1-x0,TLBH+1);g.clip();g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=mv?'#14151a':'rgba(255,255,255,.85)';g.fillText(ENVNAME[k]||k,x0+tx,top+1+TLBH/2);g.restore()}}
@@ -61207,13 +61210,13 @@ function tlEdgeMove(x,e){const W=TL.W,c=W.c,k=W.k,mw=.25,abs0=c.start+(W.side===
   c.env[k]=L;tlSetBox(c,k,{s:ns,e:ne});dirty=true;try{uvATouch(k,W.t)}catch(er){}}
 const TLEDGE='Tab: drag to make this envelope\'s window smaller or larger; the automation inside stays where it is (what is outside is cut). Alt-drag stretches the automation with the edge. Shift = no snap.';
 /* the clips of a lane as drawn: a clip whose lane holds covered/split blocks shows one stand-in per block (own dots, box, bar, line) */
-function tlDraw(t,k){const r=[];for(const c of t.clips||[]){const pc=c.envCov&&c.envCov[k]?tlPieces(c,k):null;if(!pc){r.push(c);continue}for(const g of pc)r.push(Object.assign(Object.create(c),{env:{[k]:g.pts},envBox:{[k]:{s:g.s,e:g.e}},real:c}))}return r}
+function tlDraw(t,k){const r=[];for(const c of t.clips||[]){const pc=c.envCov&&c.envCov[k]?tlPieces(c,k):null;if(!pc){r.push(c);continue}pc.forEach((g,i)=>r.push(Object.assign(Object.create(c),{env:{[k]:g.pts},envBox:{[k]:{s:g.s,e:g.e}},real:c,pi:i})))}return r}
 /* an envelope's block (Ilja, 11 Dec): from its first to its last dot; the bar you grab and move as one box. */
 function tlSpan(c,k){return tlBox(c,k)}
 function tlSetSpan(c,k,B){tlSetBox(c,k,B)}
 const TLGRIP='Envelope: click to select (Shift adds), drag to move it, or all selected ones together (Shift: no snap, Alt: copy). Cmd/Ctrl-drag slides only the automation inside its clip. Delete removes the selected envelopes.';
 function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>TLBH+1||y-LA.top<0)return null;const b=V.x+(x-X0)/V.ppb;
-  for(const c of LA.t.clips||[]){const pts=c.env&&c.env[LA.k];if(!pts||!pts.length)continue;const sp=tlBox(c,LA.k);if(b<c.start+sp.s-1e-6||b>c.start+sp.e+1e-6)continue;
+  for(const c of[...(LA.t.clips||[])].reverse()){/* the one drawn on top (the last) wins where blocks overlap */const pts=c.env&&c.env[LA.k];if(!pts||!pts.length)continue;const sp=tlBox(c,LA.k);if(b<c.start+sp.s-1e-6||b>c.start+sp.e+1e-6)continue;
     const x0=X0+(c.start-V.x)*V.ppb;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+tlD(LA.k)+(1-q.v)*(LH-6-tlD(LA.k))-y)<5))return null;return{LA,c,k:LA.k,pts,b,sp}}return null}
 /* outside an automation (Ilja, 11 Dec): more than 24 px left of a parameter lane's first dot, or on a clip-envelope lane away from any clip,
    the lane acts like the background: the hand, and dragging moves the view. Close to the automation's edge the pen still draws. */
@@ -61227,7 +61230,7 @@ addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{
   const EH=tlEdgeHit(x,y);if(EH){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}TL.W={c:EH.c,k:EH.k,t:EH.LA.t,side:EH.side,s0:EH.sp.s,e0:EH.sp.e,p0:tlEdgeBase(EH.c,EH.k),cur:EH.c.env[EH.k].map(q=>({...q})),oldF:EH.c.envFull&&EH.c.envFull[EH.k]?{...EH.c.envFull[EH.k]}:null,box0:EH.c.envBox&&EH.c.envBox[EH.k]?{...EH.c.envBox[EH.k]}:null,x0:x};arr.style.cursor='ew-resize';TL.cur='';return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
   const pt=tlPart(G.c,G.k,G.b-G.c.start);TL.E={c:G.c,k:G.k,t:G.LA.t,B0:pt.B,pt,sn:tlSnap(G.k),key:G.c.id+'|'+G.k,mod:!!(e.shiftKey||e.metaKey||e.ctrlKey),was:TL.es.has(G.c.id+'|'+G.k),p0:pt.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};/* selecting works like clips: a press selects (Shift/Cmd adds), a click on a selected one narrows or removes it, Delete removes all selected, a drag moves all selected together */
-  {const E=TL.E;if(!E.was){if(!E.mod)TL.es=new Set();TL.es.add(E.key)}TL.sel=new Set();dirty=true}arr.style.cursor='grabbing';TL.cur=''},true);
+  {const E=TL.E;if(!E.was){if(!E.mod)TL.es=new Set();TL.es.add(E.key)}/* only the part under the pointer is selected, not the other envelope that overlaps it in the same clip */{const pc=tlPieces(G.c,G.k),lb=G.b-G.c.start;if(pc){const pi=pc.findIndex(g=>lb>=g.s-1e-6&&lb<=g.e+1e-6);if(pi>=0)TL.ep.set(E.key,pi);else TL.ep.delete(E.key)}else TL.ep.delete(E.key)}TL.sel=new Set();dirty=true}arr.style.cursor='grabbing';TL.cur=''},true);
 /* clip envelope move (Ilja, 10 Dec): the envelope moves freely by any amount (snapped to the zoom's grid, Shift = free) and to any
    track; it stays its own parameter. Each dot lands in whichever clip of that track is under it (edge dots are added where a clip
    starts or ends), dots over a gap are left out. A ghost of the whole envelope follows the pointer at all times, so it never disappears.
