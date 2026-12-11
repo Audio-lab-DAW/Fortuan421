@@ -19,6 +19,7 @@ with sync_playwright() as p:
    await drag(xx(8)-3,-30);r.right=D()+' box '+JSON.stringify(A.clips[0].envBox);
    await drag(xx(2)+3,-60);r.grow=D()+' box '+JSON.stringify(A.clips[0].envBox);
    await drag(xx(0)+3,60,{altKey:true});r.alt=D()+' box '+JSON.stringify(A.clips[0].envBox);
+   await drag(xx(2)+3,-60);r.regrow=D();   // brings back the cut dot at 1? (alt stretched before, so stash dropped)
    r.col=[tlSelCol('#2a3cff'),tlSelCol('#ffd060'),tlSelCol('#ff5050')];
    return JSON.stringify(r)})()"""))
   b.close()

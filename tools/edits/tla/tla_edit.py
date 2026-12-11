@@ -16,6 +16,8 @@ early=rd('tla_early.js');A='/* task TLA (10 Dec 2026): segment shapes.'
 if A in s:
     i=s.index(A);j=s.index('  return r}\n',s.index('function tlBake',i))+len('  return r}\n')
     if 'function tlPlay' in s[j:j+6000]:j=s.index('return r}\n',s.index('function tlPlay',j))+len('return r}\n')
+    if 'function tlCopyExtra' in s[j:j+3000]:j=s.index('TLSELM.set(key,r);return r}\n',j)+len('TLSELM.set(key,r);return r}\n')
+    if s[j:j+30].startswith('/* end task TLA early */'):j=s.index('\n',j)+1
     s=s[:i]+early+s[j:]
 else:
     k=s.index('const crvC=f=>');s=s[:k]+early+s[k:]

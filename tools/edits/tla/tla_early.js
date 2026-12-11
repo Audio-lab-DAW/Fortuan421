@@ -50,3 +50,6 @@ function tlClipSel(col){const base=lkT().sel,key=col+'|'+base;let r=TLSELM.get(k
   const rgb=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return null;const n=parseInt(m[1],16);return[n>>16,n>>8&255,n&255]},dist=(a,b)=>Math.sqrt(2*(a[0]-b[0])**2+4*(a[1]-b[1])**2+3*(a[2]-b[2])**2),cr=rgb(col);let pick=base;
   if(cr){for(const h of[base,'#ffc857','#ffffff']){const q=rgb(h);if(!q||dist(cr,q)>=230){pick=h;break}pick=h}}
   const q=rgb(pick)||[76,141,255];r={c:pick,g:a=>'rgba('+q.join(',')+','+a+')'};if(TLSELM.size>200)TLSELM.clear();TLSELM.set(key,r);return r}
+/* the dashed "no automation" line of a clip is drawn only where no envelope block of that lane (of any clip, including a block moved or resized over it) covers the clip */
+function tlGaps(t,k,c){const a=c.start,z=c.start+c.len,cv=[];for(const d of t.clips||[]){if(d===c||!d.env||!d.env[k]||!d.env[k].length)continue;const B=tlBox(d,k);cv.push([d.start+B.s,d.start+B.e])}cv.sort((x,y)=>x[0]-y[0]);const o=[];let p=a;for(const[x,y]of cv){if(y<=p)continue;if(x>p)o.push([p,Math.min(x,z)]);p=Math.max(p,y);if(p>=z)break}if(p<z)o.push([p,z]);return o.filter(q=>q[1]-q[0]>1e-6)}
+/* end task TLA early */
