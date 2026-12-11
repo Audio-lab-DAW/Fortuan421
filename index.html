@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.143',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.144',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40904,7 +40904,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
       pb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/></svg>';
       fh.querySelector('.fwc').before(pb);pb.addEventListener('click',e=>{e.stopPropagation();UI.p1pPin=!w.classList.contains('p1pPinned');saveUIq();p1pPinSet(w,UI.p1pPin)})}
     w.querySelector('.fwb').innerHTML='<div class="p1p">'+
-     '<div class="p1pTop"><i class="p1pDot"></i><b data-k="dev">Push 1</b><span data-k="mode"></span><span data-k="trk"></span><label title="Open this panel by itself when Repeat or Scales is turned on at the Push, and close it when that is turned off there"><input type="checkbox" data-a="auto"> Open by itself</label>'+
+     '<div class="p1pTop"><i class="p1pDot"></i><b data-k="dev">Push 1</b><span data-k="mode"></span><span data-k="trk"></span><label title="Open this panel by itself when a Push connects"><input type="checkbox" data-a="auto"> Open by itself</label>'+
       '<button type="button" data-a="more" title="Settings, MIDI controllers: the Push mapping, light brightness and the rest">Push settings…</button></div>'+
      '<div class="p1pScreen"><div class="p1pLcd" role="group" aria-label="Arpeggiator, as on the Push screen. Drag a column up or down, or use the mouse wheel, like turning the knob above it. Click a value to step it.">'+
       [0,1,2,3,4,5,6,7].map(i=>'<div class="p1pLc" data-i="'+i+'"><b></b><b></b><b class="bar">'+'<i></i>'.repeat(16)+'</b></div>').join('')+'<div class="p1pL4"><b></b><b></b><b></b><b></b></div></div>'+
@@ -41029,7 +41029,7 @@ function p1pPush(){try{p1All();ctlPagePaint()}catch(e){}}
 function p1pSet(d,g,v){
   if(g==='tab'){UI.p1pTab=v==='sc'?'sc':'arp';saveUIq();
     /* task PPV 11: the tab is also the Push's page: Scales opens its Scales page, Arpeggiator goes back to the arpeggiator (or the page under Scales) */
-    if(d&&d.p1&&!ctlOff(d)){if(v==='sc'&&!d.p1.scales){d.p1.scales=true;P1M.sent={};p1Paint(d)}else if(v!=='sc'&&d.p1.scales){if(!p1pToArp(d)){P1M.sent={};p1Paint(d)}}}return}
+    if(d&&d.p1&&!ctlOff(d)){if(v==='sc'&&!d.p1.scales){d.p1.scales=true;d.p1.scOn=true;P1M.sent={};p1Paint(d)}else if(v!=='sc'&&d.p1.scales){if(!p1pToArp(d)){P1M.sent={};p1Paint(d)}}}return}
   if(g==='rate'||g==='oct'){prpSet(g,+v);if(d){P1M.sent={};p1Btns(d)}return}
   if(g==='vel'||g==='style')return prpSet(g,v);
   if(g==='root'){PR.root=+v|0;changed(false);return p1pPush()}
@@ -41040,7 +41040,7 @@ function p1pAct(d,a){const o=p1S();
   if(a==='octup'||a==='octdn'){const n=clamp(o.oct+(a==='octup'?1:-1),0,8),o0=o.oct;if(12*(n+1)+(PR.root|0)<=127)p1Set('oct',n);if(d&&p1S().oct!==o0)try{p1wStart(d,a==='octup'?'up':'dn')}catch(e){}return p1pPush()}
   if(!d){toast('Connect your Push 1 to use this.');return}
   if(a==='arp'){if(!(d.p1.scales&&p1pToArp(d)))prpOnOff(d,!(PRP.on&&PRP.d===d));if(PRP.on)p1pHi('arp');return}
-  if(a==='scales'){d.p1.scales=!d.p1.scales;P1M.sent={};p1Paint(d);if(d.p1.scales)p1pHi('sc');return}
+  if(a==='scales'){const on=!(d.p1.scales||d.p1.scOn);d.p1.scales=on;d.p1.scOn=on;P1M.sent={};p1Paint(d);if(on)p1pHi('sc');return}
   if(a==='accent'){d.p1.accent=!d.p1.accent;P1M.sent={};return p1Btns(d)}}
 function p1pSoon(){if(P1P.q)return;const w=document.getElementById('p1pWin');if(!w||w.hidden)return;P1P.q=requestAnimationFrame(()=>{P1P.q=0;try{p1pPaint()}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}})}
 const p1pOn=(el,on)=>{if(el&&el.classList.contains('on')!==!!on)el.classList.toggle('on',!!on)};
@@ -41120,7 +41120,7 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   const se=B.querySelector('select[data-s="scale"]');if(se&&se.value!==PR.scale&&document.activeElement!==se)se.value=PR.scale;
   p1pTxt(B.querySelector('[data-k="key"]'),PR.scale);p1pTxt(B.querySelector('[data-k="root"]'),PR.scale);
   for(const x of B.querySelectorAll('select[data-s="root"]'))if(+x.value!==root&&document.activeElement!==x)x.value=String(root);
-  {const on={arp:!!(PRP.on&&(!d||PRP.d===d)),sc:!!(d&&d.p1&&d.p1.scales)};for(const x of B.querySelectorAll('.p1pPw'))p1pOn(x,on[x.dataset.p])}
+  {const on={arp:!!(PRP.on&&(!d||PRP.d===d)),sc:!!(d&&d.p1&&(d.p1.scales||d.p1.scOn))};for(const x of B.querySelectorAll('.p1pPw'))p1pOn(x,on[x.dataset.p])}
   {p1pTxt(B.querySelector('[data-k="octc"]'),String(o.oct));const D=B.querySelector('[data-k="octd"]');let lo=o.oct,hi=o.oct;try{while(lo>-10&&p1OctOk(lo-1,o))lo--;while(hi<10&&p1OctOk(hi+1,o))hi++}catch(e){}
    const k=lo+':'+hi+':'+o.oct;if(D&&D.dataset.s!==k){D.dataset.s=k;let h='';for(let n=lo;n<=hi;n++)h+='<u'+(n===o.oct?' class="on"':'')+'></u>';D.innerHTML=h}}
   const tc=(t&&/^#?[0-9a-f]{6}$/i.test(String(t.color||'').trim()))?String(t.color).trim().replace(/^#?/,'#'):'#4c8dff',now=new Set(PRP.now.map(p=>p+24)),hd=st?st.held:new Set(),drum=!!(st&&typeof p1bDT==='function'&&p1bDT());
@@ -41132,15 +41132,9 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   p1pBtn()}
 /* the Push changes things: follow in the next frame. Turning Repeat or Scales on at the Push opens the panel by itself, turning it off there
    closes it again (not when it was switched in the panel itself: the window would vanish under the mouse) */
-function p1pWatch(d){try{const st=d&&d.p1;if(st&&!ctlOff(d)&&UI.p1pAuto!==false){const sc=!!st.scales,ar=!!PRP.on,ui=performance.now()-P1P.ui<400;
-    /* task PPV 7 (Ilja, 10 Dec 06:21): Repeat off closes the panel only when Repeat opened it; a panel that was already open stays.
-       P1P.by = what opened it ('arp' | 'sc'), null when it was open already or was opened by hand. */
-    const W=document.getElementById('p1pWin'),vis=!!(W&&W.isConnected&&!W.hidden);if(!vis)P1P.by=null;
-    if(sc&&!P1P.sc){if(!vis)P1P.by='sc';p1pOpen('sc')}else if(ar&&!P1P.arp){if(!vis)P1P.by='arp';p1pOpen('arp')}
-    else if(!ui&&P1P.arp&&!ar){if(P1P.by==='arp'){p1pHide();P1P.by=null}}
-    else if(!ui&&P1P.sc&&!sc&&!ar){if(P1P.by==='sc'){p1pHide();P1P.by=null}}
-    else if(!ui&&P1P.sc&&!sc&&ar)p1pHi('arp');
-    P1P.sc=sc;P1P.arp=ar}else if(st){P1P.sc=!!st.scales;P1P.arp=!!PRP.on}}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}p1pSoon()}
+/* task PPV 12 (Ilja, 11 Dec 16:53): the panel no longer opens or closes on Push buttons (PPV 7's rules are gone): it opens by itself when a
+   Push connects (Open by itself), and closing it folds it into the Push button. The tab follows the Push's page (p1pPaint). */
+function p1pWatch(d){try{const st=d&&d.p1;if(st){P1P.sc=!!st.scales;P1P.arp=!!PRP.on}}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}p1pSoon()}
 /* task PPV 5 (Ilja, 10 Dec 06:16): the selected rate glows from low to high and back, smooth, on the Push and in the panel on one clock
    (performance.now, the Push wave's clock). Push 1's rate keys are bi-colour: green has two brightness steps (19 dim, 22 bright), so the Push
    steps between them on the wave while the panel fades smoothly between the same two levels. */
@@ -41166,7 +41160,7 @@ function p1pToArp(d){d.p1.scales=false;P1M.sent={};if(PRP.on&&PRP.d===d){PRP.pg=
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
   pf.msg=function(d,a){const st=d&&d.p1;if(st&&st.scales&&a&&(a[0]&0xf0)===0xB0&&a[1]===PRP.CC&&!ML.on&&prpMine(d,a[0]&15)){if(a[2]>0&&p1pToArp(d))return;}return _m.apply(this,arguments)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_a=pf.attach,_dt=pf.detach,_y=pf.bye;
-  pf.attach=function(d){const r=_a.apply(this,arguments);setTimeout(()=>{p1pBtn();p1pSoon()},0);return r};
+  pf.attach=function(d){const r=_a.apply(this,arguments);setTimeout(()=>{p1pBtn();if(UI.p1pAuto!==false){const W=document.getElementById('p1pWin');if(!W||W.hidden||!W.isConnected)try{p1pOpen(UI.p1pTab==='sc'?'sc':'arp')}catch(e){}}p1pSoon()},0);return r};
   pf.detach=function(d){const r=_dt.apply(this,arguments);setTimeout(()=>{p1pBtn();p1pSoon()},0);return r};
   pf.bye=function(d){const r=_y.apply(this,arguments);setTimeout(()=>{p1pBtn();p1pSoon()},0);return r}}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{p1pBtn();p1pSoon()}catch(e){}return r}}
@@ -41264,6 +41258,17 @@ function p1oCheck(d){d=d||p1pDev();const o=p1S(),A=prpS(),k=[PR.root|0,PR.scale,
 {const _p=p1pPush;p1pPush=function(){const r=_p.apply(this,arguments);p1oCheck();return r}}
 PRP.lis.add(()=>{try{p1oCheck()}catch(e){}});
 setTimeout(()=>{try{p1oCheck()}catch(e){}},0);
+/* task PPV 12 (Ilja, 11 Dec 16:53): Scales is a setting that stays on (d.p1.scOn) apart from its view (d.p1.scales, the page). Scales from
+   another view opens the view (and turns Scales on); Scales in its view turns it off. Note, Repeat or another mode leaves the view and
+   Scales stays on, its button keeps pulsing. It never turns itself off. */
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
+  pf.msg=function(d,a){const st=d&&d.p1;if(!st||ML.on||!a||(a[0]&0xf0)!==0xB0||a[1]!==P1.CC.scales||!(a[2]>0))return _m.apply(this,arguments);
+    const r=_m.apply(this,arguments);st.scOn=!!st.scales;try{P1M.sent={};p1Btns(d)}catch(e){}return r}}
+{const _l=p1wScLight;p1wScLight=function(d){const st=d&&d.p1;if(st&&st.scOn&&!st.scales){st.scales=true;try{return _l.apply(this,arguments)}finally{st.scales=false}}return _l.apply(this,arguments)}}/* the pulse timer is P1W's own */
+p1wScTick=function(){const S0=P1W.sc,d=S0.d;if(!d||!d.p1||!(d.p1.scales||d.p1.scOn)||ctlOff(d)||P1M.use()||CTL.devs.get(d.id)!==d){clearInterval(S0.iv);S0.iv=0;return}
+  const per=P1M.WSEC[4],ph=(1-Math.cos(2*Math.PI*(performance.now()/1000)/per))/2,L=[0,1,127],v=L[Math.min(2,Math.floor(ph*3))];
+  if(S0.sent!==v){S0.sent=v;p1Raw(d,[0xB0,P1.CC.scales,v])}};
+{const _on=P1M.on;if(typeof _on==='function')P1M.on=function(d,c,a){if(a==='m_scales')return!!(d&&d.p1&&(d.p1.scales||d.p1.scOn));return _on.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
 
 /* task KBP (Ilja, 10 Dec 2026): the keyboard piano gets a Push mode (button left of Piano), shown only while a Push 1 is connected and
@@ -60811,6 +60816,12 @@ function tlHK(){const D=lfAutoDot();return{k:clamp(D.r/2.6,.6,1.5),a:D.a}}
 /* while a dot of that automation is being dragged or drawn, its handle stays where it was (Ilja, 11 Dec: it rode along with a dot drawn
    at the start, which looked like the trim moving only that dot) */
 TL.fz=new Map();
+/* non-destructive trim (Ilja, 11 Dec): the first drag on an automation keeps a record R = {o: the original heights, b: dot times, m: their
+   middle, k: stretch, d: offset} next to it (S.pautoTrim[id] / clip.envTrim[k]); the dots shown are clamp(m+(o-m)*k+d). Dragging on picks the
+   record up again while the dots still match it, so a line pushed flat comes back when dragged up. Any other edit of the dots drops it. */
+function tlRecGet(H){const st=H.id?(S.pautoTrim=S.pautoTrim||{}):(H.c.envTrim=H.c.envTrim||{}),key=H.id||H.k,P=H.pts;let R=st[key];
+  if(R&&R.o.length===P.length&&R.b.length===P.length){let ok=true;for(let i=0;i<P.length;i++)if(Math.abs(R.b[i]-P[i].b)>1e-9||Math.abs(P[i].v-clamp(R.m+(R.o[i]-R.m)*R.k+R.d,0,1))>1e-6){ok=false;break}if(ok)return{R,st,key}}
+  const o=P.map(q=>q.v);R=st[key]={o,b:P.map(q=>q.b),m:(Math.min(...o)+Math.max(...o))/2,k:1,d:0};return{R,st,key}}
 /* the handle sits at the first dot's time and at the middle of the automation's own height (halfway between its lowest and highest dot,
    Ilja 11 Dec), so a drag moves everything around its centre. One pass over the dots, the same work the line drawing already does. */
 function tlMid(pts){let lo=1,hi=0;for(const q of pts){if(q.v<lo)lo=q.v;if(q.v>hi)hi=q.v}return(lo+hi)/2}
@@ -60818,7 +60829,26 @@ function tlAnchor(key,pts,busy){if(!busy){const a={b:pts[0].b,v:tlMid(pts)};TL.f
 function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+(1-v)*(LH-6),Y=v=>clamp(vy(v),top+8,top+LH-8),A0=typeof ad!=='undefined'&&ad&&ad.k==='lpt'&&ad.LA&&ad.LA.k===k?ad.c:null;
   if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const a=tlAnchor(k,pts,!!(PD&&PD.id===id)),x=X0+(a.b-V.x)*V.ppb;out.push({t,k,id,pts,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:aqoOff(id)})}}
   else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const a=tlAnchor(c.id+'|'+k,pts,A0===c),x=x0+a.b*V.ppb;out.push({t,k,c,pts,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:!!(c.envOff&&c.envOff[k])})}
-  return out}
+  tlPlace(out,k,top,w,K,dx);return out}
+/* placement (Ilja, 11 Dec): each handle goes as near the middle of its automation as it can without covering a dot, a bend handle or
+   another handle. Tried in order: just left of the first dot, one handle-width further left, then inside it stepping right; at each place from the middle outwards (up, down, up ...). Only the dots near the spot are looked at (binary search by time). */
+function tlSrcs(H0,t,k){if(H0.id)return[{pts:H0.pts,off:0}];const r=[];for(const c of t.clips||[]){const p=c.env&&c.env[k];if(p&&p.length)r.push({pts:p,off:c.start})}return r}
+function tlHit(cx,cy,hw,hh,srcs,pad,rd,bd,bend){for(const S0 of srcs){const P=S0.pts,bl=(cx-hw-pad-X0)/V.ppb+V.x-S0.off,br=(cx+hw+pad-X0)/V.ppb+V.x-S0.off;let lo=0,hi=P.length;while(lo<hi){const m=(lo+hi)>>1;if(P[m].b<bl)lo=m+1;else hi=m}
+    for(let i=Math.max(0,lo-1);i<P.length;i++){const q=P[i];if(i>0&&P[i-1].b>br)break;
+      if(rd>0){const px=X0+(S0.off+q.b-V.x)*V.ppb,py=S0.vy(q.v),ex=Math.max(Math.abs(px-cx)-hw,0),ey=Math.max(Math.abs(py-cy)-hh,0);if(ex*ex+ey*ey<rd*rd)return true}
+      if(bend&&i>0){const a=P[i-1];if((q.b-a.b)*V.ppb>=30){const px=X0+(S0.off+(a.b+q.b)/2-V.x)*V.ppb,py=S0.vy(a.v+(q.v-a.v)*tlF(.5,a)),ex=Math.max(Math.abs(px-cx)-hw,0),ey=Math.max(Math.abs(py-cy)-hh,0);if(ex*ex+ey*ey<bd*bd)return true}}}}
+  return false}
+function tlPlace(out,k,top,w,K,dx){if(out.length===0)return;const D=lfAutoDot(),vy=v=>top+3+(1-v)*(LH-6),srcs=tlSrcs(out[0],out[0].t,k);for(const S0 of srcs)S0.vy=vy;
+  const hw=4.5*K+2,hh=8*K+2,rd=D.a>0?D.r+2:0,bend=V.ppb>=10,yl=top+hh+1+(k.startsWith('p:')?0:TLBH+1),yh=top+LH-hh-1,st=Math.max(4,5*K),placed=[];
+  out.sort((a,b)=>a.fx-b.fx);
+  for(const H of out){const xs=[H.fx-dx,H.fx-dx-(2*hw+3)],ym=clamp(H.y,yl,yh);let best=null;for(let n=0;n<26;n++)xs.push(H.fx+dx+1+n*6);/* then inside the automation, stepping right until there is room between two dots */
+    for(let pass=0;pass<2&&!best;pass++){const r2=pass?Math.max(0,rd*.55):rd,b2=pass?3:6;/* second pass: tighter margins when the line is dense */
+      for(const cx of xs){if(cx-hw<X0||cx+hw>w)continue;
+        for(let n=0;n<=2*Math.ceil((yh-yl)/st)&&!best;n++){const cy=ym+(n&1?1:-1)*Math.ceil(n/2)*st;if(cy<yl||cy>yh)continue;
+          if(tlHit(cx,cy,hw,hh,srcs,8,r2,b2,bend))continue;if(placed.some(r=>Math.abs(r.x-cx)<2*hw+2&&Math.abs(r.y-cy)<2*hh+1))continue;best={x:cx,y:cy}}
+        if(best)break}}
+    if(best){H.x=best.x;H.y=best.y}else if(H.x-hw<X0&&H.fx>X0){H.x=X0+hw+1}/* nowhere free: at least keep it in view */placed.push({x:H.x,y:H.y});
+    if(TL.T&&TL.T.pts===H.pts){H.x=TL.T.hx;H.y=clamp(TL.T.hy+(TL.T.dy||0),top+8,top+LH-8)}}}
 function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
 function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y,Z=tlHK(),K=Z.k;if(Z.a<=0&&!on)return;g.save();g.globalAlpha=on?1:Z.a;
   /* no stub line to the first dot (Ilja, 11 Dec): only the handle */g.translate(x,y);g.scale(K,K);
@@ -60850,7 +60880,7 @@ function tlOut(x,y){if(x<X0)return false;const LA=laneAt(x,y);if(!LA)return fals
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||typeof ad==='undefined'||ad)return;const{x,y}=arrPt(e);if(tlTrimHit(x,y)||!tlOut(x,y))return;
   e.preventDefault();e.stopImmediatePropagation();if(SELR||SELCS.size)selClear();arr.setPointerCapture(e.pointerId);ad={k:'pan',x0:x,y0:y,vx:V.x,vy:V.y};arr.style.cursor='grabbing';TL.cur='';dirty=true},true);
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
-  if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const o=H.pts.map(q=>q.v),m=(Math.min(...o)+Math.max(...o))/2;TL.T={id:H.id,k:H.k,pts:H.pts,o,m,y0:y,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
+  if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const rc=tlRecGet(H);TL.T={id:H.id,k:H.k,pts:H.pts,rc,d0:rc.R.d,k0:rc.R.k,y0:y,hx:H.x,hy:H.y,dy:0,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
   TL.E={c:G.c,k:G.k,t:G.LA.t,p0:G.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};arr.style.cursor='grabbing';TL.cur=''},true);
 /* clip envelope move (Ilja, 10 Dec): the envelope moves freely by any amount (snapped to the zoom's grid, Shift = free) and to any
@@ -60888,9 +60918,9 @@ function tlTip(on){const T='Trim: drag up or down to move this whole automation 
 addEventListener('pointermove',e=>{if(TL.E){/* while an envelope is held only it moves: nothing else hears the pointer */e.stopImmediatePropagation();const{x,y}=arrPt(e);try{tlEnvMove(x,y,e)}catch(er){console.error('task TLA move',er)}arr.style.cursor='grabbing';return}
   const T=TL.T;if(!T){/* the hand only over the handle itself (Ilja): grab over a visible handle, move over an envelope's top bar, and our cursor is taken back as soon as the pointer leaves */
     if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e),oH=tlTrimHit(x,y),c=oH||tlGripHit(x,y)||tlOut(x,y)?'grab':'';tlTip(!!oH);if(c){arr.style.cursor=c;TL.cur=c;TL.curX=1}else if(TL.cur){if(arr.style.cursor===TL.cur)arr.style.cursor='';TL.cur=''}}return}
-  const{y}=arrPt(e),dv=-(y-T.y0)/Math.max(1,LH-6);
-  if(e.shiftKey){const k=Math.max(0,1+dv*2);T.pts.forEach((q,i)=>{q.v=clamp(T.m+(T.o[i]-T.m)*k,0,1)});T.lab='×'+k.toFixed(2)}
-  else{T.pts.forEach((q,i)=>{q.v=clamp(T.o[i]+dv,0,1)});T.lab=(dv>=0?'+':'')+Math.round(dv*100)+'%'}
+  const{y}=arrPt(e),dv=-(y-T.y0)/Math.max(1,LH-6),R=T.rc.R;T.dy=y-T.y0;
+  if(e.shiftKey){R.k=Math.max(0,T.k0*(1+dv*2));R.d=T.d0;T.lab='×'+R.k.toFixed(2)}else{R.d=T.d0+dv;R.k=T.k0;T.lab=(R.d>=0?'+':'')+Math.round(R.d*100)+'%'}
+  T.pts.forEach((q,i)=>{q.v=clamp(R.m+(R.o[i]-R.m)*R.k+R.d,0,1)});
   dirty=true;try{uvATouch(T.k,T.t)}catch(err){}if(T.id)try{paPrev(T.id,envAt(T.pts,curDisp(),.5))}catch(err){}},true);
 /* the lane's own hover code runs after ours and sets its pencil or hand: over a handle ours is put back last (bubble phase) */
 addEventListener('pointermove',()=>{if(TL.curX&&TL.cur&&!TL.T&&!TL.E){arr.style.cursor=TL.cur}TL.curX=0});
@@ -60900,7 +60930,7 @@ addEventListener('pointerup',()=>{if(TL.E){const E=TL.E;TL.E=null;arr.style.curs
     else{let re=false;for(const r of E.tmp)if(![...E.hit].some(c=>(r.t.clips||[]).includes(c))){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);re=true}if(re){layoutRows();renderHeaders()}
       if(E.tt&&E.tt!==E.t)toast('Envelope moved to '+E.tt.name)}
     dirty=true;changed(true);return}
-  if(!TL.T)return;const T=TL.T;TL.T=null;arr.style.cursor='';TL.cur='';dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
+  if(!TL.T)return;const T=TL.T;TL.T=null;arr.style.cursor='';TL.cur='';{const R=T.rc.R;if(Math.abs(R.d)<1e-6&&Math.abs(R.k-1)<1e-6){delete T.rc.st[T.rc.key];if(T.id&&S.pautoTrim&&!Object.keys(S.pautoTrim).length)delete S.pautoTrim}}dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
 /* ===== end of task TLA ===== */
 /* ===== task MLF (10 Dec 2026, Ilja): the Modulators tab grows up, and clip envelopes reach any knob =====
    Modulators (the column at the left of the devices): a Random modulator (steps, smooth, drift); every LFO, Random and Steps card gets
