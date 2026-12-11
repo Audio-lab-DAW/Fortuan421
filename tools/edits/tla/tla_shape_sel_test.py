@@ -13,10 +13,14 @@ with sync_playwright() as p:
   print(ev(pg,"""(async()=>{const T=window.__T,c=T.clips[0],R=arr.getBoundingClientRect(),z=ZOOM,cl=(x,y)=>({clientX:R.left+x*z,clientY:R.top+y*z}),sl=ms=>new Promise(r=>setTimeout(r,ms)),r={};
    const top=AY+TRY[0]+V.th-V.y,px=b=>X0+(b-V.x)*V.ppb,py=v=>top+3+tlD('vol')+(1-v)*(LH-6-tlD('vol'));
    const P=c.env.vol;TL.sel=new Set([P[0],P[1],P[2]]);const u0=UNDO.length;
-   arr.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,...cl(px(4),py(.9))}));await sl(200);
-   const m=document.querySelector('#ctxm');r.head=m&&m.innerText.split('\\n')[0];
-   const it=[...document.querySelectorAll('#ctxm *')].find(e=>e.children.length===0&&e.textContent.trim()==='Hold');if(it)it.click();await sl(200);
-   r.s=P.map(q=>q.s||'');r.undo=UNDO.length-u0;r.sel=TL.sel.size;
+   const open=async()=>{TL.sel=new Set([P[0],P[1],P[2]]);arr.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,...cl(px(4),py(.9))}));await sl(200)};
+   const btn=t=>[...document.querySelectorAll('#ctxm button[data-i]')].find(e=>e.textContent.trim().startsWith(t));
+   await open();r.head=document.querySelector('#ctxm').innerText.split('\\n')[0];
+   btn('Hold').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));await sl(50);r.prev=P.map(q=>q.s||'').join();r.undoPrev=UNDO.length-u0;
+   btn('Sine').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));await sl(50);r.prev2=P.map(q=>q.s||'').join();
+   document.querySelector('#ctxm').dispatchEvent(new PointerEvent('pointerleave'));await sl(50);r.afterLeave=P.map(q=>q.s||'').join();
+   btn('Hold').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));btn('Hold').click();await sl(200);r.s=P.map(q=>q.s||'').join();r.undo=UNDO.length-u0;
+   await open();btn('Open editor').click();await sl(400);const W=ASM.w;r.ed=!!W&&W.rk;r.fit=W&&JSON.stringify(W.fit);r.pos=pos;r.win=!!document.getElementById('asmWin')&&!document.getElementById('asmWin').hidden;
    return JSON.stringify(r)})()"""))
   b.close()
 srv.kill();print('errors',errs[:6])

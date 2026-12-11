@@ -8738,7 +8738,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.186',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.184',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -61046,16 +61046,28 @@ function tlModeMenu(x,y){const m=tlMode(),g=+(UI.autoGlide??250),set=k=>{UI.auto
 /* segment shapes: right-click a parameter lane between two dots (not on a dot) for Curve, Hold, S-curve, Stairs, Sine wave or Pulse.
    When the segment's dot is selected, every selected dot's segment gets the shape. */
 function tlSeg(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA||LA.k==='+'||LA.k.startsWith('tk:'))return null;
-  if(!LA.k.startsWith('p:')){const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b),pts=c&&c.env&&c.env[LA.k];if(!pts||pts.length<2)return null;const lb=b-c.start,i=pts.findIndex(q=>q.b>lb);if(i<1)return null;return{id:null,LA,pts,a:pts[i-1],z:pts[i]}}
+  if(!LA.k.startsWith('p:')){const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b),pts=c&&c.env&&c.env[LA.k];if(!pts||pts.length<2)return null;const lb=b-c.start,i=pts.findIndex(q=>q.b>lb);if(i<1)return null;return{id:null,LA,pts,a:pts[i-1],z:pts[i],c}}
   const id=LA.k.slice(2),pts=(S.pauto||{})[id]||[];if(pts.length<2)return null;
   const b=V.x+(x-X0)/V.ppb;let i=pts.findIndex(q=>q.b>b);if(i<1)return null;return{id,LA,pts,a:pts[i-1],z:pts[i]}}
-function tlShapeMenu(cx,cy,G){const{id,pts,a}=G,SS=id?(uvAInSel(id)&&PSEL.set.has(a)?PSEL.set:null):(TL.sel.has(a)?TL.sel:null),sel=SS?[...SS].filter(q=>q!==pts[pts.length-1]&&pts.includes(q)):[a],cur=a.s||'',t=id?paOwner(id):G.LA.t,LK=id?'p:'+id:G.LA.k;
-  const put=k=>{pushUndo();for(const q of sel){if(k){if(q.s!==k)q.c=0;q.s=k}else{delete q.s;q.c=0}}dirty=true;try{uvATouch(LK,t)}catch(e){}changed(false)};
-  const more=d=>{pushUndo();for(const q of sel)if(q.s)q.c=Math.round(clamp((+q.c||0)+d*(q.s==='st'?1/3:q.s==='sc'?.2:2/7),-1,1)*1000)/1000;dirty=true;try{uvATouch(LK,t)}catch(e){}changed(false)};
-  const it=[{head:sel.length>1?'Shape of '+sel.length+' segments':'Segment shape'},{label:'Curve',check:!cur,sub:'A straight or bent line (drag the diamond to bend it).',act:()=>put('')}];
-  for(const k of Object.keys(TLSH))it.push({label:TLSH[k],check:cur===k,act:()=>put(k)});
+function tlShapeMenu(cx,cy,G){const{id,pts,a}=G,SS=id?(uvAInSel(id)&&PSEL.set.has(a)?PSEL.set:null):(TL.sel.has(a)?TL.sel:null),sel=SS?[...SS].filter(q=>q!==pts[pts.length-1]&&pts.includes(q)):[a],cur=a.s||'',t=id?paOwner(id):G.LA.t,LK=id?'p:'+id:G.LA.k,orig=new Map(sel.map(q=>[q,{s:q.s,c:q.c}]));let pv=false;
+  const touch=()=>{dirty=true;try{uvATouch(LK,t)}catch(e){}},ap=k=>{for(const q of sel){if(k){if(q.s!==k)q.c=0;q.s=k}else{delete q.s;q.c=0}}};
+  /* hover = live preview, nothing committed: the shapes are put back when the pointer leaves, another item is hovered or the menu closes (Ilja, 11 Dec) */
+  const restore=()=>{if(!pv)return;pv=false;for(const[q,o]of orig){if(o.s===undefined)delete q.s;else q.s=o.s;if(o.c===undefined)delete q.c;else q.c=o.c}touch()};
+  const prev=k=>{restore();if(k===undefined)return;ap(k);pv=true;touch()};
+  const put=k=>{restore();pushUndo();ap(k);touch();changed(false)};
+  const more=d=>{restore();pushUndo();for(const q of sel)if(q.s)q.c=Math.round(clamp((+q.c||0)+d*(q.s==='st'?1/3:q.s==='sc'?.2:2/7),-1,1)*1000)/1000;touch();changed(false)};
+  /* open the Automation editor on exactly these dots: the playhead goes to the first one and the range is the selection (first dot to the dot after the last) */
+  const edit=()=>{restore();const off=G.c?G.c.start:0,ix=sel.map(q=>pts.indexOf(q)).filter(i=>i>=0).sort((x,y)=>x-y);if(!ix.length)return;const lo=off+pts[ix[0]].b,hi=off+pts[Math.min(pts.length-1,ix[ix.length-1]+1)].b;
+    if(typeof play!=='undefined'&&play.on)stop();pos=Math.max(0,lo);dirty=true;if(id)asmMake(t,id,null,null,cx,cy);else asmMake(t,null,G.c,G.LA.k,cx,cy);const W=ASM.w;if(W){W.fit={a:lo,b:Math.max(lo+1e-3,hi)};W.rk='fit';asmRender()}};
+  const it=[{head:sel.length>1?'Shape of '+sel.length+' segments':'Segment shape'},{label:'Curve',check:!cur,sub:'A straight or bent line (drag the diamond to bend it).',hov:'',act:()=>put('')}];
+  for(const k of Object.keys(TLSH))it.push({label:TLSH[k],check:cur===k,hov:k,act:()=>put(k)});
   if(cur){const w=cur==='st'?'steps':cur==='sc'?'steep':cur==='h'?'':'waves';if(w)it.push('-',{label:cur==='sc'?'Steeper':'More '+w,act:()=>more(1)},{label:cur==='sc'?'Softer':'Fewer '+w,act:()=>more(-1)})}
+  it.push('-',{label:'Open editor',sub:'Open the Automation editor on exactly these dots.',act:edit});it.tlPrev=prev;it.tlEnd=restore;
   openMenu(cx,cy,it)}
+{const hv=e=>{const M=MENU;if(!M||!M.tlPrev)return;const b=e.target.closest&&e.target.closest('button[data-i]'),i=b&&M[+b.dataset.i];M.tlPrev(i&&i.hov!==undefined?i.hov:undefined)};
+ ctxm.addEventListener('pointerover',hv);ctxm.addEventListener('focusin',hv);ctxm.addEventListener('pointerleave',()=>{if(MENU&&MENU.tlPrev)MENU.tlPrev(undefined)});
+ const end=e=>{if(MENU&&MENU.tlEnd&&(!e||!e.target||!e.target.closest||!e.target.closest('#ctxm')))MENU.tlEnd()};document.addEventListener('pointerdown',end,true);addEventListener('blur',()=>end());addEventListener('keydown',e=>{if(e.key==='Escape'&&MENU&&MENU.tlEnd)MENU.tlEnd()},true)}
+{const _r=asmRanges;asmRanges=function(W){const o=_r.apply(this,arguments);if(W&&W.fit)o.unshift({k:'fit',n:'Selected dots',a:W.fit.a,b:W.fit.b});return o}}
 addEventListener('contextmenu',e=>{if(e.target!==arr||(RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);const G=tlSeg(x,y);if(!G)return;if(G.id){const H=paHit(x,y);if(!H||H.i>=0)return}else if(tlDotAt(x,y))return;
   e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,G)},true);
 
@@ -61164,7 +61176,7 @@ function tlUndoMove(E){const k=E.k;for(const m of E.sn){const c=m.c;if(m.env){(c
 function tlMultiInit(E){E.multi=[];for(const key of TL.es){const i=key.indexOf('|'),cid=key.slice(0,i),k=key.slice(i+1);for(const t of S.tracks)for(const c of t.clips||[])if(c.id===cid&&c.env&&c.env[k]&&c.env[k].length)E.multi.push({t,c,k,L:c.env[k].map(q=>Object.assign({},q)),B:tlBox(c,k),bx:c.envBox&&c.envBox[k]?Object.assign({},c.envBox[k]):null,cv:JSON.parse(JSON.stringify(tlCovGet(c,k)))})}}
 function tlMultiUndo(E){for(const m of E.multi){m.c.env[m.k]=m.L.map(q=>Object.assign({},q));if(m.bx)(m.c.envBox=m.c.envBox||{})[m.k]=Object.assign({},m.bx);else if(m.c.envBox){delete m.c.envBox[m.k];if(!Object.keys(m.c.envBox).length)delete m.c.envBox}tlCovSet(m.c,m.k,JSON.parse(JSON.stringify(m.cv)))}}
 /* several selected envelopes move together in time (each stays on its own clip and lane): live, from the copies taken at the first move */
-function tlMultiMove(E,x,e){tlMultiUndo(E);const raw=V.x+(x-X0)/V.ppb-E.b0,free=!!(e&&(e.shiftKey||e.altKey)),db=gsnDelta(raw,free,E.b0)/* task GSN */;
+function tlMultiMove(E,x,e){tlMultiUndo(E);const raw=V.x+(x-X0)/V.ppb-E.b0,free=!!(e&&e.shiftKey),st=free?.05:Math.min(4,uvGridStep()),db=free?raw:Math.round(raw/st)*st;
   for(const m of E.multi){m.c.env[m.k]=m.L.map(q=>Object.assign({},q,{b:q.b+db}));tlSetBox(m.c,m.k,{s:m.B.s+db,e:m.B.e+db});tlCovSet(m.c,m.k,tlCovShift(m.cv,db));try{uvATouch(m.k,m.t)}catch(er){}}dirty=true}
 /* Covering is not deleting (Ilja, 11 Dec): one parameter cannot have two values at once, so a block dropped over another envelope of the same parameter plays instead of it,
    but nothing of the other is lost. c.envCov[k] = [{by, s, e, dots, ob, ed}] holds what a cover hides: its dots, its old block (ob, null = default) and the edge dot added where a
@@ -61203,7 +61215,7 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   E.hit=new Set();E.n=0;E.plan=[];
   const content=!!(e&&(e.metaKey||e.ctrlKey));/* Cmd/Ctrl: slide only the automation inside its block */
   const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=content?E.t:(S.tracks[ti]&&!HIDT.has(S.tracks[ti])?S.tracks[ti]:null),k=E.k;E.py=y;E.tt=tt;E.content=content;
-  const B0=E.B0,P=E.p0,raw=b-E.b0,free=!!(e&&(e.shiftKey||e.altKey));let db=gsnDelta(raw,free,E.b0)/* task GSN */;
+  const B0=E.B0,P=E.p0,raw=b-E.b0,free=!!(e&&e.shiftKey),st=free?.05:Math.min(4,uvGridStep());let db=free?raw:Math.round(raw/st)*st;
   if(content)db=clamp(db,B0.s-P[0].b,B0.e-P[P.length-1].b);/* the dots stay inside their block */
   if(!E.ov)tlOvMake(E,!!(e&&e.altKey),{left:e.clientX/(ZOOM||1)-x,top:e.clientY/(ZOOM||1)-y});/* once: the source lane drops its envelope and one light element takes its place in the hand */
   tlOvPos(E,x,y,raw);if(!tt)return;
@@ -61251,7 +61263,7 @@ function tlSegAt(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return nul
 /* a selection holds dots of ONE envelope only (Ilja, 11 Dec): an envelope = one clip's lane, and inside it the cover part or the covered part */
 function tlGrpMap(){const M=new Map();for(const t of S.tracks)for(const c of t.clips||[])for(const k in c.env||{}){const P=c.env[k];if(!P||k.startsWith('p:'))continue;const pc=c.envCov&&c.envCov[k]?tlPieces(c,k):null;if(pc)pc.forEach((g,i)=>{for(const q of g.pts)M.set(q,c.id+'|'+k+'|'+i)});else for(const q of P)M.set(q,c.id+'|'+k)}return M}
 addEventListener('contextmenu',e=>{if(e.target!==arr||(typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e),H=tlDotAt(x,y);if(!H)return;
-  const add=e.shiftKey||e.metaKey||e.ctrlKey;if(!add){/* several dots selected: right-click one of them for the shape menu of all their segments (Ilja, 11 Dec) */const SS=H.id?(uvAInSel(H.id)?PSEL.set:null):TL.sel;if(SS&&SS.size>1&&SS.has(H.q)){const last=H.pts[H.pts.length-1],a=H.pts.find(q=>SS.has(q)&&q!==last);if(a){e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,{id:H.id,LA:H.LA,pts:H.pts,a});return}}}
+  const add=e.shiftKey||e.metaKey||e.ctrlKey;if(!add){/* several dots selected: right-click one of them for the shape menu of all their segments (Ilja, 11 Dec) */const SS=H.id?(uvAInSel(H.id)?PSEL.set:null):TL.sel;if(SS&&SS.size>1&&SS.has(H.q)){const last=H.pts[H.pts.length-1],a=H.pts.find(q=>SS.has(q)&&q!==last);if(a){e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,{id:H.id,LA:H.LA,pts:H.pts,a,c:H.c});return}}}
   e.preventDefault();e.stopImmediatePropagation();
   if(H.id){TL.sel=new Set();if(!uvAInSel(H.id)||!add){PSEL.id=H.id;PSEL.ids=null;if(!add||!uvAInSel(H.id))PSEL.set=new Set()}if(add&&PSEL.set.has(H.q))PSEL.set.delete(H.q);else PSEL.set.add(H.q)}
   else{if(PSEL.set.size)PSEL.set=new Set();if(!add)TL.sel=new Set();if(add&&TL.sel.size){const GM=tlGrpMap(),g=GM.get(H.q);if([...TL.sel].some(q=>GM.get(q)!==g))TL.sel=new Set()}if(add&&TL.sel.has(H.q))TL.sel.delete(H.q);else TL.sel.add(H.q)}

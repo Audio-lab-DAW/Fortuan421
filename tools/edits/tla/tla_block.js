@@ -36,16 +36,28 @@ function tlModeMenu(x,y){const m=tlMode(),g=+(UI.autoGlide??250),set=k=>{UI.auto
 /* segment shapes: right-click a parameter lane between two dots (not on a dot) for Curve, Hold, S-curve, Stairs, Sine wave or Pulse.
    When the segment's dot is selected, every selected dot's segment gets the shape. */
 function tlSeg(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA||LA.k==='+'||LA.k.startsWith('tk:'))return null;
-  if(!LA.k.startsWith('p:')){const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b),pts=c&&c.env&&c.env[LA.k];if(!pts||pts.length<2)return null;const lb=b-c.start,i=pts.findIndex(q=>q.b>lb);if(i<1)return null;return{id:null,LA,pts,a:pts[i-1],z:pts[i]}}
+  if(!LA.k.startsWith('p:')){const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b),pts=c&&c.env&&c.env[LA.k];if(!pts||pts.length<2)return null;const lb=b-c.start,i=pts.findIndex(q=>q.b>lb);if(i<1)return null;return{id:null,LA,pts,a:pts[i-1],z:pts[i],c}}
   const id=LA.k.slice(2),pts=(S.pauto||{})[id]||[];if(pts.length<2)return null;
   const b=V.x+(x-X0)/V.ppb;let i=pts.findIndex(q=>q.b>b);if(i<1)return null;return{id,LA,pts,a:pts[i-1],z:pts[i]}}
-function tlShapeMenu(cx,cy,G){const{id,pts,a}=G,SS=id?(uvAInSel(id)&&PSEL.set.has(a)?PSEL.set:null):(TL.sel.has(a)?TL.sel:null),sel=SS?[...SS].filter(q=>q!==pts[pts.length-1]&&pts.includes(q)):[a],cur=a.s||'',t=id?paOwner(id):G.LA.t,LK=id?'p:'+id:G.LA.k;
-  const put=k=>{pushUndo();for(const q of sel){if(k){if(q.s!==k)q.c=0;q.s=k}else{delete q.s;q.c=0}}dirty=true;try{uvATouch(LK,t)}catch(e){}changed(false)};
-  const more=d=>{pushUndo();for(const q of sel)if(q.s)q.c=Math.round(clamp((+q.c||0)+d*(q.s==='st'?1/3:q.s==='sc'?.2:2/7),-1,1)*1000)/1000;dirty=true;try{uvATouch(LK,t)}catch(e){}changed(false)};
-  const it=[{head:sel.length>1?'Shape of '+sel.length+' segments':'Segment shape'},{label:'Curve',check:!cur,sub:'A straight or bent line (drag the diamond to bend it).',act:()=>put('')}];
-  for(const k of Object.keys(TLSH))it.push({label:TLSH[k],check:cur===k,act:()=>put(k)});
+function tlShapeMenu(cx,cy,G){const{id,pts,a}=G,SS=id?(uvAInSel(id)&&PSEL.set.has(a)?PSEL.set:null):(TL.sel.has(a)?TL.sel:null),sel=SS?[...SS].filter(q=>q!==pts[pts.length-1]&&pts.includes(q)):[a],cur=a.s||'',t=id?paOwner(id):G.LA.t,LK=id?'p:'+id:G.LA.k,orig=new Map(sel.map(q=>[q,{s:q.s,c:q.c}]));let pv=false;
+  const touch=()=>{dirty=true;try{uvATouch(LK,t)}catch(e){}},ap=k=>{for(const q of sel){if(k){if(q.s!==k)q.c=0;q.s=k}else{delete q.s;q.c=0}}};
+  /* hover = live preview, nothing committed: the shapes are put back when the pointer leaves, another item is hovered or the menu closes (Ilja, 11 Dec) */
+  const restore=()=>{if(!pv)return;pv=false;for(const[q,o]of orig){if(o.s===undefined)delete q.s;else q.s=o.s;if(o.c===undefined)delete q.c;else q.c=o.c}touch()};
+  const prev=k=>{restore();if(k===undefined)return;ap(k);pv=true;touch()};
+  const put=k=>{restore();pushUndo();ap(k);touch();changed(false)};
+  const more=d=>{restore();pushUndo();for(const q of sel)if(q.s)q.c=Math.round(clamp((+q.c||0)+d*(q.s==='st'?1/3:q.s==='sc'?.2:2/7),-1,1)*1000)/1000;touch();changed(false)};
+  /* open the Automation editor on exactly these dots: the playhead goes to the first one and the range is the selection (first dot to the dot after the last) */
+  const edit=()=>{restore();const off=G.c?G.c.start:0,ix=sel.map(q=>pts.indexOf(q)).filter(i=>i>=0).sort((x,y)=>x-y);if(!ix.length)return;const lo=off+pts[ix[0]].b,hi=off+pts[Math.min(pts.length-1,ix[ix.length-1]+1)].b;
+    if(typeof play!=='undefined'&&play.on)stop();pos=Math.max(0,lo);dirty=true;if(id)asmMake(t,id,null,null,cx,cy);else asmMake(t,null,G.c,G.LA.k,cx,cy);const W=ASM.w;if(W){W.fit={a:lo,b:Math.max(lo+1e-3,hi)};W.rk='fit';asmRender()}};
+  const it=[{head:sel.length>1?'Shape of '+sel.length+' segments':'Segment shape'},{label:'Curve',check:!cur,sub:'A straight or bent line (drag the diamond to bend it).',hov:'',act:()=>put('')}];
+  for(const k of Object.keys(TLSH))it.push({label:TLSH[k],check:cur===k,hov:k,act:()=>put(k)});
   if(cur){const w=cur==='st'?'steps':cur==='sc'?'steep':cur==='h'?'':'waves';if(w)it.push('-',{label:cur==='sc'?'Steeper':'More '+w,act:()=>more(1)},{label:cur==='sc'?'Softer':'Fewer '+w,act:()=>more(-1)})}
+  it.push('-',{label:'Open editor',sub:'Open the Automation editor on exactly these dots.',act:edit});it.tlPrev=prev;it.tlEnd=restore;
   openMenu(cx,cy,it)}
+{const hv=e=>{const M=MENU;if(!M||!M.tlPrev)return;const b=e.target.closest&&e.target.closest('button[data-i]'),i=b&&M[+b.dataset.i];M.tlPrev(i&&i.hov!==undefined?i.hov:undefined)};
+ ctxm.addEventListener('pointerover',hv);ctxm.addEventListener('focusin',hv);ctxm.addEventListener('pointerleave',()=>{if(MENU&&MENU.tlPrev)MENU.tlPrev(undefined)});
+ const end=e=>{if(MENU&&MENU.tlEnd&&(!e||!e.target||!e.target.closest||!e.target.closest('#ctxm')))MENU.tlEnd()};document.addEventListener('pointerdown',end,true);addEventListener('blur',()=>end());addEventListener('keydown',e=>{if(e.key==='Escape'&&MENU&&MENU.tlEnd)MENU.tlEnd()},true)}
+{const _r=asmRanges;asmRanges=function(W){const o=_r.apply(this,arguments);if(W&&W.fit)o.unshift({k:'fit',n:'Selected dots',a:W.fit.a,b:W.fit.b});return o}}
 addEventListener('contextmenu',e=>{if(e.target!==arr||(RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);const G=tlSeg(x,y);if(!G)return;if(G.id){const H=paHit(x,y);if(!H||H.i>=0)return}else if(tlDotAt(x,y))return;
   e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,G)},true);
 
@@ -241,7 +253,7 @@ function tlSegAt(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return nul
 /* a selection holds dots of ONE envelope only (Ilja, 11 Dec): an envelope = one clip's lane, and inside it the cover part or the covered part */
 function tlGrpMap(){const M=new Map();for(const t of S.tracks)for(const c of t.clips||[])for(const k in c.env||{}){const P=c.env[k];if(!P||k.startsWith('p:'))continue;const pc=c.envCov&&c.envCov[k]?tlPieces(c,k):null;if(pc)pc.forEach((g,i)=>{for(const q of g.pts)M.set(q,c.id+'|'+k+'|'+i)});else for(const q of P)M.set(q,c.id+'|'+k)}return M}
 addEventListener('contextmenu',e=>{if(e.target!==arr||(typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e),H=tlDotAt(x,y);if(!H)return;
-  const add=e.shiftKey||e.metaKey||e.ctrlKey;if(!add){/* several dots selected: right-click one of them for the shape menu of all their segments (Ilja, 11 Dec) */const SS=H.id?(uvAInSel(H.id)?PSEL.set:null):TL.sel;if(SS&&SS.size>1&&SS.has(H.q)){const last=H.pts[H.pts.length-1],a=H.pts.find(q=>SS.has(q)&&q!==last);if(a){e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,{id:H.id,LA:H.LA,pts:H.pts,a});return}}}
+  const add=e.shiftKey||e.metaKey||e.ctrlKey;if(!add){/* several dots selected: right-click one of them for the shape menu of all their segments (Ilja, 11 Dec) */const SS=H.id?(uvAInSel(H.id)?PSEL.set:null):TL.sel;if(SS&&SS.size>1&&SS.has(H.q)){const last=H.pts[H.pts.length-1],a=H.pts.find(q=>SS.has(q)&&q!==last);if(a){e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,{id:H.id,LA:H.LA,pts:H.pts,a,c:H.c});return}}}
   e.preventDefault();e.stopImmediatePropagation();
   if(H.id){TL.sel=new Set();if(!uvAInSel(H.id)||!add){PSEL.id=H.id;PSEL.ids=null;if(!add||!uvAInSel(H.id))PSEL.set=new Set()}if(add&&PSEL.set.has(H.q))PSEL.set.delete(H.q);else PSEL.set.add(H.q)}
   else{if(PSEL.set.size)PSEL.set=new Set();if(!add)TL.sel=new Set();if(add&&TL.sel.size){const GM=tlGrpMap(),g=GM.get(H.q);if([...TL.sel].some(q=>GM.get(q)!==g))TL.sel=new Set()}if(add&&TL.sel.has(H.q))TL.sel.delete(H.q);else TL.sel.add(H.q)}
