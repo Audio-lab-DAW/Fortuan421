@@ -14,7 +14,9 @@ def rep(a,b,n=1):
 # 1. shapes, early (envAt runs at start-up)
 early=rd('tla_early.js');A='/* task TLA (10 Dec 2026): segment shapes.'
 if A in s:
-    i=s.index(A);j=s.index('  return r}\n',s.index('function tlBake',i))+len('  return r}\n');s=s[:i]+early+s[j:]
+    i=s.index(A);j=s.index('  return r}\n',s.index('function tlBake',i))+len('  return r}\n')
+    if 'function tlPlay' in s[j:j+6000]:j=s.index('return r}\n',s.index('function tlPlay',j))+len('return r}\n')
+    s=s[:i]+early+s[j:]
 else:
     k=s.index('const crvC=f=>');s=s[:k]+early+s[k:]
 rep("return a.v+(z.v-a.v)*crvF((b-a.b)/Math.max(1e-9,z.b-a.b),a.c)}","return a.v+(z.v-a.v)*tlF((b-a.b)/Math.max(1e-9,z.b-a.b),a)}")
