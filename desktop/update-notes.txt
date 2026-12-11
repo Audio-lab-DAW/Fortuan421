@@ -58,3 +58,4 @@ v1.162: Automation envelopes are FL-style blocks: the whole block (bar, held par
 1.163: Push arp/strum flashes walk through all green chord pads at any pad brightness; no pad stuck bright after two pads; old strum notes never sound after you let go (PPV 15, PST 7).
 v1.164: Dragging an automation envelope: the held graphic is one light element moved by transform (no redraw or layout per move), lane added on drop
 1.165: Push arp/strum flashes walk through the green pads on the Scales page too (PPV 16).
+v1.165: The up/down trim handle always sits inside its own envelope block, never over a neighbouring clip's envelope
