@@ -4639,7 +4639,7 @@ const AO=(()=>{const W=window,nraf=W.requestAnimationFrame.bind(W),ncaf=W.cancel
  /* frames: while the gate is shut a frame that is asked for, or that comes due, waits in A.q (it keeps its number, so cancelling still works) */
  /* task PCU: one browser frame request for all callbacks (B.m = next frame's list, B.c = the list running now; ids from 2^30 up so they never meet the browser's own); UI.pcuRaf=false = one request each, as before */
  const B={m:new Map(),c:null,n:1<<30,nid:0};A.pcu=B;const pcuOff=()=>{try{return UI.pcuRaf===false}catch(e){return false}};
- const pcuFire=function(t){B.nid=0;const F=B.f;if(F&&F.size){B.f=new Map();for(const[id,f]of F){if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
+ const pcuFire=function(t){B.nid=0;if(B.g&&B.g(t)){B.nid=nraf(pcuFire);return}/* task PCU 18 */const F=B.f;if(F&&F.size){B.f=new Map();for(const[id,f]of F){if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
  W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}if(typeof f==='function'&&!pcuOff()){const id=++B.n;if(B.wf){B.wf=0;B.f.set(id,f)}else B.m.set(id,f);if(!B.nid)B.nid=nraf(pcuFire);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};
  B.f=new Map();B.wf=0;/* pcuFirst goes through the page's whole requestAnimationFrame chain (the report's timers and names), and the innermost one puts it in front */W.pcuFirst=function(f){let o=false;try{o=UI.pcuFirst===false}catch(e){}if(o)return W.requestAnimationFrame(f);B.wf=1;try{return W.requestAnimationFrame(f)}finally{B.wf=0}};
  W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;if(id>=(1<<30)&&!A.al.has(id)){if(B.f.delete(id))return;if(!B.m.delete(id)&&B.c)B.c.delete(id);if(!B.m.size&&B.nid){ncaf(B.nid);B.nid=0}return}const a=A.al.get(id);if(a!=null){A.al.delete(id);ncaf(a);return}if(id>0)ncaf(id)};
@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.113',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.114',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -59620,6 +59620,8 @@ function pr3DynGate(now){const D=PR3D;if(D.gt===now)return D.gv;D.gt=now;if(!pr3
     else if(now-D.upT>20000&&D.back>4000)D.back=4000;
     D.w0=now;D.cnt=0;D.late=0}
   return D.gv=true}
+/* task PCU 18: the refreshes the automatic cap leaves out run nothing at all */
+try{AO.pcu.g=t=>{try{if(UI.pcuDg===false||!pr3DynOn())return false}catch(e){return false}if(pr3DynGate(t))return false;try{fpsTrack(t)}catch(e){}return true}}catch(e){}
 try{if(!UI.pr3DynInit){UI.pr3DynInit=1;if(!(+UI.fpsCap>0))UI.fpsCap=-1;saveUI()}}catch(e){}
 {const _f=frame0;frame0=function(now){if(typeof now==='number'&&!pr3DynGate(now)){try{fpsTrack(now)}catch(e){}return}return _f.apply(this,arguments)}}
 try{if(typeof lfMvTick==='function'){const _m=lfMvTick;lfMvTick=function(now){if(typeof now==='number'&&pr3DynOn()&&!pr3DynGate(now)){requestAnimationFrame(lfMvTick);return}return _m.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}}catch(e){}

@@ -210,4 +210,14 @@ rep("function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return f
     "/* task PCU 17: no header lights while a zoom holds the headers */\n"
     "setTimeout(()=>{try{if(UI.pcuUvL===false)return;const s=document.createElement('style');s.id='pcuUvL';s.textContent='#hdrin.uvz .lspL{opacity:0!important}';document.head.appendChild(s)}catch(e){}},0);", "task PCU 17: the glide too")
 
+# 18. (1.110 trace, stopped: 169 page frames a second on the 240 Hz screen while the automatic frame cap draws 60) the cap only gated the
+#     main drawing loop (frame0); every other animation-frame loop (pfbTick, s1Loop, lfTk, smTick, lspPass, pr3 loops ...) still ran on
+#     every refresh, and each refresh cost a full style/layer/paint pass (~2 ms, 350 ms a second). Now the one batched browser frame
+#     (task PCU) is skipped as a whole on the refreshes the cap leaves out: nothing runs, the list waits for the next drawing refresh.
+#     The cap's own bookkeeping and fpsTrack still see every refresh. Only with Screen updates = Automatic. UI.pcuDg=false = as before.
+rep("const pcuFire=function(t){B.nid=0;", "const pcuFire=function(t){B.nid=0;if(B.g&&B.g(t)){B.nid=nraf(pcuFire);return}/* task PCU 18 */", "if(B.g&&B.g(t))")
+A18 = "try{if(!UI.pr3DynInit){UI.pr3DynInit=1;"
+rep(A18, "/* task PCU 18: the refreshes the automatic cap leaves out run nothing at all */\n"
+ "try{AO.pcu.g=t=>{try{if(UI.pcuDg===false||!pr3DynOn())return false}catch(e){return false}if(pr3DynGate(t))return false;try{fpsTrack(t)}catch(e){}return true}}catch(e){}\n" + A18, "AO.pcu.g=t=>")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
