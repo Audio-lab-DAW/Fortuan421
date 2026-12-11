@@ -8728,7 +8728,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.170',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.171',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60737,7 +60737,7 @@ function asmCommit(W,L){if(W.ec){const e=1e-6,def=asmDef(W),done=new Set((W.cs||
       c.env=c.env||{};c.env[W.ek]=pts.map(q=>({...q,b:Math.max(0,Math.min(c.len,q.b-a))}))}
     if(W.rep!==false)for(const c of W.cs||[])for(const x of asmGrp(W,c)){if(done.has(x.c.id))continue;done.add(x.c.id);asmSetRep(W,c,x.c,x.t)}
     dirty=true;changed(false)}else asmTouch(W.id)}
-function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec){const cl=t.clips||[W.ec];o.push({k:'clip',n:'Clip',a:W.ec.start,b:W.ec.start+W.ec.len});if(cl.length>1)o.push({k:'all',n:'Whole lane',a:Math.min(...cl.map(c=>c.start)),b:Math.max(...cl.map(c=>c.start+c.len))});const ph=typeof play!=='undefined'&&play.on&&typeof curDisp==='function'?curDisp():pos,ea=Math.min(Math.max(ph,W.ec.start),W.ec.start+W.ec.len),eb=Math.min(ph+nb*p0,W.ec.start+W.ec.len);o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from playhead',a:ea,b:Math.max(ea,eb)});return o}const id=W.id,L=(S.pauto&&S.pauto[id])||[];
+function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec){const cl=t.clips||[W.ec];o.push({k:'clip',n:'Clip',a:W.ec.start,b:W.ec.start+W.ec.len});if(cl.length>1)o.push({k:'all',n:'Whole lane',a:Math.min(...cl.map(c=>c.start)),b:Math.max(...cl.map(c=>c.start+c.len))});const ph=typeof play!=='undefined'&&play.on&&typeof curDisp==='function'?curDisp():pos,LC=cl.filter(q=>q.env&&q.env[W.ek]&&q.env[W.ek].length),lo=LC.length?Math.min(...LC.map(q=>q.start)):W.ec.start,hi=LC.length?Math.max(...LC.map(q=>q.start+q.len)):W.ec.start+W.ec.len,ea=Math.min(Math.max(ph,lo),hi),eb=Math.min(ph+nb*p0,hi);/* N bars after the playhead on this lane, clamped to the lane's envelopes (any clip of it, not just the one the editor was opened on) */o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from playhead',a:ea,b:Math.max(ea,eb)});return o}const id=W.id,L=(S.pauto&&S.pauto[id])||[];
   if(typeof SELR!=='undefined'&&SELR&&SELR.b1-SELR.b0>1e-6)o.push({k:'sel',n:'Selection',a:SELR.b0,b:SELR.b1});
   const c=t&&((t.clips||[]).find(q=>q.id===selC)||(t.clips||[]).find(q=>pos>=q.start&&pos<q.start+q.len)||(t.clips||[])[0]);if(c)o.push({k:'clip',n:'Clip',a:c.start,b:c.start+c.len});
   if(S.loopRange&&S.loopRange.b-S.loopRange.a>1e-6)o.push({k:'loop',n:'Loop',a:S.loopRange.a,b:S.loopRange.b});
@@ -60887,8 +60887,8 @@ function asmBoxTick(){ASMBOX.raf=0;const W=ASM.w;if(!W){if(ASMBOX.b)ASMBOX.b.sty
   const t=W.ec?W.t:(paOwner(W.id)||W.t),key=W.ec?W.ek:'p:'+W.id,i=S.tracks.indexOf(t),j=t&&t.lanes?t.lanes.indexOf(key):-1;if(i<0||j<0||TRY[i]==null){if(ASMBOX.b)ASMBOX.b.style.display='none';ASMBOX.k='';return}
   const r=asmRange(),k=[r.a,r.b,V.x,V.ppb,V.y,V.th,LH,TRY[i],j,AY,X0,arr.clientWidth,arr.clientHeight,W.id||W.ek].join('|');if(k===ASMBOX.k)return;ASMBOX.k=k;asmBoxMake();const B=ASMBOX.b,top=AY+TRY[i]+V.th+j*LH-V.y;
   const x0=X0+(r.a-V.x)*V.ppb,x1=X0+(r.b-V.x)*V.ppb,L=Math.max(X0,x0),R=Math.min(arr.clientWidth,x1),n=(r.b-r.a)/(barPos(0).len||4);
-  if(R-L<2||top+LH<AY||top>arr.clientHeight){B.style.display='none';return}const col=asmCol(W),nn=Math.round(n*10)/10;
-  B.style.cssText='display:block;left:'+L+'px;top:'+Math.max(top,AY)+'px;width:'+(R-L)+'px;height:'+(Math.min(top+LH,arr.clientHeight)-Math.max(top,AY))+'px;border-color:color-mix(in srgb,'+col+' 45%,transparent);background:color-mix(in srgb,'+col+' 6%,transparent);--c:'+col;
+  if(x1<X0-3||x0>arr.clientWidth||top+LH<AY||top>arr.clientHeight){B.style.display='none';return}const col=asmCol(W),nn=Math.round(n*10)/10;
+  B.style.cssText='display:block;left:'+L+'px;top:'+Math.max(top,AY)+'px;width:'+Math.max(3,R-L)+'px;height:'+(Math.min(top+LH,arr.clientHeight)-Math.max(top,AY))+'px;border-color:color-mix(in srgb,'+col+' 45%,transparent);background:color-mix(in srgb,'+col+' 6%,transparent);--c:'+col;
   const lb=B.firstChild;lb.lastChild.textContent=nn+(nn===1?' bar':' bars');lb.className='asmbl'+(top-16<AY?' in':'')+(x0<X0?' r':'')}
 function asmBoxStart(){if(!ASMBOX.raf&&ASM.w)ASMBOX.raf=requestAnimationFrame(asmBoxTick)}
 /* the playhead blinks once when a range is tied to it */
