@@ -12,9 +12,9 @@ with sync_playwright() as p:
   print(ev("""(()=>{const w=()=>document.getElementById('asmWin'),V=()=>__A.env.vol.map(q=>+q.v.toFixed(3)),o={};const set=(k,v)=>{const s=w().querySelector('[data-ag='+k+']');s.value=v;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))};
    w().querySelector('[data-as=swell]').click();const n0=__A.env.vol.length;o.n0=n0;
    set('amt',100);o.nMax=__A.env.vol.length;
-   set('center',20);const lo=V();set('center',80);const hi=V();o.centreWorks=Math.max(...hi)>Math.max(...lo)+.1;
+   set('t_off',20);const lo=V();set('t_off',80);const hi=V();o.centreWorks=Math.max(...hi)>Math.max(...lo)+.1;
    set('curve',40);
-   set('amt',0);const c0=V();set('curve',-40);o.curveAt0=JSON.stringify(V())!==JSON.stringify(c0);set('center',50);set('curve',0);o.nBack=__A.env.vol.length;o.fullBack=__A.env.vol.length>=n0-1;
+   set('amt',0);const c0=V();set('curve',-40);o.curveAt0=JSON.stringify(V())!==JSON.stringify(c0);set('t_off',50);set('curve',0);o.nBack=__A.env.vol.length;o.fullBack=__A.env.vol.length>=n0-1;
    set('amt',100);set('t_scale',-50);set('amt',0);o.scaleOk=__A.env.vol.length>=n0-1;
    // no generator: simplify a hand lane and go back
    w().querySelector('[data-ah=u]');

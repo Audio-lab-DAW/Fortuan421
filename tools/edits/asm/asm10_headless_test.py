@@ -13,9 +13,9 @@ with sync_playwright() as p:
    const orig=JSON.stringify(__A.env.vol);o.noTabs=!w().querySelector('[data-atab]');
    w().querySelector('[data-as=sine]').click();o.sine=__A.env.vol.length;o.undoBadge=!!w().querySelector('.asmun');
    set('t_tilt',50);const withRamp=V();o.rampMoved=withRamp[0]<withRamp[withRamp.length-1];
-   set('depth',30);const d=V();o.stillRamp=d[0]<d[d.length-1];
+   set('t_scale',-30);const d=V();o.stillRamp=d[0]<d[d.length-1];
    set('t_tilt',0);o.rampGone=JSON.stringify(V())!==JSON.stringify(withRamp);
-   __A.env.vol[3].v=0.02;set('depth',80);o.handKept=__A.env.vol.some(q=>Math.abs(q.v-0.02)<1e-3);
+   __A.env.vol[3].v=0.02;set('t_scale',-80);o.handKept=__A.env.vol.some(q=>Math.abs(q.v-0.02)<1e-3);
    w().querySelector('[data-as=swell]').click();w().querySelector('.asmun').click();o.undoToSine=__A.env.vol.length;w().querySelector('.asmun')&&0;
    w().querySelector('[data-ah=u]').click();w().querySelector('[data-ah=u]').click();w().querySelector('[data-ah=u]').click();w().querySelector('[data-ah=u]').click();w().querySelector('[data-ah=u]').click();w().querySelector('[data-ah=u]').click();w().querySelector('[data-ah=u]').click();w().querySelector('[data-ah=u]').click();
    o.histBack=ASM.w.hi;o.h=document.getElementById('asmWin').offsetHeight;return JSON.stringify(o)})()"""))

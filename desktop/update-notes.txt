@@ -20,3 +20,4 @@ v1.124 task MSQ: Mixer channel pictures stay square and shrink with the Mixer, s
 v1.125: Ctrl right-drag one line = cutting line (moves, cuts the clips it crosses then disappears, quick laser flash); range box has corner handles that stretch clips inside; hint text removed.
 v1.126: automation lanes show the hand (drag moves the view) a little away from an automation's start; the trim handle sits at the middle of the automation's height, stays put while you draw next to it, is easier to grab and has a tooltip.
 v1.127: the automation trim handle is drawn on its own (no line to the automation's start).
+v1.128 task ASM18: Automation editor: Phase/Scale/Offset work on hand-drawn lanes (Depth and Centre merged into Scale and Offset), grouped sliders, icon buttons, Save/Load shape browser with search, extra shapes
