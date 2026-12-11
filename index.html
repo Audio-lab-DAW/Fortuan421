@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.145',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.146',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54373,10 +54373,10 @@ function mxcGeo(){const w=document.getElementById('mixWin');MXC.ok=false;if(!mxc
   const bw=Math.max(1,Math.round(iw*s*d)),bh=Math.max(1,Math.round(ih*s*d));if(c.width!==bw||c.height!==bh){c.width=bw;c.height=bh}else MXC.g.clearRect(0,0,bw,bh);
   const x0=mr.left+ms.clientLeft*s,y0=mr.top+ms.clientTop*s;MXC.sl=ms.scrollLeft;MXC.k=d;MXC.ks=s*d;
   for(const cv of (typeof MXV!=='undefined'&&MXV)||[]){if(!cv.isConnected)continue;const r=cv.getBoundingClientRect();if(r.width<2||r.height<2){MXC.r.delete(cv);continue}
-    const mx=cv.closest('.mx');MXC.r.set(cv,{x:(r.left-x0)*d,y:(r.top-y0)*d,w:r.width/Z,h:r.height/Z,pin:!!(mx&&mx.classList.contains('master'))});if(cv.width>1){cv.width=1;cv.height=1}}
+    const mx=cv.closest('.mx');MXC.r.set(cv,{x:(r.left-x0)*d,y:(r.top-y0)*d,w:r.width/Z,h:r.height/Z,pin:!!(mx&&mx.classList.contains('master')&&getComputedStyle(mx).position==='sticky')});/* task MXC 3 */if(cv.width>1){cv.width=1;cv.height=1}}
   for(const sc of ms.querySelectorAll('.mxp[data-k="hp"] canvas.ssec')){const r=sc.getBoundingClientRect();if(r.width<2||r.height<2){MXC.r.delete(sc);continue}MXC.r.set(sc,{x:(r.left-x0)*d,y:(r.top-y0)*d,w:r.width/Z,h:r.height/Z,dw:r.width*d,dh:r.height*d,pin:false});if(sc.width>1){sc.width=1;sc.height=1}}/* task MXC 2 */
   MXC.ok=true;MXC.force=2;
-  if(!ms._mxcS){ms._mxcS=1;ms.addEventListener('scroll',()=>{if(!MXC.ok||MXC.ms!==ms)return;MXC.g.clearRect(0,0,MXC.cv.width,MXC.cv.height);MXC.force=2;try{dirty=true}catch(e){}},{passive:true})}}
+  if(!ms._mxcS){ms._mxcS=1;ms.addEventListener('scroll',()=>{if(!MXC.ok||MXC.ms!==ms)return;try{mxcPin()}catch(e){}MXC.g.clearRect(0,0,MXC.cv.width,MXC.cv.height);MXC.force=2;try{dirty=true}catch(e){}},{passive:true})}}
 /* the shared context for one picture: translated to its box and clipped; null = draw the old way */
 function mxcG(cv){if(!MXC.ok||!mxcOn())return null;const g=MXC.g;if(MXC.open){g.restore();MXC.open=false}const R=MXC.r.get(cv);
   if(!R){if(!MXC.ng){const o=document.createElement('canvas');o.width=o.height=1;MXC.ng=o.getContext('2d')}return{g:MXC.ng,w:1,h:1}}
@@ -54394,6 +54394,9 @@ function mxcSse(E,g,clr){if(!MXC.ok||!MXC.g)return;const R=g.R,c=MXC.g,x=Math.ro
     /* the centre hairline and the pan line, drawn here because the shared canvas lies over the screen's own lines */const q=w/Math.max(1,g.cv.clientWidth||R.w),lw=Math.max(1,Math.round(q)),pn=parseFloat(g.p.style.getPropertyValue('--pn'));
     c.fillStyle='rgba(205,214,235,.3)';c.fillRect(x+Math.round(w/2),y+Math.round(3*q),lw,h-Math.round(6*q));if(isFinite(pn)){c.fillStyle='#eef1f7';c.fillRect(x+Math.round((pn*(w/q-8)+4)*q),y+Math.round(2*q),lw,h-Math.round(4*q))}}c.restore()}
 {const st=document.createElement('style');st.textContent='#mixWin.mxc .mxp canvas.ssec{opacity:0}';document.head.appendChild(st)}
+/* task MXC 3: a pinned (sticky) master is measured again on scroll */
+function mxcPin(){const M=MXC.ms&&MXC.ms.querySelector('.mx.master canvas.mxv');if(!M)return;const R=MXC.r.get(M);if(!R||!R.pin)return;const mr=MXC.ms.getBoundingClientRect(),d=MXC.k,s=MXC.ks/d,r=M.getBoundingClientRect();
+  R.x=(r.left-(mr.left+MXC.ms.clientLeft*s))*d;R.y=(r.top-(mr.top+MXC.ms.clientTop*s))*d}
 /* ===== end of task MXC ===== */
 UF_HOOKS.sizing=()=>({rule:'one pan style at every height; compact spans at every height; whole rows only; mixer: fader shrinks, pan and buttons stay whole',pan:(typeof hczGet==='function'?hczGet().pan:'?'),th:V.th});
 /* ===== end of task UF2 ===== */
