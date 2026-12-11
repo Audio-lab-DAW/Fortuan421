@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.154',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.155',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40740,6 +40740,7 @@ function prpTick(){const now=performance.now();
   if(b<PRP.k*r-1e-6||b>(nk+2)*r){PRP.k=Math.floor(b/r+1e-6)-1;nk=PRP.k+1}/* a loop jump, a tempo or rate change: back on the grid */
   const sw=(nk&1)?clamp(+o.swing||0,0,75)/100*r*.5:0;
   if(b+1e-6>=nk*r+sw){PRP.k=nk;prpStep(o,r);if(b>=(nk+1)*r)PRP.k=Math.floor(b/r+1e-6)}}/* late after a stall: no burst of catch-up notes */
+function pstOrder(seq,sty){const u=[...new Set(seq)].sort((a,b)=>a-b),up=PRP.cnt%2===0;if(sty==='down'||(sty==='updown'&&!up)||(sty==='downup'&&up))u.reverse();else if(sty==='rand')for(let i=u.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[u[i],u[j]]=[u[j],u[i]]}return u}
 function prpStep(o,r){const H=[...PRP.held.values()].sort((a,c)=>a.n-c.n);if(!H.length)return;
   const drum=H.every(h=>h.drum),oct=drum?1:clamp(o.oct|0,1,4),ps=H.map(h=>h.p),hv=Math.max(...H.map(h=>h.v||.8));
   const seq=o.style==='chord'?ps:arSeq(ps,o.style,oct,Math.random);if(!seq.length)return;
@@ -40747,10 +40748,12 @@ function prpStep(o,r){const H=[...PRP.held.values()].sort((a,c)=>a.n-c.n);if(!H.
   let v=hv;if(o.vel==='fixed')v=100/127;else if(o.vel==='beat'){const bt=PRP.k*r;v=hv*(Math.abs(bt-Math.round(bt))<1e-6?1:.68)}else if(o.vel==='ramp')v=hv*(.5+.5*pos);v=clamp(v,.05,1);
   const ms=Math.max(15,r*clamp(+o.gate||60,5,200)/100*60000/(S.bpm||120)),now=performance.now(),pb=play.on&&!play.counting?curDisp():null;
   /* task PST: Strum spreads the Chord style's notes, lowest first, o.strum ms apart (one-shot timeouts, nothing runs between steps) */
-  const sm=o.style==='chord'?clamp(+o.strum||0,0,100):0;
-  ns.forEach((p,i)=>{const go=()=>{if(i&&!(PRP.on&&PRP.held.size))return;const src=H.find(h=>((p-h.p)%12+12)%12===0)||H[0],ts=src.ts.filter(t=>S.tracks.includes(t));if(!ts.length)return;
+  /* PST 2 (Ilja, 18:19): with Strum on, every style strums: each step plays all the held notes (with their octaves) spread strum ms apart,
+     in the style's direction: Up low to high, Down high to low, Up-down / Down-up alternate per step, Random shuffled. Strum off = arpeggio. */
+  const sOn=+o.strum>0,SN=sOn&&o.style!=='chord'?pstOrder(seq,o.style):ns,sm=sOn?clamp(+o.strum||0,0,100):0;
+  SN.forEach((p,i)=>{const go=()=>{if(i&&!(PRP.on&&PRP.held.size))return;const src=H.find(h=>((p-h.p)%12+12)%12===0)||H[0],ts=src.ts.filter(t=>S.tracks.includes(t));if(!ts.length)return;
     const key='prp:'+(++PRP.ser),hs=ts.map(t=>({t,h:voiceOn(t,clamp(p,0,127),v)}));LIVE.set(key,{p,v,hs,b:pb});PRP.out.set(key,performance.now()+ms)};if(i&&sm)setTimeout(go,i*sm);else go()});
-  PRP.cnt++;PRP.now=ns.slice();PRP.nowT=now;try{flashArm()}catch(e){}prpLine4();prpChg()}
+  PRP.cnt++;PRP.now=(typeof SN!=='undefined'?SN:ns).slice();PRP.nowT=now;try{flashArm()}catch(e){}prpLine4();prpChg()}
 /* a pad pressed (from the Push) while the arpeggiator is on: held, not played */
 function prpHold(key,p,v,ts,drum){const o=prpS();if(o.hold&&!PRP.down.size)PRP.held.clear();const first=!PRP.held.size;
   PRP.down.add(key);PRP.held.set(key,{p,v,ts,drum,n:++PRP.ord});if(first)prpStart();prpTick();prpChg()}
@@ -42217,6 +42220,12 @@ function pmxClose(){const w=document.getElementById('mixWin'),x=w&&w.querySelect
 const PDV={t:null};
 {const _p=pbrPick;pbrPick=function(d){const B=d&&d.p1&&d.p1.br,t=curT();PDV.t=B&&B.kind==='dev'&&t&&S.tracks.includes(t)&&t.kind==='inst'&&t.inst?t:null;try{return _p.apply(this,arguments)}finally{PDV.t=null}}}
 {const _c=chooseIB;chooseIB=function(){try{if(PDV.t&&PBR.pick&&ib&&ib.mode!=='fx'&&!ib.track)ib.track=PDV.t}catch(e){}return _c.apply(this,arguments)}}
+/* task PSH (Ilja, 11 Dec 18:20): Shift sometimes stayed held after letting go: a release that an inner Push wrapper (a browser list,
+   MIDI learn, a mapping) handled itself never reached the line that clears it. This wrapper is put on last (after every block has run), so
+   it sees every Shift message first: Shift = exactly what the button says, press or release; a Push (re)connecting starts with it up. */
+setTimeout(()=>{try{const pf=CTL.profs.find(p=>p.id==='push1');if(!pf)return;const _m=pf.msg,_a=pf.attach;
+  pf.msg=function(d,a){try{if(a&&(a[0]&0xf0)===0xB0&&a[1]===49&&d&&d.p1)p1b(d).shift=a[2]>0}catch(e){}return _m.apply(this,arguments)};
+  if(typeof _a==='function')pf.attach=function(d){const r=_a.apply(this,arguments);try{if(d&&d.p1)p1b(d).shift=false}catch(e){}return r}}catch(e){console.error('Fortuan 4:2:1 Push Shift',e)}},0);
 /* ===== end of task PMX ===== */
 /* ===== task PPR (Ilja, 10 Dec 2026): "double press the play button on the Ableton Push and that will return you all the way back to your
    previous position or to the beginning of the song". Two Play presses within 0.45 s (a third within 0.45 s of the second goes to the song start): the first one behaves as always (starts or pauses); the

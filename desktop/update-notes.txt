@@ -47,3 +47,4 @@ v1.151: Push Device + Select on an instrument puts it on the selected instrument
 v1.152: Push Scales page: holding Shift shows INVERSION on the 9th knob's row; clearer Inversion text.
 v1.153: Push Scales: knob touch = chord text in capitals, Shift + touch = inversion too and the panel shows the inversion shape.
 v1.154: Push arpeggio flash walks across the pads (higher note right, lower left); Scales screen: only the label word in capitals.
+v1.155: Push Strum works in every arpeggiator style (strums the held notes each step); Shift never sticks.
