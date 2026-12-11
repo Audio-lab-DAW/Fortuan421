@@ -57,7 +57,7 @@ function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec)
   if(S.loopRange&&S.loopRange.b-S.loopRange.a>1e-6)o.push({k:'loop',n:'Loop',a:S.loopRange.a,b:S.loopRange.b});
   if(L.length>1)o.push({k:'all',n:'Whole lane',a:L[0].b,b:L[L.length-1].b});
   const p=p0,a=c?c.start:Math.floor(pos/p)*p;o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from here',a,b:a+nb*p});return o}
-function asmRange(){const W=ASM.w,R=asmRanges(W);return R.find(r=>r.k===W.rk)||R[0]}
+function asmRange(){const W=ASM.w,R=asmRanges(W);let r=R.find(q=>q.k===W.rk);if(r)return r;/* no clip selected (and no range selection): the whole lane */const sel=R.some(q=>q.k==='sel'),cl=typeof selC!=='undefined'&&selC&&(W.t.clips||[]).some(c=>c.id===selC);return(!sel&&!cl&&R.find(q=>q.k==='all'))||R[0]}
 const asmBar=b=>{try{const p=barPos(b);return(p.bar+1)+(p.beat?'.'+(p.beat+1):'')}catch(e){return(+b).toFixed(1)}};
 function asmMake(t,id,c,k,x,y){if(ASM.w)asmRevert();const raw=c?(c.env&&c.env[k]):(S.pauto&&S.pauto[id]);
   ASM.w={t,id,ec:c||null,ek:k||null,rk:null,tab:'edit',nb:4,seed:1,orig:raw?asmCl(raw):null,oe:c?new Map(S.tracks.flatMap(tt=>tt.clips).map(cc=>[cc.id,cc.env&&cc.env[k]?asmCl(cc.env[k]):null])):null,rep:true,gn:1,base:null,bk:null,dirty:false,applied:false,o:{shape:'sine',depth:60,center:.5,rate:1,phase:0,curve:0},tl:{scale:0,off:0,tilt:0,bend:0}};
