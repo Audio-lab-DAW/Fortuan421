@@ -56,3 +56,4 @@ v1.157: Automation envelopes: a plain drag moves the whole envelope block, Cmd/C
 v1.161: Automation envelopes move as one box (first to last dot) to any track or position without cutting; the held graphic follows the pointer exactly
 v1.162: Automation envelopes are FL-style blocks: the whole block (bar, held parts, dots) moves to any position or track, nothing is cut; outside the block the parameter is neutral
 1.163: Push arp/strum flashes walk through all green chord pads at any pad brightness; no pad stuck bright after two pads; old strum notes never sound after you let go (PPV 15, PST 7).
+v1.164: Dragging an automation envelope: the held graphic is one light element moved by transform (no redraw or layout per move), lane added on drop
