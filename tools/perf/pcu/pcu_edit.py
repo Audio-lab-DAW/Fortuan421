@@ -165,4 +165,16 @@ rep(A12, "/* task PCU 12: which header pans are on screen, and their sizes, with
  " for(const p of PCUSC.vis)if(!p.isConnected)PCUSC.vis.delete(p);return PCUSC.vis}\n"
  "function pcuScWatch(p){if(PCUSC.seen.has(p))return;PCUSC.seen.add(p);try{PCUSC.io.observe(p);PCUSC.ro.observe(p)}catch(e){}}\n" + A12, "const PCUSC=")
 
+
+# 13. (lever 1, more features; 1.091 trace) (a) the pan stereoscopes' layout pass (pnsLay, 28 ms/s of forced style, ~14 runs a second) ran on
+#     every class change of a header; class-only changes now run it at most every 150 ms (new or removed headers and size changes still at
+#     once). (b) the Mixer pans re-measured their geometry 24 times a second (w9PanGeo, 24 ms/s): their ResizeObserver marked them changed on
+#     every report; now only when the box really changed by half a pixel or more. UI.pcuL1=false = as before.
+rep("new MutationObserver(ms=>{for(const m of ms){const t=m.target;if(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr')))){soon();return}if(m.type==='attributes'&&t===H){soon();return}}})",
+    "new MutationObserver(ms=>{const lazy=UI.pcuL1!==false;let cls=false;for(const m of ms){const t=m.target;if(m.type==='childList'&&(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr'))))){soon();return}if(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr')))){if(!lazy){soon();return}cls=true}}"
+    "/* task PCU 13: class-only changes at most every 150 ms */if(cls&&!PCUPN.t)PCUPN.t=setTimeout(()=>{PCUPN.t=0;soon()},150)})", "task PCU 13: class-only")
+rep("if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es)e.target._pm3cD=1});",
+    "if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target,r=e.contentRect;if(UI.pcuL1===false||t._pm3cW==null||Math.abs(r.width-t._pm3cW)>=.5||Math.abs(r.height-t._pm3cH)>=.5){t._pm3cW=r.width;t._pm3cH=r.height;t._pm3cD=1}}});/* task PCU 13: only a real size change */", "task PCU 13: only a real size change")
+rep("function ufScTick(){", "const PCUPN={t:0};/* task PCU 13 */\nfunction ufScTick(){", "const PCUPN=")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
