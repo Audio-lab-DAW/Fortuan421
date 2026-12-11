@@ -28,3 +28,4 @@ v1.132 task MSQ 5/6: Mixer size mode Dynamic/Compact/Large in Mixer settings (La
 v1.133 task MSQ 7: wave rows missed through lag show a faint dotted texture (not silence); steady capped frame rates never leave gaps
 v1.134 task MSQ 8: a large Mixer that does not fit grows its window (or goes compact when the screen is too small); no more overlapping rows after compact -> large
 v1.135: Mixer settings redone: four cards (Window, Each channel shows, Master shows, Look), Mixer size as a three-part switch, raised tiles lit by the light engine; nothing runs while it is closed.
+v1.136 task MSQ 9: Mixer waves record every 421Thalamus meter line into a shared ring, so late frames no longer lose rows
