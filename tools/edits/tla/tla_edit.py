@@ -17,7 +17,8 @@ if A in s:
     i=s.index(A);j=s.index('  return r}\n',s.index('function tlBake',i))+len('  return r}\n')
     if 'function tlPlay' in s[j:j+6000]:j=s.index('return r}\n',s.index('function tlPlay',j))+len('return r}\n')
     if 'function tlCopyExtra' in s[j:j+3000]:j=s.index('TLSELM.set(key,r);return r}\n',j)+len('TLSELM.set(key,r);return r}\n')
-    if s[j:j+30].startswith('/* end task TLA early */'):j=s.index('\n',j)+1
+    M='/* end task TLA early */'
+    if M in s[j:j+20000]:j=s.index('\n',s.rindex(M,j,j+20000))+1
     s=s[:i]+early+s[j:]
 else:
     k=s.index('const crvC=f=>');s=s[:k]+early+s[k:]
