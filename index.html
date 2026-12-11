@@ -4889,6 +4889,7 @@ const PR={open:false,tid:null,cid:null,x:0,ppb:90,y:0,rh:14,tool:'draw',snap:.25
 const MAP={d:null,busy:0,tm:0,again:0};const BUFS=new Map(),NODES=new Map(),VOICES=new Set(),INST=new Map();
 let ctx=null,master=null,anL=null,anR=null,clickOut=null,prevIn=null;
 const play={on:false,t0:0,b0:0,sched:0,first:true,timer:null,pass:0};
+/* task PCU 10: when the arrangement is being zoomed or scrolled (registered early so no other wheel handler can hide it) */const PCUG={t:-1e9,skip:0};addEventListener('wheel',e=>{const t=e.target;if(t&&t.closest&&!t.closest('.fwin,#fx,#set,#ib,.sheet,#kbov,#pr,select,input,textarea'))PCUG.t=performance.now()},{capture:true,passive:true});
 /* task PCU 9: an offline context's addModule waits (async) while another offline render runs on Chrome's shared offline worklet thread */
 {const OP=window.OfflineAudioContext&&OfflineAudioContext.prototype,AW=window.AudioWorklet&&AudioWorklet.prototype,D=window.BaseAudioContext&&Object.getOwnPropertyDescriptor(BaseAudioContext.prototype,'audioWorklet');if(OP&&AW&&D&&D.get&&OP.startRendering&&AW.addModule){const Q=window.PCUOFF={on:new Set(),wait:[],ofw:new WeakSet(),held:0,ms:0,renders:0};const busy=()=>{for(const c of Q.on){if(c.state==='running')return true}return false};const flush=()=>{if(busy()||!Q.wait.length)return;const L=Q.wait;Q.wait=[];for(const f of L)f()};Q.flush=flush;const g=D.get;Object.defineProperty(BaseAudioContext.prototype,'audioWorklet',{configurable:true,enumerable:D.enumerable,get(){const w=g.call(this);try{if(w&&this instanceof OfflineAudioContext)Q.ofw.add(w)}catch(e){}return w}});const sr=OP.startRendering;OP.startRendering=function(){const c=this;Q.renders++;Q.on.add(c);const fin=()=>{Q.on.delete(c);try{c.removeEventListener('statechange',flush)}catch(e){}flush()};try{c.addEventListener('statechange',flush)}catch(e){}let p;try{p=sr.apply(this,arguments)}catch(e){fin();throw e}Promise.resolve(p).then(fin,fin);return p};const am=AW.addModule;AW.addModule=function(){const me=this,a=arguments;let off=false;try{off=typeof UI==='object'&&UI&&UI.pcuOff===false}catch(e){}if(off||!Q.ofw.has(me)||!busy())return am.apply(me,a);Q.held++;const t0=performance.now();return new Promise((res,rej)=>{let ok=false;const go=()=>{if(ok)return;ok=true;Q.ms+=performance.now()-t0;try{res(am.apply(me,a))}catch(e){rej(e)}};Q.wait.push(go);setTimeout(go,8000)})}}}
 let UNDO=[],REDO=[],saveT=null;
@@ -8710,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.103',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.104',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41725,8 +41726,8 @@ function pfbTick(){PFB.raf=0;const d=typeof p1pDev==='function'?p1pDev():null;
       for(let i=0;i<4;i++)pfbPlace(i,PFB.els[i])}
     else for(let i=0;i<4;i++){const b=PFB.box[i],T=PFB.els[i];if(T&&b&&!b.isConnected)pfbPlace(i,T)}}
   catch(e){console.error('Fortuan 4:2:1 Push focus',e);pfbHide()}
-  PFB.raf=requestAnimationFrame(pfbTick)}
-function pfbKick(){clearTimeout(PFB.to);PFB.to=0;if(!PFB.raf)PFB.raf=requestAnimationFrame(pfbTick)}
+  PFB.raf=(window.pcuFirst||requestAnimationFrame)(pfbTick)}
+function pfbKick(){clearTimeout(PFB.to);PFB.to=0;if(!PFB.raf)PFB.raf=(window.pcuFirst||requestAnimationFrame)(pfbTick)}
 setTimeout(pfbKick,1500);
 /* end of task PFB */
 /* the Push 1 block on the page: the brightness sliders, grouped */
@@ -59083,6 +59084,11 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
 /* task PCU 5: who holds the page's memory (estimated sizes of the top-level names) */
 function pcuMemLines(){if(UI.pcuMem===false)return[];const t0=performance.now(),names=new Set();for(const sc of document.scripts){if(sc.src)continue;const re=/^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/gm;let m;const tx=sc.textContent;while((m=re.exec(tx)))names.add(m[1])}for(const k of Object.keys(window))names.add(k);const seen=new WeakSet(),R=[];let left=4e6,cut=false;const walk=root=>{let b=0,n=0;const st=[root];while(st.length){const o=st.pop();if(o==null)continue;const ty=typeof o;if(ty==='string'){b+=12+o.length;continue}if(ty!=='object'&&ty!=='function')continue;if(seen.has(o))continue;seen.add(o);n++;if(--left<0||(n&4095)===0&&performance.now()-t0>1500){cut=true;break}if(ArrayBuffer.isView(o)){b+=o.byteLength+64;continue}if(o instanceof ArrayBuffer){b+=o.byteLength+32;continue}if(o instanceof Node||o instanceof Window||o instanceof BaseAudioContext||o instanceof AudioNode||ty==='function'){b+=64;continue}if(o instanceof Map){b+=48+40*o.size;for(const[k,v]of o){st.push(k,v)}continue}if(o instanceof Set){b+=48+24*o.size;for(const v of o)st.push(v);continue}if(Array.isArray(o)){b+=16+8*o.length;for(let i=0;i<o.length;i++)st.push(o[i]);continue}let ks;try{ks=Object.keys(o)}catch(e){continue}b+=24+12*ks.length;for(const k of ks){let v;try{v=o[k]}catch(e){continue}if(v!=null&&typeof v!=='number'&&typeof v!=='boolean')st.push(v)}}return[b,n]};for(const nm of names){if(cut)break;let v;try{v=(0,eval)(nm)}catch(e){continue}if(v==null||typeof v!=='object'&&typeof v!=='string')continue;const[b,n]=walk(v);if(b>2e6)R.push([nm,b,n])}R.sort((a,b)=>b[1]-a[1]);let mem='';try{mem=' · heap now '+(performance.memory.usedJSHeapSize/1048576).toFixed(0)+' MB'}catch(e){}return['','== MEMORY HOLDERS (estimated; top-level names, what each reaches first'+mem+', '+(performance.now()-t0).toFixed(0)+' ms'+(cut?', cut short':'')+')'].concat(R.length?R.slice(0,20).map(r=>'  '+(r[1]/1048576).toFixed(1).padStart(7)+' MB  '+r[0]+'  ('+r[2]+' objects)'):['  none over 2 MB'])}
 {const _ps=pr2Sections;pr2Sections=function(){const L=_ps.apply(this,arguments);try{L.push(...pcuMemLines())}catch(e){L.push('','== MEMORY HOLDERS failed: '+e)}return L}}
+/* task PCU 10: ambient views wait while the arrangement is being zoomed or scrolled */
+function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}return performance.now()-PCUG.t<300}window.pcuGest=pcuGest;
+function pcuThr(f,ms){let lt=0;return function(){if(pcuGest()){const n=performance.now();if(n-lt<ms){PCUG.skip++;return}lt=n}else lt=0;return f.apply(this,arguments)}}
+function pcuSkip(f){return function(){if(pcuGest()){PCUG.skip++;return}return f.apply(this,arguments)}}
+drawMixer=pcuThr(drawMixer,120);trackMeters=pcuThr(trackMeters,120);drawViz=pcuThr(drawViz,120);ufScTick=pcuSkip(ufScTick);w9PanDraw=pcuSkip(w9PanDraw);lfT1Fade=pcuSkip(lfT1Fade);
 function pr2Download(fn,txt){try{const u=URL.createObjectURL(new Blob([txt],{type:'text/plain'})),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},8000)}catch(e){}}
 const pr2F=(v,d)=>v==null||!isFinite(v)?'–':(+v).toFixed(d==null?1:d);
 function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltpFrames(t0,t1),nf=Math.max(1,K.length);
@@ -60010,7 +60016,7 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
    120 at 240 Hz); a frame under 13 ms after the last draw is a rest frame (the wave above still scrolls every frame). */
 {const _a=lfMvTick;lfMvTick=function(now){try{if(typeof now==='number'&&LFMV.t&&now-LFMV.t<13&&!(LFMV.force>0))LFMV.sk=0}catch(e){}const t0=LFMV.t,r=_a.apply(this,arguments);if(LFMV.t!==t0)API10.n++;return r};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}
 /* task PCU 4: the Map strip's live views at most about 30 a second (UI.pcuMv=false = every frame) */
-{const _p=lfMvTick;let lt=0;lfMvTick=function(now){if(typeof now==='number'&&UI.pcuMv!==false&&!(LFMV.force>0)&&lt&&now>lt&&now-lt<31){requestAnimationFrame(lfMvTick);return}if(typeof now==='number')lt=now;return _p.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}
+{const _p=lfMvTick;let lt=0;lfMvTick=function(now){if(typeof now==='number'&&UI.pcuMv!==false&&!(LFMV.force>0)&&lt&&now>lt&&now-lt<(window.pcuGest&&pcuGest()?120:31)){requestAnimationFrame(lfMvTick);return}if(typeof now==='number')lt=now;return _p.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}
  /* for tools/ui-tests/taskAPI_10a.py: draws counted, a tick by hand, a change, the strip's state */
  window.API10={n:0,tick:t=>lfMvTick(t),kick:()=>{LFMV.t=0},on:()=>LFMV.on}}
 /* task MPH (8 Dec, the user): the playhead on the Map and on the Map wave works like the arrangement's: grab it and drag it (the song
@@ -61447,7 +61453,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    const nw=performance.now(),fade=(typeof UI!=='undefined'&&UI.pr3Lf===false)||(fresh.length<=24&&nw-(room.addT||0)>400);room.addT=nw;
    if(fade){for(const n of fresh)n.classList.add('lspN');setTimeout(()=>{for(const n of fresh)n.classList.remove('lspN')},260)}}}
  function lspDirty(){for(const r of ROOMS)r.flatDirty=true;lspSoon()}
- function lspPass(){tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
+ function lspPass(){if(window.pcuGest&&pcuGest()){tA=(window.pcuFirst||requestAnimationFrame)(lspPass);return}/* task PCU 10 */tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  /* a change is taken up in the very next frame (a fader cap being dragged is followed at the screen's own rate), and once more when a short motion has ended */
  /* task LSP 8: only the room where something changed is worked through; a click, a key, a resize or a new look goes round all of them */
  function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=(window.pcuFirst||requestAnimationFrame)(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}

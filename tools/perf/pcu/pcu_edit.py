@@ -114,4 +114,25 @@ rep(A9, "/* task PCU 9: an offline context's addModule waits (async) while anoth
  "if(off||!Q.ofw.has(me)||!busy())return am.apply(me,a);Q.held++;const t0=performance.now();"
  "return new Promise((res,rej)=>{let ok=false;const go=()=>{if(ok)return;ok=true;Q.ms+=performance.now()-t0;try{res(am.apply(me,a))}catch(e){rej(e)}};Q.wait.push(go);setTimeout(go,8000)})}}}\n" + A9, "task PCU 9:")
 
+
+
+rep("/* task PCU 9: an offline context", "/* task PCU 10: when the arrangement is being zoomed or scrolled (registered early so no other wheel handler can hide it) */const PCUG={t:-1e9,skip:0};addEventListener('wheel',e=>{const t=e.target;if(t&&t.closest&&!t.closest('.fwin,#fx,#set,#ib,.sheet,#kbov,#pr,select,input,textarea'))PCUG.t=performance.now()},{capture:true,passive:true});\n"
+ "/* task PCU 9: an offline context", "const PCUG={")
+# 10. (1.091 report 11 Dec 03:43, Ilja: zooming is extremely slow, unusable; trace: page main thread 94 % busy with the Mixer open, a third in
+#     forced style passes from ~30 ambient features) while the arrangement is being zoomed or scrolled (a wheel or pinch over it in the last
+#     300 ms), the ambient views wait: pan scopes and stereoscopes, the T+ fade and the light engine skip; Mixer, meters, device pictures and
+#     the Map views draw at most about 8 a second. They catch up when the gesture ends. UI.pcuGest=false = as before.
+A10 = "function pr2Download(fn,txt){"
+rep(A10, "/* task PCU 10: ambient views wait while the arrangement is being zoomed or scrolled */\n"
+ "function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}return performance.now()-PCUG.t<300}window.pcuGest=pcuGest;\n"
+ ""
+ "function pcuThr(f,ms){let lt=0;return function(){if(pcuGest()){const n=performance.now();if(n-lt<ms){PCUG.skip++;return}lt=n}else lt=0;return f.apply(this,arguments)}}\n"
+ "function pcuSkip(f){return function(){if(pcuGest()){PCUG.skip++;return}return f.apply(this,arguments)}}\n"
+ "drawMixer=pcuThr(drawMixer,120);trackMeters=pcuThr(trackMeters,120);drawViz=pcuThr(drawViz,120);ufScTick=pcuSkip(ufScTick);w9PanDraw=pcuSkip(w9PanDraw);lfT1Fade=pcuSkip(lfT1Fade);\n"
+ + A10, "task PCU 10: ambient views wait")
+rep("function lspPass(){tA=0;if(!fadT)lspFadTick();",
+    "function lspPass(){if(window.pcuGest&&pcuGest()){tA=(window.pcuFirst||requestAnimationFrame)(lspPass);return}/* task PCU 10 */tA=0;if(!fadT)lspFadTick();", "/* task PCU 10 */tA=0;")
+rep("&&lt&&now>lt&&now-lt<31){requestAnimationFrame(lfMvTick);return}",
+    "&&lt&&now>lt&&now-lt<(window.pcuGest&&pcuGest()?120:31)){requestAnimationFrame(lfMvTick);return}", "pcuGest()?120:31")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
