@@ -335,9 +335,9 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   {const on={arp:!!(PRP.on&&(!d||PRP.d===d)),sc:!!(d&&d.p1&&(d.p1.scales||d.p1.scOn))};for(const x of B.querySelectorAll('.p1pPw'))p1pOn(x,on[x.dataset.p])}
   {p1pTxt(B.querySelector('[data-k="octc"]'),String(o.oct));const D=B.querySelector('[data-k="octd"]');let lo=o.oct,hi=o.oct;try{while(lo>-10&&p1OctOk(lo-1,o))lo--;while(hi<10&&p1OctOk(hi+1,o))hi++}catch(e){}
    const k=lo+':'+hi+':'+o.oct;if(D&&D.dataset.s!==k){D.dataset.s=k;let h='';for(let n=lo;n<=hi;n++)h+='<u'+(n===o.oct?' class="on"':'')+'></u>';D.innerHTML=h}}
-  const tc=(t&&/^#?[0-9a-f]{6}$/i.test(String(t.color||'').trim()))?String(t.color).trim().replace(/^#?/,'#'):'#4c8dff',now=new Set(PRP.now.map(p=>p+24)),hd=st?st.held:new Set(),drum=!!(st&&typeof p1bDT==='function'&&p1bDT());
+  const tc=(t&&/^#?[0-9a-f]{6}$/i.test(String(t.color||'').trim()))?String(t.color).trim().replace(/^#?/,'#'):'#4c8dff',now=new Set(PRP.now.map(p=>p+24)),hd=st?st.held:new Set(),gpS=(()=>{try{return p1pArpM(d)?p1pHeldPos().gp:new Set()}catch(e){return new Set()}})()/* PPV 15: chord pads green too */,drum=!!(st&&typeof p1bDT==='function'&&p1bDT());
   const pads=B.querySelectorAll('.p1pPads i');for(let y=0;y<8;y++)for(let x=0;x<8;x++){const el=pads[(7-y)*8+x];if(!el)continue;let c;
-    const sw=d&&P1W.d===d&&P1W.sh.get(36+y*8+x);if(sw){c=kbpCol(sw)}else if(drum){c=x<4&&y<4?'rgba(255,255,255,.22)':'#1a1c22'}else{const q=p1Pad(x,y,o);c=q.m<0||q.m>127?'#0d0e12':(PRP.on&&P1P.fp.size?P1P.fp.has(x+','+y):now.has(q.m))?'#f5c84c':hd.has(q.m)?'#5cff8a':q.root?tc:q.in?'#a4a9b3':'#202228'}
+    const sw=d&&P1W.d===d&&P1W.sh.get(36+y*8+x);if(sw){c=kbpCol(sw)}else if(drum){c=x<4&&y<4?'rgba(255,255,255,.22)':'#1a1c22'}else{const q=p1Pad(x,y,o);c=q.m<0||q.m>127?'#0d0e12':(PRP.on&&P1P.fp.size?P1P.fp.has(x+','+y):now.has(q.m))?'#f5c84c':hd.has(q.m)||gpS.has(x+','+y)?'#5cff8a':q.root?tc:q.in?'#a4a9b3':'#202228'}
     if(el.dataset.c!==c){el.dataset.c=c;el.style.background=c;el.classList.toggle('pl',c==='#5cff8a')}}
   /* pads: velocity curve, pressure, strip */
   segs('vc',o.vc);segs('at',o.at);segs('strip',o.strip);
@@ -610,4 +610,14 @@ function pstPlay(d,m,v){const c=pchCfg(),ns=pchAuto(m,c.ch||'triad'),o=prpS(),ms
   if(i<3)txt=row(txt).slice(0,67)+(i===0?'^':'|');else txt=row(txt).slice(0,51)+((tc?'MODE':'Mode')+': '+pstMn()+' ').padEnd(15,'-').slice(0,15)+'-+'}}catch(e){}return _l.call(this,d,i,txt)}}
 {const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&!d.p1.scales&&prpShown(d))return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
 {const _k=p1vKnob;p1vKnob=function(d){if(d&&d.p1&&!d.p1.scales&&prpShown(d))return{name:'Mode',val:pstMn(),n:null};return _k.apply(this,arguments)}}
+/* ===== PPV 15 (Ilja, 11 Dec 18:57): with the pad brightness on Low or Medium the flashes vanished on every green pad but the pressed one:
+   the dimming (p1gPadC) turns the flash green 21 into the same shade as the lit green 23, and only pressed pads escape it (task PHB's full
+   shade). Now a flashing arpeggio/strum pad gets the full shade too, so the arpeggio or strum walks visibly through all the green pads.
+   And a pad's full-shade state is part of what was sent: when it changes (two pads pressed and let go together) the pad is sent again,
+   so no pad stays stuck brighter than it should. ===== */
+{const _h=phbHot;phbHot=function(d,n){if(_h.apply(this,arguments))return true;try{if(P1P.fl.size&&d&&d.p1&&!d.p1.scales&&p1pArpM(d)){const i=n-36;return P1P.fl.has((i%8)+','+(i>>3))}}catch(e){}return false}}
+/* every pad let go (or the arpeggiator stopped): strum notes still waiting from that hold are dropped (PST.gen, read in prpStep) */
+{const _r=prpRel;prpRel=function(){const r=_r.apply(this,arguments);try{if(!PRP.held.size)PST.gen=(PST.gen|0)+1}catch(e){}return r}}
+{const _s=prpStop;prpStop=function(){try{PST.gen=(PST.gen|0)+1}catch(e){}return _s.apply(this,arguments)}}
+{const _p=p1Pads;p1Pads=function(d){try{const st=d&&d.p1;if(st&&st.led){const lo=p1gLv('pad')<2,H=st.phbH||(st.phbH=new Map());for(let n=36;n<100;n++){let h=false;if(lo)try{h=!!phbHot(d,n)}catch(e){}if((H.get(n)||false)!==h){H.set(n,h);st.led.delete(n)}}}}catch(e){}return _p.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);

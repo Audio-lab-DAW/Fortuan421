@@ -55,3 +55,4 @@ v1.157: Automation envelopes: a plain drag moves the whole envelope block, Cmd/C
 1.160: Push Strum off shows just "Off"; the Strum knob runs Off, 5 ... 250 ms (task PST 6).
 v1.161: Automation envelopes move as one box (first to last dot) to any track or position without cutting; the held graphic follows the pointer exactly
 v1.162: Automation envelopes are FL-style blocks: the whole block (bar, held parts, dots) moves to any position or track, nothing is cut; outside the block the parameter is neutral
+1.163: Push arp/strum flashes walk through all green chord pads at any pad brightness; no pad stuck bright after two pads; old strum notes never sound after you let go (PPV 15, PST 7).
