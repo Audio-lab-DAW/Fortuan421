@@ -86,10 +86,17 @@ const shots = process.argv[3] || '';
     __pf.msg(__d, [0xB0, 79, 125]); __pf.msg(__d, [0xB0, 79, 125]); o.modes.push(pstMode()); o.off = __d.p1.disp[1].slice(-12).includes('Off');
     __pf.msg(__d, [0xB0, 78, 2]); o.back = [pstMode(), __T.prpS().strum]; for (let i = 0; i < 3; i++) __pf.msg(__d, [0xB0, 78, 126]); o.knobOff = [pstMode(), __d.p1.disp[1].trim().slice(-8)]; prpSet('strum', 0); prpSet('smode', 'arp'); UI.p1ch.ch = ''; return o });
   // PST 5: Arp + Strum at a slow strum: each strum plays through all held notes before the next starts (no restarts)
-  R.strumSlow = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), L = __T.LIVE(), t = [], s0 = L.set; const st0 = __T.prpS().style; prpSet('style', 'up'); prpSet('oct', 1); prpSet('smode', 'both'); prpSet('strum', 200);
+  R.strumSlow = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), L = __T.LIVE(), t = [], s0 = L.set; const st0 = __T.prpS().style, oc0 = __T.prpS().oct; prpSet('style', 'up'); prpSet('oct', 1); prpSet('smode', 'both'); prpSet('strum', 200);
     for (const n of [36, 38, 40]) __pf.msg(__d, [0x90, n, 100]); await w(700); L.set = function (k, v) { if (String(k).startsWith('prp:')) t.push([Math.round(performance.now()), v.p]); return s0.call(this, k, v) };
-    await w(1600); for (const n of [36, 38, 40]) __pf.msg(__d, [0x80, n, 0]); L.set = s0; prpSet('strum', 0); prpSet('smode', 'arp'); prpSet('style', st0);
+    await w(1600); for (const n of [36, 38, 40]) __pf.msg(__d, [0x80, n, 0]); L.set = s0; prpSet('strum', 0); prpSet('smode', 'arp'); prpSet('style', st0); prpSet('oct', oc0);
     const gaps = t.slice(1).map((x, i) => x[0] - t[i][0]); return { pitches: t.map(x => x[1]).join(','), gaps: gaps.join(','), bpm: __T.S().bpm, rate: __T.prpS().rate, minGap: Math.min(...gaps), max: __T.prpS().strum } });
+  // PPV 15: Low pad brightness, a held chord pad: the arpeggio flashes walk through all three green pads at full shade (21), never another pad;
+  // two pads pressed and let go together end at their own light (no pad stuck bright)
+  R.chordFlash = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), UI = __T.UI(); UI.p1 = UI.p1 || {}; UI.p1.lv = UI.p1.lv || {}; UI.p1.lv.pad = 0; UI.p1ch = { ch: 'triad', inv: 0, vo: 'close' }; const sv = __T.prpS(); prpSet('style', 'up'); prpSet('oct', 1);
+    const hot = new Set(), s = __d.out.send; __d.out.send = a => { if ((a[0] & 0xf0) === 0x90 && a[1] >= 36 && a[1] <= 99 && a[2] === 21) if (performance.now() - window.__t0 < 1190) hot.add(a[1]); return s.call(__d.out, a) };
+    window.__t0 = performance.now(); __pf.msg(__d, [0x90, 44, 100]); await w(1200); __pf.msg(__d, [0x80, 44, 0]); await w(100); __d.out.send = s; UI.p1ch.ch = ''; prpSet('style', sv.style); prpSet('oct', sv.oct); return [...hot].sort().join(',') });
+  R.twoPads = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), last = {}, s = __d.out.send; __d.out.send = a => { if ((a[0] & 0xf0) === 0x90) last[a[1]] = a[2]; return s.call(__d.out, a) };
+    __pf.msg(__d, [0x90, 45, 100]); __pf.msg(__d, [0x90, 47, 100]); await w(500); __pf.msg(__d, [0x80, 45, 0]); __pf.msg(__d, [0x80, 47, 0]); await w(400); __d.out.send = s; delete __T.UI().p1.lv.pad; return [last[45], last[47], __d.p1.led.get(45), __d.p1.led.get(47)].join(',') });
   R.shift = await pg.evaluate(() => { __pf.msg(__d, [0xB0, 49, 127]); const a = __d.p1.b.shift; __pf.msg(__d, [0xB0, 49, 0]); return [a, __d.p1.b.shift] });
   // PPV 13: one held pad, 2 octaves: the flash walks to the pad of the higher note, copies of the held note never flash
   R.arpWalk = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); for (const n of [36, 38, 40]) __pf.msg(__d, [0x80, n, 0]); await w(100);

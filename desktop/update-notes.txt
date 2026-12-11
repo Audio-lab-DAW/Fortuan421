@@ -53,3 +53,5 @@ v1.157: Automation envelopes: a plain drag moves the whole envelope block, Cmd/C
 1.158: Push Repeat: 9th knob picks Arp, Arp + Strum or Strum; Strum mode strums a held pad's chord once (release cuts it); Strum up to 1000 ms, "Off 100" when off (task PST 4).
 1.159: Push Strum max 250 ms; in Arp + Strum a held chord strums through all its notes before the next strum (task PST 5).
 1.160: Push Strum off shows just "Off"; the Strum knob runs Off, 5 ... 250 ms (task PST 6).
+v1.161: Automation envelopes move as one box (first to last dot) to any track or position without cutting; the held graphic follows the pointer exactly
+1.162: Push arp/strum flashes walk through all green chord pads at any pad brightness; no pad stuck bright after two pads; old strum notes never sound after you let go (PPV 15, PST 7).
