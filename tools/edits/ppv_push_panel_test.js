@@ -83,8 +83,8 @@ const shots = process.argv[3] || '';
     const o = { modes: [pstMode()] }; __pf.msg(__d, [0xB0, 79, 3]); o.modes.push(pstMode()); __pf.msg(__d, [0xB0, 79, 3]); o.modes.push(pstMode()); o.screen = __d.p1.disp[3].slice(51); o.top = __d.p1.disp[0].slice(67);
     __pf.msg(__d, [0x90, 44, 100]); await w(30); o.at30 = p1n(); await w(260); o.at290 = p1n(); __pf.msg(__d, [0x80, 44, 0]); await w(30); o.after = p1n();
     __pf.msg(__d, [0x90, 44, 100]); await w(40); __pf.msg(__d, [0x80, 44, 0]); await w(300); o.cut = p1n();
-    __pf.msg(__d, [0xB0, 79, 125]); __pf.msg(__d, [0xB0, 79, 125]); o.modes.push(pstMode()); o.off = __d.p1.disp.join('|').includes('Off 100');
-    __pf.msg(__d, [0xB0, 78, 2]); o.back = [pstMode(), __T.prpS().strum]; prpSet('strum', 0); prpSet('smode', 'arp'); UI.p1ch.ch = ''; return o });
+    __pf.msg(__d, [0xB0, 79, 125]); __pf.msg(__d, [0xB0, 79, 125]); o.modes.push(pstMode()); o.off = __d.p1.disp[1].slice(-12).includes('Off');
+    __pf.msg(__d, [0xB0, 78, 2]); o.back = [pstMode(), __T.prpS().strum]; for (let i = 0; i < 3; i++) __pf.msg(__d, [0xB0, 78, 126]); o.knobOff = [pstMode(), __d.p1.disp[1].trim().slice(-8)]; prpSet('strum', 0); prpSet('smode', 'arp'); UI.p1ch.ch = ''; return o });
   // PST 5: Arp + Strum at a slow strum: each strum plays through all held notes before the next starts (no restarts)
   R.strumSlow = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), L = __T.LIVE(), t = [], s0 = L.set; const st0 = __T.prpS().style; prpSet('style', 'up'); prpSet('oct', 1); prpSet('smode', 'both'); prpSet('strum', 200);
     for (const n of [36, 38, 40]) __pf.msg(__d, [0x90, n, 100]); await w(700); L.set = function (k, v) { if (String(k).startsWith('prp:')) t.push([Math.round(performance.now()), v.p]); return s0.call(this, k, v) };
