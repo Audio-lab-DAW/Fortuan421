@@ -16311,3 +16311,16 @@ Summary line: task NB: native-app-161 (1.37) and native-app-165 (SLF 1.38) out; 
 ## task NB (11 Dec, 04:45 UTC): new tags, nothing to build
 - native-app-166 to native-app-171 are out (page builds up to v1.110). No native/ change since SLF's 1.38 (native-app-165); no new 'NB needs' or 'NB: please request a build'. N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
 Summary line: task NB: native-app-166..171 (page builds) out; nothing new to build.
+
+## 11 December 2026, task RG: release gate on GitHub, v1.104 nightly full suite failed (a warning, nothing blocked)
+- Snapshot f7e23746d7 (v1.104) against v1.084; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/48704389704 (logs in its artifacts).
+- Failed: e Fractals levels and exports [core]: changed: Fractals Kick -20.40067 dB  65495d343659  (master -10 dB) | Fractals Bass -38.67261 dB  0ee153a55ec1  (master -10 dB) (reference: Fractals Kick -20.40067 dB  65495d343659  (master -10 dB) | Fractals Bass -38.67261 dB  0ee153a55ec1  (master -10 dB))
+- Failed: c start-up smoke test (mackie-loop,mackie-loop-on,noise; 60 s idle, mouse over the window) [smoke-4]: not clean: mackie-loop-on
+- Failed: b UI tests 2/10 (56 run, 3 skipped) [ui-2]: regressions: taskLT_3b_electron.js
+- Failed: b UI tests 6/10 (55 run, 4 skipped) [ui-6]: regressions: taskDV_3.py, taskMD1.py, taskUPD_electron.js
+- Harness: UI test shards without a result: 6 of 10 came back
+- Likely: taskDV_3.py: the test was last changed by: 92c1375f tools and docs (task WS-F, lane Q): the Fractals test song in tools/test-songs (project, fractals.jso
+- Likely: taskLT_3b_electron.js: the test was last changed by: 387b74f7 v0.771: task QA 24 and DS gate fix 6 (lane A): fast MIDI targets set up again after an engine restart
+- Likely: taskMD1.py: the test was last changed by: 6c368a71 task QA 16 (lane A, tests only): taskMD1 follows live fixes v0.359/v0.418 and SC H31 f; taskMX_5 Mix 
+- Likely: taskUPD_electron.js: the test was last changed by: e920113a v0.599: task UPD: one click on Update downloads, applies and restarts into the new version (the full 
+- Installed apps keep v1.084. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
