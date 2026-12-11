@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.146',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.147',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9846,7 +9846,7 @@ function drawPR(){
     if(k===0&&PR.rh>=9){g.fillStyle='#2a2a33';g.font='600 10px Inter,system-ui,sans-serif';g.fillText(nname(p),KEYW-26,y+PR.rh/2+3.5)}
     if(t.inst&&t.inst.preset==='drums'&&p>=36&&p<52){const pd=ensurePads(t.inst)[p-36];g.fillStyle='#24252c';g.fillRect(0,y,KEYW,PR.rh-.5);g.fillStyle=DTYPE[pd.type][1];g.fillRect(0,y,3,PR.rh-.5);
       if(PR.rh>=8){g.fillStyle=pd.mute?'#666':'#dfe0e6';g.font=`${Math.min(10,PR.rh-1)}px Inter,system-ui,sans-serif`;g.fillText(pd.name.slice(0,9),6,y+PR.rh/2+3.5)}}}
-  g.restore();
+  try{prkDraw(g,pTop,pBot)}catch(e){}/* task PRK */g.restore();
   g.fillStyle='#0f0f12';g.fillRect(0,gh,w,VELH);g.fillStyle='#25252c';g.fillRect(0,gh,w,1);g.fillStyle='rgba(255,255,255,.22)';g.fillRect(w/2-14,gh+2,28,2);g.fillStyle='#8b8b97';g.font='10px Inter,system-ui,sans-serif';prLaneUI();prLanePos(gh);if((PR.lane||'vel')!=='vel'){ccDraw(g,c,w,h,gh,t.color)}else{
   g.save();g.beginPath();g.rect(KEYW,gh,w-KEYW,VELH);g.clip();
   if(DQ.on)dsP2Vel(g,c,t,w,h,gh);else for(const n of c.notes){const x=KEYW+(n.s-PR.x)*PR.ppb+1,top=gh+6+(1-n.v)*(VELH-12);g.fillStyle=n.sel?lkT().sel:t.color;g.globalAlpha=n.m?.35:1;g.fillRect(x,top,1.5,h-top-4);g.beginPath();g.arc(x+.75,top,3,0,7);g.fill()}
@@ -9946,6 +9946,17 @@ function prTool(name){
   if(name==='humanize')ns.forEach(n=>{n.v=clamp(n.v+(Math.random()-.5)*.3,.05,1);n.s=Math.max(0,n.s+(Math.random()-.5)*.03)});
   fitClip(c);changed(false);const lab=(Object.values(FXM).flat().find(x=>x[0]===name)||[0,name])[1];toast(lab+(some?' applied to the selected notes.':' applied to all notes.'));
 }
+/* ===== task PRK (Ilja, 11 Dec 17:29): the notes being played right now, from any controller or the computer keys, light up on the
+   piano roll's keys (chords too). One shared source: the LIVE map every live note goes through. Its set/delete are watched, and the piano
+   roll is marked for its next frame only when the set of sounding pitches changes; nothing runs while no note changes. ===== */
+const PRK={sig:'',P:new Set()};
+function prkSync(){const P=new Set();for(const L of LIVE.values())if(L&&L.p!=null)P.add(L.p|0);const sig=[...P].sort((a,b)=>a-b).join();if(sig===PRK.sig)return;PRK.sig=sig;PRK.P=P;if(PR.open)dirty=true}
+{const _s=LIVE.set.bind(LIVE),_d=LIVE.delete.bind(LIVE),_c=LIVE.clear.bind(LIVE);
+  LIVE.set=function(k,v){const r=_s(k,v);try{prkSync()}catch(e){}return r};LIVE.delete=function(k){const r=_d(k);try{prkSync()}catch(e){}return r};LIVE.clear=function(){_c();try{prkSync()}catch(e){}}}
+function prkDraw(g,pTop,pBot){if(!PRK.P.size)return;for(const p of PRK.P){if(p>pTop||p<pBot)continue;const y=py(p),blk=[1,3,6,8,10].includes(p%12),w=blk?KEYW*.62:KEYW;
+  g.fillStyle='#3ecf8e';g.fillRect(0,y,w,PR.rh-.5);
+  if(PR.rh>=9){g.fillStyle='#06140d';g.font='600 10px Inter,system-ui,sans-serif';g.fillText(nname(p),Math.min(w,KEYW)-26,y+PR.rh/2+3.5)}}}
+/* ===== end of task PRK ===== */
 function prKeys(e,mod){
   const o=prClip();if(!o)return false;const c=o.c,k=e.key,sel=c.notes.filter(n=>n.sel);
   if(k==='Delete'||k==='Backspace'){if(sel.length){pushUndo();c.notes=c.notes.filter(n=>!n.sel);changed(false)}return true}
