@@ -75,8 +75,8 @@ const asmND={scale:0,off:0,tilt:0,bend:0};
    Every control restores the base and runs the pipeline again, so nothing a control did is lost when another one moves. "Baking" (asmFree) makes the lane as it is now the new base. */
 function asmLive(g,fn){const W=ASM.w;if(!W)return;asmWork(L=>{if(!W.base)W.base=asmCl(L);else{if(g==='pipe')asmHarvest(W,L);L.splice(0,L.length,...asmCl(W.base))}return fn(L,W)})}
 function asmEnter(g){const W=ASM.w;if(W&&W.bk!==g){asmFree();W.bk=g}}
-const asmFree=()=>{const W=ASM.w;if(W){W.bk=null;W.base=null;W.ga=false;W.gprev=null;W.gundo=false;W.ov=[];W.lastCur=null;W.t0={...W.tl}}},asmOvOff=()=>{const W=ASM.w;if(W){W.ov=[];W.lastCur=null}};
-function asmPipeOn(L,W){if(W.ga)asmGenBase(L,W);for(const k of['scale','off','tilt','bend'])asmToolOn(L,W,k);asmOvApply(L,W)}
+const asmFree=()=>{const W=ASM.w;if(W){W.bk=null;W.base=null;W.ga=false;W.simp=false;W.gprev=null;W.gundo=false;W.ov=[];W.lastCur=null;W.t0={...W.tl}}},asmOvOff=()=>{const W=ASM.w;if(W){W.ov=[];W.lastCur=null}};
+function asmPipeOn(L,W){if(W.ga)asmGenBase(L,W);for(const k of['scale','off','tilt','bend'])asmToolOn(L,W,k);if(W.simp&&(UI.asmAmt??50)>0){const r=asmRange();if(r.b-r.a>1e-6)asmLane(null,r.a,r.b,asmTol(UI.asmAmt),L)}/* Simplify is the last step and never changes the base */asmOvApply(L,W)}
 const asmGo=()=>{const W=ASM.w;if(!W)return;asmEnter('pipe');asmLive('pipe',asmPipeOn)};
 const ASMSH=[...Object.entries(ENVSH),['rand','Smooth random']];
 function asmGenPts(o,len,seed){if(o.shape==='rand'){const per=4/Math.max(.0625,o.rate),n=Math.max(1,Math.ceil(len/per-1e-9)),d=o.depth/100,P=[];let x=seed*12.9898;
@@ -176,7 +176,7 @@ document.addEventListener('change',e=>{const w=document.getElementById('asmWin')
 document.addEventListener('input',e=>{const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W||!w.contains(e.target)||!e.target.dataset.ag)return;const k=e.target.dataset.ag,v=+e.target.value,o=e.target.parentElement.querySelector('output');if(o&&k!=='cyc'&&k!=='len')o.textContent=v+o.textContent.replace(/^-?[\d.]+/,'');
   if(k==='len'){asmEnter('pipe');asmOvOff();W.nb=v;W.rk='bars';if(o)o.textContent=v+' bars';const b=w.querySelector('.asmbp [data-ar]');if(b)b.textContent=v+(v===1?' bar':' bars')+' from here';if(W.ga)asmGo();return}
   if(k==='cyc'){const hz=W.cu==='hz',x=hz?asmLg(v,.05,30):v;W.o.rate=hz?x*240/asmBpm():x;if(o)o.textContent=asmCyTxt(W);if(W.ga)asmGo();return}
-  if(k==='amt'){asmEnter('amt');UI.asmAmt=v;clearTimeout(ASM.sv);ASM.sv=setTimeout(saveUI,400);asmLive('amt',(L,W2)=>{const r=asmRange();asmLane(null,r.a,r.b,asmTol(v),L)});return}
+  if(k==='amt'){asmEnter('pipe');UI.asmAmt=v;W.simp=!W.ga;clearTimeout(ASM.sv);ASM.sv=setTimeout(saveUI,400);asmLive('pipe',asmPipeOn);return}
   if(k.startsWith('t_')){asmEnter('pipe');W.tl[k.slice(2)]=v;asmLive('pipe',asmPipeOn);return}
   W.o[k]=k==='center'?v/100:v;if(W.ga){asmEnter('pipe');asmLive('pipe',asmPipeOn)}else asmPreview()});
 /* the graph in the window is editable like the lane: drag a dot, press empty space to add one, double-click a dot to delete it, drag a small diamond (middle of a long segment) to bend that segment */
