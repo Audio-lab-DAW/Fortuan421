@@ -30,3 +30,4 @@ v1.108: the glass layout check runs only when the window, zoom, panels or tracks
 v1.109: zooming no longer freezes for 150-250 ms when the track headers are rebuilt (pan scopes and header meters measure all headers at once)
 v1.110: the performance trace also records which parts of the page repaint
 v1.111 task SSE: one stereoscope engine: every track pan (headers at every height and the Mixer) is the same wide screen, drawn once per track and copied
+v1.112 task SSE 2: old pan loops under the new screens switched off (header fan, Mixer balance dots): less CPU while playing

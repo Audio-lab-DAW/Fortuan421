@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.111',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.112',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54410,6 +54410,15 @@ s1PanKind=function(){return 'hp'};
 addEventListener('pointerdown',e=>{const p=e.target&&e.target.closest&&e.target.closest('#mixWin .mxp[data-k="hp"]');if(!p)return;p.classList.add('pnsG');const up=()=>{p.classList.remove('pnsG');removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true)};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)},true);
 try{window.SSE_HOOKS={stat:()=>({tracks:SSE.c.size,on:SSE.on,draw:SSE.n.draw,copy:SSE.n.copy,read:SSE.n.read,last:SSE.t})}}catch(e){}
 /* ===== end of task SSE ===== */
+/* ===== task SSE 2 (11 Dec 2026): work the single stereoscope made useless, switched off. Under the screens three older loops still ran and
+   read every track's sound again: the header "stereo field fan" (a live fix of 6 Dec: every 80 ms, s1Field + s1Bal + w9PanDraw per header,
+   and it could show the old fan behind the screen), the Mixer's live balance dot per channel (s1MixTick: s1Bal every second frame) and the
+   Mixer's field (w9PanTick, off since SSE). The fan is now off for good (UI.w9pf is the switch that loop obeys) and hidden, the balance
+   dot loop does nothing (the dot sits under the screen, unseen). The device strip's own pan and width displays keep working. ===== */
+s1MixTick=function(){};
+{const off=()=>{try{if(UI.w9pf!==false)UI.w9pf=false}catch(e){}};off();setInterval(off,1000);
+ const st=document.createElement('style');st.id='sse2Css';st.textContent='html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin .lfpw .w9pf,html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin .lfpw .pbm{display:none!important}';document.head.appendChild(st)}
+/* ===== end of task SSE 2 ===== */
 
 
 /* ===== v0.593 (task UF4, lane U, the user 3 Dec 22:51): a square grid in the track controls editor, any control in any square. The user:
