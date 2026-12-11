@@ -16,3 +16,4 @@ v1.090: clip envelopes move freely by any amount (grid follows zoom, Shift = fre
 v1.091: dragging a clip's corner (now top left too) makes repeats of ONE clip: drawn as one, select and move together, shared notes and automation; right-click a repeat to make it a single clip.
 v1.095: Automation editor is one screen: pick a shape, then Ramp, Bend, Scale and the rest all together (nothing is lost when another control moves); every shape button shows an Undo badge after you press it; hand-moved dots stay.
 v1.096: a dragged envelope shows once: snapped where it lands over a clip, or held in the hand elsewhere; it moves in grid steps of the current zoom (at most a bar).
+v1.098: Capture window redone: MIDI notes and the sound buffer scroll past on one timeline, drag to choose a part and Keep this; buffer up to 5 minutes (1 by default), older sound stored smaller; the window never runs off the screen.
