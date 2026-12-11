@@ -24,3 +24,4 @@ v1.102 task ASM14: Speed ramp range much wider (~400x); Custom length in whole b
 v1.103 task ASM15: Automation editor Simplify is the last pipeline step; all controls keep working after Simplify, 0 restores the full shape
 v1.104: while you zoom or scroll the arrangement, the pan scopes, lights and the Mixer, meter and device drawing pause or slow down and catch up right after
 v1.105: device pictures and the Mixer draw about 30 times a second; Light mode at Lightest also switches off the light engine; View > Graphics Renderer can switch to the older renderer for a test (from the next start)
+v1.106: the track headers' pan scopes no longer measure the page on every tick (fewer style recalculations)
