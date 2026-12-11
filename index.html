@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.115',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.116',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -59579,7 +59579,7 @@ function pr3Hb(b,hs){if(UI.pr3Hm===false){if(b._hm){b._hm=0;b.style.removeProper
 function pr3HPk(u,ps,b){const ov=b._pv>=-.1;if(u._ov!==ov){u._ov=ov;u.classList.toggle('ov',ov)}
   if(UI.pr3Hm===false){if(u._hm){u._hm=0;for(const k of['top','height','background'])u.style.removeProperty(k)}u.style.display=ps?'':'none';if(ps)u.style.bottom=ps;return}
   if(u._d!==!!ps){u._d=!!ps;u.style.display=ps?'':'none'}if(!ps)return;if(!u._hm){u._hm=1;u.style.top='0';u.style.bottom='0';u.style.height='auto'}
-  let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0)){if(UI.pcuL1!==false)return;/* task PCU 15: the height comes from the ResizeObserver next frame */H=u.parentElement.clientHeight||0}
+  let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0)){if(UI.pcuL1!==false){u.style.background='transparent';u._b=null;return}/* task PCU 15: the height comes from the ResizeObserver next frame; task PCU 20: clear until then (was a white flash) */H=u.parentElement.clientHeight||0}
   const sc=window.devicePixelRatio||1,y0=parseFloat(ps)/100*H,ya=Math.round(y0*sc),yb=Math.max(ya+1,Math.round((y0+1.5)*sc)),c=ov?'#ff3b3b':'#fff',a=(ya/sc).toFixed(3),e=(yb/sc).toFixed(3);
   u.style.background='linear-gradient(to top,transparent '+a+'px,'+c+' '+a+'px,'+c+' '+e+'px,transparent '+e+'px)'}
 /* 13. Meters on every frame (8 Dec, Ilja: "the meters, I want it smoother"). Now that level bars and peak marks need no layer list
