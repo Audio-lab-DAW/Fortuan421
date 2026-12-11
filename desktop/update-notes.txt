@@ -33,3 +33,4 @@ v1.137 task MSQ 10: Large and Compact Mixer sizes stay locked (narrowing a Large
 v1.138 task MXC: all Mixer channel pictures draw into one shared canvas instead of one canvas per channel
 v1.139 task MXC 2: Mixer pan stereoscope screens draw into the shared Mixer canvas
 v1.140 task ASM19: Automation editor Bend is a 2D pad; Length and Cycles grey until a shape is picked
+v1.141: Push: the new octave number flashes on the pads after an octave change (panel too).

@@ -1,7 +1,7 @@
 // for: task PPV
 // NODE_PATH=/tmp/pw/node_modules node tools/edits/ppv_push_panel_test.js index.html [shot-dir]   (needs playwright and /usr/bin/google-chrome)
 const { chromium } = require('playwright');
-const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'window.__T={UI:()=>UI,S:()=>S,mk:(k,p)=>mkTrack(k,p),PR:()=>PR,prpS:()=>prpS(),P1M:()=>P1M};const PRP={');
+const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'window.__T={UI:()=>UI,S:()=>S,mk:(k,p)=>mkTrack(k,p),PR:()=>PR,prpS:()=>prpS(),P1M:()=>P1M,P1W:()=>P1W};const PRP={');
 const shots = process.argv[3] || '';
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
@@ -76,7 +76,11 @@ const shots = process.argv[3] || '';
   await pg.selectOption('#p1pWin .p1pT[data-t=sc] select[data-s=root]', '2'); await pg.waitForTimeout(150);
   R.rootSelect = await pg.evaluate(() => [document.querySelector('#p1pWin .p1pKb .on').dataset.v, document.querySelector('#p1pWin .p1pKey select').value].join());
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 55, 127]); __pf.msg(__d, [0xB0, 55, 0]) }); await pg.waitForTimeout(200);
-  R.octCounter = await pg.evaluate(() => [document.querySelector('#p1pWin [data-k=octc]').textContent, document.querySelectorAll('#p1pWin [data-k=octd] u').length, [...document.querySelectorAll('#p1pWin [data-k=octd] u')].findIndex(u => u.classList.contains('on'))].join());
+  R.octFlash = await pg.evaluate(async () => { const P1W = __T.P1W(); const g = () => { const L = []; for (let y = 7; y >= 0; y--) { let r = ''; for (let x = 0; x < 8; x++) { const v = P1W.sh.get(36 + y * 8 + x); r += v == null ? '.' : v === 0 ? ' ' : '#' } L.push(r) } return L };
+    await new Promise(r => setTimeout(r, 400)); __pf.msg(__d, [0xB0, 54, 127]); __pf.msg(__d, [0xB0, 54, 0]); await new Promise(r => setTimeout(r, 380)); const a = g(), cols = [...new Set([...P1W.sh.values()].filter(v => v))];
+    await new Promise(r => setTimeout(r, 600)); return { oct: document.querySelector('#p1pWin [data-k=octc]').textContent, grid: a, cols, after: P1W.sh.size, panelLit: [...document.querySelectorAll('#p1pWin .p1pPads i')].length } });
+  if (shots) await pg.screenshot({ path: shots + '/ppv-octflash.png' }).catch(() => {});
+    R.octCounter = await pg.evaluate(() => [document.querySelector('#p1pWin [data-k=octc]').textContent, document.querySelectorAll('#p1pWin [data-k=octd] u').length, [...document.querySelectorAll('#p1pWin [data-k=octd] u')].findIndex(u => u.classList.contains('on'))].join());
   R.power = await pg.evaluate(() => [...document.querySelectorAll('#p1pWin .p1pPw')].map(x => x.dataset.p + (x.classList.contains('on') ? ':on' : ':off')).join());
   if (shots) await pg.screenshot({ path: shots + '/ppv-scales.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) });
   await pg.click('#p1pWin .p1pk[data-a=accent]'); R.accent = await pg.evaluate(() => !!__d.p1.accent);
