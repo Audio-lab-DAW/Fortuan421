@@ -15,3 +15,4 @@ v1.119: the Mixer's scrolling waves glide at the full frame rate
 v1.120 task SSE 5: stereoscopes move on every frame (in-between frames from the last reading, no extra reads)
 v1.121: fix for the Mixer's gliding waves (a new channel could stop the Mixer drawing)
 v1.122: after Stop the levels, Mixer waves and stereoscopes run out at full speed for 3 s (moving the arrangement ends it at once)
+v1.123 task ASM16: Automation editor: bars from playhead (renamed), playhead blink, live follow, range box on the arrangement
