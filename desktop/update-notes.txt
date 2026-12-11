@@ -45,3 +45,4 @@ v1.149: Push Strum (arpeggiator page, 8th knob); Scales chord text in capitals w
 v1.150: Push Scales page: chord setting on the bottom row, inversion above once on, capitals only while touching the 9th knob.
 v1.151: Push Device + Select on an instrument puts it on the selected instrument track instead of a new track.
 v1.152: Push Scales page: holding Shift shows INVERSION on the 9th knob's row; clearer Inversion text.
+v1.153: Push Scales: knob touch = chord text in capitals, Shift + touch = inversion too and the panel shows the inversion shape.
