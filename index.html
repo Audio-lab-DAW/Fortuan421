@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.096',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.097',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -59110,6 +59110,23 @@ function mwgPump(){try{if(!mwgOn()||typeof play!=='object'||!play.on||!ctx){MWG.
 {const f=()=>{requestAnimationFrame(f);mwgPump()};requestAnimationFrame(f);setInterval(mwgPump,100)}
 window.MWG_HOOKS={st:MWG,pump:mwgPump};
 /* ===== end task MWG ===== */
+/* ===== task MQZ (11 Dec 2026, Ilja: "the map ... is all the way compressed to the top. Should be able to see the whole map at all
+   times"). With the automation strip on (#mapw.lfauOn) the Map canvas had height:auto. A canvas is a replaced element, so an auto
+   height is its own backing size, not the box: the Map was exactly as tall as its last drawing, and once one drawing came out small
+   (a resize, the strip hidden or re-laid out at that moment) it stayed small for good, the whole Map squashed into the top band.
+   The automation strip also sat at the top (a top:0 rule won over bottom:0) instead of under the Map.
+   Now the Map's height comes from its box (top 0, 26 px left for the strip at the bottom), and a check twice a second redraws the
+   Map at its real size if its picture and its box ever differ. ===== */
+{const st=document.createElement('style');st.textContent='html body #mapw.lfauOn .cv>#map{top:0!important;bottom:26px!important;height:calc(100% - 26px)!important}'+
+ 'html body #mapw.lfauOn .cv>#lfAu{top:auto!important;bottom:0!important;height:26px!important}';document.head.appendChild(st)}
+const MQZ={heal:0,sig:'',n:0};
+function mqzCheck(){try{const m=document.getElementById('map');if(!m||!m.isConnected)return;const cv=m.parentElement,mw=document.getElementById('mapw');if(!cv||!mw||mw.hidden)return;
+  const ch=m.clientHeight,cw=m.clientWidth;if(!ch||!cw||!cv.clientHeight)return;const d=(window.devicePixelRatio||1)*ZOOM,
+   want=cv.clientHeight-(mw.classList.contains('lfauOn')?26:0),bad=Math.abs(ch-want)>2||Math.abs(m.height-ch*d)>2+d||Math.abs(m.width-cw*d)>2+d;
+  if(!bad){MQZ.sig='';return}const sg=[ch,cw,m.height,m.width,want].join();if(sg===MQZ.sig&&MQZ.n>=2)return;/* the same mismatch: try twice, then leave it (no endless refits) */MQZ.n=sg===MQZ.sig?MQZ.n+1:1;MQZ.sig=sg;MQZ.heal++;FITV++;MAPK='';dirty=true}catch(e){}}
+setInterval(mqzCheck,500);
+window.MQZ_HOOKS={st:MQZ,check:mqzCheck};
+/* ===== end task MQZ ===== */
 /* ===== task API 29a (7 Dec 2026, speed row 29, tools/perf/api/api29a.py): glass engines timed on the graphics card while a performance
    report records (EXT_disjoint_timer_query_webgl2, one query per render; nothing when not recording); the report gets a part
    'GLASS ON THE GRAPHICS CARD'. Engines made before this block (the arrangement's) are wrapped when a recording starts. ===== */

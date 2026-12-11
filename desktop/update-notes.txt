@@ -1,3 +1,4 @@
+v1.097 Map: it can no longer end up squashed into a thin band at the top. It always fills its space, and the automation strip now sits under it instead of over its top.
 1.094: Update window: a long change list scrolls inside its own box, with a visible scrollbar and the number of changes.
 1.093: Update windows: large faded logo behind, every change since your version listed in full, Updates window simpler with Revert to older version.
 1.092: The update window is redone: new logo, "New update available", Update now saves your songs quietly and reopens them, no question.
