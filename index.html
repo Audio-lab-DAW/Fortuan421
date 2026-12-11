@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.104',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.105',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -59088,6 +59088,9 @@ function pcuMemLines(){if(UI.pcuMem===false)return[];const t0=performance.now(),
 function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}return performance.now()-PCUG.t<300}window.pcuGest=pcuGest;
 function pcuThr(f,ms){let lt=0;return function(){if(pcuGest()){const n=performance.now();if(n-lt<ms){PCUG.skip++;return}lt=n}else lt=0;return f.apply(this,arguments)}}
 function pcuSkip(f){return function(){if(pcuGest()){PCUG.skip++;return}return f.apply(this,arguments)}}
+/* task PCU 11: ambient pictures at most ~30 a second */function pcuCap(f,ms){let lt=0;return function(){let off=false;try{off=UI.pcuCap===false}catch(e){}const n=performance.now();if(!off&&lt&&n>lt&&n-lt<ms)return;lt=n;return f.apply(this,arguments)}}
+drawMixer=pcuCap(drawMixer,31);drawViz=pcuCap(drawViz,31);
+(function(){const st=document.createElement('style');st.id='pcuMinCss';st.textContent='body.fxmin i[class^=lsp]{display:none!important}';document.head.appendChild(st)})();
 drawMixer=pcuThr(drawMixer,120);trackMeters=pcuThr(trackMeters,120);drawViz=pcuThr(drawViz,120);ufScTick=pcuSkip(ufScTick);w9PanDraw=pcuSkip(w9PanDraw);lfT1Fade=pcuSkip(lfT1Fade);
 function pr2Download(fn,txt){try{const u=URL.createObjectURL(new Blob([txt],{type:'text/plain'})),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},8000)}catch(e){}}
 const pr2F=(v,d)=>v==null||!isFinite(v)?'–':(+v).toFixed(d==null?1:d);
@@ -61453,7 +61456,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    const nw=performance.now(),fade=(typeof UI!=='undefined'&&UI.pr3Lf===false)||(fresh.length<=24&&nw-(room.addT||0)>400);room.addT=nw;
    if(fade){for(const n of fresh)n.classList.add('lspN');setTimeout(()=>{for(const n of fresh)n.classList.remove('lspN')},260)}}}
  function lspDirty(){for(const r of ROOMS)r.flatDirty=true;lspSoon()}
- function lspPass(){if(window.pcuGest&&pcuGest()){tA=(window.pcuFirst||requestAnimationFrame)(lspPass);return}/* task PCU 10 */tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
+ function lspPass(){if(document.body.classList.contains('fxmin')){tA=0;return}/* task PCU 11: no lights in Lightest */if(window.pcuGest&&pcuGest()){tA=(window.pcuFirst||requestAnimationFrame)(lspPass);return}/* task PCU 10 */tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  /* a change is taken up in the very next frame (a fader cap being dragged is followed at the screen's own rate), and once more when a short motion has ended */
  /* task LSP 8: only the room where something changed is worked through; a click, a key, a resize or a new look goes round all of them */
  function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=(window.pcuFirst||requestAnimationFrame)(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
