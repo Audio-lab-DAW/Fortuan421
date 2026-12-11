@@ -38,3 +38,15 @@ function tlPlay(c,k){const pts=c.env[k],pc=c.envCov&&c.envCov[k]?tlPieces(c,k):n
   if(pc){const d=ENVDEF[k],r=[];pc.forEach((g,i)=>{const nx=pc[i+1];if(!(i===0&&g.s<=1e-6)&&!(i>0&&g.s-pc[i-1].e<=3e-4))r.push({b:g.s-1e-4,v:d});r.push({b:g.s,v:g.pts[0].v},...g.pts,{b:g.e,v:g.pts[g.pts.length-1].v});if(!(nx&&nx.s-g.e<=3e-4)&&!(i===pc.length-1&&g.e>=c.len-1e-6))r.push({b:g.e+1e-4,v:d})});return r;}
   if(!c.envBox||!c.envBox[k]||!pts.length)return pts;const B=tlBox(c,k);if(B.s<=1e-6&&B.e>=c.len-1e-6)return pts;const d=ENVDEF[k],r=[];
   if(B.s>1e-6)r.push({b:B.s-1e-4,v:d});r.push({b:B.s,v:pts[0].v},...pts);if(B.e<c.len-1e-6)r.push({b:B.e,v:pts[pts.length-1].v},{b:B.e+1e-4,v:d});return r}
+/* a clip changed (Ilja, 11 Dec): every place that copies envelopes between clips (linked repeats, same-clip copies, the Automation editor's copies, split, duplicate) also carries the block and the cover pieces,
+   so a copy never keeps the old clip's pieces and blocks (they stacked into overlapping envelopes) */
+function tlCopyExtra(src,dst,k,sh){sh=sh||0;const R=v=>Math.round((v+sh)*1e6)/1e6,sb=src.envBox&&src.envBox[k],sc=src.envCov&&src.envCov[k];
+  if(dst.envCov){delete dst.envCov[k];if(!Object.keys(dst.envCov).length)delete dst.envCov}
+  if(sb)(dst.envBox=dst.envBox||{})[k]={s:R(sb.s),e:R(sb.e)};else if(dst.envBox){delete dst.envBox[k];if(!Object.keys(dst.envBox).length)delete dst.envBox}
+  if(sc&&sc.length)(dst.envCov=dst.envCov||{})[k]=sc.map(x=>{const y=JSON.parse(JSON.stringify(x));if(y.by===src.id)y.by=dst.id;y.s=R(y.s);y.e=R(y.e);if(y.ob){y.ob.s=R(y.ob.s);y.ob.e=R(y.ob.e)}for(const q of y.dots||[])q.b=R(q.b);if(y.ed&&typeof y.ed.b==='number')y.ed.b=R(y.ed.b);return y})}
+/* the clip selection outline is colour aware (Ilja, 11 Dec): the theme's selection colour, unless the clip itself is close to it (a blue clip), then amber, or white when that is close too */
+const TLSELM=new Map();
+function tlClipSel(col){const base=lkT().sel,key=col+'|'+base;let r=TLSELM.get(key);if(r)return r;
+  const rgb=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return null;const n=parseInt(m[1],16);return[n>>16,n>>8&255,n&255]},dist=(a,b)=>Math.sqrt(2*(a[0]-b[0])**2+4*(a[1]-b[1])**2+3*(a[2]-b[2])**2),cr=rgb(col);let pick=base;
+  if(cr){for(const h of[base,'#ffc857','#ffffff']){const q=rgb(h);if(!q||dist(cr,q)>=230){pick=h;break}pick=h}}
+  const q=rgb(pick)||[76,141,255];r={c:pick,g:a=>'rgba('+q.join(',')+','+a+')'};if(TLSELM.size>200)TLSELM.clear();TLSELM.set(key,r);return r}

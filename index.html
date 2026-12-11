@@ -5004,6 +5004,18 @@ function tlPlay(c,k){const pts=c.env[k],pc=c.envCov&&c.envCov[k]?tlPieces(c,k):n
   if(pc){const d=ENVDEF[k],r=[];pc.forEach((g,i)=>{const nx=pc[i+1];if(!(i===0&&g.s<=1e-6)&&!(i>0&&g.s-pc[i-1].e<=3e-4))r.push({b:g.s-1e-4,v:d});r.push({b:g.s,v:g.pts[0].v},...g.pts,{b:g.e,v:g.pts[g.pts.length-1].v});if(!(nx&&nx.s-g.e<=3e-4)&&!(i===pc.length-1&&g.e>=c.len-1e-6))r.push({b:g.e+1e-4,v:d})});return r;}
   if(!c.envBox||!c.envBox[k]||!pts.length)return pts;const B=tlBox(c,k);if(B.s<=1e-6&&B.e>=c.len-1e-6)return pts;const d=ENVDEF[k],r=[];
   if(B.s>1e-6)r.push({b:B.s-1e-4,v:d});r.push({b:B.s,v:pts[0].v},...pts);if(B.e<c.len-1e-6)r.push({b:B.e,v:pts[pts.length-1].v},{b:B.e+1e-4,v:d});return r}
+/* a clip changed (Ilja, 11 Dec): every place that copies envelopes between clips (linked repeats, same-clip copies, the Automation editor's copies, split, duplicate) also carries the block and the cover pieces,
+   so a copy never keeps the old clip's pieces and blocks (they stacked into overlapping envelopes) */
+function tlCopyExtra(src,dst,k,sh){sh=sh||0;const R=v=>Math.round((v+sh)*1e6)/1e6,sb=src.envBox&&src.envBox[k],sc=src.envCov&&src.envCov[k];
+  if(dst.envCov){delete dst.envCov[k];if(!Object.keys(dst.envCov).length)delete dst.envCov}
+  if(sb)(dst.envBox=dst.envBox||{})[k]={s:R(sb.s),e:R(sb.e)};else if(dst.envBox){delete dst.envBox[k];if(!Object.keys(dst.envBox).length)delete dst.envBox}
+  if(sc&&sc.length)(dst.envCov=dst.envCov||{})[k]=sc.map(x=>{const y=JSON.parse(JSON.stringify(x));if(y.by===src.id)y.by=dst.id;y.s=R(y.s);y.e=R(y.e);if(y.ob){y.ob.s=R(y.ob.s);y.ob.e=R(y.ob.e)}for(const q of y.dots||[])q.b=R(q.b);if(y.ed&&typeof y.ed.b==='number')y.ed.b=R(y.ed.b);return y})}
+/* the clip selection outline is colour aware (Ilja, 11 Dec): the theme's selection colour, unless the clip itself is close to it (a blue clip), then amber, or white when that is close too */
+const TLSELM=new Map();
+function tlClipSel(col){const base=lkT().sel,key=col+'|'+base;let r=TLSELM.get(key);if(r)return r;
+  const rgb=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return null;const n=parseInt(m[1],16);return[n>>16,n>>8&255,n&255]},dist=(a,b)=>Math.sqrt(2*(a[0]-b[0])**2+4*(a[1]-b[1])**2+3*(a[2]-b[2])**2),cr=rgb(col);let pick=base;
+  if(cr){for(const h of[base,'#ffc857','#ffffff']){const q=rgb(h);if(!q||dist(cr,q)>=230){pick=h;break}pick=h}}
+  const q=rgb(pick)||[76,141,255];r={c:pick,g:a=>'rgba('+q.join(',')+','+a+')'};if(TLSELM.size>200)TLSELM.clear();TLSELM.set(key,r);return r}
 const crvC=f=>{f=clamp(f,.03,.97);if(Math.abs(f-.5)<.015)return 0;const pw=f<.5?Math.log(f)/Math.log(.5):Math.log(1-f)/Math.log(.5);const c=clamp((pw-1)/4,0,1);return f<.5?c:-c};
 function envTrace(g,pts,px,py){for(let i=0;i<pts.length;i++){const q=pts[i],p=pts[i-1];if(p&&(p.c||p.s)){const n=p.s?tlN(px(q.b)-px(p.b)):14;for(let k=1;k<n;k++){const t=k/n;g.lineTo(px(p.b+(q.b-p.b)*t),py(p.v+(q.v-p.v)*tlF(t,p)))}}g.lineTo(px(q.b),py(q.v))}}
 function envHandles(g,pts,px,py,col,minW,sel){const lfHa=clamp((V.ppb-10)/10,0,1);if(lfHa<=0)return;const lfHs=Math.min(3.6,lfAutoDot().r*1.15);g.save();g.globalAlpha*=lfHa;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if((z.b-a.b)*V.ppb<minW)continue;if(sel&&!(sel.has(a)||sel.has(z)))continue;const x=px((a.b+z.b)/2),y=py(a.v+(z.v-a.v)*tlF(.5,a));g.beginPath();g.moveTo(x,y-lfHs);g.lineTo(x+lfHs,y);g.lineTo(x,y+lfHs);g.lineTo(x-lfHs,y);g.closePath();g.fillStyle=a.c?col:'rgba(10,11,15,.85)';g.fill();g.strokeStyle=col;g.lineWidth=1;g.stroke()}g.restore()}
@@ -6543,7 +6555,7 @@ function drawClip(g,t,c,G,w){
     if(hov&&G.bh>=24){g.fillStyle='#fff';const tri=(x0,dir)=>{g.beginPath();g.moveTo(x0,G.by+1);g.lineTo(x0+dir*8,G.by+1);g.lineTo(x0,G.by+9);g.closePath();g.fill()};tri(G.x+fi,1);tri(G.x+G.w-fo,-1);
       const gy=gainY(G,c.gain||0);g.fillRect(G.x+G.w/2-3.5,gy-3.5,7,7);if(c.gain){g.font='600 10px Inter,system-ui,sans-serif';g.fillText((c.gain>0?'+':'')+c.gain.toFixed(1)+' dB',G.x+G.w/2+7,gy+3.5)}}}
   g.restore();
-  if(sel){rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,CR);g.strokeStyle=lkSel(.22);g.lineWidth=4;g.stroke();g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=2.6;g.stroke();g.strokeStyle=lkT().sel;g.lineWidth=1.4;g.stroke()}else if(!thin){g.strokeStyle=shade(col,-.45);g.globalAlpha=.6;g.lineWidth=1;rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.stroke();g.globalAlpha=1}
+  if(sel){const SCL=tlClipSel(col);rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,CR);g.strokeStyle=SCL.g(.22);g.lineWidth=4;g.stroke();g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=2.6;g.stroke();g.strokeStyle=SCL.c;g.lineWidth=1.4;g.stroke()}else if(!thin){g.strokeStyle=shade(col,-.45);g.globalAlpha=.6;g.lineWidth=1;rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.stroke();g.globalAlpha=1}
 }
 let ARRC=null,ARRWH=null,MAPC=null,BOOTF=null,DPX=1,SELR=null,SELCS=new Set(),PREVMAP=null,PREVT=null,RS=null,RSEND=0;
 const rowsOf=(r0,r1)=>S.tracks.slice(Math.max(0,Math.min(r0,r1)),Math.max(r0,r1)+1);
@@ -7030,8 +7042,9 @@ function splitClip(t,c,b){const loc=b-c.start;if(loc<=.01||loc>=c.len-.01)return
   const c2=JSON.parse(JSON.stringify(c));c2.id=rid();c2.start=b;c2.len=c.len-loc;c2.off=c.off+loc;c.len=loc;
   if(!c.notes){c.fo=0;c2.fi=0;c.fi=Math.min(c.fi||0,loc);c2.fo=Math.min(c2.fo||0,c2.len)}
   for(const k in c.env||{}){const pts=c.env[k],v=envAt(pts,loc,ENVDEF[k]);if(!pts.length)continue;c.env[k]=pts.filter(q=>q.b<loc).concat([{b:loc,v}]);c2.env[k]=[{b:0,v}].concat(pts.filter(q=>q.b>loc).map(q=>({b:q.b-loc,v:q.v})))}
+  delete c.envCov;delete c.envBox;delete c2.envCov;delete c2.envBox;/* task TLA: blocks and cover ranges belong to the unsplit clip */
   t.clips.push(c2);return true}
-function dupClip(t,c){const k=JSON.parse(JSON.stringify(c));k.id=rid();k.start=c.start+c.len;t.clips.push(k);selC=k.id}
+function dupClip(t,c){const k=JSON.parse(JSON.stringify(c));k.id=rid();for(const q in k.envCov||{})for(const x of k.envCov[q])if(x.by===c.id)x.by=k.id;k.start=c.start+c.len;t.clips.push(k);selC=k.id}
 async function renameClip(c){const v=await askText('Rename clip',c.name);if(v&&v!==c.name){pushUndo();c.name=v.slice(0,40);changed(false)}}
 function envItems(c){const tt=S.tracks.find(t=>t.clips.includes(c));return[{label:'Automation editor…',sub:'shapes, waves, Simplify',act:()=>openEnvEditor(tt,c)},...ENVK.map(k=>({label:'Envelope: '+ENVNAME[k],check:(tt.lanes||[]).includes(k),dot:dsAutoCol(k),act:()=>{pushUndo();c.env=c.env||{};c.env[k]=c.env[k]||[];tt.lanes=tt.lanes||[];tt.lanes=tt.lanes.includes(k)?tt.lanes.filter(q=>q!==k):[...tt.lanes,k];renderHeaders();changed(false)}}))]}
 /* ---------- Audio → MIDI converter ---------- */
@@ -8752,7 +8765,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.196',BUILD='11 December 2026';
+const VERSION='1.197',BUILD='11 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -38905,7 +38918,7 @@ function uvEwSync(pref){if(!uvEwOpen()||UVEW.busy)return 0;if(UVEW.S!==S){uvEwRe
   let src=null,ks=null;for(const c of[pref,ENVW.c,...G.map(x=>x.c)]){if(!c||!UVEW.ids.includes(c.id))continue;const b=UVEW.base.get(c.id);if(!b)continue;const d=uvEwDiff(b,uvEwSnap(c));if(d.length){src=c;ks=d;break}}
   let n=0;if(src){UVEW.busy=true;try{for(const{t,c:d}of G){if(d===src)continue;const sh=(+src.off||0)-(+d.off||0);d.env=d.env&&typeof d.env==='object'?d.env:{};
       for(const k of ks){if(k.startsWith('off:')){const q=k.slice(4);d.envOff=d.envOff||{};d.envOff[q]=!!(src.envOff&&src.envOff[q]);continue}
-        const p=(src.env||{})[k];d.env[k]=Array.isArray(p)?p.map(q=>Object.assign({},q,{b:Math.round((q.b+sh)*1e6)/1e6})):[];try{uvATouch(k,t)}catch(e){}}
+        const p=(src.env||{})[k];d.env[k]=Array.isArray(p)?p.map(q=>Object.assign({},q,{b:Math.round((q.b+sh)*1e6)/1e6})):[];if(typeof tlCopyExtra==='function')tlCopyExtra(src,d,k,sh);try{uvATouch(k,t)}catch(e){}}
       if(d.link&&LK.base.has(d.id))LK.base.set(d.id,lkSnap(d));n++}}finally{UVEW.busy=false}dirty=true}
   uvEwBase(G);return n}
 {const _c=changed;changed=function(){const r=_c.apply(this,arguments);try{if(uvEwOpen())uvEwSync(typeof ad!=='undefined'&&ad&&ad.c);else if(UVEW.base.size){UVEW.base.clear();UVEW.ids=[]}}catch(e){console.error('task UV EV1',e)}uvEwPaint();return r}}
@@ -42435,7 +42448,7 @@ function lkCopyTo(src,dst,what){
   if(what.n){const ks=src.notes?LK.MIDI:LK.AUD;for(const k of ks){if(src[k]===undefined){delete dst[k];continue}
     const v=JSON.parse(lkJ(src[k]));if(k==='notes'&&Array.isArray(dst.notes)){dst.notes.splice(0,dst.notes.length,...v)}else dst[k]=v}}
   if(what.e){const sh=(+src.off||0)-(+dst.off||0),E={};for(const k in src.env||{}){const p=src.env[k];if(Array.isArray(p))E[k]=p.map(q=>Object.assign({},q,{b:Math.round((q.b+sh)*1e6)/1e6}))}
-    const keep=dst.env&&typeof dst.env==='object'?dst.env:{};for(const k of Object.keys(keep))if(!(k in E))keep[k]=[];for(const k in E)keep[k]=E[k];dst.env=keep}}
+    const keep=dst.env&&typeof dst.env==='object'?dst.env:{};for(const k of Object.keys(keep))if(!(k in E))keep[k]=[];for(const k in E)keep[k]=E[k];dst.env=keep;for(const k of Object.keys(keep))if(typeof tlCopyExtra==='function')tlCopyExtra(src,dst,k,sh)}}
 /* check some linked clips against their baselines; an edited one is copied into its group */
 function lkCheck(list){if(LK.S!==S){lkBaseAll();return 0}let n=0;
   for(const c of list){if(!c||!c.link)continue;LK.n.check++;const b=LK.base.get(c.id),now=lkSnap(c);if(!b){LK.base.set(c.id,now);continue}
@@ -60810,7 +60823,7 @@ function asmCS(W,r){const e=1e-6;return(W.t.clips||[]).filter(c=>c.start<r.b-e&&
 function asmGrp(W,c){W.gc=W.gc||new Map();if(!W.gc.has(c.id))W.gc.set(c.id,(typeof uvEwGroup==='function'?uvEwGroup(c):[]).filter(x=>x.c!==c));return W.gc.get(c.id)}
 function asmArr(W){if(W.ec){const r=asmRange();W.cs=asmCS(W,r);const o=[];for(const c of W.cs)for(const q of(c.env&&c.env[W.ek]||[]))o.push({...q,b:q.b+c.start});return o}S.pauto=S.pauto||{};return S.pauto[W.id]||(S.pauto[W.id]=[])}
 function asmTouch(id){const t=paOwner(id);uvATouch('p:'+id,t);dirty=true;changed(false)}
-function asmSetRep(W,c,d,t){const sh=(+c.off||0)-(+d.off||0);d.env=d.env||{};d.env[W.ek]=(c.env&&c.env[W.ek]||[]).map(q=>({...q,b:Math.round((q.b+sh)*1e6)/1e6}));try{uvATouch(W.ek,t)}catch(e){}}
+function asmSetRep(W,c,d,t){const sh=(+c.off||0)-(+d.off||0);d.env=d.env||{};d.env[W.ek]=(c.env&&c.env[W.ek]||[]).map(q=>({...q,b:Math.round((q.b+sh)*1e6)/1e6}));if(typeof tlCopyExtra==='function')tlCopyExtra(c,d,W.ek,sh);try{uvATouch(W.ek,t)}catch(e){}}
 function asmCommit(W,L){if(W.ec){const e=1e-6,def=asmDef(W),done=new Set((W.cs||[]).map(c=>c.id));
     for(const c of W.cs||[]){const a=c.start,z=a+c.len;let pts=L.filter(q=>q.b>=a-e&&q.b<=z+e);if(!pts.length)continue;if(pts[0].b>a+e)pts.unshift({b:a,v:envAt(L,a,def)});if(pts[pts.length-1].b<z-e)pts.push({b:z,v:envAt(L,z,def)});
       c.env=c.env||{};/* rewriting the dots in place: leftover cover pieces / block of an older drag would cut them into stacked envelopes */W.oc=W.oc||new Map();if(!W.oc.has(c.id))W.oc.set(c.id,{cov:c.envCov&&c.envCov[W.ek]?JSON.parse(JSON.stringify(c.envCov[W.ek])):null,box:c.envBox&&c.envBox[W.ek]?{...c.envBox[W.ek]}:null});if(c.envCov)delete c.envCov[W.ek];if(c.envBox)delete c.envBox[W.ek];c.env[W.ek]=pts.map(q=>({...q,b:Math.max(0,Math.min(c.len,q.b-a))}))}
