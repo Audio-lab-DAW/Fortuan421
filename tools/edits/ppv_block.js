@@ -438,7 +438,10 @@ function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;c
   const hs=[];for(const[k,L]of LIVE)if(typeof k==='string'&&k.startsWith('p1:')&&L&&L.p!=null)hs.push((L.p|0)+24);/* PCH 4: every note the pads sound, chord notes too */const ar=PRP.on?PRP.now.map(q=>q+24):[],all=hs.concat(ar);
   let base=root;if(all.length){const lo=Math.min(...all);base=lo-(((lo-root)%12)+12)%12}
   const pos=m=>root+((m-base)%24+24)%24,PH=new Set(hs.map(pos)),PA=new Set(ar.map(pos));
-  const sig=['sc',root,PR.scale,W,Hc,dpr,[...PH].join('.'),[...PA].join('.')].join();
+  /* PCH 7: Shift + 9th knob held on the Push: the root chord in the chosen inversion, in blue, so the shapes can be stepped through */
+  let PV=new Set(),ivn='';{const dv=p1pDev();if(dv&&dv.p1&&dv.p1.pchV&&pchCfg().ch){const c=pchCfg(),iv=c.inv==='a'?0:c.inv|0,ns=pchChord(72+root,iv),lo=Math.min(...ns),b0=lo-(((lo-root)%12)+12)%12;
+    PV=new Set(ns.map(m=>root+((m-b0)%24+24)%24));ivn=pchNm()+' · inversion: '+pchInvNm(c.inv)}}
+  const sig=['sc',root,PR.scale,W,Hc,dpr,[...PH].join('.'),[...PA].join('.'),[...PV].join('.'),ivn].join();
   {const cap=B.querySelector('.p1pScr [data-k="cap"]');if(cap)p1pTxt(cap,'')}if(P1P.sig.cv===sig)return;P1P.sig.cv=sig;P1P.scv=1;P1P.geo=null;
   cv.width=Math.round(W*dpr);cv.height=Math.round(Hc*dpr);const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,Hc);
   const isB=n=>[1,3,6,8,10].includes(((n%12)+12)%12),inS=n=>sc.includes((((n-root)%12)+12)%12);
@@ -448,10 +451,10 @@ function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;c
     if(on){g.fillStyle=rt?'#2a1106':am(.9);g.fillText(P1.NN[((n%12)+12)%12],x+kw/2,yB-5)}});
   whites.forEach((n,i)=>{const b=n+1;if(!isB(b)||b>=root+25)return;const x=x0+(i+1)*kw-kw*.32,on=inS(b),rt=((b-root)%12)===0;
     g.fillStyle='#2a1106';g.fillRect(x-1,yT,kw*.64+2,bh+1);g.fillStyle=rt?am(.95):on?am(.6):am(.14);g.fillRect(x,yT,kw*.64,bh)});
-  if(PH.size||PA.size){const col=n=>PA.has(n)?'#f5c84c':PH.has(n)?'#5cff8a':null;
+  if(PH.size||PA.size||PV.size){const col=n=>PA.has(n)?'#f5c84c':PH.has(n)?'#5cff8a':PV.has(n)?'#4cc9f0':null;
     whites.forEach((n,i)=>{const c=col(n);if(!c)return;const x=x0+i*kw;g.fillStyle=c;g.fillRect(x+1,yB-(yB-yT)*.3,kw-2,(yB-yT)*.3);g.fillStyle='#07140b';g.fillText(P1.NN[((n%12)+12)%12],x+kw/2,yB-5)});
     whites.forEach((n,i)=>{const b=n+1,c=col(b);if(!c||!isB(b))return;const x=x0+(i+1)*kw-kw*.32;g.fillStyle=c;g.fillRect(x,yT+bh*.55,kw*.64,bh*.45)})}
-  g.textAlign='left';g.fillStyle=am(.9);g.fillText(P1.NN[root]+' '+PR.scale+'  ·  '+sc.length+' notes',x0,Hc-2)}
+  g.textAlign='left';g.fillStyle=am(.9);g.fillText(ivn||P1.NN[root]+' '+PR.scale+'  ·  '+sc.length+' notes',x0,Hc-2)}
 /* task PPV 11b (Ilja, 11 Dec 16:38): Scales is a view. With its page up, Note, Session or any other mode button leaves it for that mode
    (the scale and layout stay as they are); Repeat already goes straight to the arpeggiator (PPV 8) and Note leaves the arpeggiator page (PRP). */
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
@@ -538,9 +541,11 @@ function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+
      while the 9th knob is touched */
   else{let tc=false;try{tc=!!(d.p1g&&p1gAct(d)==='master')}catch(e){}const U=x=>tc?x.toUpperCase():x;
    /* PCH 6 (Ilja, 18:03): holding Shift swaps the knob to the inversion: the bottom row then names it in capitals, the row above says how */
-   let sh=false;try{sh=!!(c.ch&&p1b(d).shift)}catch(e){}
-   if(i===2)txt=''.padEnd(51)+(!c.ch?'':sh?'Shift + turn:':U('Inversion: '+pchInvNm(c.inv))).padEnd(16).slice(0,16)+'|';
-   else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+(sh?('INVERSION: '+pchInvNm(c.inv).toUpperCase()+' '):U('Chords: '+pchNm()+' ')).padEnd(15,'-').slice(0,15)+'-+'}}return _l.call(this,d,i,txt)}}
+   /* PCH 7 (Ilja, 18:06): touching the knob = the chord text in capitals; Shift + touching = the inversion text too, and the panel's
+      screen shows the chord in that inversion while it is stepped */
+   let sh=false;try{sh=!!(c.ch&&p1b(d).shift)}catch(e){}const iv=tc&&sh;if(st.pchV!==iv){st.pchV=iv;try{p1pSoon()}catch(e){}}
+   if(i===2)txt=''.padEnd(51)+(!c.ch?'':(iv?x=>x.toUpperCase():x=>x)('Inversion: '+pchInvNm(c.inv))).padEnd(16).slice(0,16)+'|';
+   else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+U('Chords: '+pchNm()+' ').padEnd(15,'-').slice(0,15)+'-+'}}return _l.call(this,d,i,txt)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const r=_m.apply(this,arguments);try{if(d&&d.p1&&d.p1.scales&&a&&(a[0]&0xf0)===0xB0&&a[1]===P1.CC.shift&&pchCfg().ch)p1Disp(d)}catch(e){}return r}}
 {const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&d.p1.scales)return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
