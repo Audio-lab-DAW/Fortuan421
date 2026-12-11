@@ -43,3 +43,4 @@ v1.147: Piano roll keys light up for the notes you play live (any controller, ch
 v1.148: Push chords inside Scales: 9th knob on the Scales page, Shift = inversion incl. Auto voice leading; pads flash, screen shows it; panel Chords/Inversion/Voicing.
 v1.149: Push Strum (arpeggiator page, 8th knob); Scales chord text in capitals with a pointer to the 9th knob; panel screen shows all chord notes.
 v1.150: Push Scales page: chord setting on the bottom row, inversion above once on, capitals only while touching the 9th knob.
+v1.151: Push Device + Select on an instrument puts it on the selected instrument track instead of a new track.
