@@ -33,6 +33,10 @@ const shots = process.argv[3] || '';
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 50, 127]); __pf.msg(__d, [0xB0, 50, 0]) }); await pg.waitForTimeout(80);
   R.noteKeepsScales = await pg.evaluate(() => [__d.p1.scales, !!__d.p1.scOn].join());
   await sc(); await pg.waitForTimeout(80); R.scalesBackToView = await pg.evaluate(() => [__d.p1.scales, !!__d.p1.scOn].join());
+  // task P1S: played pads light up on the scale piano, live
+  const lit = () => pg.evaluate(() => { const c = document.querySelector('#p1pWin .p1pScr canvas'); if (!c || !c.width) return -1; const D = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < D.length; i += 4) if (D[i + 1] > 200 && D[i + 2] < 160 && (D[i] < 120 || D[i] > 230)) n++; return n });
+  const l0 = await lit(); await pg.evaluate(() => { __pf.msg(__d, [0x90, 52, 100]); __pf.msg(__d, [0x90, 54, 100]) }); await pg.waitForTimeout(150); const l1 = await lit(); if (shots) await pg.screenshot({ path: shots + '/ppv-played.png', clip: await pg.evaluate(() => { const r = document.querySelector('#p1pWin .p1pScr').getBoundingClientRect(); return { x: r.x - 4, y: r.y - 4, width: r.width + 8, height: r.height + 8 } }) });
+  await pg.evaluate(() => { __pf.msg(__d, [0x80, 52, 0]); __pf.msg(__d, [0x80, 54, 0]) }); await pg.waitForTimeout(150); R.playedOnScale = [l0, l1 > l0 + 50, await lit() === l0];
   await rep(); await pg.waitForTimeout(80);
   R.scalesToRepeat = await pg.evaluate(() => [__d.p1.scales, PRP.on, PRP.pg, !!__d.p1.scOn].join());
   await sc(); await pg.waitForTimeout(80); await sc(); await pg.waitForTimeout(80);
