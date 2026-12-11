@@ -67,7 +67,7 @@ function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+(1
   return out}
 function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
 function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y,Z=tlHK(),K=Z.k;if(Z.a<=0&&!on)return;g.save();g.globalAlpha=on?1:Z.a;
-  g.beginPath();g.moveTo(x+4.5*K,y);g.lineTo(H.fx-2,H.fy);g.strokeStyle=col;g.lineWidth=1.2;g.stroke();g.translate(x,y);g.scale(K,K);
+  /* no stub line to the first dot (Ilja, 11 Dec): only the handle */g.translate(x,y);g.scale(K,K);
   g.beginPath();g.roundRect?g.roundRect(-4.5,-8,9,16,4):g.rect(-4.5,-8,9,16);g.fillStyle=on?col:col+'33';g.fill();g.strokeStyle=col;g.lineWidth=1.2;g.stroke();
   g.beginPath();g.moveTo(-2.2,-2.5);g.lineTo(0,-4.8);g.lineTo(2.2,-2.5);g.moveTo(-2.2,2.5);g.lineTo(0,4.8);g.lineTo(2.2,2.5);g.strokeStyle=on?'#14151a':col;g.lineWidth=1.3;g.stroke();g.scale(1/K,1/K);g.translate(-x,-y);
   if(on&&TL.T.lab){g.font='600 10px Inter,system-ui,sans-serif';g.textBaseline='middle';const tw=g.measureText(TL.T.lab).width+8;g.fillStyle='rgba(14,15,20,.92)';g.fillRect(x-tw-8,y-7,tw,14);g.fillStyle='#fff';g.fillText(TL.T.lab,x-tw-4,y)}g.restore()}
