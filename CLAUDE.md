@@ -23,6 +23,10 @@
 - Keep `desktop/update-notes.txt` short: one line per release, and the gate trims it to the last ten lines when it promotes.
 - Before every push that touches `index.html`, check that no top-level function name is defined twice (another lane may use the same name: v0.250 has two different `lkSel` functions). Use your task's own name prefix for new top-level functions.
 
+## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)
+- Read docs/perf/cpu-rules.md before adding anything that draws, moves, lights up or measures. A new feature joins the existing shared engine for its kind of work (one frame batch, rate gates, light engine `LSP_HOOKS`, shared level reading `mtrPeak`, stereoscope engine `SSE`, glass engine, observers); it never brings its own loop, timer, canvas, light or meter reading. If no engine fits, ask Ilja first. The app must stay fluid for live use in front of an audience.
+- Before every push that touches `index.html`, run `python3 tools/perf/cpu_rules_check.py`. If it fails, join the engine instead; use `--accept "PR/task: why"` only when the addition is truly needed.
+
 ## Parallel lanes: who owns what (the owner asked on 27 Nov, 19:20: "make sure it makes sense so we don't have any problems overlapping the tasks")
 Up to nineteen tasks edit `index.html` at the same time. Each one owns an area. Change only your own area; if you need something in another lane's area, add a small named hook (`<PREFIX>_HOOKS.<name>`) or a function of your own and write in your log which lane should pick it up. Never rewrite, rename or move another lane's code.
 

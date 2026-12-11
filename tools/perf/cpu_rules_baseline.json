@@ -1,0 +1,40 @@
+{
+ "counts": {
+  "setInterval": 173,
+  "requestAnimationFrame": 221,
+  "new canvas": 110,
+  "MutationObserver": 58,
+  "ResizeObserver": 58,
+  "getComputedStyle": 105,
+  "getBoundingClientRect": 462,
+  "box-shadow": 649,
+  "blur filter": 10,
+  "backdrop-filter": 38,
+  "mask-image": 32,
+  "will-change": 26,
+  "canvas shadowBlur": 91,
+  "OfflineAudioContext": 23
+ },
+ "log": [
+  {
+   "when": "2026-12-11",
+   "why": "task CPR: first baseline (main 1045a0e)",
+   "diff": {
+    "setInterval": 173,
+    "requestAnimationFrame": 221,
+    "new canvas": 110,
+    "MutationObserver": 58,
+    "ResizeObserver": 58,
+    "getComputedStyle": 105,
+    "getBoundingClientRect": 462,
+    "box-shadow": 649,
+    "blur filter": 10,
+    "backdrop-filter": 38,
+    "mask-image": 32,
+    "will-change": 26,
+    "canvas shadowBlur": 91,
+    "OfflineAudioContext": 23
+   }
+  }
+ ]
+}
