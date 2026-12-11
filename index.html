@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.114',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.115',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -53676,7 +53676,7 @@ document.addEventListener('pointerdown',e=>{const g=e.target.closest&&e.target.c
 {const _z=nbZSync;nbZSync=function(){const r=_z.apply(this,arguments);try{const s=document.getElementById('set');if(NBZ.on&&!(s&&!s.hidden))NBZ.low=NBZ.low.filter(([el,v,pr])=>{if(el.id!=='ibTry'&&el.id!=='kbov')return true;if(v)el.style.setProperty('z-index',v,pr);else el.style.removeProperty('z-index');return false})}catch(e){}return r}}
 {const st=document.createElement('style');st.id='acxBrCss';st.textContent=
  `#ib .sheet{background:rgba(var(--gtr),calc((1 + max(var(--uvga,var(--ga)),var(--uvwmin,.14))) / 2))!important}`
-+`body:has(#ib:not([hidden])) #kbov#kbov{z-index:9010!important}body:has(#set:not([hidden])) #kbov#kbov{z-index:60!important}`+`body:has(#ib:not([hidden])) #ibTry#ibTry{z-index:9005!important}body:has(#set:not([hidden])) #ibTry#ibTry{z-index:8999!important}`
++`body.pcuib #kbov#kbov{z-index:9010!important}body.pcuset #kbov#kbov{z-index:60!important}`+`body.pcuib #ibTry#ibTry{z-index:9005!important}body.pcuset #ibTry#ibTry{z-index:8999!important}`/* task PCU 19: was body:has() */
 +`#ib .ibauto>label.tgl{display:none}`
 +`#ib #ibPlane.dsbcat{grid-template-columns:var(--acxW1,190px) minmax(0,1fr) var(--acxW3,minmax(380px,36%))}`
 +`#ibPlane.dsbcat>.acxgut{position:absolute;top:0;bottom:0;width:9px;margin-left:-4px;cursor:col-resize;z-index:5;touch-action:none}`
@@ -60264,7 +60264,7 @@ function lfHczFit(){const p=document.getElementById('hczEd');if(!p||p.hidden)ret
   p.style.maxHeight='none';const nat=p.getBoundingClientRect().height,top=clamp(r.top,6,Math.max(6,innerHeight-nat-6));p.style.top=top/zf+'px';p.style.maxHeight='calc(100vh - 12px)'}
 {const _o=hczOpen;hczOpen=function(){const r=_o.apply(this,arguments);try{lfHczFit();requestAnimationFrame(lfHczFit)}catch(e){}return r}}
 addEventListener('pointerup',e=>{const p=document.getElementById('hczEd');if(p&&!p.hidden&&e.target&&e.target.closest&&e.target.closest('#hczEd .zeh'))setTimeout(lfHczFit,0)},true);addEventListener('resize',()=>{try{lfHczFit()}catch(e){}});
-{const st=document.createElement('style');st.textContent='html body #hczEd#hczEd{z-index:9790!important}html body:has(#set:not([hidden])) #hczEd#hczEd{z-index:8990!important}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='html body #hczEd#hczEd{z-index:9790!important}html body.pcuset #hczEd#hczEd{z-index:8990!important}';document.head.appendChild(st)}
 /* ===== task ASM (10 Dec 2026, Ilja): fewer automation dots, bent lines, and the pencil on every automation lane.
    Simplifier: greedy "longest segment that fits" with the lanes' own bend per segment (c, crvF; 421Thalamus reads the same c), so
    no format or engine change. From each kept point the next kept point is the furthest one where one bent segment stays inside the
@@ -61876,6 +61876,9 @@ try{const H=window.audiolabHost;if(H){const _ur=H.updateReady,_au=H.appUpdate,_u
   if(_uo)H.updOpen=function(){if(rnOldHost())return rnReplCard(true);return _uo.apply(this,arguments)}}}catch(e){}
 setTimeout(()=>{try{rnName().then(n=>{if(n&&!rnIsNew(n))setTimeout(()=>rnReplCard(false),4000)}).catch(()=>{})}catch(e){}},1500);
 /* ===== end task RN ===== */
+/* ===== task PCU 19: body.pcuib / body.pcuset follow the instrument browser and Settings windows (were body:has() rules) ===== */
+function pcuHasSync(){const b=document.body;for(const [id,c] of [['ib','pcuib'],['set','pcuset']]){const e=document.getElementById(id),on=!!e&&!e.hidden;if(b.classList.contains(c)!==on)b.classList.toggle(c,on)}}
+try{const mo=new MutationObserver(pcuHasSync),hook=()=>{for(const id of ['ib','set']){const e=document.getElementById(id);if(e&&!e._pcuHo){e._pcuHo=1;mo.observe(e,{attributes:true,attributeFilter:['hidden']})}}pcuHasSync()};hook();setTimeout(hook,0);setTimeout(hook,3000)}catch(e){console.error('task PCU 19',e)}
 /* ===== (task PX 2a) the export pill's "status line steps aside" as a class, not a body:has() rule (see tools/perf/px/px2a_edit.py) ===== */
 function pxExSync(){const e=document.getElementById('exTop'),b=document.body,on=!!e&&!e.hidden;if(b.classList.contains('pxex')!==on)b.classList.toggle('pxex',on);return e}
 function pxExWatch(){let seen=null;const at=new MutationObserver(pxExSync),look=()=>{const e=pxExSync();if(e&&e!==seen){seen=e;at.disconnect();at.observe(e,{attributes:true,attributeFilter:['hidden']})}};
