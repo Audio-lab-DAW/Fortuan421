@@ -76,3 +76,4 @@ v1.175: Right-drag box selects the dots of the one automation you aim at (envelo
 1.180: Automation editor Bend gets a Width slider (how much of the range the bend covers), grouped with the pad in one box
 1.181: an envelope dropped inside a bigger one splits it into left, dropped and right blocks; nothing is deleted and the original returns when it moves away
 1.182: split/overlapping envelope blocks get a clear outline and bright start and end lines
+1.183: hairline box around each automation envelope block instead of thick dividers
