@@ -82,3 +82,4 @@ v1.175: Right-drag box selects the dots of the one automation you aim at (envelo
 1.186: Snap magnet in grey and white, centred with the label
 1.184: shape menu previews live on hover; 'Open editor' opens the Automation editor on exactly the selected dots
 1.187: restored the Snap menu in envelope moves (multi-move and single) that 1.184 had overwritten; Alt frees the move
+1.188: Mixer A/B switches without rebuilding the Mixer and headers (no flicker); lights fade in over 50 ms.
