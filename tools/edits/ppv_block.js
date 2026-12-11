@@ -57,6 +57,8 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pVel{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.p1pVel button{height:auto;padding:4px 0 3px;gap:2px;font:var(--fw5) 9.5px/1 var(--ffu)}.p1pVel svg{width:26px;height:14px}
 .p1pOc{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.p1pOc button{min-width:0;min-height:0;height:24px;padding:0;font:var(--fw6) var(--fs1)/1 var(--ffu);font-variant-numeric:tabular-nums;color:#aab0bf}
 .p1pOc button.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}.p1pVc{flex:none}.p1pVc .p1pVel button{display:flex;align-items:center;justify-content:center;gap:6px;padding:5px 0}
+.p1pMir{display:grid;grid-template-rows:repeat(4,18px);padding:8px 12px 7px;font:700 13px/18px "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);user-select:none;cursor:ns-resize;touch-action:none}.p1pMir[hidden],.p1pLcd[hidden]{display:none!important}
+.p1pMir>div{display:grid;grid-template-columns:repeat(4,1fr);gap:0 6px}.p1pMir b{white-space:pre;overflow:hidden;font-weight:inherit}
 .p1pLcd{position:relative;display:grid;grid-template-columns:repeat(7,1fr) .35fr;gap:0 6px;padding:8px 12px 7px;font:700 13px/18px "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);user-select:none;cursor:ns-resize;touch-action:none;transition:box-shadow .25s}
 
 
@@ -107,6 +109,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
       '<button type="button" data-a="more" title="Settings, MIDI controllers: the Push mapping, light brightness and the rest">Push settings…</button></div>'+
      '<div class="p1pScreen"><div class="p1pLcd" role="group" aria-label="Arpeggiator, as on the Push screen. Drag a column up or down, or use the mouse wheel, like turning the knob above it. Click a value to step it.">'+
       [0,1,2,3,4,5,6,7].map(i=>'<div class="p1pLc" data-i="'+i+'"><b></b><b></b><b class="bar">'+'<i></i>'.repeat(16)+'</b></div>').join('')+'<div class="p1pL4"><b></b><b></b><b></b><b></b></div></div>'+
+      '<div class="p1pMir" hidden role="group" aria-label="The Push screen as it is now. Drag a column up or down, or use the mouse wheel, like turning the knob above it.">'+[0,1,2,3].map(()=>'<div>'+'<b></b>'.repeat(4)+'</div>').join('')+'</div>'+
      '<div class="p1pScr" title="What the arpeggiator plays: one bar per step. Height = the note, width = gate, shifted steps = swing, the bars below = velocity. The lit step is the one sounding now."><canvas></canvas><span data-k="cap"></span></div></div>'+
      '<div class="p1pL"><div class="p1pDeck"><div class="p1pPads" title="The 64 pads as the Push shows them: root in the track colour, in key light, held green, arpeggiator notes yellow">'+'<i></i>'.repeat(64)+'</div>'+
        '<div class="p1pRates" data-g="rate" role="group" aria-label="Arpeggiator rate">'+PRP.RATES.map(([n],i)=>[n,i]).reverse().map(([n,i])=>p1pKey('data-v="'+i+'"',43-i,'bi',n,'','Rate '+n+(n.endsWith('t')?' triplet':'')+' (the same button on the Push)')).join('')+'</div></div>'+
@@ -137,13 +140,14 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
         '<div class="p1pR"><span>Rows</span>'+p1pSeg('rows',P1.OPT.rows,'Rows')+'</div></div></section></div></div>';
     const B=w.querySelector('.p1p');
     B.addEventListener('keydown',e=>{const k=e.target.closest&&e.target.closest('.p1pk,.p1pKb>div');if(k&&(e.key==='Enter'||e.key===' ')){e.preventDefault();k.click()}});
-    B.addEventListener('click',e=>{const t=e.target.closest('button,.p1pk,.p1pKb>div');if(!t||!B.contains(t))return;const d=p1pDev(),g=t.parentNode.dataset&&t.parentNode.dataset.g,v=t.dataset.v;P1P.ui=performance.now();
+    B.addEventListener('click',e=>{const pw=e.target.closest&&e.target.closest('.p1pPw');if(pw&&B.contains(pw)){e.stopPropagation();P1P.ui=performance.now();try{p1pAct(p1pDev(),pw.dataset.p==='arp'?'arp':'scales')}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon();return}
+      const t=e.target.closest('button,.p1pk,.p1pKb>div');if(!t||!B.contains(t))return;const d=p1pDev(),g=t.parentNode.dataset&&t.parentNode.dataset.g,v=t.dataset.v;P1P.ui=performance.now();
       try{if(g)p1pSet(d,g,v);else p1pAct(d,t.dataset.a)}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon()});
     B.addEventListener('input',e=>{const r=e.target.closest('input[data-r]');if(r){prpSet(r.dataset.r,+r.value);p1pSoon()}});
     B.addEventListener('change',e=>{const t=e.target;try{if(t.matches('select[data-s="scale"]')){PR.scale=t.value;changed(false);p1pPush()}
       else if(t.matches('select[data-s="root"]')){P1P.ui=performance.now();p1pSet(p1pDev(),'root',t.value)}
       else if(t.matches('input[data-a="auto"]')){UI.p1pAuto=t.checked;saveUI()}}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon()});
-    p1pLcdWire(B.querySelector('.p1pLcd'));p1pStepWire(B.querySelector('.p1pScr'));p1pPadWire(B.querySelector('.p1pPads'));try{new ResizeObserver(()=>{P1P.sig.cv='';p1pSoon()}).observe(B.querySelector('.p1pScr'))}catch(e){}p1pFitWire(w);if(UI.p1pPin)setTimeout(()=>p1pPinSet(w,true),0)}
+    p1pLcdWire(B.querySelector('.p1pLcd'));p1pMirWire(B.querySelector('.p1pMir'));p1pStepWire(B.querySelector('.p1pScr'));p1pPadWire(B.querySelector('.p1pPads'));try{new ResizeObserver(()=>{P1P.sig.cv='';p1pSoon()}).observe(B.querySelector('.p1pScr'))}catch(e){}p1pFitWire(w);if(UI.p1pPin)setTimeout(()=>p1pPinSet(w,true),0)}
   if(!P1P.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){P1P.lsp=true;try{LSP_HOOKS.material('#p1pWin .p1pc','matte');LSP_HOOKS.relief('#p1pWin .p1pScr,#p1pWin .p1pPads',-2);LSP_HOOKS.room({sel:'#p1pWin .p1p',lit:'button.on,button[aria-pressed="true"],#p1pWin .p1pk.hot'})/* the Push keys are black rubber: their own light is the label, no bevel light */}catch(e){}}
   P1P.sig={};if(card)p1pHi(card);p1pPaint();p1pBtn();try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}return w}
 /* show a part: the arpeggiator's or the scales' settings (the old cards 'arp', 'sc', 'acc') */
@@ -224,7 +228,9 @@ function p1pPadWire(P){const down=new Map();
 /* what the Push shows changes with it: display, lights, pads */
 function p1pPush(){try{p1All();ctlPagePaint()}catch(e){}}
 function p1pSet(d,g,v){
-  if(g==='tab'){UI.p1pTab=v==='sc'?'sc':'arp';saveUIq();return}
+  if(g==='tab'){UI.p1pTab=v==='sc'?'sc':'arp';saveUIq();
+    /* task PPV 11: the tab is also the Push's page: Scales opens its Scales page, Arpeggiator goes back to the arpeggiator (or the page under Scales) */
+    if(d&&d.p1&&!ctlOff(d)){if(v==='sc'&&!d.p1.scales){d.p1.scales=true;P1M.sent={};p1Paint(d)}else if(v!=='sc'&&d.p1.scales){if(!p1pToArp(d)){P1M.sent={};p1Paint(d)}}}return}
   if(g==='rate'||g==='oct'){prpSet(g,+v);if(d){P1M.sent={};p1Btns(d)}return}
   if(g==='vel'||g==='style')return prpSet(g,v);
   if(g==='root'){PR.root=+v|0;changed(false);return p1pPush()}
@@ -304,7 +310,10 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   segs('style',a.style);{const el=B.querySelector('[data-g="oct"]');for(const b of el.children)p1pOn(b,(+b.dataset.v)===(a.oct|0))}segs('vel',a.vel);p1pOn(B.querySelector('[data-a="hold"]'),a.hold);
   p1pTxt(B.querySelector('[data-k="sty"]'),prpStyle(a)[1]);p1pTxt(B.querySelector('[data-k="veln"]'),(PRP.VEL.find(x=>x[0]===a.vel)||['',''])[1]);
   for(const k of['gate','swing']){const r=B.querySelector('input[data-r="'+k+'"]');if(r&&+r.value!==Math.round(a[k])&&document.activeElement!==r)r.value=Math.round(a[k]);p1pTxt(B.querySelector('output[data-o="'+k+'"]'),Math.round(a[k])+'%')}
-  p1pLcdPaint(B,d,a);p1pArpDraw(B);
+  {const arpPg=!d||!d.p1||prpShown(d),M=B.querySelector('.p1pMir'),L=B.querySelector('.p1pLcd');
+   if(L&&L.hidden!==!arpPg)L.hidden=!arpPg;if(M&&M.hidden!==arpPg)M.hidden=arpPg;
+   if(arpPg){p1pLcdPaint(B,d,a);if(P1P.scv){P1P.scv=0;P1P.sig.cv=''}p1pArpDraw(B)}else{p1pMirPaint(B,d);p1pScDraw(B)}
+   const pk=d&&d.p1?(d.p1.scales?'s':'')+(prpShown(d)?'a':''):'';if(pk!==P1P.pk){const was=P1P.pk;P1P.pk=pk;if(was!=null&&d){const tb=d.p1.scales?'sc':prpShown(d)?'arp':null;if(tb&&UI.p1pTab!==tb){UI.p1pTab=tb;P1P.sig.tab=null}}}}
   /* scales */
   const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0;
   {const el=B.querySelector('[data-g="root"]');for(const b of el.children){const p=+b.dataset.v,inn=sc.includes(((p-root)%12+12)%12);p1pOn(b,p===root);if(b.classList.contains('in')!==inn)b.classList.toggle('in',inn)}}
@@ -379,17 +388,70 @@ PRP.lis.add(()=>{const d=PRP.d,M=p1pArpM(d);
   const o=prpS(),stp=PRP.RATES[o.rate|0][1]*60000/(S.bpm||120),ms=Math.max(25,Math.min(stp*clamp(+o.gate||60,5,200)/100,stp*.55));
   P1P.flT=setTimeout(()=>{P1P.fl.clear();try{if(PRP.d&&PRP.d.p1)p1Pads(PRP.d)}catch(e){}},ms)});
 /* task P1O (Ilja, 11 Dec 16:32): after the octave wave, the new octave number flashes on the pads for 0.4 s: the digits at full brightness in a
-   colour unlike the track's (yellow, or cyan for yellow/orange/green tracks), every other pad dark, so the number reads at a glance.
+   colour unlike the track's (yellow, or cyan for yellow/orange/green tracks); PPV 11: shown at once on top of the running wave and the pads'
+   own lights (nothing goes dark), the wave never covers the digits.
    It rides on task P1W's cue timer (no timer of its own) and the panel's pads mirror it like every sweep. */
 const P1O_F={'0':['111','101','101','101','111'],'1':['010','110','010','010','111'],'2':['111','001','111','100','111'],'3':['111','001','111','001','111'],
   '4':['101','101','111','001','001'],'5':['111','100','111','001','111'],'6':['111','100','111','101','111'],'7':['111','001','010','010','010'],
-  '8':['111','101','111','101','111'],'9':['111','101','111','001','111'],'-':['000','000','111','000','000']};
-P1P.oAT=220;P1P.oMS=400;
+  '8':['111','101','111','101','111'],'9':['111','101','111','001','111'],'-':['000','000','111','000','000'],
+  A:['010','101','111','101','101'],B:['110','101','110','101','110'],C:['011','100','100','100','011'],D:['110','101','101','101','110'],
+  E:['111','100','110','100','111'],F:['111','100','110','100','100'],G:['011','100','101','101','011'],'#':['101','111','101','111','101'],'>':['100','010','001','010','100']};
+P1P.oAT=0;P1P.oMS=350;/* PPV 11: the number shows at once over the running wave, 350 ms (Ilja: 50 ms shorter) */
 function p1oMask(str){const ch=String(str).split('').filter(c=>P1O_F[c]).slice(0,2),w=ch.length*3+(ch.length-1),x0=Math.floor((8-w)/2),M=new Set();
   ch.forEach((c,k)=>P1O_F[c].forEach((row,r)=>{for(let i=0;i<3;i++)if(row[i]==='1')M.add((x0+k*4+i)+','+(6-r))}));return M}
 function p1oCol(){try{const t=p1Track()[0],m=/^#?([0-9a-f]{6})$/i.exec(String(t&&t.color||'').trim());if(!m)return 12;const n=parseInt(m[1],16),r=(n>>16)/255,g=((n>>8)&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),dl=mx-mn;
   if(dl<.15)return 12;let h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;h=(h*60+360)%360;return h>=30&&h<=160?32:12}catch(e){return 12}}
-{const _s=p1wStart;p1wStart=function(d,k){const r=_s.apply(this,arguments);try{const fx=P1W.fx;if(fx&&P1W.d===d&&(k==='up'||k==='dn')){fx.dig={m:p1oMask(p1S().oct),c:p1oCol()};fx.ms=P1P.oAT+P1P.oMS}}catch(e){}return r}}
-{const _a=p1wAt;p1wAt=function(fx,x,y,ms){if(fx&&fx.dig&&ms>=P1P.oAT)return fx.dig.m.has(x+','+y)?3:-1;return _a.apply(this,arguments)}}
-{const _c=p1wCol;p1wCol=function(d,i){if(i===3&&P1W.fx&&P1W.fx.dig)return P1W.fx.dig.c;if(i===-1)return 0;return _c.apply(this,arguments)}}
+{const _s=p1wStart;p1wStart=function(d,k){const r=_s.apply(this,arguments);try{const fx=P1W.fx;if(fx&&P1W.d===d&&(k==='up'||k==='dn')){fx.dig={m:p1oMask(p1S().oct),c:p1oCol(),at:P1P.oAT};fx.ms=Math.max(fx.ms,P1P.oAT+P1P.oMS)}}catch(e){}return r}}
+{const _a=p1wAt;p1wAt=function(fx,x,y,ms){if(fx&&fx.dig&&ms>=(fx.dig.at|0)&&ms<(fx.dig.at|0)+P1P.oMS){const k=x+','+y;if(fx.dig.m.has(k))return 3;if(fx.dig.m2&&fx.dig.m2.has(k))return 4}/* other pads: the wave or their own light */return _a.apply(this,arguments)}}
+{const _c=p1wCol;p1wCol=function(d,i){if(i===3&&P1W.fx&&P1W.fx.dig)return P1W.fx.dig.c;if(i===4&&P1W.fx&&P1W.fx.dig)return P1W.fx.dig.c2;if(i===-1)return 0;return _c.apply(this,arguments)}}
+/* task PPV 11 (Ilja, 11 Dec 16:37): the amber screen is the Push's screen. While the arpeggiator page is up it shows that page (columns,
+   steps); otherwise it mirrors the Push's 4 lines as they are (Scales: Root, Scale, Layout, Rows ...) and draws the scale under them:
+   two octaves of keys from the root, the scale's notes lit, the root brightest. Drag or wheel on a mirror column turns that Push knob. */
+const P1P_GL={'\x7f':'▶','\x05':'█','\x03':'▌','\x06':'·'};
+const p1pGl=t=>String(t||'').replace(/[\x00-\x1f\x7f]/g,c=>P1P_GL[c]||' ');
+function p1pMirPaint(B,d){const M=B.querySelector('.p1pMir');if(!M||!d||!d.p1)return;const L=d.p1.disp||[];
+  [...M.children].forEach((row,i)=>{const t=String(L[i]||'').padEnd(68);[...row.children].forEach((c,k)=>p1pTxt(c,p1pGl(t.slice(k*17,k*17+17))))})}
+function p1pMirWire(M){if(!M)return;let g=null;const knob=(e)=>{const r=M.getBoundingClientRect();return clamp(Math.floor((e.clientX-r.left)/Math.max(1,r.width)*8),0,7)};
+  const turn=(i,dl)=>{const d=p1pDev();if(!d||!dl)return;dl=clamp(Math.round(dl),-63,63);try{d.prof.msg(d,[0xB0,71+i,dl>0?dl:128+dl])}catch(e){}p1pSoon()};
+  M.addEventListener('pointerdown',e=>{if(e.button)return;g={i:knob(e),y:e.clientY};try{M.setPointerCapture(e.pointerId)}catch(er){}});
+  M.addEventListener('pointermove',e=>{if(!g)return;const dy=g.y-e.clientY;if(Math.abs(dy)>=4){turn(g.i,dy/4);g.y=e.clientY}});
+  const up=()=>{g=null};M.addEventListener('pointerup',up);M.addEventListener('pointercancel',up);
+  M.addEventListener('wheel',e=>{e.preventDefault();turn(knob(e),e.deltaY<0?1:-1)},{passive:false})}
+function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;const W=cv.clientWidth,Hc=cv.clientHeight;if(W<60||Hc<40)return;
+  const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,dpr=Math.min(3,window.devicePixelRatio||1),sig=['sc',root,PR.scale,W,Hc,dpr].join();
+  {const cap=B.querySelector('.p1pScr [data-k="cap"]');if(cap)p1pTxt(cap,'')}if(P1P.sig.cv===sig)return;P1P.sig.cv=sig;P1P.scv=1;P1P.geo=null;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(Hc*dpr);const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,Hc);
+  const isB=n=>[1,3,6,8,10].includes(((n%12)+12)%12),inS=n=>sc.includes((((n-root)%12)+12)%12);
+  const whites=[];for(let n=root;n<root+25;n++)if(!isB(n))whites.push(n);const kw=(W-8)/whites.length,x0=4,yT=6,yB=Hc-16,bh=(yB-yT)*.6;
+  const am=(a)=>'rgba(255,157,58,'+a+')';g.font='700 10px "SF Mono",Menlo,Consolas,monospace';g.textAlign='center';
+  whites.forEach((n,i)=>{const x=x0+i*kw,on=inS(n),rt=((n-root)%12)===0;g.fillStyle=rt?am(.95):on?am(.55):am(.08);g.fillRect(x+1,yT,kw-2,yB-yT);
+    if(on){g.fillStyle=rt?'#2a1106':am(.9);g.fillText(P1.NN[((n%12)+12)%12],x+kw/2,yB-5)}});
+  whites.forEach((n,i)=>{const b=n+1;if(!isB(b)||b>=root+25)return;const x=x0+(i+1)*kw-kw*.32,on=inS(b),rt=((b-root)%12)===0;
+    g.fillStyle='#2a1106';g.fillRect(x-1,yT,kw*.64+2,bh+1);g.fillStyle=rt?am(.95):on?am(.6):am(.14);g.fillRect(x,yT,kw*.64,bh)});
+  g.textAlign='left';g.fillStyle=am(.9);g.fillText(P1.NN[root]+' '+PR.scale+'  ·  '+sc.length+' notes',x0,Hc-2)}
+/* task PPV 11b (Ilja, 11 Dec 16:38): Scales is a view. With its page up, Note, Session or any other mode button leaves it for that mode
+   (the scale and layout stay as they are); Repeat already goes straight to the arpeggiator (PPV 8) and Note leaves the arpeggiator page (PRP). */
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
+  pf.msg=function(d,a){const st=d&&d.p1;if(st&&st.scales&&!ML.on&&a&&(a[0]&0xf0)===0xB0&&a[2]>0&&PRP.MODE.includes(a[1])&&!ctlOff(d)&&!(typeof p1fMapped==='function'&&p1fMapped(d,'cc',a[0]&15,a[1],true))){
+    st.scales=false;P1M.sent={};try{p1Paint(d)}catch(e){}}return _m.apply(this,arguments)}}
+/* task P1O 2 (Ilja, 11 Dec 16:39): changing Root, Scale or Rows (Push knobs on the Scales page, the panel, the app) flashes it on the pads
+   at full brightness for 0.35 s over the pads' own lights: Root = its name (C, F#); Scale = one octave as a piano from C (white keys on the two
+   lower rows, black keys above), the scale's notes lit and the root in a second colour; Rows = 4 (fourths), 3 (thirds) or -> (in a row). */
+function p1oShow(d,m,m2){if(!d||!d.p1||ctlOff(d)||(UI.p1&&UI.p1.nowave))return;p1wStart(d,'gly');const fx=P1W.fx;if(!fx||P1W.d!==d)return;
+  const c=p1oCol();fx.dig={m,m2:m2||null,c,c2:c===12?5:12,at:0};fx.ms=P1P.oMS}
+function p1oKeys(){const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,M=new Set(),R=new Set(),W=[0,2,4,5,7,9,11],K=[[1,1],[3,2],[6,4],[8,5],[10,6]];
+  const put=(p,x,ys)=>{const set=((p-root)%12+12)%12===0?R:sc.includes(((p-root)%12+12)%12)?M:null;if(set)for(const y of ys)set.add(x+','+y)};
+  W.forEach((p,x)=>put(p,x,[2,3]));K.forEach(([p,x])=>put(p,x,[4,5]));return[M,R]}
+function p1oCheck(d){d=d||p1pDev();const o=p1S(),A=prpS(),k=[PR.root|0,PR.scale,o.rows,A.oct|0,A.rate|0,Math.round(+A.gate||0),Math.round(+A.swing||0)],was=P1P.ok;P1P.ok=k;if(!was||!d||!d.p1)return;
+  try{if(k[0]!==was[0])p1oShow(d,p1oMask(P1.NN[k[0]].replace('♯','#')));
+    else if(k[1]!==was[1]){const[M,R]=p1oKeys();p1oShow(d,M,R)}
+    else if(k[2]!==was[2])p1oShow(d,p1oMask(k[2]==='4th'?'4':k[2]==='3rd'?'3':'->'));
+    else if(k[3]!==was[3])p1oShow(d,p1oMask(String(k[3])));/* arpeggiator octaves */
+    else if(k[4]!==was[4])p1oShow(d,p1oMask(String(PRP.RATES[k[4]][0]).replace(/^1\//,'').replace(/t$/,'')));/* rate: 4, 8, 16, 32 */
+    else if(k[5]!==was[5])p1oShow(d,p1oMask(String(Math.min(99,k[5]))));/* gate % */
+    else if(k[6]!==was[6])p1oShow(d,p1oMask(String(Math.min(99,k[6]))))}/* swing % */catch(e){console.error('Fortuan 4:2:1 Push 1 flash',e)}}
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const r=_m.apply(this,arguments);if(a&&(a[0]&0xf0)===0xB0&&d&&d.p1)p1oCheck(d);return r}}
+{const _p=p1pPush;p1pPush=function(){const r=_p.apply(this,arguments);p1oCheck();return r}}
+PRP.lis.add(()=>{try{p1oCheck()}catch(e){}});
+setTimeout(()=>{try{p1oCheck()}catch(e){}},0);
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
