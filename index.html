@@ -8194,7 +8194,7 @@ const PM3D={r:0,o:0,ro:null};
 function pm3dH(el){if(el._pm3dO!==1){if(!PM3D.ro)PM3D.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target;if(!t.isConnected){PM3D.ro.unobserve(t);t._pm3dO=0;continue}t._hp=t.clientHeight;PM3D.o++}});
     el._pm3dO=1;el._hp=el.clientHeight;PM3D.r++;PM3D.ro.observe(el)}return el._hp}
 /* ===== end of task PM 3d ===== */
-function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;const pcuT=FRN%2?(UI.pcuWt!==false&&(play.on||LIVE.size>0)):false;if(FRN%2&&!pcuT)return;/* task PCU 22: in-between frames redraw the scrolling waves only */{const ms=pm4Mxs(w);/* task PM 4a */if(ms&&ms.classList.contains('nobgm'))ms.classList.remove('nobgm')}
+function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;const pcuT=FRN%2?(UI.pcuWt!==false&&(play.on||LIVE.size>0||(window.pcuTail&&pcuTail()))):false;if(FRN%2&&!pcuT)return;/* task PCU 22: in-between frames redraw the scrolling waves only */{const ms=pm4Mxs(w);/* task PM 4a */if(ms&&ms.classList.contains('nobgm'))ms.classList.remove('nobgm')}
   const slow=!pcuT&&!(drawMixer.k=((drawMixer.k|0)+1)%8);/* number read-outs and knob pictures: 8 times less often than the level pictures */
   if(slow)mxNums(w);
   if(slow)ltMxCtl(w);/* task LT H15 A: knob pictures only when the value changed */if(pm3Rest(w))return;/* task PM 3a: settled and silent: no pictures */
@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.121',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.122',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54375,7 +54375,7 @@ function sseMxDecor(p){if(p._ssed)return;const n=p.querySelector('.hpn');if(!n)r
 function sseCopy(E,g,W,H){const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='copy';c.imageSmoothingEnabled=true;c.drawImage(E.cv,0,0,SSE.W,SSE.H,0,0,W,H);c.globalCompositeOperation='source-over';SSE.n.copy++}
 function sseClear(g){const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,g.cv.width,g.cv.height)}
 function sseTick(){try{if(document.hidden)return;
-  const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys)&&(web||nb);
+  const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys||(window.pcuTail&&pcuTail()))&&(web||nb);/* task PCU 23: the run-out after Stop */
   if(!go&&!SSE.on)return;/* idle: nothing at all */
   const T=new Map(),add=(id,tg)=>{let a=T.get(id);if(!a)T.set(id,a=[]);a.push(tg)};
   const H=document.getElementById('hdrin');if(H){const hr=H.getBoundingClientRect();
@@ -59604,7 +59604,7 @@ function pr3FastBars(){if(typeof MXV==='undefined'||!MXV||!ctx)return;const n2=p
     const N=isM?null:NODES.get(id),aL=isM?anL:N&&N.aL,aR=isM?anR:N&&N.aR;if(!aL)continue;
     const lv=[dn(peakOf(aL)),dn(peakOf(aR))];for(let k=0;k<2;k++){const ub=fm[k],v=lv[k],cc=((1-v)*100).toFixed(1);if(ub._c!==cc){ub._c=cc;pr3Bar(ub,cc)}
       const sp=ub._s;if(!sp)continue;if(v>=ub._pv||n2-ub._pt>hold){ub._pv=v;ub._pt=n2}const bp=ub._pv>.01?(ub._pv*100).toFixed(1)+'%':'';if(sp._b!==bp){sp._b=bp;pr3Pk(sp,bp,ub)}}}}
-{const _f=frame0;frame0=function(now){const f0=FRN,r=_f.apply(this,arguments);try{if(FRN!==f0&&pr3MixOn()){if(pr3Dom())PR3.fbT=now;else if(UI.pr3Fm!==false&&UI.pr3Mk!==false&&(play.on||LIVE.size>0)&&now-(PR3.fbT||0)>=14){PR3.fbT=now;pr3FastBars()}}}catch(e){}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
+{const _f=frame0;frame0=function(now){const f0=FRN,r=_f.apply(this,arguments);try{if(FRN!==f0&&pr3MixOn()){if(pr3Dom())PR3.fbT=now;else if(UI.pr3Fm!==false&&UI.pr3Mk!==false&&(play.on||LIVE.size>0||(window.pcuTail&&pcuTail()))&&now-(PR3.fbT||0)>=14){PR3.fbT=now;pr3FastBars()}}}catch(e){}return r};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
 /* 14. Slow frames (8 Dec). What still forces a layer list rebuild (pan markers, peak and loudness read-outs in text, the master's
    correlation and loudness bars) now runs on every second drawing frame of the Mixer only: with the meters moving on their own (13) the
    rebuilds drop from every second frame to every fourth. UI.pr3Sl=false = on every drawing frame. */
@@ -59630,6 +59630,8 @@ function pr3DynGate(now){const D=PR3D;if(D.gt===now)return D.gv;D.gt=now;if(!pr3
     else if(now-D.upT>20000&&D.back>4000)D.back=4000;
     D.w0=now;D.cnt=0;D.late=0}
   return D.gv=true}
+/* task PCU 23: the run-out after Stop */const PCUTL={p:false,t:-1e9};function pcuTail(){try{if(UI.pcuTail===false||play.on)return false;const n=performance.now();return n-PCUTL.t<3000&&!(window.pcuGest&&pcuGest())}catch(e){return false}}window.pcuTail=pcuTail;
+{const _f=frame0;frame0=function(now){try{const p=!!play.on;if(PCUTL.p&&!p)PCUTL.t=performance.now();PCUTL.p=p}catch(e){}return _f.apply(this,arguments)};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}
 /* task PCU 18: the refreshes the automatic cap leaves out run nothing at all */
 try{AO.pcu.g=t=>{try{if(UI.pcuDg===false||!pr3DynOn())return false}catch(e){return false}if(pr3DynGate(t))return false;try{fpsTrack(t)}catch(e){}return true}}catch(e){}
 try{if(!UI.pr3DynInit){UI.pr3DynInit=1;if(!(+UI.fpsCap>0))UI.fpsCap=-1;saveUI()}}catch(e){}
