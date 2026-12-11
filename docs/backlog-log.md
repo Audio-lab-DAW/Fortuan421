@@ -16324,3 +16324,7 @@ Summary line: task NB: native-app-166..171 (page builds) out; nothing new to bui
 - Likely: taskMD1.py: the test was last changed by: 6c368a71 task QA 16 (lane A, tests only): taskMD1 follows live fixes v0.359/v0.418 and SC H31 f; taskMX_5 Mix 
 - Likely: taskUPD_electron.js: the test was last changed by: e920113a v0.599: task UPD: one click on Update downloads, applies and restarts into the new version (the full 
 - Installed apps keep v1.084. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+
+## task NB (11 Dec, 10:45 UTC): new tags, nothing to build
+- native-app-173 and native-app-174 are out (page builds v1.114, v1.115; no 172). No native/ change since SLF's 1.38 (native-app-165); no new 'NB needs' or 'NB: please request a build'. N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
+Summary line: task NB: native-app-173/174 (page builds) out; nothing new to build.
