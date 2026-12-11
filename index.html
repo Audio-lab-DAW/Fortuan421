@@ -60813,7 +60813,7 @@ function asmTouch(id){const t=paOwner(id);uvATouch('p:'+id,t);dirty=true;changed
 function asmSetRep(W,c,d,t){const sh=(+c.off||0)-(+d.off||0);d.env=d.env||{};d.env[W.ek]=(c.env&&c.env[W.ek]||[]).map(q=>({...q,b:Math.round((q.b+sh)*1e6)/1e6}));try{uvATouch(W.ek,t)}catch(e){}}
 function asmCommit(W,L){if(W.ec){const e=1e-6,def=asmDef(W),done=new Set((W.cs||[]).map(c=>c.id));
     for(const c of W.cs||[]){const a=c.start,z=a+c.len;let pts=L.filter(q=>q.b>=a-e&&q.b<=z+e);if(!pts.length)continue;if(pts[0].b>a+e)pts.unshift({b:a,v:envAt(L,a,def)});if(pts[pts.length-1].b<z-e)pts.push({b:z,v:envAt(L,z,def)});
-      c.env=c.env||{};c.env[W.ek]=pts.map(q=>({...q,b:Math.max(0,Math.min(c.len,q.b-a))}))}
+      c.env=c.env||{};/* rewriting the dots in place: leftover cover pieces / block of an older drag would cut them into stacked envelopes */W.oc=W.oc||new Map();if(!W.oc.has(c.id))W.oc.set(c.id,{cov:c.envCov&&c.envCov[W.ek]?JSON.parse(JSON.stringify(c.envCov[W.ek])):null,box:c.envBox&&c.envBox[W.ek]?{...c.envBox[W.ek]}:null});if(c.envCov)delete c.envCov[W.ek];if(c.envBox)delete c.envBox[W.ek];c.env[W.ek]=pts.map(q=>({...q,b:Math.max(0,Math.min(c.len,q.b-a))}))}
     if(W.rep!==false)for(const c of W.cs||[])for(const x of asmGrp(W,c)){if(done.has(x.c.id))continue;done.add(x.c.id);asmSetRep(W,c,x.c,x.t)}
     dirty=true;changed(false)}else asmTouch(W.id)}
 function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec){const cl=t.clips||[W.ec];o.push({k:'clip',n:'Clip',a:W.ec.start,b:W.ec.start+W.ec.len});if(cl.length>1)o.push({k:'all',n:'Whole lane',a:Math.min(...cl.map(c=>c.start)),b:Math.max(...cl.map(c=>c.start+c.len))});const ph=typeof play!=='undefined'&&play.on&&typeof curDisp==='function'?curDisp():pos,ea=ph,eb=ph+nb*p0;/* N bars literally from the playhead, across every clip on this lane (envelopes or not) */o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from playhead',a:ea,b:Math.max(ea,eb)});return o}const id=W.id,L=(S.pauto&&S.pauto[id])||[];
@@ -60831,7 +60831,7 @@ function asmMake(t,id,c,k,x,y){if(ASM.w)asmRevert();const raw=c?(c.env&&c.env[k]
   asmRender();asmHBtn();
   if(x!=null)requestAnimationFrame(()=>{const z=ZOOM||1,b=w.getBoundingClientRect();let X=x,Y=y+10;if(X+b.width>innerWidth-8)X=innerWidth-8-b.width;if(Y+b.height>innerHeight-8)Y=Math.max(8,y-10-b.height);w.style.left=Math.max(8,X)/z+'px';w.style.top=Y/z+'px'})}
 const asmOpen=(t,id,x,y)=>asmMake(t,id,null,null,x,y),asmOpenEnv=(t,c,k)=>asmMake(t,null,c,k,null,null);
-function asmRevert(){const W=ASM.w;if(!W||W.applied||!W.dirty)return;try{if(W.ec){for(const tt of S.tracks)for(const cc of tt.clips)if(W.oe.has(cc.id)){const o=W.oe.get(cc.id);cc.env=cc.env||{};cc.env[W.ek]=o?asmCl(o):[]}dirty=true;changed(false)}else{const L=S.pauto[W.id]||(S.pauto[W.id]=[]);L.splice(0,L.length,...(W.orig?asmCl(W.orig):[]));asmTouch(W.id)}
+function asmRevert(){const W=ASM.w;if(!W||W.applied||!W.dirty)return;try{if(W.ec){for(const tt of S.tracks)for(const cc of tt.clips)if(W.oe.has(cc.id)){const o=W.oe.get(cc.id);cc.env=cc.env||{};cc.env[W.ek]=o?asmCl(o):[];const oc=W.oc&&W.oc.get(cc.id);if(oc){if(oc.cov){cc.envCov=cc.envCov||{};cc.envCov[W.ek]=JSON.parse(JSON.stringify(oc.cov))}if(oc.box){cc.envBox=cc.envBox||{};cc.envBox[W.ek]={...oc.box}}}}dirty=true;changed(false)}else{const L=S.pauto[W.id]||(S.pauto[W.id]=[]);L.splice(0,L.length,...(W.orig?asmCl(W.orig):[]));asmTouch(W.id)}
   if(UNDO.length===W.ulen)UNDO.pop()}catch(e){console.error('task ASM revert',e)}W.dirty=false}
 function asmBegin(W){if(W.dirty)return;W.dirty=true;pushUndo();W.ulen=UNDO.length}
 function asmWork(fn){const W=ASM.w;if(!W)return;asmBegin(W);const L=asmArr(W),r=fn(L,W);asmCommit(W,L);asmShow(W);asmPreview();return r}
@@ -61195,7 +61195,7 @@ addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{
    starts or ends), dots over a gap are left out. A ghost of the whole envelope follows the pointer at all times, so it never disappears.
    Every move starts again from the copies taken at pointer down. Alt copies. */
 /* the Automation editor follows envelope moves (Ilja, 11 Dec): when an envelope of the lane it edits is lifted, dropped, moved with others or put back, its baseline is the lane as it is now and its graph is redrawn (nothing when no editor is open) */
-function tlEdSync(k){const W=ASM.w;if(!W||!W.ec||W.ek!==k)return;asmFree();W.oe=new Map(S.tracks.flatMap(tt=>tt.clips).map(cc=>[cc.id,cc.env&&cc.env[k]?asmCl(cc.env[k]):null]));W.dirty=false;try{asmPreview()}catch(e){}}
+function tlEdSync(k){const W=ASM.w;if(!W||!W.ec||W.ek!==k)return;asmFree();W.oe=new Map(S.tracks.flatMap(tt=>tt.clips).map(cc=>[cc.id,cc.env&&cc.env[k]?asmCl(cc.env[k]):null]));W.dirty=false;W.oc=null;try{asmPreview()}catch(e){}}
 function tlUndoMove(E){const k=E.k;for(const m of E.sn){const c=m.c;if(m.env){(c.env=c.env||{})[k]=m.env.map(q=>Object.assign({},q))}else if(c.env)delete c.env[k];tlBoxSet(c,k,m.box);tlCovSet(c,k,m.cov?JSON.parse(JSON.stringify(m.cov)):[])};tlEdSync(k)}
 /* FL Studio style (Ilja, 11 Dec): an envelope is one block (c.envBox[k] = {s,e}, clip-local beats, it may reach past the clip; default the whole clip)
    that moves whole: dots, held parts and bar together, to any position and any track. Nothing is cut: dots past the clip's edge are kept (they are
