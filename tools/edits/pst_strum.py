@@ -5,7 +5,7 @@ python3 tools/edits/pst_strum.py index.html  (run after tools/edits/ppv_push_pan
 import sys
 p=sys.argv[1];s=open(p).read()
 V1='strum:0/* task PST */' in s
-if V1 and 'function pstOrder' in s: print('already there');sys.exit()
+if V1 and 'function pstOrder' in s and '/* PPV 14 */' in s: print('already there');sys.exit()
 def rep(a,b):
     global s
     assert s.count(a)==1,a[:80]; s=s.replace(a,b)
@@ -23,14 +23,18 @@ if not V1:
       const sOn=+o.strum>0,SN=sOn&&o.style!=='chord'?pstOrder(seq,o.style):ns,sm=sOn?clamp(+o.strum||0,0,100):0;
       SN.forEach((p,i)=>{const go=()=>{if(i&&!(PRP.on&&PRP.held.size))return;const src=H.find(h=>((p-h.p)%12+12)%12===0)||H[0],ts=src.ts.filter(t=>S.tracks.includes(t));if(!ts.length)return;
         const key='prp:'+(++PRP.ser),hs=ts.map(t=>({t,h:voiceOn(t,clamp(p,0,127),v)}));LIVE.set(key,{p,v,hs,b:pb});PRP.out.set(key,performance.now()+ms)};if(i&&sm)setTimeout(go,i*sm);else go()});""")
-else:
+elif 'function pstOrder' not in s:
     rep('''  const sm=o.style==='chord'?clamp(+o.strum||0,0,100):0;
   ns.forEach((p,i)=>{''','''  /* PST 2 (Ilja, 18:19): with Strum on, every style strums: each step plays all the held notes (with their octaves) spread strum ms apart,
      in the style's direction: Up low to high, Down high to low, Up-down / Down-up alternate per step, Random shuffled. Strum off = arpeggio. */
   const sOn=+o.strum>0,SN=sOn&&o.style!=='chord'?pstOrder(seq,o.style):ns,sm=sOn?clamp(+o.strum||0,0,100):0;
   SN.forEach((p,i)=>{''')
+if '/* PPV 14 */' not in s:
+    a3="LIVE.set(key,{p,v,hs,b:pb});PRP.out.set(key,performance.now()+ms)};"
+    assert s.count(a3)==1
+    s=s.replace(a3,"LIVE.set(key,{p,v,hs,b:pb});PRP.out.set(key,performance.now()+ms);if(i)try{p1pFlashNote(p)}catch(e){}/* PPV 14 */};")
 A2='function prpStep(o,r){'
 assert s.count(A2)==1
-s=s.replace(A2,"function pstOrder(seq,sty){const u=[...new Set(seq)].sort((a,b)=>a-b),up=PRP.cnt%2===0;if(sty==='down'||(sty==='updown'&&!up)||(sty==='downup'&&up))u.reverse();else if(sty==='rand')for(let i=u.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[u[i],u[j]]=[u[j],u[i]]}return u}\n"+A2)
-s=s.replace("PRP.cnt++;PRP.now=ns.slice();","PRP.cnt++;PRP.now=(typeof SN!=='undefined'?SN:ns).slice();",1)
+if 'function pstOrder' not in s: s=s.replace(A2,"function pstOrder(seq,sty){const u=[...new Set(seq)].sort((a,b)=>a-b),up=PRP.cnt%2===0;if(sty==='down'||(sty==='updown'&&!up)||(sty==='downup'&&up))u.reverse();else if(sty==='rand')for(let i=u.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[u[i],u[j]]=[u[j],u[i]]}return u}\n"+A2)
+if "PRP.now=(typeof SN" not in s: s=s.replace("PRP.cnt++;PRP.now=ns.slice();","PRP.cnt++;PRP.now=(typeof SN!=='undefined'?SN:ns).slice();",1)
 open(p,'w').write(s);print('ok')

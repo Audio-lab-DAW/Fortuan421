@@ -76,6 +76,8 @@ const shots = process.argv[3] || '';
   R.strumArp = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), L = __T.LIVE(), t = [], s0 = L.set; L.set = function (k, v) { if (String(k).startsWith('prp:')) t.push([performance.now(), v.p]); return s0.call(this, k, v) };
     for (let i = 0; i < 4; i++) __pf.msg(__d, [0xB0, 78, 10]); await w(700); L.set = s0; for (let i = 0; i < 8; i++) __pf.msg(__d, [0xB0, 78, 127 - 9]);
     const gaps = t.slice(1).map((x, i) => Math.round(x[0] - t[i][0])); return { strum: 40, notes: t.length, gaps: gaps.slice(0, 8).join(','), style: __T.prpS().style } });
+  R.chordArp = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), UI = __T.UI(); UI.p1ch = { ch: 'triad', inv: 0, vo: 'close' }; for (const n of [36, 38, 40, 52]) __pf.msg(__d, [0x80, n, 0]); await w(50);
+    __pf.msg(__d, [0x90, 44, 100]); await w(50); const n = PRP.held.size; __pf.msg(__d, [0x80, 44, 0]); await w(50); const o = [PRP.on, n, PRP.held.size]; UI.p1ch.ch = ''; return o });
   R.shift = await pg.evaluate(() => { __pf.msg(__d, [0xB0, 49, 127]); const a = __d.p1.b.shift; __pf.msg(__d, [0xB0, 49, 0]); return [a, __d.p1.b.shift] });
   // PPV 13: one held pad, 2 octaves: the flash walks to the pad of the higher note, copies of the held note never flash
   R.arpWalk = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); for (const n of [36, 38, 40]) __pf.msg(__d, [0x80, n, 0]); await w(100);

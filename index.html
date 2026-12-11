@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.155',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.156',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -40752,7 +40752,7 @@ function prpStep(o,r){const H=[...PRP.held.values()].sort((a,c)=>a.n-c.n);if(!H.
      in the style's direction: Up low to high, Down high to low, Up-down / Down-up alternate per step, Random shuffled. Strum off = arpeggio. */
   const sOn=+o.strum>0,SN=sOn&&o.style!=='chord'?pstOrder(seq,o.style):ns,sm=sOn?clamp(+o.strum||0,0,100):0;
   SN.forEach((p,i)=>{const go=()=>{if(i&&!(PRP.on&&PRP.held.size))return;const src=H.find(h=>((p-h.p)%12+12)%12===0)||H[0],ts=src.ts.filter(t=>S.tracks.includes(t));if(!ts.length)return;
-    const key='prp:'+(++PRP.ser),hs=ts.map(t=>({t,h:voiceOn(t,clamp(p,0,127),v)}));LIVE.set(key,{p,v,hs,b:pb});PRP.out.set(key,performance.now()+ms)};if(i&&sm)setTimeout(go,i*sm);else go()});
+    const key='prp:'+(++PRP.ser),hs=ts.map(t=>({t,h:voiceOn(t,clamp(p,0,127),v)}));LIVE.set(key,{p,v,hs,b:pb});PRP.out.set(key,performance.now()+ms);if(i)try{p1pFlashNote(p)}catch(e){}/* PPV 14 */};if(i&&sm)setTimeout(go,i*sm);else go()});
   PRP.cnt++;PRP.now=(typeof SN!=='undefined'?SN:ns).slice();PRP.nowT=now;try{flashArm()}catch(e){}prpLine4();prpChg()}
 /* a pad pressed (from the Push) while the arpeggiator is on: held, not played */
 function prpHold(key,p,v,ts,drum){const o=prpS();if(o.hold&&!PRP.down.size)PRP.held.clear();const first=!PRP.held.size;
@@ -41200,17 +41200,26 @@ function p1pArpM(d){if(!(PRP.on&&d&&PRP.d===d&&PRP.held.size&&d.p1&&!ctlOff(d)))
    (same row first), so a higher note shows to the right, a lower one to the left, an octave up a row or so above: the arpeggio walks across
    the pads instead of every copy of the note (4ths layout repeats notes) flashing together. P1P.fl holds 'x,y'; P1P.fp keeps the last step. */
 P1P.fp=new Set();P1P.pp=new Map();/* pitch -> the pad actually pressed for it */
-{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){try{if(a&&(a[0]&0xf0)===0x90&&a[2]>0&&a[1]>=36&&a[1]<=99&&d&&d.p1&&!d.p1.scales){const i=a[1]-36,x=i%8,y=i>>3;P1P.pp.set(p1Pad(x,y,p1S()).m,[x,y])}}catch(e){}return _m.apply(this,arguments)}}
-{const _c=p1PadCol;p1PadCol=function(x,y,o,held,tc){const c=_c.apply(this,arguments);try{const M=p1pArpM(PRP.d);if(M){if(P1P.fl.has(x+','+y))return 21;const m=p1Pad(x,y,o).m;if(M.has(m))return 23}}catch(e){}return c}}
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){try{if(a&&(a[0]&0xf0)===0x90&&a[2]>0&&a[1]>=36&&a[1]<=99&&d&&d.p1&&!d.p1.scales){const i=a[1]-36,x=i%8,y=i>>3;P1P.pp.set(p1Pad(x,y,p1S()).m,[x,y]);P1P.hk=null}}catch(e){}return _m.apply(this,arguments)}}
+/* PPV 14 (Ilja, 18:24): the arpeggio lives inside the lit pads. Lit (green) = the pads you press plus, for a Scales chord, the pad of each chord
+   note nearest the pressed one; every arpeggio or strum note flashes its own lit pad (strummed notes one after another, as they sound). */
+function p1pNear(G,t,hp){let best=null,bd=1e9;for(const[x,y,m]of G){if(m!==t)continue;if(!hp.length)return x+','+y;for(const[hx,hy]of hp){const dd=Math.abs(y-hy)*3+Math.abs(x-hx);if(dd<bd){bd=dd;best=x+','+y}}}return best}
+function p1pHeldPos(){const o=p1S(),key=[...PRP.held.keys()].join('|')+'/'+o.oct+o.lay+o.rows+(PR.root|0)+PR.scale;if(P1P.hk===key&&P1P.hpos)return P1P.hpos;
+  const G=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++)G.push([x,y,p1Pad(x,y,o).m]);const hp=[],gp=new Set(),ex=[];
+  for(const[k,h]of PRP.held){if(typeof k!=='string'||!k.startsWith('p1:'))continue;if(k.indexOf('#')>=0){ex.push((h.p|0)+24);continue}
+    const m=+k.slice(3),q=P1P.pp.get(m);if(q)hp.push(q);else{const g=G.find(z=>z[2]===m);if(g)hp.push([g[0],g[1]])}}
+  for(const[x,y]of hp)gp.add(x+','+y);for(const t of ex){const b=p1pNear(G,t,hp);if(b)gp.add(b)}P1P.hk=key;return P1P.hpos={G,hp,gp}}
+function p1pNotePos(p){const H=p1pHeldPos(),t=p+24;for(const s of H.gp){const[x,y]=s.split(',').map(Number);if(H.G[y*8+x][2]===t)return s}return p1pNear(H.G,t,H.hp)}
+function p1pFlashSet(d,ps,ms){P1P.fl.clear();P1P.fp.clear();for(const p of ps){const b=p1pNotePos(p);if(b){P1P.fl.add(b);P1P.fp.add(b)}}try{p1Pads(d)}catch(e){}clearTimeout(P1P.flT);
+  P1P.flT=setTimeout(()=>{P1P.fl.clear();try{if(PRP.d&&PRP.d.p1)p1Pads(PRP.d)}catch(e){}},ms)}
+/* a strummed note after the first: called by the arpeggiator (task PST) when it sounds */
+function p1pFlashNote(p){const d=PRP.d;if(!p1pArpM(d))return;const o=prpS();p1pFlashSet(d,[p],Math.max(25,(+o.strum||30)*.9))}
+{const _c=p1PadCol;p1PadCol=function(x,y,o,held,tc){const c=_c.apply(this,arguments);try{const M=p1pArpM(PRP.d);if(M){const k=x+','+y;if(P1P.fl.has(k))return 21;if(p1pHeldPos().gp.has(k))return 23;if(c===21||c===3&&tc===21){const q=p1Pad(x,y,o);return q.root?tc:q.in?3:0}}}catch(e){}return c}}
 PRP.lis.add(()=>{const d=PRP.d,M=p1pArpM(d);
   if(!M){if(P1P.flD){const o=P1P.flD;P1P.flD=null;P1P.fl.clear();clearTimeout(P1P.flT);try{if(o.p1&&!ctlOff(o))p1Pads(o)}catch(e){}}return}
-  P1P.flD=d;if(PRP.cnt===P1P.flc)return;P1P.flc=PRP.cnt;
-  const H=[...PRP.held.entries()].filter(([k])=>typeof k==='string'&&k.startsWith('p1:')).map(([k,h])=>({m:+k.slice(3),p:h.p}));P1P.fl.clear();
-  {const o=p1S(),G=[],hp=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++){const m=p1Pad(x,y,o).m;G.push([x,y,m]);const q=P1P.pp.get(m);if(H.some(h=>h.m===m)&&(!q||(q[0]===x&&q[1]===y)))hp.push([x,y])}
-   P1P.fp.clear();for(const p of PRP.now){const t=p+24;let best=null,bd=1e9;for(const[x,y,m]of G){if(m!==t)continue;for(const[hx,hy]of hp){const dd=Math.abs(y-hy)*3+Math.abs(x-hx);if(dd<bd){bd=dd;best=x+','+y}}}if(best){P1P.fl.add(best);P1P.fp.add(best)}}}
-  try{p1Pads(d)}catch(e){}clearTimeout(P1P.flT);
-  const o=prpS(),stp=PRP.RATES[o.rate|0][1]*60000/(S.bpm||120),ms=Math.max(25,Math.min(stp*clamp(+o.gate||60,5,200)/100,stp*.55));
-  P1P.flT=setTimeout(()=>{P1P.fl.clear();try{if(PRP.d&&PRP.d.p1)p1Pads(PRP.d)}catch(e){}},ms)});
+  P1P.flD=d;if(PRP.cnt===P1P.flc){try{p1Pads(d)}catch(e){}return}P1P.flc=PRP.cnt;
+  const o=prpS(),stp=PRP.RATES[o.rate|0][1]*60000/(S.bpm||120),sOn=+o.strum>0,ms=sOn?Math.max(25,o.strum*.9):Math.max(25,Math.min(stp*clamp(+o.gate||60,5,200)/100,stp*.55));
+  p1pFlashSet(d,sOn?PRP.now.slice(0,1):PRP.now,ms)});
 /* task P1O (Ilja, 11 Dec 16:32): after the octave wave, the new octave number flashes on the pads for 0.4 s: the digits at full brightness in a
    colour unlike the track's (yellow, or cyan for yellow/orange/green tracks); PPV 11: shown at once on top of the running wave and the pads'
    own lights (nothing goes dark), the wave never covers the digits.
@@ -41336,9 +41345,13 @@ function pchChord(m,iv){const c=pchCfg(),C=KBS_CH.find(x=>x[0]===c.ch);if(!C)ret
 function pchAuto(m){const c=pchCfg();if(c.inv!=='a'){const ns=pchChord(m);PCH.last=ns;return ns}
   const L=PCH.last;let best=pchChord(m,0),bc=1e9;if(L&&L.length)for(let i=0;i<4;i++){const ns=pchChord(m,i),cost=ns.reduce((t,x)=>t+Math.min(...L.map(y=>Math.abs(x-y))),0);if(cost<bc){bc=cost;best=ns}}PCH.last=best;return best}
 function pchNote(key,m,v){if(LIVE.has(key))return;const ts=p1Track();if(!ts.length)return;const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)})),b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b});try{p1pSoon()}catch(e){}}
-{const _o=p1On;p1On=function(m,v){const r=_o.apply(this,arguments);try{if(pchOn()&&LIVE.has('p1:'+m)){const ns=pchAuto(m),sm=clamp(+prpS().strum||0,0,100),up=ns.map((n,i)=>[n,i]).sort((x,y)=>x[0]-y[0]);let j=0;
+{const _o=p1On;p1On=function(m,v){const r=_o.apply(this,arguments);try{if(pchOn()&&LIVE.has('p1:'+m)){const ns=pchAuto(m),sm=0/* PST 3: Strum belongs to Repeat; without Repeat chords sound together */,up=ns.map((n,i)=>[n,i]).sort((x,y)=>x[0]-y[0]);let j=0;
     /* task PST: with Strum, the chord's notes follow lowest first, strum ms apart (the pad's own note sounds at once) */
     for(const[n,i]of up){if(!i)continue;j++;const k='p1:'+m+'#'+i;if(sm)setTimeout(()=>{if(LIVE.has('p1:'+m))pchNote(k,n,v)},j*sm);else pchNote(k,n,v)}}}catch(e){console.error('Fortuan 4:2:1 Push chord',e)}return r}}
+/* PST 3 (Ilja, 18:22-18:23): with Repeat on, Scales chords feed the arpeggiator: the pad's chord notes are held with it (keys p1:<m>#i), so
+   holding one pad arpeggiates, or with Strum strums, its chord; letting go releases them. */
+{const _o2=p1On;p1On=function(m,v){const r=_o2.apply(this,arguments);try{const k='p1:'+m;if(PRP.on&&pchCfg().ch&&PRP.held.has(k)){const ns=pchAuto(m),ts=p1Track();for(let i=1;i<ns.length;i++)prpHold(k+'#'+i,ns[i]-24,v,ts,false)}}catch(e){console.error('Fortuan 4:2:1 Push chord arp',e)}return r}}
+{const _r=prpRel;prpRel=function(key){const r=_r.apply(this,arguments);try{if(typeof key==='string'&&key.startsWith('p1:')&&key.indexOf('#')<0)for(let i=1;i<8;i++){const k=key+'#'+i;if(PRP.held.has(k)||PRP.down.has(k))_r(k)}}catch(e){}return r}}
 {const _f=noteOff;noteOff=function(key){const r=_f.apply(this,arguments);if(typeof key==='string'&&key.charCodeAt(0)===112&&key.startsWith('p1:')&&key.indexOf('#')<0)for(let i=1;i<8;i++){const k=key+'#'+i;if(LIVE.has(k))_f(k)}return r}}
 /* the flash: the chord on C..B as a little piano (like a scale change), the pad's note in the second colour; Off = a dash, inversion = its number */
 function pchKeys(){const ns=pchChord(72+(PR.root|0)),R=new Set(),M=new Set(),W=[0,2,4,5,7,9,11],K=[[1,1],[3,2],[6,4],[8,5],[10,6]],pc=new Set(ns.map(n=>n%12)),r=(PR.root|0)%12;
