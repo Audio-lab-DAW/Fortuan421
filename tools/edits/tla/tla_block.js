@@ -160,7 +160,7 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   const ap=P.map(q=>Object.assign({},q,{b:q.b+E.c.start+db})),ins=ap.map(q=>Object.assign({},q,{b:q.b-tc.start})),nb={s:bs-tc.start,e:be-tc.start};
   const keepOld=!(tc===E.c&&!(e&&e.altKey)),L0=keepOld?(tc.env&&tc.env[k]||[]):[],old=L0.length&&!content?tlBox(tc,k):null;
   const L=content?ins:[...L0.filter(q=>q.b<nb.s-1e-6||q.b>nb.e+1e-6),...ins].sort((p,q)=>p.b-q.b),box=old?{s:Math.min(old.s,nb.s),e:Math.max(old.e,nb.e)}:nb;
-  E.plan.push({c:tc,L,box});E.hit.add(tc);E.n=ins.length;E.ap=ap;
+  E.plan.push({c:tc,L,box});E.hit.add(tc);E.n=ins.length;E.rep=!content&&L0.some(q=>q.b>=nb.s-1e-6&&q.b<=nb.e+1e-6);/* an envelope already under the block gets replaced: shown live by the held block covering it (opaque), written only on drop */E.ap=ap;
   const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+V.th+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
 
 function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box)}const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
@@ -174,9 +174,9 @@ function tlOvMake(E,alt,R){const k=E.k,c=E.c,B=E.B0,P=E.p0,w=Math.max(2,(B.e-B.s
   const ol=document.createElement('div');ol.style.cssText='position:fixed;left:0;top:0;z-index:99998;pointer-events:none;transform-origin:0 0;box-sizing:border-box;border:1.2px dashed '+col+';display:none;height:'+LH+'px';
   document.body.append(el,ol);E.ov={el,ol,R,z:ZOOM||1};
   if(!alt){c.env[k]=[];if(c.envBox)delete c.envBox[k]}dirty=true;try{uvATouch(k,E.t)}catch(er){}}
-function tlOvPos(E,x,y,raw){const o=E.ov;if(!o)return;const L=X0+(E.c.start+E.B0.s+raw-V.x)*V.ppb,T=y-(E.oy??5);o.el.style.transform=`translate(${o.R.left+L}px,${o.R.top+T}px)`}/* the page runs under html zoom: fixed elements are in page px, so no extra scale (the first version doubled the UI scale) */
+function tlOvPos(E,x,y,raw){const o=E.ov;if(!o)return;o.el.style.background='';const L=X0+(E.c.start+E.B0.s+raw-V.x)*V.ppb,T=y-(E.oy??5);o.el.style.transform=`translate(${o.R.left+L}px,${o.R.top+T}px)`}/* the page runs under html zoom: fixed elements are in page px, so no extra scale (the first version doubled the UI scale) */
 /* the held block snaps to where it would land (bar by bar / the grid, on the track under the pointer) and shows exactly that; with no valid landing it follows the pointer freely */
-function tlOvLand(E){const o=E.ov,L=E.land;if(!o||!L||!E.n)return;o.el.style.transform=`translate(${o.R.left+L.x0}px,${o.R.top+L.top}px)`}
+function tlOvLand(E){const o=E.ov,L=E.land;if(!o||!L||!E.n)return;o.el.style.background=E.rep?'#15161b':'';o.el.style.transform=`translate(${o.R.left+L.x0}px,${o.R.top+L.top}px)`}
 function tlOvKill(E){if(E.ov){E.ov.el.remove();E.ov.ol.remove();E.ov=null}}
 /* the ghost: the dragged envelope drawn where it would land, dashed, on the hovered track's lane (or right at the pointer) */
 /* one envelope only (Ilja, 11 Dec): over a clip it shows just where it lands (drawn by the lane itself); off any clip it is drawn in the hand,
