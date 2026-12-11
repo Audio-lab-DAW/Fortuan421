@@ -32,7 +32,7 @@ with sync_playwright() as p:
     const gx=X0+(1-V.x)*V.ppb,gy=top+5;arr.dispatchEvent(new PointerEvent('pointerdown',{...o,...cl(gx,gy)}));arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(gx+20,gy)}));
     arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(X0+(18-V.x)*V.ppb,gy)}));await sl(300);const gap={n:TL.E.n,ap:TL.E.ap.length,env:A.clips[0].env.vol.length};window.__shot=1;
     return JSON.stringify({gap})})()"""))
-  pg.wait_for_timeout(300);pg.screenshot(path='/tmp/tlat/ghost.png')
+  pg.wait_for_timeout(300);pg.screenshot(path='/tmp/tlat/ghost.png');print('snapstep',ev(pg,'(()=>Math.min(4,uvGridStep()))()'))
   print('free2',ev(pg,"""(async()=>{const A=S.tracks[0];const R=arr.getBoundingClientRect(),z=ZOOM,cl=(x,y)=>({clientX:R.left+x*z,clientY:R.top+y*z}),o={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:1};const ia=S.tracks.indexOf(A),top=AY+TRY[ia]+V.th-V.y,sl=ms=>new Promise(r=>setTimeout(r,ms));
     arr.dispatchEvent(new PointerEvent('pointermove',{...o,...cl(X0+(5-V.x)*V.ppb,top+5)}));await sl(100);const mid=A.clips[0].env.vol.map(q=>[q.b,+q.v.toFixed(2)]);arr.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,...cl(0,0)}));
     return JSON.stringify({mid,after:A.clips[0].env.vol.map(q=>[q.b,+q.v.toFixed(2)])})})()"""))
