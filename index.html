@@ -8726,7 +8726,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.163',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.164',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -61089,16 +61089,13 @@ function tlUndoMove(E){const k=E.k,c=E.c;c.env[k]=E.p0.map(q=>Object.assign({},q
    only silent there). The landing is worked out on every move but written on drop (a move costs one cheap redraw, the ghost follows the pointer exactly).
    On the target track the block lands in the clip it overlaps most (else the nearest one); an envelope already there keeps its dots outside the block. */
 function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)return;E.go=true}
-  tlUndoMove(E);E.hit=new Set();E.n=0;E.plan=[];E.land=null;
+  E.hit=new Set();E.n=0;E.plan=[];
   const content=!!(e&&(e.metaKey||e.ctrlKey));/* Cmd/Ctrl: slide only the automation inside its block */
   const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=content?E.t:(S.tracks[ti]&&!HIDT.has(S.tracks[ti])?S.tracks[ti]:null),k=E.k;E.py=y;E.tt=tt;E.content=content;
-  for(const r of E.tmp.splice(0))if(r.t!==tt){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);E.re=1}else E.tmp.push(r);
-  if(tt&&tt.clips&&tt.clips.length&&!(tt.lanes||[]).includes(k)){tt.lanes=[...(tt.lanes||[]),k];E.tmp.push({t:tt,k});E.re=1}
-  if(E.re){E.re=0;layoutRows();renderHeaders()}
   const B0=E.B0,P=E.p0,raw=b-E.b0,free=!!(e&&e.shiftKey),st=free?.05:Math.min(4,uvGridStep());let db=free?raw:Math.round(raw/st)*st;
   if(content)db=clamp(db,B0.s-P[0].b,B0.e-P[P.length-1].b);/* the dots stay inside their block */
-  E.hand=P.map(q=>Object.assign({},q,{b:q.b+E.c.start+raw}));E.hb={s:E.c.start+B0.s+raw,e:E.c.start+B0.e+raw};
-  if(!(e&&e.altKey)){E.c.env[k]=[];if(E.c.envBox){delete E.c.envBox[k]}}dirty=true;try{uvATouch(k,E.t)}catch(er){}if(!tt)return;
+  if(!E.ov)tlOvMake(E,!!(e&&e.altKey),{left:e.clientX-x*(ZOOM||1),top:e.clientY-y*(ZOOM||1)});/* once: the source lane drops its envelope and one light element takes its place in the hand */
+  tlOvPos(E,x,y,raw);if(!tt)return;
   const bs=E.c.start+B0.s+(content?0:db),be=E.c.start+B0.e+(content?0:db);let tc=null,bo=-1,bd=1e9;
   if(content)tc=E.c;else for(const c of tt.clips||[]){const ov=Math.min(be,c.start+c.len)-Math.max(bs,c.start);const dd=ov>0?0:Math.min(Math.abs(bs-(c.start+c.len)),Math.abs(c.start-be));if(ov>bo&&ov>0||(bo<=0&&ov<=0&&dd<bd)){if(ov>0)bo=ov;else{bo=0;bd=dd}tc=c}}
   if(!tc)return;
@@ -61106,9 +61103,22 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   const keepOld=!(tc===E.c&&!(e&&e.altKey)),L0=keepOld?(tc.env&&tc.env[k]||[]):[],old=L0.length&&!content?tlBox(tc,k):null;
   const L=content?ins:[...L0.filter(q=>q.b<nb.s-1e-6||q.b>nb.e+1e-6),...ins].sort((p,q)=>p.b-q.b),box=old?{s:Math.min(old.s,nb.s),e:Math.max(old.e,nb.e)}:nb;
   E.plan.push({c:tc,L,box});E.hit.add(tc);E.n=ins.length;E.ap=ap;
-  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(j>=0&&it>=0)E.land={top:AY+TRY[it]+V.th+j*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};
-  try{uvATouch(k,tt)}catch(er){}}
-function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box)}}
+  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+V.th+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
+
+function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box)}const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
+/* the held envelope is ONE light element (an inline SVG built once) moved by a transform from the pointer, plus one dashed outline for where it lands:
+   no arrangement redraw, no layout and no lane added while moving (Ilja, 11 Dec: it lagged like 5 fps). The lane for a new track is added on drop. */
+function tlOvMake(E,alt,R){const k=E.k,c=E.c,B=E.B0,P=E.p0,w=Math.max(2,(B.e-B.s)*V.ppb),col=dsAutoCol(k),vy=v=>3+(1-v)*(LH-6),px=b=>(b-B.s)*V.ppb;
+  let d='M0 '+vy(envAt(P,B.s,.5)).toFixed(1);const n=Math.min(300,Math.ceil(w/3));for(let i=1;i<=n;i++){const b=B.s+(B.e-B.s)*i/n;d+='L'+(i/n*w).toFixed(1)+' '+vy(envAt(P,b,.5)).toFixed(1)}
+  const dots=P.map(q=>`<circle cx="${px(q.b).toFixed(1)}" cy="${vy(q.v).toFixed(1)}" r="2.5"/>`).join('');
+  const el=document.createElement('div');el.style.cssText='position:fixed;left:0;top:0;z-index:99999;pointer-events:none;transform-origin:0 0;width:'+w+'px;height:'+LH+'px';
+  el.innerHTML=`<svg width="${w}" height="${LH}" style="display:block;overflow:visible"><rect width="${w}" height="${LH}" fill="${col}" fill-opacity=".16"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6"/><g fill="${col}">${dots}</g><rect width="${w}" height="${TLBH}" fill="${col}" fill-opacity=".8"/><text x="4" y="${TLBH/2+3}" font-size="8" font-family="Inter,system-ui,sans-serif" fill="#14151a">${ENVNAME[k]||k}</text></svg>`;
+  const ol=document.createElement('div');ol.style.cssText='position:fixed;left:0;top:0;z-index:99998;pointer-events:none;transform-origin:0 0;box-sizing:border-box;border:1.2px dashed '+col+';display:none;height:'+LH+'px';
+  document.body.append(el,ol);E.ov={el,ol,R,z:ZOOM||1};
+  if(!alt){c.env[k]=[];if(c.envBox)delete c.envBox[k]}dirty=true;try{uvATouch(k,E.t)}catch(er){}}
+function tlOvPos(E,x,y,raw){const o=E.ov;if(!o)return;const L=X0+(E.c.start+E.B0.s+raw-V.x)*V.ppb,T=y-(E.oy??5);o.el.style.transform=`translate(${o.R.left+L*o.z}px,${o.R.top+T*o.z}px) scale(${o.z})`}
+function tlOvLand(E){const o=E.ov,L=E.land;if(!o)return;if(!E.n||!L){o.ol.style.display='none';return}o.ol.style.display='block';o.ol.style.width=Math.max(2,L.x1-L.x0)+'px';o.ol.style.transform=`translate(${o.R.left+L.x0*o.z}px,${o.R.top+(L.top+1)*o.z}px) scale(${o.z})`}
+function tlOvKill(E){if(E.ov){E.ov.el.remove();E.ov.ol.remove();E.ov=null}}
 /* the ghost: the dragged envelope drawn where it would land, dashed, on the hovered track's lane (or right at the pointer) */
 /* one envelope only (Ilja, 11 Dec): over a clip it shows just where it lands (drawn by the lane itself); off any clip it is drawn in the hand,
    exactly as it was, under the pointer */
@@ -61130,13 +61140,14 @@ addEventListener('pointermove',e=>{if(TL.E){/* while an envelope is held only it
   dirty=true;try{uvATouch(T.k,T.t)}catch(err){}if(T.id)try{paPrev(T.id,envAt(T.pts,curDisp(),.5))}catch(err){}},true);
 /* the lane's own hover code runs after ours and sets its pencil or hand: over a handle ours is put back last (bubble phase) */
 addEventListener('pointermove',()=>{if(TL.curX&&TL.cur&&!TL.T&&!TL.E){arr.style.cursor=TL.cur}TL.curX=0});
-addEventListener('pointerup',()=>{if(TL.E){const E=TL.E;TL.E=null;arr.style.cursor='';
+addEventListener('pointerup',()=>{if(TL.E){const E=TL.E;TL.E=null;arr.style.cursor='';tlOvKill(E);
     if(!E.go){/* a click on the bar: nothing moved */}
     else if(!E.n){tlUndoMove(E);for(const r of E.tmp)r.t.lanes=r.t.lanes.filter(q=>q!==r.k);if(E.tmp.length){layoutRows();renderHeaders()}toast('Envelope not moved: drop it over a clip')}
     else{tlEnvDrop(E);let re=false;for(const r of E.tmp)if(![...E.hit].some(c=>(r.t.clips||[]).includes(c))){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);re=true}if(re){layoutRows();renderHeaders()}
       if(E.tt&&E.tt!==E.t)toast('Envelope moved to '+E.tt.name)}
     dirty=true;changed(true);return}
   if(!TL.T)return;const T=TL.T;TL.T=null;arr.style.cursor='';TL.cur='';{const R=T.rc.R;if(Math.abs(R.d)<1e-6&&Math.abs(R.k-1)<1e-6){delete T.rc.st[T.rc.key];if(T.id&&S.pautoTrim&&!Object.keys(S.pautoTrim).length)delete S.pautoTrim}}dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
+addEventListener('pointercancel',()=>{if(TL.E){const E=TL.E;TL.E=null;tlOvKill(E);if(E.go)tlUndoMove(E);dirty=true;arr.style.cursor=''}},true);
 /* ===== end of task TLA ===== */
 /* ===== task MLF (10 Dec 2026, Ilja): the Modulators tab grows up, and clip envelopes reach any knob =====
    Modulators (the column at the left of the devices): a Random modulator (steps, smooth, drift); every LFO, Random and Steps card gets
