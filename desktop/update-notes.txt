@@ -10,3 +10,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on its own, every frame and on a timer, and keeps up to 5 seconds of the engine's sound, so slow frames or a short freeze no longer leave empty stretches.
 v1.116: header level meters no longer flash white while zooming
 v1.117: Mixer scrolling waves and levels move evenly; meters stay smooth while scrolling or zooming
+v1.118 task SSE 4: stereoscopes 30 a second in step with the screen, new width scale (narrow sounds visible, wide ones stay on screen)
