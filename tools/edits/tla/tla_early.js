@@ -26,5 +26,15 @@ function tlBox(c,k){const pts=c.env&&c.env[k];if(!pts||!pts.length)return null;c
 function tlSetBox(c,k,B){if(B&&(B.s<-1e-6||B.s>1e-6||B.e<c.len-1e-6||B.e>c.len+1e-6)){(c.envBox=c.envBox||{})[k]={s:B.s,e:B.e}}else if(c.envBox){delete c.envBox[k];if(!Object.keys(c.envBox).length)delete c.envBox}}
 /* clip envelope lanes keep their values below the 10 px title bar (Ilja, 11 Dec): 11 px of the lane are not used for values */
 function tlD(k){return typeof k==='string'&&k!=='+'&&!k.startsWith('p:')&&!k.startsWith('tk:')?11:0}
-function tlPlay(c,k){const pts=c.env[k];if(!c.envBox||!c.envBox[k]||!pts.length)return pts;const B=tlBox(c,k);if(B.s<=1e-6&&B.e>=c.len-1e-6)return pts;const d=ENVDEF[k],r=[];
+/* separate blocks inside one clip lane (Ilja, 11 Dec): an envelope dropped over another splits it; c.envCov[k] entries with by===c.id mark the cover ranges, the rest is the old
+   envelope's left and right parts. tlPieces cuts the one dot list at those ranges into independent blocks, each with its own dots, box, bar and line: they never join. */
+function tlPieces(c,k){const P=c.env&&c.env[k],L=(c.envCov&&c.envCov[k]||[]).filter(en=>en.by===c.id);if(!P||!P.length||!L.length)return null;const B=tlBox(c,k);
+  const own=b=>{for(let i=L.length-1;i>=0;i--)if(b>=L[i].s-1e-6&&b<=L[i].e+1e-6)return i;return -1};
+  const cuts=[...new Set([B.s,B.e,...L.flatMap(en=>[en.s,en.e]).filter(x=>x>B.s&&x<B.e)])].sort((a,b)=>a-b),seg=[];
+  for(let i=0;i<cuts.length-1;i++){const m=(cuts[i]+cuts[i+1])/2,o=own(m),l=seg[seg.length-1];if(l&&l.o===o)l.e=cuts[i+1];else seg.push({s:cuts[i],e:cuts[i+1],o})}
+  const out=seg.map(g=>({s:g.s,e:g.e,o:g.o,pts:[]}));for(const q of P){const o=own(q.b);let t=out.find(g=>g.o===o&&q.b>=g.s-1e-6&&q.b<=g.e+1e-6);if(t)t.pts.push(q)}
+  return out.filter(g=>g.pts.length)}
+function tlPlay(c,k){const pts=c.env[k],pc=c.envCov&&c.envCov[k]?tlPieces(c,k):null;
+  if(pc){const d=ENVDEF[k],r=[];pc.forEach((g,i)=>{const nx=pc[i+1];if(!(i===0&&g.s<=1e-6)&&!(i>0&&g.s-pc[i-1].e<=3e-4))r.push({b:g.s-1e-4,v:d});r.push({b:g.s,v:g.pts[0].v},...g.pts,{b:g.e,v:g.pts[g.pts.length-1].v});if(!(nx&&nx.s-g.e<=3e-4)&&!(i===pc.length-1&&g.e>=c.len-1e-6))r.push({b:g.e+1e-4,v:d})});return r;}
+  if(!c.envBox||!c.envBox[k]||!pts.length)return pts;const B=tlBox(c,k);if(B.s<=1e-6&&B.e>=c.len-1e-6)return pts;const d=ENVDEF[k],r=[];
   if(B.s>1e-6)r.push({b:B.s-1e-4,v:d});r.push({b:B.s,v:pts[0].v},...pts);if(B.e<c.len-1e-6)r.push({b:B.e,v:pts[pts.length-1].v},{b:B.e+1e-4,v:d});return r}

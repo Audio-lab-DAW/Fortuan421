@@ -110,8 +110,8 @@ function tlHDraw(g,H,col){const on=TL.T&&TL.T.hkey===H.key,x=H.x,y=H.y,Z=tlHK(),
   try{_d.apply(this,arguments)}finally{g.restore()}}}
 /* after the lanes: the move grip on top of each clip envelope, then every trim handle (on top, so the clip clip-rects never cut them) */
 {const _d=drawLanes;drawLanes=function(g,w,h){_d.apply(this,arguments);if(LH<18)return;try{tlEachLane(h,(t,k,top)=>{const col0=dsAutoCol(k);g.save();g.beginPath();g.rect(X0,top,w-X0,LH);g.clip();
-    if(!k.startsWith('p:'))for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const sp=tlSpan(c,k),x0=Math.max(X0,X0+(c.start+sp.s-V.x)*V.ppb),x1=Math.min(w,X0+(c.start+sp.e-V.x)*V.ppb);if(x1<=x0)continue;
-      const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;const es=TL.es.has(c.id+'|'+k);g.fillStyle=cc+(mv||es?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);if(es){g.strokeStyle='#fff';g.lineWidth=1.5;g.strokeRect(x0+.75,top+1.75,Math.max(1,x1-x0-1.5),LH-3.5)}g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);
+    if(!k.startsWith('p:'))for(const c of tlDraw(t,k)){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const sp=tlSpan(c,k),x0=Math.max(X0,X0+(c.start+sp.s-V.x)*V.ppb),x1=Math.min(w,X0+(c.start+sp.e-V.x)*V.ppb);if(x1<=x0)continue;
+      const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c.real||c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;const es=TL.es.has(c.id+'|'+k);g.fillStyle=cc+(mv||es?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);if(es){g.strokeStyle='#fff';g.lineWidth=1.5;g.strokeRect(x0+.75,top+1.75,Math.max(1,x1-x0-1.5),LH-3.5)}g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);
       if(x1-x0>30){g.save();g.beginPath();g.rect(x0,top,x1-x0,TLBH+1);g.clip();g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=mv?'#14151a':'rgba(255,255,255,.85)';g.fillText(ENVNAME[k]||k,x0+4,top+1+TLBH/2);g.restore()}}
     if(TL.sel.size&&!k.startsWith('p:')){const D=tlD(k);g.strokeStyle='#fff';g.lineWidth=1.4;for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P)if(TL.sel.has(q)){g.beginPath();g.arc(x0+q.b*V.ppb,top+3+D+(1-q.v)*(LH-6-D),lfAutoDot().r+2.2,0,7);g.stroke()}}}
     for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()});tlGhost(g,w)}catch(e){console.error('task TLA handles',e)}}}
@@ -121,6 +121,8 @@ function tlTrimHit(x,y){const Z=tlHK();if(x<X0||LH<18||Z.a<.15)return null;const
 /* the move grip: the top 6 px of a clip's envelope (like a clip's title), not on a dot */
 /* the move bar on top of each clip envelope: 10 px, with the envelope's name (Ilja, 10 Dec) */
 var TLBH=10;
+/* the clips of a lane as drawn: a clip whose lane holds covered/split blocks shows one stand-in per block (own dots, box, bar, line) */
+function tlDraw(t,k){const r=[];for(const c of t.clips||[]){const pc=c.envCov&&c.envCov[k]?tlPieces(c,k):null;if(!pc){r.push(c);continue}for(const g of pc)r.push(Object.assign(Object.create(c),{env:{[k]:g.pts},envBox:{[k]:{s:g.s,e:g.e}},real:c}))}return r}
 /* an envelope's block (Ilja, 11 Dec): from its first to its last dot; the bar you grab and move as one box. */
 function tlSpan(c,k){return tlBox(c,k)}
 function tlSetSpan(c,k,B){tlSetBox(c,k,B)}
@@ -165,12 +167,17 @@ function tlCovShift(L,d){return L.map(en=>({by:en.by,s:en.s+d,e:en.e+d,dots:en.d
 function tlSnap(k){const r=[];for(const t of S.tracks)for(const c of t.clips||[])if(c.env&&c.env[k]||c.envCov&&c.envCov[k])r.push({c,env:c.env&&c.env[k]?c.env[k].map(q=>Object.assign({},q)):null,box:c.envBox&&c.envBox[k]?Object.assign({},c.envBox[k]):null,cov:c.envCov&&c.envCov[k]?JSON.parse(JSON.stringify(c.envCov[k])):null});return r}
 function tlInR(L,q){return L.some(en=>q.b>=en.s-1e-6&&q.b<=en.e+1e-6)}
 /* which envelope is grabbed: the cover (dots inside its range), or the covered old one (dots outside plus the hidden ones), or a plain one */
-function tlPart(c,k,bc){const P=c.env[k],L=tlCovGet(c,k).filter(en=>en.by===c.id);if(!L.length)return{mode:null,pts:P,B:tlBox(c,k)};return{mode:'cov',en:L[L.length-1],pts:P,B:tlBox(c,k)}}
+function tlPart(c,k,bc){const P=c.env[k],L=tlCovGet(c,k).filter(en=>en.by===c.id),plain={mode:null,pts:P,B:tlBox(c,k)};if(!L.length)return plain;
+  let hit=null;for(let i=L.length-1;i>=0;i--)if(bc>=L[i].s-1e-6&&bc<=L[i].e+1e-6){hit=L[i];break}
+  if(hit){const pts=P.filter(q=>q.b>=hit.s-1e-6&&q.b<=hit.e+1e-6);return pts.length?{mode:'cov',en:hit,pts,B:{s:hit.s,e:hit.e}}:plain}
+  const pts=[...P.filter(q=>!tlInR(L,q)),...L.flatMap(en=>en.dots)].sort((a,b)=>a.b-b.b);if(!pts.length)return plain;const ob=L[0].ob||{s:0,e:c.len};
+  return{mode:'old',pts,B:{s:Math.min(ob.s,pts[0].b),e:Math.max(ob.e,pts[pts.length-1].b)}}}
 function tlRestoreFor(cc,k){for(const t of S.tracks)for(const q of t.clips||[]){if(q===cc)continue;const L=tlCovGet(q,k);if(!L.some(en=>en.by===cc.id))continue;const keep=[];
   for(let i=L.length-1;i>=0;i--){const en=L[i];if(en.by!==cc.id){keep.unshift(en);continue}let P=(q.env&&q.env[k]||[]).filter(d=>!(en.ed&&Math.abs(d.b-en.ed.b)<1e-6));P=[...P,...en.dots.map(d=>Object.assign({},d))].sort((a,b)=>a.b-b.b);(q.env=q.env||{})[k]=P;tlBoxSet(q,k,en.ob)}
   tlCovSet(q,k,keep);try{uvATouch(k,t)}catch(er){}}}
 function tlLiftApply(c,k,pt){const L=tlCovGet(c,k);
-  if(pt&&pt.mode==='cov'){const en=pt.en;c.env[k]=en.dots.map(q=>Object.assign({},q));tlBoxSet(c,k,en.ob);tlCovSet(c,k,L.filter(x=>x!==en));tlRestoreFor(c,k)}
+  if(pt&&pt.mode==='cov'){const en=pt.en;let P=c.env[k].filter(q=>!(q.b>=en.s-1e-6&&q.b<=en.e+1e-6));P=[...P,...en.dots.map(q=>Object.assign({},q))].sort((a,b)=>a.b-b.b);c.env[k]=P;tlBoxSet(c,k,en.ob);tlCovSet(c,k,L.filter(x=>x!==en));tlRestoreFor(c,k)}
+  else if(pt&&pt.mode==='old'){const own=L.filter(x=>x.by===c.id);c.env[k]=c.env[k].filter(q=>tlInR(own,q));tlBoxSet(c,k,{s:Math.min(...own.map(x=>x.s)),e:Math.max(...own.map(x=>x.e))});tlCovSet(c,k,L.filter(x=>x.by!==c.id))}
   else{c.env[k]=[];tlBoxSet(c,k,null);tlRestoreFor(c,k)}}
 function tlLift(c,k,pt){tlLiftApply(c,k,pt)}
 /* on drop: envelopes of the same parameter in other clips of the track that the block overlaps lose that part from view (kept in their envCov); the larger side stays */
@@ -195,8 +202,8 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   if(!tc)return;
   const ap=P.map(q=>Object.assign({},q,{b:q.b+E.c.start+db})),ins=ap.map(q=>Object.assign({},q,{b:q.b-tc.start})),nb={s:bs-tc.start,e:be-tc.start};
   const keepOld=content?!(tc===E.c&&!(e&&e.altKey)):true,L0=keepOld?(tc.env&&tc.env[k]||[]):[],old=L0.length&&!content?tlBox(tc,k):null;
-  const hide=!content&&L0.length>0,L=content?ins:hide?ins:[...L0,...ins].sort((p,q)=>p.b-q.b),box=old&&!hide?{s:Math.min(old.s,nb.s),e:Math.max(old.e,nb.e)}:nb;/* a clip's lane holds ONE envelope (Ilja, 11 Dec: two envelopes never merge): one already there is hidden whole under the new one, kept intact */
-  const gone=L0;E.plan.push({c:tc,L,box,nb,cov:hide?{by:tc.id,s:nb.s,e:nb.e,dots:gone.map(q=>Object.assign({},q)),ob:tc.envBox&&tc.envBox[k]?Object.assign({},tc.envBox[k]):null}:null});E.hit.add(tc);E.n=ins.length;E.rep=hide;/* an envelope already under the block gets replaced: shown live by the held block covering it (opaque), written only on drop */E.ap=ap;
+  const L=content?ins:[...L0.filter(q=>q.b<nb.s-1e-6||q.b>nb.e+1e-6),...ins].sort((p,q)=>p.b-q.b),box=old?{s:Math.min(old.s,nb.s),e:Math.max(old.e,nb.e)}:nb;
+  const gone=L0.filter(q=>q.b>=nb.s-1e-6&&q.b<=nb.e+1e-6);E.plan.push({c:tc,L,box,nb,cov:L0.length&&!content?{by:tc.id,s:nb.s,e:nb.e,dots:gone.map(q=>Object.assign({},q)),ob:tc.envBox&&tc.envBox[k]?Object.assign({},tc.envBox[k]):null}:null});E.hit.add(tc);E.n=ins.length;E.rep=!content&&L0.some(q=>q.b>=nb.s-1e-6&&q.b<=nb.e+1e-6);/* an envelope already under the block gets replaced: shown live by the held block covering it (opaque), written only on drop */E.ap=ap;
   const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+V.th+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
 
 function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box);if(r.cov)tlCovSet(r.c,E.k,[...tlCovGet(r.c,E.k),r.cov]);if(E.tt&&r.nb&&!E.content)tlCoverOthers(E.tt,r.c,E.k,r.nb)}const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
@@ -232,7 +239,7 @@ function tlSegAt(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return nul
   if(!pts||pts.length<2)return null;const bb=V.x+(x-X0)/V.ppb-off;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if(bb<a.b||bb>z.b)continue;
     if(Math.abs(X0+(off+a.b-V.x)*V.ppb-x)<9||Math.abs(X0+(off+z.b-V.x)*V.ppb-x)<9)return null;if(Math.abs(vy(envAt(pts,bb,.5))-y)<9)return{LA,id,c,a,z,D};return null}return null}
 /* a selection holds dots of ONE envelope only (Ilja, 11 Dec): an envelope = one clip's lane, and inside it the cover part or the covered part */
-function tlGrpMap(){const M=new Map();for(const t of S.tracks)for(const c of t.clips||[])for(const k in c.env||{}){const P=c.env[k];if(!P||k.startsWith('p:'))continue;for(const q of P)M.set(q,c.id+'|'+k)}return M}
+function tlGrpMap(){const M=new Map();for(const t of S.tracks)for(const c of t.clips||[])for(const k in c.env||{}){const P=c.env[k];if(!P||k.startsWith('p:'))continue;const pc=c.envCov&&c.envCov[k]?tlPieces(c,k):null;if(pc)pc.forEach((g,i)=>{for(const q of g.pts)M.set(q,c.id+'|'+k+'|'+i)});else for(const q of P)M.set(q,c.id+'|'+k)}return M}
 addEventListener('contextmenu',e=>{if(e.target!==arr||(typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e),H=tlDotAt(x,y);if(!H)return;
   const add=e.shiftKey||e.metaKey||e.ctrlKey;if(!add){/* several dots selected: right-click one of them for the shape menu of all their segments (Ilja, 11 Dec) */const SS=H.id?(uvAInSel(H.id)?PSEL.set:null):TL.sel;if(SS&&SS.size>1&&SS.has(H.q)){const last=H.pts[H.pts.length-1],a=H.pts.find(q=>SS.has(q)&&q!==last);if(a){e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,{id:H.id,LA:H.LA,pts:H.pts,a});return}}}
   e.preventDefault();e.stopImmediatePropagation();
