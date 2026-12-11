@@ -143,10 +143,15 @@ function tlEdgeHit(x,y){if(x<X0||LH<18||!TL.es.size)return null;const LA=laneAt(
     if(xl>=X0&&x>=xl-1&&x<=xl+TLTW)return{LA,c,k:LA.k,side:'s',sp};if(x>=xr-TLTW&&x<=xr+1)return{LA,c,k:LA.k,side:'e',sp}}return null}
 /* resize the window: plain = the dots stay where they are (those outside are cut, an edge dot keeps the line's value there; growing adds nothing, the last value is held),
    Alt = the dots stretch with the edge. Snaps to the global grid, Shift = free. Every move starts again from the copy taken at pointer down. */
-function tlEdgeMove(x,e){const W=TL.W,c=W.c,k=W.k,mw=.25,abs0=c.start+(W.side==='s'?W.s0:W.e0),raw=abs0+(x-W.x0)/V.ppb,tg=gsnDelta(raw,!!e.shiftKey,raw)-c.start;
-  let ns=W.s0,ne=W.e0;if(W.side==='s')ns=clamp(tg,0,W.e0-mw);else ne=clamp(tg,W.s0+mw,c.len);
-  let L;if(e.altKey){const f=(ne-ns)/Math.max(1e-6,W.e0-W.s0);L=W.p0.map(q=>({...q,b:Math.round((ns+(q.b-W.s0)*f)*1e6)/1e6}))}
-  else{const def=ENVDEF[k],E=1e-6;L=W.p0.filter(q=>q.b>=ns-E&&q.b<=ne+E).map(q=>({...q}));if(W.p0.some(q=>q.b<ns-E)&&(!L.length||L[0].b>ns+E))L.unshift({b:ns,v:envAt(W.p0,ns,def)});if(W.p0.some(q=>q.b>ne+E)&&(!L.length||L[L.length-1].b<ne-E))L.push({b:ne,v:envAt(W.p0,ne,def)});if(!L.length)L.push({b:ns,v:envAt(W.p0,ns,def)},{b:ne,v:envAt(W.p0,ne,def)})}
+function tlEdgeStep(at){const m=gsnCur();if(m==='off')return 0;if(m==='auto')return Math.min(4,uvGridStep());if(GSN.bars[m])return Math.min(barPos(Math.max(0,at||0)).len,uvGridStep());return GSN.q[m]||1}
+/* non-destructive (Ilja, 11 Dec): what the window cuts away is kept in c.envFull[k] = {full: all dots, sig: the dots as the cut left them}; while the dots are untouched the next resize starts again from the full list,
+   so dragging the edge back out brings them back. Any other edit of the dots makes the record stale and it is dropped. Free in length (not tied to the clip), only the grid snaps. */
+function tlEdgeBase(c,k){const F=c.envFull&&c.envFull[k];return F&&F.sig===JSON.stringify(c.env[k])?F.full.map(q=>({...q})):c.env[k].map(q=>({...q}))}
+function tlEdgeMove(x,e){const W=TL.W,c=W.c,k=W.k,mw=.25,abs0=c.start+(W.side==='s'?W.s0:W.e0),raw=abs0+(x-W.x0)/V.ppb,st=e.shiftKey?0:tlEdgeStep(raw),tg=(st?Math.round(raw/st)*st:raw)-c.start;
+  let ns=W.s0,ne=W.e0;if(W.side==='s')ns=Math.min(tg,W.e0-mw);else ne=Math.max(tg,W.s0+mw);
+  let L;if(e.altKey){const f=(ne-ns)/Math.max(1e-6,W.e0-W.s0);L=W.cur.map(q=>({...q,b:Math.round((ns+(q.b-W.s0)*f)*1e6)/1e6}));W.stash=null}
+  else{const def=ENVDEF[k],E=1e-6,B=W.p0;L=B.filter(q=>q.b>=ns-E&&q.b<=ne+E).map(q=>({...q}));if(B.some(q=>q.b<ns-E)&&(!L.length||L[0].b>ns+E))L.unshift({b:ns,v:envAt(B,ns,def)});if(B.some(q=>q.b>ne+E)&&(!L.length||L[L.length-1].b<ne-E))L.push({b:ne,v:envAt(B,ne,def)});if(!L.length)L.push({b:ns,v:envAt(B,ns,def)},{b:ne,v:envAt(B,ne,def)});
+    W.stash=B.some(q=>q.b<ns-E||q.b>ne+E)?{full:B.map(q=>({...q}))}:null}
   c.env[k]=L;tlSetBox(c,k,{s:ns,e:ne});dirty=true;try{uvATouch(k,W.t)}catch(er){}}
 const TLEDGE='Tab: drag to make this envelope\'s window smaller or larger; the automation inside stays where it is (what is outside is cut). Alt-drag stretches the automation with the edge. Shift = no snap.';
 /* the clips of a lane as drawn: a clip whose lane holds covered/split blocks shows one stand-in per block (own dots, box, bar, line) */
@@ -167,7 +172,7 @@ addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||typeof ad===
   e.preventDefault();e.stopImmediatePropagation();if(SELR||SELCS.size)selClear();arr.setPointerCapture(e.pointerId);ad={k:'pan',x0:x,y0:y,vx:V.x,vy:V.y};arr.style.cursor='grabbing';TL.cur='';dirty=true},true);
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
   if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}let rc;if(H.sel){const o=H.pts.map(q=>q.v);rc={R:{o,b:H.pts.map(q=>q.b),m:(Math.min(...o)+Math.max(...o))/2,k:1,d:0},st:{},key:'s'}}else rc=tlRecGet(H);TL.T={id:H.id,k:H.k,pts:H.pts,hkey:H.key,rc,d0:rc.R.d,k0:rc.R.k,y0:y,hx:H.x,hy:H.y,dy:0,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
-  const EH=tlEdgeHit(x,y);if(EH){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}TL.W={c:EH.c,k:EH.k,t:EH.LA.t,side:EH.side,s0:EH.sp.s,e0:EH.sp.e,p0:EH.c.env[EH.k].map(q=>({...q})),box0:EH.c.envBox&&EH.c.envBox[EH.k]?{...EH.c.envBox[EH.k]}:null,x0:x};arr.style.cursor='ew-resize';TL.cur='';return}
+  const EH=tlEdgeHit(x,y);if(EH){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}TL.W={c:EH.c,k:EH.k,t:EH.LA.t,side:EH.side,s0:EH.sp.s,e0:EH.sp.e,p0:tlEdgeBase(EH.c,EH.k),cur:EH.c.env[EH.k].map(q=>({...q})),oldF:EH.c.envFull&&EH.c.envFull[EH.k]?{...EH.c.envFull[EH.k]}:null,box0:EH.c.envBox&&EH.c.envBox[EH.k]?{...EH.c.envBox[EH.k]}:null,x0:x};arr.style.cursor='ew-resize';TL.cur='';return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
   const pt=tlPart(G.c,G.k,G.b-G.c.start);TL.E={c:G.c,k:G.k,t:G.LA.t,B0:pt.B,pt,sn:tlSnap(G.k),key:G.c.id+'|'+G.k,mod:!!(e.shiftKey||e.metaKey||e.ctrlKey),was:TL.es.has(G.c.id+'|'+G.k),p0:pt.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};/* selecting works like clips: a press selects (Shift/Cmd adds), a click on a selected one narrows or removes it, Delete removes all selected, a drag moves all selected together */
   {const E=TL.E;if(!E.was){if(!E.mod)TL.es=new Set();TL.es.add(E.key)}TL.sel=new Set();dirty=true}arr.style.cursor='grabbing';TL.cur=''},true);
@@ -301,7 +306,7 @@ addEventListener('pointermove',e=>{if(TL.W){e.stopImmediatePropagation();const{x
   dirty=true;try{uvATouch(T.k,T.t)}catch(err){}if(T.id)try{paPrev(T.id,envAt(T.pts,curDisp(),.5))}catch(err){}},true);
 /* the lane's own hover code runs after ours and sets its pencil or hand: over a handle ours is put back last (bubble phase) */
 addEventListener('pointermove',()=>{if(TL.curX&&TL.cur&&!TL.T&&!TL.E&&!TL.W){arr.style.cursor=TL.cur}TL.curX=0});
-addEventListener('pointerup',()=>{if(TL.W){const W=TL.W;TL.W=null;arr.style.cursor='';TL.cur='';dirty=true;tlEdSync(W.k);try{uvATouch(W.k,W.t)}catch(er){}changed(true);return}
+addEventListener('pointerup',()=>{if(TL.W){const W=TL.W;TL.W=null;arr.style.cursor='';TL.cur='';dirty=true;{const c=W.c,k=W.k;if(W.stash){(c.envFull=c.envFull||{})[k]={full:W.stash.full,sig:JSON.stringify(c.env[k])}}else if(c.envFull){delete c.envFull[k];if(!Object.keys(c.envFull).length)delete c.envFull}}tlEdSync(W.k);try{uvATouch(W.k,W.t)}catch(er){}changed(true);return}
   if(TL.E){const E=TL.E;TL.E=null;arr.style.cursor='';tlOvKill(E);
     if(E.go&&E.multi&&E.multi.length>1){dirty=true;changed(true);return}
     if(!E.go){if(E.mod&&E.was)TL.es.delete(E.key);else if(!E.mod&&E.was&&TL.es.size>1)TL.es=new Set([E.key]);dirty=true}
@@ -310,7 +315,7 @@ addEventListener('pointerup',()=>{if(TL.W){const W=TL.W;TL.W=null;arr.style.curs
       if(E.tt&&E.tt!==E.t)toast('Envelope moved to '+E.tt.name)}
     dirty=true;changed(true);return}
   if(!TL.T)return;const T=TL.T;TL.T=null;arr.style.cursor='';TL.cur='';{const R=T.rc.R;if(Math.abs(R.d)<1e-6&&Math.abs(R.k-1)<1e-6){delete T.rc.st[T.rc.key];if(T.id&&S.pautoTrim&&!Object.keys(S.pautoTrim).length)delete S.pautoTrim}}dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
-addEventListener('pointercancel',()=>{if(TL.W){const W=TL.W;TL.W=null;W.c.env[W.k]=W.p0;tlBoxSet(W.c,W.k,W.box0);arr.style.cursor='';dirty=true;return}
+addEventListener('pointercancel',()=>{if(TL.W){const W=TL.W;TL.W=null;W.c.env[W.k]=W.cur;tlBoxSet(W.c,W.k,W.box0);arr.style.cursor='';dirty=true;return}
   if(TL.E){const E=TL.E;TL.E=null;tlOvKill(E);if(E.go){if(E.multi&&E.multi.length>1)tlMultiUndo(E);else tlUndoMove(E)}dirty=true;arr.style.cursor=''}},true);
 /* right-drag box (Ilja, 11 Dec): picks the dots of ONE automation, the one you are aiming at: the lane under the point where the drag started (if it has dots in the
    box), else the lane with most dots in it. Works on clip envelope lanes and parameter lanes; Shift adds to what was selected. The up/down handle then moves them. */
