@@ -26,3 +26,4 @@ v1.130 task MSQ 3: compact Mixer returns to full when dragged taller; Stereo fie
 v1.131 task MSQ 4: full Mixer pictures never smaller than the full-width square; below it the Mixer snaps to compact
 v1.132 task MSQ 5/6: Mixer size mode Dynamic/Compact/Large in Mixer settings (Large grows the window, Compact its own height); waves leave missed time empty instead of stretching
 v1.133 task MSQ 7: wave rows missed through lag show a faint dotted texture (not silence); steady capped frame rates never leave gaps
+v1.134 task MSQ 8: a large Mixer that does not fit grows its window (or goes compact when the screen is too small); no more overlapping rows after compact -> large

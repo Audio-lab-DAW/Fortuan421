@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.133',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.134',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54232,8 +54232,15 @@ function msqFit(w){const ms=w.querySelector('.mxs');if(!ms||w.classList.contains
   const sl=Math.min(0,msqSlack(ms)),av=cv.offsetHeight+sl,cs=getComputedStyle(pr),pw=Math.floor(pr.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0)),cmp=w.classList.contains('mxcmp'),S=cmp||UI.msqFull===false?Math.max(MSQ.min,Math.min(pw,Math.floor(av))):pw;/* task MSQ 4: full Mixer = never below the full-width square */if(!cmp&&pw>20)w._msqPw=pw;
   w.classList.remove('msqM');w.style.setProperty('--msq',S+'px');w.style.setProperty('--msqh',Math.max(S,Math.floor(av))+'px');/* task MSQ 2: taller than square when there is room */const ex=0;
   if(ex>2){const p=pr.querySelector('.fwrap'),fh=parseFloat(ms.style.getPropertyValue('--fh'))||(p?p.offsetHeight:0);if(fh>0&&fh<MSQ.fmax)ms.style.setProperty('--fh',Math.min(MSQ.fmax,fh+ex)+'px')}
-  if(av<(UI.msqFull===false?MSQ.min:pw)-1&&!cmp)setTimeout(()=>{try{msqSnap(w)}catch(e){console.error('AudioLab mixer square',e)}},0)}
+  if(av<(UI.msqFull===false?MSQ.min:pw)-1&&!cmp){const need=Math.ceil(pw-av)+2;setTimeout(()=>{try{if(OVH27.on)msqSnap(w);else msqGrow(w,need)}catch(e){console.error('AudioLab mixer square',e)}},0)}}
 /* too low even for the smallest square: compact while the edge is dragged; it comes back full 36 points higher than where it went */
+/* task MSQ 8: outside a drag, a large Mixer that does not fit grows by what is missing; no room on screen = compact (Dynamic) */
+function msqGrow(w,need){if(UI.msqGrow===false||w.hidden||w.classList.contains('mxcmp')||!(need>1))return;const now=performance.now();if(now-(w._msqGt||0)<400&&(w._msqGn||0)>=3)return;if(now-(w._msqGt||0)>=400)w._msqGn=0;w._msqGt=now;w._msqGn=(w._msqGn||0)+1;
+  const Z=ZOOM||1,vh=innerHeight/Z,r=w.getBoundingClientRect(),top=r.top/Z,H=w.offsetHeight+need;
+  if(H>vh-16){if(UI.mxCmpMan!==false){ovH27Set(w,true);return}}
+  const h=Math.min(H,vh-16);w.style.setProperty('height',Math.round(h)+'px','important');UI.winSized=UI.winSized||{};UI.winSized.mixWin=1;
+  if(top+h>vh-8){const d=top+h-(vh-8);w.style.top=Math.max(8,(parseFloat(getComputedStyle(w).top)||0)-d)+'px';w.style.bottom='auto'}
+  saveUI();try{mxFit()}catch(e){}}
 function msqSnap(w){if(!OVH27.on||OVH27.cur!=='full'||!OVH27.T||w.classList.contains('mxcmp'))return;const H=w.offsetHeight;OVH27.cur='cmp';OVH27.T.fh=Math.max(OVH27.T.fh,H+36);ovH27Set(w,true);if(UI.mxCmpAt)UI.mxCmpAt.h=Math.max(UI.mxCmpAt.h||0,H+24)}
 {const _f=mxFit;mxFit=function(){const w=document.getElementById('mixWin'),on=!!w&&!w.hidden&&UI.msqSq!==false;if(w)w.classList.toggle('msq',on);if(on)w.classList.add('msqM');
   let r;try{r=_f.apply(this,arguments);if(on)msqFit(w)}catch(e){console.error('AudioLab mixer square',e)}if(w)w.classList.remove('msqM');return r}}
