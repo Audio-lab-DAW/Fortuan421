@@ -72,6 +72,10 @@ const shots = process.argv[3] || '';
   await pg.evaluate(() => { window.__led = []; const s = __d.out.send; __d.out.send = a => { if (a[0] === 0x90 && [36, 38, 40].includes(a[1])) __led.push(a[1] + ':' + a[2]); return s.call(__d.out, a) }; __pf.msg(__d, [0x90, 36, 100]); __pf.msg(__d, [0x90, 38, 100]); __pf.msg(__d, [0x90, 40, 100]) });
   await pg.waitForTimeout(1300);
   R.arpFlash = await pg.evaluate(() => { const c = {}; for (const x of __led) c[x] = (c[x] || 0) + 1; return c });
+  // PPV 13: one held pad, 2 octaves: the flash walks to the pad of the higher note, copies of the held note never flash
+  R.arpWalk = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); for (const n of [36, 38, 40]) __pf.msg(__d, [0x80, n, 0]); await w(100);
+    const was = __T.prpS().oct; __pf.msg(__d, [0x90, 52, 100]); const seen = []; const s = __d.out.send; __d.out.send = a => { if (a[0] === 0x90 && a[2] === 21) seen.push(a[1]); return s.call(__d.out, a) };
+    await w(1300); __d.out.send = s; __pf.msg(__d, [0x80, 52, 0]); await w(60); const P = [...new Set(seen)]; return { oct: was, pads: P.join(','), together: seen.length } });
   R.live = await pg.evaluate(() => [PRP.cnt > 2, [...document.querySelectorAll('#p1pWin .p1pPads i')].filter(i => i.dataset.c === '#f5c84c' || i.dataset.c === '#3ecf8e').length]);
   if (shots) await pg.screenshot({ path: shots + '/ppv-arp.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) });
   await pg.evaluate(() => { __pf.msg(__d, [0x80, 36, 0]); __pf.msg(__d, [0x80, 38, 0]); __pf.msg(__d, [0x80, 40, 0]) });
