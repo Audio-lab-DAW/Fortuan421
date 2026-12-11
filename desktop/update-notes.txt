@@ -67,3 +67,4 @@ v1.170: Dragging an automation envelope: the held block is the right size and un
 v1.171: Automation editor: 'N bars from playhead' is the N bars after the playhead on the whole lane (clamped to its envelopes), and the range is always drawn on the lane while the editor is open
 v1.172: Dragging an envelope over another shows the replacement live (the held block covers the part it will replace); nothing is changed until you drop
 v1.173: Automation envelopes can be selected like clips: click the bar (Shift adds), white outline, drag moves all selected together, Delete removes them
+v1.174: Automation editor range: cool-blue outline and label pills, tinted inside and dimmed outside, so it stands out from the yellow envelope
