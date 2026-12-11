@@ -31,3 +31,4 @@ v1.109: zooming no longer freezes for 150-250 ms when the track headers are rebu
 v1.110: the performance trace also records which parts of the page repaint
 v1.111 task SSE: one stereoscope engine: every track pan (headers at every height and the Mixer) is the same wide screen, drawn once per track and copied
 v1.112 task SSE 2: old pan loops under the new screens switched off (header fan, Mixer balance dots): less CPU while playing
+v1.113: zooming no longer redraws the track header lights on every step (they hide while you zoom); the glide after a swipe pauses the ambient drawing like scrolling does

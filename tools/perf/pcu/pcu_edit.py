@@ -200,4 +200,14 @@ rep("if(RD)for(const w of WS){if(!seen.has(w))continue;const o={ow:w.offsetWidth
 rep("let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0))H=u.parentElement.clientHeight||0;",
     "let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0)){if(UI.pcuL1!==false)return;/* task PCU 15: the height comes from the ResizeObserver next frame */H=u.parentElement.clientHeight||0}", "task PCU 15: the height comes")
 
+# 17. (1.110 trace: zooming = 10-20 fps, the graphics side re-rasterized ~900 tiles a second more) while a zoom holds the track headers
+#     (#hdrin.uvz), the header lights follow every row with a new clip each frame, and each clip change re-rasterizes the light pools. The
+#     lights are now hidden while the zoom holds and come back when it rests (headless: 1456 -> 447 raster tasks for the same pinch). The
+#     glide after a grab or a swipe (UV_HOOKS.flinging) now counts as a gesture too, like the wheel: the ambient drawing pauses or slows.
+#     UI.pcuUvL=false = lights stay during a zoom; UI.pcuGest=false also turns the glide part off.
+rep("function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}return performance.now()-PCUG.t<300}",
+    "function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}if(performance.now()-PCUG.t<300)return true;/* task PCU 17: the glide too */try{return!!(typeof UV_HOOKS!=='undefined'&&UV_HOOKS.flinging&&UV_HOOKS.flinging())}catch(e){return false}}\n"
+    "/* task PCU 17: no header lights while a zoom holds the headers */\n"
+    "setTimeout(()=>{try{if(UI.pcuUvL===false)return;const s=document.createElement('style');s.id='pcuUvL';s.textContent='#hdrin.uvz .lspL{opacity:0!important}';document.head.appendChild(s)}catch(e){}},0);", "task PCU 17: the glide too")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
