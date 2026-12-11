@@ -136,22 +136,54 @@ addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||typeof ad===
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
   if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}let rc;if(H.sel){const o=H.pts.map(q=>q.v);rc={R:{o,b:H.pts.map(q=>q.b),m:(Math.min(...o)+Math.max(...o))/2,k:1,d:0},st:{},key:'s'}}else rc=tlRecGet(H);TL.T={id:H.id,k:H.k,pts:H.pts,hkey:H.key,rc,d0:rc.R.d,k0:rc.R.k,y0:y,hx:H.x,hy:H.y,dy:0,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
-  TL.E={c:G.c,k:G.k,t:G.LA.t,B0:tlBox(G.c,G.k),bx0:G.c.envBox&&G.c.envBox[G.k]?Object.assign({},G.c.envBox[G.k]):null,key:G.c.id+'|'+G.k,mod:!!(e.shiftKey||e.metaKey||e.ctrlKey),was:TL.es.has(G.c.id+'|'+G.k),p0:G.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};/* selecting works like clips: a press selects (Shift/Cmd adds), a click on a selected one narrows or removes it, Delete removes all selected, a drag moves all selected together */
+  const pt=tlPart(G.c,G.k,G.b-G.c.start);TL.E={c:G.c,k:G.k,t:G.LA.t,B0:pt.B,pt,sn:tlSnap(G.k),key:G.c.id+'|'+G.k,mod:!!(e.shiftKey||e.metaKey||e.ctrlKey),was:TL.es.has(G.c.id+'|'+G.k),p0:pt.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};/* selecting works like clips: a press selects (Shift/Cmd adds), a click on a selected one narrows or removes it, Delete removes all selected, a drag moves all selected together */
   {const E=TL.E;if(!E.was){if(!E.mod)TL.es=new Set();TL.es.add(E.key)}TL.sel=new Set();dirty=true}arr.style.cursor='grabbing';TL.cur=''},true);
 /* clip envelope move (Ilja, 10 Dec): the envelope moves freely by any amount (snapped to the zoom's grid, Shift = free) and to any
    track; it stays its own parameter. Each dot lands in whichever clip of that track is under it (edge dots are added where a clip
    starts or ends), dots over a gap are left out. A ghost of the whole envelope follows the pointer at all times, so it never disappears.
    Every move starts again from the copies taken at pointer down. Alt copies. */
-function tlUndoMove(E){const k=E.k,c=E.c;c.env[k]=E.p0.map(q=>Object.assign({},q));if(E.bx0){(c.envBox=c.envBox||{})[k]=Object.assign({},E.bx0)}else if(c.envBox){delete c.envBox[k];if(!Object.keys(c.envBox).length)delete c.envBox}}
+function tlUndoMove(E){const k=E.k;for(const m of E.sn){const c=m.c;if(m.env){(c.env=c.env||{})[k]=m.env.map(q=>Object.assign({},q))}else if(c.env)delete c.env[k];tlBoxSet(c,k,m.box);tlCovSet(c,k,m.cov?JSON.parse(JSON.stringify(m.cov)):[])}}
 /* FL Studio style (Ilja, 11 Dec): an envelope is one block (c.envBox[k] = {s,e}, clip-local beats, it may reach past the clip; default the whole clip)
    that moves whole: dots, held parts and bar together, to any position and any track. Nothing is cut: dots past the clip's edge are kept (they are
    only silent there). The landing is worked out on every move but written on drop (a move costs one cheap redraw, the ghost follows the pointer exactly).
    On the target track the block lands in the clip it overlaps most (else the nearest one); an envelope already there keeps its dots outside the block. */
-function tlMultiInit(E){E.multi=[];for(const key of TL.es){const i=key.indexOf('|'),cid=key.slice(0,i),k=key.slice(i+1);for(const t of S.tracks)for(const c of t.clips||[])if(c.id===cid&&c.env&&c.env[k]&&c.env[k].length)E.multi.push({t,c,k,L:c.env[k].map(q=>Object.assign({},q)),B:tlBox(c,k),bx:c.envBox&&c.envBox[k]?Object.assign({},c.envBox[k]):null})}}
-function tlMultiUndo(E){for(const m of E.multi){m.c.env[m.k]=m.L.map(q=>Object.assign({},q));if(m.bx)(m.c.envBox=m.c.envBox||{})[m.k]=Object.assign({},m.bx);else if(m.c.envBox){delete m.c.envBox[m.k];if(!Object.keys(m.c.envBox).length)delete m.c.envBox}}}
+function tlMultiInit(E){E.multi=[];for(const key of TL.es){const i=key.indexOf('|'),cid=key.slice(0,i),k=key.slice(i+1);for(const t of S.tracks)for(const c of t.clips||[])if(c.id===cid&&c.env&&c.env[k]&&c.env[k].length)E.multi.push({t,c,k,L:c.env[k].map(q=>Object.assign({},q)),B:tlBox(c,k),bx:c.envBox&&c.envBox[k]?Object.assign({},c.envBox[k]):null,cv:JSON.parse(JSON.stringify(tlCovGet(c,k)))})}}
+function tlMultiUndo(E){for(const m of E.multi){m.c.env[m.k]=m.L.map(q=>Object.assign({},q));if(m.bx)(m.c.envBox=m.c.envBox||{})[m.k]=Object.assign({},m.bx);else if(m.c.envBox){delete m.c.envBox[m.k];if(!Object.keys(m.c.envBox).length)delete m.c.envBox}tlCovSet(m.c,m.k,JSON.parse(JSON.stringify(m.cv)))}}
 /* several selected envelopes move together in time (each stays on its own clip and lane): live, from the copies taken at the first move */
 function tlMultiMove(E,x,e){tlMultiUndo(E);const raw=V.x+(x-X0)/V.ppb-E.b0,free=!!(e&&e.shiftKey),st=free?.05:Math.min(4,uvGridStep()),db=free?raw:Math.round(raw/st)*st;
-  for(const m of E.multi){m.c.env[m.k]=m.L.map(q=>Object.assign({},q,{b:q.b+db}));tlSetBox(m.c,m.k,{s:m.B.s+db,e:m.B.e+db});try{uvATouch(m.k,m.t)}catch(er){}}dirty=true}
+  for(const m of E.multi){m.c.env[m.k]=m.L.map(q=>Object.assign({},q,{b:q.b+db}));tlSetBox(m.c,m.k,{s:m.B.s+db,e:m.B.e+db});tlCovSet(m.c,m.k,tlCovShift(m.cv,db));try{uvATouch(m.k,m.t)}catch(er){}}dirty=true}
+/* Covering is not deleting (Ilja, 11 Dec): one parameter cannot have two values at once, so a block dropped over another envelope of the same parameter plays instead of it,
+   but nothing of the other is lost. c.envCov[k] = [{by, s, e, dots, ob, ed}] holds what a cover hides: its dots, its old block (ob, null = default) and the edge dot added where a
+   neighbour was cut (ed). Grab the cover (its part of the bar) and move it away and the covered envelope returns exactly; grab the other part and that one lifts, the cover stays.
+   Only on drop and lift is anything computed; drawing and playback read the plain dots and block as before. */
+function tlCovGet(c,k){return c.envCov&&c.envCov[k]||[]}
+function tlCovSet(c,k,L){if(L.length)(c.envCov=c.envCov||{})[k]=L;else if(c.envCov){delete c.envCov[k];if(!Object.keys(c.envCov).length)delete c.envCov}}
+function tlBoxSet(c,k,b){if(b)(c.envBox=c.envBox||{})[k]=Object.assign({},b);else if(c.envBox){delete c.envBox[k];if(!Object.keys(c.envBox).length)delete c.envBox}}
+function tlCovShift(L,d){return L.map(en=>({by:en.by,s:en.s+d,e:en.e+d,dots:en.dots.map(q=>Object.assign({},q,{b:q.b+d})),ob:en.ob?{s:en.ob.s+d,e:en.ob.e+d}:null,ed:en.ed?Object.assign({},en.ed,{b:en.ed.b+d}):null}))}
+function tlSnap(k){const r=[];for(const t of S.tracks)for(const c of t.clips||[])if(c.env&&c.env[k]||c.envCov&&c.envCov[k])r.push({c,env:c.env&&c.env[k]?c.env[k].map(q=>Object.assign({},q)):null,box:c.envBox&&c.envBox[k]?Object.assign({},c.envBox[k]):null,cov:c.envCov&&c.envCov[k]?JSON.parse(JSON.stringify(c.envCov[k])):null});return r}
+function tlInR(L,q){return L.some(en=>q.b>=en.s-1e-6&&q.b<=en.e+1e-6)}
+/* which envelope is grabbed: the cover (dots inside its range), or the covered old one (dots outside plus the hidden ones), or a plain one */
+function tlPart(c,k,bc){const P=c.env[k],L=tlCovGet(c,k).filter(en=>en.by===c.id),plain={mode:null,pts:P,B:tlBox(c,k)};if(!L.length)return plain;
+  let hit=null;for(let i=L.length-1;i>=0;i--)if(bc>=L[i].s-1e-6&&bc<=L[i].e+1e-6){hit=L[i];break}
+  if(hit){const pts=P.filter(q=>q.b>=hit.s-1e-6&&q.b<=hit.e+1e-6);return pts.length?{mode:'cov',en:hit,pts,B:{s:hit.s,e:hit.e}}:plain}
+  const pts=[...P.filter(q=>!tlInR(L,q)),...L.flatMap(en=>en.dots)].sort((a,b)=>a.b-b.b);if(!pts.length)return plain;const ob=L[0].ob||{s:0,e:c.len};
+  return{mode:'old',pts,B:{s:Math.min(ob.s,pts[0].b),e:Math.max(ob.e,pts[pts.length-1].b)}}}
+function tlRestoreFor(cc,k){for(const t of S.tracks)for(const q of t.clips||[]){if(q===cc)continue;const L=tlCovGet(q,k);if(!L.some(en=>en.by===cc.id))continue;const keep=[];
+  for(let i=L.length-1;i>=0;i--){const en=L[i];if(en.by!==cc.id){keep.unshift(en);continue}let P=(q.env&&q.env[k]||[]).filter(d=>!(en.ed&&Math.abs(d.b-en.ed.b)<1e-6));P=[...P,...en.dots.map(d=>Object.assign({},d))].sort((a,b)=>a.b-b.b);(q.env=q.env||{})[k]=P;tlBoxSet(q,k,en.ob)}
+  tlCovSet(q,k,keep);try{uvATouch(k,t)}catch(er){}}}
+function tlLiftApply(c,k,pt){const L=tlCovGet(c,k);
+  if(pt&&pt.mode==='cov'){const en=pt.en;let P=c.env[k].filter(q=>!(q.b>=en.s-1e-6&&q.b<=en.e+1e-6));P=[...P,...en.dots.map(q=>Object.assign({},q))].sort((a,b)=>a.b-b.b);c.env[k]=P;tlBoxSet(c,k,en.ob);tlCovSet(c,k,L.filter(x=>x!==en));tlRestoreFor(c,k)}
+  else if(pt&&pt.mode==='old'){const own=L.filter(x=>x.by===c.id);c.env[k]=c.env[k].filter(q=>tlInR(own,q));tlBoxSet(c,k,{s:Math.min(...own.map(x=>x.s)),e:Math.max(...own.map(x=>x.e))});tlCovSet(c,k,L.filter(x=>x.by!==c.id))}
+  else{c.env[k]=[];tlBoxSet(c,k,null);tlRestoreFor(c,k)}}
+function tlLift(c,k,pt){tlLiftApply(c,k,pt)}
+/* on drop: envelopes of the same parameter in other clips of the track that the block overlaps lose that part from view (kept in their envCov); the larger side stays */
+function tlCoverOthers(tt,tc,k,nb){const cs=tc.start+nb.s,ce=tc.start+nb.e;for(const q of tt.clips||[]){if(q===tc||!q.env||!q.env[k]||!q.env[k].length)continue;const B=tlBox(q,k);
+    const lo=Math.max(B.s,cs-q.start),hi=Math.min(B.e,ce-q.start);if(hi-lo<=1e-6)continue;let h0,h1,nbx=null;
+    if(lo<=B.s+1e-6&&hi>=B.e-1e-6){h0=B.s;h1=B.e}else if(lo<=B.s+1e-6){h0=B.s;h1=hi;nbx={s:hi,e:B.e}}else if(hi>=B.e-1e-6){h0=lo;h1=B.e;nbx={s:B.s,e:lo}}else if(lo-B.s>=B.e-hi){h0=lo;h1=B.e;nbx={s:B.s,e:lo}}else{h0=B.s;h1=hi;nbx={s:hi,e:B.e}}
+    const P=q.env[k],dots=P.filter(d=>d.b>=h0-1e-6&&d.b<=h1+1e-6).map(d=>Object.assign({},d)),en={by:tc.id,s:h0,e:h1,dots,ob:q.envBox&&q.envBox[k]?Object.assign({},q.envBox[k]):null,ed:null};
+    let np=P.filter(d=>!(d.b>=h0-1e-6&&d.b<=h1+1e-6));if(nbx){const cut=nbx.s>B.s+1e-6?nbx.e:nbx.s,edge=nbx.s>B.s+1e-6?nbx.s:nbx.e;/* the cut edge */
+      const ce2=nbx.e===B.e&&nbx.s>B.s?nbx.s:nbx.e;void cut;void ce2;const eb=(nbx.s>B.s+1e-6)?nbx.s:nbx.e;void edge;if(!np.some(d=>Math.abs(d.b-eb)<1e-6)){en.ed={b:eb,v:envAt(P,eb,.5)};np.push(Object.assign({},en.ed))}np.sort((a,b)=>a.b-b.b)}
+    if(nbx){q.env[k]=np;tlBoxSet(q,k,nbx)}else{delete q.env[k];tlBoxSet(q,k,null)}tlCovSet(q,k,[...tlCovGet(q,k),en]);try{uvATouch(k,tt)}catch(er){}}}
 function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)return;E.go=true;if(TL.es.size>1&&TL.es.has(E.key)&&!(e&&e.altKey))tlMultiInit(E)}
   if(E.multi&&E.multi.length>1){tlMultiMove(E,x,e);return}
   E.hit=new Set();E.n=0;E.plan=[];
@@ -165,12 +197,12 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   if(content)tc=E.c;else for(const c of tt.clips||[]){const ov=Math.min(be,c.start+c.len)-Math.max(bs,c.start);const dd=ov>0?0:Math.min(Math.abs(bs-(c.start+c.len)),Math.abs(c.start-be));if(ov>bo&&ov>0||(bo<=0&&ov<=0&&dd<bd)){if(ov>0)bo=ov;else{bo=0;bd=dd}tc=c}}
   if(!tc)return;
   const ap=P.map(q=>Object.assign({},q,{b:q.b+E.c.start+db})),ins=ap.map(q=>Object.assign({},q,{b:q.b-tc.start})),nb={s:bs-tc.start,e:be-tc.start};
-  const keepOld=!(tc===E.c&&!(e&&e.altKey)),L0=keepOld?(tc.env&&tc.env[k]||[]):[],old=L0.length&&!content?tlBox(tc,k):null;
+  const keepOld=content?!(tc===E.c&&!(e&&e.altKey)):true,L0=keepOld?(tc.env&&tc.env[k]||[]):[],old=L0.length&&!content?tlBox(tc,k):null;
   const L=content?ins:[...L0.filter(q=>q.b<nb.s-1e-6||q.b>nb.e+1e-6),...ins].sort((p,q)=>p.b-q.b),box=old?{s:Math.min(old.s,nb.s),e:Math.max(old.e,nb.e)}:nb;
-  E.plan.push({c:tc,L,box});E.hit.add(tc);E.n=ins.length;E.rep=!content&&L0.some(q=>q.b>=nb.s-1e-6&&q.b<=nb.e+1e-6);/* an envelope already under the block gets replaced: shown live by the held block covering it (opaque), written only on drop */E.ap=ap;
+  const gone=L0.filter(q=>q.b>=nb.s-1e-6&&q.b<=nb.e+1e-6);E.plan.push({c:tc,L,box,nb,cov:L0.length&&!content?{by:tc.id,s:nb.s,e:nb.e,dots:gone.map(q=>Object.assign({},q)),ob:tc.envBox&&tc.envBox[k]?Object.assign({},tc.envBox[k]):null}:null});E.hit.add(tc);E.n=ins.length;E.rep=!content&&L0.some(q=>q.b>=nb.s-1e-6&&q.b<=nb.e+1e-6);/* an envelope already under the block gets replaced: shown live by the held block covering it (opaque), written only on drop */E.ap=ap;
   const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+V.th+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
 
-function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box)}const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
+function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box);if(r.cov)tlCovSet(r.c,E.k,[...tlCovGet(r.c,E.k),r.cov]);if(E.tt&&r.nb&&!E.content)tlCoverOthers(E.tt,r.c,E.k,r.nb)}const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
 /* the held envelope is ONE light element (an inline SVG built once) moved by a transform from the pointer, plus one dashed outline for where it lands:
    no arrangement redraw, no layout and no lane added while moving (Ilja, 11 Dec: it lagged like 5 fps). The lane for a new track is added on drop. */
 function tlOvMake(E,alt,R){const k=E.k,c=E.c,B=E.B0,P=E.p0,w=Math.max(2,(B.e-B.s)*V.ppb),col=dsAutoCol(k),vy=v=>3+tlD(k)+(1-v)*(LH-6-tlD(k)),px=b=>(b-B.s)*V.ppb;
@@ -180,7 +212,7 @@ function tlOvMake(E,alt,R){const k=E.k,c=E.c,B=E.B0,P=E.p0,w=Math.max(2,(B.e-B.s
   el.innerHTML=`<svg width="${w}" height="${LH}" style="display:block;overflow:visible"><rect width="${w}" height="${LH}" fill="${col}" fill-opacity=".16"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6"/><g fill="${col}">${dots}</g><rect width="${w}" height="${TLBH}" fill="${col}" fill-opacity=".8"/><text x="4" y="${TLBH/2+3}" font-size="8" font-family="Inter,system-ui,sans-serif" fill="#14151a">${ENVNAME[k]||k}</text></svg>`;
   const ol=document.createElement('div');ol.style.cssText='position:fixed;left:0;top:0;z-index:99998;pointer-events:none;transform-origin:0 0;box-sizing:border-box;border:1.2px dashed '+col+';display:none;height:'+LH+'px';
   document.body.append(el,ol);E.ov={el,ol,R,z:ZOOM||1};
-  if(!alt){c.env[k]=[];if(c.envBox)delete c.envBox[k]}dirty=true;try{uvATouch(k,E.t)}catch(er){}}
+  if(!alt)tlLift(c,k,E.pt);dirty=true;try{uvATouch(k,E.t)}catch(er){}}
 function tlOvPos(E,x,y,raw){const o=E.ov;if(!o)return;o.el.style.background='';const L=X0+(E.c.start+E.B0.s+raw-V.x)*V.ppb,T=y-(E.oy??5);o.el.style.transform=`translate(${o.R.left+L}px,${o.R.top+T}px)`}/* the page runs under html zoom: fixed elements are in page px, so no extra scale (the first version doubled the UI scale) */
 /* the held block snaps to where it would land (bar by bar / the grid, on the track under the pointer) and shows exactly that; with no valid landing it follows the pointer freely */
 function tlOvLand(E){const o=E.ov,L=E.land;if(!o||!L||!E.n)return;o.el.style.background=E.rep?'#15161b':'';o.el.style.transform=`translate(${o.R.left+L.x0}px,${o.R.top+L.top}px)`}
@@ -202,10 +234,12 @@ function tlSegAt(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return nul
   if(LA.k.startsWith('p:')){id=LA.k.slice(2);pts=(S.pauto||{})[id]}else{c=laneClip(LA.t,V.x+(x-X0)/V.ppb);pts=c&&c.env&&c.env[LA.k];if(c)off=c.start}
   if(!pts||pts.length<2)return null;const bb=V.x+(x-X0)/V.ppb-off;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if(bb<a.b||bb>z.b)continue;
     if(Math.abs(X0+(off+a.b-V.x)*V.ppb-x)<9||Math.abs(X0+(off+z.b-V.x)*V.ppb-x)<9)return null;if(Math.abs(vy(envAt(pts,bb,.5))-y)<9)return{LA,id,c,a,z,D};return null}return null}
+/* a selection holds dots of ONE envelope only (Ilja, 11 Dec): an envelope = one clip's lane, and inside it the cover part or the covered part */
+function tlGrpMap(){const M=new Map();for(const t of S.tracks)for(const c of t.clips||[])for(const k in c.env||{}){const P=c.env[k];if(!P||k.startsWith('p:'))continue;const L=tlCovGet(c,k).filter(x=>x.by===c.id);for(const q of P){const i=L.findIndex(x=>q.b>=x.s-1e-6&&q.b<=x.e+1e-6);M.set(q,c.id+'|'+k+'|'+(i<0?'o':i))}}return M}
 addEventListener('contextmenu',e=>{if(e.target!==arr||(typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e),H=tlDotAt(x,y);if(!H)return;
   e.preventDefault();e.stopImmediatePropagation();const add=e.shiftKey||e.metaKey||e.ctrlKey;
   if(H.id){TL.sel=new Set();if(!uvAInSel(H.id)||!add){PSEL.id=H.id;PSEL.ids=null;if(!add||!uvAInSel(H.id))PSEL.set=new Set()}if(add&&PSEL.set.has(H.q))PSEL.set.delete(H.q);else PSEL.set.add(H.q)}
-  else{if(PSEL.set.size)PSEL.set=new Set();if(!add)TL.sel=new Set();if(add&&TL.sel.has(H.q))TL.sel.delete(H.q);else TL.sel.add(H.q)}
+  else{if(PSEL.set.size)PSEL.set=new Set();if(!add)TL.sel=new Set();if(add&&TL.sel.size){const GM=tlGrpMap(),g=GM.get(H.q);if([...TL.sel].some(q=>GM.get(q)!==g))TL.sel=new Set()}if(add&&TL.sel.has(H.q))TL.sel.delete(H.q);else TL.sel.add(H.q)}
   dirty=true;try{uvATouch(H.LA.k,H.LA.t)}catch(er){}},true);
 addEventListener('keydown',e=>{if((e.key!=='Delete'&&e.key!=='Backspace')||!TL.sel.size||/INPUT|TEXTAREA|SELECT/.test(document.activeElement&&document.activeElement.tagName))return;
   let n=0;for(const t of S.tracks)for(const c of t.clips||[])for(const k in c.env||{})if(c.env[k].some(q=>TL.sel.has(q)))n++;if(!n)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();
@@ -215,7 +249,7 @@ addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||TL.E||TL.T||
   if(TL.sel.size&&!tlTrimHit(x,y)){const H=tlDotAt(x,y);if(!H||!TL.sel.has(H.q)){TL.sel=new Set();dirty=true}}
   if(TL.es.size&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey&&!tlTrimHit(x,y)){TL.es=new Set();dirty=true}},true);
 addEventListener('keydown',e=>{if((e.key!=='Delete'&&e.key!=='Backspace')||TL.sel.size||!TL.es.size||/INPUT|TEXTAREA|SELECT/.test(document.activeElement&&document.activeElement.tagName))return;e.preventDefault();e.stopImmediatePropagation();pushUndo();
-  for(const key of TL.es){const i=key.indexOf('|'),cid=key.slice(0,i),k=key.slice(i+1);for(const t of S.tracks)for(const c of t.clips||[])if(c.id===cid&&c.env&&c.env[k]){delete c.env[k];if(c.envBox)delete c.envBox[k];try{uvATouch(k,t)}catch(er){}}}TL.es=new Set();changed(false);dirty=true},true);
+  for(const key of TL.es){const i=key.indexOf('|'),cid=key.slice(0,i),k=key.slice(i+1);for(const t of S.tracks)for(const c of t.clips||[])if(c.id===cid&&c.env&&c.env[k]){const ow=tlCovGet(c,k).filter(x=>x.by===c.id);if(ow.length)tlLiftApply(c,k,{mode:'cov',en:ow[ow.length-1]});else{delete c.env[k];tlBoxSet(c,k,null);tlRestoreFor(c,k)}try{uvATouch(k,t)}catch(er){}}}TL.es=new Set();changed(false);dirty=true},true);
 addEventListener('pointermove',e=>{const G=TL.G;if(!G)return;e.stopImmediatePropagation();const{y}=arrPt(e),dv=clamp(-(y-G.y0)/(LH-6-G.D),-Math.min(G.va,G.vz),1-Math.max(G.va,G.vz));G.a.v=G.va+dv;G.z.v=G.vz+dv;arr.style.cursor='ns-resize';dirty=true;try{uvATouch(G.LA.k,G.LA.t)}catch(er){}if(G.id)try{paPrev(G.id,envAt((S.pauto||{})[G.id]||[],curDisp(),.5))}catch(er){}},true);
 addEventListener('pointerup',()=>{const G=TL.G;if(!G)return;TL.G=null;arr.style.cursor='';dirty=true;try{uvATouch(G.LA.k,G.LA.t)}catch(er){}changed(!G.id)},true);
 /* a tooltip on the trim handle (native title, after the usual short hover) */
@@ -242,11 +276,12 @@ addEventListener('pointercancel',()=>{if(TL.E){const E=TL.E;TL.E=null;tlOvKill(E
 /* right-drag box (Ilja, 11 Dec): picks the dots of ONE automation, the one you are aiming at: the lane under the point where the drag started (if it has dots in the
    box), else the lane with most dots in it. Works on clip envelope lanes and parameter lanes; Shift adds to what was selected. The up/down handle then moves them. */
 uvAMarq=function(R){const r=R.rect;if(!r)return;if(R.tlb===undefined)R.tlb=R.sh?{p:new Set(PSEL.set),e:new Set(TL.sel),id:PSEL.id}:null;
-  const C=[];S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(k==='+'||k.startsWith('tk:'))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const D=tlD(k),vy=v=>top+3+D+(1-v)*(LH-6-D),dots=[],id=k.startsWith('p:')?k.slice(2):null;
+  const C=[],GM=tlGrpMap();S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(k==='+'||k.startsWith('tk:'))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const D=tlD(k),vy=v=>top+3+D+(1-v)*(LH-6-D),dots=[],id=k.startsWith('p:')?k.slice(2):null;
     const test=(q,px)=>{const py=vy(q.v);if(px>=r.x0&&px<=r.x1&&py>=r.y0&&py<=r.y1)dots.push(q)};
-    if(id){for(const q of(S.pauto||{})[id]||[])test(q,X0+(q.b-V.x)*V.ppb)}else for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P)test(q,x0+q.b*V.ppb)}
+    if(id){for(const q of(S.pauto||{})[id]||[])test(q,X0+(q.b-V.x)*V.ppb)}else{const gs=new Map();for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P){const n=dots.length;test(q,x0+q.b*V.ppb);if(dots.length>n){const g=GM.get(q);if(!gs.has(g))gs.set(g,[]);gs.get(g).push(q);dots.pop()}}}
+      for(const[g,ds]of gs)C.push({t,k,id,dots:ds,g,sel:TL.es.has(g.split('|').slice(0,2).join('|')),start:R.y0>=top&&R.y0<top+LH});return}
     C.push({t,k,id,dots,start:R.y0>=top&&R.y0<top+LH})})});
-  let pick=C.find(c=>c.start&&c.dots.length)||C.slice().sort((a,b)=>b.dots.length-a.dots.length)[0];if(pick&&!pick.dots.length)pick=null;
+  const keepG=R.tlb&&R.tlb.e.size?GM.get([...R.tlb.e][0]):null,cand=keepG?C.filter(c=>c.g===keepG):C,rank=a=>(a.sel?2:0)+(a.start?1:0);let pick=cand.filter(c=>c.dots.length).sort((a,b)=>rank(b)-rank(a)||b.dots.length-a.dots.length)[0]||null;
   const oldP=PSEL.set,oldE=TL.sel;let nP=new Set(),nE=new Set(),nid=PSEL.id;
   if(R.tlb){nP=new Set(R.tlb.p);nE=new Set(R.tlb.e);nid=R.tlb.id}
   if(pick){if(pick.id){if(!R.tlb||!R.tlb.p.size)nE=new Set();nid=pick.id;for(const q of pick.dots)nP.add(q);if(R.tlb&&R.tlb.e.size&&!R.tlb.p.size)nP=new Set(pick.dots)}else{if(!R.tlb||!R.tlb.e.size)nP=new Set();for(const q of pick.dots)nE.add(q)}}

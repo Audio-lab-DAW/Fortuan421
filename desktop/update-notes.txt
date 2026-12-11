@@ -69,3 +69,4 @@ v1.172: Dragging an envelope over another shows the replacement live (the held b
 v1.173: Automation envelopes can be selected like clips: click the bar (Shift adds), white outline, drag moves all selected together, Delete removes them
 v1.174: Automation editor range: cool-blue outline and label pills, tinted inside and dimmed outside, so it stands out from the yellow envelope
 v1.175: Right-drag box selects the dots of the one automation you aim at (envelopes and parameter lanes); the handle moves them together
+1.176: envelopes covered by another envelope keep their data and return when it moves away; selecting dots picks one envelope only
