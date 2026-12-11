@@ -8,27 +8,3 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.066: Automation: a ＋ at the top right of a track's lanes adds a lane from a searchable list of that track's controls, most relevant first; right-click on the automation button now has the automation settings.
 1.064: Push browser pads scroll endlessly (bottom/top pad scrolls one row with a wave, end-stop knock at the ends); titles no longer in capitals, a held knob shows an arrow.
 v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on its own, every frame and on a timer, and keeps up to 5 seconds of the engine's sound, so slow frames or a short freeze no longer leave empty stretches.
-v1.059 Push 1: press Play three times quickly to go to the start of the song (two times still goes back to where you started playing).
-v1.051 Push: with a Push connected the app only goes to sleep in the background after 5 minutes without using it, and any Push button wakes it at once, so the lights breathe smoothly again (macOS can no longer slow the app down while you use the Push).
-1.028: track headers get half the Dark tint; Frosting Light and Regular less blurry (Heavy unchanged); no blur flicker while moving a window (page copies near it are ready ahead).
-1.025: help view no longer picks clips or song view areas behind the Mixer or other windows.
-v1.090: clip envelopes move freely by any amount (grid follows zoom, Shift = free), across clip edges, and a ghost of the envelope always follows the pointer.
-v1.091: dragging a clip's corner (now top left too) makes repeats of ONE clip: drawn as one, select and move together, shared notes and automation; right-click a repeat to make it a single clip.
-v1.095: Automation editor is one screen: pick a shape, then Ramp, Bend, Scale and the rest all together (nothing is lost when another control moves); every shape button shows an Undo badge after you press it; hand-moved dots stay.
-v1.096: a dragged envelope shows once: snapped where it lands over a clip, or held in the hand elsewhere; it moves in grid steps of the current zoom (at most a bar).
-v1.098: Capture window redone: MIDI notes and the sound buffer scroll past on one timeline, drag to choose a part and Keep this; buffer up to 5 minutes (1 by default), older sound stored smaller; the window never runs off the screen.
-v1.099: Automation editor starts on Whole lane when no clip is selected.
-v1.100 task ASM12: Automation editor 'N bars from here' starts at the playhead (or the selected clip, moving the playhead there)
-v1.101 task ASM13: Automation editor Speed ramp slider (cycles speed up or slow down across the range)
-v1.102 task ASM14: Speed ramp range much wider (~400x); Custom length in whole bars
-v1.103 task ASM15: Automation editor Simplify is the last pipeline step; all controls keep working after Simplify, 0 restores the full shape
-v1.104: while you zoom or scroll the arrangement, the pan scopes, lights and the Mixer, meter and device drawing pause or slow down and catch up right after
-v1.105: device pictures and the Mixer draw about 30 times a second; Light mode at Lightest also switches off the light engine; View > Graphics Renderer can switch to the older renderer for a test (from the next start)
-v1.106: the track headers' pan scopes no longer measure the page on every tick (fewer style recalculations)
-v1.107: the Mixer meters and the pan scopes re-measure only on a real size change or a new row (fewer style recalculations)
-v1.108: the glass layout check runs only when the window, zoom, panels or tracks changed (fewer page measurements)
-v1.109: zooming no longer freezes for 150-250 ms when the track headers are rebuilt (pan scopes and header meters measure all headers at once)
-v1.110: the performance trace also records which parts of the page repaint
-v1.111 task SSE: one stereoscope engine: every track pan (headers at every height and the Mixer) is the same wide screen, drawn once per track and copied
-v1.112 task SSE 2: old pan loops under the new screens switched off (header fan, Mixer balance dots): less CPU while playing
-v1.113: zooming no longer redraws the track header lights on every step (they hide while you zoom); the glide after a swipe pauses the ambient drawing like scrolling does
