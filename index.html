@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.099',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.100',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60212,7 +60212,7 @@ function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec)
   const c=t&&((t.clips||[]).find(q=>q.id===selC)||(t.clips||[]).find(q=>pos>=q.start&&pos<q.start+q.len)||(t.clips||[])[0]);if(c)o.push({k:'clip',n:'Clip',a:c.start,b:c.start+c.len});
   if(S.loopRange&&S.loopRange.b-S.loopRange.a>1e-6)o.push({k:'loop',n:'Loop',a:S.loopRange.a,b:S.loopRange.b});
   if(L.length>1)o.push({k:'all',n:'Whole lane',a:L[0].b,b:L[L.length-1].b});
-  const p=p0,a=c?c.start:Math.floor(pos/p)*p;o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from here',a,b:a+nb*p});return o}
+  const p=p0,sc=(t.clips||[]).find(q=>q.id===selC),a=sc?sc.start:(typeof play!=='undefined'&&play.on&&typeof curDisp==='function'?curDisp():pos);o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from here',a,b:a+nb*p});return o}
 function asmRange(){const W=ASM.w,R=asmRanges(W);let r=R.find(q=>q.k===W.rk);if(r)return r;/* no clip selected (and no range selection): the whole lane */const sel=R.some(q=>q.k==='sel'),cl=typeof selC!=='undefined'&&selC&&(W.t.clips||[]).some(c=>c.id===selC);return(!sel&&!cl&&R.find(q=>q.k==='all'))||R[0]}
 const asmBar=b=>{try{const p=barPos(b);return(p.bar+1)+(p.beat?'.'+(p.beat+1):'')}catch(e){return(+b).toFixed(1)}};
 function asmMake(t,id,c,k,x,y){if(ASM.w)asmRevert();const raw=c?(c.env&&c.env[k]):(S.pauto&&S.pauto[id]);
@@ -60312,7 +60312,7 @@ function asmHist(k){const W=ASM.w;if(!W||!W.hs)return;asmStep();const n=k==='u'?
 function asmClick(e){const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W||!w.contains(e.target))return;const b=e.target.closest('[data-ah],[data-atab],[data-ar],[data-as],[data-at],[data-an],[data-ac],[data-au],[data-aa],[data-ai],[data-ax]');if(!b)return;const d=b.dataset;
   if(d.ah){asmHist(d.ah);return}
   if(d.aa==='gundo'){asmEnter('pipe');if(W.gprev){W.o.shape=W.gprev;W.ga=true}else W.ga=false;W.gprev=null;W.gundo=false;asmOvOff();asmRender();asmGo();return}
-  if(d.ar){W.rk=d.ar;asmOvOff();asmRender();if(W.bk==='pipe'&&W.base)asmGo();return}
+  if(d.ar){W.rk=d.ar;if(d.ar==='bars'&&!W.ec){const sc=(W.t.clips||[]).find(q=>q.id===selC);if(sc&&typeof pos!=='undefined'){pos=sc.start;dirty=true;if(play.on){stop();start()}}}asmOvOff();asmRender();if(W.bk==='pipe'&&W.base)asmGo();return}
   if(d.as){asmEnter('pipe');if(!W.ga||W.o.shape!==d.as){W.gprev=W.ga?W.o.shape:null;W.gundo=true}W.o.shape=d.as;W.ga=true;asmOvOff();asmRender();asmGo();return}
   if(d.at){W.o.rate=+d.at;W.cuC=false;asmRender();if(W.ga)asmGo();return}
   if(d.an){asmOvOff();W.nb=+d.an;W.rk='bars';W.cuL=false;asmRender();if(W.ga)asmGo();return}

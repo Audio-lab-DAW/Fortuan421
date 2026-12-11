@@ -18,3 +18,4 @@ v1.095: Automation editor is one screen: pick a shape, then Ramp, Bend, Scale an
 v1.096: a dragged envelope shows once: snapped where it lands over a clip, or held in the hand elsewhere; it moves in grid steps of the current zoom (at most a bar).
 v1.098: Capture window redone: MIDI notes and the sound buffer scroll past on one timeline, drag to choose a part and Keep this; buffer up to 5 minutes (1 by default), older sound stored smaller; the window never runs off the screen.
 v1.099: Automation editor starts on Whole lane when no clip is selected.
+v1.100 task ASM12: Automation editor 'N bars from here' starts at the playhead (or the selected clip, moving the playhead there)
