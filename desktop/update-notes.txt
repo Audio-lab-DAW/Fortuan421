@@ -86,3 +86,4 @@ v1.175: Right-drag box selects the dots of the one automation you aim at (envelo
 1.189: record arm, effect on/off, Read and Write buttons update in place (no Mixer/header rebuild).
 1.190: Automation editor follows envelope moves; Bend pulls toward top/bottom so a hump can be brought fully down
 1.191: Automation editor: taller graph, 17 small square shape buttons with labels, Warp slider next to Phase
+1.192: Automation editor: Phase is centred (-180 to 180), centred sliders show a centre tick and fill from the middle, Reset button, no Undo badge on shape chips
