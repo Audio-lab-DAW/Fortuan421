@@ -8726,7 +8726,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.164',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.165',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41209,7 +41209,7 @@ function p1pArpM(d){if(!(PRP.on&&d&&PRP.d===d&&PRP.held.size&&d.p1&&!ctlOff(d)))
    (same row first), so a higher note shows to the right, a lower one to the left, an octave up a row or so above: the arpeggio walks across
    the pads instead of every copy of the note (4ths layout repeats notes) flashing together. P1P.fl holds 'x,y'; P1P.fp keeps the last step. */
 P1P.fp=new Set();P1P.pp=new Map();/* pitch -> the pad actually pressed for it */
-{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){try{if(a&&(a[0]&0xf0)===0x90&&a[2]>0&&a[1]>=36&&a[1]<=99&&d&&d.p1&&!d.p1.scales){const i=a[1]-36,x=i%8,y=i>>3;P1P.pp.set(p1Pad(x,y,p1S()).m,[x,y]);P1P.hk=null}}catch(e){}return _m.apply(this,arguments)}}
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){try{if(a&&(a[0]&0xf0)===0x90&&a[2]>0&&a[1]>=36&&a[1]<=99&&d&&d.p1&&!(typeof p1bDT==='function'&&p1bDT()&&!d.p1.scales)){const i=a[1]-36,x=i%8,y=i>>3;P1P.pp.set(p1Pad(x,y,p1S()).m,[x,y]);P1P.hk=null}}catch(e){}return _m.apply(this,arguments)}}
 /* PPV 14 (Ilja, 18:24): the arpeggio lives inside the lit pads. Lit (green) = the pads you press plus, for a Scales chord, the pad of each chord
    note nearest the pressed one; every arpeggio or strum note flashes its own lit pad (strummed notes one after another, as they sound). */
 function p1pNear(G,t,hp){let best=null,bd=1e9;for(const[x,y,m]of G){if(m!==t)continue;if(!hp.length)return x+','+y;for(const[hx,hy]of hp){const dd=Math.abs(y-hy)*3+Math.abs(x-hx);if(dd<bd){bd=dd;best=x+','+y}}}return best}
@@ -41437,7 +41437,7 @@ function pstPlay(d,m,v){const c=pchCfg(),ns=pchAuto(m,c.ch||'triad'),o=prpS(),ms
    shade). Now a flashing arpeggio/strum pad gets the full shade too, so the arpeggio or strum walks visibly through all the green pads.
    And a pad's full-shade state is part of what was sent: when it changes (two pads pressed and let go together) the pad is sent again,
    so no pad stays stuck brighter than it should. ===== */
-{const _h=phbHot;phbHot=function(d,n){if(_h.apply(this,arguments))return true;try{if(P1P.fl.size&&d&&d.p1&&!d.p1.scales&&p1pArpM(d)){const i=n-36;return P1P.fl.has((i%8)+','+(i>>3))}}catch(e){}return false}}
+{const _h=phbHot;phbHot=function(d,n){if(_h.apply(this,arguments))return true;try{if(P1P.fl.size&&d&&d.p1&&p1pArpM(d))/* PPV 16: in Scales too */{const i=n-36;return P1P.fl.has((i%8)+','+(i>>3))}}catch(e){}return false}}
 /* every pad let go (or the arpeggiator stopped): strum notes still waiting from that hold are dropped (PST.gen, read in prpStep) */
 {const _r=prpRel;prpRel=function(){const r=_r.apply(this,arguments);try{if(!PRP.held.size)PST.gen=(PST.gen|0)+1}catch(e){}return r}}
 {const _s=prpStop;prpStop=function(){try{PST.gen=(PST.gen|0)+1}catch(e){}return _s.apply(this,arguments)}}
