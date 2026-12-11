@@ -1,12 +1,12 @@
 {
  "counts": {
   "setInterval": 172,
-  "requestAnimationFrame": 224,
+  "requestAnimationFrame": 225,
   "new canvas": 112,
   "MutationObserver": 58,
   "ResizeObserver": 58,
   "getComputedStyle": 106,
-  "getBoundingClientRect": 465,
+  "getBoundingClientRect": 466,
   "box-shadow": 647,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -46,6 +46,14 @@
     "getComputedStyle": 1,
     "getBoundingClientRect": 3,
     "box-shadow": -2
+   }
+  },
+  {
+   "when": "2026-12-11",
+   "why": "PR MXC 2: one rAF to re-measure when a Mixer pan screen is created, one getBoundingClientRect per pan screen on layout change; removes ~30 pan canvases' backing stores",
+   "diff": {
+    "requestAnimationFrame": 1,
+    "getBoundingClientRect": 1
    }
   }
  ]

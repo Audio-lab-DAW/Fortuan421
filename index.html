@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.138',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.139',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54273,6 +54273,7 @@ function mxcGeo(){const w=document.getElementById('mixWin');MXC.ok=false;if(!mxc
   const x0=mr.left+ms.clientLeft*s,y0=mr.top+ms.clientTop*s;MXC.sl=ms.scrollLeft;MXC.k=d;MXC.ks=s*d;
   for(const cv of (typeof MXV!=='undefined'&&MXV)||[]){if(!cv.isConnected)continue;const r=cv.getBoundingClientRect();if(r.width<2||r.height<2){MXC.r.delete(cv);continue}
     const mx=cv.closest('.mx');MXC.r.set(cv,{x:(r.left-x0)*d,y:(r.top-y0)*d,w:r.width/Z,h:r.height/Z,pin:!!(mx&&mx.classList.contains('master'))});if(cv.width>1){cv.width=1;cv.height=1}}
+  for(const sc of ms.querySelectorAll('.mxp[data-k="hp"] canvas.ssec')){const r=sc.getBoundingClientRect();if(r.width<2||r.height<2){MXC.r.delete(sc);continue}MXC.r.set(sc,{x:(r.left-x0)*d,y:(r.top-y0)*d,w:r.width/Z,h:r.height/Z,dw:r.width*d,dh:r.height*d,pin:false});if(sc.width>1){sc.width=1;sc.height=1}}/* task MXC 2 */
   MXC.ok=true;MXC.force=2;
   if(!ms._mxcS){ms._mxcS=1;ms.addEventListener('scroll',()=>{if(!MXC.ok||MXC.ms!==ms)return;MXC.g.clearRect(0,0,MXC.cv.width,MXC.cv.height);MXC.force=2;try{dirty=true}catch(e){}},{passive:true})}}
 /* the shared context for one picture: translated to its box and clipped; null = draw the old way */
@@ -54286,6 +54287,12 @@ function mxcG(cv){if(!MXC.ok||!mxcOn())return null;const g=MXC.g;if(MXC.open){g.
 {const _f=mxFit;mxFit=function(){const r=_f.apply(this,arguments);try{mxcGeo()}catch(e){console.error('AudioLab shared canvas',e)}return r}}
 addEventListener('resize',()=>{if(MXC.ok)requestAnimationFrame(()=>{try{mxcGeo()}catch(e){}})});
 {const st=document.createElement('style');st.id='mxcCss';st.textContent='.mxcCv{position:absolute;pointer-events:none;z-index:3}#mixWin.mxc .mx canvas.mxv{opacity:0}#mixWin:not(.mxc) .mxcCv{display:none}';document.head.appendChild(st)}
+/* task MXC 2: copy (or clear) one Mixer pan screen on the shared canvas */
+function mxcSse(E,g,clr){if(!MXC.ok||!MXC.g)return;const R=g.R,c=MXC.g,x=Math.round(R.x+(MXC.sl-MXC.ms.scrollLeft)*MXC.ks),y=Math.round(R.y),w=Math.round(R.dw),h=Math.round(R.dh);c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(x,y,w,h);
+  if(!clr){c.imageSmoothingEnabled=true;c.drawImage(E.cv,0,0,SSE.W,SSE.H,x,y,w,h);SSE.n.copy++;
+    /* the centre hairline and the pan line, drawn here because the shared canvas lies over the screen's own lines */const q=w/Math.max(1,g.cv.clientWidth||R.w),lw=Math.max(1,Math.round(q)),pn=parseFloat(g.p.style.getPropertyValue('--pn'));
+    c.fillStyle='rgba(205,214,235,.3)';c.fillRect(x+Math.round(w/2),y+Math.round(3*q),lw,h-Math.round(6*q));if(isFinite(pn)){c.fillStyle='#eef1f7';c.fillRect(x+Math.round((pn*(w/q-8)+4)*q),y+Math.round(2*q),lw,h-Math.round(4*q))}}c.restore()}
+{const st=document.createElement('style');st.textContent='#mixWin.mxc .mxp canvas.ssec{opacity:0}';document.head.appendChild(st)}
 /* ===== end of task MXC ===== */
 UF_HOOKS.sizing=()=>({rule:'one pan style at every height; compact spans at every height; whole rows only; mixer: fader shrinks, pan and buttons stay whole',pan:(typeof hczGet==='function'?hczGet().pan:'?'),th:V.th});
 /* ===== end of task UF2 ===== */
@@ -54452,14 +54459,15 @@ function sseDraw(E,L,R,n,col,part){part=part|0;const x=E.x,W=SSE.W,H=SSE.H;x.glo
       const v=Math.min(1,as*gn),px=cx+(sd<0?-1:1)*Math.log(1+KX*v)*LK*hw,py=top+hh-Math.min(1,m*gn)*hh;x.fillRect(px-1.2,py-1.2,2.4,2.4)}}
   x.globalAlpha=1}
 /* a Mixer channel's screen canvas */
-function sseMxCv(p){let cv=p._ssec;if(!cv||!cv.isConnected){cv=document.createElement('canvas');cv.className='ssec';cv.setAttribute('aria-hidden','true');p.prepend(cv);p._ssec=cv;p._sseg=null}
+function sseMxCv(p){let cv=p._ssec;if(!cv||!cv.isConnected){cv=document.createElement('canvas');cv.className='ssec';cv.setAttribute('aria-hidden','true');p.prepend(cv);p._ssec=cv;p._sseg=null;if(typeof MXC!=='undefined'&&MXC.ok&&!MXC.rq){MXC.rq=requestAnimationFrame(()=>{MXC.rq=0;try{mxcGeo()}catch(e){}})}}
+  if(typeof MXC!=='undefined'&&MXC.ok&&UI.mxc2!==false){const R=MXC.r.get(cv);if(R){let g=p._ssem;if(!g||g.R!==R)g=p._ssem={mxc:1,R,cv,p,w:R.w,h:R.h};return g}}/* task MXC 2 */
   const w=cv.clientWidth,h=cv.clientHeight;if(w<4||h<4)return null;let g=p._sseg;if(g&&g.w===w&&g.h===h)return g;const d=Math.min(2,devicePixelRatio||1)*(ZOOM||1),W=Math.max(1,Math.round(w*d)),H=Math.max(1,Math.round(h*d));
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}g={w,h,cv,c:cv.getContext('2d')};p._sseg=g;return g}
 /* the pan line and centre hairline of a Mixer screen (the header's come from task PNS) */
 function sseMxDecor(p){if(p._ssed)return;const n=p.querySelector('.hpn');if(!n)return;p._ssed=1;p.insertAdjacentHTML('beforeend','<i class="pnsC"></i><i class="pnsP"></i>');
   const up=()=>{const x=+n.getAttribute('x2');if(isFinite(x))p.style.setProperty('--pn',(Math.asin(Math.max(-1,Math.min(1,(x-24)/15)))/Math.PI+.5).toFixed(4))};new MutationObserver(up).observe(n,{attributes:true,attributeFilter:['x2']});up()}
-function sseCopy(E,g,W,H){const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='copy';c.imageSmoothingEnabled=true;c.drawImage(E.cv,0,0,SSE.W,SSE.H,0,0,W,H);c.globalCompositeOperation='source-over';SSE.n.copy++}
-function sseClear(g){const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,g.cv.width,g.cv.height)}
+function sseCopy(E,g,W,H){if(g.mxc){mxcSse(E,g,0);return}const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='copy';c.imageSmoothingEnabled=true;c.drawImage(E.cv,0,0,SSE.W,SSE.H,0,0,W,H);c.globalCompositeOperation='source-over';SSE.n.copy++}
+function sseClear(g){if(g.mxc){mxcSse(null,g,1);return}const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,g.cv.width,g.cv.height)}
 function sseTick(){try{if(document.hidden)return;
   const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys||(window.pcuTail&&pcuTail()))&&(web||nb);/* task PCU 23: the run-out after Stop */
   if(!go&&!SSE.on)return;/* idle: nothing at all */
