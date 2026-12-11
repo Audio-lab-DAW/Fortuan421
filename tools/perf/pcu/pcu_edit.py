@@ -238,4 +238,12 @@ rep("if(!(H>0)){if(UI.pcuL1!==false)return;/* task PCU 15: the height comes from
     "if(!(H>0)){if(UI.pcuL1!==false){u.style.background='transparent';u._b=null;return}/* task PCU 15: the height comes from the ResizeObserver next frame; task PCU 20: clear until then (was a white flash) */",
     "task PCU 20: clear until then")
 
+# 21. (Ilja, 11 Dec 14:24, build 174: zooming is smooth now; "the levels snag a lot", the Mixer's scrolling waves and levels skip frames)
+#     drawMixer already draws on every second drawing frame (FRN%2, ~30 a second, one history row each); PCU 11's 31 ms cap on top dropped
+#     calls that came 1-2 ms early, so the scrolling waves moved unevenly (~15-30 rows a second), and while the arrangement was zoomed or
+#     scrolled the meters and the Mixer dropped to ~8 a second (PCU 10). Now the cap only guards fast screens (15 ms) and during a gesture
+#     the meters and the Mixer keep every second frame (24 ms).
+rep("drawMixer=pcuThr(drawMixer,120);trackMeters=pcuThr(trackMeters,120);", "drawMixer=pcuThr(drawMixer,24);trackMeters=pcuThr(trackMeters,24);/* task PCU 21: was 120 */", "/* task PCU 21: was 120 */")
+rep("drawMixer=pcuCap(drawMixer,31);", "drawMixer=pcuCap(drawMixer,15);/* task PCU 21: was 31 */", "/* task PCU 21: was 31 */")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
