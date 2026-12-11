@@ -8710,7 +8710,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.092',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.093',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -15323,6 +15323,7 @@ const UPD={r:null,busy:'',notes:null,ready:null,autoT:0,msg:'',seq:0};
 function updCmp(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0?1:-1}return 0}
 const updV=v=>String(v||'').replace(/^(\d+\.\d+)\.0$/,'$1');
 async function updGet(url,ms){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms||12000);try{const r=await fetch(url,{cache:'no-store',signal:ac.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){if(ac.signal.aborted){const x=new Error('timeout');x.timeout=true;throw x}throw e}finally{clearTimeout(tm)}}
+window.updGet=updGet;/* task UPD2: rnGetAny (a later script block) calls it; the release list was always empty without this */
 async function updLook(){const D=window.audiolabDesktop,at=Date.now();
   if(D&&D.updateCheck){try{const r=await Promise.race([D.updateCheck({download:false}),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),45000))]);return Object.assign({shell:'new'},r)}catch(e){return{shell:'new',status:'error',reason:'timeout',installed:VERSION,at}}}
   const shell=D?'old':'web';let m=null,err=null;try{m=await rnGetAny(UPDU.man,'?t='+at,12000)}catch(e){err=e}
@@ -15334,7 +15335,7 @@ async function updLook(){const D=window.audiolabDesktop,at=Date.now();
   if(m.minShell&&appV&&updCmp(m.minShell,appV)>0)return Object.assign({status:'needs-app',app:appV},base);
   return Object.assign({status:'available',app:appV},base)}
 /* what is new: the first line of each release's commit message ("v0.172: ...") */
-async function updNotes(){if(UPD.notes)return UPD.notes;try{const L=await rnGetAny(UPDU.com,'',10000),out=[];for(const c of L){const m=/^v(\d+\.\d+)\s*[:\-]\s*(.+)/.exec(((c.commit&&c.commit.message)||'').split('\n')[0]);if(m&&!out.some(o=>o.v===m[1]))out.push({v:m[1],t:m[2]})}UPD.notes=out}catch(e){UPD.notes=[]}return UPD.notes}
+async function updNotes(){if(UPD.notes)return UPD.notes;try{const L=await rnGetAny(UPDU.com,'',10000),out=[];for(const c of L){const m=/^v(\d+\.\d+)(?:\s*\([^)]*\))?\s*[:\-]\s*(.+)/.exec(((c.commit&&c.commit.message)||'').split('\n')[0]);if(m&&!out.some(o=>o.v===m[1]))out.push({v:m[1],t:m[2]})}UPD.notes=out}catch(e){UPD.notes=[]}return UPD.notes}
 function updAgo(t){if(!t)return'never';const s=(Date.now()-t)/1000;if(s<50)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return new Date(t).toLocaleDateString()}
 function updLast(){try{return +localStorage.getItem('al-upd-at')||0}catch(e){return 0}}
 function updClose(){const d=document.getElementById('updDlg');if(d)d.remove();document.removeEventListener('keydown',updKey,true)}
@@ -22104,7 +22105,7 @@ function uywWait(){clearInterval(UYW.wait);let q=0;UYW.wait=setInterval(()=>{if(
   if(uywBusy()){q=0;return}if(++q>=3){clearInterval(UYW.wait);const k=uywK(UYW.i);if(uywLater()!==k&&UYW.closed!==k)uywOpen(false)}},500)}
 async function uywOpen(byUser){if(!UYW.i)return;if(!byUser&&uywBusy()){uywWait();return}
   let m=document.getElementById('uywM');
-  if(!m){m=document.createElement('div');m.id='uywM';m.innerHTML='<div class="uyww" role="dialog" aria-modal="true" aria-labelledby="uywT"><button type="button" class="uywx" data-uy="x" title="Close (Esc). The update stays ready: the badge at the top right opens this again." aria-label="Close">✕</button><div class="uywlogo"></div><div class="uywbody"></div></div>';document.body.appendChild(m);
+  if(!m){m=document.createElement('div');m.id='uywM';m.innerHTML='<div class="uyww" role="dialog" aria-modal="true" aria-labelledby="uywT"><i class="updwm" aria-hidden="true"></i><button type="button" class="uywx" data-uy="x" title="Close (Esc). The update stays ready: the badge at the top right opens this again." aria-label="Close">✕</button><div class="uywlogo"></div><div class="uywbody"></div></div>';document.body.appendChild(m);
     m.addEventListener('click',e=>{const b=e.target.closest('[data-uy]');if(b){uywAct(b.dataset.uy);return}const r=e.target.closest('.uywrl li');if(r){r.classList.toggle('open');return}if(e.target===m)uywClose()});
     document.addEventListener('keydown',uywKey,true)}
   UYW.open=true;UYW.ob=uywBusy();uywBadge(false);uywPaint();
@@ -22134,10 +22135,12 @@ function uywPaint(){const m=document.getElementById('uywM');if(!m||!UYW.i)return
       :['Download the installer (the Setup .exe file) from the Releases page.','Quit Fortuan 4:2:1 and run the installer.','Open Fortuan 4:2:1 again. Your projects, settings and sounds are kept.'];
     if(mac&&(!appV||updCmp(appV,UYW_ICON)<0))note='The new app has a new icon. If the Dock, Finder or Launchpad still shows the old one after you replace the app, log out of your Mac and log in again (or restart it).';
     btn=[B('later','Later','Remind me with the badge only. This window does not open again for this version.'),B('dl','Download the new app','Open the Releases page to download the new app',1)]}
-  const notes=String(i.notes||'').trim();
+  const notes=String(i.notes||'').trim();if(!steps&&!UYW.rel){try{uywRel()}catch(e){}}
   m.querySelector('.uywbody').innerHTML=`<h3 id="uywT">${title}</h3><p class="uywsub">${esc(sub)}</p>
     <div class="uywv" title="The version you have now and the new one"><span><small>You have</small><b>${esc(from||'?')}</b></span><i aria-hidden="true">→</i><span class="new"><small>New</small><b>${esc(to)}</b></span></div>
-    <div class="uywsc">${notes&&!steps?(()=>{/* task UPD2: three very short points (newest first: update-notes.txt has the newest line on top) */const sh=notes.split(/\n+/).map(x=>x.trim().replace(/^v?\d+(\.\d+)+:?\s*/,'').split(/(?<=[.!?])\s/)[0].replace(/\.$/,'')).filter(Boolean).slice(0,3).map(x=>x.length>64?x.slice(0,62).replace(/\s+\S*$/,'')+'…':x);return sh.length?`<div class="uywsec"><h5>New</h5><ul class="uywnl">${sh.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''})():''}
+    <div class="uywsc">${!steps?(()=>{/* task UPD2: every change from the version you have up to the new one, newest first (several versions can be skipped) */const R=Array.isArray(UYW.rel)?UYW.rel:[],cl=x=>String(x||'').trim().replace(/^\(task [^)]*\)\s*:?\s*/i,'').replace(/\.$/,''),L=R.filter(n=>updCmp(n.v,from)>0&&updCmp(n.v,i.to)<=0).slice(0,40).map(n=>[n.v,cl(n.t)]).filter(x=>x[1]);
+      const sh=L.length?L:notes.split(/\n+/).map(x=>cl(x.trim().replace(/^v?\d+(\.\d+)+:?\s*/,''))).filter(Boolean).slice(0,3).map(x=>['',x]);
+      return sh.length?`<div class="uywsec"><h5>${L.length>1?'New since '+esc(from)+'':'New'}</h5><ul class="uywnl">${sh.map(x=>`<li>${x[0]?'<b>'+esc(x[0])+'</b> ':''}${esc(x[1])}</li>`).join('')}</ul></div>`:''})():''}
     ${steps?`<div class="uywsec"><h5>What to do</h5><ol class="uywst">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>${note?`<p class="uywnote" title="macOS keeps a copy of app icons and sometimes shows the old one until you log in again">${esc(note)}</p>`:''}</div>`:''}</div>
     <div class="uywb">${btn.join('')}</div>`}
 async function uywAct(k){const i=UYW.i,D=D_();if(!i)return;
@@ -58695,6 +58698,55 @@ function upnNewest(){const dl=document.getElementById('updDlg');if(!dl||UPD.busy
   for(const c of[o&&o.page,r.installed||VERSION]){const x=c?updV(String(c)):'';if(/^\d+\.\d+/.test(x)&&(!v||updCmp(x,v)>0))v=x}
   if(v&&g.textContent!==v)g.textContent=v}
 try{const _upN=updPaint;updPaint=function(){const ret=_upN.apply(this,arguments);try{upnNewest()}catch(e){}return ret}}catch(e){console.error('Newest tile',e)}
+/* ===== task UPD2 b (Ilja, 11 Dec 2026): the manual Updates window (Check for updates) in the newer style. One logo (the rings mark, whole), Installed / Newest / Last checked
+   as three boxes, "UI" instead of "Page (index.html)", three or four very short change points, the sizes quietly below, the light engine on the window, and
+   "Revert to older version" (a quiet button) that opens a list of older versions with a short change point each. Only the kept previous app can be installed
+   from that list (a page older than its app cannot run); the other rows show what each version changed. Edit script tools/feature-lab/upd2/upd2b_edit.py. ===== */
+const UPDWM=(()=>{const a='fill="none" stroke="#fff" stroke-linecap="round"';return"url(\"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g '+a+' stroke-width="26"><circle cx="512" cy="512" r="387" opacity=".3"/><circle cx="512" cy="512" r="285" opacity=".3"/><path d="M512 125A387 387 0 0 1 899 512"/><path d="M512 227A285 285 0 0 1 512 797"/><circle cx="512" cy="512" r="186"/><circle cx="512" cy="512" r="40"/></g></svg>')+"\")"})();
+{const st=document.createElement('style');st.textContent='.updwm{position:absolute;z-index:0;pointer-events:none;width:560px;height:560px;right:-170px;top:-190px;background:'+UPDWM+' center/contain no-repeat;opacity:.14;-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 22%,transparent 68%);mask-image:radial-gradient(circle at 50% 50%,#000 22%,transparent 68%)}'
+ +'.updv2{position:relative;overflow:hidden}.updv2>:not(.updwm),.uyww>:not(.uywx):not(.updwm){position:relative;z-index:1}.uyww>.uywx,.updv2 .updh .updx{z-index:2}.uywlogo:not(.sm){display:none}.uywbody h3,.uywsub{text-align:left}.uywv{justify-content:flex-start}.updv2 .updh{align-items:flex-start;padding-right:36px}.updv2 .updh .updx{position:absolute;right:16px;top:16px}'
+ +'.uywnl li,.updn li,.updrl li{overflow-wrap:anywhere}';document.head.appendChild(st)}
+const UPDV2={rev:false,lsp:false};
+function updv2Short(t){return String(t||'').trim().replace(/^\(task [^)]*\)\s*:?\s*/i,'').replace(/\.$/,'')}
+function updv2Mb(b){b=+b;return b>=1048576?(b>=1e8?Math.round(b/1048576):(b/1048576).toFixed(1))+' MB':''}
+function updv2(){const d=document.getElementById('updDlg');if(!d)return;const w=d.querySelector('.updw');if(!w)return;w.classList.add('updv2');
+  if(!UPDV2.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){UPDV2.lsp=true;try{LSP_HOOKS.material('#updDlg .updw','matte');LSP_HOOKS.room({sel:'#updDlg .updw',lit:'button.pri'})}catch(e){}}
+  if(!w.querySelector('.updwm'))w.insertAdjacentHTML('afterbegin','<i class="updwm" aria-hidden="true"></i>');
+  const h=d.querySelector('.updh');
+  if(h){h.querySelectorAll('.cdi,.uywlogo,.nbftm,.nbftw').forEach(x=>x.remove());
+    h.querySelectorAll('canvas').forEach(x=>x.remove());
+    const b=h.querySelector('b'),s=h.querySelector('.updsub');if(b)b.textContent='Updates';if(s)s.textContent='Checked at start and every hour.'}
+  const rev=UPDV2.rev;
+  for(const q of['.updg','.upds','.nbup','.updn','.updsz'])d.querySelectorAll(q).forEach(x=>{x.style.display=rev?'none':''});
+  let rp=d.querySelector('.updrev');
+  if(rev){const N=(UPD.notes||[]),inst=updV((UPD.r&&UPD.r.installed)||VERSION),pv=typeof NBU!=='undefined'&&NBU.r&&NBU.r.previous&&NBU.r.previous.path?NBU.r.previous:null;
+    const L=N.filter(n=>updCmp(n.v,inst)<0).slice(0,15);
+    const html='<h5>Revert to an older version</h5><p>Your songs and settings stay.</p>'
+      +(pv?'<div class="updrow pv"><span><b>Previous app</b>'+(pv.engine?' · engine '+esc(String(pv.engine).replace(/^alengine\b/i,'421Thalamus')):'')+'<small>The app you had before the last full update, kept next to this one.</small></span><button data-up="nbback" class="pri">Revert</button></div>':'<p class="updnote">No earlier app is kept on this computer yet. After the next full update, the app you have now is kept here.</p>')
+      +'<h5>Earlier versions</h5><ul class="updrl">'+(L.length?L.map(x=>'<li><b>'+esc(x.v)+'</b><span>'+esc(updv2Short(x.t))+'</span></li>').join(''):'<li><span>The list is not loaded yet.</span></li>')+'</ul>';
+    if(!rp){rp=document.createElement('div');rp.className='updrev';w.insertBefore(rp,w.querySelector('.cdb'))}
+    if(rp.dataset.h!==html){rp.dataset.h=html;rp.innerHTML=html}
+    d.querySelector('.cdb').innerHTML='<button data-up="revback">Back</button>';return}
+  if(rp)rp.remove();
+  const g=d.querySelector('.updg');if(g&&g.children[3])g.children[3].remove();
+  const pk=d.querySelector('.nbupk');if(pk){if(pk.classList.contains('full'))pk.textContent='Full update available: new engine, app and UI. The app restarts itself.';else if(pk.classList.contains('page'))pk.textContent='UI update available. No new engine.'}
+  d.querySelectorAll('.nbup th,.nbup td').forEach(c=>{if(/^Page \(index\.html\)$/.test(c.textContent))c.textContent='UI'});
+  d.querySelectorAll('.nbup small:not(.nbuist)').forEach(x=>x.remove());
+  const sp=d.querySelector('.upds>span:last-child');if(sp&&/Full update:/.test(sp.textContent))sp.textContent=sp.textContent.replace(/\bpage\b/g,'UI').replace(/\. Or only the UI/,'. Or only the UI');
+  const li=d.querySelectorAll('.updn li');li.forEach((x,i)=>{const b=x.querySelector('b');if(b){const t=x.textContent.slice(b.textContent.length).trim();x.innerHTML='<b>'+esc(b.textContent)+'</b> '+esc(updv2Short(t))}});
+  const r=UPD.r||{},nb=typeof NBU!=='undefined'&&NBU.r,o=nb&&nb.offered,full=nb&&nb.decision&&nb.decision.kind==='full';
+  const up=full&&o&&o.size?o.size:r.size,ap=nb&&nb.appSize;
+  let z=d.querySelector('.updsz');const txt=(ap?'App '+updv2Mb(ap):'')+(ap&&up?' · ':'')+(up?'This update '+updv2Mb(up):'');
+  if(txt){if(!z){z=document.createElement('div');z.className='updsz';d.querySelector('.updw').insertBefore(z,d.querySelector('.cdb'))}z.textContent=txt}else if(z)z.remove();
+  const cb=d.querySelector('.cdb');if(cb&&!UPD.busy&&!(typeof NBU!=='undefined'&&NBU.ist)){cb.querySelectorAll('[data-up="nbback"]').forEach(x=>x.remove());
+    if(window.audiolabDesktop&&!cb.querySelector('[data-up="rev"]'))cb.insertAdjacentHTML('afterbegin','<button data-up="rev" class="updrevb" title="Go back to an earlier version">Revert to older version</button>')}}
+try{const _upV2=updPaint;updPaint=function(){const ret=_upV2.apply(this,arguments);try{updv2()}catch(e){console.error('Updates window',e)}return ret}}catch(e){}
+try{const _uoV2=updOpen;updOpen=function(){UPDV2.rev=false;return _uoV2.apply(this,arguments)}}catch(e){}
+try{const _uaV2=updAct;updAct=async function(k){if(k==='rev'){UPDV2.rev=true;updPaint();return}if(k==='revback'){UPDV2.rev=false;updPaint();return}if(k==='x')UPDV2.rev=false;return _uaV2.apply(this,arguments)}}catch(e){}
+{const st=document.createElement('style');st.textContent='.updv2 .updg{grid-template-columns:repeat(3,1fr)}'
+ +'.updsz{font-size:var(--fs1);color:#7f8491;margin:-2px 2px 0}.updrevb{background:none!important;border-color:transparent!important;box-shadow:none!important;color:#9ba0ad!important;margin-right:auto}.updrevb:hover{color:#e6e8ee!important;text-decoration:underline}'
+ +'.updrev h5{margin:0 0 6px;font:var(--fw6) var(--fs1)/13px var(--ffu);color:#9a9da9}.updrev p{margin:0 0 10px;font-size:var(--fs2);color:#c9ccd6}.updrev .updnote{color:#9ba0ad}.updrow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(6,7,10,.6);border:1px solid rgba(255,255,255,.1);margin-bottom:12px}.updrow span{flex:1;min-width:0;font-size:var(--fs2)}.updrow small{display:block;color:#8b8f9c;font-size:var(--fs1)}'
+ +'.updrl{margin:0;padding:0;list-style:none;display:grid;gap:5px;max-height:250px;overflow:auto}.updrl li{display:flex;gap:10px;font-size:var(--fs2);line-height:1.4;color:#c9ccd6}.updrl li b{flex:none;min-width:42px;font:var(--fw6) var(--fs1)/18px var(--ffu);color:#7be0b0}';document.head.appendChild(st)}
 /* ===== (task PX 1a) the frame scheduler, step 1: the idle frame (see tools/perf/px/px1a_edit.py). At rest (not playing, no held note, nothing
    to redraw, silent, no input for 3 s) a frame keeps only the counters and the logo's animation going; four full frames every 400 ms; any
    input, MIDI, script call, redraw request or sound brings the full rate back at once. UI.pxIdle=false = every frame in full, as before. ===== */
