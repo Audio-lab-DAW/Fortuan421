@@ -232,7 +232,7 @@ function p1pSet(d,g,v){
 function p1pAct(d,a){const o=p1S();
   if(a==='more'){try{ctlPage()}catch(e){}return}
   if(a==='hold')return prpSet('hold',!prpS().hold);
-  if(a==='octup'||a==='octdn'){const n=clamp(o.oct+(a==='octup'?1:-1),0,8);if(12*(n+1)+(PR.root|0)<=127)p1Set('oct',n);return p1pPush()}
+  if(a==='octup'||a==='octdn'){const n=clamp(o.oct+(a==='octup'?1:-1),0,8),o0=o.oct;if(12*(n+1)+(PR.root|0)<=127)p1Set('oct',n);if(d&&p1S().oct!==o0)try{p1wStart(d,a==='octup'?'up':'dn')}catch(e){}return p1pPush()}
   if(!d){toast('Connect your Push 1 to use this.');return}
   if(a==='arp'){if(!(d.p1.scales&&p1pToArp(d)))prpOnOff(d,!(PRP.on&&PRP.d===d));if(PRP.on)p1pHi('arp');return}
   if(a==='scales'){d.p1.scales=!d.p1.scales;P1M.sent={};p1Paint(d);if(d.p1.scales)p1pHi('sc');return}
@@ -378,4 +378,18 @@ PRP.lis.add(()=>{const d=PRP.d,M=p1pArpM(d);
   try{p1Pads(d)}catch(e){}clearTimeout(P1P.flT);
   const o=prpS(),stp=PRP.RATES[o.rate|0][1]*60000/(S.bpm||120),ms=Math.max(25,Math.min(stp*clamp(+o.gate||60,5,200)/100,stp*.55));
   P1P.flT=setTimeout(()=>{P1P.fl.clear();try{if(PRP.d&&PRP.d.p1)p1Pads(PRP.d)}catch(e){}},ms)});
+/* task P1O (Ilja, 11 Dec 16:32): after the octave wave, the new octave number flashes on the pads for 0.4 s: the digits at full brightness in a
+   colour unlike the track's (yellow, or cyan for yellow/orange/green tracks), every other pad dark, so the number reads at a glance.
+   It rides on task P1W's cue timer (no timer of its own) and the panel's pads mirror it like every sweep. */
+const P1O_F={'0':['111','101','101','101','111'],'1':['010','110','010','010','111'],'2':['111','001','111','100','111'],'3':['111','001','111','001','111'],
+  '4':['101','101','111','001','001'],'5':['111','100','111','001','111'],'6':['111','100','111','101','111'],'7':['111','001','010','010','010'],
+  '8':['111','101','111','101','111'],'9':['111','101','111','001','111'],'-':['000','000','111','000','000']};
+P1P.oAT=220;P1P.oMS=400;
+function p1oMask(str){const ch=String(str).split('').filter(c=>P1O_F[c]).slice(0,2),w=ch.length*3+(ch.length-1),x0=Math.floor((8-w)/2),M=new Set();
+  ch.forEach((c,k)=>P1O_F[c].forEach((row,r)=>{for(let i=0;i<3;i++)if(row[i]==='1')M.add((x0+k*4+i)+','+(6-r))}));return M}
+function p1oCol(){try{const t=p1Track()[0],m=/^#?([0-9a-f]{6})$/i.exec(String(t&&t.color||'').trim());if(!m)return 12;const n=parseInt(m[1],16),r=(n>>16)/255,g=((n>>8)&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),dl=mx-mn;
+  if(dl<.15)return 12;let h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;h=(h*60+360)%360;return h>=30&&h<=160?32:12}catch(e){return 12}}
+{const _s=p1wStart;p1wStart=function(d,k){const r=_s.apply(this,arguments);try{const fx=P1W.fx;if(fx&&P1W.d===d&&(k==='up'||k==='dn')){fx.dig={m:p1oMask(p1S().oct),c:p1oCol()};fx.ms=P1P.oAT+P1P.oMS}}catch(e){}return r}}
+{const _a=p1wAt;p1wAt=function(fx,x,y,ms){if(fx&&fx.dig&&ms>=P1P.oAT)return fx.dig.m.has(x+','+y)?3:-1;return _a.apply(this,arguments)}}
+{const _c=p1wCol;p1wCol=function(d,i){if(i===3&&P1W.fx&&P1W.fx.dig)return P1W.fx.dig.c;if(i===-1)return 0;return _c.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
