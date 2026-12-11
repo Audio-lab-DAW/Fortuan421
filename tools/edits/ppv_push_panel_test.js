@@ -74,10 +74,17 @@ const shots = process.argv[3] || '';
   R.arpFlash = await pg.evaluate(() => { const c = {}; for (const x of __led) c[x] = (c[x] || 0) + 1; return c });
   // PST 2: Strum on in a normal style (not Chord): each step strums all held notes, strum ms apart
   R.strumArp = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), L = __T.LIVE(), t = [], s0 = L.set; L.set = function (k, v) { if (String(k).startsWith('prp:')) t.push([performance.now(), v.p]); return s0.call(this, k, v) };
-    for (let i = 0; i < 4; i++) __pf.msg(__d, [0xB0, 78, 10]); await w(700); L.set = s0; for (let i = 0; i < 8; i++) __pf.msg(__d, [0xB0, 78, 127 - 9]);
+    prpSet('smode', 'both'); prpSet('strum', 40); await w(700); L.set = s0; prpSet('strum', 0); prpSet('smode', 'arp');
     const gaps = t.slice(1).map((x, i) => Math.round(x[0] - t[i][0])); return { strum: 40, notes: t.length, gaps: gaps.slice(0, 8).join(','), style: __T.prpS().style } });
   R.chordArp = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), UI = __T.UI(); UI.p1ch = { ch: 'triad', inv: 0, vo: 'close' }; for (const n of [36, 38, 40, 52]) __pf.msg(__d, [0x80, n, 0]); await w(50);
     __pf.msg(__d, [0x90, 44, 100]); await w(50); const n = PRP.held.size; __pf.msg(__d, [0x80, 44, 0]); await w(50); const o = [PRP.on, n, PRP.held.size]; UI.p1ch.ch = ''; return o });
+  // PST 4: 9th knob on the Repeat page = Arp / Arp+Strum / Strum; Strum mode: a held pad strums its chord once, release cuts it; from Off the Strum knob restores the last mode
+  R.strumMode = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), UI = __T.UI(), L = __T.LIVE(), p1n = () => [...L.keys()].filter(k => String(k).startsWith('p1:')).length; UI.p1ch = { ch: 'triad', inv: 0, vo: 'close' };
+    const o = { modes: [pstMode()] }; __pf.msg(__d, [0xB0, 79, 3]); o.modes.push(pstMode()); __pf.msg(__d, [0xB0, 79, 3]); o.modes.push(pstMode()); o.screen = __d.p1.disp[3].slice(51); o.top = __d.p1.disp[0].slice(67);
+    __pf.msg(__d, [0x90, 44, 100]); await w(30); o.at30 = p1n(); await w(260); o.at290 = p1n(); __pf.msg(__d, [0x80, 44, 0]); await w(30); o.after = p1n();
+    __pf.msg(__d, [0x90, 44, 100]); await w(40); __pf.msg(__d, [0x80, 44, 0]); await w(300); o.cut = p1n();
+    __pf.msg(__d, [0xB0, 79, 125]); __pf.msg(__d, [0xB0, 79, 125]); o.modes.push(pstMode()); o.off = __d.p1.disp.join('|').includes('Off 100');
+    __pf.msg(__d, [0xB0, 78, 2]); o.back = [pstMode(), __T.prpS().strum]; prpSet('strum', 0); prpSet('smode', 'arp'); UI.p1ch.ch = ''; return o });
   R.shift = await pg.evaluate(() => { __pf.msg(__d, [0xB0, 49, 127]); const a = __d.p1.b.shift; __pf.msg(__d, [0xB0, 49, 0]); return [a, __d.p1.b.shift] });
   // PPV 13: one held pad, 2 octaves: the flash walks to the pad of the higher note, copies of the held note never flash
   R.arpWalk = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); for (const n of [36, 38, 40]) __pf.msg(__d, [0x80, n, 0]); await w(100);

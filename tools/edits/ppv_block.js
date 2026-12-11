@@ -131,7 +131,8 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
         '<div class="p1pR"><span>Octaves</span><div class="p1pOc" data-g="oct" role="group" aria-label="Octaves">'+[1,2,3,4].map(n=>'<button type="button" data-v="'+n+'" title="'+n+(n>1?' octaves':' octave')+'">'+n+'</button>').join('')+'</div></div>'+
         '<div class="p1pR"><span>Gate</span><div class="p1pRg"><input type="range" min="5" max="200" step="1" data-r="gate" aria-label="Gate: how long each note sounds"><output data-o="gate"></output></div></div>'+
         '<div class="p1pR"><span>Swing</span><div class="p1pRg"><input type="range" min="0" max="75" step="1" data-r="swing" aria-label="Swing"><output data-o="swing"></output></div></div>'+
-        '<div class="p1pR"><span>Strum</span><div class="p1pRg"><input type="range" min="0" max="100" step="1" data-r="strum" aria-label="Strum: a chord\'s notes spread in time, lowest first (Chord style and Scales chords)"><output data-o="strum"></output></div></div>'+
+        '<div class="p1pR"><span>Mode</span>'+p1pSeg('smode',[['arp','Arp'],['both','Arp + Strum'],['strum','Strum']],'Repeat mode: arpeggiator, arpeggiator strumming, or strum only (the 9th knob on the Push)')+'</div>'+
+        '<div class="p1pR"><span>Strum</span><div class="p1pRg"><input type="range" min="0" max="1000" step="5" data-r="strum" aria-label="Strum: a chord\'s notes spread in time, lowest first (Chord style and Scales chords)"><output data-o="strum"></output></div></div>'+
         '</div>'+
        '<div class="p1pT" data-t="sc" hidden>'+
         '<div class="p1pH"><span>Root</span>'+'<select class="p1pRoot" data-s="root" aria-label="Root">'+[0,1,2,3,4,5,6,7,8,9,10,11].map(p=>'<option value="'+p+'">'+P1.NN[p]+'</option>').join('')+'</select>'+'<b data-k="root"></b></div>'+
@@ -165,11 +166,11 @@ function p1pHi(card){const w=document.getElementById('p1pWin');if(!w)return;if(c
 const P1P_LC=['Style','Rate','Octaves','Gate','Swing','Hold','Velocity','Strum'];
 function p1pLcdCols(a){const sty=Math.max(0,PRP.STY.findIndex(x=>x[0]===a.style)),vl=Math.max(0,PRP.VEL.findIndex(x=>x[0]===a.vel)),Rn=PRP.RATES.length;
   return[[prpStyle(a)[1],sty/(PRP.STY.length-1)],[PRP.RATES[a.rate|0][0],(a.rate|0)/(Rn-1)],[String(a.oct|0),((a.oct|0)-1)/3],[Math.round(a.gate)+'%',(a.gate-5)/195],
-    [Math.round(a.swing)+'%',a.swing/75],[a.hold?'On':'Off',a.hold?1:0],[prpVelN(a)[1],vl/(PRP.VEL.length-1)],[(a.strum|0)?(a.strum|0)+' ms':'Off',(a.strum|0)/100]]}
+    [Math.round(a.swing)+'%',a.swing/75],[a.hold?'On':'Off',a.hold?1:0],[prpVelN(a)[1],vl/(PRP.VEL.length-1)],[pstLbl(a),pstMode(a)==='arp'?0:(+a.strum||0)/1000]]}
 function p1pLcdPaint(B,d,a){const L=B.querySelector('.p1pLcd');if(!L)return;const C=p1pLcdCols(a),t=p1Track()[0],nn=PRP.now.length?PRP.now.slice(0,3).map(prpNm).join(' '):'';
   L.querySelectorAll('.p1pLc').forEach((c,i)=>{const b=c.children,[v,n]=C[i];p1pTxt(b[0],P1P_LC[i]);p1pTxt(b[1],p1Short(v,9));if(c.classList.contains('nil')!==(n==null))c.classList.toggle('nil',n==null);
     const h=n==null?-1:Math.round(clamp(n,0,1)*16),k=String(h);if(b[2].dataset.h!==k){b[2].dataset.h=k;b[2].style.visibility=h<0?'hidden':'';[...b[2].children].forEach((x,j)=>{const e=j>=h;if(x.classList.contains('e')!==e)x.classList.toggle('e',e)})}});
-  const l4=['Arpeggiator',t?p1Short(t.name,17):'No instrument',PRP.on?(PRP.held.size?(nn?'> '+nn:'...'):'Hold pads to play'):'',PRP.on?'Repeat: off':'Repeat: on'];
+  const l4=['Arpeggiator',t?p1Short(t.name,17):'No instrument',PRP.on?(PRP.held.size?(nn?'> '+nn:'...'):'Hold pads to play'):'',PRP.on?'Mode: '+pstMn(a):'Repeat: on'];
   L.querySelectorAll('.p1pL4>b').forEach((x,i)=>p1pTxt(x,l4[i]))}
 function p1pLcdTurn(i,n){if(!n||i>6)return;const raw=n>0?n:128+n;try{prpEnc(PRP.d,i,raw)}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}P1P.ui=performance.now();p1pSoon()}
 function p1pLcdStep(i){const a=prpS(),nx=(L,k)=>{const j=L.findIndex(x=>x[0]===a[k]);prpSet(k,L[(j+1)%L.length][0])};P1P.ui=performance.now();
@@ -240,6 +241,7 @@ function p1pSet(d,g,v){
     if(d&&d.p1&&!ctlOff(d)){if(v==='sc'&&!d.p1.scales){d.p1.scales=true;d.p1.scOn=true;P1M.sent={};p1Paint(d)}else if(v!=='sc'&&d.p1.scales){if(!p1pToArp(d)){P1M.sent={};p1Paint(d)}}}return}
   if(g==='rate'||g==='oct'){prpSet(g,+v);if(d){P1M.sent={};p1Btns(d)}return}
   if(g==='vel'||g==='style')return prpSet(g,v);
+  if(g==='smode')return pstSetMode(d,v);
   if(g==='root'){PR.root=+v|0;changed(false);return p1pPush()}
   if(g==='lay'||g==='rows'||g==='vc'||g==='at'||g==='strip'){p1Set(g,v);if(d&&(g==='at'||g==='strip'))p1Modes(d);return p1pPush()}}
 function p1pAct(d,a){const o=p1S();
@@ -314,9 +316,9 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
     p1pGlow(b,s);const pr=isR?(+b.dataset.v)===(a.rate|0):!!ON[b.dataset.a];if(b.getAttribute('aria-checked')!==String(pr))b.setAttribute('aria-checked',String(pr))}
   /* arpeggiator */
   const tab=UI.p1pTab==='sc'?'sc':'arp';if(S0.tab!==tab){S0.tab=tab;for(const x of B.querySelectorAll('.p1pT'))x.hidden=x.dataset.t!==tab;try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}}segs('tab',tab);
-  segs('style',a.style);{const el=B.querySelector('[data-g="oct"]');for(const b of el.children)p1pOn(b,(+b.dataset.v)===(a.oct|0))}segs('vel',a.vel);p1pOn(B.querySelector('[data-a="hold"]'),a.hold);
+  segs('style',a.style);segs('smode',pstMode(a));{const el=B.querySelector('[data-g="oct"]');for(const b of el.children)p1pOn(b,(+b.dataset.v)===(a.oct|0))}segs('vel',a.vel);p1pOn(B.querySelector('[data-a="hold"]'),a.hold);
   p1pTxt(B.querySelector('[data-k="sty"]'),prpStyle(a)[1]);p1pTxt(B.querySelector('[data-k="veln"]'),(PRP.VEL.find(x=>x[0]===a.vel)||['',''])[1]);
-  for(const k of['gate','swing','strum']){const r=B.querySelector('input[data-r="'+k+'"]');if(r&&+r.value!==Math.round(+a[k]||0)&&document.activeElement!==r)r.value=Math.round(+a[k]||0);p1pTxt(B.querySelector('output[data-o="'+k+'"]'),k==='strum'?((a.strum|0)?(a.strum|0)+' ms':'Off'):Math.round(a[k])+'%')}
+  for(const k of['gate','swing','strum']){const r=B.querySelector('input[data-r="'+k+'"]');if(r&&+r.value!==Math.round(+a[k]||0)&&document.activeElement!==r)r.value=Math.round(+a[k]||0);p1pTxt(B.querySelector('output[data-o="'+k+'"]'),k==='strum'?pstLbl(a):Math.round(a[k])+'%')}
   {const arpPg=!d||!d.p1||prpShown(d),M=B.querySelector('.p1pMir'),L=B.querySelector('.p1pLcd');
    if(L&&L.hidden!==!arpPg)L.hidden=!arpPg;if(M&&M.hidden!==arpPg)M.hidden=arpPg;
    if(arpPg){p1pLcdPaint(B,d,a);if(P1P.scv){P1P.scv=0;P1P.sig.cv=''}p1pArpDraw(B)}else{p1pMirPaint(B,d);p1pScDraw(B)}
@@ -413,7 +415,7 @@ const P1O_F={'0':['111','101','101','101','111'],'1':['010','110','010','010','1
   '4':['101','101','111','001','001'],'5':['111','100','111','001','111'],'6':['111','100','111','101','111'],'7':['111','001','010','010','010'],
   '8':['111','101','111','101','111'],'9':['111','101','111','001','111'],'-':['000','000','111','000','000'],
   A:['010','101','111','101','101'],B:['110','101','110','101','110'],C:['011','100','100','100','011'],D:['110','101','101','101','110'],
-  E:['111','100','110','100','111'],F:['111','100','110','100','100'],G:['011','100','101','101','011'],'#':['101','111','101','111','101'],'>':['100','010','001','010','100']};
+  E:['111','100','110','100','111'],F:['111','100','110','100','100'],G:['011','100','101','101','011'],'#':['101','111','101','111','101'],'>':['100','010','001','010','100'],S:['011','100','010','001','110'],'+':['000','010','111','010','000']};
 P1P.oAT=0;P1P.oMS=350;/* PPV 11: the number shows at once over the running wave, 350 ms (Ilja: 50 ms shorter) */
 function p1oMask(str){const ch=String(str).split('').filter(c=>P1O_F[c]).slice(0,2),w=ch.length*3+(ch.length-1),x0=Math.floor((8-w)/2),M=new Set();
   ch.forEach((c,k)=>P1O_F[c].forEach((row,r)=>{for(let i=0;i<3;i++)if(row[i]==='1')M.add((x0+k*4+i)+','+(6-r))}));return M}
@@ -483,7 +485,7 @@ function p1oShow(d,m,m2){if(!d||!d.p1||ctlOff(d)||(UI.p1&&UI.p1.nowave))return;p
 function p1oKeys(){const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,M=new Set(),R=new Set(),W=[0,2,4,5,7,9,11],K=[[1,1],[3,2],[6,4],[8,5],[10,6]];
   const put=(p,x,ys)=>{const set=((p-root)%12+12)%12===0?R:sc.includes(((p-root)%12+12)%12)?M:null;if(set)for(const y of ys)set.add(x+','+y)};
   W.forEach((p,x)=>put(p,x,[2,3]));K.forEach(([p,x])=>put(p,x,[4,5]));return[M,R]}
-function p1oCheck(d){d=d||p1pDev();const o=p1S(),A=prpS(),k=[PR.root|0,PR.scale,o.rows,A.oct|0,A.rate|0,Math.round(+A.gate||0),Math.round(+A.swing||0),Math.round(+A.strum||0)],was=P1P.ok;P1P.ok=k;if(!was||!d||!d.p1)return;
+function p1oCheck(d){d=d||p1pDev();const o=p1S(),A=prpS(),k=[PR.root|0,PR.scale,o.rows,A.oct|0,A.rate|0,Math.round(+A.gate||0),Math.round(+A.swing||0),Math.round(+A.strum||0),pstMode(A)],was=P1P.ok;P1P.ok=k;if(!was||!d||!d.p1)return;
   try{if(k[0]!==was[0])p1oShow(d,p1oMask(P1.NN[k[0]].replace('♯','#')));
     else if(k[1]!==was[1]){const[M,R]=p1oKeys();p1oShow(d,M,R)}
     else if(k[2]!==was[2])p1oShow(d,p1oMask(k[2]==='4th'?'4':k[2]==='3rd'?'3':'->'));
@@ -491,7 +493,8 @@ function p1oCheck(d){d=d||p1pDev();const o=p1S(),A=prpS(),k=[PR.root|0,PR.scale,
     else if(k[4]!==was[4])p1oShow(d,p1oMask(String(PRP.RATES[k[4]][0]).replace(/^1\//,'').replace(/t$/,'')));/* rate: 4, 8, 16, 32 */
     else if(k[5]!==was[5])p1oShow(d,p1oMask(String(Math.min(99,k[5]))));/* gate % */
     else if(k[6]!==was[6])p1oShow(d,p1oMask(String(Math.min(99,k[6]))));
-    else if(k[7]!==was[7])p1oShow(d,p1oMask(k[7]?String(Math.min(99,k[7])):'-'))/* task PST: strum ms (- = off) */}/* swing % */catch(e){console.error('Fortuan 4:2:1 Push 1 flash',e)}}
+    else if(k[8]!==was[8])p1oShow(d,p1oMask(k[8]==='arp'?'A':k[8]==='both'?'AS':'S'))/* PST 4: mode A, AS, S */
+    else if(k[7]!==was[7])p1oShow(d,p1oMask(String(Math.min(99,Math.round(k[7]/(k[7]>=100?100:1))))))/* strum: ms under 100, else tenths of a second */}/* swing % */catch(e){console.error('Fortuan 4:2:1 Push 1 flash',e)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const r=_m.apply(this,arguments);if(a&&(a[0]&0xf0)===0xB0&&d&&d.p1)p1oCheck(d);return r}}
 {const _p=p1pPush;p1pPush=function(){const r=_p.apply(this,arguments);p1oCheck();return r}}
 PRP.lis.add(()=>{try{p1oCheck()}catch(e){}});
@@ -519,7 +522,7 @@ function pchCfg(){const c=UI.p1ch=Object.assign({ch:'',inv:0,vo:'close'},UI.p1ch
 const pchOn=()=>!!pchCfg().ch&&!PRP.on;
 const pchNm=()=>(PCH_T.find(x=>x[0]===pchCfg().ch)||PCH_T[0])[1];
 /* the chord a pad plays (Push pad numbers: MIDI + 24), the pad's own note first */
-function pchChord(m,iv){const c=pchCfg(),C=KBS_CH.find(x=>x[0]===c.ch);if(!C)return[m];const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,inS=q=>sc.includes(((q-root)%12+12)%12);
+function pchChord(m,iv,ty){const c=pchCfg(),C=KBS_CH.find(x=>x[0]===(ty||c.ch));if(!C)return[m];const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,inS=q=>sc.includes(((q-root)%12+12)%12);
   let a;if(C[2]&&inS(m)){const A=[];for(let q=m-24;q<=m+48;q++)if(inS(q))A.push(q);const i=A.indexOf(m);a=C[2].map(k=>A[i+k]).filter(x=>x!=null)}else a=C[3].map(k=>m+k);
   a.sort((x,y)=>x-y);const n=a.length,inv=Math.min((iv!=null?iv:c.inv)|0,n-1);/* the top notes come down an octave: the pad's note stays */
   if(inv>0)for(let k=inv;k<n;k++)a[k]-=12;a.sort((x,y)=>x-y);
@@ -527,8 +530,8 @@ function pchChord(m,iv){const c=pchCfg(),C=KBS_CH.find(x=>x[0]===c.ch);if(!C)ret
   else if(c.vo==='open'&&a.length>=3){const up=o.filter(x=>x>m).sort((x,y)=>x-y)[0];if(up!=null)a[a.indexOf(up)]+=12}else if(c.vo==='bass')a.push(m-12);
   return[m,...new Set(a.filter(x=>x!==m&&x>=24&&x<=151))]}
 /* task PCH 2 (Ilja, 11 Dec 17:43): auto voice leading: of every inversion, the one whose notes sit closest to the chord played before */
-function pchAuto(m){const c=pchCfg();if(c.inv!=='a'){const ns=pchChord(m);PCH.last=ns;return ns}
-  const L=PCH.last;let best=pchChord(m,0),bc=1e9;if(L&&L.length)for(let i=0;i<4;i++){const ns=pchChord(m,i),cost=ns.reduce((t,x)=>t+Math.min(...L.map(y=>Math.abs(x-y))),0);if(cost<bc){bc=cost;best=ns}}PCH.last=best;return best}
+function pchAuto(m,ty){const c=pchCfg();if(c.inv!=='a'){const ns=pchChord(m,null,ty);PCH.last=ns;return ns}
+  const L=PCH.last;let best=pchChord(m,0,ty),bc=1e9;if(L&&L.length)for(let i=0;i<4;i++){const ns=pchChord(m,i,ty),cost=ns.reduce((t,x)=>t+Math.min(...L.map(y=>Math.abs(x-y))),0);if(cost<bc){bc=cost;best=ns}}PCH.last=best;return best}
 function pchNote(key,m,v){if(LIVE.has(key))return;const ts=p1Track();if(!ts.length)return;const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)})),b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b});try{p1pSoon()}catch(e){}}
 {const _o=p1On;p1On=function(m,v){const r=_o.apply(this,arguments);try{if(pchOn()&&LIVE.has('p1:'+m)){const ns=pchAuto(m),sm=0/* PST 3: Strum belongs to Repeat; without Repeat chords sound together */,up=ns.map((n,i)=>[n,i]).sort((x,y)=>x[0]-y[0]);let j=0;
     /* task PST: with Strum, the chord's notes follow lowest first, strum ms apart (the pad's own note sounds at once) */
@@ -569,4 +572,42 @@ function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+
    else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+((tc&&!iv?'CHORDS':'Chords')+': '+pchNm()+' ').padEnd(15,'-').slice(0,15)+'-+'}}return _l.call(this,d,i,txt)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const r=_m.apply(this,arguments);try{if(d&&d.p1&&d.p1.scales&&a&&(a[0]&0xf0)===0xB0&&a[1]===P1.CC.shift&&pchCfg().ch)p1Disp(d)}catch(e){}return r}}
 {const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&d.p1.scales)return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
+/* ===== task PST 4 (Ilja, 11 Dec 18:40): Repeat has three modes on its 9th knob (top right, like Chords on the Scales page): Arp, Arp + Strum,
+   Strum. Strum = hold a pad and its chord (the Scales chord, else a triad of the scale) strums once, lowest note first (Down style: highest
+   first), Strum ms apart; letting go cuts it. Strum goes up to 1000 ms; off shows "Off 100" (the remembered time). Turning the Strum knob
+   while it is off switches it back on in its last mode (Arp + Strum by default); the panel's Strum slider with Repeat off starts Repeat
+   in Strum mode. UI.p1arp.smode: 'arp'|'both'|'strum' ('' = older settings), slast = the last strum mode. ===== */
+const PST={sh:new Map()},PST_MN={arp:'Arp',both:'Arp+Strum',strum:'Strum'};
+function pstMode(o){o=o||prpS();return o.smode||(+o.strum>0?'both':'arp')}
+const pstMn=o=>PST_MN[pstMode(o)],pstMs=o=>Math.round(+o.strum||0)||100;
+function pstLbl(o){return(pstMode(o)==='arp'?'Off ':'')+pstMs(o)+(pstMode(o)==='arp'?'':' ms')}
+function pstSetMode(d,v){const o=prpS();if(pstMode(o)===v)return;const _q=PST.q;PST.q=1;try{prpSet('smode',v);if(v!=='arp'){prpSet('slast',v);if(!(+o.strum>0))prpSet('strum',100)}}finally{PST.q=_q}
+  d=d||PRP.d||p1pDev();if(d&&!PRP.on&&v!=='arp')prpOnOff(d,true);if(v!=='both')for(const k of[...PRP.held.keys()])if(v==='strum')PRP.held.delete(k);try{p1oCheck(d)}catch(e){}p1pPush()}
+/* a change of Strum time: from Off it comes back on in its last mode; with Repeat off it starts Repeat in Strum mode */
+{const _s=prpSet;prpSet=function(k,v){const o=prpS(),r=_s.apply(this,arguments);try{if(k==='strum'&&!PST.q&&pstMode(o)==='arp'){const d=PRP.d||p1pDev();if(!PRP.on&&d){PST.q=1;try{_s('smode','strum')}finally{PST.q=0}prpOnOff(d,true)}else _s('smode',o.slast||'both')}}catch(e){}return r}}
+/* the Strum knob: finer steps low down, up to a second */
+function pstKnob(dl){const o=prpS(),v=pstMode(o)==='arp'?pstMs(o):+o.strum||0,st=v<100?5:v<300?10:25;prpSet('strum',clamp(Math.round(v/st)*st+Math.sign(dl)*st,5,1000))}
+/* Strum mode: the pad's chord, once, as it is held */
+function pstPlay(d,m,v){const c=pchCfg(),ns=pchAuto(m,c.ch||'triad'),o=prpS(),ms=pstMs(o),ord=ns.map((n,i)=>[n,i]).sort((x,y)=>o.style==='down'?y[0]-x[0]:x[0]-y[0]),k0='p1:'+m;
+  PST.sh.set(k0,ns.map(n=>n));P1P.hk=null;
+  ord.forEach(([n,i],j)=>{const go=()=>{if(j&&!PST.sh.has(k0))return;pchNote(i?k0+'#'+i:k0,n,v);try{if(d)p1pFlashSet(d,[n-24],Math.max(40,Math.min(ms*.9,400)))}catch(e){}};if(j)setTimeout(go,j*ms);else go()});try{p1Pads(d)}catch(e){}}
+{const _o=p1On;p1On=function(m,v){try{const d=PRP.d;if(PRP.on&&d&&d.p1&&!ctlOff(d)&&pstMode()==='strum'){pstPlay(d,m,v);return}}catch(e){console.error('Fortuan 4:2:1 Push strum',e)}return _o.apply(this,arguments)}}
+{const _f=noteOff;noteOff=function(key){const r=_f.apply(this,arguments);try{if(typeof key==='string'&&PST.sh.has(key)){PST.sh.delete(key);P1P.hk=null;for(let i=1;i<8;i++){const k=key+'#'+i;if(LIVE.has(k))_f(k)}if(PRP.d)p1Pads(PRP.d)}}catch(e){}return r}}
+/* strum-held pads count as lit pads for the flashes (p1pArpM / p1pHeldPos read PRP.held; strum notes are added here) */
+{const _a=p1pArpM;p1pArpM=function(d){const r=_a.apply(this,arguments);if(r)return r;if(PST.sh.size&&PRP.on&&d&&PRP.d===d){const M=new Set();for(const k of PST.sh.keys())M.add(+k.slice(3));return M}return null}}
+{const _h=p1pHeldPos;p1pHeldPos=function(){if(!PST.sh.size)return _h.apply(this,arguments);const o=p1S(),key='S'+[...PST.sh.keys()].join('|')+'/'+o.oct+o.lay+o.rows+(PR.root|0)+PR.scale;if(P1P.hk===key&&P1P.hpos)return P1P.hpos;
+  const G=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++)G.push([x,y,p1Pad(x,y,o).m]);const hp=[],gp=new Set();
+  for(const[k,ns]of PST.sh){const m=+k.slice(3),q=P1P.pp.get(m),h=q||(G.find(z=>z[2]===m)||[]).slice(0,2);if(h.length){hp.push(h);gp.add(h[0]+','+h[1])}for(const n of ns.slice(1)){const b=p1pNear(G,n,[h]);if(b)gp.add(b)}}
+  P1P.hk=key;return P1P.hpos={G,hp,gp}}}
+/* the 9th knob on the Repeat page = the mode; the Push screen: bottom right "Mode: ..." with a line up to the knob, MODE in capitals while it
+   is touched; the Strum column shows "Off 100" when off */
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const st=d&&d.p1;
+  if(st&&!st.scales&&!ML.on&&a&&(a[0]&0xf0)===0xB0&&a[1]===P1B.MASTER&&prpShown(d)&&!ctlOff(d)&&!(typeof p1fMapped==='function'&&p1fMapped(d,'cc',a[0]&15,a[1],true))){
+    const dl=a[2]<64?a[2]:a[2]-128;st.pstA=(st.pstA||0)+dl;if(Math.abs(st.pstA)>=3){const dir=Math.sign(st.pstA);st.pstA=0;const L=['arp','both','strum'],j=L.indexOf(pstMode());pstSetMode(d,L[clamp(j+dir,0,2)])}return}
+  if(st&&!st.scales&&!ML.on&&a&&(a[0]&0xf0)===0xB0&&a[1]===78&&prpShown(d)&&!ctlOff(d)){const dl=a[2]<64?a[2]:a[2]-128;if(dl){st.pstK=(st.pstK||0)+dl;if(Math.abs(st.pstK)>=2){const s2=Math.sign(st.pstK);st.pstK=0;pstKnob(s2)}}return}
+  return _m.apply(this,arguments)}}
+{const _l=p1Line;p1Line=function(d,i,txt){const st=d&&d.p1;try{if(st&&!st.scales&&PRP.on&&PRP.d===d&&prpShown(d)){const row=x=>String(x||'').padEnd(68).slice(0,68);let tc=false;try{tc=!!(d.p1g&&p1gAct(d)==='master')}catch(e){}
+  if(i<3)txt=row(txt).slice(0,67)+(i===0?'^':'|');else txt=row(txt).slice(0,51)+((tc?'MODE':'Mode')+': '+pstMn()+' ').padEnd(15,'-').slice(0,15)+'-+'}}catch(e){}return _l.call(this,d,i,txt)}}
+{const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&!d.p1.scales&&prpShown(d))return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
+{const _k=p1vKnob;p1vKnob=function(d){if(d&&d.p1&&!d.p1.scales&&prpShown(d))return{name:'Mode',val:pstMn(),n:null};return _k.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
