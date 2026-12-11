@@ -574,19 +574,19 @@ function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+
 {const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&d.p1.scales)return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
 /* ===== task PST 4 (Ilja, 11 Dec 18:40): Repeat has three modes on its 9th knob (top right, like Chords on the Scales page): Arp, Arp + Strum,
    Strum. Strum = hold a pad and its chord (the Scales chord, else a triad of the scale) strums once, lowest note first (Down style: highest
-   first), Strum ms apart; letting go cuts it. Strum goes up to 250 ms (PST 5, Ilja 18:49; was 1000); off shows "Off 100" (the remembered time). Turning the Strum knob
+   first), Strum ms apart; letting go cuts it. Strum goes up to 250 ms (PST 5, Ilja 18:49; was 1000); off shows "Off" (PST 6). Turning the Strum knob
    while it is off switches it back on in its last mode (Arp + Strum by default); the panel's Strum slider with Repeat off starts Repeat
    in Strum mode. UI.p1arp.smode: 'arp'|'both'|'strum' ('' = older settings), slast = the last strum mode. ===== */
 const PST={sh:new Map()},PST_MN={arp:'Arp',both:'Arp+Strum',strum:'Strum'};
 function pstMode(o){o=o||prpS();return o.smode||(+o.strum>0?'both':'arp')}
 const pstMn=o=>PST_MN[pstMode(o)],pstMs=o=>Math.round(+o.strum||0)||100;
-function pstLbl(o){return(pstMode(o)==='arp'?'Off ':'')+pstMs(o)+(pstMode(o)==='arp'?'':' ms')}
+function pstLbl(o){return pstMode(o)==='arp'?'Off':pstMs(o)+' ms'}/* PST 6 (Ilja 18:53): off just says Off */
 function pstSetMode(d,v){const o=prpS();if(pstMode(o)===v)return;const _q=PST.q;PST.q=1;try{prpSet('smode',v);if(v!=='arp'){prpSet('slast',v);if(!(+o.strum>0))prpSet('strum',100)}}finally{PST.q=_q}
   d=d||PRP.d||p1pDev();if(d&&!PRP.on&&v!=='arp')prpOnOff(d,true);if(v!=='both')for(const k of[...PRP.held.keys()])if(v==='strum')PRP.held.delete(k);try{p1oCheck(d)}catch(e){}p1pPush()}
 /* a change of Strum time: from Off it comes back on in its last mode; with Repeat off it starts Repeat in Strum mode */
-{const _s=prpSet;prpSet=function(k,v){const o=prpS(),r=_s.apply(this,arguments);try{if(k==='strum'&&!PST.q&&pstMode(o)==='arp'){const d=PRP.d||p1pDev();if(!PRP.on&&d){PST.q=1;try{_s('smode','strum')}finally{PST.q=0}prpOnOff(d,true)}else _s('smode',o.slast||'both')}}catch(e){}return r}}
+{const _s=prpSet;prpSet=function(k,v){const o=prpS(),r=_s.apply(this,arguments);try{if(k==='strum'&&!PST.q&&pstMode(o)==='arp'){const d=PRP.d||p1pDev();if(!PRP.on&&d){PST.q=1;try{_s('smode','strum')}finally{PST.q=0}prpOnOff(d,true)}else _s('smode',o.slast||'both')}else if(k==='strum'&&!PST.q&&!(+v>0)&&pstMode(o)!=='arp')_s('smode','arp')/* PST 6: Strum to 0 = off */}catch(e){}return r}}
 /* the Strum knob: finer steps low down, up to a second */
-function pstKnob(dl){const o=prpS(),v=pstMode(o)==='arp'?pstMs(o):+o.strum||0,st=v<100?5:10;prpSet('strum',clamp(Math.round(v/st)*st+Math.sign(dl)*st,5,250))}
+function pstKnob(dl){const o=prpS();if(pstMode(o)==='arp'){if(dl>0)prpSet('strum',5);return}/* PST 6: the knob runs Off, 5 ... 250 ms */const v=+o.strum||0,st=v<100?5:10;if(dl<0&&v<=5){prpSet('strum',0);return}prpSet('strum',clamp(Math.round(v/st)*st+Math.sign(dl)*st,5,250))}
 /* Strum mode: the pad's chord, once, as it is held */
 function pstPlay(d,m,v){const c=pchCfg(),ns=pchAuto(m,c.ch||'triad'),o=prpS(),ms=pstMs(o),ord=ns.map((n,i)=>[n,i]).sort((x,y)=>o.style==='down'?y[0]-x[0]:x[0]-y[0]),k0='p1:'+m;
   PST.sh.set(k0,ns.map(n=>n));P1P.hk=null;
@@ -600,7 +600,7 @@ function pstPlay(d,m,v){const c=pchCfg(),ns=pchAuto(m,c.ch||'triad'),o=prpS(),ms
   for(const[k,ns]of PST.sh){const m=+k.slice(3),q=P1P.pp.get(m),h=q||(G.find(z=>z[2]===m)||[]).slice(0,2);if(h.length){hp.push(h);gp.add(h[0]+','+h[1])}for(const n of ns.slice(1)){const b=p1pNear(G,n,[h]);if(b)gp.add(b)}}
   P1P.hk=key;return P1P.hpos={G,hp,gp}}}
 /* the 9th knob on the Repeat page = the mode; the Push screen: bottom right "Mode: ..." with a line up to the knob, MODE in capitals while it
-   is touched; the Strum column shows "Off 100" when off */
+   is touched; the Strum column shows "Off" when off (PST 6) */
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const st=d&&d.p1;
   if(st&&!st.scales&&!ML.on&&a&&(a[0]&0xf0)===0xB0&&a[1]===P1B.MASTER&&prpShown(d)&&!ctlOff(d)&&!(typeof p1fMapped==='function'&&p1fMapped(d,'cc',a[0]&15,a[1],true))){
     const dl=a[2]<64?a[2]:a[2]-128;st.pstA=(st.pstA||0)+dl;if(Math.abs(st.pstA)>=3){const dir=Math.sign(st.pstA);st.pstA=0;const L=['arp','both','strum'],j=L.indexOf(pstMode());pstSetMode(d,L[clamp(j+dir,0,2)])}return}
