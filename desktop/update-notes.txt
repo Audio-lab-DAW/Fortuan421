@@ -13,3 +13,4 @@ v1.117: Mixer scrolling waves and levels move evenly; meters stay smooth while s
 v1.118 task SSE 4: stereoscopes 30 a second in step with the screen, new width scale (narrow sounds visible, wide ones stay on screen)
 v1.119: the Mixer's scrolling waves glide at the full frame rate
 v1.120 task SSE 5: stereoscopes move on every frame (in-between frames from the last reading, no extra reads)
+v1.121: fix for the Mixer's gliding waves (a new channel could stop the Mixer drawing)

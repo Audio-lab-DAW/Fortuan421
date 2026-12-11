@@ -268,4 +268,7 @@ rep("y=k*H/rows+H/rows/2;if(px)", "y=k*H/rows+H/rows/2+pcuO;if(px)", "H/rows/2+p
 rep("const y=k*H/rows,fade=1-k/rows*.8;g.globalAlpha=.2", "const y=k*H/rows+pcuO,fade=1-k/rows*.8;g.globalAlpha=.2", "const y=k*H/rows+pcuO,fade=1-k/rows*.8")
 rep("const y=k*H/rows+H/rows/2,fade=1-k/rows*.7", "const y=k*H/rows+H/rows/2+pcuO,fade=1-k/rows*.7", "H/rows/2+pcuO,fade=1-k/rows*.7")
 
+# 22b. a channel that had no full Mixer frame yet (no hit rows, no colour bands) is skipped on the in-between frames (TypeError on H0.h)
+rep("let pcuO=0;if(pcuT){const dt=", "let pcuO=0;if(pcuT){if(!H0.pt||!H0.h||((cm0=>cm0==='tri'||cm0==='bass')(mxCol(view))&&!H0.bc))continue;/* task PCU 22b */const dt=", "/* task PCU 22b */")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
