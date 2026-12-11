@@ -854,7 +854,9 @@ ipcMain.handle('al:metrics', () => {
    report file, both in Downloads/Fortuan performance reports. Names and numbers only; the trace holds no audio and no file contents. */
 const PR2_DIR = () => path.join(app.getPath('downloads'), 'Fortuan performance reports');
 const PR2_CATS = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'disabled-by-default-devtools.timeline.stack',
-  'toplevel', 'blink.user_timing', 'blink.console', 'latencyInfo', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'gpu', 'viz', 'renderer.scheduler', 'audio', 'webaudio'];
+  'toplevel', 'blink.user_timing', 'blink.console', 'latencyInfo', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'gpu', 'viz', 'renderer.scheduler', 'audio', 'webaudio',
+  /* task PCU 16: which elements repaint (paint invalidations) and which layers are rasterized, to find what keeps the graphics busy */
+  'disabled-by-default-devtools.timeline.invalidationTracking', 'cc'];
 let pr2Tracing = false;
 ipcMain.handle('al:gpuinfo', async () => {
   const o = { status: {}, gpu: null };
