@@ -8738,7 +8738,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.182',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.183',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -61069,7 +61069,7 @@ function tlHDraw(g,H,col){const on=TL.T&&TL.T.hkey===H.key,x=H.x,y=H.y,Z=tlHK(),
 /* after the lanes: the move grip on top of each clip envelope, then every trim handle (on top, so the clip clip-rects never cut them) */
 {const _d=drawLanes;drawLanes=function(g,w,h){_d.apply(this,arguments);if(LH<18)return;try{tlEachLane(h,(t,k,top)=>{const col0=dsAutoCol(k);g.save();g.beginPath();g.rect(X0,top,w-X0,LH);g.clip();
     if(!k.startsWith('p:'))for(const c of tlDraw(t,k)){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const sp=tlSpan(c,k),x0=Math.max(X0,X0+(c.start+sp.s-V.x)*V.ppb),x1=Math.min(w,X0+(c.start+sp.e-V.x)*V.ppb);if(x1<=x0)continue;
-      const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c.real||c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;const es=TL.es.has(c.id+'|'+k);g.fillStyle=cc+(mv||es?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);if(es){g.strokeStyle='#fff';g.lineWidth=1.5;g.strokeRect(x0+.75,top+1.75,Math.max(1,x1-x0-1.5),LH-3.5)}g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);if(c.real){/* split/covered blocks: each is a distinct box with a clear start and end line (Ilja, 11 Dec) */g.save();g.strokeStyle=cc;g.globalAlpha=.6;g.lineWidth=1;g.strokeRect(x0+.5,top+.5,Math.max(1,x1-x0-1),LH-1);g.globalAlpha=.9;g.fillStyle='#fff';g.fillRect(x0,top,2,LH);g.fillRect(x1-2,top,2,LH);g.globalAlpha=1;g.fillStyle='#14151a';g.fillRect(x0+2,top,1,LH);g.fillRect(x1-3,top,1,LH);g.restore()}
+      const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c.real||c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;const es=TL.es.has(c.id+'|'+k);g.fillStyle=cc+(mv||es?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);if(es){g.strokeStyle='#fff';g.lineWidth=1.5;g.strokeRect(x0+.75,top+1.75,Math.max(1,x1-x0-1.5),LH-3.5)}g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);/* a hairline box around every envelope block (Ilja, 11 Dec): its start and end read from the outline, no thick lines */g.save();g.strokeStyle=cc;g.globalAlpha=.5;g.lineWidth=1;g.strokeRect(x0+.5,top+.5,Math.max(1,x1-x0-1),LH-1);g.restore();
       if(x1-x0>30){g.save();g.beginPath();g.rect(x0,top,x1-x0,TLBH+1);g.clip();g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=mv?'#14151a':'rgba(255,255,255,.85)';g.fillText(ENVNAME[k]||k,x0+4,top+1+TLBH/2);g.restore()}}
     if(TL.sel.size&&!k.startsWith('p:')){const D=tlD(k);g.strokeStyle='#fff';g.lineWidth=1.4;for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P)if(TL.sel.has(q)){g.beginPath();g.arc(x0+q.b*V.ppb,top+3+D+(1-q.v)*(LH-6-D),lfAutoDot().r+2.2,0,7);g.stroke()}}}
     for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()});tlGhost(g,w)}catch(e){console.error('task TLA handles',e)}}}
