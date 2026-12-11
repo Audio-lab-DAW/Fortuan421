@@ -20,30 +20,25 @@ const shots = process.argv[3] || '';
   await pg.waitForTimeout(100);
   const rep = () => pg.evaluate(() => { __pf.msg(__d, [0xB0, 56, 127]); __pf.msg(__d, [0xB0, 56, 0]) });
   const shown = () => pg.evaluate(() => { const w = document.getElementById('p1pWin'); return !!w && !w.hidden });
-  await rep(); await pg.waitForTimeout(150);
-  R.repeatOpens = await shown();
+  await pg.waitForTimeout(150);
+  R.opensOnConnect = await shown();
   R.noTitleBar = await pg.evaluate(() => { const h = document.querySelector('#p1pWin>.fwh'), w = document.getElementById('p1pWin'); return getComputedStyle(h.querySelector('.fwt')).display === 'none' && h.getBoundingClientRect().bottom <= w.getBoundingClientRect().top + 1 });
-  await rep(); await pg.waitForTimeout(150);
-  R.repeatAgainHides = !(await shown());
-  // opened by Scales, Repeat on then off: stays (Repeat did not open it); Scales off then closes it
-  await pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) }); await pg.waitForTimeout(100);
-  R.scalesOpens = await shown();
-  await rep(); await pg.waitForTimeout(80);
-  R.scalesToRepeat = await pg.evaluate(() => [__d.p1.scales, PRP.on, PRP.pg].join());
-  await pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) }); await pg.waitForTimeout(80);
-  R.repeatToScales = await pg.evaluate(() => [__d.p1.scales, PRP.on].join());
-  await rep(); await pg.waitForTimeout(80);
-  R.scalesToRepeat2 = await pg.evaluate(() => [__d.p1.scales, PRP.on, PRP.pg].join());
-  await rep(); await pg.waitForTimeout(120);
-  R.repeatKeepsAfterScales = await shown() && !(await pg.evaluate(() => PRP.on));
-  await pg.evaluate(() => { for (const v of [127, 0, 127, 0]) __pf.msg(__d, [0xB0, 58, v]) }); await pg.waitForTimeout(120);
-  R.scalesOffHides = !(await shown());
-  // opened by hand, Repeat on then off: stays
+  await pg.evaluate(() => p1pHide()); await pg.waitForTimeout(80);
+  await rep(); await pg.waitForTimeout(150); R.repeatNoPopup = !(await shown()); await rep(); await pg.waitForTimeout(100);
   await pg.evaluate(() => p1pOpen('arp')); await pg.waitForTimeout(100);
-  await rep(); await pg.waitForTimeout(500); await rep(); await pg.waitForTimeout(500);
-  R.handOpenStays = await shown();
-  await pg.evaluate(() => p1pHide()); await pg.waitForTimeout(100);
-  await rep(); await pg.waitForTimeout(150);
+  await rep(); await pg.waitForTimeout(150); await rep(); await pg.waitForTimeout(150); R.repeatNoHide = await shown();
+  // Scales stays on when its view is left; only Scales in its view turns it off
+  const sc = () => pg.evaluate(() => { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) });
+  await sc(); await pg.waitForTimeout(80); R.scalesView = await pg.evaluate(() => [__d.p1.scales, !!__d.p1.scOn].join());
+  await pg.evaluate(() => { __pf.msg(__d, [0xB0, 50, 127]); __pf.msg(__d, [0xB0, 50, 0]) }); await pg.waitForTimeout(80);
+  R.noteKeepsScales = await pg.evaluate(() => [__d.p1.scales, !!__d.p1.scOn].join());
+  await sc(); await pg.waitForTimeout(80); R.scalesBackToView = await pg.evaluate(() => [__d.p1.scales, !!__d.p1.scOn].join());
+  await rep(); await pg.waitForTimeout(80);
+  R.scalesToRepeat = await pg.evaluate(() => [__d.p1.scales, PRP.on, PRP.pg, !!__d.p1.scOn].join());
+  await sc(); await pg.waitForTimeout(80); await sc(); await pg.waitForTimeout(80);
+  R.scalesOff = await pg.evaluate(() => [__d.p1.scales, !!__d.p1.scOn].join());
+  await pg.evaluate(() => p1pOpen('arp')); await pg.waitForTimeout(100);
+  if (!(await pg.evaluate(() => PRP.on))) { await rep(); await pg.waitForTimeout(150) }
   // two-way: Push rate button -> panel; panel -> Push
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 40, 127]); __pf.msg(__d, [0xB0, 40, 0]) }); await pg.waitForTimeout(60);
   R.pushRate = await pg.evaluate(() => document.querySelector('#p1pWin .p1pRates .p1pk[aria-checked=true]').textContent.slice(0, 4));
@@ -77,8 +72,9 @@ const shots = process.argv[3] || '';
   R.rootSelect = await pg.evaluate(() => [document.querySelector('#p1pWin .p1pKb .on').dataset.v, document.querySelector('#p1pWin .p1pKey select').value].join());
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 55, 127]); __pf.msg(__d, [0xB0, 55, 0]) }); await pg.waitForTimeout(200);
   R.octFlash = await pg.evaluate(async () => { const P1W = __T.P1W(); const g = () => { const L = []; for (let y = 7; y >= 0; y--) { let r = ''; for (let x = 0; x < 8; x++) { const v = P1W.sh.get(36 + y * 8 + x); r += v == null ? '.' : v === 0 ? ' ' : '#' } L.push(r) } return L };
-    await new Promise(r => setTimeout(r, 400)); __pf.msg(__d, [0xB0, 54, 127]); __pf.msg(__d, [0xB0, 54, 0]); await new Promise(r => setTimeout(r, 200)); const a = g(), cols = [...new Set([...P1W.sh.values()].filter(v => v))];
-    await new Promise(r => setTimeout(r, 600)); return { oct: document.querySelector('#p1pWin [data-k=octc]').textContent, grid: a, cols, after: P1W.sh.size, panelLit: [...document.querySelectorAll('#p1pWin .p1pPads i')].length } });
+    await new Promise(r => setTimeout(r, 400)); const U = __T.UI(); U.p1 = U.p1 || {}; U.p1.lv = Object.assign({}, U.p1.lv, { pad: 0 }); const sv = []; const s0 = __d.out.send; __d.out.send = a => { if (a[0] === 0x90) sv.push(a[2]); return s0.call(__d.out, a) };
+    __pf.msg(__d, [0xB0, 54, 127]); __pf.msg(__d, [0xB0, 54, 0]); await new Promise(r => setTimeout(r, 200)); __d.out.send = s0; delete U.p1.lv.pad; window.__lowSent = [...new Set(sv)].join(); const a = g(), cols = [...new Set([...P1W.sh.values()].filter(v => v))];
+    await new Promise(r => setTimeout(r, 600)); return { lowPadsSent: window.__lowSent, oct: document.querySelector('#p1pWin [data-k=octc]').textContent, grid: a, cols, after: P1W.sh.size, panelLit: [...document.querySelectorAll('#p1pWin .p1pPads i')].length } });
   if (shots) await pg.screenshot({ path: shots + '/ppv-octflash.png' }).catch(() => {});
     R.link = await pg.evaluate(async () => { const P1W = __T.P1W(), w = ms => new Promise(r => setTimeout(r, ms)), B = document.querySelector('#p1pWin'), o = {};
     const vis = sel => { const e = B.querySelector(sel); return !!e && !e.hidden };
@@ -96,7 +92,7 @@ const shots = process.argv[3] || '';
   R.power = await pg.evaluate(() => [...document.querySelectorAll('#p1pWin .p1pPw')].map(x => x.dataset.p + (x.classList.contains('on') ? ':on' : ':off')).join());
   await pg.click('#p1pWin [data-g=tab] button[data-v=sc]'); await pg.waitForTimeout(250); if (shots) await pg.screenshot({ path: shots + '/ppv-scales.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) });
   await pg.click('#p1pWin .p1pk[data-a=accent]'); R.accent = await pg.evaluate(() => !!__d.p1.accent);
-  await pg.click('#p1pWin .p1pk[data-a=arp]'); R.arpOffStaysOpen = await pg.evaluate(() => !PRP.on && !document.getElementById('p1pWin').hidden);
+  await pg.click('#p1pWin .p1pk[data-a=arp]'); if (await pg.evaluate(() => PRP.on)) await pg.click('#p1pWin .p1pk[data-a=arp]'); R.arpOffStaysOpen = await pg.evaluate(() => !PRP.on && !document.getElementById('p1pWin').hidden);
   // the window keeps its shape: smaller = everything smaller, never bigger than the full size
   R.fit = await pg.evaluate(async () => { const w = document.getElementById('p1pWin'), B = w.querySelector('.p1p'), r0 = [w.clientWidth, w.clientHeight]; w.style.width = '480px'; await new Promise(r => setTimeout(r, 120)); const r1 = [w.clientWidth, w.clientHeight, B.style.transform]; w.style.width = '1800px'; await new Promise(r => setTimeout(r, 120)); return { full: r0, small: r1, big: [w.clientWidth, w.clientHeight], ratio: +(r0[0] / r0[1]).toFixed(3) + ' / ' + (r1[0] / r1[1]).toFixed(3), scroll: w.querySelector('.fwb').scrollHeight <= w.querySelector('.fwb').clientHeight + 2 } });
   if (shots) { await pg.evaluate(async () => { document.getElementById('p1pWin').style.width = '600px'; await new Promise(r => setTimeout(r, 150)) }); await pg.screenshot({ path: shots + '/ppv-small.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) }) }

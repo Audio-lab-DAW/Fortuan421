@@ -105,7 +105,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
       pb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/></svg>';
       fh.querySelector('.fwc').before(pb);pb.addEventListener('click',e=>{e.stopPropagation();UI.p1pPin=!w.classList.contains('p1pPinned');saveUIq();p1pPinSet(w,UI.p1pPin)})}
     w.querySelector('.fwb').innerHTML='<div class="p1p">'+
-     '<div class="p1pTop"><i class="p1pDot"></i><b data-k="dev">Push 1</b><span data-k="mode"></span><span data-k="trk"></span><label title="Open this panel by itself when Repeat or Scales is turned on at the Push, and close it when that is turned off there"><input type="checkbox" data-a="auto"> Open by itself</label>'+
+     '<div class="p1pTop"><i class="p1pDot"></i><b data-k="dev">Push 1</b><span data-k="mode"></span><span data-k="trk"></span><label title="Open this panel by itself when a Push connects"><input type="checkbox" data-a="auto"> Open by itself</label>'+
       '<button type="button" data-a="more" title="Settings, MIDI controllers: the Push mapping, light brightness and the rest">Push settings…</button></div>'+
      '<div class="p1pScreen"><div class="p1pLcd" role="group" aria-label="Arpeggiator, as on the Push screen. Drag a column up or down, or use the mouse wheel, like turning the knob above it. Click a value to step it.">'+
       [0,1,2,3,4,5,6,7].map(i=>'<div class="p1pLc" data-i="'+i+'"><b></b><b></b><b class="bar">'+'<i></i>'.repeat(16)+'</b></div>').join('')+'<div class="p1pL4"><b></b><b></b><b></b><b></b></div></div>'+
@@ -230,7 +230,7 @@ function p1pPush(){try{p1All();ctlPagePaint()}catch(e){}}
 function p1pSet(d,g,v){
   if(g==='tab'){UI.p1pTab=v==='sc'?'sc':'arp';saveUIq();
     /* task PPV 11: the tab is also the Push's page: Scales opens its Scales page, Arpeggiator goes back to the arpeggiator (or the page under Scales) */
-    if(d&&d.p1&&!ctlOff(d)){if(v==='sc'&&!d.p1.scales){d.p1.scales=true;P1M.sent={};p1Paint(d)}else if(v!=='sc'&&d.p1.scales){if(!p1pToArp(d)){P1M.sent={};p1Paint(d)}}}return}
+    if(d&&d.p1&&!ctlOff(d)){if(v==='sc'&&!d.p1.scales){d.p1.scales=true;d.p1.scOn=true;P1M.sent={};p1Paint(d)}else if(v!=='sc'&&d.p1.scales){if(!p1pToArp(d)){P1M.sent={};p1Paint(d)}}}return}
   if(g==='rate'||g==='oct'){prpSet(g,+v);if(d){P1M.sent={};p1Btns(d)}return}
   if(g==='vel'||g==='style')return prpSet(g,v);
   if(g==='root'){PR.root=+v|0;changed(false);return p1pPush()}
@@ -241,7 +241,7 @@ function p1pAct(d,a){const o=p1S();
   if(a==='octup'||a==='octdn'){const n=clamp(o.oct+(a==='octup'?1:-1),0,8),o0=o.oct;if(12*(n+1)+(PR.root|0)<=127)p1Set('oct',n);if(d&&p1S().oct!==o0)try{p1wStart(d,a==='octup'?'up':'dn')}catch(e){}return p1pPush()}
   if(!d){toast('Connect your Push 1 to use this.');return}
   if(a==='arp'){if(!(d.p1.scales&&p1pToArp(d)))prpOnOff(d,!(PRP.on&&PRP.d===d));if(PRP.on)p1pHi('arp');return}
-  if(a==='scales'){d.p1.scales=!d.p1.scales;P1M.sent={};p1Paint(d);if(d.p1.scales)p1pHi('sc');return}
+  if(a==='scales'){const on=!(d.p1.scales||d.p1.scOn);d.p1.scales=on;d.p1.scOn=on;P1M.sent={};p1Paint(d);if(on)p1pHi('sc');return}
   if(a==='accent'){d.p1.accent=!d.p1.accent;P1M.sent={};return p1Btns(d)}}
 function p1pSoon(){if(P1P.q)return;const w=document.getElementById('p1pWin');if(!w||w.hidden)return;P1P.q=requestAnimationFrame(()=>{P1P.q=0;try{p1pPaint()}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}})}
 const p1pOn=(el,on)=>{if(el&&el.classList.contains('on')!==!!on)el.classList.toggle('on',!!on)};
@@ -321,7 +321,7 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   const se=B.querySelector('select[data-s="scale"]');if(se&&se.value!==PR.scale&&document.activeElement!==se)se.value=PR.scale;
   p1pTxt(B.querySelector('[data-k="key"]'),PR.scale);p1pTxt(B.querySelector('[data-k="root"]'),PR.scale);
   for(const x of B.querySelectorAll('select[data-s="root"]'))if(+x.value!==root&&document.activeElement!==x)x.value=String(root);
-  {const on={arp:!!(PRP.on&&(!d||PRP.d===d)),sc:!!(d&&d.p1&&d.p1.scales)};for(const x of B.querySelectorAll('.p1pPw'))p1pOn(x,on[x.dataset.p])}
+  {const on={arp:!!(PRP.on&&(!d||PRP.d===d)),sc:!!(d&&d.p1&&(d.p1.scales||d.p1.scOn))};for(const x of B.querySelectorAll('.p1pPw'))p1pOn(x,on[x.dataset.p])}
   {p1pTxt(B.querySelector('[data-k="octc"]'),String(o.oct));const D=B.querySelector('[data-k="octd"]');let lo=o.oct,hi=o.oct;try{while(lo>-10&&p1OctOk(lo-1,o))lo--;while(hi<10&&p1OctOk(hi+1,o))hi++}catch(e){}
    const k=lo+':'+hi+':'+o.oct;if(D&&D.dataset.s!==k){D.dataset.s=k;let h='';for(let n=lo;n<=hi;n++)h+='<u'+(n===o.oct?' class="on"':'')+'></u>';D.innerHTML=h}}
   const tc=(t&&/^#?[0-9a-f]{6}$/i.test(String(t.color||'').trim()))?String(t.color).trim().replace(/^#?/,'#'):'#4c8dff',now=new Set(PRP.now.map(p=>p+24)),hd=st?st.held:new Set(),drum=!!(st&&typeof p1bDT==='function'&&p1bDT());
@@ -333,15 +333,9 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   p1pBtn()}
 /* the Push changes things: follow in the next frame. Turning Repeat or Scales on at the Push opens the panel by itself, turning it off there
    closes it again (not when it was switched in the panel itself: the window would vanish under the mouse) */
-function p1pWatch(d){try{const st=d&&d.p1;if(st&&!ctlOff(d)&&UI.p1pAuto!==false){const sc=!!st.scales,ar=!!PRP.on,ui=performance.now()-P1P.ui<400;
-    /* task PPV 7 (Ilja, 10 Dec 06:21): Repeat off closes the panel only when Repeat opened it; a panel that was already open stays.
-       P1P.by = what opened it ('arp' | 'sc'), null when it was open already or was opened by hand. */
-    const W=document.getElementById('p1pWin'),vis=!!(W&&W.isConnected&&!W.hidden);if(!vis)P1P.by=null;
-    if(sc&&!P1P.sc){if(!vis)P1P.by='sc';p1pOpen('sc')}else if(ar&&!P1P.arp){if(!vis)P1P.by='arp';p1pOpen('arp')}
-    else if(!ui&&P1P.arp&&!ar){if(P1P.by==='arp'){p1pHide();P1P.by=null}}
-    else if(!ui&&P1P.sc&&!sc&&!ar){if(P1P.by==='sc'){p1pHide();P1P.by=null}}
-    else if(!ui&&P1P.sc&&!sc&&ar)p1pHi('arp');
-    P1P.sc=sc;P1P.arp=ar}else if(st){P1P.sc=!!st.scales;P1P.arp=!!PRP.on}}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}p1pSoon()}
+/* task PPV 12 (Ilja, 11 Dec 16:53): the panel no longer opens or closes on Push buttons (PPV 7's rules are gone): it opens by itself when a
+   Push connects (Open by itself), and closing it folds it into the Push button. The tab follows the Push's page (p1pPaint). */
+function p1pWatch(d){try{const st=d&&d.p1;if(st){P1P.sc=!!st.scales;P1P.arp=!!PRP.on}}catch(e){console.error('Fortuan 4:2:1 Push panel',e)}p1pSoon()}
 /* task PPV 5 (Ilja, 10 Dec 06:16): the selected rate glows from low to high and back, smooth, on the Push and in the panel on one clock
    (performance.now, the Push wave's clock). Push 1's rate keys are bi-colour: green has two brightness steps (19 dim, 22 bright), so the Push
    steps between them on the wave while the panel fades smoothly between the same two levels. */
@@ -367,7 +361,7 @@ function p1pToArp(d){d.p1.scales=false;P1M.sent={};if(PRP.on&&PRP.d===d){PRP.pg=
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
   pf.msg=function(d,a){const st=d&&d.p1;if(st&&st.scales&&a&&(a[0]&0xf0)===0xB0&&a[1]===PRP.CC&&!ML.on&&prpMine(d,a[0]&15)){if(a[2]>0&&p1pToArp(d))return;}return _m.apply(this,arguments)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_a=pf.attach,_dt=pf.detach,_y=pf.bye;
-  pf.attach=function(d){const r=_a.apply(this,arguments);setTimeout(()=>{p1pBtn();p1pSoon()},0);return r};
+  pf.attach=function(d){const r=_a.apply(this,arguments);setTimeout(()=>{p1pBtn();if(UI.p1pAuto!==false){const W=document.getElementById('p1pWin');if(!W||W.hidden||!W.isConnected)try{p1pOpen(UI.p1pTab==='sc'?'sc':'arp')}catch(e){}}p1pSoon()},0);return r};
   pf.detach=function(d){const r=_dt.apply(this,arguments);setTimeout(()=>{p1pBtn();p1pSoon()},0);return r};
   pf.bye=function(d){const r=_y.apply(this,arguments);setTimeout(()=>{p1pBtn();p1pSoon()},0);return r}}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{p1pBtn();p1pSoon()}catch(e){}return r}}
@@ -399,8 +393,19 @@ const P1O_F={'0':['111','101','101','101','111'],'1':['010','110','010','010','1
 P1P.oAT=0;P1P.oMS=350;/* PPV 11: the number shows at once over the running wave, 350 ms (Ilja: 50 ms shorter) */
 function p1oMask(str){const ch=String(str).split('').filter(c=>P1O_F[c]).slice(0,2),w=ch.length*3+(ch.length-1),x0=Math.floor((8-w)/2),M=new Set();
   ch.forEach((c,k)=>P1O_F[c].forEach((row,r)=>{for(let i=0;i<3;i++)if(row[i]==='1')M.add((x0+k*4+i)+','+(6-r))}));return M}
-function p1oCol(){try{const t=p1Track()[0],m=/^#?([0-9a-f]{6})$/i.exec(String(t&&t.color||'').trim());if(!m)return 12;const n=parseInt(m[1],16),r=(n>>16)/255,g=((n>>8)&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),dl=mx-mn;
-  if(dl<.15)return 12;let h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;h=(h*60+360)%360;return h>=30&&h<=160?32:12}catch(e){return 12}}
+/* task P1O 3 (Ilja, 11 Dec 16:49): the opposite colour of the track's hue (red -> cyan, blue -> orange/yellow, green -> magenta), at full
+   saturation (the second shade of each Push palette hue group); greys get yellow. P1O_OPP: 360 degrees -> palette index, built once. */
+const P1O_HG=[0,30,55,85,120,145,165,185,205,225,250,275,300,330],P1O_OPP=(()=>{const T=new Uint8Array(360);for(let h=0;h<360;h++){const o=(h+180)%360;let b=0,bd=999;
+  P1O_HG.forEach((g,i)=>{const dd=Math.min(Math.abs(o-g),360-Math.abs(o-g));if(dd<bd){bd=dd;b=i}});T[h]=4+b*4+1}return T})();
+function p1oHue(){const t=p1Track()[0],m=/^#?([0-9a-f]{6})$/i.exec(String(t&&t.color||'').trim());if(!m)return -1;const n=parseInt(m[1],16),r=(n>>16)/255,g=((n>>8)&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),dl=mx-mn;
+  if(dl<.15)return -1;const h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;return Math.round((h*60+360)%360)%360}
+/* task P1O 4 (Ilja, 11 Dec 16:51): flashes are one step brighter than the Pad brightness setting (Low -> Medium, Medium and Maximum -> Maximum):
+   while a flash pad goes out, the pad level P1G reads is raised by one for that one message. */
+{const _w=p1wSend;p1wSend=function(d,n,c){const D=P1W.fx&&P1W.fx.dig;if(!D||!(c>0)||(c!==D.c&&c!==D.c2))return _w.apply(this,arguments);
+  const u=UI.p1=UI.p1||{},lv=u.lv=u.lv||{},had=Object.prototype.hasOwnProperty.call(lv,'pad'),old=lv.pad;let cur=2;try{cur=p1gLv('pad')}catch(e){}
+  if(cur>=2)return _w.apply(this,arguments);lv.pad=cur+1;try{return _w.apply(this,arguments)}finally{if(had)lv.pad=old;else delete lv.pad}}}
+function p1oCol(){try{const h=p1oHue();return h<0?13:P1O_OPP[h]}catch(e){return 13}}
+function p1oCol2(){try{const h=p1oHue();return h<0?41:P1O_OPP[(h+90)%360]}catch(e){return 41}}
 {const _s=p1wStart;p1wStart=function(d,k){const r=_s.apply(this,arguments);try{const fx=P1W.fx;if(fx&&P1W.d===d&&(k==='up'||k==='dn')){fx.dig={m:p1oMask(p1S().oct),c:p1oCol(),at:P1P.oAT};fx.ms=Math.max(fx.ms,P1P.oAT+P1P.oMS)}}catch(e){}return r}}
 {const _a=p1wAt;p1wAt=function(fx,x,y,ms){if(fx&&fx.dig&&ms>=(fx.dig.at|0)&&ms<(fx.dig.at|0)+P1P.oMS){const k=x+','+y;if(fx.dig.m.has(k))return 3;if(fx.dig.m2&&fx.dig.m2.has(k))return 4}/* other pads: the wave or their own light */return _a.apply(this,arguments)}}
 {const _c=p1wCol;p1wCol=function(d,i){if(i===3&&P1W.fx&&P1W.fx.dig)return P1W.fx.dig.c;if(i===4&&P1W.fx&&P1W.fx.dig)return P1W.fx.dig.c2;if(i===-1)return 0;return _c.apply(this,arguments)}}
@@ -438,7 +443,7 @@ function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;c
    at full brightness for 0.35 s over the pads' own lights: Root = its name (C, F#); Scale = one octave as a piano from C (white keys on the two
    lower rows, black keys above), the scale's notes lit and the root in a second colour; Rows = 4 (fourths), 3 (thirds) or -> (in a row). */
 function p1oShow(d,m,m2){if(!d||!d.p1||ctlOff(d)||(UI.p1&&UI.p1.nowave))return;p1wStart(d,'gly');const fx=P1W.fx;if(!fx||P1W.d!==d)return;
-  const c=p1oCol();fx.dig={m,m2:m2||null,c,c2:c===12?5:12,at:0};fx.ms=P1P.oMS}
+  const c=p1oCol();fx.dig={m,m2:m2||null,c,c2:p1oCol2(),at:0};fx.ms=P1P.oMS}
 function p1oKeys(){const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,M=new Set(),R=new Set(),W=[0,2,4,5,7,9,11],K=[[1,1],[3,2],[6,4],[8,5],[10,6]];
   const put=(p,x,ys)=>{const set=((p-root)%12+12)%12===0?R:sc.includes(((p-root)%12+12)%12)?M:null;if(set)for(const y of ys)set.add(x+','+y)};
   W.forEach((p,x)=>put(p,x,[2,3]));K.forEach(([p,x])=>put(p,x,[4,5]));return[M,R]}
@@ -454,4 +459,15 @@ function p1oCheck(d){d=d||p1pDev();const o=p1S(),A=prpS(),k=[PR.root|0,PR.scale,
 {const _p=p1pPush;p1pPush=function(){const r=_p.apply(this,arguments);p1oCheck();return r}}
 PRP.lis.add(()=>{try{p1oCheck()}catch(e){}});
 setTimeout(()=>{try{p1oCheck()}catch(e){}},0);
+/* task PPV 12 (Ilja, 11 Dec 16:53): Scales is a setting that stays on (d.p1.scOn) apart from its view (d.p1.scales, the page). Scales from
+   another view opens the view (and turns Scales on); Scales in its view turns it off. Note, Repeat or another mode leaves the view and
+   Scales stays on, its button keeps pulsing. It never turns itself off. */
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;
+  pf.msg=function(d,a){const st=d&&d.p1;if(!st||ML.on||!a||(a[0]&0xf0)!==0xB0||a[1]!==P1.CC.scales||!(a[2]>0))return _m.apply(this,arguments);
+    const r=_m.apply(this,arguments);st.scOn=!!st.scales;try{P1M.sent={};p1Btns(d)}catch(e){}return r}}
+{const _l=p1wScLight;p1wScLight=function(d){const st=d&&d.p1;if(st&&st.scOn&&!st.scales){st.scales=true;try{return _l.apply(this,arguments)}finally{st.scales=false}}return _l.apply(this,arguments)}}/* the pulse timer is P1W's own */
+p1wScTick=function(){const S0=P1W.sc,d=S0.d;if(!d||!d.p1||!(d.p1.scales||d.p1.scOn)||ctlOff(d)||P1M.use()||CTL.devs.get(d.id)!==d){clearInterval(S0.iv);S0.iv=0;return}
+  const per=P1M.WSEC[4],ph=(1-Math.cos(2*Math.PI*(performance.now()/1000)/per))/2,L=[0,1,127],v=L[Math.min(2,Math.floor(ph*3))];
+  if(S0.sent!==v){S0.sent=v;p1Raw(d,[0xB0,P1.CC.scales,v])}};
+{const _on=P1M.on;if(typeof _on==='function')P1M.on=function(d,c,a){if(a==='m_scales')return!!(d&&d.p1&&(d.p1.scales||d.p1.scOn));return _on.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
