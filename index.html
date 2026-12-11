@@ -7143,7 +7143,13 @@ function refRemove(){const i=FTR.act>=0?FTR.act:FTR.last>=0?FTR.last:FTR.slots.l
 /* ---------- A/B in the mixer: two mixes to flip between ---------- */
 const MAB={cur:'a',a:null,b:null};
 function mabCapture(){return{tracks:S.tracks.map(t=>({id:t.id,vol:t.vol,pan:t.pan,mute:!!t.mute,solo:!!t.solo})),master:S.master}}
-function mabApply(sn){if(!sn)return;for(const r of sn.tracks){const t=S.tracks.find(q=>q.id===r.id);if(!t)continue;t.vol=r.vol;t.pan=r.pan;t.mute=r.mute;t.solo=r.solo}S.master=sn.master;changed(true);renderMixer()}
+function mabApply(sn){if(!sn)return;for(const r of sn.tracks){const t=S.tracks.find(q=>q.id===r.id);if(!t)continue;t.vol=r.vol;t.pan=r.pan;t.mute=r.mute;t.solo=r.solo}S.master=sn.master;if(UI.mabLite===false){changed(true);renderMixer();return}mabLite()}
+/* task MAB 2 (Ilja, 11 Dec): A/B changes only volume, pan, mute and solo, so nothing is rebuilt: the sound path is updated at once and the
+   faders, knobs, read-outs and lit buttons are repainted where they are. Before, every header, the Mixer (twice) and the devices panel were
+   rebuilt and the pictures and lights blinked. UI.mabLite=false = old. */
+function mabLite(){changed(false);try{syncGraph()}catch(e){console.error('AudioLab A/B',e)}
+  const ids=['mx:master','hp:master','fx:vol','fx:pan'];for(const t of S.tracks)ids.push('mx:'+t.id+':vol','mx:'+t.id+':pan','hd:'+t.id,'hp:'+t.id);
+  for(const id of ids)try{paintSel(id)}catch(e){}try{lkOut($('#mBtnV'),SPEC_MASTER.f(S.master))}catch(e){}try{mxNums()}catch(e){}try{pr3MsPaint()}catch(e){}}
 function mabSwitch(to){if(to===MAB.cur)return;MAB[MAB.cur]=mabCapture();MAB.cur=to;if(MAB[to])mabApply(MAB[to]);else MAB[to]=mabCapture();mabPaint();toast('Mix '+to.toUpperCase()+' is on')}
 function mabCopy(){const other=MAB.cur==='a'?'b':'a';MAB[MAB.cur]=mabCapture();MAB[other]=mabCapture();mabPaint();toast('Copied '+MAB.cur.toUpperCase()+' to '+other.toUpperCase())}
 function mabPaint(){const w=$('#mixWin');if(!w)return;w.querySelectorAll('[data-ab]').forEach(b=>{const k=b.dataset.ab;if(k==='a'||k==='b')b.classList.toggle('on',MAB.cur===k);else b.textContent=MAB.cur==='a'?'A→B':'B→A'})}
@@ -8738,7 +8744,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.187',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.188',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -62037,7 +62043,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  lobe=c=>'conic-gradient(from '+(c-90)+'deg at 50% 50%,transparent 0deg,rgba(0,0,0,.5) 30deg,rgba(0,0,0,.87) 60deg,#000 90deg,rgba(0,0,0,.87) 120deg,rgba(0,0,0,.5) 150deg,transparent 180deg,transparent 360deg)',
  ring='linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0)';
  let css='.lspL{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}'+
-  '.lspL i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>.lspW{left:0;top:0;width:0;height:0}.lspL i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}'+
+  '.lspL i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>.lspW{left:0;top:0;width:0;height:0}.lspL i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}.lspN{animation-duration:.05s!important}'+
   /* task LSP 24 (Ilja, 9 Dec 01:14): while the tracks are scaled, a row of header controls stays until about a fifth of it is cut off, then it goes
      (it was dropped as soon as one pixel was missing); the part that does not fit is cut by the header's control area */
   /* task LSP 27 (Ilja, 9 Dec): Solo on the tracks takes the theme accent, the same fill as Solo in the Mixer (.mxb .s.on) */
