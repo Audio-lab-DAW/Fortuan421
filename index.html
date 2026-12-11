@@ -8738,7 +8738,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.183',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.184',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9361,7 +9361,7 @@ arr.addEventListener('pointermove',e=>{
   if(ad.k==='lpt'){const c=ad.c,b=V.x+(x-X0)/V.ppb;ad.q.b=uvHeld(ad,x)?ad.qb0:clamp(uvSnapB(b,e)-c.start,0,c.len);ad.q.v=clamp(1-(y-ad.LA.top-3-tlD(ad.LA.k))/(LH-6-tlD(ad.LA.k)),0,1);ad.pts.sort((a2,z)=>a2.b-z.b);uvATouch(ad.LA.k,ad.LA.t);return}
   if(ad.k==='cutmv'){const b=V.x+(x-X0)/V.ppb,nb=Math.max(0,snapA(ad.s0+b-ad.b0,e.altKey)),w=SELR.b1-SELR.b0;ad.moved=true;SELR={...SELR,b0:nb,b1:nb+w};dirty=true;return}
   if(ad.k==='rzsel'){const b=V.x+(x-X0)/V.ppb,R0=ad.R,L0=R0.b1-R0.b0,lf=ad.cn[1]==='l',F=lf?R0.b1:R0.b0,nb=Math.max(0,snapA(b,e.altKey));let f=Math.max(.03,(lf?F-nb:nb-F)/L0);const ri=clamp(trackAt(y-AY+V.y),0,S.tracks.length-1),top=ad.cn[0]==='t',r0=top?Math.min(ri,R0.r1):R0.r0,r1=top?R0.r1:Math.max(ri,R0.r0);ad.moved=true;for(const it of ad.its)rsStretch(it,it.ti>=r0&&it.ti<=r1?f:1,F);SELR={b0:lf?F-L0*f:F,b1:lf?F:F+L0*f,r0,r1};dirty=true;return}
-  if(ad.k==='block'){const b=V.x+(x-X0)/V.ppb,dB=snapA(b-ad.b0,e.altKey);let dR=trackAt(y-AY+V.y)-ad.r0;ad.moved=true;
+  if(ad.k==='block'){const b=V.x+(x-X0)/V.ppb,dB=gsnDelta(b-ad.b0,e.altKey,ad.b0)/* task GSN */;let dR=trackAt(y-AY+V.y)-ad.r0;ad.moved=true;
     if(!ad.rip){/* task AK: rows are kept; a row that does not exist blocks the whole row move */const nT=S.tracks.length,lo=Math.min(...ad.items.map(i=>i.ti)),hi=Math.max(...ad.items.map(i=>i.ti));if(lo+dR<0||hi+dR>nT-1){if(!ad.blk){ad.blk=1;toast('There is no track there. The clips stay on their rows.')}dR=ad.dR0||0}else{ad.blk=0;ad.dR0=dR}}
     if(ad.rip){const s=ad.R.b0,L=ad.R.b1-ad.R.b0;ad.dst=Math.max(0,s+dB);PREVMAP=ad.dst>s-1e-6&&ad.dst<s+L+1e-6?(q=>q+ (ad.dst-s)*(q>=s-1e-6&&q<s+L-1e-6?1:0)):rippleMap(s,L,ad.dst);dirty=true;return}
     ad.stay=0;for(const it of ad.items){it.c.start=Math.max(0,it.s0+dB);const ti=clamp(it.ti+dR,0,S.tracks.length-1),tt=S.tracks[ti],ok=tt&&akOk(it.c,tt),dest=ok?tt:S.tracks[it.ti];if(!ok&&dR)ad.stay++;if(dest!==it.t){it.t.clips=it.t.clips.filter(q=>q!==it.c);dest.clips.push(it.c);it.t=dest}}if(ad.R){SELR={...ad.R,b0:ad.R.b0+dB,b1:ad.R.b1+dB,r0:clamp(ad.R.r0+dR,0,S.tracks.length-1),r1:clamp(ad.R.r1+dR,0,S.tracks.length-1)}}uvABlockMove(ad,dB,dR);dirty=true;return}
@@ -9375,11 +9375,11 @@ arr.addEventListener('pointermove',e=>{
   if(ad.k==='loopn'){ftS2Move(ad,b,e,x);return}
   if(!ad.pushed){pushUndo();ad.pushed=true}
   const d=b-ad.b0,c=ad.c,G=ad.G;
-  if(ad.k==='move'){c.start=Math.max(0,snapA(ad.s0+d,e.altKey));
+  if(ad.k==='move'){c.start=Math.max(0,gsnMove(ad.s0,d,c.len,e.altKey))/* task GSN */;
     const yy=y-AY+V.y,ti=trackAt(yy),t2=S.tracks[ti];ad.ghost=null;
     if(yy>=TOTH)ad.ghost={row:S.tracks.length,kind:ad.t0.kind};else if(t2&&!akOk(c,t2,ad.t0))ad.ghost={row:ti+1,kind:ad.t0.kind};
     else if(t2&&t2!==ad.t){ad.t.clips=ad.t.clips.filter(q=>q!==c);t2.clips.push(c);ad.t=t2;selectTrack(t2.id)}}
-  else if(ad.k==='res'){let l=Math.max(.25,snapA(ad.l0+d,e.altKey)||.25);if(!c.notes)l=Math.min(l,fullBeats(c)-c.off);c.len=l;if(!c.notes){c.fo=Math.min(c.fo||0,l);c.fi=Math.min(c.fi||0,l)}}
+  else if(ad.k==='res'){let l=Math.max(.25,(e.altKey?ad.l0+d:snapA(c.start+ad.l0+d,false)-c.start)||.25)/* task GSN: the end lands on the grid */;if(!c.notes)l=Math.min(l,fullBeats(c)-c.off);c.len=l;if(!c.notes){c.fo=Math.min(c.fo||0,l);c.fi=Math.min(c.fi||0,l)}}
   else if(ad.k==='resl'){let ns=snapA(ad.s0+d,e.altKey);ns=clamp(ns,ad.s0-ad.o0,ad.s0+ad.l0-.25);ns=Math.max(0,ns);const sh=ns-ad.s0;c.start=ns;c.off=ad.o0+sh;c.len=ad.l0-sh;
     for(const k in ad.env0){c.env[k]=ad.env0[k].map(q=>({b:q.b-sh,v:q.v})).filter(q=>q.b>=0&&q.b<=c.len)}if(!c.notes)c.fi=Math.min(c.fi||0,c.len)}
   else if(ad.k==='fic'||ad.k==='foc'){c[ad.k]=clamp(ad.fc0+(ad.y0-y)/45,-1,1);if(Math.abs(c[ad.k])<.06)c[ad.k]=0}
@@ -37999,7 +37999,8 @@ ST16.rc(document.getElementById('bCap'),'cap');
    Navigation gets the Clock card (format of the time clock in the transport bar; UI.clkF: hms as before, minutes and seconds, timecode at 30 frames; right-click the clock lands here).
    Two one-line hooks in other lanes' code, no other change: snapA (arrangement, lane A/O) calls stSnapA; the clock write in the transport loop (lane J/A) calls stClk. */
 const STS17={v:'0.436'};
-function stSnapA(v){const m=UI.arSnap;if(m==='off')return v;if(m==='bar')return Math.round(v/4)*4;if(m==='beat')return Math.round(v);if(m==='half')return Math.round(v*2)/2;if(m==='quarter')return Math.round(v*4)/4;if(m==='eighth')return Math.round(v*8)/8;if(m==='third')return Math.round(v*3)/3;if(m==='sixth')return Math.round(v*6)/6/* task FT-F5 */;const q=dsA1Snap();return Math.round(v/q)*q/* task DS-A1: Auto snap is the finest line you see */}
+function stSnapA(v){return gsnSnap(v)/* task GSN: one snap for every arrangement drag (top bar menu) */}
+function stSnapAOld(v){const m=UI.arSnap;if(m==='off')return v;if(m==='bar')return Math.round(v/4)*4;if(m==='beat')return Math.round(v);if(m==='half')return Math.round(v*2)/2;if(m==='quarter')return Math.round(v*4)/4;if(m==='eighth')return Math.round(v*8)/8;if(m==='third')return Math.round(v*3)/3;if(m==='sixth')return Math.round(v*6)/6/* task FT-F5 */;const q=dsA1Snap();return Math.round(v/q)*q/* task DS-A1: Auto snap is the finest line you see */}
 function stClk(sec){const t=Math.max(0,sec),h=Math.floor(t/3600),m=Math.floor(t/60)%60,p2=n=>String(n).padStart(2,'0'),f=UI.clkF;
  if(f==='ms')return Math.floor(t/60)+':'+(Math.floor(t%60*1000)/1000).toFixed(3).padStart(6,'0');
  if(f==='tc')return p2(h)+':'+p2(m)+':'+p2(Math.floor(t%60))+':'+p2(Math.min(29,Math.floor((t%1)*30)));
@@ -45724,6 +45725,57 @@ arr.addEventListener('contextmenu',ftSnCtx,true);
 try{SCA.push({id:'snap.menu',g:'edit',l:'Snap and grid menu',d:'',ic:'M4 4h12M4 10h12M4 16h12M7 3v14M13 3v14',run:()=>{const r=arr.getBoundingClientRect();ftSnMenu(r.left+r.width/2,r.top+TY+RUL+6);return true}});SCM.set('snap.menu',SCA[SCA.length-1]);
   SCA.push({id:'snap.next',g:'edit',l:'Snap: next step',d:'',ic:'M4 10h12M12 6l4 4-4 4',run:ftSnNext});SCM.set('snap.next',SCA[SCA.length-1])}catch(e){}
 FT_HOOKS.snapMenu={open:ftSnMenu,list:FTSN.list,set:ftSnSet};
+/* v1.184 (task GSN, Ilja 11 Dec): global snap in the top bar, right of the Time Machine. One setting (UI.arSnap, the same one as Settings > Editing > Snap and the
+   ruler's right-click menu) drives every arrangement drag: clip move/resize, loop and section edges, the playhead, automation dots, envelope blocks, tempo points.
+   Like other DAWs: on/off (remembers the last value, UI.arSnapLast), adaptive grid (follows the zoom), 8/4/2/1 bars, 1/2 bar, beat (1/4) down to 1/32, triplets,
+   "Snap to clip edges" (magnetic, UI.arSnapEv, Cubase/Studio One "events") and "Relative" (clips keep their offset from the grid, UI.arSnapRel, Logic/Cubase).
+   Alt while dragging places freely (Shift too for envelope blocks). CPU: a plain button, nothing runs until it is clicked; the edge list is built once per drag. */
+const GSN={px:8,list:[['auto','Adaptive grid','Grid','Follows the zoom: the finest lines you see'],['bar8','8 bars','8 bars'],['bar4','4 bars','4 bars'],['bar2','2 bars','2 bars'],['bar','1 bar','1 bar'],['halfbar','1/2 bar','1/2 bar'],
+ ['beat','Beat (1/4)','1/4'],['half','1/8','1/8'],['quarter','1/16','1/16'],['eighth','1/32','1/32'],['t4','1/4 triplet','1/4T'],['third','1/8 triplet','1/8T'],['sixth','1/16 triplet','1/16T'],['off','Off: place freely','Off']],
+ bars:{bar8:8,bar4:4,bar2:2,bar:1,halfbar:.5},q:{beat:1,half:.5,quarter:.25,eighth:.125,t4:2/3,third:1/3,sixth:1/6},E:null,ad:0};
+function gsnCur(){return UI.arSnap||'auto'}
+function gsnOn(){return gsnCur()!=='off'}
+/* the grid alone (no magnet): bars follow the time signature (barPos), the rest counts beats from 0 */
+function gsnGrid(v,m){m=m||gsnCur();if(m==='off')return v;const n=GSN.bars[m];
+  if(n){const g=barPos(Math.max(0,v)),st=g.len*n,base=g.sig.b;return base+Math.round((v-base)/st)*st}
+  const q=m==='auto'?dsA1Snap():GSN.q[m]||1;return Math.round(v/q)*q}
+/* the step a moved thing jumps by (relative moves, envelope blocks) */
+function gsnStep(at){const m=gsnCur();if(m==='off')return 0;const n=GSN.bars[m];if(n)return barPos(Math.max(0,at||0)).len*n;return m==='auto'?dsA1Snap():GSN.q[m]||1}
+/* magnetic edges: the other clips' starts and ends and the loop edges, built once per drag (the moved clips are left out) */
+function gsnEdges(){const k=typeof ad!=='undefined'?ad:null;if(GSN.E&&k&&GSN.ad===k)return GSN.E;const L=[],skip=new Set(SELCS);if(selC)skip.add(selC);if(k&&k.c)skip.add(k.c.id);if(k&&k.items)for(const i of k.items)if(i.c)skip.add(i.c.id);
+  for(const t of S.tracks)for(const c of t.clips||[]){if(skip.has(c.id))continue;L.push(c.start,c.start+c.len)}
+  const R=S.loopRange;if(R&&!(k&&(k.k==='loopmv'||k.k==='ruler')))L.push(R.a,R.b);GSN.E=L;GSN.ad=k;return L}
+function gsnMag(v){if(!UI.arSnapEv||!gsnOn())return null;const L=gsnEdges(),lim=GSN.px/Math.max(1e-6,V.ppb);let best=null,bd=lim;for(const x of L){const d=Math.abs(x-v);if(d<bd){bd=d;best=x}}return best}
+function gsnSnap(v){const g=gsnGrid(v),m=gsnMag(v);return m==null?g:m}
+/* a clip move: grid (or relative to where the clip was), then its start or end sticks to a nearby clip edge */
+function gsnMove(s0,d,len,alt){const raw=s0+d;if(alt||!gsnOn())return raw;let s=UI.arSnapRel?s0+gsnDelta(d,false,s0):gsnGrid(raw);
+  if(UI.arSnapEv){const a=gsnMag(raw),b=gsnMag(raw+len);if(a!=null&&(b==null||Math.abs(a-raw)<=Math.abs(b-raw-len)))s=a;else if(b!=null)s=b-len}return s}
+function gsnDelta(raw,free,at){if(free||!gsnOn())return raw;const st=gsnCur()==='auto'?Math.min(4,uvGridStep()):gsnStep(at);return st?Math.round(raw/st)*st:raw}
+function gsnName(v){const o=GSN.list.find(q=>q[0]===v);return o?o[1]:v}
+function gsnSet(v){if(!GSN.list.some(o=>o[0]===v))return false;if(v!=='off')UI.arSnapLast=v;UI.arSnap=v==='auto'?undefined:v;try{saveUI()}catch(e){}try{const s=document.getElementById('st17Snap');if(s)s.value=v}catch(e){}dirty=true;gsnPaint();return true}
+function gsnToggle(){const on=gsnOn();gsnSet(on?'off':(UI.arSnapLast&&UI.arSnapLast!=='off'?UI.arSnapLast:'auto'));toast(on?'Snap off: everything places freely.':'Snap on: '+gsnName(gsnCur())+'.');return true}
+function gsnMenu(cx,cy){const cur=gsnCur(),it=v=>{const o=GSN.list.find(q=>q[0]===v);return{label:v==='auto'?'Adaptive grid (follows the zoom)':o[1],check:cur===v,act:()=>{gsnSet(v);toast('Snap: '+o[1]+'. Hold Alt while dragging to place freely.')}}};
+  openMenu(cx,cy,[{head:'Snap in the arrangement'},{label:'Snap on',check:gsnOn(),keep:true,act:()=>{gsnToggle()}},
+   {head:'Grid'},it('auto'),{head:'Bars'},it('bar8'),it('bar4'),it('bar2'),it('bar'),it('halfbar'),{head:'Notes'},it('beat'),it('half'),it('quarter'),it('eighth'),{head:'Triplets'},it('t4'),it('third'),it('sixth'),
+   {head:'Also'},{label:'Snap to clip edges and the loop (magnetic)',check:!!UI.arSnapEv,keep:true,act:()=>{UI.arSnapEv=!UI.arSnapEv||undefined;try{saveUI()}catch(e){}gsnPaint()}},
+   {label:'Relative: moved clips keep their offset from the grid',check:!!UI.arSnapRel,keep:true,act:()=>{UI.arSnapRel=!UI.arSnapRel||undefined;try{saveUI()}catch(e){}gsnPaint()}},
+   {label:'Show sixteenth lines',check:UI.subTicks!==false,keep:true,act:()=>{UI.subTicks=UI.subTicks===false?true:false;try{saveUI()}catch(e){}dirty=true}}])}
+function gsnPaint(){const b=document.getElementById('bSnap');if(!b)return;const o=GSN.list.find(q=>q[0]===gsnCur()),on=gsnOn();b.classList.toggle('off',!on);
+  const l=b.querySelector('b');if(l)l.textContent=on?o[2]:'Off';b.setAttribute('aria-label','Snap: '+(on?o[1]:'off'));b.querySelector('.gsnm').style.opacity=UI.arSnapEv&&on?'1':'0'}
+function gsnMount(){if(document.getElementById('gsngrp'))return;const tg=document.getElementById('tmgrp');if(!tg||!tg.parentElement)return;const g=document.createElement('div');g.className='cb';g.id='gsngrp';g.setAttribute('role','group');g.setAttribute('aria-label','Snap');
+  g.innerHTML='<button id="bSnap" type="button" aria-haspopup="menu" title="Snap: what clips, loop edges, the playhead and automation lock to when you drag. Click to choose. Alt while dragging places freely."><svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v7.5a5.5 5.5 0 0 0 11 0V3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 3h3v7a2.5 2.5 0 0 0 5 0V3h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><b>Grid</b><i class="gsnm" aria-hidden="true"></i><svg class="gsnc" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+  tg.after(g);const b=g.firstChild;b.dataset.tip='Snap|What clips, loop edges, the playhead and automation lock to when you drag: an adaptive grid that follows the zoom, bars, beats, notes or triplets. A dot means clips also stick to other clip edges. Alt while dragging places freely.|snap';
+  b.addEventListener('click',e=>{e.stopPropagation();const r=b.getBoundingClientRect();gsnMenu(r.left,r.bottom+4)});
+  b.addEventListener('contextmenu',e=>{e.preventDefault();gsnToggle()});gsnPaint();try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(e){}}
+setTimeout(gsnMount,0);setTimeout(gsnMount,1500);
+{const st=document.createElement('style');st.textContent='#ptabs>#gsngrp{order:1;margin-right:6px!important}#gsngrp #bSnap{display:flex!important;align-items:center;gap:4px;width:auto!important;padding:0 6px 0 7px!important;position:relative;color:#cfe8ff;font:var(--fw6) var(--fs1) var(--ffu);letter-spacing:.01em}#gsngrp #bSnap svg.ti{width:14px;height:14px}#gsngrp #bSnap b{font-weight:inherit;min-width:28px;text-align:left}#gsngrp #bSnap .gsnc{width:10px;height:10px;opacity:.7}#gsngrp #bSnap.off{color:#8a90a0}#gsngrp #bSnap .gsnm{position:absolute;right:3px;top:3px;width:4px;height:4px;border-radius:50%;background:#4cc9f0;opacity:0}';document.head.appendChild(st)}
+/* the Settings row and the ruler's right-click menu show the same list and open the same menu */
+FTSN.list=GSN.list.map(o=>[o[0],o[1]]);try{ST17.SN=GSN.list.map(o=>[o[0],o[0]==='auto'?'Adaptive grid: follows the zoom':o[1]])}catch(e){}
+ftSnMenu=gsnMenu;{const _fs=ftSnSet;ftSnSet=function(v){const r=_fs.apply(this,arguments);if(r&&v!=='off')UI.arSnapLast=v;gsnPaint();return r}}
+FT_HOOKS.snapMenu={open:gsnMenu,list:FTSN.list,set:gsnSet,toggle:gsnToggle,snap:gsnSnap};
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='st17Snap'){const v=e.target.value;if(v!=='off')UI.arSnapLast=v;setTimeout(gsnPaint,0)}});
+addEventListener('pointerup',()=>{GSN.E=null;GSN.ad=0},true);
+try{SCA.push({id:'snap.toggle',g:'edit',l:'Snap on or off',d:'',ic:'M4 3v7a6 6 0 0 0 12 0V3',run:gsnToggle});SCM.set('snap.toggle',SCA[SCA.length-1])}catch(e){}
 /* v0.564 (task FT-F6): crossfades and glue for audio clips. "Crossfade" on a clip (right-click, or the command Crossfade selected clips, clip.xfade) joins it to the next
    clip of its track: when the two touch or leave a small gap (up to one beat) the first clip's tail is lengthened into the gap and the overlap (default 60 ms, never more than a
    third of the shorter clip) is crossfaded; when the first clip has no more sound after its end the second clip's start is pulled earlier instead. Two clips that already overlap just get the
@@ -61112,7 +61164,7 @@ function tlUndoMove(E){const k=E.k;for(const m of E.sn){const c=m.c;if(m.env){(c
 function tlMultiInit(E){E.multi=[];for(const key of TL.es){const i=key.indexOf('|'),cid=key.slice(0,i),k=key.slice(i+1);for(const t of S.tracks)for(const c of t.clips||[])if(c.id===cid&&c.env&&c.env[k]&&c.env[k].length)E.multi.push({t,c,k,L:c.env[k].map(q=>Object.assign({},q)),B:tlBox(c,k),bx:c.envBox&&c.envBox[k]?Object.assign({},c.envBox[k]):null,cv:JSON.parse(JSON.stringify(tlCovGet(c,k)))})}}
 function tlMultiUndo(E){for(const m of E.multi){m.c.env[m.k]=m.L.map(q=>Object.assign({},q));if(m.bx)(m.c.envBox=m.c.envBox||{})[m.k]=Object.assign({},m.bx);else if(m.c.envBox){delete m.c.envBox[m.k];if(!Object.keys(m.c.envBox).length)delete m.c.envBox}tlCovSet(m.c,m.k,JSON.parse(JSON.stringify(m.cv)))}}
 /* several selected envelopes move together in time (each stays on its own clip and lane): live, from the copies taken at the first move */
-function tlMultiMove(E,x,e){tlMultiUndo(E);const raw=V.x+(x-X0)/V.ppb-E.b0,free=!!(e&&e.shiftKey),st=free?.05:Math.min(4,uvGridStep()),db=free?raw:Math.round(raw/st)*st;
+function tlMultiMove(E,x,e){tlMultiUndo(E);const raw=V.x+(x-X0)/V.ppb-E.b0,free=!!(e&&(e.shiftKey||e.altKey)),db=gsnDelta(raw,free,E.b0)/* task GSN */;
   for(const m of E.multi){m.c.env[m.k]=m.L.map(q=>Object.assign({},q,{b:q.b+db}));tlSetBox(m.c,m.k,{s:m.B.s+db,e:m.B.e+db});tlCovSet(m.c,m.k,tlCovShift(m.cv,db));try{uvATouch(m.k,m.t)}catch(er){}}dirty=true}
 /* Covering is not deleting (Ilja, 11 Dec): one parameter cannot have two values at once, so a block dropped over another envelope of the same parameter plays instead of it,
    but nothing of the other is lost. c.envCov[k] = [{by, s, e, dots, ob, ed}] holds what a cover hides: its dots, its old block (ob, null = default) and the edge dot added where a
@@ -61151,7 +61203,7 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   E.hit=new Set();E.n=0;E.plan=[];
   const content=!!(e&&(e.metaKey||e.ctrlKey));/* Cmd/Ctrl: slide only the automation inside its block */
   const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=content?E.t:(S.tracks[ti]&&!HIDT.has(S.tracks[ti])?S.tracks[ti]:null),k=E.k;E.py=y;E.tt=tt;E.content=content;
-  const B0=E.B0,P=E.p0,raw=b-E.b0,free=!!(e&&e.shiftKey),st=free?.05:Math.min(4,uvGridStep());let db=free?raw:Math.round(raw/st)*st;
+  const B0=E.B0,P=E.p0,raw=b-E.b0,free=!!(e&&(e.shiftKey||e.altKey));let db=gsnDelta(raw,free,E.b0)/* task GSN */;
   if(content)db=clamp(db,B0.s-P[0].b,B0.e-P[P.length-1].b);/* the dots stay inside their block */
   if(!E.ov)tlOvMake(E,!!(e&&e.altKey),{left:e.clientX/(ZOOM||1)-x,top:e.clientY/(ZOOM||1)-y});/* once: the source lane drops its envelope and one light element takes its place in the hand */
   tlOvPos(E,x,y,raw);if(!tt)return;
