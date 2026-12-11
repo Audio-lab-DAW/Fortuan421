@@ -22,3 +22,4 @@ v1.126: automation lanes show the hand (drag moves the view) a little away from 
 v1.127: the automation trim handle is drawn on its own (no line to the automation's start).
 v1.128 task ASM18: Automation editor: Phase/Scale/Offset work on hand-drawn lanes (Depth and Centre merged into Scale and Offset), grouped sliders, icon buttons, Save/Load shape browser with search, extra shapes
 v1.129 task MSQ 2: Mixer pictures grow taller again with a taller Mixer; square is only the smallest size before compact
+v1.130 task MSQ 3: compact Mixer returns to full when dragged taller; Stereo field fills its square; waves keep scrolling after late frames; still picker pictures; one pan (stereoscope screen)
