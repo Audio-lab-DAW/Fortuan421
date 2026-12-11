@@ -67,7 +67,7 @@ function tlRecGet(H){const st=H.id?(S.pautoTrim=S.pautoTrim||{}):(H.c.envTrim=H.
    Ilja 11 Dec), so a drag moves everything around its centre. One pass over the dots, the same work the line drawing already does. */
 function tlMid(pts){let lo=1,hi=0;for(const q of pts){if(q.v<lo)lo=q.v;if(q.v>hi)hi=q.v}return(lo+hi)/2}
 function tlAnchor(key,pts,busy){if(!busy){const a={b:pts[0].b,v:tlMid(pts)};TL.fz.set(key,a);return a}return TL.fz.get(key)||{b:pts[0].b,v:tlMid(pts)}}
-function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+(1-v)*(LH-6),Y=v=>clamp(vy(v),top+8,top+LH-8),A0=typeof ad!=='undefined'&&ad&&ad.k==='lpt'&&ad.LA&&ad.LA.k===k?ad.c:null;
+function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),Y=v=>clamp(vy(v),top+8,top+LH-8),A0=typeof ad!=='undefined'&&ad&&ad.k==='lpt'&&ad.LA&&ad.LA.k===k?ad.c:null;
   if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const a=tlAnchor(k,pts,!!(PD&&PD.id===id)),x=X0+(a.b-V.x)*V.ppb;out.push({t,k,id,key:k,pts,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:aqoOff(id)})}}
   else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const a=tlAnchor(c.id+'|'+k,pts,A0===c),x=x0+a.b*V.ppb;const B=tlBox(c,k);out.push({t,k,c,key:c.id+'|'+k,bx0:x0+B.s*V.ppb,bx1:x0+B.e*V.ppb,pts,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:!!(c.envOff&&c.envOff[k])})}
   tlPlace(out,k,top,w,K,dx);return out}
@@ -79,7 +79,7 @@ function tlHit(cx,cy,hw,hh,srcs,pad,rd,bd,bend){for(const S0 of srcs){const P=S0
       if(rd>0){const px=X0+(S0.off+q.b-V.x)*V.ppb,py=S0.vy(q.v),ex=Math.max(Math.abs(px-cx)-hw,0),ey=Math.max(Math.abs(py-cy)-hh,0);if(ex*ex+ey*ey<rd*rd)return true}
       if(bend&&i>0){const a=P[i-1];if((q.b-a.b)*V.ppb>=30){const px=X0+(S0.off+(a.b+q.b)/2-V.x)*V.ppb,py=S0.vy(a.v+(q.v-a.v)*tlF(.5,a)),ex=Math.max(Math.abs(px-cx)-hw,0),ey=Math.max(Math.abs(py-cy)-hh,0);if(ex*ex+ey*ey<bd*bd)return true}}}}
   return false}
-function tlPlace(out,k,top,w,K,dx){if(out.length===0)return;const D=lfAutoDot(),vy=v=>top+3+(1-v)*(LH-6),srcs=tlSrcs(out[0],out[0].t,k);for(const S0 of srcs)S0.vy=vy;
+function tlPlace(out,k,top,w,K,dx){if(out.length===0)return;const D=lfAutoDot(),vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),srcs=tlSrcs(out[0],out[0].t,k);for(const S0 of srcs)S0.vy=vy;
   const hw=4.5*K+2,hh=8*K+2,rd=D.a>0?D.r+2:0,bend=V.ppb>=10,yl=top+hh+1+(k.startsWith('p:')?0:TLBH+1),yh=top+LH-hh-1,st=Math.max(4,5*K),placed=[];
   out.sort((a,b)=>a.fx-b.fx);
   for(const H of out){const xs=[H.fx-dx,H.fx-dx-(2*hw+3)],ym=clamp(H.y,yl,yh);let best=null;for(let n=0;n<26;n++)xs.push(H.fx+dx+1+n*6);/* then inside the automation, stepping right until there is room between two dots */
@@ -121,7 +121,7 @@ function tlSetSpan(c,k,B){tlSetBox(c,k,B)}
 const TLGRIP='Envelope: drag to move the whole envelope (Shift: no snap, Alt: copy). Cmd/Ctrl-drag slides only the automation inside its clip.';
 function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>TLBH+1||y-LA.top<0)return null;const b=V.x+(x-X0)/V.ppb;
   for(const c of LA.t.clips||[]){const pts=c.env&&c.env[LA.k];if(!pts||!pts.length)continue;const sp=tlBox(c,LA.k);if(b<c.start+sp.s-1e-6||b>c.start+sp.e+1e-6)continue;
-    const x0=X0+(c.start-V.x)*V.ppb;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+(1-q.v)*(LH-6)-y)<5))return null;return{LA,c,k:LA.k,pts,b,sp}}return null}
+    const x0=X0+(c.start-V.x)*V.ppb;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+tlD(LA.k)+(1-q.v)*(LH-6-tlD(LA.k))-y)<5))return null;return{LA,c,k:LA.k,pts,b,sp}}return null}
 /* outside an automation (Ilja, 11 Dec): more than 24 px left of a parameter lane's first dot, or on a clip-envelope lane away from any clip,
    the lane acts like the background: the hand, and dragging moves the view. Close to the automation's edge the pen still draws. */
 function tlOut(x,y){if(x<X0)return false;const LA=laneAt(x,y);if(!LA)return false;
@@ -162,7 +162,7 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
 function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box)}const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
 /* the held envelope is ONE light element (an inline SVG built once) moved by a transform from the pointer, plus one dashed outline for where it lands:
    no arrangement redraw, no layout and no lane added while moving (Ilja, 11 Dec: it lagged like 5 fps). The lane for a new track is added on drop. */
-function tlOvMake(E,alt,R){const k=E.k,c=E.c,B=E.B0,P=E.p0,w=Math.max(2,(B.e-B.s)*V.ppb),col=dsAutoCol(k),vy=v=>3+(1-v)*(LH-6),px=b=>(b-B.s)*V.ppb;
+function tlOvMake(E,alt,R){const k=E.k,c=E.c,B=E.B0,P=E.p0,w=Math.max(2,(B.e-B.s)*V.ppb),col=dsAutoCol(k),vy=v=>3+tlD(k)+(1-v)*(LH-6-tlD(k)),px=b=>(b-B.s)*V.ppb;
   let d='M0 '+vy(envAt(P,B.s,.5)).toFixed(1);const n=Math.min(300,Math.ceil(w/3));for(let i=1;i<=n;i++){const b=B.s+(B.e-B.s)*i/n;d+='L'+(i/n*w).toFixed(1)+' '+vy(envAt(P,b,.5)).toFixed(1)}
   const dots=P.map(q=>`<circle cx="${px(q.b).toFixed(1)}" cy="${vy(q.v).toFixed(1)}" r="2.5"/>`).join('');
   const el=document.createElement('div');el.style.cssText='position:fixed;left:0;top:0;z-index:99999;pointer-events:none;transform-origin:0 0;width:'+w+'px;height:'+LH+'px';

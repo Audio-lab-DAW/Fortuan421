@@ -30,11 +30,18 @@ rep("const pts=P=>{const r=[];for(const q of P)r.push(","const pts=P=>{const r=[
 rep("pts=[];for(const q of P)pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);","pts=[];for(const q of tlBake(P))pts.push(+q.b||0,clamp(+q.v||0,0,1),+q.c||0);",2)
 rep("p.map(q=>q.b+','+q.v+','+(q.c||0)).join(';')","p.map(q=>q.b+','+q.v+','+(q.c||0)+(q.s||'')).join(';')")
 # the diamond on a shaped segment: up/down = more/fewer steps or waves
+rep("ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3)/(LH-6),dv=z.v-a.v;if(a.s){","ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3-tlD(ad.LA.k))/(LH-6-tlD(ad.LA.k)),dv=z.v-a.v;if(a.s){")
 rep("ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3)/(LH-6),dv=z.v-a.v;if(Math.abs(dv)>.02)",
-    "ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3)/(LH-6),dv=z.v-a.v;if(a.s){if(ad.tlY==null){ad.tlY=y;ad.tlC=+a.c||0}a.c=Math.round(clamp(ad.tlC+(ad.tlY-y)/50,-1,1)*100)/100}else if(Math.abs(dv)>.02)")
+    "ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3-tlD(ad.LA.k))/(LH-6-tlD(ad.LA.k)),dv=z.v-a.v;if(a.s){if(ad.tlY==null){ad.tlY=y;ad.tlC=+a.c||0}a.c=Math.round(clamp(ad.tlC+(ad.tlY-y)/50,-1,1)*100)/100}else if(Math.abs(dv)>.02)")
 # a loop jump during recording starts a fresh sweep instead of clearing the whole loop
 rep("if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}\n","if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}else if(play.on&&b<s.b-1e-3)s.b=b;\n")
 rep("PAT=now;const E=pmScan(now);","PAT=now;const E=pmScan(now);try{tlTick(now)}catch(e){console.error('task TLA',e)}")
+rep("vy=v=>top+3+(1-v)*(LH-6),d=LI.def;","vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),d=LI.def;")
+rep("yf=v=>top+3+(1-v)*(LH-6),lw=","yf=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),lw=")
+rep("const vy=v=>LA.top+3+(1-v)*(LH-6),vOf=yy=>clamp(1-(yy-LA.top-3)/(LH-6),0,1);c.env=","const vy=v=>LA.top+3+tlD(LA.k)+(1-v)*(LH-6-tlD(LA.k)),vOf=yy=>clamp(1-(yy-LA.top-3-tlD(LA.k))/(LH-6-tlD(LA.k)),0,1);c.env=")
+rep("LA0.top+3+(1-(a.v+(p2.v-a.v)*crvF(.5,a.c)))*(LH-6)-y)<8})}arr.style.cursor=onH","LA0.top+3+tlD(LA0.k)+(1-(a.v+(p2.v-a.v)*tlF(.5,a)))*(LH-6-tlD(LA0.k))-y)<8})}arr.style.cursor=onH")
+rep("ad.q.v=clamp(1-(y-ad.LA.top-3)/(LH-6),0,1);ad.pts.sort(","ad.q.v=clamp(1-(y-ad.LA.top-3-tlD(ad.LA.k))/(LH-6-tlD(ad.LA.k)),0,1);ad.pts.sort(")
+rep("x0=X0+(c.start-V.x)*V.ppb,vy=v=>LA.top+3+(1-v)*(LH-6),pts=c.env[LA.k]","x0=X0+(c.start-V.x)*V.ppb,vy=v=>LA.top+3+tlD(LA.k)+(1-v)*(LH-6-tlD(LA.k)),pts=c.env[LA.k]",2)
 rep("for(const k in c.env||{})if(!(c.envOff&&c.envOff[k]))E[k]=c.env[k];\n  if(E.vol&&E.vol.length)schedEnv","for(const k in c.env||{})if(!(c.envOff&&c.envOff[k]))E[k]=tlPlay(c,k);\n  if(E.vol&&E.vol.length)schedEnv")
 rep("g.fillRect(x0,top+1,x1-x0,LH-2);g.save();g.beginPath();g.rect(Math.max(x0,X0),top,x1-Math.max(x0,X0),LH);g.clip();\n      g.beginPath();g.moveTo(x0,vy(envAt(pts,0,d)));envTrace(g,pts,b=>x0+b*V.ppb,vy);g.lineTo(x1,vy(envAt(pts,c.len,d)));",
 "g.fillRect(x0,top+1,x1-x0,LH-2);const BX=pts.length?tlBox(c,k):{s:0,e:c.len},bx0=x0+BX.s*V.ppb,bx1=x0+BX.e*V.ppb;g.save();g.beginPath();g.rect(Math.max(Math.min(x0,bx0),X0),top,Math.max(x1,bx1)-Math.max(Math.min(x0,bx0),X0),LH);g.clip();\n      g.beginPath();g.moveTo(bx0,vy(envAt(pts,BX.s,d)));envTrace(g,pts,b=>x0+b*V.ppb,vy);g.lineTo(bx1,vy(envAt(pts,BX.e,d)));")
