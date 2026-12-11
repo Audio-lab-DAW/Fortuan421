@@ -5,8 +5,8 @@
   "new canvas": 112,
   "MutationObserver": 58,
   "ResizeObserver": 58,
-  "getComputedStyle": 106,
-  "getBoundingClientRect": 467,
+  "getComputedStyle": 107,
+  "getBoundingClientRect": 469,
   "box-shadow": 647,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -61,6 +61,14 @@
    "why": "PPV 11/P1O 3: one getBoundingClientRect in the Push panel mirror's pointerdown/wheel handler (user input only, never per frame)",
    "diff": {
     "getBoundingClientRect": 1
+   }
+  },
+  {
+   "when": "2026-12-11",
+   "why": "PR MXC 3: master position read once at layout change and one box read per scroll event for a pinned master; nothing per frame",
+   "diff": {
+    "getComputedStyle": 1,
+    "getBoundingClientRect": 2
    }
   }
  ]
