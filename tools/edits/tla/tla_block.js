@@ -116,60 +116,58 @@ function tlTrimHit(x,y){const Z=tlHK();if(x<X0||LH<18||Z.a<.15)return null;const
 /* the move bar on top of each clip envelope: 10 px, with the envelope's name (Ilja, 10 Dec) */
 var TLBH=10;
 /* an envelope's block (Ilja, 11 Dec): from its first to its last dot; the bar you grab and move as one box. */
-function tlSpan(c,k){const pts=c.env&&c.env[k];if(!pts||!pts.length)return null;let s=pts[0].b,e=pts[0].b;for(const q of pts){if(q.b<s)s=q.b;if(q.b>e)e=q.b}return{s,e:Math.max(e,s+1e-6)}}
-function tlSetSpan(c,k,sp){if(c.envSpan){delete c.envSpan[k];if(!Object.keys(c.envSpan).length)delete c.envSpan}}
+function tlSpan(c,k){return tlBox(c,k)}
+function tlSetSpan(c,k,B){tlSetBox(c,k,B)}
 const TLGRIP='Envelope: drag to move the whole envelope (Shift: no snap, Alt: copy). Cmd/Ctrl-drag slides only the automation inside its clip.';
-function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>TLBH+1)return null;const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b);const pts=c&&c.env&&c.env[LA.k];if(!pts||!pts.length)return null;
-  const x0=X0+(c.start-V.x)*V.ppb,sp=tlSpan(c,LA.k);if(b<c.start+sp.s-1e-6||b>c.start+sp.e+1e-6)return null;if(y-LA.top<0||y-LA.top>TLBH+1)return null;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+(1-q.v)*(LH-6)-y)<5))return null;return{LA,c,k:LA.k,pts,b,sp}}
+function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>TLBH+1||y-LA.top<0)return null;const b=V.x+(x-X0)/V.ppb;
+  for(const c of LA.t.clips||[]){const pts=c.env&&c.env[LA.k];if(!pts||!pts.length)continue;const sp=tlBox(c,LA.k);if(b<c.start+sp.s-1e-6||b>c.start+sp.e+1e-6)continue;
+    const x0=X0+(c.start-V.x)*V.ppb;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+(1-q.v)*(LH-6)-y)<5))return null;return{LA,c,k:LA.k,pts,b,sp}}return null}
 /* outside an automation (Ilja, 11 Dec): more than 24 px left of a parameter lane's first dot, or on a clip-envelope lane away from any clip,
    the lane acts like the background: the hand, and dragging moves the view. Close to the automation's edge the pen still draws. */
 function tlOut(x,y){if(x<X0)return false;const LA=laneAt(x,y);if(!LA)return false;
   if(LA.k.startsWith('p:')){const pts=(S.pauto||{})[LA.k.slice(2)];return!!(pts&&pts.length&&x<X0+(pts[0].b-V.x)*V.ppb-24)}
-  const b=V.x+(x-X0)/V.ppb;if(laneClip(LA.t,b))return false;return!(LA.t.clips||[]).some(c=>Math.abs(X0+(c.start-V.x)*V.ppb-x)<24||Math.abs(X0+(c.start+c.len-V.x)*V.ppb-x)<24)}
+  const b=V.x+(x-X0)/V.ppb;if(laneClip(LA.t,b))return false;if((LA.t.clips||[]).some(c=>{const B=c.env&&c.env[LA.k]&&c.env[LA.k].length?tlBox(c,LA.k):null;return B&&b>=c.start+B.s-.5&&b<=c.start+B.e+.5}))return false;return!(LA.t.clips||[]).some(c=>Math.abs(X0+(c.start-V.x)*V.ppb-x)<24||Math.abs(X0+(c.start+c.len-V.x)*V.ppb-x)<24)}
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||typeof ad==='undefined'||ad)return;const{x,y}=arrPt(e);if(tlTrimHit(x,y)||!tlOut(x,y))return;
   e.preventDefault();e.stopImmediatePropagation();if(SELR||SELCS.size)selClear();arr.setPointerCapture(e.pointerId);ad={k:'pan',x0:x,y0:y,vx:V.x,vy:V.y};arr.style.cursor='grabbing';TL.cur='';dirty=true},true);
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
   if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const rc=tlRecGet(H);TL.T={id:H.id,k:H.k,pts:H.pts,rc,d0:rc.R.d,k0:rc.R.k,y0:y,hx:H.x,hy:H.y,dy:0,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
-  TL.E={c:G.c,k:G.k,t:G.LA.t,p0:G.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};arr.style.cursor='grabbing';TL.cur=''},true);
+  TL.E={c:G.c,k:G.k,t:G.LA.t,B0:tlBox(G.c,G.k),bx0:G.c.envBox&&G.c.envBox[G.k]?Object.assign({},G.c.envBox[G.k]):null,p0:G.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};arr.style.cursor='grabbing';TL.cur=''},true);
 /* clip envelope move (Ilja, 10 Dec): the envelope moves freely by any amount (snapped to the zoom's grid, Shift = free) and to any
    track; it stays its own parameter. Each dot lands in whichever clip of that track is under it (edge dots are added where a clip
    starts or ends), dots over a gap are left out. A ghost of the whole envelope follows the pointer at all times, so it never disappears.
    Every move starts again from the copies taken at pointer down. Alt copies. */
-function tlUndoMove(E){const k=E.k;E.c.env[k]=E.p0.map(q=>Object.assign({},q))}
-/* the box moves without cutting: the shift is nudged (in grid steps) to the nearest one where every dot lands inside a clip of the target track
-   (in Cmd/Ctrl mode: inside the same clip); only nothing-fits cases fall back to cutting at the clip edges. The landing is worked out on every move
-   but written into the clips on drop only, so a move costs one cheap redraw and the ghost can follow the pointer exactly. */
-function tlFit(P,ivs,db,st){const ok=d=>P.every(q=>ivs.some(v=>q.b+d>=v[0]-1e-6&&q.b+d<=v[1]+1e-6));if(ok(db))return db;for(let j=1;j<=400;j++)for(const sg of[-1,1]){const d=db+sg*j*st;if(ok(d))return d}return null}
+function tlUndoMove(E){const k=E.k,c=E.c;c.env[k]=E.p0.map(q=>Object.assign({},q));if(E.bx0){(c.envBox=c.envBox||{})[k]=Object.assign({},E.bx0)}else if(c.envBox){delete c.envBox[k];if(!Object.keys(c.envBox).length)delete c.envBox}}
+/* FL Studio style (Ilja, 11 Dec): an envelope is one block (c.envBox[k] = {s,e}, clip-local beats, it may reach past the clip; default the whole clip)
+   that moves whole: dots, held parts and bar together, to any position and any track. Nothing is cut: dots past the clip's edge are kept (they are
+   only silent there). The landing is worked out on every move but written on drop (a move costs one cheap redraw, the ghost follows the pointer exactly).
+   On the target track the block lands in the clip it overlaps most (else the nearest one); an envelope already there keeps its dots outside the block. */
 function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)return;E.go=true}
   tlUndoMove(E);E.hit=new Set();E.n=0;E.plan=[];E.land=null;
-  const content=!!(e&&(e.metaKey||e.ctrlKey));/* Cmd/Ctrl: slide only the automation inside its clip */
+  const content=!!(e&&(e.metaKey||e.ctrlKey));/* Cmd/Ctrl: slide only the automation inside its block */
   const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=content?E.t:(S.tracks[ti]&&!HIDT.has(S.tracks[ti])?S.tracks[ti]:null),k=E.k;E.py=y;E.tt=tt;E.content=content;
   for(const r of E.tmp.splice(0))if(r.t!==tt){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);E.re=1}else E.tmp.push(r);
   if(tt&&tt.clips&&tt.clips.length&&!(tt.lanes||[]).includes(k)){tt.lanes=[...(tt.lanes||[]),k];E.tmp.push({t:tt,k});E.re=1}
   if(E.re){E.re=0;layoutRows();renderHeaders()}
-  /* moves in steps of the grid you see, at most a bar (Ilja: bar by bar, finer when zoomed in); Shift = free */
-  const raw=b-E.b0,free=!!(e&&e.shiftKey),st=free?.05:Math.min(4,uvGridStep());let db=free?raw:Math.round(raw/st)*st;E.hand=E.p0.map(q=>Object.assign({},q,{b:q.b+E.c.start+raw}));
-  if(!(e&&e.altKey)){E.c.env[k]=[]}dirty=true;try{uvATouch(k,E.t)}catch(er){}if(!tt)return;
-  const cl=content?[E.c]:(tt.clips||[]).slice().sort((a,b)=>a.start-b.start),ivs=[];for(const c of cl){const v=[c.start,c.start+c.len];const l=ivs[ivs.length-1];if(l&&v[0]<=l[1]+1e-6)l[1]=Math.max(l[1],v[1]);else ivs.push(v)}
-  const P0=E.p0.map(q=>({b:q.b+E.c.start})),f=tlFit(P0,ivs,db,st);if(f!==null)db=f;
-  const ap=E.p0.map(q=>Object.assign({},q,{b:q.b+E.c.start+db}));E.ap=ap;E.db=db;
-  const lo=ap[0].b,hi=ap[ap.length-1].b;
-  for(const c of cl){const c0=c.start,c1=c.start+c.len;if(c1<lo-1e-6||c0>hi+1e-6)continue;
-    const L=c===E.c&&!(e&&e.altKey)?[]:(c.env&&c.env[k]||[]);
-    const a=Math.max(lo,c0),z=Math.min(hi,c1);if(z<a-1e-6)continue;
-    const ins=ap.filter(q=>q.b>=a-1e-6&&q.b<=z+1e-6).map(q=>Object.assign({},q,{b:q.b-c0}));
-    if(a>lo+1e-6&&!ins.some(q=>Math.abs(q.b-(a-c0))<1e-6))ins.unshift({b:a-c0,v:envAt(ap,a,.5)});
-    if(z<hi-1e-6&&!ins.some(q=>Math.abs(q.b-(z-c0))<1e-6))ins.push({b:z-c0,v:envAt(ap,z,.5)});
-    if(!ins.length)continue;E.plan.push({c,L:[...L.filter(q=>q.b<a-c0-1e-6||q.b>z-c0+1e-6),...ins].sort((p,q)=>p.b-q.b)});E.hit.add(c);E.n+=ins.length}
-  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(j>=0&&it>=0)E.land={top:AY+TRY[it]+V.th+j*LH-V.y,x0:X0+(lo-V.x)*V.ppb,x1:X0+(hi-V.x)*V.ppb};
+  const B0=E.B0,P=E.p0,raw=b-E.b0,free=!!(e&&e.shiftKey),st=free?.05:Math.min(4,uvGridStep());let db=free?raw:Math.round(raw/st)*st;
+  if(content)db=clamp(db,B0.s-P[0].b,B0.e-P[P.length-1].b);/* the dots stay inside their block */
+  E.hand=P.map(q=>Object.assign({},q,{b:q.b+E.c.start+raw}));E.hb={s:E.c.start+B0.s+raw,e:E.c.start+B0.e+raw};
+  if(!(e&&e.altKey)){E.c.env[k]=[];if(E.c.envBox){delete E.c.envBox[k]}}dirty=true;try{uvATouch(k,E.t)}catch(er){}if(!tt)return;
+  const bs=E.c.start+B0.s+(content?0:db),be=E.c.start+B0.e+(content?0:db);let tc=null,bo=-1,bd=1e9;
+  if(content)tc=E.c;else for(const c of tt.clips||[]){const ov=Math.min(be,c.start+c.len)-Math.max(bs,c.start);const dd=ov>0?0:Math.min(Math.abs(bs-(c.start+c.len)),Math.abs(c.start-be));if(ov>bo&&ov>0||(bo<=0&&ov<=0&&dd<bd)){if(ov>0)bo=ov;else{bo=0;bd=dd}tc=c}}
+  if(!tc)return;
+  const ap=P.map(q=>Object.assign({},q,{b:q.b+E.c.start+db})),ins=ap.map(q=>Object.assign({},q,{b:q.b-tc.start})),nb={s:bs-tc.start,e:be-tc.start};
+  const keepOld=!(tc===E.c&&!(e&&e.altKey)),L0=keepOld?(tc.env&&tc.env[k]||[]):[],old=L0.length&&!content?tlBox(tc,k):null;
+  const L=content?ins:[...L0.filter(q=>q.b<nb.s-1e-6||q.b>nb.e+1e-6),...ins].sort((p,q)=>p.b-q.b),box=old?{s:Math.min(old.s,nb.s),e:Math.max(old.e,nb.e)}:nb;
+  E.plan.push({c:tc,L,box});E.hit.add(tc);E.n=ins.length;E.ap=ap;
+  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(j>=0&&it>=0)E.land={top:AY+TRY[it]+V.th+j*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};
   try{uvATouch(k,tt)}catch(er){}}
-function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L}}
+function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box)}}
 /* the ghost: the dragged envelope drawn where it would land, dashed, on the hovered track's lane (or right at the pointer) */
 /* one envelope only (Ilja, 11 Dec): over a clip it shows just where it lands (drawn by the lane itself); off any clip it is drawn in the hand,
    exactly as it was, under the pointer */
 function tlGhost(g,w){const E=TL.E;if(!E||!E.go||!E.hand)return;if(E.land){const L=E.land;g.save();g.setLineDash([4,3]);g.strokeStyle=dsAutoCol(E.k);g.globalAlpha=.8;g.lineWidth=1.2;g.strokeRect(L.x0,L.top+1,Math.max(2,L.x1-L.x0),LH-2);g.restore()}const top=E.py-(E.oy??5),H=E.hand;const col=dsAutoCol(E.k),px=b=>X0+(b-V.x)*V.ppb,py=v=>top+3+(1-v)*(LH-6);
-  const x0=px(H[0].b),x1=px(H[H.length-1].b);g.save();g.beginPath();g.rect(Math.max(X0,x0),AY,Math.max(0,Math.min(w,x1)-Math.max(X0,x0)),1e5);g.clip();
+  const x0=px(E.hb.s),x1=px(E.hb.e);g.save();g.beginPath();g.rect(Math.max(X0,x0),AY,Math.max(0,Math.min(w,x1)-Math.max(X0,x0)),1e5);g.clip();
   g.globalAlpha=.9;g.fillStyle=col+'40';g.fillRect(x0,top,x1-x0,LH);g.globalAlpha=1;g.beginPath();g.moveTo(x0,py(H[0].v));envTrace(g,H,px,py);g.lineTo(x1,py(H[H.length-1].v));
   g.strokeStyle=col;g.lineWidth=1.6;g.globalAlpha=.95;g.stroke();
   g.fillStyle=col;for(const q of H){g.beginPath();g.arc(px(q.b),py(q.v),2.5,0,7);g.fill()}
