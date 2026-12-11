@@ -7147,6 +7147,14 @@ function mabApply(sn){if(!sn)return;for(const r of sn.tracks){const t=S.tracks.f
 /* task MAB 2 (Ilja, 11 Dec): A/B changes only volume, pan, mute and solo, so nothing is rebuilt: the sound path is updated at once and the
    faders, knobs, read-outs and lit buttons are repainted where they are. Before, every header, the Mixer (twice) and the devices panel were
    rebuilt and the pictures and lights blinked. UI.mabLite=false = old. */
+/* task MAB 3: a track's lit buttons (arm, Read, automation Write) repainted where they are, in the headers, lane headers and the Mixer */
+function mabTog(t){const q=CSS.escape(String(t.id));for(const r of document.querySelectorAll('#hdrin .hdr[data-id="'+q+'"],#hdrin .lhd[data-id="'+q+'"],#mixWin .mx[data-id="'+q+'"]')){
+  for(const b of r.querySelectorAll('[data-a="arm"]'))b.classList.toggle('on',!!t.arm);for(const b of r.querySelectorAll('[data-a="read"]'))b.classList.toggle('on',t.read!==false);
+  for(const b of r.querySelectorAll('[data-a="aar"]')){b.classList.toggle('on',!!t.autoArm);b.setAttribute('aria-pressed',String(!!t.autoArm))}for(const b of r.querySelectorAll('[data-la="w"]'))b.classList.toggle('on',!!t.aw)}
+  try{ltMonPaint()}catch(e){}dirty=true}
+/* task MAB 3: an effect switched on or off: the sound path at once, the device and its Mixer slot greyed in place (old: every header, the Mixer and the devices panel rebuilt) */
+function mabFx(f,old){if(UI.mabLite===false){old();return}changed(false);try{syncGraph()}catch(e){console.error('AudioLab effect power',e)}const q=CSS.escape(String(f.id));
+  for(const d of document.querySelectorAll('#fxin .dev[data-d="fx"][data-id="'+q+'"],#mixWin .slot[data-fid="'+q+'"]'))d.classList.toggle('off',!f.on);try{cabSoon()}catch(e){}dirty=true}
 function mabLite(){changed(false);try{syncGraph()}catch(e){console.error('AudioLab A/B',e)}
   const ids=['mx:master','hp:master','fx:vol','fx:pan'];for(const t of S.tracks)ids.push('mx:'+t.id+':vol','mx:'+t.id+':pan','hd:'+t.id,'hp:'+t.id);
   for(const id of ids)try{paintSel(id)}catch(e){}try{lkOut($('#mBtnV'),SPEC_MASTER.f(S.master))}catch(e){}try{mxNums()}catch(e){}try{pr3MsPaint()}catch(e){}}
@@ -7907,7 +7915,7 @@ function ccLive(k,v){k=String(k);if(k==='64'){const dn=v>=.5;if(SUSDN&&!dn){SUSD
 function midiCC(ch,cc,val,d){return ctlIn(d||null,'cc',ch,cc,val)}
 document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('[data-c]');if(!el)return;ML.last=ctlBid(el.dataset.c);if(!ML.on)return;e.preventDefault();e.stopImmediatePropagation();if(e.altKey){toast(ctlUnmap(ML.last)?'Mapping removed':'This control has no mapping.');return}ML.sel=ML.last;ML.scope=e.shiftKey?'project':null;mlMark()},true);
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='l'){e.preventDefault();midiLearn()}else if(e.key==='Escape'&&ML.on)midiLearn(false)});
-async function armTrack(t){pushUndo();t.arm=!t.arm;changed(true);initMidi();
+async function armTrack(t){pushUndo();t.arm=!t.arm;if(UI.mabLite===false)changed(true);else{changed(false);try{syncGraph()}catch(e){console.error('AudioLab arm',e)}mabTog(t)}initMidi();
   if(t.arm&&t.kind==='inst')toast(`${t.name} is armed. Play it with your computer keyboard (Z–/ and Q–], ↑ ↓ for octave) or a MIDI keyboard. Press Record to capture.`,{track:t.id});
   if(t.arm&&t.kind==='audio'){try{const st=await navigator.mediaDevices.getUserMedia(inCons());t._mic=st;toast(`${t.name} is armed and listening to your input. Press Record to capture.`,{track:t.id})}catch(e){toast('The browser blocked the audio input here, so audio tracks can\'t record in this web version. Instrument tracks can.')}}
   if(!t.arm&&t._mic){t._mic.getTracks().forEach(x=>x.stop());t._mic=null}}
@@ -8056,7 +8064,7 @@ function drawChain(){let sv=fxin.querySelector('svg.chain');const ds=[...fxin.qu
 /* device clipboard + menu (Live-style copy with exact settings) */
 let DEVCLIP=null,DEVT='Devices';
 const cloneFx=f=>({...JSON.parse(JSON.stringify(f)),id:rid()});
-function fxMenu(x,y,t,f){const i=t.fx.indexOf(f);openMenu(x,y,[{head:FXDEF[f.type].name+' · '+t.name},{label:f.on?'Turn off':'Turn on',crow:'pow',crowL:f.on?'Turn off':'Turn on',on:!!f.on,act:()=>{pushUndo();f.on=!f.on;agOnly(()=>{changed(true);renderMixer()})}},{label:'Copy device',crow:'copy',crowL:'Copy',sub:'With all its settings',act:()=>{DEVCLIP=cloneFx(f);toast(FXDEF[f.type].name+' copied. Right-click another track\'s devices or mixer slots to paste.')}},
+function fxMenu(x,y,t,f){const i=t.fx.indexOf(f);openMenu(x,y,[{head:FXDEF[f.type].name+' · '+t.name},{label:f.on?'Turn off':'Turn on',crow:'pow',crowL:f.on?'Turn off':'Turn on',on:!!f.on,act:()=>{pushUndo();f.on=!f.on;mabFx(f,()=>agOnly(()=>{changed(true);renderMixer()}))}},{label:'Copy device',crow:'copy',crowL:'Copy',sub:'With all its settings',act:()=>{DEVCLIP=cloneFx(f);toast(FXDEF[f.type].name+' copied. Right-click another track\'s devices or mixer slots to paste.')}},
   {label:'Paste after this',crow:'paste',crowL:'Paste',dis:!DEVCLIP,act:()=>{pushUndo();t.fx.splice(i+1,0,cloneFx(DEVCLIP));changed(true);renderMixer()}},{label:'Duplicate',crow:'dup',crowL:'Duplicate',act:()=>{pushUndo();t.fx.splice(i+1,0,cloneFx(f));changed(true);renderMixer()}},'-',{label:'Delete',danger:1,crow:'del',crowL:'Delete',act:()=>{pushUndo();t.fx.splice(i,1);changed(true);renderMixer()}}])}
 function chainMenu(x,y,t){openMenu(x,y,[{head:'Devices · '+t.name},{label:'Paste device',dis:!DEVCLIP,sub:DEVCLIP?FXDEF[DEVCLIP.type].name:'Copy a device first',act:()=>{pushUndo();t.fx.push(cloneFx(DEVCLIP));changed(true);renderMixer()}},'-',{head:'Add effect'},...Object.entries(FXDEF).map(([k,d])=>({label:d.name,act:()=>{pushUndo();t.fx.push(mkFx(k));changed(true);renderMixer()}}))])}
 fxin.addEventListener('contextmenu',e=>{const t=curT();if(!t)return;const d=e.target.closest('.dev[data-d=fx]');e.preventDefault();e.stopPropagation();const z=ZOOM;if(d){const f=t.fx.find(q=>q.id===d.dataset.id);if(f)fxMenu(e.clientX/z,e.clientY/z,t,f)}else chainMenu(e.clientX/z,e.clientY/z,t)});
@@ -8282,8 +8290,8 @@ function drawMixer(){const w=$('#mixWin');if(!w||w.hidden||!MXV)return;const pcu
 document.addEventListener('click',e=>{const w=W0();if(!w||!w.contains(e.target))return;const s=e.target.closest('.mx');if(!s)return;
   if(e.target.closest('#mxClip')){MXH.get('master').max=-90;return}
   const t=S.tracks.find(x=>x.id===s.dataset.id);if(!t)return;const a=e.target.closest('[data-a]');
-  if(a){const k=a.dataset.a;if(k==='arm'){armTrack(t).then(renderMixer);return}pushUndo();t[k]=!t[k];changed(true);renderMixer();return}
-  const sl=e.target.closest('.slot');if(sl){if(sl.dataset.add){const r=sl.getBoundingClientRect();fxAddPop(r.left/ZOOM,r.bottom/ZOOM+2,t);return}if(e.target.closest('.pw')){const f=t.fx.find(q=>q.id===sl.dataset.fid);pushUndo();f.on=!f.on;agOnly(()=>{changed(true);renderMixer()});return}selectTrack(t.id);return}
+  if(a){const k=a.dataset.a;if(k==='arm'){armTrack(t).then(()=>{if(UI.mabLite===false)renderMixer()});return}pushUndo();t[k]=!t[k];changed(true);renderMixer();return}
+  const sl=e.target.closest('.slot');if(sl){if(sl.dataset.add){const r=sl.getBoundingClientRect();fxAddPop(r.left/ZOOM,r.bottom/ZOOM+2,t);return}if(e.target.closest('.pw')){const f=t.fx.find(q=>q.id===sl.dataset.fid);pushUndo();f.on=!f.on;mabFx(f,()=>agOnly(()=>{changed(true);renderMixer()}));return}selectTrack(t.id);return}
   if(!e.target.closest('[data-c]'))selectTrack(t.id)});
 document.addEventListener('contextmenu',e=>{const w=W0();if(!w||!w.contains(e.target))return;const s=e.target.closest('.mx');if(!s||s.dataset.id==='master')return;e.preventDefault();const t=S.tracks.find(x=>x.id===s.dataset.id),sl=e.target.closest('.slot[data-fid]'),z=ZOOM;
   if(sl)fxMenu(e.clientX/z,e.clientY/z,t,t.fx.find(q=>q.id===sl.dataset.fid));else chainMenu(e.clientX/z,e.clientY/z,t)});
@@ -8744,7 +8752,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.188',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.189',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9006,7 +9014,7 @@ fxin.addEventListener('change',e=>{
 fxin.addEventListener('click',e=>{
   if(e.target.closest('[data-s=browse]')){openBrowser(curT());return}
   const dv=e.target.closest('.dev[data-d=fx]');if(!dv)return;const t=curT(),f=t.fx.find(f=>f.id===dv.dataset.id);
-  if(e.target.closest('.pw')){pushUndo();f.on=!f.on;changed(true)}
+  if(e.target.closest('.pw')){pushUndo();f.on=!f.on;mabFx(f,()=>changed(true))}
   else if(e.target.closest('.x')){pushUndo();t.fx=t.fx.filter(x=>x!==f);changed(true)}
 });
 hdrin.addEventListener('pointerdown',()=>{focusArea='arr'});
@@ -9016,13 +9024,13 @@ hdrin.addEventListener('click',e=>{
   {head:'Grid and analysis'},{label:'Beat and bar lines',ic:mi('M3 2v12M8 2v12M13 2v12'),sw:true,check:UI.mapBeats!==false,act:()=>{UI.mapBeats=UI.mapBeats===false;saveUI();dirty=true}},{label:'Re-analyse now',ic:mi('M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3'),act:()=>{MAP.d=null;mapAnalyze()}},{label:'Clear live loudness',ic:mi('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5'),act:()=>{MPK.fill(0);dirty=true}},{label:'Reset height',ic:mi('M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3'),act:()=>{UI.mS=1;saveUI();clampV();dirty=true}},'-',
   {head:'Reference song'},{label:'Reference tracks…',ic:mi('M3 4h10M3 8h10M3 12h6'),sub:'up to eight, loudness matched',act:()=>ftrOpen()},{label:REF.buf?'Load another reference…':'Load a reference song…',ic:mi('M8 2v8M5 7l3 3 3-3M3 13h10'),sub:'or drop an audio file on the map',act:()=>refPick()},{label:'Reference on',ic:mi('M2 8s2.5-4.5 6-4.5S14 8 14 8s-2.5 4.5-6 4.5S2 8 2 8zM8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z'),sw:true,check:!!REF.on,dis:!REF.buf,sub:REF.buf?REF.name:'none loaded',act:()=>refToggle()},{label:'Remove reference',ic:mi('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5'),danger:true,dis:!REF.buf,act:()=>refRemove()}])}return}
   const ad=e.target.closest('[data-add]');if(ad){const k=ad.dataset.add;if(k==='return')retNew();else if(k==='audio')addAudioTrack();else openBrowser(null);return}
-  const lh=e.target.closest('.lhd');if(lh){const t=S.tracks.find(q=>q.id===lh.dataset.id),k=lh.dataset.ek,la=(e.target.closest('[data-la]')||{dataset:{}}).dataset.la;if(e.target.closest('.evd')){dsAutoPick(k);return}if(la==='on'){aqoToggle(t,k);return}if(la==='w'){t.aw=!t.aw;renderHeaders();toast(t.aw?'Write is on for '+t.name+': press play and move the volume or pan. Points are recorded into the clips.':'Write off');return}if(la==='x'){t.lanes=t.lanes.filter(q=>q!==k);renderHeaders();changed(false)}else if(la==='ed'){const c=t.clips.find(q=>q.id===selC)||t.clips[0];if(c)openEnvEditor(t,c,k);else toast('This track has no clips yet.')}return}
+  const lh=e.target.closest('.lhd');if(lh){const t=S.tracks.find(q=>q.id===lh.dataset.id),k=lh.dataset.ek,la=(e.target.closest('[data-la]')||{dataset:{}}).dataset.la;if(e.target.closest('.evd')){dsAutoPick(k);return}if(la==='on'){aqoToggle(t,k);return}if(la==='w'){t.aw=!t.aw;if(UI.mabLite===false)renderHeaders();else mabTog(t);toast(t.aw?'Write is on for '+t.name+': press play and move the volume or pan. Points are recorded into the clips.':'Write off');return}if(la==='x'){t.lanes=t.lanes.filter(q=>q!==k);renderHeaders();changed(false)}else if(la==='ed'){const c=t.clips.find(q=>q.id===selC)||t.clips[0];if(c)openEnvEditor(t,c,k);else toast('This track has no clips yet.')}return}
   const h=e.target.closest('.hdr');if(!h)return;const t=S.tracks.find(t=>t.id===h.dataset.id),ae=e.target.closest('[data-a]'),a=ae&&ae.dataset.a;
-  if(a==='vol')return;if(a==='aar'){t.autoArm=!t.autoArm;renderHeaders();changed(false);toast(t.autoArm?t.name+' records automation':t.name+' does not record automation');return}if(a==='lanes'){if(LMCL&&performance.now()-LMCL<600){LMCL=0;return}lanesToggle(t);return}
+  if(a==='vol')return;if(a==='aar'){t.autoArm=!t.autoArm;if(UI.mabLite===false)renderHeaders();else mabTog(t);changed(false);toast(t.autoArm?t.name+' records automation':t.name+' does not record automation');return}if(a==='lanes'){if(LMCL&&performance.now()-LMCL<600){LMCL=0;return}lanesToggle(t);return}
   if(a==='mute'){pushUndo();t.mute=!t.mute;changed(true);return}
   if(a==='solo'){pushUndo();t.solo=!t.solo;changed(true);return}
   if(a==='arm'){armTrack(t);return}
-  if(a==='read'){pushUndo();t.read=t.read===false;changed(true);toast(t.read===false?'Envelopes on this track are ignored (Read off).':'Envelopes on this track play again (Read on).');return}
+  if(a==='read'){pushUndo();t.read=t.read===false;if(UI.mabLite===false)changed(true);else{changed(false);try{syncGraph()}catch(e){}mabTog(t)}toast(t.read===false?'Envelopes on this track are ignored (Read off).':'Envelopes on this track play again (Read on).');return}
   if(a==='edit'){selectTrack(t.id);devPop(true,'Channel · '+t.name);return;const f=$('#fx');f.animate([{boxShadow:'inset 0 0 0 2px '+t.color},{boxShadow:'inset 0 0 0 0 transparent'}],{duration:700});return}
   if(selT!==t.id)selectTrack(t.id);
 });
