@@ -93,3 +93,4 @@ v1.175: Right-drag box selects the dots of the one automation you aim at (envelo
 1.195 Automation editor: Curve slider only on shapes it changes
 1.196: Release name: version 1 is now called Axolotl (shows as v1.196 · Axolotl next to the version)
 1.196 Automation envelopes: edge tabs resize the window, thinner colour-aware selection outline
+1.197 Clip changes no longer stack envelope blocks (linked copies, split, duplicate); colour-aware clip selection
