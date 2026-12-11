@@ -4889,6 +4889,7 @@ const PR={open:false,tid:null,cid:null,x:0,ppb:90,y:0,rh:14,tool:'draw',snap:.25
 const MAP={d:null,busy:0,tm:0,again:0};const BUFS=new Map(),NODES=new Map(),VOICES=new Set(),INST=new Map();
 let ctx=null,master=null,anL=null,anR=null,clickOut=null,prevIn=null;
 const play={on:false,t0:0,b0:0,sched:0,first:true,timer:null,pass:0};
+/* task PCU 10: when the arrangement is being zoomed or scrolled (registered early so no other wheel handler can hide it) */const PCUG={t:-1e9,skip:0};addEventListener('wheel',e=>{const t=e.target;if(t&&t.closest&&!t.closest('.fwin,#fx,#set,#ib,.sheet,#kbov,#pr,select,input,textarea'))PCUG.t=performance.now()},{capture:true,passive:true});
 /* task PCU 9: an offline context's addModule waits (async) while another offline render runs on Chrome's shared offline worklet thread */
 {const OP=window.OfflineAudioContext&&OfflineAudioContext.prototype,AW=window.AudioWorklet&&AudioWorklet.prototype,D=window.BaseAudioContext&&Object.getOwnPropertyDescriptor(BaseAudioContext.prototype,'audioWorklet');if(OP&&AW&&D&&D.get&&OP.startRendering&&AW.addModule){const Q=window.PCUOFF={on:new Set(),wait:[],ofw:new WeakSet(),held:0,ms:0,renders:0};const busy=()=>{for(const c of Q.on){if(c.state==='running')return true}return false};const flush=()=>{if(busy()||!Q.wait.length)return;const L=Q.wait;Q.wait=[];for(const f of L)f()};Q.flush=flush;const g=D.get;Object.defineProperty(BaseAudioContext.prototype,'audioWorklet',{configurable:true,enumerable:D.enumerable,get(){const w=g.call(this);try{if(w&&this instanceof OfflineAudioContext)Q.ofw.add(w)}catch(e){}return w}});const sr=OP.startRendering;OP.startRendering=function(){const c=this;Q.renders++;Q.on.add(c);const fin=()=>{Q.on.delete(c);try{c.removeEventListener('statechange',flush)}catch(e){}flush()};try{c.addEventListener('statechange',flush)}catch(e){}let p;try{p=sr.apply(this,arguments)}catch(e){fin();throw e}Promise.resolve(p).then(fin,fin);return p};const am=AW.addModule;AW.addModule=function(){const me=this,a=arguments;let off=false;try{off=typeof UI==='object'&&UI&&UI.pcuOff===false}catch(e){}if(off||!Q.ofw.has(me)||!busy())return am.apply(me,a);Q.held++;const t0=performance.now();return new Promise((res,rej)=>{let ok=false;const go=()=>{if(ok)return;ok=true;Q.ms+=performance.now()-t0;try{res(am.apply(me,a))}catch(e){rej(e)}};Q.wait.push(go);setTimeout(go,8000)})}}}
 let UNDO=[],REDO=[],saveT=null;
@@ -6620,7 +6621,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(SELR){const r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),x1=X0+(SELR.b0-V.x)*V.ppb,x2=X0+(SELR.b1-V.x)*V.ppb,y1=AY+TRY[r0]-V.y,y2=AY+TRY[r1]+V.th-V.y;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.fillStyle=lkSel(.12);g.fillRect(x1,y1,x2-x1,y2-y1);g.strokeStyle=lkSel(.95);g.lineWidth=1;g.setLineDash([5,3]);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));g.setLineDash([]);g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText(`${+(SELR.b1-SELR.b0).toFixed(2)} beats · drag to move · Shift-drag to insert · ⌫ to delete`,x1+6,Math.max(y1,AY)+12);g.restore()}
   thUnder(g,w,h);if(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))ARRWH=null;else arrSnap();arrPH(g,w,h);tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,w);clipCacheSweep();
   const hc=paDomQ(document,'#hdrcol');paSet(hc,'top',TY+'px');/* task PA 3 */{const capH=18,top0=(AY-TY)-capH-V.y,ch=ascHcH(hc,h),nT=S.tracks.length,bot=(AY-TY)-V.y+ascAddY(),gt0=(AY-TY)-capH,gt=clamp(top0+capH,0,ch),gb=clamp(Math.min(bot,(AY-TY)-V.y+TOTH),0,Math.max(0,ch-(BY||0)))/* the header glass stops where the device panel begins: glass under glass means both are recalculated and each change in one drags the other along */,gl=paDomQ(document,'#hglass'),cp=paDomQ(hc,'.cap');paSet(gl,'top',gt+'px');paSet(gl,'height',Math.max(0,gb-gt)+'px');paSet(gl,'display',gb-gt>1?'':'none');HGR.t=TY+gt;HGR.b=TY+gb;HGR.on=gb-gt>1;try{if(GB.on)gbClip()}catch(e){}paSet(cp,'top',top0+'px');const hid=top0+capH<=0;paSet(cp,'display',hid?'none':'');paSet(cp,'clip-path',top0<0?`inset(${-top0}px 0 0 0)`:'')}
-  {const tp=(AY-TY)+'px';if(hdrin.style.top!==tp)hdrin.style.top=tp}  {const dp=(window.devicePixelRatio||1)*ZOOM;paSet(hdrin,'transform',`translate3d(0,${(-Math.round(V.y*dp)/dp).toFixed(3)}px,0)`)}if(!(UV&&UV.hold&&uvHdrPose())){/* UV-1 (S13): laid out at rest only */paSet(hdrin,'--th',V.th+'px');{const m=mshOf();paSet(hdrin,'--msh',m+'px');{const mh=paDomQ(hdrin,'.mhdr');if(mh)paSet(mh,'top',(TOTH+MSY0)+'px')}hdrin.classList.toggle('mcomp',m<64);hdrin.classList.toggle('mtiny',m<38)}paSet(hdrin,'--lh',LH+'px');paSet(hdrin,'--mh',Math.max(4,V.th-7)+'px');hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('huge',V.th>=150);hdrin.classList.toggle('small',V.th<70);hdrin.classList.toggle('noaut',V.th<88);hdrin.classList.toggle('tiny',V.th<46);hdrin.classList.toggle('micro',V.th<28);hdrin.classList.toggle('nano',V.th<21);}if(UI.collAll&&Math.abs(V.th-(UI.collTh||0))>3)UI.collAll=false;{const b=document.getElementById('bColl');if(b){const c=!!UI.collAll;if(b.classList.contains('on')!==c)b.classList.toggle('on',c)}}
+  {const tp=(AY-TY)+'px';if(hdrin.style.top!==tp)hdrin.style.top=tp}  {const dp=(window.devicePixelRatio||1)*ZOOM;paSet(hdrin,'transform',`translate3d(0,${(-Math.round(V.y*dp)/dp).toFixed(3)}px,0)`)}if(!(UV&&UV.hold&&uvHdrPose())){/* UV-1 (S13): laid out at rest only */paSet(hdrin,'--th',V.th+'px');{const m=mshOf();paSet(hdrin,'--msh',m+'px');{const mh=paDomQ(hdrin,'.mhdr');if(mh)paSet(mh,'top',(TOTH+MSY0)+'px')}hdrin.classList.toggle('mcomp',m<64);hdrin.classList.toggle('mtiny',m<38)}paSet(hdrin,'--lh',LH+'px');paSet(hdrin,'--mh',Math.max(4,V.th-7)+'px');hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('lh2',LH>=28);hdrin.classList.toggle('huge',V.th>=150);hdrin.classList.toggle('small',V.th<70);hdrin.classList.toggle('noaut',V.th<88);hdrin.classList.toggle('tiny',V.th<46);hdrin.classList.toggle('micro',V.th<28);hdrin.classList.toggle('nano',V.th<21);}if(UI.collAll&&Math.abs(V.th-(UI.collTh||0))>3)UI.collAll=false;{const b=document.getElementById('bColl');if(b){const c=!!UI.collAll;if(b.classList.contains('on')!==c)b.classList.toggle('on',c)}}
 }
 
 function mapSongEnd(){let e=0;for(const t of S.tracks)for(const c of t.clips)e=Math.max(e,c.start+c.len);return Math.ceil(e)}
@@ -8710,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.084',BUILD='10 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.111',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -9318,7 +9319,7 @@ arr.addEventListener('pointerdown',e=>{
 });
 arr.addEventListener('pointermove',e=>{
   const{x,y}=arrPt(e);
-  if(RS&&!RS.fake){if(!RS.moved&&Math.hypot(x-RS.x0,y-RS.y0)<5)return;RS.moved=true;if(!RS.alt){akMarq(x,y);return}const b=V.x+(x-X0)/V.ppb,i=clamp(trackAt(y-AY+V.y),0,S.tracks.length-1),fr=e.shiftKey,b0=Math.max(0,snapA(Math.min(RS.b0,b),fr)),b1=Math.max(b0+.0625,snapA(Math.max(RS.b0,b),fr));SELR={b0,b1,r0:RS.r0,r1:i};SELCS.clear();for(const t of rowsOf(RS.r0,i))for(const c of t.clips)if(c.start>=b0-1e-6&&c.start+c.len<=b1+1e-6)SELCS.add(c.id);selC=null;dirty=true;return}
+  if(RS&&!RS.fake){if(!RS.moved&&Math.hypot(x-RS.x0,y-RS.y0)<5)return;if(!RS.moved){RS.moved=true;RS.alt=uvAk('withClips',e)}else rsFollow(uvAk('withClips',e));/* task RSL: the Ctrl range mode follows the live key state */rsStep(x,y,e.shiftKey);return}
   if(!ad){const H=arrHit(x,y);if(x>=X0&&laneAt(x,y)){const LA0=laneAt(x,y),c0=laneClip(LA0.t,V.x+(x-X0)/V.ppb);let onH=false;if(c0&&c0.env&&c0.env[LA0.k]){const pts=c0.env[LA0.k],xx=X0+(c0.start-V.x)*V.ppb;onH=pts.some((p2,i2)=>{if(i2<1)return false;const a=pts[i2-1];return(p2.b-a.b)*V.ppb>=30&&Math.hypot(xx+(a.b+p2.b)/2*V.ppb-x,LA0.top+3+(1-(a.v+(p2.v-a.v)*crvF(.5,a.c)))*(LH-6)-y)<8})}arr.style.cursor=onH?'ns-resize':CUR_PEN;return}const hc=H.c?H.c.id:null;if(hc!==hovC){hovC=hc;dirty=true}const phx=X0+(curDisp()-V.x)*V.ppb;if(y>=TY+RUL&&y<TY+RUL+SECH){const sc=secAt(V.x+(x-X0)/V.ppb);if(sc){const xs=X0+(sc.start-V.x)*V.ppb,xe=xs+sc.len*V.ppb;arr.style.cursor=x-xs<6||xe-x<6?'ew-resize':'pointer'}else arr.style.cursor='copy';return}arr.style.cursor=FB&&x>=FB.x&&x<=FB.x+FB.w&&y>=FB.y&&y<=FB.y+FB.h?'pointer':Math.abs(x-phx)<6?'ew-resize':y<AY?'pointer':H.c?(e.altKey&&H.zone==='move'?'text':CUR[H.zone]):'grab';return}
   if(ad.k==='ajsh'&&!ajShStart(x,y))return;
   if(ad.k==='sec'||ad.k==='secnew'){const b=V.x+(x-X0)/V.ppb;
@@ -12170,14 +12171,30 @@ function capMenu(x,y){const ck=(v,c)=>v===c;openMenu(x,y,[{head:'Capture'},{labe
   {head:'Look back at most'},...[[1,'1 minute'],[5,'5 minutes'],[30,'30 minutes']].map(([v,l])=>({label:l,check:ck(UI.capMax||5,v),act:()=>{UI.capMax=v;saveUI();capPaint()}})),
   {head:'Quantize the capture'},...[[0,'Off: keep my timing'],[.25,'1/16 notes'],[.5,'1/8 notes'],[1,'1/4 notes']].map(([v,l])=>({label:l,check:ck(UI.capQ||0,v),act:()=>{UI.capQ=v;saveUI()}})),
   {head:'Place it'},{label:'Where I played it (when the song was running)',check:UI.capPlace!=='playhead',act:()=>{UI.capPlace='played';saveUI()}},{label:'At the playhead',check:UI.capPlace==='playhead',act:()=>{UI.capPlace='playhead';saveUI()}},
-  {head:'Sound buffer keeps'},...[30,60,120].map(v=>({label:v+' seconds',check:ck(RBUF.sec,v),act:()=>capSetSec(v)})),'-',
+  {head:'Sound buffer keeps'},...[30,60,120,180,300].map(v=>({label:v<60?v+' seconds':v/60+' minute'+(v>60?'s':''),check:ck(RBUF.sec,v),act:()=>capSetSec(v)})),'-',
   {label:'Forget the notes played so far',danger:1,dis:!RETRO.notes.length,act:()=>{RETRO.notes=[];capPaint();toast('Captured notes cleared.')}}])}
 function capSetSec(v){if(RBUF.sec===v)return;const src=RBUF.src;capUnhook();RBUF.node=null;RBUF.sec=v;UI.retroSec=v;saveUI();if(RBUF.len>v)RBUF.len=v;if(src)capListen(src);toast(`The sound buffer now keeps the last ${v} seconds.`)}
 /* sound: an AudioWorklet keeps the last 60 seconds in a ring buffer, plus a cheap overview of its loudness for the picture */
-const RWL=`class R extends AudioWorkletProcessor{constructor(o){super();const n=o.processorOptions.n;this.n=n;this.L=new Float32Array(n);this.R=new Float32Array(n);this.P=new Float32Array(Math.ceil(n/128));this.w=0;this.f=0;
- this.port.onmessage=e=>{const d=e.data;if(d.t==='get'){const k=Math.min(this.f,Math.floor(d.n)),a=new Float32Array(k),b=new Float32Array(k);let s=(this.w-k+this.n)%this.n;for(let i=0;i<k;i++){a[i]=this.L[s];b[i]=this.R[s];if(++s===this.n)s=0}this.port.postMessage({t:'buf',L:a,R:b},[a.buffer,b.buffer])}
-  else if(d.t==='peaks'){const B=d.b,np=this.P.length,fb=Math.floor(this.f/128),out=new Float32Array(B),wp=Math.floor(this.w/128);for(let j=0;j<B;j++){const s0=Math.floor(j*np/B),s1=Math.max(s0+1,Math.floor((j+1)*np/B));let m=0;for(let q=s0;q<s1;q++){const age=np-q;if(age>fb)continue;const ix=(wp-age+np*2)%np;if(this.P[ix]>m)m=this.P[ix]}out[j]=m}this.port.postMessage({t:'peaks',p:out,f:this.f/this.n},[out.buffer])}}}
- process(ins){const i=ins[0];if(i&&i.length&&i[0]){const l=i[0],r=i[1]||i[0];let m=0;for(let k=0;k<l.length;k++){const a=l[k],b=r[k];this.L[this.w]=a;this.R[this.w]=b;const x=Math.max(a<0?-a:a,b<0?-b:b);if(x>m)m=x;if(++this.w===this.n)this.w=0}this.P[Math.floor(((this.w-1+this.n)%this.n)/128)]=m;this.f=Math.min(this.n,this.f+l.length)}return true}}registerProcessor('al-retro',R)`;
+const RWL=`class R extends AudioWorkletProcessor{constructor(o){super();const n=Math.max(128,o.processorOptions.n|0),sr=sampleRate;
+ /* task CPX 3: a tiered ring. The newest minute is kept as it was played (32-bit float); minutes 2-3 as 16-bit (half the memory);
+    anything older as 16-bit at half the sample rate (a quarter). Each frame moves down a tier once, when the tier above is full,
+    so the cost is a few operations per frame and no allocation in the audio thread. 5 minutes take about 57 MB instead of 115 MB. */
+ this.n=n;const A=Math.min(n,Math.round(60*sr)),B=Math.min(n-A,Math.round(120*sr)),C=Math.ceil((n-A-B)/2);
+ this.nA=A;this.nB=B;this.nC=C;this.AL=new Float32Array(A);this.AR=new Float32Array(A);this.BL=new Int16Array(B);this.BR=new Int16Array(B);this.CL=new Int16Array(C);this.CR=new Int16Array(C);
+ this.wA=0;this.wB=0;this.wC=0;this.fA=0;this.fB=0;this.fC=0;this.hOn=0;this.hl=0;this.hr=0;this.g=0;this.P=new Float32Array(Math.ceil(n/128));
+ this.port.onmessage=e=>{const d=e.data;if(d.t==='get')this.get(Math.floor(d.n));else if(d.t==='peaks')this.peaks(d.b)}}
+ static q(x){x*=16383;return x>32767?32767:x<-32767?-32767:x|0}
+ pB(l,r){if(!this.nB){this.pC(l,r);return}if(this.fB===this.nB){const k=this.wB;this.pC(this.BL[k]/16383,this.BR[k]/16383)}else this.fB++;this.BL[this.wB]=R.q(l);this.BR[this.wB]=R.q(r);if(++this.wB===this.nB)this.wB=0}
+ pC(l,r){if(!this.nC)return;if(!this.hOn){this.hl=l;this.hr=r;this.hOn=1;return}this.hOn=0;if(this.fC<this.nC)this.fC++;this.CL[this.wC]=R.q((this.hl+l)*.5);this.CR[this.wC]=R.q((this.hr+r)*.5);if(++this.wC===this.nC)this.wC=0}
+ get(want){const have=this.fA+this.fB+this.fC*2,k=Math.max(0,Math.min(want,have)),L=new Float32Array(k),Rr=new Float32Array(k);let o=k-1;
+  for(let i=0;i<this.fA&&o>=0;i++,o--){const j=(this.wA-1-i+this.nA*2)%this.nA;L[o]=this.AL[j];Rr[o]=this.AR[j]}
+  for(let i=0;i<this.fB&&o>=0;i++,o--){const j=(this.wB-1-i+this.nB*2)%this.nB;L[o]=this.BL[j]/16383;Rr[o]=this.BR[j]/16383}
+  let nl=o+1<k?L[o+1]:0,nr=o+1<k?Rr[o+1]:0;for(let i=0;i<this.fC&&o>=0;i++){const j=(this.wC-1-i+this.nC*2)%this.nC,a=this.CL[j]/16383,b=this.CR[j]/16383;L[o]=(a+nl)*.5;Rr[o]=(b+nr)*.5;o--;if(o<0)break;L[o]=a;Rr[o]=b;o--;nl=a;nr=b}
+  this.port.postMessage({t:'buf',L,R:Rr},[L.buffer,Rr.buffer])}
+ peaks(B){const np=this.P.length,fb=Math.floor(Math.min(this.g,this.n)/128),out=new Float32Array(B),wp=Math.floor(this.g/128);for(let j=0;j<B;j++){const s0=Math.floor(j*np/B),s1=Math.max(s0+1,Math.floor((j+1)*np/B));let m=0;for(let q=s0;q<s1;q++){const age=np-q;if(age>fb)continue;const ix=(wp-age+np*2)%np;if(this.P[ix]>m)m=this.P[ix]}out[j]=m}this.port.postMessage({t:'peaks',p:out,f:Math.min(1,this.g/this.n)},[out.buffer])}
+ process(ins){const i=ins[0];if(i&&i.length&&i[0]){const l=i[0],r=i[1]||i[0],nA=this.nA;let m=0;for(let k=0;k<l.length;k++){const a=l[k],b=r[k],w=this.wA;
+   if(this.fA===nA){if(this.nB||this.nC)this.pB(this.AL[w],this.AR[w])}else this.fA++;this.AL[w]=a;this.AR[w]=b;if(++this.wA===nA)this.wA=0;const x=Math.max(a<0?-a:a,b<0?-b:b);if(x>m)m=x}
+  this.g+=l.length;this.P[Math.floor((this.g-1)/128)%this.P.length]=m}return true}}registerProcessor('al-retro',R)`;
 async function capListen(src){ensureCtx();if(RBUF.starting)return;RBUF.starting=true;try{if(!RBUF.node){await wlLoad(ctx);RBUF.node=new AudioWorkletNode(ctx,'al-retro',{numberOfInputs:1,numberOfOutputs:0,channelCount:2,channelCountMode:'explicit',processorOptions:{n:Math.round(ctx.sampleRate*RBUF.sec)}});RBUF.node.port.onmessage=capMsg}
     capUnhook();if(src==='in'){const st=await navigator.mediaDevices.getUserMedia(inCons());RBUF.stream=st;RBUF.sn=ctx.createMediaStreamSource(st);RBUF.sn.connect(RBUF.node)}else{(outBus||master).connect(RBUF.node)}
     RBUF.src=src;UI.retroSrc=src;UI.retroOn=true;saveUI();RBUF.ready=true}catch(e){RBUF.src=null;toast(src==='in'?'The browser did not allow the microphone or audio input.':'The sound buffer could not start: '+(e&&e.message||e))}RBUF.starting=false;capPaint()}
@@ -12332,6 +12349,96 @@ function cpxHistDragWire(P){let d=null;P.addEventListener('pointerdown',e=>{cons
 {const _cm=capMenu;capMenu=function(x,y){const _om=openMenu;openMenu=function(cx,cy,items){openMenu=_om;const u=UI.cpxWu||'bars',n=UI.cpxWn||(u==='bars'?4:10),set=(uu,nn)=>{UI.cpxWu=uu;UI.cpxWn=nn;saveUI();cpxWake()};
   const add=[{head:'Mini clip on the button shows'},...[1,2,4,8].map(v=>({label:v+' bar'+(v>1?'s':''),check:u==='bars'&&n===v,act:()=>set('bars',v)})),...[5,10,20].map(v=>({label:v+' seconds',check:u==='sec'&&n===v,act:()=>set('sec',v)}))];
   const i=items.findIndex(it=>it&&it.head==='Quantize the capture');if(i>0)items.splice(i,0,...add);else items.push('-',...add);return _om.call(this,cx,cy,items)};try{return _cm.apply(this,arguments)}finally{openMenu=_om}}}
+/* ===================== task CPX 3 (Ilja, 11 Dec 2026, 01:54): the Capture window, redone. One timeline for the selected track's MIDI notes and
+   the sound buffer, the newest moment at the right, both scrolling past while the window is open (nothing is drawn while it is closed).
+   Drag across a lane to choose a part, and its button says "Keep this". The length is a drop-down (30 s to 5 min, 1 min by default); the
+   web buffer keeps older audio smaller (see the al-retro worklet). The window never runs off the screen: it scrolls inside and moves up
+   when More options opens. Look: matte panel, sunk-in screens with a dark top wall and a lit lip, lit keep buttons (the light engine's
+   language). ===================== */
+const C3={raf:0,last:0,ts:0,ro:null,sz:new Map(),sel:{midi:null,snd:null},dr:null,pt:0,lens:[[30,'30 seconds'],[60,'1 minute'],[120,'2 minutes'],[180,'3 minutes'],[300,'5 minutes']]};
+function c3Fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function c3Track(){const id=typeof cpxTid==='function'?cpxTid():null;return S.tracks.find(t=>t.id===id)||null}
+function c3Notes(){const t=c3Track();if(!t)return[];const a=performance.now()-RBUF.sec*1000-500,out=[];for(let i=RETRO.notes.length-1;i>=0;i--){const n=RETRO.notes[i];if(n.t1<a)break;if(n.tr.includes(t.id))out.push(n)}return out.reverse()}
+function c3SelNotes(){const s=C3.sel.midi;if(!s)return[];const a=Math.min(s.a,s.b),b=Math.max(s.a,s.b);return c3Notes().filter(n=>n.t0>=a&&n.t0<=b)}
+capOpen=function(){if(CAPP){capClose();return}const b=$('#bCap');if(!b)return;if(typeof cpxHistClose==='function')cpxHistClose();CAPP=document.createElement('div');CAPP.id='capPop';CAPP.className='c3';
+  CAPP.innerHTML=`<h4><svg class="c3ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 7.2A6.8 6.8 0 1 1 3.3 11"/><path d="M2.6 4.4l1.6 2.9 3-1.2"/><circle cx="10.2" cy="10.6" r="2.9" fill="currentColor" stroke="none"/></svg>Capture what you just did<span class="cpq" tabindex="0">?<span>Fortuan 4:2:1 keeps what you play on the selected track and, when the sound buffer is on, what you hear, even when nothing was recording. Both lanes scroll past, the newest moment on the right.<br><br><b>Drag across a lane</b> to choose a part, then press <b>Keep this</b>. With nothing chosen, MIDI keeps your latest phrase and Sound keeps everything in the buffer. Double-click a lane to clear its choice.<br><br>The newest minute of sound is kept exactly as played; older sound is stored smaller, so 5 minutes use about half the memory.</span></span><button class="c3x" data-c3="x" title="Close" aria-label="Close">×</button></h4>
+<div class="c3bar"><label>Remember <select id="c3Len">${C3.lens.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><span class="c3src" role="group" aria-label="Sound from"><span>Sound from</span><button data-cps="off">Off</button><button data-cps="master">Master</button><button data-cps="in">Input</button></span></div>
+<div class="c3lane" data-k="midi"><div class="c3lh"><i class="c3lamp"></i><b>MIDI</b><small id="c3Mi"></small><button class="c3k" data-c3="midi"></button></div><div class="c3well"><canvas class="c3cv" data-k="midi"></canvas></div></div>
+<div class="c3lane" data-k="snd"><div class="c3lh"><i class="c3lamp"></i><b>Sound</b><small id="c3Si"></small><button class="c3k" data-c3="snd"></button></div><div class="c3well"><canvas class="c3cv" data-k="snd"></canvas></div></div>
+<div class="c3ax"><span id="c3A0"></span><span>Drag across a lane to choose a part · double-click to clear</span><span>now</span></div>`;
+  document.body.appendChild(CAPP);popPlace(CAPP,b);popDrag(CAPP,CAPP.querySelector('h4'));
+  CAPP.addEventListener('click',capClick);CAPP.querySelector('#c3Len').addEventListener('change',e=>{capSetSec(+e.target.value);capPaint()});
+  CAPP.addEventListener('toggle',()=>setTimeout(c3Fit,0),true);
+  C3.ro=new ResizeObserver(es=>{for(const e of es)C3.sz.set(e.target.dataset.k,{w:e.contentRect.width,h:e.contentRect.height})});for(const cv of CAPP.querySelectorAll('.c3cv'))C3.ro.observe(cv);
+  for(const cv of CAPP.querySelectorAll('.c3cv'))c3Wire(cv);
+  setTimeout(()=>{document.addEventListener('pointerdown',capOut,true);c3Fit()},0);C3.sel.midi=C3.sel.snd=null;capPaint();c3Loop()};
+/* keep the whole window on the screen (More options used to push it below the bottom edge) */
+function c3Fit(){const P=CAPP;if(!P)return;const r=P.getBoundingClientRect(),sl=parseFloat(P.style.left)||1,zf=r.left>0&&sl?r.left/sl:1;if(r.bottom>innerHeight-8){const top=Math.max(8,innerHeight-8-r.height);P.style.top=top/zf+'px'}}
+capClose=function(){if(CAPP){CAPP.remove();CAPP=null}clearInterval(CAPT);cancelAnimationFrame(C3.raf);C3.raf=0;if(C3.ro){C3.ro.disconnect();C3.ro=null}C3.sz.clear();document.removeEventListener('pointerdown',capOut,true)};
+capDrawWave=function(){C3.ts=performance.now()};
+capPaint=function(){if(typeof cpxPaint==='function')cpxPaint();const b=$('#bCap');if(b)b.classList.toggle('ls',!!RBUF.src);if(!CAPP)return;
+  const t=c3Track(),G=c3SelNotes(),ph=capGroup().length,ns=c3Notes().length,src=RBUF.src,fill=Math.min(RBUF.sec,(RBUF.fill||0)*RBUF.sec);
+  const l=$('#c3Len');if(l&&+l.value!==RBUF.sec){if(![...l.options].some(o=>+o.value===RBUF.sec))l.insertAdjacentHTML('beforeend',`<option value="${RBUF.sec}">${RBUF.sec} seconds</option>`);l.value=String(RBUF.sec)}
+  for(const x of CAPP.querySelectorAll('[data-cps]'))x.classList.toggle('on',(x.dataset.cps==='off'&&!src)||x.dataset.cps===src);
+  $('#c3Mi').textContent=(t?t.name+' · ':'')+(ns?ns+' note'+(ns>1?'s':'')+' in view':'play something on this track');
+  $('#c3Si').textContent=src?(src==='in'?'your input':'the master')+(fill?' · '+c3Fmt(fill)+' kept':''):'off: choose Master or Input';
+  const bm=CAPP.querySelector('[data-c3="midi"]'),bs=CAPP.querySelector('[data-c3="snd"]'),s=C3.sel.snd;
+  bm.textContent=C3.sel.midi?(G.length?'Keep this · '+G.length+' note'+(G.length>1?'s':''):'No notes in this part'):ph?'Keep the last phrase · '+ph:'Nothing to keep';bm.disabled=C3.sel.midi?!G.length:!ph;bm.classList.toggle('lit',!!(C3.sel.midi&&G.length));
+  bs.textContent=s?'Keep this · '+c3Fmt(Math.abs(s.b-s.a)/1000):src&&fill?'Keep all '+c3Fmt(fill):'Keep';bs.disabled=!src||!fill;bs.classList.toggle('lit',!!(s&&src));
+  $('#c3A0').textContent='-'+c3Fmt(RBUF.sec)};
+capClick=function(e){const b=e.target.closest('[data-c3],[data-cps]');if(!b)return;if(b.dataset.cps){const v=b.dataset.cps;if(v==='off')capStop();else capListen(v);return}
+  const k=b.dataset.c3;if(k==='x'){capClose();return}if(k==='midi'){if(C3.sel.midi){c3KeepMidi()}else capMidi();capClose()}else if(k==='snd'){c3KeepSound();capClose()}};
+function c3KeepMidi(){const G=c3SelNotes();if(!G.length)return;const C=capBuild(G);if(!C)return;const t0=c3Track();let t=t0&&t0.kind==='inst'?t0:C.src;if(!t){const c=curT();t=c&&c.kind==='inst'?c:S.tracks.find(x=>x.kind==='inst')}if(!t){toast('Add an instrument track first.');return}
+  const start=C.at!=null?C.at:Math.floor(pos/4)*4;capInsert(C,t,start);toast(`Kept ${G.length} note${G.length>1?'s':''} on ${t.name} at bar ${Math.floor(start/4)+1}.`,{track:t.id})}
+async function c3KeepSound(){if(!RBUF.node||!RBUF.src){toast('Turn on the sound buffer first.');return}const now=performance.now(),s=C3.sel.snd,fill=Math.min(RBUF.sec,(RBUF.fill||0)*RBUF.sec);
+  const aAgo=s?Math.min(fill,(now-Math.min(s.a,s.b))/1000):fill,bAgo=s?Math.max(0,(now-Math.max(s.a,s.b))/1000):0;if(aAgo-bAgo<.05){toast('That part is too short to keep.');return}
+  const sr=ctx.sampleRate,d=await new Promise(res=>{CAPRES=res;RBUF.node.port.postMessage({t:'get',n:Math.ceil(aAgo*sr)})});if(!d.L.length){toast('The buffer is still empty.');return}
+  const cut=Math.min(d.L.length,Math.round(bAgo*sr)),L=d.L.subarray(0,d.L.length-cut),Rr=d.R.subarray(0,d.R.length-cut);if(!L.length){toast('Nothing was kept in that part.');return}
+  let pk=0;for(let i=0;i<L.length;i+=7)pk=Math.max(pk,Math.abs(L[i]),Math.abs(Rr[i]));if(pk<1e-4){toast('That part is silent: nothing to keep.');return}
+  const buf=ctx.createBuffer(2,L.length,sr);buf.copyToChannel(L,0);buf.copyToChannel(Rr,1);const id=addBuf(buf),lenB=buf.duration*S.bpm/60,start=Math.max(0,play.on?curDisp()-(L.length/sr+bAgo)*S.bpm/60:pos);
+  pushUndo();const cur=curT(),at=cur&&S.tracks.includes(cur)?S.tracks.indexOf(cur)+1:S.tracks.length,nt=mkTrack('audio',null,RBUF.src==='in'?'Captured input':'Captured mix');S.tracks.splice(at,0,nt);
+  nt.clips.push(mkClip({start,len:lenB,name:(RBUF.src==='in'?'Input':'Mix')+' · '+c3Fmt(buf.duration),buf:id,dur:buf.duration,gain:0,fi:0,fo:0}));selectTrack(nt.id);changed(true);toast(`Kept ${c3Fmt(buf.duration)} of sound as a clip on a new track.`)}
+/* drag across a lane: the choice is kept in real time, so it scrolls along with what it holds */
+function c3Wire(cv){const k=cv.dataset.k,ago=e=>{const r=cv.getBoundingClientRect();return clamp((r.right-e.clientX)/r.width,0,1)*RBUF.sec*1000};
+  cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();cv.setPointerCapture(e.pointerId);const now=performance.now(),t=now-ago(e);C3.dr={k,x0:e.clientX,a:t,moved:false};C3.sel[k]={a:t,b:t};capPaint()});
+  cv.addEventListener('pointermove',e=>{const D=C3.dr;if(!D||D.k!==k)return;if(Math.abs(e.clientX-D.x0)>3)D.moved=true;C3.sel[k]={a:D.a,b:performance.now()-ago(e)};C3.pt++;if(C3.pt%3===0)capPaint()});
+  const up=()=>{const D=C3.dr;if(!D||D.k!==k)return;C3.dr=null;if(!D.moved)C3.sel[k]=null;capPaint()};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  cv.addEventListener('dblclick',()=>{C3.sel[k]=null;capPaint()})}
+/* the loop runs only while the window is open: ~30 frames a second for the scroll, peaks asked for 7 times a second */
+function c3Loop(){cancelAnimationFrame(C3.raf);const f=now=>{if(!CAPP){C3.raf=0;return}C3.raf=requestAnimationFrame(f);if(document.hidden||now-C3.last<32)return;C3.last=now;
+  if(RBUF.node&&RBUF.src&&now-(C3.pq||0)>140){C3.pq=now;RBUF.node.port.postMessage({t:'peaks',b:Math.max(60,Math.min(900,Math.round((C3.sz.get('snd')||{w:300}).w/2)))})}
+  c3DrawMidi(now);c3DrawSnd(now);if((C3.pp=(C3.pp||0)+1)%15===0)capPaint()};C3.raf=requestAnimationFrame(f)}
+function c3Ctx(k){const cv=CAPP&&CAPP.querySelector(`.c3cv[data-k="${k}"]`),s=C3.sz.get(k);if(!cv||!s||!s.w)return null;const d=(devicePixelRatio||1)*(typeof ZOOM==='number'&&ZOOM>0?ZOOM:1),pw=Math.round(s.w*d),ph=Math.round(s.h*d);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,s.w,s.h);return{g,w:s.w,h:s.h}}
+function c3Grid(g,w,h,now){const sec=RBUF.sec,step=sec<=60?10:sec<=180?30:60;g.strokeStyle='rgba(255,255,255,.06)';g.lineWidth=1;g.beginPath();for(let s=step;s<sec;s+=step){const x=Math.round(w-s/sec*w)+.5;g.moveTo(x,0);g.lineTo(x,h)}g.stroke()}
+function c3Sel(g,w,h,now,k,col){const s=C3.sel[k];if(!s)return;const sec=RBUF.sec*1000,X=t=>w-(now-t)/sec*w,x0=X(Math.min(s.a,s.b)),x1=X(Math.max(s.a,s.b));g.fillStyle='rgba(0,0,0,.45)';g.fillRect(0,0,Math.max(0,x0),h);g.fillRect(x1,0,Math.max(0,w-x1),h);
+  g.fillStyle=col.replace('1)','.12)');g.fillRect(x0,0,x1-x0,h);g.fillStyle=col;g.fillRect(Math.round(x0),0,1.5,h);g.fillRect(Math.round(x1)-1,0,1.5,h)}
+function c3DrawMidi(now){const c=c3Ctx('midi');if(!c)return;const{g,w,h}=c,sec=RBUF.sec*1000,X=t=>w-(now-t)/sec*w;c3Grid(g,w,h,now);const ns=c3Notes(),held=[],t=c3Track();
+  if(t)for(const L of LIVE.values())if(L&&L.rt!=null&&L.hs&&L.hs.some(x=>x.t&&x.t.id===t.id))held.push({p:L.p,t0:L.rt,t1:now,v:L.v});
+  const all=ns.concat(held);if(!all.length){g.fillStyle='rgba(255,255,255,.28)';g.font='11px Inter,system-ui,sans-serif';g.textAlign='center';g.fillText(t?'Notes you play on '+t.name+' appear here':'Select an instrument track',w/2,h/2+4);g.textAlign='left';return}
+  let lo=127,hi=0;for(const n of all){if(n.p<lo)lo=n.p;if(n.p>hi)hi=n.p}if(hi-lo<12){const m=(hi+lo)/2;lo=Math.floor(m-6);hi=Math.ceil(m+6)}const rh=Math.max(1.5,Math.min(5,(h-8)/(hi-lo+1))),Y=p=>4+(hi-p)/(hi-lo+1)*(h-8);
+  for(const n of all){const x0=X(n.t0),x1=X(n.t1);if(x1<0)continue;g.fillStyle=n.u?'rgba(62,207,142,.35)':'rgba(62,207,142,.95)';g.fillRect(x0,Y(n.p),Math.max(2,x1-x0),rh);g.fillStyle='rgba(210,255,235,.9)';g.fillRect(x0,Y(n.p),1,rh)}
+  c3Sel(g,w,h,now,'midi','rgba(62,207,142,1)')}
+function c3DrawSnd(now){const c=c3Ctx('snd');if(!c)return;const{g,w,h}=c;c3Grid(g,w,h,now);const P=RBUF.peaks,mid=h/2;
+  if(!RBUF.src||!P||!P.length){g.fillStyle='rgba(255,255,255,.28)';g.font='11px Inter,system-ui,sans-serif';g.textAlign='center';g.fillText(RBUF.src?'Listening…':'The sound buffer is off',w/2,mid+4);g.textAlign='left';return}
+  /* the newest snapshot of peaks, slid left by the time since it came, so the waves glide instead of jumping */
+  const n=P.length,cw=w/n,sh=Math.min(cw*3,(now-(C3.ts||now))/(RBUF.sec*1000)*w),gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(255,138,128,.95)');gr.addColorStop(.5,'rgba(255,90,90,.75)');gr.addColorStop(1,'rgba(255,138,128,.95)');g.fillStyle=gr;
+  g.beginPath();g.moveTo(-sh,mid);for(let i=0;i<n;i++){const a=Math.min(1,Math.pow(P[i],.7))*(mid-3);g.lineTo(i*cw+cw/2-sh,mid-a)}g.lineTo(w,mid);for(let i=n-1;i>=0;i--){const a=Math.min(1,Math.pow(P[i],.7))*(mid-3);g.lineTo(i*cw+cw/2-sh,mid+a)}g.closePath();g.fill();
+  g.fillStyle='rgba(255,200,190,.35)';g.fillRect(0,mid-.5,w,1);const f=Math.min(1,RBUF.fill||0);if(f<1){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,0,w*(1-f),h)}c3Sel(g,w,h,now,'snd','rgba(255,110,100,1)')}
+const C3CSS=`#capPop.c3{width:540px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:12px 14px 12px;gap:10px;border-radius:14px;background:linear-gradient(180deg,#24262f,#1a1b22 60%,#17181e);border:1px solid rgba(255,255,255,.11);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 24px 60px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.4)}
+#capPop.c3 h4{gap:8px}#capPop.c3 .c3ic{width:18px;height:18px;color:#4cc9f0;flex:none}#capPop.c3 .cpq{margin-left:auto}#capPop.c3 .c3x{width:26px;min-height:26px;height:26px;padding:0;border-radius:7px;font-size:16px;line-height:1}
+#capPop.c3 .c3bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:#9aa0b2;font-size:var(--fs1)}#capPop.c3 .c3bar label{display:flex;align-items:center;gap:7px}#capPop.c3 .c3bar select{min-height:26px}
+#capPop.c3 .c3src{display:flex;align-items:center;gap:2px;margin-left:auto}#capPop.c3 .c3src>span{margin-right:6px}#capPop.c3 .c3src button{min-height:24px;padding:0 9px;font-size:var(--fs1);border-radius:6px}#capPop.c3 .c3src button.on{background:linear-gradient(#3b4560,#2c3448);border-color:#5b7cff;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 8px rgba(91,124,255,.35)}
+#capPop.c3 .c3lane{display:flex;flex-direction:column;gap:6px}#capPop.c3 .c3lh{display:flex;align-items:center;gap:8px}#capPop.c3 .c3lh b{font-weight:var(--fw6)}#capPop.c3 .c3lh small{color:#8d92a3;font-size:var(--fs1);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#capPop.c3 .c3lamp{width:7px;height:7px;border-radius:50%;flex:none;background:#3ecf8e;box-shadow:0 0 6px rgba(62,207,142,.8)}#capPop.c3 .c3lane[data-k="snd"] .c3lamp{background:#ff6a60;box-shadow:0 0 6px rgba(255,106,96,.8)}
+#capPop.c3 .c3k{margin-left:auto;min-height:28px;padding:0 12px;border-radius:8px;white-space:nowrap;font-weight:var(--fw6);background:linear-gradient(#2c2f3a,#23252e);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.4)}
+#capPop.c3 .c3k:disabled{opacity:.5}#capPop.c3 .c3lane[data-k="midi"] .c3k.lit{background:linear-gradient(#41b985,#2c8a60);border-color:#62e0a8;color:#04150d;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 0 14px rgba(62,207,142,.45)}
+#capPop.c3 .c3lane[data-k="snd"] .c3k.lit{background:linear-gradient(#ff7b70,#d9483f);border-color:#ff9d94;color:#1c0402;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 0 14px rgba(255,106,96,.45)}
+#capPop.c3 .c3well{border-radius:9px;padding:0;background:#0a0b10;box-shadow:inset 0 2px 3px rgba(0,0,0,.8),inset 0 -1px 0 rgba(255,255,255,.07),0 1px 0 rgba(255,255,255,.05);overflow:hidden}
+#capPop.c3 .c3cv{display:block;width:100%;height:78px;background:transparent;border-radius:0;cursor:crosshair;touch-action:none}#capPop.c3 .c3lane[data-k="snd"] .c3cv{height:70px}
+#capPop.c3 .c3ax{display:flex;justify-content:space-between;gap:8px;color:#6f7588;font-size:var(--fs1);margin-top:-4px}#capPop.c3 .c3ax span:nth-child(2){text-align:center;flex:1}
+#capPop.c3 #st15More{padding:0;background:none;border:0;border-top:1px solid rgba(255,255,255,.07);border-radius:0;padding-top:8px}#capPop.c3 #st15More>summary{cursor:pointer;color:#9aa0b2;font-weight:var(--fw5);font-size:var(--fs1);list-style:none}#capPop.c3 #st15More>summary::before{content:'▸ ';}#capPop.c3 #st15More[open]>summary::before{content:'▾ '}
+#capPop.c3 #st15More[open]{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}#capPop.c3 #st15More>summary{grid-column:1/3}#capPop.c3 #st15More .cprow{display:flex;flex-direction:column;gap:3px;font-size:var(--fs1);color:#9aa0b2}#capPop.c3 #st15More .cprow select{min-height:26px;width:100%}`;
+{const st=document.createElement('style');st.textContent=C3CSS;document.head.appendChild(st)}
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.shiftKey&&(e.key==='c'||e.key==='C')&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){e.preventDefault();capMidi()}});
 /* the master buffer starts by itself once audio is running (it needs no permission); the input only after you choose it */
 setInterval(()=>{if(UI.retroOn===false||RBUF.src||RBUF.starting||!ctx||ctx.state!=='running'||CHILD)return;const s=UI.retroSrc||'master';if(s==='in'){if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'microphone'}).then(r=>{if(r.state==='granted')capListen('in')}).catch(()=>{});return}capListen('master')},2500);
@@ -15323,6 +15430,7 @@ const UPD={r:null,busy:'',notes:null,ready:null,autoT:0,msg:'',seq:0};
 function updCmp(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0?1:-1}return 0}
 const updV=v=>String(v||'').replace(/^(\d+\.\d+)\.0$/,'$1');
 async function updGet(url,ms){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms||12000);try{const r=await fetch(url,{cache:'no-store',signal:ac.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){if(ac.signal.aborted){const x=new Error('timeout');x.timeout=true;throw x}throw e}finally{clearTimeout(tm)}}
+window.updGet=updGet;/* task UPD2: rnGetAny (a later script block) calls it; the release list was always empty without this */
 async function updLook(){const D=window.audiolabDesktop,at=Date.now();
   if(D&&D.updateCheck){try{const r=await Promise.race([D.updateCheck({download:false}),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),45000))]);return Object.assign({shell:'new'},r)}catch(e){return{shell:'new',status:'error',reason:'timeout',installed:VERSION,at}}}
   const shell=D?'old':'web';let m=null,err=null;try{m=await rnGetAny(UPDU.man,'?t='+at,12000)}catch(e){err=e}
@@ -15334,7 +15442,7 @@ async function updLook(){const D=window.audiolabDesktop,at=Date.now();
   if(m.minShell&&appV&&updCmp(m.minShell,appV)>0)return Object.assign({status:'needs-app',app:appV},base);
   return Object.assign({status:'available',app:appV},base)}
 /* what is new: the first line of each release's commit message ("v0.172: ...") */
-async function updNotes(){if(UPD.notes)return UPD.notes;try{const L=await rnGetAny(UPDU.com,'',10000),out=[];for(const c of L){const m=/^v(\d+\.\d+)\s*[:\-]\s*(.+)/.exec(((c.commit&&c.commit.message)||'').split('\n')[0]);if(m&&!out.some(o=>o.v===m[1]))out.push({v:m[1],t:m[2]})}UPD.notes=out}catch(e){UPD.notes=[]}return UPD.notes}
+async function updNotes(){if(UPD.notes)return UPD.notes;try{const L=await rnGetAny(UPDU.com,'',10000),out=[];for(const c of L){const m=/^v(\d+\.\d+)(?:\s*\([^)]*\))?\s*[:\-]\s*(.+)/.exec(((c.commit&&c.commit.message)||'').split('\n')[0]);if(m&&!out.some(o=>o.v===m[1]))out.push({v:m[1],t:m[2]})}UPD.notes=out}catch(e){UPD.notes=[]}return UPD.notes}
 function updAgo(t){if(!t)return'never';const s=(Date.now()-t)/1000;if(s<50)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return new Date(t).toLocaleDateString()}
 function updLast(){try{return +localStorage.getItem('al-upd-at')||0}catch(e){return 0}}
 function updClose(){const d=document.getElementById('updDlg');if(d)d.remove();document.removeEventListener('keydown',updKey,true)}
@@ -20433,7 +20541,7 @@ function pm3cList(w,ms){const n=ms.childElementCount;let L=PM3C.L;
     for(const q of PM3C.obs)if(!q.isConnected){PM3C.obs.delete(q);q._pm3cO=0;try{PM3C.ro.unobserve(q)}catch(e){}}}
   return L}
 function pm3cResized(p,g){if(!PM3C.on())return g.pw!==p.clientWidth;
-  if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es)e.target._pm3cD=1});
+  if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target,r=e.contentRect;if(UI.pcuL1===false||t._pm3cW==null||Math.abs(r.width-t._pm3cW)>=.5||Math.abs(r.height-t._pm3cH)>=.5){t._pm3cW=r.width;t._pm3cH=r.height;t._pm3cD=1}}});/* task PCU 13: only a real size change */
   if(!p._pm3cO){p._pm3cO=1;PM3C.obs.add(p);PM3C.ro.observe(p);return true}
   if(p._pm3cD){PM3C.geo++;return true}return false}
 {const _ps=w9PanSync;w9PanSync=function(){PM3C.gen++;return _ps.apply(this,arguments)}}
@@ -22075,14 +22183,14 @@ async function vaiMakeUI(name,from,x,sr){if(VAI.busy){toast('Wait for the curren
    It never opens while something plays, records or exports: then only a small badge at the top right shows (it opens the window), and the
    window opens by itself once the sound has stopped for a moment. "Later" is remembered per version (al-upd-later): that version then only
    shows the badge. The window takes no keys except Escape, and folds into the badge if playback starts while it is open. */
-const UYWLOGO='data:image/webp;base64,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';
+const UYWLOGO='data:image/webp;base64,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';
 const UYW={i:null,open:false,ob:false,wait:0,fold:0,closed:'',rel:null,appV:'',pic:null};
 const UYW_ICON='0.203';   /* the desktop app whose icon changed (task V): older Mac apps get the log-out note when they are replaced */
 const uywK=i=>i?i.kind+':'+(i.kind==='app'?(i.stage||'needed'):'')+':'+i.to:'';
 function uywLater(){try{return localStorage.getItem('al-upd-later')||''}catch(e){return''}}
 function uywBusy(){try{if(play.on||REC.on)return true;if(typeof BUSYN!=='undefined'&&BUSYN>0)return true;const g=document.getElementById('exGo');return!!(g&&g.disabled)}catch(e){return false}}
 /* the logo: the icon in use (desktop app: its icon folder; browser: the picker pictures), else the built-in Ocean Yellow */
-async function uywPic(){if(UYW.pic!=null)return UYW.pic;let src='';try{const h=typeof apicHost==='function'&&apicHost();
+async function uywPic(){return'';if(UYW.pic!=null)return UYW.pic;let src='';try{const h=typeof apicHost==='function'&&apicHost();
   if(h&&typeof h.listAppIcons==='function'){const r=await h.listAppIcons();if(r&&r.current&&r.current!==(r.default||APIC_DEF)&&r.base)src=r.base+'thumb/'+r.current+'.png'}
   else if(!h){const id=localStorage.getItem(APIC_KEY);if(id&&id!==APIC_DEF&&/^[a-z0-9-]+$/.test(id))src=APIC_WEB+'thumb/'+id+'.png'}}catch(e){}
   return UYW.pic=src}
@@ -22104,10 +22212,11 @@ function uywWait(){clearInterval(UYW.wait);let q=0;UYW.wait=setInterval(()=>{if(
   if(uywBusy()){q=0;return}if(++q>=3){clearInterval(UYW.wait);const k=uywK(UYW.i);if(uywLater()!==k&&UYW.closed!==k)uywOpen(false)}},500)}
 async function uywOpen(byUser){if(!UYW.i)return;if(!byUser&&uywBusy()){uywWait();return}
   let m=document.getElementById('uywM');
-  if(!m){m=document.createElement('div');m.id='uywM';m.innerHTML='<div class="uyww" role="dialog" aria-modal="true" aria-labelledby="uywT"><button type="button" class="uywx" data-uy="x" title="Close (Esc). The update stays ready: the badge at the top right opens this again." aria-label="Close">✕</button><div class="uywlogo"></div><div class="uywbody"></div></div>';document.body.appendChild(m);
+  if(!m){m=document.createElement('div');m.id='uywM';m.innerHTML='<div class="uyww" role="dialog" aria-modal="true" aria-labelledby="uywT"><i class="updwm" aria-hidden="true"></i><button type="button" class="uywx" data-uy="x" title="Close (Esc). The update stays ready: the badge at the top right opens this again." aria-label="Close">✕</button><div class="uywlogo"></div><div class="uywbody"></div></div>';document.body.appendChild(m);
     m.addEventListener('click',e=>{const b=e.target.closest('[data-uy]');if(b){uywAct(b.dataset.uy);return}const r=e.target.closest('.uywrl li');if(r){r.classList.toggle('open');return}if(e.target===m)uywClose()});
     document.addEventListener('keydown',uywKey,true)}
   UYW.open=true;UYW.ob=uywBusy();uywBadge(false);uywPaint();
+  if(!UYW.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){UYW.lsp=true;try{LSP_HOOKS.material('#uywM .uyww','matte');LSP_HOOKS.room({sel:'#uywM .uyww',lit:'button.pri'})}catch(e){}}
   const src=await uywPic();const l=m.querySelector('.uywlogo');if(l&&l.dataset.s!==src){l.dataset.s=src;l.innerHTML=uywLogo(src)}
   if(D_()&&!UYW.appV){try{UYW.appV=String(await window.audiolabDesktop.version()||'');uywPaint()}catch(e){}}
   clearInterval(UYW.fold);UYW.fold=setInterval(()=>{if(!UYW.open){clearInterval(UYW.fold);return}const b=uywBusy();if(b&&!UYW.ob)uywClose(true);else if(!b)UYW.ob=false},400)}
@@ -22120,9 +22229,8 @@ function uywPaint(){const m=document.getElementById('uywM');if(!m||!UYW.i)return
   const appV=updV(i.app||UYW.appV||''),from=updV(app?(i.stage==='ready'&&appV?appV:i.from):i.from),to=updV(i.to);
   const B=(k,t,tip,pri)=>`<button type="button" data-uy="${k}"${pri?' class="pri"':''} title="${esc(tip)}">${t}</button>`;
   let title,sub,steps=[],btn=[],note='';
-  if(!app){title=`Fortuan 4:2:1 ${esc(to)} is ready`;sub='The new version is downloaded and checked.';
-    steps=['Restart now: Fortuan 4:2:1 saves your open projects, restarts its window in about a second and opens them again as they were.','Later: keep working. The new version starts the next time you open Fortuan 4:2:1.'];
-    btn=[B('later','Later','Keep working. The new version starts the next time you open Fortuan 4:2:1. This window does not open again for this version.'),B('go','Restart now','Save the open projects and restart with version '+to,1)]}
+  if(!app){title='New update available';sub='Your open songs are saved and come back as they were.';steps=null;
+    btn=[B('later','Later','Keep working. The new version starts the next time you open Fortuan 4:2:1. This window does not open again for this version.'),B('go','Update now','Save everything in the background, restart with version '+to+' and open your songs again',1)]}
   else if(!mac&&i.auto&&i.stage==='ready'){title=`The new Fortuan 4:2:1 app ${esc(to)} is ready`;sub='The new desktop app is downloaded. Installing it replaces this app.';
     steps=['Restart and install: Fortuan 4:2:1 saves your open projects, closes, installs the new app and opens again.','Later: it installs by itself the next time you quit Fortuan 4:2:1.'];
     btn=[B('later','Later','It installs by itself the next time you quit Fortuan 4:2:1. This window does not open again for this version.'),B('install','Restart and install','Save the open projects, close Fortuan 4:2:1, install the new app and open it again',1)]}
@@ -22134,19 +22242,19 @@ function uywPaint(){const m=document.getElementById('uywM');if(!m||!UYW.i)return
       :['Download the installer (the Setup .exe file) from the Releases page.','Quit Fortuan 4:2:1 and run the installer.','Open Fortuan 4:2:1 again. Your projects, settings and sounds are kept.'];
     if(mac&&(!appV||updCmp(appV,UYW_ICON)<0))note='The new app has a new icon. If the Dock, Finder or Launchpad still shows the old one after you replace the app, log out of your Mac and log in again (or restart it).';
     btn=[B('later','Later','Remind me with the badge only. This window does not open again for this version.'),B('dl','Download the new app','Open the Releases page to download the new app',1)]}
-  const notes=String(i.notes||'').trim(),R=Array.isArray(UYW.rel)?UYW.rel:[];
-  const rel=R.filter(n=>updCmp(n.v,i.to)<=0).slice(0,5);
+  const notes=String(i.notes||'').trim();if(!steps&&!UYW.rel){try{uywRel()}catch(e){}}
   m.querySelector('.uywbody').innerHTML=`<h3 id="uywT">${title}</h3><p class="uywsub">${esc(sub)}</p>
     <div class="uywv" title="The version you have now and the new one"><span><small>You have</small><b>${esc(from||'?')}</b></span><i aria-hidden="true">→</i><span class="new"><small>New</small><b>${esc(to)}</b></span></div>
-    <div class="uywsc">${notes?(()=>{/* task HF1: newest first (update-notes.txt has the newest line on top), at most 8 */const L=notes.split(/\n+/).map(x=>x.trim()).filter(Boolean),sh=L.slice(0,8);return`<div class="uywsec"><h5>What is new</h5><ul class="uywnl">${sh.map(x=>`<li>${esc(x)}</li>`).join('')}${L.length>sh.length?`<li class="more">and ${L.length-sh.length} earlier change${L.length-sh.length>1?'s':''}</li>`:''}</ul></div>`})():''}
-    ${rel.length?`<div class="uywsec"><h5>Recent releases</h5><ul class="uywrl">${rel.map(x=>`<li title="Click to read all of it"><b>${esc(x.v)}</b><span>${esc(x.t)}</span></li>`).join('')}</ul></div>`:''}
-    <div class="uywsec"><h5>What to do</h5><ol class="uywst">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>${note?`<p class="uywnote" title="macOS keeps a copy of app icons and sometimes shows the old one until you log in again">${esc(note)}</p>`:''}</div></div>
+    <div class="uywsc">${!steps?(()=>{/* task UPD2: every change from the version you have up to the new one, newest first (several versions can be skipped) */const R=Array.isArray(UYW.rel)?UYW.rel:[],cl=x=>String(x||'').trim().replace(/^\(task [^)]*\)\s*:?\s*/i,'').replace(/\.$/,''),L=R.filter(n=>updCmp(n.v,from)>0&&updCmp(n.v,i.to)<=0).slice(0,40).map(n=>[n.v,cl(n.t)]).filter(x=>x[1]);
+      const sh=L.length?L:notes.split(/\n+/).map(x=>cl(x.trim().replace(/^v?\d+(\.\d+)+:?\s*/,''))).filter(Boolean).slice(0,3).map(x=>['',x]);
+      return sh.length?`<div class="uywsec"><h5>${L.length>1?'New since '+esc(from)+' · '+L.length+' changes':'New'}</h5><ul class="uywnl">${sh.map(x=>`<li>${x[0]?'<b>'+esc(x[0])+'</b> ':''}${esc(x[1])}</li>`).join('')}</ul></div>`:''})():''}
+    ${steps?`<div class="uywsec"><h5>What to do</h5><ol class="uywst">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>${note?`<p class="uywnote" title="macOS keeps a copy of app icons and sometimes shows the old one until you log in again">${esc(note)}</p>`:''}</div>`:''}</div>
     <div class="uywb">${btn.join('')}</div>`}
 async function uywAct(k){const i=UYW.i,D=D_();if(!i)return;
   if(k==='x'){uywClose();return}
   if(k==='later'){try{localStorage.setItem('al-upd-later',uywK(i))}catch(e){}uywClose();return}
   if(uywBusy()){toast('Stop playback, recording or the export first.');return}
-  if(k==='go'){if(!D||!D.applyUpdate){toast('Restart Fortuan 4:2:1 to use the new version.',{upd:1});return}uywBusyBtn('go','Restarting…');if(!(await updApply(i.to,false))){uywBusyBtn('go','Restart now',1);toast('The update could not be started. Try again, or restart Fortuan 4:2:1.',{upd:1})}return}
+  if(k==='go'){if(!D||!D.applyUpdate){toast('Restart Fortuan 4:2:1 to use the new version.',{upd:1});return}uywBusyBtn('go','Updating…');if(!(await updApply(i.to,false))){uywBusyBtn('go','Update now',1);toast('The update could not be started. Try again, or restart Fortuan 4:2:1.',{upd:1})}return}
   if(k==='install'){if(!D||!D.installApp){toast('Quit Fortuan 4:2:1 to install the new app.');return}uywBusyBtn('install','Closing…');try{window.audiolabHost.beforeReload()}catch(e){}try{await D.installApp()}catch(e){uywBusyBtn('install','Restart and install',1)}return}
   if(k==='dl'){try{if(D&&D.updateApp){const w=await D.updateApp();if(w==='auto'){UYW.i=Object.assign({},i,{auto:true,stage:'needed'});uywPaint()}}else window.open(UPDU.rel,'_blank')}catch(e){window.open(UPDU.rel,'_blank')}}}
 function uywBusyBtn(k,t,on){const b=document.querySelector('#uywM [data-uy="'+k+'"]');if(b){b.textContent=t;b.disabled=!on}}
@@ -22521,6 +22629,10 @@ function akResolve(){let n=0;for(const t of S.tracks)for(const c of t.clips)if(c
 function akCommit(items){const mp=new Map(),au=items.filter(it=>!it.c.notes&&it.t.kind==='inst');for(const it of items){if(it.c.notes&&it.t.kind==='audio'){const srcT=S.tracks[it.ti]||it.t;it.t.clips=it.t.clips.filter(q=>q!==it.c);const na=akBounceInto(it.t,it.c,srcT);mp.set(it.c.id,na.id);it.c=na}}
   if(mp.size){const m=i=>mp.get(i)||i;if(SELCS.size)SELCS=new Set([...SELCS].map(m));if(selC)selC=m(selC);toast('Bouncing '+mp.size+' MIDI clip'+(mp.size>1?'s':'')+' to audio…')}if(au.length)a2dCommit(au);return mp.size+au.length}
 /* right-drag: a rectangle that selects every clip it touches, also partly (Shift adds to the selection); Alt+right-drag keeps the old range box */
+/* task RSL: right-drag select follows Ctrl live. Ctrl (withClips) = time range over the rows (SELR, partial clips); no Ctrl = box marquee. Pressing or releasing Ctrl mid-drag switches mode at once. */
+function rsStep(x,y,fr){const R=RS;if(!R||R.fake)return;R.px=x;R.py=y;if(!R.alt){akMarq(x,y);return}const b=V.x+(x-X0)/V.ppb,i=clamp(trackAt(y-AY+V.y),0,S.tracks.length-1),b0=Math.max(0,snapA(Math.min(R.b0,b),fr)),b1=Math.max(b0+.0625,snapA(Math.max(R.b0,b),fr));SELR={b0,b1,r0:R.r0,r1:i};SELCS.clear();for(const t of rowsOf(R.r0,i))for(const c of t.clips)if(c.start>=b0-1e-6&&c.start+c.len<=b1+1e-6)SELCS.add(c.id);selC=null;dirty=true}
+function rsFollow(al){const R=RS;if(!R||R.fake||!R.moved||R.alt===al)return false;R.alt=al;if(al){R.rect=null;if(R.psb!==undefined){PSEL.set=new Set(R.psb?R.psb.set:[]);PSEL.ids=R.psb&&R.psb.ids.size?R.psb.ids:null;R.psb=undefined}}else SELR=null;return true}
+for(const ty of['keydown','keyup'])window.addEventListener(ty,e=>{if(!RS||RS.fake||!RS.moved||e.repeat||!/^(Control|Alt)$/.test(e.key))return;if(rsFollow(uvAk('withClips',e)))rsStep(RS.px,RS.py,e.shiftKey)},true);
 function akMarq(x,y){const R=RS;R.px=x;R.py=y;const ax=X0+(R.b0-V.x)*V.ppb,ay=AY+R.yc0-V.y,x0=Math.min(ax,x),x1=Math.max(ax,x),y0=Math.min(ay,y),y1=Math.max(ay,y);R.rect={x0,y0,x1,y1};
   const ids=new Set(R.sh?R.base:[]);S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;for(const c of t.clips){const G=clipGeom(i,c);if(G.x<=x1&&G.x+G.w>=x0&&G.y<=y1&&G.y+G.h>=y0)ids.add(c.id)}});
   SELR=null;if(ids.size>1){SELCS=ids;selC=[...ids][0]}else{SELCS.clear();selC=ids.size?[...ids][0]:null}uvAMarq(R);dirty=true;if(!AKA)AKA=requestAnimationFrame(akAuto)}
@@ -25148,6 +25260,14 @@ function gleApply(){let lv=gleLevel();const B=document.body.classList;
 gbOn=function(){return GLE.on};
 {const _fp=fxPic;fxPic=function(el){if(el&&(el.id==='tr'||el.id==='hglass'))return GLE.on&&!el.classList.contains('glsol');return _fp.apply(this,arguments)}}
 {const _gl=gbLayout;gbLayout=function(){try{gleSync()}catch(e){}const r=_gl.apply(this,arguments);/* again after the layout: which edges are free depends on what was cut away */try{if(GLE.on)gleSync()}catch(e){}return r}}
+/* task PCU 14: the glass layout check runs only when something it depends on changed */
+const PCUGL={s:'',t:0,r:false,n:0,f:0,ro:null,seen:new WeakSet(),skip:0};
+function pcuGlSig(){if(!PCUGL.ro&&typeof ResizeObserver==='function')PCUGL.ro=new ResizeObserver(()=>{PCUGL.n++});
+ if(PCUGL.ro)for(const e of[arr,GLE.cv,...GLIDS.map(i=>document.getElementById(i)),document.getElementById('fx')])if(e&&!PCUGL.seen.has(e)){PCUGL.seen.add(e);try{PCUGL.ro.observe(e)}catch(x){}}
+ return [innerWidth,innerHeight,ZOOM,document.body.className,UI.tracksRight?1:0,S.tracks.length,GLE.on?1:0,GLE.lv,PCUGL.n].join('|')}
+{const _l=gbLayout;gbLayout=function(){if(UI.pcuGl!==false&&!PCUGL.f){const n=performance.now(),s=pcuGlSig();if(s===PCUGL.s&&n-PCUGL.t<1500){PCUGL.skip++;return PCUGL.r}PCUGL.s=s;PCUGL.t=n}
+  const r=_l.apply(this,arguments);PCUGL.r=r;return r}}
+{const _c=gbCopy;gbCopy=function(fast){if(fast)return _c.apply(this,arguments);PCUGL.f=1;try{return _c.apply(this,arguments)}finally{PCUGL.f=0;if(UI.pcuGl!==false){PCUGL.s=pcuGlSig();PCUGL.t=performance.now()}}}}
 /* live edge light for windows, sheets and menus: it used to read the blurred picture. Now it reads a tiny copy of the arrangement, made only while such a panel is open (at most 11 times a second).
    The docked panels get their rim light from the engine. */
 function elTick(){EL.t=performance.now();const f=fxGet(),e=(UI.edge??0)/100;if(!f.edge||e<=0||document.hidden||arr.width<8||arr.height<8){elClear();return}
@@ -37760,7 +37880,7 @@ const ST15={done:false,
   ['capMax','Look back at most',[[1,'1 minute'],[5,'5 minutes'],[30,'30 minutes']],5],
   ['capQ','Quantize the capture',[[0,'Off: keep my timing'],[.25,'1/16 notes'],[.5,'1/8 notes'],[1,'1/4 notes']],0],
   ['capPlace','Place it',[['played','Where I played it'],['playhead','At the playhead']],'played'],
-  ['buf','Sound buffer keeps',[[30,'30 seconds'],[60,'60 seconds'],[120,'120 seconds']],60]],
+  ['buf','Sound buffer keeps',[[30,'30 seconds'],[60,'1 minute'],[120,'2 minutes'],[180,'3 minutes'],[300,'5 minutes']],60]],
  val(k){if(k==='buf')return String(RBUF.sec);if(k==='capPlace')return UI.capPlace==='playhead'?'playhead':'played';const d=ST15.CAP.find(r=>r[0]===k)[3],v=UI[k];return String(v==null?d:v)},
  rows(){return ST15.CAP.map(([k,l,o])=>'<div class="cprow"><span>'+l+'</span><select data-st15cap="'+k+'">'+o.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')+'</select></div>').join('')},
  set(k,v){if(k==='buf'){capSetSec(+v);return}UI[k]=k==='capPlace'?v:+v;try{saveUI()}catch(e){}try{capPaint()}catch(e){}},
@@ -41614,8 +41734,8 @@ function pfbTick(){PFB.raf=0;const d=typeof p1pDev==='function'?p1pDev():null;
       for(let i=0;i<4;i++)pfbPlace(i,PFB.els[i])}
     else for(let i=0;i<4;i++){const b=PFB.box[i],T=PFB.els[i];if(T&&b&&!b.isConnected)pfbPlace(i,T)}}
   catch(e){console.error('Fortuan 4:2:1 Push focus',e);pfbHide()}
-  PFB.raf=requestAnimationFrame(pfbTick)}
-function pfbKick(){clearTimeout(PFB.to);PFB.to=0;if(!PFB.raf)PFB.raf=requestAnimationFrame(pfbTick)}
+  PFB.raf=(window.pcuFirst||requestAnimationFrame)(pfbTick)}
+function pfbKick(){clearTimeout(PFB.to);PFB.to=0;if(!PFB.raf)PFB.raf=(window.pcuFirst||requestAnimationFrame)(pfbTick)}
 setTimeout(pfbKick,1500);
 /* end of task PFB */
 /* the Push 1 block on the page: the brightness sliders, grouped */
@@ -54107,7 +54227,7 @@ function ufScCols(){const now=performance.now();if(UFS.col&&now-UFS.colAt<1500)r
 /* the canvas of one header pan: as large as the dial, its centre at the dial's centre (viewBox 0 0 48 28, centre 24,24) */
 function ufScGeo(p){const sv=p.querySelector('.hpd svg')||p.querySelector('svg');if(!sv)return null;
   /* task PNW 2: a PNS screen (the track pan screen) fills its box by CSS, sized from layout (no measured boxes, so zoom, pinch and late styles can't leave it small or off-centre) */
-  if(p.matches('.hdr .zw>.lfpw:not(.lfpf)')){const pw=p.clientWidth,ph=p.clientHeight;if(pw<8||ph<4)return null;
+  if(p.matches('.hdr .zw>.lfpw:not(.lfpf)')){const pw=p._pcw!=null&&UI.pcuSc!==false?p._pcw:p.clientWidth,ph=p._pch!=null&&UI.pcuSc!==false?p._pch:p.clientHeight;if(pw<8||ph<4)return null;
     let cv=p._ufsc;if(!cv||!cv.isConnected){cv=document.createElement('canvas');cv.className='ufsc';cv.setAttribute('aria-hidden','true');p.prepend(cv);p._ufsc=cv;p._ufg=null}
     const w=pw-4,h=ph-2,k='pns'+w+'x'+h;let g=p._ufg;if(g&&g.k===k)return g;
     const s=Math.min(w/48,h/28),d=Math.min(2,devicePixelRatio||1)*(ZOOM||1);
@@ -54138,11 +54258,20 @@ function ufScDraw(p,g,L,R,n,col,fadeOnly){const c=g.cv.getContext('2d'),C=ufScCo
 function ufScClear(p){const g=p._ufg;if(!g||!g.cv)return;const c=g.cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,g.cv.width,g.cv.height)}
 /* task PNW 3: true while 421Thalamus sends this track's own samples (not the peak/RMS rebuild, which draws as a needle) */
 function ufScReal(id){try{const sn=typeof NBM==='object'&&NBM&&NBM.ts&&(NBM.ts.get(id)||NBM.ts.get(+id));return !!(sn&&sn.L&&sn.L.length&&performance.now()-sn.at<160)}catch(e){return false}}
+/* task PCU 12: which header pans are on screen, and their sizes, without reading boxes in the tick */
+const PCUSC={io:null,ro:null,H:null,vis:new Set(),seen:new WeakSet()};
+function pcuScVis(H){if(UI.pcuSc===false||typeof IntersectionObserver!=='function'||typeof ResizeObserver!=='function')return null;
+ if(PCUSC.H!==H){try{PCUSC.io&&PCUSC.io.disconnect();PCUSC.ro&&PCUSC.ro.disconnect()}catch(e){}PCUSC.H=H;PCUSC.vis=new Set();PCUSC.seen=new WeakSet();
+  PCUSC.io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting&&e.boundingClientRect.width>0)PCUSC.vis.add(e.target);else PCUSC.vis.delete(e.target)}},{root:H});
+  PCUSC.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target;t._pcw=t.clientWidth;t._pch=t.clientHeight}})}
+ for(const p of PCUSC.vis)if(!p.isConnected)PCUSC.vis.delete(p);return PCUSC.vis}
+function pcuScWatch(p){if(PCUSC.seen.has(p))return;PCUSC.seen.add(p);try{PCUSC.io.observe(p);PCUSC.ro.observe(p)}catch(e){}}
+const PCUPN={t:0};/* task PCU 13 */
 function ufScTick(){try{if(document.hidden||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H)return;/* every height: the pan shows at every height since UF2 */
   const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys)&&(web||nb);
   if(!go&&!UFS.on)return;/* idle: nothing at all */
-  const hr=H.getBoundingClientRect();let any=false;UFS.n=0;
-  for(const p of H.querySelectorAll('.zw>.lfpw')){const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue;const N=NODES.get(p.dataset.id);
+  let any=false;UFS.n=0;const PV=pcuScVis(H);let hr=null;
+  for(const p of H.querySelectorAll('.zw>.lfpw')){if(PV){pcuScWatch(p);if(!PV.has(p))continue}else{if(!hr)hr=H.getBoundingClientRect();const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue}const N=NODES.get(p.dataset.id);
     const g=ufScGeo(p);if(!g)continue;const col=ufScCols().ink;
     if(go&&N&&N.aL&&N.aR&&(!nb||ufScReal(p.dataset.id))){/* task PNW 3 */const B=UFS.b||(UFS.b=[new Float32Array(512),new Float32Array(512)]);N.aL.getFloatTimeDomainData(B[0]);N.aR.getFloatTimeDomainData(B[1]);
       const n=Math.min(N.aL.fftSize||512,512);let e=0;for(let i=0;i<n;i++)e+=Math.abs(B[0][i])+Math.abs(B[1][i]);
@@ -54182,6 +54311,7 @@ try{window.UF_HOOKS=window.UF_HOOKS||{};window.UF_HOOKS.scope=()=>({on:!!UFS.on,
  function pnsN(w){const n=w.querySelector('.hpd .hpn');if(!n)return;const x=+n.getAttribute('x2');if(!isFinite(x))return;const v=Math.asin(Math.max(-1,Math.min(1,(x-24)/15)))/Math.PI+.5;w.style.setProperty('--pn',v.toFixed(4));const sl=w.parentElement&&w.parentElement.querySelector(':scope>.lfps');if(sl){sl.classList.toggle('pnsR',v>.502);sl.classList.toggle('pnsL',v<.498)}}
  function pnsLay(){const H=document.getElementById('hdrin');if(!H)return;let ch=false;{const hw=(1/Math.max(1,(window.devicePixelRatio||1)*(typeof ZOOM==='number'&&ZOOM>0?ZOOM:1))).toFixed(4)+'px';if(H.style.getPropertyValue('--pnsHw')!==hw)H.style.setProperty('--pnsHw',hw)}/* task PNW */
   const WS=H.querySelectorAll('.hdr .zw>.lfpw:not(.lfpf)'),RD=UI.pr4Pns===false?null:new Map();/* task PR4: all measuring first, in one layout, before the loop writes anything (was one forced layout and one style recalc per header) */
+  if(RD&&UI.pcuL1!==false)for(const w of WS)if(!seen.has(w)){seen.add(w);w.insertAdjacentHTML('beforeend','<i class="pnsC"></i><i class="pnsP"></i>');const n=w.querySelector('.hpd .hpn');if(n)new MutationObserver(()=>pnsN(w)).observe(n,{attributes:true,attributeFilter:['x2']})}/* task PCU 15: all new headers first, then one measuring pass */
   if(RD)for(const w of WS){if(!seen.has(w))continue;const o={ow:w.offsetWidth};if(o.ow){const sv=w.querySelector('.hpd svg');if(sv)o.b=sv.getBoundingClientRect()}RD.set(w,o)}
   for(const w of WS){const zw=w.parentElement,sl=zw.querySelector(':scope>.lfps');
    if(!seen.has(w)){seen.add(w);w.insertAdjacentHTML('beforeend','<i class="pnsC"></i><i class="pnsP"></i>');const n=w.querySelector('.hpd .hpn');if(n)new MutationObserver(()=>pnsN(w)).observe(n,{attributes:true,attributeFilter:['x2']})}
@@ -54204,11 +54334,82 @@ try{window.UF_HOOKS=window.UF_HOOKS||{};window.UF_HOOKS.scope=()=>({on:!!UFS.on,
  addEventListener('pointerdown',e=>{const w=e.target&&e.target.closest&&e.target.closest('#hdrin .hdr .zw>.lfpw:not(.lfpf)');if(w&&w.dataset.id)pnsGSet(w.dataset.id)},true);
  for(const t of ['pointerup','pointercancel'])addEventListener(t,()=>{if(pnsG)pnsGSet(null)},true);
  function start(){const H=document.getElementById('hdrin');if(!H){setTimeout(start,500);return}
-  new MutationObserver(ms=>{for(const m of ms){const t=m.target;if(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr')))){soon();return}if(m.type==='attributes'&&t===H){soon();return}}}).observe(H,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+  new MutationObserver(ms=>{const lazy=UI.pcuL1!==false;let cls=false;for(const m of ms){const t=m.target;if(m.type==='childList'&&(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr'))))){soon();return}if(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr')))){if(!lazy){soon();return}cls=true}}/* task PCU 13: class-only changes at most every 150 ms */if(cls&&!PCUPN.t)PCUPN.t=setTimeout(()=>{PCUPN.t=0;soon()},150)}).observe(H,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   new ResizeObserver(soon).observe(H);soon()}
  window.PNS_HOOKS={lay:pnsLay};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start()})();
 /* ===== end of task PNS ===== */
+/* ===== task SSE (Ilja, 11 Dec 2026, 04:51): ONE stereoscope engine for every track pan, in the track headers and in the Mixer. Ilja: "a lot of
+   the pan screens are still showing the old pan ... redo a new stereoscope that goes reasonably wide ... keep the hairline in the middle, the
+   screen look ... a single stereoscope engine ... it only has to render once ... the same stereoscope is mirrored on the tracks ... the
+   stereoscope on the mixer will be the same screen-like rectangle."
+   - Every header uses the screen (Track controls' Pan control choice and the small/huge variants are gone: one look at every height), and every
+     Mixer channel's pan is the same screen (the Mixer's pan style menu and the old field behind the dials are gone).
+   - The engine (sseTick, about 20 times a second, only while something sounds) reads each shown track's samples ONCE, draws its picture ONCE
+     into a small offscreen canvas, and copies that picture (one drawImage) into the header screen and the Mixer screen of that track.
+     Old drawers off: UF3's header goniometer (ufScTick) and the Mixer's field (w9PanTick).
+   - The picture: across = where the sound is (hard left at the left edge, mono in the middle, hard right at the right edge; out of phase past
+     the edges, in red); up = how loud (soft auto gain). A short afterglow. A silent track fades once and is then left alone.
+   - With 421Thalamus playing, only the track's real samples are drawn (ufScReal, task PNW 3). SSE_HOOKS.stat() for tests. ===== */
+const SSE={c:new Map(),W:160,H:40,on:false,n:{draw:0,copy:0,read:0},t:0,b:null};
+function sseOff(id){let E=SSE.c.get(id);if(!E){const cv=document.createElement('canvas');cv.width=SSE.W;cv.height=SSE.H;E={cv,x:cv.getContext('2d'),pk:0,q:9,live:false};SSE.c.set(id,E)}return E}
+/* one frame of one track's picture, into its offscreen canvas */
+function sseDraw(E,L,R,n,col){const x=E.x,W=SSE.W,H=SSE.H;x.globalCompositeOperation='destination-out';x.fillStyle=L?'rgba(0,0,0,.42)':'rgba(0,0,0,.5)';x.fillRect(0,0,W,H);x.globalCompositeOperation='source-over';
+  if(!L)return;let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i])+Math.abs(R[i]);if(a>pk)pk=a}E.pk=Math.max(pk,E.pk*.9);const gn=1/Math.max(.02,E.pk),st=Math.max(1,n>>8),cx=W/2,hw=W/2-3,top=3,hh=H-6;
+  for(let pass=0;pass<2;pass++){x.fillStyle=pass?'#ff4d6d':col;x.globalAlpha=pass?.8:.72;
+    for(let i=0;i<n;i+=st){const l=L[i],r=R[i];let m=(l+r)*.7071,s=(r-l)*.7071;if(m<0){m=-m;s=-s}const a=m+Math.abs(s);if(a<1e-5)continue;const d=s/a,out=Math.abs(d)>.5;if(out!==!!pass)continue;
+      const px=cx+Math.max(-1,Math.min(1,d*2))*hw,py=top+hh-Math.min(1,a*gn*.92)*hh;x.fillRect(px-1.3,py-1.3,2.6,2.6)}}
+  x.globalAlpha=1}
+/* a Mixer channel's screen canvas */
+function sseMxCv(p){let cv=p._ssec;if(!cv||!cv.isConnected){cv=document.createElement('canvas');cv.className='ssec';cv.setAttribute('aria-hidden','true');p.prepend(cv);p._ssec=cv;p._sseg=null}
+  const w=cv.clientWidth,h=cv.clientHeight;if(w<4||h<4)return null;let g=p._sseg;if(g&&g.w===w&&g.h===h)return g;const d=Math.min(2,devicePixelRatio||1)*(ZOOM||1),W=Math.max(1,Math.round(w*d)),H=Math.max(1,Math.round(h*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}g={w,h,cv,c:cv.getContext('2d')};p._sseg=g;return g}
+/* the pan line and centre hairline of a Mixer screen (the header's come from task PNS) */
+function sseMxDecor(p){if(p._ssed)return;const n=p.querySelector('.hpn');if(!n)return;p._ssed=1;p.insertAdjacentHTML('beforeend','<i class="pnsC"></i><i class="pnsP"></i>');
+  const up=()=>{const x=+n.getAttribute('x2');if(isFinite(x))p.style.setProperty('--pn',(Math.asin(Math.max(-1,Math.min(1,(x-24)/15)))/Math.PI+.5).toFixed(4))};new MutationObserver(up).observe(n,{attributes:true,attributeFilter:['x2']});up()}
+function sseCopy(E,g,W,H){const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='copy';c.imageSmoothingEnabled=true;c.drawImage(E.cv,0,0,SSE.W,SSE.H,0,0,W,H);c.globalCompositeOperation='source-over';SSE.n.copy++}
+function sseClear(g){const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,g.cv.width,g.cv.height)}
+function sseTick(){try{if(document.hidden)return;
+  const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys)&&(web||nb);
+  if(!go&&!SSE.on)return;/* idle: nothing at all */
+  const T=new Map(),add=(id,tg)=>{let a=T.get(id);if(!a)T.set(id,a=[]);a.push(tg)};
+  const H=document.getElementById('hdrin');if(H){const hr=H.getBoundingClientRect();
+    for(const p of H.querySelectorAll('.hdr .zw>.lfpw:not(.lfpf)')){const id=p.dataset.id;if(!id)continue;const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue;const g=ufScGeo(p);if(g)add(id,g)}}
+  const w=document.getElementById('mixWin');if(w&&!w.hidden&&w.offsetWidth){const ms=w.querySelector('.mxs'),mr=ms?ms.getBoundingClientRect():w.getBoundingClientRect();
+    for(const mx of w.querySelectorAll('.mx[data-id]:not(.master)')){const p=mx.querySelector('.mxp[data-k="hp"]');if(!p)continue;const r=mx.getBoundingClientRect();if(!r.width||r.right<mr.left||r.left>mr.right)continue;sseMxDecor(p);const g=sseMxCv(p);if(g)add(mx.dataset.id,g)}}
+  const col=ufScCols().ink,B=SSE.b||(SSE.b=[new Float32Array(512),new Float32Array(512)]);let any=false;
+  for(const[id,gs]of T){const E=sseOff(id),N=NODES.get(id);let live=false;
+    if(go&&N&&N.aL&&N.aR&&(!nb||ufScReal(id))){N.aL.getFloatTimeDomainData(B[0]);N.aR.getFloatTimeDomainData(B[1]);SSE.n.read++;const n=Math.min(N.aL.fftSize||512,512);let e=0;for(let i=0;i<n;i++)e+=Math.abs(B[0][i])+Math.abs(B[1][i]);
+      if(e>n*1e-5){sseDraw(E,B[0],B[1],n,col);live=true;E.q=0}}
+    if(!live){if(E.q>=8)continue;E.q++;sseDraw(E,null,null,0,col)}
+    SSE.n.draw++;any=true;for(const g of gs){if(E.q>=8)sseClear(g);else sseCopy(E,g,g.cv.width,g.cv.height)}}
+  SSE.on=go||any;SSE.t=performance.now()}catch(e){console.error('Fortuan 4:2:1 stereoscope engine',e)}}
+/* the old drawers hand over to the engine */
+ufScTick=sseTick;
+w9PanTick=function(){};
+/* one pan look everywhere: the header screen at every height (no slider, no round dial), the Mixer's pan is the same screen */
+{const _g=hczGet;hczGet=function(){const c=_g.apply(this,arguments);if(c&&typeof c==='object')c.pan='half';return c}}
+s1PanKind=function(){return 'hp'};
+{const st=document.createElement('style');st.id='sseCss';const X='html body #hdrin#hdrin#hdrin#hdrin#hdrin .hdr.hdr .zw',M='html body #mixWin#mixWin .mx:not(.master) .mxp[data-k="hp"]';st.textContent=
+  X+'>.lfpw:not(.lfpf){display:block!important}'+X+'>.lfpf,'+X+'>.lfps{display:none!important}'+
+  /* the editor's Pan control choice: there is one pan look now */
+  '.zpo[data-zo="pan"],h5:has(+.zpo[data-zo="pan"]){display:none!important}'+
+  M+'{position:relative!important;display:block!important;align-self:stretch;width:calc(100% - 4px)!important;min-width:calc(100% - 4px)!important;height:18px!important;margin:2px 2px!important;box-sizing:border-box;border-radius:3px;background:#0b0c10;box-shadow:inset 0 1px 2px rgba(0,0,0,.75),inset 0 -1px 0 rgba(255,255,255,.06);overflow:hidden}'+
+  M+'>.hpd{position:absolute!important;inset:0;width:auto!important;height:auto!important;gap:0!important;cursor:ew-resize}'+
+  M+' .hpd svg{position:absolute!important;inset:0;width:100%!important;height:100%!important}'+M+' .hpd svg>*,'+M+' .w9pf{visibility:hidden!important}'+M+' .hpd output,'+M+' .hpd span{display:none!important}'+
+  M+'>.ssec{position:absolute;left:2px;top:1px;width:calc(100% - 4px);height:calc(100% - 2px);pointer-events:none;z-index:0}'+
+  M+'>.pnsC{position:absolute;left:50%;top:3px;bottom:3px;width:0;border-left:var(--pnsHw,1px) solid rgba(205,214,235,.3);pointer-events:none;z-index:1}'+
+  M+'>.pnsP{position:absolute;top:2px;bottom:2px;left:calc(var(--pn,.5) * (100% - 8px) + 4px);width:0;border-left:var(--pnsHw,1px) solid #eef1f7;pointer-events:none;z-index:2}'+
+  M+'.pnsG .hpd output{display:block!important;position:absolute;left:clamp(9px,calc(var(--pn,.5) * (100% - 8px) + 4px),calc(100% - 9px));top:50%;transform:translate(-50%,-50%);margin:0!important;padding:0 2px!important;min-width:0!important;border-radius:2px;background:rgba(11,12,15,.78)!important;font-size:8.5px!important;line-height:10px!important;color:#eef1f7!important;z-index:3;pointer-events:none}'+
+  /* the Mixer's pan style choices (right-click menu, Settings) are gone with the single look */
+  '#mixWin [data-mxpan]{display:none!important}';
+ document.head.appendChild(st)}
+{const sh=()=>{const hw=(1/Math.max(1,(window.devicePixelRatio||1)*(typeof ZOOM==='number'&&ZOOM>0?ZOOM:1))).toFixed(4)+'px';const w=document.getElementById('mixWin');if(w&&w.style.getPropertyValue('--pnsHw')!==hw)w.style.setProperty('--pnsHw',hw)};
+ addEventListener('resize',sh);setInterval(sh,2000);sh()}
+/* the Mixer pan's number shows on the screen while it is held (as on the tracks) */
+addEventListener('pointerdown',e=>{const p=e.target&&e.target.closest&&e.target.closest('#mixWin .mxp[data-k="hp"]');if(!p)return;p.classList.add('pnsG');const up=()=>{p.classList.remove('pnsG');removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true)};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)},true);
+try{window.SSE_HOOKS={stat:()=>({tracks:SSE.c.size,on:SSE.on,draw:SSE.n.draw,copy:SSE.n.copy,read:SSE.n.read,last:SSE.t})}}catch(e){}
+/* ===== end of task SSE ===== */
 
 
 /* ===== v0.593 (task UF4, lane U, the user 3 Dec 22:51): a square grid in the track controls editor, any control in any square. The user:
@@ -55462,16 +55663,10 @@ async function updzRestart(kind,v,run){
   UPDZ.kind=kind;UPDZ.v=String(v||'');UPDZ.run=run;clearInterval(UPDZ.wait);clearTimeout(UPDZ.tm);const vv=updzVv();
   if(updzBusy()){updzSay('wait','Fortuan 4:2:1 restarts into version '+vv+' as soon as playback, recording or the export stops.');
     UPDZ.wait=setInterval(()=>{if(UPDZ.st!=='wait'){clearInterval(UPDZ.wait);return}if(!updzBusy()){clearInterval(UPDZ.wait);updzRestart(UPDZ.kind,UPDZ.v,UPDZ.run)}},500);return 'wait'}
-  const D=updzDirty();
-  if(D.length){updzSay('ask','Waiting for your answer…');updzTop(true);let a=null;
-    try{a=await askChoice('Save and restart now?',(D.length>1?D.map(p=>'“'+p.name+'”').join(', ')+' have':'“'+D[0].name+'” has')+' changes that are not saved to a file. Fortuan 4:2:1 saves '+(D.length>1?'them':'it')+', restarts into version '+vv+' and opens your songs again. Restart without saving keeps the changes in Fortuan 4:2:1\'s own storage and the Time Machine, but not in your song file.',[{label:'Cancel',v:null},{label:'Restart without saving',v:'nosave',cls:'updqNo'},{label:'Save and restart',v:'yes',cls:'pri'}])}catch(e){a=null}finally{updzTop(false)}
-    if(!a){updzSay('later','Version '+vv+' is ready. Fortuan 4:2:1 restarts into it when you click Restart now.');return 'later'}
-    if(a==='nosave'){if(updzBusy())return updzRestart(kind,v,run)}else{   /* task UPDQ: Restart without saving skips the file save */
-    const cur=PJ.cur;for(const p of D){if(p.id!==PJ.cur)switchProject(p.id);let ok=false;try{ok=await writeProject(p,false)}catch(e){}
-      if(!ok){updzSay('later','The song was not saved, so Fortuan 4:2:1 did not restart. Version '+vv+' stays ready.');return 'later'}}
-    try{if(PJ.cur!==cur&&PJ.list.some(p=>p.id===cur))switchProject(cur)}catch(e){}
-    if(updzBusy())return updzRestart(kind,v,run)}}
-  updzSay('go','Restarting into version '+vv+'…');UPDZ.go=Date.now();
+  /* task UPD2: no question. Every open song goes to the app's own storage (they reopen as they were) and a Time Machine snapshot, file or no file */
+  updzSay('go','Updating to version '+vv+'…');
+  try{const D=updzDirty();for(const p of D){try{await tmSnap('before','Before update',p.id)}catch(e){}}saveProjects()}catch(e){}
+  UPDZ.go=Date.now();
   try{window.audiolabHost.beforeReload()}catch(e){}
   let r;try{r=await run()}catch(e){r={ok:false,error:String(e&&e.message||e)}}
   if(r&&r.ok!==false){/* the restart ends this page; if it is still here after 25 s, it did not happen */
@@ -55483,13 +55678,13 @@ try{const _upZ=updPaint;updPaint=function(){const ret=_upZ.apply(this,arguments)
     const s=d.querySelector('.upds'),cb=d.querySelector('.cdb'),B=(k,t,p)=>'<button data-up="'+k+'"'+(p?' class="pri"':'')+'>'+t+'</button>';
     const cls={wait:'busy',ask:'busy',go:'busy',later:'new',fail:'err'}[UPDZ.st]||'info';
     if(s){s.className='upds '+cls;s.innerHTML=(cls==='busy'&&typeof mdOrb==='function'?mdOrb(16,null,'Working'):'')+'<span>'+esc(UPDZ.msg)+'</span>'}
-    if(cb)cb.innerHTML=UPDZ.st==='wait'?B('updzCancel','Do not restart')+B('x','Close',1):UPDZ.st==='later'?B('x','Later')+B('updzGo','Restart now',1):UPDZ.st==='fail'?B('x','Close')+B('updzGo','Try again',1):''}catch(e){}return ret}}catch(e){}
+    if(cb)cb.innerHTML=UPDZ.st==='wait'?B('updzCancel','Do not restart')+B('x','Close',1):UPDZ.st==='later'?B('x','Later')+B('updzGo','Update now',1):UPDZ.st==='fail'?B('x','Close')+B('updzGo','Try again',1):''}catch(e){}return ret}}catch(e){}
 /* the "is ready" window (uyw) */
 try{const _uwZ=uywPaint;uywPaint=function(){const ret=_uwZ.apply(this,arguments);try{const m=document.getElementById('uywM');if(!m||!UPDZ.st)return ret;
     const sub=m.querySelector('.uywsub'),b=m.querySelector('.uywb'),B=(k,t,p)=>'<button type="button" data-uy="'+k+'"'+(p?' class="pri"':'')+'>'+t+'</button>';
-    if(sub)sub.textContent=UPDZ.msg;if(b)b.innerHTML=UPDZ.st==='wait'?B('updzCancel','Do not restart')+B('x','Close',1):UPDZ.st==='later'?B('later','Later')+B('updzGo','Restart now',1):UPDZ.st==='fail'?B('x','Close')+B('updzGo','Try again',1):''}catch(e){}return ret}}catch(e){}
+    if(sub)sub.textContent=UPDZ.msg;if(b)b.innerHTML=UPDZ.st==='wait'?B('updzCancel','Do not restart')+B('x','Close',1):UPDZ.st==='later'?B('later','Later')+B('updzGo','Update now',1):UPDZ.st==='fail'?B('x','Close')+B('updzGo','Try again',1):''}catch(e){}return ret}}catch(e){}
 function updzCtl(k){if(k==='updzGo'){if(UPDZ.run)updzRestart(UPDZ.kind,UPDZ.v,UPDZ.run);return true}
-  if(k==='updzCancel'){clearInterval(UPDZ.wait);updzSay('later','Version '+updzVv()+' is ready. Fortuan 4:2:1 restarts into it when you click Restart now.');return true}return false}
+  if(k==='updzCancel'){clearInterval(UPDZ.wait);updzSay('later','Version '+updzVv()+' is ready. Fortuan 4:2:1 restarts into it when you click Update now.');return true}return false}
 try{const _uaZ=updAct;updAct=async function(k){const D=window.audiolabDesktop;
   if(updzCtl(k))return;
   if(k==='x'&&/^(later|fail)$/.test(UPDZ.st)){UPDZ.st='';if(typeof NBU!=='undefined'&&NBU.ist&&NBU.ist.stage==='ready')NBU.ist=null}
@@ -58699,6 +58894,55 @@ function upnNewest(){const dl=document.getElementById('updDlg');if(!dl||UPD.busy
   for(const c of[o&&o.page,r.installed||VERSION]){const x=c?updV(String(c)):'';if(/^\d+\.\d+/.test(x)&&(!v||updCmp(x,v)>0))v=x}
   if(v&&g.textContent!==v)g.textContent=v}
 try{const _upN=updPaint;updPaint=function(){const ret=_upN.apply(this,arguments);try{upnNewest()}catch(e){}return ret}}catch(e){console.error('Newest tile',e)}
+/* ===== task UPD2 b (Ilja, 11 Dec 2026): the manual Updates window (Check for updates) in the newer style. One logo (the rings mark, whole), Installed / Newest / Last checked
+   as three boxes, "UI" instead of "Page (index.html)", three or four very short change points, the sizes quietly below, the light engine on the window, and
+   "Revert to older version" (a quiet button) that opens a list of older versions with a short change point each. Only the kept previous app can be installed
+   from that list (a page older than its app cannot run); the other rows show what each version changed. Edit script tools/feature-lab/upd2/upd2b_edit.py. ===== */
+const UPDWM=(()=>{const a='fill="none" stroke="#fff" stroke-linecap="round"';return"url(\"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g '+a+' stroke-width="26"><circle cx="512" cy="512" r="387" opacity=".3"/><circle cx="512" cy="512" r="285" opacity=".3"/><path d="M512 125A387 387 0 0 1 899 512"/><path d="M512 227A285 285 0 0 1 512 797"/><circle cx="512" cy="512" r="186"/><circle cx="512" cy="512" r="40"/></g></svg>')+"\")"})();
+{const st=document.createElement('style');st.textContent='.updwm{position:absolute;z-index:0;pointer-events:none;width:560px;height:560px;right:-170px;top:-190px;background:'+UPDWM+' center/contain no-repeat;opacity:.14;-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 22%,transparent 68%);mask-image:radial-gradient(circle at 50% 50%,#000 22%,transparent 68%)}'
+ +'.updv2{position:relative;overflow:hidden}.updv2>:not(.updwm),.uyww>:not(.uywx):not(.updwm){position:relative;z-index:1}.uyww>.uywx,.updv2 .updh .updx{z-index:2}.uywlogo:not(.sm){display:none}.uywbody h3,.uywsub{text-align:left}.uywv{justify-content:flex-start}.updv2 .updh{align-items:flex-start;padding-right:36px}.updv2 .updh .updx{position:absolute;right:16px;top:16px}'
+ +'.uywsc{display:flex;flex-direction:column;overflow:hidden!important;margin-right:0!important;padding-right:0!important}.uywsc .uywsec{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;margin:0}.uywsc .uywsec h5{flex:none}.uywsc .uywnl{overflow-y:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain}.uywnl::-webkit-scrollbar{width:9px}.uywnl::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);border-radius:6px;border:2px solid transparent;background-clip:content-box}.uywnl::-webkit-scrollbar-track{background:transparent}.uywnl{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.32) transparent}'+'.uywnl li,.updn li,.updrl li{overflow-wrap:anywhere}.uywsc,.updn,.updrl{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.32) transparent;overscroll-behavior:contain}.uywsc::-webkit-scrollbar,.updn::-webkit-scrollbar,.updrl::-webkit-scrollbar{width:9px}.uywsc::-webkit-scrollbar-thumb,.updn::-webkit-scrollbar-thumb,.updrl::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);border-radius:6px;border:2px solid transparent;background-clip:content-box}.uywsc::-webkit-scrollbar-track,.updn::-webkit-scrollbar-track,.updrl::-webkit-scrollbar-track{background:rgba(255,255,255,.05);border-radius:6px}.updn{max-height:min(240px,32vh)!important}';document.head.appendChild(st)}
+const UPDV2={rev:false,lsp:false};
+function updv2Short(t){return String(t||'').trim().replace(/^\(task [^)]*\)\s*:?\s*/i,'').replace(/\.$/,'')}
+function updv2Mb(b){b=+b;return b>=1048576?(b>=1e8?Math.round(b/1048576):(b/1048576).toFixed(1))+' MB':''}
+function updv2(){const d=document.getElementById('updDlg');if(!d)return;const w=d.querySelector('.updw');if(!w)return;w.classList.add('updv2');
+  if(!UPDV2.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){UPDV2.lsp=true;try{LSP_HOOKS.material('#updDlg .updw','matte');LSP_HOOKS.room({sel:'#updDlg .updw',lit:'button.pri'})}catch(e){}}
+  if(!w.querySelector('.updwm'))w.insertAdjacentHTML('afterbegin','<i class="updwm" aria-hidden="true"></i>');
+  const h=d.querySelector('.updh');
+  if(h){h.querySelectorAll('.cdi,.uywlogo,.nbftm,.nbftw').forEach(x=>x.remove());
+    h.querySelectorAll('canvas').forEach(x=>x.remove());
+    const b=h.querySelector('b'),s=h.querySelector('.updsub');if(b)b.textContent='Updates';if(s)s.textContent='Checked at start and every hour.'}
+  const rev=UPDV2.rev;
+  for(const q of['.updg','.upds','.nbup','.updn','.updsz'])d.querySelectorAll(q).forEach(x=>{x.style.display=rev?'none':''});
+  let rp=d.querySelector('.updrev');
+  if(rev){const N=(UPD.notes||[]),inst=updV((UPD.r&&UPD.r.installed)||VERSION),pv=typeof NBU!=='undefined'&&NBU.r&&NBU.r.previous&&NBU.r.previous.path?NBU.r.previous:null;
+    const L=N.filter(n=>updCmp(n.v,inst)<0).slice(0,15);
+    const html='<h5>Revert to an older version</h5><p>Your songs and settings stay.</p>'
+      +(pv?'<div class="updrow pv"><span><b>Previous app</b>'+(pv.engine?' · engine '+esc(String(pv.engine).replace(/^alengine\b/i,'421Thalamus')):'')+'<small>The app you had before the last full update, kept next to this one.</small></span><button data-up="nbback" class="pri">Revert</button></div>':'<p class="updnote">No earlier app is kept on this computer yet. After the next full update, the app you have now is kept here.</p>')
+      +'<h5>Earlier versions</h5><ul class="updrl">'+(L.length?L.map(x=>'<li><b>'+esc(x.v)+'</b><span>'+esc(updv2Short(x.t))+'</span></li>').join(''):'<li><span>The list is not loaded yet.</span></li>')+'</ul>';
+    if(!rp){rp=document.createElement('div');rp.className='updrev';w.insertBefore(rp,w.querySelector('.cdb'))}
+    if(rp.dataset.h!==html){rp.dataset.h=html;rp.innerHTML=html}
+    d.querySelector('.cdb').innerHTML='<button data-up="revback">Back</button>';return}
+  if(rp)rp.remove();
+  const g=d.querySelector('.updg');if(g&&g.children[3])g.children[3].remove();
+  const pk=d.querySelector('.nbupk');if(pk){if(pk.classList.contains('full'))pk.textContent='Full update available: new engine, app and UI. The app restarts itself.';else if(pk.classList.contains('page'))pk.textContent='UI update available. No new engine.'}
+  d.querySelectorAll('.nbup th,.nbup td').forEach(c=>{if(/^Page \(index\.html\)$/.test(c.textContent))c.textContent='UI'});
+  d.querySelectorAll('.nbup small:not(.nbuist)').forEach(x=>x.remove());
+  const sp=d.querySelector('.upds>span:last-child');if(sp&&/Full update:/.test(sp.textContent))sp.textContent=sp.textContent.replace(/\bpage\b/g,'UI').replace(/\. Or only the UI/,'. Or only the UI');
+  const li=d.querySelectorAll('.updn li');li.forEach((x,i)=>{const b=x.querySelector('b');if(b){const t=x.textContent.slice(b.textContent.length).trim();x.innerHTML='<b>'+esc(b.textContent)+'</b> '+esc(updv2Short(t))}});
+  const r=UPD.r||{},nb=typeof NBU!=='undefined'&&NBU.r,o=nb&&nb.offered,full=nb&&nb.decision&&nb.decision.kind==='full';
+  const up=full&&o&&o.size?o.size:r.size,ap=nb&&nb.appSize;
+  let z=d.querySelector('.updsz');const txt=(ap?'App '+updv2Mb(ap):'')+(ap&&up?' · ':'')+(up?'This update '+updv2Mb(up):'');
+  if(txt){if(!z){z=document.createElement('div');z.className='updsz';d.querySelector('.updw').insertBefore(z,d.querySelector('.cdb'))}z.textContent=txt}else if(z)z.remove();
+  const cb=d.querySelector('.cdb');if(cb&&!UPD.busy&&!(typeof NBU!=='undefined'&&NBU.ist)){cb.querySelectorAll('[data-up="nbback"]').forEach(x=>x.remove());
+    if(window.audiolabDesktop&&!cb.querySelector('[data-up="rev"]'))cb.insertAdjacentHTML('afterbegin','<button data-up="rev" class="updrevb" title="Go back to an earlier version">Revert to older version</button>')}}
+try{const _upV2=updPaint;updPaint=function(){const ret=_upV2.apply(this,arguments);try{updv2()}catch(e){console.error('Updates window',e)}return ret}}catch(e){}
+try{const _uoV2=updOpen;updOpen=function(){UPDV2.rev=false;return _uoV2.apply(this,arguments)}}catch(e){}
+try{const _uaV2=updAct;updAct=async function(k){if(k==='rev'){UPDV2.rev=true;updPaint();return}if(k==='revback'){UPDV2.rev=false;updPaint();return}if(k==='x')UPDV2.rev=false;return _uaV2.apply(this,arguments)}}catch(e){}
+{const st=document.createElement('style');st.textContent='.updv2 .updg{grid-template-columns:repeat(3,1fr)}'
+ +'.updsz{font-size:var(--fs1);color:#7f8491;margin:-2px 2px 0}.updrevb{background:none!important;border-color:transparent!important;box-shadow:none!important;color:#9ba0ad!important;margin-right:auto}.updrevb:hover{color:#e6e8ee!important;text-decoration:underline}'
+ +'.updrev h5{margin:0 0 6px;font:var(--fw6) var(--fs1)/13px var(--ffu);color:#9a9da9}.updrev p{margin:0 0 10px;font-size:var(--fs2);color:#c9ccd6}.updrev .updnote{color:#9ba0ad}.updrow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(6,7,10,.6);border:1px solid rgba(255,255,255,.1);margin-bottom:12px}.updrow span{flex:1;min-width:0;font-size:var(--fs2)}.updrow small{display:block;color:#8b8f9c;font-size:var(--fs1)}'
+ +'.updrl{margin:0;padding:0;list-style:none;display:grid;gap:5px;max-height:250px;overflow:auto}.updrl li{display:flex;gap:10px;font-size:var(--fs2);line-height:1.4;color:#c9ccd6}.updrl li b{flex:none;min-width:42px;font:var(--fw6) var(--fs1)/18px var(--ffu);color:#7be0b0}';document.head.appendChild(st)}
 /* ===== (task PX 1a) the frame scheduler, step 1: the idle frame (see tools/perf/px/px1a_edit.py). At rest (not playing, no held note, nothing
    to redraw, silent, no input for 3 s) a frame keeps only the counters and the logo's animation going; four full frames every 400 ms; any
    input, MIDI, script call, redraw request or sound brings the full rate back at once. UI.pxIdle=false = every frame in full, as before. ===== */
@@ -58929,6 +59173,14 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
 /* task PCU 5: who holds the page's memory (estimated sizes of the top-level names) */
 function pcuMemLines(){if(UI.pcuMem===false)return[];const t0=performance.now(),names=new Set();for(const sc of document.scripts){if(sc.src)continue;const re=/^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/gm;let m;const tx=sc.textContent;while((m=re.exec(tx)))names.add(m[1])}for(const k of Object.keys(window))names.add(k);const seen=new WeakSet(),R=[];let left=4e6,cut=false;const walk=root=>{let b=0,n=0;const st=[root];while(st.length){const o=st.pop();if(o==null)continue;const ty=typeof o;if(ty==='string'){b+=12+o.length;continue}if(ty!=='object'&&ty!=='function')continue;if(seen.has(o))continue;seen.add(o);n++;if(--left<0||(n&4095)===0&&performance.now()-t0>1500){cut=true;break}if(ArrayBuffer.isView(o)){b+=o.byteLength+64;continue}if(o instanceof ArrayBuffer){b+=o.byteLength+32;continue}if(o instanceof Node||o instanceof Window||o instanceof BaseAudioContext||o instanceof AudioNode||ty==='function'){b+=64;continue}if(o instanceof Map){b+=48+40*o.size;for(const[k,v]of o){st.push(k,v)}continue}if(o instanceof Set){b+=48+24*o.size;for(const v of o)st.push(v);continue}if(Array.isArray(o)){b+=16+8*o.length;for(let i=0;i<o.length;i++)st.push(o[i]);continue}let ks;try{ks=Object.keys(o)}catch(e){continue}b+=24+12*ks.length;for(const k of ks){let v;try{v=o[k]}catch(e){continue}if(v!=null&&typeof v!=='number'&&typeof v!=='boolean')st.push(v)}}return[b,n]};for(const nm of names){if(cut)break;let v;try{v=(0,eval)(nm)}catch(e){continue}if(v==null||typeof v!=='object'&&typeof v!=='string')continue;const[b,n]=walk(v);if(b>2e6)R.push([nm,b,n])}R.sort((a,b)=>b[1]-a[1]);let mem='';try{mem=' · heap now '+(performance.memory.usedJSHeapSize/1048576).toFixed(0)+' MB'}catch(e){}return['','== MEMORY HOLDERS (estimated; top-level names, what each reaches first'+mem+', '+(performance.now()-t0).toFixed(0)+' ms'+(cut?', cut short':'')+')'].concat(R.length?R.slice(0,20).map(r=>'  '+(r[1]/1048576).toFixed(1).padStart(7)+' MB  '+r[0]+'  ('+r[2]+' objects)'):['  none over 2 MB'])}
 {const _ps=pr2Sections;pr2Sections=function(){const L=_ps.apply(this,arguments);try{L.push(...pcuMemLines())}catch(e){L.push('','== MEMORY HOLDERS failed: '+e)}return L}}
+/* task PCU 10: ambient views wait while the arrangement is being zoomed or scrolled */
+function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}return performance.now()-PCUG.t<300}window.pcuGest=pcuGest;
+function pcuThr(f,ms){let lt=0;return function(){if(pcuGest()){const n=performance.now();if(n-lt<ms){PCUG.skip++;return}lt=n}else lt=0;return f.apply(this,arguments)}}
+function pcuSkip(f){return function(){if(pcuGest()){PCUG.skip++;return}return f.apply(this,arguments)}}
+/* task PCU 11: ambient pictures at most ~30 a second */function pcuCap(f,ms){let lt=0;return function(){let off=false;try{off=UI.pcuCap===false}catch(e){}const n=performance.now();if(!off&&lt&&n>lt&&n-lt<ms)return;lt=n;return f.apply(this,arguments)}}
+drawMixer=pcuCap(drawMixer,31);drawViz=pcuCap(drawViz,31);
+(function(){const st=document.createElement('style');st.id='pcuMinCss';st.textContent='body.fxmin i[class^=lsp]{display:none!important}';document.head.appendChild(st)})();
+drawMixer=pcuThr(drawMixer,120);trackMeters=pcuThr(trackMeters,120);drawViz=pcuThr(drawViz,120);ufScTick=pcuSkip(ufScTick);w9PanDraw=pcuSkip(w9PanDraw);lfT1Fade=pcuSkip(lfT1Fade);
 function pr2Download(fn,txt){try{const u=URL.createObjectURL(new Blob([txt],{type:'text/plain'})),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},8000)}catch(e){}}
 const pr2F=(v,d)=>v==null||!isFinite(v)?'–':(+v).toFixed(d==null?1:d);
 function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltpFrames(t0,t1),nf=Math.max(1,K.length);
@@ -59062,6 +59314,23 @@ function mwgPump(){try{if(!mwgOn()||typeof play!=='object'||!play.on||!ctx){MWG.
 {const f=()=>{requestAnimationFrame(f);mwgPump()};requestAnimationFrame(f);setInterval(mwgPump,100)}
 window.MWG_HOOKS={st:MWG,pump:mwgPump};
 /* ===== end task MWG ===== */
+/* ===== task MQZ (11 Dec 2026, Ilja: "the map ... is all the way compressed to the top. Should be able to see the whole map at all
+   times"). With the automation strip on (#mapw.lfauOn) the Map canvas had height:auto. A canvas is a replaced element, so an auto
+   height is its own backing size, not the box: the Map was exactly as tall as its last drawing, and once one drawing came out small
+   (a resize, the strip hidden or re-laid out at that moment) it stayed small for good, the whole Map squashed into the top band.
+   The automation strip also sat at the top (a top:0 rule won over bottom:0) instead of under the Map.
+   Now the Map's height comes from its box (top 0, 26 px left for the strip at the bottom), and a check twice a second redraws the
+   Map at its real size if its picture and its box ever differ. ===== */
+{const st=document.createElement('style');st.textContent='html body #mapw.lfauOn .cv>#map{top:0!important;bottom:26px!important;height:calc(100% - 26px)!important}'+
+ 'html body #mapw.lfauOn .cv>#lfAu{top:auto!important;bottom:0!important;height:26px!important}';document.head.appendChild(st)}
+const MQZ={heal:0,sig:'',n:0};
+function mqzCheck(){try{const m=document.getElementById('map');if(!m||!m.isConnected)return;const cv=m.parentElement,mw=document.getElementById('mapw');if(!cv||!mw||mw.hidden)return;
+  const ch=m.clientHeight,cw=m.clientWidth;if(!ch||!cw||!cv.clientHeight)return;const d=(window.devicePixelRatio||1)*ZOOM,
+   want=cv.clientHeight-(mw.classList.contains('lfauOn')?26:0),bad=Math.abs(ch-want)>2||Math.abs(m.height-ch*d)>2+d||Math.abs(m.width-cw*d)>2+d;
+  if(!bad){MQZ.sig='';return}const sg=[ch,cw,m.height,m.width,want].join();if(sg===MQZ.sig&&MQZ.n>=2)return;/* the same mismatch: try twice, then leave it (no endless refits) */MQZ.n=sg===MQZ.sig?MQZ.n+1:1;MQZ.sig=sg;MQZ.heal++;FITV++;MAPK='';dirty=true}catch(e){}}
+setInterval(mqzCheck,500);
+window.MQZ_HOOKS={st:MQZ,check:mqzCheck};
+/* ===== end task MQZ ===== */
 /* ===== task API 29a (7 Dec 2026, speed row 29, tools/perf/api/api29a.py): glass engines timed on the graphics card while a performance
    report records (EXT_disjoint_timer_query_webgl2, one query per render; nothing when not recording); the report gets a part
    'GLASS ON THE GRAPHICS CARD'. Engines made before this block (the arrangement's) are wrapped when a recording starts. ===== */
@@ -59299,7 +59568,7 @@ function pr3Hb(b,hs){if(UI.pr3Hm===false){if(b._hm){b._hm=0;b.style.removeProper
 function pr3HPk(u,ps,b){const ov=b._pv>=-.1;if(u._ov!==ov){u._ov=ov;u.classList.toggle('ov',ov)}
   if(UI.pr3Hm===false){if(u._hm){u._hm=0;for(const k of['top','height','background'])u.style.removeProperty(k)}u.style.display=ps?'':'none';if(ps)u.style.bottom=ps;return}
   if(u._d!==!!ps){u._d=!!ps;u.style.display=ps?'':'none'}if(!ps)return;if(!u._hm){u._hm=1;u.style.top='0';u.style.bottom='0';u.style.height='auto'}
-  let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0))H=u.parentElement.clientHeight||0;
+  let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0)){if(UI.pcuL1!==false)return;/* task PCU 15: the height comes from the ResizeObserver next frame */H=u.parentElement.clientHeight||0}
   const sc=window.devicePixelRatio||1,y0=parseFloat(ps)/100*H,ya=Math.round(y0*sc),yb=Math.max(ya+1,Math.round((y0+1.5)*sc)),c=ov?'#ff3b3b':'#fff',a=(ya/sc).toFixed(3),e=(yb/sc).toFixed(3);
   u.style.background='linear-gradient(to top,transparent '+a+'px,'+c+' '+a+'px,'+c+' '+e+'px,transparent '+e+'px)'}
 /* 13. Meters on every frame (8 Dec, Ilja: "the meters, I want it smoother"). Now that level bars and peak marks need no layer list
@@ -59839,7 +60108,7 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
    120 at 240 Hz); a frame under 13 ms after the last draw is a rest frame (the wave above still scrolls every frame). */
 {const _a=lfMvTick;lfMvTick=function(now){try{if(typeof now==='number'&&LFMV.t&&now-LFMV.t<13&&!(LFMV.force>0))LFMV.sk=0}catch(e){}const t0=LFMV.t,r=_a.apply(this,arguments);if(LFMV.t!==t0)API10.n++;return r};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}
 /* task PCU 4: the Map strip's live views at most about 30 a second (UI.pcuMv=false = every frame) */
-{const _p=lfMvTick;let lt=0;lfMvTick=function(now){if(typeof now==='number'&&UI.pcuMv!==false&&!(LFMV.force>0)&&lt&&now>lt&&now-lt<31){requestAnimationFrame(lfMvTick);return}if(typeof now==='number')lt=now;return _p.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}
+{const _p=lfMvTick;let lt=0;lfMvTick=function(now){if(typeof now==='number'&&UI.pcuMv!==false&&!(LFMV.force>0)&&lt&&now>lt&&now-lt<(window.pcuGest&&pcuGest()?120:31)){requestAnimationFrame(lfMvTick);return}if(typeof now==='number')lt=now;return _p.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}
  /* for tools/ui-tests/taskAPI_10a.py: draws counted, a tick by hand, a change, the strip's state */
  window.API10={n:0,tick:t=>lfMvTick(t),kick:()=>{LFMV.t=0},on:()=>LFMV.on}}
 /* task MPH (8 Dec, the user): the playhead on the Map and on the Map wave works like the arrangement's: grab it and drag it (the song
@@ -60041,8 +60310,8 @@ function asmRanges(W){const t=W.t,o=[],p0=(barPos(0).len||4),nb=W.nb||4;if(W.ec)
   const c=t&&((t.clips||[]).find(q=>q.id===selC)||(t.clips||[]).find(q=>pos>=q.start&&pos<q.start+q.len)||(t.clips||[])[0]);if(c)o.push({k:'clip',n:'Clip',a:c.start,b:c.start+c.len});
   if(S.loopRange&&S.loopRange.b-S.loopRange.a>1e-6)o.push({k:'loop',n:'Loop',a:S.loopRange.a,b:S.loopRange.b});
   if(L.length>1)o.push({k:'all',n:'Whole lane',a:L[0].b,b:L[L.length-1].b});
-  const p=p0,a=c?c.start:Math.floor(pos/p)*p;o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from here',a,b:a+nb*p});return o}
-function asmRange(){const W=ASM.w,R=asmRanges(W);return R.find(r=>r.k===W.rk)||R[0]}
+  const p=p0,sc=(t.clips||[]).find(q=>q.id===selC),a=sc?sc.start:(typeof play!=='undefined'&&play.on&&typeof curDisp==='function'?curDisp():pos);o.push({k:'bars',n:nb+(nb===1?' bar':' bars')+' from here',a,b:a+nb*p});return o}
+function asmRange(){const W=ASM.w,R=asmRanges(W);let r=R.find(q=>q.k===W.rk);if(r)return r;/* no clip selected (and no range selection): the whole lane */const sel=R.some(q=>q.k==='sel'),cl=typeof selC!=='undefined'&&selC&&(W.t.clips||[]).some(c=>c.id===selC);return(!sel&&!cl&&R.find(q=>q.k==='all'))||R[0]}
 const asmBar=b=>{try{const p=barPos(b);return(p.bar+1)+(p.beat?'.'+(p.beat+1):'')}catch(e){return(+b).toFixed(1)}};
 function asmMake(t,id,c,k,x,y){if(ASM.w)asmRevert();const raw=c?(c.env&&c.env[k]):(S.pauto&&S.pauto[id]);
   ASM.w={t,id,ec:c||null,ek:k||null,rk:null,tab:'edit',nb:4,seed:1,orig:raw?asmCl(raw):null,oe:c?new Map(S.tracks.flatMap(tt=>tt.clips).map(cc=>[cc.id,cc.env&&cc.env[k]?asmCl(cc.env[k]):null])):null,rep:true,gn:1,base:null,bk:null,dirty:false,applied:false,o:{shape:'sine',depth:60,center:.5,rate:1,phase:0,curve:0},tl:{scale:0,off:0,tilt:0,bend:0}};
@@ -60056,30 +60325,32 @@ function asmRevert(){const W=ASM.w;if(!W||W.applied||!W.dirty)return;try{if(W.ec
 function asmBegin(W){if(W.dirty)return;W.dirty=true;pushUndo();W.ulen=UNDO.length}
 function asmWork(fn){const W=ASM.w;if(!W)return;asmBegin(W);const L=asmArr(W),r=fn(L,W);asmCommit(W,L);asmShow(W);asmPreview();return r}
 const asmND={scale:0,off:0,tilt:0,bend:0};
-function asmNeutral(g){const W=ASM.w,w=document.getElementById('asmWin');W.t0=null;W.lastArr=null;for(const k in asmND)if(k!==g){W.tl[k]=asmND[k];const i=w&&w.querySelector('[data-ag="t_'+k+'"]');if(i){i.value=asmND[k];const o=i.parentElement.querySelector('output');if(o)o.textContent=asmND[k]+'%'}}}
-/* a live control: its group keeps one base (the lane before the group's first change); every move restores the base and applies the control again */
-function asmLive(g,fn){const W=ASM.w;if(!W)return;if(g==='gen'&&!W.gEnter)W.gt=true;if(W.bk!==g){W.bk=g;W.base=null;asmNeutral(g)}asmWork(L=>{if(!W.base)W.base=asmCl(L);else{if(g==='gen')asmGenHarvest(W,L);else if(W.lastArr&&asmDiff(L,W.lastArr)){W.base=asmCl(L);W.t0=W.tp?{...W.tp}:null}L.splice(0,L.length,...asmCl(W.base))}
-    const r=fn(L,W);W.lastArr=asmCl(L);W.tp={scale:W.tl.scale,off:W.tl.off,tilt:W.tl.tilt,bend:W.tl.bend};return r})}
-/* a dot moved by hand between two moves of a tool: the lane as it is now becomes the tool's new base (the slider keeps working relative to where it was) */
-function asmDiff(A,B){if(A.length!==B.length)return true;for(let i=0;i<A.length;i++){const a=A[i],b=B[i];if(Math.abs(a.b-b.b)>1e-6||Math.abs(a.v-b.v)>1e-6||(a.c||0)!==(b.c||0))return true}return false}
-const asmFree=()=>{const W=ASM.w;if(W){W.bk=null;W.base=null;W.t0=null;W.lastArr=null;W.ov=[];W.lastCur=null}},asmOvOff=()=>{const W=ASM.w;if(W){W.ov=[];W.lastCur=null}};
+/* ONE pipeline for generator + tools: base lane -> shape generator (if a shape is on) -> Scale, Offset, Ramp, Bend -> dots moved by hand (absolute, W.ov).
+   Every control restores the base and runs the pipeline again, so nothing a control did is lost when another one moves. "Baking" (asmFree) makes the lane as it is now the new base. */
+function asmLive(g,fn){const W=ASM.w;if(!W)return;asmWork(L=>{if(!W.base)W.base=asmCl(L);else{if(g==='pipe')asmHarvest(W,L);L.splice(0,L.length,...asmCl(W.base))}return fn(L,W)})}
+function asmEnter(g){const W=ASM.w;if(W&&W.bk!==g){asmFree();W.bk=g}}
+const asmFree=()=>{const W=ASM.w;if(W){W.bk=null;W.base=null;W.ga=false;W.simp=false;W.gprev=null;W.gundo=false;W.ov=[];W.lastCur=null;W.t0={...W.tl}}},asmOvOff=()=>{const W=ASM.w;if(W){W.ov=[];W.lastCur=null}};
+function asmPipeOn(L,W){if(W.ga)asmGenBase(L,W);for(const k of['scale','off','tilt','bend'])asmToolOn(L,W,k);if(W.simp&&(UI.asmAmt??50)>0){const r=asmRange();if(r.b-r.a>1e-6)asmLane(null,r.a,r.b,asmTol(UI.asmAmt),L)}/* Simplify is the last step and never changes the base */asmOvApply(L,W)}
+const asmGo=()=>{const W=ASM.w;if(!W)return;asmEnter('pipe');asmLive('pipe',asmPipeOn)};
 const ASMSH=[...Object.entries(ENVSH),['rand','Smooth random']];
 function asmGenPts(o,len,seed){if(o.shape==='rand'){const per=4/Math.max(.0625,o.rate),n=Math.max(1,Math.ceil(len/per-1e-9)),d=o.depth/100,P=[];let x=seed*12.9898;
     for(let i=0;i<=n;i++){x=Math.sin(x+i*78.233+1.7)*43758.5453;const u=x-Math.floor(x);P.push({b:Math.min(len,i*per),v:clamp(o.center+d*(u-.5),0,1)})}return P}
-  const px={start:seed*7.3,len,env:{}};envGen(px,'x',o);return(px.env.x||[]).map(q=>({...q}))}
+  const px={start:seed*7.3,len,env:{}};envGen(px,'x',o);const P=(px.env.x||[]).map(q=>({...q}));
+  /* speed ramp: speed ~ exp(a(1-2u)) so the first cycles are up to ~400x faster than the last (right) or the other way round (left); points are spread evenly over the phase */
+  const a=clamp((o.warp||0)/100,-1,1)*3;if(Math.abs(a)<1e-3||P.length<2)return P;
+  const cyc=Math.max(1,o.rate*len/(barPos(0).len||4)),N=Math.min(1500,Math.max(48,Math.ceil(cyc*36))),E=1-Math.exp(-2*a),Q=[];
+  for(let i=0;i<=N;i++){const tau=i/N,u=-Math.log(1-tau*E)/(2*a);Q.push({b:u*len,v:clamp(envAt(P,tau*len,o.center),0,1)})}return Q}
 function asmGenFit(){const W=ASM.w,r=asmRange(),len=r.b-r.a,P=asmGenPts(W.o,len,W.seed);return{P,Q:P.length>2?asmFit(P,asmTol(UI.asmAmt??50)):P}}
 function asmPut(L,s,len,pts,def){const e=1e-6,va=envAt(L,s,def),vb=envAt(L,s+len,def),has=L.length>0,lf=L.filter(q=>q.b<s-e),rt=L.filter(q=>q.b>s+len+e);for(const q of pts)q.b=Math.max(0,s+q.b);const o=[...lf];
   if(has&&!(pts.length&&Math.abs(pts[0].b-s)<e&&Math.abs(pts[0].v-va)<1e-4))o.push({b:Math.max(0,s),v:va});o.push(...pts);
   if(has&&!(pts.length&&Math.abs(pts[pts.length-1].b-s-len)<e&&Math.abs(pts[pts.length-1].v-vb)<1e-4))o.push({b:Math.max(0,s+len),v:vb});o.push(...rt);L.splice(0,L.length,...o)}
-/* dots the user moved by hand are remembered (W.ov, by the generated dot's time) and put back on top of every new generation until the shape type changes */
-function asmGenHarvest(W,L){if(!W.lastCur||!W.lastR)return;const r=W.lastR,cur=L.filter(q=>q.b>=r.a-1e-6&&q.b<=r.b+1e-6);if(cur.length!==W.lastCur.length)return;
-  cur.forEach((q,i)=>{const l=W.lastCur[i],k=W.lastKeys[i];if(k==null)return;if(Math.abs(q.b-l.b)>1e-4||Math.abs(q.v-l.v)>1e-4){W.ov=W.ov||[];const n={tb:k,b:q.b-r.a,v:q.v},o=W.ov.find(x=>Math.abs(x.tb-k)<1e-6);if(o)Object.assign(o,n);else W.ov.push(n)}})}
-function asmGenOn(L,W){const r=asmRange(),len=r.b-r.a;if(len<=1e-6)return;const Q=asmCl(asmGenFit().Q);for(const q of Q)q._k=q.b;
-  const used=new Set();for(const o of W.ov||[]){let bi=-1,bd=1e9;Q.forEach((q,i)=>{if(used.has(i))return;const d=Math.abs(q._k-o.tb);if(d<bd){bd=d;bi=i}});if(bi>=0){used.add(bi);Q[bi].b=clamp(o.b,0,len);Q[bi].v=o.v}}
-  if(used.size)Q.sort((a,b)=>a.b-b.b);
-  asmPut(L,r.a,len,Q.map(q=>{const{_k,...x}=q;return x}),asmDef(W));
-  const e=1e-6,cur=L.filter(q=>q.b>=r.a-e&&q.b<=r.b+e);W.lastR={a:r.a,b:r.b};W.lastCur=asmCl(cur);
-  W.lastKeys=cur.map(c=>{const j=Q.findIndex(q=>Math.abs(q.b+r.a-c.b)<1e-7&&Math.abs(q.v-c.v)<1e-7);return j<0?null:Q[j]._k})}
+/* dots the user moved by hand are remembered (W.ov, absolute time and value, keyed by the dot's time before the override) and put back after every run of the pipeline */
+function asmHarvest(W,L){if(!W.lastCur||!W.lastR)return;const r=W.lastR,cur=L.filter(q=>q.b>=r.a-1e-6&&q.b<=r.b+1e-6);if(cur.length!==W.lastCur.length)return;
+  cur.forEach((q,i)=>{const l=W.lastCur[i],k=W.lastKeys[i];if(k==null)return;if(Math.abs(q.b-l.b)>1e-4||Math.abs(q.v-l.v)>1e-4){W.ov=W.ov||[];const n={tb:k,b:q.b,v:q.v},o=W.ov.find(x=>Math.abs(x.tb-k)<1e-6);if(o)Object.assign(o,n);else W.ov.push(n)}})}
+function asmGenBase(L,W){const r=asmRange(),len=r.b-r.a;if(len<=1e-6)return;asmPut(L,r.a,len,asmCl(asmGenFit().Q),asmDef(W))}
+function asmOvApply(L,W){const r=asmRange(),e=1e-6,idx=[];L.forEach((q,i)=>{if(q.b>=r.a-e&&q.b<=r.b+e){q._k=q.b;idx.push(i)}});
+  const used=new Set();for(const o of W.ov||[]){let bi=-1,bd=1e9;for(const i of idx){if(used.has(i))continue;const d=Math.abs(L[i]._k-o.tb);if(d<bd){bd=d;bi=i}}if(bi>=0){used.add(bi);L[bi].b=o.b;L[bi].v=o.v}}
+  if(used.size)L.sort((a,b)=>a.b-b.b);const cur=L.filter(q=>q.b>=r.a-e&&q.b<=r.b+e);W.lastR={a:r.a,b:r.b};W.lastKeys=cur.map(q=>q._k);W.lastCur=asmCl(cur);for(const q of W.lastCur)delete q._k;for(const q of L)delete q._k}
 function asmCutArr(L,a,b,def){const e=1e-6;
   for(const x of[a,b]){if(L.some(q=>Math.abs(q.b-x)<e))continue;let i=L.findIndex(q=>q.b>x);
     if(i<0){L.push({b:x,v:L.length?L[L.length-1].v:def});continue}
@@ -60103,26 +60374,25 @@ function asmSaved(){return Array.isArray(UI.asmSaved)?UI.asmSaved:(UI.asmSaved=[
 function asmSave(name){const W=ASM.w;if(!W)return;const r=asmRange(),L=asmCl(asmArr(W));if(L.length<2){toast('Nothing to save: this lane has fewer than 2 dots.');return}
   const len=r.b-r.a,[i0,i1]=asmCutArr(L,r.a,r.b,asmDef(W));let P=L.slice(i0,i1+1).map(q=>({b:(q.b-r.a)/len,v:Math.round(q.v*1e4)/1e4,...(q.c?{c:q.c}:{})}));
   if(P.length>200)P=asmFit(P,.002);const A=asmSaved();A.push({n:(name||'').trim().slice(0,24)||'Shape '+(A.length+1),len,pts:P});while(A.length>12)A.shift();saveUI();asmRender()}
-function asmDrop(k){const W=ASM.w,s=asmSaved()[k];if(!W||!s)return;const r=asmRange(),len=r.b-r.a;if(len<=1e-6)return;asmFree();asmWork(L=>asmPut(L,r.a,len,s.pts.map(q=>({b:q.b*len,v:q.v,...(q.c?{c:q.c}:{})})),asmDef(W)))}
+function asmDrop(k){const W=ASM.w,s=asmSaved()[k];if(!W||!s)return;const r=asmRange(),len=r.b-r.a;if(len<=1e-6)return;asmFree();asmWork(L=>asmPut(L,r.a,len,s.pts.map(q=>({b:q.b*len,v:q.v,...(q.c?{c:q.c}:{})})),asmDef(W)));asmRender()}
 const asmLg=(p,mn,mx)=>mn*Math.pow(mx/mn,p/1000),asmLgI=(v,mn,mx)=>Math.max(0,Math.min(1000,Math.round(1000*Math.log(Math.max(mn,v)/mn)/Math.log(mx/mn)))),asmBpm=()=>(S&&S.bpm)||120,asmHz=r=>r*asmBpm()/240;
 const asmCyTxt=W=>W.cu==='hz'?(+asmHz(W.o.rate).toFixed(2))+' Hz':(+W.o.rate.toFixed(2))+' /bar';
-function asmRender(){const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W)return;const{o,tl}=W,R=asmRanges(W),r=asmRange();W.rk=r.k;const col=asmCol(W),gen=W.tab==='gen',fb=w.querySelector('.fwb'),amt=UI.asmAmt??50;
+function asmRender(){const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W)return;const{o,tl}=W,R=asmRanges(W),r=asmRange();W.rk=r.k;const col=asmCol(W),fb=w.querySelector('.fwb'),amt=UI.asmAmt??50;
   {const pr=asmLbl(W).split(' · '),tc=(W.t&&W.t.color)||col,ch=pr.length>1?[pr[0],pr.slice(1).join(' · ')]:[pr[0]];w.querySelector('.fwt').innerHTML='<span class="asmti">Automation editor</span>'+ch.map((x,i)=>`<span class="asmch" style="--tc:${ch.length>1&&i===ch.length-1?col:tc}">${esc(x)}</span>`).join('');w.style.setProperty('--tc',tc)}
   const per=/sine|tri|square|saw|steps|rand/.test(o.shape),RATES=[[.25,'1/4'],[.5,'1/2'],[1,'1'],[2,'2'],[4,'4'],[8,'8'],[16,'16']];
   const sl=(key,l,mn,mx,v,u)=>`<label class="asmc"><span>${l}</span><input type="range" data-ag="${key}" min="${mn}" max="${mx}" step="1" value="${v}"><output>${v}${u}</output></label>`;
   const nbs=[1,2,3,4,6,8,12,16,24,32],pill=q=>q.k==='bars'?`<span class="asmbp"><button data-ar="bars" class="${q.k===r.k?'on':''}">${W.nb+(W.nb===1?' bar':' bars')} from here</button><select data-ab title="How many bars">${(nbs.includes(W.nb)?nbs:[...nbs,W.nb].sort((a,b)=>a-b)).map(v=>`<option value="${v}"${v===W.nb?' selected':''}>${v} ${v===1?'bar':'bars'}</option>`).join('')}</select></span>`:`<button data-ar="${q.k}" class="${q.k===r.k?'on':''}">${q.n}</button>`;
-  const hdr=`<div class="asmtabs"><button data-atab="gen" class="${gen?'on':''}">Shape generator</button><button data-atab="edit" class="${gen?'':'on'}">Editor</button></div>
-   ${R.length>1?`<div class="asmrg"><small>Range</small>${R.map(pill).join('')}</div>`:''}<canvas class="asmcv"></canvas>`;
-  let body;
-  if(gen)body=`<div class="evsh asmsh">${ASMSH.map(([q,n])=>`<button data-as="${q}" class="${o.shape===q?'on':''}" title="${n}"><svg viewBox="0 0 16 16"><path d="${q==='rand'?'M1 11C3 11 3 4 5 4s2 8 4 8 2-9 4-9 1 5 2 5':ESHG[q]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${q===o.shape&&/^(rand|steps)$/.test(q)?'<i class="asmrr" data-aa="seed" title="New random">&#x21bb;</i>':''}</button>`).join('')}</div>
-   ${`<div class="asmrow"><span>Length</span><div class="seg">${[1,2,3,4,8,16].map(v=>`<button data-an="${v}" class="${W.nb===v&&r.k==='bars'&&!W.cuL?'on':''}">${v}</button>`).join('')}<button data-ac="len" class="${W.cuL||(r.k==='bars'&&![1,2,3,4,8,16].includes(W.nb))?'on':''}">Custom</button></div></div>${W.cuL||(r.k==='bars'&&![1,2,3,4,8,16].includes(W.nb))?`<div class="asmrow asmcu"><span></span><input type="range" data-ag="len" min=".25" max="64" step=".25" value="${W.nb}"><output>${W.nb} bars</output></div>`:''}`}
-   ${per?`<div class="asmrow"><span>Cycles</span><div class="seg">${RATES.map(([v,l])=>`<button data-at="${v}" class="${Math.abs(o.rate-v)<1e-3&&!W.cuC?'on':''}">${l}</button>`).join('')}<button data-ac="cyc" class="${W.cuC||!RATES.some(([v])=>Math.abs(o.rate-v)<1e-3)?'on':''}">Custom</button></div></div>${W.cuC||!RATES.some(([v])=>Math.abs(o.rate-v)<1e-3)?`<div class="asmrow asmcu"><div class="seg"><button data-au="bar" class="${W.cu==='hz'?'':'on'}">per bar</button><button data-au="hz" class="${W.cu==='hz'?'on':''}">Hz</button></div>${W.cu==='hz'?`<input type="range" data-ag="cyc" min="0" max="1000" step="1" value="${asmLgI(asmHz(o.rate),.05,30)}">`:`<input type="range" data-ag="cyc" min=".5" max="32" step=".5" value="${Math.max(.5,Math.round(o.rate*2)/2)}">`}<output>${asmCyTxt(W)}</output></div>`:''}`:''}
-   <div class="asmg">${sl('depth','Depth',0,100,o.depth,'%')}${sl('center','Centre',0,100,Math.round(o.center*100),'%')}${per?sl('phase','Phase',0,360,o.phase,'°'):''}${sl('curve','Curve',-50,50,o.curve,'')}</div>`;
-  else body=`<div class="asmrow"><button data-aa="rev" title="Play the range backwards">Reverse</button><button data-aa="flip" title="Turn the range upside down around its middle">Flip</button></div>
+  const hdr=`${R.length>1?`<div class="asmrg"><small>Range</small>${R.map(pill).join('')}</div>`:''}<canvas class="asmcv"></canvas>`;
+  const lenOn=W.cuL||(r.k==='bars'&&![1,2,3,4,8,16].includes(W.nb)),cyOn=W.cuC||!RATES.some(([v])=>Math.abs(o.rate-v)<1e-3);
+  const body=`<div class="evsh asmsh">${ASMSH.map(([q,n])=>{const on=W.ga&&o.shape===q;return`<button data-as="${q}" class="${on?'on':''}" title="${n}"><svg viewBox="0 0 16 16"><path d="${q==='rand'?'M1 11C3 11 3 4 5 4s2 8 4 8 2-9 4-9 1 5 2 5':ESHG[q]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${on&&W.gundo?'<b class="asmun" data-aa="gundo" title="Go back to what you had before this shape">Undo</b>':''}${on&&/^(rand|steps)$/.test(q)?'<i class="asmrr" data-aa="seed" title="New random">&#x21bb;</i>':''}</button>`}).join('')}</div>
+   <div class="asmrow"><span>Length</span><div class="seg">${[1,2,3,4,8,16].map(v=>`<button data-an="${v}" class="${W.nb===v&&r.k==='bars'&&!W.cuL?'on':''}">${v}</button>`).join('')}<button data-ac="len" class="${lenOn?'on':''}">Custom</button></div></div>${lenOn?`<div class="asmrow asmcu"><span></span><input type="range" data-ag="len" min="1" max="64" step="1" value="${W.nb}"><output>${W.nb} bars</output></div>`:''}
+   ${per?`<div class="asmrow"><span>Cycles</span><div class="seg">${RATES.map(([v,l])=>`<button data-at="${v}" class="${Math.abs(o.rate-v)<1e-3&&!W.cuC?'on':''}">${l}</button>`).join('')}<button data-ac="cyc" class="${cyOn?'on':''}">Custom</button></div></div>${cyOn?`<div class="asmrow asmcu"><div class="seg"><button data-au="bar" class="${W.cu==='hz'?'':'on'}">per bar</button><button data-au="hz" class="${W.cu==='hz'?'on':''}">Hz</button></div>${W.cu==='hz'?`<input type="range" data-ag="cyc" min="0" max="1000" step="1" value="${asmLgI(asmHz(o.rate),.05,30)}">`:`<input type="range" data-ag="cyc" min=".5" max="32" step=".5" value="${Math.max(.5,Math.round(o.rate*2)/2)}">`}<output>${asmCyTxt(W)}</output></div><label class="asmrow asmcu"><span>Speed ramp</span><input type="range" data-ag="warp" min="-100" max="100" step="1" value="${o.warp||0}" title="0 = even. Right: fast first, then slower. Left: slow first, then faster."><output>${o.warp||0}</output></label>`:''}`:''}
+   <div class="asmg">${sl('depth','Depth',0,100,o.depth,'%')}${sl('center','Centre',0,100,Math.round(o.center*100),'%')}${per?sl('phase','Phase',0,360,o.phase,'°'):''}${sl('curve','Curve',-50,50,o.curve,'')}</div>
+   <div class="asmrow asmtl2"><button data-aa="rev" title="Play the range backwards">Reverse</button><button data-aa="flip" title="Turn the range upside down around its middle">Flip</button></div>
    <div class="asmg">${sl('t_scale','Scale',-100,100,tl.scale,'%')}${sl('t_off','Offset',-100,100,tl.off,'%')}${sl('t_tilt','Ramp',-100,100,tl.tilt,'%')}${sl('t_bend','Bend',-100,100,tl.bend,'%')}${sl('amt','Simplify',0,100,amt,'')}</div>
    <div class="asmsv"><input type="text" class="asmnm" maxlength="24" placeholder="Save the range as a shape"><button data-aa="save">Save</button></div>
    <div class="asmsl">${asmSaved().map((s,k)=>`<button class="asmth" data-ai="${k}" title="${esc(s.n)}: drop onto the range"><canvas data-ak="${k}"></canvas><i data-ax="${k}" title="Delete">&times;</i></button>`).join('')}</div>`;
-  fb.innerHTML=`<div class="asmw" style="--ec:${col}">${hdr}${body}<div class="asmft">${W.ec&&W.gn>1?`<label class="tgl" title="Apply every edit to the other copies of this clip too"><input type="checkbox" data-aa="repT"${W.rep!==false?' checked':''}><i></i><span>${W.gn-1} repeat${W.gn>2?'s':''}</span></label>`:''}${gen||W.ec?'':`<label class="chk" title="After you record a knob move, simplify it with the Simplify amount"><input type="checkbox" data-aa="rec"${UI.asmRec!==false?' checked':''}> Simplify recordings</label>`}<button class="pri" data-aa="apply">Apply to range</button></div></div>`;
+  fb.innerHTML=`<div class="asmw" style="--ec:${col}">${hdr}${body}<div class="asmft">${W.ec&&W.gn>1?`<label class="tgl" title="Apply every edit to the other copies of this clip too"><input type="checkbox" data-aa="repT"${W.rep!==false?' checked':''}><i></i><span>${W.gn-1} repeat${W.gn>2?'s':''}</span></label>`:''}${W.ec?'':`<label class="chk" title="After you record a knob move, simplify it with the Simplify amount"><input type="checkbox" data-aa="rec"${UI.asmRec!==false?' checked':''}> Simplify recordings</label>`}<button class="pri" data-aa="apply">Apply to range</button></div></div>`;
   requestAnimationFrame(()=>{for(const cv of fb.querySelectorAll('canvas[data-ak]')){const s=asmSaved()[+cv.dataset.ak];if(!s)continue;const{g,w:Wd,h:H}=fit(cv);g.fillStyle='#0b0c10';g.fillRect(0,0,Wd,H);g.beginPath();g.moveTo(2,H-2-s.pts[0].v*(H-4));envTrace(g,s.pts,b=>2+b*(Wd-4),v=>H-2-v*(H-4));g.strokeStyle=col;g.lineWidth=1.3;g.stroke()}
     const a=fb.querySelector('.asmw');if(a&&!w.hidden&&a.offsetHeight>50){const ch=a.lastElementChild;w.style.height=(w.querySelector('.fwh').offsetHeight+ch.offsetTop+ch.offsetHeight+9)+'px'}});
   asmPreview()}
@@ -60139,32 +60409,30 @@ function asmApply(){const W=ASM.w,w=document.getElementById('asmWin');if(!W||!w)
 function asmSnap(W){const d=W.ec?S.tracks.flatMap(t=>t.clips).filter(c=>W.oe.has(c.id)).map(c=>[c.id,c.env&&c.env[W.ek]?asmCl(c.env[W.ek]):null]):asmCl((S.pauto&&S.pauto[W.id])||[]);return{d,k:JSON.stringify(d)}}
 function asmRestore(W,sn){asmBegin(W);if(W.ec){const m=new Map(sn.d);for(const t of S.tracks)for(const c of t.clips)if(m.has(c.id)){const o=m.get(c.id);c.env=c.env||{};c.env[W.ek]=o?asmCl(o):[]}dirty=true;changed(false)}else{const L=S.pauto[W.id]||(S.pauto[W.id]=[]);L.splice(0,L.length,...asmCl(sn.d));asmTouch(W.id)}}
 function asmHBtn(){const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W)return;const u=w.querySelector('[data-ah=u]'),r=w.querySelector('[data-ah=r]');if(u)u.disabled=!(W.hi>0);if(r)r.disabled=!(W.hi<W.hs.length-1)}
-function asmStep(){const W=ASM.w;if(!W||!W.hs)return;if(W.tab==='gen'&&W.bk==='gen'&&W.base&&!W.gt)return;const sn=asmSnap(W);if(sn.k===W.hs[W.hi].k)return;W.hs.length=W.hi+1;W.hs.push(sn);if(W.hs.length>60)W.hs.shift();W.hi=W.hs.length-1;asmHBtn()}
-function asmHist(k){const W=ASM.w;if(!W||!W.hs)return;asmStep();const n=k==='u'?W.hi-1:W.hi+1;if(n<0||n>=W.hs.length)return;W.hi=n;asmRestore(W,W.hs[n]);asmFree();W.gt=false;asmRender();asmHBtn()}
+function asmStep(){const W=ASM.w;if(!W||!W.hs)return;const sn=asmSnap(W);if(sn.k===W.hs[W.hi].k)return;W.hs.length=W.hi+1;W.hs.push(sn);if(W.hs.length>60)W.hs.shift();W.hi=W.hs.length-1;asmHBtn()}
+function asmHist(k){const W=ASM.w;if(!W||!W.hs)return;asmStep();const n=k==='u'?W.hi-1:W.hi+1;if(n<0||n>=W.hs.length)return;W.hi=n;asmRestore(W,W.hs[n]);asmFree();asmRender();asmHBtn()}
 function asmClick(e){const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W||!w.contains(e.target))return;const b=e.target.closest('[data-ah],[data-atab],[data-ar],[data-as],[data-at],[data-an],[data-ac],[data-au],[data-aa],[data-ai],[data-ax]');if(!b)return;const d=b.dataset;
   if(d.ah){asmHist(d.ah);return}
-  if(d.atab){if(d.atab===W.tab)return;
-    if(d.atab==='gen'){asmFree();W.tab='gen';asmRender();W.gt=false;W.gEnter=true;asmLive('gen',asmGenOn);W.gEnter=false;return}
-    if(W.bk==='gen'&&W.base&&!W.gt){const pre=W.base;asmWork(L=>{L.splice(0,L.length,...asmCl(pre))})}
-    asmFree();W.tab='edit';asmRender();return}
-  if(d.ar){W.rk=d.ar;asmOvOff();const live=W.tab==='gen'&&W.bk==='gen'&&W.base;if(!live)asmFree();asmRender();if(live)asmLive('gen',asmGenOn);return}
-  if(d.as){W.o.shape=d.as;asmOvOff();asmRender();asmLive('gen',asmGenOn);return}if(d.at){W.o.rate=+d.at;W.cuC=false;asmRender();asmLive('gen',asmGenOn);return}
-  if(d.an){asmOvOff();W.nb=+d.an;W.rk='bars';W.cuL=false;asmRender();asmLive('gen',asmGenOn);return}
-  if(d.ac){if(d.ac==='len'){asmOvOff();W.cuL=!W.cuL;W.rk='bars'}else W.cuC=!W.cuC;asmRender();if(d.ac==='len')asmLive('gen',asmGenOn);return}
+  if(d.aa==='gundo'){asmEnter('pipe');if(W.gprev){W.o.shape=W.gprev;W.ga=true}else W.ga=false;W.gprev=null;W.gundo=false;asmOvOff();asmRender();asmGo();return}
+  if(d.ar){W.rk=d.ar;if(d.ar==='bars'&&!W.ec){const sc=(W.t.clips||[]).find(q=>q.id===selC);if(sc&&typeof pos!=='undefined'){pos=sc.start;dirty=true;if(play.on){stop();start()}}}asmOvOff();asmRender();if(W.bk==='pipe'&&W.base)asmGo();return}
+  if(d.as){asmEnter('pipe');if(!W.ga||W.o.shape!==d.as){W.gprev=W.ga?W.o.shape:null;W.gundo=true}W.o.shape=d.as;W.ga=true;asmOvOff();asmRender();asmGo();return}
+  if(d.at){W.o.rate=+d.at;W.cuC=false;asmRender();if(W.ga)asmGo();return}
+  if(d.an){asmOvOff();W.nb=+d.an;W.rk='bars';W.cuL=false;asmRender();if(W.ga)asmGo();return}
+  if(d.ac){if(d.ac==='len'){asmOvOff();W.cuL=!W.cuL;W.rk='bars'}else W.cuC=!W.cuC;asmRender();if(d.ac==='len'&&W.ga)asmGo();return}
   if(d.au){W.cu=d.au;asmRender();return}
   if(d.ai!=null){asmDrop(+d.ai);return}if(d.ax!=null){asmSaved().splice(+d.ax,1);saveUI();asmRender();return}
-  if(d.aa==='seed'){asmOvOff();W.seed=(W.seed%97)+1;asmLive('gen',asmGenOn);return}
+  if(d.aa==='seed'){asmOvOff();W.seed=(W.seed%97)+1;if(W.ga)asmGo();return}
   if(d.aa==='save'){const nm=w.querySelector('.asmnm');asmSave(nm&&nm.value);return}
   if(d.aa==='apply'){asmApply();return}
-  if(d.aa==='rev'||d.aa==='flip'){if(asmArr(W).length<2){toast('Draw or record some automation first.');return}asmFree();asmWork((L,W2)=>asmToolOn(L,W2,d.aa))}}
+  if(d.aa==='rev'||d.aa==='flip'){if(asmArr(W).length<2){toast('Draw or record some automation first.');return}asmFree();asmWork((L,W2)=>asmToolOn(L,W2,d.aa));asmRender()}}
 document.addEventListener('click',e=>{asmClick(e);asmStep()});
-document.addEventListener('change',e=>{const w=document.getElementById('asmWin');if(!w||!ASM.w||!w.contains(e.target))return;if(e.target.dataset.ag)asmStep();if(e.target.dataset.ab!=null){const W=ASM.w;asmOvOff();W.nb=+e.target.value;W.rk='bars';W.cuL=false;asmRender();if(W.tab==='gen')asmLive('gen',asmGenOn);else asmFree();return}if(e.target.dataset.aa==='rec'){UI.asmRec=e.target.checked;saveUI()}if(e.target.dataset.aa==='repT'){const W=ASM.w;W.rep=e.target.checked;if(W.rep)asmWork(()=>{});else{for(const c of W.cs||[W.ec])for(const x of asmGrp(W,c)){if((W.cs||[]).includes(x.c))continue;const o=W.oe.get(x.c.id);x.c.env=x.c.env||{};x.c.env[W.ek]=o?asmCl(o):[]}dirty=true;changed(false)}}});
+document.addEventListener('change',e=>{const w=document.getElementById('asmWin');if(!w||!ASM.w||!w.contains(e.target))return;if(e.target.dataset.ag)asmStep();if(e.target.dataset.ab!=null){const W=ASM.w;asmOvOff();W.nb=+e.target.value;W.rk='bars';W.cuL=false;asmRender();if(W.ga)asmGo();return}if(e.target.dataset.aa==='rec'){UI.asmRec=e.target.checked;saveUI()}if(e.target.dataset.aa==='repT'){const W=ASM.w;W.rep=e.target.checked;if(W.rep)asmWork(()=>{});else{for(const c of W.cs||[W.ec])for(const x of asmGrp(W,c)){if((W.cs||[]).includes(x.c))continue;const o=W.oe.get(x.c.id);x.c.env=x.c.env||{};x.c.env[W.ek]=o?asmCl(o):[]}dirty=true;changed(false)}}});
 document.addEventListener('input',e=>{const w=document.getElementById('asmWin'),W=ASM.w;if(!w||!W||!w.contains(e.target)||!e.target.dataset.ag)return;const k=e.target.dataset.ag,v=+e.target.value,o=e.target.parentElement.querySelector('output');if(o&&k!=='cyc'&&k!=='len')o.textContent=v+o.textContent.replace(/^-?[\d.]+/,'');
-  if(k==='len'){asmOvOff();W.nb=v;W.rk='bars';if(o)o.textContent=v+' bars';const b=w.querySelector('.asmbp [data-ar]');if(b)b.textContent=v+(v===1?' bar':' bars')+' from here';asmLive('gen',asmGenOn);return}
-  if(k==='cyc'){const hz=W.cu==='hz',x=hz?asmLg(v,.05,30):v;W.o.rate=hz?x*240/asmBpm():x;if(o)o.textContent=asmCyTxt(W);asmLive('gen',asmGenOn);return}
-  if(k==='amt'){UI.asmAmt=v;clearTimeout(ASM.sv);ASM.sv=setTimeout(saveUI,400);asmLive('amt',(L,W2)=>{const r=asmRange();asmLane(null,r.a,r.b,asmTol(v),L)});return}
-  if(k.startsWith('t_')){const n=k.slice(2);W.tl[n]=v;asmLive(n,(L,W2)=>asmToolOn(L,W2,n));return}
-  W.o[k]=k==='center'?v/100:v;asmLive('gen',asmGenOn)});
+  if(k==='len'){asmEnter('pipe');asmOvOff();W.nb=v;W.rk='bars';if(o)o.textContent=v+' bars';const b=w.querySelector('.asmbp [data-ar]');if(b)b.textContent=v+(v===1?' bar':' bars')+' from here';if(W.ga)asmGo();return}
+  if(k==='cyc'){const hz=W.cu==='hz',x=hz?asmLg(v,.05,30):v;W.o.rate=hz?x*240/asmBpm():x;if(o)o.textContent=asmCyTxt(W);if(W.ga)asmGo();return}
+  if(k==='amt'){asmEnter('pipe');UI.asmAmt=v;W.simp=!W.ga;clearTimeout(ASM.sv);ASM.sv=setTimeout(saveUI,400);asmLive('pipe',asmPipeOn);return}
+  if(k.startsWith('t_')){asmEnter('pipe');W.tl[k.slice(2)]=v;asmLive('pipe',asmPipeOn);return}
+  W.o[k]=k==='center'?v/100:v;if(W.ga){asmEnter('pipe');asmLive('pipe',asmPipeOn)}else asmPreview()});
 /* the graph in the window is editable like the lane: drag a dot, press empty space to add one, double-click a dot to delete it, drag a small diamond (middle of a long segment) to bend that segment */
 const asmPx=(W,cv)=>{const r=asmRange();return{r,Wd:cv.clientWidth,H:cv.clientHeight}};
 function asmCvPos(e,cv){const q=cv.getBoundingClientRect(),k=q.width/cv.clientWidth||1;return{x:(e.clientX-q.left)/k,y:(e.clientY-q.top)/k}}
@@ -60177,12 +60445,11 @@ function asmCvEdit(e){const W=ASM.w,D=ASM.dr;if(!W||!D)return;const{x,y}=asmCvPo
   asmWork(L=>{if(D.k==='dot'){const q=L[D.i];if(!q)return;const lo=Math.max(r.a,D.i>0?L[D.i-1].b:r.a),hi=Math.min(r.b,D.i+1<L.length?L[D.i+1].b:r.b);q.b=clamp(b,lo,hi);q.v=v}
     else{const p=L[D.i],q=L[D.i+1];if(!p||!q)return;const dv=q.v-p.v;if(Math.abs(dv)<.004)return;const f=clamp((v-p.v)/dv,.03,.97),pw=Math.log(f<.5?f:1-f)/Math.log(.5),c=clamp((pw-1)/4,0,1)*(f<.5?1:-1);if(Math.abs(c)<.03)delete p.c;else p.c=Math.round(c*1000)/1000}})}
 document.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('#asmWin .asmcv'),W=ASM.w;if(!cv||!W||e.button)return;const{x,y}=asmCvPos(e,cv),{r,Wd,H}=asmPx(W,cv);if(r.b-r.a<=1e-6)return;let h=asmCvHit(W,cv,x,y);
-  if(W.tab==='gen')W.gt=true;
-  if(!h){const b=r.a+clamp((x-4)/(Wd-8),0,1)*(r.b-r.a),v=clamp(1-(y-4)/(H-8),0,1);let idx=-1;asmWork(L=>{let i=L.findIndex(q=>q.b>b);if(i<0)i=L.length;const p=L[i-1],n={b,v};if(p&&p.c)n.c=p.c;L.splice(i,0,n);idx=i});h={k:'dot',i:idx}}
+  if(!h){const b=r.a+clamp((x-4)/(Wd-8),0,1)*(r.b-r.a),v=clamp(1-(y-4)/(H-8),0,1);let idx=-1;asmWork(L=>{let i=L.findIndex(q=>q.b>b);if(i<0)i=L.length;const p=L[i-1],n={b,v};if(p&&p.c)n.c=p.c;L.splice(i,0,n);idx=i});asmFree();asmRender();h={k:'dot',i:idx}}
   ASM.dr={cv,k:h.k,i:h.i,r,Wd,H};try{cv.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});
 document.addEventListener('pointermove',e=>{if(ASM.dr){asmCvEdit(e);return}const cv=e.target.closest&&e.target.closest('#asmWin .asmcv'),W=ASM.w;if(!cv||!W)return;const{x,y}=asmCvPos(e,cv),h=asmCvHit(W,cv,x,y);cv.style.cursor=h?(h.k==='dot'?'grab':'ns-resize'):'crosshair'});
 document.addEventListener('pointerup',e=>{if(!ASM.dr)return;const D=ASM.dr;ASM.dr=null;try{D.cv.releasePointerCapture(e.pointerId)}catch(_){}asmStep()});
-document.addEventListener('dblclick',e=>{const cv=e.target.closest&&e.target.closest('#asmWin .asmcv'),W=ASM.w;if(!cv||!W)return;const{x,y}=asmCvPos(e,cv),h=asmCvHit(W,cv,x,y);if(h&&h.k==='dot'){if(W.tab==='gen')W.gt=true;asmWork(L=>{L.splice(h.i,1)});asmStep()}});
+document.addEventListener('dblclick',e=>{const cv=e.target.closest&&e.target.closest('#asmWin .asmcv'),W=ASM.w;if(!cv||!W)return;const{x,y}=asmCvPos(e,cv),h=asmCvHit(W,cv,x,y);if(h&&h.k==='dot'){asmWork(L=>{L.splice(h.i,1)});asmFree();asmRender();asmStep()}});
 /* the pencil on every parameter lane (clip envelope lanes already have one) */
 function asmPencils(){try{for(const h of hdrin.querySelectorAll('.lhd[data-ek^="p:"]')){if(h.querySelector('[data-la="ed"]'))continue;const bt=document.createElement('button');bt.dataset.la='ed';bt.title='Automation editor: shapes, waves and Simplify';
   bt.innerHTML='<svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L11 2.5l2.5 2.5L6.5 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';const on=h.querySelector('[data-la="on"],[data-la="x"]');h.insertBefore(bt,on||null)}}catch(e){console.error('task ASM pencil',e)}}
@@ -60191,7 +60458,7 @@ function asmPencils(){try{for(const h of hdrin.querySelectorAll('.lhd[data-ek^="
 hdrin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.lhd[data-ek^="p:"] [data-la="ed"]');if(!b)return;e.stopImmediatePropagation();const h=b.closest('.lhd'),t=S.tracks.find(q=>q.id===h.dataset.id);asmOpen(t,h.dataset.ek.slice(2),e.clientX,e.clientY)},true);
 try{asmPencils()}catch(e){}
 try{SCA.push({id:'auto.simplify',g:'edit',l:'Simplify automation (fewer dots, bent lines) on the selected lane',d:'',ic:'M3 15C7 15 8 5 17 5',run:()=>{for(const t of S.tracks)for(const k of(t.lanes||[]))if(k.startsWith('p:')&&(S.pauto[k.slice(2)]||[]).length>2){asmOpen(t,k.slice(2));return true}toast('Open a parameter lane with dots first.');return false}});SCM.set('auto.simplify',SCA[SCA.length-1])}catch(e){}
-{const st=document.createElement('style');st.textContent='#asmWin .fwb{overflow:hidden}#asmWin .asmw{flex:none;box-sizing:border-box;width:100%;min-width:0;display:flex;flex-direction:column;gap:6px;padding:8px 10px 9px;font-size:11px}#asmWin .seg button,#asmWin button{font-size:11px}#asmWin .seg button{padding:3px 7px}#asmWin .asmtab{align-self:flex-start}#asmWin .asmrr{flex-wrap:wrap}#asmWin .asmcv{touch-action:none;width:100%;height:58px;border-radius:7px;display:block}#asmWin .asmrow{display:flex;align-items:center;gap:6px}#asmWin .asmrow>span{width:62px;color:#9aa0ac}#asmWin .asmg{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}#asmWin .asmg3{grid-template-columns:1fr 1fr 1fr;gap:4px 8px}#asmWin .asmc{display:grid;grid-template-columns:auto 1fr 28px;align-items:center;gap:5px;min-width:0}#asmWin .asmc span{color:#9aa0ac}#asmWin .asmc input{min-width:0;width:100%}#asmWin .asmc output{text-align:right;color:#c9ccd4}#asmWin .asmsh{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px!important;width:100%}#asmWin .asmsh button{height:26px!important;min-height:0!important;padding:0!important;min-width:0}#asmWin .asmsh svg{width:18px;height:18px}#asmWin .asmsh button{position:relative}#asmWin .asmsh .asmrr{position:absolute;right:2px;top:0;font-style:normal;font-size:11px;line-height:13px;color:#fff;padding:0 2px;border-radius:5px;background:rgba(255,255,255,.18)}#asmWin .asmsh .asmrr:hover{background:rgba(255,255,255,.35)}#asmWin .asmsv{display:flex;gap:6px}#asmWin .asmnm{flex:1;min-width:0;font-size:11px}#asmWin .asmsl{display:flex;flex-wrap:wrap;gap:4px;min-height:0}#asmWin .asmth{position:relative;padding:0;width:48px;height:26px;border-radius:5px;overflow:hidden}#asmWin .asmth canvas{width:100%;height:100%;display:block}#asmWin .asmth i{position:absolute;top:0;right:2px;font-style:normal;opacity:0;color:#fff}#asmWin .asmth:hover i{opacity:.9}#asmWin .asmft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}#asmWin .asmft .pri{margin-left:auto}#asmWin.asmfix .rzh{display:none!important}#asmWin.asmfix{resize:none}#asmWin .fwh button[data-ah]{min-width:22px;padding:0 4px;opacity:.9}#asmWin .fwh button[data-ah]:disabled{opacity:.3}#asmWin .fwh{background:transparent!important;border:0!important;box-shadow:none!important;padding:7px 8px 0 12px;gap:6px}#asmWin .fwt{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap}#asmWin .asmti{font-size:9.5px;font-weight:500;color:#8d93a0;letter-spacing:.02em;margin-right:3px}#asmWin .asmch{font-size:10.5px;font-weight:600;padding:1px 8px;border-radius:9px;color:#fff;background:color-mix(in srgb,var(--tc) 30%,transparent);border:1px solid var(--tc);overflow:hidden;text-overflow:ellipsis;max-width:120px}#asmWin .asmtabs{display:flex;gap:16px;border-bottom:1px solid rgba(255,255,255,.1)}#asmWin .asmtabs button{background:none!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;padding:3px 1px 5px!important;margin-bottom:-1px;font-size:12px;font-weight:500;color:#9aa0ac;box-shadow:none!important;min-height:0}#asmWin .asmtabs button.on{color:#fff;border-bottom-color:var(--tc)!important}#asmWin .asmrg{display:flex;align-items:center;gap:4px;flex-wrap:wrap}#asmWin .asmrg small{font-size:9.5px;color:#7d8390;margin-right:2px}#asmWin .asmrg button{font-size:10px!important;padding:1px 8px!important;min-height:0;border-radius:9px!important;background:transparent!important;border:1px solid rgba(255,255,255,.16)!important;color:#aeb2bd;box-shadow:none!important}#asmWin .asmrg button.on{background:rgba(255,255,255,.14)!important;color:#fff;border-color:rgba(255,255,255,.4)!important}#asmWin .asmbp{display:inline-flex;align-items:center}#asmWin .asmbp button{border-radius:9px 0 0 9px!important;border-right:0!important}#asmWin .asmbp select{appearance:none;-webkit-appearance:none;width:17px;height:19px;padding:0;margin:0;border:1px solid rgba(255,255,255,.16);border-radius:0 9px 9px 0;background:transparent url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 10 10\'%3E%3Cpath d=\'M2 3.5 5 6.5 8 3.5\' fill=\'none\' stroke=\'%23aeb2bd\' stroke-width=\'1.4\'/%3E%3C/svg%3E") center/9px no-repeat;color:transparent;cursor:pointer;font-size:11px}#asmWin .asmbp select option{color:#000}#asmWin .asmcu{margin-top:-2px}#asmWin .asmcu input{flex:1;min-width:0}#asmWin .asmcu output{min-width:52px;text-align:right;color:#c9ccd4}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='#asmWin .fwb{overflow:hidden}#asmWin .asmw{flex:none;box-sizing:border-box;width:100%;min-width:0;display:flex;flex-direction:column;gap:6px;padding:8px 10px 9px;font-size:11px}#asmWin .seg button,#asmWin button{font-size:11px}#asmWin .seg button{padding:3px 7px}#asmWin .asmtab{align-self:flex-start}#asmWin .asmrr{flex-wrap:wrap}#asmWin .asmcv{touch-action:none;width:100%;height:58px;border-radius:7px;display:block}#asmWin .asmrow{display:flex;align-items:center;gap:6px}#asmWin .asmrow>span{width:62px;color:#9aa0ac}#asmWin .asmg{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}#asmWin .asmg3{grid-template-columns:1fr 1fr 1fr;gap:4px 8px}#asmWin .asmc{display:grid;grid-template-columns:auto 1fr 28px;align-items:center;gap:5px;min-width:0}#asmWin .asmc span{color:#9aa0ac}#asmWin .asmc input{min-width:0;width:100%}#asmWin .asmc output{text-align:right;color:#c9ccd4}#asmWin .asmsh{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px!important;width:100%}#asmWin .asmsh button{height:26px!important;min-height:0!important;padding:0!important;min-width:0}#asmWin .asmsh svg{width:18px;height:18px}#asmWin .asmsh button{position:relative}#asmWin .asmsh .asmun{position:absolute;left:2px;top:0;font-size:8.5px;line-height:12px;font-weight:600;padding:0 3px;border-radius:4px;background:var(--tc);color:#fff}#asmWin .asmsh .asmrr{position:absolute;right:2px;top:0;font-style:normal;font-size:11px;line-height:13px;color:#fff;padding:0 2px;border-radius:5px;background:rgba(255,255,255,.18)}#asmWin .asmsh .asmrr:hover{background:rgba(255,255,255,.35)}#asmWin .asmsv{display:flex;gap:6px}#asmWin .asmnm{flex:1;min-width:0;font-size:11px}#asmWin .asmsl{display:flex;flex-wrap:wrap;gap:4px;min-height:0}#asmWin .asmth{position:relative;padding:0;width:48px;height:26px;border-radius:5px;overflow:hidden}#asmWin .asmth canvas{width:100%;height:100%;display:block}#asmWin .asmth i{position:absolute;top:0;right:2px;font-style:normal;opacity:0;color:#fff}#asmWin .asmth:hover i{opacity:.9}#asmWin .asmft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}#asmWin .asmft .pri{margin-left:auto}#asmWin.asmfix .rzh{display:none!important}#asmWin.asmfix{resize:none}#asmWin .fwh button[data-ah]{min-width:22px;padding:0 4px;opacity:.9}#asmWin .fwh button[data-ah]:disabled{opacity:.3}#asmWin .fwh{background:transparent!important;border:0!important;box-shadow:none!important;padding:7px 8px 0 12px;gap:6px}#asmWin .fwt{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap}#asmWin .asmti{font-size:9.5px;font-weight:500;color:#8d93a0;letter-spacing:.02em;margin-right:3px}#asmWin .asmch{font-size:10.5px;font-weight:600;padding:1px 8px;border-radius:9px;color:#fff;background:color-mix(in srgb,var(--tc) 30%,transparent);border:1px solid var(--tc);overflow:hidden;text-overflow:ellipsis;max-width:120px}#asmWin .asmtabs{display:flex;gap:16px;border-bottom:1px solid rgba(255,255,255,.1)}#asmWin .asmtabs button{background:none!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;padding:3px 1px 5px!important;margin-bottom:-1px;font-size:12px;font-weight:500;color:#9aa0ac;box-shadow:none!important;min-height:0}#asmWin .asmtabs button.on{color:#fff;border-bottom-color:var(--tc)!important}#asmWin .asmrg{display:flex;align-items:center;gap:4px;flex-wrap:wrap}#asmWin .asmrg small{font-size:9.5px;color:#7d8390;margin-right:2px}#asmWin .asmrg button{font-size:10px!important;padding:1px 8px!important;min-height:0;border-radius:9px!important;background:transparent!important;border:1px solid rgba(255,255,255,.16)!important;color:#aeb2bd;box-shadow:none!important}#asmWin .asmrg button.on{background:rgba(255,255,255,.14)!important;color:#fff;border-color:rgba(255,255,255,.4)!important}#asmWin .asmbp{display:inline-flex;align-items:center}#asmWin .asmbp button{border-radius:9px 0 0 9px!important;border-right:0!important}#asmWin .asmbp select{appearance:none;-webkit-appearance:none;width:17px;height:19px;padding:0;margin:0;border:1px solid rgba(255,255,255,.16);border-radius:0 9px 9px 0;background:transparent url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 10 10\'%3E%3Cpath d=\'M2 3.5 5 6.5 8 3.5\' fill=\'none\' stroke=\'%23aeb2bd\' stroke-width=\'1.4\'/%3E%3C/svg%3E") center/9px no-repeat;color:transparent;cursor:pointer;font-size:11px}#asmWin .asmbp select option{color:#000}#asmWin .asmcu{margin-top:-2px}#asmWin .asmcu input{flex:1;min-width:0}#asmWin .asmcu output{min-width:52px;text-align:right;color:#c9ccd4}';document.head.appendChild(st)}
 window.ASM_T={fit:asmFit,lane:asmLane,tol:asmTol,open:asmOpen,openEnv:asmOpenEnv,gen:asmGenPts,save:asmSave,drop:asmDrop};
 /* the clip Envelope editor is gone: its menu item and its lane pencils open this editor */
 {const _o=openEnvEditor;openEnvEditor=function(t,c,k){try{asmOpenEnv(t,c,k||c.envShow||'vol')}catch(e){console.error('task ASM3',e);return _o.apply(this,arguments)}}}
@@ -60268,43 +60535,66 @@ function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y,Z=tlHK(),K
 /* after the lanes: the move grip on top of each clip envelope, then every trim handle (on top, so the clip clip-rects never cut them) */
 {const _d=drawLanes;drawLanes=function(g,w,h){_d.apply(this,arguments);if(LH<18)return;try{tlEachLane(h,(t,k,top)=>{const col0=dsAutoCol(k);g.save();g.beginPath();g.rect(X0,top,w-X0,LH);g.clip();
     if(!k.startsWith('p:'))for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=Math.max(X0,X0+(c.start-V.x)*V.ppb),x1=Math.min(w,X0+(c.start+c.len-V.x)*V.ppb);if(x1<=x0)continue;
-      const mv=TL.E&&TL.E.cur&&TL.E.cur.c===c&&TL.E.cur.k===k;g.fillStyle=(c.envOff&&c.envOff[k]?'#8a8d96':col0)+(mv?'cc':'55');g.fillRect(x0,top+1,x1-x0,3)}
-    for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()})}catch(e){console.error('task TLA handles',e)}}}
+      const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;g.fillStyle=cc+(mv?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);
+      if(x1-x0>30){g.save();g.beginPath();g.rect(x0,top,x1-x0,TLBH+1);g.clip();g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=mv?'#14151a':'rgba(255,255,255,.85)';g.fillText(ENVNAME[k]||k,x0+4,top+1+TLBH/2);g.restore()}}
+    for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()});tlGhost(g,w)}catch(e){console.error('task TLA handles',e)}}}
 /* a hidden handle cannot be grabbed (the dots still can) */
-function tlTrimHit(x,y){const Z=tlHK();if(x<X0||LH<18||Z.a<.5)return null;const LA=laneAt(x,y);if(!LA)return null;for(const H of tlLaneHs(LA.t,LA.k,LA.top,1e9))if(Math.abs(x-H.x)<=6*Z.k&&Math.abs(y-H.y)<=10*Z.k)return H;return null}
+function tlTrimHit(x,y){const Z=tlHK();if(x<X0||LH<18||Z.a<.5)return null;const LA=laneAt(x,y);if(!LA)return null;for(const H of tlLaneHs(LA.t,LA.k,LA.top,1e9))if(Math.abs(x-H.x)<=4.5*Z.k+1&&Math.abs(y-H.y)<=8*Z.k+1)return H;return null}
 /* the move grip: the top 6 px of a clip's envelope (like a clip's title), not on a dot */
-function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>6)return null;const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b);const pts=c&&c.env&&c.env[LA.k];if(!pts||!pts.length)return null;
-  const x0=X0+(c.start-V.x)*V.ppb;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+(1-q.v)*(LH-6)-y)<7))return null;return{LA,c,k:LA.k,pts,b}}
+/* the move bar on top of each clip envelope: 10 px, with the envelope's name (Ilja, 10 Dec) */
+var TLBH=10;
+function tlGripHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>TLBH+1)return null;const b=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,b);const pts=c&&c.env&&c.env[LA.k];if(!pts||!pts.length)return null;
+  const x0=X0+(c.start-V.x)*V.ppb;if(y-LA.top<0||y-LA.top>TLBH+1)return null;if(pts.some(q=>Math.hypot(x0+q.b*V.ppb-x,LA.top+3+(1-q.v)*(LH-6)-y)<5))return null;return{LA,c,k:LA.k,pts,b}}
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
-  if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const o=H.pts.map(q=>q.v),m=(Math.min(...o)+Math.max(...o))/2;TL.T={id:H.id,k:H.k,pts:H.pts,o,m,y0:y,t:H.t,lab:'0%'};dirty=true;return}
+  if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const o=H.pts.map(q=>q.v),m=(Math.min(...o)+Math.max(...o))/2;TL.T={id:H.id,k:H.k,pts:H.pts,o,m,y0:y,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
-  TL.E={c:G.c,k:G.k,t:G.LA.t,p0:G.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,go:false,cur:null,tmp:[]};arr.style.cursor='grabbing'},true);
-/* clip envelope move: the envelope follows the pointer to any clip on any track (lane under the pointer, else the same kind of lane,
-   shown live on that track while dragging); Alt copies. Every move starts again from the copies taken at pointer down. */
+  TL.E={c:G.c,k:G.k,t:G.LA.t,p0:G.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};arr.style.cursor='grabbing';TL.cur=''},true);
+/* clip envelope move (Ilja, 10 Dec): the envelope moves freely by any amount (snapped to the zoom's grid, Shift = free) and to any
+   track; it stays its own parameter. Each dot lands in whichever clip of that track is under it (edge dots are added where a clip
+   starts or ends), dots over a gap are left out. A ghost of the whole envelope follows the pointer at all times, so it never disappears.
+   Every move starts again from the copies taken at pointer down. Alt copies. */
 function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)return;E.go=true}
-  if(E.cur){E.cur.c.env[E.cur.k]=E.cur.orig.map(q=>Object.assign({},q))}E.c.env[E.k]=E.p0.map(q=>Object.assign({},q));E.cur=null;
-  const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=S.tracks[ti];let k2=E.k,LA=laneAt(x,y);if(LA&&LA.t===tt&&!LA.k.startsWith('p:'))k2=LA.k;
-  for(const r of E.tmp.splice(0))if(r.t!==tt||r.k!==k2){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);E.re=1}else E.tmp.push(r);
-  if(tt&&!HIDT.has(tt)&&tt.clips&&tt.clips.length&&!(tt.lanes||[]).includes(k2)){tt.lanes=[...(tt.lanes||[]),k2];E.tmp.push({t:tt,k:k2});E.re=1}
+  for(const[c,o]of E.touched)c.env[E.k]=o.map(q=>Object.assign({},q));E.touched.clear();E.c.env[E.k]=E.p0.map(q=>Object.assign({},q));E.hit=new Set();E.n=0;
+  const b=V.x+(x-X0)/V.ppb,ti=trackAt(y-AY+V.y),tt=S.tracks[ti]&&!HIDT.has(S.tracks[ti])?S.tracks[ti]:null,k=E.k;E.py=y;E.tt=tt;
+  for(const r of E.tmp.splice(0))if(r.t!==tt){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);E.re=1}else E.tmp.push(r);
+  if(tt&&tt.clips&&tt.clips.length&&!(tt.lanes||[]).includes(k)){tt.lanes=[...(tt.lanes||[]),k];E.tmp.push({t:tt,k});E.re=1}
   if(E.re){E.re=0;layoutRows();renderHeaders()}
-  const db=snapA(b-E.b0,false),tc=tt&&laneClip(tt,b);dirty=true;try{uvATouch(E.k,E.t)}catch(er){}if(!tc)return;
-  const sh=E.c.start-tc.start+db,mv=E.p0.map(q=>Object.assign({},q,{b:q.b+sh})).filter(q=>q.b>=-1e-6&&q.b<=tc.len+1e-6);
-  if(!(e&&e.altKey)&&!(tc===E.c&&k2===E.k))E.c.env[E.k]=[];
-  const base=tc===E.c&&k2===E.k?[]:((tc.env&&tc.env[k2])||[]);E.cur={c:tc,k:k2,orig:base.map(q=>Object.assign({},q))};
-  if(mv.length){const lo=mv[0].b,hi=mv[mv.length-1].b;tc.env=tc.env||{};tc.env[k2]=[...base.filter(q=>q.b<lo-1e-6||q.b>hi+1e-6),...mv].sort((a,z)=>a.b-z.b)}
-  else{tc.env=tc.env||{};tc.env[k2]=base.slice()}
-  try{uvATouch(k2,tt)}catch(er){}}
-addEventListener('pointermove',e=>{if(TL.E){const{x,y}=arrPt(e);try{tlEnvMove(x,y,e)}catch(er){console.error('task TLA move',er)}return}
-  const T=TL.T;if(!T){if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e);if(tlTrimHit(x,y))arr.style.cursor='ns-resize';else if(tlGripHit(x,y))arr.style.cursor='grab'}return}
+  /* moves in steps of the grid you see, at most a bar (Ilja: bar by bar, finer when zoomed in); Shift = free */
+  const raw=b-E.b0,st=Math.min(4,uvGridStep()),db=e&&e.shiftKey?raw:Math.round(raw/st)*st,ap=E.p0.map(q=>Object.assign({},q,{b:q.b+E.c.start+db}));E.ap=ap;E.hand=E.p0.map(q=>Object.assign({},q,{b:q.b+E.c.start+raw}));
+  if(!(e&&e.altKey))E.c.env[k]=[];dirty=true;try{uvATouch(k,E.t)}catch(er){}if(!tt)return;
+  const lo=ap[0].b,hi=ap[ap.length-1].b;
+  for(const c of tt.clips||[]){const c0=c.start,c1=c.start+c.len;if(c1<lo-1e-6||c0>hi+1e-6)continue;
+    const L=c.env&&c.env[k]||[];if(c!==E.c)E.touched.set(c,L.map(q=>Object.assign({},q)));
+    const a=Math.max(lo,c0),z=Math.min(hi,c1),ins=ap.filter(q=>q.b>=a-1e-6&&q.b<=z+1e-6).map(q=>Object.assign({},q,{b:q.b-c0}));
+    if(a>lo+1e-6&&!ins.some(q=>Math.abs(q.b-(a-c0))<1e-6))ins.unshift({b:a-c0,v:envAt(ap,a,.5)});
+    if(z<hi-1e-6&&!ins.some(q=>Math.abs(q.b-(z-c0))<1e-6))ins.push({b:z-c0,v:envAt(ap,z,.5)});
+    if(!ins.length)continue;c.env=c.env||{};c.env[k]=[...L.filter(q=>q.b<a-c0-1e-6||q.b>z-c0+1e-6),...ins].sort((p,q)=>p.b-q.b);E.hit.add(c);E.n+=ins.length}
+  try{uvATouch(k,tt)}catch(er){}}
+/* the ghost: the dragged envelope drawn where it would land, dashed, on the hovered track's lane (or right at the pointer) */
+/* one envelope only (Ilja, 11 Dec): over a clip it shows just where it lands (drawn by the lane itself); off any clip it is drawn in the hand,
+   exactly as it was, under the pointer */
+function tlGhost(g,w){const E=TL.E;if(!E||!E.go||!E.hand||E.n)return;const top=E.py-(E.oy??5),H=E.hand;const col=dsAutoCol(E.k),px=b=>X0+(b-V.x)*V.ppb,py=v=>top+3+(1-v)*(LH-6);
+  const x0=px(H[0].b-E.p0[0].b),x1=x0+E.c.len*V.ppb;g.save();g.beginPath();g.rect(Math.max(X0,x0),AY,Math.max(0,Math.min(w,x1)-Math.max(X0,x0)),1e5);g.clip();
+  g.globalAlpha=.9;g.fillStyle=col+'40';g.fillRect(x0,top,x1-x0,LH);g.globalAlpha=1;g.beginPath();g.moveTo(x0,py(H[0].v));envTrace(g,H,px,py);g.lineTo(x1,py(H[H.length-1].v));
+  g.strokeStyle=col;g.lineWidth=1.6;g.globalAlpha=.95;g.stroke();
+  g.fillStyle=col;for(const q of H){g.beginPath();g.arc(px(q.b),py(q.v),2.5,0,7);g.fill()}
+  g.fillStyle=col+'cc';g.fillRect(x0,top+1,x1-x0,TLBH);g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle='#14151a';g.fillText(ENVNAME[E.k]||E.k,x0+4,top+1+TLBH/2);g.restore()}
+addEventListener('pointermove',e=>{if(TL.E){/* while an envelope is held only it moves: nothing else hears the pointer */e.stopImmediatePropagation();const{x,y}=arrPt(e);try{tlEnvMove(x,y,e)}catch(er){console.error('task TLA move',er)}arr.style.cursor='grabbing';return}
+  const T=TL.T;if(!T){/* the hand only over the handle itself (Ilja): grab over a visible handle, move over an envelope's top bar, and our cursor is taken back as soon as the pointer leaves */
+    if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e),c=tlTrimHit(x,y)?'grab':tlGripHit(x,y)?'grab':'';if(c){arr.style.cursor=c;TL.cur=c;TL.curX=1}else if(TL.cur){if(arr.style.cursor===TL.cur)arr.style.cursor='';TL.cur=''}}return}
   const{y}=arrPt(e),dv=-(y-T.y0)/Math.max(1,LH-6);
   if(e.shiftKey){const k=Math.max(0,1+dv*2);T.pts.forEach((q,i)=>{q.v=clamp(T.m+(T.o[i]-T.m)*k,0,1)});T.lab='×'+k.toFixed(2)}
   else{T.pts.forEach((q,i)=>{q.v=clamp(T.o[i]+dv,0,1)});T.lab=(dv>=0?'+':'')+Math.round(dv*100)+'%'}
   dirty=true;try{uvATouch(T.k,T.t)}catch(err){}if(T.id)try{paPrev(T.id,envAt(T.pts,curDisp(),.5))}catch(err){}},true);
+/* the lane's own hover code runs after ours and sets its pencil or hand: over a handle ours is put back last (bubble phase) */
+addEventListener('pointermove',()=>{if(TL.curX&&TL.cur&&!TL.T&&!TL.E){arr.style.cursor=TL.cur}TL.curX=0});
 addEventListener('pointerup',()=>{if(TL.E){const E=TL.E;TL.E=null;arr.style.cursor='';
-    if(!E.go){/* a click on the grip: nothing moved */}else if(!E.cur){E.c.env[E.k]=E.p0;for(const r of E.tmp)r.t.lanes=r.t.lanes.filter(q=>q!==r.k);if(E.tmp.length){layoutRows();renderHeaders()}toast('Envelope not moved: drop it on a clip')}
-    else{const n=E.cur.c===E.c&&E.cur.k===E.k?'':' to '+(S.tracks.find(t=>(t.clips||[]).includes(E.cur.c))||{}).name;for(const r of E.tmp)if(r.k!==E.cur.k||!(r.t.clips||[]).includes(E.cur.c)){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);layoutRows();renderHeaders()}if(n)toast('Envelope moved'+n)}
+    if(!E.go){/* a click on the bar: nothing moved */}
+    else if(!E.n){for(const[c,o]of E.touched)c.env[E.k]=o;E.c.env[E.k]=E.p0;for(const r of E.tmp)r.t.lanes=r.t.lanes.filter(q=>q!==r.k);if(E.tmp.length){layoutRows();renderHeaders()}toast('Envelope not moved: drop it over a clip')}
+    else{let re=false;for(const r of E.tmp)if(![...E.hit].some(c=>(r.t.clips||[]).includes(c))){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);re=true}if(re){layoutRows();renderHeaders()}
+      if(E.tt&&E.tt!==E.t)toast('Envelope moved to '+E.tt.name)}
     dirty=true;changed(true);return}
-  if(!TL.T)return;const T=TL.T;TL.T=null;dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
+  if(!TL.T)return;const T=TL.T;TL.T=null;arr.style.cursor='';TL.cur='';dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
 /* ===== end of task TLA ===== */
 /* ===== task MLF (10 Dec 2026, Ilja): the Modulators tab grows up, and clip envelopes reach any knob =====
    Modulators (the column at the left of the devices): a Random modulator (steps, smooth, drift); every LFO, Random and Steps card gets
@@ -60575,7 +60865,7 @@ function aapEmpty(t){return`<div class="lhd aape" data-id="${t.id}" data-ek="+" 
 /* the top right of a track's lanes: its own small group, not part of a lane: Write automation (only when the track controls don't show it,
    so there is never a second one) and the ＋. Both lit like the lanes button (the light engine takes the ＋ as a yellow lamp). */
 const AAPPEN='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12.5 5 8.5l2.5 2 3-4.5"/><path d="M10.5 6l3-3 1.5 1.5-3 3z" fill="currentColor"/></svg>';
-function aapPlace(){for(const t of S.tracks){if(!t.lanes||!t.lanes.length)continue;const L=hdrin.querySelectorAll('.lhd[data-id="'+t.id+'"]');if(!L.length)continue;
+function aapPlace(){for(const t of S.tracks){if(!t.lanes||!t.lanes.length)continue;const L=hdrin.querySelectorAll('.lhd[data-id="'+t.id+'"]');if(!L.length)continue;for(const l of L){const b=l.querySelector(':scope>b');if(b&&!b.title&&b.textContent)b.title=b.textContent}
   const h=hdrin.querySelector('.hdr[data-id="'+t.id+'"]'),w=!(h&&h.querySelector('.aar')),f=L[0],X=f.querySelector(':scope>.aapX'),sig=(w?1:0)+(t.autoArm?2:0);
   if(X&&+X.dataset.s===sig)continue;if(X)X.remove();
   const x=document.createElement('span');x.className='aapX';x.dataset.s=sig;
@@ -60630,6 +60920,9 @@ laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();chan
 .lhd>.aapX>.aar:hover{background:rgba(255,255,255,.14);color:#e5484d}
 .lhd>.aapX>.aar.on{background:#e5484d;border-color:#ff8a8e;color:#fff;box-shadow:0 0 6px 1px rgba(229,72,77,.85),0 0 14px 2px rgba(229,72,77,.45)}
 .lhd.aape .aapEb{font-weight:400;color:#8a8f9c;font-style:italic}
+#hdrin.lh2 .lhd:not(.aape){flex-wrap:wrap;align-content:center;justify-content:flex-end;row-gap:2px;column-gap:4px}
+#hdrin.lh2 .lhd:not(.aape)>b{flex:1 0 calc(100% - 44px);min-width:0;line-height:13px}
+#hdrin.lh2 .lhd:not(.aape)>button{min-height:16px;height:16px}
 #ctxm.aapM{width:300px;max-width:300px;min-width:300px;padding:6px}
 #ctxm.aapM .aapS{margin:2px 2px 6px;height:26px;padding:0 9px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.28);color:#e6e8ee;font:var(--fs2,12px) var(--ffu,Inter,sans-serif);outline:none}
 #ctxm.aapM .aapS:focus{border-color:rgba(62,207,142,.6)}
@@ -60647,6 +60940,107 @@ laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();chan
 #ctxm.aapM .aapE{padding:10px 8px;color:#8a8f9c;font-size:var(--fs1);margin:0}
 #ctxm.aapM .aapF{margin:5px 6px 1px;font-size:var(--fs1);color:#6f7480}`;document.head.appendChild(st)}
 /* ===== end of task AAP ===== */
+/* ===== task CRP (10 Dec 2026, Ilja): clip repeats are ONE clip.
+   Dragging the corner notch (top right, and now also top left) repeats the clip's content. The repeats are still ordinary clips in
+   t.clips (playback, export, 421Thalamus note lists and the saved format stay what they were), but each one carries
+   c.rg (repeat group id), c.rgL (length of one repeat, beats) and c.rgO (content offset where a whole repeat starts). A group is
+   the chain of clips on one track with the same rg that touch end to start (so a copy pasted elsewhere is its own group).
+   - drawn as one clip: the inner sides are drawn past the seam and clipped, so no rounded ends or outlines meet there; a faint
+     dashed divider marks each repeat; the name and link mark only on the first
+   - clicking any repeat selects them all, so they move, copy and delete together; inner edges are not handles
+   - the outer edges and both notches make the clip longer or shorter in whole or cut repeats (one undo step)
+   - all repeats share one link (task LK), so notes and clip envelopes (automation) edited on one change all
+   - right-click: "Make this repeat a single clip" (leaves the group and its link), "Make all repeats separate clips"
+   Old projects have no rg and behave exactly as before (nothing migrated). Cost: one small index per track per frame, only
+   for tracks that hold repeats. */
+const CRP={pad:12,padL:60,min:.25};/* padL: wide enough that the per-clip gain tag of a later repeat falls outside it */
+function crpIdx(t){const z=t._crp;if(z&&z.n===FRN&&z.L===t.clips.length&&z.s===selC&&z.h===hovC&&z.k===SELCS.size)return z.m;
+  const m=new Map(),rs=[];for(const c of t.clips)if(c.rg)rs.push(c);
+  if(rs.length){rs.sort((a,b)=>a.start-b.start);const last=new Map();
+    for(const c of rs){const p=last.get(c.rg);let e;if(p&&Math.abs(p.start+p.len-c.start)<1e-6){const pe=m.get(p.id);pe.f|=2;e={f:1,ch:pe.ch};pe.ch.ms.push(c)}else e={f:0,ch:{ms:[c],sel:false,hov:false}};m.set(c.id,e);last.set(c.rg,c)}
+    for(const e of m.values()){const ch=e.ch;if(ch.done)continue;ch.done=1;for(const c of ch.ms){if(c.id===selC||SELCS.has(c.id))ch.sel=true;if(c.id===hovC)ch.hov=true}}}
+  t._crp={n:FRN,L:t.clips.length,s:selC,h:hovC,k:SELCS.size,m};return m}
+/* the group (chain) a clip belongs to: clip objects in time order; a lone clip is its own group */
+function crpChain(t,c){const e=c&&c.rg?crpIdx(t).get(c.id):null;return e?e.ch.ms.slice():[c]}
+const crpIsGrp=(t,c)=>!!(c&&c.rg&&crpChain(t,c).length>1);
+/* drawing: the cache key knows the seams and whether the group is selected or hovered (the notches) */
+{const _s=clipSig;clipSig=function(t,c){const r=_s.apply(this,arguments);if(!c||!c.rg||!t)return r;const e=crpIdx(t).get(c.id);return e?r+'|rg'+e.f+(e.ch.sel?'s':'')+(e.ch.hov?'h':''):r}}
+{const _d=drawClip;drawClip=function(g,t,c,G,w){const e=c&&c.rg&&t?crpIdx(t).get(c.id):null;if(!e||!e.f)return _d.apply(this,arguments);
+  const pl=e.f&1?CRP.padL:0,pr=e.f&2?CRP.pad:0,db=pl/V.ppb,k=Object.assign({},c,{start:c.start-db,off:(+c.off||0)-db,len:c.len+(pl+pr)/V.ppb});
+  if(c.env){k.env={};for(const q in c.env){const p=c.env[q];k.env[q]=Array.isArray(p)?p.map(o=>Object.assign({},o,{b:o.b+db})):p}}
+  if(pl){k.name='';delete k.link}k._crp=e;
+  /* X0 is lowered while a later repeat draws, so its sticky left labels (gain tag) sit in the hidden part instead of at the seam */
+  const ox=X0,cx=Math.max(G.x,ox);g.save();g.beginPath();g.rect(cx,G.y-3,G.x+G.w-cx,G.h+6);g.clip();let r;if(pl)X0=Math.min(ox,G.x-pl);
+  try{r=_d.call(this,g,t,k,Object.assign({},G,{x:G.x-pl,w:G.w+pl+pr}),w);X0=ox;
+    if(pl&&G.h>=8){g.globalAlpha=1;g.strokeStyle='rgba(255,255,255,.26)';g.lineWidth=1;g.setLineDash([2,3]);g.beginPath();g.moveTo(Math.round(G.x)+.5,G.y+2);g.lineTo(Math.round(G.x)+.5,G.y+G.h-2);g.stroke();g.setLineDash([])}}
+  finally{X0=ox;g.restore()}return r}}
+/* the name strip: the name only on the first repeat, no per-repeat "notes · bars" tag (it is drawn far right, outside the clip) */
+{const _n=dsClipName;dsClipName=function(g,c,G){if(!(c&&c._crp))return _n.apply(this,arguments);if(!c.name)return;const a=[...arguments];a[2]=Object.assign({},G,{w:G.w+1e4});return _n.apply(this,a)}}
+/* the notches: top right (more repeats to the right) and top left (to the left); on a group only at its two ends, shown while any
+   repeat is selected or hovered */
+ftS2Mark=function(g,c,G){if(G.w<30||G.h<16)return;const e=c._crp||null,f=e?e.f:0,on=e?(e.ch.sel||e.ch.hov):(c.id===selC||SELCS.has(c.id)||c.id===hovC);if(!on)return;
+  const s=10,y=G.y;g.save();g.globalAlpha=1;g.lineWidth=1.2;g.lineCap='round';g.lineJoin='round';
+  const tri=(x0,x1,x2)=>{g.beginPath();g.moveTo(x0,y);g.lineTo(x1,y);g.lineTo(x2,y+s);g.closePath();g.fillStyle='rgba(8,9,12,.62)';g.fill();g.strokeStyle='rgba(255,255,255,.55)';g.stroke()};
+  if(!(f&2)){const x=G.x+G.w-s;tri(x,x+s,x+s);g.strokeStyle='#fff';g.beginPath();g.moveTo(x+s-6,y+2.2);g.lineTo(x+s-2.2,y+2.2);g.lineTo(x+s-2.2,y+6);g.stroke()}
+  if(!(f&1)){const x=G.x;tri(x+s,x,x);g.strokeStyle='#fff';g.beginPath();g.moveTo(x+6,y+2.2);g.lineTo(x+2.2,y+2.2);g.lineTo(x+2.2,y+6);g.stroke()}
+  g.restore()};
+/* hit test: inner seams are not handles; the group's outer edges and both notches repeat */
+{const _h=arrHit;arrHit=function(x,y){const r=_h.apply(this,arguments);if(!r||!r.c||!r.G)return r;const c=r.c,G=r.G,e=c.rg?crpIdx(r.t).get(c.id):null,f=e?e.f:0;
+  if(f&2&&(r.zone==='res'||r.zone==='loopn'))r.zone='move';
+  if(f&1&&r.zone==='resl')r.zone='move';
+  if(!(f&1)&&(r.zone==='move'||r.zone==='resl')&&G.w>=30&&G.h>=16&&x-G.x<10&&y-G.y<10&&(x-G.x)+(y-G.y)<10)r.zone='loopl';
+  if(e&&e.ch.ms.length>1){if(r.zone==='res')r.zone='loopn';else if(r.zone==='resl')r.zone='loopl'}
+  return r}}
+try{CUR.loopl='w-resize'}catch(e){}
+/* clicking a repeat selects the whole group (then the block move carries all of it) */
+arr.addEventListener('pointerdown',e=>{try{if(e.button!==0||e.shiftKey||e.altKey||e.metaKey||e.ctrlKey||RS)return;const{x,y}=arrPt(e);if(y<AY||x<X0)return;
+  if(SELR&&inSelR(x,y))return;if(typeof laneAt==='function'&&laneAt(x,y))return;
+  const H=arrHit(x,y);if(!H.c||!H.c.rg||H.zone!=='move'||(H.t&&H.t.frz))return;const ms=crpChain(H.t,H.c);if(ms.length<2)return;
+  if(!SELCS.has(H.c.id)){SELR=null;SELCS.clear()}for(const q of ms)SELCS.add(q.id);dirty=true}catch(er){console.error('Fortuan 4:2:1 clip repeats',er)}},true);
+/* dragging a notch or an outer edge */
+function crpStart(t,c,side){const ms=crpChain(t,c),c0=ms[0],cN=ms[ms.length-1];
+  const L=c.rg&&c.rgL>0?c.rgL:c.len,O=c.rg&&c.rgL>0?(+c.rgO||0):(+c.off||0),P=c.start-((+c.off||0)-O);
+  const tm=ms.find(m=>Math.abs(m.len-L)<1e-6&&Math.abs((+m.off||0)-O)<1e-6)||ms.slice().sort((p,q)=>q.len-p.len)[0];
+  const tmpl=JSON.parse(JSON.stringify(tm)),sh=(+tm.off||0)-O;if(sh&&tmpl.env)for(const q in tmpl.env){const p=tmpl.env[q];if(Array.isArray(p))for(const o of p)o.b=Math.round((o.b+sh)*1e6)/1e6}
+  tmpl.off=O;tmpl.len=L;
+  let link=null;for(const m of ms)if(m.link){link=m.link;break}if(!link)link=lkId();
+  return{t,side,P,L,O,tmpl,id:c.rg||('R'+rid()),link,pool:ms.slice(),A0:c0.start,B0:cN.start+cN.len,A:c0.start,B:cN.start+cN.len,fi0:+c0.fi||0,fo0:+cN.fo||0,n:ms.length}}
+function crpLay(C){const{t,P,L,O,A,B}=C,segs=[];let k=Math.floor((A-P)/L+1e-9);
+  for(;segs.length<FTS2.max;k++){const u=P+k*L;if(u>=B-1e-9)break;const s=Math.max(A,u),e=Math.min(B,u+L);if(e-s>1e-6)segs.push([s,e,u])}
+  const live=new Set(t.clips);
+  segs.forEach(([s,e,u],i)=>{let m=C.pool[i];if(!m){m={};C.pool.push(m)}const id=m.id||rid();for(const q of Object.keys(m))delete m[q];
+    Object.assign(m,JSON.parse(JSON.stringify(C.tmpl)));m.id=id;m.start=Math.round(s*1e6)/1e6;m.len=Math.round((e-s)*1e6)/1e6;const off=O+(s-u);m.off=Math.round(off*1e6)/1e6;
+    const sh=O-off;if(sh&&m.env)for(const q in m.env){const p=m.env[q];if(Array.isArray(p))for(const o of p)o.b=Math.round((o.b+sh)*1e6)/1e6}
+    m.fi=i===0?Math.min(C.fi0,m.len):0;m.fo=i===segs.length-1?Math.min(C.fo0,m.len):0;
+    if(segs.length>1){m.rg=C.id;m.rgL=L;m.rgO=O;m.link=C.link}else{delete m.rg;delete m.rgL;delete m.rgO;if(C.tmpl.link)m.link=C.tmpl.link;else delete m.link}
+    if(!live.has(m))t.clips.push(m);if(m.link)LK.base.set(m.id,lkSnap(m))});
+  const keep=new Set(C.pool.slice(0,segs.length)),drop=new Set(C.pool.slice(segs.length));if(drop.size)t.clips=t.clips.filter(q=>!drop.has(q));
+  for(const q of drop)LK.base.delete(q.id);C.n=segs.length;C.ms=[...keep];return segs.length}
+function crpMove(e){const a=ad,{x}=arrPt(e),b=V.x+(x-X0)/V.ppb;
+  if(!a.crp){if(Math.abs(x-a.x0)<4)return;if(a.t&&a.t.frz)return;if(LK.S!==S)lkBaseAll();pushUndo();a.crp=crpStart(a.t,a.c,a.k==='loopl'?'l':'r')}
+  const C=a.crp,d=b-a.b0;
+  if(C.side==='r')C.B=Math.max(C.A+CRP.min,snapA(C.B0+d,e.altKey));else C.A=Math.max(0,Math.min(C.B-CRP.min,snapA(C.A0+d,e.altKey)));
+  crpLay(C);a.moved=true;dirty=true}
+arr.addEventListener('pointermove',e=>{if(!(ad&&(ad.k==='loopn'||ad.k==='loopl')))return;e.stopImmediatePropagation();try{crpMove(e)}catch(er){console.error('Fortuan 4:2:1 clip repeats',er)}},true);
+arr.addEventListener('pointerup',e=>{if(!(ad&&(ad.k==='loopn'||ad.k==='loopl')))return;const a=ad;ad=null;const C=a.crp;if(!C)return;
+  SELR=null;SELCS.clear();if(C.ms.length>1)for(const q of C.ms)SELCS.add(q.id);selC=(C.ms[0]||a.c).id;changed(false);
+  if(C.ms.length>1&&!UI.crpTold){UI.crpTold=1;try{saveUI()}catch(er){}toast('One clip with '+C.ms.length+' repeats: they move together and share notes and automation. Right-click a repeat to make it a single clip.')}},true);
+/* Duplicate (menu, Mod+D) on a repeat copies the whole group after it */
+{const _dc=dupClip;dupClip=function(t,c){if(!crpIsGrp(t,c))return _dc.apply(this,arguments);const ms=crpChain(t,c),A=ms[0].start,Bn=ms[ms.length-1].start+ms[ms.length-1].len,id='R'+rid(),nw=[];
+  for(const m of ms){const k=JSON.parse(JSON.stringify(m));k.id=rid();k.start=m.start+(Bn-A);k.rg=id;t.clips.push(k);nw.push(k);if(k.link&&typeof LK==='object')LK.base.set(k.id,lkSnap(k))}
+  SELCS.clear();for(const k of nw)SELCS.add(k.id);selC=nw[0].id}}
+/* unlocking */
+function crpUnlock(t,c){pushUndo();delete c.rg;delete c.rgL;delete c.rgO;if(c.link){delete c.link;LK.base.delete(c.id)}SELCS.clear();selC=c.id;changed(false);toast('This repeat is a single clip now: it moves and edits on its own.')}
+function crpSplitAll(t,c){const ms=crpChain(t,c);pushUndo();for(const m of ms){delete m.rg;delete m.rgL;delete m.rgO}changed(false);toast(ms.length+' separate clips now. They stay linked copies: right-click › Make unique to edit one on its own.')}
+{const _cm=clipMenu;clipMenu=function(x,y,t,c){CRP.menu=crpIsGrp(t,c)?{t,c}:null;try{return _cm.apply(this,arguments)}finally{CRP.menu=null}}}
+{const _om=openMenu;openMenu=function(cx,cy,items){const M=CRP.menu;if(M&&Array.isArray(items)){CRP.menu=null;try{const{t,c}=M,ms=crpChain(t,c);
+    items=items.filter(o=>!(o&&(o.label==='Make unique'||o.label==='Select linked copies')));
+    const di=items.findIndex(o=>o&&o.label==='Delete clip');if(di>=0)items[di]=Object.assign({},items[di],{label:'Delete clip ('+ms.length+' repeats)',act:()=>{pushUndo();const D=new Set(ms);t.clips=t.clips.filter(k=>!D.has(k));if(PR.cid&&ms.some(m=>m.id===PR.cid))closePR();selC=null;SELCS.clear();changed(false)}});
+    const add=[{head:'Repeats ('+ms.length+')'},{label:'Make this repeat a single clip',sub:'unlock it: it moves and edits on its own',dis:!!t.frz,act:()=>crpUnlock(t,c)},{label:'Make all repeats separate clips',sub:'still linked: edit one, all change',dis:!!t.frz,act:()=>crpSplitAll(t,c)}];
+    let i=items.findIndex(o=>o&&o.label==='Duplicate as linked copy');if(i<0)i=items.findIndex(o=>o&&o.label==='Duplicate');
+    items=i>=0?items.slice(0,i+1).concat(add,items.slice(i+1)):items.concat(['-'],add)}catch(e){console.error('Fortuan 4:2:1 clip repeats',e)}}return _om.call(this,cx,cy,items)}}
+window.CRP_HOOKS={chain:id=>{const f=findClip(id);return f?crpChain(f.t,f.c).map(q=>q.id):[]},unlock:id=>{const f=findClip(id);if(f)crpUnlock(f.t,f.c)}};
+/* ===== end of task CRP ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -61151,7 +61545,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    const nw=performance.now(),fade=(typeof UI!=='undefined'&&UI.pr3Lf===false)||(fresh.length<=24&&nw-(room.addT||0)>400);room.addT=nw;
    if(fade){for(const n of fresh)n.classList.add('lspN');setTimeout(()=>{for(const n of fresh)n.classList.remove('lspN')},260)}}}
  function lspDirty(){for(const r of ROOMS)r.flatDirty=true;lspSoon()}
- function lspPass(){tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
+ function lspPass(){if(document.body.classList.contains('fxmin')){tA=0;return}/* task PCU 11: no lights in Lightest */if(window.pcuGest&&pcuGest()){tA=(window.pcuFirst||requestAnimationFrame)(lspPass);return}/* task PCU 10 */tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  /* a change is taken up in the very next frame (a fader cap being dragged is followed at the screen's own rate), and once more when a short motion has ended */
  /* task LSP 8: only the room where something changed is worked through; a click, a key, a resize or a new look goes round all of them */
  function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=(window.pcuFirst||requestAnimationFrame)(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
