@@ -5,7 +5,7 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
 const shots = process.argv[3] || '';
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
-  const pg = await b.newPage({ viewport: { width: 1500, height: 900 } }); const errs = []; pg.on('pageerror', e => errs.push(String(e)));
+  const pg = await b.newPage({ viewport: { width: 1500, height: 900 } }); const errs = []; pg.on('pageerror', e => errs.push(String(e))); pg.on('console', m => { if (m.type() === 'error' && /Push/.test(m.text())) errs.push(m.text().slice(0, 300)) });
   await pg.addInitScript(() => { window.LSP_DPR = 1 });
   await pg.route('https://app.test/**', r => r.request().url().endsWith('/index.html') ? r.fulfill({ body: html, contentType: 'text/html' }) : r.fulfill({ status: 404, body: '' }));
   await pg.goto('https://app.test/index.html'); await pg.waitForTimeout(4000);
@@ -77,12 +77,24 @@ const shots = process.argv[3] || '';
   R.rootSelect = await pg.evaluate(() => [document.querySelector('#p1pWin .p1pKb .on').dataset.v, document.querySelector('#p1pWin .p1pKey select').value].join());
   await pg.evaluate(() => { __pf.msg(__d, [0xB0, 55, 127]); __pf.msg(__d, [0xB0, 55, 0]) }); await pg.waitForTimeout(200);
   R.octFlash = await pg.evaluate(async () => { const P1W = __T.P1W(); const g = () => { const L = []; for (let y = 7; y >= 0; y--) { let r = ''; for (let x = 0; x < 8; x++) { const v = P1W.sh.get(36 + y * 8 + x); r += v == null ? '.' : v === 0 ? ' ' : '#' } L.push(r) } return L };
-    await new Promise(r => setTimeout(r, 400)); __pf.msg(__d, [0xB0, 54, 127]); __pf.msg(__d, [0xB0, 54, 0]); await new Promise(r => setTimeout(r, 380)); const a = g(), cols = [...new Set([...P1W.sh.values()].filter(v => v))];
+    await new Promise(r => setTimeout(r, 400)); __pf.msg(__d, [0xB0, 54, 127]); __pf.msg(__d, [0xB0, 54, 0]); await new Promise(r => setTimeout(r, 200)); const a = g(), cols = [...new Set([...P1W.sh.values()].filter(v => v))];
     await new Promise(r => setTimeout(r, 600)); return { oct: document.querySelector('#p1pWin [data-k=octc]').textContent, grid: a, cols, after: P1W.sh.size, panelLit: [...document.querySelectorAll('#p1pWin .p1pPads i')].length } });
   if (shots) await pg.screenshot({ path: shots + '/ppv-octflash.png' }).catch(() => {});
-    R.octCounter = await pg.evaluate(() => [document.querySelector('#p1pWin [data-k=octc]').textContent, document.querySelectorAll('#p1pWin [data-k=octd] u').length, [...document.querySelectorAll('#p1pWin [data-k=octd] u')].findIndex(u => u.classList.contains('on'))].join());
+    R.link = await pg.evaluate(async () => { const P1W = __T.P1W(), w = ms => new Promise(r => setTimeout(r, ms)), B = document.querySelector('#p1pWin'), o = {};
+    const vis = sel => { const e = B.querySelector(sel); return !!e && !e.hidden };
+    if (!__d.p1.scales) { __pf.msg(__d, [0xB0, 58, 127]); __pf.msg(__d, [0xB0, 58, 0]) } await w(200);
+    o.scalesMirror = [vis('.p1pMir'), vis('.p1pLcd'), [...B.querySelectorAll('.p1pMir>div:first-child b')].map(b => b.textContent.trim()).join('|'), __T.UI().p1pTab];
+    if (window.__shots) {}
+    const r0 = __T.PR().root; for (let i = 0; i < 12; i++) __pf.msg(__d, [0xB0, 71, 5]); await w(120); o.rootFlash = [__T.PR().root !== r0, [...new Set([...P1W.sh.values()])].join(), P1W.sh.size];
+    await w(500);
+    __pf.msg(__d, [0xB0, 50, 127]); __pf.msg(__d, [0xB0, 50, 0]); await w(200); o.noteLeavesScales = [__d.p1.scales, vis('.p1pMir')];
+    B.querySelector('[data-g=tab] [data-v=sc]').click(); await w(200); o.tabToPush = __d.p1.scales;
+    B.querySelector('[data-g=tab] [data-v=arp]').click(); await w(200); o.tabBack = [__d.p1.scales, PRP.on, vis('.p1pLcd')];
+    const pw = B.querySelector('.p1pPw[data-p=arp]'), was = PRP.on; pw.click(); await w(200); o.powerToggles = [was, PRP.on]; pw.click(); await w(200);
+    return o });
+  R.octCounter = await pg.evaluate(() => [document.querySelector('#p1pWin [data-k=octc]').textContent, document.querySelectorAll('#p1pWin [data-k=octd] u').length, [...document.querySelectorAll('#p1pWin [data-k=octd] u')].findIndex(u => u.classList.contains('on'))].join());
   R.power = await pg.evaluate(() => [...document.querySelectorAll('#p1pWin .p1pPw')].map(x => x.dataset.p + (x.classList.contains('on') ? ':on' : ':off')).join());
-  if (shots) await pg.screenshot({ path: shots + '/ppv-scales.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) });
+  await pg.click('#p1pWin [data-g=tab] button[data-v=sc]'); await pg.waitForTimeout(250); if (shots) await pg.screenshot({ path: shots + '/ppv-scales.png', clip: await pg.evaluate(() => { const r = document.getElementById('p1pWin').getBoundingClientRect(); return { x: r.x - 2, y: r.y - 38, width: r.width + 4, height: r.height + 40 } }) });
   await pg.click('#p1pWin .p1pk[data-a=accent]'); R.accent = await pg.evaluate(() => !!__d.p1.accent);
   await pg.click('#p1pWin .p1pk[data-a=arp]'); R.arpOffStaysOpen = await pg.evaluate(() => !PRP.on && !document.getElementById('p1pWin').hidden);
   // the window keeps its shape: smaller = everything smaller, never bigger than the full size
