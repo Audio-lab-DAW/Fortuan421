@@ -271,4 +271,16 @@ rep("const y=k*H/rows+H/rows/2,fade=1-k/rows*.7", "const y=k*H/rows+H/rows/2+pcu
 # 22b. a channel that had no full Mixer frame yet (no hit rows, no colour bands) is skipped on the in-between frames (TypeError on H0.h)
 rep("let pcuO=0;if(pcuT){const dt=", "let pcuO=0;if(pcuT){if(!H0.pt||!H0.h||((cm0=>cm0==='tri'||cm0==='bass')(mxCol(view))&&!H0.bc))continue;/* task PCU 22b */const dt=", "/* task PCU 22b */")
 
+# 23. (Ilja, 11 Dec 16:09: "don't instantly go into CPU saving mode when you press pause ... let the levels and the visuals run out at normal
+#     FPS for a second or two, three, so the reverbs show live; but if you start moving the arrangement it goes to saving at once") the Mixer's
+#     every-frame level bars (PR3 13), its gliding waves (PCU 22) and the stereoscopes (SSE) all stopped the moment playback stopped. Now they
+#     keep going for 3 s after Stop (pcuTail), unless the arrangement is being moved or zoomed (pcuGest). UI.pcuTail=false = as before.
+A23 = "/* task PCU 18: the refreshes the automatic cap leaves out run nothing at all */"
+rep(A23, "/* task PCU 23: the run-out after Stop */const PCUTL={p:false,t:-1e9};function pcuTail(){try{if(UI.pcuTail===false||play.on)return false;const n=performance.now();return n-PCUTL.t<3000&&!(window.pcuGest&&pcuGest())}catch(e){return false}}window.pcuTail=pcuTail;\n"
+ "{const _f=frame0;frame0=function(now){try{const p=!!play.on;if(PCUTL.p&&!p)PCUTL.t=performance.now();PCUTL.p=p}catch(e){}return _f.apply(this,arguments)};try{Object.defineProperty(frame0,'name',{value:'frame0'})}catch(e){}}\n" + A23, "const PCUTL=")
+rep("const pcuT=FRN%2?(UI.pcuWt!==false&&(play.on||LIVE.size>0)):false;", "const pcuT=FRN%2?(UI.pcuWt!==false&&(play.on||LIVE.size>0||(window.pcuTail&&pcuTail()))):false;", "LIVE.size>0||(window.pcuTail&&pcuTail()))):false;")
+rep("UI.pr3Fm!==false&&UI.pr3Mk!==false&&(play.on||LIVE.size>0)&&now-(PR3.fbT||0)>=14", "UI.pr3Fm!==false&&UI.pr3Mk!==false&&(play.on||LIVE.size>0||(window.pcuTail&&pcuTail()))&&now-(PR3.fbT||0)>=14", "(window.pcuTail&&pcuTail()))&&now-(PR3.fbT")
+rep("function sseTick(){try{if(document.hidden)return;\n  const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys)&&(web||nb);",
+    "function sseTick(){try{if(document.hidden)return;\n  const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys||(window.pcuTail&&pcuTail()))&&(web||nb);/* task PCU 23: the run-out after Stop */", "go=(play.on||keys||(window.pcuTail")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
