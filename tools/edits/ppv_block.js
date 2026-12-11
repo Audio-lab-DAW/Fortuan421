@@ -399,8 +399,19 @@ const P1O_F={'0':['111','101','101','101','111'],'1':['010','110','010','010','1
 P1P.oAT=0;P1P.oMS=350;/* PPV 11: the number shows at once over the running wave, 350 ms (Ilja: 50 ms shorter) */
 function p1oMask(str){const ch=String(str).split('').filter(c=>P1O_F[c]).slice(0,2),w=ch.length*3+(ch.length-1),x0=Math.floor((8-w)/2),M=new Set();
   ch.forEach((c,k)=>P1O_F[c].forEach((row,r)=>{for(let i=0;i<3;i++)if(row[i]==='1')M.add((x0+k*4+i)+','+(6-r))}));return M}
-function p1oCol(){try{const t=p1Track()[0],m=/^#?([0-9a-f]{6})$/i.exec(String(t&&t.color||'').trim());if(!m)return 12;const n=parseInt(m[1],16),r=(n>>16)/255,g=((n>>8)&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),dl=mx-mn;
-  if(dl<.15)return 12;let h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;h=(h*60+360)%360;return h>=30&&h<=160?32:12}catch(e){return 12}}
+/* task P1O 3 (Ilja, 11 Dec 16:49): the opposite colour of the track's hue (red -> cyan, blue -> orange/yellow, green -> magenta), at full
+   saturation (the second shade of each Push palette hue group); greys get yellow. P1O_OPP: 360 degrees -> palette index, built once. */
+const P1O_HG=[0,30,55,85,120,145,165,185,205,225,250,275,300,330],P1O_OPP=(()=>{const T=new Uint8Array(360);for(let h=0;h<360;h++){const o=(h+180)%360;let b=0,bd=999;
+  P1O_HG.forEach((g,i)=>{const dd=Math.min(Math.abs(o-g),360-Math.abs(o-g));if(dd<bd){bd=dd;b=i}});T[h]=4+b*4+1}return T})();
+function p1oHue(){const t=p1Track()[0],m=/^#?([0-9a-f]{6})$/i.exec(String(t&&t.color||'').trim());if(!m)return -1;const n=parseInt(m[1],16),r=(n>>16)/255,g=((n>>8)&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),dl=mx-mn;
+  if(dl<.15)return -1;const h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;return Math.round((h*60+360)%360)%360}
+/* task P1O 4 (Ilja, 11 Dec 16:51): flashes are one step brighter than the Pad brightness setting (Low -> Medium, Medium and Maximum -> Maximum):
+   while a flash pad goes out, the pad level P1G reads is raised by one for that one message. */
+{const _w=p1wSend;p1wSend=function(d,n,c){const D=P1W.fx&&P1W.fx.dig;if(!D||!(c>0)||(c!==D.c&&c!==D.c2))return _w.apply(this,arguments);
+  const u=UI.p1=UI.p1||{},lv=u.lv=u.lv||{},had=Object.prototype.hasOwnProperty.call(lv,'pad'),old=lv.pad;let cur=2;try{cur=p1gLv('pad')}catch(e){}
+  if(cur>=2)return _w.apply(this,arguments);lv.pad=cur+1;try{return _w.apply(this,arguments)}finally{if(had)lv.pad=old;else delete lv.pad}}}
+function p1oCol(){try{const h=p1oHue();return h<0?13:P1O_OPP[h]}catch(e){return 13}}
+function p1oCol2(){try{const h=p1oHue();return h<0?41:P1O_OPP[(h+90)%360]}catch(e){return 41}}
 {const _s=p1wStart;p1wStart=function(d,k){const r=_s.apply(this,arguments);try{const fx=P1W.fx;if(fx&&P1W.d===d&&(k==='up'||k==='dn')){fx.dig={m:p1oMask(p1S().oct),c:p1oCol(),at:P1P.oAT};fx.ms=Math.max(fx.ms,P1P.oAT+P1P.oMS)}}catch(e){}return r}}
 {const _a=p1wAt;p1wAt=function(fx,x,y,ms){if(fx&&fx.dig&&ms>=(fx.dig.at|0)&&ms<(fx.dig.at|0)+P1P.oMS){const k=x+','+y;if(fx.dig.m.has(k))return 3;if(fx.dig.m2&&fx.dig.m2.has(k))return 4}/* other pads: the wave or their own light */return _a.apply(this,arguments)}}
 {const _c=p1wCol;p1wCol=function(d,i){if(i===3&&P1W.fx&&P1W.fx.dig)return P1W.fx.dig.c;if(i===4&&P1W.fx&&P1W.fx.dig)return P1W.fx.dig.c2;if(i===-1)return 0;return _c.apply(this,arguments)}}
@@ -438,7 +449,7 @@ function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;c
    at full brightness for 0.35 s over the pads' own lights: Root = its name (C, F#); Scale = one octave as a piano from C (white keys on the two
    lower rows, black keys above), the scale's notes lit and the root in a second colour; Rows = 4 (fourths), 3 (thirds) or -> (in a row). */
 function p1oShow(d,m,m2){if(!d||!d.p1||ctlOff(d)||(UI.p1&&UI.p1.nowave))return;p1wStart(d,'gly');const fx=P1W.fx;if(!fx||P1W.d!==d)return;
-  const c=p1oCol();fx.dig={m,m2:m2||null,c,c2:c===12?5:12,at:0};fx.ms=P1P.oMS}
+  const c=p1oCol();fx.dig={m,m2:m2||null,c,c2:p1oCol2(),at:0};fx.ms=P1P.oMS}
 function p1oKeys(){const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,M=new Set(),R=new Set(),W=[0,2,4,5,7,9,11],K=[[1,1],[3,2],[6,4],[8,5],[10,6]];
   const put=(p,x,ys)=>{const set=((p-root)%12+12)%12===0?R:sc.includes(((p-root)%12+12)%12)?M:null;if(set)for(const y of ys)set.add(x+','+y)};
   W.forEach((p,x)=>put(p,x,[2,3]));K.forEach(([p,x])=>put(p,x,[4,5]));return[M,R]}

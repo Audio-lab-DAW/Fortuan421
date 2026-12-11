@@ -6,7 +6,7 @@
   "MutationObserver": 58,
   "ResizeObserver": 58,
   "getComputedStyle": 106,
-  "getBoundingClientRect": 466,
+  "getBoundingClientRect": 467,
   "box-shadow": 647,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -53,6 +53,13 @@
    "why": "PR MXC 2: one rAF to re-measure when a Mixer pan screen is created, one getBoundingClientRect per pan screen on layout change; removes ~30 pan canvases' backing stores",
    "diff": {
     "requestAnimationFrame": 1,
+    "getBoundingClientRect": 1
+   }
+  },
+  {
+   "when": "2026-12-11",
+   "why": "PPV 11/P1O 3: one getBoundingClientRect in the Push panel mirror's pointerdown/wheel handler (user input only, never per frame)",
+   "diff": {
     "getBoundingClientRect": 1
    }
   }
