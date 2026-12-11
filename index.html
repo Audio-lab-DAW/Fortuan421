@@ -8728,7 +8728,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.166',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.167',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -60950,7 +60950,7 @@ window.ASM_T={fit:asmFit,lane:asmLane,tol:asmTol,open:asmOpen,openEnv:asmOpenEnv
 /* record modes (UI.autoMode): 'write' = as before (writes while a control moves), 'touch' = writes while the hand is on the control
    (mouse held, a Push 1 knob touched, or a MIDI knob still turning in the last 0.4 s), then glides back to the old line over UI.autoGlide ms;
    'latch' = from the first move it keeps writing the last value until playback stops. Right-click the record button to pick. */
-var TL={a:new Map(),ptr:false,in:0,T:null};
+var TL={a:new Map(),ptr:false,in:0,T:null,sel:new Set(),G:null};
 addEventListener('pointerdown',()=>{TL.ptr=true},true);
 for(const ev of['pointerup','pointercancel','blur'])addEventListener(ev,()=>{TL.ptr=false},true);
 function tlMode(){const m=UI.autoMode;return m==='touch'||m==='latch'?m:'write'}
@@ -61015,13 +61015,16 @@ function tlRecGet(H){const st=H.id?(S.pautoTrim=S.pautoTrim||{}):(H.c.envTrim=H.
    Ilja 11 Dec), so a drag moves everything around its centre. One pass over the dots, the same work the line drawing already does. */
 function tlMid(pts){let lo=1,hi=0;for(const q of pts){if(q.v<lo)lo=q.v;if(q.v>hi)hi=q.v}return(lo+hi)/2}
 function tlAnchor(key,pts,busy){if(!busy){const a={b:pts[0].b,v:tlMid(pts)};TL.fz.set(key,a);return a}return TL.fz.get(key)||{b:pts[0].b,v:tlMid(pts)}}
+/* dots picked with a right-click (Ilja, 11 Dec): on parameter lanes the existing selection (PSEL, also right-drag boxes), on clip envelope lanes TL.sel.
+   With dots selected the handle belongs to them: it sits at their middle and moves only them. */
+function tlSelOf(pts,id){const r=[];if(id){if(uvAInSel(id)&&PSEL.set.size)for(const q of pts)if(PSEL.set.has(q))r.push(q)}else if(TL.sel.size)for(const q of pts)if(TL.sel.has(q))r.push(q);return r}
 function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),Y=v=>clamp(vy(v),top+8,top+LH-8),A0=typeof ad!=='undefined'&&ad&&ad.k==='lpt'&&ad.LA&&ad.LA.k===k?ad.c:null;
-  if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const a=tlAnchor(k,pts,!!(PD&&PD.id===id)),x=X0+(a.b-V.x)*V.ppb;out.push({t,k,id,key:k,pts,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:aqoOff(id)})}}
-  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const a=tlAnchor(c.id+'|'+k,pts,A0===c),x=x0+a.b*V.ppb;const B=tlBox(c,k);out.push({t,k,c,key:c.id+'|'+k,bx0:x0+B.s*V.ppb,bx1:x0+B.e*V.ppb,pts,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:!!(c.envOff&&c.envOff[k])})}
+  if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const sl=tlSelOf(pts,id),pp=sl.length?sl:pts,a=tlAnchor(k+(sl.length?'#s':''),pp,!!(PD&&PD.id===id)||!!(TL.T&&TL.T.hkey===k)),x=X0+(a.b-V.x)*V.ppb;out.push({t,k,id,key:k,sel:!!sl.length,pts:pp,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:aqoOff(id)})}}
+  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const sl=tlSelOf(pts,null),pp=sl.length?sl:pts,a=tlAnchor(c.id+'|'+k+(sl.length?'#s':''),pp,A0===c||!!(TL.T&&TL.T.hkey===c.id+'|'+k)),x=x0+a.b*V.ppb;const B=tlBox(c,k);out.push({t,k,c,key:c.id+'|'+k,sel:!!sl.length,bx0:x0+B.s*V.ppb,bx1:x0+B.e*V.ppb,pts:pp,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:!!(c.envOff&&c.envOff[k])})}
   tlPlace(out,k,top,w,K,dx);return out}
 /* placement (Ilja, 11 Dec): each handle goes as near the middle of its automation as it can without covering a dot, a bend handle or
    another handle. Tried in order: just left of the first dot, one handle-width further left, then inside it stepping right; at each place from the middle outwards (up, down, up ...). Only the dots near the spot are looked at (binary search by time). */
-function tlSrcs(H0,t,k){if(H0.id)return[{pts:H0.pts,off:0}];const r=[];for(const c of t.clips||[]){const p=c.env&&c.env[k];if(p&&p.length)r.push({pts:p,off:c.start})}return r}
+function tlSrcs(H0,t,k){if(H0.id)return[{pts:(S.pauto||{})[H0.id]||H0.pts,off:0}];const r=[];for(const c of t.clips||[]){const p=c.env&&c.env[k];if(p&&p.length)r.push({pts:p,off:c.start})}return r}
 function tlHit(cx,cy,hw,hh,srcs,pad,rd,bd,bend){for(const S0 of srcs){const P=S0.pts,bl=(cx-hw-pad-X0)/V.ppb+V.x-S0.off,br=(cx+hw+pad-X0)/V.ppb+V.x-S0.off;let lo=0,hi=P.length;while(lo<hi){const m=(lo+hi)>>1;if(P[m].b<bl)lo=m+1;else hi=m}
     for(let i=Math.max(0,lo-1);i<P.length;i++){const q=P[i];if(i>0&&P[i-1].b>br)break;
       if(rd>0){const px=X0+(S0.off+q.b-V.x)*V.ppb,py=S0.vy(q.v),ex=Math.max(Math.abs(px-cx)-hw,0),ey=Math.max(Math.abs(py-cy)-hh,0);if(ex*ex+ey*ey<rd*rd)return true}
@@ -61037,13 +61040,13 @@ function tlPlace(out,k,top,w,K,dx){if(out.length===0)return;const D=lfAutoDot(),
           if(tlHit(cx,cy,hw,hh,srcs,8,r2,b2,bend))continue;if(placed.some(r=>Math.abs(r.x-cx)<2*hw+2&&Math.abs(r.y-cy)<2*hh+1))continue;best={x:cx,y:cy}}
         if(best)break}}
     if(best){H.x=best.x;H.y=best.y}else if(H.x-hw<X0&&H.fx>X0){H.x=X0+hw+1}if(!best&&H.bx0!==undefined&&H.bx1-H.bx0>=2*hw){H.x=clamp(H.x,H.bx0+hw,H.bx1-hw)}/* nowhere free: at least keep it in view */placed.push({x:H.x,y:H.y});
-    if(TL.T&&TL.T.pts===H.pts){H.x=TL.T.hx;H.y=clamp(TL.T.hy+(TL.T.dy||0),top+8,top+LH-8)}}}
+    if(TL.T&&TL.T.hkey===H.key){H.x=TL.T.hx;H.y=clamp(TL.T.hy+(TL.T.dy||0),top+8,top+LH-8)}}}
 function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
 /* handles only show while the pointer is over their clip (or lane, or the handle itself): TL.hv holds that one key (Ilja, 11 Dec) */
 function tlHv(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return null;const b=V.x+(x-X0)/V.ppb,Hs=tlLaneHs(LA.t,LA.k,LA.top,1e9);if(LA.k.startsWith('p:'))return Hs.length?Hs[0].key:null;
   const c=laneClip(LA.t,b);if(c)for(const H of Hs)if(H.c===c)return H.key;for(const H of Hs)if(Math.abs(x-H.x)<=14&&Math.abs(y-H.y)<=20)return H.key;return null}
 function tlHvSet(key,t,k){if(TL.hv===key)return;const o=TL.hvL;TL.hv=key;TL.hvL=t?{t,k}:null;dirty=true;try{if(o)uvATouch(o.k,o.t);if(t)uvATouch(k,t)}catch(e){}}
-function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y,Z=tlHK(),K=Z.k;if(Z.a<=0&&!on)return;if(!on&&TL.hv!==H.key)return;g.save();g.globalAlpha=on?1:Z.a;
+function tlHDraw(g,H,col){const on=TL.T&&TL.T.hkey===H.key,x=H.x,y=H.y,Z=tlHK(),K=Z.k;if(Z.a<=0&&!on)return;if(!on&&TL.hv!==H.key)return;g.save();g.globalAlpha=on?1:Z.a;
   /* no stub line to the first dot (Ilja, 11 Dec): only the handle */g.translate(x,y);g.scale(K,K);
   g.beginPath();g.roundRect?g.roundRect(-4.5,-8,9,16,4):g.rect(-4.5,-8,9,16);g.fillStyle=on?col:col+'33';g.fill();g.strokeStyle=col;g.lineWidth=1.2;g.stroke();
   g.beginPath();g.moveTo(-2.2,-2.5);g.lineTo(0,-4.8);g.lineTo(2.2,-2.5);g.moveTo(-2.2,2.5);g.lineTo(0,4.8);g.lineTo(2.2,2.5);g.strokeStyle=on?'#14151a':col;g.lineWidth=1.3;g.stroke();g.scale(1/K,1/K);g.translate(-x,-y);
@@ -61056,6 +61059,7 @@ function tlHDraw(g,H,col){const on=TL.T&&TL.T.pts===H.pts,x=H.x,y=H.y,Z=tlHK(),K
     if(!k.startsWith('p:'))for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const sp=tlSpan(c,k),x0=Math.max(X0,X0+(c.start+sp.s-V.x)*V.ppb),x1=Math.min(w,X0+(c.start+sp.e-V.x)*V.ppb);if(x1<=x0)continue;
       const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;g.fillStyle=cc+(mv?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);
       if(x1-x0>30){g.save();g.beginPath();g.rect(x0,top,x1-x0,TLBH+1);g.clip();g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=mv?'#14151a':'rgba(255,255,255,.85)';g.fillText(ENVNAME[k]||k,x0+4,top+1+TLBH/2);g.restore()}}
+    if(TL.sel.size&&!k.startsWith('p:')){const D=tlD(k);g.strokeStyle='#fff';g.lineWidth=1.4;for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P)if(TL.sel.has(q)){g.beginPath();g.arc(x0+q.b*V.ppb,top+3+D+(1-q.v)*(LH-6-D),lfAutoDot().r+2.2,0,7);g.stroke()}}}
     for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()});tlGhost(g,w)}catch(e){console.error('task TLA handles',e)}}}
 /* a hidden handle cannot be grabbed (the dots still can) */
 /* grabbable whenever it can be seen, with a hit area a little larger than the drawn tab (never under 12 x 18 px) */
@@ -61078,7 +61082,7 @@ function tlOut(x,y){if(x<X0)return false;const LA=laneAt(x,y);if(!LA)return fals
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||typeof ad==='undefined'||ad)return;const{x,y}=arrPt(e);if(tlTrimHit(x,y)||!tlOut(x,y))return;
   e.preventDefault();e.stopImmediatePropagation();if(SELR||SELCS.size)selClear();arr.setPointerCapture(e.pointerId);ad={k:'pan',x0:x,y0:y,vx:V.x,vy:V.y};arr.style.cursor='grabbing';TL.cur='';dirty=true},true);
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
-  if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}const rc=tlRecGet(H);TL.T={id:H.id,k:H.k,pts:H.pts,rc,d0:rc.R.d,k0:rc.R.k,y0:y,hx:H.x,hy:H.y,dy:0,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
+  if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}let rc;if(H.sel){const o=H.pts.map(q=>q.v);rc={R:{o,b:H.pts.map(q=>q.b),m:(Math.min(...o)+Math.max(...o))/2,k:1,d:0},st:{},key:'s'}}else rc=tlRecGet(H);TL.T={id:H.id,k:H.k,pts:H.pts,hkey:H.key,rc,d0:rc.R.d,k0:rc.R.k,y0:y,hx:H.x,hy:H.y,dy:0,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
   TL.E={c:G.c,k:G.k,t:G.LA.t,B0:tlBox(G.c,G.k),bx0:G.c.envBox&&G.c.envBox[G.k]?Object.assign({},G.c.envBox[G.k]):null,p0:G.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};arr.style.cursor='grabbing';TL.cur=''},true);
 /* clip envelope move (Ilja, 10 Dec): the envelope moves freely by any amount (snapped to the zoom's grid, Shift = free) and to any
@@ -61130,8 +61134,29 @@ function tlGhost(g,w){const E=TL.E;if(!E||!E.go||!E.hand)return;if(E.land){const
   g.strokeStyle=col;g.lineWidth=1.6;g.globalAlpha=.95;g.stroke();
   g.fillStyle=col;for(const q of H){g.beginPath();g.arc(px(q.b),py(q.v),2.5,0,7);g.fill()}
   g.fillStyle=col+'cc';g.fillRect(x0,top+1,x1-x0,TLBH);g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle='#14151a';g.fillText(ENVNAME[E.k]||E.k,x0+4,top+1+TLBH/2);g.restore()}
+/* right-click a dot = select it (Shift or Cmd adds); Delete removes the selected dots; Alt-drag on a line moves that segment up or down (Ilja, 11 Dec) */
+function tlDotAt(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return null;const D=tlD(LA.k),vy=v=>LA.top+3+D+(1-v)*(LH-6-D);
+  if(LA.k.startsWith('p:')){const id=LA.k.slice(2),pts=(S.pauto||{})[id];if(!pts)return null;for(const q of pts)if(Math.hypot(X0+(q.b-V.x)*V.ppb-x,vy(q.v)-y)<9)return{LA,id,pts,q}}
+  else{const c=laneClip(LA.t,V.x+(x-X0)/V.ppb),pts=c&&c.env&&c.env[LA.k];if(!pts)return null;const x0=X0+(c.start-V.x)*V.ppb;for(const q of pts)if(Math.hypot(x0+q.b*V.ppb-x,vy(q.v)-y)<9)return{LA,c,pts,q}}return null}
+function tlSegAt(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return null;const D=tlD(LA.k),vy=v=>LA.top+3+D+(1-v)*(LH-6-D);let pts,off=0,id=null,c=null;
+  if(LA.k.startsWith('p:')){id=LA.k.slice(2);pts=(S.pauto||{})[id]}else{c=laneClip(LA.t,V.x+(x-X0)/V.ppb);pts=c&&c.env&&c.env[LA.k];if(c)off=c.start}
+  if(!pts||pts.length<2)return null;const bb=V.x+(x-X0)/V.ppb-off;for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];if(bb<a.b||bb>z.b)continue;
+    if(Math.abs(X0+(off+a.b-V.x)*V.ppb-x)<9||Math.abs(X0+(off+z.b-V.x)*V.ppb-x)<9)return null;if(Math.abs(vy(envAt(pts,bb,.5))-y)<9)return{LA,id,c,a,z,D};return null}return null}
+addEventListener('contextmenu',e=>{if(e.target!==arr||(typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e),H=tlDotAt(x,y);if(!H)return;
+  e.preventDefault();e.stopImmediatePropagation();const add=e.shiftKey||e.metaKey||e.ctrlKey;
+  if(H.id){TL.sel=new Set();if(!uvAInSel(H.id)||!add){PSEL.id=H.id;PSEL.ids=null;if(!add||!uvAInSel(H.id))PSEL.set=new Set()}if(add&&PSEL.set.has(H.q))PSEL.set.delete(H.q);else PSEL.set.add(H.q)}
+  else{if(PSEL.set.size)PSEL.set=new Set();if(!add)TL.sel=new Set();if(add&&TL.sel.has(H.q))TL.sel.delete(H.q);else TL.sel.add(H.q)}
+  dirty=true;try{uvATouch(H.LA.k,H.LA.t)}catch(er){}},true);
+addEventListener('keydown',e=>{if((e.key!=='Delete'&&e.key!=='Backspace')||!TL.sel.size||/INPUT|TEXTAREA|SELECT/.test(document.activeElement&&document.activeElement.tagName))return;
+  let n=0;for(const t of S.tracks)for(const c of t.clips||[])for(const k in c.env||{})if(c.env[k].some(q=>TL.sel.has(q)))n++;if(!n)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();
+  for(const t of S.tracks)for(const c of t.clips||[])for(const k in c.env||{}){const L=c.env[k];if(L.some(q=>TL.sel.has(q))){c.env[k]=L.filter(q=>!TL.sel.has(q));try{uvATouch(k,t)}catch(er){}}}TL.sel=new Set();changed(false);dirty=true},true);
+addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||TL.E||TL.T||TL.G)return;const{x,y}=arrPt(e);
+  if(e.altKey&&!e.shiftKey){const G=tlSegAt(x,y);if(G){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(er){}TL.G={...G,y0:y,va:G.a.v,vz:G.z.v};arr.style.cursor='ns-resize';return}}
+  if(TL.sel.size&&!tlTrimHit(x,y)){const H=tlDotAt(x,y);if(!H||!TL.sel.has(H.q)){TL.sel=new Set();dirty=true}}},true);
+addEventListener('pointermove',e=>{const G=TL.G;if(!G)return;e.stopImmediatePropagation();const{y}=arrPt(e),dv=clamp(-(y-G.y0)/(LH-6-G.D),-Math.min(G.va,G.vz),1-Math.max(G.va,G.vz));G.a.v=G.va+dv;G.z.v=G.vz+dv;arr.style.cursor='ns-resize';dirty=true;try{uvATouch(G.LA.k,G.LA.t)}catch(er){}if(G.id)try{paPrev(G.id,envAt((S.pauto||{})[G.id]||[],curDisp(),.5))}catch(er){}},true);
+addEventListener('pointerup',()=>{const G=TL.G;if(!G)return;TL.G=null;arr.style.cursor='';dirty=true;try{uvATouch(G.LA.k,G.LA.t)}catch(er){}changed(!G.id)},true);
 /* a tooltip on the trim handle (native title, after the usual short hover) */
-const TLTRIM='Trim: drag up or down to move this whole automation higher or lower. Shift-drag stretches it from its middle.';
+const TLTRIM='Handle: drag up or down to move this whole automation (or only the dots you right-clicked). Shift-drag stretches it from its middle. Alt-drag a line moves just that segment.';
 function tlTip(T){if(T){if(arr.title!==T){TL.tip0=arr.title;arr.title=T}}else if(arr.title===TLTRIM||arr.title===TLGRIP)arr.title=TL.tip0||''}
 addEventListener('pointermove',e=>{if(TL.E){/* while an envelope is held only it moves: nothing else hears the pointer */e.stopImmediatePropagation();const{x,y}=arrPt(e);try{tlEnvMove(x,y,e)}catch(er){console.error('task TLA move',er)}arr.style.cursor='grabbing';return}
   const T=TL.T;if(!T){/* the hand only over the handle itself (Ilja): grab over a visible handle, move over an envelope's top bar, and our cursor is taken back as soon as the pointer leaves */
