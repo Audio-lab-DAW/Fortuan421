@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.105',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.106',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54219,7 +54219,7 @@ function ufScCols(){const now=performance.now();if(UFS.col&&now-UFS.colAt<1500)r
 /* the canvas of one header pan: as large as the dial, its centre at the dial's centre (viewBox 0 0 48 28, centre 24,24) */
 function ufScGeo(p){const sv=p.querySelector('.hpd svg')||p.querySelector('svg');if(!sv)return null;
   /* task PNW 2: a PNS screen (the track pan screen) fills its box by CSS, sized from layout (no measured boxes, so zoom, pinch and late styles can't leave it small or off-centre) */
-  if(p.matches('.hdr .zw>.lfpw:not(.lfpf)')){const pw=p.clientWidth,ph=p.clientHeight;if(pw<8||ph<4)return null;
+  if(p.matches('.hdr .zw>.lfpw:not(.lfpf)')){const pw=p._pcw!=null&&UI.pcuSc!==false?p._pcw:p.clientWidth,ph=p._pch!=null&&UI.pcuSc!==false?p._pch:p.clientHeight;if(pw<8||ph<4)return null;
     let cv=p._ufsc;if(!cv||!cv.isConnected){cv=document.createElement('canvas');cv.className='ufsc';cv.setAttribute('aria-hidden','true');p.prepend(cv);p._ufsc=cv;p._ufg=null}
     const w=pw-4,h=ph-2,k='pns'+w+'x'+h;let g=p._ufg;if(g&&g.k===k)return g;
     const s=Math.min(w/48,h/28),d=Math.min(2,devicePixelRatio||1)*(ZOOM||1);
@@ -54250,11 +54250,19 @@ function ufScDraw(p,g,L,R,n,col,fadeOnly){const c=g.cv.getContext('2d'),C=ufScCo
 function ufScClear(p){const g=p._ufg;if(!g||!g.cv)return;const c=g.cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,g.cv.width,g.cv.height)}
 /* task PNW 3: true while 421Thalamus sends this track's own samples (not the peak/RMS rebuild, which draws as a needle) */
 function ufScReal(id){try{const sn=typeof NBM==='object'&&NBM&&NBM.ts&&(NBM.ts.get(id)||NBM.ts.get(+id));return !!(sn&&sn.L&&sn.L.length&&performance.now()-sn.at<160)}catch(e){return false}}
+/* task PCU 12: which header pans are on screen, and their sizes, without reading boxes in the tick */
+const PCUSC={io:null,ro:null,H:null,vis:new Set(),seen:new WeakSet()};
+function pcuScVis(H){if(UI.pcuSc===false||typeof IntersectionObserver!=='function'||typeof ResizeObserver!=='function')return null;
+ if(PCUSC.H!==H){try{PCUSC.io&&PCUSC.io.disconnect();PCUSC.ro&&PCUSC.ro.disconnect()}catch(e){}PCUSC.H=H;PCUSC.vis=new Set();PCUSC.seen=new WeakSet();
+  PCUSC.io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting&&e.boundingClientRect.width>0)PCUSC.vis.add(e.target);else PCUSC.vis.delete(e.target)}},{root:H});
+  PCUSC.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target;t._pcw=t.clientWidth;t._pch=t.clientHeight}})}
+ for(const p of PCUSC.vis)if(!p.isConnected)PCUSC.vis.delete(p);return PCUSC.vis}
+function pcuScWatch(p){if(PCUSC.seen.has(p))return;PCUSC.seen.add(p);try{PCUSC.io.observe(p);PCUSC.ro.observe(p)}catch(e){}}
 function ufScTick(){try{if(document.hidden||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H)return;/* every height: the pan shows at every height since UF2 */
   const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys)&&(web||nb);
   if(!go&&!UFS.on)return;/* idle: nothing at all */
-  const hr=H.getBoundingClientRect();let any=false;UFS.n=0;
-  for(const p of H.querySelectorAll('.zw>.lfpw')){const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue;const N=NODES.get(p.dataset.id);
+  let any=false;UFS.n=0;const PV=pcuScVis(H);let hr=null;
+  for(const p of H.querySelectorAll('.zw>.lfpw')){if(PV){pcuScWatch(p);if(!PV.has(p))continue}else{if(!hr)hr=H.getBoundingClientRect();const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue}const N=NODES.get(p.dataset.id);
     const g=ufScGeo(p);if(!g)continue;const col=ufScCols().ink;
     if(go&&N&&N.aL&&N.aR&&(!nb||ufScReal(p.dataset.id))){/* task PNW 3 */const B=UFS.b||(UFS.b=[new Float32Array(512),new Float32Array(512)]);N.aL.getFloatTimeDomainData(B[0]);N.aR.getFloatTimeDomainData(B[1]);
       const n=Math.min(N.aL.fftSize||512,512);let e=0;for(let i=0;i<n;i++)e+=Math.abs(B[0][i])+Math.abs(B[1][i]);

@@ -146,4 +146,23 @@ rep("function lspPass(){if(window.pcuGest&&pcuGest())",
     "function lspPass(){if(document.body.classList.contains('fxmin')){tA=0;return}/* task PCU 11: no lights in Lightest */if(window.pcuGest&&pcuGest())", "task PCU 11: no lights in Lightest")
 rep(A11, "(function(){const st=document.createElement('style');st.id='pcuMinCss';st.textContent='body.fxmin i[class^=lsp]{display:none!important}';document.head.appendChild(st)})();\n"+A11, "pcuMinCss")
 
+
+# 12. (lever 1, first feature; 1.091 trace: ufScTick's box reads were the biggest forced-layout source, 26 ms/s of style + 23 % of all
+#     getBoundingClientRect time) the header pan scopes learn which headers are on screen from an IntersectionObserver and their sizes from a
+#     ResizeObserver (read in its callback, after the browser's own layout), so a scope tick reads no boxes. UI.pcuSc=false = as before.
+rep("const hr=H.getBoundingClientRect();let any=false;UFS.n=0;", "let any=false;UFS.n=0;const PV=pcuScVis(H);let hr=null;", "const PV=pcuScVis(H)")
+rep("for(const p of H.querySelectorAll('.zw>.lfpw')){const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue;",
+    "for(const p of H.querySelectorAll('.zw>.lfpw')){if(PV){pcuScWatch(p);if(!PV.has(p))continue}else{if(!hr)hr=H.getBoundingClientRect();const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue}", "pcuScWatch(p)")
+rep("if(p.matches('.hdr .zw>.lfpw:not(.lfpf)')){const pw=p.clientWidth,ph=p.clientHeight;",
+    "if(p.matches('.hdr .zw>.lfpw:not(.lfpf)')){const pw=p._pcw!=null&&UI.pcuSc!==false?p._pcw:p.clientWidth,ph=p._pch!=null&&UI.pcuSc!==false?p._pch:p.clientHeight;", "p._pcw!=null&&UI.pcuSc")
+A12 = "function ufScTick(){"
+rep(A12, "/* task PCU 12: which header pans are on screen, and their sizes, without reading boxes in the tick */\n"
+ "const PCUSC={io:null,ro:null,H:null,vis:new Set(),seen:new WeakSet()};\n"
+ "function pcuScVis(H){if(UI.pcuSc===false||typeof IntersectionObserver!=='function'||typeof ResizeObserver!=='function')return null;\n"
+ " if(PCUSC.H!==H){try{PCUSC.io&&PCUSC.io.disconnect();PCUSC.ro&&PCUSC.ro.disconnect()}catch(e){}PCUSC.H=H;PCUSC.vis=new Set();PCUSC.seen=new WeakSet();\n"
+ "  PCUSC.io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting&&e.boundingClientRect.width>0)PCUSC.vis.add(e.target);else PCUSC.vis.delete(e.target)}},{root:H});\n"
+ "  PCUSC.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target;t._pcw=t.clientWidth;t._pch=t.clientHeight}})}\n"
+ " for(const p of PCUSC.vis)if(!p.isConnected)PCUSC.vis.delete(p);return PCUSC.vis}\n"
+ "function pcuScWatch(p){if(PCUSC.seen.has(p))return;PCUSC.seen.add(p);try{PCUSC.io.observe(p);PCUSC.ro.observe(p)}catch(e){}}\n" + A12, "const PCUSC=")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
