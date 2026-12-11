@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.106',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.107',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -20541,7 +20541,7 @@ function pm3cList(w,ms){const n=ms.childElementCount;let L=PM3C.L;
     for(const q of PM3C.obs)if(!q.isConnected){PM3C.obs.delete(q);q._pm3cO=0;try{PM3C.ro.unobserve(q)}catch(e){}}}
   return L}
 function pm3cResized(p,g){if(!PM3C.on())return g.pw!==p.clientWidth;
-  if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es)e.target._pm3cD=1});
+  if(!PM3C.ro)PM3C.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target,r=e.contentRect;if(UI.pcuL1===false||t._pm3cW==null||Math.abs(r.width-t._pm3cW)>=.5||Math.abs(r.height-t._pm3cH)>=.5){t._pm3cW=r.width;t._pm3cH=r.height;t._pm3cD=1}}});/* task PCU 13: only a real size change */
   if(!p._pm3cO){p._pm3cO=1;PM3C.obs.add(p);PM3C.ro.observe(p);return true}
   if(p._pm3cD){PM3C.geo++;return true}return false}
 {const _ps=w9PanSync;w9PanSync=function(){PM3C.gen++;return _ps.apply(this,arguments)}}
@@ -54258,6 +54258,7 @@ function pcuScVis(H){if(UI.pcuSc===false||typeof IntersectionObserver!=='functio
   PCUSC.ro=new ResizeObserver(es=>{for(const e of es){const t=e.target;t._pcw=t.clientWidth;t._pch=t.clientHeight}})}
  for(const p of PCUSC.vis)if(!p.isConnected)PCUSC.vis.delete(p);return PCUSC.vis}
 function pcuScWatch(p){if(PCUSC.seen.has(p))return;PCUSC.seen.add(p);try{PCUSC.io.observe(p);PCUSC.ro.observe(p)}catch(e){}}
+const PCUPN={t:0};/* task PCU 13 */
 function ufScTick(){try{if(document.hidden||UI.w9pf===false)return;const H=document.getElementById('hdrin');if(!H)return;/* every height: the pan shows at every height since UF2 */
   const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys)&&(web||nb);
   if(!go&&!UFS.on)return;/* idle: nothing at all */
@@ -54324,7 +54325,7 @@ try{window.UF_HOOKS=window.UF_HOOKS||{};window.UF_HOOKS.scope=()=>({on:!!UFS.on,
  addEventListener('pointerdown',e=>{const w=e.target&&e.target.closest&&e.target.closest('#hdrin .hdr .zw>.lfpw:not(.lfpf)');if(w&&w.dataset.id)pnsGSet(w.dataset.id)},true);
  for(const t of ['pointerup','pointercancel'])addEventListener(t,()=>{if(pnsG)pnsGSet(null)},true);
  function start(){const H=document.getElementById('hdrin');if(!H){setTimeout(start,500);return}
-  new MutationObserver(ms=>{for(const m of ms){const t=m.target;if(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr')))){soon();return}if(m.type==='attributes'&&t===H){soon();return}}}).observe(H,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+  new MutationObserver(ms=>{const lazy=UI.pcuL1!==false;let cls=false;for(const m of ms){const t=m.target;if(m.type==='childList'&&(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr'))))){soon();return}if(t===H||(t.classList&&(t.classList.contains('zw')||t.classList.contains('hdr')))){if(!lazy){soon();return}cls=true}}/* task PCU 13: class-only changes at most every 150 ms */if(cls&&!PCUPN.t)PCUPN.t=setTimeout(()=>{PCUPN.t=0;soon()},150)}).observe(H,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   new ResizeObserver(soon).observe(H);soon()}
  window.PNS_HOOKS={lay:pnsLay};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start()})();
