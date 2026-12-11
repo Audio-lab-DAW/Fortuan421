@@ -135,4 +135,15 @@ rep("function lspPass(){tA=0;if(!fadT)lspFadTick();",
 rep("&&lt&&now>lt&&now-lt<31){requestAnimationFrame(lfMvTick);return}",
     "&&lt&&now>lt&&now-lt<(window.pcuGest&&pcuGest()?120:31)){requestAnimationFrame(lfMvTick);return}", "pcuGest()?120:31")
 
+
+# 11. (Ilja 11 Dec 04:22, "all of them": lever 4) device pictures and the Mixer draw at most about 30 a second (every frame before; the Map views
+#     already were); lever 6: Light mode at Lightest (body.fxmin, the existing no-effects look) also stops the light engine and hides its lights.
+#     UI.pcuCap=false = every frame as before.
+A11 = "drawMixer=pcuThr(drawMixer,120);"
+rep(A11, "/* task PCU 11: ambient pictures at most ~30 a second */function pcuCap(f,ms){let lt=0;return function(){let off=false;try{off=UI.pcuCap===false}catch(e){}const n=performance.now();if(!off&&lt&&n>lt&&n-lt<ms)return;lt=n;return f.apply(this,arguments)}}\n"
+ "drawMixer=pcuCap(drawMixer,31);drawViz=pcuCap(drawViz,31);\n" + A11, "task PCU 11: ambient pictures")
+rep("function lspPass(){if(window.pcuGest&&pcuGest())",
+    "function lspPass(){if(document.body.classList.contains('fxmin')){tA=0;return}/* task PCU 11: no lights in Lightest */if(window.pcuGest&&pcuGest())", "task PCU 11: no lights in Lightest")
+rep(A11, "(function(){const st=document.createElement('style');st.id='pcuMinCss';st.textContent='body.fxmin i[class^=lsp]{display:none!important}';document.head.appendChild(st)})();\n"+A11, "pcuMinCss")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')

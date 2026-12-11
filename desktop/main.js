@@ -75,6 +75,17 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // Draw on the GPU and hand frames straight to the screen: smoother at 120–240 Hz.
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
+/* task PCU 11 (Ilja 11 Dec 04:22): the graphics renderer can be switched for a test (View menu; saved in <userData>/gpu-renderer.json, used at the
+   next start). 'older' turns Skia Graphite off (Chromium's older Ganesh renderer); the 1.091 trace spent much of the GPU thread waiting on Graphite. */
+const PCU_GPU_FILE = () => path.join(app.getPath('userData'), 'gpu-renderer.json');
+let pcuGpu = 'default';
+try { pcuGpu = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).renderer === 'older' ? 'older' : 'default'; } catch (e) { /* none saved */ }
+if (pcuGpu === 'older') app.commandLine.appendSwitch('disable-features', 'SkiaGraphite');
+function pcuGpuSet(mode) {
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify({ renderer: mode })); } catch (e) { return; }
+  const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Restart now', 'Later'], defaultId: 0, message: 'Graphics renderer: ' + (mode === 'older' ? 'the older one (Ganesh)' : 'the default one (Graphite)'), detail: 'It is used from the next start.' });
+  if (r === 0) { app.relaunch(); app.quit(); }
+}
 
 let win = null;
 /* task MG1: the path to the native AudioLab (desktop/native-migrate.js): the manifest's optional "native" block, the centred window in the page
@@ -510,6 +521,10 @@ function buildMenu() {
           : { label: 'Play Through 421Thalamus (the native engine, test, on/off)', click: () => runInApp('window.nbToggle&&window.nbToggle()') }] : []),   // task NB, the bridge (N2c)
         ...(isMac ? [{ label: 'VST3 Plug-ins…', click: () => runInApp('window.nbVstOpen&&window.nbVstOpen()') }] : []),   // task NB, N4 part 2
         ...(isMac ? [{ label: "Open the Plug-in's Window", click: () => runInApp('window.nbVstWinSel&&window.nbVstWinSel()') }] : []),   // task NB, VST3 part 3
+        { type: 'separator' },
+        { label: 'Graphics Renderer', submenu: [   // task PCU 11: a test switch, used from the next start
+          { label: 'Default (Graphite)', type: 'radio', checked: pcuGpu !== 'older', click: () => pcuGpuSet('default') },
+          { label: 'Older (Ganesh)', type: 'radio', checked: pcuGpu === 'older', click: () => pcuGpuSet('older') }] },
         { type: 'separator' },
         { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
         { type: 'separator' },
