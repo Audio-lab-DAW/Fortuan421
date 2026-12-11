@@ -31,3 +31,4 @@ v1.135: Mixer settings redone: four cards (Window, Each channel shows, Master sh
 v1.136 task MSQ 9: Mixer waves record every 421Thalamus meter line into a shared ring, so late frames no longer lose rows
 v1.137 task MSQ 10: Large and Compact Mixer sizes stay locked (narrowing a Large Mixer no longer snaps to compact)
 v1.138 task MXC: all Mixer channel pictures draw into one shared canvas instead of one canvas per channel
+v1.139 task ASM19: Automation editor Bend is a 2D pad; Length and Cycles grey until a shape is picked
