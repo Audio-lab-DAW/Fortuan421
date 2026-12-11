@@ -41,3 +41,4 @@ v1.145: Push panel Scales screen shows the notes you play live on its piano.
 v1.146 task MXC 3: the Master's Mixer picture stays in its own panel (master not pinned, or pinned at the row end)
 v1.147: Piano roll keys light up for the notes you play live (any controller, chords too).
 v1.148: Push chords inside Scales: 9th knob on the Scales page, Shift = inversion incl. Auto voice leading; pads flash, screen shows it; panel Chords/Inversion/Voicing.
+v1.149: Push Strum (arpeggiator page, 8th knob); Scales chord text in capitals with a pointer to the 9th knob; panel screen shows all chord notes.

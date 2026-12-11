@@ -131,6 +131,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
         '<div class="p1pR"><span>Octaves</span><div class="p1pOc" data-g="oct" role="group" aria-label="Octaves">'+[1,2,3,4].map(n=>'<button type="button" data-v="'+n+'" title="'+n+(n>1?' octaves':' octave')+'">'+n+'</button>').join('')+'</div></div>'+
         '<div class="p1pR"><span>Gate</span><div class="p1pRg"><input type="range" min="5" max="200" step="1" data-r="gate" aria-label="Gate: how long each note sounds"><output data-o="gate"></output></div></div>'+
         '<div class="p1pR"><span>Swing</span><div class="p1pRg"><input type="range" min="0" max="75" step="1" data-r="swing" aria-label="Swing"><output data-o="swing"></output></div></div>'+
+        '<div class="p1pR"><span>Strum</span><div class="p1pRg"><input type="range" min="0" max="100" step="1" data-r="strum" aria-label="Strum: a chord\'s notes spread in time, lowest first (Chord style and Scales chords)"><output data-o="strum"></output></div></div>'+
         '</div>'+
        '<div class="p1pT" data-t="sc" hidden>'+
         '<div class="p1pH"><span>Root</span>'+'<select class="p1pRoot" data-s="root" aria-label="Root">'+[0,1,2,3,4,5,6,7,8,9,10,11].map(p=>'<option value="'+p+'">'+P1.NN[p]+'</option>').join('')+'</select>'+'<b data-k="root"></b></div>'+
@@ -161,10 +162,10 @@ function p1pHi(card){const w=document.getElementById('p1pWin');if(!w)return;if(c
   c.classList.add('hi');clearTimeout(P1P.hiT);P1P.hiT=setTimeout(()=>c.classList.remove('hi'),1600);p1pSoon()}
 /* the arpeggiator as the Push screen shows it (task PRP's page): name, value and bar over each knob, what it does on the bottom line.
    A column works like the knob above it: drag up or down, or the mouse wheel; a click on the value steps it (lists go round). */
-const P1P_LC=['Style','Rate','Octaves','Gate','Swing','Hold','Velocity',''];
+const P1P_LC=['Style','Rate','Octaves','Gate','Swing','Hold','Velocity','Strum'];
 function p1pLcdCols(a){const sty=Math.max(0,PRP.STY.findIndex(x=>x[0]===a.style)),vl=Math.max(0,PRP.VEL.findIndex(x=>x[0]===a.vel)),Rn=PRP.RATES.length;
   return[[prpStyle(a)[1],sty/(PRP.STY.length-1)],[PRP.RATES[a.rate|0][0],(a.rate|0)/(Rn-1)],[String(a.oct|0),((a.oct|0)-1)/3],[Math.round(a.gate)+'%',(a.gate-5)/195],
-    [Math.round(a.swing)+'%',a.swing/75],[a.hold?'On':'Off',a.hold?1:0],[prpVelN(a)[1],vl/(PRP.VEL.length-1)],['',null]]}
+    [Math.round(a.swing)+'%',a.swing/75],[a.hold?'On':'Off',a.hold?1:0],[prpVelN(a)[1],vl/(PRP.VEL.length-1)],[(a.strum|0)?(a.strum|0)+' ms':'Off',(a.strum|0)/100]]}
 function p1pLcdPaint(B,d,a){const L=B.querySelector('.p1pLcd');if(!L)return;const C=p1pLcdCols(a),t=p1Track()[0],nn=PRP.now.length?PRP.now.slice(0,3).map(prpNm).join(' '):'';
   L.querySelectorAll('.p1pLc').forEach((c,i)=>{const b=c.children,[v,n]=C[i];p1pTxt(b[0],P1P_LC[i]);p1pTxt(b[1],p1Short(v,9));if(c.classList.contains('nil')!==(n==null))c.classList.toggle('nil',n==null);
     const h=n==null?-1:Math.round(clamp(n,0,1)*16),k=String(h);if(b[2].dataset.h!==k){b[2].dataset.h=k;b[2].style.visibility=h<0?'hidden':'';[...b[2].children].forEach((x,j)=>{const e=j>=h;if(x.classList.contains('e')!==e)x.classList.toggle('e',e)})}});
@@ -315,7 +316,7 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   const tab=UI.p1pTab==='sc'?'sc':'arp';if(S0.tab!==tab){S0.tab=tab;for(const x of B.querySelectorAll('.p1pT'))x.hidden=x.dataset.t!==tab;try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}}segs('tab',tab);
   segs('style',a.style);{const el=B.querySelector('[data-g="oct"]');for(const b of el.children)p1pOn(b,(+b.dataset.v)===(a.oct|0))}segs('vel',a.vel);p1pOn(B.querySelector('[data-a="hold"]'),a.hold);
   p1pTxt(B.querySelector('[data-k="sty"]'),prpStyle(a)[1]);p1pTxt(B.querySelector('[data-k="veln"]'),(PRP.VEL.find(x=>x[0]===a.vel)||['',''])[1]);
-  for(const k of['gate','swing']){const r=B.querySelector('input[data-r="'+k+'"]');if(r&&+r.value!==Math.round(a[k])&&document.activeElement!==r)r.value=Math.round(a[k]);p1pTxt(B.querySelector('output[data-o="'+k+'"]'),Math.round(a[k])+'%')}
+  for(const k of['gate','swing','strum']){const r=B.querySelector('input[data-r="'+k+'"]');if(r&&+r.value!==Math.round(+a[k]||0)&&document.activeElement!==r)r.value=Math.round(+a[k]||0);p1pTxt(B.querySelector('output[data-o="'+k+'"]'),k==='strum'?((a.strum|0)?(a.strum|0)+' ms':'Off'):Math.round(a[k])+'%')}
   {const arpPg=!d||!d.p1||prpShown(d),M=B.querySelector('.p1pMir'),L=B.querySelector('.p1pLcd');
    if(L&&L.hidden!==!arpPg)L.hidden=!arpPg;if(M&&M.hidden!==arpPg)M.hidden=arpPg;
    if(arpPg){p1pLcdPaint(B,d,a);if(P1P.scv){P1P.scv=0;P1P.sig.cv=''}p1pArpDraw(B)}else{p1pMirPaint(B,d);p1pScDraw(B)}
@@ -434,7 +435,7 @@ function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;c
   const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,dpr=Math.min(3,window.devicePixelRatio||1);
   /* task P1S (Ilja, 11 Dec 17:20): the notes being played right now light up on this piano, live: held pads green, arpeggiator notes yellow.
      Placed from the octave of the lowest one (the root at or below it), so a chord shows as played; anything past two octaves folds back. */
-  const d0=p1pDev(),hs=d0&&d0.p1&&d0.p1.held?[...d0.p1.held]:[],ar=PRP.on?PRP.now.map(q=>q+24):[],all=hs.concat(ar);
+  const hs=[];for(const[k,L]of LIVE)if(typeof k==='string'&&k.startsWith('p1:')&&L&&L.p!=null)hs.push((L.p|0)+24);/* PCH 4: every note the pads sound, chord notes too */const ar=PRP.on?PRP.now.map(q=>q+24):[],all=hs.concat(ar);
   let base=root;if(all.length){const lo=Math.min(...all);base=lo-(((lo-root)%12)+12)%12}
   const pos=m=>root+((m-base)%24+24)%24,PH=new Set(hs.map(pos)),PA=new Set(ar.map(pos));
   const sig=['sc',root,PR.scale,W,Hc,dpr,[...PH].join('.'),[...PA].join('.')].join();
@@ -464,14 +465,15 @@ function p1oShow(d,m,m2){if(!d||!d.p1||ctlOff(d)||(UI.p1&&UI.p1.nowave))return;p
 function p1oKeys(){const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,M=new Set(),R=new Set(),W=[0,2,4,5,7,9,11],K=[[1,1],[3,2],[6,4],[8,5],[10,6]];
   const put=(p,x,ys)=>{const set=((p-root)%12+12)%12===0?R:sc.includes(((p-root)%12+12)%12)?M:null;if(set)for(const y of ys)set.add(x+','+y)};
   W.forEach((p,x)=>put(p,x,[2,3]));K.forEach(([p,x])=>put(p,x,[4,5]));return[M,R]}
-function p1oCheck(d){d=d||p1pDev();const o=p1S(),A=prpS(),k=[PR.root|0,PR.scale,o.rows,A.oct|0,A.rate|0,Math.round(+A.gate||0),Math.round(+A.swing||0)],was=P1P.ok;P1P.ok=k;if(!was||!d||!d.p1)return;
+function p1oCheck(d){d=d||p1pDev();const o=p1S(),A=prpS(),k=[PR.root|0,PR.scale,o.rows,A.oct|0,A.rate|0,Math.round(+A.gate||0),Math.round(+A.swing||0),Math.round(+A.strum||0)],was=P1P.ok;P1P.ok=k;if(!was||!d||!d.p1)return;
   try{if(k[0]!==was[0])p1oShow(d,p1oMask(P1.NN[k[0]].replace('♯','#')));
     else if(k[1]!==was[1]){const[M,R]=p1oKeys();p1oShow(d,M,R)}
     else if(k[2]!==was[2])p1oShow(d,p1oMask(k[2]==='4th'?'4':k[2]==='3rd'?'3':'->'));
     else if(k[3]!==was[3])p1oShow(d,p1oMask(String(k[3])));/* arpeggiator octaves */
     else if(k[4]!==was[4])p1oShow(d,p1oMask(String(PRP.RATES[k[4]][0]).replace(/^1\//,'').replace(/t$/,'')));/* rate: 4, 8, 16, 32 */
     else if(k[5]!==was[5])p1oShow(d,p1oMask(String(Math.min(99,k[5]))));/* gate % */
-    else if(k[6]!==was[6])p1oShow(d,p1oMask(String(Math.min(99,k[6]))))}/* swing % */catch(e){console.error('Fortuan 4:2:1 Push 1 flash',e)}}
+    else if(k[6]!==was[6])p1oShow(d,p1oMask(String(Math.min(99,k[6]))));
+    else if(k[7]!==was[7])p1oShow(d,p1oMask(k[7]?String(Math.min(99,k[7])):'-'))/* task PST: strum ms (- = off) */}/* swing % */catch(e){console.error('Fortuan 4:2:1 Push 1 flash',e)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const r=_m.apply(this,arguments);if(a&&(a[0]&0xf0)===0xB0&&d&&d.p1)p1oCheck(d);return r}}
 {const _p=p1pPush;p1pPush=function(){const r=_p.apply(this,arguments);p1oCheck();return r}}
 PRP.lis.add(()=>{try{p1oCheck()}catch(e){}});
@@ -487,7 +489,6 @@ p1wScTick=function(){const S0=P1W.sc,d=S0.d;if(!d||!d.p1||!(d.p1.scales||d.p1.sc
   const per=P1M.WSEC[4],ph=(1-Math.cos(2*Math.PI*(performance.now()/1000)/per))/2,L=[0,1,127],v=L[Math.min(2,Math.floor(ph*3))];
   if(S0.sent!==v){S0.sent=v;p1Raw(d,[0xB0,P1.CC.scales,v])}};
 {const _on=P1M.on;if(typeof _on==='function')P1M.on=function(d,c,a){if(a==='m_scales')return!!(d&&d.p1&&(d.p1.scales||d.p1.scOn));return _on.apply(this,arguments)}}
-setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
 /* ===== task PCH (Ilja, 11 Dec 17:37): chords inside Scales. On the Push's Scales page the 9th knob (top right, over the scene buttons) is
    the Chords switch: turn right through Triad, 7th, 9th ... , all the way left = Off. Shift + that knob = inversion. Every pad then plays the
    chord of its own note in the scale (diatonic, like the keyboard piano's chords, KBS_CH), the pad's note always the one you hit: an
@@ -510,8 +511,10 @@ function pchChord(m,iv){const c=pchCfg(),C=KBS_CH.find(x=>x[0]===c.ch);if(!C)ret
 /* task PCH 2 (Ilja, 11 Dec 17:43): auto voice leading: of every inversion, the one whose notes sit closest to the chord played before */
 function pchAuto(m){const c=pchCfg();if(c.inv!=='a'){const ns=pchChord(m);PCH.last=ns;return ns}
   const L=PCH.last;let best=pchChord(m,0),bc=1e9;if(L&&L.length)for(let i=0;i<4;i++){const ns=pchChord(m,i),cost=ns.reduce((t,x)=>t+Math.min(...L.map(y=>Math.abs(x-y))),0);if(cost<bc){bc=cost;best=ns}}PCH.last=best;return best}
-function pchNote(key,m,v){if(LIVE.has(key))return;const ts=p1Track();if(!ts.length)return;const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)})),b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b})}
-{const _o=p1On;p1On=function(m,v){const r=_o.apply(this,arguments);try{if(pchOn()&&LIVE.has('p1:'+m)){const ns=pchAuto(m);for(let i=1;i<ns.length;i++)pchNote('p1:'+m+'#'+i,ns[i],v)}}catch(e){console.error('Fortuan 4:2:1 Push chord',e)}return r}}
+function pchNote(key,m,v){if(LIVE.has(key))return;const ts=p1Track();if(!ts.length)return;const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)})),b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b});try{p1pSoon()}catch(e){}}
+{const _o=p1On;p1On=function(m,v){const r=_o.apply(this,arguments);try{if(pchOn()&&LIVE.has('p1:'+m)){const ns=pchAuto(m),sm=clamp(+prpS().strum||0,0,100),up=ns.map((n,i)=>[n,i]).sort((x,y)=>x[0]-y[0]);let j=0;
+    /* task PST: with Strum, the chord's notes follow lowest first, strum ms apart (the pad's own note sounds at once) */
+    for(const[n,i]of up){if(!i)continue;j++;const k='p1:'+m+'#'+i;if(sm)setTimeout(()=>{if(LIVE.has('p1:'+m))pchNote(k,n,v)},j*sm);else pchNote(k,n,v)}}}catch(e){console.error('Fortuan 4:2:1 Push chord',e)}return r}}
 {const _f=noteOff;noteOff=function(key){const r=_f.apply(this,arguments);if(typeof key==='string'&&key.charCodeAt(0)===112&&key.startsWith('p1:')&&key.indexOf('#')<0)for(let i=1;i<8;i++){const k=key+'#'+i;if(LIVE.has(k))_f(k)}return r}}
 /* the flash: the chord on C..B as a little piano (like a scale change), the pad's note in the second colour; Off = a dash, inversion = its number */
 function pchKeys(){const ns=pchChord(72+(PR.root|0)),R=new Set(),M=new Set(),W=[0,2,4,5,7,9,11],K=[[1,1],[3,2],[6,4],[8,5],[10,6]],pc=new Set(ns.map(n=>n%12)),r=(PR.root|0)%12;
@@ -527,5 +530,11 @@ function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+
 {const _k=p1vKnob;p1vKnob=function(d){if(d&&d.p1&&d.p1.scales){const c=pchCfg();return{name:'Chords',val:c.ch?pchNm():'Off',n:null}}return _k.apply(this,arguments)}}
 /* the Scales page: the 9th knob's place on the right of lines 3 and 4 says what it does */
 {const _d=p1Disp;p1Disp=function(d){const st=d&&d.p1;if(st)st.pchL=1;try{return _d.apply(this,arguments)}finally{if(st)st.pchL=0}}}
-{const _l=p1Line;p1Line=function(d,i,txt){const st=d&&d.p1;if(st&&st.pchL&&st.scales&&i>=2){const c=pchCfg();
-  txt=i===2?p1Cell(['','','','Chords: '+pchNm()+(c.ch?'':' >')]):p1Cell(['Turn to change','','Scales: back',c.ch?'Inv: '+pchInvNm(c.inv)+' (Shft)':'Turn right: on'])}return _l.call(this,d,i,txt)}}
+/* PCH 3 (Ilja, 11 Dec 17:48): the chord words in capitals on the right of the bottom lines, with a line running right and up the display's
+   edge to an arrow under the 9th knob; touching the knob no longer adds its own CHORDS read-out (it said it twice) */
+{const _l=p1Line;p1Line=function(d,i,txt){const st=d&&d.p1;if(st&&st.pchL&&st.scales){const c=pchCfg(),row=x=>String(x||'').padEnd(68).slice(0,68);
+  if(i<2)txt=row(txt).slice(0,67)+(i===0?'^':'|');
+  else if(i===2)txt=''.padEnd(51)+('CHORDS: '+pchNm()).toUpperCase().padEnd(16).slice(0,16)+'|';
+  else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+(c.ch?'SHIFT: INV '+(c.inv==='a'?'AUTO':pchInvNm(c.inv).toUpperCase()):'TURN RIGHT: ON').padEnd(15,'-').slice(0,15)+'-+'}return _l.call(this,d,i,txt)}}
+{const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&d.p1.scales)return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
+setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
