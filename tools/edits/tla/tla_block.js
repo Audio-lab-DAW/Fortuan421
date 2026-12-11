@@ -72,7 +72,7 @@ function tlAnchor(key,pts,busy){if(!busy){const a={b:pts[0].b,v:tlMid(pts)};TL.f
 function tlSelOf(pts,id){const r=[];if(id){if(uvAInSel(id)&&PSEL.set.size)for(const q of pts)if(PSEL.set.has(q))r.push(q)}else if(TL.sel.size)for(const q of pts)if(TL.sel.has(q))r.push(q);return r}
 function tlLaneHs(t,k,top,w){const out=[],K=tlHK().k,dx=4.5*K+4.5,vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),Y=v=>clamp(vy(v),top+8,top+LH-8),A0=typeof ad!=='undefined'&&ad&&ad.k==='lpt'&&ad.LA&&ad.LA.k===k?ad.c:null;
   if(k.startsWith('p:')){const id=k.slice(2),pts=(S.pauto||{})[id];if(pts&&pts.length){const sl=tlSelOf(pts,id),pp=sl.length?sl:pts,a=tlAnchor(k+(sl.length?'#s':''),pp,!!(PD&&PD.id===id)||!!(TL.T&&TL.T.hkey===k)),x=X0+(a.b-V.x)*V.ppb;out.push({t,k,id,key:k,sel:!!sl.length,pts:pp,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:aqoOff(id)})}}
-  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-20||x0>w+20)continue;const sl=tlSelOf(pts,null),pp=sl.length?sl:pts,a=tlAnchor(c.id+'|'+k+(sl.length?'#s':''),pp,A0===c||!!(TL.T&&TL.T.hkey===c.id+'|'+k)),x=x0+a.b*V.ppb;const B=tlBox(c,k);out.push({t,k,c,key:c.id+'|'+k,sel:!!sl.length,bx0:x0+B.s*V.ppb,bx1:x0+B.e*V.ppb,pts:pp,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:!!(c.envOff&&c.envOff[k])})}
+  else for(const c of t.clips||[]){const pts=c.env&&c.env[k];if(!pts||!pts.length)continue;const x0=X0+(c.start-V.x)*V.ppb;if(x0+c.len*V.ppb<X0-300||x0>w+300)continue;const sl=tlSelOf(pts,null),pp=sl.length?sl:pts,a=tlAnchor(c.id+'|'+k+(sl.length?'#s':''),pp,A0===c||!!(TL.T&&TL.T.hkey===c.id+'|'+k)),x=x0+a.b*V.ppb;const B=tlBox(c,k);out.push({t,k,c,key:c.id+'|'+k,sel:!!sl.length,bx0:x0+B.s*V.ppb,bx1:x0+B.e*V.ppb,pts:pp,x:x-dx,fx:x,y:Y(a.v),fy:vy(envAt(pts,a.b,a.v)),off:!!(c.envOff&&c.envOff[k])})}
   tlPlace(out,k,top,w,K,dx);return out}
 /* placement (Ilja, 11 Dec): each handle goes as near the middle of its automation as it can without covering a dot, a bend handle or
    another handle. Tried in order: just left of the first dot, one handle-width further left, then inside it stepping right; at each place from the middle outwards (up, down, up ...). Only the dots near the spot are looked at (binary search by time). */
@@ -83,15 +83,15 @@ function tlHit(cx,cy,hw,hh,srcs,pad,rd,bd,bend){for(const S0 of srcs){const P=S0
       if(bend&&i>0){const a=P[i-1];if((q.b-a.b)*V.ppb>=30){const px=X0+(S0.off+(a.b+q.b)/2-V.x)*V.ppb,py=S0.vy(a.v+(q.v-a.v)*tlF(.5,a)),ex=Math.max(Math.abs(px-cx)-hw,0),ey=Math.max(Math.abs(py-cy)-hh,0);if(ex*ex+ey*ey<bd*bd)return true}}}}
   return false}
 function tlPlace(out,k,top,w,K,dx){if(out.length===0)return;const D=lfAutoDot(),vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),srcs=tlSrcs(out[0],out[0].t,k);for(const S0 of srcs)S0.vy=vy;
-  const hw=4.5*K+2,hh=8*K+2,rd=D.a>0?D.r+2:0,bend=V.ppb>=10,yl=top+hh+1+(k.startsWith('p:')?0:TLBH+1),yh=top+LH-hh-1,st=Math.max(4,5*K),placed=[];
+  const hw=4.5*K+2,hh=8*K+2,rd=D.a>0?D.r+2:0,bend=V.ppb>=10,yl=top+hh+1+(k.startsWith('p:')?0:TLBH+1),yh=top+LH-hh-1,st=Math.max(4,5*K),placed=[],lb=k.startsWith('p:')?X0+(0-V.x)*V.ppb:-1e9;/* placement depends on song positions only, never on the screen edge: a screen-pinned handle ghosted while scrolling (Ilja, 11 Dec) */
   out.sort((a,b)=>a.fx-b.fx);
   for(const H of out){const xs=[H.fx-dx,H.fx-dx-(2*hw+3)],ym=clamp(H.y,yl,yh);let best=null;for(let n=0;n<26;n++)xs.push(H.fx+dx+1+n*6);/* then inside the automation, stepping right until there is room between two dots */
     for(let pass=0;pass<2&&!best;pass++){const r2=pass?Math.max(0,rd*.55):rd,b2=pass?3:6;/* second pass: tighter margins when the line is dense */
-      for(const cx of xs){if(cx-hw<X0||cx+hw>w||cx-hw<(H.bx0??-1e9)||cx+hw>(H.bx1??1e9))continue;/* always inside its own block (Ilja, 11 Dec) */
+      for(const cx of xs){if(cx-hw<lb||cx-hw<(H.bx0??-1e9)||cx+hw>(H.bx1??1e9))continue;/* always inside its own block (Ilja, 11 Dec) */
         for(let n=0;n<=2*Math.ceil((yh-yl)/st)&&!best;n++){const cy=ym+(n&1?1:-1)*Math.ceil(n/2)*st;if(cy<yl||cy>yh)continue;
           if(tlHit(cx,cy,hw,hh,srcs,8,r2,b2,bend))continue;if(placed.some(r=>Math.abs(r.x-cx)<2*hw+2&&Math.abs(r.y-cy)<2*hh+1))continue;best={x:cx,y:cy}}
         if(best)break}}
-    if(best){H.x=best.x;H.y=best.y}else if(H.x-hw<X0&&H.fx>X0){H.x=X0+hw+1}if(!best&&H.bx0!==undefined&&H.bx1-H.bx0>=2*hw){H.x=clamp(H.x,H.bx0+hw,H.bx1-hw)}/* nowhere free: at least keep it in view */placed.push({x:H.x,y:H.y});
+    if(best){H.x=best.x;H.y=best.y}if(!best&&H.bx0!==undefined&&H.bx1-H.bx0>=2*hw){H.x=clamp(H.x,H.bx0+hw,H.bx1-hw)}/* nowhere free: at least keep it in view */placed.push({x:H.x,y:H.y});
     if(TL.T&&TL.T.hkey===H.key){H.x=TL.T.hx;H.y=clamp(TL.T.hy+(TL.T.dy||0),top+8,top+LH-8)}}}
 function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
 /* handles only show while the pointer is over their clip (or lane, or the handle itself): TL.hv holds that one key (Ilja, 11 Dec) */
