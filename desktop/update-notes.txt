@@ -14,3 +14,4 @@ v1.118 task SSE 4: stereoscopes 30 a second in step with the screen, new width s
 v1.119: the Mixer's scrolling waves glide at the full frame rate
 v1.120 task SSE 5: stereoscopes move on every frame (in-between frames from the last reading, no extra reads)
 v1.121: fix for the Mixer's gliding waves (a new channel could stop the Mixer drawing)
+v1.122 task ASM16: Automation editor 'N bars from playhead' (renamed), same-height dropdown, playhead blinks when turned on
