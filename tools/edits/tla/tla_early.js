@@ -19,3 +19,10 @@ function tlBake(P){if(!P||!P.some(q=>q&&q.s))return P;const r=[];
     if(a.s==='sc'||a.s==='sn'){const n=a.s==='sn'?Math.min(1024,24*tlK(a.c)):32;for(let k=1;k<n;k++)r.push({b:a.b+L*k/n,v:at(k/n)})}
     else{const e=Math.min(1e-3,L/1e4);for(const t of tlEdges(a.s,a.c)){r.push({b:a.b+L*t-e,v:at(t-1e-9)});r.push({b:a.b+L*t,v:at(t)})}r.push({b:z.b-e,v:at(1-1e-9)})}}
   return r}
+
+/* envelope blocks (task TLA, FL style): c.envBox[k]={s,e} clip-local, may reach past the clip; default the whole clip; always covers its dots.
+   tlPlay = what the clip chain plays: inside the block the envelope, outside it the parameter's neutral value (the block is the automation). */
+function tlBox(c,k){const pts=c.env&&c.env[k];if(!pts||!pts.length)return null;const B=c.envBox&&c.envBox[k];let s=B?B.s:0,e=B?B.e:c.len;for(const q of pts){if(q.b<s)s=q.b;if(q.b>e)e=q.b}return{s,e:Math.max(e,s+1e-6)}}
+function tlSetBox(c,k,B){if(B&&(B.s<-1e-6||B.s>1e-6||B.e<c.len-1e-6||B.e>c.len+1e-6)){(c.envBox=c.envBox||{})[k]={s:B.s,e:B.e}}else if(c.envBox){delete c.envBox[k];if(!Object.keys(c.envBox).length)delete c.envBox}}
+function tlPlay(c,k){const pts=c.env[k];if(!c.envBox||!c.envBox[k]||!pts.length)return pts;const B=tlBox(c,k);if(B.s<=1e-6&&B.e>=c.len-1e-6)return pts;const d=ENVDEF[k],r=[];
+  if(B.s>1e-6)r.push({b:B.s-1e-4,v:d});r.push({b:B.s,v:pts[0].v},...pts);if(B.e<c.len-1e-6)r.push({b:B.e,v:pts[pts.length-1].v},{b:B.e+1e-4,v:d});return r}
