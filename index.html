@@ -4639,7 +4639,7 @@ const AO=(()=>{const W=window,nraf=W.requestAnimationFrame.bind(W),ncaf=W.cancel
  /* frames: while the gate is shut a frame that is asked for, or that comes due, waits in A.q (it keeps its number, so cancelling still works) */
  /* task PCU: one browser frame request for all callbacks (B.m = next frame's list, B.c = the list running now; ids from 2^30 up so they never meet the browser's own); UI.pcuRaf=false = one request each, as before */
  const B={m:new Map(),c:null,n:1<<30,nid:0};A.pcu=B;const pcuOff=()=>{try{return UI.pcuRaf===false}catch(e){return false}};
- const pcuFire=function(t){B.nid=0;const F=B.f;if(F&&F.size){B.f=new Map();for(const[id,f]of F){if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
+ const pcuFire=function(t){B.nid=0;if(B.g&&B.g(t)){B.nid=nraf(pcuFire);return}/* task PCU 18 */const F=B.f;if(F&&F.size){B.f=new Map();for(const[id,f]of F){if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
  W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}if(typeof f==='function'&&!pcuOff()){const id=++B.n;if(B.wf){B.wf=0;B.f.set(id,f)}else B.m.set(id,f);if(!B.nid)B.nid=nraf(pcuFire);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};
  B.f=new Map();B.wf=0;/* pcuFirst goes through the page's whole requestAnimationFrame chain (the report's timers and names), and the innermost one puts it in front */W.pcuFirst=function(f){let o=false;try{o=UI.pcuFirst===false}catch(e){}if(o)return W.requestAnimationFrame(f);B.wf=1;try{return W.requestAnimationFrame(f)}finally{B.wf=0}};
  W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;if(id>=(1<<30)&&!A.al.has(id)){if(B.f.delete(id))return;if(!B.m.delete(id)&&B.c)B.c.delete(id);if(!B.m.size&&B.nid){ncaf(B.nid);B.nid=0}return}const a=A.al.get(id);if(a!=null){A.al.delete(id);ncaf(a);return}if(id>0)ncaf(id)};
@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.111',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.114',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54410,6 +54410,15 @@ s1PanKind=function(){return 'hp'};
 addEventListener('pointerdown',e=>{const p=e.target&&e.target.closest&&e.target.closest('#mixWin .mxp[data-k="hp"]');if(!p)return;p.classList.add('pnsG');const up=()=>{p.classList.remove('pnsG');removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true)};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)},true);
 try{window.SSE_HOOKS={stat:()=>({tracks:SSE.c.size,on:SSE.on,draw:SSE.n.draw,copy:SSE.n.copy,read:SSE.n.read,last:SSE.t})}}catch(e){}
 /* ===== end of task SSE ===== */
+/* ===== task SSE 2 (11 Dec 2026): work the single stereoscope made useless, switched off. Under the screens three older loops still ran and
+   read every track's sound again: the header "stereo field fan" (a live fix of 6 Dec: every 80 ms, s1Field + s1Bal + w9PanDraw per header,
+   and it could show the old fan behind the screen), the Mixer's live balance dot per channel (s1MixTick: s1Bal every second frame) and the
+   Mixer's field (w9PanTick, off since SSE). The fan is now off for good (UI.w9pf is the switch that loop obeys) and hidden, the balance
+   dot loop does nothing (the dot sits under the screen, unseen). The device strip's own pan and width displays keep working. ===== */
+s1MixTick=function(){};
+{const off=()=>{try{if(UI.w9pf!==false)UI.w9pf=false}catch(e){}};off();setInterval(off,1000);
+ const st=document.createElement('style');st.id='sse2Css';st.textContent='html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin .lfpw .w9pf,html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin .lfpw .pbm{display:none!important}';document.head.appendChild(st)}
+/* ===== end of task SSE 2 ===== */
 
 
 /* ===== v0.593 (task UF4, lane U, the user 3 Dec 22:51): a square grid in the track controls editor, any control in any square. The user:
@@ -59174,7 +59183,9 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
 function pcuMemLines(){if(UI.pcuMem===false)return[];const t0=performance.now(),names=new Set();for(const sc of document.scripts){if(sc.src)continue;const re=/^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/gm;let m;const tx=sc.textContent;while((m=re.exec(tx)))names.add(m[1])}for(const k of Object.keys(window))names.add(k);const seen=new WeakSet(),R=[];let left=4e6,cut=false;const walk=root=>{let b=0,n=0;const st=[root];while(st.length){const o=st.pop();if(o==null)continue;const ty=typeof o;if(ty==='string'){b+=12+o.length;continue}if(ty!=='object'&&ty!=='function')continue;if(seen.has(o))continue;seen.add(o);n++;if(--left<0||(n&4095)===0&&performance.now()-t0>1500){cut=true;break}if(ArrayBuffer.isView(o)){b+=o.byteLength+64;continue}if(o instanceof ArrayBuffer){b+=o.byteLength+32;continue}if(o instanceof Node||o instanceof Window||o instanceof BaseAudioContext||o instanceof AudioNode||ty==='function'){b+=64;continue}if(o instanceof Map){b+=48+40*o.size;for(const[k,v]of o){st.push(k,v)}continue}if(o instanceof Set){b+=48+24*o.size;for(const v of o)st.push(v);continue}if(Array.isArray(o)){b+=16+8*o.length;for(let i=0;i<o.length;i++)st.push(o[i]);continue}let ks;try{ks=Object.keys(o)}catch(e){continue}b+=24+12*ks.length;for(const k of ks){let v;try{v=o[k]}catch(e){continue}if(v!=null&&typeof v!=='number'&&typeof v!=='boolean')st.push(v)}}return[b,n]};for(const nm of names){if(cut)break;let v;try{v=(0,eval)(nm)}catch(e){continue}if(v==null||typeof v!=='object'&&typeof v!=='string')continue;const[b,n]=walk(v);if(b>2e6)R.push([nm,b,n])}R.sort((a,b)=>b[1]-a[1]);let mem='';try{mem=' · heap now '+(performance.memory.usedJSHeapSize/1048576).toFixed(0)+' MB'}catch(e){}return['','== MEMORY HOLDERS (estimated; top-level names, what each reaches first'+mem+', '+(performance.now()-t0).toFixed(0)+' ms'+(cut?', cut short':'')+')'].concat(R.length?R.slice(0,20).map(r=>'  '+(r[1]/1048576).toFixed(1).padStart(7)+' MB  '+r[0]+'  ('+r[2]+' objects)'):['  none over 2 MB'])}
 {const _ps=pr2Sections;pr2Sections=function(){const L=_ps.apply(this,arguments);try{L.push(...pcuMemLines())}catch(e){L.push('','== MEMORY HOLDERS failed: '+e)}return L}}
 /* task PCU 10: ambient views wait while the arrangement is being zoomed or scrolled */
-function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}return performance.now()-PCUG.t<300}window.pcuGest=pcuGest;
+function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}if(performance.now()-PCUG.t<300)return true;/* task PCU 17: the glide too */try{return!!(typeof UV_HOOKS!=='undefined'&&UV_HOOKS.flinging&&UV_HOOKS.flinging())}catch(e){return false}}
+/* task PCU 17: no header lights while a zoom holds the headers */
+setTimeout(()=>{try{if(UI.pcuUvL===false)return;const s=document.createElement('style');s.id='pcuUvL';s.textContent='#hdrin.uvz .lspL{opacity:0!important}';document.head.appendChild(s)}catch(e){}},0);window.pcuGest=pcuGest;
 function pcuThr(f,ms){let lt=0;return function(){if(pcuGest()){const n=performance.now();if(n-lt<ms){PCUG.skip++;return}lt=n}else lt=0;return f.apply(this,arguments)}}
 function pcuSkip(f){return function(){if(pcuGest()){PCUG.skip++;return}return f.apply(this,arguments)}}
 /* task PCU 11: ambient pictures at most ~30 a second */function pcuCap(f,ms){let lt=0;return function(){let off=false;try{off=UI.pcuCap===false}catch(e){}const n=performance.now();if(!off&&lt&&n>lt&&n-lt<ms)return;lt=n;return f.apply(this,arguments)}}
@@ -59609,6 +59620,8 @@ function pr3DynGate(now){const D=PR3D;if(D.gt===now)return D.gv;D.gt=now;if(!pr3
     else if(now-D.upT>20000&&D.back>4000)D.back=4000;
     D.w0=now;D.cnt=0;D.late=0}
   return D.gv=true}
+/* task PCU 18: the refreshes the automatic cap leaves out run nothing at all */
+try{AO.pcu.g=t=>{try{if(UI.pcuDg===false||!pr3DynOn())return false}catch(e){return false}if(pr3DynGate(t))return false;try{fpsTrack(t)}catch(e){}return true}}catch(e){}
 try{if(!UI.pr3DynInit){UI.pr3DynInit=1;if(!(+UI.fpsCap>0))UI.fpsCap=-1;saveUI()}}catch(e){}
 {const _f=frame0;frame0=function(now){if(typeof now==='number'&&!pr3DynGate(now)){try{fpsTrack(now)}catch(e){}return}return _f.apply(this,arguments)}}
 try{if(typeof lfMvTick==='function'){const _m=lfMvTick;lfMvTick=function(now){if(typeof now==='number'&&pr3DynOn()&&!pr3DynGate(now)){requestAnimationFrame(lfMvTick);return}return _m.apply(this,arguments)};try{Object.defineProperty(lfMvTick,'name',{value:'lfMvTick'})}catch(e){}}}catch(e){}
