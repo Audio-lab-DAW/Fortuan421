@@ -35,3 +35,4 @@ v1.139 task MXC 2: Mixer pan stereoscope screens draw into the shared Mixer canv
 v1.140 task ASM19: Automation editor Bend is a 2D pad; Length and Cycles grey until a shape is picked
 v1.141: Push: the new octave number flashes on the pads after an octave change (panel too).
 v1.142: Push panel mirrors the Push screen (Scales page + scale picture), tabs switch the Push, Note leaves Scales, value flashes on the pads over their own lights.
+v1.143: automation trim handles find a free spot near the middle of their automation (never on a dot, bend handle or other handle, also for the first clip), and trimming is non-destructive: a line pushed flat comes back when dragged up.
