@@ -8752,14 +8752,17 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.193',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.194',BUILD='11 December 2026';
+/* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
+const RELEASE_NAME='';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
+{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
 function aboutHtml(){const sr=ctx?ctx.sampleRate:0,bl=ctx&&ctx.baseLatency?Math.round(ctx.baseLatency*sr):0,cores=navigator.hardwareConcurrency||'?',ua=navigator.userAgent,br=/Chrome\/(\d+)/.exec(ua),sf=/Version\/([\d.]+).*Safari/.exec(ua);
   const nI=Object.keys(PRESETS).length,nF=Object.keys(FXDEF).length;
   return`<div class="about"><div class="ab1"><span>Designed by</span><b>Ilja V. Jakovliev</b></div>
-<div class="abg"><div><span>Version</span><b>${VERSION}</b></div><div><span>Build</span><b>${BUILD}</b></div><div><span>Audio engine</span><b>Web Audio · 32-bit float</b></div><div><span>Running at</span><b>${sr?(sr/1000)+' kHz':'not started'}${bl?' · '+bl+' samples':''}</b></div>
+<div class="abg"><div><span>Version</span><b>${VERSION}</b></div>${RELEASE_NAME?'<div><span>Release</span><b>'+esc(RELEASE_NAME)+'</b></div>':''}<div><span>Build</span><b>${BUILD}</b></div><div><span>Audio engine</span><b>Web Audio · 32-bit float</b></div><div><span>Running at</span><b>${sr?(sr/1000)+' kHz':'not started'}${bl?' · '+bl+' samples':''}</b></div>
 <div><span>Instruments</span><b>${nI}</b></div><div><span>Effects</span><b>${nF}</b></div><div><span>Platform</span><b>${/Mac/.test(ua)?'macOS':'Desktop'} · ${br?'Chrome '+br[1]:sf?'Safari '+sf[1]:'Browser'}</b></div><div><span>CPU cores</span><b>${cores}</b></div></div>
 
 ${ahfHtml()}<div style="margin:10px 0 2px"><button id="abUpd" title="${window.audiolabDesktop?'Looks for a newer Fortuan 4:2:1, shows what is new and installs it inside the app':'Shows which version this is. The web version is always current.'}">Check for updates</button></div><div class="abc">© 2026 Ilja V. Jakovliev. All rights reserved.</div></div>`}
@@ -12971,7 +12974,7 @@ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.fx
 fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ma=col],[data-ma=exp]');if(!b)return;const t=curT();if(!t||!t.macro)return;e.stopPropagation();e.preventDefault();t.macro.c=b.dataset.ma==='col';if(t.macro.c)MAC.edit=false;changed(false);renderFx()},true);
 /* settings: General page */
 function genSync(){const g=id=>document.getElementById(id);if(!g('genTut'))return;g('genTut').checked=UI.tutBtn!==false;g('genAskClose').checked=UI.askClose!==false;
-  const D=window.audiolabDesktop;g('genVer').textContent='Fortuan 4:2:1 v'+VERSION+(D?' · desktop app':' · browser');g('genUpd').hidden=!(D&&D.checkForUpdates);const tg=document.getElementById('tutgrp');if(tg)tg.hidden=UI.tutBtn===false}
+  const D=window.audiolabDesktop;g('genVer').textContent='Fortuan 4:2:1 v'+VERSION+rlnTag()+(D?' · desktop app':' · browser');g('genUpd').hidden=!(D&&D.checkForUpdates);const tg=document.getElementById('tutgrp');if(tg)tg.hidden=UI.tutBtn===false}
 {const g=id=>document.getElementById(id);
  g('genTut').onchange=e=>{UI.tutBtn=e.target.checked;saveUI();genSync()};g('genAskClose').onchange=e=>{UI.askClose=e.target.checked;saveUI()};
  g('genTour').onclick=()=>{closeSet();if(typeof tutSet==='function')tutSet(true)};g('genKeys').onclick=()=>openSettings('keys');
@@ -25568,11 +25571,11 @@ const AB1=(()=>{const TAU=Math.PI*2,D=Math.PI/180,ATOM=184,KINDS=['corner','shee
   function pick(){let f=force;try{f=f||localStorage.getItem('audiolab-about-test')}catch(e){}return KINDS.includes(f)?f:sciAboutPick()}/* task SC-B: Y1 */
   const still=()=>AT.reduce||document.body.classList.contains('lite')||document.body.classList.contains('lkstill');
   function html(){const sr=ctx?ctx.sampleRate:0,bl=ctx&&ctx.baseLatency?Math.round(ctx.baseLatency*sr):0,ua=navigator.userAgent,br=/Chrome\/(\d+)/.exec(ua),sf=/Version\/([\d.]+).*Safari/.exec(ua);
-    const info=[['Version',VERSION],['Build',BUILD],['Audio engine','Web Audio · 32-bit float'],['Running at',(sr?(sr/1000)+' kHz':'not started')+(bl?' · '+bl+' samples':'')],['Instruments',Object.keys(PRESETS).length],['Effects',Object.keys(FXDEF).length],['Platform',(/Mac/.test(ua)?'macOS':'Desktop')+' · '+(br?'Chrome '+br[1]:sf?'Safari '+sf[1]:'Browser')],['CPU cores',navigator.hardwareConcurrency||'?']];
+    const info=[['Version',VERSION],...(RELEASE_NAME?[['Release',RELEASE_NAME]]:[]),['Build',BUILD],['Audio engine','Web Audio · 32-bit float'],['Running at',(sr?(sr/1000)+' kHz':'not started')+(bl?' · '+bl+' samples':'')],['Instruments',Object.keys(PRESETS).length],['Effects',Object.keys(FXDEF).length],['Platform',(/Mac/.test(ua)?'macOS':'Desktop')+' · '+(br?'Chrome '+br[1]:sf?'Safari '+sf[1]:'Browser')],['CPU cores',navigator.hardwareConcurrency||'?']];
     const all=AHF.reduce((m,x)=>m+x[2].length,0),hl=AHF.flatMap(x=>x[2].filter(y=>y[4]));
     const grp=([name,,L])=>'<div class="abG"><div class="abGh">'+esc(name)+'<span>'+L.length+'</span></div>'+L.map(([k,nm,d,v])=>'<div class="abR"><span class="n">'+esc(nm)+'</span>'+(v?'<span class="v">'+esc(v)+'</span>':'')+'<span class="d">'+esc(d)+'</span></div>').join('')+'</div>';
     return'<div class="abC"><canvas class="abAtom" role="img" aria-label="Fortuan 4:2:1 logo"></canvas><div class="abW">'+ovLgHtml(false)+'</div>'
-      +'<div class="abS">Digital audio workstation · Version '+VERSION+'</div><div class="abBy">Designed by<span>Ilja V. Jakovliev</span></div>'
+      +'<div class="abS">Digital audio workstation · Version '+VERSION+esc(rlnTag())+'</div><div class="abBy">Designed by<span>Ilja V. Jakovliev</span></div>'
       +'<div class="abI">'+info.map(([a,b])=>'<div><span>'+a+'</span><span class="v">'+esc(String(b))+'</span></div>').join('')+'</div><div class="abH">Under the hood</div>'
       +'<div class="abF">'+hl.map(([k,nm,d,v])=>'<div class="abT" title="'+esc(d)+'"><span class="n">'+esc(nm)+'</span><span class="v">'+esc(SHORT[k]||v)+'</span></div>').join('')+'</div>'
       +'<div class="abB"><button type="button" id="abUpd" title="'+(window.audiolabDesktop?'Looks for a newer Fortuan 4:2:1, shows what is new and installs it inside the app':'Shows which version this is. The web version is always current.')+'">Check for updates</button></div>'
@@ -33909,7 +33912,7 @@ function wsOpen(o){o=o||{};if(CHILD)return;const el=wsBuild();if(WS.on&&!o.from)
   /* live fix: opening from the splash keeps its picture, its drawing memory and its clock, so the animation just carries on */
   const sp=o.from&&o.from.id==='splash'&&window.SPLBG&&SPLBG.state?SPLBG.state():null;WS.spl=sp&&sp.k!=='spec'&&(!(SPLBG.FS&&SPLBG.FS[sp.k])||wsDrawOn().includes(sp.k))?sp:null;
   if(WS.spl){WS.kind=sp.k;WS.d=sp.d;WS.off=sp.off;WS.t0=sp.t0}else{WS.kind=wsPick();WS.d={};WS.off=Math.random()*60;WS.t0=performance.now()}WS.still=!wsAmb();wsColours();
-  el.querySelector('.wsVer').textContent='Digital audio workstation · v'+VERSION;WS.q.value='';WS.sel=0;
+  el.querySelector('.wsVer').textContent='Digital audio workstation · v'+VERSION+rlnTag();WS.q.value='';WS.sel=0;
   const sw=el.querySelector('#wsSw');sw.classList.toggle('on',UI.wsShow!==false);sw.setAttribute('aria-checked',String(UI.wsShow!==false));
   el.hidden=false;el.classList.remove('out');WS.on=true;wsLayout();wsFill();wsMy();
   const anim=o.from&&o.from.isConnected&&!wsReduce()&&!UI.lite&&(()=>{try{return lkT().motion!=='signal'}catch(e){return true}})();
@@ -50598,9 +50601,9 @@ function mdShNbFx(sc){if(!sc)return;const one=L=>{for(let i=0;i<(L||[]).length;i
 const NBN={name:null};
 async function nbAppName(){const D=window.audiolabDesktop;if(!D)return null;if(NBN.name)return NBN.name;let n=null;try{n=D.appName?await D.appName():null}catch(e){n=null}
   NBN.name=n&&/AudioLab|Fortuan/.test(n)?String(n).replace(/^AudioLab Pro/,'Fortuan Pro'):'Fortuan Pro Developer Release';return NBN.name}
-function nbNameFix(){const n=NBN.name;if(!n)return;const full=/Fortuan 4[-:]2[-:]1 Alpha/i.test(n)?'Fortuan 4:2:1 ('+VERSION+') Alpha':n+' '+VERSION;/* task RN: the one app's title */
+function nbNameFix(){const n=NBN.name;if(!n)return;const full=/Fortuan 4[-:]2[-:]1 Alpha/i.test(n)?'Fortuan 4:2:1 ('+VERSION+rlnTag()+') Alpha':n+' '+VERSION+rlnTag();/* task RN: the one app's title */
   if(!/·/.test(document.title)&&document.title!==full)document.title=full;
-  const g=document.getElementById('genVer');if(g&&/^Fortuan 4:2:1 v/.test(g.textContent))g.textContent=g.textContent.replace(/^Fortuan 4:2:1 v[\d.]+/,full);
+  const g=document.getElementById('genVer');if(g&&/^Fortuan 4:2:1 v/.test(g.textContent))g.textContent=g.textContent.replace(/^Fortuan 4:2:1 v[\d.]+/,full).replace(full+rlnTag(),full);
   const a=document.querySelector('#splash .abS');if(a&&!a.dataset.nb){a.dataset.nb=1;a.textContent=a.textContent.replace(/Version [\d.]+/,full)}
   const u=document.querySelector('#updDlg .updh b');if(u&&u.textContent==='Updates')u.textContent='Updates: '+full}
 nbAppName().then(n=>{if(!n)return;nbNameFix();
