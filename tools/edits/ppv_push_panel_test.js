@@ -44,7 +44,7 @@ const shots = process.argv[3] || '';
   // task PCH: chords inside Scales on the 9th knob (CC 79), Shift + knob = inversion; pads play the chord, release frees every note
   R.chords = await pg.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), o = {}; const was = PRP.on; if (PRP.on) prpOnOff(__d, false);
     __d.p1.scales = true; p1Paint(__d); __pf.msg(__d, [0xB0, 79, 5]); await w(80);
-    const UI = __T.UI(); o.type = UI.p1ch.ch; o.line = (__d.p1.disp[2] || '').trim(); o.screen = __d.p1.disp.slice(); o.flash = !!(__T.P1W().fx && __T.P1W().fx.dig);
+    const UI = __T.UI(); o.type = UI.p1ch.ch; o.line = (__d.p1.disp[3] || '').slice(51).trim(); o.screen = __d.p1.disp.slice(); o.flash = !!(__T.P1W().fx && __T.P1W().fx.dig);
     __d.p1.scales = false; p1Paint(__d); const pad = 36 + 2 * 8 + 1; __pf.msg(__d, [0x90, pad, 100]); await w(50);
     o.notes = [...__T.LIVE().values()].map(L => L.p).sort((a, b) => a - b).join(); __pf.msg(__d, [0x80, pad, 0]); await w(50); o.freed = __T.LIVE().size;
     __d.p1.scales = true; __pf.msg(__d, [0xB0, 49, 127]); __pf.msg(__d, [0xB0, 79, 5]); __pf.msg(__d, [0xB0, 49, 0]); o.inv = UI.p1ch.inv;

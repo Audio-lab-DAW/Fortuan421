@@ -534,7 +534,10 @@ function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+
    edge to an arrow under the 9th knob; touching the knob no longer adds its own CHORDS read-out (it said it twice) */
 {const _l=p1Line;p1Line=function(d,i,txt){const st=d&&d.p1;if(st&&st.pchL&&st.scales){const c=pchCfg(),row=x=>String(x||'').padEnd(68).slice(0,68);
   if(i<2)txt=row(txt).slice(0,67)+(i===0?'^':'|');
-  else if(i===2)txt=''.padEnd(51)+('CHORDS: '+pchNm()).toUpperCase().padEnd(16).slice(0,16)+'|';
-  else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+(c.ch?'SHIFT: INV '+(c.inv==='a'?'AUTO':pchInvNm(c.inv).toUpperCase()):'TURN RIGHT: ON').padEnd(15,'-').slice(0,15)+'-+'}return _l.call(this,d,i,txt)}}
+  /* PCH 5 (Ilja, 17:58): the chord setting on the bottom row, the row above empty while off and the inversion there once on; capitals only
+     while the 9th knob is touched */
+  else{let tc=false;try{tc=!!(d.p1g&&p1gAct(d)==='master')}catch(e){}const U=x=>tc?x.toUpperCase():x;
+   if(i===2)txt=''.padEnd(51)+(c.ch?U('Inv: '+pchInvNm(c.inv)+' (Shft)'):'').padEnd(16).slice(0,16)+'|';
+   else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+U('Chords: '+pchNm()+' ').padEnd(15,'-').slice(0,15)+'-+'}}return _l.call(this,d,i,txt)}}
 {const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&d.p1.scales)return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
