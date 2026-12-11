@@ -8719,7 +8719,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.153',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.154',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -41147,7 +41147,7 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
    const k=lo+':'+hi+':'+o.oct;if(D&&D.dataset.s!==k){D.dataset.s=k;let h='';for(let n=lo;n<=hi;n++)h+='<u'+(n===o.oct?' class="on"':'')+'></u>';D.innerHTML=h}}
   const tc=(t&&/^#?[0-9a-f]{6}$/i.test(String(t.color||'').trim()))?String(t.color).trim().replace(/^#?/,'#'):'#4c8dff',now=new Set(PRP.now.map(p=>p+24)),hd=st?st.held:new Set(),drum=!!(st&&typeof p1bDT==='function'&&p1bDT());
   const pads=B.querySelectorAll('.p1pPads i');for(let y=0;y<8;y++)for(let x=0;x<8;x++){const el=pads[(7-y)*8+x];if(!el)continue;let c;
-    const sw=d&&P1W.d===d&&P1W.sh.get(36+y*8+x);if(sw){c=kbpCol(sw)}else if(drum){c=x<4&&y<4?'rgba(255,255,255,.22)':'#1a1c22'}else{const q=p1Pad(x,y,o);c=q.m<0||q.m>127?'#0d0e12':now.has(q.m)?'#f5c84c':hd.has(q.m)?'#5cff8a':q.root?tc:q.in?'#a4a9b3':'#202228'}
+    const sw=d&&P1W.d===d&&P1W.sh.get(36+y*8+x);if(sw){c=kbpCol(sw)}else if(drum){c=x<4&&y<4?'rgba(255,255,255,.22)':'#1a1c22'}else{const q=p1Pad(x,y,o);c=q.m<0||q.m>127?'#0d0e12':(PRP.on&&P1P.fp.size?P1P.fp.has(x+','+y):now.has(q.m))?'#f5c84c':hd.has(q.m)?'#5cff8a':q.root?tc:q.in?'#a4a9b3':'#202228'}
     if(el.dataset.c!==c){el.dataset.c=c;el.style.background=c;el.classList.toggle('pl',c==='#5cff8a')}}
   /* pads: velocity curve, pressure, strip */
   segs('vc',o.vc);segs('at',o.at);segs('strip',o.strip);
@@ -41193,12 +41193,18 @@ function p1pToArp(d){d.p1.scales=false;P1M.sent={};if(PRP.on&&PRP.d===d){PRP.pg=
    and sits dim green between, so the Push shows the arpeggio's rhythm. LEDs change only on a step and when its flash ends (Note mode). */
 P1P.fl=new Set();P1P.flc=-1;P1P.flT=0;
 function p1pArpM(d){if(!(PRP.on&&d&&PRP.d===d&&PRP.held.size&&d.p1&&!ctlOff(d)))return null;const M=new Set();for(const k of PRP.held.keys())if(typeof k==='string'&&k.startsWith('p1:'))M.add(+k.slice(3));return M.size?M:null}
-{const _c=p1PadCol;p1PadCol=function(x,y,o,held,tc){const c=_c.apply(this,arguments);try{const M=p1pArpM(PRP.d);if(M){const m=p1Pad(x,y,o).m;if(M.has(m))return P1P.fl.has(m)?21:23}}catch(e){}return c}}
+/* PPV 13 (Ilja, 11 Dec 18:09): the flash is a PLACE, not a pitch: each arpeggio note lights the one pad of that pitch nearest the held pad
+   (same row first), so a higher note shows to the right, a lower one to the left, an octave up a row or so above: the arpeggio walks across
+   the pads instead of every copy of the note (4ths layout repeats notes) flashing together. P1P.fl holds 'x,y'; P1P.fp keeps the last step. */
+P1P.fp=new Set();P1P.pp=new Map();/* pitch -> the pad actually pressed for it */
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){try{if(a&&(a[0]&0xf0)===0x90&&a[2]>0&&a[1]>=36&&a[1]<=99&&d&&d.p1&&!d.p1.scales){const i=a[1]-36,x=i%8,y=i>>3;P1P.pp.set(p1Pad(x,y,p1S()).m,[x,y])}}catch(e){}return _m.apply(this,arguments)}}
+{const _c=p1PadCol;p1PadCol=function(x,y,o,held,tc){const c=_c.apply(this,arguments);try{const M=p1pArpM(PRP.d);if(M){if(P1P.fl.has(x+','+y))return 21;const m=p1Pad(x,y,o).m;if(M.has(m))return 23}}catch(e){}return c}}
 PRP.lis.add(()=>{const d=PRP.d,M=p1pArpM(d);
   if(!M){if(P1P.flD){const o=P1P.flD;P1P.flD=null;P1P.fl.clear();clearTimeout(P1P.flT);try{if(o.p1&&!ctlOff(o))p1Pads(o)}catch(e){}}return}
   P1P.flD=d;if(PRP.cnt===P1P.flc)return;P1P.flc=PRP.cnt;
   const H=[...PRP.held.entries()].filter(([k])=>typeof k==='string'&&k.startsWith('p1:')).map(([k,h])=>({m:+k.slice(3),p:h.p}));P1P.fl.clear();
-  for(const p of PRP.now){const h=H.find(x=>x.p===p)||H.find(x=>((p-x.p)%12+12)%12===0);if(h)P1P.fl.add(h.m)}
+  {const o=p1S(),G=[],hp=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++){const m=p1Pad(x,y,o).m;G.push([x,y,m]);const q=P1P.pp.get(m);if(H.some(h=>h.m===m)&&(!q||(q[0]===x&&q[1]===y)))hp.push([x,y])}
+   P1P.fp.clear();for(const p of PRP.now){const t=p+24;let best=null,bd=1e9;for(const[x,y,m]of G){if(m!==t)continue;for(const[hx,hy]of hp){const dd=Math.abs(y-hy)*3+Math.abs(x-hx);if(dd<bd){bd=dd;best=x+','+y}}}if(best){P1P.fl.add(best);P1P.fp.add(best)}}}
   try{p1Pads(d)}catch(e){}clearTimeout(P1P.flT);
   const o=prpS(),stp=PRP.RATES[o.rate|0][1]*60000/(S.bpm||120),ms=Math.max(25,Math.min(stp*clamp(+o.gate||60,5,200)/100,stp*.55));
   P1P.flT=setTimeout(()=>{P1P.fl.clear();try{if(PRP.d&&PRP.d.p1)p1Pads(PRP.d)}catch(e){}},ms)});
@@ -41356,8 +41362,10 @@ function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+
    /* PCH 7 (Ilja, 18:06): touching the knob = the chord text in capitals; Shift + touching = the inversion text too, and the panel's
       screen shows the chord in that inversion while it is stepped */
    let sh=false;try{sh=!!(c.ch&&p1b(d).shift)}catch(e){}const iv=tc&&sh;if(st.pchV!==iv){st.pchV=iv;try{p1pSoon()}catch(e){}}
-   if(i===2)txt=''.padEnd(51)+(!c.ch?'':(iv?x=>x.toUpperCase():x=>x)('Inversion: '+pchInvNm(c.inv))).padEnd(16).slice(0,16)+'|';
-   else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+U('Chords: '+pchNm()+' ').padEnd(15,'-').slice(0,15)+'-+'}}return _l.call(this,d,i,txt)}}
+   /* PCH 8 (Ilja, 18:12): rows never move; only the label word goes into capitals: CHORDS while the knob is touched, INVERSION (and not
+      CHORDS) while Shift is held with it; the values (Triad, Root) stay normal case */
+   if(i===2)txt=''.padEnd(51)+(!c.ch?'':(iv?'INVERSION':'Inversion')+': '+pchInvNm(c.inv)).padEnd(16).slice(0,16)+'|';
+   else txt=row(p1Cell(['Turn to change','','Scales: back',''])).slice(0,51)+((tc&&!iv?'CHORDS':'Chords')+': '+pchNm()+' ').padEnd(15,'-').slice(0,15)+'-+'}}return _l.call(this,d,i,txt)}}
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const r=_m.apply(this,arguments);try{if(d&&d.p1&&d.p1.scales&&a&&(a[0]&0xf0)===0xB0&&a[1]===P1.CC.shift&&pchCfg().ch)p1Disp(d)}catch(e){}return r}}
 {const _g=p1gTxt;p1gTxt=function(d,k,i,txt){if(k==='master'&&d&&d.p1&&d.p1.scales)return String(txt||'').padEnd(68).slice(0,68);return _g.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
