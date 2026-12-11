@@ -33,6 +33,10 @@ rep("ad.k==='lcv'){const a=ad.left,z=ad.right,vt=1-(y-ad.LA.top-3)/(LH-6),dv=z.v
 # a loop jump during recording starts a fresh sweep instead of clearing the whole loop
 rep("if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}\n","if(!s||now-s.t>350){s={b,t:now};PASESS.set(id,s)}else if(play.on&&b<s.b-1e-3)s.b=b;\n")
 rep("PAT=now;const E=pmScan(now);","PAT=now;const E=pmScan(now);try{tlTick(now)}catch(e){console.error('task TLA',e)}")
+rep("for(const k in c.env||{})if(!(c.envOff&&c.envOff[k]))E[k]=c.env[k];\n  if(E.vol&&E.vol.length)schedEnv","for(const k in c.env||{})if(!(c.envOff&&c.envOff[k]))E[k]=tlPlay(c,k);\n  if(E.vol&&E.vol.length)schedEnv")
+rep("g.fillRect(x0,top+1,x1-x0,LH-2);g.save();g.beginPath();g.rect(Math.max(x0,X0),top,x1-Math.max(x0,X0),LH);g.clip();\n      g.beginPath();g.moveTo(x0,vy(envAt(pts,0,d)));envTrace(g,pts,b=>x0+b*V.ppb,vy);g.lineTo(x1,vy(envAt(pts,c.len,d)));",
+"g.fillRect(x0,top+1,x1-x0,LH-2);const BX=pts.length?tlBox(c,k):{s:0,e:c.len},bx0=x0+BX.s*V.ppb,bx1=x0+BX.e*V.ppb;g.save();g.beginPath();g.rect(Math.max(Math.min(x0,bx0),X0),top,Math.max(x1,bx1)-Math.max(Math.min(x0,bx0),X0),LH);g.clip();\n      g.beginPath();g.moveTo(bx0,vy(envAt(pts,BX.s,d)));envTrace(g,pts,b=>x0+b*V.ppb,vy);g.lineTo(bx1,vy(envAt(pts,BX.e,d)));")
+rep("g.lineTo(x1,top+LH);g.lineTo(x0,top+LH);g.closePath();g.fillStyle=col+'1c';g.fill()}","g.lineTo(bx1,top+LH);g.lineTo(bx0,top+LH);g.closePath();g.fillStyle=col+'1c';g.fill()}")
 # 2. the block, inside the main script's block
 blk=rd('tla_block.js');A='/* ===== task TLA (10 Dec 2026';Z='/* ===== end of task TLA ===== */\n'
 if A in s:
