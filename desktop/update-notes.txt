@@ -71,3 +71,4 @@ v1.174: Automation editor range: cool-blue outline and label pills, tinted insid
 v1.175: Right-drag box selects the dots of the one automation you aim at (envelopes and parameter lanes); the handle moves them together
 1.176: envelopes covered by another envelope keep their data and return when it moves away; selecting dots picks one envelope only
 1.177: two envelopes never merge: one covered by another stays whole and hidden, returns when the cover moves away
+1.178: right-click a selected dot (2 or more selected) to give all their segments a shape, on parameter lanes and clip envelopes
