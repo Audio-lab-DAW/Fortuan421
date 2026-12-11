@@ -137,7 +137,11 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
         '<div class="p1pKb" data-g="root" role="group" aria-label="Root">'+WK.map(p=>'<div class="wk" role="radio" tabindex="0" data-v="'+p+'" aria-label="Root '+P1.NN[p]+'">'+P1.NN[p]+'</div>').join('')+BK.map(([p,i])=>'<div class="bk" role="radio" tabindex="0" data-v="'+p+'" aria-label="Root '+P1.NN[p]+'" style="left:calc('+((i+1)*100/7).toFixed(3)+'% - 5.25%)">'+P1.NN[p]+'</div>').join('')+'</div>'+
         '<div class="p1pR"><span>Scale</span><select data-s="scale" aria-label="Scale">'+K.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('')+'</select></div>'+
         '<div class="p1pR"><span>Layout</span>'+p1pSeg('lay',P1.OPT.lay,'Layout')+'</div>'+
-        '<div class="p1pR"><span>Rows</span>'+p1pSeg('rows',P1.OPT.rows,'Rows')+'</div></div></section></div></div>';
+        '<div class="p1pR"><span>Rows</span>'+p1pSeg('rows',P1.OPT.rows,'Rows')+'</div>'+
+        /* task PCH: chords inside Scales (the Push's 9th knob on the Scales page; Shift + 9th knob = inversion) */
+        '<div class="p1pR"><span>Chords</span><select data-s="ch" aria-label="Chords: every pad plays the chord of its note in the scale">'+PCH_T.map(([v,t])=>'<option value="'+v+'">'+esc(t)+'</option>').join('')+'</select></div>'+
+        '<div class="p1pR"><span>Inversion</span>'+p1pSeg('pinv',PCH_INV,'Inversion')+'</div>'+
+        '<div class="p1pR"><span>Voicing</span>'+p1pSeg('pvo',KBS_VO,'Voicing')+'</div></div></section></div></div>';
     const B=w.querySelector('.p1p');
     B.addEventListener('keydown',e=>{const k=e.target.closest&&e.target.closest('.p1pk,.p1pKb>div');if(k&&(e.key==='Enter'||e.key===' ')){e.preventDefault();k.click()}});
     B.addEventListener('click',e=>{const pw=e.target.closest&&e.target.closest('.p1pPw');if(pw&&B.contains(pw)){e.stopPropagation();P1P.ui=performance.now();try{p1pAct(p1pDev(),pw.dataset.p==='arp'?'arp':'scales')}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon();return}
@@ -145,6 +149,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
       try{if(g)p1pSet(d,g,v);else p1pAct(d,t.dataset.a)}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon()});
     B.addEventListener('input',e=>{const r=e.target.closest('input[data-r]');if(r){prpSet(r.dataset.r,+r.value);p1pSoon()}});
     B.addEventListener('change',e=>{const t=e.target;try{if(t.matches('select[data-s="scale"]')){PR.scale=t.value;changed(false);p1pPush()}
+      else if(t.matches('select[data-s="ch"]')){pchSet(p1pDev(),'ch',t.value)}
       else if(t.matches('select[data-s="root"]')){P1P.ui=performance.now();p1pSet(p1pDev(),'root',t.value)}
       else if(t.matches('input[data-a="auto"]')){UI.p1pAuto=t.checked;saveUI()}}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon()});
     p1pLcdWire(B.querySelector('.p1pLcd'));p1pMirWire(B.querySelector('.p1pMir'));p1pStepWire(B.querySelector('.p1pScr'));p1pPadWire(B.querySelector('.p1pPads'));try{new ResizeObserver(()=>{P1P.sig.cv='';p1pSoon()}).observe(B.querySelector('.p1pScr'))}catch(e){}p1pFitWire(w);if(UI.p1pPin)setTimeout(()=>p1pPinSet(w,true),0)}
@@ -228,6 +233,7 @@ function p1pPadWire(P){const down=new Map();
 /* what the Push shows changes with it: display, lights, pads */
 function p1pPush(){try{p1All();ctlPagePaint()}catch(e){}}
 function p1pSet(d,g,v){
+  if(g==='pinv'||g==='pvo')return pchSet(d,g==='pinv'?'inv':'vo',g==='pinv'?(v==='a'?'a':+v):v);
   if(g==='tab'){UI.p1pTab=v==='sc'?'sc':'arp';saveUIq();
     /* task PPV 11: the tab is also the Push's page: Scales opens its Scales page, Arpeggiator goes back to the arpeggiator (or the page under Scales) */
     if(d&&d.p1&&!ctlOff(d)){if(v==='sc'&&!d.p1.scales){d.p1.scales=true;d.p1.scOn=true;P1M.sent={};p1Paint(d)}else if(v!=='sc'&&d.p1.scales){if(!p1pToArp(d)){P1M.sent={};p1Paint(d)}}}return}
@@ -318,6 +324,8 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0;
   {const el=B.querySelector('[data-g="root"]');for(const b of el.children){const p=+b.dataset.v,inn=sc.includes(((p-root)%12+12)%12);p1pOn(b,p===root);if(b.classList.contains('in')!==inn)b.classList.toggle('in',inn)}}
   segs('lay',o.lay);segs('rows',o.rows);
+  {const c=pchCfg();segs('pinv',c.inv==='a'?'a':c.inv|0);segs('pvo',c.vo);const se=B.querySelector('select[data-s="ch"]');if(se&&se.value!==c.ch&&document.activeElement!==se)se.value=c.ch;
+   for(const x of B.querySelectorAll('[data-g="pinv"] button,[data-g="pvo"] button'))x.disabled=!c.ch}
   const se=B.querySelector('select[data-s="scale"]');if(se&&se.value!==PR.scale&&document.activeElement!==se)se.value=PR.scale;
   p1pTxt(B.querySelector('[data-k="key"]'),PR.scale);p1pTxt(B.querySelector('[data-k="root"]'),PR.scale);
   for(const x of B.querySelectorAll('select[data-s="root"]'))if(+x.value!==root&&document.activeElement!==x)x.value=String(root);
@@ -480,3 +488,44 @@ p1wScTick=function(){const S0=P1W.sc,d=S0.d;if(!d||!d.p1||!(d.p1.scales||d.p1.sc
   if(S0.sent!==v){S0.sent=v;p1Raw(d,[0xB0,P1.CC.scales,v])}};
 {const _on=P1M.on;if(typeof _on==='function')P1M.on=function(d,c,a){if(a==='m_scales')return!!(d&&d.p1&&(d.p1.scales||d.p1.scOn));return _on.apply(this,arguments)}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
+/* ===== task PCH (Ilja, 11 Dec 17:37): chords inside Scales. On the Push's Scales page the 9th knob (top right, over the scene buttons) is
+   the Chords switch: turn right through Triad, 7th, 9th ... , all the way left = Off. Shift + that knob = inversion. Every pad then plays the
+   chord of its own note in the scale (diatonic, like the keyboard piano's chords, KBS_CH), the pad's note always the one you hit: an
+   inversion or voicing moves the other notes around it. Each chord note is its own live note (keys p1:<m>#i) so it records and shows on
+   the piano roll. Chords rest while Repeat (the arpeggiator) plays the held pads. Changing a chord setting flashes it on the pads (P1O). */
+const PCH_T=[['','Off'],['triad','Triad'],['seventh','7th'],['ninth','9th'],['sixth','6th'],['add9','Add 9'],['sus2','Sus 2'],['sus4','Sus 4'],['power','Power'],['octave','Octave']],
+  PCH_INV=[[0,'Root'],[1,'1st'],[2,'2nd'],[3,'3rd'],['a','Auto','Auto voice leading: each chord takes the inversion closest to the one before']],PCH={last:null};
+const pchInvNm=v=>v==='a'?'Auto':(PCH_INV.find(x=>x[0]===(v|0))||PCH_INV[0])[1];
+function pchCfg(){const c=UI.p1ch=Object.assign({ch:'',inv:0,vo:'close'},UI.p1ch||{});return c}
+const pchOn=()=>!!pchCfg().ch&&!PRP.on;
+const pchNm=()=>(PCH_T.find(x=>x[0]===pchCfg().ch)||PCH_T[0])[1];
+/* the chord a pad plays (Push pad numbers: MIDI + 24), the pad's own note first */
+function pchChord(m,iv){const c=pchCfg(),C=KBS_CH.find(x=>x[0]===c.ch);if(!C)return[m];const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0,inS=q=>sc.includes(((q-root)%12+12)%12);
+  let a;if(C[2]&&inS(m)){const A=[];for(let q=m-24;q<=m+48;q++)if(inS(q))A.push(q);const i=A.indexOf(m);a=C[2].map(k=>A[i+k]).filter(x=>x!=null)}else a=C[3].map(k=>m+k);
+  a.sort((x,y)=>x-y);const n=a.length,inv=Math.min((iv!=null?iv:c.inv)|0,n-1);/* the top notes come down an octave: the pad's note stays */
+  if(inv>0)for(let k=inv;k<n;k++)a[k]-=12;a.sort((x,y)=>x-y);
+  const o=a.filter(x=>x!==m);if(c.vo==='drop2'&&a.length>=3){const hi=o.filter(x=>x>m).sort((x,y)=>y-x);if(hi[1]!=null)a[a.indexOf(hi[1])]-=12}
+  else if(c.vo==='open'&&a.length>=3){const up=o.filter(x=>x>m).sort((x,y)=>x-y)[0];if(up!=null)a[a.indexOf(up)]+=12}else if(c.vo==='bass')a.push(m-12);
+  return[m,...new Set(a.filter(x=>x!==m&&x>=24&&x<=151))]}
+/* task PCH 2 (Ilja, 11 Dec 17:43): auto voice leading: of every inversion, the one whose notes sit closest to the chord played before */
+function pchAuto(m){const c=pchCfg();if(c.inv!=='a'){const ns=pchChord(m);PCH.last=ns;return ns}
+  const L=PCH.last;let best=pchChord(m,0),bc=1e9;if(L&&L.length)for(let i=0;i<4;i++){const ns=pchChord(m,i),cost=ns.reduce((t,x)=>t+Math.min(...L.map(y=>Math.abs(x-y))),0);if(cost<bc){bc=cost;best=ns}}PCH.last=best;return best}
+function pchNote(key,m,v){if(LIVE.has(key))return;const ts=p1Track();if(!ts.length)return;const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)})),b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b})}
+{const _o=p1On;p1On=function(m,v){const r=_o.apply(this,arguments);try{if(pchOn()&&LIVE.has('p1:'+m)){const ns=pchAuto(m);for(let i=1;i<ns.length;i++)pchNote('p1:'+m+'#'+i,ns[i],v)}}catch(e){console.error('Fortuan 4:2:1 Push chord',e)}return r}}
+{const _f=noteOff;noteOff=function(key){const r=_f.apply(this,arguments);if(typeof key==='string'&&key.charCodeAt(0)===112&&key.startsWith('p1:')&&key.indexOf('#')<0)for(let i=1;i<8;i++){const k=key+'#'+i;if(LIVE.has(k))_f(k)}return r}}
+/* the flash: the chord on C..B as a little piano (like a scale change), the pad's note in the second colour; Off = a dash, inversion = its number */
+function pchKeys(){const ns=pchChord(72+(PR.root|0)),R=new Set(),M=new Set(),W=[0,2,4,5,7,9,11],K=[[1,1],[3,2],[6,4],[8,5],[10,6]],pc=new Set(ns.map(n=>n%12)),r=(PR.root|0)%12;
+  const put=(p,x,ys)=>{const set=p===r?R:pc.has(p)?M:null;if(set)for(const y of ys)set.add(x+','+y)};W.forEach((p,x)=>put(p,x,[2,3]));K.forEach(([p,x])=>put(p,x,[4,5]));return[M,R]}
+function pchFlash(d,k){d=d||p1pDev();if(!d||!d.p1)return;const c=pchCfg();try{if(k==='inv')p1oShow(d,p1oMask(c.inv==='a'?'A':String(c.inv|0)));else if(!c.ch)p1oShow(d,p1oMask('-'));else{const[M,R]=pchKeys();p1oShow(d,M,R)}}catch(e){}}
+function pchSet(d,k,v){const c=pchCfg();if(c[k]===v)return;c[k]=v;saveUIq();P1P.sig.cv='';pchFlash(d,k);p1pPush()}
+function pchEnc(d,raw){const st=d.p1,dl=raw<64?raw:raw-128;st.pchA=(st.pchA||0)+dl;if(Math.abs(st.pchA)<3)return;const dir=Math.sign(st.pchA);st.pchA=0;const c=pchCfg();
+  if(p1b(d).shift){if(c.ch){const j=PCH_INV.findIndex(x=>x[0]===(c.inv==='a'?'a':c.inv|0));pchSet(d,'inv',PCH_INV[Math.max(0,Math.min(PCH_INV.length-1,j+dir))][0])}}else{const j=Math.max(0,PCH_T.findIndex(x=>x[0]===c.ch));pchSet(d,'ch',PCH_T[Math.max(0,Math.min(PCH_T.length-1,j+dir))][0])}}
+{const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg;pf.msg=function(d,a){const st=d&&d.p1;
+  if(st&&st.scales&&!ML.on&&a&&(a[0]&0xf0)===0xB0&&a[1]===P1B.MASTER&&!ctlOff(d)&&!(typeof p1fMapped==='function'&&p1fMapped(d,'cc',a[0]&15,a[1],true))){pchEnc(d,a[2]);return}
+  return _m.apply(this,arguments)}}
+/* touching it on the Scales page names it (it showed the device's 9th knob, like a drum's Crash) */
+{const _k=p1vKnob;p1vKnob=function(d){if(d&&d.p1&&d.p1.scales){const c=pchCfg();return{name:'Chords',val:c.ch?pchNm():'Off',n:null}}return _k.apply(this,arguments)}}
+/* the Scales page: the 9th knob's place on the right of lines 3 and 4 says what it does */
+{const _d=p1Disp;p1Disp=function(d){const st=d&&d.p1;if(st)st.pchL=1;try{return _d.apply(this,arguments)}finally{if(st)st.pchL=0}}}
+{const _l=p1Line;p1Line=function(d,i,txt){const st=d&&d.p1;if(st&&st.pchL&&st.scales&&i>=2){const c=pchCfg();
+  txt=i===2?p1Cell(['','','','Chords: '+pchNm()+(c.ch?'':' >')]):p1Cell(['Turn to change','','Scales: back',c.ch?'Inv: '+pchInvNm(c.inv)+' (Shft)':'Turn right: on'])}return _l.call(this,d,i,txt)}}
