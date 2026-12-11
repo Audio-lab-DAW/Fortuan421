@@ -62,3 +62,4 @@ v1.165: The up/down trim handle always sits inside its own envelope block, never
 v1.166: Clip envelope lanes keep their line and dots below the title bar (values squished into the area under it), for drawing, hit-testing and dragging
 v1.167: Automation: right-click dots to select them (Shift/Cmd adds), the handle then moves only the selection; Alt-drag a line moves that segment; Delete removes selected dots
 v1.168: The automation handle is locked to its song position while scrolling (no more ghosting when it sits behind the track headers)
+v1.169: Automation editor: 'N bars from playhead' starts at the playhead (not the selected clip's start) and, on a clip envelope, stays inside that clip (empty when the playhead is outside it)
