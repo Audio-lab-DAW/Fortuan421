@@ -8711,7 +8711,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.119',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.120',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -54358,10 +54358,11 @@ function sseOff(id){let E=SSE.c.get(id);if(!E){const cv=document.createElement('
    the recent peak, so a quiet part stays near the bottom centre instead of scattering. Mono is a vertical line, a hard left/right sound a
    diagonal, a wide or out-of-phase sound spreads sideways. Across is gently compressed (log curve): a narrow sound gets visible width, a very
    wide one stays on screen (it reaches the edges, never past them). Red: clearly more side than mid (out of phase). */
-function sseDraw(E,L,R,n,col){const x=E.x,W=SSE.W,H=SSE.H;x.globalCompositeOperation='destination-out';x.fillStyle=L?'rgba(0,0,0,.3)':'rgba(0,0,0,.4)';x.fillRect(0,0,W,H);x.globalCompositeOperation='source-over';
-  if(!L)return;let pk=0;for(let i=0;i<n;i++){const m=Math.abs(L[i]+R[i]),d=Math.abs(R[i]-L[i]),a=m>d?m:d;if(a>pk)pk=a}pk*=.7071;E.pk=Math.max(pk,E.pk*.92);const gn=1/Math.max(.02,E.pk),st=Math.max(1,n>>7),cx=W/2,hw=W/2-2,top=3,hh=H-6,KX=6,LK=1/Math.log(1+KX);
+/* task SSE 5: part 0 = a new reading's first half of the dots (and its peak), part 1 = the second half, on the in-between frame */
+function sseDraw(E,L,R,n,col,part){part=part|0;const x=E.x,W=SSE.W,H=SSE.H;x.globalCompositeOperation='destination-out';x.fillStyle=L?'rgba(0,0,0,.16)':'rgba(0,0,0,.4)';x.fillRect(0,0,W,H);x.globalCompositeOperation='source-over';
+  if(!L)return;if(!part){let pk=0;for(let i=0;i<n;i++){const m=Math.abs(L[i]+R[i]),d=Math.abs(R[i]-L[i]),a=m>d?m:d;if(a>pk)pk=a}pk*=.7071;E.pk=Math.max(pk,E.pk*.92)}const gn=1/Math.max(.02,E.pk),st=Math.max(1,n>>7),cx=W/2,hw=W/2-2,top=3,hh=H-6,KX=6,LK=1/Math.log(1+KX);
   for(let pass=0;pass<2;pass++){x.fillStyle=pass?'#ff4d6d':col;x.globalAlpha=pass?.8:.75;
-    for(let i=0;i<n;i+=st){const l=L[i],r=R[i];let m=(l+r)*.7071,sd=(r-l)*.7071;if(m<0){m=-m;sd=-sd}const as=sd<0?-sd:sd;if(m+as<1e-5)continue;const out=as>m*1.8;if(out!==!!pass)continue;
+    for(let i=part*st;i<n;i+=2*st){const l=L[i],r=R[i];let m=(l+r)*.7071,sd=(r-l)*.7071;if(m<0){m=-m;sd=-sd}const as=sd<0?-sd:sd;if(m+as<1e-5)continue;const out=as>m*1.8;if(out!==!!pass)continue;
       const v=Math.min(1,as*gn),px=cx+(sd<0?-1:1)*Math.log(1+KX*v)*LK*hw,py=top+hh-Math.min(1,m*gn)*hh;x.fillRect(px-1.2,py-1.2,2.4,2.4)}}
   x.globalAlpha=1}
 /* a Mixer channel's screen canvas */
@@ -54384,13 +54385,15 @@ function sseTick(){try{if(document.hidden)return;
   const col=ufScCols().ink,B=SSE.b||(SSE.b=[new Float32Array(256),new Float32Array(256)]);let any=false;
   for(const[id,gs]of T){const E=sseOff(id),N=NODES.get(id);let live=false;
     if(go&&N&&N.aL&&N.aR&&(!nb||ufScReal(id))){N.aL.getFloatTimeDomainData(B[0]);N.aR.getFloatTimeDomainData(B[1]);SSE.n.read++;const n=Math.min(N.aL.fftSize||256,256);let e=0;for(let i=0;i<n;i++)e+=Math.abs(B[0][i])+Math.abs(B[1][i]);
-      if(e>n*1e-5){sseDraw(E,B[0],B[1],n,col);live=true;E.q=0}}
-    if(!live){if(E.q>=8)continue;E.q++;sseDraw(E,null,null,0,col)}
+      if(e>n*1e-5){sseDraw(E,B[0],B[1],n,col,0);live=true;E.q=0;/* task SSE 5: kept for the in-between frame */if(!E.L||E.L.length!==n){E.L=new Float32Array(n);E.R=new Float32Array(n)}E.L.set(B[0].subarray(0,n));E.R.set(B[1].subarray(0,n));E.n=n;E.gs=gs;E.tw=1}}
+    if(!live){E.tw=0;if(E.q>=8)continue;E.q++;sseDraw(E,null,null,0,col)}
     SSE.n.draw++;any=true;for(const g of gs){if(E.q>=8)sseClear(g);else sseCopy(E,g,g.cv.width,g.cv.height)}}
   SSE.on=go||any;SSE.t=performance.now()}catch(e){console.error('Fortuan 4:2:1 stereoscope engine',e)}}
 /* the old drawers hand over to the engine; task SSE 4: the old 20/s timer only starts a frame loop (30 a second, in the frame) that stops when all is still */
 function sseKick(){if(SSE.raf||document.hidden)return;const go=(play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0));if(!go&&!SSE.on)return;SSE.lt=0;SSE.raf=requestAnimationFrame(sseFrame)}
-function sseFrame(t){SSE.raf=0;if(document.hidden)return;if(t-SSE.lt>=30){SSE.lt=t;if(!(typeof pcuGest==='function'&&pcuGest()))sseTick()}
+/* task SSE 5: the in-between frame: the second half of each live picture's dots, copied to its screens (no sound read, no box read) */
+function sseTween(){const col=ufScCols().ink;for(const E of SSE.c.values()){if(!E.tw||!E.L)continue;E.tw=0;sseDraw(E,E.L,E.R,E.n,col,1);for(const g of E.gs)if(g.cv.isConnected)sseCopy(E,g,g.cv.width,g.cv.height)}}
+function sseFrame(t){SSE.raf=0;if(document.hidden)return;if(t-SSE.lt>=30){SSE.lt=t;if(!(typeof pcuGest==='function'&&pcuGest()))sseTick()}else if(t-SSE.lt>=12&&!(typeof pcuGest==='function'&&pcuGest()))sseTween()
   if(SSE.on||play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0))SSE.raf=requestAnimationFrame(sseFrame)}
 ufScTick=sseKick;
 w9PanTick=function(){};
