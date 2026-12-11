@@ -27,3 +27,4 @@ v1.105: device pictures and the Mixer draw about 30 times a second; Light mode a
 v1.106: the track headers' pan scopes no longer measure the page on every tick (fewer style recalculations)
 v1.107: the Mixer meters and the pan scopes re-measure only on a real size change or a new row (fewer style recalculations)
 v1.108: the glass layout check runs only when the window, zoom, panels or tracks changed (fewer page measurements)
+v1.109: zooming no longer freezes for 150-250 ms when the track headers are rebuilt (pan scopes and header meters measure all headers at once)

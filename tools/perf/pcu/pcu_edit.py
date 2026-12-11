@@ -191,4 +191,13 @@ rep(A14, A14 + "/* task PCU 14: the glass layout check runs only when something 
  "  const r=_l.apply(this,arguments);PCUGL.r=r;return r}}\n"
  "{const _c=gbCopy;gbCopy=function(fast){if(fast)return _c.apply(this,arguments);PCUGL.f=1;try{return _c.apply(this,arguments)}finally{PCUGL.f=0;if(UI.pcuGl!==false){PCUGL.s=pcuGlSig();PCUGL.t=performance.now()}}}}\n", "const PCUGL=")
 
+# 15. (1.106 trace: every zoom that rebuilt the track headers froze the page 150-250 ms) the pan scopes' layout pass added its two marks to
+#     each new header and then measured it, one header at a time (17 style passes of 3-9 ms), and each new header meter's peak mark read
+#     its height at once (another 10-17 passes). Now all marks are added first and measured in one pass, and a new peak mark waits one
+#     frame for its height from the ResizeObserver. UI.pcuL1=false = as before.
+rep("if(RD)for(const w of WS){if(!seen.has(w))continue;const o={ow:w.offsetWidth};",
+    "if(RD&&UI.pcuL1!==false)for(const w of WS)if(!seen.has(w)){seen.add(w);w.insertAdjacentHTML('beforeend','<i class=\"pnsC\"></i><i class=\"pnsP\"></i>');const n=w.querySelector('.hpd .hpn');if(n)new MutationObserver(()=>pnsN(w)).observe(n,{attributes:true,attributeFilter:['x2']})}/* task PCU 15: all new headers first, then one measuring pass */\n  if(RD)for(const w of WS){if(!seen.has(w))continue;const o={ow:w.offsetWidth};", "task PCU 15: all new headers first")
+rep("let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0))H=u.parentElement.clientHeight||0;",
+    "let H=0;try{H=INM.hpx(u.parentElement)}catch(e){}if(!(H>0)){if(UI.pcuL1!==false)return;/* task PCU 15: the height comes from the ResizeObserver next frame */H=u.parentElement.clientHeight||0}", "task PCU 15: the height comes")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
