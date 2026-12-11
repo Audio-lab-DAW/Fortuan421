@@ -91,3 +91,4 @@ v1.175: Right-drag box selects the dots of the one automation you aim at (envelo
 1.194: Release name: a beta's Mexican release name (set once, empty for now) shows next to the version in the top bar, About, Settings, start screen and window title
 1.194 Automation editor: editing a range no longer leaves stacked envelope blocks
 1.195 Automation editor: Curve slider only on shapes it changes
+1.196: Release name: version 1 is now called Axolotl (shows as v1.196 · Axolotl next to the version)
