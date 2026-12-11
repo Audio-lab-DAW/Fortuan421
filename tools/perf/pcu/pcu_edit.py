@@ -231,4 +231,11 @@ rep(A19, "/* ===== task PCU 19: body.pcuib / body.pcuset follow the instrument b
  "function pcuHasSync(){const b=document.body;for(const [id,c] of [['ib','pcuib'],['set','pcuset']]){const e=document.getElementById(id),on=!!e&&!e.hidden;if(b.classList.contains(c)!==on)b.classList.toggle(c,on)}}\n"
  "try{const mo=new MutationObserver(pcuHasSync),hook=()=>{for(const id of ['ib','set']){const e=document.getElementById(id);if(e&&!e._pcuHo){e._pcuHo=1;mo.observe(e,{attributes:true,attributeFilter:['hidden']})}}pcuHasSync()};hook();setTimeout(hook,0);setTimeout(hook,3000)}catch(e){console.error('task PCU 19',e)}\n" + A19, "function pcuHasSync(")
 
+# 20. (Ilja, 11 Dec 14:24: "the levels sometimes flash white when you zoom") PCU 15 lets a new header meter's peak mark wait for its height
+#     from the ResizeObserver, but the mark was already stretched to full height and kept the stylesheet's white background for that frame:
+#     a white bar over the level. Now it stays clear until its height is known, and the next frame draws it.
+rep("if(!(H>0)){if(UI.pcuL1!==false)return;/* task PCU 15: the height comes from the ResizeObserver next frame */",
+    "if(!(H>0)){if(UI.pcuL1!==false){u.style.background='transparent';u._b=null;return}/* task PCU 15: the height comes from the ResizeObserver next frame; task PCU 20: clear until then (was a white flash) */",
+    "task PCU 20: clear until then")
+
 open(P, 'w', encoding='utf-8').write(s); print('task PCU edit ok')
