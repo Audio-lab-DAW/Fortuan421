@@ -8728,7 +8728,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.174',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
+const VERSION='1.175',BUILD='11 December 2026';{const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION}
 
 /* --- about splash --- */
 function showAbout(){showSplash(true)}
@@ -61187,6 +61187,20 @@ addEventListener('pointerup',()=>{if(TL.E){const E=TL.E;TL.E=null;arr.style.curs
     dirty=true;changed(true);return}
   if(!TL.T)return;const T=TL.T;TL.T=null;arr.style.cursor='';TL.cur='';{const R=T.rc.R;if(Math.abs(R.d)<1e-6&&Math.abs(R.k-1)<1e-6){delete T.rc.st[T.rc.key];if(T.id&&S.pautoTrim&&!Object.keys(S.pautoTrim).length)delete S.pautoTrim}}dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
 addEventListener('pointercancel',()=>{if(TL.E){const E=TL.E;TL.E=null;tlOvKill(E);if(E.go){if(E.multi&&E.multi.length>1)tlMultiUndo(E);else tlUndoMove(E)}dirty=true;arr.style.cursor=''}},true);
+/* right-drag box (Ilja, 11 Dec): picks the dots of ONE automation, the one you are aiming at: the lane under the point where the drag started (if it has dots in the
+   box), else the lane with most dots in it. Works on clip envelope lanes and parameter lanes; Shift adds to what was selected. The up/down handle then moves them. */
+uvAMarq=function(R){const r=R.rect;if(!r)return;if(R.tlb===undefined)R.tlb=R.sh?{p:new Set(PSEL.set),e:new Set(TL.sel),id:PSEL.id}:null;
+  const C=[];S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(k==='+'||k.startsWith('tk:'))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const D=tlD(k),vy=v=>top+3+D+(1-v)*(LH-6-D),dots=[],id=k.startsWith('p:')?k.slice(2):null;
+    const test=(q,px)=>{const py=vy(q.v);if(px>=r.x0&&px<=r.x1&&py>=r.y0&&py<=r.y1)dots.push(q)};
+    if(id){for(const q of(S.pauto||{})[id]||[])test(q,X0+(q.b-V.x)*V.ppb)}else for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P)test(q,x0+q.b*V.ppb)}
+    C.push({t,k,id,dots,start:R.y0>=top&&R.y0<top+LH})})});
+  let pick=C.find(c=>c.start&&c.dots.length)||C.slice().sort((a,b)=>b.dots.length-a.dots.length)[0];if(pick&&!pick.dots.length)pick=null;
+  const oldP=PSEL.set,oldE=TL.sel;let nP=new Set(),nE=new Set(),nid=PSEL.id;
+  if(R.tlb){nP=new Set(R.tlb.p);nE=new Set(R.tlb.e);nid=R.tlb.id}
+  if(pick){if(pick.id){if(!R.tlb||!R.tlb.p.size)nE=new Set();nid=pick.id;for(const q of pick.dots)nP.add(q);if(R.tlb&&R.tlb.e.size&&!R.tlb.p.size)nP=new Set(pick.dots)}else{if(!R.tlb||!R.tlb.e.size)nP=new Set();for(const q of pick.dots)nE.add(q)}}
+  const same=(a,b)=>a.size===b.size&&[...a].every(q=>b.has(q));UVAS.pt=0;if(same(oldP,nP)&&same(oldE,nE))return;
+  const touch=new Set(C.map(c=>c.t.id+'|'+c.k));for(const c of C)if(touch.has(c.t.id+'|'+c.k))try{uvATouch(c.k,c.t)}catch(er){}
+  PSEL.set=nP;PSEL.ids=null;PSEL.id=nid;TL.sel=nE;dirty=true};
 /* ===== end of task TLA ===== */
 /* ===== task MLF (10 Dec 2026, Ilja): the Modulators tab grows up, and clip envelopes reach any knob =====
    Modulators (the column at the left of the devices): a Random modulator (steps, smooth, drift); every LFO, Random and Steps card gets
