@@ -76,4 +76,14 @@ if '/*LGF-E*/' not in s:
     i=s.index(anchor)+len(anchor)
     s=s[:i]+'\n'+open(os.path.join(H,'lgf_e.js'),encoding='utf-8').read()+s[i:]
 
+if '/*LGF-F*/' not in s:
+    anchor='/*LGF-E-END*/'
+    i=s.index(anchor)+len(anchor)
+    s=s[:i]+'\n'+open(os.path.join(H,'lgf_f.js'),encoding='utf-8').read()+s[i:]
+
+if '/*LGF-G*/' not in s:
+    anchor='/*LGF-F-END*/'
+    i=s.index(anchor)+len(anchor)
+    s=s[:i]+'\n'+open(os.path.join(H,'lgf_g.js'),encoding='utf-8').read()+s[i:]
+
 open(p,'w',encoding='utf-8').write(s);print('ok')
