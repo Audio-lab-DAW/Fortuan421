@@ -8921,7 +8921,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.229',BUILD='12 December 2026';
+const VERSION='1.230',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -63269,10 +63269,13 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
      const r=pass(pass(list.filter(b=>b.el&&!seen.has(b.el)&&seen.add(b.el)),true),false);return n?r:list},
     lspHoles=(g,list,a0,b0,a1,b1,done,gb,sorted)=>{let cp='';const gx1=g.x+g.w,gy1=g.y+g.h;
      for(const b of sorted?list:lspWeld(list).slice().sort((p,q)=>q.w*q.h-p.w*p.h)){if(done.has(b.el)||b.x>=gx1||b.y>=gy1||b.x+b.w<=g.x||b.y+b.h<=g.y)continue;if(b.els)for(const e of b.els)done.add(e);else done.add(b.el);let ps=[b],whole=true;
+      /* task RBT 2: a box that lies partly over a hole already cut is cut in the pieces that stick out; each piece keeps the round corners it still has of the box (a corner of the box, not a cut edge), so a button half over a well has no square corner behind it */
+      if(!b.rn)b.rn=rnum(b);ps=[Object.assign({},b,{rn:b.rn.slice()})];
       for(const o of gb){const nx=[];for(const p of ps){if(!(p.x<o.x+o.w&&o.x<p.x+p.w&&p.y<o.y+o.h&&o.y<p.y+p.h)){nx.push(p);continue}whole=false;
-        const y0=Math.max(p.y,o.y),y1=Math.min(p.y+p.h,o.y+o.h);if(o.y>p.y)nx.push({x:p.x,y:p.y,w:p.w,h:o.y-p.y});if(o.y+o.h<p.y+p.h)nx.push({x:p.x,y:o.y+o.h,w:p.w,h:p.y+p.h-o.y-o.h});
-        if(o.x>p.x)nx.push({x:p.x,y:y0,w:o.x-p.x,h:y1-y0});if(o.x+o.w<p.x+p.w)nx.push({x:o.x+o.w,y:y0,w:p.x+p.w-o.x-o.w,h:y1-y0})}ps=nx;if(!ps.length)break}
-      for(const p of ps){if(p.w<.5||p.h<.5)continue;cp+=hole(g,whole?p:{x:p.x,y:p.y,w:p.w,h:p.h,rn:[0,0,0,0]},a0,b0,a1,b1);gb.push(p)}}return cp};
+        const y0=Math.max(p.y,o.y),y1=Math.min(p.y+p.h,o.y+o.h),r=p.rn,Z=0,top=o.y>p.y,bot=o.y+o.h<p.y+p.h,lft=o.x>p.x,rgt=o.x+o.w<p.x+p.w;
+        if(top)nx.push({x:p.x,y:p.y,w:p.w,h:o.y-p.y,rn:[r[0],r[1],Z,Z]});if(bot)nx.push({x:p.x,y:o.y+o.h,w:p.w,h:p.y+p.h-o.y-o.h,rn:[Z,Z,r[2],r[3]]});
+        if(lft)nx.push({x:p.x,y:y0,w:o.x-p.x,h:y1-y0,rn:[top?Z:r[0],Z,Z,bot?Z:r[3]]});if(rgt)nx.push({x:o.x+o.w,y:y0,w:p.x+p.w-o.x-o.w,h:y1-y0,rn:[Z,top?Z:r[1],bot?Z:r[2],Z]})}ps=nx;if(!ps.length)break}
+      for(const p of ps){if(p.w<.5||p.h<.5)continue;cp+=hole(g,p,a0,b0,a1,b1);gb.push(p)}}return cp};
    for(const L of Ls){const e=Math.min(60,38+L.span*.28),a=Math.max(19,33-L.span*.07)*(L.bulb?.8:.24)*L.pow,kf=Math.max(2.7,4.3-L.span*.011)+(L.bulb?0:.5),g={x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e};
     out.push('<i class="lspP"'+anc(L)+' style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+(L.bulb?hole(g,L,0,0,g.w,g.h):lspCuts(g,0,0,g.w,g.h,L))+'\')"></i>')
     /* task LSP 19 (Ilja, 7 Dec 04:58): the selected track is a lighter surface, on which the same light showed much less, so a button's light looked cut off at its edge. Where a button's pool falls on the selected track it is laid on a second time */

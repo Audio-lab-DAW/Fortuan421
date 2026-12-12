@@ -27,3 +27,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.226 Buttons that sit side by side (Push panel switches, the Mixer's A/B box) are one shape for the surface texture: round corners match, no texture line between or under them
 1.228 Ruler like Logic: thinner, softer stripes outside the loop that start at bar 1, a slightly taller time bar and a subtle dark line between the loop bar and the time bar
 1.229 Envelopes rebuilt as layers: two envelopes can never be drawn or played over each other, the top one wins and what it covers comes back when it leaves (move, resize, split, repeats, paste, undo, save)
+1.230 Texture behind buttons that sit partly over a well (e.g. Add effect at the edge of a mixer slot list): the part that sticks out keeps the button's round corners, no square corner.
