@@ -8,7 +8,7 @@ lagging, that's going to be a problem." Read this before you add anything that d
 - If a feature cannot be built cheaply inside an engine, do not pick for him: ask first, with two or three concrete ways to build it and what each costs.
 - Rates: ambient effects 30/s, meters and scopes 30/s. The playhead, dragging and moving around run at the screen's full rate (240 Hz or more, never capped).
 - What matters most: stable, smooth and snappy.
-- A Live mode is wanted (manual switch in Settings, automatic by default); being planned, not built yet.
+- Live mode: built in task LVM (Settings > Performance: Off | Auto | Live, LIVE light on the transport bar).
 
 **The rule in one line:** a new feature plugs into the engine that already does its kind of work. It never brings its own
 loop, timer, canvas, light, meter reading or glass. If no engine fits, stop and ask Ilja before building one.
@@ -44,7 +44,7 @@ From our own traces (perf-layerize notes, task PR3/PCU) and the browser docs:
 
 ## 3. Every new feature must also
 
-1. **Switch off in Lightest** (`body.fxmin`): decoration disappears there (Ilja's live-safe look).
+1. **Switch off in Lightest** (`body.fxmin`), and **follow Live mode** (task LVM): decoration gets lighter at `body.lvm2` / `body.lvm3` (Auto stages) and is off or simplified at `body.lvmL` (manual Live). Meters, stereoscopes and the Visualizer are never slowed by it.
 2. **Have an off switch** `UI.<prefix>X=false` that restores the old behaviour, so a slowdown can be found in one try.
 3. **Cost nothing when idle:** stopped, nothing touched = no frames, no timers from your feature.
 4. **Pass the check** `python3 tools/perf/cpu_rules_check.py` before the push (section 4).
