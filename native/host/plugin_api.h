@@ -18,6 +18,11 @@ struct PluginInfo {
     std::string uid;         // the format's own id of this plug-in inside the bundle
     std::string name, vendor, version, categories, sdk;
     bool isInstrument = false, isEffect = false;
+    // task ARA stage 1: the bundle also offers ARA (Audio Random Access, e.g. Melodyne). Found by the scanner only;
+    // nothing plays through ARA yet (docs/ara-plan.md). araGen "2.0-2.3" (API generations), araContent what it can
+    // read from audio ("notes,tempo,bars,key,chords,tuning"), araStretch: it can time-stretch to the song tempo.
+    bool ara = false, araStretch = false;
+    std::string araGen, araContent;
 };
 
 struct ParamInfo {
