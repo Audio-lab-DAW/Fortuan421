@@ -8323,7 +8323,7 @@ document.addEventListener('dragend',()=>{dg=null;for(const x of document.querySe
 const IPRE={acid:[ACPRE,acidParams],sfx:[SFPRE,k=>({kind:SFPRE[k].kind})],plant:[PLPRE,plantParams],perc:[PCPRE,percParams],sampler:[SMPRE,sampParams],grid:[Object.fromEntries(Object.entries(GRPRE).map(([k,n])=>[k,{n}])),k=>({g:gridPatch(k)})]};
 function instApply(I,k){const P=IPRE[I.preset];pushUndo();Object.assign(I,JSON.parse(JSON.stringify(P[1](k))),{ipk:k});changed(false);renderFx()/* v0.211: no test note on a preset change (task AA) */}
 const IHIDE=new Set(['kick','sfx','drums']);
-function instShell(t,I,name,body,cls){const P=IPRE[I.preset][0],hk=IHIDE.has(I.preset);return`<div class="dev idev ${cls||''}${hk?' hidek':''}${(I.kOpen!==false)?' kopen':''}" data-d="inst" style="--c:${t.color}"><div class="devh">${logoSvg(I.preset,20)}<span>${name}</span>${hk?`<button class="kbtn${(I.kOpen!==false)?' on':''}" data-ikt title="${(I.kOpen!==false)?'Hide':'Show'} all parameters as sliders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>`:''}<div class="kpre"><button data-ip="prev" aria-label="Previous preset">‹</button><select data-s="ipre" aria-label="Preset">${I.preset==='grid'?GCATS.map(c=>`<optgroup label="${c}">${Object.entries(P).filter(([k])=>(GPX[k]&&GPX[k][1])===c).map(([k,p])=>`<option value="${k}"${k===I.ipk?' selected':''}>${p.n}</option>`).join('')}</optgroup>`).join(''):Object.entries(P).map(([k,p])=>`<option value="${k}"${k===I.ipk?' selected':''}>${p.n}</option>`).join('')}</select><button data-ip="next" aria-label="Next preset">›</button></div><button data-ip="play" aria-label="Preview" title="Preview: plays one middle C with this sound, so you can hear the preset without writing any notes.">▶</button><button data-s="browse">Change…</button></div><div class="devb">${body}</div></div>`}
+function instShell(t,I,name,body,cls){const P=IPRE[I.preset][0],hk=IHIDE.has(I.preset);return`<div class="dev idev ${cls||''}${hk?' hidek':''}${(I.kOpen!==false)?' kopen':''}" data-d="inst" style="--c:${t.color}"><div class="devh">${logoSvg(I.preset,20)}<span>${name}</span>${hk?`<button class="kbtn${(I.kOpen!==false)?' on':''}" data-ikt title="${(I.kOpen!==false)?'Hide':'Show'} all parameters as sliders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>`:''}<div class="kpre"><button data-ip="prev" aria-label="Previous preset">‹</button><select data-s="ipre" aria-label="Preset">${I.preset==='grid'?GCATS.map(c=>`<optgroup label="${c}">${Object.entries(P).filter(([k])=>(GPX[k]&&GPX[k][1])===c).map(([k,p])=>`<option value="${k}"${k===I.ipk?' selected':''}>${p.n}</option>`).join('')}</optgroup>`).join(''):Object.entries(P).map(([k,p])=>`<option value="${k}"${k===I.ipk?' selected':''}>${p.n}</option>`).join('')}</select><button data-ip="next" aria-label="Next preset">›</button></div><button data-s="browse">Change…</button></div><div class="devb">${body}</div></div>`}
 const okn=(kn,id,lab,d,I,k,col)=>`<div class="okn" style="--kc:${col||'#ff9a3c'}">${kn(id,lab,k==='uni'?specSnap(d,1):k==='tune'?specSnap(d,1):specD(d),()=>I[k]??d[2],v=>{I[k]=v;changed(false)})}</div>`;
 function plantDev(t,I,kn){return plantDev2(t,I,kn)}
 function plantDev_old(t,I,kn){const big=[['det','#4c8dff'],['lamt','#3ecf8e'],['fenv','#e9ebf0'],['space','#ff9a3c']],sm=['uni','fm','ratio','sub','noise','res','a','d','s','r','lfo','gain'];
@@ -8768,7 +8768,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.203',BUILD='11 December 2026';
+const VERSION='1.204',BUILD='11 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -8927,7 +8927,7 @@ function kickDev(t,I,kn,sub){
 <div class="kpre"><button data-kk="prev" title="Previous preset" aria-label="Previous preset">‹</button><select data-s="kpre" aria-label="Kick preset">${opts}</select><button data-kk="next" title="Next preset" aria-label="Next preset">›</button></div>
 <div class="seg kseg"><button data-km="pitch"${KV.mode==='pitch'?' class="on"':''}>Pitch</button><button data-km="amp"${KV.mode==='amp'?' class="on"':''}>Amp</button></div>
 <button data-kk="draw" class="kdw${KV.draw?' on':''}" title="Draw the curve">✎ Draw</button><button data-kk="clr" class="kdw" title="Reset the curve">Reset</button>
-<button data-kk="play" title="Play the kick">▶</button>${sub?'':'<button data-s="browse">Change…</button>'}</div>
+${sub?'':'<button data-s="browse">Change…</button>'}</div>
 <div class="devb"><canvas class="kviz" title="Drag the dots to shape the kick · click anywhere else to hear it"></canvas>
 <div class="kside"><label>Click<select data-s="kclk">${Object.entries(KCLK).map(([k,n])=>`<option value="${k}"${k===(I.ctype||'tick')?' selected':''}>${n}</option>`).join('')}</select></label>
 <label class="tgl" title="On: the notes you play change the kick's pitch (C3 = the set pitch). Off: every note plays the same kick."><input type="checkbox" data-s="kkt"${I.kt?' checked':''}><i></i>Key track</label></div>
@@ -8937,7 +8937,7 @@ function kitDev(t,I,kn){ensurePads(I);const sel=I.psel,pd=I.pads[sel],col=DTYPE[
     pads+=`<button class="pad${i===sel?' on':''}${p.mute?' mu':''}${p.type==='off'?' emp':''}" data-pad="${i}" style="--pc:${DTYPE[p.type][1]}" title="${esc(p.name)} · ${nname(36+i)} · click to select and edit it (the play button hears it)"><i class="pm" data-pm="${i}" title="Mute this pad">M</i><b>${esc(p.name)}</b><small>${nname(36+i)}</small></button>`}
   const kns=Object.keys(DPAR).map(k=>kn('d:'+sel+':'+k,DPL[k],k==='tune'?specSnap(DPAR[k],1):specD(DPAR[k]),()=>pd[k],v=>{pd[k]=v;changed(false)})).join('');
   return`<div class="dev kit" data-d="inst" style="--c:${t.color}"><div class="devh"><span>Drum kit</span>${I.pads.some(p=>p.type==='kd')?'':'<button data-dk="stack" title="Put a Kick designer on the C3 kick pad">＋ Kick designer</button>'}<button data-dk="reset" title="Put the default sounds back on all 16 pads">Default kit</button><button data-s="browse">Change…</button></div>
-<div class="devb"><div class="pads">${pads}</div><div class="padp" style="--pc:${col}"><div class="padh"><b class="pnm" title="Double-click to rename">${esc(pd.name)}</b><small>${nname(36+sel)}</small><button data-dk="play" title="Play this pad">▶</button></div>
+<div class="devb"><div class="pads">${pads}</div><div class="padp" style="--pc:${col}"><div class="padh"><b class="pnm" title="Double-click to rename">${esc(pd.name)}</b><small>${nname(36+sel)}</small></div>
 <div class="padsel"><select data-s="ptype" aria-label="Sound">${Object.entries(DTYPE).map(([k,v])=>`<option value="${k}"${k===pd.type?' selected':''}>${v[0]}</option>`).join('')}</select>${pd.type==='kd'?'<span class="kdl">Shape it on the right →</span>':''}${pd.type==='kick'?`<select data-s="pkp" aria-label="Kick preset">${Object.entries(KPRE).map(([k,p])=>`<option value="${k}"${k===(pd.kp||'house')?' selected':''}>${p.n}</option>`).join('')}</select>`:''}</div>
 <div class="pars">${kns}</div></div></div></div>`}
 function curKick(){const t=curT();if(!t||!t.inst)return null;const I=t.inst;if(I.preset==='kick')return I;if(I.preset==='drums'&&I.pads){const pd=I.pads[I.psel];if(pd&&pd.type==='kd'){if(!pd.k)pd.k=kickParams('psyzap');return pd.k}}return null}
@@ -35334,11 +35334,11 @@ function fm6Lay(AL,w,h){const dep=[0,0,0,0,0,0];for(let k=0;k<6;k++){if(AL.cr[k]
  return{pos,bw,bh,dep,R}}
 function fm6Draw(g,w,h,I,tm,act,age,hit){const P=fm6Par(I,1),AL=FM6ALG[P.alg],lv=FM6V.get(I),live=!!lv&&performance.now()-lv.t<450,a=live?lv.fm:null,thumb=w<400||(typeof IBCTX!=='undefined'&&IBCTX);
  g.fillStyle='#05050c';g.fillRect(0,0,w,h);
- const Y=fm6Lay(AL,w,h),pos=Y.pos,bw=Y.bw,bh=Y.bh;
+ const wl=!thumb&&w>600&&I.kOpen!==false?w-480:w,Y=fm6Lay(AL,wl,h),pos=Y.pos,bw=Y.bw,bh=Y.bh;
  g.lineWidth=1.4;
  for(let j=0;j<6;j++)for(const s of AL.m[j]){const A=pos[s],B=pos[j];g.strokeStyle=fm6Col(s);g.globalAlpha=.3+.5*(a?Math.min(1,a[s]*1.5):P.l[s]);g.beginPath();g.moveTo(A.x,A.y+bh/2);g.lineTo(B.x,B.y-bh/2);g.stroke()
   g.fillStyle=fm6Col(s);g.beginPath();g.moveTo(B.x,B.y-bh/2);g.lineTo(B.x-3.5,B.y-bh/2-6);g.lineTo(B.x+3.5,B.y-bh/2-6);g.fill()}
- const oy=h-18;g.globalAlpha=.25;g.fillStyle='#fff';g.fillRect(10,oy,w-20,1);
+ const oy=h-18;g.globalAlpha=.25;g.fillStyle='#fff';g.fillRect(10,oy,wl-20,1);
  for(const k of AL.c){g.globalAlpha=.4;g.strokeStyle=fm6Col(k);g.beginPath();g.moveTo(pos[k].x,pos[k].y+bh/2);g.lineTo(pos[k].x,oy);g.stroke()}
  g.globalAlpha=1;
  for(let k=0;k<6;k++){const {x,y}=pos[k],c=AL.cr[k],act2=a?Math.min(1,a[k]*1.4):P.l[k],col=fm6Col(k);
@@ -35349,7 +35349,7 @@ function fm6Draw(g,w,h,I,tm,act,age,hit){const P=fm6Par(I,1),AL=FM6ALG[P.alg],lv
   if(bh>30){g.fillStyle='rgba(255,255,255,.6)';g.font='500 '+(thumb?9:10)+'px Inter,system-ui,sans-serif';g.fillText('x'+(+P.r[k].toFixed(2)),x,y+11)}
   if(k===5&&P.fb>0){g.strokeStyle=col;g.globalAlpha=.4+.5*P.fb;g.lineWidth=1.3;g.beginPath();g.arc(x+bw/2,y-bh/4,5+4*P.fb,-1.2,2.3);g.stroke();g.globalAlpha=1}}
  g.textAlign='left';g.fillStyle='rgba(255,255,255,.55)';g.font='500 11px Inter,system-ui,sans-serif';
- if(!thumb){g.fillText(AL.n,12,16);g.fillText(live?'Out':'Out. Preview: play a note to see the operators light up',12,h-4)}
+ if(!thumb){g.fillText(AL.n,12,16);g.fillText('Out',12,h-4)}
  g.textAlign='start'}
 function fm6Dev(t,I,kn){const thumb=typeof IBCTX!=='undefined'&&IBCTX,open=I.kOpen!==false,tab=I.ftab||'l',
   K=k=>ctl('kn','fx:f6:'+k,FM6L[k],specD(FM6P[k]),()=>I[k]??FM6P[k][2],v=>{I[k]=v;fm6Push(I);changed(false)}),
@@ -52181,7 +52181,7 @@ function phiPanel(r,t,I){/* task PHYUI 2: titled boxes in columns (a column can 
   const one=(n,st)=>{if(n==='glob')return box('glob',['mix'],['mode'],st,'Output',rb);const x=S.get(n);if(!x||vis[n])return'';return box(x[0],x[1],x[2],st)};
   const tabs=`<div class="phitabs" role="tablist">${r.tabs.map((tb,k)=>`<button role="tab" data-phtab="${k}" class="${k===cur?'on':''}" aria-selected="${k===cur}" title="${esc(tb[2]||'')}">${esc(tb[0])}</button>`).join('')}</div>`;
   const pages=`<div class="phipgs">${r.tabs.map((tb,k)=>`<div class="phipg${k===cur?' on':''}" data-phpg="${k}">${tb[1].map(col=>{const ok=col.filter(n=>n==='glob'||(S.has(n)&&!vis[n]));if(!ok.length)return'';return`<div class="phicol">${ok.map(n=>one(n,ok.length>1)).join('')}</div>`}).join('')}</div>`).join('')}</div>`;
-  return instShell(t,I,r.name,`<div class="phid0"><canvas class="phiviz" data-pht="${esc(String(t.id))}" data-pho="${r.type}" role="img" aria-label="${esc(r.name)} display"></canvas></div><div class="phibody spside">${tabs}${pages}</div>`,'phid').replace('<button data-ip="play" aria-label="Preview" title="Preview: plays one middle C with this sound, so you can hear the preset without writing any notes.">▶</button>','<button data-ip="play" class="phiplay" aria-label="Preview" title="'+esc('Preview: plays middle C with this sound, so you can hear the preset without writing any notes. Hold it down for a longer note. Plays in 421Thalamus.')+'">▶ Preview</button>')}
+  return instShell(t,I,r.name,`<div class="phid0"><canvas class="phiviz" data-pht="${esc(String(t.id))}" data-pho="${r.type}" role="img" aria-label="${esc(r.name)} display"></canvas></div><div class="phibody spside">${tabs}${pages}</div>`,'phid')}
 const PHYI={tab:new Map(),st:new Map(),ix:new Set(),ixAt:-1e9,cv:[],gen:0,seen:-1,last:-1e9,vt:-1e9,drawnAt:-1e9,err:0,hear:null,busy:false,warned:new Set(),cache:new WeakMap()};
 function phiIs(id){if(PHYI.ix.has(id))return true;const now=performance.now();if(now-PHYI.ixAt<500)return false;PHYI.ixAt=now;PHYI.ix.clear();try{for(const t of S.tracks)if(t.inst&&PHY.reg[t.inst.preset])PHYI.ix.add(String(t.id))}catch(e){}return PHYI.ix.has(id)}
 {const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{if(e&&e.di)for(const id in e.di)if(phiIs(id)){const a=e.di[id],tt=S.tracks.find(x=>String(x.id)===id),rr=tt&&tt.inst&&PHY.reg[tt.inst.preset],N=rr&&rr.rep||72;if(a&&typeof a.length==='number'&&a.length>=N){const o=a.length-N,s=PHYI.st.get(id)||{v:new Float32Array(N),seq:0,at:0};
@@ -52255,9 +52255,9 @@ function phiReg(r){const IP={init:{n:'Default',g:'Basics',t:r.defNote}},ins=r.pr
 .phid .phitabs>button{height:20px;min-height:20px;padding:0 12px;margin:0;font-size:10.5px;font-weight:600;letter-spacing:.04em;border-radius:6px;background:transparent;border:1px solid color-mix(in srgb,currentColor 16%,transparent);color:color-mix(in srgb,currentColor 66%,transparent)}
 .phid .phitabs>button.on{background:color-mix(in srgb,#c9b27c 18%,transparent);border-color:color-mix(in srgb,#c9b27c 60%,transparent);color:#e6d3a3}
 .phid .phipgs{display:grid;flex:1;min-height:0}
-.phid .phipg{grid-area:1/1;display:flex;flex-direction:row;gap:6px;align-items:flex-start;visibility:hidden;pointer-events:none}
+.phid .phipg{grid-area:1/1;display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;align-items:flex-start;align-content:flex-start;visibility:hidden;pointer-events:none}
 .phid .phipg.on{visibility:visible;pointer-events:auto}
-.phid .phicol{display:flex;flex-direction:column;gap:6px}
+.phid .phicol{display:contents}
 .phid .phibody .phis{flex:none;display:flex;flex-direction:column;padding:3px 8px 4px;border-radius:7px;box-shadow:none!important;border:1px solid color-mix(in srgb,currentColor 13%,transparent);background:color-mix(in srgb,currentColor 3%,transparent)}
 .phid .phibody .phis:first-child{padding-left:8px}
 .phid .phibody .phih{height:15px;font-size:9.5px}
@@ -53406,7 +53406,7 @@ try{IPRE.acen=[AS4.PRE,as4Params];if(PRESETS.acen)Object.assign(PRESETS.acen,as4
 function as4PreMenu(I){const G=[];for(const k in AS4.PRE){const g=AS4.PRE[k].g||'Basics';let x=G.find(y=>y[0]===g);if(!x)G.push(x=[g,[]]);x[1].push(k)}
   return G.map(([g,ks])=>`<optgroup label="${esc(g)}">${ks.map(k=>{const p=AS4.PRE[k];return`<option value="${k}"${k===I.ipk?' selected':''} title="${esc((p.about||'')+(p.play?' Test: '+p.play+'.':''))}">${esc(p.n)}</option>`}).join('')}</optgroup>`).join('')}
 /* the preview key and the strip: Preview in both views, Render there too in the cockpit (the plain panel has it under Global) */
-function as4HearBtn(){return`<button class="smtg as4hear" data-as4h="1" title="${esc(AS4P.tip.hear)}" aria-label="Preview: hold to hear the test note">Preview</button>`}
+function as4HearBtn(){return''}
 {const _b=as4cBar;as4cBar=function(cock){const h=_b(cock),add=as4HearBtn()+(cock?`<button class="smtg" data-as4b="render" title="${esc(AS4P.tip.render+' '+as4Eng())}">Render</button>`:'');
   const i=h.indexOf('</div>',h.indexOf('class="as4seg"'))+6;return h.slice(0,i)+add+h.slice(i)}}
 {const _p=as4Panel;as4Panel=function(t,I){let h=_p(t,I);h=h.replace(/(<select data-s="ipre"[^>]*>)[\s\S]*?(<\/select>)/,(m,a,b)=>a+as4PreMenu(I)+b);
@@ -53532,16 +53532,16 @@ try{if(typeof PRESETS==='object'&&PRESETS.acen){
 #fxin .acxd .acxR .as4ro{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
 #fxin .acxd .acxR .as4cn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
 #fxin .acxd .acxTabs{display:flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:9px;background:color-mix(in srgb,currentColor 7%,transparent)}
-#fxin .acxd .acxT{flex:1 1 auto;height:24px;min-height:24px;margin:0;padding:0 9px;border:0;border-radius:7px;background:none;color:color-mix(in srgb,currentColor 78%,transparent);font-size:11px;font-weight:600;white-space:nowrap;cursor:pointer}
+#fxin .acxd .acxT{flex:0 0 auto;height:24px;min-height:24px;margin:0;padding:0 9px;border:0;border-radius:7px;background:none;color:color-mix(in srgb,currentColor 78%,transparent);font-size:11px;font-weight:600;white-space:nowrap;cursor:pointer}
 #fxin .acxd .acxT:hover{color:inherit;background:color-mix(in srgb,currentColor 9%,transparent)}
 #fxin .acxd .acxT.on{background:#63ccff;color:#04121c}
 #fxin .acxd .acxT:focus-visible{outline:2px solid #63ccff;outline-offset:1px}
 #fxin .acxd .acxK{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:4px 8px;align-content:start;justify-content:start}
 #fxin .acxd .acxK>.kn{margin:0!important;width:72px;min-width:72px;max-width:72px}
 #fxin .acxd .acxK .kn>span{display:block;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:10.5px}
-#fxin .acxd .dfs:has(.acxR){min-width:780px}
+#fxin .acxd .dfs:has(.acxR){min-width:690px}
 #fxin .acxd .acxK[data-acxp="bend"]>.as4ws:first-child,#fxin .acxd .acxK[data-acxp="lattice"]>.as4ws:first-child,#fxin .acxd .acxK[data-acxp="beam"]>.as4ws:first-child{grid-template-rows:repeat(4,auto);grid-auto-columns:minmax(150px,max-content)}
-#fxin .acxd .acxT{padding:0 7px}
+#fxin .acxd .acxT{padding:0 6px}
 #fxin .acxd .acxK .as4em{width:auto}#fxin .acxd .acxK .as4emf{width:104px;height:104px}#fxin .acxd .acxK .as4em .as4note{display:none}
 #fxin .acxd .acxK .as4srcs{gap:3px;width:140px}#fxin .acxd .acxK .as4srcw{gap:1px}#fxin .acxd .acxK .as4src{height:20px}#fxin .acxd .acxK .as4srcw select{height:20px}
 #fxin .acxd .acxK .as4none{text-align:left}
@@ -53772,7 +53772,7 @@ function qsPanel(t,I){const fl=I.fate||'Merge',ev=I.event||'Merge';
   const ho=qsOpen('hole'),hole=`<section class="qssec qshole${ho?' on':' qsf'}" data-qsec="hole"><button class="qsh" data-qsb="fold:hole" aria-expanded="${ho}" title="${ho?'Fold':'Open'} the hole: the Black Hole effect's sections, played by the note">The hole</button></section>`+
     (ho?HS.map(([n,ks,cs])=>qsSec('h'+n,n,ks.map(k=>qsK(I,k)).join('')+(cs.length?`<div class="qssw">${cs.map(k=>qsS(I,k)).join('')}</div>`:''))).join(''):'');
   const glob=`<section class="qssec qsglob" data-qsec="glob"><span class="qsh0">Quasar</span><div class="qsk">${['level','morph','mix'].map(k=>qsK(I,k)).join('')}
-<div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button><button class="smtg qshear" data-qsb="hear" title="${esc(QSP.tip.hear)}" aria-label="Preview: hold to hear middle C">Preview</button></div>
+<div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button></div>
 <div class="qsscale">${qsK(I,'msun')}<button class="smtg${+I.real?' on':''}" data-qsb="real" aria-pressed="${!!+I.real}" title="${esc(QSP.tip.real)}">Real scale</button><span class="qsro" title="${esc(QSP.tip.real)}">${+I.real?esc(qsRealTxt(I,qsRepK(t))+(qsSpTxt(I,qsRepK(t,14))?', '+qsSpTxt(I,qsRepK(t,14)):'')):'off: Tune sets the pitch'}</span></div></div></section>`;
   return qsGrp(instShell(t,I,'Quasar',`<div class="qsd0">${typeof qsvHtml==='function'?qsvHtml(t,I):qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${hole}${glob}</div>`,'qsd'),I)}
 /* the engine's own Real scale octaves for a track, when 421Thalamus reported in the last few seconds (else undefined) */
