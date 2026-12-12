@@ -10,3 +10,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.066: Automation: a ＋ at the top right of a track's lanes adds a lane from a searchable list of that track's controls, most relevant first; right-click on the automation button now has the automation settings.
 1.211 Warping: clips with drums start in Beats mode on their own (a mode you pick yourself, Smooth too, is never changed)
 1.212 ARA (experimental, off by default): an ARA plug-in such as Melodyne, first on an audio track, plays that track's clips in 421Thalamus (switch in the VST3 plug-ins window); alengine 1.39
+1.213 Instrument pictures you can grab: Acid, the basic synths (Saw lead, Bass, Pad and the others) and Plant light up under the mouse, drag their points and show a small number; Proxima Centauri's Element 115 now shows radiation hits and a blue glow above 100%
