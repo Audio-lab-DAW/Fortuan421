@@ -17,3 +17,4 @@ v1.203: Live mode (Settings > Performance: Off / Auto / Live) and a LIVE light o
 1.205 Arrangement looks like Logic: solid loop band with black numbers, white loop lines behind the clips, Logic playhead marker, grid only over the tracks
 1.208 Plug-in list marks ARA plug-ins (Melodyne and others) with an ARA tag; ARA editing itself comes later (docs/ara-plan.md)
 1.209 Mixer: short Logic-style names in the effects rack; the timing nudge row is gone from the strips and is now the Sample Delay device (ms or samples)
+1.210 Audio warping: Beats and Re-Pitch warp modes, drag hits straight from the clip, Shift-drag slides the audio, quantize keeps drum hits sharp
