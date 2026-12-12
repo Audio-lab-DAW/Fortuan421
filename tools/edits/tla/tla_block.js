@@ -107,7 +107,7 @@ function tlPlace(out,k,top,w,K,dx){if(out.length===0)return;const D=lfAutoDot(),
         if(best)break}}
     if(best){H.x=best.x;H.y=best.y}if(!best&&H.bx0!==undefined&&H.bx1-H.bx0>=2*hw){H.x=clamp(H.x,H.bx0+hw,H.bx1-hw)}/* nowhere free: at least keep it in view */placed.push({x:H.x,y:H.y});
     if(TL.T&&TL.T.hkey===H.key){H.x=TL.T.hx;H.y=clamp(TL.T.hy+(TL.T.dy||0),top+8,top+LH-8)}}}
-function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
+function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
 /* handles only show while the pointer is over their clip (or lane, or the handle itself): TL.hv holds that one key (Ilja, 11 Dec) */
 function tlHv(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return null;const b=V.x+(x-X0)/V.ppb,Hs=tlLaneHs(LA.t,LA.k,LA.top,1e9);if(LA.k.startsWith('p:'))return Hs.length?Hs[0].key:null;
   const c=laneClip(LA.t,b);if(c)for(const H of Hs)if(H.c===c)return H.key;for(const H of Hs)if(Math.abs(x-H.x)<=14&&Math.abs(y-H.y)<=20)return H.key;return null}
@@ -217,7 +217,7 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   if(!tc)return;
   const sh=content?db:E.c.start+db-tc.start,nb=content?{s:B0.s,e:B0.e}:{s:bs-tc.start,e:be-tc.start},pts=P.map(q=>Object.assign({},q,{b:q.b+sh}));
   E.plan.push({c:tc,nb,pts});E.hit.add(tc);E.n=pts.length;E.rep=!content&&tlLaneP(tt,k).some(p=>p.ae>bs+1e-6&&p.as<be-1e-6);/* something lies under the landing: shown live by the held block turning opaque; on drop it is simply covered */E.ap=pts;
-  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+V.th+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
+  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+lgzTh(it)+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
 
 function tlEnvDrop(E){const k=E.k;for(const r of E.plan){const c=r.c,L={id:c===E.c&&!E.alt?E.lay.id:tlLid(),z:tlTopZ(),pts:r.pts};tlSetW(c,L,r.nb.s,r.nb.e);((c.envL=c.envL||{})[k]=c.envL[k]||[]).push(L);tlDirty(c,k);const key=c.id+'|'+k;TL.es=new Set([key]);TL.ep.set(key,L.id)}tlNormAll();tlEdSync(k);const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
 /* the held envelope is ONE light element (an inline SVG built once) moved by a transform from the pointer, plus one dashed outline for where it lands:
@@ -297,7 +297,7 @@ addEventListener('pointercancel',()=>{if(TL.W){const W=TL.W;TL.W=null;tlRestore(
 /* right-drag box (Ilja, 11 Dec): picks the dots of ONE automation, the one you are aiming at: the lane under the point where the drag started (if it has dots in the
    box), else the lane with most dots in it. Works on clip envelope lanes and parameter lanes; Shift adds to what was selected. The up/down handle then moves them. */
 uvAMarq=function(R){const r=R.rect;if(!r)return;if(R.tlb===undefined)R.tlb=R.sh?{p:new Set(PSEL.set),e:new Set(TL.sel),id:PSEL.id}:null;
-  const C=[],GM=tlGrpMap();S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(k==='+'||k.startsWith('tk:'))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const D=tlD(k),vy=v=>top+3+D+(1-v)*(LH-6-D),dots=[],id=k.startsWith('p:')?k.slice(2):null;
+  const C=[],GM=tlGrpMap();S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(k==='+'||k.startsWith('tk:'))return;const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const D=tlD(k),vy=v=>top+3+D+(1-v)*(LH-6-D),dots=[],id=k.startsWith('p:')?k.slice(2):null;
     const test=(q,px)=>{const py=vy(q.v);if(px>=r.x0&&px<=r.x1&&py>=r.y0&&py<=r.y1)dots.push(q)};
     if(id){for(const q of(S.pauto||{})[id]||[])test(q,X0+(q.b-V.x)*V.ppb)}else{const gs=new Map();for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P){const n=dots.length;test(q,x0+q.b*V.ppb);if(dots.length>n){const g=GM.get(q);if(!gs.has(g))gs.set(g,[]);gs.get(g).push(q);dots.pop()}}}
       for(const[g,ds]of gs)C.push({t,k,id,dots:ds,g,sel:TL.es.has(g.split('|').slice(0,2).join('|')),start:R.y0>=top&&R.y0<top+LH});return}
