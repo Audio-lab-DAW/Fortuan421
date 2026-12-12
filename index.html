@@ -2510,6 +2510,12 @@ body.dvg #fxin:not(.pinb) .dev.dvf>.devb>.dvrail{background:rgba(34,36,46,calc(.
 #ctxm .ovcrow svg{width:16px;height:16px;flex:none;color:#e6e7ee}
 #ctxm .ovcrow button.on svg{color:var(--blf,#4c8dff)}#ctxm .ovcrow button.on span{color:#cfe0ff}
 #ctxm .ovcrow button.dng svg{color:#ff8a8a}
+#ctxm .ovcrow button.on[data-k="solo"] svg path{fill:currentColor;fill-opacity:.28}
+#ctxm .ovcrow button.on[data-k="mute"] svg{color:#ff9a3c}#ctxm .ovcrow button.on[data-k="mute"] span{color:#ffd9b0}
+#ctxm .ovren{display:flex;flex-direction:column;gap:6px;padding:4px 4px 6px}
+#ctxm .ovren input{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:var(--ov-r-item);border:1px solid var(--ov-ln);background:rgba(255,255,255,.07);color:#fff;font:600 13px/1.2 inherit;outline:none}
+#ctxm .ovren input:focus{border-color:var(--blf,#4c8dff);outline:2px solid rgba(76,141,255,.35);outline-offset:0}
+#ctxm .ovren small{color:var(--ov-mut);font-size:10.5px}
 #ctxm .ovcrow button:hover:not(:disabled),#ctxm .ovcrow button:focus-visible{color:#fff}
 #ctxm .ovcrow button:hover:not(:disabled) svg,#ctxm .ovcrow button:focus-visible svg,#ctxm .ovcrow button:hover:not(:disabled) span{color:#fff}
 #ctxm:not(.mxvm):not(.mxvo):not(.mcols) .msub{display:none}
@@ -7015,8 +7021,15 @@ ctxm.addEventListener('click',e=>{
   const b=e.target.closest('button[data-i]');if(!b)return;const it=MENU[+b.dataset.i];
   if(it.sw){it.act();it.check=!it.check;b.querySelector('i').classList.toggle('on',it.check);return}
   if(it.check!==undefined&&it.keep){it.act();it.check=!it.check;b.querySelector('i').classList.toggle('on',it.check);return}
+  if(it.rename){ovRenameOpen(it.rename);return}
   closeMenu();it.act();
 });
+/* rename inside the menu: a text box replaces all the buttons; Enter renames, Esc closes */
+function ovRenameOpen(r){const w=ctxm.offsetWidth;ctxm.style.minWidth=Math.max(w,200)+'px';OVM.stack=[];
+  ctxm.innerHTML=`<div class="mh">${esc(r.title||'Rename')}</div><form class="ovren"><input type="text" maxlength="${r.max||40}" spellcheck="false" autocomplete="off" aria-label="${esc(r.title||'Rename')}" value="${esc(r.val)}"><small>Enter to rename · Esc to cancel</small></form>`;
+  const f=ctxm.querySelector('form'),inp=f.querySelector('input');
+  f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim();closeMenu();if(v&&v!==r.val)r.save(v)};
+  inp.focus({preventScroll:true});inp.select();ovMFit()}
 ctxm.addEventListener('contextmenu',e=>e.preventDefault());
 let LMCL=0;document.addEventListener('pointerdown',e=>{if(!ctxm.hidden&&!ctxm.contains(e.target)){if(e.target.closest&&e.target.closest('[data-a="lanes"]'))LMCL=performance.now();closeMenu()}if(ctx&&ctx.state==='suspended')ctx.resume()},true);
 window.addEventListener('blur',closeMenu);
@@ -7184,10 +7197,10 @@ async function bounceTrack(t){toast('Bouncing '+t.name+'…');const R=await trac
 function trackMenu(x,y,t,beat){
   const idx=S.tracks.indexOf(t)+1;
   openMenu(x,y,[{head:t.name+({audio:' · audio track',inst:' · instrument track',group:' · group',return:' · return track'}[t.kind]||'')},
-    {label:'Rename…',crow:'ren',crowL:'Rename',act:()=>renameTrack(t)},{swatches:1,cur:t.color,act:c=>{pushUndo();t.color=c;changed(true)}},
+    {label:'Rename…',crow:'ren',crowL:'Rename',rename:{title:'Rename track',val:t.name,save:v=>{pushUndo();t.name=v.slice(0,40);changed(true)}},act:()=>renameTrack(t)},{swatches:1,cur:t.color,act:c=>{pushUndo();t.color=c;changed(true)}},
     ...(t.kind==='inst'?[{label:'Change instrument…',act:()=>openBrowser(t)},{label:'Add MIDI clip here',act:()=>{pushUndo();const c=mkClip({start:Math.max(0,Math.floor((beat??pos)/4)*4),len:16,name:t.name,notes:[]});t.clips.push(c);selC=c.id;changed(false);openPR(t,c)}}]:[{label:'Import audio…',act:()=>importTo(t,beat??pos)}]),
-    {label:t.mute?'Unmute track':'Mute track',crow:'mute',crowL:t.mute?'Unmute':'Mute',on:!!t.mute,act:()=>{pushUndo();t.mute=!t.mute;changed(true)}},
-    {label:t.solo?'Unsolo track':'Solo track',crow:'solo',crowL:t.solo?'Unsolo':'Solo',on:!!t.solo,act:()=>{pushUndo();t.solo=!t.solo;changed(true)}},
+    {label:'Mute',crow:t.mute?'mute':'spk',crowL:'Mute',on:!!t.mute,act:()=>{pushUndo();t.mute=!t.mute;changed(true)}},
+    {label:'Solo',crow:'solo',crowL:'Solo',on:!!t.solo,act:()=>{pushUndo();t.solo=!t.solo;changed(true)}},
     {label:'Duplicate track',crow:'dup',crowL:'Duplicate',act:()=>dupTrack(t)},
     {label:'Spectrum overlay',sub:'A see-through spectrum you can pin anywhere',ic:'<svg viewBox="0 0 20 20" fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linecap="round"><path d="M2 16c3-1 3-9 6-9s3 6 5 6 3-4 5-5"/></svg>',act:()=>spoOpen(t.id)},
     '-',{label:t.frz?'Unfreeze track':'Freeze track…',sub:t.frz?'Play live and edit again':'Record it once and play the recording: saves computer power',ic:'<svg viewBox="0 0 20 20" fill="none" stroke="#7fd0ff" stroke-width="1.7" stroke-linecap="round"><path d="M10 2v16M3 6l14 8M17 6 3 14M8 3.5l2 2 2-2M8 16.5l2-2 2 2"/></svg>',act:()=>freezeAsk(t)},{label:'Bounce to new audio track',sub:'Render with effects; the original is muted',ic:'<svg viewBox="0 0 20 20" fill="none" stroke="#3ecf8e" stroke-width="1.7" stroke-linecap="round"><path d="M3 10h3l2-5 3 10 2-5h4"/></svg>',dis:!!t.frz,act:()=>bounceTrack(t)},
@@ -7539,8 +7552,8 @@ function clipMenu(x,y,t,c){
   const bgT=!c.notes&&BUFS.has(c.buf)?guessBpm(BUFS.get(c.buf).buf):null;
   selC=c.id;dirty=true;const inPos=pos>c.start&&pos<c.start+c.len;
   const top=[{head:c.name+(c.notes?' · MIDI clip':' · audio clip')}];
-  const common=[{label:'Rename…',crow:'ren',crowL:'Rename',act:()=>renameClip(c)},{label:'Duplicate',key:'⌘D',crow:'dup',crowL:'Duplicate',act:()=>{pushUndo();dupClip(t,c);changed(false)}},{label:'Split at playhead',key:'⌥-click',crow:'split',crowL:'Split',dis:!inPos,act:()=>{pushUndo();splitClip(t,c,pos);changed(false)}},...(c.notes?[]:ovWarpSub([{label:c.warp&&c.warp.on?'Turn warp off':'Turn warp on',act:()=>warpToggle(c)},{label:'Reset warp markers',dis:!(c.warp&&c.warp.on),act:()=>warpReset(c)},{head:'Warp mode'},{chips:[['Smooth','','keeps pitch, stretches the sound: vocals, pads, full mixes'],['Beats','beats','keeps every hit sharp: drums and percussion'],['Re-Pitch','pitch','speed and pitch change together, like a turntable']].map(([n,m,tp])=>({label:n,on:!!(c.warp&&c.warp.on)&&(c.warp.mode||'')===m,tip:n+': '+tp,act:()=>wrpMode(c,m)}))},{label:'Find the hits (warp markers on transients)',sub:'a marker on every drum hit or note start',act:()=>warpTransients(c)},{head:'Quantize audio: pull the hits onto the grid'},{chips:[['1/4',1],['1/8',.5],['1/16',.25],['1/32',.125]].map(([n,g])=>({label:n,tip:'Quantize to '+n+' (full strength)',act:()=>warpQuantize(c,g,1)}))},{chips:[['1/4 · 50%',1],['1/8 · 50%',.5],['1/16 · 50%',.25]].map(([n,g])=>({label:n,tip:'Halfway to the grid: tighter but keeps some feel',act:()=>warpQuantize(c,g,.5)}))},...(bgT?[{label:'Warp to beats ('+bgT+' BPM)',sub:'markers on every beat, downbeat aligned',act:()=>warpBeats(c)},{label:'Warp to tempo only ('+bgT+' BPM)',sub:'stretch the audio to the project tempo',act:()=>warpTempo(c,bgT)}]:[])]))];
-  const tail=['-',{label:'Copy',key:'⌘C',act:()=>{selC=c.id;clipCopy(null,false)}},{label:'Cut',key:'⌘X',act:()=>{selC=c.id;clipCopy(null,true)}},{label:'Paste at playhead',key:'⌘V',act:()=>clipPaste(null)},'-',...ovEnvSub(envItems(c)),'-',{label:c.mute?'Unmute clip':'Mute clip',crow:'mute',crowL:c.mute?'Unmute':'Mute',on:!!c.mute,act:()=>{pushUndo();c.mute=!c.mute;changed(false)}},{label:'Delete clip',key:'⌫',danger:1,crow:'del',crowL:'Delete',act:()=>{pushUndo();t.clips=t.clips.filter(k=>k!==c);if(PR.cid===c.id)closePR();selC=null;changed(false)}}];
+  const common=[{label:'Rename…',crow:'ren',crowL:'Rename',rename:{title:'Rename clip',val:c.name,save:v=>{pushUndo();c.name=v.slice(0,40);changed(false)}},act:()=>renameClip(c)},{label:'Duplicate',key:'⌘D',crow:'dup',crowL:'Duplicate',act:()=>{pushUndo();dupClip(t,c);changed(false)}},{label:'Split at playhead',key:'⌥-click',crow:'split',crowL:'Split',dis:!inPos,act:()=>{pushUndo();splitClip(t,c,pos);changed(false)}},...(c.notes?[]:ovWarpSub([{label:c.warp&&c.warp.on?'Turn warp off':'Turn warp on',act:()=>warpToggle(c)},{label:'Reset warp markers',dis:!(c.warp&&c.warp.on),act:()=>warpReset(c)},{head:'Warp mode'},{chips:[['Smooth','','keeps pitch, stretches the sound: vocals, pads, full mixes'],['Beats','beats','keeps every hit sharp: drums and percussion'],['Re-Pitch','pitch','speed and pitch change together, like a turntable']].map(([n,m,tp])=>({label:n,on:!!(c.warp&&c.warp.on)&&(c.warp.mode||'')===m,tip:n+': '+tp,act:()=>wrpMode(c,m)}))},{label:'Find the hits (warp markers on transients)',sub:'a marker on every drum hit or note start',act:()=>warpTransients(c)},{head:'Quantize audio: pull the hits onto the grid'},{chips:[['1/4',1],['1/8',.5],['1/16',.25],['1/32',.125]].map(([n,g])=>({label:n,tip:'Quantize to '+n+' (full strength)',act:()=>warpQuantize(c,g,1)}))},{chips:[['1/4 · 50%',1],['1/8 · 50%',.5],['1/16 · 50%',.25]].map(([n,g])=>({label:n,tip:'Halfway to the grid: tighter but keeps some feel',act:()=>warpQuantize(c,g,.5)}))},...(bgT?[{label:'Warp to beats ('+bgT+' BPM)',sub:'markers on every beat, downbeat aligned',act:()=>warpBeats(c)},{label:'Warp to tempo only ('+bgT+' BPM)',sub:'stretch the audio to the project tempo',act:()=>warpTempo(c,bgT)}]:[])]))];
+  const tail=['-',{label:'Copy',key:'⌘C',act:()=>{selC=c.id;clipCopy(null,false)}},{label:'Cut',key:'⌘X',act:()=>{selC=c.id;clipCopy(null,true)}},{label:'Paste at playhead',key:'⌘V',act:()=>clipPaste(null)},'-',...ovEnvSub(envItems(c)),'-',{label:'Mute',crow:c.mute?'mute':'spk',crowL:'Mute',on:!!c.mute,act:()=>{pushUndo();c.mute=!c.mute;changed(false)}},{label:'Delete clip',key:'⌫',danger:1,crow:'del',crowL:'Delete',act:()=>{pushUndo();t.clips=t.clips.filter(k=>k!==c);if(PR.cid===c.id)closePR();selC=null;changed(false)}}];
   if(c.notes)openMenu(x,y,[...top,{label:'Open in piano roll',act:()=>openPR(t,c)},...common,'-',
     {label:'Quantize notes (1/16)',act:()=>{pushUndo();c.notes.forEach(n=>n.s=Math.max(0,Math.round(n.s/.25)*.25));changed(false)}},
     {label:'Transpose +1 octave',act:()=>{pushUndo();c.notes.forEach(n=>n.p=clamp(n.p+12,0,127));changed(false)}},
@@ -8921,7 +8934,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.237',BUILD='12 December 2026';
+const VERSION='1.238',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -14965,8 +14978,7 @@ hdrin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.
   if(k==='sends'){hczSendMenu(t,r.left,r.bottom+2);return}
   if(k==='color'){openMenu(r.left,r.bottom+2,[{head:'Colour of '+t.name},{swatches:1,cur:t.color,act:c=>{pushUndo();t.color=c;changed(true)}}]);return}},true);
 /* right-click on a track header (or the empty space under the tracks): the menu gets "Customise track controls…" */
-hdrin.addEventListener('contextmenu',()=>{HCZ.ctx=performance.now()},true);
-{const _om=openMenu;openMenu=function(x,y,items){if(HCZ.ctx&&performance.now()-HCZ.ctx<80&&Array.isArray(items)){const it={label:'Customise track controls…',sub:'Choose the buttons and sliders every track shows',ic:HCZS.replace('currentColor','#4cc9f0')+'<path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.6"/><circle cx="5.5" cy="11.5" r="1.6"/></svg>',act:()=>hczOpen()};
+{const _om=openMenu;openMenu=function(x,y,items){if(HCZ.ctx&&performance.now()-HCZ.ctx<80&&Array.isArray(items)){const it={label:'Customise track controls…',sub:'All tracks at once; flip the switch at the top of the window for one track only',ic:HCZS.replace('currentColor','#4cc9f0')+'<path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.6"/><circle cx="5.5" cy="11.5" r="1.6"/></svg>',act:()=>{if(UI.hczPt){UI.hczPt=false;saveUI()}hczOpen()}};
     items=items.slice();if(items[0]&&items[0].head)items.splice(1,0,it,'-');else items.push('-',it)}HCZ.ctx=0;return _om.call(this,x,y,items)}}
 /* the editor panel (v0.178): a mini track you rearrange by dragging, a tray with the controls that are not shown,
    picture buttons for the ready-made layouts and the styles. Every copy of a track (hczMini) is built with the same
@@ -29675,7 +29687,7 @@ function ingDeess(g,w,h,T,B,PW,p,X,H,id){const L=INS.look(),n=H.length,last=H[n-
    label, on: shown as on), {g:'Name'} a group (a hairline; adv:1 the amber Advanced label), kids:[...] a submenu (one level).
    OVM: the open menu's trigger (focus returns to it), the submenu stack, ret (return focus on close). */
 const OVM={trig:null,stack:[],ret:false,kbd:null,kcm:0,ta:'',taT:0};
-const OV_IC={ren:'M4 14l9-9 3 3-9 9H4zM12 6l3 3',dup:'M7 7h9v9H7zM4 13V4h9',mute:'M3 8h3l4-3v10l-4-3H3zM14 7l4 6M18 7l-4 6',solo:'M10 3a7 7 0 100 14 7 7 0 000-14zM8 13V7h3a2 2 0 010 4H8',
+const OV_IC={ren:'M4 14l9-9 3 3-9 9H4zM12 6l3 3',dup:'M7 7h9v9H7zM4 13V4h9',mute:'M3 8h3l4-3v10l-4-3H3zM14 7l4 6M18 7l-4 6',spk:'M3 8h3l4-3v10l-4-3H3zM13.5 7.5a3.5 3.5 0 0 1 0 5M16 5.5a6.5 6.5 0 0 1 0 9',solo:'M10 3a7 7 0 100 14 7 7 0 000-14zM8 13V7h3a2 2 0 010 4H8',
   del:'M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10',split:'M10 3v14M7 6.5 4 10l3 3.5M13 6.5l3 3.5-3 3.5',copy:'M7 7h9v9H7zM4 13V4h9',cut:'M6 14a2 2 0 100 4 2 2 0 000-4zM14 14a2 2 0 100 4 2 2 0 000-4zM7.5 14.5 15 3M12.5 14.5 5 3',
   paste:'M6 4h8v13H6zM8 3h4v2H8z',save:'M4 3h10l3 3v11H4zM7 3v5h6V3M7 17v-5h7v5',open:'M2 6h6l2 2h8v9H2zM2 6V4h6',undo:'M7 7H13a4 4 0 0 1 0 8H8M7 7l3-3M7 7l3 3',
   set:'M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10 2v2M10 16v2M2 10h2M16 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M15.8 4.2l-1.4 1.4M5.6 14.4l-1.4 1.4'};
@@ -29690,7 +29702,7 @@ function ovMRow(it,i){if(it==='-')return'<hr>';if(!it)return'';
   return `<button data-i="${i}" role="${role}"${chk?` aria-checked="${!!it.check}"`:''}${it.kids?' aria-haspopup="menu" aria-expanded="false"':''}${it.danger?' class="dng"':''}${it.dis?' disabled':''}${tip}>${it.sw&&!it.ic?`<i class="swt${it.check?' on':''}"></i>`:it.ic?`<i class="mic">${it.ic}</i>`:it.check!==undefined?`<i class="ck${it.check?' on':''}" style="--c:${it.dot||'#ddd'}"></i>`:it.dot?`<i style="background:${it.dot}"></i>`:'<i></i>'}<span class="mlab">${esc(it.label)}${it.sub?`<small class="msub">${esc(it.sub)}</small>`:''}</span>${it.sw&&it.ic?`<i class="swt${it.check?' on':''}" style="margin-left:auto"></i>`:''}${it.kids?'<span class="ovchev" aria-hidden="true">›</span>':it.key?`<kbd>${it.key}</kbd>`:''}</button>`}
 /* the menu: command row under the head, then the list; separators that end up first, last or doubled are dropped */
 function ovMenuHTML(items,back){const cr=[];items.forEach((it,i)=>{if(it&&it.crow)cr.push(i)});
-  const crow=cr.length?`<div class="ovcrow" role="group" aria-label="Common actions">${cr.map(i=>{const it=items[i],chk=it.on!==undefined;return `<button data-i="${i}" role="${chk?'menuitemcheckbox':'menuitem'}"${chk?` aria-checked="${!!it.on}"`:''} aria-label="${esc(it.label)}" class="${it.danger?'dng':''}${it.on?' on':''}"${it.dis?' disabled':''} data-tip="${esc(it.label)}${it.key?' ('+esc(it.key)+')':''}${it.sub?'|'+esc(it.sub):''}">${ovMIcon(it.crow)}<span>${esc(it.crowL||it.label)}</span></button>`}).join('')}</div>`:'';
+  const crow=cr.length?`<div class="ovcrow" role="group" aria-label="Common actions">${cr.map(i=>{const it=items[i],chk=it.on!==undefined;return `<button data-i="${i}" role="${chk?'menuitemcheckbox':'menuitem'}"${chk?` aria-checked="${!!it.on}"`:''} aria-label="${esc(it.label)}" data-k="${esc(it.crow)}" class="${it.danger?'dng':''}${it.on?' on':''}"${it.dis?' disabled':''} data-tip="${esc(it.label)}${it.key?' ('+esc(it.key)+')':''}${it.sub?'|'+esc(it.sub):''}">${ovMIcon(it.crow)}<span>${esc(it.crowL||it.label)}</span></button>`}).join('')}</div>`:'';
   const L=[];if(back)L.push([1,`<button class="ovback" data-back role="menuitem"><span class="ovchev" aria-hidden="true">‹</span><span class="mlab">${esc(back)}</span></button>`],[0,'<hr>']);
   const swi=crow?items.findIndex(it=>it&&it.swatches):-1,sw=swi>=0?ovMRow(items[swi],swi):'';
   let placed=!crow;items.forEach((it,i)=>{if(it&&it.crow||i===swi)return;if(!placed&&!(it&&it.head)){L.push([2,crow]);if(sw)L.push([2,sw]);placed=true}L.push([it==='-'||(it&&it.g!==undefined&&!it.adv)?0:1,ovMRow(it,i)])});if(!placed){L.push([2,crow]);if(sw)L.push([2,sw])}
@@ -29715,7 +29727,7 @@ function ovMSub(i){const it=MENU[i];if(!it||!it.kids||!it.kids.length)return;con
 function ovMBack(){const p=OVM.stack.pop();if(!p)return false;MENU=p.items;ctxm.innerHTML=ovMenuHTML(MENU);if(!OVM.stack.length)ctxm.style.minWidth='';ovMFit();ovMFocus(ctxm.querySelector(`button[data-i="${p.i}"]`)||ovMFirst());return true}
 function ovMFit(){const r=ctxm.getBoundingClientRect(),z=ZOOM||1;if(r.bottom>innerHeight-6)ctxm.style.top=Math.max(4,(innerHeight-6-r.height)/z)+'px'}
 /* the APG keyboard */
-function ovMKey(e){if(ctxm.hidden)return;const k=e.key,L=ovMBtns();if(!L.length)return;const a=document.activeElement,cur=L.includes(a)?a:null;
+function ovMKey(e){if(ctxm.hidden)return;{const ai=document.activeElement;if(ai&&ai.tagName==='INPUT'&&ctxm.contains(ai)){if(e.key==='Escape'){e.preventDefault();OVM.ret=true;closeMenu()}e.stopImmediatePropagation();return}}const k=e.key,L=ovMBtns();if(!L.length)return;const a=document.activeElement,cur=L.includes(a)?a:null;
   const rows=[];for(const b of L){const r=ovMRowOf(b);if(!rows.length||rows[rows.length-1].r!==r)rows.push({r,b:[b]});else rows[rows.length-1].b.push(b)}
   const ri=cur?rows.findIndex(x=>x.b.includes(cur)):-1,stop=()=>{e.preventDefault();e.stopPropagation()};
   if(k==='ArrowDown'||k==='ArrowUp'){stop();const n=rows.length,j=ri<0?(k==='ArrowDown'?0:n-1):(ri+(k==='ArrowDown'?1:n-1))%n;ovMFocus(rows[j].b[0]);return}
