@@ -86,4 +86,39 @@ if '/*LGF-G*/' not in s:
     i=s.index(anchor)+len(anchor)
     s=s[:i]+'\n'+open(os.path.join(H,'lgf_g.js'),encoding='utf-8').read()+s[i:]
 
+if '/*LGF-H*/' not in s:
+    import re as _re
+    rep("TRY=S.tracks.map(t=>{const hh=V.th+((t.lanes","TRY=S.tracks.map(t=>{const hh=lgzTh(t)+((t.lanes")
+    rep("function tgRowH(t){return V.th+","function tgRowH(t){return lgzTh(t)+")
+    s,n=_re.subn(r"TRY\[([\w.]+)\]\+V\.th",lambda m:"TRY["+m.group(1)+"]+lgzTh("+m.group(1)+")",s);print('TRY+V.th',n)
+    rep("const ly=yy-TRY[i]-V.th;","const ly=yy-TRY[i]-lgzTh(i);")
+    rep("if(y-AY+V.y-TRY[i]>=V.th)return{t,b,i,lane:1};","if(y-AY+V.y-TRY[i]>=lgzTh(i))return{t,b,i,lane:1};")
+    rep("function clipGeom(i,c){const y=AY+(TRY[i]??i*V.th)-V.y,top=lfClipTop(V.th),","function clipGeom(i,c){const _h=lgzTh(i),y=AY+(TRY[i]??i*V.th)-V.y,top=lfClipTop(_h),")
+    rep("return{x,y:y+2,w:c.len*V.ppb,h:V.th-5,top,by:y+2+top,bh:V.th-5-top}}","return{x,y:y+2,w:c.len*V.ppb,h:_h-5,top,by:y+2+top,bh:_h-5-top}}")
+    def seg(a,b,var,expr):
+        global s
+        assert s.count(a)==1,('seg',a[:60],s.count(a));i=s.index(a);j=s.index(b,i)+len(b);t=s[i:j]
+        k=t.index('{',t.index('=>'))+1;t=t[:k]+'const '+var+'='+expr+';'+t[k:].replace('V.th',var);s=s[:i]+t+s[j:]
+    seg("S.tracks.forEach((t,i)=>{const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY||HIDT.has(t))return;g.fillStyle=t.id===selT","dsH17Lane(g,y,w,V.th,DPX,LKG.hp)});","_h","lgzTh(t)")
+    seg("drawLanes(g,w,h);drawGroupLanes(g,w,h);S.tracks.forEach((t,i)=>{","if(t.kind==='audio')ltRecDraw(g,t,y)}});","_h","lgzTh(t)")
+    seg("function drawGroupLanes(g,w,h){S.tracks.forEach((t,i)=>{","\nfunction ","_h","lgzTh(t)")
+    seg("function drawXfades(g,w,h){S.tracks.forEach((t,i)=>{","\nfunction ","_h","lgzTh(t)")
+    rep("const cy=AY+(TRY[i]??i*V.th),y=cy-vy;if(y>h||y+V.th<AY)continue;","const _h=lgzTh(i),cy=AY+(TRY[i]??i*V.th),y=cy-vy;if(y>h||y+_h<AY)continue;")
+    rep("m.set(c.id,[cx,cy+2,cw,V.th-5,clipSig(t,c)","m.set(c.id,[cx,cy+2,cw,_h-5,clipSig(t,c)")
+    rep("uvR(R,x0-2,AY+TRY[gi]-V.y,a[2]+(x0-x)+4,V.th,","uvR(R,x0-2,AY+TRY[gi]-V.y,a[2]+(x0-x)+4,lgzTh(gi),")
+    rep("S.tracks.forEach((t,i)=>{if(t.clips.length||HIDT.has(t))return;const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY)return;uvR(R,X0,y,Math.min(w-X0,520),V.th,D,W,H)})","S.tracks.forEach((t,i)=>{if(t.clips.length||HIDT.has(t))return;const y=AY+TRY[i]-V.y,_h=lgzTh(t);if(y>h||y+_h<AY)return;uvR(R,X0,y,Math.min(w-X0,520),_h,D,W,H)})")
+    rep("function uvXClip(t,c,y,x0,ov,pk){const th=V.th,","function uvXClip(t,c,y,x0,ov,pk){const th=lgzTh(t),")
+    rep("const top=y+th+j*LH;lanes.push({y:top,h:LH,color:[0,0,0,.28]});","const top=y+lgzTh(t)+j*LH;lanes.push({y:top,h:LH,color:[0,0,0,.28]});")
+    rep("const y=TRY[i],tm=t.mute&&!t.solo,pm=PREVMAP&&(!PREVT||PREVT.has(t.id));","const y=TRY[i],th=lgzTh(t),tm=t.mute&&!t.solo,pm=PREVMAP&&(!PREVT||PREVT.has(t.id));")
+    rep("mix(V.th*16);mix(TOTH);","mix(V.th*16);mix(TOTH);h=gleStr(h,lgzKey());")
+    rep("AY+(TRY[z]??z*V.th)-V.y+V.th]}","AY+(TRY[z]??z*V.th)-V.y+lgzTh(z)]}")
+    rep("y=AY+TRY[i]-V.y;hh=V.th}","y=AY+TRY[i]-V.y;hh=lgzTh(i)}")
+    rep("y1:y0+V.th+((t.lanes&&t.lanes.length)||0)*LH","y1:y0+lgzTh(t)+((t.lanes&&t.lanes.length)||0)*LH")
+    s,n=_re.subn(r"(g\.rect\(X0\+\(a-V\.x\)\*V\.ppb,y\+2,Math\.max\(0,\(b-a\)\*V\.ppb\),)V\.th-5\)",r"\1lgzTh(t)-5)",s);print('rec tiles',n)
+    s,n=_re.subn(r"g\.drawImage\(T,x,y\+5,w,V\.th-11\)","g.drawImage(T,x,y+5,w,lgzTh(t)-11)",s);print('rec tiles2',n)
+    rep("paSet(hdrin,'--th',V.th+'px');","paSet(hdrin,'--th',V.th+'px');lgzHdr();")
+    anchor='/*LGF-G-END*/'
+    i=s.index(anchor)+len(anchor)
+    s=s[:i]+'\n'+open(os.path.join(H,'lgf_h.js'),encoding='utf-8').read()+s[i:]
+
 open(p,'w',encoding='utf-8').write(s);print('ok')

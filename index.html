@@ -6554,7 +6554,7 @@ for(const ty of['gesturestart','gesturechange','gestureend'])document.addEventLi
 function lfFar(){return clamp((V.ppb-12)/4,0,1)}
 function lfAutoLine(){return 1/((window.devicePixelRatio||1)*ZOOM)+.5*clamp((V.th-60)/90,0,1)+.5*clamp((V.th-240)/300,0,1)/* UV H8.1: a little more on very tall tracks */}
 function lfAutoDot(){const a=Math.min(clamp((V.th-42)/10,0,1),clamp((V.ppb-4)/4,0,1));return{r:clamp(1.5+(V.th-52)*.015,1.5,4.5)+(V.ppb>=32?1:0),a}}
-function clipGeom(i,c){const y=AY+(TRY[i]??i*V.th)-V.y,top=lfClipTop(V.th),st=PREVMAP&&(!PREVT||(S.tracks[i]&&PREVT.has(S.tracks[i].id)))?PREVMAP(c.start):c.start,x=X0+(st-V.x)*V.ppb;return{x,y:y+2,w:c.len*V.ppb,h:V.th-5,top,by:y+2+top,bh:V.th-5-top}}
+function clipGeom(i,c){const _h=lgzTh(i),y=AY+(TRY[i]??i*V.th)-V.y,top=lfClipTop(_h),st=PREVMAP&&(!PREVT||(S.tracks[i]&&PREVT.has(S.tracks[i].id)))?PREVMAP(c.start):c.start,x=X0+(st-V.x)*V.ppb;return{x,y:y+2,w:c.len*V.ppb,h:_h-5,top,by:y+2+top,bh:_h-5-top}}
 const envY=(G,v)=>G.by+3+(1-v)*(G.bh-6);
 const gainY=(G,gn)=>G.by+4+(6-gn)/30*(G.bh-8);
 function hexRGB(h){const n=parseInt(h.slice(1),16);return[n>>16,(n>>8)&255,n&255]}
@@ -6636,7 +6636,7 @@ function selClear(){SELR=null;SELCS.clear();dirty=true}
 /* task RSC: a one-line range is a cutting line (movable, cuts the clips it crosses on release, then disappears); a box has corner handles that stretch the clips inside */
 let CUTFX=null;
 function rsNarrow(R){return!!R&&(R.b1-R.b0<=.0626||(R.b1-R.b0)*V.ppb<6)}
-function rsCorner(x,y){const R=SELR;if(!R||rsNarrow(R)||x<X0||y<AY)return null;const r0=Math.min(R.r0,R.r1),r1=Math.max(R.r0,R.r1),xa=X0+(R.b0-V.x)*V.ppb,xb=X0+(R.b1-V.x)*V.ppb,ya=AY+TRY[r0]-V.y,yb=AY+TRY[r1]+V.th-V.y;for(const[n,cx,cy]of[['tl',xa,ya],['tr',xb,ya],['bl',xa,yb],['br',xb,yb]])if(Math.abs(x-cx)<=8&&Math.abs(y-cy)<=8)return n;return null}
+function rsCorner(x,y){const R=SELR;if(!R||rsNarrow(R)||x<X0||y<AY)return null;const r0=Math.min(R.r0,R.r1),r1=Math.max(R.r0,R.r1),xa=X0+(R.b0-V.x)*V.ppb,xb=X0+(R.b1-V.x)*V.ppb,ya=AY+TRY[r0]-V.y,yb=AY+TRY[r1]+lgzTh(r1)-V.y;for(const[n,cx,cy]of[['tl',xa,ya],['tr',xb,ya],['bl',xa,yb],['br',xb,yb]])if(Math.abs(x-cx)<=8&&Math.abs(y-cy)<=8)return n;return null}
 function inSelR(x,y){if(!SELR)return false;const i=trackAt(y-AY+V.y),b=V.x+(x-X0)/V.ppb;return i>=Math.min(SELR.r0,SELR.r1)&&i<=Math.max(SELR.r0,SELR.r1)&&(rsNarrow(SELR)?Math.abs(x-(X0+(SELR.b0-V.x)*V.ppb))<=6:b>=SELR.b0&&b<=SELR.b1)}
 function rsCutLine(){const R=SELR;if(!R||!rsNarrow(R))return;const r0=Math.min(R.r0,R.r1),r1=Math.max(R.r0,R.r1),b=R.b0,rows=rowsOf(r0,r1);if(!rows.some(t=>t.clips.some(c=>b>c.start+.01&&b<c.start+c.len-.01)))return;pushUndo();for(const t of rows)cutAt(t,b);SELR=null;CUTFX={b,r0,r1,t:performance.now()};dirty=true;changed(true)}
 function rsStretch(it,f,F){const c=it.c,o=it.o;c.start=F+(o.start-F)*f;c.len=o.len*f;c.off=(o.off||0)*f;if(o.notes)c.notes=o.notes.map(n=>({...n,s:n.s*f,l:n.l*f}));if(o.env){c.env={};for(const k in o.env)c.env[k]=o.env[k].map(q=>({...q,b:q.b*f}))}if(o.fi!=null)c.fi=o.fi*f;if(o.fo!=null)c.fo=o.fo*f;if(it.wp){if(f===1){if(o.warp)c.warp=JSON.parse(JSON.stringify(o.warp));else delete c.warp}else c.warp={mode:o.warp&&o.warp.mode,on:true,pts:it.wp.map(q=>({s:q.s,b:q.b*f}))}}}
@@ -6699,16 +6699,16 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   clampV();
   g.fillStyle=TH.bg;g.fillRect(0,0,w,h);
   const b0=V.x-X0/V.ppb,b1=V.x+(w-X0)/V.ppb;
-  const LKG=lkGrid(DPX);layoutRows();g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();/* track rows never paint above the arrangement top */S.tracks.forEach((t,i)=>{const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY||HIDT.has(t))return;g.fillStyle=t.id===selT?TH.laneSel:(i%2?TH.lane1:TH.lane0);g.fillRect(0,y,w,V.th);g.fillStyle=t.color+'55';g.fillRect(X0,y,2,V.th-1);if(LKG.rows&&V.th>=40){g.fillStyle=LKG.rowC;for(let r=1;r<4;r++)g.fillRect(X0,Math.round((y+V.th*r/4)*DPX)/DPX,w-X0,LKG.hp)}g.fillStyle=TH.sep;g.fillRect(0,Math.round((y+V.th)*DPX)/DPX-LKG.hp,w,LKG.hp);g.fillStyle=TH.gr?'rgba(255,255,255,.3)':'rgba(255,255,255,.05)';g.fillRect(0,Math.round((y+V.th)*DPX)/DPX,w,LKG.hp)/* task DS-A1 (T2): engraved */;if(t.id===selT)dsH17Lane(g,y,w,V.th,DPX,LKG.hp)});g.restore();
+  const LKG=lkGrid(DPX);layoutRows();g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();/* track rows never paint above the arrangement top */S.tracks.forEach((t,i)=>{const _h=lgzTh(t);const y=AY+TRY[i]-V.y;if(y>h||y+_h<AY||HIDT.has(t))return;g.fillStyle=t.id===selT?TH.laneSel:(i%2?TH.lane1:TH.lane0);g.fillRect(0,y,w,_h);g.fillStyle=t.color+'55';g.fillRect(X0,y,2,_h-1);if(LKG.rows&&_h>=40){g.fillStyle=LKG.rowC;for(let r=1;r<4;r++)g.fillRect(X0,Math.round((y+_h*r/4)*DPX)/DPX,w-X0,LKG.hp)}g.fillStyle=TH.sep;g.fillRect(0,Math.round((y+_h)*DPX)/DPX-LKG.hp,w,LKG.hp);g.fillStyle=TH.gr?'rgba(255,255,255,.3)':'rgba(255,255,255,.05)';g.fillRect(0,Math.round((y+_h)*DPX)/DPX,w,LKG.hp)/* task DS-A1 (T2): engraved */;if(t.id===selT)dsH17Lane(g,y,w,_h,DPX,LKG.hp)});g.restore();
   {const xs=X0+(0-V.x)*V.ppb,xe=X0+(Math.max(songEnd(),loopEnd())-V.x)*V.ppb;g.fillStyle='rgba(0,0,0,.42)';const xr=X0+arrW;/* only over the arrangement itself: under the track headers the arrangement looks the same everywhere, so no box shows above the first track or below Master */if(xe<xr)g.fillRect(Math.max(X0,xe),AY,xr-Math.max(X0,xe),h-AY);g.fillStyle='rgba(255,255,255,.08)';if(xe<xr&&xe>X0)g.fillRect(xe,AY,1,h-AY);/* the song start is a thin line, not a darker block, so the arrangement looks the same to the left of it */if(xs>X0&&xs<xr)g.fillRect(xs,AY,1,h-AY)}
   {const gk=(UI.gridB??30)/50*(TH.grk||1)*LKG.kd,G5=lkT().gl,fl=sigFlat(),o={b0,b1,ppb:V.ppb,x:b=>X0+(b-V.x)*V.ppb,bi:b=>fl?Math.floor(b/4+1e-9):barPos(b+1e-6).bar,bs:i=>fl?i*4:barStart(i),y:AY,h:h-AY,dpr:DPX,hp:LKG.hp,rgb:TH.gr||'255,255,255',flat:fl,sub:UI.subTicks!==false,ph:UI.bars4!==false?G5.phrase*gk:G5.beat*gk,bar:G5.beat*gk,beat:G5.beat*gk,six:G5.six*gk,a:G5.band*gk};/* task DS-A1 (L5): bands, then hairlines */lglGrid(g,o,w,h)}drawLoopLines(g,w,h);/* task LGL: behind the clips */
   
   const ey=AY+TOTH-V.y;if(ey<h){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,Math.max(AY,ey),w,h)}/* header column above the ruler line matches the empty arrangement below, so no grey strip */
   g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();g.font='12px Inter,system-ui,sans-serif';
-  drawLanes(g,w,h);drawGroupLanes(g,w,h);S.tracks.forEach((t,i)=>{const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY||HIDT.has(t))return;
-    if(!t.clips.length&&V.th>=30&&!(REC.on&&t.arm)){scLane(g,y,w);g.fillStyle=upHint()/* task UP2 */;g.fillText(t.kind==='return'?'Return track: other tracks send to it with their Send knobs (mixer)':t.kind==='group'?'Group: its tracks play through this bus':t.kind==='audio'?'Drop audio files here, or double-click to import':'Double-click to add a MIDI clip',X0+12,y+V.th/2+4)}
+  drawLanes(g,w,h);drawGroupLanes(g,w,h);S.tracks.forEach((t,i)=>{const _h=lgzTh(t);const y=AY+TRY[i]-V.y;if(y>h||y+_h<AY||HIDT.has(t))return;
+    if(!t.clips.length&&_h>=30&&!(REC.on&&t.arm)){scLane(g,y,w);g.fillStyle=upHint()/* task UP2 */;g.fillText(t.kind==='return'?'Return track: other tracks send to it with their Send knobs (mixer)':t.kind==='group'?'Group: its tracks play through this bus':t.kind==='audio'?'Drop audio files here, or double-click to import':'Double-click to add a MIDI clip',X0+12,y+_h/2+4)}
     for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const G=clipGeom(i,c);if(G.x>w||G.x+G.w<0)continue;if(PACR&&!paVis(G.x,G.y,G.w,G.h)){const e=CLC.get(c.id);if(e)e.u=FRN;continue}/* task PA 10: clipped away anyway */drawClipC(g,t,c,G,w)}
-    if(REC.on&&t.arm&&play.on&&!play.counting&&!ltPreNow()){const b=curDisp(),a=REC.b0<=b?REC.b0:loopA(),x0=X0+(a-V.x)*V.ppb;g.fillStyle='rgba(255,60,60,.18)';g.fillRect(x0,y+2,(b-a)*V.ppb,V.th-5);g.fillStyle='#ff4d4d';g.fillRect(x0,y+2,(b-a)*V.ppb,2);const ns=REC.notes.get(t.id)||[];g.fillStyle='rgba(255,200,200,.9)';for(const n of ns)g.fillRect(X0+(n.s-V.x)*V.ppb,y+V.th-8-((n.p%24)/24)*(V.th-14),Math.max(2,n.l*V.ppb),2);if(t.kind==='audio')ltRecDraw(g,t,y)}});
+    if(REC.on&&t.arm&&play.on&&!play.counting&&!ltPreNow()){const b=curDisp(),a=REC.b0<=b?REC.b0:loopA(),x0=X0+(a-V.x)*V.ppb;g.fillStyle='rgba(255,60,60,.18)';g.fillRect(x0,y+2,(b-a)*V.ppb,_h-5);g.fillStyle='#ff4d4d';g.fillRect(x0,y+2,(b-a)*V.ppb,2);const ns=REC.notes.get(t.id)||[];g.fillStyle='rgba(255,200,200,.9)';for(const n of ns)g.fillRect(X0+(n.s-V.x)*V.ppb,y+_h-8-((n.p%24)/24)*(_h-14),Math.max(2,n.l*V.ppb),2);if(t.kind==='audio')ltRecDraw(g,t,y)}});
   drawMasterLane(g,w,h);
   drawXfades(g,w,h);g.restore();drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
   const RCL=0;g.fillStyle=TH.ruler;g.fillRect(RCL,TY,Math.max(0,w-RCL),RUL);g.fillStyle=TH.bg;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);/* task LGF B: transparent strip *//* nothing at all is painted left of the song start */
@@ -6726,11 +6726,11 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(UI.tempoLane)drawTempoLane(g,w);if(NI_arcH())NI_arcDraw(g,w);
   g.save();uvGridClip(g,w,h);dsA1Ruler(g,w,b0,b1);
   drawLoopLabel(g,w);g.restore();g.restore();g.fillStyle='#25252c';g.fillRect(RCL,TY+RUL-LKG.hp,Math.max(0,w-RCL),LKG.hp);
-  if(SELR){const r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),x1=X0+(SELR.b0-V.x)*V.ppb,x2=X0+(SELR.b1-V.x)*V.ppb,y1=AY+TRY[r0]-V.y,y2=AY+TRY[r1]+V.th-V.y;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();if(rsNarrow(SELR)){g.strokeStyle=lkSel(.95);g.lineWidth=2;g.beginPath();g.moveTo(Math.round(x1)+.5,y1);g.lineTo(Math.round(x1)+.5,y2);g.stroke();g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText('Cutting line',x1+6,Math.max(y1,AY)+12)}else{g.fillStyle=lkSel(.12);g.fillRect(x1,y1,x2-x1,y2-y1);g.strokeStyle=lkSel(.95);g.lineWidth=1;g.strokeStyle=lkSel(.7);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));/* task LGF E: plainer range, no dashes, no beat label */if(!RS){g.fillStyle=lkSel(.9);for(const[hx,hy]of[[x1,y1],[x2,y1],[x1,y2],[x2,y2]])g.fillRect(Math.round(hx)-2,Math.round(hy)-2,4,4)}}g.restore()}
-  if(CUTFX){const a=performance.now()-CUTFX.t;if(a>=320)CUTFX=null;else{const p=Math.min(1,a/160),y1=AY+TRY[CUTFX.r0]-V.y,y2=AY+TRY[CUTFX.r1]+V.th-V.y,xx=Math.round(X0+(CUTFX.b-V.x)*V.ppb)+.5,ye=y1+(y2-y1)*p;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.globalAlpha=1-a/320;g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.moveTo(xx,y1);g.lineTo(xx,ye);g.stroke();g.fillStyle='#fff';g.fillRect(xx-2,ye-3,4,6);g.restore();dirty=true}}
+  if(SELR){const r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),x1=X0+(SELR.b0-V.x)*V.ppb,x2=X0+(SELR.b1-V.x)*V.ppb,y1=AY+TRY[r0]-V.y,y2=AY+TRY[r1]+lgzTh(r1)-V.y;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();if(rsNarrow(SELR)){g.strokeStyle=lkSel(.95);g.lineWidth=2;g.beginPath();g.moveTo(Math.round(x1)+.5,y1);g.lineTo(Math.round(x1)+.5,y2);g.stroke();g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText('Cutting line',x1+6,Math.max(y1,AY)+12)}else{g.fillStyle=lkSel(.12);g.fillRect(x1,y1,x2-x1,y2-y1);g.strokeStyle=lkSel(.95);g.lineWidth=1;g.strokeStyle=lkSel(.7);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));/* task LGF E: plainer range, no dashes, no beat label */if(!RS){g.fillStyle=lkSel(.9);for(const[hx,hy]of[[x1,y1],[x2,y1],[x1,y2],[x2,y2]])g.fillRect(Math.round(hx)-2,Math.round(hy)-2,4,4)}}g.restore()}
+  if(CUTFX){const a=performance.now()-CUTFX.t;if(a>=320)CUTFX=null;else{const p=Math.min(1,a/160),y1=AY+TRY[CUTFX.r0]-V.y,y2=AY+TRY[CUTFX.r1]+lgzTh(CUTFX.r1)-V.y,xx=Math.round(X0+(CUTFX.b-V.x)*V.ppb)+.5,ye=y1+(y2-y1)*p;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.globalAlpha=1-a/320;g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.moveTo(xx,y1);g.lineTo(xx,ye);g.stroke();g.fillStyle='#fff';g.fillRect(xx-2,ye-3,4,6);g.restore();dirty=true}}
   thUnder(g,w,h);if(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))ARRWH=null;else arrSnap();arrPH(g,w,h);tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,w);clipCacheSweep();
   const hc=paDomQ(document,'#hdrcol');paSet(hc,'top',TY+'px');/* task PA 3 */{const capH=18,top0=(AY-TY)-capH-V.y,ch=ascHcH(hc,h),nT=S.tracks.length,bot=(AY-TY)-V.y+ascAddY(),gt0=(AY-TY)-capH,gt=clamp(top0+capH,0,ch),gb=clamp(Math.min(bot,(AY-TY)-V.y+TOTH),0,Math.max(0,ch-(BY||0)))/* the header glass stops where the device panel begins: glass under glass means both are recalculated and each change in one drags the other along */,gl=paDomQ(document,'#hglass'),cp=paDomQ(hc,'.cap');paSet(gl,'top',gt+'px');paSet(gl,'height',Math.max(0,gb-gt)+'px');paSet(gl,'display',gb-gt>1?'':'none');HGR.t=TY+gt;HGR.b=TY+gb;HGR.on=gb-gt>1;try{if(GB.on)gbClip()}catch(e){}paSet(cp,'top',top0+'px');const hid=top0+capH<=0;paSet(cp,'display',hid?'none':'');paSet(cp,'clip-path',top0<0?`inset(${-top0}px 0 0 0)`:'')}
-  {const tp=(AY-TY)+'px';if(hdrin.style.top!==tp)hdrin.style.top=tp}  {const dp=(window.devicePixelRatio||1)*ZOOM;paSet(hdrin,'transform',`translate3d(0,${(-Math.round(V.y*dp)/dp).toFixed(3)}px,0)`)}if(!(UV&&UV.hold&&uvHdrPose())){/* UV-1 (S13): laid out at rest only */paSet(hdrin,'--th',V.th+'px');{const m=mshOf();paSet(hdrin,'--msh',m+'px');{const mh=paDomQ(hdrin,'.mhdr');if(mh)paSet(mh,'top',(TOTH+MSY0)+'px')}hdrin.classList.toggle('mcomp',m<64);hdrin.classList.toggle('mtiny',m<38)}paSet(hdrin,'--lh',LH+'px');paSet(hdrin,'--mh',Math.max(4,V.th-7)+'px');hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('lh2',LH>=28);hdrin.classList.toggle('huge',V.th>=150);hdrin.classList.toggle('small',V.th<70);hdrin.classList.toggle('noaut',V.th<88);hdrin.classList.toggle('tiny',V.th<46);hdrin.classList.toggle('micro',V.th<28);hdrin.classList.toggle('nano',V.th<21);}if(UI.collAll&&Math.abs(V.th-(UI.collTh||0))>3)UI.collAll=false;{const b=document.getElementById('bColl');if(b){const c=!!UI.collAll;if(b.classList.contains('on')!==c)b.classList.toggle('on',c)}}
+  {const tp=(AY-TY)+'px';if(hdrin.style.top!==tp)hdrin.style.top=tp}  {const dp=(window.devicePixelRatio||1)*ZOOM;paSet(hdrin,'transform',`translate3d(0,${(-Math.round(V.y*dp)/dp).toFixed(3)}px,0)`)}if(!(UV&&UV.hold&&uvHdrPose())){/* UV-1 (S13): laid out at rest only */paSet(hdrin,'--th',V.th+'px');lgzHdr();{const m=mshOf();paSet(hdrin,'--msh',m+'px');{const mh=paDomQ(hdrin,'.mhdr');if(mh)paSet(mh,'top',(TOTH+MSY0)+'px')}hdrin.classList.toggle('mcomp',m<64);hdrin.classList.toggle('mtiny',m<38)}paSet(hdrin,'--lh',LH+'px');paSet(hdrin,'--mh',Math.max(4,V.th-7)+'px');hdrin.classList.toggle('big',V.th>=92);hdrin.classList.toggle('lh2',LH>=28);hdrin.classList.toggle('huge',V.th>=150);hdrin.classList.toggle('small',V.th<70);hdrin.classList.toggle('noaut',V.th<88);hdrin.classList.toggle('tiny',V.th<46);hdrin.classList.toggle('micro',V.th<28);hdrin.classList.toggle('nano',V.th<21);}if(UI.collAll&&Math.abs(V.th-(UI.collTh||0))>3)UI.collAll=false;{const b=document.getElementById('bColl');if(b){const c=!!UI.collAll;if(b.classList.contains('on')!==c)b.classList.toggle('on',c)}}
 }
 
 function mapSongEnd(){let e=0;for(const t of S.tracks)for(const c of t.clips)e=Math.max(e,c.start+c.len);return Math.ceil(e)}
@@ -7392,11 +7392,11 @@ function layoutRows(){LH=uvLaneH();let y=0;HIDT=new WeakSet();const G=TG;if(G)tg
   for(const t of S.tracks)if(grpAnc(t).some(g=>g.fold))HIDT.add(t);
   if(G){let st=false;for(const t of S.tracks){const hd=HIDT.has(t),pv=G.hv.get(t.id);if(pv!==undefined&&pv!==hd){const a=G.f.get(t.id),now=performance.now(),k0=a?tgKAt(a,now):(pv?0:1);G.f.set(t.id,{k0,k1:hd?0:1,t0:now});st=true}G.hv.set(t.id,hd)}if(st)tgRun()}
   const an=G&&(G.f.size||G.m.size||G.p.size);if(an)G.now=performance.now();
-  TRY=S.tracks.map(t=>{const hh=V.th+((t.lanes&&t.lanes.length)||0)*LH;let r=y;if(an){const k=tgK(t);if(k!=null){HIDT.add(t);TGKV.set(t,k);y+=hh*k;return r}const o=tgOff(t);if(o){TGO.set(t,o);r+=o}}if(!HIDT.has(t))y+=hh;return r});TOTH=y}
+  TRY=S.tracks.map(t=>{const hh=lgzTh(t)+((t.lanes&&t.lanes.length)||0)*LH;let r=y;if(an){const k=tgK(t);if(k!=null){HIDT.add(t);TGKV.set(t,k);y+=hh*k;return r}const o=tgOff(t);if(o){TGO.set(t,o);r+=o}}if(!HIDT.has(t))y+=hh;return r});TOTH=y}
 function trackAt(yy){if(!TRY.length||TRY.length!==S.tracks.length)layoutRows();if(yy<0)return Math.floor(yy/V.th);for(let i=S.tracks.length-1;i>=0;i--)if(yy>=TRY[i]&&!HIDT.has(S.tracks[i]))return i;return 0}
-function laneAt(x,y){const yy=y-AY+V.y,i=trackAt(yy),t=S.tracks[i];if(!t||!t.lanes||!t.lanes.length)return null;const ly=yy-TRY[i]-V.th;if(ly<0)return null;const j=Math.floor(ly/LH);if(j>=t.lanes.length)return null;return{t,i,k:t.lanes[j],top:AY+TRY[i]+V.th+j*LH-V.y}}
+function laneAt(x,y){const yy=y-AY+V.y,i=trackAt(yy),t=S.tracks[i];if(!t||!t.lanes||!t.lanes.length)return null;const ly=yy-TRY[i]-lgzTh(i);if(ly<0)return null;const j=Math.floor(ly/LH);if(j>=t.lanes.length)return null;return{t,i,k:t.lanes[j],top:AY+TRY[i]+lgzTh(i)+j*LH-V.y}}
 function laneClip(t,b){return[...t.clips].reverse().find(c=>b>=c.start&&b<c.start+c.len)}
-function drawLanes(g,w,h){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;
+function drawLanes(g,w,h){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;
     g.fillStyle='rgba(0,0,0,.28)';g.fillRect(X0,top,w-X0,LH);g.fillStyle='rgba(255,255,255,.05)';g.fillRect(X0,top+LH-1,w-X0,1);g.fillStyle=t.color+'40';g.fillRect(X0,top,2,LH);
     if(k==='+')return;const LI=laneInfo(k),col=LI.col,vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),d=LI.def;g.fillStyle='rgba(255,255,255,.07)';g.fillRect(X0,Math.round(vy(d))+.5,w-X0,1);
     if(LI.id)paDrawLane(g,w,top,vy,LI,col);else for(const c of tlDraw(t,k)){const x0=X0+(c.start-V.x)*V.ppb,x1=x0+c.len*V.ppb;if(x1<X0||x0>w)continue;const pts=(c.env&&c.env[k])||[],off=c.envOff&&c.envOff[k];
@@ -8872,7 +8872,7 @@ function cpuPopFill(){const sr=ctx?ctx.sampleRate:0,bl=ctx&&ctx.baseLatency?Math
 
   $('#cpuRst').onclick=e=>{e.stopPropagation();CPU.drop=CPU.late=0;CPU.dropT=CPU.lateT=-9;CPU.pkMax=0;cpuPopFill()}}
 /* task RCC: track and lane resizing keeps the dragged row's centre where it is on screen (grows/shrinks at top and bottom) */
-function rccMid(a){layoutRows();const t=S.tracks[a.i];if(!t)return null;if(a.k==null)return TRY[a.i]+V.th/2;const j=(t.lanes||[]).indexOf(a.k);return j<0?null:TRY[a.i]+V.th+j*LH+LH/2}
+function rccMid(a){layoutRows();const t=S.tracks[a.i];if(!t)return null;if(a.k==null)return TRY[a.i]+lgzTh(a.i)/2;const j=(t.lanes||[]).indexOf(a.k);return j<0?null:TRY[a.i]+lgzTh(a.i)+j*LH+LH/2}
 function rccAt(i,k){const a={i,k};const m=rccMid(a);if(m==null)return null;a.s=m-V.y;return a}
 function rccKeep(a){if(!a)return;const m=rccMid(a);if(m==null)return;V.y=m-a.s;clampV()}
 /* --- track height drag: all tracks share one height --- */
@@ -9397,7 +9397,7 @@ let ad=null,lastEnv=null;
 const arrPt=e=>{const r=arr.getBoundingClientRect(),z=ZOOM;return{x:(e.clientX-r.left)/z,y:(e.clientY-r.top)/z}};
 function arrHit(x,y){
   const i=trackAt(y-AY+V.y),t=S.tracks[i],b=V.x+(x-X0)/V.ppb;
-  if(y<AY||!t)return{t:null,b,i};if(y-AY+V.y-TRY[i]>=V.th)return{t,b,i,lane:1};
+  if(y<AY||!t)return{t:null,b,i};if(y-AY+V.y-TRY[i]>=lgzTh(i))return{t,b,i,lane:1};
   if(x<X0||x>X0+arrW)return{t,b,i};
   for(const c of[...t.clips].reverse()){const G=clipGeom(i,c);if(x<G.x||x>G.x+G.w)continue;let zone='move',pt=null;
     if(zone==='move'&&G.bh>=18){const fi=G.x+(c.fi||0)*V.ppb,fo=G.x+G.w-(c.fo||0)*V.ppb,gy=gainY(G,c.gain||0);
@@ -12311,7 +12311,7 @@ function capDragMove(e){const D=CAPDRAG;if(!D)return;D.gh.style.left=e.clientX+1
 function capDragEnd(e){const D=CAPDRAG;if(!D)return;CAPDRAG=null;D.gh.remove();dirty=true;if(D.b==null)return;let t=D.t;
   if(!t){const src=D.C.src||S.tracks.find(x=>x.kind==='inst');pushUndo();t=mkTrack('inst',src&&src.inst?src.inst.preset:'saw',null);if(src&&src.inst)t.inst=JSON.parse(JSON.stringify(src.inst));t.name=(src?src.name:'Instrument')+' capture';S.tracks.splice(Math.min(D.row,S.tracks.length),0,t)}
   capInsert(D.C,t,D.b);toast(`Placed ${D.C.G.length} captured notes on ${t.name} at bar ${Math.floor(D.b/4)+1}.`,{track:t.id})}
-function drawCapGhost(g,w,h){const D=CAPDRAG;if(!D||D.b==null)return;const x=X0+(D.b-V.x)*V.ppb,wd=D.C.len*V.ppb;let y,hh;if(D.t){const i=S.tracks.indexOf(D.t);y=AY+TRY[i]-V.y;hh=V.th}else{y=AY+(D.row>=S.tracks.length?TOTH:TRY[D.row]||TOTH)-V.y;hh=V.th}
+function drawCapGhost(g,w,h){const D=CAPDRAG;if(!D||D.b==null)return;const x=X0+(D.b-V.x)*V.ppb,wd=D.C.len*V.ppb;let y,hh;if(D.t){const i=S.tracks.indexOf(D.t);y=AY+TRY[i]-V.y;hh=lgzTh(i)}else{y=AY+(D.row>=S.tracks.length?TOTH:TRY[D.row]||TOTH)-V.y;hh=V.th}
   g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();if(!D.t){g.fillStyle='rgba(62,207,142,.08)';g.fillRect(X0,y,w-X0,hh);g.fillStyle='rgba(62,207,142,.7)';g.font='600 11px Inter,system-ui,sans-serif';g.fillText('New track',X0+8,y+14)}
   g.fillStyle='rgba(62,207,142,.22)';g.fillRect(x,y+2,wd,hh-4);g.strokeStyle='#3ecf8e';g.setLineDash([5,4]);g.lineWidth=1.5;g.strokeRect(x+.5,y+2.5,wd-1,hh-5);g.setLineDash([]);
   const ps=D.C.notes.map(n=>n.p),lo=Math.min(...ps),hi=Math.max(...ps)+1;g.fillStyle='rgba(180,255,220,.85)';for(const n of D.C.notes)g.fillRect(x+n.s*V.ppb,y+4+(1-(n.p-lo+.5)/(hi-lo))*(hh-10),Math.max(2,n.l*V.ppb-1),2);g.restore()}
@@ -13236,7 +13236,7 @@ function busHdrs(){layoutRows();for(const h of hdrin.querySelectorAll('.hdr')){c
 {const _rh=renderHeaders;renderHeaders=function(){const r=_rh.apply(this,arguments);try{busHdrs()}catch(e){console.error(e)}return r}}
 hdrin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gfold]');if(!b)return;e.stopImmediatePropagation();const g=trkById(b.dataset.gfold);if(!g)return;g.fold=!g.fold;changed(true);dirty=true},true);
 /* the group lane shows a summary of the clips inside it */
-function drawGroupLanes(g,w,h){S.tracks.forEach((t,i)=>{if(t.kind!=='group'||HIDT.has(t))return;const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY)return;const ms=grpMembers(t,true).filter(m=>m.clips.length);if(!ms.length)return;const pad=4,bh=Math.max(2,Math.min(8,(V.th-pad*2)/ms.length-1));
+function drawGroupLanes(g,w,h){S.tracks.forEach((t,i)=>{const _h=lgzTh(t);if(t.kind!=='group'||HIDT.has(t))return;const y=AY+TRY[i]-V.y;if(y>h||y+_h<AY)return;const ms=grpMembers(t,true).filter(m=>m.clips.length);if(!ms.length)return;const pad=4,bh=Math.max(2,Math.min(8,(_h-pad*2)/ms.length-1));
   ms.forEach((m,j)=>{g.fillStyle=m.color;g.globalAlpha=t.fold?.85:.45;for(const c of m.clips){const x=X0+(c.start-V.x)*V.ppb,cw=c.len*V.ppb;if(x>w||x+cw<X0)continue;g.fillRect(Math.max(X0,x),y+pad+j*(bh+1),Math.min(cw,w-x),bh)}});g.globalAlpha=1})}
 /* ====== task TGF: groups read as a "map" (Ilja, 10 Dec): folding animates, member tracks sit indented inside a frame that wraps the group on the left,
    the group header looks like a folder tab, and any track can be grabbed and moved live (the others glide aside), into or out of a group ====== */
@@ -13245,7 +13245,7 @@ function tgEase(p){return 1-Math.pow(1-Math.min(1,Math.max(0,p)),3)}
 function tgKAt(a,now){return a.k0+(a.k1-a.k0)*tgEase((now-a.t0)/TG.D)}
 function tgK(t){const a=TG.f.get(t.id);if(!a)return null;if(TG.now-a.t0>=TG.D){TG.f.delete(t.id);return null}return tgKAt(a,TG.now)}
 function tgOff(t){const q=TG.p.get(t.id);if(q!=null)return q;const a=TG.m.get(t.id);if(!a)return 0;const p=(TG.now-a.t0)/TG.D;if(p>=1){TG.m.delete(t.id);return 0}return a.d0*(1-tgEase(p))}
-function tgRowH(t){return V.th+((t.lanes&&t.lanes.length)||0)*LH}
+function tgRowH(t){return lgzTh(t)+((t.lanes&&t.lanes.length)||0)*LH}
 function tgRun(){if(TG.raf)return;const f=()=>{TG.raf=0;try{if(TG.drag&&TG.drag.ev)tgAutoScroll(TG.drag)}catch(e){}layoutRows();tgApplyDom();dirty=true;if(TG.f.size||TG.m.size||TG.p.size)TG.raf=requestAnimationFrame(f);else{layoutRows();tgApplyDom()}};TG.raf=requestAnimationFrame(f)}
 /* the frame of each open group: from under its header to the end of its last shown track (content y) */
 function tgSpans(){const out=[],ix=new Map();S.tracks.forEach((t,i)=>ix.set(t,i));const dr=TG.drag&&TG.drag.ids;
@@ -13369,13 +13369,13 @@ function xfadeSync(){for(const t of S.tracks){if(t.kind!=='audio')continue;const
   for(let i=0;i<cs.length;i++){const a=cs[i],ae=a.start+a.len;for(let j=i+1;j<cs.length;j++){const b=cs[j];if(b.start>=ae-1e-4)break;if(b.start+b.len<=ae+1e-4)continue;const ov=+(ae-b.start).toFixed(5);
     if(!a.fo||a.xo===a.fo){a.fo=ov;a.xo=ov;a.foc=.5}sO.add(a);if(!b.fi||b.xi===b.fi){b.fi=ov;b.xi=ov;b.fic=.5}sI.add(b);break}}
   for(const c of t.clips){if(c.xo!=null&&!sO.has(c)){if(c.fo===c.xo){c.fo=0;delete c.foc}delete c.xo}if(c.xi!=null&&!sI.has(c)){if(c.fi===c.xi){c.fi=0;delete c.fic}delete c.xi}}}}
-function drawXfades(g,w,h){S.tracks.forEach((t,i)=>{if(t.kind!=='audio'||HIDT.has(t))return;const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY)return;const cs=t.clips.filter(c=>!c.notes&&!c.mute).sort((a,b)=>a.start-b.start);
+function drawXfades(g,w,h){S.tracks.forEach((t,i)=>{const _h=lgzTh(t);if(t.kind!=='audio'||HIDT.has(t))return;const y=AY+TRY[i]-V.y;if(y>h||y+_h<AY)return;const cs=t.clips.filter(c=>!c.notes&&!c.mute).sort((a,b)=>a.start-b.start);
   for(let k=0;k<cs.length;k++){const a=cs[k],ae=a.start+a.len;for(let j=k+1;j<cs.length;j++){const b=cs[j];if(b.start>=ae)break;if(b.start+b.len<=ae)continue;const x0=X0+(b.start-V.x)*V.ppb,x1=X0+(ae-V.x)*V.ppb;if(x1<X0||x0>w||x1-x0<3)break;
-    const top=y+15,bot=y+V.th-3,H=bot-top;g.save();g.beginPath();g.rect(Math.max(X0,x0),y,x1-x0,V.th);g.clip();g.fillStyle='rgba(8,9,12,.35)';g.fillRect(x0,top,x1-x0,H);
+    const top=y+15,bot=y+_h-3,H=bot-top;g.save();g.beginPath();g.rect(Math.max(X0,x0),y,x1-x0,_h);g.clip();g.fillStyle='rgba(8,9,12,.35)';g.fillRect(x0,top,x1-x0,H);
     const kO=fadeK(a.foc),kI=fadeK(b.fic),fiS=a.start+a.len-(a.fo||0);g.lineWidth=1.6;
     g.strokeStyle=a.xo!=null?'rgba(255,255,255,.9)':'rgba(255,255,255,.6)';g.beginPath();for(let s=0;s<=24;s++){const u=s/24,bb=b.start+u*(ae-b.start),f=a.fo?Math.pow(Math.max(0,Math.min(1,(ae-bb)/a.fo)),kO):1;const xx=X0+(bb-V.x)*V.ppb,yy=bot-f*H;s?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke();
     g.strokeStyle='#ffd27a';g.beginPath();for(let s=0;s<=24;s++){const u=s/24,bb=b.start+u*(ae-b.start),f=b.fi?Math.pow(Math.max(0,Math.min(1,(bb-b.start)/b.fi)),kI):1;const xx=X0+(bb-V.x)*V.ppb,yy=bot-f*H;s?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke();
-    if(x1-x0>26&&V.th>=34){g.fillStyle='rgba(255,255,255,.8)';g.font='600 8px Inter,system-ui,sans-serif';g.fillText('X-FADE',x0+3,top+9)}g.restore();break}}})}
+    if(x1-x0>26&&_h>=34){g.fillStyle='rgba(255,255,255,.8)';g.font='600 8px Inter,system-ui,sans-serif';g.fillText('X-FADE',x0+3,top+9)}g.restore();break}}})}
 /* ---------- controller lanes: pitch bend and CC (MIDI clips) ---------- */
 let CAPTS=null;
 const CCK=[['vel','Velocity','#cfd3db'],['pb','Pitch bend','#ff7ac8'],['1','Mod wheel · CC1','#4cc9f0'],['11','Expression · CC11','#3ecf8e'],['7','Volume · CC7','#f5c84c'],['10','Pan · CC10','#ff9a3c'],['74','Brightness · CC74','#b583ff']];
@@ -25517,14 +25517,14 @@ function gleCol(c){let v=GLC.get(c);if(v)return v;if(!GLCX)GLCX=document.createE
 function gleStr(h,s){s=String(s);for(let i=0;i<s.length;i++)h=(Math.imul(h^s.charCodeAt(i),0x9E3779B1)+0x7F4A7C15)|0;return h}
 /* one number that changes whenever the rectangle list would: tracks, rows, clips, colours, mute, selection, theme. One pass over the clips, no texts made. */
 function gleSig(){let h=0x2545F491;const mix=x=>{h=(Math.imul(h^(x|0),0x9E3779B1)+0x7F4A7C15)|0},P=phCfg();
-  mix(V.th*16);mix(TOTH);mix(UI.clipA??60);mix(UI.lite?1:2);mix(S.tracks.length);mix(Math.max(songEnd(),loopEnd())*256);mix(BOOTF==null?-1:BOOTF*4096);mix(P.w*16);
+  mix(V.th*16);mix(TOTH);h=gleStr(h,lgzKey());mix(UI.clipA??60);mix(UI.lite?1:2);mix(S.tracks.length);mix(Math.max(songEnd(),loopEnd())*256);mix(BOOTF==null?-1:BOOTF*4096);mix(P.w*16);
   h=gleStr(h,P.c);h=gleStr(h,TH.bg);h=gleStr(h,TH.lane0);h=gleStr(h,TH.lane1);h=gleStr(h,TH.laneSel);h=gleStr(h,(TH.cmix||'')+'|'+(TH.hd||'')+'|'+(TH.hdk??''));
   for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(HIDT.has(t)){mix(-7);continue}mix(TRY[i]);mix(t.id===selT?5:6);mix(t.mute&&!t.solo?3:4);h=gleStr(h,t.color);
     const pm=PREVMAP&&(!PREVT||PREVT.has(t.id));for(const c of t.clips){mix((pm?PREVMAP(c.start):c.start)*1024);mix(c.len*1024);mix((c.mute?1:0)|(c.id===selC||SELCS.has(c.id)?2:0))}}
   return h}
 /* the rectangle list, from the same values drawArr and drawClip use. Clip x and width are in beats and y in the unscrolled track stack, so scroll and zoom never need a new list. */
 function gleBuild(){const lanes=[],clips=[],CA=(UI.clipA??60)/100*dsBody(),DS3=dsAC3(),th=V.th,top=lfClipTop(th),BIG=1e6,dk=[8/255,9/255,12/255];
-  for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(HIDT.has(t))continue;const y=TRY[i],tm=t.mute&&!t.solo,pm=PREVMAP&&(!PREVT||PREVT.has(t.id));
+  for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(HIDT.has(t))continue;const y=TRY[i],th=lgzTh(t),tm=t.mute&&!t.solo,pm=PREVMAP&&(!PREVT||PREVT.has(t.id));
     lanes.push({y,h:th,color:gleCol(t.id===selT?TH.laneSel:(i%2?TH.lane1:TH.lane0))});
     for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const mu=c.mute||tm,sel=c.id===selC||SELCS.has(c.id),col=mu?'#5b5f66':(TH.cmix?thMix(t.color):t.color),q=gleCol(col),x=pm?PREVMAP(c.start):c.start,a=mu?CA*.45:Math.min(1,CA+(sel?.12:0));
       /* body: the dark underlay and the colour on top of it, worked out as one rectangle */
@@ -28897,7 +28897,7 @@ function mdTrLabels(){const mk=(t,tip)=>{const u=document.createElement('span');
 /* ---- M3: the caliper ---- */
 function mdCalOn(){return typeof UI!=='object'||UI.mdCal!==false}
 function mdBarF(b){try{if(sigFlat())return b/4;const P=barPos(Math.max(0,b));return P.bar+P.inBar/P.len}catch(e){return b/4}}
-function mdRowsY(r0,r1){const a=Math.max(0,Math.min(r0,r1)),z=Math.min(S.tracks.length-1,Math.max(r0,r1));return[AY+(TRY[a]??a*V.th)-V.y,AY+(TRY[z]??z*V.th)-V.y+V.th]}
+function mdRowsY(r0,r1){const a=Math.max(0,Math.min(r0,r1)),z=Math.min(S.tracks.length-1,Math.max(r0,r1));return[AY+(TRY[a]??a*V.th)-V.y,AY+(TRY[z]??z*V.th)-V.y+lgzTh(z)]}
 function mdCalSpan(){if(!mdCalOn()||typeof S!=='object')return null;
   if(typeof ad!=='undefined'&&ad){const k=ad.k;
     if((k==='move'||k==='res'||k==='resl')&&ad.c&&ad.t&&ad.pushed){const i=S.tracks.indexOf(ad.t);if(i<0)return null;const G=clipGeom(i,ad.c),a=ad.c.start;return{a,b:a+ad.c.len,y0:G.y,y1:G.y+G.h,pos:true}}
@@ -31371,8 +31371,8 @@ function ltRecIn(k,seg,m){if(m.end){if(seg.done)seg.done();return}const d=m.d,n=
 /* drawn inside the red recording box of an armed audio track (lane A's arrangement, one call) */
 function ltRecDraw(g,t,y){const k=LTR.takes.find(q=>q.t===t);if(!k)return;const P=k.passes.get(LTR.cur);if(!P||!P.tiles.length)return;
  const pxc=256/k.sr*S.bpm/60*V.ppb,x0=X0+(P.org-V.x)*V.ppb,b=curDisp(),a=LTR.cur?loopA():LTR.Bs;
- g.save();g.beginPath();g.rect(X0+(a-V.x)*V.ppb,y+2,Math.max(0,(b-a)*V.ppb),V.th-5);g.clip();g.imageSmoothingEnabled=true;
- for(let i=0;i<P.tiles.length;i++){const T=P.tiles[i];if(!T)continue;const x=x0+i*1024*pxc,w=1024*pxc;if(x>X0+arrW||x+w<X0)continue;g.drawImage(T,x,y+5,w,V.th-11)}g.restore()}
+ g.save();g.beginPath();g.rect(X0+(a-V.x)*V.ppb,y+2,Math.max(0,(b-a)*V.ppb),lgzTh(t)-5);g.clip();g.imageSmoothingEnabled=true;
+ for(let i=0;i<P.tiles.length;i++){const T=P.tiles[i];if(!T)continue;const x=x0+i*1024*pxc,w=1024*pxc;if(x>X0+arrW||x+w<X0)continue;g.drawImage(T,x,y+5,w,lgzTh(t)-11)}g.restore()}
 function ltRecKey(){let n=0;try{for(const a of REC.notes.values())n+=a.length}catch(e){}const d=V.ppb*(DPX||1);return Math.round(curDisp()*d)+'|'+Math.round((LTR.lastB||0)*d)+'|'+n+'|'+LTR.cur}
 /* lane A's and lane O's playhead-only paths ask this instead of skipping every frame while recording */
 function ltRecFull(){return!!REC.on&&LTR.kNow!==LTR.k}
@@ -31569,7 +31569,7 @@ function ltTkPeaks(id){let P=LTK.pk.get(id);if(P)return P;const B=BUFS.get(id),b
  for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);for(let i=0;i<N;i++){let m=pk[i];const e=Math.min(n,(i+1)*512);for(let j=i*512;j<e;j++){const a=d[j]<0?-d[j]:d[j];if(a>m)m=a}pk[i]=m}}
  P={pk,sr:buf.sampleRate};LTK.pk.set(id,P);if(LTK.pk.size>24)LTK.pk.delete(LTK.pk.keys().next().value);return P}
 function ltTkDraw(g,w,h){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.tk||!t.lanes||HIDT.has(t))continue;const T=t.tk,Pk=ltTkPeaks(T.buf);
- t.lanes.forEach((key,j)=>{if(!/^tk:/.test(key))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;const ln=ltTkLane(t,key);
+ t.lanes.forEach((key,j)=>{if(!/^tk:/.test(key))return;const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;const ln=ltTkLane(t,key);
   g.fillStyle='rgba(0,0,0,.34)';g.fillRect(X0,top,w-X0,LH);g.fillStyle='rgba(255,255,255,.05)';g.fillRect(X0,top+LH-1,w-X0,1);g.fillStyle='#ff6b6b66';g.fillRect(X0,top,2,LH);if(!ln)return;
   const xa=X0+(T.a+ln.x0-V.x)*V.ppb,xb=X0+(T.a+ln.x1-V.x)*V.ppb;if(xb<X0||xa>w)return;const cy=top+LH/2,hh=LH/2-3;
   g.fillStyle='rgba(255,255,255,.045)';g.fillRect(xa,top+1,xb-xa,LH-2);
@@ -37085,9 +37085,9 @@ function uvSig(w,h){const L=typeof loopShow==='function'?loopShow():null,T=S.tra
   for(const t of T)o.push(t.id,t.color,t.mute,t.solo,t.kind,t.fold,t.lanes?t.lanes.join('/'):'',HIDT.has(t)?1:0,t.clips.length?1:0);return o.join('|')}
 /* the clips that can be on screen: id -> [x,y,w,h,signature] in content units (the box on screen is x-V.x*V.ppb, y-V.y) */
 function uvClips(w,h,vx,vy){const m=new Map(),T=S.tracks;
-  for(let i=0;i<T.length;i++){const t=T[i];if(HIDT.has(t))continue;const cy=AY+(TRY[i]??i*V.th),y=cy-vy;if(y>h||y+V.th<AY)continue;
+  for(let i=0;i<T.length;i++){const t=T[i];if(HIDT.has(t))continue;const _h=lgzTh(i),cy=AY+(TRY[i]??i*V.th),y=cy-vy;if(y>h||y+_h<AY)continue;
     for(const c of t.clips){const cx=X0+c.start*V.ppb,x=cx-vx*V.ppb,cw=c.len*V.ppb;if(x>w||x+cw<0)continue;
-      m.set(c.id,[cx,cy+2,cw,V.th-5,clipSig(t,c)+'|'+(c.id===selC||SELCS.has(c.id))+'|'+(c.id===hovC),!!c.notes,t])}}
+      m.set(c.id,[cx,cy+2,cw,_h-5,clipSig(t,c)+'|'+(c.id===selC||SELCS.has(c.id))+'|'+(c.id===hovC),!!c.notes,t])}}
   return m}
 /* device-pixel rectangles, clipped to the canvas */
 function uvR(a,x,y,w,h,D,W,H){const x0=Math.max(0,Math.floor(x*D)),y0=Math.max(0,Math.floor(y*D)),x1=Math.min(W,Math.ceil((x+w)*D)),y1=Math.min(H,Math.ceil((y+h)*D));if(x1>x0&&y1>y0)a.push([x0,y0,x1-x0,y1-y0])}
@@ -37110,7 +37110,7 @@ function uvPrep(){const UAL=uvATake();UVT.last={mode:'full',dx:0,dy:0,rects:null
   /* clips that changed, appeared or went: their old box (where the kept picture now has it) and their new box, with the picture's margin */
   const P=5;let ch=0;const box=(a,vx,vy)=>{uvR(R,a[0]-vx*V.ppb-P,a[1]-vy-P,a[2]+2*P,a[3]+2*P,D,W,H);
     /* its bar in the lane of every group it plays through (drawn from the edge with its whole length when it starts left of it) */
-    let gt=a[6]&&grpOf(a[6]),k=0;while(gt&&k++<8){const gi=S.tracks.indexOf(gt);if(gi>=0&&!HIDT.has(gt)){const x=a[0]-vx*V.ppb,x0=Math.max(X0,x);uvR(R,x0-2,AY+TRY[gi]-V.y,a[2]+(x0-x)+4,V.th,D,W,H)}gt=grpOf(gt)}};
+    let gt=a[6]&&grpOf(a[6]),k=0;while(gt&&k++<8){const gi=S.tracks.indexOf(gt);if(gi>=0&&!HIDT.has(gt)){const x=a[0]-vx*V.ppb,x0=Math.max(X0,x);uvR(R,x0-2,AY+TRY[gi]-V.y,a[2]+(x0-x)+4,lgzTh(gi),D,W,H)}gt=grpOf(gt)}};
   for(const[id,a] of cl){const b=B.cl.get(id);if(b&&b[4]===a[4]&&b[0]===a[0]&&b[1]===a[1]&&b[2]===a[2])continue;ch++;box(a,V.x,V.y);if(b)box(b,pvx,pvy)}
   for(const[id,b] of B.cl)if(!cl.has(id)){ch++;box(b,pvx,pvy)}
   if(UAL)ch+=uvALanes(UAL,R,w,h,D,W,H);/* task UV H8 part 5: automation lanes that changed */
@@ -37135,9 +37135,9 @@ function uvPrep(){const UAL=uvATake();UVT.last={mode:'full',dx:0,dy:0,rects:null
     /* group lanes: a member clip that starts left of the edge has its bar drawn from the edge with the clip's whole length (lane A's drawGroupLanes), now or before */
     S.tracks.forEach((t,i)=>{if(t.kind!=='group'||HIDT.has(t))return;const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY)return;for(const m of grpMembers(t,true))for(const c of m.clips){const cw=c.len*V.ppb,xn=X0+(c.start-V.x)*V.ppb;if(xn<X0+1||X0+(c.start-B.vx)*V.ppb<X0+1){const a=Math.max(X0-2,Math.min(xn+cw,X0)-2);uvR(R,a,y,X0+cw+Math.abs(dxU)+3-a,V.th,D,W,H)}}});
     /* while playing, automation lanes can be written live: painted again */
-    if(play.on)S.tracks.forEach((t,i)=>{if(!t.lanes||!t.lanes.length||HIDT.has(t))return;const y=AY+TRY[i]+V.th-V.y;uvR(R,0,y,w,t.lanes.length*LH,D,W,H)});
+    if(play.on)S.tracks.forEach((t,i)=>{if(!t.lanes||!t.lanes.length||HIDT.has(t))return;const y=AY+TRY[i]+lgzTh(i)-V.y;uvR(R,0,y,w,t.lanes.length*LH,D,W,H)});
     /* empty tracks' hint text sits at the left edge */
-    S.tracks.forEach((t,i)=>{if(t.clips.length||HIDT.has(t))return;const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY)return;uvR(R,X0,y,Math.min(w-X0,520),V.th,D,W,H)})}
+    S.tracks.forEach((t,i)=>{if(t.clips.length||HIDT.has(t))return;const y=AY+TRY[i]-V.y,_h=lgzTh(t);if(y>h||y+_h<AY)return;uvR(R,X0,y,Math.min(w-X0,520),_h,D,W,H)})}
   /* worth it only when most of the picture is kept */
   const RR=uvDedup(R);R.length=0;R.push(...RR);const area=uvArea(R);if(area>W*H*UVT.maxF){UVT.why='area '+(area/W/H).toFixed(2);return null}
   g.save();g.setTransform(1,0,0,1,0,0);
@@ -38535,7 +38535,7 @@ function uvATake(){if(!UVA||!UVA.k.size)return null;const m=UVA.k;UVA.k=new Map(
 /* the touched lanes' boxes on screen (device px), for the tile cache's edit path; returns how many */
 function uvALanes(M,R,w,h,D,W,H){let n=0;const T=S.tracks;
   for(let i=0;i<T.length;i++){const t=T[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;
-    t.lanes.forEach((k,j)=>{const s=M.get(k);if(!s||!(s.has(null)||s.has(t)))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;uvR(R,X0,top,w-X0,LH,D,W,H);n++})}
+    t.lanes.forEach((k,j)=>{const s=M.get(k);if(!s||!(s.has(null)||s.has(t)))return;const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;uvR(R,X0,top,w-X0,LH,D,W,H);n++})}
   return n}
 /* paPrev without changed() and with the controls repainted at most 30 times a second (uvAEnd paints the last value) */
 /* the controls showing this parameter are found once per drag (the ones whose value changes when it is set) and only they are repainted */
@@ -38574,7 +38574,7 @@ function uvAMeasure(o){o=o||{};const A=uvAInit();if(A.meas)return Promise.resolv
         '  arrangement drawn: '+edit+' times only the changed lane, '+full+' times in full'+(shift?', '+shift+' scroll frames':'')+'\n';
       res(txt)};
     let phase=0;const step=now=>{if(phase===0){phase=1;requestAnimationFrame(step);return}
-      if(phase===1){const top=AY+TRY[i]+V.th-V.y;lh=LH;x0=X0+(4-V.x)*V.ppb+7;y0=top+LH/2;ev('pointerdown',x0,y0);phase=2;requestAnimationFrame(step);return}
+      if(phase===1){const top=AY+TRY[i]+lgzTh(i)-V.y;lh=LH;x0=X0+(4-V.x)*V.ppb+7;y0=top+LH/2;ev('pointerdown',x0,y0);phase=2;requestAnimationFrame(step);return}
       if(phase===2){phase=3;t0=now;last=now;n0={...UVT.n};requestAnimationFrame(step);return}
       if(now-t0>=secs*1000){fin();return}fr.push(now-last);last=now;k++;const ph=k*.11,q=PD&&PD.q,o2=q?q.b+','+q.v:'';
       ev('pointermove',x0+Math.min(300,arrW/3)+Math.min(260,arrW/4)*Math.sin(ph),y0+(lh/2-8)*Math.sin(ph*.7));if(q&&q.b+','+q.v!==o2)moved++;requestAnimationFrame(step)};
@@ -38661,7 +38661,7 @@ function uvABlockEnd(a){if(!a||!a.uvA||!a.uvA.length||!a.uvD)return;if(a.uvCl){f
 /* a plain right-drag box: the automation points inside it (Shift keeps what was selected) */
 function uvAMarq(R){const r=R.rect;if(!r)return;if(R.psb===undefined)R.psb=R.sh?{ids:uvASelIds(),set:new Set(PSEL.set)}:null;
   const set=new Set(R.psb?R.psb.set:[]),ids=new Set(R.psb?R.psb.ids:[]);
-  S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(!k.startsWith('p:'))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const id=k.slice(2);
+  S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(!k.startsWith('p:'))return;const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const id=k.slice(2);
     for(const q of(S.pauto||{})[id]||[]){const px=X0+(q.b-V.x)*V.ppb,py=top+3+(1-q.v)*(LH-6);if(px>=r.x0&&px<=r.x1&&py>=r.y0&&py<=r.y1){set.add(q);ids.add(id)}}})});
   const old=PSEL.set,same=old.size===set.size&&[...set].every(q=>old.has(q));UVAS.pt=0;if(same)return;
   for(const id of new Set([...uvASelIds(),...ids]))uvATouch('p:'+id);PSEL.set=set;PSEL.ids=ids.size?ids:null;PSEL.id=ids.size?[...ids][0]:PSEL.id}
@@ -38916,7 +38916,7 @@ function uvXLine(out,P,yf,col,a,lw,yb,fa){for(let i=1;i<P.length;i++){const b0=P
   if(db>1e-9){const n=Math.min(32,Math.max(1,Math.ceil(Math.abs(dy)/lw)));for(let k=0;k<n;k++){const x=b0+db*k/n,y=y0+dy*(k+.5)/n;out.push({x,y:y-lw/2,w:db/n,h:lw,color:col,alpha:a});if(fa&&yb>y)out.push({x,y,w:db/n,h:yb-y,color:col,alpha:fa})}}
   if(Math.abs(dy)>=6||db<=1e-9&&Math.abs(dy)>.5)out.push({x:b0,y:Math.min(y0,y1),w:lw,h:Math.abs(dy),color:col,alpha:a,mode:5})}}
 /* one clip's rectangles (absolute scene units) */
-function uvXClip(t,c,y,x0,ov,pk){const th=V.th,top=lfClipTop(th),by=y+2+top,bh=th-5-top,mu=c.mute||(t.mute&&!t.solo),col=mu?'#5b5f66':(TH.cmix?thMix(t.color):t.color),
+function uvXClip(t,c,y,x0,ov,pk){const th=lgzTh(t),top=lfClipTop(th),by=y+2+top,bh=th-5-top,mu=c.mute||(t.mute&&!t.solo),col=mu?'#5b5f66':(TH.cmix?thMix(t.color):t.color),
   inkS=TH.wave==='dark'?shade(col,-.74):shade(col,.42),key=x0+'|'+y+'|'+th+'|'+top+'|'+inkS+'|'+clipSig(t,c)+'|'+(ov?pk:'-')+'|'+UVX.wBars;let e=UVX.C.get(c.id);
   if(e&&e.key===key){UVX.n.hit++;e.u=UVX.n.build;return e.r}UVX.n.miss++;const r=[],ink=gleCol(inkS);
   if(c.notes&&c.notes.length&&bh-6>=2){const h=bh-6,yy=by+3;let lo=127,hi=0;for(const n of c.notes){if(n.p<lo)lo=n.p;if(n.p>hi)hi=n.p}const span=hi-lo+1,nh=Math.max(1,Math.min(5,h/span));
@@ -38934,7 +38934,7 @@ function uvXBuild(L){const t0=performance.now();UVX.n.build++;const ex=[],lanes=
   for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(HIDT.has(t))continue;const y=TRY[i],pm=PREVMAP&&(!PREVT||PREVT.has(t.id)),ov=!(t.lanes&&t.lanes.length);
     let pk='';if(ov&&S.pauto)for(const id of dsAutoIds(t)){const p=S.pauto[id];if(p&&p.length)pk+=id+':'+p.length+':'+p.map(q=>q.b+','+q.v+','+(q.c||0)+(q.s||'')).join(';')+'|'}
     for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const r=uvXClip(t,c,y,pm?PREVMAP(c.start):c.start,ov,pk);if(ex.length+r.length>UVX.max){cut++;continue}for(const q of r)ex.push(q)}
-    if(!ov)t.lanes.forEach((k,j)=>{const top=y+th+j*LH;lanes.push({y:top,h:LH,color:[0,0,0,.28]});if(/^tk:/.test(k)||k==='+')return;const LI=laneInfo(k),col=gleCol(LI.col),yf=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),lw=Math.max(UVX.lw,lfAutoLine()*1.5);
+    if(!ov)t.lanes.forEach((k,j)=>{const top=y+lgzTh(t)+j*LH;lanes.push({y:top,h:LH,color:[0,0,0,.28]});if(/^tk:/.test(k)||k==='+')return;const LI=laneInfo(k),col=gleCol(LI.col),yf=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),lw=Math.max(UVX.lw,lfAutoLine()*1.5);
       if(LI.id){if(LI.pts.length)uvXLine(ex,uvXPoly(LI.pts,LI.def,0,end),yf,col,LI.off?.35:1,lw,top+LH,LI.off?.04:.11)}
       else for(const c of t.clips){const p=c.env&&c.env[k];if(!p||!p.length)continue;const x0=pm?PREVMAP(c.start):c.start,off=c.envOff&&c.envOff[k];uvXLine(ex,uvXPoly(p,LI.def,0,c.len).map(q=>[x0+q[0],q[1]]),yf,col,off?.35:1,lw,top+LH,off?.04:.11)}})}
   if(UVX.C.size>64)for(const[k,e] of UVX.C)if(e.u!==UVX.n.build)UVX.C.delete(k);
@@ -39158,7 +39158,7 @@ function uvEwPaint(){try{uvEwPaint1()}catch(e){console.error('task UV EV1',e)}}
 function uvEwPaint1(){const on=uvEwOpen(),hv=!on&&UVEW.hov;let el=UVEW.el;if(!on&&!hv){if(el&&!el.hidden)el.hidden=true;return}el=uvEwLayer();if(!el)return;
   let k,ids;if(on){k=ENVW.k;ids=new Set(UVEW.ids.length?UVEW.ids:[ENVW.c.id])}else{k=hv.k;ids=new Set(hv.ids)}
   const a=document.getElementById('arr'),R=[];if(!TRY.length||TRY.length!==S.tracks.length)layoutRows();
-  S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;for(const c of t.clips){if(!ids.has(c.id))continue;const G=clipGeom(i,c),y0=AY+TRY[i]-V.y;R.push({x:G.x,y:G.y,w:G.w,h:G.h,y1:y0+V.th+((t.lanes&&t.lanes.length)||0)*LH,ly:y0+V.th,lh:((t.lanes&&t.lanes.length)||0)*LH})}});
+  S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;for(const c of t.clips){if(!ids.has(c.id))continue;const G=clipGeom(i,c),y0=AY+TRY[i]-V.y;R.push({x:G.x,y:G.y,w:G.w,h:G.h,y1:y0+lgzTh(t)+((t.lanes&&t.lanes.length)||0)*LH,ly:y0+V.th,lh:((t.lanes&&t.lanes.length)||0)*LH})}});
   if(!R.length){el.hidden=true;return}
   const W=arrW,H=Math.max(0,a.clientHeight-AY-(BY||0));Object.assign(el.style,{left:a.offsetLeft+X0+'px',top:a.offsetTop+AY+'px',width:W+'px',height:H+'px'});el.style.setProperty('--c',dsAutoCol(k));
   el.classList.toggle('pv',!on);el.classList.toggle('hot',on&&UVEW.inWin);
@@ -44031,7 +44031,7 @@ function ftF7Put(t,P){const a=FTF7.a,L=FTF7.L,T0=t.tk;let T;
   if(sel&&first)selC=first.id;changed(true);ltTkBump()}}
 /* the notes of each note take in its lane row (drawn with the arrangement, nothing per frame) */
 function ftF7Draw(g,w,h){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i],T=t.tk;if(!T||!T.midi||!t.lanes||HIDT.has(t))continue;let lo=127,hi=0;for(const p of T.P)for(const n of p.n){if(n.p<lo)lo=n.p;if(n.p>hi)hi=n.p}const rg=Math.max(6,hi-lo);
- t.lanes.forEach((key,j)=>{if(!/^tk:/.test(key))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;const ln=ltTkLane(t,key);if(!ln)return;const used=T.comp.filter(s=>s.k===ln.k);
+ t.lanes.forEach((key,j)=>{if(!/^tk:/.test(key))return;const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;const ln=ltTkLane(t,key);if(!ln)return;const used=T.comp.filter(s=>s.k===ln.k);
   for(const pass of[0,1]){g.fillStyle=pass?'rgba(255,240,240,.92)':'rgba(200,200,210,.4)';for(const n of ln.n){const u=used.some(s=>n.s>=s.x0-1e-9&&n.s<s.x1-1e-9);if(u!==!!pass)continue;const x=X0+(T.a+n.s-V.x)*V.ppb;if(x>w)continue;const ww=Math.max(2,n.l*V.ppb);if(x+ww<X0)continue;
    const y=top+LH-5-((n.p-lo)/rg)*(LH-19);g.fillRect(Math.max(X0,x),Math.round(y),ww-Math.max(0,X0-x),2)}}})}}
 {const _td=ltTkDraw;ltTkDraw=function(g,w,h){const r=_td.apply(this,arguments);try{ftF7Draw(g,w,h)}catch(e){}return r}}
@@ -45908,7 +45908,7 @@ arr.addEventListener('contextmenu',fts4Ctx,true);
 function fts4Cmd(){const r=fts4Range();if(!r){toast('Draw a time range first (Alt + right-drag over the clips), then open a parameter lane on a track.');return false}
   const a=SELR?Math.min(SELR.r0,SELR.r1):0,z=SELR?Math.max(SELR.r0,SELR.r1):S.tracks.length-1;
   for(let i=a;i<=z;i++){const t=S.tracks[i];if(!t||!t.lanes)continue;const j=t.lanes.findIndex(k=>k.startsWith('p:'));if(j<0)continue;const bb=arr.getBoundingClientRect(),
-    x=clamp(X0+((r.a+r.b)/2-V.x)*V.ppb,X0+10,bb.width-10),y=clamp(AY+TRY[i]+V.th+j*LH-V.y+LH/2,AY+4,bb.height-4);fts4Menu(bb.left+x,bb.top+y,t.lanes[j].slice(2),r);return true}
+    x=clamp(X0+((r.a+r.b)/2-V.x)*V.ppb,X0+10,bb.width-10),y=clamp(AY+TRY[i]+lgzTh(i)+j*LH-V.y+LH/2,AY+4,bb.height-4);fts4Menu(bb.left+x,bb.top+y,t.lanes[j].slice(2),r);return true}
   toast('Open a parameter lane on a track in the range first (the lane button on the track).');return false}
 try{SCA.push({id:'auto.range',g:'edit',l:'Draw automation over the range (fade, swell, dip, hold)',d:'',ic:'M3 15C7 15 8 5 17 5',run:fts4Cmd});SCM.set('auto.range',SCA[SCA.length-1])}catch(e){}
 FT_HOOKS.rangeDraw={kinds:FTS4_KINDS,draw:fts4Draw,range:fts4Range};
@@ -46424,6 +46424,30 @@ function lgmSet(row,txt,tk){if(!row)return;const v=row.lastChild;if(v.textConten
 try{lgmMount()}catch(e){}
 try{SCA.push({id:'view.midiio',g:'view',l:'MIDI In / Out display on or off',ic:'M2 8h4M10 8h4M6 5v6M10 5v6',run:()=>{UI.lgmio=UI.lgmio===false;saveUI();if(UI.lgmio===false){if(LGM.el){LGM.el.remove();LGM.el=null}}else lgmMount()}});SCM.set('view.midiio',SCA[SCA.length-1])}catch(e){}
 /*LGF-G-END*/
+/*LGF-H*/
+/* task LGF H (Ilja, 12 Dec): auto track zoom like Logic. With the button on (UI.lgz), the selected track opens tall and the others
+   keep their height. lgzTh(track or row index) is that row's height; everything that lays out, draws or hit-tests a track row asks
+   it instead of V.th (rows, clips, lanes, headers, the tile and glass engines). No loop or timer: the header row is sized when the
+   arrangement lays out its headers (one key compare per frame). */
+function lgzTh(x){const b=V.th;if(UI.lgz!==true||UI.collAll||selT==null)return b;const t=typeof x==='number'?S.tracks[x]:x;if(!t||t.id!==selT)return b;
+  return Math.max(b,Math.round(Math.min(Math.max(b*2.2,150),Math.max(b,(laneH>0?laneH:600)*.55),400)))}
+function lgzKey(){return UI.lgz===true&&!UI.collAll&&selT!=null?selT+'@'+lgzTh(S.tracks.findIndex(t=>t.id===selT)):''}
+function lgzHdr(){const k=lgzKey()+'|'+V.th,L=lgzHdr;if(L.k===k&&(!L.el||L.el.isConnected))return;L.k=k;
+  if(L.el){L.el.style.removeProperty('--th');L.el.style.removeProperty('--mh');L.el.classList.remove('lgzbig');L.el=null}
+  if(!k.startsWith('|')&&typeof hdrin!=='undefined'&&hdrin){const i=S.tracks.findIndex(t=>t.id===selT),h=lgzTh(i);if(h>V.th){const el=[...hdrin.children].find(e=>e.classList.contains('hdr')&&e.dataset&&e.dataset.id===String(selT));
+    if(el){el.style.setProperty('--th',h+'px');el.style.setProperty('--mh',Math.max(4,h-7)+'px');el.classList.add('lgzbig');L.el=el}}}}
+function lgzPaint(){const b=document.getElementById('bLgz');if(!b)return;const on=UI.lgz===true;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+  b.title=on?'Auto track zoom is on: the selected track opens tall. Click to turn off.':'Auto track zoom: the selected track opens tall, the others stay small'}
+function lgzSet(on){UI.lgz=!!on;saveUI();lgzHdr.k=null;layoutRows();clampV();dirty=true;lgzPaint();try{renderHeaders()}catch(e){}}
+function lgzMount(){if(document.getElementById('bLgz'))return;const hc=document.querySelector('#hdrcol .cap');if(!hc)return;const b=document.createElement('button');b.id='bLgz';b.type='button';b.setAttribute('aria-label','Auto track zoom');
+  b.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1.8" width="12" height="2.6" rx=".8" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="5.8" width="12" height="5.6" rx="1" fill="currentColor" opacity=".85"/><rect x="2" y="12.6" width="12" height="2.2" rx=".8" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
+  const s=document.getElementById('bSecs');if(s)s.after(b);else{const tn=[...hc.childNodes].find(n=>n.nodeType===3&&/Tracks/.test(n.textContent));if(tn)tn.after(b);else hc.prepend(b)}
+  b.addEventListener('pointerdown',e=>e.stopPropagation());b.addEventListener('click',e=>{e.stopPropagation();lgzSet(UI.lgz!==true)});lgzPaint()}
+{const st=document.createElement('style');st.textContent='#bLgz{position:relative;margin-left:4px;height:16px;width:20px;justify-content:center;display:inline-flex;vertical-align:middle;align-items:center;padding:0 3px;border-radius:5px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:#8a90a0;pointer-events:auto;cursor:pointer;z-index:3}#bLgz svg{width:12px;height:12px}#bLgz:hover{color:#d6dae3;background:rgba(255,255,255,.07)}#bLgz.on{color:#e8f1ff;border-color:rgba(255,255,255,.2);background:rgba(120,170,255,.16)}';document.head.appendChild(st)}
+setTimeout(lgzMount,0);setTimeout(lgzMount,1600);
+try{SCA.push({id:'view.autozoom',g:'view',l:'Auto track zoom (selected track opens tall)',ic:'M2 2h12M2 6h12v5H2zM2 14h12',run:()=>lgzSet(UI.lgz!==true)});SCM.set('view.autozoom',SCA[SCA.length-1])}catch(e){}
+/*LGF-H-END*/
+
 
 
 
@@ -51291,8 +51315,8 @@ try{const A=nbApi();if(A&&A.on)A.on(e=>{if(e&&e.ev==='rec')nbRecIn(e)})}catch(e)
 try{const _epN=ltErrPoll;ltErrPoll=function(){if(NBR.on&&typeof LTRE!=='undefined'){LTRE.d0=CPU.drop||0;LTRE.u0=urNow()}return _epN.apply(this,arguments)}}catch(e){}
 try{const _rdN=ltRecDraw;ltRecDraw=function(g,t,y){const k=NBR.on&&t&&NBR.k.get(String(t.id));if(!k)return _rdN.apply(this,arguments);
   const P=k.passes.get(k.cur);if(!P||!P.tiles.length)return;const pxc=256/k.sr*S.bpm/60*V.ppb,x0=X0+(P.org-V.x)*V.ppb,b=curDisp(),a=k.cur?loopA():k.G.Bs;
-  g.save();g.beginPath();g.rect(X0+(a-V.x)*V.ppb,y+2,Math.max(0,(b-a)*V.ppb),V.th-5);g.clip();g.imageSmoothingEnabled=true;
-  for(let i=0;i<P.tiles.length;i++){const T=P.tiles[i];if(!T)continue;const x=x0+i*1024*pxc,w=1024*pxc;if(x>X0+arrW||x+w<X0)continue;g.drawImage(T,x,y+5,w,V.th-11)}g.restore()}}catch(e){}
+  g.save();g.beginPath();g.rect(X0+(a-V.x)*V.ppb,y+2,Math.max(0,(b-a)*V.ppb),lgzTh(t)-5);g.clip();g.imageSmoothingEnabled=true;
+  for(let i=0;i<P.tiles.length;i++){const T=P.tiles[i];if(!T)continue;const x=x0+i*1024*pxc,w=1024*pxc;if(x>X0+arrW||x+w<X0)continue;g.drawImage(T,x,y+5,w,lgzTh(t)-11)}g.restore()}}catch(e){}
 try{const _rsN=recStart;recStart=function(){const A=nbApi(),aud=S.tracks.filter(t=>t.arm&&t.kind==='audio'),self=this,args=arguments;
   if(!(NBE.on&&NBE.ready&&A&&A.record&&aud.length&&!REC.on&&!NBR.on))return _rsN.apply(self,args);
   const ch=UI.inCh==='r'?[1]:UI.inCh==='l'?[0]:[0,1];NBR.on=true;NBR.k.clear();NBR.cnt={drop:0,disk:0,stall:0,input:0};NBR.names=aud.map(t=>t.name);
@@ -56892,7 +56916,7 @@ function ftF7bAfter(snap){const done=[];
 /* what each lane holds, in its row (drawn with the arrangement, nothing per frame) */
 function ftF7bDraw(g,w,h){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i],T=t.tk;if(!T||!T.ftB||!t.lanes||HIDT.has(t))continue;let lo=127,hi=0;
  for(const p of T.P)for(const q of p.cl)for(const n of q.notes||[]){if(n.p<lo)lo=n.p;if(n.p>hi)hi=n.p}const rg=Math.max(6,hi-lo);
- t.lanes.forEach((key,j)=>{if(!/^tk:/.test(key))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;const ln=ltTkLane(t,key);if(!ln)return;
+ t.lanes.forEach((key,j)=>{if(!/^tk:/.test(key))return;const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;const ln=ltTkLane(t,key);if(!ln)return;
   const used=T.comp.filter(s=>s.k===ln.k),inU=b=>used.some(s=>b>=T.a+s.x0-1e-9&&b<T.a+s.x1-1e-9),cy=top+LH/2,hh=LH/2-3;
   for(const q of ln.cl){const qa=T.a+q.start,xa=X0+(qa-V.x)*V.ppb,xb=X0+(qa+q.len-V.x)*V.ppb;if(xb<X0||xa>w)continue;
    g.fillStyle='rgba(255,255,255,.16)';g.fillRect(Math.max(X0,xa),top+LH-3,Math.min(w,xb)-Math.max(X0,xa),1);
@@ -61617,7 +61641,7 @@ function asmBoxTick(){ASMBOX.raf=0;const W=ASM.w;if(!W){if(ASMBOX.b)ASMBOX.b.sty
   if(W.rk==='bars'){const pk=pos+'|'+selC;if(W.phk===undefined)W.phk=pk;else if(W.phk!==pk){W.phk=pk;if(W.base)asmFree();asmRender()}}
   if(UI.asmBoxX===false){if(ASMBOX.b)ASMBOX.b.style.display='none';ASMBOX.k='';return}
   const t=W.ec?W.t:(paOwner(W.id)||W.t),key=W.ec?W.ek:'p:'+W.id,i=S.tracks.indexOf(t),j=t&&t.lanes?t.lanes.indexOf(key):-1;if(i<0||j<0||TRY[i]==null){if(ASMBOX.b)ASMBOX.b.style.display='none';ASMBOX.k='';return}
-  const r=asmRange(),k=[r.a,r.b,V.x,V.ppb,V.y,V.th,LH,TRY[i],j,AY,X0,arr.clientWidth,arr.clientHeight,W.id||W.ek].join('|');if(k===ASMBOX.k)return;ASMBOX.k=k;asmBoxMake();const B=ASMBOX.b,top=AY+TRY[i]+V.th+j*LH-V.y;
+  const r=asmRange(),k=[r.a,r.b,V.x,V.ppb,V.y,V.th,LH,TRY[i],j,AY,X0,arr.clientWidth,arr.clientHeight,W.id||W.ek].join('|');if(k===ASMBOX.k)return;ASMBOX.k=k;asmBoxMake();const B=ASMBOX.b,top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;
   const x0=X0+(r.a-V.x)*V.ppb,x1=X0+(r.b-V.x)*V.ppb,L=Math.max(X0,x0),R=Math.min(arr.clientWidth,x1),n=(r.b-r.a)/(barPos(0).len||4);
   if(x1<X0-3||x0>arr.clientWidth||top+LH<AY||top>arr.clientHeight){B.style.display='none';return}const col=asmCol(W),nn=Math.round(n*10)/10;
   B.style.cssText='display:block;left:'+L+'px;top:'+Math.max(top,AY)+'px;width:'+Math.max(3,R-L)+'px;height:'+(Math.min(top+LH,arr.clientHeight)-Math.max(top,AY))+'px;border-color:#7cc4ff;background:rgba(124,196,255,.1);--c:#7cc4ff;';
@@ -61788,7 +61812,7 @@ function tlPlace(out,k,top,w,K,dx){if(out.length===0)return;const D=lfAutoDot(),
         if(best)break}}
     if(best){H.x=best.x;H.y=best.y}if(!best&&H.bx0!==undefined&&H.bx1-H.bx0>=2*hw){H.x=clamp(H.x,H.bx0+hw,H.bx1-hw)}/* nowhere free: at least keep it in view */placed.push({x:H.x,y:H.y});
     if(TL.T&&TL.T.hkey===H.key){H.x=TL.T.hx;H.y=clamp(TL.T.hy+(TL.T.dy||0),top+8,top+LH-8)}}}
-function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
+function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
 /* handles only show while the pointer is over their clip (or lane, or the handle itself): TL.hv holds that one key (Ilja, 11 Dec) */
 function tlHv(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return null;const b=V.x+(x-X0)/V.ppb,Hs=tlLaneHs(LA.t,LA.k,LA.top,1e9);if(LA.k.startsWith('p:'))return Hs.length?Hs[0].key:null;
   const c=laneClip(LA.t,b);if(c)for(const H of Hs)if(H.c===c)return H.key;for(const H of Hs)if(Math.abs(x-H.x)<=14&&Math.abs(y-H.y)<=20)return H.key;return null}
@@ -61927,7 +61951,7 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   const keepOld=content?!(tc===E.c&&!(e&&e.altKey)):true,L0=keepOld?(tc.env&&tc.env[k]||[]):[],old=L0.length&&!content?tlBox(tc,k):null;
   const L=content?ins:[...L0.filter(q=>q.b<nb.s-1e-6||q.b>nb.e+1e-6),...ins].sort((p,q)=>p.b-q.b),box=old?{s:Math.min(old.s,nb.s),e:Math.max(old.e,nb.e)}:nb;
   const gone=L0.filter(q=>q.b>=nb.s-1e-6&&q.b<=nb.e+1e-6);E.plan.push({c:tc,L,box,nb,cov:L0.length&&!content?{by:tc.id,s:nb.s,e:nb.e,dots:gone.map(q=>Object.assign({},q)),ob:tc.envBox&&tc.envBox[k]?Object.assign({},tc.envBox[k]):null}:null});E.hit.add(tc);E.n=ins.length;E.rep=!content&&L0.some(q=>q.b>=nb.s-1e-6&&q.b<=nb.e+1e-6);/* an envelope already under the block gets replaced: shown live by the held block covering it (opaque), written only on drop */E.ap=ap;
-  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+V.th+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
+  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+lgzTh(it)+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
 
 function tlEnvDrop(E){for(const r of E.plan){r.c.env=r.c.env||{};r.c.env[E.k]=r.L;tlSetBox(r.c,E.k,r.box);if(r.cov)tlCovSet(r.c,E.k,[...tlCovGet(r.c,E.k),r.cov]);if(E.tt&&r.nb&&!E.content)tlCoverOthers(E.tt,r.c,E.k,r.nb)}tlEdSync(E.k);const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
 /* the held envelope is ONE light element (an inline SVG built once) moved by a transform from the pointer, plus one dashed outline for where it lands:
@@ -62007,7 +62031,7 @@ addEventListener('pointercancel',()=>{if(TL.W){const W=TL.W;TL.W=null;W.c.env[W.
 /* right-drag box (Ilja, 11 Dec): picks the dots of ONE automation, the one you are aiming at: the lane under the point where the drag started (if it has dots in the
    box), else the lane with most dots in it. Works on clip envelope lanes and parameter lanes; Shift adds to what was selected. The up/down handle then moves them. */
 uvAMarq=function(R){const r=R.rect;if(!r)return;if(R.tlb===undefined)R.tlb=R.sh?{p:new Set(PSEL.set),e:new Set(TL.sel),id:PSEL.id}:null;
-  const C=[],GM=tlGrpMap();S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(k==='+'||k.startsWith('tk:'))return;const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const D=tlD(k),vy=v=>top+3+D+(1-v)*(LH-6-D),dots=[],id=k.startsWith('p:')?k.slice(2):null;
+  const C=[],GM=tlGrpMap();S.tracks.forEach((t,i)=>{if(HIDT.has(t)||!t.lanes)return;t.lanes.forEach((k,j)=>{if(k==='+'||k.startsWith('tk:'))return;const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>r.y1||top+LH<r.y0)return;const D=tlD(k),vy=v=>top+3+D+(1-v)*(LH-6-D),dots=[],id=k.startsWith('p:')?k.slice(2):null;
     const test=(q,px)=>{const py=vy(q.v);if(px>=r.x0&&px<=r.x1&&py>=r.y0&&py<=r.y1)dots.push(q)};
     if(id){for(const q of(S.pauto||{})[id]||[])test(q,X0+(q.b-V.x)*V.ppb)}else{const gs=new Map();for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P){const n=dots.length;test(q,x0+q.b*V.ppb);if(dots.length>n){const g=GM.get(q);if(!gs.has(g))gs.set(g,[]);gs.get(g).push(q);dots.pop()}}}
       for(const[g,ds]of gs)C.push({t,k,id,dots:ds,g,sel:TL.es.has(g.split('|').slice(0,2).join('|')),start:R.y0>=top&&R.y0<top+LH});return}
@@ -62143,7 +62167,7 @@ function mlWith(fn){if(MLF.sw)return fn();let M=null;try{M=mlMerged()}catch(e){}
 function mlRep(P,L,len){const out=[];for(let o=0;o<len-1e-6;o+=L){const hi=Math.min(L,len-o);out.push({b:o,v:envAt(P,0,.5)});for(const q of P)if(q.b>0&&q.b<hi-1e-4)out.push(Object.assign({},q,{b:o+q.b,c:q.c||0}));out.push({b:o+hi-1e-4,v:envAt(P,hi-1e-4,.5)})}return out}
 {const _d=drawLanes;drawLanes=function(g,w,h){const sw=[];try{S.tracks.forEach((t,i)=>{if(!t.lanes||HIDT.has(t))return;t.lanes.forEach((k,j)=>{if(!MLE(k))return;for(const c of t.clips){const P=c.env&&c.env[k],L=c.envLoop&&+c.envLoop[k];if(!(L>0)||L>=c.len||!P||!P.length)continue;sw.push([c,k,P,i,j,L]);c.env[k]=mlRep(P,L,c.len)}})})}catch(e){}
   try{return _d.apply(this,arguments)}finally{for(const[c,k,P]of sw)c.env[k]=P;
-    try{for(const[c,k,P,i,j,L]of sw){const top=AY+TRY[i]+V.th+j*LH-V.y;if(top>h||top+LH<AY)continue;g.save();g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([2,3]);g.lineWidth=1;for(let o=L;o<c.len-1e-6;o+=L){const x=Math.round(X0+(c.start+o-V.x)*V.ppb)+.5;if(x<X0||x>w)continue;g.beginPath();g.moveTo(x,top+2);g.lineTo(x,top+LH-2);g.stroke()}g.restore()}}catch(e){}}}}
+    try{for(const[c,k,P,i,j,L]of sw){const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)continue;g.save();g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([2,3]);g.lineWidth=1;for(let o=L;o<c.len-1e-6;o+=L){const x=Math.round(X0+(c.start+o-V.x)*V.ppb)+.5;if(x<X0||x>w)continue;g.beginPath();g.moveTo(x,top+2);g.lineTo(x,top+LH-2);g.stroke()}g.restore()}}catch(e){}}}}
 /* the Envelopes window: rows for knob envelopes, ＋ to add one, and a loop length */
 function mlEnvAdd(t,c,id){if(!c.env)c.env={};const k='e:'+id;pushUndo();if(!c.env[k])c.env[k]=[];t.lanes=t.lanes||[];if(!t.lanes.includes(k))t.lanes=[...t.lanes,k];if(ENVW&&ENVW.c===c)ENVW.k=k;changed(false);try{renderHeaders()}catch(e){}renderEnvEditor();toast('Envelope for '+paLabel(id)+'. Pick a shape and Apply, or draw it in its lane.')}
 function mlEnvUI(){const w=$('#envWin');if(!w||!ENVW)return;const{t,c,k}=ENVW,evl=w.querySelector('.evl');if(!evl||evl.querySelector('.mleadd'))return;c.env=c.env||{};
