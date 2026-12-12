@@ -41,6 +41,7 @@ struct NoteEv { long frame = 0; int on = 1; int pitch = 60; double vel = 0.8; lo
 
 // an audio clip on a track (task NB, the bridge): a decoded buffer placed at a frame, from an offset, for a length
 struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<const std::vector<float>> L, R;
+    std::string src;   // task ARA stage 2: the sound file's name (an ARA audio source's id)
     std::shared_ptr<ClipEnv> env;   // task NB 1.25: the clip's envelopes (mix/clip_env.h), null when none drawn
     long fi = 0, fo = 0; float ki = 1, ko = 1;   // task NB, clip fades: lengths in frames, curve exponents (the page's fadeK)
     // the clip's level at frame r from its start: the fade in and the fade out, the lower one wins (as the web engine)
@@ -143,6 +144,7 @@ struct BusNode {
     int auxFind(size_t slot) const { for (size_t i = 0; i < aux.size(); i++) if (aux[i].slot == slot) return (int)i; return -1; }
     // ---- end task NB 0.84 ----
     std::vector<AClip> aclips;               // audio clips (task NB, the bridge); the track's source when it has no instrument
+    bool ara = false;                        // task ARA stage 2: an ARA plug-in on this track plays its clips (the clips command reloads instead)
     std::vector<ClipEnv> cenv;               // task NB 1.25: the MIDI clips' envelopes and fades (empty when none), sorted by start
     bool isSource() const { return inst || hasSrc || !aclips.empty(); }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
@@ -758,7 +760,7 @@ struct BusGraph {
     void renderQuantum(size_t pos, float* outL, float* outR) {
         const int Q = quantum;
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
-        ctx.currentFrame = (double)pos; tempoHere(pos);   // task NB tempo
+        ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
         for (int ni : topo) renderNode(ni, pos, w, ownL.data(), ownR.data(), monIn, true);
         mixMaster(Q, ownL.data(), ownR.data(), outL, outR);
     }
@@ -804,14 +806,14 @@ struct BusGraph {
     // them when it plays them, so the meters stay in time with the sound)
     void renderPlayback(size_t pos, const uint8_t* live) {
         float* w[8] = {pL.data(), pR.data(), ptL.data(), ptR.data(), pvL.data(), pvR.data(), psL.data(), psR.data()};
-        ctx.currentFrame = (double)pos; tempoHere(pos);   // task NB tempo
+        ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
         for (int ni : topo) if (!live[ni]) renderNode(ni, pos, w, ownL.data(), ownR.data(), nullptr, false);
     }
     // the live path's quantum: srcL/srcR already point at the queue for playback nodes and at oL/oR for live ones
     void renderLive(size_t pos, const uint8_t* live, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
         const int Q = quantum;
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
-        ctx.currentFrame = (double)pos; tempoHere(pos);   // task NB tempo
+        ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
         for (int ni : topo) {
             if (live[ni]) renderNode(ni, pos, w, srcL, srcR, monIn, true);
             else meterAdd(nodes[ni], srcL[ni], srcR[ni], Q);

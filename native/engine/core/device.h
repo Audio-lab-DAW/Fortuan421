@@ -58,6 +58,9 @@ struct RenderContext {
         operator double() const { return v(); }
         ThreadFrame& operator=(double d) { v() = d; return *this; }
     } currentFrame;
+    // task ARA stage 2: whether the block being rendered on this thread is the song playing (false: the transport stands
+    // still and only live playing is rendered). Plug-ins that play the song themselves (ARA) read it.
+    static bool& rolling() { static thread_local bool x = true; return x; }
     // The web engine's render quantum, the grid its worklet bundle keeps its rules on: 128 while playing,
     // 512 in the app's export (renderSizeHint in renderMix). Up to 4096.
     int quantum = 128;

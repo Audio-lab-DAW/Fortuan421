@@ -1,7 +1,7 @@
 # ARA in Fortuan 4:2:1: findings and staged plan (task ARA, 12 Dec 2026)
 
 Ilja asked (11 Dec, 21:08) to get ARA into the DAW after the weekly reset. This is the research and the plan.
-Stage 1 is built (this PR); stage 2 onwards changes how audio clips play, so it waits for Ilja's go.
+Stage 1 is built (PR 377). Stage 2 is built (Ilja's go, 12 Dec 17:08): an ARA plug-in plays an audio track's clips, behind a switch that is off by default.
 
 ## What ARA is
 
@@ -62,7 +62,7 @@ Yes, on the native side only:
 | # | What | Changes sound? | Size | State |
 |---|---|---|---|---|
 | 1 | Scanner reads each bundle's ARA factory (API range, what it can analyse, time-stretch); plug-in list shows an "ARA" tag with that in its tooltip | no | small | **done (this PR)** |
-| 2 | ARA host core in 421Thalamus behind a switch (`UI.ara`, off by default): document controller, audio sources from clip buffers, one region sequence per audio track, playback regions from clips; an ARA effect first on an audio track renders that track's clips | yes, only on tracks with an ARA plug-in | 3-5 days | needs Ilja's go |
+| 2 | ARA host core in 421Thalamus behind a switch (`UI.ara`, off by default): document controller, audio sources from clip buffers, one region sequence per audio track, playback regions from clips; an ARA effect first on an audio track renders that track's clips | yes, only on tracks with an ARA plug-in | 3-5 days | **done** |
 | 3 | Archiving: the ARA blob saved in the .421 and restored on load; undo keeps the plug-in in step | saving | 1-2 days | after 2 |
 | 4 | Musical context: tempo map, bars, key sent to the plug-in (Melodyne follows the song tempo) | yes | 1 day | after 2 |
 | 5 | Read back: notes on the clip, "Audio to MIDI with Melodyne", detected tempo into the song | no | 1-2 days | after 3 |
@@ -86,3 +86,27 @@ plug-ins get the same tempo map. Build warping's tempo map first and stage 4 reu
 1. Go for stage 2 now (touches how audio clips play, only on tracks with an ARA plug-in, off by default)?
 2. Which ARA plug-in do you own or want first: Melodyne (which edition), VocAlign, SpectraLayers, another?
 3. Do you want ARA first or warping first? (They share the tempo map.)
+
+## Stage 2 as built (12 Dec 2026)
+
+- Switch: the VST3 plug-ins window, "Play audio clips through ARA plug-ins (experimental)" (`UI.ara`, off by default).
+  With it on, an ARA plug-in that is the **first enabled effect on an audio track** gets `"ara":true` in the scene
+  (`nbAraFx` in index.html). Anywhere else it stays a normal VST3 effect.
+- Engine (`native/engine/plug/ara_link.{h,cpp}`, `vst3_nodes.cpp`): the instance is bound to its own ARA document
+  before it is switched on (ARA's rule). One musical context (the song's tempo on the engine's line, 4/4), one region
+  sequence (the track), one audio source + audio modification per sound file, one playback region per clip. Roles:
+  playback renderer, editor renderer, editor view. All document calls on the main thread (plugUiSync). The plug-in reads
+  samples straight from the decoded clip buffers (immutable, shared).
+- A project load with changed clips: the audio thread is held off that plug-in (it outputs silence for those few ms),
+  the plug-in is switched off, regions are rebuilt (sources and their edits are kept while the file stays in the
+  project), switched on again. The live 'clips' command is refused on an ARA track, so the page sends the project again.
+- The plug-in gets the song's real frame and whether the song plays (`RenderContext::rolling()`); stopped = silence.
+- `pluglist` shows `"ara":{"on","regions","sources","progress"}` (or `"on":false,"why"`).
+- Test: `python3 tools/native-lab/ara_engine_check.py <alengine> <folder with ARATestPlugIn.vst3>`: 11 checks (export with
+  ARA equals the plain export sample for sample, moved clips follow, the sound is the plug-in's, switching off and on).
+
+Known limits of stage 2 (later stages):
+- Clip gain, clip fades and clip envelopes do not apply through ARA (the plug-in reads the raw file).
+- Edits made in the plug-in (Melodyne's notes) are kept while the engine runs, but not saved in the project (stage 3).
+- Tempo changes inside the song (tempo map) are not sent; only the line tempo (stage 4).
+- Each ARA instance has its own document, so Melodyne shows one track at a time (a shared document is stage 6).

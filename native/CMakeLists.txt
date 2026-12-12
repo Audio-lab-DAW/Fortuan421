@@ -251,11 +251,11 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
 
   # task NB, N4: VST3 in the app. alengine hosts plug-ins when the SDK is there (engine/plug/vst3_nodes.cpp); without it
   # the engine builds as before and a project's plug-ins are named as left out.
-  target_sources(alengine PRIVATE engine/plug/vst3_nodes.cpp)
+  target_sources(alengine PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp)   # ara_link: task ARA stage 2
   target_compile_definitions(alengine PRIVATE AL_WITH_VST3)
   target_link_libraries(alengine PRIVATE alhost)
   if(WIN32)   # task NB N3 W4: the null-device engine the Windows checks run hosts plug-ins too (windows come in W4 part 2)
-    target_sources(alengine_null PRIVATE engine/plug/vst3_nodes.cpp engine/plug/plug_ui_other.cpp)
+    target_sources(alengine_null PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp engine/plug/plug_ui_other.cpp)
     target_compile_definitions(alengine_null PRIVATE AL_WITH_VST3)
     target_link_libraries(alengine_null PRIVATE alhost)
   endif()

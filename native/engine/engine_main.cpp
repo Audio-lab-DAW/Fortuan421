@@ -25,6 +25,9 @@
 //   {"cmd":"plugstate","key":"..."}   the plug-ins' states as base64 for the project file (every instance without key)
 //   {"cmd":"pluglist"}   the loaded instances.  In the scene: "inst":{"preset":"vst3","vst3":{...}}, {"type":"vst3","p":{...}}
 //   (engine/plug/plug_hooks.h). The answer to "project" also carries "plugins" (what was loaded, states not taken).
+// task ARA stage 2 (docs/ara-plan.md): an effect spec with "ara":true (the page sends it for an ARA plug-in that is the first
+//   effect on an audio track) is bound to an ARA document and plays the track's clips itself (engine/plug/ara_link.cpp);
+//   pluglist shows "ara"; the 'clips' command is refused on such a track.
 // alengine 0.9 (task NB, VST3 part 3): the plug-in's own window. On the Mac the main thread runs the window loop and
 // the commands run on a thread (engine/plug/plug_ui.h); plug-ins are made, set and let go on the main thread.
 //   {"cmd":"editor","key":"...","action":"open"|"close"|"list"}   closed by the user: {"ev":"editor","key":"...","open":false}
@@ -867,6 +870,7 @@ static std::string clipsCmd(const Msg& m) {
     }
     if (v["aclips"].t == JValue::Array) {
         if (nd.inst || nd.hasSrc) return refuse("the track is not an audio clip track here");
+        if (nd.ara) return refuse("the track's clips play through an ARA plug-in (send the project again)");   // task ARA stage 2
         SceneOpts o; o.lenient = false; o.sr = g->sr; o.cache = &E.audioCache;
         const std::string dir = E.projPath.find('/') == std::string::npos ? "." : E.projPath.substr(0, E.projPath.rfind('/'));
         if (!sceneAudioClips(v["aclips"], g->sr, fpb, dir, o, c->ac, err)) return refuse(err);
@@ -2800,7 +2804,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.38\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.39\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

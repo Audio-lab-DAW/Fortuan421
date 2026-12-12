@@ -25,6 +25,8 @@
 #include "public.sdk/source/vst/utility/stringconvert.h"
 #include "../third_party/ara_api/ARAVST3.h"   // task ARA stage 1: only to read the ARA factory while scanning
 DEF_CLASS_IID(ARA::IMainFactory)
+DEF_CLASS_IID(ARA::IPlugInEntryPoint)
+DEF_CLASS_IID(ARA::IPlugInEntryPoint2)
 
 #include <algorithm>
 #include <atomic>
@@ -256,6 +258,26 @@ public:
     }
 
     bool mapsController(int c) const override { return c >= 0 && c < 130 && midiMap[c] != kNoParamId; }
+    // task ARA stage 2: see plugin_api.h
+    const void* araFactory() override {
+        if (!component) return nullptr;
+        FUnknownPtr<ARA::IPlugInEntryPoint> ep(component);
+        return ep ? (const void*)ep->getFactory() : nullptr;
+    }
+    const void* araBind(void* dc, uint32_t known, uint32_t assigned) override {
+        if (!component || active) return nullptr;
+        FUnknownPtr<ARA::IPlugInEntryPoint2> ep(component);
+        return ep ? (const void*)ep->bindToDocumentControllerWithRoles((ARA::ARADocumentControllerRef)dc, known, assigned) : nullptr;
+    }
+    bool araSuspend(bool off) override {
+        if (!component || !processor) return false;
+        if (off) { if (active) { processor->setProcessing(false); component->setActive(false); active = false; runWhy = "ARA: playback regions changing"; } return true; }
+        if (active || maxBlock <= 0) return active;
+        if (component->setActive(true) != kResultOk) { runWhy = "ARA: setActive(true) refused after a region change"; return false; }
+        const tresult rp = processor->setProcessing(true);
+        processingOn = rp == kResultOk || rp == kNotImplemented; active = true; runWhy.clear();
+        return true;
+    }
     bool prepare(double sr, int block, bool offline, std::string& err) override {
         std::vector<std::string>& L = prepareLines; L.clear();
         for (auto& h : ctlHow) h = "no edit controller";
