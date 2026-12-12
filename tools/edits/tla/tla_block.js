@@ -332,4 +332,17 @@ uvAMarq=function(R){const r=R.rect;if(!r)return;if(R.tlb===undefined)R.tlb=R.sh?
   const same=(a,b)=>a.size===b.size&&[...a].every(q=>b.has(q));UVAS.pt=0;if(same(oldP,nP)&&same(oldE,nE))return;
   const touch=new Set(C.map(c=>c.t.id+'|'+c.k));for(const c of C)if(touch.has(c.t.id+'|'+c.k))try{uvATouch(c.k,c.t)}catch(er){}
   PSEL.set=nP;PSEL.ids=null;PSEL.id=nid;TL.sel=nE;dirty=true};
+/* ONE normalise step (Ilja, 11 Dec: the non-destructive parts were scattered): after any change, every clip's envelope records agree with its dots:
+   no block / cover pieces / stash for an envelope that has no dots, no cover from a clip that no longer exists or with no length, no stale full-list stash, dots in time order.
+   Drawing, playback, hit tests and the editor all read the same envBox / envCov through tlBox / tlPieces, so they can only see what is left here. */
+function tlNormAll(){let ids=null,n=0;for(const t of S.tracks)for(const c of t.clips||[]){if(!c.envCov&&!c.envBox&&!c.envFull&&!c.env)continue;const ks=new Set([...Object.keys(c.env||{}),...Object.keys(c.envCov||{}),...Object.keys(c.envBox||{}),...Object.keys(c.envFull||{})]);
+  for(const k of ks){const P=c.env&&c.env[k];if(k.startsWith('p:'))continue;
+    if(P&&P.length>1){for(let i=1;i<P.length;i++)if(P[i].b<P[i-1].b-1e-9){P.sort((a,z)=>a.b-z.b);n++;break}}
+    if(!P||!P.length){if(c.envBox&&c.envBox[k]){delete c.envBox[k];n++}if(c.envCov&&c.envCov[k]){delete c.envCov[k];n++}if(c.envFull&&c.envFull[k]){delete c.envFull[k];n++}continue}
+    if(c.envCov&&c.envCov[k]){if(!ids){ids=new Set();for(const tt of S.tracks)for(const cc of tt.clips||[])ids.add(cc.id)}const L=c.envCov[k].filter(en=>en.e>en.s+1e-6&&ids.has(en.by));if(L.length!==c.envCov[k].length){n++;if(L.length)c.envCov[k]=L;else delete c.envCov[k]}}
+    if(c.envFull&&c.envFull[k]&&c.envFull[k].sig!==JSON.stringify(P)){delete c.envFull[k];n++}
+    const B=c.envBox&&c.envBox[k];if(B&&!(B.e>B.s+1e-6)){delete c.envBox[k];n++}}
+  for(const q of['envCov','envBox','envFull'])if(c[q]&&!Object.keys(c[q]).length){delete c[q]}}
+  return n}
+{const _c=changed;changed=function(){const r=_c.apply(this,arguments);try{if(tlNormAll())dirty=true}catch(e){console.error('task TLA norm',e)}return r}}
 /* ===== end of task TLA ===== */
