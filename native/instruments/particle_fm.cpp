@@ -3,9 +3,14 @@
 // vfmCore, orbPhys, orbCore); both share one sound engine and differ only in how the particles move:
 //   Vector FM  up to 16 particles in a box (X and Y range), pulled by each other's mass (Gravity), as magnets (Magnet),
 //              to the middle (Center), slowed by Drag; or carried by a slowly changing stream (Flow, Detail, Drift)
-//   Orbit      balls orbit a mass in the middle under real gravity (Centre mass x Gravity, leapfrog steps), pull each
-//              other with Magnet, spiral in with Drag, bounce off the rim; balls the user dropped or threw (I.balls), set
-//              masses (I.bm) and the direction (Clockwise) are read from the project
+//   Orbit      balls orbit a star in the middle under real gravity (Centre mass x Gravity, velocity Verlet steps). Task ORX
+//              (12 Dec 2026, after the app's orbPhys v2): no wall at the rim, a wide ellipse leaves the chart and comes back;
+//              Orbit shape is the eccentricity; Precession turns every ellipse (Newton's revolving orbits); Drag is an
+//              atmosphere, thick near the star, and a ball that burns up comes back as a new one; balls pull each other
+//              with Ball pull. Dust (random hits, more for a fast ball), close passes and Transit (crossing the 0 degree
+//              line) are hits: a Click of noise (Grain: its length) and, with Ping, the ball's own tone for a moment;
+//              Steady is the level of the tone between hits. Balls the user dropped or threw (I.balls), set masses (I.bm)
+//              and the direction (Clockwise) are read from the project
 // The field steps every 64 frames and starts again from its Seed when a note begins while nothing sounds; all notes
 // share it. Every particle is an FM operator: with Operators at 1 (or One per key) it is a pair, a modulator that bends
 // a carrier; with 2 to 4 the particles are joined into chains by the Algorithm (Stack, Fan in, Fan out). Five values of
@@ -31,23 +36,30 @@ namespace inst {
 
 namespace {
 constexpr int NS = 16, CK = 64, NV = 24, TS = 2048, MAXOP = 32;
-constexpr double TAU = 6.283185307179586, PI = 3.141592653589793, EP = .0036;
+constexpr double TAU = 6.283185307179586, PI = 3.141592653589793, EP = .0036;   // EP: Vector FM's softening
+constexpr int NW = 5;   // waves: sine, triangle, saw, square, Grit (task ORX)
 
-// the wave tables: sine, triangle, saw, square; 48, 16 and 5 overtones (the app's TB)
+double hsh(uint32_t s) {
+    s = (s + 1) * 2654435761u; s ^= s >> 15; s *= 2246822519u; s ^= s >> 13; return s / 4294967296.0;
+}
+// the wave tables: sine, triangle, saw, square, Grit (every overtone at a fixed random strength and phase); 48, 16 and 5
+// overtones (the app's TB)
 struct Tables {
-    float t[4][3][TS + 2];
+    float t[NW][3][TS + 2];
     Tables() {
         const int H[3] = {48, 16, 5};
-        for (int w = 0; w < 4; w++)
+        for (int w = 0; w < NW; w++)
             for (int q = 0; q < 3; q++) {
                 float* x = t[w][q];
                 std::vector<double> acc(TS + 1, 0.0);
                 if (w == 0) for (int i = 0; i <= TS; i++) acc[i] = std::sin(TAU * i / TS);
                 else {
                     for (int h = 1; h <= H[q]; h++) {
-                        if (w != 2 && !(h & 1)) continue;
-                        const double sg = PI * h / (H[q] + 1), a = (w == 1 ? (((h >> 1) & 1) ? -1.0 : 1.0) / (h * h) : 1.0 / h) * std::sin(sg) / sg;
-                        for (int i = 0; i <= TS; i++) acc[i] += a * std::sin(TAU * h * i / TS);
+                        if (w != 2 && w != 4 && !(h & 1)) continue;
+                        const double sg = PI * h / (H[q] + 1);
+                        const double a = (w == 4 ? (.3 + .7 * hsh((uint32_t)(h * 7 + 1))) / std::pow((double)h, .6) : w == 1 ? (((h >> 1) & 1) ? -1.0 : 1.0) / (h * h) : 1.0 / h) * std::sin(sg) / sg;
+                        const double po = w == 4 ? TAU * hsh((uint32_t)(h * 13 + 5)) : 0;
+                        for (int i = 0; i <= TS; i++) acc[i] += a * std::sin(TAU * h * i / TS + po);
                     }
                     double mx = 0;
                     for (int i = 0; i <= TS; i++) mx = std::max(mx, std::fabs(acc[i]));
@@ -66,10 +78,6 @@ struct Rng {
     void seed(uint32_t v) { s = v ? v : 1; }
     double operator()() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s / 4294967296.0; }
 };
-double hsh(uint32_t s) {
-    s = (s + 1) * 2654435761u; s ^= s >> 15; s *= 2246822519u; s ^= s >> 13; return s / 4294967296.0;
-}
-
 // the scales of Pitch steps (the app's PBSC)
 struct Scale { const char* name; int n; int st[12]; };
 const Scale kScales[] = {
@@ -82,6 +90,7 @@ const Scale kScales[] = {
 struct Par {
     double gain, gg, sc, spd, att, dec, sus, rel, cpit, cfin, rat, idx, xm, ei, cut, q, pan, am[5];
     double mass, rm, grav, mag, cen, drag, flow, det, dri, kick, x0, x1, y0, y1;
+    double pre, dust, dsz, clk, png, std_, trn, fb;   // task ORX
     int seed, n, pn, ops, alg, rn, cw, mw, ft, tg[5], mot, rv;
     const Scale* snap;
     // Orbit: balls the user placed (0 none, 1 removed, 2 placed with len values) and set masses
@@ -91,14 +100,16 @@ struct Par {
 // ---- the particle field ----
 struct Field {
     double t = 0, x[NS], y[NS], vx[NS], vy[NS], ax[NS], ay[NS], m[NS], u[NS], q[NS], ph[3];
-    uint8_t on[NS], sk[NS];
+    uint8_t on[NS], sk[NS], io[NS], nc[NS];
     int16_t ref[NS];
-    Rng r;
+    float imp[NS];   // task ORX: the hit of this step (0 none), io its frame in the tick
+    double py[NS];
+    Rng r, rd;
     void init(uint32_t seed) {
         Rng r2; r2.seed(seed ^ 0x3c6ef372u);
         t = 0;
-        for (int s = 0; s < NS; s++) { x[s] = y[s] = vx[s] = vy[s] = ax[s] = ay[s] = m[s] = u[s] = q[s] = 0; on[s] = sk[s] = 0; ref[s] = 0; }
-        r.seed(seed);
+        for (int s = 0; s < NS; s++) { x[s] = y[s] = vx[s] = vy[s] = ax[s] = ay[s] = m[s] = u[s] = q[s] = py[s] = 0; on[s] = sk[s] = io[s] = nc[s] = 0; ref[s] = 0; imp[s] = 0; }
+        r.seed(seed); rd.seed(seed ^ 0x51ed270bu);
         for (int k = 0; k < 3; k++) ph[k] = r2() * TAU;
     }
 };
@@ -156,12 +167,18 @@ struct VecPhys {
     }
 };
 
-// Orbit's motion (orbPhys)
+// Orbit's motion (orbPhys v2, task ORX)
 struct OrbPhys {
+    static constexpr double EO = .0004, RA = 1.25, RF = 1.3;
     static double gm(const Par& P) { return 4 * P.cen * (P.grav > 0 ? P.grav : 0); }
+    static double rs(const Par& P) { return .04 + .06 * P.cen; }   // the star's radius
+    static double vc(double G, double d2) { return std::sqrt(G * d2 / std::pow(d2 + EO, 1.5)); }
     static double bm(const Par& P, int s) { return P.hasBm && P.bm[s] > 0 ? P.bm[s] : 1; }
+    static double mass(const Field& F, const Par& P, int s) { return std::max(.05, P.mass * (1 + P.rm * (F.u[s] * 2 - 1) * .9)) * bm(P, s); }
     static void acc(Field& F, const Par& P, int s) {
-        const double x = F.x[s], y = F.y[s], d2 = x * x + y * y + EP, iv = gm(P) / (d2 * std::sqrt(d2));
+        const double x = F.x[s], y = F.y[s], d2 = x * x + y * y + EO;
+        double iv = gm(P) / (d2 * std::sqrt(d2));
+        if (P.pre > 0) { const double h = x * F.vy[s] - y * F.vx[s], kp = 1 + P.pre * .25; iv += (1 - 1 / (kp * kp)) * h * h / (d2 * d2); }
         double fx = -x * iv, fy = -y * iv;
         if (P.mag > 0)
             for (int j = 0; j < NS; j++) {
@@ -173,27 +190,46 @@ struct OrbPhys {
     }
     static void spawn(Field& F, const Par& P, int s) {
         double x, y, u;
+        const double G = gm(P);
         const bool b = P.hasBl && P.blK[s] == 2;
         if (b) { x = P.blV[s][0]; y = P.blV[s][1]; u = P.blN[s] > 2 ? P.blV[s][2] : .5; F.r(); F.r(); F.r(); }
         else { const double rad = .25 + .65 * F.r(), a = F.r() * TAU; x = rad * std::cos(a); y = rad * std::sin(a); u = F.r(); }
-        const double d2 = x * x + y * y, d = std::sqrt(d2) + 1e-6, v = std::sqrt(gm(P) * d2 / std::pow(d2 + EP, 1.5)) * (.3 + 1.4 * P.kick) * (P.rv ? -1 : 1);
+        const double d2 = x * x + y * y, d = std::sqrt(d2) + 1e-6, RS = rs(P);
+        double e = std::fabs(2 * P.kick - 1) * .92, em, v;
+        if (P.kick <= .5) { em = (d - RS) / (d + RS); if (em < 0) em = 0; if (e > em) e = em; v = vc(G, d2) * std::sqrt(1 - e); }
+        else { em = (RA - d) / (RA + d); if (em < 0) em = 0; if (e > em) e = em; v = vc(G, d2) * std::sqrt(1 + e); }
+        v *= 1 + P.pre * .25;
+        if (P.rv) v = -v;
         F.x[s] = x; F.y[s] = y;
-        if (b && P.blN[s] > 4) { const double tk = std::sqrt(std::max(gm(P), .25)); F.vx[s] = P.blV[s][3] * tk; F.vy[s] = P.blV[s][4] * tk; }
+        if (b && P.blN[s] > 4) { const double tk = std::sqrt(std::max(G, .25)); F.vx[s] = P.blV[s][3] * tk; F.vy[s] = P.blV[s][4] * tk; }
         else { F.vx[s] = -y / d * v; F.vy[s] = x / d * v; }
-        F.u[s] = u; F.q[s] = (s & 1) ? -1 : 1; F.on[s] = 1;
+        F.u[s] = u; F.q[s] = (s & 1) ? -1 : 1; F.on[s] = 1; F.py[s] = y; F.nc[s] = 0;
     }
     static void step(Field& F, const Par& P, double dt) {
+        const double G = gm(P);
+        const bool ev = P.dust > 0 || P.trn > 0;
         int cnt = 0;
         for (int s = 0; s < NS; s++) {
             bool want;
+            F.imp[s] = 0;
             if (P.pn) want = F.ref[s] > 0;
             else if (P.hasBl && P.blK[s] == 1) {
                 want = false;
                 if (F.on[s]) F.sk[s] = 1; else if (!F.sk[s] && cnt < P.n) { F.sk[s] = 1; F.r(); F.r(); F.r(); }
             } else { want = cnt < P.n; if (want) cnt++; }
-            if (want && !F.on[s]) { spawn(F, P, s); F.m[s] = std::max(.05, P.mass * (1 + P.rm * (F.u[s] * 2 - 1) * .9)) * bm(P, s); acc(F, P, s); }
+            if (want && !F.on[s]) { spawn(F, P, s); F.m[s] = mass(F, P, s); acc(F, P, s); }
             else if (!want) F.on[s] = 0;
-            if (F.on[s]) F.m[s] = std::max(.05, P.mass * (1 + P.rm * (F.u[s] * 2 - 1) * .9)) * bm(P, s);
+            if (F.on[s]) F.m[s] = mass(F, P, s);
+        }
+        // dust: random hits in real time (also while the balls stand still), more for a fast ball
+        if (P.dust > 0 && dt > 0) {
+            const double lam = P.dust * P.dust * 160 * dt;
+            for (int s = 0; s < NS; s++) {
+                if (!F.on[s]) continue;
+                double sp = std::sqrt(F.vx[s] * F.vx[s] + F.vy[s] * F.vy[s]) * P.spd * .3;
+                if (sp > 1) sp = 1;
+                if (F.rd() < lam * (.1 + .9 * sp)) { const double w = F.rd(); F.imp[s] = (float)((.25 + .75 * w * w) * (.45 + .55 * P.dust)); F.io[s] = (uint8_t)(int)(F.rd() * 64); }
+            }
         }
         dt *= P.spd;
         if (!(dt > 0)) return;
@@ -202,18 +238,38 @@ struct OrbPhys {
             F.vx[s] += F.ax[s] * dt * .5; F.vy[s] += F.ay[s] * dt * .5; F.x[s] += F.vx[s] * dt; F.y[s] += F.vy[s] * dt;
         }
         for (int s = 0; s < NS; s++) if (F.on[s]) acc(F, P, s);
+        const double rfar = G > .02 ? RF : 1;
         for (int s = 0; s < NS; s++) {
             if (!F.on[s]) continue;
-            const double dk = P.drag > 0 ? std::exp(-P.drag * 1.5 * dt / F.m[s]) : 1;
+            const double x = F.x[s], y = F.y[s], d2 = x * x + y * y, d = std::sqrt(d2);
+            const double dk = P.drag > 0 ? std::exp(-P.drag * 1.5 * (.3 / (d2 + .05)) * dt / F.m[s]) : 1;
             double vx = (F.vx[s] + F.ax[s] * dt * .5) * dk, vy = (F.vy[s] + F.ay[s] * dt * .5) * dk;
-            const double x = F.x[s], y = F.y[s], d = std::sqrt(x * x + y * y);
-            if (d > 1) {
+            if (d > rfar) {
                 const double nx = x / d, ny = y / d, vr = vx * nx + vy * ny;
-                if (vr > 0) { vx -= 2 * vr * nx; vy -= 2 * vr * ny; }
-                F.x[s] = nx; F.y[s] = ny;
+                if (vr > 0) {
+                    vx -= 2 * vr * nx; vy -= 2 * vr * ny;
+                    const double v2 = vx * vx + vy * vy, ve = 1.8 * G / rfar;
+                    if (G > .02 && v2 > ve) { const double c = std::sqrt(ve / v2); vx *= c; vy *= c; }
+                }
+                F.x[s] = nx * rfar; F.y[s] = ny * rfar;
             }
             F.vx[s] = vx; F.vy[s] = vy;
+            if (P.drag > 0 && d < rs(P) * .7) { spawn(F, P, s); acc(F, P, s); if (ev) { F.imp[s] = 1; F.io[s] = 0; } continue; }
+            if (ev && P.trn > 0 && x > 0 && (F.py[s] < 0) != (y < 0) && P.trn > F.imp[s]) { F.imp[s] = (float)P.trn; F.io[s] = 0; }
+            F.py[s] = y;
         }
+        if (P.dust > 0)
+            for (int s = 0; s < NS; s++) {
+                if (!F.on[s]) continue;
+                uint8_t close = 0;
+                for (int j = 0; j < NS; j++) {
+                    if (j == s || !F.on[j]) continue;
+                    const double ex = F.x[j] - F.x[s], ey = F.y[j] - F.y[s];
+                    if (ex * ex + ey * ey < .0036) { close = 1; break; }
+                }
+                if (close && !F.nc[s]) { F.imp[s] = 1; F.io[s] = 0; }
+                F.nc[s] = close;
+            }
         F.t += dt;
     }
     static void attr(const Field& F, const Par& P, int s, double* o) {
@@ -277,7 +333,11 @@ public:
             {"dri", "Drift", "%", 0, 100, 30, false},   // only with the stream (Vector FM's Motion: flow)
             {"kick", "Start speed", "%", 0, 100, 50}, {"seed", "Seed", "n", 1, 99, 1},
             {"x0", "X from", "", 0, 1, 0, false}, {"x1", "X to", "", 0, 1, 1, false}, {"y0", "Y from", "", 0, 1, 0, false}, {"y1", "Y to", "", 0, 1, 1, false},   // Vector FM's box
-            {"og", "Output", "dB", -24, 24, 0, false}};
+            {"og", "Output", "dB", -24, 24, 0, false},
+            // task ORX: Orbit's Precession and crackle (Vector FM keeps their rest values), and Feedback
+            {"pre", "Precession", "%", 0, 100, 0, kOrbit}, {"dust", "Dust", "%", 0, 100, 0, kOrbit}, {"trn", "Transit", "%", 0, 100, 0, kOrbit},
+            {"dsz", "Grain", "%", 0, 100, 30, false}, {"clk", "Click", "%", 0, 100, 60, false}, {"png", "Ping", "%", 0, 100, 0, false},
+            {"std", "Steady", "%", 0, 100, 100, false}, {"fb", "Feedback", "%", 0, 100, 0, false}};
         return P;
     }
     void setText(const std::string& key, const std::string& v) override {
@@ -287,8 +347,8 @@ public:
         else if (key == "ft") ft_ = v == "lp" ? 1 : v == "bp" ? 2 : v == "hp" ? 3 : v == "no" ? 4 : 0;
         else if (key == "snap") { snap_ = nullptr; for (const Scale& s : kScales) if (v == s.name) snap_ = &s; }
         else if (key == "mot") mot_ = v == "w" ? 1 : 0;
-        else if (key == "cw") cw_ = std::max(0, std::min(3, std::atoi(v.c_str())));
-        else if (key == "mw") mw_ = std::max(0, std::min(3, std::atoi(v.c_str())));
+        else if (key == "cw") cw_ = std::max(0, std::min(NW - 1, std::atoi(v.c_str())));
+        else if (key == "mw") mw_ = std::max(0, std::min(NW - 1, std::atoi(v.c_str())));
         else if (key == "ops") ops_ = std::max(1, std::min(4, std::atoi(v.c_str())));
     }
     void setJson(const JValue& o) override {
@@ -328,8 +388,8 @@ protected:
         if (key == "pn") pn_ = v != 0; else if (key == "rn") rn_ = v != 0; else if (key == "x10") x10_ = v != 0;
         else if (key == "kf") kf_ = v != 0; else if (key == "rvs") rv_ = v != 0;
         else if (key == "ops") ops_ = std::max(1, std::min(4, (int)std::lround(v)));
-        else if (key == "cw") cw_ = std::max(0, std::min(3, (int)v));
-        else if (key == "mw") mw_ = std::max(0, std::min(3, (int)v));
+        else if (key == "cw") cw_ = std::max(0, std::min(NW - 1, (int)v));
+        else if (key == "mw") mw_ = std::max(0, std::min(NW - 1, (int)v));
     }
     void reset() override {
         (void)tables();   // made here, off the audio thread
@@ -366,6 +426,7 @@ protected:
         V& v = vo_[nv_++];
         v = V();
         v.pitch = pitch; v.hz = dsp::mtof(kf_ ? pitch : 60); v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
+        v.nz = (uint32_t)pitch * 7919u + (uint32_t)v.born * 104729u + 1u; if (!v.nz) v.nz = 1;
         v.ns = ns; for (int i = 0; i < ns; i++) v.sl[i] = sl[i];
         v.pair = pn_ || P.ops < 2; v.L = v.pair ? 2 : P.ops; v.n = v.pair ? ns * 2 : ns;
         for (int k = 0; k < v.n; k++) { v.os[k] = v.pair ? sl[k >> 1] : sl[k]; v.tb[k] = tables().t[0][0]; v.ph[k] = hsh((uint32_t)(v.os[k] * 2 + (v.pair ? (k & 1) : 0))); }
@@ -384,7 +445,7 @@ protected:
             const int m = std::min(n - i, ck_);
             double pm[CK];
             for (int j = 0; j < m; j++) { pm[j] = pitchMod(sr_); oL_[j] = oR_[j] = 0; }
-            for (int k = 0; k < nv_; k++) if (vo_[k].go && vo_[k].on) render(vo_[k], m, pm);
+            for (int k = 0; k < nv_; k++) if (vo_[k].go && vo_[k].on) render(vo_[k], m, pm, CK - ck_);
             for (int j = 0; j < m; j++) { L[i + j] = (float)oL_[j]; R[i + j] = (float)oR_[j]; }
             i += m; ck_ -= m;
             if (ck_ <= 0) purge();
@@ -402,8 +463,13 @@ private:
         const float* tb[MAXOP] = {};
         double ph[MAXOP] = {}, inc[MAXOP] = {}, ix[MAXOP] = {}, dx[MAXOP] = {}, l[MAXOP] = {}, r[MAXOP] = {}, dl[MAXOP] = {}, dr[MAXOP] = {};
         double s1[MAXOP] = {}, s2[MAXOP] = {}, fa[MAXOP] = {}, fb[MAXOP] = {}, fc[MAXOP] = {}, fk[MAXOP] = {}, fwk[MAXOP] = {};
+        // task ORX: hits. nq a click waiting for its frame no, ne its level now, nl its low pass, pl/pr the pan, pe the Ping level
+        double nq[MAXOP] = {}, ne[MAXOP] = {}, nl[MAXOP] = {}, pl[MAXOP] = {}, pr[MAXOP] = {}, pe[MAXOP] = {}, fh[MAXOP] = {}, nd = 0, nf = 1;
+        uint8_t no[MAXOP] = {};
+        uint32_t nz = 1;
+        bool dz = false;
     };
-    enum { SC, SPD, GAIN, NUM, ATT, DEC, SUS, REL, CPIT, CFIN, RAT, IDX, EI, CUT, Q, GPAN, GGN, AX, AY, AD, AS, AM, MASS, RM, GRAV, MAG, CEN, DRAG, FLOW, DET, DRI, KICK, SEED, X0, X1, Y0, Y1, OG, kK };
+    enum { SC, SPD, GAIN, NUM, ATT, DEC, SUS, REL, CPIT, CFIN, RAT, IDX, EI, CUT, Q, GPAN, GGN, AX, AY, AD, AS, AM, MASS, RM, GRAV, MAG, CEN, DRAG, FLOW, DET, DRI, KICK, SEED, X0, X1, Y0, Y1, OG, PRE, DUST, TRN, DSZ, CLK, PNG, STD, FB, kK };
 
     void purge() {
         int w = 0;
@@ -428,6 +494,7 @@ private:
         P.flow = g[FLOW] / 100; P.det = g[DET] / 100; P.dri = g[DRI] / 100; P.kick = g[KICK] / 100;
         const double x0 = dsp::clampd(g[X0], 0, .96), x1 = dsp::clampd(g[X1], x0 + .04, 1), y0 = dsp::clampd(g[Y0], 0, .96), y1 = dsp::clampd(g[Y1], y0 + .04, 1);
         P.x0 = x0 * 2 - 1; P.x1 = x1 * 2 - 1; P.y0 = y0 * 2 - 1; P.y1 = y1 * 2 - 1;
+        P.pre = g[PRE] / 100; P.dust = g[DUST] / 100; P.trn = g[TRN] / 100; P.dsz = g[DSZ] / 100; P.clk = g[CLK] / 100; P.png = g[PNG] / 100; P.std_ = g[STD] / 100; P.fb = g[FB] / 100;
         P.rv = rv_; P.blK = blK_; P.blV = blV_; P.blN = blN_; P.bm = bm_; P.hasBl = hasBl_; P.hasBm = hasBm_;
     }
 
@@ -453,6 +520,10 @@ private:
             int nc = 0;
             for (int k = 0; k < n; k++) { v.cr[k] = car(k, n, L, alg) ? 1 : 0; nc += v.cr[k]; }
             const double gn = v.vel * P.gain * P.gg / std::sqrt(nc ? nc : 1);
+            // task ORX: dust hits and transits
+            const bool dz = P.dust > 0 || P.trn > 0;
+            const double pdk = dz ? std::exp(-dt / (.004 * std::pow(60.0, P.dsz))) : 0;
+            if (dz) { v.dz = true; v.nd = std::exp(-1 / (.00015 * std::pow(200.0, P.dsz) * sr)); v.nf = 1 - .8 * P.dsz; }
             for (int k = 0; k < n; k++) {
                 const int s = v.os[k]; const bool cr = v.cr[k];
                 double tl = 0, tr = 0, tx = 0;
@@ -464,8 +535,19 @@ private:
                     v.inc[k] = f / sr;
                     v.tb[k] = tables().t[cr ? P.cw : P.mw][f < 180 ? 0 : f < 700 ? 1 : 2];
                     if (cr) {
-                        const double amp = gn * o[4], x = (o[3] + 1) * PI / 4;
-                        tl = amp * std::cos(x); tr = amp * std::sin(x);
+                        double amp = gn * o[4];
+                        const double x = (o[3] + 1) * PI / 4, cx = std::cos(x), sx = std::sin(x);
+                        if (dz) {
+                            const double im = F_.imp[s];
+                            double pe = v.pe[k] * pdk;
+                            if (im > 0) {
+                                if (im > pe) pe = im;
+                                if (P.clk > 0) { v.nq[k] = im * P.clk * v.vel * P.gain * P.gg * o[4] * std::sqrt(en) * 1.3; v.no[k] = F_.io[s]; }
+                            }
+                            v.pe[k] = pe; v.pl[k] = cx; v.pr[k] = sx;
+                            amp *= P.std_ + P.png * pe * 2.2;
+                        } else amp *= P.std_;
+                        tl = amp * cx; tr = amp * sx;
                         if (P.ft) {
                             if (!v.on) v.fwk[k] = 1;
                             v.ft0 = P.ft; v.fcv = true;
@@ -504,7 +586,21 @@ private:
         }
         y *= env; v.l[k] += v.dl[k]; v.r[k] += v.dr[k]; oL_[j] += y * v.l[k]; oR_[j] += y * v.r[k];
     }
-    void render(V& v, int n, const double* pmv) {
+    // task ORX: the click of a hit, a burst of noise through a one-pole low pass, at the carrier's pan
+    void nzr(V& v, int k, int n, int tp) {
+        const double nd = v.nd, nf = v.nf, pl = v.pl[k], pr = v.pr[k];
+        const int no = v.no[k];
+        double ne = v.ne[k], nq = v.nq[k], lp = v.nl[k];
+        uint32_t z = v.nz;
+        for (int j = 0; j < n; j++) {
+            if (nq > 0 && tp + j >= no) { ne += nq; nq = 0; }
+            z ^= z << 13; z ^= z >> 17; z ^= z << 5;
+            lp += ((z / 2147483648.0 - 1) * ne - lp) * nf; ne *= nd;
+            oL_[j] += lp * pl; oR_[j] += lp * pr;
+        }
+        v.ne[k] = ne < 1e-6 ? 0 : ne; v.nq[k] = nq; v.nl[k] = lp; v.nz = z;
+    }
+    void render(V& v, int n, const double* pmv, int tp) {
         const Par& P = par_;
         const int nn = v.n, L0 = v.L, alg = v.pair ? 0 : P.alg, wT = P.ft && v.fcv ? 1 : 0, ft = (wT ? P.ft : 0) ? P.ft : v.ft0;
         const double e0 = v.e, de = v.de, RW = 1.0 / 160;
@@ -515,9 +611,12 @@ private:
                 const float *tc = v.tb[b], *tm = v.tb[m];
                 const double ic = v.inc[b], im = v.inc[m], dx = v.dx[m], dl = v.dl[b], dr = v.dr[b], a1 = v.fa[b], a2 = v.fb[b], a3 = v.fc[b], kq = v.fk[b];
                 double pc = v.ph[b], pq = v.ph[m], ix = v.ix[m], l = v.l[b], r = v.r[b], s1 = v.s1[b], s2 = v.s2[b], fw = v.fwk[b];
+                const double fq = P.fb * .4;   // Feedback: the modulator bends itself (the app's SND17a)
+                double h1 = v.fh[b], h2 = v.fh[m];
                 for (int j = 0; j < n; j++) {
                     const double pmj = pmv[j];
-                    const double md = look(tm, pq);
+                    const double md = fq > 0 ? look(tm, wrap(pq + fq * (h1 + h2) * .5)) : look(tm, pq);
+                    h2 = h1; h1 = md;
                     pq += im * pmj; if (pq >= 1) pq -= 1;
                     ix += dx;
                     double y = look(tc, wrap(pc + md * ix));
@@ -532,7 +631,8 @@ private:
                     y *= e0 + de * (j + 1); l += dl; r += dr;
                     oL_[j] += y * l; oR_[j] += y * r;
                 }
-                v.ph[b] = pc; v.ph[m] = pq; v.ix[m] = ix; v.l[b] = l; v.r[b] = r; v.s1[b] = s1; v.s2[b] = s2; v.fwk[b] = fw;
+                v.ph[b] = pc; v.ph[m] = pq; v.ix[m] = ix; v.l[b] = l; v.r[b] = r; v.s1[b] = s1; v.s2[b] = s2; v.fwk[b] = fw; v.fh[b] = h1; v.fh[m] = h2;
+                if (v.dz && (v.nq[b] > 0 || v.ne[b] > 0)) nzr(v, b, n, tp);
             }
             v.e = e0 + de * n;
             return;
@@ -547,6 +647,7 @@ private:
                 else { const double pm = mo(v, top, 0, pmj); for (int k = b; k < top; k++) ca(v, k, pm, ft, env, j, pmj); }
             }
         }
+        if (v.dz) for (int k = 0; k < nn; k++) if (v.cr[k] && (v.nq[k] > 0 || v.ne[k] > 0)) nzr(v, k, n, tp);
         v.e = e0 + de * n;
     }
 
