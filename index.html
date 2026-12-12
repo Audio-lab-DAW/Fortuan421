@@ -4918,10 +4918,11 @@ function loopX(){const L=loopShow();if(!L)return null;return{L,x1:X0+(L.a-V.x)*V
 /* loop on the ruler: a quiet band with 1 px edges; the lines carry on down through the section strip (under the section names) and the tracks */
 /*LGL-1*/ /* task LGL (Ilja, 12 Dec): the loop looks like Logic: one solid colour over the top half of the ruler (bar numbers turn black on it), no outline,
    faint handles at both ends, faded diagonal lines over the rest of the top half; the lower half (ticks, time) stays as it is */
-const LGL={x1:null,x2:null,on:false,bh:()=>Math.round(RUL*.55)};
+const LGL={x1:null,x2:null,on:false,bh:()=>Math.round(RUL/2)/* task LGF B: loop bar and time bar the same height */};
 function lglInk(x,c){return LGL.x1!=null&&LGL.on&&x>=LGL.x1&&x<LGL.x2?'#16140e':c}
-function lglHatch(g,xa,xb,bh,on){if(xb<=xa)return;g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.strokeStyle=on?'rgba(255,255,255,.075)':'rgba(255,255,255,.045)';g.lineWidth=1;g.beginPath();
-  for(let x=Math.floor((xa-bh)/7)*7;x<xb;x+=7){g.moveTo(x,TY+bh);g.lineTo(x+bh,TY)}g.stroke();g.restore()}
+function lglHatch(g,xa,xb,bh,on){if(xb<=xa)return;let st=1;const pp=V.ppb;while(st*pp>18&&st>1/16)st/=2;while(st*pp<7)st*=2;const p=st*pp,hw=p/4;/* task LGF C: one stripe per ruler tick, stripe as wide as the gap */
+  g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.fillStyle=on?'rgba(255,255,255,.07)':'rgba(255,255,255,.045)';g.beginPath();
+  const b0=Math.floor((V.x+(xa-X0)/pp)/st)*st,b1=V.x+(xb+bh-X0)/pp;for(let b=b0,n=0;b<=b1&&n<4000;b+=st,n++){const x=X0+(b-V.x)*pp;g.moveTo(x-hw,TY);g.lineTo(x+hw,TY);g.lineTo(x+hw-bh,TY+bh);g.lineTo(x-hw-bh,TY+bh);g.closePath()}g.fill();g.restore()}
 function drawLoopRuler(g,w){LGL.x1=null;const P=loopX();if(!P)return;const{L,x1,x2}=P;const on=L.on,bh=LGL.bh();
   if(!document.body.classList.contains('fxmin')){lglHatch(g,X0,Math.min(w,x1),bh,on);lglHatch(g,Math.max(X0,x2),w,bh,on)}
   if(x2<X0||x1>w)return;LGL.x1=x1;LGL.x2=x2;LGL.on=on;g.save();g.beginPath();g.rect(X0,TY,w-X0,RUL);g.clip();
@@ -4941,7 +4942,7 @@ const SECTXT=[];let LOOPHIT=null;function drawLoopLabel(g,w){LOOPHIT=null;if(UI.
 function drawLoopLines(g,w,h,top){const P=loopX();if(!P)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,y0=top??AY,ye=top==null?Math.min(h,AY+TOTH-V.y):h;if(ye<=y0)return;g.save();g.beginPath();g.rect(X0,y0,w-X0,ye-y0);g.clip();
   g.fillStyle=on?'rgba(255,255,255,.62)':'rgba(255,255,255,.16)';const DPX=window.devicePixelRatio||1;
   for(const x of[x1,x2-1/DPX]){g.fillRect(Math.round(x*DPX)/DPX,y0,1/DPX,ye-y0)}g.restore()}
-const SECH=19,SECC=['#4cc9f0','#f5c84c','#b583ff','#ff6b6b','#3ecf8e','#ff9a3c','#ff7ac8','#4c8dff'];
+let SECH=19;/* task LGF B: 0 while the section strip is hidden */const SECC=['#4cc9f0','#f5c84c','#b583ff','#ff6b6b','#3ecf8e','#ff9a3c','#ff7ac8','#4c8dff'];
 const mapLen=()=>Math.max(64,loopEnd()+16);
 const toS=(d,v)=>d[4]?Math.log(v/d[0])/Math.log(d[1]/d[0])*1000:(v-d[0])/(d[1]-d[0])*1000;
 const fromS=(d,s)=>d[4]?d[0]*Math.pow(d[1]/d[0],s/1000):d[0]+(d[1]-d[0])*s/1000;
@@ -6646,8 +6647,8 @@ let FLK={n:0,t:0};function phFlash(){const now=performance.now();if(now-PHF<420)
 function arrPH(g,w,h){
   const P=phCfg(),px=X0+(curDisp()-V.x)*V.ppb,fe=performance.now()-PHF,fl=(fe<55)||(fe>=115&&fe<170);
   if(px>=X0-1&&px<=w+2){if(fl){g.fillStyle='rgba(120,255,190,.55)';g.fillRect(px-1.5,TY,4.5+P.w,h-TY)}phDraw(g,px,TY,h-TY,fl?'#ffffff':P.c,P.s,P.w);if(fe<200)dirty=true}
-  {const bw=FBW();FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:TY+3,w:bw,h:13}:null}FBJ=null;
-  if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:TY+4,w:14,h:15,left};g.fillStyle='rgba(62,207,142,.85)';rr(g,xx,TY+4,14,15,3);g.fill();g.fillStyle='#04140c';g.beginPath();if(left){g.moveTo(xx+3,TY+11.5);g.lineTo(xx+9.5,TY+7);g.lineTo(xx+9.5,TY+16)}else{g.moveTo(xx+11,TY+11.5);g.lineTo(xx+4.5,TY+7);g.lineTo(xx+4.5,TY+16)}g.fill()}
+  {const bw=FBW();FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:AY+4,w:bw,h:13}:null}FBJ=null;
+  if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:AY+4,w:14,h:15,left};g.fillStyle='rgba(62,207,142,.85)';rr(g,xx,AY+4,14,15,3);g.fill();g.fillStyle='#04140c';g.beginPath();if(left){g.moveTo(xx+3,AY+11.5);g.lineTo(xx+9.5,AY+7);g.lineTo(xx+9.5,AY+16)}else{g.moveTo(xx+11,AY+11.5);g.lineTo(xx+4.5,AY+7);g.lineTo(xx+4.5,AY+16)}g.fill()}
   if(FB)fbDraw(g,FB,P)
 }
 /* ==DSA1-js== task DS-A1 (lane A, L5 R3 Z2): the shared grid. dsA1Fade: a level of lines fades in over one octave of spacing (8 to 16 px), never pops. */
@@ -6710,11 +6711,11 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
     if(REC.on&&t.arm&&play.on&&!play.counting&&!ltPreNow()){const b=curDisp(),a=REC.b0<=b?REC.b0:loopA(),x0=X0+(a-V.x)*V.ppb;g.fillStyle='rgba(255,60,60,.18)';g.fillRect(x0,y+2,(b-a)*V.ppb,V.th-5);g.fillStyle='#ff4d4d';g.fillRect(x0,y+2,(b-a)*V.ppb,2);const ns=REC.notes.get(t.id)||[];g.fillStyle='rgba(255,200,200,.9)';for(const n of ns)g.fillRect(X0+(n.s-V.x)*V.ppb,y+V.th-8-((n.p%24)/24)*(V.th-14),Math.max(2,n.l*V.ppb),2);if(t.kind==='audio')ltRecDraw(g,t,y)}});
   drawMasterLane(g,w,h);
   drawXfades(g,w,h);g.restore();drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
-  const RCL=0;g.fillStyle=TH.ruler;g.fillRect(RCL,TY,Math.max(0,w-RCL),RUL);g.fillStyle=TH.secBg||TH.sep;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);/* nothing at all is painted left of the song start */
+  const RCL=0;g.fillStyle=TH.ruler;g.fillRect(RCL,TY,Math.max(0,w-RCL),RUL);g.fillStyle=TH.bg;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);/* task LGF B: transparent strip *//* nothing at all is painted left of the song start */
   g.save();g.beginPath();g.rect(RCL,TY,Math.max(0,w-RCL),h-TY);g.clip();/* nothing of the ruler or sections is drawn left of the song start or under the track headers */
   drawLoopRuler(g,w);
   g.save();uvGridClip(g,w,h);/* task UV H19 part 1: the section bar and the ruler numbers start at the grid edge */
-  {const sy=TY+RUL;SECTXT.length=0;g.fillStyle=TH.secBg||TH.sep;g.fillRect(0,sy,w,SECH);g.fillStyle='rgba(255,255,255,.06)';g.fillRect(0,sy+SECH-1,w,1);const secs=S.sections||[];
+  {const sy=TY+RUL;SECTXT.length=0;g.fillStyle=TH.bg;g.fillRect(0,sy,w,SECH);g.fillStyle='rgba(255,255,255,.09)';if(SECH)g.fillRect(0,sy+SECH-1,w,1);const secs=S.sections||[];
     if(!secs.length){g.fillStyle='rgba(255,255,255,.28)';g.font='10px Inter,system-ui,sans-serif';g.fillText('Drag here to mark a section (intro, drop…)',X0+10,sy+13)}
     for(const sc of secs){const ss=PREVMAP&&!PREVT?PREVMAP(sc.start):sc.start,x1=X0+(ss-V.x)*V.ppb,x2=x1+sc.len*V.ppb;const drg=ad&&ad.k==='sec'&&ad.sc===sc&&ad.moved&&ad.mode==='move';if(drg){g.save();g.globalAlpha=.55}if(x2<0||x1>w)continue;const lr=S.loopRange&&S.loopRange.a===sc.start&&S.loopRange.b===sc.start+sc.len;
       rr(g,x1+1,sy+3,x2-x1-2,SECH-6,3);g.fillStyle=sc.color;g.globalAlpha=lr?.55:.26;g.fill();g.globalAlpha=lr?1:.7;g.strokeStyle=sc.color;g.lineWidth=1;g.stroke();g.globalAlpha=1;g.fillStyle=sc.color;g.fillRect(x1+1,sy+3,2.5,SECH-6);if(lr){g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1;g.stroke()}
@@ -8835,7 +8836,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.219',BUILD='12 December 2026';
+const VERSION='1.220',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -19637,8 +19638,8 @@ let FSTAYF=null,FBWC=0;
 function phCfg(){const p=UI.ph||{};return{s:(p.s==='scan'?'hair':p.s)||'logic',c:p.c||TH.ph||'#3ecf8e',w:clamp(+p.w||1,1,6),t:p.t!==false}}
 function phDraw(g,px,top,H,c,s,wd){const cx=px+wd/2;g.fillStyle=c;
   /* live fix: Hairline at the lowest thickness is exactly one screen pixel; the slider makes it thicker from there. Set on the pixel grid so it stays sharp */
-  if(s==='logic'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1);g.fillRect(Math.round((cx-lw/2)*k)/k,top,lw,H);
-    /* task LGL: Logic's marker, a small rounded shield, see-through, sitting on the ticks */const o=H>60?LGL.bh():Math.max(0,Math.min(4,H-12)),y=top+o,hw=5.5,sh=6,pt=4.5;
+  if(s==='logic'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1),o=H>60?LGL.bh():Math.max(0,Math.min(4,H-12)),mh=H>60?RUL-o:11,y=top+o,hw=5.5,sh=Math.round(mh*.55),pt=mh-sh;
+    /* task LGF B: Logic's marker fills the time bar under the loop bar; the line starts just under the marker's top */g.fillRect(Math.round((cx-lw/2)*k)/k,y+1,lw,H-o-1);
     g.beginPath();g.moveTo(cx-hw+1.5,y);g.lineTo(cx+hw-1.5,y);g.quadraticCurveTo(cx+hw,y,cx+hw,y+1.5);g.lineTo(cx+hw,y+sh);g.lineTo(cx,y+sh+pt);g.lineTo(cx-hw,y+sh);g.lineTo(cx-hw,y+1.5);g.quadraticCurveTo(cx-hw,y,cx-hw+1.5,y);g.closePath();
     g.fillStyle='rgba(225,228,236,.38)';g.fill();g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1;g.stroke();g.fillStyle=c;return}
   if(s==='hair'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1);/* task DS-A1 (P1): crisp 2 or 3 device pixels until the thickness is set */g.fillRect(Math.round((cx-lw/2)*k)/k,top,lw,H);return}
@@ -25616,13 +25617,13 @@ function phlMake(){if(PHL.w&&PHL.w.isConnected)return;const w=document.createEle
   if(W.style.display==='none')W.style.display='';
   if(PHL.cp!==GB.clip){PHL.cp=GB.clip;W.style.clipPath=GB.clip||''}
   if(vis&&fe<200)dirty=true;
-  FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:TY+3,w:bw,h:13}:null;FBJ=null;
-  if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:TY+4,w:14,h:15,left}}
-  if(vis||FB){const pad=PHL.pad,H=Math.max(1,Math.round(h-TY)),Wc=Math.ceil(pad+Math.max(P.w+6+bw,14)+8),rel=FB?Math.round((FB.x-px)*4)/4:0,k=[Wc,H,d,P.s,P.c,P.w,vis?1:0,FB?rel:'n',UI.follow?1:0,fl?1:0].join('|');
+  FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:AY+4,w:bw,h:13}:null;FBJ=null;
+  if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:AY+4,w:14,h:15,left}}
+  if(vis||FB){const pad=PHL.pad,H=Math.max(1,Math.round(h-TY)),Wc=Math.ceil(pad+Math.max(P.w+6+bw,14)+8),rel=FB?Math.round((FB.x-px)*4)/4:0,k=[Wc,H,d,P.s,P.c,P.w,vis?1:0,FB?rel:'n',UI.follow?1:0,fl?1:0,AY].join('|');
     if(k!==PHL.k){PHL.k=k;const bw2=Math.max(1,Math.round(Wc*d)),bh2=Math.max(1,Math.round(H*d));if(c.width!==bw2||c.height!==bh2){c.width=bw2;c.height=bh2}c.style.width=Wc+'px';c.style.height=H+'px';
       const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,Wc,H);
       if(vis){if(fl){x.fillStyle='rgba(120,255,190,.55)';x.fillRect(pad-1.5,0,4.5+P.w,H)}phDraw(x,pad,0,H,fl?'#ffffff':P.c,P.s,P.w)}
-      if(FB)fbDraw(x,{x:pad+rel,y:3,w:bw,h:13},P);PHL.n.paint++}
+      if(FB)fbDraw(x,{x:pad+rel,y:AY-TY+4,w:bw,h:13},P);PHL.n.paint++}
     const tx=Math.round((px-pad-(SUBAP||0))*d)/d,ts='translate3d('+tx+'px,'+TY+'px,0)';
     if(pxPhMove(c,px-pad-(SUBAP||0),d,TY,w))PHL.tx='';/* task PX 3a: moved by the compositor */else if(ts!==PHL.tx){PHL.tx=ts;c.style.transform=ts;PHL.n.move++}
     if(c.style.display==='none')c.style.display=''}
@@ -28912,7 +28913,7 @@ function mdCalDraw(){const C=mdCalSpan();if(!C)return;
   /* live fix: a quiet grey, still easy to read */const LFG='rgba(170,177,192,.3)',LFN='rgba(190,196,208,.72)',LFU='rgba(150,157,172,.58)';if(typeof OVW==='object'&&(OVW.on||OVW.a))return;
   const d=(window.devicePixelRatio||1)*ZOOM,g=arr.getContext('2d'),w=arr.width/d,L=lkT(),hp=1/Math.max(1,d),px=v=>Math.round(v*d)/d+hp/2;
   const xa=X0+(C.a-V.x)*V.ppb,xb=X0+(C.b-V.x)*V.ppb;if(xb<X0||xa>w)return;
-  const yl=C.top?AY+9:Math.max(AY+9,C.y0-8),ya=px(Math.min(Math.max(xa,X0),w)),yb=px(Math.min(xb,w)),y=px(yl);
+  const yl=C.top?AY+(SECH?9:4):Math.max(AY+9,C.y0-8),ya=px(Math.min(Math.max(xa,X0),w)),yb=px(Math.min(xb,w)),y=px(yl);
   g.save();g.setTransform(d,0,0,d,0,0);g.beginPath();g.rect(X0,AY,w-X0,arr.height/d-AY);g.clip();
   g.strokeStyle=LFG;g.fillStyle=LFG;g.lineWidth=hp;g.beginPath();
   for(const x of[xa,xb])if(x>=X0-1&&x<=w+1){const xx=px(x);g.moveTo(xx,yl-3);g.lineTo(xx,C.top?yl+4:C.y0+3)}
@@ -28923,9 +28924,9 @@ function mdCalDraw(){const C=mdCalSpan();if(!C)return;
   if(V.ppb>=6&&C.b-C.a<=512){g.globalAlpha=.45;g.beginPath();for(let bt=Math.ceil(C.a-1e-6);bt<C.b-1e-6;bt++){const x=X0+(bt-V.x)*V.ppb;if(x<=xa+3||x>=xb-3||x<X0||x>w)continue;const bar=Math.abs(mdBarF(bt)-Math.round(mdBarF(bt)))<1e-6;g.moveTo(px(x),y-(bar?1.8:1));g.lineTo(px(x),y+(bar?1.8:1))}g.stroke();g.globalAlpha=1}
   /* the label: length in bars and seconds, and the position */
   const nb=mdBarF(C.b)-mdBarF(C.a),sec=secOf(C.b)-secOf(C.a),pos=C.pos?barsStr(C.a).replace(/\s+/g,'').replace(/\.0$/,'').split('.').slice(0,3).join('.'):'';
-  const P=[['Δ ',LFU,0],[nb.toFixed(3),LFN,0],[' bars',LFU,1],['   ',LFN,0],[sec.toFixed(3),LFN,0],[' s',LFU,1]];if(pos)P.push(['   @ ',LFU,0],[pos,LFN,0]);
+  /*LGF-C*/const nbs=String(+nb.toFixed(2)),P=[[nbs,LFN,0],[nbs==='1'?' bar':' bars',LFU,1],['  ',LFN,0],[String(+sec.toFixed(1)),LFN,0],[' s',LFU,1]];if(pos&&!C.top)P.push(['  at ',LFU,1],[pos,LFN,0]);/* task LGF C (Ilja): simple, short numbers */
   g.font='500 8px '+L.ui;g.textBaseline='middle';const sc='fontVariantCaps' in g;let tw=0;for(const s of P){if(s[2]&&sc)g.fontVariantCaps='all-small-caps';s[3]=g.measureText(s[0]).width;tw+=s[3];if(sc)g.fontVariantCaps='normal'}
-  let lx=Math.max(X0+4,Math.min(Math.max(xa,X0)+4,w-tw-10)),ly=yl-11;if(ly<AY+6)ly=yl+11;
+  let lx=Math.max(X0+4,Math.min(Math.max(xa,X0)+4,w-tw-10)),ly=yl-11;if(ly<AY+6)ly=yl+11;if(C.top)ly=yl+(SECH?11:9);
   g.fillStyle='rgba(8,10,14,.42)';g.beginPath();if(g.roundRect)g.roundRect(lx-3,ly-5.5,tw+6,11,3);else g.rect(lx-3,ly-5.5,tw+6,11);g.fill();
   for(const s of P){g.fillStyle=s[1];if(s[2]&&sc)g.fontVariantCaps='all-small-caps';g.fillText(s[0],lx,ly+.5);if(sc)g.fontVariantCaps='normal';lx+=s[3]}
   g.restore()}
@@ -46292,6 +46293,22 @@ arr.addEventListener('dblclick',e=>{const{x,y}=arrPt(e);if(x<X0||y<AY)return;con
 {const _g=lglGrid;lglGrid=function(g,o,w,h){const r=_g.apply(this,arguments);try{lgfSkipLanes(g,w,h);lgfEmpty(g,w,h)}catch(e){}return r}}
 try{SCA.push({id:'loop.sel',g:'transport',l:'Loop the selected clips',d:'Mod+U',ic:'M4 9V7a2 2 0 0 1 2-2h8l-2-2M16 11v2a2 2 0 0 1-2 2H6l2 2',run:lgfLoopSel});SCM.set('loop.sel',SCA[SCA.length-1])}catch(e){}
 /*LGF-A-END*/
+/*LGF-B*/ /* task LGF round B (Ilja, 12 Dec 18:44): the top of the arrangement like Logic. The loop bar and the time bar under it are the same height;
+   the section strip is hidden until the small Sections button next to Tracks, left of the ruler turns it on (then it is transparent with a thin line under it, its "1 beat = ms" goes with it);
+   the Follow button floats under the ruler; the playhead marker fills the time bar and the line starts at the marker. */
+function lgfSecOn(){return !!UI.lgfSec}
+function lgfSecSet(on){UI.lgfSec=on?1:undefined;try{saveUI()}catch(e){}SECH=on?19:0;lgfSecPaint();dirty=true;TMFX=-1e9;try{layoutRows()}catch(e){}}
+function lgfSecPaint(){const b=document.getElementById('bSecs');if(!b)return;const on=lgfSecOn();b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');b.title=on?'Hide the section strip':'Show the section strip: drag in it to mark intro, drop, chorus…'}
+function lgfSecMount(){if(document.getElementById('bSecs'))return;const hc=document.querySelector('#hdrcol .cap');if(!hc)return;const b=document.createElement('button');b.id='bSecs';b.type='button';b.setAttribute('aria-label','Sections');
+  b.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="6" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="8.5" y="4" width="6" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+  {const tn=[...hc.childNodes].find(n=>n.nodeType===3&&/Tracks/.test(n.textContent));if(tn)tn.after(b);else hc.prepend(b)}b.addEventListener('pointerdown',e=>e.stopPropagation());b.addEventListener('click',e=>{e.stopPropagation();lgfSecSet(!lgfSecOn())});lgfSecPaint()}
+SECH=lgfSecOn()?19:0;setTimeout(lgfSecMount,0);setTimeout(lgfSecMount,1500);
+{const st=document.createElement('style');st.textContent='#bSecs{position:relative;margin-left:6px;height:16px;width:20px;justify-content:center;display:inline-flex;vertical-align:middle;align-items:center;gap:4px;padding:0 3px;border-radius:5px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:#8a90a0;font:500 10.5px Inter,system-ui,sans-serif;pointer-events:auto;cursor:pointer;z-index:3}#bSecs svg{width:12px;height:12px}#bSecs:hover{color:#d6dae3;background:rgba(255,255,255,.07)}#bSecs.on{color:#e8f1ff;border-color:rgba(255,255,255,.2)}';document.head.appendChild(st)}
+/* the Follow button and the jump arrows under the ruler win over clips under them */
+addEventListener('pointerdown',e=>{if(e.target!==arr||e.button!==0)return;const{x,y}=arrPt(e);if(FB&&x>=FB.x-1&&x<=FB.x+FB.w+1&&y>=FB.y-1&&y<=FB.y+FB.h+1){e.preventDefault();e.stopImmediatePropagation();setFollow(!UI.follow);dirty=true}},true);
+addEventListener('contextmenu',e=>{if(e.target!==arr)return;const{x,y}=arrPt(e);if(FB&&x>=FB.x-1&&x<=FB.x+FB.w+1&&y>=FB.y-1&&y<=FB.y+FB.h+1){e.preventDefault();e.stopImmediatePropagation();followMenu(e.clientX,e.clientY)}},true);
+/*LGF-B-END*/
+
 /* v0.564 (task FT-F6): crossfades and glue for audio clips. "Crossfade" on a clip (right-click, or the command Crossfade selected clips, clip.xfade) joins it to the next
    clip of its track: when the two touch or leave a small gap (up to one beat) the first clip's tail is lengthened into the gap and the overlap (default 60 ms, never more than a
    third of the shorter clip) is crossfaded; when the first clip has no more sound after its end the second clip's start is pulled earlier instead. Two clips that already overlap just get the
