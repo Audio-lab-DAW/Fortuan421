@@ -8,13 +8,3 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.069: No Volume lane by default: opening a track's automation shows an empty row with only the ＋ to add lanes.
 1.068: Automation ＋ now sits on its own at the top right of a track's lanes, lit yellow, with Write automation to its left when the track controls don't show it; right-click a track row for Customise track controls.
 1.066: Automation: a ＋ at the top right of a track's lanes adds a lane from a searchable list of that track's controls, most relevant first; right-click on the automation button now has the automation settings.
-1.064: Push browser pads scroll endlessly (bottom/top pad scrolls one row with a wave, end-stop knock at the ends); titles no longer in capitals, a held knob shows an arrow.
-v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on its own, every frame and on a timer, and keeps up to 5 seconds of the engine's sound, so slow frames or a short freeze no longer leave empty stretches.
-1.201 Automation envelopes: one normalise step keeps blocks, cover pieces and stashes consistent after every change
-1.202 Automation envelopes: small envelope icon at the top right opens the Automation editor
-v1.203: Live mode (Settings > Performance: Off / Auto / Live) and a LIVE light on the transport bar: lighter screen while you play live, meters and scopes keep full speed.
-1.204 Devices: Preview buttons removed everywhere, FM6 picture no longer hidden behind the controls, Resonant Matter and Filament boxes flow side by side, Proxima Centauri narrower with closer tabs
-1.205 Arrangement looks like Logic: solid loop band with black numbers, white loop lines behind the clips, Logic playhead marker, grid only over the tracks
-1.208 Plug-in list marks ARA plug-ins (Melodyne and others) with an ARA tag; ARA editing itself comes later (docs/ara-plan.md)
-1.209 Mixer: short Logic-style names in the effects rack; the timing nudge row is gone from the strips and is now the Sample Delay device (ms or samples)
-1.210 Audio warping: Beats and Re-Pitch warp modes, drag hits straight from the clip, Shift-drag slides the audio, quantize keeps drum hits sharp
