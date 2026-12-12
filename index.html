@@ -8935,7 +8935,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.241',BUILD='12 December 2026';
+const VERSION='1.242',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -36958,12 +36958,14 @@ function dsmWheel(box,labels,cur,size,axis,step,fadeW){const n=labels.length,R=M
 function dsmDraw(step,axis){const m=DSM.el;if(!m)return;const g=DSM.G[DSM.gi];
   dsmWheel(m.querySelector('.dsmH'),DSM.G.map(x=>x.n),DSM.gi,DSMW.GW,'X',axis==='X'?step:0,.42);
   dsmWheel(m.querySelector('.dsmV'),g.o.map(o=>o.textContent),DSM.pi,DSMW.RH,'Y',axis==='Y'?step:0,.3)}
-function dsmApply(now){clearTimeout(DSM.tm);const f=()=>{const s=DSM.sel;if(!s)return;const o=DSM.G[DSM.gi].o[DSM.pi];if(o&&s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}))}};if(now)f();else DSM.tm=setTimeout(f,60)}
+/* a preset change redraws the device, so the select we opened from can be replaced by a new one: find its twin again (same data-* kind, same device id) */
+function dsmCur(){let s=DSM.sel;if(s&&s.isConnected)return s;const K=DSM.key;if(!K)return null;let q='select'+K.a;const sc=K.id?document.querySelector('.dev[data-id="'+K.id+'"]'):document;s=(sc||document).querySelector(q);if(s)DSM.sel=s;return s}
+function dsmApply(now){clearTimeout(DSM.tm);const f=()=>{const s=dsmCur();if(!s)return;const o=DSM.G[DSM.gi].o[DSM.pi];if(o&&s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}))}};if(now)f();else DSM.tm=setTimeout(f,60)}
 function dsmMove(d,axis){const m=DSM.el;if(!m)return;if(axis==='X'){const n=DSM.G.length;if(n<2)return;DSM.gi=((DSM.gi+d)%n+n)%n;DSM.pi=0}else{const n=DSM.G[DSM.gi].o.length;if(n<2)return;DSM.pi=((DSM.pi+d)%n+n)%n}
   dsmDraw(d,axis);dsmApply(false)}
-function dsmClose(back){const m=DSM.el;if(!m)return;if(back===true)dsmApply(true);else clearTimeout(DSM.tm);m.remove();DSM.el=null;document.removeEventListener('pointerdown',dsmOut,true);document.removeEventListener('keydown',dsmKey,true);const s=DSM.sel;DSM.sel=null;if(s&&s.isConnected)try{s.focus({preventScroll:true})}catch(e){}}
+function dsmClose(back){const m=DSM.el;if(!m)return;if(back===true)dsmApply(true);else clearTimeout(DSM.tm);m.remove();DSM.el=null;document.removeEventListener('pointerdown',dsmOut,true);document.removeEventListener('keydown',dsmKey,true);const s=dsmCur();DSM.sel=null;DSM.key=null;if(s&&s.isConnected)try{s.focus({preventScroll:true})}catch(e){}}
 function dsmOut(e){if(DSM.el&&!DSM.el.contains(e.target))dsmClose(true)}
-function dsmRevert(){const s=DSM.sel,v=DSM.orig;clearTimeout(DSM.tm);dsmClose(false);if(s&&s.value!==v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))}}
+function dsmRevert(){clearTimeout(DSM.tm);const s=dsmCur(),v=DSM.orig;dsmClose(false);if(s&&s.value!==v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))}}
 function dsmKey(e){if(!DSM.el||e.altKey||e.ctrlKey||e.metaKey)return;const k=e.key;
   if(k==='Escape'){e.preventDefault();e.stopPropagation();dsmRevert()}
   else if(k==='Enter'||k===' '){e.preventDefault();e.stopPropagation();dsmClose(true)}
@@ -36972,7 +36974,7 @@ function dsmKey(e){if(!DSM.el||e.altKey||e.ctrlKey||e.metaKey)return;const k=e.k
   else if(k==='ArrowRight'){e.preventDefault();e.stopPropagation();dsmMove(1,'X')}
   else if(k==='ArrowLeft'){e.preventDefault();e.stopPropagation();dsmMove(-1,'X')}
   else if(k!=='Shift'&&k!=='Tab')e.stopPropagation()}
-function dsmOpen(sel){dsmClose(false);const G=dsmGroups(sel);if(!G.length)return;DSM.sel=sel;DSM.G=G;DSM.orig=sel.value;DSM.gi=0;DSM.pi=0;
+function dsmOpen(sel){dsmClose(false);const G=dsmGroups(sel);if(!G.length)return;DSM.sel=sel;DSM.key={a:[...sel.attributes].filter(x=>/^data-(s|x|vnp|vms|eq|a)$/.test(x.name)).map(x=>'['+x.name+(x.value?'="'+x.value+'"':'')+']').join(''),id:(sel.closest('.dev')||{dataset:{}}).dataset.id||''};DSM.G=G;DSM.orig=sel.value;DSM.gi=0;DSM.pi=0;
   G.forEach((g,a)=>g.o.forEach((o,b)=>{if(o.value===sel.value){DSM.gi=a;DSM.pi=b}}));
   const m=document.createElement('div');m.id='dsmenu';m.setAttribute('role','dialog');m.setAttribute('aria-label','Presets');
   const K=DSMW.K,RH=DSMW.RH,vh=(2*K+1)*RH;
