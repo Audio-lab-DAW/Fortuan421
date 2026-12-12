@@ -4924,7 +4924,7 @@ function lglHatch(g,xa,xb,bh,on){xa=Math.max(xa,X0+(0-V.x)*V.ppb)/* task LGF I: 
   g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.fillStyle=on?'rgba(255,255,255,.05)':'rgba(255,255,255,.034)';g.beginPath();
   const b0=Math.floor((V.x+(xa-X0)/pp)/st)*st,b1=V.x+(xb+bh-X0)/pp;for(let b=b0,n=0;b<=b1&&n<4000;b+=st,n++){const x=X0+(b-V.x)*pp;g.moveTo(x-hw,TY);g.lineTo(x+hw,TY);g.lineTo(x+hw-bh,TY+bh);g.lineTo(x-hw-bh,TY+bh);g.closePath()}g.fill();g.restore()}
 function drawLoopRuler(g,w){LGL.x1=null;{const y=Math.round((TY+LGL.bh())*DPX)/DPX;g.fillStyle='rgba(0,0,0,.38)';g.fillRect(0,y,w,1/DPX);g.fillStyle='rgba(255,255,255,.035)';g.fillRect(0,y+1/DPX,w,1/DPX)}/* task LGF I: a subtle dark line between the loop bar and the time bar, as in Logic */const P=loopX();if(!P)return;const{L,x1,x2}=P;const on=L.on,bh=LGL.bh();
-  if(!document.body.classList.contains('fxmin')){lglHatch(g,X0,Math.min(w,x1),bh,on);lglHatch(g,Math.max(X0,x2),w,bh,on)}
+  if(on&&!document.body.classList.contains('fxmin')){/* loop off: no diagonal hatch, it only shows that looping is on */lglHatch(g,X0,Math.min(w,x1),bh,on);lglHatch(g,Math.max(X0,x2),w,bh,on)}
   if(x2<X0||x1>w)return;LGL.x1=x1;LGL.x2=x2;LGL.on=on;g.save();g.beginPath();g.rect(X0,TY,w-X0,RUL);g.clip();
   g.fillStyle=on?(TH.loopC||'#d6a92e'):'rgba(150,153,162,.34)';g.fillRect(x1,TY,x2-x1,bh);
   /* handles: a slightly darker strip inside each end, a little stronger under the mouse */
@@ -8921,7 +8921,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.232',BUILD='12 December 2026';
+const VERSION='1.233',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}

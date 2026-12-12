@@ -29,3 +29,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.229 Envelopes rebuilt as layers: two envelopes can never be drawn or played over each other, the top one wins and what it covers comes back when it leaves (move, resize, split, repeats, paste, undo, save)
 1.230 Texture behind buttons that sit partly over a well (e.g. Add effect at the edge of a mixer slot list): the part that sticks out keeps the button's round corners, no square corner.
 1.231 Holding an envelope no longer draws it over floating windows such as the Push window; windows now cover it.
+1.233 Ruler loop bar: when the loop is off (grey) the diagonal hatch is no longer drawn; it only shows that looping is on.
