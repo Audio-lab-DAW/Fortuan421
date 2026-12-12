@@ -15,8 +15,8 @@ with sync_playwright() as p:
    const drag=async(x0,dx,mods={})=>{arr.dispatchEvent(new PointerEvent('pointerdown',{...o,...mods,...cl(x0,gy)}));for(let i=1;i<=4;i++){arr.dispatchEvent(new PointerEvent('pointermove',{...o,...mods,...cl(x0+dx*i/4,gy)}));await sl(30)}arr.dispatchEvent(new PointerEvent('pointerup',{...o,...mods,buttons:0,...cl(x0+dx,gy)}));await sl(60)};
    const D=()=>JSON.stringify(A.clips[0].env.vol.map(q=>+q.b.toFixed(2)));
    await drag(xx(2.5),0);
-   await drag(xx(0)+3,90);r.cut=D();r.kept=!!A.clips[0].envFull;
-   await drag(xx(3)+3,-60);r.back=D();r.keptAfter=!!A.clips[0].envFull;
+   await drag(xx(0)+3,90);r.cut=D();r.kept=A.clips[0].envL.vol[0].pts.length===3;
+   await drag(xx(3)+3,-60);r.back=D();r.keptAfter=A.clips[0].envL.vol[0].pts.length===3;
    await drag(xx(8)-3,60);r.past=A.clips[0].envBox&&JSON.stringify(A.clips[0].envBox);
    {const t=S.tracks[S.tracks.length-1],l={id:'z',start:0,len:8};const cB={id:'q',start:8,len:8,env:{vol:[{b:-8,v:.5},{b:7,v:.5}]}};r.gaps=JSON.stringify([tlGaps({clips:[l,cB]},'vol',l),tlGaps({clips:[l]},'vol',l)])}
    // multi delete
