@@ -68,4 +68,12 @@ if '/*LGF-D*/' not in s:
     i=s.index(anchor)+len(anchor)
     s=s[:i]+'\n'+open(os.path.join(H,'lgf_d.js'),encoding='utf-8').read()+s[i:]
 
+if '/*LGF-E*/' not in s:
+    rep("if(!RS.moved){RS.moved=true;RS.alt=uvAk('withClips',e)}","if(!RS.moved){RS.moved=true;RS.alt=RS.tool?true:uvAk('withClips',e)}")
+    rep("g.setLineDash([5,3]);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));g.setLineDash([]);g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText(`${+(SELR.b1-SELR.b0).toFixed(2)} beats`,x1+6,Math.max(y1,AY)+12);if(!RS){g.fillStyle=lkSel(.95);for(const[hx,hy]of[[x1,y1],[x2,y1],[x1,y2],[x2,y2]])g.fillRect(Math.round(hx)-3,Math.round(hy)-3,6,6)}",
+        "g.strokeStyle=lkSel(.7);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));/* task LGF E: plainer range, no dashes, no beat label */if(!RS){g.fillStyle=lkSel(.9);for(const[hx,hy]of[[x1,y1],[x2,y1],[x1,y2],[x2,y2]])g.fillRect(Math.round(hx)-2,Math.round(hy)-2,4,4)}")
+    anchor='/*LGF-D-END*/'
+    i=s.index(anchor)+len(anchor)
+    s=s[:i]+'\n'+open(os.path.join(H,'lgf_e.js'),encoding='utf-8').read()+s[i:]
+
 open(p,'w',encoding='utf-8').write(s);print('ok')
