@@ -18,4 +18,39 @@ if '/*LGF-A*/' not in s:
     anchor="SCM.set('snap.toggle',SCA[SCA.length-1])}catch(e){}"
     i=s.index(anchor);j=s.index('\n',i)
     s=s[:j+1]+open(os.path.join(H,'lgf_a.js'),encoding='utf-8').read()+s[j+1:]
+
+if '/*LGF-B*/' not in s:
+    rep("const LGL={x1:null,x2:null,on:false,bh:()=>Math.round(RUL*.55)};","const LGL={x1:null,x2:null,on:false,bh:()=>Math.round(RUL/2)/* task LGF B: loop bar and time bar the same height */};")
+    rep("const SECH=19,SECC=[","let SECH=19;/* task LGF B: 0 while the section strip is hidden */const SECC=[")
+    rep("g.fillStyle=TH.secBg||TH.sep;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);","g.fillStyle=TH.bg;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);/* task LGF B: transparent strip */")
+    rep("{const sy=TY+RUL;SECTXT.length=0;g.fillStyle=TH.secBg||TH.sep;g.fillRect(0,sy,w,SECH);g.fillStyle='rgba(255,255,255,.06)';g.fillRect(0,sy+SECH-1,w,1);","{const sy=TY+RUL;SECTXT.length=0;g.fillStyle=TH.bg;g.fillRect(0,sy,w,SECH);g.fillStyle='rgba(255,255,255,.09)';if(SECH)g.fillRect(0,sy+SECH-1,w,1);")
+    rep("FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:TY+3,w:bw,h:13}:null}FBJ=null;","FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:AY+4,w:bw,h:13}:null}FBJ=null;")
+    rep("FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:TY+3,w:bw,h:13}:null;FBJ=null;","FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:AY+4,w:bw,h:13}:null;FBJ=null;")
+    rep("if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:TY+4,w:14,h:15,left};g.fillStyle='rgba(62,207,142,.85)';rr(g,xx,TY+4,14,15,3);g.fill();g.fillStyle='#04140c';g.beginPath();if(left){g.moveTo(xx+3,TY+11.5);g.lineTo(xx+9.5,TY+7);g.lineTo(xx+9.5,TY+16)}else{g.moveTo(xx+11,TY+11.5);g.lineTo(xx+4.5,TY+7);g.lineTo(xx+4.5,TY+16)}",
+        "if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:AY+4,w:14,h:15,left};g.fillStyle='rgba(62,207,142,.85)';rr(g,xx,AY+4,14,15,3);g.fill();g.fillStyle='#04140c';g.beginPath();if(left){g.moveTo(xx+3,AY+11.5);g.lineTo(xx+9.5,AY+7);g.lineTo(xx+9.5,AY+16)}else{g.moveTo(xx+11,AY+11.5);g.lineTo(xx+4.5,AY+7);g.lineTo(xx+4.5,AY+16)}")
+    rep("if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:TY+4,w:14,h:15,left}}","if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:AY+4,w:14,h:15,left}}")
+    rep("UI.follow?1:0,fl?1:0].join('|');","UI.follow?1:0,fl?1:0,AY].join('|');")
+    rep("if(FB)fbDraw(x,{x:pad+rel,y:3,w:bw,h:13},P);","if(FB)fbDraw(x,{x:pad+rel,y:AY-TY+4,w:bw,h:13},P);")
+    # playhead: the marker fills the time bar, the line starts at the marker
+    i=s.index("  if(s==='logic'){");j=s.index("return}",i)+len("return}")
+    s=s[:i]+"""  if(s==='logic'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1),o=H>60?LGL.bh():Math.max(0,Math.min(4,H-12)),mh=H>60?RUL-o:11,y=top+o,hw=5.5,sh=Math.round(mh*.55),pt=mh-sh;
+    /* task LGF B: Logic's marker fills the time bar under the loop bar; the line starts just under the marker's top */g.fillRect(Math.round((cx-lw/2)*k)/k,y+1,lw,H-o-1);
+    g.beginPath();g.moveTo(cx-hw+1.5,y);g.lineTo(cx+hw-1.5,y);g.quadraticCurveTo(cx+hw,y,cx+hw,y+1.5);g.lineTo(cx+hw,y+sh);g.lineTo(cx,y+sh+pt);g.lineTo(cx-hw,y+sh);g.lineTo(cx-hw,y+1.5);g.quadraticCurveTo(cx-hw,y,cx-hw+1.5,y);g.closePath();
+    g.fillStyle='rgba(225,228,236,.38)';g.fill();g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1;g.stroke();g.fillStyle=c;return}"""+s[j:]
+    anchor='/*LGF-A-END*/'
+    i=s.index(anchor)+len(anchor)
+    s=s[:i]+'\n'+open(os.path.join(H,'lgf_b.js'),encoding='utf-8').read()+s[i:]
+if '/*LGF-C*/' not in s:
+    # caliper: simpler, no delta sign, short numbers, higher for the loop
+    rep("const P=[['Δ ',LFU,0],[nb.toFixed(3),LFN,0],[' bars',LFU,1],['   ',LFN,0],[sec.toFixed(3),LFN,0],[' s',LFU,1]];if(pos)P.push(['   @ ',LFU,0],[pos,LFN,0]);",
+        "/*LGF-C*/const nbs=String(+nb.toFixed(2)),P=[[nbs,LFN,0],[nbs==='1'?' bar':' bars',LFU,1],['  ',LFN,0],[String(+sec.toFixed(1)),LFN,0],[' s',LFU,1]];if(pos&&!C.top)P.push(['  at ',LFU,1],[pos,LFN,0]);/* task LGF C (Ilja): simple, short numbers */")
+    rep("let lx=Math.max(X0+4,Math.min(Math.max(xa,X0)+4,w-tw-10)),ly=yl-11;if(ly<AY+6)ly=yl+11;","let lx=Math.max(X0+4,Math.min(Math.max(xa,X0)+4,w-tw-10)),ly=yl-11;if(ly<AY+6)ly=yl+11;if(C.top)ly=yl+(SECH?11:9);")
+    rep("const yl=C.top?AY+9:Math.max(AY+9,C.y0-8),","const yl=C.top?AY+(SECH?9:4):Math.max(AY+9,C.y0-8),")
+    # hatch: stripes as wide as the gaps, one per ruler tick
+    i=s.index("function lglHatch(g,xa,xb,bh,on){");j=s.index("\n",i)
+    j=s.index("\n",j+1)
+    s=s[:i]+"""function lglHatch(g,xa,xb,bh,on){if(xb<=xa)return;let st=1;const pp=V.ppb;while(st*pp>18&&st>1/16)st/=2;while(st*pp<7)st*=2;const p=st*pp,hw=p/4;/* task LGF C: one stripe per ruler tick, stripe as wide as the gap */
+  g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.fillStyle=on?'rgba(255,255,255,.07)':'rgba(255,255,255,.045)';g.beginPath();
+  const b0=Math.floor((V.x+(xa-X0)/pp)/st)*st,b1=V.x+(xb+bh-X0)/pp;for(let b=b0,n=0;b<=b1&&n<4000;b+=st,n++){const x=X0+(b-V.x)*pp;g.moveTo(x-hw,TY);g.lineTo(x+hw,TY);g.lineTo(x+hw-bh,TY+bh);g.lineTo(x-hw-bh,TY+bh);g.closePath()}g.fill();g.restore()}"""+s[j:]
+
 open(p,'w',encoding='utf-8').write(s);print('ok')
