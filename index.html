@@ -8921,7 +8921,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.226',BUILD='12 December 2026';
+const VERSION='1.227',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -63252,10 +63252,23 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
     for(const l of Ls){const e=lspBody(l.grp);if(e&&!done.has(e)){done.add(e);const b=Object.assign(loc(e.getBoundingClientRect()),{el:e});gb.push(b);cp+=hole(g,b,a0,b0,a1,b1)}}
     /* task LSP 16: the selected track (a wide, faint lamp) is cut out of its own light only; a button's light does land on it */
      if(self&&self.frame){cp+=hole(g,self,a0,b0,a1,b1);gb.push(self);done.add(self.el)}
-     cp+=lspHoles(g,BIG||(BIG=C.concat(Ls.filter(l=>!l.frame)).sort((p,q)=>q.w*q.h-p.w*p.h)),a0,b0,a1,b1,done,gb,true);return cp},
+     cp+=lspHoles(g,BIG||(BIG=lspWeld(C.concat(Ls.filter(l=>!l.frame))).sort((p,q)=>q.w*q.h-p.w*p.h)),a0,b0,a1,b1,done,gb,true);return cp},
     /* task LSP 8: holes for a list of boxes, largest first. A box that lies partly over one already cut is cut in the pieces that stick out (two holes over each other would fill again) */
+    /* task RBT (Ilja, 12 Dec 2026: "the button is rounded out, but the texture behind it is not ... it all needs to be consolidated"): controls that touch edge
+       to edge with square corners at the joint (the buttons of one switch, A and B with the copy button under them) are ONE body for every hole of the engine
+       (grain, pool, flat grain): one hole with the round corners of the outer ends. Before, each button was a hole of its own; where two met, the second
+       was cut as square pieces (a square corner behind a round button) and the .4 px the holes overlap filled with texture again (a line between A and B).
+       Every surface texture goes through lspHoles, so a new switch needs nothing of its own. Two passes over the list: rows, then rows on top of each other. */
+    lspWeld=list=>{if(list.length<2)return list;const sq=v=>!(v>1.5),R=b=>b.rn||(b.rn=rnum(b)),seen=new Set();let n=0;
+     const pass=(L,hz)=>{const P=hz?'y':'x',S=hz?'h':'w',Q=hz?'x':'y',T=hz?'w':'h',o=[];let a=null;
+       L.sort((p,q)=>Math.round(p[P]*2)-Math.round(q[P]*2)||Math.round(p[S]*2)-Math.round(q[S]*2)||p[Q]-q[Q]);
+       for(const b of L){if(a&&Math.abs(a[P]-b[P])<=.75&&Math.abs(a[S]-b[S])<=.75){const gap=b[Q]-a[Q]-a[T];
+          if(gap>=-2.5&&gap<=1.5){const ra=R(a),rb=R(b);if(hz?sq(ra[1])&&sq(ra[2])&&sq(rb[0])&&sq(rb[3]):sq(ra[2])&&sq(ra[3])&&sq(rb[0])&&sq(rb[1])){n++;
+            a=o[o.length-1]={x:a.x,y:a.y,w:hz?b.x+b.w-a.x:Math.max(a.w,b.w),h:hz?Math.max(a.h,b.h):b.y+b.h-a.y,el:a.el,els:(a.els||[a.el]).concat(b.els||[b.el]),rn:hz?[ra[0],rb[1],rb[2],ra[3]]:[ra[0],ra[1],rb[2],rb[3]]};continue}}}
+        o.push(a=b)}return o};
+     const r=pass(pass(list.filter(b=>b.el&&!seen.has(b.el)&&seen.add(b.el)),true),false);return n?r:list},
     lspHoles=(g,list,a0,b0,a1,b1,done,gb,sorted)=>{let cp='';const gx1=g.x+g.w,gy1=g.y+g.h;
-     for(const b of sorted?list:list.slice().sort((p,q)=>q.w*q.h-p.w*p.h)){if(done.has(b.el)||b.x>=gx1||b.y>=gy1||b.x+b.w<=g.x||b.y+b.h<=g.y)continue;done.add(b.el);let ps=[b],whole=true;
+     for(const b of sorted?list:lspWeld(list).slice().sort((p,q)=>q.w*q.h-p.w*p.h)){if(done.has(b.el)||b.x>=gx1||b.y>=gy1||b.x+b.w<=g.x||b.y+b.h<=g.y)continue;if(b.els)for(const e of b.els)done.add(e);else done.add(b.el);let ps=[b],whole=true;
       for(const o of gb){const nx=[];for(const p of ps){if(!(p.x<o.x+o.w&&o.x<p.x+p.w&&p.y<o.y+o.h&&o.y<p.y+p.h)){nx.push(p);continue}whole=false;
         const y0=Math.max(p.y,o.y),y1=Math.min(p.y+p.h,o.y+o.h);if(o.y>p.y)nx.push({x:p.x,y:p.y,w:p.w,h:o.y-p.y});if(o.y+o.h<p.y+p.h)nx.push({x:p.x,y:o.y+o.h,w:p.w,h:p.y+p.h-o.y-o.h});
         if(o.x>p.x)nx.push({x:p.x,y:y0,w:o.x-p.x,h:y1-y0});if(o.x+o.w<p.x+p.w)nx.push({x:o.x+o.w,y:y0,w:p.x+p.w-o.x-o.w,h:y1-y0})}ps=nx;if(!ps.length)break}
