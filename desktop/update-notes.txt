@@ -10,3 +10,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on its own, every frame and on a timer, and keeps up to 5 seconds of the engine's sound, so slow frames or a short freeze no longer leave empty stretches.
 1.201 Automation envelopes: one normalise step keeps blocks, cover pieces and stashes consistent after every change
 1.202 Automation envelopes: small envelope icon at the top right opens the Automation editor
+v1.203: Live mode (Settings > Performance: Off / Auto / Live) and a LIVE light on the transport bar: lighter screen while you play live, meters and scopes keep full speed.
