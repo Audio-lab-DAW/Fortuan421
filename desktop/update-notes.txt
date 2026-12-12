@@ -11,3 +11,4 @@ v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on it
 1.201 Automation envelopes: one normalise step keeps blocks, cover pieces and stashes consistent after every change
 1.202 Automation envelopes: small envelope icon at the top right opens the Automation editor
 v1.203: Live mode (Settings > Performance: Off / Auto / Live) and a LIVE light on the transport bar: lighter screen while you play live, meters and scopes keep full speed.
+1.204 Devices: Preview buttons removed everywhere, FM6 picture no longer hidden behind the controls, Resonant Matter and Filament boxes flow side by side, Proxima Centauri narrower with closer tabs
