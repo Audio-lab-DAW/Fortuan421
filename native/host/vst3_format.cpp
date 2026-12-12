@@ -23,6 +23,8 @@
 #include "pluginterfaces/vst/ivstmessage.h"
 #include "public.sdk/source/vst/hosting/processdata.h"
 #include "public.sdk/source/vst/utility/stringconvert.h"
+#include "../third_party/ara_api/ARAVST3.h"   // task ARA stage 1: only to read the ARA factory while scanning
+DEF_CLASS_IID(ARA::IMainFactory)
 
 #include <algorithm>
 #include <atomic>
@@ -678,15 +680,48 @@ public:
         }
         return out;
     }
+    // task ARA stage 1 (docs/ara-plan.md): does this bundle carry an ARA main factory? As JUCE does it: a class of
+    // category "ARA Main Factory Class" in the VST3 factory means every audio class of the bundle can be bound to an
+    // ARA document controller. Runs in the scanner child only (the factory is read, ARA is never initialised).
+    static PluginInfo araScan(VST3::Hosting::Module& mod) {
+        PluginInfo r;
+        for (auto& c : mod.getFactory().classInfos()) {
+            if (c.category() != kARAMainFactoryClass) continue;
+            r.ara = true;
+            auto mf = mod.getFactory().createInstance<ARA::IMainFactory>(c.ID());
+            const ARA::ARAFactory* f = mf ? mf->getFactory() : nullptr;
+            if (!f || f->structSize < ARA::kARAFactoryMinSize) break;
+            auto gen = [](ARA::ARAAPIGeneration g) -> std::string {
+                switch (g) { case ARA::kARAAPIGeneration_1_0_Draft: case ARA::kARAAPIGeneration_1_0_Final: return "1.0";
+                    case ARA::kARAAPIGeneration_2_0_Draft: case ARA::kARAAPIGeneration_2_0_Final: return "2.0";
+                    case ARA::kARAAPIGeneration_2_X_Draft: return "2.x"; case ARA::kARAAPIGeneration_2_3_Final: return "2.3"; }
+                return std::to_string((int)g); };
+            r.araGen = gen(f->lowestSupportedApiGeneration) + "-" + gen(f->highestSupportedApiGeneration);
+            for (ARA::ARASize i = 0; f->analyzeableContentTypes && i < f->analyzeableContentTypesCount && i < 16; i++) {
+                const char* n = nullptr;
+                switch (f->analyzeableContentTypes[i]) {
+                    case ARA::kARAContentTypeNotes: n = "notes"; break;
+                    case ARA::kARAContentTypeTempoEntries: n = "tempo"; break;    case ARA::kARAContentTypeBarSignatures: n = "bars"; break;
+                    case ARA::kARAContentTypeStaticTuning: n = "tuning"; break;   case ARA::kARAContentTypeKeySignatures: n = "key"; break;
+                    case ARA::kARAContentTypeSheetChords: n = "chords"; break;    default: break;
+                }
+                if (n) r.araContent += (r.araContent.empty() ? "" : ",") + std::string(n);
+            }
+            r.araStretch = (f->supportedPlaybackTransformationFlags & ARA::kARAPlaybackTransformationTimestretch) != 0;
+            break;
+        }
+        return r;
+    }
     ScanResult scanInProcess(const std::string& path) override {
         ScanResult r; r.path = path; r.archs = bundleArchs(path);
         hostApp();
         std::string err;
         auto mod = VST3::Hosting::Module::create(path, err);
         if (!mod) { r.error = err.empty() ? "the bundle could not be loaded" : err; return r; }
+        PluginInfo araInfo = araScan(*mod);
         for (auto& c : mod->getFactory().classInfos()) {
             if (c.category() != kVstAudioEffectClass) continue;
-            PluginInfo p;
+            PluginInfo p = araInfo;
             p.format = "vst3"; p.path = path; p.uid = c.ID().toString(); p.name = asciiClean(c.name()); p.vendor = asciiClean(c.vendor().empty() ? mod->getFactory().info().vendor() : c.vendor());
             p.version = asciiClean(c.version()); p.sdk = c.sdkVersion(); p.categories = c.subCategoriesString();
             p.isInstrument = p.categories.find("Instrument") != std::string::npos;

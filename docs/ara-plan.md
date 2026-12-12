@@ -1,0 +1,88 @@
+# ARA in Fortuan 4:2:1: findings and staged plan (task ARA, 12 Dec 2026)
+
+Ilja asked (11 Dec, 21:08) to get ARA into the DAW after the weekly reset. This is the research and the plan.
+Stage 1 is built (this PR); stage 2 onwards changes how audio clips play, so it waits for Ilja's go.
+
+## What ARA is
+
+ARA 2 (Audio Random Access, Celemony; SDK on GitHub under Apache 2.0, current API generation 2.3, Nov 2025) is an
+extension next to VST3, AU and CLAP. A normal effect only sees audio as it streams past in real time. An ARA plug-in
+instead gets the whole clip at once, at any time, from the host. That is what lets Melodyne show every note of a clip
+before you press Play, edit it, and play the edit back in place. The same API serves pitch editors (Melodyne), audio
+repair (SpectraLayers), vocal alignment (VocAlign, RePitch) and tempo/chord detection.
+
+The host keeps a small model of its project and tells the plug-in about it:
+
+| ARA object | Fortuan's thing |
+|---|---|
+| Document | the project |
+| Musical context | tempo map, time signature, key (the song) |
+| Region sequence | an audio track |
+| Audio source | an audio file / recording (the decoded samples) |
+| Audio modification | the plug-in's edit of that source (Melodyne's notes) |
+| Playback region | a clip: where it sits in the song, which part of the file |
+
+The host must give the plug-in five things (host interfaces in `ARAInterface.h`):
+1. **Audio access**: read any sample range of a source, from the plug-in's own background threads (must be thread-safe).
+   421Thalamus already holds every clip decoded in memory (`cr::AudioBufferData`), so this is a plain copy.
+2. **Archiving**: the plug-in's analysis and edits are saved as a blob inside the project and given back on load.
+3. **Content access** (optional): the song's tempo, bars and key, so the plug-in can follow them.
+4. **Model update**: the plug-in reports analysis progress and changed content (new notes, detected tempo).
+5. **Playback control** (optional): the plug-in's own Play/Stop/Locate buttons drive the transport.
+
+In VST3 the plug-in shows ARA through a second factory class, category `ARA Main Factory Class` (`ARAVST3.h`,
+`IMainFactory`); each audio instance is then bound to the document with `IPlugInEntryPoint2::bindToDocumentControllerWithRoles`
+(roles: playback renderer, editor renderer, editor view). Once bound as playback renderer, the plug-in plays the
+clips itself: the track's normal clip audio is replaced by what the plug-in renders for the playback regions.
+
+## Does it fit Fortuan?
+
+Yes, on the native side only:
+- The web engine has no plug-ins at all, so ARA is a 421Thalamus feature, like VST3 (Mac and Windows app).
+- The prerequisites from docs/research-native-mac.md (NR15) are now met: audio clips play in 421Thalamus
+  (`engine/core/bufsrc.h`) and VST3 effects and instruments are hosted in it (`engine/plug/vst3_nodes.cpp`).
+- The document model is built from the page's project JSON on a non-audio thread and swapped in. ARA edits
+  (`beginEditing` / `endEditing`) belong in that same step, so no new thread or loop is needed.
+- Licence: Apache 2.0, no fee, no registration (only AAX needs Avid's SDK, which we do not use).
+- Reference code: the SDK's `ARA_Examples/TestHost` (a full host) and `ARA_Library` (C++ wrappers), plus JUCE's ARA host.
+
+## CPU and safety
+
+- Zero cost when no ARA plug-in is in the project: nothing runs, nothing is drawn (cpu-rules: zero idle cost).
+- Analysis runs on the plug-in's own threads, once per clip, and is cached in the archive, so reopening is cheap.
+- Playback rendering replaces our clip players on that track: about the cost of one normal effect.
+- Progress and "content changed" go through the engine's existing message channel and the page's frame batch;
+  no new timer, loop or canvas (docs/perf/cpu-rules.md). The ARA tag in the list is plain text.
+- The plug-in runs inside 421Thalamus, as VST3 effects do today: a crash in it stops the engine. The scan already
+  runs every bundle in a child process, so a bad ARA factory cannot hurt the app at scan time.
+- Some plug-ins are `OnlyARA` (category). They stay silent until stage 2; the tag's tooltip says so.
+
+## Stages
+
+| # | What | Changes sound? | Size | State |
+|---|---|---|---|---|
+| 1 | Scanner reads each bundle's ARA factory (API range, what it can analyse, time-stretch); plug-in list shows an "ARA" tag with that in its tooltip | no | small | **done (this PR)** |
+| 2 | ARA host core in 421Thalamus behind a switch (`UI.ara`, off by default): document controller, audio sources from clip buffers, one region sequence per audio track, playback regions from clips; an ARA effect first on an audio track renders that track's clips | yes, only on tracks with an ARA plug-in | 3-5 days | needs Ilja's go |
+| 3 | Archiving: the ARA blob saved in the .421 and restored on load; undo keeps the plug-in in step | saving | 1-2 days | after 2 |
+| 4 | Musical context: tempo map, bars, key sent to the plug-in (Melodyne follows the song tempo) | yes | 1 day | after 2 |
+| 5 | Read back: notes on the clip, "Audio to MIDI with Melodyne", detected tempo into the song | no | 1-2 days | after 3 |
+| 6 | Editor view: selecting a clip shows it in the plug-in's window; plug-in's transport buttons drive ours | no | 1-2 days | after 2 |
+
+Test plan for stage 2 onwards: the SDK's ARATestPlugIn (builds on Linux, plays the source back unchanged and
+analyses notes) in CI: render a song with and without it, the result must be bit-identical. On Ilja's Mac: Melodyne
+(trial works) opens a clip in ARA mode and shows the notes.
+
+Stage 1 check (done on Linux, 12 Dec): `alvst3 scan --folder <dir>` on the SDK's ARATestPlugIn gives
+`"ara":{"gen":"2.0-2.3","content":"notes","stretch":false}`, categories `Fx|OnlyARA`.
+
+## Overlap with audio warping
+
+Ilja also asked for Ableton-style warping (warp markers, hit detection, quantise). ARA's time-stretch flag and the
+musical context (stage 4) are the same building blocks: warping should use our own stretcher for every clip, and ARA
+plug-ins get the same tempo map. Build warping's tempo map first and stage 4 reuses it.
+
+## Questions for Ilja
+
+1. Go for stage 2 now (touches how audio clips play, only on tracks with an ARA plug-in, off by default)?
+2. Which ARA plug-in do you own or want first: Melodyne (which edition), VocAlign, SpectraLayers, another?
+3. Do you want ARA first or warping first? (They share the tempo map.)
