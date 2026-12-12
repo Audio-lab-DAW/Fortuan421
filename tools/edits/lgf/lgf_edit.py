@@ -121,4 +121,11 @@ if '/*LGF-H*/' not in s:
     i=s.index(anchor)+len(anchor)
     s=s[:i]+'\n'+open(os.path.join(H,'lgf_h.js'),encoding='utf-8').read()+s[i:]
 
+if '/*LGF-I*/' not in s:
+    rep("bh:()=>Math.round(RUL/2)/* task LGF B: loop bar and time bar the same height */","bh:()=>Math.round(RUL/2)-1/*LGF-I*//* task LGF B/I: the time bar 1 px taller, it reads the same height as the loop bar */")
+    rep("function lglHatch(g,xa,xb,bh,on){if(xb<=xa)return;let st=1;const pp=V.ppb;while(st*pp>18&&st>1/16)st/=2;while(st*pp<7)st*=2;const p=st*pp,hw=p/4;",
+        "function lglHatch(g,xa,xb,bh,on){xa=Math.max(xa,X0+(0-V.x)*V.ppb)/* task LGF I: no stripes before the song starts */;if(xb<=xa)return;let st=1;const pp=V.ppb;while(st*pp>20&&st>1/16)st/=2;while(st*pp<10)st*=2;const p=st*pp,hw=p*.19;/* task LGF I: Logic-like, thin soft stripes on the ticks */")
+    rep("g.fillStyle=on?'rgba(255,255,255,.07)':'rgba(255,255,255,.045)';g.beginPath();\n  const b0=","g.fillStyle=on?'rgba(255,255,255,.05)':'rgba(255,255,255,.034)';g.beginPath();\n  const b0=")
+    rep("function drawLoopRuler(g,w){LGL.x1=null;const P=loopX();if(!P)return;","function drawLoopRuler(g,w){LGL.x1=null;{const y=Math.round((TY+LGL.bh())*DPX)/DPX;g.fillStyle='rgba(0,0,0,.38)';g.fillRect(0,y,w,1/DPX);g.fillStyle='rgba(255,255,255,.035)';g.fillRect(0,y+1/DPX,w,1/DPX)}/* task LGF I: a subtle dark line between the loop bar and the time bar, as in Logic */const P=loopX();if(!P)return;")
+
 open(p,'w',encoding='utf-8').write(s);print('ok')
