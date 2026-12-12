@@ -4916,22 +4916,31 @@ const loopShow=()=>LPV?{a:LPV.a,b:LPV.b,on:LPV.on}:S.loopRange?{a:S.loopRange.a,
 function loopIcon(g,cx,cy,r,col){g.save();g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1.5;g.lineCap='round';for(let k=0;k<2;k++){const a0=k*Math.PI+.45,a1=k*Math.PI+Math.PI-.15;g.beginPath();g.arc(cx,cy,r,a0,a1);g.stroke();const P=[cx+r*Math.cos(a1),cy+r*Math.sin(a1)],T=[-Math.sin(a1),Math.cos(a1)],N=[Math.cos(a1),Math.sin(a1)];g.beginPath();g.moveTo(P[0]+T[0]*3.4,P[1]+T[1]*3.4);g.lineTo(P[0]+N[0]*2.6,P[1]+N[1]*2.6);g.lineTo(P[0]-N[0]*2.6,P[1]-N[1]*2.6);g.closePath();g.fill()}g.restore()}
 function loopX(){const L=loopShow();if(!L)return null;return{L,x1:X0+(L.a-V.x)*V.ppb,x2:X0+(L.b-V.x)*V.ppb}}
 /* loop on the ruler: a quiet band with 1 px edges; the lines carry on down through the section strip (under the section names) and the tracks */
-function drawLoopRuler(g,w){const P=loopX();if(!P)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on;g.save();g.beginPath();g.rect(X0,TY,w-X0,RUL);g.clip();
-  g.fillStyle=on?'rgba(110,170,255,.13)':'rgba(150,155,168,.06)';g.fillRect(x1,TY,x2-x1,RUL);const ec=on?'rgba(130,190,255,.8)':'rgba(150,155,168,.38)';g.fillStyle=ec;g.fillRect(x1,TY,1,RUL);g.fillRect(x2-1,TY,1,RUL);g.fillRect(x1,TY,x2-x1,1);
-  /* locator flags at both ends: grab them (or anywhere near the edge, top included) to resize */
-  const fh=Math.min(10,RUL-4),hv=LOOPHOV;for(const[x,dir,k] of[[x1,1,'a'],[x2,-1,'b']]){const big=hv===k;g.beginPath();g.moveTo(x,TY);g.lineTo(x+dir*(big?8:6.5),TY);g.lineTo(x,TY+(big?fh+2:fh));g.closePath();g.fillStyle=on?(big?'#8fc2ff':'#6fa8ff'):(big?'rgba(190,195,206,.8)':'rgba(160,165,178,.55)');g.fill()}
+/*LGL-1*/ /* task LGL (Ilja, 12 Dec): the loop looks like Logic: one solid colour over the top half of the ruler (bar numbers turn black on it), no outline,
+   faint handles at both ends, faded diagonal lines over the rest of the top half; the lower half (ticks, time) stays as it is */
+const LGL={x1:null,x2:null,on:false,bh:()=>Math.round(RUL*.55)};
+function lglInk(x,c){return LGL.x1!=null&&LGL.on&&x>=LGL.x1&&x<LGL.x2?'#16140e':c}
+function lglHatch(g,xa,xb,bh,on){if(xb<=xa)return;g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.strokeStyle=on?'rgba(255,255,255,.075)':'rgba(255,255,255,.045)';g.lineWidth=1;g.beginPath();
+  for(let x=Math.floor((xa-bh)/7)*7;x<xb;x+=7){g.moveTo(x,TY+bh);g.lineTo(x+bh,TY)}g.stroke();g.restore()}
+function drawLoopRuler(g,w){LGL.x1=null;const P=loopX();if(!P)return;const{L,x1,x2}=P;const on=L.on,bh=LGL.bh();
+  if(!document.body.classList.contains('fxmin')){lglHatch(g,X0,Math.min(w,x1),bh,on);lglHatch(g,Math.max(X0,x2),w,bh,on)}
+  if(x2<X0||x1>w)return;LGL.x1=x1;LGL.x2=x2;LGL.on=on;g.save();g.beginPath();g.rect(X0,TY,w-X0,RUL);g.clip();
+  g.fillStyle=on?(TH.loopC||'#d6a92e'):'rgba(150,153,162,.34)';g.fillRect(x1,TY,x2-x1,bh);
+  /* handles: a slightly darker strip inside each end, a little stronger under the mouse */
+  const hv=LOOPHOV;for(const[x,dir,k] of[[x1,1,'a'],[x2,-1,'b']]){const big=hv===k,hw=big?5:3;g.fillStyle=big?'rgba(0,0,0,.32)':'rgba(0,0,0,.16)';g.fillRect(dir>0?x:x-hw,TY,hw,bh);
+    g.fillStyle=big?'rgba(255,255,255,.55)':'rgba(255,255,255,.22)';g.fillRect(dir>0?x+hw:x-hw-1,TY+3,1,bh-6)}
   g.restore()}
 let LOOPHOV=null;
 function loopIcon2(g,cx,cy,col){g.save();g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1.35;g.lineCap='round';g.lineJoin='round';const w=4.2,h=3.2;
   g.beginPath();g.moveTo(cx-1,cy-h);g.lineTo(cx+w-h,cy-h);g.arc(cx+w-h,cy,h,-Math.PI/2,Math.PI/2);g.lineTo(cx-w+h,cy+h);g.arc(cx-w+h,cy,h,Math.PI/2,Math.PI*1.12);g.stroke();
   g.beginPath();g.moveTo(cx+.9,cy-h-2.1);g.lineTo(cx+2.9,cy-h);g.lineTo(cx+.9,cy-h+2.1);g.closePath();g.fill();g.restore()}
-const SECTXT=[];let LOOPHIT=null;function drawLoopLabel(g,w){LOOPHIT=null;const P=loopX();if(!P||!S.loopRange)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,wpx=x2-x1;if(wpx<40)return;const lx=Math.max(x1+10,X0+6);if(lx>x2-34)return;
+const SECTXT=[];let LOOPHIT=null;function drawLoopLabel(g,w){LOOPHIT=null;if(UI.lglPill!==true)return;/* task LGL: no pill, the band itself is the button */const P=loopX();if(!P||!S.loopRange)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,wpx=x2-x1;if(wpx<40)return;const lx=Math.max(x1+10,X0+6);if(lx>x2-34)return;
   const col=on?'#e6f1ff':'#b8bcc8';g.save();g.font='600 8.5px Inter,system-ui,sans-serif';const txt=wpx>96?'LOOP':'',tw=txt?g.measureText(txt).width:0,pw=17+(txt?tw+6:0),ph=RUL-8,py=TY+(RUL-ph)/2;
   g.fillStyle=on?'#1d3a63':'#20232b';rr(g,lx,py,pw,ph,4);g.fill();g.strokeStyle=on?'rgba(130,190,255,.7)':'rgba(255,255,255,.16)';g.lineWidth=1;g.stroke();loopIcon2(g,lx+8.5,TY+RUL/2,col);if(txt){g.fillStyle=col;g.fillText(txt,lx+17,TY+RUL/2+3.1)}LOOPHIT={x:lx,y:py,w:pw,h:ph};
   if(wpx>170){const len=+((L.b-L.a)/4).toFixed(2),tail=len+(len===1?' bar':' bars');g.font='500 9px Inter,system-ui,sans-serif';const t2=g.measureText(tail).width,rx=x2-t2-14;if(rx>lx+pw+10){g.fillStyle=on?'rgba(12,22,38,.88)':'rgba(16,17,21,.85)';rr(g,rx-5,py+1,t2+10,ph-2,4);g.fill();g.fillStyle=on?'rgba(205,225,250,.8)':'rgba(180,185,196,.6)';g.fillText(tail,rx,TY+RUL/2+3.1)}}g.restore()}
-function drawLoopLines(g,w,h,top){const P=loopX();if(!P)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,y0=top??AY;g.save();g.beginPath();g.rect(X0,y0,w-X0,h-y0);g.clip();
-  if(top==null){g.fillStyle=on?'rgba(110,170,255,.035)':'rgba(150,155,168,.015)';g.fillRect(x1,y0,x2-x1,h-y0)}g.fillStyle=on?'rgba(130,190,255,.55)':'rgba(150,155,168,.2)';const DPX=window.devicePixelRatio||1;
-  for(const x of[x1,x2-1/DPX]){g.fillRect(Math.round(x*DPX)/DPX,y0,1/DPX,h-y0)}g.restore()}
+function drawLoopLines(g,w,h,top){const P=loopX();if(!P)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,y0=top??AY,ye=top==null?Math.min(h,AY+TOTH-V.y):h;if(ye<=y0)return;g.save();g.beginPath();g.rect(X0,y0,w-X0,ye-y0);g.clip();
+  g.fillStyle=on?'rgba(255,255,255,.62)':'rgba(255,255,255,.16)';const DPX=window.devicePixelRatio||1;
+  for(const x of[x1,x2-1/DPX]){g.fillRect(Math.round(x*DPX)/DPX,y0,1/DPX,ye-y0)}g.restore()}
 const SECH=19,SECC=['#4cc9f0','#f5c84c','#b583ff','#ff6b6b','#3ecf8e','#ff9a3c','#ff7ac8','#4c8dff'];
 const mapLen=()=>Math.max(64,loopEnd()+16);
 const toS=(d,v)=>d[4]?Math.log(v/d[0])/Math.log(d[1]/d[0])*1000:(v-d[0])/(d[1]-d[0])*1000;
@@ -5701,6 +5710,8 @@ function addBuf(buf){const id=rid();BUFS.set(id,{buf,peaks:peaks(buf)});bufStore
    c.warp = {on, pts:[{s, b}]}: s = seconds into the source file, b = beats from the source start.
    The map is piecewise linear. A clip with warp on plays a rendered copy (WARPBUF) whose time axis is beats. */
 const WARPBUF=new Map(),WARPQ={w:null,jobs:new Map(),seq:0},WARPT=new Map();
+/* task WRP: WRPON = hit times per source buffer (from the warp worker), WRPLAST = a clip's last finished render, shown and played while the next one is made */
+const WRPON=new Map(),WRPLAST=new Map();
 // Warp render: pitch-preserving time-map of an audio clip.
 // chs: array of Float32Array channels (same length), sr: sample rate,
 // pts: [{s, t}] sorted, s = source seconds, t = timeline seconds. First point must be {s:0,t:0}.
@@ -5754,15 +5765,61 @@ function warpRender(chs, sr, pts) {
   return out.map(o => o.subarray(0, outN));
 }
 
-function warpKey(c){return c.buf+'|'+S.bpm+(tmapOn()?'|T'+(c.start-c.off).toFixed(4)+':'+tmapKey():'')+'|'+c.warp.pts.map(q=>q.s.toFixed(6)+':'+q.b.toFixed(6)).join(',')}
-function warpSig(c){return (c.warp.on?'1':'0')+':'+c.warp.pts.map(q=>q.s.toFixed(4)+'/'+q.b.toFixed(4)).join(';')+(WARPBUF.has(warpKey(c))?'R':'w')}
-function srcView(c){const B=BUFS.get(c.buf);if(!B)return null;if(c.warp&&c.warp.on&&!c.notes){const W=WARPBUF.get(warpKey(c));if(W)return W}return{buf:B.buf,peaks:B.peaks,full:fullBeats(c)}}
+/* task WRP: Beats mode (like Ableton's Beats / Logic's Slicing). The audio is cut at every warp marker and every hit; each piece
+   plays at its own speed from its own start, so a hit is never smeared or doubled. A piece that has to fill more time loops its
+   second half forward with short crossfades; a piece that is too long is cut with a 4 ms fade. ons = hit times (s) or null. */
+function wrpBeats(chs,sr,pts,ons){const C=chs.length,N=chs[0].length,L=pts[pts.length-1],outN=Math.round(L.t*sr),out=[];for(let c=0;c<C;c++)out.push(new Float32Array(outN));
+  const S=pts.map(q=>q.s);if(ons){let j=0;for(const x of ons){if(x<=pts[0].s+.02||x>=L.s-.02)continue;while(j<pts.length-1&&pts[j].s<x-.02)j++;if(Math.abs(pts[j].s-x)<.02||(j>0&&Math.abs(pts[j-1].s-x)<.02))continue;S.push(x)}}
+  S.sort((a,b)=>a-b);const T=[];let g=1;for(const x of S){while(g<pts.length-1&&pts[g].s<x)g++;const a=pts[g-1],z=pts[g];T.push(a.t+(z.t-a.t)*(x-a.s)/Math.max(1e-9,z.s-a.s))}
+  const xf=Math.max(16,Math.round(sr*.004)),fi=Math.max(8,Math.round(sr*.0008));
+  for(let k=0;k<S.length-1;k++){const s0=Math.round(S[k]*sr),Ls=Math.round(S[k+1]*sr)-s0,o0=Math.round(T[k]*sr),Lt=Math.round(T[k+1]*sr)-o0;if(Lt<=0||Ls<=0)continue;
+    const loop=Lt>Ls,Lw=Math.min(Ls,Math.max(2*xf,Math.min(Math.round(Ls*.3),Math.round(sr*.12)))),P=Lw-xf,ls0=s0+Ls-Lw,e0=s0+Ls-xf,tot=Lt+xf;
+    /* each loop pass is scaled by R = level at the piece's end / level at the loop start, so the tail keeps decaying instead of re-attacking */
+    let R=1;if(loop&&P>=1){let a=0,z=0;for(let c=0;c<C;c++){const x=chs[c];for(let i=0;i<2*xf;i++){const u=x[ls0+i]||0,w=x[s0+Ls-2*xf+i]||0;a+=u*u;z+=w*w}}R=a>1e-12?Math.min(1,Math.sqrt(z/a)):1}
+    for(let c=0;c<C;c++){const x=chs[c],o=out[c];
+      for(let j=0;j<tot;j++){const oi=o0+j;if(oi>=outN)break;let v;
+        if(!loop||j<Ls-xf){const si=s0+j;v=si<N?x[si]:0}
+        else if(P<1){const si=s0+j;v=j<Ls&&si<N?x[si]:0}
+        else{const q=j-(Ls-xf),n=Math.floor(q/P),r=q-n*P,gn=Math.pow(R,n),g1=gn*R;if(r<xf){const a=r/xf,i1=e0+r,i2=ls0+r;v=(1-a)*gn*(i1<N?x[i1]:0)+a*g1*(i2<N?x[i2]:0)}else{const i2=ls0+r;v=g1*(i2<N?x[i2]:0)}}
+        let w=j<fi&&k>0?j/fi:1;if(j>=Lt)w*=1-(j-Lt)/xf;o[oi]+=v*w}}}
+  return out}
+/* task WRP: Re-Pitch mode (varispeed, like a turntable): speed and pitch change together, no stretching artefacts. */
+function wrpPitch(chs,sr,pts){const C=chs.length,N=chs[0].length,outN=Math.round(pts[pts.length-1].t*sr),out=[];
+  for(let c=0;c<C;c++){const x=chs[c],o=new Float32Array(outN),at=i=>i>=0&&i<N?x[i]:0;let seg=0;
+    for(let n=0;n<outN;n++){const t=n/sr;while(seg<pts.length-2&&t>=pts[seg+1].t)seg++;const a=pts[seg],b=pts[seg+1],sp=(a.s+(b.s-a.s)*(t-a.t)/Math.max(1e-9,b.t-a.t))*sr,i=Math.floor(sp),f=sp-i;
+      const y0=at(i-1),y1=at(i),y2=at(i+1),y3=at(i+2);o[n]=y1+.5*f*(y2-y0+f*(2*y0-5*y1+4*y2-y3+f*(3*(y1-y2)+y3-y0)))}out.push(o)}
+  return out}
+/* task WRP: the hit finder on plain channel arrays, so the warp worker can run it (audioOnsets(buf) calls it on the page) */
+function wrpOnsets(x0,x1,sr){const n=x0.length,hop=Math.max(64,Math.round(sr*.0058)),F=Math.floor(n/hop),e=new Float32Array(F);
+  let p=0;for(let f=0;f<F;f++){let s=0,hp=0;for(let i=f*hop,end=i+hop;i<end;i++){const v=(x0[i]+x1[i])*.5,d=v-p;p=v;s+=v*v;hp+=d*d}e[f]=Math.log1p(1000*(s*.3+hp*2)/hop)}
+  const fl=new Float32Array(F);for(let f=1;f<F;f++){const d=e[f]-e[f-1];fl[f]=d>0?d:0}const W=Math.round(.25*sr/hop),on=[],gap=Math.round(.045*sr/hop);let last=-1e9;
+  for(let f=2;f<F-1;f++){if(fl[f]<fl[f-1]||fl[f]<fl[f+1])continue;let a=0,k=0;for(let j=Math.max(0,f-W);j<Math.min(F,f+W);j++){a+=fl[j];k++}const th=a/k*1.6+.08;if(fl[f]<th||f-last<gap)continue;
+    let pk=f*hop,best=0;for(let i=Math.max(0,(f-2)*hop);i<Math.min(n,(f+1)*hop);i++){const v=Math.abs(x0[i])+Math.abs(x1[i]);if(v>best){best=v;pk=i}}
+    on.push(Math.max(0,(pk-Math.round(sr*.004))/sr));last=f}return on}
+/* task WRP: source seconds at a clip beat (inverse of warpMap) */
+function wrpInv(P,b){let i=1;while(i<P.length-1&&P[i].b<b)i++;const a=P[i-1],z=P[i];return a.s+(z.s-a.s)*(b-a.b)/Math.max(1e-9,z.b-a.b)}
+/* task WRP: hit times of a clip's source, asked from the warp worker once per buffer; null until known */
+function wrpOns(c){const o=WRPON.get(c.buf);if(o)return o==='p'?null:o;const B=BUFS.get(c.buf);if(!B)return null;WRPON.set(c.buf,'p');
+  const x0=B.buf.getChannelData(0).slice(),x1=(B.buf.numberOfChannels>1?B.buf.getChannelData(1):B.buf.getChannelData(0)).slice();
+  warpWorker().postMessage({t:'ons',buf:c.buf,x0,x1,sr:B.buf.sampleRate},[x0.buffer,x1.buffer]);return null}
+/* task WRP: grab the audio at x in the warp strip: a new marker on the nearest hit (within 6 px) or under the pointer. Returns its index or -1. */
+function wrpGrab(c,G,x){const P=c.warp.pts,xb=s=>G.x+(warpMap(P,s)-c.off)*V.ppb,O=WRPON.get(c.buf);let s=null,bd=6,hit=0;
+  if(Array.isArray(O))for(const o of O){const d=Math.abs(xb(o)-x);if(d<bd){bd=d;s=o;hit=1}}
+  if(s==null)s=wrpInv(P,c.off+(x-G.x)/V.ppb);if(!(s>P[0].s+.002&&s<P[P.length-1].s-.002))return -1;
+  for(let i=0;i<P.length;i++)if(Math.abs(P[i].s-s)<.004)return i>0&&i<P.length-1?i:-1;
+  let i=1;while(i<P.length-1&&P[i].s<s)i++;const q={s,b:warpMap(P,s)};if(hit)q.hit=1;P.splice(i,0,q);return i}
+/* task WRP: warp mode per clip: '' = Smooth (the time-stretch it always had), 'beats', 'pitch' */
+function wrpMode(c,m){pushUndo();if(!c.warp||!c.warp.on)c.warp={mode:c.warp&&c.warp.mode,on:true,pts:(c.warp&&c.warp.pts)||warpDefault(c)};if(m)c.warp.mode=m;else delete c.warp.mode;changed(false);
+  toast(m==='beats'?'Beats mode: every hit stays sharp, the audio between hits is cut or looped. Best for drums.':m==='pitch'?'Re-Pitch mode: speed and pitch change together, like a turntable.':'Smooth mode: stretches the audio and keeps its pitch. Best for vocals, pads and full mixes.')}
+function warpKey(c){return c.buf+'|'+S.bpm+(tmapOn()?'|T'+(c.start-c.off).toFixed(4)+':'+tmapKey():'')+'|'+c.warp.pts.map(q=>q.s.toFixed(6)+':'+q.b.toFixed(6)).join(',')+(c.warp.mode?'|m'+c.warp.mode:'')}
+function warpSig(c){return (c.warp.on?'1':'0')+(c.warp.mode||'')+':'+c.warp.pts.map(q=>q.s.toFixed(4)+'/'+q.b.toFixed(4)).join(';')+(WARPBUF.has(warpKey(c))?'R':'w')}
+function srcView(c){const B=BUFS.get(c.buf);if(!B)return null;if(c.warp&&c.warp.on&&!c.notes){const W=WARPBUF.get(warpKey(c));if(W)return W;const L=UI.wrpX!==false&&WRPLAST.get(c.id);if(L)return L}return{buf:B.buf,peaks:B.peaks,full:fullBeats(c)}}
 function warpDefault(c){return [{s:0,b:0},{s:c.dur,b:fullBeats(c)}]}
 function warpMarkerAt(c,G,x){const P=c.warp.pts;for(let i=1;i<P.length-1;i++){if(Math.abs(G.x+(P[i].b-c.off)*V.ppb-x)<6)return i}return -1}
 function warpAddMarker(c,G,x){const P=c.warp.pts;let b=c.off+(x-G.x)/V.ppb;let i=1;while(i<P.length-1&&P[i].b<b)i++;
-  const a=P[i-1],z=P[i];b=clamp(snapA(b,false),a.b+.001,z.b-.001);const s=a.s+(z.s-a.s)*(b-a.b)/(z.b-a.b);pushUndo();P.splice(i,0,{s,b});changed(false)}
+  const a=P[i-1],z=P[i],og=c.start-c.off;b=clamp(snapA(b+og,false)-og,a.b+.001,z.b-.001);const s=a.s+(z.s-a.s)*(b-a.b)/(z.b-a.b);pushUndo();P.splice(i,0,{s,b});changed(false)}
 function warpToggle(c){pushUndo();if(c.warp&&c.warp.on)c.warp.on=false;else c.warp={on:true,pts:(c.warp&&c.warp.pts)||warpDefault(c)};changed(false)}
-function warpReset(c){pushUndo();c.warp={on:true,pts:warpDefault(c)};changed(false)}
+function warpReset(c){pushUndo();c.warp={mode:c.warp&&c.warp.mode,on:true,pts:warpDefault(c)};changed(false)}
 
 /* Warp to beats: find the tempo and the phase of the beat grid from the onset envelope, then put a marker on every beat. */
 function warpBeats(c){const B=BUFS.get(c.buf);if(!B)return;const bpm=guessBpm(B.buf);if(!bpm){toast('No steady beat was found in this audio.');return}
@@ -5773,40 +5830,35 @@ function warpBeats(c){const B=BUFS.get(c.buf);if(!B)return;const bpm=guessBpm(B.
   const pts=[{s:0,b:0}];let j0=0;if(bp>=.005){pts.push({s:bp,b:1});j0=1}
   let j=j0+1,t=bp+(j-j0)*P;for(;t<c.dur-.001;j++,t=bp+(j-j0)*P)pts.push({s:t,b:j});
   const last=pts[pts.length-1];pts.push({s:c.dur,b:last.b+(c.dur-last.s)/P});
-  pushUndo();c.warp={on:true,pts};changed(false);toast('Warped to '+bpm+' BPM beats, downbeat at '+(bp*1000).toFixed(0)+' ms ('+(pts.length-2)+' beat markers).')}
+  pushUndo();c.warp={mode:c.warp&&c.warp.mode,on:true,pts};changed(false);toast('Warped to '+bpm+' BPM beats, downbeat at '+(bp*1000).toFixed(0)+' ms ('+(pts.length-2)+' beat markers).')}
 /* ===== audio quantize (Ableton-style) =====
    1. Find the hits: an onset detector (energy flux in ~6 ms steps, high frequencies weighted, adaptive threshold, 45 ms minimum gap) puts a warp marker on every transient,
       where the audio is now — nothing moves yet.
    2. Quantize: every marker slides to the nearest grid line (in song time), at full or half strength. Warping then stretches the audio between markers so the hits land on the grid. */
-function audioOnsets(buf){const sr=buf.sampleRate,C=buf.numberOfChannels,n=buf.length,hop=Math.max(64,Math.round(sr*.0058)),F=Math.floor(n/hop),e=new Float32Array(F);
-  const x0=buf.getChannelData(0),x1=C>1?buf.getChannelData(1):x0;let p=0;for(let f=0;f<F;f++){let s=0,hp=0;for(let i=f*hop,end=i+hop;i<end;i++){const v=(x0[i]+x1[i])*.5,d=v-p;p=v;s+=v*v;hp+=d*d}e[f]=Math.log1p(1000*(s*.3+hp*2)/hop)}
-  const fl=new Float32Array(F);for(let f=1;f<F;f++){const d=e[f]-e[f-1];fl[f]=d>0?d:0}const W=Math.round(.25*sr/hop),on=[],gap=Math.round(.045*sr/hop);let last=-1e9;
-  for(let f=2;f<F-1;f++){if(fl[f]<fl[f-1]||fl[f]<fl[f+1])continue;let a=0,k=0;for(let j=Math.max(0,f-W);j<Math.min(F,f+W);j++){a+=fl[j];k++}const th=a/k*1.6+.08;if(fl[f]<th||f-last<gap)continue;
-    let pk=f*hop,best=0;for(let i=Math.max(0,(f-2)*hop);i<Math.min(n,(f+1)*hop);i++){const v=Math.abs(x0[i])+Math.abs(x1[i]);if(v>best){best=v;pk=i}}/* back up to just before the peak so the marker sits at the attack */
-    on.push(Math.max(0,(pk-Math.round(sr*.004))/sr));last=f}return on}
+function audioOnsets(buf){const x0=buf.getChannelData(0);return wrpOnsets(x0,buf.numberOfChannels>1?buf.getChannelData(1):x0,buf.sampleRate)}
 function warpMap(P,s){let i=1;while(i<P.length-1&&P[i].s<s)i++;const a=P[i-1],z=P[i];return a.b+(z.b-a.b)*(s-a.s)/Math.max(1e-9,z.s-a.s)}
-function warpTransients(c,quiet){const B=BUFS.get(c.buf);if(!B){toast('This clip has no audio loaded yet.');return 0}pushUndo();if(!c.warp||!c.warp.on)c.warp={on:true,pts:(c.warp&&c.warp.pts)||warpDefault(c)};
+function warpTransients(c,quiet){const B=BUFS.get(c.buf);if(!B){toast('This clip has no audio loaded yet.');return 0}pushUndo();if(!c.warp||!c.warp.on)c.warp={mode:c.warp&&c.warp.mode,on:true,pts:(c.warp&&c.warp.pts)||warpDefault(c)};
   const P=c.warp.pts,lo=c.off,hi=c.off+c.len,ons=audioOnsets(B.buf).filter(s=>s>.01&&s<c.dur-.01);let n=0;const NP=[P[0],...P.slice(1,-1)];
   for(const s of ons){if(NP.some(q=>Math.abs(q.s-s)<.03))continue;const b=warpMap(P,s);if(b<lo-.5||b>hi+.5)continue;NP.push({s,b,hit:1});n++}NP.push(P[P.length-1]);NP.sort((a,b)=>a.s-b.s);
   for(let i=1;i<NP.length;i++)if(NP[i].b<=NP[i-1].b)NP[i].b=NP[i-1].b+.001;c.warp.pts=NP;changed(false);if(!quiet)toast(n?'Found '+n+' hits and put a warp marker on each. Drag a marker to move a hit, or quantize the clip to snap them all.':'No clear hits found in this audio.');return n}
-function warpQuantize(c,grid,str){if(c.notes)return;if(!c.warp||!c.warp.on||!c.warp.pts.some(q=>q.hit))warpTransients(c,true);if(!c.warp||!c.warp.on)return;pushUndo();const P=c.warp.pts,og=c.start-c.off;let n=0;
+function warpQuantize(c,grid,str){if(c.notes)return;if(!c.warp||!c.warp.on||!c.warp.pts.some(q=>q.hit))warpTransients(c,true);if(!c.warp||!c.warp.on)return;pushUndo();const P=c.warp.pts,og=c.start-c.off;let n=0;const wm=!c.warp.mode&&UI.wrpX!==false;if(wm)c.warp.mode='beats';
   for(let i=1;i<P.length-1;i++){const gb=og+P[i].b,t=Math.round(gb/grid)*grid,nb=P[i].b+(t-gb)*str;if(Math.abs(nb-P[i].b)>1e-4){P[i].b=nb;n++}}
-  for(let i=1;i<P.length;i++)if(P[i].b<=P[i-1].b+.002)P[i].b=P[i-1].b+.002;changed(false);toast('Quantized '+n+' hits to '+({1:'1/4',.5:'1/8',.25:'1/16',.125:'1/32'}[grid]||grid)+(str<1?' at '+Math.round(str*100)+'%':'')+'. Undo with ⌘Z.')}
+  for(let i=1;i<P.length;i++)if(P[i].b<=P[i-1].b+.002)P[i].b=P[i-1].b+.002;changed(false);toast('Quantized '+n+' hits to '+({1:'1/4',.5:'1/8',.25:'1/16',.125:'1/32'}[grid]||grid)+(str<1?' at '+Math.round(str*100)+'%':'')+(wm?' Warp mode set to Beats so every hit stays sharp.':'')+' Undo with ⌘Z.')}
 /* Stretch the source so its detected tempo lands on the project grid: the source's beats fill its own length at that tempo. */
-function warpTempo(c,bpm){pushUndo();c.warp={on:true,pts:[{s:0,b:0},{s:c.dur,b:c.dur*bpm/60}]};changed(false);toast('Warped from '+bpm+' BPM to the project tempo ('+S.bpm+' BPM).')}
-function warpWorker(){if(!WARPQ.w){const code='onmessage=e=>{const d=e.data;const out=warpRender(d.chs,d.sr,d.pts).map(o=>o.slice());postMessage({id:d.id,key:d.key,out,beats:d.beats,sr:d.sr},out.map(o=>o.buffer))};\n'+warpRender.toString();
+function warpTempo(c,bpm){pushUndo();c.warp={mode:c.warp&&c.warp.mode,on:true,pts:[{s:0,b:0},{s:c.dur,b:c.dur*bpm/60}]};changed(false);toast('Warped from '+bpm+' BPM to the project tempo ('+S.bpm+' BPM).')}
+function warpWorker(){if(!WARPQ.w){const code='onmessage=e=>{const d=e.data;if(d.t==="ons"){postMessage({t:"ons",buf:d.buf,ons:wrpOnsets(d.x0,d.x1,d.sr)});return}const ons=d.mode==="beats"?wrpOnsets(d.chs[0],d.chs[1]||d.chs[0],d.sr):null;const out=(d.mode==="beats"?wrpBeats(d.chs,d.sr,d.pts,ons):d.mode==="pitch"?wrpPitch(d.chs,d.sr,d.pts):warpRender(d.chs,d.sr,d.pts)).map(o=>o.slice());postMessage({id:d.id,key:d.key,cid:d.cid,buf:d.buf,ons,out,beats:d.beats,sr:d.sr},out.map(o=>o.buffer))};\n'+warpRender.toString()+'\n'+wrpBeats.toString()+'\n'+wrpPitch.toString()+'\n'+wrpOnsets.toString();
   WARPQ.w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));WARPQ.w.onmessage=warpDone}return WARPQ.w}
 function warpRun(c){const B=BUFS.get(c.buf);if(!B||!c.warp||!c.warp.on)return;const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))return;
   const chs=[];for(let i=0;i<B.buf.numberOfChannels;i++)chs.push(B.buf.getChannelData(i).slice());
   const og=c.start-c.off,pts=c.warp.pts.map(q=>({s:q.s,t:tmapOn()?secSpan(og,og+q.b):q.b*60/S.bpm})),id=++WARPQ.seq;WARPQ.jobs.set(k,id);
-  warpWorker().postMessage({id,key:k,chs,sr:B.buf.sampleRate,pts,beats:c.warp.pts[c.warp.pts.length-1].b},chs.map(a=>a.buffer))}
+  warpWorker().postMessage({id,key:k,cid:c.id,buf:c.buf,mode:c.warp.mode||'',chs,sr:B.buf.sampleRate,pts,beats:c.warp.pts[c.warp.pts.length-1].b},chs.map(a=>a.buffer))}
 /* Queue a render for every warped clip whose render is missing. force=true restarts the wait after an edit (so a drag renders once it stops). */
 function warpSync(force){if(!S||!S.tracks)return;for(const t of S.tracks)for(const c of t.clips){if(c.notes||!c.warp||!c.warp.on)continue;const k=warpKey(c);if(WARPBUF.has(k)||WARPQ.jobs.has(k))continue;if(WARPT.has(c.id)&&!force)continue;
   clearTimeout(WARPT.get(c.id));WARPT.set(c.id,setTimeout(()=>{WARPT.delete(c.id);if(c.warp&&c.warp.on)warpRun(c)},250))}}
 setInterval(()=>warpSync(false),1000);
-function warpDone(e){const d=e.data;if(WARPQ.jobs.get(d.key)===d.id)WARPQ.jobs.delete(d.key);ensureCtx();
+function warpDone(e){const d=e.data;if(d.t==='ons'){WRPON.set(d.buf,d.ons);dirty=true;return}if(d.ons&&d.buf)WRPON.set(d.buf,d.ons);if(WARPQ.jobs.get(d.key)===d.id)WARPQ.jobs.delete(d.key);ensureCtx();
   const ab=ctx.createBuffer(d.out.length,d.out[0].length,d.sr);d.out.forEach((a,i)=>ab.copyToChannel(a,i));
-  WARPBUF.set(d.key,{buf:ab,peaks:peaks(ab),full:d.beats});if(WARPBUF.size>24)WARPBUF.delete(WARPBUF.keys().next().value);dirty=true}
+  const W={buf:ab,peaks:peaks(ab),full:d.beats};WARPBUF.set(d.key,W);if(WARPBUF.size>24)WARPBUF.delete(WARPBUF.keys().next().value);if(d.cid){WRPLAST.delete(d.cid);WRPLAST.set(d.cid,W);if(WRPLAST.size>64)WRPLAST.delete(WRPLAST.keys().next().value)}dirty=true}
 /* ---------- stem splitter (quick DSP: percussive/harmonic split, bass band, centre-channel voice) + import questions ---------- */
 const STFT={n:2048,hop:512};
 const STF={cos:null,sin:null,rev:null,win:null,init(){if(this.cos)return;const n=STFT.n,c=new Float32Array(n/2),s=new Float32Array(n/2),r=new Uint16Array(n),w=new Float32Array(n);for(let i=0;i<n/2;i++){c[i]=Math.cos(2*Math.PI*i/n);s[i]=-Math.sin(2*Math.PI*i/n)}let lg=Math.log2(n);for(let i=0;i<n;i++){let x=i,y=0;for(let b=0;b<lg;b++){y=(y<<1)|(x&1);x>>=1}r[i]=y}for(let i=0;i<n;i++)w[i]=.5-.5*Math.cos(2*Math.PI*i/n);this.cos=c;this.sin=s;this.rev=r;this.win=w},
@@ -6542,6 +6594,8 @@ function drawClip(g,t,c,G,w){
   else{scClip(g,G);g.fillStyle=txt;g.font='11px Inter,system-ui,sans-serif';g.fillText('Audio not loaded: drop the file again',lx,G.by+G.bh/2+4)}
   if(c.warp&&c.warp.on&&!c.notes&&G.bh>=24){const yb=G.y+G.h-7,P=c.warp.pts;g.save();g.fillStyle='rgba(8,9,12,.42)';g.fillRect(G.x,G.y+G.h-13,G.w,13);
     if(!WARPBUF.has(warpKey(c))){g.fillStyle='#ffd27a';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('warping…',lx,G.y+G.h-4)}
+    if(UI.wrpX!==false&&(c.id===selC||c.id===hovC)&&!document.body.classList.contains('fxmin')&&!document.body.classList.contains('lvmL')){const O=wrpOns(c);if(O&&O.length){g.fillStyle='rgba(255,255,255,.38)';let j=1;for(const o of O){while(j<P.length-1&&P[j].s<o)j++;const a=P[j-1],z=P[j],bb=a.b+(z.b-a.b)*(o-a.s)/Math.max(1e-9,z.s-a.s),tx=G.x+(bb-c.off)*V.ppb;if(tx<G.x||tx>G.x+G.w)continue;if(Math.abs(tx-(G.x+(a.b-c.off)*V.ppb))<4||Math.abs(tx-(G.x+(z.b-c.off)*V.ppb))<4)continue;g.fillRect(Math.round(tx),yb-4,1,8)}}}
+    if(c.warp.mode&&G.w>90){g.fillStyle='rgba(255,210,122,.8)';g.font='600 9px Inter,system-ui,sans-serif';g.textAlign='right';g.fillText(c.warp.mode==='beats'?'Beats':'Re-Pitch',G.x+G.w-6,G.y+G.h-4);g.textAlign='left'}
     for(let i=0;i<P.length;i++){const mx=G.x+(P[i].b-c.off)*V.ppb;if(mx<G.x-6||mx>G.x+G.w+6)continue;const end=i===0||i===P.length-1;g.fillStyle=end?'rgba(255,255,255,.55)':'#ffd27a';g.beginPath();g.moveTo(mx,yb-4.5);g.lineTo(mx+4,yb);g.lineTo(mx,yb+4.5);g.lineTo(mx-4,yb);g.closePath();g.fill()}
     g.restore()}
   if(G.top&&DS3)dsClipName(g,c,G,col,mu,lx);
@@ -6574,7 +6628,7 @@ function rsNarrow(R){return!!R&&(R.b1-R.b0<=.0626||(R.b1-R.b0)*V.ppb<6)}
 function rsCorner(x,y){const R=SELR;if(!R||rsNarrow(R)||x<X0||y<AY)return null;const r0=Math.min(R.r0,R.r1),r1=Math.max(R.r0,R.r1),xa=X0+(R.b0-V.x)*V.ppb,xb=X0+(R.b1-V.x)*V.ppb,ya=AY+TRY[r0]-V.y,yb=AY+TRY[r1]+V.th-V.y;for(const[n,cx,cy]of[['tl',xa,ya],['tr',xb,ya],['bl',xa,yb],['br',xb,yb]])if(Math.abs(x-cx)<=8&&Math.abs(y-cy)<=8)return n;return null}
 function inSelR(x,y){if(!SELR)return false;const i=trackAt(y-AY+V.y),b=V.x+(x-X0)/V.ppb;return i>=Math.min(SELR.r0,SELR.r1)&&i<=Math.max(SELR.r0,SELR.r1)&&(rsNarrow(SELR)?Math.abs(x-(X0+(SELR.b0-V.x)*V.ppb))<=6:b>=SELR.b0&&b<=SELR.b1)}
 function rsCutLine(){const R=SELR;if(!R||!rsNarrow(R))return;const r0=Math.min(R.r0,R.r1),r1=Math.max(R.r0,R.r1),b=R.b0,rows=rowsOf(r0,r1);if(!rows.some(t=>t.clips.some(c=>b>c.start+.01&&b<c.start+c.len-.01)))return;pushUndo();for(const t of rows)cutAt(t,b);SELR=null;CUTFX={b,r0,r1,t:performance.now()};dirty=true;changed(true)}
-function rsStretch(it,f,F){const c=it.c,o=it.o;c.start=F+(o.start-F)*f;c.len=o.len*f;c.off=(o.off||0)*f;if(o.notes)c.notes=o.notes.map(n=>({...n,s:n.s*f,l:n.l*f}));if(o.env){c.env={};for(const k in o.env)c.env[k]=o.env[k].map(q=>({...q,b:q.b*f}))}if(o.fi!=null)c.fi=o.fi*f;if(o.fo!=null)c.fo=o.fo*f;if(it.wp){if(f===1){if(o.warp)c.warp=JSON.parse(JSON.stringify(o.warp));else delete c.warp}else c.warp={on:true,pts:it.wp.map(q=>({s:q.s,b:q.b*f}))}}}
+function rsStretch(it,f,F){const c=it.c,o=it.o;c.start=F+(o.start-F)*f;c.len=o.len*f;c.off=(o.off||0)*f;if(o.notes)c.notes=o.notes.map(n=>({...n,s:n.s*f,l:n.l*f}));if(o.env){c.env={};for(const k in o.env)c.env[k]=o.env[k].map(q=>({...q,b:q.b*f}))}if(o.fi!=null)c.fi=o.fi*f;if(o.fo!=null)c.fo=o.fo*f;if(it.wp){if(f===1){if(o.warp)c.warp=JSON.parse(JSON.stringify(o.warp));else delete c.warp}else c.warp={mode:o.warp&&o.warp.mode,on:true,pts:it.wp.map(q=>({s:q.s,b:q.b*f}))}}}
 function snapTo(cv,cache){if(!cache)cache=document.createElement('canvas');if(cache.width!==cv.width||cache.height!==cv.height){cache.width=cv.width;cache.height=cv.height}const x=cache.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cache.width,cache.height);x.drawImage(cv,0,0);return cache}
 function arrSnap(){ARRC=snapTo(arr,ARRC);ARRWH=arr.width+'x'+arr.height}
 let PHF=0,WACC=0,WACT=0;const FLOCK=()=>!!(UI.follow&&play.on);const TOK=new Set();function toastOnce(k,m){if(TOK.has(k))return;TOK.add(k);toast(m)}
@@ -6606,15 +6660,15 @@ function dsA1Lines(g,o){const rgb=o.rgb,f1=dsA1Fade(o.ppb),f2=dsA1Fade(o.ppb*.5)
     let i=o.flat?Math.floor(Math.max(0,o.b0)/4/sB)*sB:Math.floor(o.bi(Math.max(0,o.b0))/sB)*sB;
     for(let c=0;c<8000;c++,i+=sB){const b=o.bs(i);if(b>o.b1)break;const n=nOf(i);ln(b,n?o.ph*dsA1Fade(n*bp):o.bar*fb)}}}
 /* the dual ruler (R3): bars on the top edge (ticks 9, beats 6, sixteenths 3.5 px), min:sec in 1-2-5 steps on the bottom edge */
-function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine,txt=TH.rulerTxt,tk=(x,y,hh,a)=>{if(a<.01)return;g.globalAlpha=a;g.fillRect(Math.round(x*DPX)/DPX,y,hp,hh)};
+function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine,txt=TH.rulerTxt,tk=(x,y,hh,a)=>{if(a<.01)return;g.globalAlpha=a;if(y===TY)g.fillStyle=lglInk(x,ink);g.fillRect(Math.round(x*DPX)/DPX,y,hp,hh)};
   g.fillStyle=ink;{const f1=dsA1Fade(ppb),f2=dsA1Fade(ppb*.5),f3=UI.subTicks!==false?dsA1Fade(ppb*.25):0;
     if(f1>.01){const st=f3>.01?.25:f2>.01?.5:1;for(let b=Math.floor(Math.max(0,b0)/st)*st;b<=b1;b+=st){const x=X0+(b-V.x)*ppb,bar=sigFlat()?Math.abs(b/4-Math.round(b/4))<1e-6:isBarB(b);if(bar)continue;if(Math.abs(b-Math.round(b))<1e-6)tk(x,TY,6,f1);else if(Math.abs(b*2-Math.round(b*2))<1e-6)tk(x,TY,4.5,f2);else tk(x,TY,3.5,f3)}}
     g.globalAlpha=1}
   let lb=1;while(lb*bp<44)lb*=2;g.font='10px Inter,system-ui,sans-serif';g.textBaseline='alphabetic';
   const flat=sigFlat();let i=flat?Math.max(0,Math.floor(b0/4/(lb>1?lb/2:1))*(lb>1?lb/2:1)):Math.max(0,Math.floor(barPos(Math.max(0,b0)).bar/(lb>1?lb/2:1))*(lb>1?lb/2:1));const hs=lb>1?lb/2:1;
   for(let c=0;c<6000;c++,i+=hs){const bb=flat?i*4:barStart(i);if(bb>b1)break;const x=X0+(bb-V.x)*ppb,full=i%lb===0,a=full?1:Math.max(0,Math.min(1,(hs*bp-28)/16));if(a<.02)continue;
-    g.fillStyle=ink;g.globalAlpha=a;g.fillRect(Math.round(x*DPX)/DPX,TY,hp,9);g.fillStyle=txt;g.fillText(i+1,x+4,TY+10);g.globalAlpha=1}
-  if(ppb>=46){g.fillStyle=txt;g.globalAlpha=.55;g.font='9px Inter,system-ui,sans-serif';const a=Math.max(0,Math.floor(b0));for(let b=a;b<=b1;b++){if(flat?b%4===0:isBarB(b))continue;const x=X0+(b-V.x)*ppb,P=flat?null:barPos(b+1e-6);g.fillText(flat?(Math.floor(b/4)+1)+'.'+(b%4+1):(P.bar+1)+'.'+(Math.floor(P.inBar/(4/P.sig.d))+1),x+3,TY+10)}g.globalAlpha=1}
+    g.fillStyle=lglInk(x,ink);g.globalAlpha=a;g.fillRect(Math.round(x*DPX)/DPX,TY,hp,9);g.fillStyle=lglInk(x+4,txt);g.fillText(i+1,x+4,TY+10);g.globalAlpha=1}
+  if(ppb>=46){g.fillStyle=txt;g.globalAlpha=.55;g.font='9px Inter,system-ui,sans-serif';const a=Math.max(0,Math.floor(b0));for(let b=a;b<=b1;b++){if(flat?b%4===0:isBarB(b))continue;const x=X0+(b-V.x)*ppb,P=flat?null:barPos(b+1e-6);g.fillStyle=lglInk(x+3,txt);g.fillText(flat?(Math.floor(b/4)+1)+'.'+(b%4+1):(P.bar+1)+'.'+(Math.floor(P.inBar/(4/P.sig.d))+1),x+3,TY+10)}g.globalAlpha=1}
   /* bottom edge: minutes and seconds */
   {const s0=secOf(Math.max(0,b0)),s1=secOf(Math.max(b1,b0+.01)),pps=Math.max(1e-6,(Math.max(b1,b0+.01)-Math.max(0,b0))*ppb/Math.max(1e-6,s1-s0));
     const L=[[.1,.02],[.2,.05],[.5,.1],[1,.2],[2,.5],[5,1],[10,2],[15,5],[30,5],[60,10],[120,30],[300,60],[600,120],[1200,300],[1800,300],[3600,600]];let q=L[L.length-1];for(const e of L)if(e[0]*pps>=56){q=e;break}
@@ -6623,6 +6677,9 @@ function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine
       g.fillStyle=ink;if(major)tk(x,by-5,5,1);else tk(x,by-3,3,fm);g.globalAlpha=1;
       if(major){const sec=Math.round(t*10)/10,h=Math.floor(sec/3600),mi=Math.floor(sec/60)%60,sc=sec%60,fr=step<1,str=(h?h+':'+String(mi).padStart(2,'0'):mi)+':'+(fr?(sc<10?'0':'')+sc.toFixed(1):String(Math.round(sc)).padStart(2,'0'));g.fillStyle=txt;g.globalAlpha=.6;g.fillText(str,x+3,by-3);g.globalAlpha=1}}}
   g.globalAlpha=1}
+/* task LGL (Ilja, 12 Dec): like Logic the grid covers only the tracks there are; below them and left of the song start is empty (track rows stay) */
+function lglGrid(g,o,w,h){if(UI.lglGrid===false){dsA1Bands(g,o);dsA1Lines(g,o);return}const ye=Math.min(h,AY+TOTH-V.y),xl=Math.max(X0,X0+(0-V.x)*V.ppb);if(ye<=AY||xl>=w)return;
+  g.save();g.beginPath();g.rect(xl,AY,w-xl,ye-AY);g.clip();o.h=ye-AY;dsA1Bands(g,o);dsA1Lines(g,o);g.restore()}
 /* ==/DSA1-js== */
 function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(phOnly&&ARRC&&ARRWH===arr.width+'x'+arr.height&&!(REC.on&&ltRecFull())){const g=arr.getContext('2d'),d=window.devicePixelRatio||1,z=ZOOM;g.setTransform(1,0,0,1,0,0);g.drawImage(ARRC,0,0);g.setTransform(d*z,0,0,d*z,0,0);const ww=arr.width/(d*z);arrPH(g,ww,arr.height/(d*z));tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,ww);return}
@@ -6633,7 +6690,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   const b0=V.x-X0/V.ppb,b1=V.x+(w-X0)/V.ppb;
   const LKG=lkGrid(DPX);layoutRows();g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();/* track rows never paint above the arrangement top */S.tracks.forEach((t,i)=>{const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY||HIDT.has(t))return;g.fillStyle=t.id===selT?TH.laneSel:(i%2?TH.lane1:TH.lane0);g.fillRect(0,y,w,V.th);g.fillStyle=t.color+'55';g.fillRect(X0,y,2,V.th-1);if(LKG.rows&&V.th>=40){g.fillStyle=LKG.rowC;for(let r=1;r<4;r++)g.fillRect(X0,Math.round((y+V.th*r/4)*DPX)/DPX,w-X0,LKG.hp)}g.fillStyle=TH.sep;g.fillRect(0,Math.round((y+V.th)*DPX)/DPX-LKG.hp,w,LKG.hp);g.fillStyle=TH.gr?'rgba(255,255,255,.3)':'rgba(255,255,255,.05)';g.fillRect(0,Math.round((y+V.th)*DPX)/DPX,w,LKG.hp)/* task DS-A1 (T2): engraved */;if(t.id===selT)dsH17Lane(g,y,w,V.th,DPX,LKG.hp)});g.restore();
   {const xs=X0+(0-V.x)*V.ppb,xe=X0+(Math.max(songEnd(),loopEnd())-V.x)*V.ppb;g.fillStyle='rgba(0,0,0,.42)';const xr=X0+arrW;/* only over the arrangement itself: under the track headers the arrangement looks the same everywhere, so no box shows above the first track or below Master */if(xe<xr)g.fillRect(Math.max(X0,xe),AY,xr-Math.max(X0,xe),h-AY);g.fillStyle='rgba(255,255,255,.08)';if(xe<xr&&xe>X0)g.fillRect(xe,AY,1,h-AY);/* the song start is a thin line, not a darker block, so the arrangement looks the same to the left of it */if(xs>X0&&xs<xr)g.fillRect(xs,AY,1,h-AY)}
-  {const gk=(UI.gridB??30)/50*(TH.grk||1)*LKG.kd,G5=lkT().gl,fl=sigFlat(),o={b0,b1,ppb:V.ppb,x:b=>X0+(b-V.x)*V.ppb,bi:b=>fl?Math.floor(b/4+1e-9):barPos(b+1e-6).bar,bs:i=>fl?i*4:barStart(i),y:AY,h:h-AY,dpr:DPX,hp:LKG.hp,rgb:TH.gr||'255,255,255',flat:fl,sub:UI.subTicks!==false,ph:UI.bars4!==false?G5.phrase*gk:G5.beat*gk,bar:G5.beat*gk,beat:G5.beat*gk,six:G5.six*gk,a:G5.band*gk};/* task DS-A1 (L5): bands, then hairlines */dsA1Bands(g,o);dsA1Lines(g,o)}
+  {const gk=(UI.gridB??30)/50*(TH.grk||1)*LKG.kd,G5=lkT().gl,fl=sigFlat(),o={b0,b1,ppb:V.ppb,x:b=>X0+(b-V.x)*V.ppb,bi:b=>fl?Math.floor(b/4+1e-9):barPos(b+1e-6).bar,bs:i=>fl?i*4:barStart(i),y:AY,h:h-AY,dpr:DPX,hp:LKG.hp,rgb:TH.gr||'255,255,255',flat:fl,sub:UI.subTicks!==false,ph:UI.bars4!==false?G5.phrase*gk:G5.beat*gk,bar:G5.beat*gk,beat:G5.beat*gk,six:G5.six*gk,a:G5.band*gk};/* task DS-A1 (L5): bands, then hairlines */lglGrid(g,o,w,h)}drawLoopLines(g,w,h);/* task LGL: behind the clips */
   
   const ey=AY+TOTH-V.y;if(ey<h){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,Math.max(AY,ey),w,h)}/* header column above the ruler line matches the empty arrangement below, so no grey strip */
   g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();g.font='12px Inter,system-ui,sans-serif';
@@ -6642,7 +6699,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
     for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const G=clipGeom(i,c);if(G.x>w||G.x+G.w<0)continue;if(PACR&&!paVis(G.x,G.y,G.w,G.h)){const e=CLC.get(c.id);if(e)e.u=FRN;continue}/* task PA 10: clipped away anyway */drawClipC(g,t,c,G,w)}
     if(REC.on&&t.arm&&play.on&&!play.counting&&!ltPreNow()){const b=curDisp(),a=REC.b0<=b?REC.b0:loopA(),x0=X0+(a-V.x)*V.ppb;g.fillStyle='rgba(255,60,60,.18)';g.fillRect(x0,y+2,(b-a)*V.ppb,V.th-5);g.fillStyle='#ff4d4d';g.fillRect(x0,y+2,(b-a)*V.ppb,2);const ns=REC.notes.get(t.id)||[];g.fillStyle='rgba(255,200,200,.9)';for(const n of ns)g.fillRect(X0+(n.s-V.x)*V.ppb,y+V.th-8-((n.p%24)/24)*(V.th-14),Math.max(2,n.l*V.ppb),2);if(t.kind==='audio')ltRecDraw(g,t,y)}});
   drawMasterLane(g,w,h);
-  drawXfades(g,w,h);g.restore();drawLoopLines(g,w,h);drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
+  drawXfades(g,w,h);g.restore();drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
   const RCL=0;g.fillStyle=TH.ruler;g.fillRect(RCL,TY,Math.max(0,w-RCL),RUL);g.fillStyle=TH.secBg||TH.sep;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);/* nothing at all is painted left of the song start */
   g.save();g.beginPath();g.rect(RCL,TY,Math.max(0,w-RCL),h-TY);g.clip();/* nothing of the ruler or sections is drawn left of the song start or under the track headers */
   drawLoopRuler(g,w);
@@ -7386,7 +7443,7 @@ function clipMenu(x,y,t,c){
   const bgT=!c.notes&&BUFS.has(c.buf)?guessBpm(BUFS.get(c.buf).buf):null;
   selC=c.id;dirty=true;const inPos=pos>c.start&&pos<c.start+c.len;
   const top=[{head:c.name+(c.notes?' · MIDI clip':' · audio clip')}];
-  const common=[{label:'Rename…',crow:'ren',crowL:'Rename',act:()=>renameClip(c)},{label:'Duplicate',key:'⌘D',crow:'dup',crowL:'Duplicate',act:()=>{pushUndo();dupClip(t,c);changed(false)}},{label:'Split at playhead',key:'⌥-click',crow:'split',crowL:'Split',dis:!inPos,act:()=>{pushUndo();splitClip(t,c,pos);changed(false)}},...(c.notes?[]:ovWarpSub([{label:c.warp&&c.warp.on?'Turn warp off':'Turn warp on',act:()=>warpToggle(c)},{label:'Reset warp markers',dis:!(c.warp&&c.warp.on),act:()=>warpReset(c)},{label:'Find the hits (warp markers on transients)',sub:'a marker on every drum hit or note start',act:()=>warpTransients(c)},{head:'Quantize audio: pull the hits onto the grid'},{chips:[['1/4',1],['1/8',.5],['1/16',.25],['1/32',.125]].map(([n,g])=>({label:n,tip:'Quantize to '+n+' (full strength)',act:()=>warpQuantize(c,g,1)}))},{chips:[['1/4 · 50%',1],['1/8 · 50%',.5],['1/16 · 50%',.25]].map(([n,g])=>({label:n,tip:'Halfway to the grid: tighter but keeps some feel',act:()=>warpQuantize(c,g,.5)}))},...(bgT?[{label:'Warp to beats ('+bgT+' BPM)',sub:'markers on every beat, downbeat aligned',act:()=>warpBeats(c)},{label:'Warp to tempo only ('+bgT+' BPM)',sub:'stretch the audio to the project tempo',act:()=>warpTempo(c,bgT)}]:[])]))];
+  const common=[{label:'Rename…',crow:'ren',crowL:'Rename',act:()=>renameClip(c)},{label:'Duplicate',key:'⌘D',crow:'dup',crowL:'Duplicate',act:()=>{pushUndo();dupClip(t,c);changed(false)}},{label:'Split at playhead',key:'⌥-click',crow:'split',crowL:'Split',dis:!inPos,act:()=>{pushUndo();splitClip(t,c,pos);changed(false)}},...(c.notes?[]:ovWarpSub([{label:c.warp&&c.warp.on?'Turn warp off':'Turn warp on',act:()=>warpToggle(c)},{label:'Reset warp markers',dis:!(c.warp&&c.warp.on),act:()=>warpReset(c)},{head:'Warp mode'},{chips:[['Smooth','','keeps pitch, stretches the sound: vocals, pads, full mixes'],['Beats','beats','keeps every hit sharp: drums and percussion'],['Re-Pitch','pitch','speed and pitch change together, like a turntable']].map(([n,m,tp])=>({label:n,on:!!(c.warp&&c.warp.on)&&(c.warp.mode||'')===m,tip:n+': '+tp,act:()=>wrpMode(c,m)}))},{label:'Find the hits (warp markers on transients)',sub:'a marker on every drum hit or note start',act:()=>warpTransients(c)},{head:'Quantize audio: pull the hits onto the grid'},{chips:[['1/4',1],['1/8',.5],['1/16',.25],['1/32',.125]].map(([n,g])=>({label:n,tip:'Quantize to '+n+' (full strength)',act:()=>warpQuantize(c,g,1)}))},{chips:[['1/4 · 50%',1],['1/8 · 50%',.5],['1/16 · 50%',.25]].map(([n,g])=>({label:n,tip:'Halfway to the grid: tighter but keeps some feel',act:()=>warpQuantize(c,g,.5)}))},...(bgT?[{label:'Warp to beats ('+bgT+' BPM)',sub:'markers on every beat, downbeat aligned',act:()=>warpBeats(c)},{label:'Warp to tempo only ('+bgT+' BPM)',sub:'stretch the audio to the project tempo',act:()=>warpTempo(c,bgT)}]:[])]))];
   const tail=['-',{label:'Copy',key:'⌘C',act:()=>{selC=c.id;clipCopy(null,false)}},{label:'Cut',key:'⌘X',act:()=>{selC=c.id;clipCopy(null,true)}},{label:'Paste at playhead',key:'⌘V',act:()=>clipPaste(null)},'-',...ovEnvSub(envItems(c)),'-',{label:c.mute?'Unmute clip':'Mute clip',crow:'mute',crowL:c.mute?'Unmute':'Mute',on:!!c.mute,act:()=>{pushUndo();c.mute=!c.mute;changed(false)}},{label:'Delete clip',key:'⌫',danger:1,crow:'del',crowL:'Delete',act:()=>{pushUndo();t.clips=t.clips.filter(k=>k!==c);if(PR.cid===c.id)closePR();selC=null;changed(false)}}];
   if(c.notes)openMenu(x,y,[...top,{label:'Open in piano roll',act:()=>openPR(t,c)},...common,'-',
     {label:'Quantize notes (1/16)',act:()=>{pushUndo();c.notes.forEach(n=>n.s=Math.max(0,Math.round(n.s/.25)*.25));changed(false)}},
@@ -8192,7 +8249,7 @@ function fxAddPop(x,y,t){let pop=document.getElementById('fxpop');if(!pop){pop=d
   pop.hidden=false;pop.style.left='0px';pop.style.top='0px';const w=pop.offsetWidth,h=pop.offsetHeight,z=ZOOM;pop.style.left=clamp(x,4,innerWidth/z-w-6)+'px';pop.style.top=clamp(y,4,innerHeight/z-h-6)+'px'}
 function renderMixer(){const w=$('#mixWin');if(!w||w.hidden)return;mabMount();for(const k of[...CT.keys()])if(k.startsWith('mx:'))CT.delete(k);
   const strip=(t,i)=>`<div class="mx${t.id===selT?' sel':''}" data-id="${t.id}" style="--c:${t.color}"><div class="mxn" title="${esc(t.name)}${t.frz?' (frozen)':''}"><b>${i+1}</b>${t.frz?'❄ ':''}${esc(t.name)}</div>
-<div class="mxi" data-tid="${t.id}">${t.inst?`<div class="slot inst" data-inst="1" title="${esc(PRESETS[t.inst.preset]?PRESETS[t.inst.preset].name:'Instrument')}: double-click to go to it">${logoSvg(t.inst.preset,12)}${esc(PRESETS[t.inst.preset]?PRESETS[t.inst.preset].name:'Instrument')}</div>`:''}${t.fx.map(f=>`<div class="slot${f.on?'':' off'}" data-fid="${f.id}" title="${FXDEF[f.type].name}: double-click to go to it, drag to move, hold Shift while dragging to copy, right-click for more"><i class="pw"></i><span class="sfi">${fxIcon(f.type)}</span><span class="sfn">${FXDEF[f.type].name}</span></div>`).join('')}<div class="slot add" data-add="1" title="Add an effect">+ Add effect</div></div>
+<div class="mxi" data-tid="${t.id}">${t.inst?`<div class="slot inst" data-inst="1" title="${esc(PRESETS[t.inst.preset]?PRESETS[t.inst.preset].name:'Instrument')}: double-click to go to it">${logoSvg(t.inst.preset,12)}<span class="sfn">${esc(sdlInst(t.inst.preset))}</span></div>`:''}${t.fx.map(f=>`<div class="slot${f.on?'':' off'}" data-fid="${f.id}" title="${FXDEF[f.type].name}: double-click to go to it, drag to move, hold Shift while dragging to copy, right-click for more"><i class="pw"></i><span class="sfi">${fxIcon(f.type)}</span><span class="sfn">${esc(sdlFx(f.type))}</span></div>`).join('')}<div class="slot add" data-add="1" title="Add an effect">+ Add effect</div></div>
 <canvas class="mxv" data-id="${t.id}"></canvas>
 <div class="mxf"><div class="fwrap"><div class="fsc">${[6,0,-6,-12,-24,-40].map(d=>`<span style="bottom:${(dbN(d)*100).toFixed(1)}%">${d>0?'+'+d:d}</span>`).join('')}${[3,-3,-9,-15,-18,-21,-30,-50].map(d=>`<span class="lfTk" style="bottom:${(dbN(d)*100).toFixed(1)}%"></span>`).join('')}<span style="bottom:0">−∞</span></div><div class="fm"><u></u><u></u></div>${ctl('fv','mx:'+t.id+':vol','Volume',SPEC_VOL,()=>t.vol,v=>{t.vol=v;paintSel('hd:'+t.id);if(t.id===selT)paintSel('fx:vol');changed(false)})}</div><output data-o="${t.id}"></output></div>
 <div class="mxp">${ctl('cs','mx:'+t.id+':pan','Pan',SPEC_PAN,()=>t.pan,v=>{t.pan=v;paintSel('hp:'+t.id);if(t.id===selT)paintSel('fx:pan');changed(false)})}</div>
@@ -8323,7 +8380,7 @@ document.addEventListener('dragend',()=>{dg=null;for(const x of document.querySe
 const IPRE={acid:[ACPRE,acidParams],sfx:[SFPRE,k=>({kind:SFPRE[k].kind})],plant:[PLPRE,plantParams],perc:[PCPRE,percParams],sampler:[SMPRE,sampParams],grid:[Object.fromEntries(Object.entries(GRPRE).map(([k,n])=>[k,{n}])),k=>({g:gridPatch(k)})]};
 function instApply(I,k){const P=IPRE[I.preset];pushUndo();Object.assign(I,JSON.parse(JSON.stringify(P[1](k))),{ipk:k});changed(false);renderFx()/* v0.211: no test note on a preset change (task AA) */}
 const IHIDE=new Set(['kick','sfx','drums']);
-function instShell(t,I,name,body,cls){const P=IPRE[I.preset][0],hk=IHIDE.has(I.preset);return`<div class="dev idev ${cls||''}${hk?' hidek':''}${(I.kOpen!==false)?' kopen':''}" data-d="inst" style="--c:${t.color}"><div class="devh">${logoSvg(I.preset,20)}<span>${name}</span>${hk?`<button class="kbtn${(I.kOpen!==false)?' on':''}" data-ikt title="${(I.kOpen!==false)?'Hide':'Show'} all parameters as sliders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>`:''}<div class="kpre"><button data-ip="prev" aria-label="Previous preset">‹</button><select data-s="ipre" aria-label="Preset">${I.preset==='grid'?GCATS.map(c=>`<optgroup label="${c}">${Object.entries(P).filter(([k])=>(GPX[k]&&GPX[k][1])===c).map(([k,p])=>`<option value="${k}"${k===I.ipk?' selected':''}>${p.n}</option>`).join('')}</optgroup>`).join(''):Object.entries(P).map(([k,p])=>`<option value="${k}"${k===I.ipk?' selected':''}>${p.n}</option>`).join('')}</select><button data-ip="next" aria-label="Next preset">›</button></div><button data-ip="play" aria-label="Preview" title="Preview: plays one middle C with this sound, so you can hear the preset without writing any notes.">▶</button><button data-s="browse">Change…</button></div><div class="devb">${body}</div></div>`}
+function instShell(t,I,name,body,cls){const P=IPRE[I.preset][0],hk=IHIDE.has(I.preset);return`<div class="dev idev ${cls||''}${hk?' hidek':''}${(I.kOpen!==false)?' kopen':''}" data-d="inst" style="--c:${t.color}"><div class="devh">${logoSvg(I.preset,20)}<span>${name}</span>${hk?`<button class="kbtn${(I.kOpen!==false)?' on':''}" data-ikt title="${(I.kOpen!==false)?'Hide':'Show'} all parameters as sliders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>`:''}<div class="kpre"><button data-ip="prev" aria-label="Previous preset">‹</button><select data-s="ipre" aria-label="Preset">${I.preset==='grid'?GCATS.map(c=>`<optgroup label="${c}">${Object.entries(P).filter(([k])=>(GPX[k]&&GPX[k][1])===c).map(([k,p])=>`<option value="${k}"${k===I.ipk?' selected':''}>${p.n}</option>`).join('')}</optgroup>`).join(''):Object.entries(P).map(([k,p])=>`<option value="${k}"${k===I.ipk?' selected':''}>${p.n}</option>`).join('')}</select><button data-ip="next" aria-label="Next preset">›</button></div><button data-s="browse">Change…</button></div><div class="devb">${body}</div></div>`}
 const okn=(kn,id,lab,d,I,k,col)=>`<div class="okn" style="--kc:${col||'#ff9a3c'}">${kn(id,lab,k==='uni'?specSnap(d,1):k==='tune'?specSnap(d,1):specD(d),()=>I[k]??d[2],v=>{I[k]=v;changed(false)})}</div>`;
 function plantDev(t,I,kn){return plantDev2(t,I,kn)}
 function plantDev_old(t,I,kn){const big=[['det','#4c8dff'],['lamt','#3ecf8e'],['fenv','#e9ebf0'],['space','#ff9a3c']],sm=['uni','fm','ratio','sub','noise','res','a','d','s','r','lfo','gain'];
@@ -8768,7 +8825,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.200',BUILD='11 December 2026';
+const VERSION='1.210',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -8927,7 +8984,7 @@ function kickDev(t,I,kn,sub){
 <div class="kpre"><button data-kk="prev" title="Previous preset" aria-label="Previous preset">‹</button><select data-s="kpre" aria-label="Kick preset">${opts}</select><button data-kk="next" title="Next preset" aria-label="Next preset">›</button></div>
 <div class="seg kseg"><button data-km="pitch"${KV.mode==='pitch'?' class="on"':''}>Pitch</button><button data-km="amp"${KV.mode==='amp'?' class="on"':''}>Amp</button></div>
 <button data-kk="draw" class="kdw${KV.draw?' on':''}" title="Draw the curve">✎ Draw</button><button data-kk="clr" class="kdw" title="Reset the curve">Reset</button>
-<button data-kk="play" title="Play the kick">▶</button>${sub?'':'<button data-s="browse">Change…</button>'}</div>
+${sub?'':'<button data-s="browse">Change…</button>'}</div>
 <div class="devb"><canvas class="kviz" title="Drag the dots to shape the kick · click anywhere else to hear it"></canvas>
 <div class="kside"><label>Click<select data-s="kclk">${Object.entries(KCLK).map(([k,n])=>`<option value="${k}"${k===(I.ctype||'tick')?' selected':''}>${n}</option>`).join('')}</select></label>
 <label class="tgl" title="On: the notes you play change the kick's pitch (C3 = the set pitch). Off: every note plays the same kick."><input type="checkbox" data-s="kkt"${I.kt?' checked':''}><i></i>Key track</label></div>
@@ -8937,7 +8994,7 @@ function kitDev(t,I,kn){ensurePads(I);const sel=I.psel,pd=I.pads[sel],col=DTYPE[
     pads+=`<button class="pad${i===sel?' on':''}${p.mute?' mu':''}${p.type==='off'?' emp':''}" data-pad="${i}" style="--pc:${DTYPE[p.type][1]}" title="${esc(p.name)} · ${nname(36+i)} · click to select and edit it (the play button hears it)"><i class="pm" data-pm="${i}" title="Mute this pad">M</i><b>${esc(p.name)}</b><small>${nname(36+i)}</small></button>`}
   const kns=Object.keys(DPAR).map(k=>kn('d:'+sel+':'+k,DPL[k],k==='tune'?specSnap(DPAR[k],1):specD(DPAR[k]),()=>pd[k],v=>{pd[k]=v;changed(false)})).join('');
   return`<div class="dev kit" data-d="inst" style="--c:${t.color}"><div class="devh"><span>Drum kit</span>${I.pads.some(p=>p.type==='kd')?'':'<button data-dk="stack" title="Put a Kick designer on the C3 kick pad">＋ Kick designer</button>'}<button data-dk="reset" title="Put the default sounds back on all 16 pads">Default kit</button><button data-s="browse">Change…</button></div>
-<div class="devb"><div class="pads">${pads}</div><div class="padp" style="--pc:${col}"><div class="padh"><b class="pnm" title="Double-click to rename">${esc(pd.name)}</b><small>${nname(36+sel)}</small><button data-dk="play" title="Play this pad">▶</button></div>
+<div class="devb"><div class="pads">${pads}</div><div class="padp" style="--pc:${col}"><div class="padh"><b class="pnm" title="Double-click to rename">${esc(pd.name)}</b><small>${nname(36+sel)}</small></div>
 <div class="padsel"><select data-s="ptype" aria-label="Sound">${Object.entries(DTYPE).map(([k,v])=>`<option value="${k}"${k===pd.type?' selected':''}>${v[0]}</option>`).join('')}</select>${pd.type==='kd'?'<span class="kdl">Shape it on the right →</span>':''}${pd.type==='kick'?`<select data-s="pkp" aria-label="Kick preset">${Object.entries(KPRE).map(([k,p])=>`<option value="${k}"${k===(pd.kp||'house')?' selected':''}>${p.n}</option>`).join('')}</select>`:''}</div>
 <div class="pars">${kns}</div></div></div></div>`}
 function curKick(){const t=curT();if(!t||!t.inst)return null;const I=t.inst;if(I.preset==='kick')return I;if(I.preset==='drums'&&I.pads){const pd=I.pads[I.psel];if(pd&&pd.type==='kd'){if(!pd.k)pd.k=kickParams('psyzap');return pd.k}}return null}
@@ -9352,8 +9409,8 @@ arr.addEventListener('pointerdown',e=>{
   focusArea='arr';/* live fix: Control-drag selects exactly that range (like Option-drag); on a Mac, Control-click arrives as the left button */
   const lfCtl=e.button===0&&e.ctrlKey&&/Mac/.test(navigator.platform);if(e.button===2||lfCtl){const{x,y}=arrPt(e);if(y>=AY&&x>=X0){const i=trackAt(y-AY+V.y);RS={x0:x,y0:y,b0:V.x+(x-X0)/V.ppb,r0:clamp(i,0,S.tracks.length-1),moved:false,alt:uvAk('withClips',e),sh:e.shiftKey,yc0:y-AY+V.y,base:new Set([...SELCS,...(selC?[selC]:[])])};arr.setPointerCapture(e.pointerId)}return}
   if(e.button!==0)return;const{x,y}=arrPt(e);
-  {const P=loopX(),inBtn=LOOPHIT&&x>=LOOPHIT.x&&x<=LOOPHIT.x+LOOPHIT.w&&y>=LOOPHIT.y&&y<=LOOPHIT.y+LOOPHIT.h,inMid=P&&S.loopRange&&y>=TY&&y<TY+RUL&&x>P.x1+9&&x<P.x2-9,edge=P&&S.loopRange&&y>=TY-2&&y<TY+RUL?(Math.abs(x-P.x1)<=8?'a':Math.abs(x-P.x2)<=8?'b':null):null;
-    if(inBtn||inMid||edge){arr.setPointerCapture(e.pointerId);ad={k:'loopmv',btn:inBtn,edge:inBtn||inMid?null:edge,x0:x,a:S.loopRange.a,b:S.loopRange.b,moved:false,beat:V.x+(x-X0)/V.ppb};return}}
+  {const P=loopX(),inBtn=LOOPHIT&&x>=LOOPHIT.x&&x<=LOOPHIT.x+LOOPHIT.w&&y>=LOOPHIT.y&&y<=LOOPHIT.y+LOOPHIT.h,inMid=P&&S.loopRange&&y>=TY&&y<TY+LGL.bh()+2&&x>P.x1+9&&x<P.x2-9/* task LGL: top half only */,edge=P&&S.loopRange&&y>=TY-2&&y<TY+RUL?(Math.abs(x-P.x1)<=8?'a':Math.abs(x-P.x2)<=8?'b':null):null;
+    if(inBtn||inMid||edge){arr.setPointerCapture(e.pointerId);ad={k:'loopmv',btn:inBtn||inMid/* task LGL: a click on the band toggles the loop, like Logic */,edge:inBtn||inMid?null:edge,x0:x,a:S.loopRange.a,b:S.loopRange.b,moved:false,beat:V.x+(x-X0)/V.ppb};return}}
   {const cn=rsCorner(x,y);if(cn){pushUndo();const R=SELR,r0=Math.min(R.r0,R.r1),r1=Math.max(R.r0,R.r1),its=rangeLift({...R,r0,r1}).map(({t,c})=>({c,t,ti:S.tracks.indexOf(t),o:JSON.parse(JSON.stringify(c)),wp:!c.notes&&c.buf?JSON.parse(JSON.stringify(c.warp&&c.warp.on?c.warp.pts:warpDefault(c))):null}));arr.setPointerCapture(e.pointerId);ad={k:'rzsel',cn,R:{b0:R.b0,b1:R.b1,r0,r1},its,moved:false};return}}
   if(y>=AY&&x>=X0&&SELR&&rsNarrow(SELR)&&inSelR(x,y)){arr.setPointerCapture(e.pointerId);ad={k:'cutmv',b0:V.x+(x-X0)/V.ppb,s0:SELR.b0,moved:false};return}
   if(y>=AY&&x>=X0&&SELR&&inSelR(x,y)){const H0=arrHit(x,y);if(!H0.c||H0.zone==='move'){pushUndo();const R={...SELR},items=rangeLift(R);arr.setPointerCapture(e.pointerId);ad={k:'block',items:items.map(({t,c})=>({c,s0:c.start,ti:S.tracks.indexOf(t),t})),b0:V.x+(x-X0)/V.ppb,r0:trackAt(y-AY+V.y),R,rip:e.shiftKey&&!!items.length,uvCopy:!items.length&&uvAk('copy',e),pushed:true,moved:false};if(ad.uvCopy)arr.style.cursor='copy';SELCS=new Set(items.map(q=>q.c.id));if(ad.rip)PREVT=new Set(rowsOf(R.r0,R.r1).map(t=>t.id));dirty=true;return}}
@@ -9374,7 +9431,7 @@ arr.addEventListener('pointerdown',e=>{
   if(H.zone==='move'&&SELCS.size>1&&SELCS.has(c.id)){pushUndo();arr.setPointerCapture(e.pointerId);const items=[];for(const t of S.tracks)for(const q of t.clips)if(SELCS.has(q.id))items.push({c:q,s0:q.start,ti:S.tracks.indexOf(t),t});ad={k:'block',items,b0:H.b,r0:H.i,pushed:true,moved:false};selC=c.id;dirty=true;return}
   if(!SELCS.has(c.id))selClear();selC=c.id;arr.setPointerCapture(e.pointerId);
   if(e.altKey&&H.zone==='move'){pushUndo();if(splitClip(H.t,c,snapA(H.b,false)))changed(false);return}
-  if(H.zone==='wstrip'){dirty=true;return}
+  if(H.zone==='wstrip'){if(UI.wrpX!==false)ad={k:'wgrab',c,t:H.t,t0:H.t,G:H.G,b0:H.b,x0:x,y0:y,pushed:false};dirty=true;return}
   ad={k:H.zone,c,t:H.t,t0:H.t,G:H.G,b0:H.b,x0:x,y0:y,s0:c.start,l0:c.len,o0:c.off,env0:JSON.parse(JSON.stringify(c.env||{})),pushed:false,pt:H.pt,qb0:H.pt&&H.pt.b!=null?H.pt.b:null,fc0:H.zone==='fic'?(c.fic||0):(c.foc||0)};
   if(H.zone==='envline'){pushUndo();ad.pushed=true;const pts=c.env[c.envShow];const q={b:clamp(uvSnapB(c.start+(x-H.G.x)/V.ppb,e)-c.start,0,c.len),v:clamp(1-(y-H.G.by-3)/(H.G.bh-6),0,1)};pts.push(q);pts.sort((a,z)=>a.b-z.b);ad.k='envpt';ad.pt=q;lastEnv={q,t:performance.now()}}
   dirty=true;
@@ -9406,6 +9463,8 @@ arr.addEventListener('pointermove',e=>{
     if(ad.y0<AY&&(ad.zoom||Math.abs(y-ad.y0)>5)){ad.zoom=true;pos=ad.p0;V.ppb=ad.ppb*Math.exp((y-ad.y0)*.012);clampV();V.x=ad.beat-(ad.x0-X0)/V.ppb-(x-ad.x0)/V.ppb;clampV();dirty=true;return}
     if(ad.still)return;pos=Math.max(0,snapA(b,e.altKey));dirty=true;return}
   if(ad.k==='loopn'){ftS2Move(ad,b,e,x);return}
+  if(ad.k==='wgrab'){if(Math.abs(x-ad.x0)<3)return;pushUndo();ad.pushed=true;const gi=wrpGrab(ad.c,ad.G,ad.x0);if(gi<0){ad.k='none';return}ad.k='wm';ad.pt=gi}
+  if(ad.k==='none')return;
   if(!ad.pushed){pushUndo();ad.pushed=true}
   const d=b-ad.b0,c=ad.c,G=ad.G;
   if(ad.k==='move'){c.start=Math.max(0,gsnMove(ad.s0,d,c.len,e.altKey))/* task GSN */;
@@ -9419,7 +9478,9 @@ arr.addEventListener('pointermove',e=>{
   else if(ad.k==='fi')c.fi=clamp((x-G.x)/V.ppb,0,c.len-(c.fo||0));
   else if(ad.k==='fo')c.fo=clamp((G.x+G.w-x)/V.ppb,0,c.len-(c.fi||0));
   else if(ad.k==='gain'){const gn=clamp(6-(y-G.by-4)/(G.bh-8)*30,-24,6);c.gain=Math.abs(gn)<.3?0:Math.round(gn*10)/10}
-  else if(ad.k==='wm'){const P=c.warp.pts,i=ad.pt,nb=clamp(snapA(b,e.altKey),P[i-1].b+.001,P[i+1].b-.001);P[i].b=nb}
+  else if(ad.k==='wm'){const P=c.warp.pts,i=ad.pt,og=c.start-c.off;if(ad.ws0==null){ad.ws0=P[i].s;ad.wb0=b}
+    if(e.shiftKey&&UI.wrpX!==false){const r=(P[i+1].s-P[i-1].s)/Math.max(1e-9,P[i+1].b-P[i-1].b);P[i].s=clamp(ad.ws0-(b-ad.wb0)*r,P[i-1].s+.001,P[i+1].s-.001)}
+    else{const nb=clamp((UI.wrpX!==false?snapA(b,e.altKey)-og:snapA(b,e.altKey)),P[i-1].b+.001,P[i+1].b-.001);P[i].b=nb}}
   else if(ad.k==='envpt'){const pts=c.env[c.envShow],i=pts.indexOf(ad.pt),lo=i>0?pts[i-1].b:0,hi=i<pts.length-1?pts[i+1].b:c.len;ad.pt.b=clamp(uvHeld(ad,x)&&ad.qb0!=null?ad.qb0:uvSnapB(c.start+(x-G.x)/V.ppb,e)-c.start,lo,hi);ad.pt.v=clamp(1-(y-G.by-3)/(G.bh-6),0,1)}
   dirty=true;
 });
@@ -10225,7 +10286,7 @@ try{const u=JSON.parse(localStorage.getItem('audiolab-ui'));if(u&&Array.isArray(
 /* live fix: Edge light is off as standard; turned off once for settings saved before, after that your choice is kept */
 if(!UI.edgeStd){UI.edge=0;UI.edgeStd=1}
 /* live fix: new standard values. Settings saved before move once, only where they still had the old standard value */
-if(!UI.phStd){const h=UI.ph||{};if(!h.s||h.s==='line'||h.s==='scan'){const n={...h,s:'hair'};if(n.w===1.5)delete n.w;UI.ph=n}UI.phStd=1}
+if(!UI.lglPh){const h=UI.ph||{};if(!h.s||h.s==='hair')UI.ph={...h,s:'logic'};UI.lglPh=1}/* task LGL: the Logic playhead is the main one (Ilja, 12 Dec) */if(!UI.phStd){const h=UI.ph||{};if(!h.s||h.s==='line'||h.s==='scan'){const n={...h,s:'hair'};if(n.w===1.5)delete n.w;UI.ph=n}UI.phStd=1}
 if(!UI.std2){if(!UI.dawLook||UI.dawLook==='audiolab')for(const[k,o,n]of[['trans',50,100],['bgL',40,35],['clipA',36,60],['gridB',50,30]])if(UI[k]===undefined||UI[k]===o)UI[k]=n;UI.std2=1}
 /* live fix: automatic interface size. It follows the screen's size in points (what is left after the computer's own scaling), so a screen
    that shows everything very small gets a bigger size. It stays automatic until you pick another size yourself. */
@@ -12856,7 +12917,7 @@ setInterval(()=>{const set=$('#mtrSet');if(set&&set.offsetParent&&!MPVraf)MPVraf
 setTimeout(()=>{try{const tm=document.getElementById('bTM'),ug=document.getElementById('bUndo')&&document.getElementById('bUndo').parentElement;if(tm&&ug&&!document.getElementById('tmgrp')){const g=document.createElement('div');g.className='cb';g.id='tmgrp';g.setAttribute('role','group');g.setAttribute('aria-label','Time Machine');ug.parentElement.insertBefore(g,ug);g.appendChild(tm);tm.style.color='';tm.classList.add('tmic')}
   const fs=document.getElementById('bFs'),tg=document.getElementById('tutgrp');if(fs&&tg&&!document.getElementById('fsgrp')){const g=document.createElement('div');g.className='cb';g.id='fsgrp';g.setAttribute('role','group');g.setAttribute('aria-label','Full screen');tg.after(g);g.appendChild(fs)}}catch(e){}},0);
 
-arr.addEventListener('pointermove',e=>{if(e.buttons)return;const{x,y}=arrPt(e),P=loopX();{const phx=X0+(curDisp()-V.x)*V.ppb,on=Math.abs(x-phx)<7&&x>=X0&&y>=TY&&!uvOnAuto(x,y);arr.classList.toggle('onph',on)}let h=null;if(P&&S.loopRange&&y>=TY-2&&y<TY+RUL){if(Math.abs(x-P.x1)<=8)h='a';else if(Math.abs(x-P.x2)<=8)h='b';else if(LOOPHIT&&x>=LOOPHIT.x&&x<=LOOPHIT.x+LOOPHIT.w)h='btn';else if(x>P.x1&&x<P.x2)h='mid'}
+arr.addEventListener('pointermove',e=>{if(e.buttons)return;const{x,y}=arrPt(e),P=loopX();{const phx=X0+(curDisp()-V.x)*V.ppb,on=Math.abs(x-phx)<7&&x>=X0&&y>=TY&&!uvOnAuto(x,y);arr.classList.toggle('onph',on)}let h=null;if(P&&S.loopRange&&y>=TY-2&&y<TY+RUL){if(Math.abs(x-P.x1)<=8)h='a';else if(Math.abs(x-P.x2)<=8)h='b';else if(LOOPHIT&&x>=LOOPHIT.x&&x<=LOOPHIT.x+LOOPHIT.w)h='btn';else if(x>P.x1&&x<P.x2&&y<TY+LGL.bh()+2)h='mid'}
   if(h!==LOOPHOV){LOOPHOV=h;dirty=true}if(h==='a'||h==='b')arr.style.cursor='ew-resize';else if(h==='mid')arr.style.cursor='grab';else if(h==='btn')arr.style.cursor='pointer'});
 
 /* track header layout: name row on top; M/S sit lower and to the right (beside the volume); automation write + lanes sit lower in the left column under the instrument picture */
@@ -19424,12 +19485,16 @@ function crkPenPaint(o,st,P,y0,y1,T){const hs=st.hs||[],d=st.dgo;o.save();o.line
 /*CRK-END*/
 /* ===== playhead look and the Follow button (task R) =====
    UI.ph = {s: shape, c: colour ('' = the app's accent), w: thickness in px, t: time read-out on}. Every shape is a few rectangles or one gradient: no shadows, no filters. */
-const PHSH=[['hair','Hairline','A hairline: one screen pixel thin, with nothing on top'],['line','Line','A thin line with a small point on top, like most DAWs'],['tri','Triangle head','A line with a large triangle in the ruler (Studio One, FL Studio)'],['handle','Handle','A line with a handle in the ruler (Logic)'],['glow','Glow','A line with a soft glow around it'],['beam','Beam','Bright at the top, fading towards the bottom'],['double','Double line','Two thin lines'],['comet','Comet tail','A fading tail behind the line'],['dash','Dashed','A dashed line']];
+const PHSH=[['logic','Logic','A hairline with a small see-through marker in the ruler (Logic). The default'],['hair','Hairline','A hairline: one screen pixel thin, with nothing on top'],['line','Line','A thin line with a small point on top, like most DAWs'],['tri','Triangle head','A line with a large triangle in the ruler (Studio One, FL Studio)'],['handle','Handle','A line with a handle in the ruler (Logic)'],['glow','Glow','A line with a soft glow around it'],['beam','Beam','Bright at the top, fading towards the bottom'],['double','Double line','Two thin lines'],['comet','Comet tail','A fading tail behind the line'],['dash','Dashed','A dashed line']];
 const PHC=['','#ffffff','#4c8dff','#5ad1ff','#b583ff','#ff6bd6','#ff5c5c','#ff9f43','#f5c84c'];
 let FSTAYF=null,FBWC=0;
-function phCfg(){const p=UI.ph||{};return{s:(p.s==='scan'?'hair':p.s)||'hair',c:p.c||TH.ph||'#3ecf8e',w:clamp(+p.w||1,1,6),t:p.t!==false}}
+function phCfg(){const p=UI.ph||{};return{s:(p.s==='scan'?'hair':p.s)||'logic',c:p.c||TH.ph||'#3ecf8e',w:clamp(+p.w||1,1,6),t:p.t!==false}}
 function phDraw(g,px,top,H,c,s,wd){const cx=px+wd/2;g.fillStyle=c;
   /* live fix: Hairline at the lowest thickness is exactly one screen pixel; the slider makes it thicker from there. Set on the pixel grid so it stays sharp */
+  if(s==='logic'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1);g.fillRect(Math.round((cx-lw/2)*k)/k,top,lw,H);
+    /* task LGL: Logic's marker, a small rounded shield, see-through, sitting on the ticks */const o=H>60?LGL.bh():Math.max(0,Math.min(4,H-12)),y=top+o,hw=5.5,sh=6,pt=4.5;
+    g.beginPath();g.moveTo(cx-hw+1.5,y);g.lineTo(cx+hw-1.5,y);g.quadraticCurveTo(cx+hw,y,cx+hw,y+1.5);g.lineTo(cx+hw,y+sh);g.lineTo(cx,y+sh+pt);g.lineTo(cx-hw,y+sh);g.lineTo(cx-hw,y+1.5);g.quadraticCurveTo(cx-hw,y,cx-hw+1.5,y);g.closePath();
+    g.fillStyle='rgba(225,228,236,.38)';g.fill();g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1;g.stroke();g.fillStyle=c;return}
   if(s==='hair'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1);/* task DS-A1 (P1): crisp 2 or 3 device pixels until the thickness is set */g.fillRect(Math.round((cx-lw/2)*k)/k,top,lw,H);return}
   if(s==='glow'){g.globalAlpha=.1;g.fillRect(cx-6-wd/2,top,12+wd,H);g.globalAlpha=.2;g.fillRect(cx-2.5-wd/2,top,5+wd,H);g.globalAlpha=1}
   else if(s==='comet'){const L=70,gr=g.createLinearGradient(cx-L,0,cx,0);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,c);g.globalAlpha=.32;g.fillStyle=gr;g.fillRect(cx-L,top,L,H);g.globalAlpha=1;g.fillStyle=c}
@@ -31619,43 +31684,7 @@ LT_HOOKS.nudge=function(t){t=typeof t==='string'?trkById(t):t;return{ms:ltNgMs(t
 /* ===== task LT H29 UI (lane J): the timing nudge on each mixer strip. docs/backlog-log.md 'task LT H29' =====
    Each channel strip (full and compact mixer) gets a row under the pan: ‹ (earlier) the ms number › (later), 1 ms, Shift 10 ms; double-click
    the number to type (0 resets); a thin centre-zero bar fills left for early and right for late. The device panel's latency read-out names it. */
-/* the row: ‹ number › and a thin centre-zero bar under it (early fills left, late fills right) */
-{const st=document.createElement('style');st.id='ltNgCss';st.textContent=`#mixWin .mx>.ltng{position:relative;display:flex;align-items:center;gap:2px;flex:none;height:14px;margin:1px 0 4px;font:var(--fw6,600) var(--fs1,10px)/1 var(--ffu);color:#cfd2da}
-#mixWin .ltng button{flex:none;width:14px;height:14px;min-height:0;min-width:0;padding:0;border:0;border-radius:3px;background:rgba(255,255,255,.07);color:#aab0bd;font:inherit;font-size:11px;line-height:13px;cursor:pointer}
-#mixWin .ltng button:hover{background:rgba(255,255,255,.17);color:#fff}
-#mixWin .ltng output{flex:1;min-width:0;text-align:center;font-variant-numeric:tabular-nums;color:#8d93a0;white-space:nowrap;overflow:hidden;cursor:text;user-select:none}
-#mixWin .ltng.e output{color:#7fd0ff}#mixWin .ltng.l output{color:#f5a54c}
-#mixWin .ltng .ltngI{flex:1;min-width:0;width:100%;height:14px;padding:0 2px;border:1px solid #7fd0ff;border-radius:3px;background:#07080b;color:#fff;font:inherit;text-align:center;outline:none}
-#mixWin .ltng .ltngB{position:absolute;left:16px;right:16px;bottom:-3px;height:2px;background:rgba(255,255,255,.09);border-radius:1px;pointer-events:none}
-#mixWin .ltng .ltngB::before{content:'';position:absolute;left:50%;top:-1px;width:1px;height:4px;margin-left:-.5px;background:rgba(255,255,255,.38)}
-#mixWin .ltng .ltngB b{position:absolute;top:0;height:2px;border-radius:1px}
-#mixWin .ltng.e .ltngB b{background:#7fd0ff}#mixWin .ltng.l .ltngB b{background:#f5a54c}
-#mixWin.mxcmp .ltng{gap:0}#mixWin.mxcmp .ltng button{width:8px;font-size:10px;background:none}#mixWin.mxcmp .ltng button:hover{background:rgba(255,255,255,.17)}#mixWin.mxcmp .ltng .ltngB{left:8px;right:8px}#mixWin.mxcmp .ltng output .u{display:none}#mixWin.mxcmp .ltng output{font-size:9px;letter-spacing:-.3px;overflow:visible}`;document.head.appendChild(st)}
-const LTN_TIP='Timing nudge: plays this channel earlier or later, in milliseconds. ‹ earlier, › later: 1 ms, with Shift 10 ms. Double-click the number to type a value; 0 resets. Later delays this channel. Earlier delays every other channel by the same amount, so the song gets that much extra latency. Playback and every export (mix, stems, bounces) use the same numbers, with Delay compensation on or off (off: only the nudges are applied). A track you are playing live keeps only its own later nudge, so playing stays immediate.';
-function ltNgRow(t){const r=document.createElement('div');r.className='ltng';r.dataset.tid=t.id;r.title=LTN_TIP+(t.kind==='return'?' A return can only be nudged later: its sound comes from the sends.':t.kind==='group'?' A group moves every track in it.':'');
-  r.innerHTML='<button class="ltngE" data-ng="-1" aria-label="Nudge earlier">‹</button><output class="ltngV"></output><button class="ltngL" data-ng="1" aria-label="Nudge later">›</button><i class="ltngB"><b></b></i>';return r}
-function ltNgPaintRow(r,t){const v=ltNgMs(t),k=v+'|'+t.kind;if(r._k===k)return;r._k=k;const o=r.querySelector('output');o.innerHTML=ltNgFmt(v)+(v?'<span class="u"> ms</span>':'');
-  r.classList.toggle('e',v<0);r.classList.toggle('l',v>0);const f=Math.min(1,Math.sqrt(Math.abs(v)/50))*50,b=r.querySelector('.ltngB b');
-  b.style.left=v<0?(50-f)+'%':'50%';b.style.width=f+'%';r.setAttribute('aria-label','Timing nudge '+(v?Math.abs(v)+' ms '+(v<0?'early':'late'):'0 ms'));
-  o.title=v?Math.abs(v)+' ms '+(v<0?'early':'late')+(v<0?': the other channels wait '+Math.abs(v)+' ms':''):'In time (0 ms)'}
-function ltNgPaint(){const w=document.getElementById('mixWin');if(!w||w.hidden)return;for(const r of w.querySelectorAll('.ltng')){const t=trkById(r.dataset.tid);if(t)ltNgPaintRow(r,t)}}
-function ltNgMount(){const w=document.getElementById('mixWin');if(!w||w.hidden)return;
-  for(const mx of w.querySelectorAll('.mx[data-id]:not(.master)')){const t=trkById(mx.dataset.id);if(!t)continue;let r=mx.querySelector(':scope>.ltng');
-    if(!r){r=ltNgRow(t);const b=mx.querySelector(':scope>.mxb');b?mx.insertBefore(r,b):mx.appendChild(r)}ltNgPaintRow(r,t)}
-  if(!w._ltNg){w._ltNg=1;
-    w.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.ltng button');if(!b)return;e.stopPropagation();const r=b.closest('.ltng');ltNgStep(trkById(r.dataset.tid),+b.dataset.ng,e.shiftKey)},true);
-    w.addEventListener('dblclick',e=>{const o=e.target.closest&&e.target.closest('.ltng output');if(!o)return;e.stopPropagation();e.preventDefault();ltNgEdit(o.closest('.ltng'))},true);
-    w.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('.ltng'))e.stopPropagation()},true)}}
-function ltNgEdit(r){const t=trkById(r.dataset.tid);if(!t||r.querySelector('input'))return;const o=r.querySelector('output'),i=document.createElement('input');
-  i.type='text';i.inputMode='decimal';i.className='ltngI';i.value=String(ltNgMs(t));i.setAttribute('aria-label','Timing nudge in ms, negative is earlier');o.hidden=true;r.insertBefore(i,o);i.focus();i.select();
-  let done=false;const end=ok=>{if(done)return;done=true;const s=i.value.replace('−','-').replace(',','.').replace(/ms/i,'').trim();i.remove();o.hidden=false;r._k=null;
-    if(ok&&s!==''){const v=parseFloat(s);if(isFinite(v))ltNgSet(t,v)}ltNgPaintRow(r,t)};
-  i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')end(true);else if(e.key==='Escape')end(false)});i.addEventListener('blur',()=>end(true))}
-{const _rm=renderMixer;renderMixer=function(){const x=_rm.apply(this,arguments);try{ltNgMount()}catch(e){console.error('AudioLab timing nudge',e)}return x}}
-{const _ch=changed;changed=function(){const x=_ch.apply(this,arguments);try{ltNgPaint()}catch(e){}return x}}
-/* the fader gives way for the row when the strip is short (mxFit does not know it) */
-{const _mf=mxFit;mxFit=function(){const x=_mf.apply(this,arguments);try{const w=document.getElementById('mixWin');if(!w||w.hidden)return x;const ms=w.querySelector('.mxs'),r=ms&&ms.querySelector('.mx:not(.master)>.ltng');
-  if(r&&r.offsetHeight){const fh=parseFloat(ms.style.getPropertyValue('--fh'));if(fh>0){const c=r.parentElement.querySelector('canvas.mxv'),ch=c?c.offsetHeight:99,need=Math.max(0,40-ch);if(need>0)ms.style.setProperty('--fh',Math.max(128,fh-need)+'px')}}}catch(e){}return x}}
+/* task SDL (12 Dec 2026): the row on each mixer strip is gone (Ilja: frees mixer space and graphics); the nudge is the Sample Delay device (type 'sdly'). */
 /* the channel strip's latency read-out (device panel) names the nudge too */
 {const _lp=mxLatPaint;mxLatPaint=function(){const x=_lp.apply(this,arguments);try{const D=document.querySelector('#fxin .tdev2[data-id]');if(!D)return x;const t=trkById(D.dataset.id),nm=D.querySelector('.devh .tdn');if(!t||!nm)return x;
   const v=ltNgMs(t);let o=nm.querySelector('.mxlat');if(!v){if(o&&o._ltN){o.remove();_lp()}return x}
@@ -35334,11 +35363,11 @@ function fm6Lay(AL,w,h){const dep=[0,0,0,0,0,0];for(let k=0;k<6;k++){if(AL.cr[k]
  return{pos,bw,bh,dep,R}}
 function fm6Draw(g,w,h,I,tm,act,age,hit){const P=fm6Par(I,1),AL=FM6ALG[P.alg],lv=FM6V.get(I),live=!!lv&&performance.now()-lv.t<450,a=live?lv.fm:null,thumb=w<400||(typeof IBCTX!=='undefined'&&IBCTX);
  g.fillStyle='#05050c';g.fillRect(0,0,w,h);
- const Y=fm6Lay(AL,w,h),pos=Y.pos,bw=Y.bw,bh=Y.bh;
+ const wl=!thumb&&w>600&&I.kOpen!==false?w-480:w,Y=fm6Lay(AL,wl,h),pos=Y.pos,bw=Y.bw,bh=Y.bh;
  g.lineWidth=1.4;
  for(let j=0;j<6;j++)for(const s of AL.m[j]){const A=pos[s],B=pos[j];g.strokeStyle=fm6Col(s);g.globalAlpha=.3+.5*(a?Math.min(1,a[s]*1.5):P.l[s]);g.beginPath();g.moveTo(A.x,A.y+bh/2);g.lineTo(B.x,B.y-bh/2);g.stroke()
   g.fillStyle=fm6Col(s);g.beginPath();g.moveTo(B.x,B.y-bh/2);g.lineTo(B.x-3.5,B.y-bh/2-6);g.lineTo(B.x+3.5,B.y-bh/2-6);g.fill()}
- const oy=h-18;g.globalAlpha=.25;g.fillStyle='#fff';g.fillRect(10,oy,w-20,1);
+ const oy=h-18;g.globalAlpha=.25;g.fillStyle='#fff';g.fillRect(10,oy,wl-20,1);
  for(const k of AL.c){g.globalAlpha=.4;g.strokeStyle=fm6Col(k);g.beginPath();g.moveTo(pos[k].x,pos[k].y+bh/2);g.lineTo(pos[k].x,oy);g.stroke()}
  g.globalAlpha=1;
  for(let k=0;k<6;k++){const {x,y}=pos[k],c=AL.cr[k],act2=a?Math.min(1,a[k]*1.4):P.l[k],col=fm6Col(k);
@@ -35349,7 +35378,7 @@ function fm6Draw(g,w,h,I,tm,act,age,hit){const P=fm6Par(I,1),AL=FM6ALG[P.alg],lv
   if(bh>30){g.fillStyle='rgba(255,255,255,.6)';g.font='500 '+(thumb?9:10)+'px Inter,system-ui,sans-serif';g.fillText('x'+(+P.r[k].toFixed(2)),x,y+11)}
   if(k===5&&P.fb>0){g.strokeStyle=col;g.globalAlpha=.4+.5*P.fb;g.lineWidth=1.3;g.beginPath();g.arc(x+bw/2,y-bh/4,5+4*P.fb,-1.2,2.3);g.stroke();g.globalAlpha=1}}
  g.textAlign='left';g.fillStyle='rgba(255,255,255,.55)';g.font='500 11px Inter,system-ui,sans-serif';
- if(!thumb){g.fillText(AL.n,12,16);g.fillText(live?'Out':'Out. Preview: play a note to see the operators light up',12,h-4)}
+ if(!thumb){g.fillText(AL.n,12,16);g.fillText('Out',12,h-4)}
  g.textAlign='start'}
 function fm6Dev(t,I,kn){const thumb=typeof IBCTX!=='undefined'&&IBCTX,open=I.kOpen!==false,tab=I.ftab||'l',
   K=k=>ctl('kn','fx:f6:'+k,FM6L[k],specD(FM6P[k]),()=>I[k]??FM6P[k][2],v=>{I[k]=v;fm6Push(I);changed(false)}),
@@ -40896,6 +40925,13 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pTop b{color:#ffb054;text-shadow:0 0 4px rgba(255,140,40,.45);font-weight:var(--fw6)}.p1pTop .p1pDot{width:8px;height:8px;border-radius:50%;background:#3ecf8e;box-shadow:0 0 6px #3ecf8e;flex:none}.p1pTop .p1pDot.off{background:#555;box-shadow:none}
 .p1pTop span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p1pTop label{margin-left:auto;display:flex;gap:5px;align-items:center;white-space:nowrap}
 .p1pTop>button{min-height:22px;height:22px;padding:0 8px;white-space:nowrap}
+/* task PPV 17: the top row as three small screens, like the Push's own: dark glass, a faint dot grid, glowing coloured text */
+.p1pTop{gap:7px}.p1pTop>.p1pHs{position:relative;display:inline-flex;align-items:center;gap:7px;flex:none;max-width:250px;height:22px;box-sizing:border-box;padding:0 9px;border-radius:4px;background:#0a0b0d;box-shadow:inset 0 1px 4px rgba(0,0,0,.95),0 0 0 1px #24262c,0 1px 0 1px rgba(255,255,255,.04);font:700 11px/1 "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;letter-spacing:.02em;overflow:hidden}
+.p1pTop>.p1pHs::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle,transparent .55px,rgba(10,11,13,.5) .95px) 0 0/2px 2px}
+.p1pTop>.p1pHs b{--c:#9aa0ab;color:var(--c);text-shadow:0 0 4px color-mix(in srgb,var(--c) 55%,transparent);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.p1pTop>.p1pHs em{font-style:normal;color:#6f7581;flex:none}.p1pTop>.p1pHs b:empty{display:none}
+.p1pTop>.p1pHs[data-h="dev"] b{--c:#5ef08a}.p1pTop>.p1pHs[data-h="dev"].off b{--c:#7d828c;text-shadow:none}
+.p1pTop .p1pDot.off{background:#ff4a3d!important;box-shadow:none!important}
 .p1pScreen{grid-column:1/-1;position:relative;border-radius:6px;background:#2a1106;box-shadow:inset 0 2px 8px rgba(0,0,0,.85),0 0 0 3px #17181b,0 0 0 4px #2c2d31;transition:box-shadow .25s}
 .p1pScreen::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle,transparent .55px,rgba(42,17,6,.55) .95px) 0 0/2px 2px}
 .p1pScreen.hi{box-shadow:inset 0 2px 8px rgba(0,0,0,.85),0 0 0 3px #17181b,0 0 0 4px rgba(var(--bl3,76,141,255),.8)}
@@ -40912,7 +40948,10 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pk span{color:rgb(var(--ink))}.p1pk>i{opacity:0;color:rgb(var(--led));text-shadow:0 0 3px rgb(var(--led)/.85),0 0 9px rgb(var(--led)/.45)}
 .p1pk.lt span,.p1pk.lt>i{top:6px;bottom:auto}.p1pk.lm span,.p1pk.lm>i{top:50%;bottom:auto;transform:translateY(-50%)}
 .p1pk em{position:absolute;bottom:5px;right:6px;font:var(--fw5) 8.5px/1 var(--ffu);font-style:normal;color:rgba(255,255,255,.3);pointer-events:none}
-.p1pk small{font:inherit;font-size:.82em}.p1pk.hot{--lspLamp:rgb(var(--led))}.p1pk:active{transform:translateY(1px)}
+.p1pk small{font:inherit;font-size:.82em}.p1pk.hot{--lspLamp:rgb(var(--led))}
+/* task PPV 17 (Ilja, 12 Dec 01:54): Scales, Repeat, Accent and the octave keys are small lights: a softer glow on the label, and in the light
+   engine the label alone is the lamp, at 60% (data-lsp-pow), so less light falls on the key drop-down next to them */
+.p1pBlk .p1pk>i{text-shadow:0 0 2.5px rgb(var(--led)/.75),0 0 6px rgb(var(--led)/.3)}.p1pk:active{transform:translateY(1px)}
 .p1pBlk{display:grid;grid-template-columns:62px 62px minmax(0,1fr);grid-template-rows:repeat(3,45px);gap:6px;padding:2px}.p1pBlk>.p1pKey{grid-area:1/2;align-self:center;padding:0 2px;font-size:10.5px}.p1pKey b{overflow:hidden;text-overflow:ellipsis}
 .p1pBlk>.p1pPc{grid-area:1/3/3/4;display:flex;flex-direction:column;justify-content:space-between;gap:3px;padding:5px 7px 6px;margin-left:4px;border-radius:8px}.p1pPc .p1pR{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:3px;font-size:9.5px;line-height:1;white-space:nowrap}.p1pPc .p1pR .seg button{font-size:9px!important;white-space:nowrap;padding:0!important}.p1pPc .p1pR .seg button{height:19px;min-height:19px;font-size:9.5px;padding:0 1px}.p1pKey{display:flex;flex-direction:column;justify-content:center;padding:0 6px;font:var(--fw6) var(--fs1)/1.25 var(--ffu);color:#e8ebf2;min-width:0;white-space:nowrap;overflow:hidden}.p1pKey small{font-weight:var(--fw5);color:var(--mut,#8d93a3)}
 .p1pc{position:relative;display:flex;flex-direction:column;gap:8px;padding:9px 10px 10px;border-radius:10px;background:linear-gradient(#17181e,#101116);border:1px solid rgba(255,255,255,.075);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 0 rgba(0,0,0,.45);min-width:0;transition:border-color .25s,box-shadow .25s}
@@ -40921,12 +40960,23 @@ const P1PCSS=`#p1pG[hidden]{display:none!important}#p1pB{height:28px;display:fle
 .p1pT{display:flex;flex-direction:column;gap:8px;min-width:0}.p1pc[data-c="set"]{min-height:261px;box-sizing:border-box}/* both tabs the same height: the window keeps its scale */.p1pT[hidden]{display:none!important}
 .p1pLatch{display:flex;align-items:center;gap:6px;min-height:22px;height:22px;padding:0 9px}.p1pLatch::before{content:'';width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}.p1pLatch.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}.p1pLatch.on::before{background:#fff;box-shadow:0 0 5px #fff}
 .p1pSty{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.p1pSty button,.p1pVel button{min-width:0;min-height:0;height:28px;padding:0;display:grid;place-items:center;color:#aab0bf}.p1pSty svg{width:30px;height:18px}
+/* task PPV 17: every style's name in small under its shape, so all can be read at once */
+.p1pSty button{height:38px;grid-template-rows:20px 11px;align-content:center;row-gap:1px}.p1pSty small{display:block;max-width:100%;padding:0 2px;box-sizing:border-box;font:var(--fw5) 8.5px/11px var(--ffu);letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8}.p1pSty button.on small{opacity:1}.p1pR output{white-space:nowrap}
 .p1pSty button.on,.p1pVel button.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}
 .p1pVel{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.p1pVel button{height:auto;padding:4px 0 3px;gap:2px;font:var(--fw5) 9.5px/1 var(--ffu)}.p1pVel svg{width:26px;height:14px}
 .p1pOc{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.p1pOc button{min-width:0;min-height:0;height:24px;padding:0;font:var(--fw6) var(--fs1)/1 var(--ffu);font-variant-numeric:tabular-nums;color:#aab0bf}
 .p1pOc button.on{background:linear-gradient(var(--blu1),var(--blu2));border-color:#13336e;color:#fff}.p1pVc{flex:none}.p1pVc .p1pVel button{display:flex;align-items:center;justify-content:center;gap:6px;padding:5px 0}
 .p1pMir{display:grid;grid-template-rows:repeat(4,18px);padding:8px 12px 7px;font:700 13px/18px "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);user-select:none;cursor:ns-resize;touch-action:none}.p1pMir[hidden],.p1pLcd[hidden]{display:none!important}
 .p1pMir>div{display:grid;grid-template-columns:repeat(4,1fr);gap:0 6px}.p1pMir b{white-space:pre;overflow:hidden;font-weight:inherit}
+/* task PPV 17 (Ilja, 12 Dec 01:30): the Push's own screen, cell for cell. 4 lines; each line 4 blocks of 17 characters; every character
+   sits in its own faint LCD cell (the tall rectangles you see on the real panel), bars and dashes as the Push draws them */
+#p1pWin .p1pMir{grid-template-rows:repeat(4,21px);row-gap:3px;padding:9px 11px 8px;font:700 15px/21px "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;text-shadow:0 0 4px rgba(255,140,40,.7);cursor:ns-resize}
+#p1pWin .p1pMir>div{grid-template-columns:repeat(4,minmax(0,1fr));gap:0 9px}
+.p1pMir u{display:grid;grid-template-columns:repeat(17,minmax(0,1fr));gap:0 1.5px;text-decoration:none}
+.p1pMir s{position:relative;display:block;min-width:0;height:21px;text-align:center;text-decoration:none;white-space:pre;overflow:hidden;border-radius:1px;background:rgba(255,150,64,.085)}
+.p1pMir s.f::before,.p1pMir s.h::before{content:'';position:absolute;left:1px;right:1px;top:3px;bottom:3px;background:currentColor}.p1pMir s.h::before{right:50%}
+.p1pMir s.e::before{content:'';position:absolute;left:1px;right:1px;top:calc(50% - 1px);height:2px;background:currentColor}
+.p1pMir u.k{background:rgba(255,157,58,.06);border-radius:2px}
 .p1pLcd{position:relative;display:grid;grid-template-columns:repeat(7,1fr) .35fr;gap:0 6px;padding:8px 12px 7px;font:700 13px/18px "SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#ff9d3a;text-shadow:0 0 5px rgba(255,140,40,.75);user-select:none;cursor:ns-resize;touch-action:none;transition:box-shadow .25s}
 
 
@@ -40951,7 +41001,7 @@ function p1pDev(){for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1
 const p1pSeg=(g,L,lab,cls)=>'<div class="seg'+(cls?' '+cls:'')+'" data-g="'+g+'" role="group" aria-label="'+esc(lab)+'">'+L.map(([v,t,tip])=>'<button type="button" data-v="'+esc(String(v))+'"'+(tip?' title="'+esc(tip)+'"':'')+'>'+esc(t)+'</button>').join('')+'</div>';
 /* a button that looks like one on the Push: the label twice, dark and (in the glow layer) lit */
 const p1pKey=(attr,num,led,lab,cap,tip,pos,lp)=>{const t=String(lab).split('\n').map(x=>'<b style="font-weight:inherit">'+esc(x).replace(/(\d)t$/,'$1<small>t</small>')+'</b>').join('');
-  return'<div role="switch" tabindex="0" class="p1pk'+(lp?' '+lp:'')+'" '+attr+' data-n="'+num+'" data-led="'+led+'" title="'+esc(tip)+'" aria-label="'+esc(tip)+'"'+(pos?' style="'+pos+'"':'')+'>'+(cap?'<em>'+esc(cap)+'</em>':'')+'<span>'+t+'</span><i aria-hidden="true">'+t+'</i></div>'};/* task PPV 5: a rubber key, not a button: the light engine lights the panel around a lit key but draws no coloured rim on the keys */
+  return'<div role="switch" tabindex="0" class="p1pk'+(lp?' '+lp:'')+'" '+attr+' data-n="'+num+'" data-led="'+led+'" title="'+esc(tip)+'" aria-label="'+esc(tip)+'"'+(pos?' style="'+pos+'"':'')+'>'+(cap?'<em>'+esc(cap)+'</em>':'')+'<span>'+t+'</span><i aria-hidden="true"'+(/^data-a="(scales|arp|accent|octdn|octup)"/.test(attr)?' data-lsp-pow=".6"':'')+'>'+t+'</i></div>'};/* task PPV 5: a rubber key, not a button: the light engine lights the panel around a lit key but draws no coloured rim on the keys */
 /* the shape of a style, drawn from the arpeggiator's own order of four notes */
 function p1pStyIcon(st){const W=30,H=18;if(st==='custom')return'<svg viewBox="0 0 30 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M4 13l5-6 4 3 5-7 4 8" stroke-opacity=".55"/><path d="M19 15l7-7 2 2-7 7h-2z" fill="currentColor" stroke="none"/></svg>';if(st==='chord')return'<svg viewBox="0 0 30 18" fill="currentColor" aria-hidden="true">'+[0,1,2,3].map(i=>[3,8,13].map(y=>'<rect x="'+(2.5+i*7)+'" y="'+y+'" width="4.5" height="2.4" rx="1"/>').join('')).join('')+'</svg>';
   let q=arSeq(st==='order'?[2,0,3,1]:[0,1,2,3],st,1,seedR(11));if(st==='up'||st==='down'||st==='order'||st==='rand')q=q.concat(q);q=q.slice(0,8);const n=q.length,X=i=>2.5+i*(W-5)/Math.max(1,n-1),Y=v=>H-3-v*(H-6)/3;
@@ -40973,11 +41023,11 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
       pb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/></svg>';
       fh.querySelector('.fwc').before(pb);pb.addEventListener('click',e=>{e.stopPropagation();UI.p1pPin=!w.classList.contains('p1pPinned');saveUIq();p1pPinSet(w,UI.p1pPin)})}
     w.querySelector('.fwb').innerHTML='<div class="p1p">'+
-     '<div class="p1pTop"><i class="p1pDot"></i><b data-k="dev">Push 1</b><span data-k="mode"></span><span data-k="trk"></span><label title="Open this panel by itself when a Push connects"><input type="checkbox" data-a="auto"> Open by itself</label>'+
+     '<div class="p1pTop"><span class="p1pHs" data-h="dev" title="Your Push 1"><i class="p1pDot"></i><b data-k="dev">Push 1</b></span><span class="p1pHs" data-h="mode" title="The mode of the Push: pads, then knobs"><b data-k="mode"></b><b data-k="km"></b></span><span class="p1pHs" data-h="trk" title="The track the pads play"><em>Plays</em><b data-k="trk"></b></span><label title="Open this panel by itself when a Push connects"><input type="checkbox" data-a="auto"> Open by itself</label>'+
       '<button type="button" data-a="more" title="Settings, MIDI controllers: the Push mapping, light brightness and the rest">Push settings…</button></div>'+
      '<div class="p1pScreen"><div class="p1pLcd" role="group" aria-label="Arpeggiator, as on the Push screen. Drag a column up or down, or use the mouse wheel, like turning the knob above it. Click a value to step it.">'+
       [0,1,2,3,4,5,6,7].map(i=>'<div class="p1pLc" data-i="'+i+'"><b></b><b></b><b class="bar">'+'<i></i>'.repeat(16)+'</b></div>').join('')+'<div class="p1pL4"><b></b><b></b><b></b><b></b></div></div>'+
-      '<div class="p1pMir" hidden role="group" aria-label="The Push screen as it is now. Drag a column up or down, or use the mouse wheel, like turning the knob above it.">'+[0,1,2,3].map(()=>'<div>'+'<b></b>'.repeat(4)+'</div>').join('')+'</div>'+
+      '<div class="p1pMir" hidden role="group" aria-label="The Push screen as it is now. Drag a column up or down, or use the mouse wheel, like turning the knob above it.">'+[0,1,2,3].map(r=>'<div>'+[0,1,2,3].map(k=>'<u data-k="'+k+'">'+[...Array(17).keys()].map(j=>'<s data-c="'+(k*17+j)+'"></s>').join('')+'</u>').join('')+'</div>').join('')+'</div>'+
      '<div class="p1pScr" title="What the arpeggiator plays: one bar per step. Height = the note, width = gate, shifted steps = swing, the bars below = velocity. The lit step is the one sounding now."><canvas></canvas><span data-k="cap"></span></div></div>'+
      '<div class="p1pL"><div class="p1pDeck"><div class="p1pPads" title="The 64 pads as the Push shows them: root in the track colour, in key light, held green, arpeggiator notes yellow">'+'<i></i>'.repeat(64)+'</div>'+
        '<div class="p1pRates" data-g="rate" role="group" aria-label="Arpeggiator rate">'+PRP.RATES.map(([n],i)=>[n,i]).reverse().map(([n,i])=>p1pKey('data-v="'+i+'"',43-i,'bi',n,'','Rate '+n+(n.endsWith('t')?' triplet':'')+' (the same button on the Push)')).join('')+'</div></div>'+
@@ -40995,7 +41045,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
       '<section class="p1pc" data-c="set">'+p1pSeg('tab',[['arp','Arpeggiator'],['sc','Scales']],'What to set','p1pTabs').replace('>Arpeggiator<','><i class="p1pPw" data-p="arp" title="Arpeggiator on or off (Repeat)"></i>Arpeggiator<').replace('>Scales<','><i class="p1pPw" data-p="sc" title="Scales on or off"></i>Scales<')+
        '<div class="p1pT" data-t="arp">'+
         '<div class="p1pH"><span>Style</span><b data-k="sty"></b><button type="button" class="p1pLatch" data-a="hold" title="Hold: notes go on after you let go, until new pads are pressed">Hold</button></div>'+
-        '<div class="p1pSty" data-g="style" role="group" aria-label="Style">'+PRP.STY.map(([v,t])=>'<button type="button" data-v="'+v+'" title="'+esc(t)+'" aria-label="'+esc(t)+'">'+p1pStyIcon(v)+'</button>').join('')+'</div>'+
+        '<div class="p1pSty" data-g="style" role="group" aria-label="Style">'+PRP.STY.map(([v,t])=>'<button type="button" data-v="'+v+'" title="'+esc(t)+'" aria-label="'+esc(t)+'">'+p1pStyIcon(v)+'<small>'+esc(t)+'</small></button>').join('')+'</div>'+
         '<div class="p1pR"><span>Octaves</span><div class="p1pOc" data-g="oct" role="group" aria-label="Octaves">'+[1,2,3,4].map(n=>'<button type="button" data-v="'+n+'" title="'+n+(n>1?' octaves':' octave')+'">'+n+'</button>').join('')+'</div></div>'+
         '<div class="p1pR"><span>Gate</span><div class="p1pRg"><input type="range" min="5" max="200" step="1" data-r="gate" aria-label="Gate: how long each note sounds"><output data-o="gate"></output></div></div>'+
         '<div class="p1pR"><span>Swing</span><div class="p1pRg"><input type="range" min="0" max="75" step="1" data-r="swing" aria-label="Swing"><output data-o="swing"></output></div></div>'+
@@ -41023,7 +41073,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
       else if(t.matches('select[data-s="root"]')){P1P.ui=performance.now();p1pSet(p1pDev(),'root',t.value)}
       else if(t.matches('input[data-a="auto"]')){UI.p1pAuto=t.checked;saveUI()}}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon()});
     p1pLcdWire(B.querySelector('.p1pLcd'));p1pMirWire(B.querySelector('.p1pMir'));p1pStepWire(B.querySelector('.p1pScr'));p1pPadWire(B.querySelector('.p1pPads'));try{new ResizeObserver(()=>{P1P.sig.cv='';p1pSoon()}).observe(B.querySelector('.p1pScr'))}catch(e){}p1pFitWire(w);if(UI.p1pPin)setTimeout(()=>p1pPinSet(w,true),0)}
-  if(!P1P.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){P1P.lsp=true;try{LSP_HOOKS.material('#p1pWin .p1pc','matte');LSP_HOOKS.relief('#p1pWin .p1pScr,#p1pWin .p1pPads',-2);LSP_HOOKS.room({sel:'#p1pWin .p1p',lit:'button.on,button[aria-pressed="true"],#p1pWin .p1pk.hot'})/* the Push keys are black rubber: their own light is the label, no bevel light */}catch(e){}}
+  if(!P1P.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){P1P.lsp=true;try{LSP_HOOKS.material('#p1pWin .p1pc','matte');LSP_HOOKS.relief('#p1pWin .p1pScr,#p1pWin .p1pPads',-2);LSP_HOOKS.room({sel:'#p1pWin .p1p',lit:'button.on,button[aria-pressed="true"],#p1pWin .p1pRates .p1pk.hot,#p1pWin .p1pBlk .p1pk.hot>i'})/* PPV 17: on Scales, Repeat, Accent and the octave keys only the lit label is the lamp (a small light) *//* the Push keys are black rubber: their own light is the label, no bevel light */}catch(e){}}
   P1P.sig={};if(card)p1pHi(card);p1pPaint();p1pBtn();try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}return w}
 /* show a part: the arpeggiator's or the scales' settings (the old cards 'arp', 'sc', 'acc') */
 function p1pHi(card){const w=document.getElementById('p1pWin');if(!w)return;if(card==='arp'||card==='sc'){UI.p1pTab=card;P1P.sig.tab=''}
@@ -41055,17 +41105,24 @@ function p1pLcdWire(L){let g=null;
 const P1P_DW=866;/* task PPV 4: pads at the Push 1's own size ratio (25.6 x 18.7 mm, 3 mm gaps) = 52 x 38 px, rate keys square */
 function p1pFit(w){const B=w&&w.querySelector('.p1p');if(!B||w.hidden||!w.isConnected)return;const DH=B.offsetHeight;if(!DH)return;
   const cw=w.clientWidth,ch=w.clientHeight,F=P1P.fit||(P1P.fit={w:0,h:0,s:1}),dw=Math.abs(cw-F.w)/P1P_DW,dh=Math.abs(ch-F.h)/DH;
-  let s=F.w?(dw>=dh?cw/P1P_DW:ch/DH):Math.min(cw/P1P_DW,ch/DH);s=clamp(s,.45,1);
+  let s=F.w?(dw>=dh?cw/P1P_DW:ch/DH):Math.min(cw/P1P_DW,ch/DH);s=clamp(s,.45,P1P_MAX);
   const W=Math.round(P1P_DW*s),H=Math.round(DH*s),bw=w.offsetWidth-cw,bh=w.offsetHeight-ch;
   if(Math.abs(cw-W)>1||Math.abs(ch-H)>1){w.style.width=(W+bw)+'px';w.style.height=(H+bh)+'px'}
-  w.style.maxWidth=(P1P_DW+bw)+'px';w.style.maxHeight=(DH+bh)+'px';w.style.minWidth=Math.round(P1P_DW*.45+bw)+'px';w.style.minHeight=Math.round(DH*.45+bh)+'px';
-  F.w=W;F.h=H;if(Math.abs(F.s-s)>1e-3){F.s=s;B.style.transform=s<.999?'scale('+s.toFixed(4)+')':'';try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}}}
+  w.style.maxWidth=Math.round(P1P_DW*P1P_MAX+bw)+'px';w.style.maxHeight=Math.round(DH*P1P_MAX+bh)+'px';w.style.minWidth=Math.round(P1P_DW*.45+bw)+'px';w.style.minHeight=Math.round(DH*.45+bh)+'px';
+  F.w=W;F.h=H;if(Math.abs(F.s-s)>1e-3){F.s=s;B.style.transform=Math.abs(s-1)>.001?'scale('+s.toFixed(4)+')':'';try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}}}
 /* task PPV 5 (Ilja, 10 Dec 06:19): the pin left of the X (right of the grab handle) shrinks the panel to the orange Push screen alone,
    with the grab handle and the pin; the X hides. The pin again brings everything back at the same scale. Kept in UI.p1pPin. */
 function p1pPinSet(w,on){const was=w.classList.contains('p1pPinned');on=!!on;const b=w.querySelector('.p1pPin');if(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));b.title=on?'Show the whole Push panel':'Pin: show only the Push screen'}
   if(was===on)return;const s=P1P.fit?P1P.fit.s:1,bw=w.offsetWidth-w.clientWidth;w.classList.toggle('p1pPinned',on);P1P.fit=null;P1P.sig.cv='';
   w.style.maxHeight='';w.style.minHeight='';w.style.width=Math.round(P1P_DW*s+bw)+'px';w.style.height='3000px';p1pFit(w);p1pSoon()}
-function p1pFitWire(w){let q=0;const go=()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;p1pFit(w)})};try{const ro=new ResizeObserver(go);ro.observe(w);ro.observe(w.querySelector('.p1p'))}catch(e){}go()}
+/* task PPV 17 (Ilja, 12 Dec 01:30): a resize from a side or the bottom jittered: the shared resize kept the other side at its start size
+   on every move and the fit set it back a frame later. Now the resize asks the window first (el._rzFit) and gets a size of the panel's
+   own shape, so both agree; past the largest size (10% over the panel's own size, for working far from the screen) it simply stops. */
+const P1P_MAX=1.1;
+function p1pRzFit(w,W,H,k){const B=w.querySelector('.p1p'),DH=B&&B.offsetHeight;if(!DH)return[W,H];const bw=w.offsetWidth-w.clientWidth,bh=w.offsetHeight-w.clientHeight,
+    sw=(W-bw)/P1P_DW,sh=(H-bh)/DH,s0=P1P.fit&&P1P.fit.s||1,hz=/[ew]/.test(k),vt=/[ns]/.test(k);
+  let s=hz&&!vt?sw:vt&&!hz?sh:(Math.abs(sw-s0)>=Math.abs(sh-s0)?sw:sh);s=clamp(s,.45,P1P_MAX);return[P1P_DW*s+bw,DH*s+bh]}
+function p1pFitWire(w){w._rzFit=(W,H,k)=>p1pRzFit(w,W,H,k);let q=0;const go=()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;p1pFit(w)})};try{const ro=new ResizeObserver(go);ro.observe(w);ro.observe(w.querySelector('.p1p'))}catch(e){}go()}
 /* task PPV 5 (Ilja, 10 Dec 06:14): a custom arpeggiator. Grab a note in the step screen and move it: the arpeggiator switches to Custom, a
    pattern of 16 steps that starts as the one you saw. Each step points at one of the held notes (counted from the lowest, over the octaves),
    so the pattern follows whatever chord you hold. Drag sideways to draw over several steps. Kept in UI.p1arp.cust. */
@@ -41168,13 +41225,21 @@ function p1pArpDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;
       if(ns.length===1&&sw>=20){g.fillStyle='rgba('+(isC?C:A)+','+((isC?1:.6)*(live?1:.8)).toFixed(2)+')';g.fillText(prpNm(ns[0]),x0+i*sw+sw/2,8)}}
     const vh=Math.max(2,(vB-vT)*v);g.fillStyle='rgba('+col+','+(a*(isC?1:.62)).toFixed(2)+')';rr(x,vB-vh,Math.max(3,sw*.4),vh,1.5)}
   p1pTxt(B.querySelector('[data-k="cap"]'),live?'':PRP.on?'Hold pads on the Push to play':'Preview. Press Repeat to start')}
+/* task PPV 17 (Ilja, 12 Dec 01:36): the three small screens on top. Connected: green; not: a red dot and grey text. The mode: what the pads
+   do, then what the knobs do, each in its own colour. Plays: the track's name in the track's colour */
+const P1P_MC={Note:'#ffb347',Session:'#5fe08a',Scales:'#66c8ff','Drum pads':'#ff7a59',Browse:'#c49bff',Repeat:'#ff6a8a',Device:'#ffd84a',Volume:'#4fd8ff',Pan:'#ff8fd0',Sends:'#a8f07a'};
+function p1pHead(B,d,st,t){const hs=B.querySelectorAll('.p1pTop>.p1pHs');if(hs.length<3)return;const set=(el,txt,c)=>{if(!el)return;p1pTxt(el,txt);const v=c||'';if(el._c!==v){el._c=v;if(v)el.style.setProperty('--c',v);else el.style.removeProperty('--c')}};
+  if(hs[0].classList.contains('off')!==!d)hs[0].classList.toggle('off',!d);{const dt=hs[0].querySelector('.p1pDot');if(dt&&dt.classList.contains('off')!==!d)dt.classList.toggle('off',!d)}
+  set(hs[0].querySelector('[data-k="dev"]'),d?'Push 1 connected':'Push 1 not connected');
+  const pm=!st?'':st.br?'Browse':st.ses?'Session':st.scales?'Scales':(d&&prpShown(d))?'Repeat':(typeof p1bDT==='function'&&p1bDT())?'Drum pads':'Note';
+  let km='';if(st&&!st.br)try{const e=(typeof p1b==='function'?p1b(d).em:'dev')||'dev';km=e==='vol'?'Volume':e==='pan'?'Pan':e==='snd'?'Sends':'Device'}catch(e){}
+  set(hs[1].querySelector('[data-k="mode"]'),pm||'No Push',P1P_MC[pm]||'');set(hs[1].querySelector('[data-k="km"]'),km,P1P_MC[km]||'');
+  const tc=t&&/^#?[0-9a-f]{6}$/i.test(String(t.color||'').trim())?String(t.color).trim().replace(/^#?/,'#'):'';
+  set(hs[2].querySelector('[data-k="trk"]'),t?t.name:'Select an instrument track',t?tc||'#e8ebf2':'');const em=hs[2].querySelector('em');if(em&&em.hidden!==!t)em.hidden=!t}
 function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!w.dataset.init)return;const B=w.querySelector('.p1p'),d=p1pDev(),o=p1S(),a=prpS(),S0=P1P.sig;
   const segs=(g,v)=>{const el=B.querySelector('[data-g="'+g+'"]');if(!el)return;for(const b of el.children)p1pOn(b,b.dataset.v===String(v))};
   const t=p1Track()[0],st=d&&d.p1;
-  {const dt=B.querySelector('.p1pDot');if(dt.classList.contains('off')!==!d)dt.classList.toggle('off',!d)}
-  p1pTxt(B.querySelector('[data-k="dev"]'),d?'Push 1 connected':'Push 1 not connected');
-  p1pTxt(B.querySelector('[data-k="mode"]'),!st?'':st.ses?'Session':st.br?'Browsing':st.scales?'Scales':(typeof p1bDT==='function'&&p1bDT())?'Drum pads':'Note mode');
-  p1pTxt(B.querySelector('[data-k="trk"]'),t?'Plays: '+t.name:'Select an instrument track');
+  p1pHead(B,d,st,t);
   const au=B.querySelector('input[data-a="auto"]');if(au&&au.checked!==(UI.p1pAuto!==false))au.checked=UI.p1pAuto!==false;
   /* the Push's own buttons, lit as on the Push */
   const arpOn=!!(PRP.on&&(!d||PRP.d===d)),ON={arp:arpOn,scales:!!(st&&st.scales),accent:!!(st&&st.accent),octup:false,octdn:false};
@@ -41187,9 +41252,9 @@ function p1pPaint(){const w=document.getElementById('p1pWin');if(!w||w.hidden||!
   segs('style',a.style);segs('smode',pstMode(a));{const el=B.querySelector('[data-g="oct"]');for(const b of el.children)p1pOn(b,(+b.dataset.v)===(a.oct|0))}segs('vel',a.vel);p1pOn(B.querySelector('[data-a="hold"]'),a.hold);
   p1pTxt(B.querySelector('[data-k="sty"]'),prpStyle(a)[1]);p1pTxt(B.querySelector('[data-k="veln"]'),(PRP.VEL.find(x=>x[0]===a.vel)||['',''])[1]);
   for(const k of['gate','swing','strum']){const r=B.querySelector('input[data-r="'+k+'"]');if(r&&+r.value!==Math.round(+a[k]||0)&&document.activeElement!==r)r.value=Math.round(+a[k]||0);p1pTxt(B.querySelector('output[data-o="'+k+'"]'),k==='strum'?pstLbl(a):Math.round(a[k])+'%')}
-  {const arpPg=!d||!d.p1||prpShown(d),M=B.querySelector('.p1pMir'),L=B.querySelector('.p1pLcd');
-   if(L&&L.hidden!==!arpPg)L.hidden=!arpPg;if(M&&M.hidden!==arpPg)M.hidden=arpPg;
-   if(arpPg){p1pLcdPaint(B,d,a);if(P1P.scv){P1P.scv=0;P1P.sig.cv=''}p1pArpDraw(B)}else{p1pMirPaint(B,d);p1pScDraw(B)}
+  {const arpPg=!d||!d.p1||prpShown(d),mir=!!(d&&d.p1),M=B.querySelector('.p1pMir'),L=B.querySelector('.p1pLcd');/* PPV 17 */
+   if(L&&L.hidden!==mir)L.hidden=mir;if(M&&M.hidden!==!mir)M.hidden=!mir;if(mir)p1pMirPaint(B,d);else p1pLcdPaint(B,d,a);
+   if(arpPg){if(P1P.scv){P1P.scv=0;P1P.sig.cv=''}p1pArpDraw(B)}else p1pScDraw(B)
    const pk=d&&d.p1?(d.p1.scales?'s':'')+(prpShown(d)?'a':''):'';if(pk!==P1P.pk){const was=P1P.pk;P1P.pk=pk;if(was!=null&&d){const tb=d.p1.scales?'sc':prpShown(d)?'arp':null;if(tb&&UI.p1pTab!==tb){UI.p1pTab=tb;P1P.sig.tab=null}}}}
   /* scales */
   const sc=SCALES[PR.scale]||[0,1,2,3,4,5,6,7,8,9,10,11],root=PR.root|0;
@@ -41308,12 +41373,20 @@ function p1oCol2(){try{const h=p1oHue();return h<0?41:P1O_OPP[(h+90)%360]}catch(
    two octaves of keys from the root, the scale's notes lit, the root brightest. Drag or wheel on a mirror column turns that Push knob. */
 const P1P_GL={'\x7f':'▶','\x05':'█','\x03':'▌','\x06':'·'};
 const p1pGl=t=>String(t||'').replace(/[\x00-\x1f\x7f]/g,c=>P1P_GL[c]||' ');
-function p1pMirPaint(B,d){const M=B.querySelector('.p1pMir');if(!M||!d||!d.p1)return;const L=d.p1.disp||[];
-  [...M.children].forEach((row,i)=>{const t=String(L[i]||'').padEnd(68);[...row.children].forEach((c,k)=>p1pTxt(c,p1pGl(t.slice(k*17,k*17+17))))})}
-function p1pMirWire(M){if(!M)return;let g=null;const knob=(e)=>{const r=M.getBoundingClientRect();return clamp(Math.floor((e.clientX-r.left)/Math.max(1,r.width)*8),0,7)};
+/* PPV 17: one cell per character; a cell is written only when its character changes */
+const P1P_CK={'\x05':'f','\x03':'h','\x06':'e'};
+function p1pMirPaint(B,d){const M=B.querySelector('.p1pMir');if(!M||!d||!d.p1)return;const L=d.p1.disp||[],cs=M._cs||(M._cs=[...M.querySelectorAll('s')]);if(cs.length!==272)return;
+  for(let i=0;i<4;i++){const t=String(L[i]||'').padEnd(68);for(let c=0;c<68;c++){const ch=t[c],el=cs[i*68+c];if(el._ch===ch)continue;el._ch=ch;const k=P1P_CK[ch]||'';
+    if(el.className!==k)el.className=k;el.textContent=k?'':ch<' '||ch==='\x7f'?(P1P_GL[ch]||' '):ch}}}
+function p1pMirWire(M){if(!M)return;let g=null;const knob=(e)=>{const s=e.target.closest&&e.target.closest('s[data-c]');if(s&&M.contains(s)){const c=+s.dataset.c;return Math.floor(c/17)*2+(c%17>=9?1:0)}
+    const r=M.getBoundingClientRect();return clamp(Math.floor((e.clientX-r.left)/Math.max(1,r.width)*8),0,7)};
+  /* PPV 17: the block under the mouse is lit a little (the two knobs under it); a click without a drag on the arpeggiator page steps the value */
+  M.addEventListener('pointerover',e=>{const u=e.target.closest&&e.target.closest('u[data-k]');const k=u?u.dataset.k:'';if(M._hk===k)return;M._hk=k;for(const r of M.children)for(const x of r.children)x.classList.toggle('k',x.dataset.k===k)});
+  M.addEventListener('pointerleave',()=>{M._hk='';for(const x of M.querySelectorAll('u.k'))x.classList.remove('k')});
+  M.addEventListener('click',e=>{const d=p1pDev();if(!d||!d.p1||d.p1.scales||!prpShown(d)||M._mv)return;try{p1pLcdStep(knob(e))}catch(er){}});
   const turn=(i,dl)=>{const d=p1pDev();if(!d||!dl)return;dl=clamp(Math.round(dl),-63,63);try{d.prof.msg(d,[0xB0,71+i,dl>0?dl:128+dl])}catch(e){}p1pSoon()};
-  M.addEventListener('pointerdown',e=>{if(e.button)return;g={i:knob(e),y:e.clientY};try{M.setPointerCapture(e.pointerId)}catch(er){}});
-  M.addEventListener('pointermove',e=>{if(!g)return;const dy=g.y-e.clientY;if(Math.abs(dy)>=4){turn(g.i,dy/4);g.y=e.clientY}});
+  M.addEventListener('pointerdown',e=>{if(e.button)return;g={i:knob(e),y:e.clientY};M._mv=0;try{M.setPointerCapture(e.pointerId)}catch(er){}});
+  M.addEventListener('pointermove',e=>{if(!g)return;const dy=g.y-e.clientY;if(Math.abs(dy)>=4){turn(g.i,dy/4);g.y=e.clientY;M._mv=1}});
   const up=()=>{g=null};M.addEventListener('pointerup',up);M.addEventListener('pointercancel',up);
   M.addEventListener('wheel',e=>{e.preventDefault();turn(knob(e),e.deltaY<0?1:-1)},{passive:false})}
 function p1pScDraw(B){const cv=B.querySelector('.p1pScr canvas');if(!cv)return;const W=cv.clientWidth,Hc=cv.clientHeight;if(W<60||Hc<40)return;
@@ -41488,6 +41561,10 @@ function pstPlay(d,m,v){const c=pchCfg(),ns=pchAuto(m,c.ch||'triad'),o=prpS(),ms
 {const _r=prpRel;prpRel=function(){const r=_r.apply(this,arguments);try{if(!PRP.held.size)PST.gen=(PST.gen|0)+1}catch(e){}return r}}
 {const _s=prpStop;prpStop=function(){try{PST.gen=(PST.gen|0)+1}catch(e){}return _s.apply(this,arguments)}}
 {const _p=p1Pads;p1Pads=function(d){try{const st=d&&d.p1;if(st&&st.led){const lo=p1gLv('pad')<2,H=st.phbH||(st.phbH=new Map());for(let n=36;n<100;n++){let h=false;if(lo)try{h=!!phbHot(d,n)}catch(e){}if((H.get(n)||false)!==h){H.set(n,h);st.led.delete(n)}}}}catch(e){}return _p.apply(this,arguments)}}
+/* ===== PPV 17 (Ilja, 12 Dec 01:54): on the Push pads, the waves, octave numbers, Scales/Repeat cues (task P1W, P1O) and the green
+   played pads (with the chord pads the arpeggiator lights) always get the full shade, whatever the pad brightness, so they stand out ===== */
+{const _h=phbHot;phbHot=function(d,n){if(P1W.own&&P1W.d===d&&P1W.sh.has(n))return true;if(_h.apply(this,arguments))return true;
+  try{const st=d&&d.p1;if(st&&!st.ses&&!st.br&&!st.pmxA&&p1pArpM(d)&&PRP.held.size){const i=n-36;return p1pHeldPos().gp.has((i%8)+','+(i>>3))}}catch(e){}return false}}
 setTimeout(()=>{try{p1pBtn()}catch(e){}},0);
 
 /* task KBP (Ilja, 10 Dec 2026): the keyboard piano gets a Push mode (button left of Piano), shown only while a Push 1 is connected and
@@ -42343,6 +42420,174 @@ const PDV={t:null};
 setTimeout(()=>{try{const pf=CTL.profs.find(p=>p.id==='push1');if(!pf)return;const _m=pf.msg,_a=pf.attach;
   pf.msg=function(d,a){try{if(a&&(a[0]&0xf0)===0xB0&&a[1]===49&&d&&d.p1)p1b(d).shift=a[2]>0}catch(e){}return _m.apply(this,arguments)};
   if(typeof _a==='function')pf.attach=function(d){const r=_a.apply(this,arguments);try{if(d&&d.p1)p1b(d).shift=false}catch(e){}return r}}catch(e){console.error('Fortuan 4:2:1 Push Shift',e)}},0);
+/* ===== task CMB (Ilja, 11 Dec 17:43 and 18:45): Chord memory. A window (Chord memory) where you build chord strips: named progressions of
+   up to 8 chords (root, type, inversion or Auto voice leading, octave). The strip you pick plays on the Push's top row of pads; the 7 rows
+   under it play a melody whose notes fit the chord you hold (or last held): only the chord's notes, or the whole scale with the chord's notes
+   lit. Chords and melody can go to two different tracks (Chords track, Melody track), so both play at once. On the Push: Shift + Note turns
+   the strip on or off; hold a chord pad and turn knobs 1-4 for its root, type, inversion and octave (an empty pad makes a chord); Shift +
+   a chord pad stores the chord you played last (Scales chords, a MIDI keyboard, the computer keys); Delete + a chord pad clears it. The
+   Push's display shows the 8 chord names on its bottom line, over their pads, and the strip's name on the line above.
+   CPU (docs/perf/cpu-rules.md): event driven only (no timer, no frame loop, no canvas, no light layer); the pads and display are painted
+   through the Push's own painters and caches, the window only when something changes. UI.cmbX=false switches the whole feature off.
+   State: UI.cmb {on, p, ps:[{name, ch:[8 x {r,q,o,inv}|null]}], ct, mt, fit}. Live notes: keys cmb:c#<i> (chord), cmb:m:<pad> (melody). ===== */
+const CMB={hold:new Map(),cur:-1,sel:0,last:null,snd:null,w:null},
+  CMB_Q=[['maj','','Major',[0,4,7]],['min','m','Minor',[0,3,7]],['7','7','7th',[0,4,7,10]],['maj7','maj7','Major 7th',[0,4,7,11]],['m7','m7','Minor 7th',[0,3,7,10]],
+    ['dim','dim','Diminished',[0,3,6]],['m7b5','m7b5','Half-diminished',[0,3,6,10]],['dim7','dim7','Diminished 7th',[0,3,6,9]],['aug','aug','Augmented',[0,4,8]],
+    ['sus2','sus2','Sus 2',[0,2,7]],['sus4','sus4','Sus 4',[0,5,7]],['7sus4','7sus4','7th sus 4',[0,5,7,10]],['6','6','6th',[0,4,7,9]],['m6','m6','Minor 6th',[0,3,7,9]],
+    ['add9','add9','Add 9',[0,4,7,14]],['madd9','madd9','Minor add 9',[0,3,7,14]],['9','9','9th',[0,4,7,10,14]],['maj9','maj9','Major 9th',[0,4,7,11,14]],
+    ['m9','m9','Minor 9th',[0,3,7,10,14]],['5','5','Power',[0,7]]],
+  CMB_NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const cmbEn=()=>UI.cmbX!==false;
+const cmbQ=q=>CMB_Q.find(x=>x[0]===q)||CMB_Q[0];
+const cmbName=c=>c?CMB_NN[((c.r|0)%12+12)%12]+cmbQ(c.q)[1]:'';
+const cmbMk=(r,q)=>({r:((r|0)%12+12)%12,q:q||'maj',o:4,inv:'a'});
+function cmbDef(){return{name:'Strip 1',ch:[cmbMk(0,'maj'),cmbMk(7,'maj'),cmbMk(9,'min'),cmbMk(5,'maj'),null,null,null,null]}}
+function cmbCfg(){const c=UI.cmb=Object.assign({on:false,p:0,ps:null,ct:'',mt:'',fit:'chord'},UI.cmb&&typeof UI.cmb==='object'?UI.cmb:{});
+  if(!Array.isArray(c.ps)||!c.ps.length)c.ps=[cmbDef()];for(const s of c.ps){if(!Array.isArray(s.ch))s.ch=[];while(s.ch.length<8)s.ch.push(null);s.ch.length=8;if(typeof s.name!=='string')s.name='Strip'}
+  c.p=Math.max(0,Math.min(c.ps.length-1,c.p|0));return c}
+const cmbStrip=()=>{const c=cmbCfg();return c.ps[c.p]};
+function cmbSave(){saveUIq()}
+/* is the strip on the pads of this Push now (Note view; Scales, Session, the browser, the Mixer and the arpeggiator page keep their pads) */
+function cmbAct(d){if(!cmbEn()||!d||!d.p1||!cmbCfg().on)return false;const st=d.p1;try{if(ctlOff(d)||ML.on||st.scales||st.ses||st.br||st.pmxA)return false;if(typeof prpShown==='function'&&prpShown(d))return false}catch(e){return false}return true}
+/* the tracks: the chosen one, else the armed or selected instrument tracks (like the pads) */
+function cmbTr(k){const c=cmbCfg(),id=k==='c'?c.ct:c.mt,t=id&&S.tracks.find(x=>x.id===id&&x.kind==='inst');return t?[t]:p1Track()}
+function cmbVoice(key,m,v,ts){if(LIVE.has(key)||!ts.length||m<0||m>127)return;const hs=ts.map(t=>({t,h:voiceOn(t,m-24,v)})),b=play.on&&!play.counting?curDisp():null;LIVE.set(key,{p:m-24,v,hs,b});try{flashArm()}catch(e){}}
+/* a chord's notes (pad numbers, as the Push uses: MIDI): root in its octave, the inversion moves the lowest notes up an octave; Auto
+   (voice leading) takes the inversion and octave whose notes sit closest to the chord played before */
+function cmbNotes(c){if(!c)return[];const I=cmbQ(c.q)[3],base=12*((c.o|0)+1)+(c.r|0),at=k=>{const a=I.map(i=>base+i);for(let j=0;j<k;j++)a[j]+=12;return a.sort((x,y)=>x-y)};
+  if(c.inv!=='a'||!CMB.lastV)return at(c.inv==='a'?0:Math.min(c.inv|0,I.length-1));
+  const L=CMB.lastV;let best=null,bc=1e9;for(let k=0;k<I.length;k++)for(const sh of[-12,0]){const a=at(k).map(x=>x+sh),cost=a.reduce((t,x)=>t+Math.min(...L.map(y=>Math.abs(x-y))),0)+Math.abs(a[0]-base)*.05;if(cost<bc){bc=cost;best=a}}return best}
+function cmbStop(){const s=CMB.snd;if(!s)return;CMB.snd=null;for(const k of s.keys)noteOff(k)}
+function cmbPlay(i,v){cmbStop();const c=cmbStrip().ch[i];if(!c)return;const ns=cmbNotes(c).filter(m=>m>=0&&m<=127),ts=cmbTr('c'),keys=[];
+  ns.forEach((m,j)=>{const k='cmb:c#'+j;cmbVoice(k,m,v,ts);keys.push(k)});CMB.lastV=ns;CMB.snd={i,v,keys}}
+/* the chord the melody pads follow: the one held, else the one held last, else the strip's first */
+function cmbHarm(){const s=cmbStrip();if(CMB.cur>=0&&s.ch[CMB.cur])return s.ch[CMB.cur];return s.ch.find(Boolean)||null}
+/* the melody pad (x, y below the top row): its note or null (dark, silent). Chord notes: each row climbs by half the chord's notes, so the
+   rows overlap like fourths; Whole scale: the Push's own layout, out-of-key pads silent. */
+function cmbMel(x,y){const c=cmbHarm(),o=p1S();if(!c)return null;const pc=new Set(cmbQ(c.q)[3].map(i=>((c.r|0)+i)%12));
+  if(cmbCfg().fit==='scale'){const p=p1Pad(x,y,o);if(p.m<0||p.m>127||!p.in)return null;return{m:p.m,root:p.m%12===(c.r|0),ct:pc.has(p.m%12)}}
+  const T=[...pc].map(q=>((q-(c.r|0))%12+12)%12).sort((a,b)=>a-b),n=T.length,k=y*Math.max(1,Math.ceil(n/2))+x,m=12*(o.oct+2)+(c.r|0)+12*Math.floor(k/n)+T[k%n];
+  return m>127?null:{m,root:k%n===0,ct:true}}
+function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),M=st.cmbM||(st.cmbM=new Map()),tc=p1Col((cmbTr('c')[0]||{}).color),tm=p1Col((cmbTr('m')[0]||{}).color),hot=c=>c===21?3:21;
+  const put=(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}};
+  for(let x=0;x<8;x++){const c=s.ch[x];put(92+x,!c?0:h===x?hot(tc):x===CMB.cur?3:tc)}
+  const held=new Set([...M.values()].map(e=>e.m));
+  for(let y=0;y<7;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y);put(36+y*8+x,!p?0:held.has(p.m)?hot(tm):p.root?tm:p.ct?3:1)}
+  try{p1pSoon()}catch(e){}}
+/* the display: the 8 chord names on the bottom line (over their pads), the strip's name on the line above; holding a chord pad: its
+   root, type, inversion and octave over knobs 1-4 */
+function cmbLine(d,i,txt){const s=cmbStrip(),h=CMB.hold.get(d);
+  if(i===3)return p1Cell8(s.ch.map((c,x)=>c?p1Nm(cmbName(c),x===CMB.cur):'  -'));
+  if(h!=null){const c=s.ch[h],iv=c&&(c.inv==='a'?'Auto':['Root','1st','2nd','3rd','4th'][c.inv|0]);
+    if(i===0)return p1Cell8(['Root','Type','Invert','Octave','','','','Chord '+(h+1)]);
+    if(i===1)return c?p1Cell8([CMB_NN[c.r|0],cmbQ(c.q)[1]||'Major',iv,String(c.o),'','','',cmbName(c)]):p1Cell8(['-','-','-','-','','','','Empty']);
+    return p1Cell([c?'Turn to change':'Turn knob 1: add','Shift+pad: store','Delete+pad: clear','Strip: '+s.name])}
+  if(i===2)return p1Cell(['Strip: '+s.name,'Chords: '+((cmbTr('c')[0]||{}).name||'-'),'Melody: '+((cmbTr('m')[0]||{}).name||'-'),'Shift+Note: off']);
+  return txt}
+function cmbRefresh(d){try{if(d){p1Disp(d);p1Pads(d)}else p1All()}catch(e){}cmbWinPaint()}
+/* the chord played last anywhere (2 notes or more held at once, the strip's own notes left out), for Shift + chord pad and the window */
+function cmbSeen(){let ps=null;for(const[k,L]of LIVE){if(typeof k==='string'&&k.startsWith('cmb:'))continue;if(L&&L.p!=null)(ps||(ps=[])).push((L.p|0)+24)}if(ps&&ps.length>=2)CMB.last=[...new Set(ps)].sort((a,b)=>a-b)}
+{const _s=LIVE.set;LIVE.set=function(k){const r=_s.apply(this,arguments);try{if(cmbEn()&&!(typeof k==='string'&&k.startsWith('cmb:')))cmbSeen()}catch(e){}return r}}
+/* notes -> chord: the root and type whose notes match best (all of them first), the octave of its root as played */
+function cmbDetect(ms){if(!ms||ms.length<2)return null;const pc=new Set(ms.map(m=>m%12)),lo=ms[0];let best=null,bs=-1e9;
+  for(const r of pc)for(const Q of CMB_Q){const qs=new Set(Q[3].map(i=>(r+i)%12));let hit=0,miss=0;for(const p of pc)qs.has(p)?hit++:miss++;const sc=hit*3-miss*4-(qs.size-hit)*2+(r===lo%12?1:0);if(sc>bs){bs=sc;best={r,q:Q[0]}}}
+  if(!best)return null;let rm=ms.find(m=>m%12===best.r);if(rm==null)rm=lo;const inv=ms.findIndex(m=>m%12===best.r);return{r:best.r,q:best.q,o:Math.max(0,Math.min(8,Math.floor(rm/12)-1)),inv:inv>0?Math.min(inv,cmbQ(best.q)[3].length-1):0}}
+function cmbStore(i){const c=cmbDetect(CMB.last);if(!c){toast('Play a chord first (two notes or more), then store it.');return false}cmbStrip().ch[i]=c;cmbSave();toast('Chord '+(i+1)+': '+cmbName(c));return true}
+function cmbOnOff(on){const c=cmbCfg();on=on==null?!c.on:!!on;if(c.on===on)return;c.on=on;cmbSave();if(!on){cmbStop();CMB.hold.clear();for(const d of CTL.devs.values())if(d.p1&&d.p1.cmbM){for(const e of d.p1.cmbM.values())noteOff(e.k);d.p1.cmbM.clear()}}
+  for(const d of CTL.devs.values())if(d.prof&&d.prof.id==='push1'&&d.p1){d.p1.led.clear()}cmbRefresh();toast('Chord strip '+(on?'on: '+cmbStrip().name:'off'))}
+function cmbEnc(d,i,raw){const st=d.p1,A=st.cmbA||(st.cmbA=[]),dl=raw<64?raw:raw-128;A[i]=(A[i]||0)+dl;if(Math.abs(A[i])<3)return;const dir=Math.sign(A[i]);A[i]=0;
+  const h=CMB.hold.get(d),s=cmbStrip();if(h==null||i>3)return;let c=s.ch[h];if(!c){c=s.ch[h]=cmbMk(PR.root|0,'maj');CMB.cur=h}
+  else if(i===0)c.r=(c.r+dir+12)%12;else if(i===1){const j=CMB_Q.findIndex(x=>x[0]===c.q);c.q=CMB_Q[(j+dir+CMB_Q.length)%CMB_Q.length][0];if(c.inv!=='a')c.inv=Math.min(c.inv|0,cmbQ(c.q)[3].length-1)}
+  else if(i===2){const L=['a',...cmbQ(c.q)[3].map((x,k)=>k)],j=L.indexOf(c.inv);c.inv=L[Math.max(0,Math.min(L.length-1,(j<0?0:j)+dir))]}else c.o=Math.max(0,Math.min(8,(c.o|0)+dir));
+  cmbSave();if(CMB.snd&&CMB.snd.i===h){CMB.lastV=null;cmbPlay(h,CMB.snd.v)}cmbRefresh(d)}
+function cmbMsg(d,a,_m,self){const st=d.p1,s=a[0],c=s&0xf0;if(!cmbEn()||!st||s>=0xF0||ML.on)return _m.apply(self,[d,a]);
+  if(c===0xB0&&a[1]===P1.CC.note&&a[2]>0){let sh=false;try{sh=!!p1b(d).shift}catch(e){}if(sh){if(!cmbCfg().on){st.ses=false;st.scales=false}cmbOnOff();return}}
+  if(!cmbAct(d)){if(st.cmbM&&st.cmbM.size){for(const e of st.cmbM.values())noteOff(e.k);st.cmbM.clear()}return _m.apply(self,[d,a])}
+  if((c===0x90||c===0x80)&&a[1]>=36&&a[1]<=99){const n=a[1],x=(n-36)%8,y=(n-36)>>3,on=c===0x90&&a[2]>0,o=p1S(),M=st.cmbM||(st.cmbM=new Map());
+    if(y===7){const b=p1b(d);if(on){if(b.del){b.delUsed=true;cmbStrip().ch[x]=null;if(CMB.cur===x)CMB.cur=-1;cmbSave();toast('Chord '+(x+1)+' cleared');cmbRefresh(d);return}
+        if(b.shift){if(cmbStore(x)){CMB.cur=x}cmbRefresh(d);return}
+        CMB.hold.set(d,x);if(cmbStrip().ch[x]){CMB.cur=x;cmbPlay(x,p1Vel(a[2],o))}cmbRefresh(d)}
+      else if(CMB.hold.get(d)===x){CMB.hold.delete(d);if(CMB.snd&&CMB.snd.i===x)cmbStop();cmbRefresh(d)}return}
+    if(on){const p=cmbMel(x,y);if(!p)return;const k='cmb:m:'+n;if(M.has(n))noteOff(M.get(n).k);cmbVoice(k,p.m,p1Vel(a[2],o),cmbTr('m'));M.set(n,{k,m:p.m})}
+    else{const e=M.get(n);if(e){M.delete(n);noteOff(e.k)}}cmbPads(d);return}
+  if(c===0xA0)return;/* pad pressure follows the Push's own grid, not the strip's notes */
+  if(c===0xB0&&P1.ENC.includes(a[1])&&CMB.hold.get(d)!=null){cmbEnc(d,P1.ENC.indexOf(a[1]),a[2]);return}
+  return _m.apply(self,[d,a])}
+/* put on last (after every Push block), so the strip sees the pads first and paints over the note grid */
+setTimeout(()=>{try{const pf=CTL.profs.find(p=>p.id==='push1');if(!pf)return;const _m=pf.msg,_y=pf.bye,_dt=pf.detach;
+  pf.msg=function(d,a){try{return cmbMsg(d,a,_m,this)}catch(e){console.error('Fortuan 4:2:1 chord memory',e);return _m.apply(this,arguments)}};
+  const gone=function(d){try{CMB.hold.delete(d);if(d&&d.p1&&d.p1.cmbM){for(const e of d.p1.cmbM.values())noteOff(e.k);d.p1.cmbM.clear()}cmbStop()}catch(e){}};
+  if(typeof _y==='function')pf.bye=function(d){gone(d);return _y.apply(this,arguments)};if(typeof _dt==='function')pf.detach=function(d){gone(d);return _dt.apply(this,arguments)};
+  const _p=p1Pads;p1Pads=function(d){if(cmbAct(d)&&!(typeof PBR!=='undefined'&&PBR.fl&&PBR.fl.has(d)))return cmbPads(d);return _p.apply(this,arguments)};
+  const _l=p1Line;p1Line=function(d,i,txt){if(cmbAct(d))try{txt=cmbLine(d,i,txt)}catch(e){}return _l.call(this,d,i,txt)};
+  const _b=p1pBtn;p1pBtn=function(){const r=_b.apply(this,arguments);try{cmbBtn()}catch(e){}return r};try{cmbBtn()}catch(e){}
+ }catch(e){console.error('Fortuan 4:2:1 chord memory',e)}},0);
+/* ---- the window ---- */
+const CMB_CSS=`#cmbB{height:28px;display:flex;gap:5px;align-items:center}#cmbB svg{flex:none;width:15px;height:15px}
+.cmbx{display:flex;flex-direction:column;gap:10px;padding:10px 12px;height:100%;box-sizing:border-box;overflow:auto;font-size:12px}
+.cmbx button,.cmbx select,.cmbx input{height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--tm-line,rgba(255,255,255,.18));background:rgba(255,255,255,.04);color:inherit;font:inherit;cursor:pointer}
+.cmbx input{cursor:text;min-width:0}.cmbx button:hover{background:rgba(255,255,255,.09)}.cmbx label{display:flex;align-items:center;gap:6px;color:var(--tm-mut,#8d93a0)}
+.cmbx .cmbr{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cmbx .cmbr .cmbNm{flex:1 1 140px}
+.cmbx .cmbPow[aria-checked=true]{color:var(--tm-accent,#7aa2ff);border-color:color-mix(in srgb,var(--tm-accent,#7aa2ff) 55%,transparent);background:color-mix(in srgb,var(--tm-accent,#7aa2ff) 14%,transparent)}
+.cmbx .cmbS8{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.cmbx .cmbS{height:58px;padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:none}
+.cmbx .cmbS b{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.cmbx .cmbS small{color:var(--tm-mut,#8d93a0);font-size:10px}
+.cmbx .cmbS.e b{color:var(--tm-mut,#8d93a0);font-weight:400}.cmbx .cmbS.sel{border-color:var(--tm-accent,#7aa2ff);outline:1px solid var(--tm-accent,#7aa2ff);outline-offset:-2px}
+.cmbx .cmbS.cur small{color:var(--tm-accent,#7aa2ff)}.cmbx .cmbS.on{background:color-mix(in srgb,#3ecf8e 30%,transparent);border-color:#3ecf8e}
+.cmbx .cmbEd{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px;border-radius:9px;background:rgba(255,255,255,.03);border:1px solid var(--tm-line,rgba(255,255,255,.1))}
+.cmbx .cmbH{color:var(--tm-mut,#8d93a0);line-height:1.5}.cmbx .cmbH b{color:inherit;font-weight:600}
+:root[data-theme="light"] .cmbx button,:root[data-theme="light"] .cmbx select,:root[data-theme="light"] .cmbx input{background:rgba(0,0,0,.03)}`;
+const CMB_ICON='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="2.5" y="3" width="15" height="4" rx="1.2"/><path d="M4 11h2M9 11h2M14 11h2M4 15h2M9 15h2M14 15h2"/></svg>';
+function cmbCss(){if(document.getElementById('cmbCss'))return;const st=document.createElement('style');st.id='cmbCss';st.textContent=CMB_CSS;document.head.appendChild(st)}
+/* the button next to the Push button (shown while a Push 1 is connected); the window also opens from the command palette */
+function cmbBtn(){if(!cmbEn())return;const g=document.getElementById('p1pG');if(!g)return;cmbCss();let b=document.getElementById('cmbB');
+  if(!b){b=document.createElement('button');b.type='button';b.id='cmbB';b.title='Chord memory: build chord strips for the Push’s top row; the pads under them play a melody that fits the chord you hold';b.setAttribute('aria-label','Chord memory');b.innerHTML=CMB_ICON+'<span>Chords</span>';
+    g.appendChild(b);b.addEventListener('click',()=>{const w=document.getElementById('cmbWin');if(w&&!w.hidden){w.hidden=true;cmbBtn()}else cmbOpen()})}
+  const w=document.getElementById('cmbWin'),o=!!(w&&!w.hidden);if(b.classList.contains('on')!==o)b.classList.toggle('on',o)}
+function cmbTrOpts(sel){return'<option value="">Selected track</option>'+S.tracks.filter(t=>t.kind==='inst').map(t=>'<option value="'+esc(t.id)+'"'+(t.id===sel?' selected':'')+'>'+esc(t.name)+'</option>').join('')}
+function cmbOpen(){cmbCss();const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,w=fwin('cmbWin','Chord memory',{x:Math.round(Math.max(20,vw/2-330)),y:Math.round(Math.max(60,vh*.16)),w:660,h:440},()=>{cmbStopMouse();cmbBtn()});
+  if(CMB.w!==w){CMB.w=w;const B=w.querySelector('.fwb');B.innerHTML='<div class="cmbx"></div>';const X=B.firstChild;
+    X.addEventListener('pointerdown',e=>{const s=e.target.closest('.cmbS');if(!s||e.button)return;const i=+s.dataset.i;CMB.sel=i;if(cmbStrip().ch[i]){CMB.cur=i;cmbPlay(i,.8);CMB.mouse=i;try{s.setPointerCapture(e.pointerId)}catch(x){}}cmbRefresh()});
+    const up=()=>cmbStopMouse();X.addEventListener('pointerup',up);X.addEventListener('pointercancel',up);
+    X.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,c=cmbCfg(),s=cmbStrip(),i=CMB.sel;
+      if(a==='pow')cmbOnOff();else if(a==='new'){c.ps.push({name:'Strip '+(c.ps.length+1),ch:Array(8).fill(null)});c.p=c.ps.length-1;CMB.cur=-1}
+      else if(a==='dup'){c.ps.push({name:s.name+' copy',ch:s.ch.map(x=>x&&Object.assign({},x))});c.p=c.ps.length-1}
+      else if(a==='del'){if(c.ps.length<2){toast('This is the only strip. Clear its chords instead.');return}if(!confirm('Delete the strip “'+s.name+'”?'))return;c.ps.splice(c.p,1);c.p=Math.max(0,c.p-1);CMB.cur=-1}
+      else if(a==='cap'){cmbStore(i);CMB.cur=i}else if(a==='clr'){s.ch[i]=null;if(CMB.cur===i)CMB.cur=-1}
+      else if(a==='add'){s.ch[i]=cmbMk(PR.root|0,'maj');CMB.cur=i}
+      else if(a==='mvL'||a==='mvR'){const j=i+(a==='mvL'?-1:1);if(j<0||j>7)return;[s.ch[i],s.ch[j]]=[s.ch[j],s.ch[i]];CMB.sel=j;if(CMB.cur===i)CMB.cur=j;else if(CMB.cur===j)CMB.cur=i}
+      else if(a==='fill')cmbFill();else return;cmbSave();cmbRefresh()});
+    X.addEventListener('change',e=>{const x=e.target,c=cmbCfg(),s=cmbStrip();
+      if(x.dataset.o==='p'){c.p=+x.value;CMB.cur=-1}else if(x.dataset.o){c[x.dataset.o]=x.value}
+      else if(x.dataset.k){const ch=s.ch[CMB.sel];if(!ch)return;const k=x.dataset.k;ch[k]=k==='q'?x.value:k==='inv'&&x.value==='a'?'a':+x.value;if(ch.inv!=='a')ch.inv=Math.min(ch.inv|0,cmbQ(ch.q)[3].length-1);CMB.lastV=null}else return;cmbSave();cmbRefresh()});
+    X.addEventListener('input',e=>{if(e.target.classList.contains('cmbNm')){cmbStrip().name=e.target.value.slice(0,24)||'Strip';cmbSave();try{p1All()}catch(x){}const o=X.querySelector('[data-o=p] option:checked');if(o)o.textContent=cmbStrip().name}});
+    X.addEventListener('keydown',e=>e.stopPropagation());addEventListener('pointerup',()=>{if(CMB.mouse!=null)cmbStopMouse()},true)}
+  w.hidden=false;CMB.wsig='';cmbWinPaint();cmbBtn();return w}
+function cmbStopMouse(){if(CMB.mouse!=null){CMB.mouse=null;cmbStop();cmbRefresh()}}
+/* the 8 chords of the project key (I to vii, then V7) with the key's own chord types */
+function cmbFill(){const sc=SCALES[PR.scale],r0=PR.root|0;if(!sc||sc.length!==7){toast('Fill from key needs a 7-note key (major, minor, dorian ...). Pick one in the piano roll or Scales.');return}
+  const s=cmbStrip(),tri=k=>{const a=[0,2,4].map(j=>sc[(k+j)%7]+(k+j>=7?12:0)-sc[k]),key=a.join();return key==='0,4,7'?'maj':key==='0,3,7'?'min':key==='0,3,6'?'dim':key==='0,4,8'?'aug':'maj'};
+  for(let k=0;k<7;k++)s.ch[k]=cmbMk(r0+sc[k],tri(k));const v=(r0+sc[4])%12;s.ch[7]=cmbMk(v,'7');CMB.cur=-1;toast('Filled with the chords of '+CMB_NN[r0]+' '+PR.scale)}
+function cmbWinPaint(){const w=CMB.w;if(!w||w.hidden||!w.isConnected)return;const X=w.querySelector('.cmbx');if(!X)return;const c=cmbCfg(),s=cmbStrip(),i=CMB.sel,ch=s.ch[i],held=CMB.snd&&CMB.snd.i;
+  const sig=JSON.stringify([c,i,CMB.cur,held,S.tracks.map(t=>t.kind==='inst'?t.id+t.name:'').join()]);if(sig===CMB.wsig)return;CMB.wsig=sig;
+  const ae=document.activeElement,keepNm=ae&&ae.classList&&ae.classList.contains('cmbNm')&&X.contains(ae);
+  const slots=s.ch.map((x,j)=>'<button type="button" class="cmbS'+(x?'':' e')+(j===i?' sel':'')+(j===CMB.cur?' cur':'')+(held===j?' on':'')+'" data-i="'+j+'" title="'+(x?'Hold to hear it; click to edit':'Empty: click, then Add chord')+'"><b>'+(x?esc(cmbName(x)):'+')+'</b><small>'+(j+1)+'</small></button>').join('');
+  const opt=(L,v)=>L.map(([a,b])=>'<option value="'+a+'"'+(String(a)===String(v)?' selected':'')+'>'+esc(b)+'</option>').join('');
+  const ed=ch?'<label>Root <select data-k="r">'+opt(CMB_NN.map((n,k)=>[k,n]),ch.r)+'</select></label><label>Type <select data-k="q">'+opt(CMB_Q.map(q=>[q[0],q[2]]),ch.q)+'</select></label>'+
+    '<label title="Auto: voice leading, the inversion closest to the chord before">Inversion <select data-k="inv">'+opt([['a','Auto'],...cmbQ(ch.q)[3].map((x,k)=>[k,['Root','1st','2nd','3rd','4th'][k]])],ch.inv)+'</select></label>'+
+    '<label>Octave <select data-k="o">'+opt([0,1,2,3,4,5,6,7,8].map(k=>[k,String(k)]),ch.o)+'</select></label>'+
+    '<button data-a="mvL" title="Move left">←</button><button data-a="mvR" title="Move right">→</button><button data-a="cap" title="Replace with the chord you played last (2 notes or more)">Use last played</button><button data-a="clr">Clear</button>'
+    :'<span class="cmbH">Chord '+(i+1)+' is empty.</span><button data-a="add">Add chord</button><button data-a="cap" title="The chord you played last (2 notes or more, any keyboard or the Push)">Use last played</button>';
+  X.innerHTML='<div class="cmbr"><button class="cmbPow" data-a="pow" role="switch" aria-checked="'+!!c.on+'" title="Show this strip on the Push’s top row (also Shift + Note on the Push)">Strip on Push</button>'+
+    '<select data-o="p" aria-label="Chord strip">'+c.ps.map((x,k)=>'<option value="'+k+'"'+(k===c.p?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select>'+
+    '<input class="cmbNm" maxlength="24" aria-label="Strip name" value="'+esc(s.name)+'"><button data-a="new">New</button><button data-a="dup">Copy</button><button data-a="del">Delete</button></div>'+
+    '<div class="cmbS8">'+slots+'</div><div class="cmbEd">'+ed+'</div>'+
+    '<div class="cmbr"><label>Chords track <select data-o="ct">'+cmbTrOpts(c.ct)+'</select></label><label>Melody track <select data-o="mt">'+cmbTrOpts(c.mt)+'</select></label>'+
+    '<label title="What the pads under the chords play">Melody pads <select data-o="fit">'+opt([['chord','Chord notes only'],['scale','Whole scale, chord notes lit']],c.fit)+'</select></label><button data-a="fill" title="Put the chords of the project key on the strip">Fill from key</button></div>'+
+    '<div class="cmbH"><b>On the Push:</b> Shift + Note turns the strip on or off. Top row = these chords; the pads under them play a melody in the notes of the chord you hold (or held last), on the Melody track. Hold a chord pad and turn knobs 1 to 4 for root, type, inversion and octave (on an empty pad this makes a chord). Shift + chord pad stores the chord you played last; Delete + chord pad clears it.</div>';
+  if(keepNm){const n=X.querySelector('.cmbNm');n.focus();n.setSelectionRange(n.value.length,n.value.length)}}
+try{XT_CMD_DYN.set('view.chordMemory',{id:'view.chordMemory',g:'view',l:'Chord memory (chord strips for the Push)',run:()=>{cmbOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
+/* ===== end of task CMB ===== */
 /* ===== end of task PMX ===== */
 /* ===== task PPR (Ilja, 10 Dec 2026): "double press the play button on the Ableton Push and that will return you all the way back to your
    previous position or to the beginning of the song". Two Play presses within 0.45 s (a third within 0.45 s of the second goes to the song start): the first one behaves as always (starts or pauses); the
@@ -50496,13 +50741,16 @@ try{if(typeof ND==='function'&&!FXDEF.vst3)ND('vst3',{name:'VST3 plug-in',p:{},h
 try{if(typeof PRESETS!=='undefined'&&!PRESETS.vst3&&PRESETS.sub)PRESETS.vst3=Object.assign(JSON.parse(JSON.stringify(PRESETS.sub)),{name:'VST3 plug-in',cat:'Plug-ins',desc:'A VST3 instrument, played by 421Thalamus, the native engine (silent in the web engine)',gain:0})}catch(e){}   /* not in the instrument browser (IBG lists its own) */
 /* the web engine keeps a VST3 instrument silent (it has no sound of its own there) */
 try{if(typeof synth0==='function'){const _nbS0=synth0;synth0=function(c,I,dest,p,w,dur,v){if(I&&(I.preset==='vst3'||I.nbv))return;return _nbS0.apply(this,arguments)}}}catch(e){}
+/* task ARA stage 1 (docs/ara-plan.md): the scan says which plug-ins offer ARA; a small tag in the list, nothing plays through ARA yet */
+function nbAraTag(pl){const a=pl&&pl.ara;if(!a)return'';const t='Supports ARA '+(a.gen||'')+(a.content?' (reads '+a.content.replace(/,/g,', ')+' from audio)':'')+'. ARA editing is not in Fortuan yet: '+(pl.araOnly?'this one works only through ARA, so it stays silent here for now.':'for now it plays as a normal VST3 effect (Melodyne: its Transfer mode).');
+  return ' <small title="'+esc(t)+'" style="opacity:.75;border:1px solid currentColor;border-radius:3px;padding:0 3px;margin-left:4px;font-size:9px;vertical-align:1px">ARA</small>'}
 function nbVstKey(){return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function nbVstSpec(pl){return{path:pl.path,uid:pl.uid,name:pl.name,vendor:pl.vendor||'',key:nbVstKey()}}
 async function nbVstScan(){const A=nbApi();if(!A){toast('VST3 plug-ins play in the Mac desktop app only.');return null}if(NBV.scanning)return null;NBV.scanning=true;
   toast('Looking for VST3 plug-ins (this can take a minute)…');let started=false;
   try{if(!NBE.on){const r=await A.start();if(!r||!r.ok){toast('421Thalamus did not start: '+((r&&r.error)||'no answer'),{settings:'audio'});return null}started=true}
     const r=await A.cmd('plugins',{});if(!r||!r.ok){toast('The plug-in scan failed: '+((r&&r.error)||'no answer'));return null}
-    const L=[],bad=[];for(const b of r.bundles||[]){if(!b.ok){bad.push((b.path||'').split('/').pop()+': '+(b.error||'not loaded'));continue}for(const pl of b.plugins||[])L.push({name:pl.name,vendor:pl.vendor,uid:pl.uid,path:b.path,instrument:!!pl.instrument,effect:!!pl.effect})}
+    const L=[],bad=[];for(const b of r.bundles||[]){if(!b.ok){bad.push((b.path||'').split('/').pop()+': '+(b.error||'not loaded'));continue}for(const pl of b.plugins||[])L.push({name:pl.name,vendor:pl.vendor,uid:pl.uid,path:b.path,instrument:!!pl.instrument,effect:!!pl.effect,ara:pl.ara||null,araOnly:/OnlyARA/.test(pl.categories||'')})}
     L.sort((a,b)=>a.name.localeCompare(b.name));NBV.list={at:Date.now(),plugins:L,bad};try{localStorage.setItem('audiolab-nb-vst3',JSON.stringify(NBV.list))}catch(e){}try{nbVbSync()}catch(e){}
     toast(L.length+' VST3 plug-in'+(L.length===1?'':'s')+' found'+(bad.length?' ('+bad.length+' could not be opened)':'')+'.');return NBV.list}
   finally{NBV.scanning=false;if(started&&!NBE.on)try{await A.stop()}catch(e){}}}
@@ -50519,7 +50767,7 @@ function nbVstOpen(){let m=document.getElementById('nbVst');if(m){m.remove();ret
   document.body.appendChild(m);const q=m.querySelector('.nbvq'),list=m.querySelector('.nbvl'),info=m.querySelector('.nbvi');
   const paint=()=>{const L=(NBV.list&&NBV.list.plugins)||[],f=q.value.trim().toLowerCase(),sel=S.tracks.find(x=>x.id===selT);
     info.textContent=NBV.list?(L.length+' found on '+new Date(NBV.list.at).toLocaleDateString()+'. Played by 421Thalamus, the native engine only.'+(NBV.list.bad&&NBV.list.bad.length?' Not opened: '+NBV.list.bad.slice(0,3).join('; '):'')):'No scan yet: press Scan again.';
-    const row=(pl,i,fx)=>'<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="flex:1">'+esc(pl.name)+' <small style="opacity:.6">'+esc(pl.vendor||'')+'</small></span><button data-i="'+i+'" data-fx="'+(fx?1:0)+'">'+(fx?'On '+esc(sel?sel.name:'the track'):'New track')+'</button></div>';
+    const row=(pl,i,fx)=>'<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="flex:1">'+esc(pl.name)+' <small style="opacity:.6">'+esc(pl.vendor||'')+'</small>'+nbAraTag(pl)+'</span><button data-i="'+i+'" data-fx="'+(fx?1:0)+'">'+(fx?'On '+esc(sel?sel.name:'the track'):'New track')+'</button></div>';
     const hit=L.map((pl,i)=>[pl,i]).filter(([pl])=>!f||(pl.name+' '+(pl.vendor||'')).toLowerCase().includes(f));
     const ins=hit.filter(([pl])=>pl.instrument),fxs=hit.filter(([pl])=>pl.effect||!pl.instrument);
     const inP=nbVstInProject();
@@ -52181,7 +52429,7 @@ function phiPanel(r,t,I){/* task PHYUI 2: titled boxes in columns (a column can 
   const one=(n,st)=>{if(n==='glob')return box('glob',['mix'],['mode'],st,'Output',rb);const x=S.get(n);if(!x||vis[n])return'';return box(x[0],x[1],x[2],st)};
   const tabs=`<div class="phitabs" role="tablist">${r.tabs.map((tb,k)=>`<button role="tab" data-phtab="${k}" class="${k===cur?'on':''}" aria-selected="${k===cur}" title="${esc(tb[2]||'')}">${esc(tb[0])}</button>`).join('')}</div>`;
   const pages=`<div class="phipgs">${r.tabs.map((tb,k)=>`<div class="phipg${k===cur?' on':''}" data-phpg="${k}">${tb[1].map(col=>{const ok=col.filter(n=>n==='glob'||(S.has(n)&&!vis[n]));if(!ok.length)return'';return`<div class="phicol">${ok.map(n=>one(n,ok.length>1)).join('')}</div>`}).join('')}</div>`).join('')}</div>`;
-  return instShell(t,I,r.name,`<div class="phid0"><canvas class="phiviz" data-pht="${esc(String(t.id))}" data-pho="${r.type}" role="img" aria-label="${esc(r.name)} display"></canvas></div><div class="phibody spside">${tabs}${pages}</div>`,'phid').replace('<button data-ip="play" aria-label="Preview" title="Preview: plays one middle C with this sound, so you can hear the preset without writing any notes.">▶</button>','<button data-ip="play" class="phiplay" aria-label="Preview" title="'+esc('Preview: plays middle C with this sound, so you can hear the preset without writing any notes. Hold it down for a longer note. Plays in 421Thalamus.')+'">▶ Preview</button>')}
+  return instShell(t,I,r.name,`<div class="phid0"><canvas class="phiviz" data-pht="${esc(String(t.id))}" data-pho="${r.type}" role="img" aria-label="${esc(r.name)} display"></canvas></div><div class="phibody spside">${tabs}${pages}</div>`,'phid')}
 const PHYI={tab:new Map(),st:new Map(),ix:new Set(),ixAt:-1e9,cv:[],gen:0,seen:-1,last:-1e9,vt:-1e9,drawnAt:-1e9,err:0,hear:null,busy:false,warned:new Set(),cache:new WeakMap()};
 function phiIs(id){if(PHYI.ix.has(id))return true;const now=performance.now();if(now-PHYI.ixAt<500)return false;PHYI.ixAt=now;PHYI.ix.clear();try{for(const t of S.tracks)if(t.inst&&PHY.reg[t.inst.preset])PHYI.ix.add(String(t.id))}catch(e){}return PHYI.ix.has(id)}
 {const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{if(e&&e.di)for(const id in e.di)if(phiIs(id)){const a=e.di[id],tt=S.tracks.find(x=>String(x.id)===id),rr=tt&&tt.inst&&PHY.reg[tt.inst.preset],N=rr&&rr.rep||72;if(a&&typeof a.length==='number'&&a.length>=N){const o=a.length-N,s=PHYI.st.get(id)||{v:new Float32Array(N),seq:0,at:0};
@@ -52255,9 +52503,9 @@ function phiReg(r){const IP={init:{n:'Default',g:'Basics',t:r.defNote}},ins=r.pr
 .phid .phitabs>button{height:20px;min-height:20px;padding:0 12px;margin:0;font-size:10.5px;font-weight:600;letter-spacing:.04em;border-radius:6px;background:transparent;border:1px solid color-mix(in srgb,currentColor 16%,transparent);color:color-mix(in srgb,currentColor 66%,transparent)}
 .phid .phitabs>button.on{background:color-mix(in srgb,#c9b27c 18%,transparent);border-color:color-mix(in srgb,#c9b27c 60%,transparent);color:#e6d3a3}
 .phid .phipgs{display:grid;flex:1;min-height:0}
-.phid .phipg{grid-area:1/1;display:flex;flex-direction:row;gap:6px;align-items:flex-start;visibility:hidden;pointer-events:none}
+.phid .phipg{grid-area:1/1;display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;align-items:flex-start;align-content:flex-start;visibility:hidden;pointer-events:none}
 .phid .phipg.on{visibility:visible;pointer-events:auto}
-.phid .phicol{display:flex;flex-direction:column;gap:6px}
+.phid .phicol{display:contents}
 .phid .phibody .phis{flex:none;display:flex;flex-direction:column;padding:3px 8px 4px;border-radius:7px;box-shadow:none!important;border:1px solid color-mix(in srgb,currentColor 13%,transparent);background:color-mix(in srgb,currentColor 3%,transparent)}
 .phid .phibody .phis:first-child{padding-left:8px}
 .phid .phibody .phih{height:15px;font-size:9.5px}
@@ -53406,7 +53654,7 @@ try{IPRE.acen=[AS4.PRE,as4Params];if(PRESETS.acen)Object.assign(PRESETS.acen,as4
 function as4PreMenu(I){const G=[];for(const k in AS4.PRE){const g=AS4.PRE[k].g||'Basics';let x=G.find(y=>y[0]===g);if(!x)G.push(x=[g,[]]);x[1].push(k)}
   return G.map(([g,ks])=>`<optgroup label="${esc(g)}">${ks.map(k=>{const p=AS4.PRE[k];return`<option value="${k}"${k===I.ipk?' selected':''} title="${esc((p.about||'')+(p.play?' Test: '+p.play+'.':''))}">${esc(p.n)}</option>`}).join('')}</optgroup>`).join('')}
 /* the preview key and the strip: Preview in both views, Render there too in the cockpit (the plain panel has it under Global) */
-function as4HearBtn(){return`<button class="smtg as4hear" data-as4h="1" title="${esc(AS4P.tip.hear)}" aria-label="Preview: hold to hear the test note">Preview</button>`}
+function as4HearBtn(){return''}
 {const _b=as4cBar;as4cBar=function(cock){const h=_b(cock),add=as4HearBtn()+(cock?`<button class="smtg" data-as4b="render" title="${esc(AS4P.tip.render+' '+as4Eng())}">Render</button>`:'');
   const i=h.indexOf('</div>',h.indexOf('class="as4seg"'))+6;return h.slice(0,i)+add+h.slice(i)}}
 {const _p=as4Panel;as4Panel=function(t,I){let h=_p(t,I);h=h.replace(/(<select data-s="ipre"[^>]*>)[\s\S]*?(<\/select>)/,(m,a,b)=>a+as4PreMenu(I)+b);
@@ -53532,16 +53780,16 @@ try{if(typeof PRESETS==='object'&&PRESETS.acen){
 #fxin .acxd .acxR .as4ro{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
 #fxin .acxd .acxR .as4cn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
 #fxin .acxd .acxTabs{display:flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:9px;background:color-mix(in srgb,currentColor 7%,transparent)}
-#fxin .acxd .acxT{flex:1 1 auto;height:24px;min-height:24px;margin:0;padding:0 9px;border:0;border-radius:7px;background:none;color:color-mix(in srgb,currentColor 78%,transparent);font-size:11px;font-weight:600;white-space:nowrap;cursor:pointer}
+#fxin .acxd .acxT{flex:0 0 auto;height:24px;min-height:24px;margin:0;padding:0 9px;border:0;border-radius:7px;background:none;color:color-mix(in srgb,currentColor 78%,transparent);font-size:11px;font-weight:600;white-space:nowrap;cursor:pointer}
 #fxin .acxd .acxT:hover{color:inherit;background:color-mix(in srgb,currentColor 9%,transparent)}
 #fxin .acxd .acxT.on{background:#63ccff;color:#04121c}
 #fxin .acxd .acxT:focus-visible{outline:2px solid #63ccff;outline-offset:1px}
 #fxin .acxd .acxK{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:4px 8px;align-content:start;justify-content:start}
 #fxin .acxd .acxK>.kn{margin:0!important;width:72px;min-width:72px;max-width:72px}
 #fxin .acxd .acxK .kn>span{display:block;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:10.5px}
-#fxin .acxd .dfs:has(.acxR){min-width:780px}
+#fxin .acxd .dfs:has(.acxR){min-width:690px}
 #fxin .acxd .acxK[data-acxp="bend"]>.as4ws:first-child,#fxin .acxd .acxK[data-acxp="lattice"]>.as4ws:first-child,#fxin .acxd .acxK[data-acxp="beam"]>.as4ws:first-child{grid-template-rows:repeat(4,auto);grid-auto-columns:minmax(150px,max-content)}
-#fxin .acxd .acxT{padding:0 7px}
+#fxin .acxd .acxT{padding:0 6px}
 #fxin .acxd .acxK .as4em{width:auto}#fxin .acxd .acxK .as4emf{width:104px;height:104px}#fxin .acxd .acxK .as4em .as4note{display:none}
 #fxin .acxd .acxK .as4srcs{gap:3px;width:140px}#fxin .acxd .acxK .as4srcw{gap:1px}#fxin .acxd .acxK .as4src{height:20px}#fxin .acxd .acxK .as4srcw select{height:20px}
 #fxin .acxd .acxK .as4none{text-align:left}
@@ -53772,7 +54020,7 @@ function qsPanel(t,I){const fl=I.fate||'Merge',ev=I.event||'Merge';
   const ho=qsOpen('hole'),hole=`<section class="qssec qshole${ho?' on':' qsf'}" data-qsec="hole"><button class="qsh" data-qsb="fold:hole" aria-expanded="${ho}" title="${ho?'Fold':'Open'} the hole: the Black Hole effect's sections, played by the note">The hole</button></section>`+
     (ho?HS.map(([n,ks,cs])=>qsSec('h'+n,n,ks.map(k=>qsK(I,k)).join('')+(cs.length?`<div class="qssw">${cs.map(k=>qsS(I,k)).join('')}</div>`:''))).join(''):'');
   const glob=`<section class="qssec qsglob" data-qsec="glob"><span class="qsh0">Quasar</span><div class="qsk">${['level','morph','mix'].map(k=>qsK(I,k)).join('')}
-<div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button><button class="smtg qshear" data-qsb="hear" title="${esc(QSP.tip.hear)}" aria-label="Preview: hold to hear middle C">Preview</button></div>
+<div class="qssw"><button class="smtg" data-qsb="setb" title="${esc(QSP.tip.setb)}">Set B</button><button class="smtg" data-qsb="ab" title="${esc(QSP.tip.ab)}">A/B</button><button class="smtg qsrend" data-qsb="render" title="${esc(QSP.tip.render)}">Render</button></div>
 <div class="qsscale">${qsK(I,'msun')}<button class="smtg${+I.real?' on':''}" data-qsb="real" aria-pressed="${!!+I.real}" title="${esc(QSP.tip.real)}">Real scale</button><span class="qsro" title="${esc(QSP.tip.real)}">${+I.real?esc(qsRealTxt(I,qsRepK(t))+(qsSpTxt(I,qsRepK(t,14))?', '+qsSpTxt(I,qsRepK(t,14)):'')):'off: Tune sets the pitch'}</span></div></div></section>`;
   return qsGrp(instShell(t,I,'Quasar',`<div class="qsd0">${typeof qsvHtml==='function'?qsvHtml(t,I):qsPic(I)}</div><div class="qsbody">${fate}${voice}${gens}${hole}${glob}</div>`,'qsd'),I)}
 /* the engine's own Real scale octaves for a track, when 421Thalamus reported in the last few seconds (else undefined) */
@@ -61178,7 +61426,8 @@ function tlHDraw(g,H,col){const on=TL.T&&TL.T.hkey===H.key,x=H.x,y=H.y,Z=tlHK(),
       const mv=!!(TL.E&&TL.E.hit&&TL.E.hit.has(c.real||c)&&TL.E.k===k);const cc=c.envOff&&c.envOff[k]?'#8a8d96':col0;const es=TL.es.has(c.id+'|'+k)&&(c.pi===undefined||!TL.ep.has(c.id+'|'+k)||TL.ep.get(c.id+'|'+k)===c.pi);g.fillStyle=cc+(mv||es?'cc':'40');g.fillRect(x0,top+1,x1-x0,TLBH);g.fillStyle=cc;g.fillRect(x0,top+TLBH,x1-x0,1);/* a hairline box around every envelope block (Ilja, 11 Dec): its start and end read from the outline, no thick lines */g.save();g.strokeStyle=cc;g.globalAlpha=.5;g.lineWidth=1;g.strokeRect(x0+.5,top+.5,Math.max(1,x1-x0-1),LH-1);g.restore();
       let tx=4;if(es){/* selected (Ilja, 11 Dec): a thin outline in the lane's own colour (lightened only as much as the dark lane needs) and a tab at each end to resize the window */const sc=tlSelCol(cc),rl=X0+(c.start+sp.s-V.x)*V.ppb,rr=X0+(c.start+sp.e-V.x)*V.ppb,ed=tlEdgeOk(c.real||c,k)&&rr-rl>22;g.strokeStyle=sc;g.lineWidth=1;g.strokeRect(x0+.5,top+.5,Math.max(1,x1-x0-1),LH-1);
         if(ed){g.fillStyle=sc;const tab=(xx)=>{g.beginPath();g.roundRect?g.roundRect(xx,top,TLTW,TLBH+1,[3,3,0,0]):g.rect(xx,top,TLTW,TLBH+1);g.fill();g.fillStyle='rgba(20,21,26,.7)';g.fillRect(xx+2,top+3,1,TLBH-5);g.fillRect(xx+TLTW-3,top+3,1,TLBH-5);g.fillStyle=sc};if(rl>=X0){tab(rl);tx=TLTW+3}if(rr<=w)tab(rr-TLTW)}}
-      if(x1-x0>30){g.save();g.beginPath();g.rect(x0,top,x1-x0,TLBH+1);g.clip();g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=mv?'#14151a':'rgba(255,255,255,.85)';g.fillText(ENVNAME[k]||k,x0+tx,top+1+TLBH/2);g.restore()}}
+      if(x1-x0>30){g.save();g.beginPath();g.rect(x0,top,x1-x0,TLBH+1);g.clip();g.font='500 8px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=mv?'#14151a':'rgba(255,255,255,.85)';g.fillText(ENVNAME[k]||k,x0+tx,top+1+TLBH/2);g.restore()}
+      {const ix=tlIconX(c,k,sp,w);if(ix!==null){g.save();g.strokeStyle=mv?'#14151a':'rgba(255,255,255,.9)';g.lineWidth=1.2;g.beginPath();g.moveTo(ix,top+8);g.lineTo(ix+3,top+3.5);g.lineTo(ix+6,top+6.5);g.lineTo(ix+9,top+2.5);g.stroke();g.restore()}}}
     if(TL.sel.size&&!k.startsWith('p:')){const D=tlD(k);g.strokeStyle='#fff';g.lineWidth=1.4;for(const c of t.clips||[]){const P=c.env&&c.env[k];if(!P)continue;const x0=X0+(c.start-V.x)*V.ppb;for(const q of P)if(TL.sel.has(q)){g.beginPath();g.arc(x0+q.b*V.ppb,top+3+D+(1-q.v)*(LH-6-D),lfAutoDot().r+2.2,0,7);g.stroke()}}}
     for(const H of tlLaneHs(t,k,top,w))tlHDraw(g,H,H.off?'#8a8d96':col0);g.restore()});tlGhost(g,w)}catch(e){console.error('task TLA handles',e)}}}
 /* a hidden handle cannot be grabbed (the dots still can) */
@@ -61189,6 +61438,10 @@ function tlTrimHit(x,y){const Z=tlHK();if(x<X0||LH<18||Z.a<.15)return null;const
 var TLBH=10,TLTW=8;
 function tlSelCol(c){const m=/^#([0-9a-f]{6})$/i.exec(c||'');if(!m)return'#fff';const n=parseInt(m[1],16),r=n>>16,g=n>>8&255,b=n&255,l=(.299*r+.587*g+.114*b)/255,f=l<.35?.6:l<.6?.3:.12,mx=v=>Math.round(v+(255-v)*f);return'#'+[mx(r),mx(g),mx(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}
 /* the window tabs work on a block that is its own envelope (no cover pieces cut into it) */
+/* a small envelope icon at the top right of every envelope (Ilja, 11 Dec): click = open the Automation editor on this envelope */
+function tlIconX(c,k,sp,w){const rl=X0+(c.start+sp.s-V.x)*V.ppb,rr=Math.min(X0+(c.start+sp.e-V.x)*V.ppb,w),x=rr-TLTW-15;return rr-rl>=60&&x>=X0&&x>rl+40?x:null}
+function tlIconHit(x,y){if(x<X0||LH<18)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>TLBH+1||y-LA.top<0)return null;
+  for(const c of[...tlDraw(LA.t,LA.k)].reverse()){const P=c.env&&c.env[LA.k];if(!P||!P.length)continue;const ix=tlIconX(c,LA.k,tlSpan(c,LA.k),1e9);if(ix!==null&&x>=ix-3&&x<=ix+12)return{LA,c:c.real||c,k:LA.k}}return null}
 function tlEdgeOk(c,k){return!tlCovGet(c,k).some(x=>x.by===c.id)}
 function tlEdgeHit(x,y){if(x<X0||LH<18||!TL.es.size)return null;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:')||y-LA.top>TLBH+1||y-LA.top<0)return null;
   for(const c of LA.t.clips||[]){if(!TL.es.has(c.id+'|'+LA.k)||!c.env||!c.env[LA.k]||!c.env[LA.k].length||!tlEdgeOk(c,LA.k))continue;const sp=tlBox(c,LA.k),xl=X0+(c.start+sp.s-V.x)*V.ppb,xr=X0+(c.start+sp.e-V.x)*V.ppb;if(xr-xl<=22)continue;
@@ -61205,7 +61458,7 @@ function tlEdgeMove(x,e){const W=TL.W,c=W.c,k=W.k,mw=.25,abs0=c.start+(W.side===
   else{const def=ENVDEF[k],E=1e-6,B=W.p0;L=B.filter(q=>q.b>=ns-E&&q.b<=ne+E).map(q=>({...q}));if(B.some(q=>q.b<ns-E)&&(!L.length||L[0].b>ns+E))L.unshift({b:ns,v:envAt(B,ns,def)});if(B.some(q=>q.b>ne+E)&&(!L.length||L[L.length-1].b<ne-E))L.push({b:ne,v:envAt(B,ne,def)});if(!L.length)L.push({b:ns,v:envAt(B,ns,def)},{b:ne,v:envAt(B,ne,def)});
     W.stash=B.some(q=>q.b<ns-E||q.b>ne+E)?{full:B.map(q=>({...q}))}:null}
   c.env[k]=L;tlSetBox(c,k,{s:ns,e:ne});dirty=true;try{uvATouch(k,W.t)}catch(er){}}
-const TLEDGE='Tab: drag to make this envelope\'s window smaller or larger; the automation inside stays where it is (what is outside is cut). Alt-drag stretches the automation with the edge. Shift = no snap.';
+const TLICON='Open the Automation editor on this envelope.',TLEDGE='Tab: drag to make this envelope\'s window smaller or larger; the automation inside stays where it is (what is outside is cut). Alt-drag stretches the automation with the edge. Shift = no snap.';
 /* the clips of a lane as drawn: a clip whose lane holds covered/split blocks shows one stand-in per block (own dots, box, bar, line) */
 function tlDraw(t,k){const r=[];for(const c of t.clips||[]){const pc=c.envCov&&c.envCov[k]?tlPieces(c,k):null;if(!pc){r.push(c);continue}pc.forEach((g,i)=>r.push(Object.assign(Object.create(c),{env:{[k]:g.pts},envBox:{[k]:{s:g.s,e:g.e}},real:c,pi:i})))}return r}
 /* an envelope's block (Ilja, 11 Dec): from its first to its last dot; the bar you grab and move as one box. */
@@ -61224,6 +61477,7 @@ addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr||typeof ad===
   e.preventDefault();e.stopImmediatePropagation();if(SELR||SELCS.size)selClear();arr.setPointerCapture(e.pointerId);ad={k:'pan',x0:x,y0:y,vx:V.x,vy:V.y};arr.style.cursor='grabbing';TL.cur='';dirty=true},true);
 addEventListener('pointerdown',e=>{if(e.button!==0||e.target!==arr)return;const{x,y}=arrPt(e),H=tlTrimHit(x,y);
   if(H){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}let rc;if(H.sel){const o=H.pts.map(q=>q.v);rc={R:{o,b:H.pts.map(q=>q.b),m:(Math.min(...o)+Math.max(...o))/2,k:1,d:0},st:{},key:'s'}}else rc=tlRecGet(H);TL.T={id:H.id,k:H.k,pts:H.pts,hkey:H.key,rc,d0:rc.R.d,k0:rc.R.k,y0:y,hx:H.x,hy:H.y,dy:0,t:H.t,lab:'0%'};arr.style.cursor='grabbing';TL.cur='grabbing';dirty=true;return}
+  const IH=tlIconHit(x,y);if(IH){e.preventDefault();e.stopImmediatePropagation();try{asmOpenEnv(IH.LA.t,IH.c,IH.k)}catch(er){console.error('task TLA icon',er)}return}
   const EH=tlEdgeHit(x,y);if(EH){e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}TL.W={c:EH.c,k:EH.k,t:EH.LA.t,side:EH.side,s0:EH.sp.s,e0:EH.sp.e,p0:tlEdgeBase(EH.c,EH.k),cur:EH.c.env[EH.k].map(q=>({...q})),oldF:EH.c.envFull&&EH.c.envFull[EH.k]?{...EH.c.envFull[EH.k]}:null,box0:EH.c.envBox&&EH.c.envBox[EH.k]?{...EH.c.envBox[EH.k]}:null,x0:x};arr.style.cursor='ew-resize';TL.cur='';return}
   const G=tlGripHit(x,y);if(!G)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();try{arr.setPointerCapture(e.pointerId)}catch(err){}
   const pt=tlPart(G.c,G.k,G.b-G.c.start);TL.E={c:G.c,k:G.k,t:G.LA.t,B0:pt.B,pt,sn:tlSnap(G.k),key:G.c.id+'|'+G.k,mod:!!(e.shiftKey||e.metaKey||e.ctrlKey),was:TL.es.has(G.c.id+'|'+G.k),p0:pt.pts.map(q=>Object.assign({},q)),b0:G.b,x0:x,y0:y,oy:y-G.LA.top,go:false,touched:new Map(),hit:new Set(),n:0,ap:null,tmp:[]};/* selecting works like clips: a press selects (Shift/Cmd adds), a click on a selected one narrows or removes it, Delete removes all selected, a drag moves all selected together */
@@ -61347,11 +61601,11 @@ addEventListener('pointermove',e=>{const G=TL.G;if(!G)return;e.stopImmediateProp
 addEventListener('pointerup',()=>{const G=TL.G;if(!G)return;TL.G=null;arr.style.cursor='';dirty=true;try{uvATouch(G.LA.k,G.LA.t)}catch(er){}changed(!G.id)},true);
 /* a tooltip on the trim handle (native title, after the usual short hover) */
 const TLTRIM='Handle: drag up or down to move this whole automation (or only the dots you right-clicked). Shift-drag stretches it from its middle. Alt-drag a line moves just that segment.';
-function tlTip(T){if(T){if(arr.title!==T){TL.tip0=arr.title;arr.title=T}}else if(arr.title===TLTRIM||arr.title===TLGRIP||arr.title===TLEDGE)arr.title=TL.tip0||''}
+function tlTip(T){if(T){if(arr.title!==T){TL.tip0=arr.title;arr.title=T}}else if(arr.title===TLTRIM||arr.title===TLGRIP||arr.title===TLEDGE||arr.title===TLICON)arr.title=TL.tip0||''}
 addEventListener('pointermove',e=>{if(TL.W){e.stopImmediatePropagation();const{x}=arrPt(e);try{tlEdgeMove(x,e)}catch(er){console.error('task TLA edge',er)}arr.style.cursor='ew-resize';return}
   if(TL.E){/* while an envelope is held only it moves: nothing else hears the pointer */e.stopImmediatePropagation();const{x,y}=arrPt(e);try{tlEnvMove(x,y,e)}catch(er){console.error('task TLA move',er)}arr.style.cursor='grabbing';return}
   const T=TL.T;if(!T){/* the hand only over the handle itself (Ilja): grab over a visible handle, move over an envelope's top bar, and our cursor is taken back as soon as the pointer leaves */
-    if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e);{const hk=tlHv(x,y),LA=laneAt(x,y);tlHvSet(hk,LA&&LA.t,LA&&LA.k)}const oH=tlTrimHit(x,y),eH=oH?null:tlEdgeHit(x,y),gH=oH||eH?null:tlGripHit(x,y),c=eH?'ew-resize':oH||gH||tlOut(x,y)?'grab':'';tlTip(oH?TLTRIM:eH?TLEDGE:gH?TLGRIP:'');if(c){arr.style.cursor=c;TL.cur=c;TL.curX=1}else if(TL.cur){if(arr.style.cursor===TL.cur)arr.style.cursor='';TL.cur=''}}return}
+    if(e.target===arr&&!e.buttons){const{x,y}=arrPt(e);{const hk=tlHv(x,y),LA=laneAt(x,y);tlHvSet(hk,LA&&LA.t,LA&&LA.k)}const oH=tlTrimHit(x,y),iH=oH?null:tlIconHit(x,y),eH=oH||iH?null:tlEdgeHit(x,y),gH=oH||eH||iH?null:tlGripHit(x,y),c=iH?'pointer':eH?'ew-resize':oH||gH||tlOut(x,y)?'grab':'';tlTip(oH?TLTRIM:iH?TLICON:eH?TLEDGE:gH?TLGRIP:'');if(c){arr.style.cursor=c;TL.cur=c;TL.curX=1}else if(TL.cur){if(arr.style.cursor===TL.cur)arr.style.cursor='';TL.cur=''}}return}
   const{y}=arrPt(e),dv=-(y-T.y0)/Math.max(1,LH-6),R=T.rc.R;T.dy=y-T.y0;
   if(e.shiftKey){R.k=Math.max(0,T.k0*(1+dv*2));R.d=T.d0;T.lab='×'+R.k.toFixed(2)}else{R.d=T.d0+dv;R.k=T.k0;T.lab=(R.d>=0?'+':'')+Math.round(R.d*100)+'%'}
   T.pts.forEach((q,i)=>{q.v=clamp(R.m+(R.o[i]-R.m)*R.k+R.d,0,1)});
@@ -61384,6 +61638,19 @@ uvAMarq=function(R){const r=R.rect;if(!r)return;if(R.tlb===undefined)R.tlb=R.sh?
   const same=(a,b)=>a.size===b.size&&[...a].every(q=>b.has(q));UVAS.pt=0;if(same(oldP,nP)&&same(oldE,nE))return;
   const touch=new Set(C.map(c=>c.t.id+'|'+c.k));for(const c of C)if(touch.has(c.t.id+'|'+c.k))try{uvATouch(c.k,c.t)}catch(er){}
   PSEL.set=nP;PSEL.ids=null;PSEL.id=nid;TL.sel=nE;dirty=true};
+/* ONE normalise step (Ilja, 11 Dec: the non-destructive parts were scattered): after any change, every clip's envelope records agree with its dots:
+   no block / cover pieces / stash for an envelope that has no dots, no cover from a clip that no longer exists or with no length, no stale full-list stash, dots in time order.
+   Drawing, playback, hit tests and the editor all read the same envBox / envCov through tlBox / tlPieces, so they can only see what is left here. */
+function tlNormAll(){let ids=null,n=0;for(const t of S.tracks)for(const c of t.clips||[]){if(!c.envCov&&!c.envBox&&!c.envFull&&!c.env)continue;const ks=new Set([...Object.keys(c.env||{}),...Object.keys(c.envCov||{}),...Object.keys(c.envBox||{}),...Object.keys(c.envFull||{})]);
+  for(const k of ks){const P=c.env&&c.env[k];if(k.startsWith('p:'))continue;
+    if(P&&P.length>1){for(let i=1;i<P.length;i++)if(P[i].b<P[i-1].b-1e-9){P.sort((a,z)=>a.b-z.b);n++;break}}
+    if(!P||!P.length){if(c.envBox&&c.envBox[k]){delete c.envBox[k];n++}if(c.envCov&&c.envCov[k]){delete c.envCov[k];n++}if(c.envFull&&c.envFull[k]){delete c.envFull[k];n++}continue}
+    if(c.envCov&&c.envCov[k]){if(!ids){ids=new Set();for(const tt of S.tracks)for(const cc of tt.clips||[])ids.add(cc.id)}const L=c.envCov[k].filter(en=>en.e>en.s+1e-6&&ids.has(en.by));if(L.length!==c.envCov[k].length){n++;if(L.length)c.envCov[k]=L;else delete c.envCov[k]}}
+    if(c.envFull&&c.envFull[k]&&c.envFull[k].sig!==JSON.stringify(P)){delete c.envFull[k];n++}
+    const B=c.envBox&&c.envBox[k];if(B&&!(B.e>B.s+1e-6)){delete c.envBox[k];n++}}
+  for(const q of['envCov','envBox','envFull'])if(c[q]&&!Object.keys(c[q]).length){delete c[q]}}
+  return n}
+{const _c=changed;changed=function(){const r=_c.apply(this,arguments);try{if(tlNormAll())dirty=true}catch(e){console.error('task TLA norm',e)}return r}}
 /* ===== end of task TLA ===== */
 /* ===== task MLF (10 Dec 2026, Ilja): the Modulators tab grows up, and clip envelopes reach any knob =====
    Modulators (the column at the left of the devices): a Random modulator (steps, smooth, drift); every LFO, Random and Steps card gets
@@ -61830,6 +62097,168 @@ function crpSplitAll(t,c){const ms=crpChain(t,c);pushUndo();for(const m of ms){d
     items=i>=0?items.slice(0,i+1).concat(add,items.slice(i+1)):items.concat(['-'],add)}catch(e){console.error('Fortuan 4:2:1 clip repeats',e)}}return _om.call(this,cx,cy,items)}}
 window.CRP_HOOKS={chain:id=>{const f=findClip(id);return f?crpChain(f.t,f.c).map(q=>q.id):[]},unlock:id=>{const f=findClip(id);if(f)crpUnlock(f.t,f.c)}};
 /* ===== end of task CRP ===== */
+/* ===== task LVM (Ilja, 11 Dec 2026, 16:45; built 12 Dec): Live mode. Settings > Performance: Off | Auto | Live (UI.lvm, Auto is the default).
+   Ilja: "the stereoscopes and levels are important to actually see what you're doing" -> meters, scopes and the Visualizer are never slowed here.
+   Auto goes deeper in stages and eases out slowly: the clip view open (clip launcher panel, a Push or pad grid in Session) = stage 1; Play and,
+   most of all, pads being played go deeper; outside the clip view only pads being played count; leaving it with nothing played = off in ~4 s.
+   Stage 1: held decorative animations step at half rate, glass page copies refresh less often while playing.
+   Stage 2: the light engine's grain and flat texture fade out (bands, lamps and pools stay), the glass copies at 75 % resolution (frosted, so unseen).
+   Stage 3: the lights' soft shadows fade out too, glass copies at 50 %.
+   Live (manual, stronger): stage 3 plus frosted glass off (solid panels), decorative animations off. Buttons and lights stay, simplified.
+   A LIVE light on the transport bar shows it (brightness = how deep Auto is); a click switches Live on/off.
+   No frame loop: one short timer chain runs only while the depth moves or something live is going on. UI.lvm='off' = as before. */
+const LVM={d:0,st:0,pad:0,tm:0,lt:0,dp:null,btn:null};
+function lvmMode(){const m=UI.lvm;return m==='off'||m==='live'?m:'auto'}
+function lvmLive(){return lvmMode()==='live'}
+function lvmClip(){try{if(FTL8.open&&FTL8.el&&!FTL8.el.hidden)return true}catch(e){}try{for(const d of CTL.devs.values())if(d&&d.p1&&d.p1.ses&&!d.p1.scales)return true}catch(e){}try{for(const d of CTL.devs.values())if(d&&d.g&&d.g.mode==='ses')return true}catch(e){}return false}
+function lvmTarget(){const clip=lvmClip(),pl=!!(play&&play.on),pad=LVM.pad;const act=(pl?.35:0)+.4*pad;if(clip)return Math.min(1,.3+act);return pad>.15?Math.min(1,.3+act):0}
+function lvmKick(){if(lvmMode()!=='auto')return;if(!LVM.tm){LVM.lt=performance.now();LVM.tm=setTimeout(lvmTick,250)}}
+function lvmTick(){LVM.tm=0;if(lvmMode()!=='auto'){lvmSet(lvmLive()?1:0);return}const n=performance.now(),dt=Math.min(1,(n-LVM.lt)/1000);LVM.lt=n;
+  LVM.pad*=Math.pow(.5,dt/20);if(LVM.pad<.01)LVM.pad=0;
+  const T=lvmTarget();let d=LVM.d;if(T>d)d=Math.min(T,d+.6*dt);else if(T<d)d=Math.max(T,d-((T===0&&!lvmClip())?.25:.03)*dt);
+  lvmSet(d);if(d>0||T>0||LVM.pad>0||document.hidden===false&&play&&play.on&&lvmClip())LVM.tm=setTimeout(lvmTick,document.hidden?1000:250)}
+function lvmSet(d){LVM.d=d;const st=lvmLive()?3:d>=.8?3:d>=.5?2:d>=.2?1:0,B=document.body.classList;
+  if(st!==LVM.st){LVM.st=st;for(let i=1;i<=3;i++)B.toggle('lvm'+i,st>=i);lvmGlass(st)}
+  B.toggle('lvmL',lvmLive());lvmBtn()}
+/* glass page copies (task UV H28 / GF 2): fewer, smaller copies; frosted, so it is not seen */
+function lvmGlass(st){try{let b=UVP.s;try{b=gleBlur()==='heavy'?GF2.heavy.s:(GF2.base?GF2.base.s:UVP.s)}catch(e){}if(LVM.dp==null)LVM.dp=UVP.dtPlay;
+  const s=st>=3?Math.min(b,.5):st>=2?Math.min(b,.75):b;UVP.dtPlay=st>=1?Math.max(LVM.dp,st>=3?1200:800):LVM.dp;if(UVP.s!==s){UVP.s=s;for(const T of UVP.T)T.dirty=true}}catch(e){}}
+/* the Heavy frosting switch (task GF 2) sets the copies' size again: Live mode's size comes back on top */
+{const _a=gf2Apply;gf2Apply=function(){const r=_a.apply(this,arguments);if(LVM.st)lvmGlass(LVM.st);return r}}
+/* held decorative animations (task PR3 / PCU): half the steps from stage 1, a slow step in Live */
+{const _g=pcuAnGap;pcuAnGap=function(){const g=_g.apply(this,arguments);return LVM.st>=1&&UI.lvm!=='off'?Math.min(300,g*(lvmLive()?4:2)):g}}
+/* Live: no frosted glass, no decorative animation (the Performance stop stays as it was and comes back when Live is left) */
+{const _f=pmFx;pmFx=function(st){const f=_f.apply(this,arguments);return lvmLive()?{...f,refr:false,blur:'off',edge:false,anim:false}:f}}
+/* what counts as playing live: pads (notes) most, buttons a little; Play */
+{const _m=ctlMsg;ctlMsg=function(d,data){try{const a=data,c=a&&a[0]&0xf0;if(a&&a[0]<0xF0&&d&&(d.prof||d.p1||d.g)){if(c===0x90&&a[2]>0)LVM.pad=Math.min(1,LVM.pad+.12);else if(c===0xB0&&a[2]>0)LVM.pad=Math.min(1,LVM.pad+.02);if(c===0x90||c===0xB0)lvmKick()}}catch(e){}return _m.apply(this,arguments)}}
+{const _s=start;start=function(){const r=_s.apply(this,arguments);lvmKick();return r}}
+{const _o=ftF8Open;ftF8Open=function(){const r=_o.apply(this,arguments);lvmKick();return r}}
+{const _c=ftF8Close;ftF8Close=function(){const r=_c.apply(this,arguments);lvmKick();return r}}
+/* Live keeps the glass you had (UI.lvmFx0) and puts it back when it is left */
+function lvmFx(on){try{if(on){if(!UI.lvmFx0)UI.lvmFx0={...fxGet()};UI.fx={...fxGet(),refr:false,blur:'off',edge:false,anim:false}}else if(UI.lvmFx0){UI.fx={...UI.lvmFx0};delete UI.lvmFx0}else return;applyTrans()}catch(e){console.error('Fortuan 4:2:1 live mode',e)}}
+function lvmSetMode(m){const was=lvmLive();UI.lvm=m;if(m!=='auto'){clearTimeout(LVM.tm);LVM.tm=0;LVM.pad=0}lvmSet(m==='live'?1:0);if(was!==lvmLive())lvmFx(lvmLive());saveUI();if(m==='auto')lvmKick();lvmSync()}
+function lvmBtn(){const b=LVM.btn;if(!b)return;const m=lvmMode(),on=m==='live'||LVM.d>0;b.classList.toggle('on',on);b.classList.toggle('man',m==='live');b.classList.toggle('off',m==='off');
+  const v=m==='live'?1:Math.round(LVM.d*20)/20;if(b._v!==v){b._v=v;b.style.setProperty('--lvd',v)}
+  const t=m==='off'?'Live mode is off (Settings > Performance).':m==='live'?'Live mode is on: no frosted glass, simpler lights, no decorative animation. Meters and scopes stay at full speed. Click to go back to Auto.':'Live mode: Auto. Lights up as you play live (clip view, Play, pads) and makes the screen lighter step by step. Meters and scopes are never slowed. Click for full Live mode.';if(b.title!==t)b.title=t}
+function lvmSync(){const s=document.getElementById('lvmSeg');if(s)for(const b of s.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.lvm===lvmMode()));lvmBtn()}
+(function(){const st=document.createElement('style');st.id='lvmCss';st.textContent=
+ '#lvmB{height:22px;min-height:22px;padding:0 7px;margin:0 4px;font:var(--fw7,700) 10px/1 var(--ffu,system-ui);letter-spacing:.12em;color:#6b707c;background:#101217;border:1px solid #2a2d36;border-radius:5px;align-self:center}'+
+ '#lvmB.on{color:rgb(255,calc(120 - 60*var(--lvd,0)),calc(110 - 60*var(--lvd,0)));border-color:rgba(255,70,60,calc(.25 + .6*var(--lvd,0)));background:rgba(120,14,10,calc(.15 + .5*var(--lvd,0)))}'+
+ '#lvmB.man{color:#fff;background:#b3170f;border-color:#ff5a4c}#lvmB.off{opacity:.45}'+
+ /* lights: grain and flat texture out from stage 2, the soft shadows from stage 3 (fade, then gone from painting) */
+ '.lspL .lspG,.lspL .lspF,.lspL .lspS{transition:opacity 1.2s ease,visibility 0s}'+
+ 'body.lvm2 .lspL .lspG,body.lvm2 .lspL .lspF,body.lvm3 .lspL .lspS{opacity:0!important;visibility:hidden;transition:opacity 1.2s ease,visibility 0s 1.2s}'+
+ 'body.lvmL .lspL .lspG,body.lvmL .lspL .lspF,body.lvmL .lspL .lspS{transition:none}'+
+ '#lvmBox{margin:0 0 12px}#lvmBox .lvmh{display:flex;align-items:center;gap:10px}#lvmBox b{flex:1}#lvmBox small{display:block;color:#9a9fad;font-size:var(--fs1);line-height:16px;margin-top:6px}'+
+ '#lvmSeg{display:inline-flex;border:1px solid rgba(255,255,255,.12);border-radius:8px;overflow:hidden}#lvmSeg button{padding:4px 12px;background:none;border:0;border-radius:0;color:#c9ccd4}'+
+ '#lvmSeg button[aria-pressed=true]{background:#2ef2c2;color:#0b0d10}#lvmSeg button[data-lvm=live][aria-pressed=true]{background:#e0281c;color:#fff}';document.head.appendChild(st)})();
+/* the transport light, left of the CPU meter */
+(function(){const tr=document.getElementById('tr'),cpu=document.getElementById('cpu');if(!tr)return;const b=document.createElement('button');b.id='lvmB';b.type='button';b.textContent='LIVE';b.setAttribute('aria-label','Live mode');
+ if(cpu&&cpu.parentNode)cpu.before(b);else tr.appendChild(b);LVM.btn=b;b.addEventListener('click',()=>lvmSetMode(lvmLive()?'auto':'live'))})();
+/* Settings > Performance: Off | Auto | Live (Off left, Live right) */
+function lvmSettings(){const sec=document.querySelector('#setBody section[data-page=perf]');if(!sec||sec.querySelector('#lvmBox'))return;const box=document.createElement('div');box.id='lvmBox';box.className='pmhero';
+ box.innerHTML='<div class="lvmh"><b class="pmq">Live mode</b><span id="lvmSeg" role="group" aria-label="Live mode"><button type="button" data-lvm="off">Off</button><button type="button" data-lvm="auto">Auto</button><button type="button" data-lvm="live">Live</button></span></div>'+
+  '<small>For playing in front of an audience. Auto lightens the screen step by step while you play live (the clip view open, Play, pads on your controller) and slowly lets go when you stop. Live does it all at once: no frosted glass, simpler lights, no decorative animation. Meters, stereoscopes and the Visualizer always keep full speed.</small>';
+ const h=sec.querySelector('.pmhero');if(h)h.after(box);else sec.prepend(box);box.querySelector('#lvmSeg').addEventListener('click',e=>{const x=e.target.closest('[data-lvm]');if(x)lvmSetMode(x.dataset.lvm)});lvmSync()}
+{const _b=pmBuild;pmBuild=function(){const r=_b.apply(this,arguments);try{lvmSettings()}catch(e){console.error('Fortuan 4:2:1 live mode',e)}return r}}
+setTimeout(()=>{try{lvmSettings();if(lvmLive()){lvmSet(1);lvmFx(true)}else{if(UI.lvmFx0)lvmFx(false);lvmSync()};lvmKick()}catch(e){console.error('Fortuan 4:2:1 live mode',e)}},0);
+window.LVM_HOOKS={stat:()=>({mode:lvmMode(),d:LVM.d,st:LVM.st,pad:LVM.pad,clip:lvmClip(),uvs:UVP.s}),set:lvmSetMode,pad:n=>{LVM.pad=Math.min(1,LVM.pad+.12*(n||1));lvmKick()}};
+/* ===== end of task LVM ===== */
+/* ===== task SDL (12 Dec 2026, Ilja): short names in the mixer's effects rack, and the Sample Delay device =====
+   1) Short names (Logic-style) for every effect and instrument slot in the mixer: at most 7 characters for effects (an effect slot has its
+      power dot and icon, 7 is what fits a strip), 8 for instruments. One table (SDL_FX, SDL_INST);
+      anything not in it (VST3 plug-ins, user devices, new devices) goes through sdlShort's rules:
+      - a name that fits (8 characters without spaces) stays, joined in CamelCase: "Step FX" -> StepFX (CamelCase names count as words);
+      - filler words go (and, of, the, &, /);
+      - known audio words take their usual studio short form (Delay Dly, Sample Smpl, Reverb Verb, Filter Flt, Frequency Freq, ...);
+      - capitals-only words (EQ, OTT, FM6, VST3, LFO) are kept whole;
+      - still too long: the vowels after a word's first letter go, longest word first (Shifter -> Shftr);
+      - last resort: cut to the length.
+      The tooltip keeps the full name; the device panel, browser and menus keep the full name.
+   2) Sample Delay ('sdly'): lane J's timing nudge (t.ltNg, task LT H29) leaves the mixer strips and becomes a device, like Logic's
+      Sample Delay: Delay knob, Unit ms or Samples, ‹ › one step (1 ms or 1 sample, Shift x10), a typed value. Negative = earlier
+      (the other tracks wait, as before). The audio path is unchanged: ltNgMs(t) adds the device's value, so the live graph,
+      renders, stems and 421Thalamus (nudgeUs) all use the same plan; the device node itself is a plain pass-through (zero cost),
+      and it is not sent to 421Thalamus as an effect. CPU rules: no loop, timer, canvas or meter of its own; its picture is a
+      static drawing in the shared device-display pass (drawViz), like Phase Rotate. */
+const SDL_FX={eq:'ProEQ',comp:'Comp',delay:'EchoDly',reverb:'SpcVerb',drive:'Drive',filter:'LPF',chord:'Chord',side:'SideCh',ott:'OTT',tdelay:'TmlsDly',blur:'Blur',
+  phaser:'Phaser',bnotes:'BncNote',spec:'Spectrm',loud:'Loudns',limit:'Limiter',clip:'Clipper',afilt:'AutoFlt',filter2:'Filter',hall:'Hall',sat:'Saturat',
+  comb:'CombRes',clouds:'Clouds',chorus:'ChrFlng',crush:'BitCrsh',gate:'Gate',shaper:'LFOShp',arp:'Arp',ftvs:'VolShp',ftms:'MltShp',ftsf:'StepFX',ftrot:'PhsRot',
+  mutil:'MIDITlk',tuner:'Tuner',imager:'StImgr',mband:'MBDyn',trans:'TrnShp',deess:'DeEsser',vocoder:'Vocoder',fshift:'FrqShft',pshift:'PtchFmt',pcorr:'PtchCor',
+  conv:'ConvVrb',reson:'ResSupr',tstop:'TapStop',vdelay:'VecDly',bdelay:'BncDly',measure:'Meter',crk:'Fractal',voice:'Voice',duck:'Ducker',vst3:'VST3',etape:'EchTape',
+  bhole:'BlkHole',prism:'Prism',rmat:'ResMatr',fila:'Filamnt',ftrack:'Rack',sdly:'SmplDly'};
+const SDL_INST={saw:'SawLead',square:'SqrLead',sub:'SubBass',bass:'SqrBass',reese:'Reese',pad:'SoftPad',strings:'Strings',pluck:'Pluck',keys:'SoftKeys',drums:'DrumKit',
+  acid:'Acid',sfx:'FX',plant:'Plant',perc:'Perc',sampler:'Sampler',grid:'Grid',kick:'KickDsgn',wtab:'WaveTbl',zsnare:'SnrDsgn',zclap:'ClapDsgn',zhat:'HatDsgn',ztom:'TomDsgn',
+  growl:'Growl',emit:'Emit',vgrain:'VecGrain',vfm:'VecFM',fm6:'FM6',orb:'Orbit',sbass:'Sub',bball:'Bounce',psyb:'PsyBass',crk:'Fractal',vxsyn:'SingSyn',vxkit:'MouthKit',
+  venom:'Venom',vst3:'VST3',rmat:'ResMattr',fila:'Filament',acen:'Proxima',quasar:'Quasar'};
+const SDL_AB={delay:'Dly',sample:'Smpl',reverb:'Verb',filter:'Flt',compressor:'Comp',limiter:'Lim',shaper:'Shp',vector:'Vec',stereo:'St',multiband:'MB',frequency:'Freq',
+  pitch:'Ptch',resonance:'Res',resonant:'Res',resonator:'Res',designer:'Dsgn',channel:'Chn',distortion:'Dist',chorus:'Chor',flanger:'Flng',phaser:'Phsr',transient:'Trn',
+  correction:'Corr',convolution:'Conv',bounce:'Bnc',square:'Sqr',synth:'Syn',synthesizer:'Syn',modulation:'Mod',modulator:'Mod',envelope:'Env',generator:'Gen',spectrum:'Spec',
+  analyzer:'Anlz',analyser:'Anlz',equalizer:'EQ',dynamics:'Dyn',saturation:'Sat',saturator:'Sat',amplifier:'Amp',instrument:'Inst',percussion:'Perc',keyboard:'Keys',
+  formant:'Frmt',suppressor:'Supr',bitcrusher:'BitCrush',expander:'Exp',enhancer:'Enh',exciter:'Exc',harmonizer:'Harm',granular:'Gran',wavetable:'WaveTbl',plugin:'',effect:'FX',effects:'FX'};
+function sdlShort(name,max){max=max||8;const raw=String(name||'').trim();if(!raw)return'';
+  const W=raw.replace(/[()[\]{}.,:;'"!?]/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s\/&+_\-·]+/).filter(w=>w&&!/^(and|or|of|the|a|an|for|by|with)$/i.test(w));if(!W.length)return raw.slice(0,max);
+  const cap=w=>/^[A-Z0-9]+$/.test(w)?w:w[0].toUpperCase()+w.slice(1),join=a=>a.join('');let a=W.map(cap);if(join(a).length<=max)return join(a);
+  a=a.map(w=>{const k=w.toLowerCase();return/^[A-Z0-9]+$/.test(w)?w:(k in SDL_AB?SDL_AB[k]:w)}).filter(Boolean);if(join(a).length<=max)return join(a);
+  const dv=w=>w[0]+w.slice(1).replace(/[aeiou]/g,'').replace(/(.)\1+/g,'$1');
+  for(let n=0;n<a.length&&join(a).length>max;n++){let i=-1,L=0;a.forEach((w,j)=>{if(!/^[A-Z0-9]+$/.test(w)&&w===a[j]&&w.length>L&&dv(w)!==w){L=w.length;i=j}});if(i<0)break;a[i]=dv(a[i])}
+  if(join(a).length<=max)return join(a);
+  while(a.length>1&&join(a).length>max){const i=a.length-1;if(a[i].length>3)a[i]=a[i].slice(0,3);else break}
+  return join(a).slice(0,max)}
+function sdlFx(type){if(SDL_FX[type])return SDL_FX[type];const d=FXDEF[type];return sdlShort(d&&d.name?d.name:String(type||'Effect'),7)}
+function sdlInst(k){if(SDL_INST[k])return SDL_INST[k];const d=PRESETS[k];return sdlShort(d&&d.name?d.name:'Instrument')}
+/* ---- the Sample Delay device ---- */
+const SDL={MAX:200};
+function sdlSr(){return(typeof ctx!=='undefined'&&ctx&&ctx.sampleRate)||48000}
+function sdlMs(f){const v=+((f&&f.p&&f.p.ms)||0);return isFinite(v)?Math.max(-SDL.MAX,Math.min(SDL.MAX,v)):0}
+function sdlSmp(ms){return Math.round(ms*sdlSr()/1000)}
+function sdlTxt(ms,u){if(u==='smp'){const n=sdlSmp(ms);return(n>0?'+':n<0?'−':'')+Math.abs(n)+' smp'}const a=Math.abs(ms),s=a<10?a.toFixed(2).replace(/0$/,''):a.toFixed(1).replace(/\.0$/,'');return(ms>0?'+':ms<0?'−':'')+s+' ms'}
+function sdlOwner(f){for(const t of S.tracks)if((t.fx||[]).includes(f))return t;return null}
+function sdlSet(f,ms){const t=sdlOwner(f);if(!f)return;ms=+ms;if(!isFinite(ms))return;ms=Math.max(-SDL.MAX,Math.min(SDL.MAX,Math.round(ms*1e4)/1e4));
+  if(t&&t.kind==='return'&&ltNgMs(t)-sdlMs(f)+ms<0){ms=Math.max(ms,-(ltNgMs(t)-sdlMs(f)));toast('A return can only be played later: its sound comes from the sends.')}
+  if(ms===sdlMs(f))return;pushUndo();f.p.ms=ms;f.p.pre='';changed(false);renderFx()}
+ND('sdly',{name:'Sample Delay',vw:300,grp:['Stereo & utility','#8fb7ff'],
+  desc:'Plays this track a little later or earlier, in milliseconds or samples, to line tracks up (the timing nudge that used to sit on each mixer strip)',
+  hint:'Turn Delay, or click ‹ › for one step (1 ms, or 1 sample with Samples; Shift: 10). Type a value in the box. Negative is earlier: every other track waits by that much.',
+  logo:['#8fb7ff','#f5a54c','<path d="M6 30h12M30 30h12" stroke-width="2.4"/><path d="M18 30V18M30 30V18" stroke-width="2.4" opacity=".6"/><path d="M20 24h8M25 21l3 3-3 3" stroke-width="2"/>','SMPL'],
+  p:{ms:[-SDL.MAX,SDL.MAX,0,'sdlM']},dial:['ms'],lab:{ms:'Delay'},init:{u:'ms'},
+  pre:Object.fromEntries([['zero','In time (0)',0],['l1','1 ms later',1],['e1','1 ms earlier',-1],['l5','5 ms later',5],['e5','5 ms earlier',-5],['l10','10 ms later',10],['e10','10 ms earlier',-10]].map(([k,n,v])=>[k,['Basics|'+n,{ms:v}]])),
+  node:c=>{const g=c.createGain();return{in:g,out:g,set(){}}},
+  draw:(g,w,h,f)=>{const L=lkT(),ms=sdlMs(f),u=f.p.u==='smp'?'smp':'ms',cx=Math.round(w/2)+.5,y=Math.round(h*.56),x0=14,x1=w-14;vbg(g,w,h);
+    const m=S.mfx&&S.mfx.includes(f);txt(g,'SAMPLE DELAY',10,14,'#8fb7ff',9);
+    g.fillStyle=L.gMid;g.fillRect(x0,y,x1-x0,1);g.fillRect(cx-.5,y-12,1,24);txt(g,'earlier',x0,y+22,L.mut,8);txt(g,'later',x1,y+22,L.mut,8,'right');txt(g,'in time',cx,y-16,L.mut,8,'center');
+    if(ms){const fr=Math.min(1,Math.sqrt(Math.abs(ms)/SDL.MAX)),x=cx+Math.sign(ms)*fr*(x1-cx),col=ms<0?'#7fd0ff':'#f5a54c';g.fillStyle=col;g.fillRect(Math.min(cx,x),y-2,Math.abs(x-cx),4);
+      g.beginPath();g.arc(x,y,4.5,0,7);g.fill()}
+    txt(g,ms?sdlTxt(ms,u)+'  ·  '+(u==='smp'?sdlTxt(ms,'ms'):sdlTxt(ms,'smp')):'0 · in time',cx,h-12,ms?'#e6eaf2':L.mut,11,'center');
+    if(m)txt(g,'On the master it does nothing: use it on a track',cx,26,'#f5a54c',8,'center');
+    else if(ms<0)txt(g,'the other tracks wait '+sdlTxt(-ms,'ms').slice(1),cx,26,'#7fd0ff',8,'center')}});
+/* the Delay knob reads in the device's own unit (a fresh spec array per device, so two devices can differ) */
+{const _f=fmt;fmt=function(v,u){if(u==='sdlM')return sdlTxt(v,'ms');if(u==='sdlS')return sdlTxt(v,'smp');return _f.apply(this,arguments)}}
+{const _d=fxDevHtml;fxDevHtml=function(t,f,kn){if(f&&f.type==='sdly'){const D=FXDEF.sdly;D.p={ms:[-SDL.MAX,SDL.MAX,0,f.p.u==='smp'?'sdlS':'sdlM']}}return _d.apply(this,arguments)}}
+/* its toolbar: Unit (ms | Samples), ‹ value › and 0 */
+{const _t=ndTb;ndTb=function(f){if(!f||f.type!=='sdly')return _t.apply(this,arguments);const u=f.p.u==='smp'?'smp':'ms',ms=sdlMs(f),val=u==='smp'?String(sdlSmp(ms)):String(Math.round(ms*100)/100);
+  return`<div class="ndtb sdltb"><span class="sdlu" role="group" aria-label="Unit"><button class="nbtn${u==='ms'?' on':''}" data-sdu="ms" aria-pressed="${u==='ms'}" title="Show and step in milliseconds">ms</button><button class="nbtn${u==='smp'?' on':''}" data-sdu="smp" aria-pressed="${u==='smp'}" title="Show and step in samples (at ${sdlSr()} Hz)">Samples</button></span>`+
+    `<button class="nbtn" data-sds="-1" title="One step earlier (Shift: 10)">‹</button><input class="sdlv" type="text" inputmode="decimal" value="${val}" aria-label="Delay in ${u==='smp'?'samples':'ms'}, negative is earlier" title="Type a value, negative is earlier"><span class="sdlun">${u==='smp'?'smp':'ms'}</span><button class="nbtn" data-sds="1" title="One step later (Shift: 10)">›</button><button class="nbtn" data-sds="0" title="Back in time (0)">0</button></div>`}}
+{const st=document.createElement('style');st.id='sdlCss';st.textContent='#fxin .sdltb{display:flex;align-items:center;gap:4px;flex-wrap:wrap}#fxin .sdltb .sdlu{display:inline-flex;gap:0}#fxin .sdltb .sdlu .nbtn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}#fxin .sdltb .sdlu .nbtn:last-child{border-top-left-radius:0;border-bottom-left-radius:0}'+
+  '#fxin .sdltb .sdlv{width:62px;height:20px;padding:0 4px;border:1px solid rgba(255,255,255,.14);border-radius:4px;background:rgba(0,0,0,.35);color:#e6eaf2;font:600 11px/1 var(--ffu,Inter);text-align:right;font-variant-numeric:tabular-nums}#fxin .sdltb .sdlv:focus{outline:none;border-color:#7fd0ff}#fxin .sdltb .sdlun{font-size:10px;color:#8d93a0}';document.head.appendChild(st)}
+function sdlDev(el){const dv=el.closest('.dev'),t=curT();return t&&dv?t.fx.find(q=>q.id===dv.dataset.id)||(S.mfx||[]).find(q=>q.id===dv.dataset.id):null}
+fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.sdltb [data-sdu],.sdltb [data-sds]');if(!b)return;e.stopPropagation();const f=sdlDev(b);if(!f)return;
+  if(b.dataset.sdu){if(f.p.u!==b.dataset.sdu){pushUndo();f.p.u=b.dataset.sdu;changed(false);renderFx()}return}
+  const d=+b.dataset.sds,n=e.shiftKey?10:1;if(!d){sdlSet(f,0);return}sdlSet(f,sdlMs(f)+d*n*(f.p.u==='smp'?1000/sdlSr():1))},true);
+{const end=(i,ok)=>{const f=sdlDev(i);if(!f)return;const s=i.value.replace('−','-').replace(',','.').replace(/ms|smp|samples?/i,'').trim(),v=parseFloat(s);if(ok&&s!==''&&isFinite(v))sdlSet(f,f.p.u==='smp'?v*1000/sdlSr():v);else renderFx()};
+  fxin.addEventListener('keydown',e=>{const i=e.target.closest&&e.target.closest('.sdltb .sdlv');if(!i)return;e.stopPropagation();if(e.key==='Enter'){e.preventDefault();i.blur()}else if(e.key==='Escape'){i.dataset.esc=1;i.blur()}},true);
+  fxin.addEventListener('focusout',e=>{const i=e.target.closest&&e.target.closest('.sdltb .sdlv');if(!i)return;const esc=!!i.dataset.esc;delete i.dataset.esc;setTimeout(()=>end(i,!esc),0)},true);
+  fxin.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('.sdltb'))e.stopPropagation()},true)}
+/* the timing plan reads the device (lane J's ltNgPlan, pdcMap and 421Thalamus nudgeUs stay as they are) */
+{const _m=ltNgMs;ltNgMs=function(t){let v=_m(t);if(t&&t.fx)for(const f of t.fx)if(f&&f.type==='sdly'&&f.on)v+=sdlMs(f);return Math.max(-LTN.MAX,Math.min(LTN.MAX,Math.round(v*1e4)/1e4))}}
+/* the nudge commands (lt.nudgeEarly / Late / Reset) move the track's first Sample Delay, adding one at the start of the chain when needed */
+ltNgSet=function(t,v){if(!t)return;v=+v;if(!isFinite(v))return;v=Math.max(-LTN.MAX,Math.min(LTN.MAX,Math.round(v*1e4)/1e4));if(t.kind==='return'&&v<0)v=0;if(v===ltNgMs(t))return;
+  let f=(t.fx||[]).find(q=>q.type==='sdly'&&q.on);const old=+t.ltNg||0,rest=ltNgMs(t)-old-(f?sdlMs(f):0);pushUndo();delete t.ltNg;/* an old song's nudge moves into the device */
+  let add=false;if(!f){if(Math.abs(v-rest)<1e-9){changed(false);return}f=mkFx('sdly');t.fx.unshift(f);add=true}
+  f.p.ms=Math.max(-SDL.MAX,Math.min(SDL.MAX,Math.round((v-rest)*1e4)/1e4));f.p.pre='';changed(add);if(!add)try{renderFx()}catch(e){}try{mxLatPaint()}catch(e){}};
+/* 421Thalamus: the device is not an effect there (its time goes as nudgeUs) */
+{const _n=nbFx;nbFx=function(list){return _n.call(this,(list||[]).filter(f=>!(f&&f.type==='sdly')))}}
+/* ===== end of task SDL ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -62204,7 +62633,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    rowAt=y=>{let r=-1,d=1e9;for(let i=0;i<RW.length;i++){const q=RW[i];if(y>=q.y&&y<q.y+q.h)return i;const e=Math.min(Math.abs(y-q.y),Math.abs(y-q.y-q.h));if(e<d){d=e;r=i}}return r};
   const Ls=[],out=[];
   for(const el of els){const pc=el.id==='bLogo'?'':lspPaint(el);if(pc==null)continue;const b=box(el);if(!b)continue;if(pc)b.col='--lspC:'+pc+';';
-   b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;
+   b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;if(+el.dataset.lspPow>0)b.pow*=Math.min(1,+el.dataset.lspPow);/* task PPV 17 hook: a smaller, softer lamp */
    /* a lamp can name its own colour and a round bulb in its middle (the sun of the Settings mark) */
    const d=el.dataset;if(d.lspC)b.col='--lspC:'+d.lspC.replace(/[^#\w(),.% ]/g,'')+';';if(+d.lspBulb){const s=+d.lspBulb,cy=d.lspY!=null&&d.lspY!==''?+d.lspY:b.h/2;b.x+=b.w/2-s/2;b.y+=cy-s/2;b.w=b.h=s;b.rad='50%';b.bulb=true}
    b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
