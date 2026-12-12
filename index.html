@@ -6726,7 +6726,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(UI.tempoLane)drawTempoLane(g,w);if(NI_arcH())NI_arcDraw(g,w);
   g.save();uvGridClip(g,w,h);dsA1Ruler(g,w,b0,b1);
   drawLoopLabel(g,w);g.restore();g.restore();g.fillStyle='#25252c';g.fillRect(RCL,TY+RUL-LKG.hp,Math.max(0,w-RCL),LKG.hp);
-  if(SELR){const r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),x1=X0+(SELR.b0-V.x)*V.ppb,x2=X0+(SELR.b1-V.x)*V.ppb,y1=AY+TRY[r0]-V.y,y2=AY+TRY[r1]+V.th-V.y;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();if(rsNarrow(SELR)){g.strokeStyle=lkSel(.95);g.lineWidth=2;g.beginPath();g.moveTo(Math.round(x1)+.5,y1);g.lineTo(Math.round(x1)+.5,y2);g.stroke();g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText('Cutting line',x1+6,Math.max(y1,AY)+12)}else{g.fillStyle=lkSel(.12);g.fillRect(x1,y1,x2-x1,y2-y1);g.strokeStyle=lkSel(.95);g.lineWidth=1;g.setLineDash([5,3]);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));g.setLineDash([]);g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText(`${+(SELR.b1-SELR.b0).toFixed(2)} beats`,x1+6,Math.max(y1,AY)+12);if(!RS){g.fillStyle=lkSel(.95);for(const[hx,hy]of[[x1,y1],[x2,y1],[x1,y2],[x2,y2]])g.fillRect(Math.round(hx)-3,Math.round(hy)-3,6,6)}}g.restore()}
+  if(SELR){const r0=Math.min(SELR.r0,SELR.r1),r1=Math.max(SELR.r0,SELR.r1),x1=X0+(SELR.b0-V.x)*V.ppb,x2=X0+(SELR.b1-V.x)*V.ppb,y1=AY+TRY[r0]-V.y,y2=AY+TRY[r1]+V.th-V.y;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();if(rsNarrow(SELR)){g.strokeStyle=lkSel(.95);g.lineWidth=2;g.beginPath();g.moveTo(Math.round(x1)+.5,y1);g.lineTo(Math.round(x1)+.5,y2);g.stroke();g.fillStyle=lkT().sel;g.font='600 10px Inter,sans-serif';g.fillText('Cutting line',x1+6,Math.max(y1,AY)+12)}else{g.fillStyle=lkSel(.12);g.fillRect(x1,y1,x2-x1,y2-y1);g.strokeStyle=lkSel(.95);g.lineWidth=1;g.strokeStyle=lkSel(.7);g.strokeRect(Math.round(x1)+.5,Math.round(y1)+.5,Math.round(x2-x1),Math.round(y2-y1));/* task LGF E: plainer range, no dashes, no beat label */if(!RS){g.fillStyle=lkSel(.9);for(const[hx,hy]of[[x1,y1],[x2,y1],[x1,y2],[x2,y2]])g.fillRect(Math.round(hx)-2,Math.round(hy)-2,4,4)}}g.restore()}
   if(CUTFX){const a=performance.now()-CUTFX.t;if(a>=320)CUTFX=null;else{const p=Math.min(1,a/160),y1=AY+TRY[CUTFX.r0]-V.y,y2=AY+TRY[CUTFX.r1]+V.th-V.y,xx=Math.round(X0+(CUTFX.b-V.x)*V.ppb)+.5,ye=y1+(y2-y1)*p;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.globalAlpha=1-a/320;g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.moveTo(xx,y1);g.lineTo(xx,ye);g.stroke();g.fillStyle='#fff';g.fillRect(xx-2,ye-3,4,6);g.restore();dirty=true}}
   thUnder(g,w,h);if(play.on&&UI.follow&&(UI.followMode==='center'||UI.followMode==='stay'))ARRWH=null;else arrSnap();arrPH(g,w,h);tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,w);clipCacheSweep();
   const hc=paDomQ(document,'#hdrcol');paSet(hc,'top',TY+'px');/* task PA 3 */{const capH=18,top0=(AY-TY)-capH-V.y,ch=ascHcH(hc,h),nT=S.tracks.length,bot=(AY-TY)-V.y+ascAddY(),gt0=(AY-TY)-capH,gt=clamp(top0+capH,0,ch),gb=clamp(Math.min(bot,(AY-TY)-V.y+TOTH),0,Math.max(0,ch-(BY||0)))/* the header glass stops where the device panel begins: glass under glass means both are recalculated and each change in one drags the other along */,gl=paDomQ(document,'#hglass'),cp=paDomQ(hc,'.cap');paSet(gl,'top',gt+'px');paSet(gl,'height',Math.max(0,gb-gt)+'px');paSet(gl,'display',gb-gt>1?'':'none');HGR.t=TY+gt;HGR.b=TY+gb;HGR.on=gb-gt>1;try{if(GB.on)gbClip()}catch(e){}paSet(cp,'top',top0+'px');const hid=top0+capH<=0;paSet(cp,'display',hid?'none':'');paSet(cp,'clip-path',top0<0?`inset(${-top0}px 0 0 0)`:'')}
@@ -8836,7 +8836,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.221',BUILD='12 December 2026';
+const VERSION='1.222',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9449,7 +9449,7 @@ arr.addEventListener('pointerdown',e=>{
 });
 arr.addEventListener('pointermove',e=>{
   const{x,y}=arrPt(e);
-  if(RS&&!RS.fake){if(!RS.moved&&Math.hypot(x-RS.x0,y-RS.y0)<5)return;if(!RS.moved){RS.moved=true;RS.alt=uvAk('withClips',e)}else rsFollow(uvAk('withClips',e));/* task RSL: the Ctrl range mode follows the live key state */rsStep(x,y,e.shiftKey);return}
+  if(RS&&!RS.fake){if(!RS.moved&&Math.hypot(x-RS.x0,y-RS.y0)<5)return;if(!RS.moved){RS.moved=true;RS.alt=RS.tool?true:uvAk('withClips',e)}else rsFollow(uvAk('withClips',e));/* task RSL: the Ctrl range mode follows the live key state */rsStep(x,y,e.shiftKey);return}
   if(!ad){{const cc=rsCorner(x,y);if(cc){arr.style.cursor=cc==='tl'||cc==='br'?'nwse-resize':'nesw-resize';return}if(SELR&&rsNarrow(SELR)&&inSelR(x,y)){arr.style.cursor='ew-resize';return}}const H=arrHit(x,y);if(x>=X0&&laneAt(x,y)){const LA0=laneAt(x,y),c0=laneClip(LA0.t,V.x+(x-X0)/V.ppb);let onH=false;if(c0&&c0.env&&c0.env[LA0.k]){const pts=c0.env[LA0.k],xx=X0+(c0.start-V.x)*V.ppb;onH=pts.some((p2,i2)=>{if(i2<1)return false;const a=pts[i2-1];return(p2.b-a.b)*V.ppb>=30&&Math.hypot(xx+(a.b+p2.b)/2*V.ppb-x,LA0.top+3+tlD(LA0.k)+(1-(a.v+(p2.v-a.v)*tlF(.5,a)))*(LH-6-tlD(LA0.k))-y)<8})}arr.style.cursor=onH?'ns-resize':CUR_PEN;return}const hc=H.c?H.c.id:null;if(hc!==hovC){hovC=hc;dirty=true}const phx=X0+(curDisp()-V.x)*V.ppb;if(y>=TY+RUL&&y<TY+RUL+SECH){const sc=secAt(V.x+(x-X0)/V.ppb);if(sc){const xs=X0+(sc.start-V.x)*V.ppb,xe=xs+sc.len*V.ppb;arr.style.cursor=x-xs<6||xe-x<6?'ew-resize':'pointer'}else arr.style.cursor='copy';return}arr.style.cursor=FB&&x>=FB.x&&x<=FB.x+FB.w&&y>=FB.y&&y<=FB.y+FB.h?'pointer':Math.abs(x-phx)<6?'ew-resize':y<AY?'pointer':H.c?(e.altKey&&H.zone==='move'?'text':CUR[H.zone]):'grab';return}
   if(ad.k==='ajsh'&&!ajShStart(x,y))return;
   if(ad.k==='sec'||ad.k==='secnew'){const b=V.x+(x-X0)/V.ppb;
@@ -46330,6 +46330,64 @@ function lgfSnIc(v){const W=34,H=14,o=[];const tk=(x,h,c)=>o.push('<rect x="'+x.
 {const _m=gsnMenu;gsnMenu=function(cx,cy){const r=_m.apply(this,arguments);try{const mn=document.getElementById('ctxm');if(mn&&Array.isArray(MENU)){mn.classList.add('lgfsn');MENU.forEach((it,i)=>{if(!it||!it.label)return;const o=GSN.list.find(q=>q[1]===it.label||(q[0]==='auto'&&/^Adaptive/.test(it.label)));if(!o)return;const b=mn.querySelector('button[data-i="'+i+'"]');if(!b||b.querySelector('.lgfsi'))return;const s=document.createElement('span');s.className='lgfsi';s.innerHTML=lgfSnIc(o[0]);b.appendChild(s)})}}catch(e){}return r};ftSnMenu=gsnMenu;try{FT_HOOKS.snapMenu.open=gsnMenu}catch(e){}}
 {const st=document.createElement('style');st.textContent='#ctxm.lgfsn button{position:relative}#ctxm.lgfsn .lgfsi{margin-left:auto;padding-left:14px;display:flex;align-items:center;opacity:.85}#ctxm.lgfsn .lgfsi svg{width:34px;height:14px}#ctxm.lgfsn button:hover .lgfsi{opacity:1}';document.head.appendChild(st)}
 /*LGF-D-END*/
+/*LGF-E*/ /* task LGF round E (Ilja, 12 Dec): Logic's two tools. A left-click tool and a right-click tool, chosen from two menus on the top bar (T opens both at the mouse).
+   The right-click tool "Menu" keeps today's right-click menu and right-drag select. Tools act on clips in the track rows only (not lanes, not the ruler).
+   A range (Ctrl right-drag, or the Marquee tool) is drawn plainer and its right-click menu has Logic's range actions. */
+const LGT={tools:[['pointer','Pointer','Select, move and resize, as usual','M4 2l8.2 7.2-3.6.4 2.1 4.1-1.7.9-2.1-4.2L4 13z',1],['pencil','Pencil','Click an empty spot on an instrument track: a one-bar MIDI clip','M3 13l.8-3.2 7.4-7.4 2.4 2.4-7.4 7.4zM9.8 3.8l2.4 2.4'],
+  ['scissors','Scissors','Click a clip to cut it there (Alt: no snap)','M5 13.2a1.9 1.9 0 1 0 0-.1M11 13.2a1.9 1.9 0 1 0 0-.1M6.2 11.6L12.5 2M9.8 11.6L3.5 2'],['glue','Glue','Click a clip to join it with the next clip on its track','M1.5 5h5.5v6H1.5zM9 5h5.5v6H9zM7 8h2'],
+  ['eraser','Eraser','Click a clip to delete it','M2.5 10.5l6.5-6.5 4.5 4.5-4.5 4.5H5zM7.5 13h6'],['mute','Mute','Click a clip to mute or unmute it','M2.5 6h3l4-3v10l-4-3h-3zM11.5 6l3.5 4M15 6l-3.5 4'],
+  ['fade','Fade','Drag on an audio clip: fade in on its first half, fade out on its second','M1.5 13.5C7.5 13.5 8.5 2.5 14.5 2.5M1.5 13.5h13'],['marquee','Marquee','Drag a range over parts of clips on several tracks','M8 1.5v13M1.5 8h13M4.5 4.5h7v7h-7z']],
+  menuT:['menu','Menu','Right-click menu and right-drag select, as before','M3 4h10M3 8h10M3 12h10'],mx:0,my:0,noCtx:0};
+function lgtCur(k){const v=k==='r'?UI.lgtR:UI.lgtL,ok=LGT.tools.some(o=>o[0]===v)||(k==='r'&&v==='menu');return ok?v:(k==='r'?'menu':'pointer')}
+function lgtDef(v){return v==='menu'?LGT.menuT:LGT.tools.find(o=>o[0]===v)}
+function lgtIc(v,cls){const o=lgtDef(v);if(!o)return'';const fill=v==='pointer';return'<svg class="'+(cls||'ti')+'" viewBox="0 0 16 16" aria-hidden="true"><path d="'+o[3]+'" fill="'+(fill?'currentColor':'none')+'" stroke="'+(fill?'none':'currentColor')+'" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'}
+function lgtSet(k,v){if(k==='r')UI.lgtR=v==='menu'?undefined:v;else UI.lgtL=v==='pointer'?undefined:v;try{saveUI()}catch(e){}lgtPaint();toast((k==='r'?'Right-click':'Left-click')+' tool: '+lgtDef(v)[1]+'.')}
+function lgtItems(k){const cur=lgtCur(k),L=k==='r'?[LGT.menuT,...LGT.tools.filter(o=>o[0]!=='pointer')]:LGT.tools;return L.map(o=>({label:o[1],sub:o[2],ic:lgtIc(o[0]),check:cur===o[0],act:()=>lgtSet(k,o[0])}))}
+function lgtMenu(k,cx,cy){openMenu(cx,cy,[{head:k==='r'?'Right-click tool':'Left-click tool'},...lgtItems(k)])}
+function lgtBoth(cx,cy){openMenu(cx,cy,[{head:'Left-click tool'},...lgtItems('l'),'-',{head:'Right-click tool'},...lgtItems('r')]);return true}
+function lgtPaint(){for(const k of['l','r']){const b=document.getElementById(k==='r'?'bToolR':'bToolL');if(!b)continue;const v=lgtCur(k),o=lgtDef(v);b.querySelector('.lgtic').innerHTML=lgtIc(v);b.setAttribute('aria-label',(k==='r'?'Right-click tool: ':'Left-click tool: ')+o[1]);b.classList.toggle('on',k==='r'?v!=='menu':v!=='pointer')}
+  document.body.dataset.lgt=lgtCur('l')}
+function lgtMount(){if(document.getElementById('lgtgrp'))return;const dg=document.getElementById('lgfdrg')||document.getElementById('gsngrp');if(!dg)return;const g=document.createElement('div');g.className='cb';g.id='lgtgrp';g.setAttribute('role','group');g.setAttribute('aria-label','Tools');
+  const mouse=k=>'<svg class="lgtms" viewBox="0 0 10 14" aria-hidden="true"><rect x="1" y="1" width="8" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="'+(k==='l'?'M5 1v5H1V5a4 4 0 0 1 4-4z':'M5 1v5h4V5a4 4 0 0 0-4-4z')+'" fill="currentColor"/></svg>';
+  const chev='<svg class="gsnc" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  g.innerHTML='<button id="bToolL" type="button" aria-haspopup="menu" title="Left-click tool (T: both tool lists at the mouse)">'+mouse('l')+'<span class="lgtic"></span>'+chev+'</button><button id="bToolR" type="button" aria-haspopup="menu" title="Right-click tool (T: both tool lists at the mouse)">'+mouse('r')+'<span class="lgtic"></span>'+chev+'</button>';
+  dg.after(g);for(const[id,k] of[['bToolL','l'],['bToolR','r']]){const b=document.getElementById(id);b.addEventListener('click',e=>{e.stopPropagation();const r=b.getBoundingClientRect();lgtMenu(k,r.left,r.bottom+4)});b.addEventListener('contextmenu',e=>{e.preventDefault();lgtSet(k,k==='r'?'menu':'pointer')})}lgtPaint()}
+setTimeout(lgtMount,0);setTimeout(lgtMount,1700);
+{const cur=p=>'url("data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 16 16"><path d="'+p+'" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="'+p+'" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>')+'") 8 8';
+  let css='#ptabs>#lgtgrp{order:1;margin-right:6px!important;display:flex;gap:2px}#lgtgrp button{display:flex!important;align-items:center;gap:3px;width:auto!important;padding:0 5px!important;color:#cfe8ff}#lgtgrp .lgtms{width:8px;height:12px;opacity:.75}#lgtgrp .lgtic{display:flex}#lgtgrp .lgtic svg{width:15px;height:15px}#lgtgrp button.on .lgtic{color:#f5c84c}#lgtgrp .gsnc{width:10px;height:10px;opacity:.7}';
+  for(const o of LGT.tools)if(o[0]!=='pointer')css+='body[data-lgt="'+o[0]+'"] #arr.lgtzone{cursor:'+(o[0]==='marquee'?'crosshair':cur(o[3])+','+'crosshair')+'!important}';
+  const st=document.createElement('style');st.textContent=css;document.head.appendChild(st)}
+function lgtZone(x,y){return y>=AY&&x>=X0&&!(typeof laneAt==='function'&&laneAt(x,y))&&(y-AY+V.y)<TOTH}
+addEventListener('pointermove',e=>{LGT.mx=e.clientX;LGT.my=e.clientY;if(e.target!==arr||e.buttons)return;if(lgtCur('l')==='pointer'){if(arr.classList.contains('lgtzone'))arr.classList.remove('lgtzone');return}const{x,y}=arrPt(e),z=lgtZone(x,y);if(arr.classList.contains('lgtzone')!==z)arr.classList.toggle('lgtzone',z)},{passive:true});
+function lgtGlue(t,c){const n=t.clips.filter(k=>k!==c&&k.start>=c.start+1e-6&&!!k.notes===!!c.notes).sort((p,q)=>p.start-q.start)[0];if(!n){toast('No clip after this one on its track to join.');return}
+  if(!c.notes){if(typeof ftX6Glue==='function'){ftX6Glue(t,[c,n])}return}
+  pushUndo();const d=n.start-c.start;for(const q of n.notes||[]){const s=q.s-(n.off||0);if(s<-1e-6||s>=n.len-1e-6)continue;c.notes.push({...q,s:s+d+(c.off||0)})}c.len=+(n.start+n.len-c.start).toFixed(6);t.clips=t.clips.filter(k=>k!==n);changed(true);toast('Joined into one clip.')}
+function lgtAct(tool,e,x,y){const b=V.x+(x-X0)/V.ppb,H=arrHit(x,y),c=H&&H.c,t=H&&H.t;
+  if(tool==='marquee'){const i=trackAt(y-AY+V.y);SELR=null;RS={x0:x,y0:y,b0:b,r0:clamp(i,0,S.tracks.length-1),moved:false,alt:true,tool:1,sh:e.shiftKey,yc0:y-AY+V.y,base:new Set()};arr.setPointerCapture(e.pointerId);return true}
+  if(tool==='pencil'){if(c)return false;if(!t||t.kind!=='inst'&&t.kind!=='midi'&&!(t.kind!=='audio'&&t.kind!=='group'&&t.kind!=='return'))return false;pushUndo();const st=Math.max(0,Math.floor(snapA(b,e.altKey)/4)*4),nc=mkClip({start:st,len:4,name:t.name,notes:[]});t.clips.push(nc);selC=nc.id;changed(true);return true}
+  if(!c)return false;
+  if(tool==='scissors'){pushUndo();if(splitClip(t,c,snapA(b,e.altKey))){changed(true);dirty=true}else UNDO.pop();return true}
+  if(tool==='eraser'){pushUndo();t.clips=t.clips.filter(q=>q!==c);if(selC===c.id)selC=null;SELCS.delete(c.id);changed(true);return true}
+  if(tool==='mute'){pushUndo();c.mute=!c.mute;changed(true);return true}
+  if(tool==='glue'){lgtGlue(t,c);return true}
+  if(tool==='fade'){if(c.notes)return false;const G=H.G;arr.setPointerCapture(e.pointerId);ad={k:x<G.x+G.w/2?'fi':'fo',c,G,t,b0:b,pushed:false};return true}
+  return false}
+addEventListener('pointerdown',e=>{if(e.target!==arr)return;const k=e.button===0&&!e.ctrlKey?'l':e.button===2?'r':null;if(!k)return;const tool=lgtCur(k);if(tool==='pointer'||tool==='menu')return;const{x,y}=arrPt(e);if(!lgtZone(x,y))return;
+  if(k==='r')LGT.noCtx=performance.now();if(lgtAct(tool,e,x,y)){e.preventDefault();e.stopImmediatePropagation();dirty=true}},true);
+addEventListener('contextmenu',e=>{if(e.target===arr&&performance.now()-LGT.noCtx<900){e.preventDefault();e.stopImmediatePropagation()}},true);
+{const _f=rsFollow;rsFollow=function(al){if(RS&&RS.tool)return false;return _f.apply(this,arguments)}}
+/* Logic's range actions: right-click inside a range */
+function lgtRangeMenu(cx,cy){const R={...SELR};const run=id=>{SELR={...R};const a=SCM.get(id);if(a)a.run()};setTimeout(()=>{if(!SELR){SELR={...R};dirty=true}},0);addEventListener('pointerup',()=>setTimeout(()=>{if(!SELR&&document.querySelector('.ctxm')){SELR={...R};dirty=true}},0),{once:true,capture:true});
+  openMenu(cx,cy,[{head:'Range'},{label:'Cut',act:()=>run('cut')},{label:'Copy',act:()=>run('copy')},{label:'Delete',act:()=>run('del')},'-',
+    {label:'Mute what is inside',act:()=>{pushUndo();const L=rangeLift({...R,r0:Math.min(R.r0,R.r1),r1:Math.max(R.r0,R.r1)});for(const q of L)q.c.mute=true;changed(true)}},
+    {label:'Split clips at its edges',act:()=>{pushUndo();rangeLift({...R,r0:Math.min(R.r0,R.r1),r1:Math.max(R.r0,R.r1)});changed(true)}},'-',
+    {label:'Loop this range',act:()=>{pushUndo();loopSet({a:R.b0,b:R.b1},true);if(LPV)loopCommit();changed(false)}},
+    {label:'Skip this range when playing',act:()=>{pushUndo();S.skipR={a:R.b0,b:R.b1};changed(false);dirty=true}}])}
+addEventListener('pointerdown',e=>{LGT.keepR=null;if(e.target!==arr||e.button!==2||lgtCur('r')!=='menu'||!SELR||rsNarrow(SELR))return;const{x,y}=arrPt(e);if(inSelR(x,y))LGT.keepR={...SELR}},true);
+addEventListener('contextmenu',e=>{if(e.target!==arr||lgtCur('r')!=='menu')return;const K=LGT.keepR;LGT.keepR=null;if(K){SELR=K;dirty=true}else{if((RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);if(!SELR||rsNarrow(SELR)||!inSelR(x,y))return}e.preventDefault();e.stopImmediatePropagation();lgtRangeMenu(e.clientX,e.clientY)},true);
+try{SCA.push({id:'tools.menu',g:'edit',l:'Tools at the mouse (left-click and right-click tool)',d:'T',ic:'M4 2l8.2 7.2-3.6.4 2.1 4.1-1.7.9-2.1-4.2L4 13z',run:()=>lgtBoth(LGT.mx||innerWidth/2,LGT.my||innerHeight/2)});SCM.set('tools.menu',SCA[SCA.length-1])}catch(e){}
+/*LGF-E-END*/
+
 
 
 /* v0.564 (task FT-F6): crossfades and glue for audio clips. "Crossfade" on a clip (right-click, or the command Crossfade selected clips, clip.xfade) joins it to the next
