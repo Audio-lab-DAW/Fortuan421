@@ -18,7 +18,7 @@ s = s[:j] + block + s[j:]
 
 def rep(a, b):
     global s
-    if b in s: return
+    if b in s or '/* task PCR 2 applied */' in s: return  # task PCR 2 (tools/edits/pcr) redid the reactor's zone and keeps these calls
     assert s.count(a) == 1, a[:60]
     s = s.replace(a, b)
 # reactor zone of the cockpit: radiation joins its signature and its drawing
