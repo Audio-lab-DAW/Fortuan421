@@ -8921,7 +8921,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.231',BUILD='12 December 2026';
+const VERSION='1.232',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9984,8 +9984,12 @@ setInterval(()=>{try{let n=0;LFMS.clear();for(const t of S.tracks){if(t.solo)n++
 {const st=document.createElement('style');st.textContent='html body.lfsolo1 :is(#hdrin .hdr button.m:not(.on),#mixWin .mxb button.m:not(.on),#fxin [data-tda=mute]:not(.on)){opacity:.35;cursor:not-allowed}';document.head.appendChild(st)}
 /* live fix: a right-click on an automation dot in a track's lane deletes it (clip automation; the parameter lanes and the dots inside a clip already did), with one undo step */
 arr.addEventListener('contextmenu',e=>{if((typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);if(x<X0)return;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:'))return;
-  const c=laneClip(LA.t,V.x+(x-X0)/V.ppb);if(!c||!c.env||!c.env[LA.k])return;const x0=X0+(c.start-V.x)*V.ppb,vy=v=>LA.top+3+tlD(LA.k)+(1-v)*(LH-6-tlD(LA.k)),pts=c.env[LA.k],q=pts.find(p2=>Math.hypot(x0+p2.b*V.ppb-x,vy(p2.v)-y)<8);
-  if(!q)return;e.preventDefault();e.stopImmediatePropagation();pushUndo();pts.splice(pts.indexOf(q),1);changed(false);dirty=true},true);
+  const bt=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,bt);if(!c)return;const x0=X0+(c.start-V.x)*V.ppb,vy=v=>LA.top+3+tlD(LA.k)+(1-v)*(LH-6-tlD(LA.k)),pts=(c.env&&c.env[LA.k])||[],q=pts.find(p2=>Math.hypot(x0+p2.b*V.ppb-x,vy(p2.v)-y)<8);
+  if(!q){/* task AEV: right-click on an empty spot of an envelope lane offers Add envelope (a new top layer, flat, 4 beats or to the clip end) */
+    e.preventDefault();e.stopImmediatePropagation();const k=LA.k,lb=bt-c.start,s0=Math.max(0,Math.min(Math.floor(lb),Math.max(0,c.len-.25))),e0=Math.min(c.len,s0+4),dv=ENVDEF[k]??.5;
+    const env='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1.6"/><path d="M2.2 4.6L8 9l5.8-4.4"/></svg>';
+    openMenu(e.clientX,e.clientY,[{head:'Envelope · '+(ENVNAME[k]||k)},{label:'Add envelope',ic:env,sub:'A new envelope layer here, on top. Drag its dots to shape it.',act:()=>{pushUndo();const L={id:tlLid(),z:tlTopZ(),pts:[{b:s0,v:dv},{b:e0,v:dv}]};tlSetW(c,L,s0,e0);((c.envL=c.envL||{})[k]=c.envL[k]||[]).push(L);tlDirty(c,k);tlNormAll();changed(false);dirty=true}}]);return}
+  e.preventDefault();e.stopImmediatePropagation();pushUndo();pts.splice(pts.indexOf(q),1);changed(false);dirty=true},true);
 /* live fix: the mixer's channel strips (not the window around them) get a 62 % black layer under their contents, so the glass is calmer behind the meters and faders; the selected, multi-selected and return-group looks keep their own colours */
 {const st=document.createElement('style');st.textContent='html body #mixWin .mx:not(.sel):not(.msel):not(.kret){box-shadow:inset 0 0 0 400px rgba(0,0,0,var(--lf-mxdark,.62))}html body #mixWin .mx.master:not(.sel){box-shadow:inset 0 0 0 400px rgba(0,0,0,var(--lf-mxdark,.62))!important}';document.head.appendChild(st)}
 /* live fix: a tooltip's picture is cropped to the drawing itself (its own empty margin removed) and fills the bar's full height, with the box as wide as the drawing needs */
