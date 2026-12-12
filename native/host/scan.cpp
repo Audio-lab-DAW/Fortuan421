@@ -79,7 +79,8 @@ bool scannerChildMain(int argc, char** argv, int& exitCode) {
     printf("ARCH\t%s\n", clean(r.archs).c_str());
     if (!r.ok) printf("ERR\t%s\n", clean(r.error).c_str());
     for (auto& p : r.plugins)
-        printf("PLUG\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\n", clean(p.uid).c_str(), clean(p.name).c_str(), clean(p.vendor).c_str(), clean(p.version).c_str(), clean(p.categories).c_str(), clean(p.sdk).c_str(), p.isInstrument ? 1 : 0, p.isEffect ? 1 : 0);
+        printf("PLUG\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%d\n", clean(p.uid).c_str(), clean(p.name).c_str(), clean(p.vendor).c_str(), clean(p.version).c_str(), clean(p.categories).c_str(), clean(p.sdk).c_str(), p.isInstrument ? 1 : 0, p.isEffect ? 1 : 0,
+               p.ara ? 1 : 0, clean(p.araGen).c_str(), clean(p.araContent).c_str(), p.araStretch ? 1 : 0);   // task ARA stage 1: four more fields
     printf("END\n");
     fflush(stdout);
     exitCode = r.ok ? 0 : 3;
@@ -130,7 +131,9 @@ ScanResult scanOutOfProcess(const std::string& selfExe, const std::string& bundl
         else if (f[0] == "ARCH" && f.size() > 1 && !f[1].empty()) r.archs = f[1];
         else if (f[0] == "PLUG" && f.size() >= 9) {
             PluginInfo pi; pi.format = "vst3"; pi.path = bundle; pi.uid = f[1]; pi.name = f[2]; pi.vendor = f[3]; pi.version = f[4]; pi.categories = f[5]; pi.sdk = f[6];
-            pi.isInstrument = f[7] == "1"; pi.isEffect = f[8] == "1"; r.plugins.push_back(pi);
+            pi.isInstrument = f[7] == "1"; pi.isEffect = f[8] == "1";
+            if (f.size() >= 13) { pi.ara = f[9] == "1"; pi.araGen = f[10]; pi.araContent = f[11]; pi.araStretch = f[12] == "1"; }
+            r.plugins.push_back(pi);
         } else if (f[0] == "END") ended = true;
     }
 #ifdef _WIN32
@@ -162,7 +165,8 @@ std::string scanResultJson(const ScanResult& r) {
     for (size_t i = 0; i < r.plugins.size(); i++) {
         auto& p = r.plugins[i];
         s += std::string(i ? "," : "") + "{\"name\":" + jstr(p.name) + ",\"vendor\":" + jstr(p.vendor) + ",\"version\":" + jstr(p.version) + ",\"uid\":" + jstr(p.uid) + ",\"categories\":" + jstr(p.categories) +
-             ",\"instrument\":" + (p.isInstrument ? "true" : "false") + ",\"effect\":" + (p.isEffect ? "true" : "false") + "}";
+             ",\"instrument\":" + (p.isInstrument ? "true" : "false") + ",\"effect\":" + (p.isEffect ? "true" : "false") +
+             (p.ara ? ",\"ara\":{\"gen\":" + jstr(p.araGen) + ",\"content\":" + jstr(p.araContent) + ",\"stretch\":" + (p.araStretch ? "true" : "false") + "}" : std::string()) + "}";
     }
     return s + "]}";
 }
