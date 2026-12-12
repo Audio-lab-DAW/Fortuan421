@@ -4918,12 +4918,12 @@ function loopX(){const L=loopShow();if(!L)return null;return{L,x1:X0+(L.a-V.x)*V
 /* loop on the ruler: a quiet band with 1 px edges; the lines carry on down through the section strip (under the section names) and the tracks */
 /*LGL-1*/ /* task LGL (Ilja, 12 Dec): the loop looks like Logic: one solid colour over the top half of the ruler (bar numbers turn black on it), no outline,
    faint handles at both ends, faded diagonal lines over the rest of the top half; the lower half (ticks, time) stays as it is */
-const LGL={x1:null,x2:null,on:false,bh:()=>Math.round(RUL/2)/* task LGF B: loop bar and time bar the same height */};
+const LGL={x1:null,x2:null,on:false,bh:()=>Math.round(RUL/2)-1/*LGF-I*//* task LGF B/I: the time bar 1 px taller, it reads the same height as the loop bar */};
 function lglInk(x,c){return LGL.x1!=null&&LGL.on&&x>=LGL.x1&&x<LGL.x2?'#16140e':c}
-function lglHatch(g,xa,xb,bh,on){if(xb<=xa)return;let st=1;const pp=V.ppb;while(st*pp>18&&st>1/16)st/=2;while(st*pp<7)st*=2;const p=st*pp,hw=p/4;/* task LGF C: one stripe per ruler tick, stripe as wide as the gap */
-  g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.fillStyle=on?'rgba(255,255,255,.07)':'rgba(255,255,255,.045)';g.beginPath();
+function lglHatch(g,xa,xb,bh,on){xa=Math.max(xa,X0+(0-V.x)*V.ppb)/* task LGF I: no stripes before the song starts */;if(xb<=xa)return;let st=1;const pp=V.ppb;while(st*pp>20&&st>1/16)st/=2;while(st*pp<10)st*=2;const p=st*pp,hw=p*.19;/* task LGF I: Logic-like, thin soft stripes on the ticks *//* task LGF C: one stripe per ruler tick, stripe as wide as the gap */
+  g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.fillStyle=on?'rgba(255,255,255,.05)':'rgba(255,255,255,.034)';g.beginPath();
   const b0=Math.floor((V.x+(xa-X0)/pp)/st)*st,b1=V.x+(xb+bh-X0)/pp;for(let b=b0,n=0;b<=b1&&n<4000;b+=st,n++){const x=X0+(b-V.x)*pp;g.moveTo(x-hw,TY);g.lineTo(x+hw,TY);g.lineTo(x+hw-bh,TY+bh);g.lineTo(x-hw-bh,TY+bh);g.closePath()}g.fill();g.restore()}
-function drawLoopRuler(g,w){LGL.x1=null;const P=loopX();if(!P)return;const{L,x1,x2}=P;const on=L.on,bh=LGL.bh();
+function drawLoopRuler(g,w){LGL.x1=null;{const y=Math.round((TY+LGL.bh())*DPX)/DPX;g.fillStyle='rgba(0,0,0,.38)';g.fillRect(0,y,w,1/DPX);g.fillStyle='rgba(255,255,255,.035)';g.fillRect(0,y+1/DPX,w,1/DPX)}/* task LGF I: a subtle dark line between the loop bar and the time bar, as in Logic */const P=loopX();if(!P)return;const{L,x1,x2}=P;const on=L.on,bh=LGL.bh();
   if(!document.body.classList.contains('fxmin')){lglHatch(g,X0,Math.min(w,x1),bh,on);lglHatch(g,Math.max(X0,x2),w,bh,on)}
   if(x2<X0||x1>w)return;LGL.x1=x1;LGL.x2=x2;LGL.on=on;g.save();g.beginPath();g.rect(X0,TY,w-X0,RUL);g.clip();
   g.fillStyle=on?(TH.loopC||'#d6a92e'):'rgba(150,153,162,.34)';g.fillRect(x1,TY,x2-x1,bh);
@@ -8836,7 +8836,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.227',BUILD='12 December 2026';
+const VERSION='1.228',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
