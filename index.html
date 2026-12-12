@@ -8836,7 +8836,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.222',BUILD='12 December 2026';
+const VERSION='1.223',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -41248,7 +41248,7 @@ function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max
       else if(t.matches('select[data-s="root"]')){P1P.ui=performance.now();p1pSet(p1pDev(),'root',t.value)}
       else if(t.matches('input[data-a="auto"]')){UI.p1pAuto=t.checked;saveUI()}}catch(er){console.error('Fortuan 4:2:1 Push panel',er)}p1pSoon()});
     p1pLcdWire(B.querySelector('.p1pLcd'));p1pMirWire(B.querySelector('.p1pMir'));p1pStepWire(B.querySelector('.p1pScr'));p1pPadWire(B.querySelector('.p1pPads'));try{new ResizeObserver(()=>{P1P.sig.cv='';p1pSoon()}).observe(B.querySelector('.p1pScr'))}catch(e){}p1pFitWire(w);if(UI.p1pPin)setTimeout(()=>p1pPinSet(w,true),0)}
-  if(!P1P.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){P1P.lsp=true;try{LSP_HOOKS.material('#p1pWin .p1pc','matte');LSP_HOOKS.relief('#p1pWin .p1pScr,#p1pWin .p1pPads',-2);LSP_HOOKS.room({sel:'#p1pWin .p1p',lit:'button.on,button[aria-pressed="true"],#p1pWin .p1pRates .p1pk.hot,#p1pWin .p1pBlk .p1pk.hot>i'})/* PPV 17: on Scales, Repeat, Accent and the octave keys only the lit label is the lamp (a small light) *//* the Push keys are black rubber: their own light is the label, no bevel light */}catch(e){}}
+  if(!P1P.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){P1P.lsp=true;try{LSP_HOOKS.material('#p1pWin .p1pc','matte');LSP_HOOKS.relief('#p1pWin .p1pScr,#p1pWin .p1pPads',-2);LSP_HOOKS.relief('#p1pWin .p1pk',0);/* task PKT (Ilja, 12 Dec 19:05): the light's grain lay over the faces of Scales, Repeat, Accent and the octave keys, with only the label cut out as a square. Height 0 = the whole key is cut out of the light and the grain, and still gets no rim */LSP_HOOKS.room({sel:'#p1pWin .p1p',lit:'button.on,button[aria-pressed="true"],#p1pWin .p1pRates .p1pk.hot,#p1pWin .p1pBlk .p1pk.hot>i'})/* PPV 17: on Scales, Repeat, Accent and the octave keys only the lit label is the lamp (a small light) *//* the Push keys are black rubber: their own light is the label, no bevel light */}catch(e){}}
   P1P.sig={};if(card)p1pHi(card);p1pPaint();p1pBtn();try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}return w}
 /* show a part: the arpeggiator's or the scales' settings (the old cards 'arp', 'sc', 'acc') */
 function p1pHi(card){const w=document.getElementById('p1pWin');if(!w)return;if(card==='arp'||card==='sc'){UI.p1pTab=card;P1P.sig.tab=''}
