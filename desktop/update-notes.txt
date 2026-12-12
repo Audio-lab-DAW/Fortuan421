@@ -1,3 +1,4 @@
+v1.227 Push window: resizing from a corner is smooth now (it flipped between two sizes very fast).
 v1.207 Push window: resizes smoothly from every side (up to 10% bigger), the screen looks like the real Push 1 cell for cell, small screens on top (connected, mode, Plays in the track colour), style names under the arp styles, softer Scales/Repeat/Accent lights, Push pad waves and played pads at full brightness.
 v1.206 Chord memory: build named chord strips in a window; on the Push (Shift + Note) the top row plays them and the pads below play a melody that fits the held chord, on its own track.
 v1.097 Map: it can no longer end up squashed into a thin band at the top. It always fills its space, and the automation strip now sits under it instead of over its top.
@@ -24,4 +25,5 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.224 Push window: the light's texture no longer lies over the faces of Scales, Repeat, Accent, the octave keys and the rate keys, only around them
 1.225 Auto track zoom like Logic: button at the top of the tracks, the selected track opens tall while the others keep their height
 1.226 Buttons that sit side by side (Push panel switches, the Mixer's A/B box) are one shape for the surface texture: round corners match, no texture line between or under them
-1.227 Envelopes rebuilt as layers: two envelopes can never be drawn or played over each other, the top one wins and what it covers comes back when it leaves (move, resize, split, repeats, paste, undo, save)
+1.228 Ruler like Logic: thinner, softer stripes outside the loop that start at bar 1, a slightly taller time bar and a subtle dark line between the loop bar and the time bar
+1.229 Envelopes rebuilt as layers: two envelopes can never be drawn or played over each other, the top one wins and what it covers comes back when it leaves (move, resize, split, repeats, paste, undo, save)
