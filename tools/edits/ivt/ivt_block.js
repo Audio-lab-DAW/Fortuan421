@@ -10,12 +10,13 @@ const IVT={reg:{},push:{},hov:null,drag:null,hold:null,t0:0};
 const ivtHz=f=>f>=1000?(f/1000).toFixed(f>=10000?1:2)+' kHz':Math.round(f)+' Hz',ivtMs=s=>s>=1?s.toFixed(2)+' s':Math.round(s*1000)+' ms';
 function ivtOn(){return UI.ivtX!==false}
 function ivtReg(k,f,push){IVT.reg[k]=f;if(push)IVT.push[k]=push;if(typeof PL2!=='undefined'&&PL2[k]&&!PL2[k]._ivt){const d=PL2[k],n=function(g,w,h,I){d.apply(this,arguments);ivtPaint(g,w,h,k,I)};n._ivt=1;PL2[k]=n}}
-function ivtAt(cv,e){const f=IVT.reg[cv.dataset.k],t=curT();if(!f||!t||!t.inst)return null;const p=ivPt(e,cv),hs=f(t.inst,p.w,p.h);let b=null,bd=1e9;for(const h of hs){const d=Math.hypot(h.x-p.x,h.y-p.y);if(d<bd){bd=d;b=h}}return{t,I:t.inst,p,b,bd}}
-function ivtCv(e){const cv=e.target&&e.target.closest&&e.target.closest('canvas.ivz');return cv&&IVT.reg[cv.dataset.k]&&fxin.contains(cv)&&ivtOn()?cv:null}
+const ivtKey=cv=>cv.dataset.k||(cv.classList.contains('qsviz')?'qsv':cv.classList.contains('phiviz')?'phi_'+cv.dataset.pho:'');
+function ivtAt(cv,e){const f=IVT.reg[ivtKey(cv)],t=curT();if(!f||!t||!t.inst)return null;const p=ivPt(e,cv),hs=f(t.inst,p.w,p.h,cv);let b=null,bd=1e9;for(const h of hs){const d=Math.hypot(h.x-p.x,h.y-p.y);if(d<bd){bd=d;b=h}}return{t,I:t.inst,p,b,bd}}
+function ivtCv(e){const cv=e.target&&e.target.closest&&e.target.closest('canvas.ivz,canvas.qsviz,canvas.phiviz');return cv&&IVT.reg[ivtKey(cv)]&&fxin.contains(cv)&&ivtOn()?cv:null}
 function ivtHov(n){const a=IVT.hov;if(a&&n&&a.cv===n.cv&&a.id===n.id)return;if(a&&a.cv.isConnected&&(!n||n.cv!==a.cv))a.cv.style.cursor='';if(n&&(!a||a.cv!==n.cv))n.cv.style.cursor='grab';IVT.hov=n;IVT.t0=performance.now()}
 function ivtMove(e){const D=IVT.drag,cv=D.cv;if(!cv.isConnected){IVT.drag=null;return}const p=ivPt(e,cv);D.h.set(D.I,p.x,p.y,p.x-D.x0,p.y-D.y0);if(IVT.push[D.k])try{IVT.push[D.k](D.I)}catch(x){}paintAll(fxin);changed(false)}
 function ivtTag(g,w,h,x,y,txt,col,mx){g.font='600 9px Inter,system-ui,sans-serif';const tw=g.measureText(txt).width+10,bx=clamp(x+11,2,(mx||w)-tw-2),by=y-24<2?y+10:y-24;g.fillStyle='rgba(8,9,13,.9)';g.beginPath();g.roundRect(bx,by,tw,15,4);g.fill();g.strokeStyle=col;g.globalAlpha=.55;g.lineWidth=1;g.stroke();g.globalAlpha=1;g.fillStyle='#fff';g.textAlign='left';g.textBaseline='alphabetic';g.fillText(txt,bx+5,by+11)}
-function ivtPaint(g,w,h,k,I){const f=IVT.reg[k];if(!f||!ivtOn())return;let hs;try{hs=f(I,w,h)}catch(e){return}const H=IVT.drag||IVT.hold||IVT.hov,mine=H&&H.k===k&&(H.I===I||k.startsWith('pl_')),act=mine?H.id:null,dr=mine&&!!(IVT.drag||IVT.hold),e=Math.min(1,(performance.now()-IVT.t0)/90);
+function ivtPaint(g,w,h,k,I,cv){const f=IVT.reg[k];if(!f||!ivtOn())return;let hs;try{hs=f(I,w,h,cv)}catch(e){return}const H=IVT.drag||IVT.hold||IVT.hov,mine=H&&H.k===k&&(H.I===I||k.startsWith('pl_')),act=mine?H.id:null,dr=mine&&!!(IVT.drag||IVT.hold),e=Math.min(1,(performance.now()-IVT.t0)/90);
   g.save();g.setLineDash([]);g.globalAlpha=1;g.lineJoin='round';
   for(const q of hs){const hot=q.id===act,col=q.c||'#fff';if(q.draw)q.draw(g,hot,dr);if(q.ro&&!hot)continue;const r=hot?4+2.5*e:3.4;
     if(hot){g.globalAlpha=dr?.3:.2;g.fillStyle=col;g.beginPath();g.arc(q.x,q.y,r+5*e,0,7);g.fill();g.globalAlpha=1}
@@ -23,8 +24,8 @@ function ivtPaint(g,w,h,k,I){const f=IVT.reg[k];if(!f||!ivtOn())return;let hs;tr
     if(!hot){g.fillStyle=col;g.beginPath();g.arc(q.x,q.y,1.2,0,7);g.fill()}}
   if(act!=null){const q=hs.find(q=>q.id===act);if(q&&q.tag)ivtTag(g,w,h,q.x,q.y,q.tag(),q.c||'#fff',hs.mx)}
   g.restore()}
-document.addEventListener('pointermove',e=>{if(IVT.drag){e.stopPropagation();ivtMove(e);return}if(e.buttons)return;const cv=ivtCv(e);if(!cv){if(IVT.hov)ivtHov(null);return}const a=ivtAt(cv,e);ivtHov(a&&a.b&&a.bd<13?{cv,k:cv.dataset.k,id:a.b.id,I:a.I}:null)},true);
-document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const cv=ivtCv(e);if(!cv)return;const a=ivtAt(cv,e);if(!a||!a.b)return;const n={cv,k:cv.dataset.k,id:a.b.id,I:a.I};
+document.addEventListener('pointermove',e=>{if(IVT.drag){e.stopPropagation();ivtMove(e);return}if(e.buttons)return;const cv=ivtCv(e);if(!cv){if(IVT.hov)ivtHov(null);return}const a=ivtAt(cv,e);ivtHov(a&&a.b&&a.bd<13?{cv,k:ivtKey(cv),id:a.b.id,I:a.I}:null)},true);
+document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const cv=ivtCv(e);if(!cv)return;const a=ivtAt(cv,e);if(!a||!a.b)return;const n={cv,k:ivtKey(cv),id:a.b.id,I:a.I};
   if(a.b.ro){IVT.hold=n;IVT.t0=performance.now()-90;return}if(a.bd>=13)return;e.stopPropagation();e.preventDefault();pushUndo();try{cv.setPointerCapture(e.pointerId)}catch(x){}
   IVT.drag={...n,h:a.b,x0:a.p.x,y0:a.p.y};IVT.hov=n;cv.style.cursor='grabbing';ivtMove(e)},true);
 for(const ev of['pointerup','pointercancel'])document.addEventListener(ev,e=>{IVT.hold=null;const D=IVT.drag;if(!D)return;e.stopPropagation();IVT.drag=null;if(D.cv.isConnected)D.cv.style.cursor='grab'},true);
@@ -98,6 +99,30 @@ ivtReg('vn_osc',(I,w,h)=>['a','b'].map(s=>({id:s,ro:1,x:(s==='a'?4:w/2+2)+2+(I[s
  ivtReg('vg_main',rng(vgGeo));ivtReg('vfm_main',rng(vfmGeo))}
 ivtReg('em_main',(I,w,h)=>{if(ivtThumb())return[];const G=emGeo(w,h,I),k=I.etab==='2'?2:1;if(k===1?I.on1===false:!I.on2)return[];const R=emRect(I,k,G),cx=R.x+R.w/2,cy=R.y+R.h/2,am=emSA(I['ang'+k]??0,G),pc=v=>Math.round((v??0)*100);
   return[{id:'m',ro:1,x:cx,y:cy,c:'#fff',tag:()=>'Emitter '+k+' at '+pc(I['rx'+k])+', '+pc(I['ry'+k])+'%'},{id:'s',ro:1,x:R.x+R.w-2,y:R.y+R.h-2,c:'#ffb347',tag:()=>'Size '+pc(I['rw'+k])+' × '+pc(I['rh'+k])+'%'},{id:'a',ro:1,x:cx+Math.cos(am)*36,y:cy+Math.sin(am)*36,c:'#ffb347',tag:()=>'Direction '+Math.round(I['ang'+k]??0)+'°'}]});
+/* batch 6: Quasar and the physical instruments draw on their own canvases and repaint only when something changed.
+   Before their tick: if the handles moved or the hover changed, their "already drawn" key is cleared; after it: a canvas
+   that was just repainted gets its handles. Nothing happens on a frame where neither changed. */
+function ivtXEach(f){if(typeof qsvList==='function')for(const cv of qsvList())f(cv,'_qsk');if(typeof phiList==='function')for(const cv of phiList())f(cv,'_phk')}
+{const d=drawIV;drawIV=function(){const on=ivtOn()&&!IBCTX,t=on?curT():null,I=t&&t.inst;
+  if(I)ivtXEach((cv,kk)=>{const k=ivtKey(cv),f=IVT.reg[k];if(!f||!fxin.contains(cv))return;const r=fitRect(cv);if(!r.width)return;let sg='';try{const H=IVT.drag||IVT.hold||IVT.hov,hot=H&&H.cv===cv?H.id+':'+Math.round(Math.min(1,(performance.now()-IVT.t0)/90)*3)+(IVT.drag?'d':''):'';for(const q of f(I,r.width/ZOOM,r.height/ZOOM,cv))sg+=Math.round(q.x*2)+','+Math.round(q.y*2)+';';sg+=hot}catch(e){return}if(cv._ivs!==sg){cv._ivs=sg;cv[kk]=null}cv._ivb=cv[kk]});
+  const r=d.apply(this,arguments);
+  if(I)ivtXEach((cv,kk)=>{if(cv[kk]==null||cv[kk]===cv._ivb||!IVT.reg[ivtKey(cv)]||!fxin.contains(cv))return;const q=fit(cv);ivtPaint(q.g,q.w,q.h,ivtKey(cv),I,cv)});
+  return r}}
+ivtReg('qsv',(I,w,h,cv)=>{const c=cv&&QSV.cache.get(cv),G=(c&&c.geo)||qsvGeo(w,h,I),m0=+I.mass||0,d0=Math.max(2,+I.dout||12),o=[];
+  o.push({id:'mass',x:G.cx+G.R,y:G.cy,c:'#e8a255',tag:()=>'Mass '+Math.round(+I.mass||0)+'%',set:(I,x,y,dx)=>{I.mass=clamp(Math.round(m0+dx*2),IVTQ[0],IVTQ[1])}});
+  o.push({id:'dout',x:G.cx-G.Ro,y:G.cy,c:'#ffd68a',tag:()=>'Disk edge '+(+I.dout||12).toFixed(1)+' r',set:(I,x,y,dx)=>{I.dout=clamp(d0*Math.exp(-dx/30),Math.max(2,(+I.din||1)+1),40)}});
+  if(qsvDb(+I.bin)){const r0=+I.bratio||.8,d=G.R*3.25,a=.12*2*Math.PI;o.push({id:'bratio',x:G.cx+Math.cos(a)*d,y:G.cy+Math.sin(a)*d*.5,c:'#fff',tag:()=>'Second hole '+Math.round((+I.bratio||.8)*100)+'%',set:(I,x,y,dx,dy)=>{I.bratio=clamp(Math.round((r0-dy/70)*100)/100,.05,1)}})}
+  return o});
+const IVTQ=(()=>{try{const q=typeof QSP==='object'&&QSP&&Array.isArray(QSP.mass)?QSP.mass:null;return q?[q[0],q[1]]:[0,150]}catch(e){return[0,150]}})();
+if(typeof PHY==='object'&&PHY.reg){
+ if(PHY.reg.rmat)ivtReg('phi_rmat',(I,w,h)=>{const P=PHY.reg.rmat.p,g=k=>+(I[k]??P[k][2]),cx=w/2,cy=h/2-4,W=w*.78,x0=cx-W/2,s0=g('size'),sx=x0+W*g('strike')/100,px=x0+W*g('pick')/100,st=(x,y,c)=>gx=>{gx.strokeStyle=c;gx.globalAlpha=.45;gx.lineWidth=1;gx.setLineDash([2,3]);gx.beginPath();gx.moveTo(x,y);gx.lineTo(x,cy);gx.stroke();gx.setLineDash([]);gx.globalAlpha=1};
+   return[{id:'strike',x:sx,y:cy-h*.3,c:'#ffd68a',tag:()=>'Strike at '+Math.round(g('strike'))+'%',draw:st(sx,cy-h*.3,'#ffd68a'),set:(I,x)=>{I.strike=clamp(Math.round((x-x0)/W*100),0,100)}},
+     {id:'pick',x:px,y:cy+h*.3,c:'#e8a255',tag:()=>'Pick-up at '+Math.round(g('pick'))+'%',draw:st(px,cy+h*.3,'#e8a255'),set:(I,x)=>{I.pick=clamp(Math.round((x-x0)/W*100),0,100)}},
+     {id:'size',x:Math.min(w-8,cx+W/2+10),y:cy,c:'#fff',tag:()=>'Size '+g('size').toFixed(2)+'x',set:(I,x,y,dx)=>{I.size=clamp(Math.round(s0*Math.exp(dx/70)*100)/100,P.size[0],P.size[1])}}]});
+ if(PHY.reg.fila)ivtReg('phi_fila',(I,w,h)=>{const P=PHY.reg.fila.p,g=k=>+(I[k]??P[k][2]),x0=18,W=w-36,cy=h/2-6,Lf=I.len==='Real'||I.len==null?1:(+I.len||1),fx=v=>clamp(phyFold(v/100*Lf),.02,.98),inv=x=>clamp(Math.round((x-x0)/W*100/Lf),0,100);
+   return[{id:'pick',x:x0+W*fx(g('pick')),y:cy+h*.22+10,c:'#fff',tag:()=>'Pick-ups at '+Math.round(g('pick'))+'%',set:(I,x)=>{I.pick=inv(x)}},
+     ...(P.pwid?[{id:'pwid',x:x0+W*fx(g('pick')+g('pwid')*.2),y:cy+h*.22+10,c:'#9fd8ff',tag:()=>'Pick-up width '+Math.round(g('pwid'))+'%',set:(I,x)=>{I.pwid=clamp(Math.round(((x-x0)/W*100/Lf-g('pick'))*5),P.pwid[0],P.pwid[1])}}]:[]),
+     {id:'strike',x:x0+W*fx(g('strike')),y:cy+h*.22,c:'#e8a255',tag:()=>'Strike at '+Math.round(g('strike'))+'%',set:(I,x)=>{I.strike=inv(x)}}]})}
 /* Proxima Centauri, Element 115: what a camera sees next to a radioactive source. Each frame a few single pixels of the
    sensor are hit (green most often, then blue, some white: one colour site of the sensor per hit), slanted hits leave a
    short track, and above 100 % (critical) the blue Cherenkov glow of a reactor appears under the fuel. The hits thin out
