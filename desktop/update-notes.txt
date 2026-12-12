@@ -22,4 +22,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.222 Two tools like Logic: left-click and right-click tool buttons (Pointer, Pencil, Scissors, Glue, Eraser, Mute, Fade, Marquee), T opens both lists at the mouse; plainer range select with a Range right-click menu
 1.223 Quiet audio clips zoom their waveform in while the mouse is over them; MIDI In / Out display in the transport (last note in from a device, last note played on a track)
 1.224 Push window: the light's texture no longer lies over the faces of Scales, Repeat, Accent, the octave keys and the rate keys, only around them
-1.224 Auto track zoom like Logic: button at the top of the tracks, the selected track opens tall while the others keep their height
+1.225 Auto track zoom like Logic: button at the top of the tracks, the selected track opens tall while the others keep their height
