@@ -16,3 +16,4 @@ v1.203: Live mode (Settings > Performance: Off / Auto / Live) and a LIVE light o
 1.204 Devices: Preview buttons removed everywhere, FM6 picture no longer hidden behind the controls, Resonant Matter and Filament boxes flow side by side, Proxima Centauri narrower with closer tabs
 1.205 Arrangement looks like Logic: solid loop band with black numbers, white loop lines behind the clips, Logic playhead marker, grid only over the tracks
 1.208 Plug-in list marks ARA plug-ins (Melodyne and others) with an ARA tag; ARA editing itself comes later (docs/ara-plan.md)
+1.209 Mixer: short Logic-style names in the effects rack; the timing nudge row is gone from the strips and is now the Sample Delay device (ms or samples)

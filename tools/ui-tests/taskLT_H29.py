@@ -5,6 +5,7 @@ compact and the full mixer show the row (‹ number ›, bar), typing a value wo
 Measured in headless Chromium in the cloud, not on the Mac.
   python3 tools/ui-tests/taskLT_H29.py [index.html] [out dir]"""
 # for: task LT H29 (lane J)
+# for: task SDL
 import sys, os, json
 from playwright.sync_api import sync_playwright
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
@@ -70,37 +71,32 @@ with sync_playwright() as p:
     fz = json.loads(R("(async()=>{const t=trkById('%s');const r=await trackRender(t,'post');return JSON.stringify({on:__on(r.buf.getChannelData(1)),sr:r.buf.sampleRate})})()" % B))
     ok(abs(fz['on'] - e0['R'] * fz['sr'] / 48000) <= 2, 'freeze records the track without its nudge (the frozen track keeps it)', fz)
     # undo, save and reopen
-    u = json.loads(R("(()=>{const t=trkById('%s');ltNgStep(t,1,false);const a=t.ltNg;undo();return JSON.stringify({a,b:trkById('%s').ltNg})})()" % (B, B)))
+    u = json.loads(R("(()=>{const t=trkById('%s');ltNgStep(t,1,false);const a=ltNgMs(t);undo();return JSON.stringify({a,b:ltNgMs(trkById('%s'))})})()" % (B, B)))
     ok(u['a'] == -4 and u['b'] == -5, 'undo puts the nudge back', u)
-    sv = json.loads(R("(()=>{const j=JSON.stringify(S);S.tracks.forEach(t=>delete t.ltNg);restore(j);return JSON.stringify({b:trkById('%s').ltNg,inJ:j.includes('\"ltNg\":-5')})})()" % B))
+    sv = json.loads(R("(()=>{const j=JSON.stringify(S);S.tracks.forEach(t=>delete t.ltNg);restore(j);return JSON.stringify({b:ltNgMs(trkById('%s')),inJ:j.includes('\"ltNg\":-5')||j.includes('\"type\":\"sdly\"')})})()" % B))
     ok(sv['b'] == -5 and sv['inJ'], 'the nudge is saved with the song (ltNg in ms) and comes back on reopen', sv)
-    # UI: the mixer rows
+    # UI (task SDL, 12 Dec 2026): the mixer strips have no nudge row any more; the nudge is the Sample Delay device
     R("openMixer();0"); W(900)
-    r = json.loads(R("""(()=>{const w=document.getElementById('mixWin'),rows=[...w.querySelectorAll('.mx[data-id]:not(.master)>.ltng')],m=w.querySelector('.mx.master>.ltng');
-      const rb=w.querySelector('.mx[data-id="%s"]>.ltng'),bar=rb.querySelector('.ltngB b');return JSON.stringify({n:rows.length,tr:S.tracks.length,m:!!m,txt:rb.querySelector('output').textContent,e:rb.classList.contains('e'),left:bar.style.left,width:bar.style.width,vis:!!rb.offsetParent,h:rb.offsetHeight})})()""" % B))
-    ok(r['n'] == r['tr'] and not r['m'] and r['vis'], 'every channel strip has the nudge row (not the master)', r)
-    ok(r['txt'].replace('−', '-').startswith('-5') and r['e'] and r['left'] != '50%', 'B shows −5 ms and its bar fills to the left', r)
-    pg.click('#mixWin .mx[data-id="%s"] .ltng .ltngL' % B); W(150)
-    pg.keyboard.down('Shift'); pg.click('#mixWin .mx[data-id="%s"] .ltng .ltngL' % B); pg.keyboard.up('Shift'); W(150)
-    ok(R("trkById('%s').ltNg" % B) == 6, 'the › button: 1 ms later, with Shift 10 ms (−5 → −4 → +6)', R("trkById('%s').ltNg" % B))
-    pg.dblclick('#mixWin .mx[data-id="%s"] .ltng output' % A); W(150)
-    ok(R("!!document.querySelector('#mixWin .ltng .ltngI')"), 'double-click the number: a field to type in')
-    pg.keyboard.type('-7.5'); pg.keyboard.press('Enter'); W(200)
-    ok(R("trkById('%s').ltNg" % A) == -7.5, 'typing −7.5 and Enter sets it', R("trkById('%s').ltNg" % A))
+    ok(R("document.querySelectorAll('#mixWin .ltng').length") == 0, 'task SDL: no nudge row on the mixer strips')
+    R("(()=>{const t=trkById('%s');delete t.ltNg;ltNgSet(t,-5);selT=t.id;renderMixer();renderFx();return 0})()" % B); W(400)
+    d = json.loads(R("(()=>{const t=trkById('%s'),f=t.fx.find(q=>q.type==='sdly');return JSON.stringify({f:!!f,ms:f&&f.p.ms,tot:ltNgMs(t),slot:[...document.querySelectorAll('#mixWin .mx[data-id=\"%s\"] .mxi .sfn')].map(x=>x.textContent),tb:!!document.querySelector('#fxin .sdltb')})})()" % (B, B)))
+    ok(d['f'] and d['ms'] == -5 and d['tot'] == -5 and 'SmplDly' in d['slot'] and d['tb'], 'task SDL: the nudge command puts a Sample Delay on the track; the mixer slot says SmplDly', d)
+    R("document.getElementById('mixWin').hidden=true;0")
+    W(300)
+    pg.click('#fxin .sdltb [data-sds="1"]'); W(150)
+    pg.keyboard.down('Shift'); pg.click('#fxin .sdltb [data-sds="1"]'); pg.keyboard.up('Shift'); W(150)
+    ok(abs(R("ltNgMs(trkById('%s'))" % B) - 6) < 1e-6, 'task SDL: the › button: 1 ms later, with Shift 10 ms (−5 → −4 → +6)', R("ltNgMs(trkById('%s'))" % B))
+    pg.click('#fxin .sdltb [data-sdu=smp]'); W(200)
+    pg.fill('#fxin .sdltb .sdlv', '-96'); pg.keyboard.press('Enter'); W(300)
+    v = R("ltNgMs(trkById('%s'))*ctx.sampleRate/1000" % B)
+    ok(abs(v + 96) < 0.6, 'task SDL: Samples unit, typing −96 sets 96 samples earlier', v)
     os.makedirs(OUT, exist_ok=True)
-    clip_js = "JSON.stringify((()=>{const r=document.getElementById('mixWin').getBoundingClientRect();return{x:Math.max(0,r.x),y:Math.max(0,r.y),width:Math.min(r.width,700),height:r.height}})())"
-    clip = R("JSON.stringify((()=>{const r=document.getElementById('mixWin').getBoundingClientRect();return{x:r.x,y:r.y,width:Math.min(r.width,700),height:r.height}})())")
-    cl = json.loads(clip)
-    pg.screenshot(path=os.path.join(OUT, 'ltH29_mixer_dark.png'), clip=cl)
-    R("UI.mxCompact=true;UI.mxCmpMan=1;document.getElementById('mixWin').classList.add('mxcmp');try{mxsApply()}catch(e){}renderMixer();mxFit();0"); W(600)
-    rc = json.loads(R("JSON.stringify([...document.querySelectorAll('#mixWin .mx[data-id]:not(.master)>.ltng')].map(r=>{const o=r.querySelector('output'),a=o.getBoundingClientRect(),b=r.getBoundingClientRect(),rg=document.createRange();rg.selectNodeContents(o);const tx=rg.getBoundingClientRect();return{v:!!r.offsetParent,w:r.offsetWidth,sw:r.scrollWidth,tx:Math.round(tx.width),ow:Math.round(a.width+16),inRow:tx.left>=b.left-1&&tx.right<=b.right+1}}))"))
-    ok(len(rc) == 2 and R("document.getElementById('mixWin').classList.contains('mxcmp')") and all(x['v'] and x['sw'] <= x['w'] + 1 and x['inRow'] and x['tx'] <= x['ow'] for x in rc), 'the compact mixer shows the row too, nothing cut off', rc)
-    pg.screenshot(path=os.path.join(OUT, 'ltH29_mixer_compact.png'), clip=json.loads(R(clip_js)))
-    R("UI.mxCompact=false;UI.mxCmpMan=null;document.getElementById('mixWin').classList.remove('mxcmp');try{mxsApply()}catch(e){}renderMixer();0"); W(400)
-    R("tmApply('chart');0"); W(900); pg.screenshot(path=os.path.join(OUT, 'ltH29_mixer_light.png'), clip=json.loads(R(clip_js))); R("tmApply('orbit');0")
+    try:
+        el = pg.query_selector('#fxin .sdltb').evaluate_handle("e=>e.closest('.dev')").as_element(); el.screenshot(path=os.path.join(OUT, 'sdl_device_dark.png'))
+    except Exception as e: print('screenshot', e)
     ok(R("['lt.nudgeEarly','lt.nudgeLate','lt.nudgeReset'].every(k=>SCM.has(k))"), 'the commands are in the command list')
     R("selT='%s';SCM.get('lt.nudgeReset').run();0" % A)
-    ok(R("trkById('%s').ltNg===undefined" % A), 'the reset command puts the selected channel back to 0')
+    ok(R("ltNgMs(trkById('%s'))===0" % A), 'the reset command puts the selected channel back to 0')
     ok(not errs, 'no page errors', errs[:3])
     b.close()
 print('%d/%d' % (N[1], N[0]))
