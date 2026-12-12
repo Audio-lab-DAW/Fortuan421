@@ -8921,7 +8921,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.234',BUILD='12 December 2026';
+const VERSION='1.235',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9757,7 +9757,7 @@ function lfSgDraw(g,w,h,st){const U=UI.lfWv||{},z=clamp(U.z||1,.08,60),K=LFSG.K,
     else if(cpp<1.2){const y=mid-clamp(vs,-1,1)*mid*.94,q=pth(bkt);if(hx!==null){q.moveTo(hx,hy);q.lineTo(x,y)}hx=x;hy=y}
     else{const f1=k&1?yb:yt/* task MWJ: top-first on even song columns, bottom-first on odd, so the line's joins never depend on where the left edge is */,f2=f1===yt?yb:yt,q=pth(bkt);q.moveTo(hx===null?x:hx,hx===null?f1:ht);q.lineTo(x,f1);q.lineTo(x,f2);hx=x;ht=f2}}
   cline(w+1-fo);for(let b=0;b<16;b++)if(P[b]){g.strokeStyle=tab[b];g.stroke(P[b])}
-  LFSG.A=A;LFSG.ax=ax;LFSG.bpp=bpp;LFSG.phx=null;if(U.ph!==false){const x=ax+(pb-A)/bpp;if(x>=-2&&x<=w+2){LFSG.phx=x;mphDraw(g,x,h)}}/* task MPH */
+  LFSG.A=A;LFSG.ax=ax;LFSG.bpp=bpp;LFSG.phx=null;if(U.ph!==false){const x=ax+(pb-A)/bpp;if(x>=-2&&x<=w+2){LFSG.phx=x;mphDraw(g,x,h,1)}}/* task MPH */
   if(!mic&&h>=34){const sec=w*bpp*60/(+S.bpm||120);g.fillStyle='rgba(255,255,255,.4)';g.textAlign='right';g.fillText(sec.toFixed(sec<10?(sec<1?2:1):0)+' s',w-4,h-4);g.textAlign='left';
     if(!(s.hi>s.lo)){g.fillStyle='rgba(255,255,255,.35)';g.textAlign='center';g.fillText('Play the song to draw its wave',w/2,mid-4);g.textAlign='left'}}}
 function lfMvWz(f,xp){const U=UI.lfWv=UI.lfWv||{},m=LFMV.ov&&LFMV.ov.ms.wave,z0=clamp(U.z||1,.08,60);U.z=clamp(z0*f,.08,60);
@@ -19727,8 +19727,8 @@ let FSTAYF=null,FBWC=0;
 function phCfg(){const p=UI.ph||{};return{s:(p.s==='scan'?'hair':p.s)||'logic',c:p.c||TH.ph||'#3ecf8e',w:clamp(+p.w||1,1,6),t:p.t!==false}}
 function phDraw(g,px,top,H,c,s,wd){const cx=px+wd/2;g.fillStyle=c;
   /* live fix: Hairline at the lowest thickness is exactly one screen pixel; the slider makes it thicker from there. Set on the pixel grid so it stays sharp */
-  if(s==='logic'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1),o=H>60?LGL.bh():Math.max(0,Math.min(4,H-12)),mh=H>60?RUL-o:11,y=top+o,hw=5.5,sh=Math.round(mh*.55),pt=mh-sh;
-    /* task LGF B: Logic's marker fills the time bar under the loop bar; the line starts just under the marker's top */g.fillRect(Math.round((cx-lw/2)*k)/k,y+1,lw,H-o-1);
+  if(s==='logic'){const k=(window.devicePixelRatio||1)*ZOOM,lw=1/k+(wd-1),o=H>60?LGL.bh():Math.max(0,Math.min(4,H-12)),mh=H>60?RUL-o:11,y=top+o,hw=5.5,sh=Math.round(mh*.55),pt=mh-sh;
+    /* task LGF B: Logic's marker fills the time bar under the loop bar; the line starts just under the marker's top */g.fillRect(Math.round((cx-lw/2)*k)/k,y+Math.round(mh/2),lw,H-o-Math.round(mh/2));/* Ilja 12 Dec: hairline, ends in the middle of the marker */
     g.beginPath();g.moveTo(cx-hw+1.5,y);g.lineTo(cx+hw-1.5,y);g.quadraticCurveTo(cx+hw,y,cx+hw,y+1.5);g.lineTo(cx+hw,y+sh);g.lineTo(cx,y+sh+pt);g.lineTo(cx-hw,y+sh);g.lineTo(cx-hw,y+1.5);g.quadraticCurveTo(cx-hw,y,cx-hw+1.5,y);g.closePath();
     g.fillStyle='rgba(225,228,236,.38)';g.fill();g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1;g.stroke();if(H>60)try{lgfPhGlyph(g,cx,y)}catch(e){}g.fillStyle=c;return}
   if(s==='hair'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1);/* task DS-A1 (P1): crisp 2 or 3 device pixels until the thickness is set */g.fillRect(Math.round((cx-lw/2)*k)/k,top,lw,H);return}
@@ -61365,7 +61365,7 @@ function lfOvwClipAt(p){const H=ovwAt(p);if(H.zone!=='rows'||H.ti<0)return null;
    stops while you drag and plays on when you let go; Alt moves it off the grid), double-click to play from there. Follow stays the
    arrangement's. Both are drawn in the playhead look from Settings, on whole device pixels so they stay hairline sharp while scrolling.
    No extra work per frame: the shape is a few rectangles drawn where the old line was. */
-function mphDraw(g,x,h){const P=phCfg(),k=(window.devicePixelRatio||1)*ZOOM;phDraw(g,Math.round((x-P.w/2)*k)/k,0,h,P.c,P.s,P.w)}
+function mphDraw(g,x,h,nm){const P=phCfg(),k=(window.devicePixelRatio||1)*ZOOM;if(nm){const lw=1/k+(P.w-1);g.fillStyle=P.c;g.fillRect(Math.round((x-lw/2)*k)/k,0,lw,h);return}phDraw(g,Math.round((x-P.w/2)*k)/k,0,h,P.c,P.s,P.w)}
 function mphSnapB(B){const k=(window.devicePixelRatio||1)*ZOOM,x=Math.round(B.x*k)/k,y=Math.round(B.y*k)/k;return{x,y,w:Math.round((B.x+B.w)*k)/k-x,h:Math.round((B.y+B.h)*k)/k-y}}
 const MPHG={d:null,tol:6};
 function mphWave(t){const c=t&&t.closest&&t.closest('#lfMv [data-m=wave]');return c&&!t.closest('.lfwb')?c:null}
