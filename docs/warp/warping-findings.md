@@ -41,3 +41,6 @@ No new timer, frame loop, canvas or worker (the existing warp worker does all of
 3. Beats options: loop off / back-and-forth, transient envelope.
 4. Slice to drum rack / MIDI from the hits (the Slice tool already exists, could reuse `WRPON`).
 5. Question: should a new audio clip with drums start in Beats mode automatically (guess from the hit density)?
+
+## v1.211 (task WRP2, Ilja said yes on 12 Dec): drum clips start in Beats
+When warp is switched on for a clip that never picked a mode, its first render waits for a drum score from the warp worker (`wrpDrum`: median level drop from the first 30 ms after each hit to 40-120 ms after it). A score of 6 or more picks Beats, with a toast. Test: synthetic drums 26 and 320, pads 1.1, plucked bass 0.2, the ten Fractals vocal stems 0.9-3.8, so all of those stay Smooth. A mode picked by hand (Smooth included, stored as `mp`) is never changed by this.
