@@ -224,7 +224,7 @@ function p1pPinSet(w,on){const was=w.classList.contains('p1pPinned');on=!!on;con
 const P1P_MAX=1.1;
 function p1pRzFit(w,W,H,k){const B=w.querySelector('.p1p'),DH=B&&B.offsetHeight;if(!DH)return[W,H];const bw=w.offsetWidth-w.clientWidth,bh=w.offsetHeight-w.clientHeight,
     sw=(W-bw)/P1P_DW,sh=(H-bh)/DH,s0=P1P.fit&&P1P.fit.s||1,hz=/[ew]/.test(k),vt=/[ns]/.test(k);
-  let s=hz&&!vt?sw:vt&&!hz?sh:(Math.abs(sw-s0)>=Math.abs(sh-s0)?sw:sh);s=clamp(s,.45,P1P_MAX);return[P1P_DW*s+bw,DH*s+bh]}
+  let s=hz&&!vt?sw:vt&&!hz?sh:(sw*P1P_DW*P1P_DW+sh*DH*DH)/(P1P_DW*P1P_DW+DH*DH);/* PPV 18: a corner = nearest point of the shape, never flips */s=clamp(s,.45,P1P_MAX);return[P1P_DW*s+bw,DH*s+bh]}
 function p1pFitWire(w){w._rzFit=(W,H,k)=>p1pRzFit(w,W,H,k);let q=0;const go=()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;p1pFit(w)})};try{const ro=new ResizeObserver(go);ro.observe(w);ro.observe(w.querySelector('.p1p'))}catch(e){}go()}
 /* task PPV 5 (Ilja, 10 Dec 06:14): a custom arpeggiator. Grab a note in the step screen and move it: the arpeggiator switches to Custom, a
    pattern of 16 steps that starts as the one you saw. Each step points at one of the held notes (counted from the lowest, over the octaves),
