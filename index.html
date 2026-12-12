@@ -5001,7 +5001,8 @@ function tlBake(P){if(!P||!P.some(q=>q&&q.s))return P;const r=[];
 function tlBox(c,k){const pts=c.env&&c.env[k];if(!pts||!pts.length)return null;const B=c.envBox&&c.envBox[k];let s=B?B.s:0,e=B?B.e:c.len;for(const q of pts){if(q.b<s)s=q.b;if(q.b>e)e=q.b}return{s,e:Math.max(e,s+1e-6)}}
 function tlSetBox(c,k,B){if(B&&(B.s<-1e-6||B.s>1e-6||B.e<c.len-1e-6||B.e>c.len+1e-6)){(c.envBox=c.envBox||{})[k]={s:B.s,e:B.e}}else if(c.envBox){delete c.envBox[k];if(!Object.keys(c.envBox).length)delete c.envBox}}
 /* clip envelope lanes keep their values below the 10 px title bar (Ilja, 11 Dec): 11 px of the lane are not used for values */
-function tlD(k){return typeof k==='string'&&k!=='+'&&!k.startsWith('p:')&&!k.startsWith('tk:')?11:0}
+var LFAK=null;/* task AEP: the envelope key currently shown on a parameter lane (no name bar offset) */
+function tlD(k){return k===LFAK?0:typeof k==='string'&&k!=='+'&&!k.startsWith('p:')&&!k.startsWith('tk:')?11:0}
 /* the clip selection outline is colour aware (Ilja, 11 Dec): the theme's selection colour, unless the clip itself is close to it (a blue clip), then amber, or white when that is close too */
 const TLSELM=new Map();
 function tlClipSel(col){const base=lkT().sel,key=col+'|'+base;let r=TLSELM.get(key);if(r)return r;
@@ -7479,16 +7480,16 @@ function layoutRows(){LH=uvLaneH();let y=0;HIDT=new WeakSet();const G=TG;if(G)tg
   const an=G&&(G.f.size||G.m.size||G.p.size);if(an)G.now=performance.now();
   TRY=S.tracks.map(t=>{const hh=lgzTh(t)+((t.lanes&&t.lanes.length)||0)*LH;let r=y;if(an){const k=tgK(t);if(k!=null){HIDT.add(t);TGKV.set(t,k);y+=hh*k;return r}const o=tgOff(t);if(o){TGO.set(t,o);r+=o}}if(!HIDT.has(t))y+=hh;return r});TOTH=y}
 function trackAt(yy){if(!TRY.length||TRY.length!==S.tracks.length)layoutRows();if(yy<0)return Math.floor(yy/V.th);for(let i=S.tracks.length-1;i>=0;i--)if(yy>=TRY[i]&&!HIDT.has(S.tracks[i]))return i;return 0}
-function laneAt(x,y){const yy=y-AY+V.y,i=trackAt(yy),t=S.tracks[i];if(!t||!t.lanes||!t.lanes.length)return null;const ly=yy-TRY[i]-lgzTh(i);if(ly<0)return null;const j=Math.floor(ly/LH);if(j>=t.lanes.length)return null;return{t,i,k:t.lanes[j],top:AY+TRY[i]+lgzTh(i)+j*LH-V.y}}
+function laneAt(x,y){LFAK=null;const yy=y-AY+V.y,i=trackAt(yy),t=S.tracks[i];if(!t||!t.lanes||!t.lanes.length)return null;const ly=yy-TRY[i]-lgzTh(i);if(ly<0)return null;const j=Math.floor(ly/LH);if(j>=t.lanes.length)return null;return lfAlias({t,i,k:t.lanes[j],top:AY+TRY[i]+lgzTh(i)+j*LH-V.y},x)}
 function laneClip(t,b){return[...t.clips].reverse().find(c=>b>=c.start&&b<c.start+c.len)}
 function drawLanes(g,w,h){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;
     g.fillStyle='rgba(0,0,0,.28)';g.fillRect(X0,top,w-X0,LH);g.fillStyle='rgba(255,255,255,.05)';g.fillRect(X0,top+LH-1,w-X0,1);g.fillStyle=t.color+'40';g.fillRect(X0,top,2,LH);
     if(k==='+')return;const LI=laneInfo(k),col=LI.col,vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),d=LI.def;g.fillStyle='rgba(255,255,255,.07)';g.fillRect(X0,Math.round(vy(d))+.5,w-X0,1);
-    if(LI.id)paDrawLane(g,w,top,vy,LI,col);else for(const c of tlDraw(t,k)){const x0=X0+(c.start-V.x)*V.ppb,x1=x0+c.len*V.ppb;if(x1<X0||x0>w)continue;const pts=(c.env&&c.env[k])||[],off=c.envOff&&c.envOff[k];
-      g.fillStyle='rgba(255,255,255,.035)';g.fillRect(x0,top+1,x1-x0,LH-2);const BX=pts.length?tlBox(c,k):{s:0,e:c.len},bx0=x0+BX.s*V.ppb,bx1=x0+BX.e*V.ppb;g.save();g.beginPath();g.rect(Math.max(Math.min(x0,bx0),X0),top,Math.max(x1,bx1)-Math.max(Math.min(x0,bx0),X0),LH);g.clip();
+    const lfCl=(k,ov)=>{const LI=laneInfo(k),col=LI.col,vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),d=LI.def;for(const c of tlDraw(t,k)){const x0=X0+(c.start-V.x)*V.ppb,x1=x0+c.len*V.ppb;if(x1<X0||x0>w)continue;const pts=(c.env&&c.env[k])||[],off=c.envOff&&c.envOff[k];if(ov&&!pts.length)continue;
+      if(!ov){g.fillStyle='rgba(255,255,255,.035)';g.fillRect(x0,top+1,x1-x0,LH-2)}const BX=pts.length?tlBox(c,k):{s:0,e:c.len},bx0=x0+BX.s*V.ppb,bx1=x0+BX.e*V.ppb;g.save();g.beginPath();g.rect(Math.max(Math.min(x0,bx0),X0),top,Math.max(x1,bx1)-Math.max(Math.min(x0,bx0),X0),LH);g.clip();if(ov){/* task AEP: an envelope on a parameter lane knocks the lane's own line back where it plays */g.fillStyle='rgba(8,9,12,.72)';g.fillRect(bx0,top+1,bx1-bx0,LH-2)}
       g.beginPath();g.moveTo(bx0,vy(envAt(pts,BX.s,d)));envTrace(g,pts,b=>x0+b*V.ppb,vy);g.lineTo(bx1,vy(envAt(pts,BX.e,d)));g.strokeStyle=off?'rgba(255,255,255,.25)':col;g.lineWidth=lfAutoLine();if(!pts.length){g.beginPath();g.setLineDash([3,3]);const yy=vy(envAt(pts,0,d));for(const[ga,gz]of tlGaps(t,k,c.real||c)){g.moveTo(X0+(ga-V.x)*V.ppb,yy);g.lineTo(X0+(gz-V.x)*V.ppb,yy)}g.stroke();g.setLineDash([])}else{g.stroke()}g.setLineDash([]);
       if(pts.length&&!off){g.lineTo(bx1,top+LH);g.lineTo(bx0,top+LH);g.closePath();g.fillStyle=col+'1c';g.fill()}
-      g.fillStyle=off?'#777':col;const lfD=lfAutoDot();if(lfD.a>0){g.globalAlpha=lfD.a;for(const q of pts){g.beginPath();g.arc(x0+q.b*V.ppb,vy(q.v),lfD.r,0,7);g.fill()}g.globalAlpha=1;if(!off)envHandles(g,pts,b=>x0+b*V.ppb,vy,col,30)}g.restore()}})}}
+      g.fillStyle=off?'#777':col;const lfD=lfAutoDot();if(lfD.a>0){g.globalAlpha=lfD.a;for(const q of pts){g.beginPath();g.arc(x0+q.b*V.ppb,vy(q.v),lfD.r,0,7);g.fill()}g.globalAlpha=1;if(!off)envHandles(g,pts,b=>x0+b*V.ppb,vy,col,30)}g.restore()}};if(LI.id){paDrawLane(g,w,top,vy,LI,col);const ek=lfEk(t,k);if(ek){LFAK=ek;try{lfCl(ek,1)}finally{LFAK=null}}}else lfCl(k)})}}
 const ENVCOL={vol:'#ffe08a',pan:'#8fe3ff',cut:'#b583ff',res:'#ff9a8a'};
 const EVI=d=>`<svg class="evi" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const EVIC={vol:EVI('M2 6h3l4-3v10l-4-3H2zM11 5.5a3.5 3.5 0 0 1 0 5'),pan:EVI('M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3'),cut:EVI('M1.5 5h7c2 0 2.5 1.5 3.5 3.5s1.5 4 3 4.5'),res:EVI('M1.5 11h5c1.5 0 1.5-7 3-7s1.5 7 3 7h2')};
@@ -8921,7 +8922,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.237',BUILD='12 December 2026';
+const VERSION='1.238',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9983,12 +9984,11 @@ function lfMsFix(){try{const ts=S.tracks;let n=0;for(const t of ts)if(t.solo)n++
 setInterval(()=>{try{let n=0;LFMS.clear();for(const t of S.tracks){if(t.solo)n++;LFMS.set(t.id,[!!t.mute,!!t.solo])}document.body.classList.toggle('lfsolo1',n===1)}catch(e){}},300);
 {const st=document.createElement('style');st.textContent='html body.lfsolo1 :is(#hdrin .hdr button.m:not(.on),#mixWin .mxb button.m:not(.on),#fxin [data-tda=mute]:not(.on)){opacity:.35;cursor:not-allowed}';document.head.appendChild(st)}
 /* live fix: a right-click on an automation dot in a track's lane deletes it (clip automation; the parameter lanes and the dots inside a clip already did), with one undo step */
-arr.addEventListener('contextmenu',e=>{if((typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);if(x<X0)return;const LA=laneAt(x,y);if(!LA||LA.k.startsWith('p:'))return;
+arr.addEventListener('contextmenu',e=>{if((typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);if(x<X0)return;const LA=laneAt(x,y);if(!LA)return;if(LA.k.startsWith('p:')){lfPEnv(LA,x,y);return}
   const bt=V.x+(x-X0)/V.ppb,c=laneClip(LA.t,bt);if(!c)return;const x0=X0+(c.start-V.x)*V.ppb,vy=v=>LA.top+3+tlD(LA.k)+(1-v)*(LH-6-tlD(LA.k)),pts=(c.env&&c.env[LA.k])||[],q=pts.find(p2=>Math.hypot(x0+p2.b*V.ppb-x,vy(p2.v)-y)<8);
   if(!q){/* task AEV: right-click on an empty spot of an envelope lane offers Add envelope (a new top layer, flat, 4 beats or to the clip end) */
-    e.preventDefault();e.stopImmediatePropagation();const k=LA.k,lb=bt-c.start,s0=Math.max(0,Math.min(Math.floor(lb),Math.max(0,c.len-.25))),e0=Math.min(c.len,s0+4),dv=ENVDEF[k]??.5;
-    const env='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1.6"/><path d="M2.2 4.6L8 9l5.8-4.4"/></svg>';
-    openMenu(e.clientX,e.clientY,[{head:'Envelope · '+(ENVNAME[k]||k)},{label:'Add envelope',ic:env,sub:'A new envelope layer here, on top. Drag its dots to shape it.',act:()=>{pushUndo();const L={id:tlLid(),z:tlTopZ(),pts:[{b:s0,v:dv},{b:e0,v:dv}]};tlSetW(c,L,s0,e0);((c.envL=c.envL||{})[k]=c.envL[k]||[]).push(L);tlDirty(c,k);tlNormAll();changed(false);dirty=true}}]);return}
+    e.preventDefault();e.stopImmediatePropagation();const k=LA.k,env=LFENVIC;
+    openMenu(e.clientX,e.clientY,[{head:'Envelope · '+(ENVNAME[k]||k)},lfEnvItem(c,k,bt)]);return}
   e.preventDefault();e.stopImmediatePropagation();pushUndo();pts.splice(pts.indexOf(q),1);changed(false);dirty=true},true);
 /* live fix: the mixer's channel strips (not the window around them) get a 62 % black layer under their contents, so the glass is calmer behind the meters and faders; the selected, multi-selected and return-group looks keep their own colours */
 {const st=document.createElement('style');st.textContent='html body #mixWin .mx:not(.sel):not(.msel):not(.kret){box-shadow:inset 0 0 0 400px rgba(0,0,0,var(--lf-mxdark,.62))}html body #mixWin .mx.master:not(.sel){box-shadow:inset 0 0 0 400px rgba(0,0,0,var(--lf-mxdark,.62))!important}';document.head.appendChild(st)}
@@ -61931,7 +61931,7 @@ function tlPlace(out,k,top,w,K,dx){if(out.length===0)return;const D=lfAutoDot(),
         if(best)break}}
     if(best){H.x=best.x;H.y=best.y}if(!best&&H.bx0!==undefined&&H.bx1-H.bx0>=2*hw){H.x=clamp(H.x,H.bx0+hw,H.bx1-hw)}/* nowhere free: at least keep it in view */placed.push({x:H.x,y:H.y});
     if(TL.T&&TL.T.hkey===H.key){H.x=TL.T.hx;H.y=clamp(TL.T.hy+(TL.T.dy||0),top+8,top+LH-8)}}}
-function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top)})}}
+function tlEachLane(h,f){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(!t.lanes||!t.lanes.length||HIDT.has(t))continue;t.lanes.forEach((k,j)=>{const top=AY+TRY[i]+lgzTh(i)+j*LH-V.y;if(top>h||top+LH<AY)return;f(t,k,top);const ek=lfEk(t,k);if(ek){LFAK=ek;try{f(t,ek,top)}finally{LFAK=null}}})}}
 /* handles only show while the pointer is over their clip (or lane, or the handle itself): TL.hv holds that one key (Ilja, 11 Dec) */
 function tlHv(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA)return null;const b=V.x+(x-X0)/V.ppb,Hs=tlLaneHs(LA.t,LA.k,LA.top,1e9);if(LA.k.startsWith('p:'))return Hs.length?Hs[0].key:null;
   const c=laneClip(LA.t,b);if(c)for(const H of Hs)if(H.c===c)return H.key;for(const H of Hs)if(Math.abs(x-H.x)<=14&&Math.abs(y-H.y)<=20)return H.key;return null}
@@ -62041,9 +62041,9 @@ function tlEnvMove(x,y,e){const E=TL.E;if(!E.go){if(Math.hypot(x-E.x0,y-E.y0)<4)
   if(!tc)return;
   const sh=content?db:E.c.start+db-tc.start,nb=content?{s:B0.s,e:B0.e}:{s:bs-tc.start,e:be-tc.start},pts=P.map(q=>Object.assign({},q,{b:q.b+sh}));
   E.plan.push({c:tc,nb,pts});E.hit.add(tc);E.n=pts.length;E.rep=!content&&tlLaneP(tt,k).some(p=>p.ae>bs+1e-6&&p.as<be-1e-6);/* something lies under the landing: shown live by the held block turning opaque; on drop it is simply covered */E.ap=pts;
-  const j=(tt.lanes||[]).indexOf(k),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+lgzTh(it)+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
+  const j=Math.max((tt.lanes||[]).indexOf(k),k.startsWith('e:')?(tt.lanes||[]).indexOf('p:'+k.slice(2)):-1),it=S.tracks.indexOf(tt);if(it>=0){E.land={top:AY+TRY[it]+lgzTh(it)+Math.max(0,j)*LH-V.y,x0:X0+(bs-V.x)*V.ppb,x1:X0+(be-V.x)*V.ppb};tlOvLand(E)}}
 
-function tlEnvDrop(E){const k=E.k;for(const r of E.plan){const c=r.c,L={id:c===E.c&&!E.alt?E.lay.id:tlLid(),z:tlTopZ(),pts:r.pts};tlSetW(c,L,r.nb.s,r.nb.e);((c.envL=c.envL||{})[k]=c.envL[k]||[]).push(L);tlDirty(c,k);const key=c.id+'|'+k;TL.es=new Set([key]);TL.ep.set(key,L.id)}tlNormAll();tlEdSync(k);const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
+function tlEnvDrop(E){const k=E.k;for(const r of E.plan){const c=r.c,L={id:c===E.c&&!E.alt?E.lay.id:tlLid(),z:tlTopZ(),pts:r.pts};tlSetW(c,L,r.nb.s,r.nb.e);((c.envL=c.envL||{})[k]=c.envL[k]||[]).push(L);tlDirty(c,k);const key=c.id+'|'+k;TL.es=new Set([key]);TL.ep.set(key,L.id)}tlNormAll();tlEdSync(k);const tt=E.tt;if(tt&&!(tt.lanes||[]).includes(E.k)&&!(E.k.startsWith('e:')&&(tt.lanes||[]).includes('p:'+E.k.slice(2)))){tt.lanes=[...(tt.lanes||[]),E.k];layoutRows();renderHeaders()}}
 /* the held envelope is ONE light element (an inline SVG built once) moved by a transform from the pointer, plus one dashed outline for where it lands:
    no arrangement redraw, no layout and no lane added while moving (Ilja, 11 Dec: it lagged like 5 fps). The lane for a new track is added on drop. */
 function tlOvMake(E,alt,R){const k=E.k,c=E.c,B=E.B0,P=E.pv,w=Math.max(2,(B.e-B.s)*V.ppb),col=dsAutoCol(k),vy=v=>3+tlD(k)+(1-v)*(LH-6-tlD(k)),px=b=>(b-B.s)*V.ppb;
@@ -62211,6 +62211,18 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 document.addEventListener('input',e=>{const sp=e.target.closest&&e.target.closest('#fxin .modcol [data-mp]');if(!sp)return;const o=sp.parentElement.querySelector('output[data-mlu]');if(o)o.textContent=mlFmt(sp.dataset.mp,sp.value)});
 document.addEventListener('change',e=>{const sp=e.target.closest&&e.target.closest('#fxin .modcol select[data-mp="n"]');if(sp)renderFx()});
 
+
+/* task AEP: envelopes on parameter lanes. An envelope on a lane of parameter X is a clip envelope with key 'e:X' (layers, top one wins, plays instead of the lane's own automation inside its block, the automation is never touched, so removing the envelope brings it back) */
+const LFENVIC='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1.6"/><path d="M2.2 4.6L8 9l5.8-4.4"/></svg>';
+let LFPE=null;
+function lfEk(t,k){if(typeof k!=='string'||!k.startsWith('p:'))return null;const ek='e:'+k.slice(2);for(const c of t.clips||[]){const L=c.envL&&c.envL[ek];if(L&&L.length)return ek}return null}
+function lfAlias(r,x){const ek=lfEk(r.t,r.k);if(!ek)return r;const b=V.x+(x-X0)/V.ppb;tlFresh(r.t,ek);if(tlLaneP(r.t,ek).some(p=>p.pts.length&&b>=p.as-1e-6&&b<=p.ae+1e-6)){r.pk=r.k;r.k=ek;LFAK=ek}return r}
+function lfEnvItem(c,k,bt){return{label:'Add envelope',ic:LFENVIC,sub:'A new envelope layer here, on top. Drag its dots to shape it.',act:()=>{if(!c){toast('Envelopes live in clips. Put a clip here first.');return}
+  pushUndo();const lb=bt-c.start,s0=Math.max(0,Math.min(Math.floor(lb),Math.max(0,c.len-.25))),e0=Math.min(c.len,s0+4);let dv=ENVDEF[k]??.5;if(k.startsWith('e:')){const pa=(S.pauto||{})[k.slice(2)];if(pa&&pa.length)dv=envAt(pa,c.start+s0,dv)}
+  const L={id:tlLid(),z:tlTopZ(),pts:[{b:s0,v:dv},{b:e0,v:dv}]};tlSetW(c,L,s0,e0);((c.envL=c.envL||{})[k]=c.envL[k]||[]).push(L);tlDirty(c,k);tlNormAll();changed(false);dirty=true}}}
+/* right-click on a parameter lane away from its dots: Add envelope goes on top of the normal menu */
+function lfPEnv(LA,x,y){try{const H=paHit(x,y);if(H&&H.i>=0)return}catch(e){}const bt=V.x+(x-X0)/V.ppb;LFPE={t:LA.t,c:laneClip(LA.t,bt),k:'e:'+LA.k.slice(2),bt,ts:performance.now()}}
+{const _om=openMenu;openMenu=function(cx,cy,items){const P=LFPE;LFPE=null;if(P&&performance.now()-P.ts<120&&Array.isArray(items))items=[{head:'Envelope · '+(ENVNAME[P.k]||P.k)},lfEnvItem(P.c,P.k,P.bt),...items];return _om.call(this,cx,cy,items)}}
 /* ---------- clip envelopes on any knob or send ---------- */
 function mlBase(id){if(MLF.base.has(id))return MLF.base.get(id);const e=PAREG.get(id);try{return e?e.spec.n(e.get()):.5}catch(er){return .5}}
 {const fb=f=>new Proxy({},{get:(o,k)=>MLE(k)?f(k.slice(2)):undefined});
@@ -62227,9 +62239,11 @@ function mlUnroll(id,clips){const pa=(S.pauto||{})[id],hasPa=!!(pa&&pa.length&&!
       for(const q of P){const bb=o+q.b;if(bb>lo+E&&bb<hi-2*E)out.push(Object.assign({},q,{b:bb,c:q.c||0}))}out.push({b:hi-E,v:envAt(P,hi-E-o,.5),c:0})}
     out.push({b:e,v:baseAt(e),c:0});end=e}
   paIn(end,1e12);return out.sort((a,z)=>a.b-z.b)}
+/* task AEP: what plays = the visible pieces of the lane (an envelope with a window plays only inside its window; the lane's own automation plays around it) */
+function lfSegs(t,k){const out=[];tlFresh(t,k);for(const p of tlLaneP(t,k)){const c=p.c;if(!p.pts.length||(c.envOff&&c.envOff[k]))continue;const sh=p.s;out.push({start:p.as,len:p.ae-p.as,env:{[k]:sh?p.pts.map(q=>Object.assign({},q,{b:q.b-sh})):p.pts},envLoop:c.envLoop})}return out}
 function mlMerged(){const ids=mlIds();if(!ids.size)return null;const key=MLF.ver;if(play.on&&MLF.cache&&MLF.ck===key&&MLF.cs===S)return MLF.cache;const M={};
-  for(const t of S.tracks){const by=new Map();for(const c of t.clips||[]){if(!c.env)continue;for(const k in c.env){if(!MLE(k))continue;const P=c.env[k];if(!P||!P.length||(c.envOff&&c.envOff[k]))continue;const id=k.slice(2);(by.get(id)||by.set(id,[]).get(id)).push(c)}}
-    for(const[id,cl]of by)M[id]=mlUnroll(id,cl)}
+  for(const t of S.tracks){const ks=new Set();for(const c of t.clips||[]){for(const k in c.env||{})if(MLE(k))ks.add(k);for(const k in c.envL||{})if(MLE(k))ks.add(k)}
+    for(const k of ks){const cl=lfSegs(t,k);if(cl.length)M[k.slice(2)]=mlUnroll(k.slice(2),cl)}}
   MLF.cache=M;MLF.ck=key;MLF.cs=S;return M}
 {const _ch=changed;changed=function(){MLF.ver++;return _ch.apply(this,arguments)}}
 /* the page plays them with the automation tick; the knob's own value is kept while stopped and put back on stop */
