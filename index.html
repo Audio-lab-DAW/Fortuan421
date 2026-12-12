@@ -8935,7 +8935,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.243',BUILD='12 December 2026';
+const VERSION='1.244',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -25885,7 +25885,17 @@ const AB1=(()=>{const TAU=Math.PI*2,D=Math.PI/180,ATOM=184,KINDS=['corner','shee
   function mask(M,x,y){const c=M.c,a=M.n,t=M.a;let v=sm(x,c[0]-46,c[0]-6)*sm(x,c[2]+46,c[2]+6)*sm(y,c[1]-44,c[1]-6)*sm(y,c[3]+42,c[3]+4);
     if(!M.exp){v=Math.max(v,sm(x,a[0]-110,a[0]-34)*sm(x,a[2]+110,a[2]+34)*sm(y,a[1]-58,a[1]-2)*sm(y,a[3]+40,a[3]+4));const d=Math.hypot(x-t[0],y-t[1]);v=Math.max(v,.8*sm(d,t[2]*1.25,t[2]*.55))}return v}
   /* one picture. c is in window pixels (w x h), t in seconds */
-  function scene(c,w,h,t,kind,M){if(!KIND[kind]){sciAboutDraw(c,w,h,t,kind,M);return}const g=prep(),p=KIND[kind],b=BS[p.b],k=clamp(Math.min(w/780,h/720),.7,1.1),R=p.R*k,[cx,cy]=p.pos(w,h,k);
+  /* task SFB (Ilja, 12 Dec 2026): the About window's picture is the logo's own orbits carried on across the window, with a small body on each;
+     no globe. UI.spoX=false brings the old pictures back. Drawn by the same 30-a-second frame as before, about a dozen ellipses. */
+  function spoScene(c,w,h,t,M){const cx=M&&M.a?M.a[0]:w/2,cy=M&&M.a?M.a[1]:h*.22,r0=(M&&M.a?M.a[2]:60)*1.3,q=.37,far=Math.hypot(w,h)*1.15,C=['255,206,84','120,170,255','255,150,120','150,230,200','214,170,255'];
+    const g=c.createRadialGradient(cx,cy,0,cx,cy,Math.hypot(w,h)*.9);g.addColorStop(0,'#0f192e');g.addColorStop(.38,'#080d18');g.addColorStop(1,'#04060a');c.fillStyle=g;c.fillRect(0,0,w,h);
+    c.save();c.translate(cx,cy);c.rotate(-.3);c.lineCap='round';let i=0;
+    for(let r=r0;r<far;r*=1.3,i++){const a=Math.max(.1,.36-.03*i),ph=i*2.4+t*.22/Math.pow(r/r0,1.5),col=C[i%C.length];
+      c.beginPath();c.ellipse(0,0,r,r*q,0,0,TAU);c.strokeStyle='rgba(150,186,255,'+a+')';c.lineWidth=i%3?.6:1.1;c.stroke();
+      c.beginPath();c.ellipse(0,0,r,r*q,0,ph-.2,ph);c.strokeStyle='rgba('+col+',.5)';c.lineWidth=1.5;c.stroke();
+      c.beginPath();c.arc(Math.cos(ph)*r,Math.sin(ph)*r*q,2+(i*7%4)*.8,0,TAU);c.fillStyle='rgba('+col+',.95)';c.fill()}
+    c.restore();if(M&&M.veil){c.imageSmoothingEnabled=true;c.drawImage(M.veil,0,0,w,h)}}
+  function scene(c,w,h,t,kind,M){if(UI.spoX!==false){spoScene(c,w,h,t,M);return}if(!KIND[kind]){sciAboutDraw(c,w,h,t,kind,M);return}const g=prep(),p=KIND[kind],b=BS[p.b],k=clamp(Math.min(w/780,h/720),.7,1.1),R=p.R*k,[cx,cy]=p.pos(w,h,k);
     const gr=c.createRadialGradient(w/2,h*.417,0,w/2,h*.417,560*Math.max(w/780,h/720));gr.addColorStop(0,'#0b1322');gr.addColorStop(.6,'#060910');gr.addColorStop(1,'#04060a');c.fillStyle=gr;c.fillRect(0,0,w,h);
     const spin=p.lon*D+t*TAU/240,V=viewMatrix(p,spin),MB=g.MB;/* the Earth turns eastward, once in 240 s here */
     const A=mul(V,[MB[0][0],MB[1][0],MB[2][0],MB[0][1],MB[1][1],MB[2][1],MB[0][2],MB[1][2],MB[2][2]]);/* magnetic frame to view */
@@ -63189,6 +63199,261 @@ function ibxInit(){if(!IBX.on()||document.getElementById('ibxBar'))return;ibxCss
   addEventListener('keydown',e=>{IBX.key=e.key==='Enter'},true);addEventListener('pointerdown',()=>{IBX.key=0},true)}
 try{ibxInit()}catch(e){console.warn('task IBX',e)}
 /* ===== end task IBX ===== */
+/* ===== task SFB (Ilja, 12 Dec 2026): Settings rebuilt. One fixed-size window, ten tabs with sub-pages instead of scrolling, a "Removed" drawer
+   at the bottom of every tab (what was taken out; each item can be brought back), the app's design language (light-engine keys, sunk-in screens,
+   textured plates), glass only behind the side rail. Every control keeps its id and its code: the cards stay in their old sections (search,
+   Reset this page, ST5.go and the quick routes keep working), this layer only decides which cards a sub-page shows and how the window looks.
+   UI.sfbX=false brings the old Settings window back (after a reload). ===== */
+const SFB={done:false,tab:'general',sub:{},
+ I:{general:'<path d="M4 5h7M15 5h1M4 10h2M10 10h6M4 15h9"/><circle cx="13" cy="5" r="1.8"/><circle cx="8" cy="10" r="1.8"/><circle cx="15" cy="15" r="1.8"/>',
+  look:'<path d="M10 3a7 7 0 1 0 0 14c1 0 1.5-.8 1.5-1.5s-.6-1.2-.6-2c0-.8.7-1.5 1.5-1.5H14a3 3 0 0 0 3-3c0-3.3-3.1-6-7-6z"/><circle cx="6.6" cy="9.6" r=".9" fill="currentColor"/><circle cx="9" cy="6.5" r=".9" fill="currentColor"/><circle cx="13" cy="7" r=".9" fill="currentColor"/>',
+  perf:'<path d="M3.5 14a6.5 6.5 0 1 1 13 0"/><path d="M10 14l3.2-4.6"/><circle cx="10" cy="14" r="1.2" fill="currentColor"/>',
+  keys:'<rect x="2" y="5.5" width="16" height="9.5" rx="2"/><path d="M5 8.6h1M8 8.6h1M11 8.6h1M14 8.6h1M6 12h8"/>',
+  arrange:'<rect x="2.5" y="4" width="8" height="3.4" rx="1"/><rect x="7" y="8.6" width="10" height="3.4" rx="1"/><rect x="4" y="13.2" width="6" height="3.4" rx="1"/><path d="M13 3v14"/>',
+  mixer:'<path d="M5 3v14M10 3v14M15 3v14"/><rect x="3.3" y="10" width="3.4" height="2.6" rx=".8"/><rect x="8.3" y="5.5" width="3.4" height="2.6" rx=".8"/><rect x="13.3" y="12" width="3.4" height="2.6" rx=".8"/>',
+  audio:'<path d="M3 12V8M6.5 15V5M10 13V7M13.5 16V4M17 11V9"/>',
+  record:'<circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.6" fill="currentColor"/>',
+  project:'<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H8l1.6 2h5.9A1.5 1.5 0 0 1 17 8.5v6A1.5 1.5 0 0 1 15.5 16h-11A1.5 1.5 0 0 1 3 14.5z"/>',
+  export:'<path d="M10 3v9M6.5 8.5L10 12l3.5-3.5M4 15.5h12"/>'},
+ /* id, name, colour, sub-pages: [id, name, old section, cards ('*' = every card of the section not named by another sub-page)] */
+ T:[['general','General','#c9ced8',[['start','Start and help','general',['h:Help while you work','h:Closing projects','h:About','h:Performance']],['routes','Quick routes','general',['#st16Rt']],['backup','Backup','general',['#st7Bk','#st18Fx']]]],
+  ['look','Look','#ff7fb8',[['theme','Theme','appearance',['.stfsc','#tmBox','#lfPhCard']],['glass','Glass','appearance',['.st5sec']],['layout','Layout','appearance',['.stfl']],['colours','Colours','appearance','*']]],
+  ['perf','Performance','#3ecf8e',[['perf','Performance','perf','*']]],
+  ['keys','Shortcuts','#f59ad0',[['keys','Shortcuts','keys','*']]],
+  ['arrange','Arrange','#b583ff',[['zoom','Zoom and scroll','nav',['h:Zoom style','.st5zs']],['playhead','Playhead','nav','*'],['editing','Editing','editing','*']]],
+  ['mixer','Mixer','#38d6c4',[['mixer','Mixer','mixer',['#st5Mx','h:Mixer']],['meters','Level meters','mixer','*']]],
+  ['audio','Audio','#6fb1ff',[['devices','Devices','audio',['#st11Dev','#st10Now','#st13Safe','#sfbMon']],['engine','Engine','audio','*'],['dac','Interface and DAC','dac','*']]],
+  ['record','Record and MIDI','#ff6b6b',[['rec','Recording','recording','*'],['midi','Controllers','midi','*']]],
+  ['project','Project','#ffa24a',[['file','File','files',['h:Current project','h:Autosave','h:Inside a .421 file','h:Where files are saved']],['song','Song','files','*']]],
+  ['export','Export','#ffd15c',[['export','Export','export','*']]]],
+ /* what was taken out: key, tab, name, why, selector(s). UI.sfbBack[key]=1 brings one back. */
+ R:[['genPerf','general','Performance link card','It only pointed at the Performance tab, which is one click away in the side rail.','general|h:Performance'],
+  ['genDev','general','Developer: measure scrolling and automation drawing','Measuring tools for building the app, not settings. They also run from the performance report.','general|#gvDev,#lfRow'],
+  ['lookLinks','look','Picture buttons to Playhead look and Fader design','Two links to other tabs; the tabs are in the side rail (Arrange > Playhead, Mixer > Mixer).','appearance|#lfPhCard'],
+  ['edPr','arrange','Piano roll note','A text card without any setting: the piano roll keeps its options in its own header.','editing|#st5Pr'],
+  ['mxDoor','mixer','"The mixer" link card','Two buttons that close Settings and open the mixer; the mixer has its own button in the transport bar.','mixer|#st5Mx'],
+  ['dacExcl','audio','Exclusive use of the DAC','An explanation of something the app cannot do, not a setting.','dac|hh:Exclusive use of the DAC'],
+  ['recIn','record','Inputs link card','It only pointed at Audio > Interface and DAC.','recording|#st5In'],
+  ['recLat','record','Latency link card','It only pointed at Audio > Engine.','recording|#st5Lat'],
+  ['recCtl','record','MIDI controllers link card','The controllers are now the second page of this tab.','recording|#st5Ctl'],
+  ['prjIn','project','Inside a .421 file','An explanation, not a setting.','files|h:Inside a .421 file'],
+  ['prjWhere','project','Where files are saved','An explanation, not a setting.','files|h:Where files are saved'],
+  ['expLink','export','Link to Project','A line that only pointed at the Project tab.','export|.pmlink']],
+ on(){return UI.sfbX!==false},
+ open(){openSettings()},go(t,s){ST5.go(t,s)},back(){return UI.sfbBack||{}},
+ sec(pg){return document.querySelector('#setBody>section[data-page="'+pg+'"]')},
+ find(pg,sel){const s=SFB.sec(pg);if(!s)return[];if(sel.startsWith('hh:')){const t=sel.slice(3),o=[];for(const h of s.querySelectorAll('h4'))if(h.textContent.trim().startsWith(t)){o.push(h);if(h.nextElementSibling)o.push(h.nextElementSibling)}return o}if(sel.startsWith('h:')){const t=sel.slice(2);return[...s.children].filter(c=>{const h=c.querySelector('h4');return h&&h.textContent.trim().startsWith(t)})}
+  return[...s.querySelectorAll(sel)]},
+ tabOf(id){return SFB.T.find(t=>t[0]===id)},
+ /* which tab and sub-page shows this card of an old section */
+ where(pg,card){for(const t of SFB.T)for(const s of t[3])if(s[2]===pg&&(!card||card.dataset.sfbS===t[0]+'.'+s[0]))return[t[0],s[0]];for(const t of SFB.T)for(const s of t[3])if(s[2]===pg)return[t[0],s[0]];return null},
+ build(){if(SFB.done||!SFB.on())return;const set=document.getElementById('set'),nav=document.getElementById('setNav'),body=document.getElementById('setBody'),grid=set&&set.querySelector('.setgrid');
+  if(!set||!nav||!body||!grid||typeof ST5!=='object'||!ST5.done)return;SFB.done=true;set.classList.add('sfb');const sh=set.querySelector('.setw');sh.style.width='';sh.style.height='';
+  /* Monitoring (balance, mono, swap) and Protection (the safety limiter) leave the long DAC page for a card on Audio > Devices */
+  try{const A=SFB.sec('audio'),mg=document.getElementById('ifdMonG'),pr=SFB.find('dac','h:Protection')[0];if(A&&(mg||pr)){const c=document.createElement('div');c.className='sbox';c.id='sfbMon';c.innerHTML='<h4>Monitoring and protection</h4>';
+    if(mg){const h=mg.previousElementSibling;if(h&&h.tagName==='H4')h.remove();c.appendChild(mg)}if(pr){const h=pr.querySelector('h4');if(h)h.remove();while(pr.firstChild)c.appendChild(pr.firstChild);pr.remove()}A.appendChild(c)}}catch(e){}
+  SFB.assign();
+  /* the side rail */
+  const ic=k=>'<i class="sfbI"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+SFB.I[k]+'</svg></i>';
+  const rail=document.createElement('div');rail.id='sfbRail';rail.setAttribute('role','tablist');rail.innerHTML=SFB.T.map(t=>'<button type="button" role="tab" class="sfbN" data-sfb="'+t[0]+'" style="--sfc:'+t[2]+'">'+ic(t[0])+'<span>'+t[1]+'</span></button>').join('');
+  const atom=nav.querySelector('.navAtom');atom?atom.before(rail):nav.appendChild(rail);
+  /* the page head: title, sub-pages, reset */
+  const head=document.createElement('div');head.id='sfbHead';head.innerHTML='<b id="sfbT"></b><div id="sfbSub" role="tablist"></div><span id="sfbHr"></span>';grid.insertBefore(head,body);
+  try{const tp=body.querySelector('.scTop');if(tp)head.insertBefore(tp,head.querySelector('#sfbHr'))}catch(e){}
+  try{const rs=document.getElementById('st7Pg');if(rs)head.querySelector('#sfbHr').appendChild(rs)}catch(e){}
+  /* the Removed drawer */
+  const dr=document.createElement('div');dr.id='sfbRm';dr.innerHTML='<button type="button" id="sfbRmB" aria-expanded="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Removed from this tab</span><em id="sfbRmN"></em></button><div id="sfbRmL" hidden></div>';
+  body.after(dr);
+  {const pl=document.createElement('div');pl.id='sfbPlate';sh.prepend(pl)}
+  try{const rst=document.getElementById('genReset');if(rst)nav.appendChild(rst)}catch(e){}
+  body.addEventListener('click',e=>{const q=e.target.closest('.sfbQ');if(q){q.parentNode.classList.toggle('sfbHintOn');e.preventDefault();e.stopPropagation()}});
+  rail.addEventListener('click',e=>{const b=e.target.closest('[data-sfb]');if(b)SFB.show(b.dataset.sfb)});
+  head.addEventListener('click',e=>{const k=e.target.closest('[data-sfbkg]');if(k){SFB.kg=+k.dataset.sfbkg;SFB.keys();document.getElementById('setBody').scrollTop=0;return}const b=e.target.closest('[data-sfbs]');if(b)SFB.show(SFB.tab,b.dataset.sfbs)});
+  dr.addEventListener('click',e=>{if(e.target.closest('#sfbRmB')){const l=document.getElementById('sfbRmL'),o=l.hidden;l.hidden=!o;document.getElementById('sfbRmB').setAttribute('aria-expanded',o?'true':'false');dr.classList.toggle('open',o);SFB.lit();return}
+   const b=e.target.closest('[data-sfbk]');if(b){UI.sfbBack=UI.sfbBack||{};if(UI.sfbBack[b.dataset.sfbk])delete UI.sfbBack[b.dataset.sfbk];else UI.sfbBack[b.dataset.sfbk]=1;try{saveUI()}catch(x){}SFB.gone();SFB.drawer();SFB.lit()}});
+  /* the old doors keep working: ST5.show / ST5.go land on the right tab and sub-page */
+  const _sh=ST5.show;ST5.show=function(t,quiet){const r=_sh.apply(this,arguments);try{if(!SFB.busy){const w=SFB.where(ST5.cur);if(w){const cur=SFB.tabOf(SFB.tab),keep=cur&&cur[3].find(s=>s[0]===SFB.sub[SFB.tab]&&s[2]===ST5.cur);SFB.paint(keep?SFB.tab:w[0],keep?keep[0]:w[1])}}}catch(e){}return r};
+  const _go=ST5.go;ST5.go=function(t,sel){const r=_go.apply(this,arguments);try{let el=null;if(sel)el=typeof sel==='string'?document.querySelector(sel):sel;if(!el&&ST5A[t])el=document.querySelector(ST5A[t][1]);const c=el&&el.closest('#setBody>section>*');if(c&&c.dataset.sfbS){const[a,b]=c.dataset.sfbS.split('.');SFB.show(a,b)}}catch(e){}return r};
+  SFB.gone();
+  try{if(window.LSP_HOOKS&&LSP_HOOKS.room){LSP_HOOKS.material('#set.sfb .setw','matte');LSP_HOOKS.relief('#set.sfb .sbox,#set.sfb #st5Strip,#set.sfb .setsrch',-2);LSP_HOOKS.relief('#set.sfb .sfbN,#set.sfb .sfbS',2.5);
+    LSP_HOOKS.room({sel:'#set.sfb .setw',lit:'#set.sfb .sfbN.on,#set.sfb .sfbS.on,#set.sfb #setDone',own:true,matte:true})}}catch(e){}
+  const w=SFB.where(ST5.cur)||['general','start'];SFB.show(w[0],SFB.sub[w[0]]||w[1])},
+ /* every card learns its sub-page (again on every open: other blocks add their cards late) */
+ assign(){for(const t of SFB.T){for(const s of t[3])if(s[3]!=='*')for(const q of s[3])for(const el of SFB.find(s[2],q)){const c=el.parentNode===SFB.sec(s[2])?el:el.closest('#setBody>section>*');if(c&&!c.dataset.sfbS)c.dataset.sfbS=t[0]+'.'+s[0]}}
+  for(const t of SFB.T){for(const s of t[3])if(s[3]==='*'){const S=SFB.sec(s[2]);if(S)for(const c of S.children)if(!c.dataset.sfbS)c.dataset.sfbS=t[0]+'.'+s[0]}}},
+ /* long explanations fold behind a small ? on their card */
+ hints(){for(const c of document.querySelectorAll('#setBody .sbox,#setBody .pmhero')){if(c.querySelector(':scope>.sfbQ'))continue;if(!c.querySelector('p.hint,.glnote'))continue;if(c.querySelector('.sbox'))continue;const b=document.createElement('button');b.type='button';b.className='sfbQ';b.textContent='?';b.title='Show or hide the explanation';b.setAttribute('aria-label','Explanation');c.prepend(b)}},
+ gone(){const bk=UI.sfbBack||{};for(const[k,,, ,q]of SFB.R){const[pg,sel]=q.split('|');for(const el of SFB.find(pg,sel))el.classList.toggle('sfbGone',!bk[k])}},
+ drawer(){const L=SFB.R.filter(r=>r[1]===SFB.tab),bk=UI.sfbBack||{},dr=document.getElementById('sfbRm');if(!dr)return;dr.hidden=!L.length;
+  document.getElementById('sfbRmN').textContent=L.length?String(L.length):'';
+  document.getElementById('sfbRmL').innerHTML=L.map(r=>'<div class="sfbRi'+(bk[r[0]]?' back':'')+'"><span><b>'+esc(r[2])+'</b><small>'+esc(r[3])+'</small></span><button type="button" data-sfbk="'+r[0]+'" aria-pressed="'+(bk[r[0]]?'true':'false')+'">'+(bk[r[0]]?'Back in the tab':'Bring back')+'</button></div>').join('')},
+ paint(tab,sub){const t=SFB.tabOf(tab);if(!t)return;const s=t[3].find(x=>x[0]===sub)||t[3][0];SFB.tab=tab;SFB.sub[tab]=s[0];const set=document.getElementById('set');set.dataset.sfbTab=tab;set.dataset.sfbSub=s[0];set.style.setProperty('--sfc',t[2]);
+  for(const b of document.querySelectorAll('#sfbRail .sfbN')){const on=b.dataset.sfb===tab;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false')}
+  document.getElementById('sfbT').textContent=t[1];
+  document.getElementById('sfbSub').innerHTML=t[3].length>1?t[3].map(x=>'<button type="button" role="tab" class="sfbS'+(x[0]===s[0]?' on':'')+'" data-sfbs="'+x[0]+'" aria-selected="'+(x[0]===s[0])+'">'+x[1]+'</button>').join(''):'';
+  SFB.assign();SFB.gone();SFB.hints();const S=SFB.sec(s[2]),key=tab+'.'+s[0];if(S)for(const c of S.children)c.classList.toggle('sfbOff',!!c.dataset.sfbS&&c.dataset.sfbS!==key);
+  try{if(tab==='keys')scRender();else if(s[0]==='playhead')phPrevRun()}catch(e){}
+  const body=document.getElementById('setBody');if(body)body.scrollTop=0;SFB.drawer();SFB.lit()},
+ /* Shortcuts: one page at a time (chips in the page head; a long group is cut into pages of 32); a search shows every group that matches */
+ keys(){const box=document.getElementById('scBody'),sub=document.getElementById('sfbSub');if(!box||!sub||SFB.tab!=='keys')return;const gs=[...box.querySelectorAll('.scg')],q=(document.getElementById('scQ')||{}).value||'',N=32,P=[];
+  gs.forEach((g,gi)=>{const n=g.querySelectorAll('.scr').length,k=Math.max(1,Math.ceil(n/N));for(let i=0;i<k;i++)P.push([gi,i,k,Math.min(N,n-i*N)])});
+  if(SFB.kg==null||SFB.kg>=P.length)SFB.kg=0;const all=!!q.trim(),cur=P[SFB.kg]||[0,0,1];box.classList.toggle('sfbAll',all);
+  gs.forEach((g,gi)=>{g.classList.toggle('sfbOff',!all&&gi!==cur[0]);[...g.querySelectorAll('.scr')].forEach((r,ri)=>r.classList.toggle('sfbOff',!all&&gi===cur[0]&&Math.floor(ri/N)!==cur[1]))});
+  sub.innerHTML=all?'':P.map((p,i)=>{const g=gs[p[0]],b=g.querySelector('.sch b');return'<button type="button" class="sfbS sfbK'+(i===SFB.kg?' on':'')+'" data-sfbkg="'+i+'" style="--sfc:'+(g.style.getPropertyValue('--c')||'#f59ad0')+'">'+esc(b?b.textContent:'')+(p[2]>1?' '+(p[1]+1):'')+'<em>'+p[3]+'</em></button>'}).join('');SFB.lit()},
+ show(tab,sub){const t=SFB.tabOf(tab);if(!t)return;const s=t[3].find(x=>x[0]===(sub||SFB.sub[tab]))||t[3][0];SFB.busy=true;try{ST5.show(s[2])}finally{SFB.busy=false}SFB.paint(tab,s[0])},
+ lit(){try{window.LSP_HOOKS&&LSP_HOOKS.touch&&LSP_HOOKS.touch()}catch(e){}}};
+{const _o=openSettings;openSettings=function(){const r=_o.apply(this,arguments);try{if(SFB.done)SFB.paint(SFB.tab,SFB.sub[SFB.tab]);else SFB.build()}catch(e){console.error('task SFB',e)}return r}}
+{const _r=scRender;scRender=function(){const r=_r.apply(this,arguments);try{if(SFB.done)SFB.keys()}catch(e){}return r}}
+/* the glass engine frosts only the side rail of the new Settings window (about a fifth of it), not the whole sheet */
+{const _gc=glfCands;glfCands=function(n){const L=_gc.apply(this,arguments);try{if(SFB.done&&UI.sfbGl!==false){const sh=document.querySelector('#set.sfb>.sheet'),nv=document.getElementById('setNav');if(sh&&nv)for(const c of L)if(c[0]===sh)c[0]=nv}}catch(e){}return L}}
+window.SFB=SFB;
+{const st=document.createElement('style');st.id='sfbCss';st.textContent=`
+/* task SFB: the rebuilt Settings window */
+#set.sfb .setw{--sfk:#14161b;--sfw:#0b0c10;--sfl:rgba(255,255,255,.075);width:min(1180px,96vw)!important;height:min(760px,94vh)!important;min-width:0;min-height:0;max-width:none;resize:none!important;display:grid!important;grid-template-columns:232px minmax(0,1fr)!important;grid-template-rows:auto auto minmax(0,1fr) auto auto!important;padding:0;border-radius:18px;overflow:clip!important;background:none!important;border:1px solid rgba(255,255,255,.13)}
+#set.sfb .setw>.rzh,#set.sfb .setw>.sh,#set.sfb #st5Head,#set.sfb #setNav>button[data-tab],#set.sfb #setNav>.navh,#set.sfb .sfbGone,#set.sfb .sfbOff,#set.sfb .setsf .setsep,#set.sfb .setsf>span{display:none!important}
+#set.sfb .setgrid{display:contents!important}
+/* the side rail: the only glass in the window */
+#set.sfb #setNav{grid-row:1/6;grid-column:1;min-width:0;display:flex;flex-direction:column;gap:0;padding:12px 10px 10px;border:0;border-right:1px solid rgba(255,255,255,.1);border-radius:18px 0 0 18px;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));overflow:hidden}
+#set.sfb .setsrch{margin:0 0 10px;height:32px;border-radius:9px;background:var(--sfw);border:1px solid rgba(0,0,0,.6)}
+#set.sfb #sfbRail{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;overflow:hidden}
+#set.sfb .sfbN{display:flex;align-items:center;gap:10px;flex:0 1 38px;min-height:28px;padding:0 10px 0 7px;border-radius:10px;border:1px solid rgba(255,255,255,.07);background:linear-gradient(180deg,#22252d,#1a1c23);color:#c9cdd8;font:var(--fw5,500) 13px/1 var(--ffu,Inter,sans-serif);text-align:left;cursor:pointer}
+#set.sfb .sfbN .sfbI{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:color-mix(in srgb,var(--sfc) 16%,#0c0d11);color:var(--sfc);font-style:normal}
+#set.sfb .sfbN .sfbI svg{width:16px;height:16px}
+#set.sfb .sfbN:hover{color:#fff;border-color:rgba(255,255,255,.16)}
+#set.sfb .sfbN.on{color:#0c0d11;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--sfc) 88%,#fff),var(--sfc));border-color:color-mix(in srgb,var(--sfc) 60%,#fff)}
+#set.sfb .sfbN.on .sfbI{background:rgba(0,0,0,.2);color:#0c0d11}
+#set.sfb #setNav .navAtom{margin-top:10px;flex:none!important}
+/* the plate on the right: solid, textured */
+#set.sfb #st5Strip,#set.sfb #sfbHead,#set.sfb #setBody,#set.sfb #sfbRm{grid-column:2}
+#set.sfb #sfbPlate{grid-column:2;grid-row:1/6;z-index:-1;border-left:1px solid rgba(0,0,0,.55);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,#191b21,#121419 55%,#101116)}
+#set.sfb #st5Strip{grid-row:1;grid-column:2;display:flex;flex-wrap:nowrap;gap:0;margin:12px 52px 0 16px;padding:0;border:1px solid rgba(0,0,0,.7);border-radius:9px;background:var(--sfw);overflow:hidden}
+#set.sfb #st5Strip button{flex:1 1 0;min-width:0;height:30px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 8px;border:0;border-right:1px solid rgba(255,255,255,.06);border-radius:0;background:none;white-space:nowrap;overflow:hidden}
+#set.sfb #st5Strip button:last-child{border-right:0}
+#set.sfb #setX{position:absolute;top:12px;right:14px;z-index:3;width:30px;height:30px;border-radius:9px}
+#set.sfb #sfbHead{grid-row:2;display:flex;align-items:center;gap:14px;padding:12px 16px 10px;min-height:54px}
+#set.sfb #sfbT{font:var(--fw7,700) 19px/1 var(--ffu,Inter,sans-serif);letter-spacing:-.01em;color:#f1f3f7;white-space:nowrap}
+#set.sfb #sfbT::before{content:"";display:inline-block;width:9px;height:9px;margin:0 9px 1px 0;border-radius:50%;background:var(--sfc)}
+#set.sfb #sfbSub{display:flex;gap:0;margin-left:4px}
+#set.sfb .sfbS{height:30px;padding:0 14px;border:1px solid rgba(255,255,255,.09);border-left-width:0;border-radius:0;background:linear-gradient(180deg,#23262e,#1b1d24);color:#b9bdc9;font:var(--fw5,500) 12.5px/1 var(--ffu,Inter,sans-serif);cursor:pointer;white-space:nowrap}
+#set.sfb .sfbS:first-child{border-left-width:1px;border-radius:9px 0 0 9px}#set.sfb .sfbS:last-child{border-radius:0 9px 9px 0}
+#set.sfb .sfbS:hover{color:#fff}
+#set.sfb .sfbS.on{color:#0c0d11;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--sfc) 88%,#fff),var(--sfc));border-color:color-mix(in srgb,var(--sfc) 60%,#fff)}
+#set.sfb #sfbHr{margin-left:auto;display:flex}
+#set.sfb #setBody{grid-row:3;padding:2px 16px 10px;overflow:auto;scrollbar-width:thin;min-height:0}
+#set.sfb #setBody>section:not([hidden]){display:block;columns:2;column-gap:12px}
+#set.sfb #setBody>section>*{break-inside:avoid;margin:0 0 10px}
+#set.sfb #setBody>section>.st5w,#set.sfb[data-sfb-tab="perf"] #setBody>section>.pmhero:first-child{column-span:all}
+/* cards are screens sunk into the plate */
+#set.sfb .sbox{background:var(--sfw)!important;border:1px solid rgba(0,0,0,.65)!important;border-bottom-color:rgba(255,255,255,.07)!important;border-radius:12px;padding:9px 14px 10px}
+#set.sfb .sbox>h4:first-child,#set.sfb .sbox h4{margin:2px 0 8px;font:var(--fw6,600) 10.5px/1.2 var(--ffu,Inter,sans-serif);letter-spacing:.09em;text-transform:uppercase;color:color-mix(in srgb,var(--sfc) 70%,#aeb3c0)}
+/* the Removed drawer */
+#set.sfb #sfbRm{margin:0 16px;border-top:1px solid var(--sfl)}
+#set.sfb #sfbRm[hidden]{display:none}
+#set.sfb #sfbRmB{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 2px;border:0;background:none;color:#8a8f9d;font:var(--fw5,500) 12px/1 var(--ffu,Inter,sans-serif);cursor:pointer}
+#set.sfb #sfbRmB svg{width:12px;height:12px;transform:rotate(180deg)}#set.sfb #sfbRm.open #sfbRmB svg{transform:none}
+#set.sfb #sfbRmB:hover{color:#d5d8e0}
+#set.sfb #sfbRmN{font-style:normal;min-width:18px;height:16px;padding:0 5px;border-radius:8px;background:rgba(255,255,255,.09);color:#c3c7d1;font-size:11px;line-height:16px;text-align:center}
+#set.sfb #sfbRmL{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:2px 0 10px;max-height:170px;overflow:auto}
+#set.sfb #sfbRmL[hidden]{display:none}
+#set.sfb .sfbRi{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 11px;border-radius:10px;background:var(--sfw);border:1px solid rgba(0,0,0,.6)}
+#set.sfb .sfbRi span{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#set.sfb .sfbRi b{font:var(--fw6,600) 12px/1.2 var(--ffu,Inter,sans-serif);color:#d9dce4}
+#set.sfb .sfbRi small{font:11px/1.3 var(--ffu,Inter,sans-serif);color:#8f94a3}
+#set.sfb .sfbRi button{flex:none;height:26px;padding:0 10px;border-radius:8px;font-size:11.5px;white-space:nowrap}
+#set.sfb .sfbRi.back button{background:linear-gradient(180deg,#58dca4,#3ecf8e);color:#07130d;border-color:#8ff0c4}
+/* the foot */
+#set.sfb .setw>.setsf{display:contents!important}
+#set.sfb #setNav>.setrst{display:flex;align-items:center;justify-content:center;gap:7px;flex:none;margin:10px 0 0;height:30px;border-radius:9px;background:rgba(229,72,77,.1);border:1px solid rgba(255,90,90,.4);color:#ff9a9a;font-weight:var(--fw6,600)}
+#set.sfb .setsf #setDone{grid-row:5;grid-column:2;justify-self:end;margin:8px 16px 10px;min-width:92px;height:30px}
+#set.sfb #sfbRm{grid-row:4}
+/* controls: keys, switches, rows */
+#set.sfb #setBody{color:#cfd3dc;font-size:12.5px}
+#set.sfb #setBody p.hint,#set.sfb #setBody .glnote,#set.sfb #setBody small.st19n{display:none}
+#set.sfb #setBody .sfbHintOn p.hint,#set.sfb #setBody .sfbHintOn .glnote{display:block;margin:6px 0 2px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.04);color:#9aa0ae;font-size:11.5px;line-height:1.4}
+#set.sfb .sbox,#set.sfb .pmhero,#set.sfb .pmfps{position:relative}
+#set.sfb .sfbQ{position:absolute;top:7px;right:8px;width:18px;height:18px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#8d93a2;font:600 11px/1 var(--ffu,Inter,sans-serif);cursor:pointer;z-index:1}
+#set.sfb .sfbQ:hover,#set.sfb .sfbHintOn>.sfbQ{color:#0c0d11;background:var(--sfc);border-color:transparent}
+#set.sfb #setBody label.chk{display:flex;align-items:center;gap:9px;min-height:28px;margin:0 0 4px;padding:2px 9px 2px 6px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);line-height:1.25;cursor:pointer}
+#set.sfb #setBody label.chk:hover{background:rgba(255,255,255,.06)}
+#set.sfb #setBody input[type=checkbox]:not(.sfbRaw){appearance:none;-webkit-appearance:none;flex:none;position:relative;width:28px;height:16px;margin:0;border-radius:8px;background:#23262e;border:1px solid rgba(255,255,255,.13);cursor:pointer;accent-color:auto}
+#set.sfb #setBody input[type=checkbox]:not(.sfbRaw)::before{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#7d8392;transition:transform .1s}
+#set.sfb #setBody input[type=checkbox]:not(.sfbRaw):checked{background:var(--sfc);border-color:color-mix(in srgb,var(--sfc) 60%,#fff)}
+#set.sfb #setBody input[type=checkbox]:not(.sfbRaw):checked::before{transform:translateX(12px);background:#0c0d11}
+#set.sfb #setBody .bpsw input[type=checkbox]{appearance:auto;width:auto;height:auto}
+#set.sfb #setBody .sbox button:not(.sfbQ):not(.on):not(.pri):not([aria-pressed="true"]),#set.sfb #setBody select{border-radius:8px}
+#set.sfb #setBody select{min-height:26px;background-color:#1d2027;border:1px solid rgba(255,255,255,.1);color:#dfe2ea}
+/* Mixer */
+#set.sfb #mxsSet{columns:3;column-gap:22px;border:0;padding:0;background:none}
+#set.sfb #mxsSet h5{margin:0 0 6px;break-after:avoid;color:#8a90a0}
+#set.sfb #mxsSet .mxsg{display:block;break-inside:avoid;margin:0 0 10px}
+#set.sfb #mxsSet .mxst{width:auto;min-height:28px;margin:0 0 4px;padding:2px 8px 2px 4px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06)}
+#set.sfb #mxsSet .mxsr{break-inside:avoid;grid-template-columns:22px 82px 1fr 46px;margin:0 0 6px}
+#set.sfb #mxsSet .fdsel{break-inside:avoid}
+/* Theme */
+#set.sfb[data-sfb-sub="theme"] #setBody>section>.stfsc{column-span:all;display:flex;align-items:center;gap:16px;padding:6px 14px}
+#set.sfb[data-sfb-sub="theme"] .stfsc>h4{margin:0;white-space:nowrap}
+#set.sfb[data-sfb-sub="theme"] .stfsc .scalecard{flex:1}
+#set.sfb .tmgrid{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 10px}
+#set.sfb .tmgrid>#tmCards,#set.sfb .tmgrid>#dawPres{display:contents}
+#set.sfb #tmBox label.chk{display:inline-flex;margin:8px 8px 0 0}
+#set.sfb #tmBox .xtthrow{display:inline-flex;vertical-align:middle;margin:8px 0 0}
+/* Shortcuts */
+#set.sfb[data-sfb-tab="keys"] #sfbHead{flex-wrap:wrap;row-gap:8px}
+#set.sfb[data-sfb-tab="keys"] #sfbSub{order:3;flex:1 0 100%;margin:0;flex-wrap:wrap;gap:5px}
+#set.sfb .sfbK{height:26px;padding:0 9px;border-radius:8px!important;border-left-width:1px;font-size:11.5px;display:flex;align-items:center;gap:6px}
+#set.sfb .sfbK::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--sfc)}
+#set.sfb .sfbK.on::before{background:#0c0d11}
+#set.sfb .sfbK em{font-style:normal;opacity:.6;font-size:10.5px}
+#set.sfb #setBody>section[data-page="keys"]:not([hidden]){columns:auto;display:flex;flex-direction:column;height:100%}
+#set.sfb #setBody>section[data-page="keys"]>*{margin:0 0 8px}
+#set.sfb .scTop{position:static!important;display:flex;align-items:center;gap:10px;width:auto;padding:0;background:none;border:0;box-shadow:none}
+#set.sfb .scTop #scQ{flex:1;height:30px;border-radius:9px;background:var(--sfw);border:1px solid rgba(0,0,0,.6);padding:0 12px;color:#e8eaf0}
+#set.sfb #scCount{display:block!important;margin:0 0 6px;color:#8a90a0;font-size:11.5px}
+#set.sfb #scBody .scg{background:var(--sfw);border:1px solid rgba(0,0,0,.65);border-bottom-color:rgba(255,255,255,.07);border-radius:12px;padding:8px 10px;margin:0 0 10px;columns:3;column-gap:16px}
+#set.sfb #scBody:not(.sfbAll) .scg .sch{display:none}
+#set.sfb #scBody .scg .sch{column-span:all}
+#set.sfb #scBody .scr{break-inside:avoid;min-height:27px;padding:1px 2px;font-size:12px}
+#set.sfb #scBody .scr .scc,#set.sfb #scBody .scr .scx0:last-child{display:none}
+#set.sfb #scBody .scr:hover .scc{display:inline-flex}
+#set.sfb #scCount{display:none!important}
+#set.sfb #scBody .scl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Export */
+#set.sfb #setBody>section[data-page="export"]>.sbox{column-span:all;columns:3;column-gap:22px}
+#set.sfb #setBody>section[data-page="export"]>.sbox>*{break-inside:avoid}
+#set.sfb #setBody>section[data-page="export"]>.sbox>h4:first-of-type{column-span:all}
+#set.sfb #setBody>section[data-page="export"] h4.sub{margin-top:6px;break-after:avoid}
+#set.sfb #setBody>section[data-page="export"] .exact{margin-top:10px}
+#set.sfb #exSeedH{display:none}
+/* Interface and DAC */
+#set.sfb #ifd{columns:3;column-gap:18px}
+#set.sfb #ifd>.ifdhead,#set.sfb #ifd>.ifdmode{column-span:all}
+#set.sfb #ifd>div:not([class]):not([id]){display:contents}
+#set.sfb #ifd h4{break-after:avoid;margin:8px 0 6px}
+#set.sfb #ifd .ifdg,#set.sfb #ifd .ifdchk,#set.sfb #ifd .qcard,#set.sfb #ifd .ifdprof,#set.sfb #ifd .sfbProt,#set.sfb #ifd #ifdBpSlot{break-inside:avoid}
+/* Quick routes */
+#set.sfb #st16Rt{column-span:all}
+#set.sfb #st16Rt label.chk{display:flex!important;padding-left:6px!important;text-indent:0!important;width:calc(50% - 6px);float:left;margin-right:6px;box-sizing:border-box}
+#set.sfb #st16Rt label.chk input{margin-right:0!important;vertical-align:0!important}
+#set.sfb #st16Rt label.chk small{margin-left:auto;text-align:right}
+#set.sfb #st16Rt::after{content:"";display:block;clear:both}
+#set.sfb #setNav>.setrst svg{width:14px;height:14px;flex:none}
+#set.sfb .scTop .scS{position:static!important;flex:1;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;margin:0;border-radius:9px;background:var(--sfw);border:1px solid rgba(0,0,0,.6);width:auto}
+#set.sfb .scTop .scS #scQ{flex:1;height:auto;border:0;background:none;padding:0}
+#set.sfb .scTop .scS svg{width:14px;height:14px;flex:none}
+#set.sfb[data-sfb-tab="keys"] #st5Strip{display:flex!important;visibility:visible}
+#set.sfb #scBody .scg{columns:2}
+#set.sfb #scBody .scr{display:grid!important;grid-template-columns:24px minmax(0,1fr) auto 20px!important;gap:8px;align-items:center}
+#set.sfb #scBody .scr .sck{justify-self:end;min-width:0;width:auto}
+#set.sfb #scBody .scr.sfbOff{display:none!important}
+#set.sfb #sfbHead>.scTop{display:none!important}
+#set.sfb[data-sfb-tab="keys"] #sfbHead>.scTop{display:flex!important;flex:1;margin:0 0 0 8px;min-width:0}
+#set.sfb[data-sfb-tab="keys"] #sfbHr{margin-left:0}
+#set.sfb .scTop .scPreL span{display:none}
+#set.sfb #st5Strip button,#set.sfb #sfbRmB,#set.sfb .sfbQ,#set.sfb .scTop,#set.sfb .scTop .scS{box-shadow:none}
+/* the About window: no Design / Sound engine tab row for now (Ilja redoes those pages later) */
+.ab2dTabs{display:none!important}
+`;document.head.appendChild(st)}
+/* ===== end task SFB ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
