@@ -53,4 +53,19 @@ if '/*LGF-C*/' not in s:
   g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.fillStyle=on?'rgba(255,255,255,.07)':'rgba(255,255,255,.045)';g.beginPath();
   const b0=Math.floor((V.x+(xa-X0)/pp)/st)*st,b1=V.x+(xb+bh-X0)/pp;for(let b=b0,n=0;b<=b1&&n<4000;b+=st,n++){const x=X0+(b-V.x)*pp;g.moveTo(x-hw,TY);g.lineTo(x+hw,TY);g.lineTo(x+hw-bh,TY+bh);g.lineTo(x-hw-bh,TY+bh);g.closePath()}g.fill();g.restore()}"""+s[j:]
 
+if '/*LGF-D*/' not in s:
+    rep("{const bw=FBW();FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:AY+4,w:bw,h:13}:null}FBJ=null;","{FB=null}/* task LGF D: no Follow button, the mode shows in the playhead marker */FBJ=null;")
+    rep("FB=px>=X0-6&&px<=X0+arrW-4?{x:Math.min(px+P.w+4,X0+arrW-bw-2),y:AY+4,w:bw,h:13}:null;FBJ=null;","FB=null;FBJ=null;")
+    for a,b in [("FBJ={x:xx,y:AY+4,w:14,h:15,left};g.fillStyle='rgba(62,207,142,.85)';rr(g,xx,AY+4,14,15,3);","FBJ={x:xx,y:TY+10,w:14,h:15,left};g.fillStyle='rgba(62,207,142,.85)';rr(g,xx,TY+10,14,15,3);"),
+                ("g.moveTo(xx+3,AY+11.5);g.lineTo(xx+9.5,AY+7);g.lineTo(xx+9.5,AY+16)","g.moveTo(xx+3,TY+17.5);g.lineTo(xx+9.5,TY+13);g.lineTo(xx+9.5,TY+22)"),
+                ("g.moveTo(xx+11,AY+11.5);g.lineTo(xx+4.5,AY+7);g.lineTo(xx+4.5,AY+16)","g.moveTo(xx+11,TY+17.5);g.lineTo(xx+4.5,TY+13);g.lineTo(xx+4.5,TY+22)"),
+                ("if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:AY+4,w:14,h:15,left}}","if(!FB&&!(px>=X0-1&&px<=X0+arrW+2)){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:TY+10,w:14,h:15,left}}")]:
+        rep(a,b)
+    rep("if(!FB){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:TY+10,w:14,h:15,left};","if(!FB&&!(px>=X0-1&&px<=X0+arrW+2)){const left=px<X0,xx=left?X0+3:X0+arrW-17;FBJ={x:xx,y:TY+10,w:14,h:15,left};")
+    rep("UI.follow?1:0,fl?1:0,AY].join('|');","UI.follow?(UI.followMode||1):0,fl?1:0,AY].join('|');")
+    rep("g.fillStyle='rgba(225,228,236,.38)';g.fill();g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1;g.stroke();g.fillStyle=c;return}","g.fillStyle='rgba(225,228,236,.38)';g.fill();g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1;g.stroke();if(H>60)try{lgfPhGlyph(g,cx,y)}catch(e){}g.fillStyle=c;return}")
+    anchor='/*LGF-B-END*/'
+    i=s.index(anchor)+len(anchor)
+    s=s[:i]+'\n'+open(os.path.join(H,'lgf_d.js'),encoding='utf-8').read()+s[i:]
+
 open(p,'w',encoding='utf-8').write(s);print('ok')
