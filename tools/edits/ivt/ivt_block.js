@@ -49,6 +49,26 @@ ivtReg('pl_e',(I,w,h)=>{const P=plEnvPts(I,w,h);return[{id:'a',ro:1,x:P.ax,y:P.y
 ivtReg('pl_l',(I,w,h)=>[{id:'l',ro:1,x:w*.5,y:h*.58,c:PLC.l,tag:()=>'Rate '+I.lfo.toFixed(2)+' Hz · depth '+Math.round(I.lamt)+'%'}]);
 ivtReg('pl_a',(I,w,h)=>[{id:'m',ro:1,x:w-3,y:h-(h-16)*(1-I.morph),c:PLC.a,tag:()=>'A '+Math.round((1-I.morph)*100)+'% · detune '+Math.round(I.det)+' ct'}]);
 ivtReg('pl_b',(I,w,h)=>[{id:'m',ro:1,x:w-3,y:h-(h-16)*I.morph,c:PLC.b,tag:()=>'B '+Math.round(I.morph*100)+'% · detune '+Math.round(I.det)+' ct'}]);
+/* batch 2: Sub, Psy Bass, Growl. Their pictures lie full width behind the controls, so the handles use the same left part as the drawing */
+const ivtThumb=()=>typeof IBCTX!=='undefined'&&!!IBCTX,IVTM=new WeakMap();
+function ivtMemo(I,key,f){let m=IVTM.get(I);if(!m||m.k!==key){m={k:key,v:f()};IVTM.set(I,m)}return m.v}
+ivtReg('sbs_main',(I,w,h)=>{if(ivtThumb())return[];const g=k=>I[k]??SBSP[k][2],xr=I.kOpen!==false?Math.max(200,w-SBSW):w-34,x0=14,x1=xr-14,yb=h-22,wy1=Math.round(h*.33),sy0=wy1+24,X=f=>x0+Math.log(f/20)/Math.log(100)*(x1-x0),Y=d=>sy0+Math.min(1,Math.max(0,-d/60))*(yb-sy0),note=SBSN.get(I)??31,
+   S=ivtMemo(I,[note,I.oc||0,I.wv,...Object.keys(SBSP).map(k=>I[k]??'')].join('|'),()=>sbsSpec(I,note)),o=[],AC='#b8f24a';
+  for(const k of[2,3]){const f=k*S.f;if(f>2000||k>S.n&&0)continue;const m=k<=S.n?Math.hypot(S.a[k],S.b[k]):0,key='h'+k,v0=g(key);o.push({id:key,x:X(f),y:m>1e-3?Y(20*Math.log10(m)):yb-5,c:AC,tag:()=>(k===2?'2nd':'3rd')+' overtone '+Math.round(g(key))+'%',set:(I,x,y,dx,dy)=>{I[key]=clamp(v0-dy/(yb-sy0)*140,0,100)}})}
+  {const c=g('cut');o.push({id:'cut',x:c>=19500?x1:X(clamp(c,20,2000)),y:sy0,c:'#ffd27a',tag:()=>g('cut')>=19500?'Low pass open':'Low pass '+ivtHz(g('cut')),set:(I,x)=>{I.cut=x>=x1-3?20000:clamp(20*Math.pow(100,(x-x0)/(x1-x0)),40,20000)}})}
+  if(I.rt!==false)o.push({id:'ph',x:x0+(x1-x0)*((((I.ph??0)%360)+360)%360)/360,y:wy1-5,c:'#fff',tag:()=>'Start '+Math.round(g('ph'))+'°',set:(I,x)=>{I.ph=clamp(Math.round((x-x0)/(x1-x0)*360),0,360)}});
+  return o});
+ivtReg('psb_main',(I,w,h)=>{if(ivtThumb())return[];const g=k=>I[k]??PSBP[k][2],xr=I.kOpen!==false?Math.max(200,w-PSBW):w-34,x0=14,x1=xr-14,wy1=Math.round(h*.6),sy0=wy1+20,yb=h-20,bpm=Math.round((S.bpm||145)*100)/100,R=psbNote(I,PSBN.get(I)??33,bpm),P=R.P,beat=R.spb,t0=-beat*.04,t1=beat*1.04,X=t=>x0+(t-t0)/(t1-t0)*(x1-x0),o=[];
+  const pdv=I.pon?P.pdv:4,stp=beat/pdv;let lst=-1;for(let s=0;s<pdv;s++)if((I.pon?P.pat.charCodeAt(s)-48:(s===0?0:1))>0)lst=s;
+  if(lst>=0&&P.go){const gt0=g('gt'),sw=X(stp)-X(0);o.push({id:'gt',x:X(lst*stp+(R.last-R.s0)/R.sr),y:wy1-6.5,c:'#96ebb4',tag:()=>'Gate '+Math.round(g('gt'))+'%',set:(I,x,y,dx)=>{I.gt=clamp(gt0+dx/sw*100,20,95)}})}
+  {const XF=f=>x0+Math.log(f/20)/Math.log(250)*(x1-x0),ya=sy0+4,yr=(yb-sy0)*.55,cx=XF(clamp(g('cut'),20,5000)),cy=ya+(1-g('res')/95)*yr;
+   o.push({id:'cut',x:cx,y:cy,c:'#ffd666',tag:()=>ivtHz(g('cut'))+' · reso '+Math.round(g('res'))+'%',draw:gx=>{gx.strokeStyle='rgba(255,214,102,.4)';gx.lineWidth=1;gx.setLineDash([3,3]);gx.beginPath();gx.moveTo(cx+.5,sy0);gx.lineTo(cx+.5,yb);gx.stroke();gx.setLineDash([])},
+     set:(I,x,y)=>{I.cut=clamp(20*Math.pow(250,(x-x0)/(x1-x0)),40,8000);I.res=clamp((1-(y-ya)/yr)*95,0,95)}})}
+  return o});
+ivtReg('grw_main',(I,w,h)=>{const P=grwPar(I),L=8,R=w-8,T=20,B=h-18,lf=x=>L+(Math.log(x/80)/Math.log(100))*(R-L),F=[0,0,0],nm=p=>['OO','OH','AH','ER','EH','EE'][Math.round(clamp(p,0,1)*5)],va=P.va/100,vb=va+(P.vb/100-va)*P.depth/100,
+   pt=pos=>{grwVow(pos,F);let a=.06;for(let b=0;b<3;b++){const d=Math.log2(F[1]/F[b])*P.q*.55;a+=(b===0?1:b===1?.85:.55)/(1+d*d)}return[lf(F[1]),B-Math.min(1,a*.62)*(B-T)]},A=pt(va),Bp=pt(vb);
+  const mk=(id,k,p,c,lab)=>({id,x:p[0],y:p[1],c,tag:()=>lab+' '+nm((I[k]??GWP[k][2])/100)+' '+Math.round(I[k]??GWP[k][2])+'% · sharp '+(+(I.q??GWP.q[2])).toFixed(1),set:(I,x,y,dx,dy)=>{I[k]=clamp(P[k]+dx/(R-L)*250,0,100);I.q=clamp(P.q-dy/(B-T)*30,1,24)}});
+  return[mk('b','vb',Bp,'#b583ff','To'),mk('a','va',A,'#4cc9f0','From')]});
 
 /* Proxima Centauri, Element 115: what a camera sees next to a radioactive source. Each frame a few single pixels of the
    sensor are hit (green most often, then blue, some white: one colour site of the sensor per hit), slanted hits leave a
