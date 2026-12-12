@@ -8921,7 +8921,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.233',BUILD='12 December 2026';
+const VERSION='1.234',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -41279,7 +41279,7 @@ function p1pBtn(){const tr=document.getElementById('tr'),mg=tr&&tr.querySelector
   if(!g){g=document.createElement('div');g.id='p1pG';g.className='mgrp';g.setAttribute('role','group');g.setAttribute('aria-label','Ableton Push');
     g.innerHTML='<button type="button" id="p1pB" title="Ableton Push: the arpeggiator, scales, accent and pads of your Push, live. Opens by itself when you turn on Repeat or Scales on the Push." aria-label="Ableton Push panel">'+P1P.ICON+'<span>Push</span></button>';
     mg.before(g);g.querySelector('button').addEventListener('click',()=>{const w=document.getElementById('p1pWin');if(w&&!w.hidden){w.hidden=true;p1pBtn()}else p1pOpen()})}
-  const on=!!p1pDev();if(g.hidden===on)g.hidden=!on;const w=document.getElementById('p1pWin'),b=g.querySelector('button'),o=!!(w&&!w.hidden);if(b.classList.contains('on')!==o)b.classList.toggle('on',o)}
+  const on=!!p1pDev();if(g.hidden===on){g.hidden=!on;try{trFitSoon()}catch(e){}}const w=document.getElementById('p1pWin'),b=g.querySelector('button'),o=!!(w&&!w.hidden);if(b.classList.contains('on')!==o)b.classList.toggle('on',o)}
 function p1pOpen(card){p1pCss();const w=fwin('p1pWin','Ableton Push',{x:Math.max(20,innerWidth-900),y:96,w:Math.min(868,innerWidth-40),h:Math.min(700,innerHeight-130)},()=>p1pBtn());
   if(UI.p1pDW!==P1P_DW){UI.p1pDW=P1P_DW;saveUIq();w.style.width=Math.min(P1P_DW+2,innerWidth-40)+'px';w.style.height='2000px';if(w.offsetLeft+P1P_DW>innerWidth)w.style.left=Math.max(10,innerWidth-P1P_DW-30)+'px'}/* the panel's full size changed: open it at the new full size once */
   if(!w.dataset.init){w.dataset.init=1;const K=Object.keys(SCALES),WK=[0,2,4,5,7,9,11],BK=[[1,0],[3,1],[6,3],[8,4],[10,5]];
@@ -42806,7 +42806,7 @@ function cmbCss(){if(document.getElementById('cmbCss'))return;const st=document.
 /* the button next to the Push button (shown while a Push 1 is connected); the window also opens from the command palette */
 function cmbBtn(){if(!cmbEn())return;const g=document.getElementById('p1pG');if(!g)return;cmbCss();let b=document.getElementById('cmbB');
   if(!b){b=document.createElement('button');b.type='button';b.id='cmbB';b.title='Chord memory: build chord strips for the Push’s top row; the pads under them play a melody that fits the chord you hold';b.setAttribute('aria-label','Chord memory');b.innerHTML=CMB_ICON+'<span>Chords</span>';
-    g.appendChild(b);b.addEventListener('click',()=>{const w=document.getElementById('cmbWin');if(w&&!w.hidden){w.hidden=true;cmbBtn()}else cmbOpen()})}
+    g.appendChild(b);try{trFitSoon()}catch(e){}b.addEventListener('click',()=>{const w=document.getElementById('cmbWin');if(w&&!w.hidden){w.hidden=true;cmbBtn()}else cmbOpen()})}
   const w=document.getElementById('cmbWin'),o=!!(w&&!w.hidden);if(b.classList.contains('on')!==o)b.classList.toggle('on',o)}
 function cmbTrOpts(sel){return'<option value="">Selected track</option>'+S.tracks.filter(t=>t.kind==='inst').map(t=>'<option value="'+esc(t.id)+'"'+(t.id===sel?' selected':'')+'>'+esc(t.name)+'</option>').join('')}
 function cmbOpen(){cmbCss();const vw=innerWidth/ZOOM,vh=innerHeight/ZOOM,w=fwin('cmbWin','Chord memory',{x:Math.round(Math.max(20,vw/2-330)),y:Math.round(Math.max(60,vh*.16)),w:660,h:440},()=>{cmbStopMouse();cmbBtn()});
@@ -46500,9 +46500,15 @@ function lgqZ(c){const tg=lgqTarget(c);let e=LGQ.m.get(c.id);if(!e){if(tg===1)re
 const LGM={el:null,i:null,o:null,ti:0,to:0,N:['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']};
 function lgmName(p){p=Math.round(p);return LGM.N[((p%12)+12)%12]+Math.floor(p/12)}/* same names as the piano roll (internal pitch = MIDI note - 24, MIDI 60 = C3) */
 function lgmMount(){if(LGM.el||UI.lgmio===false)return;const a=document.getElementById('posTime'),box=a&&a.closest('.lcd');if(!box)return;
-  if(!document.getElementById('lgmcss')){const st=document.createElement('style');st.id='lgmcss';st.textContent=`#lgmio{order:85;display:flex;flex-direction:column;justify-content:center;gap:0;min-width:104px;max-width:170px;padding:0 8px;font:500 9px "JetBrains Mono",ui-monospace,Menlo,monospace;letter-spacing:.02em;line-height:1.25;cursor:default}
-#lgmio .r{display:flex;gap:6px;white-space:nowrap;opacity:.42;transition:opacity .25s}#lgmio .r.on{opacity:1;transition:none}#lgmio .k{width:22px;opacity:.6}#lgmio .v{overflow:hidden;text-overflow:ellipsis;max-width:110px}
-#lgmio .r.on .k{color:#3ecf8e;opacity:1}body.fxmin #lgmio{display:none}`;document.head.appendChild(st)}
+  if(!document.getElementById('lgmcss')){const st=document.createElement('style');st.id='lgmcss';st.textContent=`#lgmio{order:85;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:1px;box-sizing:border-box;width:150px;min-width:0;max-width:none;height:28px;padding:0 8px;overflow:hidden;cursor:default}
+#tr #lgmio{gap:0!important;padding:0 8px!important;height:28px!important;justify-content:center}
+#tr #lgmio,#tr #lgmio .r{font:500 9px/12px "JetBrains Mono",ui-monospace,Menlo,monospace;letter-spacing:.02em}
+#lgmio .r{display:flex;flex:none;gap:6px;white-space:nowrap;height:12px;min-height:12px;overflow:hidden;opacity:.42;transition:opacity .25s}#lgmio .r.on{opacity:1;transition:none}#lgmio .k{flex:none;width:22px;opacity:.6}#lgmio .v{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#lgmio .r.on .k{color:#3ecf8e;opacity:1}
+/* task TRF: narrow steps. trs2 = short form (I / O, narrower), trs3 = hidden */
+#tr.trs2 #lgmio{width:96px;padding:0 6px!important}#tr.trs2 #lgmio .k{width:8px;font-size:0}#tr.trs2 #lgmio .k::first-letter{font-size:9px}#tr.trs2 #lgmio .r{gap:4px}
+#tr.trs3 #lgmio{display:none}
+body.fxmin #lgmio{display:none}`;document.head.appendChild(st)}
   const d=document.createElement('div');d.className='lcd';d.id='lgmio';d.title='MIDI In / Out: the last note a MIDI device sent, and the last note played live on a track. Right-click to hide.';
   d.innerHTML='<div class="r" id="lgmI"><span class="k">IN</span><span class="v">No in</span></div><div class="r" id="lgmO"><span class="k">OUT</span><span class="v">No out</span></div>';
   d.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(e.clientX,e.clientY,[{label:'Hide MIDI In / Out',act:()=>{UI.lgmio=false;saveUI();d.remove();LGM.el=null;toast('MIDI In / Out hidden. Command palette: "MIDI In / Out" brings it back.')}}])});
@@ -50226,7 +50232,7 @@ function aiOpen(on){AI.open=on===undefined?!AI.open:on;let w=document.getElement
   w.hidden=!AI.open;document.getElementById('bAI')&&document.getElementById('bAI').classList.toggle('on',AI.open);if(AI.open){aiRender();setTimeout(()=>{const ta=w.querySelector('textarea');ta&&ta.focus()},60)}}
 {const lg=document.getElementById('bLogo');if(lg){const b=document.createElement('button');b.id='bAI';b.setAttribute('aria-pressed','false');b.title='Assistant. Ask for changes in plain words: a riser, a breakdown, a sharper bass. It edits the song for you and you can undo it.';b.setAttribute('aria-label','Assistant');b.innerHTML='<svg class="ti" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v6.2a1.5 1.5 0 0 1-1.5 1.5H9.2L5.8 16.6v-2.9H4a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 4 4.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="9.1" r="1" fill="currentColor"/><circle cx="10" cy="9.1" r="1" fill="currentColor"/><circle cx="13" cy="9.1" r="1" fill="currentColor"/></svg>';lg.after(b);b.onclick=()=>aiOpen()}}
 /* ---------- transport bar layout: move modules, compact modes ---------- */
-const TRM=[['brand','Logo & assistant',()=>[$('#bLogo'),$('#bAI')]],['loc','Locators',()=>[...document.querySelectorAll('#tr>.lcd.loc')]],['play','Play controls',()=>[document.querySelector('#bHome').closest('.cb')]],['tempo','Tempo & signature',()=>[document.querySelector('#tr>.lcd.tempo')]],['click','Metronome',()=>[document.querySelector('#bClick').closest('.cb')]],['bars','Position',()=>[$('#posBars').closest('.lcd')]],['time','Clock',()=>[$('#posTime').closest('.lcd')]],['gap','Flexible gap',()=>[document.querySelector('#tr>.sp')]],['mix','Mixer & master level',()=>[document.querySelector('#tr>.mgrp')]],['cpu','CPU meter',()=>[$('#cpu')]]];
+const TRM=[['brand','Logo & assistant',()=>[$('#bLogo'),$('#bAI')]],['loc','Locators',()=>[...document.querySelectorAll('#tr>.lcd.loc')]],['play','Play controls',()=>[document.querySelector('#bHome').closest('.cb')]],['tempo','Tempo & signature',()=>[document.querySelector('#tr>.lcd.tempo')]],['click','Metronome',()=>[document.querySelector('#bClick').closest('.cb')]],['bars','Position',()=>[$('#posBars').closest('.lcd')]],['time','Clock',()=>[$('#posTime').closest('.lcd')]],['gap','Flexible gap',()=>[document.querySelector('#tr>.sp')]],['mix','Mixer & master level',()=>[document.querySelector('#tr>.mgrp:not(#p1pG)')]],['cpu','CPU meter',()=>[$('#cpu')]]];
 const TRCP={brand:0,loc:1,play:2,tempo:3,click:4,bars:5,time:6,mix:7,cpu:8};
 /* capture and keyboard piano are their own groups in the transport bar (movable / hideable in the editor) */
 {const mk=(id,btn,label)=>{const b=document.getElementById(btn);if(!b||document.getElementById(id))return;const pg=document.getElementById('bHome').closest('.cb');const g=document.createElement('div');g.className='cb solo1';g.id=id;g.setAttribute('role','group');g.setAttribute('aria-label',label);pg.after(g);g.appendChild(b)};
@@ -50273,8 +50279,15 @@ setInterval(()=>{for(const e of document.querySelectorAll('#tr .trx-tod b')){con
   for(const e of document.querySelectorAll('#tr .trx-sel span')){const a=loopA(),z=loopB();e.textContent='Loop '+(+((z-a)/4).toFixed(2))+' bars'}},250);
 function trOrder(){const ids=[...TRM.map(m=>m[0]),...(UI.trX||[]).map(x=>x.id)],o=(UI.trOrder||[]).filter(i=>ids.includes(i));for(const i of ids)if(!o.includes(i))o.push(i);return o}
 function trApply(auto){const tr=$('#tr'),mods=trMods(),ord=trOrder(),cp=UI.trCompact||{},hid=UI.trHide||{};mods.forEach(m=>{const ix=ord.indexOf(m.id)*10;m.els.forEach((e,j)=>{e.style.order=ix+j;e.dataset.tm=m.id;e.classList.toggle('tmc',!!cp[m.id]||(auto&&auto.has(m.id)));e.classList.toggle('tmh',!!hid[m.id])})});if(auto===undefined)trFit()}
-function trFit(){const tr=$('#tr');if(!tr||UI.trAuto===false)return;const mods=trMods(),cp=UI.trCompact||{},prio=['cpu','mix','time','click','tempo','bars','loc','play'];const set=new Set();const apply=()=>{mods.forEach(m=>m.els.forEach(e=>e.classList.toggle('tmc',!!cp[m.id]||set.has(m.id))))};apply();for(const id of prio){if(tr.scrollWidth<=tr.clientWidth+1)break;set.add(id);apply()}trFit.cur=set}
-addEventListener('resize',()=>{clearTimeout(trFit.t);trFit.t=setTimeout(trFit,80)});
+function trFit(){const tr=$('#tr');if(!tr)return;const lv=['trs1','trs2','trs3','trs4','trs5'];if(UI.trAuto===false){for(const c of lv)tr.classList.remove(c);return}
+  /* task TRF (Ilja, 12 Dec): the steps run in this order until everything fits: @1 Push and Chords as icons, then the modules one by one (.tmc, as before), then @2 the MIDI In / Out box in short form, @3 without it, @4 tighter gaps, @5 without the clock (the bar position stays). A button that appears (Push, Chords) calls trFitSoon; no observer. Runs on resize and when a button appears, never per frame. */
+  {const g=$('#p1pG'),m=$('#tr>.mgrp:not(#p1pG)');if(g&&m)g.style.order=(+m.style.order||0)-1}/* the Push group sits just before the Mixer group */
+  const mods=trMods(),cp=UI.trCompact||{},prio=['@1','cpu','mix','time','click','tempo','bars','loc','play','@2','@3','@4','@5'];const set=new Set();
+  const apply=()=>{mods.forEach(m=>m.els.forEach(e=>e.classList.toggle('tmc',!!cp[m.id]||set.has(m.id))));lv.forEach((c,i)=>tr.classList.toggle(c,set.has('@'+(i+1))))};apply();
+  for(const id of prio){if(tr.scrollWidth<=tr.clientWidth+1)break;set.add(id);apply()}trFit.cur=set}
+{const st=document.createElement('style');st.textContent='#tr.trs1 #p1pG button>span{display:none}#tr.trs1 #p1pG button{padding:0 7px!important;gap:0}#tr.trs1 #p1pB{gap:0}#tr.trs4{gap:4px}#tr.trs4>.sp{flex-basis:0}#tr.trs5>.lcd.mdclk{display:none!important}';document.head.appendChild(st)}
+function trFitSoon(){clearTimeout(trFit.t);trFit.t=setTimeout(trFit,80)}
+addEventListener('resize',trFitSoon);
 function trMini(){const box=document.getElementById('trMini');if(!box)return;const ord=trOrder(),cp=UI.trCompact||{},hid=UI.trHide||{},mods=trMods();
   box.innerHTML=`<div class="tmbar">${ord.map(id=>{const m=mods.find(x=>x.id===id);if(!m)return'';const x=m.x,flex=id==='gap'||(x&&x.type==='gap');return`<div class="tmchip${cp[id]?' c':''}${hid[id]?' h':''}${flex?' gap':''}${x?' x x-'+x.type:''}" data-m="${id}" title="${esc(m.l)}: drag to move"><div class="tmv"></div><div class="tmctl"><span>${esc(m.l)}</span>${flex||(x&&x.type!=='tod'&&x.type!=='prog'&&x.type!=='sel'&&x.type!=='tap')?'':`<button data-tc="${id}" title="Compact" aria-pressed="${!!cp[id]}">▭</button>`}${x?`<button data-tx-del="${id}" title="Remove">✕</button>`:`<button data-th="${id}" title="${hid[id]?'Show':'Hide'}" aria-pressed="${!!hid[id]}">${hid[id]?'○':'●'}</button>`}</div></div>`}).join('')}</div>
   <div class="tmadd"><span>Add:</span>${Object.entries(TRX).map(([k,T])=>`<button data-tx-add="${k}"><b>${T.ic}</b> ${T.l}</button>`).join('')}</div>`;
