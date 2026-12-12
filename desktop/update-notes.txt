@@ -32,3 +32,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.233 Ruler loop bar: when the loop is off (grey) the diagonal hatch is no longer drawn; it only shows that looping is on.
 1.234 Transport bar fits small screens (down to a 14-inch MacBook Pro and narrower): Push and Chords shrink to icons, then the other parts compact in steps; the MIDI In / Out box no longer overlaps (two lines fit, short form when narrow).
 1.235 Playhead: thinner hairline line that ends in the middle of its marker; the Map wave's playhead has no marker and runs the full height.
+1.236 Preset boxes everywhere (Kick, Venom, Movements, EQ, chords too) open the preset popup with the keyboard ready: Up/Down move through presets, Left/Right jump between groups, Enter picks, Esc closes; Up/Down on a focused preset box opens it
