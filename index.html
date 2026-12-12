@@ -8825,7 +8825,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.210',BUILD='12 December 2026';
+const VERSION='1.211',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -50006,7 +50006,7 @@ function nbScene(lite){   /* lite (the knob check every 25 ms): no clips, no sou
   const solo=S.tracks.some(t=>t.solo),ids=new Set(S.tracks.map(t=>String(t.id))),nodes=[],inputs={'@master':[]},bufs=[],add=(to,c)=>{(inputs[to]=inputs[to]||[]).push(c)};
   let NG=null;if(!lite&&typeof ltNgPlan==='function'){try{const P=ltNgPlan(1e6,false);if(P&&P.any)NG=P}catch(e){NG=null}}   /* task NB H29: lane J's timing nudge, its plan at 1 MHz = microseconds (alengine 0.24) */
   for(const t of S.tracks){const id=String(t.id),aud=trkAudible(t,solo),bus=t.kind==='group'||t.kind==='return';
-    const n={id,kind:bus?t.kind:(t.inst?'midi':'audio'),vol:aud?(+tgBusV(t)||0):0,pan:+t.pan||0,fx:nbFx(t.fx)};
+    const n={id,kind:bus?t.kind:(t.inst?'midi':'audio'),vol:aud?(+tgBusV(t)||0):0,pan:+t.pan||0,fx:nbAraFx(t,bus,nbFx(t.fx))};
     if(NG){const x=NG.x.get(t.id);if(x>0)n.nudgeUs=x}
     if(lite){if(!bus&&t.inst)n.inst=niSmpInst(t.inst,null)}
     else if(!bus&&t.inst)n.inst=niSmpInst(t.inst,bufs),n.clips=(t.clips||[]).filter(c=>c.notes&&!c.mute).map(c=>{const o={s:c.start,l:c.len,off:c.off||0,notes:nbMfx(t,c.notes)};if(c.cc){const C={};for(const k in c.cc)if((k==='pb'||/^\d+$/.test(k))&&c.cc[k]&&c.cc[k].length)C[k]=c.cc[k];if(Object.keys(C).length)o.cc=C}return o});/* alengine 0.19: the clip's pitch bend and controller lanes play in the engine too */
@@ -50741,11 +50741,16 @@ try{if(typeof ND==='function'&&!FXDEF.vst3)ND('vst3',{name:'VST3 plug-in',p:{},h
 try{if(typeof PRESETS!=='undefined'&&!PRESETS.vst3&&PRESETS.sub)PRESETS.vst3=Object.assign(JSON.parse(JSON.stringify(PRESETS.sub)),{name:'VST3 plug-in',cat:'Plug-ins',desc:'A VST3 instrument, played by 421Thalamus, the native engine (silent in the web engine)',gain:0})}catch(e){}   /* not in the instrument browser (IBG lists its own) */
 /* the web engine keeps a VST3 instrument silent (it has no sound of its own there) */
 try{if(typeof synth0==='function'){const _nbS0=synth0;synth0=function(c,I,dest,p,w,dur,v){if(I&&(I.preset==='vst3'||I.nbv))return;return _nbS0.apply(this,arguments)}}}catch(e){}
-/* task ARA stage 1 (docs/ara-plan.md): the scan says which plug-ins offer ARA; a small tag in the list, nothing plays through ARA yet */
-function nbAraTag(pl){const a=pl&&pl.ara;if(!a)return'';const t='Supports ARA '+(a.gen||'')+(a.content?' (reads '+a.content.replace(/,/g,', ')+' from audio)':'')+'. ARA editing is not in Fortuan yet: '+(pl.araOnly?'this one works only through ARA, so it stays silent here for now.':'for now it plays as a normal VST3 effect (Melodyne: its Transfer mode).');
+/* task ARA stage 2 (docs/ara-plan.md): UI.ara (off by default, the switch in the VST3 plug-ins window): an ARA plug-in that is the
+   first effect on an audio track gets "ara":true in the scene; 421Thalamus binds it to an ARA document and it plays the track's clips */
+function nbAraOk(p){if(!p)return false;if(p.araOk)return true;const L=(NBV.list&&NBV.list.plugins)||[];return L.some(x=>x.ara&&x.uid===p.uid&&x.path===p.path)}
+function nbAraFx(t,bus,L){if(!UI.ara||bus||!t||t.inst||!L.length)return L;const f=L[0];if(f.type!=='vst3'||!nbAraOk(f.p))return L;L[0]=Object.assign({},f,{p:Object.assign({},f.p,{ara:true})});return L}
+function nbAraSet(on){UI.ara=!!on;try{saveUI()}catch(e){}toast(on?'ARA on: an ARA plug-in that is the first effect on an audio track now plays its clips (421Thalamus only).':'ARA off: ARA plug-ins work as normal effects again.');if(typeof NBE!=='undefined'&&NBE.on)try{nbRun(()=>nbSend(false))}catch(e){}}
+/* task ARA stage 1 (docs/ara-plan.md): the scan says which plug-ins offer ARA; a small tag in the list */
+function nbAraTag(pl){const a=pl&&pl.ara;if(!a)return'';const t='Supports ARA '+(a.gen||'')+(a.content?' (reads '+a.content.replace(/,/g,', ')+' from audio)':'')+'. '+(UI.ara?'Put it first on an audio track and it plays that track\'s clips through ARA.':(pl.araOnly?'It works only through ARA: turn on "Play audio clips through ARA plug-ins" below.':'With ARA off it plays as a normal VST3 effect (Melodyne: its Transfer mode).'));
   return ' <small title="'+esc(t)+'" style="opacity:.75;border:1px solid currentColor;border-radius:3px;padding:0 3px;margin-left:4px;font-size:9px;vertical-align:1px">ARA</small>'}
 function nbVstKey(){return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
-function nbVstSpec(pl){return{path:pl.path,uid:pl.uid,name:pl.name,vendor:pl.vendor||'',key:nbVstKey()}}
+function nbVstSpec(pl){const s={path:pl.path,uid:pl.uid,name:pl.name,vendor:pl.vendor||'',key:nbVstKey()};if(pl.ara)s.araOk=true;return s}
 async function nbVstScan(){const A=nbApi();if(!A){toast('VST3 plug-ins play in the Mac desktop app only.');return null}if(NBV.scanning)return null;NBV.scanning=true;
   toast('Looking for VST3 plug-ins (this can take a minute)…');let started=false;
   try{if(!NBE.on){const r=await A.start();if(!r||!r.ok){toast('421Thalamus did not start: '+((r&&r.error)||'no answer'),{settings:'audio'});return null}started=true}
@@ -50763,7 +50768,7 @@ function nbVstAdd(pl,asFx){if(!pl)return;try{pushUndo()}catch(e){}const spec=nbV
   if(NBE.on)nbRun(()=>nbSend(false))}
 function nbVstOpen(){let m=document.getElementById('nbVst');if(m){m.remove();return}
   m=document.createElement('div');m.id='nbVst';m.className='modal';m.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)!important;z-index:9650';
-  m.innerHTML='<div class="sheet" style="width:min(520px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:8px;padding:16px"><b style="font-size:15px">VST3 plug-ins</b><small class="nbvi" style="opacity:.7"></small><input class="nbvq" placeholder="Search" style="padding:6px 8px"><div class="nbvl" style="overflow:auto;flex:1;min-height:120px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="nbvs">Scan again</button><button class="nbvc">Close</button></div></div>';
+  m.innerHTML='<div class="sheet" style="width:min(520px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:8px;padding:16px"><b style="font-size:15px">VST3 plug-ins</b><small class="nbvi" style="opacity:.7"></small><input class="nbvq" placeholder="Search" style="padding:6px 8px"><div class="nbvl" style="overflow:auto;flex:1;min-height:120px"></div><label class="nbara" title="ARA plug-ins such as Melodyne play an audio track\'s clips themselves when they are the first effect on it. Played by 421Thalamus only. Clip gain and fades do not apply through ARA yet, and edits made in the plug-in are not saved with the project yet." style="display:flex;align-items:center;gap:6px;font-size:12px;opacity:.85"><input type="checkbox" class="nbarac"'+(UI.ara?' checked':'')+'>Play audio clips through ARA plug-ins (experimental)</label><div style="display:flex;gap:8px;justify-content:flex-end"><button class="nbvs">Scan again</button><button class="nbvc">Close</button></div></div>';
   document.body.appendChild(m);const q=m.querySelector('.nbvq'),list=m.querySelector('.nbvl'),info=m.querySelector('.nbvi');
   const paint=()=>{const L=(NBV.list&&NBV.list.plugins)||[],f=q.value.trim().toLowerCase(),sel=S.tracks.find(x=>x.id===selT);
     info.textContent=NBV.list?(L.length+' found on '+new Date(NBV.list.at).toLocaleDateString()+'. Played by 421Thalamus, the native engine only.'+(NBV.list.bad&&NBV.list.bad.length?' Not opened: '+NBV.list.bad.slice(0,3).join('; '):'')):'No scan yet: press Scan again.';
@@ -50773,6 +50778,7 @@ function nbVstOpen(){let m=document.getElementById('nbVst');if(m){m.remove();ret
     const inP=nbVstInProject();
     list.innerHTML=(inP.length?'<small style="opacity:.6">In this project</small>'+inP.map((x,j)=>'<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="flex:1">'+esc(x.sp.name||'Plug-in')+' <small style="opacity:.6">'+esc(x.where)+'</small></span><button data-w="'+j+'">Open its window</button></div>').join(''):'')+(ins.length?'<small style="opacity:.6">Instruments</small>'+ins.map(([pl,i])=>row(pl,i,false)).join(''):'')+(fxs.length?'<small style="opacity:.6">Effects</small>'+fxs.map(([pl,i])=>row(pl,i,true)).join(''):'')+(hit.length?'':'<small style="opacity:.6">Nothing to show.</small>')};
   paint();q.oninput=paint;setTimeout(()=>q.focus(),20);
+  m.querySelector('.nbarac').onchange=e=>nbAraSet(e.target.checked);
   m.onclick=async e=>{const b=e.target.closest('button');if(e.target===m||(b&&b.classList.contains('nbvc'))){m.remove();return}if(!b)return;
     if(b.classList.contains('nbvs')){b.disabled=true;await nbVstScan();b.disabled=false;paint();return}
     if(b.dataset.w!=null){const x=nbVstInProject()[+b.dataset.w];if(x){b.disabled=true;await nbVstWin(x.sp);b.disabled=false}return}

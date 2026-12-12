@@ -128,6 +128,14 @@ public:
     // task NB RL1 (Serum 2 said 'Audio processing disabled' when added into an open song): what the host switched on and
     // whether the plug-in is really being called. active: setActive(true) taken; processing: setProcessing(true) taken (or
     // not implemented); blocks: process() calls since prepare; lastProcessNs: steady-clock time of the last call (0: never)
+    // task ARA stage 2 (docs/ara-plan.md): the plug-in's ARA side. araFactory: its const ARA::ARAFactory* (null: no ARA).
+    // araBind: IPlugInEntryPoint2::bindToDocumentControllerWithRoles; once only, before the first prepare(); answers the
+    // const ARA::ARAPlugInExtensionInstance* (null: refused). araSuspend(true) switches rendering off (setProcessing(false),
+    // setActive(false)) so the playback regions may change; araSuspend(false) switches it back on as prepare() left it.
+    // Main thread only; the caller keeps the audio thread out (vst3_nodes.cpp's gate).
+    virtual const void* araFactory() { return nullptr; }
+    virtual const void* araBind(void* documentControllerRef, uint32_t knownRoles, uint32_t assignedRoles) { (void)documentControllerRef; (void)knownRoles; (void)assignedRoles; return nullptr; }
+    virtual bool araSuspend(bool off) { (void)off; return false; }
     struct RunState { bool active = false, processing = false; uint64_t blocks = 0; int64_t lastProcessNs = 0; std::string why; };
     virtual RunState runState() const { return RunState(); }
     // the plug-in asked the host to reload it (VST3 restartComponent kReloadComponent): deactivate and set up again

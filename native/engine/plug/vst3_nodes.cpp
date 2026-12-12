@@ -7,6 +7,7 @@
 #include "vst3_nodes.h"
 #include "plug_hooks.h"
 #include "plug_ui.h"
+#include "ara_link.h"   // task ARA stage 2
 #include "../../common/json.h"
 #include "../../host/plugin_api.h"
 #include <algorithm>
@@ -53,6 +54,9 @@ struct Entry {
     // a plug-in serialising a large state can hold its own audio lock meanwhile
     long long stamp = -1; std::chrono::steady_clock::time_point readAt{};
     int serial = 0;   // task NB RL1: this instance's number (a new one each time a plug-in is made), so the page can tell instances apart
+    // task ARA stage 2: the page asked for ARA ("ara":true in the spec); link: the plug-in's ARA document when it bound (it
+    // keeps the plug-in alive, so it is let go first, on the main thread)
+    bool araWanted = false; std::shared_ptr<AraLink> link; std::string araWhy;
 };
 int gSerial = 0;
 std::mutex gM;
@@ -61,28 +65,34 @@ std::vector<std::string> gLog;
 
 const int kMaxBlockPlug = 4096;
 
-std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instrument, std::string& err) {
+std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instrument, std::string& err, std::shared_ptr<AraLink>* linkOut = nullptr) {
     const std::string path = spec["path"].str(), uid = spec["uid"].str();
     if (path.empty()) { err = "the plug-in has no path"; return nullptr; }
     std::string key = spec["key"].str(); if (key.empty()) key = path + "|" + uid + (instrument ? "|i" : "|e");
     const std::string st = spec["state"].str();
+    const bool wantAra = !instrument && spec["ara"].t == JValue::Bool && spec["ara"].b;   // task ARA stage 2
     std::lock_guard<std::mutex> g(gM);
     auto it = gCache.find(key);
-    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr)) {
-        std::shared_ptr<PluginInstance> old = it->second.p; gCache.erase(it); it = gCache.end();
-        plugUiSync([&] { plugUiClose(key); old.reset(); });   // its window closes, and it is let go on the main thread
+    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra)) {
+        std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link; gCache.erase(it); it = gCache.end();
+        plugUiSync([&] { plugUiClose(key); oldL.reset(); old.reset(); });   // its window closes, and it is let go on the main thread
     }
     if (it == gCache.end()) {
         PluginInfo info; info.format = "vst3"; info.path = path; info.uid = uid; info.name = spec["name"].str();
-        std::unique_ptr<PluginInstance> p; bool started = false;
+        std::shared_ptr<PluginInstance> p; bool started = false;
+        std::shared_ptr<AraLink> link; std::string araWhy;
         // 0.9: made and started on the main thread (the plug-in's UI thread), as VST3 plug-ins expect
         plugUiSync([&] {
-            p = vst3Format()->create(info, err);
+            p = std::shared_ptr<PluginInstance>(vst3Format()->create(info, err).release());
+            // task ARA stage 2: bound to its ARA document before it is switched on (ARA's rule); refused: a plain VST3 effect
+            if (p && wantAra) { link = AraLink::make(p, plugLabel(spec), araWhy); }
             if (p) started = p->prepare(sr, kMaxBlockPlug, false, err);
-            if (p && !started) p.reset();
+            if (p && !started) { link.reset(); p.reset(); }
         });
         if (!p) { if (err.empty()) err = (started ? "could not start " : "could not load ") + plugLabel(spec); return nullptr; }
-        Entry e; e.p = std::shared_ptr<PluginInstance>(p.release()); e.path = path; e.uid = uid; e.sr = sr; e.instrument = instrument; e.serial = ++gSerial;
+        Entry e; e.p = p; e.path = path; e.uid = uid; e.sr = sr; e.instrument = instrument; e.serial = ++gSerial;
+        e.araWanted = wantAra; e.link = link; e.araWhy = link ? std::string() : araWhy;
+        if (wantAra) gLog.push_back(plugLabel(spec) + (link ? ": ARA on (" + link->factoryName + ")" : ": ARA not used: " + araWhy));
         it = gCache.emplace(key, e).first;
         gLog.push_back("loaded " + plugLabel(spec) + " (" + key + ")");
         for (const std::string& l : e.p->diag().setup) if (l.rfind("live controllers:", 0) == 0) gLog.push_back(plugLabel(spec) + ": " + l);   // task NB P1F
@@ -96,6 +106,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         else gLog.push_back("state not taken by " + plugLabel(spec));
     }
     e.used = true;
+    if (linkOut) *linkOut = e.link;
     return e.p;
 }
 
@@ -140,7 +151,8 @@ private:
 
 class VstFx : public Processor {
 public:
-    explicit VstFx(std::shared_ptr<PluginInstance> p) : p_(std::move(p)) {}
+    explicit VstFx(std::shared_ptr<PluginInstance> p, std::shared_ptr<AraLink> link = nullptr) : p_(std::move(p)), link_(std::move(link)) {}
+    AraLink* link() const { return link_.get(); }
     bool worklet() const override { return false; }
     int addedLatency() const override { return p_->latencySamples(); }
     int maxAddedLatency() const override { return p_->latencySamples(); }
@@ -151,13 +163,19 @@ public:
         const float* in[2] = {L, monoIn ? L : R};
         float* out[2] = {oL, oR};
         ProcessContext c; c.sampleRate = sr; c.samplePos = pos_; c.playing = true;
+        if (link_) {   // task ARA stage 2: the plug-in plays the song's clips: it needs the song's frame and whether it plays
+            if (!link_->enter()) { std::memset(oL, 0, sizeof(float) * n); std::memset(oR, 0, sizeof(float) * n); pos_ += n; return; }
+            c.samplePos = (int64_t)std::llround((double)RenderContext::ThreadFrame()); c.playing = RenderContext::rolling();
+        }
         NodeFloatState fs;
         if (!p_->process(in, 2, out, 2, n, nullptr, 0, c)) { std::memcpy(oL, L, sizeof(float) * n); std::memcpy(oR, in[1], sizeof(float) * n); }
+        if (link_) link_->leave();
         pos_ += n;
     }
     double sr = 48000;
 private:
     std::shared_ptr<PluginInstance> p_;
+    std::shared_ptr<AraLink> link_;
     int64_t pos_ = 0;
 };
 
@@ -171,10 +189,19 @@ void vst3Install() {
         return std::unique_ptr<inst::Instrument>(new VstInstrument(p));
     };
     plugHooks().makeFx = [](const JValue& spec, double sr, std::string& err) -> std::unique_ptr<Processor> {
-        auto p = obtain(spec, sr, false, err);
+        std::shared_ptr<AraLink> link;
+        auto p = obtain(spec, sr, false, err, &link);
         if (!p) return nullptr;
-        VstFx* f = new VstFx(p); f->sr = sr;
+        VstFx* f = new VstFx(p, link); f->sr = sr;
         return std::unique_ptr<Processor>(f);
+    };
+    // task ARA stage 2: the track's clips become the ARA document's regions (on the main thread, as ARA wants)
+    plugHooks().araClips = [](Processor* fx, const std::vector<AraClip>& clips, double sr, double bpm, std::string& line) -> bool {
+        VstFx* f = dynamic_cast<VstFx*>(fx);
+        if (!f || !f->link()) return false;
+        { BusyMark bm; plugUiSync([&] { line = f->link()->setClips(clips, sr, bpm); }); }
+        if (!line.empty()) { std::lock_guard<std::mutex> g(gM); gLog.push_back(line); }
+        return true;
     };
 }
 
@@ -184,12 +211,13 @@ void vst3BeginLoad() { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache
 // (0.9: their windows are closed and they are let go on the main thread)
 int vst3Sweep() {
     std::vector<std::pair<std::string, std::shared_ptr<PluginInstance>>> gone;
+    std::vector<std::shared_ptr<AraLink>> goneL;   // task ARA stage 2: documents go before their plug-ins
     {
         std::lock_guard<std::mutex> g(gM);
-        for (auto it = gCache.begin(); it != gCache.end();) { if (!it->second.used) { gone.emplace_back(it->first, it->second.p); it = gCache.erase(it); } else ++it; }
+        for (auto it = gCache.begin(); it != gCache.end();) { if (!it->second.used) { gone.emplace_back(it->first, it->second.p); if (it->second.link) goneL.push_back(it->second.link); it = gCache.erase(it); } else ++it; }
     }
     const int n = (int)gone.size();
-    if (n) plugUiSync([&] { for (auto& kv : gone) plugUiClose(kv.first); gone.clear(); });
+    if (n) plugUiSync([&] { for (auto& kv : gone) plugUiClose(kv.first); goneL.clear(); gone.clear(); });
     return n;
 }
 
@@ -228,7 +256,10 @@ std::string vst3ListJson() {
              ",\"latency\":" + std::to_string(kv.second.p->latencySamples()) + ",\"params\":" + std::to_string(kv.second.p->params().size()) +
              // task NB RL1: the instance and whether the host has it switched on and is calling it
              ",\"instance\":" + std::to_string(kv.second.serial) + ",\"active\":" + (r.active ? "true" : "false") + ",\"processing\":" + (r.processing ? "true" : "false") +
-             ",\"blocks\":" + std::to_string(r.blocks) + ",\"idleMs\":" + std::to_string(idleMs) + ",\"why\":" + jstr(r.why) + "}";
+             ",\"blocks\":" + std::to_string(r.blocks) + ",\"idleMs\":" + std::to_string(idleMs) + ",\"why\":" + jstr(r.why) +
+             // task ARA stage 2: the ARA side, when the page asked for it
+             (kv.second.araWanted ? ",\"ara\":" + (kv.second.link ? "{\"on\":true,\"regions\":" + std::to_string(kv.second.link->regions()) + ",\"sources\":" + std::to_string(kv.second.link->sources()) +
+                                    ",\"progress\":" + jnum(kv.second.link->progress()) + "}" : "{\"on\":false,\"why\":" + jstr(kv.second.araWhy) + "}") : std::string()) + "}";
         first = false;
     }
     return s + "]";

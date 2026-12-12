@@ -16,12 +16,16 @@
 #include "../core/device.h"
 #include "../core/json_value.h"
 #include "../../instruments/instrument.h"
+#include "ara_clip.h"   // task ARA stage 2 (plain data)
 
 namespace al {
 
 struct PlugHooks {
     std::function<std::unique_ptr<inst::Instrument>(const JValue& spec, double sr, std::string& err)> makeInst;
     std::function<std::unique_ptr<Processor>(const JValue& spec, double sr, std::string& err)> makeFx;
+    // task ARA stage 2: hands a track's clips to a plug-in effect made by makeFx; true when it is ARA-bound (it then plays
+    // them itself). line: what changed, for the log. Called while a scene loads (off the audio thread).
+    std::function<bool(Processor* fx, const std::vector<AraClip>& clips, double sr, double bpm, std::string& line)> araClips;
 };
 inline PlugHooks& plugHooks() { static PlugHooks h; return h; }
 
