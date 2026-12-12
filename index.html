@@ -8921,7 +8921,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.230',BUILD='12 December 2026';
+const VERSION='1.231',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -62015,9 +62015,9 @@ function tlEnvDrop(E){const k=E.k;for(const r of E.plan){const c=r.c,L={id:c===E
 function tlOvMake(E,alt,R){const k=E.k,c=E.c,B=E.B0,P=E.pv,w=Math.max(2,(B.e-B.s)*V.ppb),col=dsAutoCol(k),vy=v=>3+tlD(k)+(1-v)*(LH-6-tlD(k)),px=b=>(b-B.s)*V.ppb;
   let d='M0 '+vy(envAt(P,B.s,.5)).toFixed(1);const n=Math.min(300,Math.ceil(w/3));for(let i=1;i<=n;i++){const b=B.s+(B.e-B.s)*i/n;d+='L'+(i/n*w).toFixed(1)+' '+vy(envAt(P,b,.5)).toFixed(1)}
   const dots=P.map(q=>`<circle cx="${px(q.b).toFixed(1)}" cy="${vy(q.v).toFixed(1)}" r="2.5"/>`).join('');
-  const el=document.createElement('div');el.style.cssText='position:fixed;left:0;top:0;z-index:99999;pointer-events:none;transform-origin:0 0;width:'+w+'px;height:'+LH+'px';
+  const el=document.createElement('div');el.style.cssText='position:fixed;left:0;top:0;z-index:44;pointer-events:none;transform-origin:0 0;width:'+w+'px;height:'+LH+'px';
   el.innerHTML=`<svg width="${w}" height="${LH}" style="display:block;overflow:visible"><rect width="${w}" height="${LH}" fill="${col}" fill-opacity=".16"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6"/><g fill="${col}">${dots}</g><rect width="${w}" height="${TLBH}" fill="${col}" fill-opacity=".8"/><text x="4" y="${TLBH/2+3}" font-size="8" font-family="Inter,system-ui,sans-serif" fill="#14151a">${ENVNAME[k]||k}</text></svg>`;
-  const ol=document.createElement('div');ol.style.cssText='position:fixed;left:0;top:0;z-index:99998;pointer-events:none;transform-origin:0 0;box-sizing:border-box;border:1.2px dashed '+col+';display:none;height:'+LH+'px';
+  const ol=document.createElement('div');ol.style.cssText='position:fixed;left:0;top:0;z-index:43;pointer-events:none;transform-origin:0 0;box-sizing:border-box;border:1.2px dashed '+col+';display:none;height:'+LH+'px';
   document.body.append(el,ol);E.ov={el,ol,R,z:ZOOM||1};
   E.alt=alt;if(!alt){const LL=c.envL&&c.envL[k];if(LL){const i=LL.indexOf(E.lay);if(i>=0)LL.splice(i,1);if(!LL.length)delete c.envL[k]}tlDirty(c,k);tlNormAll()}dirty=true;tlEdSync(k);try{uvATouch(k,E.t)}catch(er){}}
 function tlOvPos(E,x,y,raw){const o=E.ov;if(!o)return;o.el.style.background='';const L=X0+(E.c.start+E.B0.s+raw-V.x)*V.ppb,T=y-(E.oy??5);o.el.style.transform=`translate(${o.R.left+L}px,${o.R.top+T}px)`}/* the page runs under html zoom: fixed elements are in page px, so no extra scale (the first version doubled the UI scale) */
