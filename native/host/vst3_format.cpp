@@ -714,8 +714,9 @@ public:
             const ARA::ARAFactory* f = mf ? mf->getFactory() : nullptr;
             if (!f || f->structSize < ARA::kARAFactoryMinSize) break;
             auto gen = [](ARA::ARAAPIGeneration g) -> std::string {
-                switch (g) { case ARA::kARAAPIGeneration_1_0_Draft: case ARA::kARAAPIGeneration_1_0_Final: return "1.0";
-                    case ARA::kARAAPIGeneration_2_0_Draft: case ARA::kARAAPIGeneration_2_0_Final: return "2.0";
+                // ARM builds (the Mac app) have no 1.0 / 2.0 Draft names in the ARA header (#if !ARA_CPU_ARM there): by number
+                switch ((int)g) { case 1: case 2: return "1.0";
+                    case 3: case ARA::kARAAPIGeneration_2_0_Final: return "2.0";
                     case ARA::kARAAPIGeneration_2_X_Draft: return "2.x"; case ARA::kARAAPIGeneration_2_3_Final: return "2.3"; }
                 return std::to_string((int)g); };
             r.araGen = gen(f->lowestSupportedApiGeneration) + "-" + gen(f->highestSupportedApiGeneration);
