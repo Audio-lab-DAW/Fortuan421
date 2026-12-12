@@ -4916,22 +4916,31 @@ const loopShow=()=>LPV?{a:LPV.a,b:LPV.b,on:LPV.on}:S.loopRange?{a:S.loopRange.a,
 function loopIcon(g,cx,cy,r,col){g.save();g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1.5;g.lineCap='round';for(let k=0;k<2;k++){const a0=k*Math.PI+.45,a1=k*Math.PI+Math.PI-.15;g.beginPath();g.arc(cx,cy,r,a0,a1);g.stroke();const P=[cx+r*Math.cos(a1),cy+r*Math.sin(a1)],T=[-Math.sin(a1),Math.cos(a1)],N=[Math.cos(a1),Math.sin(a1)];g.beginPath();g.moveTo(P[0]+T[0]*3.4,P[1]+T[1]*3.4);g.lineTo(P[0]+N[0]*2.6,P[1]+N[1]*2.6);g.lineTo(P[0]-N[0]*2.6,P[1]-N[1]*2.6);g.closePath();g.fill()}g.restore()}
 function loopX(){const L=loopShow();if(!L)return null;return{L,x1:X0+(L.a-V.x)*V.ppb,x2:X0+(L.b-V.x)*V.ppb}}
 /* loop on the ruler: a quiet band with 1 px edges; the lines carry on down through the section strip (under the section names) and the tracks */
-function drawLoopRuler(g,w){const P=loopX();if(!P)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on;g.save();g.beginPath();g.rect(X0,TY,w-X0,RUL);g.clip();
-  g.fillStyle=on?'rgba(110,170,255,.13)':'rgba(150,155,168,.06)';g.fillRect(x1,TY,x2-x1,RUL);const ec=on?'rgba(130,190,255,.8)':'rgba(150,155,168,.38)';g.fillStyle=ec;g.fillRect(x1,TY,1,RUL);g.fillRect(x2-1,TY,1,RUL);g.fillRect(x1,TY,x2-x1,1);
-  /* locator flags at both ends: grab them (or anywhere near the edge, top included) to resize */
-  const fh=Math.min(10,RUL-4),hv=LOOPHOV;for(const[x,dir,k] of[[x1,1,'a'],[x2,-1,'b']]){const big=hv===k;g.beginPath();g.moveTo(x,TY);g.lineTo(x+dir*(big?8:6.5),TY);g.lineTo(x,TY+(big?fh+2:fh));g.closePath();g.fillStyle=on?(big?'#8fc2ff':'#6fa8ff'):(big?'rgba(190,195,206,.8)':'rgba(160,165,178,.55)');g.fill()}
+/*LGL-1*/ /* task LGL (Ilja, 12 Dec): the loop looks like Logic: one solid colour over the top half of the ruler (bar numbers turn black on it), no outline,
+   faint handles at both ends, faded diagonal lines over the rest of the top half; the lower half (ticks, time) stays as it is */
+const LGL={x1:null,x2:null,on:false,bh:()=>Math.round(RUL*.55)};
+function lglInk(x,c){return LGL.x1!=null&&LGL.on&&x>=LGL.x1&&x<LGL.x2?'#16140e':c}
+function lglHatch(g,xa,xb,bh,on){if(xb<=xa)return;g.save();g.beginPath();g.rect(xa,TY+.001,xb-xa,bh);g.clip();g.strokeStyle=on?'rgba(255,255,255,.075)':'rgba(255,255,255,.045)';g.lineWidth=1;g.beginPath();
+  for(let x=Math.floor((xa-bh)/7)*7;x<xb;x+=7){g.moveTo(x,TY+bh);g.lineTo(x+bh,TY)}g.stroke();g.restore()}
+function drawLoopRuler(g,w){LGL.x1=null;const P=loopX();if(!P)return;const{L,x1,x2}=P;const on=L.on,bh=LGL.bh();
+  if(!document.body.classList.contains('fxmin')){lglHatch(g,X0,Math.min(w,x1),bh,on);lglHatch(g,Math.max(X0,x2),w,bh,on)}
+  if(x2<X0||x1>w)return;LGL.x1=x1;LGL.x2=x2;LGL.on=on;g.save();g.beginPath();g.rect(X0,TY,w-X0,RUL);g.clip();
+  g.fillStyle=on?(TH.loopC||'#d6a92e'):'rgba(150,153,162,.34)';g.fillRect(x1,TY,x2-x1,bh);
+  /* handles: a slightly darker strip inside each end, a little stronger under the mouse */
+  const hv=LOOPHOV;for(const[x,dir,k] of[[x1,1,'a'],[x2,-1,'b']]){const big=hv===k,hw=big?5:3;g.fillStyle=big?'rgba(0,0,0,.32)':'rgba(0,0,0,.16)';g.fillRect(dir>0?x:x-hw,TY,hw,bh);
+    g.fillStyle=big?'rgba(255,255,255,.55)':'rgba(255,255,255,.22)';g.fillRect(dir>0?x+hw:x-hw-1,TY+3,1,bh-6)}
   g.restore()}
 let LOOPHOV=null;
 function loopIcon2(g,cx,cy,col){g.save();g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1.35;g.lineCap='round';g.lineJoin='round';const w=4.2,h=3.2;
   g.beginPath();g.moveTo(cx-1,cy-h);g.lineTo(cx+w-h,cy-h);g.arc(cx+w-h,cy,h,-Math.PI/2,Math.PI/2);g.lineTo(cx-w+h,cy+h);g.arc(cx-w+h,cy,h,Math.PI/2,Math.PI*1.12);g.stroke();
   g.beginPath();g.moveTo(cx+.9,cy-h-2.1);g.lineTo(cx+2.9,cy-h);g.lineTo(cx+.9,cy-h+2.1);g.closePath();g.fill();g.restore()}
-const SECTXT=[];let LOOPHIT=null;function drawLoopLabel(g,w){LOOPHIT=null;const P=loopX();if(!P||!S.loopRange)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,wpx=x2-x1;if(wpx<40)return;const lx=Math.max(x1+10,X0+6);if(lx>x2-34)return;
+const SECTXT=[];let LOOPHIT=null;function drawLoopLabel(g,w){LOOPHIT=null;if(UI.lglPill!==true)return;/* task LGL: no pill, the band itself is the button */const P=loopX();if(!P||!S.loopRange)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,wpx=x2-x1;if(wpx<40)return;const lx=Math.max(x1+10,X0+6);if(lx>x2-34)return;
   const col=on?'#e6f1ff':'#b8bcc8';g.save();g.font='600 8.5px Inter,system-ui,sans-serif';const txt=wpx>96?'LOOP':'',tw=txt?g.measureText(txt).width:0,pw=17+(txt?tw+6:0),ph=RUL-8,py=TY+(RUL-ph)/2;
   g.fillStyle=on?'#1d3a63':'#20232b';rr(g,lx,py,pw,ph,4);g.fill();g.strokeStyle=on?'rgba(130,190,255,.7)':'rgba(255,255,255,.16)';g.lineWidth=1;g.stroke();loopIcon2(g,lx+8.5,TY+RUL/2,col);if(txt){g.fillStyle=col;g.fillText(txt,lx+17,TY+RUL/2+3.1)}LOOPHIT={x:lx,y:py,w:pw,h:ph};
   if(wpx>170){const len=+((L.b-L.a)/4).toFixed(2),tail=len+(len===1?' bar':' bars');g.font='500 9px Inter,system-ui,sans-serif';const t2=g.measureText(tail).width,rx=x2-t2-14;if(rx>lx+pw+10){g.fillStyle=on?'rgba(12,22,38,.88)':'rgba(16,17,21,.85)';rr(g,rx-5,py+1,t2+10,ph-2,4);g.fill();g.fillStyle=on?'rgba(205,225,250,.8)':'rgba(180,185,196,.6)';g.fillText(tail,rx,TY+RUL/2+3.1)}}g.restore()}
-function drawLoopLines(g,w,h,top){const P=loopX();if(!P)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,y0=top??AY;g.save();g.beginPath();g.rect(X0,y0,w-X0,h-y0);g.clip();
-  if(top==null){g.fillStyle=on?'rgba(110,170,255,.035)':'rgba(150,155,168,.015)';g.fillRect(x1,y0,x2-x1,h-y0)}g.fillStyle=on?'rgba(130,190,255,.55)':'rgba(150,155,168,.2)';const DPX=window.devicePixelRatio||1;
-  for(const x of[x1,x2-1/DPX]){g.fillRect(Math.round(x*DPX)/DPX,y0,1/DPX,h-y0)}g.restore()}
+function drawLoopLines(g,w,h,top){const P=loopX();if(!P)return;const{L,x1,x2}=P;if(x2<X0||x1>w)return;const on=L.on,y0=top??AY,ye=top==null?Math.min(h,AY+TOTH-V.y):h;if(ye<=y0)return;g.save();g.beginPath();g.rect(X0,y0,w-X0,ye-y0);g.clip();
+  g.fillStyle=on?'rgba(255,255,255,.62)':'rgba(255,255,255,.16)';const DPX=window.devicePixelRatio||1;
+  for(const x of[x1,x2-1/DPX]){g.fillRect(Math.round(x*DPX)/DPX,y0,1/DPX,ye-y0)}g.restore()}
 const SECH=19,SECC=['#4cc9f0','#f5c84c','#b583ff','#ff6b6b','#3ecf8e','#ff9a3c','#ff7ac8','#4c8dff'];
 const mapLen=()=>Math.max(64,loopEnd()+16);
 const toS=(d,v)=>d[4]?Math.log(v/d[0])/Math.log(d[1]/d[0])*1000:(v-d[0])/(d[1]-d[0])*1000;
@@ -6606,15 +6615,15 @@ function dsA1Lines(g,o){const rgb=o.rgb,f1=dsA1Fade(o.ppb),f2=dsA1Fade(o.ppb*.5)
     let i=o.flat?Math.floor(Math.max(0,o.b0)/4/sB)*sB:Math.floor(o.bi(Math.max(0,o.b0))/sB)*sB;
     for(let c=0;c<8000;c++,i+=sB){const b=o.bs(i);if(b>o.b1)break;const n=nOf(i);ln(b,n?o.ph*dsA1Fade(n*bp):o.bar*fb)}}}
 /* the dual ruler (R3): bars on the top edge (ticks 9, beats 6, sixteenths 3.5 px), min:sec in 1-2-5 steps on the bottom edge */
-function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine,txt=TH.rulerTxt,tk=(x,y,hh,a)=>{if(a<.01)return;g.globalAlpha=a;g.fillRect(Math.round(x*DPX)/DPX,y,hp,hh)};
+function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine,txt=TH.rulerTxt,tk=(x,y,hh,a)=>{if(a<.01)return;g.globalAlpha=a;if(y===TY)g.fillStyle=lglInk(x,ink);g.fillRect(Math.round(x*DPX)/DPX,y,hp,hh)};
   g.fillStyle=ink;{const f1=dsA1Fade(ppb),f2=dsA1Fade(ppb*.5),f3=UI.subTicks!==false?dsA1Fade(ppb*.25):0;
     if(f1>.01){const st=f3>.01?.25:f2>.01?.5:1;for(let b=Math.floor(Math.max(0,b0)/st)*st;b<=b1;b+=st){const x=X0+(b-V.x)*ppb,bar=sigFlat()?Math.abs(b/4-Math.round(b/4))<1e-6:isBarB(b);if(bar)continue;if(Math.abs(b-Math.round(b))<1e-6)tk(x,TY,6,f1);else if(Math.abs(b*2-Math.round(b*2))<1e-6)tk(x,TY,4.5,f2);else tk(x,TY,3.5,f3)}}
     g.globalAlpha=1}
   let lb=1;while(lb*bp<44)lb*=2;g.font='10px Inter,system-ui,sans-serif';g.textBaseline='alphabetic';
   const flat=sigFlat();let i=flat?Math.max(0,Math.floor(b0/4/(lb>1?lb/2:1))*(lb>1?lb/2:1)):Math.max(0,Math.floor(barPos(Math.max(0,b0)).bar/(lb>1?lb/2:1))*(lb>1?lb/2:1));const hs=lb>1?lb/2:1;
   for(let c=0;c<6000;c++,i+=hs){const bb=flat?i*4:barStart(i);if(bb>b1)break;const x=X0+(bb-V.x)*ppb,full=i%lb===0,a=full?1:Math.max(0,Math.min(1,(hs*bp-28)/16));if(a<.02)continue;
-    g.fillStyle=ink;g.globalAlpha=a;g.fillRect(Math.round(x*DPX)/DPX,TY,hp,9);g.fillStyle=txt;g.fillText(i+1,x+4,TY+10);g.globalAlpha=1}
-  if(ppb>=46){g.fillStyle=txt;g.globalAlpha=.55;g.font='9px Inter,system-ui,sans-serif';const a=Math.max(0,Math.floor(b0));for(let b=a;b<=b1;b++){if(flat?b%4===0:isBarB(b))continue;const x=X0+(b-V.x)*ppb,P=flat?null:barPos(b+1e-6);g.fillText(flat?(Math.floor(b/4)+1)+'.'+(b%4+1):(P.bar+1)+'.'+(Math.floor(P.inBar/(4/P.sig.d))+1),x+3,TY+10)}g.globalAlpha=1}
+    g.fillStyle=lglInk(x,ink);g.globalAlpha=a;g.fillRect(Math.round(x*DPX)/DPX,TY,hp,9);g.fillStyle=lglInk(x+4,txt);g.fillText(i+1,x+4,TY+10);g.globalAlpha=1}
+  if(ppb>=46){g.fillStyle=txt;g.globalAlpha=.55;g.font='9px Inter,system-ui,sans-serif';const a=Math.max(0,Math.floor(b0));for(let b=a;b<=b1;b++){if(flat?b%4===0:isBarB(b))continue;const x=X0+(b-V.x)*ppb,P=flat?null:barPos(b+1e-6);g.fillStyle=lglInk(x+3,txt);g.fillText(flat?(Math.floor(b/4)+1)+'.'+(b%4+1):(P.bar+1)+'.'+(Math.floor(P.inBar/(4/P.sig.d))+1),x+3,TY+10)}g.globalAlpha=1}
   /* bottom edge: minutes and seconds */
   {const s0=secOf(Math.max(0,b0)),s1=secOf(Math.max(b1,b0+.01)),pps=Math.max(1e-6,(Math.max(b1,b0+.01)-Math.max(0,b0))*ppb/Math.max(1e-6,s1-s0));
     const L=[[.1,.02],[.2,.05],[.5,.1],[1,.2],[2,.5],[5,1],[10,2],[15,5],[30,5],[60,10],[120,30],[300,60],[600,120],[1200,300],[1800,300],[3600,600]];let q=L[L.length-1];for(const e of L)if(e[0]*pps>=56){q=e;break}
@@ -6623,6 +6632,9 @@ function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine
       g.fillStyle=ink;if(major)tk(x,by-5,5,1);else tk(x,by-3,3,fm);g.globalAlpha=1;
       if(major){const sec=Math.round(t*10)/10,h=Math.floor(sec/3600),mi=Math.floor(sec/60)%60,sc=sec%60,fr=step<1,str=(h?h+':'+String(mi).padStart(2,'0'):mi)+':'+(fr?(sc<10?'0':'')+sc.toFixed(1):String(Math.round(sc)).padStart(2,'0'));g.fillStyle=txt;g.globalAlpha=.6;g.fillText(str,x+3,by-3);g.globalAlpha=1}}}
   g.globalAlpha=1}
+/* task LGL (Ilja, 12 Dec): like Logic the grid covers only the tracks there are; below them and left of the song start is empty (track rows stay) */
+function lglGrid(g,o,w,h){if(UI.lglGrid===false){dsA1Bands(g,o);dsA1Lines(g,o);return}const ye=Math.min(h,AY+TOTH-V.y),xl=Math.max(X0,X0+(0-V.x)*V.ppb);if(ye<=AY||xl>=w)return;
+  g.save();g.beginPath();g.rect(xl,AY,w-xl,ye-AY);g.clip();o.h=ye-AY;dsA1Bands(g,o);dsA1Lines(g,o);g.restore()}
 /* ==/DSA1-js== */
 function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   if(phOnly&&ARRC&&ARRWH===arr.width+'x'+arr.height&&!(REC.on&&ltRecFull())){const g=arr.getContext('2d'),d=window.devicePixelRatio||1,z=ZOOM;g.setTransform(1,0,0,1,0,0);g.drawImage(ARRC,0,0);g.setTransform(d*z,0,0,d*z,0,0);const ww=arr.width/(d*z);arrPH(g,ww,arr.height/(d*z));tmFlag(X0+(curDisp()-V.x)*V.ppb+phCfg().w/2,ww);return}
@@ -6633,7 +6645,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   const b0=V.x-X0/V.ppb,b1=V.x+(w-X0)/V.ppb;
   const LKG=lkGrid(DPX);layoutRows();g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();/* track rows never paint above the arrangement top */S.tracks.forEach((t,i)=>{const y=AY+TRY[i]-V.y;if(y>h||y+V.th<AY||HIDT.has(t))return;g.fillStyle=t.id===selT?TH.laneSel:(i%2?TH.lane1:TH.lane0);g.fillRect(0,y,w,V.th);g.fillStyle=t.color+'55';g.fillRect(X0,y,2,V.th-1);if(LKG.rows&&V.th>=40){g.fillStyle=LKG.rowC;for(let r=1;r<4;r++)g.fillRect(X0,Math.round((y+V.th*r/4)*DPX)/DPX,w-X0,LKG.hp)}g.fillStyle=TH.sep;g.fillRect(0,Math.round((y+V.th)*DPX)/DPX-LKG.hp,w,LKG.hp);g.fillStyle=TH.gr?'rgba(255,255,255,.3)':'rgba(255,255,255,.05)';g.fillRect(0,Math.round((y+V.th)*DPX)/DPX,w,LKG.hp)/* task DS-A1 (T2): engraved */;if(t.id===selT)dsH17Lane(g,y,w,V.th,DPX,LKG.hp)});g.restore();
   {const xs=X0+(0-V.x)*V.ppb,xe=X0+(Math.max(songEnd(),loopEnd())-V.x)*V.ppb;g.fillStyle='rgba(0,0,0,.42)';const xr=X0+arrW;/* only over the arrangement itself: under the track headers the arrangement looks the same everywhere, so no box shows above the first track or below Master */if(xe<xr)g.fillRect(Math.max(X0,xe),AY,xr-Math.max(X0,xe),h-AY);g.fillStyle='rgba(255,255,255,.08)';if(xe<xr&&xe>X0)g.fillRect(xe,AY,1,h-AY);/* the song start is a thin line, not a darker block, so the arrangement looks the same to the left of it */if(xs>X0&&xs<xr)g.fillRect(xs,AY,1,h-AY)}
-  {const gk=(UI.gridB??30)/50*(TH.grk||1)*LKG.kd,G5=lkT().gl,fl=sigFlat(),o={b0,b1,ppb:V.ppb,x:b=>X0+(b-V.x)*V.ppb,bi:b=>fl?Math.floor(b/4+1e-9):barPos(b+1e-6).bar,bs:i=>fl?i*4:barStart(i),y:AY,h:h-AY,dpr:DPX,hp:LKG.hp,rgb:TH.gr||'255,255,255',flat:fl,sub:UI.subTicks!==false,ph:UI.bars4!==false?G5.phrase*gk:G5.beat*gk,bar:G5.beat*gk,beat:G5.beat*gk,six:G5.six*gk,a:G5.band*gk};/* task DS-A1 (L5): bands, then hairlines */dsA1Bands(g,o);dsA1Lines(g,o)}
+  {const gk=(UI.gridB??30)/50*(TH.grk||1)*LKG.kd,G5=lkT().gl,fl=sigFlat(),o={b0,b1,ppb:V.ppb,x:b=>X0+(b-V.x)*V.ppb,bi:b=>fl?Math.floor(b/4+1e-9):barPos(b+1e-6).bar,bs:i=>fl?i*4:barStart(i),y:AY,h:h-AY,dpr:DPX,hp:LKG.hp,rgb:TH.gr||'255,255,255',flat:fl,sub:UI.subTicks!==false,ph:UI.bars4!==false?G5.phrase*gk:G5.beat*gk,bar:G5.beat*gk,beat:G5.beat*gk,six:G5.six*gk,a:G5.band*gk};/* task DS-A1 (L5): bands, then hairlines */lglGrid(g,o,w,h)}drawLoopLines(g,w,h);/* task LGL: behind the clips */
   
   const ey=AY+TOTH-V.y;if(ey<h){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,Math.max(AY,ey),w,h)}/* header column above the ruler line matches the empty arrangement below, so no grey strip */
   g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();g.font='12px Inter,system-ui,sans-serif';
@@ -6642,7 +6654,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
     for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const G=clipGeom(i,c);if(G.x>w||G.x+G.w<0)continue;if(PACR&&!paVis(G.x,G.y,G.w,G.h)){const e=CLC.get(c.id);if(e)e.u=FRN;continue}/* task PA 10: clipped away anyway */drawClipC(g,t,c,G,w)}
     if(REC.on&&t.arm&&play.on&&!play.counting&&!ltPreNow()){const b=curDisp(),a=REC.b0<=b?REC.b0:loopA(),x0=X0+(a-V.x)*V.ppb;g.fillStyle='rgba(255,60,60,.18)';g.fillRect(x0,y+2,(b-a)*V.ppb,V.th-5);g.fillStyle='#ff4d4d';g.fillRect(x0,y+2,(b-a)*V.ppb,2);const ns=REC.notes.get(t.id)||[];g.fillStyle='rgba(255,200,200,.9)';for(const n of ns)g.fillRect(X0+(n.s-V.x)*V.ppb,y+V.th-8-((n.p%24)/24)*(V.th-14),Math.max(2,n.l*V.ppb),2);if(t.kind==='audio')ltRecDraw(g,t,y)}});
   drawMasterLane(g,w,h);
-  drawXfades(g,w,h);g.restore();drawLoopLines(g,w,h);drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
+  drawXfades(g,w,h);g.restore();drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
   const RCL=0;g.fillStyle=TH.ruler;g.fillRect(RCL,TY,Math.max(0,w-RCL),RUL);g.fillStyle=TH.secBg||TH.sep;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);/* nothing at all is painted left of the song start */
   g.save();g.beginPath();g.rect(RCL,TY,Math.max(0,w-RCL),h-TY);g.clip();/* nothing of the ruler or sections is drawn left of the song start or under the track headers */
   drawLoopRuler(g,w);
@@ -8768,7 +8780,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.204',BUILD='11 December 2026';
+const VERSION='1.205',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9352,8 +9364,8 @@ arr.addEventListener('pointerdown',e=>{
   focusArea='arr';/* live fix: Control-drag selects exactly that range (like Option-drag); on a Mac, Control-click arrives as the left button */
   const lfCtl=e.button===0&&e.ctrlKey&&/Mac/.test(navigator.platform);if(e.button===2||lfCtl){const{x,y}=arrPt(e);if(y>=AY&&x>=X0){const i=trackAt(y-AY+V.y);RS={x0:x,y0:y,b0:V.x+(x-X0)/V.ppb,r0:clamp(i,0,S.tracks.length-1),moved:false,alt:uvAk('withClips',e),sh:e.shiftKey,yc0:y-AY+V.y,base:new Set([...SELCS,...(selC?[selC]:[])])};arr.setPointerCapture(e.pointerId)}return}
   if(e.button!==0)return;const{x,y}=arrPt(e);
-  {const P=loopX(),inBtn=LOOPHIT&&x>=LOOPHIT.x&&x<=LOOPHIT.x+LOOPHIT.w&&y>=LOOPHIT.y&&y<=LOOPHIT.y+LOOPHIT.h,inMid=P&&S.loopRange&&y>=TY&&y<TY+RUL&&x>P.x1+9&&x<P.x2-9,edge=P&&S.loopRange&&y>=TY-2&&y<TY+RUL?(Math.abs(x-P.x1)<=8?'a':Math.abs(x-P.x2)<=8?'b':null):null;
-    if(inBtn||inMid||edge){arr.setPointerCapture(e.pointerId);ad={k:'loopmv',btn:inBtn,edge:inBtn||inMid?null:edge,x0:x,a:S.loopRange.a,b:S.loopRange.b,moved:false,beat:V.x+(x-X0)/V.ppb};return}}
+  {const P=loopX(),inBtn=LOOPHIT&&x>=LOOPHIT.x&&x<=LOOPHIT.x+LOOPHIT.w&&y>=LOOPHIT.y&&y<=LOOPHIT.y+LOOPHIT.h,inMid=P&&S.loopRange&&y>=TY&&y<TY+LGL.bh()+2&&x>P.x1+9&&x<P.x2-9/* task LGL: top half only */,edge=P&&S.loopRange&&y>=TY-2&&y<TY+RUL?(Math.abs(x-P.x1)<=8?'a':Math.abs(x-P.x2)<=8?'b':null):null;
+    if(inBtn||inMid||edge){arr.setPointerCapture(e.pointerId);ad={k:'loopmv',btn:inBtn||inMid/* task LGL: a click on the band toggles the loop, like Logic */,edge:inBtn||inMid?null:edge,x0:x,a:S.loopRange.a,b:S.loopRange.b,moved:false,beat:V.x+(x-X0)/V.ppb};return}}
   {const cn=rsCorner(x,y);if(cn){pushUndo();const R=SELR,r0=Math.min(R.r0,R.r1),r1=Math.max(R.r0,R.r1),its=rangeLift({...R,r0,r1}).map(({t,c})=>({c,t,ti:S.tracks.indexOf(t),o:JSON.parse(JSON.stringify(c)),wp:!c.notes&&c.buf?JSON.parse(JSON.stringify(c.warp&&c.warp.on?c.warp.pts:warpDefault(c))):null}));arr.setPointerCapture(e.pointerId);ad={k:'rzsel',cn,R:{b0:R.b0,b1:R.b1,r0,r1},its,moved:false};return}}
   if(y>=AY&&x>=X0&&SELR&&rsNarrow(SELR)&&inSelR(x,y)){arr.setPointerCapture(e.pointerId);ad={k:'cutmv',b0:V.x+(x-X0)/V.ppb,s0:SELR.b0,moved:false};return}
   if(y>=AY&&x>=X0&&SELR&&inSelR(x,y)){const H0=arrHit(x,y);if(!H0.c||H0.zone==='move'){pushUndo();const R={...SELR},items=rangeLift(R);arr.setPointerCapture(e.pointerId);ad={k:'block',items:items.map(({t,c})=>({c,s0:c.start,ti:S.tracks.indexOf(t),t})),b0:V.x+(x-X0)/V.ppb,r0:trackAt(y-AY+V.y),R,rip:e.shiftKey&&!!items.length,uvCopy:!items.length&&uvAk('copy',e),pushed:true,moved:false};if(ad.uvCopy)arr.style.cursor='copy';SELCS=new Set(items.map(q=>q.c.id));if(ad.rip)PREVT=new Set(rowsOf(R.r0,R.r1).map(t=>t.id));dirty=true;return}}
@@ -10225,7 +10237,7 @@ try{const u=JSON.parse(localStorage.getItem('audiolab-ui'));if(u&&Array.isArray(
 /* live fix: Edge light is off as standard; turned off once for settings saved before, after that your choice is kept */
 if(!UI.edgeStd){UI.edge=0;UI.edgeStd=1}
 /* live fix: new standard values. Settings saved before move once, only where they still had the old standard value */
-if(!UI.phStd){const h=UI.ph||{};if(!h.s||h.s==='line'||h.s==='scan'){const n={...h,s:'hair'};if(n.w===1.5)delete n.w;UI.ph=n}UI.phStd=1}
+if(!UI.lglPh){const h=UI.ph||{};if(!h.s||h.s==='hair')UI.ph={...h,s:'logic'};UI.lglPh=1}/* task LGL: the Logic playhead is the main one (Ilja, 12 Dec) */if(!UI.phStd){const h=UI.ph||{};if(!h.s||h.s==='line'||h.s==='scan'){const n={...h,s:'hair'};if(n.w===1.5)delete n.w;UI.ph=n}UI.phStd=1}
 if(!UI.std2){if(!UI.dawLook||UI.dawLook==='audiolab')for(const[k,o,n]of[['trans',50,100],['bgL',40,35],['clipA',36,60],['gridB',50,30]])if(UI[k]===undefined||UI[k]===o)UI[k]=n;UI.std2=1}
 /* live fix: automatic interface size. It follows the screen's size in points (what is left after the computer's own scaling), so a screen
    that shows everything very small gets a bigger size. It stays automatic until you pick another size yourself. */
@@ -12856,7 +12868,7 @@ setInterval(()=>{const set=$('#mtrSet');if(set&&set.offsetParent&&!MPVraf)MPVraf
 setTimeout(()=>{try{const tm=document.getElementById('bTM'),ug=document.getElementById('bUndo')&&document.getElementById('bUndo').parentElement;if(tm&&ug&&!document.getElementById('tmgrp')){const g=document.createElement('div');g.className='cb';g.id='tmgrp';g.setAttribute('role','group');g.setAttribute('aria-label','Time Machine');ug.parentElement.insertBefore(g,ug);g.appendChild(tm);tm.style.color='';tm.classList.add('tmic')}
   const fs=document.getElementById('bFs'),tg=document.getElementById('tutgrp');if(fs&&tg&&!document.getElementById('fsgrp')){const g=document.createElement('div');g.className='cb';g.id='fsgrp';g.setAttribute('role','group');g.setAttribute('aria-label','Full screen');tg.after(g);g.appendChild(fs)}}catch(e){}},0);
 
-arr.addEventListener('pointermove',e=>{if(e.buttons)return;const{x,y}=arrPt(e),P=loopX();{const phx=X0+(curDisp()-V.x)*V.ppb,on=Math.abs(x-phx)<7&&x>=X0&&y>=TY&&!uvOnAuto(x,y);arr.classList.toggle('onph',on)}let h=null;if(P&&S.loopRange&&y>=TY-2&&y<TY+RUL){if(Math.abs(x-P.x1)<=8)h='a';else if(Math.abs(x-P.x2)<=8)h='b';else if(LOOPHIT&&x>=LOOPHIT.x&&x<=LOOPHIT.x+LOOPHIT.w)h='btn';else if(x>P.x1&&x<P.x2)h='mid'}
+arr.addEventListener('pointermove',e=>{if(e.buttons)return;const{x,y}=arrPt(e),P=loopX();{const phx=X0+(curDisp()-V.x)*V.ppb,on=Math.abs(x-phx)<7&&x>=X0&&y>=TY&&!uvOnAuto(x,y);arr.classList.toggle('onph',on)}let h=null;if(P&&S.loopRange&&y>=TY-2&&y<TY+RUL){if(Math.abs(x-P.x1)<=8)h='a';else if(Math.abs(x-P.x2)<=8)h='b';else if(LOOPHIT&&x>=LOOPHIT.x&&x<=LOOPHIT.x+LOOPHIT.w)h='btn';else if(x>P.x1&&x<P.x2&&y<TY+LGL.bh()+2)h='mid'}
   if(h!==LOOPHOV){LOOPHOV=h;dirty=true}if(h==='a'||h==='b')arr.style.cursor='ew-resize';else if(h==='mid')arr.style.cursor='grab';else if(h==='btn')arr.style.cursor='pointer'});
 
 /* track header layout: name row on top; M/S sit lower and to the right (beside the volume); automation write + lanes sit lower in the left column under the instrument picture */
@@ -19424,12 +19436,16 @@ function crkPenPaint(o,st,P,y0,y1,T){const hs=st.hs||[],d=st.dgo;o.save();o.line
 /*CRK-END*/
 /* ===== playhead look and the Follow button (task R) =====
    UI.ph = {s: shape, c: colour ('' = the app's accent), w: thickness in px, t: time read-out on}. Every shape is a few rectangles or one gradient: no shadows, no filters. */
-const PHSH=[['hair','Hairline','A hairline: one screen pixel thin, with nothing on top'],['line','Line','A thin line with a small point on top, like most DAWs'],['tri','Triangle head','A line with a large triangle in the ruler (Studio One, FL Studio)'],['handle','Handle','A line with a handle in the ruler (Logic)'],['glow','Glow','A line with a soft glow around it'],['beam','Beam','Bright at the top, fading towards the bottom'],['double','Double line','Two thin lines'],['comet','Comet tail','A fading tail behind the line'],['dash','Dashed','A dashed line']];
+const PHSH=[['logic','Logic','A hairline with a small see-through marker in the ruler (Logic). The default'],['hair','Hairline','A hairline: one screen pixel thin, with nothing on top'],['line','Line','A thin line with a small point on top, like most DAWs'],['tri','Triangle head','A line with a large triangle in the ruler (Studio One, FL Studio)'],['handle','Handle','A line with a handle in the ruler (Logic)'],['glow','Glow','A line with a soft glow around it'],['beam','Beam','Bright at the top, fading towards the bottom'],['double','Double line','Two thin lines'],['comet','Comet tail','A fading tail behind the line'],['dash','Dashed','A dashed line']];
 const PHC=['','#ffffff','#4c8dff','#5ad1ff','#b583ff','#ff6bd6','#ff5c5c','#ff9f43','#f5c84c'];
 let FSTAYF=null,FBWC=0;
-function phCfg(){const p=UI.ph||{};return{s:(p.s==='scan'?'hair':p.s)||'hair',c:p.c||TH.ph||'#3ecf8e',w:clamp(+p.w||1,1,6),t:p.t!==false}}
+function phCfg(){const p=UI.ph||{};return{s:(p.s==='scan'?'hair':p.s)||'logic',c:p.c||TH.ph||'#3ecf8e',w:clamp(+p.w||1,1,6),t:p.t!==false}}
 function phDraw(g,px,top,H,c,s,wd){const cx=px+wd/2;g.fillStyle=c;
   /* live fix: Hairline at the lowest thickness is exactly one screen pixel; the slider makes it thicker from there. Set on the pixel grid so it stays sharp */
+  if(s==='logic'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1);g.fillRect(Math.round((cx-lw/2)*k)/k,top,lw,H);
+    /* task LGL: Logic's marker, a small rounded shield, see-through, sitting on the ticks */const o=H>60?LGL.bh():Math.max(0,Math.min(4,H-12)),y=top+o,hw=5.5,sh=6,pt=4.5;
+    g.beginPath();g.moveTo(cx-hw+1.5,y);g.lineTo(cx+hw-1.5,y);g.quadraticCurveTo(cx+hw,y,cx+hw,y+1.5);g.lineTo(cx+hw,y+sh);g.lineTo(cx,y+sh+pt);g.lineTo(cx-hw,y+sh);g.lineTo(cx-hw,y+1.5);g.quadraticCurveTo(cx-hw,y,cx-hw+1.5,y);g.closePath();
+    g.fillStyle='rgba(225,228,236,.38)';g.fill();g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1;g.stroke();g.fillStyle=c;return}
   if(s==='hair'){const k=(window.devicePixelRatio||1)*ZOOM,lw=(wd<=1&&!(UI.ph&&UI.ph.w)?(k>=1.5?3:2):1)/k+(wd-1);/* task DS-A1 (P1): crisp 2 or 3 device pixels until the thickness is set */g.fillRect(Math.round((cx-lw/2)*k)/k,top,lw,H);return}
   if(s==='glow'){g.globalAlpha=.1;g.fillRect(cx-6-wd/2,top,12+wd,H);g.globalAlpha=.2;g.fillRect(cx-2.5-wd/2,top,5+wd,H);g.globalAlpha=1}
   else if(s==='comet'){const L=70,gr=g.createLinearGradient(cx-L,0,cx,0);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,c);g.globalAlpha=.32;g.fillStyle=gr;g.fillRect(cx-L,top,L,H);g.globalAlpha=1;g.fillStyle=c}
