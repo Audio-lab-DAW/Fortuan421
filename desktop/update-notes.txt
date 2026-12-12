@@ -1,3 +1,4 @@
+v1.207 Push window: resizes smoothly from every side (up to 10% bigger), the screen looks like the real Push 1 cell for cell, small screens on top (connected, mode, Plays in the track colour), style names under the arp styles, softer Scales/Repeat/Accent lights, Push pad waves and played pads at full brightness.
 v1.206 Chord memory: build named chord strips in a window; on the Push (Shift + Note) the top row plays them and the pads below play a melody that fits the held chord, on its own track.
 v1.097 Map: it can no longer end up squashed into a thin band at the top. It always fills its space, and the automation strip now sits under it instead of over its top.
 1.094: Update window: a long change list scrolls inside its own box, with a visible scrollbar and the number of changes.
@@ -14,4 +15,4 @@ v1.060 Map wave: no more gaps while a song plays. The wave is now recorded on it
 v1.203: Live mode (Settings > Performance: Off / Auto / Live) and a LIVE light on the transport bar: lighter screen while you play live, meters and scopes keep full speed.
 1.204 Devices: Preview buttons removed everywhere, FM6 picture no longer hidden behind the controls, Resonant Matter and Filament boxes flow side by side, Proxima Centauri narrower with closer tabs
 1.205 Arrangement looks like Logic: solid loop band with black numbers, white loop lines behind the clips, Logic playhead marker, grid only over the tracks
-1.207 Mixer: short Logic-style names in the effects rack; the timing nudge row is gone from the strips and is now the Sample Delay device (ms or samples)
+1.208 Mixer: short Logic-style names in the effects rack; the timing nudge row is gone from the strips and is now the Sample Delay device (ms or samples)

@@ -7,7 +7,7 @@
   "ResizeObserver": 58,
   "getComputedStyle": 107,
   "getBoundingClientRect": 470,
-  "box-shadow": 647,
+  "box-shadow": 649,
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 32,
@@ -76,6 +76,13 @@
    "why": "PR GSN: snap button reads its own box once per click to place its menu, never per frame",
    "diff": {
     "getBoundingClientRect": 1
+   }
+  },
+  {
+   "when": "2026-12-12",
+   "why": "PR PPV 17: static inset recess of the Push window's three small header screens (drawn once, no light) and box-shadow:none on the off dot",
+   "diff": {
+    "box-shadow": 2
    }
   }
  ]
