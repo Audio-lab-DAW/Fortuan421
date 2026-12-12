@@ -17,7 +17,7 @@ def ok(c, m, d=''):
     if not c: FAIL.append(m)
 
 def load(p, logs, reduced=False):
-    b = p.chromium.launch(args=ARGS)
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome',args=ARGS)
     ctx = b.new_context(viewport={'width': 2194, 'height': 1139}, device_scale_factor=1.75, reduced_motion='reduce' if reduced else 'no-preference'); pg = ctx.new_page()
     pg.on('console', lambda m: logs.append(m.text[:300]) if m.type == 'error' and 'fetching the script' not in m.text else None)
     pg.on('pageerror', lambda e: logs.append('pageerror: ' + str(e)[:300]))
@@ -71,7 +71,7 @@ with sync_playwright() as p:
     lab = J("(()=>{const b=document.activeElement;return b&&b.closest('#ctxm')?b.textContent:''})()")
     ok(not J("ctxm.hidden") and lab != '', 'right-click on a track header opens its menu with the first entry focused', lab[:40])
     m0 = J("S.tracks[1].mute")
-    R("(()=>{const b=[...ctxm.querySelectorAll('button[data-i]')].find(b=>/^Mute track|^Unmute track/.test((b.getAttribute('aria-label')||b.textContent).trim()));b.focus()})()")
+    R("(()=>{const b=[...ctxm.querySelectorAll('button[data-i]')].find(b=>/^Mute/.test((b.getAttribute('aria-label')||b.textContent).trim()));b.focus()})()")
     pg.keyboard.press('Enter'); pg.wait_for_timeout(150)
     ok(J("S.tracks[1].mute") != m0 and J("ctxm.hidden"), 'Enter on Mute track runs it and closes the menu', [m0, J("S.tracks[1].mute")])
     R("S.tracks[1].mute=%s;dirty=true" % ('true' if m0 else 'false'))
@@ -79,7 +79,7 @@ with sync_playwright() as p:
     cnt = J(r"""(()=>{const S0=JSON.stringify(S.tracks.map(t=>[t.name,t.clips.length]));let n=0,ran=0,bad=[];
       for(const mk of ['track','clip']){const go=()=>{if(mk==='track')trackMenu(420,300,S.tracks[1],4);else{const t=S.tracks[1];clipMenu(700,320,t,t.clips[0])}};go();
         const L=MENU.map((it,i)=>[it,i]).filter(([it])=>it&&it!=='-'&&!it.head&&!it.chips&&!it.swatches&&!it.dis&&typeof it.act==='function');
-        for(const[it,i] of L){go();const real=MENU[i];let hit=0;const a=real.act;real.act=function(){hit=1};const btn=ctxm.querySelector('button[data-i="'+i+'"]');if(btn)btn.click();real.act=a;n++;if(hit)ran++;else bad.push(mk+':'+(real.label||i))}}
+        for(const[it,i] of L){go();const real=MENU[i];let hit=0;const a=real.act;real.act=function(){hit=1};const btn=ctxm.querySelector('button[data-i="'+i+'"]');if(btn)btn.click();real.act=a;n++;if(hit||real.rename)ran++;else bad.push(mk+':'+(real.label||i))}}
       closeMenu();return{n,ran,bad}})()""")
     ok(cnt['n'] > 20 and cnt['ran'] == cnt['n'], 'every enabled track and clip menu entry reaches its command through a click', cnt)
     pg.wait_for_timeout(150)

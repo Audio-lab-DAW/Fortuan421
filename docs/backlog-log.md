@@ -16329,7 +16329,7 @@ Summary line: task NB: native-app-166..171 (page builds) out; nothing new to bui
 - native-app-173 and native-app-174 are out (page builds v1.114, v1.115; no 172). No native/ change since SLF's 1.38 (native-app-165); no new 'NB needs' or 'NB: please request a build'. N1 part 4, W5 ASIO and CLAP still wait for the user. No build requested.
 Summary line: task NB: native-app-173/174 (page builds) out; nothing new to build.
 
-## v1.237 task PCR (12 Dec 2026, Ilja's night prompts of 12 Dec 03:22 and 03:26)
+## v1.240 task PCR (12 Dec 2026, Ilja's night prompts of 12 Dec 03:22 and 03:26)
 - PCR 1: every dial (.kn) is a round screen sunk into its panel (light engine block, tools/edits/pcr/pcr_dials.py). Off: UI.pcrDial=false; off in Lightest.
 - PCR 2: Proxima Centauri's picture redone in 3D inside its cockpit engine (tools/edits/pcr/pcr_edit.py + pcr_parts.js): deck, reactor ring and glass dome, crystals, dial screens, light layer (reactor light on deck/crystals/bays, beam flares, sparks), plasma threads, abduction rings and dust, hover light + value tag; compact layout 640 wide. Extras rest at cheaper detail levels, in Lightest and Live mode; off: UI.pcrFx=false.
 - Cost (headless, 240 fed frames): 0.21 -> 0.40 ms per cockpit frame; nothing drawn when the reports stop.
