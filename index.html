@@ -8835,7 +8835,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.214',BUILD='12 December 2026';
+const VERSION='1.215',BUILD='12 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -62283,14 +62283,14 @@ ltNgSet=function(t,v){if(!t)return;v=+v;if(!isFinite(v))return;v=Math.max(-LTN.M
    - a picture registers with ivtReg(key,(I,w,h)=>[{id,x,y,c,tag(),set(I,x,y,dx,dy)}...]); `ro` = the picture already
      drags this handle itself (Plant), the engine only adds the hover light and the number.
    UI.ivtX=false switches it all off (the pictures behave as before). */
-const IVT={reg:{},hov:null,drag:null,hold:null,t0:0};
+const IVT={reg:{},push:{},hov:null,drag:null,hold:null,t0:0};
 const ivtHz=f=>f>=1000?(f/1000).toFixed(f>=10000?1:2)+' kHz':Math.round(f)+' Hz',ivtMs=s=>s>=1?s.toFixed(2)+' s':Math.round(s*1000)+' ms';
 function ivtOn(){return UI.ivtX!==false}
-function ivtReg(k,f){IVT.reg[k]=f;if(typeof PL2!=='undefined'&&PL2[k]&&!PL2[k]._ivt){const d=PL2[k],n=function(g,w,h,I){d.apply(this,arguments);ivtPaint(g,w,h,k,I)};n._ivt=1;PL2[k]=n}}
+function ivtReg(k,f,push){IVT.reg[k]=f;if(push)IVT.push[k]=push;if(typeof PL2!=='undefined'&&PL2[k]&&!PL2[k]._ivt){const d=PL2[k],n=function(g,w,h,I){d.apply(this,arguments);ivtPaint(g,w,h,k,I)};n._ivt=1;PL2[k]=n}}
 function ivtAt(cv,e){const f=IVT.reg[cv.dataset.k],t=curT();if(!f||!t||!t.inst)return null;const p=ivPt(e,cv),hs=f(t.inst,p.w,p.h);let b=null,bd=1e9;for(const h of hs){const d=Math.hypot(h.x-p.x,h.y-p.y);if(d<bd){bd=d;b=h}}return{t,I:t.inst,p,b,bd}}
 function ivtCv(e){const cv=e.target&&e.target.closest&&e.target.closest('canvas.ivz');return cv&&IVT.reg[cv.dataset.k]&&fxin.contains(cv)&&ivtOn()?cv:null}
 function ivtHov(n){const a=IVT.hov;if(a&&n&&a.cv===n.cv&&a.id===n.id)return;if(a&&a.cv.isConnected&&(!n||n.cv!==a.cv))a.cv.style.cursor='';if(n&&(!a||a.cv!==n.cv))n.cv.style.cursor='grab';IVT.hov=n;IVT.t0=performance.now()}
-function ivtMove(e){const D=IVT.drag,cv=D.cv;if(!cv.isConnected){IVT.drag=null;return}const p=ivPt(e,cv);D.h.set(D.I,p.x,p.y,p.x-D.x0,p.y-D.y0);paintAll(fxin);changed(false)}
+function ivtMove(e){const D=IVT.drag,cv=D.cv;if(!cv.isConnected){IVT.drag=null;return}const p=ivPt(e,cv);D.h.set(D.I,p.x,p.y,p.x-D.x0,p.y-D.y0);if(IVT.push[D.k])try{IVT.push[D.k](D.I)}catch(x){}paintAll(fxin);changed(false)}
 function ivtTag(g,w,h,x,y,txt,col){g.font='600 9px Inter,system-ui,sans-serif';const tw=g.measureText(txt).width+10,bx=clamp(x+11,2,w-tw-2),by=y-24<2?y+10:y-24;g.fillStyle='rgba(8,9,13,.9)';g.beginPath();g.roundRect(bx,by,tw,15,4);g.fill();g.strokeStyle=col;g.globalAlpha=.55;g.lineWidth=1;g.stroke();g.globalAlpha=1;g.fillStyle='#fff';g.textAlign='left';g.textBaseline='alphabetic';g.fillText(txt,bx+5,by+11)}
 function ivtPaint(g,w,h,k,I){const f=IVT.reg[k];if(!f||!ivtOn())return;let hs;try{hs=f(I,w,h)}catch(e){return}const H=IVT.drag||IVT.hold||IVT.hov,mine=H&&H.k===k&&(H.I===I||k.startsWith('pl_')),act=mine?H.id:null,dr=mine&&!!(IVT.drag||IVT.hold),e=Math.min(1,(performance.now()-IVT.t0)/90);
   g.save();g.setLineDash([]);g.globalAlpha=1;g.lineJoin='round';
@@ -62334,19 +62334,35 @@ ivtReg('sbs_main',(I,w,h)=>{if(ivtThumb())return[];const g=k=>I[k]??SBSP[k][2],x
   for(const k of[2,3]){const f=k*S.f;if(f>2000||k>S.n&&0)continue;const m=k<=S.n?Math.hypot(S.a[k],S.b[k]):0,key='h'+k,v0=g(key);o.push({id:key,x:X(f),y:m>1e-3?Y(20*Math.log10(m)):yb-5,c:AC,tag:()=>(k===2?'2nd':'3rd')+' overtone '+Math.round(g(key))+'%',set:(I,x,y,dx,dy)=>{I[key]=clamp(v0-dy/(yb-sy0)*140,0,100)}})}
   {const c=g('cut');o.push({id:'cut',x:c>=19500?x1:X(clamp(c,20,2000)),y:sy0,c:'#ffd27a',tag:()=>g('cut')>=19500?'Low pass open':'Low pass '+ivtHz(g('cut')),set:(I,x)=>{I.cut=x>=x1-3?20000:clamp(20*Math.pow(100,(x-x0)/(x1-x0)),40,20000)}})}
   if(I.rt!==false)o.push({id:'ph',x:x0+(x1-x0)*((((I.ph??0)%360)+360)%360)/360,y:wy1-5,c:'#fff',tag:()=>'Start '+Math.round(g('ph'))+'°',set:(I,x)=>{I.ph=clamp(Math.round((x-x0)/(x1-x0)*360),0,360)}});
-  return o});
+  return o},I=>sbsPush(I));
 ivtReg('psb_main',(I,w,h)=>{if(ivtThumb())return[];const g=k=>I[k]??PSBP[k][2],xr=I.kOpen!==false?Math.max(200,w-PSBW):w-34,x0=14,x1=xr-14,wy1=Math.round(h*.6),sy0=wy1+20,yb=h-20,bpm=Math.round((S.bpm||145)*100)/100,R=psbNote(I,PSBN.get(I)??33,bpm),P=R.P,beat=R.spb,t0=-beat*.04,t1=beat*1.04,X=t=>x0+(t-t0)/(t1-t0)*(x1-x0),o=[];
   const pdv=I.pon?P.pdv:4,stp=beat/pdv;let lst=-1;for(let s=0;s<pdv;s++)if((I.pon?P.pat.charCodeAt(s)-48:(s===0?0:1))>0)lst=s;
   if(lst>=0&&P.go){const gt0=g('gt'),sw=X(stp)-X(0);o.push({id:'gt',x:X(lst*stp+(R.last-R.s0)/R.sr),y:wy1-6.5,c:'#96ebb4',tag:()=>'Gate '+Math.round(g('gt'))+'%',set:(I,x,y,dx)=>{I.gt=clamp(gt0+dx/sw*100,20,95)}})}
   {const XF=f=>x0+Math.log(f/20)/Math.log(250)*(x1-x0),ya=sy0+4,yr=(yb-sy0)*.55,cx=XF(clamp(g('cut'),20,5000)),cy=ya+(1-g('res')/95)*yr;
    o.push({id:'cut',x:cx,y:cy,c:'#ffd666',tag:()=>ivtHz(g('cut'))+' · reso '+Math.round(g('res'))+'%',draw:gx=>{gx.strokeStyle='rgba(255,214,102,.4)';gx.lineWidth=1;gx.setLineDash([3,3]);gx.beginPath();gx.moveTo(cx+.5,sy0);gx.lineTo(cx+.5,yb);gx.stroke();gx.setLineDash([])},
      set:(I,x,y)=>{I.cut=clamp(20*Math.pow(250,(x-x0)/(x1-x0)),40,8000);I.res=clamp((1-(y-ya)/yr)*95,0,95)}})}
-  return o});
+  return o},I=>psbPush(I));
 ivtReg('grw_main',(I,w,h)=>{const P=grwPar(I),L=8,R=w-8,T=20,B=h-18,lf=x=>L+(Math.log(x/80)/Math.log(100))*(R-L),F=[0,0,0],nm=p=>['OO','OH','AH','ER','EH','EE'][Math.round(clamp(p,0,1)*5)],va=P.va/100,vb=va+(P.vb/100-va)*P.depth/100,
    pt=pos=>{grwVow(pos,F);let a=.06;for(let b=0;b<3;b++){const d=Math.log2(F[1]/F[b])*P.q*.55;a+=(b===0?1:b===1?.85:.55)/(1+d*d)}return[lf(F[1]),B-Math.min(1,a*.62)*(B-T)]},A=pt(va),Bp=pt(vb);
   const mk=(id,k,p,c,lab)=>({id,x:p[0],y:p[1],c,tag:()=>lab+' '+nm((I[k]??GWP[k][2])/100)+' '+Math.round(I[k]??GWP[k][2])+'% · sharp '+(+(I.q??GWP.q[2])).toFixed(1),set:(I,x,y,dx,dy)=>{I[k]=clamp(P[k]+dx/(R-L)*250,0,100);I.q=clamp(P.q-dy/(B-T)*30,1,24)}});
   return[mk('b','vb',Bp,'#b583ff','To'),mk('a','va',A,'#4cc9f0','From')]});
 
+/* batch 3: FM6 (each operator's level bar is a small slider), the drum designers (pitch and decay on the waveform) */
+ivtReg('fm6_main',(I,w,h)=>{if(ivtThumb()||w<400)return[];const P=fm6Par(I,1),AL=FM6ALG[P.alg],wl=w>600&&I.kOpen!==false?w-480:w,Y=fm6Lay(AL,wl,h),o=[];
+  for(let k=0;k<6;k++){const q=Y.pos[k],x0=q.x-Y.bw/2+2,bw=Y.bw-4,key='l'+(k+1);o.push({id:key,x:x0+Math.max(2,bw*P.l[k]),y:q.y+Y.bh/2-3.5,c:fm6Col(k),tag:()=>'Operator '+(k+1)+' level '+Math.round(I[key]??FM6P[key][2])+'% · x'+(+P.r[k].toFixed(2)),set:(I,x)=>{I[key]=clamp(Math.round((x-x0)/bw*100),0,100)}})}
+  return o},I=>fm6Push(I));
+ivtReg('pz_main',(I,w,h)=>{const ty=PZD[I.preset],P=ty&&PZP[ty];if(!P)return[];const col=PZI[ty].col,g=k=>I[k]??P[k][2],dk=P.dec?'dec':P.tail?'tail':null,pk=P.tune?'tune':P.freq?'freq':P.pitch?'pitch':null,o=[];
+  if(dk){const v0=g(dk);o.push({id:dk,x:w-14,y:h/2,c:col,tag:()=>PZL[dk]+' '+ivtMs(g(dk)),set:(I,x,y,dx)=>{I[dk]=clamp(v0*Math.exp(dx/110),P[dk][0],P[dk][1])}})}
+  if(pk){const v0=g(pk),lo=P[pk][0],hi=P[pk][1],u=Math.log(v0/lo)/Math.log(hi/lo);o.push({id:pk,x:14,y:h-16-u*(h-36),c:'#fff',tag:()=>PZL[pk]+' '+(P[pk][3]==='Hz'?ivtHz(g(pk)):(+g(pk)).toFixed(1)),set:(I,x,y)=>{I[pk]=lo*Math.pow(hi/lo,clamp((h-16-y)/(h-36),0,1))}})}
+  return o});
+/* batch 4: pictures that already drag themselves get the hover light and the number (ro) */
+{const d=drawIV,keys={sfx2:(I,w,h)=>{if(I.kind==='multi')return[];const G=sfGeo(w,h),o=[];for(const ck of['pc','ac']){const c=ck==='pc'?sfPC(I):sfAC(I),pts=[[0,c[0]],c[1],[1,c[2]]],lab=ck==='pc'?'Pitch / filter ':'Level ';pts.forEach((q,i)=>o.push({id:ck+i,ro:1,x:G.x0+q[0]*(G.x1-G.x0),y:G.y1-q[1]*(G.y1-G.y0),c:ck==='pc'?'#4cc9f0':'#e6e8f5',tag:()=>lab+Math.round(q[1]*100)+'%'+(i===1?' at '+Math.round(q[0]*100)+'%':'')}))}return o},
+   perc:(I,w,h)=>[{id:'m',ro:1,x:20+I.pos*(w-40),y:h*.52-38+(1-I.stiff/100)*8,c:'#fff',tag:()=>'Hit point '+Math.round(I.pos*100)+'% · hardness '+Math.round(I.stiff)+'%'}],
+   samp:(I,w,h)=>I.mode==='grain'?[{id:'p',ro:1,x:I.pos*w,y:h/2,c:'#4cc9f0',tag:()=>'Position '+Math.round(I.pos*100)+'%'}]:[{id:'s',ro:1,x:I.start*w,y:5,c:'#f5c84c',tag:()=>'Start '+Math.round(I.start*100)+'%'},{id:'e',ro:1,x:I.end*w,y:h-5,c:'#f5c84c',tag:()=>'End '+Math.round(I.end*100)+'%'}],
+   plant:(I,w,h)=>[{id:'s',ro:1,x:I.morph*w,y:h-(Math.log(I.cut/60)/Math.log(300))*h,c:'#8fe3ff',tag:()=>'Morph '+Math.round(I.morph*100)+'% · tone '+ivtHz(I.cut)}]};
+ for(const k in keys)IVT.reg[k]=keys[k];
+ /* these are drawn inside drawIV itself, so their light is painted right after it */
+ drawIV=function(){d.apply(this,arguments);if(!ivtOn())return;const H=IVT.hold||IVT.hov;if(!H||!keys[H.k]||!H.cv.isConnected)return;const t=curT();if(!t||t.inst!==H.I)return;const r=fit(H.cv);ivtPaint(r.g,r.w,r.h,H.k,H.I)}}
 /* Proxima Centauri, Element 115: what a camera sees next to a radioactive source. Each frame a few single pixels of the
    sensor are hit (green most often, then blue, some white: one colour site of the sensor per hit), slanted hits leave a
    short track, and above 100 % (critical) the blue Cherenkov glow of a reactor appears under the fuel. The hits thin out
