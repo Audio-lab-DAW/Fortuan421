@@ -24,7 +24,7 @@
  LSP_MAP=[['.mxf .fv i>em.lspK',5]/* task LSP 10: the cap of a mixer fader */,['.hdr .ms>.pic',1.5]/* task LSP 15: the tile itself (with its round corners), so its highlight follows them */,['.hdr .ms:not(:has(>.pic))',1.5]/* task LSP 11: the square instrument icon of a track is a tile of its own, no grain on it */,['.kn>svg',-2.5],['.vb>.vt>.vk,.tvt>.tvk',5],['.vb>.vt,.tvt,.hb,.wst,#hdrin .lfpw:not(.lfpf)',-2]/* task LSP 29: the track pan (arc + stereo field) is a sunk-in screen too */,['label.tgl>i',-1.5],['.lcd',-1.5],['.tdm,#hdrin .vm',-1.5],['#tr .mpat',-1.5]/* task LSP MX 2: the metronome's beat screen, no grain in it */,['#mixWin .mx .mxi',-2]/* task LSP MX: the effects box is a screen sunk into the channel */,['#mixWin .mxf .fm',-2]/* task MXQ (9 Dec): the Mixer's level bars (and the slot they sit in) are sunk in, no grain inside *//* task LSP 4: a level meter is a sunk-in light of its own; task LSP 22: also the track header's meter (.vm), so no grain lies inside it */,['select',1.5],['button',2.5],['input:not([type=range]):not([type=hidden]),[role="button"]',1.5]],
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
  REACH=92,LAM=30,HL=14,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',st=document.createElement('style'),
- GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on',
+ GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on,.aapP.on',
  ROOMS=[{sel:'#fxin',own:true,open:true}/* task LSP MX 2 (Ilja, 10 Dec 07:37): texture over the glass behind the devices too, lit by every lamp */,{sel:'#tr',lit:'#bLogo.lspOn,'+GEN,own:true,open:true,matte:true}/* task LSP MX 2: the transport bar's background takes the texture and the light */,{sel:'#hdrin',gain:1.9,far:1.35,open:true,rows:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master',mx:true,gain:1.7,far:1.25},{sel:'#mixWin .mx.master',mx:true,gain:1.7,far:1.25}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
@@ -38,7 +38,7 @@
  lobe=c=>'conic-gradient(from '+(c-90)+'deg at 50% 50%,transparent 0deg,rgba(0,0,0,.5) 30deg,rgba(0,0,0,.87) 60deg,#000 90deg,rgba(0,0,0,.87) 120deg,rgba(0,0,0,.5) 150deg,transparent 180deg,transparent 360deg)',
  ring='linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0)';
  let css='.lspL{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}'+
-  '.lspL i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>.lspW{left:0;top:0;width:0;height:0}.lspL i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}'+
+  '.lspL i{position:absolute;display:block;box-sizing:border-box;pointer-events:none;}.lspL>.lspW{left:0;top:0;width:0;height:0}.lspL i.lspN{animation:lspIn .22s ease-out}@keyframes lspIn{from{opacity:0}}.lspN{animation-duration:.05s!important}'+
   /* task LSP 24 (Ilja, 9 Dec 01:14): while the tracks are scaled, a row of header controls stays until about a fifth of it is cut off, then it goes
      (it was dropped as soon as one pixel was missing); the part that does not fit is cut by the header's control area */
   /* task LSP 27 (Ilja, 9 Dec): Solo on the tracks takes the theme accent, the same fill as Solo in the Mixer (.mxb .s.on) */
@@ -136,7 +136,7 @@
    rowAt=y=>{let r=-1,d=1e9;for(let i=0;i<RW.length;i++){const q=RW[i];if(y>=q.y&&y<q.y+q.h)return i;const e=Math.min(Math.abs(y-q.y),Math.abs(y-q.y-q.h));if(e<d){d=e;r=i}}return r};
   const Ls=[],out=[];
   for(const el of els){const pc=el.id==='bLogo'?'':lspPaint(el);if(pc==null)continue;const b=box(el);if(!b)continue;if(pc)b.col='--lspC:'+pc+';';
-   b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;
+   b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;if(+el.dataset.lspPow>0)b.pow*=Math.min(1,+el.dataset.lspPow);/* task PPV 17 hook: a smaller, softer lamp */
    /* a lamp can name its own colour and a round bulb in its middle (the sun of the Settings mark) */
    const d=el.dataset;if(d.lspC)b.col='--lspC:'+d.lspC.replace(/[^#\w(),.% ]/g,'')+';';if(+d.lspBulb){const s=+d.lspBulb,cy=d.lspY!=null&&d.lspY!==''?+d.lspY:b.h/2;b.x+=b.w/2-s/2;b.y+=cy-s/2;b.w=b.h=s;b.rad='50%';b.bulb=true}
    b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
@@ -158,10 +158,23 @@
     for(const l of Ls){const e=lspBody(l.grp);if(e&&!done.has(e)){done.add(e);const b=Object.assign(loc(e.getBoundingClientRect()),{el:e});gb.push(b);cp+=hole(g,b,a0,b0,a1,b1)}}
     /* task LSP 16: the selected track (a wide, faint lamp) is cut out of its own light only; a button's light does land on it */
      if(self&&self.frame){cp+=hole(g,self,a0,b0,a1,b1);gb.push(self);done.add(self.el)}
-     cp+=lspHoles(g,BIG||(BIG=C.concat(Ls.filter(l=>!l.frame)).sort((p,q)=>q.w*q.h-p.w*p.h)),a0,b0,a1,b1,done,gb,true);return cp},
+     cp+=lspHoles(g,BIG||(BIG=lspWeld(C.concat(Ls.filter(l=>!l.frame))).sort((p,q)=>q.w*q.h-p.w*p.h)),a0,b0,a1,b1,done,gb,true);return cp},
     /* task LSP 8: holes for a list of boxes, largest first. A box that lies partly over one already cut is cut in the pieces that stick out (two holes over each other would fill again) */
+    /* task RBT (Ilja, 12 Dec 2026: "the button is rounded out, but the texture behind it is not ... it all needs to be consolidated"): controls that touch edge
+       to edge with square corners at the joint (the buttons of one switch, A and B with the copy button under them) are ONE body for every hole of the engine
+       (grain, pool, flat grain): one hole with the round corners of the outer ends. Before, each button was a hole of its own; where two met, the second
+       was cut as square pieces (a square corner behind a round button) and the .4 px the holes overlap filled with texture again (a line between A and B).
+       Every surface texture goes through lspHoles, so a new switch needs nothing of its own. Two passes over the list: rows, then rows on top of each other. */
+    lspWeld=list=>{if(list.length<2)return list;const sq=v=>!(v>1.5),R=b=>b.rn||(b.rn=rnum(b)),seen=new Set();let n=0;
+     const pass=(L,hz)=>{const P=hz?'y':'x',S=hz?'h':'w',Q=hz?'x':'y',T=hz?'w':'h',o=[];let a=null;
+       L.sort((p,q)=>Math.round(p[P]*2)-Math.round(q[P]*2)||Math.round(p[S]*2)-Math.round(q[S]*2)||p[Q]-q[Q]);
+       for(const b of L){if(a&&Math.abs(a[P]-b[P])<=.75&&Math.abs(a[S]-b[S])<=.75){const gap=b[Q]-a[Q]-a[T];
+          if(gap>=-2.5&&gap<=1.5){const ra=R(a),rb=R(b);if(hz?sq(ra[1])&&sq(ra[2])&&sq(rb[0])&&sq(rb[3]):sq(ra[2])&&sq(ra[3])&&sq(rb[0])&&sq(rb[1])){n++;
+            a=o[o.length-1]={x:a.x,y:a.y,w:hz?b.x+b.w-a.x:Math.max(a.w,b.w),h:hz?Math.max(a.h,b.h):b.y+b.h-a.y,el:a.el,els:(a.els||[a.el]).concat(b.els||[b.el]),rn:hz?[ra[0],rb[1],rb[2],ra[3]]:[ra[0],ra[1],rb[2],rb[3]]};continue}}}
+        o.push(a=b)}return o};
+     const r=pass(pass(list.filter(b=>b.el&&!seen.has(b.el)&&seen.add(b.el)),true),false);return n?r:list},
     lspHoles=(g,list,a0,b0,a1,b1,done,gb,sorted)=>{let cp='';const gx1=g.x+g.w,gy1=g.y+g.h;
-     for(const b of sorted?list:list.slice().sort((p,q)=>q.w*q.h-p.w*p.h)){if(done.has(b.el)||b.x>=gx1||b.y>=gy1||b.x+b.w<=g.x||b.y+b.h<=g.y)continue;done.add(b.el);let ps=[b],whole=true;
+     for(const b of sorted?list:lspWeld(list).slice().sort((p,q)=>q.w*q.h-p.w*p.h)){if(done.has(b.el)||b.x>=gx1||b.y>=gy1||b.x+b.w<=g.x||b.y+b.h<=g.y)continue;if(b.els)for(const e of b.els)done.add(e);else done.add(b.el);let ps=[b],whole=true;
       for(const o of gb){const nx=[];for(const p of ps){if(!(p.x<o.x+o.w&&o.x<p.x+p.w&&p.y<o.y+o.h&&o.y<p.y+p.h)){nx.push(p);continue}whole=false;
         const y0=Math.max(p.y,o.y),y1=Math.min(p.y+p.h,o.y+o.h);if(o.y>p.y)nx.push({x:p.x,y:p.y,w:p.w,h:o.y-p.y});if(o.y+o.h<p.y+p.h)nx.push({x:p.x,y:o.y+o.h,w:p.w,h:p.y+p.h-o.y-o.h});
         if(o.x>p.x)nx.push({x:p.x,y:y0,w:o.x-p.x,h:y1-y0});if(o.x+o.w<p.x+p.w)nx.push({x:o.x+o.w,y:y0,w:p.x+p.w-o.x-o.w,h:y1-y0})}ps=nx;if(!ps.length)break}
@@ -266,11 +279,11 @@
    const nw=performance.now(),fade=(typeof UI!=='undefined'&&UI.pr3Lf===false)||(fresh.length<=24&&nw-(room.addT||0)>400);room.addT=nw;
    if(fade){for(const n of fresh)n.classList.add('lspN');setTimeout(()=>{for(const n of fresh)n.classList.remove('lspN')},260)}}}
  function lspDirty(){for(const r of ROOMS)r.flatDirty=true;lspSoon()}
- function lspPass(){tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
+ function lspPass(){if(document.body.classList.contains('fxmin')){tA=0;return}/* task PCU 11: no lights in Lightest */if(window.pcuGest&&pcuGest()){tA=(window.pcuFirst||requestAnimationFrame)(lspPass);return}/* task PCU 10 */tA=0;if(!fadT)lspFadTick();for(const r of ROOMS)if(r.hot||!r.el||!r.el.isConnected){r.hot=false;try{lspRoom(r);if(r.mx)lspMxScr(r)}catch(e){console.error('light engine (LSP)',e)}}}
  /* a change is taken up in the very next frame (a fader cap being dragged is followed at the screen's own rate), and once more when a short motion has ended */
  /* task LSP 8: only the room where something changed is worked through; a click, a key, a resize or a new look goes round all of them */
- function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=requestAnimationFrame(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
- function lspSoon2(){for(const q of ROOMS)if(q.late){q.late=false;q.hot=true}if(!tA)tA=requestAnimationFrame(lspPass)}
+ function lspSoon(r){if(r&&r.sel&&!r.type)r.hot=r.late=true;else for(const q of ROOMS)q.hot=q.late=true;if(!tA)tA=(window.pcuFirst||requestAnimationFrame)(lspPass);clearTimeout(tB);tB=setTimeout(lspSoon2,520)}
+ function lspSoon2(){for(const q of ROOMS)if(q.late){q.late=false;q.hot=true}if(!tA)tA=(window.pcuFirst||requestAnimationFrame)(lspPass)}
  /* task LSP 23 (Ilja, 8 Dec 21:38): resizing the tracks left the lights behind (ghosting): the room's new size was seen after layout, and its
     lights were placed one frame later, by then for rows that had moved again. Now a room that changed size is relit right here, after this
     frame's layout and before its paint, so the lights move in the same frame as the rows. No extra work: the same pass, only earlier; the
@@ -303,7 +316,7 @@
  const UVL={on:false,rows:null};
  function lspUvRows(lay){const rows=[];for(const c of lay.children)if(c._row)rows.push({el:c._row,c,t:c._row.offsetTop,h:c._row.offsetHeight,tr:null,cp:null});return rows}
  function lspUvTick(){const hd=document.getElementById('hdrin');if(!hd)return;const room=ROOMS.find(q=>q.el===hd),lay=room&&room.lay;const on=hd.classList.contains('uvz')&&!!lay&&lay.isConnected;
-  if(!on){if(UVL.on){UVL.on=false;for(const r of UVL.rows||[]){r.c.style.translate='';r.c.style.clipPath=''}UVL.rows=null;if(room){room.flatDirty=true;room.hot=false;try{lspRoom(room)}catch(e){console.error('light engine (LSP)',e)}}}return}
+  if(!on){if(UVL.on){UVL.on=false;for(const r of UVL.rows||[]){r.c.style.translate='';r.c.style.clipPath=''}UVL.rows=null;if(room){room.flatDirty=true;room.hot=false;const go=()=>{try{lspRoom(room)}catch(e){console.error('light engine (LSP)',e)}};if(window.pcuFirst&&UI.pcuFirst!==false)window.pcuFirst(go);else go()}}return}
   /* the view engine moves every child of the header while it holds, this layer too (as 'the rest below the tracks'): the layer stays, its lights move */
   if(lay.style.transform)lay.style.transform='';
   if(!UVL.on){UVL.on=true;UVL.rows=lspUvRows(lay)}
