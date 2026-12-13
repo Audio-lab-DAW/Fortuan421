@@ -32,3 +32,4 @@ v1.309 Performance report: freezes with what you did just before, slow clicks an
 v1.310 Loudness map waits for edits to settle while playing (less background CPU)
 v1.311 Loop dock and shelf, part 2: drag a clip up above the ruler to park it on the shelf (click to listen, drag down to use a copy), drag a clip left past the song start to dock it as a loop at its real length; click a loop to start it on the next bar and again to stop it, a line sweeps through it while it plays. The ruler now sits directly above the first track. Right-click a card, a loop or the shelf for more.
 v1.312 Automation strip under the Map is drawn from the lanes themselves, follows scrolling and stops with playback, hides when the Map bar is thin
+v1.313 Right-click on a clip envelope now opens a menu about that envelope: Bypass, Duplicate, Delete, Open in Automation editor, Simplify, Reverse, Flip upside down, Reset to flat.
