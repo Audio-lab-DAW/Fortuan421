@@ -36,3 +36,13 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
   redrawn only when the clip or its settings change. Test: `python3 tools/ui-tests/taskCDV.py index.html [shot.png]`.
 - Known: 421Thalamus plays the rendered copy; a song exported right after a change may use the old copy for a moment
   (call `CDV_HOOKS.ready`).
+
+## Slice & Rearrange (task CSL, v1.334)
+- Device `slices` after the Audio Clip device. Off until "Slice it"; data `c.cd.sl = {on, by:'hits'|'grid'|'equal', gr, n, p:[{i,r,x,m,st,g}], seed, amt}`.
+  `p` is the play order: `i` = slice number, `r` reverse, `x` 2/4 stutter, `m` mute, `st` semitones, `g` dB. Edits stay with their slice when the count changes.
+- Cuts (`cslCuts`, memoized per clip): hits = `WRPON` (asks `wrpOns`, 1-beat grid until known) + warp markers; grid aligned to the source beat; equal parts. At most 32.
+- Stage `slices` (order 30): pitched pads go through the core worker's `pitch` op one by one, then the pieces are laid end to end in the device's own
+  worker (`cslWBuild`): 1 ms fade in, 4 ms tail over the next piece, a slice that follows its neighbour unchanged is copied seamlessly. Plain order = not active.
+- To drum pads / Sampler: `cslToSlicer` opens the Slice window (`ftSlOpen`) with these cuts; the wrapped `ftSlMake` rewrites the clip it writes to the pads' order
+  (mutes left out, x2/x4 as repeated notes). Reverse, pitch and gain stay in the audio clip only.
+- Off: `UI.cslX=false`. Test: `python3 tools/ui-tests/taskCSL.py index.html [shot.png]` (port 8801). Edit script `tools/edits/csl/csl_edit.py` (after the CDV block).

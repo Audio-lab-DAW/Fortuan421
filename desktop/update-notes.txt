@@ -25,3 +25,4 @@ v1.330 Audio Clip device: select an audio clip and the dock shows its own device
 v1.331 Waveforms: the 6 dB and 2 s scale bars on clips are off now (a switch in Settings brings them back).
 v1.332 Transpose and Formant on audio clips: a DC offset in the audio no longer throws off the pitch.
 v1.333 Delete track question: smaller and it appears next to the track you just clicked (centred if you were already working in it).
+v1.334 Slice & Rearrange: a clip device after the Audio Clip device. It cuts the clip at its hits, the grid or in equal parts into pads; drag pads into a new order, and per pad Reverse, Repeat x2/x4, Mute, Pitch and Gain; Shuffle and Randomize with a seed; To drum pads / Sampler opens the Slice window with your order. Rendered once, so playback costs nothing.
