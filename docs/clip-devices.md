@@ -23,7 +23,7 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
   parameter side: Clip, Fades, Warp, Spread), then devices other tasks register. Title: `Clip | Track` switch (`UI.cdvDock`).
   Selecting another clip switches back to Clip; Track stays until Clip is clicked.
 - Spread (Bitwig-like): Random or Ramp up/down of gain and pitch over the selected audio clips.
-- Look (task CDD, v1.348, Ilja's picks in /mnt/project-files/clip-devices/design/picks.md): the picture is a dark screen (`cdvPaint`,
+- Look (task CDD, v1.349, Ilja's picks in /mnt/project-files/clip-devices/design/picks.md): the picture is a dark screen (`cdvPaint`,
   geometry `CDVP`): wave in the clip colour scaled by gain and fades, a faint white copy at 0 dB, white fade curves with dots to drag,
   pitch ladder at the left (blue dot when pitched), direction chevrons (coral when reversed), badges. Gain is the fader at the right of
   the device (no knob). Fades tab: one shape per side (`data-cdvfi`, `data-cdvfo`). Spread tab with several clips: dot rows for gain and pitch.
@@ -107,10 +107,10 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
   samples = beats x base.buf.length/base.full), frequencies in Hz (`box` t0 t1 f0 f1, `harm` t0 t1 f n w (semitones), `lasso` pts, `brush` pts rt rf (octaves)).
   The worker builds a soft mask row per frame and only touches frames around the shapes: the rest of the clip stays sample-identical. Heal = the power just
   before and after the shape, faded across it. `n` = Detail (1024/2048/4096), `eab` = Before.
-- Window `#cdrWin` (fwin): picture of the frequencies drawn once per render in the worker (`cdrWSpec`, heat colours with the clip colour at .88), axis, bar
+- View in the piano roll window (Ilja's design pick, v1.348): `#pr` gets class `cdrsp` and our panel `.cdrprv` (row 2; `.cv` and `#prDiv` hidden, the prbar's note tools hidden, `#prHead` title / full / close kept); `PR.open` stays false so `drawPR` never runs. `closePR` / `openPR` are wrapped to hide the panel. View switch Wave | Notes (`cpeWin`, the Pitch Editor) | Spectrum. Before that (v1.345) it was its own window: picture of the frequencies drawn once per render in the worker (`cdrWSpec`, heat colours with the clip colour at .88), axis, bar
   ruler, wave strip; shapes on a second canvas redrawn only while the pointer edits. Pill under the selection: Heal / Attenuate / Erase / Listen; edits list on
   the right (eye = on/off, ✕ = delete, drag a shape to move it, Delete key removes the selected one, Esc drops the selection). Opened from the Repair tile
   ("Spectral editor") or the Spectral device (double-click its picture).
 - Device pictures (220 px, drawn on change from one analysis per clip + trim, `cdrAn`): noise print in coral, before in white, result in the clip colour.
-- Known: the spectral window shows the whole clip (no zoom yet); analysis and Learn noise read the audio before Transpose/Slices; the look follows the
+- Known: the spectral view shows the whole clip (no zoom yet); analysis and Learn noise read the audio before Transpose/Slices; the look follows the
   design thread's provisional picks (sheet 6) and can change with Ilja's answer.

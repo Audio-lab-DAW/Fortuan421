@@ -3,7 +3,7 @@
 # 1. De-hum takes 50 Hz down >= 20 dB and keeps a 440 Hz tone; Before = the plain audio; De-click removes spikes; De-noise lowers noise
 # 2. a spectral Erase box takes its band down >= 25 dB and leaves the audio away from it identical; 421Thalamus gets the rendered copy
 # 3. the dock shows the repair devices (before Clip FX) with pictures drawn; Learn noise stores a print
-# 4. the spectral window draws the picture, a mouse box + the pill's Erase makes an edit card, Delete removes it
+# 4. the spectral view opens in the piano roll window (View Wave | Notes | Spectrum), draws the picture, a mouse box + the pill's Erase makes an edit card, Delete removes it
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
 src=sys.argv[1] if len(sys.argv)>1 else 'index.html';shot=sys.argv[2] if len(sys.argv)>2 else None;site='/tmp/cdr/site';os.makedirs(site,exist_ok=True)
@@ -37,7 +37,7 @@ SET=r"""(async()=>{const sl=ms=>new Promise(r=>setTimeout(r,ms));ensureCtx();con
  R0.dock={devs:devs.join(','),add:!!fxin.querySelector('.cdradd'),repBeforeFx:all.indexOf('cdr')>=0&&(all.indexOf('cdf')<0||all.indexOf('cdr')<all.indexOf('cdf')),drawn:drawn.every(Boolean),n:drawn.length};
  for(let k=0;k<60&&!cdrAn(c3);k++)await sl(100);await cdrLearn(c3,'noise');R0.learn={np:((c3.cd.sp.rp.noise.p||{}).np||[]).length,src:(c3.cd.sp.rp.noise.p||{}).nps};
  const b=fxin.querySelector('[data-cdr="add:click"]');R0.addGone=!b;
- c4.cd.sp.edits=[];changed(false);selC='r4';cdvSelCheck();renderFx();cdrOpen('r4');await sl(200);for(let k=0;k<80&&!CDR.spd;k++)await sl(100);R0.win={img:!!CDR.spd,open:!CDR.win.hidden};
+ c4.cd.sp.edits=[];changed(false);selC='r4';cdvSelCheck();renderFx();cdrOpen('r4');await sl(200);for(let k=0;k<80&&!CDR.spd;k++)await sl(100);R0.win={img:!!CDR.spd,open:!CDR.win.hidden,inPR:$('#pr').classList.contains('cdrsp')&&$('#pr').classList.contains('open')&&!PR.open};
  return JSON.stringify(R0)})()"""
 BOX=r"""(()=>{const w=CDR.win,ov=w.querySelector('.cdrov'),r=ov.getBoundingClientRect(),c=findClip('r4').c,M=cdrMap(c),k=r.width/M.W;
  return JSON.stringify({x0:r.left+M.bx(2)*k,x1:r.left+M.bx(4)*k,y0:r.top+M.hy(4000)*k,y1:r.top+M.hy(2000)*k})})()"""
@@ -49,12 +49,12 @@ with sync_playwright() as p:
   q=json.loads(pg.evaluate("c=>__E(c)",BOX))
   pg.mouse.move(q['x0'],q['y0']);pg.mouse.down();pg.mouse.move((q['x0']+q['x1'])/2,(q['y0']+q['y1'])/2,steps=4);pg.mouse.move(q['x1'],q['y1'],steps=4);pg.mouse.up();pg.wait_for_timeout(200)
   r['sel']=pg.evaluate("c=>__E(c)","JSON.stringify(CDR.sel&&cdrBB(CDR.sel))")
-  er=pg.query_selector('#cdrWin .cdrpill button[data-cdrw="do:erase"]')
+  er=pg.query_selector('#pr .cdrpill button[data-cdrw="do:erase"]')
   if er: er.click()
   pg.wait_for_timeout(2500)
-  r['edit']=json.loads(pg.evaluate("c=>__E(c)","JSON.stringify({n:findClip('r4').c.cd.sp.edits.length,cards:document.querySelectorAll('#cdrWin .cdrcard').length,op:(findClip('r4').c.cd.sp.edits[0]||{}).op,busy:cdvBusy(findClip('r4').c)})"))
+  r['edit']=json.loads(pg.evaluate("c=>__E(c)","JSON.stringify({n:findClip('r4').c.cd.sp.edits.length,cards:document.querySelectorAll('#pr .cdrcard').length,op:(findClip('r4').c.cd.sp.edits[0]||{}).op,busy:cdvBusy(findClip('r4').c)})"))
   if shot:
-    pg.wait_for_timeout(2500);w=pg.query_selector('#cdrWin')
+    pg.wait_for_timeout(2500);w=pg.query_selector('#pr')
     if w: w.screenshot(path=shot.replace('.png','-spectral.png'))
     pg.evaluate("c=>__E(c)","(()=>{selC='r1';UI.cdvDock='clip';renderFx()})()");pg.wait_for_timeout(1500)
     el=pg.query_selector('#fxin')
@@ -63,6 +63,7 @@ with sync_playwright() as p:
   pg.evaluate("c=>__E(c)","(()=>{CDR.selE=0;CDR.win.focus()})()")
   pg.keyboard.press('Delete');pg.wait_for_timeout(200)
   r['del']=pg.evaluate("c=>__E(c)","findClip('r4').c.cd.sp.edits.length+':'+(findClip('r4')?1:0)")
+  r['view']=pg.evaluate("c=>__E(c)","(()=>{document.querySelector('#pr [data-cdrw=\"v:wave\"]').click();const w=CDR.view;document.querySelector('#pr [data-cdrw=\"v:spec\"]').click();closePR();return w+':'+CDR.view+':'+$('#pr').classList.contains('cdrsp')+':'+CDR.win.hidden})()")
   b.close()
 srv.kill()
 print(json.dumps(r,indent=1),errs[:3])
@@ -70,5 +71,5 @@ H=r['hum'];N=r['noise']
 ok=H['b50']-H['a50']>=20 and abs(H['b440']-H['a440'])<1 and H['found']==50 and r['before'] and r['click']['dev']<.06 and r['click']['n']==3 \
   and N['b']-N['a']>=8 and abs(N['tb']-N['ta'])<1.5 and r['spec']['drop']>=25 and r['spec']['far']==0 and abs(r['spec']['out'])<1 and r['native'] \
   and r['order']=='repair50,spectral55' and r['dock']['devs']=='click,hum,noise,verb,ess' and r['dock']['add'] and r['dock']['repBeforeFx'] and r['dock']['drawn'] \
-  and r['learn']['np']==64 and r['win']['img'] and r['win']['open'] and r['sel']!='null' and r['edit']['n']==1 and r['edit']['cards']==1 and r['edit']['op']=='erase' and r['del']=='0:1' and not errs
+  and r['learn']['np']==64 and r['win']['img'] and r['win']['open'] and r['win']['inPR'] and r.get('view')=='wave:spec:false:true' and r['sel']!='null' and r['edit']['n']==1 and r['edit']['cards']==1 and r['edit']['op']=='erase' and r['del']=='0:1' and not errs
 print('PASS' if ok else 'FAIL');sys.exit(0 if ok else 1)
