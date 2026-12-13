@@ -18,3 +18,4 @@ v1.253 Devices: a picture that fills its device (Square lead and the other basic
 v1.257 Automation: press on empty space of a parameter lane and slide with the pencil to paint freely; dots under the slide are overwritten (one undo step) and Simplify keeps it smooth.
 v1.258 Notifications: the bell's list now fits inside the window and scrolls, so the oldest notification is never hidden behind the screen edge.
 1.259: Windows: after Update now the app closes, installs quietly and opens again by itself.
+v1.260 Automation: right-click on a dot removes it at once (parameter lanes and clip envelopes), one undo step; Shift/Cmd/Ctrl right-click still selects.
