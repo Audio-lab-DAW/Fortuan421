@@ -12,3 +12,8 @@ Ilja 13 Dec 2026 19:00: mix of the Warp tool (C) and the magnifier (D), menu flo
 - Make the drag frame cheaper still (the inner drawArr chain's fixed cost is most of the 5 ms).
 - Stage 4: clickable sides (arrHit/laneAt swap), hairline through all tracks, locked multi-clip warp.
 - Ideas list waiting on Ilja: doc https://claude.ai/artifact/KTUCB6EUJ9VfiFbtNJuGmU (Round 2).
+
+## 13 Dec round 3-4 (v1.340, v1.342)
+- v1.340: WZ.sel multi-select, Find hits panel #wzHits (c.warp.hs), suggestions wzSug, playhead to clip start, Shift slide (WZ.sl, wzSl*).
+- v1.342: drafts per clip (WZ.org/WZ.dft by clip id, wzBegin/wzPark/wzApply), Apply + ✕ in the bar, click another audio clip (WZ.oc), taller track (lgzTh wrapper, UI.wzTall), loop follows clip (wzLoop, UI.wzLoop), restore wrapper keeps the view on undo, smhWarpItem wrapper adds the on/off switch, edit 1c grey marker lines in normal view.
+- Next: locked multi-clip warp (research first), dragging clips in the squeezed sides, Fable design thread's simplification picks.
