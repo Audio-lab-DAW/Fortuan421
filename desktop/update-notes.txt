@@ -8,3 +8,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.092: The update window is redone: new logo, "New update available", Update now saves your songs quietly and reopens them, no question.
 1.087: Automation lanes: the lane's name is on its own line above its buttons, so the whole name shows (one line again when lanes are very short).
 1.069: No Volume lane by default: opening a track's automation shows an empty row with only the ＋ to add lanes.
+1.248: Windows: the app now finds 421Thalamus, so instruments, meters and sound work (it stayed silent before).

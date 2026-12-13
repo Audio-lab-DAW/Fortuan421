@@ -61,6 +61,7 @@ async function rnRepoWeb() {
 }
 const rnOpen = (sub) => rnRepoWeb().then((b) => shell.openExternal(b + (sub || ''))).catch(() => shell.openExternal(RELEASES));
 const isMac = process.platform === 'darwin';
+const nbOs = isMac || process.platform === 'win32';   // task WNS: 421Thalamus's menu items on Windows too (the engine ships there since NB N3 W6)
 const isDev = process.argv.includes('--dev');
 
 protocol.registerSchemesAsPrivileged([
@@ -516,11 +517,11 @@ function buildMenu() {
       submenu: [
         { role: 'togglefullscreen' },
         { label: 'Song Overview', click: () => runInApp("window.AudioLab&&window.AudioLab.run('ovwToggle()')") },
-        ...(isMac ? [isNativeApp()
+        ...(nbOs ? [isNativeApp()
           ? { label: 'Start 421Thalamus Again', click: () => runInApp('window.nbN2Retry&&window.nbN2Retry()') }   // task NB N2: 421Brain always plays in the Native Test app; this is its Retry
           : { label: 'Play Through 421Thalamus (the native engine, test, on/off)', click: () => runInApp('window.nbToggle&&window.nbToggle()') }] : []),   // task NB, the bridge (N2c)
-        ...(isMac ? [{ label: 'VST3 Plug-ins…', click: () => runInApp('window.nbVstOpen&&window.nbVstOpen()') }] : []),   // task NB, N4 part 2
-        ...(isMac ? [{ label: "Open the Plug-in's Window", click: () => runInApp('window.nbVstWinSel&&window.nbVstWinSel()') }] : []),   // task NB, VST3 part 3
+        ...(nbOs ? [{ label: 'VST3 Plug-ins…', click: () => runInApp('window.nbVstOpen&&window.nbVstOpen()') }] : []),   // task NB, N4 part 2
+        ...(nbOs ? [{ label: "Open the Plug-in's Window", click: () => runInApp('window.nbVstWinSel&&window.nbVstWinSel()') }] : []),   // task NB, VST3 part 3
         { type: 'separator' },
         { label: 'Graphics Renderer', submenu: [   // task PCU 11: a test switch, used from the next start
           { label: 'Default (Graphite)', type: 'radio', checked: pcuGpu !== 'older', click: () => pcuGpuSet('default') },
