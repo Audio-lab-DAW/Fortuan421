@@ -300,8 +300,8 @@ def main():
         ok(
             pres['on'] is True and pres['R'] == 'fade' and pres['L'] == 'ladder'
             and pres['bar'] == 4 and pres['bars'] == 8 and pres['start'] == -36
-            and pres['left'] == 39 and pres['shH'] == 92 and pres['rCount'] == 6 and pres['lCount'] == 8,
-            'Stage 1 defaults: fade / ladder / 8 bars / start=-36 / left=39 / shelf=92',
+            and pres['left'] == 39 and pres['shH'] == 0 and pres['rCount'] == 6 and pres['lCount'] == 8,
+            'Stage 1 defaults: fade / ladder / 8 bars / start=-36 / left=39 / ruler at the top (v1.317: shelf height 0)',
             pres,
         )
         ok(
@@ -326,9 +326,9 @@ def main():
         })()""")
         ok(
             (not off_st['on']) and off_st['left'] == 0 and off_st['shH'] == 0
-            and abs((ty_on - off_st['TY']) - 92) <= 1 and off_st['btn'] is None
+            and abs(ty_on - off_st['TY']) <= 1 and off_st['btn'] is None
             and abs(off_st['tyBack'] - ty_on) <= 1,
-            'UI.odkX=false disables dock & shelf (TY shrinks 92px) and restoring UI.odkX brings them back',
+            'UI.odkX=false disables the dock (TY unchanged since v1.317) and restoring UI.odkX brings it back',
             off_st,
         )
 
@@ -422,8 +422,7 @@ def main():
         ok(
             (not mL['hidden']) and 'Loop dock' in mL['heads'] and 'Loop dock grid' in mL['heads']
             and any('Record the loops into the song' in x['label'] for x in mL['items'])
-            and any('Shelf above the tracks' in x['label'] for x in mL['items'])
-            and any('Beat dots on each row' in x['label'] for x in mL['items']),
+                        and any('Beat dots on each row' in x['label'] for x in mL['items']),
             'clicking ruler loop button (ODK.btn) opens odkMenuL with dock actions and all dock grid styles',
             {'heads': mL['heads'], 'count': len(mL['items'])},
         )
@@ -502,40 +501,33 @@ def main():
         redraw(pg, R)
 
         # ------------------------------------------------------------------
-        # 3. Stage 2: shelf above the ruler & parked cards
+        # 3. Stage 2: the clip dock (v1.317: above the first track, left of the song start) & parked clips
         # ------------------------------------------------------------------
         sh_geom = J(R, r"""(() => {
-          const ty92 = TY;
-          odkShSet(140); dirty = true; drawArr(); const ty140 = TY;
-          odkShSet(0); dirty = true; drawArr(); const ty0 = TY;
-          odkShSet(92); dirty = true; drawArr(); const tyBack = TY;
-          return { ty92, ty140, ty0, tyBack, undefAtDefault: UI.odkSh === undefined };
+          const ty0 = TY;
+          V.y = odkTopLim(); clampV(); dirty = true; drawArr();
+          return { ty0, ty1: TY, vy: V.y, shH: odkShH(), inShelf: odkInShelf({x: X0 + 60, y: AY + 20}), notInSong: !odkInShelf({x: X0 + (2 - V.x) * V.ppb, y: AY + 20}) };
         })()""")
         ok(
-            abs((sh_geom['ty140'] - sh_geom['ty92']) - 48) <= 1
-            and abs((sh_geom['ty92'] - sh_geom['ty0']) - 92) <= 1
-            and abs(sh_geom['tyBack'] - sh_geom['ty92']) <= 1
-            and sh_geom['undefAtDefault'],
-            'odkShSet updates shelf height (140/0/92), shifts TY and clears UI.odkSh at default 92',
+            sh_geom['ty0'] == sh_geom['ty1'] and sh_geom['shH'] == 0 and sh_geom['vy'] < -40
+            and sh_geom['inShelf'] and sh_geom['notInSong'],
+            'clip dock: ruler stays at the top, the space above the first track left of the song start is the clip dock',
             sh_geom,
         )
 
-        # Right-click empty shelf ledge -> Shelf height menu
-        sh_empty = J(R, "({x: X0 + 380, y: TY - odkShH() / 2})")
+        # Right-click the empty clip dock -> the loop dock menu
+        sh_empty = J(R, "({x: X0 + 60, y: AY + 20})")
         sh_pt = pt_client(R, sh_empty['x'], sh_empty['y'])
         pg.mouse.click(sh_pt['x'], sh_pt['y'], button='right')
         pg.evaluate(WAIT_FRAME)
         mSh = menu_info(R)
         ok(
-            (not mSh['hidden']) and 'Shelf' in mSh['heads']
-            and [x['label'] for x in mSh['items']] == ['Small', 'Medium', 'Large', 'Closed'],
-            'right-clicking empty shelf ledge opens Shelf menu (Small/Medium/Large/Closed)',
+            (not mSh['hidden']) and 'Loop dock' in mSh['heads'],
+            'right-clicking the empty clip dock opens the loop dock menu',
             mSh,
         )
-        click_menu_item(pg, R, 'Large')
-        redraw(pg, R)
-        ok(J(R, "odkShH()") == 140, 'choosing Large from Shelf menu sets odkShH()=140')
-        R("odkShSet(92)")
+        pg.keyboard.press('Escape')
+        R("(()=>{try{closeMenu()}catch(e){}})()")
         redraw(pg, R)
 
         # Park Riff C onto the shelf via odkTake, check undo & re-park
@@ -543,14 +535,14 @@ def main():
           const t = S.tracks[0];
           const c = t.clips.find(x => x.name === 'Riff C');
           const nBefore = t.clips.length;
-          odkTake(c.id, 'shelf', { x: X0 + 120, y: TY - odkShH() + 34 });
+          odkTake(c.id, 'shelf', { x: X0 + 120, y: AY - V.y - 60 });
           dirty = true; drawArr();
           const afterTake = { clips: t.clips.length, shelf: (S.shelf || []).length, sr: ODK.SR.length, name: S.shelf[0] && S.shelf[0].c.name };
           undo();
           dirty = true; drawArr();
-          const afterUndo = { clips: t.clips.length, shelf: (S.shelf || []).length };
+          const afterUndo = { clips: S.tracks[0].clips.length, shelf: (S.shelf || []).length };
           const c2 = S.tracks[0].clips.find(x => x.name === 'Riff C');
-          odkTake(c2.id, 'shelf', { x: X0 + 120, y: TY - odkShH() + 34 });
+          odkTake(c2.id, 'shelf', { x: X0 + 120, y: AY - V.y - 60 });
           dirty = true; drawArr();
           return { nBefore, afterTake, afterUndo, finalSR: ODK.SR[0] ? { x: ODK.SR[0].x, y: ODK.SR[0].y, w: ODK.SR[0].w, h: ODK.SR[0].h } : null };
         })()""")
@@ -576,23 +568,23 @@ def main():
         ok(pv1 and pv2, 'clicking a parked MIDI card toggles odkPreview on and off', {'pv1': pv1, 'pv2': pv2})
 
         # Drag parked card horizontally inside shelf -> moves x without deleting card
-        x_before = J(R, "S.shelf[0].x")
+        x_before = J(R, "S.shelf[0].b * V.ppb + S.shelf[0].yo")
         pg.mouse.move(c_pt['x'], c_pt['y'])
         pg.mouse.down()
-        pg.mouse.move(c_pt['x'] + 70, c_pt['y'] + 4, steps=6)
+        pg.mouse.move(c_pt['x'] - 70, c_pt['y'] - 20, steps=6)
         pg.mouse.up()
         redraw(pg, R)
-        x_after = J(R, "S.shelf[0].x")
+        x_after = J(R, "S.shelf[0].b * V.ppb + S.shelf[0].yo")
         ok(
-            J(R, "S.shelf.length") == 1 and x_after >= x_before + 50,
-            'dragging a parked card inside the shelf repositions it without removing it',
+            J(R, "S.shelf.length") == 1 and abs(x_after - x_before) >= 30,
+            'dragging a parked clip inside the clip dock moves it freely (b, yo) without removing it',
             {'x_before': x_before, 'x_after': x_after},
         )
 
         # Drag parked card down onto instrument track in the song -> drops a copy while keeping card on shelf
         sr1 = J(R, "({x:ODK.SR[0].x,y:ODK.SR[0].y,w:ODK.SR[0].w,h:ODK.SR[0].h})")
         src_pt = pt_client(R, sr1['x'] + sr1['w'] / 2, sr1['y'] + sr1['h'] / 2)
-        dst_song = J(R, "({x: X0 + (4 - V.x) * V.ppb, y: AY + TRY[0] + 20})")
+        dst_song = J(R, "({x: X0 + (4 - V.x) * V.ppb, y: AY + TRY[0] - V.y + 20})")
         dst_pt = pt_client(R, dst_song['x'], dst_song['y'])
         clips_pre = J(R, "S.tracks[0].clips.length")
         pg.mouse.move(src_pt['x'], src_pt['y'])
@@ -608,23 +600,24 @@ def main():
         )
 
         # Incompatible track check: MIDI card target over audio track -> ok === false
-        bad_tgt = J(R, "(()=>{const p={x:X0+(4-V.x)*V.ppb,y:AY+TRY[1]+20};const T=odkTarget(p,S.shelf[0].c);return{ok:T&&T.ok,kind:T&&T.t.kind}})()")
+        bad_tgt = J(R, "(()=>{const p={x:X0+(4-V.x)*V.ppb,y:AY+TRY[1]-V.y+20};const T=odkTarget(p,S.shelf[0].c);return{ok:T&&T.ok,kind:T&&T.t.kind}})()")
         ok(bad_tgt['kind'] == 'audio' and bad_tgt['ok'] is False, 'odkTarget rejects dropping a MIDI card onto an audio track', bad_tgt)
 
-        # Right-click parked card -> card menu -> Remove from the shelf
+        # Right-click parked card -> card menu -> Remove from the clip dock
         pg.mouse.click(src_pt['x'], src_pt['y'], button='right')
         pg.evaluate(WAIT_FRAME)
         mCard = menu_info(R)
         ok(
             (not mCard['hidden']) and 'Riff C' in mCard['heads']
             and any('Listen' in x['label'] for x in mCard['items'])
-            and any('Remove from the shelf' in x['label'] for x in mCard['items']),
-            'right-clicking a parked card opens its menu (Listen / Remove from the shelf)',
+            and any('Remove from the clip dock' in x['label'] for x in mCard['items']),
+            'right-clicking a parked card opens its menu (Listen / Remove from the clip dock)',
             mCard,
         )
-        click_menu_item(pg, R, 'Remove from the shelf')
+        click_menu_item(pg, R, 'Remove from the clip dock')
         redraw(pg, R)
-        ok(J(R, "S.shelf.length === 0 && ODK.SR.length === 0"), 'Remove from the shelf empties S.shelf and ODK.SR')
+        ok(J(R, "S.shelf.length === 0 && ODK.SR.length === 0"), 'Remove from the clip dock empties S.shelf and ODK.SR')
+        R("(()=>{V.y=0;clampV();dirty=true;drawArr()})()")
 
         # ------------------------------------------------------------------
         # 4. Stage 3: docked loops, auto-fit ODK.bars, launch, hand-back & drags
@@ -755,7 +748,7 @@ def main():
         pg.mouse.move(shelf_dst['x'], shelf_dst['y'], steps=8)
         pg.mouse.up()
         redraw(pg, R)
-        drag_sh = J(R, "({shelf: S.shelf.length, name: S.shelf[0]?.c?.name, loops: odkSlots(S.tracks[0]).length})")
+        drag_sh = J(R, "({shelf: S.shelf.length, name: S.shelf.at(-1)?.c?.name, loops: odkSlots(S.tracks[0]).length})")
         ok(
             drag_sh['shelf'] == 1 and drag_sh['name'] == 'Riff A' and drag_sh['loops'] == 2,
             'dragging a docked loop onto the shelf parks a copy while keeping the loop docked',
