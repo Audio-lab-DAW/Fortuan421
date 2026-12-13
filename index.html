@@ -9222,7 +9222,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.370',BUILD='14 December 2026';
+const VERSION='1.371',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -63940,7 +63940,7 @@ try{const L='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://ww
    every repeat (the count stays), instead of the outer edge always repeating.
    Drawn once per arrangement redraw in one pass after the clips (only the hovered or dragged clip, a few fills), never per frame
    by itself; the clip picture cache is untouched. UI.cetX=false brings the v1.359 edges back. */
-const CET={k:'',sz:{s:{w:12,h:13,o:8,r:3.5,f:9},m:{w:16,h:18,o:11,r:4.5,f:10.5},l:{w:22,h:24,o:15,r:6,f:13}},big:160,zw:9};
+const CET={k:'',sz:{s:{w:12,h:13,o:8,r:3.5,f:9},m:{w:16,h:18,o:11,r:4.5,f:10.5},l:{w:22,h:24,o:15,r:6,f:13}},big:160,zw:9,ext:11};
 const cetOn=()=>UI.cetX!==false&&chlOn();
 /* the chain (one clip, or a repeat group) that shows tabs now, and what is being dragged */
 function cetAct(){if(!cetOn())return null;
@@ -63986,10 +63986,25 @@ function cetOver(g){const A=cetAct();if(!A)return;const Q=cetGeo(A.t,A.ms);if(!Q
 {const _x=drawXfades;drawXfades=function(g,w,h){const r=_x.apply(this,arguments);try{cetOver(g)}catch(e){console.error('Fortuan clip edge tabs',e)}return r}}
 /* the CHL hover hint (dotted line, pads) is replaced */
 {const _e=chlEdges;chlEdges=function(){if(cetOn())return;return _e.apply(this,arguments)}}
-/* hit test: the hovered clip's tabs first (they stick out over a neighbour), then the edge below the tab resizes */
+/* tab pick (Ilja 14 Dec: easier to grab from outside; selected clips win; nothing selected = the nearest one, no fight between touching clips).
+   A tab's reach = its rectangle widened outward by CET.ext px. Candidates are the chain ends whose edge is within reach of the pointer.
+   Order: a chain with a selected clip first (even if another unselected tab is nearer), then the smallest distance to the tab; the tab
+   that has the pointer now gets a small bonus so two touching clips never flip back and forth. Runs on pointer moves only, on the few
+   clips near the pointer in the tab band of one track row. */
+function cetPick(x,y){if(ad||x<X0||y<AY)return null;const b=V.x+(x-X0)/V.ppb,rb=(CET.sz.l.w+CET.ext+6)/V.ppb,kk=CET.k?CET.k.split('|'):null;let best=null,bs=9,bd=1e9;
+  for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i];if(t.frz||HIDT.has(t))continue;const ry=AY+(TRY[i]??i*V.th)-V.y;if(y<ry-4||y>ry+46)continue;
+    for(const c of t.clips){const e=c.start+c.len;if(Math.abs(b-c.start)>rb&&Math.abs(b-e)>rb)continue;if(typeof WZ==='object'&&WZ.on&&WZ.c===c)continue;
+      const ms=crpChain(t,c),isR=c===ms[ms.length-1],isL=c===ms[0];if(!isR&&!isL)continue;const Q=cetGeo(t,ms);if(!Q)continue;
+      const sel=ms.some(m=>m.id===selC||SELCS.has(m.id))?0:1;
+      for(const T of[Q.R,Q.L]){if(T.s>0?!isR:!isL)continue;if(T.s<0&&Q.G0.x<X0-1)continue;
+        const x0=T.x-(T.s<0?CET.ext:2),x1=T.x+T.w+(T.s>0?CET.ext:2);if(x<x0||x>x1||y<T.y-3||y>T.y+T.h+3)continue;
+        const dx=Math.max(T.x-x,0,x-T.x-T.w),dy=Math.max(T.y-y,0,y-T.y-T.h);let d=Math.hypot(dx,dy)+Math.hypot(T.x+T.w/2-x,T.y+T.h/2-y)*.01;
+        if(kk&&kk[0]===(T.s>0?Q.cN:Q.c0).id&&(kk[1]==='l')===(T.s<0))d-=2.5;
+        if(sel<bs||(sel===bs&&d<bd)){bs=sel;bd=d;best={t,Q,T}}}}}
+  return best}
+/* hit test: a tab in reach first (they stick out over a neighbour), then the edge below the tab resizes */
 {const _h=arrHit;arrHit=function(x,y){const r=_h.apply(this,arguments);if(!cetOn())return r;
-  if(hovC&&!ad){const f=findClip(hovC);if(f&&!f.t.frz){const ms=crpChain(f.t,f.c),Q=cetGeo(f.t,ms);if(Q){for(const T of[Q.R,Q.L]){if(T.s<0&&Q.G0.x<X0-1)continue;
-    if(x>=T.x-2&&x<=T.x+T.w+2&&y>=T.y-2&&y<=T.y+T.h+2)return{t:f.t,i:Q.i,c:T.s>0?Q.cN:Q.c0,G:T.s>0?Q.GN:Q.G0,b:r.b,zone:T.s>0?'loopn':'loopl',pt:null}}}}}
+  const P=cetPick(x,y);if(P)return{t:P.t,i:P.Q.i,c:P.T.s>0?P.Q.cN:P.Q.c0,G:P.T.s>0?P.Q.GN:P.Q.G0,b:r&&r.b,zone:P.T.s>0?'loopn':'loopl',pt:null};
   if(!r||!r.c||!r.G)return r;const z=r.zone;if(z!=='move'&&z!=='res'&&z!=='resl'&&z!=='loopn'&&z!=='loopl')return r;
   const ms=crpChain(r.t,r.c),Q=cetGeo(r.t,ms);if(!Q)return r;const grp=ms.length>1,G=r.G;
   const nr=r.c===Q.cN&&Q.R.E-x<CET.zw,nl=r.c===Q.c0&&x-Q.L.E<CET.zw,top=y<=Q.G0.y+Q.h+2;
