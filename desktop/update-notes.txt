@@ -9,3 +9,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.093: Update windows: large faded logo behind, every change since your version listed in full, Updates window simpler with Revert to older version.
 1.092: The update window is redone: new logo, "New update available", Update now saves your songs quietly and reopens them, no question.
 v1.272 Push 1 Quantize button: a press quantizes with the piano roll's Quantize settings, hold it for the settings on the 8 knobs and the display, Shift + Quantize switches quantize while recording.
+v1.273 Live quantize dial per clip (piano roll header and Push knob 1); Push Quantize is now a page you turn on and off like Repeat and Scales, with Quantize now and Back to played under the screen.
