@@ -417,6 +417,93 @@ jobs:
           path: out/
           retention-days: 14
 
+  # task PCV (13 Dec 2026, Ilja tests on a 2017 15-inch MacBook Pro, Intel i7): the Intel Mac app (x64) next to the Apple Silicon one, on
+  # GitHub's hosted Intel Mac (never a self-hosted one; read access only). Like the Windows job it never holds up the release: when it
+  # fails, the release comes out without the Intel files. The publish job adds its zip to the updater's feed as the manifest's 'macx64'
+  # entry, which only Intel apps read (desktop/native-update.js), so an Intel app is never offered the Apple Silicon zip.
+  mac-intel:
+    needs: linux-packaged
+    if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && !inputs.publish_from_run
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      AL_ENGINE_NO_UI: '1'
+      AL_HIDDEN: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5
+        with:
+          node-version: 22
+      - name: Machine
+        run: |
+          { echo "arch: $(uname -m)"; sw_vers; clang --version | head -1; cmake --version | head -1; cargo --version || true; } | tee machine.txt
+          mkdir -p "$RUNNER_TEMP/appdata"; echo "AL_TEST_APPDATA=$RUNNER_TEMP/appdata" >> "$GITHUB_ENV"
+      - name: "Get Steinberg's VST 3 SDK (MIT licence)"
+        run: |
+          . tools/native-lab/ci_retry.sh
+          al_retry_dl "VST3 SDK download" "rm -rf '$RUNNER_TEMP/vst3sdk'" git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+      - name: Build the engine for Intel (alengine x86_64, with VST3)
+        run: |
+          cmake -S native -B build -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
+          cmake --build build --target alengine -j "$(sysctl -n hw.ncpu)"
+          file build/alengine
+          build/alengine selftest | tail -1
+          mkdir -p desktop/bin && cp build/alengine desktop/bin/alengine && codesign --force --sign - desktop/bin/alengine
+      - name: "npm ci (3 tries)"
+        working-directory: desktop
+        run: |
+          . ../tools/native-lab/ci_retry.sh
+          al_retry_dl "npm ci" "rm -rf node_modules" npm ci
+      - name: Build the Core Audio volume helper (x86_64)
+        working-directory: desktop
+        run: |
+          mkdir -p bin
+          swiftc -O -target x86_64-apple-macos11 native/alvol.swift -o bin/alvol
+          codesign --force --sign - bin/alvol
+      - name: Compile the Icon Composer app icon (needs Xcode 26; the test app may go without it)
+        id: icon
+        continue-on-error: true
+        working-directory: desktop
+        run: bash scripts/build-mac-icon.sh
+      - name: Make it the test app (Intel targets)
+        env:
+          AL_MAC_ARCH: x64
+        run: |
+          node tools/native-lab/make_native_test_pkg.js
+          cd desktop && node scripts/sync-app.js
+          test -f app/engine-bridge.js
+      - name: Build the Intel app
+        working-directory: desktop
+        run: |
+          if [ "${{ steps.icon.outcome }}" != "success" ]; then unset CI; fi
+          npx electron-builder --mac --x64 --publish never
+      - name: Check what is inside the app
+        run: |
+          A=$(ls -d desktop/dist/mac*/*.app | head -1); echo "$A"
+          test -x "$A/Contents/Resources/bin/alengine"
+          file "$A/Contents/Resources/bin/alengine" | grep -q x86_64
+          X=$(ls "$A/Contents/MacOS/" | head -1); file "$A/Contents/MacOS/$X" | grep -q x86_64
+          codesign --verify --deep --strict "$A" && echo "signature valid"
+          "$A/Contents/Resources/bin/alengine" selftest | tail -1
+          AL_NATIVE_SELFCHECK="$PWD/selfcheck.json" "$A/Contents/MacOS/$X" > /dev/null 2>&1 &
+          P=$!
+          for i in $(seq 1 120); do [ -s selfcheck.json ] && break; sleep 1; done
+          sleep 1; kill "$P" 2>/dev/null || true; sleep 2; kill -9 "$P" 2>/dev/null || true; pkill -9 -f -- "$GITHUB_WORKSPACE/desktop/dist/" 2>/dev/null || true
+          node tools/native-lab/selfcheck_verify.js selfcheck.json || { echo "::error title=intel selfcheck::the packaged Intel app did not load the engine, the bridge or the feeder: $(head -c 250 selfcheck.json 2>/dev/null)"; exit 1; }
+          ls -la desktop/dist/*.zip desktop/dist/*.dmg
+          echo "intel: $(ls desktop/dist/*.dmg | xargs -n1 basename)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the Intel files for the publish job
+        run: mkdir -p publish-macx64 && cp desktop/dist/*x64.zip desktop/dist/*x64.dmg publish-macx64/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: native-publish-macx64
+          path: publish-macx64/
+          retention-days: 30
+
   # The release, the manifest and the feed exactly as before (H25), from GitHub's Linux machine: the write token never
   # reaches the Mac mini.
   # task NB build retry (4 Dec): it only downloads the Mac job's kept files, so it can run again on its own: "Re-run
@@ -426,7 +513,7 @@ jobs:
   # task NB N3 W6 part 2: it also waits for the windows job and adds its installer when there is one; a failed or
   # missing Windows installer never stops the Mac release.
   publish:
-    needs: [mac, windows]
+    needs: [mac, windows, mac-intel]
     if: >-
       !cancelled() && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' &&
       ((needs.mac.result == 'success' && (inputs.publish || github.event_name == 'push')) ||
@@ -476,6 +563,13 @@ jobs:
           path: publish-win
           run-id: ${{ inputs.publish_from_run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      # task PCV: the Intel Mac files, when that run's mac-intel job made them
+      - if: ${{ !inputs.publish_from_run && needs.mac-intel.result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: native-publish-macx64
+          path: publish-macx64
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -490,6 +584,10 @@ jobs:
           W=""; for f in ../publish-win/*Setup*.exe; do [ -f "$f" ] && cp "$f" . && W=$(basename "$f"); done
           # task NB N3 W7: and in the updater's feed, as the manifest's 'win' entry (the Mac's fields stay as they are)
           if [ -n "$W" ]; then node ../src/tools/native-lab/native_manifest.js --win "$M" "$W" || { echo "::warning title=windows feed::the installer is published but not in the updater's feed"; }; fi
+          # task PCV: the Intel Mac zip + DMG, and the zip in the feed as 'macx64' (read only by Intel apps)
+          XZ=""; XG=""; for f in ../publish-macx64/*x64.zip; do [ -f "$f" ] && cp "$f" . && XZ=$(basename "$f"); done; for f in ../publish-macx64/*x64.dmg; do [ -f "$f" ] && cp "$f" . && XG=$(basename "$f"); done
+          if [ -n "$XZ" ]; then node ../src/tools/native-lab/native_manifest.js --macx64 "$M" "$XZ" || { echo "::warning title=intel feed::the Intel zip is published but not in the updater's feed"; }; fi
+          if [ -n "$XG" ]; then printf 'Intel Mac (test, unsigned): %s, for Macs with an Intel processor (open the DMG, drag to Applications, first time right-click > Open).\n' "$XG" >> notes.txt; else echo "no Intel Mac build in this release"; fi
           if [ -n "$W" ]; then printf 'Windows (test, unsigned): %s, a normal installer with 421Thalamus inside; Windows SmartScreen asks first: More info, then Run anyway.\n' "$W" >> notes.txt
           else echo "no Windows installer in this build (its job failed or did not run): the Mac app is published alone"; fi
           S=$(cat sha.txt 2>/dev/null || echo "$GITHUB_SHA")
@@ -497,10 +595,10 @@ jobs:
           # follows the latest FULL release), created last so it is the top entry of the Releases page.
           # task NB build retry: a release that already exists (a half-finished earlier try or run) is completed instead
           # task RN (the user: "everything sequential"): the newest build is the full release marked Latest; GitHub then takes Latest off the one before
-          finish() { al_gh release upload "$T" "$Z" $G "$M" $W --clobber && al_gh release edit "$T" --draft=false --prerelease=false --latest --title "$(cat title.txt)" --notes-file notes.txt; }
+          finish() { al_gh release upload "$T" "$Z" $G "$M" $W $XZ $XG --clobber && al_gh release edit "$T" --draft=false --prerelease=false --latest --title "$(cat title.txt)" --notes-file notes.txt; }
           if al_gh release view "$T" --json tagName > /dev/null 2>&1; then
             echo "release $T exists already: uploading its files again"; finish
-          elif ! al_gh release create "$T" --latest --title "$(cat title.txt)" --notes-file notes.txt --target "$S" "$Z" $G "$M" $W; then
+          elif ! al_gh release create "$T" --latest --title "$(cat title.txt)" --notes-file notes.txt --target "$S" "$Z" $G "$M" $W $XZ $XG; then
             sleep 10
             al_gh release view "$T" --json tagName > /dev/null 2>&1 || { echo "::error title=publish::the release $T could not be created (see the gh lines above)"; exit 1; }
             echo "release $T was half made by the failed try: completing it"; finish

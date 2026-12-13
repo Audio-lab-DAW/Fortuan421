@@ -44,11 +44,17 @@ const base = () => process.env.AL_UPDATE_BASE || '';
    silently (per user, no admin prompt), then the installer starts the new app. No 'Go back' on Windows (the installer replaces the app
    in place). Tests: AL_NU_PLATFORM=win32. */
 const isWin = () => (process.env.AL_NU_PLATFORM || process.platform) === 'win32';
+/* task PCV (13 Dec 2026, Ilja tests on a 2017 Intel MacBook Pro): an Intel Mac app reads only the manifest's 'macx64' field (the x64 zip
+   of the same build, added by the publish job), exactly like Windows reads 'win'; it is never offered the Apple Silicon zip.
+   Tests: AL_NU_PLATFORM=darwin AL_NU_ARCH=x64. */
+const isMacX64 = () => !isWin() && (process.env.AL_NU_PLATFORM || process.platform) === 'darwin' && (process.env.AL_NU_ARCH || process.arch) === 'x64';
+const altKey = () => (isWin() ? 'win' : isMacX64() ? 'macx64' : '');
 function forPlat(m) {
-  if (!isWin() || !m || typeof m !== 'object') return m;
-  const w = m.win;
+  const k = altKey();
+  if (!k || !m || typeof m !== 'object') return m;
+  const w = m[k];
   if (!w || typeof w !== 'object') return null;
-  return Object.assign({}, m, { platform: String(w.platform || 'win32-x64'), file: w.file, size: w.size, sha256: w.sha256, url: w.url });
+  return Object.assign({}, m, { platform: String(w.platform || (k === 'win' ? 'win32-x64' : 'darwin-x64')), file: w.file, size: w.size, sha256: w.sha256, url: w.url });
 }
 const hasWinSetup = (rel) => (rel.assets || []).some((x) => x && /Setup.*\.exe$/i.test(x.name || ''));
 
@@ -88,7 +94,7 @@ async function feed() {
       .sort((a, b) => (+b.tag_name.slice(11)) - (+a.tag_name.slice(11)));
     if (!rels.length) return { status: 'none' };
     // the Mac looks only at the newest release (as always); Windows skips up to four finished releases that have no Windows build
-    for (let i = 0; i < (isWin() ? Math.min(5, rels.length) : 1); i++) {
+    for (let i = 0; i < (altKey() ? Math.min(5, rels.length) : 1); i++) {
       const rel = rels[i], first = i === 0;
       const a = (rel.assets || []).find((x) => x && x.name === FEED.manifest);
       if (!a) { if (first) return { status: 'publishing', tag: rel.tag_name }; continue; }
@@ -98,10 +104,11 @@ async function feed() {
         if (valid(m)) return { status: 'ok', build: clean(m, rel.tag_name), via: 'releases' };
         // Windows: a finished manifest without a Windows build (that run's windows job failed): look at the release before it
         if (isWin() && raw && raw.kind === FEED.kind && raw.complete && !raw.win && !hasWinSetup(rel)) continue;
+        if (isMacX64() && raw && raw.kind === FEED.kind && raw.complete && !raw.macx64) continue;   // task PCV: no Intel build in that release
         if (first) return { status: 'publishing', tag: rel.tag_name };
       } catch (e) { if (e && e.timeout) return { status: 'error', reason: 'timeout' }; if (first) return { status: 'publishing', tag: rel.tag_name }; }
     }
-    return isWin() ? { status: 'none' } : { status: 'publishing', tag: rels[0].tag_name };
+    return altKey() ? { status: 'none' } : { status: 'publishing', tag: rels[0].tag_name };
   }
   // the raw fallback (the releases list could not be read: rate limit, a proxy, GitHub down)
   try {
@@ -109,6 +116,7 @@ async function feed() {
     const raw = t ? JSON.parse(t) : null, m = forPlat(raw);
     if (m && valid(m)) return { status: 'ok', build: clean(m), via: 'raw' };
     if (raw && isWin() && raw.kind === FEED.kind && raw.complete && !raw.win) return { status: 'none' };
+    if (raw && isMacX64() && raw.kind === FEED.kind && raw.complete && !raw.macx64) return { status: 'none' };
     if (raw) return { status: 'publishing', tag: String(raw.tag || '') };
     return { status: 'error', reason: err && err.timeout ? 'timeout' : 'unreachable' };
   } catch (e) { return { status: 'error', reason: (e && e.timeout) || (err && err.timeout) ? 'timeout' : 'unreachable' }; }

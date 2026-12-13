@@ -10,6 +10,23 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..', '..');
+// task PCV (13 Dec 2026): node native_manifest.js --macx64 <manifest> <x64 zip> adds the Intel Mac zip as the field 'macx64'
+// ({ platform: 'darwin-x64', file, size, sha256, url }); an Intel Mac app reads only that field (desktop/native-update.js forPlat).
+if (process.argv[2] === '--macx64') {
+  const [mf, zip] = process.argv.slice(3);
+  if (!mf || !zip) { console.error('usage: native_manifest.js --macx64 <manifest> <x64 zip>'); process.exit(2); }
+  const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
+  if (!/^(native-test|fortuan-alpha)$/.test(m.kind) || !m.complete || !m.tag) { console.error('not a complete manifest: ' + mf); process.exit(1); }
+  const b = fs.readFileSync(zip), f = path.basename(zip);
+  if (!/x64\.zip$/i.test(f)) { console.error('not an x64 zip: ' + f); process.exit(1); }
+  const repo = process.env.GITHUB_REPOSITORY || 'Audio-lab-DAW/Fortuan421';
+  m.macx64 = { platform: 'darwin-x64', file: f, size: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex'),
+    url: 'https://github.com/' + repo + '/releases/download/' + m.tag + '/' + encodeURIComponent(f) };
+  delete m.complete; m.complete = true;
+  fs.writeFileSync(mf, JSON.stringify(m, null, 1) + '\n');
+  console.log('manifest ' + mf + ': macx64 ' + f + ', ' + b.length + ' bytes');
+  process.exit(0);
+}
 if (process.argv[2] === '--win') {
   const [mf, exe] = process.argv.slice(3);
   if (!mf || !exe) { console.error('usage: native_manifest.js --win <manifest> <Setup.exe>'); process.exit(2); }
