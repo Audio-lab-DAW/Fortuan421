@@ -1,6 +1,6 @@
 {
  "counts": {
-  "setInterval": 172,
+  "setInterval": 173,
   "requestAnimationFrame": 225,
   "new canvas": 112,
   "MutationObserver": 59,
@@ -133,6 +133,13 @@
    "diff": {
     "MutationObserver": 1,
     "box-shadow": 2
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "task ASU: one hourly check for a new native app build (network only, no drawing, skipped while hidden)",
+   "diff": {
+    "setInterval": 1
    }
   }
  ]
