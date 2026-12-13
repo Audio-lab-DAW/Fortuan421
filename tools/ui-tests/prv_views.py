@@ -42,6 +42,13 @@ with sync_playwright() as p:
     pg.mouse.click(900,80); pg.wait_for_timeout(150); assert not pg.is_visible('#prvWvP')
     R("PR.rh=22;PR.y=(127-72)*22;dirty=true"); pg.wait_for_timeout(300)
     if SHOT: pg.screenshot(path=SHOT+'/prv-wave-in.png')
+    # task PRV 6: close notes, one selected: the light is visible
+    R("(()=>{const c=prClip().c;c.notes=[{p:62,s:1,l:.5,v:.7,sel:true},{p:63,s:1.55,l:.4,v:.5},{p:61,s:1.1,l:.3,v:.6},{p:62,s:2.3,l:.5,v:.8},{p:62,s:.3,l:.5,v:.4}];PR.y=(127-66)*PR.rh;dirty=true})()"); pg.wait_for_timeout(300)
+    if SHOT: pg.screenshot(path=SHOT+'/prv-light.png')
+    # task PRV 7: clicking a velocity selects its note
+    R("prClip().c.notes.forEach(n=>n.sel=false);dirty=true"); pg.wait_for_timeout(150)
+    bx=J("(()=>{const r=prc.getBoundingClientRect(),n=prClip().c.notes[3];return [r.left+(KEYW+(n.s-PR.x)*PR.ppb+8)*ZOOM,r.top+(prc.clientHeight-8)*ZOOM]})()")
+    pg.mouse.click(bx[0],bx[1]); pg.wait_for_timeout(150); assert J("prClip().c.notes.map(n=>!!n.sel)")==[False,False,False,True,False],J("prClip().c.notes.map(n=>!!n.sel)")
     # task PRV 2: the arrow hides the lane, the floating Velocity button brings it back
     pg.click('#prvHideB'); pg.wait_for_timeout(200); assert R("UI.prvHide")==True and R("VELH")==0 and pg.is_visible('#prvShowB') and not pg.is_visible('#prvSel')
     if SHOT: pg.screenshot(path=SHOT+'/prv-hidden.png')
