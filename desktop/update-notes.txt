@@ -47,3 +47,4 @@ v1.353 Warp several audio clips together: pick them and press W (or Warp in the 
 v1.357 Updates: when a full app update is ready it is offered first (no more small UI update right before it), the app checks after the restart and says plainly if the update did not apply, short 'New since' points, exact sizes in MB.
 v1.358 Complex High: a third Complex quality for slowing down drums with bass (psy, techno). Every attack stays sharp and the bass keeps its punch and shape. Heavier render (about 2 s per minute of audio), still nothing while it plays.
 v1.360 Clip edges: hover a clip and pull the small tab at its top corner to repeat it (it shows ×2, ×3 while you pull); the thin line below the tab resizes. A repeated clip can now be resized too: every repeat gets the new length.
+v1.361 Touching clips: every clip edge sits on a whole pixel at any zoom or screen scale, so clips next to each other are parted by one clean pixel gap and never overlap.
