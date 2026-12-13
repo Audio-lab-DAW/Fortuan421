@@ -15,3 +15,4 @@ v1.253 Devices: a picture that fills its device (Square lead and the other basic
 1.254 Preset wheel: Up/Down keep working after you play notes (the computer-keyboard piano's octave keys took them while the wheel was open)
 1.255 Settings > Mixer: the mini mixer shows the chosen fader design and is a little larger; click its fader to open the design list.
 1.256 About: the Under the hood list is rewritten in plain words (421Thalamus, audio warping, ARA, Push 1, chord memory, Live mode, modulators, stem splitter), and Engine no longer overlaps App shell.
+v1.257 Automation: press on empty space of a parameter lane and slide with the pencil to paint freely; dots under the slide are overwritten (one undo step) and Simplify keeps it smooth.
