@@ -64,4 +64,13 @@ with sync_playwright() as p:
     R("prtSet('delete','m','row')"); r=J("(()=>{const c=prClip().c,P={p0:60};return c.notes.map(n=>prtEraseOk(n,P))})()"); assert r==[True,False,False],r
     R("prtSet('delete','m','any');prtSet('mute','m','on')"); R("(()=>{const c=prClip().c,P={done:new Set()};c.notes[0].m=true;prtMute(c,c.notes[0],P);prtMute(c,c.notes[2],P)})()")
     assert J("prClip().c.notes.map(n=>!!n.m)")==[True,False,True]; R("prtSet('mute','m','tog')")
+    # task PRT 2: right-click a single note deletes it; on a multi-selection it opens the notes menu
+    setup(); R("setPRTool('draw')"); pg.wait_for_timeout(100)
+    def at(beat,pitch):
+        r=J("(()=>{const b=prc.getBoundingClientRect(),z=ZOOM;return[b.left,b.top,z]})()"); return r[0]+X(beat)*r[2], r[1]+Y(pitch)*r[2]
+    x,y=at(1.5,60); pg.mouse.click(x,y,button='right'); pg.wait_for_timeout(150)
+    assert len(starts(60))==0 and not pg.is_visible('#ctxm'), starts(60)
+    setup(); R("setPRTool('draw');prClip().c.notes[0].sel=true;prClip().c.notes[2].sel=true;dirty=true"); pg.wait_for_timeout(100)
+    x,y=at(1.5,60); pg.mouse.click(x,y,button='right'); pg.wait_for_timeout(150)
+    assert len(starts(60))==1 and pg.is_visible('#ctxm'); pg.keyboard.press('Escape')
     print(errs); assert not errs; print('PASS')
