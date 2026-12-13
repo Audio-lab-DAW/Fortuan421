@@ -10,7 +10,7 @@ s=open(src,encoding='utf-8').read();assert 'window.UPD_HOOKS={' in s
 open(site+'/index.html','w',encoding='utf-8').write(s.replace('window.UPD_HOOKS={','window.__E=(c)=>eval(c);window.UPD_HOOKS={',1))
 subprocess.run(['pkill','-f','http.server 8812'],stderr=subprocess.DEVNULL)
 srv=subprocess.Popen(['python3','-m','http.server','8812','-d',site],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
-SET=r"""(async()=>{const sl=ms=>new Promise(r=>setTimeout(r,ms));ensureCtx();S.bpm=120;const sr=44100;
+SET=r"""(async()=>{const sl=ms=>new Promise(r=>setTimeout(r,ms));UI.swX=false;ensureCtx();S.bpm=120;const sr=44100;
  const mk=f=>{const b=ctx.createBuffer(2,sr*8,sr);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<d.length;i++)d[i]=f(i)}return b};
  const tone=i=>.25*Math.sin(i*2*Math.PI*110/sr),clicks=i=>{const k=i%(sr/2);return k<300?.9*Math.sin(k*.35)*Math.exp(-k/80):0},quiet=i=>.0316*Math.sin(i*2*Math.PI*440/sr);
  const T=[];for(const[nm,f]of[['tone',tone],['clicks',clicks],['quiet',quiet]]){const t=mkTrack('audio',null,nm,'#7ad');t.clips=[mkClip({start:0,len:16,name:nm,buf:addBuf(mk(f)),dur:8,gain:0,fi:0,fo:0})];T.push(t)}
