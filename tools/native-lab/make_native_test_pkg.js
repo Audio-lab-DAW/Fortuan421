@@ -36,7 +36,10 @@ const engV = { from: 'bin/alengine-version.json', to: 'bin/alengine-version.json
 const rnIcon = { from: 'icon-assets/fortuan-icon.png', to: 'bin/fortuan-icon.png' };
 b.mac.extraResources.push(eng, engV, rnIcon);
 // task RN: a zip for the in-app updater and a DMG to install by hand (background and volume icon from tools/icon-lab/fortuan/ship.py)
-b.mac.target = [{ target: 'zip', arch: ['arm64'] }, { target: 'dmg', arch: ['arm64'] }]; b.mac.artifactName = file;
+// task PCV (13 Dec 2026): AL_MAC_ARCH=x64 makes the Intel Mac app (GitHub's Intel Mac, job mac-intel): x64 targets and the x64 onnxruntime kept
+const MARCH = process.env.AL_MAC_ARCH === 'x64' ? 'x64' : 'arm64';
+b.mac.target = [{ target: 'zip', arch: [MARCH] }, { target: 'dmg', arch: [MARCH] }]; b.mac.artifactName = file;
+if (MARCH === 'x64') b.mac.files = (b.mac.files || []).map(x => x === '!node_modules/onnxruntime-node/bin/napi-v6/darwin/x64/**' ? '!node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64/**' : x).filter(x => !/darwin\/arm64\/libonnxruntime/.test(x));
 b.dmg = { title: NAME, icon: 'build/icon.icns', background: 'build/background.png', window: { width: 540, height: 380 }, iconSize: 96,
   contents: [{ x: 140, y: 170, type: 'file' }, { x: 400, y: 170, type: 'link', path: '/Applications' }], writeUpdateInfo: false, artifactName: file };
 b.linux = Object.assign({}, b.linux, { target: ['dir'], extraResources: [eng, engV], artifactName: file, executableName: 'audiolab-native-test' });
