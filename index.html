@@ -8935,7 +8935,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.254',BUILD='13 December 2026';
+const VERSION='1.255',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -28229,7 +28229,7 @@ const ST5={done:false,cur:'general',tmr:0,
    /* live fix: two picture buttons under Theme: Playhead look (on Navigation) and Fader and meter design (on Mixer and meters); the settings stay there */
    {const tb=document.getElementById('tmBox');if(tb&&!document.getElementById('lfPhCard')){const c=document.createElement('div');c.className='sbox st5w';c.id='lfPhCard';
      c.innerHTML='<div class="lfgo">'+[['lfPhGo','Playhead look','Open in Navigation',lfGoArtPh()],['lfFdGo','Fader and meter design','Open in Mixer and meters',lfGoArtFd()]].map(([id,n,w,art])=>'<button type="button" id="'+id+'" title="'+w+' at '+n+'">'+art+'<span><b>'+n+'</b><small>'+w+' →</small></span></button>').join('')+'</div>';
-     tb.after(c);c.querySelector('#lfPhGo').addEventListener('click',()=>ST5.go('nav','#phSet'));c.querySelector('#lfFdGo').addEventListener('click',()=>{ST5.go('mixer','#mxsSet');/* the design picker is further down the Mixer card: bring it to the middle */requestAnimationFrame(()=>requestAnimationFrame(()=>{const f=document.querySelector('#mxsSet [data-fdsel], #mxsSet .fdg');if(f){f.scrollIntoView({block:'center'});f.classList.add('sflash');setTimeout(()=>f.classList.remove('sflash'),1800)}}))})}}
+     tb.after(c);c.querySelector('#lfPhGo').addEventListener('click',()=>ST5.go('nav','#phSet'));c.querySelector('#lfFdGo').addEventListener('click',()=>{ST5.go('mixer','#mxsSet');/* the design picker is further down the Mixer card: bring it to the middle */requestAnimationFrame(()=>requestAnimationFrame(()=>{const f=document.querySelector('#mxsSet .fdsel, #mxsSet .fdg');if(f){f.scrollIntoView({block:'center'});f.classList.add('sflash');setTimeout(()=>f.classList.remove('sflash'),1800)}}))})}}
    /* live fix: Density and motion sits at the bottom, beside App icon */
    const ib=boxOf('#apicBox'),dn=boxOf('#lkDens'),gr=boxOf('#setGrid');if(ib&&dn){ib.after(dn);if(gr)gr.classList.add('st5w')}}
   /* Editing: playback behaviour from Audio system, and where the editing options live */
@@ -63656,11 +63656,11 @@ const SF2={kl:null,
  mx(){const set=document.getElementById('mxsSet');if(!set)return;let pic=document.getElementById('sf2Mx');
   if(!pic){const strip=(n,name,c,lv)=>'<div class="sf2s" style="--c:'+c+'"><i class="p gband" data-k="gband"></i><div class="nm"><i class="p num" data-k="num">'+n+'</i><span>'+name+'</span></div><i class="p fx" data-k="fx"><u></u><u></u><u class="add"></u></i><i class="p snd" data-k="snd"><u></u><b></b></i>'+
      '<i class="p view" data-k="view"><svg viewBox="0 0 40 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8l2-5 2 9 2-7 2 5 2-8 2 11 2-6 2 3 2-7 2 9 2-5 2 4 2-8 2 10 2-6 2 3 2-5 2 6 2-4 2 1" fill="none" stroke="currentColor" stroke-width="1"/></svg></i><i class="p pan" data-k="pan"><u></u></i>'+
-     '<div class="fd"><i class="p pkr" data-k="pkr">-'+(3+n)+'.1</i><i class="p sc" data-k="sc"><u>+6</u><u>0</u><u>-12</u><u>-40</u></i><span class="fr"><b></b></span><span class="mt"><b style="height:'+lv+'%"></b></span></div><i class="p val" data-k="val">-3.9</i><i class="p btn" data-k="btn"><u>M</u><u>S</u><u>●</u></i></div>';
+     '<div class="fd"><i class="p pkr" data-k="pkr">-'+(3+n)+'.1</i><i class="p sc" data-k="sc"><u>+6</u><u>0</u><u>-12</u><u>-40</u></i><span class="sf2fd" data-fdsel="1" title="Fader and meter design: click to choose another"></span></div><i class="p val" data-k="val">-3.9</i><i class="p btn" data-k="btn"><u>M</u><u>S</u><u>●</u></i></div>';
    pic=document.createElement('div');pic.id='sf2Mx';pic.setAttribute('role','group');pic.setAttribute('aria-label','Mixer overview: click a part to show or hide it');
    pic.innerHTML='<div class="sf2row">'+strip(1,'Kick','#ff6b6b',62)+strip(2,'Bass','#4c8dff',48)+
     '<div class="sf2s ms" style="--c:#c9ced8"><div class="nm"><span>Master</span><i class="p pin" data-k="pin" title="Keep the master in view">⌖</i></div><i class="p xlu" data-k="mLu"><b>-14.0</b> LUFS</i><i class="p xtp" data-k="mTp">TP <b>-1.0</b></i><i class="p xcorr" data-k="mCorr"><u></u></i>'+
-    '<div class="fd"><i class="p mtgt" data-k="mTgt"></i><span class="fr"><b></b></span><span class="mt"><b style="height:70%"></b></span><span class="mt"><b style="height:66%"></b></span></div></div></div>'+
+    '<div class="fd"><i class="p mtgt" data-k="mTgt"></i><span class="sf2fd" data-fdsel="1" title="Fader and meter design: click to choose another"></span></div></div></div>'+
     '<i class="p cab" data-k="cab"><svg viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true"><path d="M30 1v6q0 5 6 5h124q6 0 6-5V1M96 1v11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i><small class="sf2cap">Click a part to show or hide it</small>';
    set.prepend(pic);set.classList.add('sf2On');
    pic.addEventListener('click',e=>{const p=e.target.closest('.p');if(!p)return;const i=set.querySelector('input[type=checkbox][data-mxs="'+p.dataset.k+'"]');if(i)i.click();SF2.mxSync()});
@@ -63670,7 +63670,8 @@ const SF2={kl:null,
     if(k==='w'||k==='mw'||k==='fh')pic.dataset.hl=k;else delete pic.dataset.hl});
    for(const p of pic.querySelectorAll('.p')){const i=set.querySelector('input[data-mxs="'+p.dataset.k+'"]'),l=i&&i.closest('label');if(l&&!p.title)p.title=(l.textContent||'').trim()}}
   SF2.mxSync()},
- mxSync(){const set=document.getElementById('mxsSet'),pic=document.getElementById('sf2Mx');if(!set||!pic)return;for(const p of pic.querySelectorAll('.p')){const i=set.querySelector('input[type=checkbox][data-mxs="'+p.dataset.k+'"]');if(i)p.classList.toggle('off',!i.checked)}
+ fdUp(){const pic=document.getElementById('sf2Mx');if(!pic)return;const n=clamp(mxsO().fd|0,1,FDS.length);if(pic.dataset.fd===String(n))return;pic.dataset.fd=n;for(const x of pic.querySelectorAll('.sf2fd')){x.innerHTML=fdPrev(n);if(n===9)for(const u of x.querySelectorAll('.fm u'))u.style.setProperty('background',mcolAt(-7),'important')}},
+ mxSync(){const set=document.getElementById('mxsSet'),pic=document.getElementById('sf2Mx');if(!set||!pic)return;try{SF2.fdUp()}catch(e){}for(const p of pic.querySelectorAll('.p')){const i=set.querySelector('input[type=checkbox][data-mxs="'+p.dataset.k+'"]');if(i)p.classList.toggle('off',!i.checked)}
   const v=k=>{const i=set.querySelector('input[type=range][data-mxs="'+k+'"]');return i?(+i.value-+i.min)/((+i.max-+i.min)||1):.3};pic.style.setProperty('--sw',(40+v('w')*17).toFixed(1)+'px');pic.style.setProperty('--mw',(52+v('mw')*22).toFixed(1)+'px');pic.style.setProperty('--fh',(112+v('fh')*34).toFixed(1)+'px')},
  /* ---------- Performance: one control for the background ---------- */
  perf(){const sec=SFB.sec('perf');if(!sec)return;const f=sec.querySelector('#aoFrz'),v=sec.querySelector('#aoVis'),bg=sec.querySelector('[data-pr=bgf] b.pmq');if(bg&&bg.textContent==='Background freeze')bg.textContent='Freeze idle instruments';
@@ -63685,12 +63686,13 @@ if(SF2.on()){
   ['lookGlLv','look','Glass level','The Performance slider already sets it (Full effects and Optimised: Glass, Lighter: Light, Lightest: Solid). A level you picked here before still holds until you bring this back and change it.','appearance|[data-pr=gl_lv]']);
  SFB.keys=SF2.keys;{const _g=SFB.gone;SFB.gone=function(){const r=_g.apply(this,arguments);try{SF2.perf()}catch(e){}return r}}
  {const _p=SFB.paint;SFB.paint=function(tab){const r=_p.apply(this,arguments);try{if(SFB.tab==='mixer')SF2.mx();else if(SFB.tab==='perf')SF2.perf()}catch(e){console.error('task SF2',e)}return r}}}
+{const _fq=fdqPick;fdqPick=function(){const r=_fq.apply(this,arguments);try{SF2.fdUp()}catch(e){}return r}}
 window.SF2=SF2;
 {const st=document.createElement('style');st.id='sf2Css';st.textContent=`
 /* task SF2: Mixer picture */
-#set.sfb #mxsSet.sf2On{position:relative;padding-left:236px;min-height:318px;columns:3;column-gap:16px}
+#set.sfb #mxsSet.sf2On{position:relative;padding-left:276px;min-height:366px;columns:3;column-gap:16px}
 #set.sfb #mxsSet.sf2On .mxsr{grid-template-columns:22px 70px 1fr 42px}
-#sf2Mx{position:absolute;left:0;top:0;width:220px;height:318px;box-sizing:border-box;padding:10px 10px 6px;border-radius:12px;background:#0d0e12;border:1px solid rgba(0,0,0,.7);border-bottom-color:rgba(255,255,255,.08);display:flex;flex-direction:column;align-items:center;gap:3px;--sw:46px;--mw:60px;--fh:112px;user-select:none}
+#sf2Mx{zoom:1.15;position:absolute;left:0;top:0;width:220px;height:318px;box-sizing:border-box;padding:10px 10px 6px;border-radius:12px;background:#0d0e12;border:1px solid rgba(0,0,0,.7);border-bottom-color:rgba(255,255,255,.08);display:flex;flex-direction:column;align-items:center;gap:3px;--sw:46px;--mw:60px;--fh:112px;user-select:none}
 #sf2Mx .sf2row{display:flex;gap:6px;align-items:stretch;justify-content:center;flex:1;min-height:0}
 #sf2Mx .sf2s{width:var(--sw);display:flex;flex-direction:column;gap:3px;padding:3px 3px 4px;border-radius:6px;background:#1b1d24;border:1px solid rgba(255,255,255,.07);border-top:2px solid var(--c);font:500 8px/1 var(--ffu,Inter,sans-serif);color:#c9cdd8;overflow:hidden;align-self:flex-start}
 #sf2Mx .sf2s.ms{width:var(--mw)}
@@ -63718,6 +63720,9 @@ window.SF2=SF2;
 #sf2Mx .fd .sc{display:flex;flex-direction:column;justify-content:space-between;font-size:6px;color:#8a90a0;text-align:right;min-width:11px}
 #sf2Mx .fd .sc u{text-decoration:none}
 #sf2Mx .fd .fr{width:9px;border-radius:2px;background:#0a0b0f;position:relative}
+#sf2Mx .sf2fd{display:block;cursor:pointer;border-radius:3px;outline:1.5px solid transparent;outline-offset:1px;position:relative;width:30px;flex:none}
+#sf2Mx .sf2fd:hover,#sf2Mx .sf2fd.open{outline-color:#38d6c4}
+#sf2Mx .sf2fd .fdp{width:30px;height:100%;pointer-events:none}#sf2Mx .sf2fd .fdp .fwrap{height:var(--fh);left:-32px}
 #sf2Mx .fd .fr b{position:absolute;left:-2px;right:-2px;top:34%;height:4px;border-radius:1.5px;background:#e8eaf0}
 #sf2Mx .fd .mt{width:5px;border-radius:1.5px;background:#0a0b0f;display:flex;align-items:flex-end;overflow:hidden}
 #sf2Mx .fd .mt b{display:block;width:100%;background:linear-gradient(0deg,#3ecf8e,#3ecf8e 70%,#f5c84c 88%,#ff6b6b)}
