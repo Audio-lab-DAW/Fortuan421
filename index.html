@@ -9217,7 +9217,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.347',BUILD='13 December 2026';
+const VERSION='1.348',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -64426,7 +64426,7 @@ CDV_HOOKS.device('slices',{html:(t,c)=>cslHtml(t,c),wire:(t,c,el)=>cslWire(t,c,e
    Looks like we should have all of them integrated intuitively" (clip devices, task CDV). Plugs into CDV_HOOKS only.
    - Repair devices in the clip's dock (c.cd.sp.rp = {click,hum,noise,verb,ess}: {on, ab (1 = Before, hear without it), p}):
      De-click, De-hum, De-noise (learn a noise print or auto), De-reverb, De-ess. Stage 'repair' (order 50).
-   - Spectral editor (window): a picture of the clip's frequencies drawn ONCE per change (worker), Box / Lasso / Brush / Harmonics
+   - Spectral editor (the piano roll window, View Wave | Notes | Spectrum): a picture of the clip's frequencies drawn ONCE per change (worker), Box / Lasso / Brush / Harmonics
      select, then Attenuate / Erase / Heal. Edits stay shapes in c.cd.sp.edits ({id,on,op,db,k,...} times in beats of the clip's
      audio like the gain line, frequencies in Hz); stage 'spectral' (order 55) applies them in a worker, only around the shapes.
    Everything renders once off the page (own worker), so it costs nothing while playing. Off: UI.cdrX=false. Docs: docs/clip-devices.md. ===== */
@@ -64682,22 +64682,30 @@ function cdrWhere(c,e){const b=cdrBB(e),sb=c.start+(b.t0-c.off);let bar;try{cons
 function cdrMap(c){const G=cdrGeo(),v=srcView(c),sr=v&&v.buf?v.buf.sampleRate:44100,fmax=Math.min(20000,sr/2),lr=Math.log(fmax/CDRF0),ppb=G.pw/c.len,ppo=G.ph/Math.log2(fmax/CDRF0);
   return{...G,fmax,sr,ppb,ppo,bx:b=>G.x0+(b-c.off)*ppb,xb:x=>c.off+(x-G.x0)/ppb,hy:hz=>G.y0+G.ph*(1-Math.log(Math.max(CDRF0,hz)/CDRF0)/lr),yh:y=>CDRF0*Math.exp(lr*(1-(y-G.y0)/G.ph))}}
 function cdrGeo(){const st=CDR.win&&CDR.win.querySelector('.cdrst'),W=st?st.clientWidth:600,H=st?st.clientHeight:300;return{W,H,x0:46,y0:24,pw:Math.max(10,W-52),ph:Math.max(10,H-24-72),wy:H-66}}
-function cdrOpen(id){const F=findClip(id);if(!F||F.c.notes||!cdrOn())return;CDR.wc=id;CDR.sel=null;CDR.selE=-1;CDR.tool=['box','lasso','brush','harm'].includes(UI.cdrTool)?UI.cdrTool:'box';
-  const z=typeof ZOOM==='number'?ZOOM:1,w=fwin('cdrWin','Spectral',{x:60,y:70,w:Math.min(1320,Math.round(innerWidth/z-120)),h:Math.min(640,Math.round(innerHeight/z-140))},()=>{CDR.wc=null;CDR.sel=null;CDR.spd=null;CDR.spk='';if(CDV.shown)renderFx()});w.hidden=false;CDR.win=w;
-  if(!w._cdr){w._cdr=1;w.classList.add('cdrwin');w.tabIndex=-1;w.querySelector('.fwb').innerHTML='<div class="cdrw"><div class="cdrbar"></div><div class="cdrmain"><div class="cdrst"><canvas class="cdrimg"></canvas><canvas class="cdrov"></canvas><div class="cdrpill" hidden></div></div><div class="cdrlist"></div></div></div>';cdrWinWire(w)}
-  CDR.spd=null;CDR.spk='';CDR.geo='';cdrWinAll();if(CDV.shown===id)renderFx()}
+/* the spectral editor lives in the piano roll window (Ilja's design pick, 13 Dec): View Wave | Notes | Spectrum. The piano roll's own
+   frame (#pr, its float / full modes and its close button) holds our panel .cdrprv while it shows an audio clip; PR.open stays false,
+   so the piano roll's drawing never runs under it. */
+function cdrIsOpen(){return !!(CDR.win&&!CDR.win.hidden&&CDR.wc)}
+function cdrOpen(id){const F=findClip(id);if(!F||F.c.notes||!cdrOn())return;const el=$('#pr');if(!el)return;if(PR.open)closePR();
+  CDR.wc=id;CDR.sel=null;CDR.selE=-1;CDR.tool=['box','lasso','brush','harm'].includes(UI.cdrTool)?UI.cdrTool:'box';CDR.view='spec';
+  let w=el.querySelector(':scope>.cdrprv');if(!w){w=document.createElement('div');w.className='cdrprv';w.tabIndex=-1;w.innerHTML='<div class="cdrw"><div class="cdrbar"></div><div class="cdrmain"><div class="cdrst"><canvas class="cdrimg"></canvas><canvas class="cdrov"></canvas><div class="cdrpill" hidden></div></div><div class="cdrlist"></div></div></div>';el.appendChild(w);cdrWinWire(w)}
+  w.hidden=false;CDR.win=w;el.classList.add('open','cdrsp');try{prMode(UI.prMode==='full'?'full':'float')}catch(e){}
+  CDR.spd=null;CDR.spk='';CDR.geo='';cdrWinAll();setTimeout(()=>{CDR.geo='';cdrWinFit()},260);if(CDV.shown===id)renderFx()}
+function cdrPrOff(){const el=$('#pr');if(el)el.classList.remove('cdrsp');if(CDR.win)CDR.win.hidden=true;const was=CDR.wc;CDR.wc=null;CDR.sel=null;CDR.selE=-1;CDR.spd=null;CDR.spk='';CDR.drag=null;if(was&&CDV.shown)renderFx()}
+{const _c=closePR;closePR=function(){const r=_c.apply(this,arguments);try{cdrPrOff()}catch(e){}return r}}
+{const _o=openPR;openPR=function(){try{if(CDR.wc){const el=$('#pr');if(el)el.classList.remove('cdrsp');if(CDR.win)CDR.win.hidden=true;CDR.wc=null;CDR.sel=null}}catch(e){}return _o.apply(this,arguments)}}
 function cdrWinAll(){if(!CDR.win||CDR.win.hidden)return;cdrWinBar();cdrWinList();cdrWinFit();cdrOv()}
-function cdrWinBar(){const w=CDR.win,F=w&&!w.hidden&&CDR.wc&&findClip(CDR.wc);if(!F)return;const s=cdrSp(F.c)||{},T=CDR.tool,has=!!CDR.sel||CDR.selE>=0;
+function cdrWinBar(){const w=CDR.win,F=w&&!w.hidden&&CDR.wc&&findClip(CDR.wc);if(!F)return;const s=cdrSp(F.c)||{},T=CDR.tool,has=(!!CDR.sel||CDR.selE>=0)&&CDR.view!=='wave',wv=CDR.view==='wave',np=typeof cpeWin==='function'&&cdrOn();
   const b=(a,l,on,tip,dis)=>`<button class="cdrb${on?' on':''}" data-cdrw="${a}"${tip?` title="${tip}"`:''}${dis?' disabled':''}>${l}</button>`;
-  w.querySelector('.cdrbar').innerHTML=`<div class="cdrg"><i>SELECT</i>${b('t:box','▭ Box',T==='box','Drag a box around a sound')}${b('t:lasso','◌ Lasso',T==='lasso','Draw around a sound')}${b('t:brush','✎ Brush',T==='brush','Paint over a sound')}${b('t:harm','≋ Harmonics',T==='harm','Drag along a tone: picks the tone and its overtones')}</div>`
+  w.querySelector('.cdrbar').innerHTML=`<div class="cdrg"><i>VIEW</i>${b('v:wave','Wave',wv,'The clip’s waveform')}${b('v:notes','Notes',0,np?'The clip’s notes in the Pitch Editor':'Notes of audio clips: the Pitch Editor',!np)}${b('v:spec','Spectrum',!wv,'The clip’s frequencies: select and paint sounds out')}</div><div class="cdrg"><i>SELECT</i>${b('t:box','▭ Box',T==='box'&&!wv,'Drag a box around a sound',wv)}${b('t:lasso','◌ Lasso',T==='lasso'&&!wv,'Draw around a sound',wv)}${b('t:brush','✎ Brush',T==='brush'&&!wv,'Paint over a sound',wv)}${b('t:harm','≋ Harmonics',T==='harm'&&!wv,'Drag along a tone: picks the tone and its overtones',wv)}</div>`
     +`<div class="cdrg"><i>DO</i>${b('do:att','Attenuate',0,'Turn the selection down',!has)}${b('do:erase','Erase',0,'Take the selection out',!has)}${b('do:heal','Heal',0,'Fill the selection from the sound around it',!has)}<select class="cdrdb" data-cdrw="db" title="How far Attenuate turns down">${[6,12,18,24,36].map(v=>`<option value="${v}"${CDR.db===v?' selected':''}>−${v} dB</option>`).join('')}</select></div>`
     +`<div class="cdrg"><i>SHOW</i><label class="cdrdet" title="Higher detail: sharper tones, softer hits">Detail <select data-cdrw="n">${[1024,2048,4096].map(v=>`<option${cdrN(F.c)===v?' selected':''}>${v}</option>`).join('')}</select></label><span class="cdrab">${b('eab:1','Before',!!s.eab,'See and hear the clip without the edits')}${b('eab:0','After',!s.eab)}</span></div><em class="cdrst2"></em>`;
-  w.querySelector('.fwt').textContent='Spectral · '+F.t.name+' · '+(F.c.name||'Audio clip');cdrWinStatus()}
+  const ti=$('#prTitle');if(ti)ti.textContent=F.t.name+' · '+(F.c.name||'Audio clip');cdrWinStatus()}
 function cdrWinStatus(){const w=CDR.win,F=w&&CDR.wc&&findClip(CDR.wc);if(!F)return;const e=w.querySelector('.cdrst2');if(e)e.textContent=cdvBusy(F.c)?'rendering…':CDR.spBusy?'drawing…':''}
 function cdrWinList(){const w=CDR.win,F=w&&!w.hidden&&CDR.wc&&findClip(CDR.wc);if(!F)return;const s=cdrSp(F.c)||{},E=s.edits||[];CDR.lsig=JSON.stringify(E)+(s.eab?1:0);
   w.querySelector('.cdrlist').innerHTML=`<div class="cdrlh">EDITS · KEPT AS SHAPES</div>${E.map((e,i)=>`<div class="cdrcard${i===CDR.selE?' sel':''}${e.on===false?' off':''}" data-cdri="${i}" style="--k:${CDRCOL[e.op]||'#fff'}"><b>${esc(cdrOpName(e))}</b><span>${esc(cdrWhere(F.c,e))}</span><button class="cdreye" data-cdrw="eon" title="Switch on / off"></button><button class="cdrdel" data-cdrw="edel" title="Delete">✕</button></div>`).join('')||'<p class="cdvnote">No edits yet. Select a sound in the picture, then Heal, Attenuate or Erase.</p>'}<p class="cdrfoot">Every edit stays a shape: switch it off, move it, or delete it any time.</p>`}
 /* after a render (or undo): new picture, list and shapes when they changed */
-function cdrWinVer(){const w=CDR.win;if(!w||w.hidden||!CDR.wc)return;const F=findClip(CDR.wc);if(!F||F.c.notes){w.hidden=true;CDR.wc=null;return}const s=cdrSp(F.c)||{};
+function cdrWinVer(){const w=CDR.win;if(!w||w.hidden||!CDR.wc)return;const F=findClip(CDR.wc);if(!F||F.c.notes){closePR();return}const s=cdrSp(F.c)||{};
   if(JSON.stringify(s.edits||[])+(s.eab?1:0)!==CDR.lsig){if(CDR.selE>=(s.edits||[]).length)CDR.selE=-1;cdrWinList();cdrWinBar();cdrOv()}cdrSpecReq();cdrWinStatus()}
 function cdrWinFit(){const w=CDR.win;if(!w||w.hidden)return;const G=cdrGeo(),k=G.W+'x'+G.H;if(k===CDR.geo)return;CDR.geo=k;const dpr=Math.min(2,(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1));
   for(const cv of w.querySelectorAll('.cdrst canvas')){cv.width=Math.round(G.W*dpr);cv.height=Math.round(G.H*dpr)}cdrImg();cdrOv();cdrSpecReq()}
@@ -64708,26 +64716,30 @@ function cdrSpecReq(){const F=CDR.wc&&findClip(CDR.wc);if(!F)return;const c=F.c,
     .catch(e=>{CDR.spBusy=false;CDR.spk=k;cdrWinStatus();console.warn('task CDR spectrum',e)})}
 /* the picture layer: frequency axis, bar ruler, the spectrogram (one bitmap per render) and the wave strip */
 function cdrImg(){const w=CDR.win;if(!w||w.hidden)return;const F=findClip(CDR.wc);if(!F)return;const c=F.c,cv=w.querySelector('.cdrimg'),M=cdrMap(c),dpr=cv.width/Math.max(1,M.W),g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);
-  const D=CDR.spd;if(D&&D.c===c.id){const id=new ImageData(D.W,D.H),L=cdrLut(F.t.color||'#f0c060'),u=D.u8,o=id.data;for(let i=0;i<u.length;i++){const q=u[i]*3,j=4*i;o[j]=L[q];o[j+1]=L[q+1];o[j+2]=L[q+2];o[j+3]=255}g.putImageData(id,Math.round(M.x0*dpr),Math.round(M.y0*dpr))}
-  g.setTransform(dpr,0,0,dpr,0,0);if(!D||D.c!==c.id){g.fillStyle='#06070c';g.fillRect(M.x0,M.y0,M.pw,M.ph);g.fillStyle='rgba(255,255,255,.4)';g.font='12px system-ui,sans-serif';g.fillText('Drawing the frequencies…',M.x0+12,M.y0+22)}
+  const D=CDR.view==='wave'?null:CDR.spd;if(D&&D.c===c.id){const id=new ImageData(D.W,D.H),L=cdrLut(F.t.color||'#f0c060'),u=D.u8,o=id.data;for(let i=0;i<u.length;i++){const q=u[i]*3,j=4*i;o[j]=L[q];o[j+1]=L[q+1];o[j+2]=L[q+2];o[j+3]=255}g.putImageData(id,Math.round(M.x0*dpr),Math.round(M.y0*dpr))}
+  g.setTransform(dpr,0,0,dpr,0,0);if(CDR.view==='wave'){cdrBigWave(g,M,c,F.t.color||'#f0c060');cdrRuler(g,M,c);return}if(!D||D.c!==c.id){g.fillStyle='#06070c';g.fillRect(M.x0,M.y0,M.pw,M.ph);g.fillStyle='rgba(255,255,255,.4)';g.font='12px system-ui,sans-serif';g.fillText('Drawing the frequencies…',M.x0+12,M.y0+22)}
   g.font='10px system-ui,sans-serif';g.textAlign='right';for(const hz of[50,100,200,500,1000,2000,5000,10000]){if(hz>M.fmax)break;const y=M.hy(hz);g.fillStyle='rgba(255,255,255,.07)';g.fillRect(M.x0,Math.round(y),M.pw,1);g.fillStyle='rgba(255,255,255,.5)';g.fillText(cdrHz(hz),M.x0-6,y+3)}
-  g.textAlign='left';const ppb=M.ppb,ev=Math.max(1,Math.pow(2,Math.ceil(Math.log2(Math.max(1,46/ppb)))));for(let b=Math.ceil(c.off-1e-6);b<=c.off+c.len+1e-6;b++){const x=M.bx(b);if(x>M.x0+M.pw+1)break;const sb=c.start+(b-c.off);let q;try{q=mdBarF(Math.max(0,sb))}catch(_){q=sb/4}
-    const bar=Math.abs(q-Math.round(q))<1e-4;g.fillStyle=bar?'rgba(255,255,255,.35)':'rgba(255,255,255,.14)';g.fillRect(Math.round(x),M.y0-(bar?9:5),1,bar?9:5);if(bar&&(Math.round(sb)%Math.max(4,ev)===0||ev<=4)){g.fillStyle='rgba(255,255,255,.6)';g.fillText(String(Math.round(q)+1),x+3,M.y0-11)}}
+  g.textAlign='left';cdrRuler(g,M,c);
   const V=srcView(c);if(V&&V.peaks&&V.full>0){const P=V.peaks,N=P.length/2,k0=c.off/V.full*N,k1=(c.off+c.len)/V.full*N,m=M.wy+30;g.fillStyle=F.t.color||'#f0c060';g.globalAlpha=.85;
     for(let x=0;x<M.pw;x++){const a=Math.floor(k0+(k1-k0)*x/M.pw),b=Math.max(a+1,Math.floor(k0+(k1-k0)*(x+1)/M.pw));let mx=0;for(let q=Math.max(0,a);q<Math.min(N,b);q++)mx=Math.max(mx,-P[2*q],P[2*q+1]);const h=Math.min(29,mx*29*Math.pow(10,(c.gain||0)/20));g.fillRect(M.x0+x,m-h,1,Math.max(1,2*h))}g.globalAlpha=1}}
+function cdrRuler(g,M,c){g.font='10px system-ui,sans-serif';g.textAlign='left';const ppb=M.ppb,ev=Math.max(1,Math.pow(2,Math.ceil(Math.log2(Math.max(1,46/ppb)))));for(let b=Math.ceil(c.off-1e-6);b<=c.off+c.len+1e-6;b++){const x=M.bx(b);if(x>M.x0+M.pw+1)break;const sb=c.start+(b-c.off);let q;try{q=mdBarF(Math.max(0,sb))}catch(_){q=sb/4}
+    const bar=Math.abs(q-Math.round(q))<1e-4;g.fillStyle=bar?'rgba(255,255,255,.35)':'rgba(255,255,255,.14)';g.fillRect(Math.round(x),M.y0-(bar?9:5),1,bar?9:5);if(bar&&(Math.round(sb)%Math.max(4,ev)===0||ev<=4)){g.fillStyle='rgba(255,255,255,.6)';g.fillText(String(Math.round(q)+1),x+3,M.y0-11)}}}
+/* Wave view: the clip's waveform over the whole picture (drawn once, like the spectrum) */
+function cdrBigWave(g,M,c,col){g.fillStyle='#0a0c13';g.fillRect(M.x0,M.y0,M.pw,M.ph+70);const V=srcView(c);if(!V||!V.peaks||!(V.full>0))return;const P=V.peaks,N=P.length/2,k0=c.off/V.full*N,k1=(c.off+c.len)/V.full*N,m=M.y0+(M.ph+60)/2,hh=(M.ph+60)/2-6,ga=Math.pow(10,(c.gain||0)/20);
+  g.fillStyle='rgba(255,255,255,.08)';g.fillRect(M.x0,Math.round(m),M.pw,1);g.fillStyle=col;for(let x=0;x<M.pw;x++){const a=Math.floor(k0+(k1-k0)*x/M.pw),b=Math.max(a+1,Math.floor(k0+(k1-k0)*(x+1)/M.pw));let mn=0,mx=0;for(let q=Math.max(0,a);q<Math.min(N,b);q++){if(P[2*q]<mn)mn=P[2*q];if(P[2*q+1]>mx)mx=P[2*q+1]}g.fillRect(M.x0+x,m-Math.min(hh,mx*hh*ga),1,Math.max(1,Math.min(hh,mx*hh*ga)+Math.min(hh,-mn*hh*ga)))}}
 /* the shapes layer: edits (op colours), the selection (white dashed), harmonics (blue dashed); redrawn on pointer moves only */
 function cdrPath(g,e,M){g.beginPath();if(e.k==='box'){const b=cdrBB(e);g.rect(M.bx(b.t0),M.hy(b.f1),M.bx(b.t1)-M.bx(b.t0),M.hy(b.f0)-M.hy(b.f1))}
   else if(e.k==='harm'){const t0=Math.min(e.t0,e.t1),t1=Math.max(e.t0,e.t1);for(let i=1;i<=e.n;i++){const f=e.f*i;if(f>M.fmax)break;const ya=M.hy(f*Math.pow(2,e.w/12)),yb=M.hy(f*Math.pow(2,-e.w/12));g.rect(M.bx(t0),ya,M.bx(t1)-M.bx(t0),Math.max(2,yb-ya))}}
   else if(e.k==='lasso'){(e.pts||[]).forEach((p,i)=>i?g.lineTo(M.bx(p[0]),M.hy(p[1])):g.moveTo(M.bx(p[0]),M.hy(p[1])));g.closePath()}
   else for(const p of e.pts||[]){const x=M.bx(p[0]),y=M.hy(p[1]);g.moveTo(x+(e.rt||0)*M.ppb,y);g.ellipse(x,y,Math.max(1,(e.rt||0)*M.ppb),Math.max(1,(e.rf||0)*M.ppo),0,0,7)}}
 function cdrOv(){const w=CDR.win;if(!w||w.hidden)return;const F=findClip(CDR.wc);if(!F)return;const c=F.c,cv=w.querySelector('.cdrov'),M=cdrMap(c),dpr=cv.width/Math.max(1,M.W),g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,M.W,M.H);
-  const s=cdrSp(c)||{},E=s.edits||[];g.save();g.beginPath();g.rect(M.x0,M.y0,M.pw,M.ph);g.clip();g.font='600 10px system-ui,sans-serif';
+  const s=cdrSp(c)||{},E=s.edits||[];if(CDR.view==='wave'){for(const e of E){const b=cdrBB(e);g.fillStyle=(CDRCOL[e.op]||'#fff')+(e.on===false?'14':'30');g.fillRect(M.bx(b.t0),M.y0,M.bx(b.t1)-M.bx(b.t0),M.ph+60)}cdrPill(M);return}g.save();g.beginPath();g.rect(M.x0,M.y0,M.pw,M.ph);g.clip();g.font='600 10px system-ui,sans-serif';
   E.forEach((e,i)=>{const sel=i===CDR.selE,k=CDRCOL[e.op]||'#fff';g.globalAlpha=e.on===false?.35:1;cdrPath(g,e,M);if(e.k==='brush'){g.fillStyle=sel?'rgba(255,255,255,.22)':k+'40';g.fill()}
     g.strokeStyle=sel?'#fff':k;g.lineWidth=sel?1.5:1;g.setLineDash(e.op==='att'&&!sel?[4,3]:[]);if(e.k!=='brush')g.stroke();g.setLineDash([]);
     const b=cdrBB(e),x=M.bx(b.t0),y=Math.max(M.y0+12,M.hy(b.f1)-4),t=e.op==='heal'?'healed':e.op==='erase'?'erased':'−'+Math.abs(e.db??12)+' dB';g.fillStyle='rgba(10,12,19,.75)';g.fillRect(x,y-11,g.measureText(t).width+8,14);g.fillStyle=sel?'#fff':k;g.fillText(t,x+4,y)});
   g.globalAlpha=1;const S0=CDR.sel;if(S0){cdrPath(g,S0,M);if(S0.k==='harm'){g.strokeStyle='#63ccff';g.setLineDash([4,3]);g.lineWidth=1.2;g.stroke()}else{g.fillStyle='rgba(255,255,255,.1)';g.fill();if(S0.k!=='brush'){g.strokeStyle='#fff';g.setLineDash([5,4]);g.lineWidth=1.5;g.stroke()}}g.setLineDash([])}
   g.restore();cdrPill(M)}
-function cdrPill(M){const w=CDR.win,el=w.querySelector('.cdrpill'),F=findClip(CDR.wc),s=F&&cdrSp(F.c),E=CDR.selE>=0&&s?s.edits[CDR.selE]:null,S0=CDR.sel||E;if(!S0||CDR.drag){el.hidden=true;return}
+function cdrPill(M){const w=CDR.win,el=w.querySelector('.cdrpill'),F=findClip(CDR.wc),s=F&&cdrSp(F.c),E=CDR.selE>=0&&s?s.edits[CDR.selE]:null,S0=CDR.sel||E;if(!S0||CDR.drag||CDR.view==='wave'){el.hidden=true;return}
   const op=E?E.op:'';el.innerHTML=`<button data-cdrw="do:heal" class="${op==='heal'?'on':''}">Heal</button><button data-cdrw="do:att" class="${op==='att'?'on':''}">Attenuate −${E&&E.op==='att'?Math.abs(E.db??12):CDR.db} dB</button><button data-cdrw="do:erase" class="${op==='erase'?'on':''}">Erase</button><i></i><button data-cdrw="listen" title="Play this part of the clip">Listen ▶</button>${E?`<i></i><button data-cdrw="eon">${E.on===false?'Switch on':'Switch off'}</button><button data-cdrw="edel">Delete</button>`:''}`;el.hidden=false;
   const b=cdrBB(S0),cx=(M.bx(b.t0)+M.bx(b.t1))/2,pw=el.offsetWidth||300;let y=Math.min(M.hy(b.f0),M.y0+M.ph)+8;if(y+34>M.y0+M.ph)y=Math.max(M.y0+2,M.hy(b.f1)-40);el.style.left=clamp(cx-pw/2,M.x0,M.x0+M.pw-pw)+'px';el.style.top=y+'px'}
 function cdrHit(E,b,hz,M){for(let i=E.length-1;i>=0;i--){const e=E[i],B=cdrBB(e),tol=4/M.ppb;if(b<B.t0-tol||b>B.t1+tol||hz<B.f0*.97||hz>B.f1*1.03)continue;if(e.k!=='harm')return i;for(let h=1;h<=e.n;h++)if(Math.abs(12*Math.log2(hz/(e.f*h)))<=e.w+.3)return i}return-1}
@@ -64746,8 +64758,8 @@ function cdrListen(){const F=findClip(CDR.wc);if(!F)return;const c=F.c,s=cdrSp(c
   src.buffer=v.buf;hp.type='highpass';hp.frequency.value=clamp(b.f0,10,sr/2-200);lp.type='lowpass';lp.frequency.value=clamp(b.f1,40,sr/2-100);gn.gain.value=Math.pow(10,(c.gain||0)/20);src.connect(hp);hp.connect(lp);lp.connect(gn);gn.connect(ctx.destination);
   try{ctx.resume()}catch(_){}src.start(0,t0,t1-t0);CDR.src=src}
 function cdrWinWire(w){const ov=w.querySelector('.cdrov'),st=w.querySelector('.cdrst');
-  ov.addEventListener('pointerdown',e=>{if(e.button!==0)return;const F=findClip(CDR.wc);if(!F)return;const c=F.c,M=cdrMap(c),x=e.offsetX,y=e.offsetY;if(x<M.x0||x>M.x0+M.pw||y<M.y0||y>M.y0+M.ph)return;
-    e.preventDefault();try{w.focus({preventScroll:true})}catch(_){}try{ov.setPointerCapture(e.pointerId)}catch(_){}const s=cdrSpE(c),b=M.xb(x),hz=M.yh(y),hi=CDR.tool!=='brush'&&!e.shiftKey?cdrHit(s.edits,b,hz,M):-1;
+  ov.addEventListener('pointerdown',e=>{if(e.button!==0||CDR.view==='wave')return;const F=findClip(CDR.wc);if(!F)return;const c=F.c,M=cdrMap(c),x=e.offsetX,y=e.offsetY;if(x<M.x0||x>M.x0+M.pw||y<M.y0||y>M.y0+M.ph)return;
+    e.preventDefault();try{CDR.win.focus({preventScroll:true})}catch(_){}try{ov.setPointerCapture(e.pointerId)}catch(_){}const s=cdrSpE(c),b=M.xb(x),hz=M.yh(y),hi=CDR.tool!=='brush'&&!e.shiftKey?cdrHit(s.edits,b,hz,M):-1;
     if(hi>=0){CDR.selE=hi;CDR.sel=null;const E=s.edits[hi],o=JSON.parse(JSON.stringify(E));let moved=false;pushUndo();
       CDR.drag={mv:ev=>{if(!moved&&Math.abs(ev.offsetX-x)+Math.abs(ev.offsetY-y)<=3)return;moved=true;cdrShift(E,o,M.xb(ev.offsetX)-b,Math.log2(M.yh(ev.offsetY)/hz));cdrOv()},
         up:()=>{if(moved){cdrRound(E);changed(false)}else UNDO.pop();cdrWinBar();cdrWinList();cdrOv()}}}
@@ -64759,10 +64771,12 @@ function cdrWinWire(w){const ov=w.querySelector('.cdrov'),st=w.querySelector('.c
     cdrOv()});
   ov.addEventListener('pointermove',e=>{if(CDR.drag)CDR.drag.mv(e)});
   const up=e=>{const D=CDR.drag;if(!D)return;CDR.drag=null;D.up(e)};ov.addEventListener('pointerup',up);ov.addEventListener('pointercancel',up);
-  st.addEventListener('pointerover',()=>cdrWinFit());w.addEventListener('pointerup',()=>setTimeout(cdrWinFit,0));
+  st.addEventListener('pointerover',()=>cdrWinFit());$('#pr').addEventListener('pointerup',()=>{if(cdrIsOpen())setTimeout(cdrWinFit,0)});
   w.addEventListener('click',e=>{const bt=e.target.closest&&e.target.closest('[data-cdrw],[data-cdri]');if(!bt||!w.contains(bt))return;const F=findClip(CDR.wc);if(!F)return;const s=cdrSpE(F.c),card=e.target.closest('[data-cdri]'),a=bt.dataset.cdrw;
     if(card)CDR.selE=+card.dataset.cdri;if(card)CDR.sel=null;if(!a){cdrWinList();cdrWinBar();cdrOv();return}
     if(a.startsWith('t:')){CDR.tool=a.slice(2);UI.cdrTool=CDR.tool;saveUI();cdrWinBar();return}
+    if(a==='v:wave'||a==='v:spec'){CDR.view=a==='v:wave'?'wave':'spec';CDR.sel=null;cdrWinBar();cdrImg();cdrOv();return}
+    if(a==='v:notes'){const id=CDR.wc;closePR();selC=id;UI.cdvDock='clip';renderFx();try{if(typeof cpeWin==='function'&&!CPE.win)cpeWin(true)}catch(_){}return}
     if(a.startsWith('do:')){cdrDo(a.slice(3));return}
     if(a.startsWith('eab:')){pushUndo();if(a==='eab:1')s.eab=true;else delete s.eab;changed(false);cdrWinBar();cdrWinList();if(CDV.shown===F.c.id)renderFx();return}
     if(a==='listen'){cdrListen();return}
@@ -64773,7 +64787,7 @@ function cdrWinWire(w){const ov=w.querySelector('.cdrov'),st=w.querySelector('.c
     else if(sl.dataset.cdrw==='n'){pushUndo();s.n=+sl.value;changed(false);cdrSpecReq()}})}
 /* Delete / Backspace removes the selected edit, Esc drops the selection (only while the window has the focus) */
 document.addEventListener('keydown',e=>{const w=CDR.win;if(!w||w.hidden||!w.contains(document.activeElement)||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName))return;
-  if(e.key==='Escape'&&(CDR.sel||CDR.selE>=0)){CDR.sel=null;CDR.selE=-1;cdrWinBar();cdrWinList();cdrOv();e.preventDefault();e.stopImmediatePropagation();return}
+  if(e.key==='Escape'){if(CDR.sel||CDR.selE>=0){CDR.sel=null;CDR.selE=-1;cdrWinBar();cdrWinList();cdrOv()}else closePR();e.preventDefault();e.stopImmediatePropagation();return}
   if((e.key==='Delete'||e.key==='Backspace')&&CDR.selE>=0){const F=findClip(CDR.wc);if(!F)return;const s=cdrSpE(F.c);if(!s.edits[CDR.selE])return;pushUndo();s.edits.splice(CDR.selE,1);CDR.selE=-1;changed(false);cdrWinBar();cdrWinList();cdrOv();if(CDV.shown===F.c.id)renderFx();e.preventDefault();e.stopImmediatePropagation()}},true);
 {const st=document.createElement('style');st.textContent=`
 #fxin .cdrdev{min-width:560px}#fxin .cdrpic{flex:0 0 220px}#fxin .cdrcv{width:220px;height:100%;min-height:130px;border-radius:8px;background:#0a0c13;display:block}#fxin .cdrdev.cdroff .devb{opacity:.45}
@@ -64781,18 +64795,19 @@ document.addEventListener('keydown',e=>{const w=CDR.win;if(!w||w.hidden||!w.cont
 .cdrab{display:inline-flex;border:1px solid rgba(255,255,255,.14);border-radius:7px;overflow:hidden}.cdrab button{font:inherit;font-size:11px;padding:2px 9px;border:0;border-radius:0;background:transparent;color:inherit;opacity:.65;cursor:pointer}.cdrab button.on{opacity:1;background:#63ccff;color:#04121c}
 #fxin .cdrro{font-size:11.5px;opacity:.75}#fxin .cdrro b{font-variant-numeric:tabular-nums}#fxin .tdbtn.cdrwarn{background:rgba(255,143,107,.25);border-color:#ff8f6b}
 #fxin .cdradd{min-width:190px;max-width:230px}#fxin .cdrbtns{display:flex;flex-direction:column;gap:5px;padding:6px 10px}#fxin .cdrbtns .tdbtn{text-align:left}#fxin .cdrspb{margin-top:4px;border-color:#63ccff}
-#cdrWin .fwb{padding:0;display:flex;overflow:hidden}#cdrWin .cdrw{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;background:#0b0d14}
-#cdrWin .cdrbar{display:flex;gap:16px;align-items:flex-end;padding:6px 10px;flex-wrap:wrap}#cdrWin .cdrg{display:flex;gap:4px;align-items:center;position:relative;padding-top:13px}#cdrWin .cdrg>i{position:absolute;top:0;left:2px;font-style:normal;font-size:9px;letter-spacing:.08em;color:#63ccff;opacity:.85}
-#cdrWin .cdrb{font:inherit;font-size:12px;padding:3px 10px;border-radius:7px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;cursor:pointer}#cdrWin .cdrb.on{background:#04121c;border-color:#63ccff;color:#cfeeff}#cdrWin .cdrb:disabled{opacity:.35;cursor:default}
-#cdrWin .cdrab .cdrb{border:0;border-radius:0}#cdrWin .cdrab .cdrb.on{background:#63ccff;color:#04121c}#cdrWin select{font:inherit;font-size:12px}#cdrWin .cdrdet{font-size:11px;opacity:.85;display:flex;gap:4px;align-items:center}#cdrWin .cdrst2{margin-left:auto;font-style:normal;font-size:11px;opacity:.6}
-#cdrWin .cdrmain{flex:1 1 auto;display:flex;min-height:0}#cdrWin .cdrst{position:relative;flex:1 1 auto;min-width:0}#cdrWin .cdrst canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#cdrWin .cdrov{cursor:crosshair;touch-action:none}
-#cdrWin .cdrlist{flex:0 0 210px;border-left:1px solid rgba(255,255,255,.08);padding:8px;overflow:auto;display:flex;flex-direction:column;gap:6px}#cdrWin .cdrlh{font-size:10px;letter-spacing:.06em;opacity:.6}
-#cdrWin .cdrcard{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:40px;padding:4px 44px 4px 13px;border-radius:8px;background:rgba(255,255,255,.05);cursor:pointer;box-sizing:border-box}
-#cdrWin .cdrcard::before{content:'';position:absolute;left:5px;top:7px;bottom:7px;width:3px;border-radius:2px;background:var(--k)}#cdrWin .cdrcard b{font-size:12px}#cdrWin .cdrcard span{font-size:10.5px;opacity:.6}#cdrWin .cdrcard.sel{outline:1px solid rgba(255,255,255,.7)}#cdrWin .cdrcard.off{opacity:.45}
-#cdrWin .cdrcard button{position:absolute;top:50%;translate:0 -50%;background:transparent;border:0;color:inherit;cursor:pointer;font-size:11px;opacity:.75}#cdrWin .cdreye{right:26px;width:10px;height:10px;min-width:0;min-height:0;box-sizing:border-box;border-radius:50%;background:#fff!important;padding:0!important}#cdrWin .cdrcard.off .cdreye{background:transparent!important;outline:1px solid #fff}#cdrWin .cdrdel{right:6px}
-#cdrWin .cdrfoot{font-size:10.5px;opacity:.5;margin-top:6px}
-#cdrWin .cdrpill{position:absolute;display:flex;gap:2px;align-items:center;height:32px;padding:0 5px;border-radius:16px;background:#1a1f30;border:1px solid rgba(255,255,255,.14);white-space:nowrap;box-sizing:border-box}#cdrWin .cdrpill[hidden]{display:none}
-#cdrWin .cdrpill button{font:inherit;font-size:11.5px;height:22px;padding:0 9px;border-radius:11px;border:0;background:transparent;color:inherit;cursor:pointer}#cdrWin .cdrpill button.on{background:rgba(255,211,90,.22);outline:1px solid rgba(255,211,90,.7);outline-offset:-1px;color:#ffe39a}#cdrWin .cdrpill i{width:1px;height:16px;background:rgba(255,255,255,.18)}`;document.head.appendChild(st)}
+#pr>.cdrprv{grid-row:2;grid-column:1/-1;display:flex;min-height:0;min-width:0;outline:0}#pr>.cdrprv[hidden]{display:none}#pr.cdrsp>.cv,#pr.cdrsp>#prDiv{display:none!important}#pr.cdrsp .prbar>:not(#prTitle):not(.sp):not(.prwin){display:none!important}
+.cdrprv .cdrw{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;background:#0b0d14}
+.cdrprv .cdrbar{display:flex;gap:16px;align-items:flex-end;padding:6px 10px;flex-wrap:wrap}.cdrprv .cdrg{display:flex;gap:4px;align-items:center;position:relative;padding-top:13px}.cdrprv .cdrg>i{position:absolute;top:0;left:2px;font-style:normal;font-size:9px;letter-spacing:.08em;color:#63ccff;opacity:.85}
+.cdrprv .cdrb{font:inherit;font-size:12px;padding:3px 10px;border-radius:7px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;cursor:pointer}.cdrprv .cdrb.on{background:#04121c;border-color:#63ccff;color:#cfeeff}.cdrprv .cdrb:disabled{opacity:.35;cursor:default}
+.cdrprv .cdrab .cdrb{border:0;border-radius:0}.cdrprv .cdrab .cdrb.on{background:#63ccff;color:#04121c}.cdrprv select{font:inherit;font-size:12px}.cdrprv .cdrdet{font-size:11px;opacity:.85;display:flex;gap:4px;align-items:center}.cdrprv .cdrst2{margin-left:auto;font-style:normal;font-size:11px;opacity:.6}
+.cdrprv .cdrmain{flex:1 1 auto;display:flex;min-height:0}.cdrprv .cdrst{position:relative;flex:1 1 auto;min-width:0}.cdrprv .cdrst canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.cdrprv .cdrov{cursor:crosshair;touch-action:none}
+.cdrprv .cdrlist{flex:0 0 210px;border-left:1px solid rgba(255,255,255,.08);padding:8px;overflow:auto;display:flex;flex-direction:column;gap:6px}.cdrprv .cdrlh{font-size:10px;letter-spacing:.06em;opacity:.6}
+.cdrprv .cdrcard{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:40px;padding:4px 44px 4px 13px;border-radius:8px;background:rgba(255,255,255,.05);cursor:pointer;box-sizing:border-box}
+.cdrprv .cdrcard::before{content:'';position:absolute;left:5px;top:7px;bottom:7px;width:3px;border-radius:2px;background:var(--k)}.cdrprv .cdrcard b{font-size:12px}.cdrprv .cdrcard span{font-size:10.5px;opacity:.6}.cdrprv .cdrcard.sel{outline:1px solid rgba(255,255,255,.7)}.cdrprv .cdrcard.off{opacity:.45}
+.cdrprv .cdrcard button{position:absolute;top:50%;translate:0 -50%;background:transparent;border:0;color:inherit;cursor:pointer;font-size:11px;opacity:.75}.cdrprv .cdreye{right:26px;width:10px;height:10px;min-width:0;min-height:0;box-sizing:border-box;border-radius:50%;background:#fff!important;padding:0!important}.cdrprv .cdrcard.off .cdreye{background:transparent!important;outline:1px solid #fff}.cdrprv .cdrdel{right:6px}
+.cdrprv .cdrfoot{font-size:10.5px;opacity:.5;margin-top:6px}
+.cdrprv .cdrpill{position:absolute;display:flex;gap:2px;align-items:center;height:32px;padding:0 5px;border-radius:16px;background:#1a1f30;border:1px solid rgba(255,255,255,.14);white-space:nowrap;box-sizing:border-box}.cdrprv .cdrpill[hidden]{display:none}
+.cdrprv .cdrpill button{font:inherit;font-size:11.5px;height:22px;padding:0 9px;border-radius:11px;border:0;background:transparent;color:inherit;cursor:pointer}.cdrprv .cdrpill button.on{background:rgba(255,211,90,.22);outline:1px solid rgba(255,211,90,.7);outline-offset:-1px;color:#ffe39a}.cdrprv .cdrpill i{width:1px;height:16px;background:rgba(255,255,255,.18)}`;document.head.appendChild(st)}
 /* ===== end of task CDR ===== */
 /* ===== task LVM (Ilja, 11 Dec 2026, 16:45; built 12 Dec; made manual 13 Dec, task LVM 2): Live mode.
    Ilja (13 Dec): "the live button should be manual ... sometimes it goes live when you don't really want to be in a live. It should be kind of grayed
