@@ -6820,7 +6820,10 @@ for(const ty of['gesturestart','gesturechange','gestureend'])document.addEventLi
 function lfFar(){return clamp((V.ppb-12)/4,0,1)}
 function lfAutoLine(){return 1/((window.devicePixelRatio||1)*ZOOM)+.5*clamp((V.th-60)/90,0,1)+.5*clamp((V.th-240)/300,0,1)/* UV H8.1: a little more on very tall tracks */}
 function lfAutoDot(){const a=Math.min(clamp((V.th-42)/10,0,1),clamp((V.ppb-4)/4,0,1));return{r:clamp(1.5+(V.th-52)*.015,1.5,4.5)+(V.ppb>=32?1:0),a}}
-function clipGeom(i,c){const _h=lgzTh(i),y=AY+(TRY[i]??i*V.th)-V.y,top=lfClipTop(_h),st=PREVMAP&&(!PREVT||(S.tracks[i]&&PREVT.has(S.tracks[i].id)))?PREVMAP(c.start):c.start,x=X0+(st-V.x)*V.ppb;return{x,y:y+2,w:c.len*V.ppb,h:_h-5,top,by:y+2+top,bh:_h-5-top}}
+/* task CGP (Ilja, 13 Dec): clip edges sit on whole device pixels at every zoom and DPR, so touching clips share one edge and are parted by exactly one device-pixel gap (cgHp), never overlapping */
+function cgHp(){return 1/((window.devicePixelRatio||1)*ZOOM)}
+function cgSnap(x){const d=(window.devicePixelRatio||1)*ZOOM;return Math.round(x*d)/d}
+function clipGeom(i,c){const _h=lgzTh(i),y=AY+(TRY[i]??i*V.th)-V.y,top=lfClipTop(_h),st=PREVMAP&&(!PREVT||(S.tracks[i]&&PREVT.has(S.tracks[i].id)))?PREVMAP(c.start):c.start,x0=X0+(st-V.x)*V.ppb,x1=x0+c.len*V.ppb,x=cgSnap(x0),w=Math.max(cgHp(),cgSnap(x1)-x);return{x,y:y+2,w,h:_h-5,top,by:y+2+top,bh:_h-5-top}}
 const envY=(G,v)=>G.by+3+(1-v)*(G.bh-6);
 const gainY=(G,gn)=>G.by+4+(6-gn)/30*(G.bh-8);
 function hexRGB(h){const n=parseInt(h.slice(1),16);return[n>>16,(n>>8)&255,n&255]}
@@ -6857,7 +6860,7 @@ function fadeDraw(g,c,G,fi,fo,bt,hov){const H=bt-G.by;g.lineWidth=1;g.strokeStyl
   if(fo>0){const k=fadeK(c.foc),e=G.x+G.w;g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.moveTo(e,G.by);for(let i=0;i<=24;i++){const u=i/24;g.lineTo(e-u*fo,bt-Math.pow(u,k)*H)}g.lineTo(e-fo,G.by);g.closePath();g.fill();g.strokeStyle='rgba(255,255,255,.88)';g.beginPath();for(let i=0;i<=24;i++){const u=i/24,x=e-u*fo,y=bt-Math.pow(u,k)*H;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();if(hov&&fo>14){g.fillStyle='#fff';g.beginPath();g.arc(e-fo*.5,bt-Math.pow(.5,k)*H,3.2,0,7);g.fill();g.strokeStyle='#4ea2ff';g.stroke()}}}
 function drawClip(g,t,c,G,w){
   const mu=c.mute||(t.mute&&!t.solo),sel=c.id===selC||SELCS.has(c.id),hov=c.id===hovC||sel,col=mu?'#5b5f66':(TH.cmix?thMix(t.color):t.color),ink=TH.wave==='dark'?shade(col,-.74):shade(col,.42),txt=inkOn(col),CR=TH.cr??4,lx=Math.max(G.x,X0)+5,CA=(UI.clipA??60)/100*dsBody(),DS3=dsAC3(),thin=V.ppb<8;
-  g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.clip();
+  g.save();rr(g,G.x,G.y,G.w-cgHp(),G.h,CR);g.clip();
   if(UI.lite){g.globalAlpha=mu?CA*.45:Math.min(1,CA+(sel?.12:0));g.fillStyle=col;g.fillRect(G.x,G.y,G.w,G.h);g.globalAlpha=1}else{g.fillStyle='rgba(8,9,12,.3)';g.fillRect(G.x,G.y,G.w,G.h);g.globalAlpha=mu?CA*.45:Math.min(1,CA+(sel?.12:0));g.fillStyle=col;g.fillRect(G.x,G.y,G.w,G.h);g.globalAlpha=1;if(!DS3){g.strokeStyle=col;g.globalAlpha=mu?.3:thin?.45:.7;g.lineWidth=thin?.6:1;g.strokeRect(G.x+.5,G.y+.5,G.w-1,G.h-1);g.globalAlpha=1}
    const bpx=4*V.ppb;if(bpx>=14){g.fillStyle='rgba(0,0,0,.10)';for(let b=4-((c.off||0)%4);b<c.len;b+=4){const x=Math.round(G.x+b*V.ppb);g.fillRect(x,G.by,1,G.bh)}}
    if(c.notes&&G.bh>=20){g.fillStyle='rgba(0,0,0,.10)';g.fillRect(G.x,G.by,G.w,G.bh)}
@@ -6889,7 +6892,7 @@ function drawClip(g,t,c,G,w){
     if(hov&&G.bh>=24){g.fillStyle='#fff';const tri=(x0,dir)=>{g.beginPath();g.moveTo(x0,G.by+1);g.lineTo(x0+dir*8,G.by+1);g.lineTo(x0,G.by+9);g.closePath();g.fill()};chlFadeH(g,G,fi,fo,tri);
       const gy=gainY(G,c.gain||0);if(!wqH()/* task WQ */)g.fillRect(G.x+G.w/2-3.5,gy-3.5,7,7);if(c.gain){g.font='600 10px Inter,system-ui,sans-serif';g.fillText((c.gain>0?'+':'')+c.gain.toFixed(1)+' dB',G.x+G.w/2+7,gy+3.5)}}}
   g.restore();
-  if(chlOn())chlDeco(g,c,G,col,CR,mu,sel);if(sel&&!chlOn()){const SCL=tlClipSel(col);rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,CR);g.strokeStyle=SCL.g(.22);g.lineWidth=4;g.stroke();g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=2.6;g.stroke();g.strokeStyle=SCL.c;g.lineWidth=1.4;g.stroke()}else if(!thin){g.strokeStyle=shade(col,-.45);g.globalAlpha=.6;g.lineWidth=1;rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.stroke();g.globalAlpha=1}
+  if(chlOn())chlDeco(g,c,G,col,CR,mu,sel);if(sel&&!chlOn()){const SCL=tlClipSel(col);rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,CR);g.strokeStyle=SCL.g(.22);g.lineWidth=4;g.stroke();g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=2.6;g.stroke();g.strokeStyle=SCL.c;g.lineWidth=1.4;g.stroke()}else if(!thin){g.strokeStyle=shade(col,-.45);g.globalAlpha=.6;g.lineWidth=1;rr(g,G.x,G.y,G.w-cgHp(),G.h,CR);g.stroke();g.globalAlpha=1}
 }
 let ARRC=null,ARRWH=null,MAPC=null,BOOTF=null,DPX=1,SELR=null,SELCS=new Set(),PREVMAP=null,PREVT=null,RS=null,RSEND=0;
 const rowsOf=(r0,r1)=>S.tracks.slice(Math.max(0,Math.min(r0,r1)),Math.max(r0,r1)+1);
@@ -9219,7 +9222,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.360',BUILD='13 December 2026';
+const VERSION='1.361',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10263,7 +10266,7 @@ function lfMvInit(){if(LFMV.el)return;/* task PM 4a: built: no page search a fra
 /* live fix (7 Dec, Ilja): while any track is soloed, the tracks that are not heard get a little darker: their clips (one overlay per clip as it is drawn) and their headers (a class, set only when the solo state changes) */
 const LFSD={sig:''};
 function lfSoloDim(t){return!!t&&!t.mute&&LFSD.any&&!trkAudible(t,true)}
-{const _o=drawClip;drawClip=function(g,t,c,G,w){const r=_o.apply(this,arguments);try{if(lfSoloDim(t)){g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,TH.cr??4);g.clip();g.fillStyle='rgba(6,7,10,.34)';g.fillRect(G.x,G.y,G.w,G.h);g.restore()}}catch(e){}return r}}
+{const _o=drawClip;drawClip=function(g,t,c,G,w){const r=_o.apply(this,arguments);try{if(lfSoloDim(t)){g.save();rr(g,G.x,G.y,G.w-cgHp(),G.h,TH.cr??4);g.clip();g.fillStyle='rgba(6,7,10,.34)';g.fillRect(G.x,G.y,G.w,G.h);g.restore()}}catch(e){}return r}}
 function lfSoloSync(){const any=S.tracks.some(t=>t.solo),sig=any?S.tracks.map(t=>t.id+(t.solo?'s':'')+(t.mute?'m':'')).join(','):'';LFSD.any=any;if(sig===LFSD.sig)return;LFSD.sig=sig;document.body.classList.toggle('lfSolo',any);document.querySelectorAll('.hdr[data-id]').forEach(h=>{const t=S.tracks.find(x=>String(x.id)===h.dataset.id);h.classList.toggle('lfSoloDim',lfSoloDim(t))})}
 {const _o=drawArr;drawArr=function(){try{lfSoloSync()}catch(e){}return _o.apply(this,arguments)}}
 {const st=document.createElement('style');st.textContent='.hdr.lfSoloDim{filter:brightness(.72) saturate(.85);transition:filter .2s}body.lfSolo .lspL{opacity:.78;transition:opacity .2s}';document.head.appendChild(st)}
@@ -63867,7 +63870,7 @@ function chlName(g,c,G,ink,mu,lx){if(!c.name)return;const label=(mu?'muted · ':
   const meta=c.notes?`${c.notes.length} notes · ${Math.round(c.len/4)} bars`:`${Math.round(c.len/4*10)/10} bars`;g.font='500 '+Math.max(7,fs*.82).toFixed(1)+'px Inter,system-ui,sans-serif';
   const mw=g.measureText(meta).width;if(vw>tw+mw+30&&!c._crp&&!wqH()/* task WQ */){g.globalAlpha=.62;g.fillText(meta,G.x+G.w-mw-7,by-.5);g.globalAlpha=1}}
 function chlSel(g,c,G,col,CR,mu){let hb,ink;try{hb=shade(col,CHL.hdr);ink=shade(col,-.74)}catch(e){hb='#e9e9ea';ink='#1a1a1c'}
-  g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.clip();
+  g.save();rr(g,G.x,G.y,G.w-cgHp(),G.h,CR);g.clip();
   g.fillStyle='rgba(255,255,255,'+(G.top?CHL.body:CHL.body*2.2)+')';g.fillRect(G.x,G.y+G.top,G.w,G.h-G.top);
   if(G.top){g.globalAlpha=mu?.6:1;g.fillStyle=hb;g.fillRect(G.x,G.y,G.w,G.top);g.globalAlpha=1;chlName(g,c,G,ink,mu,Math.max(G.x,X0)+5)}
   g.restore()}
@@ -63875,7 +63878,7 @@ function chlSel(g,c,G,col,CR,mu){let hb,ink;try{hb=shade(col,CHL.hdr);ink=shade(
    with a small bracket. Thin, half-transparent, only on the hovered clip, inside the clip so nothing sits over the corners. */
 function chlEdges(g,c,G,col,mu){if(G.h<24||G.w<40)return;if(UI.swX===false)return chlEdgesOld(g,c,G);/* task SWV: larger, in the clip's own ink (dark on light clips, white on dark ones), pads behind each half */
   const t0=G.y+G.top+5,mid=G.y+G.h/2,b1=G.y+G.h-5,ic=G.h>=34&&G.w>=50;let dk=false;try{const k=chlInk(c,col,mu);dk=k}catch(e){}
-  const ink=dk?'10,13,12':'255,255,255';g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,TH.cr??4);g.clip();g.lineCap='round';
+  const ink=dk?'10,13,12':'255,255,255';g.save();rr(g,G.x,G.y,G.w-cgHp(),G.h,TH.cr??4);g.clip();g.lineCap='round';
   for(const[x0,d]of[[G.x,1],[G.x+G.w,-1]]){const x=x0+d*5;
     g.fillStyle='rgba('+ink+',.16)';g.fillRect(d>0?x0:x0-12,t0-2,12,Math.max(2,mid-t0-1));g.fillStyle='rgba('+ink+',.1)';g.fillRect(d>0?x0:x0-12,mid+1,12,Math.max(2,b1-mid+1));
     g.fillStyle=g.strokeStyle='rgba('+ink+',.85)';g.lineWidth=2;
@@ -63897,7 +63900,7 @@ function chlEdgesOld(g,c,G){if(G.h<24||G.w<40)return;const t0=G.y+G.top+3,mid=G.
       g.beginPath();g.moveTo(ix+1.6,uy-4.6);g.lineTo(ix+.6,uy-3);g.lineTo(ix+2.4,uy-2);g.stroke();
       g.beginPath();g.moveTo(ix-d*2,ly-3.5);g.lineTo(ix+d*1,ly-3.5);g.lineTo(ix+d*1,ly+3.5);g.lineTo(ix-d*2,ly+3.5);g.stroke();g.lineWidth=1.5}}
   g.restore()}
-function chlDeco(g,c,G,col,CR,mu,sel){if(sel){chlSel(g,c,G,col,CR,mu);/* the light strip covered the fade dots' upper half: draw them again on top */if(G.bh>=(c.notes?18:24)){g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.clip();chlFadeH(g,G,(c.fi||0)*V.ppb,(c.fo||0)*V.ppb,()=>{});g.restore()}}if((c.id===hovC||(c._crp&&c._crp.ch.hov))&&!wqH()/* task WQ */)chlEdges(g,c,G,col,mu)}
+function chlDeco(g,c,G,col,CR,mu,sel){if(sel){chlSel(g,c,G,col,CR,mu);/* the light strip covered the fade dots' upper half: draw them again on top */if(G.bh>=(c.notes?18:24)){g.save();rr(g,G.x,G.y,G.w-cgHp(),G.h,CR);g.clip();chlFadeH(g,G,(c.fi||0)*V.ppb,(c.fo||0)*V.ppb,()=>{});g.restore()}}if((c.id===hovC||(c._crp&&c._crp.ch.hov))&&!wqH()/* task WQ */)chlEdges(g,c,G,col,mu)}
 /* no corner notches */
 {const _m=ftS2Mark;ftS2Mark=function(g,c,G){if(chlOn())return;return _m.apply(this,arguments)}}
 /* split edges: upper half repeats, lower half resizes (a repeat group's inner seams stay plain moves, its outer edges always repeat) */
