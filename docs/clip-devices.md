@@ -63,3 +63,24 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
 - Commit bakes `srcView(c)` into a new buffer (`addBuf`), keeps `{buf,dur,cd,warp}` in `c.cdu` (saved: every `buf` key is saved); Uncommit restores.
 - Known: MIDI effects and Sidechain are not taken onto clips; the effect panels' live displays stay dark (nothing plays through them live);
   Reverse of a clip whose tail runs past the file uses the file's length.
+
+## Pitch Editor (task CPE, v1.338)
+- A clip device (`CDV_HOOKS.device('cpe')`) after the Audio Clip device. Until "Find the notes" is pressed it is a small card and
+  costs nothing. Block `tools/edits/cpe/cpe_block.js` (after the CDV block), edit script `cpe_edit.py`, test
+  `python3 tools/ui-tests/taskCPE.py index.html [shot.png]` (port 8797). Off: `UI.cpeX=false`.
+- Data `c.cd.pe = {on, f:1, key?, sc?, n:[{s, e, p, d?, dr?, vb?, fm?, g?}]}`: `s`/`e` seconds in the audio before the clip
+  devices (`CDV_HOOKS.base`), `p` the sung centre (MIDI, float), `d` retune in semitones, `dr` drift flattening 0..1, `vb` vibrato
+  amount (1 = as sung, absent), `fm` formant semitones, `g` gain dB. `key`/`sc` absent = the piano roll's key (`PR.root`, `PR.scale`).
+- Analysis: Convert to MIDI's `a2mCore` (YIN, 5.8 ms hops at 44.1/48 kHz) in the editor's own worker, cached per audio region
+  (`CPE.an`, not saved; found again after a reload when the stage first renders). `cpeSeg` splits voiced runs where the slow
+  pitch line settles on another semitone or a new note is struck.
+- Render: stage `pitchEdit`, order 25 (after Transpose at 10, before Slice & Rearrange at 30, so the notes line up with the audio; post at 90), only around changed notes. Pitch-synchronous
+  overlap-add (PSOLA): two-period grains at the sung pitch marks, laid at the new period; formant = grain read faster/slower; target
+  per frame = centre + retune + (1 - drift) x slow part + vibrato x fast part. Where nothing changes the grains sit on their own
+  marks, so the audio comes back exactly; outside the changed notes the samples are untouched. Transpose (st/ct) is added to
+  the pitch line, so both work together.
+- Picture: drawn on change only (no loop). Drag a note up/down (whole semitones, Alt = free), click = listen (`UI.cpeAud=false`
+  mutes), double-click = split, drag on empty space = select, wheel / Shift+wheel / Ctrl+wheel = pitch scroll / time scroll / zoom.
+  The ⤢ button opens the same picture large (`.cpewin`).
+- Known: one voice or solo instrument at a time (chords are not split into notes); note timing moves are not in yet. Pitch edits are made
+  before Slice & Rearrange, so sliced pieces carry their corrected notes with them.
