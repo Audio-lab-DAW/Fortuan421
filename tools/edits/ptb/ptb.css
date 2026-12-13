@@ -10,8 +10,8 @@ body #pr.ptb>.prbar .ptbR button{box-sizing:border-box;height:26px!important;min
 body #pr.ptb>.prbar .ptbR button.prsel{display:flex!important;align-items:center;gap:5px;padding:0 9px 0 7px!important}
 body #pr.ptb>.prbar .ptbR button:hover{color:#fff!important;border-color:rgba(255,255,255,.2);border-top-color:rgba(255,255,255,.3)}
 body #pr.ptb>.prbar .ptbR button svg{flex:none;width:16px!important;height:16px!important;overflow:visible;color:color-mix(in srgb,var(--pa) 72%,#c3c8d4)}
-body #pr.ptb>.prbar .ptbR button.on,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"]{color:#0b0d12!important;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--pa) 80%,#fff),var(--pa));border-color:color-mix(in srgb,var(--pa) 62%,#fff);border-bottom-color:color-mix(in srgb,var(--pa) 70%,#000)}
-body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"] svg{color:#0b0d12}
+body #pr.ptb>.prbar .ptbR button.on,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"]{color:#eef0f5!important;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--pa) 20%,var(--pk1)),color-mix(in srgb,var(--pa) 12%,var(--pk2)));border-color:color-mix(in srgb,var(--pa) 48%,transparent);border-top-color:color-mix(in srgb,var(--pa) 60%,transparent);border-bottom-color:rgba(0,0,0,.55)}
+body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"] svg{color:color-mix(in srgb,var(--pa) 80%,#fff)}
 /* the tool keys: one body, the three view tools set a little apart */
 body #pr.ptb>.prbar .ptbR .ptools{display:flex;gap:0;background:none;border:0;padding:0;border-radius:0}
 body #pr.ptb>.prbar .ptbR .ptools button{width:31px;min-width:31px!important;padding:0 8px 4px 0!important;border-radius:0;border-left-width:0;display:grid;place-items:center;position:relative}
@@ -19,7 +19,7 @@ body #pr.ptb>.prbar .ptbR .ptools button:first-child,body #pr.ptb>.prbar .ptbR #
 body #pr.ptb>.prbar .ptbR .ptools button:last-child,body #pr.ptb>.prbar .ptbR #prTools button[data-tool=select]{border-radius:0 7px 7px 0}
 body #pr.ptb>.prbar .ptbR #prTools button[data-tool=move]{margin-left:5px!important}
 body #pr.ptb>.prbar .ptbR .ptools kbd{right:3px;bottom:2px;font:700 8px/8px Inter,system-ui,sans-serif;color:#7f8696}
-body #pr.ptb>.prbar .ptbR .ptools button.on kbd{color:rgba(11,13,18,.72)}
+body #pr.ptb>.prbar .ptbR .ptools button.on kbd{color:color-mix(in srgb,var(--pa) 60%,#c3c8d4)}
 body #pr.ptb>.prbar .ptbR .ptools .car{right:3px;bottom:2px;font-size:7px;line-height:7px;opacity:.7}
 body #pr.ptb>.prbar .ptbR #prFx button{padding:0 7px 0 0!important}
 /* screens: a value you pick */
@@ -58,3 +58,6 @@ body #pr.ptb.prcmp>.prbar>#prLane.up13tb{margin-bottom:3px!important;max-width:1
 /* Lightest and Live: flat keys, no texture */
 body.fxmin #pr.ptb>.prbar,body.lvmL #pr.ptb>.prbar{background:#15171c}body.fxmin #pr.ptb .ptbL,body.lvmL #pr.ptb .ptbL{background:#15171c}
 html.tm-light #pr.ptb .ptbL{color:color-mix(in srgb,var(--pa) 55%,#3a3e48)}
+
+/* task QLT (Ilja, 13 Dec): a lit key's light stays inside the piano roll window (it spilled over the top edge) */
+body #pr.ptb>.prbar{position:relative}#pr.ptb>.prbar>.lspL{width:100%;height:100%;overflow:hidden}

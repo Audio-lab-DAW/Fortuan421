@@ -17,7 +17,7 @@ with sync_playwright() as p:
     R("(()=>{const t=S.tracks.find(t=>t.kind==='inst'&&t.clips.some(c=>c.notes)),c=t.clips.find(c=>c.notes);S.bpm=120;c.off=0;c.notes=Array.from({length:40},(_,i)=>({p:60+(i*5)%12,s:Math.max(0,i*.25+Math.sin(i*7.3)*.07+.02),l:.2,v:.8}));openPR(t,c);PR.snap=.25;Object.assign(PQZ.o,{g:0,mod:'s',str:100,sw:50,st:true,en:false,ln:false,rg:0,ob:0,ch:true,kf:0,src:'grid',au:false,rec:false});UI.qzwP={};focusArea='pr';pqzOpen()})()"); pg.wait_for_timeout(600)
     Q=lambda s:pg.evaluate("s=>{const e=document.querySelector(s);return e?[e.clientHeight,e.scrollHeight,e.className]:null}",s)
     f=Q('#feelP'); assert f and 'qzwQ' in f[2]; f=Q('#feelP .fb'); assert f[1]<=f[0]+1,f   # no scrolling
-    assert not pg.query_selector('#feelP select') and not pg.query_selector('#feelP input[type=checkbox]')
+    assert pg.query_selector('#feelP select[data-qzg]') and not pg.query_selector('#feelP input[type=checkbox]')  # task QLT: the grid is a drop-down again
     assert pg.evaluate("document.querySelectorAll('#feelP .qzwV svg path').length")>=5
     # the recording switch
     pg.click('#feelP [data-qzt=rec]'); pg.wait_for_timeout(100); assert R("PQZ.o.rec")==True and pg.get_attribute('#feelP [data-qzt=rec]','aria-checked')=='true'
@@ -25,7 +25,7 @@ with sync_playwright() as p:
     # move keys: the last one stays on
     pg.click('#feelP [data-qzt=en]'); assert R("PQZ.o.en")==True; pg.click('#feelP [data-qzt=st]'); pg.click('#feelP [data-qzt=en]'); assert R("PQZ.o.st")==True
     # grid keys and tuplets
-    pg.click('#feelP [data-pqg="0.5"]'); pg.click('#feelP [data-pqm="t"]'); pg.wait_for_timeout(100); assert R("pqzName()")=='1/8 triplet'
+    pg.select_option('#feelP select[data-qzg]','0.5'); pg.select_option('#feelP select[data-qzm]','t'); pg.wait_for_timeout(100); assert R("pqzName()")=='1/8 triplet'
     # slots: save, change, load
     pg.click('#feelP [data-qzs=A]'); pg.wait_for_timeout(100); assert R("!!UI.qzwP.A")
     pg.eval_on_selector("#feelP [data-pq=str]","e=>{e.value=40;e.dispatchEvent(new Event('input',{bubbles:true}))}"); assert R("PQZ.o.str")==40

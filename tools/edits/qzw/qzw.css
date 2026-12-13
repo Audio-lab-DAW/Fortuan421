@@ -4,12 +4,13 @@
 #feelP.qzwP button{border-radius:8px;border:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,#23262e,#1a1c23);color:#b9bdc9;font:var(--fw5,500) 12px/1 var(--ffu,Inter,sans-serif);cursor:pointer}
 #feelP.qzwP button:hover:not(:disabled){color:#fff;border-color:rgba(255,255,255,.17)}
 #feelP.qzwP button:disabled{opacity:.32;cursor:default}
-#feelP.qzwP button.on{color:#0c0d11;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--qa,#4cc9f0) 86%,#fff),var(--qa,#4cc9f0));border-color:color-mix(in srgb,var(--qa,#4cc9f0) 60%,#fff)}
+/* task QLT (Ilja, 13 Dec): an active key is a quiet dark key with an accent line and accent text, never a box filled with colour */
+#feelP.qzwP button.on{--qa0:var(--qa,#5aa9ff);color:color-mix(in srgb,var(--qa0) 62%,#fff);font-weight:var(--fw6,600);background:linear-gradient(var(--qa0),var(--qa0)) 50% calc(100% - 2px)/calc(100% - 16px) 2px no-repeat,linear-gradient(180deg,color-mix(in srgb,var(--qa0) 9%,#23262e),color-mix(in srgb,var(--qa0) 6%,#1a1c23));border-color:color-mix(in srgb,var(--qa0) 34%,rgba(255,255,255,.08))}
 #feelP.qzwP .fh{gap:6px}
 #feelP.qzwP .fh .seg{gap:0;border-radius:9px}
 #feelP.qzwP .fh .seg button{flex:1 1 auto;min-height:28px;gap:4px;padding:0 7px;border-radius:0;border-left-width:0;white-space:nowrap;font-size:11.5px}
 #feelP.qzwP .fh .seg button:first-child{border-left-width:1px;border-radius:9px 0 0 9px}#feelP.qzwP .fh .seg button:last-child{border-radius:0 9px 9px 0}
-#feelP.qzwP .fh .seg button.on{--qa:#e8eaf0}
+#feelP.qzwP .fh .seg button.on{--qa:#e8eaf0;color:#fff}
 #feelP.qzwP .fxx{width:28px;min-height:28px;border-radius:9px}
 #feelP.qzwP select{min-height:26px;border-radius:8px;background-color:#1d2027;border:1px solid rgba(255,255,255,.1);color:#dfe2ea;font-size:12px}
 #feelP.qzwP{overflow:hidden}#feelP.qzwP .fb{flex:1 1 auto;min-height:0;overflow:hidden auto;scrollbar-width:thin}#feelP.qzwQ .fb{gap:6px}
@@ -17,8 +18,6 @@
 #feelP .qzwSrc{flex:1}#feelP .qzwSrc button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:28px}
 #feelP .qzwSrc button.on{--qa:#f5c84c}
 #feelP .qzwR>select{flex:0 1 130px;min-width:0;height:28px;min-height:0;box-sizing:border-box;padding-top:0;padding-bottom:0}
-#feelP .qzwG{gap:3px}#feelP .qzwG button{min-height:30px;padding:0;font-size:11.5px;font-variant-numeric:tabular-nums}
-#feelP .qzwM{flex:1;gap:3px}#feelP .qzwM button{min-height:24px;padding:0;font-size:11.5px}#feelP .qzwM button:first-child,#feelP .qzwM button:nth-child(3){flex:1.7}
 #feelP .qzwGv{display:flex;align-items:center;gap:8px;height:60px;box-sizing:border-box;padding:0 10px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);color:#9aa0ae;line-height:1.35}#feelP .qzwGv svg{flex:none;color:#f5c84c}#feelP .qzwGv b{color:#e8eaf0}
 #feelP .qzwC{display:flex;align-items:center;justify-content:center;gap:5px;min-height:24px;padding:0 8px;white-space:nowrap;font-size:11.5px}
 #feelP .qzwC svg,#feelP .qzwF svg,#feelP .qzwSrc svg{flex:none;width:13px;height:13px}
@@ -48,3 +47,16 @@
 #feelP .qzwF kbd{font:var(--fw6,600) 10px/1 var(--ffu,Inter,sans-serif);padding:2px 4px;border-radius:4px;background:rgba(0,0,0,.22)}
 html.tm-light #feelP.qzwP{color:#2a2d36}
 #feelP .qzwR:has(>select) .qzwSrc svg{display:none}
+
+/* task QLT: drop-downs (grid, grid type, groove) are sunk-in screens, not lit keys */
+#feelP .qzwDd{display:flex;align-items:center;gap:6px;height:28px;box-sizing:border-box;min-width:0;padding:0 3px 0 9px;border-radius:8px;background:var(--qw,#0b0c10);border:1px solid rgba(0,0,0,.7);border-bottom-color:rgba(255,255,255,.08);color:#7d8392;font-size:11px;white-space:nowrap}
+#feelP .qzwDd select{flex:1;min-width:0;height:24px;min-height:0;padding:0 2px;border:0;background:transparent;color:#e4e7ee;font:var(--fw5,500) 12px/1 var(--ffu,Inter,sans-serif);cursor:pointer}
+#feelP .qzwDd.off select{color:#5f6572;cursor:default}
+#feelP .qzwGd .qzwDd{flex:1 1 0}#feelP .qzwGd .qzwC{flex:none;min-height:28px}
+#feelP .qzwGp .qzwDd{flex:1 1 0}#feelP .qzwGpV{flex:none;display:flex;align-items:center;height:28px;padding:0 6px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06)}#feelP .qzwGpV svg{width:84px;height:26px}
+#feelP .qzwGp button[data-fa=extract]{flex:none;min-height:28px;padding:0 9px;border-style:solid;white-space:nowrap}
+/* task QLT: chord keys show their function (tonic, subdominant, dominant) as a thin coloured edge, no coloured fill */
+#feelP.qzwP .chk7 button{background:linear-gradient(180deg,#22252d,#1a1c23)!important;border-color:rgba(255,255,255,.08)!important;border-top:2px solid var(--chc)!important}
+#feelP.qzwP .chk7 .chT{--chc:#3ecf8e}#feelP.qzwP .chk7 .chS{--chc:#5aa9ff}#feelP.qzwP .chk7 .chD{--chc:#ff9a3c}
+#feelP.qzwP .chk7 button:hover{border-color:rgba(255,255,255,.18)!important;border-top-color:var(--chc)!important;color:#fff}
+#feelP.qzwP .chk7 button:active{background:linear-gradient(180deg,#1a1c23,#202329)!important}
