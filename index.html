@@ -6858,7 +6858,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   drawXfades(g,w,h);g.restore();drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
   odkOver(g,w,h);/* task ODK: shelf and drag ghosts */const RCL=0;g.fillStyle=TH.ruler;g.fillRect(RCL,TY,Math.max(0,w-RCL),RUL);g.fillStyle=TH.bg;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);/* task LGF B: transparent strip *//* nothing at all is painted left of the song start */
   g.save();g.beginPath();g.rect(RCL,TY,Math.max(0,w-RCL),h-TY);g.clip();/* nothing of the ruler or sections is drawn left of the song start or under the track headers */
-  drawLoopRuler(g,w);odkRuler(g,w);/* task ODK */
+  drawLoopRuler(g,w);odkRuler(g,w);/* task ODK */arvBtn(g,w);/* task ARV */
   g.save();uvGridClip(g,w,h);/* task UV H19 part 1: the section bar and the ruler numbers start at the grid edge */
   {const sy=TY+RUL;SECTXT.length=0;g.fillStyle=TH.bg;g.fillRect(0,sy,w,SECH);g.fillStyle='rgba(255,255,255,.09)';if(SECH)g.fillRect(0,sy+SECH-1,w,1);const secs=S.sections||[];
     if(!secs.length){g.fillStyle='rgba(255,255,255,.28)';g.font='10px Inter,system-ui,sans-serif';g.fillText('Drag here to mark a section (intro, drop…)',X0+10,sy+13)}
@@ -7260,7 +7260,7 @@ function trackMenu(x,y,t,beat){
     {label:'Spectrum overlay',sub:'A see-through spectrum you can pin anywhere',ic:'<svg viewBox="0 0 20 20" fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linecap="round"><path d="M2 16c3-1 3-9 6-9s3 6 5 6 3-4 5-5"/></svg>',act:()=>spoOpen(t.id)},
     '-',{label:t.frz?'Unfreeze track':'Freeze track…',sub:t.frz?'Play live and edit again':'Record it once and play the recording: saves computer power',ic:'<svg viewBox="0 0 20 20" fill="none" stroke="#7fd0ff" stroke-width="1.7" stroke-linecap="round"><path d="M10 2v16M3 6l14 8M17 6 3 14M8 3.5l2 2 2-2M8 16.5l2-2 2 2"/></svg>',act:()=>freezeAsk(t)},{label:'Bounce to new audio track',sub:'Render with effects; the original is muted',ic:'<svg viewBox="0 0 20 20" fill="none" stroke="#3ecf8e" stroke-width="1.7" stroke-linecap="round"><path d="M3 10h3l2-5 3 10 2-5h4"/></svg>',dis:!!t.frz,act:()=>bounceTrack(t)},
     '-',{label:'Add audio track below',dot:'#3ecf8e',act:()=>addAudioTrack(idx)},{label:'Add instrument track below…',dot:'#f5c84c',act:()=>openBrowser(null,idx)},
-    ...(t.kind==='inst'?[{label:'Export track as MIDI file…',act:()=>midiExport('track',t)}]:[]),...ovRouteSub(routeItems(t)),'-',{label:'Delete track',danger:1,crow:'del',crowL:'Delete',act:()=>delTrack(t)}]);
+    ...(t.kind==='inst'?[{label:'Export track as MIDI file…',act:()=>midiExport('track',t)}]:[]),...ovRouteSub(routeItems(t)),'-',{label:'Archive track',sub:'Out of the song and silent; bring it back from Archive in the clip dock',crow:'arch',crowL:'Archive',act:()=>arvArchive(t)}/* task ARV */,{label:'Delete track',danger:1,crow:'del',crowL:'Delete',act:()=>delTrack(t)}]);
 }
 function splitClip(t,c,b){const loc=b-c.start;if(loc<=.01||loc>=c.len-.01)return false;
   const c2=JSON.parse(JSON.stringify(c));c2.id=rid();c2.start=b;c2.len=c.len-loc;c2.off=c.off+loc;c.len=loc;
@@ -9097,7 +9097,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.338',BUILD='13 December 2026';
+const VERSION='1.339',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -13626,7 +13626,7 @@ function mxAutoW(){const w=document.getElementById('mixWin');if(!w||w.hidden)ret
 {const _rm2=renderMixer;renderMixer=function(){const x=_rm2.apply(this,arguments);try{mxAutoW()}catch(e){}return x}}
 /* Delete / Backspace on a selected track: instant when it is new and empty, otherwise ask first */
 function trackHasStuff(t){if(t.clips&&t.clips.length)return true;if(t.fx&&t.fx.length)return true;if(t.lanes&&t.lanes.some(l=>l&&((l.pts&&l.pts.length)||(l.clips&&l.clips.length))))return true;const pa=S.pauto&&S.pauto[t.id];if(pa&&Object.values(pa).some(v=>v&&v.length))return true;if(t.mods&&t.mods.length)return true;return false}
-async function trackDelAsk(t){if(!trackHasStuff(t)){delTrack(t);return}const r=await askChoice('Delete this track?',`“${t.name}” has clips, effects or automation on it. Deleting it removes all of that. You can undo with ⌘Z.`,[{label:'Keep it',v:null},{label:'Delete track',v:1,cls:'dng pri'}],'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',{near:dnrNear(t)});if(r===1)delTrack(t)}
+async function trackDelAsk(t){if(!trackHasStuff(t)){delTrack(t);return}const r=await askChoice('Delete this track?',`“${t.name}” has clips, effects or automation on it. Deleting it removes all of that. Archive keeps it, silent, in the clip dock. You can undo with ⌘Z.`,[{label:'Keep it',v:null},{label:'Archive',v:2},{label:'Delete track',v:1,cls:'dng pri'}],'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',{near:dnrNear(t)});if(r===1)delTrack(t);else if(r===2)arvArchive(t)/* task ARV */}
 function lanesToggle(t){t.lanes=t.lanes||[];const cnt=k=>t.clips.reduce((n,c)=>n+((c.env&&c.env[k])?c.env[k].length:0),0),pa=S.pauto&&S.pauto[t.id];
   if(t.lanes.length||t.lanesPA){t.lanesPrev=t.lanes.slice();t.lanes=[];if(typeof paHideAll==='function')paHideAll(t)}else{t.lanes=(t.lanesPrev&&t.lanesPrev.length?t.lanesPrev:ENVK.filter(k=>cnt(k)));if(!t.lanes.length)t.lanes=['+']}
   renderHeaders();changed(false);dirty=true}
@@ -20584,7 +20584,7 @@ function dsAll(root){for(const D of root.querySelectorAll(':scope>.dev.du[data-d
 {const _ph=pinHarvest;pinHarvest=function(){const r=_ph.apply(this,arguments);for(const w of PIN.wins.values()){const pb=w._dev&&w._dev.querySelector(':scope>.dsr>.pinbtn');if(pb&&!pb.classList.contains('on')){pb.classList.add('on');pb.title='Unpin: put this device back in the device panel';pb.setAttribute('aria-label','Unpin');pb.setAttribute('aria-pressed','true')}}return r}}
 /* remove on an instrument: asks, then deletes the track */
 addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-dsrm=inst]');if(!b)return;e.stopImmediatePropagation();e.preventDefault();const t=curT();if(!t||t.kind==='master')return;
-  askChoice('Delete the track “'+t.name+'”?','The instrument is part of its track, so removing it removes the track with its clips and effects. Undo brings it back. To try another instrument instead, use Change.',[{label:'Keep it',v:null},{label:'Delete track',v:1,cls:'dng pri'}],ICDEL,{near:dnrNear(t)}).then(ok=>{if(ok&&S.tracks.includes(t))delTrack(t)})},true);
+  askChoice('Delete the track “'+t.name+'”?','The instrument is part of its track, so removing it removes the track with its clips and effects. Undo brings it back. To try another instrument instead, use Change.',[{label:'Keep it',v:null},{label:'Archive',v:2},{label:'Delete track',v:1,cls:'dng pri'}],ICDEL,{near:dnrNear(t)}).then(ok=>{if(ok===2){arvArchive(t);return}/* task ARV */if(ok&&S.tracks.includes(t))delTrack(t)})},true);
 /* ===== v0.196: the devices panel's own tab (show and hide) and overflow cues on its track tabs (task T) =====
    #fxHide becomes a tab of the panel itself: the same fill as the panel and no line under it, so it reads as part of the box below (the track tabs and Master choose what the
    panel shows; this tab folds the panel). The word Devices and a chevron that points where the panel will go. With the panel hidden it is the handle left on the edge.
@@ -66217,6 +66217,56 @@ arr.addEventListener('contextmenu',e=>{if(!odkOn())return;const p=arrPt(e),xs=X0
   if(p.x<=X0||p.x>=xs-2||p.y<AY||p.y>AY+TOTH-V.y)return;let H=null;try{H=arrHit(p.x,p.y)}catch(x){}if(H&&(H.c||H.clip||H.k))return;eat();odkMenuL(e.clientX,e.clientY)},true);
 window.ODK_HOOKS={rec:odkRec,pressMode:odkPm,envAdd:odkEnvAdd,envLen:odkEnvLen,envWin:odkEnvWin,start:odkStart,bar:odkBar,set:odkSet,styles:()=>({R:odkR(),L:odkL()}),menu:odkMenuL,shelf:()=>S.shelf||[],shelfH:odkShH,setShelfH:odkShSet,dock:odkDock,loops:odkSlots,toggle:odkToggle,preview:odkPreview};
 /* ===== end task ODK ===== */
+/* ===== task ARV (Ilja 13 Dec 2026): archive tracks instead of deleting them =====
+   The delete-track pop-up, the track's right-click menu and the instrument's delete get "Archive": the track leaves S.tracks (so neither the web
+   engine nor 421Thalamus sees it: both only read S.tracks) and waits in S.arch with its clips, devices, lanes, automation (S.pauto/S.pautoL),
+   docked loops (S.ses.sl) and the sends other tracks had to it. A group takes its members along. S.arch is part of S, so it is saved with the
+   project (packProject walks it for audio) and every archive / bring back is one undo step. The Archive button sits in the clip dock (top left), on the
+   dock's own row right before the song start, with a count; it opens the archive list (a normal menu: each track = bring back or delete for good).
+   CPU: drawn inside the arrangement redraw (one icon + badge), no loop, timer, canvas, observer or DOM of its own. Off: UI.arvBtn=false hides the button. */
+const ARV={btn:null};
+function arvList(){return Array.isArray(S.arch)?S.arch:(S.arch=[])}
+function arvKids(t,out){out=out||[];if(out.includes(t))return out;out.push(t);if(t.kind==='group')for(const m of S.tracks)if(m.grp===t.id)arvKids(m,out);return out}
+function arvKind(t){return{audio:'Audio',inst:'Instrument',group:'Group',return:'Return'}[t.kind]||'Track'}
+function arvArchive(t){if(!t||!S.tracks.includes(t)||t.kind==='master')return false;try{smPre()}catch(e){}
+  const L=arvKids(t),ids=new Set(L.map(x=>x.id));for(const x of L){try{ftF8bStopT(x.id)}catch(e){}}
+  pushUndo();const e={id:'arv'+rid(),at:Date.now(),idx:S.tracks.indexOf(t),tracks:L,pauto:{},pautoL:{},ses:{},sends:{}};
+  for(const id of ids){if(S.pauto&&S.pauto[id]){e.pauto[id]=S.pauto[id];delete S.pauto[id]}if(S.pautoL&&S.pautoL[id]!=null){e.pautoL[id]=S.pautoL[id];delete S.pautoL[id]}
+    if(S.ses&&S.ses.sl&&S.ses.sl[id]){e.ses[id]=S.ses.sl[id];delete S.ses.sl[id]}}
+  for(const m of S.tracks)if(!ids.has(m.id)&&m.sends)for(const id of ids)if(id in m.sends){(e.sends[m.id]||(e.sends[m.id]={}))[id]=m.sends[id];delete m.sends[id]}
+  S.tracks=S.tracks.filter(x=>!ids.has(x.id));arvList().push(e);
+  if(PR.tid&&ids.has(PR.tid))closePR();if(ids.has(selT))selT=S.tracks[0]?S.tracks[0].id:null;try{for(const id of ids)TSEL.delete(id)}catch(x){}
+  changed(true);toast('“'+t.name+'” archived'+(L.length>1?' with '+(L.length-1)+' track'+(L.length>2?'s':''):'')+'. Bring it back from Archive in the clip dock.');return true}
+function arvRestore(e,noUndo){const A=arvList(),i=A.indexOf(e);if(i<0)return false;try{smPre()}catch(x){}if(!noUndo)pushUndo();A.splice(i,1);
+  const have=new Set(S.tracks.map(x=>x.id)),mine=new Set(e.tracks.map(x=>x.id));
+  for(const t of e.tracks){if(have.has(t.id))t.id=rid();if(t.grp&&!have.has(t.grp)&&!mine.has(t.grp))delete t.grp}
+  S.tracks.splice(clamp(e.idx|0,0,S.tracks.length),0,...e.tracks);
+  for(const id in e.pauto){S.pauto=S.pauto||{};S.pauto[id]=e.pauto[id]}for(const id in e.pautoL){S.pautoL=S.pautoL||{};S.pautoL[id]=e.pautoL[id]}
+  for(const id in e.ses){S.ses=S.ses||{};S.ses.sl=S.ses.sl||{};S.ses.sl[id]=e.ses[id]}
+  for(const mid in e.sends){const m=S.tracks.find(x=>x.id===mid);if(m){m.sends=m.sends||{};Object.assign(m.sends,e.sends[mid])}}
+  selT=e.tracks[0].id;if(!noUndo){changed(true);toast('“'+e.tracks[0].name+'” is back.')}return true}
+function arvRestoreAll(){const A=arvList().slice();if(!A.length)return;pushUndo();for(const e of A.reverse())arvRestore(e,true);changed(true);toast(A.length+' archived track'+(A.length>1?'s are':' is')+' back.')}
+function arvForget(e){const A=arvList(),i=A.indexOf(e);if(i<0)return;pushUndo();A.splice(i,1);changed(false);toast('“'+e.tracks[0].name+'” deleted. Press ⌘Z to undo.')}
+function arvWhen(ms){const d=new Date(ms),n=new Date(),hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return d.toDateString()===n.toDateString()?hm:d.toLocaleDateString(undefined,{day:'numeric',month:'short'})+' '+hm}
+function arvMenu(cx,cy){const A=arvList();const items=[{head:'Archived tracks'+(A.length?' · '+A.length:'')}];
+  if(!A.length)items.push({label:'Nothing archived yet',sub:'Archive a track from its delete pop-up or right-click menu: it leaves the song and waits here, silent',dis:true,act:()=>{}});
+  for(const e of A.slice().reverse()){const t=e.tracks[0],nc=e.tracks.reduce((s,x)=>s+((x.clips&&x.clips.length)||0),0),nf=e.tracks.reduce((s,x)=>s+((x.fx&&x.fx.length)||0),0);
+    const sub=arvKind(t)+(e.tracks.length>1?' + '+(e.tracks.length-1)+' tracks':'')+' · '+nc+' clip'+(nc===1?'':'s')+(nf?' · '+nf+' device'+(nf===1?'':'s'):'')+' · archived '+arvWhen(e.at);
+    items.push({label:t.name,sub,dot:t.color,kids:[{label:'Bring back',sub:'Back where it was, with its clips, devices and automation',act:()=>arvRestore(e)},{label:'Delete for good',danger:1,sub:'Undo can still bring it back',act:()=>arvForget(e)}]})}
+  if(A.length>1)items.push('-',{label:'Bring all back',act:()=>arvRestoreAll()});openMenu(cx,cy,items)}
+/* the button: in the clip dock (top left of the arrangement), on the dock's own row with the loop button and the record dot, right before the song start */
+function arvBtn(g,w){ARV.btn=null;if(UI.arvBtn===false||!odkOn())return;const xs=X0+(0-V.x)*V.ppb,hh=RUL/2,y0=odkRowY(),cy=y0+hh/2,n=arvList().length,bw=n?(n>9?40:34):22;
+  /* in the one-bar gap between the loop dock and the song start (the dock's ladder numbers end before it) */
+  const bx=Math.round(xs-bw-5);if(bx<X0+2)return;
+  g.save();g.strokeStyle=n?'rgba(255,255,255,.72)':'rgba(255,255,255,.45)';g.lineWidth=1.3;g.lineJoin='round';g.lineCap='round';g.beginPath();
+  const x=bx+3;rr(g,x,cy-5,15,4,1.2);g.moveTo(x+1.5,cy-1);g.lineTo(x+1.5,cy+5);g.lineTo(x+13.5,cy+5);g.lineTo(x+13.5,cy-1);g.moveTo(x+5.5,cy+1.6);g.lineTo(x+9.5,cy+1.6);g.stroke();
+  if(n){const s=n>99?'99+':String(n);g.font='700 9px Inter,system-ui,sans-serif';const tw=Math.max(12,g.measureText(s).width+7),tx=x+18;g.fillStyle='rgba(76,141,255,.9)';rr(g,tx,cy-6,tw,12,6);g.fill();g.fillStyle='#fff';g.textAlign='center';g.fillText(s,tx+tw/2,cy+3.2);g.textAlign='left';ARV.btn={x:bx-2,y:y0-2,w:tw+24,h:hh+4}}
+  else ARV.btn={x:bx-2,y:y0-2,w:bw,h:hh+4};g.restore()}
+arr.addEventListener('pointerdown',e=>{const B=ARV.btn;if(!B||e.button!==0)return;const p=arrPt(e);if(p.x>=B.x&&p.x<=B.x+B.w&&p.y>=B.y&&p.y<=B.y+B.h){e.preventDefault();e.stopImmediatePropagation();arvMenu(e.clientX,e.clientY+8)}},true);
+arr.addEventListener('contextmenu',e=>{const B=ARV.btn;if(!B)return;const p=arrPt(e);if(p.x>=B.x&&p.x<=B.x+B.w&&p.y>=B.y&&p.y<=B.y+B.h){e.preventDefault();e.stopImmediatePropagation();arvMenu(e.clientX,e.clientY+8)}},true);
+OV_IC.arch='M3 4h14v3H3zM4.5 7v9h11V7M8 10.5h4';
+window.ARV_HOOKS={archive:arvArchive,restore:arvRestore,list:arvList,menu:arvMenu,btn:()=>ARV.btn};
+/* ===== end task ARV ===== */
 /* task ALV (13 Dec 2026): the live value line on every automation lane. Ilja liked how a parameter lane's flat line went up and down with a sine
    envelope while playing and ran on to the end of the song. Now every lane (parameter lanes, clip envelopes, envelopes on parameter lanes) shows
    the value at the playhead as a faint hairline in the lane's colour across the whole lane, with a tiny dot on the playhead.

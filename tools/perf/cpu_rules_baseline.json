@@ -13,7 +13,7 @@
   "mask-image": 32,
   "will-change": 26,
   "canvas shadowBlur": 91,
-  "OfflineAudioContext": 25
+  "OfflineAudioContext": 24
  },
  "log": [
   {
@@ -182,13 +182,6 @@
    "why": "task SMH v1.334: submenu flyout measures rows only when a submenu opens or the pointer crosses a menu row (no loop)",
    "diff": {
     "getBoundingClientRect": 5
-   }
-  },
-  {
-   "when": "2026-12-13",
-   "why": "PR CDX: Clip FX renders a clip's effect chain once (idle, offline) so playback costs nothing",
-   "diff": {
-    "OfflineAudioContext": 1
    }
   }
  ]
