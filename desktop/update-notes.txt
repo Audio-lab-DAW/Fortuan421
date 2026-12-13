@@ -29,3 +29,4 @@ v1.334 Slice & Rearrange: a clip device after the Audio Clip device. It cuts the
 v1.335 Menus: a row with › opens its submenu beside it when you hover (everywhere); the clip menu has one Warp button (Warp off when on).
 v1.336 Audio clips: Gain Line and Clip FX devices. Draw a gain line right on a clip (dots, bends, presets like Pump and Gate, Even out phrases), and give a clip its own effect chain (any Fortuan effect, Tail and Ring out, presets, copy to other clips, Commit / Uncommit). Rendered once, so playback costs nothing.
 v1.337 Audio Clip device: Reverse and the play-while-rendering copy also work on clips whose Clip FX tail runs past the end.
+v1.338 Pitch Editor for audio clips: select an audio clip, Find the notes, then drag each sung or played note up or down to retune it; Snap to scale (the piano roll's key), Flatten drift, Vibrato, Formant and Gain per note, split and join notes, a large window. Rendered once, so playback costs nothing.
