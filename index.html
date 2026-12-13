@@ -7733,7 +7733,7 @@ const TIPS={
  '#mBtn':'Mixer|Opens the mixer: every track as a channel strip with effects, pan, fader and a live view of the sound. Right-click for the small master fader.',
  '.mxview':'Mixer view|Wave: the sound scrolling down like FL Studio. Meters: classic level meters. Spectrum: low to high frequencies. Stereo: how wide the sound is.',
  '.slot.add':'Add effect|Add an effect to this channel, or paste a copied device.',
- '#prTools [data-tool=draw]':'Draw (P)|Click to add a note. Drag a note to move it, drag its right or left edge to make it longer or shorter. Shift-drag copies. Right-click for options.|prdraw',
+ '#prTools [data-tool=draw]':'Draw (P)|Click to add a note. Drag a note to move it, drag its right or left edge to make it longer or shorter. Shift- or Cmd/Ctrl-click adds or removes a note from the selection, Shift- or Alt-drag copies. Right-click for options.|prdraw',
  '#prTools [data-tool=paint]':'Paint (B)|Click and drag sideways to paint a row of notes, one per grid step. Right-click for options.|prpaint',
  '#prTools [data-tool=delete]':'Erase (D)|Click or drag over notes to erase them. Right-click for options.|prerase',
  '#prTools [data-tool=mute]':'Mute (T)|Click notes to mute or unmute them. Muted notes stay but don\'t play. Right-click for options.|prmute',
@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.303',BUILD='13 December 2026';
+const VERSION='1.304',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10116,20 +10116,21 @@ prc.addEventListener('pointerdown',e=>{
   if(x<KEYW){if(y>PRUL){const p=pAt(y);prevSet(t,[p]);pd={k:'key',p}}return}
   if(y<PRUL)return;
   const b=bAt(x),p=pAt(y),n=hitN(c,b,p),sn=e.altKey?0:PR.snap;
-  if(e.button===2&&PR.tool!=='delete'){/* task PQZ: right-drag = box selection, right-click = the notes' menu */pd={k:'rect',x0:x,y0:y,x1:x,y1:y,keep:new Set(e.shiftKey?c.notes.filter(q=>q.sel):[]),rc:1,n};dirty=true;return}
+  if(e.button===2&&PR.tool!=='delete'){/* task PQZ: right-drag = box selection, right-click = the notes' menu */pd={k:'rect',x0:x,y0:y,x1:x,y1:y,keep:new Set(e.shiftKey||e.ctrlKey||e.metaKey?c.notes.filter(q=>q.sel):[]),rc:1,n};dirty=true;return}
   if(e.button===2||PR.tool==='delete'){pushUndo();pd={k:'erase',p0:p};if(n&&prtEraseOk(n,pd))c.notes=c.notes.filter(q=>q!==n);dirty=true;return}/* task PRT: Erase options */
   if(PR.tool==='slice'){pd={k:'slice',x0:x,y0:y,x1:x,y1:y,alt:e.altKey};dirty=true;return}
   if(PR.tool==='zoom'){pd={k:'zoom',x0:x,y0:y,x1:x,y1:y,out:e.altKey};dirty=true;return}
   if(PR.tool==='scrub'){pd={k:'scrub'};prtScrub(t,c,b,p);PR.scrub=b;dirty=true;return}/* task PRT: Listen options */
   if(PR.tool==='mute'){pushUndo();pd={k:'mute',done:new Set()};if(n)prtMute(c,n,pd);dirty=true;return}/* task PRT: Mute options */
   if(n){
-    if(!n.sel){if(!e.shiftKey)c.notes.forEach(q=>q.sel=false);n.sel=true}
+    const tg=e.shiftKey||e.ctrlKey||e.metaKey,was=!!n.sel;/* task PRT 3: modifier click = add / remove */
+    if(!n.sel){if(!tg)c.notes.forEach(q=>q.sel=false);n.sel=true}
     PR.len=n.l;PR.vel=n.v;pushUndo();const nx=KEYW+(n.s+n.l-PR.x)*PR.ppb,sx=KEYW+(n.s-PR.x)*PR.ppb,grp=c.notes.filter(q=>q.sel),big=n.l*PR.ppb>14;
-    pd={k:(nx-x<7&&big)?'res':(x-sx<6&&big)?'resL':'move',n,b0:b,p0:p,lp:p,clone:e.shiftKey,moved:false,orig:grp.map(q=>({q,s:q.s,p:q.p,l:q.l}))};
+    pd={k:tg?'move':(nx-x<7&&big)?'res':(x-sx<6&&big)?'resL':'move',n,b0:b,p0:p,lp:p,clone:e.shiftKey||e.altKey,acp:e.altKey,tg,was,x0:x,y0:y,moved:false,orig:grp.map(q=>({q,s:q.s,p:q.p,l:q.l}))};
     if(pd.k==='move')prevSet(t,[n.p],n.v);dirty=true;return;
   }
   if(PR.tool==='move'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){c.notes.forEach(q=>q.sel=false);pd={k:'pan',x0:x,y0:y,px:PR.x,py:PR.y};prc.style.cursor='grabbing';dirty=true;return}
-  if(e.ctrlKey||e.metaKey||PR.tool==='move'||PR.tool==='select'){if(!e.shiftKey||PR.tool==='move'||PR.tool==='select')c.notes.forEach(q=>q.sel=false);pd={k:'rect',x0:x,y0:y,x1:x,y1:y,keep:new Set(c.notes.filter(q=>q.sel)),st:PR.tool==='select'};dirty=true;return}
+  if(e.ctrlKey||e.metaKey||PR.tool==='move'||PR.tool==='select'){if(!(e.shiftKey||((e.ctrlKey||e.metaKey)&&(PR.tool==='move'||PR.tool==='select'))))c.notes.forEach(q=>q.sel=false);pd={k:'rect',x0:x,y0:y,x1:x,y1:y,keep:new Set(c.notes.filter(q=>q.sel)),st:PR.tool==='select'};dirty=true;return}
   pushUndo();c.notes.forEach(q=>q.sel=false);
   const pai=PR.tool==='paint',pst=pai?prtStep(sn):sn,s=Math.max(0,pst?Math.floor(b/pst)*pst:b),made=prtStamp(c,p,s,pai);if(prtO('draw').hear)prevSet(t,made.map(m=>m.p),made[0].v,true);/* task PRT: Draw / Paint options */
   pd=PR.tool==='paint'?{k:'paint',p,last:s}:{k:'move',n:made[0],b0:b,p0:p,lp:p,moved:true,orig:made.map(q=>({q,s:q.s,p:q.p,l:q.l}))};
@@ -10139,7 +10140,7 @@ prc.addEventListener('pointermove',e=>{
   const o=prClip();if(!o)return;const{t,c}=o,{x,y,h}=prPt(e);
   if(!pd){if(Math.abs(y-(h-VELH))<5){prc.style.cursor='ns-resize';return}if(y>=h-VELH||x<KEYW){prc.style.cursor='pointer';return}const n=hitN(c,bAt(x),pAt(y));
     prc.style.cursor=PR.tool==='zoom'?'zoom-in':PR.tool==='scrub'?'col-resize':PR.tool==='select'&&!n?'crosshair':n&&PR.tool!=='delete'&&x-(KEYW+(n.s-PR.x)*PR.ppb)<6&&n.l*PR.ppb>14?'ew-resize':PR.tool==='slice'?'crosshair':PR.tool==='mute'?'pointer':n&&PR.tool!=='delete'?(KEYW+(n.s+n.l-PR.x)*PR.ppb-x<7&&n.l*PR.ppb>12?'ew-resize':e.shiftKey?'copy':'move'):PR.tool==='move'?'grab':PR.tool==='delete'?'not-allowed':'cell';return}
-  const sn=e.altKey?0:PR.snap,b=bAt(x),p=pAt(y);
+  const sn=(e.altKey&&!pd.acp)||((e.ctrlKey||e.metaKey)&&/^(move|res|resL)$/.test(pd.k))?0:PR.snap,b=bAt(x),p=pAt(y);/* task PRT 3: Alt-copy snaps, Cmd/Ctrl = off grid */
   if(pd.k==='pan'){const ax=prtO('move').ax;if(ax!=='y')PR.x=pd.px-(x-pd.x0)/PR.ppb;if(ax!=='x')PR.y=pd.py-(y-pd.y0);clampPR();dirty=true;return}/* task PRT: Hand direction lock */
   if(pd.k==='vel'){velAt(x,y,h);return}
   if(pd.k==='cc'){const o=prClip();if(o)pd.last=ccEdit(o.c,x,y,h,pd.er,pd.last);return}
@@ -10155,6 +10156,7 @@ prc.addEventListener('pointermove',e=>{
     for(const n of c.notes)n.sel=pd.keep.has(n)||((all||(n.p>=p1&&n.p<=p2))&&(ins?n.s>=a1&&n.s+n.l<=a2:n.s<a2&&n.s+n.l>a1));dirty=true;return}
   if(pd.k==='paint'){prtPaintMove(t,c,b,p,sn);dirty=true;return}/* task PRT: Paint step, follow up/down, replace */
   let d=b-pd.b0;if(sn)d=Math.round(d/sn)*sn;
+  if(pd.k==='move'&&pd.tg&&!pd.moved&&Math.abs(x-pd.x0)<4&&Math.abs(y-pd.y0)<4)return;/* task PRT 3: a modifier click does not nudge */
   if(pd.k==='move'){const dp=p-pd.p0;if(!pd.moved&&(d||dp)){pd.moved=true;if(pd.clone){const copies=pd.orig.map(q=>{const k={...q.q};q.q.sel=false;c.notes.push(k);return k});pd.orig=copies.map(q=>({q,s:q.s,p:q.p,l:q.l}));pd.n=copies[0]}}
     d=Math.max(d,-Math.min(...pd.orig.map(q=>q.s)));for(const q of pd.orig){q.q.s=q.s+d;q.q.p=scSnap(clamp(q.p+dp,0,127))}if(p!==pd.lp){pd.lp=p;prevSet(t,[pd.n.p],pd.n.v)}}
   else if(pd.k==='res'){for(const q of pd.orig)q.q.l=Math.max(sn||1/32,q.l+d);PR.len=pd.n.l}
@@ -10166,7 +10168,7 @@ prc.addEventListener('pointerup',e=>{prevOff();PR.scrub=null;if(pd&&pd.k==='velh
   if(pd&&pd.k==='rect'&&pd.rc){const m=pd;pd=null;dirty=true;if(!m.mv){const o=prClip(),n=m.n;if(o&&n&&!(n.sel&&o.c.notes.filter(q=>q.sel).length>1)){pushUndo();o.c.notes=o.c.notes.filter(q=>q!==n);fitClip(o.c);changed(false)}else pqzMenu(e,n)}return}/* task PRT 2: right-click a note = delete it; on a multi-selection = the notes menu *//* task PQZ */
   if(pd){const o=prClip();
     if(o&&pd.k==='slice'){pushUndo();const n=sliceNotes(o.c,pd.x0,pd.y0,pd.x1,pd.y1,!pd.alt);if(!n)UNDO.pop();else changed(false)}
-    else if(o&&pd.k==='move'&&pd.clone&&!pd.moved){pd.n.sel=!pd.n.sel}
+    else if(o&&pd.k==='move'&&(pd.clone||pd.tg)&&!pd.moved){if(pd.tg&&pd.was)pd.n.sel=false}
     if(o&&!['key','slice','pan','scrub'].includes(pd.k)){fitClip(o.c);changed(false)}}
   pd=null;dirty=true});
 prc.addEventListener('wheel',e=>{

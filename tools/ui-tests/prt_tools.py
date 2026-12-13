@@ -73,4 +73,18 @@ with sync_playwright() as p:
     setup(); R("setPRTool('draw');prClip().c.notes[0].sel=true;prClip().c.notes[2].sel=true;dirty=true"); pg.wait_for_timeout(100)
     x,y=at(1.5,60); pg.mouse.click(x,y,button='right'); pg.wait_for_timeout(150)
     assert len(starts(60))==1 and pg.is_visible('#ctxm'); pg.keyboard.press('Escape')
+    # task PRT 3: Shift / Cmd-Ctrl click adds and removes, Alt-drag copies, Shift box adds
+    setup(); R("setPRTool('draw')"); pg.wait_for_timeout(100)
+    sel=lambda:J("prClip().c.notes.map(n=>!!n.sel)")
+    R("prClip().c.notes.forEach(n=>n.sel=false)")
+    x,y=at(.5,60); pg.mouse.click(x,y); assert sel()==[True,False,False],sel()
+    x2,y2=at(.5,64); pg.keyboard.down('Shift'); pg.mouse.click(x2,y2); pg.keyboard.up('Shift'); assert sel()==[True,False,True],sel()
+    pg.keyboard.down('Control'); pg.mouse.click(x,y); pg.keyboard.up('Control'); assert sel()==[False,False,True],sel()
+    pg.keyboard.down('Meta'); pg.mouse.click(x,y); pg.keyboard.up('Meta'); assert sel()==[True,False,True],sel()
+    assert starts(60)==[0] and starts(64)==[0]  # modifier clicks did not move anything
+    pg.keyboard.down('Alt'); pg.mouse.move(x,y); pg.mouse.down(); pg.mouse.move(x+R("PR.ppb")*2.1,y,steps=5); pg.mouse.up(); pg.keyboard.up('Alt')
+    assert len(J("prClip().c.notes"))==5 and starts(60)==[0,2] and starts(64)==[0,2],(starts(60),starts(64))
+    R("setPRTool('select');prClip().c.notes.forEach(n=>n.sel=false);prClip().c.notes[1].sel=true;dirty=true")
+    bx,by=at(0.1,61); ex,ey=at(.3,59); pg.keyboard.down('Shift'); pg.mouse.move(bx,by); pg.mouse.down(); pg.mouse.move(ex,ey,steps=4); pg.mouse.up(); pg.keyboard.up('Shift')
+    assert sel()[1]==True and sel()[0]==True,sel()
     print(errs); assert not errs; print('PASS')
