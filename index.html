@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.295',BUILD='13 December 2026';
+const VERSION='1.296',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -28787,7 +28787,7 @@ function dsP1Row(DQ,deg,col){return DQ.on&&DQ.sc?(DQ.sc.includes(deg)?'#17181e':
 function dsP1Root(g,DQ,y,w){if(!DQ.on||!DQ.sc)return;g.fillStyle='rgba('+DSP1.amb+',.42)';g.fillRect(KEYW,Math.round((y+PR.rh)*DQ.d)/DQ.d-DQ.hp,w-KEYW,DQ.hp)}
 /* a note outside the scale: dotted amber ring; remembered for its label */
 function dsP1Out(g,DQ,n,x,y,nw){if(!DQ.sc||DQ.drum||dsP1In(DQ.sc,n.p))return;g.save();g.setLineDash([2,2]);g.strokeStyle='rgba('+DSP1.amb+',.9)';g.lineWidth=1;rr(g,x-1.5,y-.5,nw+3,PR.rh+1,3);g.stroke();g.restore();DQ.out.push({n,x,y,nw})}
-function dsP1Labels(g,DQ,w){if(!DQ.on||!DQ.out.length)return;const all=DQ.out.length<=2,sn=NN[PR.root].replace('#','♯')+' '+PR.scale;
+function dsP1Labels(g,DQ,w){if(UI.pnfLbl!==true)return;/* task PNF 1: no drawn texts, a tooltip instead */if(!DQ.on||!DQ.out.length)return;const all=DQ.out.length<=2,sn=NN[PR.root].replace('#','♯')+' '+PR.scale;
   g.save();g.font='10px Inter,system-ui,sans-serif';g.textBaseline='middle';g.fillStyle='rgba('+DSP1.amb+',.95)';
   for(const o of DQ.out){if(!(all||o.n.sel||o.n===DSP1.hov))continue;const s=dsNN(o.n.p)+' outside '+sn,tw=g.measureText(s).width,yc=o.y+PR.rh/2+.5;
     if(o.x-6-tw>KEYW+2){g.textAlign='right';g.fillText(s,o.x-6,yc)}else if(o.x+o.nw+6+tw<w){g.textAlign='left';g.fillText(s,o.x+o.nw+6,yc)}}
@@ -28832,9 +28832,9 @@ function dsP1Keys(g,DQ,pTop,pBot,gh){const H=gh-PRUL;if(H<=0)return;const D=DQ.d
   g.drawImage(cv,0,PRUL,KEYW,H)}
 /* the note under the pointer, for its "outside the scale" label (a redraw only when it changes to or from such a note) */
 prc.addEventListener('pointermove',e=>{if(!PR.open||pd)return;const o=prClip();if(!o||!dsAC3())return;const sc=SCALES[PR.scale];if(!sc){DSP1.hov=null;return}
-  const{x,y,h}=prPt(e);const n=(x>KEYW&&y>PRUL&&y<h-VELH)?hitN(o.c,bAt(x),pAt(y)):null;if(n===DSP1.hov)return;const was=DSP1.hov;DSP1.hov=n;
+  const{x,y,h}=prPt(e);const n=(x>KEYW&&y>PRUL&&y<h-VELH)?hitN(o.c,bAt(x),pAt(y)):null;if(n===DSP1.hov)return;const was=DSP1.hov;DSP1.hov=n;{const tp=n&&!dsP1In(sc,n.p)?dsNN(n.p)+' is outside '+NN[PR.root].replace('#','♯')+' '+PR.scale:'';if(prc.title!==tp)prc.title=tp}/* task PNF 1 */
   if((n&&!dsP1In(sc,n.p))||(was&&!dsP1In(sc,was.p)))dirty=true},{passive:true});
-prc.addEventListener('pointerleave',()=>{if(DSP1.hov){const sc=SCALES[PR.scale],was=DSP1.hov;DSP1.hov=null;if(sc&&!dsP1In(sc,was.p))dirty=true}});
+prc.addEventListener('pointerleave',()=>{if(prc.title)prc.title='';if(DSP1.hov){const sc=SCALES[PR.scale],was=DSP1.hov;DSP1.hov=null;if(sc&&!dsP1In(sc,was.p))dirty=true}});
 /* ===== lane E (task IN-S): the spectrum, the user's pick S2 (the analyzer front panel) =====
    One drawer, INS.spec, laid out like a bench spectrum analyzer (Keysight, Rohde & Schwarz): a 10 by 10 graticule with the reference level on
    the top line, the dB per division beside it, start and stop frequency, resolution bandwidth, averaging and detector in the corners;
