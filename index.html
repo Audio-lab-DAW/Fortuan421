@@ -6386,7 +6386,7 @@ function sgmListen(m,j){const el=m.querySelector('.sgL');if(!el||el.querySelecto
     const cv=r.querySelector('.sgCv');cv.classList.add('sgmSeek');cv.addEventListener('click',e=>{if(e.target.closest('input'))return;const buf=i<0?j.src:j.bufs&&j.bufs[i],w=e.target.clientWidth||cv.clientWidth;if(!buf||!w)return;sgmPlay(j,i,e.offsetX/w*buf.duration,el)})})}
 function stemAsk(name){return new Promise(res=>{let m=document.getElementById('stq');if(m)m.remove();m=document.createElement('div');m.id='stq';m.className='modal';
   const D=[['bass','Bass cutoff','Hz',60,300,140,'Everything below this goes to the bass.'],['vlo','Voice low edge','Hz',80,500,140,'Lowest frequency the voice stem may take.'],['vhi','Voice high edge','Hz',3000,16000,9000,'Highest frequency the voice stem may take.'],['focus','Voice focus','',.5,3,1.5,'Higher = only sounds dead centre count as voice.'],['smooth','Drum / tone split','',4,16,8,'Higher = drums are cleaner but softer, tones are steadier.']];
-  m.innerHTML=`<div class="sheet" role="dialog" aria-label="Split into stems" style="width:min(520px,94vw)"><div class="sh"><b>Split “${esc(name)}” into stems</b></div><div class="impb"><div class="stEng sgmPick"><label class="sgmL"><span>Model</span><select name="steng" data-al="stem.model" title="Which model splits the audio">${SGM_LIST.map(([g,a])=>`<optgroup label="${g}">${a.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select></label><div class="sgmD"><b></b><span></span><em></em></div></div><div class="stQ" hidden>${D.map(([k,l,u,a,b,v,h])=>`<label class="stR"><span>${l}</span><input type="range" data-k="${k}" min="${a}" max="${b}" step="${b-a>50?1:.1}" value="${v}"><output>${v}${u?' '+u:''}</output><small>${h}</small></label>`).join('')}
+  m.innerHTML=`<div class="sheet" role="dialog" aria-label="Split into stems" style="width:min(520px,94vw)"><div class="sh"><b>Split “${esc(name)}” into stems</b></div><div class="impb"><div class="stEng sgmPick"><label class="sgmL"><span>Model</span><select name="steng" data-al="stem.model" title="Which model splits the audio">${SGM_LIST.map(([g,a])=>`<optgroup label="${g}">${a.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select></label><div class="sgmD"><b></b><span></span><em></em></div></div><div class="stQ" hidden>${D.map(([k,l,u,a,b,v,h])=>`<label class="stR"><span>${l}</span><input type="range" data-k="${k}" data-d="${v}" min="${a}" max="${b}" step="${b-a>50?1:.1}" value="${v}"><output>${v}${u?' '+u:''}</output><small>${h}</small></label>`).join('')}
    </div><div class="stC"></div></div>
    <div class="sf"><button id="stReset">Reset</button><span></span><button id="stNo">Cancel</button><button id="stGo" class="pri">Split</button></div></div>`;
   document.body.appendChild(m);const rs=[...m.querySelectorAll('input[type=range]')];
@@ -9222,7 +9222,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.364',BUILD='13 December 2026';
+const VERSION='1.365',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -23149,7 +23149,7 @@ function vaiPaint(){const W=VAI.W,f=VAI.f;if(!W||W.hidden||!f)return;const P=f.p
  const row=v=>`<div class="varow${v.id===sel?' on':''}" data-vid="${esc(v.id)}" title="${esc(v.tip||('Made from '+(v.from||'a clip')))}"><label title="Use this voice for the clip"><input type="radio" name="vaiv" data-va="pick" value="${esc(v.id)}"${v.id===sel?' checked':''}${have?'':' disabled'}> <b>${esc(v.name)}</b></label><span class="vafrom">${esc(v.builtin?'built in':(v.from||'')+(v.dur?' · '+v.dur.toFixed(0)+' s':''))}</span>
   <label class="valay" title="Also sing with this voice as a choir voice (up to 3, each takes as long as the main voice)"><input type="checkbox" data-va="lay" value="${esc(v.id)}"${lay.has(v.id)&&v.id!==sel?' checked':''}${have&&v.id!==sel?'':' disabled'}> choir</label>
   ${v.builtin?'':`<button data-va="ren" title="Rename this voice">Rename</button><button data-va="del" class="vadel" title="Delete this voice from this computer">Delete</button>`}</div>`;
- const CL=vaiClips(),sl=(k,lab,min,max,step,def,unit,tip,dis)=>{const v=P[k]==null?def:+P[k];return`<label class="vasl" title="${tip}"><span>${lab}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-va="${k}"${dis?' disabled':''}><i data-vao="${k}">${vaiVal(k,v)}</i></label>`};
+ const CL=vaiClips(),sl=(k,lab,min,max,step,def,unit,tip,dis)=>{const v=P[k]==null?def:+P[k];return`<label class="vasl" title="${tip}"><span>${lab}</span><input type="range" min="${min}" max="${max}" step="${step}" data-d="${def}" value="${v}" data-va="${k}"${dis?' disabled':''}><i data-vao="${k}">${vaiVal(k,v)}</i></label>`};
  W.innerHTML=`<div class="vah"><b>AI voice</b><span class="vacn">${c?esc(c.name||'clip'):'no clip yet'}</span><button data-va="close" class="vax" title="Close (Escape)">Close</button></div>
  <div class="vabody">${stat}
  <div class="vacols"><section><h4>Voices</h4><div class="valist">${V.map(row).join('')||'<p class="vanote">No voices yet.</p>'}</div>
@@ -68215,8 +68215,17 @@ arr.addEventListener('dblclick',e=>{try{const{x,y}=arrPt(e);if(y<AY||x<X0)return
   const u=DCR.u;if(u&&u.id===c.id&&performance.now()-u.t<900){for(const k of DCR.fadeKeys)c[k]=u.s[k];while(UNDO.length>u.len)UNDO.pop()}DCR.u=null;
   if(!(c[key]))return;/* already at the default: nothing to push */
   DCR.reset(()=>{c[key]=0})}catch(er){console.error('DCR clip',er)}},true);
-/* sliders: data-d is the default; the Voice windows' sliders are authored with it as their value attribute */
-document.addEventListener('dblclick',e=>{const i=e.target;if(!i||i.type!=='range'||i.closest('[data-c]'))return;let d=i.dataset.d;if(d==null&&i.closest('#vxWin,#vaiWin'))d=i.defaultValue;if(d==null||d==='')return;if(i.value===String(d))return;
+/* sliders: data-d is the default where the render site knows it (stem split, voices); the families below look it up by their data- key */
+DCR.T={pq:{str:100,sw:50,rg:0,ob:0,kf:0},fs:{gt:100,gv:60,gr:0,ht:12,hv:15,hl:8,hb:0,cs:0},cd:{thr:-45,min:200,pre:10,post:30},
+  eg:{depth:60,center:.5,rate:1,phase:0,curve:0},r:{gate:60,swing:0,strum:0},mp:{hz:1,a:10,d:200,s:.6,r:300,gl:.2,ph:0,at:5,rl:120,th:-40},
+  a:{gate:-48,minMs:60,relMs:80,ch:100},ag:{t_off:0,t_phase:0,t_warp:0,t_tilt:0,t_bendw:100,warp:0,curve:0}};
+DCR.sel=[['#prQl input',0],['.lfgs input',50],['#wzHits input',50]];/* Live quantize amount, ghost notes visibility, hit sensitivity */
+DCR.of=function(i){if(i.dataset.d!=null&&i.dataset.d!=='')return i.dataset.d;if(i.closest('#vxWin,#vaiWin')&&i.hasAttribute('value')&&!i.dataset.va)return i.defaultValue;
+  for(const[q,v]of DCR.sel)if(i.matches(q))return v;
+  for(const k in DCR.T){const a=i.dataset[k];if(a!=null&&DCR.T[k][a]!==undefined&&!(k==='mp'&&i.closest('[data-c]')))return DCR.T[k][a]}
+  if(i.dataset.k!=null&&i.closest('.a2r')&&typeof A2MD==='object'&&A2MD[i.dataset.k]!==undefined&&typeof A2MD[i.dataset.k]==='number')return A2MD[i.dataset.k];
+  if(i.dataset.a==='db'&&i.closest('.ftsl,.ft27,.ftvc,.v'))return 0;return null};
+document.addEventListener('dblclick',e=>{const i=e.target;if(!i||i.type!=='range'||i.closest('[data-c]'))return;const d=DCR.of(i);if(d==null||i.value===String(d))return;
   i.value=d;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));DCR.n++},true);
 window.DCR_HOOKS={reset:DCR.reset,count:()=>DCR.n};
 /* ===== end task DCR ===== */
