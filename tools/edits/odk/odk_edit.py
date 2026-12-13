@@ -28,6 +28,8 @@ rep("{label:'Show sixteenth lines',check:UI.subTicks!==false,keep:true,act:()=>{
 # v1.317 (Ilja 13 Dec): the ruler is back at the very top; the clip dock lives above the first track, left of the song start
 s=s.replace("K.f=FRN;TY=K.t+odkShH()/* task ODK: the shelf */;BY=K.b}","K.f=FRN;TY=K.t;BY=K.b}")
 rep("  const RCL=0;g.fillStyle=TH.ruler;","  odkOver(g,w,h);/* task ODK: shelf and drag ghosts */const RCL=0;g.fillStyle=TH.ruler;")
+# 5b. v1.321 (Ilja 13 Dec): no bars / seconds / position read-out or arrow while moving a clip (the clip already says its length)
+rep("if((k==='move'||k==='res'||k==='resl')&&ad.c&&ad.t&&ad.pushed){","if((k==='res'||k==='resl')&&ad.c&&ad.t&&ad.pushed){")
 # 6. stage 3: docked loops are drawn with the clips
 rep("  drawMasterLane(g,w,h);\n  drawXfades(g,w,h);","  odkLoops(g,w,h);/* task ODK */drawMasterLane(g,w,h);\n  drawXfades(g,w,h);")
 # 7. the block, at the end of the app's main block
