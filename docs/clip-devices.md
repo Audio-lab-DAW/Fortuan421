@@ -23,12 +23,19 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
   parameter side: Clip, Fades, Warp, Spread), then devices other tasks register. Title: `Clip | Track` switch (`UI.cdvDock`).
   Selecting another clip switches back to Clip; Track stays until Clip is clicked.
 - Spread (Bitwig-like): Random or Ramp up/down of gain and pitch over the selected audio clips.
+- Look (task CDD, v1.347, Ilja's picks in /mnt/project-files/clip-devices/design/picks.md): the picture is a dark screen (`cdvPaint`,
+  geometry `CDVP`): wave in the clip colour scaled by gain and fades, a faint white copy at 0 dB, white fade curves with dots to drag,
+  pitch ladder at the left (blue dot when pitched), direction chevrons (coral when reversed), badges. Gain is the fader at the right of
+  the device (no knob). Fades tab: one shape per side (`data-cdvfi`, `data-cdvfo`). Spread tab with several clips: dot rows for gain and pitch.
+  The chain ends in the Clip out tile (`.cdvout`: Rendered light, rows from `CDV_HOOKS.clipOut`, "Track devices" button).
+  Not built: S-shaped fades (the engine has one power curve per side), warp markers in the picture.
 
 ## Hooks for other tasks (`CDV_HOOKS`)
 - `stage(name,{order,active(c),key(c),run(chs,sr,c,x)})`: `run` returns channels (or a Promise); `x.call(op,chs,opts)` runs
   the built-in worker ops, `x.base` = the audio before the clip devices. `key(c)` must change whenever the stage's output would.
 - `device(id,{html(t,c),wire(t,c,fxin)})`: a clip device panel after the Audio Clip device.
 - `ready(clips)`: await before your own export/bounce so every render is done. `active(c)`, `base(c)`, `view(c)`, `sig(c)`.
+- `clipOut(id,{html(t,c),wire(t,c,tile)})`: a row on the Clip out tile (meant for Tail, Commit, Copy chain of Clip FX).
 - `warpModes`: list of `[mode,label]` for the Warp tab (default Smooth / Beats / Re-Pitch).
 
 ## Off switches and cost
