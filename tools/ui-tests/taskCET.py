@@ -3,6 +3,7 @@
 # 1. hovering a clip shows a tab at each end (medium size), the tab sticks out of the clip and wins over a touching neighbour
 # 2. dragging the tab repeats the clip; the drag shows the count
 # 3. the hairline of a repeated clip changes the length of every repeat and keeps the count; repeating again after that works
+# 5. (14 Dec) the tab shows and is grabbed from outside the clip; a selected clip's tab wins over an unselected one; nothing selected = nearest
 # 4. a single clip's hairline still resizes it; small clips get the small tab, far zoom the large one; UI.cetX=false = old edges
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -40,6 +41,18 @@ with sync_playwright() as p:
   pg.mouse.move(sx(R['x']+R['w']-3),sy(R['y']+R['h']/2));pg.wait_for_timeout(300)
   st=ev("CET_HOOKS.state()");ck('pointer on the tab over the touching neighbour: repeat zone of the hovered clip',st['k'].endswith('|r|rep') and st['k'].startswith(ev("__m.id")),st)
   clipshot('tab',G,sy)
+  # outside reach, selected wins, nearest when nothing is selected (Keys ends where Next starts: E)
+  E=G['x']+G['w'];ty=R['y']+R['h']/2;kid=ev("__m.id");nid=ev("S.tracks[0].clips.find(c=>c.name==='Next').id")
+  def at(dx,sel):
+    ev("selC=%s;SELCS.clear();dirty=true;1"%(sel if sel else 'null'));pg.mouse.move(sx(E-60),sy(G['y']+G['h']*.6));pg.mouse.move(sx(E+dx),sy(ty));pg.wait_for_timeout(250);return ev("CET_HOOKS.state()['k']")
+  Eo=ev("(()=>{const f=findClip(S.tracks[0].clips.find(c=>c.name==='Next').id);return clipGeom(0,f.c).x})()")
+  k=at(-3,None);ck('nothing selected, pointer 3px left of the seam: nearest tab = Next left tab',k.startswith(nid+'|l|rep'),k)
+  k=at(6,None);ck('nothing selected, pointer 6px right of the seam: Keys right tab',k.startswith(kid+'|r|rep'),k)
+  k=at(-3,'__m.id');ck('Keys selected, both tabs in reach: Keys right tab wins',k.startswith(kid+'|r|rep'),k)
+  k=at(-3,'findClip(S.tracks[0].clips.find(c=>c.name===\'Next\').id).c.id');ck('Next selected, both tabs in reach: Next left tab wins',k.startswith(nid+'|l|rep'),k)
+  k=at(18,'findClip(S.tracks[0].clips.find(c=>c.name===\'Next\').id).c.id');ck('outside reach 8px beyond tab: tab zone still grabs (Keys right tab, selected Next not in reach)',k.startswith(kid+'|r|rep'),k)
+  k=at(40,None);ck('far outside (40px): no tab',k=='',k)
+  ev("selC=null;SELCS.clear();dirty=true;1")
   # drag the tab: one more repeat
   x0=R['x']+R['w']/2;pg.mouse.move(sx(x0),sy(R['y']+R['h']/2))
   ev("(()=>{const M=S.tracks[0];M.clips=M.clips.filter(c=>c.name!=='Next');changed(false);dirty=true;return 1})()");pg.wait_for_timeout(300)
