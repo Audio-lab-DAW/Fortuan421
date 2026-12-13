@@ -16,6 +16,10 @@ Proposal page: https://claude.ai/artifact/EeDbwsdvwT7VBSXavqn18w (source /mnt/pr
 - Play previews before writing; the Chords tab also writes the song's chord track; Length reaches several bars.
 - Genres: 11 now (House, Techno, Eurotechno, Trap, Phonk, Drum & bass, Afrobeats, Lo-fi hip-hop, Pop, Psytrance, Hardcore / hardstyle); later Trance, Dubstep, UK garage, Hip-hop (boom bap), R&B / neo-soul, Amapiano, Reggaeton, Synthwave, Ambient / cinematic.
 
+## Done: stage 2 (v1.373, task GNC)
+- Block tools/edits/gnx/gnc_block.js + gnc_edit.py (patches the GNX code for the 'ch' kind, then inserts after the prGen title line). Test tools/ui-tests/taskGNC.py.
+- FTG.ch {prog g0|g1|c:<id>|track|memory, bpc, ext tri|7|9|sus2|sus4, voi lead|block|spread|drop2, rh whole|push|stab|strum|arp|euclid, oct, len, mode, song}. Added 7ths are diatonic (gncQual(q,ext,r)).
+- gncSongChords writes S.chords over the clip (same undo step). Own presets in localStorage 'fortuan.gnx.presets', listed as u:<i> under My presets; GNX.urole.
+
 ## Next
-- Stage 2: Chords tab (progressions by genre, voicings incl. voice leading, rhythms, writes clip + S.chords, bass from chords), the other 9 genres, saving own presets.
 - Stage 3: Match tab: MIDI clips first, then audio via a2mCore salience -> chroma per beat in a worker, sliding-window key, chord templates + Viterbi, chord strip above the clip, counter melody in the vocal's gaps.

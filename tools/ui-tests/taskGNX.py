@@ -21,7 +21,7 @@ def open_clip(i):R("(()=>{const t=S.tracks[%d];openPR(t,t.clips[0]);return 1})()
 G="FT_HOOKS.generators.gnx"
 ok('hook in place',R("typeof FT_HOOKS.generators.gnx==='object'"))
 open_clip(0);R("ftgOpen();1");W(200)
-ok('new window with presets',R("!!FTG.el&&FTG.el._gnx&&!!FTG.el.querySelector('[data-a=\"g.genre\"]')&&FTG.el.querySelectorAll('[data-a=\"g.genre\"] option').length===11"))
+ok('new window with presets',R("!!FTG.el&&FTG.el._gnx&&!!FTG.el.querySelector('[data-a=\"g.genre\"]')&&FTG.el.querySelectorAll('[data-a=\"g.genre\"] option').length>=11"))
 # full kit on the drum track
 R("(()=>{const e=FTG.el,g=e.querySelector('[data-a=\"g.genre\"]'),r=e.querySelector('[data-a=\"g.role\"]');g.value='House';g.dispatchEvent(new Event('change',{bubbles:true}));r.value='kit';r.dispatchEvent(new Event('change',{bubbles:true}));return 1})()")
 ok('kit shows five layers',R("FTG.el.querySelectorAll('.gnxk [data-layer]').length===5"))
