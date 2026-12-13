@@ -6867,11 +6867,11 @@ function drawClip(g,t,c,G,w){
     if(st){const hh=(G.bh-4)/2;miniWave(g,c,G.x,G.by+1,G.w,hh,ink,0,w,P.ch[0]);miniWave(g,c,G.x,G.by+1+hh,G.w,hh,ink,0,w,P.ch[1]);g.fillStyle=shade(col,-.4);g.fillRect(G.x,G.by+1+hh/2,G.w,1);g.fillRect(G.x,G.by+1+hh*1.5,G.w,1)}
     else{miniWave(g,c,G.x,G.by+2,G.w,G.bh-4,ink,0,w);g.fillStyle=shade(col,-.4);g.fillRect(G.x,G.by+G.bh/2,G.w,1)}}
   else{scClip(g,G);g.fillStyle=txt;g.font='11px Inter,system-ui,sans-serif';g.fillText('Audio not loaded: drop the file again',lx,G.by+G.bh/2+4)}
-  if(c.warp&&c.warp.on&&!c.notes&&G.bh>=24&&!(typeof wqHide==='function'&&wqHide(c))/* task WQ */){const yb=G.y+G.h-7,P=c.warp.pts;g.save();g.fillStyle='rgba(8,9,12,.42)';g.fillRect(G.x,G.y+G.h-13,G.w,13);
+  if(c.warp&&c.warp.on&&!c.notes&&G.bh>=24&&!(typeof wqHide==='function'&&wqHide(c))/* task WQ */){const yb=G.y+G.h-7,P=c.warp.pts;g.save();if(UI.swX===false){g.fillStyle='rgba(8,9,12,.42)';g.fillRect(G.x,G.y+G.h-13,G.w,13)}/* task SWV: no dark strip, no ticks */
     if(!WARPBUF.has(warpKey(c))){g.fillStyle='#ffd27a';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('warping…',lx,G.y+G.h-4)}
-    if(UI.wrpX!==false&&(c.id===selC||c.id===hovC)&&!document.body.classList.contains('fxmin')&&!document.body.classList.contains('lvmL')){const O=wrpOns(c);if(O&&O.length){g.fillStyle='rgba(255,255,255,.38)';let j=1;for(const o of O){while(j<P.length-1&&P[j].s<o)j++;const a=P[j-1],z=P[j],bb=a.b+(z.b-a.b)*(o-a.s)/Math.max(1e-9,z.s-a.s),tx=G.x+(bb-c.off)*V.ppb;if(tx<G.x||tx>G.x+G.w)continue;if(Math.abs(tx-(G.x+(a.b-c.off)*V.ppb))<4||Math.abs(tx-(G.x+(z.b-c.off)*V.ppb))<4)continue;g.fillRect(Math.round(tx),yb-4,1,8)}}}
+    if(UI.swX===false&&UI.wrpX!==false&&(c.id===selC||c.id===hovC)&&!document.body.classList.contains('fxmin')&&!document.body.classList.contains('lvmL')){const O=wrpOns(c);if(O&&O.length){g.fillStyle='rgba(255,255,255,.38)';let j=1;for(const o of O){while(j<P.length-1&&P[j].s<o)j++;const a=P[j-1],z=P[j],bb=a.b+(z.b-a.b)*(o-a.s)/Math.max(1e-9,z.s-a.s),tx=G.x+(bb-c.off)*V.ppb;if(tx<G.x||tx>G.x+G.w)continue;if(Math.abs(tx-(G.x+(a.b-c.off)*V.ppb))<4||Math.abs(tx-(G.x+(z.b-c.off)*V.ppb))<4)continue;g.fillRect(Math.round(tx),yb-4,1,8)}}}
     if(c.warp.mode&&G.w>90){g.fillStyle='rgba(255,210,122,.8)';g.font='600 9px Inter,system-ui,sans-serif';g.textAlign='right';g.fillText(wseLabel(c),G.x+G.w-6,G.y+G.h-4);g.textAlign='left'}
-    if(!(WZ.on&&WZ.c===c))for(let i=1;i<P.length-1;i++){const mx=Math.round(G.x+(P[i].b-c.off)*V.ppb);if(mx<G.x||mx>G.x+G.w)continue;g.fillStyle='rgba(220,224,232,.16)';g.fillRect(mx,G.by,1,G.y+G.h-G.by);g.fillStyle='rgba(220,224,232,.5)';g.fillRect(mx-.5,yb-4,2,8)}/* task WZ */
+    if(!(WZ.on&&WZ.c===c))for(let i=1;i<P.length-1;i++){const mx=Math.round(G.x+(P[i].b-c.off)*V.ppb);if(mx<G.x||mx>G.x+G.w)continue;if(UI.swX===false){g.fillStyle='rgba(220,224,232,.16)';g.fillRect(mx,G.by,1,G.y+G.h-G.by);g.fillStyle='rgba(220,224,232,.5)';g.fillRect(mx-.5,yb-4,2,8)}else{const hl=1/lfDev(g);g.fillStyle='rgba(220,224,232,.1)';g.fillRect(Math.round(mx/hl)*hl,G.by,hl,G.y+G.h-G.by)}}/* task WZ, task SWV: hairline */
     g.restore()}
   if(G.top&&DS3)dsClipName(g,c,G,col,mu,lx);
   else if(G.top){const hb=TH.hd==='none'?(sel?shade(col,.18):col):sel?shade(col,-.08):shade(col,TH.hdk??-.3),ht=inkOn(hb);if(TH.hd!=='none'){g.fillStyle=hb;g.globalAlpha=mu?.5:.92;g.fillRect(G.x,G.y,G.w,G.top);g.globalAlpha=1}
@@ -28987,7 +28987,7 @@ function dsBandJob(buf,N,e){const nc=Math.min(2,buf.numberOfChannels),ch=[];for(
     if(j<len){setTimeout(run,0);return}
     e.ch=out;e.mono=nc===1?out[0]:out[0].map((v,i)=>Math.max(v,out[1][i]));e.rch=sq.map((Q,k)=>{const r=new Float32Array(N*3),o=out[k];for(let i=0;i<N*3;i++)r[i]=Math.min(o[i],Math.sqrt(Q[i])*Math.SQRT2);return r});e.rmono=nc===1?e.rch[0]:e.rch[0].map((v,i)=>Math.max(v,e.rch[1][i]));e.ms=performance.now()-e.t0;e.ok=true;try{CLC.clear()}catch(_){}dirty=true};
   setTimeout(run,0)}
-function dsBandCols(g,c,full,A,x,y,w,h,ga,xmax,R){if(R&&UI.lqwX!==false){const a0=g.globalAlpha;g.globalAlpha=a0*LQW.peak;dsBandCols(g,c,full,A,x,y,w,h,ga,xmax);g.globalAlpha=a0;A=R}const N=A.length/3,mid=y+h/2,i0=Math.max(0,Math.floor(-x)),i1=Math.min(Math.ceil(w),Math.ceil(xmax-x));if(i1<=i0)return;
+function dsBandCols(g,c,full,A,x,y,w,h,ga,xmax,R){if(R&&UI.swX!==false){SWV.draw(g,c,full,R,x,y,w,h,ga,xmax);return}if(R&&UI.lqwX!==false){const a0=g.globalAlpha;g.globalAlpha=a0*LQW.peak;dsBandCols(g,c,full,A,x,y,w,h,ga,xmax);g.globalAlpha=a0;A=R}const N=A.length/3,mid=y+h/2,i0=Math.max(0,Math.floor(-x)),i1=Math.min(Math.ceil(w),Math.ceil(xmax-x));if(i1<=i0)return;
   for(let b=0;b<3;b++){g.fillStyle=DSW_COL[b];const at=q=>A[3*Math.min(N-1,Math.max(0,q))+b];
     lfEnv(g,x,i0,i1,(u0,u1)=>{const t0=(c.off+u0/w*c.len)/full*N,t1=(c.off+u1/w*c.len)/full*N;if(t0>=N)return null;let v=0;
       if(t1-t0<1){const t=(t0+t1)/2-.5,q=Math.floor(t),f=t-q;v=at(q)+(at(q+1)-at(q))*f}else for(let q=Math.max(0,Math.floor(t0)),e=Math.min(N,Math.ceil(t1));q<e;q++){const z=A[3*q+b];if(z>v)v=z}
@@ -28996,8 +28996,15 @@ function dsBandCols(g,c,full,A,x,y,w,h,ga,xmax,R){if(R&&UI.lqwX!==false){const a
    peaks stay behind it as a faint outline (LQW.peak). A steady bass now looks as big as it sounds and a thin, spiky stem looks small; the
    quiet-clip zoom on hover (LGQ) is unchanged. Computed in the same once-per-buffer pass as the bands. UI.lqwX=false = peaks only (old look). */
 const LQW={peak:.32};
+/* task SWV (Ilja, 13 Dec): one simple filled wave in one colour, nothing layered. Height = loudest band of the 30 ms loudness body.
+   UI.swX=false = the old layered look. Hover zoom (LGQ) works for every clip and uses the same body height. */
+const SWV={col:'rgba(236,238,244,.82)',draw(g,c,full,R,x,y,w,h,ga,xmax){const N=R.length/3,mid=y+h/2,i0=Math.max(0,Math.floor(-x)),i1=Math.min(Math.ceil(w),Math.ceil(xmax-x));if(i1<=i0)return;g.fillStyle=SWV.col;
+  const at=q=>{const k=3*Math.min(N-1,Math.max(0,q));return Math.max(R[k],R[k+1],R[k+2])};
+  lfEnv(g,x,i0,i1,(u0,u1)=>{const t0=(c.off+u0/w*c.len)/full*N,t1=(c.off+u1/w*c.len)/full*N;if(t0>=N)return null;let v=0;
+    if(t1-t0<1){const t=(t0+t1)/2-.5,q=Math.floor(t),f=t-q;v=at(q)+(at(q+1)-at(q))*f}else for(let q=Math.max(0,Math.floor(t0)),e=Math.min(N,Math.ceil(t1));q<e;q++){const z=at(q);if(z>v)v=z}
+    const a=Math.min(1,v*ga);return[mid-a*h/2,mid+a*h/2]})}};
 function dsWaveDraw(g,c,G,w,col){const V0=srcView(c);if(!V0)return false;const D=dsBands(V0);if(!D)return false;
-  const st=D.ch.length===2&&G.bh>=30,ga=Math.pow(10,(c.gain||0)/20),d=(window.devicePixelRatio||1)*ZOOM;g.fillStyle='rgba(255,255,255,.14)';
+  const st=D.ch.length===2&&G.bh>=30,ga=Math.pow(10,(c.gain||0)/20),d=(window.devicePixelRatio||1)*ZOOM;SWV.col=TH.wave==='dark'?shade(col,-.74):shade(col,.42);g.fillStyle='rgba(255,255,255,.14)';
   if(st){const hh=(G.bh-4)/2;g.fillRect(G.x,Math.round((G.by+1+hh/2)*d)/d,G.w,1/d);g.fillRect(G.x,Math.round((G.by+1+hh*1.5)*d)/d,G.w,1/d);
     dsBandCols(g,c,V0.full,D.ch[0],G.x,G.by+1,G.w,hh,ga,w,D.rch&&D.rch[0]);dsBandCols(g,c,V0.full,D.ch[1],G.x,G.by+1+hh,G.w,hh,ga,w,D.rch&&D.rch[1])}
   else{g.fillRect(G.x,Math.round((G.by+G.bh/2)*d)/d,G.w,1/d);dsBandCols(g,c,V0.full,D.mono,G.x,G.by+2,G.w,G.bh-4,ga,w,D.rmono)}
@@ -47238,11 +47245,11 @@ try{SCA.push({id:'tools.menu',g:'edit',l:'Tools at the mouse (left-click and rig
    arrangement frames (dirty=true only while it moves), only the hovered clip's cached picture is redrawn. UI.lgqz=false turns it
    off; off in Lightest. */
 const LGQ={m:new Map(),pk:new Map(),ms:120};
-function lgqPeak(c){const V0=srcView(c);if(!V0)return 0;const D=dsBands(V0);if(!D)return 0;const k=c.buf+'|'+c.off+'|'+c.len+'|'+V0.full+'|'+(c.warp&&c.warp.on?1:0);
-  const e=LGQ.pk.get(c.id);if(e&&e.k===k)return e.v;let v=0;for(const A of(D.ch&&D.ch.length?D.ch:[D.mono]))if(A){const N=A.length/3,q0=Math.max(0,Math.floor(c.off/V0.full*N)),q1=Math.min(N,Math.ceil((c.off+c.len)/V0.full*N));for(let q=3*q0,e2=3*q1;q<e2;q++)if(A[q]>v)v=A[q]}
+function lgqPeak(c){const V0=srcView(c);if(!V0)return 0;const D=dsBands(V0);if(!D)return 0;const k=c.buf+'|'+c.off+'|'+c.len+'|'+V0.full+'|'+(c.warp&&c.warp.on?1:0)+(UI.swX!==false&&D.rch?'r':'');
+  const e=LGQ.pk.get(c.id);if(e&&e.k===k)return e.v;let v=0;for(const A of(UI.swX!==false&&D.rch&&D.rch.length?D.rch:D.ch&&D.ch.length?D.ch:[D.mono]))if(A){const N=A.length/3,q0=Math.max(0,Math.floor(c.off/V0.full*N)),q1=Math.min(N,Math.ceil((c.off+c.len)/V0.full*N));for(let q=3*q0,e2=3*q1;q<e2;q++)if(A[q]>v)v=A[q]}
   if(LGQ.pk.size>400)LGQ.pk.clear();LGQ.pk.set(c.id,{k,v});return v}
 function lgqTarget(c){if(UI.lgqz===false||c.notes||c.id!==hovC||document.body.classList.contains('fxmin'))return 1;const ga=Math.pow(10,(c.gain||0)/20),p=lgqPeak(c)*ga;
-  if(!(p>0.0005)||p>=.32)return 1;return Math.min(8,.82/p)}
+  if(!(p>0.0005))return 1;if(UI.swX!==false){if(p>=.8)return 1;return Math.min(16,.88/p)}if(p>=.32)return 1;return Math.min(8,.82/p)}
 function lgqZ(c){const tg=lgqTarget(c);let e=LGQ.m.get(c.id);if(!e){if(tg===1)return 1;e={z:1,a:1,b:tg,t0:performance.now()};LGQ.m.set(c.id,e)}
   if(e.b!==tg){e.a=e.z;e.b=tg;e.t0=performance.now()}const u=Math.min(1,(performance.now()-e.t0)/LGQ.ms),k=1-Math.pow(1-u,3);e.z=e.a+(e.b-e.a)*k;
   if(u<1)dirty=true;else if(e.b===1){LGQ.m.delete(c.id);return 1}return e.z}
