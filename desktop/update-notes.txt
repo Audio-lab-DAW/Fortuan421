@@ -23,3 +23,4 @@ v1.261 Automation: dots are grabbed within 5 px (was 7), so pressing next to a d
 1.262 Preset wheel: its keys are read before every other shortcut in the app, so Up/Down can never be taken by something else while it is open
 v1.263 Updates: the app now finds a new app build (shell or 421Thalamus engine) by itself and offers Update now, which downloads, installs and restarts it.
 v1.264 Capture button: no flash, no pulse or glow, no numbers; it only shows the MIDI passing by (history and capture unchanged).
+v1.265 Windows: windowless app: no title bar or menu bar; the window buttons sit at the right end of the top row in the app's colours, the top row drags the window, Alt opens the menu, full screen shows nothing of the window.

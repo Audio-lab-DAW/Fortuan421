@@ -346,6 +346,26 @@ function setupPermissions() {
 }
 
 /* ---------- main window ---------- */
+// task WNL (Ilja, 13 Dec: "still not fully full screen, I want windowless"): on Windows the main window has no title bar and no
+// menu bar. The page's own top row is the drag area; the minimize/maximize/close buttons float over its right end in the
+// page's colours (the window controls overlay; preload.js keeps the row's buttons clear of them and sends the colours and the
+// row height). Windows snapping, double-click to maximize and the right-click window menu stay. Full screen hides the buttons
+// too, so nothing of the window shows. A tap of Alt opens the app menu. AL_WNL=0 brings the old title bar back.
+const WNL = (process.platform === 'win32' && process.env.AL_WNL !== '0') || process.env.AL_WNL === '1';   // AL_WNL=1: the same on Linux (tests)
+function wnlBar(o) {
+  if (!WNL || !win || win.isDestroyed() || !o) return;
+  const zf = (() => { try { return win.webContents.getZoomFactor() || 1; } catch (e) { return 1; } })();
+  const ok = (c) => typeof c === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([0-9., %]+\))$/i.test(c.trim());
+  const bg = ok(o.bg) && !/rgba\([^)]*,\s*0\)$/.test(o.bg) ? o.bg.trim() : '#0c0e10';
+  const h = Math.max(24, Math.min(64, Math.round((+o.h || 27) * zf)));
+  try { win.setTitleBarOverlay({ color: bg, symbolColor: ok(o.fg) ? o.fg.trim() : '#ececf1', height: h }); } catch (e) { /* ignore */ }
+}
+ipcMain.on('al:wnl-on', (e) => { e.returnValue = !!(WNL && win && !win.isDestroyed() && e.sender === win.webContents); });
+ipcMain.on('al:wnl-bar', (e, o) => { if (win && !win.isDestroyed() && e.sender === win.webContents) wnlBar(o); });
+ipcMain.on('al:wnl-menu', (e) => {
+  if (!WNL || !win || win.isDestroyed() || e.sender !== win.webContents) return;
+  const m = Menu.getApplicationMenu(); if (m) m.popup({ window: win, x: 8, y: 26 });
+});
 function createWindow() {
   const st = loadState();
   // First start (or a window saved before v0.120): open at about 80% of the screen, centred.
@@ -365,6 +385,7 @@ function createWindow() {
     show: false,
     paintWhenInitiallyHidden: true,
     autoHideMenuBar: false,
+    ...(WNL ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#0c0e10', symbolColor: '#ececf1', height: 27 } } : {}),   // task WNL: no title bar on Windows
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -379,7 +400,8 @@ function createWindow() {
   win.once('ready-to-show', () => { if (!AL_HIDDEN) win.show(); });   // task NB hidden checks
   // task WNS 2 (Ilja, 13 Dec): real full screen on Windows and Linux: the menu bar (File, Edit, View...) hides in full screen,
   // both the window's own (F11, View > Toggle Full Screen) and the page's full-screen button; it comes back on leaving
-  if (!isMac) {
+  if (WNL) { try { win.setMenuBarVisibility(false); } catch (e) { /* ignore */ } }   // task WNL: never a menu bar; Alt opens the menu
+  if (!isMac && !WNL) {
     const fsMenu = (full) => { try { if (win && !win.isDestroyed()) { win.setAutoHideMenuBar(full); win.setMenuBarVisibility(!full); } } catch (e) { /* ignore */ } };
     for (const ev of ['enter-full-screen', 'enter-html-full-screen']) win.on(ev, () => fsMenu(true));
     for (const ev of ['leave-full-screen', 'leave-html-full-screen']) win.on(ev, () => fsMenu(!!(win && !win.isDestroyed() && win.isFullScreen())));

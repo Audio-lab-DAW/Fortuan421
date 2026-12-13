@@ -170,3 +170,52 @@ contextBridge.exposeInMainWorld('audiolabOsc', {
   send: (h, p, b) => ipcRenderer.send('al:osc-send', { h: String(h || ''), p: +p || 0, b }),
   onIn: (cb) => { const f = (e, x) => { try { cb(x); } catch (err) { /* ignore */ } }; ipcRenderer.on('al:osc-in', f); return () => ipcRenderer.removeListener('al:osc-in', f); }
 });
+// task WNL (Ilja, 13 Dec): windowless app on Windows. The main window has no title bar; its minimize/maximize/close buttons
+// (the window controls overlay) sit over the right end of the page's top row (#ptabs). Here the top row becomes the window's
+// drag area (buttons inside it stay clickable), keeps its own buttons clear of the window buttons, and tells the shell the
+// row's height and colours so the window buttons match. In full screen the overlay hides and all of this switches off.
+// A tap of Alt on its own opens the app menu (File, Edit, View...).
+if (process.platform !== 'darwin') window.addEventListener('DOMContentLoaded', () => {
+  const wco = navigator.windowControlsOverlay;
+  if (!wco) return;
+  try { if (!ipcRenderer.sendSync('al:wnl-on')) return; } catch (e) { return; }
+  const css = document.createElement('style');
+  css.id = 'wnlCss';
+  css.textContent = 'html.wnlOn #ptabs{-webkit-app-region:drag}' +
+    'html.wnlOn #ptabs button,html.wnlOn #ptabs input,html.wnlOn #ptabs select,html.wnlOn #ptabs a,html.wnlOn #ptabs [tabindex],html.wnlOn #ptabs .cb,html.wnlOn #ptabs #ptl,html.wnlOn #ptabs #ptl *{-webkit-app-region:no-drag}' +
+    'html.wnlOn body>:not(#ptabs){-webkit-app-region:no-drag}';   // menus, dialogs and sheets that open over the top row stay clickable
+  let last = '', t = 0;
+  const zoomOf = () => parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  const apply = () => {
+    t = 0;
+    const bar = document.getElementById('ptabs');
+    if (!bar) return;
+    if (!css.isConnected) document.head.appendChild(css);
+    const on = !!wco.visible;
+    document.documentElement.classList.toggle('wnlOn', on);
+    const z = zoomOf();
+    if (on) {
+      const r = wco.getTitlebarAreaRect();
+      const free = Math.max(0, window.innerWidth - (r.x + r.width));
+      bar.style.setProperty('padding-right', Math.round(free / z + 8) + 'px', 'important');
+    } else bar.style.removeProperty('padding-right');
+    const bg = getComputedStyle(document.body).backgroundColor, fg = getComputedStyle(bar).color;
+    const h = Math.round(bar.getBoundingClientRect().height);   // viewport px (CSS zoom included); the shell adds its own page zoom
+    const msg = JSON.stringify({ bg, fg, h });
+    if (msg !== last) { last = msg; ipcRenderer.send('al:wnl-bar', { bg, fg, h }); }
+  };
+  const soon = () => { if (!t) t = setTimeout(apply, 120); };
+  wco.addEventListener('geometrychange', soon);
+  window.addEventListener('resize', soon);
+  const mo = new MutationObserver(soon);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+  const watchBody = () => { if (document.body) mo.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] }); };
+  watchBody();
+  apply(); setTimeout(apply, 1500); setTimeout(apply, 5000);   // the page builds its top row and theme while it starts
+  // Alt on its own (no other key, no click in between) opens the app menu, like the hidden menu bar did
+  let alt = false;
+  addEventListener('keydown', (e) => { alt = e.key === 'Alt' && !e.repeat ? true : (e.key === 'Alt' ? alt : false); }, true);
+  addEventListener('pointerdown', () => { alt = false; }, true);
+  addEventListener('blur', () => { alt = false; });
+  addEventListener('keyup', (e) => { if (e.key === 'Alt' && alt && !e.defaultPrevented && wco.visible) ipcRenderer.send('al:wnl-menu'); alt = false; }, true);
+});
