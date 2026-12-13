@@ -4502,6 +4502,7 @@ var SPLBG=(function(){var W=window,D=document,PI=Math.PI,TAU=PI*2,S=null,
         <div class="row trow"><span>Tint amount</span><input type="range" id="setTint" min="0" max="100" step="1" aria-label="Tint amount"><output id="setTintO"></output></div>
         <h4>Clip transparency</h4>
         <div class="row trow"><span>Clear</span><input type="range" id="setClipA" min="8" max="100" step="1" aria-label="Clip background transparency"><span>Solid</span><output id="setClipAO"></output></div>
+        <label class="chk"><input type="checkbox" id="setWvHov"> Waves grow taller while the mouse is over a clip</label>
         <h4>Arrangement grid lines</h4>
         <div class="row trow"><span>Dim</span><input type="range" id="setGrid" min="0" max="100" step="1" aria-label="Grid line brightness"><span>Bright</span><output id="setGridO"></output></div>
         <label class="chk"><input type="checkbox" id="setSub"> Thin ticks between beats when zoomed in</label>
@@ -9217,7 +9218,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.354',BUILD='13 December 2026';
+const VERSION='1.355',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10824,10 +10825,10 @@ function applyScale(){ZOOM=(UI.scale??100)/100;document.documentElement.style.zo
 function applyTrans(){const t=(UI.trans??100)/100,b=UI.blur??18,r=document.documentElement.style;r.setProperty('--ga',(1-t).toFixed(3));
   r.setProperty('--blur',b>0?`blur(${b}px) saturate(${(1+b/30).toFixed(2)})`:'none');r.setProperty('--blur2',b>0?`blur(${Math.round(b*1.5)}px) saturate(${(1+b/22).toFixed(2)})`:'none');r.setProperty('--edge',((UI.edge??0)/100).toFixed(2));rfAll()}
 const LOOK_SL=[['#setGrid','gridB',30,v=>v+'%'],['#setTrans','trans',100,v=>v+'%'],['#setEdge','edge',0,v=>v+'%'],['#setBg','bgL',35,v=>v+'%'],['#setHue','tintH',215,v=>v+'°'],['#setTint','tintA',25,v=>v+'%'],['#setScale','scale',100,v=>v+'%'],['#setClipA','clipA',60,v=>v+'%']];
-function syncLook(){renderLogo();$('#setSplash').checked=UI.splash!==false;$('#setSub').checked=UI.subTicks!==false;$('#setBars').checked=UI.bars4!==false;for(const[id,k,d,f] of LOOK_SL){$(id).value=UI[k]??d;$(id+'O').textContent=f(UI[k]??d)}}
+function syncLook(){renderLogo();$('#setSplash').checked=UI.splash!==false;$('#setSub').checked=UI.subTicks!==false;$('#setWvHov').checked=UI.lgqz!==false;$('#setBars').checked=UI.bars4!==false;for(const[id,k,d,f] of LOOK_SL){$(id).value=UI[k]??d;$(id+'O').textContent=f(UI[k]??d)}}
 for(const[id,k] of LOOK_SL)$(id).oninput=e=>{UI[k]=+e.target.value;if(k==='gridB'||k==='clipA')dirty=true;else if(['bgL','tintH','tintA'].includes(k))applyTheme();else if(k==='scale'){}else applyTrans();syncLook();saveUI()};
 $('#setScale').onchange=()=>{UI.scaleAuto=UI.scale===lfAutoScale();saveUI();applyScale()};
-$('#setSub').onchange=e=>{UI.subTicks=e.target.checked;saveUI();dirty=true};$('#setBars').onchange=e=>{UI.bars4=e.target.checked;saveUI();dirty=true};
+$('#setWvHov').onchange=e=>{UI.lgqz=e.target.checked;saveUI();dirty=true};$('#setSub').onchange=e=>{UI.subTicks=e.target.checked;saveUI();dirty=true};$('#setBars').onchange=e=>{UI.bars4=e.target.checked;saveUI();dirty=true};
 /* Apple-style refraction: an SVG displacement map per glass panel, fed into backdrop-filter (Chromium) */
 const isChromium=/Chrome\//.test(navigator.userAgent),NS='http://www.w3.org/2000/svg';
 /* glass step 3 (v0.228, task GS3): the old SVG lens (rfAttach, rfBuild, rfMap, rfStyle and its feImage map) is gone; the glass engine draws every lens.
@@ -27398,6 +27399,7 @@ const STT=[
 {"id":"tintAmt","l":"Tint amount","pg":"colors","b":"Background","sc":"app","k":"UI.tintA","c":"#setTint","t":"range","d":"25","w":"tint amount"},
 {"id":"clipA","l":"Clip transparency","pg":"colors","b":"Clip transparency","sc":"app","k":"UI.clipA","c":"#setClipA","t":"range","d":"60","h":"How much of the arrangement shows through clip backgrounds. Lower is more see-through, like FL Studio.","w":"clip transparency solid clear"},
 {"id":"grid","l":"Arrangement grid lines brightness","pg":"colors","b":"Arrangement grid lines","sc":"app","k":"UI.gridB","c":"#setGrid","t":"range","d":"30","w":"grid lines brightness"},
+{"id":"wvHov","l":"Waves grow taller on hover","pg":"colors","b":"Clip transparency","sc":"app","k":"UI.lgqz","c":"#setWvHov","t":"check","d":true,"w":"wave zoom hover taller bigger clip"},
 {"id":"subTicks","l":"Thin ticks between beats","pg":"colors","b":"Arrangement grid lines","sc":"app","k":"UI.subTicks","c":"#setSub","t":"check","d":true,"w":"ticks beats grid"},
 {"id":"bars4","l":"Stronger lines every 4 bars","pg":"colors","b":"Arrangement grid lines","sc":"app","k":"UI.bars4","c":"#setBars","t":"check","d":true,"w":"bar lines grid 4 bars"},
 {"id":"autosave","l":"Autosave","pg":"files","b":"Autosave","sc":"app","k":"UI.autosave","c":"#asOn","t":"check","d":true,"h":"On by default. Every few minutes, songs with changes are kept in a recovery journal on this computer (the last 20 versions per song). The song file itself changes only when you save, unless Also save the song file every 10 minutes is on.","w":"autosave backup save automatically"},
@@ -47248,9 +47250,9 @@ const LGQ={m:new Map(),pk:new Map(),ms:120};
 function lgqPeak(c){const V0=srcView(c);if(!V0)return 0;const D=dsBands(V0);if(!D)return 0;const k=c.buf+'|'+c.off+'|'+c.len+'|'+V0.full+'|'+(c.warp&&c.warp.on?1:0)+(UI.swX!==false&&D.rch?'r':'');
   const e=LGQ.pk.get(c.id);if(e&&e.k===k)return e.v;let v=0;for(const A of(UI.swX!==false&&D.rch&&D.rch.length?D.rch:D.ch&&D.ch.length?D.ch:[D.mono]))if(A){const N=A.length/3,q0=Math.max(0,Math.floor(c.off/V0.full*N)),q1=Math.min(N,Math.ceil((c.off+c.len)/V0.full*N));for(let q=3*q0,e2=3*q1;q<e2;q++)if(A[q]>v)v=A[q]}
   if(LGQ.pk.size>400)LGQ.pk.clear();LGQ.pk.set(c.id,{k,v});return v}
-function lgqTarget(c){if(UI.lgqz===false||c.notes||c.id!==hovC||document.body.classList.contains('fxmin'))return 1;const ga=Math.pow(10,(c.gain||0)/20),p=lgqPeak(c)*ga;
+function lgqTarget(c){if(UI.lgqz===false||c.notes||(ad&&ad.k==='gain')/* task SWV: while the gain is dragged the wave shows its real size */||c.id!==hovC||document.body.classList.contains('fxmin'))return 1;const ga=Math.pow(10,(c.gain||0)/20),p=lgqPeak(c)*ga;
   if(!(p>0.0005))return 1;if(UI.swX!==false){if(p>=.8)return 1;return Math.min(16,.88/p)}if(p>=.32)return 1;return Math.min(8,.82/p)}
-function lgqZ(c){const tg=lgqTarget(c);let e=LGQ.m.get(c.id);if(!e){if(tg===1)return 1;e={z:1,a:1,b:tg,t0:performance.now()};LGQ.m.set(c.id,e)}
+function lgqZ(c){const tg=lgqTarget(c);let e=LGQ.m.get(c.id);if(e&&tg===1&&ad&&ad.k==='gain'){LGQ.m.delete(c.id);return 1}if(!e){if(tg===1)return 1;e={z:1,a:1,b:tg,t0:performance.now()};LGQ.m.set(c.id,e)}
   if(e.b!==tg){e.a=e.z;e.b=tg;e.t0=performance.now()}const u=Math.min(1,(performance.now()-e.t0)/LGQ.ms),k=1-Math.pow(1-u,3);e.z=e.a+(e.b-e.a)*k;
   if(u<1)dirty=true;else if(e.b===1){LGQ.m.delete(c.id);return 1}return e.z}
 {const _sig=clipSig;clipSig=function(t,c){const s=_sig(t,c);if(c.notes||(!LGQ.m.size&&c.id!==hovC))return s;const z=lgqZ(c);return z===1?s:s+'|qz'+z.toFixed(3)}}
