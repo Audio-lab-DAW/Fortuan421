@@ -50,3 +50,4 @@ v1.360 Clip edges: hover a clip and pull the small tab at its top corner to repe
 v1.361 Touching clips: every clip edge sits on a whole pixel at any zoom or screen scale, so clips next to each other are parted by one clean pixel gap and never overlap.
 v1.362 New project: double-click any template (Empty, Beatmaking, Band recording...) to create the project at once, or press Enter; the Create button stays. All templates start with no clips.
 v1.363 Clip right-click menu: pressing Warp now closes the menu and opens the warp view; the switch on the right still only turns warp on or off.
+v1.364 Double-click resets values: the clip gain handle or its dB readout goes back to 0 dB, fade lengths and curves reset, one undo step, no nudge. Sliders can carry a default (data-d).

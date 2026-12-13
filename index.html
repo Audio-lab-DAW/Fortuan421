@@ -9222,7 +9222,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.363',BUILD='13 December 2026';
+const VERSION='1.364',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9787,7 +9787,7 @@ function arrHit(x,y){
   if(x<X0||x>X0+arrW)return{t,b,i};
   for(const c of[...t.clips].reverse()){const G=clipGeom(i,c);if(x<G.x||x>G.x+G.w)continue;let zone='move',pt=null;
     if(zone==='move'&&G.bh>=18){const fi=G.x+(c.fi||0)*V.ppb,fo=G.x+G.w-(c.fo||0)*V.ppb,gy=gainY(G,c.gain||0);
-      const bt2=G.y+G.h,H2=bt2-G.by,fiW=(c.fi||0)*V.ppb,foW=(c.fo||0)*V.ppb;if(fiW>14&&Math.hypot(x-(G.x+fiW*.5),y-(bt2-Math.pow(.5,fadeK(c.fic))*H2))<7)zone='fic';else if(foW>14&&Math.hypot(x-(G.x+G.w-foW*.5),y-(bt2-Math.pow(.5,fadeK(c.foc))*H2))<7)zone='foc';else if(chlFz(x,y,G,fi,1))zone='fi';else if(chlFz(x,y,G,fo,-1))zone='fo';else if(!c.notes&&G.bh>=24&&Math.abs(x-G.x-G.w/2)<7&&Math.abs(y-gy)<7)zone='gain'}
+      const bt2=G.y+G.h,H2=bt2-G.by,fiW=(c.fi||0)*V.ppb,foW=(c.fo||0)*V.ppb;if(fiW>14&&Math.hypot(x-(G.x+fiW*.5),y-(bt2-Math.pow(.5,fadeK(c.fic))*H2))<7)zone='fic';else if(foW>14&&Math.hypot(x-(G.x+G.w-foW*.5),y-(bt2-Math.pow(.5,fadeK(c.foc))*H2))<7)zone='foc';else if(chlFz(x,y,G,fi,1))zone='fi';else if(chlFz(x,y,G,fo,-1))zone='fo';else if(!c.notes&&G.bh>=24&&Math.abs(y-gy)<7&&(Math.abs(x-G.x-G.w/2)<7||(c.gain&&x>G.x+G.w/2&&x<G.x+G.w/2+54)/* task DCR: the dB readout is part of the handle */))zone='gain'}
     if(zone==='move'&&c.warp&&c.warp.on&&!c.notes&&G.bh>=24&&y>=G.by+G.bh-14){const q=warpMarkerAt(c,G,x);zone=q>=0?'wm':'wstrip';pt=q>=0?q:null}
     if(zone==='move'&&G.w>=30&&G.h>=16&&G.x+G.w-x<10&&y-G.y<10&&(G.x+G.w-x)+(y-G.y)<10)zone='loopn'/* task FT-S2: the corner notch */;
     if(zone==='move'){if(x-G.x<6&&G.w>18)zone='resl';else if(G.x+G.w-x<7&&G.w>14)zone='res'}
@@ -68197,6 +68197,29 @@ function wgDeco(g){const c=WZ.c;if(!wgOn()||!c.warp||!c.warp.pts)return;const P=
 if(window.WZ_HOOKS)Object.assign(window.WZ_HOOKS,{enter:wzEnter,leave:wzLeave,apply:wzApply,sug:c=>wzSug(c||WZ.c)});
 window.WG_HOOKS={link:(c,L)=>{const n=wgLink(c,L);if(n&&WZ.on)wgAfter();return n},unlink:wgUnlink,toggle:wgToggle,star:wgStar,members:c=>wgMembers(c||WZ.c),hits:c=>wgHits(c||WZ.c),on:wgOn,derive:wgDerive};
 /* ===== end task WG ===== */
+/* task DCR (13 Dec 2026, Ilja): double-click puts a value back to its default, everywhere. One shared helper, so every new value
+   readout only needs to call DCR.reset. Already covered before this task: every [data-c] knob/fader/slider (CT, line "dblclick ... C.spec.d"),
+   Mixer settings sliders (data-mxs), balance, EQ gain/band, Orbit dials, Proxima, LFO handles, Capture, Map height, panel dividers.
+   Added here: clip gain handle AND its dB readout (to 0 dB), fade lengths (to 0), fade curves (to straight), static sliders with a
+   data-d (or the Voice windows' authored value). A reset is one undo step and a double-click never nudges first: the click's own
+   drag change and undo steps are rolled back, then the reset is pushed once. */
+const DCR={u:null,n:0};
+DCR.reset=function(fn){pushUndo();fn();changed(false);DCR.n++};
+DCR.fadeKeys=['gain','fi','fo','fic','foc'];
+arr.addEventListener('pointerdown',e=>{try{const{x,y}=arrPt(e);if(y<AY||x<X0)return;const H=arrHit(x,y);if(!H.c||H.c.notes||DCR.fadeKeys.indexOf(H.zone)<0)return;const now=performance.now(),u=DCR.u;
+  if(u&&u.id===H.c.id&&now-u.t<700)return;/* the second click of a double-click keeps the first click's snapshot */
+  const s={};for(const k of DCR.fadeKeys)s[k]=H.c[k];DCR.u={id:H.c.id,t:now,len:UNDO.length,s}}catch(er){}},true);
+arr.addEventListener('dblclick',e=>{try{const{x,y}=arrPt(e);if(y<AY||x<X0)return;const H=arrHit(x,y);if(!H.c||H.c.notes)return;const z=H.zone,c=H.c;
+  const key=z==='gain'?'gain':z==='fi'?'fi':z==='fo'?'fo':z==='fic'?'fic':z==='foc'?'foc':null;if(!key)return;
+  e.stopImmediatePropagation();e.preventDefault();
+  const u=DCR.u;if(u&&u.id===c.id&&performance.now()-u.t<900){for(const k of DCR.fadeKeys)c[k]=u.s[k];while(UNDO.length>u.len)UNDO.pop()}DCR.u=null;
+  if(!(c[key]))return;/* already at the default: nothing to push */
+  DCR.reset(()=>{c[key]=0})}catch(er){console.error('DCR clip',er)}},true);
+/* sliders: data-d is the default; the Voice windows' sliders are authored with it as their value attribute */
+document.addEventListener('dblclick',e=>{const i=e.target;if(!i||i.type!=='range'||i.closest('[data-c]'))return;let d=i.dataset.d;if(d==null&&i.closest('#vxWin,#vaiWin'))d=i.defaultValue;if(d==null||d==='')return;if(i.value===String(d))return;
+  i.value=d;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));DCR.n++},true);
+window.DCR_HOOKS={reset:DCR.reset,count:()=>DCR.n};
+/* ===== end task DCR ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
