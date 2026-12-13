@@ -8952,7 +8952,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.273',BUILD='13 December 2026';
+const VERSION='1.274',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -12859,7 +12859,7 @@ const FEELCSS=`#feelP{position:absolute;right:10px;top:44px;z-index:30;width:380
 /* ===== task PQZ (Ilja, 13 Dec 2026): Quantize in the piano roll. One settings object (UI.pqz) used by the Quantize tab of the Feel panel,
    the Q key and the notes' right-click menu. Works on the selected notes, or on all notes when none is selected. The panel previews live
    without an undo step; Quantize restores, takes ONE undo step and applies. Nothing runs unless the user acts (no loop, no timer). ===== */
-const PQZ={pv:null,o:Object.assign({g:0,mod:'s',str:100,sw:50,st:true,en:false,ln:false,rg:0,ob:0,ch:true,pk:100,src:'grid',gv:1,tk:'',au:false,rec:false},UI.pqz||{})};if(typeof PQZ.o.pk==='boolean')PQZ.o.pk=PQZ.o.pk?0:100;/* task PQZ 4: the pocket is a slider */
+const PQZ={pv:null,o:Object.assign({g:0,mod:'s',str:100,sw:50,st:true,en:false,ln:false,rg:0,ob:0,ch:true,kf:0,src:'grid',gv:1,tk:'',au:false,rec:false},UI.pqz||{})};delete PQZ.o.pk;/* task PQZ 7: Keep feel (kf) replaced Pocket to grid */
 const PQZM={s:[1,''],t:[2/3,' triplet'],d:[1.5,' dotted'],5:[4/5,' quintuplet'],7:[4/7,' septuplet']},PQZG=[[4,'1/1'],[2,'1/2'],[1,'1/4'],[.5,'1/8'],[.25,'1/16'],[.125,'1/32'],[.0625,'1/64']];
 function pqzGrid(){const O=PQZ.o;return O.g?O.g*(PQZM[O.mod]||PQZM.s)[0]:(PR.snap||.25)}
 function pqzName(){const O=PQZ.o;if(!O.g){const q=PR.snap||.25,f=SNAPS.find(x=>Math.abs(x[1]-q)<1e-6);return f?f[0].replace(' (beat)',''):'1/16'}return'1/'+Math.round(4/O.g)+(PQZM[O.mod]||PQZM.s)[1]}
@@ -12890,7 +12890,7 @@ function pqzSrcName(){const O=PQZ.o;if(O.src==='groove'){const L=feelGrooves();r
 function pqzPocket(G,near){if(!G.length)return 0;let a=0;for(const x of G)a+=x.b-near(x.b);return a/G.length}
 /* task PQZ 4: the plan = per group of notes the full way to its target (df) and the part of it the settings apply (d). pqzDo moves the
    notes by d; the pocket view draws df, so the user sees where the sliders lead before moving them. */
-function pqzPlan(ns){const O=PQZ.o,g=pqzGrid(),k=O.str/100,G=pqzGroups(ns),near=pqzFn(G.map(x=>x.b)),pk=pqzPocket(G,near)*(1-O.pk/100),out=[];let strums=0;
+function pqzPlan(ns){const O=PQZ.o,g=pqzGrid(),k=O.str/100,G=pqzGroups(ns),near=pqzFn(G.map(x=>x.b)),pk=pqzPocket(G,near)*(O.kf/100),out=[];let strums=0;
   for(const x of G){if(x.ns.length>1&&x.last-x.b>.004*S.bpm/60)strums++;const t=near(x.b-pk),r=((t%1)+1)%1,w=r<1e-3||r>1-1e-3?0:Math.abs(r-.5)<1e-3?.5:1,df=t+pk-x.b,skip=Math.abs(t-(x.b-pk))<O.rg/100*g/2-1e-9;out.push({x,df,skip,d:skip?0:df*k*(1-O.ob/100*w)})}
   PQZ.strums=strums;return out}
 function pqzDo(ns){const O=PQZ.o,g=pqzGrid(),k=O.str/100,mn=1/64;
@@ -12925,7 +12925,7 @@ function pqzHTML(){const O=PQZ.o,T=pqzTargets(),cnt=T?T.ns.length:0,tgt=T?(T.som
     ${sl('str','Strength',0,100,O.str,FIC.push,'100% puts notes exactly on the grid; less moves them only part of the way and keeps some of the feel')}${sl('sw','Swing',50,75,O.sw,FIC.clk,'50% is straight. Higher delays every second grid step; 67% is a triplet shuffle')}
     ${au?`<div class="pqck">${ck('au','Straight or triplet by itself','Per beat, picks the straight or the triplet grid, whichever fits what was played. Off while swing is used')}</div>`:''}<div class="pqck">${ck('st','Starts','Move note starts to the grid; the length stays')}${ck('en','Ends','Move note ends to the grid')}${ck('ln','Lengths','Round note lengths to whole grid steps')}</div>
     <div class="pqh">Keep the feel</div>
-    ${sl('rg','Leave close notes',0,90,O.rg,FIC.len,'Notes that are already this close to the grid stay as played; only the ones further off are fixed. 0% fixes every note, 50% only notes more than a quarter of a grid step off')}${sl('ob','Looser off-beats',0,100,O.ob,FIC.vel,'Notes on the beat stay fully tight; notes between the beats get less strength, so the part breathes like a player')}${sl('pk','Pocket to grid',0,100,O.pk,FIC.clk,'How much of your average early or late feel is pulled onto the grid. 0% keeps your pocket and only removes the scatter around it; 100% puts everything on the grid')}
+    ${sl('rg','Non-quantize',0,90,O.rg,FIC.len,'Notes that are already this close to the grid are not moved; only the ones further off are fixed. 0% fixes every note, 50% only notes more than a quarter of a grid step off')}${sl('ob','Looser off-beats',0,100,O.ob,FIC.vel,'Notes on the beat stay fully tight; notes between the beats get less strength, so the part breathes like a player')}${sl('kf','Keep feel',0,100,O.kf,FIC.clk,'0% puts the notes on the grid. Higher keeps that much of how early or late you play overall (your pocket) and only takes out the wobble around it; 100% keeps your whole feel')}
     <div class="pqck">${ck('ch','Keep strums and chords together','Strums are found by themselves: notes played almost at the same time move as one, so a strummed chord, a flam or a roll keeps its spread')}${ck('rec','Quantize while recording','New recordings land quantized with these settings. The played timing is remembered, so Back to played still works')}</div>
     <div class="fact"><small>${PQZ.strums&&O.ch&&O.st?`<b class="pqst">${PQZ.strums} strum${PQZ.strums===1?'':'s'} found, kept together.</b> `:''}Applies to ${tgt}${st?' · '+(st.off?st.off+' off '+(O.src==='grid'?'the '+esc(pqzName())+' grid':esc(pqzSrcName()))+', furthest '+st.ms+' ms':'all on '+(O.src==='grid'?'the '+esc(pqzName())+' grid':esc(pqzSrcName())))+(st.off&&cnt>1?' · played '+(st.avg?Math.abs(st.avg)+' ms '+(st.avg>0?'late':'early'):'on the beat')+' on average, scatter '+st.sc+' ms':''):''}. The dashed boxes show where each note lands at full strength (orange = played late, blue = early). Q quantizes from anywhere in the piano roll.</small><button data-pq="played"${st&&st.pl?'':' disabled'} title="Puts the notes back where they were played or drawn before they were quantized${st&&st.pl?' ('+st.pl+' remembered)':''}">Back to played</button><button data-pq="cancel">Undo preview</button><button class="pri" data-pq="go">Quantize</button></div>`}
 function pqzSave(){UI.pqz={...PQZ.o};saveUI()}
@@ -64009,14 +64009,14 @@ function pqpApply(){const k=pqpClip();if(!k){toast('Select a MIDI clip or open i
 function pqpGrids(){const L=[[0,'s']];for(const m of['s','t','d'])for(const[g] of PQZG)L.push([g,m]);return L}
 function pqpTo(){const L=[['grid','','Grid']];feelGrooves().forEach((g,i)=>L.push(['groove',i,g[0]]));for(const t of pqzTracks())L.push(['track',t.id,t.name]);return L}
 function pqpDisp(d){const O=PQZ.o,k=pqpClip(),T=pqpTo(),ti=Math.max(0,T.findIndex(x=>x[0]===O.src&&(x[0]==='grid'||x[1]===(x[0]==='groove'?O.gv:O.tk)))),G=pqpGrids(),gi=Math.max(0,G.findIndex(x=>x[0]===O.g&&(!x[0]||x[1]===O.mod)));
-  p1Line(d,0,p1Cell8(['Live','Grid','Strength','Swing','Pocket','OffBeats','To','Record']));const lq=k&&k.o.c.lq||0;
-  p1Line(d,1,p1Cell8([k?(lq?lq+'%':'Off'):'-',(O.g?'':'Snp ')+pqzName().replace(' triplet','T').replace(' dotted','.'),O.str+'%',O.sw+'%',O.pk+'%',O.ob+'%',T[ti][2],O.rec?'On':'Off'].map(x=>p1Short(x,8))));
-  p1Line(d,2,p1Cell8([p1Bar(lq/100),p1Bar(gi/(G.length-1)),p1Bar(O.str/100),p1Bar((O.sw-50)/25),p1Bar(O.pk/100),p1Bar(O.ob/100),p1Bar(T.length>1?ti/(T.length-1):0),p1Bar(O.rec?1:0)]));
+  p1Line(d,0,p1Cell8(['Live','Grid','Strength','Swing','KeepFeel','OffBeats','To','Record']));const lq=k&&k.o.c.lq||0;
+  p1Line(d,1,p1Cell8([k?(lq?lq+'%':'Off'):'-',(O.g?'':'Snp ')+pqzName().replace(' triplet','T').replace(' dotted','.'),O.str+'%',O.sw+'%',O.kf+'%',O.ob+'%',T[ti][2],O.rec?'On':'Off'].map(x=>p1Short(x,8))));
+  p1Line(d,2,p1Cell8([p1Bar(lq/100),p1Bar(gi/(G.length-1)),p1Bar(O.str/100),p1Bar((O.sw-50)/25),p1Bar(O.kf/100),p1Bar(O.ob/100),p1Bar(T.length>1?ti/(T.length-1):0),p1Bar(O.rec?1:0)]));
   p1Line(d,3,p1Cell(['Quantize now','Back to played',k?p1bA(k.o.c.name||k.o.t.name):'No MIDI clip','Record Q: '+(O.rec?'On':'Off')]))}
 function pqpEnc(d,i,raw){const dl=raw<64?raw:raw-128;if(!dl)return;const O=PQZ.o,st=()=>{PQP.acc[i]=(PQP.acc[i]||0)+dl;if(Math.abs(PQP.acc[i])<3)return 0;const q=Math.sign(PQP.acc[i]);PQP.acc[i]=0;return q},num=(k,a,b)=>{O[k]=clamp(Math.round(O[k]+dl),a,b)};
   if(i===0){const k=pqpClip();if(k)pqlSet(k.o,(k.o.c.lq||0)+dl)}
   else if(i===1){const q=st();if(q){const G=pqpGrids(),j=Math.max(0,G.findIndex(x=>x[0]===O.g&&(!x[0]||x[1]===O.mod))),n=G[clamp(j+q,0,G.length-1)];O.g=n[0];O.mod=n[1]}}
-  else if(i===2)num('str',0,100);else if(i===3)num('sw',50,75);else if(i===4)num('pk',0,100);else if(i===5)num('ob',0,100);
+  else if(i===2)num('str',0,100);else if(i===3)num('sw',50,75);else if(i===4)num('kf',0,100);else if(i===5)num('ob',0,100);
   else if(i===6){const q=st();if(q){const T=pqpTo(),j=Math.max(0,T.findIndex(x=>x[0]===O.src&&(x[0]==='grid'||x[1]===(x[0]==='groove'?O.gv:O.tk)))),n=T[clamp(j+q,0,T.length-1)];O.src=n[0];if(n[0]==='groove')O.gv=n[1];if(n[0]==='track')O.tk=n[1]}}
   else if(i===7){const q=st();if(q)O.rec=q>0}
   PQZ.vs=null;dirty=true;if($('#feelP')&&FEEL.tab==='quant'){pqzRestore();feelDraw()}p1Disp(d)}
@@ -64053,7 +64053,7 @@ function pqpPage(d,on){PQP.h=on?{d}:null;PQP.acc=[];PQL.u=false;P1M.sent={};try{
       if(c===0xB0&&on&&(PRP.MODE.includes(n)||n===PRP.CC||n===P1.CC.scales)){const arp=n===PRP.CC&&PRP.on&&PRP.d===d&&PRP.pg;PQP.h=null;P1M.sent={};try{p1Btns(d)}catch(er){}if(arp){p1Disp(d);return}const r=_m.apply(this,arguments);try{p1Disp(d)}catch(er){}return r}}
     return _m.apply(this,arguments)}}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{const w=CTL.host&&CTL.host.querySelector('.p1set'),h=w&&w.querySelector('.p1help');
-  if(h&&!h.dataset.pqp){h.dataset.pqp=1;h.textContent+=' Quantize: a press turns the quantize page on (again turns it off); the buttons under the screen quantize now, go back to the played timing or switch record quantize, and the knobs set the live amount of the clip, grid, strength, swing, pocket, off-beats, leave close notes, what to quantize to and record quantize; Shift + Quantize switches quantize while recording.'}}catch(e){}return r}}
+  if(h&&!h.dataset.pqp){h.dataset.pqp=1;h.textContent+=' Quantize: a press turns the quantize page on (again turns it off); the buttons under the screen quantize now, go back to the played timing or switch record quantize, and the knobs set the live amount of the clip, grid, strength, swing, keep feel, off-beats, leave close notes, what to quantize to and record quantize; Shift + Quantize switches quantize while recording.'}}catch(e){}return r}}
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}

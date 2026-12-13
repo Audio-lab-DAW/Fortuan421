@@ -15,7 +15,7 @@ with sync_playwright() as p:
     R=lambda c:pg.evaluate("c=>AudioLab.run(c)",c); J=lambda c:json.loads(R("JSON.stringify("+c+")"))
     R("openDemoFractals()"); pg.wait_for_timeout(3000)
     def setup(starts):
-        R("(()=>{const t=S.tracks.find(t=>t.kind==='inst'&&t.clips.some(c=>c.notes)),c=t.clips.find(c=>c.notes);c.off=0;S.bpm=120;c.notes="+json.dumps([{'p':60+i,'s':s,'l':.3,'v':.8} for i,s in enumerate(starts)])+";openPR(t,c);PR.snap=.25;Object.assign(PQZ.o,{g:0,mod:'s',str:100,sw:50,st:true,en:false,ln:false,rg:0,ob:0,ch:false,pk:100})})()")
+        R("(()=>{const t=S.tracks.find(t=>t.kind==='inst'&&t.clips.some(c=>c.notes)),c=t.clips.find(c=>c.notes);c.off=0;S.bpm=120;c.notes="+json.dumps([{'p':60+i,'s':s,'l':.3,'v':.8} for i,s in enumerate(starts)])+";openPR(t,c);PR.snap=.25;Object.assign(PQZ.o,{g:0,mod:'s',str:100,sw:50,st:true,en:false,ln:false,rg:0,ob:0,ch:false,kf:0})})()")
     N=lambda:[round(x,4) for x in J("prClip().c.notes.map(n=>n.s)")]
     # leave close notes: 50% = only notes more than g/4 = .0625 off move
     setup([.03,.1,.52]); R("PQZ.o.rg=50;pqzApply()"); assert N()==[.03,0,.52],N()
@@ -26,7 +26,7 @@ with sync_playwright() as p:
     # chords together: a strum .0, .02, .04 (40 ms at 120) around beat 1 keeps its spread
     setup([1.02,1.04,1.06]); R("PQZ.o.ch=true;pqzApply()"); assert N()==[1,1.02,1.04],N()
     # keep my pocket: all 0.04 late with +-0.01 scatter -> scatter gone, 0.04 kept
-    setup([.03,.54,1.05,1.54]); R("PQZ.o.pk=0;pqzApply()"); assert N()==[.04,.54,1.04,1.54],N()
+    setup([.03,.54,1.05,1.54]); R("PQZ.o.kf=100;pqzApply()"); assert N()==[.04,.54,1.04,1.54],N()
     # looser off-beats 100%: on the beat fully tight, 1/8 half, 1/16 not at all
     setup([.04,.54,.79]); R("PQZ.o.ob=100;pqzApply()"); assert N()==[0,.52,.79],N()
     # panel: Back to played button and one undo step for a preview + Quantize
