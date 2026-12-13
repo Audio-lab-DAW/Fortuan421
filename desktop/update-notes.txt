@@ -11,3 +11,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.248: Windows: the app now finds 421Thalamus, so instruments, meters and sound work (it stayed silent before).
 1.250: Windows: full screen hides the menu bar, so it is real full screen.
 v1.251 Arrangement: dragging the edge or corner of a Ctrl right-drag selection only resizes the box (time and tracks); clips no longer move or stretch.
+v1.253 Devices: a picture that fills its device (Square lead and the other basic instruments, drums, kick) no longer makes the device slowly grow wider.

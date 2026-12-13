@@ -8935,7 +8935,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.252',BUILD='13 December 2026';
+const VERSION='1.253',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -30458,7 +30458,7 @@ function dvStartApply(){if(!DV2.q.length)return;const q=DV2.q,n=DV2.n;DV2.q=[];D
 /* the picked rail-open devices: controls that sat in the picture go onto the rail, the picture fills its box */
 function dvPre(D,t){const own=dvOwnOf(D,t);if(!own)return;const ty=dvType(D,own);if(!DVFILL.has(ty))return;
   /* a picture never gets narrower than it is: it only grows into the room the frame gives it */
-  /* task LT H15 K2: widths read by dvFrameAll before any device was written */const lp=D._ltPre;D._ltPre=null;for(const el of D.querySelectorAll(':scope>.devb>.dfv>canvas,:scope>.devb>.dfv>.pzc')){const w=lp&&lp.cv.has(el)?lp.cv.get(el):el.offsetWidth;if(w)el.style.minWidth=w+'px'}
+  /* task LT H15 K2: widths read by dvFrameAll before any device was written */const lp=D._ltPre;D._ltPre=null;for(const el of D.querySelectorAll(':scope>.devb>.dfv>canvas,:scope>.devb>.dfv>.pzc')){const w=lp&&lp.cv.has(el)?lp.cv.get(el):el.offsetWidth;if(w)el.style.minWidth=w+'px';/* the picture's shape is fixed here, before its first drawing: the drawing resizes the backing store (canvas.width/height, rounded device pixels), and an auto-width canvas turns that size back into layout width, so each refit could add a little and the device crept wider and wider */if(el.tagName==='CANVAS'&&el.width>0&&el.height>0&&!el.style.aspectRatio)el.style.aspectRatio=el.width+' / '+el.height}
   D._dvw0=lp?lp.w:D.offsetWidth;
   D.classList.add('dvfill');
   const B=D.querySelector(':scope>.devb'),S=B&&B.querySelector(':scope>.dfs'),ks=B&&B.querySelector(':scope>.dfv>.kside');
