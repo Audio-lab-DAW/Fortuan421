@@ -30,11 +30,17 @@ with sync_playwright() as p:
         if SHOT: pg.screenshot(path=SHOT+'/prv-notes-'+v+'.png')
     pg.select_option('#prvSel','n:plain')
     # wave ghost: one render after rest, peaks kept
-    pg.select_option('#prvSel','w:behind'); pg.wait_for_function("()=>AudioLab.run('PRVW.cur')",timeout=30000)
+    pg.click('#prvWvB'); pg.click('#prvWvP [data-prvw=behind]'); assert pg.is_visible('#prvWvP [data-prvwa]'); pg.wait_for_function("()=>AudioLab.run('PRVW.cur')",timeout=30000)
     print('peaks',R("PRVW.pk.length"),R("Math.max(...PRVW.pk).toFixed(2)"))
     if SHOT: pg.screenshot(path=SHOT+'/prv-wave-behind.png')
     k=R("PRVW.key"); R("dirty=true"); pg.wait_for_timeout(800); assert R("PRVW.key")==k  # no re-render without a change
-    pg.select_option('#prvSel','w:in'); pg.wait_for_timeout(300); R("PR.rh=22;dirty=true"); pg.wait_for_timeout(300)
+    pg.fill('#prvWvP [data-prvwa]','30'); assert abs(R("UI.prvWa")-.3)<1e-6
+    if SHOT: pg.screenshot(path=SHOT+'/prv-wave-behind30.png')
+    pg.click('#prvWvP [data-prvw=each]'); pg.wait_for_timeout(300); assert R("UI.prvW")=='each'
+    if SHOT: pg.screenshot(path=SHOT+'/prv-wave-each.png')
+    pg.click('#prvWvP [data-prvw=in]'); pg.wait_for_timeout(300); assert not pg.is_visible('#prvWvP [data-prvwa]')
+    pg.mouse.click(900,80); pg.wait_for_timeout(150); assert not pg.is_visible('#prvWvP')
+    R("PR.rh=22;PR.y=(127-72)*22;dirty=true"); pg.wait_for_timeout(300)
     if SHOT: pg.screenshot(path=SHOT+'/prv-wave-in.png')
     # task PRV 2: the arrow hides the lane, the floating Velocity button brings it back
     pg.click('#prvHideB'); pg.wait_for_timeout(200); assert R("UI.prvHide")==True and R("VELH")==0 and pg.is_visible('#prvShowB') and not pg.is_visible('#prvSel')
