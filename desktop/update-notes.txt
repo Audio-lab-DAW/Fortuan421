@@ -27,3 +27,4 @@ v1.263 Updates: the app now finds a new app build (shell or 421Thalamus engine) 
 v1.264 Capture button: no flash, no pulse or glow, no numbers; it only shows the MIDI passing by (history and capture unchanged).
 v1.265 Windows: windowless app: no title bar or menu bar; the window buttons sit at the right end of the top row in the app's colours, the top row drags the window, Alt opens the menu, full screen shows nothing of the window.
 v1.267 Piano roll: Quantize button and panel (grid, strength, swing, starts/ends/lengths, live preview; Q quantizes, Shift+Q opens it); right-drag selects notes with a box; right-click notes for quantize, velocity, length, transpose, mute, duplicate, delete.
+v1.269 Piano roll Quantize, keep the feel: leave close notes, looser off-beats, chords together, keep my pocket, and Back to played (quantize always works from the played timing).
