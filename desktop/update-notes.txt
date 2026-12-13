@@ -32,3 +32,4 @@ v1.337 Audio Clip device: Reverse and the play-while-rendering copy also work on
 v1.338 Pitch Editor for audio clips: select an audio clip, Find the notes, then drag each sung or played note up or down to retune it; Snap to scale (the piano roll's key), Flatten drift, Vibrato, Formant and Gain per note, split and join notes, a large window. Rendered once, so playback costs nothing.
 v1.339 Archive a track instead of deleting it: Archive in the delete pop-up and the track menu; the Archive button in the clip dock brings it back.
 v1.340 Warp view: pick several markers (Ctrl/Cmd-click, drag on a rail) to delete or move together; Find hits has a sensitivity slider and shows quiet suggestions to double-click; the playhead jumps to the clip; Shift-drag between markers slides that piece.
+v1.341 Windows with buttons (delete, archive, close, Settings...) always stay fully on screen and can be moved by grabbing them; the delete pop-up sits beside its track.

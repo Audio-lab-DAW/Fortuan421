@@ -9097,7 +9097,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.340',BUILD='13 December 2026';
+const VERSION='1.341',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -39911,12 +39911,49 @@ function uvEfCheck(){if(!uvEwOpen()){UVEF.c=UVEF.t=undefined;return}if(UVEF.c===
 /* task DNR: delete-track question sits next to the track just clicked (compact), centred when it was selected a while ago */
 const DNR={id:null,t:0};
 document.addEventListener('pointerdown',e=>{const h=e.target.closest&&e.target.closest('#hdrin .hdr[data-id],#mixWin .mx[data-id]');if(h){DNR.id=h.dataset.id;DNR.t=performance.now()}},true);
-function dnrNear(t){if(!t||DNR.id!==t.id||performance.now()-DNR.t>10000)return null;const el=document.querySelector('#hdrin .hdr[data-id="'+t.id+'"]')||document.querySelector('#mixWin .mx[data-id="'+t.id+'"]');if(!el)return null;const r=el.getBoundingClientRect();return r.width&&r.bottom>0&&r.top<innerHeight?el:null}
-function cdPlace(m,el){const sh=m.querySelector('.sheet');if(!sh)return;const r=el.getBoundingClientRect(),w=sh.offsetWidth,h=sh.offsetHeight,M=8;let x=r.right+M;if(x+w>innerWidth-M)x=r.left-M-w;if(x<M)x=Math.max(M,Math.min(innerWidth-w-M,r.left+(r.width-w)/2));const y=Math.max(M,Math.min(innerHeight-h-M,r.top+r.height/2-h/2));sh.style.left=x+'px';sh.style.top=y+'px'}
+function dnrNear(t){if(!t)return null;const el=document.querySelector('#hdrin .hdr[data-id="'+t.id+'"]')||document.querySelector('#mixWin .mx[data-id="'+t.id+'"]');if(!el)return null;const r=el.getBoundingClientRect();return r.width&&r.bottom>0&&r.top<innerHeight?el:null}
+function cdPlace(m,el){const sh=m.querySelector('.sheet');if(!sh)return;sh.style.left='0px';sh.style.top='0px';sh.style.translate='';const r=el.getBoundingClientRect(),s0=sh.getBoundingClientRect(),w=s0.width,h=s0.height,M=8;let x=r.right+M;if(x+w>innerWidth-M)x=r.left-M-w;if(x<M)x=Math.max(M,Math.min(innerWidth-w-M,r.left+(r.width-w)/2));const y=Math.max(M,Math.min(innerHeight-h-M,r.top+r.height/2-h/2)),k=mvwK(sh);sh.style.translate=((x-s0.left)/k).toFixed(1)+'px '+((y-s0.top)/k).toFixed(1)+'px'}
 function askChoice(title,text,btns,icon,opt){return new Promise(res=>{ovOpenerSave();const m=$('#cdlg');$('#cdT').textContent=title;$('#cdP').textContent=text;$('#cdI').innerHTML=icon||'';$('#cdI').hidden=!icon;$('#cdI').classList.toggle('del',/M4 7h16/.test(icon||''));
   $('#cdB').innerHTML=btns.map((b,i)=>`<button data-i="${i}" class="${b.cls||''}">${esc(b.label)}</button>`).join('');m.hidden=false;m.classList.toggle('cdn',!!(opt&&opt.near));if(opt&&opt.near)cdPlace(m,opt.near);if(!m.querySelector('.ovkh'))$('#cdB').insertAdjacentHTML('afterend','<div class="ovkh cdk"></div>');m.querySelector('.cdk').textContent='Esc cancel · ↵ '+((btns.find(b=>/pri/.test(b.cls||''))||btns[0]).label);
-  const done=v=>{m.hidden=true;m.classList.remove('cdn');{const sh=m.querySelector('.sheet');if(sh){sh.style.left=sh.style.top=''}}ovOpenerBack();m.onclick=null;document.removeEventListener('keydown',kd,true);res(v)},kd=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();done(null)}};document.addEventListener('keydown',kd,true);
+  const done=v=>{m.hidden=true;m.classList.remove('cdn');{const sh=m.querySelector('.sheet');if(sh){sh.style.left=sh.style.top='';sh.style.translate=''}}ovOpenerBack();m.onclick=null;document.removeEventListener('keydown',kd,true);res(v)},kd=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();done(null)}};document.addEventListener('keydown',kd,true);
   m.onclick=e=>{const b=e.target.closest('[data-i]');if(b)done(btns[+b.dataset.i].v);else if(e.target===m)done(null)};setTimeout(()=>{const f=$('#cdB').querySelector('.pri')||$('#cdB button');f&&f.focus()},20)})}
+/* ===== task MVW (Ilja, 13 Dec 2026): windows with buttons you must press stay fully on screen, and windows move when you grab them =====
+   One shared helper. Work happens only when a window opens, is resized, is dragged or the browser window is resized: no loop, no timer.
+   Dialogs and sheets (.modal>.sheet) move with CSS `translate`; floating windows (.fwin) keep their own left/top and are only brought back inside. */
+const MVW={M:8,win:'.modal:not([hidden])>.sheet,#capPop,#cpuPop:not([hidden])',drag:null,moved:false,skip:'button,input,select,textarea,a,canvas,label,summary,[contenteditable],[data-nodrag],.rzh,.seg,[role=slider],[role=button],[role=menuitem],[role=option],[role=tab]'};
+function mvwK(el){const w=el.offsetWidth;return w?el.getBoundingClientRect().width/w||1:1}/* css zoom of the window and the page: shown size over layout size */
+function mvwTr(el){const a=(el.style.translate||'').split(' ').map(parseFloat);return[a[0]||0,a[1]||0]}
+function mvwDelta(r,M){const vw=innerWidth,vh=innerHeight;let dx=0,dy=0;
+  if(r.width+2*M>=vw)dx=M-r.left;else if(r.left<M)dx=M-r.left;else if(r.right>vw-M)dx=vw-M-r.right;
+  if(r.height+2*M>=vh)dy=M-r.top;else if(r.top<M)dy=M-r.top;else if(r.bottom>vh-M)dy=vh-M-r.bottom;return[dx,dy]}
+/* a sheet fully inside the browser window (translate only) */
+function mvwFit(el,M){if(!el||el.hidden)return;const r=el.getBoundingClientRect();if(!r.width||!r.height)return;const[dx,dy]=mvwDelta(r,M==null?MVW.M:M);if(Math.abs(dx)<.5&&Math.abs(dy)<.5)return;const k=mvwK(el),t=mvwTr(el);el.style.translate=(t[0]+dx/k).toFixed(1)+'px '+(t[1]+dy/k).toFixed(1)+'px';el._mvw=1}
+/* a floating window that sits by left/top (.fwin): the same, by moving left/top. Saved places stay saved. */
+function mvwFitPos(el){if(!el||el.hidden)return;const r=el.getBoundingClientRect();if(!r.width||!r.height)return;const[dx,dy]=mvwDelta(r,0);if(Math.abs(dx)<.5&&Math.abs(dy)<.5)return;const k=mvwK(el);el.style.left=(el.offsetLeft+dx/k)+'px';el.style.top=(el.offsetTop+dy/k)+'px'}
+const MVWPOS='.fwin:not(#mixWin):not(#devWin)';
+function mvwFitAll(){for(const m of document.querySelectorAll(MVW.win))if(!MVW.drag)mvwFit(m);for(const w of document.querySelectorAll(MVWPOS))if(!w.hidden&&w.offsetWidth)mvwFitPos(w)}
+/* drag any sheet by its body (not by buttons, fields, lists you click, or handles) */
+document.addEventListener('pointerdown',e=>{if(e.button||e.pointerType==='touch'&&false)return;const sh=e.target.closest&&e.target.closest(MVW.win);if(!sh)return;const t=e.target;
+  if(t.closest(MVW.skip))return;const r0=sh.getBoundingClientRect();if(e.clientX>r0.left+sh.clientWidth*mvwK(sh)||e.clientY>r0.top+sh.clientHeight*mvwK(sh))return;/* scrollbar or edge */
+  const cu=getComputedStyle(t).cursor;if(cu!=='auto'&&cu!=='default'&&cu!=='move'&&cu!=='grab')return;
+  MVW.drag={sh,x0:e.clientX,y0:e.clientY,r:r0,t:mvwTr(sh),k:mvwK(sh),on:false,pid:e.pointerId}},true);
+document.addEventListener('pointermove',e=>{const d=MVW.drag;if(!d||e.pointerId!==d.pid)return;let dx=e.clientX-d.x0,dy=e.clientY-d.y0;
+  if(!d.on){if(Math.abs(dx)+Math.abs(dy)<5)return;d.on=true;try{d.sh.setPointerCapture(e.pointerId)}catch(x){}d.sh.classList.add('mvwd');getSelection&&getSelection().removeAllRanges()}
+  const M=MVW.M,r=d.r,vw=innerWidth,vh=innerHeight;dx=Math.max(M-r.left,Math.min(vw-M-r.right,dx));dy=Math.max(M-r.top,Math.min(vh-M-r.bottom,dy));if(r.width+2*M>=vw)dx=0;if(r.height+2*M>=vh)dy=0;
+  d.sh.style.translate=(d.t[0]+dx/d.k).toFixed(1)+'px '+(d.t[1]+dy/d.k).toFixed(1)+'px';d.sh._mvw=1;e.preventDefault()},true);
+const mvwUp=e=>{const d=MVW.drag;if(!d)return;MVW.drag=null;if(d.on){d.sh.classList.remove('mvwd');try{d.sh.releasePointerCapture(d.pid)}catch(x){}MVW.moved=true;setTimeout(()=>{MVW.moved=false},0)}};
+addEventListener('pointerup',mvwUp,true);addEventListener('pointercancel',mvwUp,true);
+addEventListener('click',e=>{if(MVW.moved){e.stopPropagation();e.preventDefault();MVW.moved=false}},true);/* the click that ends a drag does nothing */
+{const st=document.createElement('style');st.textContent='.modal>.sheet.mvwd{user-select:none;-webkit-user-select:none}.modal>.sheet{cursor:default}';document.head.appendChild(st)}
+/* when a dialog opens: start from its own place (dialogs forget where they were moved), then fit; other sheets keep where you put them */
+{const ro=new ResizeObserver(es=>{for(const x of es)if(!MVW.drag)mvwFit(x.target)}),seen=new WeakSet();
+ const arm=m=>{if(seen.has(m))return;seen.add(m);const sh=m.querySelector(':scope>.sheet');if(!sh)return;ro.observe(sh);
+  new MutationObserver(()=>{if(m.hidden){if(m.id==='cdlg'||m.id==='dlg'||m.id==='np'){sh.style.translate='';sh._mvw=0}}else{if(m.id!=='cdlg')mvwFit(sh);else requestAnimationFrame(()=>mvwFit(sh))}}).observe(m,{attributes:true,attributeFilter:['hidden']})};
+ document.querySelectorAll('.modal').forEach(arm)}
+{let q=0;addEventListener('resize',()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;mvwFitAll()})})}
+/* floating windows: back inside after you let go of the title bar and when they open */
+addEventListener('pointerup',e=>{const w=e.target&&e.target.closest&&e.target.closest(MVWPOS);if(w&&e.target.closest('.fwh'))setTimeout(()=>mvwFitPos(w),30)},true);
+/* ===== end task MVW ===== */
 const ICSAVE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg>',ICDEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
 function savedList(){try{return JSON.parse(localStorage.getItem('audiolab-saved'))||[]}catch(e){return[]}}
 function savedPut(L){try{localStorage.setItem('audiolab-saved',JSON.stringify(L));return true}catch(e){toast('Could not save: browser storage is full.');return false}}

@@ -1,12 +1,12 @@
 {
  "counts": {
   "setInterval": 173,
-  "requestAnimationFrame": 225,
+  "requestAnimationFrame": 227,
   "new canvas": 113,
-  "MutationObserver": 59,
-  "ResizeObserver": 58,
-  "getComputedStyle": 107,
-  "getBoundingClientRect": 480,
+  "MutationObserver": 60,
+  "ResizeObserver": 59,
+  "getComputedStyle": 108,
+  "getBoundingClientRect": 485,
   "box-shadow": 655,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -189,6 +189,17 @@
    "why": "PR CDX: Clip FX renders a clip's effect chain once (idle, offline) so playback costs nothing",
    "diff": {
     "OfflineAudioContext": 1
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "MVW 341: window clamp/drag runs only on open, resize and drag events, no loop",
+   "diff": {
+    "requestAnimationFrame": 2,
+    "MutationObserver": 1,
+    "ResizeObserver": 1,
+    "getComputedStyle": 1,
+    "getBoundingClientRect": 5
    }
   }
  ]
