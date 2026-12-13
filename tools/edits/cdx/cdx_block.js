@@ -44,13 +44,26 @@ async function cdfRender(chs,sr,c,B){await cdxIdle();const d=c.cd,nb=B.buf.lengt
 /* a render that grew (the tail rings past the end of the file) keeps the same beats per sample */
 {const M=CDV.buf,_set=M.set.bind(M);M.set=(k,R)=>{const n=CDX.ext.get(k);if(n&&R&&R.buf&&R.buf.length>n&&!R._cdx){R.full=R.full*R.buf.length/n;R._cdx=1}if(CDX.ext.size>64)CDX.ext.delete(CDX.ext.keys().next().value);return _set(k,R)}}
 /* ---------- gain line on the clips in the arrangement ---------- */
-{const _d=drawClip;drawClip=function(g,t,c,G,w){const r=_d.apply(this,arguments);try{cdgDrawClip(g,t,c,G)}catch(e){}return r}}
+{const _d=drawClip;drawClip=function(g,t,c,G,w){const r=_d.apply(this,arguments);try{cdgDrawClip(g,t,c,G);cdxBadge(g,t,c,G)}catch(e){}return r}}
+{const _dc=drawClipC;drawClipC=function(g,t,c,G,w){const r=_dc.apply(this,arguments);try{cdxTail(g,t,c,G)}catch(e){}return r}}
+/* look (design picks, 13 Dec): badge "FX n" at the right end of the name strip; the tail = dashed clip-colour outline past the clip end,
+   fill fading 30 % -> 4 %, the word "tail". Drawn with the clip (badge, inside the clip cache) and after it (tail, outside the cache). */
+function cdxBadge(g,t,c,G){if(!cdxOn()||c.notes||!(G.top>=9)||G.w<70)return;const n=cdfList(c).filter(f=>f&&f.on&&FXDEF[f.type]).length;if(!n)return;
+  const s='FX '+n,bw=26,bh=10,x=G.x+G.w-bw-4,y=G.y+(G.top-bh)/2+.5;g.save();g.fillStyle='#17130a';g.beginPath();g.roundRect(x,y,bw,bh,3);g.fill();g.fillStyle=t.color||'#8ab4e8';g.font='700 8px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(s,x+bw/2,y+bh/2+.5);g.restore()}
+function cdxTail(g,t,c,G){if(!cdxOn()||c.notes||!c.cd||!(+c.cd.tail>0)||!cdfHas(c)||G.bh<12)return;const tw=c.cd.tail*V.ppb;if(tw<6)return;const ring=+c.cd.ring>0,x=ring?G.x+G.w-tw:G.x+G.w,y=G.by,h=G.bh,col=t.color||'#8ab4e8';
+  const xa=Math.max(x,X0),xb=Math.min(x+tw,X0+arrW);if(xb<=xa)return;g.save();g.beginPath();g.rect(xa,y-1,xb-xa+1,h+2);g.clip();
+  if(!ring){g.fillStyle=col;
+    for(let i=0;i<8;i++){g.globalAlpha=.3-.26*i/7;g.fillRect(x+tw*i/8,y,tw/8+.5,h)}g.globalAlpha=1}
+  g.strokeStyle=col;g.lineWidth=1;g.setLineDash([4,3]);g.beginPath();if(ring){g.moveTo(x+.5,y);g.lineTo(x+.5,y+h)}else{g.moveTo(x,y+.5);g.lineTo(x+tw-.5,y+.5);g.lineTo(x+tw-.5,y+h-.5);g.lineTo(x,y+h-.5)}g.stroke();g.setLineDash([]);
+  if(tw>=26){g.fillStyle=col;g.globalAlpha=.8;g.font='600 8px system-ui,sans-serif';g.textBaseline='top';g.fillText('tail',x+4,y+3)}g.restore()}
 function cdgDrawClip(g,t,c,G){if(!c||c.notes||!cdxOn())return;const gl=c.cd&&c.cd.gl,has=gl&&gl.length;if(!has&&!CDX.edit)return;if(!has&&!(c.id===selC||c.id===hovC))return;
   if(!CDX.edit&&document.body.classList.contains('fxmin'))return;const y0=G.by??G.y,h=G.bh??G.h;if(h<12||G.w<6)return;
   const xa=X0>0?Math.max(G.x,X0):G.x,xb=X0>0?Math.min(G.x+G.w,X0+arrW):G.x+G.w;if(xb<=xa)return;
   const by=b=>y0+(1-cdgN(cdgAt(gl,b)))*h;g.save();g.beginPath();g.rect(G.x,y0,G.w,h);g.clip();
-  g.strokeStyle='#ffd25e';g.globalAlpha=CDX.edit?.95:.8;g.lineWidth=CDX.edit?1.75:1.25;g.beginPath();for(let px=xa;px<=xb+1;px+=2){const y=by(c.off+(px-G.x)/V.ppb);px===xa?g.moveTo(px,y):g.lineTo(px,y)}g.stroke();
-  if(CDX.edit&&has&&(c.id===selC||c.id===hovC||(typeof SELCS!=='undefined'&&SELCS.has(c.id)))){g.globalAlpha=1;g.fillStyle='#ffd25e';for(let i=0;i<gl.length;i++){const p=gl[i],x=G.x+(p.x-c.off)*V.ppb;if(x<xa-5||x>xb+5)continue;g.beginPath();g.arc(x,by(p.x),CDX.drag&&CDX.drag.c===c.id&&CDX.drag.i===i?4.5:3.25,0,7);g.fill()}
+  g.strokeStyle='rgba(255,255,255,.28)';g.lineWidth=1;g.setLineDash([3,4]);g.beginPath();const y0db=Math.round(y0+(1-cdgN(0))*h)+.5;g.moveTo(xa,y0db);g.lineTo(xb,y0db);g.stroke();g.setLineDash([]);
+  g.lineJoin='round';g.beginPath();for(let px=xa;px<=xb+1;px+=2){const y=by(c.off+(px-G.x)/V.ppb);px===xa?g.moveTo(px,y):g.lineTo(px,y)}
+  g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=3.5;g.stroke();g.strokeStyle='#fff';g.lineWidth=1.6;g.stroke();
+  if(CDX.edit&&has&&(c.id===selC||c.id===hovC||(typeof SELCS!=='undefined'&&SELCS.has(c.id)))){g.globalAlpha=1;g.fillStyle='#fff';for(let i=0;i<gl.length;i++){const p=gl[i],x=G.x+(p.x-c.off)*V.ppb;if(x<xa-5||x>xb+5)continue;const sel=CDX.drag&&CDX.drag.c===c.id&&CDX.drag.i===i;g.fillStyle='#fff';g.beginPath();g.arc(x,by(p.x),sel?5:3.2,0,7);g.fill();if(sel){g.fillStyle='#17130a';g.beginPath();g.arc(x,by(p.x),2,0,7);g.fill()}}
     const D=CDX.drag;if(D&&D.c===c.id&&gl[D.i]){const p=gl[D.i],x=G.x+(p.x-c.off)*V.ppb,y=by(p.x);g.font='600 11px system-ui,sans-serif';const s=(p.v>0?'+':'')+p.v.toFixed(1)+' dB';g.fillStyle='rgba(0,0,0,.6)';g.fillRect(x+7,y-18,g.measureText(s).width+8,15);g.fillStyle='#fff';g.fillText(s,x+11,y-7)}}
   g.restore()}
 /* one editor for both places: M maps beats <-> x and dB <-> y */
@@ -110,10 +123,10 @@ function cdgPaint(force){const cv=CDV.shown&&fxin.querySelector('.cdgcv');if(!cv
   const y0=6,h=H-12,vy=v=>y0+(1-cdgN(v))*h,bx=b=>(b-c.off)/c.len*W;
   if(B&&B.peaks&&B.full>0){const P=B.peaks,N=P.length/2,k0=c.off/B.full*N,k1=(c.off+c.len)/B.full*N,m=H/2;g.fillStyle=f.t.color||'#8ab4e8';g.globalAlpha=.45;
     for(let x=0;x<W;x++){const a=Math.floor(k0+(k1-k0)*x/W),b=Math.max(a+1,Math.floor(k0+(k1-k0)*(x+1)/W));let mx=0;for(let q=Math.max(0,a);q<Math.min(N,b);q++)mx=Math.max(mx,-P[2*q],P[2*q+1]);const s=Math.min(m-2,mx*(m-4));g.fillRect(x,m-s,1,Math.max(1,2*s))}g.globalAlpha=1}
-  g.strokeStyle='rgba(255,255,255,.18)';g.setLineDash([3,4]);g.beginPath();g.moveTo(0,Math.round(vy(0))+.5);g.lineTo(W,Math.round(vy(0))+.5);g.stroke();g.setLineDash([]);
+  g.strokeStyle='rgba(255,255,255,.28)';g.setLineDash([3,4]);g.beginPath();g.moveTo(0,Math.round(vy(0))+.5);g.lineTo(W,Math.round(vy(0))+.5);g.stroke();g.setLineDash([]);
   g.fillStyle='rgba(255,255,255,.45)';g.font='10px system-ui,sans-serif';g.fillText('0 dB',4,vy(0)-3);g.fillText('+12',4,y0+9);
-  g.strokeStyle='#ffd25e';g.lineWidth=1.75;g.beginPath();for(let x=0;x<=W;x+=2){const y=vy(cdgAt(gl,c.off+x/W*c.len));x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
-  g.fillStyle='#ffd25e';gl.forEach((p,i)=>{const x=bx(p.x);if(x<-4||x>W+4)return;g.beginPath();g.arc(x,vy(p.v),CDX.drag&&CDX.drag.c===c.id&&CDX.drag.i===i?4.5:3.5,0,7);g.fill()});
+  g.lineJoin='round';g.beginPath();for(let x=0;x<=W;x+=2){const y=vy(cdgAt(gl,c.off+x/W*c.len));x?g.lineTo(x,y):g.moveTo(x,y)}g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=3.5;g.stroke();g.strokeStyle='#fff';g.lineWidth=1.6;g.stroke();
+  gl.forEach((p,i)=>{const x=bx(p.x);if(x<-4||x>W+4)return;const sel=CDX.drag&&CDX.drag.c===c.id&&CDX.drag.i===i;g.fillStyle='#fff';g.beginPath();g.arc(x,vy(p.v),sel?5:3.2,0,7);g.fill();if(sel){g.fillStyle='#17130a';g.beginPath();g.arc(x,vy(p.v),2,0,7);g.fill()}});
   const D=CDX.drag;if(D&&D.c===c.id&&gl[D.i]){const p=gl[D.i],s=(p.v>0?'+':'')+p.v.toFixed(1)+' dB';g.font='600 11px system-ui,sans-serif';g.fillStyle='#fff';g.fillText(s,clamp(bx(p.x)+8,4,W-60),clamp(vy(p.v)-8,12,H-4))}}
 {const _p=cdvPaint;cdvPaint=function(){const r=_p.apply(this,arguments);try{cdgPaint()}catch(e){}return r}}
 fxin.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('.cdgcv');if(!cv||!CDV.shown||e.button!==0)return;const f=findClip(CDV.shown);if(!f)return;const c=f.c,W=cv.clientWidth,H=cv.clientHeight;e.preventDefault();

@@ -9217,7 +9217,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.347',BUILD='13 December 2026';
+const VERSION='1.348',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -64154,13 +64154,26 @@ async function cdfRender(chs,sr,c,B){await cdxIdle();const d=c.cd,nb=B.buf.lengt
 /* a render that grew (the tail rings past the end of the file) keeps the same beats per sample */
 {const M=CDV.buf,_set=M.set.bind(M);M.set=(k,R)=>{const n=CDX.ext.get(k);if(n&&R&&R.buf&&R.buf.length>n&&!R._cdx){R.full=R.full*R.buf.length/n;R._cdx=1}if(CDX.ext.size>64)CDX.ext.delete(CDX.ext.keys().next().value);return _set(k,R)}}
 /* ---------- gain line on the clips in the arrangement ---------- */
-{const _d=drawClip;drawClip=function(g,t,c,G,w){const r=_d.apply(this,arguments);try{cdgDrawClip(g,t,c,G)}catch(e){}return r}}
+{const _d=drawClip;drawClip=function(g,t,c,G,w){const r=_d.apply(this,arguments);try{cdgDrawClip(g,t,c,G);cdxBadge(g,t,c,G)}catch(e){}return r}}
+{const _dc=drawClipC;drawClipC=function(g,t,c,G,w){const r=_dc.apply(this,arguments);try{cdxTail(g,t,c,G)}catch(e){}return r}}
+/* look (design picks, 13 Dec): badge "FX n" at the right end of the name strip; the tail = dashed clip-colour outline past the clip end,
+   fill fading 30 % -> 4 %, the word "tail". Drawn with the clip (badge, inside the clip cache) and after it (tail, outside the cache). */
+function cdxBadge(g,t,c,G){if(!cdxOn()||c.notes||!(G.top>=9)||G.w<70)return;const n=cdfList(c).filter(f=>f&&f.on&&FXDEF[f.type]).length;if(!n)return;
+  const s='FX '+n,bw=26,bh=10,x=G.x+G.w-bw-4,y=G.y+(G.top-bh)/2+.5;g.save();g.fillStyle='#17130a';g.beginPath();g.roundRect(x,y,bw,bh,3);g.fill();g.fillStyle=t.color||'#8ab4e8';g.font='700 8px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(s,x+bw/2,y+bh/2+.5);g.restore()}
+function cdxTail(g,t,c,G){if(!cdxOn()||c.notes||!c.cd||!(+c.cd.tail>0)||!cdfHas(c)||G.bh<12)return;const tw=c.cd.tail*V.ppb;if(tw<6)return;const ring=+c.cd.ring>0,x=ring?G.x+G.w-tw:G.x+G.w,y=G.by,h=G.bh,col=t.color||'#8ab4e8';
+  const xa=Math.max(x,X0),xb=Math.min(x+tw,X0+arrW);if(xb<=xa)return;g.save();g.beginPath();g.rect(xa,y-1,xb-xa+1,h+2);g.clip();
+  if(!ring){g.fillStyle=col;
+    for(let i=0;i<8;i++){g.globalAlpha=.3-.26*i/7;g.fillRect(x+tw*i/8,y,tw/8+.5,h)}g.globalAlpha=1}
+  g.strokeStyle=col;g.lineWidth=1;g.setLineDash([4,3]);g.beginPath();if(ring){g.moveTo(x+.5,y);g.lineTo(x+.5,y+h)}else{g.moveTo(x,y+.5);g.lineTo(x+tw-.5,y+.5);g.lineTo(x+tw-.5,y+h-.5);g.lineTo(x,y+h-.5)}g.stroke();g.setLineDash([]);
+  if(tw>=26){g.fillStyle=col;g.globalAlpha=.8;g.font='600 8px system-ui,sans-serif';g.textBaseline='top';g.fillText('tail',x+4,y+3)}g.restore()}
 function cdgDrawClip(g,t,c,G){if(!c||c.notes||!cdxOn())return;const gl=c.cd&&c.cd.gl,has=gl&&gl.length;if(!has&&!CDX.edit)return;if(!has&&!(c.id===selC||c.id===hovC))return;
   if(!CDX.edit&&document.body.classList.contains('fxmin'))return;const y0=G.by??G.y,h=G.bh??G.h;if(h<12||G.w<6)return;
   const xa=X0>0?Math.max(G.x,X0):G.x,xb=X0>0?Math.min(G.x+G.w,X0+arrW):G.x+G.w;if(xb<=xa)return;
   const by=b=>y0+(1-cdgN(cdgAt(gl,b)))*h;g.save();g.beginPath();g.rect(G.x,y0,G.w,h);g.clip();
-  g.strokeStyle='#ffd25e';g.globalAlpha=CDX.edit?.95:.8;g.lineWidth=CDX.edit?1.75:1.25;g.beginPath();for(let px=xa;px<=xb+1;px+=2){const y=by(c.off+(px-G.x)/V.ppb);px===xa?g.moveTo(px,y):g.lineTo(px,y)}g.stroke();
-  if(CDX.edit&&has&&(c.id===selC||c.id===hovC||(typeof SELCS!=='undefined'&&SELCS.has(c.id)))){g.globalAlpha=1;g.fillStyle='#ffd25e';for(let i=0;i<gl.length;i++){const p=gl[i],x=G.x+(p.x-c.off)*V.ppb;if(x<xa-5||x>xb+5)continue;g.beginPath();g.arc(x,by(p.x),CDX.drag&&CDX.drag.c===c.id&&CDX.drag.i===i?4.5:3.25,0,7);g.fill()}
+  g.strokeStyle='rgba(255,255,255,.28)';g.lineWidth=1;g.setLineDash([3,4]);g.beginPath();const y0db=Math.round(y0+(1-cdgN(0))*h)+.5;g.moveTo(xa,y0db);g.lineTo(xb,y0db);g.stroke();g.setLineDash([]);
+  g.lineJoin='round';g.beginPath();for(let px=xa;px<=xb+1;px+=2){const y=by(c.off+(px-G.x)/V.ppb);px===xa?g.moveTo(px,y):g.lineTo(px,y)}
+  g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=3.5;g.stroke();g.strokeStyle='#fff';g.lineWidth=1.6;g.stroke();
+  if(CDX.edit&&has&&(c.id===selC||c.id===hovC||(typeof SELCS!=='undefined'&&SELCS.has(c.id)))){g.globalAlpha=1;g.fillStyle='#fff';for(let i=0;i<gl.length;i++){const p=gl[i],x=G.x+(p.x-c.off)*V.ppb;if(x<xa-5||x>xb+5)continue;const sel=CDX.drag&&CDX.drag.c===c.id&&CDX.drag.i===i;g.fillStyle='#fff';g.beginPath();g.arc(x,by(p.x),sel?5:3.2,0,7);g.fill();if(sel){g.fillStyle='#17130a';g.beginPath();g.arc(x,by(p.x),2,0,7);g.fill()}}
     const D=CDX.drag;if(D&&D.c===c.id&&gl[D.i]){const p=gl[D.i],x=G.x+(p.x-c.off)*V.ppb,y=by(p.x);g.font='600 11px system-ui,sans-serif';const s=(p.v>0?'+':'')+p.v.toFixed(1)+' dB';g.fillStyle='rgba(0,0,0,.6)';g.fillRect(x+7,y-18,g.measureText(s).width+8,15);g.fillStyle='#fff';g.fillText(s,x+11,y-7)}}
   g.restore()}
 /* one editor for both places: M maps beats <-> x and dB <-> y */
@@ -64220,10 +64233,10 @@ function cdgPaint(force){const cv=CDV.shown&&fxin.querySelector('.cdgcv');if(!cv
   const y0=6,h=H-12,vy=v=>y0+(1-cdgN(v))*h,bx=b=>(b-c.off)/c.len*W;
   if(B&&B.peaks&&B.full>0){const P=B.peaks,N=P.length/2,k0=c.off/B.full*N,k1=(c.off+c.len)/B.full*N,m=H/2;g.fillStyle=f.t.color||'#8ab4e8';g.globalAlpha=.45;
     for(let x=0;x<W;x++){const a=Math.floor(k0+(k1-k0)*x/W),b=Math.max(a+1,Math.floor(k0+(k1-k0)*(x+1)/W));let mx=0;for(let q=Math.max(0,a);q<Math.min(N,b);q++)mx=Math.max(mx,-P[2*q],P[2*q+1]);const s=Math.min(m-2,mx*(m-4));g.fillRect(x,m-s,1,Math.max(1,2*s))}g.globalAlpha=1}
-  g.strokeStyle='rgba(255,255,255,.18)';g.setLineDash([3,4]);g.beginPath();g.moveTo(0,Math.round(vy(0))+.5);g.lineTo(W,Math.round(vy(0))+.5);g.stroke();g.setLineDash([]);
+  g.strokeStyle='rgba(255,255,255,.28)';g.setLineDash([3,4]);g.beginPath();g.moveTo(0,Math.round(vy(0))+.5);g.lineTo(W,Math.round(vy(0))+.5);g.stroke();g.setLineDash([]);
   g.fillStyle='rgba(255,255,255,.45)';g.font='10px system-ui,sans-serif';g.fillText('0 dB',4,vy(0)-3);g.fillText('+12',4,y0+9);
-  g.strokeStyle='#ffd25e';g.lineWidth=1.75;g.beginPath();for(let x=0;x<=W;x+=2){const y=vy(cdgAt(gl,c.off+x/W*c.len));x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
-  g.fillStyle='#ffd25e';gl.forEach((p,i)=>{const x=bx(p.x);if(x<-4||x>W+4)return;g.beginPath();g.arc(x,vy(p.v),CDX.drag&&CDX.drag.c===c.id&&CDX.drag.i===i?4.5:3.5,0,7);g.fill()});
+  g.lineJoin='round';g.beginPath();for(let x=0;x<=W;x+=2){const y=vy(cdgAt(gl,c.off+x/W*c.len));x?g.lineTo(x,y):g.moveTo(x,y)}g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=3.5;g.stroke();g.strokeStyle='#fff';g.lineWidth=1.6;g.stroke();
+  gl.forEach((p,i)=>{const x=bx(p.x);if(x<-4||x>W+4)return;const sel=CDX.drag&&CDX.drag.c===c.id&&CDX.drag.i===i;g.fillStyle='#fff';g.beginPath();g.arc(x,vy(p.v),sel?5:3.2,0,7);g.fill();if(sel){g.fillStyle='#17130a';g.beginPath();g.arc(x,vy(p.v),2,0,7);g.fill()}});
   const D=CDX.drag;if(D&&D.c===c.id&&gl[D.i]){const p=gl[D.i],s=(p.v>0?'+':'')+p.v.toFixed(1)+' dB';g.font='600 11px system-ui,sans-serif';g.fillStyle='#fff';g.fillText(s,clamp(bx(p.x)+8,4,W-60),clamp(vy(p.v)-8,12,H-4))}}
 {const _p=cdvPaint;cdvPaint=function(){const r=_p.apply(this,arguments);try{cdgPaint()}catch(e){}return r}}
 fxin.addEventListener('pointerdown',e=>{const cv=e.target.closest&&e.target.closest('.cdgcv');if(!cv||!CDV.shown||e.button!==0)return;const f=findClip(CDV.shown);if(!f)return;const c=f.c,W=cv.clientWidth,H=cv.clientHeight;e.preventDefault();
@@ -64367,21 +64380,35 @@ function cslRand(s,mode){const r=cslRng(s.seed||1),a=s.amt??.5,p=s.p.map(q=>({..
   s.p=p;s.seed=((s.seed||1)%99999)+1}
 function cslWire(t,c,el){const cv=el.querySelector('.cslcv');CSL.pv=null;if(cv)cslPaint()}
 /* the picture: one pad per slice in play order, the slice's waveform in it (reversed when reversed), badges for repeat/pitch/mute. Drawn on change only. */
-function cslLayout(N,W,H){const cols=N<=8?Math.max(1,N):N<=16?8:8,rows=Math.ceil(N/cols),g=4,pw=(W-g*(cols-1))/cols,ph=(H-g*(rows-1))/rows;return{cols,rows,g,pw,ph}}
+/* look (design picks, 13 Dec): top strip ORIGINAL (slices numbered), main row PLAYS AS (tile width = slice length, shade by the original index),
+   selected tile lifted 6 px with a 2 px white outline, muted = dashed outline, reversed = mirrored wave + ◀, pitched +n, repeat = white bracket + ×n,
+   dotted line from the selected slice's original place to its new place. */
+function cslRects(c,p,A,W){const n=p.length,pad=6,gap=2,tot=p.reduce((a,q)=>a+(A[q.i+1]-A[q.i]),0)||1,k=(W-2*pad-gap*(n-1))/tot,R=[];let x=pad;for(const q of p){const w=Math.max(3,(A[q.i+1]-A[q.i])*k);R.push({x,w});x+=w+gap}
+  const O=[];x=pad;const k2=(W-2*pad-gap*(n-1))/(A[A.length-1]||1);for(let i=0;i<n;i++){const w=Math.max(3,(A[i+1]-A[i])*k2);O.push({x,w});x+=w+gap}return{R,O}}
+const cslShade=i=>`hsl(${42-1.2*i},${Math.max(20,88-2*i)}%,${Math.max(30,74-2.6*i)}%)`;
+function cslWave(g,B,c,P,PN,b0,b1,x,y,w,h,rev,ga){if(w<2)return;const m=y+h/2,hh=Math.max(1,h/2-2);g.fillStyle='rgba(10,12,19,.72)';
+  for(let px=0;px<w;px++){let u=px/w;if(rev)u=1-u;const a=Math.floor(b0+(b1-b0)*u),e=Math.max(a+1,Math.floor(b0+(b1-b0)*(u+1/w)));let mn=0,mx=0;for(let z=Math.max(0,a);z<Math.min(PN,e);z++){if(P[2*z]<mn)mn=P[2*z];if(P[2*z+1]>mx)mx=P[2*z+1]}
+    const up=Math.min(hh,mx*hh*ga),dn=Math.min(hh,-mn*hh*ga);g.fillRect(x+px,m-up,1,Math.max(1,up+dn))}}
 function cslPaint(){const cv=fxin.querySelector('.cslcv');const o=cslCur();if(!cv||!o)return;const{c,s}=o,A=cslCuts(c),p=s.p=cslNorm(s,A.length-1),B=cdvBase(c),N=p.length;
-  const W=cv.clientWidth,H=cv.clientHeight,k=[JSON.stringify(p),A.join(','),CSL.sel,W,H,B&&B.buf.length,CSL.drag&&CSL.drag.on?CSL.drag.j+':'+CSL.drag.to:'',o.t.color].join('|');if(CSL.pv===k||W<4||H<4)return;CSL.pv=k;
+  const W=cv.clientWidth,H=cv.clientHeight,k=[JSON.stringify(p),A.join(','),CSL.sel,W,H,B&&B.buf.length,CSL.drag&&CSL.drag.on?CSL.drag.j+':'+CSL.drag.to:''].join('|');if(CSL.pv===k||W<4||H<4)return;CSL.pv=k;
   const dpr=(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
-  const L=cslLayout(N,W,H),col=o.t.color||'#8ab4e8',P=B&&B.peaks,PN=P?P.length/2:0;g.font='600 10px system-ui,sans-serif';
-  p.forEach((q,j)=>{const cx=j%L.cols,cy=Math.floor(j/L.cols),x=cx*(L.pw+L.g),y=cy*(L.ph+L.g),dr=CSL.drag&&CSL.drag.on;
-    g.globalAlpha=q.m?.35:1;g.fillStyle=j===CSL.sel?'rgba(255,255,255,.16)':'rgba(255,255,255,.06)';g.beginPath();g.roundRect(x,y,L.pw,L.ph,4);g.fill();
-    if(dr&&CSL.drag.to===j){g.strokeStyle='#fff';g.lineWidth=2;g.stroke()}else if(j===CSL.sel){g.strokeStyle=col;g.lineWidth=1.5;g.stroke()}
-    if(P&&B.full>0){const b0=(c.off+A[q.i])/B.full*PN,b1=(c.off+A[q.i+1])/B.full*PN,m=y+L.ph/2,hh=L.ph/2-6;g.fillStyle=col;g.globalAlpha=(q.m?.25:.8)*(dr&&CSL.drag.j===j?.4:1);
-      for(let px=0;px<L.pw-4;px++){let u=px/(L.pw-4);if(q.r)u=1-u;const a=Math.floor(b0+(b1-b0)*u),e=Math.max(a+1,Math.floor(b0+(b1-b0)*(u+1/(L.pw-4))));let mn=0,mx=0;for(let z=Math.max(0,a);z<Math.min(PN,e);z++){if(P[2*z]<mn)mn=P[2*z];if(P[2*z+1]>mx)mx=P[2*z+1]}
-        const ga=Math.pow(10,(+q.g||0)/20);g.fillRect(x+2+px,m-Math.min(hh,mx*hh*ga),1,Math.max(1,Math.min(hh,mx*hh*ga)+Math.min(hh,-mn*hh*ga)))}}
-    g.globalAlpha=q.m?.5:1;g.fillStyle='rgba(255,255,255,.85)';g.fillText(String(q.i+1),x+4,y+11);
-    const bd=[];if(q.r)bd.push('◀');if(q.x>1)bd.push('×'+q.x);if(q.st)bd.push((q.st>0?'+':'')+q.st);if(q.g)bd.push((q.g>0?'+':'')+q.g+'dB');if(q.m)bd.push('M');
-    if(bd.length&&L.pw>24){g.fillStyle='#f5c84c';g.fillText(bd.join(' '),x+4,y+L.ph-4)}g.globalAlpha=1})}
-function cslPadAt(cv,x,y,N){const L=cslLayout(N,cv.clientWidth,cv.clientHeight),cx=Math.floor(x/(L.pw+L.g)),cy=Math.floor(y/(L.ph+L.g));if(cx<0||cx>=L.cols||cy<0||y>cy*(L.ph+L.g)+L.ph)return -1;const j=cy*L.cols+cx;return j<N?j:-1}
+  const{R,O}=cslRects(c,p,A,W),P=B&&B.peaks,PN=P?P.length/2:0,full=B&&B.full,oy=16,oh=22,my=oh+oy+30,mh=Math.max(20,H-my-8),dr=CSL.drag&&CSL.drag.on,dj=dr?CSL.drag.j:-1;g.textBaseline='alphabetic';
+  g.fillStyle='rgba(255,255,255,.4)';g.font='700 8.5px system-ui,sans-serif';g.fillText('ORIGINAL',6,oy-5);g.fillText('PLAYS AS',6,my-12);
+  const rr=(x,y,w,h)=>{g.beginPath();g.roundRect(x,y,w,h,5)};
+  for(let i=0;i<N;i++){const r=O[i];g.globalAlpha=.85;g.fillStyle=cslShade(i);rr(r.x,oy,r.w,oh);g.fill();if(P&&full>0)cslWave(g,B,c,P,PN,(c.off+A[i])/full*PN,(c.off+A[i+1])/full*PN,r.x,oy,r.w,oh,false,1);
+    g.globalAlpha=1;if(r.w>=12){g.fillStyle='rgba(10,12,19,.8)';g.font='700 9px system-ui,sans-serif';g.fillText(String(i+1),r.x+3,oy+oh-4)}}
+  const order=p.map((q,j)=>j);if(dr&&CSL.drag.to!==dj){order.splice(dj,1);order.splice(CSL.drag.to,0,dj)}
+  const sel=CSL.sel;
+  if(sel>=0&&sel<N&&!(p[sel].m)){const q=p[sel],a=O[q.i],b=R[sel];g.strokeStyle='rgba(255,255,255,.6)';g.lineWidth=1;g.setLineDash([2,3]);g.beginPath();g.moveTo(a.x+a.w/2,oy+oh);g.lineTo(b.x+b.w/2,my-6);g.stroke();g.setLineDash([])}
+  p.forEach((q,j)=>{const r=R[j],on=j===sel,ly=on?my:my+6,hh=mh-(on?0:6),ga=Math.pow(10,(+q.g||0)/20);g.globalAlpha=dr&&dj===j?.45:1;
+    if(q.m){g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=1;g.setLineDash([3,3]);rr(r.x+.5,ly+.5,r.w-1,hh-1);g.stroke();g.setLineDash([]);if(r.w>=12){g.fillStyle='rgba(255,255,255,.7)';g.font='700 9px system-ui,sans-serif';g.fillText('M',r.x+4,ly+hh/2+3)}}
+    else{g.fillStyle=cslShade(q.i);rr(r.x,ly,r.w,hh);g.fill();if(P&&full>0)cslWave(g,B,c,P,PN,(c.off+A[q.i])/full*PN,(c.off+A[q.i+1])/full*PN,r.x,ly,r.w,hh,!!q.r,ga);
+      if(r.w>=14){g.fillStyle='rgba(10,12,19,.85)';g.font='700 9px system-ui,sans-serif';const bd=[];if(q.r)bd.push('◀');if(q.st)bd.push((q.st>0?'+':'')+q.st);if(q.g)bd.push((q.g>0?'+':'')+q.g+'dB');if(bd.length)g.fillText(bd.join(' '),r.x+3,ly+hh-4)}
+      if(q.x>1){g.strokeStyle='#fff';g.lineWidth=1.4;g.beginPath();g.moveTo(r.x,ly-4);g.lineTo(r.x,ly-8);g.lineTo(r.x+r.w,ly-8);g.lineTo(r.x+r.w,ly-4);g.stroke();g.fillStyle='#fff';g.font='700 9px system-ui,sans-serif';g.fillText('×'+q.x,r.x+r.w/2-7,ly-11)}}
+    if(on){g.strokeStyle='#fff';g.lineWidth=2;rr(r.x+1,ly+1,Math.max(1,r.w-2),hh-2);g.stroke()}
+    else if(dr&&CSL.drag.to===j){g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=1.5;rr(r.x+.5,ly+.5,r.w-1,hh-1);g.stroke()}g.globalAlpha=1})}
+function cslPadAt(cv,x,y,N){const o=cslCur();if(!o||y<16+22+30-12)return -1;const A=cslCuts(o.c),p=o.s.p,{R}=cslRects(o.c,p,A,cv.clientWidth);for(let j=0;j<R.length&&j<N;j++)if(x>=R[j].x-1&&x<=R[j].x+R[j].w+1)return j;
+  let b=-1,d=1e9;R.forEach((r,j)=>{const e=Math.abs(x-(r.x+r.w/2));if(e<d){d=e;b=j}});return d<8?b:-1}
 /* hear one pad: the rendered clip from where that pad starts (or the plain slice while the render is still being made) */
 function cslHear(c,s,j){try{const A=cslCuts(c),p=s.p,V=srcView(c);if(!V||!V.full)return;ensureCtx();if(ctx.state!=='running')ctx.resume();if(CSL.src){try{CSL.src.stop()}catch(e){}CSL.src=null}
   let b0=0;for(let k=0;k<j;k++)b0+=A[p[k].i+1]-A[p[k].i];const len=A[p[j].i+1]-A[p[j].i],sec=V.buf.duration/V.full,st=(c.off+b0)*sec,du=len*sec;
@@ -64419,8 +64446,8 @@ function cslToSlicer(t,c){if(typeof ftSlOpen!=='function'||!ftSlOpen(t,c))return
 CDV_HOOKS.device('slices',{html:(t,c)=>cslHtml(t,c),wire:(t,c,el)=>cslWire(t,c,el)});
 {const _ch=changed;changed=function(){const r=_ch.apply(this,arguments);try{if(CDV.shown&&fxin.querySelector('.cslcv'))cslPaint()}catch(e){}return r}}
 {const st=document.createElement('style');st.textContent=`
-#fxin .csldev{min-width:700px}#fxin .csldev.off{min-width:0;max-width:300px;opacity:1}#fxin .csldev.off .devh button{flex:none}
-#fxin .cslpic{flex:0 0 300px;display:flex}#fxin .cslcv{width:300px;height:100%;min-height:130px;border-radius:8px;background:rgba(0,0,0,.28);display:block;cursor:pointer;touch-action:none}
+#fxin .csldev{min-width:1040px}#fxin .csldev.off{min-width:0;max-width:300px;opacity:1}#fxin .csldev.off .devh button{flex:none}
+#fxin .cslpic{flex:0 0 620px;display:flex}#fxin .cslcv{width:620px;height:100%;min-height:150px;border-radius:8px;background:#0a0c13;display:block;cursor:pointer;touch-action:none}
 #fxin .csls{display:flex;flex-direction:column;gap:4px;font-size:11px;opacity:.85}#fxin .csls input{width:76px}
 #fxin .csldev .cdvtgs select{min-height:24px}`;document.head.appendChild(st)}
 /* ===== end of task CSL ===== */
