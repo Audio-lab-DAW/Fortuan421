@@ -9222,7 +9222,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.362',BUILD='13 December 2026';
+const VERSION='1.363',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -67961,7 +67961,7 @@ function wzLoop(c){if(UI.wzLoop===false)return;if(c){if(!WZ.lp)WZ.lp={on:!!S.loo
 /* clip menu (Ilja 13 Dec 20:15): the Warp row opens the warp view; its switch on the right turns warp on or off without opening it */
 if(typeof smhWarpItem==='function'){const _wi=smhWarpItem;smhWarpItem=function(c){const r=_wi.apply(this,arguments);if(!c||c.notes||!c.buf||!wzOk())return r;const on=!!(c.warp&&c.warp.on);
   return{label:'Warp',ic:r.ic,sw:true,check:on,tint:on,wzSw:c,sub:on?'Open the warp view · the switch turns warp off':'Open the warp view · the switch only turns warp on',act:()=>wzEnter(c)}}}
-ctxm.addEventListener('click',e=>{const sw=e.target.closest&&e.target.closest('.swt');if(!sw)return;const b=sw.closest('button[data-i]'),it=b&&Array.isArray(MENU)?MENU[+b.dataset.i]:null;if(!it||!it.wzSw)return;
+ctxm.addEventListener('click',e=>{const sw=e.target.closest&&e.target.closest('.swt');if(!sw){const b0=e.target.closest&&e.target.closest('button[data-i]'),i0=b0&&Array.isArray(MENU)?MENU[+b0.dataset.i]:null;if(i0&&i0.wzSw){e.preventDefault();e.stopImmediatePropagation();closeMenu();i0.act()}return}const b=sw.closest('button[data-i]'),it=b&&Array.isArray(MENU)?MENU[+b.dataset.i]:null;if(!it||!it.wzSw)return;
   e.preventDefault();e.stopImmediatePropagation();const c=it.wzSw;if(c.warp&&c.warp.on){if(WZ.on&&WZ.c===c)wzLeave();if(c.warp&&c.warp.on)warpToggle(c)}else warpToggle(c);
   const on=!!(c.warp&&c.warp.on);it.check=on;sw.classList.toggle('on',on);b.classList.toggle('ovtint',on);b.setAttribute('aria-checked',on);dirty=true},true);
 /* Cmd/Ctrl-Z inside the warp view (Ilja 13 Dec 20:14): undo swaps in new clip objects, so the open clip is found again by id and the view stays */

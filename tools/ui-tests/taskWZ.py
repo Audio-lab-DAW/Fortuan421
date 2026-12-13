@@ -108,6 +108,18 @@ with sync_playwright() as p:
   # press in the left side closes
   pg.mouse.click(sx(r['X0']+20),sy(G['y']+G['h']*.5));pg.wait_for_timeout(500)
   r=json.loads(ev(GEO));ck('side press closes and the view comes back',not r['st']['on'] and abs(r['ppb']-r0['ppb'])<1e-6)
+  # menu closes when the Warp label opens the warp view; the switch keeps it open
+  ev("WZ_HOOKS.leave&&WZ_HOOKS.leave()");pg.wait_for_timeout(400)
+  ev("openMenu(300,300,[smhWarpItem(__c)])");pg.wait_for_timeout(200)
+  ck('menu open for Warp row',ev("!ctxm.hidden"))
+  bb=json.loads(ev("(()=>{const b=ctxm.querySelector('button[data-i]'),s=b.querySelector('.swt'),r=b.getBoundingClientRect(),q=s.getBoundingClientRect();return JSON.stringify({lx:r.left+14,ly:r.top+r.height/2,sx:q.left+q.width/2,sy:q.top+q.height/2})})()"))
+  w0=ev("!!(__c.warp&&__c.warp.on)")
+  pg.mouse.click(bb['sx'],bb['sy']);pg.wait_for_timeout(300)
+  ck('switch click keeps menu open and does not open the view',ev("!ctxm.hidden")and not ev("WZ.on")and ev("!!(__c.warp&&__c.warp.on)")!=w0)
+  ev("closeMenu()");ev("openMenu(300,300,[smhWarpItem(__c)])");pg.wait_for_timeout(200)
+  bb=json.loads(ev("(()=>{const b=ctxm.querySelector('button[data-i]'),r=b.getBoundingClientRect();return JSON.stringify({lx:r.left+14,ly:r.top+r.height/2})})()"))
+  pg.mouse.click(bb['lx'],bb['ly']);pg.wait_for_timeout(500)
+  ck('Warp label closes the menu and opens the warp view',ev("ctxm.hidden")and ev("WZ.on"))
   b.close()
 srv.kill()
 ck('no page errors',not errs)
