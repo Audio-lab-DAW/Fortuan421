@@ -16439,3 +16439,7 @@ Summary line: task GEM: added user manual page `docs/manual/voice.md` (Voice) an
 
 ## 2026-12-13: task WSE stage 1 (v1.328)
 - Stretching engine stage 1: Auto (Beats or Complex), Complex Light/Normal (Signalsmith Stretch, MIT, WebAssembly in the warp worker), Mode menu with render time, `stretchPitch` for the Audio Clip device. Notes in docs/warp/warping-findings.md.
+
+## 2026-12-13: task LQW (v1.343)
+- Ilja: quiet stems looked loud at rest. Headless check: at rest every clip (plain, warped in each mode) drew its true peak; LGQ zoom only on hover. The look came from peaks (spiky vocals vs steady bass). Ilja picked "loudness body + faint peaks".
+- dsBandJob also keeps the loudest 30 ms RMS per bin and band (e.rch/e.rmono, x1.41); dsBandCols draws peaks at LQW.peak alpha, then the RMS body. UI.lqwX=false = peaks only. Test tools/ui-tests/taskLQW.py (port 8812).
