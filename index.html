@@ -2525,6 +2525,7 @@ body.dvg #fxin:not(.pinb) .dev.dvf>.devb>.dvrail{background:rgba(34,36,46,calc(.
 #ctxm kbd{font:500 10.5px var(--ffu,inherit);background:rgba(255,255,255,.07);border-radius:5px;padding:1px 6px;color:rgba(255,255,255,.55);flex:none}
 #ctxm button:hover:not(:disabled) kbd,#ctxm button:focus-visible kbd{background:rgba(255,255,255,.2);color:#fff}
 #ctxm .ovchev{margin-left:auto;padding-left:10px;color:rgba(255,255,255,.45);font-size:14px;line-height:1;flex:none}
+#ctxm .ovfly{position:absolute;z-index:3;min-width:200px;max-width:290px;background:rgb(var(--gtr2));border:1px solid rgba(255,255,255,.16);border-radius:11px;padding:5px;display:flex;flex-direction:column;animation:ovIn calc(var(--ov-mo)*var(--ov-in)) var(--ov-ease)}#ctxm button.ovsubon{background:var(--blf);color:#fff}#ctxm button.ovsubon .ovchev,#ctxm button.ovsubon .msub{color:#fff}#ctxm button.ovtint{background:color-mix(in srgb,var(--blf) 22%,transparent);border-left:3px solid var(--blf);padding-left:7px;color:#fff;font-weight:600}#ctxm button.ovtint .mic{color:var(--blf)}#ctxm button.ovtint:hover:not(:disabled) .mic,#ctxm button.ovtint:focus-visible .mic{color:#fff}/* task SMH */
 #ctxm button:hover .ovchev,#ctxm button:focus-visible .ovchev{color:#fff}
 #ctxm .ovback{color:rgba(255,255,255,.72)}#ctxm .ovback .ovchev{margin:0 2px 0 0;padding:0}
 #ctxm .ovgl{font:var(--ov-lab);letter-spacing:var(--ov-labsp);text-transform:uppercase;color:var(--ov-amb);padding:6px 10px 2px;display:flex;align-items:center;gap:8px}
@@ -7058,7 +7059,7 @@ function drawMap(phOnly){const mk=mapKey();
 /* ---------- menus, dialogs, browser ---------- */
 let MENU=[];
 function openMenu(cx,cy,items){
-  OVM.trig=ovMTrig();OVM.stack=[];OVM.ret=false;ctxm.style.minWidth='';
+  ovSClear();OVM.trig=ovMTrig();OVM.stack=[];OVM.ret=false;ctxm.style.minWidth='';
   MENU=items;ctxm.classList.remove('mcols','mxvm','mxvo','ovnLogM');ctxm.style.maxHeight='';
   ctxm.innerHTML=ovMenuHTML(items);queueMicrotask(ovMTips);
   ctxm.style.left='100px';ctxm.style.top='100px';
@@ -7079,7 +7080,7 @@ ctxm.addEventListener('click',e=>{
   closeMenu();it.act();
 });
 /* rename inside the menu: a text box replaces all the buttons; Enter renames, Esc closes */
-function ovRenameOpen(r){const w=ctxm.offsetWidth;ctxm.style.minWidth=Math.max(w,200)+'px';OVM.stack=[];
+function ovRenameOpen(r){ovSClear();const w=ctxm.offsetWidth;ctxm.style.minWidth=Math.max(w,200)+'px';OVM.stack=[];
   ctxm.innerHTML=`<div class="mh">${esc(r.title||'Rename')}</div><form class="ovren"><input type="text" maxlength="${r.max||40}" spellcheck="false" autocomplete="off" aria-label="${esc(r.title||'Rename')}" value="${esc(r.val)}"><small>Enter to rename · Esc to cancel</small></form>`;
   const f=ctxm.querySelector('form'),inp=f.querySelector('input');
   f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim();closeMenu();if(v&&v!==r.val)r.save(v)};
@@ -7621,7 +7622,7 @@ function clipMenu(x,y,t,c){
   const bgT=!c.notes&&BUFS.has(c.buf)?guessBpm(BUFS.get(c.buf).buf):null;
   selC=c.id;dirty=true;const inPos=pos>c.start&&pos<c.start+c.len;
   const top=[{head:c.name+(c.notes?' · MIDI clip':' · audio clip')}];
-  const common=[{label:'Rename…',crow:'ren',crowL:'Rename',rename:{title:'Rename clip',val:c.name,save:v=>{pushUndo();c.name=v.slice(0,40);changed(false)}},act:()=>renameClip(c)},{label:'Duplicate',key:'⌘D',crow:'dup',crowL:'Duplicate',act:()=>{pushUndo();dupClip(t,c);changed(false)}},{label:'Split at playhead',key:'⌥-click',crow:'split',crowL:'Split',dis:!inPos,act:()=>{pushUndo();splitClip(t,c,pos);changed(false)}},...(c.notes?[]:ovWarpSub([{label:c.warp&&c.warp.on?'Turn warp off':'Turn warp on',act:()=>warpToggle(c)},{label:'Reset warp markers',dis:!(c.warp&&c.warp.on),act:()=>warpReset(c)},{head:'Warp mode'},...wseItems(c),{label:'Find the hits (warp markers on transients)',sub:'a marker on every drum hit or note start',act:()=>warpTransients(c)},{head:'Quantize audio: pull the hits onto the grid'},{chips:[['1/4',1],['1/8',.5],['1/16',.25],['1/32',.125]].map(([n,g])=>({label:n,tip:'Quantize to '+n+' (full strength)',act:()=>warpQuantize(c,g,1)}))},{chips:[['1/4 · 50%',1],['1/8 · 50%',.5],['1/16 · 50%',.25]].map(([n,g])=>({label:n,tip:'Halfway to the grid: tighter but keeps some feel',act:()=>warpQuantize(c,g,.5)}))},...(bgT?[{label:'Warp to beats ('+bgT+' BPM)',sub:'markers on every beat, downbeat aligned',act:()=>warpBeats(c)},{label:'Warp to tempo only ('+bgT+' BPM)',sub:'stretch the audio to the project tempo',act:()=>warpTempo(c,bgT)}]:[])]))];
+  const common=[{label:'Rename…',crow:'ren',crowL:'Rename',rename:{title:'Rename clip',val:c.name,save:v=>{pushUndo();c.name=v.slice(0,40);changed(false)}},act:()=>renameClip(c)},{label:'Duplicate',key:'⌘D',crow:'dup',crowL:'Duplicate',act:()=>{pushUndo();dupClip(t,c);changed(false)}},{label:'Split at playhead',key:'⌥-click',crow:'split',crowL:'Split',dis:!inPos,act:()=>{pushUndo();splitClip(t,c,pos);changed(false)}},...(c.notes?[]:ovWarpSub([smhWarpItem(c),{label:'Reset warp markers',dis:!(c.warp&&c.warp.on),act:()=>warpReset(c)},{head:'Warp mode'},...wseItems(c),{label:'Find the hits (warp markers on transients)',sub:'a marker on every drum hit or note start',act:()=>warpTransients(c)},{head:'Quantize audio: pull the hits onto the grid'},{chips:[['1/4',1],['1/8',.5],['1/16',.25],['1/32',.125]].map(([n,g])=>({label:n,tip:'Quantize to '+n+' (full strength)',act:()=>warpQuantize(c,g,1)}))},{chips:[['1/4 · 50%',1],['1/8 · 50%',.5],['1/16 · 50%',.25]].map(([n,g])=>({label:n,tip:'Halfway to the grid: tighter but keeps some feel',act:()=>warpQuantize(c,g,.5)}))},...(bgT?[{label:'Warp to beats ('+bgT+' BPM)',sub:'markers on every beat, downbeat aligned',act:()=>warpBeats(c)},{label:'Warp to tempo only ('+bgT+' BPM)',sub:'stretch the audio to the project tempo',act:()=>warpTempo(c,bgT)}]:[])]))];
   const tail=['-',{label:'Copy',key:'⌘C',act:()=>{selC=c.id;clipCopy(null,false)}},{label:'Cut',key:'⌘X',act:()=>{selC=c.id;clipCopy(null,true)}},{label:'Paste at playhead',key:'⌘V',act:()=>clipPaste(null)},'-',...ovEnvSub(envItems(c)),'-',{label:'Mute',crow:c.mute?'mute':'spk',crowL:'Mute',on:!!c.mute,act:()=>{pushUndo();c.mute=!c.mute;changed(false)}},{label:'Delete clip',key:'⌫',danger:1,crow:'del',crowL:'Delete',act:()=>{pushUndo();t.clips=t.clips.filter(k=>k!==c);if(PR.cid===c.id)closePR();selC=null;changed(false)}}];
   if(c.notes)openMenu(x,y,[...top,{label:'Open in piano roll',act:()=>openPR(t,c)},...common,'-',
     {label:'Quantize notes (1/16)',act:()=>{pushUndo();c.notes.forEach(n=>n.s=Math.max(0,Math.round(n.s/.25)*.25));changed(false)}},
@@ -9096,7 +9097,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.334',BUILD='13 December 2026';
+const VERSION='1.335',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -30193,7 +30194,7 @@ function ovMRow(it,i){if(it==='-')return'<hr>';if(!it)return'';
   if(it.chips)return `<div class="mchips" role="group">${it.chips.map((c,j)=>`<button data-ci="${i}:${j}" role="menuitem" class="${c.on?'on':''}${c.tog?' tog':''}"${c.dis?' disabled':''} title="${esc(c.tip||c.label)}">${c.ic||''}<span>${esc(c.label)}</span></button>`).join('')}</div>`;
   if(it.swatches)return `<div class="sws" role="group" aria-label="Colour">${PAL.map(c=>`<button data-sw="${c}" role="menuitemradio" aria-checked="${c===it.cur}" style="--c:${c}"${c===it.cur?' class="on"':''} aria-label="Colour"></button>`).join('')}</div>`;
   const chk=it.check!==undefined||it.sw,role=chk?'menuitemcheckbox':'menuitem',tip=it.sub?` data-tip="${esc(it.label)}|${esc(it.sub)}"`:'';
-  return `<button data-i="${i}" role="${role}"${chk?` aria-checked="${!!it.check}"`:''}${it.kids?' aria-haspopup="menu" aria-expanded="false"':''}${it.danger?' class="dng"':''}${it.dis?' disabled':''}${tip}>${it.sw&&!it.ic?`<i class="swt${it.check?' on':''}"></i>`:it.ic?`<i class="mic">${it.ic}</i>`:it.check!==undefined?`<i class="ck${it.check?' on':''}" style="--c:${it.dot||'#ddd'}"></i>`:it.dot?`<i style="background:${it.dot}"></i>`:'<i></i>'}<span class="mlab">${esc(it.label)}${it.sub?`<small class="msub">${esc(it.sub)}</small>`:''}</span>${it.sw&&it.ic?`<i class="swt${it.check?' on':''}" style="margin-left:auto"></i>`:''}${it.kids?'<span class="ovchev" aria-hidden="true">›</span>':it.key?`<kbd>${it.key}</kbd>`:''}</button>`}
+  return `<button data-i="${i}" role="${role}"${chk?` aria-checked="${!!it.check}"`:''}${it.kids?' aria-haspopup="menu" aria-expanded="false"':''}${it.danger?' class="dng"':it.tint?' class="ovtint"':''}${it.dis?' disabled':''}${tip}>${it.sw&&!it.ic?`<i class="swt${it.check?' on':''}"></i>`:it.ic?`<i class="mic">${it.ic}</i>`:it.check!==undefined?`<i class="ck${it.check?' on':''}" style="--c:${it.dot||'#ddd'}"></i>`:it.dot?`<i style="background:${it.dot}"></i>`:'<i></i>'}<span class="mlab">${esc(it.label)}${it.sub?`<small class="msub">${esc(it.sub)}</small>`:''}</span>${it.sw&&it.ic?`<i class="swt${it.check?' on':''}" style="margin-left:auto"></i>`:''}${it.kids?'<span class="ovchev" aria-hidden="true">›</span>':it.key?`<kbd>${it.key}</kbd>`:''}</button>`}
 /* the menu: command row under the head, then the list; separators that end up first, last or doubled are dropped */
 function ovMenuHTML(items,back){const cr=[];items.forEach((it,i)=>{if(it&&it.crow)cr.push(i)});
   const crow=cr.length?`<div class="ovcrow" role="group" aria-label="Common actions">${cr.map(i=>{const it=items[i],chk=it.on!==undefined;return `<button data-i="${i}" role="${chk?'menuitemcheckbox':'menuitem'}"${chk?` aria-checked="${!!it.on}"`:''} aria-label="${esc(it.label)}" data-k="${esc(it.crow)}" class="${it.danger?'dng':''}${it.on?' on':''}"${it.dis?' disabled':''} data-tip="${esc(it.label)}${it.key?' ('+esc(it.key)+')':''}${it.sub?'|'+esc(it.sub):''}">${ovMIcon(it.crow)}<span>${esc(it.crowL||it.label)}</span></button>`}).join('')}</div>`:'';
@@ -30206,38 +30207,38 @@ function ovMenuHTML(items,back){const cr=[];items.forEach((it,i)=>{if(it&&it.cro
 function ovMTips(){if(ctxm.hidden||!/\b(mxvm|mxvo|mcols)\b/.test(ctxm.className))return;for(const b of ctxm.querySelectorAll('button[data-tip]'))if(b.querySelector('.msub'))b.removeAttribute('data-tip')}
 /* the trigger: the focused element when the menu came from the keyboard (Shift+F10, the Menu key) or keyboard focus was showing */
 function ovMTrig(){if(OVM.kbd)return OVM.kbd;const a=document.activeElement;if(!a||a===document.body||ctxm.contains(a))return null;try{if(!a.matches(':focus-visible'))return null}catch(e){return null}return a}
-function ovMClosed(){OVM.stack=[];const t=OVM.trig,ret=OVM.ret;OVM.trig=null;OVM.ret=false;if(!ret||!t||!t.isConnected)return;const a=document.activeElement;if(a&&a!==document.body&&!ctxm.contains(a))return;try{t.focus({preventScroll:true})}catch(e){}
+function ovMClosed(){OVM.stack=[];ovSClear();const t=OVM.trig,ret=OVM.ret;OVM.trig=null;OVM.ret=false;if(!ret||!t||!t.isConnected)return;const a=document.activeElement;if(a&&a!==document.body&&!ctxm.contains(a))return;try{t.focus({preventScroll:true})}catch(e){}
   /* the entry's command may draw the track headers again: focus the new header of the same track */
   const id=t.classList&&t.classList.contains('hdr')&&t.dataset.id;if(id)setTimeout(()=>{if(t.isConnected||document.activeElement&&document.activeElement!==document.body)return;const h=document.querySelector(`#hdrin .hdr[data-id="${id}"]`);if(h){if(h.tabIndex<0)h.tabIndex=-1;try{h.focus({preventScroll:true})}catch(e){}}},0)}
 /* rows for the keyboard: the command row, the colours and a chip row count as one row each */
-function ovMBtns(){return[...ctxm.querySelectorAll('button')].filter(b=>!b.disabled&&b.getClientRects().length)}
+function ovMBtns(){return[...ctxm.querySelectorAll('button')].filter(b=>!b.disabled&&!b.closest('.ovfly')&&b.getClientRects().length)}
 function ovMRowOf(b){return b.closest('.ovcrow,.sws,.mchips')||b}
 function ovMFirst(){const L=ovMBtns();return L.find(b=>b.matches('button[data-i]')&&!b.closest('.ovcrow'))||L.find(b=>b.matches('button[data-i]'))||L[0]||null}
 function ovMFocus(b){if(!b)return;try{b.focus({preventScroll:true});b.scrollIntoView({block:'nearest'})}catch(e){}}
 function ovMLabel(b){const l=b.querySelector('.mlab');return((l?l.firstChild&&l.firstChild.textContent:b.textContent)||'').trim().toLowerCase()}
 /* submenus open in place (drill-in): '‹ <parent>' on top, Left or Esc goes back to the parent entry */
-function ovMSub(i){const it=MENU[i];if(!it||!it.kids||!it.kids.length)return;const w=parseFloat(getComputedStyle(ctxm).width)||0;OVM.stack.push({items:MENU,i});MENU=it.kids;
+function ovMSub(i){ovSClear();const it=MENU[i];if(!it||!it.kids||!it.kids.length)return;const w=parseFloat(getComputedStyle(ctxm).width)||0;OVM.stack.push({items:MENU,i});MENU=it.kids;
   ctxm.style.minWidth=w?w+'px':'';ctxm.innerHTML=ovMenuHTML(MENU,it.label);ovMFit();ovMFocus(ovMBtns().find(b=>b.matches('button[data-i]'))||ovMBtns()[0])}
-function ovMBack(){const p=OVM.stack.pop();if(!p)return false;MENU=p.items;ctxm.innerHTML=ovMenuHTML(MENU);if(!OVM.stack.length)ctxm.style.minWidth='';ovMFit();ovMFocus(ctxm.querySelector(`button[data-i="${p.i}"]`)||ovMFirst());return true}
+function ovMBack(){ovSClear();const p=OVM.stack.pop();if(!p)return false;MENU=p.items;ctxm.innerHTML=ovMenuHTML(MENU);if(!OVM.stack.length)ctxm.style.minWidth='';ovMFit();ovMFocus(ctxm.querySelector(`button[data-i="${p.i}"]`)||ovMFirst());return true}
 function ovMFit(){const r=ctxm.getBoundingClientRect(),z=ZOOM||1;if(r.bottom>innerHeight-6)ctxm.style.top=Math.max(4,(innerHeight-6-r.height)/z)+'px'}
 /* the APG keyboard */
-function ovMKey(e){if(ctxm.hidden)return;{const ai=document.activeElement;if(ai&&ai.tagName==='INPUT'&&ctxm.contains(ai)){if(e.key==='Escape'){e.preventDefault();OVM.ret=true;closeMenu()}e.stopImmediatePropagation();return}}const k=e.key,L=ovMBtns();if(!L.length)return;const a=document.activeElement,cur=L.includes(a)?a:null;
+function ovMKey(e){if(ctxm.hidden)return;if(ovSKey(e))return;{const ai=document.activeElement;if(ai&&ai.tagName==='INPUT'&&ctxm.contains(ai)){if(e.key==='Escape'){e.preventDefault();OVM.ret=true;closeMenu()}e.stopImmediatePropagation();return}}const k=e.key,L=ovMBtns();if(!L.length)return;const a=document.activeElement,cur=L.includes(a)?a:null;
   const rows=[];for(const b of L){const r=ovMRowOf(b);if(!rows.length||rows[rows.length-1].r!==r)rows.push({r,b:[b]});else rows[rows.length-1].b.push(b)}
   const ri=cur?rows.findIndex(x=>x.b.includes(cur)):-1,stop=()=>{e.preventDefault();e.stopPropagation()};
   if(k==='ArrowDown'||k==='ArrowUp'){stop();const n=rows.length,j=ri<0?(k==='ArrowDown'?0:n-1):(ri+(k==='ArrowDown'?1:n-1))%n;ovMFocus(rows[j].b[0]);return}
   if(k==='Home'||k==='End'){stop();ovMFocus(k==='Home'?L[0]:L[L.length-1]);return}
   if(k==='ArrowRight'||k==='ArrowLeft'){stop();if(!cur){ovMFocus(L[0]);return}const R=rows[ri].b,ci=R.indexOf(cur);
-    if(k==='ArrowRight'){if(R.length>1){ovMFocus(R[Math.min(R.length-1,ci+1)]);return}const it=cur.dataset.i!=null&&MENU[+cur.dataset.i];if(it&&it.kids)ovMSub(+cur.dataset.i);return}
+    if(k==='ArrowRight'){if(R.length>1){ovMFocus(R[Math.min(R.length-1,ci+1)]);return}const it=cur.dataset.i!=null&&MENU[+cur.dataset.i];if(it&&it.kids&&!ovSOpen(cur,it.kids,true))ovMSub(+cur.dataset.i);return}
     if(R.length>1&&ci>0){ovMFocus(R[ci-1]);return}if(OVM.stack.length)ovMBack();return}
   if(k==='Enter'||k===' '){if(!cur)return;stop();OVM.ret=true;cur.click();if(!ctxm.hidden)OVM.ret=false;return}
-  if(k==='Escape'){stop();if(OVM.stack.length){ovMBack();return}OVM.ret=true;closeMenu();return}
+  if(k==='Escape'){stop();if(OVS.lv.length){const P=OVS.lv[0];ovSClose(0);ovMFocus(P.row);return}if(OVM.stack.length){ovMBack();return}OVM.ret=true;closeMenu();return}
   if(k==='Tab'){stop();OVM.ret=true;closeMenu();return}
   if(k.length===1&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/\S/.test(k)){stop();clearTimeout(OVM.taT);OVM.ta+=k.toLowerCase();OVM.taT=setTimeout(()=>OVM.ta='',ovMs('typeahead'));
     const P=L.filter(b=>b.matches('button[data-i],button[data-back]')&&!b.closest('.ovcrow,.mchips')),s0=Math.max(0,P.indexOf(cur)+(OVM.ta.length>1?0:1));
     for(let q=0;q<P.length;q++){const b=P[(s0+q)%P.length];if(ovMLabel(b).startsWith(OVM.ta)){ovMFocus(b);break}}}}
 /* submenu entries and the back row, before the menu's own click handler; the pointer moves keyboard focus with it */
-ctxm.addEventListener('click',e=>{const bk=e.target.closest('[data-back]');if(bk){e.stopImmediatePropagation();ovMBack();return}
-  const b=e.target.closest('button[data-i]');if(!b)return;const it=MENU[+b.dataset.i];if(it&&it.kids){e.stopImmediatePropagation();if(!b.disabled)ovMSub(+b.dataset.i)}},true);
+ctxm.addEventListener('click',e=>{const fl=e.target.closest('.ovfly');if(fl){e.stopImmediatePropagation();ovSClick(e,fl);return}const bk=e.target.closest('[data-back]');if(bk){e.stopImmediatePropagation();ovMBack();return}
+  const b=e.target.closest('button[data-i]');if(!b)return;const it=MENU[+b.dataset.i];if(it&&it.kids){e.stopImmediatePropagation();if(!b.disabled&&!ovSOpen(b,it.kids,e.detail===0))ovMSub(+b.dataset.i)}},true);
 ctxm.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;const b=e.target.closest&&e.target.closest('button');if(b&&!b.disabled&&document.activeElement!==b&&ctxm.contains(b))try{b.focus({preventScroll:true})}catch(x){}},{passive:true});
 /* Shift+F10 and the Menu key open the menu of the focused element (its contextmenu handler, at its middle); a native contextmenu that
    the same key press sends afterwards is ignored. With nothing focused: the selected track's header. Arrows while the menu is open
@@ -30258,6 +30259,72 @@ function ovRouteSub(L){const i=L.findIndex(x=>x&&x.head==='Routing');if(i<0)retu
   if(kids.length<=3)return L;return[...L.slice(0,i),{label:'Groups, returns and sends',sub:'Put the track in a group, move it, take it out, or send it to a return',kids},...keep]}
 function ovEnvSub(L){if(L.length<3)return L;const ed=L[0],kids=L.slice(1),on=kids.find(x=>x&&x.check);return[ed,{label:'Show envelope',sub:on?'Shown: '+on.label.replace(/^Envelope: /,''):'Show one envelope on the clip',kids}]}
 function ovWarpSub(L){if(L.length<3)return L;return[L[0],{label:'Warp markers and quantize',sub:'Reset, find the hits, quantize the audio, warp to the beat',kids:L.slice(1)}]}
+/* task SMH (Ilja, 13 Dec 2026): submenus open on hover as a second menu beside the row (a flyout), everywhere openMenu is used.
+   Hover a row with › for ~140 ms: its menu opens to the right (left if no room). A safe triangle from the pointer to the flyout's
+   near edge keeps it open while the pointer travels into it. Click or → also open it (→ and Enter focus its first row), ← or Esc close it.
+   Rows of a flyout act like the main menu's (act, chips, switches, keep, nested kids). Falls back to the old drill-in (ovMSub) when
+   neither side has room. No loop or timer of its own beyond one hover timeout. Off switch: UI.smhX=false (drill-in as before). */
+const OVS={lv:[],tm:0,px:null,py:null};
+function ovSItems(cont){return cont===ctxm?MENU:(cont&&cont._items)||[]}
+function ovSLevel(cont){return cont===ctxm?0:+cont.dataset.lv||0}
+function ovSClose(from){clearTimeout(OVS.tm);while(OVS.lv.length>from){const L=OVS.lv.pop();L.row.classList.remove('ovsubon');L.row.setAttribute('aria-expanded','false');L.el.remove()}}
+function ovSClear(){clearTimeout(OVS.tm);OVS.lv=[];OVS.px=OVS.py=null}
+function ovSOpen(row,kids,focus){if(UI.smhX===false||!row||!kids||!kids.length||ctxm.hidden)return false;
+  const cont=row.closest('.ovfly')||ctxm,L=ovSLevel(cont),cur=OVS.lv[L];
+  if(cur&&cur.row===row){if(focus)ovMFocus(ovSBtns(cur.el)[0]);return true}ovSClose(L);
+  const el=document.createElement('div');el.className='ovfly';el.setAttribute('role','menu');el.dataset.lv=L+1;el._items=kids;el.innerHTML=ovMenuHTML(kids);
+  el.style.left='0px';el.style.top='0px';cont.appendChild(el);
+  /* screen px to css px (ancestor zoom): measure one known step */
+  const a=el.getBoundingClientRect();el.style.left='100px';const zf=(el.getBoundingClientRect().left-a.left)/100||1;
+  const cr=cont.getBoundingClientRect(),rr=row.getBoundingClientRect(),fw=a.width/zf,fh=a.height/zf,cw=cr.width/zf;
+  let left=cw-4;if(cr.left+(left+fw)*zf>innerWidth-4){left=4-fw;if(cr.left+left*zf<4){el.remove();return false}}
+  let top=(rr.top-cr.top)/zf-6;const sb=cr.top+(top+fh)*zf;if(sb>innerHeight-6)top-=(sb-innerHeight+6)/zf;if(cr.top+top*zf<4)top=(4-cr.top)/zf;
+  el.style.left=left+'px';el.style.top=top+'px';el.classList.toggle('ovleft',left<0);
+  row.classList.add('ovsubon');row.setAttribute('aria-expanded','true');OVS.lv.push({el,row});
+  if(focus)ovMFocus(ovSBtns(el)[0]);return true}
+function ovSBtns(el){return[...el.querySelectorAll('button')].filter(b=>b.closest('.ovfly')===el&&!b.disabled&&b.getClientRects().length)}
+/* is (x,y) inside the triangle from the last pointer point to the flyout's near edge (a little wider than the edge) */
+function ovSTri(px,py,x,y,el){const r=el.getBoundingClientRect(),lf=el.classList.contains('ovleft'),ex=lf?r.right:r.left,ax=px,ay=py,bx=ex,by=r.top-8,cx=ex,cy=r.bottom+8;
+  if(lf?x>px+1:x<px-1)return false;const s=(p1x,p1y,p2x,p2y,p3x,p3y)=>(p1x-p3x)*(p2y-p3y)-(p2x-p3x)*(p1y-p3y);
+  const d1=s(x,y,ax,ay,bx,by),d2=s(x,y,bx,by,cx,cy),d3=s(x,y,cx,cy,ax,ay);return!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0))}
+/* what the pointer is over decides: a row with kids opens its flyout, any other row of that level closes deeper flyouts */
+function ovSDecide(t){if(ctxm.hidden||!t||!ctxm.contains(t))return;const cont=t.closest('.ovfly')||ctxm,L=ovSLevel(cont),b=t.closest('button');
+  if(!b||(b.closest('.ovfly')||ctxm)!==cont)return;
+  const it=b.dataset.i!=null&&!b.closest('.ovcrow,.mchips,.sws')?ovSItems(cont)[+b.dataset.i]:null;
+  if(it&&it.kids&&!b.disabled)ovSOpen(b,it.kids,false);else if(OVS.lv.length>L)ovSClose(L)}
+function ovSMove(e){if(e.pointerType==='touch'||UI.smhX===false)return;const x=e.clientX,y=e.clientY,px=OVS.px,py=OVS.py;OVS.px=x;OVS.py=y;
+  const t=e.target;if(!t||!t.closest)return;const cont=t.closest('.ovfly')||ctxm,L=ovSLevel(cont),child=OVS.lv[L],b=t.closest('button');
+  clearTimeout(OVS.tm);if(child&&b===child.row)return;if(!b&&!child)return;
+  const it=b&&b.dataset.i!=null&&!b.closest('.ovcrow,.mchips,.sws')?ovSItems(cont)[+b.dataset.i]:null,opens=!!(it&&it.kids&&!b.disabled);
+  if(!opens&&!child)return;
+  if(child&&px!=null&&ovSTri(px,py,x,y,child.el)){OVS.tm=setTimeout(()=>ovSDecide(document.elementFromPoint(OVS.px,OVS.py)),260);return}
+  OVS.tm=setTimeout(()=>ovSDecide(t),opens?140:110)}
+/* a click inside a flyout: the same rules as the main menu's click handler, for that flyout's items */
+function ovSClick(e,fl){const items=fl._items||[],own=x=>x&&x.closest('.ovfly')===fl;
+  const sw=e.target.closest('[data-sw]');if(own(sw)){const it=items.find(x=>x&&x.swatches);closeMenu();if(it)it.act(sw.dataset.sw);return}
+  const ch=e.target.closest('[data-ci]');if(own(ch)){const[i,j]=ch.dataset.ci.split(':').map(Number),c=items[i].chips[j];c.act();if(c.tog){c.on=!c.on;ch.classList.toggle('on',c.on)}else closeMenu();return}
+  const b=e.target.closest('button[data-i]');if(!own(b)||b.disabled)return;const it=items[+b.dataset.i];if(!it)return;
+  if(it.kids){ovSOpen(b,it.kids,e.detail===0);return}
+  if(it.sw||it.check!==undefined&&it.keep){it.act();it.check=!it.check;const i=b.querySelector('i');if(i)i.classList.toggle('on',it.check);return}
+  if(it.rename){ovRenameOpen(it.rename);return}
+  closeMenu();it.act()}
+/* keys while focus is in a flyout: ↑↓ move, → opens a deeper one, ← or Esc go back to the parent row, Enter or Space click */
+function ovSKey(e){const a=document.activeElement,fl=a&&a.closest&&a.closest('.ovfly');if(!fl||!ctxm.contains(fl))return false;const k=e.key,L=ovSBtns(fl),i=L.indexOf(a);e.stopPropagation();
+  if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();if(L.length)ovMFocus(L[i<0?0:(i+(k==='ArrowDown'?1:L.length-1))%L.length]);return true}
+  if(k==='Home'||k==='End'){e.preventDefault();ovMFocus(k==='Home'?L[0]:L[L.length-1]);return true}
+  if(k==='ArrowRight'){e.preventDefault();const it=a.dataset.i!=null&&fl._items[+a.dataset.i];if(it&&it.kids)ovSOpen(a,it.kids,true);return true}
+  if(k==='ArrowLeft'||k==='Escape'){e.preventDefault();const lv=+fl.dataset.lv,P=OVS.lv[lv-1];ovSClose(lv-1);if(P)ovMFocus(P.row);return true}
+  if(k==='Enter'||k===' '){e.preventDefault();OVM.ret=true;a.click();if(!ctxm.hidden)OVM.ret=false;return true}
+  if(k==='Tab'){e.preventDefault();OVM.ret=true;closeMenu();return true}
+  e.preventDefault();return true}
+ctxm.addEventListener('pointermove',ovSMove,{passive:true});
+/* ===== end of task SMH ===== */
+/* task SMH: the clip menu's Warp row. Off: 'Warp' turns warp on and opens the warp view right on the clip (the Warp tool's wzEnter).
+   On: the same row reads 'Warp off', tinted, and turns it off (leaving the warp view if it is on this clip). */
+const SMH_WIC='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3v10M14 3v10M5 8h6M5 8l2-2M5 8l2 2M11 8l-2-2M11 8l-2 2"/></svg>';
+function smhWarpItem(c){const on=!!(c.warp&&c.warp.on);return on?{label:'Warp off',tint:true,ic:SMH_WIC,sub:'Warp is on: click to turn it off for this clip',act:()=>smhWarp(c)}:{label:'Warp',ic:SMH_WIC,sub:'Turn warp on and edit right on the clip: drag the hits',act:()=>smhWarp(c)}}
+function smhWarp(c){if(c.warp&&c.warp.on){try{if(WZ.on&&WZ.c===c)wzLeave()}catch(e){}warpToggle(c);return}
+  try{if(!c.notes&&c.buf&&wzOk()&&wzEnter(c))return}catch(e){}warpToggle(c)}
 /* ===== lane E (task IN-O): stereo field and phase, the user's picks O0 (today's drawing kept), O1 and O4 =====
    O0 the stereo field box of every mixer strip and the master stays as it is (diamond grid, L R M, dots in the strip's colour scheme, its
       menu options, the phase, balance and width read-outs).

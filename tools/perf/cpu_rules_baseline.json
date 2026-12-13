@@ -6,7 +6,7 @@
   "MutationObserver": 59,
   "ResizeObserver": 58,
   "getComputedStyle": 107,
-  "getBoundingClientRect": 475,
+  "getBoundingClientRect": 480,
   "box-shadow": 655,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -175,6 +175,13 @@
    "why": "DNR: two one-shot rect reads when the delete-track question opens, not per frame",
    "diff": {
     "getBoundingClientRect": 2
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "task SMH v1.334: submenu flyout measures rows only when a submenu opens or the pointer crosses a menu row (no loop)",
+   "diff": {
+    "getBoundingClientRect": 5
    }
   }
  ]
