@@ -4,6 +4,7 @@
 # 2. double-click the bottom half = a marker on a hit, the top half = a marker on the grid
 # 3. a dragged marker snaps to the 1/16 grid; right-click on a marker removes it
 # 4. a press on a squeezed side closes the magnifier
+# 5. (stage 2-3) it glides in (the glide is running right after opening and done after 400 ms); a marker drag draws only the clip box (faster than a full frame)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
 src=sys.argv[1] if len(sys.argv)>1 else 'index.html';shot=sys.argv[2] if len(sys.argv)>2 else None;site='/tmp/wzt/site';os.makedirs(site,exist_ok=True)
@@ -30,7 +31,8 @@ with sync_playwright() as p:
   ev=lambda c:pg.evaluate("c=>__E(c)",c)
   ev(SET);pg.wait_for_timeout(800)
   r0=json.loads(ev(GEO))
-  ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(1500)
+  ev("WZ_HOOKS.enter(__c)");g0=ev("WZ_HOOKS.state().a");pg.wait_for_timeout(1500)
+  ck('glides in, then stops',g0 and not json.loads(ev(GEO))['st']['a'])
   r=json.loads(ev(GEO));st=r['st']
   ck('opens',st['on'])
   ck('middle is about 60 % of the grid',abs((st['xb']-st['xa'])-r['arrW']*.6)<3)
@@ -55,6 +57,9 @@ with sync_playwright() as p:
   pg.mouse.move(sx(mx),sy(G['y']+G['h']*.5));pg.mouse.down();pg.mouse.move(sx(mx+37),sy(G['y']+G['h']*.5),steps=6);pg.mouse.up();pg.wait_for_timeout(300)
   r=json.loads(ev(GEO));q2=[x for x in r['pts'] if x['hit']][0]
   ck('drag snaps to 1/16',abs(q2['b']*4-round(q2['b']*4))<1e-6 and abs(q2['b']-q['b'])>.1)
+  M="(()=>{for(let i=0;i<5;i++)drawArr(false);const t0=performance.now();for(let i=0;i<30;i++)drawArr(false);return (performance.now()-t0)/30})()"
+  full=ev(M);ev("ad={k:'wm',c:__c,pt:1,G:null,t:S.tracks[1],x0:0,y0:0,pushed:true}");fast=ev(M);ev("ad=null;dirty=true")
+  print('full frame ms',round(full,2),'drag frame ms',round(fast,2));ck('drag frame cheaper than a full frame',fast<full*.6)
   if shot:
     pg.screenshot(path=shot)
   # right-click removes
