@@ -7,7 +7,7 @@ putImageData per lane per chunk, nothing per frame, no requestAnimationFrame fro
 final sample with a 120 ms transition (0 with Reduce motion); the draft stretch is drawn at half strength and repainted when final
 (not in Light mode); the chunk at work has the soft scan (a still hatch with Reduce motion); the read-out (L2 units) counts chunks,
 time and time left; at the end every lane matches the final stem's spectrogram, shows its level and a tick (the silent stem
-unticked) and Add 3 tracks adds them (one undo step, the clip muted); Stop changes nothing; Keep working closes the sheet and the
+unticked) and Add 3 tracks adds them (one undo step, the original replaced: task SGM); Stop changes nothing; Keep working closes the sheet and the
 split goes on; several clips read "clip 2 of 3"; the quick split fills its 4 lanes block by block without a main-thread pause over
 50 ms; a neural split that cannot run falls back to the quick split in the same sheet; every control has an id (data-al).
 Screenshots dark, Light mode and Reduce motion. No console errors."""
@@ -32,7 +32,7 @@ SYN = r"""(sec=>{ensureCtx();const sr=44100,n=Math.round(sec*sr),b=ctx.createBuf
   L[i]=k+bs+v+h+p;R[i]=k+bs+v+h-p}return b})"""
 CLIP = r"""(sec=>{const b=(%s)(sec);const id=addBuf(b);const t=mkTrack('audio',null,'Loop');S.tracks.push(t);const c=mkClip({start:0,len:b.duration*S.bpm/60,name:'Loop',buf:id,dur:b.duration,gain:0,fi:0,fo:0});t.clips.push(c);changed(true);window.sgT={t,c};return 1})""" % SYN
 # a split started as the clip menu does: stemsFor, pick the engine, Split
-START = r"""(eng=>{window.sgT.pr=stemsFor(sgT.t,sgT.c);return new Promise(r=>setTimeout(()=>{const q=document.querySelector('#stq [name=steng][value='+eng+']');q.checked=true;q.dispatchEvent(new Event('change',{bubbles:true}));
+START = r"""(eng=>{window.sgT.pr=stemsFor(sgT.t,sgT.c);return new Promise(r=>setTimeout(()=>{const q=document.querySelector('#stq [name=steng]');q.value=eng;/* task SGM: a dropdown */q.dispatchEvent(new Event('change',{bubbles:true}));
   if(eng==='n4'){const c=document.querySelector('#stq [data-s="2"]');if(c)c.checked=true}document.getElementById('stGo').click();r(1)},250))})"""
 JOB = "(()=>{const j=[...SG2.jobs][0];return j?{ph:j.phase,done:j.done,n:j.n,fin:j.fin,total:j.total,ns:j.ns,cw:j.cw,st1:j.st?j.st.reduce((a,v)=>a+(v===1),0):0,st2:j.st?j.st.reduce((a,v)=>a+(v===2),0):0,mix:!!j.mix}:null})()"
 def page(p, src, reduced=False, ort_ok=True, delay=40):
@@ -75,7 +75,7 @@ with sync_playwright() as p:
     R("(" + START + ")('n4')")
     ph = wait(pg, J, "(()=>{const j=[...SG2.jobs][0];return j&&(j.phase==='dl'||j.phase==='init'||j.phase==='run')?j.phase:null})()")
     ok(J("!!" + SHEET + "&&!!document.querySelector('#stq .sgL')"), 'the Split sheet stays open after Split and shows the lanes')
-    lanes = J("[...document.querySelectorAll('#stq .sgLn')].map(e=>e.classList.contains('mix')?'MIX':e.querySelector('.sgNm').textContent)")
+    lanes = J("[...document.querySelectorAll('#stq .sgLn')].map(e=>e.classList.contains('mix')?'MIX':e.querySelector('.sgNm').textContent.replace(/[▶■]/g,''))")
     ok(lanes == ['MIX', 'Drums', 'Bass', 'Other', 'Vocals'], 'the mix on top, then one lane per kept stem in the model\'s order', lanes)
     # the download: empty lanes, the read-out in MB (driven on a job of its own, the stand-in model arrives too fast to see it)
     dl = JA(r"""(async()=>{const j=sgJob({kind:'n4',name:'dl',len:44100*30,sr:44100,stems:NEUM.n4.stems.map((n,i)=>({name:n,col:NEUM.n4.cols[i],k:i}))});const h=document.createElement('div');h.style.cssText='position:fixed;left:20px;top:20px;width:560px;background:#101116;padding:10px;z-index:99999999';h.id='sgDlT';document.body.appendChild(h);
@@ -125,8 +125,8 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(OUT, 'sg22_dark_done.png'))
     n0 = J('S.tracks.length'); u0 = J('UNDO.length')
     pg.click('#sgAdd'); R('sgT.pr'); pg.wait_for_timeout(300)
-    ad = J("(()=>({n:S.tracks.length,names:S.tracks.slice(-3).map(t=>t.name),cols:S.tracks.slice(-3).map(t=>t.color),mute:!!sgT.c.mute,u:UNDO.length,sheet:!!document.getElementById('stq'),jobs:SG2.jobs.size}))()")
-    ok(ad['n'] == n0 + 3 and ad['names'] == ['Loop · Drums', 'Loop · Bass', 'Loop · Other'] and ad['mute'] and ad['u'] == u0 + 1 and not ad['sheet'] and ad['jobs'] == 0, 'Add 3 tracks: three stem tracks below the clip in the stems\' colours, the clip muted, one undo step, the sheet closed', ad)
+    ad = J("(()=>({n:S.tracks.length,names:S.tracks.slice(-3).map(t=>t.name),cols:S.tracks.slice(-3).map(t=>t.color),gone:!S.tracks.includes(sgT.t),u:UNDO.length,sheet:!!document.getElementById('stq'),jobs:SG2.jobs.size}))()")
+    ok(ad['n'] == n0 + 2 and ad['names'] == ['Loop · Drums', 'Loop · Bass', 'Loop · Other'] and ad['gone'] and ad['u'] == u0 + 1 and not ad['sheet'] and ad['jobs'] == 0, 'Add 3 tracks: three stem tracks below the clip in the stems\' colours, the original clip and its empty track replaced (task SGM), one undo step, the sheet closed', ad)
     R('undo()'); pg.wait_for_timeout(200)
     ok(J('S.tracks.length') == n0 and not J('S.tracks.find(t=>t.id===sgT.t.id).clips[0].mute'), 'Undo brings the song back as it was')
     R("(()=>{sgT.t=S.tracks.find(t=>t.name==='Loop');sgT.c=sgT.t.clips[0];return 1})()")
@@ -141,7 +141,7 @@ with sync_playwright() as p:
     kw = J("(()=>({sheet:!!document.getElementById('stq'),bg:[...SG2.jobs][0].bg}))()")
     ok(not kw['sheet'] and kw['bg'], 'Keep working closes the sheet and the split goes on', kw)
     R('sgT.pr'); pg.wait_for_timeout(300)
-    ok(J('S.tracks.length') == n0 + 3, 'a split sent on with Keep working adds the ticked stems when it ends', J('S.tracks.length') - n0)
+    ok(J('S.tracks.length') == n0 + 2, 'a split sent on with Keep working adds the ticked stems when it ends (they replace the clip\'s track: task SGM)', J('S.tracks.length') - n0)
     R('undo()'); R("(()=>{sgT.t=S.tracks.find(t=>t.name==='Loop');sgT.c=sgT.t.clips[0];return 1})()")
 
     print('Several clips, ids')
@@ -161,7 +161,7 @@ with sync_playwright() as p:
     qk = J("(()=>{const j=[...SG2.jobs][0];return{n:j.n,done:j.done,ns:j.ns,lanes:document.querySelectorAll('#stq .sgLn[data-s]').length,draft:j.st.some(v=>v===1),ht:Math.round(Math.max(...sgHT)),add:document.getElementById('sgAdd').textContent}})()")
     ok(qk['ns'] == 4 and qk['lanes'] == 4 and qk['done'] == qk['n'] == 6, 'the quick split fills its 4 lanes block by block (6 blocks)', qk)
     pg.click('#sgAdd'); R('sgT.pr'); pg.wait_for_timeout(200)
-    ok(J('S.tracks.length') == n0 + int(qk['add'].split()[1]), 'the quick split adds its ticked stems', qk['add'])
+    ok(J('S.tracks.length') == n0 + int(qk['add'].split()[1]) - 1, 'the quick split adds its ticked stems (they replace the clip\'s track: task SGM)', qk['add'])
     hts = [qk['ht']]
     for k in range(2):
         if hts[-1] < 50: break
@@ -194,7 +194,7 @@ with sync_playwright() as p:
     ok(ask and J("!!document.querySelector('#stq .sgL')"), 'a neural split that cannot run asks, the sheet stays open')
     R("[...document.querySelectorAll('button')].find(e=>e.textContent==='Quick split'&&e.offsetParent).click()")
     wait(pg, J, "(()=>{const j=[...SG2.jobs][0];return j&&j.kind==='quick'&&j.phase==='done'})()", 30000)
-    fb = J("(()=>({lanes:[...document.querySelectorAll('#stq .sgLn[data-s] .sgNm')].map(e=>e.textContent),en:document.querySelector('#stq .sgEn').textContent}))()")
+    fb = J("(()=>({lanes:[...document.querySelectorAll('#stq .sgLn[data-s] .sgNm')].map(e=>e.textContent.replace(/[▶■]/g,'')),en:document.querySelector('#stq .sgEn').textContent}))()")
     ok(fb['lanes'] == ['Drums', 'Bass', 'Vocals', 'Other'] and 'Quick' in fb['en'], 'the same sheet shows the quick split\'s lanes', fb)
     pg.click('#sgDiscard'); R('sgT.pr')
     ok(not J("!!document.getElementById('stq')"), 'Discard closes the sheet')

@@ -122,9 +122,9 @@ with sync_playwright() as p:
     print('stemsFor passes every chunk to SG_HOOKS.onChunk')
     hk = JA(r"""(async()=>{const b=(%s)(12);const id=addBuf(b);const t=mkTrack('audio',null,'SG test');S.tracks.push(t);const c=mkClip({start:0,len:b.duration*S.bpm/60,name:'sgclip',buf:id,dur:b.duration,gain:0,fi:0,fo:0});t.clips.push(c);
       const seen=[];const h0=SG_HOOKS.onChunk;SG_HOOKS.onChunk=(j,m)=>seen.push([j.kind,j.name,m.i]);const n0=S.tracks.length;
-      const pr=stemsFor(t,c);await new Promise(r=>setTimeout(r,300));const q=document.querySelector('#stq [name=steng][value=quick]');q.checked=true;q.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('stGo').click();let done=false;pr.then(()=>done=true);for(let k=0;k<300&&!done;k++){await new Promise(r=>setTimeout(r,100));const a=document.querySelector('[data-al="stem.add"]');if(a&&!a.disabled)a.click()}await pr;
+      const pr=stemsFor(t,c);await new Promise(r=>setTimeout(r,300));const q=document.querySelector('#stq [name=steng]');q.value='quick';q.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('stGo').click();let done=false;pr.then(()=>done=true);for(let k=0;k<300&&!done;k++){await new Promise(r=>setTimeout(r,100));const a=document.querySelector('[data-al="stem.add"]');if(a&&!a.disabled)a.click()}await pr;
       SG_HOOKS.onChunk=h0;return{seen,added:S.tracks.length-n0}})()""" % SYN)
-    ok(len(hk['seen']) == 3 and hk['seen'][0][:2] == ['quick', 'sgclip'] and hk['added'] == 4, 'a quick split from stemsFor: every block reaches SG_HOOKS.onChunk with the job, 4 tracks added', hk)
+    ok(len(hk['seen']) == 3 and hk['seen'][0][:2] == ['quick', 'sgclip'] and hk['added'] == 3, 'a quick split from stemsFor: every block reaches SG_HOOKS.onChunk with the job, 4 tracks added in place of the clip\'s track (task SGM)', hk)
     ok(not errs, 'no console errors', errs[:3])
     b.close()
 print('%d/%d' % (N[1], N[0]))
