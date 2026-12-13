@@ -6,6 +6,6 @@ Look only, on top of task WZ (which keeps every press, drag and key). Proposal p
 - Off: UI.wqX=false (v1.345 look); never on in Lightest. Test: `python3 tools/ui-tests/taskWQ.py index.html [shot-prefix]` (port 8806).
 - Headless (1500x800, software): full frame 5.9 ms quiet vs 7.8 ms old look.
 ## Next (not built)
-- v1.347: on the warped clip the gain badge, bar count, edge signs, fade dots and gain square are hidden (drawClip wrapper sets WQ.h, small `wqH()` guards in drawClip, dsClipName, chlName, chlDeco, chlFadeH). The fade corners still react to a drag there.
+- v1.349: on the warped clip the gain badge, bar count, edge signs, fade dots and gain square are hidden (drawClip wrapper sets WQ.h, small `wqH()` guards in drawClip, dsClipName, chlName, chlDeco, chlFadeH). The fade corners still react to a drag there.
 - Still shown: the yellow border lines of the squeezed sides (wzBlit, task WZ).
 - From the proposal page: stretch colour strip (Ilja did not pick it), cursor shapes, hold-key A/B, crowded markers merge, first-visits hint.
