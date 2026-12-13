@@ -571,8 +571,8 @@ static int selftest() {
     }
     {   // task NB N1 part 2: the in-app panel's frame
         std::string e1, e2, e3, e4; PlugFrame ok; ok.x = -1440; ok.y = 120.5; ok.w = 800; ok.h = 600; PlugFrame nan = ok; nan.x = NAN;
-        PlugFrame tiny = ok; tiny.w = 0; PlugFrame far = ok; far.y = 2e5;
-        check(plugFrameOk(ok, e1) && !plugFrameOk(nan, e2) && !plugFrameOk(tiny, e3) && !plugFrameOk(far, e4) && !e2.empty() && !e3.empty() && !e4.empty() &&
+        PlugFrame tiny = ok; tiny.w = 0; PlugFrame offScr = ok; offScr.y = 2e5;   // not 'far': a Windows header macro (windef.h)
+        check(plugFrameOk(ok, e1) && !plugFrameOk(nan, e2) && !plugFrameOk(tiny, e3) && !plugFrameOk(offScr, e4) && !e2.empty() && !e3.empty() && !e4.empty() &&
               plugFrameTopMac(0, 1117) == 1117 && plugFrameTopMac(120.5, 1117) == 996.5 && plugFrameTopMac(-300, 1117) == 1417,
               "the in-app plug-in panel's frame: checked, and Electron's top-left y to the Mac's (task NB N1 part 2)");
     }
