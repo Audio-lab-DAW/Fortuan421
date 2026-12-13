@@ -6800,7 +6800,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   const ey=AY+TOTH-V.y;if(ey<h){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,Math.max(AY,ey),w,h)}/* header column above the ruler line matches the empty arrangement below, so no grey strip */
   g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();g.font='12px Inter,system-ui,sans-serif';
   drawLanes(g,w,h);drawGroupLanes(g,w,h);S.tracks.forEach((t,i)=>{const _h=lgzTh(t);const y=AY+TRY[i]-V.y;if(y>h||y+_h<AY||HIDT.has(t))return;
-    if(!t.clips.length&&_h>=30&&!(REC.on&&t.arm)){scLane(g,y,w);g.fillStyle=upHint()/* task UP2 */;g.fillText(t.kind==='return'?'Return track: other tracks send to it with their Send knobs (mixer)':t.kind==='group'?'Group: its tracks play through this bus':t.kind==='audio'?'Drop audio files here, or double-click to import':'Double-click to add a MIDI clip',X0+12,y+_h/2+4)}
+    /* task ECL: empty rows stay plain: no hint text and no W11 ticks (drop and double-click still work) */
     for(const c of t.clips){if(BOOTF!=null&&hashU(c.id)>=BOOTF)continue;const G=clipGeom(i,c);if(G.x>w||G.x+G.w<0)continue;if(PACR&&!paVis(G.x,G.y,G.w,G.h)){const e=CLC.get(c.id);if(e)e.u=FRN;continue}/* task PA 10: clipped away anyway */drawClipC(g,t,c,G,w)}
     if(REC.on&&t.arm&&play.on&&!play.counting&&!ltPreNow()){const b=curDisp(),a=REC.b0<=b?REC.b0:loopA(),x0=X0+(a-V.x)*V.ppb;g.fillStyle='rgba(255,60,60,.18)';g.fillRect(x0,y+2,(b-a)*V.ppb,_h-5);g.fillStyle='#ff4d4d';g.fillRect(x0,y+2,(b-a)*V.ppb,2);const ns=REC.notes.get(t.id)||[];g.fillStyle='rgba(255,200,200,.9)';for(const n of ns)g.fillRect(X0+(n.s-V.x)*V.ppb,y+_h-8-((n.p%24)/24)*(_h-14),Math.max(2,n.l*V.ppb),2);if(t.kind==='audio')ltRecDraw(g,t,y)}});
   drawMasterLane(g,w,h);
@@ -6873,7 +6873,7 @@ const mpqWait=ms=>new Promise(r=>setTimeout(r,ms));
 /* the state, written after the lane's own label: how much of the song is measured for the song as it is now */
 function mpqState(g,w,h){const MH=mshOf(),y=AY+TOTH+MSY0-V.y;if(y>h||y+MH<AY)return;const D=MAP.d,n=performance.now();
   if(D&&!MPQ.run&&!MAP.tm&&!MAP.et&&n-MPQ.chk>2000&&AOS.fg&&!IBCTX&&!play.on){MPQ.chk=n;try{const H=mpqHashes(D);let t=0;for(let ci=0;ci<H.length;ci++)if(D.h[ci]!==H[ci])t++;MPQ.todo=t;MPQ.nch=H.length;if(t)mapSchedule(60)}catch(e){}}
-  if(MH<30||!D)return;const view=UI.mapView||'loud';g.save();g.font='600 9px Inter,system-ui,sans-serif';const x=Math.max(X0,0)+10+g.measureText('MASTER · '+({loud:'loudness map',wave:'waveform',color:'colour waveform',outline:'outline waveform'}[view]||'')).width,nch=Math.max(1,MPQ.nch),todo=Math.min(nch,MPQ.todo);
+  if(MH<30||!D)return;const view=UI.mapView||'loud';g.save();g.font='600 9px Inter,system-ui,sans-serif';const x=(Math.max(X0,X0+(0-V.x)*V.ppb))+10+g.measureText('MASTER · '+({loud:'loudness map',wave:'waveform',color:'colour waveform',outline:'outline waveform'}[view]||'')).width,nch=Math.max(1,MPQ.nch),todo=Math.min(nch,MPQ.todo);
   if(todo>0){g.fillStyle='rgba(255,255,255,.5)';g.fillText(' · updating',x,y+11)}else{g.fillStyle='rgba(62,207,142,.8)';g.fillText(' · up to date',x,y+11)}g.restore()}
 {const _d=drawMasterLane;drawMasterLane=function(g,w,h){const r=_d.apply(this,arguments);try{mpqState(g,w,h)}catch(e){}return r}}
 /* the glass engine's copy of the lane is rebuilt when the map's values change (its own check only counts measured cells, and not while playing) */
@@ -6936,11 +6936,11 @@ const MPK=new Float32Array(4*4000);
 function drawMasterLane(g,w,h){
   const MH=mshOf(),y=AY+TOTH+MSY0-V.y;if(y>h||y+MH<AY)return;
   if(!MAP.d&&!MAP.busy&&!MAP.tm&&!MAP.et)mapSchedule(300);
-  const gr=g.createLinearGradient(0,y,0,y+MH);gr.addColorStop(0,'#16181d');gr.addColorStop(1,'#0e1014');g.fillStyle=gr;g.fillRect(0,y,w,MH);
+  const sxE=X0+(0-V.x)*V.ppb,sx=sxE>X0?sxE:0/* task ECL: grey lane and map start at the song start; left of it only the two thin lines */;const gr=g.createLinearGradient(0,y,0,y+MH);gr.addColorStop(0,'#16181d');gr.addColorStop(1,'#0e1014');g.fillStyle=gr;g.fillRect(sx,y,w-sx,MH);
   g.fillStyle='rgba(207,211,219,.3)';g.fillRect(0,y,w,1);g.fillStyle='rgba(0,0,0,.5)';g.fillRect(0,y+MH-1,w,1);
   const live=ctx&&anL&&play.on;let pk=0;if(live){pk=Math.max(peakOf(anL),peakOf(anR));const idx=Math.floor(curDisp()*4);if(idx>=0&&idx<MPK.length){const li=MPK.li,pp=MPK.lp||0;if(li!=null&&MPK.pass===play.pass&&idx>li&&idx-li<=16){for(let q=li+1;q<idx;q++){const v=pp+(pk-pp)*(q-li)/(idx-li);MPK[q]=Math.max(MPK[q],v)}}MPK[idx]=Math.max(MPK[idx],pk);MPK.li=idx;MPK.lp=pk;MPK.pass=play.pass}}else MPK.li=null
   const MG=masterGain(),view=UI.mapView||'loud',D=MAP.d,pad=Math.max(3,Math.round(MH*.08)),mid=y+MH/2,hh=MH/2-pad,base=y+MH-pad,amp=Math.max(6,MH-pad*2-8);
-  g.save();g.beginPath();g.rect(X0,y,w-X0,MH);g.clip();
+  g.save();g.beginPath();g.rect(Math.max(X0,sx),y,w-Math.max(X0,sx),MH);g.clip();
   if(UI.mapBeats!==false){const b0=Math.max(0,Math.floor(V.x)),b1=V.x+(w-X0)/V.ppb;for(let b=b0;b<=b1;b++){const bar=b%4===0;if(!bar&&V.ppb<14)continue;const x=Math.round(X0+(b-V.x)*V.ppb)+.5;g.fillStyle=bar?'rgba(255,255,255,.1)':'rgba(255,255,255,.045)';g.fillRect(x,y+1,1,MH-2)}}
   if(view==='loud'){g.fillStyle='rgba(255,255,255,.07)';g.fillRect(X0,base,w-X0,1)}else{g.fillStyle='rgba(255,255,255,.07)';g.fillRect(X0,mid,w-X0,1)}
   const colW=view==='loud'?2:1,cells=Math.max(1,Math.round(4*colW/V.ppb)),spc=Math.max(1,4/V.ppb*colW);
@@ -6955,7 +6955,7 @@ function drawMasterLane(g,w,h){
     else if(view==='color'){const t=lo+md+hi+1e-9,fl=lo/t,fm=md/t,fh=hi/t,r=fl*255+fm*70+fh*110,gg=fl*80+fm*225+fh*190,bl=fl*60+fm*110+fh*255;g.fillStyle='rgb('+(r|0)+','+(gg|0)+','+(bl|0)+')';g.fillRect(x,mid-a1,colW,a1+a2+1)}
     else{g.fillStyle='rgba(205,212,225,.85)';if(pmx||pmn){g.fillRect(x,mid-Math.max(a1,pmx),1,Math.abs(a1-pmx)+1);g.fillRect(x,mid+Math.min(a2,pmn),1,Math.abs(a2-pmn)+1)}g.fillRect(x,mid-a1,1,1);g.fillRect(x,mid+a2,1,1);pmx=a1;pmn=a2}}
   g.restore();
-  if(MH>=30){g.fillStyle='rgba(255,255,255,.22)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('MASTER · '+({loud:'loudness map',wave:'waveform',color:'colour waveform',outline:'outline waveform'}[view]||'')+(MAP.busy?' · analysing…':''),Math.max(X0,0)+10,y+11)}
+  if(MH>=30){g.fillStyle='rgba(255,255,255,.22)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('MASTER · '+({loud:'loudness map',wave:'waveform',color:'colour waveform',outline:'outline waveform'}[view]||'')+(MAP.busy?' · analysing…':''),(Math.max(X0,X0+(0-V.x)*V.ppb))+10,y+11)}
   const hm=hdrin.querySelector('.mhm');if(hm){const{g:hg,w:hw,h:hh2}=fit(hm);hg.fillStyle='#0b0c10';hg.fillRect(0,0,hw,hh2);const L=live?peakOf(anL):0,R=live?peakOf(anR):0;for(const[k,v] of[[0,L],[1,R]]){const d=v>1e-6?20*Math.log10(v):-90,f=clamp((d+60)/66,0,1),yy=1+k*(hh2/2);hg.fillStyle=d>=-.1?'#ff1d6e':heatCol(f);hg.fillRect(0,yy,hw*f,hh2/2-2)}
     const d2=Math.max(peakOf(anL||null),0);const e1=document.getElementById('mhDb');if(e1&&live){const d=pk>1e-6?20*Math.log10(pk):-90;e1.textContent=d>-60?d.toFixed(1):'-∞';e1.style.color=d>=-.1?'#ff4d7e':''}void d2}}
 function mapGeom(w,h){const L=mapLen(),RB=Math.max(S.tracks.length,1)+.15,RT=-.15/* live fix: the Map's rows run from the first to the last track, no empty space below */,BMIN=0;return{L,bx:b=>(b-BMIN)/(L-BMIN)*w,xb:x=>BMIN+x/w*(L-BMIN),ry:r=>(r-RT)/(RB-RT)*h,yr:y=>RT+y/h*(RB-RT),bpx:(L-BMIN)/w,rpy:(RB-RT)/h}}
@@ -8954,7 +8954,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.287',BUILD='13 December 2026';
+const VERSION='1.288',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -46648,7 +46648,7 @@ function lgfRulerCtx(e){if((typeof RS!=='undefined'&&RS&&!RS.fake)||performance.
     {label:'Remove the loop',act:()=>{pushUndo();S.loopRange=null;S.loop=false;syncTransportUI();changed(false);dirty=true;toast('Loop removed. Drag along the ruler to draw a new one.')}}])}
 arr.addEventListener('contextmenu',lgfRulerCtx,true);
 /* the empty space under the last track: a quiet dashed box; double-click adds a track */
-function lgfEmptyBox(w,h){const ye=AY+TOTH-V.y,top=ye+10,bot=Math.min(h-6,ye+MSY0-12);if(bot-top<26||top>h)return null;return{x:X0+10,y:top,w:Math.max(0,Math.min(w,X0+arrW)-X0-20),h:bot-top}}
+function lgfEmptyBox(w,h){const ye=AY+TOTH-V.y,top=ye+10,bot=Math.min(h-6,ye+MSY0-12);if(bot-top<26||top>h)return null;const xs=X0+(0-V.x)*V.ppb,bx=Math.max(X0,xs)+10;/* task ECL: box from the song start */return{x:bx,y:top,w:Math.max(0,Math.min(w,X0+arrW)-bx-10),h:bot-top}}
 function lgfEmpty(g,w,h){if(UI.lgfEmpty===false)return;const B=lgfEmptyBox(w,h);if(!B||B.w<120)return;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.strokeStyle='rgba(255,255,255,.16)';g.lineWidth=1.2;g.setLineDash([5,4]);rr(g,B.x+.5,B.y+.5,B.w-1,B.h-1,7);g.stroke();g.setLineDash([]);
   g.font='500 11px Inter,system-ui,sans-serif';g.fillStyle='rgba(225,228,236,.42)';g.textAlign='center';g.fillText('Double-click: new track   ·   Drop a file: new audio track',B.x+B.w/2,B.y+B.h/2+4);g.textAlign='left';g.restore()}
 arr.addEventListener('dblclick',e=>{const{x,y}=arrPt(e);if(x<X0||y<AY)return;const yy=y-AY+V.y;if(yy<TOTH||yy>=TOTH+MSY0)return;e.preventDefault();e.stopImmediatePropagation();
@@ -61901,7 +61901,7 @@ function lfLoudCol(f,pd){/* green for most levels; blue only in quiet parts (bel
     for(let x=X0;x<w;x+=colW){const bb=V.x+(x-X0)/V.ppb;if(bb<0)continue;const i0=Math.floor(bb*4);if(i0>=D.N)break;let lu=-120,pk=0,meas=false;for(let k=0;k<cells&&i0+k<D.N;k++){const i=i0+k;if(D.lu[i]>lu)lu=D.lu[i];if(D.pk[i]>pk)pk=D.pk[i];if(D.st[i]>=2)meas=true}
       const f=clamp((lu+mgd+48)/48,0,1);if(f<=0)continue;const hh2=f*amp,pd=pk>0?20*Math.log10(pk*MG):-120;g.globalAlpha=meas?1:.42;g.fillStyle=lfLoudCol(f,pd);g.fillRect(x,base-hh2,colW,hh2);
       if(meas&&pd>-48){const clip=pd>=-.1,py=base-clamp((pd+48)/48,0,1)*amp;g.fillStyle=clip?'#ff1d6e':'rgba(235,240,250,.55)';g.fillRect(x,py,colW,clip?2:1)}}
-    g.restore();if(MH>=30){g.fillStyle='rgba(255,255,255,.22)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('MASTER · loudness map'+(MAP.busy?' · analysing…':''),Math.max(X0,0)+10,y+11);mpqState(g,w,h)}}catch(e){}return r}}
+    g.restore();if(MH>=30){g.fillStyle='rgba(255,255,255,.22)';g.font='600 9px Inter,system-ui,sans-serif';g.fillText('MASTER · loudness map'+(MAP.busy?' · analysing…':''),(Math.max(X0,X0+(0-V.x)*V.ppb))+10,y+11);mpqState(g,w,h)}}catch(e){}return r}}
 /* live fix (6 Dec, the user): the Mixer's compact and full layouts follow the window edge as it is dragged: no ghost picture and no snapping to a held size */
 {const st=document.createElement('style');st.textContent='#mixWin .ovGh,#mixWin .lfThr{display:none!important}';document.head.appendChild(st)}
 /* live fix (7 Dec, the user): the Fader and meter design drop-down closed by itself while the song played: Settings' page moves a little as its live read-outs change,
