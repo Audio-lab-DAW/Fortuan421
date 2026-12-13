@@ -839,7 +839,7 @@ ipcMain.handle('al:is-fullscreen', () => !!(win && !win.isDestroyed() && win.isF
    Chromium may throttle it (backgroundThrottling on), and it runs at full speed again the moment it is not frozen. */
 function actState(w) {
   let focused = false, visible = true, minimized = false;
-  try { focused = !!BrowserWindow.getFocusedWindow(); } catch (e) { /* ignore */ }
+  try { const f = BrowserWindow.getFocusedWindow(); focused = !!f && f !== bmkCover; } catch (e) { /* ignore */ }   // task BMK: the cover window is 'another app'
   try { minimized = w.isMinimized(); visible = w.isVisible() && !minimized; } catch (e) { /* ignore */ }
   return { focused, visible, minimized };
 }
@@ -879,8 +879,23 @@ ipcMain.handle('al:sysinfo', () => new Promise((res) => {
   if (process.platform !== 'darwin') return res(o);
   try { execFile('/usr/sbin/sysctl', ['-n', 'hw.model'], { timeout: 1500 }, (e, out) => { if (!e && out) o.model = String(out).trim(); res(o); }); } catch (e) { res(o); }
 }));
+/* task BMK (prompt 1f item 3): percentCPUUsage came back as a share of all cores (about 1/10 of the trace on the M4) and every caller of
+   getAppMetrics reset its interval. CPU is now measured here from each process's cumulative CPU seconds between two calls: % of ONE core
+   (100 = one core fully busy), the same for every caller. cpuOk tells the page the scale is right. */
+const bmkCpuLast = new Map();
+function bmkCpu(m) {
+  const c = m.cpu || {}, now = Date.now() / 1000, cum = typeof c.cumulativeCPUUsage === 'number' ? c.cumulativeCPUUsage : null;
+  if (cum == null) return { v: c.percentCPUUsage || 0, ok: false };
+  const l = bmkCpuLast.get(m.pid); bmkCpuLast.set(m.pid, { cum, t: now });
+  if (!l || now - l.t < 0.2) return { v: l && l.v != null ? l.v : 0, ok: true };
+  const v = Math.max(0, (cum - l.cum) / (now - l.t) * 100); bmkCpuLast.get(m.pid).v = v; return { v, ok: true };
+}
 ipcMain.handle('al:metrics', () => {
-  try { return { power: actPsb != null, procs: app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, name: m.name || m.serviceName || '', cpu: m.cpu ? m.cpu.percentCPUUsage : 0, wakeups: m.cpu ? m.cpu.idleWakeupsPerSecond : 0, mem: m.memory ? m.memory.workingSetSize : 0 /* task PR2: KB */ })) }; }
+  try { const M = app.getAppMetrics(), live = new Set(M.map((m) => m.pid)); let ok = true;
+    for (const k of [...bmkCpuLast.keys()]) if (!live.has(k)) bmkCpuLast.delete(k);
+    const procs = M.map((m) => { const r = bmkCpu(m); if (!r.ok) ok = false;
+      return { pid: m.pid, type: m.type, name: m.name || m.serviceName || '', cpu: r.v, cores: r.v / 100, wakeups: m.cpu ? m.cpu.idleWakeupsPerSecond : 0, mem: m.memory ? m.memory.workingSetSize : 0 /* task PR2: KB */ }; });
+    return { power: actPsb != null, cpuOk: ok, procs }; }
   catch (e) { return { power: false, procs: [] }; }
 });
 /* task PR2 (Ilja, 7 Dec 2026): the performance report, version 2. The graphics card as Chromium sees it, a Chromium trace of the
@@ -890,7 +905,7 @@ const PR2_DIR = () => path.join(app.getPath('downloads'), 'Fortuan performance r
 const PR2_CATS = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'disabled-by-default-devtools.timeline.stack',
   'toplevel', 'blink.user_timing', 'blink.console', 'latencyInfo', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'gpu', 'viz', 'renderer.scheduler', 'audio', 'webaudio',
   /* task PCU 16: which elements repaint (paint invalidations) and which layers are rasterized, to find what keeps the graphics busy */
-  'disabled-by-default-devtools.timeline.invalidationTracking', 'cc'];
+  'disabled-by-default-devtools.timeline.invalidationTracking'];   // task BMK: 'cc' dropped (667k events in 34 s pushed the main thread's detail and V8 samples out of the ring)
 let pr2Tracing = false;
 ipcMain.handle('al:gpuinfo', async () => {
   const o = { status: {}, gpu: null };
@@ -899,7 +914,7 @@ ipcMain.handle('al:gpuinfo', async () => {
     o.gpu = { devices: d.map((x) => ({ vendor: x.vendorId, device: x.deviceId, active: !!x.active, name: x.deviceString || '' })), renderer: a.glRenderer || '', vendor: a.glVendor || '', version: a.glVersion || '', angle: a.displayType || '' }; } catch (e) { /* ignore */ }
   return o;
 });
-ipcMain.handle('al:trace-start', async () => {
+ipcMain.handle('al:trace-start', async (ev, o) => {
   if (pr2Tracing) return true;
   /* 8 Dec (Ilja: 60 s recordings came back without a trace): a trace that was never stopped (a page reload while recording, a failed stop)
      keeps Chromium tracing, and every later start then failed. Such a trace is now stopped and thrown away first, the buffer is a ring
@@ -907,7 +922,7 @@ ipcMain.handle('al:trace-start', async () => {
   const { contentTracing } = require('electron');
   /* 10 Dec (1.050 report: the trace stopped at 52 s, before the freezes): Chromium reads the mode as record_mode; recording_mode alone was
      ignored, so the buffer filled and kept the START. Both keys now: the ring keeps the last part of the recording. */
-  const opts = { record_mode: 'record-continuously', recording_mode: 'record-continuously', trace_buffer_size_in_kb: 400000, included_categories: PR2_CATS };
+  const opts = { record_mode: 'record-continuously', recording_mode: 'record-continuously', trace_buffer_size_in_kb: 400000, included_categories: (o && o.lean) ? PR2_CATS.filter((c) => !/invalidationTracking/.test(c)) : PR2_CATS };   // task BMK: lean = the whole pass fits
   try { await contentTracing.startRecording(opts); pr2Tracing = true; return true; }
   catch (e) {
     try { await contentTracing.stopRecording(path.join(app.getPath('temp'), 'fortuan-stale-trace.json')); } catch (x) { /* ignore */ }
@@ -931,6 +946,26 @@ ipcMain.handle('al:perf-save', async (e, name, text, show) => {
 });
 ipcMain.handle('al:perf-show', (e, f) => { try { if (f && String(f).startsWith(PR2_DIR())) shell.showItemInFolder(String(f)); } catch (x) { /* ignore */ } return true; });
 
+/* task BMK: the benchmark's window steps. cover = a plain window over Fortuan's for ms (Fortuan is behind another window and not in front),
+   min = minimise for ms, restore = bring it back. Both end by themselves, so a throttled page cannot leave the window away. */
+let bmkCover = null, bmkT = null;
+function bmkBack(w) { clearTimeout(bmkT); bmkT = null; try { if (bmkCover && !bmkCover.isDestroyed()) bmkCover.destroy(); } catch (e) { /* ignore */ } bmkCover = null;
+  try { if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } } catch (e) { /* ignore */ } actSoon(); }
+ipcMain.handle('al:bmk-win', (e, a, ms) => {
+  const w = BrowserWindow.fromWebContents(e.sender); if (!w || w.isDestroyed()) return false;
+  ms = Math.max(1000, Math.min(60000, +ms || 10000));
+  if (a === 'restore') { bmkBack(w); return true; }
+  bmkBack(null);
+  if (a === 'cover') {
+    const b = w.getBounds();
+    bmkCover = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, frame: false, show: false, backgroundColor: '#1d2029', skipTaskbar: true, hasShadow: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    bmkCover.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;display:grid;place-items:center;height:100vh;background:#1d2029;color:#c9a55a;font:600 15px -apple-system,Segoe UI,sans-serif">Fortuan Benchmark: Fortuan is behind this window for ' + Math.round(ms / 1000) + ' s</body>'));
+    bmkCover.once('ready-to-show', () => { try { bmkCover.show(); bmkCover.focus(); } catch (x) { /* ignore */ } });
+    bmkT = setTimeout(() => bmkBack(w), ms); return true;
+  }
+  if (a === 'min') { try { w.minimize(); } catch (x) { return false; } bmkT = setTimeout(() => bmkBack(w), ms); return true; }
+  return false;
+});
 ipcMain.handle('al:tear', (e, d) => {
   const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const w = Math.round(disp.width * 0.7), h = Math.round(disp.height * 0.75);
