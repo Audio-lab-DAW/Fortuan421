@@ -24,3 +24,4 @@ v1.301 Piano roll icons in the fine line look (thin lines, no filled shapes) on 
 v1.302 Every automation lane shows its live value: a line in the lane's colour from the playhead to the end with a dot on the playhead. It follows the automation, envelopes and modulators while playing and moves at once when you move or scrub the playhead.
 v1.303 Piano roll: only one pop-over open at a time (Chance, Slide, Generate, Sing, Quantize); keys keep their raised texture with the fine line icons; soft light from the tools, Quantize (also red while recording is quantized), Scale lock and Quantize while recording.
 v1.304 Piano roll: Shift- or Cmd/Ctrl-click adds or removes notes from the selection, Alt/Option-drag copies notes, Shift box select adds to the selection.
+v1.305 Piano roll note light: softer highlights that reach much further, and a selected note no longer lights notes that stand behind another note.
