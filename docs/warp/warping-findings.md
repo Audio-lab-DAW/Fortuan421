@@ -44,3 +44,12 @@ No new timer, frame loop, canvas or worker (the existing warp worker does all of
 
 ## v1.211 (task WRP2, Ilja said yes on 12 Dec): drum clips start in Beats
 When warp is switched on for a clip that never picked a mode, its first render waits for a drum score from the warp worker (`wrpDrum`: median level drop from the first 30 ms after each hit to 40-120 ms after it). A score of 6 or more picks Beats, with a toast. Test: synthetic drums 26 and 320, pads 1.1, plucked bass 0.2, the ten Fractals vocal stems 0.9-3.8, so all of those stay Smooth. A mode picked by hand (Smooth included, stored as `mp`) is never changed by this.
+
+## v1.328 (task WSE, Ilja 13 Dec): stretching engine stage 1
+Research and plan: https://claude.ai/artifact/KyUMgC6qtKAoqLUosdats6 (Auto + Beats, Grains, Complex with a Quality slider, Re-Pitch; free libraries only).
+- **Complex** = Signalsmith Stretch (MIT, github.com/Signalsmith-Audio/signalsmith-stretch at 88061fd, with Signalsmith linear 7bb1c8f) compiled to WebAssembly by `tools/edits/wse/build_core.sh` from `tools/edits/wse/wse.cpp` (the time-map driver). It sits in `<script type="text/plain" id="wseCore">` and is pasted into the warp worker's code; the worker loads it the first time Complex is used. Rendered once like every mode: 421Thalamus plays the same copy, playback costs nothing.
+- **Quality**: Light (`c.warp.q='l'`, the core's cheaper preset) or Normal. Headless Chrome, 60 s stereo at 1.25x: Normal 1.2 s, Light 0.9 s. Hits land within 0.25 ms with three markers. High comes in stage 3.
+- **Auto** (`wseAuto`): a clip with no mode picked by hand waits for the drum score once, then gets Beats (score >= 6) or Complex, marked `c.warp.au=1` ("Auto: Beats" on the clip). Picking a mode by hand sets `mp` as before.
+- **Menu**: clip menu › Warp markers and quantize, and the warp bar's Mode chip (`wseItems`, `wseMenu`): Auto, Beats, Complex, Re-Pitch, Smooth, plus Complex quality with the expected render time for the clip (`WSE.rate`, learned from real renders).
+- **For the Audio Clip device**: the warp worker has `stretchPitch(chs, sr, semis, formant, keep)` (Promise of channels, same length).
+- Off switch `UI.wseX=false`: old Auto and menu, Complex clips render Smooth. Tests: `python3 tools/edits/wse/wse_t.py tools/edits/wse/wse_test.js`.
