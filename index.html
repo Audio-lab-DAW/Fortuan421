@@ -8950,7 +8950,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.265',BUILD='13 December 2026';
+const VERSION='1.266',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -63270,6 +63270,18 @@ function ibxInit(){if(!IBX.on()||document.getElementById('ibxBar'))return;ibxCss
   addEventListener('keydown',e=>{IBX.key=e.key==='Enter'},true);addEventListener('pointerdown',()=>{IBX.key=0},true)}
 try{ibxInit()}catch(e){console.warn('task IBX',e)}
 /* ===== end task IBX ===== */
+/* ===== task MXT (Ilja, 13 Dec 2026): the Mixer shows over the browser drawer / Cards. Whichever was opened or clicked last is on top.
+   One CSS rule (body.mxtop #mixWin) and two cheap listeners; no timer, no loop. The drawer itself keeps its z-index. ===== */
+{const st=document.createElement('style');st.id='mxtCss';st.textContent='body.mxtop #mixWin.fwin{z-index:9001!important}';document.head.appendChild(st);
+ const ibOpen=()=>{const m=document.getElementById('ib');return !!m&&!m.hidden};
+ /* a click or press inside the Mixer (or its button) raises it over the browser; one inside the browser puts the browser back on top */
+ document.addEventListener('pointerdown',e=>{const t=e.target&&e.target.closest?e.target:null;if(!t)return;if(!ibOpen()){document.body.classList.remove('mxtop');return}
+   if(t.closest('#mixWin,#mBtn'))document.body.classList.add('mxtop');else if(t.closest('#ib'))document.body.classList.remove('mxtop')},true);
+ /* keyboard / menu opening of the Mixer: after openMixer runs while the browser is open, the Mixer is the newest */
+ {const _om=openMixer;openMixer=function(){const r=_om.apply(this,arguments);if(ibOpen()){const w=document.getElementById('mixWin');if(w&&!w.hidden)document.body.classList.add('mxtop')}return r}}
+ /* the browser opening is newer than the Mixer (every open path calls ibOriginSet first), so it goes back on top */
+ {const _o=ibOriginSet;ibOriginSet=function(){document.body.classList.remove('mxtop');return _o.apply(this,arguments)}}}
+
 /* ===== task SFB (Ilja, 12 Dec 2026): Settings rebuilt. One fixed-size window, ten tabs with sub-pages instead of scrolling, a "Removed" drawer
    at the bottom of every tab (what was taken out; each item can be brought back), the app's design language (light-engine keys, sunk-in screens,
    textured plates), glass only behind the side rail. Every control keeps its id and its code: the cards stay in their old sections (search,
