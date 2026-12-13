@@ -10,7 +10,7 @@
   "box-shadow": 656,
   "blur filter": 10,
   "backdrop-filter": 38,
-  "mask-image": 32,
+  "mask-image": 34,
   "will-change": 26,
   "canvas shadowBlur": 91,
   "OfflineAudioContext": 25
@@ -215,6 +215,13 @@
    "why": "task GNX: the rebuilt Generate window keeps the old window's one shadow; only one of the two styles is ever added",
    "diff": {
     "box-shadow": 1
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "UPV what's-new list: one static CSS mask fade on a scroll list, no animation, no loop",
+   "diff": {
+    "mask-image": 2
    }
   }
  ]

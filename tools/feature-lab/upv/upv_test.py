@@ -44,8 +44,8 @@ async def main():
         await pg.evaluate("window.__page='9.990'; ASU_HOOKS.check(true)"); await pg.wait_for_timeout(300)
         await pg.evaluate("UPV_HOOKS.uyw({page:'9.990'})"); await pg.wait_for_timeout(300)
         t = await pg.evaluate("(document.querySelector('#uywM .uywsc')||{}).innerText||''")
-        check('full window lists short points since ' + V, 'New since' in t and 'Warp several audio clips together' in t and 'They share' not in t and 'task CPT' not in t, t)
-        check('at most 5 points + "more"', t.count('\n') <= 8 and 'more change' in t, t)
+        check('full window lists whole sentences since ' + V, 'New since' in t and 'They share one set of markers' in t and 'task CPT' not in t and '…' not in t, t)
+        check('every change a full point, no "more" line', 'more change' not in t and 'Spectral editor' in t, t)
         await pg.screenshot(path='/tmp/upv-1-full.png')
         # Updates window: short points and exact sizes
         await pg.evaluate("uywClose(); updOpen()"); await pg.wait_for_timeout(2500)
@@ -53,6 +53,8 @@ async def main():
         check('exact sizes in MB with two decimals', '156.92 MB' in sz and '301.23 MB' in sz, sz)
         n = await pg.evaluate("(document.querySelector('#updDlg .updn')||{}).innerText||''")
         check('Updates window lists short points', 'New since' in n and 'Pitch tool right on the clip' in n, n)
+        sc = await pg.evaluate("(()=>{const u=document.querySelector('#updDlg .upvl');if(!u)return null;const cs=getComputedStyle(u);return{ov:cs.overflowY,mask:cs.maskImage||cs.webkitMaskImage,n:u.children.length}})()")
+        check('Updates list scrolls with faded edges, one point per change', sc and sc['ov'] == 'auto' and 'gradient' in sc['mask'] and sc['n'] == 6, sc)
         await pg.screenshot(path='/tmp/upv-2-updates.png')
         check('no page errors', not errs, errs[:3]); await pg.close()
         # 2. a UI update newer than the full one is still offered as a UI update
@@ -63,7 +65,7 @@ async def main():
         # 3. after a full update that worked
         pg, errs = await page(b, {'al-upv-exp': json.dumps({'to': '1.300', 'shell': '1.352', 'engine': '1.40', 'from': '1.300', 't': 9e15}), 't-shell': '1.352.0'})
         c = await pg.evaluate("(document.getElementById('updCard')||{}).innerText||''")
-        check('after restart: "now version" card with points', 'is now version' in c and 'New since 1.300' in c and 'Audio Clip device' in c and 'More text' not in c, c)
+        check('after restart: "now version" card with points', 'is now version' in c and 'New since 1.300' in c and 'Audio Clip device' in c and 'More text' in c, c)
         await pg.screenshot(path='/tmp/upv-3-ok.png'); await pg.close()
         # 4. after a full update that did not apply
         pg, errs = await page(b, {'al-upv-exp': json.dumps({'to': '1.352', 'shell': '1.352', 'engine': '1.40', 'from': '1.316', 't': 9e15}), 't-shell': '1.275.0', 't-fail': '1'})
