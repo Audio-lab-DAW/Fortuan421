@@ -1,5 +1,5 @@
 # for: task PQZ 5
-# Push 1 Quantize button: press = quantize, hold = settings on the knobs, Shift = record quantize.
+# Push 1 Quantize button: press = page on/off (task PQZ 6), knobs and the buttons under the screen; the live dial.
 import sys, os, json
 REPO=os.environ.get('REPO',os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..'))
 sys.path.insert(0, os.path.join(REPO,'tools/test-songs')); from alsong import alsong
@@ -20,16 +20,30 @@ with sync_playwright() as p:
     # a fake Push 1
     R("""(()=>{CTL.sysex=true;const pf=CTL.profs.find(p=>p.id==='push1'),d={id:'push-t',name:'Ableton Push Live Port',prof:pf,out:{send(a){}}};CTL.devs.set(d.id,d);pf.attach(d);window.__pd=d;window.__pf=pf})()""")
     M=lambda a:R("__pf.msg(__pd,%s)"%json.dumps(a)); scr=lambda:J("__pd.p1.disp"); Q=R("P1B.CC.quant"); ENC=J("P1.ENC")
-    # press + release = quantize the piano roll clip with the settings
-    setup([.06,.56]); pg.wait_for_timeout(300); M([0xB0,Q,127]); a=scr(); M([0xB0,Q,0]); assert N()==[0,.5],N(); assert 'Strength' in a[0] and '100%' in a[1] and 'Quantize' in a[3],a
-    b=scr(); assert 'Strength' not in b[0],b
-    # hold + knob 2 = strength down, release keeps the setting and does not quantize
-    setup([.06,.56]); M([0xB0,Q,127]); [M([0xB0,ENC[1],127]) for _ in range(50)]; a=scr(); M([0xB0,Q,0]); assert R("PQZ.o.str")==50 and '50%' in a[1] and 'keep' in a[3],(R("PQZ.o.str"),a); assert N()==[.06,.56]
-    # knob 1 steps the grid, knob 8 switches record quantize
-    M([0xB0,Q,127]); [M([0xB0,ENC[0],1]) for _ in range(9)]; assert R("PQZ.o.g")==1 and R("PQZ.o.mod")=='s',(R("PQZ.o.g"),R("PQZ.o.mod")); [M([0xB0,ENC[7],1]) for _ in range(3)]; assert R("PQZ.o.rec")==True; M([0xB0,Q,0])
+    ENCN=lambda i,v:M([0xB0,ENC[i],v]); R1=R("P1B.ROW1")
+    # press = the page comes on (nothing quantized yet), the first button under the screen quantizes
+    setup([.06,.56]); pg.wait_for_timeout(300); M([0xB0,Q,127]); M([0xB0,Q,0]); a=scr(); assert N()==[.06,.56],N(); assert 'Live' in a[0] and 'Strength' in a[0] and 'Quantize now' in a[3],a
+    M([0xB0,R1,127]); M([0xB0,R1,0]); assert N()==[0,.5],N()
+    # buttons 3/4: back to the played timing
+    M([0xB0,R1+2,127]); M([0xB0,R1+2,0]); assert N()==[.06,.56],N()
+    # knob 3 = strength, stays on the page; a second Quantize press turns the page off
+    [ENCN(2,127) for _ in range(50)]; assert R("PQZ.o.str")==50; assert '50%' in scr()[1]; M([0xB0,Q,127]); M([0xB0,Q,0]); assert 'Strength' not in scr()[0]
+    # page again: knob 2 steps the grid, buttons 7/8 switch record quantize
+    R("PQZ.o.str=100"); M([0xB0,Q,127]); M([0xB0,Q,0]); [ENCN(1,1) for _ in range(9)]; assert R("PQZ.o.g")==1 and R("PQZ.o.mod")=='s',(R("PQZ.o.g"),R("PQZ.o.mod"))
+    M([0xB0,R1+7,127]); assert R("PQZ.o.rec")==True; assert 'Record Q: On' in scr()[3]
+    # knob 1 = the clip's live amount
+    R("PQZ.o.g=0"); setup([.06,.56]); [ENCN(0,1) for _ in range(50)]; assert R("prClip().c.lq")==50 and N()==[.03,.53],(R("prClip().c.lq"),N())
+    [ENCN(0,127) for _ in range(60)]; assert R("prClip().c.lq||0")==0 and N()==[.06,.56],N()
+    # another mode button closes the page
+    M([0xB0,R("P1B.CC.vol"),127]); M([0xB0,R("P1B.CC.vol"),0]); assert 'Live' not in scr()[0],scr()
     # Shift + Quantize toggles record quantize
     S_=R("P1B.CC.shift"); M([0xB0,S_,127]); M([0xB0,Q,127]); M([0xB0,Q,0]); M([0xB0,S_,0]); assert R("PQZ.o.rec")==False
-    # with the piano roll closed, a press quantizes the selected MIDI clip
-    setup([.06,.56]); R("PQZ.o.g=0;PQZ.o.str=100;selC=prClip().c.id;closePR()"); cid=R("selC"); M([0xB0,Q,127]); M([0xB0,Q,0])
+    # with the piano roll closed, the page quantizes the selected MIDI clip
+    setup([.06,.56]); R("PQZ.o.str=100;selC=prClip().c.id;closePR()"); cid=R("selC"); M([0xB0,Q,127]); M([0xB0,Q,0]); M([0xB0,R1,127])
     assert [round(x,4) for x in J("findClip('%s').c.notes.map(n=>n.s)"%cid)]==[0,.5]
+    # the live slider in the piano roll header
+    setup([.06,.56]); pg.wait_for_timeout(300); assert pg.is_visible('#prQl'),'no slider'
+    pg.eval_on_selector('#prQl input',"e=>{e.value=100;e.dispatchEvent(new Event('input',{bubbles:true}))}"); assert N()==[0,.5],N(); assert pg.inner_text('#prQl b')=='100%'
+    if SHOT: pg.screenshot(path=SHOT+'/live.png')
+    pg.dispatch_event('#prQl','dblclick'); assert N()==[.06,.56],N()
     print(errs); assert not errs; print('PASS')
