@@ -8956,7 +8956,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.308',BUILD='13 December 2026';
+const VERSION='1.309',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -60947,6 +60947,46 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
 /* task PCU 5: who holds the page's memory (estimated sizes of the top-level names) */
 function pcuMemLines(){if(UI.pcuMem===false)return[];const t0=performance.now(),names=new Set();for(const sc of document.scripts){if(sc.src)continue;const re=/^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/gm;let m;const tx=sc.textContent;while((m=re.exec(tx)))names.add(m[1])}for(const k of Object.keys(window))names.add(k);const seen=new WeakSet(),R=[];let left=4e6,cut=false;const walk=root=>{let b=0,n=0;const st=[root];while(st.length){const o=st.pop();if(o==null)continue;const ty=typeof o;if(ty==='string'){b+=12+o.length;continue}if(ty!=='object'&&ty!=='function')continue;if(seen.has(o))continue;seen.add(o);n++;if(--left<0||(n&4095)===0&&performance.now()-t0>1500){cut=true;break}if(ArrayBuffer.isView(o)){b+=o.byteLength+64;continue}if(o instanceof ArrayBuffer){b+=o.byteLength+32;continue}if(o instanceof Node||o instanceof Window||o instanceof BaseAudioContext||o instanceof AudioNode||ty==='function'){b+=64;continue}if(o instanceof Map){b+=48+40*o.size;for(const[k,v]of o){st.push(k,v)}continue}if(o instanceof Set){b+=48+24*o.size;for(const v of o)st.push(v);continue}if(Array.isArray(o)){b+=16+8*o.length;for(let i=0;i<o.length;i++)st.push(o[i]);continue}let ks;try{ks=Object.keys(o)}catch(e){continue}b+=24+12*ks.length;for(const k of ks){let v;try{v=o[k]}catch(e){continue}if(v!=null&&typeof v!=='number'&&typeof v!=='boolean')st.push(v)}}return[b,n]};for(const nm of names){if(cut)break;let v;try{v=(0,eval)(nm)}catch(e){continue}if(v==null||typeof v!=='object'&&typeof v!=='string')continue;const[b,n]=walk(v);if(b>2e6)R.push([nm,b,n])}R.sort((a,b)=>b[1]-a[1]);let mem='';try{mem=' · heap now '+(performance.memory.usedJSHeapSize/1048576).toFixed(0)+' MB'}catch(e){}return['','== MEMORY HOLDERS (estimated; top-level names, what each reaches first'+mem+', '+(performance.now()-t0).toFixed(0)+' ms'+(cut?', cut short':'')+')'].concat(R.length?R.slice(0,20).map(r=>'  '+(r[1]/1048576).toFixed(1).padStart(7)+' MB  '+r[0]+'  ('+r[2]+' objects)'):['  none over 2 MB'])}
 {const _ps=pr2Sections;pr2Sections=function(){const L=_ps.apply(this,arguments);try{L.push(...pcuMemLines())}catch(e){L.push('','== MEMORY HOLDERS failed: '+e)}return L}}
+/* ===== task PCV 5 (13 Dec): report sections for CPU work: freezes with the action before them, slow clicks/keys, offline renders
+   with who started them, sound problems with times (tools/perf/pcv/pcv_report.py). UI.pcvRep=false = none of it. ===== */
+const PCVR={inp:[],off:[],ch:null,q:[]};
+try{if(UI.pcvRep!==false){
+  /* slow presses: from the event until a task after it runs (the app's handlers of that event and what they started synchronously) */
+  PCVR.ch=new MessageChannel();PCVR.ch.port1.onmessage=()=>{const n=performance.now(),e=PCVR.q.shift();if(!e)return;e.d=n-e.t;if(e.d>=50){PCVR.inp.push(e);if(PCVR.inp.length>400)PCVR.inp.splice(0,100)}};
+  for(const ty of['pointerdown','pointerup','click','dblclick','contextmenu','keydown'])addEventListener(ty,ev=>{if(PCVR.q.length>20)PCVR.q.length=0;let tg='';try{tg=ltpName(ev.target)}catch(x){}PCVR.q.push({t:performance.now(),ty:ty==='keydown'?'key '+(ev.key||''):ty,tg});PCVR.ch.port2.postMessage(0)},{capture:true,passive:true});
+  /* offline renders: the browser's own startRendering, timed, with the first app functions of the call stack */
+  let p=window.OfflineAudioContext&&window.OfflineAudioContext.prototype,base=null;while(p){if(Object.prototype.hasOwnProperty.call(p,'startRendering'))base=p;p=Object.getPrototypeOf(p)}
+  if(base){const nat=base.startRendering;base.startRendering=function(){const t=performance.now(),len=this.length,sr=this.sampleRate;let who='';
+      try{who=(new Error().stack||'').split('\n').slice(2).map(l=>{const m=/at (?:async )?([\w$.]+)/.exec(l);return m?m[1]:''}).filter(x=>x&&!/startRendering|^Object\.|^Promise/.test(x)).slice(0,4).join(' < ')}catch(x){}
+      const r=nat.apply(this,arguments);const e={t,sec:len/sr,sr,ms:0,who:who||'?'};PCVR.off.push(e);if(PCVR.off.length>600)PCVR.off.splice(0,200);
+      try{r.then(()=>{e.ms=performance.now()-t},()=>{e.ms=performance.now()-t;e.err=1})}catch(x){}return r}}}}catch(e){console.error('task PCV 5',e)}
+{const _smp=pr2Sample;pr2Sample=function(){const r=_smp.apply(this,arguments);try{const o=PR2.sm[PR2.sm.length-1];if(o){o.xd=CPU.drop;o.xl=CPU.late;o.xo=(typeof NBE==='object'&&NBE.st)?(+NBE.st.overloads||0):null}}catch(e){}return r}}
+function pcvRepLines(rec){if(UI.pcvRep===false||!rec)return[];const t0=rec.t0,t1=rec.t1,L=[],at=t=>((t-t0)/1000).toFixed(2)+' s',log=rec.log||[];
+ const before=t=>{let a=null;for(const x of log){if(x.t<=t&&x.t>t-1500)a=x}return a?' · '+((t-a.t)/1000).toFixed(2)+' s after: '+a.s:''};
+ /* freezes */
+ L.push('','== FREEZES AND WHAT CAME JUST BEFORE (frames over 100 ms; the action of yours in the 1.5 s before; task PCV 5)');
+ try{const K=ltpFrames(t0,t1).filter(k=>LTP.I[k]>100);if(!K.length)L.push('  none');
+  K.slice().sort((a,b)=>LTP.I[b]-LTP.I[a]).slice(0,15).sort((a,b)=>(LTP.T[a]-LTP.I[a])-(LTP.T[b]-LTP.I[b])).forEach(k=>{const st=LTP.T[k]-LTP.I[k];L.push('  at '+at(st)+': '+Math.round(LTP.I[k])+' ms (scripts '+pr2F(LTP.J[k],0)+', style/paint '+pr2F(LTP.R[k],0)+')'+before(st+20))});
+  if(K.length>15)L.push('  ... '+K.length+' frames over 100 ms in all')}catch(e){L.push('  failed: '+e)}
+ /* slow presses */
+ const IN=PCVR.inp.filter(e=>e.t>=t0&&e.t<=t1);L.push('','== SLOW CLICKS AND KEYS (from the press until the page was free again, 50 ms or more)');
+ if(!IN.length)L.push('  none');else{const G=new Map();for(const e of IN){const k=e.ty+' on '+(e.tg||'?');let x=G.get(k);if(!x){x={n:0,s:0,mx:0,t:0};G.set(k,x)}x.n++;x.s+=e.d;if(e.d>x.mx){x.mx=e.d;x.t=e.t}}
+  [...G].sort((a,b)=>b[1].mx-a[1].mx).slice(0,15).forEach(([k,x])=>L.push('  '+pr2F(x.mx,0).padStart(5)+' ms worst · '+x.n+'× · avg '+pr2F(x.s/x.n,0)+' ms · '+k.slice(0,90)+' (worst at '+at(x.t)+')'))}
+ /* offline renders */
+ const OF=PCVR.off.filter(e=>e.t>=t0-10000&&e.t<=t1);L.push('','== OFFLINE RENDERS (OfflineAudioContext: loudness map, wave pictures, render ahead, exports ...; they run on their own audio thread and cost CPU)');
+ if(!OF.length)L.push('  none');else{const sm=(a,k)=>a.reduce((x,e)=>x+(e[k]||0),0);L.push('  '+OF.length+' renders · '+pr2F(sm(OF,'sec'),1)+' s of audio · '+pr2F(sm(OF,'ms')/1000,1)+' s of wall time (≈ '+pr2F(sm(OF,'ms')/((t1-t0)/100),0)+' % of one core)');
+  const G=new Map();for(const e of OF){let x=G.get(e.who);if(!x){x={n:0,ms:0,sec:0}; G.set(e.who,x)}x.n++;x.ms+=e.ms;x.sec+=e.sec}
+  L.push('  by who started them (wall ms, renders, audio seconds):');[...G].sort((a,b)=>b[1].ms-a[1].ms).slice(0,10).forEach(([k,x])=>L.push('  '+pr2F(x.ms,0).padStart(7)+' ms  ×'+String(x.n).padEnd(4)+pr2F(x.sec,1).padStart(6)+' s  '+k));
+  L.push('  the 8 longest:');OF.slice().sort((a,b)=>b.ms-a.ms).slice(0,8).sort((a,b)=>a.t-b.t).forEach(e=>L.push('    at '+at(e.t)+': '+pr2F(e.ms,0)+' ms for '+pr2F(e.sec,1)+' s at '+e.sr+' Hz · '+e.who+before(e.t+20)))}
+ /* sound problems */
+ L.push('','== SOUND PROBLEMS WITH TIMES (seconds in which dropouts, late notes or 421Thalamus overloads went up)');
+ try{const SM=PR2.sm.filter(x=>x.t>=t0-1000&&x.t<=t1+1000);let n=0;for(let i=1;i<SM.length;i++){const a=SM[i-1],b=SM[i],w=[];
+    if(b.xd>a.xd)w.push('dropouts +'+(b.xd-a.xd));if(b.xl>a.xl)w.push('late notes +'+(b.xl-a.xl));if(b.xo!=null&&a.xo!=null&&b.xo>a.xo)w.push('421Thalamus overloads +'+(b.xo-a.xo)+' (read every 2 s)');
+    if(w.length){n++;if(n<=20)L.push('  at '+at(b.t)+': '+w.join(', ')+before(b.t))}}
+  if(!n)L.push('  none')}catch(e){L.push('  failed: '+e)}
+ return L}
+{const _ps=pr2Sections;pr2Sections=function(rec){const L=_ps.apply(this,arguments);try{L.push(...pcvRepLines(rec))}catch(e){L.push('','== PCV 5 sections failed: '+e)}return L}}
+/* ===== end of task PCV 5 ===== */
 /* task PCU 10: ambient views wait while the arrangement is being zoomed or scrolled */
 function pcuGest(){try{if(UI.pcuGest===false)return false}catch(e){return false}if(performance.now()-PCUG.t<300)return true;/* task PCU 17: the glide too */try{return!!(typeof UV_HOOKS!=='undefined'&&UV_HOOKS.flinging&&UV_HOOKS.flinging())}catch(e){return false}}
 /* task PCU 17: no header lights while a zoom holds the headers */

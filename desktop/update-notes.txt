@@ -28,3 +28,4 @@ v1.305 Piano roll note light: softer highlights that reach much further, and a s
 v1.306 Clicks no longer freeze the app with the Mixer open: selecting an envelope rebuilds nothing, track header updates keep the Mixer when nothing in it changed (about 5x faster), and the stereoscopes measure at the start of each frame instead of forcing extra layout passes.
 v1.307 Live value line on automation lanes is now a faint one-pixel hairline across the whole lane (left and right of the playhead), behind the automation lines, with a tiny dot; lighter on CPU and GPU.
 v1.308 Piano roll: the bar and the Quantize window are closer to black with a fainter grain; no grain inside sliders or the Start / End / Length keys.
+v1.309 Performance report: freezes with what you did just before, slow clicks and keys, offline audio renders with who started them, sound problems with times.
