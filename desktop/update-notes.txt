@@ -20,3 +20,4 @@ v1.279 Piano roll: arrow at the top left hides the velocity lane, a floating Vel
 v1.281 Piano roll: the wave ghost has its own button next to the velocity menu (bottom left): Behind the notes (see-through slider), Behind each note, Inside the notes (loudness bars).
 v1.282 Push 1: Repeat, Scales and Quantize tell a short press from a hold. A short press switches as before; holding shows the button's hold page (placeholder for now) and switches nothing. Hold time in Settings > Push 1 > Hold.
 v1.283 Push 1: a held button whose feature is off (Scales, Repeat, Quantize) stays steady and dim instead of blinking; Shift no longer pulses while held.
+v1.284 Pad and key pressure (aftertouch): press harder on a held Push 1 pad or keyboard key and the instrument opens up (a Pressure modulator with a natural target per instrument). On/off: Settings > Record and MIDI > Controllers, Push 1 Pressure, each track's Pressure modulator.

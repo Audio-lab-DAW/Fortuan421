@@ -113,6 +113,7 @@ with sync_playwright() as p:
     R("for(let i=0;i<3;i++)FAKEMIDI.msg('Ableton Push',[0xB0,75,1])"); ok(J(R, "p1S().vc") == 'fixed', 'fixed')
     R("FAKEMIDI.sent.length=0;for(let i=0;i<3;i++)FAKEMIDI.msg('Ableton Push',[0xB0,77,1])")
     ok(J(R, "p1S().strip") == 'mod' and [0xF0, 0x47, 0x7F, 0x15, 0x63, 0, 1, 10, 0xF7] in sx(R), 'encoder 7: the strip becomes modulation (strip mode 10 sent)')
+    R("p1Set('at','off')")  # task PRZ: Per pad is the default now; start from Off as before
     R("for(let i=0;i<6;i++)FAKEMIDI.msg('Ableton Push',[0xB0,76,1])")
     ok(J(R, "p1S().at") == 'chan' and [0xF0, 0x47, 0x7F, 0x15, 0x5C, 0, 1, 1, 0xF7] in sx(R), 'encoder 6: pressure for the whole grid (5C 1 sent)')
     R("window.__PRS=[];FT_HOOKS.pressure=(n,v)=>__PRS.push([n,+v.toFixed(3)]);FAKEMIDI.msg('Ableton Push',[0xD0,64])")
