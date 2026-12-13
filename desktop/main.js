@@ -377,6 +377,14 @@ function createWindow() {
   if (st.max) win.maximize();
   if (st.full) win.setFullScreen(true);
   win.once('ready-to-show', () => { if (!AL_HIDDEN) win.show(); });   // task NB hidden checks
+  // task WNS 2 (Ilja, 13 Dec): real full screen on Windows and Linux: the menu bar (File, Edit, View...) hides in full screen,
+  // both the window's own (F11, View > Toggle Full Screen) and the page's full-screen button; it comes back on leaving
+  if (!isMac) {
+    const fsMenu = (full) => { try { if (win && !win.isDestroyed()) { win.setAutoHideMenuBar(full); win.setMenuBarVisibility(!full); } } catch (e) { /* ignore */ } };
+    for (const ev of ['enter-full-screen', 'enter-html-full-screen']) win.on(ev, () => fsMenu(true));
+    for (const ev of ['leave-full-screen', 'leave-html-full-screen']) win.on(ev, () => fsMenu(!!(win && !win.isDestroyed() && win.isFullScreen())));
+    if (st.full) fsMenu(true);
+  }
   win.on('close', (e) => {
     saveState();
     if (quitOK || !appReady) return;
