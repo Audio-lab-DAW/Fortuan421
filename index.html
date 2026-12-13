@@ -2059,16 +2059,16 @@ body #splash.ab.ab2 .abx:hover{border-color:rgba(122,170,255,.5)!important;color
 #splash.ab2 .abS{font:var(--fw5) var(--fs1)/11px var(--ffu);letter-spacing:0;text-transform:none;color:var(--abdim);margin-top:12px}
 #splash.ab2 .abBy{margin-top:18px;font-size:var(--fs3);color:var(--abmut)}
 #splash.ab2 .abBy span{font-weight:var(--fw6);font-size:var(--fs4);color:var(--abfg);margin-left:6px}
-#splash.ab2 .abI{margin-top:18px;width:min(540px,100%);display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:9px 0;font-variant-numeric:tabular-nums}
+#splash.ab2 .abI{margin-top:18px;width:min(540px,100%);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));justify-content:space-between;gap:9px 0;font-variant-numeric:tabular-nums}
 #splash.ab2 .abI div,#splash.ab2 .abT,#splash.ab2 .abR{border-left:1px solid rgba(122,170,255,.4);padding:0 9px;text-align:left;min-width:0}
-#splash.ab2 .abI div{white-space:nowrap}
+#splash.ab2 .abI div{white-space:normal;overflow-wrap:anywhere}
 #splash.ab2 .abI span{display:block;font:var(--fw5) var(--fs1)/10px var(--ffu);letter-spacing:0;text-transform:none;color:var(--abdim)}
 #splash.ab2 .abI span.v{font:var(--fw5) var(--fs2) var(--ffu);letter-spacing:0;text-transform:none;color:var(--abfg);margin-top:1px}
 #splash.ab2 .abH{font:var(--fw5) var(--fs1)/11px var(--ffu);letter-spacing:0;text-transform:none;color:var(--abacc);margin-top:22px}
 #splash.ab2 .abF{margin-top:10px;width:min(540px,100%);display:grid;grid-template-columns:1fr 1fr;gap:10px 0}
 #splash.ab2 .abT .n,#splash.ab2 .abR .n{display:block;font:var(--fw5) var(--fs2)/15px var(--ffu);color:var(--abfg)}
 #splash.ab2 .abT .v,#splash.ab2 .abR .v{display:block;font:var(--fw5) var(--fs1) var(--ffu);color:var(--abacc);margin-top:2px;font-variant-numeric:tabular-nums}
-#splash.ab2 .abT .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#splash.ab2 .abT .v{white-space:normal;overflow-wrap:anywhere}
 #splash.ab2 .abB{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;justify-content:center}
 body #splash.ab.ab2 .abB button{font:var(--fw5) var(--fs2) var(--ffu)!important;font-variant-numeric:tabular-nums!important;color:#dbe6f6!important;background:rgba(10,15,24,.6)!important;border:1px solid rgba(122,170,255,.3)!important;border-radius:8px!important;padding:0 13px!important;min-height:28px!important;box-shadow:none!important;text-shadow:none!important;cursor:pointer}
 body #splash.ab.ab2 .abB button:hover{border-color:rgba(122,170,255,.6)!important;background:rgba(18,28,46,.8)!important;color:#fff!important}
@@ -8935,7 +8935,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.255',BUILD='13 December 2026';
+const VERSION='1.256',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -22786,6 +22786,7 @@ const AHF_ICO={pool:'<circle cx="5" cy="6" r="2"/><circle cx="10" cy="6" r="2"/>
  cables:'<circle cx="4" cy="5" r="2"/><circle cx="16" cy="15" r="2"/><path d="M6 5c6 0 2 10 8 10"/>',
  scope:'<rect x="2" y="3" width="16" height="12" rx="2"/><path d="M4 12l3-4 3 2 3-5 3 4M7 18h6"/>',
  glass:'<rect x="3" y="3" width="14" height="14" rx="4"/><path d="M6 8l3-3M6 12l6-6"/>',
+ lfo:'<path d="M2 10c2-6 4-6 6 0s4 6 6 0"/><path d="M2 16h16"/>',
  auto:'<path d="M3 15a7 7 0 1 1 14 0"/><path d="M10 15l3-5"/>',
  themes:'<circle cx="10" cy="10" r="7"/><circle cx="7" cy="8" r="1" fill="currentColor"/><circle cx="12" cy="7" r="1" fill="currentColor"/><circle cx="13" cy="12" r="1" fill="currentColor"/>',
  fast:'<path d="M11 2L4 11h5l-1 7 7-9h-5z"/>',
@@ -22794,51 +22795,54 @@ const AHF_ICO={pool:'<circle cx="5" cy="6" r="2"/><circle cx="10" cy="6" r="2"/>
  icon:'<rect x="4" y="4" width="12" height="12" rx="3.5"/><circle cx="10" cy="10" r="2.5"/>'};
 /* [group, colour, [[icon, name, one plain sentence, measured number, highlight]]] */
 const AHF=[
- ['Audio engine','#4cc9f0',[
-  ['pool','Pooled voice engine','Every track keeps a set of ready voices that are reused note after note, the way hardware synths work, so nothing is built while you play.','32 voices per track, up to 14 oscillators each',1],
-  ['block','Sample-exact block timing','Physics and particle devices step in 64-sample pieces counted from the song start, so a note sounds the same wherever the audio blocks fall, live or in an export.','A note moved by 293 samples: difference 0',1],
-  ['bits','Bit-identical renders','Render a song twice and you get the same file, to the last bit. Every release checks the demo song against the one before.','Same checksums in every release'],
-  ['clock','Look-ahead scheduler','Notes are planned a little ahead on a clock in its own thread, which keeps going even when the window is in the background.','Clock tick every 20 ms'],
-  ['swap','Clean preset switch','Change a preset while the song plays: the old sound is gone almost at once and held notes carry on with the new one.','Old sound gone in 13 to 19 ms',1],
-  ['grid','Every note on time','Switching presets in the middle of a song never drops a note or plays one twice.','23 instruments: 0 missed, 0 doubled'],
-  ['sleep','Sleeping tracks','Tracks whose sound has died away stop computing and wake at once on a key, a pad or Play.','Stopped demo: 22 % of a core down to 3 %'],
-  ['freeze','Background freeze','Tracks you are not changing play from a recording made in the background, and come back live the moment you touch them.','Six heavy tracks: 59 % to 7 % of the audio thread',1]]],
- ['AI','#b583ff',[
-  ['stems','Neural stem splitter','Splits a finished song into vocals, drums, bass and other parts on your own computer, with the HTDemucs v4 network by Meta.','4 or 6 stems, offline after one download; test: 4 s of sound split in about 35 s on one processor core',1],
-  ['a2d','Audio to MIDI on drop','Drop, copy or paste audio on an instrument track and choose melody, harmony, chord symbols or drums, or split it into stems first and pick the parts.','On clean test sounds: every note found, timing within 5 ms'],
-  ['ai','AI voices','Make a voice from an example clip of a few seconds; a recording then sings or talks with that voice and keeps its notes.','Held notes within about 4 cents',1],
-  ['bits','Checked AI model','The OpenVoice V2 network runs in its own process in the desktop app, compared against the original model before it shipped.','47.4 dB match to the original'],
-  ['notes','Voice note editing','See a recording as notes, like in Melodyne, and move, split, join or correct them. Pitch is found with the YIN method.','Steady notes read to 0.08 cents'],
-  ['mic','Live voice changer','Pitch correction, formant and a choir of up to 8 voices while you sing, with the TD-PSOLA method that keeps the voice natural.','23.5 ms delay; a choir of 8 uses 5.3 % of a core']]],
+ ['Sound engine','#4cc9f0',[
+  ['block','421Thalamus engine','In the desktop app your song plays in its own native sound engine, so a busy screen cannot make the music stutter.','',1,'Its own native sound engine'],
+  ['lfo','Modulators on almost any knob','Put an LFO, Random or Steps on a knob and it moves smoothly inside the sound engine, with the same result in an export.','',1,'LFO, Random and Steps on a knob'],
+  ['auto','Envelopes on any knob','Draw an envelope on a clip for a knob or a send, layer more on top, and let it loop with the clip.','',0,''],
+  ['bits','Same sound every time','Export a song twice and you get exactly the same file, to the last bit.','',0,''],
+  ['sleep','Sleeping tracks','Tracks whose sound has died away stop using your computer and wake the moment you play a key, a pad or Play.','',0,''],
+  ['freeze','Background freeze','Tracks you are not touching play from a recording made in the background, and come back live the moment you do.','',0,''],
+  ['swap','Swap while playing','Change a preset, an instrument or an effect while the song plays, with no gap and no dropped note.','',0,'']]],
+ ['Audio and AI','#b583ff',[
+  ['bounce','Audio warping','Warp markers, hits found for you, and Smooth, Beats or Re-Pitch modes, so a loose recording can sit on your grid. Drum clips pick Beats on their own.','',1,'Warp markers and snap to the grid'],
+  ['dac','ARA plug-ins','Audio clips can play through ARA plug-ins, the kind pitch and repair editors use, which see the whole clip at once. Experimental, in the desktop app.','',1,'Whole-clip plug-ins (experimental)'],
+  ['stems','Stem splitter','Splits a finished song into vocals, drums, bass and other parts on your own computer, offline after one download.','',1,'Vocals, drums and bass from any song'],
+  ['a2d','Audio to MIDI','Drop audio on an instrument track and turn it into melody, harmony, chords or drums.','',0,''],
+  ['ai','AI voices','Make a voice from a short example clip and a recording sings or talks with it, keeping its notes. Needs the desktop app.','',0,''],
+  ['notes','Voice note editing','See a recording as notes and move, split, join or correct them.','',0,''],
+  ['mic','Live voice changer','Pitch correction, formant and a choir of up to 8 voices while you sing.','',0,'']]],
+ ['Playing','#f0883e',[
+  ['browse','Push 1 as a real controller','The Push 1 display shows your devices, its pads play drums, notes and the mixer with meters, and its encoders turn the knobs.','',1,'Display, pads and knobs of Push 1'],
+  ['presets','Chord memory','Store named chords in a strip, play them from the top row of the Push, and the melody pads fit the chord you hold.','',1,'Chords in a strip, melody pads follow'],
+  ['fast','Live mode','Off, Auto or Live. For the stage it quietly simplifies what is drawn, and never slows the meters you watch.','',1,'Calmer screen for the stage'],
+  ['grid','Scale lock and chords','Lock the keyboard piano to a scale and play whole chords from one key.','',0,''],
+  ['pulse','Arpeggiator','The Push Repeat button is an arpeggiator with its own panel.','',0,'']]],
  ['Sound design','#3ecf8e',[
-  ['orbit','Real physics','In Orbit, balls circle a centre mass under real gravity and their paths play the synth.','Energy drift 6e-12 over 60 s'],
-  ['bounce','Bounces on the beat','Bounce and Bouncy Notes work out every bounce with a formula, so each ball lands exactly on the song grid.','7380 landings compared: identical'],
-  ['wave','Clean sub bass','Sub builds its wave from exact overtones, so nothing folds back as noise.','Up to 96 overtones, 168.9 dB clean'],
-  ['wave','Psy Bass','A saw at twice the sample rate, where every note of a roll is the same to the sample.','Same output at any block size'],
-  ['pulse','Fractal','Pulse patterns from slow note lengths up to audio rate, without harsh aliasing.','Up to 4000 pulses a second, aliasing -131.9 dB'],
-  ['particles','Particle instruments','Emit, Vector Grain, Vector FM and Vector Delay turn moving particles into sound, each in its own audio thread.','Up to 192 particles per track in Emit'],
-  ['browse','Live browsing','Swap an instrument or effect while the song plays, with no gap in the sound.','The swap itself takes 0.1 to 0.4 ms'],
-  ['presets','Preset library','Every preset is rendered and checked: none silent, none clipping, levels matched by measurement.','870 presets (451 synth, 419 drums and more)']]],
+  ['orbit','Real physics','In Orbit, balls circle a centre mass under real gravity, and their paths play the synth.','',0,''],
+  ['bounce','Bounces on the beat','Bounce and Bouncy Notes work out every bounce with a formula, so each ball lands exactly on the grid.','',0,''],
+  ['particles','Particle instruments','Emit, Vector Grain, Vector FM and Vector Delay turn moving particles into sound.','',0,''],
+  ['pulse','Fractal','Pulse patterns from slow note lengths up to audio rate, without harsh aliasing.','',0,''],
+  ['wave','Proxima Centauri','A spaceship cockpit that is also a synth, with its own panel and presets.','',0,''],
+  ['presets','Preset library','Every preset is rendered and checked: none silent, none clipping, levels matched by measurement.','',0,'']]],
  ['Mixing and metering','#f5c84c',[
-  ['meter','Broadcast loudness meter','Meter reads LUFS, loudness range and true peak to ITU-R BS.1770-5 and EBU R128.','All 44 accuracy checks pass'],
-  ['peak','Oversampled true peak','Peaks that fall between samples are found the way the standard asks.','4x oversampling, 48-tap filter'],
-  ['duck','Sidechain Ducker','Ducks a track on every hit of another track at audio rate, also in exports.','-12.6 dB at the default amount'],
-  ['cables','Mixer cables','Sends, groups and sidechains are drawn as cables you drag between channels, with the direction spelled out.','Up to 5 levels of cables'],
-  ['scope','Dockable analyser','Spectrum, spectrogram, stereo field, waveform, loudness and correlation in one window you can dock to any edge.','All six in 1.7 ms a frame']]],
+  ['meter','Broadcast loudness meter','Reads LUFS, loudness range and true peak to ITU-R BS.1770-5 and EBU R128.','',0,''],
+  ['duck','Sidechain Ducker','Ducks a track on every hit of another track, also in exports.','',0,''],
+  ['cables','Mixer cables','Sends, groups and sidechains are cables you drag between channels.','',0,''],
+  ['auto','Automation you can record','Record knob moves in Touch or Latch mode, then thin them out with one control.','',0,''],
+  ['scope','Dockable analyser','Spectrum, spectrogram, stereo field, waveform, loudness and correlation in one window you can dock to any edge.','',0,'']]],
  ['Interface','#4c8dff',[
-  ['glass','Glass interface','Frosted glass that catches light from the clips behind it, blurred from a ready-made picture to stay light.','Blur works on 1/16 of the pixels'],
-  ['auto','Automatic performance','Measures your screen and picks the richest look that still runs smoothly.','Keeps 95 % of the screen rate'],
-  ['themes','Studio themes','Looks inspired by other studios, with matching faders and meters.','8 themes, 21 fader designs'],
-  ['fast','Fast start','The splash is the real loading screen and appears almost at once.','On screen in 0.20 s'],
-  ['scope','Sharp visualizer','The visualizer stays sharp on high resolution screens at no extra cost.','0.47 ms a frame']]],
+  ['glass','Light on glass','Buttons and panels are lit by a light engine, so glass, matte and metal surfaces catch light the way real ones do.','',0,''],
+  ['auto','Automatic performance','Measures your screen and picks the richest look that still runs smoothly.','',0,''],
+  ['themes','Studio themes','Looks inspired by other studios, with matching faders and meters.','',0,''],
+  ['fast','Fast start','The splash is the real loading screen and appears almost at once.','',0,'']]],
  ['Desktop app','#6fd3c0',[
-  ['update','Updates inside the app','Finds, shows and installs updates, and waits until you are not working.','Installs after 20 s without input'],
-  ['dac','Interface and DAC mode','A bit-perfect checklist, automatic sample-rate switching and a measured round trip for your audio interface.',''],
-  ['icon','App icons','Pick the Dock or taskbar icon, and .audiolab files get their own icon on the Mac.','49 icons in 7 groups']]]];
+  ['update','Updates inside the app','Finds, shows and installs updates, and waits until you are not working.','',0,''],
+  ['dac','Interface and DAC mode','A bit-perfect checklist, automatic sample-rate switching and a measured round trip for your audio interface.','',0,''],
+  ['icon','App icons','Pick the Dock or taskbar icon, and project files get their own icon on the Mac.','',0,'']]]];
 const ahfSvg=k=>'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(AHF_ICO[k]||'')+'</svg>';
 function ahfHtml(){const all=AHF.reduce((n,g)=>n+g[2].length,0);let i=0;
   const hl=AHF.flatMap(([g,c,L])=>L.filter(x=>x[4]).map(x=>[c,x])).map(([c,[k,n,d,v]])=>`<div class="ahfT" style="--c:${c};--i:${i++}" title="${esc(d)}"><span class="ahfI">${ahfSvg(k)}</span><span class="ahfN">${esc(n)}</span><span class="ahfV">${esc(v)}</span></div>`).join('');
-  const grp=([g,c,L],gi)=>`<div class="ahfG" style="--c:${c};--i:${gi}"><div class="ahfGh"><span class="ahfD"></span>${esc(g)}<span class="ahfGn">${L.length}</span></div>${L.map(([k,n,d,v])=>`<div class="ahfR"><span class="ahfI">${ahfSvg(k)}</span><div class="ahfRt"><span class="ahfN">${esc(n)}</span><span class="ahfS">${esc(d)}</span>${v?`<span class="ahfV">${esc(v)}</span>`:''}</div></div>`).join('')}</div>`,groups=[[0,3,5],[1,2,4]].map(col=>`<div class="ahfC">${col.map(gi=>grp(AHF[gi],gi)).join('')}</div>`).join('');
+  const grp=([g,c,L],gi)=>`<div class="ahfG" style="--c:${c};--i:${gi}"><div class="ahfGh"><span class="ahfD"></span>${esc(g)}<span class="ahfGn">${L.length}</span></div>${L.map(([k,n,d,v])=>`<div class="ahfR"><span class="ahfI">${ahfSvg(k)}</span><div class="ahfRt"><span class="ahfN">${esc(n)}</span><span class="ahfS">${esc(d)}</span>${v?`<span class="ahfV">${esc(v)}</span>`:''}</div></div>`).join('')}</div>`,groups=[[0,2,4,6],[1,3,5]].map(col=>`<div class="ahfC">${col.map(gi=>grp(AHF[gi],gi)).join('')}</div>`).join('');
   return`<div class="ahf" id="ahf"><div class="ahfH"><span class="ahfK">Under the hood</span><span class="ahfL">What runs inside Fortuan 4:2:1, with the numbers we measured</span></div><div class="ahfHl">${hl}</div><button type="button" class="ahfMore" id="ahfMore" aria-expanded="false" aria-controls="ahfAll">Show all ${all} features</button><div class="ahfAll" id="ahfAll" hidden>${groups}<div class="ahfNote">Measured in Fortuan 4:2:1's own tests on a test computer. Your computer may give other numbers. AI voices need the desktop app.</div></div></div>`}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#ahfMore,#genHood');if(!b)return;e.preventDefault();
   if(b.id==='genHood'){showAbout();return}
@@ -25846,8 +25850,6 @@ const AB1=(()=>{const TAU=Math.PI*2,D=Math.PI/180,ATOM=184,KINDS=['corner','shee
   /* belts. Each shell: L (Earth radii at the equator), lines around the Earth, kind (p inner belt, e outer belt, n neither), dots per line */
   const BS={glow:{glow:1,lw:.8,la:.46,dot:1.35,sh:[[1.5,6,'p',3],[2.1,6,'p',2],[2.7,6,'p',1],[3.5,6,'n',0],[4.4,8,'e',2],[5.2,8,'e',2],[6,8,'e',2],[6.8,8,'e',1],[9,8,'n',0]]},
     fine:{glow:0,lw:.6,la:.46,dot:1.2,sh:[[1.3,4,'p',2],[1.6,4,'p',3],[1.9,4,'p',2],[2.2,4,'p',2],[2.5,4,'p',1],[2.8,4,'p',1],[3.5,4,'n',0],[4,4,'e',2],[4.5,4,'e',3],[5,4,'e',3],[5.5,4,'e',2],[6,4,'e',2],[6.5,4,'e',1],[7,4,'e',1],[8.5,4,'n',0]]}};
-  /* the six features shown, in the short wording of the pick page (the full list keeps the app's own wording, AHF) */
-  const SHORT={pool:'32 voices a track, up to 14 oscillators',block:'moved 293 samples: difference 0',swap:'old sound gone in 13 to 19 ms',freeze:'audio thread 59 % to 7 %',stems:'4 or 6 stems, offline',ai:'held notes within about 4 cents'};
   const n={bg:0,atom:0,open:0,corner:0,sheet:0,orbit:0,arcs:0};let G=null,S=null,force=null;
   const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
   const sm=(x,a,b)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)},mul=(a,b)=>{const o=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)o[i*3+j]=a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j];return o};
@@ -25944,9 +25946,9 @@ const AB1=(()=>{const TAU=Math.PI*2,D=Math.PI/180,ATOM=184,KINDS=['corner','shee
     return'<div class="abC"><canvas class="abAtom" role="img" aria-label="Fortuan 4:2:1 logo"></canvas><div class="abW">'+ovLgHtml(false)+'</div>'
       +'<div class="abS">Digital audio workstation · Version '+VERSION+esc(rlnTag())+'</div><div class="abBy">Designed by<span>Ilja V. Jakovliev</span></div>'
       +'<div class="abI">'+info.map(([a,b])=>'<div><span>'+a+'</span><span class="v">'+esc(String(b))+'</span></div>').join('')+'</div><div class="abH">Under the hood</div>'
-      +'<div class="abF">'+hl.map(([k,nm,d,v])=>'<div class="abT" title="'+esc(d)+'"><span class="n">'+esc(nm)+'</span><span class="v">'+esc(SHORT[k]||v)+'</span></div>').join('')+'</div>'
+      +'<div class="abF">'+hl.map(([k,nm,d,v,h,sh])=>'<div class="abT" title="'+esc(d)+'"><span class="n">'+esc(nm)+'</span><span class="v">'+esc(sh||v)+'</span></div>').join('')+'</div>'
       +'<div class="abB"><button type="button" id="abUpd" title="'+(window.audiolabDesktop?'Looks for a newer Fortuan 4:2:1, shows what is new and installs it inside the app':'Shows which version this is. The web version is always current.')+'">Check for updates</button></div>'
-      +'<div class="abAll" id="abAll" hidden>'+[[0,3,5],[1,2,4]].map(col=>'<div class="abCol">'+col.map(i=>grp(AHF[i])).join('')+'</div>').join('')+'<div class="abNote">Measured in Fortuan 4:2:1\'s own tests on a test computer. Your computer may give other numbers. AI voices need the desktop app.</div></div>'
+      +'<div class="abAll" id="abAll" hidden>'+[[0,2,4,6],[1,3,5]].map(col=>'<div class="abCol">'+col.map(i=>grp(AHF[i])).join('')+'</div>').join('')+'<div class="abNote">Measured in Fortuan 4:2:1\'s own tests on a test computer. Your computer may give other numbers. AI voices need the desktop app.</div></div>'
       +'<div class="abCr">© 2026 Ilja V. Jakovliev. All rights reserved.</div></div>'}
   /* measure the window and the text, size the picture's canvas (at most 2 canvas pixels per point), build the veil once as a small picture */
   function fit(){const A=S;if(!A)return false;const el=A.el;el.style.setProperty('--abh',el.clientHeight+'px');const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return false;
@@ -51831,7 +51833,7 @@ try{const _uaNB=updAct;updAct=async function(k){if(k==='x'&&NBU.ist&&/failed|res
   window.open('https://github.com/Audio-lab-DAW/Audio-Lab-Pro-Alpha/releases/tag/'+encodeURIComponent(b.tag),'_blank');
   UPD.msg='The full update opens on GitHub: download '+(b.file||'the zip')+', unzip it and put the app in place of this one (right-click, Open). This app build cannot install it by itself; the next one does.';updPaint()}}catch(e){}
 /* About and Settings > General: the three versions of the running Native Test app */
-function nbuVers(){const r=NBU.r;if(!r||!r.nativeTest||!r.installed)return null;const I=r.installed;return[['Page',I.page],['Engine','421Thalamus '+(I.engineVersion||'?')+(I.protocol?' · protocol '+I.protocol:'')],['App shell',String(I.shell||'').replace(/\.0$/,'')]]}
+function nbuVers(){const r=NBU.r;if(!r||!r.nativeTest||!r.installed)return null;const I=r.installed;return[['Page',I.page],['Engine','421Thalamus '+(I.engineVersion||'?')],['App shell',String(I.shell||'').replace(/\.0$/,'')]]}
 setInterval(()=>{try{const D=window.audiolabDesktop;if(!D||!D.nativeUpdateCheck)return;
   if(!NBU.r&&!NBU.busy&&!NBU.tried){NBU.tried=true;nbuGet(false);return}const V=nbuVers();if(!V)return;
   for(const box of document.querySelectorAll('.abI:not([data-nbu])')){box.dataset.nbu='1';box.insertAdjacentHTML('beforeend',V.map(([a,b])=>'<div><span>'+esc(a)+'</span><span class="v">'+esc(String(b))+'</span></div>').join(''))}
