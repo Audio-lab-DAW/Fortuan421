@@ -53,4 +53,5 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Vocoder](vocoder.md) — Channel vocoder (`4–32` bands, `90 Hz–12 kHz`) with built-in 4-waveform chord synth (11 voicings), `Noise carrier`, `Sibilance`, `Formant shift`, `Band width`, live band bars & 6-octave carrier keyboard, and 18 presets.
 
 ## MIDI effects
+- [Arpeggiator](arpeggiator.md) — Zero-latency step-sequenced MIDI arpeggiator with 12 styles, 10 synced rates (`1/32` to `1/2`), 1–4 octaves, `Gate` (`5–200%`), `Swing` (`0–75%`), interactive 16-step Velocity and Transpose (`±24 st`) editor with adjustable `Pattern length` (`1–16`), 6 pattern tools, live input/output keyboard, and 29 presets.
 - [Chord](chord.md) — Zero-latency one-finger MIDI chord builder with 28 shapes (Triads, Sevenths and more, Stacks, Psytrance), clickable 3-octave interval keyboard (`−12` to `+24` semitones), upward `Strum` (`0–120 ms`), and added-note `Velocity` (`0–100%`).
