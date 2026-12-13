@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.296',BUILD='13 December 2026';
+const VERSION='1.297',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -46630,23 +46630,21 @@ setTimeout(lgfDragMount,0);setTimeout(lgfDragMount,1600);
 function lgfLoopSel(){let a=Infinity,b=-Infinity;if(SELR&&!rsNarrow(SELR)){a=SELR.b0;b=SELR.b1}else{const ids=new Set([...SELCS,...(selC?[selC]:[])]);for(const t of S.tracks)for(const c of t.clips||[])if(ids.has(c.id)){a=Math.min(a,c.start);b=Math.max(b,c.start+c.len)}}
   if(!(b>a)){toast('Select clips first, then Cmd+U loops them.');return true}pushUndo();if(S.skipR&&S.skipR.a<b&&S.skipR.b>a)S.skipR=null;loopSet({a,b},true);if(LPV)loopCommit();changed(false);dirty=true;return true}
 /* Skip part (Logic's skip cycle): S.skipR {a,b}. The playhead jumps from a to b while playing (a stop and start at b: works with every engine) */
-function lgfSkipX(){const R=S.skipR;if(!R||!(R.b>R.a))return null;return{a:R.a,b:R.b,x1:X0+(R.a-V.x)*V.ppb,x2:X0+(R.b-V.x)*V.ppb}}
+function lgfSkipX(){/*LSK*/if(UI.skipX!==true)return null;const R=S.skipR;if(!R||!(R.b>R.a))return null;return{a:R.a,b:R.b,x1:X0+(R.a-V.x)*V.ppb,x2:X0+(R.b-V.x)*V.ppb}}
 function lgfSkipIcon(g,x,y,c){g.save();g.strokeStyle=c;g.fillStyle=c;g.lineWidth=1.4;g.lineCap='round';g.fillRect(x+5.2,y+5,1.6,6);g.beginPath();g.moveTo(x+1,y+10);g.quadraticCurveTo(x+6,y-1.5,x+11,y+8);g.stroke();g.beginPath();g.moveTo(x+12.6,y+10.6);g.lineTo(x+12.4,y+6.4);g.lineTo(x+8.9,y+8.6);g.closePath();g.fill();g.restore()}
 function lgfSkipRuler(g,w){const P=lgfSkipX();if(!P||P.x2<X0||P.x1>w)return;const bh=LGL.bh();g.save();g.beginPath();g.rect(X0,TY+.002,w-X0,RUL);g.clip();g.fillStyle='#c9473f';g.fillRect(P.x1,TY,P.x2-P.x1,bh);
   g.fillStyle='rgba(0,0,0,.18)';g.fillRect(P.x1,TY,3,bh);g.fillRect(P.x2-3,TY,3,bh);const wp=P.x2-P.x1;if(wp>=26){const ix=Math.min(P.x2,w)-19;if(ix>P.x1+4){g.fillStyle='#c9473f';g.fillRect(ix-(wp>=90?34:3),TY,wp>=90?52:22,bh);lgfSkipIcon(g,ix,TY+1,'#fff');if(wp>=90){g.font='600 9px Inter,system-ui,sans-serif';g.fillStyle='#fff';g.fillText('SKIP',ix-29,TY+bh-3.5)}}}g.restore()}/* the mark sits at the right end so the bar numbers stay readable */
 function lgfSkipLanes(g,w,h){const P=lgfSkipX();if(!P||P.x2<X0||P.x1>w)return;const ye=Math.min(h,AY+TOTH-V.y);if(ye<=AY)return;g.save();g.beginPath();g.rect(X0,AY,w-X0,ye-AY);g.clip();g.fillStyle='rgba(217,83,79,.11)';g.fillRect(P.x1,AY,P.x2-P.x1,ye-AY);
   g.fillStyle='rgba(225,95,88,.6)';const D=window.devicePixelRatio||1;for(const x of[P.x1,P.x2-1/D])g.fillRect(Math.round(x*D)/D,AY,1/D,ye-AY);g.restore()}
 {const _d=drawLoopRuler;drawLoopRuler=function(g,w){const r=_d.apply(this,arguments);try{lgfSkipRuler(g,w)}catch(e){}return r}}
-{const _t=tick;tick=function(){const r=_t.apply(this,arguments);try{const R=S.skipR;if(R&&play.on&&!play.counting&&R.b>R.a){const b=curDisp();if(b<R.a-.1)LGF.skipArm=true;else if(LGF.skipArm&&b>=R.a-.02&&b<R.b){LGF.skipArm=false;setTimeout(()=>{if(!play.on||!S.skipR)return;stop();pos=S.skipR.b;start();dirty=true},0)}}}catch(e){}return r}}
-{const _s=start;start=function(){const r=_s.apply(this,arguments);try{const R=S.skipR;LGF.skipArm=!!(R&&pos<R.a-.05)}catch(e){}return r}}
+{const _t=tick;tick=function(){const r=_t.apply(this,arguments);try{const R=UI.skipX===true&&S.skipR;if(R&&play.on&&!play.counting&&R.b>R.a){const b=curDisp();if(b<R.a-.1)LGF.skipArm=true;else if(LGF.skipArm&&b>=R.a-.02&&b<R.b){LGF.skipArm=false;setTimeout(()=>{if(!play.on||!S.skipR)return;stop();pos=S.skipR.b;start();dirty=true},0)}}}catch(e){}return r}}
+{const _s=start;start=function(){const r=_s.apply(this,arguments);try{const R=UI.skipX===true&&S.skipR;LGF.skipArm=!!(R&&pos<R.a-.05)}catch(e){}return r}}
 function lgfRulerCtx(e){if((typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);if(x<X0||y<TY-2||y>=TY+RUL)return;
   const K=lgfSkipX();if(K&&x>=K.x1-6&&x<=K.x2+6){e.preventDefault();e.stopImmediatePropagation();openMenu(e.clientX,e.clientY,[{head:'Skip part'},
     {label:'Loop this part instead',sub:'it turns back into the gold loop',act:()=>{pushUndo();const R=S.skipR;S.skipR=null;loopSet({a:R.a,b:R.b},true);if(LPV)loopCommit();changed(false);dirty=true}},
     {label:'Stop skipping it',sub:'the part plays again',act:()=>{pushUndo();S.skipR=null;changed(false);dirty=true;toast('The part plays again.')}}]);return}
   const P=loopX();if(!(P&&S.loopRange&&x>=P.x1-8&&x<=P.x2+8))return;e.preventDefault();e.stopImmediatePropagation();
-  openMenu(e.clientX,e.clientY,[{head:'Loop'},{label:S.loop?'Loop off':'Loop on',act:()=>{const b=$('#bLoop');if(b)b.click()}},
-    {label:'Skip this part when playing',sub:'it turns red and the playhead jumps over it',act:()=>{pushUndo();const R=S.loopRange;S.skipR={a:R.a,b:R.b};S.loopRange=null;S.loop=false;syncTransportUI();changed(false);dirty=true;toast('Skipping this part: the playhead jumps over the red band.')}},
-    {label:'Remove the loop',act:()=>{pushUndo();S.loopRange=null;S.loop=false;syncTransportUI();changed(false);dirty=true;toast('Loop removed. Drag along the ruler to draw a new one.')}}])}
+  {const b=$('#bLoop');if(b)b.click();toast(S.loop?'Loop on.':'Loop off.')}}
 arr.addEventListener('contextmenu',lgfRulerCtx,true);
 /* the empty space under the last track: a quiet dashed box; double-click adds a track */
 function lgfEmptyBox(w,h){const ye=AY+TOTH-V.y,top=ye+10,bot=Math.min(h-6,ye+MSY0-12);if(bot-top<26||top>h)return null;const xs=X0+(0-V.x)*V.ppb,bx=Math.max(X0,xs)+10;/* task ECL: box from the song start */return{x:bx,y:top,w:Math.max(0,Math.min(w,X0+arrW)-bx-10),h:bot-top}}
@@ -46746,7 +46744,7 @@ function lgtRangeMenu(cx,cy){const R={...SELR};const run=id=>{SELR={...R};const 
     {label:'Mute what is inside',act:()=>{pushUndo();const L=rangeLift({...R,r0:Math.min(R.r0,R.r1),r1:Math.max(R.r0,R.r1)});for(const q of L)q.c.mute=true;changed(true)}},
     {label:'Split clips at its edges',act:()=>{pushUndo();rangeLift({...R,r0:Math.min(R.r0,R.r1),r1:Math.max(R.r0,R.r1)});changed(true)}},'-',
     {label:'Loop this range',act:()=>{pushUndo();loopSet({a:R.b0,b:R.b1},true);if(LPV)loopCommit();changed(false)}},
-    {label:'Skip this range when playing',act:()=>{pushUndo();S.skipR={a:R.b0,b:R.b1};changed(false);dirty=true}}])}
+    ...(UI.skipX===true?[{label:'Skip this range when playing',act:()=>{pushUndo();S.skipR={a:R.b0,b:R.b1};changed(false);dirty=true}}]:[])])}
 addEventListener('pointerdown',e=>{LGT.keepR=null;if(e.target!==arr||e.button!==2||lgtCur('r')!=='menu'||!SELR||rsNarrow(SELR))return;const{x,y}=arrPt(e);if(inSelR(x,y))LGT.keepR={...SELR}},true);
 addEventListener('contextmenu',e=>{if(e.target!==arr||lgtCur('r')!=='menu')return;const K=LGT.keepR;LGT.keepR=null;if(K){SELR=K;dirty=true}else{if((RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);if(!SELR||rsNarrow(SELR)||!inSelR(x,y))return}e.preventDefault();e.stopImmediatePropagation();lgtRangeMenu(e.clientX,e.clientY)},true);
 try{SCA.push({id:'tools.menu',g:'edit',l:'Tools at the mouse (left-click and right-click tool)',d:'T',ic:'M4 2l8.2 7.2-3.6.4 2.1 4.1-1.7.9-2.1-4.2L4 13z',run:()=>lgtBoth(LGT.mx||innerWidth/2,LGT.my||innerHeight/2)});SCM.set('tools.menu',SCA[SCA.length-1])}catch(e){}
