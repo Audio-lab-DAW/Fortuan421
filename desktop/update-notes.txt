@@ -14,3 +14,4 @@ v1.370 Very long clips fold in the clip dock (8 bars wide) and the loop dock (16
 v1.371 Clip repeat tab: it shows and grabs from outside the clip too (a wider zone), a selected clip's tab always wins over an unselected one, and with nothing selected the tab nearest your pointer is picked.
 v1.372 Generate window: Genre + Instrument presets (11 genres), Length up to 4 bars and Hold, swing, humanize, chance, rolls, full kit, bass that follows the chords, hook-shaped melodies, Play to preview before keeping.
 v1.373 Generate window: Chords tab (genre progressions, classics, chord track or Chord memory; voicings, stabs, strums, arpeggios; sets the song's chords), 20 genres, save your own presets.
+v1.375 Notifications: long ones now show the title on one line with the text under it and the buttons underneath, instead of squeezing into a tall narrow column next to a wide button; short ones stay one compact row.
