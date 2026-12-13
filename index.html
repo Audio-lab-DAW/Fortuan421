@@ -4336,7 +4336,7 @@ var SPLBG=(function(){var W=window,D=document,PI=Math.PI,TAU=PI*2,S=null,
     <button id="bStop" class="cur" title="Stop. First press pauses at the playhead and lets reverb/delay tails ring out. Press again to cut the tails. Press twice quickly to return to the start."><svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
     <button id="bPlay" title="Play / stop (Space). Plays from the playhead. Click the ruler to place the playhead first, or double-click the ruler to jump and play."><svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.4v9.2l7.6-4.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
     <button id="bRec" title="Record. Arm one or more tracks first (the ● button on a track), then press Record. Instrument tracks record what you play on the keyboard or MIDI; audio tracks record from the input chosen in the track's settings."><svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
-    <button id="bKbd" aria-pressed="false" aria-label="Keyboard piano"><svg class="ti kbi" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="4" width="17" height="12" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.8 4.5v11M10 4.5v11M14.2 4.5v11" stroke="currentColor" stroke-width="1.2"/><g fill="currentColor"><rect x="4.4" y="4.6" width="2.6" height="6.4" rx=".5"/><rect x="8.6" y="4.6" width="2.6" height="6.4" rx=".5"/><rect x="12.9" y="4.6" width="2.6" height="6.4" rx=".5"/></g></svg></button>
+    <button id="bKbd" aria-pressed="false" aria-label="Computer keyboard"><svg class="ti kbi" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="4" width="17" height="12" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="4" y="6.6" width="1.8" height="1.6" rx=".4"/><rect x="6.9" y="6.6" width="1.8" height="1.6" rx=".4"/><rect x="9.8" y="6.6" width="1.8" height="1.6" rx=".4"/><rect x="12.7" y="6.6" width="1.8" height="1.6" rx=".4"/><rect x="5.4" y="9.2" width="1.8" height="1.6" rx=".4"/><rect x="8.3" y="9.2" width="1.8" height="1.6" rx=".4"/><rect x="11.2" y="9.2" width="1.8" height="1.6" rx=".4"/><rect x="14.1" y="9.2" width="1.8" height="1.6" rx=".4"/><rect x="6.2" y="11.9" width="7.6" height="1.6" rx=".4"/></g></svg></button>
   </div>
   <div class="lcd tempo"><svg class="ti c-tmp" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.6" cy="11.6" r="2.6"/><rect x="7.2" y="2.4" width="1.5" height="9.2"/><path d="M8.7 2.4c2.2.5 3.8 1.9 3.8 4.2-1.1-1-2.2-1.5-3.8-1.5z"/></svg><input id="bpm" type="number" min="40" max="240" step="1" value="120" aria-label="Tempo"><span class="spin"><button id="bpmUp" aria-label="Tempo up">▲</button><button id="bpmDn" aria-label="Tempo down">▼</button></span><span class="sig">4/4</span><button id="bTap" title="Tap tempo. Click in time with the music four or more times and the tempo follows your average speed.">Tap</button></div>
   <div class="cb" role="group" aria-label="Metronome">
@@ -7709,7 +7709,7 @@ const TIPS={
  '#dcChk':'DC blocker|Removes a constant offset (0 Hz) from the output. You can\'t hear it, but it wastes headroom and pushes on the headphone driver.',
  '#monoChk':'Mono check|Temporarily sums left and right so you can hear whether the mix still works in mono (clubs, phones). The same switch as Mono on the master strip.',
  '#swapChk':'Swap left and right|Plays the left channel on the right and the right on the left, to check whether a side sounds different only because of your ears or headphones. The same switch as L↔R on the master strip. Not in the export.',
- '#bKbd':'Keyboard piano|Turns your computer keyboard into a piano for the selected instrument track (or armed tracks). Bottom rows Z–/ and S–; play one octave, top rows Q–] and 2–= the next. ↑ ↓ change octave. Caps Lock switches it on too.',
+ '#bKbd':'Keyboard piano|Turns your computer keyboard into a piano for the selected instrument track (or armed tracks). Bottom rows Z–/ and S–; play one octave, top rows Q–] and 2–= the next. ↑ ↓ change octave. Caps Lock switches it on too. Connected MIDI keyboards always play the selected track, on or off.',
  '#fxPop':'Pop out devices|Opens the devices in their own window. Resize it and the chain wraps onto new rows, with arrows showing the signal flow.',
  '#fx.collapsed #fxHide':'Show devices|Brings the devices panel back.','#fxHide':'Hide devices|Click to fold the devices away and give the tracks more room. Drag it up to pop the devices out into their own window.',
  '#mBtn':'Mixer|Opens the mixer: every track as a channel strip with effects, pan, fader and a live view of the sound. Right-click for the small master fader.',
@@ -7809,7 +7809,7 @@ const KBL=[['KeyZ',0],['KeyS',1],['KeyX',2],['KeyD',3],['KeyC',4],['KeyV',5],['K
  ['KeyQ',12],['Digit2',13],['KeyW',14],['Digit3',15],['KeyE',16],['KeyR',17],['Digit5',18],['KeyT',19],['Digit6',20],['KeyY',21],['Digit7',22],['KeyU',23],['KeyI',24],['Digit9',25],['KeyO',26],['Digit0',27],['KeyP',28],['BracketLeft',29],['Equal',30],['BracketRight',31]];
 const KBC=new Map(KBL);let kbOct=3,CAPS=false;
 const kbOn=()=>!!UI.kbPiano||CAPS;
-const liveTracks=()=>{const a=S.tracks.filter(t=>t.arm&&t.kind==='inst');if(a.length)return a;if(kbOn()){const t=curT();if(t&&t.kind==='inst')return[t]}return[]};
+const liveTracks=()=>{const a=S.tracks.filter(t=>t.arm&&t.kind==='inst');if(a.length)return a;if(kbOn()||ltMidiIn()){/* a connected MIDI keyboard always plays the selected track */const t=curT();if(t&&t.kind==='inst')return[t]}return[]};
 
 let LOCK='';
 function locSecs(){const lr=S.loopRange,ss=S.sections||[];let kk='';const L=document.querySelector('#locL').parentElement,R=document.querySelector('#locR').parentElement;
@@ -8078,7 +8078,7 @@ function kbDDArrow(){const b=document.querySelector('#kbov [data-km=piano]');if(
 {const st=document.createElement('style');st.textContent='#kbov .kbrows{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-width:26px;padding:0 7px}#kbov .kbrows span{font:var(--fw6) var(--fs1) var(--ffu)}#kbov .kbrows[aria-pressed=true]{color:#8fe3ff;border-color:rgba(76,201,240,.5)}#kbov:not([data-kbm=piano]) .kbrows{display:none}#kbov.kbn2 .kbrows span{display:none}';document.head.appendChild(st)}
 const typing=e=>{const tg=e.target;return tg.isContentEditable||/INPUT|SELECT|TEXTAREA/.test(tg.tagName)&&tg.type!=='range'&&tg.type!=='checkbox'};
 document.addEventListener('keydown',e=>{const c=e.getModifierState&&e.getModifierState('CapsLock');if(c!==CAPS&&e.key!=='CapsLock'){CAPS=!!c;kbSync()}
-  if(!$('#ib').hidden||e.metaKey||e.ctrlKey||e.altKey||typing(e))return;if(kbOn()&&UI.kbOff)return;if(!liveTracks().length)return;
+  if(!$('#ib').hidden||e.metaKey||e.ctrlKey||e.altKey||typing(e))return;if(kbOn()&&UI.kbOff)return;if(!kbOn()&&!S.tracks.some(t=>t.arm&&t.kind==='inst'))return;/* MIDI-only selected-track play must not take the computer keys */if(!liveTracks().length)return;
   if(kbOn()&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();e.stopImmediatePropagation();kbOct=clamp(kbOct+(e.key==='ArrowUp'?1:-1),0,7);kbDraw();return}
   if(e.key&&e.key.length===1&&/^(Key|Digit|Bracket|Semicolon|Quote|Comma|Period|Slash|Minus|Equal|Backquote)/.test(e.code)&&!KBLAY&&KBSEEN.get(e.code)!==e.key)KBSEEN.set(e.code,e.key);
   if(kbOn()&&(UI.kbMode==='pads')&&PADC.has(e.code)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;noteOn(clamp(12+PADC.get(e.code),0,127),.9,'c'+e.code);kbDraw();return}
@@ -8935,7 +8935,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.248',BUILD='13 December 2026';
+const VERSION='1.249',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -39765,7 +39765,7 @@ const SCA=[
  {id:'browser',g:'view',l:'Instrument browser',d:'',ic:'M3 4h6v6H3zM11 4h6v6h-6zM3 12h6v5H3zM11 12h6v5h-6z',run:()=>openBrowser(null)},
  {id:'fxbrowser',g:'view',l:'Effects browser (selected track)',d:'',ic:'M4 10h3l2-5 2 10 2-5h3',run:()=>{const t=S.tracks.find(x=>x.id===selT);if(t)openFxBrowser(t)}},
  {id:'pianoroll',g:'view',l:'Open the selected clip in the piano roll',d:'',ic:'M3 4h14v12H3zM6 8h4M8 12h5',run:()=>{const f=selC&&findClip(selC);if(f&&f.c.notes)openPR(f.t,f.c);else toast('Select a MIDI clip first.')}},
- {id:'kbd',g:'view',l:'Keyboard piano on / off',d:'',ic:'M2 6h16v9H2zM5 6v5M8 6v5M12 6v5M15 6v5',run:()=>$('#bKbd').click()},
+ {id:'kbd',g:'view',l:'Keyboard piano on / off',d:'',ic:'M2 5h16v10H2zM5 8h1M8 8h1M11 8h1M14 8h1M6 11h1M9 11h1M12 11h1M7 13h6',run:()=>$('#bKbd').click()},
  {id:'follow',g:'view',l:'Follow the playhead',d:'',ic:'M4 10h12M12 6l4 4-4 4',run:()=>{setFollow(!UI.follow);toast(UI.follow?'Follow on: the view scrolls with the playhead.':'Follow off.')}},
  {id:'zoomin',g:'view',l:'Zoom in',d:'',ic:'M8.5 8.5m-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0M12.2 12.2 17 17M6.5 8.5h4M8.5 6.5v4',run:()=>zoomAround(1.3,1,V.x+arrW/V.ppb/2,V.y/V.th)},
  {id:'zoomout',g:'view',l:'Zoom out',d:'',ic:'M8.5 8.5m-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0M12.2 12.2 17 17M6.5 8.5h4',run:()=>zoomAround(1/1.3,1,V.x+arrW/V.ppb/2,V.y/V.th)},
