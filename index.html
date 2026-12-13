@@ -9902,14 +9902,57 @@ const PM1BV={cv:null,w:0,h:0,ro:null};
 function pmMvSize(cv){const P=PM1BV;if(P.cv!==cv){P.cv=cv;try{if(P.ro)P.ro.disconnect();P.ro=new ResizeObserver(()=>{P.w=cv.clientWidth;P.h=cv.clientHeight});P.ro.observe(cv,{box:'border-box'})}catch(e){P.ro=null}P.w=cv.clientWidth;P.h=cv.clientHeight}else if(!P.ro){P.w=cv.clientWidth;P.h=cv.clientHeight}return P}
 function pmMvRest(ov){const P=PM1B,s=pmMvSig(ov);if(s!==P.s){P.s=s;P.n=0}if(P.n>=60){P.skip++;return true}P.n++;P.draws++;return false}
 /* the automation history: a small strip under the Map with the live value of every automated parameter, newest on the right (about 20 s). It moves while the song plays or a value changes, and rests (no drawing) otherwise */
-const LFAU={ids:[],sh:new Map(),t:0,act:0,dirty:true,on:false,last:new Map()};
-function lfAuIds(){const o=S.pauto||{};return Object.keys(o).filter(id=>o[id]&&o[id].length&&PAREG.get(id)).slice(0,8)}
-function lfAuFrame(now){if(!LFAU.on)return;const cv=document.getElementById('lfAu');if(!cv)return;if(now-LFAU.t<50)return;LFAU.t=now;const ids=LFAU.ids;
-  let any=false;const vals=ids.map(id=>{const e=PAREG.get(id);let v=.5;try{v=e.spec.n(e.get())}catch(x){}const p=LFAU.last.get(id);if(p==null||Math.abs(p-v)>.002){LFAU.last.set(id,v);any=true;LFAU.mv=id}return v});
-  if(any||play.on)LFAU.act=now;if(now-LFAU.act<2500){ids.forEach((id,i)=>{let h=LFAU.sh.get(id);if(!h){h={a:new Float32Array(400).fill(NaN),i:0};LFAU.sh.set(id,h);h.a.fill(vals[i])}h.a[h.i]=vals[i];h.i=(h.i+1)%400});LFAU.dirty=true}
-  if(!LFAU.dirty)return;LFAU.dirty=false;const{g,w,h}=fit(cv);g.clearRect(0,0,w,h);const pd=3,y=v=>pd+(1-v)*(h-2*pd);g.fillStyle='rgba(255,255,255,.07)';g.fillRect(0,h/2,w,1);
-  ids.forEach(id=>{const sh=LFAU.sh.get(id);if(!sh)return;const col=dsAutoCol('p:'+id)||'#7fb0ff';g.beginPath();let on=false;for(let c=0;c<400;c++){const v=sh.a[(sh.i+c)%400];if(v!==v){on=false;continue}const x=c/399*w;on?g.lineTo(x,y(v)):g.moveTo(x,y(v));on=true}g.strokeStyle=col;g.lineWidth=1.3;g.stroke();const vv=sh.a[(sh.i+399)%400];g.fillStyle=col;g.beginPath();g.arc(w-2,y(vv),2,0,7);g.fill()});
-  if(h>=22){g.font='7px ui-monospace,Menlo,monospace';g.textAlign='left';g.fillStyle='rgba(255,255,255,.4)';g.fillText('AUTOMATION',4,8);const id=LFAU.mv&&ids.includes(LFAU.mv)?LFAU.mv:ids[0];if(id&&w>150){g.fillStyle=dsAutoCol('p:'+id)||'#fff';g.textAlign='right';g.fillText(paLabel(id)+'  '+Math.round((LFAU.last.get(id)||0)*100)+'%',w-8,8)}}}
+/* the automation strip under the Map (task AOV, 13 Dec 2026, Ilja: "the lines look like they're doing different things", "it keeps going when you press pause, it should be baked in like the WAV scrolling").
+   It used to be a 20 s history of live knob values (modulators included), a different picture from the lanes and unrelated to song time. Now it is drawn
+   from the lane data itself: the same song window as the arrangement (V.x .. V.x+arrW/V.ppb), every automated parameter lane (not switched off) and every
+   clip envelope (box, loop, bends and shapes, layers as already worked out in c.env), in the lane's own colour, with the playhead. It follows the scrolling
+   and zooming of the arrangement and stops exactly when the view and the playhead stop. Zero cost at rest: it redraws only when the view, the
+   playhead pixel, the window size or the arrangement drawing changed (at most 30 a second). Hidden (nothing drawn, canvas emptied) when the Map bar is thinner than LFAU_MIN px. */
+/* the automation strip under the Map (task AOV, 13 Dec 2026, Ilja: "the lines look like they're doing different things", "it keeps going when you press pause, it should be baked in like the WAV scrolling").
+   It used to be a 20 s history of live knob values (modulators included), a different picture from the lanes and unrelated to song time. Now it is drawn
+   from the lane data itself: the same song window as the arrangement (V.x .. V.x+arrW/V.ppb), every automated parameter lane (not switched off) and every
+   clip envelope (box, loop, bends and shapes, layers as already worked out in c.env), in the lane's own colour, with the playhead. It follows the scrolling
+   and zooming of the arrangement and stops exactly when the view and the playhead stop. Zero cost at rest: it redraws only when the view, the
+   playhead pixel, the window size or the arrangement drawing changed (at most 30 a second). Hidden (nothing drawn, canvas emptied) when the Map bar is thinner than LFAU_MIN px. */
+const LFAU={ids:[],t:0,dirty:true,on:false,vx:NaN,pp:NaN,pw:0,ph:0,px:NaN,draws:0,lanes:0};const LFAU_MIN=96;
+function lfAuIds(){const o=S.pauto||{};let n=Object.keys(o).filter(id=>o[id]&&o[id].length&&!aqoOff(id)&&PAREG.get(id)).length;if(!n)for(const t of S.tracks){for(const c of t.clips||[]){if(c.env)for(const k in c.env){if(c.env[k]&&c.env[k].length&&!(c.envOff&&c.envOff[k])){n++;break}}if(n)break}if(n)break}return n?['_']:[]}
+/* every line to draw: {col, pts, off (clip start in beats), a, z (song range it speaks for), loop} */
+function lfAuLanes(){const L=[],o=S.pauto||{};
+  for(const id of Object.keys(o)){const p=o[id];if(!p||!p.length||aqoOff(id)||!PAREG.get(id))continue;let ow=null;try{ow=paOwner(id)}catch(e){}if(!ow)continue;L.push({col:dsAutoCol('p:'+id)||'#7fb0ff',pts:p,off:0,a:-1e9,z:1e9,loop:0,hold:true})}
+  for(const t of S.tracks)for(const c of t.clips||[]){if(!c.env)continue;for(const k in c.env){const p=c.env[k];if(!p||!p.length||(c.envOff&&c.envOff[k]))continue;const B=tlBox(c,k);if(!B)continue;
+    let col=null;try{col=k.startsWith('e:')?dsAutoCol('p:'+k.slice(2)):dsAutoCol(k)}catch(e){}const Lp=c.envLoop&&+c.envLoop[k];
+    L.push({col:col||'#9aa0aa',pts:p,off:c.start,a:c.start+Math.max(0,B.s),z:c.start+Math.min(c.len,B.e),loop:Lp>0&&Lp<c.len?Lp:0,hold:false})}}
+  return L}
+/* the value between two dots, bends and shapes as the lanes and the engine have them */
+function lfAuSeg(a,z,t){return a.v+(z.v-a.v)*tlF(t,a)}
+function lfAuPath(g,Q,b0,b1,w,h,pd){/* one line over the window [b0,b1]; each pass of the dots is stroked inside its own song range */
+  const wb=b1-b0,X=b=>(b-b0)/wb*w,Y=v=>pd+(1-clamp(v,0,1))*(h-2*pd),pts=Q.pts,n=pts.length;let drew=false;
+  const pass=(sh,lo,hi)=>{if(hi<=lo)return;g.save();g.beginPath();g.rect(X(lo),0,X(hi)-X(lo),h);g.clip();g.beginPath();let first=true;
+    const to=(x,y)=>{if(first){g.moveTo(x,y);first=false}else g.lineTo(x,y)};
+    if(Q.hold)to(-4,Y(pts[0].v));
+    for(let i=0;i<n;i++){const q=pts[i],qb=q.b+sh;
+      if(i>0){const p=pts[i-1],pb=p.b+sh;if(pb>b1)break;
+        if((p.c||p.s)&&qb>=b0){const dx=(qb-pb)/wb*w,m=Math.max(2,Math.min(48,Math.ceil(dx/3)));for(let k=1;k<m;k++){const bb=pb+(qb-pb)*k/m;to(X(bb),Y(lfAuSeg(p,q,k/m)))}}}
+      to(X(qb),Y(q.v))}
+    if(Q.hold)to(w+4,Y(pts[n-1].v));g.strokeStyle=Q.col;g.stroke();g.restore();drew=true};
+  const lo=Math.max(Q.a,b0),hi=Math.min(Q.z,b1);if(hi<=lo)return false;
+  if(Q.loop){for(let k=Math.max(0,Math.floor((lo-Q.off)/Q.loop)),c=0;c<300;k++,c++){const sh=Q.off+k*Q.loop;if(sh>=hi)break;pass(sh,Math.max(lo,sh),Math.min(hi,sh+Q.loop))}}
+  else pass(Q.off,lo,hi);
+  return drew}
+function lfAuChk(){if(!LFAU.on)return;const s=lfAuSig();if(s!==LFAU.sg){LFAU.sg=s;LFAU.dirty=true}}/* 4 a second, from the Map's size check: catches edits that came without an arrangement drawing */
+function lfAuFrame(now){if(!LFAU.on)return;const cv=document.getElementById('lfAu');if(!cv)return;
+  const b=curDisp(),wb=Math.max(1e-6,arrW/V.ppb),px=Math.round((b-V.x)/wb*(cv.clientWidth||1)*(window.devicePixelRatio||1));
+  if(!LFAU.dirty&&cv.width===LFAU.cw&&cv.height===LFAU.ch&&V.x===LFAU.vx&&V.ppb===LFAU.pp&&arrW===LFAU.pw&&px===LFAU.px)return;/* nothing moved: nothing drawn */
+  if(now-LFAU.t<33)return;LFAU.t=now;LFAU.dirty=false;LFAU.vx=V.x;LFAU.pp=V.ppb;LFAU.pw=arrW;LFAU.px=px;LFAU.draws++;
+  const{g,w,h}=fit(cv),pd=3,b0=V.x,b1=V.x+wb;LFAU.cw=cv.width;LFAU.ch=cv.height;g.clearRect(0,0,w,h);g.fillStyle='rgba(255,255,255,.07)';g.fillRect(0,h/2,w,1);
+  const lanes=lfAuLanes();LFAU.lanes=lanes.length;g.lineWidth=1.3;g.lineJoin='round';
+  for(const Q of lanes){if(Q.z<b0||Q.a>b1)continue;lfAuPath(g,Q,b0,b1,w,h,pd)}
+  if(b>=b0&&b<=b1){const x=Math.round((b-b0)/wb*w)+.5;g.fillStyle='rgba(255,255,255,.55)';g.fillRect(x-.5,0,1,h)}
+  if(h>=22){g.font='7px ui-monospace,Menlo,monospace';g.textAlign='left';g.fillStyle='rgba(255,255,255,.4)';g.fillText('AUTOMATION',4,8)}}
+/* the lines' data as one number (dots, bends, shapes, clip positions, loops, on/off): the picture is redrawn only when it changes */
+function lfAuSig(){let h=0;const m=(a,b)=>{h=(h*31+a*1.7+b)%1e9};const o=S.pauto||{};for(const id in o){const p=o[id];if(!p)continue;m(p.length,aqoOff(id)?1:2);for(const q of p)m(q.b,q.v*7+(q.c||0)*3+(q.s?1:0))}
+  for(const t of S.tracks)for(const c of t.clips||[]){if(!c.env)continue;m(c.start,c.len);for(const k in c.env){const p=c.env[k];if(!p)continue;m(p.length,(c.envOff&&c.envOff[k]?1:2)+(c.envLoop&&c.envLoop[k]||0));for(const q of p)m(q.b,q.v*7+(q.c||0)*3+(q.s?1:0))}}return h}
+{const _o=drawArr;drawArr=function(){if(LFAU.on){const s=lfAuSig();if(s!==LFAU.sg){LFAU.sg=s;LFAU.dirty=true}}return _o.apply(this,arguments)}}
 /* the level view: master peak (dBFS) and loudness (LUFS) in one panel, heat-coloured. Narrow: the five bars only; wider: scales and labels; wider still: the numbers; widest: the last 30 s of loudness. Same data as the transport's peak and loudness boxes, which step aside while this shows */
 function lfMvLevel(ov,M,g,w,h,st){g.clearRect(0,0,w,h);if(MT2.over>0){g.fillStyle='rgba(255,45,85,.16)';g.fillRect(0,0,w,h);g.fillStyle='#ff2d55';g.fillRect(0,0,w,3)}/* clip: the same state as the transport's peak box (click to reset) */
   const mic=!!st.micro,showP=lfLv('pk',true),showL=lfLv('lu',true),top=mic?14:22,bot=h-(mic?2:13),T=lmTarget(),ac=(typeof TMS==='object'&&TMS.tok&&TMS.tok.accent)||'#7fb0ff',
@@ -9966,7 +10009,7 @@ function lfMvLay(C,H){const P=UI.lfMv||{},sW=Math.round(clamp(H,40,C*.25));let m
   if(R-sW<260){mapW=Math.max(100,C-sW-260);R=C-mapW}
   let rest=R-sW,spW=clamp(P.sp||Math.round(rest*.34),60,400);{const sn=lfLvSnap(lvW,H);lvW=Math.min(sn[0],Math.max(34,rest-60-80));if(lvW>sn[1]&&lvW<sn[2])lvW=sn[1]}/* live fix (7 Dec, Ilja): the level view snaps to the meters' width or to the width that holds the numbers, never a black strip */spW=Math.min(spW,Math.max(60,rest-lvW-80));
   return[sW,spW,rest-spW-lvW,lvW,0,R]}
-function lfMvVis(){const mw=document.getElementById('mapw'),cv=mw&&mw.querySelector('.cv');if(cv)pmMvSize(cv);/* task PM 1b: sizes from a ResizeObserver, no forced layout */{const ids=cv?lfAuIds():[],au=!!cv&&PM1BV.h>=70&&PM1BV.w>=200&&ids.length>0;LFAU.ids=ids;if(au!==LFAU.on){LFAU.on=au;mw.classList.toggle('lfauOn',au);LFAU.dirty=true;FITV++;MAPK='';dirty=true}}const on=!!cv&&UI.lfMapV!==false&&PM1BV.w>=420&&PM1BV.h>=50&&!document.body.classList.contains('split');
+function lfMvVis(){const mw=document.getElementById('mapw'),cv=mw&&mw.querySelector('.cv');if(cv)pmMvSize(cv);/* task PM 1b: sizes from a ResizeObserver, no forced layout */{const ids=cv?lfAuIds():[],au=!!cv&&PM1BV.h>=LFAU_MIN&&PM1BV.w>=200&&ids.length>0;LFAU.ids=ids;if(au!==LFAU.on){LFAU.on=au;if(!au){const ac=document.getElementById('lfAu');if(ac&&ac.width){ac.width=ac.height=0}}LFAU.vx=NaN;mw.classList.toggle('lfauOn',au);LFAU.dirty=true;FITV++;MAPK='';dirty=true}}const on=!!cv&&UI.lfMapV!==false&&PM1BV.w>=420&&PM1BV.h>=50&&!document.body.classList.contains('split');
   if(on){const L=lfMvLay(PM1BV.w,PM1BV.h),sig=L.join(',');if(sig!==LFMV.sig){LFMV.sig=sig;LFMV.L=L;[...LFMV.el.querySelector('.anzb').children].forEach((c,i)=>c.style.width=L[i<3?i:3]+'px');const hs=LFMV.el.querySelectorAll('.lfh');hs[0].style.left=(L[0]+L[1])+'px';hs[1].style.left=(L[0]+L[1]+L[2])+'px';hs[2].style.left=L[5]+'px';mw.style.setProperty('--lfmw',L[5]+'px');FITV++;MAPK='';dirty=true}}
   if(on!==LFMV.on){LFMV.on=on;mw.classList.toggle('lfmvOn',on);document.body.classList.toggle('lfmv',on);if(!on)LFMV.sig='';FITV++;MAPK='';dirty=true;try{trFit()}catch(e){}}}
 /* the analyser's frame loop (anzFrame) with a per-view 'micro' flag: small views draw only the data; everything uses the heat map */
@@ -9981,7 +10024,7 @@ function lfMvFrame(ov,now,dt){const el=ov.el;let sig=false;
     if(k==='spec'){if(!lfTk('spec','grid'))st.micro=true;ov.hold=lfTk('spec','hold');if(pm5bSkip(ov,M,w,h,st))continue}/* task PM 5b */
     c.classList.toggle('tiny',h<44||w<90);c.classList.toggle('nar',w<190);fn(ov,M,g,w,h,st)}
   LFMV.force=0}
-function lfMvTick(now){requestAnimationFrame(lfMvTick);if(document.hidden)return;try{lfMvInit();if(now-LFMV.chk>250){LFMV.chk=now;lfMvVis()}
+function lfMvTick(now){requestAnimationFrame(lfMvTick);if(document.hidden)return;try{lfMvInit();if(now-LFMV.chk>250){LFMV.chk=now;lfMvVis();lfAuChk()}
   lfAuFrame(now);if(!LFMV.on)return;if((LFMV.sk^=1)&&LFMV.t)return;if(LFMV.t&&!(LFMV.force>0)&&now-LFMV.t<80&&pr4S())return;/* task PR4: the Map strip's analysers draw at most 12 times a second while the page struggles */const dt=Math.min(.1,(now-(LFMV.t||now))/1000||.033);LFMV.t=now;lfMvFrame(LFMV.ov,now,dt)}catch(e){if(!LFMV.err){LFMV.err=1;console.error(e)}}}
 requestAnimationFrame(lfMvTick);
 /* live fix: the Mixer button as an instrument module (the science look: black screen, hairline frame, small capitals for the label, equal-width digits with the unit in amber, a fine dB scale under the meter with long marks at -48 -36 -24 -12 -6 -3 0). CSS only, plus lfSciSync which tells the scale where the meter is */
