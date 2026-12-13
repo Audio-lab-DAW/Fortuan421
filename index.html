@@ -8950,7 +8950,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.261',BUILD='13 December 2026';
+const VERSION='1.262',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -36990,17 +36990,17 @@ function dsmCur(){let s=DSM.sel;if(s&&s.isConnected)return s;const K=DSM.key;if(
 function dsmApply(now){clearTimeout(DSM.tm);const f=()=>{const s=dsmCur();if(!s)return;const o=DSM.G[DSM.gi].o[DSM.pi];if(o&&s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}))}};if(now)f();else DSM.tm=setTimeout(f,60)}
 function dsmMove(d,axis){const m=DSM.el;if(!m)return;if(axis==='X'){const n=DSM.G.length;if(n<2)return;DSM.gi=((DSM.gi+d)%n+n)%n;DSM.pi=0}else{const n=DSM.G[DSM.gi].o.length;if(n<2)return;DSM.pi=((DSM.pi+d)%n+n)%n}
   dsmDraw(d,axis);dsmApply(false)}
-function dsmClose(back){const m=DSM.el;if(!m)return;if(back===true)dsmApply(true);else clearTimeout(DSM.tm);m.remove();DSM.el=null;document.removeEventListener('pointerdown',dsmOut,true);document.removeEventListener('keydown',dsmKey,true);const s=dsmCur();DSM.sel=null;DSM.key=null;if(s&&s.isConnected)try{s.focus({preventScroll:true})}catch(e){}}
+function dsmClose(back){const m=DSM.el;if(!m)return;if(back===true)dsmApply(true);else clearTimeout(DSM.tm);m.remove();DSM.el=null;document.removeEventListener('pointerdown',dsmOut,true);window.removeEventListener('keydown',dsmKey,true);const s=dsmCur();DSM.sel=null;DSM.key=null;if(s&&s.isConnected)try{s.focus({preventScroll:true})}catch(e){}}
 function dsmOut(e){if(DSM.el&&!DSM.el.contains(e.target))dsmClose(true)}
 function dsmRevert(){clearTimeout(DSM.tm);const s=dsmCur(),v=DSM.orig;dsmClose(false);if(s&&s.value!==v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))}}
 function dsmKey(e){if(!DSM.el||e.altKey||e.ctrlKey||e.metaKey)return;const k=e.key;
-  if(k==='Escape'){e.preventDefault();e.stopPropagation();dsmRevert()}
-  else if(k==='Enter'||k===' '){e.preventDefault();e.stopPropagation();dsmClose(true)}
-  else if(k==='ArrowDown'){e.preventDefault();e.stopPropagation();dsmMove(1,'Y')}
-  else if(k==='ArrowUp'){e.preventDefault();e.stopPropagation();dsmMove(-1,'Y')}
-  else if(k==='ArrowRight'){e.preventDefault();e.stopPropagation();dsmMove(1,'X')}
-  else if(k==='ArrowLeft'){e.preventDefault();e.stopPropagation();dsmMove(-1,'X')}
-  else if(k!=='Shift'&&k!=='Tab')e.stopPropagation()}
+  if(k==='Escape'){e.preventDefault();e.stopImmediatePropagation();dsmRevert()}
+  else if(k==='Enter'||k===' '){e.preventDefault();e.stopImmediatePropagation();dsmClose(true)}
+  else if(k==='ArrowDown'){e.preventDefault();e.stopImmediatePropagation();dsmMove(1,'Y')}
+  else if(k==='ArrowUp'){e.preventDefault();e.stopImmediatePropagation();dsmMove(-1,'Y')}
+  else if(k==='ArrowRight'){e.preventDefault();e.stopImmediatePropagation();dsmMove(1,'X')}
+  else if(k==='ArrowLeft'){e.preventDefault();e.stopImmediatePropagation();dsmMove(-1,'X')}
+  else if(k!=='Shift'&&k!=='Tab')e.stopImmediatePropagation()}
 function dsmOpen(sel){dsmClose(false);const G=dsmGroups(sel);if(!G.length)return;DSM.sel=sel;DSM.key={a:[...sel.attributes].filter(x=>/^data-(s|x|vnp|vms|eq|a)$/.test(x.name)).map(x=>'['+x.name+(x.value?'="'+x.value+'"':'')+']').join(''),id:(sel.closest('.dev')||{dataset:{}}).dataset.id||''};DSM.G=G;DSM.orig=sel.value;DSM.gi=0;DSM.pi=0;
   G.forEach((g,a)=>g.o.forEach((o,b)=>{if(o.value===sel.value){DSM.gi=a;DSM.pi=b}}));
   const m=document.createElement('div');m.id='dsmenu';m.setAttribute('role','dialog');m.setAttribute('aria-label','Presets');
@@ -37016,7 +37016,7 @@ function dsmOpen(sel){dsmClose(false);const G=dsmGroups(sel);if(!G.length)return
   m.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a){const v=a.dataset.a;if(v==='x')dsmClose(true);else if(v==='up')dsmMove(-1,'Y');else if(v==='down')dsmMove(1,'Y');else if(v==='left')dsmMove(-1,'X');else dsmMove(1,'X');return}
    const w=e.target.closest('.dsmw');if(!w)return;const rel=+w.dataset.rel,inH=!!w.closest('.dsmH');if(!rel){if(!inH)dsmClose(true);return}dsmMove(rel,inH?'X':'Y')});
   let acc=0;m.addEventListener('wheel',e=>{e.preventDefault();const hx=e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY),d=hx?(e.deltaX||e.deltaY):e.deltaY;acc+=d;if(Math.abs(acc)>=30){dsmMove(acc>0?1:-1,hx?'X':'Y');acc=0}},{passive:false});
-  document.addEventListener('pointerdown',dsmOut,true);document.addEventListener('keydown',dsmKey,true);dsmDraw(0,'Y')}
+  document.addEventListener('pointerdown',dsmOut,true);window.addEventListener('keydown',dsmKey,true);dsmDraw(0,'Y')}
 {const ok=el=>el&&el.matches&&el.matches('select[data-s="ipre"],select[data-x="pre"],select[data-s="kpre"],select[data-s="pkp"],select[data-vnp],select[data-vms="pre"],select[data-eq="pre"],select[data-a="pre"]')&&!el.closest('#dsmenu')&&!el.disabled&&el.options.length>1;
  document.addEventListener('pointerover',e=>{const t=e.target;if(ok(t)&&!t.dataset.dsmT){t.dataset.dsmT='1';const o=t.title;t.title='Click to open the presets, then use the arrow keys: Up/Down for presets, Left/Right for groups'+(o?'. '+o:'')}},true);
  document.addEventListener('mousedown',e=>{if(e.button!==0||!ok(e.target))return;e.preventDefault();dsmOpen(e.target)},true);
