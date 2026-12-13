@@ -33,10 +33,18 @@ with sync_playwright() as p:
   for k,n in((0,'tone'),(1,'clicks'),(2,'quiet')):
     G=r['G'][k];pg.mouse.move(sx(G['x']+G['w']*.5),sy(G['y']+G['h']*.6));pg.wait_for_timeout(500)
     h=json.loads(pg.evaluate("c=>__E(c)",MEAS));grow[n]=h[n]
+  G=r['G'][1];pg.mouse.move(sx(G['x']+G['w']*.5),sy(G['y']+G['h']*.6));pg.wait_for_timeout(400)
+  pg.evaluate("c=>__E(c)","ad={k:'gain',id:1};dirty=true");pg.wait_for_timeout(400)
+  gd=json.loads(pg.evaluate("c=>__E(c)",MEAS))['clicks']
+  pg.evaluate("c=>__E(c)","ad=null;dirty=true");pg.wait_for_timeout(400)
+  pg.evaluate("c=>__E(c)","UI.lgqz=false;dirty=true");pg.mouse.move(sx(G['x']+G['w']*.5)+3,sy(G['y']+G['h']*.6));pg.wait_for_timeout(500)
+  off=json.loads(pg.evaluate("c=>__E(c)",MEAS))['clicks']
+  ui=pg.evaluate("c=>__E(c)","(openSettings(),syncLook(),document.querySelector('#setWvHov')&&document.querySelector('#setWvHov').checked===false)")
+  pg.evaluate("c=>__E(c)","UI.lgqz=true")
   pg.mouse.move(3,3);pg.wait_for_timeout(500)
   back=json.loads(pg.evaluate("c=>__E(c)",MEAS))
   b.close()
 srv.kill()
-print(json.dumps({'rest':rest,'grow':grow,'back':back}),errs[:3])
-ok=not errs and all(grow[n]>rest[n]*1.5 for n in('tone','clicks','quiet')) and all(back[n]==rest[n] for n in('tone','clicks','quiet'))
+print(json.dumps({'gd':gd,'off':off,'ui':ui,'rest':rest,'grow':grow,'back':back}),errs[:3])
+ok=not errs and all(grow[n]>rest[n]*1.5 for n in('tone','clicks','quiet')) and gd==off and gd<grow['clicks']*.5 and ui and all(back[n]==rest[n] for n in('tone','clicks','quiet'))
 print('PASS' if ok else 'FAIL');sys.exit(0 if ok else 1)
