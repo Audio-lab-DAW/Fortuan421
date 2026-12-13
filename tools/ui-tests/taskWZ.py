@@ -1,0 +1,72 @@
+# for: task WZ
+# Warp in the arrangement, stage 1 (Ilja, 13 Dec 2026): python3 tools/ui-tests/taskWZ.py index.html [shot.png]
+# 1. Warp opens a magnifier on the clip: the middle is wide (about 60 % of the grid), the sides squeeze, the view comes back on close
+# 2. double-click the bottom half = a marker on a hit, the top half = a marker on the grid
+# 3. a dragged marker snaps to the 1/16 grid; right-click on a marker removes it
+# 4. a press on a squeezed side closes the magnifier
+import subprocess,time,sys,os,json
+from playwright.sync_api import sync_playwright
+src=sys.argv[1] if len(sys.argv)>1 else 'index.html';shot=sys.argv[2] if len(sys.argv)>2 else None;site='/tmp/wzt/site';os.makedirs(site,exist_ok=True)
+s=open(src,encoding='utf-8').read();assert 'window.UPD_HOOKS={' in s
+open(site+'/index.html','w',encoding='utf-8').write(s.replace('window.UPD_HOOKS={','window.__E=(c)=>eval(c);window.UPD_HOOKS={',1))
+subprocess.run(['pkill','-f','http.server 8796'],stderr=subprocess.DEVNULL)
+srv=subprocess.Popen(['python3','-m','http.server','8796','-d',site],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
+SET=r"""(()=>{ensureCtx();S.bpm=120;const sr=44100,beats=16,spb=.5,n=Math.round(beats*spb*sr),ab=ctx.createBuffer(2,n,sr),L=ab.getChannelData(0),R=ab.getChannelData(1);
+ let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+ for(let k=0;k<beats*2;k++){const jit=(k%2?1:-1)*(0.012+0.02*rnd()),t=k*spb/2+(k?jit:0),i0=Math.round(t*sr);for(let i=0;i<sr*.18&&i0+i<n;i++){const e=Math.exp(-i/(sr*.03)),v=(k%4==0?Math.sin(2*Math.PI*60*i/sr)*.9:(rnd()*2-1)*.5)*e;L[i0+i]+=v;R[i0+i]+=v}}
+ const id=addBuf(ab),A=mkTrack('audio',null,'Bass'),t=mkTrack('audio',null,'Drums');S.tracks=[A,t];
+ const c=mkClip({start:16,len:beats,off:0,name:'Drums',buf:id,dur:ab.duration});t.clips.push(c);A.clips.push(mkClip({start:0,len:48,off:0,name:'Bass',buf:id,dur:ab.duration}));
+ window.__c=c;V.x=-2;V.ppb=18;V.th=150;V.y=0;layoutRows();renderHeaders();changed(false);dirty=true;return 'ok'})()"""
+GEO="""(()=>{const c=__c,i=S.tracks.findIndex(t=>t.clips.includes(c)),G=clipGeom(i,c),r=arr.getBoundingClientRect(),z=ZOOM,st=WZ_HOOKS.state();
+ return JSON.stringify({G:{x:G.x,y:G.y,w:G.w,h:G.h,by:G.by},rx:r.left,ry:r.top,z,st,ppb:V.ppb,vx:V.x,arrW,X0,AY,TY,pts:c.warp?c.warp.pts.map(q=>({s:q.s,b:q.b,hit:!!q.hit})):null,ons:(()=>{const o=WRPON.get(c.buf);return Array.isArray(o)?o:null})(),og:c.start-c.off})})()"""
+fails=[]
+def ck(n,v):
+  print(('ok   ' if v else 'FAIL ')+n)
+  if not v: fails.append(n)
+with sync_playwright() as p:
+  b=p.chromium.launch(executable_path=os.environ.get('AL_CHROME','/usr/bin/google-chrome'))
+  pg=b.new_context(service_workers='block',viewport={'width':1500,'height':800}).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
+  pg.goto('http://localhost:8796/index.html');pg.wait_for_timeout(6000)
+  ev=lambda c:pg.evaluate("c=>__E(c)",c)
+  ev(SET);pg.wait_for_timeout(800)
+  r0=json.loads(ev(GEO))
+  ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(1500)
+  r=json.loads(ev(GEO));st=r['st']
+  ck('opens',st['on'])
+  ck('middle is about 60 % of the grid',abs((st['xb']-st['xa'])-r['arrW']*.6)<3)
+  ck('the clip span sits in the middle region',st['xa']>r['X0']+5 and r['G']['x']>=st['xa']-1 and r['G']['x']+r['G']['w']<=st['xb']+1)
+  print('ppb',r0['ppb'],r['ppb']);ck('middle zoom wider than before',r['ppb']>r0['ppb']*2)
+  for _ in range(20):
+    if r['ons']:break
+    pg.wait_for_timeout(500);r=json.loads(ev(GEO))
+  ck('hits found',bool(r['ons']) and len(r['ons'])>10)
+  G=r['G'];z=r['z'];sx=lambda x:r['rx']+x*z;sy=lambda y:r['ry']+y*z;xb=lambda b:r['X0']+(b-r['vx'])*r['ppb']
+  ons=r['ons'];h3=ons[5];bx=xb(r['og']+h3*2)  # unwarped: 2 beats a second at 120 BPM
+  pg.mouse.dblclick(sx(bx+5),sy(G['y']+G['h']-20));pg.wait_for_timeout(300)
+  r=json.loads(ev(GEO));hp=[q for q in r['pts'] if q['hit']]
+  ck('double-click bottom = marker on a hit',len(hp)==1 and min(abs(hp[0]['s']-o) for o in ons)<1e-6)
+  n0=len(r['pts']);gx=xb(r['og']+9.27)
+  pg.mouse.dblclick(sx(gx),sy(G['by']+14));pg.wait_for_timeout(300)
+  r=json.loads(ev(GEO));new=[q for q in r['pts'] if not q['hit']][1:-1]
+  ck('double-click top = marker on the grid',len(r['pts'])==n0+1 and len(new)==1 and abs(new[0]['b']*4-round(new[0]['b']*4))<1e-6)
+  # drag the hit marker with snap 1/16
+  ev("UI.wzSnap='0.25';UI.wzHits=false")
+  q=[x for x in r['pts'] if x['hit']][0];mx=xb(r['og']+q['b'])
+  pg.mouse.move(sx(mx),sy(G['y']+G['h']*.5));pg.mouse.down();pg.mouse.move(sx(mx+37),sy(G['y']+G['h']*.5),steps=6);pg.mouse.up();pg.wait_for_timeout(300)
+  r=json.loads(ev(GEO));q2=[x for x in r['pts'] if x['hit']][0]
+  ck('drag snaps to 1/16',abs(q2['b']*4-round(q2['b']*4))<1e-6 and abs(q2['b']-q['b'])>.1)
+  if shot:
+    pg.screenshot(path=shot)
+  # right-click removes
+  n1=len(r['pts']);mx=xb(r['og']+q2['b'])
+  pg.mouse.click(sx(mx),sy(G['y']+G['h']*.5),button='right');pg.wait_for_timeout(400)
+  r=json.loads(ev(GEO));ck('right-click removes a marker',len(r['pts'])==n1-1)
+  ev("document.querySelectorAll('.ctxm').forEach(m=>m.remove())")
+  # press in the left side closes
+  pg.mouse.click(sx(r['X0']+20),sy(G['y']+G['h']*.5));pg.wait_for_timeout(500)
+  r=json.loads(ev(GEO));ck('side press closes and the view comes back',not r['st']['on'] and abs(r['ppb']-r0['ppb'])<1e-6)
+  b.close()
+srv.kill()
+ck('no page errors',not errs)
+if errs:print(errs[:3])
+print('PASS' if not fails else 'FAIL');sys.exit(0 if not fails else 1)

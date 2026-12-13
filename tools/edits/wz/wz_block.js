@@ -1,0 +1,115 @@
+/* vVERSION (task WZ, Ilja 13 Dec 2026): warp right in the arrangement. Stage 1 of 4 (plan: /mnt/project-files/warp-arrange/magnifier-plan.md, by Fable).
+   The Warp tool (W, or right-click a clip > Warp in the arrangement) opens a magnifier on an audio clip: its bars widen in place, the rest of the song
+   squeezes to the left and right. The middle IS the normal view (V.x / V.ppb are set so the clip is wide), so every drawing, click and snap works
+   unchanged there; the squeezed sides are two cached pictures pasted over the canvas, drawn again only after an edit or a vertical scroll.
+   On the clip: top rail = grid (double-click = marker on the grid), bottom rail = the hits (double-click = marker on the nearest hit), drag a marker
+   or a hit, right-click a marker removes it. A menu floats under the clip: warp mode, Snap, Quantize, Find hits, A/B, Done.
+   No loop, timer, canvas element or observer of its own: frames come from the app's one loop, pictures through snapTo. UI.wzX=false: off. Off in Lightest. */
+const WZ={on:false,c:null,t:null,ba:0,bb:0,xa:0,xb:0,ps:1,pm:1,sv:null,vx:0,aw:0,L:null,R:null,side:null,sk:'',st:0,inSide:0,phs:null,bar:null,bk:'',menuC:null,ab:0};
+const WZY='#ffd35a';
+function wzOk(){return UI.wzX!==false&&!document.body.classList.contains('fxmin')}
+function wzTrackOf(c){for(let i=0;i<S.tracks.length;i++)if(S.tracks[i].clips.includes(c))return i;return -1}
+/* the geometry: worked out on entering and when the arrangement changes width */
+function wzGeom(){const c=WZ.c,sv=WZ.sv;if(!c||!sv)return;const pa=barPos(c.start+1e-6),pz=barPos(c.start+c.len-1e-6);let ba=pa.start,bb=pz.start+pz.len;const span=Math.max(.25,bb-ba);
+  let B0=sv.x,B1=sv.x+arrW/sv.ppb;if(ba<B0)B0=ba-span*.6;if(bb>B1)B1=bb+span*.6;
+  let wm=Math.min(arrW*.6,span*600);if(span*sv.ppb>arrW*.6)wm=Math.min(arrW*.9,span*600,Math.max(wm,span*sv.ppb*1.4));
+  let side=(ba-B0)+(B1-bb);if(side<=.01){B0=ba-span*.3;B1=bb+span*.3;side=span*.6}
+  const ps=(arrW-wm)/side,xa=X0+(ba-B0)*ps,pm=wm/span;
+  Object.assign(WZ,{ba,bb,xa,xb:xa+wm,ps,pm,vx:ba-(xa-X0)/pm,aw:arrW,L:{x:B0,ppb:ps},R:{x:bb-(xa+wm-X0)/ps,ppb:ps}})}
+function wzEnter(c){if(!c||c.notes||!wzOk())return false;if(typeof OVW==='object'&&OVW.on)try{ovwLeave(null)}catch(e){}
+  if(WZ.on&&WZ.c===c)return true;const sv=WZ.on?WZ.sv:{x:V.x,ppb:V.ppb};
+  if(!c.warp||!c.warp.on)warpToggle(c);WZ.on=true;WZ.c=c;WZ.sv=sv;WZ.sk='';WZ.phs=null;WZ.ab=0;selC=c.id;
+  try{wrpOns(c);for(const t of S.tracks)for(const q of t.clips)if(q!==c&&!q.notes&&q.buf&&q.start<c.start+c.len+16&&q.start+q.len>c.start-16)wrpOns(q)}catch(e){}
+  wzGeom();V.ppb=WZ.pm;V.x=WZ.vx;UVT.force=1;dirty=true;document.body.classList.add('wzOn');wzBarMake();return true}
+function wzLeave(){if(!WZ.on)return;const sv=WZ.sv;WZ.on=false;WZ.c=null;WZ.side=null;WZ.sk='';if(sv){V.x=sv.x;V.ppb=sv.ppb}
+  try{if(typeof PHL==='object'&&PHL.c)pxPhStop(PHL.c)}catch(e){}UVT.force=1;dirty=true;document.body.classList.remove('wzOn');if(WZ.bar)WZ.bar.hidden=true}
+/* the view stays on the magnifier while it is open (zoom, follow and scroll code may try to move it) */
+{const _cv=clampV;clampV=function(){if(WZ.inSide)return;const r=_cv.apply(this,arguments);if(WZ.on){if(!WZ.c||wzTrackOf(WZ.c)<0){wzLeave();return r}if(Math.abs(arrW-WZ.aw)>.5||WZ.cs!==WZ.c.start+'|'+WZ.c.len){WZ.cs=WZ.c.start+'|'+WZ.c.len;wzGeom();WZ.sk=''}V.ppb=WZ.pm;V.x=WZ.vx}return r}}
+{const _pf=paFollowMoves;paFollowMoves=function(){if(WZ.on)return false;return _pf.apply(this,arguments)}}
+{const _oe=ovwEnter;ovwEnter=function(){if(WZ.on)wzLeave();return _oe.apply(this,arguments)}}
+/* the squeezed sides: lane A's own drawing (ovwBase) once per side with a swapped view, kept in one picture */
+function wzSideKey(){const h=arr.height;return [V.y,V.th,arrW,X0,AY,arr.width,h,WZ.xa,WZ.xb,S.tracks.length,(typeof UNDO==='object'&&UNDO.length)||0,typeof TOTH==='number'?TOTH:0].join('|')}
+function wzSides(){const d=(window.devicePixelRatio||1)*ZOOM,sv={x:V.x,ppb:V.ppb};WZ.inSide=1;const pr=PACR;
+  try{for(const k of['L','R']){const v=WZ[k];V.x=v.x;V.ppb=v.ppb;const x0=k==='L'?0:WZ.xb,x1=k==='L'?WZ.xa:arr.width/d;PACR=[[x0-PACM,-1e5,x1+PACM,1e5]];ovwBase(false);PACR=null;
+      if(k==='L')WZ.side=snapTo(arr,WZ.side);else{const g=WZ.side.getContext('2d');const sx=Math.floor(WZ.xb*d);g.drawImage(arr,sx,0,arr.width-sx,arr.height,sx,0,arr.width-sx,arr.height)}}}
+  finally{V.x=sv.x;V.ppb=sv.ppb;WZ.inSide=0;PACR=pr}WZ.st=performance.now();UVT.base=null}
+function wzBlit(){const g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM,S2=WZ.side;if(!S2)return;g.save();g.setTransform(1,0,0,1,0,0);
+  const xa=Math.floor(WZ.xa*d),xb=Math.ceil(WZ.xb*d),H=arr.height;if(xa>0)g.drawImage(S2,0,0,xa,H,0,0,xa,H);if(xb<arr.width)g.drawImage(S2,xb,0,arr.width-xb,H,xb,0,arr.width-xb,H);
+  g.setTransform(d,0,0,d,0,0);const ay=AY,hh=arr.height/d-AY;g.fillStyle='rgba(0,0,0,.30)';if(WZ.xa>X0)g.fillRect(X0,ay,WZ.xa-X0,hh);g.fillRect(WZ.xb,ay,arr.width/d-WZ.xb,hh);
+  g.fillStyle='rgba(255,211,90,.45)';g.fillRect(WZ.xa-1,TY,1,arr.height/d-TY);g.fillRect(WZ.xb,TY,1,arr.height/d-TY);g.restore()}
+/* the rails and markers on the magnified clip, drawn over it after each full drawing */
+function wzStep(){const m=UI.wzSnap||'song';if(m==='t16')return 1/6;const n=+m;if(n>0)return n;return typeof dsA1Snap==='function'?dsA1Snap():.25}
+function wzHitBeats(c){const O=WRPON.get(c.buf);if(!Array.isArray(O))return null;const P=c.warp&&c.warp.on?c.warp.pts:warpDefault(c),og=c.start-c.off,out=[];for(const s of O){const b=og+warpMap(P,s);if(b>=c.start-1e-6&&b<=c.start+c.len+1e-6)out.push(b)}return out}
+function wzDeco(g){const c=WZ.c,i=wzTrackOf(c);if(i<0)return;const G=clipGeom(i,c);if(G.y>arr.height||G.y+G.h<AY||G.bh<30)return;const xb=b=>X0+(b-V.x)*V.ppb,P=c.warp&&c.warp.on?c.warp.pts:null,og=c.start-c.off;
+  g.save();g.beginPath();g.rect(Math.max(G.x,WZ.xa),Math.max(G.y,AY),Math.min(G.x+G.w,WZ.xb)-Math.max(G.x,WZ.xa),G.h);g.clip();
+  const ty=G.by,by=G.y+G.h-15;g.fillStyle='rgba(8,10,18,.55)';g.fillRect(G.x,ty,G.w,12);g.fillRect(G.x,by,G.w,15);
+  const st=wzStep(),b0=Math.ceil((c.start-1e-6)/st)*st;for(let b=b0,n=0;b<=c.start+c.len+1e-6&&n<2000;b+=st,n++){const x=xb(b),beat=Math.abs(b-Math.round(b))<1e-6;g.fillStyle=beat?'rgba(255,255,255,.75)':'rgba(255,255,255,.35)';const r=beat?2:1.2;g.fillRect(x-r,ty+6-r,r*2,r*2)}
+  const H=wzHitBeats(c);if(H){const spb=60/(S.bpm||120);for(const b of H){const q=Math.round(b/st)*st,ms=(b-q)*spb*1000;g.fillStyle=Math.abs(ms)<8?'#7fe0a8':ms>0?'#ffa860':'#7cb8ff';g.fillRect(xb(b)-1,by+3,2.4,10)}}
+  if(P){g.fillStyle=WZY;for(let k=1;k<P.length-1;k++){const x=xb(og+P[k].b);g.fillRect(x-.6,ty+12,1.3,by-ty-12);g.beginPath();g.moveTo(x-6,ty+12);g.lineTo(x+6,ty+12);g.lineTo(x,ty+21);g.closePath();g.fill()}
+    g.font='600 10px Inter, Arial, sans-serif';g.textAlign='center';const spb=60/(S.bpm||120);for(let k=1;k<P.length;k++){const a=P[k-1],z=P[k],x0=xb(og+a.b),x1=xb(og+z.b);if(x1-x0<44)continue;const r=(z.s-a.s)/Math.max(1e-9,(z.b-a.b)*spb);if(Math.abs(r-1)<.005)continue;g.fillStyle='rgba(255,227,154,.85)';g.fillText(Math.round(r*100)+'%',(x0+x1)/2,ty+32)}g.textAlign='start'}
+  g.restore();WZ.G=G}
+/* the outermost drawing wrapper: the magnified view, then the two side pictures over it, then the rails */
+{const _d=drawArr;drawArr=function(ph){if(!WZ.on||WZ.inSide)return _d.apply(this,arguments);if(ph)return _d.apply(this,arguments);
+  const k=wzSideKey(),now=performance.now();if(!WZ.side||(k!==WZ.sk&&(!ad||now-WZ.st>250))){WZ.sk=k;try{wzSides()}catch(e){console.error('task WZ sides',e);WZ.side=null}}else if(k!==WZ.sk)dirty=true;
+  UVT.force=1;const r=_d.apply(this,arguments);if(!WZ.on)return r;
+  try{const d=(window.devicePixelRatio||1)*ZOOM,g=arr.getContext('2d');g.save();g.setTransform(d,0,0,d,0,0);wzDeco(g);g.restore();wzBlit();wzBarPlace()}catch(e){console.error('task WZ',e)}return r}}
+/* the playhead: in a squeezed side it is placed with that side's scale; at a border the compositor glide starts again at the new speed */
+{const _ph=arrPH;arrPH=function(){if(!WZ.on||WZ.inSide)return _ph.apply(this,arguments);const p=curDisp(),s=p<WZ.ba?'L':p>WZ.bb?'R':null;
+  if(s!==WZ.phs){WZ.phs=s;try{if(typeof PHL==='object'&&PHL.c)pxPhStop(PHL.c)}catch(e){}}if(!s)return _ph.apply(this,arguments);
+  const sv={x:V.x,ppb:V.ppb},v=WZ[s];V.x=v.x;V.ppb=v.ppb;WZ.inSide=1;try{return _ph.apply(this,arguments)}finally{V.x=sv.x;V.ppb=sv.ppb;WZ.inSide=0}}}
+/* on the magnified clip the whole height grabs markers and hits (edges still resize) */
+{const _ah=arrHit;arrHit=function(x,y){const H=_ah.apply(this,arguments);if(!WZ.on||WZ.inSide||!H.c||H.c!==WZ.c||!H.c.warp||!H.c.warp.on)return H;
+  if(x<WZ.xa||x>WZ.xb)return H;if(H.zone==='res'||H.zone==='resl'||H.zone==='fi'||H.zone==='fo'||H.zone==='envpt'||H.zone==='envline')return H;
+  const q=warpMarkerAt(H.c,H.G,x);H.zone=q>=0?'wm':'wstrip';H.pt=q>=0?q:null;return H}}
+/* where a marker lands while it is dragged: the Snap menu of the floating bar (song grid, a fixed grid, hits on other tracks, or free) */
+function wzOtherHits(){const out=[];if(!WZ.c)return out;for(const t of S.tracks)for(const q of t.clips){if(q===WZ.c||q.notes||!q.buf||q.start>WZ.bb||q.start+q.len<WZ.ba)continue;const H=wzHitBeats(q);if(H)for(const b of H)if(b>=WZ.ba-1&&b<=WZ.bb+1)out.push(b)}return out.sort((a,b)=>a-b)}
+function wzSnapB(c,b,e,og){if(!WZ.on||c!==WZ.c)return UI.wrpX!==false?snapA(b,e.altKey)-og:snapA(b,e.altKey);
+  const m=UI.wzSnap||'song';if(e.metaKey||e.altKey||m==='free')return b-og;
+  if(m==='hits'||UI.wzHits!==false){if(!ad||!ad.wzoh){if(ad)ad.wzoh=wzOtherHits()}const L=ad&&ad.wzoh||[];let best=null,bd=8/V.ppb;for(const h of L){const dd=Math.abs(h-b);if(dd<bd){bd=dd;best=h}}if(best!=null)return best-og;if(m==='hits')return b-og}
+  if(m==='song')return snapA(b,false)-og;const st=wzStep();return Math.round(b/st)*st-og}
+/* double-click: top half = a marker on the grid, bottom half = a marker on the nearest hit */
+function wzAddAt(c,G,x,y){const P=c.warp.pts,og=c.start-c.off;let s,b;
+  if(y<G.by+(G.y+G.h-G.by)/2){const sb=V.x+(x-X0)/V.ppb,gb=(UI.wzSnap||'song')==='song'?snapA(sb,false):Math.round(sb/wzStep())*wzStep();b=gb-og;s=wrpInv(P,b);}
+  else{const O=WRPON.get(c.buf);if(!Array.isArray(O)||!O.length){toast('The hits of this clip are still being found. Try again in a moment.');wrpOns(c);return}const sx=wrpInv(P,c.off+(x-G.x)/V.ppb);let bd=1e9;for(const o of O){const dd=Math.abs(o-sx);if(dd<bd){bd=dd;s=o}}b=warpMap(P,s)}
+  if(!(s>P[0].s+.002&&s<P[P.length-1].s-.002))return;for(const q of P)if(Math.abs(q.s-s)<.004||Math.abs(q.b-b)<.002)return;
+  let i=1;while(i<P.length-1&&P[i].s<s)i++;const lo=P[i-1].b+.001,hi=P[i].b-.001;b=clamp(b,lo,hi);pushUndo();const nq={s,b};if(y>=G.by+(G.y+G.h-G.by)/2)nq.hit=1;P.splice(i,0,nq);changed(false);dirty=true}
+arr.addEventListener('dblclick',e=>{if(!WZ.on||!WZ.c)return;const{x,y}=arrPt(e);if(x<WZ.xa||x>WZ.xb)return;const H=arrHit(x,y);if(H.c!==WZ.c||!WZ.c.warp||!WZ.c.warp.on)return;if(H.zone!=='wstrip')return;e.preventDefault();e.stopImmediatePropagation();wzAddAt(WZ.c,H.G,x,y)},true);
+/* a press on a squeezed side: on an audio clip the magnifier moves there, anywhere else it closes (stage 4 makes the sides fully clickable) */
+function wzSide(e,x,y){const s=x<WZ.xa?'L':'R',v=WZ[s],sv={x:V.x,ppb:V.ppb};let H=null;V.x=v.x;V.ppb=v.ppb;WZ.inSide=1;try{H=arrHit(x,y)}finally{V.x=sv.x;V.ppb=sv.ppb;WZ.inSide=0}
+  if(H&&H.c&&!H.c.notes&&H.c.buf)wzEnter(H.c);else wzLeave();dirty=true}
+addEventListener('pointerdown',e=>{if(!WZ.on||e.target!==arr||e.button!==0)return;const{x,y}=arrPt(e);if(x<X0||y<TY||(x>=WZ.xa&&x<=WZ.xb))return;e.preventDefault();e.stopImmediatePropagation();wzSide(e,x,y)},true);
+/* Esc closes; a sideways scroll or a zoom closes first and then acts as usual */
+addEventListener('keydown',e=>{if(!WZ.on||e.key!=='Escape'||document.querySelector('.ctxm'))return;const tg=e.target;if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'))return;e.preventDefault();e.stopImmediatePropagation();wzLeave()},true);
+addEventListener('wheel',e=>{if(!WZ.on||e.target!==arr)return;if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))wzLeave()},{capture:true,passive:true});
+/* the Warp tool in the left-click tool list (and W) */
+try{if(UI.wzX!==false&&!LGT.tools.some(o=>o[0]==='warp'))LGT.tools.splice(LGT.tools.length,0,['warp','Warp','Click an audio clip: its bars widen in place, drag its hits (W)','M2 3v10M14 3v10M5 8h6M5 8l2-2M5 8l2 2M11 8l-2-2M11 8l-2 2'])}catch(e){}
+{const _la=lgtAct;lgtAct=function(tool,e,x,y){if(tool!=='warp')return _la.apply(this,arguments);if(WZ.on&&(x<WZ.xa||x>WZ.xb)){wzSide(e,x,y);return true}
+  const H=arrHit(x,y);if(H&&H.c&&!H.c.notes&&H.c.buf&&H.c!==WZ.c){wzEnter(H.c);return true}return false}}
+function wzKey(){if(UI.wzX===false)return;const on=lgtCur('l')==='warp';if(on){lgtSet('l','pointer');wzLeave();return}lgtSet('l','warp');let c=null;for(const t of S.tracks)for(const q of t.clips)if(q.id===selC)c=q;if(c&&!c.notes&&c.buf)wzEnter(c)}
+try{if(UI.wzX!==false){SCA.push({id:'wz.tool',g:'edit',l:'Warp tool: widen an audio clip in place and drag its hits',d:'W',ic:'M2 3v10M14 3v10M5 8h6',run:wzKey});SCM.set('wz.tool',SCA[SCA.length-1])}}catch(e){}
+/* right-click a clip: Warp in the arrangement, first in the warp list */
+{const _cm=clipMenu;clipMenu=function(x,y,t,c){WZ.menuC=c;try{return _cm.apply(this,arguments)}finally{WZ.menuC=null}}}
+{const _ws=ovWarpSub;ovWarpSub=function(L){const c=WZ.menuC;if(c&&!c.notes&&c.buf&&wzOk()&&Array.isArray(L)&&L.length)L=[L[0],{label:'Warp in the arrangement',key:'W',sub:'its bars widen in place: drag the hits, double-click to add markers',act:()=>wzEnter(c)},...L.slice(1)];return _ws.call(this,L)}}
+/* the floating bar under the clip */
+function wzBarMake(){if(WZ.bar&&WZ.bar.isConnected){WZ.bar.hidden=false;wzBarPaint();return}const b=document.createElement('div');b.id='wzBar';b.setAttribute('role','toolbar');b.setAttribute('aria-label','Warp');
+  b.addEventListener('pointerdown',e=>e.stopPropagation());b.addEventListener('click',e=>{const k=e.target.closest('[data-wz]');if(!k)return;e.stopPropagation();wzBarAct(k.dataset.wz,k)});
+  arr.after(b);WZ.bar=b;wzBarPaint()}
+const WZSN=[['song','Song grid (top bar snap)'],['1','1/4'],['0.5','1/8'],['0.25','1/16'],['0.125','1/32'],['t16','1/16 triplets'],['hits','Only hits on other tracks'],['free','Free (no snap)']];
+function wzBarPaint(){const b=WZ.bar,c=WZ.c;if(!b||!c)return;const m=c.warp&&c.warp.mode||'',on=!!(c.warp&&c.warp.on),sn=(WZSN.find(q=>q[0]===(UI.wzSnap||'song'))||WZSN[0])[1].replace(' (top bar snap)','');
+  const k=[m,on,sn,UI.wzHits].join('|');if(k===WZ.bk)return;WZ.bk=k;const ch=(id,t,a)=>'<button type="button" data-wz="'+id+'"'+(a?' class="on"':'')+'>'+t+'</button>';
+  b.innerHTML=ch('m:beats','Beats',on&&m==='beats')+ch('m:','Smooth',on&&m==='')+ch('m:pitch','Re-Pitch',on&&m==='pitch')+'<i></i>'+ch('snap','Snap: '+sn+' ▾',1)+ch('q','Quantize ▾')+ch('hits','Find hits')+ch('ab',on?'A/B: warped':'A/B: original',!on)+'<i></i>'+ch('done','Done ✓',1)}
+function wzBarAct(id,el){const c=WZ.c;if(!c)return;const cx=WZ.bx||200,cy=WZ.by||200;
+  if(id.startsWith('m:')){wrpMode(c,id.slice(2));WZ.bk='';wzBarPaint();return}
+  if(id==='done'){wzLeave();return}
+  if(id==='hits'){warpTransients(c);dirty=true;return}
+  if(id==='ab'){warpToggle(c);WZ.bk='';wzBarPaint();dirty=true;return}
+  if(id==='snap'){openMenu(cx,cy+34,[{head:'Snap while dragging a marker'},...WZSN.map(([v,l])=>({label:l,check:(UI.wzSnap||'song')===v,act:()=>{UI.wzSnap=v==='song'?undefined:v;try{saveUI()}catch(e){}WZ.bk='';wzBarPaint();dirty=true}})),'-',
+    {label:'Also snap to hits on other tracks',check:UI.wzHits!==false,keep:true,act:()=>{UI.wzHits=UI.wzHits===false?undefined:false;try{saveUI()}catch(e){}WZ.bk='';wzBarPaint()}},{head:'Hold ⌘ or Alt while dragging: no snap'}]);return}
+  if(id==='q'){const it=(n,g,s2)=>({label:n,act:()=>{warpQuantize(c,g,s2);dirty=true}});openMenu(cx,cy+34,[{head:'Quantize: pull the hits onto the grid'},it('1/4',1,1),it('1/8',.5,1),it('1/16',.25,1),it('1/32',.125,1),'-',{head:'Halfway (keeps some feel)'},it('1/8 · 50%',.5,.5),it('1/16 · 50%',.25,.5)]);return}}
+function wzBarPlace(){const b=WZ.bar,G=WZ.G;if(!b||!WZ.on)return;wzBarPaint();if(!G){b.hidden=true;return}const z=ZOOM||1,mid=(Math.max(G.x,WZ.xa)+Math.min(G.x+G.w,WZ.xb))/2;
+  let top=G.y+G.h+6;const hh=Math.min(arr.height/((window.devicePixelRatio||1)*z),AY+laneH);if(top>hh-36)top=Math.max(AY+4,G.y-40);const left=Math.max(X0+4,mid-(b.offsetWidth||520)/2),k=Math.round(left)+'|'+Math.round(top);
+  if(b.hidden)b.hidden=false;if(k!==WZ.bpk){WZ.bpk=k;b.style.left=(arr.offsetLeft+left)+'px';b.style.top=(arr.offsetTop+top)+'px'}
+  const ox=arr.offsetLeft,oy=arr.offsetTop;WZ.bx=(ox+left)*z;WZ.by=(oy+top)*z}
+{const st=document.createElement('style');st.textContent='#wzBar{position:absolute;z-index:30;display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.94);border:1px solid rgba(255,255,255,.12);font:500 11.5px Inter,Arial,sans-serif;white-space:nowrap}#wzBar[hidden]{display:none}#wzBar button{all:unset;cursor:pointer;padding:3px 10px;border-radius:11px;color:#cfd6e6;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}#wzBar button:hover{background:rgba(255,255,255,.11)}#wzBar button.on{color:#ffe39a;background:rgba(255,211,90,.2);border-color:rgba(255,211,90,.6);font-weight:700}#wzBar i{width:8px}body.fxmin #wzBar{display:none}';document.head.appendChild(st)}
+window.WZ_HOOKS={enter:wzEnter,leave:wzLeave,state:()=>({on:WZ.on,c:WZ.c&&WZ.c.id,ba:WZ.ba,bb:WZ.bb,xa:WZ.xa,xb:WZ.xb,pm:WZ.pm,ps:WZ.ps}),snapB:wzSnapB,add:wzAddAt};
+/* ===== end task WZ ===== */
