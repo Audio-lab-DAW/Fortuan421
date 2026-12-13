@@ -14,4 +14,5 @@ v1.274 Quantize: 'Pocket to grid' is now 'Keep feel' (starts at 0% = plain grid)
 v1.275 Everywhere you read it in the app, the name is now just Fortuan (the numbers 4:2:1 stay only in the logo).
 v1.276 Capture window redesigned: compact, with icons, colours and the light-engine look.
 v1.277 Piano roll: quantize shows one quiet grey dashed ghost per note (no colours or arrows); velocity menu at the bottom left (Tabs, Lines, Stems, Heat; notes Plain, Brightness, Level line, Heat colour); new wave ghost of how the clip sounds (off by default).
-v1.278 Piano roll: arrow at the top left hides the velocity lane, a floating Velocity button brings it back; a selected note's velocity comes to the front with a soft light, nearby velocities catch a faint edge of it.
+v1.278 Quantize window redesigned: one compact size that never scrolls, the grid picked in one place, coloured sliders, a timing screen (played above, result below), Quantize while recording is a switch, setting slots A to D, light engine look.
+v1.279 Piano roll: arrow at the top left hides the velocity lane, a floating Velocity button brings it back; a selected note's velocity comes to the front with a soft light, and very close velocities and notes catch a faint edge of it (off in Lightest/Live).

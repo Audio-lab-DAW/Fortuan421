@@ -8954,7 +8954,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.278',BUILD='13 December 2026';
+const VERSION='1.279',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10072,7 +10072,7 @@ function drawPR(){
     const gc=UI.ghostGrey?'#8a8e9c':t2.color;g.fillStyle=gc;g.strokeStyle=gc;g.lineWidth=1;
     for(const n of c2.notes){if(n.s<c2.off||n.s>=c2.off+c2.len)continue;const s=c2.start+n.s-c2.off-c.start+c.off;if(s<c.off||s>=c.off+c.len)continue;const x=KEYW+(s-PR.x)*PR.ppb,y=py(n.p),nw=Math.max(3,n.l*PR.ppb-1);
       if(DQ.on){/* live fix: the Visibility slider scales the ghost outline from 10% (faint) to 100% (clear, with a light fill) */const a=(UI.ghostA==null?.5:UI.ghostA);if(a>.5){g.globalAlpha=(a-.5)*.5;g.fillStyle=UI.ghostGrey?'#ececf1':gc;g.fillRect(x+1.5,y+2.5,Math.max(1,nw-3),Math.max(1,PR.rh-5))}g.globalAlpha=Math.min(1,UI.ghostGrey?a*.6:a);g.strokeStyle=UI.ghostGrey?'#ececf1':gc;g.lineWidth=1;rr(g,x+1.5,y+2.5,Math.max(1,nw-3),Math.max(1,PR.rh-5),2);g.stroke();g.globalAlpha=1}else{const k=(UI.ghostA==null?.5:UI.ghostA)*2/* live fix: the Ghost notes slider (0.1 to 1, default 0.5 = as before) */;g.globalAlpha=Math.min(1,(UI.ghostGrey?.12:.22)*k);g.fillRect(x,y+1,nw,PR.rh-2);g.globalAlpha=Math.min(1,(UI.ghostGrey?.3:.65)*k);g.strokeRect(x+.5,y+1.5,nw-1,PR.rh-3)}}}}g.globalAlpha=1}
-  prvWaveBehind(g,c,t,w,gh);pqzView(g,c);/* task PRV: wave ghost and quantize ghost sit under the notes */
+  prvWaveBehind(g,c,t,w,gh);prvLitPrep(c);pqzView(g,c);/* task PRV: wave ghost and quantize ghost sit under the notes */
   g.font='10px Inter,system-ui,sans-serif';
   for(const n of c.notes){const x=KEYW+(n.s-PR.x)*PR.ppb,y=py(n.p),nw=Math.max(3,n.l*PR.ppb-1);if(x>w||x+nw<KEYW||y>gh||y+PR.rh<PRUL)continue;
     if(n.m){g.strokeStyle=t.color;g.globalAlpha=.6;g.lineWidth=1;g.setLineDash([3,2]);rr(g,x+.5,y+1.5,nw-1,PR.rh-3,2);g.stroke();g.setLineDash([]);g.globalAlpha=1}
@@ -12935,8 +12935,9 @@ function prvUI(gh){prvBtns(gh);if(UI.prvHide||VELH<50)return;let s=document.getE
 function prvNote(g,n,x,y,nw,col,dq){const m=prvVal('n');if(m==='heat')col=prvHeat(n.v);
   if(dq){if(m==='bright')g.globalAlpha=.28+.72*n.v;dsP2Note(g,n,x,y,nw,col)}else{g.globalAlpha=m==='bright'?.28+.72*n.v:.45+.55*n.v;g.fillStyle=col;const B=lfPx(g,x,y+1,nw,PR.rh-2);rr(g,B.x,B.y,B.w,B.h,2);g.fill()}g.globalAlpha=1;
   if(PRVW.cur&&PRVW.mode==='in')prvWaveIn(g,x,y,nw);
+  if(PRVL.r&&!n.sel)prvLitNote(g,x,y,nw);
   if(m==='level'&&PR.rh>=8&&nw>=6){const yy=Math.round(y+PR.rh-4);g.fillStyle='rgba(0,0,0,.55)';g.fillRect(x+2,yy,nw-4,2);g.fillStyle='rgba(255,255,255,.9)';g.fillRect(x+2,yy,Math.max(1,(nw-4)*n.v),2)}}
-function prvVel(g,c,t,w,h,gh,dq){const m=prvVal('v');if(m==='tabs'&&!dq)return false;const H=VELH-12,T=lkT(),sel=T.sel,s3=T.sel3||'245,200,76',bot=h-4,lit=UI.prvLx!==false;
+function prvVel(g,c,t,w,h,gh,dq){const m=prvVal('v');if(m==='tabs'&&!dq)return false;const H=VELH-12,T=lkT(),sel=T.sel,s3=T.sel3||'245,200,76',bot=h-4,lit=UI.prvLx!==false&&!orxLite();
   const L=[];for(const n of c.notes){const x=KEYW+(n.s-PR.x)*PR.ppb+1,bw=Math.max(3,n.l*PR.ppb-3);if(x>w||x+bw<KEYW)continue;L.push({n,x,bw,top:Math.round(gh+6+(1-n.v)*H)})}
   const S=L.filter(o=>o.n.sel),U=L.filter(o=>!o.n.sel);S.sort((a,b)=>b.n.v-a.n.v);U.sort((a,b)=>b.n.v-a.n.v);
   const SC=lit&&S.length&&S.length<=64?S.map(o=>o.x+o.bw/2):null,lt=o=>{if(!SC)return 0;const cx=o.x+o.bw/2;let b=0;for(const sx of SC){const d=Math.abs(cx-sx),k=d<160?1-d/160:0;if(k>b)b=k}return b*b};
@@ -12953,6 +12954,10 @@ function prvVel(g,c,t,w,h,gh,dq){const m=prvVal('v');if(m==='tabs'&&!dq)return f
       if(o.bw>=30&&bh>=14){const ty=top+8;if(sl||!txt.some(q=>Math.abs(q[0]-o.x)<30&&Math.abs(q[1]-ty)<11)){txt.push([o.x,ty]);g.fillStyle='#ececf1';g.fillText(String(Math.round(n.v*127)),o.x+3,ty)}}}
     if(li>.02&&m!=='stems'){/* lit by a selected velocity nearby: a faint edge of its light on the top */g.globalAlpha=a*.55*li;g.fillStyle=halo(1);g.fillRect(o.x,top-1,o.bw,1)}};
   for(const o of U)one(o,false);for(const o of S)one(o,true);g.globalAlpha=1;g.textBaseline='alphabetic';return true}
+const PRVL={r:null};
+function prvLitPrep(c){PRVL.r=null;if(UI.prvLx===false||orxLite())return;const R=[];for(const n of c.notes){if(!n.sel||n.m)continue;if(R.length>=64){PRVL.r=null;return}R.push([KEYW+(n.s-PR.x)*PR.ppb,py(n.p),Math.max(3,n.l*PR.ppb-1)])}if(R.length)PRVL.r=R}
+function prvLitNote(g,x,y,nw){const D=26;let b=0;for(const[sx,sy,sw] of PRVL.r){const dy=Math.abs(sy-y);if(dy>D+PR.rh)continue;const dx=Math.max(0,sx-(x+nw),x-(sx+sw)),d=Math.hypot(dx,Math.max(0,dy-PR.rh));if(d<D){const k=1-d/D;if(k>b)b=k}}
+  if(b<.05)return;g.globalAlpha=.45*b*b;g.fillStyle='rgba('+(lkT().sel3||'245,200,76')+',1)';g.fillRect(x+1,y+1,Math.max(1,nw-2),1);g.globalAlpha=1}
 function prvWaveSig(t,c){let a=0;for(const n of c.notes)a=(a*31+Math.round(n.s*960)*7+n.p*131+Math.round(n.l*960)*3+Math.round(n.v*127)+(n.m?1:0))%2147483647;
   let q=0;const I=t.inst||{};for(const k in I){const v=I[k];if(typeof v==='number')q+=v*(k.length+1);else if(typeof v==='string')q+=v.length*(k.length+3)}
   return c.id+'|'+c.start+'|'+c.off+'|'+c.len+'|'+S.bpm+'|'+a+'|'+q.toFixed(4)+'|'+(t.fx||[]).length}
@@ -64121,6 +64126,105 @@ function pqpPage(d,on){PQP.h=on?{d}:null;PQP.acc=[];PQL.u=false;P1M.sent={};try{
     return _m.apply(this,arguments)}}
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{const w=CTL.host&&CTL.host.querySelector('.p1set'),h=w&&w.querySelector('.p1help');
   if(h&&!h.dataset.pqp){h.dataset.pqp=1;h.textContent+=' Quantize: a press turns the quantize page on (again turns it off); the buttons under the screen quantize now, go back to the played timing or switch record quantize, and the knobs set the live amount of the clip, grid, strength, swing, keep feel, off-beats, leave close notes, what to quantize to and record quantize; Shift + Quantize switches quantize while recording.'}}catch(e){}return r}}
+/* ===== task QZW (Ilja, 13 Dec 2026): the Quantize window redesigned. One fixed size that never scrolls, the grid chosen in ONE place,
+   every amount a coloured slider, every on/off a key that lights up (light engine room '#feelP.qzwP'), "Quantize while recording" a
+   switch, a timing screen that shows where the notes were played (top) and where the settings put them (bottom), four setting slots.
+   Source: tools/edits/qzw/ (taskQZW.py, re-runnable). UI.qzwX=false = the old panel. CPU (docs/perf/cpu-rules.md): no loop, no timer,
+   no canvas, no observer of its own; the screen is one inline SVG rewritten only on a click or a slider step. ===== */
+const QZW={on:UI.qzwX!==false,lsp:false,n:0};
+const QZI=(b,f)=>'<svg viewBox="0 0 16 16" width="14" height="14" fill="'+(f?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+b+'</svg>';
+const QZIC={grid:QZI('<path d="M2.500 3v10M6.200 3v10M9.800 3v10M13.500 3v10"/>'),groove:QZI('<path d="M1.500 10c1.200-6 3-6 4.300 0s3.200 6 4.400 0c.8-3.500 2-4 4.300-4"/>'),track:QZI('<path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.400" fill="currentColor"/><circle cx="10.500" cy="8" r="1.400" fill="currentColor"/><circle cx="7" cy="12" r="1.400" fill="currentColor"/>'),
+  str:QZI('<path d="M2 8h7.500M7 5.300L9.700 8 7 10.700M13 3v10"/>'),sw:QZI('<path d="M2.500 12.500v-9M6 12.500v-9M13.500 12.500v-9"/><path d="M10.800 12.500v-9" stroke-dasharray="1.500 2"/><path d="M7.500 8h2"/>'),nq:QZI('<path d="M8 2v12"/><path d="M4.800 4.500L3.200 8l1.600 3.500M11.200 4.500L12.800 8l-1.600 3.500"/>'),ob:QZI('<path d="M3 13V6M8 13V9.500M13 13V6"/>'),kf:QZI('<path d="M1.500 8h3l1.700-4.500 3.200 9L11.200 8h3.300"/>'),
+  st:QZI('<rect x="5" y="5.500" width="9" height="5" rx="1.200"/><path d="M2.500 3v10"/>'),en:QZI('<rect x="2" y="5.500" width="9" height="5" rx="1.200"/><path d="M13.500 3v10"/>'),ln:QZI('<rect x="2" y="5.500" width="12" height="5" rx="1.200"/><path d="M5.500 8h5"/>'),ch:QZI('<path d="M3 4h7M4.500 8h7M6 12h7"/>'),au:QZI('<path d="M2.500 12.500v-9M6 12.500v-9"/><path d="M9.500 6.500c.4-1.300 3.300-1.300 3.300.2 0 1.100-1.100 1.300-1.800 1.300.8 0 2 .3 2 1.500 0 1.700-3.300 1.700-3.700.2"/>'),
+  rec:QZI('<circle cx="8" cy="8" r="4.500"/>',1),back:QZI('<path d="M3.200 8.300a4.900 4.900 0 1 0 1.300-3.600"/><path d="M3 2.800v2.700h2.700"/>'),rev:QZI('<path d="M4 4l8 8M12 4l-8 8"/>'),go:QZI('<path d="M3 8.500l3.200 3.200L13 4.800"/>')};
+const QZWC={str:'#4cc9f0',sw:'#f5c84c',rg:'#3ecf8e',ob:'#b48cff',kf:'#ff8fa3'};
+/* the timing screen: one tick per group of notes, placed by how early (left, blue) or late (right, orange) it sits to its target; top row = as played, bottom row = after quantize with the settings as they are */
+function qzwStrip(){const P=$('#feelP'),v=P&&P.querySelector('.qzwV svg g');if(!v)return;const T=pqzTargets(),O=PQZ.o;QZW.n++;
+  if(!T||!T.ns.length||!O.st){v.innerHTML='';return}const g=pqzGrid(),pl=pqzPlan(T.ns),W=360,hw=W/2-6,step=Math.max(1,Math.ceil(pl.length/500)),k=hw/(g/2);let a='',b='',c='',d='',e='';
+  for(let i=0;i<pl.length;i+=step){const q=pl[i],e0=-q.df,e1=-(q.df-q.d),x0=(W/2+clamp(e0*k,-hw,hw)).toFixed(1),x1=(W/2+clamp(e1*k,-hw,hw)).toFixed(1);
+    if(Math.abs(e0)<1e-4)c+='M'+x0+' 5v11';else if(e0<0)a+='M'+x0+' 5v11';else b+='M'+x0+' 5v11';
+    if(Math.abs(e1)<1e-4)e+='M'+x1+' 23v13';else d+='M'+x1+' 23v13';if(x0!==x1)c+='M'+x0+' 16L'+x1+' 23'}
+  const z=O.rg/100*hw;v.innerHTML=(z>0?'<rect x="'+(W/2-z).toFixed(1)+'" y="2" width="'+(2*z).toFixed(1)+'" height="36" rx="3" fill="'+QZWC.rg+'" opacity=".13"/>':'')+'<path d="M'+W/2+' 1v38" stroke="rgba(255,255,255,.5)" stroke-width="1"/><path d="'+a+'" stroke="#5aa9ff" stroke-width="1.5" opacity=".75"/><path d="'+b+'" stroke="#ff9a3c" stroke-width="1.5" opacity=".75"/><path d="'+c+'" stroke="rgba(255,255,255,.22)" stroke-width="1"/><path d="'+d+'" stroke="#f1f3f7" stroke-width="1.500"/><path d="'+e+'" stroke="#3ecf8e" stroke-width="2"/>'}
+function qzwSlots(){return UI.qzwP||(UI.qzwP={})}
+function qzwSlot(k,save){const S0=qzwSlots(),O=PQZ.o;if(save||!S0[k]){const c={...O};delete c.rec;S0[k]=c;saveUI();toast('Saved these Quantize settings in slot '+k+'. Click it to bring them back; Alt-click saves over it.')}
+  else{const rec=O.rec;Object.assign(O,S0[k]);O.rec=rec;pqzSave();pqzPreview()}feelDraw()}
+const _qzwOld=pqzHTML;
+pqzHTML=function(){if(!QZW.on)return _qzwOld();const O=PQZ.o,T=pqzTargets(),cnt=T?T.ns.length:0,st=T&&cnt?pqzStat(T):null;PQZ.strums=0;if(T&&cnt&&O.st)pqzPlan(T.ns);
+  const SL=qzwSlots(),TR=pqzTracks(),GL=feelGrooves(),auOk=O.src==='grid'&&(!O.g||O.mod==='s');if(O.src==='track'&&!TR.some(t=>t.id===O.tk))O.tk=TR[0]?TR[0].id:'';
+  const sl=(k,l,mn,mx,ic,tip)=>`<label class="fsl qzwS" style="--qc:${QZWC[k]}" title="${tip}"><span>${ic}<b>${l}</b></span><input type="range" data-pq="${k}" min="${mn}" max="${mx}" value="${O[k]}" aria-label="${l}"><output>${O[k]}%</output></label>`,
+    tg=(k,l,ic,tip,dis)=>`<button class="qzwC${O[k]&&!dis?' on':''}" data-qzt="${k}" aria-pressed="${!!O[k]&&!dis}"${dis?' disabled':''} title="${tip}">${ic}<span>${l}</span></button>`;
+  const src=`<div class="qzwR"><div class="seg fsg qzwSrc">${[['grid','Grid','The grid below'],['groove','Groove','A groove from your pool: its timing becomes the grid'],['track','Track','The hits of another track: its notes, or the hits found in its audio']].map(([k,l,t])=>`<button data-pqs="${k}" class="${O.src===k?'on':''}"${k==='track'&&!TR.length?' disabled':''} title="${t}">${QZIC[k]}<span>${l}</span></button>`).join('')}</div>${O.src==='groove'?`<select data-pq="gv" aria-label="Groove">${GL.map((x,i)=>`<option value="${i}"${i===O.gv?' selected':''}>${esc(x[0])}</option>`).join('')}</select>`:O.src==='track'?`<select data-pq="tk" aria-label="Track">${TR.map(t=>`<option value="${t.id}"${t.id===O.tk?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}<div class="seg qzwP4" title="Setting slots: click an empty slot to save these settings, click a filled one to load it, Alt-click or right-click to save over it">${['A','B','C','D'].map(k=>`<button data-qzs="${k}" class="${SL[k]?'has':''}" aria-label="Setting slot ${k}">${k}</button>`).join('')}</div></div>`;
+  const grid=O.src==='groove'?`<div class="qzwGv">${QZIC.groove}<span>Notes follow the 1/16 steps of <b>${esc((GL[O.gv]||GL[0])[0])}</b>. Strength sets how far.</span></div>`:
+    `<div class="seg fsg qzwG">${[[0,'Snap'],...PQZG].map(([g,l])=>`<button data-pqg="${g}" class="${O.g===g?'on':''}" title="${g?l+' note':`Follows the piano roll's Snap setting (now ${esc(pqzName())})`}">${g?l:'Snap'}</button>`).join('')}</div>
+     <div class="qzwR"><div class="seg fsg qzwM">${[['s','Straight'],['t','Triplet'],['d','Dotted'],['5','Quintuplet'],['7','Septuplet']].map(([m,l])=>`<button data-pqm="${m}" class="${O.g&&O.mod===m?'on':''}"${O.g?'':' disabled'} title="${l}${O.g?'':'. Pick a note value first: Snap follows the piano roll'}">${{s:'Straight',t:'3',d:'Dotted',5:'5',7:'7'}[m]}</button>`).join('')}</div>${tg('au','Auto 3',QZIC.au,'Auto triplets: per beat, picks the straight or the triplet grid, whichever fits what was played. Needs a straight grid and no swing',!auOk)}</div>`;
+  const stat=!T?'Open a MIDI clip':!cnt?'No notes in this clip':(T.some?cnt+' selected':cnt+' notes')+' · '+(st.off?`<b>${st.off}</b> off · max ${st.ms} ms`+(cnt>1&&st.avg?' · avg '+Math.abs(st.avg)+' ms '+(st.avg>0?'late':'early'):''):'<b class="ok">all on the grid</b>')+(PQZ.strums&&O.ch&&O.st?` · <b class="st">${PQZ.strums} strum${PQZ.strums===1?'':'s'} kept</b>`:'');
+  return src+grid+`<div class="qzwV" title="Top row: where the notes were played. Bottom row: where these settings put them. Left of the line is early, right is late"><svg viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true"><g></g></svg><i class="l">early</i><i class="r">late</i></div>
+    <div class="qzwSl">${sl('str','Strength',0,100,QZIC.str,'100% puts notes exactly on the grid; less moves them only part of the way and keeps some of the feel')}${sl('sw','Swing',50,75,QZIC.sw,'50% is straight. Higher delays every second grid step; 67% is a triplet shuffle')}
+    ${sl('rg','Non-quantize',0,90,QZIC.nq,'Notes that are already this close to the grid are not moved; only the ones further off are fixed (the green zone on the screen)')}${sl('ob','Off-beats',0,100,QZIC.ob,'Loose off-beats: notes on the beat stay fully tight; notes between the beats get less strength, so the part breathes like a player')}
+    ${sl('kf','Keep feel',0,100,QZIC.kf,'How much of your average early or late feel stays. 0% is the plain grid; 100% keeps your pocket and only removes the scatter around it')}<div class="qzwMv" title="What is moved"><span>Move</span>${tg('st','Start',QZIC.st,'Move note starts to the grid; the length stays')}${tg('en','End',QZIC.en,'Move note ends to the grid')}${tg('ln','Length',QZIC.ln,'Round note lengths to whole grid steps')}</div></div>
+    <div class="qzwR qzwO">${tg('ch','Keep chords',QZIC.ch,'Strums and chords stay together: notes played almost at the same time move as one, so a strummed chord, a flam or a roll keeps its spread')}<button class="qzwSw${O.rec?' on':''}" data-qzt="rec" role="switch" aria-checked="${!!O.rec}" title="New recordings land quantized with these settings. The played timing is remembered, so Restore timing still works">${QZIC.rec}<span>Quantize while recording</span><i></i></button></div>
+    <div class="fact qzwF"><div class="qzwSt" title="${stat.replace(/<[^>]+>/g,'')}">${stat}</div><button data-pq="played"${st&&st.pl?'':' disabled'} title="Restore timing: puts the notes back where they were played or drawn before they were quantized${st&&st.pl?' ('+st.pl+' remembered)':''}">${QZIC.back}<span>Restore</span></button><button data-pq="cancel" aria-label="Revert" title="Revert: undo the preview, the notes go back to where they were before you touched this window">${QZIC.rev}</button><button class="pri" data-pq="go" title="Quantize with these settings. Q does the same from anywhere in the piano roll">${QZIC.go}<span>Quantize</span><kbd>Q</kbd></button></div>`};
+{const _fd=feelDraw;feelDraw=function(){_fd();const P=$('#feelP');if(!P)return;P.classList.toggle('qzwP',QZW.on);P.classList.toggle('qzwQ',QZW.on&&FEEL.tab==='quant');if(QZW.on&&FEEL.tab==='quant')qzwStrip()};
+  const _fo=feelOpen;feelOpen=function(){_fo();const P=$('#feelP');if(!P||P._qzw)return;P._qzw=1;
+    if(QZW.on&&!QZW.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){QZW.lsp=true;try{LSP_HOOKS.relief('#feelP.qzwP .qzwV',-2);LSP_HOOKS.room({sel:'#feelP.qzwP',lit:'#feelP.qzwP button.on',own:true,matte:true})}catch(e){}}
+    P.addEventListener('click',e=>{if(!QZW.on||FEEL.tab!=='quant')return;const t=e.target.closest('[data-qzt]'),s=e.target.closest('[data-qzs]');
+      if(t&&!t.disabled){const k=t.dataset.qzt,O=PQZ.o;O[k]=!O[k];if(!O.st&&!O.en&&!O.ln)O.st=true;pqzSave();if(k!=='rec')pqzPreview();feelDraw()}else if(s)qzwSlot(s.dataset.qzs,e.altKey)});
+    P.addEventListener('contextmenu',e=>{const s=QZW.on&&e.target.closest('[data-qzs]');if(s){e.preventDefault();qzwSlot(s.dataset.qzs,true)}});
+    P.addEventListener('input',e=>{if(QZW.on&&FEEL.tab==='quant'&&e.target.closest('input[data-pq]'))qzwStrip()});feelDraw()}}
+window.QZW_HOOKS={info:()=>({on:QZW.on,strips:QZW.n})};
+{const st=document.createElement('style');st.id='qzwCss';st.textContent=`
+/* task QZW: the Quantize window (and the plate of the Feel panel's other tabs) */
+#feelP.qzwP{--qk:#14161b;--qw:#0b0c10;width:440px;max-width:calc(100% - 20px);box-sizing:border-box;padding:10px;gap:8px;border-radius:16px;border:1px solid rgba(255,255,255,.13);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,#191b21,#121419 55%,#101116);color:#cfd3dc;font:var(--fw5,500) 12px/1.2 var(--ffu,Inter,sans-serif);scrollbar-width:thin}
+
+#feelP.qzwP button{border-radius:8px;border:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,#23262e,#1a1c23);color:#b9bdc9;font:var(--fw5,500) 12px/1 var(--ffu,Inter,sans-serif);cursor:pointer}
+#feelP.qzwP button:hover:not(:disabled){color:#fff;border-color:rgba(255,255,255,.17)}
+#feelP.qzwP button:disabled{opacity:.32;cursor:default}
+#feelP.qzwP button.on{color:#0c0d11;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--qa,#4cc9f0) 86%,#fff),var(--qa,#4cc9f0));border-color:color-mix(in srgb,var(--qa,#4cc9f0) 60%,#fff)}
+#feelP.qzwP .fh{gap:6px}
+#feelP.qzwP .fh .seg{gap:0;border-radius:9px}
+#feelP.qzwP .fh .seg button{flex:1 1 auto;min-height:28px;gap:4px;padding:0 7px;border-radius:0;border-left-width:0;white-space:nowrap;font-size:11.5px}
+#feelP.qzwP .fh .seg button:first-child{border-left-width:1px;border-radius:9px 0 0 9px}#feelP.qzwP .fh .seg button:last-child{border-radius:0 9px 9px 0}
+#feelP.qzwP .fh .seg button.on{--qa:#e8eaf0}
+#feelP.qzwP .fxx{width:28px;min-height:28px;border-radius:9px}
+#feelP.qzwP select{min-height:26px;border-radius:8px;background-color:#1d2027;border:1px solid rgba(255,255,255,.1);color:#dfe2ea;font-size:12px}
+#feelP.qzwP{overflow:hidden}#feelP.qzwP .fb{flex:1 1 auto;min-height:0;overflow:hidden auto;scrollbar-width:thin}#feelP.qzwQ .fb{gap:6px}
+#feelP .qzwR{display:flex;align-items:center;gap:6px}
+#feelP .qzwSrc{flex:1}#feelP .qzwSrc button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:28px}
+#feelP .qzwSrc button.on{--qa:#f5c84c}
+#feelP .qzwR>select{flex:0 1 130px;min-width:0;height:28px;min-height:0;box-sizing:border-box;padding-top:0;padding-bottom:0}
+#feelP .qzwG{gap:3px}#feelP .qzwG button{min-height:30px;padding:0;font-size:11.5px;font-variant-numeric:tabular-nums}
+#feelP .qzwM{flex:1;gap:3px}#feelP .qzwM button{min-height:24px;padding:0;font-size:11.5px}#feelP .qzwM button:first-child,#feelP .qzwM button:nth-child(3){flex:1.7}
+#feelP .qzwGv{display:flex;align-items:center;gap:8px;height:60px;box-sizing:border-box;padding:0 10px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);color:#9aa0ae;line-height:1.35}#feelP .qzwGv svg{flex:none;color:#f5c84c}#feelP .qzwGv b{color:#e8eaf0}
+#feelP .qzwC{display:flex;align-items:center;justify-content:center;gap:5px;min-height:24px;padding:0 8px;white-space:nowrap;font-size:11.5px}
+#feelP .qzwC svg,#feelP .qzwF svg,#feelP .qzwSrc svg{flex:none;width:13px;height:13px}
+#feelP .qzwC.on{--qa:#3ecf8e}
+#feelP .qzwV{position:relative;height:40px;border-radius:9px;background:var(--qw);border:1px solid rgba(0,0,0,.7);border-bottom-color:rgba(255,255,255,.08);overflow:hidden}
+#feelP .qzwV svg{position:absolute;inset:0;width:100%;height:100%}
+#feelP .qzwV i{position:absolute;bottom:4px;font:var(--fw6,600) 9px/1 var(--ffu,Inter,sans-serif);letter-spacing:.08em;text-transform:uppercase;font-style:normal;opacity:.7}#feelP .qzwV i.l{left:7px;color:#5aa9ff}#feelP .qzwV i.r{right:7px;color:#ff9a3c}
+#feelP .qzwSt{flex:1;min-width:0;color:#8a90a0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#feelP .qzwSt b{color:#e8eaf0;font-weight:var(--fw6,600)}#feelP .qzwSt b.ok{color:#3ecf8e}#feelP .qzwSt b.st{color:#f5c84c}
+#feelP .qzwSl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 14px}
+#feelP .fsl.qzwS{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 16px;gap:2px 6px;align-items:center}
+#feelP .fsl.qzwS span{gap:6px;color:#c9cdd8;white-space:nowrap}#feelP .fsl.qzwS span svg{color:var(--qc)}#feelP .fsl.qzwS span b{font-weight:var(--fw5,500)}
+#feelP .fsl.qzwS output{color:var(--qc);font:var(--fw6,600) 11.5px/1 var(--ffu,Inter,sans-serif);font-variant-numeric:tabular-nums;min-width:34px}
+#feelP .fsl.qzwS span{grid-area:1/1}#feelP .fsl.qzwS output{grid-area:1/2}#feelP .fsl.qzwS input{grid-area:2/1/3/3;width:100%;margin:0;height:16px;accent-color:var(--qc)}
+#feelP .qzwMv{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:auto 1fr;gap:2px 3px;align-items:end}#feelP .qzwMv>span{grid-column:1/4;color:#c9cdd8}#feelP .qzwMv .qzwC{padding:0 2px;gap:3px;min-height:20px;font-size:11px}#feelP .qzwMv .qzwC svg{display:none}
+#feelP .qzwO .qzwC{flex:none;min-height:28px}
+#feelP .qzwSw{flex:1;display:flex;align-items:center;gap:7px;min-height:28px;padding:0 8px;text-align:left;white-space:nowrap}
+#feelP .qzwSw svg{flex:none;width:11px;height:11px;color:#6b7080}#feelP .qzwSw span{flex:1}
+#feelP .qzwSw i{flex:none;position:relative;width:28px;height:16px;border-radius:8px;background:#0c0d11;border:1px solid rgba(255,255,255,.14)}
+#feelP .qzwSw i::before{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#7d8392;transition:transform .1s}
+#feelP.qzwP .qzwSw.on{color:#fff;font-weight:var(--fw5,500);background:linear-gradient(180deg,#3a1d22,#2a1519);border-color:rgba(255,90,90,.55)}
+#feelP .qzwSw.on svg{color:#ff5a5a}#feelP .qzwSw.on i{background:#ff5a5a;border-color:#ff9a9a}#feelP .qzwSw.on i::before{transform:translateX(12px);background:#0c0d11}
+#feelP .fact.qzwF{flex-wrap:nowrap;gap:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.075)}
+#feelP .qzwF button{min-height:28px;padding:0 9px;gap:5px;white-space:nowrap}#feelP .qzwF button[data-pq=cancel]{width:28px;padding:0;justify-content:center}#feelP .qzwF .pri{flex:none}
+#feelP .qzwP4{display:flex;flex:none!important;gap:0}#feelP.qzwP .qzwP4 button{flex:none;width:23px;min-height:28px;padding:0;justify-content:center;border-radius:0;border-left-width:0;color:#6b7080;font-size:11px}
+#feelP .qzwP4 button:first-child{border-left-width:1px;border-radius:8px 0 0 8px}#feelP .qzwP4 button:last-child{border-radius:0 8px 8px 0}#feelP .qzwP4 button.has{color:#f5c84c;font-weight:var(--fw6,600)}
+#feelP.qzwP .qzwF .pri{margin-left:0;color:#07130d;font-weight:var(--fw6,600);background:linear-gradient(180deg,#58dca4,#3ecf8e);border-color:#8ff0c4}
+#feelP .qzwF kbd{font:var(--fw6,600) 10px/1 var(--ffu,Inter,sans-serif);padding:2px 4px;border-radius:4px;background:rgba(0,0,0,.22)}
+html.tm-light #feelP.qzwP{color:#2a2d36}
+#feelP .qzwR:has(>select) .qzwSrc svg{display:none}
+`;document.head.appendChild(st)}
+/* ===== end task QZW ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}

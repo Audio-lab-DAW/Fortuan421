@@ -52,3 +52,15 @@ s=s[:i]+r"""function prvVel(g,c,t,w,h,gh,dq){const m=prvVal('v');if(m==='tabs'&&
     if(li>.02&&m!=='stems'){/* lit by a selected velocity nearby: a faint edge of its light on the top */g.globalAlpha=a*.55*li;g.fillStyle=halo(1);g.fillRect(o.x,top-1,o.bw,1)}};
   for(const o of U)one(o,false);for(const o of S)one(o,true);g.globalAlpha=1;g.textBaseline='alphabetic';return true}"""+s[j:]
 open(p,'w',encoding='utf-8').write(s);print('ok 3')
+# task PRV 4 (Ilja, 13 Dec 06:14): notes really close to a selected note catch a very faint edge of its light. Static, built once
+# per piano roll redraw from the selected notes (at most 64), off in Lightest / Live light (orxLite) and with UI.prvLx=false.
+s=open(p,encoding='utf-8').read()
+rep("prvWaveBehind(g,c,t,w,gh);pqzView(g,c);","prvWaveBehind(g,c,t,w,gh);prvLitPrep(c);pqzView(g,c);")
+rep("const H=VELH-12,T=lkT(),sel=T.sel,s3=T.sel3||'245,200,76',bot=h-4,lit=UI.prvLx!==false;","const H=VELH-12,T=lkT(),sel=T.sel,s3=T.sel3||'245,200,76',bot=h-4,lit=UI.prvLx!==false&&!orxLite();")
+rep("  if(PRVW.cur&&PRVW.mode==='in')prvWaveIn(g,x,y,nw);","  if(PRVW.cur&&PRVW.mode==='in')prvWaveIn(g,x,y,nw);\n  if(PRVL.r&&!n.sel)prvLitNote(g,x,y,nw);")
+rep("function prvWaveSig(t,c){","""const PRVL={r:null};
+function prvLitPrep(c){PRVL.r=null;if(UI.prvLx===false||orxLite())return;const R=[];for(const n of c.notes){if(!n.sel||n.m)continue;if(R.length>=64){PRVL.r=null;return}R.push([KEYW+(n.s-PR.x)*PR.ppb,py(n.p),Math.max(3,n.l*PR.ppb-1)])}if(R.length)PRVL.r=R}
+function prvLitNote(g,x,y,nw){const D=26;let b=0;for(const[sx,sy,sw] of PRVL.r){const dy=Math.abs(sy-y);if(dy>D+PR.rh)continue;const dx=Math.max(0,sx-(x+nw),x-(sx+sw)),d=Math.hypot(dx,Math.max(0,dy-PR.rh));if(d<D){const k=1-d/D;if(k>b)b=k}}
+  if(b<.05)return;g.globalAlpha=.45*b*b;g.fillStyle='rgba('+(lkT().sel3||'245,200,76')+',1)';g.fillRect(x+1,y+1,Math.max(1,nw-2),1);g.globalAlpha=1}
+function prvWaveSig(t,c){""")
+open(p,'w',encoding='utf-8').write(s);print('ok 4')
