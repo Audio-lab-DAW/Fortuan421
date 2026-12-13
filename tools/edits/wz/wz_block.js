@@ -5,7 +5,7 @@
    On the clip: top rail = grid (double-click = marker on the grid), bottom rail = the hits (double-click = marker on the nearest hit), drag a marker
    or a hit, right-click a marker removes it. A menu floats under the clip: warp mode, Snap, Quantize, Find hits, A/B, Done.
    Stage 2: it glides in and out (two snapshots, three image copies a frame). Stage 3: while a marker is dragged only the clip's box is drawn again,
-   a time tag shows where the marker is, and a thin line (its own small layer, moved by the compositor) runs through every track.
+   a time tag shows where the marker is, the waveform follows the drag at once (stage 4), and a thin line (its own small layer, moved by the compositor) runs through every track.
    No loop, timer, canvas element or observer of its own: frames come from the app's one loop, pictures through snapTo. UI.wzX=false: off. Off in Lightest. */
 const WZ={on:false,c:null,t:null,ba:0,bb:0,xa:0,xb:0,ps:1,pm:1,sv:null,vx:0,aw:0,L:null,R:null,side:null,sk:'',st:0,inSide:0,phs:null,bar:null,bk:'',menuC:null,ab:0,a:null,N:null,M:null,na:0,nb:0,line:null};
 const WZMS=180;
@@ -27,7 +27,7 @@ function wzEnter(c){if(!c||c.notes||!wzOk())return false;if(typeof OVW==='object
   try{wrpOns(c);for(const t of S.tracks)for(const q of t.clips)if(q!==c&&!q.notes&&q.buf&&q.start<c.start+c.len+16&&q.start+q.len>c.start-16)wrpOns(q)}catch(e){}
   wzGeom();V.ppb=WZ.pm;V.x=WZ.vx;UVT.force=1;dirty=true;document.body.classList.add('wzOn');wzBarMake();
   if(mo)try{drawArr(false);WZ.M=snapTo(arr,WZ.M);[WZ.na,WZ.nb]=wzNat();WZ.a={t0:performance.now(),from:0,to:1};if(WZ.bar)WZ.bar.hidden=true}catch(e){WZ.a=null}return true}
-function wzLeave(){if(!WZ.on)return;const sv=WZ.sv,mo=wzMotion()&&!WZ.a&&!!sv;if(mo){WZ.M=snapTo(arr,WZ.M);[WZ.na,WZ.nb]=wzNat()}WZ.on=false;WZ.c=null;WZ.side=null;WZ.sk='';if(sv){V.x=sv.x;V.ppb=sv.ppb}
+function wzLeave(){if(!WZ.on)return;WZ.pvOn=0;WZ.pvV=null;const sv=WZ.sv,mo=wzMotion()&&!WZ.a&&!!sv;if(mo){WZ.M=snapTo(arr,WZ.M);[WZ.na,WZ.nb]=wzNat()}WZ.on=false;WZ.c=null;WZ.side=null;WZ.sk='';if(sv){V.x=sv.x;V.ppb=sv.ppb}
   if(mo)try{UVT.force=1;drawArr(false);WZ.N=snapTo(arr,WZ.N);WZ.a={t0:performance.now(),from:1,to:0}}catch(e){WZ.a=null}else WZ.a=null;wzLineHide();
   try{if(typeof PHL==='object'&&PHL.c)pxPhStop(PHL.c)}catch(e){}UVT.force=1;dirty=true;document.body.classList.remove('wzOn');if(WZ.bar)WZ.bar.hidden=true}
 /* the view stays on the magnifier while it is open (zoom, follow and scroll code may try to move it) */
@@ -62,6 +62,17 @@ function wzGlide(){const A=WZ.a,t=clamp((performance.now()-A.t0)/WZMS,0,1),k=1-M
   g.save();g.setTransform(1,0,0,1,0,0);if(WZ.M&&x0>0)g.drawImage(WZ.M,0,0,x0,H,0,0,x0,H);
   if(WZ.N&&na>x0&&la>x0)g.drawImage(WZ.N,x0,0,na-x0,H,x0,0,la-x0,H);if(WZ.M&&fb>fa&&lb>la)g.drawImage(WZ.M,fa,0,fb-fa,H,la,0,lb-la,H);if(WZ.N&&W>nb&&W>lb)g.drawImage(WZ.N,nb,0,W-nb,H,lb,0,W-lb,H);
   g.restore();dirty=true;return true}
+/* stage 4: the waveform follows a marker drag at once. The source's own waveform (peaks and bands, already made) is laid out through the new
+   warp points, 2000 columns, only for drawing (playback keeps the rendered copy); it stays until the worker's render of these points is back. */
+function wzPrev(c){const B=BUFS.get(c.buf);if(!B||!c.warp)return null;const k=warpSig(c);if(WZ.pvK===k&&WZ.pvV)return WZ.pvV;
+  const P=c.warp.pts,full=P[P.length-1].b,dur=P[P.length-1].s||B.buf.duration,N=2000,D=dsBands({buf:B.buf,peaks:B.peaks}),cols=new Int32Array(N);
+  for(let i=0;i<N;i++)cols[i]=Math.floor(wrpInv(P,(i+.5)/N*full)/dur*1e6);
+  const remap=(A,st)=>{const Ns=A.length/st,o=new Float32Array(N*st);for(let i=0;i<N;i++){const j=Math.min(Ns-1,Math.max(0,Math.floor(cols[i]/1e6*Ns)));for(let q=0;q<st;q++)o[i*st+q]=A[j*st+q]}return o};
+  const pk=remap(B.peaks,2);if(B.peaks.ch)pk.ch=B.peaks.ch.map(a=>remap(a,2));let bd=null;
+  if(D&&D.ch){bd={ok:true,ch:D.ch.map(a=>remap(a,3))};bd.mono=bd.ch.length===1?bd.ch[0]:bd.ch[0].map((v,i)=>Math.max(v,bd.ch[1][i]))}
+  WZ.pvK=k;WZ.pvV={buf:B.buf,peaks:pk,full,wzB:bd};return WZ.pvV}
+{const _sv=srcView;srcView=function(c){if(WZ.dr&&WZ.pvOn&&WZ.on&&c===WZ.c&&c.warp&&c.warp.on){if(WARPBUF.has(warpKey(c))&&!ad){WZ.pvOn=0;WZ.pvV=null}else{const v=wzPrev(c);if(v)return v}}return _sv.apply(this,arguments)}}
+{const _db=dsBands;dsBands=function(V0){if(V0&&V0.wzB!==undefined)return V0.wzB;return _db.apply(this,arguments)}}
 /* stage 3: the dragged marker's time tag and the line through every track */
 function wzLineShow(x){let L=WZ.line;if(!L||!L.isConnected){L=document.createElement('div');L.id='wzLine';L.setAttribute('aria-hidden','true');arr.after(L);WZ.line=L}
   const ts='translate3d('+(arr.offsetLeft+x)+'px,'+(arr.offsetTop+AY)+'px,0)';if(L.style.transform!==ts)L.style.transform=ts;const hh=Math.round(Math.min(arr.height/((window.devicePixelRatio||1)*ZOOM),AY+laneH)-AY)+'px';if(L.style.height!==hh)L.style.height=hh;if(L.hidden)L.hidden=false}
@@ -74,10 +85,10 @@ function wzTag(g,c,G){if(!ad||ad.c!==c||ad.k!=='wm'||ad.pt==null)return;const P=
   if(!WZ.on||WZ.inSide)return _d.apply(this,arguments);if(ph)return _d.apply(this,arguments);
   if(ad&&(ad.k==='wm'||ad.k==='wgrab')&&ad.c===WZ.c&&WZ.G&&WZ.side&&UI.wzFast!==false){/* stage 3: only the clip's box */const G=WZ.G,g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM,on=UVT.on;
     g.save();g.setTransform(d,0,0,d,0,0);g.beginPath();g.rect(Math.max(G.x-2,WZ.xa),Math.max(G.y-2,AY),Math.min(G.w+4,WZ.xb-Math.max(G.x-2,WZ.xa)),G.h+4);g.clip();PACR=[[G.x-PACM,G.y-PACM,G.x+G.w+PACM,G.y+G.h+PACM]];UVT.on=false;
-    let r;try{r=_d.apply(this,arguments)}finally{UVT.on=on;PACR=null;g.restore()}try{g.save();g.setTransform(d,0,0,d,0,0);wzDeco(g);wzTag(g,WZ.c,G);g.restore()}catch(e){console.error('task WZ',e)}UVT.base=null;return r}
+    if(ad.pushed&&UI.wzLive!==false)WZ.pvOn=1;WZ.dr=1;let r;try{r=_d.apply(this,arguments)}finally{WZ.dr=0;UVT.on=on;PACR=null;g.restore()}try{g.save();g.setTransform(d,0,0,d,0,0);wzDeco(g);wzTag(g,WZ.c,G);g.restore()}catch(e){console.error('task WZ',e)}UVT.base=null;return r}
   if(!ad)wzLineHide();
   const k=wzSideKey(),now=performance.now();if(!WZ.side||(k!==WZ.sk&&!ad&&now-WZ.st>120)){WZ.sk=k;try{wzSides()}catch(e){console.error('task WZ sides',e);WZ.side=null}}else if(k!==WZ.sk)dirty=true;
-  UVT.force=1;const r=_d.apply(this,arguments);if(!WZ.on)return r;
+  UVT.force=1;WZ.dr=1;let r;try{r=_d.apply(this,arguments)}finally{WZ.dr=0}if(!WZ.on)return r;
   try{const d=(window.devicePixelRatio||1)*ZOOM,g=arr.getContext('2d');g.save();g.setTransform(d,0,0,d,0,0);wzDeco(g);if(WZ.G)wzTag(g,WZ.c,WZ.G);g.restore();wzBlit();wzBarPlace()}catch(e){console.error('task WZ',e)}return r}}
 /* the playhead: in a squeezed side it is placed with that side's scale; at a border the compositor glide starts again at the new speed */
 {const _ph=arrPH;arrPH=function(){if(!WZ.on||WZ.inSide)return _ph.apply(this,arguments);const p=curDisp(),s=p<WZ.ba?'L':p>WZ.bb?'R':null;

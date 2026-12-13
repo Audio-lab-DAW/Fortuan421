@@ -8,7 +8,7 @@ Ilja 13 Dec 2026 19:00: mix of the Warp tool (C) and the magnifier (D), menu flo
 - v1.326 stages 2+3: glide (WZ.a, wzGlide: N = picture before, M = after, 180 ms, off with reduced motion / Live mode); drag frame draws only the clip box (canvas clip + PACR, tiles off for the call): headless 5.1 ms vs 10.6 ms full; time tag (wzTag) + #wzLine compositor line through all tracks.
 ## Next
 - Check on the Mac: playhead crossing a side border (pxPhStop restart), glide smoothness.
-- Live rubber-band waveform while dragging (not built: the wave shows the last render until the worker answers).
+- v1.327: live waveform while dragging (wzPrev: source peaks + bands laid out through the new points, drawing only; srcView wrapper only while WZ.dr; UI.wzLive=false off). Left: clickable sides, locked multi-clip warp.
 - Make the drag frame cheaper still (the inner drawArr chain's fixed cost is most of the 5 ms).
 - Stage 4: clickable sides (arrHit/laneAt swap), hairline through all tracks, locked multi-clip warp.
 - Ideas list waiting on Ilja: doc https://claude.ai/artifact/KTUCB6EUJ9VfiFbtNJuGmU (Round 2).
