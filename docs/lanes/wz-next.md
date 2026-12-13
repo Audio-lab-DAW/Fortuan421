@@ -17,3 +17,9 @@ Ilja 13 Dec 2026 19:00: mix of the Warp tool (C) and the magnifier (D), menu flo
 - v1.340: WZ.sel multi-select, Find hits panel #wzHits (c.warp.hs), suggestions wzSug, playhead to clip start, Shift slide (WZ.sl, wzSl*).
 - v1.342: drafts per clip (WZ.org/WZ.dft by clip id, wzBegin/wzPark/wzApply), Apply + ✕ in the bar, click another audio clip (WZ.oc), taller track (lgzTh wrapper, UI.wzTall), loop follows clip (wzLoop, UI.wzLoop), restore wrapper keeps the view on undo, smhWarpItem wrapper adds the on/off switch, edit 1c grey marker lines in normal view.
 - Next: locked multi-clip warp (research first), dragging clips in the squeezed sides, Fable design thread's simplification picks.
+
+## v1.352 task WG: linked warp of several clips (Ilja 13 Dec: "Stay linked until Unlink")
+- Block tools/edits/wg/wg_block.js + wg_edit.py (after the WQ block; run wz, wq, then wg), test tools/ui-tests/taskWG.py (port 8809, viewport 1500x1100).
+- Data: c.wg={g,o,r}; o = source seconds against the group (from the unwarped clips at link time), r = star reference. Sync lives in a changed() wrapper (the member whose pts moved leads; the open clip first). Moving a clip is not a sync trigger.
+- Wraps wzEnter (picked clips link; same-group click = switch), wzPark/wzBegin/wzApply (whole group), wzGeom/wzLoop (union), lgzTh (member tracks a bit taller), wzSug (merged or reference hits), warpQuantize, wzBarAct/wzBarPaint ("Linked: n ▾" menu: star, Unlink), wzDeco (shared lines + "linked" tag), wzSide (⌘-click). WZ_HOOKS.enter/leave/apply now point at the wrapped functions. Off: UI.wgX=false.
+- Not done: member lines do not move live during a drag (only the open clip's box redraws), clip copies keep c.wg (they join the group).

@@ -43,7 +43,7 @@ function wzSides(){const d=(window.devicePixelRatio||1)*ZOOM,sv={x:V.x,ppb:V.ppb
 function wzBlit(){const g=arr.getContext('2d'),d=(window.devicePixelRatio||1)*ZOOM,S2=WZ.side;if(!S2)return;g.save();g.setTransform(1,0,0,1,0,0);
   const xa=Math.floor(WZ.xa*d),xb=Math.ceil(WZ.xb*d),H=arr.height;if(xa>0)g.drawImage(S2,0,0,xa,H,0,0,xa,H);if(xb<arr.width)g.drawImage(S2,xb,0,arr.width-xb,H,xb,0,arr.width-xb,H);
   g.setTransform(d,0,0,d,0,0);const ay=AY,hh=arr.height/d-AY;g.fillStyle='rgba(0,0,0,.30)';if(WZ.xa>X0)g.fillRect(X0,ay,WZ.xa-X0,hh);g.fillRect(WZ.xb,ay,arr.width/d-WZ.xb,hh);
-  g.fillStyle='rgba(255,211,90,.45)';g.fillRect(WZ.xa-1,TY,1,arr.height/d-TY);g.fillRect(WZ.xb,TY,1,arr.height/d-TY);g.restore()}
+  g.fillStyle='rgba(200,206,218,.32)';g.fillRect(WZ.xa-1,TY,1,arr.height/d-TY);g.fillRect(WZ.xb,TY,1,arr.height/d-TY);g.restore()}
 /* the rails and markers on the magnified clip, drawn over it after each full drawing */
 function wzStep(){const m=UI.wzSnap||'song';if(m==='t16')return 1/6;const n=+m;if(n>0)return n;return typeof dsA1Snap==='function'?dsA1Snap():.25}
 function wzHitBeats(c){const O=WRPON.get(c.buf);if(!Array.isArray(O))return null;const P=c.warp&&c.warp.on?c.warp.pts:warpDefault(c),og=c.start-c.off,out=[];for(const s of O){const b=og+warpMap(P,s);if(b>=c.start-1e-6&&b<=c.start+c.len+1e-6)out.push(b)}return out}
