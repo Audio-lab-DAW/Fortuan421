@@ -23,7 +23,21 @@ on:
     # task NB, 30 Nov run 10: a push to main that changes this one file (native/app-build-request.txt: one line, the
     # reason) starts the build. Only task NB writes that file.
     branches: [main]
-    paths: ['native/app-build-request.txt']
+    # task ASU (Ilja, 13 Dec 2026): a merge to main that changes the app shell (desktop/), the 421Thalamus engine (native/) or how the
+    # app is packaged starts the build by itself; no workflow_dispatch and no request file needed (the file still works: it is in native/).
+    # The job 'gate' looks at what really changed (tools/native-lab/shell_changed.js) and builds only when the shell, the engine or the
+    # installer changed: page-only releases (index.html, the version bump in desktop/package.json, update notes) never build, they reach
+    # the apps through the release branch. Nothing this workflow writes is on main (the publish job pushes only to native-feed), so a
+    # build never starts another one.
+    paths:
+      - 'desktop/**'
+      - 'native/**'
+      - 'tools/native-lab/make_native_test_pkg.js'
+      - '.github/workflows/native-app.yml'
+      - '!desktop/app-version.json'
+      - '!desktop/app-version-dev.json'
+      - '!desktop/update-notes.txt'
+      - '!**/*.md'
   workflow_dispatch:
     inputs:
       publish:
@@ -49,11 +63,54 @@ env:
   ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
+  # task ASU (13 Dec 2026): for an automatic start (a push to main), build only when the shell, the engine or the installer changed,
+  # and wait 4 minutes first: when another merge that also needs a build lands meanwhile, this run stops and that newer run builds
+  # everything (a burst of merges gives one build). A tag, a request by hand or the request file always build. Read access only.
+  gate:
+    if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          sparse-checkout: |
+            tools/native-lab/shell_changed.js
+            tools/native-lab/ci_retry.sh
+          sparse-checkout-cone-mode: false
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          . tools/native-lab/ci_retry.sh
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if [ "$EVENT" != push ] || [ "$REF_TYPE" != branch ]; then echo "go=true" >> "$GITHUB_OUTPUT"; say "Build started by $EVENT: always builds."; exit 0; fi
+          changed() { al_gh api "repos/$GH_REPO/compare/$1...$2" > cmp.json || { echo "(compare failed)"; return; }; node tools/native-lab/shell_changed.js < cmp.json; }
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then F="(no earlier commit to compare with)"; else F=$(changed "$BEFORE" "$SHA"); fi
+          if [ -z "$F" ]; then echo "go=false" >> "$GITHUB_OUTPUT"; say "No build: this merge changes only the page (or files that change with every page release). It reaches the apps through the release branch."; exit 0; fi
+          say "This merge changes the app shell, the engine or the installer:"; echo "$F" | head -20 | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          sleep 240
+          HEAD=$(al_gh api "repos/$GH_REPO/commits/main" --jq .sha || echo "$SHA")
+          if [ "$HEAD" != "$SHA" ]; then
+            N=$(changed "$SHA" "$HEAD")
+            if [ -n "$N" ] && [ "$N" != "(compare failed)" ]; then echo "go=false" >> "$GITHUB_OUTPUT"; say "No build from this run: a newer merge on main (${HEAD::10}) also changes the shell or the engine, and its own run builds both."; exit 0; fi
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"; say "Building ${SHA::10} for Mac and Windows."
+
   # task NB, 30 Nov: packages the same app for Linux and plays a song through the PACKAGED app. The Mac app is only built
   # and published when this passes. task NB RL2 (2 Dec): the engine checks are tools/native-lab/ci_local.sh, the same
   # script task NB runs locally before every build request; a failing check names itself on the run's summary page.
   linux-packaged:
-    if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && !inputs.publish_from_run
+    needs: gate
+    if: needs.gate.outputs.go == 'true' && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && !inputs.publish_from_run
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

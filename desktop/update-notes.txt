@@ -21,3 +21,4 @@ v1.258 Notifications: the bell's list now fits inside the window and scrolls, so
 v1.260 Automation: right-click on a dot removes it at once (parameter lanes and clip envelopes), one undo step; Shift/Cmd/Ctrl right-click still selects.
 v1.261 Automation: dots are grabbed within 5 px (was 7), so pressing next to a dense curve starts a freehand paint stroke that overwrites every dot it crosses.
 1.262 Preset wheel: its keys are read before every other shortcut in the app, so Up/Down can never be taken by something else while it is open
+v1.263 Updates: the app now finds a new app build (shell or 421Thalamus engine) by itself and offers Update now, which downloads, installs and restarts it.
