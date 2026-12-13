@@ -23,7 +23,7 @@ SET=r"""(async()=>{const sl=ms=>new Promise(r=>setTimeout(r,ms));ensureCtx();con
  UI.cdgPh={m:'loud',db:-6,amt:100,gap:.5};R0.phr=cdgPhrases(c2);srcView(c2);v=await wait(c2,BUFS.get(id2).buf);R0.phrLv={a:pk(v.buf,.1,.6),b:pk(v.buf,1.2,1.8),gl:c2.cd.gl.length};
  const id3=mk(i=>i<sr*.05?.6*Math.sin(2*Math.PI*660*i/sr):0);const c3={id:'a3',start:16,len:4,off:0,buf:id3,dur:2,name:'Hit'};A.clips.push(c3);
  const dl=mkFx('delay');dl.p.time=.3;dl.p.sync='free';dl.p.feedback=60;dl.p.mix=60;c3.cd={fx:[dl],tail:2};changed(false);srcView(c3);v=await wait(c3,BUFS.get(id3).buf);R0.fx={echo:pk(v.buf,.28,.4),len:v.buf.length};
- const len0=c3.len;selC='a3';cdvSelCheck();await sl(200);UI.cdfTab='tail';renderFx();fxin.querySelector('[data-cdf="ring"]').click();R0.ring={len:c3.len,was:len0};srcView(c3);v=await wait(c3,v.buf);
+ const len0=c3.len;selC='a3';cdvSelCheck();await sl(200);renderFx();fxin.querySelector('.cdvout [data-cdf="ring"]').click();R0.ring={len:c3.len,was:len0};srcView(c3);v=await wait(c3,v.buf);
  R0.ringR={blen:v.buf.length,n,full:+v.full.toFixed(3),tailEcho:pk(v.buf,2.0,2.4)};
  const sc=nbScene(),node=sc.scene.nodes.find(q=>q.aclips&&q.aclips.length),ac=node&&node.aclips.find(q=>q.key===nbKey(v.buf));R0.native=!!ac;
  UI.cdfTab='chain';renderFx();await sl(100);R0.dock={fx:!!fxin.querySelector('.cdxdev[data-d="cdf"]'),gl:!!fxin.querySelector('.cdxdev[data-d="cdg"]'),panel:!!fxin.querySelector('.dev.cdxf'),slots:fxin.querySelectorAll('.cdfslot').length};
