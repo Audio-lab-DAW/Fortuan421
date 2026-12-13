@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
+#include "wse_high.h"
 using Stretch = signalsmith::stretch::SignalsmithStretch<float>;
 struct View { float **p; int off; float *operator[](int c) { return p[c] + off; } };
 static double mapAt(const double *m, int n, double o) { // m = pairs (inSample, outSample), out increasing
@@ -43,5 +44,10 @@ EMSCRIPTEN_KEEPALIVE int wseRender(float *in, int ch, int inLen, int inStride, f
 	}
 	st.flush(View{op.data(), outEnd}, outLen - outEnd);
 	return (int)need;
+}
+// Complex High (task WSH): attacks kept at speed 1, busy bass lines stretched in the time domain (wse_high.h). Same arguments as
+// wseRender without pitch/formant (High is a warp quality; pitch shifting stays on wseRender). Returns 1 or 2 (2 = bass splitter used).
+EMSCRIPTEN_KEEPALIVE int wseRenderHigh(float *in, int ch, int inLen, int inStride, float *out, int outLen, double *map, int nMap, float sr) {
+	return wsh::render(in, ch, inLen, inStride, out, outLen, map, nMap, sr);
 }
 }
