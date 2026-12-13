@@ -25,9 +25,9 @@ with sync_playwright() as p:
     setup([.75,1.7]); R("PQZ.o.g=1;PQZ.o.mod='5';pqzApply()"); assert N()==[.8,1.6],N(); assert R("pqzName()")=='1/4 quintuplet'
     # pocket view: plan drawn while the Quantize tab is open, notes not moved
     setup([.06,.56,1.0]); R("focusArea='pr';pqzOpen()"); pg.wait_for_timeout(400)
-    assert R("PQZ.vis")==True and R("PQZ.vp.length")==3 and N()==[.06,.56,1.0]; assert R("!!document.querySelector('#feelP select[data-pq=gs]')")
+    assert R("PQZ.vis")==True and R("PQZ.vp.length")==3 and N()==[.06,.56,1.0]; assert R("!!document.querySelector('#feelP [data-pqg]')")
     if SHOT: pg.screenshot(path=SHOT+'/panel4.png')
-    pg.select_option("#feelP select[data-pq=gs]","0.5|t"); pg.wait_for_timeout(150); assert R("pqzName()")=='1/8 triplet'
+    pg.click('#feelP [data-pqg="0.5"]'); pg.wait_for_timeout(100); pg.click('#feelP [data-pqm="t"]'); pg.wait_for_timeout(150)  # task QZW: the grid is picked on the keys, the menu is gone; assert R("pqzName()")=='1/8 triplet'
     pg.click("#feelP [data-pq=cancel]"); R("pqzOpen()"); pg.wait_for_timeout(200); assert R("PQZ.vis")==False
     # nudge keys
     setup([.5,1.1]); R("focusArea='pr';prClip().c.notes[0].sel=true"); L=lambda:[round(x,4) for x in J("prClip().c.notes.map(n=>n.l)")]
