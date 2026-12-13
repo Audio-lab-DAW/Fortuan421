@@ -39,3 +39,4 @@ Ilja, 13 Dec 2026: left of the song start = loop dock (clips loop there at real 
 
 ## Open
 Knob envelopes (`e:`) on docked loops; dragging an envelope block from a lane into the dock; files dropped straight onto the shelf; hold mode on pads; light themes not looked at; not tried on a real Push or on the Mac.
+- Task DKF (v1.370): long clips fold. `dkfLen(c,loop)` = drawn length (clip dock 8 bars, loop dock 16, `DKF`); c.len unchanged for playing/copies. Folded = whole file squeezed in via the shared clip picture cache (`dkfPic` -> drawClipC), pleated end `dkfEnd`. Edits live in odk_block.js too; re-apply with tools/edits/dkf/dkf_edit.py. Test tools/ui-tests/taskDKF.py (port 8814). Off: UI.dkfX=false.
