@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.295',BUILD='13 December 2026';
+const VERSION='1.296',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -46813,7 +46813,7 @@ function lgzMount(){if(document.getElementById('bLgz'))return;const hc=document.
   b.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1.8" width="12" height="2.6" rx=".8" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="5.8" width="12" height="5.6" rx="1" fill="currentColor" opacity=".85"/><rect x="2" y="12.6" width="12" height="2.2" rx=".8" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
   const s=document.getElementById('bSecs');if(s)s.after(b);else{const tn=[...hc.childNodes].find(n=>n.nodeType===3&&/Tracks/.test(n.textContent));if(tn)tn.after(b);else hc.prepend(b)}
   b.addEventListener('pointerdown',e=>e.stopPropagation());b.addEventListener('click',e=>{e.stopPropagation();lgzSet(UI.lgz!==true)});lgzPaint()}
-{const st=document.createElement('style');st.textContent='#bLgz{position:relative;margin-left:4px;height:16px;width:20px;justify-content:center;display:inline-flex;vertical-align:middle;align-items:center;padding:0 3px;border-radius:5px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:#8a90a0;pointer-events:auto;cursor:pointer;z-index:3}#bLgz svg{width:12px;height:12px}#bLgz:hover{color:#d6dae3;background:rgba(255,255,255,.07)}#bLgz.on{color:#e8f1ff;border-color:rgba(255,255,255,.2);background:rgba(120,170,255,.16)}';document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent='#bLgz{position:relative;margin-left:4px;height:16px;min-height:16px;max-height:16px;line-height:0;box-sizing:border-box;width:20px;justify-content:center;display:inline-flex;vertical-align:middle;align-items:center;padding:0 3px;border-radius:5px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:#8a90a0;pointer-events:auto;cursor:pointer;z-index:3}#bLgz svg{width:12px;height:12px}#bLgz:hover{color:#d6dae3;background:rgba(255,255,255,.07)}#bLgz.on{color:#e8f1ff;border-color:rgba(255,255,255,.2);background:rgba(120,170,255,.16)}';document.head.appendChild(st)}
 setTimeout(lgzMount,0);setTimeout(lgzMount,1600);
 try{SCA.push({id:'view.autozoom',g:'view',l:'Auto track zoom (selected track opens tall)',ic:'M2 2h12M2 6h12v5H2zM2 14h12',run:()=>lgzSet(UI.lgz!==true)});SCM.set('view.autozoom',SCA[SCA.length-1])}catch(e){}
 /*LGF-H-END*/
