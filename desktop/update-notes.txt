@@ -12,3 +12,4 @@ v1.272 Push 1 Quantize button: a press quantizes with the piano roll's Quantize 
 v1.273 Live quantize dial per clip (piano roll header and Push knob 1); Push Quantize is now a page you turn on and off like Repeat and Scales, with Quantize now and Back to played under the screen.
 v1.274 Quantize: 'Pocket to grid' is now 'Keep feel' (starts at 0% = plain grid), 'Leave close notes' is now 'Non-quantize'.
 v1.275 Everywhere you read it in the app, the name is now just Fortuan (the numbers 4:2:1 stay only in the logo).
+v1.276 Capture window redesigned: compact, with icons, colours and the light-engine look.
