@@ -14,6 +14,9 @@ def rep(old,new,cnt=1):
 # 1. a dragged warp marker asks the magnifier's Snap menu where to land (unchanged when the magnifier is closed)
 rep("const nb=clamp((UI.wrpX!==false?snapA(b,e.altKey)-og:snapA(b,e.altKey)),P[i-1].b+.001,P[i+1].b-.001)",
     "const nb=clamp(wzSnapB(c,b,e,og)/* task WZ */,P[i-1].b+.001,P[i+1].b-.001)")
+# 1b. a dragged marker that is one of several picked markers moves them all (task WZ, Ilja 13 Dec 19:59)
+rep("else{const nb=clamp(wzSnapB(c,b,e,og)/* task WZ */,P[i-1].b+.001,P[i+1].b-.001);P[i].b=nb}}",
+    "else if(!wzGroup(c,P,i,b,e,og)){const nb=clamp(wzSnapB(c,b,e,og)/* task WZ */,P[i-1].b+.001,P[i+1].b-.001);P[i].b=nb}}")
 # 2. the block, at the end of the app's main block
 blk=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'wz_block.js'),encoding='utf-8').read().replace('vVERSION','v'+ver)
 END='/* ===== end task WZ ===== */\n'
