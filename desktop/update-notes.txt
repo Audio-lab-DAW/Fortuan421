@@ -40,3 +40,4 @@ v1.345 Audio clips: repair devices De-click, De-hum, De-noise (learn the noise o
 v1.346 Warp view is calmer: only the wave and thin grey marker lines at rest; a marker lights up with a handle when you reach it, the top edge shows the grid and the bottom edge the hits; the bar is a small pill that opens on hover and Apply lights up when there is something to apply.
 v1.347 Audio clips: the gain line is white with a dark edge and a dashed 0 dB line, Clip FX shows an FX badge and a dashed tail on the clip, and the Slice & Rearrange picture shows ORIGINAL above PLAYS AS with tiles as long as each slice.
 v1.348 Spectral editor: it now opens inside the piano roll window, with a View switch Wave | Notes | Spectrum (Notes opens the Pitch Editor for the clip); Esc or ✕ closes it.
+v1.349 Warp view: the clip you are warping no longer shows its dB badge, bar count, edge signs, fade dots or gain square; they come back when you leave.
