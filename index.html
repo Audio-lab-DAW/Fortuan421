@@ -2194,7 +2194,7 @@ body.gls :is(.fwin,.abxw,.pinw>.pinb,#mixWin>.fwh,.modal>.sheet,#uywM .uyww,#ctx
 /* v0.228 (task GS3): the pulsing dot of the capture button was an opacity animation that the compositor runs on every screen frame, so an idle window
    was put together again 240 times a second on a 240 Hz screen just for it. The same pulse now changes the dot's colour in 12 steps (about 7 changes a second). */
 @keyframes cpl2{0%,100%{background:#ff5a5a;box-shadow:0 0 6px #ff5a5a}50%{background:rgba(255,90,90,.35);box-shadow:0 0 6px rgba(255,90,90,.35)}}
-body #bCap.ls .cpd{animation:cpl2 1.6s steps(12,jump-none) infinite}
+body #bCap.ls .cpd{animation:none}
 /* v0.229 (task AB2): the About card in the Settings menu. One canvas (.nab) behind the fine atom with a small splash drawing; the card's ground, the name and the version take the drawing's colours (--sp..., set by AB2), as on the splash. The blurred coloured balls are gone. */
 #setNav .navAtom.ab2c{background:radial-gradient(circle at 50% 38%,var(--spg,#0f1830) 0%,var(--spbg,#070910) 66%,var(--spe,#040508) 100%);border-color:rgba(255,255,255,.08)}
 #setNav .navAtom.ab2c:hover{border-color:color-mix(in srgb,var(--spa,#4cc9f0) 45%,transparent)}
@@ -8950,7 +8950,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.263',BUILD='13 December 2026';
+const VERSION='1.264',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -12474,7 +12474,7 @@ async function capAudio(){if(!RBUF.node||!RBUF.src){toast('Turn on the sound buf
 /* transport button and popover */
 {const r=$('#bRec');if(r&&!$('#bCap'))r.insertAdjacentHTML('afterend',`<button id="bCap" title="Capture: keep what you just played (MIDI) or heard (sound), even when nothing was recording. ⇧⌘C captures MIDI straight away." aria-label="Capture"><svg class="ti cpi" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 7.2A6.8 6.8 0 1 1 3.3 11"/><path d="M2.6 4.4l1.6 2.9 3-1.2"/><circle cx="10.2" cy="10.6" r="2.9" fill="currentColor" stroke="none"/></svg><i class="cpd"></i><b class="cpn" hidden></b></button>`)}
 const CAPCSS=`#hdrin .frzb{font-style:normal;color:#7fd0ff;margin-right:4px;font-size:var(--fs2)}
-#bCap{position:relative;color:#4cc9f0}#bCap .cpd{position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:transparent}#bCap.ls .cpd{background:#ff5a5a;box-shadow:0 0 6px #ff5a5a;animation:cpl 1.6s ease-in-out infinite}@keyframes cpl{50%{opacity:.35}}
+#bCap{position:relative;color:#4cc9f0}#bCap .cpd{position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:transparent}#bCap.ls .cpd{background:#ff5a5a;animation:none}@keyframes cpl{50%{opacity:.35}}
 #bCap .cpn{position:absolute;left:50%;bottom:-3px;transform:translateX(-50%);font:var(--fw6) var(--fs1) var(--ffu);padding:0 4px;border-radius:6px;background:#3ecf8e;color:#06150e;line-height:12px}
 #capGhost{position:fixed;z-index:9900;pointer-events:none;display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:8px;background:rgba(20,40,32,.95);border:1px solid #3ecf8e;color:#bff5dc;font:var(--fw6) var(--fs1) var(--ffu);box-shadow:0 8px 24px rgba(0,0,0,.5)}#capGhost:not(.ok){opacity:.7;border-style:dashed}#capGhost::after{content:attr(data-where);color:#8fe3b4;font-weight:var(--fw5)}
 #capPop{position:fixed;z-index:9400;width:380px;padding:14px;border-radius:14px;background:rgba(19,20,27,.98);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.65);color:#d9dce6;font-size:var(--fs2);display:flex;flex-direction:column;gap:12px}
@@ -12498,7 +12498,7 @@ function popDrag(P,h){if(!h)return;h.style.cursor='move';let d=null;h.addEventLi
 function capOut(e){if(CAPP&&!CAPP.contains(e.target)&&!e.target.closest('#bCap'))capClose()}
 function capClose(){if(CAPP){CAPP.remove();CAPP=null}clearInterval(CAPT);document.removeEventListener('pointerdown',capOut,true)}
 function capClick(e){const b=e.target.closest('[data-cp],[data-cps],[data-cpl]');if(!b)return;if(b.dataset.cp==='midi'){capMidi();capClose()}else if(b.dataset.cp==='audio'){capAudio();capClose()}else if(b.dataset.cps){const v=b.dataset.cps;if(v==='off')capStop();else capListen(v)}else if(b.dataset.cpl){RBUF.len=+b.dataset.cpl;UI.retroLen=RBUF.len;saveUI();capPaint();capDrawWave()}}
-function capPaint(){if(typeof cpxPaint==='function')cpxPaint();const b=$('#bCap');if(b){const n=capGroup().length,c=b.querySelector('.cpn');c.hidden=!n;c.textContent=n>99?'99+':n;b.classList.toggle('ls',!!RBUF.src)}if(!CAPP)return;const n=capGroup().length;$('#cpMn').textContent=n?n+' note'+(n>1?'s':'')+' waiting':'nothing played yet';
+function capPaint(){if(typeof cpxPaint==='function')cpxPaint();const b=$('#bCap');if(b){const n=capGroup().length,c=b.querySelector('.cpn');c.hidden=true;b.classList.toggle('ls',!!RBUF.src)}if(!CAPP)return;const n=capGroup().length;$('#cpMn').textContent=n?n+' note'+(n>1?'s':'')+' waiting':'nothing played yet';
   for(const x of CAPP.querySelectorAll('[data-cps]'))x.classList.toggle('on',(x.dataset.cps==='off'&&!RBUF.src)||x.dataset.cps===RBUF.src);for(const x of CAPP.querySelectorAll('[data-cpl]'))x.classList.toggle('on',+x.dataset.cpl===RBUF.len);
   $('#cpLs').textContent=RBUF.len;$('#cpAs').textContent=RBUF.src?(RBUF.src==='in'?'listening to your input':'listening to the master'):'off';CAPP.querySelector('[data-cp="audio"]').disabled=!RBUF.src;CAPP.querySelector('[data-cp="midi"]').disabled=!n}
 function capDrawWave(){const cv=$('#cpW');if(!cv)return;const{g,w,h}=fit(cv);g.clearRect(0,0,w,h);const P=RBUF.peaks,sx=w*(1-RBUF.len/RBUF.sec);g.fillStyle='rgba(255,90,90,.10)';g.fillRect(sx,0,w-sx,h);
@@ -12535,7 +12535,7 @@ document.addEventListener('pointermove',()=>{if(typeof cd==='object'&&cd&&cd.el)
 document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('[data-c]');if(el)cpxParQ(el.dataset.c)},{passive:true});
 document.addEventListener('dblclick',e=>{const el=e.target.closest&&e.target.closest('[data-c]');if(el)cpxParQ(el.dataset.c)});
 /* something new for these tracks: flash (two alternating animations, so no layout is forced) and wake the mini clip */
-function cpxEv(ids){const tid=cpxTid();if(!ids||!ids.includes(tid))return;CPX.dirty=1;const b=$('#bCap');if(b){CPX.fl^=1;b.classList.remove(CPX.fl?'cpxFb':'cpxFa');b.classList.add(CPX.fl?'cpxFa':'cpxFb')}cpxWake()}
+function cpxEv(ids){const tid=cpxTid();if(!ids||!ids.includes(tid))return;CPX.dirty=1;cpxWake()}
 function cpxWake(){if(!CPX.tm)CPX.tm=setTimeout(cpxTick,16)}
 function cpxTick(){CPX.tm=0;const live=cpxDraw();if(CPX.dirty){CPX.dirty=0;cpxText()}if(live&&!document.hidden)CPX.tm=setTimeout(cpxTick,100)}
 /* the history of one track, cut into takes at silences (the same gap as the capture uses) */
@@ -12561,8 +12561,8 @@ function cpxDraw(){const cv=$('#bCap .cpxV');if(!cv)return false;const z=(typeof
   cpxPaintClip(g,W,H,a,b,ns,ps,held);return held.length>0||now<ck.le+CPX.hold+50}
 /* the words on the button: which track, how many notes and moved controls are waiting */
 function cpxText(){const b=$('#bCap');if(!b)return;const tid=cpxTid(),t=cpxTrack(tid),T=cpxTakes(tid)[0],n=capGroup(tid).length,k=T&&!T.used?T.keys.length:0;
-  const c=b.querySelector('.cpxC'),s2=n>999?'999+':n?String(n):'';if(c.textContent!==s2)c.textContent=s2;b.classList.toggle('cpxHas',!!(n||k));
-  const tt=(t?t.name+': ':'')+(n||k?(n?n+' note'+(n>1?'s':''):'')+(n&&k?' and ':'')+(k?k+' control'+(k>1?'s':'')+' moved':'')+' waiting':'nothing played yet')+'. Click for the panel, drag onto the arrangement to place it, right-click for history and options. ⇧⌘C captures straight away.';if(b.title!==tt)b.title=tt}
+  b.classList.toggle('cpxHas',!!(n||k));
+  const tt=(t?t.name+': ':'')+(n||k?'something to capture':'nothing played yet')+'. Click for the panel, drag onto the arrangement to place it, right-click for history and options. ⇧⌘C captures straight away.';if(b.title!==tt)b.title=tt}
 function cpxPaint(){cpxText();cpxDraw();if(CPX.H)cpxHistDraw()}
 /* follow the selected track */
 setInterval(()=>{if(document.hidden)return;const t=cpxTid();if(t!==CPX.tid){CPX.tid=t;CPX.dirty=1;cpxWake()}},300);
@@ -12571,8 +12571,7 @@ const CPXCSS=`#tr .cb #bCap{width:auto!important;min-width:0;display:flex;align-
 #bCap .cpn{display:none!important}#bCap .cpi{flex:none}
 #bCap .cpxC{font:var(--fw6) var(--fs1) var(--ffu);color:#8a93a6;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:1.4em;text-align:left}#bCap .cpxC:empty{display:none}#bCap.cpxHas .cpxC{color:#3ecf8e}
 #bCap .cpxV{flex:none;width:72px;height:22px;border-radius:4px;background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
-#bCap::after{content:'';position:absolute;inset:0;border-radius:inherit;background:#3ecf8e;opacity:0;pointer-events:none}
-#bCap.cpxFa::after{animation:cpxFa .26s ease-out}#bCap.cpxFb::after{animation:cpxFb .26s ease-out}@keyframes cpxFa{0%{opacity:.38}100%{opacity:0}}@keyframes cpxFb{0%{opacity:.38}100%{opacity:0}}
+#bCap .cpxC{display:none!important}
 #cpxH{position:fixed;z-index:9400;width:420px;max-height:min(560px,80vh);padding:12px;border-radius:14px;background:rgba(19,20,27,.98);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.65);color:#d9dce6;font-size:var(--fs2);display:flex;flex-direction:column;gap:10px}
 #cpxH h4{margin:0;font-size:var(--fs3);display:flex;align-items:center;gap:8px}#cpxH h4 select{margin-left:auto;max-width:170px}#cpxH h4 button{min-height:26px;padding:0 8px}
 #cpxH .cpxL{overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:60px}#cpxH .cpxE{color:#8d92a3;padding:18px 6px;text-align:center;line-height:1.45}
