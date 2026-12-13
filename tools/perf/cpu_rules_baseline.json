@@ -13,7 +13,7 @@
   "mask-image": 32,
   "will-change": 26,
   "canvas shadowBlur": 91,
-  "OfflineAudioContext": 23
+  "OfflineAudioContext": 24
  },
  "log": [
   {
@@ -161,6 +161,13 @@
    "why": "task ODK (PR 474, v1.298): one 6x6 pattern picture, made once, for the woven tray style of the loop dock",
    "diff": {
     "new canvas": 1
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "task SBX: the Sample browser's listening reuses the browser's one decode-only OfflineAudioContext (FTA.oc), created only if the old analysis has not made it yet; nothing renders",
+   "diff": {
+    "OfflineAudioContext": 1
    }
   }
  ]
