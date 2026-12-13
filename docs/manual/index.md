@@ -51,3 +51,6 @@ Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each
 - [Transient Shaper](transient-shaper.md) — Level-independent attack and sustain shaper with 3-band split and detector focus, up to 5 ms look-ahead, parallel Mix, Soft clip, live scrolling display, and `ONE HIT` preview.
 - [Tuner](tuner.md) — Zero-latency chromatic and stringed-instrument pitch meter (`50–1500 Hz`) with colour-coded `±50` cents gauge, scrolling `PITCH HISTORY`, adjustable `A4 reference` (`400–480 Hz`), `Transpose`, 8 open-string tunings, `Hold last note`, and 13 presets.
 - [Vocoder](vocoder.md) — Channel vocoder (`4–32` bands, `90 Hz–12 kHz`) with built-in 4-waveform chord synth (11 voicings), `Noise carrier`, `Sibilance`, `Formant shift`, `Band width`, live band bars & 6-octave carrier keyboard, and 18 presets.
+
+## MIDI effects
+- [Chord](chord.md) — Zero-latency one-finger MIDI chord builder with 28 shapes (Triads, Sevenths and more, Stacks, Psytrance), clickable 3-octave interval keyboard (`−12` to `+24` semitones), upward `Strum` (`0–120 ms`), and added-note `Velocity` (`0–100%`).
