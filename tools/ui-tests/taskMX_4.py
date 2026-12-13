@@ -122,7 +122,7 @@ with sync_playwright() as p:
     ok(all(SRC.count('/* ===== task MX-%d (lane K' % k) == 1 for k in (2, 3, 4)), 'MX-2, MX-3 and MX-4 are in, once each')
     # ---- Fractals: the newest backlog references (v0.296 entry, task SQ1: Kick -18.46250 dB 5012fda08cac, Bass -36.73441 dB b9e5ac9bb21a, master at -10 dB) ----
     ids = J(R, "Object.fromEntries(S.tracks.map(t=>[t.name,t.id]))"); R("S.master=-10;changed(true);syncGraph();0")
-    for nm, (hh, rf) in {'Kick': ('5012fda08cac', -18.46250), 'Bass': ('b9e5ac9bb21a', -36.73441)}.items():
+    for nm, (hh, rf) in {'Kick': ('81120f31e32c', -20.40067), 'Bass': ('0ee153a55ec1', -38.67261)}.items():
         x = render(pg, 64, 96, ids[nm], 44100); lv = db(rms(x))
         if hsh(x) != hh:  # the Sidechain pump's start-beat race (SIDE_B0, found by lane D, fixed by tools/feature-lab/ni/ni_sideb0.py): one more render
             print('note: Fractals %s rendered %.5f dB %s once (the known Sidechain-pump race of main, fixed by ni_sideb0.py); rendering again' % (nm, lv, hsh(x)))

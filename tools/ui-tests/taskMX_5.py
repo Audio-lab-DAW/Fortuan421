@@ -24,7 +24,7 @@ def ok(c, m, d=''):
     N[0] += 1; print(('ok   ' if c else 'FAIL ') + m + (('   ' + str(d)[:300]) if d != '' else ''), flush=True)
     if not c: FAIL.append(m)
 INIT = "if(!sessionStorage.getItem('c5i')){sessionStorage.setItem('c5i','1');localStorage.setItem('audiolab-ui',JSON.stringify({splash:false,lat3:1}))}"
-REFS = {'Kick': -18.46250, 'Bass': -36.73441}
+REFS = {'Kick': -20.40067, 'Bass': -38.67261}  # since v0.996 (task TGV): the group's 0.8 moved into the tracks
 
 # the impulse scene: one armed instrument track; the result is [first arrival, largest peak] in samples after the left impulse, per impulse
 SCENE = r"""(fx,arm)=>{ensureCtx();const k=Object.keys(PRESETS)[0],t=mkTrack('inst',k,'Played','#ffd166');t.vol=1;t.pan=0;t.arm=!!arm;t.clips=[];t.fx=fx.map(([ty,p])=>{const f=mkFx(ty);Object.assign(f.p,p);return f});

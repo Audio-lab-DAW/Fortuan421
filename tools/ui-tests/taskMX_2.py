@@ -120,7 +120,7 @@ with sync_playwright() as p:
     fr = J(R, "S.tracks.map(t=>t.name)"); ok('Kick' in fr and 'Bass' in fr, 'Fractals open', fr[:5])
     ids = J(R, "Object.fromEntries(S.tracks.map(t=>[t.name,t.id]))")
     R("S.master=-10;changed(true);syncGraph();0")
-    REFS = {'Kick': ('5012fda08cac', -18.46250), 'Bass': ('b9e5ac9bb21a', -36.73441)}
+    REFS = {'Kick': ('81120f31e32c', -20.40067), 'Bass': ('0ee153a55ec1', -38.67261)}
     for nm in ('Kick', 'Bass'):
         x = render(pg, 64, 96, ids[nm], 44100); lv = db(float(np.sqrt(np.mean(x.astype(np.float64) ** 2))))
         print('Fractals %s %.5f dB %s (reference %s, %.5f)' % (nm, lv, hsh(x), REFS[nm][0], REFS[nm][1]))
