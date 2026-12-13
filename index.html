@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.300',BUILD='13 December 2026';
+const VERSION='1.301',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -64499,6 +64499,14 @@ html.tm-light #feelP.qzwP{color:#2a2d36}
 #feelP.qzwP .chk7 .chT{--chc:#3ecf8e}#feelP.qzwP .chk7 .chS{--chc:#5aa9ff}#feelP.qzwP .chk7 .chD{--chc:#ff9a3c}
 #feelP.qzwP .chk7 button:hover{border-color:rgba(255,255,255,.18)!important;border-top-color:var(--chc)!important;color:#fff}
 #feelP.qzwP .chk7 button:active{background:linear-gradient(180deg,#1a1c23,#202329)!important}
+/* task QLT 2 (Ilja's pick A, 13 Dec): fine line icons and flat, quiet keys in the Feel panel too */
+#feelP.qzwP svg:not(.qzwV svg),#feelP.qzwP svg:not(.qzwV svg) :is(path,rect,circle,line,polyline){stroke-width:1.2px}
+#feelP.qzwP button svg :is(rect,path)[fill="currentColor"]{fill:none;stroke:currentColor}
+#feelP.qzwP button{background:#1c1f25;border-color:rgba(255,255,255,.07)}
+#feelP.qzwP button:hover:not(:disabled){background:#21252c}
+#feelP.qzwP button.on{background:linear-gradient(var(--qa0),var(--qa0)) 50% calc(100% - 2px)/calc(100% - 16px) 1.5px no-repeat,color-mix(in srgb,var(--qa0) 7%,#1c1f25)}
+#feelP.qzwP .qzwF .pri{background:color-mix(in srgb,#3ecf8e 16%,#1c1f25);color:#7ff0bd;border-color:rgba(62,207,142,.55)}
+#feelP.qzwP .qzwF .pri kbd{background:rgba(62,207,142,.15);color:#7ff0bd}
 `;document.head.appendChild(st)}
 /* ===== end task QZW ===== */
 /* ===== task PRZ (Ilja, 13 Dec 2026): pad and key pressure (aftertouch) everywhere.
@@ -64709,6 +64717,16 @@ html.tm-light #pr.ptb .ptbL{color:color-mix(in srgb,var(--pa) 55%,#3a3e48)}
 
 /* task QLT (Ilja, 13 Dec): a lit key's light stays inside the piano roll window (it spilled over the top edge) */
 body #pr.ptb>.prbar{position:relative}#pr.ptb>.prbar>.lspL{width:100%;height:100%;overflow:hidden}
+/* task QLT 2 (Ilja's pick A, 13 Dec): fine line icons on flat, quiet keys. Thin strokes, no filled shapes (small dots stay), icons neutral
+   until the key is on; keys flat with a hairline edge, no raised gradient */
+#pr.ptb>.prbar svg,#pr.ptb>.prbar svg *{stroke-width:1.2px}
+#pr.ptb>.prbar svg :is(rect,path,polygon)[fill="currentColor"]{fill:none;stroke:currentColor}
+body #pr.ptb>.prbar .ptbR button{background:#1c1f25;border-color:rgba(255,255,255,.07);border-top-color:rgba(255,255,255,.09);border-bottom-color:rgba(0,0,0,.35)}
+body #pr.ptb>.prbar .ptbR button:hover{background:#21252c;border-color:rgba(255,255,255,.14)}
+body #pr.ptb>.prbar .ptbR button svg{color:color-mix(in srgb,var(--pa) 22%,#cfd3dc)}
+body #pr.ptb>.prbar .ptbR button.on,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"]{background:color-mix(in srgb,var(--pa) 9%,#1c1f25);border-color:color-mix(in srgb,var(--pa) 45%,transparent);border-top-color:color-mix(in srgb,var(--pa) 45%,transparent);border-bottom-color:color-mix(in srgb,var(--pa) 45%,transparent)}
+body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"] svg{color:color-mix(in srgb,var(--pa) 85%,#fff)}
+#pr.ptb .ptbR{background:rgba(0,0,0,.22);border-color:rgba(255,255,255,.04)}
 `;document.head.appendChild(st)}
 /* ===== end task PTB ===== */
 /* ===== task PHM (Ilja, 13 Dec 2026): a short press and a hold are two different things on the Push 1's Repeat, Scales and Quantize buttons.

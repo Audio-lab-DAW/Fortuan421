@@ -60,3 +60,11 @@ html.tm-light #feelP.qzwP{color:#2a2d36}
 #feelP.qzwP .chk7 .chT{--chc:#3ecf8e}#feelP.qzwP .chk7 .chS{--chc:#5aa9ff}#feelP.qzwP .chk7 .chD{--chc:#ff9a3c}
 #feelP.qzwP .chk7 button:hover{border-color:rgba(255,255,255,.18)!important;border-top-color:var(--chc)!important;color:#fff}
 #feelP.qzwP .chk7 button:active{background:linear-gradient(180deg,#1a1c23,#202329)!important}
+/* task QLT 2 (Ilja's pick A, 13 Dec): fine line icons and flat, quiet keys in the Feel panel too */
+#feelP.qzwP svg:not(.qzwV svg),#feelP.qzwP svg:not(.qzwV svg) :is(path,rect,circle,line,polyline){stroke-width:1.2px}
+#feelP.qzwP button svg :is(rect,path)[fill="currentColor"]{fill:none;stroke:currentColor}
+#feelP.qzwP button{background:#1c1f25;border-color:rgba(255,255,255,.07)}
+#feelP.qzwP button:hover:not(:disabled){background:#21252c}
+#feelP.qzwP button.on{background:linear-gradient(var(--qa0),var(--qa0)) 50% calc(100% - 2px)/calc(100% - 16px) 1.5px no-repeat,color-mix(in srgb,var(--qa0) 7%,#1c1f25)}
+#feelP.qzwP .qzwF .pri{background:color-mix(in srgb,#3ecf8e 16%,#1c1f25);color:#7ff0bd;border-color:rgba(62,207,142,.55)}
+#feelP.qzwP .qzwF .pri kbd{background:rgba(62,207,142,.15);color:#7ff0bd}
