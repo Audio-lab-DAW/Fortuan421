@@ -29,5 +29,12 @@ with sync_playwright() as p:
   print(ev("(()=>{const L=S.pauto[__id].filter(q=>q.b>5.9&&q.b<10.1);return JSON.stringify({n:L.length,min:Math.min(...L.map(q=>q.v)),max:Math.max(...L.map(q=>q.v)),undo:UNDO.length})})()"))
   n0=ev("S.pauto[__id].length");pg.mouse.click(P['x0']+11*P['ppb'],P['top']+8)
   print('click adds',ev("S.pauto[__id].length")-n0)
+  # dense lane: 600 dots over 0..12 beats (about 2 px apart), press 9 px above the line and slide flat
+  ev("(()=>{const L=[];for(let i=0;i<=600;i++)L.push({b:i*.02,v:.3});S.pauto[__id]=L;dirty=true;changed(false)})()")
+  xa=P['x0']+3*P['ppb'];xb=P['x0']+6*P['ppb'];yy=P['top']+3+(1-.3)*(P['LH']-6)-9
+  pg.mouse.move(xa,yy);pg.mouse.down()
+  for i in range(1,31):pg.mouse.move(xa+(xb-xa)*i/30,yy)
+  pg.mouse.up()
+  print('dense',ev("(()=>{const L=S.pauto[__id].filter(q=>q.b>2.9&&q.b<6.1);return JSON.stringify({n:L.length,pts:L.map(q=>[+q.b.toFixed(2),+q.v.toFixed(2)]),total:S.pauto[__id].length})})()"))
   print(errs);b.close()
 srv.kill()

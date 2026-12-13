@@ -7461,7 +7461,7 @@ function paMenuItems(t,ref){const ids=new Set(Object.keys(S.pauto||{}));for(cons
   return[{head:'Parameters'},...[...ids].map(id=>{const on=(t.lanes||[]).includes('p:'+id),n=((S.pauto||{})[id]||[]).length;return{label:paLabel(id),ic:`<span style="color:${dsAutoCol('p:'+id)};display:grid">${paIc()}</span>`,sw:true,check:on,sub:n?n+' points':'empty',act:()=>{t.lanes=t.lanes||[];t.lanes=t.lanes.includes('p:'+id)?t.lanes.filter(q=>q!=='p:'+id):[...t.lanes,'p:'+id];ref()}}})]}
 function paPrev(id,n){if(play.on)return;const e=PAREG.get(id);if(!e)return;try{e.set(e.spec.v(n))}catch(err){return}PALAST.set(id,n);PASESS.set(id,{b:curDisp(),t:performance.now()});paintAll(document);changed(false)}
 function paHit(x,y){if(x<X0)return null;const LA=laneAt(x,y);if(!LA||!LA.k.startsWith('p:'))return null;const id=LA.k.slice(2),pts=(S.pauto||{})[id]||[];
-  let best=-1,bd=1e9;pts.forEach((q,i)=>{const d=Math.hypot(X0+(q.b-V.x)*V.ppb-x,(LA.top+3+(1-q.v)*(LH-6))-y);if(d<7&&d<bd){bd=d;best=i}});
+  let best=-1,bd=1e9;pts.forEach((q,i)=>{const d=Math.hypot(X0+(q.b-V.x)*V.ppb-x,(LA.top+3+(1-q.v)*(LH-6))-y);if(d<5&&d<bd){bd=d;best=i}});/* task PNP2: 5 px (was 7) so a press next to a dense curve is empty space and paints */
   let h=-1;const SL=uvAInSel(id)?PSEL.set:null;if(best<0&&SL&&SL.size)h=pts.findIndex((z,i2)=>{if(i2<1)return false;const a=pts[i2-1];if(!(SL.has(a)||SL.has(z)))return false;if((z.b-a.b)*V.ppb<44)return false;return Math.hypot(X0+((a.b+z.b)/2-V.x)*V.ppb-x,(LA.top+3+(1-(a.v+(z.v-a.v)*tlF(.5,a)))*(LH-6))-y)<8});
   return{id,LA,pts,i:best,h}}
 /* task PNP (13 Dec 2026): press on empty space of a parameter lane and slide = freehand paint. Dots under the slide are overwritten, new dots follow the pointer (one every ~4 px), Simplify thins them on release. One undo step per slide (pushUndo ran at pointerdown). A click without sliding still adds one dot. UI.pnPaint=false = old single-dot behaviour. */
@@ -8950,7 +8950,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.260',BUILD='13 December 2026';
+const VERSION='1.261',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
