@@ -9094,7 +9094,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.330',BUILD='13 December 2026';
+const VERSION='1.331',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -29613,7 +29613,7 @@ try{for(const r of SCJ_ROWS)if(!STX.has(r.id)){STT.push(r);STX.set(r.id,r)}}catc
    Like the bar on a microscope picture: on the selected or hovered audio clip (tall enough, wide enough) a time bar of a round length ("100 ms", "2 s", 1-2-5 steps, 40 to 110 px)
    and a level bar of 6 dB (the span from the clip's peak to half of it, so it follows the clip gain). Both change with the zoom and the track height. Nothing at rest, nothing on note clips.
    Time is the song's tempo map at the clip start (a warped clip shows the song's time, not the source's). Setting UI.scBars (Appearance, Density and motion). Colours: LOOK.unit, TH.ruler. */
-function scbOn(){return typeof UI!=='object'||UI.scBars!==false}
+function scbOn(){return typeof UI==='object'&&UI.scBars===true}/* Ilja 13 Dec: off unless switched on in Settings */
 function scbBar(g,t,c,G,w){if(!scbOn()||c.notes||G.bh<44||G.w<150||!(V.ppb>0)||!srcView(c)||!(c.id===selC||SELCS.has(c.id)||c.id===hovC))return;
   const b0=c.start,sps=secOf(b0+1)-secOf(b0);if(!(sps>0))return;const pps=V.ppb/sps,L=[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20,30,60,120,300,600];let s=L[L.length-1];for(const e of L)if(e*pps>=40){s=e;break}
   const px=s*pps;if(px>110)return;const txt=s<1?Math.round(s*1000)+' ms':s<60?s+' s':(s/60)+' min';
@@ -29625,9 +29625,9 @@ function scbBar(g,t,c,G,w){if(!scbOn()||c.notes||G.bh<44||G.w<150||!(V.ppb>0)||!
   if(showV){const vx=Math.round((bx+2)*DPX)/DPX;g.fillRect(vx,y-vl,hp,vl);g.fillRect(vx-2,y-vl,5,hp);g.fillRect(vx-2,y,5,hp);g.fillText('6 dB',vx+5,y-vl/2+3)}
   g.restore()}
 {const _c=drawClip;drawClip=function(g,t,c,G,w){const r=_c.apply(this,arguments);try{scbBar(g,t,c,G,w)}catch(e){}return r}}
-const SCB_ROWS=[{"id":"scbars","l":"Scale bars on waveforms","pg":"layout","ap":"appearance","b":"Density and motion","sc":"app","k":"UI.scBars","c":"#scBarsChk","t":"check","d":true,"h":"On the selected or hovered audio clip, a short bar says how long it is on screen (100 ms, 2 s) and another how big 6 dB is, like the bar on a microscope picture. They change with the zoom. Nothing is drawn at rest.","w":"scale bar waveform clip time ms seconds 6 db microscope zoom measure interface"}];
+const SCB_ROWS=[{"id":"scbars","l":"Scale bars on waveforms","pg":"layout","ap":"appearance","b":"Density and motion","sc":"app","k":"UI.scBars","c":"#scBarsChk","t":"check","d":false,"h":"On the selected or hovered audio clip, a short bar says how long it is on screen (100 ms, 2 s) and another how big 6 dB is, like the bar on a microscope picture. They change with the zoom. Nothing is drawn at rest.","w":"scale bar waveform clip time ms seconds 6 db microscope zoom measure interface"}];
 {const m=document.getElementById('scGridChk'),row=m&&m.closest('.row');if(row&&!document.getElementById('scBarsChk')){const r=document.createElement('div');r.className='row';r.title=SCB_ROWS[0].h;r.innerHTML='<label class="chk" style="margin:0"><input type="checkbox" id="scBarsChk"> Scale bars on waveforms</label>';row.after(r);
-  const c=r.querySelector('input');c.checked=UI.scBars!==false;c.onchange=()=>{UI.scBars=c.checked;saveUI();dirty=true}}}
+  const c=r.querySelector('input');c.checked=UI.scBars===true;c.onchange=()=>{UI.scBars=c.checked;saveUI();dirty=true}}}
 try{for(const r of SCB_ROWS)if(!STX.has(r.id)){STT.push(r);STX.set(r.id,r)}}catch(e){}
 /* ===== task SC-K2 (lane G, science look): X7 orbit for the LFO phase, X5 phase dot on the stereo field.
    X7: each LFO card in the modulator column gets a tiny orbit in the corner of its scope: one lap per cycle, quarter marks, an amber dot at the phase (counter-clockwise from the right,
