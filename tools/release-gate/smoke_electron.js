@@ -136,7 +136,7 @@ async function run(scen) {
       window.__HFwhere = where; AudioLab.run('{const _c=changed;changed=function(){const H=window.__HF;if(H.chg.length<400)H.chg.push([Math.round(performance.now()),window.__HFwhere()]);return _c.apply(this,arguments)}}');
       const SCM = AudioLab.run('SCM'); if (SCM) for (const [id, a] of SCM) { if (typeof a.run !== 'function' || a.__hf) continue; const r = a.run; a.run = function () { H.cmd.push([Math.round(performance.now()), id]); return r.apply(this, arguments); }; a.__hf = 1; }
       const tt = document.getElementById('toast'); if (tt) new MutationObserver(() => { if (tt.textContent) H.ev.push([Math.round(performance.now()), 'toast', tt.textContent.slice(0, 120)]); }).observe(tt, { childList: true, characterData: true, subtree: true });
-      H.ev = H.ev.filter((e) => e[1] !== 'toast'); H.errs0 = H.errs.length; H.t0 = performance.now();
+      H.ev = H.ev.filter((e) => e[1] !== 'toast'); H.errs0 = H.errs.length; H.recv0 = H.recv; H.t0 = performance.now();
       H.frames = []; let last = performance.now(); const f = (t) => { H.frames.push(t - last); last = t; if (H.frames.length < 100000) requestAnimationFrame(f); }; requestAnimationFrame(f);
     });
     const base = JSON.parse(await page.evaluate((c) => AudioLab.run(c), SNAP)); res.base = base;
@@ -164,8 +164,8 @@ async function run(scen) {
       res.wanderSecs = (Date.now() - t1) / 1000;
     }
     const H = await page.evaluate(() => { const H = window.__HF; const fr = H.frames.slice(10).sort((a, b) => a - b); const q = (p) => fr.length ? +fr[Math.floor(p * (fr.length - 1))].toFixed(2) : null;
-      return { errs: H.errs, errs0: H.errs0 || 0, ev: H.ev, sent: H.sent.length, sentHead: H.sent.slice(0, 12), recv: H.recv, chg: H.chg, cmd: H.cmd, frames: { n: fr.length, p50: q(.5), p95: q(.95), p99: q(.99) }, t0: H.t0 }; });
-    res.errs = H.errs; res.ev = H.ev; res.sent = H.sent; res.sentHead = H.sentHead; res.recv = H.recv; res.chg = H.chg.filter((c) => c[0] > H.t0); res.cmd = H.cmd; res.frames = H.frames; res.errsIdle = H.errs.slice(H.errs0);
+      return { errs: H.errs, errs0: H.errs0 || 0, ev: H.ev, sent: H.sent.length, sentHead: H.sent.slice(0, 12), recv: H.recv, recvIdle: H.recv - (H.recv0 || 0), chg: H.chg, cmd: H.cmd, frames: { n: fr.length, p50: q(.5), p95: q(.95), p99: q(.99) }, t0: H.t0 }; });
+    res.errs = H.errs; res.ev = H.ev; res.sent = H.sent; res.sentHead = H.sentHead; res.recv = H.recv; res.recvIdle = H.recvIdle; res.chg = H.chg.filter((c) => c[0] > H.t0); res.cmd = H.cmd; res.frames = H.frames; res.errsIdle = H.errs.slice(H.errs0);
     res.shot = path.join(os.tmpdir(), 'alhf-' + scen + '.png'); await page.screenshot({ path: res.shot });
     res.dupIds = await page.evaluate(() => { const c = new Map(); for (const e of document.querySelectorAll('[id]')) c.set(e.id, (c.get(e.id) || 0) + 1); return [...c].filter((x) => x[1] > 1).map((x) => x[0] + ' x' + x[1]); });
     /* phase 3 (step d of the gate): open and close every main window; the update window with very long notes keeps its buttons in view */
@@ -173,8 +173,12 @@ async function run(scen) {
   } catch (e) { res.crash = String(e).slice(0, 500); }
   try { await app.evaluate(({ app }) => app.exit(0)); } catch (e) { /* closed */ }
   try { await app.close(); } catch (e) { /* closed */ }
-  /* a loop that keeps going (over 100 messages came back and no device was stopped) fails even when nothing visible changed yet */
-  res.loopOn = !!(PORTS[scen] && PORTS[scen].loop && res.recv >= 100 && !(res.halted && res.halted.length));
+  /* a loop that keeps going (over 100 messages came back during the idle time and no device was stopped) fails even when nothing visible
+     changed yet. Only the idle time counts (13 Dec, task RG): turning a Mackie surface on sends its whole state once (about 130 messages,
+     each echoed back by the loop port), which is a bounded burst at set-up, not a loop; a real loop keeps echoing through the idle time
+     (or fills the echo cap, HF_ECHO_MAX). */
+  const echoCap = +(process.env.HF_ECHO_MAX || 20000);
+  res.loopOn = !!(PORTS[scen] && PORTS[scen].loop && ((res.recvIdle != null ? res.recvIdle : res.recv) >= 100 || res.recv >= echoCap) && !(res.halted && res.halted.length));
   res.clean = !res.loopOn && !(res.wins && res.wins.fail.length) && !(res.dupIds && res.dupIds.length) && !res.crash && !res.changes.length && !res.errs.length && !res.pageerr.length && !res.ev.some((e) => /^synthetic/.test(e[1])) && !(res.cmd || []).length && !(res.chg || []).length;
   return res;
 }
@@ -183,7 +187,7 @@ async function run(scen) {
   const out = [];
   for (const s of SCEN) {
     const r = await run(s); out.push(r);
-    console.log((r.clean ? 'ok   ' : 'FAIL ') + s.padEnd(12) + ' v' + r.version + '  state changes ' + r.changes.length + ', errors ' + (r.errs.length + r.pageerr.length) + ', change() ' + (r.chg || []).length + ', commands ' + (r.cmd || []).length + ', MIDI sent ' + r.sent + ' recv ' + r.recv + ', frames ' + JSON.stringify(r.frames) + (r.loopOn ? ' A MIDI LOOP KEEPS GOING' : '') + (r.halted && r.halted.length ? ' stopped devices ' + r.halted.join(', ') : '') + (r.crash ? ' CRASH ' + r.crash : ''));
+    console.log((r.clean ? 'ok   ' : 'FAIL ') + s.padEnd(12) + ' v' + r.version + '  state changes ' + r.changes.length + ', errors ' + (r.errs.length + r.pageerr.length) + ', change() ' + (r.chg || []).length + ', commands ' + (r.cmd || []).length + ', MIDI sent ' + r.sent + ' recv ' + r.recv + ' (idle ' + r.recvIdle + '), frames ' + JSON.stringify(r.frames) + (r.loopOn ? ' A MIDI LOOP KEEPS GOING' : '') + (r.halted && r.halted.length ? ' stopped devices ' + r.halted.join(', ') : '') + (r.crash ? ' CRASH ' + r.crash : ''));
     for (const c of r.changes.slice(0, 6)) console.log('       change at ' + c[0] + ' s: ' + JSON.stringify(c[1]).slice(0, 300));
     for (const c of (r.chg || []).slice(0, 4)) console.log('       change() from ' + c[1].slice(0, 300));
     for (const c of (r.cmd || []).slice(0, 4)) console.log('       command ' + c[1]);
