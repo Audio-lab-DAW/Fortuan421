@@ -71,3 +71,7 @@ body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-ex
 /* task QLT 3: the lamps name their colour (their paint is dark now, so the light engine would not see them as lit); rgb() only, the engine reads no hex */
 #pr.ptb>.prbar #prTools>button.on{--lspLamp:rgb(90,169,255)}#pr.ptb>.prbar #prQz.on{--lspLamp:rgb(62,207,142)}#pr.ptb>.prbar #prLock.on{--lspLamp:rgb(245,200,76)}
 #pr.ptb>.prbar #prQz.qltRec:not(.on){border-color:color-mix(in srgb,#ff5a5a 45%,transparent)}#pr.ptb>.prbar #prQz.qltRec:not(.on){--lspLamp:rgb(255,107,107)}
+/* task QLT 4 (Ilja, 13 Dec 09:57): the bar closer to black, its grain fainter; keys a step darker */
+body #pr.ptb>.prbar{--pk1:#22242a;--pk2:#16171b;--pw:#060709;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,#0e0f12,#09090b)}
+#pr.ptb .ptbL{background:#0c0d10}#pr.ptb .ptbR{background:rgba(0,0,0,.4)}
+#pr.ptb>.prbar .lspL .lspF{opacity:.035}

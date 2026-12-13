@@ -8956,7 +8956,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.307',BUILD='13 December 2026';
+const VERSION='1.308',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -64459,7 +64459,7 @@ pqzHTML=function(){if(!QZW.on)return _qzwOld();const O=PQZ.o,T=pqzTargets(),cnt=
     <div class="fact qzwF"><div class="qzwSt" title="${stat.replace(/<[^>]+>/g,'')}">${stat}</div><button data-pq="played"${st&&st.pl?'':' disabled'} title="Restore timing: puts the notes back where they were played or drawn before they were quantized${st&&st.pl?' ('+st.pl+' remembered)':''}">${QZIC.back}<span>Restore</span></button><button data-pq="cancel" aria-label="Revert" title="Revert: undo the preview, the notes go back to where they were before you touched this window">${QZIC.rev}</button><button class="pri" data-pq="go" data-lsp-pow=".5" title="Quantize with these settings. Q does the same from anywhere in the piano roll">${QZIC.go}<span>Quantize</span><kbd>Q</kbd></button></div>`};
 {const _fd=feelDraw;feelDraw=function(){_fd();const P=$('#feelP');if(!P)return;P.classList.toggle('qzwP',QZW.on);P.classList.toggle('qzwQ',QZW.on&&FEEL.tab==='quant');if(QZW.on&&FEEL.tab==='quant'){qzwStrip();QZW.sel=qzwSelSig()}qltQzSync();if(QZW.on&&FEEL.tab==='groove')qzwGroovePick(P)};
   const _fo=feelOpen;feelOpen=function(){_fo();const P=$('#feelP');if(!P||P._qzw)return;P._qzw=1;
-    if(QZW.on&&!QZW.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){QZW.lsp=true;try{LSP_HOOKS.relief('#feelP.qzwP .qzwV',-2);LSP_HOOKS.room(QZW.room={sel:'#feelP.qzwP',lit:'#feelP.qzwP .qzwSw.on,#feelP.qzwP .qzwF .pri',quiet:'#feelP .fh,#feelP .fb>:not(.qzwO):not(.qzwF)',own:true,matte:true})}catch(e){}}
+    if(QZW.on&&!QZW.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){QZW.lsp=true;try{LSP_HOOKS.relief('#feelP.qzwP .qzwV',-2);LSP_HOOKS.relief('#feelP.qzwP input[type=range]',0);/* task QLT 4: sliders are cut out of the grain */LSP_HOOKS.room(QZW.room={sel:'#feelP.qzwP',lit:'#feelP.qzwP .qzwSw.on,#feelP.qzwP .qzwF .pri',quiet:'#feelP .fh,#feelP .fb>:not(.qzwO):not(.qzwF)',own:true,matte:true})}catch(e){}}
     P.addEventListener('click',e=>{if(!QZW.on||FEEL.tab!=='quant')return;const t=e.target.closest('[data-qzt]'),s=e.target.closest('[data-qzs]');
       if(t&&!t.disabled){const k=t.dataset.qzt,O=PQZ.o;O[k]=!O[k];if(!O.st&&!O.en&&!O.ln)O.st=true;pqzSave();if(k!=='rec')pqzPreview();feelDraw()}else if(s)qzwSlot(s.dataset.qzs,e.altKey)});
     P.addEventListener('change',e=>{if(!QZW.on)return;const g=e.target.closest('select[data-qzg]'),m=e.target.closest('select[data-qzm]'),gp=e.target.closest('select[data-qzgp]');
@@ -64565,6 +64565,12 @@ html.tm-light #feelP.qzwP{color:#2a2d36}
 #feelP.qzwP .qzwF .pri kbd{background:rgba(62,207,142,.15);color:#7ff0bd}
 /* task QLT 3: lamp colours for the light engine */
 #feelP.qzwP .qzwSw.on{--lspLamp:rgb(255,90,90)}#feelP.qzwP .qzwF .pri{--lspLamp:rgb(62,207,142)}
+/* task QLT 4 (Ilja, 13 Dec 09:57): darker, closer to black; the grain stays but is fainter, and never inside sliders or small keys */
+#feelP.qzwP{--qw:#060709;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,#0f1013,#0a0b0d 55%,#08090b);border-color:rgba(255,255,255,.1)}
+#feelP.qzwP button{background:linear-gradient(180deg,#1c1e24,#131418)}
+#feelP.qzwP button.on{background:linear-gradient(var(--qa0),var(--qa0)) 50% calc(100% - 2px)/calc(100% - 16px) 1.5px no-repeat,linear-gradient(180deg,color-mix(in srgb,var(--qa0) 9%,#1c1e24),color-mix(in srgb,var(--qa0) 6%,#131418))}
+#feelP.qzwP .lspL .lspF{opacity:.035}
+#feelP .fsl.qzwS input[type=range]{border-radius:8px}
 `;document.head.appendChild(st)}
 /* ===== end task QZW ===== */
 /* ===== task PRZ (Ilja, 13 Dec 2026): pad and key pressure (aftertouch) everywhere.
@@ -64785,6 +64791,10 @@ body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-ex
 /* task QLT 3: the lamps name their colour (their paint is dark now, so the light engine would not see them as lit); rgb() only, the engine reads no hex */
 #pr.ptb>.prbar #prTools>button.on{--lspLamp:rgb(90,169,255)}#pr.ptb>.prbar #prQz.on{--lspLamp:rgb(62,207,142)}#pr.ptb>.prbar #prLock.on{--lspLamp:rgb(245,200,76)}
 #pr.ptb>.prbar #prQz.qltRec:not(.on){border-color:color-mix(in srgb,#ff5a5a 45%,transparent)}#pr.ptb>.prbar #prQz.qltRec:not(.on){--lspLamp:rgb(255,107,107)}
+/* task QLT 4 (Ilja, 13 Dec 09:57): the bar closer to black, its grain fainter; keys a step darker */
+body #pr.ptb>.prbar{--pk1:#22242a;--pk2:#16171b;--pw:#060709;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,#0e0f12,#09090b)}
+#pr.ptb .ptbL{background:#0c0d10}#pr.ptb .ptbR{background:rgba(0,0,0,.4)}
+#pr.ptb>.prbar .lspL .lspF{opacity:.035}
 `;document.head.appendChild(st)}
 /* ===== end task PTB ===== */
 /* ===== task PHM (Ilja, 13 Dec 2026): a short press and a hold are two different things on the Push 1's Repeat, Scales and Quantize buttons.
@@ -65400,13 +65410,13 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
   {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
    /* everything in relief near a lamp, measured once */
-   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL')||(room.quiet&&el.closest(room.quiet)))continue;/* task QLT: a room's quiet part takes no light */const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
+   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
     /* task LSP 24 (Ilja, 9 Dec 01:14): a control hidden or cut off by its clipping parent (a header row that no longer fits, while zooming or
        with an automation lane open) is not lit: its highlight and shadow showed as ghost boxes below the header. Lit only when (almost) whole. */
     {const cv=lspClip(el,r0,fx,cache);if(!cv||cv.w*cv.h<r0.width*r0.height*.97)continue}
    const R0=loc(r0);let near=false;
     for(const L of Ls){const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0);if(Math.hypot(dx,dy)<REACH){near=true;break}}
-    R0.el=el;ALL.push(R0);if(near){R0.H=lspHeight(el);C.push(R0)}}
+    R0.el=el;ALL.push(R0);if(near){R0.H=room.quiet&&el.closest(room.quiet)?0:lspHeight(el);C.push(R0)}/* task QLT 4: a room's quiet part takes no light (height 0: no band, no shadow) but stays cut out of the grain and the light pools */}
    /* the pool of each lamp: wide lamps spread and soften, small ones stay tight; the lamp itself is cut out */
    /* task LSP 6: light shows only where it lands. Every control (and the lamp's whole group) is cut out of the pool, largest first, never two holes over each other */
    let BIG=null;const lspBody=grp=>{if(!grp||!grp.matches(GRP+',.cb'))return null;if(bodies.has(grp))return bodies.get(grp);let e=framed(grp)?grp:null;const r=grp.getBoundingClientRect();
