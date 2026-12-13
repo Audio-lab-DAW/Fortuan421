@@ -84,3 +84,26 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
   The ⤢ button opens the same picture large (`.cpewin`).
 - Known: one voice or solo instrument at a time (chords are not split into notes); note timing moves are not in yet. Pitch edits are made
   before Slice & Rearrange, so sliced pieces carry their corrected notes with them.
+
+## Repair devices and the spectral editor (task CDR, v1.345)
+- Block `tools/edits/cdr/cdr_page.js` + worker functions `tools/edits/cdr/cdr_worker.js` (joined by `cdr_edit.py`, after the CSL block). Off: `UI.cdrX=false`.
+  Test: `python3 tools/ui-tests/taskCDR.py index.html [shot.png]` (port 8807).
+- Data `c.cd.sp = {rp:{click,hum,noise,verb,ess}, edits:[...], n, eab}`. A repair device is `{on, ab, p}`: `on:false` = off, `ab:1` = Before (the clip is heard
+  without it; both renders stay in the cache, so switching is instant after the first time). Processing order is fixed: De-click, De-hum, De-noise, De-reverb, De-ess.
+- Stage `repair` (order 50) and `spectral` (order 55) run in their own worker (`cdrWorker`, own FFT, no page state). One STFT pass (2048, hop 512) does
+  De-noise + De-reverb + De-ess with one real gain per bin for both channels (stereo stays linked; both channels ride in one complex FFT).
+  De-click = second-difference bursts far above their 10 ms surroundings, no longer than Max length, filled by LPC prediction from both sides.
+  De-hum = peaking cuts at 50/60 Hz (Auto: Goertzel 50 vs 60 + harmonics) and harmonics, forward + backward. De-noise: learned print (`p.np`, 64 log points in dB)
+  or auto (12th percentile per bin x 7.8), Sensitivity = over-subtraction, Reduce = floor, Smooth = gain smoothing; `p.dl` = hear only what it removes.
+  De-reverb = late-tail estimate 50 ms back with the Room decay (Lebart style). De-ess = level above Frequency vs Threshold, split band.
+- Spectral edits `{id,on,op:'att'|'erase'|'heal',db,k:'box'|'lasso'|'brush'|'harm',...}`: times in beats of the clip's audio (the gain line's mapping,
+  samples = beats x base.buf.length/base.full), frequencies in Hz (`box` t0 t1 f0 f1, `harm` t0 t1 f n w (semitones), `lasso` pts, `brush` pts rt rf (octaves)).
+  The worker builds a soft mask row per frame and only touches frames around the shapes: the rest of the clip stays sample-identical. Heal = the power just
+  before and after the shape, faded across it. `n` = Detail (1024/2048/4096), `eab` = Before.
+- Window `#cdrWin` (fwin): picture of the frequencies drawn once per render in the worker (`cdrWSpec`, heat colours with the clip colour at .88), axis, bar
+  ruler, wave strip; shapes on a second canvas redrawn only while the pointer edits. Pill under the selection: Heal / Attenuate / Erase / Listen; edits list on
+  the right (eye = on/off, ✕ = delete, drag a shape to move it, Delete key removes the selected one, Esc drops the selection). Opened from the Repair tile
+  ("Spectral editor") or the Spectral device (double-click its picture).
+- Device pictures (220 px, drawn on change from one analysis per clip + trim, `cdrAn`): noise print in coral, before in white, result in the clip colour.
+- Known: the spectral window shows the whole clip (no zoom yet); analysis and Learn noise read the audio before Transpose/Slices; the look follows the
+  design thread's provisional picks (sheet 6) and can change with Ilja's answer.
