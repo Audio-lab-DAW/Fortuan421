@@ -10,3 +10,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.093: Update windows: large faded logo behind, every change since your version listed in full, Updates window simpler with Revert to older version.
 v1.287 Arrangement: no dashed default line next to a clip envelope, the repeat divider is a thin solid line, and one selected repeat shows the selection frame around the whole repeat group (it no longer stops at the seam).
 v1.289 Piano roll top bar redone: six labelled groups (Tools, Grid, Timing, Notes, Create, View), new icons, lit keys through the light engine, values as sunk-in screens. New note sound button (View): turn off the sound of clicking and drawing notes.
+v1.290 Automation editor: switching the range (Whole lane to Clip, bars from playhead ...) undoes the edit outside the new range; picking another clip keeps your unsaved work on the old one, and picking it again (or the back button) brings it back.
