@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.292',BUILD='13 December 2026';
+const VERSION='1.293',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10163,7 +10163,7 @@ prc.addEventListener('pointermove',e=>{
 });
 prc.addEventListener('pointerup',e=>{prevOff();PR.scrub=null;if(pd&&pd.k==='velh'){saveUI();pd=null;return}if(pd&&pd.k==='cc'){pd=null;changed(false);return}
   if(pd&&pd.k==='zoom'){const W=prc.clientWidth;if(Math.abs(pd.x1-pd.x0)<6){{const F=prtO('zoom').f||1.6;zoomPR(pd.out||e.button===2?1/F:F,pd.x0,pd.y0)}/* task PRT: zoom step */}else{const a=bAt(Math.min(pd.x0,pd.x1)),z=bAt(Math.max(pd.x0,pd.x1)),hi=pAt(Math.min(pd.y0,pd.y1)),lo=pAt(Math.max(pd.y0,pd.y1)),gh=prc.clientHeight-VELH-PRUL;PR.ppb=clamp((W-KEYW)/Math.max(.25,z-a),8,1200);PR.x=a;if(prtO('zoom').box!=='time'){PR.rh=clamp(gh/Math.max(3,hi-lo+1),5,40);PR.y=(127-hi)*PR.rh}}clampPR();pd=null;dirty=true;return}
-  if(pd&&pd.k==='rect'&&pd.rc){const m=pd;pd=null;dirty=true;if(!m.mv)pqzMenu(e,m.n);return}/* task PQZ */
+  if(pd&&pd.k==='rect'&&pd.rc){const m=pd;pd=null;dirty=true;if(!m.mv){const o=prClip(),n=m.n;if(o&&n&&!(n.sel&&o.c.notes.filter(q=>q.sel).length>1)){pushUndo();o.c.notes=o.c.notes.filter(q=>q!==n);fitClip(o.c);changed(false)}else pqzMenu(e,n)}return}/* task PRT 2: right-click a note = delete it; on a multi-selection = the notes menu *//* task PQZ */
   if(pd){const o=prClip();
     if(o&&pd.k==='slice'){pushUndo();const n=sliceNotes(o.c,pd.x0,pd.y0,pd.x1,pd.y1,!pd.alt);if(!n)UNDO.pop();else changed(false)}
     else if(o&&pd.k==='move'&&pd.clone&&!pd.moved){pd.n.sel=!pd.n.sel}
