@@ -158,7 +158,7 @@
   },
   {
    "when": "2026-12-13",
-   "why": "task ODK (PR, v1.295): one 6x6 pattern picture, made once, for the woven tray style of the loop dock",
+   "why": "task ODK (PR 474, v1.298): one 6x6 pattern picture, made once, for the woven tray style of the loop dock",
    "diff": {
     "new canvas": 1
    }

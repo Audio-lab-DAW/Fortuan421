@@ -2,7 +2,7 @@
 
 Ilja, 13 Dec 2026: left of the song start = loop dock (clips loop there at real length, later stages), above the top track = shelf for parked sounds, right of the song end = its own grid. Research + picks: project memory loop-dock-shelf.md.
 
-## Stage 1 (v1.295): surfaces only
+## Stage 1 (v1.298): surfaces only
 - Block `task ODK` at the end of the app's main block. Source tools/edits/odk/odk_block.js, put in place by `python3 tools/edits/odk/odk_edit.py index.html <version>` (re-run on a fresh main).
 - `lglGrid` hands over to `odkGrid` (song grid clipped to start..end, then each outside in its style). `odkRuler` draws the loop button and ladder numbers in the ruler strip. `odkVeil` fades the dark veil after the end. `clampV` lets the view scroll left to the dock (`odkLeft`).
 - `UI.odkR`: fade (standard), hatch, dots, bars, cross, none. `UI.odkL`: ladder (standard), beat, weave, hatch, dots, bars, cross, none. `UI.odkX=false` = old look.

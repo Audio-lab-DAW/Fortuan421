@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.297',BUILD='13 December 2026';
+const VERSION='1.298',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -64753,7 +64753,7 @@ window.PHM_HOOKS={page(key,o){if(PHM.B[key]&&o&&typeof o==='object'){PHM.pages[k
     l.querySelector('select').addEventListener('change',e=>{e.stopPropagation();const v=+e.target.value;if(v)UI.p1hold=v;else delete UI.p1hold;saveUIq()})}
   const h=CTL.host&&CTL.host.querySelector('.p1set .p1help');if(h&&!h.dataset.phm){h.dataset.phm=1;h.textContent+=' Repeat, Scales and Quantize: a short press switches them as before; holding one shows its hold page and switches nothing.'}}catch(e){}return r}}
 /* ===== end task PHM ===== */
-/* v1.295 (task ODK, Ilja 13 Dec 2026): the space outside the song gets its own grids. Stage 1 of the loop dock: surfaces only, nothing plays there yet.
+/* v1.298 (task ODK, Ilja 13 Dec 2026): the space outside the song gets its own grids. Stage 1 of the loop dock: surfaces only, nothing plays there yet.
    Right of the song end (UI.odkR): fade (standard: the song grid fades out over 5 bars), hatch, dots, bars (dashed bar lines), cross, none.
    Left of the song start = the loop dock (UI.odkL): ladder (standard: bands that double at 1, 2, 4, 8 bars from the dock's start line, with dotted bar lines),
    beat (beat dots along each row), weave (woven tray), none, and the right-hand styles except fade. The dock's start line sits ODK.bars + 1 bars before the song.
