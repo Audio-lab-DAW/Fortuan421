@@ -36,4 +36,9 @@ with sync_playwright() as p:
     k=R("PRVW.key"); R("dirty=true"); pg.wait_for_timeout(800); assert R("PRVW.key")==k  # no re-render without a change
     pg.select_option('#prvSel','w:in'); pg.wait_for_timeout(300); R("PR.rh=22;dirty=true"); pg.wait_for_timeout(300)
     if SHOT: pg.screenshot(path=SHOT+'/prv-wave-in.png')
+    # task PRV 2: the arrow hides the lane, the floating Velocity button brings it back
+    pg.click('#prvHideB'); pg.wait_for_timeout(200); assert R("UI.prvHide")==True and R("VELH")==0 and pg.is_visible('#prvShowB') and not pg.is_visible('#prvSel')
+    if SHOT: pg.screenshot(path=SHOT+'/prv-hidden.png')
+    pg.click('#prvShowB'); pg.wait_for_timeout(200); assert R("!UI.prvHide")==True and R("VELH")>=32 and pg.is_visible('#prvHideB') and not pg.is_visible('#prvShowB')
+    if SHOT: pg.screenshot(path=SHOT+'/prv-shown.png')
     print(errs); assert not errs; print('PASS')
