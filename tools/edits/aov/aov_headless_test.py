@@ -20,7 +20,7 @@ with sync_playwright() as p:
   pg.wait_for_timeout(1200)
   st=json.loads(ev("JSON.stringify({on:LFAU.on,h:PM1BV.h,lanes:LFAU.lanes,draws:LFAU.draws})"));print(st)
   chk('strip on at a normal Map height',st['on'])
-  print(ev("JSON.stringify({d:LFAU.draws,cw:LFAU.cw,ch:LFAU.ch,vx:LFAU.vx,L:lfAuLanes().length,arrW,ppb:V.ppb})"))
+  print(ev("JSON.stringify({d:LFAU.draws,lanes:LFAU.lanes,dirty:LFAU.dirty,t:performance.now()-LFAU.t,tt:LFAU.t,now:performance.now(),L:lfAuLanes().length})"))
   L=json.loads(ev("JSON.stringify(lfAuLanes().map(q=>({n:q.pts.length,a:q.a,z:q.z,off:q.off,hold:q.hold,col:q.col})))"))
   chk('2 lines (param lane + clip cut envelope)',len(L)==2)
   chk('clip line spans the clip box at the clip position',L[1]['off']==20 and L[1]['a']==20 and L[1]['z']==32)

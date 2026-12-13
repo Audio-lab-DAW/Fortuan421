@@ -40,6 +40,6 @@ function lfAuFrame(now){if(!LFAU.on)return;const cv=document.getElementById('lfA
   if(b>=b0&&b<=b1){const x=Math.round((b-b0)/wb*w)+.5;g.fillStyle='rgba(255,255,255,.55)';g.fillRect(x-.5,0,1,h)}
   if(h>=22){g.font='7px ui-monospace,Menlo,monospace';g.textAlign='left';g.fillStyle='rgba(255,255,255,.4)';g.fillText('AUTOMATION',4,8)}}
 /* the lines' data as one number (dots, bends, shapes, clip positions, loops, on/off): the picture is redrawn only when it changes */
-function lfAuSig(){let h=0;const m=(a,b)=>{h=(h*31+a*1.7+b)%1e9};const o=S.pauto||{};for(const id in o){const p=o[id];if(!p)continue;m(p.length,aqoOff(id)?1:2);for(const q of p)m(q.b,q.v*7+(q.c||0)*3+(q.s?1:0))}
+function lfAuSig(){let h=0;const m=(a,b)=>{h=(h*31+a*1.7+b)%1e9};const o=S.pauto||{};for(const id in o){const p=o[id];if(!p)continue;m(p.length,(aqoOff(id)?1:2)+(PAREG.get(id)?10:0));for(const q of p)m(q.b,q.v*7+(q.c||0)*3+(q.s?1:0))}
   for(const t of S.tracks)for(const c of t.clips||[]){if(!c.env)continue;m(c.start,c.len);for(const k in c.env){const p=c.env[k];if(!p)continue;m(p.length,(c.envOff&&c.envOff[k]?1:2)+(c.envLoop&&c.envLoop[k]||0));for(const q of p)m(q.b,q.v*7+(q.c||0)*3+(q.s?1:0))}}return h}
 {const _o=drawArr;drawArr=function(){if(LFAU.on){const s=lfAuSig();if(s!==LFAU.sg){LFAU.sg=s;LFAU.dirty=true}}return _o.apply(this,arguments)}}
