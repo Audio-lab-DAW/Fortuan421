@@ -16,5 +16,9 @@ Ilja, 13 Dec 2026: left of the song start = loop dock (clips loop there at real 
 - Drags: capture-phase pointer listeners on `#arr`; a song clip dragged above the ruler or left of the rail goes through `odkTake`; a loop or card dropped in the song makes a copy (`odkDrop`).
 - `window.ODK_HOOKS`: shelf, dock, loops, toggle, preview, setShelfH.
 
+## Folded strip and notches (v1.312)
+- `odkStrip` (called from `odkOver`): when the song start is scrolled out, one ring per loop at the left edge (`ODK.FR`, click = `odkToggle`, right-click = `odkLoopMenu`); the running arc is drawn in `odkSweep`. Notches on the rail (`ODK.NR`): lit = the track plays its loop, click = `odkBackT`.
+- Hints show once per session (`ODK.tipS`, `ODK.tipD`).
+
 ## Next
-4 421Thalamus exact start, 5 looping envelopes with own length, 6 into the song (record) + folded strip when the dock is scrolled away + Push, 7 follow actions and press modes.
+4 421Thalamus exact start, 5 looping envelopes with own length, 6 record into the song + Push pads, 7 follow actions and press modes.
