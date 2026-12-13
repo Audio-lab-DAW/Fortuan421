@@ -30,3 +30,4 @@ v1.307 Live value line on automation lanes is now a faint one-pixel hairline acr
 v1.308 Piano roll: the bar and the Quantize window are closer to black with a fainter grain; no grain inside sliders or the Start / End / Length keys.
 v1.309 Performance report: freezes with what you did just before, slow clicks and keys, offline audio renders with who started them, sound problems with times.
 v1.310 Loudness map waits for edits to settle while playing (less background CPU)
+v1.311 Loop dock and shelf, part 2: drag a clip up above the ruler to park it on the shelf (click to listen, drag down to use a copy), drag a clip left past the song start to dock it as a loop at its real length; click a loop to start it on the next bar and again to stop it, a line sweeps through it while it plays. The ruler now sits directly above the first track. Right-click a card, a loop or the shelf for more.

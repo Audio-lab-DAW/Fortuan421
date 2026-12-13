@@ -1,4 +1,4 @@
-/* vVERSION (task ODK, Ilja 13 Dec 2026): the space outside the song gets its own grids. Stage 1 of the loop dock: surfaces only, nothing plays there yet.
+/* vVERSION (task ODK, Ilja 13 Dec 2026): the space outside the song gets its own grids. Stage 1: the surfaces. Stages 2 and 3 are further down (shelf, docked loops).
    Right of the song end (UI.odkR): fade (standard: the song grid fades out over 5 bars), hatch, dots, bars (dashed bar lines), cross, none.
    Left of the song start = the loop dock (UI.odkL): ladder (standard: bands that double at 1, 2, 4, 8 bars from the dock's start line, with dotted bar lines),
    beat (beat dots along each row), weave (woven tray), none, and the right-hand styles except fade. The dock's start line sits ODK.bars + 1 bars before the song.
@@ -36,7 +36,7 @@ function odkFade(g,o,xe,xb,ye,eb){const bl=odkBar(),N=5;for(let i=0;i<N;i++){con
 /* the dark veil after the song end: with Fade out it comes in over the same 5 bars instead of at a hard edge */
 function odkVeil(g,xe){if(!odkOn()||odkR()!=='fade'||odkLite())return'rgba(0,0,0,.42)';const G=g.createLinearGradient(xe,0,xe+5*odkBar()*V.ppb,0);G.addColorStop(0,'rgba(0,0,0,0)');G.addColorStop(1,'rgba(0,0,0,.42)');return G}
 /* called from lglGrid in place of the one grid: song grid between start and end, then each outside in its own style */
-function odkGrid(g,o,w,h){const ye=Math.min(h,AY+TOTH-V.y);if(ye<=AY)return;const eb=Math.max(songEnd(),loopEnd()),xs=X0+(0-V.x)*V.ppb,xe=X0+(eb-V.x)*V.ppb,xl=Math.max(X0,xs),xr=Math.min(w,xe),lite=odkLite(),bl=odkBar();
+function odkGrid(g,o,w,h){odkFit();const ye=Math.min(h,AY+TOTH-V.y);if(ye<=AY)return;const eb=Math.max(songEnd(),loopEnd()),xs=X0+(0-V.x)*V.ppb,xe=X0+(eb-V.x)*V.ppb,xl=Math.max(X0,xs),xr=Math.min(w,xe),lite=odkLite(),bl=odkBar();
   if(xr>xl){g.save();g.beginPath();g.rect(xl,AY,xr-xl,ye-AY);g.clip();o.h=ye-AY;dsA1Bands(g,o);dsA1Lines(g,o);g.restore()}
   if(xe<w){const xa=Math.max(X0,xe),st=lite?'none':odkR();if(st!=='none'){g.save();g.beginPath();g.rect(xa,AY,w-xa,ye-AY);g.clip();if(st==='fade')odkFade(g,o,xe,w,ye,eb);else odkStyle(g,st,o,xa,w,ye,h,eb,bl);g.restore()}}
   if(xs>X0){const xb=Math.min(w,xs),st=lite?'none':odkL(),L=odkStart(),xL=o.x(L),dp=o.dpr,px=v=>Math.round(v*dp)/dp;g.save();g.beginPath();g.rect(X0,AY,xb-X0,ye-AY);g.clip();
@@ -54,16 +54,101 @@ function odkRuler(g,w){ODK.btn=null;if(!odkOn())return;const xs=X0+(0-V.x)*V.ppb
   ODK.btn={x:bx-3,y:y0-2,w:30,h:hh+4};g.fillStyle='rgba(255,255,255,.42)';g.fillRect(Math.round(xL)-1,y0,2,hh);
   if(odkL()==='ladder'&&!odkLite()&&bl*V.ppb>=13){g.font='600 9px Inter,system-ui,sans-serif';g.textAlign='right';g.fillStyle='rgba(255,255,255,.62)';for(const n of[1,2,4,8,16,32]){if(n>ODK.bars)break;const x=X0+(L+n*bl-V.x)*V.ppb;g.fillText(String(n),x-3,y0+hh-3)}g.textAlign='left'}
   g.restore()}
-function odkMenuL(cx,cy){const cur=odkL();openMenu(cx,cy,[{head:'Loop dock grid'}].concat(ODK.L.map(o=>({label:o[1]+(o[0]==='ladder'?' (standard)':''),check:cur===o[0],act:()=>{odkSet('L',o[0])}}))))}
+function odkMenuL(cx,cy){const cur=odkL();openMenu(cx,cy,[{head:'Loop dock'},{label:'Stop all loops',act:()=>{ftF8bStopAll()}},{label:'All tracks back to the song',act:()=>{ftF8bBack()}},{label:'Shelf above the tracks',check:odkShH()>0,act:()=>{odkShSet(odkShH()>0?0:92)}},{head:'Loop dock grid'}].concat(ODK.L.map(o=>({label:o[1]+(o[0]==='ladder'?' (standard)':''),check:cur===o[0],act:()=>{odkSet('L',o[0])}}))))}
 function odkMenuR(cx,cy){const n=(ODK.R.find(o=>o[0]===odkR())||ODK.R[0])[1];return[{head:'Outside the song'},{label:'Grid after the song end: '+n+'\u2026',act:()=>{setTimeout(()=>odkMenuR2(cx,cy),0)}}]}
 function odkMenuR2(cx,cy){const cur=odkR();openMenu(cx,cy,[{head:'Grid after the song end'}].concat(ODK.R.map(o=>({label:o[1]+(o[0]==='fade'?' (standard)':''),check:cur===o[0],act:()=>{odkSet('R',o[0])}}))))}
 function odkPaintSet(){const a=document.getElementById('odkSelR'),b=document.getElementById('odkSelL');if(a)a.value=odkR();if(b)b.value=odkL()}
 /* clicks: the loop button in the ruler, and a right-click on empty dock space, open the dock's own menu */
 arr.addEventListener('pointerdown',e=>{if(!odkOn()||e.button!==0||!ODK.btn)return;const p=arrPt(e),B=ODK.btn;if(p.x>=B.x&&p.x<=B.x+B.w&&p.y>=B.y&&p.y<=B.y+B.h&&p.x>X0){e.preventDefault();e.stopImmediatePropagation();odkMenuL(e.clientX,e.clientY+8)}},true);
-arr.addEventListener('contextmenu',e=>{if(!odkOn())return;const p=arrPt(e),xs=X0+(0-V.x)*V.ppb;if(p.x<=X0||p.x>=xs-2||p.y<AY||p.y>AY+TOTH-V.y)return;let H=null;try{H=arrHit(p.x,p.y)}catch(x){}if(H&&(H.c||H.clip||H.k))return;e.preventDefault();e.stopImmediatePropagation();odkMenuL(e.clientX,e.clientY)},true);
 /* Settings > Editing: one card with both choices */
 {const _b=ST17.build;ST17.build=function(){const r=_b.apply(this,arguments);try{if(!document.getElementById('odkC')){const s=document.getElementById('st17SnapC');if(s){const op=a=>a.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('');
   s.after(ST5.card('odkC','Outside the song','<div class="cprow"><span>Grid after the song end</span><select id="odkSelR" title="How the empty space right of the song end is drawn">'+op(ODK.R)+'</select></div><div class="cprow"><span>Grid in the loop dock</span><select id="odkSelL" title="How the loop dock, left of the song start, is drawn">'+op(ODK.L)+'</select></div>'));odkPaintSet()}}}catch(e){}return r}}
 document.addEventListener('change',e=>{const t=e.target;if(!t)return;if(t.id==='odkSelR')odkSet('R',t.value);else if(t.id==='odkSelL')odkSet('L',t.value)});
 addEventListener('lvmchange',()=>{dirty=true});
-window.ODK_HOOKS={start:odkStart,bar:odkBar,set:odkSet,styles:()=>({R:odkR(),L:odkL()}),menu:odkMenuL};
+/* ---- stage 2 (shelf) and stage 3 (docked loops), Ilja 13 Dec ----
+   Shelf: a ledge above the ruler (UI.odkSh px, 0 = closed; the ruler now sits right above the first track). S.shelf = [{id,x,y,c,tk}]: parked copies of clips,
+   loose cards, never played with the song. Click a card = listen (again = stop). Drag a clip up = park it (it leaves the song). Drag a card down onto a track = a copy
+   lands there (or in the dock, left of the song start). Right-click: listen, remove; on the empty ledge: its height.
+   Docked loops: a clip dragged left of the song start becomes a loop of its track, drawn from the dock's start line at its real length, stacked when a track has several.
+   They are the clip launcher's slot clips (S.ses, task FT-F8): a click starts one on the next launch point and it loops; the track's song clips are silent until the
+   track is handed back (right-click). A white line sweeps across each playing loop (drawn with the playhead, a few rectangles per frame). Drag a loop across the song
+   start = a copy in the song; onto the shelf = a parked copy. CPU: no loop, timer or DOM of its own; the only timers are a listening card's notes. */
+function odkShH(){if(!odkOn())return 0;const v=UI.odkSh;return v==null?92:Math.max(0,Math.min(220,+v||0))}
+function odkShSet(v){UI.odkSh=v===92?undefined:v;try{saveUI()}catch(e){}try{PADH.f=-1}catch(e){}dirty=true}
+function odkCardW(c){return Math.round(Math.max(96,Math.min(210,72+(c.len||4)*5)))}
+function odkTrk(it){return S.tracks.find(t=>t.id===it.tk&&ftF8Fits(t,it.c))||S.tracks.find(t=>(t.kind==='inst'||t.kind==='audio')&&ftF8Fits(t,it.c))||null}
+function odkCopy(c,start){const k=ftF8Copy(c,start);delete k.rg;delete k.rgL;delete k.rgO;delete k.mute;return k}
+function odkName(c,t){return c.name||(t&&t.name)||'Clip'}
+function odkMini(g,c,col,x,y,w,h){g.fillStyle=col;if(c.notes){let lo=127,hi=0;for(const n of c.notes){if(n.p<lo)lo=n.p;if(n.p>hi)hi=n.p}const sp=Math.max(6,hi-lo+1),o=c.off||0;g.beginPath();for(const n of c.notes){const s=n.s-o;if(s<0||s>=c.len)continue;g.rect(x+s/c.len*w,y+(1-(n.p-lo+.5)/sp)*(h-2),Math.max(1.5,Math.min(n.l,c.len-s)/c.len*w-.5),2)}g.fill();return}
+  const B=BUFS.get(c.buf),P=B&&B.peaks;if(!P||!P.length){g.globalAlpha=.4;g.fillRect(x,y+h/2-.5,w,1);g.globalAlpha=1;return}const N=P.length/2,m=y+h/2,spb=60/(S.bpm||120),dur=B.buf.duration||1,a=Math.max(0,(c.off||0)*spb/dur),e=Math.min(1,a+c.len*spb/dur);g.beginPath();
+  for(let i=0;i<w;i+=2){const k=Math.min(N-1,Math.floor((a+(e-a)*i/w)*N)),v=Math.max(Math.abs(P[k*2]),Math.abs(P[k*2+1]))*(h/2-1);g.rect(x+i,m-Math.max(.5,v),1.2,Math.max(1,v*2))}g.fill()}
+function odkCard(g,it,x,y,cw,ch){const c=it.c,t=odkTrk(it),col=t?t.color:'#8a90a0',hot=!!(ODK.pv&&ODK.pv.it===it);g.fillStyle='rgba(0,0,0,.42)';rr(g,x+1,y+3,cw,ch,8);g.fill();g.fillStyle='#1a1f2e';rr(g,x,y,cw,ch,8);g.fill();g.strokeStyle=hot?'#fff':'rgba(255,255,255,.18)';g.lineWidth=hot?1.4:1;g.stroke();
+  g.fillStyle=col;g.beginPath();g.arc(x+10,y+9.5,3,0,6.3);g.fill();g.save();g.beginPath();g.rect(x+17,y,cw-22,16);g.clip();g.fillStyle='#dfe5f3';g.font='600 10px Inter,system-ui,sans-serif';g.textAlign='left';g.fillText(odkName(c,t),x+18,y+13);g.restore();
+  if(ch>=30){g.globalAlpha=.9;try{odkMini(g,c,col,x+6,y+19,cw-12,ch-25)}catch(e){}g.globalAlpha=1}}
+/* drawn after the clips, before the ruler: the ledge, its cards, and whatever is being dragged */
+function odkOver(g,w,h){ODK.SR=[];if(!odkOn())return;const H=odkShH();if(H>=8){const y0=TY-H;g.save();g.beginPath();g.rect(0,y0,w,H);g.clip();const G=g.createLinearGradient(0,y0,0,TY);G.addColorStop(0,'#141826');G.addColorStop(.86,'#11141f');G.addColorStop(1,'#1b2030');g.fillStyle=G;g.fillRect(0,y0,w,H);
+    g.fillStyle='rgba(255,255,255,.14)';g.fillRect(0,TY-5,w,1);g.fillStyle='#232a3d';g.fillRect(0,TY-4,w,4);if(ODK.zone==='shelf'||(ODK.drag&&ODK.drag.k==='loop'&&ODK.drag.moved&&ODK.drag.p&&ODK.drag.p.y<TY)){g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1.5;rr(g,3.5,y0+3.5,w-7,H-11,7);g.stroke()}
+    const ch=Math.max(18,Math.min(58,H-14));for(const it of S.shelf||[]){const cw=odkCardW(it.c),x=Math.max(2,Math.min(w-cw-2,it.x)),y=y0+Math.max(3,Math.min(H-ch-8,it.y));odkCard(g,it,x,y,cw,ch);ODK.SR.push({x,y,w:cw,h:ch,it})}g.restore();if(ODK.pv&&!play.on)dirty=true}
+  const D=ODK.drag;if(D&&D.moved&&D.p&&D.p.y>=TY){const c=D.k==='card'?D.it.c:D.R.c,T=odkTarget(D.p,c);if(T){const y=AY+TRY[T.i]-V.y,th=lgzTh(T.t),x=T.dock?X0+(odkStart()-V.x)*V.ppb:X0+(T.b-V.x)*V.ppb;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.fillStyle=T.ok?'rgba(255,255,255,.12)':'rgba(255,80,80,.14)';g.strokeStyle=T.ok?'#fff':'#ff6b6b';g.lineWidth=1.3;rr(g,x+.5,y+2.5,c.len*V.ppb-1,th-6,4);g.fill();g.stroke();g.restore()}}
+  if(ODK.zone==='dock'&&ODK.zp){const i=trackAt(ODK.zp.y-AY+V.y),t=S.tracks[i];if(t){const y=AY+TRY[i]-V.y,xs=X0+(0-V.x)*V.ppb;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.fillStyle='rgba(255,255,255,.07)';g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=1.3;rr(g,X0+(odkStart()-V.x)*V.ppb+.5,y+2.5,xs-(X0+(odkStart()-V.x)*V.ppb)-3,lgzTh(t)-6,4);g.fill();g.stroke();g.restore()}}}
+function odkTarget(p,c){if(p.y<AY||p.y>AY+TOTH-V.y)return null;const i=trackAt(p.y-AY+V.y),t=S.tracks[i];if(!t||HIDT.has(t))return null;const xs=X0+(0-V.x)*V.ppb,dock=p.x<xs-10,b=dock?0:Math.max(0,gsnSnap(V.x+(p.x-X0)/V.ppb));return{t,i,b,dock,ok:(t.kind==='inst'||t.kind==='audio')&&ftF8Fits(t,c)}}
+/* the docked loops of one track, in scene order */
+function odkSlots(t){const s=S.ses;if(!s||!s.sl||!Array.isArray(s.sc))return[];const r=s.sl[String(t.id)];if(!r)return[];const L=[];for(const sc of s.sc)if(r[sc.id])L.push([sc.id,r[sc.id]]);return L}
+function odkFit(){let m=8;const bl=odkBar(),s=S.ses;if(s&&s.sl)for(const k in s.sl)for(const q in s.sl[k]){const c=s.sl[k][q];if(c)while(m*bl<c.len-1e-6&&m<256)m*=2}ODK.bars=m}
+function odkDock(t,c){const s=ftF8Ses(true);let sc=s.sc.find(x=>!ftF8Slot(t.id,x.id));if(!sc){sc={id:rid(),n:ftF8Name('Dock '+(s.sc.length+1))};s.sc.push(sc)}const k=odkCopy(c,0);ftF8Put(t.id,sc.id,k);return k}
+function odkLoops(g,w,h){ODK.LR=[];if(!odkOn())return;const s=S.ses;if(!s||!s.sl)return;const xs=X0+(0-V.x)*V.ppb;if(xs<=X0)return;const L0=odkStart(),x0=X0+(L0-V.x)*V.ppb;g.save();g.beginPath();g.rect(X0,AY,Math.min(w,xs)-X0,h-AY);g.clip();
+  S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const L=odkSlots(t);if(!L.length)return;const th=lgzTh(t),y=AY+TRY[i]-V.y;if(y>h||y+th<AY)return;const n=L.length,hh=(th-5)/n;
+    L.forEach(([sc,c],k)=>{const gy=y+2+k*hh,gh=Math.max(6,hh-(n>1?2:0)),top=lfClipTop(gh),G={x:x0,y:gy,w:c.len*V.ppb,h:gh,top,by:gy+top,bh:gh-top},st=ftF8bState(t.id,sc),s0=c.start;
+      try{c.start=L0;drawClip(g,t,c,G,w)}catch(e){}c.start=s0;
+      if(st==='play'||st==='stopping'){g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=1.5;rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,4);g.stroke()}
+      else if(st==='queued'){g.setLineDash([5,4]);g.strokeStyle='#fff';g.lineWidth=1.5;rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,4);g.stroke();g.setLineDash([])}
+      else{g.fillStyle='rgba(6,8,14,.4)';g.fillRect(G.x,G.y,G.w,G.h)}
+      ODK.LR.push({x:G.x,y:G.y,w:G.w,h:G.h,t,sc,c})})});g.restore()}
+/* with the playhead: the sweep line of each playing loop, and the line on a listening card */
+function odkSweep(g,w){const P=ODK.pv;if(P&&ODK.SR)for(const r of ODK.SR)if(r.it===P.it){const f=Math.min(1,(performance.now()-P.t0)/Math.max(1,P.dur));g.fillStyle='#fff';g.fillRect(r.x+6+f*(r.w-12),r.y+17,1.3,r.h-21)}
+  const A=ODK.LR;if(!A||!A.length||!play.on||!FTL8B.st.size)return;const b=curDisp();for(const R of A){const z=FTL8B.st.get(String(R.t.id));if(!z||!z.cur||z.cur.k!=='slot'||z.cur.sc!==R.sc)continue;const len=R.c.len,ph=(((b-z.cur.q)%len)+len)%len/len,x=R.x+ph*R.w,xa=Math.max(X0,R.x);if(x<X0||x>w)continue;
+    g.fillStyle='rgba(255,255,255,.07)';g.fillRect(xa,R.y,x-xa,R.h);g.fillStyle='#fff';g.fillRect(x-.75,R.y-1,1.5,R.h+2)}}
+{const _ph=arrPH;arrPH=function(g,w,h){const r=_ph.apply(this,arguments);try{odkSweep(g,w)}catch(e){}return r}}
+FTL8.subs.push(()=>{dirty=true});
+function odkHit(A,p){if(!A)return null;for(let i=A.length-1;i>=0;i--){const r=A[i];if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h)return r}return null}
+function odkHitL(p){const xs=X0+(0-V.x)*V.ppb;if(p.x<=X0||p.x>=xs||p.y<AY)return null;return odkHit(ODK.LR,p)}
+function odkInShelf(p){const H=odkShH();return H>=8&&p.y<TY&&p.y>=TY-H}
+/* listening to a parked clip: audio straight to the output, notes through its track's instrument */
+function odkPvStop(){const P=ODK.pv;if(!P)return;ODK.pv=null;try{if(P.src)P.src.stop()}catch(e){}for(const id of P.tm)clearTimeout(id);for(const v of P.vs)try{v.off()}catch(e){}dirty=true}
+function odkPreview(it){const was=ODK.pv&&ODK.pv.it===it;odkPvStop();if(was)return;const c=it.c,spb=60/(S.bpm||120);ensureCtx();if(ctx.state!=='running')ctx.resume();const P={it,t0:performance.now(),dur:c.len*spb*1000,tm:[],vs:[],src:null};
+  if(c.notes){const t=odkTrk(it);if(!t||t.kind!=='inst'){toast('Add an instrument track to hear this clip.');return}const o=c.off||0;
+    for(const n of c.notes){const s=n.s-o;if(s<0||s>=c.len)continue;P.tm.push(setTimeout(()=>{if(ODK.pv!==P)return;const v=voiceOn(t,n.p,n.v||.8);if(v){P.vs.push(v);P.tm.push(setTimeout(()=>{try{v.off()}catch(e){}},Math.max(30,Math.min(n.l,c.len-s)*spb*1000)))}},s*spb*1000))}}
+  else{const B=BUFS.get(c.buf);if(!B||!B.buf){toast('This sound is not loaded yet.');return}const b=B.buf,s=ctx.createBufferSource(),gn=ctx.createGain(),off=Math.max(0,Math.min(b.duration-.01,(c.off||0)*spb));s.buffer=b;gn.gain.value=.8;s.connect(gn);gn.connect(ctx.destination);P.dur=Math.max(.05,Math.min(c.len*spb,b.duration-off))*1000;s.start(0,off,P.dur/1000);P.src=s}
+  P.tm.push(setTimeout(()=>{if(ODK.pv===P)odkPvStop()},P.dur+80));ODK.pv=P;dirty=true}
+function odkToggle(R){const st=ftF8bState(R.t.id,R.sc);if(st==='play'||st==='queued')ftF8bStopT(R.t.id);else{if(!FTL8B.hint){FTL8B.hint=true;toast('This track now plays its loop instead of its song clips. Right-click the loop to hand the track back to the song.')}ftF8bLaunch(R.t.id,R.sc)}dirty=true}
+function odkBackT(t){ftF8bSet(t.id,{k:'arr'});ftF8bChanged();dirty=true}
+function odkPark(c,t,p){if(!Array.isArray(S.shelf))S.shelf=[];const H=odkShH(),cw=odkCardW(c);S.shelf.push({id:rid(),x:Math.round(Math.max(4,p.x-cw/2)),y:Math.round(Math.max(3,p.y-(TY-H)-20)),c:odkCopy(c,0),tk:t?t.id:null})}
+/* a clip dragged out of the song: onto the shelf (parked, it leaves the song) or into the dock (becomes a loop of the track it was dropped on) */
+function odkTake(id,z,p){let t=null,c=null;for(const q of S.tracks){const k=(q.clips||[]).find(x=>x.id===id);if(k){t=q;c=k;break}}if(!c)return;
+  if(z==='shelf'){if(odkShH()<8)return;pushUndo();t.clips=t.clips.filter(x=>x!==c);odkPark(c,t,p);ftF8Done();toast('Parked on the shelf. Click it to listen, drag it down to use it.');return}
+  let d=S.tracks[trackAt(p.y-AY+V.y)];if(!d||!(d.kind==='inst'||d.kind==='audio')||!ftF8Fits(d,c))d=t;if(!ftF8Fits(d,c)){toast('This clip does not fit this track.');return}
+  pushUndo();t.clips=t.clips.filter(x=>x!==c);odkDock(d,c);odkFit();ftF8Done();toast('Docked as a loop. Click it to start it on the next bar; right-click for more.')}
+function odkDrop(D,p){const c=D.k==='card'?D.it.c:D.R.c;
+  if(D.k==='loop'&&odkInShelf(p)){pushUndo();odkPark(c,D.R.t,p);ftF8Done();return}
+  if(D.k==='card'&&p.y<TY){changed(false);return}
+  const T=odkTarget(p,c);if(!T)return;if(!T.ok){toast('This clip does not fit this track.');return}
+  if(T.dock){if(D.k==='loop'){if(T.t===D.R.t)return;pushUndo();ftF8Put(D.R.t.id,D.R.sc,null);odkDock(T.t,c)}else{pushUndo();odkDock(T.t,c)}odkFit();ftF8Done();return}
+  pushUndo();T.t.clips.push(odkCopy(c,T.b));ftF8Done()}
+arr.addEventListener('pointerdown',e=>{if(!odkOn()||e.button!==0)return;const p=arrPt(e);let k=null;
+  if(odkInShelf(p)){e.preventDefault();e.stopImmediatePropagation();const r=odkHit(ODK.SR,p);if(!r)return;k={k:'card',it:r.it,dx:p.x-r.x,dy:p.y-r.y,x0:p.x,y0:p.y,moved:false,p}}
+  else{const r=odkHitL(p);if(!r)return;e.preventDefault();e.stopImmediatePropagation();k={k:'loop',R:r,x0:p.x,y0:p.y,moved:false,p}}
+  ODK.drag=k;try{arr.setPointerCapture(e.pointerId)}catch(x){}},true);
+arr.addEventListener('pointermove',e=>{const D=ODK.drag;if(D){const p=arrPt(e);if(!D.moved&&Math.hypot(p.x-D.x0,p.y-D.y0)>4){D.moved=true;if(D.k==='card')pushUndo()}if(D.moved){D.p=p;if(D.k==='card'&&p.y<TY){const H=odkShH();D.it.x=Math.round(p.x-D.dx);D.it.y=Math.round(p.y-D.dy-(TY-H))}dirty=true}e.stopImmediatePropagation();return}
+  if(!odkOn())return;if(ad&&ad.k==='move'&&ad.c){const p=arrPt(e),xs=X0+(0-V.x)*V.ppb,z=odkInShelf(p)?'shelf':(p.y>=AY&&p.x>X0&&p.x<xs-10?'dock':null);ODK.zp=p;if(z!==ODK.zone||z==='dock'){ODK.zone=z;dirty=true}}else if(ODK.zone){ODK.zone=null;dirty=true}},true);
+arr.addEventListener('pointerup',e=>{const D=ODK.drag;if(D){ODK.drag=null;e.stopImmediatePropagation();try{arr.releasePointerCapture(e.pointerId)}catch(x){}const p=arrPt(e);if(!D.moved){if(D.k==='card')odkPreview(D.it);else odkToggle(D.R)}else odkDrop(D,p);dirty=true;return}
+  if(ODK.zone&&ad&&ad.k==='move'&&ad.c){const z=ODK.zone,p=arrPt(e),c=ad.c;ODK.zone=null;/* put it back where it came from first, so the ordinary drop changes nothing; then take it out */
+    try{if(ad.t0&&ad.t!==ad.t0&&z==='shelf'){ad.t.clips=ad.t.clips.filter(q=>q!==c);ad.t0.clips.push(c);ad.t=ad.t0}if(ad.s0!=null)c.start=ad.s0}catch(x){}setTimeout(()=>{try{odkTake(c.id,z,p)}catch(x){console.warn('Fortuan dock',x)}},0)}},true);
+arr.addEventListener('pointercancel',()=>{ODK.drag=null;ODK.zone=null},true);
+arr.addEventListener('dblclick',e=>{if(!odkOn())return;const p=arrPt(e);if(odkInShelf(p)||odkHitL(p)){e.preventDefault();e.stopImmediatePropagation()}},true);
+arr.addEventListener('contextmenu',e=>{if(!odkOn())return;const p=arrPt(e),xs=X0+(0-V.x)*V.ppb,eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
+  if(odkInShelf(p)){eat();const r=odkHit(ODK.SR,p);if(r){const it=r.it;openMenu(e.clientX,e.clientY,[{head:odkName(it.c,odkTrk(it))},{label:ODK.pv&&ODK.pv.it===it?'Stop listening':'Listen',act:()=>{odkPreview(it)}},{label:'Remove from the shelf',act:()=>{pushUndo();odkPvStop();S.shelf=(S.shelf||[]).filter(x=>x!==it);ftF8Done()}}])}
+    else{const H=odkShH();openMenu(e.clientX,e.clientY,[{head:'Shelf'}].concat([['Small',60],['Medium',92],['Large',140],['Closed',0]].map(o=>({label:o[0],check:H===o[1],act:()=>{odkShSet(o[1])}}))))}return}
+  const R=odkHitL(p);if(R){eat();const st=ftF8bState(R.t.id,R.sc),on=st==='play'||st==='queued',z=FTL8B.st.has(String(R.t.id));openMenu(e.clientX,e.clientY,[{head:odkName(R.c,R.t)},{label:on?'Stop this loop':'Start this loop',act:()=>{odkToggle(R)}}].concat(z?[{label:'Hand '+R.t.name+' back to the song',act:()=>{odkBackT(R.t)}}]:[],[{label:'Park a copy on the shelf',act:()=>{pushUndo();odkPark(R.c,R.t,{x:X0+40+((S.shelf||[]).length%8)*30,y:TY-odkShH()+24});ftF8Done()}},{label:'Remove from the dock',act:()=>{pushUndo();if(on||z)ftF8bStopT(R.t.id);ftF8Put(R.t.id,R.sc,null);odkFit();ftF8Done()}}]));return}
+  if(p.x<=X0||p.x>=xs-2||p.y<AY||p.y>AY+TOTH-V.y)return;let H=null;try{H=arrHit(p.x,p.y)}catch(x){}if(H&&(H.c||H.clip||H.k))return;eat();odkMenuL(e.clientX,e.clientY)},true);
+window.ODK_HOOKS={start:odkStart,bar:odkBar,set:odkSet,styles:()=>({R:odkR(),L:odkL()}),menu:odkMenuL,shelf:()=>S.shelf||[],shelfH:odkShH,setShelfH:odkShSet,dock:odkDock,loops:odkSlots,toggle:odkToggle,preview:odkPreview};
+/* ===== end task ODK ===== */
