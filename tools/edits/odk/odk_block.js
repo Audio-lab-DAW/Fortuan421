@@ -14,7 +14,10 @@ function odkL(){const v=UI.odkL;return ODK.L.some(o=>o[0]===v)?v:'ladder'}
 function odkBar(){return Math.max(1,barStart(1)-barStart(0))}
 /* the dock's start line, in beats (negative): every loop will start here and run towards the song */
 function odkStart(){return-(ODK.bars+1)*odkBar()}
-function odkLeft(){if(!odkOn())return 0;let m=-odkStart()+odkBar()*.75;for(const it of S.shelf||[])if(it&&it.b!=null)m=Math.max(m,-it.b+odkBar()*.5);return m}
+function odkBase(){return-odkStart()+odkBar()*.75}
+/* the clip dock's width in beats (Ilja 13 Dec): the loop dock's width while it is fairly empty, growing to the left with every parked clip, at most double */
+function odkShW(){const B=odkBase(),bl=odkBar();let sum=0,far=0;for(const it of S.shelf||[])if(it&&it.c){sum+=it.c.len||4;if(it.b!=null)far=Math.max(far,-it.b+bl*.5)}return Math.min(2*B,Math.max(B,far,B+sum-B*.6))}
+function odkLeft(){return odkOn()?odkShW():0}
 function odkLite(){const c=document.body.classList;return c.contains('fxmin')||c.contains('lvm3')}
 function odkSet(side,v){const k=side==='L'?'odkL':'odkR',def=side==='L'?'ladder':'fade';if(!ODK[side].some(o=>o[0]===v))return false;UI[k]=v===def?undefined:v;try{saveUI()}catch(e){}dirty=true;odkPaintSet();return true}
 function odkRows(h){const R=[];S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const th=lgzTh(t),y=AY+TRY[i]-V.y;if(y>h||y+th<AY)return;R.push([y,th])});return R}
@@ -51,7 +54,7 @@ function odkGrid(g,o,w,h){odkFit();const AY0=AY;const ye=Math.min(h,AY+TOTH-V.y)
 function odkAny(){const s=S.ses;if(!s||!s.sl)return false;for(const k in s.sl)for(const q in s.sl[k])if(s.sl[k][q])return true;return false}
 function odkRecDot(g,cx,cy,back){const arm=FTL8C.arm,rec=!!FTL8C.rec;if(back){g.fillStyle='rgba(9,11,18,.9)';rr(g,cx-10,cy-8,20,16,5);g.fill()}g.beginPath();g.arc(cx,cy,4.5,0,6.3);if(arm){g.fillStyle='#ff4d4d';g.fill();if(rec){g.strokeStyle='#fff';g.lineWidth=1.3;g.stroke()}}else{g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=1.3;g.stroke()}ODK.rbtn={x:cx-10,y:cy-9,w:20,h:18}}
 function odkRec(){ODK.recD=!FTL8C.arm;ftF8cArm();dirty=true}
-function odkRuler(g,w){ODK.btn=null;ODK.rbtn=null;if(!odkOn())return;const xs=X0+(0-V.x)*V.ppb;const y0=odkRowY(),hh=RUL/2,cy=y0+hh/2;if(xs<=X0+4){if(odkAny())odkRecDot(g,X0+13,cy,true);return}const L=odkStart(),xL=X0+(L-V.x)*V.ppb,bl=odkBar();g.save();g.beginPath();g.rect(X0,TY,Math.min(w,xs)-X0,y0+hh+1-TY);g.clip();
+function odkRuler(g,w){ODK.btn=null;ODK.rbtn=null;if(!odkOn())return;const xs=X0+(0-V.x)*V.ppb;const y0=odkRowY(),hh=RUL/2,cy=y0+hh/2;if(xs<=X0+4){if(odkAny()&&UI.odkStrip===true)odkRecDot(g,X0+13,cy,true);return}const L=odkStart(),xL=X0+(L-V.x)*V.ppb,bl=odkBar();g.save();g.beginPath();g.rect(X0,TY,Math.min(w,xs)-X0,y0+hh+1-TY);g.clip();
   const bx=xL-26;g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=1.3;g.lineCap='round';g.beginPath();const cx=bx+8,r=3.6;g.moveTo(cx-5,cy);g.arc(cx-5+r,cy,r,Math.PI,Math.PI*1.5);g.lineTo(cx+3,cy-r);g.moveTo(cx+1,cy-r-2);g.lineTo(cx+3,cy-r);g.lineTo(cx+1,cy-r+2);
   g.moveTo(cx+5,cy);g.arc(cx+5-r,cy,r,0,Math.PI*.5);g.lineTo(cx-3,cy+r);g.moveTo(cx-1,cy+r+2);g.lineTo(cx-3,cy+r);g.lineTo(cx-1,cy+r-2);g.moveTo(bx+17,cy-1.5);g.lineTo(bx+19.5,cy+1.5);g.lineTo(bx+22,cy-1.5);g.stroke();
   ODK.btn={x:bx-3,y:y0-2,w:30,h:hh+4};odkRecDot(g,bx-13,cy,false);g.fillStyle='rgba(255,255,255,.42)';g.fillRect(Math.round(xL)-1,y0,2,hh);
@@ -108,7 +111,7 @@ function odkNotch(g,x,y,th,t,lit){const nh=Math.max(8,Math.min(16,th-10)),ny=y+t
 function odkStrip(g,w,h){const s=S.ses;if(!s||!s.sl)return;const xs=X0+(0-V.x)*V.ppb,ye=Math.min(h,AY+TOTH-V.y),rows=[];let mx=0;
   S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const L=odkSlots(t);if(!L.length)return;const th=lgzTh(t),y=AY+TRY[i]-V.y;if(y>h||y+th<AY)return;rows.push([t,L,y,th]);if(L.length>mx)mx=L.length});if(!rows.length)return;
   g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();
-  if(xs>X0+1){if(xs<w)for(const[t,L,y,th]of rows)odkNotch(g,xs,y,th,t,FTL8B.st.has(String(t.id)));g.restore();return}
+  if(xs>X0+1){if(xs<w)for(const[t,L,y,th]of rows)odkNotch(g,xs,y,th,t,FTL8B.st.has(String(t.id)));g.restore();return}if(UI.odkStrip!==true){g.restore();return}/* v1.318 (Ilja 13 Dec): no ring strip that follows the scroll; a new trigger design is coming. UI.odkStrip=true brings it back */
   mx=Math.min(4,mx);const SW=10+mx*24,xr=X0+SW;g.fillStyle='rgba(9,11,18,.86)';g.fillRect(X0,AY,SW,ye-AY);g.fillStyle='rgba(255,255,255,.3)';g.fillRect(xr,AY,1,ye-AY);
   g.font='600 9px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
   for(const[t,L,y,th]of rows){const r=Math.max(5,Math.min(10,th/2-3)),cy=y+th/2;
@@ -119,10 +122,10 @@ function odkStrip(g,w,h){const s=S.ses;if(!s||!s.sl)return;const xs=X0+(0-V.x)*V
     odkNotch(g,xr,y,th,t,FTL8B.st.has(String(t.id)))}
   g.textAlign='left';g.textBaseline='alphabetic';g.restore()}
 /* drawn after the clips, before the ruler: the ledge, its cards, and whatever is being dragged */
-function odkOver(g,w,h){ODK.SR=[];ODK.FR=[];ODK.NR=[];if(!odkOn())return;try{odkStrip(g,w,h)}catch(e){}const xs=X0+(0-V.x)*V.ppb,FT=AY-V.y,yb=Math.min(h,FT-ODK_ROW),xr=Math.min(w,xs-1),L=S.shelf||[];
-  if(xr>X0+4&&yb>AY+2){g.save();g.beginPath();g.rect(X0,AY,xr-X0,yb-AY);g.clip();const D=ODK.drag;
-    if(ODK.zone==='shelf'||(D&&D.moved&&D.p&&(D.k==='loop'||D.k==='card')&&odkInShelf(D.p))){g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1.2;g.setLineDash([5,4]);rr(g,X0+4.5,AY+4.5,xr-X0-9,yb-AY-9,6);g.stroke();g.setLineDash([])}
-    if(!L.length&&yb-AY>=40){g.fillStyle='rgba(255,255,255,.22)';g.font='500 10px Inter,system-ui,sans-serif';g.textAlign='left';g.fillText('Clip dock: drag clips here',X0+12,yb-10)}
+function odkOver(g,w,h){ODK.SR=[];ODK.FR=[];ODK.NR=[];if(!odkOn())return;try{odkStrip(g,w,h)}catch(e){}const xs=X0+(0-V.x)*V.ppb,FT=AY-V.y,yb=Math.min(h,FT-ODK_ROW),xr=Math.min(w,xs-1),L=S.shelf||[],xl=Math.max(X0,X0+(-odkShW()-V.x)*V.ppb);
+  if(xr>xl+4&&yb>AY+2){g.save();g.beginPath();g.rect(xl,AY,xr-xl,yb-AY);g.clip();const D=ODK.drag;
+    if(ODK.zone==='shelf'||(D&&D.moved&&D.p&&(D.k==='loop'||D.k==='card')&&odkInShelf(D.p))){g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1.2;g.setLineDash([5,4]);rr(g,xl+4.5,AY+4.5,xr-xl-9,yb-AY-9,6);g.stroke();g.setLineDash([])}
+    if(!L.length&&yb-AY>=40){g.fillStyle='rgba(255,255,255,.22)';g.font='500 10px Inter,system-ui,sans-serif';g.textAlign='left';g.fillText('Clip dock: drag clips here',xl+12,yb-10)}
     const ch=odkCH();L.forEach((it,i)=>{odkFix(it,i);const x=X0+(it.b-V.x)*V.ppb,cw=Math.max(14,it.c.len*V.ppb),y=FT-it.yo;if(x>xr||x+cw<X0||y>yb||y+ch<AY)return;odkClipLook(g,odkTrk(it),it.c,x,y,cw,ch,it.b);
       if(ODK.pv&&ODK.pv.it===it){g.strokeStyle='#fff';g.lineWidth=1.4;rr(g,x+.7,y+.7,cw-1.4,ch-1.4,4);g.stroke()}ODK.SR.push({x,y,w:cw,h:ch,it})});g.restore();if(ODK.pv&&!play.on)dirty=true}
   const D=ODK.drag;if(D&&D.moved&&D.p&&(D.k==='card'||D.k==='loop')){const c=D.k==='card'?D.it.c:D.R.c,inS=odkInShelf(D.p),T=inS?null:odkTarget(D.p,c);if(T){const y=AY+TRY[T.i]-V.y,th=lgzTh(T.t),x=T.dock?X0+(odkStart()-V.x)*V.ppb:X0+(T.b-V.x)*V.ppb;g.save();g.beginPath();g.rect(X0,AY,w-X0,h-AY);g.clip();g.fillStyle=T.ok?'rgba(255,255,255,.08)':'rgba(255,80,80,.14)';g.strokeStyle=T.ok?'rgba(255,255,255,.55)':'#ff6b6b';g.lineWidth=1.2;g.setLineDash([4,3]);rr(g,x+.5,y+2.5,c.len*V.ppb-1,th-6,4);g.fill();g.stroke();g.setLineDash([]);g.restore()}
@@ -220,7 +223,10 @@ function odkPreview(it){const was=ODK.pv&&ODK.pv.it===it;odkPvStop();if(was)retu
   P.tm.push(setTimeout(()=>{if(ODK.pv===P)odkPvStop()},P.dur+80));ODK.pv=P;dirty=true}
 function odkToggle(R){const st=ftF8bState(R.t.id,R.sc);if(odkPm(R.c)==='re'&&(st==='play'||st==='queued')){odkStartRaw(R);dirty=true;return}if(st==='play'||st==='queued')ftF8bStopT(R.t.id);else{if(!FTL8B.hint){FTL8B.hint=true;if(!ODK.tipD)toast('This track now plays its loop instead of its song clips. Click the notch on the line at the song start to hand it back.')}ftF8bLaunch(R.t.id,R.sc)}dirty=true}
 function odkBackT(t){ftF8bSet(t.id,{k:'arr'});ftF8bChanged();dirty=true}
-function odkPark(c,t,p,dxB){if(!Array.isArray(S.shelf))S.shelf=[];const ch=odkCH(),FT=AY-V.y;let b=V.x+(p.x-X0)/V.ppb-(dxB||0);b=Math.max(-4096,Math.min(b,-c.len));S.shelf.push({id:rid(),b,yo:odkYo(FT-(p.y-ch/2)),c:odkCopy(c,0),tk:t?t.id:null})}
+function odkPark(c,t,p,dxB){if(!Array.isArray(S.shelf))S.shelf=[];const ch=odkCH(),FT=AY-V.y;let b=V.x+(p.x-X0)/V.ppb-(dxB||0);b=Math.max(-2*odkBase()+.001,Math.min(b,-c.len));const q=odkFree(b,odkYo(FT-(p.y-ch/2)),c.len);S.shelf.push({id:rid(),b:q[0],yo:q[1],c:odkCopy(c,0),tk:t?t.id:null})}
+/* a dropped clip never lands on top of another one: it slides left, then up a row (moving one by hand stays free) */
+function odkFree(b,yo,len){const ch=odkCH(),lo=-2*odkBase()+.001,L=S.shelf||[],lo2=odkYo(0),hi=odkYo(1e9),hit=(b,yo)=>L.find(it=>it.b!=null&&b<it.b+it.c.len-1e-6&&b+len>it.b+1e-6&&Math.abs(yo-it.yo)<ch+2),rows=[yo];for(let y=lo2;y<=hi;y+=ch+6)rows.push(y);rows.sort((a,c)=>Math.abs(a-yo)-Math.abs(c-yo));
+  for(const y of rows){let x=Math.min(b,-len);for(let n=0;n<40;n++){const o=hit(x,y);if(!o)return[x,y];x=o.b-len-.25;if(x<lo)break}}return[b,yo]}
 /* a clip dragged out of the song: onto the shelf (parked, it leaves the song) or into the dock (becomes a loop of the track it was dropped on) */
 function odkTake(id,z,p){let t=null,c=null;for(const q of S.tracks){const k=(q.clips||[]).find(x=>x.id===id);if(k){t=q;c=k;break}}if(!c)return;
   if(z==='shelf'){pushUndo();t.clips=t.clips.filter(x=>x!==c);odkPark(c,t,p,ODK.zdx);ftF8Done();if(!ODK.tipS){ODK.tipS=1;toast('Parked in the clip dock. Click it to listen, drag it onto a track to use it.')}return}
@@ -239,7 +245,7 @@ arr.addEventListener('pointerdown',e=>{if(!odkOn()||e.button!==0)return;const p=
     else{const r=odkHitL(p);if(!r)return;e.preventDefault();e.stopImmediatePropagation();k={k:'loop',R:r,dxB:(p.x-r.x)/V.ppb,x0:p.x,y0:p.y,moved:false,p};if(odkPm(r.c)==='hold'){odkStartRaw(r);k.held=true;dirty=true}}}
   ODK.drag=k;try{arr.setPointerCapture(e.pointerId)}catch(x){}},true);
 arr.addEventListener('pointermove',e=>{const D=ODK.drag;if(D&&D.k==='edot'){const p=arrPt(e),R=D.R,P=R.c.env[R.k],i=P.indexOf(D.q),n=odkEnvPt(R,p),sn=e.altKey?0:(V.ppb>=40?.25:V.ppb>=14?.5:1);if(sn)n.b=Math.round(n.b/sn)*sn;D.q.b=Math.max(i>0?P[i-1].b:0,Math.min(i<P.length-1?P[i+1].b:R.L,n.b));D.q.v=n.v;dirty=true;e.stopImmediatePropagation();return}
-  if(D){const p=arrPt(e);if(!D.moved&&Math.hypot(p.x-D.x0,p.y-D.y0)>4){D.moved=true;if(D.k==='card')pushUndo()}if(D.moved){D.p=p;if(D.k==='card'||D.k==='loop')odkEdge(p);if(D.k==='card'){if(odkInShelf(p)&&p.y>=AY){D.it.b=Math.min(V.x+(p.x-X0)/V.ppb-D.dxB,-D.it.c.len);D.it.yo=odkYo(AY-V.y-(p.y-D.dy))}else if(!odkInShelf(p)){D.it.b=D.b0;D.it.yo=D.yo0}/* out of the clip dock it waits at home while its copy is carried */}dirty=true}e.stopImmediatePropagation();return}
+  if(D){const p=arrPt(e);if(!D.moved&&Math.hypot(p.x-D.x0,p.y-D.y0)>4){D.moved=true;if(D.k==='card')pushUndo()}if(D.moved){D.p=p;if(D.k==='card'||D.k==='loop')odkEdge(p);if(D.k==='card'){if(odkInShelf(p)&&p.y>=AY){D.it.b=Math.max(-2*odkBase()+.001,Math.min(V.x+(p.x-X0)/V.ppb-D.dxB,-D.it.c.len));D.it.yo=odkYo(AY-V.y-(p.y-D.dy))}else if(!odkInShelf(p)){D.it.b=D.b0;D.it.yo=D.yo0}/* out of the clip dock it waits at home while its copy is carried */}dirty=true}e.stopImmediatePropagation();return}
   if(!odkOn())return;if(ad&&ad.k==='move'&&ad.c){const p=arrPt(e),xs=X0+(0-V.x)*V.ppb,c=ad.c;odkEdge(p);const z=odkInShelf(p)?'shelf':(p.y>=AY&&p.y>=AY-V.y&&p.x>X0&&p.x<xs-10?'dock':null);ODK.zp=p;ODK.zdx=(ad.b0||0)-(ad.s0||0);if(z!==ODK.zone||z){ODK.zone=z;dirty=true}
     if(z){/* the clip waits at home while its copy is carried under the cursor */try{if(ad.t0&&ad.t!==ad.t0){ad.t.clips=ad.t.clips.filter(q=>q!==c);ad.t0.clips.push(c);ad.t=ad.t0}if(ad.s0!=null)c.start=ad.s0;ad.ghost=null}catch(x){}e.stopImmediatePropagation()}}else if(ODK.zone){ODK.zone=null;dirty=true}},true);
 arr.addEventListener('pointerup',e=>{const D=ODK.drag;if(D){ODK.drag=null;e.stopImmediatePropagation();try{arr.releasePointerCapture(e.pointerId)}catch(x){}const p=arrPt(e);if(D.k==='edot'){odkEnvAfter();return}if(D.k==='hold'||D.held){ftF8bStopT(D.R.t.id);if(D.k==='loop'&&D.moved)odkDrop(D,p);dirty=true;return}if(!D.moved){if(D.k==='card')odkPreview(D.it);else odkToggle(D.R)}else odkDrop(D,p);dirty=true;return}
