@@ -7517,7 +7517,7 @@ function drawLanes(g,w,h){for(let i=0;i<S.tracks.length;i++){const t=S.tracks[i]
     if(k==='+')return;const LI=laneInfo(k),col=LI.col,vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),d=LI.def;g.fillStyle='rgba(255,255,255,.07)';g.fillRect(X0,Math.round(vy(d))+.5,w-X0,1);
     const lfCl=(k,ov)=>{const LI=laneInfo(k),col=LI.col,vy=v=>top+3+tlD(k)+(1-v)*(LH-6-tlD(k)),d=LI.def;for(const c of tlDraw(t,k)){const x0=X0+(c.start-V.x)*V.ppb,x1=x0+c.len*V.ppb;if(x1<X0||x0>w)continue;const pts=(c.env&&c.env[k])||[],off=c.envOff&&c.envOff[k];if(ov&&!pts.length)continue;
       if(!ov){g.fillStyle='rgba(255,255,255,.035)';g.fillRect(x0,top+1,x1-x0,LH-2)}const BX=pts.length?tlBox(c,k):{s:0,e:c.len},bx0=x0+BX.s*V.ppb,bx1=x0+BX.e*V.ppb;g.save();g.beginPath();g.rect(Math.max(Math.min(x0,bx0),X0),top,Math.max(x1,bx1)-Math.max(Math.min(x0,bx0),X0),LH);g.clip();if(ov){/* task AEP: an envelope on a parameter lane knocks the lane's own line back where it plays */g.fillStyle='rgba(8,9,12,.72)';g.fillRect(bx0,top+1,bx1-bx0,LH-2)}
-      g.beginPath();g.moveTo(bx0,vy(envAt(pts,BX.s,d)));envTrace(g,pts,b=>x0+b*V.ppb,vy);g.lineTo(bx1,vy(envAt(pts,BX.e,d)));g.strokeStyle=off?'rgba(255,255,255,.25)':col;g.lineWidth=lfAutoLine();if(!pts.length){g.beginPath();g.setLineDash([3,3]);const yy=vy(envAt(pts,0,d));for(const[ga,gz]of tlGaps(t,k,c.real||c)){g.moveTo(X0+(ga-V.x)*V.ppb,yy);g.lineTo(X0+(gz-V.x)*V.ppb,yy)}g.stroke();g.setLineDash([])}else{g.stroke()}g.setLineDash([]);
+      g.beginPath();g.moveTo(bx0,vy(envAt(pts,BX.s,d)));envTrace(g,pts,b=>x0+b*V.ppb,vy);g.lineTo(bx1,vy(envAt(pts,BX.e,d)));g.strokeStyle=off?'rgba(255,255,255,.25)':col;g.lineWidth=lfAutoLine();if(!pts.length){/* task CEG: the dashed default line only where the whole lane has no envelope; beside an envelope it read as a bug (Ilja, 13 Dec) */const gp=tlLaneP(t,k).length?[]:tlGaps(t,k,c.real||c);if(gp.length){g.beginPath();g.setLineDash([3,3]);const yy=vy(envAt(pts,0,d));for(const[ga,gz]of gp){g.moveTo(X0+(ga-V.x)*V.ppb,yy);g.lineTo(X0+(gz-V.x)*V.ppb,yy)}g.stroke();g.setLineDash([])}}else{g.stroke()}g.setLineDash([]);
       if(pts.length&&!off){g.lineTo(bx1,top+LH);g.lineTo(bx0,top+LH);g.closePath();g.fillStyle=col+'1c';g.fill()}
       g.fillStyle=off?'#777':col;const lfD=lfAutoDot();if(lfD.a>0){g.globalAlpha=lfD.a;for(const q of pts){g.beginPath();g.arc(x0+q.b*V.ppb,vy(q.v),lfD.r,0,7);g.fill()}g.globalAlpha=1;if(!off)envHandles(g,pts,b=>x0+b*V.ppb,vy,col,30)}g.restore()}};if(LI.id){paDrawLane(g,w,top,vy,LI,col);const ek=lfEk(t,k);if(ek){LFAK=ek;try{lfCl(ek,1)}finally{LFAK=null}}}else lfCl(k)})}}
 const ENVCOL={vol:'#ffe08a',pan:'#8fe3ff',cut:'#b583ff',res:'#ff9a8a'};
@@ -8954,7 +8954,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.286',BUILD='13 December 2026';
+const VERSION='1.287',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -62980,9 +62980,10 @@ const crpIsGrp=(t,c)=>!!(c&&c.rg&&crpChain(t,c).length>1);
   if(pl){k.name='';delete k.link}k._crp=e;
   /* X0 is lowered while a later repeat draws, so its sticky left labels (gain tag) sit in the hidden part instead of at the seam */
   const ox=X0,cx=Math.max(G.x,ox);g.save();g.beginPath();g.rect(cx,G.y-3,G.x+G.w-cx,G.h+6);g.clip();let r;if(pl)X0=Math.min(ox,G.x-pl);
+  const gs=e.ch.sel&&!(c.id===selC||SELCS.has(c.id));/* task CEG: one selected repeat selects the look of the whole group, so the frame never stops at a seam */if(gs)SELCS.add(c.id);
   try{r=_d.call(this,g,t,k,Object.assign({},G,{x:G.x-pl,w:G.w+pl+pr}),w);X0=ox;
-    if(pl&&G.h>=8){g.globalAlpha=1;g.strokeStyle='rgba(255,255,255,.26)';g.lineWidth=1;g.setLineDash([2,3]);g.beginPath();g.moveTo(Math.round(G.x)+.5,G.y+2);g.lineTo(Math.round(G.x)+.5,G.y+G.h-2);g.stroke();g.setLineDash([])}}
-  finally{X0=ox;g.restore()}return r}}
+    if(pl&&G.h>=8){g.globalAlpha=1;g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=1;g.beginPath();g.moveTo(Math.round(G.x)+.5,G.y+2);g.lineTo(Math.round(G.x)+.5,G.y+G.h-2);g.stroke()}}
+  finally{X0=ox;if(gs)SELCS.delete(c.id);g.restore()}return r}}
 /* the name strip: the name only on the first repeat, no per-repeat "notes · bars" tag (it is drawn far right, outside the clip) */
 {const _n=dsClipName;dsClipName=function(g,c,G){if(!(c&&c._crp))return _n.apply(this,arguments);if(!c.name)return;const a=[...arguments];a[2]=Object.assign({},G,{w:G.w+1e4});return _n.apply(this,a)}}
 /* the notches: top right (more repeats to the right) and top left (to the left); on a group only at its two ends, shown while any
