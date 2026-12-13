@@ -8954,7 +8954,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.284',BUILD='13 December 2026';
+const VERSION='1.285',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10072,12 +10072,12 @@ function drawPR(){
     const gc=UI.ghostGrey?'#8a8e9c':t2.color;g.fillStyle=gc;g.strokeStyle=gc;g.lineWidth=1;
     for(const n of c2.notes){if(n.s<c2.off||n.s>=c2.off+c2.len)continue;const s=c2.start+n.s-c2.off-c.start+c.off;if(s<c.off||s>=c.off+c.len)continue;const x=KEYW+(s-PR.x)*PR.ppb,y=py(n.p),nw=Math.max(3,n.l*PR.ppb-1);
       if(DQ.on){/* live fix: the Visibility slider scales the ghost outline from 10% (faint) to 100% (clear, with a light fill) */const a=(UI.ghostA==null?.5:UI.ghostA);if(a>.5){g.globalAlpha=(a-.5)*.5;g.fillStyle=UI.ghostGrey?'#ececf1':gc;g.fillRect(x+1.5,y+2.5,Math.max(1,nw-3),Math.max(1,PR.rh-5))}g.globalAlpha=Math.min(1,UI.ghostGrey?a*.6:a);g.strokeStyle=UI.ghostGrey?'#ececf1':gc;g.lineWidth=1;rr(g,x+1.5,y+2.5,Math.max(1,nw-3),Math.max(1,PR.rh-5),2);g.stroke();g.globalAlpha=1}else{const k=(UI.ghostA==null?.5:UI.ghostA)*2/* live fix: the Ghost notes slider (0.1 to 1, default 0.5 = as before) */;g.globalAlpha=Math.min(1,(UI.ghostGrey?.12:.22)*k);g.fillRect(x,y+1,nw,PR.rh-2);g.globalAlpha=Math.min(1,(UI.ghostGrey?.3:.65)*k);g.strokeRect(x+.5,y+1.5,nw-1,PR.rh-3)}}}}g.globalAlpha=1}
-  prvWaveBehind(g,c,t,w,gh);prvLitPrep(c);pqzView(g,c);/* task PRV: wave ghost and quantize ghost sit under the notes */
+  prvWaveBehind(g,c,t,w,gh);prvLitPrep(c,g);pqzView(g,c);/* task PRV: wave ghost and quantize ghost sit under the notes */
   g.font='10px Inter,system-ui,sans-serif';
   for(const n of c.notes){const x=KEYW+(n.s-PR.x)*PR.ppb,y=py(n.p),nw=Math.max(3,n.l*PR.ppb-1);if(x>w||x+nw<KEYW||y>gh||y+PR.rh<PRUL)continue;
     if(n.m){g.strokeStyle=t.color;g.globalAlpha=.6;g.lineWidth=1;g.setLineDash([3,2]);rr(g,x+.5,y+1.5,nw-1,PR.rh-3,2);g.stroke();g.setLineDash([]);g.globalAlpha=1}
     else prvNote(g,n,x,y,nw,t.color,DQ.on);/* task PRV */
-    if(n.sel){rr(g,x,y+1,nw,PR.rh-2,2);g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=2.6;g.stroke();g.strokeStyle=lkT().sel;g.lineWidth=1.4;g.stroke()}
+    if(n.sel){if(PRVL.r)prvGlowNote(g,x,y,nw);else{rr(g,x,y+1,nw,PR.rh-2,2);g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=2.6;g.stroke();g.strokeStyle=lkT().sel;g.lineWidth=1.4;g.stroke()}}/* task PRV 7: selected notes glow */
     if(DQ.on)dsP2Name(g,n,x,y,nw,t.color);else if(nw>26&&PR.rh>=12){g.fillStyle=n.m?t.color:'#0b0b0e';g.fillText(nname(n.p),x+4,y+PR.rh/2+3.5)}if(DQ.on&&!PQZ.vis)dsP1Out(g,DQ,n,x,y,nw)}
   dsP1Labels(g,DQ,w);if(pd&&pd.k==='rect'){g.fillStyle=lkSel(.12);g.strokeStyle=lkT().sel;g.lineWidth=1;const rx=Math.min(pd.x0,pd.x1),ry=Math.min(pd.y0,pd.y1),rw=Math.abs(pd.x1-pd.x0),rh=Math.abs(pd.y1-pd.y0);g.fillRect(rx,ry,rw,rh);g.strokeRect(rx+.5,ry+.5,rw,rh)}
   if(pd&&pd.k==='zoom'){g.strokeStyle='#b583ff';g.fillStyle='rgba(181,131,255,.12)';g.lineWidth=1;g.setLineDash([4,3]);const rx=Math.min(pd.x0,pd.x1),ry=Math.min(pd.y0,pd.y1);g.fillRect(rx,ry,Math.abs(pd.x1-pd.x0),Math.abs(pd.y1-pd.y0));g.strokeRect(rx+.5,ry+.5,Math.abs(pd.x1-pd.x0),Math.abs(pd.y1-pd.y0));g.setLineDash([])}
@@ -10112,7 +10112,7 @@ prc.addEventListener('contextmenu',e=>e.preventDefault());
 prc.addEventListener('pointerdown',e=>{
   const o=prClip();if(!o)return;const{t,c}=o,{x,y,h}=prPt(e),gh=h-VELH;focusArea='pr';prc.setPointerCapture(e.pointerId);
   if(!UI.prvHide&&Math.abs(y-gh)<5){pd={k:'velh',y0:y,v0:VELH};return}
-  if(y>=gh){pushUndo();if((PR.lane||'vel')!=='vel'){const er=e.button===2||e.altKey;pd={k:'cc',er,last:ccEdit(c,x,y,h,er,null)};changed(false);return}pd={k:'vel'};velAt(x,y,h);return}
+  if(y>=gh){pushUndo();if((PR.lane||'vel')!=='vel'){const er=e.button===2||e.altKey;pd={k:'cc',er,last:ccEdit(c,x,y,h,er,null)};changed(false);return}pd={k:'vel'};prvVelSel(c,x,e.shiftKey);velAt(x,y,h);return}
   if(x<KEYW){if(y>PRUL){const p=pAt(y);prevSet(t,[p]);pd={k:'key',p}}return}
   if(y<PRUL)return;
   const b=bAt(x),p=pAt(y),n=hitN(c,b,p),sn=e.altKey?0:PR.snap;
@@ -12957,7 +12957,7 @@ function prvNote(g,n,x,y,nw,col,dq){const m=prvVal('n');if(m==='heat')col=prvHea
 function prvVel(g,c,t,w,h,gh,dq){const m=prvVal('v');if(m==='tabs'&&!dq)return false;const H=VELH-12,T=lkT(),sel=T.sel,s3=T.sel3||'245,200,76',bot=h-4,lit=UI.prvLx!==false&&!orxLite();
   const L=[];for(const n of c.notes){const x=KEYW+(n.s-PR.x)*PR.ppb+1,bw=Math.max(3,n.l*PR.ppb-3);if(x>w||x+bw<KEYW)continue;L.push({n,x,bw,top:Math.round(gh+6+(1-n.v)*H)})}
   const S=L.filter(o=>o.n.sel),U=L.filter(o=>!o.n.sel);S.sort((a,b)=>b.n.v-a.n.v);U.sort((a,b)=>b.n.v-a.n.v);
-  const SC=lit&&S.length&&S.length<=64?S.map(o=>o.x+o.bw/2):null,lt=o=>{if(!SC)return 0;const cx=o.x+o.bw/2;let b=0;for(const sx of SC){const d=Math.abs(cx-sx),k=d<160?1-d/160:0;if(k>b)b=k}return b*b};
+  const SC=lit&&S.length&&S.length<=64?S.map(o=>o.x+o.bw/2):null,lt=o=>{if(!SC)return 0;const cx=o.x+o.bw/2;let b=0;for(const sx of SC){const d=Math.abs(cx-sx),k=d<160?1-d/160:0;if(k>b)b=k}return b};
   g.font='9.5px Inter,system-ui,sans-serif';g.textBaseline='middle';const txt=[],halo=a=>'rgba('+s3+','+a+')';
   const one=(o,sl)=>{const n=o.n,top=o.top,bh=bot-top,a=n.m?.35:1,col=m==='heat'?prvHeat(n.v):sl?sel:t.color,li=sl?0:lt(o);g.globalAlpha=a;
     if(sl&&lit){/* lit: a soft halo in the selection light */if(m==='stems'){g.fillStyle=halo(.08);g.beginPath();g.arc(o.x+.75,top,8,0,7);g.fill();g.fillStyle=halo(.16);g.beginPath();g.arc(o.x+.75,top,5.5,0,7);g.fill()}
@@ -12969,12 +12969,17 @@ function prvVel(g,c,t,w,h,gh,dq){const m=prvVal('v');if(m==='tabs'&&!dq)return f
     else if(m==='heat'){g.globalAlpha=a*.85;g.fillRect(o.x,top,o.bw,bh);if(sl){g.globalAlpha=a;g.strokeStyle=sel;g.lineWidth=1;g.strokeRect(o.x+.5,top+.5,o.bw-1,Math.max(0,bh-1))}}
     else{/* tabs: the look of dsP2Vel */g.globalAlpha=a*(sl?.3:.22+.12*li);g.fillRect(o.x,top,o.bw,bh);g.globalAlpha=a*.8;g.strokeStyle=col;g.lineWidth=1;g.strokeRect(o.x+.5,top+.5,o.bw-1,Math.max(0,bh-1));g.globalAlpha=a;g.fillRect(o.x,top,o.bw,1.5);
       if(o.bw>=30&&bh>=14){const ty=top+8;if(sl||!txt.some(q=>Math.abs(q[0]-o.x)<30&&Math.abs(q[1]-ty)<11)){txt.push([o.x,ty]);g.fillStyle='#ececf1';g.fillText(String(Math.round(n.v*127)),o.x+3,ty)}}}
-    if(li>.02&&m!=='stems'){/* lit by a selected velocity nearby: a faint edge of its light on the top */g.globalAlpha=a*.55*li;g.fillStyle=halo(1);g.fillRect(o.x,top-1,o.bw,1)}};
+    if(li>.02){/* lit by a selected velocity nearby: a tint and a lit top edge (task PRV 6: stronger) */g.fillStyle=halo(1);if(m==='stems'){g.globalAlpha=a*.7*li;g.beginPath();g.arc(o.x+.75,top,3,0,7);g.fill()}else{if(m!=='lines'){g.globalAlpha=a*.14*li;g.fillRect(o.x,top,o.bw,bh)}g.globalAlpha=a*.85*li;g.fillRect(o.x,top-1,o.bw,1.5)}}};
   for(const o of U)one(o,false);for(const o of S)one(o,true);g.globalAlpha=1;g.textBaseline='alphabetic';return true}
 const PRVL={r:null};
-function prvLitPrep(c){PRVL.r=null;if(UI.prvLx===false||orxLite())return;const R=[];for(const n of c.notes){if(!n.sel||n.m)continue;if(R.length>=64){PRVL.r=null;return}R.push([KEYW+(n.s-PR.x)*PR.ppb,py(n.p),Math.max(3,n.l*PR.ppb-1)])}if(R.length)PRVL.r=R}
-function prvLitNote(g,x,y,nw){const D=26;let b=0;for(const[sx,sy,sw] of PRVL.r){const dy=Math.abs(sy-y);if(dy>D+PR.rh)continue;const dx=Math.max(0,sx-(x+nw),x-(sx+sw)),d=Math.hypot(dx,Math.max(0,dy-PR.rh));if(d<D){const k=1-d/D;if(k>b)b=k}}
-  if(b<.05)return;g.globalAlpha=.45*b*b;g.fillStyle='rgba('+(lkT().sel3||'245,200,76')+',1)';g.fillRect(x+1,y+1,Math.max(1,nw-2),1);g.globalAlpha=1}
+function prvGlowNote(g,x,y,nw){/* task PRV 7: lit from inside: brighter body, a light top edge and a lit rim in the selection light, no outline */
+  const B=lfPx(g,x,y+1,nw,PR.rh-2),h=lkT().sel3||'245,200,76';rr(g,B.x,B.y,B.w,B.h,2);g.fillStyle='rgba(255,255,255,.2)';g.fill();
+  g.fillStyle='rgba(255,255,255,.7)';g.fillRect(B.x+2,B.y,Math.max(1,B.w-4),1.5);g.fillStyle='rgba('+h+',.85)';g.fillRect(B.x+2,B.y+B.h-1.5,Math.max(1,B.w-4),1.5)}
+function prvVelSel(c,x,add){let hs=c.notes.filter(n=>Math.abs(KEYW+(n.s-PR.x)*PR.ppb-x)<5);if(!hs.length&&dsAC3())hs=dsP2VelHit(c,x);if(!hs.length||hs.some(n=>n.sel))return;if(!add)c.notes.forEach(q=>q.sel=false);hs.forEach(n=>n.sel=true);dirty=true}
+function prvLitPrep(c,g){PRVL.r=null;if(UI.prvLx===false||orxLite())return;const R=[];for(const n of c.notes){if(!n.sel||n.m)continue;if(R.length>=64){PRVL.r=null;return}R.push([KEYW+(n.s-PR.x)*PR.ppb,py(n.p),Math.max(3,n.l*PR.ppb-1)])}if(!R.length)return;PRVL.r=R;
+  /* task PRV 6: the selected notes are the light: a soft halo under them */const h=lkT().sel3||'245,200,76',ring=(e,a,q)=>{g.fillStyle='rgba('+h+','+a+')';g.beginPath();for(const[x,y,w] of R){if(g.roundRect)g.roundRect(x-e,y+1-e,w+2*e,PR.rh-2+2*e,q);else g.rect(x-e,y+1-e,w+2*e,PR.rh-2+2*e)}g.fill()};ring(9,.035,10);ring(6,.06,8);ring(3.5,.11,6);ring(1.5,.22,4)}
+function prvLitNote(g,x,y,nw){const D=40;let b=0;for(const[sx,sy,sw] of PRVL.r){const dy=Math.abs(sy-y);if(dy>D+PR.rh)continue;const dx=Math.max(0,sx-(x+nw),x-(sx+sw)),d=Math.hypot(dx,Math.max(0,dy-PR.rh));if(d<D){const k=1-d/D;if(k>b)b=k}}
+  if(b<.05)return;const B=lfPx(g,x,y+1,nw,PR.rh-2);g.fillStyle='rgba('+(lkT().sel3||'245,200,76')+',1)';g.globalAlpha=.16*b;rr(g,B.x,B.y,B.w,B.h,2);g.fill();g.globalAlpha=.85*b;g.fillRect(B.x+1,B.y,Math.max(1,B.w-2),1.5);g.globalAlpha=1}
 function prvWaveSig(t,c){let a=0;for(const n of c.notes)a=(a*31+Math.round(n.s*960)*7+n.p*131+Math.round(n.l*960)*3+Math.round(n.v*127)+(n.m?1:0))%2147483647;
   let q=0;const I=t.inst||{};for(const k in I){const v=I[k];if(typeof v==='number')q+=v*(k.length+1);else if(typeof v==='string')q+=v.length*(k.length+3)}
   return c.id+'|'+c.start+'|'+c.off+'|'+c.len+'|'+S.bpm+'|'+a+'|'+q.toFixed(4)+'|'+(t.fx||[]).length}
