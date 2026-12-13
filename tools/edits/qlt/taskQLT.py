@@ -13,8 +13,11 @@ for T,d in (('QZW','qzw'),('PTB','ptb')):
     a='/* ===== task %s (Ilja'%T;i=s.index(a);j=s.index(end+'\n',i)+len(end)+1;s=s[:i]+blk+'\n'+s[j:]
 a="for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;"
 b="for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL')||(room.quiet&&el.closest(room.quiet)))continue;/* task QLT: a room's quiet part takes no light */"
-if b not in s:
-    assert s.count(a)==1;s=s.replace(a,b)
+if b in s:s=s.replace(b,a)  # QLT 1 form: it also took quiet controls out of the grain's cut-outs (grain lay inside sliders and keys)
+c="R0.el=el;ALL.push(R0);if(near){R0.H=lspHeight(el);C.push(R0)}"
+d="R0.el=el;ALL.push(R0);if(near){R0.H=room.quiet&&el.closest(room.quiet)?0:lspHeight(el);C.push(R0)}/* task QLT 4: a room's quiet part takes no light (height 0: no band, no shadow) but stays cut out of the grain and the light pools */"
+if d not in s:
+    assert s.count(c)==1;s=s.replace(c,d)
 if len(sys.argv)>2:
     import re,datetime
     v=sys.argv[2];m=re.search(r"const VERSION='([0-9.]+)',BUILD='[^']*'",s);assert m
