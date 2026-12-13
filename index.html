@@ -7739,6 +7739,7 @@ const TIPS={
  '#prTools [data-tool=move]':'Hand (H)|Drag the empty space to move around. Shift-drag to box-select.',
  '#prTools [data-tool=zoom]':'Zoom (Z)|Click to zoom in, Alt-click to zoom out, or drag a box to zoom straight to that area.',
  '#prTools [data-tool=scrub]':'Listen (Y)|Hold and drag across the notes to hear what is under the cursor, like scratching through the part.',
+ '#prQz':'Quantize (Q)|Pulls notes onto the grid. Click for the settings: grid, strength, swing, and whether starts, ends or lengths move. Q quantizes the selected notes (or all), Shift+Q opens the settings. Right-drag in the notes selects with a box, right-click opens the notes\' menu.',
  '[data-fm=timing]':'Timing|Quantize (snap to grid), quantize halfway, quantize ends, or humanize for a looser feel. Works on the selection, or on all notes.',
  '[data-fm=length]':'Length|Legato, chop, glue, half or double length.',
  '[data-fm=shape]':'Shape|Strum chords, flip pitches, reverse, or move an octave up or down.',
@@ -8950,7 +8951,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.266',BUILD='13 December 2026';
+const VERSION='1.267',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10046,7 +10047,7 @@ function openPR(t,c){
   setTimeout(()=>{const gh=prc.clientHeight-VELH-PRUL;PR.ppb=Math.max(30,(prc.clientWidth-KEYW)/Math.max(4,c.len+1));PR.y=(127-mid)*PR.rh-gh/2;clampPR();dirty=true},230);
   dirty=true;
 }
-function closePR(){prevOff();PR.open=false;const pe=$('#pr');pe.classList.remove('open','full','float');for(const k of['left','top','width','height','right','bottom'])pe.style[k]='';document.body.classList.remove('prfull');prDevShow(false);focusArea='arr';dirty=true}
+function closePR(){try{pqzRestore()}catch(e){}prevOff();PR.open=false;const pe=$('#pr');pe.classList.remove('open','full','float');for(const k of['left','top','width','height','right','bottom'])pe.style[k]='';document.body.classList.remove('prfull');prDevShow(false);focusArea='arr';dirty=true}
 const py=p=>PRUL+(127-p)*PR.rh-PR.y;
 const bAt=x=>PR.x+(x-KEYW)/PR.ppb;
 const pAt=y=>clamp(127-Math.floor((y-PRUL+PR.y)/PR.rh),0,127);
@@ -10110,6 +10111,7 @@ prc.addEventListener('pointerdown',e=>{
   if(x<KEYW){if(y>PRUL){const p=pAt(y);prevSet(t,[p]);pd={k:'key',p}}return}
   if(y<PRUL)return;
   const b=bAt(x),p=pAt(y),n=hitN(c,b,p),sn=e.altKey?0:PR.snap;
+  if(e.button===2&&PR.tool!=='delete'){/* task PQZ: right-drag = box selection, right-click = the notes' menu */pd={k:'rect',x0:x,y0:y,x1:x,y1:y,keep:new Set(e.shiftKey?c.notes.filter(q=>q.sel):[]),rc:1,n};dirty=true;return}
   if(e.button===2||PR.tool==='delete'){pushUndo();if(n)c.notes=c.notes.filter(q=>q!==n);pd={k:'erase'};dirty=true;return}
   if(PR.tool==='slice'){pd={k:'slice',x0:x,y0:y,x1:x,y1:y,alt:e.altKey};dirty=true;return}
   if(PR.tool==='zoom'){pd={k:'zoom',x0:x,y0:y,x1:x,y1:y,out:e.altKey};dirty=true;return}
@@ -10143,7 +10145,7 @@ prc.addEventListener('pointermove',e=>{
   if(pd.k==='erase'){const n=hitN(c,b,p);if(n){c.notes=c.notes.filter(q=>q!==n);dirty=true}return}
   if(pd.k==='mute'){const n=hitN(c,b,p);if(n&&!pd.done.has(n)){n.m=!n.m;pd.done.add(n);dirty=true}return}
   if(pd.k==='slice'){pd.x1=x;pd.y1=y;dirty=true;return}
-  if(pd.k==='rect'){pd.x1=x;pd.y1=y;const a1=Math.min(bAt(pd.x0),b),a2=Math.max(bAt(pd.x0),b),p1=Math.min(pAt(pd.y0),p),p2=Math.max(pAt(pd.y0),p);
+  if(pd.k==='rect'){if(pd.rc&&!pd.mv){if(Math.abs(x-pd.x0)<4&&Math.abs(y-pd.y0)<4)return;pd.mv=1}pd.x1=x;pd.y1=y;const a1=Math.min(bAt(pd.x0),b),a2=Math.max(bAt(pd.x0),b),p1=Math.min(pAt(pd.y0),p),p2=Math.max(pAt(pd.y0),p);
     for(const n of c.notes)n.sel=pd.keep.has(n)||(n.p>=p1&&n.p<=p2&&n.s<a2&&n.s+n.l>a1);dirty=true;return}
   if(pd.k==='paint'){const s=sn?Math.floor(b/sn)*sn:b;if(s>=0&&Math.abs(s-pd.last)>=(sn||PR.len)-1e-6&&!c.notes.some(n=>n.p===pd.p&&Math.abs(n.s-s)<1e-6)){pd.last=s;const m=stamp(c,pd.p,s);prevSet(t,m.map(q=>q.p),m[0].v,true)}dirty=true;return}
   let d=b-pd.b0;if(sn)d=Math.round(d/sn)*sn;
@@ -10155,6 +10157,7 @@ prc.addEventListener('pointermove',e=>{
 });
 prc.addEventListener('pointerup',e=>{prevOff();PR.scrub=null;if(pd&&pd.k==='velh'){saveUI();pd=null;return}if(pd&&pd.k==='cc'){pd=null;changed(false);return}
   if(pd&&pd.k==='zoom'){const W=prc.clientWidth;if(Math.abs(pd.x1-pd.x0)<6){zoomPR(pd.out||e.button===2?1/1.6:1.6,pd.x0,pd.y0)}else{const a=bAt(Math.min(pd.x0,pd.x1)),z=bAt(Math.max(pd.x0,pd.x1)),hi=pAt(Math.min(pd.y0,pd.y1)),lo=pAt(Math.max(pd.y0,pd.y1)),gh=prc.clientHeight-VELH-PRUL;PR.ppb=clamp((W-KEYW)/Math.max(.25,z-a),8,1200);PR.x=a;PR.rh=clamp(gh/Math.max(3,hi-lo+1),5,40);PR.y=(127-hi)*PR.rh}clampPR();pd=null;dirty=true;return}
+  if(pd&&pd.k==='rect'&&pd.rc){const m=pd;pd=null;dirty=true;if(!m.mv)pqzMenu(e,m.n);return}/* task PQZ */
   if(pd){const o=prClip();
     if(o&&pd.k==='slice'){pushUndo();const n=sliceNotes(o.c,pd.x0,pd.y0,pd.x1,pd.y1,!pd.alt);if(!n)UNDO.pop();else changed(false)}
     else if(o&&pd.k==='move'&&pd.clone&&!pd.moved){pd.n.sel=!pd.n.sel}
@@ -10205,6 +10208,7 @@ function prKeys(e,mod){
   if(mod&&k.toLowerCase()==='b'&&sel.length){e.preventDefault();pushUndo();const a=Math.min(...sel.map(n=>n.s)),z=Math.max(...sel.map(n=>n.s+n.l)),q=PR.snap||.25,span=Math.ceil((z-a)/q-1e-6)*q;sel.forEach(n=>{n.sel=false;c.notes.push({...n,s:n.s+span,sel:true})});fitClip(c);changed(false);return true}
   if(sel.length&&(k==='ArrowUp'||k==='ArrowDown')){e.preventDefault();pushUndo();const d=(k==='ArrowUp'?1:-1)*(e.shiftKey?12:1);sel.forEach(n=>n.p=clamp(n.p+d,0,127));preview(o.t,sel[0].p,sel[0].v);changed(false);return true}
   if(sel.length&&(k==='ArrowLeft'||k==='ArrowRight')){e.preventDefault();pushUndo();const d=(k==='ArrowRight'?1:-1)*(PR.snap||.25);sel.forEach(n=>n.s=Math.max(0,n.s+d));fitClip(c);changed(false);return true}
+  if(!mod&&!e.altKey&&k.toLowerCase()==='q'){e.preventDefault();e.shiftKey?pqzOpen():pqzApply();return true}/* task PQZ */
   if(!mod&&!e.shiftKey&&PRKEYS[k.toLowerCase()]&&!(k.toLowerCase()==='c'&&false)){setPRTool(PRKEYS[k.toLowerCase()]);return true}
   if(k==='Escape'){if(sel.length){c.notes.forEach(n=>n.sel=false);dirty=true}else closePR();return true}
   return false;
@@ -12821,7 +12825,8 @@ function feelSl(k,label,min,max,val,unit,ic){return`<label class="fsl"><span>${i
 const FIC={clk:'<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1"/></svg>',vel:'<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13V9M8 13V4M13 13V7"/></svg>',len:'<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h12M2 5v6M14 5v6"/></svg>',dice:'<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="2"/><circle cx="5.5" cy="5.5" r=".8" fill="currentColor"/><circle cx="10.5" cy="10.5" r=".8" fill="currentColor"/><circle cx="8" cy="8" r=".8" fill="currentColor"/></svg>',push:'<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h11M10 5l3 3-3 3"/></svg>'};
 const ROM=['I','II','III','IV','V','VI','VII'];
 function feelDraw(){const P=$('#feelP');if(!P)return;for(const b of P.querySelectorAll('[data-ft]'))b.classList.toggle('on',b.dataset.ft===FEEL.tab);const B=P.querySelector('.fb'),F=feelNotes(),cnt=F?F.ns.length:0,tgt=F?(F.o.c.notes.some(n=>n.sel)?cnt+' selected notes':'all '+cnt+' notes in the clip'):'no clip open';
-  if(FEEL.tab==='groove'){B.innerHTML=`<div class="gpool">${feelGrooves().map((g,i)=>`<button data-fg="${i}" class="${i===FEEL.g?'on':''}">${gSvg(g[2])}<b>${esc(g[0])}</b><small>${g[1]}</small></button>`).join('')}<button data-fa="extract" class="gx"><b>＋ From this clip</b><small>Save its timing and accents as a groove</small></button></div>
+  if(FEEL.tab==='quant'){B.innerHTML=pqzHTML()}
+  else if(FEEL.tab==='groove'){B.innerHTML=`<div class="gpool">${feelGrooves().map((g,i)=>`<button data-fg="${i}" class="${i===FEEL.g?'on':''}">${gSvg(g[2])}<b>${esc(g[0])}</b><small>${g[1]}</small></button>`).join('')}<button data-fa="extract" class="gx"><b>＋ From this clip</b><small>Save its timing and accents as a groove</small></button></div>
     ${feelSl('gt','Timing',0,100,FEEL.amt.t,'%',FIC.clk)}${feelSl('gv','Accents',0,100,FEEL.amt.v,'%',FIC.vel)}${feelSl('gr','Random',0,30,FEEL.amt.r,' ms',FIC.dice)}<div class="fact"><small>Applies to ${tgt}. You hear it while you drag.</small><button data-fa="cancel">Undo preview</button><button class="pri" data-fa="apply">Apply groove</button></div>`}
   else if(FEEL.tab==='human'){const H=FEEL.hum;B.innerHTML=`<div class="hviz" id="hViz"></div>${feelSl('ht','Timing spread',0,40,H.t,' ms',FIC.clk)}${feelSl('hv','Velocity spread',0,50,H.v,'%',FIC.vel)}${feelSl('hl','Length spread',0,40,H.l,'%',FIC.len)}${feelSl('hb','Push / drag',-20,20,H.b,' ms',FIC.push)}
     <label class="chk"><input type="checkbox" data-fs="hp"${H.prot?' checked':''}> Keep notes on the beat tight</label><div class="fact"><small>Applies to ${tgt}.</small><button data-fa="reroll">${FIC.dice} New variation</button><button data-fa="cancel">Undo preview</button><button class="pri" data-fa="apply">Apply humanize</button></div>`;feelHViz()}
@@ -12832,8 +12837,8 @@ function feelDraw(){const P=$('#feelP');if(!P)return;for(const b of P.querySelec
 function feelHViz(){const el=$('#hViz');if(!el)return;const H=FEEL.hum,R=seedRng('h'+H.seed);let s='<svg viewBox="0 0 320 54" width="100%" height="54">';for(let i=0;i<16;i++){const x0=10+i*19065/1000,dx=((R()*2-1)*H.t+H.b)/1000*S.bpm/60/.25*19,vv=.75*(1+(R()*2-1)*H.v/100),k=H.prot&&i%4===0?.25:1;R();s+=`<rect x="${x0}" y="6" width="1" height="42" fill="rgba(255,255,255,.08)"/><rect x="${x0+dx*k}" y="${48-vv*40}" width="7" height="${vv*40}" rx="1.5" fill="${i%4===0?'#4cc9f0':'#b583ff'}" opacity=".85"/>`}el.innerHTML=s+'</svg>'}
 function feelChord(i){const o=prClip();if(!o){toast('Open a clip first.');return}const C=FEEL.ch,sc=SCALES[PR.scale],steps=C.ext==='7'?[0,2,4,6]:C.ext==='sus2'?[0,1,4]:C.ext==='sus4'?[0,3,4]:C.ext==='9'?[0,2,4,8]:[0,2,4];let ps=scStack(PR.root+sc[i]+48+12*C.oct,steps);for(let k=0;k<C.inv;k++){ps.push(ps.shift()+12)}
   const c=o.c,s=clamp(pos-c.start+(c.off||0),c.off||0,(c.off||0)+c.len-PR.len);pushUndo();for(const n of c.notes)n.sel=false;ps.forEach((p,k)=>c.notes.push({p,s:s+k*C.str/1000*S.bpm/60,l:PR.len,v:PR.vel,sel:true}));prevSet(o.t,ps,PR.vel,true);changed(false);dirty=true}
-function feelOpen(){let P=$('#feelP');if(P){feelCancel();P.remove();$('#prFeel').classList.remove('on');return}P=document.createElement('div');P.id='feelP';P.innerHTML=`<div class="fh"><div class="seg"><button data-ft="groove">${FIC.clk} Groove pool</button><button data-ft="human">${FIC.dice} Humanize</button><button data-ft="chords">${FIC.vel} Chords</button></div><button data-fa="x" class="fxx" aria-label="Close">✕</button></div><div class="fb"></div>`;$('#pr').appendChild(P);$('#prFeel').classList.add('on');
-  P.addEventListener('click',e=>{const t=e.target.closest('[data-ft]');if(t){feelCancel();FEEL.tab=t.dataset.ft;UI.feelTab=FEEL.tab;saveUI();feelDraw();return}const g=e.target.closest('[data-fg]');if(g){FEEL.g=+g.dataset.fg;feelGroove();feelDraw();return}
+function feelOpen(){let P=$('#feelP');if(P){feelCancel();pqzRestore();P.remove();$('#prFeel').classList.remove('on');return}P=document.createElement('div');P.id='feelP';P.innerHTML=`<div class="fh"><div class="seg"><button data-ft="quant">${PRICO.snap} Quantize</button><button data-ft="groove">${FIC.clk} Groove pool</button><button data-ft="human">${FIC.dice} Humanize</button><button data-ft="chords">${FIC.vel} Chords</button></div><button data-fa="x" class="fxx" aria-label="Close">✕</button></div><div class="fb"></div>`;$('#pr').appendChild(P);$('#prFeel').classList.add('on');
+  pqzBind(P);P.addEventListener('click',e=>{const t=e.target.closest('[data-ft]');if(t){feelCancel();FEEL.tab=t.dataset.ft;UI.feelTab=FEEL.tab;saveUI();feelDraw();return}const g=e.target.closest('[data-fg]');if(g){FEEL.g=+g.dataset.fg;feelGroove();feelDraw();return}
     const c=e.target.closest('[data-fc]');if(c){feelChord(+c.dataset.fc);return}const x=e.target.closest('[data-fx]');if(x){FEEL.ch.ext=x.dataset.fx;feelDraw();return}const iv=e.target.closest('[data-fi]');if(iv){FEEL.ch.inv=+iv.dataset.fi;feelDraw();return}const oc=e.target.closest('[data-fo]');if(oc){FEEL.ch.oct=clamp(FEEL.ch.oct+(+oc.dataset.fo),-2,2);toast('Chord octave '+(FEEL.ch.oct>0?'+':'')+FEEL.ch.oct);return}
     const a=e.target.closest('[data-fa]');if(!a)return;const k=a.dataset.fa;if(k==='x'){feelOpen();return}if(k==='apply'){if(!FEEL.orig){FEEL.tab==='groove'?feelGroove():feelHuman()}feelCommit();feelDraw()}else if(k==='cancel'){feelCancel();feelDraw()}else if(k==='extract')feelExtract();else if(k==='reroll'){FEEL.hum.seed++;feelHuman();feelHViz()}});
   P.addEventListener('input',e=>{const r=e.target.closest('[data-fs]');if(!r)return;const k=r.dataset.fs,v=r.type==='checkbox'?r.checked:+r.value;const o=r.parentElement.querySelector('output');
@@ -12850,6 +12855,64 @@ const FEELCSS=`#feelP{position:absolute;right:10px;top:44px;z-index:30;width:380
 {const st=document.createElement('style');st.textContent=FEELCSS;document.head.appendChild(st)}
 {const sl=$('#prScaleL');if(sl&&!$('#prLock'))sl.insertAdjacentHTML('afterend','<button id="prLock" class="prsel" title="Scale lock: new and moved notes snap into the key, and chords are built from the scale">🔒</button>');const gh=$('#prGhost');if(gh&&!$('#prFeel'))gh.insertAdjacentHTML('afterend','<button id="prFeel" class="prsel" title="Feel: groove pool, humanize and chords for this clip"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 12c2-6 4-6 6 0s4 6 6 0"/></svg> Feel</button>');
   const lk=$('#prLock');if(lk){lk.classList.toggle('on',PR.lock);lk.onclick=()=>{PR.lock=!PR.lock;UI.prLock=PR.lock;saveUI();lk.classList.toggle('on',PR.lock);toast(PR.lock?(PR.scale==='none'?'Scale lock is on. Pick a scale to use it.':'Scale lock on: notes snap into '+NN[PR.root]+' '+PR.scale+'.'):'Scale lock off.')}}$('#prFeel')&&($('#prFeel').onclick=feelOpen)}
+/* ===== task PQZ (Ilja, 13 Dec 2026): Quantize in the piano roll. One settings object (UI.pqz) used by the Quantize tab of the Feel panel,
+   the Q key and the notes' right-click menu. Works on the selected notes, or on all notes when none is selected. The panel previews live
+   without an undo step; Quantize restores, takes ONE undo step and applies. Nothing runs unless the user acts (no loop, no timer). ===== */
+const PQZ={pv:null,o:Object.assign({g:0,mod:'s',str:100,sw:50,st:true,en:false,ln:false},UI.pqz||{})};
+function pqzGrid(){const O=PQZ.o;return O.g?O.g*(O.mod==='t'?2/3:O.mod==='d'?1.5:1):(PR.snap||.25)}
+function pqzName(){const O=PQZ.o;if(!O.g){const q=PR.snap||.25,f=SNAPS.find(x=>Math.abs(x[1]-q)<1e-6);return f?f[0].replace(' (beat)',''):'1/16'}return'1/'+Math.round(4/O.g)+(O.mod==='t'?' triplet':O.mod==='d'?' dotted':'')}
+function pqzNear(x,g,sw){const off=(sw/50-1)*g;if(off<1e-9)return Math.round(x/g)*g;const m=Math.floor(x/(2*g)+1e-9)*2*g;let best=m,bd=Math.abs(x-m);for(const t of[m+g+off,m+2*g]){const d=Math.abs(x-t);if(d<bd){bd=d;best=t}}return best}
+function pqzTargets(){const o=prClip();if(!o)return null;const sel=o.c.notes.filter(n=>n.sel);return{o,ns:sel.length?sel:o.c.notes,some:sel.length>0}}
+function pqzRestore(){const P=PQZ.pv;if(!P)return;for(const[n,q] of P.m){n.s=q.s;n.l=q.l}PQZ.pv=null;dirty=true}
+function pqzDo(ns){const O=PQZ.o,g=pqzGrid(),k=O.str/100,mn=1/64;for(const n of ns){
+    if(O.st)n.s=Math.max(0,n.s+(pqzNear(n.s,g,O.sw)-n.s)*k);
+    if(O.ln)n.l=Math.max(mn,n.l+(Math.max(g,Math.round(n.l/g)*g)-n.l)*k);
+    if(O.en){const e=n.s+n.l;let t=pqzNear(e,g,O.sw);if(t<=n.s+1e-6)t+=g;n.l=Math.max(mn,n.l+(t-e)*k)}}}
+function pqzPreview(){pqzRestore();const T=pqzTargets();if(!T||!T.ns.length)return;PQZ.pv={m:new Map(T.ns.map(n=>[n,{s:n.s,l:n.l}]))};pqzDo(T.ns);dirty=true}
+function pqzApply(grid){pqzRestore();const T=pqzTargets();if(!T){toast('Open a MIDI clip first.');return}if(!T.ns.length){toast('There are no notes to quantize.');return}
+  const O=PQZ.o,was=[O.g,O.mod];if(grid){O.g=grid[0];O.mod=grid[1]}pushUndo();pqzDo(T.ns);const nm=pqzName();if(grid){O.g=was[0];O.mod=was[1]}fitClip(T.o.c);changed(false);dirty=true;
+  toast('Quantized '+(T.some?T.ns.length+' selected note'+(T.ns.length===1?'':'s'):'all '+T.ns.length+' notes')+' to '+nm+(O.str<100?' at '+O.str+'%':'')+(O.sw>50?', swing '+O.sw+'%':'')+'.');if($('#feelP')&&FEEL.tab==='quant')feelDraw()}
+function pqzStat(T){const g=pqzGrid(),O=PQZ.o;let off=0,far=0;for(const n of T.ns){const q=PQZ.pv&&PQZ.pv.m.get(n),s0=q?q.s:n.s,d=Math.abs(pqzNear(s0,g,O.sw)-s0);if(d>1e-4){off++;far=Math.max(far,d)}}return{off,ms:Math.round(far*60000/S.bpm)}}
+function pqzHTML(){const O=PQZ.o,T=pqzTargets(),cnt=T?T.ns.length:0,tgt=T?(T.some?cnt+' selected note'+(cnt===1?'':'s'):'all '+cnt+' notes in the clip'):'no clip open',st=T&&cnt?pqzStat(T):null;
+  const sl=(k,l,mn,mx,v,ic,tip)=>`<label class="fsl" title="${tip}"><span>${ic}${l}</span><input type="range" data-pq="${k}" min="${mn}" max="${mx}" value="${v}"><output>${v}%</output></label>`,ck=(k,l,tip)=>`<label class="chk" title="${tip}"><input type="checkbox" data-pq="${k}"${O[k]?' checked':''}> ${l}</label>`;
+  return`<div class="seg fsg pqg">${[[0,'Snap'],[1,'1/4'],[.5,'1/8'],[.25,'1/16'],[.125,'1/32'],[.0625,'1/64']].map(([g,l])=>`<button data-pqg="${g}" class="${O.g===g?'on':''}"${g?'':` title="Follows the piano roll's Snap setting (now ${esc(pqzName())})"`}>${l}</button>`).join('')}</div>
+    <div class="seg fsg">${[['s','Straight'],['t','Triplet'],['d','Dotted']].map(([m,l])=>`<button data-pqm="${m}" class="${O.g&&O.mod===m?'on':''}"${O.g?'':' disabled'}>${l}</button>`).join('')}</div>
+    ${sl('str','Strength',0,100,O.str,FIC.push,'100% puts notes exactly on the grid; less moves them only part of the way and keeps some of the feel')}${sl('sw','Swing',50,75,O.sw,FIC.clk,'50% is straight. Higher delays every second grid step; 67% is a triplet shuffle')}
+    <div class="pqck">${ck('st','Starts','Move note starts to the grid; the length stays')}${ck('en','Ends','Move note ends to the grid')}${ck('ln','Lengths','Round note lengths to whole grid steps')}</div>
+    <div class="fact"><small>Applies to ${tgt}${st?' · '+(st.off?st.off+' off the '+esc(pqzName())+' grid, furthest '+st.ms+' ms':'all on the '+esc(pqzName())+' grid'):''}. You see and hear it while you adjust; Q quantizes from anywhere in the piano roll.</small><button data-pq="cancel">Undo preview</button><button class="pri" data-pq="go">Quantize</button></div>`}
+function pqzSave(){UI.pqz={...PQZ.o};saveUI()}
+function pqzBind(P){P.addEventListener('click',e=>{if(e.target.closest('[data-ft],[data-fa="x"]')){pqzRestore();return}
+    const g=e.target.closest('[data-pqg]'),m=e.target.closest('[data-pqm]'),a=e.target.closest('button[data-pq]');
+    if(g){PQZ.o.g=+g.dataset.pqg;pqzSave();pqzPreview();feelDraw()}else if(m){PQZ.o.mod=m.dataset.pqm;pqzSave();pqzPreview();feelDraw()}
+    else if(a){if(a.dataset.pq==='go')pqzApply();else{pqzRestore();feelDraw()}}},true);
+  P.addEventListener('input',e=>{const r=e.target.closest('input[data-pq]');if(!r)return;const k=r.dataset.pq,O=PQZ.o;if(r.type==='checkbox'){O[k]=r.checked;if(!O.st&&!O.en&&!O.ln){O.st=true;const b=P.querySelector('input[data-pq=st]');if(b&&b!==r)b.checked=true;else r.checked=true}}else{O[k]=+r.value;const o=r.parentElement.querySelector('output');if(o)o.textContent=r.value+'%'}pqzPreview()});
+  P.addEventListener('change',e=>{if(e.target.closest('input[data-pq]'))pqzSave()})}
+function pqzOpen(){const P=$('#feelP');if(P&&FEEL.tab==='quant'){feelOpen();return}FEEL.tab='quant';if(P){feelCancel();feelDraw()}else feelOpen()}
+/* the notes' menu: right-click a note (it becomes the selection unless it already is part of it) or the empty grid */
+function pqzMenu(e,n){const o=prClip();if(!o)return;const c=o.c;if(n&&!n.sel){if(!e.shiftKey)c.notes.forEach(q=>q.sel=false);n.sel=true;dirty=true}
+  const sel=c.notes.filter(q=>q.sel),tg=sel.length?sel:c.notes.slice(),N=tg.length,O=PQZ.o;
+  if(!N){openMenu(e.clientX,e.clientY,[{head:'Piano roll'},{label:'Quantize settings…',key:'⇧Q',ic:PRICO.snap,act:pqzOpen}]);return}
+  const ed=f=>()=>{pqzRestore();pushUndo();f();fitClip(c);changed(false);dirty=true},vel=f=>ed(()=>tg.forEach((q,i)=>q.v=clamp(f(q.v,i),.05,1))),tr=d=>ed(()=>{tg.forEach(q=>q.p=clamp(q.p+d,0,127));preview(o.t,tg[0].p,tg[0].v)}),
+    byT=tg.slice().sort((a,b)=>a.s-b.s||a.p-b.p),ix=new Map(byT.map((q,i)=>[q,i])),ramp=up=>ed(()=>tg.forEach(q=>{const f=N>1?ix.get(q)/(N-1):1;q.v=clamp(.3+.7*(up?f:1-f),.05,1)})),
+    muted=tg.every(q=>q.m),avg=tg.reduce((a,q)=>a+q.v,0)/N,g=pqzGrid(),G=[['1/4',1,'s'],['1/8',.5,'s'],['1/16',.25,'s'],['1/32',.125,'s'],['1/8T',.5,'t'],['1/16T',.25,'t']];
+  openMenu(e.clientX,e.clientY,[{head:sel.length?N+' selected note'+(N===1?'':'s'):'All '+N+' notes (none selected)'},
+    {label:'Quantize',sub:pqzName()+' · '+O.str+'%'+(O.sw>50?' · swing '+O.sw+'%':'')+' · '+[O.st&&'starts',O.en&&'ends',O.ln&&'lengths'].filter(Boolean).join(' + '),key:'Q',ic:PRICO.snap,act:()=>pqzApply()},
+    {chips:G.map(([l,gg,m])=>({label:l,tip:'Quantize to '+l+' now (strength and swing from the settings)',act:()=>pqzApply([gg,m])}))},
+    {label:'Quantize settings…',sub:'Grid, strength, swing, starts / ends / lengths',key:'⇧Q',act:pqzOpen},'-',
+    {label:'Velocity',sub:'now '+Math.round(avg*127)+(N>1?' on average':''),ic:FIC.vel,kids:[{head:'Velocity'},{label:'Louder',sub:'+10%',act:vel(v=>v+.1)},{label:'Softer',sub:'−10%',act:vel(v=>v-.1)},{head:'Set to'},{chips:[['32',.25],['64',.5],['96',.75],['127',1]].map(([l,v])=>({label:l,act:vel(()=>v)}))},'-',
+      {label:'Even out',sub:'All get the average velocity',dis:N<2,act:vel(()=>avg)},{label:'Fade in',sub:'Soft to loud over the notes',dis:N<2,act:ramp(true)},{label:'Fade out',sub:'Loud to soft over the notes',dis:N<2,act:ramp(false)}]},
+    {label:'Length',ic:FIC.len,kids:[{head:'Length'},{label:'One grid step',sub:pqzName()+' each',act:ed(()=>tg.forEach(q=>q.l=g))},{label:'Half',act:()=>prTool('half')},{label:'Double',act:()=>prTool('double')},{label:'Legato',sub:'Stretch each note to the next one',act:()=>prTool('legato')},{label:'Quantize ends',sub:'Snap note ends to the grid',act:()=>prTool('qends')}]},
+    {label:'Transpose',ic:PRICO.scale,kids:[{head:'Transpose'},{label:'Semitone up',key:'↑',act:tr(1)},{label:'Semitone down',key:'↓',act:tr(-1)},{label:'Octave up',key:'⇧↑',act:tr(12)},{label:'Octave down',key:'⇧↓',act:tr(-12)}]},
+    {label:'Select',kids:[{head:'Select'},{label:'All notes',key:'⌘A',act:()=>{c.notes.forEach(q=>q.sel=true);dirty=true}},{label:'Same pitch',sub:'Every note on the selected pitches',act:()=>{const ps=new Set(tg.map(q=>q.p));c.notes.forEach(q=>q.sel=ps.has(q.p));dirty=true}},{label:'Invert',act:()=>{c.notes.forEach(q=>q.sel=!q.sel);dirty=true}},{label:'None',key:'Esc',act:()=>{c.notes.forEach(q=>q.sel=false);dirty=true}}]},'-',
+    {label:'Duplicate',key:'⌘B',crow:'dup',act:ed(()=>{const a=Math.min(...tg.map(q=>q.s)),z=Math.max(...tg.map(q=>q.s+q.l)),sp=Math.ceil((z-a)/g-1e-6)*g;c.notes.forEach(q=>q.sel=false);tg.forEach(q=>c.notes.push({...q,s:q.s+sp,sel:true}))})},
+    {label:muted?'Unmute':'Mute',crow:muted?'mute':'spk',crowL:muted?'Unmute':'Mute',act:ed(()=>tg.forEach(q=>{if(muted)delete q.m;else q.m=true}))},
+    {label:'Delete',key:'⌫',danger:1,crow:'del',act:ed(()=>{c.notes=c.notes.filter(q=>!tg.includes(q))})}])}
+{const st=document.createElement('style');st.textContent='body #pr #prQz{flex:none;white-space:nowrap;padding:0 10px 0 9px!important;gap:5px;margin-right:4px}body #pr.prcmp #prQz{padding:0 6px!important;margin-right:0}body #pr.prcmp #prQz span{display:none}#prQz.on{background:#2a3c5e;border-color:#4c8dff;color:#fff}#prQz svg{width:14px;height:14px}'+
+  '#feelP .fh .seg button svg{width:13px;height:13px;flex:none}#feelP .pqg button{padding:0}#feelP .fsg button:disabled{opacity:.35}#feelP .pqck{display:flex;gap:14px}';document.head.appendChild(st);
+  const fl=$('#prFeel');if(fl&&!$('#prQz')){fl.insertAdjacentHTML('beforebegin','<button id="prQz" class="prsel" aria-label="Quantize">'+PRICO.snap+'<span>Quantize</span></button>');$('#prQz').onclick=pqzOpen;fl.onclick=()=>{const P=$('#feelP'),tb=UI.feelTab&&UI.feelTab!=='quant'?UI.feelTab:'groove';if(P&&FEEL.tab==='quant'){pqzRestore();FEEL.tab=tb;feelDraw();return}if(!P&&FEEL.tab==='quant')FEEL.tab=tb;feelOpen()};
+    const _fd=feelDraw;feelDraw=function(){_fd();const b=$('#prQz');if(b)b.classList.toggle('on',!!$('#feelP')&&FEEL.tab==='quant');const f=$('#prFeel');if(f&&$('#feelP'))f.classList.toggle('on',FEEL.tab!=='quant')};
+    const _fo=feelOpen;feelOpen=function(){_fo();if(!$('#feelP')){const b=$('#prQz');if(b)b.classList.remove('on')}}}}
+
 /* ===================== modulators (Bitwig style): LFO, envelope, sidechain follower, step sequencer =====================
    Each track keeps t.mods. A route points a modulator at any parameter (the same ids the automation system uses) with a depth from -100% to +100%.
    The parameter keeps its own base value; modulation is added on top every screen frame and is never written as automation. */
