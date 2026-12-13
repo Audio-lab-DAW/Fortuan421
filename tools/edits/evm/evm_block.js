@@ -27,5 +27,5 @@ function evmMenu(cx,cy,E){const off=!!(E.c.envOff&&E.c.envOff[E.k]),nm=ENVNAME[E
     '-',{label:'Reverse',sub:'Play this envelope backwards.',act:()=>evmRev(E)},
     {label:'Flip upside down',act:()=>evmFlip(E)},
     {label:'Reset to flat',sub:'Back to a straight line at the default value.',act:()=>evmFlat(E)}])}
-addEventListener('contextmenu',e=>{if(e.target!==arr||(RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);const E=evmAt(x,y);if(!E)return;if(tlDotAt(x,y)||tlSegAt(x,y))return;
+addEventListener('contextmenu',e=>{if(e.target!==arr||(RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e);const E=evmAt(x,y);if(!E)return;if(tlDotAt(x,y)||tlSegAt(x,y))return;if(typeof evsCtx==='function'&&evsCtx(e,E))return;
   e.preventDefault();e.stopImmediatePropagation();const key=E.c.id+'|'+E.k;TL.es=new Set([key]);TL.ep.set(key,E.L.id);TL.sel=new Set();dirty=true;evmMenu(e.clientX,e.clientY,E)},true);
