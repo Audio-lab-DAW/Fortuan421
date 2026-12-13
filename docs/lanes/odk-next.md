@@ -10,5 +10,11 @@ Ilja, 13 Dec 2026: left of the song start = loop dock (clips loop there at real 
 - Menus: Grid menu (#bSnap) gets "Grid after the song end"; the loop button at the start line and a right-click on empty dock space open `odkMenuL`. Settings card #odkC after #st17SnapC.
 - CPU: all inside the arrangement redraw; plain in Lightest and Live mode Strong and up.
 
+## Stages 2 and 3: shelf and docked loops
+- Shelf: `S.shelf=[{id,c,x,y,kind}]`, height `UI.odkSh` (92 standard, 0 closed) sits ABOVE the ruler (`TY=K.t+odkShH()`); `odkOver` draws ledge and cards (rects in `ODK.SR`). Click = listen (`odkPreview`), drag down = copy into a track, right-click = menu.
+- Loops: stored in the FT-F8 launcher (`S.ses.sl[track][scene]`), found with `odkSlots(t)`, docked with `odkDock(t,c)` (first free scene or a new "Dock N"). `odkLoops` draws them stacked from the start line at real length (rects in `ODK.LR`); `odkSweep` (inside the `arrPH` pass) draws the sweep line from `FTL8B.st`. Click = `odkToggle` (ftF8bLaunch / ftF8bStopT), `odkBackT` hands the track back to the song.
+- Drags: capture-phase pointer listeners on `#arr`; a song clip dragged above the ruler or left of the rail goes through `odkTake`; a loop or card dropped in the song makes a copy (`odkDrop`).
+- `window.ODK_HOOKS`: shelf, dock, loops, toggle, preview, setShelfH.
+
 ## Next
-2 shelf (ledge with loose cards, B1), 3 loops playing on one start line (web engine, on the FT-F8 launcher: S.ses, ftF8b*), 4 421Thalamus exact start, 5 looping envelopes with own length, 6 into the song + folded strip + Push, 7 follow actions and press modes.
+4 421Thalamus exact start, 5 looping envelopes with own length, 6 into the song (record) + folded strip when the dock is scrolled away + Push, 7 follow actions and press modes.
