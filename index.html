@@ -3241,6 +3241,7 @@ html.xtpicking,html.xtpicking *{cursor:crosshair!important}html.xtpicking [data-
 .bpcard.lite.on{background:linear-gradient(135deg,rgba(76,201,240,.22),rgba(var(--bl3),.16));border-color:#4cc9f0;box-shadow:0 0 18px rgba(76,201,240,.22)}.bpcard.lite.on .bpic{background:#4cc9f0;color:#04121a}
 .bpcard.lite .bpsw input:checked+i{background:#4cc9f0}
 body.lite .fwin,body.lite .sheet,body.lite .pop{box-shadow:0 6px 18px rgba(0,0,0,.5)!important}
+#cdlg.cdn>.sheet{position:fixed!important;margin:0!important;width:min(268px,92vw)!important;padding:10px 12px 8px!important;gap:5px!important}#cdlg.cdn .cdi{width:26px;height:26px;border-radius:8px;margin:0}#cdlg.cdn .cdi svg{width:15px;height:15px}#cdlg.cdn #cdT{font-size:var(--fs3);line-height:18px}#cdlg.cdn #cdP{font-size:var(--fs2);line-height:1.35}#cdlg.cdn .cdb{gap:6px}#cdlg.cdn .cdb button{padding:5px 10px;min-height:0}#cdlg.cdn .cdk{margin-top:2px}
 #cdlg{z-index:9600}.cdw{width:min(440px,92vw);padding:22px 22px 18px;display:grid;gap:8px;justify-items:start;max-height:none!important}
 .cdi{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;background:rgba(var(--bl3),.14);color:#7fb0ff;border:1px solid rgba(var(--bl3),.35);margin-bottom:4px}.cdi svg{width:24px;height:24px}
 
@@ -9095,7 +9096,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.332',BUILD='13 December 2026';
+const VERSION='1.333',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -13624,7 +13625,7 @@ function mxAutoW(){const w=document.getElementById('mixWin');if(!w||w.hidden)ret
 {const _rm2=renderMixer;renderMixer=function(){const x=_rm2.apply(this,arguments);try{mxAutoW()}catch(e){}return x}}
 /* Delete / Backspace on a selected track: instant when it is new and empty, otherwise ask first */
 function trackHasStuff(t){if(t.clips&&t.clips.length)return true;if(t.fx&&t.fx.length)return true;if(t.lanes&&t.lanes.some(l=>l&&((l.pts&&l.pts.length)||(l.clips&&l.clips.length))))return true;const pa=S.pauto&&S.pauto[t.id];if(pa&&Object.values(pa).some(v=>v&&v.length))return true;if(t.mods&&t.mods.length)return true;return false}
-async function trackDelAsk(t){if(!trackHasStuff(t)){delTrack(t);return}const r=await askChoice('Delete this track?',`“${t.name}” has clips, effects or automation on it. Deleting it removes all of that. You can undo with ⌘Z.`,[{label:'Keep it',v:null},{label:'Delete track',v:1,cls:'dng pri'}],'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>');if(r===1)delTrack(t)}
+async function trackDelAsk(t){if(!trackHasStuff(t)){delTrack(t);return}const r=await askChoice('Delete this track?',`“${t.name}” has clips, effects or automation on it. Deleting it removes all of that. You can undo with ⌘Z.`,[{label:'Keep it',v:null},{label:'Delete track',v:1,cls:'dng pri'}],'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',{near:dnrNear(t)});if(r===1)delTrack(t)}
 function lanesToggle(t){t.lanes=t.lanes||[];const cnt=k=>t.clips.reduce((n,c)=>n+((c.env&&c.env[k])?c.env[k].length:0),0),pa=S.pauto&&S.pauto[t.id];
   if(t.lanes.length||t.lanesPA){t.lanesPrev=t.lanes.slice();t.lanes=[];if(typeof paHideAll==='function')paHideAll(t)}else{t.lanes=(t.lanesPrev&&t.lanesPrev.length?t.lanesPrev:ENVK.filter(k=>cnt(k)));if(!t.lanes.length)t.lanes=['+']}
   renderHeaders();changed(false);dirty=true}
@@ -20582,7 +20583,7 @@ function dsAll(root){for(const D of root.querySelectorAll(':scope>.dev.du[data-d
 {const _ph=pinHarvest;pinHarvest=function(){const r=_ph.apply(this,arguments);for(const w of PIN.wins.values()){const pb=w._dev&&w._dev.querySelector(':scope>.dsr>.pinbtn');if(pb&&!pb.classList.contains('on')){pb.classList.add('on');pb.title='Unpin: put this device back in the device panel';pb.setAttribute('aria-label','Unpin');pb.setAttribute('aria-pressed','true')}}return r}}
 /* remove on an instrument: asks, then deletes the track */
 addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-dsrm=inst]');if(!b)return;e.stopImmediatePropagation();e.preventDefault();const t=curT();if(!t||t.kind==='master')return;
-  askChoice('Delete the track “'+t.name+'”?','The instrument is part of its track, so removing it removes the track with its clips and effects. Undo brings it back. To try another instrument instead, use Change.',[{label:'Keep it',v:null},{label:'Delete track',v:1,cls:'dng pri'}],ICDEL).then(ok=>{if(ok&&S.tracks.includes(t))delTrack(t)})},true);
+  askChoice('Delete the track “'+t.name+'”?','The instrument is part of its track, so removing it removes the track with its clips and effects. Undo brings it back. To try another instrument instead, use Change.',[{label:'Keep it',v:null},{label:'Delete track',v:1,cls:'dng pri'}],ICDEL,{near:dnrNear(t)}).then(ok=>{if(ok&&S.tracks.includes(t))delTrack(t)})},true);
 /* ===== v0.196: the devices panel's own tab (show and hide) and overflow cues on its track tabs (task T) =====
    #fxHide becomes a tab of the panel itself: the same fill as the panel and no line under it, so it reads as part of the box below (the track tabs and Master choose what the
    panel shows; this tab folds the panel). The word Devices and a chevron that points where the panel will go. With the panel hidden it is the handle left on the edge.
@@ -39840,9 +39841,14 @@ function uvEfCheck(){if(!uvEwOpen()){UVEF.c=UVEF.t=undefined;return}if(UVEF.c===
 {const _o=openEnvEditor;openEnvEditor=function(){const r=_o.apply(this,arguments);uvEfMark();return r}}
 {const _d=drawArr;drawArr=function(){const r=_d.apply(this,arguments);if(ENVW)setTimeout(()=>{try{uvEfCheck()}catch(e){console.error('task UV EV2',e)}},0);if(UVLK.el&&!UVLK.el.hidden||SELCS.size>1)uvLkPaint();return r}}
 /* ===== end task UV EV2 ===== */
-function askChoice(title,text,btns,icon){return new Promise(res=>{ovOpenerSave();const m=$('#cdlg');$('#cdT').textContent=title;$('#cdP').textContent=text;$('#cdI').innerHTML=icon||'';$('#cdI').hidden=!icon;$('#cdI').classList.toggle('del',/M4 7h16/.test(icon||''));
-  $('#cdB').innerHTML=btns.map((b,i)=>`<button data-i="${i}" class="${b.cls||''}">${esc(b.label)}</button>`).join('');m.hidden=false;if(!m.querySelector('.ovkh'))$('#cdB').insertAdjacentHTML('afterend','<div class="ovkh cdk"></div>');m.querySelector('.cdk').textContent='Esc cancel · ↵ '+((btns.find(b=>/pri/.test(b.cls||''))||btns[0]).label);
-  const done=v=>{m.hidden=true;ovOpenerBack();m.onclick=null;document.removeEventListener('keydown',kd,true);res(v)},kd=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();done(null)}};document.addEventListener('keydown',kd,true);
+/* task DNR: delete-track question sits next to the track just clicked (compact), centred when it was selected a while ago */
+const DNR={id:null,t:0};
+document.addEventListener('pointerdown',e=>{const h=e.target.closest&&e.target.closest('#hdrin .hdr[data-id],#mixWin .mx[data-id]');if(h){DNR.id=h.dataset.id;DNR.t=performance.now()}},true);
+function dnrNear(t){if(!t||DNR.id!==t.id||performance.now()-DNR.t>10000)return null;const el=document.querySelector('#hdrin .hdr[data-id="'+t.id+'"]')||document.querySelector('#mixWin .mx[data-id="'+t.id+'"]');if(!el)return null;const r=el.getBoundingClientRect();return r.width&&r.bottom>0&&r.top<innerHeight?el:null}
+function cdPlace(m,el){const sh=m.querySelector('.sheet');if(!sh)return;const r=el.getBoundingClientRect(),w=sh.offsetWidth,h=sh.offsetHeight,M=8;let x=r.right+M;if(x+w>innerWidth-M)x=r.left-M-w;if(x<M)x=Math.max(M,Math.min(innerWidth-w-M,r.left+(r.width-w)/2));const y=Math.max(M,Math.min(innerHeight-h-M,r.top+r.height/2-h/2));sh.style.left=x+'px';sh.style.top=y+'px'}
+function askChoice(title,text,btns,icon,opt){return new Promise(res=>{ovOpenerSave();const m=$('#cdlg');$('#cdT').textContent=title;$('#cdP').textContent=text;$('#cdI').innerHTML=icon||'';$('#cdI').hidden=!icon;$('#cdI').classList.toggle('del',/M4 7h16/.test(icon||''));
+  $('#cdB').innerHTML=btns.map((b,i)=>`<button data-i="${i}" class="${b.cls||''}">${esc(b.label)}</button>`).join('');m.hidden=false;m.classList.toggle('cdn',!!(opt&&opt.near));if(opt&&opt.near)cdPlace(m,opt.near);if(!m.querySelector('.ovkh'))$('#cdB').insertAdjacentHTML('afterend','<div class="ovkh cdk"></div>');m.querySelector('.cdk').textContent='Esc cancel · ↵ '+((btns.find(b=>/pri/.test(b.cls||''))||btns[0]).label);
+  const done=v=>{m.hidden=true;m.classList.remove('cdn');{const sh=m.querySelector('.sheet');if(sh){sh.style.left=sh.style.top=''}}ovOpenerBack();m.onclick=null;document.removeEventListener('keydown',kd,true);res(v)},kd=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();done(null)}};document.addEventListener('keydown',kd,true);
   m.onclick=e=>{const b=e.target.closest('[data-i]');if(b)done(btns[+b.dataset.i].v);else if(e.target===m)done(null)};setTimeout(()=>{const f=$('#cdB').querySelector('.pri')||$('#cdB button');f&&f.focus()},20)})}
 const ICSAVE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg>',ICDEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
 function savedList(){try{return JSON.parse(localStorage.getItem('audiolab-saved'))||[]}catch(e){return[]}}

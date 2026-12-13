@@ -6,7 +6,7 @@
   "MutationObserver": 59,
   "ResizeObserver": 58,
   "getComputedStyle": 107,
-  "getBoundingClientRect": 473,
+  "getBoundingClientRect": 475,
   "box-shadow": 655,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -168,6 +168,13 @@
    "why": "task SBX: the Sample browser's listening reuses the browser's one decode-only OfflineAudioContext (FTA.oc), created only if the old analysis has not made it yet; nothing renders",
    "diff": {
     "OfflineAudioContext": 1
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "DNR: two one-shot rect reads when the delete-track question opens, not per frame",
+   "diff": {
+    "getBoundingClientRect": 2
    }
   }
  ]
