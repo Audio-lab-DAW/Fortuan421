@@ -16,3 +16,4 @@ v1.292 Arrangement ruler: the loop read-out while you draw a loop is just the fa
 v1.293 Piano roll: right-click a note to delete it (undo brings it back); right-click a note inside a selection of several notes still opens the notes menu.
 v1.295 Arrangement header: the Tracks label and the Auto track zoom button are no longer pushed down and clipped at the top of the track header strip.
 v1.296 Piano roll: the "E6 outside G harmonic minor" texts next to out-of-scale notes are gone (they piled up over each other); hover such a note to read it as a tooltip.
+v1.297 Arrangement: right-click on the loop band now just turns the loop off (no menu); the Skip part feature is switched off for now (kept behind UI.skipX).
