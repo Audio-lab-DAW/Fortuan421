@@ -8957,7 +8957,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.320',BUILD='13 December 2026';
+const VERSION='1.321',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -29348,7 +29348,7 @@ function mdBarF(b){try{if(sigFlat())return b/4;const P=barPos(Math.max(0,b));ret
 function mdRowsY(r0,r1){const a=Math.max(0,Math.min(r0,r1)),z=Math.min(S.tracks.length-1,Math.max(r0,r1));return[AY+(TRY[a]??a*V.th)-V.y,AY+(TRY[z]??z*V.th)-V.y+lgzTh(z)]}
 function mdCalSpan(){if(!mdCalOn()||typeof S!=='object')return null;
   if(typeof ad!=='undefined'&&ad){const k=ad.k;
-    if((k==='move'||k==='res'||k==='resl')&&ad.c&&ad.t&&ad.pushed){const i=S.tracks.indexOf(ad.t);if(i<0)return null;const G=clipGeom(i,ad.c),a=ad.c.start;return{a,b:a+ad.c.len,y0:G.y,y1:G.y+G.h,pos:true}}
+    if((k==='res'||k==='resl')&&ad.c&&ad.t&&ad.pushed){const i=S.tracks.indexOf(ad.t);if(i<0)return null;const G=clipGeom(i,ad.c),a=ad.c.start;return{a,b:a+ad.c.len,y0:G.y,y1:G.y+G.h,pos:true}}
     if(k==='block'||k==='move')return null;/* live fix: no measuring line and read-out while moving clips */
     if(k==='block'&&ad.moved&&ad.items&&ad.items.length){let a=1e9,b=-1e9,r0=1e9,r1=-1;if(typeof SELR!=='undefined'&&SELR&&!ad.rip){a=SELR.b0;b=SELR.b1;r0=SELR.r0;r1=SELR.r1}else for(const it of ad.items){if(!it.c)continue;a=Math.min(a,it.c.start);b=Math.max(b,it.c.start+it.c.len);const ri=S.tracks.indexOf(it.t);if(ri>=0){r0=Math.min(r0,ri);r1=Math.max(r1,ri)}}
       if(ad.rip&&ad.dst!=null&&ad.R){a=ad.dst;b=ad.dst+(ad.R.b1-ad.R.b0);r0=ad.R.r0;r1=ad.R.r1}if(!(b>a)||r1<0)return null;const[y0,y1]=mdRowsY(r0,r1);return{a,b,y0,y1,pos:true}}
@@ -65016,7 +65016,7 @@ window.PHM_HOOKS={page(key,o){if(PHM.B[key]&&o&&typeof o==='object'){PHM.pages[k
     l.querySelector('select').addEventListener('change',e=>{e.stopPropagation();const v=+e.target.value;if(v)UI.p1hold=v;else delete UI.p1hold;saveUIq()})}
   const h=CTL.host&&CTL.host.querySelector('.p1set .p1help');if(h&&!h.dataset.phm){h.dataset.phm=1;h.textContent+=' Repeat, Scales and Quantize: a short press switches them as before; holding one shows its hold page and switches nothing.'}}catch(e){}return r}}
 /* ===== end task PHM ===== */
-/* v1.318 (task ODK, Ilja 13 Dec 2026): the space outside the song gets its own grids. Stage 1: the surfaces. Stages 2 and 3 are further down (shelf, docked loops).
+/* v1.321 (task ODK, Ilja 13 Dec 2026): the space outside the song gets its own grids. Stage 1: the surfaces. Stages 2 and 3 are further down (shelf, docked loops).
    Right of the song end (UI.odkR): fade (standard: the song grid fades out over 5 bars), hatch, dots, bars (dashed bar lines), cross, none.
    Left of the song start = the loop dock (UI.odkL): ladder (standard: bands that double at 1, 2, 4, 8 bars from the dock's start line, with dotted bar lines),
    beat (beat dots along each row), weave (woven tray), none, and the right-hand styles except fade. The dock's start line sits ODK.bars + 1 bars before the song.
@@ -65163,7 +65163,15 @@ function odkLoops(g,w,h){ODK.LR=[];ODK.ER=[];if(!odkOn())return;const s=S.ses;if
       else if(st==='queued'){g.setLineDash([5,4]);g.strokeStyle='#fff';g.lineWidth=1.5;rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,4);g.stroke();g.setLineDash([])}
       else{g.fillStyle='rgba(6,8,14,.4)';g.fillRect(G.x,G.y,G.w,G.h)}
       if(G.w>=90&&G.h>=24){const nt=odkNote(c);if(nt){g.font='600 8px Inter,system-ui,sans-serif';g.textAlign='right';g.fillStyle='rgba(255,255,255,.78)';g.fillText(nt,G.x+G.w-6,G.y+G.h-4);g.textAlign='left'}}
-      ODK.LR.push({x:G.x,y:G.y,w:G.w,h:G.h,t,sc,c});if(eOk)EKs.forEach((ek,j)=>{try{odkEnvStrip(g,t,sc,c,ek,x0,gy+gh+j*eh+1,eh-2,st==='play'||st==='stopping')}catch(e){}})})});g.restore()}
+      try{odkTab(g,G,st)}catch(e){}ODK.LR.push({x:G.x,y:G.y,w:G.w,h:G.h,t,sc,c});if(eOk)EKs.forEach((ek,j)=>{try{odkEnvStrip(g,t,sc,c,ek,x0,gy+gh+j*eh+1,eh-2,st==='play'||st==='stopping')}catch(e){}})})});g.restore()}
+/* the play tab (Ilja 13 Dec, v1.321): a see-through strip on the loop's left edge with a faint play / stop mark, so the loop underneath stays readable.
+   Click it (or the loop) = start / stop. Only a few fills per docked loop inside the arrangement redraw. */
+function odkTabW(G){return Math.max(9,Math.min(14,G.w*.3))}
+function odkTab(g,G,st){const tw=odkTabW(G),on=st==='play'||st==='stopping',q=st==='queued',cy=G.y+G.h/2,cx=G.x+tw/2+.5,r=Math.max(2.5,Math.min(4,G.h/6));
+  g.save();g.beginPath();g.rect(G.x,G.y,tw,G.h);g.clip();g.fillStyle=on?'rgba(255,255,255,.12)':'rgba(0,0,0,.16)';g.fillRect(G.x,G.y,tw,G.h);g.fillStyle='rgba(255,255,255,.10)';g.fillRect(G.x+tw-1,G.y+3,1,G.h-6);
+  g.globalAlpha=on?.85:q?.7:.5;g.fillStyle='#fff';g.strokeStyle='#fff';g.lineWidth=1;
+  if(on)g.fillRect(cx-r*.8,cy-r*.8,r*1.6,r*1.6);else{g.beginPath();g.moveTo(cx-r*.7,cy-r);g.lineTo(cx-r*.7,cy+r);g.lineTo(cx+r,cy);g.closePath();if(q)g.stroke();else g.fill()}
+  g.restore()}
 /* ---- stage 5: looping envelopes with their own length, docked under a loop ----
    A docked loop may carry Volume, Pan, Filter cutoff and Resonance envelopes (c.env[k], dots b = beats, v = 0..1) with their OWN length
    (c.envLoop[k] beats; none = the loop's length). Shorter than the loop: it repeats inside it (1 bar under 4 bars = 4 times). Longer: it runs on
@@ -65231,7 +65239,9 @@ FTL8.subs.push(()=>{dirty=true});
 function odkHit(A,p){if(!A)return null;for(let i=A.length-1;i>=0;i--){const r=A[i];if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h)return r}return null}
 function odkHitL(p){const xs=X0+(0-V.x)*V.ppb;if(p.x<=X0||p.x>=xs||p.y<AY)return null;return odkHit(ODK.LR,p)}
 function odkInShelf(p){if(!odkOn())return false;const xs=X0+(0-V.x)*V.ppb;return p.x>X0&&p.x<xs-4&&p.y>=TY&&p.y<AY-V.y-2}/* the clip dock: left of the song start, above the first track (the ruler row there scrolls it into view) */
-function odkEdge(p){const xs=X0+(0-V.x)*V.ppb;if(p.x>X0&&p.x<xs&&p.y<AY+6){const top=odkTopLim();if(V.y>top){V.y=Math.max(top,V.y-12);dirty=true}}}/* dragging into the ruler above the dock scrolls the clip dock into view */
+/* a song clip lifted above the first track (anywhere, also over the song) is carried under the cursor and lands in the clip dock */
+function odkUp(p){return odkOn()&&p.x>X0&&p.y>=TY&&p.y<AY-V.y-2}
+function odkEdge(p){if(p.x>X0&&p.y<AY+6){const top=odkTopLim();if(V.y>top){V.y=Math.max(top,V.y-12);dirty=true}}}/* dragging into the ruler above the dock scrolls the clip dock into view */
 /* listening to a parked clip: audio straight to the output, notes through its track's instrument */
 function odkPvStop(){const P=ODK.pv;if(!P)return;ODK.pv=null;try{if(P.src)P.src.stop()}catch(e){}for(const id of P.tm)clearTimeout(id);for(const v of P.vs)try{v.off()}catch(e){}dirty=true}
 function odkPreview(it){const was=ODK.pv&&ODK.pv.it===it;odkPvStop();if(was)return;const c=it.c,spb=60/(S.bpm||120);ensureCtx();if(ctx.state!=='running')ctx.resume();const P={it,t0:performance.now(),dur:c.len*spb*1000,tm:[],vs:[],src:null};
@@ -65264,7 +65274,7 @@ arr.addEventListener('pointerdown',e=>{if(!odkOn()||e.button!==0)return;const p=
   ODK.drag=k;try{arr.setPointerCapture(e.pointerId)}catch(x){}},true);
 arr.addEventListener('pointermove',e=>{const D=ODK.drag;if(D&&D.k==='edot'){const p=arrPt(e),R=D.R,P=R.c.env[R.k],i=P.indexOf(D.q),n=odkEnvPt(R,p),sn=e.altKey?0:(V.ppb>=40?.25:V.ppb>=14?.5:1);if(sn)n.b=Math.round(n.b/sn)*sn;D.q.b=Math.max(i>0?P[i-1].b:0,Math.min(i<P.length-1?P[i+1].b:R.L,n.b));D.q.v=n.v;dirty=true;e.stopImmediatePropagation();return}
   if(D){const p=arrPt(e);if(!D.moved&&Math.hypot(p.x-D.x0,p.y-D.y0)>4){D.moved=true;if(D.k==='card')pushUndo()}if(D.moved){D.p=p;if(D.k==='card'||D.k==='loop')odkEdge(p);if(D.k==='card'){if(odkInShelf(p)&&p.y>=AY){D.it.b=Math.max(-2*odkBase()+.001,Math.min(V.x+(p.x-X0)/V.ppb-D.dxB,-D.it.c.len));D.it.yo=odkYo(AY-V.y-(p.y-D.dy))}else if(!odkInShelf(p)){D.it.b=D.b0;D.it.yo=D.yo0}/* out of the clip dock it waits at home while its copy is carried */}dirty=true}e.stopImmediatePropagation();return}
-  if(!odkOn())return;if(ad&&ad.k==='move'&&ad.c){const p=arrPt(e),xs=X0+(0-V.x)*V.ppb,c=ad.c;odkEdge(p);const z=odkInShelf(p)?'shelf':(p.y>=AY&&p.y>=AY-V.y&&p.x>X0&&p.x<xs-10?'dock':null);ODK.zp=p;ODK.zdx=(ad.b0||0)-(ad.s0||0);if(z!==ODK.zone||z){ODK.zone=z;dirty=true}
+  if(!odkOn())return;if(ad&&ad.k==='move'&&ad.c){const p=arrPt(e),xs=X0+(0-V.x)*V.ppb,c=ad.c;odkEdge(p);const z=odkUp(p)?'shelf':(p.y>=AY&&p.y>=AY-V.y&&p.x>X0&&p.x<xs-10?'dock':null);ODK.zp=p;ODK.zdx=(ad.b0||0)-(ad.s0||0);if(z!==ODK.zone||z){ODK.zone=z;dirty=true}
     if(z){/* the clip waits at home while its copy is carried under the cursor */try{if(ad.t0&&ad.t!==ad.t0){ad.t.clips=ad.t.clips.filter(q=>q!==c);ad.t0.clips.push(c);ad.t=ad.t0}if(ad.s0!=null)c.start=ad.s0;ad.ghost=null}catch(x){}e.stopImmediatePropagation()}}else if(ODK.zone){ODK.zone=null;dirty=true}},true);
 arr.addEventListener('pointerup',e=>{const D=ODK.drag;if(D){ODK.drag=null;e.stopImmediatePropagation();try{arr.releasePointerCapture(e.pointerId)}catch(x){}const p=arrPt(e);if(D.k==='edot'){odkEnvAfter();return}if(D.k==='hold'||D.held){ftF8bStopT(D.R.t.id);if(D.k==='loop'&&D.moved)odkDrop(D,p);dirty=true;return}if(!D.moved){if(D.k==='card')odkPreview(D.it);else odkToggle(D.R)}else odkDrop(D,p);dirty=true;return}
   if(ODK.zone&&ad&&ad.k==='move'&&ad.c){const z=ODK.zone,p=arrPt(e),c=ad.c;ODK.zone=null;/* put it back where it came from first, so the ordinary drop changes nothing; then take it out */
