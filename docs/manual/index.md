@@ -53,6 +53,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Transient Shaper](transient-shaper.md) — Level-independent attack and sustain shaper with 3-band split and detector focus, up to 5 ms look-ahead, parallel Mix, Soft clip, live scrolling display, and `ONE HIT` preview.
 - [Tuner](tuner.md) — Zero-latency chromatic and stringed-instrument pitch meter (`50–1500 Hz`) with colour-coded `±50` cents gauge, scrolling `PITCH HISTORY`, adjustable `A4 reference` (`400–480 Hz`), `Transpose`, 8 open-string tunings, `Hold last note`, and 13 presets.
 - [Vector Delay](vector-delay.md) — Zero-latency particle-driven multi-tap stereo delay (up to 16 independent delay lines) with `Forces` and `Flow` physics, beat-synced `Emitter`, 5-source vector modulation (`Time`, `Pitch` with 11 scales, `Pan`, `Gain`, `Filter`), `Glide`, `Recycle`, `Reverse`, draggable range/emitter canvas, and 16 presets.
+- [Voice](voice.md) — All-in-one vocal processor with live pitch correction (`Hard` to `400 ms`), 9 character voices (`Man`, `Woman`, `Child`, `Giant`, `Robot`), stereo `Doubler`, up to 8-voice harmony `Choir`, Melodyne-style per-note pitch/drift/vibrato/formant/level `Editor`, one-click Pop vocal chains, local `AI voice` conversion (desktop app), and 23 presets.
 - [Vocoder](vocoder.md) — Channel vocoder (`4–32` bands, `90 Hz–12 kHz`) with built-in 4-waveform chord synth (11 voicings), `Noise carrier`, `Sibilance`, `Formant shift`, `Band width`, live band bars & 6-octave carrier keyboard, and 18 presets.
 
 ## MIDI effects
