@@ -24,3 +24,4 @@ v1.329 Audio clips: right-click > Edit audio has Strip silence (threshold, minim
 v1.330 Audio Clip device: select an audio clip and the dock shows its own device (Gain, Transpose, Fine, Formant, Reverse, Polarity, Mono, Swap, fade shapes, warp mode, Spread over many clips), rendered once so playback costs nothing.
 v1.331 Waveforms: the 6 dB and 2 s scale bars on clips are off now (a switch in Settings brings them back).
 v1.332 Transpose and Formant on audio clips: a DC offset in the audio no longer throws off the pitch.
+v1.333 Delete track question: smaller and it appears next to the track you just clicked (centred if you were already working in it).
