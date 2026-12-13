@@ -172,7 +172,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
     std::ifstream f(path); if (!f) { err = "cannot read " + path; return false; }
     std::stringstream ss; ss << f.rdbuf();
     JValue s; if (!parseJson(ss.str(), s, err)) return false;
-    std::string dir = path.find('/') == std::string::npos ? "." : path.substr(0, path.rfind('/'));
+    std::string dir = pathDir(path);   // both separators: a Windows scene path has backslashes (the audio files are next to it)
     g.sr = opt.sr > 0 ? opt.sr : s["sr"].num(48000); g.quantum = opt.quantum > 0 ? opt.quantum : (int)s["quantum"].num(512); g.master = (float)s["master"].num(1); frames = (size_t)s["frames"].num(0);
     g.ctx.sampleRate = g.sr; g.ctx.quantum = g.quantum; g.ctx.taps = opt.taps;   // task NB FX run 47
     g.ctx.bpm = s["bpm"].num(120); g.ctx.beat0 = s["beat0"].num(0);   // the song's tempo (task NB-N3g)

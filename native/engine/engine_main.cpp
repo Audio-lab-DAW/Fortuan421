@@ -872,7 +872,7 @@ static std::string clipsCmd(const Msg& m) {
         if (nd.inst || nd.hasSrc) return refuse("the track is not an audio clip track here");
         if (nd.ara) return refuse("the track's clips play through an ARA plug-in (send the project again)");   // task ARA stage 2
         SceneOpts o; o.lenient = false; o.sr = g->sr; o.cache = &E.audioCache;
-        const std::string dir = E.projPath.find('/') == std::string::npos ? "." : E.projPath.substr(0, E.projPath.rfind('/'));
+        const std::string dir = pathDir(E.projPath);
         if (!sceneAudioClips(v["aclips"], g->sr, fpb, dir, o, c->ac, err)) return refuse(err);
         c->hasAc = true;
         if (nd.aclips.empty() && !c->ac.empty()) return refuse("the track had no audio clips (its graph place may differ)");
