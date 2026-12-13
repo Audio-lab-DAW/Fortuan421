@@ -39,8 +39,14 @@ with sync_playwright() as p:
         print('live selection', mv(0,10), mv(20,30), pg.inner_text('#feelP .qzwSt')); assert mv(0,10)==0 and mv(20,30)>0 and '10 selected' in pg.inner_text('#feelP .qzwSt') and pg.evaluate("()=>QZW_HOOKS.info().sel")>sc
         R("pqzRestore();prClip().c.notes.forEach(n=>n.sel=false)"); pg.keyboard.press('Shift'); pg.wait_for_timeout(100); assert '40 notes' in pg.inner_text('#feelP .qzwSt')
         # the only lamp in the window is the record switch
-        lit=pg.evaluate("()=>{const P=document.getElementById('feelP');return [...P.querySelectorAll('button')].filter(b=>b.matches('#feelP.qzwP .qzwSw.on')).length}"); assert lit==1
-        assert pg.evaluate("()=>QZW_HOOKS.info().lit")=='#feelP.qzwP .qzwSw.on'
+        lit=pg.evaluate("()=>{const P=document.getElementById('feelP');return [...P.querySelectorAll('button')].filter(b=>b.matches(QZW_HOOKS.info().lit)).length}"); assert lit==2,lit
+        pg.wait_for_timeout(700); n=pg.evaluate("()=>{const L=document.querySelector('#feelP>.lspL');return L?[...L.querySelectorAll('*')].filter(e=>!e.className.startsWith('lspF')&&e.getBoundingClientRect().width>0).length:0}"); print('quantize lights',n); assert n>0, 'the record switch shines'
+        # one pop-over at a time
+        R("ftnOpen()"); pg.wait_for_timeout(100); assert not pg.query_selector('#feelP'), 'Chance closed the Feel window'
+        R("ftxOpen()"); assert R("FTX.open") and not R("FTN.open"); R("ftgOpen()"); assert R("FTG.open") and not R("FTX.open")
+        R("pqzOpen()"); pg.wait_for_timeout(200); assert pg.query_selector('#feelP') and not R("FTG.open")
+        # soft lamps in the top bar: tools, Quantize while recording is on
+        assert pg.evaluate("()=>document.getElementById('prQz').classList.contains('qltRec')") and pg.evaluate("()=>document.querySelector('#prTools>button').dataset.lspPow")=='.55'
     pg.click('#feelP [data-ft=groove]'); pg.wait_for_timeout(500); shot('groove')
     if not BEFORE:
         assert pg.evaluate("()=>!document.querySelector('#feelP [data-fg]')"), 'groove list is a drop-down'

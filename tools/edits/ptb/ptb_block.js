@@ -44,7 +44,7 @@ function ptbSync(){if(!PTB.on)return;const el=document.getElementById('pr'),bar=
     const row=g.lastChild;let prev=null;for(const id of ids){const e=document.getElementById(id);if(!e)continue;if(e.parentElement!==row||e.previousElementSibling!==prev)row.insertBefore(e,prev?prev.nextSibling:row.firstChild);prev=e}}
   ptbIcons();ptbSndSync();
   if(!PTB.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){PTB.lsp=true;try{LSP_HOOKS.relief('#pr.ptb>.prbar .prsel:has(select),#pr.ptb>.prbar #prQl,#pr.ptb>.prbar #prLane',-1.5);LSP_HOOKS.relief('#pr.ptb>.prbar select,#pr.ptb>.prbar input',0);
-    LSP_HOOKS.room({sel:'#pr.ptb>.prbar',lit:'#pr.ptb>.prbar button.on,#pr.ptb>.prbar button[aria-expanded="true"]',own:true,matte:true})}catch(e){}}}
+    LSP_HOOKS.room({sel:'#pr.ptb>.prbar',lit:'#pr.ptb>.prbar #prTools>button.on,#pr.ptb>.prbar #prQz.on,#pr.ptb>.prbar #prQz.qltRec,#pr.ptb>.prbar #prLock.on'/* task QLT 3 (Ilja, 13 Dec 09:45): only the tools, Quantize (open or recording quantized) and Scale lock shine, softly (data-lsp-pow) */,own:true,matte:true})}catch(e){}}}
 if(PTB.on){
   /* the note sound switch: only what the pointer does on the notes (right of the piano keys) goes silent */
   const pin=e=>{if(e.target&&e.target.id==='prc'){PTB.pe=true;PTB.x=e.offsetX/(typeof ZOOM==='number'&&ZOOM||1)}},pout=()=>{PTB.pe=false};
