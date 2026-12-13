@@ -8420,7 +8420,7 @@ function renderHeaders(){
       <div class="rw r2">${ctl('hb','hd:'+t.id,'Volume',SPEC_VOL,()=>t.vol,v=>{awTouch(t,'vol',v);t.vol=v;if(t.id===selT)paintSel('fx:vol');changed(false)})}</div>
       <div class="rw r3"><span class="bts"><button class="arm${t.arm?' on':''}" data-a="arm" aria-label="Record arm" title="Record arm. Arm this track to record into it: the keyboard and MIDI notes you play go to an armed instrument track, and an armed audio track records its input. Press Record in the transport, or arm several tracks to record them together.">●</button><button data-a="edit" aria-label="Edit channel" title="Edit channel. Opens this track's devices, instrument and effects.">e</button><button class="rd${t.read===false?'':' on'}" data-a="read" aria-label="Read envelopes" title="Read automation. When on, the track follows its drawn volume, pan and filter lanes. Turn off to ignore the lanes and use the fader and knobs as set.">R</button></span>${ctl('hb','hp:'+t.id,'Pan',SPEC_PAN,()=>t.pan,v=>{awTouch(t,'pan',v);t.pan=v;if(t.id===selT)paintSel('fx:pan');changed(false)})}</div>
       </div>
-    <div class="vm" title="Level"><i><b></b></i><i><b></b></i></div>${i===0?`<i class="rsz top" data-ri="0"></i>`:''}<i class="rsz" data-ri="${i}"></i></div>${(t.lanes||[]).map(k=>k==='+'?aapEmpty(t):`<div class="lhd${aqoLaneOff(t,k)?' aqof':''}" data-id="${t.id}" data-ek="${k}" style="--c:${t.color};--ec:${laneInfo(k).col}"><span class="evd"></span>${laneInfo(k).ic}<b>${esc(laneInfo(k).name)}</b>${/^(p|tk):/.test(k)?'':`<button data-la="w" class="lw${t.aw?' on':''}" title="Write automation: while playing, moving this track's volume or pan (mouse or MIDI) records into the clips">W</button><button data-la="ed" title="Automation editor: shapes, waves and Simplify"><svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L11 2.5l2.5 2.5L6.5 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>`}${aqoBtn(t,k)}<button data-la="x" title="Hide lane">✕</button><i class="lrz" title="Drag to make all lanes taller or shorter"></i></div>`).join('')}`).join('')+
+    <div class="vm" title="Level"><i><b></b></i><i><b></b></i></div>${i===0?`<i class="rsz top" data-ri="0"></i>`:''}<i class="rsz" data-ri="${i}"></i></div>${(t.lanes||[]).map(k=>k==='+'?aapEmpty(t):`<div class="lhd${aqoLaneOff(t,k)?' aqof':''}" data-id="${t.id}" data-ek="${k}" style="--c:${t.color};--ec:${laneInfo(k).col}"><span class="evd"></span>${laneInfo(k).ic}<b>${esc(laneInfo(k).name)}</b>${/^(p|tk):/.test(k)?'':`<button data-la="w" class="lw${t.aw?' on':''}" title="Write automation: while playing, moving this track's volume or pan (mouse or MIDI) records into the clips">W</button><button data-la="ed" title="Automation editor: shapes, waves and Simplify"><svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L11 2.5l2.5 2.5L6.5 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>`}${aqoBtn(t,k)}<button data-la="x" title="${/^tk:/.test(k)?'Hide lane':'Remove this automation (asks first: Remove or Archive)'}">✕</button><i class="lrz" title="Drag to make all lanes taller or shorter"></i></div>`).join('')}`).join('')+
     `<div class="autrow"><span>Automation</span></div><div class="addrow"><button data-add="audio" title="Add audio track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg><span>Audio</span><b>＋</b></button><button data-add="inst" title="Add instrument track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M6.5 13h3M10.5 13h3M14.5 13h3" stroke-width="1.6"/></svg><span>Instrument</span><b>＋</b></button><button data-add="return" title="Add a return track: a bus that other tracks send to with their Send knobs (for a shared reverb or delay)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 4v7a4 4 0 0 1-4 4H5M9 11l-4 4 4 4"/></svg><span>Return</span><b>＋</b></button></div>`+
     `<div class="mhdr${selT==='__m'?' sel':''}" title="Master track: the final output of the whole song. Everything is summed here, passes the master effects and the limiter, then goes to your speakers."><div class="mtc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M9.1 9.1a4 4 0 0 0 0 5.8M14.9 9.1a4 4 0 0 1 0 5.8"/></svg></div><div class="mbd"><div class="mr1"><b>MASTER</b><span class="mdb" id="mhDb">-∞</span></div><div class="mr2">${ctl('hb','hp:master','Master',SPEC_MASTER,()=>S.master,v=>{S.master=v;const e=$('#mBtnV');if(e)lkOut(e,SPEC_MASTER.f(v));paintSel('mx:master');changed(false)})}</div><div class="mr3"><button data-mact="fx" title="Master effects: devices that process the whole mix (EQ, compressor, limiter...)">FX</button><button data-mact="mixer" title="Open the mixer">Mixer</button><button data-mact="view" title="Choose what the master lane shows: loudness map, waveform, colour waveform, outline waveform. Also beat lines and re-analyse.">Map ▾</button></div><canvas class="mhm"></canvas></div><i class="mrz top" title="Drag to resize the master track from the top"></i><i class="mrz bot" title="Drag to resize the master track from the bottom"></i></div>`;{const ar=hdrin.querySelector('.autrow'),a1=$('#bAR'),a2=$('#bAut');if(ar&&a1&&a2){if(!a1.querySelector('span'))a1.insertAdjacentHTML('beforeend','<span>Write</span>');if(!a2.querySelector('span'))a2.insertAdjacentHTML('beforeend','<span>Lanes</span>');ar.append(a1,a2)}}
   paintAll(hdrin);renderMixer();
@@ -9222,7 +9222,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.367',BUILD='13 December 2026';
+const VERSION='1.368',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9497,7 +9497,7 @@ hdrin.addEventListener('click',e=>{
   {head:'Grid and analysis'},{label:'Beat and bar lines',ic:mi('M3 2v12M8 2v12M13 2v12'),sw:true,check:UI.mapBeats!==false,act:()=>{UI.mapBeats=UI.mapBeats===false;saveUI();dirty=true}},{label:'Re-analyse now',ic:mi('M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3'),act:()=>{MAP.d=null;mapAnalyze()}},{label:'Clear live loudness',ic:mi('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5'),act:()=>{MPK.fill(0);dirty=true}},{label:'Reset height',ic:mi('M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3'),act:()=>{UI.mS=1;saveUI();clampV();dirty=true}},'-',
   {head:'Reference song'},{label:'Reference tracks…',ic:mi('M3 4h10M3 8h10M3 12h6'),sub:'up to eight, loudness matched',act:()=>ftrOpen()},{label:REF.buf?'Load another reference…':'Load a reference song…',ic:mi('M8 2v8M5 7l3 3 3-3M3 13h10'),sub:'or drop an audio file on the map',act:()=>refPick()},{label:'Reference on',ic:mi('M2 8s2.5-4.5 6-4.5S14 8 14 8s-2.5 4.5-6 4.5S2 8 2 8zM8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z'),sw:true,check:!!REF.on,dis:!REF.buf,sub:REF.buf?REF.name:'none loaded',act:()=>refToggle()},{label:'Remove reference',ic:mi('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5'),danger:true,dis:!REF.buf,act:()=>refRemove()}])}return}
   const ad=e.target.closest('[data-add]');if(ad){const k=ad.dataset.add;if(k==='return')retNew();else if(k==='audio')addAudioTrack();else openBrowser(null);return}
-  const lh=e.target.closest('.lhd');if(lh){const t=S.tracks.find(q=>q.id===lh.dataset.id),k=lh.dataset.ek,la=(e.target.closest('[data-la]')||{dataset:{}}).dataset.la;if(e.target.closest('.evd')){dsAutoPick(k);return}if(la==='on'){aqoToggle(t,k);return}if(la==='w'){t.aw=!t.aw;if(UI.mabLite===false)renderHeaders();else mabTog(t);toast(t.aw?'Write is on for '+t.name+': press play and move the volume or pan. Points are recorded into the clips.':'Write off');return}if(la==='x'){t.lanes=t.lanes.filter(q=>q!==k);renderHeaders();changed(false)}else if(la==='ed'){const c=t.clips.find(q=>q.id===selC)||t.clips[0];if(c)openEnvEditor(t,c,k);else toast('This track has no clips yet.')}return}
+  const lh=e.target.closest('.lhd');if(lh){const t=S.tracks.find(q=>q.id===lh.dataset.id),k=lh.dataset.ek,la=(e.target.closest('[data-la]')||{dataset:{}}).dataset.la;if(e.target.closest('.evd')){dsAutoPick(k);return}if(la==='on'){aqoToggle(t,k);return}if(la==='w'){t.aw=!t.aw;if(UI.mabLite===false)renderHeaders();else mabTog(t);toast(t.aw?'Write is on for '+t.name+': press play and move the volume or pan. Points are recorded into the clips.':'Write off');return}if(la==='x'){arxX(t,k,lh)/* task ARX */}else if(la==='ed'){const c=t.clips.find(q=>q.id===selC)||t.clips[0];if(c)openEnvEditor(t,c,k);else toast('This track has no clips yet.')}return}
   const h=e.target.closest('.hdr');if(!h)return;const t=S.tracks.find(t=>t.id===h.dataset.id),ae=e.target.closest('[data-a]'),a=ae&&ae.dataset.a;
   if(a==='vol')return;if(a==='aar'){t.autoArm=!t.autoArm;if(UI.mabLite===false)renderHeaders();else mabTog(t);changed(false);toast(t.autoArm?t.name+' records automation':t.name+' does not record automation');return}if(a==='lanes'){if(LMCL&&performance.now()-LMCL<600){LMCL=0;return}lanesToggle(t);return}
   if(a==='mute'){pushUndo();t.mute=!t.mute;changed(true);return}
@@ -29516,7 +29516,7 @@ const CONTROLS=[
  ['track.output','.hdr [data-z=out]','track Output button'],['track.sends','.hdr [data-z=sends]','track Sends button'],['track.color','.hdr [data-z=color]','track colour button'],
  ['track.meter','.hdr .vm','track level meter'],['track.resize','.hdr .rsz','track height handle'],
  ['track.lane.write','.lhd [data-la=w]','lane Write button'],['track.lane.editor','.lhd [data-la=ed]','lane Envelope editor button'],
- ['track.lane.onoff','.lhd [data-la=on]','lane automation on/off button'],['track.lane.hide','.lhd [data-la=x]','lane Hide button'],['track.lane.resize','.lhd .lrz','lane height handle'],
+ ['track.lane.onoff','.lhd [data-la=on]','lane automation on/off button'],['track.lane.hide','.lhd [data-la=x]','lane remove button: removes or archives the automation (take lanes: hide)'],['track.lane.resize','.lhd .lrz','lane height handle'],
  ['track.recordAutomation','#bAR','Record automation button'],['track.showAutomation','#bAut','Show all automation button'],
  ['track.add.audio','.addrow [data-add=audio]','Add audio track button'],['track.add.instrument','.addrow [data-add=inst]','Add instrument track button'],
  ['track.add.return','.addrow [data-add=return]','Add return track button'],
@@ -63708,8 +63708,8 @@ hdrin.addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.clos
 /* the automation button's right-click: settings, no lane list (adding lanes is the ＋) */
 function aapLanesAll(t,off){pushUndo();for(const k of t.lanes||[]){if(/^tk:/.test(k))continue;if(/^p:/.test(k)){const id=k.slice(2);aqoSet(id,off);if(!off)AQO.tst.delete(id)}else for(const c of t.clips||[]){c.envOff=c.envOff||{};if(off)c.envOff[k]=true;else delete c.envOff[k]}}
   dirty=true;renderHeaders();changed(true);toast(t.name+': '+(off?'all open lanes off (kept, not played)':'all open lanes on'))}
-function aapClear(t){const ids=Object.keys(S.pauto||{}).filter(id=>{try{return paOwner(id)===t}catch(e){return false}});
-  if(!confirm('Remove all automation on '+t.name+' (its parameter lanes and the clip envelopes)?'))return;pushUndo();for(const id of ids){delete S.pauto[id];if(S.pautoOff)delete S.pautoOff[id]}for(const c of t.clips)c.env={};renderHeaders();changed(true);dirty=true}
+async function aapClear(t){const ids=Object.keys(S.pauto||{}).filter(id=>{try{return paOwner(id)===t}catch(e){return false}});
+  if(await askChoice('Remove all automation on “'+t.name+'”?','Every parameter lane and clip envelope of this track is deleted, so nothing on it is automated any more; only Undo (⌘Z) brings it back.',[{label:'Cancel',v:null},{label:'Remove all',v:1,cls:'dng pri'}],ARX_TRASH,{near:dnrNear(t)})!==1)return;/* task ARX */pushUndo();for(const id of ids){delete S.pauto[id];if(S.pautoOff)delete S.pautoOff[id]}for(const c of t.clips)c.env={};renderHeaders();changed(true);dirty=true}
 laneMenu=function(t,x,y){t.lanes=t.lanes||[];const ref=()=>{renderHeaders();changed(false);dirty=true},z=ZOOM||1,cx=x*z,cy=y*z;
   const envN=k=>t.clips.reduce((n,c)=>n+((c.env&&c.env[k])?c.env[k].length:0),0),mine=Object.keys(S.pauto||{}).filter(id=>{try{return paOwner(id)===t&&S.pauto[id].length}catch(e){return false}});
   const inUse=[...mine.map(id=>'p:'+id),...ENVK.filter(k=>envN(k))],anyPts=inUse.length>0,open=t.lanes.filter(k=>!/^tk:/.test(k)&&k!=='+'),offN=open.filter(k=>aqoLaneOff(t,k)).length;
@@ -67303,6 +67303,72 @@ arr.addEventListener('contextmenu',e=>{const B=ARV.btn;if(!B)return;const p=arrP
 OV_IC.arch='M3 4h14v3H3zM4.5 7v9h11V7M8 10.5h4';
 window.ARV_HOOKS={archive:arvArchive,restore:arvRestore,list:arvList,menu:arvMenu,btn:()=>ARV.btn};
 /* ===== end task ARV ===== */
+/* ===== task ARX (Ilja 13 Dec 2026): the ✕ on an automation lane removes the automation, it no longer only hides the lane =====
+   Before: ✕ took the lane out of t.lanes, but S.pauto / the clip envelopes stayed, so the Map strip still drew them and both engines kept playing them.
+   Now ✕ on a lane with dots asks first (the delete-track pop-up, placed next to the lane): Remove deletes the automation (parameter dots in S.pauto,
+   their label and on/off state, and every clip envelope layer of that lane: for a parameter lane the 'e:<id>' envelopes on any clip), so the Map
+   strip, the web engine (paApply reads S.pauto) and 421Thalamus (nbAutoList is rebuilt from S.pauto, clip envelopes via changed(true)) lose it.
+   Archive does the same but keeps the automation in S.arch (kind 'auto'), listed under Automation in the clip dock's Archive; Bring back puts it
+   on the same track and lane (what the lane has by then is archived first, so nothing is lost). One undo step each. An empty lane closes at once.
+   Take lanes (tk:) keep their plain Hide. CPU: runs only on a click; no loop, timer, canvas or observer. */
+const ARX_TRASH='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+const ARX_F=['envL','env','envOff','envLoop'];
+/* the lane's own name, without the track name in front ("Audio 1 · Volume" -> "Volume") */
+function arxName(t,k){let n='Automation';try{n=laneInfo(k).name||n}catch(e){}n=String(n);if(t&&n.startsWith(t.name+' · '))n=n.slice(t.name.length+3);return n}
+/* what lane k of track t holds: parameter dots and clip envelope layers (a parameter lane's envelopes are 'e:<id>' on any clip) */
+function arxStuff(t,k){const isP=k.startsWith('p:'),id=isP?k.slice(2):null,ek=isP?'e:'+id:k,pts=isP?(((S.pauto||{})[id])||[]).length:0;let env=0,clips=0;
+  for(const x of isP?S.tracks:[t])for(const c of x.clips||[]){const L=c.envL&&c.envL[ek],E=c.env&&c.env[ek],n=(L&&L.length)||(E&&E.length?1:0);if(n){env+=n;clips++}}
+  return{isP,id,ek,pts,env,clips,any:pts>0||env>0}}
+/* takes the lane's automation out of the song and returns it (for the archive) */
+function arxTake(t,k){const s=arxStuff(t,k),o={pts:null,lab:null,off:0,cl:[]};
+  if(s.isP){const id=s.id;if(S.pauto&&id in S.pauto){if(S.pauto[id]&&S.pauto[id].length)o.pts=S.pauto[id];delete S.pauto[id]}
+    if(S.pautoL&&S.pautoL[id]!=null){o.lab=S.pautoL[id];delete S.pautoL[id]}if(aqoOff(id))o.off=1;aqoSet(id,false);try{AQO.tst.delete(id)}catch(e){}
+    try{if(PSEL.id===id){PSEL.set=new Set();PSEL.ids=null}}catch(e){}}
+  for(const x of s.isP?S.tracks:[t])for(const c of x.clips||[]){let r=null;for(const f of ARX_F){if(c[f]&&typeof c[f]==='object'&&s.ek in c[f]){(r||(r={tid:x.id,cid:c.id}))[f]=c[f][s.ek];delete c[f][s.ek]}}
+    if(r){o.cl.push(r);try{tlDirty(c,s.ek)}catch(e){}}}
+  return o}
+function arxCount(s){const P=[];if(s.pts)P.push(s.pts+' point'+(s.pts===1?'':'s'));if(s.env)P.push(s.env+' clip envelope'+(s.env===1?'':'s'));return P.join(' and ')}
+function arxDone(t,k){t.lanes=(t.lanes||[]).filter(q=>q!==k);try{tlNormAll()}catch(e){}dirty=true;renderHeaders();changed(true)}
+/* the ✕ on a lane header */
+async function arxX(t,k,el){if(!t||!k)return;
+  if(/^tk:/.test(k)){t.lanes=t.lanes.filter(q=>q!==k);renderHeaders();changed(false);return}
+  const s=arxStuff(t,k);
+  if(!s.any){/* nothing drawn: the lane just closes (and an empty parameter entry goes with it) */if(s.isP&&S.pauto&&S.pauto[s.id]&&!S.pauto[s.id].length)delete S.pauto[s.id];t.lanes=t.lanes.filter(q=>q!==k);renderHeaders();changed(false);return}
+  const nm=arxName(t,k),near=el&&el.isConnected&&el.offsetWidth?el:null;
+  const r=await askChoice('Remove this automation?',`“${nm}” on “${t.name}” has ${arxCount(s)}. Remove deletes them, so ${nm} is no longer automated; only Undo (⌘Z) brings them back. Archive takes them out of the song too but keeps them in the clip dock's Archive, to bring back later.`,
+    [{label:'Cancel',v:null},{label:'Archive',v:2},{label:'Remove',v:1,cls:'dng pri'}],ARX_TRASH,{near});
+  if(!r||!S.tracks.includes(t))return;arxRemove(t,k,r===2)}
+function arxRemove(t,k,keep){const s=arxStuff(t,k),nm=arxName(t,k);try{smPre()}catch(e){}pushUndo();const o=arxTake(t,k);
+  if(keep)arvList().push({id:'arx'+rid(),kind:'auto',at:Date.now(),tid:t.id,tname:t.name,k,name:nm,col:(()=>{try{return dsAutoCol(k)}catch(e){return null}})(),pts:o.pts,lab:o.lab,off:o.off,cl:o.cl,np:s.pts,ne:s.env});
+  arxDone(t,k);toast(keep?'“'+nm+'” on “'+t.name+'” archived. Bring it back from Archive in the clip dock.':'“'+nm+'” automation removed from “'+t.name+'”. ⌘Z brings it back.');return true}
+/* Bring back: same track, same lane. Whatever the lane holds by then is archived first. */
+function arxBack(e,noUndo){const A=arvList(),i=A.indexOf(e);if(i<0)return false;const t=S.tracks.find(x=>x.id===e.tid);
+  if(!t){toast('“'+(e.tname||'Its track')+'” is not in the song now. Bring the track back first, then its automation.');return false}
+  try{smPre()}catch(x){}if(!noUndo)pushUndo();const k=e.k,s=arxStuff(t,k);let swapped=false;
+  if(s.any){const o=arxTake(t,k);A.push({id:'arx'+rid(),kind:'auto',at:Date.now(),tid:t.id,tname:t.name,k,name:arxName(t,k),col:e.col,pts:o.pts,lab:o.lab,off:o.off,cl:o.cl,np:s.pts,ne:s.env});swapped=true}
+  A.splice(A.indexOf(e),1);let miss=0;
+  if(k.startsWith('p:')){const id=k.slice(2);if(e.pts){S.pauto=S.pauto||{};S.pauto[id]=e.pts}if(e.lab!=null){S.pautoL=S.pautoL||{};S.pautoL[id]=e.lab}if(e.off)aqoSet(id,true)}
+  const ek=k.startsWith('p:')?'e:'+k.slice(2):k;
+  for(const r of e.cl||[]){const x=S.tracks.find(q=>q.id===r.tid),c=x&&(x.clips||[]).find(q=>q.id===r.cid);if(!c){miss++;continue}for(const f of ARX_F)if(f in r){c[f]=c[f]||{};c[f][ek]=r[f]}try{tlDirty(c,ek)}catch(x2){}}
+  t.lanes=(t.lanes||[]).filter(q=>q!=='+');if(!t.lanes.includes(k))t.lanes.push(k);
+  if(!noUndo){try{tlNormAll()}catch(x){}dirty=true;renderHeaders();changed(true);toast('“'+e.name+'” is back on “'+t.name+'”.'+(miss?' '+miss+' envelope'+(miss>1?'s were':' was')+' on clips that are gone.':'')+(swapped?' What the lane had is in the Archive now.':''))}
+  return true}
+function arxForget(e){const A=arvList(),i=A.indexOf(e);if(i<0)return;pushUndo();A.splice(i,1);changed(false);toast('Archived “'+e.name+'” deleted. Press ⌘Z to undo.')}
+/* the Archive list: tracks first, then automation */
+arvMenu=function(cx,cy){const A=arvList(),TR=A.filter(e=>e.kind!=='auto'),AU=A.filter(e=>e.kind==='auto');const items=[{head:'Archive'+(A.length?' · '+A.length:'')}];
+  if(!A.length)items.push({label:'Nothing archived yet',sub:'Archive a track from its delete pop-up or right-click menu, or a lane\'s automation from its ✕: it leaves the song and waits here, silent',dis:true,act:()=>{}});
+  if(TR.length&&AU.length)items.push({head:'Tracks'});
+  for(const e of TR.slice().reverse()){const t=e.tracks[0],nc=e.tracks.reduce((s,x)=>s+((x.clips&&x.clips.length)||0),0),nf=e.tracks.reduce((s,x)=>s+((x.fx&&x.fx.length)||0),0);
+    const sub=arvKind(t)+(e.tracks.length>1?' + '+(e.tracks.length-1)+' tracks':'')+' · '+nc+' clip'+(nc===1?'':'s')+(nf?' · '+nf+' device'+(nf===1?'':'s'):'')+' · archived '+arvWhen(e.at);
+    items.push({label:t.name,sub,dot:t.color,kids:[{label:'Bring back',sub:'Back where it was, with its clips, devices and automation',act:()=>arvRestore(e)},{label:'Delete for good',danger:1,sub:'Undo can still bring it back',act:()=>arvForget(e)}]})}
+  if(AU.length){items.push({head:'Automation'});
+    for(const e of AU.slice().reverse()){const there=S.tracks.some(x=>x.id===e.tid),n=arxCount({pts:e.np|0,env:e.ne|0})||'empty';
+      items.push({label:e.name,sub:'on “'+e.tname+'” · '+n+' · archived '+arvWhen(e.at),dot:e.col||'#9aa0aa',kids:[{label:'Bring back',dis:!there,sub:there?'Onto its lane on “'+e.tname+'” again':'Its track is not in the song: bring the track back first',act:()=>arxBack(e)},{label:'Delete for good',danger:1,sub:'Undo can still bring it back',act:()=>arxForget(e)}]})}}
+  if(A.length>1)items.push('-',{label:'Bring all back',act:()=>arxAllBack()});openMenu(cx,cy,items)};
+function arxAllBack(){const A=arvList().slice();if(!A.length)return;pushUndo();let n=0;for(const e of A.filter(x=>x.kind!=='auto').reverse())if(arvRestore(e,true))n++;
+  for(const e of A.filter(x=>x.kind==='auto').reverse()){const t=S.tracks.find(x=>x.id===e.tid);if(t&&arxBack(e,true))n++}try{tlNormAll()}catch(e){}changed(true);toast(n+' archived item'+(n===1?' is':'s are')+' back.')}
+window.ARX_HOOKS={x:arxX,remove:arxRemove,back:arxBack,stuff:arxStuff};
+/* ===== end task ARX ===== */
 /* task ALV (13 Dec 2026): the live value line on every automation lane. Ilja liked how a parameter lane's flat line went up and down with a sine
    envelope while playing and ran on to the end of the song. Now every lane (parameter lanes, clip envelopes, envelopes on parameter lanes) shows
    the value at the playhead as a faint hairline in the lane's colour across the whole lane, with a tiny dot on the playhead.
