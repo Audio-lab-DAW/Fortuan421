@@ -1,0 +1,88 @@
+# for: task CET
+# Repeat tab + resize hairline (Ilja, 13 Dec 2026): python3 tools/ui-tests/taskCET.py index.html [shot-prefix]
+# 1. hovering a clip shows a tab at each end (medium size), the tab sticks out of the clip and wins over a touching neighbour
+# 2. dragging the tab repeats the clip; the drag shows the count
+# 3. the hairline of a repeated clip changes the length of every repeat and keeps the count; repeating again after that works
+# 4. a single clip's hairline still resizes it; small clips get the small tab, far zoom the large one; UI.cetX=false = old edges
+import subprocess,time,sys,os,json
+from playwright.sync_api import sync_playwright
+src=sys.argv[1] if len(sys.argv)>1 else 'index.html';shot=sys.argv[2] if len(sys.argv)>2 else None;site='/tmp/cett/site';os.makedirs(site,exist_ok=True)
+s=open(src,encoding='utf-8').read();assert 'window.UPD_HOOKS={' in s
+open(site+'/index.html','w',encoding='utf-8').write(s.replace('window.UPD_HOOKS={','window.__E=(c)=>eval(c);window.UPD_HOOKS={',1))
+subprocess.run(['pkill','-f','http.server 8811'],stderr=subprocess.DEVNULL)
+srv=subprocess.Popen(['python3','-m','http.server','8811','-d',site],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
+SET=r"""(()=>{ensureCtx();S.bpm=120;const sr=44100,n=sr*8,ab=ctx.createBuffer(2,n,sr);for(let c=0;c<2;c++){const d=ab.getChannelData(c);for(let i=0;i<n;i++)d[i]=Math.sin(i/30)*.5*Math.exp(-(i%(sr/2))/(sr*.1))}
+ const id=addBuf(ab),A=mkTrack('audio',null,'Bass'),M=mkTrack('midi',null,'Keys');S.tracks=[M,A];
+ const notes=[];for(let k=0;k<8;k++)notes.push({s:k,p:60+(k%5),l:.5,v:100});
+ const m=mkClip({start:4,len:8,off:0,name:'Keys',notes});M.clips.push(m);const nb=mkClip({start:12,len:8,off:0,name:'Next',notes:notes.map(q=>({...q}))});M.clips.push(nb);
+ const a=mkClip({start:4,len:4,off:0,name:'Bass',buf:id,dur:ab.duration});A.clips.push(a);
+ window.__m=m;window.__a=a;V.x=-1;V.ppb=22;V.th=110;V.y=0;layoutRows();renderHeaders();changed(false);dirty=true;return 'ok'})()"""
+GEO="""(id=>{const f=findClip(id),i=S.tracks.indexOf(f.t),G=clipGeom(i,f.c),r=arr.getBoundingClientRect();return JSON.stringify({G,rx:r.left,ry:r.top,z:ZOOM})})"""
+fails=[]
+def ck(n,v,info=''):
+  print(('ok   ' if v else 'FAIL ')+n+(' '+str(info) if (not v and info) else ''))
+  if not v: fails.append(n)
+with sync_playwright() as p:
+  b=p.chromium.launch(executable_path=os.environ.get('AL_CHROME','/usr/bin/google-chrome'))
+  pg=b.new_context(service_workers='block',viewport={'width':1500,'height':800}).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
+  pg.goto('http://localhost:8811/index.html');pg.wait_for_timeout(6000)
+  ev=lambda c:pg.evaluate("c=>__E(c)",c)
+  ev(SET);pg.wait_for_timeout(600);ev(SET);pg.wait_for_timeout(800)
+  def geo(v):
+    r=json.loads(ev("("+GEO+")("+v+".id)"));z=r['z'];return r['G'],(lambda x:r['rx']+x*z),(lambda y:r['ry']+y*z)
+  def clipshot(name,G,sy):
+    if shot: pg.screenshot(path=shot+'-'+name+'.png',clip={'x':0,'y':max(0,sy(G['y'])-30),'width':1100,'height':260})
+  G,sx,sy=geo('__m')
+  pg.mouse.move(sx(G['x']+G['w']*.4),sy(G['y']+G['h']*.6));pg.wait_for_timeout(300)
+  st=ev("CET_HOOKS.state()");ck('hover: tabs at both ends, medium',st['act'] and st['act']['z']=='m',st)
+  R=st['act']['R'];ck('tab sticks out of the clip end',R['x']+R['w']>G['x']+G['w']+6 and R['x']<G['x']+G['w'])
+  clipshot('hover',G,sy)
+  pg.mouse.move(sx(R['x']+R['w']-3),sy(R['y']+R['h']/2));pg.wait_for_timeout(300)
+  st=ev("CET_HOOKS.state()");ck('pointer on the tab over the touching neighbour: repeat zone of the hovered clip',st['k'].endswith('|r|rep') and st['k'].startswith(ev("__m.id")),st)
+  clipshot('tab',G,sy)
+  # drag the tab: one more repeat
+  x0=R['x']+R['w']/2;pg.mouse.move(sx(x0),sy(R['y']+R['h']/2))
+  ev("(()=>{const M=S.tracks[0];M.clips=M.clips.filter(c=>c.name!=='Next');changed(false);dirty=true;return 1})()");pg.wait_for_timeout(300)
+  pg.mouse.move(sx(x0-20),sy(G['y']+G['h']*.6));pg.mouse.move(sx(R['x']+R['w']/2),sy(R['y']+R['h']/2));pg.wait_for_timeout(250)
+  pg.mouse.down();pg.mouse.move(sx(x0+8*22),sy(R['y']+R['h']/2),steps=8);pg.wait_for_timeout(250)
+  st=ev("CET_HOOKS.state()");ck('while pulling: the tab follows as a repeat drag',st['act'] and st['act']['drag']=='rep',st)
+  clipshot('pull',G,sy)
+  pg.mouse.up();pg.wait_for_timeout(300)
+  ch=ev("JSON.stringify(CRP_HOOKS.chain(__m.id).map(id=>{const c=findClip(id).c;return [c.start,c.len,c.rgL]}))");ch=json.loads(ch)
+  ck('tab drag made 2 repeats of 8 beats',len(ch)==2 and all(abs(q[1]-8)<1e-6 for q in ch),ch)
+  # hairline of the group: shorten every repeat
+  c2=json.loads(ev("JSON.stringify(findClip(CRP_HOOKS.chain(__m.id)[1]).c)"));ev("window.__m2=findClip(CRP_HOOKS.chain(__m.id)[1]).c;1")
+  G2,_,_=geo('__m2');ex=G2['x']+G2['w']-3;ey=G2['y']+G2['h']*.75
+  pg.mouse.move(sx(ex-30),sy(ey));pg.mouse.move(sx(ex),sy(ey));pg.wait_for_timeout(300)
+  st=ev("CET_HOOKS.state()");ck('lower edge of a repeated clip = resize (not repeat)',st['k'].endswith('|r|res'),st)
+  clipshot('hair',G,sy)
+  pg.mouse.down();pg.mouse.move(sx(ex-8*22),sy(ey),steps=8);pg.wait_for_timeout(200);pg.mouse.up();pg.wait_for_timeout(300)
+  ch=json.loads(ev("JSON.stringify(CRP_HOOKS.chain(__m.id).map(id=>{const c=findClip(id).c;return [c.start,c.len,c.rgL]}))"))
+  ck('hairline after repeat: still 2 repeats, each 4 beats',len(ch)==2 and all(abs(q[1]-4)<1e-6 for q in ch) and abs(ch[1][0]-8)<1e-6,ch)
+  clipshot('after-resize',G,sy)
+  # repeat again after the resize
+  st=None;pg.mouse.move(sx(G['x']+20),sy(G['y']+G['h']*.6));pg.wait_for_timeout(300);st=ev("CET_HOOKS.state()");R=st['act']['R']
+  pg.mouse.move(sx(R['x']+R['w']/2),sy(R['y']+R['h']/2));pg.wait_for_timeout(250);pg.mouse.down();pg.mouse.move(sx(R['x']+R['w']/2+8*22),sy(R['y']+R['h']/2),steps=8);pg.wait_for_timeout(150);pg.mouse.up();pg.wait_for_timeout(300)
+  ch=json.loads(ev("JSON.stringify(CRP_HOOKS.chain(__m.id).map(id=>{const c=findClip(id).c;return [c.start,c.len]}))"))
+  ck('repeat after resize: 4 repeats of 4 beats',len(ch)==4 and all(abs(q[1]-4)<1e-6 for q in ch),ch)
+  # left hairline of the group
+  G0,_,_=geo('__m');lx=G0['x']+3;pg.mouse.move(sx(lx+30),sy(ey));pg.mouse.move(sx(lx),sy(ey));pg.wait_for_timeout(250);pg.mouse.down();pg.mouse.move(sx(lx+4*22),sy(ey),steps=6);pg.wait_for_timeout(150);pg.mouse.up();pg.wait_for_timeout(300)
+  ch=json.loads(ev("JSON.stringify(CRP_HOOKS.chain(__m.id).map(id=>{const c=findClip(id).c;return [c.start,c.len,c.off]}))"))
+  ck('left hairline of a repeated clip trims the start of every repeat, count stays',len(ch)==4 and all(abs(q[1]-3)<1e-6 and abs(q[2]-1)<1e-6 for q in ch),ch)
+  ck('undo restores the repeats before the left trim',(ev("(undo(),CRP_HOOKS.chain(__m.id).map(id=>findClip(id).c.len).join(','))")=='4,4,4,4'))
+  # single audio clip still resizes
+  Ga,sxa,sya=geo('__a');ax=Ga['x']+Ga['w']-3;ay=Ga['y']+Ga['h']*.75;pg.mouse.move(sxa(ax-30),sya(ay));pg.mouse.move(sxa(ax),sya(ay));pg.wait_for_timeout(250)
+  st=ev("CET_HOOKS.state()");ck('single clip lower edge = resize',st['k'].endswith('|r|res'),st)
+  pg.mouse.down();pg.mouse.move(sxa(ax+2*22),sya(ay),steps=6);pg.mouse.up();pg.wait_for_timeout(300);ck('single clip got longer',abs(ev("findClip(__a.id).c.len")-6)<1e-6,ev("findClip(__a.id).c.len"))
+  clipshot('audio',Ga,sya)
+  # sizes
+  ev("V.th=36;layoutRows();renderHeaders();dirty=true;1");pg.wait_for_timeout(400);Ga,sxa,sya=geo('__a');pg.mouse.move(sxa(Ga['x']+20),sya(Ga['y']+Ga['h']*.6));pg.wait_for_timeout(300)
+  st=ev("CET_HOOKS.state()");ck('thin track: small tab',st['act'] and st['act']['z']=='s',st);clipshot('small',Ga,sya)
+  ev("V.th=150;V.ppb=200;V.x=3.5;layoutRows();renderHeaders();dirty=true;1");pg.wait_for_timeout(400);Ga,sxa,sya=geo('__a');pg.mouse.move(sxa(Ga['x']+60),sya(Ga['y']+Ga['h']*.6));pg.wait_for_timeout(300)
+  st=ev("CET_HOOKS.state()");ck('far zoom: large tab',st['act'] and st['act']['z']=='l',st)
+  if shot: pg.screenshot(path=shot+'-large.png',clip={'x':0,'y':max(0,sya(Ga['y'])-30),'width':1500,'height':260})
+  ev("UI.cetX=false;dirty=true;1");pg.wait_for_timeout(300);ck('UI.cetX=false: no tabs',ev("CET_HOOKS.state().act")==None)
+  ev("UI.cetX=true;1")
+  ck('no page errors',not errs,errs)
+  b.close()
+srv.kill();print('FAILED: '+', '.join(fails) if fails else 'all ok');sys.exit(1 if fails else 0)
