@@ -86,6 +86,25 @@ with sync_playwright() as p:
   k=ev("WZ_HOOKS.hsel().size");ck('bottom-rail drag picks suggestions',k>1)
   s0=ev("[...WZ_HOOKS.hsel()][0]");pg.mouse.dblclick(sx(xb(r['og']+s0*2)),sy(G['y']+G['h']-20));pg.wait_for_timeout(300)
   r=json.loads(ev(GEO));ck('double-click adds all picked suggestions',len(r['pts'])==n2+k)
+  # round 4: loop, taller track, Cmd-Z, draft per clip + Apply, menu switch
+  ck('loop follows the clip',ev("S.loop&&S.loopRange&&S.loopRange.a===__c.start&&S.loopRange.b===__c.start+__c.len")==True)
+  ck('the warped track is taller',ev("lgzTh(1)>lgzTh(0)+40"))
+  n3=len(json.loads(ev(GEO))['pts']);ev("undo()");pg.wait_for_timeout(200)
+  ck('Cmd-Z keeps the warp view open on the clip',ev("WZ_HOOKS.state().on&&WZ_HOOKS.state().c")==ev("__c.id"))
+  ev("__c=S.tracks[1].clips[0];window.__b=S.tracks[0].clips[0]");np=ev("__c.warp.pts.length")
+  bg=json.loads(ev("(()=>{const G=clipGeom(0,__b),r=arr.getBoundingClientRect();return JSON.stringify({x:G.x,y:G.y,h:G.h,rx:r.left,ry:r.top})})()"))
+  st=json.loads(ev(GEO))['st'];cx=(st['xa']+st['xb'])/2
+  pg.mouse.click(bg['rx']+cx*z,bg['ry']+(bg['y']+bg['h']*.6)*z);pg.wait_for_timeout(500)
+  ck('a click on another audio clip moves the warp there',ev("WZ_HOOKS.state().c")==ev("__b.id"))
+  ck('the first clip is back as it was (draft kept aside)',ev("!(__c.warp&&__c.warp.on)"))
+  ck('the loop moved to the new clip',ev("S.loopRange.a===__b.start"))
+  ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(500)
+  ck('going back brings the draft back',ev("__c.warp&&__c.warp.on&&__c.warp.pts.length")==np)
+  ev("WZ_HOOKS.apply()");ev("WZ_HOOKS.leave()");pg.wait_for_timeout(600)
+  ck('Apply keeps the warp after closing',ev("__c.warp&&__c.warp.on&&__c.warp.pts.length")==np)
+  ck('the loop is back as before',ev("!S.loop"))
+  it=ev("(()=>{const r=smhWarpItem(__c);return r.sw&&r.label==='Warp'&&r.check===true})()");ck('clip menu Warp row has an on/off switch',it)
+  ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(600);r=json.loads(ev(GEO));G=r['G']
   # press in the left side closes
   pg.mouse.click(sx(r['X0']+20),sy(G['y']+G['h']*.5));pg.wait_for_timeout(500)
   r=json.loads(ev(GEO));ck('side press closes and the view comes back',not r['st']['on'] and abs(r['ppb']-r0['ppb'])<1e-6)
