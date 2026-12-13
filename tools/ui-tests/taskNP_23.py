@@ -75,7 +75,7 @@ with sync_playwright() as sync:
     ok(L and all(x[0] == 'live' for x in L), 'an engine without mpe: plain live keys', L)
     ok(J("nbScene().scene.nodes.filter(n=>n.npmpe).length") == 0, 'an engine without mpe: no lanes in the scene')
     R("ftmpSet(false);NBE.on=false;NBE.ready=false")
-    bad = [l for l in logs if 'Fortuan 4:2:1 live MPE' in l or 'pageerror' in l]
+    bad = [l for l in logs if 'Fortuan live MPE' in l or 'pageerror' in l]
     ok(not bad, 'no errors', bad)
     b.close()
 print('\n%d/%d passed' % (N[0] - len(FAIL), N[0]))

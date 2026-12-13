@@ -55,7 +55,7 @@ with sync_playwright() as p:
         rn=J(pg,"['st11LN','st11RN','st11Why','st11Oth'].map(i=>document.getElementById(i).textContent)")
         ck(f'{L}: Listen through shows the Gryphon, Record from the AMS-24',rn[0]=='iFi xDSD Gryphon (20b1:3008)' and rn[1]=='Zoom AMS-24 (1686:0428)',rn)
         ck(f'{L}: the output list shows the device that plays, not System default',R(pg,"document.getElementById('outSel').value")=='gry')
-        ck(f'{L}: the sentence explains Listening and the switch on arming',rn[2].startswith('Listening: Fortuan 4:2:1 plays through iFi xDSD Gryphon') and 'switches to the Recording setup by itself' in rn[2],rn[2])
+        ck(f'{L}: the sentence explains Listening and the switch on arming',rn[2].startswith('Listening: Fortuan plays through iFi xDSD Gryphon') and 'switches to the Recording setup by itself' in rn[2],rn[2])
         ck(f'{L}: the Recording setup is filled with the AMS-24 for both (one device)',rn[3].startswith('Recording setup: Zoom AMS-24 (1686:0428) records and plays'),rn[3])
         ck(f'{L}: the chips show what kind of device it is',R(pg,"/Gryphon/.test(document.getElementById('st11LC').textContent)&&/kHz/.test(document.getElementById('st11LC').textContent)"),R(pg,"document.getElementById('st11LC').textContent"))
         ck(f'{L}: every control in the card has a tooltip',R(pg,"[...document.querySelectorAll('#st11Dev button,#st11Dev select')].every(e=>(e.title||'').length>10||e.closest('[title]'))"))

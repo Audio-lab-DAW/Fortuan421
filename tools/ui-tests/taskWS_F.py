@@ -101,8 +101,8 @@ with sync_playwright() as p:
     R("window.__sp=switchProject;switchProject=()=>{throw new Error('broken project')};window.__nt=wsNewTab;wsNewTab=()=>{throw new Error('broken project')};0")
     R("wsGo(wsRecent().find(r=>r.name==='Good one'));0"); pg.wait_for_timeout(600)
     R("switchProject=window.__sp;wsNewTab=window.__nt;0")
-    # task QA 22: the message names Fortuan 4:2:1 since task FB (v0.610)
-    ck('R0: a project that fails to open gets a plain message, no page error', 'This project could not be opened. It was made with an older Fortuan 4:2:1.' in J('__toasts') and not errs, (J('__toasts'), errs))
+    # task QA 22: the message names Fortuan since task FB (v0.610)
+    ck('R0: a project that fails to open gets a plain message, no page error', 'This project could not be opened. It was made with an older Fortuan.' in J('__toasts') and not errs, (J('__toasts'), errs))
     ck('no page or console errors', not errs and not cons, errs + cons); ctx.close()
     b.close()
 
