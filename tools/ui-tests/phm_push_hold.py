@@ -67,6 +67,23 @@ with sync_playwright() as p:
     # 11 a filled page gets the knobs and the buttons under the screen
     R("window.__hp=[];PHM_HOOKS.page('repeat',{disp(d){PHM_HOOKS.line(d,0,'MY PAGE '+__hp.length)},enc(d,i,raw){__hp.push('e'+i)},btn(d,k,on){if(on)__hp.push('b'+k)}})")
     a,b_,m,c,_=P(RP,HOLD,[[0xB0,ENC[2],1],[0xB0,R("P1B.ROW1")+1,127]]); assert b_['s'][0].startswith('MY PAGE 0'),b_; assert J("__hp")==['e2','b1'] and m['s'][0].startswith('MY PAGE 2'),m; R("delete PHM.pages.repeat")
+    # 13 (task PHM 3) a release that looks like an echo of a light step (the pulse sends CC, button, 0) is not thrown away: no stuck hold page
+    for K in (SC,RP,QZ):
+        R("(()=>{const m=ctlMsg,e=ctlEcho;m(__pd,[0xB0,%d,127]);e([0xB0,%d,0]);m(__pd,[0xB0,%d,0])})()"%(K,K,K)); W(HOLD)
+        assert R("PHM.h")is None and R("PHM.p")is None and 'Hold menu' not in scr()[0],(K,scr())
+        R("(()=>{const m=ctlMsg,e=ctlEcho;e([0xB0,%d,127]);m(__pd,[0xB0,%d,127]);m(__pd,[0xB0,%d,0])})()"%(K,K,K)); W(60)  # and back (a press right after a light step counts too)
+    assert st()==[False,False] and not on() and not qs(),(st(),on(),qs())
+    # a stuck hold page (the release really lost): another of the three buttons or a mode button leaves it
+    R("__pf.msg(__pd,[0xB0,%d,127])"%SC); W(HOLD); assert 'Hold menu' in scr()[0]; R("(__pf.msg(__pd,[0xB0,%d,127]),__pf.msg(__pd,[0xB0,%d,0]))"%(R("P1B.CC.vol"),R("P1B.CC.vol"))); assert R("PHM.h")is None and 'Hold menu' not in scr()[0],scr()
+    R("(__pf.msg(__pd,[0xB0,%d,127]),__pf.msg(__pd,[0xB0,%d,0]))"%(R("P1B.CC.vol"),R("P1B.CC.vol")))
+    R("__pf.msg(__pd,[0xB0,%d,127])"%SC); W(HOLD); assert 'Hold menu' in scr()[0]; tap(RP); assert R("PHM.h")is None and 'Hold menu' not in scr()[0],scr(); tap(RP) if on() else None
+    # 14 random taps, holds, overlaps and light echoes on the three buttons, through the real input path: it always ends out of the hold page
+    seq=pg.evaluate("""async([keys,seed,n])=>{let x=seed;const rnd=()=>{x=(x*1664525+1013904223)>>>0;return x/4294967296},m=AudioLab.run('ctlMsg'),e=AudioLab.run('ctlEcho'),sl=t=>new Promise(r=>setTimeout(r,t)),down=new Set(),log=[];
+      for(let i=0;i<n;i++){const k=keys[Math.floor(rnd()*keys.length)],r=rnd();
+        if(down.has(k)){if(rnd()<.5)e([0xB0,k,0]);m(__pd,[0xB0,k,0]);down.delete(k);log.push('u'+k)}else{if(rnd()<.3)e([0xB0,k,127]);m(__pd,[0xB0,k,127]);down.add(k);log.push('d'+k)}
+        await sl(r<.4?5+rnd()*60:r<.7?150+rnd()*60:220+rnd()*200)}
+      for(const k of down){e([0xB0,k,0]);m(__pd,[0xB0,k,0])}await sl(400);return log.join(' ')}""",[[SC,RP,QZ],int(os.environ.get('SEED','20261213')),int(os.environ.get('N','70'))])
+    assert R("PHM.h")is None and R("PHM.p")is None and 'Hold menu' not in scr()[0],(seq,scr())
     # 12 the Push goes away while a button is down: nothing left behind
     dn(RP); R("__pf.bye(__pd)"); assert R("PHM.p")is None and R("PHM.h")is None; W(MS+100)
     print(errs); assert not errs; print('PASS')

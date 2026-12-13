@@ -74,7 +74,8 @@ function phmDrop(d){const p=PHM.p;if(p&&(!d||p.d===d)){clearTimeout(p.tm);PHM.p=
       if(e>=0){if(pg&&typeof pg.enc==='function'){try{pg.enc(d,e,a[2]);p1Disp(d)}catch(er){console.error('Fortuan Push hold',er)}}return}
       if((c===0x90||c===0x80)&&n<=10)return;/* knob touches: the hold page stays */
       if(c===0xB0&&((n>=P1B.ROW1&&n<P1B.ROW1+8)||(n>=P1B.ROW2&&n<P1B.ROW2+8))){if(pg&&typeof pg.btn==='function'){try{pg.btn(d,n>=P1B.ROW2&&n<P1B.ROW2+8?8+n-P1B.ROW2:n-P1B.ROW1,on);p1Disp(d)}catch(er){console.error('Fortuan Push hold',er)}}return}
-      return _m.apply(this,arguments)}/* pads, transport, every other button: as always */
+      if(c===0xB0&&on&&(key||PRP.MODE.includes(n)))phmClose();/* safety net: another of the three, or a mode button, always leaves the hold page */
+      else return _m.apply(this,arguments)}/* pads, transport, every other button: as always */
     if(p&&p.d===d&&key===p.key){/* the pressed button again */
       if(on){commit();return _m.apply(this,arguments)}/* a press with no release in between: the first counts as a tap */
       const el=phmNow()-p.t0;
@@ -88,6 +89,11 @@ function phmDrop(d){const p=PHM.p;if(p&&(!d||p.d===d)){clearTimeout(p.tm);PHM.p=
     if(b.defer){PHM.p=np;phmPreview(d,key)}
     else{const q=PQP.h;np.snap=()=>{PQP.h=q&&q.d===d?q:null;PQP.acc=[]};PHM.p=np;try{_m.apply(this,arguments)}catch(e){console.error('Fortuan Push hold',e)}}
     np.tm=setTimeout(()=>{if(PHM.p===np)hold()},np.ms);return}}
+/* task PHM 3 (Ilja, 13 Dec 08:40: "sometimes it gets stuck" in the hold page). The cause: the controller guard (ctlGuard, task HF1) drops a
+   message that equals one Fortuan sent in the last 50 ms, as an echo. A pulsing button light sends [CC, button, 0] on every pulse, which is
+   exactly the button's release. A release that came right after such a light step was thrown away, the hold time ran out with no finger on
+   the button, and the hold page stayed. For these three buttons a press or release is never an echo (the Push does not send lights back). */
+{const _g=ctlGuard;ctlGuard=function(d,a){try{if(d&&d.p1&&a&&a.length===3&&(a[0]&0xf0)===0xB0&&phmKey(a[1])&&CTL.echo)CTL.echo.delete(ctlEK(a))}catch(e){}return _g.apply(this,arguments)}}
 window.PHM_HOOKS={page(key,o){if(PHM.B[key]&&o&&typeof o==='object'){PHM.pages[key]=o;if(PHM.h&&PHM.h.key===key)try{p1Disp(PHM.h.d)}catch(e){}}},held:()=>PHM.h?PHM.h.key:'',line:(d,i,txt)=>phmLine(d,i,txt),buttons:()=>Object.keys(PHM.B)};
 /* Settings > Push 1: the hold time, and a line in the help text */
 {const _p=ctlPagePaint;ctlPagePaint=function(){const r=_p.apply(this,arguments);try{const w=CTL.host&&CTL.host.querySelector('.p1set .cbar');
