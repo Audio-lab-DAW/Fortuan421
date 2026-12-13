@@ -16348,3 +16348,18 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskTNT.py` (`# fo
 - Standing work (3) -> (1): checked `docs/lanes/qa-queue.md` (all 15 open lines still have `(API` notes), then wrote plain-language user manual page `docs/manual/arpeggiator.md` and updated `docs/manual/index.md` (`MIDI effects`, 47 pages total), verified against `ND('arp')`, `ARS`, `arSteps`, `arp0`, `arSeq`, `MFXRUN.arp`, `arPush`, `SDIV`, `FXSPEC.arp`, `ARPST`, `mfxNotes`, `nbMfx`, `DVSTART.arp`, and `FXCAT` in `index.html`, plus `al::midi::Pass` in `native/engine/core/dev_midi.h`.
 - Small notes for Lane I / L / E (`index.html`, not edited here): `DVANC.arp={len:0}` (`38870`) anchors the `Pattern length` chip in `On the picture` mode to `HND.arp[0]` (`Step 1 velocity`) instead of `HND.arp[32]` (`Pattern length`, `45051`); `arPush(f)` (`45052`, called by all 6 pattern buttons in `ND('arp').act`) calls `MFXC.clear()` on a `WeakMap` (no-op) and omits `pushUndo()`, `paintAll()`, and `changed(false)`, so button edits cannot be undone and wait for the 1 s idle sync in 421Thalamus; `ND('arp').draw` (`45040`) highlights `stepNow` from song beat `0` while `MFXRUN.arp` (`45022`) steps from clip beat `0`.
 Summary line: task GEM: added user manual page `docs/manual/arpeggiator.md` (MIDI Arpeggiator) and updated `docs/manual/index.md`.
+
+## 13 December 2026, task RG: release gate on GitHub, v1.251 nightly full suite failed (a warning, nothing blocked)
+- Snapshot e92644de0d (v1.251) against v1.247; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/49060931447 (logs in its artifacts).
+- Failed: e Fractals levels and exports [core]: changed: Fractals Kick -20.40067 dB  65495d343659  (master -10 dB) | Fractals Bass -38.67261 dB  0ee153a55ec1  (master -10 dB) (reference: Fractals Kick -20.40067 dB  65495d343659  (master -10 dB) | Fractals Bass -38.67261 dB  0ee153a55ec1  (master -10 dB))
+- Failed: c start-up smoke test (mackie-loop,mackie-loop-on,noise; 60 s idle, mouse over the window) [smoke-4]: not clean: mackie-loop-on
+- Failed: b UI tests 2/10 (56 run, 4 skipped) [ui-2]: regressions: taskFT_F21.py, taskPW_2.py
+- Failed: b UI tests 4/10 (56 run, 3 skipped) [ui-4]: regressions: taskFT_F16a.py, taskFT_F22b.py
+- Failed: b UI tests 9/10 (54 run, 5 skipped) [ui-9]: regressions: taskPA_6.py
+- Harness: UI test shards without a result: 8 of 10 came back
+- Likely: taskFT_F16a.py: the test was last changed by: 92c1375f tools and docs (task WS-F, lane Q): the Fractals test song in tools/test-songs (project, fractals.jso
+- Likely: taskFT_F21.py: the test was last changed by: 69fefad5 v0.554: task FT-F21: FX throws (hold Throw on a return strip: the selected track's send goes up and b
+- Likely: taskFT_F22b.py: the test was last changed by: 3293acd3 v0.624: task FT-F22b (lane I2): Spectral editor edits and render (Delete, Gain, Heal, Extract to a ne
+- Likely: taskPA_6.py: the test was last changed by: b146e86b v0.776: task PA 6: Center and Stay follow keep the drawn view within 1.5 device px of the true one an
+- Likely: taskPW_2.py: the test was last changed by: 53785d98 v0.709: task PW 2: tracks 421Brain plays sleep in the web engine (their worklets stop; the selected t
+- Installed apps keep v1.247. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
