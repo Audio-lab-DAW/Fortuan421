@@ -35,6 +35,7 @@ with sync_playwright() as p:
   ck('glides in, then stops',g0 and not json.loads(ev(GEO))['st']['a'])
   r=json.loads(ev(GEO));st=r['st']
   ck('opens',st['on'])
+  ck('playhead jumps to the clip start',abs(ev('pos')-16)<1e-6)
   ck('middle is about 60 % of the grid',abs((st['xb']-st['xa'])-r['arrW']*.6)<3)
   ck('the clip span sits in the middle region',st['xa']>r['X0']+5 and r['G']['x']>=st['xa']-1 and r['G']['x']+r['G']['w']<=st['xb']+1)
   print('ppb',r0['ppb'],r['ppb']);ck('middle zoom wider than before',r['ppb']>r0['ppb']*2)
@@ -67,6 +68,24 @@ with sync_playwright() as p:
   pg.mouse.click(sx(mx),sy(G['y']+G['h']*.5),button='right');pg.wait_for_timeout(400)
   r=json.loads(ev(GEO));ck('right-click removes a marker',len(r['pts'])==n1-1)
   ev("document.querySelectorAll('.ctxm').forEach(m=>m.remove())")
+  # round 3: several markers, Shift slide, hit suggestions
+  PT="(()=>{const P=__c.warp.pts,e=P[P.length-1];__c.warp.pts=[P[0],{s:2,b:4},{s:4,b:8},{s:6,b:12},e];changed(false);dirty=true;return 1})()"
+  ev(PT);pg.wait_for_timeout(300);r=json.loads(ev(GEO));my=sy(G['y']+G['h']*.5)
+  pg.keyboard.down('Control');pg.mouse.click(sx(xb(r['og']+4)),my);pg.mouse.click(sx(xb(r['og']+8)),my);pg.keyboard.up('Control')
+  ck('Ctrl-click picks two markers',ev("WZ_HOOKS.sel().size")==2)
+  pg.keyboard.press('Delete');pg.wait_for_timeout(200);r=json.loads(ev(GEO));ck('Delete removes the picked markers',len(r['pts'])==3)
+  ev(PT);pg.wait_for_timeout(300);r=json.loads(ev(GEO))
+  pg.keyboard.down('Shift');pg.mouse.move(sx(xb(r['og']+6)),my);pg.wait_for_timeout(100);ck('Shift hover lights the piece',ev("WZ_HOOKS.hv()")==1)
+  pg.mouse.down();pg.mouse.move(sx(xb(r['og']+6.5)),my,steps=5);pg.mouse.up();pg.keyboard.up('Shift');pg.wait_for_timeout(200)
+  r=json.loads(ev(GEO));bs=[round(q['b'],3) for q in r['pts']][1:-1];print('after slide',bs)
+  ck('Shift-drag slides the piece (both markers)',bs==[4.5,8.5,12])
+  lo=ev("(__c.warp.hs=.2,WZ_HOOKS.sug(__c).length)");hi=ev("(__c.warp.hs=.9,WZ_HOOKS.sug(__c).length)");print('suggestions',lo,hi)
+  ck('sensitivity slider changes the suggestions',hi>lo>0)
+  ev("__c.warp.hs=.5;dirty=true");ev(PT);pg.wait_for_timeout(300);r=json.loads(ev(GEO));n2=len(r['pts']);ry=sy(G['y']+G['h']-8)
+  pg.mouse.move(sx(xb(r['og']+.3)),ry);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+3.7)),ry,steps=5);pg.mouse.up();pg.wait_for_timeout(100)
+  k=ev("WZ_HOOKS.hsel().size");ck('bottom-rail drag picks suggestions',k>1)
+  s0=ev("[...WZ_HOOKS.hsel()][0]");pg.mouse.dblclick(sx(xb(r['og']+s0*2)),sy(G['y']+G['h']-20));pg.wait_for_timeout(300)
+  r=json.loads(ev(GEO));ck('double-click adds all picked suggestions',len(r['pts'])==n2+k)
   # press in the left side closes
   pg.mouse.click(sx(r['X0']+20),sy(G['y']+G['h']*.5));pg.wait_for_timeout(500)
   r=json.loads(ev(GEO));ck('side press closes and the view comes back',not r['st']['on'] and abs(r['ppb']-r0['ppb'])<1e-6)
