@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.299',BUILD='13 December 2026';
+const VERSION='1.300',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -64398,28 +64398,44 @@ function qzwSlot(k,save){const S0=qzwSlots(),O=PQZ.o;if(save||!S0[k]){const c={.
   else{const rec=O.rec;Object.assign(O,S0[k]);O.rec=rec;pqzSave();pqzPreview()}feelDraw()}
 const _qzwOld=pqzHTML;
 pqzHTML=function(){if(!QZW.on)return _qzwOld();const O=PQZ.o,T=pqzTargets(),cnt=T?T.ns.length:0,st=T&&cnt?pqzStat(T):null;PQZ.strums=0;if(T&&cnt&&O.st)pqzPlan(T.ns);
-  const SL=qzwSlots(),TR=pqzTracks(),GL=feelGrooves(),auOk=O.src==='grid'&&(!O.g||O.mod==='s');if(O.src==='track'&&!TR.some(t=>t.id===O.tk))O.tk=TR[0]?TR[0].id:'';
+  const snapNm=(()=>{const g=O.g;O.g=0;const n=pqzName();O.g=g;return n})(),SL=qzwSlots(),TR=pqzTracks(),GL=feelGrooves(),auOk=O.src==='grid'&&(!O.g||O.mod==='s');if(O.src==='track'&&!TR.some(t=>t.id===O.tk))O.tk=TR[0]?TR[0].id:'';
   const sl=(k,l,mn,mx,ic,tip)=>`<label class="fsl qzwS" style="--qc:${QZWC[k]}" title="${tip}"><span>${ic}<b>${l}</b></span><input type="range" data-pq="${k}" min="${mn}" max="${mx}" value="${O[k]}" aria-label="${l}"><output>${O[k]}%</output></label>`,
     tg=(k,l,ic,tip,dis)=>`<button class="qzwC${O[k]&&!dis?' on':''}" data-qzt="${k}" aria-pressed="${!!O[k]&&!dis}"${dis?' disabled':''} title="${tip}">${ic}<span>${l}</span></button>`;
   const src=`<div class="qzwR"><div class="seg fsg qzwSrc">${[['grid','Grid','The grid below'],['groove','Groove','A groove from your pool: its timing becomes the grid'],['track','Track','The hits of another track: its notes, or the hits found in its audio']].map(([k,l,t])=>`<button data-pqs="${k}" class="${O.src===k?'on':''}"${k==='track'&&!TR.length?' disabled':''} title="${t}">${QZIC[k]}<span>${l}</span></button>`).join('')}</div>${O.src==='groove'?`<select data-pq="gv" aria-label="Groove">${GL.map((x,i)=>`<option value="${i}"${i===O.gv?' selected':''}>${esc(x[0])}</option>`).join('')}</select>`:O.src==='track'?`<select data-pq="tk" aria-label="Track">${TR.map(t=>`<option value="${t.id}"${t.id===O.tk?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}<div class="seg qzwP4" title="Setting slots: click an empty slot to save these settings, click a filled one to load it, Alt-click or right-click to save over it">${['A','B','C','D'].map(k=>`<button data-qzs="${k}" class="${SL[k]?'has':''}" aria-label="Setting slot ${k}">${k}</button>`).join('')}</div></div>`;
   const grid=O.src==='groove'?`<div class="qzwGv">${QZIC.groove}<span>Notes follow the 1/16 steps of <b>${esc((GL[O.gv]||GL[0])[0])}</b>. Strength sets how far.</span></div>`:
-    `<div class="seg fsg qzwG">${[[0,'Snap'],...PQZG].map(([g,l])=>`<button data-pqg="${g}" class="${O.g===g?'on':''}" title="${g?l+' note':`Follows the piano roll's Snap setting (now ${esc(pqzName())})`}">${g?l:'Snap'}</button>`).join('')}</div>
-     <div class="qzwR"><div class="seg fsg qzwM">${[['s','Straight'],['t','Triplet'],['d','Dotted'],['5','Quintuplet'],['7','Septuplet']].map(([m,l])=>`<button data-pqm="${m}" class="${O.g&&O.mod===m?'on':''}"${O.g?'':' disabled'} title="${l}${O.g?'':'. Pick a note value first: Snap follows the piano roll'}">${{s:'Straight',t:'3',d:'Dotted',5:'5',7:'7'}[m]}</button>`).join('')}</div>${tg('au','Auto 3',QZIC.au,'Auto triplets: per beat, picks the straight or the triplet grid, whichever fits what was played. Needs a straight grid and no swing',!auOk)}</div>`;
+    `<div class="qzwR qzwGd"><label class="qzwDd" title="The grid the notes move to. Snap follows the piano roll's Snap setting (now ${esc(snapNm)})"><span>Grid</span><select data-qzg aria-label="Grid"><option value="0"${O.g?'':' selected'}>Snap · ${esc(snapNm)}</option>${PQZG.map(([g,l])=>`<option value="${g}"${O.g===g?' selected':''}>${l}</option>`).join('')}</select></label><label class="qzwDd${O.g?'':' off'}" title="${O.g?'Straight, triplet, dotted, quintuplet or septuplet':'Pick a note value first: Snap follows the piano roll'}"><span>Type</span><select data-qzm aria-label="Grid type"${O.g?'':' disabled'}>${[['s','Straight'],['t','Triplet'],['d','Dotted'],['5','Quintuplet'],['7','Septuplet']].map(([m,l])=>`<option value="${m}"${O.mod===m?' selected':''}>${l}</option>`).join('')}</select></label>${tg('au','Auto 3',QZIC.au,'Auto triplets: per beat, picks the straight or the triplet grid, whichever fits what was played. Needs a straight grid and no swing',!auOk)}</div>`;
   const stat=!T?'Open a MIDI clip':!cnt?'No notes in this clip':(T.some?cnt+' selected':cnt+' notes')+' · '+(st.off?`<b>${st.off}</b> off · max ${st.ms} ms`+(cnt>1&&st.avg?' · avg '+Math.abs(st.avg)+' ms '+(st.avg>0?'late':'early'):''):'<b class="ok">all on the grid</b>')+(PQZ.strums&&O.ch&&O.st?` · <b class="st">${PQZ.strums} strum${PQZ.strums===1?'':'s'} kept</b>`:'');
   return src+grid+`<div class="qzwV" title="Top row: where the notes were played. Bottom row: where these settings put them. Left of the line is early, right is late"><svg viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true"><g></g></svg><i class="l">early</i><i class="r">late</i></div>
     <div class="qzwSl">${sl('str','Strength',0,100,QZIC.str,'100% puts notes exactly on the grid; less moves them only part of the way and keeps some of the feel')}${sl('sw','Swing',50,75,QZIC.sw,'50% is straight. Higher delays every second grid step; 67% is a triplet shuffle')}
     ${sl('rg','Non-quantize',0,90,QZIC.nq,'Notes that are already this close to the grid are not moved; only the ones further off are fixed (the green zone on the screen)')}${sl('ob','Off-beats',0,100,QZIC.ob,'Loose off-beats: notes on the beat stay fully tight; notes between the beats get less strength, so the part breathes like a player')}
     ${sl('kf','Keep feel',0,100,QZIC.kf,'How much of your average early or late feel stays. 0% is the plain grid; 100% keeps your pocket and only removes the scatter around it')}<div class="qzwMv" title="What is moved"><span>Move</span>${tg('st','Start',QZIC.st,'Move note starts to the grid; the length stays')}${tg('en','End',QZIC.en,'Move note ends to the grid')}${tg('ln','Length',QZIC.ln,'Round note lengths to whole grid steps')}</div></div>
-    <div class="qzwR qzwO">${tg('ch','Keep chords',QZIC.ch,'Strums and chords stay together: notes played almost at the same time move as one, so a strummed chord, a flam or a roll keeps its spread')}<button class="qzwSw${O.rec?' on':''}" data-qzt="rec" role="switch" aria-checked="${!!O.rec}" title="New recordings land quantized with these settings. The played timing is remembered, so Restore timing still works">${QZIC.rec}<span>Quantize while recording</span><i></i></button></div>
+    <div class="qzwR qzwO">${tg('ch','Keep strum',QZIC.ch,'Keep strum: notes played within 30 ms of each other move as one, so a strummed chord, a flam or a roll keeps its spread instead of being squashed onto one grid line')}<button class="qzwSw${O.rec?' on':''}" data-qzt="rec" role="switch" aria-checked="${!!O.rec}" title="New recordings land quantized with these settings. The played timing is remembered, so Restore timing still works">${QZIC.rec}<span>Quantize while recording</span><i></i></button></div>
     <div class="fact qzwF"><div class="qzwSt" title="${stat.replace(/<[^>]+>/g,'')}">${stat}</div><button data-pq="played"${st&&st.pl?'':' disabled'} title="Restore timing: puts the notes back where they were played or drawn before they were quantized${st&&st.pl?' ('+st.pl+' remembered)':''}">${QZIC.back}<span>Restore</span></button><button data-pq="cancel" aria-label="Revert" title="Revert: undo the preview, the notes go back to where they were before you touched this window">${QZIC.rev}</button><button class="pri" data-pq="go" title="Quantize with these settings. Q does the same from anywhere in the piano roll">${QZIC.go}<span>Quantize</span><kbd>Q</kbd></button></div>`};
-{const _fd=feelDraw;feelDraw=function(){_fd();const P=$('#feelP');if(!P)return;P.classList.toggle('qzwP',QZW.on);P.classList.toggle('qzwQ',QZW.on&&FEEL.tab==='quant');if(QZW.on&&FEEL.tab==='quant')qzwStrip()};
+{const _fd=feelDraw;feelDraw=function(){_fd();const P=$('#feelP');if(!P)return;P.classList.toggle('qzwP',QZW.on);P.classList.toggle('qzwQ',QZW.on&&FEEL.tab==='quant');if(QZW.on&&FEEL.tab==='quant'){qzwStrip();QZW.sel=qzwSelSig()}if(QZW.on&&FEEL.tab==='groove')qzwGroovePick(P)};
   const _fo=feelOpen;feelOpen=function(){_fo();const P=$('#feelP');if(!P||P._qzw)return;P._qzw=1;
-    if(QZW.on&&!QZW.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){QZW.lsp=true;try{LSP_HOOKS.relief('#feelP.qzwP .qzwV',-2);LSP_HOOKS.room({sel:'#feelP.qzwP',lit:'#feelP.qzwP button.on',own:true,matte:true})}catch(e){}}
+    if(QZW.on&&!QZW.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){QZW.lsp=true;try{LSP_HOOKS.relief('#feelP.qzwP .qzwV',-2);LSP_HOOKS.room(QZW.room={sel:'#feelP.qzwP',lit:'#feelP.qzwP .qzwSw.on',quiet:'#feelP .fh,#feelP .fb>:not(.qzwO):not(.qzwF)',own:true,matte:true})}catch(e){}}
     P.addEventListener('click',e=>{if(!QZW.on||FEEL.tab!=='quant')return;const t=e.target.closest('[data-qzt]'),s=e.target.closest('[data-qzs]');
       if(t&&!t.disabled){const k=t.dataset.qzt,O=PQZ.o;O[k]=!O[k];if(!O.st&&!O.en&&!O.ln)O.st=true;pqzSave();if(k!=='rec')pqzPreview();feelDraw()}else if(s)qzwSlot(s.dataset.qzs,e.altKey)});
+    P.addEventListener('change',e=>{if(!QZW.on)return;const g=e.target.closest('select[data-qzg]'),m=e.target.closest('select[data-qzm]'),gp=e.target.closest('select[data-qzgp]');
+      if(g||m){if(g)PQZ.o.g=+g.value;else PQZ.o.mod=m.value;pqzSave();pqzPreview();feelDraw()}else if(gp){FEEL.g=+gp.value;feelGroove();feelDraw()}});
+    /* task QLT: a chord button sounds while it is held and stops when it is let go (it used to keep sounding: the click started the notes and nothing ended them) */
+    P.addEventListener('pointerdown',e=>{const c=e.button===0&&FEEL.tab==='chords'&&e.target.closest('[data-fc]');if(!c)return;QZW.fcSkip=1;feelChord(+c.dataset.fc);QZW.fc=1;c.addEventListener('pointerleave',qzwChordOff,{once:true})},true);
+    P.addEventListener('click',e=>{const c=e.target.closest('[data-fc]');if(!c)return;if(e.detail&&QZW.fcSkip){QZW.fcSkip=0;e.stopImmediatePropagation();return}QZW.fcSkip=0;QZW.fc=1;if(!e.detail)setTimeout(qzwChordOff,0)},true);
     P.addEventListener('contextmenu',e=>{const s=QZW.on&&e.target.closest('[data-qzs]');if(s){e.preventDefault();qzwSlot(s.dataset.qzs,true)}});
     P.addEventListener('input',e=>{if(QZW.on&&FEEL.tab==='quant'&&e.target.closest('input[data-pq]'))qzwStrip()});feelDraw()}}
-window.QZW_HOOKS={info:()=>({on:QZW.on,strips:QZW.n})};
+/* task QLT (Ilja, 13 Dec 08:17): the Quantize window follows a NEW note selection at once: the preview moves to the new notes and the
+   timing screen and counts redraw. Checked only on the piano roll's own pointer and key events (no loop, no timer, no observer). */
+function qzwSelSig(){const o=prClip();if(!o)return'';let k='';const ns=o.c.notes;for(let i=0;i<ns.length;i++)if(ns[i].sel)k+=i+',';return(o.c.id||'')+'|'+ns.length+'|'+k}
+function qzwSelChk(){if(!QZW.on||FEEL.tab!=='quant'||!$('#feelP')||PQZ.tc)return;const g=qzwSelSig();if(g===QZW.sel)return;QZW.sel=g;QZW.sc=(QZW.sc||0)+1;
+  if(PQZ.pv){/* keep any move the user made to a previewed note: its new place becomes its own */for(const[n,q] of PQZ.pv.m)if(n.s!==q.ps||n.l!==q.pl){q.s=n.s;q.l=n.l}pqzPreview()}feelDraw()}
+{const c=document.getElementById('prc');if(c){c.addEventListener('pointerdown',qzwSelChk);c.addEventListener('pointerup',qzwSelChk)}window.addEventListener('pointerup',qzwSelChk);document.addEventListener('keyup',()=>qzwSelChk())}
+{const _pp=pqzPreview;pqzPreview=function(){_pp();if(PQZ.pv)for(const[n,q] of PQZ.pv.m){q.ps=n.s;q.pl=n.l}}}
+function qzwChordOff(){if(QZW.fc){QZW.fc=0;prevOff()}}
+for(const k of['pointerup','pointercancel','blur'])window.addEventListener(k,qzwChordOff);document.addEventListener('keyup',qzwChordOff);document.addEventListener('visibilitychange',qzwChordOff);
+/* task QLT (Ilja, 13 Dec): the groove pool is a plain drop-down (grouped by kind) with a small picture of the picked groove, no lit keys */
+function qzwGroovePick(P){const gp=P.querySelector('.gpool');if(!gp)return;const GL=feelGrooves(),cats=[...new Set(GL.map(g=>g[1]))],cur=GL[FEEL.g]||GL[0];
+  gp.outerHTML=`<div class="qzwR qzwGp"><label class="qzwDd"><span>Groove</span><select data-qzgp aria-label="Groove">${cats.map(c=>`<optgroup label="${esc(c)}">${GL.map((g,i)=>g[1]===c?`<option value="${i}"${i===FEEL.g?' selected':''}>${esc(g[0])}</option>`:'').join('')}</optgroup>`).join('')}</select></label><span class="qzwGpV" title="Its 16 steps: bar height = accent, yellow dot = timing shift">${gSvg(cur[2])}</span><button data-fa="extract" title="Save this clip's timing and accents as a groove of your own">＋ From clip</button></div>`}
+window.QZW_HOOKS={info:()=>({on:QZW.on,strips:QZW.n,sel:QZW.sc||0,lit:QZW.room&&QZW.room.lit,quiet:QZW.room&&QZW.room.quiet})};
 {const st=document.createElement('style');st.id='qzwCss';st.textContent=`
 /* task QZW: the Quantize window (and the plate of the Feel panel's other tabs) */
 #feelP.qzwP{--qk:#14161b;--qw:#0b0c10;width:440px;max-width:calc(100% - 20px);box-sizing:border-box;padding:10px;gap:8px;border-radius:16px;border:1px solid rgba(255,255,255,.13);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,#191b21,#121419 55%,#101116);color:#cfd3dc;font:var(--fw5,500) 12px/1.2 var(--ffu,Inter,sans-serif);scrollbar-width:thin}
@@ -64427,12 +64443,13 @@ window.QZW_HOOKS={info:()=>({on:QZW.on,strips:QZW.n})};
 #feelP.qzwP button{border-radius:8px;border:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,#23262e,#1a1c23);color:#b9bdc9;font:var(--fw5,500) 12px/1 var(--ffu,Inter,sans-serif);cursor:pointer}
 #feelP.qzwP button:hover:not(:disabled){color:#fff;border-color:rgba(255,255,255,.17)}
 #feelP.qzwP button:disabled{opacity:.32;cursor:default}
-#feelP.qzwP button.on{color:#0c0d11;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--qa,#4cc9f0) 86%,#fff),var(--qa,#4cc9f0));border-color:color-mix(in srgb,var(--qa,#4cc9f0) 60%,#fff)}
+/* task QLT (Ilja, 13 Dec): an active key is a quiet dark key with an accent line and accent text, never a box filled with colour */
+#feelP.qzwP button.on{--qa0:var(--qa,#5aa9ff);color:color-mix(in srgb,var(--qa0) 62%,#fff);font-weight:var(--fw6,600);background:linear-gradient(var(--qa0),var(--qa0)) 50% calc(100% - 2px)/calc(100% - 16px) 2px no-repeat,linear-gradient(180deg,color-mix(in srgb,var(--qa0) 9%,#23262e),color-mix(in srgb,var(--qa0) 6%,#1a1c23));border-color:color-mix(in srgb,var(--qa0) 34%,rgba(255,255,255,.08))}
 #feelP.qzwP .fh{gap:6px}
 #feelP.qzwP .fh .seg{gap:0;border-radius:9px}
 #feelP.qzwP .fh .seg button{flex:1 1 auto;min-height:28px;gap:4px;padding:0 7px;border-radius:0;border-left-width:0;white-space:nowrap;font-size:11.5px}
 #feelP.qzwP .fh .seg button:first-child{border-left-width:1px;border-radius:9px 0 0 9px}#feelP.qzwP .fh .seg button:last-child{border-radius:0 9px 9px 0}
-#feelP.qzwP .fh .seg button.on{--qa:#e8eaf0}
+#feelP.qzwP .fh .seg button.on{--qa:#e8eaf0;color:#fff}
 #feelP.qzwP .fxx{width:28px;min-height:28px;border-radius:9px}
 #feelP.qzwP select{min-height:26px;border-radius:8px;background-color:#1d2027;border:1px solid rgba(255,255,255,.1);color:#dfe2ea;font-size:12px}
 #feelP.qzwP{overflow:hidden}#feelP.qzwP .fb{flex:1 1 auto;min-height:0;overflow:hidden auto;scrollbar-width:thin}#feelP.qzwQ .fb{gap:6px}
@@ -64440,8 +64457,6 @@ window.QZW_HOOKS={info:()=>({on:QZW.on,strips:QZW.n})};
 #feelP .qzwSrc{flex:1}#feelP .qzwSrc button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:28px}
 #feelP .qzwSrc button.on{--qa:#f5c84c}
 #feelP .qzwR>select{flex:0 1 130px;min-width:0;height:28px;min-height:0;box-sizing:border-box;padding-top:0;padding-bottom:0}
-#feelP .qzwG{gap:3px}#feelP .qzwG button{min-height:30px;padding:0;font-size:11.5px;font-variant-numeric:tabular-nums}
-#feelP .qzwM{flex:1;gap:3px}#feelP .qzwM button{min-height:24px;padding:0;font-size:11.5px}#feelP .qzwM button:first-child,#feelP .qzwM button:nth-child(3){flex:1.7}
 #feelP .qzwGv{display:flex;align-items:center;gap:8px;height:60px;box-sizing:border-box;padding:0 10px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);color:#9aa0ae;line-height:1.35}#feelP .qzwGv svg{flex:none;color:#f5c84c}#feelP .qzwGv b{color:#e8eaf0}
 #feelP .qzwC{display:flex;align-items:center;justify-content:center;gap:5px;min-height:24px;padding:0 8px;white-space:nowrap;font-size:11.5px}
 #feelP .qzwC svg,#feelP .qzwF svg,#feelP .qzwSrc svg{flex:none;width:13px;height:13px}
@@ -64471,6 +64486,19 @@ window.QZW_HOOKS={info:()=>({on:QZW.on,strips:QZW.n})};
 #feelP .qzwF kbd{font:var(--fw6,600) 10px/1 var(--ffu,Inter,sans-serif);padding:2px 4px;border-radius:4px;background:rgba(0,0,0,.22)}
 html.tm-light #feelP.qzwP{color:#2a2d36}
 #feelP .qzwR:has(>select) .qzwSrc svg{display:none}
+
+/* task QLT: drop-downs (grid, grid type, groove) are sunk-in screens, not lit keys */
+#feelP .qzwDd{display:flex;align-items:center;gap:6px;height:28px;box-sizing:border-box;min-width:0;padding:0 3px 0 9px;border-radius:8px;background:var(--qw,#0b0c10);border:1px solid rgba(0,0,0,.7);border-bottom-color:rgba(255,255,255,.08);color:#7d8392;font-size:11px;white-space:nowrap}
+#feelP .qzwDd select{flex:1;min-width:0;height:24px;min-height:0;padding:0 2px;border:0;background:transparent;color:#e4e7ee;font:var(--fw5,500) 12px/1 var(--ffu,Inter,sans-serif);cursor:pointer}
+#feelP .qzwDd.off select{color:#5f6572;cursor:default}
+#feelP .qzwGd .qzwDd{flex:1 1 0}#feelP .qzwGd .qzwC{flex:none;min-height:28px}
+#feelP .qzwGp .qzwDd{flex:1 1 0}#feelP .qzwGpV{flex:none;display:flex;align-items:center;height:28px;padding:0 6px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06)}#feelP .qzwGpV svg{width:84px;height:26px}
+#feelP .qzwGp button[data-fa=extract]{flex:none;min-height:28px;padding:0 9px;border-style:solid;white-space:nowrap}
+/* task QLT: chord keys show their function (tonic, subdominant, dominant) as a thin coloured edge, no coloured fill */
+#feelP.qzwP .chk7 button{background:linear-gradient(180deg,#22252d,#1a1c23)!important;border-color:rgba(255,255,255,.08)!important;border-top:2px solid var(--chc)!important}
+#feelP.qzwP .chk7 .chT{--chc:#3ecf8e}#feelP.qzwP .chk7 .chS{--chc:#5aa9ff}#feelP.qzwP .chk7 .chD{--chc:#ff9a3c}
+#feelP.qzwP .chk7 button:hover{border-color:rgba(255,255,255,.18)!important;border-top-color:var(--chc)!important;color:#fff}
+#feelP.qzwP .chk7 button:active{background:linear-gradient(180deg,#1a1c23,#202329)!important}
 `;document.head.appendChild(st)}
 /* ===== end task QZW ===== */
 /* ===== task PRZ (Ilja, 13 Dec 2026): pad and key pressure (aftertouch) everywhere.
@@ -64630,8 +64658,8 @@ body #pr.ptb>.prbar .ptbR button{box-sizing:border-box;height:26px!important;min
 body #pr.ptb>.prbar .ptbR button.prsel{display:flex!important;align-items:center;gap:5px;padding:0 9px 0 7px!important}
 body #pr.ptb>.prbar .ptbR button:hover{color:#fff!important;border-color:rgba(255,255,255,.2);border-top-color:rgba(255,255,255,.3)}
 body #pr.ptb>.prbar .ptbR button svg{flex:none;width:16px!important;height:16px!important;overflow:visible;color:color-mix(in srgb,var(--pa) 72%,#c3c8d4)}
-body #pr.ptb>.prbar .ptbR button.on,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"]{color:#0b0d12!important;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--pa) 80%,#fff),var(--pa));border-color:color-mix(in srgb,var(--pa) 62%,#fff);border-bottom-color:color-mix(in srgb,var(--pa) 70%,#000)}
-body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"] svg{color:#0b0d12}
+body #pr.ptb>.prbar .ptbR button.on,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"]{color:#eef0f5!important;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--pa) 20%,var(--pk1)),color-mix(in srgb,var(--pa) 12%,var(--pk2)));border-color:color-mix(in srgb,var(--pa) 48%,transparent);border-top-color:color-mix(in srgb,var(--pa) 60%,transparent);border-bottom-color:rgba(0,0,0,.55)}
+body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"] svg{color:color-mix(in srgb,var(--pa) 80%,#fff)}
 /* the tool keys: one body, the three view tools set a little apart */
 body #pr.ptb>.prbar .ptbR .ptools{display:flex;gap:0;background:none;border:0;padding:0;border-radius:0}
 body #pr.ptb>.prbar .ptbR .ptools button{width:31px;min-width:31px!important;padding:0 8px 4px 0!important;border-radius:0;border-left-width:0;display:grid;place-items:center;position:relative}
@@ -64639,7 +64667,7 @@ body #pr.ptb>.prbar .ptbR .ptools button:first-child,body #pr.ptb>.prbar .ptbR #
 body #pr.ptb>.prbar .ptbR .ptools button:last-child,body #pr.ptb>.prbar .ptbR #prTools button[data-tool=select]{border-radius:0 7px 7px 0}
 body #pr.ptb>.prbar .ptbR #prTools button[data-tool=move]{margin-left:5px!important}
 body #pr.ptb>.prbar .ptbR .ptools kbd{right:3px;bottom:2px;font:700 8px/8px Inter,system-ui,sans-serif;color:#7f8696}
-body #pr.ptb>.prbar .ptbR .ptools button.on kbd{color:rgba(11,13,18,.72)}
+body #pr.ptb>.prbar .ptbR .ptools button.on kbd{color:color-mix(in srgb,var(--pa) 60%,#c3c8d4)}
 body #pr.ptb>.prbar .ptbR .ptools .car{right:3px;bottom:2px;font-size:7px;line-height:7px;opacity:.7}
 body #pr.ptb>.prbar .ptbR #prFx button{padding:0 7px 0 0!important}
 /* screens: a value you pick */
@@ -64678,6 +64706,9 @@ body #pr.ptb.prcmp>.prbar>#prLane.up13tb{margin-bottom:3px!important;max-width:1
 /* Lightest and Live: flat keys, no texture */
 body.fxmin #pr.ptb>.prbar,body.lvmL #pr.ptb>.prbar{background:#15171c}body.fxmin #pr.ptb .ptbL,body.lvmL #pr.ptb .ptbL{background:#15171c}
 html.tm-light #pr.ptb .ptbL{color:color-mix(in srgb,var(--pa) 55%,#3a3e48)}
+
+/* task QLT (Ilja, 13 Dec): a lit key's light stays inside the piano roll window (it spilled over the top edge) */
+body #pr.ptb>.prbar{position:relative}#pr.ptb>.prbar>.lspL{width:100%;height:100%;overflow:hidden}
 `;document.head.appendChild(st)}
 /* ===== end task PTB ===== */
 /* ===== task PHM (Ilja, 13 Dec 2026): a short press and a hold are two different things on the Push 1's Repeat, Scales and Quantize buttons.
@@ -65234,7 +65265,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
   {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
    /* everything in relief near a lamp, measured once */
-   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
+   for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL')||(room.quiet&&el.closest(room.quiet)))continue;/* task QLT: a room's quiet part takes no light */const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
     /* task LSP 24 (Ilja, 9 Dec 01:14): a control hidden or cut off by its clipping parent (a header row that no longer fits, while zooming or
        with an automation lane open) is not lit: its highlight and shadow showed as ghost boxes below the header. Lit only when (almost) whole. */
     {const cv=lspClip(el,r0,fx,cache);if(!cv||cv.w*cv.h<r0.width*r0.height*.97)continue}
