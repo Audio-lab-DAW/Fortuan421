@@ -8,7 +8,7 @@
    every repeat (the count stays), instead of the outer edge always repeating.
    Drawn once per arrangement redraw in one pass after the clips (only the hovered or dragged clip, a few fills), never per frame
    by itself; the clip picture cache is untouched. UI.cetX=false brings the v1.359 edges back. */
-const CET={k:'',sz:{s:{w:12,h:13,o:8,r:3.5,f:9},m:{w:16,h:18,o:11,r:4.5,f:10.5},l:{w:22,h:24,o:15,r:6,f:13}},big:160,zw:9,ext:11};
+const CET={k:'',al:1,fid:'',t0:0,fade:50,sz:{s:{w:13,h:13,o:9,r:3.5,f:9},m:{w:18,h:18,o:13,r:4.5,f:10.5},l:{w:24,h:24,o:18,r:6,f:13}},big:160,zw:9,ext:11};
 const cetOn=()=>UI.cetX!==false&&chlOn();
 /* the chain (one clip, or a repeat group) that shows tabs now, and what is being dragged */
 function cetAct(){if(!cetOn())return null;
@@ -28,23 +28,29 @@ function cetFill(g,t,c,sel){const mu=c.mute||(t.mute&&!t.solo),col=mu?'#5b5f66':
   if(dsAC3()){const CA=(UI.clipA??60)/100*dsBody();return{lay:[[TH.bg||'#0a0a0c',1],['rgba(8,9,12,.3)',1],[col,mu?CA*.45:CA]],ink:upClipInk(col),col,li:upClipInk(col)}}
   const hb=TH.hd==='none'?col:shade(col,TH.hdk??-.3);return{lay:[[TH.bg||'#0a0a0c',1],[hb,mu?.5:.92]],ink:inkOn(hb),col,li:upClipInk(col)}}
 function cetCount(C){const r=(C.B-C.A)/C.L,q=Math.round(r);return '×'+(Math.abs(r-q)<.03?q:r.toFixed(1))}
-function cetTab(g,T,F,Z,state,txt){const s=T.s;let x=T.x,w=T.w;
-  if(txt){g.font='700 '+Z.f+'px Inter,system-ui,sans-serif';const tw=g.measureText(txt).width+Z.w*.55;if(tw>w){if(s>0)w=tw;else{x-=tw-w;w=tw}}}
-  const ox=s>0?T.E:x,ow=s>0?x+w-T.E:T.E-x,rad=s>0?[0,Z.r,Z.r,0]:[Z.r,0,0,Z.r];
-  g.save();for(const[f,a]of F.lay){g.globalAlpha=a;g.fillStyle=f;g.beginPath();g.roundRect(ox,T.y,ow,T.h,rad);g.fill()}g.globalAlpha=1;
-  g.strokeStyle=F.col;g.globalAlpha=.55;g.lineWidth=1;g.beginPath();g.roundRect(ox+(s>0?-.5:.5),T.y+.5,ow,T.h-1,rad);g.stroke();g.globalAlpha=1;
-  if(state==='on'||txt){g.fillStyle='rgba(255,255,255,'+(txt?.16:.12)+')';g.beginPath();g.roundRect(x,T.y,w,T.h,Z.r);g.fill()}
-  const cx=x+w/2,cy=T.y+T.h/2;g.fillStyle=g.strokeStyle=F.ink;g.globalAlpha=state==='dim'?.6:1;
-  if(txt){g.textAlign='center';g.textBaseline='middle';g.fillText(txt,cx,cy+.5);g.textAlign='left';g.textBaseline='alphabetic'}
-  else{const r=Math.min(Z.h*.22,T.h/2-3);g.lineWidth=Math.max(1.2,Z.w/11);g.lineCap='round';g.lineJoin='round';g.beginPath();g.arc(cx,cy+.5,r,-.4*Math.PI,1.3*Math.PI);
-    g.moveTo(cx+.48*r,cy+.5-1.39*r);g.lineTo(cx+.17*r,cy+.5-.91*r);g.lineTo(cx+.74*r,cy+.5-.61*r);g.stroke()}
+function cetTab(g,T,F,Z,state,txt){const s=T.s;let out=Z.o;
+  if(txt){g.font='700 '+Z.f+'px Inter,system-ui,sans-serif';out=Math.max(out,g.measureText(txt).width+Z.w*.55)}
+  /* 14 Dec (Ilja): no outline, the clip's own colour (selected = the selected header colour), and the tab runs ov px into the clip so it
+     covers the clip's rounded corner and edge line: one shape growing out of the clip. Only the outer corners are round. */
+  const ov=Math.max(6,(TH.cr??4)+2),x0=s>0?T.E-ov:T.E-out,w=ov+out,rad=s>0?[0,Z.r,Z.r,0]:[Z.r,0,0,Z.r],y=T.y-.5,h=T.h+.5;
+  g.save();for(const[f,a]of F.lay){g.globalAlpha=a*CET.al;g.fillStyle=f;g.beginPath();g.roundRect(x0,y,w,h,rad);g.fill()}g.globalAlpha=1;
+  if(state==='on'&&!txt){g.fillStyle='rgba(255,255,255,'+(.07*CET.al)+')';g.beginPath();g.roundRect(x0,y,w,h,rad);g.fill()}
+  const cx=T.E+s*out/2,cy=T.y+T.h/2;g.fillStyle=g.strokeStyle=F.ink;g.globalAlpha=(state==='dim'?.4:.62)*CET.al;/* the colour of the header text (notes · bars) */
+  if(txt){g.globalAlpha=.85*CET.al;g.textAlign='center';g.textBaseline='middle';g.fillText(txt,cx,cy+.5);g.textAlign='left';g.textBaseline='alphabetic'}
+  else{g.lineWidth=Math.max(1.2,Z.w/12);const r=Math.max(2,Math.min((out-2-g.lineWidth)/2,(T.h-2-g.lineWidth)/2.5)),iy=cy+.2*r;/* the arrow lies fully inside the visible tab */
+    g.lineCap='round';g.lineJoin='round';g.beginPath();g.arc(cx,iy,r,-.4*Math.PI,1.3*Math.PI);
+    g.moveTo(cx+.48*r,iy-1.39*r);g.lineTo(cx+.17*r,iy-.91*r);g.lineTo(cx+.74*r,iy-.61*r);g.stroke()}
   g.restore()}
 function cetLine(g,G,T,F,state){const s=T.s,a=T.y+T.h+3,b=G.y+G.h-3;if(b-a<4)return;const x=s>0?T.E-2:T.E+1;g.save();
-  if(state==='on'){if(!document.body.classList.contains('fxmin')){const wd=13,gr=g.createLinearGradient(T.E,0,T.E-s*wd,0);gr.addColorStop(0,F.li);gr.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=.35;g.fillStyle=gr;g.fillRect(s>0?T.E-wd:T.E,a,wd,b-a)}
-    g.globalAlpha=1;g.fillStyle=F.li;g.fillRect(s>0?T.E-3:T.E+1,a,2,b-a)}
-  else{g.globalAlpha=state==='dim'?.3:.6;g.fillStyle=F.li;g.fillRect(x,a,1,b-a)}g.restore()}
+  if(state==='on'){if(!document.body.classList.contains('fxmin')){const wd=13,gr=g.createLinearGradient(T.E,0,T.E-s*wd,0);gr.addColorStop(0,F.li);gr.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=.35*CET.al;g.fillStyle=gr;g.fillRect(s>0?T.E-wd:T.E,a,wd,b-a)}
+    g.globalAlpha=CET.al;g.fillStyle=F.li;g.fillRect(s>0?T.E-3:T.E+1,a,2,b-a)}
+  else{g.globalAlpha=(state==='dim'?.3:.6)*CET.al;g.fillStyle=F.li;g.fillRect(x,a,1,b-a)}g.restore()}
 /* one pass after all clips */
-function cetOver(g){const A=cetAct();if(!A)return;const Q=cetGeo(A.t,A.ms);if(!Q)return;const sel=A.ms.some(m=>m.id===selC||SELCS.has(m.id));
+function cetOver(g){const A=cetAct();if(!A){CET.fid='';return}const Q=cetGeo(A.t,A.ms);if(!Q){CET.fid='';return}
+  /* 14 Dec (Ilja): the whole tab appears at once with one short fade (50 ms, transparent to opaque) when a chain is first hovered; a drag shows it at full strength.
+     Redraws are asked for only while the fade runs (a few frames), nothing runs afterwards. */
+  const fid=A.ms[0].id;if(fid!==CET.fid){CET.fid=fid;CET.t0=performance.now()}
+  CET.al=A.drag?1:Math.min(1,(performance.now()-CET.t0)/CET.fade);if(CET.al<1)dirty=true;const sel=A.ms.some(m=>m.id===selC||SELCS.has(m.id));
   const F=cetFill(g,A.t,Q.c0,sel),hz=CET.k?CET.k.split('|'):null,hs=hz&&A.ms.some(m=>m.id===hz[0])?(hz[1]==='l'?-1:1):0,hzz=hs?hz[2]:'';
   g.save();g.beginPath();g.rect(X0,AY,arrW+40,1e5);g.clip();
   for(const T of[Q.R,Q.L]){if(T.s<0&&Q.G0.x<X0-1)continue;const G=T.s>0?Q.GN:Q.G0,isS=A.drag?A.side===T.s:hs===T.s,zon=A.drag||hzz;
