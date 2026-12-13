@@ -8078,7 +8078,7 @@ function kbDDArrow(){const b=document.querySelector('#kbov [data-km=piano]');if(
 {const st=document.createElement('style');st.textContent='#kbov .kbrows{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-width:26px;padding:0 7px}#kbov .kbrows span{font:var(--fw6) var(--fs1) var(--ffu)}#kbov .kbrows[aria-pressed=true]{color:#8fe3ff;border-color:rgba(76,201,240,.5)}#kbov:not([data-kbm=piano]) .kbrows{display:none}#kbov.kbn2 .kbrows span{display:none}';document.head.appendChild(st)}
 const typing=e=>{const tg=e.target;return tg.isContentEditable||/INPUT|SELECT|TEXTAREA/.test(tg.tagName)&&tg.type!=='range'&&tg.type!=='checkbox'};
 document.addEventListener('keydown',e=>{const c=e.getModifierState&&e.getModifierState('CapsLock');if(c!==CAPS&&e.key!=='CapsLock'){CAPS=!!c;kbSync()}
-  if(!$('#ib').hidden||e.metaKey||e.ctrlKey||e.altKey||typing(e))return;if(kbOn()&&UI.kbOff)return;if(!kbOn()&&!S.tracks.some(t=>t.arm&&t.kind==='inst'))return;/* MIDI-only selected-track play must not take the computer keys */if(!liveTracks().length)return;
+  if(!$('#ib').hidden||e.metaKey||e.ctrlKey||e.altKey||typing(e)||(typeof DSM==='object'&&DSM.el))return;/* the preset wheel owns the arrow keys while it is open (focus may have left its select after MIDI playing) */if(kbOn()&&UI.kbOff)return;if(!kbOn()&&!S.tracks.some(t=>t.arm&&t.kind==='inst'))return;/* MIDI-only selected-track play must not take the computer keys */if(!liveTracks().length)return;
   if(kbOn()&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();e.stopImmediatePropagation();kbOct=clamp(kbOct+(e.key==='ArrowUp'?1:-1),0,7);kbDraw();return}
   if(e.key&&e.key.length===1&&/^(Key|Digit|Bracket|Semicolon|Quote|Comma|Period|Slash|Minus|Equal|Backquote)/.test(e.code)&&!KBLAY&&KBSEEN.get(e.code)!==e.key)KBSEEN.set(e.code,e.key);
   if(kbOn()&&(UI.kbMode==='pads')&&PADC.has(e.code)){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;noteOn(clamp(12+PADC.get(e.code),0,127),.9,'c'+e.code);kbDraw();return}
@@ -8935,7 +8935,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.253',BUILD='13 December 2026';
+const VERSION='1.254',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
