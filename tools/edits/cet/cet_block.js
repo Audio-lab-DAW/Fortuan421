@@ -1,0 +1,90 @@
+/* ===== task CET (13 Dec 2026, Ilja): repeat tab + resize hairline on a hovered clip's ends.
+   Ilja's picks from the two design rounds (https://claude.ai/artifact/2fVCZTMuLbrbfTwuLba6FL, round 2
+   https://claude.ai/artifact/EyXftRoTZq4cZFuETfueru): no pads behind the handles and never black. Top: a small rounded tab that
+   comes out of the clip's top corner, on the edge but mostly outside, top-aligned and filled like the clip so it reads as part of
+   it; dragging it repeats the clip (task CRP). Below it: a hairline on the edge that resizes. While the tab is pulled it shows the
+   repeat count (x2, x3) and the pointer stays visible. Tab size: small on thin or narrow clips, medium otherwise, large only when
+   zoomed in very far. Repeat and resize work on each other in any order: the hairline of a repeated clip changes the length of
+   every repeat (the count stays), instead of the outer edge always repeating.
+   Drawn once per arrangement redraw in one pass after the clips (only the hovered or dragged clip, a few fills), never per frame
+   by itself; the clip picture cache is untouched. UI.cetX=false brings the v1.359 edges back. */
+const CET={k:'',sz:{s:{w:12,h:13,o:8,r:3.5,f:9},m:{w:16,h:18,o:11,r:4.5,f:10.5},l:{w:22,h:24,o:15,r:6,f:13}},big:160,zw:9};
+const cetOn=()=>UI.cetX!==false&&chlOn();
+/* the chain (one clip, or a repeat group) that shows tabs now, and what is being dragged */
+function cetAct(){if(!cetOn())return null;
+  if(ad&&ad.crp&&ad.t){const C=ad.crp;return{t:ad.t,ms:C.ms&&C.ms.length?C.ms:crpChain(ad.t,ad.c),drag:'rep',side:C.side==='l'?-1:1,C}}
+  if(ad&&(ad.k==='cetr'||ad.k==='cetl')&&ad.t){return{t:ad.t,ms:ad.C?ad.C.ms:crpChain(ad.t,ad.c),drag:'res',side:ad.k==='cetl'?-1:1,C:ad.C}}
+  if(ad||!hovC)return null;const f=findClip(hovC);if(!f||f.t.frz)return null;if(typeof WZ==='object'&&WZ.on&&WZ.c&&(WZ.c===f.c))return null;
+  return{t:f.t,ms:crpChain(f.t,f.c)}}
+/* geometry of both ends; null when the clip is too small or off screen */
+function cetGeo(t,ms){const i=S.tracks.indexOf(t);if(i<0||HIDT.has(t)||!ms.length)return null;const c0=ms[0],cN=ms[ms.length-1],G0=clipGeom(i,c0),GN=clipGeom(i,cN);
+  const W=GN.x+GN.w-G0.x;if(G0.h<16||W<24)return null;const z=G0.h<44||W<70?'s':(V.ppb>=CET.big&&G0.h>=80?'l':'m'),Z=CET.sz[z];
+  let h=G0.top>0?clamp(G0.top,Z.h*.8,Z.h*1.25):Z.h;h=Math.min(h,G0.h-4);
+  const tab=(E,s)=>({x:s>0?E-(Z.w-Z.o):E-Z.o,y:G0.y,w:Z.w,h,E,s});
+  return{i,c0,cN,G0,GN,Z,z,h,R:tab(GN.x+GN.w,1),L:tab(G0.x,-1)}}
+/* the clip's own fill, so the tab reads as part of the clip (same layers as drawClip / chlSel) */
+function cetFill(g,t,c,sel){const mu=c.mute||(t.mute&&!t.solo),col=mu?'#5b5f66':(TH.cmix?thMix(t.color):t.color);let ink;
+  if(sel){let hb;try{hb=shade(col,CHL.hdr);ink=shade(col,-.74)}catch(e){hb='#e9e9ea';ink='#1a1a1c'}return{lay:[[hb,1]],ink,col,li:upClipInk(col)}}
+  if(dsAC3()){const CA=(UI.clipA??60)/100*dsBody();return{lay:[[TH.bg||'#0a0a0c',1],['rgba(8,9,12,.3)',1],[col,mu?CA*.45:CA]],ink:upClipInk(col),col,li:upClipInk(col)}}
+  const hb=TH.hd==='none'?col:shade(col,TH.hdk??-.3);return{lay:[[TH.bg||'#0a0a0c',1],[hb,mu?.5:.92]],ink:inkOn(hb),col,li:upClipInk(col)}}
+function cetCount(C){const r=(C.B-C.A)/C.L,q=Math.round(r);return '×'+(Math.abs(r-q)<.03?q:r.toFixed(1))}
+function cetTab(g,T,F,Z,state,txt){const s=T.s;let x=T.x,w=T.w;
+  if(txt){g.font='700 '+Z.f+'px Inter,system-ui,sans-serif';const tw=g.measureText(txt).width+Z.w*.55;if(tw>w){if(s>0)w=tw;else{x-=tw-w;w=tw}}}
+  const ox=s>0?T.E:x,ow=s>0?x+w-T.E:T.E-x,rad=s>0?[0,Z.r,Z.r,0]:[Z.r,0,0,Z.r];
+  g.save();for(const[f,a]of F.lay){g.globalAlpha=a;g.fillStyle=f;g.beginPath();g.roundRect(ox,T.y,ow,T.h,rad);g.fill()}g.globalAlpha=1;
+  g.strokeStyle=F.col;g.globalAlpha=.55;g.lineWidth=1;g.beginPath();g.roundRect(ox+(s>0?-.5:.5),T.y+.5,ow,T.h-1,rad);g.stroke();g.globalAlpha=1;
+  if(state==='on'||txt){g.fillStyle='rgba(255,255,255,'+(txt?.16:.12)+')';g.beginPath();g.roundRect(x,T.y,w,T.h,Z.r);g.fill()}
+  const cx=x+w/2,cy=T.y+T.h/2;g.fillStyle=g.strokeStyle=F.ink;g.globalAlpha=state==='dim'?.6:1;
+  if(txt){g.textAlign='center';g.textBaseline='middle';g.fillText(txt,cx,cy+.5);g.textAlign='left';g.textBaseline='alphabetic'}
+  else{const r=Math.min(Z.h*.22,T.h/2-3);g.lineWidth=Math.max(1.2,Z.w/11);g.lineCap='round';g.lineJoin='round';g.beginPath();g.arc(cx,cy+.5,r,-.4*Math.PI,1.3*Math.PI);
+    g.moveTo(cx+.48*r,cy+.5-1.39*r);g.lineTo(cx+.17*r,cy+.5-.91*r);g.lineTo(cx+.74*r,cy+.5-.61*r);g.stroke()}
+  g.restore()}
+function cetLine(g,G,T,F,state){const s=T.s,a=T.y+T.h+3,b=G.y+G.h-3;if(b-a<4)return;const x=s>0?T.E-2:T.E+1;g.save();
+  if(state==='on'){if(!document.body.classList.contains('fxmin')){const wd=13,gr=g.createLinearGradient(T.E,0,T.E-s*wd,0);gr.addColorStop(0,F.li);gr.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=.35;g.fillStyle=gr;g.fillRect(s>0?T.E-wd:T.E,a,wd,b-a)}
+    g.globalAlpha=1;g.fillStyle=F.li;g.fillRect(s>0?T.E-3:T.E+1,a,2,b-a)}
+  else{g.globalAlpha=state==='dim'?.3:.6;g.fillStyle=F.li;g.fillRect(x,a,1,b-a)}g.restore()}
+/* one pass after all clips */
+function cetOver(g){const A=cetAct();if(!A)return;const Q=cetGeo(A.t,A.ms);if(!Q)return;const sel=A.ms.some(m=>m.id===selC||SELCS.has(m.id));
+  const F=cetFill(g,A.t,Q.c0,sel),hz=CET.k?CET.k.split('|'):null,hs=hz&&A.ms.some(m=>m.id===hz[0])?(hz[1]==='l'?-1:1):0,hzz=hs?hz[2]:'';
+  g.save();g.beginPath();g.rect(X0,AY,arrW+40,1e5);g.clip();
+  for(const T of[Q.R,Q.L]){if(T.s<0&&Q.G0.x<X0-1)continue;const G=T.s>0?Q.GN:Q.G0,isS=A.drag?A.side===T.s:hs===T.s,zon=A.drag||hzz;
+    const st=k=>!zon?'idle':(isS&&zon===k?'on':'dim');cetLine(g,G,T,F,st('res'));
+    cetTab(g,T,F,Q.Z,st('rep'),A.drag==='rep'&&isS&&A.C?cetCount(A.C):null)}
+  g.restore()}
+{const _x=drawXfades;drawXfades=function(g,w,h){const r=_x.apply(this,arguments);try{cetOver(g)}catch(e){console.error('Fortuan clip edge tabs',e)}return r}}
+/* the CHL hover hint (dotted line, pads) is replaced */
+{const _e=chlEdges;chlEdges=function(){if(cetOn())return;return _e.apply(this,arguments)}}
+/* hit test: the hovered clip's tabs first (they stick out over a neighbour), then the edge below the tab resizes */
+{const _h=arrHit;arrHit=function(x,y){const r=_h.apply(this,arguments);if(!cetOn())return r;
+  if(hovC&&!ad){const f=findClip(hovC);if(f&&!f.t.frz){const ms=crpChain(f.t,f.c),Q=cetGeo(f.t,ms);if(Q){for(const T of[Q.R,Q.L]){if(T.s<0&&Q.G0.x<X0-1)continue;
+    if(x>=T.x-2&&x<=T.x+T.w+2&&y>=T.y-2&&y<=T.y+T.h+2)return{t:f.t,i:Q.i,c:T.s>0?Q.cN:Q.c0,G:T.s>0?Q.GN:Q.G0,b:r.b,zone:T.s>0?'loopn':'loopl',pt:null}}}}}
+  if(!r||!r.c||!r.G)return r;const z=r.zone;if(z!=='move'&&z!=='res'&&z!=='resl'&&z!=='loopn'&&z!=='loopl')return r;
+  const ms=crpChain(r.t,r.c),Q=cetGeo(r.t,ms);if(!Q)return r;const grp=ms.length>1,G=r.G;
+  const nr=r.c===Q.cN&&Q.R.E-x<CET.zw,nl=r.c===Q.c0&&x-Q.L.E<CET.zw,top=y<=Q.G0.y+Q.h+2;
+  if(nr)r.zone=top?'loopn':grp?'cetr':'res';else if(nl)r.zone=top?'loopl':grp?'cetl':'resl';else r.zone='move';
+  return r}}
+try{CUR.cetr='ew-resize';CUR.cetl='ew-resize'}catch(e){}
+/* hover: redraw only when the part under the pointer changes (tab, hairline, or neither) */
+arr.addEventListener('pointermove',e=>{if(ad||!cetOn())return;try{const{x,y}=arrPt(e),H=arrHit(x,y);let k='';
+  if(H&&H.c){const z=H.zone;if(z==='loopn'||z==='loopl')k=H.c.id+'|'+(z==='loopl'?'l':'r')+'|rep';else if(z==='res'||z==='resl'||z==='cetr'||z==='cetl')k=H.c.id+'|'+(z==='resl'||z==='cetl'?'l':'r')+'|res'}
+  if(k!==CET.k){CET.k=k;dirty=true}}catch(er){}});
+arr.addEventListener('pointerleave',()=>{if(CET.k){CET.k='';dirty=true}});
+/* resizing a repeated clip: every repeat gets the new length, the number of repeats stays (Ilja: "they should work on each other") */
+function cetStart(t,c,side){const C=crpStart(t,c,side>0?'r':'l');C.r=(C.B0-C.A0)/C.L;C.L0=C.L;C.O0=C.O;C.P0=C.P;C.tm0=JSON.parse(JSON.stringify(C.tmpl));return C}
+function cetLay(C,b,alt){const r=C.r,L0=C.L0,au=!C.tm0.notes,full=au?fullBeats(C.tm0):Infinity;let L,O=C.O0;
+  if(C.side==='r'){L=(b-C.A0)/r;L=snapA(C.A0+L,alt)-C.A0;L=Math.max(CRP.min,Math.min(L,full-O))}
+  else{L=(C.B0-b)/r;L=C.B0-snapA(C.B0-L,alt);L=Math.max(CRP.min,L);O=C.O0+(L0-L);if(O<0){O=0;L=L0+C.O0}if(au)L=Math.min(L,full-O)}
+  const tm=JSON.parse(JSON.stringify(C.tm0)),sh=O-C.O0;if(sh&&tm.env)for(const q in tm.env){const p=tm.env[q];if(Array.isArray(p))for(const o of p)o.b=Math.round((o.b-sh)*1e6)/1e6}
+  tm.off=O;tm.len=L;C.tmpl=tm;C.L=L;C.O=O;
+  if(C.side==='r'){C.A=C.A0;C.B=C.A0+r*L;C.P=C.A0-(C.A0-C.P0)*L/L0}else{C.B=C.B0;C.A=C.B0-r*L;C.P=C.A-(C.A0-C.P0)*L/L0}
+  crpLay(C)}
+arr.addEventListener('pointerdown',e=>{if(e.button!==0||!cetOn()||e.shiftKey||e.metaKey||e.ctrlKey)return;try{const{x,y}=arrPt(e);if(y<AY||x<X0)return;const H=arrHit(x,y);
+  if(!H||!H.c||(H.zone!=='cetr'&&H.zone!=='cetl')||(H.t&&H.t.frz))return;e.stopImmediatePropagation();e.preventDefault();arr.setPointerCapture(e.pointerId);
+  ad={k:H.zone,t:H.t,c:H.c,x0:x,b0:V.x+(x-X0)/V.ppb,moved:false,C:null};dirty=true}catch(er){console.error('Fortuan clip edge tabs',er)}},true);
+arr.addEventListener('pointermove',e=>{if(!(ad&&(ad.k==='cetr'||ad.k==='cetl')))return;e.stopImmediatePropagation();try{const a=ad,{x}=arrPt(e);
+  if(!a.C){if(Math.abs(x-a.x0)<3)return;if(LK.S!==S)lkBaseAll();pushUndo();a.C=cetStart(a.t,a.c,a.k==='cetr'?1:-1)}
+  const C=a.C,b=V.x+(x-X0)/V.ppb,d=b-a.b0;cetLay(C,(C.side==='r'?C.B0:C.A0)+d,e.altKey);a.moved=true;dirty=true}catch(er){console.error('Fortuan clip edge tabs',er)}},true);
+arr.addEventListener('pointerup',e=>{if(!(ad&&(ad.k==='cetr'||ad.k==='cetl')))return;const a=ad;ad=null;const C=a.C;dirty=true;if(!C)return;
+  SELR=null;SELCS.clear();if(C.ms.length>1)for(const q of C.ms)SELCS.add(q.id);selC=(C.ms[0]||a.c).id;changed(false)},true);
+window.CET_HOOKS={state:()=>({k:CET.k,on:cetOn(),act:(()=>{const A=cetAct();if(!A)return null;const Q=cetGeo(A.t,A.ms);return Q?{n:A.ms.length,z:Q.z,R:Q.R,L:Q.L,drag:A.drag||null}:null})()})};
+/* ===== end of task CET ===== */
