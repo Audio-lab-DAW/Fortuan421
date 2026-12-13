@@ -2,7 +2,7 @@
  "counts": {
   "setInterval": 173,
   "requestAnimationFrame": 225,
-  "new canvas": 112,
+  "new canvas": 113,
   "MutationObserver": 59,
   "ResizeObserver": 58,
   "getComputedStyle": 107,
@@ -154,6 +154,13 @@
    "why": "task PTB (piano roll top bar): one box-shadow:none reset on the sunk-in value screens; no new shadow, light comes from an LSP room",
    "diff": {
     "box-shadow": 1
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "task ODK (PR, v1.295): one 6x6 pattern picture, made once, for the woven tray style of the loop dock",
+   "diff": {
+    "new canvas": 1
    }
   }
  ]

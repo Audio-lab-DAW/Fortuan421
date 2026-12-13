@@ -6289,7 +6289,7 @@ const NVr=()=>Math.max(15,S.tracks.length+3);
 function clampV(){
   const L=mapLen(),RB=NVr();
   if(arrW>0)V.ppb=clamp(V.ppb,Math.min(arrW/(L-MAPL())*.55,600),600);
-  const vis=arrW/V.ppb,lo=-Math.max(8,vis*.4);V.x=clamp(V.x,lo,Math.max(lo,L-vis*.25));
+  const vis=arrW/V.ppb,lo=-Math.max(8,vis*.4,odkLeft()/* task ODK: room for the loop dock */);V.x=clamp(V.x,lo,Math.max(lo,L-vis*.25));
   if(laneH>0){const mn=UI.collAll?12:Math.max(34,laneH/(RB-RT)*.55);V.th=clamp(V.th,Math.min(mn,laneH),Math.max(mn,laneH))}
   const top=Math.min(RT*V.th,-laneH*.4),yy=clamp(V.y,top,Math.max(top,RB*V.th-laneH*.25,TOTH+MSY0+mshOf()+24-laneH));V.y=SZ.size||(UV&&UV.hold)?yy:Math.round(yy);
 }
@@ -6784,7 +6784,7 @@ function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine
       if(major){const sec=Math.round(t*10)/10,h=Math.floor(sec/3600),mi=Math.floor(sec/60)%60,sc=sec%60,fr=step<1,str=(h?h+':'+String(mi).padStart(2,'0'):mi)+':'+(fr?(sc<10?'0':'')+sc.toFixed(1):String(Math.round(sc)).padStart(2,'0'));g.fillStyle=txt;g.globalAlpha=.42;g.fillText(str,x+3,by-3);g.globalAlpha=1}}}
   g.globalAlpha=1}
 /* task LGL (Ilja, 12 Dec): like Logic the grid covers only the tracks there are; below them and left of the song start is empty (track rows stay) */
-function lglGrid(g,o,w,h){if(UI.lglGrid===false){dsA1Bands(g,o);dsA1Lines(g,o);return}const ye=Math.min(h,AY+TOTH-V.y),xl=Math.max(X0,X0+(0-V.x)*V.ppb);if(ye<=AY||xl>=w)return;
+function lglGrid(g,o,w,h){if(UI.lglGrid===false){dsA1Bands(g,o);dsA1Lines(g,o);return}if(odkOn()){odkGrid(g,o,w,h);return}/* task ODK: own grids outside the song */const ye=Math.min(h,AY+TOTH-V.y),xl=Math.max(X0,X0+(0-V.x)*V.ppb);if(ye<=AY||xl>=w)return;
   g.save();g.beginPath();g.rect(xl,AY,w-xl,ye-AY);g.clip();o.h=ye-AY;dsA1Bands(g,o);dsA1Lines(g,o);g.restore()}
 /* ==/DSA1-js== */
 function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
@@ -6795,7 +6795,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   g.fillStyle=TH.bg;g.fillRect(0,0,w,h);
   const b0=V.x-X0/V.ppb,b1=V.x+(w-X0)/V.ppb;
   const LKG=lkGrid(DPX);layoutRows();g.save();g.beginPath();g.rect(0,AY,w,h-AY);g.clip();/* track rows never paint above the arrangement top */S.tracks.forEach((t,i)=>{const _h=lgzTh(t);const y=AY+TRY[i]-V.y;if(y>h||y+_h<AY||HIDT.has(t))return;g.fillStyle=t.id===selT?TH.laneSel:(i%2?TH.lane1:TH.lane0);g.fillRect(0,y,w,_h);g.fillStyle=t.color+'55';g.fillRect(X0,y,2,_h-1);if(LKG.rows&&_h>=40){g.fillStyle=LKG.rowC;for(let r=1;r<4;r++)g.fillRect(X0,Math.round((y+_h*r/4)*DPX)/DPX,w-X0,LKG.hp)}g.fillStyle=TH.sep;g.fillRect(0,Math.round((y+_h)*DPX)/DPX-LKG.hp,w,LKG.hp);g.fillStyle=TH.gr?'rgba(255,255,255,.3)':'rgba(255,255,255,.05)';g.fillRect(0,Math.round((y+_h)*DPX)/DPX,w,LKG.hp)/* task DS-A1 (T2): engraved */;if(t.id===selT)dsH17Lane(g,y,w,_h,DPX,LKG.hp)});g.restore();
-  {const xs=X0+(0-V.x)*V.ppb,xe=X0+(Math.max(songEnd(),loopEnd())-V.x)*V.ppb;g.fillStyle='rgba(0,0,0,.42)';const xr=X0+arrW;/* only over the arrangement itself: under the track headers the arrangement looks the same everywhere, so no box shows above the first track or below Master */if(xe<xr)g.fillRect(Math.max(X0,xe),AY,xr-Math.max(X0,xe),h-AY);g.fillStyle='rgba(255,255,255,.08)';if(xe<xr&&xe>X0)g.fillRect(xe,AY,1,h-AY);/* the song start is a thin line, not a darker block, so the arrangement looks the same to the left of it */if(xs>X0&&xs<xr)g.fillRect(xs,AY,1,h-AY)}
+  {const xs=X0+(0-V.x)*V.ppb,xe=X0+(Math.max(songEnd(),loopEnd())-V.x)*V.ppb;g.fillStyle=odkVeil(g,xe)/* task ODK */;const xr=X0+arrW;/* only over the arrangement itself: under the track headers the arrangement looks the same everywhere, so no box shows above the first track or below Master */if(xe<xr)g.fillRect(Math.max(X0,xe),AY,xr-Math.max(X0,xe),h-AY);g.fillStyle='rgba(255,255,255,.08)';if(xe<xr&&xe>X0)g.fillRect(xe,AY,1,h-AY);/* the song start is a thin line, not a darker block, so the arrangement looks the same to the left of it */if(xs>X0&&xs<xr)g.fillRect(xs,AY,1,h-AY)}
   {const gk=(UI.gridB??30)/50*(TH.grk||1)*LKG.kd,G5=lkT().gl,fl=sigFlat(),o={b0,b1,ppb:V.ppb,x:b=>X0+(b-V.x)*V.ppb,bi:b=>fl?Math.floor(b/4+1e-9):barPos(b+1e-6).bar,bs:i=>fl?i*4:barStart(i),y:AY,h:h-AY,dpr:DPX,hp:LKG.hp,rgb:TH.gr||'255,255,255',flat:fl,sub:UI.subTicks!==false,ph:UI.bars4!==false?G5.phrase*gk:G5.beat*gk,bar:G5.beat*gk,beat:G5.beat*gk,six:G5.six*gk,a:G5.band*gk};/* task DS-A1 (L5): bands, then hairlines */lglGrid(g,o,w,h)}drawLoopLines(g,w,h);/* task LGL: behind the clips */
   
   const ey=AY+TOTH-V.y;if(ey<h){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,Math.max(AY,ey),w,h)}/* header column above the ruler line matches the empty arrangement below, so no grey strip */
@@ -6808,7 +6808,7 @@ function drawArr(phOnly){DPX=(window.devicePixelRatio||1)*ZOOM;
   drawXfades(g,w,h);g.restore();drawCapGhost(g,w,h);drawGhostTrack(g,w,h);ajDraw(g,w,h);akDraw(g,w,h);
   const RCL=0;g.fillStyle=TH.ruler;g.fillRect(RCL,TY,Math.max(0,w-RCL),RUL);g.fillStyle=TH.bg;g.fillRect(RCL,TY+RUL,Math.max(0,w-RCL),SECH);/* task LGF B: transparent strip *//* nothing at all is painted left of the song start */
   g.save();g.beginPath();g.rect(RCL,TY,Math.max(0,w-RCL),h-TY);g.clip();/* nothing of the ruler or sections is drawn left of the song start or under the track headers */
-  drawLoopRuler(g,w);
+  drawLoopRuler(g,w);odkRuler(g,w);/* task ODK */
   g.save();uvGridClip(g,w,h);/* task UV H19 part 1: the section bar and the ruler numbers start at the grid edge */
   {const sy=TY+RUL;SECTXT.length=0;g.fillStyle=TH.bg;g.fillRect(0,sy,w,SECH);g.fillStyle='rgba(255,255,255,.09)';if(SECH)g.fillRect(0,sy+SECH-1,w,1);const secs=S.sections||[];
     if(!secs.length){g.fillStyle='rgba(255,255,255,.28)';g.font='10px Inter,system-ui,sans-serif';g.fillText('Drag here to mark a section (intro, drop…)',X0+10,sy+13)}
@@ -8955,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.294',BUILD='13 December 2026';
+const VERSION='1.295',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -46576,7 +46576,7 @@ function gsnMenu(cx,cy){const cur=gsnCur(),it=v=>{const o=GSN.list.find(q=>q[0]=
    {head:'Grid'},it('auto'),{head:'Bars'},it('bar8'),it('bar4'),it('bar2'),it('bar'),it('halfbar'),{head:'Notes'},it('beat'),it('half'),it('quarter'),it('eighth'),{head:'Triplets'},it('t4'),it('third'),it('sixth'),{head:'Fine'},it('tick'),it('smp'),
    {head:'Also'},{label:'Snap to clip edges and the loop (magnetic)',check:!!UI.arSnapEv,keep:true,act:()=>{UI.arSnapEv=!UI.arSnapEv||undefined;try{saveUI()}catch(e){}gsnPaint()}},
    {label:'Snap automation dots',check:UI.arSnapAut!==false,keep:true,act:()=>{UI.arSnapAut=UI.arSnapAut===false?undefined:false;try{saveUI()}catch(e){}}},{label:'Relative: moved clips keep their offset from the grid',check:!!UI.arSnapRel,keep:true,act:()=>{UI.arSnapRel=!UI.arSnapRel||undefined;try{saveUI()}catch(e){}gsnPaint()}},
-   {label:'Show sixteenth lines',check:UI.subTicks!==false,keep:true,act:()=>{UI.subTicks=UI.subTicks===false?true:false;try{saveUI()}catch(e){}dirty=true}}])}
+   {label:'Show sixteenth lines',check:UI.subTicks!==false,keep:true,act:()=>{UI.subTicks=UI.subTicks===false?true:false;try{saveUI()}catch(e){}dirty=true}}].concat(odkOn()?odkMenuR(cx,cy):[]))}
 function gsnPaint(){const b=document.getElementById('bSnap');if(!b)return;const o=GSN.list.find(q=>q[0]===gsnCur()),on=gsnOn();b.classList.toggle('off',!on);
   const l=b.querySelector('b');if(l)l.textContent=on?o[2]:'Off';b.setAttribute('aria-label','Snap: '+(on?o[1]:'off'));b.querySelector('.gsnm').style.opacity=UI.arSnapEv&&on?'1':'0'}
 function gsnMount(){if(document.getElementById('gsngrp'))return;const tg=document.getElementById('tmgrp');if(!tg||!tg.parentElement)return;const g=document.createElement('div');g.className='cb';g.id='gsngrp';g.setAttribute('role','group');g.setAttribute('aria-label','Snap');
@@ -64755,6 +64755,75 @@ window.PHM_HOOKS={page(key,o){if(PHM.B[key]&&o&&typeof o==='object'){PHM.pages[k
     l.querySelector('select').addEventListener('change',e=>{e.stopPropagation();const v=+e.target.value;if(v)UI.p1hold=v;else delete UI.p1hold;saveUIq()})}
   const h=CTL.host&&CTL.host.querySelector('.p1set .p1help');if(h&&!h.dataset.phm){h.dataset.phm=1;h.textContent+=' Repeat, Scales and Quantize: a short press switches them as before; holding one shows its hold page and switches nothing.'}}catch(e){}return r}}
 /* ===== end task PHM ===== */
+/* v1.295 (task ODK, Ilja 13 Dec 2026): the space outside the song gets its own grids. Stage 1 of the loop dock: surfaces only, nothing plays there yet.
+   Right of the song end (UI.odkR): fade (standard: the song grid fades out over 5 bars), hatch, dots, bars (dashed bar lines), cross, none.
+   Left of the song start = the loop dock (UI.odkL): ladder (standard: bands that double at 1, 2, 4, 8 bars from the dock's start line, with dotted bar lines),
+   beat (beat dots along each row), weave (woven tray), none, and the right-hand styles except fade. The dock's start line sits ODK.bars + 1 bars before the song.
+   Where to choose: Settings > Editing > "Outside the song"; the Grid menu on the top bar (right side only); the small loop button at the dock's start line in
+   the ruler, or a right-click on empty dock space (left side only). UI.odkX=false restores the old look (one grid everywhere).
+   CPU: drawn inside the arrangement's own redraw (lglGrid, the ruler pass); no loop, timer or DOM. Lightest (body.fxmin) and Live mode from Strong up (body.lvm3)
+   draw both sides plain. The weave is one 6x6 pattern picture made once. */
+const ODK={bars:8,R:[['fade','Fade out'],['hatch','Fine hatch'],['dots','Dots'],['bars','Dashed bar lines'],['cross','Crosses'],['none','Nothing']],
+ L:[['ladder','Length ladder with dotted bar lines'],['beat','Beat dots on each row'],['weave','Woven tray'],['hatch','Fine hatch'],['dots','Dots'],['bars','Dashed bar lines'],['cross','Crosses'],['none','No grid']],pat:null,btn:null};
+function odkOn(){return UI.odkX!==false}
+function odkR(){const v=UI.odkR;return ODK.R.some(o=>o[0]===v)?v:'fade'}
+function odkL(){const v=UI.odkL;return ODK.L.some(o=>o[0]===v)?v:'ladder'}
+function odkBar(){return Math.max(1,barStart(1)-barStart(0))}
+/* the dock's start line, in beats (negative): every loop will start here and run towards the song */
+function odkStart(){return-(ODK.bars+1)*odkBar()}
+function odkLeft(){return odkOn()?-odkStart()+odkBar()*.75:0}
+function odkLite(){const c=document.body.classList;return c.contains('fxmin')||c.contains('lvm3')}
+function odkSet(side,v){const k=side==='L'?'odkL':'odkR',def=side==='L'?'ladder':'fade';if(!ODK[side].some(o=>o[0]===v))return false;UI[k]=v===def?undefined:v;try{saveUI()}catch(e){}dirty=true;odkPaintSet();return true}
+function odkRows(h){const R=[];S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const th=lgzTh(t),y=AY+TRY[i]-V.y;if(y>h||y+th<AY)return;R.push([y,th])});return R}
+function odkWeave(g){if(ODK.pat)return ODK.pat;const c=document.createElement('canvas');c.width=c.height=6;const q=c.getContext('2d');q.fillStyle='rgba(255,255,255,.05)';q.fillRect(0,0,3,1);q.fillRect(3,3,3,1);return ODK.pat=g.createPattern(c,'repeat')}
+/* one style in the box xa..xb (already clipped). a0 = the beat the bars count from, bl = bar length there, dir = 1 right of the song, -1 in the dock */
+function odkStyle(g,st,o,xa,xb,ye,h,a0,bl){const rgb=o.rgb,dp=o.dpr,px=v=>Math.round(v*dp)/dp,y0=AY,hh=ye-AY,ppb=o.ppb,k=Math.max(.6,Math.min(1.6,(o.bar||.06)/.06));
+  const bA=a0+Math.floor(((xa-X0)/ppb+V.x-a0)/bl)*bl,bB=V.x+(xb-X0)/ppb;let n=1;while(n*bl*ppb<14)n*=2;
+  if(st==='hatch'){g.strokeStyle='rgba('+rgb+','+(.075*k).toFixed(3)+')';g.lineWidth=1;g.beginPath();const s=9,x0=xa-hh-((xa-hh)%s+s)%s;for(let x=x0;x<xb;x+=s){g.moveTo(x,y0+hh);g.lineTo(x+hh,y0)}g.stroke();return}
+  if(st==='weave'){g.fillStyle=odkWeave(g);g.fillRect(xa,y0,xb-xa,hh);g.fillStyle='rgba('+rgb+',.2)';for(let b=bA;b<=bB;b+=n*bl)g.fillRect(px(o.x(b)),y0,o.hp,7);return}
+  if(st==='bars'){g.fillStyle='rgba('+rgb+','+(.2*k).toFixed(3)+')';g.beginPath();for(let b=bA;b<=bB;b+=n*bl){const x=px(o.x(b));for(let y=y0+((V.y%9)+9)%9-9;y<ye;y+=9)g.rect(x,y,o.hp,2)}g.fill();return}
+  const R=odkRows(h);
+  if(st==='cross'){let m=n;while(m*bl*ppb<44)m*=2;g.fillStyle='rgba('+rgb+','+(.22*k).toFixed(3)+')';g.beginPath();for(let b=bA;b<=bB;b+=m*bl){const x=px(o.x(b));for(const r of R){const y=px(r[0]+r[1]);g.rect(x-4,y-o.hp,9,o.hp);g.rect(x,y-4-o.hp,o.hp,9)}}g.fill();return}
+  if(st==='dots'||st==='beat'){let q=1;while(q*ppb<12)q*=2;const stp=Math.min(q,n*bl),tb=st==='beat',aS='rgba('+rgb+','+(.3*k).toFixed(3)+')',aB='rgba('+rgb+','+(.42*k).toFixed(3)+')';
+    for(const pass of[0,1]){g.fillStyle=pass?aB:aS;g.beginPath();for(let b=bA;b<=bB;b+=stp){const bar=Math.abs((b-a0)/bl-Math.round((b-a0)/bl))<1e-6;if(tb?bar!==!!pass:pass)continue;const x=px(o.x(b)),s=tb&&bar?3:1.5;
+      for(const r of R){if(tb){g.rect(x-s/2+.5,px(r[0]+r[1]/2)-s/2,s,s)}else if(r[1]>=30){for(let i=1;i<=3;i++)g.rect(x,px(r[0]+r[1]*i/3)-2,1.5,1.5)}else g.rect(x,px(r[0]+r[1])-2,1.5,1.5)}}g.fill()}return}}
+/* the song grid itself (bands and lines) carried on past the end, fading out over 5 bars */
+function odkFade(g,o,xe,xb,ye,eb){const bl=odkBar(),N=5;for(let i=0;i<N;i++){const a=eb+i*bl,x0=o.x(a),x1=o.x(a+bl);if(x0>xb)break;if(x1<X0)continue;g.save();g.beginPath();g.rect(x0,AY,x1-x0,ye-AY);g.clip();g.globalAlpha=1-(i+.5)/N;
+    const q=Object.assign({},o,{b0:a,b1:a+bl,h:ye-AY});dsA1Bands(g,q);dsA1Lines(g,q);g.restore()}}
+/* the dark veil after the song end: with Fade out it comes in over the same 5 bars instead of at a hard edge */
+function odkVeil(g,xe){if(!odkOn()||odkR()!=='fade'||odkLite())return'rgba(0,0,0,.42)';const G=g.createLinearGradient(xe,0,xe+5*odkBar()*V.ppb,0);G.addColorStop(0,'rgba(0,0,0,0)');G.addColorStop(1,'rgba(0,0,0,.42)');return G}
+/* called from lglGrid in place of the one grid: song grid between start and end, then each outside in its own style */
+function odkGrid(g,o,w,h){const ye=Math.min(h,AY+TOTH-V.y);if(ye<=AY)return;const eb=Math.max(songEnd(),loopEnd()),xs=X0+(0-V.x)*V.ppb,xe=X0+(eb-V.x)*V.ppb,xl=Math.max(X0,xs),xr=Math.min(w,xe),lite=odkLite(),bl=odkBar();
+  if(xr>xl){g.save();g.beginPath();g.rect(xl,AY,xr-xl,ye-AY);g.clip();o.h=ye-AY;dsA1Bands(g,o);dsA1Lines(g,o);g.restore()}
+  if(xe<w){const xa=Math.max(X0,xe),st=lite?'none':odkR();if(st!=='none'){g.save();g.beginPath();g.rect(xa,AY,w-xa,ye-AY);g.clip();if(st==='fade')odkFade(g,o,xe,w,ye,eb);else odkStyle(g,st,o,xa,w,ye,h,eb,bl);g.restore()}}
+  if(xs>X0){const xb=Math.min(w,xs),st=lite?'none':odkL(),L=odkStart(),xL=o.x(L),dp=o.dpr,px=v=>Math.round(v*dp)/dp;g.save();g.beginPath();g.rect(X0,AY,xb-X0,ye-AY);g.clip();
+    g.fillStyle='rgba(0,0,0,.34)';g.fillRect(X0,AY,xb-X0,ye-AY);
+    if(st==='ladder'){let p=0,i=0;for(const n of[1,2,4,8,16,32]){if(n>ODK.bars)break;const x0=px(o.x(L+p*bl)),x1=px(o.x(L+n*bl));if(!(i&1)){g.fillStyle='rgba('+o.rgb+',.045)';g.fillRect(x0,AY,x1-x0,ye-AY)}g.fillStyle='rgba('+o.rgb+',.17)';g.fillRect(x1,AY,o.hp,ye-AY);p=n;i++}
+      let n=1;while(n*bl*o.ppb<14)n*=2;g.fillStyle='rgba('+o.rgb+',.24)';g.beginPath();const dy=((V.y%6)+6)%6;for(let b=L+n*bl;b<-1e-6;b+=n*bl){const k=Math.round((b-L)/bl);if(k===1||k===2||k===4||k===8)continue;const x=px(o.x(b));for(let y=AY-dy;y<ye;y+=6)g.rect(x,y,o.hp,2)}g.fill()}
+    else if(st!=='none')odkStyle(g,st,o,Math.max(X0,xL),xb,ye,h,L,bl);
+    g.fillStyle='rgba('+o.rgb+',.42)';g.fillRect(px(xL)-1,AY,2,ye-AY);/* the dock's start line */
+    g.restore();
+    if(xs<w){g.fillStyle='rgba('+o.rgb+',.14)';g.fillRect(px(xs)-1,AY,3,ye-AY);g.fillStyle='rgba('+o.rgb+',.3)';g.fillRect(px(xs),AY,o.hp,ye-AY)}/* the rail at the song start */}}
+/* the ruler strip above the dock: the loop button at the start line and, on the ladder, the bar counts 1 2 4 8 */
+function odkRuler(g,w){ODK.btn=null;if(!odkOn())return;const xs=X0+(0-V.x)*V.ppb;if(xs<=X0+4)return;const L=odkStart(),xL=X0+(L-V.x)*V.ppb,y0=TY+RUL/2,hh=RUL/2,cy=y0+hh/2,bl=odkBar();g.save();g.beginPath();g.rect(X0,TY,Math.min(w,xs)-X0,RUL);g.clip();
+  const bx=xL-26;g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=1.3;g.lineCap='round';g.beginPath();const cx=bx+8,r=3.6;g.moveTo(cx-5,cy);g.arc(cx-5+r,cy,r,Math.PI,Math.PI*1.5);g.lineTo(cx+3,cy-r);g.moveTo(cx+1,cy-r-2);g.lineTo(cx+3,cy-r);g.lineTo(cx+1,cy-r+2);
+  g.moveTo(cx+5,cy);g.arc(cx+5-r,cy,r,0,Math.PI*.5);g.lineTo(cx-3,cy+r);g.moveTo(cx-1,cy+r+2);g.lineTo(cx-3,cy+r);g.lineTo(cx-1,cy+r-2);g.moveTo(bx+17,cy-1.5);g.lineTo(bx+19.5,cy+1.5);g.lineTo(bx+22,cy-1.5);g.stroke();
+  ODK.btn={x:bx-3,y:y0-2,w:30,h:hh+4};g.fillStyle='rgba(255,255,255,.42)';g.fillRect(Math.round(xL)-1,y0,2,hh);
+  if(odkL()==='ladder'&&!odkLite()&&bl*V.ppb>=13){g.font='600 9px Inter,system-ui,sans-serif';g.textAlign='right';g.fillStyle='rgba(255,255,255,.62)';for(const n of[1,2,4,8,16,32]){if(n>ODK.bars)break;const x=X0+(L+n*bl-V.x)*V.ppb;g.fillText(String(n),x-3,y0+hh-3)}g.textAlign='left'}
+  g.restore()}
+function odkMenuL(cx,cy){const cur=odkL();openMenu(cx,cy,[{head:'Loop dock grid'}].concat(ODK.L.map(o=>({label:o[1]+(o[0]==='ladder'?' (standard)':''),check:cur===o[0],act:()=>{odkSet('L',o[0])}}))))}
+function odkMenuR(cx,cy){const n=(ODK.R.find(o=>o[0]===odkR())||ODK.R[0])[1];return[{head:'Outside the song'},{label:'Grid after the song end: '+n+'\u2026',act:()=>{setTimeout(()=>odkMenuR2(cx,cy),0)}}]}
+function odkMenuR2(cx,cy){const cur=odkR();openMenu(cx,cy,[{head:'Grid after the song end'}].concat(ODK.R.map(o=>({label:o[1]+(o[0]==='fade'?' (standard)':''),check:cur===o[0],act:()=>{odkSet('R',o[0])}}))))}
+function odkPaintSet(){const a=document.getElementById('odkSelR'),b=document.getElementById('odkSelL');if(a)a.value=odkR();if(b)b.value=odkL()}
+/* clicks: the loop button in the ruler, and a right-click on empty dock space, open the dock's own menu */
+arr.addEventListener('pointerdown',e=>{if(!odkOn()||e.button!==0||!ODK.btn)return;const p=arrPt(e),B=ODK.btn;if(p.x>=B.x&&p.x<=B.x+B.w&&p.y>=B.y&&p.y<=B.y+B.h&&p.x>X0){e.preventDefault();e.stopImmediatePropagation();odkMenuL(e.clientX,e.clientY+8)}},true);
+arr.addEventListener('contextmenu',e=>{if(!odkOn())return;const p=arrPt(e),xs=X0+(0-V.x)*V.ppb;if(p.x<=X0||p.x>=xs-2||p.y<AY||p.y>AY+TOTH-V.y)return;let H=null;try{H=arrHit(p.x,p.y)}catch(x){}if(H&&(H.c||H.clip||H.k))return;e.preventDefault();e.stopImmediatePropagation();odkMenuL(e.clientX,e.clientY)},true);
+/* Settings > Editing: one card with both choices */
+{const _b=ST17.build;ST17.build=function(){const r=_b.apply(this,arguments);try{if(!document.getElementById('odkC')){const s=document.getElementById('st17SnapC');if(s){const op=a=>a.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('');
+  s.after(ST5.card('odkC','Outside the song','<div class="cprow"><span>Grid after the song end</span><select id="odkSelR" title="How the empty space right of the song end is drawn">'+op(ODK.R)+'</select></div><div class="cprow"><span>Grid in the loop dock</span><select id="odkSelL" title="How the loop dock, left of the song start, is drawn">'+op(ODK.L)+'</select></div>'));odkPaintSet()}}}catch(e){}return r}}
+document.addEventListener('change',e=>{const t=e.target;if(!t)return;if(t.id==='odkSelR')odkSet('R',t.value);else if(t.id==='odkSelL')odkSet('L',t.value)});
+addEventListener('lvmchange',()=>{dirty=true});
+window.ODK_HOOKS={start:odkStart,bar:odkBar,set:odkSet,styles:()=>({R:odkR(),L:odkL()}),menu:odkMenuL};
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
