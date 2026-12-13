@@ -35,3 +35,11 @@ Why: overlapping envelopes kept coming back because the old model stored ONE dot
 - A bent or shaped segment that crosses a cut is drawn and played from the edge dot as a plain bend, not as the exact part of the curve.
 - Dots of a block that lies over ANOTHER clip can be grabbed only by moving the block; drawing there starts a new block on that clip.
 - Knob envelopes (`e:` keys) reach 421Thalamus through `mlMerged`, which reads the visible dots of each clip only (no neighbour blocks).
+
+## Selecting several envelopes and merging them (task EVS, 13 December 2026)
+- A right-drag box that starts outside every envelope of a clip-envelope lane selects the whole envelopes it touches (label "Envelopes" in the box);
+  one that starts inside an envelope picks dots as before (label "Dots"). Shift/Cmd-click on name strips adds or removes envelopes.
+- `TL.ep` values may be a Set of layer ids (several envelopes of one clip on one lane): test with `evsOk(key,id)`, count with `evsN()`.
+- Right-click on one of several selected envelopes: Merge into one envelope (`evsMerge`: per lane, one new top layer on the earliest envelope's clip covering
+  first to last, filled with what plays there now, so the sound stays the same; gaps get the default value; looped knob envelopes are written out), Bypass, Delete.
+- Block tools/edits/evs/evs_block.js via evs_edit.py; test tools/edits/evs/evs_headless_test.py. Off switch `UI.evsX=false`.
