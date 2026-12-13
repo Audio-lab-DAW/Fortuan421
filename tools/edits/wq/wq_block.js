@@ -3,9 +3,12 @@
    the bottom edge shows the hits the same way; numbers only while something moves. The bar is a small pill (mode · snap, Apply, ✕) that opens on hover.
    Look only: task WZ keeps every press, drag and key (its rails keep their y-bands, they are just not painted). No loop, timer or canvas of its own:
    one normal redraw when the pointer changes what it is near. Off: UI.wqX=false (the look of v1.344 comes back); never on in Lightest. */
-const WQ={near:-1,zone:'',gb:null,k:'',c:null,dt:0,dy:false};
+const WQ={h:false,near:-1,zone:'',gb:null,k:'',c:null,dt:0,dy:false};
 function wqOk(){return UI.wqX!==false&&!document.body.classList.contains('fxmin')}
 function wqHide(c){return WZ.on&&WZ.c===c&&wqOk()}
+/* while the warped clip itself is being drawn: its gain badge, bar count, edge signs, fade dots and gain square step back (small guards in their drawing ask wqH()) */
+function wqH(){return WQ.h}
+{const _d=drawClip;drawClip=function(g,t,c,G,w){if(!WZ.on)return _d.apply(this,arguments);WQ.h=wqHide(c);try{return _d.apply(this,arguments)}finally{WQ.h=false}}}
 function wqClear(){if(WQ.k){WQ.near=-1;WQ.zone='';WQ.gb=null;WQ.k='';dirty=true}}
 function wqDeco(g){const c=WZ.c,i=wzTrackOf(c);if(i<0)return;const G=clipGeom(i,c);if(G.y>arr.height||G.y+G.h<AY||G.bh<30)return;const xb=b=>X0+(b-V.x)*V.ppb,P=c.warp&&c.warp.on?c.warp.pts:null,og=c.start-c.off;
   if(WQ.c!==c){WQ.c=c;WQ.near=-1;WQ.zone='';WQ.gb=null;WQ.k=''}

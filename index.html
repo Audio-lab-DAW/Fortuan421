@@ -6876,16 +6876,16 @@ function drawClip(g,t,c,G,w){
   if(G.top&&DS3)dsClipName(g,c,G,col,mu,lx);
   else if(G.top){const hb=TH.hd==='none'?(sel?shade(col,.18):col):sel?shade(col,-.08):shade(col,TH.hdk??-.3),ht=inkOn(hb);if(TH.hd!=='none'){g.fillStyle=hb;g.globalAlpha=mu?.5:.92;g.fillRect(G.x,G.y,G.w,G.top);g.globalAlpha=1}
     const lfs=lfTopFont(G.top),lby=G.y+G.top/2+lfs*.36;g.font='500 '+lfs.toFixed(1)+'px Inter,system-ui,sans-serif';const label=(mu?'muted · ':'')+c.name;if(ht==='#ffffff'){g.fillStyle='rgba(0,0,0,.35)';g.fillText(label,lx,lby+.5)}g.fillStyle=ht;g.fillText(label,lx,lby);
-    const meta=c.notes?`${c.notes.length} notes · ${Math.round(c.len/4)} bars`:`${Math.round(c.len/4*10)/10} bars`;g.font='500 9px Inter,system-ui,sans-serif';const mw=g.measureText(meta).width,tw=g.measureText(label).width*1.15;const vw=G.x+G.w-lx;if(vw>tw+mw+30){g.fillStyle=ht==='#ffffff'?'rgba(255,255,255,.62)':'rgba(16,17,20,.6)';g.fillText(meta,G.x+G.w-mw-7,lby-.5)}
+    const meta=c.notes?`${c.notes.length} notes · ${Math.round(c.len/4)} bars`:`${Math.round(c.len/4*10)/10} bars`;g.font='500 9px Inter,system-ui,sans-serif';const mw=g.measureText(meta).width,tw=g.measureText(label).width*1.15;const vw=G.x+G.w-lx;if(vw>tw+mw+30&&!wqH()/* task WQ */){g.fillStyle=ht==='#ffffff'?'rgba(255,255,255,.62)':'rgba(16,17,20,.6)';g.fillText(meta,G.x+G.w-mw-7,lby-.5)}
     if(c.notes){g.fillStyle=ht==='#ffffff'?'rgba(255,255,255,.8)':'rgba(16,17,20,.75)';const ix=G.x+G.w-(vw>tw+mw+30?mw+20:12);if(vw>tw+30)for(let k=0;k<3;k++)g.fillRect(ix+k*3,G.y+G.top/2-3+(k%2)*2,2,5-(k%2)*3)}}
   if(c.notes&&G.bh>=18){const fi=(c.fi||0)*V.ppb,fo=(c.fo||0)*V.ppb,bt=G.y+G.h;g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=1;fadeDraw(g,c,G,fi,fo,bt,hov);
     if(hov){g.fillStyle='#fff';const tri=(x0,dir)=>{g.beginPath();g.moveTo(x0,G.by+1);g.lineTo(x0+dir*8,G.by+1);g.lineTo(x0,G.by+9);g.closePath();g.fill()};chlFadeH(g,G,fi,fo,tri)}}
   if(!c.notes){const fi=(c.fi||0)*V.ppb,fo=(c.fo||0)*V.ppb,bt=G.y+G.h;
     fadeDraw(g,c,G,fi,fo,bt,hov);
     if(c.gain){const gy=gainY(G,c.gain);g.strokeStyle='rgba(255,255,255,.6)';g.setLineDash([3,3]);g.beginPath();g.moveTo(G.x,gy);g.lineTo(G.x+G.w,gy);g.stroke();g.setLineDash([])}
-    if(G.bh>=26){const gl=(c.gain?(c.gain>0?'+':'')+c.gain.toFixed(2):'0')+' dB',by=G.y+G.h-3-(c.warp&&c.warp.on&&!c.notes?14:0);g.fillStyle=ink;g.beginPath();g.moveTo(lx,by);g.lineTo(lx+8,by);g.lineTo(lx+8,by-7);g.closePath();g.fill();g.font='600 10px Inter,system-ui,sans-serif';lkVU(g,gl,lx+11,by-.5)}
+    if(G.bh>=26&&!wqH()/* task WQ */){const gl=(c.gain?(c.gain>0?'+':'')+c.gain.toFixed(2):'0')+' dB',by=G.y+G.h-3-(c.warp&&c.warp.on&&!c.notes?14:0);g.fillStyle=ink;g.beginPath();g.moveTo(lx,by);g.lineTo(lx+8,by);g.lineTo(lx+8,by-7);g.closePath();g.fill();g.font='600 10px Inter,system-ui,sans-serif';lkVU(g,gl,lx+11,by-.5)}
     if(hov&&G.bh>=24){g.fillStyle='#fff';const tri=(x0,dir)=>{g.beginPath();g.moveTo(x0,G.by+1);g.lineTo(x0+dir*8,G.by+1);g.lineTo(x0,G.by+9);g.closePath();g.fill()};chlFadeH(g,G,fi,fo,tri);
-      const gy=gainY(G,c.gain||0);g.fillRect(G.x+G.w/2-3.5,gy-3.5,7,7);if(c.gain){g.font='600 10px Inter,system-ui,sans-serif';g.fillText((c.gain>0?'+':'')+c.gain.toFixed(1)+' dB',G.x+G.w/2+7,gy+3.5)}}}
+      const gy=gainY(G,c.gain||0);if(!wqH()/* task WQ */)g.fillRect(G.x+G.w/2-3.5,gy-3.5,7,7);if(c.gain){g.font='600 10px Inter,system-ui,sans-serif';g.fillText((c.gain>0?'+':'')+c.gain.toFixed(1)+' dB',G.x+G.w/2+7,gy+3.5)}}}
   g.restore();
   if(chlOn())chlDeco(g,c,G,col,CR,mu,sel);if(sel&&!chlOn()){const SCL=tlClipSel(col);rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,CR);g.strokeStyle=SCL.g(.22);g.lineWidth=4;g.stroke();g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=2.6;g.stroke();g.strokeStyle=SCL.c;g.lineWidth=1.4;g.stroke()}else if(!thin){g.strokeStyle=shade(col,-.45);g.globalAlpha=.6;g.lineWidth=1;rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.stroke();g.globalAlpha=1}
 }
@@ -9217,7 +9217,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.349',BUILD='13 December 2026';
+const VERSION='1.350',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -28962,7 +28962,7 @@ function dsBody(){return dsAC3()?.42:1}
 function dsClipName(g,c,G,col,mu,lx){const ln=upClipInk(col)/* task UP2 */,label=(mu?'muted · ':'')+c.name,fs=lfTopFont(G.top),by=G.y+G.top/2+fs*.36+.5,F1='600 '+fs.toFixed(1)+'px Inter,system-ui,sans-serif',F2='500 '+Math.max(7,fs*.82).toFixed(1)+'px Inter,system-ui,sans-serif';
   g.font=F1;g.fillStyle=ln;g.fillText(label,lx,by);const tw=g.measureText(label).width,vw=G.x+G.w-lx;
   const meta=c.notes?`${c.notes.length} notes · ${Math.round(c.len/4)} bars`:`${Math.round(c.len/4*10)/10} bars`;g.font=F2;const mw=g.measureText(meta).width,room=vw>tw+mw+30;
-  g.globalAlpha=.6;if(room)g.fillText(meta,G.x+G.w-mw-7,by-.5);
+  g.globalAlpha=.6;if(room&&!wqH()/* task WQ */)g.fillText(meta,G.x+G.w-mw-7,by-.5);
   if(c.notes&&vw>tw+30){const ix=G.x+G.w-(room?mw+20:12);for(let k=0;k<3;k++)g.fillRect(ix+k*3,G.y+G.top/2-2+(k%2)*2,2,5-(k%2)*3)}g.globalAlpha=1}
 function dsClipEdge(g,G,col,mu){const d=(window.devicePixelRatio||1)*ZOOM,hp=1/d,e2=Math.max(1,Math.round(2*d))/d;g.fillStyle=col;
   g.globalAlpha=mu?.3:.5;g.fillRect(G.x,G.y,hp,G.h);const f=lfFar();if(f>0){g.globalAlpha=(mu?.5:1)*f;g.fillRect(G.x,G.y,G.w,e2)}g.globalAlpha=1}
@@ -63701,7 +63701,7 @@ function chlDot(G,fpx,dir){const cy=G.by+(G.top?0:5);return dir>0?{x:G.x+Math.ma
 /* hit test of a fade handle; fx = the fade's x on the clip (old rule when off) */
 function chlFz(x,y,G,fx,dir){if(!chlOn())return Math.abs(x-fx)<7&&Math.abs(y-G.by-4)<7;if(G.w<2*CHL.inset+10)return false;const fpx=dir>0?fx-G.x:G.x+G.w-fx,p=chlDot(G,fpx,dir);return Math.hypot(x-p.x,y-p.y)<CHL.r}
 /* drawn on a hovered clip instead of the two white triangles */
-function chlFadeH(g,G,fi,fo,tri){if(!chlOn()){tri(G.x+fi,1);tri(G.x+G.w-fo,-1);return}if(G.w<2*CHL.inset+10)return;
+function chlFadeH(g,G,fi,fo,tri){if(wqH())return;/* task WQ */if(!chlOn()){tri(G.x+fi,1);tri(G.x+G.w-fo,-1);return}if(G.w<2*CHL.inset+10)return;
   g.save();g.lineWidth=1;for(const[f,d]of[[fi,1],[fo,-1]]){const p=chlDot(G,f,d);g.beginPath();g.arc(p.x,p.y,CHL.dot,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle='rgba(0,0,0,.55)';g.stroke()}g.restore()}
 /* a fade drag keeps the distance between the pointer and the fade's real end, so grabbing the dot never makes the fade jump */
 function chlOff(ad,dir){if(!chlOn())return 0;if(ad._chlO==null){const G=ad.G,c=ad.c,fx=dir>0?G.x+(c.fi||0)*V.ppb:G.x+G.w-(c.fo||0)*V.ppb;ad._chlO=dir>0?ad.x0-fx:fx-ad.x0}return ad._chlO}
@@ -63709,7 +63709,7 @@ function chlOff(ad,dir){if(!chlOn())return 0;if(ad._chlO==null){const G=ad.G,c=a
 function chlName(g,c,G,ink,mu,lx){if(!c.name)return;const label=(mu?'muted · ':'')+c.name,fs=lfTopFont(G.top),by=G.y+G.top/2+fs*.36+.5;
   g.font='600 '+fs.toFixed(1)+'px Inter,system-ui,sans-serif';g.fillStyle=ink;g.fillText(label,lx,by);const tw=g.measureText(label).width,vw=G.x+G.w-lx;
   const meta=c.notes?`${c.notes.length} notes · ${Math.round(c.len/4)} bars`:`${Math.round(c.len/4*10)/10} bars`;g.font='500 '+Math.max(7,fs*.82).toFixed(1)+'px Inter,system-ui,sans-serif';
-  const mw=g.measureText(meta).width;if(vw>tw+mw+30&&!c._crp){g.globalAlpha=.62;g.fillText(meta,G.x+G.w-mw-7,by-.5);g.globalAlpha=1}}
+  const mw=g.measureText(meta).width;if(vw>tw+mw+30&&!c._crp&&!wqH()/* task WQ */){g.globalAlpha=.62;g.fillText(meta,G.x+G.w-mw-7,by-.5);g.globalAlpha=1}}
 function chlSel(g,c,G,col,CR,mu){let hb,ink;try{hb=shade(col,CHL.hdr);ink=shade(col,-.74)}catch(e){hb='#e9e9ea';ink='#1a1a1c'}
   g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.clip();
   g.fillStyle='rgba(255,255,255,'+(G.top?CHL.body:CHL.body*2.2)+')';g.fillRect(G.x,G.y+G.top,G.w,G.h-G.top);
@@ -63726,7 +63726,7 @@ function chlEdges(g,c,G){if(G.h<24||G.w<40)return;const t0=G.y+G.top+3,mid=G.y+G
       g.beginPath();g.moveTo(ix+1.6,uy-4.6);g.lineTo(ix+.6,uy-3);g.lineTo(ix+2.4,uy-2);g.stroke();
       g.beginPath();g.moveTo(ix-d*2,ly-3.5);g.lineTo(ix+d*1,ly-3.5);g.lineTo(ix+d*1,ly+3.5);g.lineTo(ix-d*2,ly+3.5);g.stroke();g.lineWidth=1.5}}
   g.restore()}
-function chlDeco(g,c,G,col,CR,mu,sel){if(sel){chlSel(g,c,G,col,CR,mu);/* the light strip covered the fade dots' upper half: draw them again on top */if(G.bh>=(c.notes?18:24)){g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.clip();chlFadeH(g,G,(c.fi||0)*V.ppb,(c.fo||0)*V.ppb,()=>{});g.restore()}}if(c.id===hovC||(c._crp&&c._crp.ch.hov))chlEdges(g,c,G)}
+function chlDeco(g,c,G,col,CR,mu,sel){if(sel){chlSel(g,c,G,col,CR,mu);/* the light strip covered the fade dots' upper half: draw them again on top */if(G.bh>=(c.notes?18:24)){g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.clip();chlFadeH(g,G,(c.fi||0)*V.ppb,(c.fo||0)*V.ppb,()=>{});g.restore()}}if((c.id===hovC||(c._crp&&c._crp.ch.hov))&&!wqH()/* task WQ */)chlEdges(g,c,G)}
 /* no corner notches */
 {const _m=ftS2Mark;ftS2Mark=function(g,c,G){if(chlOn())return;return _m.apply(this,arguments)}}
 /* split edges: upper half repeats, lower half resizes (a repeat group's inner seams stay plain moves, its outer edges always repeat) */
@@ -67626,14 +67626,17 @@ function wzBarPlace(){const b=WZ.bar,G=WZ.G;if(!b||!WZ.on)return;wzBarPaint();if
 addEventListener('pointerup',()=>{if(WZ.line&&!WZ.line.hidden){wzLineHide();dirty=true}},true);
 window.WZ_HOOKS={enter:wzEnter,leave:wzLeave,state:()=>({on:WZ.on,a:!!WZ.a,c:WZ.c&&WZ.c.id,ba:WZ.ba,bb:WZ.bb,xa:WZ.xa,xb:WZ.xb,pm:WZ.pm,ps:WZ.ps}),snapB:wzSnapB,add:wzAddAt,sel:()=>WZ.sel,hsel:()=>WZ.hsel,hv:()=>WZ.hv,sug:c=>wzSug(c||WZ.c),addHits:wzAddHits,apply:wzApply};
 /* ===== end task WZ ===== */
-/* v1.346 (task WQ, Ilja 13 Dec 2026, 20:25: "Let's do quiet until you reach"): the warp view shows only the wave and thin grey marker lines at rest.
+/* v1.349 (task WQ, Ilja 13 Dec 2026, 20:25: "Let's do quiet until you reach"): the warp view shows only the wave and thin grey marker lines at rest.
    Things appear where the pointer is: a marker near it turns yellow and grows a handle, the top edge shows the grid and where a new marker would land,
    the bottom edge shows the hits the same way; numbers only while something moves. The bar is a small pill (mode · snap, Apply, ✕) that opens on hover.
    Look only: task WZ keeps every press, drag and key (its rails keep their y-bands, they are just not painted). No loop, timer or canvas of its own:
    one normal redraw when the pointer changes what it is near. Off: UI.wqX=false (the look of v1.344 comes back); never on in Lightest. */
-const WQ={near:-1,zone:'',gb:null,k:'',c:null,dt:0,dy:false};
+const WQ={h:false,near:-1,zone:'',gb:null,k:'',c:null,dt:0,dy:false};
 function wqOk(){return UI.wqX!==false&&!document.body.classList.contains('fxmin')}
 function wqHide(c){return WZ.on&&WZ.c===c&&wqOk()}
+/* while the warped clip itself is being drawn: its gain badge, bar count, edge signs, fade dots and gain square step back (small guards in their drawing ask wqH()) */
+function wqH(){return WQ.h}
+{const _d=drawClip;drawClip=function(g,t,c,G,w){if(!WZ.on)return _d.apply(this,arguments);WQ.h=wqHide(c);try{return _d.apply(this,arguments)}finally{WQ.h=false}}}
 function wqClear(){if(WQ.k){WQ.near=-1;WQ.zone='';WQ.gb=null;WQ.k='';dirty=true}}
 function wqDeco(g){const c=WZ.c,i=wzTrackOf(c);if(i<0)return;const G=clipGeom(i,c);if(G.y>arr.height||G.y+G.h<AY||G.bh<30)return;const xb=b=>X0+(b-V.x)*V.ppb,P=c.warp&&c.warp.on?c.warp.pts:null,og=c.start-c.off;
   if(WQ.c!==c){WQ.c=c;WQ.near=-1;WQ.zone='';WQ.gb=null;WQ.k=''}
