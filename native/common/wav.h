@@ -6,7 +6,34 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace al {
+// The folder part of a file path, "." when there is none. Windows paths use '\\' (and may mix in '/'), so both count.
+inline std::string pathDir(const std::string& p) {
+    const size_t k = p.find_last_of("/\\");
+    return k == std::string::npos ? std::string(".") : p.substr(0, k);
+}
+// fopen for UTF-8 paths: on Windows the narrow fopen reads the path in the ANSI code page, so a user name with accents fails.
+inline FILE* fopenUtf8(const std::string& path, const char* mode) {
+#ifdef _WIN32
+    int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+    if (n > 0) {
+        std::wstring w((size_t)n, L'\0'); MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, &w[0], n);
+        std::wstring m; for (const char* c = mode; *c; ++c) m += (wchar_t)*c;
+        if (FILE* f = _wfopen(w.c_str(), m.c_str())) return f;
+    }
+#endif
+    return fopen(path.c_str(), mode);
+}
 struct Wav {
     int sr = 48000, ch = 2;
     std::vector<float> data;  // interleaved
@@ -14,7 +41,7 @@ struct Wav {
 };
 
 inline bool wavRead(const std::string& path, Wav& w, std::string& err) {
-    FILE* f = fopen(path.c_str(), "rb");
+    FILE* f = fopenUtf8(path, "rb");
     if (!f) { err = "cannot open " + path; return false; }
     std::vector<uint8_t> b;
     uint8_t tmp[65536]; size_t n;
@@ -41,7 +68,7 @@ inline bool wavRead(const std::string& path, Wav& w, std::string& err) {
 }
 
 inline bool wavWrite(const std::string& path, const Wav& w) {
-    FILE* f = fopen(path.c_str(), "wb");
+    FILE* f = fopenUtf8(path, "wb");
     if (!f) return false;
     uint32_t dl = (uint32_t)(w.data.size() * 4), u32; uint16_t u16;
     fwrite("RIFF", 1, 4, f); u32 = 36 + dl; fwrite(&u32, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f);

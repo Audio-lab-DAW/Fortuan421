@@ -182,6 +182,7 @@ target_link_libraries(aleqlincheck PRIVATE al_jsmath al_fdlibm)
 add_executable(aleqspeccheck tests/eqspec_check.cpp)
 # task NB 0.84: a device's second output routed to another track (BH2 E3's Hawking 'hout'); nb_aux_check.py in ci_local.sh
 add_executable(alauxcheck tests/aux_check.cpp engine/core/devices.cpp)
+add_executable(alpathdircheck tests/pathdir_check.cpp)
 target_compile_options(alauxcheck PRIVATE -ffp-contract=off)
 target_link_libraries(alauxcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 target_link_libraries(aleqspeccheck PRIVATE al_jsmath al_fdlibm)
