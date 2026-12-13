@@ -46,3 +46,20 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
 - To drum pads / Sampler: `cslToSlicer` opens the Slice window (`ftSlOpen`) with these cuts; the wrapped `ftSlMake` rewrites the clip it writes to the pads' order
   (mutes left out, x2/x4 as repeated notes). Reverse, pitch and gain stay in the audio clip only.
 - Off: `UI.cslX=false`. Test: `python3 tools/ui-tests/taskCSL.py index.html [shot.png]` (port 8801). Edit script `tools/edits/csl/csl_edit.py` (after the CDV block).
+
+## Gain line and Clip FX (task CDX, v1.336)
+- Devices `clipfx` (Clip FX) and `gainline` (Gain Line), each picture left, preset + tabs on the right. Block `tools/edits/cdx/cdx_block.js`,
+  edit script `tools/edits/cdx/cdx_edit.py` (after the CDV block). Off: `UI.cdxX=false`. Test: `python3 tools/ui-tests/taskCDX.py index.html [shot.png]` (port 8795).
+- Gain line `c.cd.gl = [{x,v,c}]`: `x` = beats from the start of the clip's audio (so trims and splits keep it on the sound), `v` dB (-60..+12),
+  `c` bend to the next dot (-1..1). Stage `gainline` (order 85), applied per 64-sample block on the page (cheap). Before the first / after the last dot
+  the line holds. "Draw on clips" (`CDX.edit`, Esc ends) edits it in the arrangement (`drawClip` wrapper + a capture pointerdown); the picture edits it too
+  (`cdgDown` serves both). Even out phrases (`cdgPhrases`): phrases = sound between pauses (Pause knob), level = 90th percentile of peaks,
+  Match the loudest or a Target level, Strength, at most +12 dB.
+- Clip FX `c.cd.fx` (same objects as `t.fx`, made with `mkFx`), `c.cd.tail` beats, `c.cd.ring` beats the clip was made longer by (Ring out).
+  Stage `clipfx` (order 80): waits for an idle moment, renders the used part of the clip (minus `ring`) + tail through `mkFxNode` in an
+  OfflineAudioContext. A render longer than the file keeps the beats per sample (`CDX.ext` + the wrapped `CDV.buf.set` scale `full`).
+  The effect panels are the normal `fxDevHtml` panels marked `.cdxf`; while one of their clicks runs, `curT()` is the clip's chain (`IBCTX` = `cdxFake`).
+  "Add effect" opens the effects browser on the track; what is added (live preview on the track) moves onto the clip when it closes (`cdfAdopt`).
+- Commit bakes `srcView(c)` into a new buffer (`addBuf`), keeps `{buf,dur,cd,warp}` in `c.cdu` (saved: every `buf` key is saved); Uncommit restores.
+- Known: MIDI effects and Sidechain are not taken onto clips; the effect panels' live displays stay dark (nothing plays through them live);
+  Reverse of a clip whose tail runs past the file uses the file's length.
