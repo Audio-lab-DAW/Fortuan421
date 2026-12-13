@@ -35,7 +35,7 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
   the built-in worker ops, `x.base` = the audio before the clip devices. `key(c)` must change whenever the stage's output would.
 - `device(id,{html(t,c),wire(t,c,fxin)})`: a clip device panel after the Audio Clip device.
 - `ready(clips)`: await before your own export/bounce so every render is done. `active(c)`, `base(c)`, `view(c)`, `sig(c)`.
-- `clipOut(id,{html(t,c),wire(t,c,tile)})`: a row on the Clip out tile (meant for Tail, Commit, Copy chain of Clip FX).
+- `clipOut(id,{html(t,c),wire(t,c,tile)})`: a row on the Clip out tile. Clip FX puts Tail (knob + Ring out), Commit / Uncommit and Copy chain / Paste chain / To N selected there (v1.352); the Clip FX panel keeps only Add effect and Clear.
 - `warpModes`: list of `[mode,label]` for the Warp tab (default Smooth / Beats / Re-Pitch).
 
 ## Off switches and cost
