@@ -245,9 +245,11 @@ function swapScript(own, next, keepAs, log) {
     // script that died is taken over after 35 minutes; with nothing to put in place the app is not touched
     'LOCK="$(dirname "$LOG")/swap.lock"', 'if ! mkdir "$LOCK" 2>/dev/null; then if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +35 2>/dev/null)" ]; then rm -rf "$LOCK"; mkdir "$LOCK" 2>/dev/null || exit 0; else exit 0; fi; fi',
     'trap \'rmdir "$LOCK" 2>/dev/null\' EXIT',
-    '[ -d "$NEXT" ] || { echo "fail: nothing to install" > "$LOG"; exit 1; }',
-    'if [ "$NEXT" = "$KEEP" ]; then mv "$OWN" "$TMP" || { echo "fail: own busy" > "$LOG"; exit 1; }; if mv "$KEEP" "$OWN"; then mv "$TMP" "$KEEP"; else mv "$TMP" "$OWN"; echo "fail: put back" > "$LOG"; exit 1; fi',
-    'else rm -rf "$KEEP"; mv "$OWN" "$KEEP" || { echo "fail: own busy" > "$LOG"; exit 1; }; if mv "$NEXT" "$OWN"; then :; else mv "$KEEP" "$OWN"; echo "fail: put back" > "$LOG"; exit 1; fi; fi',
+    // task UPV: a swap that fails opens this (unchanged) app again, so the user sees why instead of an app that just closed
+    'fail() { echo "fail: $1" > "$LOG"; ' + (env('AL_NU_NOLAUNCH') ? '' : '[ -d "$OWN" ] && [ -x /usr/bin/open ] && /usr/bin/open -n "$OWN"; ') + 'exit 1; }',
+    '[ -d "$NEXT" ] || fail "nothing to install"',
+    'if [ "$NEXT" = "$KEEP" ]; then mv "$OWN" "$TMP" || fail "macOS did not let the app be moved (own busy)"; if mv "$KEEP" "$OWN"; then mv "$TMP" "$KEEP"; else mv "$TMP" "$OWN"; fail "put back"; fi',
+    'else rm -rf "$KEEP"; mv "$OWN" "$KEEP" || fail "macOS did not let the app be moved (own busy)"; if mv "$NEXT" "$OWN"; then :; else mv "$KEEP" "$OWN"; fail "put back"; fi; fi',
     '[ -x /usr/bin/xattr ] && /usr/bin/xattr -dr com.apple.quarantine "$OWN" 2>/dev/null',
     'echo "ok" > "$LOG"',
     env('AL_NU_NOLAUNCH') ? 'exit 0' : '[ -x /usr/bin/open ] && /usr/bin/open -n "$OWN"', ''].join('\n');
@@ -265,7 +267,7 @@ function winScript(setup, log) {
     'try {',
     '  if (-not (Test-Path -LiteralPath $Setup)) { Set-Content -Path $Log -Value "fail: nothing to install" -Encoding ASCII; exit 1 }',
     '  $p = Start-Process -FilePath $Setup -ArgumentList @(' + (env('AL_NU_NOLAUNCH') ? '"/S", "--updated"' : '"/S", "--updated", "--force-run"') + ') -Wait -PassThru',
-    '  if ($p.ExitCode -eq 0) { Set-Content -Path $Log -Value "ok" -Encoding ASCII } else { Set-Content -Path $Log -Value ("fail: the installer stopped with code " + $p.ExitCode) -Encoding ASCII }',
+    '  if ($p.ExitCode -eq 0) { Set-Content -Path $Log -Value "ok" -Encoding ASCII } else { Set-Content -Path $Log -Value ("fail: the installer stopped with code " + $p.ExitCode) -Encoding ASCII' + (env('AL_NU_NOLAUNCH') ? '' : '; if (Test-Path -LiteralPath ' + q(process.execPath) + ') { Start-Process -FilePath ' + q(process.execPath) + ' }') + ' }',   // task UPV: reopen the unchanged app
     '} finally { Remove-Item $Lock -Recurse -Force -ErrorAction SilentlyContinue }', ''].join('\r\n');
 }
 function startSwap(own, next, keepAs, kind, b) {
