@@ -34,4 +34,14 @@ with sync_playwright() as p:
     t=J("(()=>{const f=()=>{const a=performance.now();for(let i=0;i<300;i++)drawPR();return (performance.now()-a)/300};UI.pnfX=false;f();const o=f();delete UI.pnfX;f();const n=f();return [o,n]})()")
     print('drawPR ms old %.3f new %.3f'%(t[0],t[1]))
     R("UI.pnfX=false;dirty=true"); pg.wait_for_timeout(200); shot('old'); R("delete UI.pnfX;dirty=true")
+    # task PNF 3: a row of short notes and one lamp: above the middle, above-left, and left in the same row (Ilja's three pictures)
+    row="Array.from({length:28},(_,i)=>({s:1+i*.125,p:50,l:.11,v:.7}))"
+    for nm,lamp in [('above','{s:1.9,p:52,l:.11,v:.8,sel:true}'),('aboveleft','{s:.75,p:51,l:.11,v:.8,sel:true}'),('left','{s:.5,p:50,l:.11,v:.8,sel:true}'),('far','{s:2.5,p:58,l:.5,v:.8,sel:true},{s:2.5,p:55,l:.5,v:.8,sel:true}')]:
+        R("(()=>{const c=prClip().c;c.notes="+row+".concat(["+lamp+"]);PR.ppb=230;PR.x=0;PR.rh=20;PR.y=(127-60)*PR.rh;changed(false);dirty=true})()"); pg.wait_for_timeout(250); shot('l3-'+nm)
+        if nm=='left': # only the first note of the row may be lit: the others stand behind it
+            lit=J("(()=>{drawPR();return prClip().c.notes.slice(0,28).map(n=>{const E=PNF.lc.get((KEYW+(n.s-PR.x)*PR.ppb)+'|'+py(n.p)+'|'+Math.max(3,n.l*PR.ppb-1));return E&&E.on?1:0})})()"); assert lit[0]==1 and sum(lit)==1,lit
+        if nm=='above':
+            mx=J("(()=>{drawPR();let m=0;for(const E of PNF.lc.values())m=Math.max(m,E.T,E.L,E.R,E.B);return m})()"); print('strongest highlight',round(mx,3)); assert mx<.6
+    t=J("(()=>{const c=prClip().c;c.notes=[];for(let i=0;i<600;i++)c.notes.push({s:(i%60)*.125,p:40+(i*7)%24,l:.11,v:.7,sel:i%19==0});changed(false);const f=()=>{const a=performance.now();for(let i=0;i<100;i++)drawPR();return (performance.now()-a)/100};f();const warm=f();const cold=(()=>{const a=performance.now();for(let i=0;i<30;i++){PNF.ls='';drawPR()}return (performance.now()-a)/30})();UI.prvLx=false;f();const off=f();delete UI.prvLx;return [off,warm,cold]})()")
+    print('600 notes, 32 lamps: drawPR ms light off %.2f, light kept %.2f, light recomputed %.2f'%tuple(t))
     print(errs); assert not errs; print('PASS')
