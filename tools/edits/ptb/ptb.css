@@ -61,13 +61,13 @@ html.tm-light #pr.ptb .ptbL{color:color-mix(in srgb,var(--pa) 55%,#3a3e48)}
 
 /* task QLT (Ilja, 13 Dec): a lit key's light stays inside the piano roll window (it spilled over the top edge) */
 body #pr.ptb>.prbar{position:relative}#pr.ptb>.prbar>.lspL{width:100%;height:100%;overflow:hidden}
-/* task QLT 2 (Ilja's pick A, 13 Dec): fine line icons on flat, quiet keys. Thin strokes, no filled shapes (small dots stay), icons neutral
-   until the key is on; keys flat with a hairline edge, no raised gradient */
+/* task QLT 2 (Ilja's pick A, 13 Dec): fine line icons. Thin strokes, no filled shapes (small dots stay), icons neutral
+   until the key is on (task QLT 3: the keys keep their raised, textured look) */
 #pr.ptb>.prbar svg,#pr.ptb>.prbar svg *{stroke-width:1.2px}
 #pr.ptb>.prbar svg :is(rect,path,polygon)[fill="currentColor"]{fill:none;stroke:currentColor}
-body #pr.ptb>.prbar .ptbR button{background:#1c1f25;border-color:rgba(255,255,255,.07);border-top-color:rgba(255,255,255,.09);border-bottom-color:rgba(0,0,0,.35)}
-body #pr.ptb>.prbar .ptbR button:hover{background:#21252c;border-color:rgba(255,255,255,.14)}
 body #pr.ptb>.prbar .ptbR button svg{color:color-mix(in srgb,var(--pa) 22%,#cfd3dc)}
-body #pr.ptb>.prbar .ptbR button.on,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"]{background:color-mix(in srgb,var(--pa) 9%,#1c1f25);border-color:color-mix(in srgb,var(--pa) 45%,transparent);border-top-color:color-mix(in srgb,var(--pa) 45%,transparent);border-bottom-color:color-mix(in srgb,var(--pa) 45%,transparent)}
+body #pr.ptb>.prbar .ptbR button.on,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"]{background:linear-gradient(180deg,color-mix(in srgb,var(--pa) 14%,var(--pk1)),color-mix(in srgb,var(--pa) 8%,var(--pk2)));border-color:color-mix(in srgb,var(--pa) 45%,transparent);border-top-color:color-mix(in srgb,var(--pa) 45%,transparent);border-bottom-color:color-mix(in srgb,var(--pa) 45%,transparent)}
 body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"] svg{color:color-mix(in srgb,var(--pa) 85%,#fff)}
-#pr.ptb .ptbR{background:rgba(0,0,0,.22);border-color:rgba(255,255,255,.04)}
+/* task QLT 3: the lamps name their colour (their paint is dark now, so the light engine would not see them as lit); rgb() only, the engine reads no hex */
+#pr.ptb>.prbar #prTools>button.on{--lspLamp:rgb(90,169,255)}#pr.ptb>.prbar #prQz.on{--lspLamp:rgb(62,207,142)}#pr.ptb>.prbar #prLock.on{--lspLamp:rgb(245,200,76)}
+#pr.ptb>.prbar #prQz.qltRec:not(.on){border-color:color-mix(in srgb,#ff5a5a 45%,transparent)}#pr.ptb>.prbar #prQz.qltRec:not(.on){--lspLamp:rgb(255,107,107)}
