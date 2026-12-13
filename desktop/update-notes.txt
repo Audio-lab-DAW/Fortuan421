@@ -34,3 +34,4 @@ v1.311 Loop dock and shelf, part 2: drag a clip up above the ruler to park it on
 v1.312 Automation strip under the Map is drawn from the lanes themselves, follows scrolling and stops with playback, hides when the Map bar is thin
 v1.313 Right-click on a clip envelope now opens a menu about that envelope: Bypass, Duplicate, Delete, Open in Automation editor, Simplify, Reverse, Flip upside down, Reset to flat.
 v1.314 Loop dock: when you scroll into the song the dock folds to a strip of rings at the left edge (click = start or stop a loop); a notch on the line at the song start hands a track back to the song.
+v1.315 Loop dock: looping envelopes with their own length under a docked loop (Volume, Pan, Filter cutoff, Resonance): add from the loop's right-click menu, edit the dots in the strip.

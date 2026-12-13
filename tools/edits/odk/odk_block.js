@@ -78,6 +78,7 @@ function odkShSet(v){UI.odkSh=v===92?undefined:v;try{saveUI()}catch(e){}try{PADH
 function odkCardW(c){return Math.round(Math.max(96,Math.min(210,72+(c.len||4)*5)))}
 function odkTrk(it){return S.tracks.find(t=>t.id===it.tk&&ftF8Fits(t,it.c))||S.tracks.find(t=>(t.kind==='inst'||t.kind==='audio')&&ftF8Fits(t,it.c))||null}
 function odkCopy(c,start){const k=ftF8Copy(c,start);delete k.rg;delete k.rgL;delete k.rgO;delete k.mute;return k}
+function odkCopyOut(c,start){return odkBake(odkCopy(c,start),c,0)}
 function odkName(c,t){return c.name||(t&&t.name)||'Clip'}
 function odkMini(g,c,col,x,y,w,h){g.fillStyle=col;if(c.notes){let lo=127,hi=0;for(const n of c.notes){if(n.p<lo)lo=n.p;if(n.p>hi)hi=n.p}const sp=Math.max(6,hi-lo+1),o=c.off||0;g.beginPath();for(const n of c.notes){const s=n.s-o;if(s<0||s>=c.len)continue;g.rect(x+s/c.len*w,y+(1-(n.p-lo+.5)/sp)*(h-2),Math.max(1.5,Math.min(n.l,c.len-s)/c.len*w-.5),2)}g.fill();return}
   const B=BUFS.get(c.buf),P=B&&B.peaks;if(!P||!P.length){g.globalAlpha=.4;g.fillRect(x,y+h/2-.5,w,1);g.globalAlpha=1;return}const N=P.length/2,m=y+h/2,spb=60/(S.bpm||120),dur=B.buf.duration||1,a=Math.max(0,(c.off||0)*spb/dur),e=Math.min(1,a+c.len*spb/dur);g.beginPath();
@@ -114,19 +115,62 @@ function odkOver(g,w,h){ODK.SR=[];ODK.FR=[];ODK.NR=[];if(!odkOn())return;try{odk
 function odkTarget(p,c){if(p.y<AY||p.y>AY+TOTH-V.y)return null;const i=trackAt(p.y-AY+V.y),t=S.tracks[i];if(!t||HIDT.has(t))return null;const xs=X0+(0-V.x)*V.ppb,dock=p.x<xs-10,b=dock?0:Math.max(0,gsnSnap(V.x+(p.x-X0)/V.ppb));return{t,i,b,dock,ok:(t.kind==='inst'||t.kind==='audio')&&ftF8Fits(t,c)}}
 /* the docked loops of one track, in scene order */
 function odkSlots(t){const s=S.ses;if(!s||!s.sl||!Array.isArray(s.sc))return[];const r=s.sl[String(t.id)];if(!r)return[];const L=[];for(const sc of s.sc)if(r[sc.id])L.push([sc.id,r[sc.id]]);return L}
-function odkFit(){let m=8;const bl=odkBar(),s=S.ses;if(s&&s.sl)for(const k in s.sl)for(const q in s.sl[k]){const c=s.sl[k][q];if(c)while(m*bl<c.len-1e-6&&m<256)m*=2}ODK.bars=m}
+function odkFit(){let m=8;const bl=odkBar(),s=S.ses;if(s&&s.sl)for(const k in s.sl)for(const q in s.sl[k]){const c=s.sl[k][q];if(c){let L=c.len;for(const ek of odkEK(c))L=Math.max(L,odkEL(c,ek));while(m*bl<L-1e-6&&m<256)m*=2}}ODK.bars=m}
 function odkDock(t,c){const s=ftF8Ses(true);let sc=s.sc.find(x=>!ftF8Slot(t.id,x.id));if(!sc){sc={id:rid(),n:ftF8Name('Dock '+(s.sc.length+1))};s.sc.push(sc)}const k=odkCopy(c,0);ftF8Put(t.id,sc.id,k);return k}
-function odkLoops(g,w,h){ODK.LR=[];if(!odkOn())return;const s=S.ses;if(!s||!s.sl)return;const xs=X0+(0-V.x)*V.ppb;if(xs<=X0)return;const L0=odkStart(),x0=X0+(L0-V.x)*V.ppb;g.save();g.beginPath();g.rect(X0,AY,Math.min(w,xs)-X0,h-AY);g.clip();
+function odkLoops(g,w,h){ODK.LR=[];ODK.ER=[];if(!odkOn())return;const s=S.ses;if(!s||!s.sl)return;const xs=X0+(0-V.x)*V.ppb;if(xs<=X0)return;const L0=odkStart(),x0=X0+(L0-V.x)*V.ppb;g.save();g.beginPath();g.rect(X0,AY,Math.min(w,xs)-X0,h-AY);g.clip();
   S.tracks.forEach((t,i)=>{if(HIDT.has(t))return;const L=odkSlots(t);if(!L.length)return;const th=lgzTh(t),y=AY+TRY[i]-V.y;if(y>h||y+th<AY)return;const n=L.length,hh=(th-5)/n;
-    L.forEach(([sc,c],k)=>{const gy=y+2+k*hh,gh=Math.max(6,hh-(n>1?2:0)),top=lfClipTop(gh),G={x:x0,y:gy,w:c.len*V.ppb,h:gh,top,by:gy+top,bh:gh-top},st=ftF8bState(t.id,sc),s0=c.start;
+    L.forEach(([sc,c],k)=>{const gy=y+2+k*hh,gF=Math.max(6,hh-(n>1?2:0)),EKs=odkEK(c),eh=EKs.length?Math.max(7,Math.min(20,(gF-20)/EKs.length)):0,eOk=EKs.length&&gF-EKs.length*eh>=12,gh=eOk?gF-EKs.length*eh:gF,top=lfClipTop(gh),G={x:x0,y:gy,w:c.len*V.ppb,h:gh,top,by:gy+top,bh:gh-top},st=ftF8bState(t.id,sc),s0=c.start;
       try{c.start=L0;drawClip(g,t,c,G,w)}catch(e){}c.start=s0;
       if(st==='play'||st==='stopping'){g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=1.5;rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,4);g.stroke()}
       else if(st==='queued'){g.setLineDash([5,4]);g.strokeStyle='#fff';g.lineWidth=1.5;rr(g,G.x+.75,G.y+.75,G.w-1.5,G.h-1.5,4);g.stroke();g.setLineDash([])}
       else{g.fillStyle='rgba(6,8,14,.4)';g.fillRect(G.x,G.y,G.w,G.h)}
-      ODK.LR.push({x:G.x,y:G.y,w:G.w,h:G.h,t,sc,c})})});g.restore()}
+      ODK.LR.push({x:G.x,y:G.y,w:G.w,h:G.h,t,sc,c});if(eOk)EKs.forEach((ek,j)=>{try{odkEnvStrip(g,t,sc,c,ek,x0,gy+gh+j*eh+1,eh-2,st==='play'||st==='stopping')}catch(e){}})})});g.restore()}
+/* ---- stage 5: looping envelopes with their own length, docked under a loop ----
+   A docked loop may carry Volume, Pan, Filter cutoff and Resonance envelopes (c.env[k], dots b = beats, v = 0..1) with their OWN length
+   (c.envLoop[k] beats; none = the loop's length). Shorter than the loop: it repeats inside it (1 bar under 4 bars = 4 times). Longer: it runs on
+   across the loop's repeats (an 8 bar sweep over a 1 bar loop). Both count from the launch point. Each is drawn as a strip under its loop, at its
+   real length from the dock's start line, with its own sweep line. Edit in the strip: drag a dot, click empty space = new dot, double-click a dot =
+   remove it; right-click = length, shapes, remove. Add one from the loop's right-click menu. Playback: the launcher's loop copies (ftF8bBeh, which
+   the web engine, 421Thalamus and Record into the song all read) get the right window of the envelope, so no engine change. A copy dragged into
+   the song gets the envelope baked over its length. */
+ODK.EK=['vol','pan','cut','res'];
+function odkEK(c){const r=[];if(c&&c.env)for(const k of ODK.EK)if(Array.isArray(c.env[k])&&c.env[k].length)r.push(k);return r}
+function odkEL(c,k){const L=c.envLoop&&+c.envLoop[k];return L>0?L:c.len}
+/* the window ph..ph+len of an envelope that repeats every L beats, as plain dots from 0 */
+function odkEnvWin(P,L,ph,len){const out=[],E=1e-4,d=.5;L=Math.max(1/64,L);ph=((ph%L)+L)%L;if(L-ph<E)ph=0;let o=-ph;
+  for(let n=0;n<4096&&o<len-1e-6;n++,o+=L){const lo=Math.max(0,-o),hi=Math.min(L,len-o);out.push({b:o+lo,v:envAt(P,lo,d)});for(const q of P)if(q.b>lo+E&&q.b<hi-E){const z={b:o+q.b,v:q.v};if(q.c)z.c=q.c;out.push(z)}out.push({b:o+hi-E,v:envAt(P,hi-E,d)})}return out}
+/* a loop copy (or a copy for the song) with its own-length envelopes written out over its length; from = beats since the launch point */
+function odkBake(y,c,from){const ks=odkEK(c).filter(k=>c.envLoop&&+c.envLoop[k]>0);if(!ks.length)return y;const env=Object.assign({},y.env),el=Object.assign({},y.envLoop),eL=y.envL?Object.assign({},y.envL):null;
+  for(const k of ks){env[k]=odkEnvWin(c.env[k],+c.envLoop[k],from,y.len);delete el[k];if(eL)delete eL[k]}const z=Object.assign({},y,{env});if(Object.keys(el).length)z.envLoop=el;else delete z.envLoop;if(eL)z.envL=eL;return z}
+{const _bh=ftF8bBeh;ftF8bBeh=function(t,B,lo,hi,a,e){const r=_bh.apply(this,arguments);if(!B||B.k!=='slot'||!r.length||!odkOn())return r;let c=null;try{c=ftF8Slot(t.id,B.sc)}catch(x){}if(!c||!c.envLoop)return r;
+  try{return r.map(y=>odkBake(y,c,y.start-B.q))}catch(x){return r}}}
+function odkEnvCol(k){try{return dsAutoCol(k)}catch(e){return'#ffe08a'}}
+function odkEnvStrip(g,t,sc,c,k,x0,y,h,on){const L=odkEL(c,k),P=c.env[k],w=L*V.ppb,col=odkEnvCol(k),X=b=>x0+b*V.ppb,Y=v=>y+2+(1-Math.max(0,Math.min(1,v)))*(h-4);
+  g.fillStyle='rgba(8,10,16,.72)';rr(g,x0,y,w,h,3);g.fill();g.globalAlpha=on?.95:.5;g.strokeStyle=col;g.lineWidth=1;rr(g,x0+.5,y+.5,w-1,h-1,3);g.stroke();
+  g.save();g.beginPath();g.rect(x0,y,w,h);g.clip();g.lineWidth=1.4;g.beginPath();g.moveTo(x0,Y(P[0].v));for(const q of P)if(q.b<=L+1e-6)g.lineTo(X(q.b),Y(q.v));g.lineTo(x0+w,Y(envAt(P,L,.5)));g.stroke();
+  if(h>=10&&V.ppb>=6){g.fillStyle=col;for(const q of P)if(q.b<=L+1e-6)g.fillRect(X(q.b)-1.5,Y(q.v)-1.5,3,3)}
+  if(w>=74&&h>=10){g.globalAlpha*=.75;g.fillStyle='#fff';g.font='600 8px Inter,system-ui,sans-serif';g.textAlign='right';g.fillText(ENVNAME[k]+' · '+ftF8Len({len:L}),x0+w-4,y+h/2+3);g.textAlign='left'}
+  g.restore();g.globalAlpha=1;ODK.ER.push({x:x0,y,w,h,t,sc,c,k,L})}
+function odkShape(k,sh,L){const lo=k==='vol'?.3:k==='cut'?.3:.12,hi=k==='vol'?.75:k==='cut'?1:.88;
+  if(sh==='up')return[{b:0,v:lo},{b:L,v:hi}];if(sh==='down')return[{b:0,v:hi},{b:L,v:lo}];if(sh==='tri')return[{b:0,v:lo},{b:L/2,v:hi},{b:L,v:lo}];
+  if(sh==='gate')return[{b:0,v:hi},{b:L/2-.01,v:hi},{b:L/2,v:lo},{b:L,v:lo}];if(sh==='sine'){const r=[];for(let i=0;i<=8;i++)r.push({b:L*i/8,v:lo+(hi-lo)*(.5-.5*Math.cos(i/8*Math.PI*2))});return r}
+  return[{b:0,v:ENVDEF[k]}]}
+function odkEnvTouch(c,k){if(c.envL){delete c.envL[k];if(!Object.keys(c.envL).length)delete c.envL}}
+function odkEnvAfter(){odkFit();ftF8Done();try{if(FTL8B.st.size)ftF8bChanged()}catch(e){}dirty=true}
+function odkEnvAdd(c,k){pushUndo();const L=Math.min(c.len,odkBar());c.env=c.env||{};c.env[k]=odkShape(k,k==='pan'?'tri':k==='cut'?'down':'up',L);c.envLoop=c.envLoop||{};if(L<c.len-1e-6)c.envLoop[k]=L;else delete c.envLoop[k];odkEnvTouch(c,k);odkEnvAfter()}
+function odkEnvDel(c,k){pushUndo();delete c.env[k];if(c.envLoop)delete c.envLoop[k];if(c.envOff)delete c.envOff[k];odkEnvTouch(c,k);odkEnvAfter()}
+function odkEnvLen(c,k,L){const L0=odkEL(c,k);if(!(L>0)||Math.abs(L-L0)<1e-6)return;pushUndo();const f=L/L0;for(const q of c.env[k])q.b*=f;c.envLoop=c.envLoop||{};if(Math.abs(L-c.len)<1e-6)delete c.envLoop[k];else c.envLoop[k]=L;odkEnvTouch(c,k);odkEnvAfter()}
+function odkEnvMenu(R,mx,my){const c=R.c,k=R.k,bl=odkBar(),L0=odkEL(c,k),LEN=[[1,'1 beat'],[bl/2,'½ bar'],[bl,'1 bar'],[bl*2,'2 bars'],[bl*4,'4 bars'],[bl*8,'8 bars'],[bl*16,'16 bars']];
+  openMenu(mx,my,[{head:ENVNAME[k]+' envelope of '+odkName(c,R.t)},{head:'Its own length'},{chips:LEN.map(o=>({label:o[1],on:Math.abs(L0-o[0])<1e-6,tip:'This envelope repeats every '+o[1]+', whatever the length of the loop',act:()=>{odkEnvLen(c,k,o[0])}}))},
+    {label:'Same length as the loop',check:Math.abs(L0-c.len)<1e-6,act:()=>{odkEnvLen(c,k,c.len)}},{head:'Shape'},{chips:[['up','Ramp up'],['down','Ramp down'],['tri','Triangle'],['sine','Sine'],['gate','Gate'],['flat','Flat']].map(o=>({label:o[1],act:()=>{pushUndo();c.env[k]=odkShape(k,o[0],odkEL(c,k));odkEnvTouch(c,k);odkEnvAfter()}}))},
+    {label:c.envOff&&c.envOff[k]?'Switch this envelope on':'Switch this envelope off',act:()=>{pushUndo();c.envOff=c.envOff||{};if(c.envOff[k])delete c.envOff[k];else c.envOff[k]=1;odkEnvAfter()}},{label:'Remove this envelope',act:()=>{odkEnvDel(c,k)}}])}
+function odkEnvPt(R,p){return{b:Math.max(0,Math.min(R.L,(p.x-R.x)/V.ppb)),v:Math.max(0,Math.min(1,1-(p.y-R.y-2)/Math.max(1,R.h-4)))}}
+function odkEnvDot(R,p){const P=R.c.env[R.k];let best=null,bd=7;for(const q of P){const d=Math.hypot(R.x+q.b*V.ppb-p.x,R.y+2+(1-q.v)*(R.h-4)-p.y);if(d<bd){bd=d;best=q}}return best}
+function odkHitE(p){const xs=X0+(0-V.x)*V.ppb;if(p.x<=X0||p.x>=xs||p.y<AY)return null;return odkHit(ODK.ER,p)}
 /* with the playhead: the sweep line of each playing loop, and the line on a listening card */
 function odkSweep(g,w){const P=ODK.pv;if(P&&ODK.SR)for(const r of ODK.SR)if(r.it===P.it){const f=Math.min(1,(performance.now()-P.t0)/Math.max(1,P.dur));g.fillStyle='#fff';g.fillRect(r.x+6+f*(r.w-12),r.y+17,1.3,r.h-21)}
   if(!play.on||!FTL8B.st.size)return;const b=curDisp(),F=ODK.FR;if(F&&F.length){g.strokeStyle='#fff';g.lineWidth=2.2;g.lineCap='butt';for(const R of F){const z=FTL8B.st.get(String(R.t.id));if(!z||!z.cur||z.cur.k!=='slot'||z.cur.sc!==R.sc)continue;const len=R.c.len,ph=(((b-z.cur.q)%len)+len)%len/len;g.beginPath();g.arc(R.cx,R.cy,R.r,-Math.PI/2,-Math.PI/2+ph*Math.PI*2);g.stroke()}}
+  const Es=ODK.ER;if(Es&&Es.length){g.fillStyle='#fff';for(const R of Es){const z=FTL8B.st.get(String(R.t.id));if(!z||!z.cur||z.cur.k!=='slot'||z.cur.sc!==R.sc)continue;const x=R.x+(((b-z.cur.q)%R.L)+R.L)%R.L*V.ppb;if(x>=X0&&x<=w)g.fillRect(x-.5,R.y,1,R.h)}}
   const A=ODK.LR;if(!A||!A.length)return;for(const R of A){const z=FTL8B.st.get(String(R.t.id));if(!z||!z.cur||z.cur.k!=='slot'||z.cur.sc!==R.sc)continue;const len=R.c.len,ph=(((b-z.cur.q)%len)+len)%len/len,x=R.x+ph*R.w,xa=Math.max(X0,R.x);if(x<X0||x>w)continue;
     g.fillStyle='rgba(255,255,255,.07)';g.fillRect(xa,R.y,x-xa,R.h);g.fillStyle='#fff';g.fillRect(x-.75,R.y-1,1.5,R.h+2)}}
 {const _ph=arrPH;arrPH=function(g,w,h){const r=_ph.apply(this,arguments);try{odkSweep(g,w)}catch(e){}return r}}
@@ -154,24 +198,27 @@ function odkDrop(D,p){const c=D.k==='card'?D.it.c:D.R.c;
   if(D.k==='card'&&p.y<TY){changed(false);return}
   const T=odkTarget(p,c);if(!T)return;if(!T.ok){toast('This clip does not fit this track.');return}
   if(T.dock){if(D.k==='loop'){if(T.t===D.R.t)return;pushUndo();ftF8Put(D.R.t.id,D.R.sc,null);odkDock(T.t,c)}else{pushUndo();odkDock(T.t,c)}odkFit();ftF8Done();return}
-  pushUndo();T.t.clips.push(odkCopy(c,T.b));ftF8Done()}
+  pushUndo();T.t.clips.push(odkCopyOut(c,T.b));ftF8Done()}
 arr.addEventListener('pointerdown',e=>{if(!odkOn()||e.button!==0)return;const p=arrPt(e);let k=null;
   if(p.y>=AY){const n=odkHit(ODK.NR,p);if(n&&n.lit){e.preventDefault();e.stopImmediatePropagation();odkBackT(n.t);return}const f=odkHit(ODK.FR,p);if(f){e.preventDefault();e.stopImmediatePropagation();odkToggle(f);return}}
   if(odkInShelf(p)){e.preventDefault();e.stopImmediatePropagation();const r=odkHit(ODK.SR,p);if(!r)return;k={k:'card',it:r.it,dx:p.x-r.x,dy:p.y-r.y,x0:p.x,y0:p.y,moved:false,p}}
-  else{const r=odkHitL(p);if(!r)return;e.preventDefault();e.stopImmediatePropagation();k={k:'loop',R:r,x0:p.x,y0:p.y,moved:false,p}}
+  else{const E=odkHitE(p);if(E){e.preventDefault();e.stopImmediatePropagation();pushUndo();const P=E.c.env[E.k];let q=odkEnvDot(E,p);if(!q){q=odkEnvPt(E,p);P.push(q);P.sort((a,b)=>a.b-b.b)}odkEnvTouch(E.c,E.k);k={k:'edot',R:E,q,x0:p.x,y0:p.y,moved:true,p};dirty=true}
+    else{const r=odkHitL(p);if(!r)return;e.preventDefault();e.stopImmediatePropagation();k={k:'loop',R:r,x0:p.x,y0:p.y,moved:false,p}}}
   ODK.drag=k;try{arr.setPointerCapture(e.pointerId)}catch(x){}},true);
-arr.addEventListener('pointermove',e=>{const D=ODK.drag;if(D){const p=arrPt(e);if(!D.moved&&Math.hypot(p.x-D.x0,p.y-D.y0)>4){D.moved=true;if(D.k==='card')pushUndo()}if(D.moved){D.p=p;if(D.k==='card'&&p.y<TY){const H=odkShH();D.it.x=Math.round(p.x-D.dx);D.it.y=Math.round(p.y-D.dy-(TY-H))}dirty=true}e.stopImmediatePropagation();return}
+arr.addEventListener('pointermove',e=>{const D=ODK.drag;if(D&&D.k==='edot'){const p=arrPt(e),R=D.R,P=R.c.env[R.k],i=P.indexOf(D.q),n=odkEnvPt(R,p),sn=e.altKey?0:(V.ppb>=40?.25:V.ppb>=14?.5:1);if(sn)n.b=Math.round(n.b/sn)*sn;D.q.b=Math.max(i>0?P[i-1].b:0,Math.min(i<P.length-1?P[i+1].b:R.L,n.b));D.q.v=n.v;dirty=true;e.stopImmediatePropagation();return}
+  if(D){const p=arrPt(e);if(!D.moved&&Math.hypot(p.x-D.x0,p.y-D.y0)>4){D.moved=true;if(D.k==='card')pushUndo()}if(D.moved){D.p=p;if(D.k==='card'&&p.y<TY){const H=odkShH();D.it.x=Math.round(p.x-D.dx);D.it.y=Math.round(p.y-D.dy-(TY-H))}dirty=true}e.stopImmediatePropagation();return}
   if(!odkOn())return;if(ad&&ad.k==='move'&&ad.c){const p=arrPt(e),xs=X0+(0-V.x)*V.ppb,z=odkInShelf(p)?'shelf':(p.y>=AY&&p.x>X0&&p.x<xs-10?'dock':null);ODK.zp=p;if(z!==ODK.zone||z==='dock'){ODK.zone=z;dirty=true}}else if(ODK.zone){ODK.zone=null;dirty=true}},true);
-arr.addEventListener('pointerup',e=>{const D=ODK.drag;if(D){ODK.drag=null;e.stopImmediatePropagation();try{arr.releasePointerCapture(e.pointerId)}catch(x){}const p=arrPt(e);if(!D.moved){if(D.k==='card')odkPreview(D.it);else odkToggle(D.R)}else odkDrop(D,p);dirty=true;return}
+arr.addEventListener('pointerup',e=>{const D=ODK.drag;if(D){ODK.drag=null;e.stopImmediatePropagation();try{arr.releasePointerCapture(e.pointerId)}catch(x){}const p=arrPt(e);if(D.k==='edot'){odkEnvAfter();return}if(!D.moved){if(D.k==='card')odkPreview(D.it);else odkToggle(D.R)}else odkDrop(D,p);dirty=true;return}
   if(ODK.zone&&ad&&ad.k==='move'&&ad.c){const z=ODK.zone,p=arrPt(e),c=ad.c;ODK.zone=null;/* put it back where it came from first, so the ordinary drop changes nothing; then take it out */
     try{if(ad.t0&&ad.t!==ad.t0&&z==='shelf'){ad.t.clips=ad.t.clips.filter(q=>q!==c);ad.t0.clips.push(c);ad.t=ad.t0}if(ad.s0!=null)c.start=ad.s0}catch(x){}setTimeout(()=>{try{odkTake(c.id,z,p)}catch(x){console.warn('Fortuan dock',x)}},0)}},true);
-function odkLoopMenu(R,mx,my){const st=ftF8bState(R.t.id,R.sc),on=st==='play'||st==='queued',z=FTL8B.st.has(String(R.t.id));openMenu(mx,my,[{head:odkName(R.c,R.t)},{label:on?'Stop this loop':'Start this loop',act:()=>{odkToggle(R)}}].concat(z?[{label:'Hand '+R.t.name+' back to the song',act:()=>{odkBackT(R.t)}}]:[],[{label:'Park a copy on the shelf',act:()=>{pushUndo();odkPark(R.c,R.t,{x:X0+40+((S.shelf||[]).length%8)*30,y:TY-odkShH()+24});ftF8Done()}},{label:'Remove from the dock',act:()=>{pushUndo();if(on||z)ftF8bStopT(R.t.id);ftF8Put(R.t.id,R.sc,null);odkFit();ftF8Done()}}]));}
+function odkLoopMenu(R,mx,my){const st=ftF8bState(R.t.id,R.sc),on=st==='play'||st==='queued',z=FTL8B.st.has(String(R.t.id));openMenu(mx,my,[{head:odkName(R.c,R.t)},{label:on?'Stop this loop':'Start this loop',act:()=>{odkToggle(R)}}].concat(z?[{label:'Hand '+R.t.name+' back to the song',act:()=>{odkBackT(R.t)}}]:[],[{head:'Looping envelopes'},{chips:ODK.EK.map(k=>{const has=odkEK(R.c).includes(k);return{label:ENVNAME[k],on:has,tip:has?'Remove the '+ENVNAME[k]+' envelope of this loop':'Give this loop a '+ENVNAME[k]+' envelope with its own length',act:()=>{if(has)odkEnvDel(R.c,k);else odkEnvAdd(R.c,k)}}})},{label:'Park a copy on the shelf',act:()=>{pushUndo();odkPark(R.c,R.t,{x:X0+40+((S.shelf||[]).length%8)*30,y:TY-odkShH()+24});ftF8Done()}},{label:'Remove from the dock',act:()=>{pushUndo();if(on||z)ftF8bStopT(R.t.id);ftF8Put(R.t.id,R.sc,null);odkFit();ftF8Done()}}]));}
 arr.addEventListener('pointercancel',()=>{ODK.drag=null;ODK.zone=null},true);
-arr.addEventListener('dblclick',e=>{if(!odkOn())return;const p=arrPt(e);if(odkInShelf(p)||odkHitL(p)||(p.y>=AY&&odkHit(ODK.FR,p))){e.preventDefault();e.stopImmediatePropagation()}},true);
+arr.addEventListener('dblclick',e=>{if(!odkOn())return;const p=arrPt(e);{const E=odkHitE(p);if(E){e.preventDefault();e.stopImmediatePropagation();const q=odkEnvDot(E,p),P=E.c.env[E.k];if(q&&P.length>1){P.splice(P.indexOf(q),1);odkEnvAfter()}return}}if(odkInShelf(p)||odkHitL(p)||(p.y>=AY&&odkHit(ODK.FR,p))){e.preventDefault();e.stopImmediatePropagation()}},true);
 arr.addEventListener('contextmenu',e=>{if(!odkOn())return;const p=arrPt(e),xs=X0+(0-V.x)*V.ppb,eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
   if(odkInShelf(p)){eat();const r=odkHit(ODK.SR,p);if(r){const it=r.it;openMenu(e.clientX,e.clientY,[{head:odkName(it.c,odkTrk(it))},{label:ODK.pv&&ODK.pv.it===it?'Stop listening':'Listen',act:()=>{odkPreview(it)}},{label:'Remove from the shelf',act:()=>{pushUndo();odkPvStop();S.shelf=(S.shelf||[]).filter(x=>x!==it);ftF8Done()}}])}
     else{const H=odkShH();openMenu(e.clientX,e.clientY,[{head:'Shelf'}].concat([['Small',60],['Medium',92],['Large',140],['Closed',0]].map(o=>({label:o[0],check:H===o[1],act:()=>{odkShSet(o[1])}}))))}return}
+  {const E=odkHitE(p);if(E){eat();odkEnvMenu(E,e.clientX,e.clientY);return}}
   const R=odkHitL(p)||(p.y>=AY?odkHit(ODK.FR,p):null);if(R){eat();odkLoopMenu(R,e.clientX,e.clientY);return}
   if(p.x<=X0||p.x>=xs-2||p.y<AY||p.y>AY+TOTH-V.y)return;let H=null;try{H=arrHit(p.x,p.y)}catch(x){}if(H&&(H.c||H.clip||H.k))return;eat();odkMenuL(e.clientX,e.clientY)},true);
-window.ODK_HOOKS={start:odkStart,bar:odkBar,set:odkSet,styles:()=>({R:odkR(),L:odkL()}),menu:odkMenuL,shelf:()=>S.shelf||[],shelfH:odkShH,setShelfH:odkShSet,dock:odkDock,loops:odkSlots,toggle:odkToggle,preview:odkPreview};
+window.ODK_HOOKS={envAdd:odkEnvAdd,envLen:odkEnvLen,envWin:odkEnvWin,start:odkStart,bar:odkBar,set:odkSet,styles:()=>({R:odkR(),L:odkL()}),menu:odkMenuL,shelf:()=>S.shelf||[],shelfH:odkShH,setShelfH:odkShSet,dock:odkDock,loops:odkSlots,toggle:odkToggle,preview:odkPreview};
 /* ===== end task ODK ===== */

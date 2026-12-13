@@ -20,5 +20,13 @@ Ilja, 13 Dec 2026: left of the song start = loop dock (clips loop there at real 
 - `odkStrip` (called from `odkOver`): when the song start is scrolled out, one ring per loop at the left edge (`ODK.FR`, click = `odkToggle`, right-click = `odkLoopMenu`); the running arc is drawn in `odkSweep`. Notches on the rail (`ODK.NR`): lit = the track plays its loop, click = `odkBackT`.
 - Hints show once per session (`ODK.tipS`, `ODK.tipD`).
 
+## Stage 4: 421Thalamus (nothing to build)
+- The engine's `clips` command (alengine 0.56, task NB launch, `nbLTry`) already swaps a launched track's clips on the frame. Checked in the real app with docked loops: every launch and stop applied, none late, no reload. Only the hand-back to the song still sends the song (seamless hand-over).
+
+## Stage 5: looping envelopes with their own length
+- On a docked loop: `c.env[k]` (vol, pan, cut, res) with `c.envLoop[k]` beats (none = the loop's length; may be longer than the loop). `odkEnvWin` cuts the window of the repeating envelope; a wrapper of `ftF8bBeh` bakes it into each loop copy (`odkBake`), so web, 421Thalamus and Record into the song all get it. Copies into the song are baked too (`odkCopyOut`).
+- Strips under the loop (`odkEnvStrip`, rects `ODK.ER`): drag a dot, click = new dot, double-click = remove, right-click = `odkEnvMenu` (length, shapes, off, remove). Added from the loop's menu (`odkEnvAdd`).
+- Not done: knob envelopes (`e:` keys) on docked loops, dragging an envelope block from a lane into the dock.
+
 ## Next
-4 421Thalamus exact start, 5 looping envelopes with own length, 6 record into the song + Push pads, 7 follow actions and press modes.
+6 record into the song + Push pads, 7 follow actions and press modes.
