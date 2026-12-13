@@ -9097,7 +9097,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.336',BUILD='13 December 2026';
+const VERSION='1.337',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -63596,7 +63596,7 @@ function cdvKey(c,B){const d=c.cd;let k=cdvBid(B.buf)+'|'+(+d.st||0)+'|'+(+d.ct|
   for(const s of CDV.stages){try{if(s.active(c))k+='|'+s.name+':'+s.key(c)}catch(e){}}return k}
 function cdvSig(c){return c&&c.cd?JSON.stringify(c.cd)+'#'+(CDV.ver.get(c.id)||0):''}
 /* the cached copy, or the last one while a new one is made (same length), or the plain audio */
-function cdvGet(c,B){const k=cdvKey(c,B),R=CDV.buf.get(k);if(R)return R;cdvQueue(c,B,k);const L=CDV.last.get(c.id);if(L&&L.buf.length===B.buf.length&&Math.abs(L.full-B.full)<1e-6)return L;return B}
+function cdvGet(c,B){const k=cdvKey(c,B),R=CDV.buf.get(k);if(R)return R;cdvQueue(c,B,k);const L=CDV.last.get(c.id);if(L&&L.buf.length>=B.buf.length&&Math.abs(L.full/L.buf.length-B.full/B.buf.length)<1e-9*Math.max(1,B.full))return L;return B}
 function cdvQueue(c,B,k){if(CDV.busy.has(k))return;const p=CDV.pend.get(c.id);if(p&&p.k===k)return;if(p)clearTimeout(p.t);
   CDV.pend.set(c.id,{k,t:setTimeout(()=>{CDV.pend.delete(c.id);cdvRun(c,k)},150)})}
 async function cdvRun(c,k0){if(!findClip(c.id))return;const B0=BUFS.get(c.buf);if(!B0)return;const B=cdvBase(c);if(!B)return;const k=cdvKey(c,B);if(k!==k0||CDV.buf.has(k)||CDV.busy.has(k))return;
@@ -63646,7 +63646,7 @@ const CDV_HOOKS={
 CDV_HOOKS.stage('pitch',{order:10,active:c=>{const d=c.cd;return !!(d.st||d.ct||(cdvWse()&&d.fm))},key:c=>'',
   run:(chs,sr,c,x)=>{const d=c.cd,semis=(+d.st||0)+(+d.ct||0)/100,w=cdvWse();return x.call('pitch',chs,{sr,semis,fm:w?+d.fm||0:0,wse:w})}});
 CDV_HOOKS.stage('post',{order:90,active:c=>{const d=c.cd;return !!(d.rev||d.pol||d.mono||d.swap)},key:c=>'',
-  run:(chs,sr,c,x)=>{const d=c.cd,B=x.base,n=chs[0].length;const o={pol:!!d.pol,mono:!!d.mono,swap:!!d.swap};if(d.rev&&B.full>0)o.rev=[Math.round(c.off/B.full*n),Math.round((c.off+c.len)/B.full*n)];return x.call('post',chs,o)}});
+  run:(chs,sr,c,x)=>{const d=c.cd,B=x.base,n=B.buf.length;/* base length, not chs: a Clip FX tail (task CDX) can make the render longer */const o={pol:!!d.pol,mono:!!d.mono,swap:!!d.swap};if(d.rev&&B.full>0)o.rev=[Math.round(c.off/B.full*n),Math.round((c.off+c.len)/B.full*n)];return x.call('post',chs,o)}});
 /* ---------- the dock: Clip | Track ---------- */
 function cdvDockClip(){if(!cdvOn()||typeof UI!=='object'||UI.cdvDock==='track'||IBCTX||typeof selC==='undefined'||!selC)return null;const f=findClip(selC);if(!f||f.c.notes||f.t.kind==='master')return null;const t=curT();if(t&&t!==f.t)return null;return f}
 {const _rf=renderFx;renderFx=function(){const f=cdvDockClip();if(f){try{return cdvRender(f.t,f.c)}catch(e){console.warn('task CDV dock',e)}}CDV.shown=null;const r=_rf.apply(this,arguments);try{cdvTrackTitle()}catch(e){}return r}}
