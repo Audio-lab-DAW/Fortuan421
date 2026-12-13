@@ -8954,7 +8954,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.282',BUILD='13 December 2026';
+const VERSION='1.283',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -64298,7 +64298,8 @@ html.tm-light #feelP.qzwP{color:#2a2d36}
      press     the screen and the button light show the switched state at once (a preview: only the drawing, nothing real changes);
      let go    before the button's hold time: the real switch happens now, through the same code as before (the press is handed on);
      hold      still down at the hold time: the preview snaps back, nothing was switched, and the button's hold page takes the screen
-               until you let go. Letting go never switches the feature.
+               until you let go. Letting go never switches the feature. While held, a button whose feature is on blinks fast;
+               one whose feature is off stays steady and dim (a blink would read as on).
    One hold time per button (PHM_REPEAT_MS, PHM_SCALES_MS, PHM_QUANT_MS); Settings > Push 1 > Hold can set another one for all three.
    Policy per button (PHM.B): defer = the real switch waits for the release (Repeat, Scales: holding to look at settings while playing live
    never stops the arpeggiator or changes Scales); imm = the press acts at once and a hold undoes it (Quantize: its press only opens a page,
@@ -64341,8 +64342,12 @@ function phmDisp(d){const h=PHM.h,b=PHM.B[h.key],pg=PHM.pages[h.key];PHM.dr=true
     phmLine(d,0,p1Cell([b.name,'Hold menu','','']));phmLine(d,1,p1Cell(['More settings','come here soon','','']));phmLine(d,2,'');
     phmLine(d,3,p1Cell(['Holding '+b.name,'It stays '+(b.isOn(d)?'on':'off'),'','Let go: back']))}
   finally{PHM.dr=false}}
-function phmLight(d){const h=PHM.h;if(!h||h.d!==d||!d.p1||ctlOff(d)||!P1M.use())return;const n=PHM.B[h.key].cc;/* the held button blinks fast: you are in its hold page */
-  if(P1M.wv&&P1M.wv.some(w=>w.num===n))P1M.wv=P1M.wv.filter(w=>w.num!==n);if(P1M.sent[n]!==6){P1M.sent[n]=6;p1Raw(d,[0xB0,n,6])}}
+function phmLight(d){const h=PHM.h;if(!h||h.d!==d||!d.p1||ctlOff(d)||!P1M.use())return;const b=PHM.B[h.key],n=b.cc,v=b.isOn(d)?6:1;
+  /* the held button shows you are in its hold page. Feature on: it blinks fast. Feature off: a steady dim light, never a blink
+     (Ilja, 13 Dec 07:33: a blinking button reads as on). */
+  if(P1M.wv&&P1M.wv.some(w=>w.num===n))P1M.wv=P1M.wv.filter(w=>w.num!==n);if(P1M.sent[n]!==v){P1M.sent[n]=v;p1Raw(d,[0xB0,n,v])}}
+/* Shift has no on and off, so holding it never pulses: its light stays steady (Ilja, 13 Dec 07:33) */
+{const _on=P1M.on;P1M.on=function(d,c,a){if(a==='shift')return false;return _on.apply(this,arguments)}}
 function phmOpen(d,key){PHM.h={d,key,acc:[]};PHM.n.hold++;phmPaint(d);phmChg()}
 function phmClose(){const h=PHM.h;if(!h)return;PHM.h=null;phmPaint(h.d);phmChg()}
 function phmDrop(d){const p=PHM.p;if(p&&(!d||p.d===d)){clearTimeout(p.tm);PHM.p=null}if(PHM.h&&(!d||PHM.h.d===d))PHM.h=null}
