@@ -8951,7 +8951,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.269',BUILD='13 December 2026';
+const VERSION='1.270',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -12858,7 +12858,7 @@ const FEELCSS=`#feelP{position:absolute;right:10px;top:44px;z-index:30;width:380
 /* ===== task PQZ (Ilja, 13 Dec 2026): Quantize in the piano roll. One settings object (UI.pqz) used by the Quantize tab of the Feel panel,
    the Q key and the notes' right-click menu. Works on the selected notes, or on all notes when none is selected. The panel previews live
    without an undo step; Quantize restores, takes ONE undo step and applies. Nothing runs unless the user acts (no loop, no timer). ===== */
-const PQZ={pv:null,o:Object.assign({g:0,mod:'s',str:100,sw:50,st:true,en:false,ln:false,rg:0,ob:0,ch:true,pk:false},UI.pqz||{})};
+const PQZ={pv:null,o:Object.assign({g:0,mod:'s',str:100,sw:50,st:true,en:false,ln:false,rg:0,ob:0,ch:true,pk:false,src:'grid',gv:1,tk:'',au:false},UI.pqz||{})};
 function pqzGrid(){const O=PQZ.o;return O.g?O.g*(O.mod==='t'?2/3:O.mod==='d'?1.5:1):(PR.snap||.25)}
 function pqzName(){const O=PQZ.o;if(!O.g){const q=PR.snap||.25,f=SNAPS.find(x=>Math.abs(x[1]-q)<1e-6);return f?f[0].replace(' (beat)',''):'1/16'}return'1/'+Math.round(4/O.g)+(O.mod==='t'?' triplet':O.mod==='d'?' dotted':'')}
 function pqzNear(x,g,sw){const off=(sw/50-1)*g;if(off<1e-9)return Math.round(x/g)*g;const m=Math.floor(x/(2*g)+1e-9)*2*g;let best=m,bd=Math.abs(x-m);for(const t of[m+g+off,m+2*g]){const d=Math.abs(x-t);if(d<bd){bd=d;best=t}}return best}
@@ -12868,36 +12868,55 @@ function pqzTargets(){const o=prClip();if(!o)return null;const sel=o.c.notes.fil
 function pqzRestore(){const P=PQZ.pv;if(!P)return;for(const[n,q] of P.m){n.s=q.s;n.l=q.l;if(q.qo)n.qo=q.qo;else delete n.qo;if(q.ql)n.ql=q.ql;else delete n.ql}PQZ.pv=null;dirty=true}
 function pqzBase(n){return n.s+(n.qo||0)}
 function pqzGroups(ns){const O=PQZ.o,gap=.03*S.bpm/60,srt=ns.slice().sort((a,b)=>pqzBase(a)-pqzBase(b)),G=[];let cur=null;for(const n of srt){const b=pqzBase(n);if(O.ch&&cur&&b-cur.last<=gap){cur.ns.push(n);cur.last=b}else G.push(cur={b,last:b,ns:[n]})}return G}
-function pqzPocket(G,g){const O=PQZ.o;if(!G.length)return 0;let a=0;for(const x of G)a+=x.b-pqzNear(x.b,g,O.sw);return a/G.length}
+/* task PQZ 3: where a start should go. pqzFn(bases) returns x => target for the chosen source: the grid (with swing; per beat straight or
+   triplet when "by itself" is on), a groove of the pool (its 1/16 steps with their shifts), or another track's hits (notes, or hits found
+   in audio; a start with no hit within half a grid step falls back to the grid). Built once per quantize, never per frame. */
+const PQZH=new WeakMap();
+function pqzTracks(){return S.tracks.filter(t=>t.id!==PR.tid&&t.clips&&t.clips.some(c=>c.notes?c.notes.length:c.buf))}
+function pqzHits(t,base){const out=[],bps=S.bpm/60;for(const c of t.clips){const og=c.start-(c.off||0),lo=c.off||0,hi=lo+c.len;
+    if(c.notes){for(const n of c.notes)if(!n.m&&n.s>=lo-1e-6&&n.s<hi)out.push(og+n.s-base)}
+    else if(c.buf){const B=BUFS.get(c.buf);if(!B)continue;let on=PQZH.get(B);if(!on){on=audioOnsets(B.buf);PQZH.set(B,on)}const W=c.warp&&c.warp.on&&c.warp.pts;for(const sec of on){const b=W?warpMap(W,sec):sec*bps;if(b>=lo-1e-6&&b<hi)out.push(og+b-base)}}}
+  return out.sort((a,b)=>a-b)}
+function pqzFn(bs){const O=PQZ.o,g=pqzGrid(),o=prClip(),base=o?o.c.start-(o.c.off||0):0,grid=x=>pqzNear(x,g,O.sw);
+  if(O.src==='groove'){const L=feelGrooves(),G=(L[O.gv]||L[0])[2];return x=>{const ab=base+x,st=Math.round(ab/.25),i=((st%16)+16)%16;return st*.25+G.t[i]*.25-base}}
+  if(O.src==='track'){const t=S.tracks.find(t=>t.id===O.tk)||pqzTracks()[0],H=t?pqzHits(t,base):[];if(!H.length)return grid;
+    return x=>{let lo=0,hi=H.length-1;while(lo<hi){const m=(lo+hi)>>1;if(H[m]<x)lo=m+1;else hi=m}const a=H[lo],b=lo?H[lo-1]:a,h=Math.abs(a-x)<Math.abs(b-x)?a:b;return Math.abs(h-x)<=g/2?h:grid(x)}}
+  if(O.au&&(!O.g||O.mod==='s')&&O.sw<=50){const gt=g*2/3,E=new Map();for(const b of bs){const k=Math.floor(b+g/2),e=E.get(k)||[0,0,0];e[0]+=Math.abs(Math.round(b/g)*g-b);e[1]+=Math.abs(Math.round(b/gt)*gt-b);e[2]++;E.set(k,e)}
+    return x=>{const e=E.get(Math.floor(x+g/2)),q=e&&e[2]>1&&e[1]<e[0]-1e-6?gt:g;return Math.round(x/q)*q}}
+  return grid}
+function pqzSrcName(){const O=PQZ.o;if(O.src==='groove'){const L=feelGrooves();return'the '+(L[O.gv]||L[0])[0]+' groove'}if(O.src==='track'){const t=S.tracks.find(t=>t.id===O.tk)||pqzTracks()[0];return t?'the hits of '+t.name:pqzName()}return pqzName()+(O.au&&(!O.g||O.mod==='s')&&O.sw<=50?' (straight or triplet)':'')}
+function pqzPocket(G,near){if(!G.length)return 0;let a=0;for(const x of G)a+=x.b-near(x.b);return a/G.length}
 function pqzDo(ns){const O=PQZ.o,g=pqzGrid(),k=O.str/100,mn=1/64;
-  if(O.st){const G=pqzGroups(ns),pk=O.pk?pqzPocket(G,g):0;for(const x of G){const t=pqzNear(x.b-pk,g,O.sw),r=((t%1)+1)%1,w=r<1e-3||r>1-1e-3?0:Math.abs(r-.5)<1e-3?.5:1;let d=t+pk-x.b;if(Math.abs(t-(x.b-pk))<O.rg/100*g/2-1e-9)d=0;d*=k*(1-O.ob/100*w);
+  if(O.st){const G=pqzGroups(ns),near=pqzFn(G.map(x=>x.b)),pk=O.pk?pqzPocket(G,near):0;for(const x of G){const t=near(x.b-pk),r=((t%1)+1)%1,w=r<1e-3||r>1-1e-3?0:Math.abs(r-.5)<1e-3?.5:1;let d=t+pk-x.b;if(Math.abs(t-(x.b-pk))<O.rg/100*g/2-1e-9)d=0;d*=k*(1-O.ob/100*w);
       for(const n of x.ns){const b=pqzBase(n),v=Math.max(0,b+d);n.s=v;if(Math.abs(b-v)>1e-7)n.qo=b-v;else delete n.qo}}}
   if(O.ln||O.en)for(const n of ns){const bl=n.l+(n.ql||0);let l=bl;if(O.ln)l=Math.max(mn,l+(Math.max(g,Math.round(l/g)*g)-l)*k);if(O.en){const e=n.s+l;let t=pqzNear(e,g,O.sw);if(t<=n.s+1e-6)t+=g;l=Math.max(mn,l+(t-e)*k)}n.l=l;if(Math.abs(bl-l)>1e-7)n.ql=bl-l;else delete n.ql}}
 function pqzPreview(){pqzRestore();const T=pqzTargets();if(!T||!T.ns.length)return;PQZ.pv={m:new Map(T.ns.map(n=>[n,{s:n.s,l:n.l,qo:n.qo,ql:n.ql}]))};pqzDo(T.ns);dirty=true}
 function pqzPlayed(){pqzRestore();const T=pqzTargets();if(!T)return;const ns=T.ns.filter(n=>n.qo||n.ql);if(!ns.length){toast('These notes are where they were played.');return}pushUndo();for(const n of ns){n.s=Math.max(0,n.s+(n.qo||0));n.l=Math.max(1/64,n.l+(n.ql||0));delete n.qo;delete n.ql}fitClip(T.o.c);changed(false);dirty=true;toast(ns.length+' note'+(ns.length===1?'':'s')+' back to the played timing.');if($('#feelP')&&FEEL.tab==='quant')feelDraw()}
 function pqzApply(grid){pqzRestore();const T=pqzTargets();if(!T){toast('Open a MIDI clip first.');return}if(!T.ns.length){toast('There are no notes to quantize.');return}
-  const O=PQZ.o,was=[O.g,O.mod];if(grid){O.g=grid[0];O.mod=grid[1]}pushUndo();pqzDo(T.ns);const nm=pqzName();if(grid){O.g=was[0];O.mod=was[1]}fitClip(T.o.c);changed(false);dirty=true;
-  toast('Quantized '+(T.some?T.ns.length+' selected note'+(T.ns.length===1?'':'s'):'all '+T.ns.length+' notes')+' to '+nm+(O.str<100?' at '+O.str+'%':'')+(O.sw>50?', swing '+O.sw+'%':'')+'.');if($('#feelP')&&FEEL.tab==='quant')feelDraw()}
-function pqzStat(T){const g=pqzGrid(),O=PQZ.o,ms=60000/S.bpm,pv=PQZ.pv;let off=0,far=0,a=0,q=0,pl=0;const D=[];
-  for(const n of T.ns){const o=pv&&pv.m.get(n),b=o?o.s+(o.qo||0):pqzBase(n),d=b-pqzNear(b,g,O.sw);D.push(d);a+=d;if(Math.abs(d)>1e-4){off++;far=Math.max(far,Math.abs(d))}if(o?o.qo||o.ql:n.qo||n.ql)pl++}
+  const O=PQZ.o,was=[O.g,O.mod];const ws=O.src;if(grid){O.g=grid[0];O.mod=grid[1];O.src='grid'}pushUndo();pqzDo(T.ns);const nm=pqzName();if(grid){O.g=was[0];O.mod=was[1];O.src=ws}fitClip(T.o.c);changed(false);dirty=true;
+  toast('Quantized '+(T.some?T.ns.length+' selected note'+(T.ns.length===1?'':'s'):'all '+T.ns.length+' notes')+' to '+(grid?nm:pqzSrcName())+(O.str<100?' at '+O.str+'%':'')+(O.sw>50?', swing '+O.sw+'%':'')+'.');if($('#feelP')&&FEEL.tab==='quant')feelDraw()}
+function pqzStat(T){const g=pqzGrid(),O=PQZ.o,ms=60000/S.bpm,pv=PQZ.pv;let off=0,far=0,a=0,q=0,pl=0;const D=[],bo=n=>{const o=pv&&pv.m.get(n);return o?o.s+(o.qo||0):pqzBase(n)},near=pqzFn(T.ns.map(bo));
+  for(const n of T.ns){const o=pv&&pv.m.get(n),b=bo(n),d=b-near(b);D.push(d);a+=d;if(Math.abs(d)>1e-4){off++;far=Math.max(far,Math.abs(d))}if(o?o.qo||o.ql:n.qo||n.ql)pl++}
   a/=D.length;for(const d of D)q+=(d-a)*(d-a);return{off,ms:Math.round(far*ms),avg:Math.round(a*ms),sc:Math.round(Math.sqrt(q/D.length)*ms),pl}}
 function pqzHTML(){const O=PQZ.o,T=pqzTargets(),cnt=T?T.ns.length:0,tgt=T?(T.some?cnt+' selected note'+(cnt===1?'':'s'):'all '+cnt+' notes in the clip'):'no clip open',st=T&&cnt?pqzStat(T):null;
   const sl=(k,l,mn,mx,v,ic,tip)=>`<label class="fsl" title="${tip}"><span>${ic}${l}</span><input type="range" data-pq="${k}" min="${mn}" max="${mx}" value="${v}"><output>${v}%</output></label>`,ck=(k,l,tip)=>`<label class="chk" title="${tip}"><input type="checkbox" data-pq="${k}"${O[k]?' checked':''}> ${l}</label>`;
-  return`<div class="seg fsg pqg">${[[0,'Snap'],[1,'1/4'],[.5,'1/8'],[.25,'1/16'],[.125,'1/32'],[.0625,'1/64']].map(([g,l])=>`<button data-pqg="${g}" class="${O.g===g?'on':''}"${g?'':` title="Follows the piano roll's Snap setting (now ${esc(pqzName())})"`}>${l}</button>`).join('')}</div>
+  const TR=pqzTracks(),GL=feelGrooves(),au=O.src==='grid'&&(!O.g||O.mod==='s');if(O.src==='track'&&!TR.some(t=>t.id===O.tk))O.tk=TR[0]?TR[0].id:'';
+  const srow=`<div class="pqsrc"><span>Quantize to</span><div class="seg fsg">${[['grid','Grid'],['groove','Groove'],['track','Track']].map(([k,l])=>`<button data-pqs="${k}" class="${O.src===k?'on':''}"${k==='track'&&!TR.length?' disabled':''} title="${k==='grid'?'The grid below':k==='groove'?'A groove from your pool: its timing becomes the grid':'The hits of another track: its notes, or the hits found in its audio'}">${l}</button>`).join('')}</div>${O.src==='groove'?`<select data-pq="gv" aria-label="Groove">${GL.map((x,i)=>`<option value="${i}"${i===O.gv?' selected':''}>${esc(x[0])}</option>`).join('')}</select>`:O.src==='track'?`<select data-pq="tk" aria-label="Track">${TR.map(t=>`<option value="${t.id}"${t.id===O.tk?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}</div>`;
+  return srow+`<div class="seg fsg pqg">${[[0,'Snap'],[1,'1/4'],[.5,'1/8'],[.25,'1/16'],[.125,'1/32'],[.0625,'1/64']].map(([g,l])=>`<button data-pqg="${g}" class="${O.g===g?'on':''}"${g?'':` title="Follows the piano roll's Snap setting (now ${esc(pqzName())})"`}>${l}</button>`).join('')}</div>
     <div class="seg fsg">${[['s','Straight'],['t','Triplet'],['d','Dotted']].map(([m,l])=>`<button data-pqm="${m}" class="${O.g&&O.mod===m?'on':''}"${O.g?'':' disabled'}>${l}</button>`).join('')}</div>
     ${sl('str','Strength',0,100,O.str,FIC.push,'100% puts notes exactly on the grid; less moves them only part of the way and keeps some of the feel')}${sl('sw','Swing',50,75,O.sw,FIC.clk,'50% is straight. Higher delays every second grid step; 67% is a triplet shuffle')}
-    <div class="pqck">${ck('st','Starts','Move note starts to the grid; the length stays')}${ck('en','Ends','Move note ends to the grid')}${ck('ln','Lengths','Round note lengths to whole grid steps')}</div>
+    ${au?`<div class="pqck">${ck('au','Straight or triplet by itself','Per beat, picks the straight or the triplet grid, whichever fits what was played. Off while swing is used')}</div>`:''}<div class="pqck">${ck('st','Starts','Move note starts to the grid; the length stays')}${ck('en','Ends','Move note ends to the grid')}${ck('ln','Lengths','Round note lengths to whole grid steps')}</div>
     <div class="pqh">Keep the feel</div>
     ${sl('rg','Leave close notes',0,90,O.rg,FIC.len,'Notes that are already this close to the grid stay as played; only the ones further off are fixed. 0% fixes every note, 50% only notes more than a quarter of a grid step off')}${sl('ob','Looser off-beats',0,100,O.ob,FIC.vel,'Notes on the beat stay fully tight; notes between the beats get less strength, so the part breathes like a player')}
     <div class="pqck">${ck('ch','Chords together','Notes played almost at the same time move as one, so a strummed chord, a flam or a roll keeps its spread')}${ck('pk','Keep my pocket','Measures how early or late you play on average and keeps that; only the scatter around it is tightened')}</div>
-    <div class="fact"><small>Applies to ${tgt}${st?' · '+(st.off?st.off+' off the '+esc(pqzName())+' grid, furthest '+st.ms+' ms':'all on the '+esc(pqzName())+' grid')+(st.off&&cnt>1?' · played '+(st.avg?Math.abs(st.avg)+' ms '+(st.avg>0?'late':'early'):'on the beat')+' on average, scatter '+st.sc+' ms':''):''}. You see and hear it while you adjust; Q quantizes from anywhere in the piano roll.</small><button data-pq="played"${st&&st.pl?'':' disabled'} title="Puts the notes back where they were played or drawn before they were quantized${st&&st.pl?' ('+st.pl+' remembered)':''}">Back to played</button><button data-pq="cancel">Undo preview</button><button class="pri" data-pq="go">Quantize</button></div>`}
+    <div class="fact"><small>Applies to ${tgt}${st?' · '+(st.off?st.off+' off '+(O.src==='grid'?'the '+esc(pqzName())+' grid':esc(pqzSrcName()))+', furthest '+st.ms+' ms':'all on '+(O.src==='grid'?'the '+esc(pqzName())+' grid':esc(pqzSrcName())))+(st.off&&cnt>1?' · played '+(st.avg?Math.abs(st.avg)+' ms '+(st.avg>0?'late':'early'):'on the beat')+' on average, scatter '+st.sc+' ms':''):''}. You see and hear it while you adjust; Q quantizes from anywhere in the piano roll.</small><button data-pq="played"${st&&st.pl?'':' disabled'} title="Puts the notes back where they were played or drawn before they were quantized${st&&st.pl?' ('+st.pl+' remembered)':''}">Back to played</button><button data-pq="cancel">Undo preview</button><button class="pri" data-pq="go">Quantize</button></div>`}
 function pqzSave(){UI.pqz={...PQZ.o};saveUI()}
 function pqzBind(P){P.addEventListener('click',e=>{if(e.target.closest('[data-ft],[data-fa="x"]')){pqzRestore();return}
-    const g=e.target.closest('[data-pqg]'),m=e.target.closest('[data-pqm]'),a=e.target.closest('button[data-pq]');
+    const g=e.target.closest('[data-pqg]'),m=e.target.closest('[data-pqm]'),a=e.target.closest('button[data-pq]'),sc=e.target.closest('[data-pqs]');if(sc){PQZ.o.src=sc.dataset.pqs;pqzSave();pqzPreview();feelDraw();return}
     if(g){PQZ.o.g=+g.dataset.pqg;pqzSave();pqzPreview();feelDraw()}else if(m){PQZ.o.mod=m.dataset.pqm;pqzSave();pqzPreview();feelDraw()}
     else if(a){if(a.dataset.pq==='go')pqzApply();else if(a.dataset.pq==='played')pqzPlayed();else{pqzRestore();feelDraw()}}},true);
   P.addEventListener('input',e=>{const r=e.target.closest('input[data-pq]');if(!r)return;const k=r.dataset.pq,O=PQZ.o;if(r.type==='checkbox'){O[k]=r.checked;if(!O.st&&!O.en&&!O.ln){O.st=true;const b=P.querySelector('input[data-pq=st]');if(b&&b!==r)b.checked=true;else r.checked=true}}else{O[k]=+r.value;const o=r.parentElement.querySelector('output');if(o)o.textContent=r.value+'%'}pqzPreview()});
-  P.addEventListener('change',e=>{if(e.target.closest('input[data-pq]'))pqzSave()})}
+  P.addEventListener('change',e=>{const q=e.target.closest('select[data-pq]');if(q){PQZ.o[q.dataset.pq]=q.dataset.pq==='gv'?+q.value:q.value;pqzSave();pqzPreview();feelDraw();return}if(e.target.closest('input[data-pq]'))pqzSave()})}
 function pqzOpen(){const P=$('#feelP');if(P&&FEEL.tab==='quant'){feelOpen();return}FEEL.tab='quant';if(P){feelCancel();feelDraw()}else feelOpen()}
 /* the notes' menu: right-click a note (it becomes the selection unless it already is part of it) or the empty grid */
 function pqzMenu(e,n){const o=prClip();if(!o)return;const c=o.c;if(n&&!n.sel){if(!e.shiftKey)c.notes.forEach(q=>q.sel=false);n.sel=true;dirty=true}
@@ -12907,7 +12926,7 @@ function pqzMenu(e,n){const o=prClip();if(!o)return;const c=o.c;if(n&&!n.sel){if
     byT=tg.slice().sort((a,b)=>a.s-b.s||a.p-b.p),ix=new Map(byT.map((q,i)=>[q,i])),ramp=up=>ed(()=>tg.forEach(q=>{const f=N>1?ix.get(q)/(N-1):1;q.v=clamp(.3+.7*(up?f:1-f),.05,1)})),
     muted=tg.every(q=>q.m),avg=tg.reduce((a,q)=>a+q.v,0)/N,g=pqzGrid(),G=[['1/4',1,'s'],['1/8',.5,'s'],['1/16',.25,'s'],['1/32',.125,'s'],['1/8T',.5,'t'],['1/16T',.25,'t']];
   openMenu(e.clientX,e.clientY,[{head:sel.length?N+' selected note'+(N===1?'':'s'):'All '+N+' notes (none selected)'},
-    {label:'Quantize',sub:pqzName()+' · '+O.str+'%'+(O.sw>50?' · swing '+O.sw+'%':'')+' · '+[O.st&&'starts',O.en&&'ends',O.ln&&'lengths'].filter(Boolean).join(' + '),key:'Q',ic:PRICO.snap,act:()=>pqzApply()},
+    {label:'Quantize',sub:pqzSrcName()+' · '+O.str+'%'+(O.sw>50?' · swing '+O.sw+'%':'')+' · '+[O.st&&'starts',O.en&&'ends',O.ln&&'lengths'].filter(Boolean).join(' + '),key:'Q',ic:PRICO.snap,act:()=>pqzApply()},
     {chips:G.map(([l,gg,m])=>({label:l,tip:'Quantize to '+l+' now (strength and swing from the settings)',act:()=>pqzApply([gg,m])}))},
     {label:'Quantize settings…',sub:'Grid, strength, swing, starts / ends / lengths, keep the feel',key:'⇧Q',act:pqzOpen},{label:'Back to played timing',sub:'Undo every quantize on these notes',dis:!tg.some(q=>q.qo||q.ql),act:pqzPlayed},'-',
     {label:'Velocity',sub:'now '+Math.round(avg*127)+(N>1?' on average':''),ic:FIC.vel,kids:[{head:'Velocity'},{label:'Louder',sub:'+10%',act:vel(v=>v+.1)},{label:'Softer',sub:'−10%',act:vel(v=>v-.1)},{head:'Set to'},{chips:[['32',.25],['64',.5],['96',.75],['127',1]].map(([l,v])=>({label:l,act:vel(()=>v)}))},'-',
@@ -12919,7 +12938,7 @@ function pqzMenu(e,n){const o=prClip();if(!o)return;const c=o.c;if(n&&!n.sel){if
     {label:muted?'Unmute':'Mute',crow:muted?'mute':'spk',crowL:muted?'Unmute':'Mute',act:ed(()=>tg.forEach(q=>{if(muted)delete q.m;else q.m=true}))},
     {label:'Delete',key:'⌫',danger:1,crow:'del',act:ed(()=>{c.notes=c.notes.filter(q=>!tg.includes(q))})}])}
 {const st=document.createElement('style');st.textContent='body #pr #prQz{flex:none;white-space:nowrap;padding:0 10px 0 9px!important;gap:5px;margin-right:4px}body #pr.prcmp #prQz{padding:0 6px!important;margin-right:0}body #pr.prcmp #prQz span{display:none}#prQz.on{background:#2a3c5e;border-color:#4c8dff;color:#fff}#prQz svg{width:14px;height:14px}'+
-  '#feelP .fh .seg button svg{width:13px;height:13px;flex:none}#feelP .pqg button{padding:0}#feelP .fsg button:disabled{opacity:.35}#feelP .pqck{display:flex;gap:14px}#feelP .pqh{font:var(--fw6) var(--fs1) var(--ffu);color:#8d92a3;text-transform:uppercase;letter-spacing:.06em;margin-top:2px}#feelP .fact button:disabled{opacity:.35}';document.head.appendChild(st);
+  '#feelP .fh .seg button svg{width:13px;height:13px;flex:none}#feelP .pqg button{padding:0}#feelP .fsg button:disabled{opacity:.35}#feelP .pqck{display:flex;gap:14px}#feelP .pqsrc{display:flex;align-items:center;gap:8px}#feelP .pqsrc>span{color:#c9cdd8;white-space:nowrap}#feelP .pqsrc .seg{flex:1}#feelP .pqsrc select{max-width:130px;min-height:26px}#feelP .pqh{font:var(--fw6) var(--fs1) var(--ffu);color:#8d92a3;text-transform:uppercase;letter-spacing:.06em;margin-top:2px}#feelP .fact button:disabled{opacity:.35}';document.head.appendChild(st);
   const fl=$('#prFeel');if(fl&&!$('#prQz')){fl.insertAdjacentHTML('beforebegin','<button id="prQz" class="prsel" aria-label="Quantize">'+PRICO.snap+'<span>Quantize</span></button>');$('#prQz').onclick=pqzOpen;fl.onclick=()=>{const P=$('#feelP'),tb=UI.feelTab&&UI.feelTab!=='quant'?UI.feelTab:'groove';if(P&&FEEL.tab==='quant'){pqzRestore();FEEL.tab=tb;feelDraw();return}if(!P&&FEEL.tab==='quant')FEEL.tab=tb;feelOpen()};
     const _fd=feelDraw;feelDraw=function(){_fd();const b=$('#prQz');if(b)b.classList.toggle('on',!!$('#feelP')&&FEEL.tab==='quant');const f=$('#prFeel');if(f&&$('#feelP'))f.classList.toggle('on',FEEL.tab!=='quant')};
     const _fo=feelOpen;feelOpen=function(){_fo();if(!$('#feelP')){const b=$('#prQz');if(b)b.classList.remove('on')}}}}

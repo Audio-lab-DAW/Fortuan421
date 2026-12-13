@@ -28,3 +28,4 @@ v1.264 Capture button: no flash, no pulse or glow, no numbers; it only shows the
 v1.265 Windows: windowless app: no title bar or menu bar; the window buttons sit at the right end of the top row in the app's colours, the top row drags the window, Alt opens the menu, full screen shows nothing of the window.
 v1.267 Piano roll: Quantize button and panel (grid, strength, swing, starts/ends/lengths, live preview; Q quantizes, Shift+Q opens it); right-drag selects notes with a box; right-click notes for quantize, velocity, length, transpose, mute, duplicate, delete.
 v1.269 Piano roll Quantize, keep the feel: leave close notes, looser off-beats, chords together, keep my pocket, and Back to played (quantize always works from the played timing).
+v1.270 Piano roll Quantize: Quantize to Grid, a Groove from your pool, or another Track's hits (its notes or its audio); Straight or triplet by itself picks the grid per beat.
