@@ -569,6 +569,9 @@ const UPD_RAW = 'https://raw.githubusercontent.com/' + RN_REPOS[0] + '/';
 const updTries = (file, ref) => { const t = []; for (const r of RN_REPOS) { t.push(['https://api.github.com/repos/' + r + '/contents/' + file + '?ref=' + ref, { Accept: 'application/vnd.github.raw+json' }]); t.push(['https://raw.githubusercontent.com/' + r + '/' + ref + '/' + file + '?t=' + Date.now(), {}]); } return t; };
 const UPD_CHANNELS = [{ ref: 'release', manifest: 'app-version.json' }, { ref: 'main', manifest: 'desktop/app-version.json' }];
 let autoUpdater = null;
+/* Windows update restart (13 Dec): the per-user NSIS installer (oneClick false) skips "run after finish" when it is started as an update, so the app
+   closed and stayed closed. isSilent + isForceRunAfter make the installer run quietly and start the app again; macOS keeps its working call. */
+function installNow() { if (process.platform === 'win32') autoUpdater.quitAndInstall(true, true); else autoUpdater.quitAndInstall(); }
 let updReady = null;   // a downloaded version waiting for a restart: { version, notes, size }
 let updLast = { status: 'never', at: 0 };   // result of the last check, for the page's update window
 let updChain = Promise.resolve();   // checks run one after another, never two at once
@@ -668,7 +671,7 @@ function appUpdateToPage(o) {
 }
 function appReadyDialog(info) {
         dialog.showMessageBox(win, { type: 'info', buttons: ['Restart and update', 'Later'], defaultId: 0, cancelId: 1, message: `${relName()} ${String(info.version).replace(/\.0$/, '')} is ready`, detail: 'Save your project first, then restart to finish updating.' })
-          .then((r) => { if (r.response === 0) { quitOK = true; autoUpdater.quitAndInstall(); } });
+          .then((r) => { if (r.response === 0) { quitOK = true; installNow(); } });
 }
 let shellAsked = null;
 function needNewApp(m, manual) {
@@ -755,7 +758,7 @@ ipcMain.handle('al:midi-relaunch', () => {
   return { ok: true };
 });
 ipcMain.handle('al:midi-retried', () => process.argv.includes('--al-midi-retry'));
-ipcMain.handle('al:install-app', (e, o) => { if (!autoUpdater) return false; const go = () => { quitOK = true; quitting = true; hardExitSoon(); autoUpdater.quitAndInstall(); }; if (o && o.asked) go(); else askQuit(go); return true; });   // task UPD: asked = the page asked "Save and restart now?" already   // v0.207: "Restart and install" in the page's update window
+ipcMain.handle('al:install-app', (e, o) => { if (!autoUpdater) return false; const go = () => { quitOK = true; quitting = true; hardExitSoon(); installNow(); }; if (o && o.asked) go(); else askQuit(go); return true; });   // task UPD: asked = the page asked "Save and restart now?" already   // v0.207: "Restart and install" in the page's update window
 ipcMain.handle('al:update-app', () => { if (autoUpdater) { autoUpdater.checkForUpdates().catch(() => {}); return 'auto'; } rnOpen('/releases/latest'); return 'page'; });
 ipcMain.handle('al:version', () => app.getVersion());
 try { if (pfFiles) pfFiles.setup({ ipcMain, app, dialog, BrowserWindow }); } catch (e) { console.warn('pf-files', e); }   // task PF: al:file-stat, al:file-read
