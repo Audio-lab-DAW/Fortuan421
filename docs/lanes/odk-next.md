@@ -10,8 +10,11 @@ Ilja, 13 Dec 2026: left of the song start = loop dock (clips loop there at real 
 - Menus: Grid menu (#bSnap) gets "Grid after the song end"; the loop button at the start line and a right-click on empty dock space open `odkMenuL`. Settings card #odkC after #st17SnapC.
 - CPU: all inside the arrangement redraw; plain in Lightest and Live mode Strong and up.
 
-## Stages 2 and 3: shelf and docked loops
-- Shelf: `S.shelf=[{id,c,x,y,kind}]`, height `UI.odkSh` (92 standard, 0 closed) sits ABOVE the ruler (`TY=K.t+odkShH()`); `odkOver` draws ledge and cards (rects in `ODK.SR`). Click = listen (`odkPreview`), drag down = copy into a track, right-click = menu.
+## Stages 2 and 3: shelf (clip dock) and docked loops
+- v1.317 (Ilja 13 Dec): the ruler is back at the very top (`TY=K.t`, `odkShH()` returns 0). The shelf is now the "clip dock": the space above the first track, left of the song start, seen when the view is scrolled up (V.y < 0, down to `odkTopLim()`). Dragging into the ruler above the dock scrolls it into view (`odkEdge`).
+- `S.shelf=[{id,b,yo,c,tk}]`: b = beats (end clamped before the song start), yo = px above the first track (`odkYo`). Old x/y cards are moved over by `odkFix`. Drawn with `drawClip` (`odkClipLook`, height `odkCH()`), rects in `ODK.SR`. Click = listen (`odkPreview`), drag inside = free move, drag onto a track = copy, right-click = menu; empty clip dock right-click = dock menu (Empty the clip dock).
+- Drags carry the clip under the cursor (`odkGhost`), for song clips (`ODK.zone`), cards and loops. A song clip over the dock waits at home while its copy is carried.
+- The dock's own row (loop button, record dot, 1 2 4 8) sits right above the first track (`odkRowY`, the Tracks / Controls height); the dock's lines start at the first track's top.
 - Loops: stored in the FT-F8 launcher (`S.ses.sl[track][scene]`), found with `odkSlots(t)`, docked with `odkDock(t,c)` (first free scene or a new "Dock N"). `odkLoops` draws them stacked from the start line at real length (rects in `ODK.LR`); `odkSweep` (inside the `arrPH` pass) draws the sweep line from `FTL8B.st`. Click = `odkToggle` (ftF8bLaunch / ftF8bStopT), `odkBackT` hands the track back to the song.
 - Drags: capture-phase pointer listeners on `#arr`; a song clip dragged above the ruler or left of the rail goes through `odkTake`; a loop or card dropped in the song makes a copy (`odkDrop`).
 - `window.ODK_HOOKS`: shelf, dock, loops, toggle, preview, setShelfH.

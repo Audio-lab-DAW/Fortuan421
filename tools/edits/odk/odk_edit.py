@@ -24,8 +24,9 @@ rep("g.fillStyle='rgba(0,0,0,.42)';const xr=X0+arrW;","g.fillStyle=odkVeil(g,xe)
 # 4. the Grid menu on the top bar lists the right-hand styles
 rep("{label:'Show sixteenth lines',check:UI.subTicks!==false,keep:true,act:()=>{UI.subTicks=UI.subTicks===false?true:false;try{saveUI()}catch(e){}dirty=true}}])}",
     "{label:'Show sixteenth lines',check:UI.subTicks!==false,keep:true,act:()=>{UI.subTicks=UI.subTicks===false?true:false;try{saveUI()}catch(e){}dirty=true}}].concat(odkOn()?odkMenuR(cx,cy):[]))}")
-# 5. stage 2: the shelf sits above the ruler (the ruler moves down, right above the first track)
-rep("K.f=FRN;TY=K.t;BY=K.b}","K.f=FRN;TY=K.t+odkShH()/* task ODK: the shelf */;BY=K.b}")
+# 5. stage 2: the shelf (now the clip dock) is drawn by odkOver
+# v1.317 (Ilja 13 Dec): the ruler is back at the very top; the clip dock lives above the first track, left of the song start
+s=s.replace("K.f=FRN;TY=K.t+odkShH()/* task ODK: the shelf */;BY=K.b}","K.f=FRN;TY=K.t;BY=K.b}")
 rep("  const RCL=0;g.fillStyle=TH.ruler;","  odkOver(g,w,h);/* task ODK: shelf and drag ghosts */const RCL=0;g.fillStyle=TH.ruler;")
 # 6. stage 3: docked loops are drawn with the clips
 rep("  drawMasterLane(g,w,h);\n  drawXfades(g,w,h);","  odkLoops(g,w,h);/* task ODK */drawMasterLane(g,w,h);\n  drawXfades(g,w,h);")
