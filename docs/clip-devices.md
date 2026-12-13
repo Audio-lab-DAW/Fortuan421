@@ -92,6 +92,21 @@ https://claude.ai/artifact/DSuwqBqysk28BA2T4jVo26 . Shared spec for the parallel
 - Known: one voice or solo instrument at a time (chords are not split into notes); note timing moves are not in yet. Pitch edits are made
   before Slice & Rearrange, so sliced pieces carry their corrected notes with them.
 
+## Pitch tool on the clip (task CPT, v1.351)
+- Ilja's pick (13 Dec, picks.md sheet 5): pitch editing right on the clip in the arrangement, with the dark piano roll look (no clip-colour
+  background). Block `tools/edits/cpt/cpt_block.js` after the CPE block (`cpt_edit.py`, also adds "On the clip" to the Pitch Editor header).
+  Test `python3 tools/ui-tests/taskCPT.py index.html [shot.png]` (port 8803). Off: `UI.cptX=false` (also off when `UI.cpeX=false`).
+- Ways in: Pitch tool in the left-click tool list (`LGT.tools` 'pitch'), clip menu > Edit audio > Pitch on the clip (wrapped `cdmItems`),
+  command `cpt.tool`, "On the clip" in the device. Closes with Done or Esc (first Esc clears the pick). Opening it closes the Warp view.
+- Same data and render as the device (`c.cd.pe`, `CPE.sel`, stage `pitchEdit`). Track grows to 340 px (wrapped `lgzTh`; header via wrapped `lgzHdr` -> `cptHdr`).
+- Drawing: a `drawClip` wrapper paints the body only for this clip and only on the arrangement canvas; the clip skips the picture
+  cache (`drawClipC` wrapper) so edits show at once. Body #0d0f15, white/black key rows, root row blue 10 %, beat/bar lines, wave hint 7 %,
+  44 px key column, blobs in the clip colour (thickness = loudness, rounded ends), dark line inside = the pitch you will hear,
+  dotted outline at the old pitch, tag "C5 · was A4 +2 ct". No loop/timer/canvas of its own; redraws only when the arrangement does.
+- Menu `#cptBar` under the clip: Pitch | Formant | Note gain set what a vertical drag changes; Snap ▾ (snap now, reset, key, scale,
+  follow the piano roll), Flatten drift (toggle), Vibrato % ▾, Split (picked note at the playhead or middle), Join, A/B (`pe.on=false`), Done.
+- Wheel over the body scrolls the rows; with Shift/Ctrl/Alt it does what the arrangement does. `CPT_HOOKS` {enter, leave, state, hit, act}.
+
 ## Repair devices and the spectral editor (task CDR, v1.345)
 - Block `tools/edits/cdr/cdr_page.js` + worker functions `tools/edits/cdr/cdr_worker.js` (joined by `cdr_edit.py`, after the CSL block). Off: `UI.cdrX=false`.
   Test: `python3 tools/ui-tests/taskCDR.py index.html [shot.png]` (port 8807).
