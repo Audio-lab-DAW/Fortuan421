@@ -8935,7 +8935,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.251',BUILD='13 December 2026';
+const VERSION='1.252',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -26155,7 +26155,7 @@ function glfSlow(n){GLF.slowT=n;glfOff();const dock=[],disp=[],vw=innerWidth,vh=
   const cvs=[...document.querySelectorAll('#fxin canvas')];const pr=document.getElementById('prc');if(pr&&!document.body.classList.contains('prfull'))cvs.push(pr);
   {const mp=document.getElementById('map');if(mp)cvs.push(mp)/* live fix: the expanded Map shows behind glass windows too (part of H23); hidden or collapsed it has no size and is skipped below */}
   for(const c of document.querySelectorAll('#lfMv canvas,#lfAu'))cvs.push(c);/* task GSM: the strip's waveform, spectrum, stereo, level and automation views too */
-  for(const cv of cvs){if(!cv.width||!cv.height||!cv.getClientRects().length)continue;const r=cv.getBoundingClientRect();if(r.width<24||r.height<16||r.right<0||r.bottom<0||r.left>vw||r.top>vh)continue;
+  for(const cv of cvs){if(!cv.width||!cv.height||!cv.getClientRects().length)continue;if(cv.closest('#mapw.cfon'))continue;/* task MHB: the shown (Hide mode) Map is a glass face itself; its own picture is its content, never a flat under it (a blurred copy of the loud wave glowed past the strip's edges and over the meters) */const r=cv.getBoundingClientRect();if(r.width<24||r.height<16||r.right<0||r.bottom<0||r.left>vw||r.top>vh)continue;
     const R=glfR(r),bg=gbrBg(cv,n)/* task GBR: every canvas (was the strip's only) */;if(!cv._glfS)cv._glfS='s:'+(++GLF.seq);disp.push({k:cv._glfS,R,cv,bg,s:R.join(',')+'|'+cv.width+'x'+cv.height+'|'+bg,a:R[2]*R[3]})}
   /* at most 12 displays, the largest */
   disp.sort((a,b)=>gsmStrip(a.cv)-gsmStrip(b.cv)||b.a-a.a);/* task UV H28 part 2: the Map (task GSM: and its strip) after the device displays */if(disp.length>16)disp.length=16;GLF.dock=dock;GLF.disp=disp;uvPSlow(n)}
