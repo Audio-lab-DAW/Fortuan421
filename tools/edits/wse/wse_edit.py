@@ -59,11 +59,12 @@ function wseWk(){let M=null,MP=null;
   self.stretchPitch=async(chs,sr,semis,formant,keep)=>{await self.stretchCore();const n=chs[0].length/sr;return wseCx(M,chs,sr,[{s:0,t:0},{s:n,t:n}],semis||0,formant||0,keep!==false,0)};
   self.wseFreeBig=()=>{if(M&&M.HEAPF32&&M.HEAPF32.byteLength>268435456){M=null;MP=null}};
   self.wseRun=async d=>{await self.stretchCore();return wseCx(M,d.chs,d.sr,d.pts,0,0,true,d.q==='l')}}
-/* Complex: one render of the whole clip through the time map. M = the compiled core, pts = [{s, t}] in seconds. */
+/* Complex: one render of the whole clip through the time map. With a pitch or formant change the input loses its DC first (10 Hz
+   high-pass): a DC offset threw off the formant pitch estimate (+7 st came out at +1, found by the clip devices thread). M = the compiled core, pts = [{s, t}] in seconds. */
 function wseCx(M,chs,sr,pts,st,fm,fk,cheap){const C=chs.length,N=chs[0].length,outN=Math.max(1,Math.round(pts[pts.length-1].t*sr)),pad=Math.ceil(sr*2),stride=N+pad;
   const ip=M._wseAlloc(C*stride*4),op=M._wseAlloc(C*outN*4),mp=M._wseAlloc(pts.length*16);if(!ip||!op||!mp)throw new Error('out of memory');
-  let H=M.HEAPF32;for(let c=0;c<C;c++)H.set(chs[c],(ip>>2)+c*stride);const D=M.HEAPF64;pts.forEach((p,i)=>{D[(mp>>3)+2*i]=p.s*sr;D[(mp>>3)+2*i+1]=p.t*sr});
-  M._wseRender(ip,C,N,stride,op,outN,mp,pts.length,st||0,fm||0,fk?1:0,cheap?1:0,sr);H=M.HEAPF32;const out=[];
+  let H=M.HEAPF32;const sh=!!(st||fm),R=1-2*Math.PI*10/sr;for(let c=0;c<C;c++){const o=(ip>>2)+c*stride;H.set(chs[c],o);if(sh){let px=0,py=0;for(let i=o;i<o+N;i++){const x=H[i];py=x-px+R*py;px=x;H[i]=py}}}const D=M.HEAPF64;pts.forEach((p,i)=>{D[(mp>>3)+2*i]=p.s*sr;D[(mp>>3)+2*i+1]=p.t*sr});
+  M._wseRender(ip,C,N,stride,op,outN,mp,pts.length,st||0,fm||0,fk&&sh?1:0,cheap?1:0,sr);H=M.HEAPF32;const out=[];
   for(let c=0;c<C;c++)out.push(H.slice((op>>2)+c*outN,(op>>2)+(c+1)*outN));M._wseFree(ip);M._wseFree(op);M._wseFree(mp);return out}
 '''
 rep(anchor, JS + anchor)
