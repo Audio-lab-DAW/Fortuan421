@@ -97,7 +97,7 @@ with sync_playwright() as p:
     ok(J(R, "VO.map(x=>x[1])") == [57 - 24], 'pad 36 now plays A2 (MIDI 57)', J(R, "VO"))
     R("FAKEMIDI.msg('Ableton Push',[0xB0,54,127])")
     # Scales mode: encoders change key, scale, layout...
-    R("FAKEMIDI.sent.length=0;FAKEMIDI.msg('Ableton Push',[0xB0,58,127])"); L = lines(R)
+    R("FAKEMIDI.sent.length=0;FAKEMIDI.msg('Ableton Push',[0xB0,58,127]);FAKEMIDI.msg('Ableton Push',[0xB0,58,0])"); L = lines(R)  # task PHM: a press is press + release
     ok(J(R, "[...CTL.devs.values()].find(d=>d.name==='Ableton Push').p1.scales") and 'Root' in L.get(0, '') and 'Layout' in L.get(0, '') and 'Octave' in L.get(0, ''), 'Scales: the display shows the 8 settings', L)
     ok(all(len(L[k]) in (0, 68) for k in L), 'still 68 characters a line')
     R("for(let i=0;i<3;i++)FAKEMIDI.msg('Ableton Push',[0xB0,71,1])")
@@ -117,7 +117,7 @@ with sync_playwright() as p:
     ok(J(R, "p1S().at") == 'chan' and [0xF0, 0x47, 0x7F, 0x15, 0x5C, 0, 1, 1, 0xF7] in sx(R), 'encoder 6: pressure for the whole grid (5C 1 sent)')
     R("window.__PRS=[];FT_HOOKS.pressure=(n,v)=>__PRS.push([n,+v.toFixed(3)]);FAKEMIDI.msg('Ableton Push',[0xD0,64])")
     ok(J(R, "__PRS") == [[None, round(64 / 127, 3)]], 'pressure goes to the hook FT_HOOKS.pressure for later steps', J(R, "__PRS"))
-    R("FAKEMIDI.msg('Ableton Push',[0xB0,58,127])")
+    R("FAKEMIDI.msg('Ableton Push',[0xB0,58,127]);FAKEMIDI.msg('Ableton Push',[0xB0,58,0])")
     R("VO.length=0;CCL.length=0;FAKEMIDI.msg('Ableton Push',[0x90,36,20]);FAKEMIDI.msg('Ableton Push',[0x80,36,0]);FAKEMIDI.msg('Ableton Push',[0xE0,0,127])")
     ok(abs(J(R, "VO[0][2]") - 100 / 127) < .002 and J(R, "CCL")[0][0] == '1', 'fixed velocity plays 100; the strip moves the mod wheel lane', (J(R, "VO"), J(R, "CCL")))
     # outside Scales, the encoders can be learned (endless knobs)
