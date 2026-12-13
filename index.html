@@ -4647,10 +4647,11 @@ const AO=(()=>{const W=window,nraf=W.requestAnimationFrame.bind(W),ncaf=W.cancel
  /* frames: while the gate is shut a frame that is asked for, or that comes due, waits in A.q (it keeps its number, so cancelling still works) */
  /* task PCU: one browser frame request for all callbacks (B.m = next frame's list, B.c = the list running now; ids from 2^30 up so they never meet the browser's own); UI.pcuRaf=false = one request each, as before */
  const B={m:new Map(),c:null,n:1<<30,nid:0};A.pcu=B;const pcuOff=()=>{try{return UI.pcuRaf===false}catch(e){return false}};
- const pcuFire=function(t){B.nid=0;if(B.g&&B.g(t)){B.nid=nraf(pcuFire);return}/* task PCU 18 */const F=B.f;if(F&&F.size){B.f=new Map();for(const[id,f]of F){if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
- W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}if(typeof f==='function'&&!pcuOff()){const id=++B.n;if(B.wf){B.wf=0;B.f.set(id,f)}else B.m.set(id,f);if(!B.nid)B.nid=nraf(pcuFire);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};
+ const pcuFire=function(t){B.nid=0;if(B.g&&B.g(t)){B.nid=nraf(pcuFire);return}/* task PCU 18 */if(B.pre)try{B.pre(t)}catch(e){}/* task PCV 3: read phase */const RP=B.p;if(RP&&RP.size){B.p=new Map();for(const[id,f]of RP){if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}const F=B.f;if(F&&F.size){B.f=new Map();for(const[id,f]of F){if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}const L=B.m;B.m=new Map();B.c=L;B.fr=(B.fr||0)+1;try{for(const[id,f]of L){L.delete(id);if(A.gate){A.q.set(id,f);continue}try{f(t)}catch(e){if(typeof reportError==='function')reportError(e);else nst(()=>{throw e},0)}}}finally{B.c=null}};
+ W.requestAnimationFrame=function(f){if(A.gate){const id=--A.qn;A.q.set(id,f);return id}if(typeof f==='function'&&!pcuOff()){const id=++B.n;if(B.wp){B.wp=0;B.p.set(id,f)}else if(B.wf){B.wf=0;B.f.set(id,f)}else B.m.set(id,f);if(!B.nid)B.nid=nraf(pcuFire);return id}let id;id=nraf(function(t){if(A.gate){A.q.set(id,f);return}f(t)});return id};
  B.f=new Map();B.wf=0;/* pcuFirst goes through the page's whole requestAnimationFrame chain (the report's timers and names), and the innermost one puts it in front */W.pcuFirst=function(f){let o=false;try{o=UI.pcuFirst===false}catch(e){}if(o)return W.requestAnimationFrame(f);B.wf=1;try{return W.requestAnimationFrame(f)}finally{B.wf=0}};
- W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;if(id>=(1<<30)&&!A.al.has(id)){if(B.f.delete(id))return;if(!B.m.delete(id)&&B.c)B.c.delete(id);if(!B.m.size&&B.nid){ncaf(B.nid);B.nid=0}return}const a=A.al.get(id);if(a!=null){A.al.delete(id);ncaf(a);return}if(id>0)ncaf(id)};
+ B.p=new Map();B.wp=0;/* task PCV 3: pcuPre = in the read phase, before pcuFirst */W.pcuPre=function(f){let o=false;try{o=UI.pcvPre===false||UI.pcuFirst===false}catch(e){}if(o)return W.requestAnimationFrame(f);B.wp=1;try{return W.requestAnimationFrame(f)}finally{B.wp=0}};
+ W.cancelAnimationFrame=function(id){if(A.q.delete(id))return;if(id>=(1<<30)&&!A.al.has(id)){if(B.p.delete(id))return;if(B.f.delete(id))return;if(!B.m.delete(id)&&B.c)B.c.delete(id);if(!B.m.size&&B.nid){ncaf(B.nid);B.nid=0}return}const a=A.al.get(id);if(a!=null){A.al.delete(id);ncaf(a);return}if(id>0)ncaf(id)};
  A.open=function(){A.gate=false;const L=[...A.q];A.q.clear();for(const[id,f]of L){const nid=nraf(function(t){A.al.delete(id);if(A.gate){A.q.set(id,f);return}f(t)});A.al.set(id,nid)}};
  A.pump=function(){const L=[...A.q];A.q.clear();const t=performance.now();for(const[,f]of L){try{f(t)}catch(e){console.error('AudioLab frame',e)}}};
  /* repeating timers: remembered, so they can be taken away and put back with the same number */
@@ -8955,7 +8956,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.305',BUILD='13 December 2026';
+const VERSION='1.306',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -56087,11 +56088,11 @@ function sseTick(){try{if(document.hidden)return;
     SSE.n.draw++;any=true;for(const g of gs){if(E.q>=8)sseClear(g);else sseCopy(E,g,g.cv.width,g.cv.height)}}
   SSE.on=go||any;SSE.t=performance.now()}catch(e){console.error('Fortuan stereoscope engine',e)}}
 /* the old drawers hand over to the engine; task SSE 4: the old 20/s timer only starts a frame loop (30 a second, in the frame) that stops when all is still */
-function sseKick(){if(SSE.raf||document.hidden)return;const go=(play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0));if(!go&&!SSE.on)return;SSE.lt=0;SSE.raf=requestAnimationFrame(sseFrame)}
+function sseKick(){if(SSE.raf||document.hidden)return;const go=(play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0));if(!go&&!SSE.on)return;SSE.lt=0;SSE.raf=(window.pcuPre||requestAnimationFrame)(sseFrame)}
 /* task SSE 5: the in-between frame: the second half of each live picture's dots, copied to its screens (no sound read, no box read) */
 function sseTween(){const col=ufScCols().ink;for(const E of SSE.c.values()){if(!E.tw||!E.L)continue;E.tw=0;sseDraw(E,E.L,E.R,E.n,col,1);for(const g of E.gs)if(g.cv.isConnected)sseCopy(E,g,g.cv.width,g.cv.height)}}
 function sseFrame(t){SSE.raf=0;if(document.hidden)return;if(t-SSE.lt>=30){SSE.lt=t;if(!(typeof pcuGest==='function'&&pcuGest()))sseTick()}else if(t-SSE.lt>=12&&!(typeof pcuGest==='function'&&pcuGest()))sseTween()
-  if(SSE.on||play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0))SSE.raf=requestAnimationFrame(sseFrame)}
+  if(SSE.on||play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0))SSE.raf=(window.pcuPre||requestAnimationFrame)(sseFrame)}
 ufScTick=sseKick;
 w9PanTick=function(){};
 /* one pan look everywhere: the header screen at every height (no slider, no round dial), the Mixer's pan is the same screen */
@@ -60814,6 +60815,9 @@ function pxSoon(k,fn,ok){const t=performance.now();
   const q=PXQ.m.get(k);if(q){if(t-q.t>300){PXQ.m.delete(k);PXQ.now++;fn();return true}q.fn=fn;return true}
   PXQ.m.set(k,{fn,t});return true}
 window.pxSoon=pxSoon;
+/* task PCV 3: the queued reads run at the very start of the frame batch, before any frame callback writes (pxReadPhase inside the frame
+   function then finds the queue empty). UI.pcvPre=false = in the frame function, as before. */
+try{AO.pcu.pre=function(now){if(UI.pcvPre===false||document.hidden)return;if(PXQ.m.size||PXR.q.size)pxReadPhase(now)}}catch(e){console.error('task PCV 3',e)}
 {const _rp=pxReadPhase;pxReadPhase=function(now){PXQ.last=performance.now();_rp.apply(this,arguments);if(PXQ.m.size){const L=[...PXQ.m.values()];PXQ.m.clear();
     for(const q of L){PXQ.ran++;try{q.fn()}catch(e){console.error('task PX 2e',e)}}}}}
 {const _st=pxStat;pxStat=function(){const r=_st();r.soon=PXQ.ran;r.soonNow=PXQ.now;return r};PX_HOOKS.stat=pxStat}
@@ -61621,6 +61625,21 @@ function mxkOn(k){return!(typeof UI!=='undefined'&&UI&&UI[k]===false)}
 {const _r=renderMixer;renderMixer=function(){if(MXK.hoOn&&mxkOn('mxkHo')){const w=document.getElementById('mixWin');if(w&&w.querySelector('.mx[data-id]')){MXK.ho++;return}}return _r.apply(this,arguments)};
  try{Object.defineProperty(renderMixer,'name',{value:'renderMixer'})}catch(e){}}
 function mxkHdrOnly(fn){MXK.hoOn++;try{return fn()}finally{MXK.hoOn--}}
+/* ===== task PCV 2 (13 Dec, Ilja's 1.286 trace): renderHeaders rebuilt the whole Mixer (and ran its ~12 fit passes) on every header
+   update, ~200 ms on the Mac with the Mixer open, for clicks that change nothing in it. Now the Mixer is kept when its signature is the
+   same: the tracks without clips, lanes and the live volume/pan (the faders are repainted instead), the master, master devices, the
+   page settings (UI), zoom and the window size. The selected channel's highlight moves by class. UI.pcvMx=false = always rebuilt. ===== */
+const PCV={mxSkip:0,mxRun:0,sigMs:0};
+function pcvMxSig(){const t0=performance.now();let s;try{s=JSON.stringify(S.tracks,(k,v)=>k==='clips'||k==='lanes'||k==='vol'||k==='pan'?undefined:v)+'|'+S.master+'|'+JSON.stringify(S.mfx||null)+'|'+JSON.stringify(UI)+'|'+(ZOOM||1)+'|'+innerWidth+'x'+innerHeight+'|'+(typeof IBCTX!=='undefined'&&IBCTX?1:0)}catch(e){s=null}PCV.sigMs+=performance.now()-t0;return s}
+{const _r=renderMixer;renderMixer=function(){const w=document.getElementById('mixWin');if(!w||w.hidden||UI.pcvMx===false)return _r.apply(this,arguments);
+  const sig=pcvMxSig(),ms=w.querySelector('.mxs');
+  if(sig&&sig===w._pcvSig&&ms&&ms===w._pcvMs&&ms.isConnected&&ms.querySelectorAll(':scope>.mx[data-id]').length===S.tracks.length+1){PCV.mxSkip++;
+    for(const mx of ms.querySelectorAll(':scope>.mx[data-id]')){const id=mx.dataset.id,on=id==='master'?selT==='__m':id===selT;if(mx.classList.contains('sel')!==on)mx.classList.toggle('sel',on)}
+    try{paintAll(w)}catch(e){}return}
+  PCV.mxRun++;const r=_r.apply(this,arguments);w._pcvSig=sig;w._pcvMs=w.querySelector('.mxs');return r};
+ try{Object.defineProperty(renderMixer,'name',{value:'renderMixer'})}catch(e){}}
+window.PCV_HOOKS={stat:()=>Object.assign({},PCV)};
+/* ===== end of task PCV 2 ===== */
 /* 4: header meter heights, reads then writes */
 {const _h=hmfAll;hmfAll=function(){if(!mxkOn('mxkHm')||typeof hdrin==='undefined'||!hdrin)return _h.apply(this,arguments);
  if(!HMF.ro&&typeof ResizeObserver==='function')HMF.ro=new ResizeObserver(es=>{for(const e of es)try{hmfZw(e.target)}catch(x){}});
@@ -62689,7 +62708,7 @@ addEventListener('pointerup',()=>{if(TL.W){const W=TL.W;TL.W=null;arr.style.curs
     else if(!E.n){tlUndoMove(E);for(const r of E.tmp)r.t.lanes=r.t.lanes.filter(q=>q!==r.k);if(E.tmp.length){layoutRows();renderHeaders()}toast('Envelope not moved: drop it over a clip')}
     else{tlEnvDrop(E);let re=false;for(const r of E.tmp)if(![...E.hit].some(c=>(r.t.clips||[]).includes(c))){r.t.lanes=r.t.lanes.filter(q=>q!==r.k);re=true}if(re){layoutRows();renderHeaders()}
       if(E.tt&&E.tt!==E.t)toast('Envelope moved to '+E.tt.name)}
-    dirty=true;changed(true);return}
+    dirty=true;if(E.go||UI.pcvEnv===false)changed(true);/* task PCV 1: a click that only selects changes no data */return}
   if(!TL.T)return;const T=TL.T;TL.T=null;arr.style.cursor='';TL.cur='';{const R=T.rc.R;if(Math.abs(R.d)<1e-6&&Math.abs(R.k-1)<1e-6){delete T.rc.st[T.rc.key];if(T.id&&S.pautoTrim&&!Object.keys(S.pautoTrim).length)delete S.pautoTrim}}dirty=true;try{uvATouch(T.k,T.t)}catch(e){}changed(!T.id)},true);
 addEventListener('pointercancel',()=>{if(TL.W){const W=TL.W;TL.W=null;tlRestore(W.sn,W.k);tlNormAll();arr.style.cursor='';dirty=true;return}
   if(TL.E){const E=TL.E;TL.E=null;tlOvKill(E);if(E.go){if(E.multi&&E.multi.length>1)tlMultiUndo(E);else tlUndoMove(E)}dirty=true;arr.style.cursor=''}},true);

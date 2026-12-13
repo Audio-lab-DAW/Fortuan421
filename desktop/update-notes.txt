@@ -25,3 +25,4 @@ v1.302 Every automation lane shows its live value: a line in the lane's colour f
 v1.303 Piano roll: only one pop-over open at a time (Chance, Slide, Generate, Sing, Quantize); keys keep their raised texture with the fine line icons; soft light from the tools, Quantize (also red while recording is quantized), Scale lock and Quantize while recording.
 v1.304 Piano roll: Shift- or Cmd/Ctrl-click adds or removes notes from the selection, Alt/Option-drag copies notes, Shift box select adds to the selection.
 v1.305 Piano roll note light: softer highlights that reach much further, and a selected note no longer lights notes that stand behind another note.
+v1.306 Clicks no longer freeze the app with the Mixer open: selecting an envelope rebuilds nothing, track header updates keep the Mixer when nothing in it changed (about 5x faster), and the stereoscopes measure at the start of each frame instead of forcing extra layout passes.
