@@ -6,7 +6,7 @@
   "MutationObserver": 59,
   "ResizeObserver": 58,
   "getComputedStyle": 107,
-  "getBoundingClientRect": 472,
+  "getBoundingClientRect": 473,
   "box-shadow": 654,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -140,6 +140,13 @@
    "why": "task ASU: one hourly check for a new native app build (network only, no drawing, skipped while hidden)",
    "diff": {
     "setInterval": 1
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "PR task PRT: one getBoundingClientRect to place a tool's right-click menu, only on right-click",
+   "diff": {
+    "getBoundingClientRect": 1
    }
   }
  ]

@@ -22,3 +22,4 @@ v1.282 Push 1: Repeat, Scales and Quantize tell a short press from a hold. A sho
 v1.283 Push 1: a held button whose feature is off (Scales, Repeat, Quantize) stays steady and dim instead of blinking; Shift no longer pulses while held.
 v1.284 Pad and key pressure (aftertouch): press harder on a held Push 1 pad or keyboard key and the instrument opens up (a Pressure modulator with a natural target per instrument). On/off: Settings > Record and MIDI > Controllers, Push 1 Pressure, each track's Pressure modulator.
 v1.285 Piano roll: selected notes glow instead of an outline and light the notes and velocities around them; clicking a velocity selects its note.
+v1.286 Piano roll: Slice cuts each note in the middle of where your line crosses it (slanted lines, clicks and tiny notes too), thinner line with cut marks. Right-click any piano roll tool for its own options (Slice: Precise or Cut to grid).
