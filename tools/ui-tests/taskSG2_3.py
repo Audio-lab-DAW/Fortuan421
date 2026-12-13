@@ -27,7 +27,7 @@ SYN = r"""(sec=>{ensureCtx();const sr=44100,n=Math.round(sec*sr),b=ctx.createBuf
   L[i]=k+bs+v+h+p;R[i]=k+bs+v+h-p}return b})"""
 CLIP = r"""(sec=>{const b=(%s)(sec);const id=addBuf(b);const t=mkTrack('audio',null,'Loop');S.tracks.push(t);const c=mkClip({start:0,len:b.duration*S.bpm/60,name:'Loop',buf:id,dur:b.duration,gain:0,fi:0,fo:0});t.clips.push(c);changed(true);window.sgT={t,c};return 1})""" % SYN
 # a split started as the clip menu does: stemsFor, pick the engine, Split
-START = r"""(eng=>{window.sgT.pr=stemsFor(sgT.t,sgT.c);return new Promise(r=>setTimeout(()=>{const q=document.querySelector('#stq [name=steng][value='+eng+']');q.checked=true;q.dispatchEvent(new Event('change',{bubbles:true}));
+START = r"""(eng=>{window.sgT.pr=stemsFor(sgT.t,sgT.c);return new Promise(r=>setTimeout(()=>{const q=document.querySelector('#stq [name=steng]');q.value=eng;/* task SGM: a dropdown */q.dispatchEvent(new Event('change',{bubbles:true}));
   if(eng==='n4'){const c=document.querySelector('#stq [data-s="2"]');if(c)c.checked=true}document.getElementById('stGo').click();r(1)},250))})"""
 JOB = "(()=>{const j=[...SG2.jobs][0];return j?{ph:j.phase,done:j.done,n:j.n,fin:j.fin,total:j.total,ns:j.ns,cw:j.cw,st1:j.st?j.st.reduce((a,v)=>a+(v===1),0):0,st2:j.st?j.st.reduce((a,v)=>a+(v===2),0):0,mix:!!j.mix}:null})()"
 def page(p, src, reduced=False, ort_ok=True, delay=40):
@@ -86,7 +86,7 @@ with sync_playwright() as p:
     pg.click('#sgKeep'); pg.wait_for_timeout(100)
     wait(pg, J, "(()=>{const c=document.getElementById('sgCard');return c&&!c.querySelector('[data-sg=undo]').hidden})()", 60000)
     en = J("(()=>{const c=document.getElementById('sgCard');return{t:c.querySelector('b').textContent,ro:c.querySelector('.sgCr').innerText,btn:[...c.querySelectorAll('button')].filter(e=>!e.hidden).map(e=>e.textContent),dis:!!(c.closest('.ovn')&&c.closest('.ovn').querySelector('button.x[aria-label=Dismiss]')),n:S.tracks.length}})()")
-    ok(en['t'] == '3 stems added below “Loop”' and en['btn'] == ['Undo'] and en['dis'] and en['n'] == n0 + 3, 'at the end the card says what was added and offers Undo', en)
+    ok(en['t'] == '3 stems from “Loop” added' and en['btn'] == ['Undo'] and en['dis'] and en['n'] == n0 + 2, 'at the end the card says what was added and offers Undo', en)
     pg.screenshot(path=os.path.join(OUT, 'sg23_card_done.png'))
     pg.click('#sgCard [data-sg=undo]'); pg.wait_for_timeout(200)
     ok(J('S.tracks.length') == n0 and J('UNDO.length') == u0 and not J("!!document.getElementById('sgCard')"), 'Undo on the card takes the stem tracks out again and closes it')

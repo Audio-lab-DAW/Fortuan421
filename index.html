@@ -1971,12 +1971,13 @@ body.fx-top #fx.dsh.collapsed .fxbtns{top:auto!important;bottom:-28px}
 .a2dnote{font-size:var(--fs2);color:#a9acb8;line-height:1.4}.a2derr{font-size:var(--fs2);color:#ffb4b4;line-height:1.4}.a2dengs{display:grid;gap:6px}
 .a2de{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);font-size:var(--fs2);color:#e6e8ee}.a2de.dis{opacity:.5}.a2de small{display:block;color:#a9acb8}.a2de em{display:block;font-style:normal;color:#8fb8ff;font-size:var(--fs1);margin-top:2px}
 /* task SG2-2 (lane R): the stem split's lanes (G1), the draft stretch (P1) and the scan over the chunk at work (F1); no backdrop-filter */
+.sgmPick{display:flex;flex-direction:column;gap:6px}.sgmL{display:flex;align-items:center;gap:10px}.sgmL span{color:#9a9fb0;font-size:var(--fs1)}.sgmL select{flex:1;min-width:0}.sgmD{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03)}.sgmD b{font-weight:600}.sgmD span{color:#9a9fb0;font-size:var(--fs1)}.sgmD em{font-style:normal;color:#6fe6ae;font-size:var(--fs1)}.sgmPb{flex:none;width:18px;height:18px;padding:0;border-radius:4px;font-size:9px;line-height:18px;text-align:center}.sgmPb.on{background:var(--blue,#2f6fe0);color:#fff}.sgLn.sgmOn .sgNm{color:#fff}.sgCv.sgmSeek{cursor:pointer}.sgmPh{position:absolute;inset:0;pointer-events:none}.sgmPh::before{content:'';position:absolute;top:0;bottom:0;left:0;border-left:1px solid #fff}.sgmPw{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .sgL{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;font-variant-numeric:tabular-nums}
 .sgRo{font:500 11.5px 'JetBrains Mono',ui-monospace,Menlo,monospace;color:#e6e8ee;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;min-height:18px}
 .sgRo .ph,.sgSub{color:#8c8f9b;font-family:Inter,system-ui,sans-serif}.sgSub{font-size:11.5px}
 .sgRo .lku,.sgLv .lku{margin-left:2px}
 .sgCol{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0}
-.sgLn{display:grid;grid-template-columns:62px minmax(0,1fr);gap:6px;align-items:stretch;height:34px;min-width:0}
+.sgLn{display:grid;grid-template-columns:88px minmax(0,1fr);/* task SGM: 62 -> 88 px, room for the play button and longer stem names */gap:6px;align-items:stretch;height:34px;min-width:0}
 .sgL.n6 .sgLn{height:26px}.sgLn.mix{height:22px}
 .sgNm{display:flex;align-items:center;gap:5px;font:500 11px Inter,system-ui,sans-serif;color:#e6e8ee;white-space:nowrap;overflow:hidden}
 .sgNm i{width:8px;height:8px;border-radius:2px;flex:none}.sgNm em{font:500 9.5px 'JetBrains Mono',monospace;color:#8c8f9b;font-style:normal;letter-spacing:.06em}
@@ -1985,7 +1986,7 @@ body.fx-top #fx.dsh.collapsed .fxbtns{top:auto!important;bottom:-28px}
 .sgLn.off .sgCv{opacity:.35}
 .sgLv{position:absolute;right:4px;top:2px;font:500 9.5px 'JetBrains Mono',monospace;color:#e6e8ee;background:rgba(16,17,22,.72);padding:0 3px;border-radius:2px}
 .sgCk{position:absolute;left:4px;top:3px;margin:0;accent-color:#2f6fe0}
-.sgOv{position:absolute;top:0;bottom:0;right:0;left:68px;pointer-events:none}
+.sgOv{position:absolute;top:0;bottom:0;right:0;left:94px;pointer-events:none}
 .sgEdge{position:absolute;top:0;bottom:0;width:0;border-left:var(--lk-hair,1px) solid var(--unit,#ffb547);box-shadow:0 0 6px rgba(255,181,71,.55);transition:left calc(var(--ov-mo,1)*120ms) linear}
 .sgEdge b{position:absolute;top:1px;left:3px;font:600 9.5px 'JetBrains Mono',monospace;color:var(--unit,#ffb547);white-space:nowrap;text-shadow:0 0 3px #05070b,0 0 3px #05070b}
 .sgWork{position:absolute;top:0;bottom:0;background:rgba(76,201,240,.13);overflow:hidden}
@@ -1993,7 +1994,7 @@ body.fx-top #fx.dsh.collapsed .fxbtns{top:auto!important;bottom:-28px}
 body.lite .sgWork,body.lkm1 .sgWork,body.fxstill .sgWork,.sgL.still .sgWork{background:repeating-linear-gradient(135deg,rgba(76,201,240,.16) 0 4px,transparent 4px 8px)}body.lite .sgWork::after,body.lkm1 .sgWork::after,body.fxstill .sgWork::after,.sgL.still .sgWork::after{display:none;animation:none}body.lite .sgEdge,body.lkm1 .sgEdge,body.fxstill .sgEdge,.sgL.still .sgEdge{transition:none}
 @media (prefers-reduced-motion:reduce){.sgWork{background:repeating-linear-gradient(135deg,rgba(76,201,240,.16) 0 4px,transparent 4px 8px)}.sgWork::after{display:none;animation:none}.sgEdge{transition:none}}
 @keyframes sgScan{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-.sgAx{display:flex;justify-content:space-between;margin-left:68px;font:500 9.5px 'JetBrains Mono',monospace;color:#8c8f9b}
+.sgAx{display:flex;justify-content:space-between;margin-left:94px;font:500 9.5px 'JetBrains Mono',monospace;color:#8c8f9b}
 .sgSh .sgB{display:block;padding:8px 16px 12px}.sgSh .sh{display:flex;align-items:center;gap:8px}.sgSh .sh b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sgEn{font:500 10.5px 'JetBrains Mono',monospace;color:#8c8f9b}
 /* task SG2-3 (lane R): S1, the stem split's card with a strip per stem, in the job pill's place until lane F's notification stack exists; solid, no backdrop-filter */
 #sgCard{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483000;width:min(320px,92vw);background:#101116;border:1px solid rgba(255,255,255,.14);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.5);padding:9px 10px;display:flex;flex-direction:column;gap:6px;color:#e6e8ee;font:12px/1.35 Inter,system-ui,sans-serif;transition:bottom calc(var(--ov-mo,1)*120ms) var(--ov-ease,ease-out)}
@@ -6095,7 +6096,7 @@ function sgWorker(){if(!SG2.wk){SG2.wk=new Worker(URL.createObjectURL(new Blob([
   return SG2.wk}
 /* stop every job of the quick worker (Stop in the Split sheet): the worker is thrown away and made again next time */
 function sgStopQuick(){if(SG2.wk){SG2.wk.terminate();SG2.wk=null}for(const h of[...SG2.wh.values()])h({t:'err',m:'stopped',stopped:1})}
-function sgStopNeural(){if(NEUWK){NEUWK.terminate();NEUWK=null}if(SG2.neuRej){const r=SG2.neuRej;SG2.neuRej=null;const e=new Error('stopped');e.stopped=1;r(e)}}
+function sgStopNeural(){if(NEUWK){NEUWK.terminate();NEUWK=null}if(typeof SGMWK!=='undefined'&&SGMWK){SGMWK.terminate();SGMWK=null}if(SG2.neuRej){const r=SG2.neuRej;SG2.neuRej=null;const e=new Error('stopped');e.stopped=1;r(e)}}
 function sgReq(msg,tr,on){const id=++SG2.seq,w=sgWorker();msg.id=id;return new Promise((res,rej)=>{SG2.wh.set(id,d=>{if(d.t==='done'||d.t==='mix'){SG2.wh.delete(id);res(d)}else if(d.t==='err'){SG2.wh.delete(id);const e=new Error(d.m);if(d.stopped)e.stopped=1;rej(e)}else if(on)on(d)});w.postMessage(msg,tr)})}
 function sgLR(buf){const L=buf.getChannelData(0).slice(),R=(buf.numberOfChannels>1?buf.getChannelData(1):buf.getChannelData(0)).slice();return[L,R]}
 /* the mix's own columns, in the worker */
@@ -6115,7 +6116,7 @@ const SG_HOOKS={onChunk:(job,msg)=>{}};/* for any lane: SG_HOOKS.onChunk(job,msg
 function sgReduce(){const B=document.body.classList;return B.contains('lite')||B.contains('lkm1')||B.contains('fxstill')||matchMedia('(prefers-reduced-motion: reduce)').matches}
 function sgFmt(s){s=Math.max(0,s);const m=Math.floor(s/60),r=s-m*60;return m+':'+(r<10?'0':'')+r.toFixed(1)}
 function sgFmt0(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
-function sgJob(o){const quick=o.kind==='quick',sr=quick?o.sr:44100,total=quick?o.len:Math.ceil(o.len*44100/o.sr),N=343980,ST=N-Math.floor(N/4);
+function sgJob(o){const quick=o.kind==='quick',sr=quick?o.sr:44100,total=quick?o.len:Math.ceil(o.len*44100/o.sr),RM=!quick&&NEUM[o.kind]&&NEUM[o.kind].M,N=RM?(RM.logical||RM.L):343980,ST=RM?Math.floor(N*.75):N-Math.floor(N/4);/* task SGM: spectrogram models step 3/4 of their segment */
   const j=Object.assign({phase:'wait',done:0,fin:0,pe:0,work:null,mix:null,cols:null,st:null,cw:0,runs:[],t0:performance.now(),lastAt:performance.now(),views:new Set(),ui:new Set(),dl:null,tick:0,bg:false},o);
   j.sr=sr;j.total=total;j.ns=j.stems.length;j.n=quick?Math.ceil(total/(1<<18)):Math.max(1,Math.ceil(total/ST));j.ST=quick?(1<<18):ST;j.N=quick?(1<<18):N;j.mb=quick?0:NEUM[o.kind].mb;
   SG2.jobs.add(j);return j}
@@ -6158,7 +6159,7 @@ function sgLanes(host,j,o){o=o||{};const el=document.createElement('div');el.cla
   el.innerHTML=`<div class="sgRo" aria-live="off"></div><div class="sgCol"><div class="sgLn mix"><div class="sgNm"><em>MIX</em></div><div class="sgCv"><canvas></canvas></div></div>
    ${j.stems.map((x,i)=>`<div class="sgLn" data-s="${i}"><div class="sgNm" title="${esc(x.name)}"><i style="background:${x.col}"></i>${esc(x.name)}</div><div class="sgCv"><canvas></canvas><span class="sgLv" hidden></span></div></div>`).join('')}
    <div class="sgOv"><div class="sgWork" hidden></div><div class="sgEdge" hidden><b></b></div></div></div><div class="sgAx">${ax}</div>
-   <div class="sgSub">${o.sub||(j.kind==='quick'?'Quick split, built in. Each block is final when it is done.':'HTDemucs v4 by Meta on this computer. You can keep working; Stop changes nothing.')}</div>`;
+   <div class="sgSub">${o.sub||(j.kind==='quick'?'Quick split, built in. Each block is final when it is done.':(j.kind==='n4'||j.kind==='n6'?'HTDemucs v4 by Meta':sgmInfo(j.kind).model)+' on this computer'+(NEUM[j.kind]&&NEUM[j.kind].ep==='webgpu'?' (graphics chip)':'')+'. You can keep working; Stop changes nothing.')}</div>`;
   host.appendChild(el);if(!j.cw){const r=el.querySelector('.sgLn[data-s] .sgCv').getBoundingClientRect();sgSetCw(j,(r.width||440)*(window.devicePixelRatio||1))}
   const cvs=[...el.querySelectorAll('.sgCv canvas')];sgView(j,cvs[0],-1);cvs.slice(1).forEach((cv,i)=>sgView(j,cv,i));
   const ro=el.querySelector('.sgRo'),ed=el.querySelector('.sgEdge'),wk=el.querySelector('.sgWork'),lv=[...el.querySelectorAll('.sgLv')];
@@ -6169,20 +6170,21 @@ function sgLanes(host,j,o){o=o||{};const el=document.createElement('div');el.cla
   j.ui.add(f);f();return el}
 /* the Split sheet after Split: lanes, Keep working / Stop / Add N tracks */
 function sgSheet(m,j){m.dataset.sg='1';const eng=j.kind==='quick'?'Quick split':'HTDemucs · '+j.ns+(j.ns===1?' stem':' stems');
-  m.innerHTML=`<div class="sheet sgSh" role="dialog" aria-label="Split into stems" style="width:min(580px,94vw)"><div class="sh"><b>Split “${esc(j.name)}”</b><span class="sgEn">${esc(j.kind==='quick'?eng:(j.kind==='n6'?'HTDemucs 6 stems':'HTDemucs 4 stems'))}</span></div><div class="impb sgB"></div>
+  m.innerHTML=`<div class="sheet sgSh" role="dialog" aria-label="Split into stems" style="width:min(580px,94vw)"><div class="sh"><b>Split “${esc(j.name)}”</b><span class="sgEn">${esc(sgmLabel(j.kind))}</span></div><div class="impb sgB"></div>
    <div class="sf"><button id="sgKeep" data-al="stem.keepWorking" title="Close this window and go on working; the split goes on and tells you when it is done">Keep working</button><span></span><button id="sgStop" data-al="stem.stop" title="Stop the split: nothing is changed">Stop</button><button id="sgDiscard" data-al="stem.discard" hidden title="Close without adding the stems: nothing is changed">Discard</button><button id="sgAdd" class="pri" data-al="stem.add" disabled title="Add the ticked stems as new tracks below the clip (one undo step)">Add stems</button></div></div>`;
   j.sheet=m;sgLanes(m.querySelector('.sgB'),j);const add=m.querySelector('#sgAdd'),stop=m.querySelector('#sgStop'),keep=m.querySelector('#sgKeep'),dis=m.querySelector('#sgDiscard');
   const f=()=>{if(!m.isConnected){j.ui.delete(f);return}const d=j.phase==='done';add.disabled=!d;stop.hidden=d;dis.hidden=!d;keep.hidden=d;const n=j.on?j.on.filter(Boolean).length:0;add.textContent=d?`Add ${n} track${n===1?'':'s'}`:'Add stems';add.disabled=!d||!n;
+    if(d)sgmListen(m,j);/* task SGM: play each stem before adding */
     if(d&&!m.querySelector('.sgCk'))m.querySelectorAll('.sgLn[data-s]').forEach(r=>{const i=+r.dataset.s,c=document.createElement('input');c.type='checkbox';c.className='sgCk';c.dataset.al='stem.lane.keep';c.checked=!!j.on[i];c.title='Add '+j.stems[i].name+' as a track';c.setAttribute('aria-label','Add '+j.stems[i].name);
       c.onchange=()=>{j.on[i]=c.checked;r.classList.toggle('off',!c.checked);f()};r.classList.toggle('off',!c.checked);r.querySelector('.sgCv').appendChild(c)})};
   j.ui.add(f);f();
-  keep.onclick=()=>sgKeep(j);stop.onclick=()=>sgStop(j);dis.onclick=()=>{if(j.pick)j.pick(null)};add.onclick=()=>{if(j.pick&&j.on)j.pick(j.on.map((v,i)=>v?i:-1).filter(i=>i>=0))};
+  keep.onclick=()=>sgKeep(j);stop.onclick=()=>sgStop(j);dis.onclick=()=>{sgmStop();if(j.pick)j.pick(null)};add.onclick=()=>{if(j.pick&&j.on)j.pick(j.on.map((v,i)=>v?i:-1).filter(i=>i>=0))};
   m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(j.phase!=='done')sgKeep(j)}});setTimeout(()=>{if(m.isConnected)keep.focus()},30)}
 function sgStop(j){if(j.kind==='quick')sgStopQuick();else sgStopNeural()}
 /* Keep working: the sheet goes away, the split goes on; SG_HOOKS.keep(job) shows it elsewhere (S1, step 3), else the job pill */
 function sgKeep(j){if(j.bg)return;j.bg=true;if(j.sheet){sgDrop(j,j.sheet);j.sheet.remove();j.sheet=null}if(SG_HOOKS.keep)SG_HOOKS.keep(j);else sgPill(j)}
 function sgPill(j){const f=()=>{if(!j.bg||j.card){j.ui.delete(f);return}if(j.phase==='dl')mdJob('stem',`Downloading the stem model, ${j.mb} MB (only the first time)`,j.dl?j.dl.p:0);else if(j.phase==='init')mdJob('stem','Loading the stem model',null);
-    else if(j.phase==='run'||j.phase==='fin')mdJob('stem',j.kind==='quick'?'Splitting into stems':'Separating with HTDemucs',j.done/j.n);else{mdJobEnd('stem');j.ui.delete(f)}};j.ui.add(f);f()}
+    else if(j.phase==='run'||j.phase==='fin')mdJob('stem',j.kind==='quick'?'Splitting into stems':'Separating with '+sgmLabel(j.kind),j.done/j.n);else{mdJobEnd('stem');j.ui.delete(f)}};j.ui.add(f);f()}
 function sgLevels(bufs){return bufs.map(b=>{let pk=0;for(let ch=0;ch<b.numberOfChannels;ch++){const d=b.getChannelData(ch);for(let k=0;k<d.length;k+=3){const v=Math.abs(d[k]);if(v>pk)pk=v}}return 20*Math.log10(Math.max(pk,1e-6))})}
 /* several clips dropped with "the same for the other files": the read-out says clip 2 of 3 */
 {const f=importFiles;importFiles=async function(files){const n=[...(files||[])].filter(x=>/^audio\//.test(x.type)||/\.(wav|mp3|aif|aiff|flac|m4a|ogg)$/i.test(x.name)).length;SG2.batch=n>1?{n,k:0}:null;try{return await f.apply(this,arguments)}finally{SG2.batch=null}}}
@@ -6194,7 +6196,7 @@ function sgLevels(bufs){return bufs.map(b=>{let pk=0;for(let ch=0;ch<b.numberOfC
    Lane G: SG_HOOKS.pill(key) gives MD1's pill a 96 x 16 strip of the running split (key 'stem'), or null. */
 function sgStrips(host,j,cls){const el=document.createElement('div');el.className=cls||'sgSts';el.innerHTML=j.stems.map(x=>`<div class="sgSs" title="${esc(x.name)}"><canvas></canvas></div>`).join('');host.appendChild(el);
   [...el.querySelectorAll('canvas')].forEach((cv,i)=>sgView(j,cv,i));return el}
-function sgDoneText(j){const n=j.added||0;if(!n)return j.lv&&j.pickNull?'Nothing was changed.':'No stem had sound, so nothing was added.';return j.kind==='quick'?'Done. '+n+' stem track'+(n===1?'':'s')+' added below. The original clip is muted. Quick split is approximate: use it for sketching and remixing.':`Done: ${n} neural stem track${n===1?'':'s'} added below. The original clip is muted.`}
+function sgDoneText(j){const n=j.added||0;if(!n)return j.lv&&j.pickNull?'Nothing was changed.':'No stem had sound, so nothing was added.';return j.kind==='quick'?'Done. '+n+' stem track'+(n===1?'':'s')+' added. They replace the original clip (Undo brings it back). Quick split is approximate: use it for sketching and remixing.':`Done: ${n} neural stem track${n===1?'':'s'} added. They replace the original clip (Undo brings it back).`}
 function sgCard(j){let c=document.getElementById('sgCard');if(c){c.remove()}if(j.nc)ovnDrop(j.nc);mdJobEnd('stem');c=document.createElement('div');c.id='sgCard';c.setAttribute('role','status');c.dataset.al='stem.card';j.card=c;
   c.innerHTML=`<div class="sgCt"><span class="sgCo"></span><b></b></div><div class="sgCs"></div><div class="sgRo sgCr"></div>
    <div class="sgCa"><span></span><button data-al="stem.card.open" data-sg="open" title="Show the split's lanes again">Open</button><button data-al="stem.card.stop" data-sg="stop" title="Stop the split: nothing is changed">Stop</button><button data-al="stem.card.undo" data-sg="undo" hidden title="Take the new stem tracks out again">Undo</button></div>`;
@@ -6210,7 +6212,7 @@ function sgCard(j){let c=document.getElementById('sgCard');if(c){c.remove()}if(j
 function sgCardClose(j){const c=j.card;j.card=null;if(j.nc){try{ovnDrop(j.nc)}catch(e){}j.nc=null}if(c){sgDrop(j,c);c.remove()}clearTimeout(j.cardT)}
 /* the end of a split sent on with Keep working: the card says what was added (Undo), or the toast as before */
 function sgAdded(j){if(!j.card||!j.card.isConnected){toast(sgDoneText(j));return}const c=j.card,n=j.added||0;
-  c.querySelector('b').textContent=n?`${n} stem${n===1?'':'s'} added below “${j.under||j.name}”`:'No stem had sound';c.querySelector('.sgCr').innerHTML=n?'<span class="ph">The original clip is muted.</span>':'<span class="ph">Nothing was added.</span>';
+  c.querySelector('b').textContent=n?`${n} stem${n===1?'':'s'} from “${j.under||j.name}” added`:'No stem had sound';c.querySelector('.sgCr').innerHTML=n?'<span class="ph">They replace the original clip.</span>':'<span class="ph">Nothing was added.</span>';
   c.querySelector('[data-sg=undo]').hidden=!n;c.querySelector('[data-sg=stop]').hidden=true;c.querySelector('[data-sg=open]').hidden=true;mdOrbSet(c.querySelector('.sgCo'),1);clearTimeout(j.cardT);j.cardT=setTimeout(()=>sgCardClose(j),20000)}
 SG_HOOKS.keep=j=>sgCard(j);SG_HOOKS.added=j=>sgAdded(j);
 /* for lane F (OV5's notify) and lane G (MD1's pill) */
@@ -6262,29 +6264,145 @@ onmessage=async e=>{const d=e.data;try{
 let NEUWK=null;
 function neuWorker(){if(!NEUWK)NEUWK=new Worker(URL.createObjectURL(new Blob([NEUW],{type:'application/javascript'})));return NEUWK}
 async function neuTo44(buf){if(buf.sampleRate===44100&&buf.numberOfChannels===2)return[buf.getChannelData(0).slice(),buf.getChannelData(1).slice()];const n=Math.ceil(buf.duration*44100),oc=new OfflineAudioContext(2,n,44100),s=oc.createBufferSource();s.buffer=buf;s.connect(oc.destination);s.start();const r=await oc.startRendering();return[r.getChannelData(0).slice(),r.getChannelData(1).slice()]}
-async function neuSeparate(buf,kind,keep,prog,onCols){const M=NEUM[kind],[L,R]=await neuTo44(buf),w=neuWorker(),cw=onCols?(onCols.cw|0)||512:0;
+async function neuSeparate(buf,kind,keep,prog,onCols){if(NEUM[kind]&&NEUM[kind].fam==='rf')return sgmSeparate(buf,kind,keep,prog,onCols);/* task SGM */const M=NEUM[kind],[L,R]=await neuTo44(buf),w=neuWorker(),cw=onCols?(onCols.cw|0)||512:0;
   const out=await new Promise((res,rej)=>{SG2.neuRej=rej;w.onmessage=e=>{const d=e.data;if(d.t==='dl')prog('dl',d.p,d.mb);else if(d.t==='st')prog(d.m,0);else if(d.t==='p')prog('run',d.p);else if(d.t==='cols'){if(onCols)onCols(d)}else if(d.t==='err'){SG2.neuRej=null;rej(new Error(d.m))}else if(d.t==='done'){SG2.neuRej=null;res(d.out)}};
     w.onerror=e=>{SG2.neuRej=null;rej(new Error(e.message||'the separation worker failed'))};w.postMessage({base:NEUBASE,url:M.url,L,R,ns:M.stems.length,keep,cores:navigator.hardwareConcurrency||4,cw},[L.buffer,R.buffer])});
   ensureCtx();const r=[];for(const O of out){if(!O){r.push(null);continue}const b=ctx.createBuffer(2,O[0].length,44100);b.copyToChannel(O[0],0);b.copyToChannel(O[1],1);r.push(b);await new Promise(q=>setTimeout(q,0))}return r}
-async function neuCached(kind){try{const c=await caches.open('audiolab-models');return!!(await c.match(NEUM[kind].url))}catch(e){return false}}
+async function neuCached(kind){try{const c=await caches.open('audiolab-models'),M=NEUM[kind];if(M.fam==='rf')return!!((await c.match(M.url16))||(await c.match(M.url32)));return!!(await c.match(M.url))}catch(e){return false}}
+/* ===================== more stem models: the model picker (task SGM, 13 Dec 2026, lane R; Ilja: "a drop-down menu ... which one is better at what") =====================
+   Research doc: https://claude.ai/artifact/1EQ3i3dx9QeuxW8r3d8QAC. Ilja picked the whole starter set; Fortuan is open source and not sold.
+   Spectrogram models (BS-RoFormer SW, Mel-Band RoFormer Kim, the aufr33/viperx karaoke Mel-Band) run in their own worker with
+   onnxruntime-web 1.26 on WebGPU (the fp16 file when the GPU has shader-f16, else the fp32 file). Without WebGPU they are not offered:
+   on the CPU (WASM) they run out of memory. The STFT and iSTFT run in the worker (unblend's ONNX contract, github.com/Ryan5453/unblend onnx.md):
+   chunks every 3/4 of the model's segment, triangular weights, the short last chunk widened around its centre (unblend's
+   apply_model with shifts=0; checked against it: SCNet 87-133 dB, STFT 136 dB, iSTFT 160 dB). The lanes get the same {t:'cols'}
+   messages as HTDemucs. Nothing loads, asks the GPU or runs until the Split sheet opens / Split is pressed. */
+const SGM_UB='https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/',SGM_KA='https://huggingface.co/Project42/mel-band-roformer-karaoke-webgpu/resolve/e369d3adb9ee3118159ea7a2842f1d2d9cdc817d/',SGM_ORT='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/';
+Object.assign(NEUM,{
+ vox:{fam:'rf',url16:SGM_UB+'melband_roformer_kim_fp16.onnx',url32:SGM_UB+'melband_roformer_kim_fp32.onnx',mb16:452,mb32:902,stems:['Vocals','Instrumental'],cols:['#ff6bb5','#3ecf8e'],M:{L:352800,nfft:2048,hop:441,win:'hann',norm:false,ns:1,comp:true}},
+ sw6:{fam:'rf',url16:SGM_UB+'bs_roformer_sw_fp16.onnx',url32:SGM_UB+'bs_roformer_sw_fp32.onnx',mb16:335,mb32:668,stems:['Bass','Drums','Other','Vocals','Guitar','Piano'],cols:['#4c8dff','#f5c84c','#3ecf8e','#ff6bb5','#ff9a3c','#b583ff'],M:{L:588800,nfft:2048,hop:512,win:'hann',norm:false,ns:6}},
+ kar:{fam:'rf',url16:SGM_KA+'model_fp16.onnx',url32:SGM_KA+'model.onnx',mb16:439,mb32:876,stems:['Lead vocal','Backing vocals'],cols:['#ff6bb5','#c58cff'],M:{L:352800,nfft:2048,hop:441,win:'hann',norm:false,ns:1,comp:true,pack:'kara'}}});
+for(const k of['vox','sw6','kar']){const M=NEUM[k];M.url=M.url16;M.mb=M.mb16}
+/* the dropdown: [group, [key, label, model, best for]] */
+const SGM_LIST=[['Split a song',[
+  ['n4','Balanced · 4 stems','Demucs v4 by Meta','A solid all-rounder: drums, bass, vocals and the rest.'],
+  ['n6','Balanced · 6 stems','Demucs v4 6s by Meta','Adds guitar and piano. Guitar is usable; piano often has artifacts.'],
+  ['vox','Clean vocals','Mel-Band RoFormer (Kim)','The cleanest acapella and instrumental: for remixes, samples and backing tracks.'],
+  ['sw6','Best quality · 6 stems','BS-RoFormer SW','The cleanest drums and bass, plus guitar and piano. Bigger and slower; fastest with a graphics chip.'],
+  ['quick','Quick (sketch)','Built in','Instant and rough: for finding a loop or an idea. Other instruments leak in.']]],
+ ['Tools',[['kar','Karaoke: lead and backing vocals','Mel-Band RoFormer karaoke (aufr33, viperx)','Splits a vocal into the lead and the backing vocals. Best on a vocal stem.']]]];
+function sgmInfo(k){for(const[,a]of SGM_LIST)for(const r of a)if(r[0]===k)return{k,label:r[1],model:r[2],best:r[3]};return{k,label:k,model:k,best:''}}
+function sgmLabel(k){return k==='quick'?'Quick split':k==='n4'?'HTDemucs 4 stems':k==='n6'?'HTDemucs 6 stems':sgmInfo(k).model}
+let SGM_GPU=null;
+function sgmGpu(){return SGM_GPU||(SGM_GPU=(async()=>{try{if(!navigator.gpu)return null;const a=await navigator.gpu.requestAdapter();return a?{f16:a.features.has('shader-f16')}:null}catch(e){return null}})())}
+/* these models need WebGPU: on the CPU (WASM) onnxruntime-web runs out of its 4 GB memory on them (measured: std::bad_alloc on the first chunk) */
+async function sgmPlan(k){const M=NEUM[k];if(!M||M.fam!=='rf')return M;const g=await sgmGpu(),f16=!!(g&&g.f16);M.ep=g?'webgpu':null;M.url=f16?M.url16:M.url32;M.mb=f16?M.mb16:M.mb32;return M}
+function sgmFFT(n){/* radix-2 complex FFT tables for size n; returns fwd(re,im) in place */
+ const lg=Math.log2(n)|0,rev=new Uint32Array(n),cs=new Float64Array(n/2),sn=new Float64Array(n/2);
+ for(let i=0;i<n;i++){let r=0,x=i;for(let b=0;b<lg;b++){r=(r<<1)|(x&1);x>>=1}rev[i]=r}
+ for(let i=0;i<n/2;i++){cs[i]=Math.cos(2*Math.PI*i/n);sn[i]=-Math.sin(2*Math.PI*i/n)}
+ return(re,im)=>{for(let i=0;i<n;i++){const j=rev[i];if(j>i){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let sz=2;sz<=n;sz<<=1){const h=sz>>1,st=n/sz;for(let s=0;s<n;s+=sz)for(let k=0;k<h;k++){const a=s+k,b=a+h,wr=cs[k*st],wi=sn[k*st],xr=re[b]*wr-im[b]*wi,xi=re[b]*wi+im[b]*wr;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi}}}}
+function sgmSetup(M){/* M: {L (segment samples the graph takes), logical (chunk length before SCNet padding), nfft, hop, win:'hann'|'none', norm:bool} */
+ const N=M.nfft,F=N/2+1,T=1+Math.floor(M.L/M.hop),w=new Float64Array(N);for(let i=0;i<N;i++)w[i]=M.win==='none'?1:.5-.5*Math.cos(2*Math.PI*i/N);
+ const P=N>>1,PL=M.L+2*P,env=new Float64Array(PL);for(let t=0;t<T;t++)for(let i=0;i<N;i++)env[t*M.hop+i]+=w[i]*w[i];
+ return{N,F,T,w,P,env,fft:sgmFFT(N),re:new Float64Array(N),im:new Float64Array(N),pad:new Float64Array(PL),acc:new Float64Array(PL),sc:M.norm?1/Math.sqrt(N):1}}
+/* x: Float32Array(L) one channel -> writes re/im into outR/outI at [off + f*T + t] */
+function sgmStft(S,x,L,outR,outI,off){const{N,F,T,w,P,pad,re,im,fft,sc}=S;
+ for(let i=0;i<L+2*P;i++){let j=i-P;if(L>1){const p=2*(L-1);j=((j%p)+p)%p;if(j>=L)j=p-j}else j=0;pad[i]=x[j]}
+ for(let t=0;t<T;t++){const b=t*S.hop0;for(let i=0;i<N;i++){re[i]=pad[b+i]*w[i];im[i]=0}fft(re,im);for(let f=0;f<F;f++){outR[off+f*T+t]=re[f]*sc;outI[off+f*T+t]=im[f]*sc}}}
+/* inverse of one channel: spec at [off + f*T + t] -> y Float32Array(L) */
+function sgmIstft(S,R,I,off,L,y){const{N,F,T,w,P,re,im,fft,acc,env,sc}=S;acc.fill(0);
+ for(let t=0;t<T;t++){for(let f=0;f<F;f++){re[f]=R[off+f*T+t]/sc;im[f]=-I[off+f*T+t]/sc}im[0]=0;im[F-1]=0;for(let f=1;f<N-F+1;f++){re[N-f]=re[f];im[N-f]=-im[f]}/* irfft ignores the imaginary part of the DC and Nyquist bins, as torch.istft does */
+  fft(re,im);const b=t*S.hop0;for(let i=0;i<N;i++)acc[b+i]+=re[i]/N*w[i]}/* conj -> fft -> conj (real part) = ifft*N */
+ for(let i=0;i<L;i++){const e=env[i+P];y[i]=e>1e-11?acc[i+P]/e:0}}
+/* Separate a whole stereo track. sess.run must take {spec_real, spec_imag} [1,2,F,T] and give out_spec_* [1,S,2,F,T].
+   Mirrors unblend's apply_model with shifts=0: chunks every floor(Lc*0.75), triangular weights, short last chunk widened around its centre.
+   ns: number of graph stems; comp: the graph emits stem 0 only and 'rest' = mix - stem 0. keep[k]: which output stems to build.
+   onChunk(i, nc, outs, wsum, fe) is called after each chunk (fe = samples final so far). Returns outs[k] = [L,R] Float32Array or null. */
+async function sgmSep(M,run,Lch,Rch,keep,onChunk,stopped){
+ const S=sgmSetup(M);S.hop0=M.hop;const total=Lch.length,Lc=M.logical||M.L,padS=M.L-Lc,ST=Math.floor(Lc*.75),nso=M.comp?2:M.ns,F=S.F,T=S.T;
+ const wt=new Float32Array(Lc),half=Lc>>1,pk=Math.max(half,Lc-half);for(let i=0;i<Lc;i++)wt[i]=(i<half?i+1:Lc-i)/pk;
+ const outs=[];for(let k=0;k<nso;k++)outs.push(keep[k]?[new Float32Array(total),new Float32Array(total)]:null);const ws=new Float32Array(total);
+ const xr=new Float32Array(2*F*T),xi=new Float32Array(2*F*T),seg=[new Float32Array(M.L),new Float32Array(M.L)],y=new Float32Array(M.L);
+ const starts=[];for(let s=0;s<total;s+=ST)starts.push(s);if(!starts.length)starts.push(0);
+ for(let ci=0;ci<starts.length;ci++){if(stopped&&stopped())throw Object.assign(new Error('stopped'),{stopped:true});
+  const s0=starts[ci],cl=Math.min(Lc,total-s0),d=Lc-cl,a0=s0-(d>>1);
+  for(let c=0;c<2;c++){const X=c?Rch:Lch,G=seg[c];G.fill(0);for(let i=0;i<Lc;i++){const q=a0+i;G[i]=q>=0&&q<total?X[q]:0}sgmStft(S,G,M.L,xr,xi,c*F*T)}
+  const r=await run(xr,xi,F,T),OR=r[0],OI=r[1];
+  for(let k=0;k<nso;k++){if(!outs[k])continue;
+   for(let c=0;c<2;c++){let Y;if(M.comp&&k===1){sgmIstft(S,OR,OI,c*F*T,M.L,y);const G=seg[c];for(let i=0;i<M.L;i++)y[i]=G[i]-y[i];Y=y}else{sgmIstft(S,OR,OI,(k*2+c)*F*T,M.L,y);Y=y}
+    const D=outs[k][c],o=d>>1;for(let i=0;i<cl;i++)D[s0+i]+=Y[o+i]*wt[i]}}
+  for(let i=0;i<cl;i++)ws[s0+i]+=wt[i];
+  if(onChunk)await onChunk(ci,starts.length,outs,ws,ci===starts.length-1?total:Math.min(total,starts[ci+1]||total),s0+cl)}
+ for(const O of outs){if(!O)continue;for(const D of O)for(let i=0;i<total;i++)D[i]/=Math.max(ws[i],1e-8)}return outs}
+const SGMW=`${sgColsOf.toString()}
+${sgColEnds.toString()}
+${sgmFFT.toString()}
+${sgmSetup.toString()}
+${sgmStft.toString()}
+${sgmIstft.toString()}
+${sgmSep.toString()}
+let ortm=null,sess=null,cur='';
+async function getModel(url){const c=await caches.open('audiolab-models');let r=await c.match(url);if(r){postMessage({t:'st',m:'cached'});return new Uint8Array(await r.arrayBuffer())}
+ const res=await fetch(url);if(!res.ok)throw new Error('model download failed ('+res.status+')');const len=+res.headers.get('content-length')||0,rd=res.body.getReader(),parts=[];let got=0,last=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;const now=Date.now();if(now-last>300){last=now;postMessage({t:'dl',p:len?got/len:0,mb:got/1048576})}}
+ const all=new Uint8Array(got);let o=0;for(const p of parts){all.set(p,o);o+=p.length}parts.length=0;try{await c.put(url,new Response(all))}catch(e){}return all}
+onmessage=async e=>{const d=e.data;try{
+ if(!ortm){importScripts(d.base+'ort.min.js');ortm=self.ort;ortm.env.wasm.wasmPaths=d.base;ortm.env.wasm.numThreads=self.crossOriginIsolated?Math.min(8,d.cores||4):1}
+ if(cur!==d.url+d.ep){if(sess){try{await sess.release()}catch(x){}sess=null;cur=''}let m=await getModel(d.url);postMessage({t:'st',m:'init'});
+  sess=await ortm.InferenceSession.create(m,{executionProviders:[d.ep],graphOptimizationLevel:'all'});m=null;cur=d.url+d.ep}
+ const M=d.M,F=M.nfft/2+1,T=1+Math.floor(M.L/M.hop),n=F*T,keep=d.keep,cw=d.cw|0,total=d.L.length,KS=keep.map((k,j)=>k?j:-1).filter(j=>j>=0);
+ const run=M.pack==='kara'?async(xr,xi)=>{/* the karaoke file: input [1,T,4F] frames-major, (2f+ch)*2+re/im; output one complex mask [1,1,2F,T,2] for the lead */
+   const inp=new Float32Array(4*n);for(let c=0;c<2;c++)for(let f=0;f<F;f++)for(let t=0;t<T;t++){const s=c*n+f*T+t,o=t*4*F+(2*f+c)*2;inp[o]=xr[s];inp[o+1]=xi[s]}
+   const r=await sess.run({[sess.inputNames[0]]:new ortm.Tensor('float32',inp,[1,T,4*F])}),mk=r[sess.outputNames[0]].data,OR=new Float32Array(2*n),OI=new Float32Array(2*n);
+   for(let c=0;c<2;c++)for(let f=0;f<F;f++)for(let t=0;t<T;t++){const s=c*n+f*T+t,q=((2*f+c)*T+t)*2,a=xr[s],b=xi[s],p=mk[q],v=mk[q+1];OR[s]=a*p-b*v;OI[s]=a*v+b*p}return[OR,OI]}
+  :async(xr,xi)=>{const r=await sess.run({spec_real:new ortm.Tensor('float32',xr,[1,2,F,T]),spec_imag:new ortm.Tensor('float32',xi,[1,2,F,T])});return[r.out_spec_real.data,r.out_spec_imag.data]};
+ postMessage({t:'st',m:'run'});let fc=0,fe0=0;
+ const outs=await sgmSep(M,run,d.L,d.R,keep,(i,nc,O,ws,fe,pe)=>{if(cw){const E=sgColEnds(total,cw,fc,fe,pe),k=E[1]-fc,cols=new Uint8Array(KS.length*96*Math.max(0,k));
+   if(k>0)KS.forEach((s,j)=>{const A=O[s][0],B=O[s][1];sgColsOf(q=>(A[q]+B[q])*.5/Math.max(ws[q],1e-8),total,44100,cw,fc,E[1],cols,j*96*k,k)});
+   postMessage({t:'cols',i,n:nc,s0:fe0,s1:fe,pe,fin:[fc,E[0]],prov:[E[0],E[1]],rows:96,ns:KS.length,cw,cols},[cols.buffer]);fc=E[0];fe0=fe}postMessage({t:'p',p:(i+1)/nc})});
+ const tr=[];for(const O of outs){if(!O)continue;for(const D of O)tr.push(D.buffer)}postMessage({t:'done',out:outs},tr)}catch(err){postMessage({t:'err',m:String(err&&err.message||err)})}};`;
+let SGMWK=null;
+function sgmWorker(){if(!SGMWK)SGMWK=new Worker(URL.createObjectURL(new Blob([SGMW],{type:'application/javascript'})));return SGMWK}
+async function sgmSeparate(buf,kind,keep,prog,onCols){const M=await sgmPlan(kind);if(!M.ep)throw new Error(sgmInfo(kind).label+' needs a graphics chip with WebGPU, and none was found here');const [L,R]=await neuTo44(buf),w=sgmWorker(),cw=onCols?(onCols.cw|0)||512:0;
+  const out=await new Promise((res,rej)=>{SG2.neuRej=rej;w.onmessage=e=>{const d=e.data;if(d.t==='dl')prog('dl',d.p,d.mb);else if(d.t==='st')prog(d.m,0);else if(d.t==='p')prog('run',d.p);else if(d.t==='cols'){if(onCols)onCols(d)}else if(d.t==='err'){SG2.neuRej=null;rej(new Error(d.m))}else if(d.t==='done'){SG2.neuRej=null;res(d.out)}};
+    w.onerror=e=>{SG2.neuRej=null;rej(new Error(e.message||'the separation worker failed'))};w.postMessage({base:SGM_ORT,url:M.url,ep:M.ep,M:M.M,L,R,keep,cores:navigator.hardwareConcurrency||4,cw},[L.buffer,R.buffer])});
+  ensureCtx();const r=[];for(const O of out){if(!O){r.push(null);continue}const b=ctx.createBuffer(2,O[0].length,44100);b.copyToChannel(O[0],0);b.copyToChannel(O[1],1);r.push(b);await new Promise(q=>setTimeout(q,0))}return r}
+/* listening before adding (Ilja 13 Dec 19:44: "you should be able to play each individual one"): one stem (or the mix) at a time through
+   the preview bus; a click on a lane plays from there. No timer or loop: the playhead is one CSS transform transition. */
+let SGM_PV=null;
+function sgmStop(){const p=SGM_PV;SGM_PV=null;if(!p)return;try{p.s.onended=null;p.s.stop()}catch(e){}if(p.b){p.b.textContent='▶';p.b.classList.remove('on')}if(p.row)p.row.classList.remove('sgmOn');if(p.ph){p.ph.style.transition='none';p.ph.hidden=true}}
+function sgmPlay(j,i,at,el){const same=SGM_PV&&SGM_PV.j===j&&SGM_PV.i===i&&at==null;sgmStop();if(same)return;const buf=i<0?j.src:j.bufs&&j.bufs[i];if(!buf||!el)return;
+  ensureCtx();ctx.resume();const dur=buf.duration,t0=Math.max(0,Math.min(dur-.01,at||0)),s=ctx.createBufferSource();s.buffer=buf;s.connect(prevIn);s.start(0,t0);
+  const row=el.querySelector(i<0?'.sgLn.mix':`.sgLn[data-s="${i}"]`),b=row&&row.querySelector('.sgmPb'),ph=el.querySelector('.sgmPh');
+  SGM_PV={s,j,i,b,row,ph};s.onended=()=>{if(SGM_PV&&SGM_PV.s===s)sgmStop()};if(b){b.textContent='■';b.classList.add('on')}if(row)row.classList.add('sgmOn');
+  if(ph){ph.hidden=false;ph.style.transition='none';ph.style.transform=`translateX(${t0/dur*100}%)`;void ph.offsetWidth;ph.style.transition=sgReduce()?'none':`transform ${dur-t0}s linear`;ph.style.transform=sgReduce()?`translateX(${t0/dur*100}%)`:'translateX(100%)'}}
+function sgmListen(m,j){const el=m.querySelector('.sgL');if(!el||el.querySelector('.sgmPb'))return;if(!el.querySelector('.sgmPh')){const w=document.createElement('div');w.className='sgmPw';w.innerHTML='<div class="sgmPh" hidden></div>';el.querySelector('.sgOv').appendChild(w)}
+  el.querySelectorAll('.sgLn').forEach(r=>{const i=r.classList.contains('mix')?-1:+r.dataset.s,nm=r.querySelector('.sgNm'),b=document.createElement('button');b.className='sgmPb';b.textContent='▶';b.dataset.al='stem.lane.play';
+    const who=i<0?'the original mix':j.stems[i].name;b.title='Listen to '+who+' (click a lane to play from there)';b.setAttribute('aria-label','Listen to '+who);b.onclick=e=>{e.stopPropagation();sgmPlay(j,i,null,el)};nm.prepend(b);
+    const cv=r.querySelector('.sgCv');cv.classList.add('sgmSeek');cv.addEventListener('click',e=>{if(e.target.closest('input'))return;const buf=i<0?j.src:j.bufs&&j.bufs[i],w=e.target.clientWidth||cv.clientWidth;if(!buf||!w)return;sgmPlay(j,i,e.offsetX/w*buf.duration,el)})})}
 function stemAsk(name){return new Promise(res=>{let m=document.getElementById('stq');if(m)m.remove();m=document.createElement('div');m.id='stq';m.className='modal';
   const D=[['bass','Bass cutoff','Hz',60,300,140,'Everything below this goes to the bass.'],['vlo','Voice low edge','Hz',80,500,140,'Lowest frequency the voice stem may take.'],['vhi','Voice high edge','Hz',3000,16000,9000,'Highest frequency the voice stem may take.'],['focus','Voice focus','',.5,3,1.5,'Higher = only sounds dead centre count as voice.'],['smooth','Drum / tone split','',4,16,8,'Higher = drums are cleaner but softer, tones are steadier.']];
-  m.innerHTML=`<div class="sheet" role="dialog" aria-label="Split into stems" style="width:min(520px,94vw)"><div class="sh"><b>Split “${esc(name)}” into stems</b></div><div class="impb"><div class="stEng">${[['n4','🧠 Neural · 4 stems','HTDemucs v4 by Meta. Best quality. Downloads 166 MB once, then works offline. Takes a while on long songs.'],['n6','🧠 Neural · 6 stems','Adds guitar and piano. Downloads 136 MB once.'],['quick','⚡ Quick split','Instant, built in. Approximate: good for sketching.']].map(([k,l,d],i)=>`<label class="stE"><input type="radio" name="steng" value="${k}"${i?'':' checked'}><b>${l}</b><span>${d}</span><em data-cache="${k}"></em></label>`).join('')}</div><div class="stQ" hidden>${D.map(([k,l,u,a,b,v,h])=>`<label class="stR"><span>${l}</span><input type="range" data-k="${k}" min="${a}" max="${b}" step="${b-a>50?1:.1}" value="${v}"><output>${v}${u?' '+u:''}</output><small>${h}</small></label>`).join('')}
+  m.innerHTML=`<div class="sheet" role="dialog" aria-label="Split into stems" style="width:min(520px,94vw)"><div class="sh"><b>Split “${esc(name)}” into stems</b></div><div class="impb"><div class="stEng sgmPick"><label class="sgmL"><span>Model</span><select name="steng" data-al="stem.model" title="Which model splits the audio">${SGM_LIST.map(([g,a])=>`<optgroup label="${g}">${a.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select></label><div class="sgmD"><b></b><span></span><em></em></div></div><div class="stQ" hidden>${D.map(([k,l,u,a,b,v,h])=>`<label class="stR"><span>${l}</span><input type="range" data-k="${k}" min="${a}" max="${b}" step="${b-a>50?1:.1}" value="${v}"><output>${v}${u?' '+u:''}</output><small>${h}</small></label>`).join('')}
    </div><div class="stC"></div></div>
    <div class="sf"><button id="stReset">Reset</button><span></span><button id="stNo">Cancel</button><button id="stGo" class="pri">Split</button></div></div>`;
   document.body.appendChild(m);const rs=[...m.querySelectorAll('input[type=range]')];
-  const eng=()=>m.querySelector('[name=steng]:checked').value,names=k=>k==='quick'?['Drums','Bass','Vocals','Other']:NEUM[k].stems,drawC=()=>{const k=eng();m.querySelector('.stQ').hidden=k!=='quick';m.querySelector('.stC').innerHTML=names(k).map((n,i)=>`<label class="chk"><input type="checkbox" data-s="${i}" checked> ${n}</label>`).join('')};
-  m.addEventListener('change',e=>{if(e.target.name==='steng')drawC()});drawC();for(const k of['n4','n6'])neuCached(k).then(c=>{const el=m.querySelector(`[data-cache="${k}"]`);if(el&&c)el.textContent='downloaded'});
+  const sel=m.querySelector('[name=steng]');if(UI.sgEng&&NEUM[UI.sgEng]||UI.sgEng==='quick')sel.value=UI.sgEng;const eng=()=>sel.value,names=k=>k==='quick'?['Drums','Bass','Vocals','Other']:NEUM[k].stems,drawC=()=>{const k=eng();m.querySelector('.stQ').hidden=k!=='quick';m.querySelector('.stC').innerHTML=names(k).map((n,i)=>`<label class="chk"><input type="checkbox" data-s="${i}" checked> ${n}</label>`).join('')};
+  const drawD=async()=>{const k=eng(),I=sgmInfo(k),D=m.querySelector('.sgmD');if(!D)return;D.querySelector('b').textContent=I.model;D.querySelector('span').textContent=I.best;const em=D.querySelector('em');em.textContent='';const go=m.querySelector('#stGo');if(!go)return;if(k==='quick'){em.textContent='Built in, no download.';go.disabled=false;return}
+    const M=await sgmPlan(k),c=await neuCached(k);if(eng()!==k||!m.querySelector('#stGo'))return;go.disabled=false;if(M.fam==='rf'&&!M.ep){em.textContent='Needs a graphics chip with WebGPU, and none was found here. Pick a Balanced model instead.';go.disabled=true;return}
+    em.textContent=(c?'Downloaded: works offline.':'Downloads '+M.mb+' MB once, then works offline.')+(M.ep==='webgpu'?' Runs on the graphics chip.':'')};/* task SGM */
+  m.addEventListener('change',e=>{if(e.target.name==='steng'){drawC();drawD()}});drawC();drawD();
   const upd=()=>rs.forEach(r=>{const d=D.find(x=>x[0]===r.dataset.k);r.nextElementSibling.textContent=r.value+(d[2]?' '+d[2]:'')});rs.forEach(r=>r.oninput=upd);
   $('#stReset',m).onclick=()=>{rs.forEach(r=>r.value=D.find(x=>x[0]===r.dataset.k)[5]);upd()};
   const done=v=>{if(m.dataset.sg)return;m.remove();res(v)};$('#stNo',m).onclick=()=>done(null);m.addEventListener('pointerdown',e=>{if(e.target===m)done(null)});
-  $('#stGo',m).onclick=()=>{const P={engine:eng()};rs.forEach(r=>P[r.dataset.k]=+r.value);P.keep=[...m.querySelectorAll('[data-s]')].map(c=>c.checked);if(!P.keep.some(Boolean))return toast('Pick at least one stem.');m.dataset.sg='1';P.m=m;res(P)}})}/* task SG2-2: the sheet stays, stemsFor turns it into the lanes */
+  $('#stGo',m).onclick=()=>{const P={engine:eng()};UI.sgEng=P.engine;saveUI();rs.forEach(r=>P[r.dataset.k]=+r.value);P.keep=[...m.querySelectorAll('[data-s]')].map(c=>c.checked);if(!P.keep.some(Boolean))return toast('Pick at least one stem.');m.dataset.sg='1';P.m=m;res(P)}})}/* task SG2-2: the sheet stays, stemsFor turns it into the lanes */
 /* task SG2-2: the split fills the lanes of the Split sheet (sgSheet); Keep working sends it on in the background; Add N tracks adds the ticked stems */
 async function stemsFor(t,c){if(!BUFS.has(c.buf)){toast('The audio for this clip is not loaded.');return}
   if([...SG2.jobs].some(j=>j.phase!=='done')){toast('A stem split is already running. Wait for it, or stop it first.');return}
   ensureCtx();const src=BUFS.get(c.buf).buf,names0=['Drums','Bass','Vocals','Other'],cols0=['#f5c84c','#4c8dff','#ff6bb5','#3ecf8e'],of=SG2.batch&&IMPCH&&IMPCH.all?{i:++SG2.batch.k,n:SG2.batch.n}:null;
   const PS=await stemAsk(c.name||t.name);if(!PS)return;let m=PS.m,j,bufs;delete PS.m;
-  for(;;){const q=PS.engine==='quick',M=q?null:NEUM[PS.engine],names=q?names0:M.stems,cols=q?cols0:M.cols;
+  for(;;){const q=PS.engine==='quick',M=q?null:NEUM[PS.engine],names=q?names0:M.stems,cols=q?cols0:M.cols;if(!q&&M.fam==='rf')await sgmPlan(PS.engine);
     j=sgJob({kind:PS.engine,name:c.name||t.name,of,len:src.length,sr:src.sampleRate,stems:names.map((n,i)=>({name:n,col:cols[i],k:i})).filter((x,i)=>PS.keep[i])});
     if(m&&m.isConnected)sgSheet(m,j);else{sgSetCw(j,880);sgKeep(j)}
     sgMixCols(src,j.cw).then(x=>{j.mix=x;sgDrop(j);for(const v of j.views)if(v.si<0)sgPaint(j,v,0,j.cw)}).catch(()=>{});
@@ -6295,14 +6413,16 @@ async function stemsFor(t,c){if(!BUFS.has(c.buf)){toast('The audio for this clip
       if(!q){const ok=await askChoice('The neural split could not run',`${e&&e.message||e}. This needs an internet connection the first time (the model and the engine come from Hugging Face and jsDelivr). Use the quick split instead?`,[{label:'Cancel',v:null},{label:'Quick split',v:1,cls:'pri'}]);
         if(ok){PS.engine='quick';PS.keep=[true,true,true,true];Object.assign(PS,{bass:140,vlo:140,vhi:9000,focus:1.5,smooth:8});m=j.sheet;if(m)sgDrop(j,m);continue}if(j.sheet)j.sheet.remove();return}
       if(sh)sh.remove();toast('Could not split this audio: '+(e&&e.message||e));return}}
-  const got=j.stems.map(x=>bufs[x.k]);j.bufs=got;j.lv=sgLevels(got);j.on=j.lv.map(d=>d>-60);const pr=new Promise(r=>j.pick=r);sgEnd(j,'done');
+  const got=j.stems.map(x=>bufs[x.k]);j.bufs=got;j.src=src;j.lv=sgLevels(got);j.on=j.lv.map(d=>d>-60);const pr=new Promise(r=>j.pick=r);sgEnd(j,'done');
   const pick=j.bg?j.on.map((v,i)=>v?i:-1).filter(i=>i>=0):await pr;j.pick=null;SG2.jobs.delete(j);
-  if(j.sheet){sgDrop(j,j.sheet);j.sheet.remove();j.sheet=null}
+  sgmStop();if(j.sheet){sgDrop(j,j.sheet);j.sheet.remove();j.sheet=null}
   if(!pick||!pick.length){j.added=0;j.pickNull=!pick;if(SG_HOOKS.added)SG_HOOKS.added(j);else toast(pick?'No stem had sound, so nothing was added.':'Nothing was changed.');return}
   pushUndo();j.undo=UNDO[UNDO.length-1];const at=S.tracks.indexOf(t)+1;
-  pick.forEach((li,n)=>{const x=j.stems[li],b=got[li],id=addBuf(b),nt=mkTrack('audio',null,t.name+' · '+x.name,x.col);S.tracks.splice(at+n,0,nt);nt.clips.push(mkClip({start:c.start,len:c.len,off:c.off,name:c.name+' ('+x.name.toLowerCase()+')',buf:id,dur:b.duration,gain:c.gain||0,fi:c.fi||0,fo:c.fo||0}))});
-  c.mute=true;changed(true);j.added=pick.length;j.under=t.name;
-  if(SG_HOOKS.added)SG_HOOKS.added(j);else toast(j.kind==='quick'?'Done. '+pick.length+' stem track'+(pick.length===1?'':'s')+' added below. The original clip is muted. Quick split is approximate: use it for sketching and remixing.':`Done: ${pick.length} neural stem track${pick.length===1?'':'s'} added below. The original clip is muted.`)}
+  pick.forEach((li,n)=>{const x=j.stems[li],b=got[li],id=addBuf(b),nt=mkTrack('audio',null,t.name+' · '+x.name,x.col);if(t.grp)nt.grp=t.grp;S.tracks.splice(at+n,0,nt);nt.clips.push(mkClip({start:c.start,len:c.len,off:c.off,name:c.name+' ('+x.name.toLowerCase()+')',buf:id,dur:b.duration,gain:c.gain||0,fi:c.fi||0,fo:c.fo||0}))});
+  /* task SGM (Ilja 13 Dec 19:47): the stems replace the original clip; its track goes too when nothing else is on it (one undo step) */
+  t.clips=t.clips.filter(x=>x!==c);if(!t.clips.length&&t.kind==='audio'){S.tracks=S.tracks.filter(x=>x!==t);if(PR.tid===t.id)closePR();if(selT===t.id)selT=S.tracks[at-1]?S.tracks[at-1].id:null}
+  changed(true);j.added=pick.length;j.under=t.name;
+  if(SG_HOOKS.added)SG_HOOKS.added(j);else toast(j.kind==='quick'?'Done. '+pick.length+' stem track'+(pick.length===1?'':'s')+' added. They replace the original clip (Undo brings it back). Quick split is approximate: use it for sketching and remixing.':`Done: ${pick.length} neural stem track${pick.length===1?'':'s'} added. They replace the original clip (Undo brings it back).`)}
 /* tempo guess from onset autocorrelation */
 function guessBpm(buf){try{const sr=buf.sampleRate,x=buf.getChannelData(0),hop=Math.round(sr/100),n=Math.min(Math.floor(x.length/hop),6000),env=new Float32Array(n);let prev=0;for(let i=0;i<n;i++){let e=0;for(let j=0;j<hop;j+=2)e+=Math.abs(x[i*hop+j]||0);const d=e-prev;prev=e;env[i]=d>0?d:0}
     let best=0,bl=0;const sc=[];for(let bpm=70;bpm<=190;bpm+=.5){const lag=6000/bpm;let s=0;for(let m=1;m<=4;m++){const L=lag*m,i0=Math.floor(L),fr=L-i0;for(let i=0;i+i0+1<n;i++)s+=env[i]*(env[i+i0]*(1-fr)+env[i+i0+1]*fr)}sc.push([bpm,s]);if(s>best){best=s;bl=bpm}}
@@ -9097,7 +9217,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.341',BUILD='13 December 2026';
+const VERSION='1.342',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}

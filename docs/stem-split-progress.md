@@ -107,3 +107,17 @@ The pick page is measured and live. In every layout the lanes fill at the true p
 - 28 Nov 16:18 UTC: **SG2-4 released**, v0.311: Audio to MIDI shows the lanes, then the listen rows. Test `tools/ui-tests/taskSG2_4.py`.
 
 **stem split lanes complete**: G1, S1, P1 and F1 are in the app (v0.311).
+
+## Model picker (task SGM, 13 December 2026, v1.342)
+
+Ilja (13 Dec, 19:31 Brussels) picked the whole starter set from the research doc (https://claude.ai/artifact/1EQ3i3dx9QeuxW8r3d8QAC). Fortuan is open source and not sold, so weights with unclear or research-only terms are fine as long as they are downloaded at run time, not bundled.
+
+- **The dropdown** (`SGM_LIST`, `stemAsk`): Split a song: Balanced 4 (`n4`, HTDemucs), Balanced 6 (`n6`), Clean vocals (`vox`, Mel-Band RoFormer Kim, MIT), Best quality 6 (`sw6`, BS-RoFormer SW), Quick; Tools: Karaoke (`kar`, aufr33/viperx Mel-Band karaoke, Project42's WebGPU export, MIT). Each shows the model, a best-for line and the download size. The last pick is `UI.sgEng`.
+- **Spectrogram models** (`fam:'rf'` in `NEUM`) run in their own worker (`SGMW`, `sgmSeparate`) on onnxruntime-web 1.26 with WebGPU: the fp16 file when the adapter has `shader-f16`, else fp32. Files are unblend's ONNX exports (Ryan5453/unblend, pinned revision): the graph is the network only, the STFT/iSTFT run in the worker (`sgmStft`, `sgmIstft`), chunks every 3/4 segment with triangular weights and the short last chunk widened around its centre (`sgmSep`, unblend `apply_model` with shifts=0).
+- **No CPU fallback for them**: on WASM onnxruntime-web runs out of memory (std::bad_alloc on the first chunk, BS-RoFormer SW fp32 and SCNet XL). Without WebGPU the sheet says so and Split is off for those choices. Electron 45 has WebGPU on Mac and Windows.
+- **Checked** (`tools/edits/sgm/`): JS STFT vs torch.stft 136 dB, iSTFT 160 dB; whole pipeline vs a torch reference on SCNet XL 87-133 dB; the app's worker source run in Node (onnxruntime-node standing in for WebGPU) gives the same stems as the reference code. BS-RoFormer SW reacts strongly to 1e-7 input differences on near-empty stems (same graph, same feed = identical; torch vs JS STFT input = 7-40 dB on a synthetic clip), which is the model, not the code. WebGPU itself was not run here (no GPU): first real run is on Ilja's Mac.
+- **Speed** (4-core Xeon, onnxruntime CPU, not WebGPU): BS-RoFormer SW fp32 23 s per 13.4 s segment; Mel-Band fp16 on the CPU is extremely slow (fp16 maths), so it is WebGPU only.
+- **Listening** (`sgmListen`, `sgmPlay`, `sgmStop`): when the split is done every lane and the mix get a play button (one at a time through `prevIn`, again = stop) and a click on a lane plays from there; the playhead is one CSS transform transition.
+- **Replace the original** (Ilja 13 Dec 19:47): Add removes the original clip, and its track when nothing else is on it, in the same undo step. New stem tracks keep the clip's group.
+- **Not done**: De-reverb (only GPL checkpoints exist, no browser file; needs our own export and a place to host it) and Drum parts (the open ONNX files use Demucs framing whose input/normalisation contract could not be checked). A native onnxruntime-node path (CoreML/DirectML, no 4 GB limit) would also allow CPU-only computers.
+- Test: `tools/ui-tests/taskSGM.py` (stand-in engine for the worker, 17 checks).
