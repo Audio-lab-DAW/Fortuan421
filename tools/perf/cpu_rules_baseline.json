@@ -7,7 +7,7 @@
   "ResizeObserver": 59,
   "getComputedStyle": 108,
   "getBoundingClientRect": 487,
-  "box-shadow": 655,
+  "box-shadow": 656,
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 32,
@@ -208,6 +208,13 @@
    "diff": {
     "requestAnimationFrame": 2,
     "getBoundingClientRect": 2
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "task GNX: the rebuilt Generate window keeps the old window's one shadow; only one of the two styles is ever added",
+   "diff": {
+    "box-shadow": 1
    }
   }
  ]
