@@ -56,8 +56,11 @@ with sync_playwright() as p:
   if shot: pg.screenshot(path=shot+'-bar.png',clip={'x':0,'y':max(0,sy(G['y'])-60),'width':1500,'height':(G['h']+150)*z})
   pg.mouse.move(sx(xb(r['og']+6)),mid);pg.wait_for_timeout(200)
   T="(()=>{for(let i=0;i<5;i++)drawArr(false);const t0=performance.now();for(let i=0;i<30;i++)drawArr(false);return (performance.now()-t0)/30})()"
-  quiet=ev(T);ev("UI.wqX=false;dirty=true");pg.wait_for_timeout(400);old=ev(T);bs4=json.loads(ev(BAR))
-  print('frame ms quiet',round(quiet,2),'old look',round(old,2));ck('a frame costs no more than the old look',quiet<=old*1.1+.3)
+  qs=[];os_=[]
+  for k in range(5):
+    ev("UI.wqX=true;dirty=true");pg.wait_for_timeout(150);qs.append(ev(T));ev("UI.wqX=false;dirty=true");pg.wait_for_timeout(150);os_.append(ev(T))
+  pg.wait_for_timeout(300);quiet=sorted(qs)[2];old=sorted(os_)[2];print('rounds quiet',[round(x,2) for x in qs],'old',[round(x,2) for x in os_]);bs4=json.loads(ev(BAR))
+  print('frame ms quiet',round(quiet,2),'old look',round(old,2));ck('a frame costs no more than the old look (median of 5 alternating rounds)',quiet<=old*1.1+.3)
   ck('UI.wqX=false brings the old bar back',not bs4['wq'] and bs4['sum']=='')
   if shot: pg.screenshot(path=shot+'-old.png',clip={'x':0,'y':max(0,sy(G['y'])-60),'width':1500,'height':(G['h']+150)*z})
   ev("UI.wqX=true;dirty=true");pg.wait_for_timeout(300)
