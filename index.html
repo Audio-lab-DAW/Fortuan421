@@ -9217,7 +9217,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.352',BUILD='13 December 2026';
+const VERSION='1.353',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -67826,7 +67826,7 @@ addEventListener('click',e=>{const b=WZ.bar;if(!b||!WZ.on)return;if(e.target&&e.
 {const st=document.createElement('style');st.textContent='#wzBar.wq{opacity:.8;transition:opacity .12s;gap:4px}#wzBar.wq:hover,#wzBar.wq.wqo{opacity:1}#wzBar.wq .wqs{padding:3px 10px;color:#aab3c8;cursor:default;font-weight:500}#wzBar.wq .wqm{display:none;position:absolute;left:50%;top:100%;transform:translateX(-50%);padding-top:5px}#wzBar.wq:hover .wqm,#wzBar.wq.wqo .wqm{display:block}#wzBar.wq.wqu .wqm{top:auto;bottom:100%;padding-top:0;padding-bottom:5px}#wzBar.wq .wqr{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:16px;background:rgba(26,31,48,.96);border:1px solid rgba(255,255,255,.12)}#wzBar.wq button.on{color:#cfd6e6;background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.08);font-weight:500}#wzBar.wq button[data-wz=apply]{color:#8d97ad}#wzBar.wq button[data-wz=apply].wqd{color:#10121a;background:#ffd35a;border-color:#ffd35a;font-weight:700}';document.head.appendChild(st)}
 window.WQ_HOOKS={state:()=>({near:WQ.near,zone:WQ.zone,gb:WQ.gb,dirty:WQ.dy,on:wqOk()})};
 /* ===== end task WQ ===== */
-/* v1.352 (task WG, Ilja 13 Dec 2026, 20:09 + 20:28: "Stay linked until Unlink"): warp several audio clips together, like Logic's phase-locked groups.
+/* v1.353 (task WG, Ilja 13 Dec 2026, 20:09 + 20:28: "Stay linked until Unlink"): warp several audio clips together, like Logic's phase-locked groups.
    Pick several audio clips and press W (or Warp in the clip menu); in the warp view ⌘/Ctrl-click another clip adds it (or takes it out), a plain click still
    switches. The clips share ONE set of markers in song time: the clip that is open is edited as always, and every other clip of the group gets the same
    markers, mapped through its own place in the recording (c.wg.o = where its source sits against the others, measured once from the unwarped clips),
