@@ -8950,7 +8950,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.258',BUILD='13 December 2026';
+const VERSION='1.260',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -62251,6 +62251,7 @@ function tlGrpMap(){const M=new Map();for(const t of S.tracks)for(const c of t.c
 addEventListener('contextmenu',e=>{if(e.target!==arr||(typeof RS!=='undefined'&&RS&&!RS.fake)||performance.now()-RSEND<450)return;const{x,y}=arrPt(e),H=tlDotAt(x,y);if(!H)return;
   const add=e.shiftKey||e.metaKey||e.ctrlKey;if(!add){/* several dots selected: right-click one of them for the shape menu of all their segments (Ilja, 11 Dec) */const SS=H.id?(uvAInSel(H.id)?PSEL.set:null):TL.sel;if(SS&&SS.size>1&&SS.has(H.q)){const last=H.pts[H.pts.length-1],a=H.pts.find(q=>SS.has(q)&&q!==last);if(a){e.preventDefault();e.stopImmediatePropagation();tlShapeMenu(e.clientX,e.clientY,{id:H.id,LA:H.LA,pts:H.pts,a,c:H.c});return}}}
   e.preventDefault();e.stopImmediatePropagation();
+  if(!add){/* task RCD (Ilja, 13 Dec): a plain right-click on a dot removes it at once, no menu; one undo step; Shift/Cmd/Ctrl-right-click still toggles the selection */const ix=H.pts.indexOf(H.q);if(ix>=0){pushUndo();H.pts.splice(ix,1);PSEL.set.delete(H.q);TL.sel.delete(H.q);dirty=true;changed(false)}return}
   if(H.id){TL.sel=new Set();if(!uvAInSel(H.id)||!add){PSEL.id=H.id;PSEL.ids=null;if(!add||!uvAInSel(H.id))PSEL.set=new Set()}if(add&&PSEL.set.has(H.q))PSEL.set.delete(H.q);else PSEL.set.add(H.q)}
   else{if(PSEL.set.size)PSEL.set=new Set();if(!add)TL.sel=new Set();if(add&&TL.sel.size){const GM=tlGrpMap(),g=GM.get(H.q);if([...TL.sel].some(q=>GM.get(q)!==g))TL.sel=new Set()}if(add&&TL.sel.has(H.q))TL.sel.delete(H.q);else TL.sel.add(H.q)}
   dirty=true;try{uvATouch(H.LA.k,H.LA.t)}catch(er){}},true);
