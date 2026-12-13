@@ -13,7 +13,7 @@ with sync_playwright() as p:
   b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
   pg=b.new_context(service_workers='block',viewport={'width':1600,'height':900}).new_page();pg.on('pageerror',lambda e:errs.append(str(e)[:300]))
   pg.goto('http://localhost:8813/index.html');pg.wait_for_timeout(7000);ev=lambda c:pg.evaluate("c=>__E(c)",c)
-  ev("""(()=>{S.tracks.length=0;V.y=0;V.x=0;V.ppb=40;UI.amf=false;/* task AMF: arrangement window */ UI.follow=false;UI.mapH=140;applyMapH();
+  ev("""(()=>{S.tracks.length=0;V.y=0;V.x=0;V.ppb=40;UI.follow=false;UI.mapH=140;applyMapH();
    const t=mkTrack('inst',Object.keys(PRESETS)[0]);S.tracks.push(t);const id='t:'+t.id+':vol';S.pauto={};S.pauto[id]=[{b:0,v:.2},{b:4,v:.9,c:.6},{b:8,v:.3},{b:8,v:.8},{b:16,v:.1}];
    const c=aiPutClip(t,0,12,'y',[{p:60,s:0,l:1,v:100}]);c.env.cut=[{b:0,v:.1},{b:6,v:.9},{b:12,v:.2}];c.start=20;
    t.lanes=['p:'+id,'cut'];renderHeaders();layoutRows();dirty=true;changed(false);lfMvVis()})()""")
