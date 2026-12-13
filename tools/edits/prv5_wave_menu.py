@@ -59,4 +59,6 @@ s=s[:i]+r"""function prvWaveBehind(g,c,t,w,gh){prvWaveTick(t,c);if(!PRVW.cur||(P
   g.fill();g.restore()}
 function prvWaveIn(g,x,y,nw){if(PR.rh<8||nw<4)return;/* task PRV 5: loudness bars rising from the note's bottom, linear, so loud and soft read clearly */
   const bot=y+PR.rh-2,A=PR.rh-4,x0=Math.max(KEYW,Math.ceil(x+1)),x1=x+nw-1;g.fillStyle='rgba(0,0,0,.42)';g.beginPath();for(let xx=x0;xx<x1;xx++){const a=prvPk(xx,xx+1,PRVW.pkL)*A;if(a>.5)g.rect(xx,bot-a,1,a)}g.fill()}"""+s[j:]
+# Live mode (PR 455): orxLite() already reads body.lvmL / fxmin; redraw when the LIVE button flips it
+rep("function prvUI(gh){prvBtns(gh);","addEventListener('lvmchange',()=>{if(PR.open)dirty=true});\nfunction prvUI(gh){prvBtns(gh);")
 open(p,'w',encoding='utf-8').write(s);print('ok')
