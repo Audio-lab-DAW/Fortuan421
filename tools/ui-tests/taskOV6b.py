@@ -4,7 +4,7 @@
 """Task OV6b (lane F, overlays, pick T3 — tooltip texts for unlabelled controls & name+value fallback):
    - OV_TIPS table (34 entries) & TIPS merge:
      * All 34 OV_TIPS keys exist, merge into TIPS with matching values, end with
-       :not([data-tip]), and use Fortuan 4:2:1 branding (no stale AudioLab text).
+       :not([data-tip]), and use Fortuan branding (no stale AudioLab text).
      * :not([data-tip]) yields to a control's own data-tip or title and restores
        the OV_TIPS fallback when data-tip is removed.
    - Main window & floating window OV_TIPS controls:
@@ -221,13 +221,13 @@ with sync_playwright() as p:
           const allGuarded = keys.every(k => k.endsWith(':not([data-tip])'));
           const staleBrand = keys.filter(k => /audiolab/i.test(String(OV_TIPS[k])));
           const fortuanHits = ['#genTour:not([data-tip])', '#phRst:not([data-tip])', '#ifdProfSel:not([data-tip])']
-            .every(k => String(OV_TIPS[k] || '').includes('Fortuan 4:2:1'));
+            .every(k => String(OV_TIPS[k] || '').includes('Fortuan'));
           return { n: keys.length, keys, mergedOk, allGuarded, staleBrand, fortuanHits };
         })()""")
         missing_keys = [k for k in EXPECTED_KEYS if k not in tbl['keys']]
         ok(tbl['n'] == 34 and not missing_keys and tbl['mergedOk'] and tbl['allGuarded']
            and not tbl['staleBrand'] and tbl['fortuanHits'],
-           'OV_TIPS holds all 34 :not([data-tip]) entries merged into TIPS with Fortuan 4:2:1 branding',
+           'OV_TIPS holds all 34 :not([data-tip]) entries merged into TIPS with Fortuan branding',
            {'n': tbl['n'], 'missing': missing_keys, 'merged': tbl['mergedOk'],
             'guarded': tbl['allGuarded'], 'stale': tbl['staleBrand'], 'brand': tbl['fortuanHits']})
 
@@ -405,7 +405,7 @@ with sync_playwright() as p:
 
         ok(set_chrome['genTour'] and set_chrome['genTour']['nm'] == 'Guided tour'
            and set_chrome['genTour']['keys'] == ['F1'] and set_chrome['genTour']['pls'] == 0
-           and 'Fortuan 4:2:1' in set_chrome['genTour']['tx']
+           and 'Fortuan' in set_chrome['genTour']['tx']
            and set_chrome['genKeys'] and set_chrome['genKeys']['nm'] == 'Keyboard shortcuts'
            and set_chrome['genKeys']['keys'] == ['⌘', '/'] and set_chrome['genKeys']['pls'] == 1,
            '#genTour (F1) and #genKeys (⌘ + /) parse shortcut key caps via ovT3Parse + lfKbd',

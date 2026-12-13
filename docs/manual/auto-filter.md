@@ -1,6 +1,6 @@
 # Auto Filter: a plain-language guide
 
-Auto Filter is Fortuan 4:2:1's self-moving multimode filter. It combines **twelve filter types** — from clean 12 and 24 dB cuts, band-pass, notch, peak, talking **Formant / vowel** banks, and metallic **Comb** resonators to warm **Ladder 24**, squelchy **Diode 24**, and screaming **MS-20 12** analogue models — with a tempo-syncable **LFO** and a bipolar **Envelope follower** that sweeps the filter automatically in time with the song or in reaction to every note you play. It runs in both 421Thalamus and the web engine with zero extra latency, and sits in **EQ & filter** (in the track Add Effect menu) and **Tone & colour** (in the Effects browser).
+Auto Filter is Fortuan's self-moving multimode filter. It combines **twelve filter types** — from clean 12 and 24 dB cuts, band-pass, notch, peak, talking **Formant / vowel** banks, and metallic **Comb** resonators to warm **Ladder 24**, squelchy **Diode 24**, and screaming **MS-20 12** analogue models — with a tempo-syncable **LFO** and a bipolar **Envelope follower** that sweeps the filter automatically in time with the song or in reaction to every note you play. It runs in both 421Thalamus and the web engine with zero extra latency, and sits in **EQ & filter** (in the track Add Effect menu) and **Tone & colour** (in the Effects browser).
 
 *(Want a static character filter with a separate Output trim and explicit Shape/Oversampling menus? Use **Filter**. Want to draw a custom beat-synced filter shape by hand? Try **LFO Shaper** in Filter mode.)*
 

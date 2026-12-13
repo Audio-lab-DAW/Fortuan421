@@ -50,7 +50,7 @@ with sync_playwright() as p:
     ok(ks == ['c', 'i'], 'lanes.json holds the Venom knob lane and the control lane, not the macro', ks)
     rep = R("window.__rep"); rl = ' '.join(R("window.__rl"))
     ok(rep.get('sendLanes') == 2 and rep.get('instLanes') == 2 and rep['autoSkip'] == {'x': 1}, 'report counts: 2 send lanes, 2 instrument lanes, 1 macro lane left out', [rep.get('sendLanes'), rep.get('instLanes'), rep['autoSkip']])
-    ok('came across on their sends' in rl and 'kept for Fortuan 4:2:1 only' in rl and '1 macro automation lane was left out' in rl and 'or a send' not in rl, 'the report says so in words', rl)
+    ok('came across on their sends' in rl and 'kept for Fortuan only' in rl and '1 macro automation lane was left out' in rl and 'or a send' not in rl, 'the report says so in words', rl)
     aft = R("JSON.stringify({t:S.tracks,a:S.pauto},(k,v)=>k[0]==='_'?undefined:v)"); ok(aft == before, 'exporting leaves the open song alone')
     rt = R("""(async()=>{const r=await FT_HOOKS.dawproject.read(new File([__blob],'G.dawproject'));const X=r.S,id=n=>X.tracks.find(t=>t.name===n),o=n=>__T(n);
       const eq=(a,b)=>JSON.stringify(X.pauto[a])===JSON.stringify(S.pauto[b]);const V=id('Verb');

@@ -210,7 +210,7 @@ with sync_playwright() as p:
            and setup['noOverlapTut'] and setup['fsHidden']
            and setup['bellLabel'] == 'Recent notifications'
            and 'Recent notifications' in (setup['bellTip'] or '')
-           and 'Fortuan 4:2:1' in (setup['bellTip'] or '')
+           and 'Fortuan' in (setup['bellTip'] or '')
            and setup['bellSvg'] and setup['bellBadgeEl']
            and setup['bellGrpRole'] == 'group' and setup['bellGrpLabel'] == 'Notifications',
            'N2 bell (#ovNtBell) is visible from start inside #ptabs #bellgrp right after #tutgrp without overlap',
@@ -673,7 +673,7 @@ with sync_playwright() as p:
         R(CLEAR_JS)
         upd_log = J(R, r"""(() => {
           OVN.seen = Date.now() - 1000;
-          updNote('<b>Fortuan 4:2:1 9.9.9</b><small>Test update notes</small><button>Restart</button>', 5000);
+          updNote('<b>Fortuan 9.9.9</b><small>Test update notes</small><button>Restart</button>', 5000);
           updNote('<b>Do not restart now</b><button>OK</button>', 5000);
           const card = document.getElementById('updCard');
           if (card) card.hidden = true;
@@ -687,7 +687,7 @@ with sync_playwright() as p:
         ok(upd_log['len'] == 1 and upd_log['entry']
            and upd_log['entry']['src'] == 'update'
            and upd_log['entry']['go'] and upd_log['entry']['go'].get('upd') == 1
-           and 'Fortuan 4:2:1 9.9.9' in upd_log['entry']['text']
+           and 'Fortuan 9.9.9' in upd_log['entry']['text']
            and 'Test update notes' in upd_log['entry']['text']
            and upd_log['badge'] == '1',
            'updNote() logs actionable update notices in OVN.log with src="update" and ignores "Do not restart" notices',
@@ -761,7 +761,7 @@ with sync_playwright() as p:
         })()""")
         ok(upd_card['ret'] is True and upd_card['found'] and upd_card['keep']
            and upd_card['cls'] == 'ovn done'
-           and 'Fortuan 4:2:1 9.8.8 is ready.' in (upd_card['text'] or '')
+           and 'Fortuan 9.8.8 is ready.' in (upd_card['text'] or '')
            and 'Faster startup.' in (upd_card['text'] or '')
            and upd_card['btn'] == 'Restart now'
            and upd_after['applied'] == 1 and upd_after['listLen'] == 0,

@@ -1,6 +1,6 @@
-# Fortuan 4:2:1 User Manual
+# Fortuan User Manual
 
-Plain-language guides to the instruments and effects in Fortuan 4:2:1: what each device is for, what every control does in sound terms, and quick starting recipes. More pages are added as the manual grows.
+Plain-language guides to the instruments and effects in Fortuan: what each device is for, what every control does in sound terms, and quick starting recipes. More pages are added as the manual grows.
 
 ## Instruments
 - [Acid](acid.md) — Classic 303-style monophonic acid synth with diode ladder filter, internal drive, accent sweep, overlapping slides, keyboard tracking, and sub oscillator.

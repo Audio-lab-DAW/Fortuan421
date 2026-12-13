@@ -16,7 +16,7 @@ Convolution Reverb places any sound inside a realistic **Room**, **Hall**, **Pla
 
 Tips:
 - **Short pause when reshaping a space:** changing **Space**, **Decay**, **Pre-delay**, **Size**, **HF damping**, **Low cut**, **Width**, or **True stereo** rebuilds the impulse response about `0.12–0.14 s` after you finish moving the control so dragging stays smooth. In **421Thalamus**, the old and new tails crossfade cleanly over `20 ms`, and the device sleeps automatically once the tail has gone quiet.
-- **Return track ready:** Fortuan 4:2:1's built-in **Vocal plate** return track uses Convolution Reverb set to **Plate** at `100%` **Mix** (`Decay: 2.2 s`, `Pre-delay: 40 ms`). Set **Mix** to `100%` whenever you place Convolution Reverb on your own return track so you do not double the dry signal.
+- **Return track ready:** Fortuan's built-in **Vocal plate** return track uses Convolution Reverb set to **Plate** at `100%` **Mix** (`Decay: 2.2 s`, `Pre-delay: 40 ms`). Set **Mix** to `100%` whenever you place Convolution Reverb on your own return track so you do not double the dry signal.
 
 ## Direct picture handles
 You can adjust the five main controls straight on the canvas:

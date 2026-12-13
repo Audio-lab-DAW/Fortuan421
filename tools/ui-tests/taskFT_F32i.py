@@ -44,7 +44,7 @@ with sync_playwright() as p:
     ok(side['p']['src'].startswith('T:') and side['p']['src'][2:] in ks, 'the Sidechain source points at the Keys track by its Track id', side['p']['src'])
     rep = R("window.__rep"); rl = ' '.join(R("window.__rl"))
     ok(rep.get('mods') == 3 and rep.get('modLost') == 1, 'report counts: 3 modulators, 1 target lost', [rep.get('mods'), rep.get('modLost')])
-    ok('3 modulators are kept for Fortuan 4:2:1' in rl and '1 modulator target is not in the file' in rl, 'the report says so in words', rl[-300:])
+    ok('3 modulators are kept for Fortuan' in rl and '1 modulator target is not in the file' in rl, 'the report says so in words', rl[-300:])
     aft = R("JSON.stringify({t:S.tracks,a:S.pauto},(k,v)=>k[0]==='_'||k==='last'?undefined:v)")
     import difflib; dd=[(i,before[i-40:i+60],aft[i-40:i+60]) for i in range(min(len(before),len(aft))) if before[i]!=aft[i]][:1]
     ok(aft == before, 'exporting leaves the open song alone', dd); R('modTick=window.__mt;1')

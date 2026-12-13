@@ -290,7 +290,7 @@ function setup({ ipcMain, app, BrowserWindow, mainWin }) {
     if (process.platform !== 'darwin') return false;
     const why = 'use the Claude API key for the Assistant';
     try { if (systemPreferences.canPromptTouchID && systemPreferences.canPromptTouchID()) { await systemPreferences.promptTouchID(why); return true; } } catch (e) { /* cancelled or not enrolled: the password below */ }
-    return new Promise((res) => execFile('/usr/bin/osascript', ['-e', 'do shell script "true" with prompt "Fortuan 4:2:1 wants to ' + why + '." with administrator privileges'], { timeout: 120000 }, (err) => res(!err)));
+    return new Promise((res) => execFile('/usr/bin/osascript', ['-e', 'do shell script "true" with prompt "Fortuan wants to ' + why + '." with administrator privileges'], { timeout: 120000 }, (err) => res(!err)));
   };
   const H = (ch, f) => ipcMain.handle(ch, async (e, ...a) => { if (!own(e)) return { ok: false, code: 'denied', error: 'Only the Assistant panel may use this.' }; try { return await f(e, ...a); } catch (x) { return { ok: false, code: 'error', error: asRedact(x && x.message) }; } });
   H('al:as-status', () => core.status());
