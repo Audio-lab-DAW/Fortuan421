@@ -1,12 +1,12 @@
 {
  "counts": {
   "setInterval": 173,
-  "requestAnimationFrame": 227,
+  "requestAnimationFrame": 229,
   "new canvas": 113,
   "MutationObserver": 60,
   "ResizeObserver": 59,
   "getComputedStyle": 108,
-  "getBoundingClientRect": 485,
+  "getBoundingClientRect": 487,
   "box-shadow": 655,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -200,6 +200,14 @@
     "ResizeObserver": 1,
     "getComputedStyle": 1,
     "getBoundingClientRect": 5
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "task BMK: the benchmark run's synthetic input (one frame loop and the arrangement's rect per synthetic pointer/wheel event) runs only while a benchmark run is going; zero cost otherwise",
+   "diff": {
+    "requestAnimationFrame": 2,
+    "getBoundingClientRect": 2
    }
   }
  ]
