@@ -7,7 +7,7 @@
   "ResizeObserver": 58,
   "getComputedStyle": 107,
   "getBoundingClientRect": 473,
-  "box-shadow": 654,
+  "box-shadow": 655,
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 32,
@@ -147,6 +147,13 @@
    "why": "PR task PRT: one getBoundingClientRect to place a tool's right-click menu, only on right-click",
    "diff": {
     "getBoundingClientRect": 1
+   }
+  },
+  {
+   "when": "2026-12-13",
+   "why": "task PTB (piano roll top bar): one box-shadow:none reset on the sunk-in value screens; no new shadow, light comes from an LSP room",
+   "diff": {
+    "box-shadow": 1
    }
   }
  ]

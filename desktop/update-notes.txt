@@ -9,3 +9,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 1.094: Update window: a long change list scrolls inside its own box, with a visible scrollbar and the number of changes.
 1.093: Update windows: large faded logo behind, every change since your version listed in full, Updates window simpler with Revert to older version.
 v1.287 Arrangement: no dashed default line next to a clip envelope, the repeat divider is a thin solid line, and one selected repeat shows the selection frame around the whole repeat group (it no longer stops at the seam).
+v1.289 Piano roll top bar redone: six labelled groups (Tools, Grid, Timing, Notes, Create, View), new icons, lit keys through the light engine, values as sunk-in screens. New note sound button (View): turn off the sound of clicking and drawing notes.

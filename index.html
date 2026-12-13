@@ -8954,7 +8954,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.288',BUILD='13 December 2026';
+const VERSION='1.289',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -64564,6 +64564,125 @@ if(!document.getElementById('przCss')){const s=document.createElement('style');s
 try{SCA.push({id:'midi.pressure',g:'edit',l:'Pad and key pressure on or off',d:'',ic:'M10 3v8M6.5 7.5 10 11l3.5-3.5M4 15.5h12',run:()=>{przSet('off',przOn());return true}});SCM.set('midi.pressure',SCA[SCA.length-1])}catch(e){}
 window.PRZ_HOOKS={feed:przFeed,raw:przRaw,def:przDefault,on:przOn,set:przSet,state:PRZ};
 /* ===== end task PRZ ===== */
+/* ===== task PTB (Ilja, 13 Dec 2026): the piano roll's top bar, regrouped and redrawn =====
+   Ilja: "All the buttons on top, redesign them, rearrange them in a more grouped [way] so it's easy to see which is which ...
+   improve the icons ... have the light engine integrated into the buttons." And: "you should be able to turn off the sound
+   when you press a note or draw a note."
+   What this does (ids, classes and every handler of the old bar stay; elements are only moved and restyled):
+   - six groups, most used first, each a sunk-in tray with a small legend: Tools, Grid, Timing, Notes, Create, View.
+     Raised key = something you press; sunk-in screen = a value you pick (snap, scale, chord, live amount, lane).
+   - one icon set (16 px grid, one line weight); a group has one accent colour, a button that is on is a lit lamp.
+   - light engine: the bar is a room (LSP_HOOKS.room), lit keys light their neighbours. No own light, loop or timer.
+   - #ptbSnd: the click/draw note sound on or off (UI.ptbSnd=false = silent; the piano keys at the left always sound).
+   Off switch: UI.ptbX=false (old bar after a reload). PTB_HOOKS.info(). */
+const PTB={on:UI.ptbX!==false,pe:false,x:0,lsp:false,
+  G:[['tools','Tools',['prTools']],['grid','Grid',['prSnapL','prScaleL','prLock','prChordL']],['time','Timing',['prQz','prQl','prFeel']],['notes','Notes',['prFx','prNp','prNx']],['make','Create',['prGen','prVc']],['view','View',['prGhost','ptbSnd']]]};
+{const S=d=>'<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-ptb="1">'+d+'</svg>',p=(d,x)=>'<path d="'+d+'"'+(x||'')+'/>',F=' fill="currentColor" stroke="none"',r=(x,y,w,h,q,f)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+q+'"'+(f?F:'')+'/>',c=(x,y,q)=>'<circle cx="'+x+'" cy="'+y+'" r="'+q+'"'+F+'/>';
+ PTB.I={prSnapL:p('M4 2.5v6a4 4 0 0 0 8 0v-6H9.4v6a1.4 1.4 0 0 1-2.800 0v-6zM4 5.200h2.600M9.400 5.200H12'),
+  prScaleL:p('M2.500 13.500h2.800v-3h2.800v-3h2.800v-3h2.600'),
+  prLock:r(3.5,7,9,6.5,1.3)+p('M5.500 7V5a2.500 2.500 0 0 1 5 0v2'),
+  prChordL:r(3,2.4,10,2.7,.9,1)+r(3,6.65,10,2.7,.9,1)+r(3,10.9,10,2.7,.9,1),
+  prQz:p('M3 2.500v11M8 2.500v11M13 2.500v11',' opacity=".5"')+r(3,6,5,4,1,1),
+  prFeel:p('M2 9.500c1.300-5.500 2.900-5.500 4.200 0s2.700 3.300 3.600-.800 2.300-3.200 4.200-.700'),
+  prNp:r(2.5,2.5,11,11,2.6)+c(5.6,5.6,.95)+c(8,8,.95)+c(10.4,10.4,.95),
+  prNx:r(1.8,10,4.4,2.7,.8,1)+r(9.8,3.3,4.4,2.7,.8,1)+p('M6.200 11.300c2.600 0 1-6.600 3.600-6.600'),
+  prGen:p('M7.200 2.500l1.300 3.300 3.300 1.300-3.300 1.300-1.300 3.300-1.300-3.300-3.300-1.300 3.300-1.300zM12.300 10.300v3.200M10.700 11.900h3.200'),
+  prVc:r(6,2,4,7.6,2)+p('M3.800 7.600a4.200 4.200 0 0 0 8.400 0M8 11.800v2.200M5.800 14h4.400'),
+  prGhost:p('M2.800 14V7.200a5.200 5.200 0 0 1 10.400 0V14l-1.700-1.500L9.700 14 8 12.500 6.300 14l-1.800-1.500z')+c(6.1,7.4,1)+c(9.9,7.4,1),
+  ptbSnd:c(4.3,11.9,1.7)+p('M6 11.900V3.900l4.300-1.100v2.500')+p('M11.600 7.600a2.600 2.600 0 0 1 0 3.400M13.300 6.100a5 5 0 0 1 0 6.400',' class="w"')+p('M2.500 2.500l11 11',' class="x"'),
+  timing:'<circle cx="8" cy="8" r="5.6"/>'+p('M8 4.900V8l2.100 1.400'),
+  length:p('M2.500 4v8M13.500 4v8M5.300 8h5.400M7 6.300L5.300 8 7 9.700M9 6.300L10.700 8 9 9.700'),
+  shape:r(1.8,10.4,4,2.7,.8,1)+r(6,6.65,4,2.7,.8,1)+r(10.2,2.9,4,2.7,.8,1),
+  scrub:p('M3 10.500V8a5 5 0 0 1 10 0v2.500')+r(2.3,9.6,2.7,4.1,1)+r(11,9.6,2.7,4.1,1)};
+ for(const k in PTB.I)PTB.I[k]=S(PTB.I[k])}
+function ptbIcons(){const I=PTB.I,set=(el,h)=>{if(!el)return;const o=el.querySelector(':scope>svg');if(o&&o.dataset.ptb)return;if(o)o.outerHTML=h;else el.insertAdjacentHTML('afterbegin',h)};
+  for(const id of['prSnapL','prScaleL','prLock','prChordL','prQz','prFeel','prNp','prNx','prGen','prVc','prGhost','ptbSnd'])set(document.getElementById(id),I[id]);
+  for(const k of['timing','length','shape'])set(document.querySelector('#prFx [data-fm="'+k+'"]'),I[k]);
+  set(document.querySelector('#prTools [data-tool="scrub"]'),I.scrub)}
+function ptbSndSync(){const b=document.getElementById('ptbSnd');if(!b)return;const on=UI.ptbSnd!==false;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+  b.title=on?'Note sound is on: you hear a note when you click or draw it. Click to work silently.':'Note sound is off: clicking and drawing notes is silent. Click to hear them again.'}
+function ptbSync(){if(!PTB.on)return;const el=document.getElementById('pr'),bar=el&&el.querySelector(':scope>.prbar');if(!bar)return;el.classList.add('ptb');
+  if(!document.getElementById('ptbSnd')){const b=document.createElement('button');b.id='ptbSnd';b.className='prsel';b.type='button';b.setAttribute('aria-label','Note sound');b.innerHTML='<span>Sound</span>';
+    b.onclick=()=>{UI.ptbSnd=UI.ptbSnd===false;saveUI();ptbSndSync();if(UI.ptbSnd===false)try{prevOff(true)}catch(e){}if(window.LSP_HOOKS)LSP_HOOKS.touch()};bar.appendChild(b)}
+  const sp=bar.querySelector(':scope>.sp'),lane=document.getElementById('prLane'),ref=lane&&lane.parentElement===bar?lane:sp;
+  for(const [k,name,ids] of PTB.G){let g=bar.querySelector(':scope>.ptbG[data-g="'+k+'"]');
+    if(!g){g=document.createElement('div');g.className='ptbG';g.dataset.g=k;g.innerHTML='<i class="ptbL">'+name+'</i><div class="ptbR"></div>';bar.insertBefore(g,ref||null)}
+    const row=g.lastChild;let prev=null;for(const id of ids){const e=document.getElementById(id);if(!e)continue;if(e.parentElement!==row||e.previousElementSibling!==prev)row.insertBefore(e,prev?prev.nextSibling:row.firstChild);prev=e}}
+  ptbIcons();ptbSndSync();
+  if(!PTB.lsp&&window.LSP_HOOKS&&LSP_HOOKS.room){PTB.lsp=true;try{LSP_HOOKS.relief('#pr.ptb>.prbar .prsel:has(select),#pr.ptb>.prbar #prQl,#pr.ptb>.prbar #prLane',-1.5);LSP_HOOKS.relief('#pr.ptb>.prbar select,#pr.ptb>.prbar input',0);
+    LSP_HOOKS.room({sel:'#pr.ptb>.prbar',lit:'#pr.ptb>.prbar button.on,#pr.ptb>.prbar button[aria-expanded="true"]',own:true,matte:true})}catch(e){}}}
+if(PTB.on){
+  /* the note sound switch: only what the pointer does on the notes (right of the piano keys) goes silent */
+  const pin=e=>{if(e.target&&e.target.id==='prc'){PTB.pe=true;PTB.x=e.offsetX/(typeof ZOOM==='number'&&ZOOM||1)}},pout=()=>{PTB.pe=false};
+  for(const ty of['pointerdown','pointermove','pointerup']){document.addEventListener(ty,pin,true);document.addEventListener(ty,pout)}
+  const _ps=prevSet;prevSet=function(t,ps){if(UI.ptbSnd===false&&PTB.pe&&PTB.x>=KEYW&&ps&&ps.length)return _ps.call(this,t,[]);return _ps.apply(this,arguments)};
+  const _pa=prAll;prAll=function(){try{ptbSync()}catch(e){console.warn(e)}return _pa.apply(this,arguments)};
+  const _st=setPRTool;setPRTool=function(){const r=_st.apply(this,arguments);if(window.LSP_HOOKS)LSP_HOOKS.touch();return r};
+  try{ptbSync()}catch(e){console.warn(e)}}
+window.PTB_HOOKS={info:()=>({on:PTB.on,sound:UI.ptbSnd!==false,groups:PTB.G.map(g=>g[0]+':'+g[2].filter(id=>document.getElementById(id)).length)}),sync:ptbSync};
+{const st=document.createElement('style');st.id='ptbCss';st.textContent=`
+/* task PTB: the piano roll's top bar. Raised key = press, sunk-in screen = value. No shadows, blur or mask of its own: the light engine does the light. */
+body #pr.ptb>.prbar{--pk1:#2b2e37;--pk2:#1f2229;--pw:#0b0c10;gap:4px 8px!important;padding:4px 8px 5px!important;align-items:flex-end;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(180deg,#1a1c22,#131519)}
+body #pr.ptb>.prbar>#prTitle{align-self:center}
+#pr.ptb .ptbG{flex:none;position:relative;padding-top:6px;min-width:0;--pa:#5aa9ff}
+#pr.ptb .ptbG[data-g=grid]{--pa:#f5c84c}#pr.ptb .ptbG[data-g=time]{--pa:#3ecf8e}#pr.ptb .ptbG[data-g=notes]{--pa:#c59bff}#pr.ptb .ptbG[data-g=make]{--pa:#ff9a4d}#pr.ptb .ptbG[data-g=view]{--pa:#4cc9f0}
+#pr.ptb .ptbL{font:var(--fw6,600) 8.5px/11px var(--ffu,Inter,sans-serif);font-style:normal;letter-spacing:.11em;text-transform:uppercase;color:color-mix(in srgb,var(--pa) 46%,#7b8190);position:absolute;top:0;left:9px;z-index:1;padding:0 4px;background:#181a20;border-radius:3px;white-space:nowrap;pointer-events:none}
+#pr.ptb .ptbR{display:flex;align-items:center;gap:3px;padding:2px;border-radius:9px;background:rgba(0,0,0,.3);border:1px solid rgba(0,0,0,.55);border-bottom-color:rgba(255,255,255,.07)}
+/* keys */
+body #pr.ptb>.prbar .ptbR button{box-sizing:border-box;height:26px!important;min-height:26px!important;border-radius:7px;border:1px solid rgba(255,255,255,.07);border-top-color:rgba(255,255,255,.17);border-bottom-color:rgba(0,0,0,.6);background:linear-gradient(180deg,var(--pk1),var(--pk2));color:#c3c8d4!important;font:var(--fw5,500) 11.5px/1 var(--ffu,Inter,sans-serif);cursor:pointer;margin:0!important;white-space:nowrap}
+body #pr.ptb>.prbar .ptbR button.prsel{display:flex!important;align-items:center;gap:5px;padding:0 9px 0 7px!important}
+body #pr.ptb>.prbar .ptbR button:hover{color:#fff!important;border-color:rgba(255,255,255,.2);border-top-color:rgba(255,255,255,.3)}
+body #pr.ptb>.prbar .ptbR button svg{flex:none;width:16px!important;height:16px!important;overflow:visible;color:color-mix(in srgb,var(--pa) 72%,#c3c8d4)}
+body #pr.ptb>.prbar .ptbR button.on,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"]{color:#0b0d12!important;font-weight:var(--fw6,600);background:linear-gradient(180deg,color-mix(in srgb,var(--pa) 80%,#fff),var(--pa));border-color:color-mix(in srgb,var(--pa) 62%,#fff);border-bottom-color:color-mix(in srgb,var(--pa) 70%,#000)}
+body #pr.ptb>.prbar .ptbR button.on svg,body #pr.ptb>.prbar .ptbR button[aria-expanded="true"] svg{color:#0b0d12}
+/* the tool keys: one body, the three view tools set a little apart */
+body #pr.ptb>.prbar .ptbR .ptools{display:flex;gap:0;background:none;border:0;padding:0;border-radius:0}
+body #pr.ptb>.prbar .ptbR .ptools button{width:31px;min-width:31px!important;padding:0 8px 4px 0!important;border-radius:0;border-left-width:0;display:grid;place-items:center;position:relative}
+body #pr.ptb>.prbar .ptbR .ptools button:first-child,body #pr.ptb>.prbar .ptbR #prTools button[data-tool=move]{border-left-width:1px;border-radius:7px 0 0 7px}
+body #pr.ptb>.prbar .ptbR .ptools button:last-child,body #pr.ptb>.prbar .ptbR #prTools button[data-tool=select]{border-radius:0 7px 7px 0}
+body #pr.ptb>.prbar .ptbR #prTools button[data-tool=move]{margin-left:5px!important}
+body #pr.ptb>.prbar .ptbR .ptools kbd{right:3px;bottom:2px;font:700 8px/8px Inter,system-ui,sans-serif;color:#7f8696}
+body #pr.ptb>.prbar .ptbR .ptools button.on kbd{color:rgba(11,13,18,.72)}
+body #pr.ptb>.prbar .ptbR .ptools .car{right:3px;bottom:2px;font-size:7px;line-height:7px;opacity:.7}
+body #pr.ptb>.prbar .ptbR #prFx button{padding:0 7px 0 0!important}
+/* screens: a value you pick */
+body #pr.ptb>.prbar .ptbR label.prsel,body #pr.ptb>.prbar>#prLane{box-sizing:border-box;height:26px!important;min-height:26px!important;border-radius:7px;background:var(--pw);border:1px solid rgba(0,0,0,.75);border-bottom-color:rgba(255,255,255,.09);box-shadow:none;margin:0!important;color:#dfe2ea!important}
+body #pr.ptb>.prbar .ptbR label.prsel{gap:3px;padding:0 3px 0 7px!important}
+body #pr.ptb>.prbar .ptbR label.prsel svg{flex:none;width:15px;height:15px;color:var(--pa)}
+body #pr.ptb>.prbar .ptbR label.prsel.off svg{color:#5f6572}
+body #pr.ptb>.prbar .ptbR #prScale{max-width:104px}body #pr.ptb>.prbar .ptbR label.prsel select{color:#e4e7ee;font:var(--fw5,500) 11.5px/1 var(--ffu,Inter,sans-serif);min-height:22px}
+body #pr.ptb>.prbar .ptbR label.prsel.off select{color:#7d8392}
+body #pr.ptb>.prbar .ptbR #prQl{gap:6px;padding:0 8px!important;cursor:default}
+body #pr.ptb>.prbar .ptbR #prQl span{color:#8a90a0;font-size:11px}
+body #pr.ptb>.prbar .ptbR #prQl input{width:70px;accent-color:var(--pa)}
+body #pr.ptb>.prbar .ptbR #prQl b{color:#8a90a0;font-weight:var(--fw5,500)}
+body #pr.ptb>.prbar .ptbR #prQl.on{border-color:color-mix(in srgb,var(--pa) 55%,#000)}
+body #pr.ptb>.prbar .ptbR #prQl.on b{color:var(--pa)}
+body #pr.ptb>.prbar>#prLane.up13tb{align-self:flex-end;margin:0 0 4px!important;padding:0 6px;font:var(--fw5,500) 11.5px/1 var(--ffu,Inter,sans-serif);max-width:150px}
+/* the note sound key: waves when on, a stroke through it when off */
+#ptbSnd svg .x{display:none}#ptbSnd:not(.on) svg .w{display:none}#ptbSnd:not(.on) svg .x{display:inline}
+body #pr.ptb>.prbar .ptbR #ptbSnd:not(.on) svg{color:#7d8392}
+body #pr.ptb>.prbar .ptbR #ptbSnd{padding:0 6px!important}#ptbSnd span{display:none}
+body #pr.ptb>.prbar .ptbR #prGhost{font-size:0}body #pr.ptb>.prbar .ptbR #prGhost .prw{font-size:11.5px}
+/* small windows: no legends, icons only */
+body #pr.ptb.prcmp>.prbar{gap:4px 5px!important;padding:3px 5px 4px!important}
+#pr.ptb.prcmp .ptbL{display:none}#pr.ptb.prcmp .ptbG{padding-top:0}
+#pr.ptb.prcmp .ptbR{padding:2px;gap:2px;border-radius:8px}
+body #pr.ptb.prcmp>.prbar .ptbR button,body #pr.ptb.prcmp>.prbar .ptbR label.prsel,body #pr.ptb.prcmp>.prbar>#prLane{height:23px!important;min-height:23px!important;border-radius:6px}
+body #pr.ptb.prcmp>.prbar .ptbR button.prsel{padding:0 4px!important}
+body #pr.ptb.prcmp>.prbar .ptbR button.prsel>span{display:none}
+body #pr.ptb.prcmp>.prbar .ptbR .ptools button{width:25px;min-width:25px!important;padding:0!important;border-radius:0}
+body #pr.ptb.prcmp>.prbar .ptbR .ptools button:first-child,body #pr.ptb.prcmp>.prbar .ptbR #prTools button[data-tool=move]{border-radius:6px 0 0 6px}
+body #pr.ptb.prcmp>.prbar .ptbR .ptools button:last-child,body #pr.ptb.prcmp>.prbar .ptbR #prTools button[data-tool=select]{border-radius:0 6px 6px 0}
+body #pr.ptb.prcmp>.prbar .ptbR #prTools button[data-tool=move]{margin-left:3px!important}
+body #pr.ptb.prcmp>.prbar .ptbR #prFx button{padding:0 5px 0 0!important}
+body #pr.ptb.prcmp>.prbar .ptbR #prQl{padding:0 5px!important;gap:4px}body #pr.ptb.prcmp>.prbar .ptbR #prQl span{display:none}body #pr.ptb.prcmp>.prbar .ptbR #prQl input{width:48px}
+body #pr.ptb.prcmp>.prbar>#prLane.up13tb{margin-bottom:3px!important;max-width:110px}
+/* Lightest and Live: flat keys, no texture */
+body.fxmin #pr.ptb>.prbar,body.lvmL #pr.ptb>.prbar{background:#15171c}body.fxmin #pr.ptb .ptbL,body.lvmL #pr.ptb .ptbL{background:#15171c}
+html.tm-light #pr.ptb .ptbL{color:color-mix(in srgb,var(--pa) 55%,#3a3e48)}
+`;document.head.appendChild(st)}
+/* ===== end task PTB ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
