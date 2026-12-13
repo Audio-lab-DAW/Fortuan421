@@ -44,5 +44,11 @@ with sync_playwright() as p:
   ev("""(()=>{const i=document.createElement('input');i.type='range';i.min=0;i.max=100;i.value=80;i.dataset.d='25';i.id='dcrT';i.style.cssText='position:fixed;left:5px;top:5px;width:200px;z-index:99999';document.body.appendChild(i);window.__in=0;i.addEventListener('input',()=>__in++)})()""")
   pg.mouse.dblclick(100,12);pg.wait_for_timeout(100)
   chk('slider with data-d resets',ev("document.getElementById('dcrT').value")=='25' and ev("__in")>=1)
+  # the families resolved by key (Quantize, Feel, Push arp, modulators, strip silence, voice, live quantize)
+  cases=[('data-pq','str',30,'100'),('data-pq','sw',70,'50'),('data-fs','ht',30,'12'),('data-r','gate',150,'60'),('data-mp','hz',9,'1'),('data-cd','thr',-20,'-45'),('data-eg','depth',10,'60'),('data-a','minMs',200,'60'),('data-k','thr',-20,'-42')]
+  for n,(at,k,v,d) in enumerate(cases):
+    ev("""(()=>{const w=document.createElement('label');w.className='a2r';const i=document.createElement('input');i.type='range';i.min=-100;i.max=300;i.value=%d;i.setAttribute('%s','%s');i.id='dcrF%d';w.style.cssText='position:fixed;left:5px;top:%dpx;width:200px;z-index:99999';w.appendChild(i);document.body.appendChild(w)})()"""%(v,at,k,n,40+n*20))
+    pg.mouse.dblclick(100,48+n*20);pg.wait_for_timeout(60)
+    chk(at+'='+k+' -> '+d,ev("document.getElementById('dcrF%d').value"%n)==d)
   chk('no page errors',not errs);print(errs)
 srv.terminate();sys.exit(0 if ok else 1)

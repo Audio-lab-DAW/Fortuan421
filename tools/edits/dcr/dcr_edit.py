@@ -17,5 +17,10 @@ new="Math.abs(y-gy)<7&&(Math.abs(x-G.x-G.w/2)<7||(c.gain&&x>G.x+G.w/2&&x<G.x+G.w
 if old in s:
   assert s.count(old)==1;s=s.replace(old,new)
 else: assert new in s
+# render sites that know the default themselves
+for o,n in [('<input type="range" data-k="${k}" min="${a}" max="${b}" step="${b-a>50?1:.1}" value="${v}">','<input type="range" data-k="${k}" data-d="${v}" min="${a}" max="${b}" step="${b-a>50?1:.1}" value="${v}">'),
+            ('value="${v}" data-va="${k}"${dis?',"data-d=\"${def}\" value=\"${v}\" data-va=\"${k}\"${dis?")]:
+  if o in s: assert s.count(o)==1;s=s.replace(o,n)
+  else: assert n in s,o
 # static Voice sliders already authored with their default; nothing else to patch
 open(p,'w',encoding='utf-8').write(s);print('DCR block in place')
