@@ -13,7 +13,7 @@ BLOCK=r'''/* ===== task NTFX (Ilja, 14 Dec 2026): notifications pick a layout fr
              Cards that carry an element (a job card, progress) stack when their text or button is long, with the element at full width.
    The pick counts characters only (no layout reads), once per notice; nothing runs while idle, no animation, no new effects.
    UI.ntfX=false turns it off (the old single row everywhere). The full text stays in the card's text and in the bell's list. */
-const NTFX={v:'1.374',
+const NTFX={v:'1.375',
  on(){try{return UI.ntfX!==false}catch(e){return true}},
  split(t){const m=/^([^]{12,110}?[.!?])\s+(?=[A-Z0-9“"(])([^]+)$/.exec(t);return m?[m[1],m[2]]:null},
  pick(L,a,node,two){if(node)return L<=48&&a<=16?'R':'S';if(!a&&L<=48)return 'M';if(!a&&L<=96&&!two)return 'R';if(a&&L+a<=62)return 'R';return 'S'},
@@ -43,5 +43,5 @@ try{window.notify=notify}catch(e){}
 /* ===== end of task NTFX ===== */
 '''
 s=s.replace(ANCHOR,BLOCK+ANCHOR)
-s=s.replace("const VERSION='1.373',","const VERSION='1.374',",1)
+s=s.replace("const VERSION='1.374',","const VERSION='1.375',",1)
 open(P,'w',encoding='utf-8').write(s);print('ok')
