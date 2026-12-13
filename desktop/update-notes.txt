@@ -25,3 +25,4 @@ v1.261 Automation: dots are grabbed within 5 px (was 7), so pressing next to a d
 v1.263 Updates: the app now finds a new app build (shell or 421Thalamus engine) by itself and offers Update now, which downloads, installs and restarts it.
 v1.264 Capture button: no flash, no pulse or glow, no numbers; it only shows the MIDI passing by (history and capture unchanged).
 v1.265 Windows: windowless app: no title bar or menu bar; the window buttons sit at the right end of the top row in the app's colours, the top row drags the window, Alt opens the menu, full screen shows nothing of the window.
+v1.267 Piano roll: Quantize button and panel (grid, strength, swing, starts/ends/lengths, live preview; Q quantizes, Shift+Q opens it); right-drag selects notes with a box; right-click notes for quantize, velocity, length, transpose, mute, duplicate, delete.
