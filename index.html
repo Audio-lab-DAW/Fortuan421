@@ -6890,6 +6890,7 @@ const MPS={rest:600};
 const mpsKnob=()=>{const g=typeof AQO==='object'&&AQO?AQO.g:-1e9;return performance.now()-g<MPS.rest};
 {const _h=mpqHands;mpqHands=function(){return mpsKnob()||_h.apply(this,arguments)}}
 {const _s=mapSchedule;mapSchedule=function(ms){if(mpsKnob()){const k=performance.now()-AQO.g;ms=Math.max(ms||150,MPS.rest+50-k)}return _s.call(this,ms)}}
+{const _s=mapSchedule;mapSchedule=function(ms){if(play.on&&UI.pcvMap!==false)ms=Math.max(ms||150,2500);return _s.call(this,ms)}}/* task PCV 7 */ /* while playing, wait for edits to settle before the offline map render */
 /* ===== end of task MPS ===== */
 /* how far back to start rendering a piece so notes that are still ringing at its start are heard (pads, held bass) */
 function mapPre(b){let pre=MAPPRE;for(const t of S.tracks){if(!t.inst)continue;for(const c of t.clips){if(c.mute||!c.notes||c.start>=b||c.start+c.len<=b)continue;for(const n of c.notes){if(n.m||n.s<c.off)continue;const nb=c.start+n.s-c.off;if(nb<b&&nb+n.l>b)pre=Math.max(pre,b-nb+.25)}}}return Math.min(32,pre)}
@@ -8956,7 +8957,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.309',BUILD='13 December 2026';
+const VERSION='1.310',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
