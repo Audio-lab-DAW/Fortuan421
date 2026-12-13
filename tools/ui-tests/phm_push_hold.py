@@ -46,6 +46,7 @@ with sync_playwright() as p:
     a,_,_,c,_=P(SC,50); assert 'Root' in a['s'][0] and a['sc']==[False,False],a; assert c['sc']==[True,True] and 'Root' in c['s'][0],c
     a,b_,_,c,_=P(SC,HOLD); assert 'Root' not in a['s'][0] and a['sc']==[True,True],a; assert 'Hold menu' in b_['s'][0] and 'It stays on' in b_['s'][3],b_; assert c['sc']==[True,True] and 'Root' in c['s'][0],c
     tap(SC); assert st()==[False,False],st()
+    R('__out.length=0;__h0=0'); a,b_,_,c,_=P(SC,HOLD,[[0x90,36,0]]); W(250); assert 1 in led(SC) and not set(led(SC))&{2,3,5,6},led(SC)  # held while off: steady, never a blink
     a,b_,_,c,_=P(SC,HOLD); assert 'Root' in a['s'][0] and a['sc']==[False,False]; assert 'It stays off' in b_['s'][3]; assert c['sc']==[False,False] and 'Root' not in c['s'][0],c
     # 6 Quantize (acts at the press): page on at once; a hold takes it back and shows the hold page; a tap keeps it
     qs=lambda:R("pqpShown(__pd)")
@@ -54,6 +55,8 @@ with sync_playwright() as p:
     a,b_,_,c,_=P(QZ,HOLD); assert not a['q'] and b_['q'] and b_['h']=='quant' and c['q'] and 'Strength' in c['s'][0],(a,b_,c); tap(QZ); assert not qs()
     # 7 Shift + button goes straight through (no preview, no hold page)
     rq=R("PQZ.o.rec"); dn(SH); a,b_,_,c,_=P(QZ,HOLD); up(SH); assert not a['p'] and not b_['h'] and R("PQZ.o.rec")!=rq,(a,b_); dn(SH); tap(QZ); up(SH); assert R("PQZ.o.rec")==rq and not qs()
+    # Shift held: a steady light, no pulse
+    R('__out.length=0'); dn(SH); W(700); up(SH); assert len(led(SH))<=4,led(SH)  # press and release only, no pulse in between
     # 8 Repeat pressed, then Scales before the hold time: Repeat counts as a tap, Scales starts its own press
     R('window.__m8=[]'); a,_,m,c,_=P(RP,30,[[0xB0,SC,127]]); assert m['on'] and m['p']=='scales',m; up(SC); tap(SC) if st()!=[True,True] else None; assert st()==[True,True]; tap(SC); assert st()==[False,False],st(); tap(RP); tap(RP) if on() else None; assert not on()
     # 9 a late timer cannot make a tap out of a hold: the message times decide
