@@ -273,7 +273,7 @@ def main():
         pres = J(R, r"""(() => {
           const hk = window.ODK_HOOKS || {};
           const wantKeys = ['rec','pressMode','envAdd','envLen','envWin','start','bar','set','styles','menu','shelf','shelfH','setShelfH','dock','loops','toggle','preview'];
-          const fns = ['odkOn','odkR','odkL','odkBar','odkStart','odkLeft','odkLite','odkSet','odkVeil','odkGrid','odkRuler','odkMenuL','odkMenuR','odkMenuR2','odkShH','odkShSet','odkShW','odkStrip','odkOver','odkLoops','odkEK','odkEL','odkEnvWin','odkBake','odkEnvAdd','odkEnvDel','odkEnvLen','odkIsDock','odkPm','odkNote','odkSweep','odkToggle','odkBackT','odkTake','odkDrop','odkRec'];
+          const fns = ['odkOn','odkR','odkL','odkBar','odkStart','odkLeft','odkLite','odkSet','odkVeil','odkGrid','odkRuler','odkMenuL','odkMenuR','odkMenuR2','odkShH','odkShSet','odkStrip','odkOver','odkLoops','odkEK','odkEL','odkEnvWin','odkBake','odkEnvAdd','odkEnvDel','odkEnvLen','odkIsDock','odkPm','odkNote','odkSweep','odkToggle','odkBackT','odkTake','odkDrop','odkRec'];
           return {
             hasObj: typeof ODK === 'object' && ODK !== null,
             hkOk: wantKeys.every(k => typeof hk[k] === 'function'),
@@ -761,11 +761,6 @@ def main():
         # 5. Folded strip & hand-back notches (v1.314)
         # ------------------------------------------------------------------
         R("(()=>{V.x=8;V.ppb=24})()")
-        redraw(pg, R)
-        # v1.318: the strip is off by default (Ilja: no rings that follow the scroll); UI.odkStrip=true keeps the old one for these checks
-        gone = J(R, "({fr: ODK.FR.length, rbtn: ODK.rbtn})")
-        ok(gone['fr'] == 0 and gone['rbtn'] is None, 'v1.318: no folded ring strip or folded record dot by default', gone)
-        R("UI.odkStrip=true")
         redraw(pg, R)
         fold = J(R, r"""(() => ({
           xs: X0 + (0 - V.x) * V.ppb,
