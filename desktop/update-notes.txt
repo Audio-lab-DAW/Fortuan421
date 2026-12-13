@@ -13,3 +13,4 @@ v1.097 Map: it can no longer end up squashed into a thin band at the top. It alw
 v1.251 Arrangement: dragging the edge or corner of a Ctrl right-drag selection only resizes the box (time and tracks); clips no longer move or stretch.
 v1.253 Devices: a picture that fills its device (Square lead and the other basic instruments, drums, kick) no longer makes the device slowly grow wider.
 1.254 Preset wheel: Up/Down keep working after you play notes (the computer-keyboard piano's octave keys took them while the wheel was open)
+1.255 Settings > Mixer: the mini mixer shows the chosen fader design and is a little larger; click its fader to open the design list.
