@@ -38,6 +38,27 @@ with sync_playwright() as p:
   st=ev("CET_HOOKS.state()");ck('hover: tabs at both ends, medium',st['act'] and st['act']['z']=='m',st)
   R=st['act']['R'];ck('tab sticks out of the clip end',R['x']+R['w']>G['x']+G['w']+6 and R['x']<G['x']+G['w'])
   clipshot('hover',G,sy)
+  # 14 Dec look (Ilja): tab = the clip's own colour (selected: the selected header colour), no outline, runs into the clip over its corner
+  from PIL import Image;import io
+  def px(x,y,im):return im.getpixel((int(round(x)),int(round(y))))[:3]
+  def near(a,b,t=12):return all(abs(a[i]-b[i])<=t for i in range(3))
+  def look(sel,name):
+    ev("selC=%s;SELCS.clear();dirty=true;1"%("__m.id" if sel else "null"));pg.mouse.move(sx(G['x']+G['w']*.4),sy(G['y']+G['h']*.6));pg.wait_for_timeout(400)
+    st=ev("CET_HOOKS.state()");R0=st['act']['R'];im=Image.open(io.BytesIO(pg.screenshot()))
+    if shot: pg.screenshot(path=shot+'-'+name+'.png',clip={'x':0,'y':max(0,sy(G['y'])-30),'width':1100,'height':260})
+    E=G['x']+G['w'];ty=R0['y']+2
+    tab=px(sx(E+12),sy(ty+R0['h']/2),im);hd=px(sx(E-100),sy(ty+3),im) if sel else px(sx(E-30),sy(ty+R0['h']+8),im);print('  sample',name,tab,hd)
+    ck(name+': tab colour = clip colour',near(tab,hd),(tab,hd))
+    # no outline: the tab's outer edge column is the fill colour, not a brighter line
+    edge=px(sx(E+12.5),sy(ty+R0['h']/2),im);ck(name+': no outline on the tab',sum(edge)<=sum(tab)+24,(edge,tab))
+    # corner hidden: pixel just inside the clip's top corner equals the tab fill
+    cn=px(sx(E-3),sy(ty),im);ck(name+': tab runs over the clip corner',near(cn,tab,10),(cn,tab))
+  look(False,'unselected');look(True,'selected')
+  # 14 Dec: one short fade-in (50 ms) when a chain is first hovered, then fully opaque, no animation left running
+  ev("selC=null;SELCS.clear();CET.fid='';CET.t0=performance.now()+1e6;dirty=true;1");pg.wait_for_timeout(120)
+  a0=ev("CET.al");ev("CET.t0=performance.now();dirty=true;1");pg.wait_for_timeout(30);a1=ev("CET.al");pg.wait_for_timeout(300);a2=ev("CET.al")
+  ck('tab fade: starts transparent, ends opaque after the fade',a1<1 and a2==1,(a0,a1,a2))
+  ev("selC=null;SELCS.clear();dirty=true;1")
   pg.mouse.move(sx(R['x']+R['w']-3),sy(R['y']+R['h']/2));pg.wait_for_timeout(300)
   st=ev("CET_HOOKS.state()");ck('pointer on the tab over the touching neighbour: repeat zone of the hovered clip',st['k'].endswith('|r|rep') and st['k'].startswith(ev("__m.id")),st)
   clipshot('tab',G,sy)
