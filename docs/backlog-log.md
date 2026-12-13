@@ -16363,3 +16363,15 @@ Summary line: task GEM: added user manual page `docs/manual/arpeggiator.md` (MID
 - Likely: taskPA_6.py: the test was last changed by: b146e86b v0.776: task PA 6: Center and Stay follow keep the drawn view within 1.5 device px of the true one an
 - Likely: taskPW_2.py: the test was last changed by: 53785d98 v0.709: task PW 2: tracks 421Brain plays sleep in the web engine (their worklets stop; the selected t
 - Installed apps keep v1.247. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+
+## 13 December 2026, task RG: release gate on GitHub, v1.272 nightly full suite failed (a warning, nothing blocked)
+- Snapshot f980fc44a9 (v1.272) against v1.271; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/49072523494 (logs in its artifacts).
+- Failed: b UI tests 1/10 (56 run, 5 skipped) [ui-1]: regressions: taskNP_24.py, taskXT_EX7.py
+- Failed: b UI tests 9/10 (56 run, 4 skipped) [ui-9]: regressions: taskFT_F28a.py, taskLT_3b_electron.js, taskPM_4a.py
+- Harness: UI test shards without a result: 9 of 10 came back
+- Likely: taskFT_F28a.py: the test was last changed by: 30a47560 v0.617: task FT-F28a (lane I2): Mastering page, the album sequence (songs from open tabs, rendered, o
+- Likely: taskLT_3b_electron.js: the test was last changed by: 387b74f7 v0.771: task QA 24 and DS gate fix 6 (lane A): fast MIDI targets set up again after an engine restart
+- Likely: taskNP_24.py: the test was last changed by: 4d5946a7 v0.772: task NP 24 (lane V): MIDI clock and time code out let the web engine rest while 421Thalamus p
+- Likely: taskPM_4a.py: the test was last changed by: 49ee8b16 v0.765: task PM 4a: lfMvInit returns before its page search once built; the mixer's strip row and mas
+- Likely: taskXT_EX7.py: the test was last changed by: b8a16ce7 v0.693: task XT-EX7: Workshop Make tab (theme, device and script text with live checker, Test run, Ad
+- Installed apps keep v1.271. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
