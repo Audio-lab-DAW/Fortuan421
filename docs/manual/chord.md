@@ -20,7 +20,7 @@ Chord is Fortuan's **one-finger MIDI chord builder**. Drop it on an instrument t
 Tips:
 - **Parallel chords are the secret to classic electronic stabs:** Chord keeps the exact same semitone shape on every note you play. Moving a single **House stab** or **Minor 7** chord up and down a minor pentatonic bassline gives you that unmistakable 90s house, deep techno, and psytrance chord-stab movement in seconds.
 - **Rootless chords and octaves:** clicking **`●`** (`0`) turns the played root note *off* as long as at least one other key stays lit — handy for shifting a part up an octave (`+12`), stacking only a fifth and ninth, or building rootless jazz voicings over a separate bass track.
-- **Order with other MIDI devices:** if you also have **Arpeggiator**, **MIDI Toolkit**, or **Bouncy Notes** on the same track, those transform your clip notes first and **Chord** expands each resulting note right before it reaches the instrument (regardless of which order the cards sit in the chain).
+- **Order with other MIDI devices:** if you also have [Arpeggiator](arpeggiator.md), [MIDI Toolkit](midi-toolkit.md), or [Bouncy Notes](bouncy-notes.md) on the same track, those transform your clip notes first and **Chord** expands each resulting note right before it reaches the instrument (regardless of which order the cards sit in the chain).
 - **One active Chord per track:** if you place more than one Chord device on the same track, only the first active one runs.
 
 ## What each control does, in sound terms
