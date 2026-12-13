@@ -6765,22 +6765,23 @@ function dsA1Lines(g,o){const rgb=o.rgb,f1=dsA1Fade(o.ppb),f2=dsA1Fade(o.ppb*.5)
     let i=o.flat?Math.floor(Math.max(0,o.b0)/4/sB)*sB:Math.floor(o.bi(Math.max(0,o.b0))/sB)*sB;
     for(let c=0;c<8000;c++,i+=sB){const b=o.bs(i);if(b>o.b1)break;const n=nOf(i);ln(b,n?o.ph*dsA1Fade(n*bp):o.bar*fb)}}}
 /* the dual ruler (R3): bars on the top edge (ticks 9, beats 6, sixteenths 3.5 px), min:sec in 1-2-5 steps on the bottom edge */
+/*LRF*/const LRF_FONT='10px system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro","Segoe UI Variable Text","Segoe UI",Inter,sans-serif';/* the font Logic uses on the Mac; set once per ruler draw */
 function dsA1Ruler(g,w,b0,b1){const hp=1/DPX,ppb=V.ppb,bp=4*ppb,ink=TH.rulerLine,txt=TH.rulerTxt,tk=(x,y,hh,a)=>{if(a<.01)return;g.globalAlpha=a;if(y===TY)g.fillStyle=lglInk(x,ink);g.fillRect(Math.round(x*DPX)/DPX,y,hp,hh)};
   g.fillStyle=ink;{const f1=dsA1Fade(ppb),f2=dsA1Fade(ppb*.5),f3=UI.subTicks!==false?dsA1Fade(ppb*.25):0;
     if(f1>.01){const st=f3>.01?.25:f2>.01?.5:1;for(let b=Math.floor(Math.max(0,b0)/st)*st;b<=b1;b+=st){const x=X0+(b-V.x)*ppb,bar=sigFlat()?Math.abs(b/4-Math.round(b/4))<1e-6:isBarB(b);if(bar)continue;if(Math.abs(b-Math.round(b))<1e-6)tk(x,TY,6,f1);else if(Math.abs(b*2-Math.round(b*2))<1e-6)tk(x,TY,4.5,f2);else tk(x,TY,3.5,f3)}}
     g.globalAlpha=1}
-  let lb=1;while(lb*bp<44)lb*=2;g.font='10px Inter,system-ui,sans-serif';g.textBaseline='alphabetic';
+  let lb=1;while(lb*bp<44)lb*=2;g.font=LRF_FONT;g.textBaseline='alphabetic';
   const flat=sigFlat();let i=flat?Math.max(0,Math.floor(b0/4/(lb>1?lb/2:1))*(lb>1?lb/2:1)):Math.max(0,Math.floor(barPos(Math.max(0,b0)).bar/(lb>1?lb/2:1))*(lb>1?lb/2:1));const hs=lb>1?lb/2:1;
   for(let c=0;c<6000;c++,i+=hs){const bb=flat?i*4:barStart(i);if(bb>b1)break;const x=X0+(bb-V.x)*ppb,full=i%lb===0,a=full?1:Math.max(0,Math.min(1,(hs*bp-28)/16));if(a<.02)continue;
     g.fillStyle=lglInk(x,ink);g.globalAlpha=a;g.fillRect(Math.round(x*DPX)/DPX,TY,hp,9);g.fillStyle=lglInk(x+4,txt);g.fillText(i+1,x+4,TY+10);g.globalAlpha=1}
-  if(ppb>=46){g.fillStyle=txt;g.globalAlpha=.55;g.font='9px Inter,system-ui,sans-serif';const a=Math.max(0,Math.floor(b0));for(let b=a;b<=b1;b++){if(flat?b%4===0:isBarB(b))continue;const x=X0+(b-V.x)*ppb,P=flat?null:barPos(b+1e-6);g.fillStyle=lglInk(x+3,txt);g.fillText(flat?(Math.floor(b/4)+1)+'.'+(b%4+1):(P.bar+1)+'.'+(Math.floor(P.inBar/(4/P.sig.d))+1),x+3,TY+10)}g.globalAlpha=1}
+  if(ppb>=46){g.fillStyle=txt;g.globalAlpha=.55;const a=Math.max(0,Math.floor(b0));for(let b=a;b<=b1;b++){if(flat?b%4===0:isBarB(b))continue;const x=X0+(b-V.x)*ppb,P=flat?null:barPos(b+1e-6);g.fillStyle=lglInk(x+3,txt);g.fillText(flat?(Math.floor(b/4)+1)+'.'+(b%4+1):(P.bar+1)+'.'+(Math.floor(P.inBar/(4/P.sig.d))+1),x+3,TY+10)}g.globalAlpha=1}
   /* bottom edge: minutes and seconds */
   {const s0=secOf(Math.max(0,b0)),s1=secOf(Math.max(b1,b0+.01)),pps=Math.max(1e-6,(Math.max(b1,b0+.01)-Math.max(0,b0))*ppb/Math.max(1e-6,s1-s0));
     const L=[[.1,.02],[.2,.05],[.5,.1],[1,.2],[2,.5],[5,1],[10,2],[15,5],[30,5],[60,10],[120,30],[300,60],[600,120],[1200,300],[1800,300],[3600,600]];let q=L[L.length-1];for(const e of L)if(e[0]*pps>=56){q=e;break}
-    const step=q[0],mn=q[1],ratio=Math.round(step/mn),fm=dsA1Fade(mn*pps),by=TY+RUL;g.fillStyle=ink;g.font='9px ui-monospace,Menlo,Consolas,monospace';
+    const step=q[0],mn=q[1],ratio=Math.round(step/mn),fm=dsA1Fade(mn*pps),by=TY+RUL;g.fillStyle=ink;/* task LRF: same font and size as the bar numbers (set above) */
     for(let m=Math.max(0,Math.ceil(s0/mn-1e-9)),c=0;c<1200;m++,c++){const t=m*mn;if(t>s1)break;const x=X0+(beatOf(t)-V.x)*ppb,major=m%ratio===0;
       g.fillStyle=ink;if(major)tk(x,by-5,5,1);else tk(x,by-3,3,fm);g.globalAlpha=1;
-      if(major){const sec=Math.round(t*10)/10,h=Math.floor(sec/3600),mi=Math.floor(sec/60)%60,sc=sec%60,fr=step<1,str=(h?h+':'+String(mi).padStart(2,'0'):mi)+':'+(fr?(sc<10?'0':'')+sc.toFixed(1):String(Math.round(sc)).padStart(2,'0'));g.fillStyle=txt;g.globalAlpha=.6;g.fillText(str,x+3,by-3);g.globalAlpha=1}}}
+      if(major){const sec=Math.round(t*10)/10,h=Math.floor(sec/3600),mi=Math.floor(sec/60)%60,sc=sec%60,fr=step<1,str=(h?h+':'+String(mi).padStart(2,'0'):mi)+':'+(fr?(sc<10?'0':'')+sc.toFixed(1):String(Math.round(sc)).padStart(2,'0'));g.fillStyle=txt;g.globalAlpha=.42;g.fillText(str,x+3,by-3);g.globalAlpha=1}}}
   g.globalAlpha=1}
 /* task LGL (Ilja, 12 Dec): like Logic the grid covers only the tracks there are; below them and left of the song start is empty (track rows stay) */
 function lglGrid(g,o,w,h){if(UI.lglGrid===false){dsA1Bands(g,o);dsA1Lines(g,o);return}const ye=Math.min(h,AY+TOTH-V.y),xl=Math.max(X0,X0+(0-V.x)*V.ppb);if(ye<=AY||xl>=w)return;
@@ -8954,7 +8955,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.291',BUILD='13 December 2026';
+const VERSION='1.292',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -29260,20 +29261,20 @@ function mdCalDraw(){const C=mdCalSpan();if(!C)return;
   const yl=C.top?AY+(SECH?9:4):Math.max(AY+9,C.y0-8),ya=px(Math.min(Math.max(xa,X0),w)),yb=px(Math.min(xb,w)),y=px(yl);
   g.save();g.setTransform(d,0,0,d,0,0);g.beginPath();g.rect(X0,AY,w-X0,arr.height/d-AY);g.clip();
   g.strokeStyle=LFG;g.fillStyle=LFG;g.lineWidth=hp;g.beginPath();
-  for(const x of[xa,xb])if(x>=X0-1&&x<=w+1){const xx=px(x);g.moveTo(xx,yl-3);g.lineTo(xx,C.top?yl+4:C.y0+3)}
+  /*LRF*/if(!C.top){for(const x of[xa,xb])if(x>=X0-1&&x<=w+1){const xx=px(x);g.moveTo(xx,yl-3);g.lineTo(xx,C.top?yl+4:C.y0+3)}
   g.moveTo(ya,y);g.lineTo(yb,y);g.stroke();
   /* arrowheads, where the end is in view */
-  const ah=(x,dir)=>{g.beginPath();g.moveTo(x,y);g.lineTo(x+dir*3.5,y-1.7);g.lineTo(x+dir*3.5,y+1.7);g.closePath();g.fill()};if(xb-xa>14){if(xa>=X0)ah(px(xa),1);if(xb<=w)ah(px(xb),-1)}
+  const ah=(x,dir)=>{g.beginPath();g.moveTo(x,y);g.lineTo(x+dir*3.5,y-1.7);g.lineTo(x+dir*3.5,y+1.7);g.closePath();g.fill()};if(xb-xa>14){if(xa>=X0)ah(px(xa),1);if(xb<=w)ah(px(xb),-1)}}/* task LRF: the loop read-out is the text alone */
   /* a fine tick scale: one tick a beat while beats are 6 px apart or more, longer at the bars */
-  if(V.ppb>=6&&C.b-C.a<=512){g.globalAlpha=.45;g.beginPath();for(let bt=Math.ceil(C.a-1e-6);bt<C.b-1e-6;bt++){const x=X0+(bt-V.x)*V.ppb;if(x<=xa+3||x>=xb-3||x<X0||x>w)continue;const bar=Math.abs(mdBarF(bt)-Math.round(mdBarF(bt)))<1e-6;g.moveTo(px(x),y-(bar?1.8:1));g.lineTo(px(x),y+(bar?1.8:1))}g.stroke();g.globalAlpha=1}
+  if(!C.top&&V.ppb>=6&&C.b-C.a<=512){g.globalAlpha=.45;g.beginPath();for(let bt=Math.ceil(C.a-1e-6);bt<C.b-1e-6;bt++){const x=X0+(bt-V.x)*V.ppb;if(x<=xa+3||x>=xb-3||x<X0||x>w)continue;const bar=Math.abs(mdBarF(bt)-Math.round(mdBarF(bt)))<1e-6;g.moveTo(px(x),y-(bar?1.8:1));g.lineTo(px(x),y+(bar?1.8:1))}g.stroke();g.globalAlpha=1}
   /* the label: length in bars and seconds, and the position */
   const nb=mdBarF(C.b)-mdBarF(C.a),sec=secOf(C.b)-secOf(C.a),pos=C.pos?barsStr(C.a).replace(/\s+/g,'').replace(/\.0$/,'').split('.').slice(0,3).join('.'):'';
   /*LGF-C*/const nbs=String(+nb.toFixed(2)),P=[[nbs,LFN,0],[nbs==='1'?' bar':' bars',LFU,1],['  ',LFN,0],[String(+sec.toFixed(1)),LFN,0],[' s',LFU,1]];if(pos&&!C.top)P.push(['  at ',LFU,1],[pos,LFN,0]);/* task LGF C (Ilja): simple, short numbers */
   g.font='500 8px '+L.ui;g.textBaseline='middle';const sc='fontVariantCaps' in g;let tw=0;for(const s of P){if(s[2]&&sc)g.fontVariantCaps='all-small-caps';s[3]=g.measureText(s[0]).width;tw+=s[3];if(sc)g.fontVariantCaps='normal'}
   let lx=Math.max(X0+4,Math.min(Math.max(xa,X0)+4,w-tw-10)),ly=yl-11;if(ly<AY+6)ly=yl+11;if(C.top)ly=yl+(SECH?11:9);
-  g.fillStyle='rgba(8,10,14,.42)';g.beginPath();if(g.roundRect)g.roundRect(lx-3,ly-5.5,tw+6,11,3);else g.rect(lx-3,ly-5.5,tw+6,11);g.fill();
+  if(C.top)g.globalAlpha=.55;/* task LRF: fainter loop text */g.fillStyle='rgba(8,10,14,.42)';g.beginPath();if(g.roundRect)g.roundRect(lx-3,ly-5.5,tw+6,11,3);else g.rect(lx-3,ly-5.5,tw+6,11);g.fill();
   for(const s of P){g.fillStyle=s[1];if(s[2]&&sc)g.fontVariantCaps='all-small-caps';g.fillText(s[0],lx,ly+.5);if(sc)g.fontVariantCaps='normal';lx+=s[3]}
-  g.restore()}
+  g.globalAlpha=1;g.restore()}
 {const _dmd=drawArr;drawArr=function(ph){const r=_dmd.apply(this,arguments);if(typeof ad!=='undefined'&&ad||typeof RS!=='undefined'&&RS){try{mdCalDraw()}catch(e){}}return r}}
 /* the setting: Appearance, in the Density and motion block (it moves with the block) */
 const MD1_ROWS=[{"id":"caliper","l":"Caliper while dragging","pg":"layout","ap":"appearance","b":"Density and motion","sc":"app","k":"UI.mdCal","c":"#mdCalChk","t":"check","d":true,"h":"While you move a clip, drag its edge, or draw a loop, section or selection, a thin amber measuring line shows the length in bars and seconds and where it starts, like a dimension on a drawing.","w":"caliper measure measuring dimension length bars seconds drag dragging ruler interface"}];
