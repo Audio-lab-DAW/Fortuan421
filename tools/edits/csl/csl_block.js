@@ -82,21 +82,35 @@ function cslRand(s,mode){const r=cslRng(s.seed||1),a=s.amt??.5,p=s.p.map(q=>({..
   s.p=p;s.seed=((s.seed||1)%99999)+1}
 function cslWire(t,c,el){const cv=el.querySelector('.cslcv');CSL.pv=null;if(cv)cslPaint()}
 /* the picture: one pad per slice in play order, the slice's waveform in it (reversed when reversed), badges for repeat/pitch/mute. Drawn on change only. */
-function cslLayout(N,W,H){const cols=N<=8?Math.max(1,N):N<=16?8:8,rows=Math.ceil(N/cols),g=4,pw=(W-g*(cols-1))/cols,ph=(H-g*(rows-1))/rows;return{cols,rows,g,pw,ph}}
+/* look (design picks, 13 Dec): top strip ORIGINAL (slices numbered), main row PLAYS AS (tile width = slice length, shade by the original index),
+   selected tile lifted 6 px with a 2 px white outline, muted = dashed outline, reversed = mirrored wave + ◀, pitched +n, repeat = white bracket + ×n,
+   dotted line from the selected slice's original place to its new place. */
+function cslRects(c,p,A,W){const n=p.length,pad=6,gap=2,tot=p.reduce((a,q)=>a+(A[q.i+1]-A[q.i]),0)||1,k=(W-2*pad-gap*(n-1))/tot,R=[];let x=pad;for(const q of p){const w=Math.max(3,(A[q.i+1]-A[q.i])*k);R.push({x,w});x+=w+gap}
+  const O=[];x=pad;const k2=(W-2*pad-gap*(n-1))/(A[A.length-1]||1);for(let i=0;i<n;i++){const w=Math.max(3,(A[i+1]-A[i])*k2);O.push({x,w});x+=w+gap}return{R,O}}
+const cslShade=i=>`hsl(${42-1.2*i},${Math.max(20,88-2*i)}%,${Math.max(30,74-2.6*i)}%)`;
+function cslWave(g,B,c,P,PN,b0,b1,x,y,w,h,rev,ga){if(w<2)return;const m=y+h/2,hh=Math.max(1,h/2-2);g.fillStyle='rgba(10,12,19,.72)';
+  for(let px=0;px<w;px++){let u=px/w;if(rev)u=1-u;const a=Math.floor(b0+(b1-b0)*u),e=Math.max(a+1,Math.floor(b0+(b1-b0)*(u+1/w)));let mn=0,mx=0;for(let z=Math.max(0,a);z<Math.min(PN,e);z++){if(P[2*z]<mn)mn=P[2*z];if(P[2*z+1]>mx)mx=P[2*z+1]}
+    const up=Math.min(hh,mx*hh*ga),dn=Math.min(hh,-mn*hh*ga);g.fillRect(x+px,m-up,1,Math.max(1,up+dn))}}
 function cslPaint(){const cv=fxin.querySelector('.cslcv');const o=cslCur();if(!cv||!o)return;const{c,s}=o,A=cslCuts(c),p=s.p=cslNorm(s,A.length-1),B=cdvBase(c),N=p.length;
-  const W=cv.clientWidth,H=cv.clientHeight,k=[JSON.stringify(p),A.join(','),CSL.sel,W,H,B&&B.buf.length,CSL.drag&&CSL.drag.on?CSL.drag.j+':'+CSL.drag.to:'',o.t.color].join('|');if(CSL.pv===k||W<4||H<4)return;CSL.pv=k;
+  const W=cv.clientWidth,H=cv.clientHeight,k=[JSON.stringify(p),A.join(','),CSL.sel,W,H,B&&B.buf.length,CSL.drag&&CSL.drag.on?CSL.drag.j+':'+CSL.drag.to:''].join('|');if(CSL.pv===k||W<4||H<4)return;CSL.pv=k;
   const dpr=(window.devicePixelRatio||1)*(typeof ZOOM==='number'?ZOOM:1);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
-  const L=cslLayout(N,W,H),col=o.t.color||'#8ab4e8',P=B&&B.peaks,PN=P?P.length/2:0;g.font='600 10px system-ui,sans-serif';
-  p.forEach((q,j)=>{const cx=j%L.cols,cy=Math.floor(j/L.cols),x=cx*(L.pw+L.g),y=cy*(L.ph+L.g),dr=CSL.drag&&CSL.drag.on;
-    g.globalAlpha=q.m?.35:1;g.fillStyle=j===CSL.sel?'rgba(255,255,255,.16)':'rgba(255,255,255,.06)';g.beginPath();g.roundRect(x,y,L.pw,L.ph,4);g.fill();
-    if(dr&&CSL.drag.to===j){g.strokeStyle='#fff';g.lineWidth=2;g.stroke()}else if(j===CSL.sel){g.strokeStyle=col;g.lineWidth=1.5;g.stroke()}
-    if(P&&B.full>0){const b0=(c.off+A[q.i])/B.full*PN,b1=(c.off+A[q.i+1])/B.full*PN,m=y+L.ph/2,hh=L.ph/2-6;g.fillStyle=col;g.globalAlpha=(q.m?.25:.8)*(dr&&CSL.drag.j===j?.4:1);
-      for(let px=0;px<L.pw-4;px++){let u=px/(L.pw-4);if(q.r)u=1-u;const a=Math.floor(b0+(b1-b0)*u),e=Math.max(a+1,Math.floor(b0+(b1-b0)*(u+1/(L.pw-4))));let mn=0,mx=0;for(let z=Math.max(0,a);z<Math.min(PN,e);z++){if(P[2*z]<mn)mn=P[2*z];if(P[2*z+1]>mx)mx=P[2*z+1]}
-        const ga=Math.pow(10,(+q.g||0)/20);g.fillRect(x+2+px,m-Math.min(hh,mx*hh*ga),1,Math.max(1,Math.min(hh,mx*hh*ga)+Math.min(hh,-mn*hh*ga)))}}
-    g.globalAlpha=q.m?.5:1;g.fillStyle='rgba(255,255,255,.85)';g.fillText(String(q.i+1),x+4,y+11);
-    const bd=[];if(q.r)bd.push('◀');if(q.x>1)bd.push('×'+q.x);if(q.st)bd.push((q.st>0?'+':'')+q.st);if(q.g)bd.push((q.g>0?'+':'')+q.g+'dB');if(q.m)bd.push('M');
-    if(bd.length&&L.pw>24){g.fillStyle='#f5c84c';g.fillText(bd.join(' '),x+4,y+L.ph-4)}g.globalAlpha=1})}
-function cslPadAt(cv,x,y,N){const L=cslLayout(N,cv.clientWidth,cv.clientHeight),cx=Math.floor(x/(L.pw+L.g)),cy=Math.floor(y/(L.ph+L.g));if(cx<0||cx>=L.cols||cy<0||y>cy*(L.ph+L.g)+L.ph)return -1;const j=cy*L.cols+cx;return j<N?j:-1}
+  const{R,O}=cslRects(c,p,A,W),P=B&&B.peaks,PN=P?P.length/2:0,full=B&&B.full,oy=16,oh=22,my=oh+oy+30,mh=Math.max(20,H-my-8),dr=CSL.drag&&CSL.drag.on,dj=dr?CSL.drag.j:-1;g.textBaseline='alphabetic';
+  g.fillStyle='rgba(255,255,255,.4)';g.font='700 8.5px system-ui,sans-serif';g.fillText('ORIGINAL',6,oy-5);g.fillText('PLAYS AS',6,my-12);
+  const rr=(x,y,w,h)=>{g.beginPath();g.roundRect(x,y,w,h,5)};
+  for(let i=0;i<N;i++){const r=O[i];g.globalAlpha=.85;g.fillStyle=cslShade(i);rr(r.x,oy,r.w,oh);g.fill();if(P&&full>0)cslWave(g,B,c,P,PN,(c.off+A[i])/full*PN,(c.off+A[i+1])/full*PN,r.x,oy,r.w,oh,false,1);
+    g.globalAlpha=1;if(r.w>=12){g.fillStyle='rgba(10,12,19,.8)';g.font='700 9px system-ui,sans-serif';g.fillText(String(i+1),r.x+3,oy+oh-4)}}
+  const order=p.map((q,j)=>j);if(dr&&CSL.drag.to!==dj){order.splice(dj,1);order.splice(CSL.drag.to,0,dj)}
+  const sel=CSL.sel;
+  if(sel>=0&&sel<N&&!(p[sel].m)){const q=p[sel],a=O[q.i],b=R[sel];g.strokeStyle='rgba(255,255,255,.6)';g.lineWidth=1;g.setLineDash([2,3]);g.beginPath();g.moveTo(a.x+a.w/2,oy+oh);g.lineTo(b.x+b.w/2,my-6);g.stroke();g.setLineDash([])}
+  p.forEach((q,j)=>{const r=R[j],on=j===sel,ly=on?my:my+6,hh=mh-(on?0:6),ga=Math.pow(10,(+q.g||0)/20);g.globalAlpha=dr&&dj===j?.45:1;
+    if(q.m){g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=1;g.setLineDash([3,3]);rr(r.x+.5,ly+.5,r.w-1,hh-1);g.stroke();g.setLineDash([]);if(r.w>=12){g.fillStyle='rgba(255,255,255,.7)';g.font='700 9px system-ui,sans-serif';g.fillText('M',r.x+4,ly+hh/2+3)}}
+    else{g.fillStyle=cslShade(q.i);rr(r.x,ly,r.w,hh);g.fill();if(P&&full>0)cslWave(g,B,c,P,PN,(c.off+A[q.i])/full*PN,(c.off+A[q.i+1])/full*PN,r.x,ly,r.w,hh,!!q.r,ga);
+      if(r.w>=14){g.fillStyle='rgba(10,12,19,.85)';g.font='700 9px system-ui,sans-serif';const bd=[];if(q.r)bd.push('◀');if(q.st)bd.push((q.st>0?'+':'')+q.st);if(q.g)bd.push((q.g>0?'+':'')+q.g+'dB');if(bd.length)g.fillText(bd.join(' '),r.x+3,ly+hh-4)}
+      if(q.x>1){g.strokeStyle='#fff';g.lineWidth=1.4;g.beginPath();g.moveTo(r.x,ly-4);g.lineTo(r.x,ly-8);g.lineTo(r.x+r.w,ly-8);g.lineTo(r.x+r.w,ly-4);g.stroke();g.fillStyle='#fff';g.font='700 9px system-ui,sans-serif';g.fillText('×'+q.x,r.x+r.w/2-7,ly-11)}}
+    if(on){g.strokeStyle='#fff';g.lineWidth=2;rr(r.x+1,ly+1,Math.max(1,r.w-2),hh-2);g.stroke()}
+    else if(dr&&CSL.drag.to===j){g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=1.5;rr(r.x+.5,ly+.5,r.w-1,hh-1);g.stroke()}g.globalAlpha=1})}
+function cslPadAt(cv,x,y,N){const o=cslCur();if(!o||y<16+22+30-12)return -1;const A=cslCuts(o.c),p=o.s.p,{R}=cslRects(o.c,p,A,cv.clientWidth);for(let j=0;j<R.length&&j<N;j++)if(x>=R[j].x-1&&x<=R[j].x+R[j].w+1)return j;
+  let b=-1,d=1e9;R.forEach((r,j)=>{const e=Math.abs(x-(r.x+r.w/2));if(e<d){d=e;b=j}});return d<8?b:-1}
 /* hear one pad: the rendered clip from where that pad starts (or the plain slice while the render is still being made) */
 function cslHear(c,s,j){try{const A=cslCuts(c),p=s.p,V=srcView(c);if(!V||!V.full)return;ensureCtx();if(ctx.state!=='running')ctx.resume();if(CSL.src){try{CSL.src.stop()}catch(e){}CSL.src=null}
   let b0=0;for(let k=0;k<j;k++)b0+=A[p[k].i+1]-A[p[k].i];const len=A[p[j].i+1]-A[p[j].i],sec=V.buf.duration/V.full,st=(c.off+b0)*sec,du=len*sec;
@@ -134,8 +148,8 @@ function cslToSlicer(t,c){if(typeof ftSlOpen!=='function'||!ftSlOpen(t,c))return
 CDV_HOOKS.device('slices',{html:(t,c)=>cslHtml(t,c),wire:(t,c,el)=>cslWire(t,c,el)});
 {const _ch=changed;changed=function(){const r=_ch.apply(this,arguments);try{if(CDV.shown&&fxin.querySelector('.cslcv'))cslPaint()}catch(e){}return r}}
 {const st=document.createElement('style');st.textContent=`
-#fxin .csldev{min-width:700px}#fxin .csldev.off{min-width:0;max-width:300px;opacity:1}#fxin .csldev.off .devh button{flex:none}
-#fxin .cslpic{flex:0 0 300px;display:flex}#fxin .cslcv{width:300px;height:100%;min-height:130px;border-radius:8px;background:rgba(0,0,0,.28);display:block;cursor:pointer;touch-action:none}
+#fxin .csldev{min-width:1040px}#fxin .csldev.off{min-width:0;max-width:300px;opacity:1}#fxin .csldev.off .devh button{flex:none}
+#fxin .cslpic{flex:0 0 620px;display:flex}#fxin .cslcv{width:620px;height:100%;min-height:150px;border-radius:8px;background:#0a0c13;display:block;cursor:pointer;touch-action:none}
 #fxin .csls{display:flex;flex-direction:column;gap:4px;font-size:11px;opacity:.85}#fxin .csls input{width:76px}
 #fxin .csldev .cdvtgs select{min-height:24px}`;document.head.appendChild(st)}
 /* ===== end of task CSL ===== */
