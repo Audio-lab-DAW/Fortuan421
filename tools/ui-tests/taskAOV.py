@@ -198,7 +198,7 @@ def main():
           S.pauto = {};
           S.pautoOff = {};
           S.tracks.forEach(t => { t.clips = []; t.lanes = []; });
-          V.x = 0; V.y = 0; V.ppb = 40; pos = 0;
+          V.x = 0; V.y = 0; V.ppb = 40; pos = 0; UI.amf = false;  // task AMF: these checks use the arrangement window (old mode)
           UI.mapH = 140;
           applyMapH();
           layoutRows();
@@ -469,7 +469,7 @@ def main():
           };
           S.pautoOff = {};
           t.lanes = ['p:' + pid];
-          V.x = 0; V.ppb = 40; pos = 0;
+          V.x = 0; V.ppb = 40; pos = 0; UI.amf = false;
           dirty = true;
           drawArr();
         })()""")
@@ -502,7 +502,7 @@ def main():
           delete c.envL; delete c.envBox; delete c.envOff; delete c.envLoop;
           t.lanes = ['cut'];
           tlNormAll();
-          V.x = 0; V.ppb = 40; pos = 0;
+          V.x = 0; V.ppb = 40; pos = 0; UI.amf = false;
           dirty = true;
           drawArr();
         })()""")
@@ -545,7 +545,7 @@ def main():
           delete c.envL; delete c.envBox; delete c.envOff;
           t.lanes = ['cut'];
           tlNormAll();
-          V.x = 0; V.ppb = 40; pos = 0;
+          V.x = 0; V.ppb = 40; pos = 0; UI.amf = false;
           dirty = true;
           drawArr();
         })()""")
@@ -582,7 +582,7 @@ def main():
           };
           S.pautoOff = {};
           t.lanes = ['p:' + pid];
-          V.x = 0; V.ppb = 40; pos = 0;
+          V.x = 0; V.ppb = 40; pos = 0; UI.amf = false;
           dirty = true;
           drawArr();
         })()""")
