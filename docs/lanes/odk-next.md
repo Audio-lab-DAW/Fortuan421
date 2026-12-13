@@ -28,5 +28,11 @@ Ilja, 13 Dec 2026: left of the song start = loop dock (clips loop there at real 
 - Strips under the loop (`odkEnvStrip`, rects `ODK.ER`): drag a dot, click = new dot, double-click = remove, right-click = `odkEnvMenu` (length, shapes, off, remove). Added from the loop's menu (`odkEnvAdd`).
 - Not done: knob envelopes (`e:` keys) on docked loops, dragging an envelope block from a lane into the dock.
 
-## Next
-6 record into the song + Push pads, 7 follow actions and press modes.
+## Stages 6 and 7: into the song, press modes, follow actions
+- Record: red dot in the ruler (`odkRecDot`, rect `ODK.rbtn`, also at the left edge when folded) or the dock menu = `odkRec` = the launcher's `ftF8cArm`. A wrapper of `ftF8cEnd` hands the tracks back and disarms after a take. Needs the song loop off.
+- Press modes `c.pm` ('hold', 're'; none = start and stop): a wrapper of `ftF8bLaunch` makes docked loops (scenes named "Dock N") toggle, also from Push and Launchpad pads; `odkStartRaw` skips it. Hold works with the mouse only. The same wrapper gives a loop started from Stop its follow action.
+- Follow actions = the launcher's `c.fa` through `ftF8bFa`, in `odkLoopMenu`. `odkNote` writes mode and follow action on the loop.
+- Tests (Playwright, real mouse): /mnt/project-files/dock-clips/tools/odk_*_test.py and odk_native_e2e.js (Electron + alengine). Save and reopen with parked and docked audio is checked (odk_save_test.py).
+
+## Open
+Knob envelopes (`e:`) on docked loops; dragging an envelope block from a lane into the dock; files dropped straight onto the shelf; hold mode on pads; light themes not looked at; not tried on a real Push or on the Mac.
