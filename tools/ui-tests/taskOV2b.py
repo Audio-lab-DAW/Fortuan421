@@ -69,7 +69,7 @@ with sync_playwright() as p:
     if OUT: pg.screenshot(path=os.path.join(OUT, 'ov2b_dark_logo.png'))
     R("(()=>{const b=ctxm.querySelector('button[aria-haspopup=menu]');b.click()})()"); pg.wait_for_timeout(80)
     rs = J("{rows:[...ctxm.querySelectorAll('button[data-i]')].map(b=>b.textContent.trim()),fit:ctxm.getBoundingClientRect().top>=0}")
-    ok(rs['rows'][:2] == ['Restart audio engine', 'Restart Fortuan 4:2:1reload everything, back to the splash'] and rs['fit'], 'the Restart submenu holds both restarts and stays on screen', rs)
+    ok(rs['rows'][:2] == ['Restart audio engine', 'Restart Fortuanreload everything, back to the splash'] and rs['fit'], 'the Restart submenu holds both restarts and stays on screen', rs)
     if OUT: pg.screenshot(path=os.path.join(OUT, 'ov2b_dark_logo_sub.png'))
     R("closeMenu()")
     # device menu

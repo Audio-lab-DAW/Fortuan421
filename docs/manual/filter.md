@@ -1,6 +1,6 @@
 # Filter: a plain-language guide
 
-Filter is Fortuan 4:2:1's main character and utility filter effect, packing **seven filter models** — from warm Moog-style **Ladder 24**, squelchy 303-style **Diode 24**, and screaming **MS-20 12** circuits to surgical **SVF 12 / 24** shapes, pitched **Comb** resonators, and talking **Formant** vowels — with built-in **Drive**, smooth zipper-free sweeps, and **2× oversampling**. It runs in both 421Thalamus and the web engine with zero extra latency, and sits in **EQ & filter** (in the track Add Effect menu) and **Tone & colour** (in the Effects browser).
+Filter is Fortuan's main character and utility filter effect, packing **seven filter models** — from warm Moog-style **Ladder 24**, squelchy 303-style **Diode 24**, and screaming **MS-20 12** circuits to surgical **SVF 12 / 24** shapes, pitched **Comb** resonators, and talking **Formant** vowels — with built-in **Drive**, smooth zipper-free sweeps, and **2× oversampling**. It runs in both 421Thalamus and the web engine with zero extra latency, and sits in **EQ & filter** (in the track Add Effect menu) and **Tone & colour** (in the Effects browser).
 
 *(Looking for a simpler or self-moving filter? Fortuan also has the two-knob **Low-pass filter** for quick cuts, and **Auto Filter** when you want an LFO or envelope follower sweeping the same filter engine automatically.)*
 

@@ -1,6 +1,6 @@
 # Acid: a plain-language guide
 
-**Acid** is Fortuan 4:2:1's classic 303-style monophonic acid synth — built for squelchy, resonant bass lines, twisting psytrance riffs, and screaming techno leads. It pairs a single bold oscillator (plus an optional octave-down sub) with a 2×-oversampled **diode-style ladder filter**, **drive inside the filter loop**, and authentic **accent** and **slide** behaviour: loud notes push the filter wider and stack extra brightness when several accents hit in a row, while overlapping notes glide smoothly in pitch without restarting the attack. It runs in both 421Thalamus and the web engine, and sits in the **Bass & acid** group of the Instrument Browser.
+**Acid** is Fortuan's classic 303-style monophonic acid synth — built for squelchy, resonant bass lines, twisting psytrance riffs, and screaming techno leads. It pairs a single bold oscillator (plus an optional octave-down sub) with a 2×-oversampled **diode-style ladder filter**, **drive inside the filter loop**, and authentic **accent** and **slide** behaviour: loud notes push the filter wider and stack extra brightness when several accents hit in a row, while overlapping notes glide smoothly in pitch without restarting the attack. It runs in both 421Thalamus and the web engine, and sits in the **Bass & acid** group of the Instrument Browser.
 
 (Source of every name, range, and default below: the Acid engine, display, presets, and panel in `index.html` and the native implementation in `native/instruments/acid.cpp`. The recipes are starting points to tune by ear.)
 

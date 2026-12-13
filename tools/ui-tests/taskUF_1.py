@@ -34,7 +34,7 @@ with sync_playwright() as p:
     pg.click('#latV'); pg.wait_for_timeout(700)
     ok(R("!document.getElementById('ufPerf').hidden") and R("document.getElementById('set').hidden!==false"), 'a click on the latency read-out opens it too, not Settings')
     t = R("UF_HOOKS.perf.report()")
-    ok(t.split('\n')[1].startswith('Setup: Fortuan 4:2:1 ' + R("VERSION")), 'report starts with the setup line', t.split('\n')[1])
+    ok(t.split('\n')[1].startswith('Setup: Fortuan ' + R("VERSION")), 'report starts with the setup line', t.split('\n')[1])
     ok('Heaviest tracks' in t and 'Heaviest devices' in t and 'Recent dropouts' in t and 'Web engine:' in t, 'report has the sections')
     # a dropout: the watcher names it with what happened just before
     pg.click('#ufpEng'); R("CPU.drop=(CPU.drop|0)+1"); pg.wait_for_timeout(1300)

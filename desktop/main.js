@@ -158,7 +158,7 @@ ipcMain.handle('al:dev-folder-set', async (e, o) => {
   if (lfCfg.env) return lfStatus();   // set by AL_DEV_FOLDER for this run
   if (o.choose || (o.on && !lfCfg.dir)) {
     const w = BrowserWindow.fromWebContents(e.sender);
-    const r = await dialog.showOpenDialog(w, { title: 'Load Fortuan 4:2:1 from folder', message: 'Pick the folder that holds index.html', defaultPath: lfCfg.dir || undefined, properties: ['openDirectory'] });
+    const r = await dialog.showOpenDialog(w, { title: 'Load Fortuan from folder', message: 'Pick the folder that holds index.html', defaultPath: lfCfg.dir || undefined, properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return lfStatus();
     if (!fs.existsSync(path.join(r.filePaths[0], 'index.html'))) { dialog.showMessageBox(w, { type: 'warning', message: 'No index.html in that folder', detail: r.filePaths[0] }); return lfStatus(); }
     lfCfg.dir = r.filePaths[0];
@@ -445,7 +445,7 @@ function revertContent() {
   if (!liveIndex || lfDir() || upState.ok) return;   // never blame a download for the folder's copy
   const bad = upState.version;
   upState = { version: bad, reverted: true }; writeMeta(upState); liveIndex = null; liveVer = app.getVersion();
-  if (win && !win.isDestroyed()) { win.reload(); dialog.showMessageBox(win, { type: 'warning', message: `Version ${bad} did not start`, detail: `Fortuan 4:2:1 went back to version ${app.getVersion()}. Nothing was lost. The update will be offered again when a newer one is published.` }); }
+  if (win && !win.isDestroyed()) { win.reload(); dialog.showMessageBox(win, { type: 'warning', message: `Version ${bad} did not start`, detail: `Fortuan went back to version ${app.getVersion()}. Nothing was lost. The update will be offered again when a newer one is published.` }); }
 }
 
 /* ---------- opening .audiolab files ---------- */
@@ -508,13 +508,13 @@ function runInApp(code) {
 function mgMenu() {
   let st = null; try { st = NM && NM.status(); } catch (e) { st = null; }
   if (!st || !st.offer) return [];
-  if (st.installed && cmpV(st.installed.version, st.offer.version) >= 0) return [{ label: 'Open the native Fortuan 4:2:1', click: () => runInApp("window.audiolabHost&&window.audiolabHost.mgOpen&&window.audiolabHost.mgOpen(true)") }];
-  return [{ label: 'Install the native Fortuan 4:2:1…', click: () => runInApp("window.audiolabHost&&window.audiolabHost.mgOpen&&window.audiolabHost.mgOpen(true)") }];
+  if (st.installed && cmpV(st.installed.version, st.offer.version) >= 0) return [{ label: 'Open the native Fortuan', click: () => runInApp("window.audiolabHost&&window.audiolabHost.mgOpen&&window.audiolabHost.mgOpen(true)") }];
+  return [{ label: 'Install the native Fortuan…', click: () => runInApp("window.audiolabHost&&window.audiolabHost.mgOpen&&window.audiolabHost.mgOpen(true)") }];
 }
 function buildMenu() {
   const tpl = [
     ...(isMac ? [{
-      label: 'Fortuan 4:2:1',
+      label: 'Fortuan',
       submenu: [
         { role: 'about' },
         { label: 'Check for Updates…', click: () => checkUpdates(true) },
@@ -567,7 +567,7 @@ function buildMenu() {
       label: 'Help',
       submenu: [
         ...(!isMac ? [{ label: 'Check for Updates…', click: () => checkUpdates(true) }, ...mgMenu()] : []),
-        { label: 'Fortuan 4:2:1 on GitHub', click: () => rnOpen('') },
+        { label: 'Fortuan on GitHub', click: () => rnOpen('') },
         { label: 'Releases', click: () => rnOpen('/releases/latest') }
       ]
     }
@@ -726,7 +726,7 @@ function offerRestart(manual) {
 function offerDialog() {
   if (!updReady || !win || win.isDestroyed()) return;
   const v = updReady.version;
-  dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1, message: `Fortuan 4:2:1 ${v} is ready`, detail: (updReady.notes ? updReady.notes + '\n\n' : '') + 'Restarting takes a second and keeps your open projects. With "Later" it is used the next time you start Fortuan 4:2:1.' })
+  dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1, message: `Fortuan ${v} is ready`, detail: (updReady.notes ? updReady.notes + '\n\n' : '') + 'Restarting takes a second and keeps your open projects. With "Later" it is used the next time you start Fortuan.' })
     .then((r) => { if (r.response === 0) applyContent(); });
 }
 /* task UPD: put the downloaded page in use and restart the window into it, once. Before, a restart that did not happen (or an
@@ -765,8 +765,8 @@ async function checkUpdates(manual) {
   const r = await updCheck(true);
   if (r.status === 'ready') offerRestart(manual);
   else if (r.status === 'needs-app') needNewApp({ version: r.latest, notes: r.notes }, manual);
-  else if (r.status === 'current') say('Fortuan 4:2:1 is up to date.', 'Version ' + r.installed);
-  else if (r.status === 'reverted') say(`Version ${r.latest} did not start on this computer`, 'Fortuan 4:2:1 stays on version ' + r.installed + ' until a newer one is published.', 'warning');
+  else if (r.status === 'current') say('Fortuan is up to date.', 'Version ' + r.installed);
+  else if (r.status === 'reverted') say(`Version ${r.latest} did not start on this computer`, 'Fortuan stays on version ' + r.installed + ' until a newer one is published.', 'warning');
   else if (r.status === 'publishing') say('The update is still being published.', 'Try again in a few minutes.');
   else say('Could not check for updates.', r.reason === 'offline' ? 'This computer is not connected to the internet.' : r.reason === 'timeout' ? 'GitHub did not answer in time. Try again in a moment.' : 'GitHub could not be reached (' + (r.error || 'unknown reason') + ').', 'warning');
 }

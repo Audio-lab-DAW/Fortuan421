@@ -184,7 +184,7 @@ function setupLinks({ ipcMain, app, dialog, BrowserWindow }) {
   });
   ipcMain.handle('al:link-ask', async (e, song, ps) => {
     const L = (Array.isArray(ps) ? ps : []).filter((p) => typeof p === 'string' && AUDIO_EXT.test(p)).map(norm).filter((p) => !linkOk.has(p)).slice(0, 500); if (!L.length) return 0;
-    const r = await dialog.showMessageBox(winOf(e), { type: 'question', buttons: ['Allow', 'Not now'], defaultId: 0, cancelId: 1, message: 'Let Fortuan 4:2:1 read ' + L.length + ' sample file' + (L.length > 1 ? 's' : '') + ' outside the song’s folder?',
+    const r = await dialog.showMessageBox(winOf(e), { type: 'question', buttons: ['Allow', 'Not now'], defaultId: 0, cancelId: 1, message: 'Let Fortuan read ' + L.length + ' sample file' + (L.length > 1 ? 's' : '') + ' outside the song’s folder?',
       detail: 'The song “' + path.basename(String(song || '')) + '” links:\n' + L.slice(0, 8).join('\n') + (L.length > 8 ? '\nand ' + (L.length - 8) + ' more' : '') + '\n\nOnly these audio files are read.' });
     if (r.response !== 0) return 0; for (const p of L) linkGrant(p); saveLinks(); return L.length;
   });
@@ -197,11 +197,11 @@ function setup({ ipcMain, app, dialog, BrowserWindow }) {
   const winOf = (e) => (BrowserWindow && BrowserWindow.fromWebContents(e.sender)) || undefined;
   ipcMain.handle('al:save-dialog', async (e, name, near) => {
     const def = near && granted.has(norm(near)) ? path.join(path.dirname(norm(near)), String(name || 'Untitled.421')) : String(name || 'Untitled.421');
-    const r = await dialog.showSaveDialog(winOf(e), { title: 'Save song', defaultPath: def, filters: [{ name: 'Fortuan 4:2:1 song', extensions: ['421'] }] });
+    const r = await dialog.showSaveDialog(winOf(e), { title: 'Save song', defaultPath: def, filters: [{ name: 'Fortuan song', extensions: ['421'] }] });
     if (r.canceled || !r.filePath) return null; let p = r.filePath; if (!/\.421$/i.test(p)) p += '.421'; return grantKeep(p);
   });
   ipcMain.handle('al:open-dialog', async (e) => {
-    const r = await dialog.showOpenDialog(winOf(e), { title: 'Open song', properties: ['openFile'], filters: [{ name: 'Fortuan 4:2:1 songs', extensions: ['421', 'audiolab'] }, { name: 'DAWproject', extensions: ['dawproject'] }] });   // task FT-F32d
+    const r = await dialog.showOpenDialog(winOf(e), { title: 'Open song', properties: ['openFile'], filters: [{ name: 'Fortuan songs', extensions: ['421', 'audiolab'] }, { name: 'DAWproject', extensions: ['dawproject'] }] });   // task FT-F32d
     if (r.canceled || !r.filePaths || !r.filePaths[0]) return null; const p = grantKeep(r.filePaths[0]); try { app.addRecentDocument(p); } catch (_) {} return p;
   });
   ipcMain.handle('al:save-begin', (e, p) => saveBegin(p));

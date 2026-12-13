@@ -63,7 +63,7 @@ function readAudiolab(f) {   // a .audiolab file: gzip, then "AUDIOLAB", version
   if (w) { await sleep(500); w = await shown(A); }   // after its 140 ms opening movement
   ok(!!w, 'the window opens by itself when the manifest offers a native build (' + (w ? w.t : 'not shown in 40 s') + ')');
   if (w) {
-    ok(w.t === 'Fortuan 4:2:1 is becoming a native app', 'title: ' + w.t);
+    ok(w.t === 'Fortuan is becoming a native app', 'title: ' + w.t);
     ok(Math.abs(w.x - w.w / 2) <= 2 && Math.abs(w.y - w.h / 2) <= 2, `centred: middle at ${w.x.toFixed(0)},${w.y.toFixed(0)} in a ${w.w}x${w.h} window`);
     ok(/Later/.test(w.btn.join('|')) && /Install now/.test(w.btn.join('|')), 'buttons: ' + w.btn.join(' | '));
     ok(/Install now/.test(w.focus), 'Install now has the focus (Enter): ' + w.focus);
@@ -72,15 +72,15 @@ function readAudiolab(f) {   // a .audiolab file: gzip, then "AUDIOLAB", version
     await A.page.mouse.click(8, 8); await A.page.keyboard.press('Space'); await sleep(12000);
     ok(!!(await shown(A)), 'still there after a click beside it, a key and 12 s');
     const menu = await A.app.evaluate(({ Menu }) => { const L = []; const walk = (m) => { for (const i of m.items) { L.push(i.label); if (i.submenu) walk(i.submenu); } }; walk(Menu.getApplicationMenu()); return L; });
-    ok(menu.includes('Install the native Fortuan 4:2:1…'), 'the app menu has "Install the native Fortuan 4:2:1…"');
-    ok(await A.R("SCM.has('mg.native')?1:0") === 1, 'the command list has "Install the native Fortuan 4:2:1"');
+    ok(menu.includes('Install the native Fortuan…'), 'the app menu has "Install the native Fortuan…"');
+    ok(await A.R("SCM.has('mg.native')?1:0") === 1, 'the command list has "Install the native Fortuan"');
     await A.page.keyboard.press('Escape'); await sleep(600);
     ok(!(await shown(A)), 'Esc closes it (Later)');
     const st = JSON.parse(fs.readFileSync(path.join(A.ud, 'native-migrate.json'), 'utf8'));
     ok(st.laterAt && Date.now() - st.laterAt < 60000, 'Later is remembered (native-migrate.json)');
     // the Updates window keeps the offer
     await A.R('(()=>{updOpen();return 1})()'); await sleep(1500);
-    ok(await A.page.evaluate(() => !!document.querySelector('#updDlg .mgur button')), 'the Updates window shows "Install the native Fortuan 4:2:1…"');
+    ok(await A.page.evaluate(() => !!document.querySelector('#updDlg .mgur button')), 'the Updates window shows "Install the native Fortuan…"');
     await A.page.evaluate(() => document.querySelector('#updDlg .mgur button').click()); await sleep(800);
     ok(!!(await shown(A)), 'which opens the window again');
     await A.page.evaluate(() => document.querySelector('#mgM .mgx').click()); await sleep(600);
