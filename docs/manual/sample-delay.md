@@ -4,7 +4,7 @@ Sample Delay shifts a track slightly **later** or **earlier** in time — by mil
 
 Sample Delay runs identically in both **421Thalamus** and the **web engine** (replacing the old timing nudge row that used to sit on each mixer strip), lives under **Stereo & utility** in the left **Effects** browser, and shows up in the Mixer's effects rack as **`SmplDly`**.
 
-*(Want musical repeating echoes? Use [Echo delay](echo-delay.md), [Timeless delay](timeless-delay.md), [Bounce Delay](bounce-delay.md), or [Vector Delay](vector-delay.md). Want to flip or rotate phase angle rather than shift arrival time? Use Phase Rotate.)*
+*(Want musical repeating echoes? Use [Echo delay](echo-delay.md), [Timeless delay](timeless-delay.md), [Bounce Delay](bounce-delay.md), or [Vector Delay](vector-delay.md). Want to flip or rotate phase angle rather than shift arrival time? Use [Phase Rotate](phase-rotate.md).)*
 
 (Source of every name, range, and default below: `SDL`, `ND('sdly')`, `sdlMs`/`sdlSmp`/`sdlTxt`/`sdlSet`, `ndTb`, `ltNgMs`/`ltNgPlan`/`ltNgSet`, `mxLatPaint`, and `nbFx`/`nbScene` in `index.html`, plus `BusGraph::nudge`/`nudgeLead` in `native/engine/mix/bus_graph.h` and `native/engine/mix/scene_load.h`. The recipes are starting points to tune by ear.)
 
