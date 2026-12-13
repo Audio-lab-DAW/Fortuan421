@@ -1,0 +1,21 @@
+# Lane GNX: piano roll Generate window (cheat sheet)
+
+Proposal page: https://claude.ai/artifact/EeDbwsdvwT7VBSXavqn18w (source /mnt/project-files/generate/proposal.html).
+
+## Done: stage 1 (v1.372)
+- Block tools/edits/gnx/gnx_block.js, inserted by tools/edits/gnx/gnx_edit.py right after the FT-F15 generators line `FT_HOOKS.generators={open:ftgOpen,...}`.
+- It wraps ftgBuild / ftgPaint / ftgRun / ftgClose / ftgOpen. Off: `UI.gnxX=false` (reopen the window) gives the FT-F15 window back.
+- State: `GNX` (g genre, role, kitL, prev preview, G genre table, ROLES, RH melody rhythms, ME melody role defaults), `FTG.kit` (5 layers), new fields on FTG.eu / FTG.me / FTG.tr.
+- Length: `FTG.eu.len` / `FTG.me.len` stay "times one step"; slider 0..1000 is log from 0.05 to 16 beats (gnxLenFrom / gnxLenTo / gnxLenTxt).
+- Chords: gnxChordAt(clip, beat) = song chord track (ftcAt) first, else the genre progression in the piano roll key (minor tonic; major keys use the relative minor).
+- Preview: gnxPrevOn / gnxPrevOff(keep). Writes into the clip and loops it; Stop, close or another clip restore the old notes and the loop; Generate = keep with one undo step.
+- Hook: FT_HOOKS.generators.gnx {state, make, eu, me, chordAt, preset, prevOn, prevOff, transform, lenFrom, lenTxt}.
+- Test: tools/ui-tests/taskGNX.py (AL_CHROME=/usr/bin/google-chrome locally; 24 checks).
+
+## Ilja's decisions (14 Dec)
+- Play previews before writing; the Chords tab also writes the song's chord track; Length reaches several bars.
+- Genres: 11 now (House, Techno, Eurotechno, Trap, Phonk, Drum & bass, Afrobeats, Lo-fi hip-hop, Pop, Psytrance, Hardcore / hardstyle); later Trance, Dubstep, UK garage, Hip-hop (boom bap), R&B / neo-soul, Amapiano, Reggaeton, Synthwave, Ambient / cinematic.
+
+## Next
+- Stage 2: Chords tab (progressions by genre, voicings incl. voice leading, rhythms, writes clip + S.chords, bass from chords), the other 9 genres, saving own presets.
+- Stage 3: Match tab: MIDI clips first, then audio via a2mCore salience -> chroma per beat in a worker, sliding-window key, chord templates + Viterbi, chord strip above the clip, counter melody in the vocal's gaps.
