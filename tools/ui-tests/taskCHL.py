@@ -18,7 +18,7 @@ SET=r"""(async()=>{const sl=ms=>new Promise(r=>setTimeout(r,ms));
  const G=clipGeom(0,A.clips[0]),r=arr.getBoundingClientRect(),z=ZOOM,R={G:{x:G.x,y:G.y,w:G.w,h:G.h,by:G.by},rx:r.left,ry:r.top,z};
  const zn=(x,y)=>{const h=arrHit(x,y);return h&&h.c?h.zone:null};
  R.zones={rUp:zn(G.x+G.w-3,G.y+G.h*.3),rLo:zn(G.x+G.w-3,G.y+G.h*.8),lUp:zn(G.x+3,G.y+G.h*.3),lLo:zn(G.x+3,G.y+G.h*.8),corner:zn(G.x+G.w-4,G.y+4),
-   fi:zn(G.x+11,G.by),fo:zn(G.x+G.w-11,G.by),mid:zn(G.x+G.w/2,G.y+G.h*.6),oldNotch:zn(G.x+G.w-12,G.y+4)};
+   fi:zn(G.x+20,G.by),fo:zn(G.x+G.w-20,G.by),mid:zn(G.x+G.w/2,G.y+G.h*.6),oldNotch:zn(G.x+G.w-17,G.y+4)};
  const cv=arr,ctx=cv.getContext('2d'),d=cv.width/cv.clientWidth,px=(x,y)=>Array.from(ctx.getImageData(Math.round(x*d),Math.round(y*d),1,1).data).slice(0,3);
  const G2=clipGeom(0,A.clips[1]);R.hs=px(G.x+G.w/2,G.y+3);R.hu=px(G2.x+G2.w/2,G2.y+3);R.out=px(G.x+G.w/2,G.y-2);R.bg=px(G2.x+G2.w/2,G2.y-2);
  return JSON.stringify(R)})()"""
@@ -32,7 +32,7 @@ with sync_playwright() as p:
     pg.mouse.move(sx(G['x']+G['w']*.6),sy(G['y']+G['h']*.6));pg.wait_for_timeout(400)
     pg.screenshot(path=shot,clip={'x':max(0,sx(G['x'])-40),'y':max(0,sy(G['y'])-40),'width':min(1300,G['w']*z*2.3+80),'height':G['h']*z+80})
   # fade drag from the dot
-  pg.mouse.move(sx(G['x']+11),sy(G['by']));pg.mouse.down();pg.mouse.move(sx(G['x']+31),sy(G['by']),steps=4);pg.mouse.move(sx(G['x']+51),sy(G['by']),steps=4);pg.mouse.up();pg.wait_for_timeout(200)
+  pg.mouse.move(sx(G['x']+20),sy(G['by']));pg.mouse.down();pg.mouse.move(sx(G['x']+40),sy(G['by']),steps=4);pg.mouse.move(sx(G['x']+60),sy(G['by']),steps=4);pg.mouse.up();pg.wait_for_timeout(200)
   r['fiPx']=pg.evaluate("()=>__E('S.tracks[0].clips[0].fi*V.ppb')")
   b.close()
 srv.kill()

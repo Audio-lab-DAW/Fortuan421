@@ -43,8 +43,12 @@ with sync_playwright() as p:
   pg.evaluate("c=>__E(c)","UI.lgqz=true")
   pg.mouse.move(3,3);pg.wait_for_timeout(500)
   back=json.loads(pg.evaluate("c=>__E(c)",MEAS))
+  hit=pg.evaluate("c=>__E(c)","(()=>{const c=S.tracks[0].clips[0];c.warp={on:true,pts:[{s:0,b:0},{s:8,b:16}]};dirty=true;const G=clipGeom(0,c),X=G.x+G.w,o={};const z=(dx,fy)=>arrHit(X-dx,G.y+G.h*fy).zone;o.top=z(3,.25);o.topWide=z(11,.25);o.bot=z(3,.8);o.botStrip=z(3,.97);o.botWide=z(11,.8);o.dot=z(20,.02);o.mid=z(40,.5);o.left=arrHit(G.x+11,G.y+G.h*.25).zone;return JSON.stringify(o)})()")
+  hit=json.loads(hit)
   b.close()
 srv.kill()
+print(hit)
+hok=hit['top']=='loopn' and hit['topWide']=='loopn' and hit['bot']=='res' and hit['botStrip']=='res' and hit['botWide']=='res' and hit['left']=='loopl' and hit['mid']!='res'
 print(json.dumps({'gd':gd,'off':off,'ui':ui,'rest':rest,'grow':grow,'back':back}),errs[:3])
-ok=not errs and all(grow[n]>rest[n]*1.5 for n in('tone','clicks','quiet')) and gd==off and gd<grow['clicks']*.5 and ui and all(back[n]==rest[n] for n in('tone','clicks','quiet'))
+ok=not errs and all(grow[n]>rest[n]*1.5 for n in('tone','clicks','quiet')) and hok and gd==off and gd<grow['clicks']*.5 and ui and all(back[n]==rest[n] for n in('tone','clicks','quiet'))
 print('PASS' if ok else 'FAIL');sys.exit(0 if ok else 1)

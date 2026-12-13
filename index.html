@@ -9218,7 +9218,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.355',BUILD='13 December 2026';
+const VERSION='1.356',BUILD='13 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -47251,7 +47251,7 @@ function lgqPeak(c){const V0=srcView(c);if(!V0)return 0;const D=dsBands(V0);if(!
   const e=LGQ.pk.get(c.id);if(e&&e.k===k)return e.v;let v=0;for(const A of(UI.swX!==false&&D.rch&&D.rch.length?D.rch:D.ch&&D.ch.length?D.ch:[D.mono]))if(A){const N=A.length/3,q0=Math.max(0,Math.floor(c.off/V0.full*N)),q1=Math.min(N,Math.ceil((c.off+c.len)/V0.full*N));for(let q=3*q0,e2=3*q1;q<e2;q++)if(A[q]>v)v=A[q]}
   if(LGQ.pk.size>400)LGQ.pk.clear();LGQ.pk.set(c.id,{k,v});return v}
 function lgqTarget(c){if(UI.lgqz===false||c.notes||(ad&&ad.k==='gain')/* task SWV: while the gain is dragged the wave shows its real size */||c.id!==hovC||document.body.classList.contains('fxmin'))return 1;const ga=Math.pow(10,(c.gain||0)/20),p=lgqPeak(c)*ga;
-  if(!(p>0.0005))return 1;if(UI.swX!==false){if(p>=.8)return 1;return Math.min(16,.88/p)}if(p>=.32)return 1;return Math.min(8,.82/p)}
+  if(!(p>0.0005))return 1;if(UI.swX!==false){if(p>=.8)return 1;return Math.min(16,.836/p)}if(p>=.32)return 1;return Math.min(8,.82/p)}
 function lgqZ(c){const tg=lgqTarget(c);let e=LGQ.m.get(c.id);if(e&&tg===1&&ad&&ad.k==='gain'){LGQ.m.delete(c.id);return 1}if(!e){if(tg===1)return 1;e={z:1,a:1,b:tg,t0:performance.now()};LGQ.m.set(c.id,e)}
   if(e.b!==tg){e.a=e.z;e.b=tg;e.t0=performance.now()}const u=Math.min(1,(performance.now()-e.t0)/LGQ.ms),k=1-Math.pow(1-u,3);e.z=e.a+(e.b-e.a)*k;
   if(u<1)dirty=true;else if(e.b===1){LGQ.m.delete(c.id);return 1}return e.z}
@@ -63703,7 +63703,7 @@ window.CRP_HOOKS={chain:id=>{const f=findClip(id);return f?crpChain(f.t,f.c).map
    Selection (pick S1, like Logic): no frame over the corners; the name strip turns light with dark text and the body lifts only a
    little. Hovering a clip shows a thin hint on both side edges (dotted + loop arrow = repeat, plain + bracket = resize). Both are
    drawn into the clip tile cache (its key has the sel and hover flags), so they cost nothing per frame. UI.chl=false brings the old look back. */
-const CHL={inset:11,r:7,dot:4,hdr:.6,body:.055,hint:.42};
+const CHL={inset:20,r:7,dot:4,hdr:.6,body:.055,hint:.42};
 const chlOn=()=>UI.chl!==false;
 /* the fade dot's centre for one side (dir 1 = fade in, -1 = fade out); fpx = fade length in px */
 function chlDot(G,fpx,dir){const cy=G.by+(G.top?0:5);return dir>0?{x:G.x+Math.max(fpx,CHL.inset),y:cy}:{x:G.x+G.w-Math.max(fpx,CHL.inset),y:cy}}
@@ -63726,7 +63726,22 @@ function chlSel(g,c,G,col,CR,mu){let hb,ink;try{hb=shade(col,CHL.hdr);ink=shade(
   g.restore()}
 /* hover hint on the two side edges: upper half (repeat) = a dotted line with a small loop arrow, lower half (resize) = a plain line
    with a small bracket. Thin, half-transparent, only on the hovered clip, inside the clip so nothing sits over the corners. */
-function chlEdges(g,c,G){if(G.h<24||G.w<40)return;const t0=G.y+G.top+3,mid=G.y+G.h/2,b1=G.y+G.h-3,ic=G.h>=46&&G.w>=90;
+function chlEdges(g,c,G,col,mu){if(G.h<24||G.w<40)return;if(UI.swX===false)return chlEdgesOld(g,c,G);/* task SWV: larger, in the clip's own ink (dark on light clips, white on dark ones), pads behind each half */
+  const t0=G.y+G.top+5,mid=G.y+G.h/2,b1=G.y+G.h-5,ic=G.h>=34&&G.w>=50;let dk=false;try{const k=chlInk(c,col,mu);dk=k}catch(e){}
+  const ink=dk?'10,13,12':'255,255,255';g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,TH.cr??4);g.clip();g.lineCap='round';
+  for(const[x0,d]of[[G.x,1],[G.x+G.w,-1]]){const x=x0+d*5;
+    g.fillStyle='rgba('+ink+',.16)';g.fillRect(d>0?x0:x0-12,t0-2,12,Math.max(2,mid-t0-1));g.fillStyle='rgba('+ink+',.1)';g.fillRect(d>0?x0:x0-12,mid+1,12,Math.max(2,b1-mid+1));
+    g.fillStyle=g.strokeStyle='rgba('+ink+',.85)';g.lineWidth=2;
+    for(let y=t0+2;y<mid-3;y+=5){g.beginPath();g.arc(x,y,1.2,0,7);g.fill()}
+    g.beginPath();g.moveTo(x,mid+4);g.lineTo(x,b1);g.stroke();
+    if(ic){const ix=x+d*11,uy=(t0+mid)/2,ly=(mid+b1)/2;g.lineWidth=1.8;g.beginPath();g.arc(ix,uy,4.6,-.4*Math.PI,1.3*Math.PI);g.stroke();
+      g.beginPath();g.moveTo(ix+2.2,uy-6.4);g.lineTo(ix+.8,uy-4.2);g.lineTo(ix+3.4,uy-2.8);g.stroke();
+      g.beginPath();g.moveTo(ix-d*3,ly-5);g.lineTo(ix+d*1.5,ly-5);g.lineTo(ix+d*1.5,ly+5);g.lineTo(ix-d*3,ly+5);g.stroke()}}
+  g.restore()}
+/* is the clip's body light? (its colour at the clip opacity over the dark lane) -> dark ink; cached per clip colour */
+const CHLK=new Map();function chlInk(c,col,mu){const k=col+'|'+(UI.clipA??60)+(mu?'m':'');let v=CHLK.get(k);if(v===undefined){let L=0;try{const[r,g2,b2]=hexRGB(col),f=q=>{q/=255;return q<=.03928?q/12.92:Math.pow((q+.055)/1.055,2.4)};L=.2126*f(r)+.7152*f(g2)+.0722*f(b2)}catch(e){}
+  const A=(UI.clipA??60)/100;v=(A*L+(1-A)*.012)>.2;if(CHLK.size>200)CHLK.clear();CHLK.set(k,v)}return v}
+function chlEdgesOld(g,c,G){if(G.h<24||G.w<40)return;const t0=G.y+G.top+3,mid=G.y+G.h/2,b1=G.y+G.h-3,ic=G.h>=46&&G.w>=90;
   g.save();g.strokeStyle='rgba(255,255,255,'+CHL.hint+')';g.fillStyle=g.strokeStyle;g.lineWidth=1.5;g.lineCap='round';
   for(const[x,d]of[[G.x+2.5,1],[G.x+G.w-2.5,-1]]){
     for(let y=t0;y<mid-3;y+=4){g.beginPath();g.arc(x,y,.85,0,7);g.fill()}
@@ -63735,13 +63750,13 @@ function chlEdges(g,c,G){if(G.h<24||G.w<40)return;const t0=G.y+G.top+3,mid=G.y+G
       g.beginPath();g.moveTo(ix+1.6,uy-4.6);g.lineTo(ix+.6,uy-3);g.lineTo(ix+2.4,uy-2);g.stroke();
       g.beginPath();g.moveTo(ix-d*2,ly-3.5);g.lineTo(ix+d*1,ly-3.5);g.lineTo(ix+d*1,ly+3.5);g.lineTo(ix-d*2,ly+3.5);g.stroke();g.lineWidth=1.5}}
   g.restore()}
-function chlDeco(g,c,G,col,CR,mu,sel){if(sel){chlSel(g,c,G,col,CR,mu);/* the light strip covered the fade dots' upper half: draw them again on top */if(G.bh>=(c.notes?18:24)){g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.clip();chlFadeH(g,G,(c.fi||0)*V.ppb,(c.fo||0)*V.ppb,()=>{});g.restore()}}if((c.id===hovC||(c._crp&&c._crp.ch.hov))&&!wqH()/* task WQ */)chlEdges(g,c,G)}
+function chlDeco(g,c,G,col,CR,mu,sel){if(sel){chlSel(g,c,G,col,CR,mu);/* the light strip covered the fade dots' upper half: draw them again on top */if(G.bh>=(c.notes?18:24)){g.save();rr(g,G.x+.5,G.y,G.w-1,G.h,CR);g.clip();chlFadeH(g,G,(c.fi||0)*V.ppb,(c.fo||0)*V.ppb,()=>{});g.restore()}}if((c.id===hovC||(c._crp&&c._crp.ch.hov))&&!wqH()/* task WQ */)chlEdges(g,c,G,col,mu)}
 /* no corner notches */
 {const _m=ftS2Mark;ftS2Mark=function(g,c,G){if(chlOn())return;return _m.apply(this,arguments)}}
 /* split edges: upper half repeats, lower half resizes (a repeat group's inner seams stay plain moves, its outer edges always repeat) */
 {const _h=arrHit;arrHit=function(x,y){const r=_h.apply(this,arguments);if(!chlOn()||!r||!r.c||!r.G)return r;const z=r.zone;
-  if(z!=='move'&&z!=='res'&&z!=='resl'&&z!=='loopn'&&z!=='loopl')return r;const G=r.G,c=r.c,e=c.rg?crpIdx(r.t).get(c.id):null,f=e?e.f:0,grp=!!(e&&e.ch.ms.length>1);
-  const nr=G.x+G.w-x<8&&G.w>14,nl=x-G.x<7&&G.w>18,up=G.h>=16&&y<G.y+G.h/2;
+  if(z==='wstrip'&&UI.swX!==false)r.zone='move';else if(z!=='move'&&z!=='res'&&z!=='resl'&&z!=='loopn'&&z!=='loopl')return r;const G=r.G,c=r.c,e=c.rg?crpIdx(r.t).get(c.id):null,f=e?e.f:0,grp=!!(e&&e.ch.ms.length>1);
+  const ew=UI.swX===false?[8,7]:[13,13],nr=G.x+G.w-x<ew[0]&&G.w>14,nl=x-G.x<ew[1]&&G.w>18,up=G.h>=16&&y<G.y+G.h/2;
   if(nr&&!(f&2))r.zone=up||grp?'loopn':'res';else if(nl&&!(f&1))r.zone=up||grp?'loopl':'resl';else if(z==='loopn'||z==='loopl')r.zone='move';
   return r}}
 try{const L='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 8.5A6 6 0 1 0 17 13" stroke="#000" stroke-width="4"/><path d="M17.5 4.5v4.5H13" stroke="#000" stroke-width="4"/><path d="M16.5 8.5A6 6 0 1 0 17 13" stroke="#fff" stroke-width="1.8"/><path d="M17.5 4.5v4.5H13" stroke="#fff" stroke-width="1.8"/></g></svg>')+'") 11 11, ';
