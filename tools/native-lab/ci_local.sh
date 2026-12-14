@@ -92,6 +92,8 @@ CHECKS=(
   "nb_voc_check:out-voc"  # task NB (9 Dec, alengine 1.36, task GEM's Vocoder notes): Chord menu decides the notes, band levels for the display, Band width widens
   "nb_sidedry_check:out-sidedry"  # task NB (10 Dec, alengine 1.37, task GEM's Sidechain note): Punch and Sustain -100% = dry at 0, never phase flipped
   "nb_slf_check:out-slf"  # task SLF (10 Dec, alengine 1.38, Ilja: smooth LFOs): LFO, Random and Steps modulators run in the engine, the page's formulas, no zipper, plain lanes unchanged
+  "ve_same_check:out-vesame"  # task VE0 (14 Dec, value engine): old parameter paths (project, auto lane, params) against the values written in the project: the baseline VE3 and VE7 must null; fails only for harness faults
+  "ve_latency_probe:out-velat"  # task VE0 (14 Dec, value engine): command to value in the sound, engine side, per target; the baseline the 'pv' path (VE3) must beat; informational
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_slf_check nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)
