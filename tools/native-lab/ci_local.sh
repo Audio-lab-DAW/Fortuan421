@@ -29,6 +29,7 @@ CHECKS=(
   "nb_record_check:out-record"    # takes through the null device's loop-back input, within 1 ms, no stop at loop end
   "nb_seamless_check:out-seamless"   # task SM: tracks added while playing: the untouched song, sample for sample
   "nb_live_check:out-live"        # live notes with the transport standing and playing, no reload, no answer flood
+  "nb_stop_hush_check:out-hush"   # task VKS: no song tail after Stop, Stop again ends every sound at once
   "nb_meters_check:out-meters"    # ~60 lines a second, post-fader meters, the master's samples exactly as played
   "nb_twobuf_check:out-twobuf"    # two buffers (H26) and the workgroup lines
   "nb_nudge_check:out-nudge"      # timing nudge (H29): late, early, 44.1 kHz, byte-identical exports
@@ -100,7 +101,7 @@ CHECKS=(
   "gdb_check:out-gdb"  # task GDB (14 Dec): the Glue Compressor and the Drum Bus against the page's own processors run in node (same samples), plus their knobs act as named
 )
 n=0; ok=0; failed=(); retried=()
-RETRY_TIMING="nb_slf_check nb_pvreport_check nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)
+RETRY_TIMING="nb_stop_hush_check nb_slf_check nb_pvreport_check nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)
 for c in "${CHECKS[@]}"; do
   name=${c%%:*}; dir=${c#*:}; n=$((n + 1))
   python3 "tools/native-lab/$name.py" build/alengine build/albus "$PWD/$dir" 2>&1 | tee "chk-$name.txt"; r=${PIPESTATUS[0]}

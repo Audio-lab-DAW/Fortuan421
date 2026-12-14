@@ -158,6 +158,11 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.48 (task VKS part 2, 14 Dec, Ilja: a long tail after Stop; Stop again must end everything): a key played while
+//   the song ran no longer keeps the whole graph (the song's delay and reverb tails) sounding for 10 s after Stop, only a key
+//   still held does; {"cmd":"stop","hush":true} (the page's Stop pressed again) fades the song out if it plays, then ends every
+//   note, held key and pedal and empties the delay lines; a live tail that ends fades out over 64 samples instead of a cut.
+//   status "hushes". Check nb_stop_hush_check.
 // alengine 1.47 (task VKS, 14 Dec, Ilja: the sound skipped whenever the Mac's volume went up or down): Core Audio repeats its
 //   notifications (a volume step once per channel element; rate, buffer and format again with nothing changed when another
 //   program, such as the volume key's feedback click, starts its own sound on the device). A repeat is now let go: no volume
@@ -671,6 +676,7 @@ struct Eng {
     // task NB, the bridge: the project's graph. Swapped only while the device's thread is off it (quiesce); the
     // transport reaches the device's thread through atomics, read in render in the order play, seek, stop.
     BusGraph* graph = nullptr; std::string projPath; std::map<std::string, SceneOpts::Buf> audioCache;
+    std::atomic<bool> hushReq{false}; bool hushPend = false; std::atomic<uint64_t> hushes{0};   // task VKS: Stop pressed again: every sound ends now (see renderProject)
     std::atomic<bool> playing{false}, stopReq{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
     std::atomic<long long> loopA{-1}, loopB{-1};
     std::atomic<long long> playFrame{0};    // the graph's next frame to render (device's thread)
@@ -1432,6 +1438,22 @@ static void renderProject(float* L, float* R, int frames) {
             E.mtPubNs += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); E.mtPubs++;
         }
     }
+    if (E.hushReq.exchange(false, std::memory_order_acq_rel)) {   // task VKS (Ilja 14 Dec): Stop again ends every sound at once
+        if (E.playing.load()) { E.playing = false; E.stopReq = false; E.fade = 240; }   // still playing: the same 5 ms fade as Stop
+        E.hushPend = true; E.hushes++;
+    }
+    if (E.hushPend && !E.playing.load() && E.fade == 0) {   // the notes, held keys, pedal and delay lines end; the live gain fades in 64 samples
+        E.hushPend = false; E.liveIdle = 0; E.liveStopped = true;
+        if (g) {
+            for (auto& n : g->nodes) if (n.inst) {
+                E.liveHeldN -= n.npClear();
+                for (int k = 0; k < 128; k++) n.liveHeld[k] = 0;
+                n.inst->allNotesOff(0); n.chordClear(); n.inst->control(1, 1, 0);
+            }
+            g->clearDelays();
+        }
+        E.liveHeldN = 0;
+    }
     const bool on = E.playing.load();
     applyLiveDeferred(g);   // task NB H26
     {   // task NB H26: stopped, or a jump asked while the playback path runs: it stops first (silence until it has, well under a quantum)
@@ -1442,12 +1464,13 @@ static void renderProject(float* L, float* R, int frames) {
     }
     if (g && !on && E.fade == 0) {   // task NB, live notes: the transport stands; render for live keys only
         if (!E.liveStopped) {        // just stopped: the clips' notes end; keys still held sound on
-            E.liveStopped = true; E.qRead = E.qFill = 0; E.liveGain = E.liveHeldN > 0 ? 1.f : 0.f;   // task NB RL1: after Stop the tails stay muted, as before
+            E.liveStopped = true; E.qRead = E.qFill = 0; E.liveGain = E.liveHeldN > 0 ? 1.f : 0.f;
+            if (E.liveHeldN == 0) E.liveIdle = 0;   // task VKS: a key played while the song ran no longer keeps the whole song's tails sounding for 10 s   // task NB RL1: after Stop the tails stay muted, as before
             for (auto& n : g->nodes) if (n.inst) { n.inst->allNotesOff(0); n.chordClear(); for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr); }
         }
         const bool audible = E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed);   // alengine 0.17: or a track listens to the input
         const bool keep = E.plugKeep.load(std::memory_order_relaxed) && !E.bouncing.load(std::memory_order_relaxed);   // task NB RL1 (an export shares the plug-ins)
-        if (audible || keep) {
+        if (audible || keep || E.liveGain > 0.f) {   // task VKS: a tail that ends fades out (64 samples) instead of being cut
             g->liveOnly = true; E.wasLiveOnly = true;
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
             const float tgt = audible ? 1.f : 0.f;
@@ -3046,7 +3069,7 @@ static std::string statusJson() {
         ",\"ringLatencyFrames\":" + std::to_string(E.source.load() == 3 && E.ring.frames ? E.ring.fill() : 0) +
         ",\"latencyNote\":" + jstr("device part (buffer, device, safety and stream latency) plus, for sound from the page, the ring; the page's own output buffering is not included") +
         ",\"protect\":{\"nonFinite\":" + std::to_string(E.nonFinite.load()) + ",\"clipped\":" + std::to_string(E.clipped.load()) + "}" +
-        ",\"dither\":" + tf(E.stream.dither16) + ",\"formatRestarts\":" + std::to_string(E.formatRestarts.load()) + ",\"watchRepeatsIgnored\":" + std::to_string(E.watchSame.load()) +
+        ",\"dither\":" + tf(E.stream.dither16) + ",\"formatRestarts\":" + std::to_string(E.formatRestarts.load()) + ",\"watchRepeatsIgnored\":" + std::to_string(E.watchSame.load()) + ",\"hushes\":" + std::to_string(E.hushes.load()) +
         ",\"output\":{\"waiting\":" + std::to_string(out::waiting.load()) + ",\"waitingMax\":" + std::to_string(out::waitingMax.load()) + ",\"eventsDropped\":" + std::to_string(out::dropped.load()) + "}" + ",\"volumeCeiling\":" + jnum(ceilingOf(E.dev)) + ",\"ramping\":" + tf(E.ramping.load()) +
         ",\"callbacks\":" + std::to_string(cb) + ",\"framesPerCallbackMin\":" + std::to_string(cb ? E.stream.minFrames.load() : 0) + ",\"framesPerCallbackMax\":" + std::to_string(E.stream.maxFrames.load()) +
         ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"renderAvgMicroseconds\":" + jnum(cb ? E.stream.sumNs.load() / 1000.0 / cb : 0) + ",\"renderWorstMicroseconds\":" + jnum(E.stream.worstNs.load() / 1000.0) +
@@ -3323,7 +3346,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.47\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.48\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3540,7 +3563,7 @@ static int run() {
             if (E.source.load() != 4) { stopSocket(); quiesce(); E.source = 4; }
             say(re + "\"ok\":true,\"beat\":" + jnum(beat) + "}");
         }
-        else if (c == "stop") { if (E.playing.load()) E.stopReq = true; say(re + "\"ok\":true}"); }
+        else if (c == "stop") { if (m.flag("hush", false)) E.hushReq = true; else if (E.playing.load()) E.stopReq = true; say(re + "\"ok\":true}"); }   // task VKS: "hush":true ends every sound now
         else if (c == "twobuf") {   // task NB H26: {"cmd":"twobuf","on":true,"aheadMs":40,"live":"[\"<track id>\",...]"}
             double ah = E.tbAheadMs.load(); std::string e;
             if (m.has("aheadMs") && !numArg(m, "aheadMs", 3, 250, false, ah, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); continue; }
