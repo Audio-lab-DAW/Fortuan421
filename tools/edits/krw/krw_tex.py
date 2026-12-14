@@ -18,11 +18,11 @@ SW=[  # (old, new): the lit grain's dark dots, the flat grain's dark dots, the t
  ("{sel:'#fxin',own:true,open:true}","{sel:'#fxin',own:true,open:true,lit:GEN+',#fxin i.krwLp'/* task KRW: each dial in a row screen is a lamp */}"),
  ("b.col=b.col||'';b.span=","b.krw=el._krwR||null;/* task KRW: a dial's lamp lights only its own row screen */b.col=b.col||'';b.span="),
  ('for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp&&','for(const L of Ls){if(L.krw&&L.krw!==el)continue;if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(!L.krw&&L.grp&&el.parentElement===L.grp&&'),
- ('near.length=Math.min(near.length,2);',"near.length=Math.min(near.length,el.classList.contains('krwR')?12:2)/* task KRW: every dial of a row lights its screen */;"),
+ ('near.length=Math.min(near.length,2);',"near.length=Math.min(near.length,el.classList.contains('krwR')?48:2)/* task KRW: every dial of a row lights its screen */;"),
  ('band(near[0]);if(near[1])band(near[1])','for(const q of near)band(q)'),
  ('for(const L of Ls){if(L.bulb)continue;',"for(const L of Ls){if(L.bulb||L.krw)continue;/* task KRW: a dial's lamp throws no grain light outside its screen */"),
  ('for(const L of Ls){const e=Math.min(60,38+L.span*.28)','for(const L of Ls){if(L.krw)continue;/* task KRW: and no pool on the device */const e=Math.min(60,38+L.span*.28)'),
- ('cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):Math.min(1.5,Math.max(.9,A*.6)),',"cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?2.2/* task KRW: a row screen's walls are deep; a dial lights the whole wall */:Math.min(1.5,Math.max(.9,A*.6)),"),
+ ('cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):Math.min(1.5,Math.max(.9,A*.6)),',"cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?1.6/* task KRW: the row screen's wall, as wide as it is drawn */:Math.min(1.5,Math.max(.9,A*.6)),"),
 ]
 for f in FILES:
   p=os.path.join(R,f)
