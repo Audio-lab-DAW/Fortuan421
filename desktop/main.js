@@ -88,6 +88,24 @@ if (pcuGpu === 'older') app.commandLine.appendSwitch('disable-features', 'SkiaGr
 let mglCard = 'fast';
 try { mglCard = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).card === 'low' ? 'low' : 'fast'; } catch (e) { /* none saved */ }
 app.commandLine.appendSwitch(mglCard === 'low' ? 'force_low_power_gpu' : 'force_high_performance_gpu');
+/* task BMA (14 Dec, B1 1.455 on Ilja's 2017 MacBook Pro: 7.1 million drawn pixels kept the Radeon Pro 555 at 80-118 % in every look, Lightest 9 fps):
+   Lightest can draw the window at half resolution on a Retina Mac (1 drawn pixel per point: 4 times fewer pixels to raster and composite, text a little softer).
+   Saved as "scale":1 in gpu-renderer.json, used from the next start (Chromium sets the scale once). Mac only: on Windows the same switch shrinks the window. */
+let bmaScale = 0;
+try { bmaScale = process.platform === 'darwin' && +JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).scale === 1 ? 1 : 0; } catch (e) { /* none saved */ }
+if (bmaScale === 1) app.commandLine.appendSwitch('force-device-scale-factor', '1');
+function bmaScaleSave(v) {
+  let o = {}; try { o = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')) || {}; } catch (e) { o = {}; }
+  if (v === 1) o.scale = 1; else delete o.scale;
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify(o)); return true; } catch (e) { return false; }
+}
+ipcMain.handle('al:bma-scale', (e, v) => {
+  if (process.platform !== 'darwin') return { ok: false, mac: false, now: 0, saved: 0 };
+  if (v === 0 || v === 1) bmaScaleSave(v);
+  let saved = 0; try { saved = +JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).scale === 1 ? 1 : 0; } catch (x) { saved = 0; }
+  return { ok: true, mac: true, now: bmaScale, saved };
+});
+ipcMain.handle('al:bma-restart', () => { askQuit(() => { quitOK = true; quitting = true; try { app.relaunch(); } catch (e) { /* no restart */ } hardExitSoon(); app.quit(); }); return true; });   // the usual unsaved-changes question first
 function mglCardSet(mode) {
   let o = {}; try { o = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')) || {}; } catch (e) { o = {}; }
   o.card = mode;
@@ -96,7 +114,7 @@ function mglCardSet(mode) {
   if (r === 0) { app.relaunch(); app.quit(); }
 }
 function pcuGpuSet(mode) {
-  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify({ renderer: mode, card: mglCard })); } catch (e) { return; }
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify(Object.assign({ renderer: mode, card: mglCard }, bmaScale === 1 || (() => { try { return +JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).scale === 1; } catch (x) { return false; } })() ? { scale: 1 } : {}))); } catch (e) { return; }
   const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Restart now', 'Later'], defaultId: 0, message: 'Graphics renderer: ' + (mode === 'older' ? 'the older one (Ganesh)' : 'the default one (Graphite)'), detail: 'It is used from the next start.' });
   if (r === 0) { app.relaunch(); app.quit(); }
 }

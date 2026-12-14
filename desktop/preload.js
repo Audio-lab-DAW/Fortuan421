@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
   bmk: { win: (a, ms) => ipcRenderer.invoke('al:bmk-win', String(a || ''), +ms || 0) },
   // task LT H14: the computer for the performance report (model, chip, cores, memory)
   sysInfo: () => ipcRenderer.invoke('al:sysinfo'),
+  // task BMA: Lightest's half-resolution drawing on a Retina Mac (used from the next start) and the restart for it
+  bmaScale: (v) => ipcRenderer.invoke('al:bma-scale', v === 0 || v === 1 ? v : undefined), bmaRestart: () => ipcRenderer.invoke('al:bma-restart'),
   // task PR2: the performance report, version 2: the graphics card, a Chromium trace of the recording, the report file (Downloads/Fortuan performance reports)
   perf: { gpuInfo: () => ipcRenderer.invoke('al:gpuinfo'), traceStart: (o) => ipcRenderer.invoke('al:trace-start', o && typeof o === 'object' ? { lean: !!o.lean, whole: !!o.whole } : undefined), traceStop: (n) => ipcRenderer.invoke('al:trace-stop', String(n || '')),
     save: (n, t, show) => ipcRenderer.invoke('al:perf-save', String(n || ''), String(t || ''), !!show), show: (f) => ipcRenderer.invoke('al:perf-show', String(f || '')) },
