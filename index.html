@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.405',BUILD='14 December 2026';
+const VERSION='1.406',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -69933,6 +69933,14 @@ function mtcHmf(){if(typeof hdrin==='undefined'||!hdrin)return;if(!HMF.ro&&MTC.h
 function mtcHdrSame(){if(typeof hdrin==='undefined'||!hdrin)return false;let i=0;for(const el of hdrin.children){if(!el.classList.contains('hdr'))continue;const t=S.tracks[i++];if(!t||el.dataset.id!==String(t.id))return false}return i===S.tracks.length}
 {let keep=0;const _rh=renderHeaders;renderHeaders=function(){if(keep&&MTC.on('Wz')&&mtcHdrSame()){MTC.wzKept=(MTC.wzKept||0)+1;try{lgzHdr.k=null;lgzHdr()}catch(e){}return}return _rh.apply(this,arguments)};
  const W=f=>function(){keep++;try{return f.apply(this,arguments)}finally{keep--}};wzTall=W(wzTall);wzLeave=W(wzLeave);cptEnter=W(cptEnter);cptLeave=W(cptLeave)}
+/* fix 8 (Ilja 14 Dec: headers below the warped track sat ~166 px above their rows): while Warp is open the warped track's row is taller (lgzTh), but with the headers kept
+   (fix 6) nothing grew its header unless it was the selected track with Auto track zoom. Same method as lgzHdr/cptHdr: set --th/--mh on the headers of the taller rows,
+   remove them when Warp closes. Runs only inside lgzHdr (called by renderHeaders), never per frame. UI.mtcWh=false = as before. */
+{const on=new Set(),_lh=lgzHdr;function wzHdrFix(){if(!WZ.on&&!on.size)return;const want=new Map();if(WZ.on&&UI.mtcWh!==false)S.tracks.forEach((t,i)=>{const h=lgzTh(i);if(h>V.th)want.set(String(t.id),h)});
+  for(const el of on){if(!el.isConnected||!want.has(el.dataset.id)){if(el.isConnected&&el!==lgzHdr.el&&el!==cptHdr.el){el.style.removeProperty('--th');el.style.removeProperty('--mh');el.classList.remove('lgzbig')}on.delete(el)}}
+  if(!want.size||typeof hdrin==='undefined'||!hdrin)return;for(const el of hdrin.children){if(!el.classList.contains('hdr')||!el.dataset)continue;const h=want.get(el.dataset.id);if(h==null)continue;
+   el.style.setProperty('--th',h+'px');el.style.setProperty('--mh',Math.max(4,h-7)+'px');el.classList.add('lgzbig');on.add(el)}}
+ lgzHdr=function(){const r=_lh.apply(this,arguments);try{wzHdrFix()}catch(e){}return r};lgzHdr.k=_lh.k;lgzHdr.el=_lh.el;MTC.wzHdr=wzHdrFix}
 /* fix 6 (Mixer open, 340-560 ms stalls at Heavy): every Mixer fit restyles the whole Mixer (about 8,600 elements) several times, because it
    sets the fader height and picture size on the Mixer's outer boxes. A rebuild asked for two fits in a row (after the strips, and again after
    the settings part is mounted); now the fits asked for during a rebuild run once, at its end. The later fit (the window's size observer)
