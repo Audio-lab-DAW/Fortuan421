@@ -8,16 +8,3 @@ v1.367 Updates window: Installed and Newest now show the release name next to th
 v1.343 Audio clips: the solid wave now shows how loud the audio sounds, with the peaks as a faint outline behind it, so a steady bass looks big and a thin, spiky stem looks small. Quiet clips still zoom in only while you hover them.
 v1.280 Live mode is manual now: a small grey LIVE button on the transport bar switches it on and off (it never turns on by itself). Right-click it for a CPU saving slider, from Gentle up to Maximum for old or slow computers.
 v1.268 Filament and Resonant Matter: their pictures now move with the sound in 421Thalamus (Filament showed a flat line, Resonant Matter stood still).
-v1.266 Mixer: opens and stays over the instrument/effects browser and Cards; the one you opened or clicked last is on top.
-v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rename types inside the menu, Customise track controls only on a track (all tracks, one-track switch in the window).
-1.456 Assistant: track tabs follow the selection both ways, clicks above an open list only close it, Undo takes back that answer's edits
-1.459 Lightest on old Macs: 421Thalamus comes back by itself, half resolution on Retina, 30 even fps floor
-1.460 Lightest: renders wait while frames are late, stereoscope tweens and header peak colour 30 a second
-1.461 Benchmark reports: engine per step and a loud line when 421Thalamus falls back, restart count, Lightest in page switches, right saved-as name, page memory per second and step
-1.462 Dials sit in one sunk-in screen per row, like the track pan screens; each dial lights its screen's walls with its value; plain flat rows in Lightest
-1.463 Dial row screens: wall shade, glass edge and picture under the glass
-1.464 421Thalamus: a key while stopped no longer makes it render the whole song (overloads on older Macs); it is only restarted when truly stuck
-1.465 Memory stays flat across benchmark looks: offline renders and audio restarts no longer keep their memory; benchmark traces fit free memory, Heavy not traced
-1.466 Older Macs: the Mixer button's clip flash and automated faders no longer relight every track header; steady frames behind other windows; lighter glass copies
-1.467 Closing Fortuan never asks to save: every open song, saved or never saved, is kept and comes back exactly as you left it the next time you open the app
-1.468 Mixer: the tab is now a small notch inside the corner (name, pin, X); right-click the name for its settings, keep any of them on the tab
