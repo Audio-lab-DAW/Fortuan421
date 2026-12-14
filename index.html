@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.398',BUILD='14 December 2026';
+const VERSION='1.399',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -11006,10 +11006,25 @@ const CUL={io:null,v:new WeakMap(),n:0};
 function culVis(el){if(UI.culX===false||!el)return true;const v=CUL.v.get(el);if(v!==undefined)return v;if(typeof IntersectionObserver!=='function')return true;
   if(!CUL.io)CUL.io=new IntersectionObserver(es=>{let on=false;for(const e of es){CUL.v.set(e.target,e.isIntersecting);if(e.isIntersecting)on=true}if(on){try{trackMeters.z=0;inmHeaders.t=0}catch(x){}}},{rootMargin:'50% 0px 50% 0px'});
   CUL.v.set(el,true);CUL.io.observe(el);CUL.n++;return true}
+/* task CUL 3: rows whose meter box lies fully under an opaque window (the Mixer) count as hidden. culOccTick() runs once a frame from
+   trackMeters: a cheap key of everything that can move a row or the window; when it changes the covered set is emptied at once and measured
+   again 150 ms after it settles (in the frame's read phase). UI.culOcc=false = off. */
+CUL.oc=new Set();CUL.ok='';CUL.due=0;CUL.done=true;
+function culKey(){const m=document.getElementById('mixWin');return(m&&m.isConnected?m.className+'|'+m.style.cssText+'|'+m.hidden:'-')+'|'+V.y+'|'+V.th+'|'+innerWidth+'x'+innerHeight+'|'+ZOOM+'|'+hdrin.childElementCount+'|'+(UI.tracksRight?1:0)}
+function culOccTick(){if(UI.culX===false||UI.culOcc===false){if(CUL.oc.size)CUL.oc.clear();return}const k=culKey(),now=performance.now();
+  if(k!==CUL.ok){CUL.ok=k;CUL.due=now+150;CUL.done=false;if(CUL.oc.size){CUL.oc.clear();trackMeters.z=0;inmHeaders.t=0}return}
+  if(!CUL.done&&now>=CUL.due){CUL.done=true;const k0=k;(window.pcuFirst||requestAnimationFrame)(()=>{try{culOccCheck(k0)}catch(e){}})}}
+function culOccCheck(k0){if(culKey()!==k0)return;const m=document.getElementById('mixWin'),L=trackMeters.L;if(!m||!m.isConnected||!L)return;const cs=getComputedStyle(m);
+  if(cs.display==='none'||cs.visibility!=='visible'||cs.opacity!=='1'||!/^rgb\(/.test(cs.backgroundColor))return;/* opaque and settled only */
+  const r=m.getBoundingClientRect(),i=14;/* inset: the rounded corners and the border */if(r.width<40||r.height<40)return;const S2=new Set();
+  for(const{h} of L){if(!culVis(h))continue;const v=h._culV&&h._culV.isConnected?h._culV:(h._culV=h.querySelector('.vm'));if(!v)continue;const b=v.getBoundingClientRect();
+    if(b.width>0&&b.left>=r.left+i&&b.right<=r.right-i&&b.top>=r.top+i&&b.bottom<=r.bottom-i)S2.add(h)}
+  if(culKey()===k0)CUL.oc=S2}
+function culRow(h){return culVis(h)&&!CUL.oc.has(h)}
 const LV=new Map();
 function trackMeters(dt){if(!ctx)return;if(!play.on&&!LIVE.size&&ctx.currentTime-LHIT>4){/* silent for 4 s: draw the empty meters once, then leave them (they sit inside the header glass) */if(trackMeters.z>=3)return;trackMeters.z=(trackMeters.z|0)+1}else trackMeters.z=0;const buf=trackMeters.b||(trackMeters.b=new Float32Array(256));
-  const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
-  for(const{h,id,bars} of trackMeters.L){const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culVis(h);/* task CUL */
+  try{culOccTick()}catch(e){}/* task CUL 3 */const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
+  for(const{h,id,bars} of trackMeters.L){const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h);/* task CUL */
     [N.aL,N.aR].forEach((an,ci)=>{const pk=mtrPeak(an);/* same speed and reading settings as every other meter */
       const db=pk>1e-6?20*Math.log10(pk):-90,key=id+ci,v=db;if(db>0&&typeof NI_clipSeen==='function')NI_clipSeen(id,db);LV.set(key,v);const hs=ltMh(bars[ci],v);/* task LT H15 B3: half-pixel steps */if(!cv){const b=bars[ci];if(b&&b._u){const n=performance.now();if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}}}/* task CUL: off screen = keep the peak hold, no writes */
       else{if(bars[ci]&&bars[ci]._h!==hs){bars[ci]._h=hs;pr3Hb(bars[ci],hs)}
@@ -15968,7 +15983,7 @@ function hfdCss(){const o=mxsO(),n=clamp(o.fd|0,1,HFD.length),k=n+'|'+mtrO().col
 {const _maB=mxsApply;mxsApply=function(){const r=_maB.apply(this,arguments);try{hfdCss()}catch(e){console.error('AudioLab header design',e)}return r}}
 {const _fcB=fdCssUp;fdCssUp=function(){const r=_fcB.apply(this,arguments);try{hfdCss()}catch(e){}return r}}
 /* "Level colour" design on the tracks: each bar takes the colour of its own level. Only a colour change when the level crosses into another colour step. */
-{const _tmB=trackMeters;trackMeters=function(){const r=_tmB.apply(this,arguments);if(hfdCss.dyn&&trackMeters.L&&trackMeters.z<3)for(const{h,id,bars} of trackMeters.L)for(let ci=0;ci<2;ci++){const b=bars[ci];if(!b||!culVis(h))continue;const v=LV.get(id+ci);if(v===undefined)continue;const c=mcolAt(v);if(b._dc!==c){b._dc=c;b.style.setProperty('background',c,'important')}}return r}}
+{const _tmB=trackMeters;trackMeters=function(){const r=_tmB.apply(this,arguments);if(hfdCss.dyn&&trackMeters.L&&trackMeters.z<3)for(const{h,id,bars} of trackMeters.L)for(let ci=0;ci<2;ci++){const b=bars[ci];if(!b||!culRow(h))continue;const v=LV.get(id+ci);if(v===undefined)continue;const c=mcolAt(v);if(b._dc!==c){b._dc=c;b.style.setProperty('background',c,'important')}}return r}}
 /* the Settings tab itself */
 function stfBuild(){const sec=document.querySelector('#setBody section[data-page=layout]');if(!sec||sec.dataset.stf)return;sec.dataset.stf=1;
   const g=id=>document.getElementById(id),box=el=>el&&el.closest('.sbox');
@@ -29268,7 +29283,7 @@ function inmMaster(w,q){/* the master strip: RMS and crest above the true peak, 
   if(q===undefined)return;const b=d._b||(d._b=d.querySelectorAll('b')),a=q&&q.rms>-200?INS.num(q.rms,1):'–',c=q&&q.rms>-200?INS.num(q.cf,1):'–';if(b[0]._t!==a){b[0]._t=a;b[0].textContent=a}if(b[1]._t!==c){b[1]._t=c;b[1].textContent=c}}
 /* track headers and the device panel's track meter */
 {const _tmM=trackMeters;trackMeters=function(){const r=_tmM.apply(this,arguments);try{inmHeaders()}catch(e){}return r}}
-function inmHeaders(){const L=trackMeters.L;if(!L)return;const now=performance.now();if(now-(inmHeaders.t||0)<(INS.lite()?66:33))return;inmHeaders.t=now;/* 30 times a second, as the header glass repaints */for(const{h,id,bars} of L){const N=NODES.get(id);if(!N||!N.aL)continue;if(culVis(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);if(bars[1])INM.hdVeil(bars[1],N.aR)}
+function inmHeaders(){const L=trackMeters.L;if(!L)return;const now=performance.now();if(now-(inmHeaders.t||0)<(INS.lite()?66:33))return;inmHeaders.t=now;/* 30 times a second, as the header glass repaints */for(const{h,id,bars} of L){const N=NODES.get(id);if(!N||!N.aL)continue;if(culRow(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);if(bars[1])INM.hdVeil(bars[1],N.aR)}
     if(id===selT){const tb=trackMeters.tb;if(tb&&tb.isConnected)for(let ci=0;ci<2;ci++){const bb=tb.children[ci]&&tb.children[ci].firstChild;if(bb&&bb.tagName==='B')INM.hdVeil(bb,ci?N.aR:N.aL)}}}}
 /* the transport's peak box: RMS and crest in its tooltip (twice a second) */
 {const _mtM=meters;meters=function(){const r=_mtM.apply(this,arguments);try{const now=performance.now();if(now-INM.tip>(INS.lite()?1000:500)){INM.tip=now;const pb=document.getElementById('peakBox'),q=ctx&&anL?INM.read(anL,anR):null;
