@@ -59,3 +59,4 @@ v1.416 Steadier frame rate: the automatic frame limit only tries a faster step w
 1.418 Mixer button is a sunk-in live screen: stereo level bars (segments with a segmented fader design), light follows the level, MIXER in white when open
 v1.419 The assistant is an axolotl: axolotl mark on its button, a big grey axolotl in the chat and an axolotl welcome. LIVE is a key of the bar and shines red light on Spectrum, Mixer and its other neighbours when on.
 1.420 Mixer and CPU screens light their own inner walls; clip flash 150 ms with less glow; dimmer outer light
+1.421 Softer red light from the Mixer clip flash on its neighbours
