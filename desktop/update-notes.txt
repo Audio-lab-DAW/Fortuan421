@@ -1,4 +1,4 @@
-v1.420 Assistant: writes chords from the 48 chord sets, melodies, hooks, arps and bass lines that follow them, opens Generate with a genre; new Ask button in the piano roll.
+v1.421 Assistant: writes chords from the 48 chord sets, melodies, hooks, arps and bass lines that follow them, opens Generate with a genre; new Ask button in the piano roll.
 v1.417 Under the hood: counters and test tools for the new parameter system (nothing changes on screen; off by default).
 v1.377 Updates window: "New since" lists every change as its own bullet in a scrollable list that fades out at the top and bottom, and each sentence is shown in full instead of being cut off with "...".
 v1.368 Automation lanes: the ✕ now really removes the automation (asks first, next to the lane): Remove deletes its dots and envelopes, so the Map and the sound no longer show or play it (⌘Z brings it back); Archive keeps it in the clip dock's Archive to bring back later.
@@ -59,3 +59,4 @@ v1.415 Fortuan keeps drawing at rest again like other DAWs (the 10-second pause 
 v1.416 Steadier frame rate: the automatic frame limit only tries a faster step when a frame really fits it, and waits longer after a failed try (it switched steps 1 to 2 times a second on big songs); stopped Fortuan no longer rewrites a few read-outs and tooltips with the same text.
 1.418 Mixer button is a sunk-in live screen: stereo level bars (segments with a segmented fader design), light follows the level, MIXER in white when open
 v1.419 The assistant is an axolotl: axolotl mark on its button, a big grey axolotl in the chat and an axolotl welcome. LIVE is a key of the bar and shines red light on Spectrum, Mixer and its other neighbours when on.
+1.420 Mixer and CPU screens light their own inner walls; clip flash 150 ms with less glow; dimmer outer light

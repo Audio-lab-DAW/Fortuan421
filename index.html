@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.420',BUILD='14 December 2026';
+const VERSION='1.421',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -27128,7 +27128,7 @@ function NI_evLabel(e){const w=NI_bb(Math.round(e.t*2)/2),d=(e.db>=0?'+':'')+e.d
 /* task CLF (Ilja, 14 Dec): the Clip button is gone; the Mixer button flashes red once per clip event instead (CSS animation, no timer, no loop) */
 NI.clipUI=e=>{clfFlash();if(e.src!=='master')return;const b=$('#peakBox');if(!b)return;b.classList.add('niev');b.dataset.niT=b.dataset.niT||b.title;b.title='The mix went over (or the safety limiter was at its ceiling) while it played. Click to see why. The orange dot stays until you clear it in that card.'};
 /* two alternating classes restart the animation without a forced reflow; nothing runs when nothing clips */
-let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;if(!m.querySelector('#clfHalo')){const h=document.createElement('i');h.id='clfHalo';m.appendChild(h)}m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB');m.dataset.lspBoost='8';/* the flash is a lamp of the light engine (red --lspLamp while the class is on): it lights the neighbours once, no loop of its own */if(!m._clf){m._clf=1;m.addEventListener('animationend',e=>{if(e.target.id!=='clfHalo')return;m.classList.remove('clfA','clfB');delete m.dataset.lspBoost;try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}})}try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}}
+let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;if(!m.querySelector('#clfHalo')){const h=document.createElement('i');h.id='clfHalo';m.appendChild(h)}m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB');m.dataset.lspBoost=window.MBS_ON?'2':'8';/* the flash is a lamp of the light engine (red --lspLamp while the class is on): it lights the neighbours once, no loop of its own */if(!m._clf){m._clf=1;m.addEventListener('animationend',e=>{if(e.target.id!=='clfHalo')return;m.classList.remove('clfA','clfB');delete m.dataset.lspBoost;try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}})}try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}}
 /* right-click the Mixer button, then 'Where it clipped': opens the clipping map when the clipping log window exists (built in another task), otherwise the older explain card */
 function clfShow(anchor){const f=window.CLG&&(CLG.open||CLG.show);if(typeof f==='function'){try{f.call(CLG,anchor);return true}catch(_){}}if(NI_clipLog().length){NI_clipCard(null,anchor);return true}toast('Nothing has clipped in this song yet.');return false}
 function NI_cardEl(){let W=NI.card.el;if(W&&W.isConnected)return W;W=document.createElement('div');W.id='niClip';W.className='pop';W.hidden=true;W.setAttribute('role','dialog');W.setAttribute('aria-label','Why is this clipping?');
@@ -40597,13 +40597,20 @@ function drawMasterPop(){const c=$('#mpm'),{g,w,h}=fit(c),y=db=>h-dbN(db)*h;g.cl
    canvas that was already inside the button, by the meter's own drawing). Off in Lightest (no lights there). UI.mbsX=false = the old button (reload). ===== */
 const MBS={on:null,k:'',tab:null,tk:'',seg:false,lay:null};
 function mbsInit(){if(MBS.on!==null)return MBS.on;let on=true;try{on=UI.mbsX!==false}catch(e){return false}const b=document.getElementById('mBtn'),g=b&&b.closest('.mgrp');if(!b||!g)return false;MBS.on=on;window.MBS_ON=on;if(!on)return on;
+ const W=k=>'color-mix(in srgb,var(--mbsC,rgb(62,207,142)) calc(var(--mbsA,.3)*'+Math.round(k*100)+'%),transparent)';
  const S='html body #tr#tr#tr .mgrp.mbsG #mBtn#mBtn.mbs',st=document.createElement('style');st.id='mbsCss';st.textContent=
   '#mBtn.mbs{--lspLamp:rgb(62,207,142)}#mBtn.mbs.on{--lspLamp:rgb(240,244,255)}'+
   'html body #tr#tr#tr .mgrp.mbsG{border-color:transparent!important;background:none!important;box-shadow:none!important;padding:0!important;overflow:visible!important}'+
   S+'{position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;width:92px!important;min-width:0!important;height:28px!important;min-height:28px!important;padding:0!important;border-radius:6px!important;overflow:hidden;line-height:1;background:linear-gradient(#0c0d12,#08090c)!important}'+
   S+'::before{display:none!important}'+
   /* the walls are the shared ones of the track screens (the light engine's rule); the old tick scale that used ::after is gone */
-  S+'::after{display:block!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:auto!important;height:auto!important;opacity:1!important;background:none!important}'+
+  S+'::after{display:block!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:auto!important;height:auto!important;opacity:1!important;'+
+   /* the screen's own light on its inner walls (Ilja 05:36: baked, the sides of the indented screen light up, not a glow): strongest on the bottom wall, then the sides, a little on the top */
+   'background:linear-gradient(to top,'+W(.75)+' 0,transparent 4px),linear-gradient(to right,'+W(.5)+' 0,transparent 3px,transparent calc(100% - 3px),'+W(.5)+' 100%),linear-gradient(to bottom,'+W(.3)+' 0,transparent 3px)!important}'+
+  /* the CPU screen next to it: the same walls, lit by its number's colour (green, red at the limit) */
+  'html body #tr #cpu.cpb.cpb::after{background:linear-gradient(to top,rgba(var(--cpbT),.2) 0,transparent 4px),linear-gradient(to right,rgba(var(--cpbT),.13) 0,transparent 3px,transparent calc(100% - 3px),rgba(var(--cpbT),.13) 100%),linear-gradient(to bottom,rgba(var(--cpbT),.07) 0,transparent 3px)}'+
+  /* the clip flash: short (150 ms), a thin rim, little glow */
+  '#mBtn.mbs.clfA>#clfHalo,#mBtn.mbs.clfB>#clfHalo{animation:mbsClf .15s ease-out!important;border-width:1px!important;border-color:rgba(255,70,80,.75)!important;border-radius:6px!important;background:radial-gradient(closest-side,rgba(255,40,50,0) 62%,rgba(255,40,50,.16) 100%)!important}@keyframes mbsClf{0%{opacity:1}100%{opacity:0}}'+
   S+'>.mbi,'+S+'>.mbl,'+S+'>#mBtnV{display:none!important}'+
   S+'>#mtr#mtr{display:block!important;position:static!important;width:70px!important;height:13px!important;margin:0!important;border:0!important;border-radius:0!important;background:none!important;pointer-events:none}'+
   /* open: the icon, then MIXER, white */
@@ -40616,15 +40623,15 @@ function mbsInit(){if(MBS.on!==null)return MBS.on;let on=true;try{on=UI.mbsX!==f
   'html body #tr#tr#tr .tmc.mgrp.mbsG #mBtn#mBtn.mbs{width:68px!important;gap:5px!important}html body #tr#tr#tr .tmc.mgrp.mbsG #mBtn#mBtn.mbs>#mtr#mtr{width:50px!important}'+
   'html body #tr#tr#tr .tmc.mgrp.mbsG #mBtn#mBtn.mbs.on>.mbi{width:12px!important;height:12px!important}html body #tr#tr#tr .tmc.mgrp.mbsG #mBtn#mBtn.mbs.on>.mbl{font-size:8px!important;letter-spacing:.1em!important;margin-right:-.1em}'+
   'html body #tr#tr#tr.trs4 .mgrp.mbsG #mBtn#mBtn.mbs{width:40px!important}html body #tr#tr#tr.trs4 .mgrp.mbsG #mBtn#mBtn.mbs>#mtr#mtr{width:26px!important}html body #tr#tr#tr.trs4 .mgrp.mbsG #mBtn#mBtn.mbs.on>.mbl{display:none!important}';
- document.head.appendChild(st);g.classList.add('mbsG');b.dataset.lspLive='mix';b.dataset.lspPow='.85';b.classList.add('mbs','lcd');try{trFitSoon()}catch(e){}try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}return on}
+ document.head.appendChild(st);g.classList.add('mbsG');b.dataset.lspLive='mix';b.dataset.lspPow='.5';b.classList.add('mbs','lcd');try{trFitSoon()}catch(e){}try{window.LSP_HOOKS&&LSP_HOOKS.refresh()}catch(e){}return on}
 /* the light table: per step, how bright and which colour (the level meters' own colours) */
 function mbsTab(){const k=String(mtrO().col);if(MBS.tab&&MBS.tk===k)return MBS.tab;MBS.tk=k;const L=lvStops(),T=[];
- for(let i=0;i<=12;i++){const d=Math.min(-3,-48+i*4);/* red is kept for the clip flash */let c=L[0][1];for(const s of L)if(s[0]<=d)c=s[1];T.push([(.12+.88*Math.pow(i/12,1.4)).toFixed(2),c])}return MBS.tab=T}
+ for(let i=0;i<=12;i++){const d=Math.min(-3,-48+i*4);/* red is kept for the clip flash */let c=L[0][1];for(const s of L)if(s[0]<=d)c=s[1];T.push([(.1+.9*Math.pow(i/12,1.4)).toFixed(2),c])}return MBS.tab=T}
 /* called by the master meter with the two levels in dB, once per meter frame: one string compare, a style write only when the step or the state changes */
 function mbsLv(dl,dr){if(!MBS.on)return;const b=document.getElementById('mBtn');if(!b)return;const c=b.classList;let k,a,col;
- if(c.contains('clfA')||c.contains('clfB')){k='clip';a='1';col='rgb(255,40,50)'}else if(c.contains('on')){k='open';a='1';col='rgb(240,244,255)'}
+ if(c.contains('clfA')||c.contains('clfB')){k='clip';a='.8';col='rgb(255,40,50)'}else if(c.contains('on')){k='open';a='.75';col='rgb(240,244,255)'}
  else{const i=Math.max(0,Math.min(12,Math.round((Math.max(dl,dr)+48)/4))),t=mbsTab()[i];k=i+MBS.tk;a=t[0];col=t[1]}
- let lay=MBS.lay;if(!lay||!lay.isConnected){lay=MBS.lay=document.querySelector('#tr>.lspL');MBS.k=''}if(!lay||k===MBS.k)return;MBS.k=k;lay.style.setProperty('--lv-mixA',a);lay.style.setProperty('--lv-mixC',col)}
+ let lay=MBS.lay;if(!lay||!lay.isConnected){lay=MBS.lay=document.querySelector('#tr>.lspL');MBS.k=''}if(!lay||k===MBS.k)return;MBS.k=k;lay.style.setProperty('--lv-mixA',a);lay.style.setProperty('--lv-mixC',col);b.style.setProperty('--mbsA',a);b.style.setProperty('--mbsC',col)}
 /* the bars, drawn by meters() into the canvas that is already in the button: a faint track, the level (peak and RMS core, the meter's own bar), the held peak; segment gaps when the fader design has them */
 function mbsDraw(g,w,h,sx,bar,bh){let seg=false;try{const n=mxsO().fd|0;seg=/repeating-linear-gradient\(to top/.test(HFD[n-1]||'')}catch(e){}MBS.seg=seg;window.MBS_K=seg?'s':'b';
  const y2=h-1-bh;g.fillStyle='rgba(128,136,150,.22)';g.fillRect(0,1,w,bh);g.fillRect(0,y2,w,bh);bar(MT2.l,1,anL);bar(MT2.r,y2,anR);
