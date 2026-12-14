@@ -52,3 +52,4 @@ v1.410 Smoother with modulators, knob envelopes and macro automation playing: on
 v1.411 Performance box: a small CPU label in front of the number, and the bar's texture and light now line up around it.
 v1.412 Quieter at rest: after 10 seconds stopped with nothing happening, Fortuan draws no frames at all (near zero CPU and GPU) and wakes on the next screen refresh when you touch anything; in Live mode the meters of tracks you are not working on update 30 times a second.
 v1.413 The LIVE button moved next to the Mixer (right of Spectrum and Push). The assistant button is quieter: a faint key with a grey icon that the Fortuan mark's light now falls on; open, it glows softly.
+v1.414 Pro EQ menu: one compact solid panel instead of a long list: the band types as eight picture tiles, the analyser settings as small switches side by side (Speed, Resolution, Tilt, Range, Peak line with a reset button); changes show at once and the panel stays open.

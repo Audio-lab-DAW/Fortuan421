@@ -6,7 +6,7 @@
   "MutationObserver": 61,
   "ResizeObserver": 60,
   "getComputedStyle": 109,
-  "getBoundingClientRect": 496,
+  "getBoundingClientRect": 497,
   "box-shadow": 666,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -278,6 +278,13 @@
    "diff": {
     "getBoundingClientRect": 3,
     "box-shadow": 3
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "task PEQ: one box read when the Pro EQ menu opens, to keep it on screen (not per frame)",
+   "diff": {
+    "getBoundingClientRect": 1
    }
   }
  ]
