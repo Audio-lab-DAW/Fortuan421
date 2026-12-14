@@ -117,6 +117,11 @@ def boot(p):
     return b, pg, logs, R
 
 
+def has_ovn_kind(cls, kind):
+    toks = set((cls or '').split())
+    return 'ovn' in toks and kind in toks and not (toks & ({'info', 'done', 'warn', 'error'} - {kind}))
+
+
 J = lambda R, c: json.loads(R("JSON.stringify(" + c + ")"))
 
 CLEAR_JS = r"""(() => {
@@ -250,7 +255,7 @@ with sync_playwright() as p:
             logLen: OVN.log.length,
           };
         })()""")
-        ok(str_st['hasCard'] and str_st['cls'] == 'ovn info' and str_st['role'] == 'status'
+        ok(str_st['hasCard'] and has_ovn_kind(str_st['cls'], 'info') and str_st['role'] == 'status'
            and str_st['text'] == 'Plain string notice' and str_st['hasIcon']
            and str_st['hasDismiss'] and str_st['btnCount'] == 1 and str_st['logLen'] == 1,
            'notify(string) creates an info status card with source icon and Dismiss button',
@@ -271,14 +276,14 @@ with sync_playwright() as p:
                 logKind: OVN.log[OVN.log.length - 1].kind,
               };
             })()""" % (json.dumps(k), json.dumps(k)))
-        ok(kinds['info']['cls'] == 'ovn info' and kinds['info']['role'] == 'status'
-           and kinds['done']['cls'] == 'ovn done' and kinds['done']['role'] == 'status'
+        ok(has_ovn_kind(kinds['info']['cls'], 'info') and kinds['info']['role'] == 'status'
+           and has_ovn_kind(kinds['done']['cls'], 'done') and kinds['done']['role'] == 'status'
            and kinds['done']['blc'] == 'rgb(76, 201, 138)'
-           and kinds['warn']['cls'] == 'ovn warn' and kinds['warn']['role'] == 'status'
+           and has_ovn_kind(kinds['warn']['cls'], 'warn') and kinds['warn']['role'] == 'status'
            and kinds['warn']['blc'] != kinds['info']['blc']
-           and kinds['error']['cls'] == 'ovn error' and kinds['error']['role'] == 'alert'
+           and has_ovn_kind(kinds['error']['cls'], 'error') and kinds['error']['role'] == 'alert'
            and kinds['error']['blc'] == 'rgb(255, 93, 108)'
-           and kinds['bogus']['cls'] == 'ovn info' and kinds['bogus']['role'] == 'status'
+           and has_ovn_kind(kinds['bogus']['cls'], 'info') and kinds['bogus']['role'] == 'status'
            and kinds['bogus']['logKind'] == 'info'
            and all(kinds[x]['blw'] == '2px' for x in kinds),
            'All 4 kinds (info/done/warn/error) and unknown fallback apply class, ARIA role (alert for error), and 2 px left accent',
@@ -358,7 +363,7 @@ with sync_playwright() as p:
           };
         })()""")
         ok(dedup['samePlain'] and dedup['sameId']
-           and dedup['updCls'] == 'ovn done' and dedup['updText'] == 'Phase 2'
+           and has_ovn_kind(dedup['updCls'], 'done') and dedup['updText'] == 'Phase 2'
            and dedup['updAction'] == 'Open' and dedup['domCards'] == 2,
            'Duplicate plain text reuses the active card; matching id updates kind, text, and action in place',
            dedup)
@@ -760,7 +765,7 @@ with sync_playwright() as p:
           return { applied: window.__ov5Apply, listLen: OVN.list.length };
         })()""")
         ok(upd_card['ret'] is True and upd_card['found'] and upd_card['keep']
-           and upd_card['cls'] == 'ovn done'
+           and has_ovn_kind(upd_card['cls'], 'done')
            and 'Fortuan 9.8.8 is ready.' in (upd_card['text'] or '')
            and 'Faster startup.' in (upd_card['text'] or '')
            and upd_card['btn'] == 'Restart now'

@@ -15,14 +15,14 @@
              registered control is open the events are the truth: what the loop finds meanwhile is a program writer and is not recorded,
              learned or switched off (sSkip; the old loop could link macro learn to a value something else moved during or just after your
              drag, so macro learn also ignores the loop for 1 s after a hand event).
-   SWITCH    UI.veEvt===true (OFF by default; needs UI.veReg on). Off = nothing subscribed, every wrapper passes straight through (one flag read).
+   SWITCH    ON by default since task VE4 (Ilja, 14 Dec: fully integrated; needs UI.veReg on); UI.veEvt=false is the emergency fallback. Off = nothing subscribed, every wrapper passes straight through (one flag read).
    COUNTERS  veStat().ve5: hand events and what they did (rec, ovr, learn, follow, rel = Touch releases at gesture end, hold), what the loop still
              found (sRec, sFollow, sLearn, sStamp, sOvr, ovrSkip = false "automation off" avoided) and the cross-check: miss = the loop found a moved
              value while a hand was active and no edit ran (should stay 0 for registered controls), edit = same with an edit (presets, undo),
              prog = moved with no hand (program writers that go round the registry). Also VE_HOOKS.cross('ve5.miss', ..). */
-const VE5={on:false,off:[],ev:new Set(),lk:new Map(),ps:new Set(),sk:new Set(),scan:0,act:0,hd:false,ed:false,xchg:0,mt:-1e9,ht:-1e9,missIds:[],progIds:[],
+const VE5={hc:0,xhc:0,on:false,off:[],ev:new Set(),lk:new Map(),ps:new Set(),sk:new Set(),scan:0,act:0,hd:false,ed:false,xchg:0,mt:-1e9,ht:-1e9,missIds:[],progIds:[],
   n:{set:0,hand:0,rec:0,ovr:0,learn:0,follow:0,stamp:0,rel:0,hold:0,ml:0,sRec:0,sFollow:0,sLearn:0,sStamp:0,sOvr:0,ovrSkip:0,sSkip:0,miss:0,edit:0,prog:0,err:0}};
-function ve5On(){try{return UI.veEvt===true&&UI.veReg!==false}catch(e){return false}}
+function ve5On(){try{return UI.veEvt!==false&&UI.veReg!==false}catch(e){return false}}   /* ON by default since task VE4 (Ilja's 14 Dec rule); UI.veEvt=false = emergency fallback */
 /* subscribe while the switch is on, nothing while it is off (VE1 emits nothing without subscribers) */
 function ve5Arm(){const on=ve5On();if(on===VE5.on)return on;VE5.on=on;
   if(on)VE5.off.push(veOn('set',ve5Set),veOn('touch',ve5Touch));else{for(const f of VE5.off)f();VE5.off=[];VE5.ev.clear();VE5.lk.clear();VE5.ps.clear()}return on}
@@ -32,7 +32,7 @@ function ve5Hand(src){if(VE_HAND[src])return src;if(src==='link'){const c=VE.ctx
 function ve5Set(rec,src){const N=VE5.n;N.set++;if(VE5.act)return;const h=ve5Hand(src),e=rec.e;if(!h||!e)return;
   let raw;try{raw=e.get()}catch(er){return}if(typeof raw!=='number'||!isFinite(raw))return;
   const id=rec.pid,n=e.spec.n(raw),now=performance.now();let last=PALAST.get(id);if(last===undefined)last=rec.g&&rec.g.n0!=null?rec.g.n0:n;
-  PALAST.set(id,n);N.hand++;VE5.ht=now;
+  PALAST.set(id,n);N.hand++;VE5.hc++;VE5.ht=now;
   if(src==='link'){const c=VE.ctx;if(c&&c.rec&&c.rec!==rec)VE5.lk.set(id,c.rec)}
   if(h==='midi'||h==='push')VE5.ps.add(id);else VE5.ps.delete(id);
   if(Math.abs(n-last)<1e-4)return;
@@ -69,7 +69,7 @@ function ve5Miss(id){if(VE5.sk.has(id))return;VE5.sk.add(id);const N=VE5.n;
 function ve5Busy(){return VE.open.size>0}
 function ve5HandNow(){const now=performance.now();return MPDOWN||now-MINP<150||now-VE5.mt<300}
 {const _ps=pmScan;pmScan=function(now){if(!ve5Arm())return _ps.apply(this,arguments);
-  VE5.sk.clear();VE5.hd=aqoUser(now==null?performance.now():now);VE5.ed=VE.chg!==VE5.xchg;VE5.xchg=VE.chg;const m0=VE5.n.miss;VE5.scan=1;
+  VE5.sk.clear();VE5.hd=aqoUser(now==null?performance.now():now);VE5.ed=VE.chg!==VE5.xchg||VE5.hc!==VE5.xhc;VE5.xchg=VE.chg;VE5.xhc=VE5.hc;/* task VE4: with value versus edit on (default), a hand set is the edit for its follow-ups (macro targets moved by macFollow/macApply) */const m0=VE5.n.miss;VE5.scan=1;
   try{return _ps.apply(this,arguments)}finally{VE5.scan=0;if(VE5.hd)try{if(VE_HOOKS.cross)VE_HOOKS.cross('ve5.miss',VE5.n.miss===m0,VE5.missIds[VE5.missIds.length-1])}catch(e){}}}}
 {const _f=macFollow;macFollow=function(e,n){if(VE5.scan&&e&&e.id){ve5Miss(e.id);VE5.n.sFollow++}return _f.apply(this,arguments)}}
 {const _l=macLearn;macLearn=function(e,last,n){if(VE5.scan&&e&&e.id){ve5Miss(e.id);if(ve5Busy()||performance.now()-VE5.ht<1000){VE5.n.sSkip++;return}VE5.n.sLearn++}return _l.apply(this,arguments)}}

@@ -259,7 +259,7 @@ Ilja (14 Dec 05:14): Fortuan will probably move to a fully native C++ app eventu
 
 ## VE5 status (14 Dec 2026, built)
 
-- Block `task VE5` (tools/edits/ve5/), switch `UI.veEvt===true` (default off). Recording, Touch/Latch, automation override, macro learn/follow, the "last moved" stamps and MIDI learn's wheel target follow VE1's set/touch events; `pmScan`'s value loop is a counted cross-check (`veStat().ve5.miss`) that keeps the old work only for writers that go round the registry. Notes: docs/perf/value-engine-ve5.md.
+- Block `task VE5` (tools/edits/ve5/), switch `UI.veEvt` (on by default since VE4, v1.439). Recording, Touch/Latch, automation override, macro learn/follow, the "last moved" stamps and MIDI learn's wheel target follow VE1's set/touch events; `pmScan`'s value loop is a counted cross-check (`veStat().ve5.miss`) that keeps the old work only for writers that go round the registry. Notes: docs/perf/value-engine-ve5.md.
 
 ## VE2 status (14 Dec 2026, built)
 
@@ -273,3 +273,7 @@ Ilja (14 Dec 05:14): Fortuan will probably move to a fully native C++ app eventu
 - Page: block `task VE7` (tools/edits/ve7/ve7_edit.py), `VE_HOOKS.pg`, switch `UI.vePg` on by default (false = emergency way back to `auto`), counters in `veStat().ve7`. Nothing calls it until VE9. Shell: `pgraph` in COMMANDS, `px` on `al:native-pv`, the three export texts.
 - Checks: `tools/native-lab/nb_graph_check.py` (42 checks, in ci_local), `ve_same_check.py` rows `pv` and `pgraph` (given with the export) assert worst <= 1e-6 and measure 0.
 - For VE8: `mgOut()` is the one place every graph value passes; `Ent::out` holds the value, `Ent::tgt` marks the handles to report. For VE9: send `b` with every target; pass `VE_HOOKS.pg.bounce(...)`'s three texts to `nativeEngine.bounce`; `VE_HOOKS.pg.set` after every `pmap`. For VE11: a new source type beside `EXT` in `ModGraph::Src`, evaluated in `applyAutoSet`'s source pass on the thread of its own track.
+
+## VE4 status (14 Dec 2026, built)
+
+- Block `task VE4` (tools/edits/ve4/), **on by default**, `UI.veNb=false` = emergency fallback (also an engine older than 1.42, an old shell, the album player). After every project send one `pmap` gives a handle to every volume, pan, send, the master and every number knob of every effect and instrument (from the values that send just sent, so every lane's scene wrapper is in it); every knob send (changed(), VE1's held values, program sets with no changed(): modulators, macros) runs once per task and sends what changed as `pv`, no round trip. Text and on/off settings and keys an effect did not have at the send still go as `params`. The 25 ms knob check is the 200 ms counted cross-check (`veStat().ve4.miss`, also the once-a-second project check). VE1's gestures go as `ph`. Same task: VE1 (`UI.veGest`) and VE5 (`UI.veEvt`) on by default. Notes: docs/perf/value-engine-ve4.md.
