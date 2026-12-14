@@ -26,3 +26,4 @@ v1.383 Performance test: one Start button runs the standard test (every size and
 v1.384 Lighter on the page: the light engine skips rooms where nothing moved (a click no longer relights everything), the Mixer measures its pictures once when it opens, the loudness read-out stops rewriting itself, and the slow glow drift inside lit device buttons is gone (they stay lit, standing still).
 v1.385 Smoother while playing: automated sliders, value read-outs, the pan screen's line, peak marks, the playhead, the live value line and the play button's beat flash no longer make the page rebuild its layer list on every frame (same look).
 v1.386 Touching clips keep the same small gap at every zoom: the clip outline now sits fully inside each clip, in whole device pixels, so two outlines never merge into a thick line.
+v1.387 The Clip button next to Mixer is gone: the Mixer button now flashes red once when the mix clips, and right-click Mixer has a Where it clipped button.
