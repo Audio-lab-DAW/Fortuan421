@@ -2233,7 +2233,7 @@ body #bCap.ls .cpd{animation:none}
 #niClip .nifix button.pri{background:linear-gradient(#ff7a7a,#d94848);border-color:#5e1414;color:#fff}
 #niClip .nifix button[hidden]{display:none}
 #niClip .ninote{font-size:var(--fs1);color:var(--mut);line-height:1.4}#niClip .ninote:empty{display:none}
-#clfHalo{display:none}#tr .tmc.mgrp #mBtn.clfA>#clfHalo,#tr .tmc.mgrp #mBtn.clfB>#clfHalo,#mBtn.clfA>#clfHalo,#mBtn.clfB>#clfHalo{display:block!important;position:absolute;inset:-1px;border-radius:inherit;box-sizing:border-box;pointer-events:none;z-index:3;border:2px solid rgba(255,70,80,.95);background:radial-gradient(closest-side,rgba(255,40,50,0) 55%,rgba(255,40,50,.32) 100%);mix-blend-mode:screen;opacity:0}#mBtn.clfA,#mBtn.clfB{--lspLamp:rgb(255,40,50)}#mBtn.clfA>#clfHalo{animation:clfa 1s ease-out}#mBtn.clfB>#clfHalo{animation:clfb 1s ease-out}@keyframes clfa{0%{opacity:1}28%{opacity:.35}45%{opacity:1}100%{opacity:0}}@keyframes clfb{0%{opacity:1}28%{opacity:.35}45%{opacity:1}100%{opacity:0}}
+#clfHalo{display:none}#tr .tmc.mgrp #mBtn.clfA>#clfHalo,#tr .tmc.mgrp #mBtn.clfB>#clfHalo,#mBtn.clfA>#clfHalo,#mBtn.clfB>#clfHalo{display:block!important;position:absolute;inset:0;border-radius:9px;box-sizing:border-box;pointer-events:none;z-index:3;border:2px solid rgba(255,70,80,.95);background:radial-gradient(closest-side,rgba(255,40,50,0) 55%,rgba(255,40,50,.32) 100%);mix-blend-mode:screen;opacity:0}#mBtn.clfA,#mBtn.clfB{--lspLamp:rgb(255,40,50)}#mBtn.clfA>#clfHalo{animation:clfa 1s ease-out}#mBtn.clfB>#clfHalo{animation:clfb 1s ease-out}@keyframes clfa{0%{opacity:1}28%{opacity:.35}45%{opacity:1}100%{opacity:0}}@keyframes clfb{0%{opacity:1}28%{opacity:.35}45%{opacity:1}100%{opacity:0}}
 #peakBox.niev{position:relative}#peakBox.niev::after{content:'!';position:absolute;left:4px;top:3px;width:11px;height:11px;border-radius:2px;background:#ff9a3c;color:#1a0b05;font:800 9px/11px var(--ffu);text-align:center}
 /* lane D (task NI-2b): the kick and bass lab. Instrument look: units on every read-out, equal-width digits, the canvas drawn once per measurement */
 #niKB{width:540px;align-items:stretch;gap:7px;padding:10px 12px 12px;font-size:var(--fs2);z-index:60}
@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.397',BUILD='14 December 2026';
+const VERSION='1.401',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9257,28 +9257,30 @@ function cpuFrame(work){const now=performance.now();CPU.ui=CPU.ui*.9+Math.min(1,
   if(now-CPU.last<100)return;CPU.last=now;INC.tick(now,load);/* IN-C */const cv=$('#cpuC');if(!cv)return;{/* it sits inside the glass top bar: an unchanged graph is not redrawn (each redraw makes the bar's glass recalculate) */const pv=Math.round(load*50),bd=!!cpuBad();if(pv===CPU.dv&&bd===CPU.db&&now-(CPU.dt||0)<1000&&!(DST2.n!==DST2.dn&&dsAC3()&&!window.CPB_ON)){const pop=$('#cpuPop');if(pop&&!pop.hidden&&now-(CPU.pf||0)>=500){CPU.pf=now;cpuPopFill()}return}CPU.dv=pv;CPU.db=bd;CPU.dt=now}const bad=cpuBad();if(window.CPB_ON){/* task CPB: the box shows no graph */}else if(dsAC3()){dsT2Cpu(cv,bad);INC.tc(cv)/* IN-C: C1 on lane A's line */}else{DST2.k='';const{g,w,h}=fit(cv);INC.btn(g,w,h)/* IN-C: C1, red only above the budget */}
   lkOut($('#cpuV'),Math.round(load*100)+'%');cpbSet(!!bad,now);const pop=$('#cpuPop');if(pop&&!pop.hidden&&now-(CPU.pf||0)>=500){CPU.pf=now;cpuPopFill()}}
 function cpuBad(){const now=performance.now(),load=CPU.hist[CPU.i];if(load>.85)return'The computer is close to its limit: '+Math.round(load*100)+'%.';if(now-CPU.dropT<3000)return'Audio dropped out (crackle). Try a bigger buffer in the Control Panel.';if(now-CPU.lateT<3000)return'Notes were scheduled late: the app could not keep up.';if(ctx&&UI.sr&&ctx.sampleRate!==UI.sr)return'Sample rate mismatch: asked for '+UI.sr/1000+' kHz but running at '+ctx.sampleRate/1000+' kHz.';return''}
-/* ===== task CPB (Ilja, 14 Dec 2026): the performance box is always small: a lit glass key with the percentage, green, red when the computer is
-   close to its limit or the sound dropped out. It is a lamp of the light engine (the transport bar's room lists '#cpu.cpb'; its colour is
-   --lspLamp), so it shines on the Mixer button next to it and on the bar, like every other lit button. Nothing of its own: no loop, timer,
-   canvas, shadow or light layer. The little graph and the latency are no longer drawn or shown here (both are in the Performance window, which
-   a click still opens). The engine relights the bar only when the box changes colour, and the colour is held for 1.5 s so it cannot flicker.
-   UI.cpbX=false brings the old box back (after a reload). ===== */
+/* ===== task CPB (Ilja, 14 Dec 2026): the performance box is always small: a sunk-in screen with the percentage, like the volume and pan screens
+   of a track (Ilja, 04:41: "a virtual screen like the panels on the tracks ... an indented screen, part of the light engine"). It is one of the
+   bar's screens (class lcd: the themes and the light engine's height map already know it) with the shared walls of the track screens. The
+   number and the small light in its top left corner are green; when the computer is close to its limit or the sound dropped out, those two
+   turn red, never the screen or its frame (Ilja, 04:40). The screen is also a soft lamp of the light engine (the bar's room lists '#cpu.cpb',
+   colour --lspLamp), so it shines on the Mixer button next to it. Nothing of its own: no loop, timer, canvas, shadow or light layer. The
+   little graph and the latency are no longer drawn or shown here (both are in the Performance window, which a click still opens). The engine
+   relights the bar only when the colour changes, and red is held for 1.5 s so it cannot flicker. UI.cpbX=false brings the old box back (after a reload). ===== */
 const CPB={on:null,red:false,t:-1e9};
 function cpbInit(){if(CPB.on!==null)return CPB.on;let on=true;try{on=UI.cpbX!==false}catch(e){return true}const b=document.getElementById('cpu');if(!b)return true;CPB.on=on;window.CPB_ON=on;if(!on)return on;
  const st=document.createElement('style');st.id='cpbCss';st.textContent=
-  '#cpu.cpb{--cpbC:62,207,142;--lspLamp:rgb(62,207,142)}#cpu.cpb.bad{--cpbC:255,84,84;--lspLamp:rgb(255,84,84)}'+
-  'html body #tr #cpu.cpb.cpb{width:auto!important;min-width:0!important;height:28px!important;min-height:28px!important;padding:0 8px!important;gap:0!important;justify-content:center;border:1px solid rgba(var(--cpbC),.72)!important;border-radius:7px!important;'+
-   'background:radial-gradient(120% 90% at 50% 115%,rgba(var(--cpbC),.3),rgba(var(--cpbC),0) 70%),linear-gradient(rgba(255,255,255,.13),rgba(255,255,255,0) 46%),linear-gradient(rgba(var(--cpbC),.36),rgba(var(--cpbC),.13))!important}'+
-  'html body #tr #cpu.cpb.cpb:hover{background:radial-gradient(120% 90% at 50% 115%,rgba(var(--cpbC),.38),rgba(var(--cpbC),0) 70%),linear-gradient(rgba(var(--cpbC),.46),rgba(var(--cpbC),.2))!important}'+
+  '#cpu.cpb{--cpbT:62,207,142;--lspLamp:rgb(62,207,142)}#cpu.cpb.bad{--cpbT:255,84,84;--lspLamp:rgb(255,84,84)}'+
+  'html body #tr #cpu.cpb.cpb{position:relative;width:auto!important;min-width:0!important;height:28px!important;min-height:28px!important;padding:0 8px 0 11px!important;gap:0!important;justify-content:center;border-radius:6px!important;cursor:pointer}'+
   'html body #tr #cpu.cpb.cpb>canvas,html body #tr #cpu.cpb.cpb>#latV,html body #tr #cpu.cpb.cpb>#engDot{display:none!important}'+
-  'html body #tr #cpu.cpb.cpb>#cpuV{display:inline-block!important;width:4ch;text-align:center;margin:0!important;padding:0!important;font:var(--fw6) var(--fs2,12px)/14px var(--fft,var(--ffu));font-variant-numeric:tabular-nums;letter-spacing:0;color:color-mix(in srgb,rgb(var(--cpbC)) 30%,#fff)!important}'+
+  'html body #tr #cpu.cpb.cpb>#cpuV#cpuV{display:inline-block!important;width:4ch;text-align:center;margin:0!important;padding:0!important;font:var(--fw6) var(--fs2,12px)/14px var(--fft,var(--ffu));font-variant-numeric:tabular-nums;letter-spacing:0;color:color-mix(in srgb,rgb(var(--cpbT)) 78%,currentColor)!important}'+
   'html body #tr #cpu.cpb.cpb>#cpuV .lku{margin-left:1px;opacity:.75;color:inherit!important}'+
+  /* the small light in the top left corner: one painted dot with its own soft halo */
+  'html body #tr #cpu.cpb.cpb::before{content:"";position:absolute;left:1px;top:1px;width:11px;height:11px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,color-mix(in srgb,rgb(var(--cpbT)) 55%,#fff) 0 1.5px,rgb(var(--cpbT)) 2.3px,rgba(var(--cpbT),.38) 3.2px,rgba(var(--cpbT),0) 5.5px)}'+
   /* the box is the last thing in the bar: its light would reach past the bar's end and make the bar scroll (and trFit fold everything). The bar's light layer is cut at the bar */
   '#tr>.lspL{width:100%;height:100%;overflow:clip;border-radius:inherit}';
- document.head.appendChild(st);b.dataset.lspPow='.75';b.classList.add('cpb');return on}
+ document.head.appendChild(st);b.dataset.lspPow='.5';b.classList.add('cpb','lcd');return on}
 /* called from cpuFrame at most 10 times a second: the class is written only when the colour changes */
 function cpbSet(bad,now){const b=document.getElementById('cpu');if(!b)return;if(!cpbInit()){b.classList.toggle('bad',bad);return}
- if(bad)CPB.t=now;const red=now-CPB.t<1500;if(red===CPB.red)return;CPB.red=red;b.dataset.lspPow=red?'1':'.75';b.classList.toggle('bad',red)}
+ if(bad)CPB.t=now;const red=now-CPB.t<1500;if(red===CPB.red)return;CPB.red=red;b.classList.toggle('bad',red)}
 setTimeout(cpbInit,0);
 /* ===== end task CPB ===== */
 document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('#appRst,#engRst');if(!b||e.button!==0)return;e.preventDefault();e.stopPropagation();if(b.id==='appRst')restartApp();else{wdLog('Restarted by you');restartAudio();cpuPopFill()}},true);/* on press: the panel refreshes itself while open, which could swallow a click */
@@ -10771,6 +10773,7 @@ Object.assign(CHPRE,{add11:['Add 11',[0,4,7,17]],m11:['Minor 11',[0,3,7,10,17]],
 let UI={order:['arr','fx','tr','map'],tracksRight:false,follow:true,followMode:'center',trans:100,blur:18,edge:0,refr:40,mapZoom:'picture',buf:0,sr:0,limiter:true,clickLvl:50,sink:'',hq:false,bgL:35,tintH:215,tintA:25,scale:100,clickPlay:true,clickRec:true,clickCount:true,countIn:false,countBars:1,clickSnd:'beep',clickHi:90,clickLo:70,clickPat:[2,1,1,1],ttType:'sine',ttF:440,ttV:-24};
 const XT_UI0=JSON.parse(JSON.stringify(UI));/* lane H (task XT-DL4): the built-in defaults, for safe mode */
 try{const u=JSON.parse(localStorage.getItem('audiolab-ui'));if(u&&Array.isArray(u.order)&&u.order.length===4)UI={...UI,...u}}catch(e){}
+if(UI.mxCmpMan===undefined)UI.mxCmpMan=false;/* Ilja 14 Dec: the Mixer is Large (locked) by default; a saved choice (true / null = Dynamic) stays */
 /* live fix: Edge light is off as standard; turned off once for settings saved before, after that your choice is kept */
 if(!UI.edgeStd){UI.edge=0;UI.edgeStd=1}
 /* live fix: new standard values. Settings saved before move once, only where they still had the old standard value */
@@ -11005,10 +11008,25 @@ const CUL={io:null,v:new WeakMap(),n:0};
 function culVis(el){if(UI.culX===false||!el)return true;const v=CUL.v.get(el);if(v!==undefined)return v;if(typeof IntersectionObserver!=='function')return true;
   if(!CUL.io)CUL.io=new IntersectionObserver(es=>{let on=false;for(const e of es){CUL.v.set(e.target,e.isIntersecting);if(e.isIntersecting)on=true}if(on){try{trackMeters.z=0;inmHeaders.t=0}catch(x){}}},{rootMargin:'50% 0px 50% 0px'});
   CUL.v.set(el,true);CUL.io.observe(el);CUL.n++;return true}
+/* task CUL 3: rows whose meter box lies fully under an opaque window (the Mixer) count as hidden. culOccTick() runs once a frame from
+   trackMeters: a cheap key of everything that can move a row or the window; when it changes the covered set is emptied at once and measured
+   again 150 ms after it settles (in the frame's read phase). UI.culOcc=false = off. */
+CUL.oc=new Set();CUL.ok='';CUL.due=0;CUL.done=true;
+function culKey(){const m=document.getElementById('mixWin');return(m&&m.isConnected?m.className+'|'+m.style.cssText+'|'+m.hidden:'-')+'|'+V.y+'|'+V.th+'|'+innerWidth+'x'+innerHeight+'|'+ZOOM+'|'+hdrin.childElementCount+'|'+(UI.tracksRight?1:0)}
+function culOccTick(){if(UI.culX===false||UI.culOcc===false){if(CUL.oc.size)CUL.oc.clear();return}const k=culKey(),now=performance.now();
+  if(k!==CUL.ok){CUL.ok=k;CUL.due=now+150;CUL.done=false;if(CUL.oc.size){CUL.oc.clear();trackMeters.z=0;inmHeaders.t=0}return}
+  if(!CUL.done&&now>=CUL.due){CUL.done=true;const k0=k;(window.pcuFirst||requestAnimationFrame)(()=>{try{culOccCheck(k0)}catch(e){}})}}
+function culOccCheck(k0){if(culKey()!==k0)return;const m=document.getElementById('mixWin'),L=trackMeters.L;if(!m||!m.isConnected||!L)return;const cs=getComputedStyle(m);
+  if(cs.display==='none'||cs.visibility!=='visible'||cs.opacity!=='1'||!/^rgb\(/.test(cs.backgroundColor))return;/* opaque and settled only */
+  const r=m.getBoundingClientRect(),i=14;/* inset: the rounded corners and the border */if(r.width<40||r.height<40)return;const S2=new Set();
+  for(const{h} of L){if(!culVis(h))continue;const v=h._culV&&h._culV.isConnected?h._culV:(h._culV=h.querySelector('.vm'));if(!v)continue;const b=v.getBoundingClientRect();
+    if(b.width>0&&b.left>=r.left+i&&b.right<=r.right-i&&b.top>=r.top+i&&b.bottom<=r.bottom-i)S2.add(h)}
+  if(culKey()===k0)CUL.oc=S2}
+function culRow(h){return culVis(h)&&!CUL.oc.has(h)}
 const LV=new Map();
 function trackMeters(dt){if(!ctx)return;if(!play.on&&!LIVE.size&&ctx.currentTime-LHIT>4){/* silent for 4 s: draw the empty meters once, then leave them (they sit inside the header glass) */if(trackMeters.z>=3)return;trackMeters.z=(trackMeters.z|0)+1}else trackMeters.z=0;const buf=trackMeters.b||(trackMeters.b=new Float32Array(256));
-  const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
-  for(const{h,id,bars} of trackMeters.L){const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culVis(h);/* task CUL */
+  try{culOccTick()}catch(e){}/* task CUL 3 */const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
+  for(const{h,id,bars} of trackMeters.L){const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h);/* task CUL */
     [N.aL,N.aR].forEach((an,ci)=>{const pk=mtrPeak(an);/* same speed and reading settings as every other meter */
       const db=pk>1e-6?20*Math.log10(pk):-90,key=id+ci,v=db;if(db>0&&typeof NI_clipSeen==='function')NI_clipSeen(id,db);LV.set(key,v);const hs=ltMh(bars[ci],v);/* task LT H15 B3: half-pixel steps */if(!cv){const b=bars[ci];if(b&&b._u){const n=performance.now();if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}}}/* task CUL: off screen = keep the peak hold, no writes */
       else{if(bars[ci]&&bars[ci]._h!==hs){bars[ci]._h=hs;pr3Hb(bars[ci],hs)}
@@ -15271,7 +15289,7 @@ const ANZD={
    - sc:    f.p.src on a Sidechain effect, or m.p.src on a Sidechain follower (modulator), holding the id of the source track
    Every change goes through pushUndo() and changed(), exactly like the track menu, so menus, strips and cables stay in step.
    Nothing about how the sound is routed or calculated is changed here. */
-MXSD.cab=1;
+MXSD.cab=0;/* Ilja 14 Dec: cables off by default (a saved choice in UI.mxs still wins) */MXSD.snd=0;/* sends off by default */
 const CABK={send:{n:'Send',da:'',w:1.5,tip:'Send: a copy of the sound goes to a return channel'},out:{n:'Output to group',da:'8 4',w:1.9,tip:'Output: the channel plays through a group'},sc:{n:'Sidechain',da:'1 5',w:1.7,tip:'Sidechain: the level of one channel controls another'}};
 const CABLANE=46,CABSVG='http://www.w3.org/2000/svg';
 const CAB={drag:null,hov:-1,sig:'',rT:null,raf:0,list:[],G:null};
@@ -15967,7 +15985,7 @@ function hfdCss(){const o=mxsO(),n=clamp(o.fd|0,1,HFD.length),k=n+'|'+mtrO().col
 {const _maB=mxsApply;mxsApply=function(){const r=_maB.apply(this,arguments);try{hfdCss()}catch(e){console.error('AudioLab header design',e)}return r}}
 {const _fcB=fdCssUp;fdCssUp=function(){const r=_fcB.apply(this,arguments);try{hfdCss()}catch(e){}return r}}
 /* "Level colour" design on the tracks: each bar takes the colour of its own level. Only a colour change when the level crosses into another colour step. */
-{const _tmB=trackMeters;trackMeters=function(){const r=_tmB.apply(this,arguments);if(hfdCss.dyn&&trackMeters.L&&trackMeters.z<3)for(const{h,id,bars} of trackMeters.L)for(let ci=0;ci<2;ci++){const b=bars[ci];if(!b||!culVis(h))continue;const v=LV.get(id+ci);if(v===undefined)continue;const c=mcolAt(v);if(b._dc!==c){b._dc=c;b.style.setProperty('background',c,'important')}}return r}}
+{const _tmB=trackMeters;trackMeters=function(){const r=_tmB.apply(this,arguments);if(hfdCss.dyn&&trackMeters.L&&trackMeters.z<3)for(const{h,id,bars} of trackMeters.L)for(let ci=0;ci<2;ci++){const b=bars[ci];if(!b||!culRow(h))continue;const v=LV.get(id+ci);if(v===undefined)continue;const c=mcolAt(v);if(b._dc!==c){b._dc=c;b.style.setProperty('background',c,'important')}}return r}}
 /* the Settings tab itself */
 function stfBuild(){const sec=document.querySelector('#setBody section[data-page=layout]');if(!sec||sec.dataset.stf)return;sec.dataset.stf=1;
   const g=id=>document.getElementById(id),box=el=>el&&el.closest('.sbox');
@@ -27100,7 +27118,7 @@ function NI_evLabel(e){const w=NI_bb(Math.round(e.t*2)/2),d=(e.db>=0?'+':'')+e.d
 /* task CLF (Ilja, 14 Dec): the Clip button is gone; the Mixer button flashes red once per clip event instead (CSS animation, no timer, no loop) */
 NI.clipUI=e=>{clfFlash();if(e.src!=='master')return;const b=$('#peakBox');if(!b)return;b.classList.add('niev');b.dataset.niT=b.dataset.niT||b.title;b.title='The mix went over (or the safety limiter was at its ceiling) while it played. Click to see why. The orange dot stays until you clear it in that card.'};
 /* two alternating classes restart the animation without a forced reflow; nothing runs when nothing clips */
-let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;if(!m.querySelector('#clfHalo')){const h=document.createElement('i');h.id='clfHalo';m.appendChild(h)}m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB');m.dataset.lspBoost='3';/* the flash is a lamp of the light engine (red --lspLamp while the class is on): it lights the neighbours once, no loop of its own */if(!m._clf){m._clf=1;m.addEventListener('animationend',e=>{if(e.target.id!=='clfHalo')return;m.classList.remove('clfA','clfB');delete m.dataset.lspBoost;try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}})}try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}}
+let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;if(!m.querySelector('#clfHalo')){const h=document.createElement('i');h.id='clfHalo';m.appendChild(h)}m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB');m.dataset.lspBoost='8';/* the flash is a lamp of the light engine (red --lspLamp while the class is on): it lights the neighbours once, no loop of its own */if(!m._clf){m._clf=1;m.addEventListener('animationend',e=>{if(e.target.id!=='clfHalo')return;m.classList.remove('clfA','clfB');delete m.dataset.lspBoost;try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}})}try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}}
 /* right-click the Mixer button, then 'Where it clipped': opens the clipping map when the clipping log window exists (built in another task), otherwise the older explain card */
 function clfShow(anchor){const f=window.CLG&&(CLG.open||CLG.show);if(typeof f==='function'){try{f.call(CLG,anchor);return true}catch(_){}}if(NI_clipLog().length){NI_clipCard(null,anchor);return true}toast('Nothing has clipped in this song yet.');return false}
 function NI_cardEl(){let W=NI.card.el;if(W&&W.isConnected)return W;W=document.createElement('div');W.id='niClip';W.className='pop';W.hidden=true;W.setAttribute('role','dialog');W.setAttribute('aria-label','Why is this clipping?');
@@ -29267,7 +29285,7 @@ function inmMaster(w,q){/* the master strip: RMS and crest above the true peak, 
   if(q===undefined)return;const b=d._b||(d._b=d.querySelectorAll('b')),a=q&&q.rms>-200?INS.num(q.rms,1):'–',c=q&&q.rms>-200?INS.num(q.cf,1):'–';if(b[0]._t!==a){b[0]._t=a;b[0].textContent=a}if(b[1]._t!==c){b[1]._t=c;b[1].textContent=c}}
 /* track headers and the device panel's track meter */
 {const _tmM=trackMeters;trackMeters=function(){const r=_tmM.apply(this,arguments);try{inmHeaders()}catch(e){}return r}}
-function inmHeaders(){const L=trackMeters.L;if(!L)return;const now=performance.now();if(now-(inmHeaders.t||0)<(INS.lite()?66:33))return;inmHeaders.t=now;/* 30 times a second, as the header glass repaints */for(const{h,id,bars} of L){const N=NODES.get(id);if(!N||!N.aL)continue;if(culVis(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);if(bars[1])INM.hdVeil(bars[1],N.aR)}
+function inmHeaders(){const L=trackMeters.L;if(!L)return;const now=performance.now();if(now-(inmHeaders.t||0)<(INS.lite()?66:33))return;inmHeaders.t=now;/* 30 times a second, as the header glass repaints */for(const{h,id,bars} of L){const N=NODES.get(id);if(!N||!N.aL)continue;if(culRow(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);if(bars[1])INM.hdVeil(bars[1],N.aR)}
     if(id===selT){const tb=trackMeters.tb;if(tb&&tb.isConnected)for(let ci=0;ci<2;ci++){const bb=tb.children[ci]&&tb.children[ci].firstChild;if(bb&&bb.tagName==='B')INM.hdVeil(bb,ci?N.aR:N.aL)}}}}
 /* the transport's peak box: RMS and crest in its tooltip (twice a second) */
 {const _mtM=meters;meters=function(){const r=_mtM.apply(this,arguments);try{const now=performance.now();if(now-INM.tip>(INS.lite()?1000:500)){INM.tip=now;const pb=document.getElementById('peakBox'),q=ctx&&anL?INM.read(anL,anR):null;
@@ -63439,6 +63457,8 @@ function msqSetMode(v){const w=document.getElementById('mixWin');if(v==='auto'){
   return h.replace(R,'<label class="mxst msqsel" title="Dynamic: the mixer turns compact by itself when the window gets small, and large again when it grows. Compact or Large: locked, resizing keeps that mode."><span>Mixer size</span><select data-msqm="1"><option value="auto">Dynamic</option><option value="cmp">Compact</option><option value="full">Large</option></select></label>')}}
 {const _ms=mxsSync;mxsSync=function(){const r=_ms.apply(this,arguments);try{const m=msqMode();for(const el of document.querySelectorAll('[data-msqm]'))if(el.value!==m)el.value=m;for(const el of document.querySelectorAll('[data-mxpan]')){const l=el.closest('label')||el.parentElement;if(l&&!l.hidden)l.hidden=true}/* one pan (MSQ 3): the pan-style row also in the pop-up */}catch(e){}return r}}
 document.addEventListener('change',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.msqm){msqSetMode(el.value)}});
+/* task MXF (Ilja, 14 Dec): the first time the Mixer opens in a project it takes its least tall size and is as wide as up to 15 channels (10 on small screens) need, so it looks clean. Once per project (S.mxOpened); nothing runs afterwards. */
+{const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{if(!S.mxOpened){S.mxOpened=1;setTimeout(()=>{try{const w=document.getElementById('mixWin');if(!w||w.hidden)return;lfMxAuto();const ms=w.querySelector('.mxs'),M=ms&&ms.querySelector('.mx.master');if(!M)return;const Z=ZOOM||1,vw=innerWidth/Z,vh=innerHeight/Z,k=Math.max(1,Math.min(S.tracks.length,vw<1600?10:15)),W=Math.round(Math.min(vw-24,w.offsetWidth-ms.clientWidth+M.offsetWidth+k*(mxsO().w+6)+24)),T=w._ovT,H=Math.round(Math.min(vh-24,Math.max(parseFloat(w.style.minHeight)||0,T&&T.lim?T.lim.h-36:0)||w.offsetHeight));w.style.setProperty('width',W+'px','important');w.style.setProperty('height',H+'px','important');UI.winSized=UI.winSized||{};UI.winSized.mixWin=1;const L=w.offsetLeft;if(L+W>vw-12)w.style.left=Math.max(12,vw-12-W)+'px';saveUI();mxFit()}catch(e){console.error('Mixer first open',e)}},220)}}catch(e){}return r}}
 /* ===== end of task MSQ 5 ===== */
 /* ===== task MXS2 (Ilja, 11 Dec 2026): the Mixer settings pop-up redone in the app's design language. Same settings, same data attributes (the
    existing handlers keep working); the pop-up only regroups them into four cards (Window, Each channel shows, Master shows, Look). Mixer size is a
@@ -70045,10 +70065,10 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
      drawn the way it would fall: the upper wall is turned away from the light (a dark crisp edge) and throws a short soft shadow on the screen below it, tight in the corners;
      the lower wall looks up into the light (a faint clean lit edge); outside, the header's own lip catches the light below the opening. Plain static shadows that follow the
      corner radius, on a layer over the handle and the readout (they sit down in the well). What a lit button adds is the engine's work (the far wall, see 'band'). */
-  'html body #hdrin .hdr .hb,html body #hdrin .hdr .vm,html body #hdrin .hdr .lfpw:not(.lfpf){box-shadow:0 1px 0 rgba(255,255,255,.11),0 -.5px 0 rgba(0,0,0,.45)!important}'+
+  'html body #hdrin .hdr .hb,html body #hdrin .hdr .vm,html body #hdrin .hdr .lfpw:not(.lfpf),html body #tr #cpu.cpb.cpb{box-shadow:0 1px 0 rgba(255,255,255,.11),0 -.5px 0 rgba(0,0,0,.45)!important}'+
   'html body #hdrin .hdr .vm{position:relative}html body #hdrin .hdr .lfpw:not(.lfpf){background:#15171d;border-radius:2px}'+
   'html body #hdrin .hdr .lfpw:not(.lfpf)>.hpd{gap:1px}html body #hdrin .hdr .lfpw:not(.lfpf) .hpd .hpb{stroke:#333844}'+
-  'html body #hdrin .hdr .hb::after,html body #hdrin .hdr .vm::after,html body #hdrin .hdr .lfpw:not(.lfpf)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;'+
+  'html body #hdrin .hdr .hb::after,html body #hdrin .hdr .vm::after,html body #hdrin .hdr .lfpw:not(.lfpf)::after,html body #tr #cpu.cpb.cpb::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;'+
    'box-shadow:inset 0 0 0 .5px rgba(0,0,0,.6),inset 0 1px 0 0 rgba(0,0,0,.6),inset 0 -1px 0 0 rgba(255,255,255,.08),inset 0 3px 2.5px -1.5px rgba(0,0,0,.55),inset 0 6px 5px -4px rgba(0,0,0,.3),inset 1.5px 0 1.5px -1px rgba(0,0,0,.4),inset -1.5px 0 1.5px -1px rgba(0,0,0,.4)}'+
   /* task PCR 1 dials >>> */'html body:not(.fxmin):not(.pcrDialOff) .kn>svg{box-sizing:content-box;padding:2px;margin:-2px;border-radius:50%;background:radial-gradient(circle at 50% 60%,#1d212c 0,#141720 58%,#0c0d13 100%);box-shadow:0 1px 0 rgba(255,255,255,.16),0 -.5px 0 rgba(0,0,0,.55),inset 0 0 0 .5px rgba(0,0,0,.7),inset 0 1px 0 0 rgba(0,0,0,.7),inset 0 -1px 0 0 rgba(255,255,255,.13),inset 0 4px 3.5px -1.5px rgba(0,0,0,.62),inset 0 8px 7px -4px rgba(0,0,0,.34),inset 0 -5px 5px -4px rgba(150,175,230,.07)}html body:not(.fxmin):not(.pcrDialOff) .kn>svg .kb{stroke:#2b2f3b}'+/* <<< task PCR 1 */
   '.lspL .lspF{opacity:.055;background-size:128px 128px;background-image:'+flat+'}'+
@@ -70498,7 +70518,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    const P=[],Rg=[],bp=' border-box padding-box';
    for(const l of L){const cx=l.x+l.w/2,cy=l.y+l.h/2,A=l.a,s=l.s,led=l.led;
     /* the floor round the tile: light that lands, faint, a little wider than the lamp */
-    {const rx=l.w/2+s*2.2,ry=l.h/2+s*1.6,c0=Math.min(.7,Math.max(l.w/2/rx,l.h/2/ry));let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px,'+mxC(l.c,A*.5)+' '+(c0*100).toFixed(1)+'%';
+    if(led){const rx=l.w/2+s*2.2,ry=l.h/2+s*1.6,c0=Math.min(.7,Math.max(l.w/2/rx,l.h/2/ry));let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px,'+mxC(l.c,A*.5)+' '+(c0*100).toFixed(1)+'%';
      for(const u of [.2,.4,.6,.8])g+=','+mxC(l.c,A*.5*mxF(u*3,1))+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';P.push(g+',transparent 100%)'+bp)}
     /* the walls (the ring): an LED reaches across the screen to the far wall, faintly; a tile lights the walls beside it */
     {const rx=led?Math.max(W-l.x,l.x+l.w)+4:l.w/2+s*3,ry=l.h/2+s*(led?2.6:2.4),hw=l.w/2,Aw=A*(led?.2:.36);let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px';
