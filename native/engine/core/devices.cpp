@@ -33,6 +33,7 @@
 // ==== task PHY2: the physical family's effect ====
 #include "dev_prism.h"
 // ==== end task PHY2 ====
+#include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -126,5 +127,7 @@ void registerCoreDevices() {
     // ==== task PHY2 ====
     deviceRegistry()["prism"] = mk<prism::Prism>();      // Prism, the dispersion effect (dev_prism.h), built only in 421Thalamus
     // ==== end task PHY2 ====
+    deviceRegistry()["glue"] = mk<gdb::Glue>();   // task GDB: the Glue Compressor (dev_gdb.h)
+    deviceRegistry()["dbus"] = mk<gdb::Bus>();    // task GDB: the Drum Bus (dev_gdb.h)
 }
 }  // namespace al
