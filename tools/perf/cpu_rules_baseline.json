@@ -6,8 +6,8 @@
   "MutationObserver": 61,
   "ResizeObserver": 60,
   "getComputedStyle": 109,
-  "getBoundingClientRect": 493,
-  "box-shadow": 663,
+  "getBoundingClientRect": 496,
+  "box-shadow": 666,
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 34,
@@ -270,6 +270,14 @@
    "diff": {
     "getComputedStyle": 1,
     "getBoundingClientRect": 2
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "task MFG: Mixer add-effect grid; rects only on open/arrow key, static CSS shadows, nothing runs while closed",
+   "diff": {
+    "getBoundingClientRect": 3,
+    "box-shadow": 3
    }
   }
  ]
