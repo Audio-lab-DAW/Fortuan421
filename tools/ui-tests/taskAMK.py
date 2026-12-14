@@ -53,7 +53,8 @@ R("undo();S.tracks.find(t=>t.name==='808').mute=true;changed(false);1")
 ok('undo brings the flip back',R("S.tracks.find(t=>t.name==='808').phase===true"))
 # --- questions never edit
 n0=R("JSON.stringify(S.tracks.map(t=>t.fx.length))")
-r=R("aiLocal('can you build a vocal chain?')")
+# review ASR: "can you ...?" is a polite request and acts (AIS.ask); a real question only answers
+r=R("aiLocal('how do I build a vocal chain?')")
 ok('a question about the vocal chain only answers',isinstance(r,str) and 'Say' in r and R("JSON.stringify(S.tracks.map(t=>t.fx.length))")==n0,r)
 # --- mono check
 r=R("aiLocal('mono check')")
