@@ -36,7 +36,7 @@ SIG="JSON.stringify([S.tracks.map(t=>[t.vol,t.trim||0,t.fx.length,t.clips.length
 # ---------- registry ----------
 song(16)
 ids=R("AIS.list.map(x=>x.id)")
-ok('three skills registered ahead of the broad mixing rules',ids[:3]==['arf-fix','arf-ref','arf-nrg'] and 'apx' in ids,ids)
+ok('three skills registered ahead of the broad mixing rules','apx' in ids and ids[ids.index('apx')-3:ids.index('apx')]==['arf-fix','arf-ref','arf-nrg'],ids)
 ok('AI tools listed',R("['fixit_list','fixit_apply','fixit_undo','reference_match','energy_map'].every(n=>AITOOLS.some(t=>t.name===n)&&typeof AIT[n]==='function')"))
 ok('system prompt mentions the skills',R("['fixit_list','reference_match','energy_map'].every(n=>AISYS().includes(n))"))
 chips=R("[...document.querySelectorAll('#aip .aiq [data-aiq]')].map(b=>b.dataset.aiq)")

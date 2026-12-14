@@ -2,7 +2,7 @@
 - Block: tools/edits/arf/arf_block.js, applied by tools/edits/arf/arf_edit.py (re-runnable; anchor after the last assistant block: AXR, else AXS, AXC, ASG, APX). Wrappers only.
 - Test: tools/ui-tests/taskARF.py [index.html] [screenshot prefix] (AL_CHROME=/usr/bin/google-chrome; about 3 minutes, it measures two songs).
 - Notes with every threshold: docs/assistant/reference-energy-fixit.md. Off: UI.arfX=false.
-- Skills in AIS (moved to the front of AIS.list, their rules are precise): `arf-fix`, `arf-ref`, `arf-nrg`. Tools: fixit_list, fixit_apply, fixit_undo, reference_match, energy_map.
+- Skills in AIS (placed just ahead of `apx` in AIS.list, behind asg/amk/atb, which keep their places): `arf-fix`, `arf-ref`, `arf-nrg`. Tools: fixit_list, fixit_apply, fixit_undo, reference_match, energy_map.
 - One tick-off engine for all three. A card lives on the message: `m.arf={kind:'fix'|'ref'|'nrg',items:[...]}`; an item is plain data
   `{n,lvl,t,fix,ops:[...],why,bar?,st,rev,hard,ul,sg,by}`. `arfDo(card,n,inTurn)` = one undo step (aiPush once), `arfUndo(card,n)` = plain undo while it is the
   newest edit, otherwise only its own values (`rev`) with a new undo step; items with clips or the master chain (`ARF_HARD`) only by plain undo.
