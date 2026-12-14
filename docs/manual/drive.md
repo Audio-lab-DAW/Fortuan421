@@ -4,7 +4,7 @@ Drive is a fast, single-band saturation and distortion effect with **ten distinc
 
 Drive runs on the exact same zero-latency saturation core as [Saturate](saturate.md) in both **421Thalamus** and the **web engine** (processing the full signal in one band instead of splitting into three), sits under **Colour & distortion** in the `＋ Add effect` popup and **Tone & colour** in the left **Effects** browser, and appears in the Mixer's effects rack as **`Drive`**.
 
-*(Want to distort Low, Mid, and High frequencies separately with different models and levels? Use [Saturate](saturate.md). Want to shave peaks cleanly at an exact dB ceiling? Use [Clipper](clipper.md). Want lo-fi bit-depth and sample-rate grit? Use [Bitcrusher](bitcrusher.md).)*
+*(Want all-in-one drum drive, upper-band crunch, transients, and tuned sub boom? Use [Drum Bus](drum-bus.md). Want to distort Low, Mid, and High frequencies separately with different models and levels? Use [Saturate](saturate.md). Want to shave peaks cleanly at an exact dB ceiling? Use [Clipper](clipper.md). Want lo-fi bit-depth and sample-rate grit? Use [Bitcrusher](bitcrusher.md).)*
 
 (Source of every name, range, and default below: `FXDEF.drive`, `HND.drive`, `vizDrive`, `FXPRE.drive`/`FXSPEC.drive`, `sndSatCore`, `SNDS_MODELS`, `SNDS_TIP`, `sndSatSel`, `sndSatDefs`, `SQ_HOOKS.reg('drive', ...)`, and `DVANC.drive` in `index.html`, plus `sat::Drive` in `native/engine/core/dev_sat.h` and `native/engine/core/fx_defaults.h`. The recipes are starting points to tune by ear.)
 
