@@ -135,4 +135,20 @@ function mtcHdrSame(){if(typeof hdrin==='undefined'||!hdrin)return false;let i=0
  renderMixer=function(){if(!MTC.on('Mx'))return _rm.apply(this,arguments);M.d++;let r;try{r=_rm.apply(this,arguments)}finally{M.d--}
   if(!M.d&&M.p){M.p=0;mxFit()}return r};
  mxFit=function(){if(M.d&&MTC.on('Mx')){M.p=1;return}M.n++;return _mf.apply(this,arguments)};MTC.mx=M}
+/* fix 11 (B1: the automatic frame limit changed step 131 to 285 times a run, 1 to 2 a second): on the 240 Hz screen it tried the next faster
+   step every 4 to 8 s whenever few frames came late, and fell back a second later because the page could not draw that fast. Now it measures
+   what one frame really costs the page (from the start of the frame to the first task after it: scripts, style, layout, paint) and tries a
+   faster step only when that cost fits it (95 % of the step; in a simulation of 3 min at Normal-like loads 24 steps -> 2, same fps); a try that still fails waits longer before the next one
+   (8, 16, then 30 s; back to 4 s after a step holds 20 s, Play, Stop or the Mixer opening or closing). Slowing down is unchanged. UI.mtcCap=false = as before. */
+{const M={c:0,t0:0,q:0,n:PR3D.n,upT:0,fail:0,k:'',blk:0,tries:0,fails:0},_pre=AO.pcu.pre,_g=pr3DynGate;
+ const done=()=>{M.q=0;const d=performance.now()-M.t0;if(d>0&&d<1000)M.c=M.c?M.c*.9+d*.1:d};
+ AO.pcu.pre=function(now){if(!M.q&&MTC.on('Cap')){M.q=1;M.t0=performance.now();setTimeout(done,0)}return _pre&&_pre.apply(this,arguments)};
+ pr3DynGate=function(now){const D=PR3D;if(!MTC.on('Cap')||!pr3DynOn())return _g.apply(this,arguments);
+  let k='';try{const w=document.getElementById('mixWin');k=(play.on?1:0)+'|'+(w&&!w.hidden?1:0)}catch(e){}if(k!==M.k){M.k=k;M.fail=0}
+  const hz=FPS.real||FPS.hz||60,fits=D.n>1&&M.c>0&&M.c<.95*1000/hz*(D.n-1);if(D.n>1&&!fits){D.okT=now;M.blk++}
+  const v=_g.apply(this,arguments);
+  if(D.n!==M.n){if(D.n<M.n){M.upT=now;M.tries++}else if(M.upT&&now-M.upT<3000){M.fail=Math.min(3,M.fail+1);M.fails++}M.n=D.n}
+  if(M.fail&&M.upT&&D.n===M.n&&now-M.upT>20000)M.fail=0;
+  if(M.fail){const want=Math.min(30000,4000*Math.pow(2,M.fail));if(D.back<want)D.back=want}
+  return v};MTC.cap=M}
 /* ===== end task MTC ===== */

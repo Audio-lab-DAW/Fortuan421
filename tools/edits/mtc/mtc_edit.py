@@ -27,6 +27,13 @@ R = [
  ("b.title=`Master loudness:", "mtcTitle(b,`Master loudness:"),
  ("Click for details.`}", "Click for details.`)}"),
  ("if(e){const s=LM.S;e.textContent=s>-69?s.toFixed(1):'–'}", "if(e){const s=LM.S;ltTx(e,s>-69?s.toFixed(1):'–')}"),
+ # fix 10 (idle writers, Ilja 14 Dec: no pause in front, only less work): the live buffer read-out, the latency tooltip and the Time Machine flag
+ # wrote the same text or tooltip again every few hundred ms while stopped
+ ("m.textContent=pb?Math.round(ltMs(pb)*10)/10+' ms':'off'", "ltTx(m,pb?Math.round(ltMs(pb)*10)/10+' ms':'off')/* task MTC */"),
+ ("el.classList.toggle('vhi',ms>=40);el.title=`Latency", "el.classList.toggle('vhi',ms>=40);mtcTitle(el,`Latency"),
+ ("in Settings › Audio.`},1500);", "in Settings › Audio.`)},1500);"),
+ ("f.title=TM.err?", "mtcTitle(f,TM.err?"),
+ ("Click to go back in time.'}", "Click to go back in time.')}"),
  # fix 5 (layer list rebuilt on every frame while playing): the slider knob moves with a held transform instead of 'left'
  ("if(C.kind==='hb'){el.querySelector('.hk').style.left=(n*100).toFixed(2)+'%';", "if(C.kind==='hb'){mtcHk(el,n);/* task MTC */"),
  # fix 5: a peak mark that falls below the scale stays in place, see-through, instead of display:none (taking a box out and putting it back rebuilt the layer list)
