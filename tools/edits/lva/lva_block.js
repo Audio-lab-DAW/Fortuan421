@@ -33,10 +33,10 @@ function lvaBtn(){const b=document.getElementById('bAI');if(!b||b.dataset.lva)re
   b.title='Axolotl, your assistant. Ask for changes in plain words: a riser, a breakdown, a sharper bass. It edits the song for you and you can undo it.'}
 function lvaDress(){const w=document.getElementById('aip');if(!w||w.dataset.lva)return;w.dataset.lva='1';const a=document.createElement('i');a.className='aiax';a.setAttribute('aria-hidden','true');w.prepend(a);
   const h=w.querySelector('.aih');if(h){const v=h.querySelector('svg');if(v){v.setAttribute('class','aiaxm');v.innerHTML=LVA_ICON}const t=h.querySelector('b');if(t)t.textContent='Axolotl'}
-  const ta=w.querySelector('textarea');if(ta){ta.placeholder='Ask the axolotl for a change…  (Enter to send)';ta.setAttribute('aria-label','Message the axolotl')}}
+  const ta=w.querySelector('textarea');if(ta){ta.placeholder='Ask axolotl for a change…  (Enter to send)';ta.setAttribute('aria-label','Message axolotl')}}
 {const _o=aiOpen;aiOpen=function(){const r=_o.apply(this,arguments);try{lvaDress()}catch(e){}return r}}
 {const _r=aiRender;aiRender=function(){const r=_r.apply(this,arguments);try{lvaDress()}catch(e){}try{const x=document.querySelector('#aip .aim>.aiw');if(x&&!x.dataset.lva){x.dataset.lva='1';const b=x.querySelector('b'),sp=x.querySelector('span');
-  if(b)b.textContent='Hi, I’m the axolotl.';if(sp)sp.textContent='Tell me what the song needs: a riser, a breakdown, a sharper bass, another tempo. I make the change for you, and everything can be undone.'}}catch(e){}return r}}
+  if(b)b.textContent='Hi, I’m axolotl.';if(sp)sp.textContent='Tell me what the song needs: a riser, a breakdown, a sharper bass, another tempo. I make the change for you, and everything can be undone.'}}catch(e){}return r}}
 {const st=document.createElement('style');st.id='lvaAxCss';st.textContent=
   '#aip .aiax{position:absolute;left:-250px;bottom:22px;width:720px;height:327px;background:url('+LVA_AX+') no-repeat 0 0/100% 100%;pointer-events:none;z-index:0}'+
   '#aip>.aih,#aip>.asset,#aip>.aim,#aip>.aiq,#aip>.aif{position:relative;z-index:1}'+

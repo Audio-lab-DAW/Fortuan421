@@ -8,3 +8,4 @@ v1.280 Live mode is manual now: a small grey LIVE button on the transport bar sw
 v1.268 Filament and Resonant Matter: their pictures now move with the sound in 421Thalamus (Filament showed a flat line, Resonant Matter stood still).
 v1.266 Mixer: opens and stays over the instrument/effects browser and Cards; the one you opened or clicked last is on top.
 v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rename types inside the menu, Customise track controls only on a track (all tracks, one-track switch in the window).
+1.432 Assistant: the greeting now reads "Hi, I'm axolotl."

@@ -9235,7 +9235,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.431',BUILD='14 December 2026';
+const VERSION='1.432',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -66798,10 +66798,10 @@ function lvaBtn(){const b=document.getElementById('bAI');if(!b||b.dataset.lva)re
   b.title='Axolotl, your assistant. Ask for changes in plain words: a riser, a breakdown, a sharper bass. It edits the song for you and you can undo it.'}
 function lvaDress(){const w=document.getElementById('aip');if(!w||w.dataset.lva)return;w.dataset.lva='1';const a=document.createElement('i');a.className='aiax';a.setAttribute('aria-hidden','true');w.prepend(a);
   const h=w.querySelector('.aih');if(h){const v=h.querySelector('svg');if(v){v.setAttribute('class','aiaxm');v.innerHTML=LVA_ICON}const t=h.querySelector('b');if(t)t.textContent='Axolotl'}
-  const ta=w.querySelector('textarea');if(ta){ta.placeholder='Ask the axolotl for a change…  (Enter to send)';ta.setAttribute('aria-label','Message the axolotl')}}
+  const ta=w.querySelector('textarea');if(ta){ta.placeholder='Ask axolotl for a change…  (Enter to send)';ta.setAttribute('aria-label','Message axolotl')}}
 {const _o=aiOpen;aiOpen=function(){const r=_o.apply(this,arguments);try{lvaDress()}catch(e){}return r}}
 {const _r=aiRender;aiRender=function(){const r=_r.apply(this,arguments);try{lvaDress()}catch(e){}try{const x=document.querySelector('#aip .aim>.aiw');if(x&&!x.dataset.lva){x.dataset.lva='1';const b=x.querySelector('b'),sp=x.querySelector('span');
-  if(b)b.textContent='Hi, I’m the axolotl.';if(sp)sp.textContent='Tell me what the song needs: a riser, a breakdown, a sharper bass, another tempo. I make the change for you, and everything can be undone.'}}catch(e){}return r}}
+  if(b)b.textContent='Hi, I’m axolotl.';if(sp)sp.textContent='Tell me what the song needs: a riser, a breakdown, a sharper bass, another tempo. I make the change for you, and everything can be undone.'}}catch(e){}return r}}
 {const st=document.createElement('style');st.id='lvaAxCss';st.textContent=
   '#aip .aiax{position:absolute;left:-250px;bottom:22px;width:720px;height:327px;background:url('+LVA_AX+') no-repeat 0 0/100% 100%;pointer-events:none;z-index:0}'+
   '#aip>.aih,#aip>.asset,#aip>.aim,#aip>.aiq,#aip>.aif{position:relative;z-index:1}'+
