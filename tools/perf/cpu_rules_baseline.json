@@ -5,7 +5,7 @@
   "new canvas": 115,
   "MutationObserver": 62,
   "ResizeObserver": 61,
-  "getComputedStyle": 110,
+  "getComputedStyle": 111,
   "getBoundingClientRect": 502,
   "box-shadow": 673,
   "blur filter": 10,
@@ -16,14 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-11",
-   "why": "PR MXC 3: master position read once at layout change and one box read per scroll event for a pinned master; nothing per frame",
-   "diff": {
-    "getComputedStyle": 1,
-    "getBoundingClientRect": 2
-   }
-  },
   {
    "when": "2026-12-11",
    "why": "PR GSN: snap button reads its own box once per click to place its menu, never per frame",
@@ -305,6 +297,13 @@
    "why": "WCE 1e: one static shadow under the Mixer tab so it reads as raised (no animation)",
    "diff": {
     "box-shadow": 1
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "task KRW: each dial lamp reads its colour once when the rows are laid out (not per frame)",
+   "diff": {
+    "getComputedStyle": 1
    }
   },
   {

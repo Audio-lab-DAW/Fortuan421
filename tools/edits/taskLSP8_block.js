@@ -25,7 +25,7 @@
  LSP_MAT=[['glass','.dfv,.pinw,.glf'],['matte','.dev,.hdr,.mx'],['glass','.lg,#ptabs']],FLAT='.dev,.hdr,.mx',
  REACH=92,LAM=30,HL=14,HSZ=20,HLAM=22,SELX=2,RIMEL='.hdr .ms>.pic',st=document.createElement('style'),
  GEN='button.on,button[aria-pressed="true"],button.arm,button.rec,#bRec,#bTM',FRAME='.hdr.sel,.mx.sel',SOFT='#bTM',TINT='.lnb.on,.aapP.on',
- ROOMS=[{sel:'#fxin',own:true,open:true}/* task LSP MX 2 (Ilja, 10 Dec 07:37): texture over the glass behind the devices too, lit by every lamp */,{sel:'#tr',lit:'#bLogo.lspOn,'+GEN,own:true,open:true,matte:true}/* task LSP MX 2: the transport bar's background takes the texture and the light */,{sel:'#hdrin',gain:1.9,far:1.35,open:true,rows:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master',mx:true,gain:1.7,far:1.25},{sel:'#mixWin .mx.master',mx:true,gain:1.7,far:1.25}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
+ ROOMS=[{sel:'#fxin',own:true,open:true,lit:GEN+',#fxin i.krwLp'/* task KRW: each dial in a row screen is a lamp */}/* task LSP MX 2 (Ilja, 10 Dec 07:37): texture over the glass behind the devices too, lit by every lamp */,{sel:'#tr',lit:'#bLogo.lspOn,'+GEN,own:true,open:true,matte:true}/* task LSP MX 2: the transport bar's background takes the texture and the light */,{sel:'#hdrin',gain:1.9,far:1.35,open:true,rows:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master',mx:true,gain:1.7,far:1.25},{sel:'#mixWin .mx.master',mx:true,gain:1.7,far:1.25}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
   '<feColorMatrix in="l" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.75" result="a"/><feColorMatrix in="l" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.5 0 0 0 1.25" result="b"/>'+
@@ -140,7 +140,7 @@
    b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;if(+el.dataset.lspPow>0)b.pow*=Math.min(1,+el.dataset.lspPow);/* task PPV 17 hook: a smaller, softer lamp */
    /* a lamp can name its own colour and a round bulb in its middle (the sun of the Settings mark) */
    const d=el.dataset;if(d.lspC)b.col='--lspC:'+d.lspC.replace(/[^#\w(),.% ]/g,'')+';';if(+d.lspBulb){const s=+d.lspBulb,cy=d.lspY!=null&&d.lspY!==''?+d.lspY:b.h/2;b.x+=b.w/2-s/2;b.y+=cy-s/2;b.w=b.h=s;b.rad='50%';b.bulb=true}
-   b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
+   b.krw=el._krwR||null;/* task KRW: a dial's lamp lights only its own row screen */b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
   {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
    /* everything in relief near a lamp, measured once */
    for(const el of fx.querySelectorAll(RCV)){if(el.closest('.lspL'))continue;const r0=el.getBoundingClientRect();if(r0.width<3||r0.height<3)continue;
@@ -183,7 +183,7 @@
         if(top)nx.push({x:p.x,y:p.y,w:p.w,h:o.y-p.y,rn:[r[0],r[1],Z,Z]});if(bot)nx.push({x:p.x,y:o.y+o.h,w:p.w,h:p.y+p.h-o.y-o.h,rn:[Z,Z,r[2],r[3]]});
         if(lft)nx.push({x:p.x,y:y0,w:o.x-p.x,h:y1-y0,rn:[top?Z:r[0],Z,Z,bot?Z:r[3]]});if(rgt)nx.push({x:o.x+o.w,y:y0,w:p.x+p.w-o.x-o.w,h:y1-y0,rn:[Z,top?Z:r[1],bot?Z:r[2],Z]})}ps=nx;if(!ps.length)break}
       for(const p of ps){if(p.w<.5||p.h<.5)continue;cp+=hole(g,p,a0,b0,a1,b1);gb.push(p)}}return cp};
-   for(const L of Ls){const e=Math.min(60,38+L.span*.28),a=Math.max(19,33-L.span*.07)*(L.bulb?.8:.24)*L.pow,kf=Math.max(2.7,4.3-L.span*.011)+(L.bulb?0:.5),g={x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e};
+   for(const L of Ls){if(L.krw)continue;/* task KRW: and no pool on the device */const e=Math.min(60,38+L.span*.28),a=Math.max(19,33-L.span*.07)*(L.bulb?.8:.24)*L.pow,kf=Math.max(2.7,4.3-L.span*.011)+(L.bulb?0:.5),g={x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e};
     out.push('<i class="lspP"'+anc(L)+' style="'+L.col+'left:'+px(g.x)+';top:'+px(g.y)+';width:'+px(g.w)+';height:'+px(g.h)+';--p:'+lspGrad(L,g,a,0,e,kf)+';clip-path:path(evenodd,\'M0 0H'+g.w.toFixed(1)+'V'+g.h.toFixed(1)+'H0Z'+(L.bulb?hole(g,L,0,0,g.w,g.h):lspCuts(g,0,0,g.w,g.h,L))+'\')"></i>')
     /* task LSP 19 (Ilja, 7 Dec 04:58): the selected track is a lighter surface, on which the same light showed much less, so a button's light looked cut off at its edge. Where a button's pool falls on the selected track it is laid on a second time */
     if(!L.frame&&!L.bulb)for(const F of Ls){if(!F.frame)continue;const a0=Math.max(0,F.x-g.x),b0=Math.max(0,F.y-g.y),a1=Math.min(g.w,F.x+F.w-g.x),b1=Math.min(g.h,F.y+F.h-g.y);if(a1-a0<2||b1-b0<2)continue;
@@ -196,14 +196,14 @@
     out.push('<i class="lspO"'+anc(L)+' style="'+pos(L)+';box-shadow:'+o.join(',')+';clip-path:path(evenodd,\'M'+f(-R)+' '+f(-R)+'H'+f(L.w+R)+'V'+f(L.h+R)+'H'+f(-R)+'ZM'+f(x0)+' '+f(y0)+'H'+f(x0+K.w)+'V'+f(y0+K.h)+'H'+f(x0)+'Z\')"></i>')}
    const HG=new Map();
    for(const R0 of C){const el=R0.el,H=R0.H,near=[],cx=R0.x+R0.w/2,cy=R0.y+R0.h/2;if(!H||lit.has(el))continue;
-    for(const L of Ls){if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(L.grp&&el.parentElement===L.grp&&((L.tight&&lspBody(L.grp))||(Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w))<1.5&&Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h))<1.5)))continue;/* one body with the lamp */
+    for(const L of Ls){if(L.krw&&L.krw!==el)continue;if(L.el===el||el.contains(L.el)||L.el.contains(el))continue;if(!L.krw&&L.grp&&el.parentElement===L.grp&&((L.tight&&lspBody(L.grp))||(Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w))<1.5&&Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h))<1.5)))continue;/* one body with the lamp */
      const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0),d=Math.hypot(dx,dy);if(d>=REACH)continue;
      /* the lamp's nearest point, and whether something that stands out is in the way */
      const qx=Math.min(Math.max(cx,L.x),L.x+L.w),qy=Math.min(Math.max(cy,L.y),L.y+L.h);let I=Math.exp(-d/(LAM*FAR))*L.pow;
      const sx0=Math.min(qx,cx),sx1=Math.max(qx,cx),sy0=Math.min(qy,cy),sy1=Math.max(qy,cy);
      for(const B of C){if(B===R0||B.H<=0||B.x>sx1||B.y>sy1||B.x+B.w<sx0||B.y+B.h<sy0||B.el===L.el||!lspCross(qx,qy,cx,cy,B)||B.el.contains(el)||el.contains(B.el)||(L.tight&&B.el.parentElement===L.grp))continue;I*=.22;break}
      let vx=qx-cx,vy=qy-cy;const m=Math.hypot(vx,vy)||1;vx/=m;vy/=m;if(I>.02)near.push({L,d,I,vx,vy,ang:Math.atan2(vx,-vy)*180/Math.PI})}
-    if(!near.length)continue;const R=box(el);if(!R)continue;near.sort((a,b)=>b.I-a.I);near.length=Math.min(near.length,2);
+    if(!near.length)continue;const R=box(el);if(!R)continue;near.sort((a,b)=>b.I-a.I);near.length=Math.min(near.length,el.classList.contains('krwR')?12:2)/* task KRW: every dial of a row lights its screen */;
     /* task LSP 7: bevel shading. v = the direction to the lamp; an inset shadow moved away from the lamp lies on the edge that faces it */
     const pe=el.parentElement;let mk=mats.get(pe);if(mk===undefined){mk=lspMat(el,fx)[0];mats.set(pe,mk)}const glass=mk==='glass',up=H>0,A=Math.abs(H);
     let sh='';if(up)for(const q of near){/* the shadow it throws: its length from the height (the lamp counts as HL px high), its softness from the lamp's width */
@@ -220,7 +220,7 @@
        All the edges one lamp lights are ONE clipped element with a gradient centred on the lamp: no blur, no mask, nothing per frame. */
     const band=q=>{const L=q.L;if(L.frame)return;/* the selected track is no lamp for edges: it only tints the surface round itself */const S=shape(el),rim=!!RIMEL&&el.matches(RIMEL),b0=rim?0:Math.min(S.bw||0,2),bw=b0?Math.max(1,Math.floor(b0*k*DPR+.01))/(k*DPR):0,RX=snx(R.x),RY=sny(R.y),fw=snx(R.x+R.w)-RX-2*bw,fh=sny(R.y+R.h)-RY-2*bw;if(fw<4||fh<4)return;
       const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],X0=RX+bw,Y0=RY+bw,lx0=L.x-X0,lx1=L.x+L.w-X0,ly0=L.y-Y0,ly1=L.y+L.h-Y0,sd=lspS0(L,FAR),
-       cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):Math.min(1.5,Math.max(.9,A*.6)),
+       cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?2.2/* task KRW: a row screen's walls are deep; a dial lights the whole wall */:Math.min(1.5,Math.max(.9,A*.6)),
        add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),dx=qx-x,dy=qy-y,d=Math.hypot(dx,dy)||.01;let f=(dx*nx+dy*ny)/d,lit=1;
         if(!up){f=-f;if(f>0){/* how far the light travels over the opening before it meets this wall, and from that how deep the wall is lit */
           let t=d;if(dx>0)t=Math.min(t,(fw-x)*d/dx);else if(dx<0)t=Math.min(t,-x*d/dx);if(dy>0)t=Math.min(t,(fh-y)*d/dy);else if(dy<0)t=Math.min(t,-y*d/dy);lit=Math.min(1,2.5*t/(Math.max(.5,d-t)*A))}}
@@ -237,7 +237,7 @@
       for(let j=0;j<n;){const i=(st+j)%n;if(!W[i]){j++;continue}let e=j;while(e<n&&W[(st+e)%n])e++;const a=(st+j-1+n)%n,b=(st+e)%n,pc=[[P[a][0]+X0,P[a][1]+Y0]];
        for(let t=j;t<e;t++){const u=(st+t)%n;pc.push([P[u][0]+X0,P[u][1]+Y0])}pc.push([P[b][0]+X0,P[b][1]+Y0]);for(let t=e-1;t>=j;t--){const u=(st+t)%n;pc.push([P[u][0]-P[u][2]*W[u]+X0,P[u][1]-P[u][3]*W[u]+Y0])}
        if(!g){g={L,pcs:[],x0:1e9,y0:1e9,x1:-1e9,y1:-1e9,b:0};HG.set(key,g)}g.pcs.push(pc);g.x0=Math.min(g.x0,R.x);g.y0=Math.min(g.y0,R.y);g.x1=Math.max(g.x1,R.x+R.w);g.y1=Math.max(g.y1,R.y+R.h);g.b=Math.max(g.b,R.y+R.h);j=e}};
-    if(up&&sh)out.push('<i class="lspR"'+anc(R)+' style="'+pos(R)+';box-shadow:'+sh+'"></i>');band(near[0]);if(near[1])band(near[1])}
+    if(up&&sh)out.push('<i class="lspR"'+anc(R)+' style="'+pos(R)+';box-shadow:'+sh+'"></i>');for(const q of near)band(q)}
    /* one element per lamp (and, on the tracks, per line of controls, so each goes with its own controls while the tracks are pinched) */
    for(const g of HG.values()){g.x0=Math.floor(g.x0);g.y0=Math.floor(g.y0);const L=g.L,sd=lspS0(L,FAR),a=100*L.pow,w=g.x1-g.x0,h=g.y1-g.y0,cxy=px(L.x+L.w/2-g.x0)+' '+px(L.y+L.h/2-g.y0),re=Math.min(REACH*FAR,sd*3.2),rx=L.w/2+re,ry=L.h/2+re,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));
     /* task LSP 32 (Ilja, 9 Dec 22:47: the reach is right, but right beside a lamp the highlight was too harsh): the curve is flattened at the top. Close by it is
@@ -248,7 +248,7 @@
     let d='';for(const pc of g.pcs){d+='M';for(let i=0;i<pc.length;i++)d+=(i?'L':'')+(pc[i][0]-g.x0).toFixed(2)+' '+(pc[i][1]-g.y0).toFixed(2);d+='Z'}
     out.push('<i class="lspH"'+anc({x:g.x0,y:g.y0,w:0,h:g.b-g.y0})+' style="'+L.col+'left:'+px(g.x0)+';top:'+px(g.y0)+';width:'+px(w)+';height:'+px(h)+';background:'+bg+';clip-path:path(\''+d+'\')"></i>')}
    /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
-   for(const L of Ls){if(L.bulb)continue;const M=L.frame||room.matte?['matte',fx]:lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx||(room.open&&!glass)?(fx.id==='fxin'&&L.el.closest&&L.el.closest('#fxin .dev')?loc(L.el.closest('#fxin .dev').getBoundingClientRect()):null)/* task KRW (Ilja, 14 Dec 23:33): behind the devices the lit grain ends at the lamp's own device, never past its edge */:loc(M[1].getBoundingClientRect())/* task LSP 16: room.open = its surfaces lie edge to edge, so the lit grain is not cut off at the edge of the lamp's own surface */,e=Math.min(52,34+L.span*.2),
+   for(const L of Ls){if(L.bulb||L.krw)continue;/* task KRW: a dial's lamp throws no grain light outside its screen */const M=L.frame||room.matte?['matte',fx]:lspMat(L.el,fx),glass=M[0]==='glass',sf=M[1]===fx||(room.open&&!glass)?(fx.id==='fxin'&&L.el.closest&&L.el.closest('#fxin .dev')?loc(L.el.closest('#fxin .dev').getBoundingClientRect()):null)/* task KRW (Ilja, 14 Dec 23:33): behind the devices the lit grain ends at the lamp's own device, never past its edge */:loc(M[1].getBoundingClientRect())/* task LSP 16: room.open = its surfaces lie edge to edge, so the lit grain is not cut off at the edge of the lamp's own surface */,e=Math.min(52,34+L.span*.2),
      g=glass?{x:L.x,y:L.y+L.h+2,w:L.w,h:Math.min(26,L.h*1.3)}:{x:L.x-e,y:L.y-e,w:L.w+2*e,h:L.h+2*e},
      a0=sf?Math.max(0,sf.x-g.x):0,b0=sf?Math.max(0,sf.y-g.y):0,a1=sf?Math.min(g.w,sf.x+sf.w-g.x):g.w,b1=sf?Math.min(g.h,sf.y+sf.h-g.y):g.h;if(a1-a0<2||b1-b0<2)continue;
     let cp='M'+a0.toFixed(1)+' '+b0.toFixed(1)+'H'+a1.toFixed(1)+'V'+b1.toFixed(1)+'H'+a0.toFixed(1)+'Z';cp+=lspCuts(g,a0,b0,a1,b1,L);
