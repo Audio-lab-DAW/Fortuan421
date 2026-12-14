@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.482',BUILD='14 December 2026';
+const VERSION='1.483',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -74659,7 +74659,7 @@ try{const _bp=bmkPass;bmkPass=async function(o){try{if(o&&o.trace&&o.size==='hea
    WCE 1e (Ilja 14 Dec 23:40): the tab's light and texture stay inside its outline (overflow clip, so nothing above the window or over the
    strips); the tab looks raised (lit top/left rim, dark lower rim, short shadow); the gear is no longer a <button>, so the engine does not
    draw a raised band on it.
-   WCE 1g (Ilja 15 Dec 00:00): no outline (a raised piece, shaded, its top-left and bottom-right corners rounded a little (Ilja 00:17)); hover light is local: only the piece under the pointer lights the nearby part of its own well's walls (a ring with a radial
+   WCE 1g (Ilja 15 Dec 00:00): no outline (a raised piece, shaded, its top-left and bottom-right corners rounded by 2 px (Ilja 00:21)); hover light is local: only the piece under the pointer lights the nearby part of its own well's walls (a ring with a radial
    fall-off), the name lights brighter, everything a little more subtle.
    WCE 1f: the tab is a raised piece of the light engine (.wceRim, height 2.5); lamps of the strips next to it light its sides through the
    engine hook room.ext (added in lspRoom; reads only lamps within reach, only when this room is relit). ===== */
@@ -74670,7 +74670,7 @@ function wceOn(){return UI.wceX!==false}
 function wceCss(){if(document.getElementById('wceCss'))return;const st=document.createElement('style');st.id='wceCss';st.textContent=`
 html body #mixWin.wceOn{border-top-right-radius:12px!important}
 html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:28px!important;min-height:0!important;max-width:none!important;padding:0 5px!important;gap:5px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;
-  border-radius:6px 12px 6px 12px!important;border:0!important;background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;anchor-name:--wceTab;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
+  border-radius:2px 12px 2px 12px!important;border:0!important;background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;anchor-name:--wceTab;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 html body #mixWin.wceOn>.fwh::before,html body #mixWin.wceOn>.fwh::after{display:none!important}
 html body #mixWin.wceOn>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
 html body #mixWin.wceOn>.fwh .fwx>:not(.wceS),html body #mixWin.wceOn>.fwh #p1mxB:not(.wceS),html body #mixWin>.fwh .wcePin{display:none!important}
