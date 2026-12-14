@@ -9236,7 +9236,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.449',BUILD='14 December 2026';
+const VERSION='1.450',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71587,8 +71587,8 @@ const ASG_RX=[
  {id:'S16',k:'sc',n:'Elbow room',when:'Balance, not effect: the music moves 1 to 2 dB under the vocal or drums.',dev:'comp'},
  {id:'S17',k:'sc',n:'Detector shaping',when:'A bus compressor pumping from the bass, or a long kick tail over-triggering: the key is high-passed and taken before its effects.',dev:'comp'},
  {id:'S18',k:'sc',n:'Delayed trigger',when:'The duck lands late for a bouncy feel: a ghost trigger with Sample Delay.',dev:'duck',info:1},
- {id:'G1',k:'glue',n:'Gentle bus compression',when:'Parts that should move as one: 1 to 2 dB of slow, soft compression on the group.',dev:'comp'},
- {id:'G2',k:'glue',n:'Drum bus punch',when:'Drums that should hit together: the attack passes, the body tightens, 3 to 4 dB.',dev:'comp'},
+ {id:'G1',k:'glue',n:'Gentle bus compression',when:'Parts that should move as one: 1 to 2 dB of slow, soft compression on the group (Glue Compressor).',dev:'glue'},
+ {id:'G2',k:'glue',n:'Drum bus punch',when:'Drums that should hit together: the attack passes, the body tightens, 3 to 4 dB (Glue Compressor).',dev:'glue'},
  {id:'G3',k:'glue',n:'Parallel compression',when:'Density and sustain while the hits stay natural: a crushed copy under the dry sound.',dev:'comp'},
  {id:'G4',k:'glue',n:'One shared room',when:'A short room on a return fed lightly from every part, so low you only miss it when it is off.',dev:'hall',ret:1},
  {id:'G5',k:'glue',n:'Shared saturation',when:'One shared colour and density on the group; lows almost clean.',dev:'sat'},
@@ -71600,8 +71600,9 @@ const ASG_RX=[
  {id:'G11',k:'glue',n:'One gentle bus EQ',when:'One or two broad moves of 1 to 2 dB on the group; more belongs on the source.',dev:'eq',info:1},
  {id:'G12',k:'glue',n:'Shared stereo picture',when:'Lows mono, mids tight, highs a little wider, for the whole group.',dev:'imager'},
  {id:'G13',k:'glue',n:'Shared echo',when:'One ducked echo return fed lightly from every part.',dev:'delay',ret:1},
- {id:'G14',k:'glue',n:'Top-down on the master',when:'Gentle compression and saturation on the master, switched on early so you mix into it.',dev:'comp',master:1},
- {id:'G15',k:'glue',n:'Room keyed to the snare',when:'The room pumps with the backbeat: its return is compressed by the snare.',dev:'hall',ret:1,key:1}];
+ {id:'G14',k:'glue',n:'Top-down on the master',when:'Gentle compression and saturation on the master, switched on early so you mix into it.',dev:'glue',master:1},
+ {id:'G15',k:'glue',n:'Room keyed to the snare',when:'The room pumps with the backbeat: its return is compressed by the snare.',dev:'hall',ret:1,key:1},
+ {id:'G16',k:'glue',n:'Drum Bus',when:'One kit, one sound: a little drive, firmer hits and a tighter low end on the drum group (Drum Bus).',dev:'dbus'}];
 const ASG_DEF={sc:['S2','S3','S7'],glue:['G1','G3','G5']};
 const asgLow=s=>String(s||'').toLowerCase();
 const asgBeat=()=>60000/Math.max(40,+S.bpm||120);
@@ -71621,6 +71622,7 @@ function asgKickRegular(k){if(!k)return false;const on=new Set();for(const c of 
 /* ---------- building blocks ---------- */
 function asgFx(V,t,type,pre,p,pos){if(!FXDEF[type])throw new Error('No '+type+' device.');const f=mkFx(type);if(pre&&FXPRE[type]&&FXPRE[type][pre]){Object.assign(f.p,JSON.parse(JSON.stringify(FXPRE[type][pre][1])));f.p.pre=pre}
  Object.assign(f.p,p||{});f.asg=V.set;t.fx=t.fx||[];if(pos==='first')t.fx.unshift(f);else t.fx.push(f);V.fx.push(f.id);V.on.push(t.id);return f}
+function asgGlue(V,t,pre,p,old){if(FXDEF.glue)return asgFx(V,t,'glue',pre,p);return asgFx(V,t,'comp',null,old)}
 function asgKey(V,f,trg,tap){if(!trg)throw new Error('This one needs a trigger track.');if(f.type!=='duck'&&!MXSCT[f.type])throw new Error(FXDEF[f.type].name+' has no sidechain input in this version');if(f.type==='duck'){const me=(abxFind(f.id)||{}).t;if(me&&abxReach(me,trg))throw new Error(me.name+' already plays into '+trg.name+', so this would make a loop.');f.p.src=trg.id;return}
  const c=mxScCan(f,trg.id);if(!c.ok)throw new Error(c.why);f.p.sc={src:trg.id,tap:tap&&MXTAP[tap]?tap:'fx'}}
 function asgSilent(fn){const pu=pushUndo,to=typeof toast==='function'?toast:null;pushUndo=()=>{};if(to)toast=()=>{};try{return fn()}finally{pushUndo=pu;if(to)toast=to}}
@@ -71658,8 +71660,8 @@ function asgBuildOne(id,c,V,sh){const R=ASG_RX.find(x=>x.id===id),a=c.amt,beat=a
  /* glue: on the group (made once per set) */
  const G=()=>{if(!sh.grp){const{g,made}=asgGroupOf(T);sh.grp=g.id;if(made)sh.tracks.push(g.id)}return trkById(sh.grp)},rel8=Math.round(asgClamp(beat/2,100,200));
  switch(id){
-  case'G1':asgFx(V,G(),'comp',null,{threshold:-20,ratio:2,attack:30,release:rel8,knee:10,rms:60,hpf:100,makeup:+(1.2*a).toFixed(1)});return'about 1 to 2 dB on '+G().name;
-  case'G2':asgFx(V,G(),'comp',null,{threshold:-22,ratio:4,attack:10,release:100,knee:6,rms:20,hpf:60,makeup:+(2.5*a).toFixed(1)});return'3 to 4 dB on '+G().name;
+  case'G1':asgGlue(V,G(),'gentle',{thr:Math.round(-10-6*(a-1)),hpf:100,makeup:+(1.2*a).toFixed(1)},{threshold:-20,ratio:2,attack:30,release:rel8,knee:10,rms:60,hpf:100,makeup:+(1.2*a).toFixed(1)});return'about 1 to 2 dB on '+G().name;
+  case'G2':asgGlue(V,G(),'punch',{thr:Math.round(-18-6*(a-1))},{threshold:-22,ratio:4,attack:10,release:100,knee:6,rms:20,hpf:60,makeup:+(2.5*a).toFixed(1)});return'3 to 4 dB on '+G().name;
   case'G3':asgFx(V,G(),'comp',null,{threshold:-38,ratio:12,attack:1,release:80,knee:3,rms:0,mix:Math.round(asgClamp(40*a,15,70)),makeup:+(3*a).toFixed(1)});return'crushed copy at '+Math.round(asgClamp(40*a,15,70))+' %';
   case'G4':{let r=sh.room&&trkById(sh.room);if(!r){r=asgRet(sh,'hall','Glue room',{decay:.9,pdl:15,lowcut:250,damp:6000,mix:100,size:.7});sh.room=r.id}const lv=+asgClamp(.15*a,.05,.35).toFixed(2);for(const t of T){V.sends[t.id]=V.sends[t.id]||{};V.sends[t.id][r.id]=lv}return'send '+Math.round(lv*100)+' % from each part'}
   case'G5':asgFx(V,G(),'sat',null,{d1:5,d2:Math.round(25*a),d3:Math.round(20*a),mix:45,out:-1});return'lows almost clean';
@@ -71670,9 +71672,10 @@ function asgBuildOne(id,c,V,sh){const R=ASG_RX.find(x=>x.id===id),a=c.amt,beat=a
   case'G10':asgFx(V,G(),'reson',null,{depth:Math.round(asgClamp(25*a,10,60)),mode:'soft',lo:100,hi:12000});return'soft mode';
   case'G12':asgFx(V,G(),'imager',null,{bmono:true,x1:120,w2:90,w3:105,w4:Math.round(asgClamp(100+15*a,100,140))});return'lows mono';
   case'G13':{let r=sh.echo&&trkById(sh.echo);if(!r){r=asgRet(sh,'delay','Glue echo',{mix:100,feedback:30,lowcut:300,highcut:5000,duck:40});sh.echo=r.id}const lv=+asgClamp(.12*a,.04,.3).toFixed(2);for(const t of T){V.sends[t.id]=V.sends[t.id]||{};V.sends[t.id][r.id]=lv}return'ducked echo, send '+Math.round(lv*100)+' %'}
-  case'G14':{const M={fx:S.mfx=S.mfx||[]},f1=asgFx(V,M,'comp',null,{threshold:-14,ratio:2,attack:30,release:rel8,knee:10,rms:60,hpf:80,makeup:1}),f2=asgFx(V,M,'sat',null,{d1:4,d2:12,d3:10,mix:35,out:-.5});V.on=V.on.filter(x=>x!==undefined);V.master=1;return'on the master, half strength'}
+  case'G14':{const M={fx:S.mfx=S.mfx||[]},f1=asgGlue(V,M,'master',{},{threshold:-14,ratio:2,attack:30,release:rel8,knee:10,rms:60,hpf:80,makeup:1}),f2=asgFx(V,M,'sat',null,{d1:4,d2:12,d3:10,mix:35,out:-.5});V.on=V.on.filter(x=>x!==undefined);V.master=1;return'on the master, half strength'}
   case'G15':{const sn=trg||T.find(t=>asgRole(t)==='snare')||asgTrigger('snare');if(!sn)throw new Error('Which track is the snare?');let r=sh.room&&trkById(sh.room);if(!r){r=asgRet(sh,'hall','Snare room',{decay:1.1,pdl:10,lowcut:250,damp:6500,mix:100});sh.room=r.id}
-   const f=asgFx(V,r,'comp',null,{threshold:-30,ratio:4,attack:5,release:Math.round(asgClamp(beat*.5,80,400)),makeup:0});asgKey(V,f,sn);const lv=+asgClamp(.18*a,.05,.4).toFixed(2);for(const t of T){if(t.kind==='return')continue;V.sends[t.id]=V.sends[t.id]||{};V.sends[t.id][r.id]=lv}return'room pumps with '+sn.name}}
+   const f=asgFx(V,r,'comp',null,{threshold:-30,ratio:4,attack:5,release:Math.round(asgClamp(beat*.5,80,400)),makeup:0});asgKey(V,f,sn);const lv=+asgClamp(.18*a,.05,.4).toFixed(2);for(const t of T){if(t.kind==='return')continue;V.sends[t.id]=V.sends[t.id]||{};V.sends[t.id][r.id]=lv}return'room pumps with '+sn.name}
+ case'G16':{const f=asgFx(V,G(),'dbus','warm',{drive:Math.round(asgClamp(20*a,5,60)),trans:Math.round(asgClamp(15*a,0,45))});return'drive '+f.p.drive+' % and firmer hits on '+G().name}}
  throw new Error('Unknown recipe '+id)}
 /* ---------- compare sets ---------- */
 function asgSets(){return S.cmp=Array.isArray(S.cmp)?S.cmp:[]}
@@ -71748,7 +71751,7 @@ function asgRule(q){if(!ASG.on)return null;const s=asgLow(q).trim();if(!s)return
  m=s.match(/\b(?:glue|bus compress(?:ion)?|gel|bind)\s+(?:the\s+|my\s+|these\s+|this\s+)?(.*)$/);const par=/\bparallel compress/.test(s);
  if(m||par){const w=(m?m[1]:s.replace(/.*parallel compress(ion)?\s*(on|for|to)?\s*(the)?/,'')).replace(/\b(together|tracks?|please|selected|selection)\b/g,'').trim();let T=w?asgFind(w):[];if(!T.length)T=[...(typeof TSEL!=='undefined'?TSEL:[])].map(trkById).filter(t=>t&&t.kind!=='return');if(!T.length&&/drum|beat/.test(s))T=asgFind('drums');
   if(!T.length)return'Which tracks should I glue? Select them (Shift-click the headers) or name them, for example “glue the drums”.';const room=/\broom|reverb|space/.test(s);
-  let ids=par?['G3']:[];for(const[r,id]of[[/\bsaturat/,'G5'],[/\bclip/,'G6'],[/\bott\b/,'G8'],[/\btransient/,'G9'],[/\bresonance/,'G10'],[/\bimager|stereo/,'G12'],[/\becho|delay/,'G13'],[/\bpunch/,'G2']])if(r.test(s)&&!ids.includes(id))ids.push(id);if(!ids.length)ids=ASG_DEF.glue.slice();if(room&&!ids.includes('G4'))ids.push('G4');
+  let ids=par?['G3']:[];for(const[r,id]of[[/\bsaturat/,'G5'],[/\bclip/,'G6'],[/\bott\b/,'G8'],[/\btransient/,'G9'],[/\bresonance/,'G10'],[/\bimager|stereo/,'G12'],[/\becho|delay/,'G13'],[/\bpunch/,'G2'],[/\bdrum ?bus\b|\bbulldozer\b/,'G16']])if(r.test(s)&&!ids.includes(id))ids.push(id);if(!ids.length)ids=ASG_DEF.glue.slice();if(room&&!ids.includes('G4'))ids.push('G4');
   return asgMake('glue',{targets:T,trg:T.find(t=>asgRole(t)==='kick')||asgTrigger('kick'),recipes:ids.slice(0,4),amount:amt})}
  if(/\b(sidechain|ducking|glue)\b.*\b(ways|recipes|techniques|kinds|types|options)\b|\bways to (sidechain|duck|glue)\b|\bwhat (sidechain|ducking|glue)\b/.test(s)){const k=/glue/.test(s)?'glue':'sc';return(k==='sc'?'Ways to sidechain here: ':'Ways to glue here: ')+ASG_RX.filter(r=>r.k===k).map(r=>r.id+' '+r.n).join(', ')+'. Say for example “'+(k==='sc'?'sidechain the bass to the kick, 3 ways':'glue the drums with a room')+'”.'}
  return null}
