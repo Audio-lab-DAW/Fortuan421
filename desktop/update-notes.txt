@@ -15,3 +15,4 @@ v1.473 Interface size: the whole interface now follows the slider while you drag
 1.477 Dials: no glow; each dial is a lamp of the light engine that lights its screen's walls, brighter the fuller it is
 1.478 Mixer tab: lit buttons and instruments next to it light its raised edges
 1.479 Dial screens: the label, the arc and the value each light the wall next to them; half is much darker than full; thinner, subtler light on the screen's own edge
+1.480 Mixer tab: raised without an outline, rounded joins to the window, hover light only from the piece under the pointer and softer

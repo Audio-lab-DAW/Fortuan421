@@ -51,7 +51,9 @@ with sync_playwright() as p:
     pg.locator('#mixWin>.fwh .fwc').hover();pg.wait_for_timeout(900);shot('1c-x-hover.png',120)
     pg.screenshot(path=O+'1c-x-zoom.png',clip={'x':H[0],'y':H[1],'width':H[2],'height':H[3]})
     lamps=pg.evaluate("()=>document.querySelectorAll('#mixWin>.fwh .lspH,#mixWin>.fwh i[class^=lsp],#mixWin .lspH').length");print('light pieces in the tab',lamps)
-    assert pg.evaluate("!document.querySelector('#mixWin .wceGear').classList.contains('wceHot')&&document.querySelector('#mixWin>.fwh .fwc').classList.contains('wceHot')")
+    print('at X',pg.evaluate("()=>{const r=document.querySelector('#mixWin>.fwh .fwc').getBoundingClientRect(),e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return [e.tagName,e.className,JSON.stringify(r)]}"));print('hot after X hover',pg.evaluate("[...document.querySelectorAll('#mixWin>.fwh .wceHot')].map(e=>e.className)"),errs[:3]);assert pg.evaluate("!document.querySelector('#mixWin .wceGear').classList.contains('wceHot')&&document.querySelector('#mixWin>.fwh .fwc').classList.contains('wceHot')")
+    pg.mouse.move(rs['t'][0]+18,rs['t'][1]+rs['t'][3]/2);pg.wait_for_timeout(900);pg.screenshot(path=O+'1f-name-zoom.png',clip={'x':H[0],'y':H[1],'width':H[2],'height':H[3]})
+    pg.screenshot(path=O+'1g-fillets.png',clip={'x':H[0]-20,'y':H[1]-6,'width':H[2]+26,'height':H[3]+20})
     g.click();pg.wait_for_timeout(400);pp=pg.evaluate("()=>{const p=document.getElementById('mxsPop'),g=document.querySelector('#mixWin .wceGear').getBoundingClientRect();if(!p||p.hidden)return null;const r=p.getBoundingClientRect();return [r.top-g.bottom,r.right-g.right]}");print('settings under gear',pp)
     assert pp and 0<pp[0]<20;shot('1d-settings.png',300)
     g.click();pg.wait_for_timeout(300);assert pg.evaluate("document.getElementById('mxsPop').hidden"),'gear closes it again'
