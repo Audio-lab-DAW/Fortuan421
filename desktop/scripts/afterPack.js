@@ -26,6 +26,13 @@ exports.default = async function (context) {
     throw new Error(glass ? 'Mac icon incomplete: FORTUAN_GLASS_ICON=1 needs Resources/Assets.car + CFBundleIconName=AppIcon and Resources/icon.icns + CFBundleIconFile'
       : 'Mac icon: Resources/icon.icns + CFBundleIconFile needed, and no Assets.car (task RI: it would hide the round Dock icon)');
   }
+  // task DIC (14 Dec 2026): a fresh install must never show another icon: the packaged icon.icns is byte for byte the repo's build/icon.icns
+  // (not Electron's atom), and the Dock name is set. A CI build stops here otherwise.
+  if (process.env.CI) {
+    const same = icns && fs.readFileSync(path.join(res, 'icon.icns')).equals(fs.readFileSync(path.join(__dirname, '..', 'build', 'icon.icns')));
+    if (!same) throw new Error('Mac icon: Resources/icon.icns is not build/icon.icns (it would show Electron\'s default icon)');
+    if (!key('CFBundleDisplayName')) throw new Error('Mac name: CFBundleDisplayName missing');
+  }
   // task PF P7 (H37): the Quick Look extensions (Finder thumbnail and space-bar preview of .421 songs), when scripts/build-mac-thumb.sh built them.
   // Optional: without them Finder shows the document icon, and the app can set each song's own icon after a Save (desktop/pf-thumb.js).
   const exts = ['FortuanThumb.appex', 'FortuanPreview.appex'].filter((n) => fs.existsSync(path.join(__dirname, '..', 'bin', n)));

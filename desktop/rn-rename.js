@@ -10,14 +10,14 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-const NAME = 'Fortuan 4:2:1 Alpha';          // the Dock, the menu bar, the installer's display names
+const NAME = 'Fortuan';                       // the Dock, the menu bar, the installer's display names (Ilja, 14 Dec: just "Fortuan"; the file-safe FILE below stays)
 const FILE = 'Fortuan 4-2-1 Alpha';          // the .app, the .exe, the shortcuts, the settings folder
 const BUNDLE_ID = 'com.fortuan.421';
 const OLD_DIR = 'AudioLab Studio';
 const MARK = 'rn-settings-copied.json';
 const NOTE = 'Your settings from AudioLab Pro were copied';
 
-const isNewApp = (name) => /fortuan 4[-:]2[-:]1 alpha/i.test(String(name || ''));
+const isNewApp = (name) => /^fortuan$|fortuan 4[-:]2[-:]1 alpha/i.test(String(name || '').trim());
 // the 421Brain-always app: the new one, or an installed "Native Test" build from before task RN
 const isNativeApp = (name) => isNewApp(name) || /native test/i.test(String(name || ''));
 const title = (v) => 'Fortuan 4:2:1 (' + String(v || '').replace(/^(\d+\.\d+)\.0$/, '$1') + ') Alpha';
