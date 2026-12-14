@@ -39,7 +39,7 @@ function mbsTab(){const k=String(mtrO().col);if(MBS.tab&&MBS.tk===k)return MBS.t
  for(let i=0;i<=12;i++){const d=Math.min(-3,-48+i*4);/* red is kept for the clip flash */let c=L[0][1];for(const s of L)if(s[0]<=d)c=s[1];T.push([(.1+.9*Math.pow(i/12,1.4)).toFixed(2),c])}return MBS.tab=T}
 /* called by the master meter with the two levels in dB, once per meter frame: one string compare, a style write only when the step or the state changes */
 function mbsLv(dl,dr){if(!MBS.on)return;const b=document.getElementById('mBtn');if(!b)return;const c=b.classList;let k,a,col;
- if(c.contains('clfA')||c.contains('clfB')){k='clip';a='.8';col='rgb(255,40,50)'}else if(c.contains('on')){k='open';a='.75';col='rgb(240,244,255)'}
+ if(c.contains('clfA')||c.contains('clfB')){k='clip';a='.45';col='rgb(255,40,50)'}else if(c.contains('on')){k='open';a='.75';col='rgb(240,244,255)'}
  else{const i=Math.max(0,Math.min(12,Math.round((Math.max(dl,dr)+48)/4))),t=mbsTab()[i];k=i+MBS.tk;a=t[0];col=t[1]}
  let lay=MBS.lay;if(!lay||!lay.isConnected){lay=MBS.lay=document.querySelector('#tr>.lspL');MBS.k=''}if(!lay||k===MBS.k)return;MBS.k=k;lay.style.setProperty('--lv-mixA',a);lay.style.setProperty('--lv-mixC',col);b.style.setProperty('--mbsA',a);b.style.setProperty('--mbsC',col)}
 /* the bars, drawn by meters() into the canvas that is already in the button: a faint track, the level (peak and RMS core, the meter's own bar), the held peak; segment gaps when the fader design has them */
