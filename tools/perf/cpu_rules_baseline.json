@@ -5,8 +5,8 @@
   "new canvas": 115,
   "MutationObserver": 61,
   "ResizeObserver": 60,
-  "getComputedStyle": 108,
-  "getBoundingClientRect": 491,
+  "getComputedStyle": 109,
+  "getBoundingClientRect": 493,
   "box-shadow": 663,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -262,6 +262,14 @@
    "why": "task CLG: one static drop shadow on the Where it clipped window (no animation, only while open)",
    "diff": {
     "box-shadow": 1
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "PR 583 task CUL 3: one getComputedStyle + row box reads per settle in the read phase, never per frame",
+   "diff": {
+    "getComputedStyle": 1,
+    "getBoundingClientRect": 2
    }
   }
  ]
