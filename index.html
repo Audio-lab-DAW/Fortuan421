@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.414',BUILD='14 December 2026';
+const VERSION='1.415',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -11029,14 +11029,18 @@ function culOccCheck(k0){if(culKey()!==k0)return;const m=document.getElementById
     if(b.width>0&&b.left>=r.left+i&&b.right<=r.right-i&&b.top>=r.top+i&&b.bottom<=r.bottom-i)S2.add(h)}
   if(culKey()===k0)CUL.oc=S2}
 function culRow(h){return culVis(h)&&!CUL.oc.has(h)}
+/* task CUL 6: a small row's meter is a plain bar: its peak mark is cleared once and the peak hold keeps counting, so the mark is right
+   again as soon as the rows grow. UI.culLod=false = off. */
+CUL.sm=false;
+function culPkOff(b,db){const u=b._u;if(!u)return;const n=performance.now();if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}if(u._b!==''){u._b='';pr3HPk(u,'',b)}}
 const LV=new Map();
 function trackMeters(dt){if(!ctx)return;if(!play.on&&!LIVE.size&&ctx.currentTime-LHIT>4){/* silent for 4 s: draw the empty meters once, then leave them (they sit inside the header glass) */if(trackMeters.z>=3)return;trackMeters.z=(trackMeters.z|0)+1}else trackMeters.z=0;const buf=trackMeters.b||(trackMeters.b=new Float32Array(256));
-  try{culOccTick();if(typeof culPaTail==='function')culPaTail();CUL.lv=UI.culLv!==false&&UI.culX!==false&&document.body.classList.contains('lvmL')}catch(e){}/* task CUL 3, 4, 5 */try{culOccTick()}catch(e){}/* task CUL 3 */const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
+  try{culOccTick();if(typeof culPaTail==='function')culPaTail();CUL.sm=UI.culLod!==false&&UI.culX!==false&&V.th<20;/* task CUL 6 */CUL.lv=UI.culLv!==false&&UI.culX!==false&&document.body.classList.contains('lvmL')}catch(e){}/* task CUL 3, 4, 5 */try{culOccTick();if(typeof culPaTail==='function')culPaTail()}catch(e){}/* task CUL 3, 4 */const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
   for(const{h,id,bars} of trackMeters.L){const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h)&&(typeof culRate!=='function'||culRate(h,id));/* task CUL, CUL 5 */
     [N.aL,N.aR].forEach((an,ci)=>{const pk=mtrPeak(an);/* same speed and reading settings as every other meter */
       const db=pk>1e-6?20*Math.log10(pk):-90,key=id+ci,v=db;if(db>0&&typeof NI_clipSeen==='function')NI_clipSeen(id,db);LV.set(key,v);const hs=ltMh(bars[ci],v);/* task LT H15 B3: half-pixel steps */if(!cv){const b=bars[ci];if(b&&b._u){const n=performance.now();if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}}}/* task CUL: off screen = keep the peak hold, no writes */
       else{if(bars[ci]&&bars[ci]._h!==hs){bars[ci]._h=hs;pr3Hb(bars[ci],hs)}
-      if(bars[ci])mPk(bars[ci],db)}if(id===selT){const tb=trackMeters.tb&&trackMeters.tb.isConnected?trackMeters.tb:(trackMeters.tb=fxin.querySelector('.tdm'));if(tb){const bb=tb.children[ci]&&tb.children[ci].firstChild;if(bb&&bb._h!==hs){bb._h=hs;pr3Hb(bb,hs)}if(bb)mPk(bb,db)}}})}}
+      if(bars[ci]){if(CUL.sm&&id!==selT)culPkOff(bars[ci],db);else mPk(bars[ci],db)}}/* task CUL 6: small rows, plain bar */if(id===selT){const tb=trackMeters.tb&&trackMeters.tb.isConnected?trackMeters.tb:(trackMeters.tb=fxin.querySelector('.tdm'));if(tb){const bb=tb.children[ci]&&tb.children[ci].firstChild;if(bb&&bb._h!==hs){bb._h=hs;pr3Hb(bb,hs)}if(bb)mPk(bb,db)}}})}}
 
 /* live fix: when following starts (or changes its way), the view glides there in 200 ms instead of jumping. LFF.off is the part of the old
    position still showing; it is taken out before the follow code works and put back, shrinking, after it */
@@ -29291,7 +29295,8 @@ function inmMaster(w,q){/* the master strip: RMS and crest above the true peak, 
   if(q===undefined)return;const b=d._b||(d._b=d.querySelectorAll('b')),a=q&&q.rms>-200?INS.num(q.rms,1):'–',c=q&&q.rms>-200?INS.num(q.cf,1):'–';if(b[0]._t!==a){b[0]._t=a;b[0].textContent=a}if(b[1]._t!==c){b[1]._t=c;b[1].textContent=c}}
 /* track headers and the device panel's track meter */
 {const _tmM=trackMeters;trackMeters=function(){const r=_tmM.apply(this,arguments);try{inmHeaders()}catch(e){}return r}}
-function inmHeaders(){const L=trackMeters.L;if(!L)return;const now=performance.now();if(now-(inmHeaders.t||0)<(INS.lite()?66:33))return;inmHeaders.t=now;/* 30 times a second, as the header glass repaints */for(const{h,id,bars} of L){const N=NODES.get(id);if(!N||!N.aL)continue;if(culRow(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);if(bars[1])INM.hdVeil(bars[1],N.aR)}
+function inmHeaders(){const L=trackMeters.L;if(!L)return;const now=performance.now();if(now-(inmHeaders.t||0)<(INS.lite()?66:33))return;inmHeaders.t=now;/* 30 times a second, as the header glass repaints */for(const{h,id,bars} of L){const N=NODES.get(id);if(!N||!N.aL)continue;if(culRow(h)&&!(CUL.sm&&id!==selT)){/* task CUL */if(bars[0]){bars[0]._culVz=0;INM.hdVeil(bars[0],N.aL)}if(bars[1]){bars[1]._culVz=0;INM.hdVeil(bars[1],N.aR)}}
+    else if(CUL.sm)for(const b of bars)if(b&&b._culVz!==1){b._culVz=1;INM.veil(b,0)}/* task CUL 6: no veil on small rows */
     if(id===selT){const tb=trackMeters.tb;if(tb&&tb.isConnected)for(let ci=0;ci<2;ci++){const bb=tb.children[ci]&&tb.children[ci].firstChild;if(bb&&bb.tagName==='B')INM.hdVeil(bb,ci?N.aR:N.aL)}}}}
 /* the transport's peak box: RMS and crest in its tooltip (twice a second) */
 {const _mtM=meters;meters=function(){const r=_mtM.apply(this,arguments);try{const now=performance.now();if(now-INM.tip>(INS.lite()?1000:500)){INM.tip=now;const pb=document.getElementById('peakBox'),q=ctx&&anL?INM.read(anL,anR):null;
@@ -57646,7 +57651,7 @@ function sseTick(){try{if(document.hidden)return;
   if(!go&&!SSE.on)return;/* idle: nothing at all */
   const T=new Map(),add=(id,tg)=>{let a=T.get(id);if(!a)T.set(id,a=[]);a.push(tg)};
   const H=document.getElementById('hdrin');if(H){const hr=H.getBoundingClientRect();
-    for(const p of H.querySelectorAll('.hdr .zw>.lfpw:not(.lfpf)')){const id=p.dataset.id;if(!id)continue;const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue;const g=ufScGeo(p);if(g)add(id,g)}}
+    for(const p of H.querySelectorAll('.hdr .zw>.lfpw:not(.lfpf)')){const id=p.dataset.id;if(!id)continue;{const hw=p._culH||(p._culH=p.closest('.hdr'));if(hw&&UI.culX!==false&&CUL.v.get(hw)===false)continue}/* task CUL 6: row out of view, no box read */const r=p.getBoundingClientRect();if(!r.width||r.bottom<hr.top||r.top>hr.bottom)continue;const g=ufScGeo(p);if(g)add(id,g)}}
   const w=document.getElementById('mixWin');if(w&&!w.hidden&&w.offsetWidth){const ms=w.querySelector('.mxs'),mr=ms?ms.getBoundingClientRect():w.getBoundingClientRect();
     for(const mx of w.querySelectorAll('.mx[data-id]:not(.master)')){const p=mx.querySelector('.mxp[data-k="hp"]');if(!p)continue;const r=mx.getBoundingClientRect();if(!r.width||r.right<mr.left||r.left>mr.right)continue;sseMxDecor(p);const g=sseMxCv(p);if(g)add(mx.dataset.id,g)}}
   const col=ufScCols().ink,B=SSE.b||(SSE.b=[new Float32Array(256),new Float32Array(256)]);let any=false;
@@ -57791,11 +57796,12 @@ function culKnobRow(h){if(typeof CT==='undefined'||typeof paintCtl!=='function')
        silent, no mouse/keys/MIDI, no controller connected, no performance test running), the frame gate (AO.gate) shuts: the page asks the
        browser for no frames, so CPU and GPU go quiet. Timers, audio and the Push keep running. Twice a second the waiting frame callbacks run
        once (AO.pump, no browser frame), so anything finishing in the background (a measurement, a notification) still shows within 0.5 s.
-       Any input, MIDI, redraw request, sound or Play opens the gate on the spot (the next screen refresh draws). UI.culIdle=false = off. */
+       Any input, MIDI, redraw request, sound or Play opens the gate on the spot (the next screen refresh draws).
+       OFF since v1.413 (Ilja, 14 Dec 05:14: keep drawing like other DAWs, no risk for live music): only UI.culIdle=true turns it on. */
 CUL.lv=false;
 function culRate(h,id){if(!CUL.lv||id===selT)return true;const n=performance.now();if(n-(h._culT||0)<31)return false;h._culT=n;return true}
 const CULI={on:false,iv:0,wT:0,n:0,k:0,ms:10000};
-function culIdleOK(now){try{if(UI.culIdle===false||UI.culX===false||document.hidden||AO.gate||AO.lv||AOS.lv)return false;
+function culIdleOK(now){try{if(UI.culIdle!==true||UI.culX===false||document.hidden||AO.gate||AO.lv||AOS.lv)return false;
   if(dirty||play.on||LIVE.size||EXFZ||PXF.mods||SZraf||md||ad||GVX.run)return false;
   if(MPQ.run||MPQ.todo>0||(WARPQ.jobs&&WARPQ.jobs.size)||MAP.et||MAP.tm)return false;/* background measuring or rendering still going: it is driven by frames */const r=CULI.ms;
   if(now-LACT<r||now-LINT<r||now-PXF.wake<r||now-PXF.loud<r||now-CULI.wT<r||now-LWH<r)return false;

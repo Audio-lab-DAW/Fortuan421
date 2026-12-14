@@ -86,5 +86,21 @@ rep("const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h);/* task CUL 
     "const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h)&&(typeof culRate!=='function'||culRate(h,id));/* task CUL, CUL 5 */")
 rep("try{culOccTick();if(typeof culPaTail==='function')culPaTail()}catch(e){}/* task CUL 3, 4 */",
     "try{culOccTick();if(typeof culPaTail==='function')culPaTail();CUL.lv=UI.culLv!==false&&UI.culX!==false&&document.body.classList.contains('lvmL')}catch(e){}/* task CUL 3, 4, 5 */")
+# CUL 6 (Ilja's pick 1A): at the smallest track heights (V.th < 20 px) header meters drop the peak mark and the RMS veil (a plain bar);
+#   the selected track keeps them. Plus culling: the stereoscope engine skips the rect read of header screens in rows out of view.
+rep("try{culOccTick();if(typeof culPaTail==='function')culPaTail();CUL.lv=",
+    "try{culOccTick();if(typeof culPaTail==='function')culPaTail();CUL.sm=UI.culLod!==false&&UI.culX!==false&&V.th<20;/* task CUL 6 */CUL.lv=")
+rep("      if(bars[ci])mPk(bars[ci],db)}",
+    "      if(bars[ci]){if(CUL.sm&&id!==selT)culPkOff(bars[ci],db);else mPk(bars[ci],db)}}/* task CUL 6: small rows, plain bar */")
+rep("if(culRow(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);if(bars[1])INM.hdVeil(bars[1],N.aR)}",
+    "if(culRow(h)&&!(CUL.sm&&id!==selT)){/* task CUL */if(bars[0]){bars[0]._culVz=0;INM.hdVeil(bars[0],N.aL)}if(bars[1]){bars[1]._culVz=0;INM.hdVeil(bars[1],N.aR)}}\n    else if(CUL.sm)for(const b of bars)if(b&&b._culVz!==1){b._culVz=1;INM.veil(b,0)}/* task CUL 6: no veil on small rows */")
+HELP6 = ("/* task CUL 6: a small row's meter is a plain bar: its peak mark is cleared once and the peak hold keeps counting, so the mark is right\n"
+         "   again as soon as the rows grow. UI.culLod=false = off. */\n"
+         "CUL.sm=false;\nfunction culPkOff(b,db){const u=b._u;if(!u)return;const n=performance.now();if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}if(u._b!==''){u._b='';pr3HPk(u,'',b)}}\n")
+A6 = 'function culRow(h){return culVis(h)&&!CUL.oc.has(h)}\n'
+if 'function culPkOff(' not in s:
+    assert s.count(A6) == 1; s = s.replace(A6, A6 + HELP6)
+rep("for(const p of H.querySelectorAll('.hdr .zw>.lfpw:not(.lfpf)')){const id=p.dataset.id;if(!id)continue;const r=p.getBoundingClientRect();",
+    "for(const p of H.querySelectorAll('.hdr .zw>.lfpw:not(.lfpf)')){const id=p.dataset.id;if(!id)continue;{const hw=p._culH||(p._culH=p.closest('.hdr'));if(hw&&UI.culX!==false&&CUL.v.get(hw)===false)continue}/* task CUL 6: row out of view, no box read */const r=p.getBoundingClientRect();")
 open(P, 'w', encoding='utf-8').write(s)
 print('task CUL edits applied')
