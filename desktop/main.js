@@ -952,7 +952,12 @@ ipcMain.handle('al:trace-start', async (ev, o) => {
   const { contentTracing } = require('electron');
   /* 10 Dec (1.050 report: the trace stopped at 52 s, before the freezes): Chromium reads the mode as record_mode; recording_mode alone was
      ignored, so the buffer filled and kept the START. Both keys now: the ring keeps the last part of the recording. */
-  const opts = { record_mode: 'record-continuously', recording_mode: 'record-continuously', trace_buffer_size_in_kb: 400000, included_categories: (o && o.lean) ? PR2_CATS.filter((c) => !/invalidationTracking/.test(c)) : PR2_CATS };   // task BMK: lean = the whole pass fits
+  /* task BGR (14 Dec, benchmark repair): the 1.371 benchmark traces held only the last 63-73 s of a 130 s pass (the Mixer and node steps were
+     never traced). A benchmark trace ('whole') now leaves out what the passes could not use (V8 samples came back invalid, JS stacks on every
+     event, the scheduler's and input latency's own events) and gets a twice as large ring, so the whole pass fits. */
+  const BGR_DROP = /invalidationTracking|v8\.cpu_profiler|timeline\.stack|renderer\.scheduler|latencyInfo/;
+  const whole = !!(o && o.whole);
+  const opts = { record_mode: 'record-continuously', recording_mode: 'record-continuously', trace_buffer_size_in_kb: whole ? 900000 : 400000, included_categories: whole ? PR2_CATS.filter((c) => !BGR_DROP.test(c)) : (o && o.lean) ? PR2_CATS.filter((c) => !/invalidationTracking/.test(c)) : PR2_CATS };   // task BMK: lean = the whole pass fits
   try { await contentTracing.startRecording(opts); pr2Tracing = true; return true; }
   catch (e) {
     try { await contentTracing.stopRecording(path.join(app.getPath('temp'), 'fortuan-stale-trace.json')); } catch (x) { /* ignore */ }
@@ -976,24 +981,38 @@ ipcMain.handle('al:perf-save', async (e, name, text, show) => {
 });
 ipcMain.handle('al:perf-show', (e, f) => { try { if (f && String(f).startsWith(PR2_DIR())) shell.showItemInFolder(String(f)); } catch (x) { /* ignore */ } return true; });
 
-/* task BMK: the benchmark's window steps. cover = a plain window over Fortuan's for ms (Fortuan is behind another window and not in front),
-   min = minimise for ms, restore = bring it back. Both end by themselves, so a throttled page cannot leave the window away. */
-let bmkCover = null, bmkT = null;
+/* task BMK: the benchmark's window steps. cover = another window in front of Fortuan's for ms (Fortuan is behind another window and not in front),
+   min = minimise for ms, restore = bring it back. Both end by themselves, so a throttled page cannot leave the window away.
+   task BGR (14 Dec, benchmark repair): the cover now hides only part of Fortuan (the lower right 45 %), so the window stays VISIBLE behind it
+   (a full-size cover made macOS stop drawing Fortuan, so the step measured 'covered', not 'behind'); it is a child of Fortuan's window, so it
+   also shows inside a full-screen space (a plain window opened on another space and took Fortuan's screen away). min leaves full screen first
+   (macOS ignores minimise in full screen; the 1.371 runs kept drawing 39-192 fps there), waits until the window really is minimised and puts
+   full screen back on restore. Both answer with what really happened: { ok, minimized, visible, focused, full, ms }. */
+let bmkCover = null, bmkT = null, bmkFull = false;
+const bmkWait = (w, ev, ms) => new Promise((res) => { let done = false; const f = () => { if (!done) { done = true; res(true); } }; try { w.once(ev, f); } catch (e) { res(false); return; } setTimeout(() => { if (!done) { done = true; try { w.removeListener(ev, f); } catch (e) { /* ignore */ } res(false); } }, ms); });
+function bmkState(w, t0) { const s = actState(w); let full = false; try { full = w.isFullScreen() || w.isSimpleFullScreen(); } catch (e) { /* ignore */ } return { ok: true, ...s, full, ms: Date.now() - t0 }; }
 function bmkBack(w) { clearTimeout(bmkT); bmkT = null; try { if (bmkCover && !bmkCover.isDestroyed()) bmkCover.destroy(); } catch (e) { /* ignore */ } bmkCover = null;
-  try { if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } } catch (e) { /* ignore */ } actSoon(); }
-ipcMain.handle('al:bmk-win', (e, a, ms) => {
+  try { if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); if (bmkFull && !w.isFullScreen()) w.setFullScreen(true); bmkFull = false; } } catch (e) { /* ignore */ } actSoon(); }
+ipcMain.handle('al:bmk-win', async (e, a, ms) => {
   const w = BrowserWindow.fromWebContents(e.sender); if (!w || w.isDestroyed()) return false;
-  ms = Math.max(1000, Math.min(60000, +ms || 10000));
-  if (a === 'restore') { bmkBack(w); return true; }
-  bmkBack(null);
+  ms = Math.max(1000, Math.min(60000, +ms || 10000)); const t0 = Date.now();
+  if (a === 'restore') { bmkBack(w); await new Promise((r) => setTimeout(r, 120)); return bmkState(w, t0); }
+  if (a === 'state') return bmkState(w, t0);
+  clearTimeout(bmkT); bmkT = null; try { if (bmkCover && !bmkCover.isDestroyed()) bmkCover.destroy(); } catch (x) { /* ignore */ } bmkCover = null;
   if (a === 'cover') {
-    const b = w.getBounds();
-    bmkCover = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, frame: false, show: false, backgroundColor: '#1d2029', skipTaskbar: true, hasShadow: false, webPreferences: { sandbox: true, contextIsolation: true } });
-    bmkCover.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;display:grid;place-items:center;height:100vh;background:#1d2029;color:#c9a55a;font:600 15px -apple-system,Segoe UI,sans-serif">Fortuan Benchmark: Fortuan is behind this window for ' + Math.round(ms / 1000) + ' s</body>'));
+    const b = w.getBounds(), cw = Math.round(b.width * 0.45), ch = Math.round(b.height * 0.45);
+    bmkCover = new BrowserWindow({ parent: w, x: b.x + b.width - cw - 24, y: b.y + b.height - ch - 24, width: cw, height: ch, frame: false, show: false, backgroundColor: '#1d2029', skipTaskbar: true, hasShadow: true, focusable: true, fullscreenable: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    bmkCover.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;display:grid;place-items:center;height:100vh;background:#1d2029;color:#c9a55a;font:600 15px -apple-system,Segoe UI,sans-serif;text-align:center;padding:0 20px">Fortuan Benchmark: this window is in front, Fortuan is behind it (still visible) for ' + Math.round(ms / 1000) + ' s</body>'));
+    const shown = bmkWait(bmkCover, 'focus', 2500);
     bmkCover.once('ready-to-show', () => { try { bmkCover.show(); bmkCover.focus(); } catch (x) { /* ignore */ } });
-    bmkT = setTimeout(() => bmkBack(w), ms); return true;
+    bmkT = setTimeout(() => bmkBack(w), ms); await shown; await new Promise((r) => setTimeout(r, 120)); return bmkState(w, t0);
   }
-  if (a === 'min') { try { w.minimize(); } catch (x) { return false; } bmkT = setTimeout(() => bmkBack(w), ms); return true; }
+  if (a === 'min') {
+    try { bmkFull = w.isFullScreen(); if (bmkFull) { const left = bmkWait(w, 'leave-full-screen', 3000); w.setFullScreen(false); await left; await new Promise((r) => setTimeout(r, 300)); }
+      if (w.isSimpleFullScreen()) w.setSimpleFullScreen(false);
+      const gone = bmkWait(w, 'minimize', 2500); w.minimize(); await gone; } catch (x) { return false; }
+    bmkT = setTimeout(() => bmkBack(w), ms); await new Promise((r) => setTimeout(r, 120)); return bmkState(w, t0);
+  }
   return false;
 });
 ipcMain.handle('al:tear', (e, d) => {
