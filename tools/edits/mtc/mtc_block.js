@@ -24,4 +24,77 @@ function mtcTitle(el,t){if(el.title!==t)el.title=t}
    stepped by hand (as since 8 Dec) every step was a full layer list rebuild on the page, 30 a second while playing. UI.mtcGlow=false = back. */
 {const st=document.createElement('style');st.id='mtcGlowCss';st.textContent=['.seg','.abt','.etm','.ndtb','.eqty'].map(g=>'html:not(.mtcGlow) .dev '+g+'>button::after').join(',')+'{animation:none!important;will-change:auto!important}';document.head.appendChild(st);
  const sync=()=>{try{document.documentElement.classList.toggle('mtcGlow',UI.mtcGlow===false)}catch(e){}};sync();MTC.glow=sync}
+/* fix 5 (B1: Layerize every refresh while playing). Chromium rebuilt its whole layer list on every frame because something on the page
+   changed its box each frame. Every one of these had to go for the gain (one alone shows nothing); each keeps its look:
+   - slider knobs (.hb .hk, automated volume/pan): moved by a transform on a held animation (see perf notes, 'held animation') instead of 'left';
+   - value read-outs in the slider boxes: a zero-width, nearly see-through strip keeps the read-out's painted area the same when its text gets
+     longer or shorter (-9.8 -> -10.2); the text node is rewritten in place instead of new elements every frame;
+   - the pan screen's hairline (.pnsP): drawn as a background in a box that keeps its size, placed by background-position, instead of 'left';
+   - peak marks (header and Mixer meters): see-through instead of display:none when the peak falls off the scale (edit script);
+   - the playhead layer and the live value line dots: their transform goes through a held animation (the direct, cheap path);
+   - the play button's beat pulse: its brightness flash runs as one short compositor animation per beat instead of a filter written
+     every frame (a filter value change always rebuilds the list); the ring of light (box-shadow) is drawn as before.
+   UI.mtcHk / mtcOut / mtcPns / mtcPk / mtcHold / mtcPlay = false brings each old way back. */
+/* a see-through picture that still paints (a box with nothing to paint drops out of the layer list, and coming back rebuilds it) */
+MTC.CLR='linear-gradient(rgba(0,0,0,.001),rgba(0,0,0,.001))';
+MTC.HOLD=[[{transform:'none'},{transform:'none'}],{duration:1e9,iterations:Infinity,composite:'add'}];
+MTC.hold=function(el){if(!el||el._mtcH||!el.animate||!MTC.on('Hold'))return;el._mtcH=1;try{el.animate(MTC.HOLD[0],MTC.HOLD[1]).pause()}catch(e){}};
+/* one ResizeObserver for every slider box whose knob is held: the knob's travel in px is the box's width */
+MTC.ro=function(el){if(!MTC._ro){if(typeof ResizeObserver!=='function')return;MTC._ro=new ResizeObserver(es=>{for(const e of es){const b=e.target,w=b.clientWidth,k=b._mtcK;b._mtcW=w;
+   if(k&&k._mh&&k._n!=null){k._l0=k._n;k.style.left=(k._n*100).toFixed(2)+'%';k.style.transform='translate3d(0px,0,0)'}}})}
+ if(!el._mtcRo){el._mtcRo=1;MTC._ro.observe(el)}};
+function mtcHk(el,n){const k=el.querySelector('.hk');if(!k)return;const L=(n*100).toFixed(2)+'%';k._n=n;
+ if(!MTC.on('Hk')||!k.animate){if(k._mh){k._mh=0;k.style.transform='';k.style.willChange=''}k.style.left=L;return}
+ if(!k._mh){/* knobs that are moved now and then keep 'left'; three moves within 2.5 s (automation, a drag) = held from then on */
+  const t=performance.now();if(!k._mt||t-k._mt>2500){k._mt=t;k._mc=0}k.style.left=L;if(++k._mc<3)return;
+  k._mh=1;k._l0=n;el._mtcK=k;k.style.willChange='transform';k.style.transform='translate3d(0px,0,0)';try{k.animate(MTC.HOLD[0],MTC.HOLD[1]).pause()}catch(e){}MTC.ro(el);return}
+ const w=el._mtcW;if(!(w>0)){k._l0=n;k.style.left=L;return}
+ const tx='translate3d('+((n-k._l0)*w).toFixed(2)+'px,0,0)';if(k._tx!==tx){k._tx=tx;k.style.transform=tx}}
+{const st=document.createElement('style');st.id='mtcCss';
+ st.textContent=
+  /* read-outs: the strip starts where the text starts and is 64 px long, so the painted area no longer follows the text's width */
+  'html:not(.mtcOutOff) #hdrin .hb output::before{content:"";display:inline-block;width:64px;height:1px;margin-right:-64px;background:rgba(0,0,0,.001);vertical-align:top;pointer-events:none}'+
+  /* the pan screen's hairline: same place (4 px in, then --pn of the rest), same colour and width */
+  'html:not(.mtcPnsOff) body #hdrin#hdrin#hdrin#hdrin .hdr .zw>.lfpw:not(.lfpf)>.pnsP{left:4px;right:4px;width:auto;border-left:0;'+
+  /* one picture as large as the box, only its stops move (a small picture moved by background-position still rebuilt the list) */
+  '--mtcX:calc(var(--pn,.5) * 100%);background:linear-gradient(to right,transparent var(--mtcX),#eef1f7 var(--mtcX),#eef1f7 calc(var(--mtcX) + var(--pnsHw,1px)),transparent calc(var(--mtcX) + var(--pnsHw,1px)))}';
+ document.head.appendChild(st);
+ const sync=()=>{const h=document.documentElement;try{h.classList.toggle('mtcOutOff',!MTC.on('Out'));h.classList.toggle('mtcPnsOff',!MTC.on('Pns'))}catch(e){}};sync();MTC.css=sync}
+/* read-outs: the same text in the same nodes (lkOut built a new text and a new unit element on every change) */
+{const _l=lkOut;lkOut=function(o,s){if(!MTC.on('Out'))return _l.apply(this,arguments);s=String(s);const f=o.firstChild,n=o.childNodes.length,m=LKU.exec(s);
+  if(m){const u=o.firstElementChild;if(n===2&&f.nodeType===3&&u&&u.className==='lku'&&!u.firstElementChild){const a=m[1]+m[2];if(f.data!==a)f.data=a;if(u.textContent!==m[3])u.textContent=m[3];return}}
+  else if(n===1&&f.nodeType===3){if(f.data!==s)f.data=s;return}
+  return _l.apply(this,arguments)}}
+/* the playhead layer and the live value line */
+{const _m=phlMake;phlMake=function(){const r=_m.apply(this,arguments);try{if(PHL.c)MTC.hold(PHL.c)}catch(e){}return r}
+ const _a=alvMake;alvMake=function(){const r=_a.apply(this,arguments);try{for(const e of[ALV.el,ALV.dt])if(e&&!e._mtcH&&MTC.on('Hold')){/* a box of 0 x 0 px gets no layer of its own and the cheap path does not apply: 1 x 1 px, nothing painted */e.style.width=e.style.height='1px';e.style.willChange='transform';MTC.hold(e)}}catch(e){}return r}}
+/* the play button's beat pulse. Beats on the grid: one endless compositor animation a bar long (four flashes, the first one brighter),
+   started in step with the song and started again only when the tempo changes or the timing drifts more than 40 ms (at most every 2 s).
+   Following the kick, or counting in: one short animation per flash. The ring of light (box-shadow) is drawn as before. */
+{const _g=playGlow,M={id:null,a:null,loop:null,key:'',spb:0,stable:0,tol:40,gap:2000,t:0,n:0};
+ const F=i=>({filter:'brightness('+(1+.55*i).toFixed(3)+') saturate('+(1+.3*i).toFixed(3)+')'}),D=.36,N=12;
+ const kill=a=>{if(a){try{a.cancel()}catch(e){}}return null};
+ const stop=()=>{M.a=kill(M.a);M.loop=kill(M.loop);M.id=null;M.key=''};
+ /* four beats; acc 1 on the first, .7 on the others (as before); each flash decays over D seconds or until the next beat */
+ const barK=spb=>{const K=[],L=Math.min(D,spb*.98);for(let q=0;q<4;q++){const acc=q===0?1:.7,o0=q/4;
+   for(let s=0;s<=N;s++){const t=s*L/N,i=s===N?0:Math.exp(-t/.045)*acc;K.push(Object.assign(F(i),{offset:o0+t/spb/4}))}}
+  K.push(Object.assign(F(0),{offset:1-1e-4}));K.push(Object.assign(F(1),{offset:1}));return K};
+ playGlow=function(){if(!MTC.on('Play')){stop();return _g.apply(this,arguments)}const b=$('#bPlay');
+  if(!play.on){stop();if(b.style.boxShadow){b.style.boxShadow='';b.style.filter='';b.style.background=''}return}
+  let dt,acc=1,id=null;const spb=60/S.bpm,src=UI.flashSrc==='kick'?'kick':'beat';
+  if(play.counting){const x=(ctx.currentTime-(play.t0-1e9))*S.bpm/60;dt=((x%1))*spb;id='c'+Math.floor(x)}
+  else{const bd=curDisp(),beatDt=(((bd%1)+1)%1)*spb;acc=Math.floor(bd)%4===0?1:.7;
+   if(src==='kick'){kickDetect();dt=ctx.currentTime-KLAST;id='k'+KLAST}else dt=beatDt;
+   if(src==='beat'){M.stable=Math.abs(spb-M.spb)<1e-6?M.stable+1:0;M.spb=spb;
+    if(M.stable>=3&&b.animate){const P=spb*4000,want=((((bd%4)+4)%4)/4)*P,key=spb.toFixed(6);let ok=M.loop&&M.key===key;
+     if(ok){const ct=M.loop.currentTime;let e=Math.abs(((ct%P)+P)%P-want);e=Math.min(e,P-e);if(!(e<=M.tol)&&performance.now()-M.t>M.gap)ok=false}
+     if(!ok){M.loop=kill(M.loop);M.a=kill(M.a);try{M.loop=b.animate(barK(spb),{duration:P,iterations:Infinity});M.loop.currentTime=want;M.key=key;M.t=performance.now();M.n++}catch(e){M.loop=null}}
+     if(M.loop)id=null}
+    else{M.loop=kill(M.loop);M.key='';id='b'+Math.floor(bd)}}}
+  if(b.style.filter)b.style.filter='';
+  if(id&&id!==M.id&&dt<.3){M.id=id;M.a=kill(M.a);const K=[];for(let s=0;s<=N;s++){const i=s===N?0:Math.exp(-(dt+s*D/N)/.045)*acc;K.push(F(i))}
+   try{M.a=b.animate(K,{duration:D*1000,easing:'linear'})}catch(e){M.a=null}}
+  const i=Math.exp(-dt/.045)*acc,j=i.toFixed(2);if(b._ltG===j&&b.style.boxShadow)return;b._ltG=j;
+  b.style.boxShadow=`0 0 0 1px rgba(190,255,225,${(.25+.75*i).toFixed(2)}),0 0 3px 0 rgba(170,255,215,${(.9*i).toFixed(2)}),0 0 9px 0 rgba(62,207,142,${(.55*i).toFixed(2)}),inset 0 1px 0 rgba(255,255,255,${(.35+.5*i).toFixed(2)}),inset 0 0 6px rgba(255,255,255,${(.45*i).toFixed(2)})`}
+ MTC.pg=M;try{Object.defineProperty(playGlow,'name',{value:'playGlow'})}catch(e){}try{if(typeof ltpW==='function')playGlow=ltpW(playGlow,1,'playGlow')}catch(e){}}
 /* ===== end task MTC ===== */

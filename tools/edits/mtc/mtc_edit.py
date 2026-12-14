@@ -27,6 +27,13 @@ R = [
  ("b.title=`Master loudness:", "mtcTitle(b,`Master loudness:"),
  ("Click for details.`}", "Click for details.`)}"),
  ("if(e){const s=LM.S;e.textContent=s>-69?s.toFixed(1):'–'}", "if(e){const s=LM.S;ltTx(e,s>-69?s.toFixed(1):'–')}"),
+ # fix 5 (layer list rebuilt on every frame while playing): the slider knob moves with a held transform instead of 'left'
+ ("if(C.kind==='hb'){el.querySelector('.hk').style.left=(n*100).toFixed(2)+'%';", "if(C.kind==='hb'){mtcHk(el,n);/* task MTC */"),
+ # fix 5: a peak mark that falls below the scale stays in place, see-through, instead of display:none (taking a box out and putting it back rebuilt the layer list)
+ ("if(u._d!==!!ps){u._d=!!ps;u.style.display=ps?'':'none'}if(!ps)return;if(!u._hm)",
+  "if(window.MTC&&MTC.on('Pk')){if(u._d===false){u._d=true;u.style.display=''}if(!ps){if(u._mz!==1){u._mz=1;u.style.background=MTC.CLR;u._b=null}return}u._mz=0}else{if(u._d!==!!ps){u._d=!!ps;u.style.display=ps?'':'none'}if(!ps)return}/* task MTC */if(!u._hm)"),
+ ("if(s._d!==!!b2){s._d=!!b2;s.style.display=b2?'block':'none'}if(!b2)return;",
+  "if(window.MTC&&MTC.on('Pk')){if(s._d!==true){s._d=true;s.style.display='block'}if(!b2){if(s._mz!==1){s._mz=1;s.style.background=MTC.CLR;s._pk=null}return}s._mz=0}else{if(s._d!==!!b2){s._d=!!b2;s.style.display=b2?'block':'none'}if(!b2)return}/* task MTC */"),
 ]
 if START in s:
     a = s.index(START); b = s.index(END, a) + len(END)

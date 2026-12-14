@@ -4,14 +4,14 @@
   "requestAnimationFrame": 229,
   "new canvas": 115,
   "MutationObserver": 61,
-  "ResizeObserver": 59,
+  "ResizeObserver": 60,
   "getComputedStyle": 108,
   "getBoundingClientRect": 491,
-  "box-shadow": 656,
+  "box-shadow": 662,
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 34,
-  "will-change": 28,
+  "will-change": 31,
   "canvas shadowBlur": 91,
   "OfflineAudioContext": 25
  },
@@ -246,6 +246,15 @@
    "why": "PR MTC: will-change text grew only because the rule that switches the glow drift off sets will-change:auto (removes a layer)",
    "diff": {
     "will-change": 1
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "PR (task MTC fix 5): play-button ring copied into the per-bar compositor flash (replaces a filter written every frame), one ResizeObserver for held slider knobs, will-change on held knob/live-value-line layers (held animation path, no layer list rebuilds)",
+   "diff": {
+    "ResizeObserver": 1,
+    "box-shadow": 6,
+    "will-change": 3
    }
   }
  ]
