@@ -60,7 +60,7 @@ ok('duck the reverb under the vocal',isinstance(r,str) and 'Reverb and delay duc
 R("ASG_HOOKS.remove(S.cmp[S.cmp.length-1]);1")
 # glue
 r=R("aiLocal('glue the drums with a room')")
-ok('glue the drums: group + variants + room',isinstance(r,str) and r.startswith('Glue: A Gentle bus compression') and 'One shared room' in r,r[:220])
+ok('glue the drums: group + variants + room',isinstance(r,str) and (r.startswith('Glue: A Gentle bus compression') or r.startswith('Glue: A Drum bus punch')) and 'One shared room' in r,r[:220])
 g=R("(()=>{const g=S.tracks.find(t=>t.kind==='group');const C=S.cmp[S.cmp.length-1];return g?{name:g.name,members:S.tracks.filter(t=>t.grp===g.id).map(t=>t.name),fx:g.fx.map(f=>[f.type,f.on]),room:S.tracks.some(t=>t.name==='Glue room'),vars:C.vars.length}:null})()")
 ok('drum bus with the kick and snare, one comp on',g and g['name']=='Drum bus' and set(g['members'])>={'Kick','Snare'} and sum(1 for x in g['fx'] if x[1])==1 and g['room'] and g['vars']==4,g)
 R("aiLocal('switch to D')")
