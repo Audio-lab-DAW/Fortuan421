@@ -19,3 +19,4 @@ v1.488: dial screens get a 2 px glossy wall; light and reflections sit exactly i
 v1.489: the Mixer's tab (name, X, right-click menu) now on 13 tool windows: Chord memory, Headroom, Send & notes, VCA faders, Snapshots, Frequency map, Mono loss, Level journey, High-pass hints, Gain staging, Workshop, Bounce, Audio devices
 v1.490: dial screen walls are a thinner shaded slope (dark top, lit bottom lip); their light and the white lamps are fainter
 v1.491: dials in split screens: label printed above, the dial and its value each in their own screen (UI.krwSplit=false for one screen per row)
+v1.492: window tab on 7 more windows: Phrases, Wavetable, Grid (Fit on the tab), Venom, Strip silence, floating Visualizer (where it sits in the menu), Shapes; Measure again can go on the tab

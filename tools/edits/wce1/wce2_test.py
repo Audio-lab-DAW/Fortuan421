@@ -1,14 +1,14 @@
 # for: task WCE
 # Headless test of task WCE 2 (the window tab on the tool windows). Usage: python3 tools/edits/wce1/wce2_test.py [out_dir]
-# Opens each window of WCE.win, checks the tab is a notch inside the corner, the row that keeps clear of it, the menu, pin and drag; one light-theme shot.
+# Opens each tool window of WCE.win (phases 1 and 2), checks the tab is a notch inside the corner, the row that keeps clear of it, the menu, pin and drag; one light-theme shot.
 import sys,os,json,pathlib
 R=str(pathlib.Path(__file__).resolve().parents[3]);sys.path.insert(0,R+'/tools/test-songs')
 from alsong import alsong
 from playwright.sync_api import sync_playwright
 O=(sys.argv[1] if len(sys.argv)>1 else '/tmp/wce2')+'/';os.makedirs(O,exist_ok=True)
 src=open(R+'/index.html',encoding='utf8').read()
-OPEN={'cmbWin':'cmbOpen()','fhWin':'fhOpen()','ftcoWin':'ftcoOpen()','ft27Win':'ftF27Open()','ftsnWin':'ftsnOpen()','niMap':'NI_mapOpen()','niMono':'NI_mlOpen()','niJour':'NI_jourOpen()','niHp':'NI_hpOpen()','niGain':'NI_gsOpen()','xtWs':'xtWsOpen()','bncWin':'bounce(T,C)','audWin':'audDevOpen()'}
-RUN="(()=>{const ts=S.tracks||[];const T=ts.find(t=>(t.clips||[]).length)||ts[0];const C=T&&(T.clips||[])[0];try{%s;return 'ok'}catch(e){return 'ERR '+e.message}})()"
+OPEN={'cmbWin':'cmbOpen()','fhWin':'fhOpen()','ftcoWin':'ftcoOpen()','ft27Win':'ftF27Open()','ftsnWin':'ftsnOpen()','niMap':'NI_mapOpen()','niMono':'NI_mlOpen()','niJour':'NI_jourOpen()','niHp':'NI_hpOpen()','niGain':'NI_gsOpen()','xtWs':'xtWsOpen()','bncWin':'bounce(T,C)','audWin':'audDevOpen()','ftphWin':'ftphOpen()','wtuWin':'wtuEOpen(T)','gridWin':'openGridWin(T)','vnWin':'vnWinOpen(T)','cdmWin':'cdmStripOpen(TA,CA)','vizWin':"UI.vizDock='float';UI.viz=true;vizApply()",'asmWin':'asmMake(T)','asmLib':'asmLibOpen()'}
+RUN="(()=>{const ts=S.tracks||[];const T=ts.find(t=>(t.clips||[]).length)||ts[0];const C=T&&(T.clips||[])[0];const TA=ts.find(t=>(t.clips||[]).some(c=>c.buf||c.audio||c.smp))||T;const CA=TA&&(TA.clips||[])[0];try{%s;return 'ok'}catch(e){return 'ERR '+e.message}})()"
 GEO="id=>{const w=document.getElementById(id);if(!w||w.hidden)return null;w.style.zIndex=99999;const r=w.getBoundingClientRect(),h=w.querySelector(':scope>.fwh').getBoundingClientRect(),row=w.querySelector('[data-wcerow]');let hit=0;if(row)for(const e of row.querySelectorAll('button,input,select,label,span')){const q=e.getBoundingClientRect();if(q.width&&q.right>h.left+1&&q.bottom>h.top&&q.top<h.bottom-1)hit++}return {on:w.classList.contains('wceOn'),w:[r.left,r.top,r.right,r.bottom],h:[h.left,h.top,h.width,h.height],hit}}"
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
@@ -22,11 +22,14 @@ with sync_playwright() as p:
     errs.clear()
     for wid,code in OPEN.items():
         pg.evaluate('c=>AudioLab.run(c)',RUN%code);pg.wait_for_timeout(700)
+        if wid=='asmWin':continue  # the Automation editor hosts Shapes; its own tab comes in phase 3
         g=pg.evaluate(GEO,wid);print(wid,json.dumps(g))
         assert g and g['on'], wid+' has the tab'
         assert abs(g['h'][3]-30)<1 and g['h'][1]>=g['w'][1]-1.5 and abs(g['h'][0]+g['h'][2]-g['w'][2])<2, wid+' notch inside the top-right corner'
         assert g['hit']==0, wid+': the first row keeps clear of the tab'
-        if wid!='niMono':pg.evaluate("id=>{document.getElementById(id).hidden=true}",wid)
+        if wid=='vizWin':pg.evaluate("()=>AudioLab.run(`UI.vizDock='bottom';UI.viz=false;vizApply()`)")
+        elif wid=='asmLib':pg.evaluate("()=>{for(const i of ['asmLib','asmWin']){const w=document.getElementById(i);if(w)w.hidden=true}}")
+        elif wid!='niMono':pg.evaluate("id=>{document.getElementById(id).hidden=true}",wid)
     # menu of a window with its own rows
     h=pg.evaluate("()=>{const r=document.querySelector('#niMono>.fwh .wceN').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}")
     pg.mouse.click(h[0],h[1],button='right');pg.wait_for_timeout(300)
@@ -48,6 +51,6 @@ with sync_playwright() as p:
     # light theme
     pg.evaluate("()=>AudioLab.run(`tmApply('chart')`)");pg.wait_for_timeout(2500)
     pg.screenshot(path=O+'light.png',clip={'x':g['w'][2]-560,'y':g['w'][1]-6,'width':566,'height':140})
-    print('errors',errs);assert not [e for e in errs if 'WCE' in e]
+    we=[e for e in errs if 'WCE' in e];print('WCE errors',we);assert not we
     b.close()
 print('task WCE 2 test passed')
