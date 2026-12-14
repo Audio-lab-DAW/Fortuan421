@@ -18,3 +18,4 @@ v1.373 Generate window: Chords tab (genre progressions, classics, chord track or
 v1.375 Notifications: long ones now show the title on one line with the text under it and the buttons underneath, instead of squeezing into a tall narrow column next to a wide button; short ones stay one compact row.
 v1.376 Generate window: Match tab listens to a vocal or any clip, finds the key and chord bar by bar, and makes pads, keys, stabs, bass or a counter melody that follow it.
 v1.378 Faster drawing: all track stereoscope pictures now share one canvas, so the graphics card handles one job a frame instead of one per track (same look).
+v1.379 Faster automation playback: when automated values move, only the knobs and faders that changed are redrawn instead of every control in the project.

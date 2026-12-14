@@ -18,5 +18,13 @@ function mglAtFit(i){const pw=SSE.W+4,ph=SSE.H+4,need=Math.floor(i/MGLA.cols)+1;
  E={cv:MGLA.cv,x:MGLA.x,pk:0,q:9,live:false,ma:1,ti:i,ox,oy};SSE.c.set(id,E);MGLA.n=SSE.c.size;return E}}
 /* a tile is drawn with the atlas moved to it: the picture's own code draws at 0,0 to W,H as before */
 {const _d=sseDraw;sseDraw=function(E){if(!E||!E.ma)return _d.apply(this,arguments);const x=E.x;x.setTransform(1,0,0,1,E.ox,E.oy);try{return _d.apply(this,arguments)}finally{x.setTransform(1,0,0,1,0,0)}}}
-try{window.MGL_HOOKS={atlas:()=>({on:mglAtOn(),tiles:[...SSE.c.values()].filter(E=>E.ma).length,w:MGLA.cv?MGLA.cv.width:0,h:MGLA.cv?MGLA.cv.height:0})}}catch(e){}
+/* task MGL 2 (fix #13, script cost that grows with the song): while automation plays, paApply repainted EVERY control in the page (paintAll(document):
+   each knob, fader and pan of every track, the Mixer and the devices, about 30 times a second) when any one automated value moved. Each control now
+   remembers the value it was last drawn with (in every paint, from anywhere), and the automation pass repaints only the controls whose value is
+   different. Same pictures; controller feedback still goes out for every control that changed. Off switch: UI.mglPa=false. */
+const MGLP={n:0,all:0};
+{const _p=paintCtl;paintCtl=function(el){const r=_p.apply(this,arguments);try{const C=el&&el.dataset&&CT.get(el.dataset.c);if(C)el._mglV=C.get()}catch(e){}return r}}
+function mglPaintAuto(){let off=false;try{off=UI.mglPa===false}catch(e){}if(off){paintAll(document);return}
+ for(const el of document.querySelectorAll('[data-c]')){MGLP.all++;const C=CT.get(el.dataset.c);if(!C)continue;let v;try{v=C.get()}catch(e){continue}if(v===el._mglV)continue;MGLP.n++;paintCtl(el)}}
+try{window.MGL_HOOKS={atlas:()=>({on:mglAtOn(),tiles:[...SSE.c.values()].filter(E=>E.ma).length,w:MGLA.cv?MGLA.cv.width:0,h:MGLA.cv?MGLA.cv.height:0}),paint:()=>({painted:MGLP.n,seen:MGLP.all})}}catch(e){}
 /* ===== end of task MGL ===== */
