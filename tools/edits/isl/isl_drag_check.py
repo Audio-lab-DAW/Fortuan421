@@ -8,7 +8,7 @@ src=open(ROOT+'/index.html',encoding='utf-8').read()
 OUT=os.environ.get('ISL_OUT','/tmp/')
 def st(pg):
     return pg.evaluate("""()=>{const i=document.getElementById('setScale'),r=i.getBoundingClientRect(),s=document.getElementById('set'),w=s.querySelector('.setw').getBoundingClientRect();
-      return {v:+i.value,bt:document.body.style.transform,sz:s.style.zoom,stf:s.style.transform,hz:document.documentElement.style.zoom||'1',wc:document.body.style.willChange,sl:[Math.round(r.left),Math.round(r.top),Math.round(r.width)],win:[Math.round(w.left),Math.round(w.top),Math.round(w.width),Math.round(w.height)],isl:AudioLab.run('JSON.stringify({a:ISL.a,zr:ISL.zr,k:ISL.k,ms:ISL.ms,n:ISL.n,sc:UI.scale})')}}""")
+      return {v:+i.value,bt:document.body.style.transform,sz:s.style.zoom,stf:s.style.transform,hz:document.documentElement.style.zoom||'1',wc:document.body.style.willChange,sl:[Math.round(r.left),Math.round(r.top),Math.round(r.width)],win:[Math.round(w.left),Math.round(w.top),Math.round(w.width),Math.round(w.height)],isl:AudioLab.run('JSON.stringify({a:ISL.a,zr:ISL.zr,k:ISL.k,ms:ISL.ms,n:ISL.n,sc:UI.scale,card:ISL.card&&ISL.card.className,drag:document.getElementById("set").className})')}}""")
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--autoplay-policy=no-user-gesture-required','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
     cx=b.new_context(viewport={'width':1800,'height':1000},device_scale_factor=1)
