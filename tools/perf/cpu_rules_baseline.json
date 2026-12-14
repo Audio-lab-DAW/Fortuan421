@@ -2,7 +2,7 @@
  "counts": {
   "setInterval": 173,
   "requestAnimationFrame": 229,
-  "new canvas": 113,
+  "new canvas": 114,
   "MutationObserver": 60,
   "ResizeObserver": 59,
   "getComputedStyle": 108,
@@ -222,6 +222,13 @@
    "why": "UPV what's-new list: one static CSS mask fade on a scroll list, no animation, no loop",
    "diff": {
     "mask-image": 2
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "PR task MGL: one shared atlas canvas replaces one offscreen canvas per track (24 -> 1 at Normal)",
+   "diff": {
+    "new canvas": 1
    }
   }
  ]
