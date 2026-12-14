@@ -44,13 +44,13 @@ function fakeUtility() {
 function makeShell(utilityProcess, dialog) {
   const handlers = {}, listeners = {}, quit = [];
   const ipcMain = { handle: (n, f) => { handlers[n] = f; }, on: (n, f) => { listeners[n] = f; } };
-  const app = { isPackaged: false, on: (n, f) => { if (n === 'will-quit') quit.push(f); } };
+  const app = { isPackaged: false, quit: () => {}, on: (n, f) => { if (n === 'will-quit') quit.push(f); } };
   const events = [];
   const sender = { send: (ch, d) => { if (ch === 'al:native-ev') events.push(d); }, isDestroyed: () => false };
   shell.setup(Object.assign(utilityProcess ? { ipcMain, app, utilityProcess } : { ipcMain, app }, { dialog: dialog === undefined ? null : dialog }));
   const call = (n, ...a) => handlers[n]({ sender }, ...a);
   const port = () => { const p = new EventEmitter(); p.start = () => {}; p.close = () => { p.emit('close'); }; listeners['al:native-port']({ ports: [p] }); return p; };
-  return { call, events, port, quit: () => quit.forEach(f => f()), handlers };
+  return { call, events, port, quit: () => quit.forEach(f => f({ preventDefault() {} })), handlers };   // task OVS: will-quit gets an event (the shell calls preventDefault while the engine quits)
 }
 
 (async () => {
@@ -218,6 +218,26 @@ function makeShell(utilityProcess, dialog) {
     check(r && r.ok, 'watchdog: the new engine got the device and the sound again (through the feeder)', r);
     delete process.env.FAKE_HANG_AFTER_MS;
     await S.call('al:native-stop');
+  }
+
+  // 8b. task OVS (alengine 1.49 'ping'): a busy engine (its commands unanswered, ping answered) is left alone; a stuck callback is killed
+  {
+    process.env.FAKE_PING = '1'; process.env.FAKE_BUSY_AFTER_MS = '1000';
+    const U = fakeUtility(), S = makeShell(U);
+    const s = await S.call('al:native-start');
+    await S.call('al:native-cmd', 'open', { uid: 'fake-dac', rate: 48000 });
+    await sleep(7000);
+    check(!S.events.some(e => e.ev === 'engine-hung') && alive(s.pid), 'watchdog (ping): an engine busy for 6 s that answers ping is not killed', S.events);
+    delete process.env.FAKE_BUSY_AFTER_MS;
+    await S.call('al:native-stop');
+    process.env.FAKE_STUCK_AFTER_MS = '1000';
+    const S2 = makeShell(fakeUtility());
+    const s2 = await S2.call('al:native-start');
+    await S2.call('al:native-cmd', 'open', { uid: 'fake-dac', rate: 48000 });
+    check(await until(() => S2.events.some(e => e.ev === 'engine-hung' && e.stuck), 6000), 'watchdog (ping): a callback stuck for over 3 s is found (2 pings)', S2.events);
+    check(await until(() => !alive(s2.pid), 3000), 'watchdog (ping): the stuck engine is killed', s2.pid);
+    delete process.env.FAKE_STUCK_AFTER_MS; delete process.env.FAKE_PING;
+    await S2.call('al:native-stop');
   }
 
   // 9. task NB-R4 (review A10, C11): the protocol number, request numbers, a late answer

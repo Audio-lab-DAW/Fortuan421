@@ -9,6 +9,9 @@
 //   FAKE_PROTOCOL=n         says protocol n in ready (task NB-R4)
 //   FAKE_FORMAT_EVENT_MS=n  says a format event n ms after ready (task NB-R4b: the shell passes it to the page)
 //   FAKE_PAUSE_READ=1       takes the sound connection but never reads from it (task NB-R3: back-pressure)
+//   FAKE_PING=1             says ping:1 in ready and answers 'ping' (alengine 1.49, task OVS) even while it ignores the rest
+//   FAKE_BUSY_AFTER_MS=n    task OVS: n ms after start every command but 'ping' goes unanswered (a long project load: slow, not hung)
+//   FAKE_STUCK_AFTER_MS=n   task OVS: n ms after start 'ping' says stuck:true (a device callback that never returns)
 'use strict';
 const fs = require('fs');
 const net = require('net');
@@ -19,12 +22,14 @@ const say = o => process.stdout.write(JSON.stringify(o.re !== undefined && curRe
 
 let ceiling = 0.5;   // task NB-R4b: the volume ceiling, as alengine's
 let rate = 48000, dev = null, volume = 0.5, mute = false, server = null, frames = 0, bytes = 0, sockPath = '';
-if (process.env.FAKE_SILENT !== '1') say({ ev: 'ready', pid: process.pid, version: 'fake', protocol: process.env.FAKE_PROTOCOL !== undefined ? Number(process.env.FAKE_PROTOCOL) : 1 });
+if (process.env.FAKE_SILENT !== '1') say({ ev: 'ready', pid: process.pid, version: 'fake', ping: process.env.FAKE_PING === '1' ? 1 : undefined, protocol: process.env.FAKE_PROTOCOL !== undefined ? Number(process.env.FAKE_PROTOCOL) : 1 });
 if (process.env.FAKE_FORMAT_EVENT_MS) setTimeout(() => say({ ev: 'format', handedToUs: '24-bit integer, 2 ch, 48000 Hz', restarted: true, error: '' }), Number(process.env.FAKE_FORMAT_EVENT_MS));   // task NB-R4b
 if (process.env.FAKE_DIE_AFTER_READY === '1') setTimeout(() => process.exit(3), 50);
 log({ started: true });
 
 const HANG_AT = process.env.FAKE_HANG_AFTER_MS ? Date.now() + Number(process.env.FAKE_HANG_AFTER_MS) : 0;
+const BUSY_AT = process.env.FAKE_BUSY_AFTER_MS ? Date.now() + Number(process.env.FAKE_BUSY_AFTER_MS) : 0;   // task OVS
+const STUCK_AT = process.env.FAKE_STUCK_AFTER_MS ? Date.now() + Number(process.env.FAKE_STUCK_AFTER_MS) : 0;
 let buf = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', chunk => {
@@ -36,6 +41,8 @@ process.stdin.on('data', chunk => {
     log({ cmd: m });
     curReq = m.req;
     const re = m.cmd;
+    if (m.cmd === 'ping' && process.env.FAKE_PING === '1') { const stuck = !!(STUCK_AT && Date.now() >= STUCK_AT); say({ re, ok: true, callbacks: 1, stuck, inCbMs: stuck ? 4000 : 0, cmd: BUSY_AT && Date.now() >= BUSY_AT ? 'project' : '' }); continue; }   // task OVS
+    if (BUSY_AT && Date.now() >= BUSY_AT) continue;   // task OVS: busy with a command, only ping is answered
     switch (m.cmd) {
       case 'devices': say({ re, defaultOutput: 1, devices: [{ id: 1, uid: 'fake-dac', name: 'Fake DAC', rates: [44100, 48000, 96000] }] }); break;
       case 'open': dev = m.uid || 'fake-dac'; rate = m.rate || rate; say({ re, ok: true, uid: dev, rate, buffer: m.buffer || 256 }); break;

@@ -362,6 +362,8 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (!sceneAudioClips(n["aclips"], g.sr, fpb, dir, opt, b.aclips, err)) return false;
         }
         if (!chainOf(n["fx"], b.chain, &b.fxMap)) return false;
+        if (n["inst"].t == JValue::Object && n["inst"]["preset"].str() == "vst3") b.plug = true;   // task OVS
+        if (b.chain) for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "vst3") b.plug = true;
         if (plugHooks().araClips && !b.inst && !b.hasSrc && b.chain)   // task ARA stage 2: an ARA plug-in on an audio track gets its clips
             for (size_t k = 0; k < b.chain->size(); k++) {
                 if (b.chain->slot(k).type != "vst3") continue;

@@ -158,6 +158,13 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.49 (task OVS, 14 Dec, bench B1 on Ilja's Intel MacBook: +308 overloads after Stop, then the shell gave up on the engine):
+//   while the transport stands only the nodes that can sound are rendered (a key in the last 10 s, a held key, a ringing MPE lane, a
+//   monitored track, a plug-in's track while plug-ins are kept called, and what they feed); before, one pad hit while stopped rendered
+//   every track and device for 10 s on the device's thread. New command {"cmd":"ping"}, answered by the line reader at once (never
+//   behind a project load or a lock): callbacks, cbAgeMs, inCbMs, "stuck" (a callback running over 3 s), cmd, cmdMs; "ready" says
+//   "ping":1 and the shell's watchdog kills only a stuck or silent engine. status "standing":{quanta,nodesAvg,full,off}. AL_OVS_OFF=1
+//   renders every node as before. Check nb_standing_check.py.
 // alengine 1.48 (task VKS part 2, 14 Dec, Ilja: a long tail after Stop; Stop again must end everything): a key played while
 //   the song ran no longer keeps the whole graph (the song's delay and reverb tails) sounding for 10 s after Stop, only a key
 //   still held does; {"cmd":"stop","hush":true} (the page's Stop pressed again) fades the song out if it plays, then ends every
@@ -838,6 +845,17 @@ struct Eng {
     // path again (tbRearm); the device's thread arms it at the frame it stands on (no seek, so nothing is cut) and waits for the first
     // slots in that one callback (tbPrimeSpin, at most 3 ms) instead of playing a gap.
     std::atomic<bool> tbRearm{false}; bool tbPrimeSpin = false; std::atomic<uint64_t> tbRearms{0}, tbRearmGaps{0};
+    // task OVS (14 Dec 2026, bench B1 on Ilja's Intel MacBook: +308 overloads after Stop, then 'gave-up'): while the transport stands,
+    // the device's thread renders only the nodes that can sound (ovsWant -> liveClosure -> ovsMask); the rest read silence (ovsZero).
+    // ovsOff (AL_OVS_OFF=1): every node as before. status "standing":{quanta,nodesAvg,full,off}
+    static constexpr int OVSZ = 1024;
+    uint8_t ovsWant[TBN] = {}, ovsMask[TBN] = {}, ovsStale[TBN] = {}; bool ovsCold = true;   // stale: a node not rendered since Stop; cold: nothing rendered since Stop or the last silence
+    const float* ovsSrcL[TBN] = {}; const float* ovsSrcR[TBN] = {}; float ovsZero[OVSZ] = {};
+    bool ovsOff = false; std::atomic<uint64_t> ovsQuanta{0}, ovsNodes{0}, ovsFull{0};
+    // task OVS, the watchdog's view: the device's thread stamps when it enters and leaves render(); 'ping' is answered by the line
+    // reader (never behind a command, a lock or a project load) with these, so the shell tells a slow engine from a hung one
+    std::atomic<int64_t> cbInNs{0}, cbOutNs{0}; std::atomic<int64_t> cmdSinceNs{0}; std::atomic<uint64_t> pings{0};
+    std::mutex cmdNameM; std::string cmdName;
     // task NB: the playback thread on the Mac audio workgroup (status twoBuf.workgroup)
     std::atomic<bool> wgJoined{false}, wgRt{false}; std::atomic<uint32_t> wgDev{0}; std::atomic<uint64_t> wgJoins{0}, wgLeaves{0}, wgCancels{0}, wgFails{0};
     std::mutex wgM; std::string wgWhy;
@@ -1404,6 +1422,36 @@ static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPat
         if (m <= 0) continue; drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, (uint16_t)i, Eng::DR_INST); dn++; }
     return dn;
 }
+// task OVS (14 Dec 2026): one quantum while the transport stands (device's thread), into E.qL/E.qR. Rendered: a node with a key
+// in the last 10 s, a held key or a live MPE lane still ringing, a monitored node, a node holding a plug-in while plug-ins are kept
+// called (keep), and everything those feed (liveClosure: groups, returns, sidechain takers, second outputs). Every other node reads
+// silence and stands still. Before, one pad hit while stopped rendered every track and device of the song here for 10 s (50 tracks
+// on the cloud runner: 8.1 ms per 5.3 ms block, the Intel MacBook's 149 %). A node is never cut while it sounds: it stays in the set
+// for 10 s after its last key, as the old whole-graph tail did.
+static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
+    const size_t N = g->nodes.size(); const size_t pos = (size_t)std::max(0LL, pf);
+    if (E.ovsOff || N > (size_t)Eng::TBN || g->quantum > Eng::OVSZ) { g->renderQuantum(pos, E.qL.data(), E.qR.data()); E.ovsFull++; return; }
+    const int64_t now = steadyNs(); const long ring = (long)g->sr;
+    for (size_t i = 0; i < N; i++) {
+        const BusNode& nd = g->nodes[i];
+        bool w = (E.tbLastNote[i] && now - E.tbLastNote[i] < 10000000000LL) || nd.monOn || nd.monG > 0.f || (keep && nd.plug);
+        if (!w && nd.inst) { for (int k = 0; k < 128 && !w; k++) w = nd.liveHeld[k] != 0; for (const auto& x : nd.npLv) if (x.held || x.quiet < ring) { w = true; break; } }
+        E.ovsWant[i] = w ? 1 : 0; E.ovsMask[i] = 0;
+    }
+    if (E.ovsCold) {   // the master chain still holds the song's last moment (a limiter's look-ahead): one quantum of silence through it first, not heard
+        E.ovsCold = false;
+        for (size_t i = 0; i < N; i++) { E.ovsSrcL[i] = E.ovsZero; E.ovsSrcR[i] = E.ovsZero; }
+        g->renderLive(pos, E.ovsMask /* all zero here: no node, only the master chain */, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data());
+    }
+    g->liveClosure(E.ovsWant, E.ovsMask);
+    uint64_t n = 0;
+    for (size_t i = 0; i < N; i++) {
+        if (E.ovsMask[i]) { E.ovsSrcL[i] = g->ownL[i]; E.ovsSrcR[i] = g->ownR[i]; n++; if (E.ovsStale[i]) { E.ovsStale[i] = 0; g->nodes[i].ovsRamp = true; } }
+        else { E.ovsSrcL[i] = E.ovsZero; E.ovsSrcR[i] = E.ovsZero; }
+    }
+    g->renderLive(pos, E.ovsMask, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data());
+    E.ovsQuanta++; E.ovsNodes += n;
+}
 static void renderProject(float* L, float* R, int frames) {
     BusGraph* g = E.graph;
     PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0);   // task PW 5: a new click set, this callback's clicks
@@ -1465,6 +1513,7 @@ static void renderProject(float* L, float* R, int frames) {
     if (g && !on && E.fade == 0) {   // task NB, live notes: the transport stands; render for live keys only
         if (!E.liveStopped) {        // just stopped: the clips' notes end; keys still held sound on
             E.liveStopped = true; E.qRead = E.qFill = 0; E.liveGain = E.liveHeldN > 0 ? 1.f : 0.f;
+            E.ovsCold = E.liveHeldN == 0; std::fill(E.ovsStale, E.ovsStale + Eng::TBN, (uint8_t)(E.liveHeldN == 0 ? 1 : 0));   // task OVS: the song's state stays frozen until a key renders a track again
             if (E.liveHeldN == 0) E.liveIdle = 0;   // task VKS: a key played while the song ran no longer keeps the whole song's tails sounding for 10 s   // task NB RL1: after Stop the tails stay muted, as before
             for (auto& n : g->nodes) if (n.inst) { n.inst->allNotesOff(0); n.chordClear(); for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr); }
         }
@@ -1476,14 +1525,14 @@ static void renderProject(float* L, float* R, int frames) {
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
                 if (E.qRead >= E.qFill) { monFetch(g); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
-                    g->renderQuantum((size_t)std::max(0LL, pf), E.qL.data(), E.qR.data()); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }
+                    ovsQuantum(g, pf, keep); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
                 L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; E.qRead++;
             }
             if (E.liveHeldN == 0 && E.liveIdle > 0) E.liveIdle -= frames;
             return;
         }
-        E.liveGain = 0.f;
+        E.liveGain = 0.f; E.ovsCold = true;   // task OVS: silent now; the next render starts with the master chain flushed
     }
     if (!g || (!on && E.fade == 0)) { memset(L, 0, sizeof(float) * frames); memset(R, 0, sizeof(float) * frames); return; }
     const long long sk = E.seekReq.exchange(-1);
@@ -1571,6 +1620,7 @@ static void renderProject(float* L, float* R, int frames) {
 }
 
 static void render(void*, float** out, int, int frames) {
+    E.cbInNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: the watchdog's 'ping' sees a callback that never ends
     E.inRender.store(1);
     int src = E.source.load();
     if (src == 0 && E.stSwap.load()) {   // task SM: a reload is swapping the graph in: wait for it (at most 5 ms), then play on
@@ -1616,6 +1666,7 @@ static void render(void*, float** out, int, int frames) {
         NPC.mix(out[0], out[1], frames);   // task NP 29: the count-in's clicks, at the same point
     }
     E.inRender.store(0);
+    E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);   // task OVS
 }
 
 // task NB FX run 47: the analysis devices' part of a meter line. Per device of the playing project (by the page's id): the
@@ -3328,7 +3379,47 @@ static void onWatch(void*, const char* what, uint32_t dev) {
     (void)dev;
 }
 
+// task OVS (14 Dec 2026): the line reader. Commands run one at a time on run()'s thread (a project load can take seconds on a slow
+// Mac, 'status' takes the device lock); before, the shell's watchdog asked 'status' through that same queue, so a busy engine that
+// still played looked hung after 3 x 900 ms and was killed (SIGKILL), three times a minute meant 'gave-up' for the session.
+// 'ping' is answered right here, by the thread that reads the lines, from atomics only: pid, the device's callbacks, how long ago
+// the last one ended (cbAgeMs), how long the current one has been running (inCbMs, 0 outside), "stuck" when that passed 3 s (a
+// render that never returns: the only real hang), and which command runs and since when (cmd, cmdMs). Every other line is queued.
+namespace rdq {
+std::mutex m; std::condition_variable cv; std::deque<std::string> q; bool eof = false;
+static std::string pingJson(const std::string& rq) {
+    const int64_t now = steadyNs(), in = E.cbInNs.load(std::memory_order_relaxed), outN = E.cbOutNs.load(std::memory_order_relaxed), cs = E.cmdSinceNs.load(std::memory_order_relaxed);
+    const double inMs = in ? (now - in) / 1e6 : 0, age = outN ? (now - outN) / 1e6 : -1, cmdMs = cs ? (now - cs) / 1e6 : 0;
+    std::string cmd; { std::lock_guard<std::mutex> l(E.cmdNameM); cmd = E.cmdName; }
+    E.pings++;
+    return "{\"re\":\"ping\"" + rq + ",\"ok\":true,\"pid\":" + std::to_string((int)getpid()) + ",\"callbacks\":" + std::to_string(E.stream.callbacks.load()) +
+           ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"cbAgeMs\":" + jnum(std::round(age * 10) / 10) + ",\"inCbMs\":" + jnum(std::round(inMs * 10) / 10) +
+           ",\"stuck\":" + tf(inMs > 3000) + ",\"cmd\":" + jstr(cmd) + ",\"cmdMs\":" + jnum(std::round(cmdMs)) + ",\"playing\":" + tf(E.playing.load()) + "}";
+}
+static void reader() {
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (line.find("\"ping\"") != std::string::npos) {
+            Msg m; std::string rq;
+            if (parseMsg(line, m) && m.str("cmd") == "ping") {
+                double v = 0; std::string e; if (m.has("req") && numArg(m, "req", -9007199254740991.0, 9007199254740991.0, false, v, e)) rq = ",\"req\":" + jnum(v);
+                say(pingJson(rq)); continue;
+            }
+        }
+        std::lock_guard<std::mutex> l(m); q.push_back(std::move(line)); line.clear(); cv.notify_one();
+    }
+    std::lock_guard<std::mutex> l(m); eof = true; cv.notify_one();
+}
+static bool next(std::string& line) {
+    std::unique_lock<std::mutex> l(m);
+    cv.wait(l, [] { return !q.empty() || eof; });
+    if (q.empty()) return false;
+    line = std::move(q.front()); q.pop_front(); return true;
+}
+}  // namespace rdq
+
 static int run() {
+    E.ovsOff = getenv("AL_OVS_OFF") != nullptr;   // task OVS: every node renders while stopped, as before (a comparison)
     SincTable::get();   // built here, not on the device's thread the first time follow mode reads (review C2)
     out::start();       // task NB-R4b: the writer thread (review C9)
     // task NB-R4b: std::cin is tied to std::cout, so every getline flushed stdout and the command thread waited on the
@@ -3346,7 +3437,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.48\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.49\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3396,7 +3487,8 @@ static int run() {
         }
     });
     std::string line;
-    while (std::getline(std::cin, line)) {
+    std::thread(rdq::reader).detach();   // task OVS: 'ping' answered at once, the rest in order here
+    while (rdq::next(line)) {
         if (line.empty()) continue;
         std::unique_lock<std::mutex> cmdLock(E.cmdM);   // task NB, 0.9
         Msg m;
@@ -3409,6 +3501,9 @@ static int run() {
         std::string c = m.str("cmd"), rq;
         { double v = 0; std::string e; if (m.has("req") && numArg(m, "req", -9007199254740991.0, 9007199254740991.0, false, v, e)) rq = ",\"req\":" + jnum(v); }
         std::string re = "{\"re\":" + jstr(c) + rq + ",";
+        { std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName = c; } E.cmdSinceNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: what 'ping' reports
+        struct CmdDone { ~CmdDone() { E.cmdSinceNs.store(0, std::memory_order_relaxed); std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName.clear(); } } cmdDone;
+        if (c == "ping") { say(rdq::pingJson(rq)); continue; }   // a ping the reader did not catch (never, kept for safety)
         if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
         else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); continue; }
             uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : m.has("id") ? (uint32_t)x : E.dev.load(); say(re + "\"formats\":" + formatsJson(d) + "}"); }
@@ -3597,7 +3692,8 @@ static int run() {
 #ifdef AL_WITH_VST3
             pl = ",\"plugins\":" + vst3ListJson() + ",\"pluginsKept\":" + tf(E.plugKeep.load()) + ",\"keepQuanta\":" + std::to_string(E.keepQuanta.load());   // task NB RL1: per plug-in: instance, active, processing, blocks, idleMs
 #endif
-            pl += ",\"played\":" + std::to_string(E.plN.load());   // task NB H29: the page's played tracks found in the project
+            pl += ",\"played\":" + std::to_string(E.plN.load());
+            { const uint64_t oq = E.ovsQuanta.load(); pl += ",\"standing\":{\"quanta\":" + std::to_string(oq) + ",\"nodesAvg\":" + jnum(oq ? std::round(E.ovsNodes.load() * 10.0 / oq) / 10 : 0) + ",\"full\":" + std::to_string(E.ovsFull.load()) + ",\"off\":" + tf(E.ovsOff) + ",\"pings\":" + std::to_string(E.pings.load()) + "}"; }   // task OVS   // task NB H29: the page's played tracks found in the project
             std::lock_guard<std::mutex> g(E.devLock);
             pl += ",\"costs\":" + costsJson(E.dev ? deviceInfo(E.dev).buffer : 0);   // task NB costs (UF, FT-F37)
             say(re + statusJson() + pl + "}");
