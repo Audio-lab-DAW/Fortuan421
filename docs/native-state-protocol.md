@@ -134,11 +134,11 @@ The first engine part of the value engine (docs/perf/value-engine-design.md). It
 | `{"cmd":"ph","gen":G,"h":h,"on":0\|1}` | the hand takes or lets go of a parameter | none (only with `"req"`) |
 
 - `h`: a whole number 0 to 65535 the editor chooses per parameter for one generation `G`. The table is sized by the highest `h`.
-- A `pmap` entry names its target as `params` and `auto` do: `n` the node id or `"@master"`; `k` one of `vol`, `pan`, `gain` (the master), `fx` (with `i`, the scene's fx index, and `key`), `inst` (with `key`), `send` (`n` the return, `from` the sending track). `control` (macros) and `vst3` handles come with tasks VE7 and VE12 and are listed as missing until then.
+- A `pmap` entry names its target as `params` and `auto` do: `n` the node id or `"@master"`; `k` one of `vol`, `pan`, `gain` (the master), `fx` (with `i`, the scene's fx index, and `key`), `inst` (with `key`), `send` (`n` the return, `from` the sending track). `control` (a macro, task VE7: `n` is the track whose audio thread computes it, or `"@master"`; it puts nothing into the sound by itself, see section 14). `vst3` handles come with task VE12 and are listed as missing until then.
 - `map`: the knob's scale sampled evenly (raw at 0 to raw at 1, 2 or more points, usually 65), only where a lane, macro or modulator will need it. `ramp`: 1 = an effect number reaches a new value in four steps of 32 frames inside the quantum (for devices with no smoothing of their own; volume, pan, sends and the master already glide).
 - A `pv` value is three numbers: the handle, `base` (0 to 1, as the editor draws it) and `raw` (the value in the knob's own unit). `raw` written as `-` means: the handle's `map` at `base`. The engine applies `raw` when it is given, so a hand move is exact; `base` is kept for the value law of task VE7 and reported back by task VE8.
 - A value whose `gen` is not the table's is stale: counted, never applied. A project load lets the table go (both audio threads are off the graph then), so the editor sends `pmap` again with each project.
-- `ph` is stored (status `pv.held`); the value law that makes lanes skip a held parameter is task VE7. Until then a value sent with `pv` behaves like one sent with `params`: an automation lane on the same parameter takes over again at the next quantum.
+- `ph` is the hold (status `pv.held`). Since task VE7 (section 14) the value law reads it: while it is on, the parameter's lane does not apply and the hand's value is the base. A value for a parameter that has a lane but is not held does not move it (the lane is its base while the song plays).
 
 **Threads.** One writer (the command thread). The audio thread that owns a node reads that node's handles; with the two buffers (H26) each of the two audio threads takes only its own nodes, the master belongs to the device's thread, and a node's entries change hands with the node. Each node has a counter, so a thread scans a node's handles only when something was posted for it. A value written while it is being read is taken at the next quantum (a version number, odd while writing); a reader never waits.
 
@@ -152,4 +152,57 @@ The first engine part of the value engine (docs/perf/value-engine-design.md). It
 
 **Proven** (`tools/native-lab/nb_pv_check.py` in ci_local, `native/tests/pv_stress.cpp`): every kind of handle reaches the sound within one quantum plus the trip, with no reload; the same song with the same values sent by `params` and by `pv` (raw, and through a map) plays sample for sample the same; the two buffers each take their own tracks' values; the table holds under two reader threads with nodes changing owner (also with ThreadSanitizer); `setNum` equals `set` bit for bit on the Filter; a block run in four pieces with nothing changing equals one call bit for bit.
 
-**Not done here:** exports do not read the table (an export loads its own scene with the values in it; task VE7 gives it `pmap` and `pgraph`); the ramp is for effect numbers only, and a ramped number that changes a device's latency is checked for delay compensation one block late.
+**Not done here:** (exports take `pmap`, `pv` and `pgraph` since task VE7, section 14); the ramp is for effect numbers only, and a ramped number that changes a device's latency is checked for delay compensation one block late.
+
+## 14. The modulation graph (task VE7, alengine 1.45)
+
+The second engine part of the value engine: everything that moves a parameter by itself. It replaces the automation set of `auto` (which still works: it is converted into the same graph on the command thread and plays bit for bit as before). Code: `native/engine/core/mod_graph.h` (the graph and all its numbers, nothing about tracks) and the block 'task VE7' in `engine_main.cpp`.
+
+**The value law**, per quantum (128 frames), on the audio thread that owns the target's track, the same in an export:
+
+```
+base  = the hand holds it, or it has no lane, or the song stands ? the table's base : lane(beat)
+base  = driven by a macro and not held ? a + (b - a) * value(macro) : base
+value = clamp(base + sum(depth * source), 0, 1)
+raw   = the handle's scale map at value -> the device;  out = value (what task VE8 reports)
+```
+
+So automation is the base, a macro drives, modulation adds. A modulated knob the hand moves keeps its modulation around the new place; a held knob is not pulled back by its lane; on release the lane is back. Volume, pan, sends and the master take the value of the quantum's end and glide to it; effects and instruments take the quantum's middle (in four steps where the handle says `ramp`).
+
+**Messages**
+
+| Message | When | Answer |
+|---|---|---|
+| `{"cmd":"pgraph","gen":G,"g":"{...}"}` | when lanes, modulators or macros are edited (replaces `auto`) | `{"ok":true,"gen":G,"targets":N,"lanes":N,"sources":N,"routes":N,"controls":N,"idle":bool,"missing":["what did not resolve", ...]}`, or `"stale":true` when the table is not of generation G |
+| `{"cmd":"px","gen":G,"e":"x v x v ..."}` | external sources, at most 60 a second while they move | none (only with `"req"`: `values`, `unknown`, or `stale`); `gen` may be left out |
+| `bounce` with `"pmap"`, `"pgen"`, `"pv"`, `"pgraph"` | an export | as before |
+
+The graph `g` is one JSON object in a string (commands are flat):
+
+- `"lanes": [{"h", "pts": [beat, value, curve, ...], "b"}]`: `pts` is the automation lane (values 0 to 1, curve as the page's `crvF`, as in `auto`). `b` is the base (0 to 1): it is taken when the table has no value for the handle yet. Give `b` with every target: it is what a target without a lane (or one whose lane rests because the song stands) is modulated around. An entry with neither only names a target.
+- `"src": [{"id", "t", "node", ...}]`: a source. `t`: `"lfo"`, `"rnd"`, `"steps"` (or 0, 1, 2: the page's modulators, the same fields and the same numbers as an `auto` lane's `mods`: `sh, mode, rt, per, hz, ph, uni, amt, sd, n, gl, bi, st`; they may also sit under `"p"`) or `"x"` (3: an external source, with `"x"`: its number in `px`). `node`: the track whose notes restart a Note source (`rt` 1). `id` is the editor's name: a source keeps its state (where a Note LFO stands, its last external number) into the next graph under the same id, so an edit does not click.
+- `"routes": [{"s": "<source id>", "h", "d": <depth>}]`.
+- `"macros": [{"h": <a control handle>, "routes": [{"h", "a", "b", "inv"}]}]`: the control drives each target from `a` (control at 0) to `b` (control at 1), `inv` turns it round. A control is a handle of kind `control` in `pmap` and is itself a target: it can have a base (`pv`, or `b`), a lane and routes, so a macro can be automated and modulated. A control is never driven and a target has one driver (the editor refuses loops; the engine names what breaks this in `missing`).
+- `"idle": 1`: sources and routes also run while the song stands (live playing with the transport stopped). Without it they rest when stopped, as `auto` always did. In both cases the hand's base and the macros' drive are applied while the song stands, whenever the engine renders (a held key, a monitored input).
+
+Targets are handles of the table of generation `G`: the place in the sound, the scale `map` and `ramp` come from `pmap`. An external source's number is smoothed over about 20 ms at each target and added as `depth * number`. An export has no external numbers (the editor bakes page-computed sources into lanes for the export range, design 1.8) and no hold.
+
+**`pv` and the graph.** A value for a handle that is a target of the graph is not put into the sound when it is taken: it becomes the target's base and the law applies it with the modulation at the same quantum. A base counts when it arrived after the lane last ruled (so after Stop the knob stays where the lane left it, and after a hold the lane takes over cleanly). Values for all other handles go straight into the sound as in section 13.
+
+**`auto` beside the table.** Lanes that came by `auto` find their handles when a `pmap` names the same place in the sound; hold and base then count for them too. So the page's old lane path already gets real holds as soon as it sends `ph`.
+
+**Threads.** The command thread builds a graph and hands it over by one pointer, as the automation set was (the device's thread takes it at the top of its next callback, also while the song stands; the playback thread reads it under the existing hazard pointer). Each audio thread evaluates the targets and sources of the tracks it owns. What crosses threads is in atomics: a source's restart time and external number, a control's value (a target on the other thread reads the published value: at most one render-ahead apart), a target's last base (for the carry-over into the next graph). No lock, no allocation and no text on an audio thread.
+
+**Exports.** `bounce` takes `"pmap"` (the list text) with `"pgen"`, `"pv"` (the `e` text of `pv`: bases and values) and `"pgraph"` (the `g` text) and builds its own table and graph on its own copy of the project. Without `"pgraph"` and `"auto"` it uses the playing project's graph (its `pgraph` against its last `pmap`, or its `auto` lanes). Values come only with the export or from the scene's own file; the playing table's values are never copied.
+
+**A reloaded project.** While a `pgraph` is on, a project load builds the table of the last `pmap` again for the new graph (the same handles, found by name) and resolves the graph against it, so lanes and modulation play on through the reload; sources keep their state. The editor's next `pmap` and `pgraph` replace both. (Without a `pgraph`, a load lets the table go, as in section 13.)
+
+**Status** `"pg":{on, gen, targets, lanes, sources, routes, controls, idle, sets, held, heldQuanta, standQuanta, noBase, px:{in, values, unknown, stale}}`. `noBase` counts quanta in which a target had no lane, no value from the hand and no `b` (the editor forgot the base): it stays 0 in a healthy run, as `px.unknown` does. `"ready"` says `"pgraph":1`.
+
+**The shell and the page.** `nativeEngine.cmd('pgraph', {gen, g})` is answered; `nativeEngine.pv({gen, x: [x, v, ...]})` is `px` on the channel `al:native-pv`; `nativeEngine.bounce(scene, bufs, {pmap, pgen, pv, pgraph})`. The page's door is `VE_HOOKS.pg` (block 'task VE7': `can, on, set, px, bounce, stat`; on by default, `UI.vePg=false` is the emergency way back to `auto`; task VE9 is its first caller).
+
+**Hooks for task VE8 (the value report).** Every value the graph computes for a handle passes `mgOut(entry, value, own, frame)` and is stored in the entry's `out` (0 to 1); a plain handle's `out` is the base that was applied. `Ent::tgt` says the handle is moved by the graph (a lane, a modulator or a driver): those are the ones to report. `own` and `frame` say which pass made the value (the playback path's values belong to a slot that plays later).
+
+**Proven** (`tools/native-lab/nb_graph_check.py` in ci_local, `ve_same_check.py`): the same lanes with LFO, Random and Steps on a volume, an instrument's knob, the master, an effect's knob, a send and a pan give the same samples by `auto` and by `pgraph`; an export with `auto` lanes and modulators (also Note ones) is byte for byte what alengine 1.42 wrote; base + modulation equals a one-point lane with the same modulators, also after `pv` moved the base; a macro's lane drives two targets sample-equal to direct lanes, a modulated macro equals the modulation on the target, a scaled and an inverted drive land within 1e-6; live: a held fader stays at the hand's value through the lane's step and the lane is back on release (lanes by `pgraph`, and by `auto` with handles found at `pmap`), a value without a hold does not disturb a playing lane, a modulated knob moved by `pv` keeps its modulation, an external number glides in with no click, the same graph sent 12 more times while playing changes no sample; the two buffers with a macro on the other thread; a reloaded project keeps table and graph; `nb_auto_check.py` and `nb_slf_check.py` pass unchanged; `ve_same_check.py`'s `pv` and `pgraph` rows null.
+
+**Not done here:** the value report (VE8); Envelope, Sidechain and Pressure as native sources (VE11; until then the editor sends them as `px`); `vst3` handles (VE12); the page still sends `auto` until task VE9 moves it onto `VE_HOOKS.pg`.

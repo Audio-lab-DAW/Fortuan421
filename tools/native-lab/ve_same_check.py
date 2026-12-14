@@ -10,7 +10,7 @@ Scene: the Fractals demo as the page exports it (the audio-clip tracks left out)
 song_check.py. Targets: the first MIDI track's volume, its pan, the master gain. Prints a baseline table and one JSON line:
 {"ve_same": {path: {"worst": max abs sample difference, "rmsDb": ...}}}. Exit 1 only for harness faults (an export fails, the
 reference is not repeatable or does not differ from the unchanged song): the old paths' differences are the baseline, not a failure. VE3 and VE7 turn
-their rows into asserts (worst <= 1e-6)."""
+their rows into asserts (worst <= 1e-6): done for 'pv' and 'pgraph' given with the export (task VE7, alengine 1.45)."""
 import json, math, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,7 +74,7 @@ def diff(x, ref):
 E = Engine()
 check(E.cmd(cmd="open", rate=48000, buffer=128).get("ok"), "device opens")
 proto = E.cmd(cmd="status").get("protocol")
-def export(name, project, pre=None, auto=None):
+def export(name, project, pre=None, auto=None, extra=None):
     E.cmd(cmd="auto", list="[]")
     pr = E.cmd(cmd="project", path=project)
     if not pr.get("ok"): return None, pr
@@ -82,11 +82,13 @@ def export(name, project, pre=None, auto=None):
     o = os.path.join(out, name + ".wav")
     kw = dict(cmd="bounce", out=o, to=BEATS, tail=TAIL, timeout=300)
     if auto is not None: kw["auto"] = json.dumps(auto)
+    if extra: kw.update(extra)   # task VE7: "pmap", "pv", "pgraph" given with the export
     b = E.cmd(**kw)
     E.cmd(cmd="auto", list="[]")
     return (wav_floats(o), o) if b.get("ok") else (None, b)
 base, _ = export("orig", sp)
 HAS_PV = bool(E.cmd(cmd="pmap", gen=0, list="[]").get("ok"))   # task VE3: an older engine has no 'pmap'
+HAS_PG = HAS_PV and "pg" in E.cmd(cmd="status")   # task VE7: an older engine has no 'pgraph' (status has no "pg")
 check(base is not None, "the unchanged song exports")
 paths = {}
 for names in (["vol"], ["pan"], ["master"], ["vol", "pan", "master"]):
@@ -103,10 +105,11 @@ for names in (["vol"], ["pan"], ["master"], ["vol", "pan", "master"]):
         if x is None: check(False, "%s: path '%s' exports" % (key, name), _); continue
         w, db = diff(x, ref); row[name] = {"worst": round(w, 6), "rmsDb": round(db, 1)}
         print("     %-18s %-7s worst %.3g   rms %.1f dB against the reference" % (key, name, w, db))
-    # task VE3 (alengine 1.42): the same values by handle ('pmap' + 'pv'). A live value, like 'params': an export loads the project's
-    # own file, so neither reaches it yet (task VE7 gives the export pmap + pgraph; this row then becomes worst <= TOL). What VE3 must
-    # show here: 'pv' gives exactly what 'params' gives (the same samples), and every value was taken by the engine. That the two
-    # sound the same while playing, sample for sample, is nb_pv_check.py.
+    # task VE3 (alengine 1.42): the same values by handle ('pmap' + 'pv'). A LIVE value, like 'params', acts on the playing graph: an
+    # export loads the project's own file, so neither reaches it (row 'pvlive': exactly what 'params' gives, every value taken; that
+    # the two sound the same while playing is nb_pv_check.py).
+    # task VE7 (alengine 1.45): an export takes its own "pmap" with "pv" values (row 'pv') or a "pgraph" (row 'pgraph', the values
+    # as lanes by handle): the same value law as live. Both must null against the reference: worst <= TOL.
     if HAS_PV:
         HK = {"vol": {"n": T, "k": "vol"}, "pan": {"n": T, "k": "pan"}, "master": {"n": "@master", "k": "gain"}}
         RAW = {"vol": VOL, "pan": PAN, "master": GAIN}
@@ -123,15 +126,22 @@ for names in (["vol"], ["pan"], ["master"], ["vol", "pan", "master"]):
         xp, _ = export("params2_" + key, sp, lambda: E.cmd(cmd="params", seq=2, list=json.dumps(par)), None)
         if x is None or xp is None: check(False, "%s: path 'pv' exports" % key, _)
         else:
-            w, db = diff(x, ref); row["pv"] = {"worst": round(w, 6), "rmsDb": round(db, 1)}
-            print("     %-18s %-7s worst %.3g   rms %.1f dB against the reference" % (key, "pv", w, db))
+            w, db = diff(x, ref); row["pvlive"] = {"worst": round(w, 6), "rmsDb": round(db, 1)}
+            print("     %-18s %-7s worst %.3g   rms %.1f dB against the reference" % (key, "pvlive", w, db))
             check(took.get("ok"), "%s: 'pmap' resolves the handles and the engine takes every 'pv' value" % key, took.get("pv"))
             check(diff(x, xp)[0] == 0, "%s: 'pv' gives exactly what 'params' gives (sample for sample)" % key, {"worst": diff(x, xp)[0]})
+        if HAS_PG:
+            LN = {"vol": ([0, 1], VOL), "pan": ([-1, 1], (PAN + 1) / 2), "master": ([0, 1], GAIN)}
+            pm = json.dumps([dict(HK[nm], h=i, map=LN[nm][0]) for i, nm in enumerate(names)])
+            for name, extra in (("pv", {"pmap": pm, "pgen": 9, "pv": " ".join("%d 0.5 %r" % (i, RAW[nm]) for i, nm in enumerate(names))}),
+                                ("pgraph", {"pmap": pm, "pgen": 9, "pgraph": json.dumps({"lanes": [{"h": i, "pts": [0, LN[nm][1], 0]} for i, nm in enumerate(names)]})})):
+                x, _ = export("%s_%s" % (name, key), sp, None, None, extra)
+                if x is None: check(False, "%s: path '%s' exports" % (key, name), _); continue
+                w, db = diff(x, ref); row[name] = {"worst": round(w, 9), "rmsDb": round(db, 1)}
+                print("     %-18s %-7s worst %.3g   rms %.1f dB against the reference" % (key, name, w, db))
+                check(w <= TOL, "%s: path '%s' (given with the export) nulls against the reference (worst <= %g)" % (key, name, TOL), {"worst": w})
     paths[key] = row
-for name, cmdname, why in (("pgraph", "pgraph", "VE7: pgraph command"),):
-    a = E.cmd(cmd=cmdname, gen=0, list="[]")
-    if a.get("ok"): print("     %-8s the engine answers it: add its export here" % name)
-    else: print("     %-8s skip (%s; the engine says: %s)" % (name, why, str(a.get("error"))[:60]))
+if not HAS_PG: print("     pgraph   skip (VE7: this engine has no pgraph)")
 if not HAS_PV: print("     pv       skip (VE3: this engine has no pmap)")
 E.cmd(cmd="close"); E.cmd(cmd="quit"); E.p.wait(5)
 # what the old paths do today is the baseline (printed). Later tasks: every path that exists must show worst <= TOL.

@@ -95,6 +95,7 @@ CHECKS=(
   "ve_same_check:out-vesame"  # task VE0 (14 Dec, value engine): old parameter paths (project, auto lane, params) against the values written in the project: the baseline VE3 and VE7 must null; fails only for harness faults
   "ve_latency_probe:out-velat"  # task VE0 (14 Dec, value engine): command to value in the sound, engine side, per target; the baseline the 'pv' path (VE3) must beat; informational
   "nb_pv_check:out-pv"  # task VE3 (14 Dec, alengine 1.42, the value engine): values by handle through the parameter table: every kind reaches the sound, 'pv' = 'params' sample for sample; the table under two threads (alpvstress)
+  "nb_graph_check:out-graph"  # task VE7 (14 Dec, alengine 1.45, the value engine): the modulation graph: 'pgraph' = 'auto' sample for sample, base + modulation, hold, macros, px, exports, two buffers
   "gdb_check:out-gdb"  # task GDB (14 Dec): the Glue Compressor and the Drum Bus against the page's own processors run in node (same samples), plus their knobs act as named
 )
 n=0; ok=0; failed=(); retried=()

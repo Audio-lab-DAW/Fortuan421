@@ -81,7 +81,7 @@ function findUtility(given) {
 const osOk = () => process.platform === 'darwin' || process.platform === 'win32' || process.env.AL_ENGINE_TEST === '1';
 
 const EVENTS = ['volume', 'rate', 'buffer', 'exclusive', 'devices', 'default-output', 'format', 'sound-connected', 'sound-disconnected', 'stopped', 'restarted', 'gave-up', 'editor', 'pluglatency', 'bounce', 'meters', 'rec', 'key', 'vxk', 'xsg'];   // xsg: task NP 21 (alengine 0.69), user and script devices' read-outs   // vxk: task NP 13b (alengine 0.61), the Mouth Kit's hits and input level   // key: task NB N1, a key pressed in a plug-in window   // rec: alengine 0.16, a recording's peak blocks and problems   // task NB 0.9: a plug-in window closed, a plug-in's latency changed
-const COMMANDS = new Set(['input', 'devices', 'formats', 'open', 'close', 'volume', 'mute', 'status', 'clock', 'play', 'stop', 'loop', 'plugins', 'plugstate', 'pluglist', 'plugrenew', 'editor', 'params', 'pmap', 'pv', 'ph', 'auto', 'bouncecancel', 'twobuf', 'played', 'tap', 'clips', 'caps', 'vxk', 'listen', 'where', 'click', 'eqspec', 'vxin', 'retro', 'cin']);   // cin: task NP 29 (alengine 1.14), the count-in's clicks for the next play   // retro: task NP 26 (alengine 0.98), the Capture panel's sound buffer (on, peaks; the file only through al:native-retro)   // vxin: task NP 25 (alengine 0.89), 'monitor' with mode "add" (the Voice's Live)   // click: task PW 5 (alengine 0.76), the metronome's click in the engine
+const COMMANDS = new Set(['input', 'devices', 'formats', 'open', 'close', 'volume', 'mute', 'status', 'clock', 'play', 'stop', 'loop', 'plugins', 'plugstate', 'pluglist', 'plugrenew', 'editor', 'params', 'pmap', 'pv', 'ph', 'pgraph', 'auto', 'bouncecancel', 'twobuf', 'played', 'tap', 'clips', 'caps', 'vxk', 'listen', 'where', 'click', 'eqspec', 'vxin', 'retro', 'cin']);   // cin: task NP 29 (alengine 1.14), the count-in's clicks for the next play   // retro: task NP 26 (alengine 0.98), the Capture panel's sound buffer (on, peaks; the file only through al:native-retro)   // vxin: task NP 25 (alengine 0.89), 'monitor' with mode "add" (the Voice's Live)   // click: task PW 5 (alengine 0.76), the metronome's click in the engine
 //   // where: task NP 22 (alengine 0.73), the song's second heard now (MIDI clock and time code)   // listen: task NP 15b (alengine 0.62), the listening stage (Mono, Side, Swap, Dim) on what the project plays   // caps: task NP 13 (alengine 0.57), what the engine can do   // vxk: task NP 13b, a Mouth Kit track's gate, teaching and examples   // clips: task NB launch (alengine 0.56), a launched track's clips without a reload   // tap: task NB FX run 47, an analysis device's Reset   // played: task NB H29, the played-track rule   // twobuf: task NB H26, the two paths   // auto: the project's automation lanes (task NB, 30 Nov)   // params: live knobs into the playing project (task NB, 30 Nov)
 // task NB, N4: VST3 scan, states, loaded instances
 const LONG = { plugins: 300000, plugstate: 20000, editor: 20000, plugrenew: 20000 };   // editor: a big plug-in's window can take seconds to open   // the scan opens every bundle in a child process: up to minutes
@@ -365,6 +365,7 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
   // live notes. { gen, e: [h, base, raw, ...] } (raw null = through the handle's scale map) becomes the engine's 'pv' line (numbers
   // with spaces between them, no JSON for the engine to read); { gen, h, on } becomes 'ph' (the hand holds a parameter). The
   // handles come from 'pmap', an ordinary answered command (al:native-cmd).
+  // task VE7 (alengine 1.45): { gen, x: [x, v, ...] } on the same channel is 'px'; the graph itself ('pgraph') is an answered command.
   ipcMain.on('al:native-pv', (e, o) => {
     if (!eng || typeof eng.post !== 'function' || !o || typeof o !== 'object') return;
     const gen = Math.floor(+o.gen); if (!(gen >= 0)) return;
@@ -376,6 +377,14 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
         t += (t ? ' ' : '') + h + ' ' + b + ' ' + (Number.isFinite(r) ? r : '-');
       }
       if (t) eng.post({ cmd: 'pv', gen, e: t });
+    } else if (o.x && typeof o.x.length === 'number') {   // task VE7 (alengine 1.45): external sources' numbers { gen, x: [x, v, ...] } become the engine's 'px' line
+      const a = o.x, n = Math.min(a.length - a.length % 2, 2 * 4096); let t = '';
+      for (let i = 0; i < n; i += 2) {
+        const x = Math.floor(+a[i]), v = +a[i + 1];
+        if (!(x >= 0) || x > 4095 || !Number.isFinite(v)) continue;
+        t += (t ? ' ' : '') + x + ' ' + v;
+      }
+      if (t) eng.post({ cmd: 'px', gen, e: t });
     } else if (o.h != null) {
       const h = Math.floor(+o.h); if (h >= 0 && h <= 65535) eng.post({ cmd: 'ph', gen, h, on: o.on ? 1 : 0 });
     }
@@ -449,6 +458,10 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
     const msg = { cmd: 'bounce', scene: p, out, from: Math.max(0, +o.from || 0), to: +o.to || 0, tail: Math.max(0, Math.min(60, +o.tail || 0)) };
     if (+o.rate > 0) msg.rate = Math.round(+o.rate);
     if (typeof o.auto === 'string') msg.auto = o.auto;
+    // task VE7 (alengine 1.45): the export's own parameter table, values and modulation graph (the same value law as live)
+    if (typeof o.pmap === 'string') { msg.pmap = o.pmap; if (+o.pgen >= 0) msg.pgen = Math.floor(+o.pgen); }
+    if (typeof o.pv === 'string') msg.pv = o.pv;
+    if (typeof o.pgraph === 'string') msg.pgraph = o.pgraph;
     const r = await eng.send(msg, 1800000);
     if (!r.ok) return r;
     try { const ch = readBounce(r.path); const a = Object.assign({}, r, ch); delete a.path; return a; }

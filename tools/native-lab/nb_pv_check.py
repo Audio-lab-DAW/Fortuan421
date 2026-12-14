@@ -93,7 +93,7 @@ a = E.cmd(cmd="pv", req=1, gen=1, e=ev((0, 0.5, 0.3)))
 check(a.get("stale") and pv(E).get("stale") == 1 and pv(E).get("applied") == 0, "a value before any pmap is stale: counted, not applied", a)
 E.cmd(cmd="play", beat=0); time.sleep(0.8)
 a = E.cmd(cmd="pmap", gen=5, list=json.dumps(HANDLES))
-check(a.get("ok") and a.get("gen") == 5 and a.get("handles") == 13 and a.get("resolved") == 9 and a.get("missing") == [9, 10, 11, 12], "pmap resolves the handles and names the ones it cannot", a)
+check(a.get("ok") and a.get("gen") == 5 and a.get("handles") == 13 and a.get("resolved") == 10 and a.get("missing") == [9, 10, 12], "pmap resolves the handles (a control too, since task VE7) and names the ones it cannot", a)
 loads0 = E.cmd(cmd="status").get("projectLoads")
 cases = [("a track's volume", (0, 0.5, 0.3)), ("a track's pan", (1, 0.3, -0.4)), ("an effect's knob (the pad's Filter)", (2, 0.4, 900.0)),
          ("an instrument's knob (Acid cutoff)", (3, 0.3, 0.3)), ("the master volume", (4, 0.7, 0.7)), ("a master effect (the Limiter)", (5, 0.5, -1.5)),
