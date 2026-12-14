@@ -29,7 +29,7 @@ const cmbName=c=>c?CMB_NN[((c.r|0)%12+12)%12]+cmbQ(c.q)[1]:'';
 const cmbMk=(r,q,o)=>({r:((r|0)%12+12)%12,q:q||'maj',o:o==null?4:o,inv:'a'});
 function cmbDef(){const ch=Array(CMB_N).fill(null);[[0,'maj'],[7,'maj'],[9,'min'],[5,'maj'],[2,'min'],[4,'min'],[7,'sus4'],[11,'dim']].forEach(([r,q],i)=>ch[i]=cmbMk(r,q));
   [[0,'maj7'],[7,'7'],[9,'m7'],[5,'maj7'],[2,'m7'],[4,'m7'],[7,'7sus4'],[11,'m7b5']].forEach(([r,q],i)=>ch[8+i]=cmbMk(r,q));return{name:'Pop in C',pin:true,ch,cfg:Object.assign({},CMB_D)}}
-function cmbCfg(){const c=UI.cmb=Object.assign({on:false,p:0,ps:null,ct:'',mt:''},UI.cmb&&typeof UI.cmb==='object'?UI.cmb:{});
+function cmbCfg(){const c=UI.cmb=UI.cmb&&typeof UI.cmb==='object'?UI.cmb:{};for(const[k,v]of[['on',false],['p',0],['ct',''],['mt','']])if(c[k]==null)c[k]=v;/* filled in place: callers keep the same object */
   if(!Array.isArray(c.ps)||!c.ps.length)c.ps=[cmbDef()];
   for(const s of c.ps){if(!Array.isArray(s.ch))s.ch=[];while(s.ch.length<CMB_N)s.ch.push(null);s.ch.length=CMB_N;if(typeof s.name!=='string')s.name='Chord set';
     /* settings live in each set (task CPM); a set from v1.206 takes the old global ones */
@@ -126,7 +126,7 @@ function cmbLine(d,i,txt){if(cmbBrOn(d))return cmbBrLine(d,i);const s=cmbStrip()
     return p1Cell([c?'Turn to change':'Turn knob 1: add','Shift+pad: store','Delete+pad: clear','Set: '+s.name])}
   if(i===2)return p1Cell(['Set: '+s.name,'Chords: '+((cmbTr('c')[0]||{}).name||'-'),'Notes: '+((cmbTr('m')[0]||{}).name||'-'),R>1?'Row '+(rw+1)+' of '+R:'Hold Note: sets']);
   return txt}
-function cmbRefresh(d){try{if(d){p1Disp(d);p1Pads(d)}else p1All()}catch(e){}cmbWinPaint()}
+function cmbRefresh(d){try{if(d){p1Disp(d);p1Pads(d)}else p1All()}catch(e){}cmbWinPaint();try{cmbSetsPaint();cmbdPaint()}catch(e){}}
 /* ---- the chord sets page: hold Note (task CPM). Pinned sets on the display (3 lines of 8, over the top 3 pad rows), the rest on the
    lower pads. Tap a pad = load that set (chords on); Shift + pad = pin or unpin; let go of Note = back. ---- */
 const CMB_HOLD_MS=()=>Math.max(250,+UI.p1hold||0);/* longer than Repeat/Scales (180): a quick Note tap must stay a tap */
@@ -231,7 +231,7 @@ function cmbWire(X){
     if(a==='pow')cmbOnOff();else if(a==='new'){c.ps.push({name:'Chord set '+(c.ps.length+1),pin:false,ch:Array(CMB_N).fill(null),cfg:Object.assign({},s.cfg)});c.p=c.ps.length-1;CMB.cur=-1;CMB.sel=0}
     else if(a==='dup'){c.ps.push({name:s.name+' copy',pin:false,ch:s.ch.map(x=>x&&Object.assign({},x)),cfg:Object.assign({},s.cfg)});c.p=c.ps.length-1}
     else if(a==='del'){if(c.ps.length<2){toast('This is the only chord set. Clear its chords instead.');return}if(!confirm('Delete the chord set “'+s.name+'”?'))return;c.ps.splice(c.p,1);c.p=Math.max(0,c.p-1);CMB.cur=-1}
-    else if(a==='pin')s.pin=!s.pin;else if(a==='big'){cmbOpen(true);return}
+    else if(a==='pin')s.pin=!s.pin;else if(a==='big'){cmbOpen(true);return}else if(a==='sets'){cmbBrToggle();return}
     else if(a==='cap'){cmbStore(i);CMB.cur=i}else if(a==='clr'){s.ch[i]=null;if(CMB.cur===i)CMB.cur=-1}
     else if(a==='add'){s.ch[i]=cmbMk(PR.root|0,'maj');CMB.cur=i}
     else if(a==='mvL'||a==='mvR'){const j=i+(a==='mvL'?-1:1);if(j<0||j>=CMB_N)return;[s.ch[i],s.ch[j]]=[s.ch[j],s.ch[i]];CMB.sel=j;if(CMB.cur===i)CMB.cur=j;else if(CMB.cur===j)CMB.cur=i}
@@ -279,7 +279,7 @@ function cmbWinPaint(){cmbTabPaint();const w=CMB.w;if(!w||w.hidden||!w.isConnect
 /* the Push panel's Chords tab: compact, the panel's own pads are the chord slots (tap one to pick it) */
 function cmbTabPaint(){const X=document.querySelector('#p1pWin .p1pT[data-t="cm"] .cmbIn');if(!X||X.closest('.p1pT').hidden)return;if(!X.dataset.w){X.dataset.w=1;cmbCss();cmbWire(X)}
   const c=cmbCfg(),s=cmbStrip(),cf=s.cfg,i=CMB.sel,ch=s.ch[i],R=cmbRows(),hex=t=>{const q=String((t||{}).color||'').trim();return/^#?[0-9a-f]{6}$/i.test(q)?q.replace(/^#?/,'#'):'#4c8dff'};
-  const sig=JSON.stringify([c,i,S.tracks.map(t=>t.kind==='inst'?t.id+t.name+t.color:'').join(),p1Track().map(t=>t.id).join()]);if(sig===X.dataset.sig)return;X.dataset.sig=sig;
+  const sig=JSON.stringify([c,i,S.tracks.map(t=>t.kind==='inst'?t.id+t.name+t.color:'').join(),p1Track().map(t=>t.id).join(),cmbBrOn(p1pDev())]);if(sig===X.dataset.sig)return;X.dataset.sig=sig;
   if(X.contains(document.activeElement)&&document.activeElement.matches('input[type=text],select'))return;/* never pull a select or the name field from under the mouse */
   const seg=(g,L,v,dis)=>'<div class="seg" data-cg="'+g+'" role="group">'+L.map(([a,b,t])=>'<button type="button" data-v="'+a+'"'+(String(a)===String(v)?' class="on"':'')+(t?' title="'+esc(t)+'"':'')+(dis?' disabled':'')+'>'+esc(b)+'</button>').join('')+'</div>';
   const opt=(L,v)=>L.map(([a,b])=>'<option value="'+a+'"'+(String(a)===String(v)?' selected':'')+'>'+esc(b)+'</option>').join('');
@@ -289,7 +289,7 @@ function cmbTabPaint(){const X=document.querySelector('#p1pWin .p1pT[data-t="cm"
     :'<div class="cmbRw"><button type="button" data-a="add" style="flex:1">Add chord</button><button type="button" data-a="cap" style="flex:1" title="The chord you played last (2 notes or more)">Use last played</button></div>';
   X.innerHTML=
     row('Set','<div class="cmbRw"><select data-o="p" aria-label="Chord set" style="flex:1.3 1 0">'+cmbSetOpts()+'</select><input type="text" class="cmbNm" maxlength="24" aria-label="Chord set name" value="'+esc(s.name)+'" style="flex:1 1 0">'+
-      '<button type="button" data-a="pin" class="'+(s.pin?'on':'')+'" title="Pin: pinned sets come first when you hold Note on the Push">★</button><button type="button" data-a="new" title="New chord set">＋</button><button type="button" data-a="dup" title="Copy this set">⧉</button><button type="button" data-a="del" title="Delete this set">🗑</button><button type="button" data-a="big" title="Big window">⤢</button></div>')+
+      '<button type="button" data-a="sets" class="'+(cmbBrOn(p1pDev())?'on':'')+'" title="Chord sets page on the pads (the same as holding Note on the Push): click a set to load it, drag it to move it, Shift + click pins it">Sets</button><button type="button" data-a="pin" class="'+(s.pin?'on':'')+'" title="Pin: pinned sets come first when you hold Note on the Push">★</button><button type="button" data-a="new" title="New chord set">＋</button><button type="button" data-a="dup" title="Copy this set">⧉</button><button type="button" data-a="del" title="Delete this set">🗑</button><button type="button" data-a="big" title="Big window">⤢</button></div>')+
     row('Split',seg('rows',[1,2,3,4].map(k=>[k,k+' + '+(8-k),k+' chord row'+(k>1?'s':'')+' on top, '+(8-k)+' note rows below']),R),'Pad rows: chords on top + notes below')+
     '<div class="cmbG" style="--cmbc:'+hex(cmbTr('c')[0])+'"><i>Top: chords</i>'+
       row('Chord '+(i+1),chordRow,'Tap a chord pad to pick it')+
@@ -302,4 +302,111 @@ function cmbTabPaint(){const X=document.querySelector('#p1pWin .p1pT[data-t="cm"
       (cf.fit==='strum'?row('Strum','<div class="cmbRw"><div class="p1pRg" style="flex:1"><input type="range" min="5" max="250" step="5" data-cr="ms" value="'+(cf.ms|0)+'" aria-label="Note pad strum speed"><output>'+(cf.ms|0)+' ms</output></div>'+seg('sd',[['up','↑','Up'],['down','↓','Down']],cf.sd)+'</div>','Each note pad strums the held chord from its note: speed and direction'):'')+'</div>'+
     row('Tracks','<div class="cmbRw"><select data-o="ct" aria-label="Chords track">'+cmbTrOpts(c.ct,'Chords: selected')+'</select><select data-o="mt" aria-label="Notes track">'+cmbTrOpts(c.mt,'Notes: selected')+'</select><button type="button" data-a="fill" title="Put the chords of the project key on the first two rows">Fill</button></div>')}
 try{XT_CMD_DYN.set('view.chordMemory',{id:'view.chordMemory',g:'view',l:'Chord memory (chords on the Push pads)',run:()=>{cmbOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
+/* ---- task CPM 3 (Ilja, 14 Dec 05:49): the chord sets page also opens from the Push window (the Sets button in its Chords tab, it stays
+   until pressed again), and there a set can be grabbed with the mouse and dropped on another pad: it moves there; dropped among the pinned
+   sets it becomes pinned, dropped after them it is unpinned. A click without moving loads the set, Shift + click pins it. ---- */
+function cmbBrToggle(){const d=p1pDev();if(!d)return;const b=CMB.br.get(d);if(b&&b.open){CMB.br.delete(d);cmbBrOpen(d,false);CMB.br.delete(d);try{d.p1.led.clear();p1Paint(d)}catch(e){}}
+  else{const n={open:false,t:0,panel:true};CMB.br.set(d,n);cmbBrOpen(d,true)}cmbRefresh();try{p1pSoon()}catch(e){}}
+function cmbReorder(j,j2){const c=cmbCfg(),O=cmbOrder(),i=O[j];if(i==null||j===j2)return false;const was=!!c.ps[i].pin,cur=c.ps[c.p];O.splice(j,1);const P=O.filter(k=>c.ps[k].pin).length;
+  j2=Math.max(0,Math.min(O.length,j2));c.ps[i].pin=j2<P?true:j2===P?was:false;O.splice(j2,0,i);c.ps=O.map(k=>c.ps[k]);c.p=Math.max(0,c.ps.indexOf(cur));cmbSave();cmbRefresh();return true}
+document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('#p1pWin .p1pPads>i');if(!el||e.button)return;const d=p1pDev();if(!d||!cmbBrOn(d))return;
+  e.preventDefault();e.stopPropagation();const P=el.parentNode,idx=x=>[...P.children].indexOf(x),j=idx(el),sh=e.shiftKey;let over=el;el.classList.add('cmbDrag');
+  const mv=ev=>{const t=document.elementFromPoint(ev.clientX,ev.clientY),q=t&&t.closest&&t.closest('#p1pWin .p1pPads>i');if(q!==over){if(over&&over!==el)over.classList.remove('cmbDrop');over=q;if(q&&q!==el)q.classList.add('cmbDrop')}};
+  const up=ev=>{removeEventListener('pointermove',mv,true);removeEventListener('pointerup',up,true);el.classList.remove('cmbDrag');if(over)over.classList.remove('cmbDrop');
+    const O=cmbOrder();if(over&&over!==el)cmbReorder(j,Math.min(idx(over),O.length-1));else if(over===el&&O[j]!=null){if(sh)cmbPin(O[j]);else cmbLoad(O[j],d)}};
+  addEventListener('pointermove',mv,true);addEventListener('pointerup',up,true)},true);
+/* ---- task CPM 2 (Ilja, 14 Dec 05:47, "you can do both"): chord sets in two more places.
+   1. Settings > Record and MIDI > Chord sets: every set in a list (pinned first): pin, rename, move up/down, load, copy, delete, new.
+   2. The browser drawer's fourth mode, Chords (Instruments | Effects | Samples | Chords): sets on the left, the chosen set's chord
+      grid on the right (hold a chord to hear it, no Push needed), Load, Edit, Pin, Copy, Delete. Its own element #cmbd in the drawer's
+      clip box (placed like task SBD's #sbd), because the instrument browser's handlers key on #ib.
+   Both are plain DOM painted on open and after a change only: no loop, no timer, no canvas. ---- */
+function cmbMove(i,dir){const c=cmbCfg(),j=i+dir;if(j<0||j>=c.ps.length)return;const cur=c.ps[c.p];[c.ps[i],c.ps[j]]=[c.ps[j],c.ps[i]];c.p=c.ps.indexOf(cur);cmbSave();cmbRefresh()}
+function cmbNew(from){const c=cmbCfg(),s=from?{name:from.name+' copy',pin:false,ch:from.ch.map(x=>x&&Object.assign({},x)),cfg:Object.assign({},from.cfg),pc:JSON.parse(JSON.stringify(from.pc||{}))}:{name:'Chord set '+(c.ps.length+1),pin:false,ch:Array(CMB_N).fill(null),cfg:Object.assign({},CMB_D)};c.ps.push(s);cmbSave();return c.ps.length-1}
+function cmbDel(i){const c=cmbCfg();if(c.ps.length<2){toast('This is the only chord set. Clear its chords instead.');return false}if(!confirm('Delete the chord set “'+c.ps[i].name+'”?'))return false;const cur=c.ps[c.p];c.ps.splice(i,1);c.p=Math.max(0,c.ps.indexOf(cur));if(c.ps.indexOf(cur)<0)CMB.cur=-1;cmbSave();cmbRefresh();return true}
+const cmbInfo=s=>{const R=Math.max(1,Math.min(4,s.cfg.rows|0)),n=s.ch.slice(0,R*8).filter(Boolean).length;return R+' + '+(8-R)+' · '+n+' chord'+(n===1?'':'s')+' · '+({chord:'chord notes',scale:'scale',strum:'strum'}[s.cfg.fit]||'')};
+/* 1. the Settings card */
+function cmbSetsCard(){let box=document.getElementById('cmbSets');if(!box){box=document.createElement('div');box.id='cmbSets';box.className='sbox';
+    box.addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const i=+b.closest('[data-i]')?.dataset.i,a=b.dataset.cs,c=cmbCfg();
+      if(a==='new'){const k=cmbNew();CMB.ssel=k}else if(a==='pin'){c.ps[i].pin=!c.ps[i].pin;cmbSave();cmbRefresh()}else if(a==='up'||a==='dn')cmbMove(i,a==='up'?-1:1);
+      else if(a==='load')cmbLoad(i);else if(a==='dup')cmbNew(c.ps[i]);else if(a==='del')cmbDel(i);else if(a==='edit'){try{closeSet()}catch(x){}cmbLoad(i);cmbOpen()}cmbSetsPaint()});
+    box.addEventListener('input',e=>{const t=e.target;if(!t.dataset.cn)return;const i=+t.closest('[data-i]').dataset.i;cmbCfg().ps[i].name=t.value.slice(0,24)||'Chord set';cmbSave();try{p1All()}catch(x){}});
+    box.addEventListener('change',e=>{if(e.target.dataset.cn)cmbRefresh()});box.addEventListener('keydown',e=>e.stopPropagation())}
+  return box}
+function cmbSetsPaint(){const box=document.getElementById('cmbSets');if(!box||!box.isConnected)return;const c=cmbCfg(),a=document.activeElement;if(a&&box.contains(a)&&a.dataset.cn)return;
+  box.innerHTML='<h4>Chord sets</h4><p class="cmbSH">Your chord sets for the Push’s chord pads: each keeps its chords, its pad split, both halves’ settings and its pad colours. Pinned sets come first when you hold Note on the Push.</p><div class="cmbSL">'+
+    c.ps.map((s,i)=>'<div class="cmbSR'+(i===c.p?' cur':'')+'" data-i="'+i+'"><button type="button" data-cs="pin" class="cmbSP'+(s.pin?' on':'')+'" aria-pressed="'+!!s.pin+'" title="Pin: first on the Push (hold Note)">★</button>'+
+      '<input type="text" data-cn="1" maxlength="24" value="'+esc(s.name)+'" aria-label="Name"><small>'+esc(cmbInfo(s))+'</small>'+
+      '<button type="button" data-cs="up" title="Move up"'+(i?'':' disabled')+'>↑</button><button type="button" data-cs="dn" title="Move down"'+(i<c.ps.length-1?'':' disabled')+'>↓</button>'+
+      '<button type="button" data-cs="load" title="Use this set on the Push now">'+(i===c.p?'In use':'Load')+'</button><button type="button" data-cs="edit" title="Edit its chords">Edit</button><button type="button" data-cs="dup" title="Copy">Copy</button><button type="button" data-cs="del" title="Delete">Delete</button></div>').join('')+
+    '</div><button type="button" data-cs="new">New chord set</button>'}
+/* 2. the drawer */
+function cmbdBuild(){if(CMB.d)return CMB.d;cmbCss();try{sbdCss()}catch(e){}const el=document.createElement('div');el.id='cmbd';el.hidden=true;
+  el.innerHTML='<div class="cmbdS" role="dialog" aria-label="Chord sets"><div class="sbdBar"><div class="sbdSeg" role="tablist" aria-label="What to browse"><button data-cmbm="inst">Instruments</button><button data-cmbm="fx">Effects</button><button data-cmbm="smp">Samples</button><button class="on" data-cmbm="cmb">Chords</button></div>'+
+    '<input type="search" data-s="q" placeholder="Search chord sets" aria-label="Search chord sets" spellcheck="false" autocomplete="off"><span class="sp" style="flex:1"></span><button class="sbdB" data-a="new">New set</button><button class="sbdB ico" data-a="x" title="Close (Esc)" aria-label="Close">✕</button></div>'+
+    '<div class="cmbdB"><div class="cmbdL" data-s="list"></div><div class="cmbdR" data-s="det"></div></div></div>';
+  document.body.appendChild(el);CMB.d=el;
+  el.addEventListener('click',e=>{const t=e.target,c=cmbCfg();let b;
+    if(b=t.closest('[data-cmbm]')){const m=b.dataset.cmbm;if(m==='cmb')return;cmbdClose(true);try{document.body.classList.add('sbdSwap');if(m==='smp')sbdOpen();else sbdMode(m)}catch(x){console.error('Fortuan chord sets',x)}finally{document.body.classList.remove('sbdSwap')}return}
+    if(b=t.closest('[data-a]')){const a=b.dataset.a,i=CMB.dsel;
+      if(a==='x')cmbdClose();else if(a==='new')CMB.dsel=cmbNew();else if(a==='load')cmbLoad(i);else if(a==='pin'){c.ps[i].pin=!c.ps[i].pin;cmbSave();cmbRefresh()}
+      else if(a==='dup')CMB.dsel=cmbNew(c.ps[i]);else if(a==='del'){if(cmbDel(i))CMB.dsel=c.p}else if(a==='edit'){cmbLoad(i);cmbdClose();cmbOpen()}cmbdPaint();return}
+    if(b=t.closest('.cmbdI')){CMB.dsel=+b.dataset.i;cmbdPaint()}});
+  el.addEventListener('dblclick',e=>{const b=e.target.closest('.cmbdI');if(b)cmbLoad(+b.dataset.i)});
+  el.addEventListener('pointerdown',e=>{const b=e.target.closest('.cmbdC');if(!b||e.button)return;const c=cmbCfg(),i=CMB.dsel,k=+b.dataset.k;if(!c.ps[i]||!c.ps[i].ch[k])return;
+    const p0=c.p;c.p=i;CMB.cur=k;cmbPlay(k,.8);c.p=p0;CMB.mouse=k;b.classList.add('on');try{b.setPointerCapture(e.pointerId)}catch(x){}});
+  const up=e=>{const b=e.target.closest&&e.target.closest('.cmbdC');if(b)b.classList.remove('on');if(CMB.mouse!=null){CMB.mouse=null;cmbStop()}};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  el.addEventListener('input',e=>{const t=e.target;if(t.dataset.s==='q'){CMB.dq=t.value;cmbdPaint(1)}else if(t.dataset.s==='nm'){const s=cmbCfg().ps[CMB.dsel];if(s){s.name=t.value.slice(0,24)||'Chord set';cmbSave();const r=el.querySelector('.cmbdI.sel b');if(r)r.textContent=s.name;try{p1All()}catch(x){}}}});
+  el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cmbdClose()}});el.addEventListener('keyup',e=>e.stopPropagation());
+  el.addEventListener('contextmenu',e=>{const b=e.target.closest('.cmbdC');if(!b)return;e.preventDefault();e.stopPropagation();const c=cmbCfg(),k=+b.dataset.k,z=ZOOM||1;if(CMB.dsel!==c.p)cmbLoad(CMB.dsel);cmbPadMenu(e.clientX/z,e.clientY/z,36+(7-(k>>3))*8+(k&7))});
+  return el}
+function cmbdPlace(){const el=CMB.d,m=$('#ib');if(!el||!m)return;const v=UI.ibView;UI.ibView='list';try{ibxPlace()}finally{UI.ibView=v}for(const p of['--ibxL','--ibxT','--ibxW','--ibxH'])el.style.setProperty(p,m.style.getPropertyValue(p))}
+function cmbdOpen(){if(!cmbEn())return false;const el=cmbdBuild(),ibm=$('#ib'),swap=(ibm&&!ibm.hidden)||(typeof SBD!=='undefined'&&SBD.open);
+  if(swap){document.body.classList.add('sbdSwap');try{if(typeof SBD!=='undefined'&&SBD.open)sbdClose(true);if(ibm&&!ibm.hidden){if(chgOn())chooseIB();else ibm.hidden=true}}catch(e){if(ibm)ibm.hidden=true}}
+  try{if($('#fx').classList.contains('collapsed'))devHide(false)}catch(e){}
+  CMB.dOpen=true;if(CMB.dsel==null||!cmbCfg().ps[CMB.dsel])CMB.dsel=cmbCfg().p;cmbdPlace();el.hidden=false;if(swap){void el.offsetWidth;document.body.classList.remove('sbdSwap')}cmbdPaint();
+  if(!CMB.dl&&window.LSP_HOOKS&&LSP_HOOKS.room){CMB.dl=1;try{LSP_HOOKS.material('#cmbd>.cmbdS','matte');LSP_HOOKS.room({sel:'#cmbd>.cmbdS',lit:'#cmbd .sbdSeg button.on',own:true,matte:true})}catch(e){}}
+  const q=el.querySelector('[data-s=q]');if(q&&!kbOn())try{q.focus({preventScroll:true})}catch(e){}return true}
+function cmbdClose(quick){if(!CMB.dOpen)return;CMB.dOpen=false;const el=CMB.d;if(!el)return;const a=document.activeElement;if(a&&el.contains(a))a.blur();if(quick)document.body.classList.add('sbdSwap');el.hidden=true;if(quick){void el.offsetWidth;document.body.classList.remove('sbdSwap')}if(CMB.mouse!=null){CMB.mouse=null;cmbStop()}}
+function cmbdPaint(listOnly){const el=CMB.d;if(!el||!CMB.dOpen)return;const c=cmbCfg(),q=(CMB.dq||'').trim().toLowerCase(),O=cmbOrder().filter(i=>!q||c.ps[i].name.toLowerCase().includes(q)),L=el.querySelector('[data-s=list]');
+  L.innerHTML=O.length?O.map(i=>{const s=c.ps[i];return'<div class="cmbdI'+(i===CMB.dsel?' sel':'')+'" data-i="'+i+'" title="Click to look, double-click to load"><i>'+(s.pin?'★':'')+'</i><b>'+esc(s.name)+'</b><small>'+(i===c.p?'in use · ':'')+esc(cmbInfo(s))+'</small></div>'}).join(''):'<p class="cmbdE">No chord set fits the search.</p>';
+  if(listOnly)return;const s=c.ps[CMB.dsel],D=el.querySelector('[data-s=det]');if(!s){D.innerHTML='';return}const R=Math.max(1,Math.min(4,s.cfg.rows|0)),cf=s.cfg;
+  D.innerHTML='<div class="cmbdH"><input type="text" data-s="nm" maxlength="24" value="'+esc(s.name)+'" aria-label="Chord set name"><button class="sbdB'+(s.pin?' on':'')+'" data-a="pin" title="Pinned sets come first when you hold Note on the Push">★ Pin</button>'+
+    '<button class="sbdB" data-a="load" title="Use this set on the Push (chords on)"'+(CMB.dsel===c.p&&c.on?' disabled':'')+'>'+(CMB.dsel===c.p&&c.on?'In use':'Load')+'</button><button class="sbdB" data-a="edit">Edit</button><button class="sbdB" data-a="dup">Copy</button><button class="sbdB" data-a="del">Delete</button></div>'+
+    '<div class="cmbdG">'+s.ch.slice(0,R*8).map((x,k)=>'<div class="cmbdC'+(x?'':' e')+'" data-k="'+k+'" title="'+(x?'Hold to hear it; right-click for its pad colour':'Empty')+'"'+(x&&s.pc&&s.pc[36+(7-(k>>3))*8+(k&7)]&&s.pc[36+(7-(k>>3))*8+(k&7)].c?' style="border-color:'+esc(s.pc[36+(7-(k>>3))*8+(k&7)].c)+'"':'')+'>'+(x?esc(cmbName(x)):'')+'</div>').join('')+'</div>'+
+    '<p class="cmbdF">Pads: '+R+' chord row'+(R>1?'s':'')+' on top, '+(8-R)+' note rows below · voicing '+esc((CMB_VO.find(v=>v[0]===cf.vo)||['',''])[1])+(cf.cs?' · chord strum '+cf.cs+' ms':'')+' · note pads: '+esc((CMB_FIT.find(v=>v[0]===cf.fit)||['',''])[1])+(cf.fit==='strum'?' '+cf.ms+' ms '+(cf.sd==='down'?'down':'up'):'')+(cf.mo?' · octave '+(cf.mo>0?'+':'')+cf.mo:'')+'</p>'}
+const CMB_CSS2=`#cmbd{position:fixed;z-index:9000;left:var(--ibxL,0px);top:var(--ibxT,120px);width:var(--ibxW,100vw);height:var(--ibxH,420px);overflow:hidden;pointer-events:none;visibility:visible;transition:visibility 0s;color:#eceef4;font:500 12px/1.3 Inter,system-ui,sans-serif}
+#cmbd[hidden]{display:block;visibility:hidden;transition:visibility 0s .2s}
+#cmbd>.cmbdS{position:absolute;inset:0;display:grid;grid-template-rows:46px minmax(0,1fr);border-radius:14px 14px 0 0;border:1px solid rgba(255,255,255,.12);border-bottom:0;background:#0c0e13;pointer-events:auto;transform:translate3d(0,102%,0);transition:transform .2s cubic-bezier(.2,.75,.25,1)}
+#cmbd:not([hidden])>.cmbdS{transform:none}#cmbd[hidden]>.cmbdS{pointer-events:none}body.sbdSwap #cmbd,body.sbdSwap #cmbd>.cmbdS{transition:none!important}
+#cmbd input[type=search],#cmbd input[type=text]{background:rgba(0,0,0,.42);color:#eceef4;border:1px solid rgba(255,255,255,.1);border-radius:9px;height:30px;padding:0 10px;font:500 12px/1 Inter,system-ui,sans-serif;box-sizing:border-box;outline:0}
+#cmbd .sbdB{height:28px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#d8dce6;font:600 12px/1 Inter,system-ui,sans-serif;cursor:pointer}#cmbd .sbdB.on{color:#ffd23c;border-color:rgba(255,210,60,.5)}#cmbd .sbdB[disabled]{opacity:.45;cursor:default}
+#cmbd .cmbdB{display:grid;grid-template-columns:minmax(200px,28%) minmax(0,1fr);min-height:0}
+#cmbd .cmbdL{overflow:auto;border-right:1px solid rgba(255,255,255,.07);padding:6px}
+#cmbd .cmbdI{display:grid;grid-template-columns:16px minmax(0,1fr);grid-template-rows:auto auto;column-gap:6px;padding:6px 8px;border-radius:8px;cursor:pointer}#cmbd .cmbdI:hover{background:rgba(255,255,255,.04)}
+#cmbd .cmbdI.sel{background:#2b3244}#cmbd .cmbdI i{grid-row:1/3;color:#ffd23c;font-style:normal}#cmbd .cmbdI b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#cmbd .cmbdI small{color:#8d93a3;font-size:10.5px}
+#cmbd .cmbdE{color:#8d93a3;padding:10px}#cmbd .cmbdR{display:flex;flex-direction:column;gap:10px;padding:10px 14px;overflow:auto;min-width:0}
+#cmbd .cmbdH{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#cmbd .cmbdH input{flex:1 1 160px;min-width:0}
+#cmbd .cmbdG{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+#cmbd .cmbdC{height:40px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(76,141,255,.16);font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;touch-action:none;user-select:none}
+#cmbd .cmbdC.e{background:rgba(255,255,255,.02);cursor:default}#cmbd .cmbdC.on{background:rgba(92,255,138,.32);border-color:#5cff8a}#cmbd .cmbdF{color:#8d93a3;margin:0}
+#cmbSets .cmbSH{color:var(--tm-mut,#8d93a0);margin:0 0 8px;font-size:11.5px}#cmbSets .cmbSL{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto;margin-bottom:8px}
+#cmbSets .cmbSR{display:grid;grid-template-columns:28px minmax(110px,1fr) minmax(0,1.2fr) repeat(2,28px) repeat(4,auto);gap:5px;align-items:center;padding:3px 4px;border-radius:7px}
+#cmbSets .cmbSR.cur{background:rgba(76,141,255,.12)}#cmbSets .cmbSR small{color:var(--tm-mut,#8d93a0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#cmbSets .cmbSR input{min-width:0}
+#p1pWin .p1pPads>i.cmbDrag{outline:2px dashed #ffd23c;outline-offset:1px;cursor:grabbing}#p1pWin .p1pPads>i.cmbDrop{outline:2px solid #fff;outline-offset:1px}
+#cmbSets .cmbSP.on{color:#ffd23c}#cmbSets button[disabled]{opacity:.35}`;
+setTimeout(()=>{try{if(!cmbEn())return;{const st=document.createElement('style');st.id='cmbCss2';st.textContent=CMB_CSS2;document.head.appendChild(st)}
+  /* Settings: a sub-page Chord sets on the Record and MIDI tab */
+  if(typeof SFB==='object'&&SFB.T){const _as=SFB.assign;SFB.assign=function(){try{const box=cmbSetsCard(),sec=SFB.sec('midi');if(sec&&box.parentNode!==sec){sec.appendChild(box);delete box.dataset.sfbS}cmbSetsPaint()}catch(e){}return _as.apply(this,arguments)};
+    const g=SFB.T.find(t=>t[0]==='record');if(g&&!g[3].some(s=>s[0]==='chords'))g[3].push(['chords','Chord sets','midi',['#cmbSets']])}
+  /* the drawer: Chords in both switches; the other modes opening close it */
+  const seg=document.querySelector('#ibxBar .ibxseg');if(seg&&!seg.querySelector('[data-cmbm]')){const b=document.createElement('button');b.dataset.cmbm='cmb';b.title='Your chord sets for the Push';b.textContent='Chords';seg.appendChild(b);b.addEventListener('click',e=>{e.stopPropagation();cmbdOpen()})}
+  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#sbd .sbdSeg [data-cmbm]');if(b){e.stopPropagation();cmbdOpen()}},true);
+  {const _so=sbdOpen;sbdOpen=function(){if(CMB.dOpen)cmbdClose(true);return _so.apply(this,arguments)};try{SBD_HOOKS.open=sbdOpen}catch(e){}
+   const seg2=()=>{const s=document.querySelector('#sbd .sbdSeg');if(s&&!s.querySelector('[data-cmbm]')){const b=document.createElement('button');b.dataset.cmbm='cmb';b.title='Your chord sets for the Push';b.textContent='Chords';s.appendChild(b)}};
+   const _sb=sbdBuild;sbdBuild=function(){const r=_sb.apply(this,arguments);try{seg2()}catch(e){}return r};seg2()}
+  {const pre=()=>{if(CMB.dOpen)cmbdClose(true)};const _ob=openBrowser,_of=openFxBrowser,_co=chgOpen;openBrowser=function(){pre();return _ob.apply(this,arguments)};openFxBrowser=function(){pre();return _of.apply(this,arguments)};chgOpen=function(){pre();return _co.apply(this,arguments)}}
+  addEventListener('resize',()=>{if(CMB.dOpen)cmbdPlace()});
+  try{XT_CMD_DYN.set('browser.chords',{id:'browser.chords',g:'view',l:'Chord sets (browser drawer)',run:()=>{cmbdOpen();return true}});XT_CMD.map=null;XT_CMD.n=-1}catch(e){}
+ }catch(e){console.error('Fortuan chord sets',e)}},0);
 /* ===== end of task CMB ===== */
