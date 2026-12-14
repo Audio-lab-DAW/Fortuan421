@@ -62,5 +62,17 @@ rep("const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culVis(h);/* task CUL 
 rep("const fe=hdrin.firstElementChild;if(!trackMeters.L||", "try{culOccTick()}catch(e){}/* task CUL 3 */const fe=hdrin.firstElementChild;if(!trackMeters.L||")
 rep("const b=bars[ci];if(!b||!culVis(h))continue;", "const b=bars[ci];if(!b||!culRow(h))continue;")
 rep("if(culVis(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);", "if(culRow(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);")
+# CUL 4: automation playback skips the song-edit work in changed(); knobs of rows out of view skip repaints (block after task MGL)
+BLOCK = open(os.path.join(os.path.dirname(__file__), 'cul_block.js'), encoding='utf-8').read().strip()
+A4 = '/* ===== end of task MGL ===== */\n'
+if '/* ===== task CUL 4 ' not in s:
+    assert s.count(A4) == 1; s = s.replace(A4, A4 + BLOCK + '\n')
+else:
+    i = s.index('/* ===== task CUL 4 '); j = s.index('/* ===== end of task CUL 4 ===== */', i) + len('/* ===== end of task CUL 4 ===== */')
+    s = s[:i] + BLOCK + s[j:]
+# the row-in-view callback also repaints that row's knobs; the meter frame runs the after-Stop Map check
+rep("if(e.isIntersecting)on=true}if(on){try{trackMeters.z=0;inmHeaders.t=0}catch(x){}}}",
+    "if(e.isIntersecting){on=true;try{if(typeof culKnobRow==='function'&&UI.culPa!==false)culKnobRow(e.target)}catch(x){}}}if(on){try{trackMeters.z=0;inmHeaders.t=0}catch(x){}}}")
+rep("try{culOccTick()}catch(e){}/* task CUL 3 */", "try{culOccTick();if(typeof culPaTail==='function')culPaTail()}catch(e){}/* task CUL 3, 4 */")
 open(P, 'w', encoding='utf-8').write(s)
 print('task CUL edits applied')
