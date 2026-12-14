@@ -22,5 +22,7 @@ def rep(a, b):
 # light engine hook: a lamp can ask for a longer throw (data-lsp-far, 1 to 4), so the small sun of the Fortuan mark reaches the assistant button
 rep("function lspS0(L,far){return(6+L.span*.3)*far}", "function lspS0(L,far){return(6+L.span*.3)*far*(L.far||1)}")
 rep("const d=el.dataset;if(+d.lspBoost>1)b.pow*=+d.lspBoost;", "const d=el.dataset;if(+d.lspFar>1)b.far=Math.min(4,+d.lspFar);/* task LVA: a longer throw for a small lamp */if(+d.lspBoost>1)b.pow*=+d.lspBoost;")
+# LVA 3: the AI speaks as the axolotl
+rep("AISYS=()=>`You are the assistant built into Fortuan, a browser DAW. ", "AISYS=()=>`You are the assistant built into Fortuan, a browser DAW. In the app you appear as a friendly axolotl (Fortuan's mascot; release 1 is named Axolotl): a light axolotl touch now and then is welcome, but stay short, plain and useful. ")
 open(P, 'w', encoding='utf8').write(s)
 print('ok')
