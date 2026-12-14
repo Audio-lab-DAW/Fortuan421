@@ -1,7 +1,7 @@
 {
  "counts": {
   "setInterval": 175,
-  "requestAnimationFrame": 233,
+  "requestAnimationFrame": 232,
   "new canvas": 115,
   "MutationObserver": 62,
   "ResizeObserver": 61,
@@ -11,18 +11,11 @@
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 34,
-  "will-change": 32,
+  "will-change": 31,
   "canvas shadowBlur": 91,
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-11",
-   "why": "PR GSN: snap button reads its own box once per click to place its menu, never per frame",
-   "diff": {
-    "getBoundingClientRect": 1
-   }
-  },
   {
    "when": "2026-12-12",
    "why": "PR PPV 17: static inset recess of the Push window's three small header screens (drawn once, no light) and box-shadow:none on the off dot",
@@ -311,6 +304,14 @@
    "why": "WCE 1f: the light-engine hook room.ext measures nearby lamps only when the Mixer tab's room is relit (no loop)",
    "diff": {
     "getBoundingClientRect": 2
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "task ISL 3: live stretch removed (Ilja: resize on release only)",
+   "diff": {
+    "requestAnimationFrame": -1,
+    "will-change": -1
    }
   }
  ]

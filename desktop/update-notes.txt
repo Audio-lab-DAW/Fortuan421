@@ -13,3 +13,4 @@ v1.268 Filament and Resonant Matter: their pictures now move with the sound in 4
 1.483 Mixer tab: top left and bottom right corners nearly square (2 px rounding)
 1.484 Mixer tab another 10% larger
 v1.485 Interface size: while you drag the slider, Settings goes see-through (only the size row stays), so you watch the whole interface grow or shrink live; it turns sharp when you let go.
+v1.486 Interface size: the size changes once, when you let go of the slider; while you drag, Settings fades away so only the size row stays.
