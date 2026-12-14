@@ -21,7 +21,7 @@ R=al.run;bad=[]
 def ok(name,cond,info=''):
     print(('ok    ' if cond else 'FAIL  ')+name+(('  '+str(info)[:300]) if info else ''))
     if not cond:bad.append(name)
-ok('registry has both skill sets',R("window.AIS&&AIS.list.map(x=>x.id).join(',')")=='acm,apx',R("AIS.list.map(x=>x.id)"))
+ok('registry has both skill sets',R("(()=>{const L=AIS.list.map(x=>x.id);return L.includes('acm')&&L.includes('apx')&&L.indexOf('acm')<L.indexOf('apx')})()"),R("AIS.list.map(x=>x.id)"))  # task ASG adds its skill ahead of these
 ok('AI tools listed',R("['analyze_mix','fix_gain_staging','balance_mix','carve_eq','master_song','write_drums','list_drum_genres','arrange_song','sound_recipe','list_sound_recipes','set_teaching'].every(n=>AITOOLS.some(t=>t.name===n)&&typeof AIT[n]==='function')"))
 ok('system prompt mentions the skills',R("AISYS().includes('analyze_mix')&&AISYS().includes('write_chords')"))
 # loud song so gain staging has work: every fader up
