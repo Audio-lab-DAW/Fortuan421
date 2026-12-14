@@ -35,3 +35,4 @@ v1.392 Push in mixer mode: Note, Session, Shift, Select, Scales, Mute, Solo, Dev
 v1.393 Less work with many tracks: track header meters of rows scrolled out of view no longer update the page (about 9 in 10 header meter writes gone in a 64-track song); rows coming into view are right at once.
 v1.394 Where it clipped (right-click Mixer): a small map of the song with the tracks on top and the master's waveform below, a red dot for every place that clipped (per track and bar, with how many times); click one to jump there and open the Mixer on that track.
 v1.395 The clip flash no longer covers the Mixer button: a red rim and soft edge glow, the icon stays visible, and the light engine throws the red onto the bar around it.
+v1.396 The performance box is always small: a lit glass key with just the percentage, green or red, that shines on the Mixer button through the light engine. Click still opens the Performance window.
