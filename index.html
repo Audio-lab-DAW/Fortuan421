@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.411',BUILD='14 December 2026';
+const VERSION='1.412',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -11031,8 +11031,8 @@ function culOccCheck(k0){if(culKey()!==k0)return;const m=document.getElementById
 function culRow(h){return culVis(h)&&!CUL.oc.has(h)}
 const LV=new Map();
 function trackMeters(dt){if(!ctx)return;if(!play.on&&!LIVE.size&&ctx.currentTime-LHIT>4){/* silent for 4 s: draw the empty meters once, then leave them (they sit inside the header glass) */if(trackMeters.z>=3)return;trackMeters.z=(trackMeters.z|0)+1}else trackMeters.z=0;const buf=trackMeters.b||(trackMeters.b=new Float32Array(256));
-  try{culOccTick();if(typeof culPaTail==='function')culPaTail()}catch(e){}/* task CUL 3, 4 */const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
-  for(const{h,id,bars} of trackMeters.L){const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h);/* task CUL */
+  try{culOccTick();if(typeof culPaTail==='function')culPaTail();CUL.lv=UI.culLv!==false&&UI.culX!==false&&document.body.classList.contains('lvmL')}catch(e){}/* task CUL 3, 4, 5 */try{culOccTick()}catch(e){}/* task CUL 3 */const fe=hdrin.firstElementChild;if(!trackMeters.L||trackMeters.fe!==fe||trackMeters.n!==hdrin.childElementCount||(trackMeters.L[0]&&!trackMeters.L[0].h.isConnected)){trackMeters.fe=fe;trackMeters.n=hdrin.childElementCount;trackMeters.L=[...hdrin.querySelectorAll('.hdr')].map(h=>({h,id:h.dataset.id,bars:h.querySelectorAll('.vm b')}))}
+  for(const{h,id,bars} of trackMeters.L){const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h)&&(typeof culRate!=='function'||culRate(h,id));/* task CUL, CUL 5 */
     [N.aL,N.aR].forEach((an,ci)=>{const pk=mtrPeak(an);/* same speed and reading settings as every other meter */
       const db=pk>1e-6?20*Math.log10(pk):-90,key=id+ci,v=db;if(db>0&&typeof NI_clipSeen==='function')NI_clipSeen(id,db);LV.set(key,v);const hs=ltMh(bars[ci],v);/* task LT H15 B3: half-pixel steps */if(!cv){const b=bars[ci];if(b&&b._u){const n=performance.now();if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}}}/* task CUL: off screen = keep the peak hold, no writes */
       else{if(bars[ci]&&bars[ci]._h!==hs){bars[ci]._h=hs;pr3Hb(bars[ci],hs)}
@@ -57783,6 +57783,34 @@ function culKnobRow(h){if(typeof CT==='undefined'||typeof paintCtl!=='function')
   for(const el of document.querySelectorAll('[data-c]')){MGLP.all++;let h=el._culH;if(h===undefined)h=el._culH=el.closest('#hdrin .hdr')||null;if(h&&CUL.v.get(h)===false)continue;/* off screen: painted when it comes into view */
     const C=CT.get(el.dataset.c);if(!C)continue;let v;try{v=C.get()}catch(e){continue}if(v===el._mglV)continue;MGLP.n++;paintCtl(el)}}}
 /* ===== end of task CUL 4 ===== */
+/* ===== task CUL 5 (Ilja, 14 Dec 2026, picks 2B and 3B) =====
+   2B: with Live mode on (body.lvmL), the track header meters of tracks other than the selected one update at most 30 times a second
+       (the selected track, the Mixer and the master stay at the full rate). culRate(h,id) is asked once a frame per row by trackMeters.
+       UI.culLv=false = off.
+   3B: rest = no frames at all. In front, after 10 s with nothing going on (stopped, no held note, no modulators, nothing to redraw,
+       silent, no mouse/keys/MIDI, no controller connected, no performance test running), the frame gate (AO.gate) shuts: the page asks the
+       browser for no frames, so CPU and GPU go quiet. Timers, audio and the Push keep running. Twice a second the waiting frame callbacks run
+       once (AO.pump, no browser frame), so anything finishing in the background (a measurement, a notification) still shows within 0.5 s.
+       Any input, MIDI, redraw request, sound or Play opens the gate on the spot (the next screen refresh draws). UI.culIdle=false = off. */
+CUL.lv=false;
+function culRate(h,id){if(!CUL.lv||id===selT)return true;const n=performance.now();if(n-(h._culT||0)<31)return false;h._culT=n;return true}
+const CULI={on:false,iv:0,wT:0,n:0,k:0,ms:10000};
+function culIdleOK(now){try{if(UI.culIdle===false||UI.culX===false||document.hidden||AO.gate||AO.lv||AOS.lv)return false;
+  if(dirty||play.on||LIVE.size||EXFZ||PXF.mods||SZraf||md||ad||GVX.run)return false;
+  if(MPQ.run||MPQ.todo>0||(WARPQ.jobs&&WARPQ.jobs.size)||MAP.et||MAP.tm)return false;/* background measuring or rendering still going: it is driven by frames */const r=CULI.ms;
+  if(now-LACT<r||now-LINT<r||now-PXF.wake<r||now-PXF.loud<r||now-CULI.wT<r||now-LWH<r)return false;
+  for(const f of PX_HOOKS.busy){try{if(f(now))return false}catch(e){return false}}
+  if(typeof ifgSurfDev==='function'&&ifgSurfDev())return false;if(typeof BMK!=='undefined'&&BMK&&BMK.run)return false;
+  if(ctx&&ctx.state==='running'&&ctx.currentTime-LHIT<r/1000)return false;return true}catch(e){return false}}
+function culRest(){CULI.on=true;CULI.n++;AO.gate=true;CULI.k=0;CULI.iv=AO.nsi(()=>{try{if(dirty||play.on||LIVE.size||document.hidden||AOS.lv||AO.lv){culWake();return}if(++CULI.k%5===0&&AO.q.size)AO.pump()}catch(e){culWake()}},100)}
+function culWake(){if(!CULI.on)return;CULI.on=false;CULI.wT=performance.now();if(CULI.iv){AO.nci(CULI.iv);CULI.iv=0}if(!AO.lv&&!AOS.lv){AO.open();try{dirty=true}catch(e){}}}
+{const _f0=frame0;frame0=function(now){const r=_f0.apply(this,arguments);try{if(!CULI.on&&culIdleOK(performance.now()))culRest()}catch(e){}return r}}
+for(const ev of['pointermove','pointerdown','wheel','keydown','touchstart','focus','resize','dragover','drop'])addEventListener(ev,culWake,{passive:true,capture:true});
+document.addEventListener('visibilitychange',culWake);
+{const _cm=ctlMsg;ctlMsg=function(){culWake();return _cm.apply(this,arguments)}}
+try{const _run=AudioLab.run;AudioLab.run=function(){culWake();return _run.apply(this,arguments)}}catch(e){}
+window.CUL_HOOKS={idle:()=>({on:CULI.on,n:CULI.n}),wake:culWake};
+/* ===== end of task CUL 5 ===== */
 /* ===== task PCA (Ilja, 14 Dec 2026: parameter connections audit, docs/perf/connections-audit.md): value paths repaint only the
    controls whose value changed. pcaPaint(root) = paintAll(root) for controls whose value differs from what they show (el._mglV, kept by
    task MGL's paintCtl wrapper). Used by PW 4b's slow branch, mlTick and modTick. UI.pcaPaint=false = paintAll as before. ===== */
