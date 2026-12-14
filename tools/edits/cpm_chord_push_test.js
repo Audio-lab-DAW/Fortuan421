@@ -40,7 +40,7 @@ const shots = process.argv[3] || '';
     // split 4 + 4: pad 68 (y 4) is now a chord pad
     UI.cmb.ps[0].cfg.rows = 4; d.p1.led.clear(); cmbRefresh(d); msg([0x90, 68, 100]); await w(10); o.split4 = T.CMB().hold.get(d); msg([0x80, 68, 0]); UI.cmb.ps[0].cfg.rows = 2; d.p1.led.clear(); cmbRefresh(d);
     // pad look: breathe medium on pad 92 = the Push's pulse channel (0-based 8)
-    UI.cmb.ps[0].pc = { 92: { c: '#ff4d4d', fx: 'br2' }, 93: { fx: 'rainbow' } }; out.length = 0; d.p1.led.clear(); cmbRefresh(d); await w(30);
+    UI.cmb.ps[0].pc = { 92: { c: '#ff4d4d', fx: 'br2' }, 93: { fx: 'rainbow' } }; out.length = 0; T.CMB().cur = -1; /* task CPS: the chord played last stays white over its pad colour, so no effect on it */ d.p1.led.clear(); cmbRefresh(d); await w(30);
     o.pulse = out.some(a => a[0] === 0x98 && a[1] === 92); o.rbTimer = !!T.CMB().rbT;
     const rb1 = d.p1.led.get(93); await w(1300); o.rbMoved = d.p1.led.get(93) !== rb1;
     // hold Note: chord sets page; tap the 2nd pinned/unpinned set's pad
@@ -67,9 +67,9 @@ const shots = process.argv[3] || '';
     o.panelSets = T.br(d); o.panelSetNames = [...W.querySelectorAll('.p1pPads>i[data-cn]')].slice(0, 3).map(x => x.dataset.cn);
     const P = W.querySelectorAll('.p1pPads>i'), r0 = P[0].getBoundingClientRect(), r2 = P[2].getBoundingClientRect();
     const ev = (t, el, x, y, sh) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, shiftKey: !!sh, pointerId: 1 }));
-    o.firstBefore = UI.cmb.ps[cmbOrder()[0]].name;
+    o.firstBefore = UI.cmb.ps[cmbOrder()[0]].name; /* task CPS: the order also holds null padding and the built-in sets (index >= ps.length); the user's sets come first */
     ev('pointerdown', P[0], r0.x + 5, r0.y + 5); ev('pointermove', window, r2.x + 5, r2.y + 5); ev('pointerup', window, r2.x + 5, r2.y + 5); await w(30);
-    o.afterDrag = cmbOrder().map(i => UI.cmb.ps[i].name + (UI.cmb.ps[i].pin ? '*' : ''));
+    o.afterDrag = cmbOrder().filter(i => i != null && i < UI.cmb.ps.length).map(i => UI.cmb.ps[i].name + (UI.cmb.ps[i].pin ? '*' : ''));
     // click on pad 0 = load that set
     const P2 = W.querySelectorAll('.p1pPads>i'); ev('pointerdown', P2[0], r0.x + 5, r0.y + 5); ev('pointerup', window, r0.x + 5, r0.y + 5); await w(30); o.clickLoad = UI.cmb.ps[UI.cmb.p].name;
     tab.querySelector('[data-a="sets"]') && W.querySelector('.p1pT[data-t="cm"] [data-a="sets"]').click(); await w(30); o.panelSetsOff = !T.br(d);
