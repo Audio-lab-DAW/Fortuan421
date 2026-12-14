@@ -11,7 +11,7 @@ Saturate is a three-band saturation and distortion effect with ten distinct wave
    - **Curve box inside each band:** shows the exact waveshaping curve of that band's chosen **Model** bending in real time as you raise **Drive**, with the model name and drive percentage along the bottom (for example, `Tube 20%`).
 3. **Blend and polish with the rail controls:** Saturate opens with its side rail visible (click the **eye** button on the right edge to collapse or reopen it). Pick a **Model** for each band, balance bands with **Low / Mid / High level**, push **Bias** for asymmetrical even harmonics, soften harsh top end with **Tone**, or dial back **Mix** for parallel warmth.
 
-Tip: Fortuan's single-band **Drive** effect uses the same saturation engine under the hood (with one band instead of three). Every curve keeps full-scale peaks level-matched and keeps saturating smoothly past 0 dBFS instead of suddenly hard-clipping, and built-in **3 Hz DC blockers** keep asymmetrical curves and **Bias** cleanly centred.
+Tip: Fortuan's single-band [Drive](drive.md) effect uses the same saturation engine under the hood (with one band instead of three). Every curve keeps full-scale peaks level-matched and keeps saturating smoothly past 0 dBFS instead of suddenly hard-clipping, and built-in **3 Hz DC blockers** keep asymmetrical curves and **Bias** cleanly centred.
 
 ## Direct picture handles
 You can adjust the two crossovers and all three drive amounts right on the display:
