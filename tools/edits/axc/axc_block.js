@@ -25,7 +25,7 @@
      the loop go to the model as one "Scope:" line in AISYS; local rules get the text unchanged. Rebuilt on aiRender, aiOpen, textarea focus,
      selectTrack and hdrMark (existing calls; no timers or observers).
    - UI.axsMode==='simple': no sub-lines in lists and tiles, the drawer offers commands only. */
-const AXC={on:typeof UI!=='object'||!UI||UI.axcX!==false,tab:null,pal:false,f:'',hi:0,cmds:[],vis:[],sig:'',res:null,t:0,grid:false,dr:false,picks:[],sup:null,pin:new Set(),loopOn:true,song:false,vars:null,xsig:''};
+const AXC={on:typeof UI!=='object'||!UI||UI.axcX!==false,tab:null,pal:false,f:'',hi:0,cmds:[],vis:[],sig:'',res:null,t:0,grid:false,dr:false,picks:[],sup:null,pin:new Set(),loopOn:true,song:false,vars:null,xsig:'',hist:[],eat:false,pushN:0};
 const AXC_G=['Mix','Dynamics','Write','Arrange','Sound'];
 /* known chip text: group and one technical line (numbers checked against the APX, ASG and base rules) */
 function axcKnown(){const nd=typeof APX_DR==='object'?Object.keys(APX_DR).length:0,ns=typeof APX_SD==='object'?Object.keys(APX_SD).length:0;return{
@@ -94,7 +94,7 @@ function axcSync(){const w=document.getElementById('aip'),q=w&&w.querySelector('
   if(AXC.pal){const f=AXC.f;const sc=c=>{const t=c.t.toLowerCase();return t.startsWith(f)?0:t.includes(f)?1:2};V=AXC.cmds.filter(c=>!f||(c.t+' '+c.s+' '+c.g).toLowerCase().includes(f)).map((c,i)=>[c,i]).sort((x,y)=>(f?sc(x[0])-sc(y[0]):0)||x[1]-y[1]).map(x=>x[0]);if(AXC.hi>=V.length)AXC.hi=Math.max(0,V.length-1)}
   else if(AXC.dr){V=AXC.picks;if(AXC.hi>=V.length)AXC.hi=V.length-1}
   else if(AXC.tab)V=AXC.cmds.filter(c=>c.g===AXC.tab);
-  AXC.vis=V;Lh.hidden=!(AXC.pal||AXC.tab||(AXC.dr&&V.length));Lh.classList.toggle('axcDr',AXC.dr);
+  AXC.vis=V;Lh.hidden=!(AXC.pal||AXC.tab||(AXC.dr&&V.length));{const w0=document.getElementById('aip');if(w0)w0.classList.toggle('axcOpen',!Lh.hidden||AXC.grid)}Lh.classList.toggle('axcDr',AXC.dr);
   if(AXC.dr)Lh.innerHTML=V.map((c,i)=>axcRow(c,i,i===AXC.hi,1,1)).join('')+'<div class="axcH">↑↓ choose · Enter '+(AXC.hi>=0?'runs the highlighted row':'sends your text')+' · Tab fills in · Esc close</div>';
   else Lh.innerHTML=V.length?V.map((c,i)=>axcRow(c,i,AXC.pal&&i===AXC.hi,AXC.pal,0)).join('')+(AXC.pal?'<div class="axcH">↑↓ choose · Enter run · Esc close · '+V.length+' of '+AXC.cmds.length+'</div>':'')
     :'<div class="axcH">'+(AXC.pal?'No command matches. Enter sends the text as it is.':'No commands here in this view.')+'</div>';
@@ -172,25 +172,32 @@ function axcWelcome(){if(!AXC.on)return;const x=document.querySelector('#aip .ai
 function axcBars(L){if(!L||!(L.b>L.a))return null;const a=Math.floor(L.a/4+1e-6)+1;return[a,Math.max(a,Math.ceil(L.b/4-1e-6))]}
 function axcByName(txt,T,out,max){const s=' '+String(txt||'').toLowerCase()+' ';for(const t of T.slice().sort((a,b)=>String(b.name).length-String(a.name).length)){if(out.length>=max)return;const n=String(t.name||'').toLowerCase();if(n.length<2||out.includes(t))continue;
     if(new RegExp('[^a-z0-9]'+axcReEsc(n)+'[^a-z0-9]').test(s))out.push(t)}}
+/* track tabs (Ilja 14 Dec 17:18): every track you select opens a tab here and becomes the current one; pressing a tab selects that track in the song */
+function axcSeen(){const T=S.tracks||[],H=AXC.hist;for(let i=H.length-1;i>=0;i--)if(H[i]!=='__m'&&!T.some(t=>t.id===H[i]))H.splice(i,1);
+  const s=selT;if(s==null||(s!=='__m'&&!T.some(t=>t.id===s)))return;if(!H.includes(s)){H.push(s);while(H.length>6){const k=H.findIndex(x=>x!==s);H.splice(k,1)}}}
 function axcCtxList(){const T=(S.tracks||[]).filter(t=>t&&t.id!=null),by=id=>T.find(t=>t.id===id),C=[];for(const id of[...AXC.pin])if(!by(id))AXC.pin.delete(id);
   const add=(t,why)=>{if(!t)return;const o=C.find(x=>x.t===t);if(o){if(!o.w.includes(why))o.w.push(why)}else C.push({t,w:[why]})};
-  const mst=selT==='__m',ms=mst?[]:typeof TSEL!=='undefined'&&TSEL&&TSEL.size>1?T.filter(t=>TSEL.has(t.id)):[by(selT)].filter(Boolean);ms.forEach(t=>add(t,'sel'));
-  for(const id of AXC.pin)add(by(id),'pin');
+  const mst=selT==='__m',ms=mst?[]:typeof TSEL!=='undefined'&&TSEL&&TSEL.size>1?T.filter(t=>TSEL.has(t.id)&&!AXC.hist.includes(t.id)):[];ms.forEach(t=>add(t,'sel'));
+  for(const id of AXC.pin)if(!AXC.hist.includes(id))add(by(id),'pin');
   let clip=null;try{const o=typeof acmPrClip==='function'?acmPrClip():(typeof PR==='object'&&PR.open&&typeof prClip==='function'?prClip():null);if(o&&o.t&&o.c)clip=o}catch(e){}
   const X=[];try{const m=[...(AI.msgs||[])].reverse().find(x=>x.r==='a'&&x.acts&&x.acts.length);if(m)axcByName(m.acts.join(' · '),T,X,3)}catch(e){}
   try{const R=typeof AMX_HOOKS==='object'&&AMX_HOOKS.last?AMX_HOOKS.last():null;if(R){for(const k of(R.masks||[]).slice(0,3))axcByName(k.an+' · '+k.bn,T,X,3);for(const f of R.findings||[])axcByName(f.txt,T,X,3)}}catch(e){}
-  for(const t of X)add(t,X.indexOf(t)>=0&&(AI.msgs||[]).some(m=>m.r==='a'&&m.acts&&m.acts.length&&new RegExp(axcReEsc(String(t.name).toLowerCase())).test(m.acts.join(' ').toLowerCase()))?'edit':'mix');
+  for(const t of X)if(!AXC.hist.includes(t.id))add(t,X.indexOf(t)>=0&&(AI.msgs||[]).some(m=>m.r==='a'&&m.acts&&m.acts.length&&new RegExp(axcReEsc(String(t.name).toLowerCase())).test(m.acts.join(' ').toLowerCase()))?'edit':'mix');
   return{mst,C:C.slice(0,8),clip,bars:axcBars(S.loopRange)}}
-function axcCtxRow(force){const w=document.getElementById('aip');if(!w||!AXC.on||w.hidden||!AI.open)return;const h=w.querySelector(':scope>.aih');if(!h)return;let X=w.querySelector(':scope>.axcX');
+function axcCtxRow(force){const w=document.getElementById('aip');if(!w||!AXC.on||w.hidden||!AI.open)return;axcSeen();AXC.lastSel=selT;const h=w.querySelector(':scope>.aih');if(!h)return;let X=w.querySelector(':scope>.axcX');
   if(!X){X=document.createElement('div');X.className='axcX';X.setAttribute('role','toolbar');X.setAttribute('aria-label','Context');h.after(X)}
   const L=axcCtxList(),tag={sel:'sel',pin:'',edit:'edit',mix:'mix'},tip={sel:'selected',pin:'pinned',edit:'touched by the last edit',mix:'named by the mix check'};
   let html='<button type="button" class="axcC axcCs'+(AXC.song?' on':'')+'" data-axcx="song" aria-expanded="'+AXC.song+'" title="Song status: tempo, tracks, master numbers from the last mix check">Song<em>'+axcEsc((+S.bpm||0).toFixed(S.bpm%1?1:0))+' BPM</em></button>';
-  if(L.mst){let mt='The master: the final output of the song.';try{const R=typeof AMX_HOOKS==='object'&&AMX_HOOKS.last?AMX_HOOKS.last():null,m=R&&(R.master||R.bus);if(m&&isFinite(m.lufs))mt+=' Last mix check: '+(+m.lufs).toFixed(1)+' LUFS, peak '+(+m.peak).toFixed(1)+' dBFS.'}catch(e){}
-    html+='<button type="button" class="axcC pin" data-axcx="mst" aria-pressed="true" title="'+axcEsc(mt)+' It is selected; press to go back to the previous track."><i style="background:#cfd3db"></i>Master<em>sel</em></button>'}
+  {const T=S.tracks||[],multi=typeof TSEL!=='undefined'&&TSEL&&TSEL.size>1;for(const id of AXC.hist){const m=id==='__m',t=m?null:T.find(x=>x.id===id),on=id===selT||(!m&&multi&&TSEL.has(id)),p=!m&&AXC.pin.has(id);
+    let mt='';if(m){mt='The master: the final output of the song.';try{const R=typeof AMX_HOOKS==='object'&&AMX_HOOKS.last?AMX_HOOKS.last():null,q=R&&(R.master||R.bus);if(q&&isFinite(q.lufs))mt+=' Last mix check: '+(+q.lufs).toFixed(1)+' LUFS, peak '+(+q.peak).toFixed(1)+' dBFS.'}catch(e){}}
+    const nm=m?'Master':t.name;html+='<button type="button" role="tab" class="axcC axcTb'+(on?' act':'')+(p?' pin':'')+'" data-axcx="tab" data-id="'+axcEsc(String(id))+'" aria-selected="'+on+'" title="'+axcEsc(m?mt:nm)+(on?' The current track.':' Press to go to this track.')+(m?'':' Shift-press to keep it in scope for the assistant.')+'"><i style="background:'+(m?'#cfd3db':axcEsc(t.color||'#555'))+'"></i>'+axcEsc(nm)+(p?'<em>scope</em>':'')+'<b data-axcxc="'+axcEsc(String(id))+'" title="Close this tab" aria-label="Close">×</b></button>'}}
   for(const c of L.C){const p=AXC.pin.has(c.t.id),w0=c.w.find(x=>x!=='pin');html+='<button type="button" class="axcC'+(p?' pin':'')+'" data-axcx="t" data-id="'+axcEsc(String(c.t.id))+'" aria-pressed="'+p+'" title="'+axcEsc(c.t.name)+': '+c.w.map(x=>tip[x]).join(', ')+'. '+(p?'Pinned as context; press to unpin.':'Press to pin it as context (it also selects it).')+'"><i style="background:'+axcEsc(c.t.color||'#555')+'"></i>'+axcEsc(c.t.name)+(w0&&tag[w0]?'<em>'+tag[w0]+'</em>':'')+'</button>'}
   if(L.bars)html+='<button type="button" class="axcC'+(AXC.loopOn?' pin':'')+'" data-axcx="loop" aria-pressed="'+AXC.loopOn+'" title="Loop range. '+(AXC.loopOn?'In scope for the model; press to leave it out.':'Press to put it in scope.')+'">Bars '+L.bars[0]+'–'+L.bars[1]+'</button>';
   if(L.clip)html+='<button type="button" class="axcC" data-axcx="clip" data-id="'+axcEsc(String(L.clip.t.id))+'" title="Open in the piano roll: '+axcEsc(L.clip.c.name||L.clip.t.name)+'. Press to pin its track.">Clip<em>'+axcEsc(L.clip.c.name||L.clip.t.name)+'</em></button>';
   if(!force&&html===AXC.xsig&&X.isConnected)return;AXC.xsig=html;X.innerHTML=html;if(AXC.song)axcSongPop(true)}
+function axcGo(id,shift){if(id==='__m'){if(selT!=='__m')try{selMaster()}catch(e){}axcCtxRow(true);return}
+  const t=(S.tracks||[]).find(x=>String(x.id)===String(id));if(!t)return;if(shift){axcPin(t.id);return}
+  try{selectTrack(t.id)}catch(e){}axcCtxRow(true)}
 function axcPin(id,on){const T=S.tracks||[],t=T.find(x=>String(x.id)===String(id));if(!t)return;const has=AXC.pin.has(t.id);if(on===undefined)on=!has;
   if(on){AXC.pin.add(t.id);try{if(typeof selectTrack==='function')selectTrack(t.id)}catch(e){}
     if(AXC.pin.size>1&&typeof TSEL!=='undefined'){TSEL.clear();for(const x of AXC.pin)TSEL.add(x);try{hdrMark()}catch(e){}}}
@@ -203,7 +210,8 @@ function axcSongPop(on){const w=document.getElementById('aip');if(!w)return;let 
   const X=w.querySelector(':scope>.axcX');P.style.top=(X?X.offsetTop+X.offsetHeight+4:48)+'px';P.innerHTML=axcCard()}
 function axcDress(){const w=document.getElementById('aip');if(!w||!AXC.on)return;const ta=w.querySelector('textarea');if(ta){ta.placeholder='Ask, or type / for commands';ta.setAttribute('aria-label','Message axolotl; type / for commands, @ for tracks')}
   if(w.dataset.axcOn)return;w.dataset.axcOn='1';
-  w.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-axc],[data-axct],[data-axcab],[data-axcte],[data-axcq],[data-axcg],[data-axcgx],[data-axcx]');
+  w.addEventListener('click',e=>{const xc=e.target.closest&&e.target.closest('#aip [data-axcxc]');if(xc){e.preventDefault();e.stopPropagation();const i=AXC.hist.indexOf(xc.dataset.axcxc==='__m'?'__m':AXC.hist.find(x=>String(x)===xc.dataset.axcxc));if(i>=0)AXC.hist.splice(i,1);axcCtxRow(true);return}
+  const t=e.target.closest&&e.target.closest('[data-axc],[data-axct],[data-axcab],[data-axcte],[data-axcq],[data-axcg],[data-axcgx],[data-axcx]');
     if(AXC.song&&!(e.target.closest&&e.target.closest('.axcSp,[data-axcx="song"]')))axcSongPop(false);
     if(!t||!w.contains(t))return;e.preventDefault();e.stopPropagation();
     const q=w.querySelector('.aiq'),d=t.dataset;
@@ -216,6 +224,7 @@ function axcDress(){const w=document.getElementById('aip');if(!w||!AXC.on)return
     else if(d.axcq!=null){axcSongPop(false);axcSend(d.axcq)}
     else if(d.axcx==='song')axcSongPop(!AXC.song);
     else if(d.axcx==='mst'){try{selMaster()}catch(e){}}
+    else if(d.axcx==='tab')axcGo(d.id,e.shiftKey);
     else if(d.axcx==='t'||d.axcx==='clip')axcPin(d.id,d.axcx==='clip'?true:undefined);
     else if(d.axcx==='loop'){AXC.loopOn=!AXC.loopOn;axcCtxRow(true)}});
   /* capture: runs before the textarea's own Enter-to-send handler; only while something of ours is open */
@@ -235,10 +244,31 @@ function axcBtn(){if(!AXC.on)return;const b=document.getElementById('bAI');if(b)
 if(typeof aisChips==='function'){const _c=aisChips;aisChips=function(){const r=_c.apply(this,arguments);try{axcSync()}catch(e){}return r}}
 {const _o=aiOpen;aiOpen=function(){const r=_o.apply(this,arguments);try{axcDress();axcSync();axcBtn();axcCtxRow()}catch(e){}return r}}
 {const _r=aiRender;aiRender=function(){const r=_r.apply(this,arguments);try{axcDress();const ta=axcTa();if(AXC.dr&&ta&&!ta.value){AXC.dr=false;AXC.picks=[];AXC.sup=null}axcSync();axcWelcome();axcCtxRow()}catch(e){}return r}}
+/* clicks on the chat while a command list is open only close the list (Ilja 14 Dec 17:16: a click just above the open
+   Mix list ran a report card's button such as "Fix gain staging"); window capture runs before every chat handler */
+function axcIsOpen(){return!!(AXC.tab||AXC.pal||(AXC.dr&&AXC.vis.length)||AXC.grid)}
+function axcClose(){const ta=axcTa();if(AXC.pal&&ta&&/^\//.test(ta.value)){ta.value='';ta.style.height=''}if(AXC.dr&&ta)AXC.sup=ta.value;AXC.pal=false;AXC.tab=null;AXC.f='';AXC.dr=false;AXC.picks=[];AXC.grid=false;axcSync()}
+function axcEatAt(e){const t=e.target;return AXC.on&&t&&t.closest&&!!t.closest('#aip .aim')}
+window.addEventListener('pointerdown',e=>{AXC.eat=false;if(!axcIsOpen()||!axcEatAt(e))return;AXC.eat=true;e.preventDefault();e.stopPropagation();axcClose()},true);
+window.addEventListener('mousedown',e=>{if(AXC.eat){e.preventDefault();e.stopPropagation()}},true);
+window.addEventListener('click',e=>{if(!AXC.eat)return;AXC.eat=false;e.preventDefault();e.stopPropagation()},true);
+/* Undo on a message takes back exactly that message's edits (Ilja 14 Dec 17:16: undo sometimes did nothing): each answer
+   remembers the first undo snapshot its edits pushed; Undo steps back past it, together with any later step on top of it
+   (slider moves, A/B, later answers, which are marked undone too). The old one-step undo stays for older messages. */
+if(typeof pushUndo==='function'){const _p=pushUndo;pushUndo=function(){const r=_p.apply(this,arguments);AXC.pushN++;return r}}
+if(typeof aiSend==='function'){const _s=aiSend;aiSend=async function(){const n0=AXC.pushN,m0=(AI.msgs||[]).length;let r;try{r=await _s.apply(this,arguments)}finally{try{const k=AXC.pushN-n0;
+  if(k>0){const ref=UNDO[Math.max(0,UNDO.length-k)];for(let i=m0;i<AI.msgs.length;i++){const m=AI.msgs[i];if(m&&m.r==='a'&&!m.uref)m.uref=ref}}}catch(e){}}return r}}
+window.addEventListener('click',e=>{const u=e.target&&e.target.closest&&e.target.closest('#aip [data-aiundo]');if(!u||!AXC.on)return;const m=AI.msgs[+u.dataset.aiundo];if(!m||!m.uref)return;
+  e.preventDefault();e.stopPropagation();if(AI.busy)return;
+  if(!UNDO.includes(m.uref)){m.acts=[];m.t=(m.t||'')+' (already undone)';aiRender();return}
+  while(UNDO.length&&UNDO.includes(m.uref))undo();
+  for(const x of AI.msgs)if(x&&x.r==='a'&&x.uref&&!UNDO.includes(x.uref)&&x.acts&&x.acts.length){const o=x!==m;x.acts=[];x.t=(x.t||'')+(o?' (undone with an earlier answer)':' (undone)');if(x.card){x.card.g=0;x.card.hist=[];x.card.cur=1;x.card.amt=1}}
+  aiRender()},true);
 /* the selection changes the cards: the existing selectTrack and hdrMark calls (no observers) */
 if(typeof selectTrack==='function'){const _f=selectTrack;selectTrack=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
 if(typeof selMaster==='function'){const _f=selMaster;selMaster=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
 if(typeof renderHeaders==='function'){const _f=renderHeaders;renderHeaders=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
+if(typeof renderFx==='function'){const _f=renderFx;renderFx=function(){const r=_f.apply(this,arguments);try{if(AI.open&&selT!==AXC.lastSel)axcCtxRow()}catch(e){}return r}}
 if(typeof hdrMark==='function'){const _f=hdrMark;hdrMark=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
 /* persona: an engineer talking to an engineer */
 {const _s=AISYS;AISYS=function(){let t=_s.apply(this,arguments);if(!AXC.on)return t;
@@ -274,6 +304,8 @@ if(typeof hdrMark==='function'){const _f=hdrMark;hdrMark=function(){const r=_f.a
   '#aip .axcX button,#aip .axcG button,#aip .axcSp button{font:inherit;text-transform:none;letter-spacing:0;min-width:0}'+
   '#aip .axcX .axcC{flex:none;max-width:100%;height:24px;min-height:24px;margin:0;padding:0 8px;border-radius:7px;background:#1c1f28;border:1px solid rgba(255,255,255,.1);color:#e4e7ef;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}'+
   '#aip .axcX .axcC:hover{background:#252a37}#aip .axcX .axcC i{flex:none;width:7px;height:7px;border-radius:2px}#aip .axcX .axcC em{font-style:normal;color:#8a90a0;overflow:hidden;text-overflow:ellipsis}#aip .axcX .axcC.pin{border-color:#4cc9f0;background:#16232c}#aip .axcX .axcCs.on{border-color:#4cc9f0;background:#252a37}'+
+  '#aip .axcX .axcTb{max-width:150px;padding-right:4px}#aip .axcX .axcTb.pin{border-style:dashed}#aip .axcX .axcTb.act{background:#1d3140;border-color:#4cc9f0;color:#fff}#aip .axcX .axcTb b{flex:none;width:14px;height:14px;line-height:13px;text-align:center;border-radius:4px;color:#8a90a0;font-weight:400;opacity:0}#aip .axcX .axcTb:hover b,#aip .axcX .axcTb.act b{opacity:1}#aip .axcX .axcTb b:hover{background:#3a4152;color:#fff}'+
+  '#aip.axcOpen .aim{opacity:.45}'+
   '#aip>.axcSp{position:absolute;left:12px;right:12px;z-index:6;max-height:calc(100% - 150px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:#171a22;border:1px solid rgba(76,201,240,.45);border-radius:10px}#aip>.axcSp .axcS{margin:0;border:0}'+
   '#aip>.axcG{display:none}#aip.axcGo>.aim{display:none}#aip.axcGo>.axcG{display:block;position:relative;z-index:1;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:0 12px 8px;background:#101116}'+
   '#aip .axcG .axcGt{font-size:10.5px;letter-spacing:.12em;color:#6f7482;margin:10px 2px 5px}#aip .axcG .axcGr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}'+

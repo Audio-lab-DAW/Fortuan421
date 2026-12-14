@@ -17,3 +17,4 @@
   `axcScope()` adds "Scope: tracks …; bars …." to AISYS. Refresh: aiRender, aiOpen, textarea focus, selectTrack, hdrMark.
 - Simple mode (`UI.axsMode==='simple'`, class `axcSim`): no sub-lines in lists and tiles; drawer offers commands only.
 - Ideas for later: slash commands with values (/gain -18), mix to-do list, report cards with A/B, drag a card into the text.
+- AXC 4 (14 Dec 17:16/17:18): track tabs (AXC.hist, max 6, master '__m'; selection opens + marks current; press = selectTrack/selMaster, Shift = scope pin, × closes; renderFx hook catches direct selT changes). Clicks on .aim while a list/grid is open only close it (window capture; .aim dims via #aip.axcOpen). Undo per answer: m.uref = first undo snapshot of the answer (pushUndo counter), Undo steps back past it and marks later answers undone. Test tools/ui-tests/taskAXC4.py.
