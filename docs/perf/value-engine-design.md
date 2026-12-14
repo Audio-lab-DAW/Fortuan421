@@ -256,3 +256,7 @@ Ilja (14 Dec 05:14): Fortuan will probably move to a fully native C++ app eventu
 - `tools/native-lab/ve_same_check.py` replaces the missing `fs_fractals_same_check.py`: the Fractals demo as the page exports it (`ve_page.py`; audio-clip tracks left out), a track's volume, pan and the master gain set through three paths (value written in the project = the reference, an `auto` lane given with the export, a live `params` command before the export). Baseline: `auto` nulls exactly; `params` does not reach an export (they act on the playing graph). VE3 adds the `pv` rows and VE7 the `pgraph` rows; both must show `worst <= 1e-6`.
 - `tools/native-lab/ve_latency_probe.py`: command to value in the sound on a playing song, engine side, per target (about 2.6 ms, one quantum, on the cloud's null device). The page's own wait (the 25 ms `nbKnobs` check, up to 200 ms for sources it cannot see) comes on top today; VE4 removes it.
 - Both run in `ci_local.sh`; they fail only for harness faults, never for the old paths' differences.
+
+## VE5 status (14 Dec 2026, built)
+
+- Block `task VE5` (tools/edits/ve5/), switch `UI.veEvt===true` (default off). Recording, Touch/Latch, automation override, macro learn/follow, the "last moved" stamps and MIDI learn's wheel target follow VE1's set/touch events; `pmScan`'s value loop is a counted cross-check (`veStat().ve5.miss`) that keeps the old work only for writers that go round the registry. Notes: docs/perf/value-engine-ve5.md.
