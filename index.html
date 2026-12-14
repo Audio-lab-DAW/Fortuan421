@@ -9229,7 +9229,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.383',BUILD='14 December 2026';
+const VERSION='1.384',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -13093,9 +13093,9 @@ const MMH={l:-90,r:-90,hl:-90,hr:-90,t:0};function miniMeter(){const cv=document
   const live=ctx&&typeof anL!=='undefined'&&anL&&(play.on||LIVE.size>0||ctx.currentTime-LHIT<3);const db=v=>v>1e-6?20*Math.log10(v):-90;const L=live?db(peakOf(anL)):-90,R=live?db(peakOf(anR)):-90;
   MMH.l=L;MMH.r=R;{const hd=mtrHold();if(L>=MMH.hl||now-(MMH.tl||0)>hd){MMH.hl=L;MMH.tl=now}if(R>=MMH.hr||now-(MMH.tr||0)>hd){MMH.hr=R;MMH.tr=now}}{/* silent and already drawn empty: don't repaint (it sits inside the glass top bar) */const idle=MMH.l<=-89&&MMH.r<=-89&&MMH.hl<=-89&&MMH.hr<=-89;if(idle&&MMH.z)return;MMH.z=idle}const{g,w,h}=fit(cv);g.clearRect(0,0,w,h);const bw=(w-1)/2;
   for(const[k,v,hv] of[[0,MMH.l,MMH.hl],[1,MMH.r,MMH.hr]]){const x=k*(bw+1),f=clamp((v+48)/48,0,1),fh=clamp((hv+48)/48,0,1);g.fillStyle='#1b1e26';g.fillRect(x,0,bw,h);g.fillStyle=mcolAt(v);g.fillRect(x,h-f*h,bw,f*h);if(hv>-47){g.fillStyle=hv>=-.1?'#ff1d6e':'rgba(240,244,250,.85)';g.fillRect(x,h-fh*h,bw,1)}}}
-function lmPaint(){const T=lmTarget(),b=$('#lufsB');{const e=document.getElementById('mxLu');if(e){const s=LM.S;e.textContent=s>-69?s.toFixed(1):'–'}}if(b){const s=LM.S,d=s-T[2];b.querySelector('span').textContent=(s>-69?s.toFixed(1):'–')+' LUFS';b.classList.toggle('ok',s>-69&&Math.abs(d)<=1);b.classList.toggle('hot',s>-69&&d>1&&d<=3);b.classList.toggle('over',s>-69&&d>3);
+function lmPaint(){const T=lmTarget(),b=$('#lufsB');{const e=document.getElementById('mxLu');if(e){const s=LM.S;ltTx(e,s>-69?s.toFixed(1):'–')}}if(b){const s=LM.S,d=s-T[2];ltTx(b.querySelector('span'),(s>-69?s.toFixed(1):'–')+' LUFS');/* task MTC */b.classList.toggle('ok',s>-69&&Math.abs(d)<=1);b.classList.toggle('hot',s>-69&&d>1&&d<=3);b.classList.toggle('over',s>-69&&d>3);
     {const cv=b.querySelector('.lfgr');if(cv&&(typeof ltOP==='function'?ltOP(cv):cv.offsetParent))inlTop(cv)}/* IN-L: L2 */
-    const pos=v=>clamp((v+40)/40,0,1)*100;b.querySelector('.lfbar i').style.width=pos(s)+'%';b.querySelector('.lfbar b').style.left='calc('+pos(T[2])+'% - 1px)';b.title=`Master loudness: ${lf(s)} LUFS short-term, ${lf(LM.I)} integrated. Target ${T[2]} LUFS (${T[1]}). Click for details.`}
+    const pos=v=>clamp((v+40)/40,0,1)*100;b.querySelector('.lfbar i').style.width=pos(s)+'%';b.querySelector('.lfbar b').style.left='calc('+pos(T[2])+'% - 1px)';mtcTitle(b,`Master loudness: ${lf(s)} LUFS short-term, ${lf(LM.I)} integrated. Target ${T[2]} LUFS (${T[1]}). Click for details.`)}
   if(!LMP)return;$('#lmS').textContent=lf(LM.S);$('#lmI').textContent=lf(LM.I);$('#lmP').textContent=LM.tpMax>-89?LM.tpMax.toFixed(1):'–';$('#lmP').style.color=LM.tpMax>T[3]?'#ff8a8a':'';
   const di=LM.I>-69?LM.I-T[2]:null;$('#lmMsg').innerHTML=di==null?'Play the song to measure. Integrated loudness is the number streaming services compare with their target.':Math.abs(di)<=1?`<b>On target.</b> The whole song so far measures ${LM.I.toFixed(1)} LUFS, within 1 dB of ${T[2]}.`:di>0?`<b>${di.toFixed(1)} dB louder</b> than ${T[2]} LUFS. ${T[1]} will turn it down by about that much, so extra limiting buys nothing there.`:`<b>${(-di).toFixed(1)} dB quieter</b> than ${T[2]} LUFS. Raise the level before the limiter, or accept that it plays quieter.`;
   inlPop()}/* IN-L: L2, the loudness history (also redrawn 10 times a second while the pop-up is open) */
@@ -69350,6 +69350,33 @@ aoHost=function(){const HA=AOS.ha;if(!HA||!HA.set)return;const keep=aoPlaying()|
   return BGR.v=Math.round((now-BGR.base)/vs)%k===0}}
 window.BGR_HOOKS={frames:()=>AO.pcu.fr||0,play:(on,loop)=>{try{if(loop){S.loop=true;S.loopRange={a:0,b:16}}if(on){ensureCtx();if(!play.on)start()}else if(play.on)stop()}catch(e){console.warn('task BGR',e)}return!!play.on},st:BGR,behind:bgrBehind,visible:bgrVisible,ctl:bgrCtlDev,info:()=>({playing:aoPlaying(),lv:AOS.lv,why:AOS.why,fg:AOS.fg,behind:BGR.on,gate:AO.gate,aolv:AO.lv,vis:document.visibilityState,focus:document.hasFocus(),host:AOS.host?{...AOS.host}:null})};
 /* ===== end task BGR ===== */
+/* ===== task MTC (Ilja, 14 Dec 2026, benchmark B1 v1.371, fixes 5 to 11: main-thread cost at Heavy) =====
+   Same look and behaviour, less work on the page's main thread. UI.mtc=false switches all of it off, UI.mtc<Part>=false one part. */
+window.MTC={on:k=>{try{return UI.mtc!==false&&UI['mtc'+k]!==false}catch(e){return true}},
+ /* mutation records whose attributes end where they started (written again with the same value, or set and put back in one go) */
+ same(ms){const first=new Map();for(const m of ms){const k=m.target;let o=first.get(k);if(!o)first.set(k,o=new Map());if(!o.has(m.attributeName))o.set(m.attributeName,m.oldValue)}
+  for(const[el,o]of first)for(const[a,v]of o)if(v!==el.getAttribute(a))return false;return true},
+ /* fix 8: one string of everything a light room's lights are made from (lamps, controls in relief, rows: element, class, colour, place to 0.01 px) */
+ lsig(ep,k,dpr,sx,sy,Ls,ALL,RW){const f=v=>Math.round(v*100),c=e=>typeof e.className==='string'?e.className:'';let s=ep+'|'+k+'|'+dpr+'|'+sx+'|'+sy+'|';
+  for(const b of Ls)s+=MTC.id(b.el)+' '+c(b.el)+' '+b.col+b.pow+','+f(b.x)+','+f(b.y)+','+f(b.w)+','+f(b.h)+';';s+='#';
+  for(const b of ALL)s+=MTC.id(b.el)+' '+c(b.el)+','+f(b.x)+','+f(b.y)+','+f(b.w)+','+f(b.h)+','+(b.H==null?'':b.H)+';';s+='#';
+  for(const b of RW)s+=MTC.id(b.el)+','+f(b.x)+','+f(b.y)+','+f(b.w)+','+f(b.h)+';';return s},
+ id(el){let v=MTC.ids.get(el);if(!v)MTC.ids.set(el,v=++MTC.idn);return v},ids:new WeakMap(),idn:0};
+/* fix 6 (Mixer open): the Mixer's shared picture canvas measured every picture after each of the 6 fits of an opening (about 90 ms each at Heavy);
+   now it is measured once, in the next frame's read phase, or right before the first picture is drawn, whichever comes first */
+{const _g=mxcGeo,M={p:0};const flush=()=>{if(M.p){M.p=0;_g()}};
+ mxcGeo=function(){if(!MTC.on('Mxc'))return _g.apply(this,arguments);if(!M.p){M.p=1;(window.pcuPre||requestAnimationFrame)(flush)}};
+ const _G=mxcG;mxcG=function(){flush();return _G.apply(this,arguments)};const _S=mxcSse;mxcSse=function(){flush();return _S.apply(this,arguments)};
+ const _p=pm3Rest;pm3Rest=function(){if(M.p)return false;return _p.apply(this,arguments)};const _q=ltMxQuiet;ltMxQuiet=function(){if(M.p)return false;return _q.apply(this,arguments)};
+ MTC.mxcFlush=flush}
+function mtcTitle(el,t){if(el.title!==t)el.title=t}
+/* Ilja (14 Dec 02:33, "smooth, or remove it completely ... one or the other"): the slow glow drift inside lit device buttons is removed; the
+   buttons keep their lit glass look, standing still (the look they already had under reduced motion). Smooth would mean the compositor
+   redrawing the screen at every refresh (240 a second) in the graphics process, which is already the limit at Light and Normal; held and
+   stepped by hand (as since 8 Dec) every step was a full layer list rebuild on the page, 30 a second while playing. UI.mtcGlow=false = back. */
+{const st=document.createElement('style');st.id='mtcGlowCss';st.textContent=['.seg','.abt','.etm','.ndtb','.eqty'].map(g=>'html:not(.mtcGlow) .dev '+g+'>button::after').join(',')+'{animation:none!important;will-change:auto!important}';document.head.appendChild(st);
+ const sync=()=>{try{document.documentElement.classList.toggle('mtcGlow',UI.mtcGlow===false)}catch(e){}};sync();MTC.glow=sync}
+/* ===== end task MTC ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
@@ -69738,6 +69765,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    const R0=loc(r0);let near=false;
     for(const L of Ls){const dx=Math.max(L.x-(R0.x+R0.w),R0.x-(L.x+L.w),0),dy=Math.max(L.y-(R0.y+R0.h),R0.y-(L.y+L.h),0);if(Math.hypot(dx,dy)<REACH){near=true;break}}
     R0.el=el;ALL.push(R0);if(near){R0.H=room.quiet&&el.closest(room.quiet)?0:lspHeight(el);C.push(R0)}/* task QLT 4: a room's quiet part takes no light (height 0: no band, no shadow) but stays cut out of the grain and the light pools */}
+   /* task MTC (fix 8): every input of this room's lights, measured above; the same as last time = the lights already there are right (a click, a key and the second pass half a second later relit every room from scratch, about 300 ms at Heavy in the cloud for one click) */let mtcS=null;if(window.MTC&&MTC.on('Lsig')&&!room.flatDirty)mtcS=MTC.lsig(epoch,k,DPR,sx,sy,Ls,ALL,RW);if(mtcS&&mtcS===room.mtcS&&lay&&lay.isConnected&&lay.parentElement===fx&&room.lay===lay)return;room.mtcS=null;room.mtcN=mtcS;
    /* the pool of each lamp: wide lamps spread and soften, small ones stay tight; the lamp itself is cut out */
    /* task LSP 6: light shows only where it lands. Every control (and the lamp's whole group) is cut out of the pool, largest first, never two holes over each other */
    let BIG=null;const lspBody=grp=>{if(!grp||!grp.matches(GRP+',.cb'))return null;if(bodies.has(grp))return bodies.get(grp);let e=framed(grp)?grp:null;const r=grp.getBoundingClientRect();
@@ -69863,7 +69891,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   if(RW.length){const B=new Map();for(const s of out){const m=/ data-a="(-?\d+),/.exec(s),r=RW[rowAt(m?+m[1]:0)].el;let l=B.get(r);if(!l)B.set(r,l=[]);l.push(s)}
    const hv=new Map();for(const n of [...lay.children]){if(n._row&&n._row.isConnected&&B.has(n._row)&&!hv.has(n._row))hv.set(n._row,n);else n.remove()}
    for(const [el,list] of B){let c=hv.get(el);if(!c){c=document.createElement('i');c.className='lspW';c._row=el;lay.appendChild(c)}sync(c,list)}}
-  else sync(lay,out);
+  else sync(lay,out);room.mtcS=room.mtcN;/* task MTC */
   if(fresh.length){
    /* task PR3 (8 Dec, 0.914 trace): while zooming or scrolling every pass moved the lights, and each moved light counted as new and faded in
       again: 1,233 fade animations in 4 s, each one a layer made and thrown away (the "100 to 190 animations" of the reports). A light fades in
@@ -69918,8 +69946,8 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    r.c.style.translate=dy?'0 '+dy.toFixed(2)+'px':'';r.c.style.clipPath=cut>.5?'polygon(-9999px -9999px,9999px -9999px,9999px '+bot+',-9999px '+bot+')':''}}
  function lspStart(){
   /* a new look repaints the buttons: read their colours again; a click or a key may have lit something anywhere */
-  new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
-  new MutationObserver(()=>{epoch++;lspDirty()}).observe(document.body,{attributes:true,attributeFilter:['class','style','data-theme']});
+  new MutationObserver(ms=>{/* task MTC: a class or style written again with the same value is no new look (the envelope click rewrote the body class: every room relit with all colours read again) */if(window.MTC&&MTC.on('Lsp')&&MTC.same(ms))return;epoch++;lspDirty()}).observe(document.documentElement,{attributes:true,attributeOldValue:true,attributeFilter:['class','style','data-theme']});
+  new MutationObserver(ms=>{/* task MTC: a class or style written again with the same value is no new look (the envelope click rewrote the body class: every room relit with all colours read again) */if(window.MTC&&MTC.on('Lsp')&&MTC.same(ms))return;epoch++;lspDirty()}).observe(document.body,{attributes:true,attributeOldValue:true,attributeFilter:['class','style','data-theme']});
   addEventListener('pointerup',lspSoon,{passive:true,capture:true});addEventListener('keyup',lspSoon,{passive:true,capture:true});
   try{lspSun()}catch(e){console.error('light engine (LSP), sun',e)}
   {const hd=document.getElementById('hdrin');if(hd)new MutationObserver(ms=>{for(const m of ms)if(m.target===hd||m.target.parentElement===hd){lspUvTick();return}}).observe(hd,{subtree:true,attributes:true,attributeFilter:['style','class']})}
