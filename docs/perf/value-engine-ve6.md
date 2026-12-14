@@ -5,9 +5,11 @@ the main script's closing brace), edit script `ve6_edit.py`, test `ve6_test.py` 
 Mackie, Launchpad, OSC and generic-feedback painters are still their lanes' code: VE6 moves only the trigger (when they run).
 
 ## Switch
-- `UI.veCtl=true`: the tick, maps on pids and touch gestures. **Off by default.** Off = every old timer and path as before; the wrappers only count.
+- The tick, maps on pids and touch gestures are **on by default** since v1.429 (Ilja, 14 Dec: "fully integrated, no half-baked stuff"), after
+  `ve6_test.py` showed the tick doing the old timers' work on the light and heavy songs (feedback values equal, poll cross-check finding only
+  the deliberate direct write). `UI.veCtl=false` is the emergency fallback only: every old timer and path as before; the wrappers only count.
 
-## The tick
+## The tick (on by default)
 One `setTimeout` chain at 33 ms (at most 30 runs a second). A trigger sets a flag; the tick runs each flagged painter once, then the generic
 feedback queue. It re-arms while something is flagged, and all the time while playing with mapped feedback (controllers never sleep while
 playing). Stopped and untouched it stops. Not the frame batch: frames stop behind or minimised, controllers must not.

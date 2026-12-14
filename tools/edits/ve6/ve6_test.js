@@ -29,7 +29,7 @@ async()=>{const out={};const sl=ms=>new Promise(r=>setTimeout(r,ms));const fr=()
    await sl(120);t0=performance.now();E.set(E.spec.v(.25));await sl(120);const c=cc(21,t0);r.evN=c.length;r.evVal=c.length?c[c.length-1].b[2]:-1;
    // d: idle stops the tick
    await sl(250);const s=veStat().ve6;r.running=s.running;r.s=s;return r};
- out.off=await phase(false);
+ out.dflt=veTkOn();out.off=await phase(false);
  out.on=await phase(true);
  // the panel shown and gone again: the mapping keeps working
  UI.veCtl=true;selT=t2.id;renderHeaders();renderFx();await sl(500);out.shownNow=CT.has(target);{const v0=pv();ctlMove(m2,10);out.movedShown=Math.abs(pv()-v0)>1e-3}
@@ -48,5 +48,5 @@ async()=>{const out={};const sl=ms=>new Promise(r=>setTimeout(r,ms));const fr=()
  out.play={};try{veStat(true);await start();await sl(400);const s0=veStat().ve6;out.play.running=s0.running;out.play.ticks=s0.ticks;
    const t0=performance.now();t.vol=t.vol>.5?.3:.7;await sl(300);const s1=veStat().ve6;out.play.miss=s1.pollMiss;out.play.ticks2=s1.ticks;out.play.fb=cc(20,t0).length;stop();await sl(200)}catch(e){out.play.err=String(e).slice(0,160)}
  await sl(300);out.end=veStat().ve6;out.endRunning=out.end.running;
- ctlG().maps=ctlG().maps.filter(m=>m!==m1&&m!==m2);ctlDirty();CTL.devs.delete(d.id);UI.veCtl=false;
+ ctlG().maps=ctlG().maps.filter(m=>m!==m1&&m!==m2);ctlDirty();CTL.devs.delete(d.id);delete UI.veCtl;
  return out}

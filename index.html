@@ -9235,7 +9235,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.428',BUILD='14 December 2026';
+const VERSION='1.429',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71330,7 +71330,8 @@ AAPT.set=function(k,v){if(VE5.scan){ve5Miss(k);VE5.n.sStamp++}return Map.prototy
              panel of another track, panel closed) still moves its parameter (through VE_HOOKS.set) and still sends its value back.
              A parameter set anywhere (VE1's 'set' event: automation, modulators, presets, other controllers) queues the feedback of its mappings.
    TOUCH     Push 1 encoder touch (notes 0 to 7, and the volume knob) and Mackie / HUI fader touch call VE_HOOKS.touch: real gesture begin and end.
-   SWITCH    UI.veCtl===true, OFF by default. Off = every old timer and path as before (the wrappers only count).
+   SWITCH    ON by default (Ilja, 14 Dec: fully integrated, nothing half-baked; cross-checked by tools/edits/ve6/ve6_test.py). UI.veCtl=false is the
+             emergency fallback only: every old timer and path as before (the wrappers only count).
    COUNTERS  veStat().ve6: triggers by painter (trig) and runs (run), the old timers that would have been armed (old), ticks, idle stops, the
              latency from the first trigger to the run (latMax, ms), feedback queued by set events (evFb), moves and feedback through the pid
              (pidMove, pidFb), touches, and the cross-check pollMiss: a mapped value that changed without a set event or a repaint queuing it
@@ -71338,7 +71339,7 @@ AAPT.set=function(k,v){if(VE5.scan){ve5Miss(k);VE5.n.sStamp++}return Map.prototy
 const VETK={T:0,t0:0,pk:0,f:{p1:0,mc:0,lp:0,osc:0,poll:0},idx:null,byPid:new Map(),tch:new Map(),ms:33,stale:30000,missIds:[],
   n:{ticks:0,stops:0,latMax:0,lat:0,evFb:0,pidFill:0,pidMove:0,pidFb:0,pollMiss:0,polls:0,touch:0,untouch:0,stale:0,err:0},
   trig:{p1:0,mc:0,lp:0,osc:0,fb:0,poll:0},run:{p1:0,mc:0,lp:0,osc:0,fb:0,poll:0},old:{p1:0,mc:0,lp:0,osc:0,fb:0,poll:0}};
-function veTkOn(){try{return UI.veCtl===true}catch(e){return false}}
+function veTkOn(){try{return UI.veCtl!==false}catch(e){return false}}
 function veTkArm(){if(!VETK.t0)VETK.t0=performance.now();if(VETK.T)return;VETK.T=setTimeout(veTkRun,VETK.ms)}
 function veTkFlag(k){VETK.trig[k]++;VETK.f[k]=1;veTkArm()}
 /* the one tick: each flagged painter once, then the feedback queue; re-arms only while there is work or the song plays with mapped feedback */

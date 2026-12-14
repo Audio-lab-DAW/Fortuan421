@@ -28,6 +28,7 @@ def ok(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond: bad.append(name)
 f, n = o['off'], o['on']
+ok('the tick is on by default', o['dflt'])
 ok('setup: effect knob mapped while its panel is not shown (%s)' % o['pid'], not o['shown'] and o['fbn'] >= 2)
 ok('off: feedback by the old timer (%d messages, old fb timers %d)' % (f['fbN'], f['s']['old']['fb']), f['fbN'] >= 1 and f['s']['old']['fb'] >= 1 and f['s']['ticks'] == 0)
 ok('off: a mapped knob without its control does nothing', not f['moved'] and f['evN'] == 0)
