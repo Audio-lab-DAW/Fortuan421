@@ -50,7 +50,7 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
     const where = await app.evaluate(({ app }) => ({ userData: app.getPath('userData'), appData: app.getPath('appData'), name: app.getName(), packaged: app.isPackaged, resources: process.resourcesPath }));
     check(av && av.engine && av.bridge && av.feeder, (PACKAGED ? 'packaged app' : 'repo layout') + ": 'al:native-available' says engine, bridge and feeder", { av, name: where.name, packaged: where.packaged });
     // task RN (5 Dec 2026): the app 'Fortuan 4:2:1 Alpha' has its own folder (a copy of '<appData>/AudioLab Studio' on its first start); any other name keeps the old one
-    const rnF = /fortuan 4[-:]2[-:]1 alpha/i.test(String(where.name || '')) ? 'Fortuan 4-2-1 Alpha' : 'AudioLab Studio';
+    const rnF = /^fortuan( 4[-:]2[-:]1 alpha)?$/i.test(String(where.name || '').trim())   /* 14 Dec 2026: the shown name is just 'Fortuan' (desktop/rn-rename.js) */ ? 'Fortuan 4-2-1 Alpha' : 'AudioLab Studio';
     check(where.userData === path.join(where.appData, rnF), 'the settings folder is <appData>/' + rnF + ' (task RN: Fortuan 4-2-1 Alpha for the new app, AudioLab Studio before)', where);
     page.on('pageerror', e => errs.push(String(e).slice(0, 300)));
     await app.context().addInitScript(require(path.join(ROOT, 'tools', 'test-songs', 'alsong.js')).initScript());
@@ -98,10 +98,12 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
                                 ['an instrument knob', "(()=>{for(const t of S.tracks)if(t.inst&&t.inst.preset!=='vst3'){const k=Object.keys(t.inst).find(k=>typeof t.inst[k]==='number'&&k!=='v');if(k){t.inst[k]=t.inst[k]*0.98+0.001;return 1}}return 0})()"]]) {
       const s0 = await page.evaluate(() => window.audiolabDesktop.nativeEngine.cmd('status'));
       const t0 = Date.now(); const did = await R('(()=>{window.__nbT=performance.now();const x=' + code + ';try{changed(false)}catch(e){}return x})()'); let s1 = s0;
-      while (Date.now() - t0 < 3000) { s1 = await page.evaluate(() => window.audiolabDesktop.nativeEngine.cmd('status')); if (s1.paramsDone > s0.paramsDone || s1.projectLoads > s0.projectLoads) break; await sleep(2); }
+      // task VE4 (14 Dec 2026): the page sends values by handle ('pv', alengine 1.42); the engine counts those in status.pv.applied, 'params' in paramsDone
+      const pvA = s => (s && s.pv && s.pv.applied) || 0, took = () => s1.paramsDone > s0.paramsDone || pvA(s1) > pvA(s0);
+      while (Date.now() - t0 < 3000) { s1 = await page.evaluate(() => window.audiolabDesktop.nativeEngine.cmd('status')); if (took() || s1.projectLoads > s0.projectLoads) break; await sleep(2); }
       const ms = Date.now() - t0, lp = JSON.parse(await R('JSON.stringify(NBE.lastParam||{})'));
       const pt0 = await R('window.__nbT'), sent = lp.at ? Math.round((lp.at - pt0) * 10) / 10 : null, ipc = lp.ms ? Math.round(lp.ms * 10) / 10 : null;
-      check(did && s1.paramsDone > s0.paramsDone && s1.projectLoads === s0.projectLoads && ms < knobMaxMs, 'a knob reaches the engine without a reload: ' + what, { ms, limitMs: knobMaxMs, pageToSendMs: sent, sendToQueuedMs: ipc, paramsDone: s1.paramsDone, loads: [s0.projectLoads, s1.projectLoads] });
+      check(did && took() && s1.projectLoads === s0.projectLoads && ms < knobMaxMs, 'a knob reaches the engine without a reload: ' + what, { ms, limitMs: knobMaxMs, pageToSendMs: sent, sendToQueuedMs: ipc, paramsDone: s1.paramsDone, pv: [s0.pv, s1.pv], loads: [s0.projectLoads, s1.projectLoads] });
     }
     // task NB, automation in the engine: lanes drawn in the page (a track's volume, an effect's knob) reach the engine
     // as its 'auto' list, once, without a reload; the engine reads them every quantum while it plays

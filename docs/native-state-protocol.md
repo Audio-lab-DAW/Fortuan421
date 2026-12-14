@@ -154,7 +154,7 @@ The first engine part of the value engine (docs/perf/value-engine-design.md). It
 
 **Not done here:** (exports take `pmap`, `pv` and `pgraph` since task VE7, section 14); the ramp is for effect numbers only, and a ramped number that changes a device's latency is checked for delay compensation one block late.
 
-## 14. The modulation graph (task VE7, alengine 1.44)
+## 14. The modulation graph (task VE7, alengine 1.45)
 
 The second engine part of the value engine: everything that moves a parameter by itself. It replaces the automation set of `auto` (which still works: it is converted into the same graph on the command thread and plays bit for bit as before). Code: `native/engine/core/mod_graph.h` (the graph and all its numbers, nothing about tracks) and the block 'task VE7' in `engine_main.cpp`.
 

@@ -365,7 +365,7 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
   // live notes. { gen, e: [h, base, raw, ...] } (raw null = through the handle's scale map) becomes the engine's 'pv' line (numbers
   // with spaces between them, no JSON for the engine to read); { gen, h, on } becomes 'ph' (the hand holds a parameter). The
   // handles come from 'pmap', an ordinary answered command (al:native-cmd).
-  // task VE7 (alengine 1.44): { gen, x: [x, v, ...] } on the same channel is 'px'; the graph itself ('pgraph') is an answered command.
+  // task VE7 (alengine 1.45): { gen, x: [x, v, ...] } on the same channel is 'px'; the graph itself ('pgraph') is an answered command.
   ipcMain.on('al:native-pv', (e, o) => {
     if (!eng || typeof eng.post !== 'function' || !o || typeof o !== 'object') return;
     const gen = Math.floor(+o.gen); if (!(gen >= 0)) return;
@@ -377,7 +377,7 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
         t += (t ? ' ' : '') + h + ' ' + b + ' ' + (Number.isFinite(r) ? r : '-');
       }
       if (t) eng.post({ cmd: 'pv', gen, e: t });
-    } else if (o.x && typeof o.x.length === 'number') {   // task VE7 (alengine 1.44): external sources' numbers { gen, x: [x, v, ...] } become the engine's 'px' line
+    } else if (o.x && typeof o.x.length === 'number') {   // task VE7 (alengine 1.45): external sources' numbers { gen, x: [x, v, ...] } become the engine's 'px' line
       const a = o.x, n = Math.min(a.length - a.length % 2, 2 * 4096); let t = '';
       for (let i = 0; i < n; i += 2) {
         const x = Math.floor(+a[i]), v = +a[i + 1];
@@ -458,7 +458,7 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
     const msg = { cmd: 'bounce', scene: p, out, from: Math.max(0, +o.from || 0), to: +o.to || 0, tail: Math.max(0, Math.min(60, +o.tail || 0)) };
     if (+o.rate > 0) msg.rate = Math.round(+o.rate);
     if (typeof o.auto === 'string') msg.auto = o.auto;
-    // task VE7 (alengine 1.44): the export's own parameter table, values and modulation graph (the same value law as live)
+    // task VE7 (alengine 1.45): the export's own parameter table, values and modulation graph (the same value law as live)
     if (typeof o.pmap === 'string') { msg.pmap = o.pmap; if (+o.pgen >= 0) msg.pgen = Math.floor(+o.pgen); }
     if (typeof o.pv === 'string') msg.pv = o.pv;
     if (typeof o.pgraph === 'string') msg.pgraph = o.pgraph;

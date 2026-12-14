@@ -10,7 +10,7 @@ Scene: the Fractals demo as the page exports it (the audio-clip tracks left out)
 song_check.py. Targets: the first MIDI track's volume, its pan, the master gain. Prints a baseline table and one JSON line:
 {"ve_same": {path: {"worst": max abs sample difference, "rmsDb": ...}}}. Exit 1 only for harness faults (an export fails, the
 reference is not repeatable or does not differ from the unchanged song): the old paths' differences are the baseline, not a failure. VE3 and VE7 turn
-their rows into asserts (worst <= 1e-6): done for 'pv' and 'pgraph' given with the export (task VE7, alengine 1.44)."""
+their rows into asserts (worst <= 1e-6): done for 'pv' and 'pgraph' given with the export (task VE7, alengine 1.45)."""
 import json, math, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -108,7 +108,7 @@ for names in (["vol"], ["pan"], ["master"], ["vol", "pan", "master"]):
     # task VE3 (alengine 1.42): the same values by handle ('pmap' + 'pv'). A LIVE value, like 'params', acts on the playing graph: an
     # export loads the project's own file, so neither reaches it (row 'pvlive': exactly what 'params' gives, every value taken; that
     # the two sound the same while playing is nb_pv_check.py).
-    # task VE7 (alengine 1.44): an export takes its own "pmap" with "pv" values (row 'pv') or a "pgraph" (row 'pgraph', the values
+    # task VE7 (alengine 1.45): an export takes its own "pmap" with "pv" values (row 'pv') or a "pgraph" (row 'pgraph', the values
     # as lanes by handle): the same value law as live. Both must null against the reference: worst <= TOL.
     if HAS_PV:
         HK = {"vol": {"n": T, "k": "vol"}, "pan": {"n": T, "k": "pan"}, "master": {"n": "@master", "k": "gain"}}

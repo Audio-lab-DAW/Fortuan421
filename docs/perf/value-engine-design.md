@@ -265,7 +265,7 @@ Ilja (14 Dec 05:14): Fortuan will probably move to a fully native C++ app eventu
 
 - Block `task VE2` (tools/edits/ve2/), **on by default**, `UI.vePaint=false` = emergency fallback. One element index (one MutationObserver) replaces the page searches of `mglPaintAuto`, `pcaPaint`, `culKnobRow`, `pwauPaint`, `ctlPaintId` and the group-volume repaint `tgVolPaint`: 48 searches a frame -> 0 at Heavy with automation playing. Cross-check `ve2.index` once a second. No dirty walk until every writer goes through the registry (VE5/VE9); see docs/perf/value-engine-ve2.md.
 
-## VE7 status (14 Dec 2026, built, alengine 1.44)
+## VE7 status (14 Dec 2026, built, alengine 1.45)
 
 - `native/engine/core/mod_graph.h` (`ModGraph`: targets, sources, routes, controls, the value law's numbers) and block 'task VE7' in `engine_main.cpp`. `Eng::AutoSet` is `ModGraph`; `auto` is converted into one on the command thread (each lane a target, each of its `mods` a source of its own) and plays bit for bit as before.
 - Messages `pgraph` and `px`, `control` handles in `pmap`, `bounce` with `pmap`/`pgen`/`pv`/`pgraph`: docs/native-state-protocol.md section 14. One change to the table of 1.3: the graph travels as one JSON object in the string `"g"` (engine commands are flat), and a source's track is `"node"` (`"n"` is a Steps source's step count).

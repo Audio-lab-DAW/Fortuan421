@@ -34,7 +34,9 @@
       tap = await alNativeTap(ctx, src); T.tapInfo = tap.info;
       alNativeWatchFeeder(N, tap);
       await ctx.resume();
-      src.start();
+      // 14 Dec 2026: the tap's worklet drops blocks until its port has arrived (a message to the audio thread); starting the
+      // sound at once lost its first 512 frames on GitHub's runner. Start it 100 ms later, so only silence can be dropped.
+      src.start(ctx.currentTime + 0.1);
       T.stage = 'playing'; T.contextRate = ctx.sampleRate;
       const t0 = performance.now(), c0 = ctx.currentTime;
       setInterval(async () => {

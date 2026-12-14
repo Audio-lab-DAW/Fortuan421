@@ -1,7 +1,7 @@
 # VE7 (value engine: the engine's modulation graph) cheat sheet
 Design: docs/perf/value-engine-design.md (section 4, row VE7; "VE7 status" at the end). Protocol: docs/native-state-protocol.md section 14.
 
-## Done (14 Dec 2026, alengine 1.44)
+## Done (14 Dec 2026, alengine 1.45)
 - native/engine/core/mod_graph.h: ModGraph (Lane = target, Src, Route, controls, LaneSt/SrcSt atomics, laneAt, mapV, srcVal, carryFrom).
 - engine_main.cpp block 'task VE7': resolveAuto ('auto' -> graph), resolveGraph ('pgraph'), applyAutoSet (THE VALUE LAW), applyAutoStand
   (the song stands), mgTakeNext, mgInstall (carry-over + ParamTable::Ent::tgt flags + hand-over), pgraphCmd, pxCmd, pgStatus, mgOut (VE8's hook).

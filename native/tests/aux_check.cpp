@@ -9,7 +9,9 @@
 #include "../engine/mix/scene_load.h"
 #include "../common/wav.h"
 #include <cmath>
+#include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 
 using namespace al;
@@ -50,7 +52,12 @@ static std::vector<float> run(BusGraph& g, size_t n, int node, std::vector<float
 int main() {
     registerCoreDevices();
     deviceRegistry()["nbauxtest"] = [](RenderContext& c) { return std::unique_ptr<Processor>(new AuxTest(c)); };
-    char tmpl[] = "/tmp/alauxXXXXXX"; dir = mkdtemp(tmpl);
+    // 14 Dec 2026: mkdtemp does not exist on Windows (the build there stopped on it); a folder of our own under the system's temp folder
+    {
+        namespace fs = std::filesystem;
+        const fs::path d = fs::temp_directory_path() / ("alaux" + std::to_string((unsigned long long)std::chrono::steady_clock::now().time_since_epoch().count()));
+        fs::create_directories(d); dir = d.generic_string();
+    }
     const int N = 48000;
     wav("a.wav", 1.f, N); wav("half.wav", 0.5f, N); wav("b.wav", 0.3f, N);
     const std::string head = "{\"sr\":48000,\"quantum\":128,\"frames\":48000,\"nodes\":[";

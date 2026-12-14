@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Task VE7 (the value engine, docs/perf/value-engine-design.md; Ilja, 14 Dec 2026: fully integrated, nothing half-baked).
-The page's door to 421Thalamus' modulation graph (alengine 1.44, native/engine/core/mod_graph.h): lanes, sources, routes and macros
+The page's door to 421Thalamus' modulation graph (alengine 1.45, native/engine/core/mod_graph.h): lanes, sources, routes and macros
 by handle ('pgraph'), external sources' numbers ('px'), and the same three things given with an export. ON by default; UI.vePg=false
 is only the emergency way back to 'auto'. Nothing calls it yet: task VE9 moves the page's lanes, modulators and macros onto it
 through VE_HOOKS.pg. An older shell or engine (no "pg" in status) = can() false = the old 'auto' path.
@@ -10,7 +10,7 @@ P = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__)
 s = open(P, encoding='utf-8').read()
 
 BLOCK = ("/* ===== task VE7 (the value engine, docs/perf/value-engine-design.md; Ilja, 14 Dec 2026): the page's door to 421Thalamus' modulation graph\n"
-         "   (alengine 1.44): lanes, LFO/Random/Steps and external sources, routes and macros by handle; the engine adds them to the base the hand set.\n"
+         "   (alengine 1.45): lanes, LFO/Random/Steps and external sources, routes and macros by handle; the engine adds them to the base the hand set.\n"
          "   ON by default (Ilja, 14 Dec: fully integrated, no lingering off switches); UI.vePg=false is the emergency way back to 'auto'. Task VE9 is its first caller.\n"
          "   VE_HOOKS.pg: can() the engine's status has \"pg\" and the shell has the value channel; on() can() and the switch; set(gen,graph) the graph\n"
          "   {lanes:[{h,pts,b}],src:[{id,t,node,...}],routes:[{s,h,d}],macros:[{h,routes:[{h,a,b,inv}]}],idle} ('pgraph', answered: what it could not resolve);\n"
