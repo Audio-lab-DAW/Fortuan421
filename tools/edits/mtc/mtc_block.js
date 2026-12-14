@@ -97,4 +97,42 @@ function mtcHk(el,n){const k=el.querySelector('.hk');if(!k)return;const L=(n*100
   const i=Math.exp(-dt/.045)*acc,j=i.toFixed(2);if(b._ltG===j&&b.style.boxShadow)return;b._ltG=j;
   b.style.boxShadow=`0 0 0 1px rgba(190,255,225,${(.25+.75*i).toFixed(2)}),0 0 3px 0 rgba(170,255,215,${(.9*i).toFixed(2)}),0 0 9px 0 rgba(62,207,142,${(.55*i).toFixed(2)}),inset 0 1px 0 rgba(255,255,255,${(.35+.5*i).toFixed(2)}),inset 0 0 6px rgba(255,255,255,${(.45*i).toFixed(2)})`}
  MTC.pg=M;try{Object.defineProperty(playGlow,'name',{value:'playGlow'})}catch(e){}try{if(typeof ltpW==='function')playGlow=ltpW(playGlow,1,'playGlow')}catch(e){}}
+/* fix 7 (envelope click 128-168 ms at Heavy): after any edit the loudness map compares one fingerprint per 8-bar piece of the song. Each piece
+   walked every clip of every track and wrote out each clip it touches again (its envelope as text, its warp markers), so a long clip was written
+   out once per piece: about 110 ms per edit at Heavy in the cloud. Now each clip is written out once per comparison and shared by the pieces it
+   touches. Same fingerprints, character for character (the clip list below is the one in mapHash). UI.mtcMap=false = as before. */
+{const _q=mpqHashes,_h=mapHash;let CC=null;
+ mpqHashes=function(D){if(!MTC.on('Map')||CC)return _q.apply(this,arguments);CC=new Map();try{return _q.apply(this,arguments)}finally{CC=null}};
+ mapHash=function(ci,SG){if(!CC)return _h.apply(this,arguments);SG=SG||mapSigs();const b0=ci*MAPCH-MAPPRE,b1=(ci+1)*MAPCH,o=[S.bpm];
+  for(const t of S.tracks){const cl=[];for(const c of t.clips)if(c.start+c.len>b0&&c.start<b1){let a=CC.get(c);
+    if(!a){a=[c.start,c.len,c.off,c.mute,c.buf,c.gain,c.fi,c.fo,c.notes?c.notes.length+':'+(c.notes.reduce((a,n)=>a+n.p*7+n.s*13+n.l*3+(n.m?1:0),0)):0,c.env?JSON.stringify(c.env):0,c.warp?warpSig(c):0,c.cd?cdvSig(c):0];CC.set(c,a)}
+    cl.push(a)}if(cl.length)o.push(SG.get(t.id),cl)}return JSON.stringify(o)}}
+/* fix 6 (add track, Warp, any header rebuild): a header rebuild measured the whole header column three times over (about 40 ms each at Heavy):
+   the group brackets after the group look, the level meters after the Track controls grid, the brackets again from a follow-up. Now the brackets
+   and the meter fit wait until the rebuild and its follow-ups are done, in the same task (before anything is drawn), and run once; the meter fit
+   reads every header first and then writes, instead of read, write, read. UI.mtcRh=false = as before. */
+function mtcHmf(){if(typeof hdrin==='undefined'||!hdrin)return;if(!HMF.ro&&MTC.hmf0)return MTC.hmf0();/* the first time: the original, which makes the meters' one size observer */
+ const W=[],off=UI.hmf===false;for(const vm of hdrin.querySelectorAll('.hdr .zw>.vm')){const zw=vm.parentElement;if(HMF.ro&&!zw._hmf){zw._hmf=1;HMF.ro.observe(zw)}
+  W.push([vm,!off&&zw.classList.contains('zw')&&vm.style.gridRow?Math.max(8,zw.clientHeight-vm.offsetTop)+'px':null])}
+ for(const[vm,v]of W){if(v==null){if(vm.style.maxHeight)vm.style.removeProperty('max-height')}else if(vm.style.maxHeight!==v){vm.style.setProperty('max-height',v,'important');HMF.n++}}}
+{const M={d:0,b:0,h:0,q:0,n:0},_rh=renderHeaders,_tb=tgBrackets,_ha=hmfAll;
+ const flush=()=>{M.q=0;const h=M.h,b=M.b;M.h=M.b=0;M.n++;if(h)try{mtcHmf()}catch(e){console.error('header meters fit',e)}if(b)try{_tb()}catch(e){console.error(e)}};
+ renderHeaders=function(){if(!MTC.on('Rh'))return _rh.apply(this,arguments);M.d++;try{return _rh.apply(this,arguments)}finally{if(--M.d===0&&!M.q){M.q=1;M.b=M.h=1;queueMicrotask(flush)}}};
+ tgBrackets=function(){if(M.d||M.q){M.b=1;return}return _tb.apply(this,arguments)};
+ hmfAll=function(){if(M.d||M.q){M.h=1;return}return _ha.apply(this,arguments)};MTC.rh=M;MTC.hmf0=_ha}
+/* fix 6 (Warp enter and leave, the clip pitch tool): opening and closing them laid out the rows and then rebuilt all 64 track headers (about
+   80 ms of script plus a full restyle at Heavy) only because one row changes height. The headers are the same tracks in the same order, so
+   they are kept; the rows are laid out as before and a grown header gets its height the usual way (lgzHdr / cptHdr). If the tracks differ,
+   the full rebuild runs. UI.mtcWz=false = as before. */
+function mtcHdrSame(){if(typeof hdrin==='undefined'||!hdrin)return false;let i=0;for(const el of hdrin.children){if(!el.classList.contains('hdr'))continue;const t=S.tracks[i++];if(!t||el.dataset.id!==String(t.id))return false}return i===S.tracks.length}
+{let keep=0;const _rh=renderHeaders;renderHeaders=function(){if(keep&&MTC.on('Wz')&&mtcHdrSame()){MTC.wzKept=(MTC.wzKept||0)+1;try{lgzHdr.k=null;lgzHdr()}catch(e){}return}return _rh.apply(this,arguments)};
+ const W=f=>function(){keep++;try{return f.apply(this,arguments)}finally{keep--}};wzTall=W(wzTall);wzLeave=W(wzLeave);cptEnter=W(cptEnter);cptLeave=W(cptLeave)}
+/* fix 6 (Mixer open, 340-560 ms stalls at Heavy): every Mixer fit restyles the whole Mixer (about 8,600 elements) several times, because it
+   sets the fader height and picture size on the Mixer's outer boxes. A rebuild asked for two fits in a row (after the strips, and again after
+   the settings part is mounted); now the fits asked for during a rebuild run once, at its end. The later fit (the window's size observer)
+   still runs: the fit needs a second pass to settle the master strip. UI.mtcMx=false = as before. */
+{const M={d:0,p:0,n:0},_rm=renderMixer,_mf=mxFit;
+ renderMixer=function(){if(!MTC.on('Mx'))return _rm.apply(this,arguments);M.d++;let r;try{r=_rm.apply(this,arguments)}finally{M.d--}
+  if(!M.d&&M.p){M.p=0;mxFit()}return r};
+ mxFit=function(){if(M.d&&MTC.on('Mx')){M.p=1;return}M.n++;return _mf.apply(this,arguments)};MTC.mx=M}
 /* ===== end task MTC ===== */

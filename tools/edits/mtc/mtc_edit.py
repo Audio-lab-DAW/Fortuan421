@@ -45,6 +45,10 @@ for x, y in R:
     if n != 1:
         sys.exit(f'anchor found {n} times: {x[:80]}')
     s = s.replace(x, y)
+# fix 7: the block's mapHash copy writes the same clip list as the original; stop if the original changed
+MAPCL = "cl.push([c.start,c.len,c.off,c.mute,c.buf,c.gain,c.fi,c.fo,c.notes?c.notes.length+':'+(c.notes.reduce((a,n)=>a+n.p*7+n.s*13+n.l*3+(n.m?1:0),0)):0,c.env?JSON.stringify(c.env):0,c.warp?warpSig(c):0,c.cd?cdvSig(c):0]);if(cl.length)o.push(SG.get(t.id),cl)}return JSON.stringify(o)}"
+if s.count(MAPCL) != 1:
+    sys.exit('mapHash changed: update the copy in mtc_block.js (fix 7)')
 anchor = "}\n\n{const u=document.querySelector('#bUndo')"
 if s.count(anchor) != 1:
     sys.exit('main block end anchor missing')
