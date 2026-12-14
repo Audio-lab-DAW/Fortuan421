@@ -259,7 +259,7 @@ Ilja (14 Dec 05:14): Fortuan will probably move to a fully native C++ app eventu
 
 ## VE5 status (14 Dec 2026, built)
 
-- Block `task VE5` (tools/edits/ve5/), switch `UI.veEvt` (on by default since VE4, v1.437). Recording, Touch/Latch, automation override, macro learn/follow, the "last moved" stamps and MIDI learn's wheel target follow VE1's set/touch events; `pmScan`'s value loop is a counted cross-check (`veStat().ve5.miss`) that keeps the old work only for writers that go round the registry. Notes: docs/perf/value-engine-ve5.md.
+- Block `task VE5` (tools/edits/ve5/), switch `UI.veEvt` (on by default since VE4, v1.439). Recording, Touch/Latch, automation override, macro learn/follow, the "last moved" stamps and MIDI learn's wheel target follow VE1's set/touch events; `pmScan`'s value loop is a counted cross-check (`veStat().ve5.miss`) that keeps the old work only for writers that go round the registry. Notes: docs/perf/value-engine-ve5.md.
 
 ## VE2 status (14 Dec 2026, built)
 
