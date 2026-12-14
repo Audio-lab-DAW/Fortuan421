@@ -191,15 +191,15 @@ const CMB_FX=[['none','None'],['rainbow','Rainbow'],['br1','Breathe slow'],['br2
 const cmbPS=n=>{const s=cmbStrip(),p=s.pc&&s.pc[n];return p&&(p.c||p.fx&&p.fx!=='none'||p.b!=null&&p.b<1)?p:null};
 function cmbDim(hex,b){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));if(!m)return hex;if(b==null||b>=1)return'#'+m[1];const n=parseInt(m[1],16),f=v=>Math.round(v*b).toString(16).padStart(2,'0');return'#'+f(n>>16)+f((n>>8)&255)+f(n&255)}
 function cmbHue(n){const h=((performance.now()/4000+(n-36)*.03)%1+1)%1,f=k=>{const t=(k+h*12)%12,v=.5-.5*Math.max(-1,Math.min(t-3,9-t,1));return Math.round(v*255).toString(16).padStart(2,'0')};return'#'+f(0)+f(8)+f(4)}
-function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=st.cmbM||(st.cmbM=new Map()),tc=p1Col((cmbTr('c')[0]||{}).color),tm=p1Col((cmbTr('m')[0]||{}).color),hot=c=>c===21?3:21;
+function cmbPads(d){const st=d.p1,s=cmbStrip(),h=CMB.hold.get(d),R=cmbRows(),M=st.cmbM||(st.cmbM=new Map()),tc=p1Col((cmbTr('c')[0]||{}).color),tm=p1Col((cmbTr('m')[0]||{}).color),hot=c=>c===21?3:21,dm=c=>c>=4?c+1:c/* task CPK: idle pads one palette step dimmer, so a pad being played (full) stands out */;
   const A=st.cmbAn||(st.cmbAn=new Map());let rb=false;
   const put=(n,c,isHot)=>{let an=0;const ps=c&&!isHot?cmbPS(n):null;
       if(ps){const x=(n-36)%8,y=(n-36)>>3;if(ps.fx==='rainbow'){rb=true;c=p1Col(cmbDim(cmbHue(n),ps.b))}else c=p1Col(cmbDim(ps.c||cmbPC(d,x,y,1),ps.b));an=CMB_FXCH[ps.fx]||0}
       if(st.led.get(n)!==c||(A.get(n)|0)!==an){st.led.set(n,c);A.set(n,an);p1Send(d,[0x90,n,c]);if(an&&c)p1Send(d,[0x90|an,n,c])}};
   if(cmbBrOn(d)){A.clear();return cmbBrPads(d,(n,c)=>{if(st.led.get(n)!==c){st.led.set(n,c);p1Send(d,[0x90,n,c])}})}
-  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i;put(36+(7-r)*8+x,!c?0:ht?hot(tc):i===CMB.cur?3:tc,ht||i===CMB.cur)/* task CPS: the chord played last stays white over its pad colour */}
+  for(let r=0;r<R;r++)for(let x=0;x<8;x++){const i=r*8+x,c=s.ch[i],ht=h===i;put(36+(7-r)*8+x,!c?0:ht?hot(tc):i===CMB.cur?3:dm(tc),ht||i===CMB.cur)/* task CPS: the chord played last stays white over its pad colour */}
   const held=new Set([...M.values()].map(e=>e.m));
-  for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(tm):p.root?tm:p.ct?3:1,ht)}
+  for(let y=0;y<8-R;y++)for(let x=0;x<8;x++){const p=cmbMel(x,y),ht=!!p&&held.has(p.m);put(36+y*8+x,!p?0:ht?hot(tm):p.root?dm(tm):p.ct?3:1,ht)}
   if(rb)cmbRbKick();try{p1pSoon()}catch(e){}}
 /* the rainbow's one timeout: repaints the chord grid's pads (only changed LEDs are sent) while a rainbow pad shows on some Push */
 function cmbRbKick(){if(CMB.rbT)return;CMB.rbT=setTimeout(()=>{CMB.rbT=0;let any=false;for(const d of CTL.devs.values())if(d.p1&&cmbAct(d)&&!cmbBrOn(d)){any=true;try{cmbPads(d)}catch(e){}}if(!any)return},100)}
@@ -217,10 +217,10 @@ document.addEventListener('contextmenu',e=>{const el=e.target.closest&&e.target.
   e.preventDefault();e.stopPropagation();const z=ZOOM||1;cmbPadMenu(e.clientX/z,e.clientY/z,n)},true);
 /* the panel's pads (task CPM): the same picture in screen colours; called from the Push panel's pad painter */
 function cmbPC(d,x,y,raw){const s=cmbStrip(),R=cmbRows(),hex=t=>{const c=String((t||{}).color||'').trim();return/^#?[0-9a-f]{6}$/i.test(c)?c.replace(/^#?/,'#'):'#4c8dff'};
-  if(cmbBrOn(d)){const O=cmbBrO(d),j=(7-y)*8+x,i=O[j],c=cmbCfg();if(i==null)return'#0d0e12';const M=cmbMeta(i);return i===c.p?'#5cff8a':M.pin&&M.g<0||j<cmbBrPinN(d)?'#f5c84c':M.g>=0?cmbDim(CMB_LIBG[M.g][1],.7):'#6b7080'}
+  if(cmbBrOn(d)){const O=cmbBrO(d),j=(7-y)*8+x,i=O[j],c=cmbCfg();if(i==null)return'#0d0e12';const M=cmbMeta(i);return i===c.p?'#5cff8a':M.pin&&M.g<0||j<cmbBrPinN(d)?cmbDim('#f5c84c',.5):M.g>=0?cmbDim(CMB_LIBG[M.g][1],.5):'#4a4e5a'}
   const n=36+y*8+x,ps=raw?null:cmbPS(n),look=c=>!ps?c:ps.fx==='rainbow'?'linear-gradient(135deg,#ff4d4d,#ffd23c,#3ecf8e,#4c8dff,#b583ff)':cmbDim(ps.c||c,ps.b);
-  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(hex(cmbTr('c')[0]))}
-  const p=cmbMel(x,y);if(!p)return'#0d0e12';const M=d.p1&&d.p1.cmbM;if(M)for(const e of M.values())if(e.m===p.m)return'#5cff8a';return look(p.root?hex(cmbTr('m')[0]):p.ct?'#a4a9b3':'#34373f')}
+  if(y>=8-R){const i=(7-y)*8+x,c=s.ch[i];return!c?'#14151a':CMB.hold.get(d)===i?'#5cff8a':i===CMB.cur?'#e8ebf2':look(cmbDim(hex(cmbTr('c')[0]),.6))}
+  const p=cmbMel(x,y);if(!p)return'#0d0e12';const M=d.p1&&d.p1.cmbM;if(M)for(const e of M.values())if(e.m===p.m)return'#5cff8a';return look(p.root?cmbDim(hex(cmbTr('m')[0]),.6):p.ct?'#a4a9b3':'#34373f')}
 /* chord names (or set names on the chord sets page) written on the panel's pads; only changed ones are touched */
 function cmbPadTxt(pads,on,d){const s=cmbStrip(),R=cmbRows(),br=on&&cmbBrOn(d),O=br?cmbBrO(d):null,c=cmbCfg();
   for(let j=0;j<64;j++){const el=pads[j];if(!el)continue;const y=7-(j>>3);let t='';
@@ -241,14 +241,21 @@ function cmbRefresh(d){try{if(d){p1Disp(d);p1Pads(d)}else p1All()}catch(e){}cmbW
 /* ---- the chord sets page: hold Note (task CPM). Pinned sets on the display (3 lines of 8, over the top 3 pad rows), the rest on the
    lower pads. Tap a pad = load that set (chords on); Shift + pad = pin or unpin; let go of Note = back. ---- */
 const CMB_HOLD_MS=()=>Math.max(250,+UI.p1hold||0);/* longer than Repeat/Scales (180): a quick Note tap must stay a tap */
+/* task CPK (Ilja, 14 Dec 06:17): on the sets page knob 1 steps through the groups (My sets, then the six families), knob 2 through all
+   sets one by one; each step loads the set. Every other knob is dead while Note is held. */
+function cmbBrKnob(d,i,raw){const st=d.p1,A=st.cmbK||(st.cmbK=[]),dl=raw<64?raw:raw-128;A[i]=(A[i]||0)+dl;if(Math.abs(A[i])<2)return;const dir=Math.sign(A[i]);A[i]=0;
+  const c=cmbCfg(),N=cmbCount(),n=c.ps.length,M=cmbMeta(c.p);if(!M)return;let to;
+  if(i===1)to=(c.p+dir+N)%N;
+  else{const gs=[];if(n)gs.push(-1);if(N>n)for(let g=0;g<(N-n+7>>3);g++)gs.push(g);const k=gs.indexOf(M.g),g=gs[(k+dir+gs.length)%gs.length];to=g<0?0:n+g*8}
+  if(to!==c.p)cmbLoad(to,d)}
 /* what the page shows: the order, scrolled by whole pad rows with the Octave buttons (task CPS: more sets than pads) */
 function cmbBrO(d){const b=CMB.br.get(d),O=cmbOrder(),mx=Math.max(0,Math.ceil(O.length/8)-3);if(b)b.off=Math.max(0,Math.min(mx,b.off|0));return b&&b.off?O.slice(b.off*8):O}
 /* how many pads at the start of the shown page are the pinned ones */
 function cmbBrPinN(d){const b=CMB.br.get(d);let n=0;for(let i=0,N=cmbCount();i<N;i++)if(cmbMeta(i).pin)n++;return Math.max(0,n-8*((b&&b.off)|0))}
 function cmbBrLine(d,i){const c=cmbCfg(),O=cmbBrO(d),b=CMB.br.get(d);
   if(i<3)return p1Cell8(O.slice(i*8,i*8+8).map(k=>k==null?'':p1Nm(cmbMeta(k).name,k===c.p)).concat(Array(8).fill('')).slice(0,8));
-  let np=0;const N=cmbCount();for(let k=0;k<N;k++)if(cmbMeta(k).pin)np++;return p1Cell(['CHORD SETS','Now: '+cmbStrip().name,b&&b.off?'Row '+(b.off+1)+' (Octave: scroll)':np+' pinned of '+N,cmbOrder().length>24?'Octave up/down: more':'Shift+pad: pin'])}
-function cmbBrPads(d,put){const c=cmbCfg(),O=cmbBrO(d),pn=cmbBrPinN(d);for(let j=0;j<64;j++){const i=O[j],n=36+(7-(j>>3))*8+(j&7),M=i==null?null:cmbMeta(i);put(n,!M?0:i===c.p?21:j<pn||M.pin&&M.g<0?13:M.g>=0?p1Col(CMB_LIBG[M.g][1]):1)}try{p1pSoon()}catch(e){}}
+  let np=0;const N=cmbCount();for(let k=0;k<N;k++)if(cmbMeta(k).pin)np++;const M=cmbMeta(c.p);return p1Cell(['Knob 1 Group',M&&M.g>=0?CMB_LIBG[M.g][0]:'My sets','Knob 2 Set',(M?M.name:'')+' '+(c.p+1)+'/'+N])}
+function cmbBrPads(d,put){const c=cmbCfg(),O=cmbBrO(d),pn=cmbBrPinN(d);for(let j=0;j<64;j++){const i=O[j],n=36+(7-(j>>3))*8+(j&7),M=i==null?null:cmbMeta(i);put(n,!M?0:i===c.p?21:(j<pn||M.pin&&M.g<0?13:M.g>=0?p1Col(CMB_LIBG[M.g][1]):1)+(j<pn||M.pin&&M.g<0||M.g>=0?1:0))}/* task CPK: the chosen set is the only pad at full brightness (Push palette: colour+1 = the dimmer step of the same hue) */try{p1pSoon()}catch(e){}}
 function cmbBrOpen(d,on){const b=CMB.br.get(d);if(!b)return;if(b.open===on)return;b.open=on;if(on){cmbMelAll(d.p1);CMB.hold.delete(d);cmbStop()}try{d.p1.led.clear()}catch(e){}cmbRefresh(d)}
 function cmbLoad(i,d){const c=cmbCfg(),M=cmbMeta(i);if(!M)return;cmbStop();if(d)cmbMelAll(d.p1);c.p=i;CMB.cur=-1;CMB.sel=0;CMB.lastV=null;if(!c.on)c.on=true;cmbSave();try{const k=cmbKeyTxt(cmbSt());toast('Chord set: '+M.name+(k?' · '+k:''))}catch(e){}cmbRefresh()}
 function cmbPin(i){if(!cmbMeta(i))return;const s=cmbSet(i);s.pin=!s.pin;cmbSave();cmbRefresh()}
@@ -280,6 +287,10 @@ function cmbMsg(d,a,_m,self){const st=d.p1,s=a[0],c=s&0xf0;if(!cmbEn()||!st||s>=
     const b=CMB.br.get(d);if(b){clearTimeout(b.t);CMB.br.delete(d);if(b.open){b.open=true;cmbBrOpen(d,false);try{d.p1.led.clear();p1Paint(d)}catch(e){}return}}return _m.apply(self,[d,a])}
   if(cmbBrOn(d)){if((c===0x90||c===0x80)&&a[1]>=36&&a[1]<=99){if(c===0x90&&a[2]>0){const n=a[1]-36,j=(7-(n>>3))*8+(n&7),i=cmbBrO(d)[j];if(i!=null){let sh=false;try{sh=!!p1b(d).shift}catch(e){}if(sh)cmbPin(i);else cmbLoad(i,d)}}return}
     if(c===0xA0)return;
+    /* task CPK: knobs 1 and 2 pick the group and the set; the other knobs, their touch and the volume/tempo/swing knobs do nothing */
+    if(c===0xB0&&P1.ENC.includes(a[1])){const k=P1.ENC.indexOf(a[1]);if(k<2)cmbBrKnob(d,k,a[2]);return}
+    if(c===0xB0&&(a[1]===79||a[1]===14||a[1]===15))return;
+    if((c===0x90||c===0x80)&&a[1]<8)return;
     /* task CPS: Octave down / up scroll the page by one pad row */
     if(c===0xB0&&(a[1]===P1.CC.oct_dn||a[1]===P1.CC.oct_up)){if(a[2]>0){const b=CMB.br.get(d);b.off=(b.off|0)+(a[1]===P1.CC.oct_dn?1:-1);cmbBrO(d);try{d.p1.led.clear()}catch(e){}cmbRefresh(d)}return}
     return _m.apply(self,[d,a])}
