@@ -28,11 +28,11 @@
  ROOMS=[{sel:'#fxin',own:true,open:true}/* task LSP MX 2 (Ilja, 10 Dec 07:37): texture over the glass behind the devices too, lit by every lamp */,{sel:'#tr',lit:'#bLogo.lspOn,'+GEN,own:true,open:true,matte:true}/* task LSP MX 2: the transport bar's background takes the texture and the light */,{sel:'#hdrin',gain:1.9,far:1.35,open:true,rows:true}/* task LSP 9: on the tracks the highlights, shadows and grain are stronger and reach further; the coloured pool is not */,{sel:'#ptabs'},{sel:'#mixWin .mxs',skip:'.mx.master',mx:true,gain:1.7,far:1.25},{sel:'#mixWin .mx.master',mx:true,gain:1.7,far:1.25}/* task LSP 21 (Ilja, 7 Dec 06:10): the master strip stands in front of the mixer's layer (it sticks to the side), so the light of its own lit buttons (A and B, the pin) was hidden behind it; it is a room of its own */],
  tile=az=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
   '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l"><feDistantLight azimuth="'+az+'" elevation="30"/></feDiffuseLighting>'+
-  '<feColorMatrix in="l" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.75" result="a"/><feColorMatrix in="l" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.9 0 0 0 .95" result="b"/>'+
+  '<feColorMatrix in="l" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.75" result="a"/><feColorMatrix in="l" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.5 0 0 0 1.25" result="b"/>'+
   '<feMerge><feMergeNode in="a"/><feMergeNode in="b"/></feMerge></filter><rect width="100%" height="100%" filter="url(#f)"/></svg>')+'")',
  /* task LSP 8: the same grain with no light on it, flat */
  flat='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><filter id="f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
-  '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 3 0 0 0 -1.5" result="a"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3 0 0 0 1.5" result="b"/>'+
+  '<feTurbulence type="fractalNoise" baseFrequency="2.1 2.7" numOctaves="2" seed="11" stitchTiles="stitch" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 3 0 0 0 -1.5" result="a"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.8 0 0 0 1.95" result="b"/>'+
   '<feMerge><feMergeNode in="a"/><feMergeNode in="b"/></feMerge></filter><rect width="100%" height="100%" filter="url(#f)"/></svg>')+'")',
  /* the weight of one light direction round the lamp: a cosine lobe, as a conic mask (css angle c = where on the lamp's clock this direction lights) */
  lobe=c=>'conic-gradient(from '+(c-90)+'deg at 50% 50%,transparent 0deg,rgba(0,0,0,.5) 30deg,rgba(0,0,0,.87) 60deg,#000 90deg,rgba(0,0,0,.87) 120deg,rgba(0,0,0,.5) 150deg,transparent 180deg,transparent 360deg)',
@@ -48,7 +48,7 @@
   'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.ufsm:not(.tiny):not(.hgd) .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 23px + 2.2px),13px) - 2px))!important}'+
   'html body #hdrin#hdrin#hdrin#hdrin#hdrin#hdrin.hcz.hgd.ufsm .hdr.hdr .zm .zw{max-height:max(11px,calc(round(down,calc(var(--th) - 6px + 2.2px),13px) - 2px))!important}'+
   '.lspL .lspP{background:var(--p)}'+
-  '.lspL .lspG>b{position:absolute;inset:0;opacity:.33;background-size:128px 128px}'+
+  '.lspL .lspG>b{position:absolute;inset:0;opacity:.33;background-size:154px 154px}'+
   /* task LSP 31 (Ilja, 9 Dec 21:16): the three screens of a track (volume slider, pan, level meter) are sunk into the header, under the room's own soft light from above,
      drawn the way it would fall: the upper wall is turned away from the light (a dark crisp edge) and throws a short soft shadow on the screen below it, tight in the corners;
      the lower wall looks up into the light (a faint clean lit edge); outside, the header's own lip catches the light below the opening. Plain static shadows that follow the
@@ -59,7 +59,7 @@
   'html body #hdrin .hdr .hb::after,html body #hdrin .hdr .vm::after,html body #hdrin .hdr .lfpw:not(.lfpf)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;'+
    'box-shadow:inset 0 0 0 .5px rgba(0,0,0,.6),inset 0 1px 0 0 rgba(0,0,0,.6),inset 0 -1px 0 0 rgba(255,255,255,.08),inset 0 3px 2.5px -1.5px rgba(0,0,0,.55),inset 0 6px 5px -4px rgba(0,0,0,.3),inset 1.5px 0 1.5px -1px rgba(0,0,0,.4),inset -1.5px 0 1.5px -1px rgba(0,0,0,.4)}'+
   /* task PCR 1 dials >>> */'html body:not(.fxmin):not(.pcrDialOff) .kn>svg{box-sizing:content-box;padding:2px;margin:-2px;border-radius:50%;background:radial-gradient(circle at 50% 60%,#1d212c 0,#141720 58%,#0c0d13 100%);box-shadow:0 1px 0 rgba(255,255,255,.16),0 -.5px 0 rgba(0,0,0,.55),inset 0 0 0 .5px rgba(0,0,0,.7),inset 0 1px 0 0 rgba(0,0,0,.7),inset 0 -1px 0 0 rgba(255,255,255,.13),inset 0 4px 3.5px -1.5px rgba(0,0,0,.62),inset 0 8px 7px -4px rgba(0,0,0,.34),inset 0 -5px 5px -4px rgba(150,175,230,.07)}html body:not(.fxmin):not(.pcrDialOff) .kn>svg .kb{stroke:#2b2f3b}'+/* <<< task PCR 1 */
-  '.lspL .lspF{opacity:.055;background-size:128px 128px;background-image:'+flat+'}'+
+  '.lspL .lspF{opacity:.055;background-size:154px 154px;background-image:'+flat+'}'+
   '.lspL .lspS{background:linear-gradient(180deg,'+mix(26,35)+','+mix(9,20)+' 42%,transparent);transform:perspective(60px) rotateX(-16deg);transform-origin:50% 0;filter:blur(.6px)}'+
   /* task LSP 15: the picture tile of a track floats a little above the header: a close, soft shadow */
   '.hdr .ms>.pic{box-shadow:0 .5px 0 rgba(0,0,0,.45),.5px 1.5px 1px rgba(3,4,5,.4),1px 3px 4px rgba(3,4,5,.32)}'+
@@ -242,9 +242,9 @@
    for(const g of HG.values()){g.x0=Math.floor(g.x0);g.y0=Math.floor(g.y0);const L=g.L,sd=lspS0(L,FAR),a=100*L.pow,w=g.x1-g.x0,h=g.y1-g.y0,cxy=px(L.x+L.w/2-g.x0)+' '+px(L.y+L.h/2-g.y0),re=Math.min(REACH*FAR,sd*3.2),rx=L.w/2+re,ry=L.h/2+re,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));
     /* task LSP 32 (Ilja, 9 Dec 22:47: the reach is right, but right beside a lamp the highlight was too harsh): the curve is flattened at the top. Close by it is
        about 40 % gentler, a few buttons away it is as before, and the glint is only a soft lift */
-    const soft=v=>.62*Math.pow(v,.6);let bg='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at '+cxy+','+mix(a*soft(1),14)+' '+(c0*100).toFixed(1)+'%';for(const u of [.08,.16,.24,.32,.4,.5,.62,.8]){const dd=u*re;bg+=','+mix(a*(1-u*u)*soft(1/(1+dd*dd*dd/(sd*sd*sd))),14)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%'}bg+=',transparent 100%)';
+    /* task KRW (Ilja, 14 Dec 21:15: still too harsh on the button right beside a lit one): another 40 % gentler right beside the lamp, the reach unchanged */const soft=v=>.62*Math.pow(v,.6)*(1-.4*v);let bg='radial-gradient(ellipse '+px(rx)+' '+px(ry)+' at '+cxy+','+mix(a*soft(1),14)+' '+(c0*100).toFixed(1)+'%';for(const u of [.08,.16,.24,.32,.4,.5,.62,.8]){const dd=u*re;bg+=','+mix(a*(1-u*u)*soft(1/(1+dd*dd*dd/(sd*sd*sd))),14)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%'}bg+=',transparent 100%)';
     /* the glint: the edge mirrors the lamp over about the lamp's own length, whiter, only close by */
-    if(!L.frame){const sp=7*FAR,sx=L.w/2+sp,sy=L.h/2+sp,c1=Math.min(.8,Math.min(L.w,L.h)/2/Math.max(sx,sy));bg='radial-gradient(ellipse '+px(sx)+' '+px(sy)+' at '+cxy+','+mix(a*.2,40)+' '+(c1*100).toFixed(1)+'%,'+mix(a*.08,30)+' '+((c1+(1-c1)*.55)*100).toFixed(1)+'%,transparent 100%),'+bg}
+    if(!L.frame){const sp=7*FAR,sx=L.w/2+sp,sy=L.h/2+sp,c1=Math.min(.8,Math.min(L.w,L.h)/2/Math.max(sx,sy));bg='radial-gradient(ellipse '+px(sx)+' '+px(sy)+' at '+cxy+','+mix(a*.1,40)+' '+(c1*100).toFixed(1)+'%,'+mix(a*.05,30)+' '+((c1+(1-c1)*.55)*100).toFixed(1)+'%,transparent 100%),'+bg}
     let d='';for(const pc of g.pcs){d+='M';for(let i=0;i<pc.length;i++)d+=(i?'L':'')+(pc[i][0]-g.x0).toFixed(2)+' '+(pc[i][1]-g.y0).toFixed(2);d+='Z'}
     out.push('<i class="lspH"'+anc({x:g.x0,y:g.y0,w:0,h:g.b-g.y0})+' style="'+L.col+'left:'+px(g.x0)+';top:'+px(g.y0)+';width:'+px(w)+';height:'+px(h)+';background:'+bg+';clip-path:path(\''+d+'\')"></i>')}
    /* the surface under each lamp; every control on it (and the lamps) is cut out, and it ends where the surface ends, so only the background takes the grain or the mirror image */
@@ -447,13 +447,13 @@
       every rise (a point is in shadow when something within 4 px above stands higher than the light's slope) */
    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;let sh=0;for(let k=1;k<=4;k++){const d=H[W(y-k)*N+x]-H[i]-k*.035;if(d>sh)sh=d}
     const v=(H[W(y-1)*N+x]-H[W(y+1)*N+x])*1.3+(H[i]-1.1)*.1-sh*1.6,o=i*4;
-    if(v>0){D[o]=D[o+1]=D[o+2]=255;D[o+3]=Math.min(255,v*62)}else{D[o]=D[o+1]=D[o+2]=0;D[o+3]=Math.min(255,-v*78)}}
+    if(v>0){D[o]=D[o+1]=D[o+2]=255;D[o+3]=Math.min(255,v*62)}else{D[o]=D[o+1]=D[o+2]=0;D[o+3]=Math.min(255,-v*108)}}
    g.putImageData(im,0,0);return MXS.ptile='url("'+cv.toDataURL('image/png')+'")'};
   MXS.TEX={
    /* 18:04 (Ilja): darker round the grab handle (the tab and the window's top edge share one shade), lighter just below, darker again at the
       foot. The tile is anchored to the right edge (the tab sits flush right) and to the tab's bottom / the window's top, so the paper runs on */
    paper:()=>'linear-gradient(180deg,rgba(0,0,0,.09) 0,rgba(255,250,240,.075) 46px,rgba(255,250,240,.035) 22%,rgba(255,250,240,.01) 48%,rgba(255,250,240,0) 70%) 0 0/100% 100% no-repeat,'+
-    'linear-gradient(0deg,rgba(0,0,0,.26),rgba(0,0,0,0) 38%) 0 0/100% 100% no-repeat,'+MXS.paper()+' right 0 top 0/96px 96px',
+    'linear-gradient(0deg,rgba(0,0,0,.26),rgba(0,0,0,0) 38%) 0 0/100% 100% no-repeat,'+MXS.paper()+' right 0 top 0/115px 115px',
 
    leather:()=>'linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035) 18%,rgba(255,250,240,.01) 45%,rgba(255,250,240,0) 70%) 0 0/100% 100% no-repeat,'+
     'radial-gradient(70% 38% at 50% 0,rgba(255,250,240,.05),rgba(255,250,240,0)) 0 0/100% 100% no-repeat,'+
@@ -473,7 +473,7 @@
    /* sandblasted glass: very fine grain with a few bright specks */
    sand:SH+','+svg(140,140,noise('s',1.6,1,1.2,-.62)+'<rect width="140" height="140" filter="url(#s)"/>')+' 0 0/140px 140px,'+svg(140,140,noise('t',2.4,1,3.2,-2.1)+'<rect width="140" height="140" filter="url(#t)"/>')+' 0 0/140px 140px'};
   MXS.tex=document.createElement('style');MXS.tex.id='lspMxTex';
-  MXS.texSet=n=>{if(!MXS.TEX[n])n='paper';MXS.texN=n;const t=MXS.TEX[n];MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+(typeof t==='function'?t():t)+',rgb(var(--gtr2))!important}'+(n==='leather'?S+'.pr3ng>.fwh{background:linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035)),rgb(var(--gtr2))!important}':'')+(n==='paper'?S+'.pr3ng>.fwh{background:linear-gradient(rgba(0,0,0,.09),rgba(0,0,0,.09)),'+MXS.paper()+' right 0 bottom 0/96px 96px,rgb(var(--gtr2))!important}':'')+S+'.pr3ng>.fwh::before{background:radial-gradient(circle,rgba(255,255,255,.27) 1.1px,transparent 1.3px) 0 0/6px 5px,rgb(var(--gtr2))!important;opacity:1!important;box-shadow:0 0 0 4px rgb(var(--gtr2)),0 0 0 5px rgba(255,255,255,.05)}'};/* 10 Dec 17:09 (Ilja): the grab handle's dots got lost in the leather, so the tab stays plain; 17:50: paper reaches the tab too, the handle sits in a plain box */
+  MXS.texSet=n=>{if(!MXS.TEX[n])n='paper';MXS.texN=n;const t=MXS.TEX[n];MXS.tex.textContent=S+'.pr3ng,'+S+'.pr3ng>.fwh{background:'+(typeof t==='function'?t():t)+',rgb(var(--gtr2))!important}'+(n==='leather'?S+'.pr3ng>.fwh{background:linear-gradient(180deg,rgba(255,250,240,.085),rgba(255,250,240,.035)),rgb(var(--gtr2))!important}':'')+(n==='paper'?S+'.pr3ng>.fwh{background:linear-gradient(rgba(0,0,0,.09),rgba(0,0,0,.09)),'+MXS.paper()+' right 0 bottom 0/115px 115px,rgb(var(--gtr2))!important}':'')+S+'.pr3ng>.fwh::before{background:radial-gradient(circle,rgba(255,255,255,.27) 1.1px,transparent 1.3px) 0 0/6px 5px,rgb(var(--gtr2))!important;opacity:1!important;box-shadow:0 0 0 4px rgb(var(--gtr2)),0 0 0 5px rgba(255,255,255,.05)}'};/* 10 Dec 17:09 (Ilja): the grab handle's dots got lost in the leather, so the tab stays plain; 17:50: paper reaches the tab too, the handle sits in a plain box */
   MXS.wst=document.createElement('style');MXS.wst.id='lspMxWw';MXS.wst.textContent=MXS.ww('linear-gradient(#2fc27c,#2fc27c)')}
  /* the level bars write their level (pr3Bar, PR3 block); the well's walls follow in steps of 1/25, only when they move: the cover's edge
     sits at the level (background-position y = level in %, on a cover twice the well's height) */
