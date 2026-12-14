@@ -101,7 +101,7 @@ function axrMake(A,B,m){const D=axrDiff(A,B),card={seq:++AXR.seq,kind:'edit',ch:
     if(R){card.kind='sound';card.w={t:R.n,rows:[['Instrument',PRESETS[R.pre]?PRESETS[R.pre].name:R.pre],['Effects',(t.fx||[]).filter(f=>f.apx).map(f=>fxn(f.type)).join(', ')||'-'],['Track',t.name]]}}}
   if(card.kind==='edit'&&typeof AMX==='object'&&AMX.res&&AMX.res!==A.amx&&(!card.edit||!(m&&m.acts&&m.acts.length))){card.kind='mix';card.mix=axrMixData(AMX.res);card.ch=[];card.add=[];card.rem=[];card.slider=false;card.edit=false}
   if(card.kind==='edit'){const keys=new Set(D.ch.map(c=>c.p[c.p.length-1]));if(!D.ch.length&&!card.edit)return null;
-    if(D.ch.every(c=>c.p.length===3&&c.p[2]==='trim'))card.kind='gain';else if(D.ch.some(c=>c.p.length===3&&c.p[2]==='vol')&&D.ch.every(c=>c.p.length===3&&/^(vol|trim)$/.test(c.p[2])))card.kind='balance';
+    if(D.ch.length&&D.ch.every(c=>c.p.length===3&&c.p[2]==='trim'))card.kind='gain';else if(D.ch.some(c=>c.p.length===3&&c.p[2]==='vol')&&D.ch.every(c=>c.p.length===3&&/^(vol|trim)$/.test(c.p[2])))card.kind='balance';
     else if(D.ch.some(c=>c.band!=null)&&D.ch.every(c=>c.band!=null||c.ft==='eq'))card.kind='carve';else if(D.ch.length&&D.ch.every(c=>c.ft==='limit'&&c.p[0]==='M'))card.kind='mlim';card.keys=[...keys]}
   if(card.kind==='edit'&&!card.ch.length&&!card.add.length&&!card.rem.length)return null;
   return card}

@@ -206,7 +206,9 @@ function atbRule(q){if(!ATB.on)return null;const s=atbLow(q).trim();if(!s)return
  const FL=/\bfills?\b/.test(s)&&!/\bno fills?\b|without (?:a |any )?fills?|fills? off/.test(s)&&/\b(?:add|put|insert|place|need|want|give me)\b.*\bfills?\b|\bfills? (?:at|into|before)\b/.test(s)&&!/\b(?:beat|drums|write|trap|house|techno|dnb|hip.?hop)\b/.test(s),
   T=FL||/\btransitions?\b|reverse (?:tail|cymbal)|tape.?stop|filter sweep|silence gap|\bimpact\b|section change|before the drop|into the drop|into bar \d+|\bturnaround/.test(s)&&!/\bsidechain|\bduck|\bglue\b/.test(s),
   B=/\b(lock|locked|tie|tied|glue)\b.*\bbass\b.*\bkick\b|\bbass\b.*\b(locked|lock|follow\w*|against|around|with|to|fit\w*|groove\w*)\b.*\bkick\b|\bkick\b.*\bbass ?line\b|\bbass ?line\b.*\bkick\b|\bbass\b.*\bkick pattern|lock the bass/.test(s)&&!/\bsidechain|\bduck|\bpump/.test(s),
-  V=/\b(b version|b-version|b section|variation|variations|vary|varied|a variant|so (?:the )?\d+ bars? (?:do ?n[o']?t|don'?t) repeat|not repeat|stop repeating|alternate (?:version|take)|second version)\b/.test(s)&&!/\bsidechain|\bduck/.test(s),
+  V=/\b(b version|b-version|b section|variation|variations|vary|varied|a variant|so (?:the )?\d+ bars? (?:do ?n[o']?t|don'?t) repeat|not repeat|stop repeating|alternate (?:version|take)|second version)\b/.test(s)&&!/\bsidechain|\bduck/.test(s)
+   /* review ASR: a bare "another variation" right after a drum groove is the drum skill's next take (its chip), not a B version */
+   &&!(window.AIS&&AIS.lastId==='drums'&&/^\s*(another|one more|different|new) variation\s*$/i.test(s)),
   P=/\b(?:how many|which|what) (?:reverbs?|delays?|spaces?)\b|\bshared (?:spaces?|reverbs?|rooms?)|\breverb (?:design|bus|returns?)|\b(?:two|2|three|3) (?:shared )?(?:reverbs?|spaces)\b|\breverb and delay design|\bspaces?\b.*\b(?:tempo|timed|return)|(?:one|a) reverb (?:for|on) (?:everything|all|the mix)|instead of (?:a )?reverb on every|replace the reverbs?|reverbs? (?:on|for) every track|set up (?:the )?(?:reverbs?|reverb and delay)/.test(s);
  if(!(T||B||V||P))return null;const kind=P?'asp':B?'abl':V?'avm':'atr';
  if(atbIsQuestion(s))return ATB_EXPLAIN[kind];

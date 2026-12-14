@@ -1,4 +1,4 @@
-"""Task ASG: the assistant knows 18 ways to sidechain and 15 ways to glue, builds several as a compare set and switches them (A/B).
+"""Task ASG: the assistant knows 18 ways to sidechain and 16 ways to glue, builds several as a compare set and switches them (A/B).
 python3 tools/ui-tests/taskASG.py [index.html]   (AL_CHROME=/usr/bin/google-chrome locally)"""
 # for: task ASG
 import sys,os
@@ -20,7 +20,7 @@ def ok(name,cond,info=''):
     print(('ok    ' if cond else 'FAIL  ')+name+(('  '+str(info)) if info else ''))
     if not cond:bad.append(name)
 ok('skill registered first in the registry',R("typeof ASG_HOOKS==='object'&&AIS.list[0].id==='asg'&&AIS.list.some(x=>x.id==='apx')"))
-ok('recipes: 18 sidechain + 15 glue',R("[ASG_RX.filter(r=>r.k==='sc').length,ASG_RX.filter(r=>r.k==='glue').length]")==[18,15])
+ok('recipes: 18 sidechain + 16 glue',R("[ASG_RX.filter(r=>r.k==='sc').length,ASG_RX.filter(r=>r.k==='glue').length]")==[18,16])
 ok('AI tools listed',R("['list_mix_recipes','sidechain','glue','compare','set_sidechain_source','add_return','set_send','group_tracks'].every(n=>AITOOLS.some(t=>t.name===n)&&typeof AIT[n]==='function')"))
 ok('system prompt mentions sidechain tools',R("AISYS().includes('list_mix_recipes')"))
 ok('kick on every beat is regular',R("ASG_HOOKS.kickRegular(S.tracks.find(t=>t.name==='Kick'))"))
@@ -60,7 +60,7 @@ ok('duck the reverb under the vocal',isinstance(r,str) and 'Reverb and delay duc
 R("ASG_HOOKS.remove(S.cmp[S.cmp.length-1]);1")
 # glue
 r=R("aiLocal('glue the drums with a room')")
-ok('glue the drums: group + variants + room',isinstance(r,str) and r.startswith('Glue: A Gentle bus compression') and 'One shared room' in r,r[:220])
+ok('glue the drums: group + variants + room',isinstance(r,str) and (r.startswith('Glue: A Gentle bus compression') or r.startswith('Glue: A Drum bus punch')) and 'One shared room' in r,r[:220])
 g=R("(()=>{const g=S.tracks.find(t=>t.kind==='group');const C=S.cmp[S.cmp.length-1];return g?{name:g.name,members:S.tracks.filter(t=>t.grp===g.id).map(t=>t.name),fx:g.fx.map(f=>[f.type,f.on]),room:S.tracks.some(t=>t.name==='Glue room'),vars:C.vars.length}:null})()")
 ok('drum bus with the kick and snare, one comp on',g and g['name']=='Drum bus' and set(g['members'])>={'Kick','Snare'} and sum(1 for x in g['fx'] if x[1])==1 and g['room'] and g['vars']==4,g)
 R("aiLocal('switch to D')")
@@ -74,6 +74,15 @@ n0=R("S.tracks.map(t=>t.fx.length).join(',')")
 gids=R("ASG_RX.filter(r=>r.k==='glue'&&!r.info).map(r=>r.id)")
 res=R("(()=>{const out={};for(const id of %s){let r;try{r=AIT.glue({track_ids:['Bass','Pad'],recipes:[id],trigger_id:id==='G15'?'Snare':'Kick'})}catch(e){r='ERR '+e.message}const C=S.cmp[S.cmp.length-1];out[id]={ok:!!C&&C.vars.length===1,txt:String(r).slice(0,100)};if(C)ASG_HOOKS.remove(C)}return out})()"%str(gids).replace("'",'"'))
 for k,v in res.items():ok('glue recipe '+k+' builds and removes cleanly',v['ok'],v['txt'] if not v['ok'] else '')
+# task GDB devices in the glue recipes: G1/G2/G14 use the Glue Compressor, G16 the Drum Bus
+dv=R("(()=>{const o={};for(const id of ['G1','G2','G14','G16']){AIT.glue({track_ids:['Bass','Pad'],recipes:[id]});const C=S.cmp[S.cmp.length-1];o[id]=C.vars[0].fx.map(x=>{const r=asgFxById(x);return r&&r.f.type+':'+(r.f.p.pre||'')}).join(',');ASG_HOOKS.remove(C)}return o})()")
+ok('G1 = Glue Compressor gentle',dv.get('G1')=='glue:gentle',dv)
+ok('G2 = Glue Compressor drum punch',dv.get('G2')=='glue:punch',dv)
+ok('G14 = Glue Compressor master + saturation',str(dv.get('G14','')).startswith('glue:master'),dv)
+ok('G16 = Drum Bus warm',dv.get('G16')=='dbus:warm',dv)
+r=R("aiLocal('glue the drums with a drum bus')");C=R("(()=>{const C=S.cmp[S.cmp.length-1];return C?C.vars.map(v=>v.id||v.rx||v.n).join(','):''})()")
+ok('"glue the drums with a drum bus" builds G16',isinstance(r,str) and 'G16' in str(R("JSON.stringify(S.cmp[S.cmp.length-1])")),r)
+R("(()=>{const C=S.cmp[S.cmp.length-1];if(C)ASG_HOOKS.remove(C)})()")
 ok('song back to its devices',R("S.tracks.map(t=>t.fx.length).join(',')")==n0 and R("!(S.mfx||[]).some(f=>f.asg)"),R("S.tracks.map(t=>t.name+':'+t.fx.length).join(',')"))
 # building blocks
 r=R("AIT.add_return({effect:'delay',name:'Echo'})");rid=R("S.tracks.find(t=>t.name==='Echo').id")
