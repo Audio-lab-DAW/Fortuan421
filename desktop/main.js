@@ -1107,9 +1107,11 @@ const pageAnswers = (ms) => new Promise((res) => {
 /* task UPD: quit for an update the page already asked about ("Save and restart now?"): no second question, the docked windows come home
    first (their places are kept), and the app ends within 3 s whatever holds it, so the swap script can put the new app in place */
 function updQuitNow() {
-  quitOK = true; quitting = true; hardExitSoon();
+  quitOK = true; quitting = true; rsvFlush(); hardExitSoon();
   Promise.race([dockAll().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]).then(() => app.quit());
 }
+// task RSV: the tabs the page just stored (localStorage) reach the disk before the app ends
+function rsvFlush() { try { if (win && !win.isDestroyed()) win.webContents.session.flushStorageData(); } catch (e) { /* ignore */ } }
 function hardExitSoon() { const t = setTimeout(() => { try { app.exit(0); } catch (e) { process.exit(0); } }, 3000); if (t.unref) t.unref(); }
 function askQuit(go) {
   if (asking) { if (Date.now() - askedAt > 800 && askGo) { const g = askGo; askGo = null; asking = false; g(); } return; }   // Quit again: quit now
@@ -1122,7 +1124,7 @@ function askQuit(go) {
   dockAll().then(() => pageAnswers(1500)).then((alive) => {
     if (!alive) { try { win.destroy(); } catch (e) { /* gone */ } return true; }   // the page does not answer: do not wait for it (nor for its unload)
     return win.webContents.executeJavaScript('window.audiolabHost&&window.audiolabHost.quitCheck?window.audiolabHost.quitCheck():true', true);
-  }).then((ok) => { if (ok) goOnce(); else noOnce(); }).catch(() => goOnce());
+  }).then((ok) => { if (ok) { rsvFlush(); goOnce(); } else noOnce(); }).catch(() => { rsvFlush(); goOnce(); });
 }
 app.on('before-quit', (e) => {
   if (quitOK || !win || win.isDestroyed() || !appReady) { quitOK = true; hardExitSoon(); return; }
