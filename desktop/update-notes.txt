@@ -13,3 +13,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.456 Assistant: track tabs follow the selection both ways, clicks above an open list only close it, Undo takes back that answer's edits
 1.459 Lightest on old Macs: 421Thalamus comes back by itself, half resolution on Retina, 30 even fps floor
 1.460 Lightest: renders wait while frames are late, stereoscope tweens and header peak colour 30 a second
+1.461 Benchmark reports: engine per step and a loud line when 421Thalamus falls back, restart count, Lightest in page switches, right saved-as name, page memory per second and step

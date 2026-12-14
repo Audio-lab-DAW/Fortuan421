@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.460',BUILD='14 December 2026';
+const VERSION='1.461',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -62929,7 +62929,7 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
  try{const t0=performance.now();let bf=0,fl=0,bs=0,wc=0,an=0,n=0;for(const el of document.body.getElementsByTagName('*')){if(!el.getClientRects().length)continue;n++;const c=getComputedStyle(el);
    if(c.backdropFilter&&c.backdropFilter!=='none')bf++;if(c.filter&&c.filter!=='none')fl++;if(c.boxShadow&&c.boxShadow!=='none')bs++;if(c.willChange&&c.willChange!=='auto')wc++;if(c.animationName&&c.animationName!=='none')an++}
   T('costly styles (shown)',n+' elements shown · backdrop-filter '+bf+' · filter '+fl+' · box-shadow '+bs+' · will-change '+wc+' · CSS animation '+an+' (counted in '+Math.round(performance.now()-t0)+' ms)')}catch(e){}
- try{const B=document.body.classList;T('page switches',(['fxstill','pxex','prfull','lite'].filter(k=>B.contains(k)).join(', ')||'none')+' · zoom '+(typeof ZOOM!=='undefined'?ZOOM:1))}catch(e){}
+ try{const B=document.body.classList;T('page switches',(['fxstill','fxmin','pxex','prfull','lite'].filter(k=>B.contains(k)).join(', ')||'none')+' · zoom '+(typeof ZOOM!=='undefined'?ZOOM:1))}catch(e){}
  try{T('open windows',['mixWin','set','ufPerf','prw','ovw','lufsPop'].filter(id=>{const e=document.getElementById(id);return e&&!e.hidden&&e.getClientRects().length}).join(', ')||'none')}catch(e){}
  return L}
 /* recording: starts with the H14 countdown's end (LTP.rec appears), ends when it goes */
@@ -62938,12 +62938,12 @@ function pr2Fx(){const L=[],T=(k,v)=>L.push('  '+k.padEnd(26)+v);
   const r=_rs.apply(this,arguments);let seen=false;const w=setInterval(()=>{if(LTP.rec&&!seen){seen=true;PR2.on=true;PR2.t0=LTP.rec.t0;PR2.nm.clear();PR2.sm.length=0;PR2.fx0=null;try{PR2.fx0=pr2Fx()}catch(e){}pr2Sample();PR2.smIv=setInterval(pr2Sample,1000)}
    if(seen&&!LTP.rec)clearInterval(w)},50);return r}}
 {const _rep=ltpReport;ltpReport=async function(rec){let txt=await _rep.apply(this,arguments);if(typeof bmkHead==='function')txt=bmkHead(txt);if(!rec||!PR2.on)return txt;
-  PR2.on=false;PR2.pend=0;clearInterval(PR2.smIv);const D=window.audiolabDesktop,stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),name=(typeof bmkName==='function'&&bmkName(stamp))||'Fortuan perf '+VERSION+' '+stamp;
+  PR2.on=false;PR2.pend=0;clearInterval(PR2.smIv);PR2.file='';const D=window.audiolabDesktop,stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),name=(typeof bmkName==='function'&&bmkName(stamp))||'Fortuan perf '+VERSION+' '+stamp;PR2.nm0=name;
   if(PR2.trace&&D&&D.perf){try{PR2.traceFile=await D.perf.traceStop(name+' trace')}catch(e){PR2.traceErr='ERR: '+e}if(/^ERR:/.test(PR2.traceFile||'')){PR2.traceErr=PR2.traceFile;PR2.traceFile=''}}
   try{if(D&&D.perf&&D.perf.gpuInfo&&!PR2.gpu)PR2.gpu=await D.perf.gpuInfo()}catch(e){}
   let more=[];try{more=pr2Sections(rec)}catch(e){more=['','== REPORT 2 failed: '+e]}
   txt=txt.replace(/\n\(Numbers come from this computer[^\n]*$/,'')+'\n'+more.join('\n')+'\n\n(Numbers come from this computer. Send the whole file back in the chat'+(PR2.traceFile?', with the trace file next to it':'')+'.)';
-  PR2.file='';try{if(D&&D.perf&&D.perf.save)PR2.file=await D.perf.save(name,txt,false);else pr2Download(name+'.txt',txt)}catch(e){}
+  PR2.file='';try{if(D&&D.perf&&D.perf.save){PR2.file=await D.perf.save(name,txt,false);if(PR2.file){const t2=txt.replace('this report is saved as: '+name+'.txt','this report is saved as: '+PR2.file);if(t2!==txt){txt=t2;await D.perf.save(name,txt,false)}}}else pr2Download(name+'.txt',txt)}catch(e){}
   pr2Labels();return txt}}
 /* task PCU 5: who holds the page's memory (estimated sizes of the top-level names) */
 function pcuMemLines(){if(UI.pcuMem===false)return[];const t0=performance.now(),names=new Set();for(const sc of document.scripts){if(sc.src)continue;const re=/^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/gm;let m;const tx=sc.textContent;while((m=re.exec(tx)))names.add(m[1])}for(const k of Object.keys(window))names.add(k);const seen=new WeakSet(),R=[];let left=4e6,cut=false;const walk=root=>{let b=0,n=0;const st=[root];while(st.length){const o=st.pop();if(o==null)continue;const ty=typeof o;if(ty==='string'){b+=12+o.length;continue}if(ty!=='object'&&ty!=='function')continue;if(seen.has(o))continue;seen.add(o);n++;if(--left<0||(n&4095)===0&&performance.now()-t0>1500){cut=true;break}if(ArrayBuffer.isView(o)){b+=o.byteLength+64;continue}if(o instanceof ArrayBuffer){b+=o.byteLength+32;continue}if(o instanceof Node||o instanceof Window||o instanceof BaseAudioContext||o instanceof AudioNode||ty==='function'){b+=64;continue}if(o instanceof Map){b+=48+40*o.size;for(const[k,v]of o){st.push(k,v)}continue}if(o instanceof Set){b+=48+24*o.size;for(const v of o)st.push(v);continue}if(Array.isArray(o)){b+=16+8*o.length;for(let i=0;i<o.length;i++)st.push(o[i]);continue}let ks;try{ks=Object.keys(o)}catch(e){continue}b+=24+12*ks.length;for(const k of ks){let v;try{v=o[k]}catch(e){continue}if(v!=null&&typeof v!=='number'&&typeof v!=='boolean')st.push(v)}}return[b,n]};for(const nm of names){if(cut)break;let v;try{v=(0,eval)(nm)}catch(e){continue}if(v==null||typeof v!=='object'&&typeof v!=='string')continue;const[b,n]=walk(v);if(b>2e6)R.push([nm,b,n])}R.sort((a,b)=>b[1]-a[1]);let mem='';try{mem=' · heap now '+(performance.memory.usedJSHeapSize/1048576).toFixed(0)+' MB'}catch(e){}return['','== MEMORY HOLDERS (estimated; top-level names, what each reaches first'+mem+', '+(performance.now()-t0).toFixed(0)+' ms'+(cut?', cut short':'')+')'].concat(R.length?R.slice(0,20).map(r=>'  '+(r[1]/1048576).toFixed(1).padStart(7)+' MB  '+r[0]+'  ('+r[2]+' objects)'):['  none over 2 MB'])}
@@ -63024,13 +63024,13 @@ function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltp
   [...G].sort((a,b)=>b[1].n-a[1].n).slice(0,10).forEach(([k,x])=>L.push('  '+k.padEnd(14)+String(x.n).padStart(4)+' slow · median '+pr2F(ltpQ(x.d,.5),0)+' ms · worst '+pr2F(x.worst.d,0)+' ms on '+(x.worst.tg||'?')+' · avg waiting '+pr2F(x.w/x.n,0)+' + handling '+pr2F(x.h/x.n,0)+' + to the screen '+pr2F(x.p/x.n,0)+' ms'));
   L.push('  (waiting = the page was busy with something else; handling = the app\'s own code; to the screen = style, layout, paint and the GPU after it)')}
  /* 4. per second */
- const SM=PR2.sm.filter(s=>s.t>=t0-500&&s.t<=t1+500);L.push('','== PER SECOND (fps, worst frame, page scripts, style/paint, unseen, long frames, page heap MB, running animations'+(SM.some(s=>s.mt)?', CPU % of one core: page, GPU process, audio, all':'')+')');
+ const SM=PR2.sm.filter(s=>s.t>=t0-500&&s.t<=t1+500);L.push('','== PER SECOND (fps, worst frame, page scripts, style/paint, unseen, long frames, page heap MB, running animations'+(SM.some(s=>s.mt)?', CPU % of one core: page, GPU process, audio, all, then page process memory MB':'')+')');
  const pc=(mt,f)=>{if(!mt||!mt.procs)return null;return mt.procs.filter(f).reduce((a,p)=>a+(p.cpu||0),0)};
  const isPage=p=>p.type==='Tab'||p.type==='Renderer',isGpu=p=>p.type==='GPU',isAud=p=>/audio/i.test(p.name||'')||/audio/i.test(p.type||'');
  const cpuRows=[];
  for(let a=t0,i=0;a<t1-200;a+=1000,i++){const KK=K.filter(k=>LTP.T[k]>=a&&LTP.T[k]<a+1000),iv=KK.map(k=>LTP.I[k]);const js=ltpAvg(KK.map(k=>LTP.J[k])),rn=ltpAvg(KK.map(k=>LTP.R[k])),ai=ltpAvg(iv);
   const s=SM.find(x=>x.t>=a+500&&x.t<a+1500)||SM.find(x=>x.t>=a&&x.t<a+1000);const lf=LF.filter(e=>e.t>=a&&e.t<a+1000).length;
-  let cp='';if(s&&s.mt&&s.mt.procs){const r=[pc(s.mt,isPage),pc(s.mt,isGpu),pc(s.mt,isAud),pc(s.mt,()=>true)];cpuRows.push(r);cp='  cpu '+r.map(v=>pr2F(v,0).padStart(3)).join('/')}
+  let cp='';if(s&&s.mt&&s.mt.procs){const r=[pc(s.mt,isPage),pc(s.mt,isGpu),pc(s.mt,isAud),pc(s.mt,()=>true)];cpuRows.push(r);const pm=typeof bmsPageMB==='function'?bmsPageMB(s):null;cp='  cpu '+r.map(v=>pr2F(v,0).padStart(3)).join('/')+(pm!=null?'  mem '+pr2F(pm,0).padStart(5)+' MB':'')}
   L.push('  '+String(i).padStart(4)+' s '+String(KK.length).padStart(4)+' fps  worst '+pr2F(iv.length?Math.max(...iv):0,0).padStart(4)+'  js '+pr2F(js,1).padStart(5)+'  paint '+pr2F(rn,1).padStart(5)+'  unseen '+pr2F(Math.max(0,ai-js-rn),1).padStart(5)+'  long '+String(lf).padStart(2)+'  heap '+(s&&s.heap?pr2F(s.heap,0):'–').padStart(4)+'  anim '+(s&&s.anim!=null?s.anim:'–')+(s&&s.play?'  ▶':'')+cp)}
  if(cpuRows.length){const av=j=>ltpAvg(cpuRows.map(r=>r[j]||0)),mx=j=>Math.max(...cpuRows.map(r=>r[j]||0));
   L.push('  CPU average (max) % of one core: page '+pr2F(av(0),0)+' ('+pr2F(mx(0),0)+') · GPU process '+pr2F(av(1),0)+' ('+pr2F(mx(1),0)+') · audio '+pr2F(av(2),0)+' ('+pr2F(mx(2),0)+') · whole app '+pr2F(av(3),0)+' ('+pr2F(mx(3),0)+')');
@@ -63047,7 +63047,7 @@ function pr2Sections(rec){const t0=rec.t0,t1=rec.t1,secs=(t1-t0)/1000,L=[],K=ltp
  F1.forEach((l,i)=>{const k=l.slice(0,28),o=F0.find(x=>x.slice(0,28)===k);L.push(l+(o&&o!==l&&!/counted in/.test(l)?'  [start: '+o.slice(28).trim()+']':''))});
  /* 7. trace */
  L.push('','== CHROMIUM TRACE');L.push(PR2.traceFile?'  saved: '+PR2.traceFile+' (open it at ui.perfetto.dev, or in Chrome: DevTools > Performance > Load profile). Send it with this report.':window.audiolabDesktop&&window.audiolabDesktop.perf?(UI.ltpTrace===false?'  not recorded: the trace switch next to Record is off':PR2.traceErr?'  not recorded: '+PR2.traceErr.replace(/^ERR: /,'')+(/ERR/.test(PR2.traceErr)&&!PR2.trace?' (it could not start)':''):'  not recorded (it could not start; the next desktop app build says why)'):'  not available here (the next desktop app build records one with the report)');
- if(PR2.file)L.push('  this report is saved as: '+PR2.file);
+ if(PR2.nm0)L.push('  this report is saved as: '+PR2.nm0+'.txt');
  /* 8. a first reading */
  L.push('','== FIRST READING (automatic, rough)');const R=[];
  if(cpuRows.length){const g=ltpAvg(cpuRows.map(r=>r[1]||0)),p=ltpAvg(cpuRows.map(r=>r[0]||0));if(g>60)R.push('The GPU process is busy ('+pr2F(g,0)+' % of a core): the glass, blur, layers and canvas copies cost more than the page\'s scripts. Try Settings > Performance with glass at Light or Solid and compare.');if(p>85)R.push('The page process is near one full core ('+pr2F(p,0)+' %): script, style and layout are the limit.')}
@@ -70204,6 +70204,7 @@ function bmkHead(txt){const r=BMK.run,R=r&&r.cur;if(!R)return txt;const sz=BMK.S
  return['FORTUAN BENCHMARK '+BMK.VER+' · size '+(sz?sz[1]+' ('+sz[2]+')':R.size)+' · look '+(ps?ps[1]+' ('+ps[2]+')':R.pass)+' · Fortuan '+VERSION,
   'machine: '+(r.mach||'?')+' · screen '+screen.width+'x'+screen.height+' at '+devicePixelRatio+'x, window '+innerWidth+'x'+innerHeight+', zoom '+(typeof ZOOM!=='undefined'?ZOOM:1)+' · Push '+(bmkPush()?(bmkPush().bmkSim?'simulated (none connected)':'connected'):'none'),
   'Computer: '+(r.mach||'?')+(BMK.mem?' · '+BMK.mem+' GB':'')+' · id '+bmkMid(r.mach)+' (the same id = the same computer and screen)',
+  bmsHeadLine(R),
   'test '+BMK.TEST+(r.o&&r.o.std?' · standard run':' · CUSTOM run (not the standard choices)')+' · steps (s): '+(R.steps.length?R.steps.map(s=>s.k+' '+Math.round((s.t1-s.t0)/1000)):BMK.STEPS.map(s=>s[0]+' '+s[2])).join(', '),'',txt].join('\n')}
 function bmkMid(m){let h=2166136261;for(const c of String(m||''))h=Math.imul(h^c.charCodeAt(0),16777619);return(h>>>0).toString(36).toUpperCase()}
 function bmkRows(R){const rows=[],SM=PR2.sm;
@@ -70212,13 +70213,13 @@ function bmkRows(R){const rows=[],SM=PR2.sm;
   const sm=SM.filter(x=>x.t>=s.t0&&x.t<=s.t1),mt=sm.filter(x=>x.mt&&x.mt.procs),av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
   const cp=f=>av(mt.map(x=>pc(x.mt,f)||0)),d=(k)=>sm.length>1&&sm[0][k]!=null&&sm[sm.length-1][k]!=null?sm[sm.length-1][k]-sm[0][k]:null;
   const P=R.push.filter(p=>p.t>=s.t0&&p.t<=s.t1).map(p=>p.ms);
-  rows.push({k:s.k,nm:s.nm,fps:K.length/secs,w1:ltpQ(iv,.99),ms:av(main),frz:iv.filter(v=>v>100).length,cpuP:cp(isPage),cpuG:cp(isGpu),cpuA:cp(isAud),cpuAll:cp(()=>true),
+  rows.push({...bmsMem(s),eng:bmsEng(s),k:s.k,nm:s.nm,fps:K.length/secs,w1:ltpQ(iv,.99),ms:av(main),frz:iv.filter(v=>v>100).length,cpuP:cp(isPage),cpuG:cp(isGpu),cpuA:cp(isAud),cpuAll:cp(()=>true),
    drop:d('xd'),late:d('xl'),ovl:d('xo'),push:P.length?av(P):null,pushMax:P.length?Math.max(...P):null,pushN:P.length})}
  return rows}
 function bmkLines(R){const L=[],rows=bmkRows(R),F=(v,d)=>v==null||!isFinite(v)?'–':(+v).toFixed(d==null?1:d),anyMt=PR2.sm.some(x=>x.mt&&x.mt.procs),newShell=PR2.sm.some(x=>x.mt&&x.mt.cpuOk);R.rows=rows;
  L.push('','== BENCHMARK STEPS (task BMK; frames from this page; CPU in cores: 1.0 = one core fully busy'+(!anyMt?' · CPU only in the desktop app':newShell?'':' · this app build reports CPU on the old scale (about 1/cores of the real value): the next app build fixes it')+')');
- L.push('  step                                    fps  worst1%  main ms/fr  freezes  CPU page  GPU  audio  all  drops/late/ovl  Push ms (max, n)');
- for(const r of rows)L.push('  '+r.nm.slice(0,36).padEnd(38)+F(r.fps,0).padStart(5)+F(r.w1,1).padStart(9)+F(r.ms,2).padStart(12)+String(r.frz).padStart(9)+F(r.cpuP!=null?r.cpuP/100:null,2).padStart(10)+F(r.cpuG!=null?r.cpuG/100:null,2).padStart(5)+F(r.cpuA!=null?r.cpuA/100:null,2).padStart(7)+F(r.cpuAll!=null?r.cpuAll/100:null,2).padStart(5)+('  '+[r.drop,r.late,r.ovl].map(v=>v==null?'–':v).join('/')).padEnd(16)+(r.push!=null?F(r.push,1)+' ('+F(r.pushMax,0)+', '+r.pushN+')':'–'));
+ L.push('  step                                    fps  worst1%  main ms/fr  freezes  CPU page  GPU  audio  all  drops/late/ovl  Push ms (max, n)  engine  page MB start>end');
+ for(const r of rows)L.push('  '+r.nm.slice(0,36).padEnd(38)+F(r.fps,0).padStart(5)+F(r.w1,1).padStart(9)+F(r.ms,2).padStart(12)+String(r.frz).padStart(9)+F(r.cpuP!=null?r.cpuP/100:null,2).padStart(10)+F(r.cpuG!=null?r.cpuG/100:null,2).padStart(5)+F(r.cpuA!=null?r.cpuA/100:null,2).padStart(7)+F(r.cpuAll!=null?r.cpuAll/100:null,2).padStart(5)+('  '+[r.drop,r.late,r.ovl].map(v=>v==null?'–':v).join('/')).padEnd(16)+(r.push!=null?F(r.push,1)+' ('+F(r.pushMax,0)+', '+r.pushN+')':'–').padEnd(18)+'  '+bmsEngName(r.eng).padEnd(8)+(r.mem0!=null?Math.round(r.mem0)+'>'+Math.round(r.mem1):'–'));
  if(R.miss)L.push('  Push: '+R.miss+' pad presses got no light back within 0.4 s');
  try{L.push(...bmkBgLines(R,rows))}catch(e){L.push('  window steps: '+e)}
  L.push('  (compositor frames per second and GPU thread time are in the trace; main ms/fr = page scripts + style/layout/paint per drawn frame)');
@@ -70229,9 +70230,9 @@ function bmkLines(R){const L=[],rows=bmkRows(R),F=(v,d)=>v==null||!isFinite(v)?'
   const pct=(a,b)=>a==null||b==null||!b?'   –  ':((a-b)/b*100>=0?'+':'')+((a-b)/b*100).toFixed(0)+'%';
   L.push('  step                                    fps now (was)       worst1% now (was)    main ms now (was)    CPU all now (was)');
   for(const r of rows){const p=(prev.rows||[]).find(x=>x.k===r.k);if(!p)continue;
-   L.push('  '+r.nm.slice(0,36).padEnd(38)+(F(r.fps,0)+' ('+F(p.fps,0)+') '+pct(r.fps,p.fps)).padEnd(20)+(F(r.w1,1)+' ('+F(p.w1,1)+') '+pct(r.w1,p.w1)).padEnd(21)+(F(r.ms,2)+' ('+F(p.ms,2)+') '+pct(r.ms,p.ms)).padEnd(21)+(r.cpuAll!=null?F(r.cpuAll/100,2)+' ('+F(p.cpuAll!=null?p.cpuAll/100:null,2)+') '+pct(r.cpuAll,p.cpuAll):'–'))}
+   L.push('  '+r.nm.slice(0,36).padEnd(38)+(F(r.fps,0)+' ('+F(p.fps,0)+') '+pct(r.fps,p.fps)).padEnd(20)+(F(r.w1,1)+' ('+F(p.w1,1)+') '+pct(r.w1,p.w1)).padEnd(21)+(F(r.ms,2)+' ('+F(p.ms,2)+') '+pct(r.ms,p.ms)).padEnd(21)+(r.cpuAll!=null?F(r.cpuAll/100,2)+' ('+F(p.cpuAll!=null?p.cpuAll/100:null,2)+') '+pct(r.cpuAll,p.cpuAll):'–')+bmsWarn(r,p))}
   L.push('  (two runs of the same build should be within about 5 %; more than that on a step is a real change, or something else ran on the computer)')}
- all[key]={ver:VERSION,bv:BMK.VER,tv:BMK.TEST,at:Date.now(),rows:rows.map(r=>({k:r.k,fps:r.fps,w1:r.w1,ms:r.ms,frz:r.frz,cpuAll:r.cpuAll,push:r.push})),prev:prev?{ver:prev.ver,at:prev.at,rows:prev.rows}:null};bmkStore(all);return L}
+ all[key]={ver:VERSION,bv:BMK.VER,tv:BMK.TEST,at:Date.now(),rows:rows.map(r=>({eng:r.eng,mem1:r.mem1,k:r.k,fps:r.fps,w1:r.w1,ms:r.ms,frz:r.frz,cpuAll:r.cpuAll,push:r.push})),prev:prev?{ver:prev.ver,at:prev.at,rows:prev.rows}:null};bmkStore(all);return L}
 function bmkLoad(){try{return JSON.parse(localStorage.getItem(BMK.KEY)||'{}')||{}}catch(e){return{}}}
 function bmkStore(o){try{localStorage.setItem(BMK.KEY,JSON.stringify(o))}catch(e){}}
 {const _ps=pr2Sections;pr2Sections=function(rec){const L=_ps.apply(this,arguments);try{if(BMK.run&&BMK.run.cur&&BMK.run.cur.steps.length)L.push(...bmkLines(BMK.run.cur))}catch(e){L.push('','== BENCHMARK sections failed: '+e)}return L}}
@@ -74379,6 +74380,36 @@ try{const _l=ltLpRender;ltLpRender=async function(t,s,e,sr){const p=LTRA.lp;if(b
 try{const _t=sseTween;sseTween=function(){if(bma2Lite())return;return _t.apply(this,arguments)};try{Object.defineProperty(sseTween,'name',{value:'sseTween'})}catch(e){}}catch(e){}
 try{const _m=mPk;mPk=function(b,db){if(bma2Lite()&&b._u&&b._u.isConnected){const n=performance.now();if(db>=b._pv||n-b._pt>mtrHold()){b._pv=db;b._pt=n}if(n-(b._mkT||0)<31)return;b._mkT=n}return _m.apply(this,arguments)};try{Object.defineProperty(mPk,'name',{value:'mPk'})}catch(e){}}catch(e){}
 /* ===== end of task BMA2 ===== */
+/* ===== task BMS (14 Dec 2026, Ilja: finish the benchmark/report fixes on your own). Benchmark B1 1.455 reports: which engine played each step,
+   a loud line when 421Thalamus fell back to the web engine, the '421Thalamus:' counters say since when they count, page memory per second
+   and per step. Wrappers only; the in-place edits are in tools/edits/bms/bms_edit.py. */
+const BMS={ev:[],last:'',hooked:false};
+function bmsEngNow(){try{return typeof NBE==='object'&&NBE.on?'T':'W'}catch(e){return'W'}}
+function bmsHook(){if(BMS.hooked)return;try{const A=typeof nbApi==='function'?nbApi():null;if(A&&A.on){BMS.hooked=true;A.on(e=>{if(e&&(e.ev==='restarted'||e.ev==='gave-up'))BMS.ev.push({t:performance.now(),k:e.ev,why:e.error||e.reason||''})})}}catch(e){}}
+{const _rs=ltpRecStart;ltpRecStart=function(){if(!LTP.rec&&!PR2.pend){BMS.ev=[];BMS.last=''}return _rs.apply(this,arguments)}}
+{const _s=pr2Sample;pr2Sample=function(){const r=_s.apply(this,arguments);try{bmsHook();const o=PR2.sm[PR2.sm.length-1],e=bmsEngNow();if(o){o.eng=e;o.fail=typeof NBE==='object'&&NBE.failed?1:0}
+  if(BMS.last&&BMS.last!==e)BMS.ev.push({t:performance.now(),k:e==='T'?'start':'fallback',why:typeof NBN2==='object'&&NBN2.why||''});BMS.last=e}catch(x){}return r}}
+/* the engine(s) that played between t0 and t1: 'T' = 421Thalamus, 'W' = web engine, 'T>W' = it fell back inside the step */
+function bmsEng(s){const E=[];for(const x of PR2.sm){if(x.t<s.t0||x.t>s.t1||!x.eng)continue;if(E[E.length-1]!==x.eng)E.push(x.eng)}return E.length?E.join('>'):'?'}
+function bmsEngName(e){return e==='T'?'421Thal':e==='W'?'web':e==='?'?'?':e.split('>').map(x=>x==='T'?'421T':'web').join('>')}
+function bmsPageMB(x){if(!x||!x.mt||!x.mt.procs)return null;let m=0;for(const p of x.mt.procs)if(p.type==='Tab'||p.type==='Renderer')m+=p.mem||0;return m?m/1024:null}
+function bmsMem(s){const M=PR2.sm.filter(x=>x.t>=s.t0&&x.t<=s.t1).map(bmsPageMB).filter(v=>v!=null);return{mem0:M.length?M[0]:null,mem1:M.length?M[M.length-1]:null}}
+function bmsHeadLine(R){const L=[],st=R.steps||[];if(!st.length)return'Engine per step: (no steps yet)';const by={};for(const s of st){const e=bmsEng(s);(by[e]=by[e]||[]).push(s.k)}
+ const keys=Object.keys(by),nm=e=>e==='T'?'421Thalamus':e==='W'?'web engine':e==='?'?'unknown':e.split('>').map(x=>x==='T'?'421Thalamus':'web engine').join(' then ');
+ L.push('Engine per step: '+keys.map(e=>nm(e)+': '+by[e].join(', ')).join(' · '));
+ const fb=BMS.ev.find(e=>e.k==='fallback'||e.k==='gave-up'),anyT=keys.some(k=>/T/.test(k)),anyW=keys.some(k=>/W/.test(k)),D=!!window.audiolabDesktop;
+ if(fb||(anyT&&anyW)){const t=fb?' at '+((fb.t-PR2.t0)/1000).toFixed(0)+' s into the recording':'',w=fb&&fb.why?' ('+fb.why+')':'',first=st.find(s=>/W/.test(bmsEng(s)));
+  L.push('!!! 421THALAMUS FELL BACK TO THE WEB ENGINE DURING THIS RUN'+t+w+(first?', from step "'+first.k+'" on':'')+': rows on the web engine are not comparable with 421Thalamus rows !!!')}
+ else if(!anyT&&D)L.push('!!! THE WEB ENGINE PLAYED THE WHOLE RUN (421Thalamus was not running'+(typeof NBN2==='object'&&NBN2.why?': '+NBN2.why:'')+') !!!');
+ const rs=BMS.ev.filter(e=>e.k==='restarted'||e.k==='start').length;if(rs)L.push('421Thalamus restarts during the recording: '+rs);
+ return L.join('\n')}
+/* the '421Thalamus: load ...' counters start at the engine's last (re)start */
+function bmsSince(){const t0=PR2.t0||0,ev=BMS.ev.filter(e=>e.t>=t0&&(e.k==='restarted'||e.k==='start')),n=ev.length;
+ return ev.length?' · counted since its restart at '+((ev[n-1].t-t0)/1000).toFixed(0)+' s of the recording ('+n+' restart'+(n>1?'s':'')+' during it)':' · counted since the engine started (0 restarts during the recording)'}
+{const _u=ufpReportText;ufpReportText=function(){const t=_u.apply(this,arguments);try{return String(t).replace(/^421Thalamus: load [^\n]*$/m,m=>m+bmsSince())}catch(e){return t}}}
+function bmsWarn(r,p){return p&&p.eng&&r.eng&&p.eng!==r.eng?'   ⚠ other engine: now '+bmsEngName(r.eng)+', was '+bmsEngName(p.eng):''}
+window.BMS_HOOKS={state:BMS,pr2:()=>PR2,head:bmsHeadLine,since:bmsSince,mem:bmsMem,eng:bmsEng,warn:bmsWarn};
+/* ===== end of task BMS ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
