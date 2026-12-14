@@ -2233,8 +2233,7 @@ body #bCap.ls .cpd{animation:none}
 #niClip .nifix button.pri{background:linear-gradient(#ff7a7a,#d94848);border-color:#5e1414;color:#fff}
 #niClip .nifix button[hidden]{display:none}
 #niClip .ninote{font-size:var(--fs1);color:var(--mut);line-height:1.4}#niClip .ninote:empty{display:none}
-#niClipB{height:28px;min-height:28px;padding:0 8px;display:flex;align-items:center;gap:5px;font:var(--fw6) var(--fs1) var(--ffu);color:#ffd0b0}#niClipB[hidden]{display:none}
-#niClipB i{width:14px;height:14px;border-radius:3px;background:#ff6b3d;display:grid;place-items:center;font:800 11px/1 var(--ffu);font-style:normal;color:#1a0b05}#niClipB i::before{content:'!'}
+#mBtn.clfA::after,#mBtn.clfB::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:rgba(255,40,50,.6);opacity:0}#mBtn.clfA::after{animation:clfa .7s ease-out}#mBtn.clfB::after{animation:clfb .7s ease-out}@keyframes clfa{0%{opacity:1}100%{opacity:0}}@keyframes clfb{0%{opacity:1}100%{opacity:0}}
 #peakBox.niev{position:relative}#peakBox.niev::after{content:'!';position:absolute;left:4px;top:3px;width:11px;height:11px;border-radius:2px;background:#ff9a3c;color:#1a0b05;font:800 9px/11px var(--ffu);text-align:center}
 /* lane D (task NI-2b): the kick and bass lab. Instrument look: units on every read-out, equal-width digits, the canvas drawn once per measurement */
 #niKB{width:540px;align-items:stretch;gap:7px;padding:10px 12px 12px;font-size:var(--fs2);z-index:60}
@@ -4364,7 +4363,7 @@ var SPLBG=(function(){var W=window,D=document,PI=Math.PI,TAU=PI*2,S=null,
 </footer>
 
 <div id="ctxm" class="lg" role="menu" hidden></div>
-<div id="mPop" class="pop lg" hidden><div class="mtop"><span id="mpPk" title="Highest peak since reset">–</span><i id="mpClip" title="No clipping"></i></div><div class="mfv"><canvas id="mpm"></canvas><div class="fv" data-c="ms" title="Drag, scroll, double-click for 0 dB"><i></i><b></b></div></div><output id="mPopV">0.0 dB</output><button id="mpReset" title="Reset peak and clip">Reset</button></div>
+<div id="mPop" class="pop lg" hidden><div class="mtop"><span id="mpPk" title="Highest peak since reset">–</span><i id="mpClip" title="No clipping"></i></div><div class="mfv"><canvas id="mpm"></canvas><div class="fv" data-c="ms" title="Drag, scroll, double-click for 0 dB"><i></i><b></b></div></div><output id="mPopV">0.0 dB</output><button id="mpWhere" title="Show where the mix clipped while it played">Where it clipped</button><button id="mpReset" title="Reset peak and clip">Reset</button></div>
 <div id="ib" class="modal" hidden><div class="sheet lg" role="dialog" aria-label="Instrument browser">
   <div class="sh"><b id="ibT">Instrument Browser</b><button id="ibX" aria-label="Close">✕</button></div>
   <div class="ibwrap"><aside id="ibTry"></aside><div id="ibList"></div></div>
@@ -9229,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.386',BUILD='14 December 2026';
+const VERSION='1.387',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -11310,7 +11309,7 @@ CT.set('ms',{kind:'fv',spec:SPEC_MASTER,get:()=>S.master,set:v=>{S.master=v;chan
 function syncTransportUI(){$('#bpm').value=S.bpm;$('#bLoop').setAttribute('aria-pressed',S.loop);$('#bClick').setAttribute('aria-pressed',!!S.click);$('#bCount').setAttribute('aria-pressed',!!UI.countIn);renderPat();paintSel('ms')}
 const mPop=$('#mPop');
 $('#mBtn').onclick=e=>{const w0=$('#mixWin');if(w0&&!w0.hidden){w0.hidden=true;return}openMixer();const w=$('#mixWin');if(UI.winMoved&&UI.winMoved.mixWin){const z=ZOOM,vw=innerWidth/z,vh=innerHeight/z;w.style.left=clamp(w.offsetLeft,4-w.offsetWidth+80,vw-80)+'px';w.style.top=clamp(w.offsetTop,0,vh-40)+'px';return}const r=e.currentTarget.getBoundingClientRect(),z=ZOOM,W=w.offsetWidth,H=w.offsetHeight,vw=innerWidth/z,vh=innerHeight/z;let top=r.top/z-H-8;if(top<4)top=Math.min(vh-H-4,r.bottom/z+8);w.style.left=clamp(r.right/z-W,4,vw-W-4)+'px';w.style.top=Math.max(4,top)+'px'};
-$('#mBtn').oncontextmenu=e=>{e.preventDefault();if(!mPop.hidden){mPop.hidden=true;return}mPop.hidden=false;const r=e.currentTarget.getBoundingClientRect(),z=ZOOM,W=mPop.offsetWidth,H=mPop.offsetHeight;mPop.style.left=clamp(r.right/z-W,4,innerWidth/z-W-4)+'px';mPop.style.top=Math.max(4,r.top/z-H-6)+'px'};
+$('#mpWhere').onclick=e=>{mPop.hidden=true;clfShow($('#mBtn'))};$('#mBtn').oncontextmenu=e=>{e.preventDefault();if(!mPop.hidden){mPop.hidden=true;return}mPop.hidden=false;const r=e.currentTarget.getBoundingClientRect(),z=ZOOM,W=mPop.offsetWidth,H=mPop.offsetHeight;mPop.style.left=clamp(r.right/z-W,4,innerWidth/z-W-4)+'px';mPop.style.top=Math.max(4,r.top/z-H-6)+'px'};
 $('#mpReset').onclick=()=>$('#peakBox').click();
 $('#mBtn').addEventListener('wheel',e=>{e.preventDefault();S.master=SPEC_MASTER.v(clamp(SPEC_MASTER.n(S.master)-e.deltaY*.002,0,1));paintSel('ms');changed(false)},{passive:false});
 document.addEventListener('pointerdown',e=>{if(!mPop.hidden&&!mPop.contains(e.target)&&!e.target.closest('#mBtn'))mPop.hidden=true},true);
@@ -27067,8 +27066,12 @@ NI.card={el:null,ev:null,r:null,tok:0};
 const NI_srcName=src=>src==='master'?'Master':((trkById(src)||{}).name||'a track');
 function NI_evLabel(e){const w=NI_bb(Math.round(e.t*2)/2),d=(e.db>=0?'+':'')+e.db.toFixed(1)+' dB';return`bar ${w.bar} · ${NI_srcName(e.src)} · ${e.sat?'at least '+d+', limiter':d}`}
 /* a small clip button next to the mixer button, shown only while the song has clip events (the peak read-out is hidden in the compact transport) */
-{const mb=$('#mBtn');if(mb&&!$('#niClipB')){mb.insertAdjacentHTML('afterend','<button id="niClipB" hidden title="The mix went over while it played (or the safety limiter was at its ceiling). Click to see why it clipped and how to fix it."><i></i>Clip</button>');$('#niClipB').onclick=e=>{if(!NI_clipLog().length){e.currentTarget.hidden=true;return}NI_clipCard(null,e.currentTarget)}}}
-NI.clipUI=e=>{const cb=$('#niClipB');if(cb)cb.hidden=false;if(e.src!=='master')return;const b=$('#peakBox');if(!b)return;b.classList.add('niev');b.dataset.niT=b.dataset.niT||b.title;b.title='The mix went over (or the safety limiter was at its ceiling) while it played. Click to see why. The orange dot stays until you clear it in that card.'};
+/* task CLF (Ilja, 14 Dec): the Clip button is gone; the Mixer button flashes red once per clip event instead (CSS animation, no timer, no loop) */
+NI.clipUI=e=>{clfFlash();if(e.src!=='master')return;const b=$('#peakBox');if(!b)return;b.classList.add('niev');b.dataset.niT=b.dataset.niT||b.title;b.title='The mix went over (or the safety limiter was at its ceiling) while it played. Click to see why. The orange dot stays until you clear it in that card.'};
+/* two alternating classes restart the animation without a forced reflow; nothing runs when nothing clips */
+let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB')}
+/* right-click the Mixer button, then 'Where it clipped': opens the clipping map when the clipping log window exists (built in another task), otherwise the older explain card */
+function clfShow(anchor){const f=window.CLG&&(CLG.open||CLG.show);if(typeof f==='function'){try{f.call(CLG,anchor);return true}catch(_){}}if(NI_clipLog().length){NI_clipCard(null,anchor);return true}toast('Nothing has clipped in this song yet.');return false}
 function NI_cardEl(){let W=NI.card.el;if(W&&W.isConnected)return W;W=document.createElement('div');W.id='niClip';W.className='pop';W.hidden=true;W.setAttribute('role','dialog');W.setAttribute('aria-label','Why is this clipping?');
   W.innerHTML=`<div class="nich"><b>Why is this clipping?</b><button class="nix" data-ni="x" title="Close (Escape)" aria-label="Close"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><select data-ni="ev" title="The moments this song went over while it played (positions read live, to the nearest half beat), newest first. Pick one to measure it."></select>
   <div class="nist" aria-live="polite"></div><p class="niw"></p>
@@ -27124,14 +27127,14 @@ function NI_clipFixLimiter(){pushUndo();S.mfx=S.mfx||[];let f=S.mfx.find(q=>q.ty
   changed(true);try{routeMaster()}catch(_){}toast('A limiter (ceiling -1 dB, true peak) is on the master now. Undo takes it away. Measuring again…');NI_cardShow(NI.card.ev)}
 function NI_clipPlay(){const r=NI.card.r,e=NI.card.ev;const t=r&&r.t!=null?r.t:e&&e.t;if(t==null)return;const P=barPos(Math.max(0,t)+2e-3);let a=P.start-P.len,b=P.start+P.len;if(a<0){a=0;b=2*P.len}
   if(play.on)stop();S.loopRange={a,b};S.loop=true;pos=a;syncTransportUI();dirty=true;start();const w=NI_bb(a);toast(`Looping bars ${w.bar} to ${w.bar+1}. The loop button turns it off.`)}
-function NI_clipClearAll(){NI_clipClear();{const cb=$('#niClipB');if(cb)cb.hidden=true}const b=$('#peakBox');if(b){b.classList.remove('niev');if(b.dataset.niT){b.title=b.dataset.niT;delete b.dataset.niT}b.click()}
+function NI_clipClearAll(){NI_clipClear();const b=$('#peakBox');if(b){b.classList.remove('niev');if(b.dataset.niT){b.title=b.dataset.niT;delete b.dataset.niT}b.click()}
   try{const h=MXH.get('master');if(h)h.max=-90}catch(_){}try{for(const h of MXH.values())h.pkm=0}catch(_){}NI_cardClose();toast('Clip events of this song cleared.')}
 /* where it opens from: the master peak read-out and clip dots, a strip's peak read-out */
 document.addEventListener('click',ev=>{const t=ev.target;if(!t||!t.closest)return;let a,src='master';
   if(!(a=t.closest('#peakBox,#mxClip,#mpClip'))){a=t.closest('.mxpkr');if(!a||ev.shiftKey)return;src=a.dataset.pk}
   if(!NI_clipLog().some(q=>q.src===src))return;const anc=a;setTimeout(()=>NI_clipCard(null,anc,src),0)},true);
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&NI.card.el&&!NI.card.el.hidden){NI_cardClose();ev.stopPropagation()}},true);
-document.addEventListener('pointerdown',ev=>{const W=NI.card.el;if(!W||W.hidden)return;if(W.contains(ev.target)||ev.target.closest('#peakBox,#mxClip,#mpClip,.mxpkr,#toast,#niClipB'))return;NI_cardClose()},true);
+document.addEventListener('pointerdown',ev=>{const W=NI.card.el;if(!W||W.hidden)return;if(W.contains(ev.target)||ev.target.closest('#peakBox,#mxClip,#mpClip,.mxpkr,#toast,#mPop'))return;NI_cardClose()},true);
 /* ===== end of lane D NI-1b ===== */
 // v0.236 (task ST-S3): settings step S3, what was out of sync is in sync. Mono and L and R swap: every change repaints the master strip buttons
 // (Settings used to change the sound but leave the buttons as they were). Follow: Settings shows all six ways the menu offers and the
