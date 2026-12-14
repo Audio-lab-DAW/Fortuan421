@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.471',BUILD='14 December 2026';
+const VERSION='1.472',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -74711,6 +74711,51 @@ function wceMenu(w,x,y){const btn=id=>w.querySelector('#'+id),isOn=id=>{const b=
 {const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{wceMix()}catch(e){console.warn('task WCE 1',e)}return r}}
 window.WCE_HOOKS={mix:wceMix,menu:wceMenu,pin:wceSetPin,settings:wceSettings};
 /* ===== end of task WCE 1 ===== */
+/* ===== task ISZ (Ilja, 14 Dec 2026): the Interface size slider in Settings > Look > Theme, redesigned =====
+   Ilja: the label and the COMPUTER mark were not lined up, the mark is not needed; three numbers (75 %, 200 %, the value) so you
+   did not know where to look; the slider was too bright. Now: label, a sunk-in groove with a quiet fill and faint steps at
+   100/125/150/175 %, a small matte knob, and ONE number (the size you have). Only CSS plus one style variable written on input
+   (the fill length); no loop, no timer, nothing per frame. When the size is applied is unchanged. UI.iszX=false = the old look. */
+const ISZ={
+ on:()=>UI.iszX!==false,
+ fill(){const i=document.getElementById('setScale');if(!i)return;const mn=+i.min||75,mx=+i.max||200,p=Math.max(0,Math.min(1,((+i.value||100)-mn)/(mx-mn)));
+  /* the knob is 16px: the fill ends under its middle */const v='calc('+(p*100).toFixed(2)+'% - '+(p*16).toFixed(1)+'px + 8px)';if(i.style.getPropertyValue('--iszp')!==v)i.style.setProperty('--iszp',v)},
+ init(){document.documentElement.classList.toggle('isz',ISZ.on());if(!ISZ.on())return;const i=document.getElementById('setScale');if(!i)return;
+  i.removeAttribute('list');i.addEventListener('input',ISZ.fill);ISZ.fill()}};
+try{const _sl=syncLook;syncLook=function(){const r=_sl.apply(this,arguments);try{if(ISZ.on())ISZ.fill()}catch(e){}return r}}catch(e){}
+try{ISZ.init()}catch(e){console.error('ISZ',e)}
+{const st=document.createElement('style');st.id='iszCss';st.textContent=`
+/* the row: label and slider on one centre line, no COMPUTER mark, no end numbers */
+html.isz #setBody .stfsc{align-items:center;gap:18px;padding:8px 16px!important;min-height:44px;box-sizing:border-box}
+html.isz #setBody .stfsc>h4{display:flex;align-items:center;line-height:1;margin:0;opacity:.82}
+html.isz #setBody .stfsc>h4 .st8t{display:none}
+html.isz #setBody .stfsc .scalecard .row.trow{display:flex;align-items:center;gap:14px;min-height:28px}
+html.isz #setBody .stfsc .scalecard .row.trow>span{display:none}
+/* the slider: a sunk-in groove with a quiet fill and four faint steps (100 % a little stronger), a small matte knob */
+html.isz #setScale{-webkit-appearance:none;appearance:none;flex:1;min-width:120px;height:22px;margin:0;background:none;cursor:pointer;--iszp:20%}
+html.isz #setScale::-webkit-slider-runnable-track{height:6px;border-radius:3px;border:0;
+ background:linear-gradient(90deg,transparent 0 calc(8px + (100% - 16px)*.2 - .5px),rgba(255,255,255,.22) 0 calc(8px + (100% - 16px)*.2 + .5px),transparent 0 calc(8px + (100% - 16px)*.4 - .5px),rgba(255,255,255,.08) 0 calc(8px + (100% - 16px)*.4 + .5px),transparent 0 calc(8px + (100% - 16px)*.6 - .5px),rgba(255,255,255,.08) 0 calc(8px + (100% - 16px)*.6 + .5px),transparent 0 calc(8px + (100% - 16px)*.8 - .5px),rgba(255,255,255,.08) 0 calc(8px + (100% - 16px)*.8 + .5px),transparent 0),
+  linear-gradient(90deg,rgba(170,178,196,.40),rgba(170,178,196,.56)) 0 0/var(--iszp) 100% no-repeat,
+  linear-gradient(rgba(0,0,0,.62),rgba(0,0,0,.38))}
+html.isz #setScale::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-5px;border-radius:50%;
+ border:1px solid rgba(255,255,255,.16);background:radial-gradient(circle at 50% 35%,#5a5e68,#30333a 70%,#26282e)}
+html.isz #setScale:hover::-webkit-slider-thumb{border-color:rgba(255,255,255,.28)}
+html.isz #setScale:focus-visible{outline:none}
+html.isz #setScale:focus-visible::-webkit-slider-thumb{border-color:var(--tm-focusIn,#8fb8ff)}
+/* the one number: the size you have now */
+html.isz #setScaleO{flex:none;min-width:58px;box-sizing:border-box;text-align:center;padding:4px 8px;border-radius:6px;
+ background:rgba(0,0,0,.36);border:1px solid rgba(255,255,255,.06);color:#c9ccd4;font:var(--fw6) var(--fs2)/14px var(--ffu);font-variant-numeric:tabular-nums}
+/* light themes */
+html.isz.tm-light #setBody .stfsc>h4{opacity:1}
+html.isz.tm-light #setScale::-webkit-slider-runnable-track{
+ background:linear-gradient(90deg,transparent 0 calc(8px + (100% - 16px)*.2 - .5px),rgba(0,0,0,.24) 0 calc(8px + (100% - 16px)*.2 + .5px),transparent 0 calc(8px + (100% - 16px)*.4 - .5px),rgba(0,0,0,.10) 0 calc(8px + (100% - 16px)*.4 + .5px),transparent 0 calc(8px + (100% - 16px)*.6 - .5px),rgba(0,0,0,.10) 0 calc(8px + (100% - 16px)*.6 + .5px),transparent 0 calc(8px + (100% - 16px)*.8 - .5px),rgba(0,0,0,.10) 0 calc(8px + (100% - 16px)*.8 + .5px),transparent 0),
+  linear-gradient(90deg,rgba(60,66,80,.38),rgba(60,66,80,.52)) 0 0/var(--iszp) 100% no-repeat,
+  linear-gradient(rgba(0,0,0,.16),rgba(0,0,0,.08))}
+html.isz.tm-light #setScale::-webkit-slider-thumb{border-color:rgba(0,0,0,.28);background:radial-gradient(circle at 50% 35%,#ffffff,#eceef2 70%,#dfe2e8)}
+html.isz.tm-light #setScale:hover::-webkit-slider-thumb{border-color:rgba(0,0,0,.42)}
+html.isz.tm-light #setScaleO{background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.10);color:var(--tm-ink,#222)}
+`;document.head.appendChild(st)}
+/* ===== end task ISZ ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
