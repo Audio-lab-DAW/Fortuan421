@@ -269,12 +269,13 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
       if (how === 'dirty') {
         await sleep(1200);
         const q = await S.page.evaluate(() => !document.getElementById('cdlg').hidden && /before quitting/.test(document.getElementById('cdT').textContent)).catch(() => false);
-        check(q, 'quit with unsaved changes: the save question is shown');
-        ask();   // Quit again: quits now
+        // task RSV (v1.467): closing never asks to save; every open song comes back as it was, so no question is shown
+        check(!q, 'quit with unsaved changes: no save question (task RSV), the app just quits');
+        ask();
       }
       const g = await bothGone(S.mainPid, S.pids, 4000);
       check(S.playing && S.pids.length && !g.main && !g.engine.length && g.ms < (how === 'hung' ? 2500 : how === 'page' ? 5000 : 2000),
-        { quit: 'Quit while the engine plays: the app and the engine end', dirty: 'Quit again while the save question is open: both end', hung: 'Quit with a hung engine: the engine is killed, both end', page: 'Quit with a page that does not answer: both end', close: 'closing the last window: the app and the engine end' }[how], { playing: S.playing, engines: S.pids.length, ...g });
+        { quit: 'Quit while the engine plays: the app and the engine end', dirty: 'Quit with unsaved changes: both end', hung: 'Quit with a hung engine: the engine is killed, both end', page: 'Quit with a page that does not answer: both end', close: 'closing the last window: the app and the engine end' }[how], { playing: S.playing, engines: S.pids.length, ...g });
     } catch (e) { check(false, 'quit harness (' + how + '): ' + String(e).slice(0, 300)); }
     finally { if (S) { try { process.kill(S.mainPid, 'SIGKILL'); } catch (e) { /* gone */ } for (const p of S.pids) try { process.kill(p, 'SIGCONT'); process.kill(p, 'SIGKILL'); } catch (e) { /* gone */ } } }
   }
