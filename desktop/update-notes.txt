@@ -19,3 +19,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.464 421Thalamus: a key while stopped no longer makes it render the whole song (overloads on older Macs); it is only restarted when truly stuck
 1.465 Memory stays flat across benchmark looks: offline renders and audio restarts no longer keep their memory; benchmark traces fit free memory, Heavy not traced
 1.466 Older Macs: the Mixer button's clip flash and automated faders no longer relight every track header; steady frames behind other windows; lighter glass copies
+1.467 Closing Fortuan never asks to save: every open song, saved or never saved, is kept and comes back exactly as you left it the next time you open the app
