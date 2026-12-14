@@ -34,7 +34,10 @@ with sync_playwright() as pw:
     pg.evaluate('()=>{__host.set({focused:false,visible:true,minimized:false});dispatchEvent(new Event("blur"))}'); pg.wait_for_timeout(1200)
     i = pg.evaluate('()=>BGR_HOOKS.info()'); check(i['behind'] and not i['gate'], 'behind: BGR on, frames not shut ' + json.dumps(i))
     pg.evaluate('()=>{window.__fi=[];let l=0;const f=t=>{if(!BGR_HOOKS.st.on)return;if(l)__fi.push(t-l);l=t;requestAnimationFrame(f)};requestAnimationFrame(f)}')
-    beh = rate(); check(min(24, front * .85) <= beh <= 31, f'behind, playing: {beh:.1f} frames/s (30, or what this machine draws)')
+    beh = rate(); c = pg.evaluate('()=>AudioLab.run("(window.OMT_HOOKS&&UI.omtBg!==false&&window.MTC&&MTC.cap?MTC.cap.c:0)")') or 0
+    # task OMT: a frame that costs more than ~27 ms gets one free refresh after it behind (timers and controllers keep their turn), so a slow machine draws about 1000/(cost+17) a second
+    lo = min(24, front * .85) if c <= 27 else min(24, .8 * 1000 / (c + 17.5))
+    check(lo <= beh <= 31, f'behind, playing: {beh:.1f} frames/s (30, or what this machine draws; frame cost {c:.0f} ms)')
     t0 = pg.evaluate('()=>__tk'); pg.evaluate('()=>{__host.set({focused:false,visible:false,minimized:true})}'); pg.wait_for_timeout(1200)
     i0 = pg.evaluate('()=>BGR_HOOKS.info()'); print('at minimise', json.dumps(i0)); mn = rate(); i = pg.evaluate('()=>BGR_HOOKS.info()'); check(i['playing'], 'still playing when minimised'); check(mn < 1, f'minimised: {mn:.1f} frames/s, gate shut ' + json.dumps(i))
     pg.wait_for_timeout(3000); t1 = pg.evaluate('()=>__tk'); check(t1 - t0 > 50, f'minimised while playing: timers ran ({t1-t0} ticks of 100 ms in ~7 s)')
