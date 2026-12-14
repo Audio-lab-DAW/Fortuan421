@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.397',BUILD='14 December 2026';
+const VERSION='1.398',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10771,6 +10771,7 @@ Object.assign(CHPRE,{add11:['Add 11',[0,4,7,17]],m11:['Minor 11',[0,3,7,10,17]],
 let UI={order:['arr','fx','tr','map'],tracksRight:false,follow:true,followMode:'center',trans:100,blur:18,edge:0,refr:40,mapZoom:'picture',buf:0,sr:0,limiter:true,clickLvl:50,sink:'',hq:false,bgL:35,tintH:215,tintA:25,scale:100,clickPlay:true,clickRec:true,clickCount:true,countIn:false,countBars:1,clickSnd:'beep',clickHi:90,clickLo:70,clickPat:[2,1,1,1],ttType:'sine',ttF:440,ttV:-24};
 const XT_UI0=JSON.parse(JSON.stringify(UI));/* lane H (task XT-DL4): the built-in defaults, for safe mode */
 try{const u=JSON.parse(localStorage.getItem('audiolab-ui'));if(u&&Array.isArray(u.order)&&u.order.length===4)UI={...UI,...u}}catch(e){}
+if(UI.mxCmpMan===undefined)UI.mxCmpMan=false;/* Ilja 14 Dec: the Mixer is Large (locked) by default; a saved choice (true / null = Dynamic) stays */
 /* live fix: Edge light is off as standard; turned off once for settings saved before, after that your choice is kept */
 if(!UI.edgeStd){UI.edge=0;UI.edgeStd=1}
 /* live fix: new standard values. Settings saved before move once, only where they still had the old standard value */
@@ -15271,7 +15272,7 @@ const ANZD={
    - sc:    f.p.src on a Sidechain effect, or m.p.src on a Sidechain follower (modulator), holding the id of the source track
    Every change goes through pushUndo() and changed(), exactly like the track menu, so menus, strips and cables stay in step.
    Nothing about how the sound is routed or calculated is changed here. */
-MXSD.cab=1;
+MXSD.cab=0;/* Ilja 14 Dec: cables off by default (a saved choice in UI.mxs still wins) */MXSD.snd=0;/* sends off by default */
 const CABK={send:{n:'Send',da:'',w:1.5,tip:'Send: a copy of the sound goes to a return channel'},out:{n:'Output to group',da:'8 4',w:1.9,tip:'Output: the channel plays through a group'},sc:{n:'Sidechain',da:'1 5',w:1.7,tip:'Sidechain: the level of one channel controls another'}};
 const CABLANE=46,CABSVG='http://www.w3.org/2000/svg';
 const CAB={drag:null,hov:-1,sig:'',rT:null,raf:0,list:[],G:null};
@@ -63439,6 +63440,8 @@ function msqSetMode(v){const w=document.getElementById('mixWin');if(v==='auto'){
   return h.replace(R,'<label class="mxst msqsel" title="Dynamic: the mixer turns compact by itself when the window gets small, and large again when it grows. Compact or Large: locked, resizing keeps that mode."><span>Mixer size</span><select data-msqm="1"><option value="auto">Dynamic</option><option value="cmp">Compact</option><option value="full">Large</option></select></label>')}}
 {const _ms=mxsSync;mxsSync=function(){const r=_ms.apply(this,arguments);try{const m=msqMode();for(const el of document.querySelectorAll('[data-msqm]'))if(el.value!==m)el.value=m;for(const el of document.querySelectorAll('[data-mxpan]')){const l=el.closest('label')||el.parentElement;if(l&&!l.hidden)l.hidden=true}/* one pan (MSQ 3): the pan-style row also in the pop-up */}catch(e){}return r}}
 document.addEventListener('change',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.msqm){msqSetMode(el.value)}});
+/* task MXF (Ilja, 14 Dec): the first time the Mixer opens in a project it takes its least tall size and is as wide as up to 15 channels (10 on small screens) need, so it looks clean. Once per project (S.mxOpened); nothing runs afterwards. */
+{const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{if(!S.mxOpened){S.mxOpened=1;setTimeout(()=>{try{const w=document.getElementById('mixWin');if(!w||w.hidden)return;lfMxAuto();const ms=w.querySelector('.mxs'),M=ms&&ms.querySelector('.mx.master');if(!M)return;const Z=ZOOM||1,vw=innerWidth/Z,vh=innerHeight/Z,k=Math.max(1,Math.min(S.tracks.length,vw<1600?10:15)),W=Math.round(Math.min(vw-24,w.offsetWidth-ms.clientWidth+M.offsetWidth+k*(mxsO().w+6)+24)),T=w._ovT,H=Math.round(Math.min(vh-24,Math.max(parseFloat(w.style.minHeight)||0,T&&T.lim?T.lim.h-36:0)||w.offsetHeight));w.style.setProperty('width',W+'px','important');w.style.setProperty('height',H+'px','important');UI.winSized=UI.winSized||{};UI.winSized.mixWin=1;const L=w.offsetLeft;if(L+W>vw-12)w.style.left=Math.max(12,vw-12-W)+'px';saveUI();mxFit()}catch(e){console.error('Mixer first open',e)}},220)}}catch(e){}return r}}
 /* ===== end of task MSQ 5 ===== */
 /* ===== task MXS2 (Ilja, 11 Dec 2026): the Mixer settings pop-up redone in the app's design language. Same settings, same data attributes (the
    existing handlers keep working); the pop-up only regroups them into four cards (Window, Each channel shows, Master shows, Look). Mixer size is a
@@ -70498,7 +70501,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
    const P=[],Rg=[],bp=' border-box padding-box';
    for(const l of L){const cx=l.x+l.w/2,cy=l.y+l.h/2,A=l.a,s=l.s,led=l.led;
     /* the floor round the tile: light that lands, faint, a little wider than the lamp */
-    {const rx=l.w/2+s*2.2,ry=l.h/2+s*1.6,c0=Math.min(.7,Math.max(l.w/2/rx,l.h/2/ry));let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px,'+mxC(l.c,A*.5)+' '+(c0*100).toFixed(1)+'%';
+    if(led){const rx=l.w/2+s*2.2,ry=l.h/2+s*1.6,c0=Math.min(.7,Math.max(l.w/2/rx,l.h/2/ry));let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px,'+mxC(l.c,A*.5)+' '+(c0*100).toFixed(1)+'%';
      for(const u of [.2,.4,.6,.8])g+=','+mxC(l.c,A*.5*mxF(u*3,1))+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';P.push(g+',transparent 100%)'+bp)}
     /* the walls (the ring): an LED reaches across the screen to the far wall, faintly; a tile lights the walls beside it */
     {const rx=led?Math.max(W-l.x,l.x+l.w)+4:l.w/2+s*3,ry=l.h/2+s*(led?2.6:2.4),hw=l.w/2,Aw=A*(led?.2:.36);let g='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+cx.toFixed(1)+'px '+cy.toFixed(1)+'px';
