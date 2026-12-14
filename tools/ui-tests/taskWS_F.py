@@ -36,7 +36,7 @@ M = json.load(open(os.path.join(TS, 'fractals.json')))
 ck('tools/test-songs has the project, fractals.json and 10 FLACs', os.path.isfile(os.path.join(TS, M['file'])) and len(M['vox']) == 10 and all(os.path.isfile(os.path.join(TS, p)) and open(os.path.join(TS, p), 'rb').read(4) == b'fLaC' for _, p in M['vox']))
 
 PLAIN = lambda r: r.fulfill(body=SRC, content_type='text/html') if r.request.url.endswith('/') else r.fulfill(status=404, body='')
-TOASTS = "window.__toasts=[];new MutationObserver(()=>{const t=document.getElementById('toast');const L=[t&&t.classList.contains('show')?t.textContent:''].concat([...document.querySelectorAll('.ovn .ovnT')].map(e=>e.textContent));for(const x of L)if(x&&!__toasts.includes(x))__toasts.push(x)}).observe(document,{subtree:true,childList:true,characterData:true});"  # task QA 22: toast() goes to the notification stack (.ovn .ovnT) since OV5 (v0.348)
+TOASTS = "window.__toasts=[];new MutationObserver(()=>{const t=document.getElementById('toast');const L=[t&&t.classList.contains('show')?t.textContent:''].concat([...document.querySelectorAll('.ovn .ovnT')].map(e=>e.querySelector('.ntfH')?[...e.children].map(c=>c.textContent).join(' '):e.textContent));for(const x of L)if(x&&!__toasts.includes(x))__toasts.push(x)}).observe(document,{subtree:true,childList:true,characterData:true});"  # task QA 22: toast() goes to the notification stack (.ovn .ovnT) since OV5 (v0.348); task NTFX (v1.375) splits a long text into a bold head + body, read back joined by a space (task RGX)
 
 def run(p, label, handler, init='', wait_song=True):
     ctx = p.new_context(viewport={'width': 1254, 'height': 651}, device_scale_factor=1.75)
