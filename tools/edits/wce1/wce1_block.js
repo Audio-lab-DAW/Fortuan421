@@ -3,59 +3,75 @@
    light engine lights; right-click the name (anywhere on the tab) for the window's menu: a gear for all settings, the simple settings straight
    from the menu, "Keep on the tab" to put a setting back as a small button, Pin, Close. Pinned: the tab tucks away until the pointer is on the
    corner, a small amber dot stays. The Master strip steps down under the notch. No loop, timer, observer or canvas: CSS + one menu built on open.
-   Off: UI.wceX=false (today's 34 px tab with all buttons). ===== */
+   Off: UI.wceX=false (today's 34 px tab with all buttons).
+   WCE 1c (Ilja 14 Dec 22:10, his pick T5 of PR 666): the tab is 22 px; the name well holds MIXER on the left and an 8-tooth gear on the right
+   (opens the Mixer settings); the X sits in a square well; name, gear dot and X are centred on one line; the window's top-right corner is
+   rounded and the notch follows it; Pin moved into the menu only; any button under the pointer lights up and lights its neighbours through the
+   light engine (one class on pointerenter/leave + LSP_HOOKS.touch for this room only, no loop). ===== */
 const WCE={ids:['p1mxB','mxVw','mxDev','mxCmp','mxCab','mxSetB'],
   names:{p1mxB:'Push mixer mode',mxVw:'Channel view',mxDev:'Spectrum overlay',mxCmp:'Compact channels',mxCab:'Cables',mxSetB:'Mixer settings'},
-  pin:'<svg viewBox="0 0 10 10" aria-hidden="true"><g class="wceG"><path class="wceHd" d="M3.6 1h2.8l-.5 3 1.8 1.6v1H2.3v-1L4.1 4z" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M5 6.6V9.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></g></svg>',
-  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>'};
+  gear:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.34 4.28L10.59 1.49L13.41 1.49L13.66 4.28L16.29 5.36L18.43 3.57L20.43 5.57L18.64 7.71L19.72 10.34L22.51 10.59L22.51 13.41L19.72 13.66L18.64 16.29L20.43 18.43L18.43 20.43L16.29 18.64L13.66 19.72L13.41 22.51L10.59 22.51L10.34 19.72L7.71 18.64L5.57 20.43L3.57 18.43L5.36 16.29L4.28 13.66L1.49 13.41L1.49 10.59L4.28 10.34L5.36 7.71L3.57 5.57L5.57 3.57L7.71 5.36ZM12 8.7a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0 -6.6Z"/></svg>',wasOpen:false};
 function wceOn(){return UI.wceX!==false}
 function wceCss(){if(document.getElementById('wceCss'))return;const st=document.createElement('style');st.id='wceCss';st.textContent=`
-html body #mixWin.wceOn{border-top-right-radius:0!important}
-html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:19px!important;min-height:0!important;max-width:none!important;padding:0 3px!important;gap:3px!important;box-sizing:border-box!important;
-  border-radius:0 0 0 8px!important;border:1px solid rgba(255,255,255,.22)!important;border-top:0!important;border-right:0!important;background:rgb(14,15,20)!important;z-index:9!important;cursor:grab;transition:opacity .12s .3s}
+html body #mixWin.wceOn{border-top-right-radius:12px!important}
+html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:23px!important;min-height:0!important;max-width:none!important;padding:0 4px 0 4px!important;gap:4px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;
+  border-radius:0 12px 0 10px!important;border:1px solid rgba(255,255,255,.24)!important;background:rgb(14,15,20)!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 html body #mixWin.wceOn>.fwh::before,html body #mixWin.wceOn>.fwh::after{display:none!important}
 html body #mixWin.wceOn>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
-html body #mixWin.wceOn>.fwh .fwx>:not(.wceS),html body #mixWin.wceOn>.fwh #p1mxB:not(.wceS){display:none!important}
-html body #mixWin.wceOn>.fwh .fwt,html body #mixWin.wceOn>.fwh .fwc{display:grid!important;place-items:center;box-sizing:border-box;height:13px!important;min-height:0!important;border-radius:3.5px;margin:0;
-  background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.4) 5px)!important;border:1px solid!important;border-color:rgba(0,0,0,.8) rgba(0,0,0,.5) rgba(255,255,255,.12) rgba(0,0,0,.5)!important}
-html body #mixWin.wceOn>.fwh .fwt{padding:0 5px;font:600 8.5px/1 Inter,system-ui,sans-serif!important;letter-spacing:.09em;text-transform:uppercase;color:#b9bdc9;white-space:nowrap;cursor:inherit}
-html body #mixWin.wceOn>.fwh .fwc{width:13px!important;padding:0!important;font-size:0!important;color:#aeb3c1;cursor:pointer}
-html body #mixWin.wceOn>.fwh .fwc::before{content:'';width:7px;height:7px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 1l6 6M7 1l-6 6' stroke='black' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
-html body #mixWin.wceOn>.fwh .fwc:hover{color:#ff5d5d}
-#mixWin>.fwh .wcePin{display:none}
-html body #mixWin.wceOn>.fwh .wcePin{all:unset;display:grid;place-items:center;width:13px;height:13px;color:#8f94a3;cursor:pointer;flex:none}
-#mixWin .wcePin svg{width:9px;height:9px;overflow:visible}
-#mixWin .wcePin .wceG{transform:rotate(40deg);transform-origin:5px 5px;transition:transform .14s}
-#mixWin .wcePin:hover{color:#fff}#mixWin .wcePin.on{color:#ffb054}#mixWin .wcePin.on .wceG{transform:none}#mixWin .wcePin.on .wceHd{fill:currentColor}
-html body #mixWin.wceOn>.fwh .wceS,html body #mixWin.wceOn>.fwh #p1mxB.wceS{display:grid!important;place-items:center;height:13px!important;min-height:0!important;width:auto!important;min-width:13px;padding:0 2px!important;margin:0!important;border:0!important;border-radius:3px;background:transparent!important;color:#8f94a3;order:0}
-html body #mixWin.wceOn>.fwh .wceS:hover{color:#fff}
+html body #mixWin.wceOn>.fwh .fwx>:not(.wceS),html body #mixWin.wceOn>.fwh #p1mxB:not(.wceS),html body #mixWin>.fwh .wcePin{display:none!important}
+html body #mixWin.wceOn>.fwh .fwt,html body #mixWin.wceOn>.fwh .fwc{box-sizing:border-box;height:16px!important;min-height:0!important;border-radius:4px;margin:0!important;flex:none;
+  background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.4) 6px)!important;border:1px solid!important;border-color:rgba(0,0,0,.8) rgba(0,0,0,.5) rgba(255,255,255,.12) rgba(0,0,0,.5)!important;transition:background-color .12s,color .12s}
+html body #mixWin.wceOn>.fwh .fwt{display:flex!important;align-items:center;gap:6px;padding:0 2px 0 7px!important;font:600 9px/1 Inter,system-ui,sans-serif!important;letter-spacing:.1em;text-transform:uppercase;color:#b9bdc9;white-space:nowrap;cursor:inherit}
+#mixWin .wceN{display:block;text-box:trim-both cap alphabetic;pointer-events:none}
+html body #mixWin.wceOn>.fwh .fwc{display:grid!important;place-items:center!important;place-content:center!important;width:16px!important;min-width:0!important;max-width:16px!important;padding:0!important;font-size:0!important;line-height:0!important;color:#aeb3c1;cursor:pointer}
+html body #mixWin.wceOn>.fwh .fwc::before{content:'';display:block;margin:0!important;width:8px;height:8px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 1l6 6M7 1l-6 6' stroke='black' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+#mixWin>.fwh .wceGear{display:none}
+html body #mixWin.wceOn>.fwh .wceGear{all:unset;display:grid;place-items:center;width:12px;height:12px;border-radius:3px;color:#8f94a3;cursor:pointer;flex:none;transition:color .12s}
+#mixWin .wceGear svg{width:10px;height:10px;display:block;transition:transform .3s}
+html body #mixWin.wceOn>.fwh .fwc.wceHot{color:#ff6b6b;background-color:rgba(255,90,90,.16)!important}
+html body #mixWin.wceOn>.fwh .wceGear.wceHot{color:#fff;filter:drop-shadow(0 0 2.5px rgba(150,195,255,.9))}
+html body #mixWin.wceOn>.fwh .wceGear.wceHot svg{transform:rotate(22.5deg)}
+html body #mixWin.wceOn>.fwh .fwt.wceHot{color:#e6e9f2}
+html body #mixWin.wceOn>.fwh .fwt.wceHot:has(.wceGear.wceHot){color:#b9bdc9}
+html body #mixWin.wceOn>.fwh .wceS,html body #mixWin.wceOn>.fwh #p1mxB.wceS{display:grid!important;place-items:center;height:16px!important;min-height:0!important;width:auto!important;min-width:16px;padding:0 2px!important;margin:0!important;border:0!important;border-radius:4px;background:transparent!important;color:#8f94a3;order:0}
+html body #mixWin.wceOn>.fwh .wceS.wceHot{color:#fff;filter:drop-shadow(0 0 2.5px rgba(150,195,255,.9))}
 html body #mixWin.wceOn>.fwh .wceS.on{color:#7fb8ff}
 html body #mixWin.wceOn>.fwh .wceS>span,html body #mixWin.wceOn>.fwh .wceS>.cr{display:none!important}
-html body #mixWin.wceOn>.fwh .wceS svg{width:10px!important;height:10px!important}
-html body #mixWin.wceOn .mx.master{padding-top:24px!important}
+html body #mixWin.wceOn>.fwh .wceS svg{width:11px!important;height:11px!important}
+html body #mixWin.wceOn .mx.master{padding-top:28px!important}
 #mixWin .wceDot{display:none}
 html body #mixWin.wceOn.wcePinned>.fwh{opacity:0}
 html body #mixWin.wceOn.wcePinned>.fwh:hover,html body #mixWin.wceOn.wcePinned>.fwh:focus-within,html body #mixWin.wceOn.wcePinned.mv>.fwh{opacity:1;transition-delay:0s}
-html body #mixWin.wceOn.wcePinned>.wceDot{display:block;position:absolute;right:6px;top:6px;width:5px;height:5px;border-radius:50%;background:#ffb054;pointer-events:none;z-index:8;transition:opacity .12s .3s}
+html body #mixWin.wceOn.wcePinned>.wceDot{display:block;position:absolute;right:8px;top:8px;width:5px;height:5px;border-radius:50%;background:#ffb054;pointer-events:none;z-index:8;transition:opacity .12s .3s}
 html body #mixWin.wceOn.wcePinned>.fwh:hover~.wceDot{opacity:0;transition-delay:0s}
 @media (hover:none){html body #mixWin.wceOn.wcePinned>.fwh{opacity:1}}
-body.fxmin #mixWin.wceOn>.fwh,body.fxmin #mixWin .wceDot{transition:none}`;document.head.appendChild(st)}
+body.fxmin #mixWin.wceOn>.fwh,body.fxmin #mixWin .wceDot,body.fxmin #mixWin .wceGear svg{transition:none}`;document.head.appendChild(st)}
 function wceStars(w){const all=UI.wceStar||{},s=all[w.id]||{};for(const id of WCE.ids){const b=w.querySelector('#'+id);if(b)b.classList.toggle('wceS',!!s[id])}}
-function wceSetPin(w,on){w.classList.toggle('wcePinned',!!on);UI.wcePin=UI.wcePin||{};UI.wcePin[w.id]=!!on;saveUI();const b=w.querySelector('.wcePin');if(b){b.classList.toggle('on',!!on);b.setAttribute('aria-pressed',!!on)}try{window.LSP_HOOKS&&LSP_HOOKS.touch(w)}catch(_){}}
+function wceSetPin(w,on){w.classList.toggle('wcePinned',!!on);UI.wcePin=UI.wcePin||{};UI.wcePin[w.id]=!!on;saveUI();try{window.LSP_HOOKS&&LSP_HOOKS.touch(w)}catch(_){}}
 function wceMix(){const w=document.getElementById('mixWin');if(!w)return;wceCss();const on=wceOn();
   w.classList.toggle('wceOn',on);const h=w.querySelector(':scope>.fwh');if(!h)return;
-  if(!h.querySelector('.wcePin')){const b=document.createElement('button');b.type='button';b.className='wcePin';b.title='Pin: the tab tucks away until you point at this corner';b.setAttribute('aria-label','Pin');b.innerHTML=WCE.pin;
-    h.insertBefore(b,h.querySelector('.fwc'));b.addEventListener('pointerdown',e=>e.stopPropagation());b.onclick=e=>{e.stopPropagation();wceSetPin(w,!w.classList.contains('wcePinned'));if(e.detail)b.blur()}}
+  const t0=h.querySelector('.fwt');
+  if(t0&&!t0.querySelector('.wceN')){const n=document.createElement('span');n.className='wceN';while(t0.firstChild)n.appendChild(t0.firstChild);t0.appendChild(n)}
+  if(t0&&!t0.querySelector('.wceGear')){const b=document.createElement('button');b.type='button';b.className='wceGear';b.title='Mixer settings';b.setAttribute('aria-label','Mixer settings');b.innerHTML=WCE.gear;
+    t0.appendChild(b);b.addEventListener('pointerdown',e=>{e.stopPropagation()});b.onclick=e=>{e.stopPropagation();if(!WCE.wasOpen)wceSettings(w);WCE.wasOpen=false;if(e.detail)b.blur()}}
+  if(!WCE.cap){WCE.cap=1;window.addEventListener('pointerdown',e=>{const g=e.target&&e.target.closest&&e.target.closest('#mixWin .wceGear');if(g){const p=document.getElementById('mxsPop');WCE.wasOpen=!!p&&!p.hidden}},true)}
   if(!w.querySelector(':scope>.wceDot')){const d=document.createElement('i');d.className='wceDot';w.appendChild(d)}
   if(!h._wce){h._wce=1;h.addEventListener('contextmenu',e=>{if(!wceOn())return;e.preventDefault();e.stopPropagation();wceMenu(w,e.clientX,e.clientY)});
-    try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wcePin.on'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
-  const t=h.querySelector('.fwt');if(t)t.title=on?'Drag to move · right-click for the Mixer menu':'';
+    const hot=(e,v)=>{const el=e.target&&e.target.closest&&e.target.closest('.wceGear,.fwc,.wceS,.fwt');if(!el||!h.contains(el))return;if(v&&e.relatedTarget&&el.contains(e.relatedTarget))return;if(!v&&e.relatedTarget&&el.contains(e.relatedTarget))return;
+      el.classList.toggle('wceHot',v);try{window.LSP_HOOKS&&LSP_HOOKS.touch(el)}catch(_){}};
+    h.addEventListener('pointerover',e=>hot(e,true));h.addEventListener('pointerout',e=>hot(e,false));
+    try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wceHot:not(.fwt)'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
+  const t=t0;if(t)t.title=on?'Drag to move · right-click for the Mixer menu':'';
   wceStars(w);wceSetPin(w,on&&!!(UI.wcePin&&UI.wcePin[w.id]))}
+function wceSettings(w){/* the Mixer settings pop-up, placed under the gear (its own button #mxSetB is hidden in the notch) */const g=w.querySelector(':scope>.fwh .wceGear'),b=document.getElementById('mxSetB');
+  if(!g||!wceOn()||(b&&b.classList.contains('wceS'))){if(b)b.click();return}mxsPop();const p=document.getElementById('mxsPop');if(!p||p.hidden)return;
+  const r0=p.getBoundingClientRect(),zf=(parseFloat(p.style.left)>0&&r0.left>0)?r0.left/parseFloat(p.style.left):1,r=g.getBoundingClientRect();let y=r.bottom+8;if(y+r0.height>innerHeight-6)y=Math.max(6,innerHeight-r0.height-6);
+  p.style.left=clamp(r.right+40-r0.width,6,innerWidth-r0.width-6)/zf+'px';p.style.top=y/zf+'px'}
 function wceMenu(w,x,y){const btn=id=>w.querySelector('#'+id),isOn=id=>{const b=btn(id);return !!b&&b.classList.contains('on')},clk=id=>{const b=btn(id);if(b)b.click()};
   const vk=UI.mxView||'wave',push=btn('p1mxB'),hasPush=!!push&&!push.hidden,stars=(UI.wceStar&&UI.wceStar[w.id])||{};
   const star=id=>({label:WCE.names[id],sw:1,check:!!stars[id],act:()=>{UI.wceStar=UI.wceStar||{};const s=UI.wceStar[w.id]=UI.wceStar[w.id]||{};s[id]=!s[id];saveUI();wceStars(w)}});
   const items=[{head:'Mixer'},
-    {label:'Mixer settings…',sub:'everything: what the channels show, their size, the level meters, the fader design',ic:WCE.gear,act:()=>clk('mxSetB')},'-',
+    {label:'Mixer settings…',sub:'everything: what the channels show, their size, the level meters, the fader design',ic:WCE.gear,act:()=>wceSettings(w)},'-',
     {label:'Channels show',sub:(MXVI[vk]||{}).l||'',kids:Object.entries(MXVI).map(([k,v])=>({label:v.l,sub:v.d,ic:v.pv,check:vk===k,act:()=>{UI.mxView=k;saveUI();try{w9VwLabel()}catch(_){}}}))},
     {label:'Compact channels',sw:1,check:!!UI.mxCompact,act:()=>clk('mxCmp')},
     {label:'Cables',sw:1,check:isOn('mxCab'),act:()=>clk('mxCab')},
@@ -66,5 +82,5 @@ function wceMenu(w,x,y){const btn=id=>w.querySelector('#'+id),isOn=id=>{const b=
     {label:'Close',act:()=>{const c=w.querySelector(':scope>.fwh .fwc');if(c)c.click()}});
   openMenu(x,y,items)}
 {const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{wceMix()}catch(e){console.warn('task WCE 1',e)}return r}}
-window.WCE_HOOKS={mix:wceMix,menu:wceMenu,pin:wceSetPin};
+window.WCE_HOOKS={mix:wceMix,menu:wceMenu,pin:wceSetPin,settings:wceSettings};
 /* ===== end of task WCE 1 ===== */

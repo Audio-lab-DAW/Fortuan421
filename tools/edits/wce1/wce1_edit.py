@@ -6,7 +6,11 @@ H = os.path.dirname(os.path.abspath(__file__))
 P = sys.argv[1] if len(sys.argv) > 1 else os.path.join(H, '..', '..', '..', 'index.html')
 s = open(P, encoding='utf-8').read()
 B = open(os.path.join(H, 'wce1_block.js'), encoding='utf-8').read()
-if '/* ===== task WCE 1 (14 Dec 2026)' not in s:
+M, E = '/* ===== task WCE 1 (14 Dec 2026)', '/* ===== end of task WCE 1 ===== */\n'
+if M in s:  # WCE 1c and later: replace the block in place
+    a = s.index(M); b = s.index(E, a) + len(E)
+    s = s[:a] + B + s[b:]
+else:
     A = '/* ===== end of task MGW ===== */\n'
     assert s.count(A) == 1, 'anchor'
     s = s.replace(A, A + B)
