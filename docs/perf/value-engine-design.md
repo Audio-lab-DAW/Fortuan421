@@ -260,3 +260,7 @@ Ilja (14 Dec 05:14): Fortuan will probably move to a fully native C++ app eventu
 ## VE5 status (14 Dec 2026, built)
 
 - Block `task VE5` (tools/edits/ve5/), switch `UI.veEvt===true` (default off). Recording, Touch/Latch, automation override, macro learn/follow, the "last moved" stamps and MIDI learn's wheel target follow VE1's set/touch events; `pmScan`'s value loop is a counted cross-check (`veStat().ve5.miss`) that keeps the old work only for writers that go round the registry. Notes: docs/perf/value-engine-ve5.md.
+
+## VE2 status (14 Dec 2026, built)
+
+- Block `task VE2` (tools/edits/ve2/), **on by default**, `UI.vePaint=false` = emergency fallback. One element index (one MutationObserver) replaces the page searches of `mglPaintAuto`, `pcaPaint`, `culKnobRow`, `pwauPaint`, `ctlPaintId` and the group-volume repaint `tgVolPaint`: 48 searches a frame -> 0 at Heavy with automation playing. Cross-check `ve2.index` once a second. No dirty walk until every writer goes through the registry (VE5/VE9); see docs/perf/value-engine-ve2.md.

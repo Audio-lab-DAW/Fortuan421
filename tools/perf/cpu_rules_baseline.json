@@ -1,9 +1,9 @@
 {
  "counts": {
   "setInterval": 173,
-  "requestAnimationFrame": 229,
+  "requestAnimationFrame": 230,
   "new canvas": 115,
-  "MutationObserver": 61,
+  "MutationObserver": 62,
   "ResizeObserver": 60,
   "getComputedStyle": 109,
   "getBoundingClientRect": 497,
@@ -292,6 +292,14 @@
    "why": "task MBS: two box-shadow:none that take the old Mixer group frame's shadows away (nothing new is painted)",
    "diff": {
     "box-shadow": 2
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "task VE2: one MutationObserver keeps the control index (replaces ~48 whole-page [data-c] searches a frame while automation plays); the rAF replaces tgVolPaint's own frame when the index is on (same one frame, no search)",
+   "diff": {
+    "requestAnimationFrame": 1,
+    "MutationObserver": 1
    }
   }
  ]
