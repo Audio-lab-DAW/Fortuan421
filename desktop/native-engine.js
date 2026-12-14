@@ -241,7 +241,7 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
       const e = new Bridge(exe);
       for (const n of EVENTS) e.on(n, m => { if (n === 'editor' && m && m.open === false) nbFrames.delete(String(m.key || '')); if (n === 'editor' && m && m.inApp) nbCss(m, owner); tell(n, m); });   // task NB N1 part 2: a closed panel stops following
       e.on('stopped', m => { if (eng === e) { eng = null; if (wanted) recover(m); else closePort(); } });
-      try { const r = await e.start(); eng = e; engMissed = 0; return Object.assign({ ok: true, feeder: !!UP }, r); }
+      try { const r = await e.start(); eng = e; engMissed = 0; e.canPing = !!(r && r.ping); return Object.assign({ ok: true, feeder: !!UP }, r); }   // task OVS: alengine 1.49 answers 'ping' at once
       catch (x) { return { ok: false, error: String(x && x.message || x) }; }
       finally { starting = null; }
     })();
@@ -335,10 +335,18 @@ function setup({ ipcMain, app, utilityProcess, dialog }) {
       }
       if (eng && !engPinging) {
         const e = eng; engPinging = true;
-        const r = await e.send({ cmd: 'status' }, 900);
+        // task OVS (14 Dec 2026, bench B1 on Ilja's Intel MacBook): 'status' waits behind every command (a project load takes seconds
+        // on a slow Mac) and the device lock, so a busy engine that still played was killed after 3 s and, three times a minute,
+        // given up for the session. alengine 1.49 answers 'ping' from its line reader at once: kill only an engine that is really
+        // hung, its device callback stuck for over 3 s ("stuck", twice in a row) or no ping answer for 6 s (the process frozen).
+        const r = await e.send({ cmd: e.canPing ? 'ping' : 'status' }, 900);
         engPinging = false;
         if (eng === e) {
-          if (r && r.error === 'no answer') {
+          const lost = r && r.error === 'no answer', stuck = !!(r && r.stuck);
+          if (e.canPing) {
+            if (lost || stuck) engMissed++; else engMissed = 0;
+            if ((stuck && engMissed >= 2) || engMissed >= 6) { const n = engMissed; engMissed = 0; tell('engine-hung', { missed: n, stuck, inCbMs: r && r.inCbMs, cmd: r && r.cmd }); try { e.proc.kill('SIGKILL'); } catch (x) { /* gone */ } }
+          } else if (lost) {
             if (++engMissed >= 3) { engMissed = 0; tell('engine-hung', { missed: 3 }); try { e.proc.kill('SIGKILL'); } catch (x) { /* gone */ } }
           } else engMissed = 0;
         }

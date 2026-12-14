@@ -172,6 +172,8 @@ struct BusNode {
     // task NB, input monitoring (alengine 0.17, the user's H22 pick R3): the engine sets monOn (device's thread) from the
     // track's mode; the input's channels monC0/monC1 replace the track's source, crossfaded over 64 frames (monG)
     bool monOn = false; int monC0 = 0, monC1 = 0; float monG = 0;
+    bool ovsRamp = false;   // task OVS: this quantum's output fades in over 64 frames (a track's frozen song state joining the stopped render)
+    bool plug = false;   // task OVS: holds a VST3 plug-in (instrument or effect): kept called while the transport stands, if plug-ins are kept
     // task NP 25 (alengine 0.89): mode "add" (the Voice device's Live): the input times monGain is added to the track's sound
     bool monAdd = false; float monGain = 1.f;
     bool instIn = false;   // task NP 13 (alengine 0.57): the instrument is being handed the input (Sing Synth)
@@ -743,6 +745,10 @@ struct BusGraph {
             for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
         }
         nd.panNow = nd.pan;
+        if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
+            nd.ovsRamp = false; const int F = std::min(Q, 64);
+            for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }
+        }
         if (tc) {   // task NB costs: the rest (source, sums, delay, fader, pan) and the frames timed
             CostAcc& ca = costs[ni]; const uint64_t all = costNow() - tc0;
             costAdd(ca.inst, tcI); costAdd(ca.rest, all > tcI + tcD ? all - tcI - tcD : 0); costAdd(ca.frames, (uint64_t)Q);
