@@ -263,6 +263,20 @@ function icoImage(id) {
   if (process.platform !== 'win32') return null;
   try { const f = icoFor(id); if (!f) return null; const im = nativeImage.createFromPath(f); return im.isEmpty() ? null : im; } catch (e) { return null; }
 }
+/* task DIC (14 Dec 2026): after an install or update (new version, or the app moved), touch the .app once so Finder, Launchpad and the Dock read
+   its icon and name again instead of a cached older picture of the same bundle id. The Dock icon of the running app is set below anyway. */
+function macIconRefresh() {
+  if (!isMac || !app.isPackaged) return;
+  try {
+    const bundle = path.resolve(process.execPath, '..', '..', '..');
+    if (!/\.app$/i.test(bundle)) return;
+    const f = path.join(app.getPath('userData'), 'icon-refresh.json'), key = app.getVersion() + '|' + bundle;
+    let last = ''; try { last = JSON.parse(fs.readFileSync(f, 'utf8')).key; } catch (e) { /* first run */ }
+    if (last === key) return;
+    const now = new Date(); fs.utimesSync(bundle, now, now);
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ key }));
+  } catch (e) { /* a nicety */ }
+}
 function applyIcon(id, startup) {
   curIcon = id;
   try {
@@ -1082,6 +1096,7 @@ if (!gotLock) {
     // macOS only reveals audio-device names after microphone permission; ask once, quietly.
     if (isMac) { try { if (systemPreferences.getMediaAccessStatus('microphone') === 'not-determined') systemPreferences.askForMediaAccess('microphone'); } catch (e) { /* ignore */ } }
     // The chosen icon (J3 Dipole Field unless another was picked, task IC4) in the Dock, also when macOS cached an older one from a previous version.
+    macIconRefresh();
     applyIcon(savedIcon(), true);
     if (curIcon !== icDef()) setTimeout(() => updateShortcuts(curIcon), 4000);   // an app update puts the installer's shortcuts back
     createWindow();
