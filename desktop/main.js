@@ -975,7 +975,13 @@ ipcMain.handle('al:trace-start', async (ev, o) => {
      event, the scheduler's and input latency's own events) and gets a twice as large ring, so the whole pass fits. */
   const BGR_DROP = /invalidationTracking|v8\.cpu_profiler|timeline\.stack|renderer\.scheduler|latencyInfo/;
   const whole = !!(o && o.whole);
-  const opts = { record_mode: 'record-continuously', recording_mode: 'record-continuously', trace_buffer_size_in_kb: whole ? 900000 : 400000, included_categories: whole ? PR2_CATS.filter((c) => !BGR_DROP.test(c)) : (o && o.lean) ? PR2_CATS.filter((c) => !/invalidationTracking/.test(c)) : PR2_CATS };   // task BMK: lean = the whole pass fits
+  /* task MGW (14 Dec, Ilja's Mac mini ran out of memory in the Heavy looks with a 900 MB trace ring): the ring is only as large as a quarter of
+     the memory that is free now (at most 900 MB, at least 150 MB), and below 1.5 GB free no trace is started at all (the report says why). */
+  let ringKB = whole ? 900000 : 400000;
+  try { const mi = process.getSystemMemoryInfo(); const freeKB = (mi && mi.free) || 0;
+    if (freeKB && freeKB < 1500000) return 'ERR: not recorded: only ' + (freeKB / 1048576).toFixed(1) + ' GB of memory free (a trace needs about 1.5 GB)';
+    if (freeKB) ringKB = Math.max(150000, Math.min(ringKB, Math.round(freeKB / 4))); } catch (e) { /* ignore */ }
+  const opts = { record_mode: 'record-continuously', recording_mode: 'record-continuously', trace_buffer_size_in_kb: ringKB, included_categories: whole ? PR2_CATS.filter((c) => !BGR_DROP.test(c)) : (o && o.lean) ? PR2_CATS.filter((c) => !/invalidationTracking/.test(c)) : PR2_CATS };   // task BMK: lean = the whole pass fits
   try { await contentTracing.startRecording(opts); pr2Tracing = true; return true; }
   catch (e) {
     try { await contentTracing.stopRecording(path.join(app.getPath('temp'), 'fortuan-stale-trace.json')); } catch (x) { /* ignore */ }
