@@ -743,10 +743,11 @@ struct Eng {
     std::atomic<uint64_t> mtMsgs{0}, mtUsSum{0}, mtUsMax{0}, mtPubNs{0}, mtPubs{0};
     // task PW 3 (alengine 0.70): at each hand-over the device's thread copies each chain slot's display report (Processor::drRead)
     // here (no lock, no allocation); the meter thread sends the new ones as "dr" under the page's fx ids (drIds, made at load)
-    struct DrSlot { uint32_t seq; uint16_t node, slot; uint8_t n; float v[Processor::DR_MAX]; };   // task NB 0.81: 64 numbers (was 8)
+    struct DrSlot { std::atomic<uint32_t> seq{0}; std::atomic<uint16_t> node{0}, slot{0}; std::atomic<uint8_t> n{0}; std::atomic<float> v[Processor::DR_MAX]; };   // 14 Dec 2026: atomics (relaxed): the audio thread writes a slot while the meter thread reads it (ThreadSanitizer, engine_project_test); no lock, same values   // task NB 0.81: 64 numbers (was 8)
     static_assert(Processor::DR_MAX > 0 && Processor::DR_MAX <= 255, "DrSlot::n is one byte");
     static constexpr int DRN = 256;
-    DrSlot dr[DRN]; std::atomic<uint32_t> drN{0}; std::atomic<uint64_t> drSent{0};
+    DrSlot dr[DRN], dr2[DRN]; std::atomic<uint32_t> drN2{0}; uint32_t drSeen2 = 0;   // 14 Dec 2026: dr2 = the playback thread's own table (two buffers): each thread reads the reports of the tracks IT runs
+    std::atomic<uint32_t> drN{0}; std::atomic<uint64_t> drSent{0};
     static constexpr uint16_t DR_INST = 0xFFFF;   // task NB 0.79: slot of a track's instrument report (sent as "di" under the track id)
     std::atomic<uint64_t> diSent{0};
     std::vector<std::vector<std::string>> drIds;   // under mtIdM: node -> chain slot -> the page's fx id ('' = none)
@@ -1247,6 +1248,28 @@ static bool hvoArm(BusGraph* g, long long sk) {
         }
         return true;
 }
+// one display report into its slot (audio thread; the meter thread reads it, see DrSlot)
+static inline void drPut(Eng::DrSlot& d, const float* v, int m, uint32_t sq, uint16_t node, uint16_t slot) {
+    for (int q = 0; q < m; q++) d.v[q].store(v[q], std::memory_order_relaxed);
+    d.n.store((uint8_t)m, std::memory_order_relaxed); d.seq.store(sq, std::memory_order_relaxed);
+    d.node.store(node, std::memory_order_relaxed); d.slot.store(slot, std::memory_order_relaxed);
+}
+// task PW 3: the devices' display reports (read-only calls, a few per track) into one table. 14 Dec 2026: with two buffers each audio
+// thread collects only the tracks it runs itself (the device's thread: cbOwns; the playback thread: !live), because a report reads
+// what the device's process() writes (ThreadSanitizer, nb_twobuf_check: Duck::drRead against Duck::process on the other thread).
+static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPath, const uint8_t* live) {
+    uint32_t dn = 0;
+    for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.chain) continue;
+        if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;
+        for (size_t k = 0; k < nd.chain->size() && k < 65535 && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = nd.chain->slot(k); if (!s.on) continue;
+            uint32_t sq = 0; float dv[Processor::DR_MAX]; const int m = s.dev->proc().drRead(dv, sq);
+            if (m <= 0) continue; drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, (uint16_t)i, (uint16_t)k); dn++; } }
+    for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.inst || nd.instByp) continue;   // task NB 0.79: instruments' reports
+        if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;
+        uint32_t sq = 0; float dv[Processor::DR_MAX]; const int m = nd.inst->drRead(dv, sq);
+        if (m <= 0) continue; drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, (uint16_t)i, Eng::DR_INST); dn++; }
+    return dn;
+}
 static void renderProject(float* L, float* R, int frames) {
     BusGraph* g = E.graph;
     PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0);   // task PW 5: a new click set, this callback's clicks
@@ -1273,17 +1296,7 @@ static void renderProject(float* L, float* R, int frames) {
                 nd.mtPkL = nd.mtPkR = 0; nd.mtSsL = nd.mtSsR = nd.mtSlr = 0; nd.mtN = 0;
             }
             E.mtNodes.store((uint32_t)n, std::memory_order_relaxed);
-            {   // task PW 3: the devices' display reports (read-only calls, a few per track)
-                uint32_t dn = 0;
-                for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.chain) continue;
-                    for (size_t k = 0; k < nd.chain->size() && k < 65535 && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = nd.chain->slot(k); if (!s.on) continue;
-                        Eng::DrSlot& d = E.dr[dn]; uint32_t sq = 0; const int m = s.dev->proc().drRead(d.v, sq);
-                        if (m <= 0) continue; d.n = (uint8_t)std::min(m, Processor::DR_MAX); d.seq = sq; d.node = (uint16_t)i; d.slot = (uint16_t)k; dn++; } }
-                for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.inst || nd.instByp) continue;   // task NB 0.79: instruments' reports
-                    Eng::DrSlot& d = E.dr[dn]; uint32_t sq = 0; const int m = nd.inst->drRead(d.v, sq);
-                    if (m <= 0) continue; d.n = (uint8_t)std::min(m, Processor::DR_MAX); d.seq = sq; d.node = (uint16_t)i; d.slot = Eng::DR_INST; dn++; }
-                E.drN.store(dn, std::memory_order_relaxed);
-            }
+            E.drN.store(drCollect(g, n, E.dr, false, nullptr), std::memory_order_relaxed);   // task PW 3: the devices' display reports, of the tracks this thread runs
             if (tk % 3 == 0 && E.scWanted.load(std::memory_order_relaxed)) E.scPub.store(tk, std::memory_order_release);   // task NB scopes
             E.mtPubGen.store(E.gen, std::memory_order_release);
             E.mtPubNs += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); E.mtPubs++;
@@ -1580,8 +1593,11 @@ static void meterLoop() {
         line += al::eqs::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // task EQS S1
         if (pg == gen) {   // task PW 3 (alengine 0.70): the devices' display reports that are new since the last line
             if (drGen != gen) { std::lock_guard<std::mutex> l(E.mtIdM); drIdsL = E.drIds; diIdsL = E.diIds; drGen = gen; drSeen.clear(); }
-            std::string dr, di; const uint32_t dn = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
-            for (uint32_t j = 0; j < dn; j++) { const Eng::DrSlot& d = E.dr[j];
+            std::string dr, di; const uint32_t dn1 = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
+            const int tbs = E.tbState.load(std::memory_order_acquire);   // the playback thread's table counts only while it runs (two buffers)
+            const uint32_t dn = dn1 + ((tbs == 2 || tbs == 3) ? std::min<uint32_t>(E.drN2.load(std::memory_order_relaxed), (uint32_t)Eng::DRN) : 0);
+            for (uint32_t j = 0; j < dn; j++) { const Eng::DrSlot& ds = j < dn1 ? E.dr[j] : E.dr2[j - dn1];
+                struct { uint32_t seq; uint16_t node, slot; uint8_t n; } d{ds.seq.load(std::memory_order_relaxed), ds.node.load(std::memory_order_relaxed), ds.slot.load(std::memory_order_relaxed), (uint8_t)std::min<int>(ds.n.load(std::memory_order_relaxed), Processor::DR_MAX)};
                 const bool isI = d.slot == Eng::DR_INST;   // task NB 0.79: an instrument's report, under its track's id
                 if (isI ? d.node >= diIdsL.size() : (d.node >= drIdsL.size() || d.slot >= drIdsL[d.node].size())) continue;
                 const std::string& id = isI ? diIdsL[d.node] : drIdsL[d.node][d.slot];
@@ -1590,7 +1606,7 @@ static void meterLoop() {
                 const uint32_t was = it == drSeen.end() ? d.seq - 1 : it->second, dd = d.seq - was; if (!dd) continue; drSeen[key] = d.seq;
                 std::string& o = isI ? di : dr;
                 o += (o.empty() ? "" : ",") + std::string("\"") + id + "\":[" + std::to_string(std::min<uint32_t>(dd, 16));
-                for (int q = 0; q < d.n; q++) { char b[24]; snprintf(b, sizeof b, ",%.4g", std::isfinite(d.v[q]) ? (double)d.v[q] : 0.0); o += b; }
+                for (int q = 0; q < d.n; q++) { char b[24]; const float vq = ds.v[q].load(std::memory_order_relaxed); snprintf(b, sizeof b, ",%.4g", std::isfinite(vq) ? (double)vq : 0.0); o += b; }
                 o += "]"; }
             if (!dr.empty()) { line += ",\"dr\":{" + dr + "}"; E.drSent++; }
             if (!di.empty()) { line += ",\"di\":{" + di + "}"; E.diSent++; }
@@ -1653,6 +1669,8 @@ static void tbWorker() {
         }
         applyClips(g, pos, 2, live.data());   // task NB launch
         g->renderPlayback((size_t)pos, live.data());
+        { const uint32_t tk = E.mtTick.load(std::memory_order_acquire);   // 14 Dec 2026: its own tracks' display reports, once per meter period
+          if (tk != E.drSeen2) { E.drSeen2 = tk; E.drN2.store(drCollect(g, (int)std::min<size_t>(N, Eng::MTN), E.dr2, true, live.data()), std::memory_order_relaxed); } }
         Eng::TbSlot& sl = E.tbQ[w % (uint64_t)E.tbK];
         sl.frame = pos; sl.n = Q; if (la >= 0 && lb > la && pos < lb && pos + Q > lb) sl.n = (int)(lb - pos);   // the loop's end, to the frame
         std::memcpy(sl.live.data(), live.data(), N);
@@ -2163,6 +2181,7 @@ static std::string loadProject(const std::string& path) {
     { std::lock_guard<std::mutex> cl(E.clipM); for (auto& o : E.clipQ) if (o->state == 0) { o->state = 2; E.clipDropped++; } E.clipPend.store(0); }   // task NB launch: the new project has its clips
     { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear();   // the new project has every value already
       for (auto& m : stMsgs) { m.gen = E.gen; m.seq = 0; E.parQ.push_back(std::move(m)); } }   // task SM: but a device or instrument handed over gets the knobs that differ
+    E.drN2.store(0, std::memory_order_relaxed);
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3: both audio threads are off (quiesce): the old graph's tables go; the editor sends 'pmap' with the project
     { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)

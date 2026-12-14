@@ -85,7 +85,8 @@ jobs:
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/song_check.py build-asan/albus out/song-asan > out/song-asan.json || { cat out/song-asan.json; exit 1; }
           python3 tools/native-lab/fx_check.py build/albus out/fx > out/fx.json || { cat out/fx.json; exit 1; }   # filter, delay, ducker, utility (29 Nov)
-          python3 tools/native-lab/fx_check.py build-asan/albus out/fx-asan > out/fx-asan.json || { cat out/fx-asan.json; exit 1; }
+          # 14 Dec 2026: AL_RT=1, as fx_check.py says for a sanitizer build (it ran with the Release margin of 20 x and failed on every heavy device)
+          AL_RT=1 python3 tools/native-lab/fx_check.py build-asan/albus out/fx-asan > out/fx-asan.json || { cat out/fx-asan.json; exit 1; }
       - name: The ring under two threads (Release, then sanitizers)
         run: |
           build/alringstress 5 | tee out/ringstress.json
@@ -424,6 +425,9 @@ jobs:
           python tools/native-lab/song_check.py $B/albus.exe out/song > out/song.json || fails="$fails song_check"
           python tools/native-lab/fx_check.py $B/albus.exe out/fx > out/fx.json || fails="$fails fx_check"
           grep -h '^FAIL' out/*.txt out/song.json out/fx.json | head -20 || true
+          # 14 Dec 2026: say WHICH instrument or effect check failed (the report files cannot always be fetched)
+          grep -h ' FAIL' out/inst.txt | cut -c1-400 | head -40 || true
+          python -c "import json; d=json.load(open('out/fx.json')); [print('fx_check FAIL', c['check'], c.get('value')) for c in d['checks'] if not c['ok']]" || true
           $B/alrender list > out/alrender-list.json && head -c 300 out/alrender-list.json; echo
           if [ -n "$fails" ]; then echo "::error::windows W1a checks failed:$fails"; echo "### windows (task NB W1a) failed:$fails" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
           echo "windows W1a: every check passed" | tee -a "$GITHUB_STEP_SUMMARY"

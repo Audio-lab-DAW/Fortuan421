@@ -11,6 +11,9 @@
 // page must hand it a new port.
 'use strict';
 const { app, BrowserWindow, ipcMain } = require('electron');
+// 14 Dec 2026: desktop/preload.js asks the shell one synchronous question at load ('al:wnl-on', the Windows frameless window);
+// with nobody answering, the page waited for ever and this test timed out. Answer as the Mac and Linux shell does: no.
+ipcMain.on('al:wnl-on', (e) => { e.returnValue = false; });
 const fs = require('fs');
 const path = require('path');
 

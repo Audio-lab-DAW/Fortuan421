@@ -169,7 +169,7 @@ protected:
     void onNoteOnLen(int pitch, double vel, long len) override { start(pitch, vel); (void)len; }
     void onNoteOn(int pitch, double vel) override { start(pitch, vel); }
     void onNoteOff(int pitch) override {
-        for (V& v : v_) if (v.on && !v.fade && v.pitch == pitch && v.off < 0) { v.off = v.age; v.end = std::max(v.off + relN_, adN_) + (long)(.1 * sr_); }
+        for (V& v : v_) if (v.on && !v.fade && v.pitch == pitch && v.off < 0) { v.off = v.age; v.end = std::max(v.off + relN_, adN_) + (long long)(.1 * sr_); }
     }
     void onAllOff() override { for (V& v : v_) if (v.on && !v.fade) v.fade = v.fadeN = std::max(1, (int)(.005 * sr_)); }
 
@@ -234,7 +234,7 @@ private:
     };
     struct V {
         bool on = false; int pitch = 60, fade = 0, fadeN = 0; double vel = 1, f0 = 440;
-        long age = 0, off = -1, end = 0; unsigned long born = 0;
+        long long age = 0, off = -1, end = 0;   /* 14 Dec 2026: 64 bits everywhere ('long' is 32 bits on Windows: 'end = 1L << 60' ended every held voice at once there, the Grid was silent) */ unsigned long born = 0;
         std::vector<MS> st;
         std::vector<double> oL, oR;
     };
@@ -388,8 +388,8 @@ private:
             for (int j : voiceOrder_) allocState(M_[j], v.st[j]);
         }
         for (int j : sharedOrder_) allocState(M_[j], shared_[M_[j].sidx]);
-        relN_ = (long)(relS_ * sr_); adN_ = (long)(adS_ * sr_);
-        quietMax_ = (long)(2.2 * sr_);   // longer than the longest Delay time: echoes 1 s apart keep it going
+        relN_ = (long long)(relS_ * sr_); adN_ = (long long)(adS_ * sr_);
+        quietMax_ = (long long)(2.2 * sr_);   // longer than the longest Delay time: echoes 1 s apart keep it going
     }
 
     void start(int pitch, double vel) {
@@ -404,7 +404,7 @@ private:
         }
         V& v = *slot;
         v.on = true; v.fade = 0; v.pitch = pitch; v.vel = vel; v.f0 = dsp::mtof(pitch); v.age = 0; v.off = -1; v.born = ++age_;
-        v.end = 1L << 60;
+        v.end = 1LL << 60;
         for (int j : voiceOrder_) {
             MS& s = v.st[j]; clearState(s);
             s.rng.seed(0x51A7u + 2654435761u * (uint32_t)age_ + 40503u * (uint32_t)j);
@@ -555,7 +555,7 @@ private:
             }
             case ADSR: {   // linear attack, then the app's setTarget curves (time constants d/3 and r/3)
                 const double at = P[0], dt = P[1], su = P[2], rt = P[3];
-                const long relAt = std::max(v->off, (long)((at + .005) * sr));
+                const long long relAt = std::max(v->off, (long long)((at + .005) * sr));
                 if (s.stage == 0) { s.e += 1 / std::max(1.0, at * sr); if (s.e >= 1) { s.e = 1; s.stage = 1; } }
                 if (s.stage == 1) s.e = su + (s.e - su) * std::exp(-1 / ((dt / 3 + .001) * sr));
                 if (v->off >= 0 && v->age >= relAt) s.stage = 2;
@@ -644,7 +644,7 @@ private:
     V v_[kSlots];
     dsp::Smoother gain_;
     double relS_ = .5, adS_ = 0;
-    long relN_ = 0, adN_ = 0, quiet_ = 0, quietMax_ = 0;
+    long long relN_ = 0, adN_ = 0, quiet_ = 0, quietMax_ = 0;
     unsigned long age_ = 0;
 };
 
