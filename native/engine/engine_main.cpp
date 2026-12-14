@@ -158,6 +158,13 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.46 (task VE8, 14 Dec, the value engine, docs/perf/value-engine-design.md): THE ENGINE REPORTS THE VALUES. After
+// {"cmd":"pvsub","on":true} the meter line carries "pv":[G, h,q, h,q, ...] and "pvf" about 30 times a second: every target of the
+// modulation graph whose sounding value (base + modulation, the lane, a macro's drive) moved by more than 1/2048, q = value x 4095.
+// A value made ahead of the sound (the two buffers' playback path, the catch-up) is kept with its slot in a small ring per handle
+// (core/param_table.h, one 64-bit atomic a cell) and reported when the slot plays, so a ring on screen moves with the sound. No
+// lock, allocation or text on an audio thread; the meter thread holds the table by a hazard pointer. "ready" says "pvr":1, status
+// has "pvr" (lines, values, bytes, maxBytes, ahead, us). Check nb_pvreport_check.
 // alengine 1.45 (task VE7, 14 Dec, the value engine, docs/perf/value-engine-design.md): THE MODULATION GRAPH (core/mod_graph.h), the
 // successor of the automation set. 'pgraph' gives lanes, sources (LFO, Random, Steps, external), routes and macros by handle; 'px'
 // sends the external sources' numbers; 'pmap' knows "control" handles (macros). One value law per quantum on the thread that owns
@@ -669,6 +676,10 @@ struct Eng {
     // holds a freed table and a table never outlives its graph. pvEpoch: counts every time the graph was touched with the audio
     // threads off (quiesce); an entry's found place in its device is looked up again then.
     std::atomic<ParamTable*> pvTab{nullptr}; std::vector<std::unique_ptr<ParamTable>> pvOld; std::atomic<uint64_t> pvEpoch{1};
+    // task VE8 (alengine 1.46): the value report. 'pvsub' turns it on; the meter thread reads the table under its own hazard pointer
+    // (pvMtUse: a project load frees tables only once the meter thread has let go of them)
+    std::atomic<bool> pvSub{false}, pvSubAll{false}; std::atomic<ParamTable*> pvMtUse{nullptr};
+    std::atomic<uint64_t> pvrLines{0}, pvrVals{0}, pvrBytes{0}, pvrMaxBytes{0}, pvrAhead{0}, pvrFull{0}, pvrUs{0};
     std::atomic<uint64_t> pvMaps{0}, pvIn{0}, pvVals{0}, pvApplied{0}, pvStale{0}, pvUnknown{0}, pvBad{0}, pvSlow{0}, pvRamps{0}, pvHolds{0};
     // task NB launch (alengine 0.56): clips waiting to be swapped in (command thread fills, a render thread swaps under try_lock,
     // the command thread frees what is done: no allocation or freeing on a render thread)
@@ -874,6 +885,9 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
 }
 
 // ---- task VE3 (alengine 1.42): the parameter table. Values by handle, read by the audio thread that owns the node ----
+// task VE8 (alengine 1.46): the slot a pass renders for, on the thread that renders ahead (see mgOut); 0 = the quantum about to play
+static thread_local uint32_t mgTag = 0, mgStep = 1, mgPlayed = 0xFFFFFFFFu;
+static inline uint32_t mgTagOf(uint64_t run, uint64_t slot) { return (uint32_t)(run % 255 + 1) << 24 | (uint32_t)(slot & 0xFFFFFFu); }
 // one new value into the sound (the audio thread that owns x's node). The same places 'params' writes; an effect's or an
 // instrument's number goes in where it is kept (found once per entry, looked up again after the graph was touched)
 static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
@@ -911,7 +925,7 @@ static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
 static int pvTake(ParamTable* T, BusGraph* g, int s, uint64_t ep, int& direct) {
     return T->take(s, [&](ParamTable::Ent& x, double v, float b) {
         if (x.tgt.load(std::memory_order_relaxed)) return;
-        pvSet(g, x, v, ep); x.out.store(b, std::memory_order_relaxed); direct++;
+        pvSet(g, x, v, ep); x.outNow(b); direct++;
     });
 }
 static void pvApplyOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {
@@ -1032,9 +1046,61 @@ static std::string pvStatus() {
     return ",\"pv\":{\"gen\":" + std::to_string(T ? T->gen : 0) + ",\"handles\":" + std::to_string(T ? T->n : 0) + ",\"resolved\":" + std::to_string(res) + ",\"maps\":" + std::to_string(E.pvMaps.load()) +
            ",\"in\":" + std::to_string(E.pvIn.load()) + ",\"values\":" + std::to_string(E.pvVals.load()) + ",\"applied\":" + std::to_string(E.pvApplied.load()) + ",\"stale\":" + std::to_string(E.pvStale.load()) +
            ",\"unknown\":" + std::to_string(E.pvUnknown.load()) + ",\"bad\":" + std::to_string(E.pvBad.load()) + ",\"slow\":" + std::to_string(E.pvSlow.load()) + ",\"ramps\":" + std::to_string(E.pvRamps.load()) +
-           ",\"holds\":" + std::to_string(E.pvHolds.load()) + ",\"held\":" + std::to_string(held) + "}";
+           ",\"holds\":" + std::to_string(E.pvHolds.load()) + ",\"held\":" + std::to_string(held) + "}" +
+           ",\"pvr\":{\"sub\":" + tf(E.pvSub.load()) + ",\"lines\":" + std::to_string(E.pvrLines.load()) + ",\"values\":" + std::to_string(E.pvrVals.load()) +
+           ",\"bytes\":" + std::to_string(E.pvrBytes.load()) + ",\"maxBytes\":" + std::to_string(E.pvrMaxBytes.load()) + ",\"ahead\":" + std::to_string(E.pvrAhead.load()) +
+           ",\"full\":" + std::to_string(E.pvrFull.load()) + ",\"us\":" + std::to_string(E.pvrUs.load()) + "}";   // task VE8
 }
 // ---- end task VE3 ----
+
+// ---- task VE8 (alengine 1.46): the engine reports the values ----
+// {"cmd":"pvsub","on":true|false,"all":true|false}: the editor wants the values that sound (on) and, with "all", every one once
+// more at the next report (after it redrew). Off by default: an editor that does not ask gets no "pv" (an older page, the lab).
+static std::string pvsubCmd(const Msg& m) {
+    const bool on = m.has("on") ? (m.flag("on") || m.num("on", 0) != 0) : true;
+    E.pvSub.store(on); if (on && (m.flag("all") || m.num("all", 0) != 0)) E.pvSubAll.store(true);
+    return std::string("\"ok\":true,\"sub\":") + tf(on);
+}
+// The meter thread's part, about 30 times a second: ',"pv":[G,h,q,h,q,...],"pvf":F' for every target of the modulation graph
+// (a lane, a modulator or a macro drives it) whose sounding value moved by more than 1/2048 since it was last reported. q is the
+// value (0..1) times 4095, rounded; G the handle table's generation; F the device's play frame the values belong to. A value made
+// ahead of the sound (the two buffers) is reported when its slot plays (ParamTable::Ent::sounding). Nothing for a handle that is
+// not a target (its value is the editor's own). No lock: the table is held by the hazard pointer pvMtUse.
+struct PvRep { const ParamTable* T = nullptr; uint64_t gen = UINT64_MAX; std::vector<int> q; std::vector<uint32_t> t; };
+static std::string pvReport(PvRep& R) {
+    if (!E.pvSub.load(std::memory_order_relaxed)) { R.T = nullptr; return std::string(); }
+    const auto t0 = std::chrono::steady_clock::now();
+    ParamTable* T = E.pvTab.load(std::memory_order_acquire);
+    E.pvMtUse.store(T);
+    if (!T || T != E.pvTab.load()) { E.pvMtUse.store(nullptr); return std::string(); }
+    const bool all = E.pvSubAll.exchange(false);
+    if (T != R.T || T->gen != R.gen || all) { R.T = T; R.gen = T->gen; R.q.assign((size_t)T->n, -1); R.t.assign((size_t)T->n, 0); if (all) E.pvrFull++; }
+    const int st = E.tbState.load(std::memory_order_acquire); const bool ahead = st == 2;
+    const uint32_t run = (uint32_t)(E.tbRuns.load(std::memory_order_relaxed) % 255 + 1), played = (uint32_t)(E.tbR.load(std::memory_order_acquire) & 0xFFFFFFu);
+    const long long pf = E.playFrame.load(std::memory_order_relaxed);
+    std::string o; int n = 0;
+    for (int h = 0; h < T->n; h++) {
+        const ParamTable::Ent& x = T->e[h];
+        if (!x.tgt.load(std::memory_order_relaxed) || !T->ok(h)) continue;
+        float v; uint32_t tg = 0;
+        if (!x.sounding(v, run, played, ahead, &tg)) { E.pvrAhead++; continue; }
+        if (ParamTable::Ent::olderThan(tg, R.t[(size_t)h])) { E.pvrAhead++; continue; }   // never step back to an older slot's value
+        R.t[(size_t)h] = tg;
+        if (!std::isfinite(v)) continue;
+        const int q = (int)std::lrint(std::max(0.f, std::min(1.f, v)) * 4095.f);
+        int& last = R.q[(size_t)h];
+        if (last >= 0 && std::abs(q - last) < 2) continue;   // 2/4095 = more than 1/2048 apart
+        last = q; n++;
+        o += "," + std::to_string(h) + "," + std::to_string(q);
+    }
+    E.pvMtUse.store(nullptr);
+    if (n) { o = ",\"pv\":[" + std::to_string(R.gen) + o + "],\"pvf\":" + std::to_string(pf); E.pvrLines++; E.pvrVals += (uint64_t)n; E.pvrBytes += o.size(); if (o.size() > E.pvrMaxBytes.load()) E.pvrMaxBytes = o.size(); }
+    E.pvrUs += (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
+    return o;
+}
+// a project load or the end: no table goes while the meter thread reads it (it holds one for microseconds)
+static void pvMtWait() { for (int i = 0; E.pvMtUse.load() && i < 20000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50)); }
+// ---- end task VE8 ----
 
 // task NB launch (alengine 0.56): the waiting clips of the nodes this thread renders, before the quantum at frame P.
 // mode 0: every node (one path); 1: the device's thread on the two paths (its live nodes); 2: the playback thread (live: its mask)
@@ -1582,6 +1648,7 @@ static void meterLoop() {
     TapRead taps;   // task NB FX run 47
     std::vector<std::string> diIdsL;   // task NB 0.79
     std::vector<std::vector<std::string>> drIdsL; uint64_t drGen = UINT64_MAX; std::map<uint32_t, uint32_t> drSeen;   // task PW 3
+    PvRep pvRep; uint64_t pvTick = 0;   // task VE8: the value report, every second meter period
     auto f4 = [](double v) { char b[24]; if (!(v > 1e-7)) return std::string("0"); snprintf(b, sizeof b, "%.4g", v); return std::string(b); };
     while (E.mtRun.load()) {
         next += std::chrono::microseconds(16667);
@@ -1635,7 +1702,8 @@ static void meterLoop() {
         rd = w;
         if (pkL > 1e-6f || pkR > 1e-6f) any = true;
         quietN = any ? 0 : quietN + 1;
-        if (!any && quietN > 2 && quietN % 15) continue;   // silence: a line every 250 ms
+        const std::string pvs = (pvTick++ & 1) ? std::string() : pvReport(pvRep);   // task VE8: 30 a second, what moved
+        if (!any && quietN > 2 && quietN % 15 && pvs.empty()) continue;   // silence: a line every 250 ms (task VE8: unless a value moved)
         tpL = std::max(tpL, pkL); tpR = std::max(tpR, pkR);
         const double k = n ? 1.0 / (double)n : 0, el = sl * k, er = sr2 * k;
         line = "{\"ev\":\"meters\",\"g\":" + std::to_string(gen) + ",\"sr\":" + jnum(rate) + ",\"n\":" + std::to_string(n) + ",\"playing\":" + tf(E.playing.load()) + ",\"t\":" + t +
@@ -1669,6 +1737,7 @@ static void meterLoop() {
         { static uint64_t hgSeen = 0; const md::HgOut& ho = md::hgOut(); const uint64_t lv = ho.live.load();
           if (lv != hgSeen) { hgSeen = lv; line += ",\"mdhg\":[" + jnum(std::round(ho.t.load() * 1000) / 1000) + "," + jnum(std::round(ho.g.load() * 1000) / 1000) + "," + std::to_string(ho.id.load()) + "]"; } }
         // ==== end task MD native ====
+        line += pvs;   // task VE8
         line += ",\"s\":\"" + base64((const uint8_t*)pcm.data(), pcm.size() * sizeof(int16_t)) + "\"}";
         say(line);
         const uint64_t us = (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
@@ -1691,7 +1760,7 @@ static void tbWgJoin(WorkgroupJoin& wj, double periodSec) {
 }
 static void tbWorker() {
     std::vector<uint8_t> want(Eng::TBN, 0), clo(Eng::TBN, 0), live(Eng::TBN, 0);
-    long long pos = 0; bool started = false; WorkgroupJoin wj; uint64_t wgTick = 0;
+    long long pos = 0; bool started = false; WorkgroupJoin wj; uint64_t wgTick = 0, run = 0;
     while (E.tbThRun.load()) {
         const int st = E.tbState.load(std::memory_order_acquire);
         if (st == 3) { tbWgLeave(wj); E.autoWUse.store(nullptr); int x = 3; E.tbState.compare_exchange_strong(x, 1, std::memory_order_acq_rel); started = false; continue; }
@@ -1700,7 +1769,7 @@ static void tbWorker() {
         BusGraph* g = E.graph;
         if (!g || E.tbK == 0) { std::this_thread::sleep_for(std::chrono::microseconds(500)); continue; }
         const int Q = g->quantum; const size_t N = std::min<size_t>(g->nodes.size(), Eng::TBN);
-        if (!started) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
+        if (!started) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; run = E.tbRuns.load(std::memory_order_relaxed); tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         else if (wj.joined && (++wgTick & 63) == 0 && (workgroupCancelled(wj) || wj.dev != E.dev.load())) { E.wgCancels++; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         const uint64_t w = E.tbW.load(std::memory_order_relaxed), r = E.tbR.load(std::memory_order_acquire);
         if (w - r >= (uint64_t)E.tbD.load(std::memory_order_relaxed)) { std::this_thread::sleep_for(std::chrono::microseconds((int64_t)(Q * 250000.0 / g->sr))); continue; }
@@ -1717,6 +1786,7 @@ static void tbWorker() {
         }
         applyParamsOwn(g, true, live.data());
         pvApplyOwn(g, true, live.data());   // task VE3
+        mgTag = mgTagOf(run, w); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_acquire) & 0xFFFFFFu);   // task VE8: this slot's values are reported when it plays
         {   // its own automation lanes (hazard pointer: the command thread frees a set only when this one has let it go)
             Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
             if (S == E.autoW.load(std::memory_order_acquire) && S) applyAutoSet(S, g, pos, false, 2, live.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (w - r)) * Q / g->sr);   // task SLF: the slot plays w - r quanta from now
@@ -1968,7 +2038,12 @@ static Eng::AutoSet* resolveGraph(const std::string& text, const BusGraph* g, Pa
 }
 // task VE8's hook: every value the graph gives a handle passes here (val: 0..1, what sounded). own, frame: which pass made it (a
 // playback-path slot plays later: VE8 reports it when the slot plays).
-static inline void mgOut(ParamTable::Ent* x, double val, int own, long long frame) { (void)own; (void)frame; if (x) x->out.store((float)val, std::memory_order_relaxed); }
+// task VE8 (alengine 1.46): a value made ahead of the sound (own 2: the playback path; own 3: the device thread's catch-up) is kept
+// with the slot it belongs to (mgTag, set by that thread before the pass) and reported when the device plays the slot.
+static inline void mgOut(ParamTable::Ent* x, double val, int own, long long frame) {
+    (void)frame; if (!x) return;
+    if ((own == 2 || own == 3) && mgTag) x->outAt((float)val, mgTag, mgStep, mgPlayed); else x->outNow((float)val);
+}
 // the device's thread: the graph the command thread handed over becomes the current one
 static inline Eng::AutoSet* mgTakeNext() {
     Eng::AutoSet* nx = E.autoNext.exchange(nullptr);
@@ -2108,6 +2183,7 @@ static bool cuRender(BusGraph* g, int k, uint64_t a) {
     for (auto& c : nd.in) { if (sa.live[c.from]) return false; E.cuSrcL[c.from] = sa.data.data() + (size_t)c.from * 2 * Q; E.cuSrcR[c.from] = E.cuSrcL[c.from] + Q; }
     for (auto& kk : nd.keys) { if (sa.live[kk.second]) return false; E.cuSrcL[kk.second] = sa.data.data() + (size_t)kk.second * 2 * Q; E.cuSrcR[kk.second] = E.cuSrcL[kk.second] + Q; }
     if (sa.frame != E.cuFrame) BusGraph::seekNode(nd, (size_t)sa.frame);   // the loop's wrap, as the queue made it
+    mgTag = mgTagOf(E.tbRuns.load(std::memory_order_relaxed), a); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_relaxed) & 0xFFFFFFu);   // task VE8: reported when slot a plays
     Eng::AutoSet* S = E.autoCur; if (S && S->g == g) applyAutoSet(S, g, sa.frame, false, 3, E.cuMask.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (a - E.tbR.load(std::memory_order_relaxed))) * Q / g->sr);
     g->ctx.currentFrame = (double)sa.frame; g->tempoHere((size_t)sa.frame);   // task NB tempo
     float* w[8] = {g->wL.data(), g->wR.data(), g->wtL.data(), g->wtR.data(), g->wvL.data(), g->wvR.data(), g->wsL.data(), g->wsR.data()};
@@ -2388,7 +2464,7 @@ static std::string loadProject(const std::string& path) {
       for (auto& m : stMsgs) { m.gen = E.gen; m.seq = 0; E.parQ.push_back(std::move(m)); } }   // task SM: but a device or instrument handed over gets the knobs that differ
     if (AS && E.mgLast) AS->carryFrom(*E.mgLast, false);   // task VE7: the sources go on where they were (targets are found again by the editor's next graph)
     E.drN2.store(0, std::memory_order_relaxed);
-    delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3: both audio threads are off (quiesce): the old graph's tables go; the editor sends 'pmap' with the project
+    { ParamTable* ot = E.pvTab.exchange(nullptr); pvMtWait(); delete ot; } E.pvOld.clear();   // task VE3: both audio threads are off (quiesce); task VE8: the meter thread let go: the old graph's tables go; the editor sends 'pmap' with the project
     if (NT) E.pvTab.store(NT.release());   // task VE7: the rebuilt table of a 'pgraph' project
     mgFlags(nullptr, AS); E.mgLast = AS;
     { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
@@ -3224,7 +3300,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.45\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.46\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3363,6 +3439,7 @@ static int run() {
         else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
         else if (c == "auto") say(re + setAuto(m.str("list")) + "}");
         else if (c == "pgraph") say(re + pgraphCmd(m) + "}");   // task VE7: the modulation graph
+        else if (c == "pvsub") say(re + pvsubCmd(m) + "}");     // task VE8: the value report
         else if (c == "px") { const std::string r = pxCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE7: external sources (fire and forget)
         else if (c == "input") say(re + inputCmd(m) + "}");   // task NB, recording
         else if (c == "record") say(re + recordCmd(m) + "}");
