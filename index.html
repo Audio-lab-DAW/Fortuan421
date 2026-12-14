@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.483',BUILD='14 December 2026';
+const VERSION='1.484',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -74669,21 +74669,21 @@ const WCE={ids:['p1mxB','mxVw','mxDev','mxCmp','mxCab','mxSetB'],
 function wceOn(){return UI.wceX!==false}
 function wceCss(){if(document.getElementById('wceCss'))return;const st=document.createElement('style');st.id='wceCss';st.textContent=`
 html body #mixWin.wceOn{border-top-right-radius:12px!important}
-html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:28px!important;min-height:0!important;max-width:none!important;padding:0 5px!important;gap:5px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;
-  border-radius:2px 12px 2px 12px!important;border:0!important;background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;anchor-name:--wceTab;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
+html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:30px!important;min-height:0!important;max-width:none!important;padding:0 6px!important;gap:6px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;
+  border-radius:2px 12px 2px 13px!important;border:0!important;background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;anchor-name:--wceTab;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 html body #mixWin.wceOn>.fwh::before,html body #mixWin.wceOn>.fwh::after{display:none!important}
 html body #mixWin.wceOn>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
 html body #mixWin.wceOn>.fwh .fwx>:not(.wceS),html body #mixWin.wceOn>.fwh #p1mxB:not(.wceS),html body #mixWin>.fwh .wcePin{display:none!important}
-html body #mixWin.wceOn>.fwh .fwt,html body #mixWin.wceOn>.fwh .fwc{box-sizing:border-box;height:20px!important;min-height:0!important;border-radius:5px;margin:0!important;flex:none;
+html body #mixWin.wceOn>.fwh .fwt,html body #mixWin.wceOn>.fwh .fwc{box-sizing:border-box;height:22px!important;min-height:0!important;border-radius:5.5px;margin:0!important;flex:none;
   background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.4) 7px)!important;border:1px solid!important;border-color:rgba(0,0,0,.8) rgba(0,0,0,.5) rgba(255,255,255,.12) rgba(0,0,0,.5)!important;transition:border-color .12s,color .12s}
-html body #mixWin.wceOn>.fwh .fwt{display:flex!important;align-items:center;gap:7px;padding:0 3px 0 9px!important;font:600 11px/1 Inter,system-ui,sans-serif!important;letter-spacing:.1em;text-transform:uppercase;color:#b9bdc9;white-space:nowrap;cursor:inherit}
+html body #mixWin.wceOn>.fwh .fwt{display:flex!important;align-items:center;gap:8px;padding:0 3px 0 10px!important;font:600 12px/1 Inter,system-ui,sans-serif!important;letter-spacing:.1em;text-transform:uppercase;color:#b9bdc9;white-space:nowrap;cursor:inherit}
 #mixWin .wceN{display:block;text-box:trim-both cap alphabetic;pointer-events:none}
-html body #mixWin.wceOn>.fwh .fwc{display:grid!important;place-items:center!important;place-content:center!important;width:20px!important;min-width:0!important;max-width:20px!important;padding:0!important;font-size:0!important;line-height:0!important;color:#aeb3c1;cursor:pointer}
+html body #mixWin.wceOn>.fwh .fwc{display:grid!important;place-items:center!important;place-content:center!important;width:22px!important;min-width:0!important;max-width:22px!important;padding:0!important;font-size:0!important;line-height:0!important;color:#aeb3c1;cursor:pointer}
 #mixWin>.fwh .wceXi{display:none}
-html body #mixWin.wceOn>.fwh .wceXi{display:block;width:10px;height:10px;pointer-events:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 1l6 6M7 1l-6 6' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+html body #mixWin.wceOn>.fwh .wceXi{display:block;width:11px;height:11px;pointer-events:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 1l6 6M7 1l-6 6' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
 #mixWin>.fwh .wceGear{display:none}
-html body #mixWin.wceOn>.fwh .wceGear{all:unset;display:grid;place-items:center;width:14px;height:14px;border-radius:3px;color:#8f94a3;cursor:pointer;flex:none;transition:color .12s}
-#mixWin .wceGear svg{width:12px;height:12px;display:block;transition:transform .3s}
+html body #mixWin.wceOn>.fwh .wceGear{all:unset;display:grid;place-items:center;width:16px;height:16px;border-radius:3px;color:#8f94a3;cursor:pointer;flex:none;transition:color .12s}
+#mixWin .wceGear svg{width:14px;height:14px;display:block;transition:transform .3s}
 html body #mixWin.wceOn>.fwh .fwc.wceHot{color:#ff7a7a}
 html body #mixWin.wceOn>.fwh .wceGear.wceHot{color:#fff}
 html body #mixWin.wceOn>.fwh .wceGear.wceHot svg{transform:rotate(22.5deg)}
@@ -74697,12 +74697,12 @@ html body #mixWin.wceOn>.fwh .fwt.wceHot:has(.wceGear.wceHot)::after{--wceLx:cal
 html body #mixWin.wceOn>.fwh .fwc.wceHot::after{opacity:1;--wceLr:20px;--wceLa:.4;--wceLc:255,120,120}
 html body #mixWin.wceOn>.fwh .fwt.wceHot .wceN{color:#f4f6fb}
 #mixWin>.wceFil{display:none!important}
-html body #mixWin.wceOn>.fwh .wceS,html body #mixWin.wceOn>.fwh #p1mxB.wceS{display:grid!important;place-items:center;height:20px!important;min-height:0!important;width:auto!important;min-width:20px;padding:0 3px!important;margin:0!important;border:0!important;border-radius:5px;background:transparent!important;color:#8f94a3;order:0}
+html body #mixWin.wceOn>.fwh .wceS,html body #mixWin.wceOn>.fwh #p1mxB.wceS{display:grid!important;place-items:center;height:22px!important;min-height:0!important;width:auto!important;min-width:22px;padding:0 3px!important;margin:0!important;border:0!important;border-radius:5.5px;background:transparent!important;color:#8f94a3;order:0}
 html body #mixWin.wceOn>.fwh .wceS.wceHot{color:#fff}
 html body #mixWin.wceOn>.fwh .wceS.on{color:#7fb8ff}
 html body #mixWin.wceOn>.fwh .wceS>span,html body #mixWin.wceOn>.fwh .wceS>.cr{display:none!important}
-html body #mixWin.wceOn>.fwh .wceS svg{width:13px!important;height:13px!important}
-html body #mixWin.wceOn .mx.master{padding-top:33px!important}
+html body #mixWin.wceOn>.fwh .wceS svg{width:14px!important;height:14px!important}
+html body #mixWin.wceOn .mx.master{padding-top:35px!important}
 #mixWin>.fwh>.wceRim{display:none}
 html body #mixWin.wceOn>.fwh>.wceRim{display:block;position:absolute;inset:0;border-radius:inherit;pointer-events:none}
 #mixWin .wceDot{display:none}
