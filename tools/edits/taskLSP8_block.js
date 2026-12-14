@@ -220,7 +220,7 @@
        All the edges one lamp lights are ONE clipped element with a gradient centred on the lamp: no blur, no mask, nothing per frame. */
     const band=q=>{const L=q.L;if(L.frame)return;const KRWS=!!L.krw;/* the selected track is no lamp for edges: it only tints the surface round itself */const S=shape(el),rim=!!RIMEL&&el.matches(RIMEL),b0=rim?0:Math.min(S.bw||0,2),bw=b0?Math.max(1,Math.floor(b0*k*DPR+.01))/(k*DPR):0,RX=snx(R.x),RY=sny(R.y),fw=snx(R.x+R.w)-RX-2*bw,fh=sny(R.y+R.h)-RY-2*bw;if(fw<4||fh<4)return;
       const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],X0=RX+bw,Y0=RY+bw,lx0=L.x-X0,lx1=L.x+L.w-X0,ly0=L.y-Y0,ly1=L.y+L.h-Y0,sd=lspS0(L,FAR),
-       cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?1.6/* task KRW: the row screen's wall, as wide as it is drawn */:Math.min(1.5,Math.max(.9,A*.6)),
+       cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?2/* task KRW: the row screen's wall, as wide as it is drawn */:Math.min(1.5,Math.max(.9,A*.6)),
        add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),dx=qx-x,dy=qy-y,d=Math.hypot(dx,dy)||.01;let f=(dx*nx+dy*ny)/d,lit=1;
         if(!up){f=-f;if(f>0){/* how far the light travels over the opening before it meets this wall, and from that how deep the wall is lit */
           let t=d;if(dx>0)t=Math.min(t,(fw-x)*d/dx);else if(dx<0)t=Math.min(t,-x*d/dx);if(dy>0)t=Math.min(t,(fh-y)*d/dy);else if(dy<0)t=Math.min(t,-y*d/dy);lit=Math.min(1,2.5*t/(Math.max(.5,d-t)*A))}}

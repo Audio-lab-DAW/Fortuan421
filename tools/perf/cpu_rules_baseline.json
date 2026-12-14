@@ -6,7 +6,7 @@
   "MutationObserver": 62,
   "ResizeObserver": 61,
   "getComputedStyle": 111,
-  "getBoundingClientRect": 502,
+  "getBoundingClientRect": 504,
   "box-shadow": 673,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-12",
-   "why": "PR PPV 17: static inset recess of the Push window's three small header screens (drawn once, no light) and box-shadow:none on the off dot",
-   "diff": {
-    "box-shadow": 2
-   }
-  },
   {
    "when": "2026-12-12",
    "why": "LGF: Drag mode button places its menu on click only",
@@ -312,6 +305,13 @@
    "diff": {
     "requestAnimationFrame": -1,
     "will-change": -1
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "KRW glossy walls: two rect reads once per row layout (not per frame) for sub-pixel reflection placement",
+   "diff": {
+    "getBoundingClientRect": 2
    }
   }
  ]
