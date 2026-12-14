@@ -21,3 +21,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.443 The assistant's settings sheet: several AIs connected at once with a quick switcher, your own OpenAI-compatible AI, fallback, answer mode and length, card density, targets and privacy.
 1.444 Assistant chat: starts as the console with context cards on top (Song, selected and pinned tracks, loop bars), a command grid button, and a search drawer that fills in commands, tracks and genre values as you type.
 1.445 The assistant reports every action with a card (mix check table, applied changes per track, what it wrote, compare switches), an Amount slider with A/B on the newest edit and next-step chips.
+1.446 The assistant chat's context cards now follow the selected track and the master live, and checkboxes inside the chat toggle again.

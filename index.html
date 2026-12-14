@@ -9236,7 +9236,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.445',BUILD='14 December 2026';
+const VERSION='1.446',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71743,17 +71743,19 @@ function axcByName(txt,T,out,max){const s=' '+String(txt||'').toLowerCase()+' ';
     if(new RegExp('[^a-z0-9]'+axcReEsc(n)+'[^a-z0-9]').test(s))out.push(t)}}
 function axcCtxList(){const T=(S.tracks||[]).filter(t=>t&&t.id!=null),by=id=>T.find(t=>t.id===id),C=[];for(const id of[...AXC.pin])if(!by(id))AXC.pin.delete(id);
   const add=(t,why)=>{if(!t)return;const o=C.find(x=>x.t===t);if(o){if(!o.w.includes(why))o.w.push(why)}else C.push({t,w:[why]})};
-  const ms=typeof TSEL!=='undefined'&&TSEL&&TSEL.size>1?T.filter(t=>TSEL.has(t.id)):[by(selT)].filter(Boolean);ms.forEach(t=>add(t,'sel'));
+  const mst=selT==='__m',ms=mst?[]:typeof TSEL!=='undefined'&&TSEL&&TSEL.size>1?T.filter(t=>TSEL.has(t.id)):[by(selT)].filter(Boolean);ms.forEach(t=>add(t,'sel'));
   for(const id of AXC.pin)add(by(id),'pin');
   let clip=null;try{const o=typeof acmPrClip==='function'?acmPrClip():(typeof PR==='object'&&PR.open&&typeof prClip==='function'?prClip():null);if(o&&o.t&&o.c)clip=o}catch(e){}
   const X=[];try{const m=[...(AI.msgs||[])].reverse().find(x=>x.r==='a'&&x.acts&&x.acts.length);if(m)axcByName(m.acts.join(' · '),T,X,3)}catch(e){}
   try{const R=typeof AMX_HOOKS==='object'&&AMX_HOOKS.last?AMX_HOOKS.last():null;if(R){for(const k of(R.masks||[]).slice(0,3))axcByName(k.an+' · '+k.bn,T,X,3);for(const f of R.findings||[])axcByName(f.txt,T,X,3)}}catch(e){}
   for(const t of X)add(t,X.indexOf(t)>=0&&(AI.msgs||[]).some(m=>m.r==='a'&&m.acts&&m.acts.length&&new RegExp(axcReEsc(String(t.name).toLowerCase())).test(m.acts.join(' ').toLowerCase()))?'edit':'mix');
-  return{C:C.slice(0,8),clip,bars:axcBars(S.loopRange)}}
-function axcCtxRow(force){const w=document.getElementById('aip');if(!w||!AXC.on)return;const h=w.querySelector(':scope>.aih');if(!h)return;let X=w.querySelector(':scope>.axcX');
+  return{mst,C:C.slice(0,8),clip,bars:axcBars(S.loopRange)}}
+function axcCtxRow(force){const w=document.getElementById('aip');if(!w||!AXC.on||w.hidden||!AI.open)return;const h=w.querySelector(':scope>.aih');if(!h)return;let X=w.querySelector(':scope>.axcX');
   if(!X){X=document.createElement('div');X.className='axcX';X.setAttribute('role','toolbar');X.setAttribute('aria-label','Context');h.after(X)}
   const L=axcCtxList(),tag={sel:'sel',pin:'',edit:'edit',mix:'mix'},tip={sel:'selected',pin:'pinned',edit:'touched by the last edit',mix:'named by the mix check'};
   let html='<button type="button" class="axcC axcCs'+(AXC.song?' on':'')+'" data-axcx="song" aria-expanded="'+AXC.song+'" title="Song status: tempo, tracks, master numbers from the last mix check">Song<em>'+axcEsc((+S.bpm||0).toFixed(S.bpm%1?1:0))+' BPM</em></button>';
+  if(L.mst){let mt='The master: the final output of the song.';try{const R=typeof AMX_HOOKS==='object'&&AMX_HOOKS.last?AMX_HOOKS.last():null,m=R&&(R.master||R.bus);if(m&&isFinite(m.lufs))mt+=' Last mix check: '+(+m.lufs).toFixed(1)+' LUFS, peak '+(+m.peak).toFixed(1)+' dBFS.'}catch(e){}
+    html+='<button type="button" class="axcC pin" data-axcx="mst" aria-pressed="true" title="'+axcEsc(mt)+' It is selected; press to go back to the previous track."><i style="background:#cfd3db"></i>Master<em>sel</em></button>'}
   for(const c of L.C){const p=AXC.pin.has(c.t.id),w0=c.w.find(x=>x!=='pin');html+='<button type="button" class="axcC'+(p?' pin':'')+'" data-axcx="t" data-id="'+axcEsc(String(c.t.id))+'" aria-pressed="'+p+'" title="'+axcEsc(c.t.name)+': '+c.w.map(x=>tip[x]).join(', ')+'. '+(p?'Pinned as context; press to unpin.':'Press to pin it as context (it also selects it).')+'"><i style="background:'+axcEsc(c.t.color||'#555')+'"></i>'+axcEsc(c.t.name)+(w0&&tag[w0]?'<em>'+tag[w0]+'</em>':'')+'</button>'}
   if(L.bars)html+='<button type="button" class="axcC'+(AXC.loopOn?' pin':'')+'" data-axcx="loop" aria-pressed="'+AXC.loopOn+'" title="Loop range. '+(AXC.loopOn?'In scope for the model; press to leave it out.':'Press to put it in scope.')+'">Bars '+L.bars[0]+'–'+L.bars[1]+'</button>';
   if(L.clip)html+='<button type="button" class="axcC" data-axcx="clip" data-id="'+axcEsc(String(L.clip.t.id))+'" title="Open in the piano roll: '+axcEsc(L.clip.c.name||L.clip.t.name)+'. Press to pin its track.">Clip<em>'+axcEsc(L.clip.c.name||L.clip.t.name)+'</em></button>';
@@ -71769,7 +71771,7 @@ function axcSongPop(on){const w=document.getElementById('aip');if(!w)return;let 
   if(!AXC.song){if(P)P.remove();return}if(!P){P=document.createElement('div');P.className='axcSp';P.setAttribute('role','dialog');P.setAttribute('aria-label','Song');w.appendChild(P)}
   const X=w.querySelector(':scope>.axcX');P.style.top=(X?X.offsetTop+X.offsetHeight+4:48)+'px';P.innerHTML=axcCard()}
 function axcDress(){const w=document.getElementById('aip');if(!w||!AXC.on)return;const ta=w.querySelector('textarea');if(ta){ta.placeholder='Ask, or type / for commands';ta.setAttribute('aria-label','Message axolotl; type / for commands, @ for tracks')}
-  if(w.dataset.axc)return;w.dataset.axc='1';
+  if(w.dataset.axcOn)return;w.dataset.axcOn='1';
   w.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-axc],[data-axct],[data-axcab],[data-axcte],[data-axcq],[data-axcg],[data-axcgx],[data-axcx]');
     if(AXC.song&&!(e.target.closest&&e.target.closest('.axcSp,[data-axcx="song"]')))axcSongPop(false);
     if(!t||!w.contains(t))return;e.preventDefault();e.stopPropagation();
@@ -71782,6 +71784,7 @@ function axcDress(){const w=document.getElementById('aip');if(!w||!AXC.on)return
     else if(d.axcte!=null){const b=q&&q.querySelector('button.aisT');if(b)b.click()}
     else if(d.axcq!=null){axcSongPop(false);axcSend(d.axcq)}
     else if(d.axcx==='song')axcSongPop(!AXC.song);
+    else if(d.axcx==='mst'){try{selMaster()}catch(e){}}
     else if(d.axcx==='t'||d.axcx==='clip')axcPin(d.id,d.axcx==='clip'?true:undefined);
     else if(d.axcx==='loop'){AXC.loopOn=!AXC.loopOn;axcCtxRow(true)}});
   /* capture: runs before the textarea's own Enter-to-send handler; only while something of ours is open */
@@ -71803,6 +71806,8 @@ if(typeof aisChips==='function'){const _c=aisChips;aisChips=function(){const r=_
 {const _r=aiRender;aiRender=function(){const r=_r.apply(this,arguments);try{axcDress();const ta=axcTa();if(AXC.dr&&ta&&!ta.value){AXC.dr=false;AXC.picks=[];AXC.sup=null}axcSync();axcWelcome();axcCtxRow()}catch(e){}return r}}
 /* the selection changes the cards: the existing selectTrack and hdrMark calls (no observers) */
 if(typeof selectTrack==='function'){const _f=selectTrack;selectTrack=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
+if(typeof selMaster==='function'){const _f=selMaster;selMaster=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
+if(typeof renderHeaders==='function'){const _f=renderHeaders;renderHeaders=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
 if(typeof hdrMark==='function'){const _f=hdrMark;hdrMark=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
 /* persona: an engineer talking to an engineer */
 {const _s=AISYS;AISYS=function(){let t=_s.apply(this,arguments);if(!AXC.on)return t;

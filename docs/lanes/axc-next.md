@@ -12,6 +12,8 @@
   apxDrGenre, apxArStyle, apxSdFind). Avoid "a/make/add/new" next to "drums" in ASG phrases: apxRule runs first and would write drums.
 - Cards `#aip>.axcX` (`axcCtxRow`): Song (popover `.axcSp` = `axcCard()`, never analyses), selected (selT/TSEL), pins, loop (`axcBars`, inclusive),
   piano-roll clip, up to 3 tracks from the last edit's acts or the cached mix check. Pin = `axcPin()` (selects; 2+ pins fill TSEL).
+  AXC 3: live. Master selected -> `Master` card (`data-axcx="mst"`, cached AMX_HOOKS.last() in the tooltip). Hooks: selectTrack, selMaster, hdrMark, renderHeaders (cover the bare `selT=` sites);
+  `axcCtxRow` returns at once when `#aip` is hidden. Panel marker is `data-axc-on` (a `data-axc` on the panel swallowed every click: checkboxes could not toggle).
   `axcScope()` adds "Scope: tracks …; bars …." to AISYS. Refresh: aiRender, aiOpen, textarea focus, selectTrack, hdrMark.
 - Simple mode (`UI.axsMode==='simple'`, class `axcSim`): no sub-lines in lists and tiles; drawer offers commands only.
 - Ideas for later: slash commands with values (/gain -18), mix to-do list, report cards with A/B, drag a card into the text.
