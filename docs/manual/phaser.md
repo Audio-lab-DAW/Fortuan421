@@ -2,7 +2,7 @@
 
 Phaser sweeps a series of deep, vocal frequency notches back and forth through a sound — turning static synth leads, [Acid](acid.md) lines, guitars, pads, hi-hats, and percussion loops into swirling, breathing movement. Under the hood, six chained all-pass filter stages shift the phase of different frequencies and blend the shifted copy back with the dry signal so specific frequencies cancel into notches while neighbouring ones rise into resonant peaks. It runs with **zero latency** in both 421Thalamus and the web engine (with smooth 8 ms knob gliding in 421Thalamus) and sits in the **Modulation** group of both the Effects browser and the track **＋ Add effect** menu (as well as one-click **+ Phaser** on [Fractal](fractal.md)'s `After` tab).
 
-*(Want pitch-detuned stereo doubling or metallic delay-line jet flanging? Use [Chorus / Flanger](chorus.md). Want an endless one-way rising or falling "barber-pole" phaser? Use **Frequency Shifter** with its **Barber-pole phaser (slow)** preset. Want tempo-synced filter sweeps? Use [Auto Filter](auto-filter.md).)*
+*(Want pitch-detuned stereo doubling or metallic delay-line jet flanging? Use [Chorus / Flanger](chorus.md). Want pure frequency-dispersion laser chirps and smears without comb notches? Use [Prism](prism.md). Want an endless one-way rising or falling "barber-pole" phaser? Use [Frequency Shifter](frequency-shifter.md) with its **Barber-pole phaser (slow)** preset. Want tempo-synced filter sweeps? Use [Auto Filter](auto-filter.md).)*
 
 (Source of every name, range, and default below: the Phaser panel, presets, display, handles, and `mkPhaser` patch in `index.html`, and the native engine in `native/engine/core/dev_fx2.h`. The recipes are starting points to tune by ear.)
 
