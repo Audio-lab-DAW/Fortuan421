@@ -101,3 +101,98 @@ Every stage: `cpu_rules_check.py` (expect fewer listeners and one interval less)
 - Which tab (D), grip (G), X, pin, size S or M; a mix is fine.
 - Which managing extras to build.
 - Should Esc close the front window? (Today Esc is used by menus and the piano roll.)
+
+---
+
+# Round 0.2 (14 Dec 2026, evening): notch, chip, spine, lit wells, and where the tab fits
+
+Ilja 18:56: keep the **notch**, the **chip** that appears near the corner and the **spine**, one of them per kind of window
+(maybe only one in the end); the grip is the **name** (G8), sideways on the spine; the name and the X each sit in a **well**
+that belongs to the light engine; a normal pin; pinning sends the tab into a hide mode. 19:04: many windows will still need
+the tab **coming out** (Push); inside may get complex; the Mixer could make the channels under the tab less tall; the Push tab
+could be lower and carry the top-row information "as a thickness", basically a header; a spine could carry information sideways.
+Analyse all windows; research how the designs work and how to build them correctly.
+
+Mock page: `tools/design-lab/wce/window-chrome-mock-2.html` (check: `wce02_check.py`). Real-app measurements and trials:
+`wce02_window_probe.py`, `wce02_fit_trial_tools.py`, `wce02_fit_trial.py` (headless, v1.457, 1728 x 1000).
+
+## 7. What is on the page
+
+- Tab = `name well · pin · X well`, 18 px tall (S), 74 to 173 px wide depending on the name (82 px for "Mixer"; today 34 x 104).
+- Places: N notch, C chip (CSS hover on a halo), S spine. Wells W1 two wells, W2 one trough, W3 small screen + round well, W4 engraved.
+- Pinned H1 tucks inside and returns as a chip, H2 goes flat (no X), H3 lamp only (locked), H4 the window tucks into the screen edge.
+- Ideas I1 growing notch, I2 the name is also a menu, I3 wakes up when near, I4 the spine picks its side, I5 one spine for a group of windows.
+- Fits F1 to F6 (section 8).
+
+## 8. Does the tab fit inside? Measured
+
+Method: open each `fwin()` window, hide `.fwh`, add the tab at `right:-1px;top:-1px`, list the controls it lands on; for F1 give the
+first row (`first flex/block row within 16 px of the top that reaches the right edge`) `padding-right = tab width + 4` and look again.
+
+| Fit | Windows | Result |
+|---|---|---|
+| **F1** inside, first row makes room | Chord memory, Fit to headroom, Send and notes, VCA faders, Mix snapshots, Shapes, Frequency map, Mono loss, Level journey, Workshop, Grid | clean with the general rule, no per-window work, 36 px of height back each |
+| F1, nothing to move | Bounce, Audio devices, Venom | corner already empty |
+| F1 + fix | High-pass hints, Gain staging | status text wraps (+23 px): give it `min-width:0;overflow:hidden;text-overflow:ellipsis` |
+| F1 + fix | Phrases and DJ check, Wavetable editor | a fixed-width field / the Delete button stay under the tab: first row must become flexible |
+| **F2** inside, what is under the tab steps down | Mixer | tab 78 px over the 129 px sticky Master strip (`.mx.master`); `padding-top:19px` on that strip works; its fader gives up 19 px |
+| **F3** out, slim header band | Ableton Push, Automation editor | Push: `.p1pTop` (24 px status row) is the band, tab appended as its last flex child, 34 px tab gone. Automation editor: the chips and undo/redo of its `.fwh` are the band's info |
+| **F4** out, short tab with one fact | plug-in windows (track), pinned devices (device name) | not run |
+| **F5** spine with info | Devices (track name, Back to panel `.fwx`), keyboard piano | Devices works with `padding-right:20px` on `.wrap`; inside the corner fails when the chain is long (a device's title, eye and pin sit there) |
+| **F6** out, plain small tab | Grid canvas if F1 is not wanted, plug-in pictures | as today at 18 px |
+| Chip | Capture, Quantize, Clipping map | not run |
+| to check | Envelopes, Strip silence, Visualizer, Controllers | did not open headless (need a clip / live in Settings) |
+
+Conclusion: inside is the right default (15 of 19 tool windows took it with one rule), outside is right where the inside is a
+picture, a canvas or a full control row, and there the tab should earn its room by carrying the window's own top-row info.
+
+## 9. How to build each one correctly
+
+**One element, one template, a fit word per window.** `WCE.reg(el,{name,short,fit:'row'|'step'|'band'|'ear'|'spine'|'chip',info:[nodes],pin,onClose})`.
+The tab is always the same flex box; the fit is one class on the window (`wceN`, `wceB`, `wceE`, `wceS`, `wceC`).
+
+- **Published sizes.** The engine writes `--wce-h` (tab height) and `--wce-w` (this window's tab width + 4) on the window once at
+  `reg` and when the name changes (the shared `ResizeObserver`, not a new one). All fits are CSS on those two numbers; no code per frame.
+- **F1 row.** `.wceRow{padding-inline-end:var(--wce-w);box-sizing:border-box}` on the window's first row. Found automatically at
+  `reg` with the rule above, or named by the window (`row:'.cmbTop'`). The row's flexible item needs `min-width:0`; status text gets the ellipsis.
+- **F2 step.** The window names what is under the corner (`step:'.mx.master'`): `padding-top:var(--wce-h)`. If the tab is wider than
+  that part (long name), the engine falls back to the short name; never step two different things.
+- **F3 band / F4 short.** `info` nodes are **moved** into the tab (`append`, so their listeners and ids stay), never copied. Band:
+  `left:-1px;right:-1px;bottom:100%`, height `--wce-h + 2`. The whole band is the grab area except its controls. Windows must be
+  clamped to `top >= --wce-h` so an outside tab never leaves the screen.
+- **F5 spine.** `writing-mode:vertical-rl` (Latin text turns clockwise, read top to bottom; no transform, so hit boxes and focus
+  rings are right). Order X, pin, name, info. Side is a class set at drag end from numbers already known (`x + w >= viewport`);
+  nothing is read while moving. Content gets `padding-inline-end:var(--wce-h)`.
+- **Chip and every "near" effect (I1, I3, H1).** CSS only: an invisible halo element and `:hover`; reveal with `opacity` and
+  `transform`. Rules that make it correct: (a) the halo lies **outside** the window plus only the tab's own box inside, so it never
+  eats a click on content; inside the window the trigger is the window's own `:hover` (faint) and the tab's (full); (b) show
+  within 100 ms, hide after a 300 ms `transition-delay` so a slip does not close it (NN/g timing, WCAG 1.4.13: hoverable,
+  persistent, dismissable); (c) `:focus-within` shows it for the keyboard; (d) `@media (hover:none)` shows it always (touch);
+  (e) while a drag runs the tab has `.mv` and stays.
+- **Name as grip and as menu (I2).** One delegated `pointerdown` on `[data-wce]`; `setPointerCapture`; `pointermove`/`pointerup`
+  are added then and removed at the end (today: 78 permanent window listeners). Under 4 px of travel = a click (menu), more = a
+  drag. `touch-action:none` on the tab. Moving writes `translate` only; `left/top` are committed at the end.
+- **Wells in the light engine.** Each window is a room (`LSP_HOOKS.room({sel})`), the wells are sunk-in relief
+  (`LSP_HOOKS.relief`, registered as sunk-in like the track screens; exact arguments to be read from the engine in WCE 1) so `band()` lights their far wall, the static walls come from the shared `::after` rule of the
+  track screens, the lit pin is a lamp (`lit:'.wcePin.on'`). No box-shadow, no blur. `LSP_HOOKS.touch()` on pin, front change and
+  drop, not during the drag (the room moves as a whole, so the light inside it does not change).
+- **Whole pixels.** Tab height, well height and border are snapped to device pixels (body zoom 1.5 on the 4K screen), as the
+  light engine does since LSP 33; otherwise the 1 px walls blur.
+- **Pinned.** A class only. H1: a clipping wrapper with `transform:translateY(-100%)` on the tab (compositor only). H2: wells and X
+  fade, the X gets `pointer-events:none`. H3: the tab gets `pointer-events:none`; the lamp is the only control. H4: `transform`
+  on the window to a number computed once at pin time, a hit strip beyond its edge and the same 300 ms leave delay so it does not flutter.
+- **Short names.** A table next to the mixer slot short names (Phrases, Wavetable, Headroom, Snapshots ...), cap 12 letters, full name in the tooltip.
+- **Cost.** Nothing runs at rest; no loop, timer, canvas or observer of its own. Expected in `cpu_rules_check.py`: 78 pointer
+  listeners and one `setInterval` (rzScan) fewer, about 40 per-window tab CSS rules replaced by one set.
+
+References: [NN/g, timing for exposing hidden content](https://www.nngroup.com/articles/timing-exposing-content),
+[WCAG 1.4.13 content on hover or focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus),
+[Baymard, hover flicker and the hover tunnel](https://baymard.com/blog/dropdown-menu-flickering-issue),
+[MDN text-orientation](https://developer.mozilla.org/docs/Web/CSS/text-orientation),
+[Chrome, CSS anchor positioning](https://developer.chrome.com/docs/css-ui/anchor-positioning-api) (available in the app's
+Electron 45, not needed: the tab is a child of its window).
+
+## 10. Recommended and open
+
+Recommended: one tab with two states (notch when free, H1 chip when pinned), fit per window from the table, wells W1.
+Open for Ilja: one tab or three kinds; F2 for the Mixer, F3 for Push, F5 for Devices; W1 to W4; H1 to H4; which of I1 to I5; S or M.
