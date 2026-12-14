@@ -9,6 +9,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Proxima Centauri](proxima-centauri.md) — Alien spaceship synth for tight bass, metallic ticks, laser zaps, talking transmissions, and risers (421Thalamus).
 - [Psy Bass](psy-bass.md) — Dedicated psytrance rolling bass with phase-locked saw/square, 24 dB ladder or 12 dB filter, attack tick and pitch blip, kick-synced gate, and step rolls.
 - [Quasar](quasar.md) — Black-hole one-shot and keyboard instrument built from merger chirps, ringdown bells, galaxy-cluster drone, and glowing disk gas (421Thalamus).
+- [Resonant Matter](resonant-matter.md) — Physical modal synthesizer (and resonator) with 7 shapes (`Bar`, `Plate`, `Bell`, `Glass bowl`, `Membrane`, `Tube`, `Free`), up to 64 modes per voice, `Mallet`/`Pluck`/`Bow`/`Audio` exciters, nonlinear gong `Bloom`, draggable `Strike`/`Pick-up`/`Size` handles, one-click `Render`, and 14 presets (421Thalamus).
 - [Sub](sub.md) — Alias-free overtone sub-bass synth with exact harmonics, Phones and Top small-speaker layers, exact Drive, 808 pitch drop, glide, phase lock, stereo Width above 150 Hz, and one-click kick ducking.
 
 ## Effects
@@ -51,6 +52,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Pro EQ](pro-eq.md) — Up-to-12-band visual parametric EQ with analog-matched filters, Butterworth cuts, Dynamic EQ with sidechain, Mid/Side, Linear phase, Auto gain, and a Pre/Post spectrum analyser.
 - [Rack](rack.md) — Parallel effect chains in one device slot with per-chain `Level`, `Pan`, `Mute`/`Solo`, automatic parallel latency alignment, 4 automatable `Macro` knobs with custom `From`/`To` ranges, `Output` trim, and up to 60 saved Rack presets.
 - [Resonance Suppressor](resonance-suppressor.md) — Automatic dynamic spectral smoother (`Hard` / `Soft` modes) that tames harsh ringing peaks and mud between adjustable `Low limit` and `High limit`, with live input/output/reduction display and 18 presets.
+- [Resonant Matter](resonant-matter.md) — Physical modal resonator and synthesizer with 7 shapes (`Bar` to `Free`), up to 64 modes, `Material`, `Decay`, `Inharmonic`, nonlinear `Bloom`, `Mute`, `Strike`/`Pick-up`/`Width`, and 14 instrument + 2 effect presets (421Thalamus; also an instrument).
 - [Sample Delay](sample-delay.md) — Zero-DSP-cost sample-accurate track timing offset (`±200 ms` in `ms` or `Samples`, `‹`/`›` 1-unit and `Shift` 10-unit steps, typed values, negative earlier / positive later across live playback, exports, stems, and 421Thalamus) with dual-unit centre-zero display, Command Palette nudge shortcuts, and 7 presets.
 - [Saturate](saturate.md) — Three-band saturation and distortion with ten curves (Tube to Fold and Rectify), per-band drive and level, Bias, Tone, parallel Mix, and 2× Hi-Fi anti-aliasing.
 - [Sidechain](sidechain.md) — Zero-latency tempo-synced beat pump (`1/2`, `1/4`, `1/8`, `1/16`) with `Depth`, `Shape`, parallel `Punch` and `Sustain` shaping, live 1-bar curve display, Sub `Duck to kick` and Mixer cable links, and 23 presets.
