@@ -15,7 +15,7 @@ const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'wi
     const d = { id: 'push-t', name: 'Ableton Push Live Port', prof: pf, out: { send(a) { out.push([...a]) } } };
     CTL.devs.set(d.id, d); pf.attach(d);
     const ins = S.tracks.filter(x => x.kind === 'inst'); let t1 = ins[0]; if (!t1) { t1 = T.mk('inst', 'saw'); S.tracks.push(t1) } selectTrack(t1.id); await w(100);
-    const msg = a => d.prof.msg(d, a); UI.cmb = null; const c = cmbCfg(); c.ct = t1.id; c.mt = t1.id; cmbCfg();
+    const msg = a => d.prof.msg(d, a); UI.cmb = null; UI.cmbBrL = 'grid'/* task CPB: this test is for the everything-at-once page */; const c = cmbCfg(); c.ct = t1.id; c.mt = t1.id; cmbCfg();
     const n = cmbCfg().ps.length;
     msg([0xB0, 50, 127]); await w(450); const r = {}; r.open = T.br(d);
     const pads = {}; for (const a of out) if (a[0] === 0x90) pads[a[1]] = a[2];
