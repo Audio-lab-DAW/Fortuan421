@@ -63,4 +63,5 @@ v1.419 The assistant is an axolotl: axolotl mark on its button, a big grey axolo
 1.422 Softer red light from the Mixer clip flash on its neighbours
 1.423 Under the hood: the first part of the new parameter system (one list of parameters, real knob touches); its faster knob dragging is built in but still switched off
 1.424 Under the hood: automation recording, "automation off" and macro learn can now follow real knob touches (Touch lets go the moment you release; no false "automation off" after a click elsewhere); built in but still switched off
-v1.425 Under the hood: 421Thalamus 1.42 gets a new, much more direct way to receive knob values (the first engine part of the value engine). Nothing changes yet in how Fortuan behaves or sounds: it stays switched off until the next step starts using it.
+1.425 Under the hood: one shared clock for Push, Mackie, Launchpad and MIDI feedback, and MIDI mappings that keep working when their device panel is closed; built in but still switched off
+v1.426 Under the hood: 421Thalamus 1.42 gets a new, much more direct way to receive knob values (the first engine part of the value engine). Nothing changes yet in how Fortuan behaves or sounds until the next step starts sending values through it.
