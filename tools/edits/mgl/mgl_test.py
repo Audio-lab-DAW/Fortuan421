@@ -12,7 +12,11 @@ JS=r'''()=>{const n=256,L=new Float32Array(n),R=new Float32Array(n);for(let i=0;
  const a=A.x.getImageData(0,0,SSE.W,SSE.H).data,b=B.x.getImageData(B.ox,B.oy,SSE.W,SSE.H).data;let d=0,nz=0;for(let i=0;i<a.length;i++){d=Math.max(d,Math.abs(a[i]-b[i]));if(a[i])nz++}
  const mk=()=>{const c=document.createElement('canvas');c.width=190;c.height=56;return{cv:c,c:c.getContext('2d')}};const ga=mk(),gb=mk();sseCopy(A,ga,190,56);sseCopy(B,gb,190,56);
  const p=ga.c.getImageData(0,0,190,56).data,q=gb.c.getImageData(0,0,190,56).data;let d2=0;for(let i=0;i<p.length;i++)d2=Math.max(d2,Math.abs(p[i]-q[i]));
- return{maxdiff:d,nonzero:nz,copydiff:d2,tile:[B.ox,B.oy,B.ti],at:MGL_HOOKS.atlas()}}'''
+ const el=[...document.querySelectorAll('[data-c]')].find(e=>{const C=CT.get(e.dataset.c);return C&&C.spec&&C.set&&e.querySelector('output')&&typeof C.get()==='number'});let pa=null;
+ if(el){const C=CT.get(el.dataset.c),o=el.querySelector('output'),v0=C.get();paintCtl(el);const t0=o.textContent,v1=C.spec.v(Math.min(1,C.spec.n(v0)+.3)>C.spec.n(v0)+.01?Math.min(1,C.spec.n(v0)+.3):Math.max(0,C.spec.n(v0)-.3));
+  C.set(v1);mglPaintAuto();const t1=o.textContent;C.set(v0);paintCtl(el);const t2=o.textContent;C.set(v1);mglPaintAuto();const t3=o.textContent;C.set(v0);mglPaintAuto();const t4=o.textContent;
+  pa={id:el.dataset.c,ok:t1!==t0&&t2===t0&&t3===t1&&t4===t0,t:[t0,t1,t2,t3,t4]}}
+ return{paint:pa,maxdiff:d,nonzero:nz,copydiff:d2,tile:[B.ox,B.oy,B.ti],at:MGL_HOOKS.atlas()}}'''
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'],headless=True)
     pg=b.new_context(viewport={'width':1400,'height':900}).new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)[:200]))

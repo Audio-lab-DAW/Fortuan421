@@ -11,6 +11,8 @@ def rep(a, b, n=1):
 # 1. the stereoscope engine's per-track pictures live in one shared canvas (an atlas): one canvas job per frame instead of one per track
 rep('c.drawImage(E.cv,0,0,SSE.W,SSE.H,x,y,w,h);SSE.n.copy++;', 'c.drawImage(E.cv,E.ox|0,E.oy|0,SSE.W,SSE.H,x,y,w,h);SSE.n.copy++;')
 rep("c.drawImage(E.cv,0,0,SSE.W,SSE.H,0,0,W,H);c.globalCompositeOperation='source-over';SSE.n.copy++}", "c.drawImage(E.cv,E.ox|0,E.oy|0,SSE.W,SSE.H,0,0,W,H);c.globalCompositeOperation='source-over';SSE.n.copy++}")
+# 2. automation playback repainted every control of the page (paintAll(document)) whenever one automated value moved: now only the controls whose value changed
+rep('e.set(e.spec.v(n));PALAST.set(e.id,n);touched=true}\n  if(touched){paintAll(document);changed(false)}}', 'e.set(e.spec.v(n));PALAST.set(e.id,n);touched=true}\n  if(touched){mglPaintAuto();changed(false)}}')
 BLOCK = open(os.path.join(os.path.dirname(__file__), 'mgl_block.js'), encoding='utf-8').read().strip()
 A = '/* ===== end of task SSE ===== */\n'
 if '/* ===== task MGL ' not in s:
