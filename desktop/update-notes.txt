@@ -38,3 +38,4 @@ v1.395 The clip flash no longer covers the Mixer button: a red rim and soft edge
 v1.396 The performance box is always small: a lit glass key with just the percentage, green or red, that shines on the Mixer button through the light engine. Click still opens the Performance window.
 v1.397 Push: opening or closing the Mixer in the app no longer puts the Push into mixer mode or moves your track; only Volume does, so playing in Note is never interrupted.
 v1.399 Less work with the Mixer open: track header meters hidden behind the Mixer window no longer update the page; they are live again the moment the Mixer moves or closes.
+v1.400 The clip flash rim follows the Mixer button's rounded corners, and its red light reaches farther across the bar.
