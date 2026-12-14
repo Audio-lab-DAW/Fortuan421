@@ -189,6 +189,44 @@ body.szM .wx svg{width:8px;height:8px}
 /* front window: its name lights in the window's colour */
 .pw.front .wn{color:color-mix(in srgb,var(--c) 78%,#fff)}
 
+/* ===== name menu (right-click the name): window settings move out of the top row ===== */
+.mxw{position:relative;height:300px;border-radius:8px;background:#101116;margin-top:8px;overflow:visible}
+.mxw .win{left:14px;right:14px;top:40px;bottom:14px}
+.mxw .fm{padding:6px;gap:4px}
+.mxw.cmp .fs{flex:.62}
+.mxw.vw-m .fs{background:linear-gradient(90deg,transparent 0 38%,color-mix(in srgb,var(--k) 55%,transparent) 38% 46%,transparent 46% 54%,color-mix(in srgb,var(--k) 55%,transparent) 54% 62%,transparent 62%) 0 100%/100% var(--v) no-repeat,rgba(255,255,255,.035)}
+.mxw.vw-s .fs{background:radial-gradient(120% 60% at 50% 100%,color-mix(in srgb,var(--k) 45%,transparent),transparent 70%),rgba(255,255,255,.035)}
+.mxw .cab{position:absolute;left:10px;right:90px;bottom:8px;height:18px;display:none;pointer-events:none;
+  background:radial-gradient(60px 18px at 22% 0,transparent 15px,rgba(76,201,240,.6) 15.5px 16.5px,transparent 17px),radial-gradient(90px 18px at 58% 0,transparent 15px,rgba(255,176,84,.6) 15.5px 16.5px,transparent 17px)}
+.mxw.cab-on .cab{display:block}
+.mxw .ms .lt{position:absolute;left:4px;right:4px;top:4px;display:flex;justify-content:space-between;font:600 8px var(--ffu);color:#9aa0b0}
+.old{position:absolute;right:13px;top:6px;display:flex;align-items:center;gap:4px;height:34px;padding:4px 4px 4px 10px;border-radius:10px 10px 0 0;background:var(--pan);border:1px solid var(--lit);border-bottom:0}
+.old i{display:grid;place-items:center;height:26px;min-width:26px;padding:0 6px;border-radius:7px;background:rgba(16,18,25,.88);border:1px solid rgba(255,255,255,.16);font:500 10px var(--ffu);color:#cfd3dd;font-style:normal}
+.old .dg{width:22px;height:14px;border-radius:4px;background:radial-gradient(circle,rgba(255,255,255,.4) 1.1px,transparent 1.3px) 0 0/6px 5px}
+.nmx{position:absolute;z-index:60;width:232px;background:#1b1d25;border:1px solid var(--lit);border-radius:9px;padding:4px;font-size:11.5px;color:#d5d9e4;box-shadow:0 14px 36px rgba(0,0,0,.55);display:none}
+.nmx.open{display:block}
+.nmx .hd{display:flex;align-items:center;gap:6px;padding:4px 4px 6px 8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.nmx .hd b{flex:1;font:600 9px var(--ffu);letter-spacing:.09em;text-transform:uppercase;color:#9aa0b0}
+.nmx .gear{all:unset;display:grid;place-items:center;width:22px;height:22px;border-radius:6px;color:#cfd3dd;cursor:pointer}
+.nmx .gear:hover{background:rgba(255,255,255,.08);color:#fff}
+.nmx .row{display:flex;align-items:center;gap:8px;min-height:26px;padding:2px 6px 2px 8px;border-radius:5px}
+.nmx .row>span{flex:1}
+.nmx .row.cmd{cursor:pointer}.nmx .row.cmd:hover{background:rgba(76,201,240,.16)}
+.nmx .row.cmd em{font-style:normal;color:var(--mut);font-size:10.5px}
+.nmx .sep{height:1px;background:var(--line);margin:4px 2px}
+.nmx .lb{font:600 9px var(--ffu);letter-spacing:.08em;text-transform:uppercase;color:#6f7588;padding:4px 8px 2px}
+.seg{display:inline-flex;padding:2px;gap:2px;border-radius:6px;background:rgba(0,0,0,.4);box-shadow:inset 0 1px 0 rgba(0,0,0,.5)}
+.seg button{all:unset;padding:2px 7px;border-radius:4px;font-size:10.5px;color:#aeb3c1;cursor:pointer}
+.seg button.on{background:#2f3340;color:#fff}
+.tg{all:unset;position:relative;width:26px;height:14px;border-radius:7px;background:rgba(0,0,0,.45);box-shadow:inset 0 1px 0 rgba(0,0,0,.6);cursor:pointer;flex:none}
+.tg::after{content:'';position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#6f7588;transition:transform .12s,background .12s}
+.tg.on::after{transform:translateX(12px);background:var(--blu)}
+.star{all:unset;width:14px;text-align:center;color:#4a4f5e;cursor:pointer;font-size:11px;flex:none}
+.star.on{color:var(--amb)}.star:hover{color:#cfd3dd}
+.ti{all:unset;display:grid;place-items:center;width:calc(var(--tb) - 5px);height:calc(var(--tb) - 5px);border-radius:4px;color:#8f94a3;cursor:pointer;font-size:9px;flex:none}
+.ti:hover{color:#fff}
+.wtag{position:absolute;left:14px;top:10px;font:600 10px var(--ffu);color:#6f7588;text-transform:uppercase;letter-spacing:.08em}
+
 /* ===== playground ===== */
 .ctrls{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0;padding:10px 12px;background:#14151b;border:1px solid var(--line);border-radius:10px}
 .ctrls label{display:flex;gap:6px;align-items:center;color:#c3c7d3}
@@ -280,6 +318,41 @@ and its spine moves to the left side. Pin any window. Drag the lamp across the t
 <div id="hint"></div>
 </section>
 
+<section id="s8"><h2>8 · The name is a menu: right-click it</h2>
+<p>Your pick from round 2 (I2), worked out on the Mixer. Today the Mixer's tab carries seven things: the grip, Push mixer mode, the channel view (Waveform),
+Spectrum overlay, Cables, Mixer settings, and the X. With the name menu the tab is only <b>MIXER · pin · X</b>, and everything else is one right-click away.
+<b>Right-click the name</b> in the right-hand Mixer. The simple settings work straight from the menu (the little Mixer follows); the gear opens the full Mixer settings.
+The ☆ beside a setting puts it back on the tab as a small icon, so the one thing you reach for every minute can stay one click away.</p>
+<div class="grid big" style="grid-template-columns:1fr 1fr">
+ <div class="card"><span class="id">today</span><h3>Mixer, today</h3>
+  <div class="mxw"><div class="old"><span class="dg"></span><i>P</i><i>Waveform ▾</i><i>≈</i><i>⌇</i><i>⚙</i><i>✕</i></div>
+   <div class="win" style="border-top-right-radius:0;--c:#4cc9f0"><div class="fm" id="mxOldStrips"></div></div></div>
+  <div class="n">34 px tall, about 250 px wide, above the window. Seven controls, three of them icons you have to hover to understand.</div></div>
+ <div class="card"><span class="id">name menu</span><h3>Mixer, with the name menu</h3>
+  <div class="mxw vw-w" id="mxNew" data-scope="1"><div class="lamp" style="left:70%;top:58%"></div>
+   <div class="win t-notch rsv" style="--c:#4cc9f0;--rw:90px;top:22px">${NOTCH}<div class="fm" id="mxNewStrips"></div><div class="cab"></div></div></div>
+  <div class="n">Only the notch is left (18 px, inside the corner, over the Master strip). Right-click <b>MIXER</b>. Starred settings appear on the tab beside the name.</div></div>
+</div>
+<div class="nmx" id="nmx"></div>
+<h3 style="margin-top:18px">The same menu on other windows</h3>
+<p>Each window lists its own few settings; the window items at the bottom are the same everywhere. Right-click the names.</p>
+<div class="grid" id="g8"></div>
+<table>
+<tr><th style="width:150px">Window</th><th>Moves off the top into the name menu</th><th style="width:240px">Stays in the window</th></tr>
+<tr><td>Mixer</td><td>Channel view (Waveform, Meters, Spectrum …), Size (Compact / Normal / Large), Spectrum overlay, Cables, Push mixer mode, Master shows LUFS / Peak, gear = Mixer settings</td><td>the channels and the Master strip</td></tr>
+<tr><td>Ableton Push</td><td>Open by itself, Push settings (gear); the connection and track stay as one status line at the top of the menu</td><td>the screen and the pads</td></tr>
+<tr><td>Devices</td><td>Back to panel, show device pictures, gear = device panel settings</td><td>the chain</td></tr>
+<tr><td>Chord memory</td><td>On the Push, Favourite set (★), the ⋯ menu's items</td><td>set picker and name field</td></tr>
+<tr><td>Automation editor</td><td>Range (Clip / Whole lane / 4 bars), Undo / Redo stay on the band</td><td>the lane</td></tr>
+<tr><td>Workshop</td><td>Advanced on/off (today a badge in the corner)</td><td>tabs and list</td></tr>
+<tr><td>Analysis windows (Frequency map, Mono loss, Gain staging …)</td><td>Measure again, the status line</td><td>the chart</td></tr>
+<tr><td>Every window</td><td>Pin, Roll up, Left half / Right half, Tuck into the edge, Close the others, Close</td><td></td></tr>
+</table>
+<p class="sub">Rules: drag the name = move, right-click (or hold on touch) = menu, left-click without moving does nothing, so nobody opens a menu by mistake while moving a window.
+The menu is the app's existing menu (same rows, hover submenus, Esc closes), with two new row kinds: an on/off switch and a small segmented choice.
+It is built only when it opens, so a window with a menu costs nothing more than one without.</p>
+</section>
+
 <section id="s7"><h2>7 · One instead of three?</h2>
 <ol class="rank">
   <li><b>One tab with two states: notch when free, chip when pinned (H1).</b><span class="pill2">recommended</span>
@@ -289,7 +362,7 @@ and its spine moves to the left side. Pin any window. Drag the lamp across the t
   <li><b>Chip as the everyday tab only for the tiny pop-ups</b> (Capture, Quantize, Clipping map), where even an 18 px notch is a lot.</li>
   <li><b>Wells: W1</b> (two wells) is the clearest at 18 px. <b>W3</b> (small screen) if you want the window's colour in the name. W4 (engraved) is the quietest but the hardest to read on dark themes.</li>
 </ol>
-<p><b>What I need from you:</b> one tab with two states, or really three kinds? · the fits of section 5 (above all F2 for the Mixer, F3 for Push, F5 for Devices) · wells W1 to W4 · pinned H1 to H4 (they can combine: H1 everywhere, H4 as an extra by dragging a pinned window to the edge) ·
+<p><b>What I need from you:</b> one tab with two states, or really three kinds? · the name menu: which settings each window keeps on the tab (☆) by default · the fits of section 5 (above all F2 for the Mixer, F3 for Push, F5 for Devices) · wells W1 to W4 · pinned H1 to H4 (they can combine: H1 everywhere, H4 as an extra by dragging a pinned window to the edge) ·
 which of I1 to I5 to keep · size S or M.</p>
 <p class="sub">Cost: the chip, the tuck, the grow and the wake-up are plain CSS hover on an invisible halo, so nothing runs while you work.
 The wells go to the light engine as sunk-in surfaces (the same wall code as the track screens), the lit pin as one of its lamps. No new loop, timer or canvas.</p>
@@ -396,6 +469,59 @@ document.addEventListener('click',e=>{if(e.target.closest('#stage'))return;
   if(nm&&win.classList.contains('grp')){win.querySelectorAll('.wn').forEach(n=>n.classList.toggle('cur',n===nm));win.style.setProperty('--c',['#4cc9f0','#ffb054','#b48cff'][+nm.dataset.g]);return}
   if(e.target.closest('[data-wc=x]')){const c=win.querySelector('.cnt');c.style.opacity=.25;setTimeout(()=>c.style.opacity='',500)}});
 
+/* ===== section 8: the name menu ===== */
+const MXK=['#4cc9f0','#ffb054','#b48cff','#7ee08a','#ff7aa8','#4cc9f0','#ffb054','#b48cff'];
+const mxStrips=()=>MXK.map((k,i)=>`<i class="fs" style="--k:${k};--v:${30+((i*37)%50)}%"></i>`).join('')+'<i class="fs ms" style="--v:58%;width:84px;position:relative"><span class="lt"><span class="lu">LUFS</span><span class="pk">PEAK</span></span></i>';
+const MX={view:'w',size:'n',ov:false,cab:false,push:false,lufs:true,peak:true,stars:{}};
+const GEAR='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="1.9" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6 .8v1.6M6 9.6v1.6M.8 6h1.6M9.6 6h1.6M2.3 2.3l1.1 1.1M8.6 8.6l1.1 1.1M2.3 9.7l1.1-1.1M8.6 3.4l1.1-1.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
+const WIN_ITEMS='<div class="sep"></div><div class="row cmd" data-a="pin"><span>Pin</span><em>stays open</em></div><div class="row cmd" data-a="roll"><span>Roll up</span><em>double-click</em></div><div class="row cmd" data-a="sub"><span>Place</span><em>Left half · Right half · Edge ›</em></div><div class="row cmd" data-a="others"><span>Close the others</span></div><div class="row cmd" data-a="close"><span>Close</span><em>Esc</em></div>';
+const seg=(k,opts,cur)=>`<span class="seg" data-k="${k}">${opts.map(([v,t])=>`<button data-v="${v}" class="${v===cur?'on':''}">${t}</button>`).join('')}</span>`;
+const tg=(k,on)=>`<button class="tg${on?' on':''}" data-k="${k}" aria-pressed="${on}"></button>`;
+const st=(k)=>`<button class="star${MX.stars[k]?' on':''}" data-star="${k}" title="Keep on the tab">${MX.stars[k]?'★':'☆'}</button>`;
+const MENUS={
+ Mixer:()=>`<div class="hd"><b>Mixer</b><button class="gear" title="Mixer settings (all of them)">${GEAR}</button></div>
+  <div class="lb">Channels show</div><div class="row">${seg('view',[['w','Wave'],['m','Meters'],['s','Spectrum']],MX.view)}<span></span>${st('view')}</div>
+  <div class="row"><span>Size</span>${seg('size',[['c','Compact'],['n','Normal']],MX.size)}${st('size')}</div>
+  <div class="row"><span>Cables</span>${tg('cab',MX.cab)}${st('cab')}</div>
+  <div class="row"><span>Spectrum overlay</span>${tg('ov',MX.ov)}${st('ov')}</div>
+  <div class="row"><span>Push mixer mode</span>${tg('push',MX.push)}${st('push')}</div>
+  <div class="lb">Master shows</div><div class="row"><span>LUFS</span>${tg('lufs',MX.lufs)}<span style="flex:none;width:8px"></span><span style="flex:none">Peak</span>${tg('peak',MX.peak)}</div>`+WIN_ITEMS,
+ Push:()=>`<div class="hd"><b>Push</b><button class="gear" title="Push settings">${GEAR}</button></div>
+  <div class="row"><span style="color:var(--mut)"><i style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--red);margin-right:6px"></i>Push 1 not connected · no track</span></div>
+  <div class="row"><span>Open by itself</span>${tg('x1',true)}</div>`+WIN_ITEMS,
+ Chords:()=>`<div class="hd"><b>Chord memory</b><button class="gear" title="Chord settings">${GEAR}</button></div>
+  <div class="row"><span>On the Push</span>${tg('x2',false)}</div><div class="row"><span>Favourite set</span>${tg('x3',true)}</div>
+  <div class="row cmd"><span>Duplicate set</span></div><div class="row cmd"><span>Rename set</span></div>`+WIN_ITEMS,
+ Devices:()=>`<div class="hd"><b>Devices</b><button class="gear" title="Device panel settings">${GEAR}</button></div>
+  <div class="row cmd"><span>Back to panel</span></div><div class="row"><span>Device pictures</span>${tg('x4',true)}</div>`+WIN_ITEMS};
+const STAR_ICON={view:()=>({w:'≋',m:'▮▮',s:'◠'})[MX.view],size:()=>MX.size==='c'?'▭':'▬',cab:()=>'⌇',ov:()=>'≈',push:()=>'P'};
+function mxApply(){const w=document.getElementById('mxNew');w.className='mxw vw-'+MX.view+(MX.size==='c'?' cmp':'')+(MX.cab?' cab-on':'');
+  w.querySelector('.lu').style.visibility=MX.lufs?'':'hidden';w.querySelector('.pk').style.visibility=MX.peak?'':'hidden';
+  const tabIn=w.querySelector('.wc-in');tabIn.querySelectorAll('.ti').forEach(e=>e.remove());const nm=tabIn.querySelector('.wn');
+  Object.keys(MX.stars).filter(k=>MX.stars[k]).forEach(k=>{const b=document.createElement('button');b.className='ti';b.dataset.ti=k;b.title='Starred from the menu';b.textContent=STAR_ICON[k]();nm.after(b)});
+  const win=w.querySelector('.win');win.style.setProperty('--rw',(w.querySelector('.wc-tab').offsetWidth+3)+'px');measure(w._sc)}
+const NMX=document.getElementById('nmx');let NMXname=null;
+function nmxOpen(name,x,y){NMXname=name;NMX.innerHTML=MENUS[name]();NMX.classList.add('open');const r=NMX.getBoundingClientRect();
+  NMX.style.left=Math.min(x,innerWidth-r.width-8)+scrollX+'px';NMX.style.top=Math.min(y,innerHeight-r.height-8)+scrollY+'px'}
+function nmxClose(){NMX.classList.remove('open');NMXname=null}
+document.addEventListener('contextmenu',e=>{const n=e.target.closest('#s8 .wn');if(!n)return;e.preventDefault();const k=n.textContent.trim();const name=k==='Mixer'?'Mixer':k==='Push'?'Push':k==='Chords'?'Chords':'Devices';nmxOpen(name,e.clientX+2,e.clientY+4)});
+document.addEventListener('pointerdown',e=>{if(NMX.classList.contains('open')&&!e.target.closest('#nmx'))nmxClose()},true);
+addEventListener('keydown',e=>{if(e.key==='Escape')nmxClose()});
+NMX.addEventListener('click',e=>{const t=e.target;
+  const sb=t.closest('.seg button');if(sb){const k=sb.parentElement.dataset.k;if(NMXname==='Mixer'){MX[k]=sb.dataset.v;mxApply()}sb.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===sb));return}
+  const g=t.closest('.tg');if(g){const on=!g.classList.contains('on');g.classList.toggle('on',on);g.setAttribute('aria-pressed',on);if(NMXname==='Mixer'&&g.dataset.k in MX){MX[g.dataset.k]=on;mxApply()}return}
+  const s=t.closest('.star');if(s){const k=s.dataset.star;MX.stars[k]=!MX.stars[k];s.classList.toggle('on',MX.stars[k]);s.textContent=MX.stars[k]?'★':'☆';mxApply();return}
+  if(t.closest('.gear')){NMX.innerHTML='<div class="hd"><b>'+NMXname+' settings</b></div><div class="row" style="color:var(--mut)"><span>The full settings window opens here (today\'s ⚙ pop-up).</span></div>';return}
+  if(t.closest('.row.cmd'))nmxClose()});
+/* a starred icon on the tab: click toggles / cycles that setting */
+document.addEventListener('click',e=>{const b=e.target.closest('#mxNew .ti');if(!b)return;const k=b.dataset.ti;
+  if(k==='view')MX.view={w:'m',m:'s',s:'w'}[MX.view];else if(k==='size')MX.size=MX.size==='c'?'n':'c';else MX[k]=!MX[k];mxApply()});
+function sec8(){document.getElementById('mxOldStrips').innerHTML=mxStrips();document.getElementById('mxNewStrips').innerHTML=mxStrips();
+ document.getElementById('g8').innerHTML=
+  mini('Push','Push','Right-click PUSH: Open by itself, Push settings, the connection line.','band',{name:'Push',c:'#b48cff',cls:'hm-flat',info:'<span class="ch"><i></i>Not connected</span>',body:'<div class="fp"></div>',lx:'50%',ly:'60%'})+
+  mini('Chords','Chord memory','Right-click CHORDS: On the Push, Favourite, the set commands.','notch',{name:'Chords',c:'#7ee08a',cls:'rsv hm-flat',body:'<div class="fb"><div class="fr"><i class="fin"></i></div><div class="fl"></div></div>',lx:'45%',ly:'55%'})+
+  mini('Devices','Devices','Right-click DEVICES on the spine: Back to panel, device pictures, panel settings.','spine',{name:'Devices',c:'#ff7a6b',cls:'sp-pad hm-flat',body:'<div class="fd"><i></i><i></i><i></i></div>',lx:'45%',ly:'55%'})}
+
 /* ===== playground ===== */
 const STG=document.getElementById('stage');
 const W=[
@@ -443,7 +569,7 @@ function all(){document.querySelectorAll('[data-scope]').forEach(el=>measure(el.
 document.getElementById('szM').onchange=e=>{document.body.classList.toggle('szM',e.target.checked);build();all()};
 if(/[?&]m=1/.test(location.search)){document.body.classList.add('szM');document.getElementById('szM').checked=true}
 let RZ=0;addEventListener('resize',()=>{if(!RZ){RZ=1;requestAnimationFrame(()=>{RZ=0;all()})}});
-galleries();document.querySelectorAll('[data-scope]').forEach(scope);build();toFront(W[0]);all();
+galleries();document.querySelector('#mxNew .win').innerHTML=document.querySelector('#mxNew .win').innerHTML.replace('${NOTCH}',shell('notch',{name:'Mixer'}).replace('<div class="cnt"></div>',''));sec8();document.querySelectorAll('[data-scope]').forEach(scope);build();toFront(W[0]);all();mxApply();
 document.fonts&&document.fonts.ready.then(all);
 window.WCE2={S,W,build,all,measure,relight};
 </script>

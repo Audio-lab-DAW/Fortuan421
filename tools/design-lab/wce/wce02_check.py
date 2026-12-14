@@ -53,6 +53,18 @@ async def main():
     await pg.select_option('#cH','edge');await pg.wait_for_timeout(400);await st.screenshot(path=O+'5-playground-edge.png')
     await pg.select_option('#cH','tuck');await pg.select_option('#cW','w3');await pg.select_option('#cT','notch');await pg.wait_for_timeout(300);await st.screenshot(path=O+'5-playground-w3-notch.png')
     await pg.locator('#pw-env [data-wc=x]').click();print('env closed',await pg.evaluate("WCE2.W[3].shut"))
+    # name menu (section 8): right-click MIXER, switch settings, star one
+    await pg.mouse.move(5,5);await sec(6,'8-name-menu.png')
+    n=pg.locator('#mxNew .wn');await n.click(button='right');await pg.wait_for_timeout(150)
+    print('menu open',await pg.evaluate("document.getElementById('nmx').classList.contains('open')"))
+    await pg.locator('#nmx .seg[data-k=view] button[data-v=m]').click();await pg.locator('#nmx .tg[data-k=cab]').click();await pg.locator('#nmx .star[data-star=cab]').click()
+    await pg.locator('#nmx .seg[data-k=size] button[data-v=c]').click()
+    mb=await pg.locator('#mxNew').bounding_box();nb=await pg.locator('#nmx').bounding_box()
+    await pg.screenshot(path=O+'8-name-menu-open.png',clip={'x':mb['x']-10,'y':min(mb['y'],nb['y'])-10,'width':max(mb['width'],nb['x']+nb['width']-mb['x'])+20,'height':max(mb['height'],nb['y']+nb['height']-mb['y'])+20})
+    cls=await pg.evaluate("document.getElementById('mxNew').className");ti=await pg.locator('#mxNew .ti').count()
+    print('mixer classes',cls,'starred icons on tab',ti);assert 'vw-m' in cls and 'cab-on' in cls and 'cmp' in cls and ti==1
+    await pg.keyboard.press('Escape');print('menu closed',not await pg.evaluate("document.getElementById('nmx').classList.contains('open')"))
+    await pg.locator('#g8 .wn').first.click(button='right');await pg.wait_for_timeout(100);print('push menu',await pg.evaluate("document.querySelector('#nmx .hd b').textContent"));await pg.keyboard.press('Escape')
     await pg.goto(P+'?m=1');await pg.wait_for_timeout(300);await sec(0,'1-three-M.png')
     print('errors',errs);assert not errs
     await b.close()

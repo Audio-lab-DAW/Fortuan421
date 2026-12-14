@@ -196,3 +196,23 @@ Electron 45, not needed: the tab is a child of its window).
 
 Recommended: one tab with two states (notch when free, H1 chip when pinned), fit per window from the table, wells W1.
 Open for Ilja: one tab or three kinds; F2 for the Mixer, F3 for Push, F5 for Devices; W1 to W4; H1 to H4; which of I1 to I5; S or M.
+
+## 11. The name is a menu (Ilja, 14 Dec 19:25)
+
+Ilja picked I2 for right-click, and wants the Mixer's top (today: grip, Push mixer mode, channel view dropdown, Spectrum
+overlay, Cables, Mixer settings, X in a 34 px tab) and other windows' top rows cleaned up the same way: a gear for the
+settings and simple settings changed straight from the menu. Mock: section 8 of `window-chrome-mock-2.html`.
+
+- Tab = name · pin · X only. Drag the name = move; right-click (hold on touch) = name menu; plain left-click does nothing.
+- Menu: header with the window name and a gear (opens the window's full settings, e.g. today's `#mxsPop`), then the window's
+  simple settings as rows with an on/off switch or a small segmented choice, then the same window items everywhere
+  (Pin, Roll up, Place › Left half / Right half / Edge, Close the others, Close).
+- ☆ on a setting row puts it back on the tab as a small icon (per window, saved with the layout), so a setting used every
+  minute can stay one click away. Defaults per window are Ilja's pick.
+- Per window (first proposal): Mixer = channel view, size, cables, spectrum overlay, Push mixer mode, Master LUFS/Peak, gear;
+  Push = Open by itself, Push settings, connection status line; Devices = Back to panel, device pictures, gear; Chord memory =
+  On the Push, Favourite, set commands; Workshop = Advanced; analysis windows = Measure again + status line.
+- Build: the existing menu (`ovMenuHTML` command rows, hover submenus from PR 512, Esc closes) gets two row kinds, switch and
+  segmented. `WCE.reg(el,{menu:()=>items})`; the items are built only when the menu opens, each row calls the window's existing
+  setter (Mixer: the same functions its buttons call today, e.g. `msqSetMode` for size) so there is one source of truth.
+  Nothing is drawn or measured at rest.
