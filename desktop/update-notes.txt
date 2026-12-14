@@ -13,3 +13,4 @@ v1.473 Interface size: the whole interface now follows the slider while you drag
 1.475 The texture round a lit button ends at its own device's edge; dial divider lines centred and longer
 1.476 Mixer tab: its light stays inside the tab (nothing above the window or over the strips) and the tab looks raised
 1.477 Dials: no glow; each dial is a lamp of the light engine that lights its screen's walls, brighter the fuller it is
+1.478 Mixer tab: lit buttons and instruments next to it light its raised edges
