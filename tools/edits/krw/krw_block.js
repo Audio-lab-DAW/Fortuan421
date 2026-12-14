@@ -38,7 +38,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
      screen's z-index -1 still lands behind the whole row). Not as a child of the grid: the device layout counts the grid's children to
      choose its rows (n=kn.children.length), and two extra children gave the Hat designer a third grid row and moved every dial (21:43). */
   const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo)host.add(g.m[0].k);
-  for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const k of p.querySelectorAll(':scope>.kn')){k.classList.remove('krwF','krwL');const l=k.querySelector(':scope>i.krwLp');if(l)l.remove();k._krwC=null}}
+  for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const k of p.querySelectorAll(':scope>.kn')){k.classList.remove('krwF','krwL');for(const l of k.querySelectorAll(':scope>i.krwLp'))l.remove();k._krwC=null}}
   for(const e of root.querySelectorAll('.krwR'))if(!host.has(e.parentElement))e.remove();
   if(sig===KRW.sig&&[...host].every(k=>k.querySelectorAll(':scope>.krwR').length===1))return;KRW.sig=sig;
   for(const {p,geo} of plan){p.classList.add('krwP');if(KRW.pos.get(p))p.classList.add('krwPs');
@@ -54,14 +54,23 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
    (i.krwLp over the dial's arc, invisible) is laid out with the rest of the light (the #fxin room lists it; it lights only its own .krwR, no pool,
    no grain light). Its light uses the engine's live-lamp hook: the light is laid out once, and the dial's value only turns --lv-krwN C (its colour,
    from transparent at 0 to full at 1) on the room's light layer, in 8 steps and only when the step changes: no light pass while an LFO turns it. */
-function krwLamp(k,row){let l=k.querySelector(':scope>i.krwLp');if(!k.querySelector(':scope>svg'))return;
-  if(!l){l=document.createElement('i');l.className='krwLp';l.setAttribute('aria-hidden','true');l.dataset.lspLive='krw'+(++KRW.n);l.dataset.lspPow='1';k.append(l)}
-  l._krwR=row;/* the lamp is the dial's lit area: the whole dial, so its light reaches the walls round it like a screen's picture does */
-  const s=l.style;s.left='3px';s.top='3px';s.width=Math.max(6,k.offsetWidth-6)+'px';s.height=Math.max(6,k.offsetHeight-6)+'px';
-  k._krwC=getComputedStyle(k).getPropertyValue('--c').trim()||'#ff9d2e';k._krwS=-1;krwLv(k)}
-function krwLv(k){const l=k.querySelector(':scope>i.krwLp');if(!l)return;const s=k._krw==null?0:k._krw;if(k._krwS===s)return;k._krwS=s;
-  let lay=KRW.lay;if(!lay||!lay.isConnected)lay=KRW.lay=document.querySelector('#fxin>.lspL');if(!lay)return;
-  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(100*s/KRW.steps)+'%,transparent)')}
+function krwCs(e){return getComputedStyle(e)}
+/* Ilja (14 Dec 23:57): the whole screen gives light, so every lit thing on it is a lamp of its own and the wall shows what is next to it: the
+   label's light on the top wall, the value's on the bottom wall, the arc's colour on all of them from further away (the engine mixes them by
+   distance). The label and the value are steady, dim, in their own ink; the arc follows the dial's value. */
+function krwMk(k,cls,row){let l=k.querySelector(':scope>i.'+cls);if(!l){l=document.createElement('i');l.className='krwLp '+cls;l.setAttribute('aria-hidden','true');k.append(l)}l._krwR=row;return l}
+function krwBox(l,x,y,w,h){const s=l.style;s.left=Math.round(x)+'px';s.top=Math.round(y)+'px';s.width=Math.max(4,Math.round(w))+'px';s.height=Math.max(4,Math.round(h))+'px'}
+function krwLamp(k,row){if(!k.querySelector(':scope>svg'))return;const sp=k.querySelector(':scope>span'),op=k.querySelector(':scope>output'),W=k.offsetWidth,
+   t0=sp?sp.offsetTop+sp.offsetHeight:0,t1=op?op.offsetTop:k.offsetHeight,txt=(e,pw)=>{const w=Math.min(e.offsetWidth,W-4,(e.textContent||'').trim().length*pw+4);return[(W-w)/2,e.offsetTop+2,w,e.offsetHeight-4]};
+  /* the arc: the round area between the label and the value; its strength is the dial's value */
+  const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2,d,d)}
+  if(sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row);l.dataset.lspPow='.45';l.style.background=krwCs(sp).color;krwBox(l,...txt(sp,5.4))}
+  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',row);l.dataset.lspPow='.65';l.style.background=krwCs(op).color;krwBox(l,...txt(op,6.2))}
+  k._krwC=krwCs(k).getPropertyValue('--c').trim()||'#ff9d2e';k._krwS=-1;krwLv(k)}
+/* how bright the arc's light is for a value: a steep curve (Ilja: at half much darker, at full clearly the brightest) */
+function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const s=k._krw==null?0:k._krw;if(k._krwS===s)return;k._krwS=s;
+  let lay=KRW.lay;if(!lay||!lay.isConnected)lay=KRW.lay=document.querySelector('#fxin>.lspL');if(!lay)return;const v=s/KRW.steps;
+  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(100*v*v)+'%,transparent)')}
 function krwHk(el,n,C){const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;if(el._krwC)krwLv(el)}
 window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!v;KRW.sig='';krwScan()},state:()=>({sig:KRW.sig,rows:document.querySelectorAll('#fxin .krwR').length})};
 {const _rf=renderFx;renderFx=function(){const r=_rf.apply(this,arguments);krwSoon();return r}}
@@ -80,7 +89,7 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!
   /* inside a row the dial is drawn straight on the screen: no round well of its own */
   W+' .krwP>.kn>svg{background:none!important;box-shadow:none!important}'+W+' .krwP>.kn{position:relative}'+
   /* the dial's lamp: laid out by the light engine, never seen itself */
-  W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:4px;background:var(--c,#ff9d2e);opacity:0}'+
+  W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:3px;background:var(--c,#ff9d2e);opacity:0}'+W+' .krwP>.kn>i.krwLa{border-radius:50%}'+
   /* Lightest: plain flat squares */
   'html body.fxmin:not(.krwOff) #fxin .krwR{box-shadow:none;background:#15171d}html body.fxmin:not(.krwOff) #fxin .krwR::after{display:none}'+
   'html body.krwOff #fxin .krwR{display:none}';
