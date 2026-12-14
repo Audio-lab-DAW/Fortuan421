@@ -1,0 +1,198 @@
+// The engine's modulation graph (task VE7, 14 Dec 2026; design: docs/perf/value-engine-design.md, 1.2). The successor of the
+// automation set (task NB 'auto', task SLF's modulators): everything that moves a parameter by itself lives here, beside the
+// parameter table (param_table.h) that holds what the hand set.
+//
+//   targets  a parameter the graph gives its value: an automation lane, modulation routes, a macro's drive, or any mix of them
+//   sources  LFO, Random, Steps (the page's modVal, the same numbers as task SLF) and external ones ('px': a number the editor
+//            sends, smoothed over 20 ms; Vector Map and whatever is not ported yet)
+//   routes   source -> target with a depth
+//   controls a handle of kind CTL (a macro): a value of its own (base, lane, modulators) that drives other targets
+//
+// THE VALUE LAW, per quantum, on the audio thread that owns the target's node (the same law in an export):
+//
+//   base  = the hand holds it, or it has no lane, or the song stands ? the table's base : lane(beat)   automation is the base
+//   base  = driven by a control and not held ? a + (b - a) * value(control) : base                      a macro drives
+//   value = clamp(base + sum(depth_i * source_i), 0, 1)                                                 modulation adds
+//   raw   = scale(value) -> the device;   out = value (what task VE8 reports)
+//
+// So a modulated knob the hand moves keeps its modulation around the new place, and a held knob is never pulled back by its lane.
+//
+// Threads: the command thread builds a graph ('pgraph', or 'auto' converted) and hands it over by one pointer, as the automation
+// set was; it never changes a graph an audio thread may read, except the two mailboxes below. Each audio thread evaluates only
+// the targets and sources of the nodes it owns. What another thread (or the command thread, for the carry-over into the next
+// graph) may read is kept in atomics: a source's restart time and external value, a control's value, a target's last base.
+// Nothing here takes a lock, allocates or reads text on an audio thread.
+//
+// This header knows nothing about the engine's graph of tracks: the engine walks the targets and puts the values into the sound
+// (engine_main.cpp, 'task VE7'). The numbers (lane, curve, scale, sources) are all here, so a native editor or a test can use them.
+#pragma once
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+#include "json_value.h"
+#include "jsmath.h"
+#include "param_table.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+namespace al {
+
+struct ModGraph {
+    // ---- a source ----
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3 };
+    struct Src {
+        int type = LFO, sh = 0, mode = 0, rt = 0, n = 16, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free
+        double per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false;
+        double st[16] = {};
+        int node = -1;        // the track whose notes restart it (rt 1); the audio thread that owns that node keeps its state
+        int x = -1;           // EXT: its number in 'px'
+        std::string id;       // the editor's name for it: its state goes on into the next graph under the same id
+    };
+    // a source's state. trig, fLast and ons: written by the audio thread that owns the source's node. x: the command thread ('px').
+    struct SrcSt { std::atomic<double> trig{-1}, fLast{-1}; std::atomic<uint32_t> ons{0xFFFFFFFFu}; std::atomic<float> x{0}; };
+    struct Route { int src = -1; double d = 0; };
+    // ---- a target (called a lane since task NB; a control is one too) ----
+    struct Lane {
+        int node = -1, kind = 0, slot = -1; std::string key;
+        std::vector<double> b, v, c, map;   // the lane's points (beat, value 0..1, curve), empty: no lane; the knob's scale
+        JValue obj;                          // an effect's {key: number} for a target without a handle (the 'auto' way in)
+        int h = -1; ParamTable::Ent* ent = nullptr;   // its handle in the parameter table (the hand's base, hold, out), or none
+        bool viaTab = false;                 // put into the sound the table's way (by place, ramped where the handle asks): 'pgraph' targets
+        bool ctl = false;                    // a control: its value is published, nothing goes into the sound
+        int drv = -1; double da = 0, db = 1; bool dinv = false;   // driven by control `drv` (an index in lanes, always before this one)
+        std::vector<Route> routes; int r0 = 0;                    // its modulation; r0: its first place in the graph's route state
+        // owner only (the audio thread that owns the node)
+        double last = NAN; uint64_t parSeen = 0; uint32_t curSeen = 0; bool wasHeld = false;
+    };
+    // a target's state other threads may read. base: the base it last used. laneN: the table's count of values taken when the lane
+    // last ruled (a value from the hand counts as the base only when it came after that). mid, end: a control's value at the
+    // quantum's middle and end (effects and instruments take the middle, volume, pan, sends and the master glide to the end).
+    struct LaneSt { std::atomic<double> base{NAN}, mid{0}, end{0}; std::atomic<uint32_t> laneN{0}; };
+
+    const void* g = nullptr;        // the graph of tracks it was resolved against
+    ParamTable* tab = nullptr;      // the table its handles are in (never freed before this graph: both go at a project load)
+    uint64_t gen = 0;
+    bool idle = false;              // 'pgraph' "idle":1: sources and routes also run while the song stands (live playing with the transport stopped)
+    bool standWork = false;         // something to do while the song stands: a handle (the hand's base), a control's drive, or idle
+    std::vector<Lane> lanes;        // a control stands before the targets it drives (the one who builds the graph sees to it)
+    std::vector<Src> src;
+    std::unique_ptr<SrcSt[]> ss;    // per source
+    std::unique_ptr<LaneSt[]> ls;   // per target
+    std::unique_ptr<std::atomic<double>[]> rs;   // per route: an external source's smoothed value at this target (NAN: not started)
+    int routesN = 0, lanesWithPts = 0, ctlN = 0;
+    std::vector<int> xsrc;          // px number -> source, -1: none
+
+    // after lanes and src are filled (command thread, before the graph is handed over)
+    void seal() {
+        ss.reset(new SrcSt[src.size() ? src.size() : 1]); ls.reset(new LaneSt[lanes.size() ? lanes.size() : 1]);
+        routesN = 0; lanesWithPts = 0; ctlN = 0; standWork = idle;
+        for (auto& L : lanes) { L.r0 = routesN; routesN += (int)L.routes.size(); if (!L.b.empty()) lanesWithPts++; if (L.ctl) ctlN++; if (L.ent || L.drv >= 0) standWork = true; }
+        rs.reset(new std::atomic<double>[(size_t)routesN ? (size_t)routesN : 1]);
+        for (int i = 0; i < routesN; i++) rs[i].store(NAN);
+        xsrc.clear();
+        for (size_t i = 0; i < src.size(); i++) if (src[i].type == EXT && src[i].x >= 0 && src[i].x < 4096) { if ((size_t)src[i].x >= xsrc.size()) xsrc.resize((size_t)src[i].x + 1, -1); xsrc[(size_t)src[i].x] = (int)i; }
+    }
+    // the same target in another graph (the same place in the sound): -1 none
+    int findLane(const Lane& K) const {
+        for (size_t i = 0; i < lanes.size(); i++) { const Lane& L = lanes[i]; if (L.node == K.node && L.kind == K.kind && L.slot == K.slot && L.ctl == K.ctl && L.key == K.key) return (int)i; }
+        return -1;
+    }
+    int findSrc(const std::string& id) const { if (id.empty()) return -1; for (size_t i = 0; i < src.size(); i++) if (src[i].id == id) return (int)i; return -1; }
+    // the state of graph O goes on in this one (command thread, before this graph is handed over): a source under the same id
+    // (where a Note LFO stands, an external value), a target's last base, an external value's smoothing. So an edit does not click.
+    void carryFrom(const ModGraph& O, bool targets = true) {
+        for (size_t i = 0; i < src.size(); i++) {
+            const int k = O.findSrc(src[i].id); if (k < 0 || O.src[(size_t)k].type != src[i].type) continue;
+            ss[i].trig.store(O.ss[k].trig.load()); ss[i].fLast.store(O.ss[k].fLast.load()); ss[i].ons.store(O.ss[k].ons.load()); ss[i].x.store(O.ss[k].x.load());
+        }
+        if (targets) for (size_t i = 0; i < lanes.size(); i++) {
+            Lane& L = lanes[i]; const int k = O.findLane(L); if (k < 0) continue;
+            const Lane& K = O.lanes[(size_t)k];
+            ls[i].base.store(O.ls[k].base.load()); ls[i].mid.store(O.ls[k].mid.load()); ls[i].end.store(O.ls[k].end.load());
+            if (K.ent == L.ent) ls[i].laneN.store(O.ls[k].laneN.load());
+            for (size_t r = 0; r < L.routes.size(); r++) { const std::string& id = src[(size_t)L.routes[r].src].id; if (id.empty()) continue;
+                for (size_t q = 0; q < K.routes.size(); q++) if (O.src[(size_t)K.routes[q].src].id == id) { rs[L.r0 + (int)r].store(O.rs[K.r0 + (int)q].load()); break; } }
+        }
+    }
+
+    // ---- the numbers ----
+    static double curve(double t, double c) { if (c == 0) return t; const double pw = 1 + std::fabs(c) * 4; return c > 0 ? std::pow(t, pw) : 1 - std::pow(1 - t, pw); }
+    // the lane at a beat, 0..1 (not clamped: the law clamps after the modulation was added)
+    static double laneAt(const Lane& L, double beat) {
+        const size_t n = L.b.size();
+        if (beat <= L.b[0]) return L.v[0];
+        if (beat >= L.b[n - 1]) return L.v[n - 1];
+        size_t lo = 0, hi = n - 1;   // the segment that holds the beat (binary search: long recorded lanes)
+        while (hi - lo > 1) { const size_t m = (lo + hi) / 2; if (L.b[m] < beat) lo = m; else hi = m; }
+        const double t = (beat - L.b[lo]) / std::max(1e-9, L.b[hi] - L.b[lo]);
+        return L.v[lo] + (L.v[hi] - L.v[lo]) * curve(t, L.c[lo]);
+    }
+    // the knob's own scale at v (clamped to 0..1): the same numbers as ParamTable::scale
+    static double mapV(const Lane& L, double v) {
+        v = std::max(0.0, std::min(1.0, v));
+        const size_t m = L.map.size();
+        if (m < 2) return m ? L.map[0] : v;
+        const double x = v * (double)(m - 1); const size_t i = std::min(m - 2, (size_t)x);
+        return L.map[i] + (L.map[i + 1] - L.map[i]) * (x - (double)i);
+    }
+    // ---- the page's modulators, sample for sample the same formulas as its modVal (task MLF, task SLF) ----
+    static double hsh(double k, double sd) { const double x = al::js::sin(k * 12.9898 + sd * 78.233) * 43758.5453; return (x - std::floor(x)) * 2 - 1; }
+    static double smo(double c, double sd) { const double k = std::floor(c), ph = c - k, a = hsh(k - 1, sd), z = hsh(k, sd); return a + (z - a) * (.5 - .5 * al::js::cos(ph * M_PI)); }
+    // an LFO, Random or Steps source. beat: the song's beat; fs: seconds on the Free clock; bpm: the tempo; trig: its restart on that clock (-1: none yet)
+    static double srcVal(const Src& M, double trig, double beat, double fs, double bpm) {
+        const double per = M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
+        double x;
+        if (M.rt == 1) x = trig >= 0 ? std::max(0.0, fs - trig) * rate : 0.0;
+        else if (M.rt == 2) x = fs * rate;
+        else x = per > 0 ? beat / per : fs * rate;
+        double v;
+        if (M.type == STEPS) {
+            const int n = std::max(2, std::min(16, M.n)); const double k = std::floor(x), fr = x - k;
+            const long long kk = (long long)k; const int i = (int)(((kk % n) + n) % n);
+            const double a = M.st[i], nx = M.st[(i + 1) % n];
+            v = (fr < 1 - M.gl || M.gl == 0) ? a : a + (nx - a) * ((fr - (1 - M.gl)) / M.gl);
+            if (M.bi) v = v * 2 - 1;
+        } else {
+            const double c = x + M.ph, k = std::floor(c), ph = c - k, sd = M.sd;
+            if (M.type == LFO) switch (M.sh) {
+                case 0: v = al::js::sin(ph * 6.2832); break;
+                case 1: v = 1 - 4 * std::fabs(ph - .5); break;
+                case 2: v = ph * 2 - 1; break;
+                case 3: v = 1 - ph * 2; break;
+                case 4: v = ph < .5 ? 1 : -1; break;
+                case 5: v = hsh(k, sd); break;
+                default: v = smo(c, sd);
+            }
+            else v = M.mode == 0 ? hsh(k, sd) : M.mode == 1 ? smo(c, sd) : std::max(-1.0, std::min(1.0, .65 * smo(c, sd) + .45 * smo(c * 2.71 + 17.3, sd + 7)));
+            if (M.uni) v = v * .5 + .5;
+        }
+        return v * M.amt;
+    }
+    // a source from the editor's JSON: q names it ("t", "x"), p holds its numbers (the same object in an 'auto' lane's "mods" entry
+    // and in a flat 'pgraph' source). false: not a usable source
+    static bool readSrc(const JValue& q, const JValue& p, Src& M) {
+        const JValue& T = q["t"];
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : -1;
+        else M.type = (int)T.num(0);
+        M.x = (int)q["x"].num(-1);
+        return readNums(p, M);
+    }
+    static bool readNums(const JValue& q, Src& M) {
+        M.sh = (int)q["sh"].num(0); M.mode = (int)q["mode"].num(1); M.rt = (int)q["rt"].num(0);
+        M.n = (int)q["n"].num(16); M.sd = (int)q["sd"].num(0); M.per = q["per"].num(0); M.hz = q["hz"].num(1); M.ph = q["ph"].num(0);
+        M.amt = q["amt"].num(1); M.gl = q["gl"].num(0); M.uni = q["uni"].num(0) != 0; M.bi = q["bi"].num(0) != 0;
+        const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
+        bool ok = M.type >= LFO && M.type <= EXT && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
+        for (double x : M.st) ok = ok && std::isfinite(x);
+        if (M.type == EXT && (M.x < 0 || M.x >= 4096)) ok = false;
+        return ok;
+    }
+};
+
+}  // namespace al

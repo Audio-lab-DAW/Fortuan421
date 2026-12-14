@@ -158,6 +158,14 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.44 (task VE7, 14 Dec, the value engine, docs/perf/value-engine-design.md): THE MODULATION GRAPH (core/mod_graph.h), the
+// successor of the automation set. 'pgraph' gives lanes, sources (LFO, Random, Steps, external), routes and macros by handle; 'px'
+// sends the external sources' numbers; 'pmap' knows "control" handles (macros). One value law per quantum on the thread that owns
+// the node, the same in an export: base = the hand's value when it holds the knob, there is no lane or the song stands, else the
+// lane; a macro drives; modulation adds; clamp; the knob's scale. So 'ph' now counts (a held knob is not pulled back by its lane)
+// and a modulated knob moved with 'pv' keeps its modulation. 'auto' is converted into the same graph on the command thread and
+// plays bit for bit as before (nb_auto_check, nb_slf_check). 'bounce' takes "pmap", "pv" and "pgraph". "ready" says "pgraph":1,
+// status has "pg". Check nb_graph_check; ve_same_check's pv and pgraph rows null.
 // alengine 1.43 (task ASG2, 14 Dec): the Transient Shaper and the Resonance Suppressor take lane K's sidechain key (f.p.sc);
 // without a key both are exactly as before.
 // alengine 1.42 (task VE3, 14 Dec, the value engine, docs/perf/value-engine-design.md): THE PARAMETER TABLE. 'pmap' gives every
@@ -419,6 +427,7 @@ static al::pw::Click PWK;
 #include "mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
 #include "core/param_table.h"   // task VE3: the parameter table (values by handle)
+#include "core/mod_graph.h"     // task VE7: the modulation graph (lanes, sources, routes, controls, the value law)
 static al::np::Retro NPR;
 static al::np::CountIn NPC;   // task NP 29
 #include "plug/plug_keys.h"   // task NB N1: keys from a plug-in window
@@ -674,7 +683,13 @@ struct Eng {
     // waits in 'autoOld' until the command thread frees it). Evaluated at every quantum (128 frames) from the play
     // position, so a lane reaches the sound to the quantum, not at the page's 33 ms tick. autoText: the last list, so a
     // reloaded project resolves it again.
-    struct AutoSet; std::atomic<AutoSet*> autoNext{nullptr}, autoOld{nullptr}; AutoSet* autoCur = nullptr; std::string autoText;
+    typedef ModGraph AutoSet;   // task VE7 (alengine 1.44): the automation set became the modulation graph (core/mod_graph.h)
+    std::atomic<AutoSet*> autoNext{nullptr}, autoOld{nullptr}; AutoSet* autoCur = nullptr; std::string autoText;
+    // task VE7: the command thread's own notes. mgLast: the newest graph it made for the playing project (its state goes on into
+    // the next one; 'px' writes into it). pgOn: the project's graph came by 'pgraph' (pgText, against the table of pmapText/pmapGen),
+    // not by 'auto' (autoText): a reloaded project or an export resolves the same text again.
+    AutoSet* mgLast = nullptr; bool pgOn = false; std::string pgText, pmapText; uint64_t pmapGen = 0;
+    std::atomic<uint64_t> pgSets{0}, pxIn{0}, pxVals{0}, pxUnknown{0}, pxStale{0}, mgNoBase{0}, mgHeldQ{0}, mgStandQ{0};
     std::atomic<bool> autoDirty{false}; std::atomic<uint64_t> autoQuanta{0}, autoSets{0}; std::atomic<int> autoLanes{0};
     std::atomic<uint64_t> modQ{0};   // task SLF: quanta played since the last Play (the Free clock of the lanes' modulators)
     std::string selfExe;   // task NB, N4: the scanner child is this program
@@ -798,14 +813,14 @@ struct Eng {
 };
 static Eng E;
 static int64_t steadyNs();
-static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1);   // task NB H26: own, live; task SLF: fsec
+static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1, bool playing = true);   // task NB H26: own, live; task SLF: fsec; task VE7: playing
 // task NB H26: whether the device's thread may touch node i now (every node unless the playback path runs)
 static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl);   // task NB H26 step 3
 static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_order_acquire); return (st != 2 && st != 3) || (i >= 0 && i < (int)E.cbLive.size() && E.cbLive[i]); }
 
 // task NB, live knobs: the queued values into the playing project (on the device's thread; try_lock, so a command
 // that is queueing never makes the sound wait: the values then come one callback later)
-enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND };
+enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL };   // PK_CTL (task VE7): a control (a macro), ParamTable::CTL
 // task NB send lanes: the send from node "from" into node t (its place in t's inputs), -1 when the project has none
 static int sendSlot(const BusGraph* g, int t, const std::string& from) {
     if (!g || t < 0 || t >= (int)g->nodes.size()) return -1;
@@ -860,6 +875,7 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
 // instrument's number goes in where it is kept (found once per entry, looked up again after the graph was touched)
 static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
     if (x.kind == PK_MASTER) { g->master = (float)v; return; }
+    if (x.kind == PK_CTL) return;   // task VE7: a control's value lives in the modulation graph
     const bool mst = x.node == -2;
     if (!mst && (x.node < 0 || x.node >= (int)g->nodes.size())) return;
     if (x.kind == PK_FX) {
@@ -885,34 +901,41 @@ static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
         else { nd.inst->set(x.key, v); E.pvSlow.fetch_add(1, std::memory_order_relaxed); }   // a key outside params(), or its first number
     }
 }
-// each path takes the new values of its own nodes (as applyParamsOwn); the master is the device's thread's
+// each path takes the new values of its own nodes (as applyParamsOwn); the master is the device's thread's.
+// task VE7: a value for a target of the modulation graph is only taken (ParamTable::take keeps it as the entry's `cur`): the
+// graph's value law puts base + modulation into the sound at this quantum (applyAutoSet), so the hand never fights a lane or
+// an LFO. Every other value goes into the sound here, as before.
+static int pvTake(ParamTable* T, BusGraph* g, int s, uint64_t ep, int& direct) {
+    return T->take(s, [&](ParamTable::Ent& x, double v, float b) {
+        if (x.tgt.load(std::memory_order_relaxed)) return;
+        pvSet(g, x, v, ep); x.out.store(b, std::memory_order_relaxed); direct++;
+    });
+}
 static void pvApplyOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {
     ParamTable* T = E.pvTab.load(std::memory_order_acquire);
     if (!T || !g || T->graph != g || T->nodes != (int)g->nodes.size()) return;
-    const uint64_t ep = E.pvEpoch.load(std::memory_order_acquire); int n = 0;
+    const uint64_t ep = E.pvEpoch.load(std::memory_order_acquire); int n = 0, direct = 0;
     for (int s : T->used) {
         const bool master = s == T->nodes;
         const bool mine = playbackPath ? (!master && !live[s]) : (master || cbOwns(s));
         if (!mine) continue;
-        n += T->take(s, [&](ParamTable::Ent& x, double v, float b) { pvSet(g, x, v, ep); x.out.store(b, std::memory_order_relaxed); });
+        n += pvTake(T, g, s, ep, direct);
     }
-    if (n) { E.pvApplied.fetch_add((uint64_t)n, std::memory_order_relaxed); E.parApplied.fetch_add((uint64_t)n, std::memory_order_relaxed); E.autoDirty = true; }   // as 'params': an automated value the hand set gets the lane's value back at the next quantum (until task VE7's hold)
+    if (n) { E.pvApplied.fetch_add((uint64_t)n, std::memory_order_relaxed); E.parApplied.fetch_add((uint64_t)n, std::memory_order_relaxed); }
+    if (direct) E.autoDirty = true;   // as 'params': a value put straight into the sound; a lane without a handle on the same knob takes it back at the next quantum
 }
 // {"cmd":"pmap","gen":G,"list":"[...]"} (the list as JSON text: commands are flat objects). Each entry: {"h":<handle>,"n":"<node id>"|"@master",
-// "k":"vol"|"pan"|"gain"|"fx"|"inst"|"send","i":<the scene's fx index>,"key":"<knob>","from":"<sending track>","map":[raw at 0 .. raw at 1],
+// "k":"vol"|"pan"|"gain"|"fx"|"inst"|"send"|"control","i":<the scene's fx index>,"key":"<knob>","from":"<sending track>","map":[raw at 0 .. raw at 1],
 // "ramp":1}. Replaces the table. Handles that do not resolve are listed in "missing" (the editor then uses 'params' for them, or
-// sends the project); "control" and "vst3" handles come with tasks VE7 and VE12.
-static std::string pmapCmd(const Msg& m) {
-    BusGraph* g = E.graph;
-    if (!g) return "\"ok\":false,\"error\":\"no project\"";
-    JValue a; std::string err;
-    if (!parseJson(m.str("list"), a, err) || a.t != JValue::Array) return "\"ok\":false,\"error\":" + jstr("pmap: " + (err.empty() ? std::string("not a list") : err));
-    if (E.pvOld.size() >= 64) return "\"ok\":false,\"reload\":true,\"error\":\"too many maps since the project was sent\"";
+// sends the project). "control" (task VE7): a macro, on the track "n" whose audio thread computes it; "vst3" handles come with task VE12.
+// The table for a list against a graph (command thread; also an export's own table and a reloaded project's). null: err says why.
+static std::unique_ptr<ParamTable> pmapBuild(const std::string& list, uint64_t gen, BusGraph* g, std::string& miss, int& okN, std::string& err) {
+    JValue a;
+    if (!parseJson(list, a, err) || a.t != JValue::Array) { err = "pmap: " + (err.empty() ? std::string("not a list") : err); return nullptr; }
     int top = -1;
-    for (auto& e : a.a) { const double h = e["h"].num(-1); if (!(h >= 0) || h > 65535 || h != std::floor(h)) return "\"ok\":false,\"error\":\"h must be a whole number, 0 to 65535\""; top = std::max(top, (int)h); }
+    for (auto& e : a.a) { const double h = e["h"].num(-1); if (!(h >= 0) || h > 65535 || h != std::floor(h)) { err = "h must be a whole number, 0 to 65535"; return nullptr; } top = std::max(top, (int)h); }
     std::unique_ptr<ParamTable> T(new ParamTable(top + 1, (int)g->nodes.size()));
-    T->gen = (uint64_t)std::max(0.0, m.num("gen", 0)); T->graph = g;
-    std::string miss; int okN = 0;
+    T->gen = gen; T->graph = g; okN = 0;
     for (auto& e : a.a) {
         const int h = (int)e["h"].num(-1); ParamTable::Ent& x = T->e[h];
         auto bad = [&]() { x.kind = ParamTable::NONE; miss += (miss.empty() ? "" : ",") + std::to_string(h); };
@@ -934,23 +957,39 @@ static std::string pmapCmd(const Msg& m) {
         }
         else if (k == "inst" && !mst && !x.key.empty() && g->nodes[x.node].inst) x.kind = PK_INST;
         else if (k == "send" && !mst) { const int sl = sendSlot(g, x.node, e["from"].str()); if (sl < 0) { bad(); continue; } x.kind = PK_SEND; x.slot = sl; }
+        else if (k == "control") x.kind = PK_CTL;   // task VE7: a macro; its value is in the modulation graph
         else { bad(); continue; }
         okN++;
     }
     T->index();
+    return T;
+}
+static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std::string& miss, std::string& err, ParamTable* T = nullptr);
+static void mgInstall(Eng::AutoSet* S);
+static std::string pmapCmd(const Msg& m) {
+    BusGraph* g = E.graph;
+    if (!g) return "\"ok\":false,\"error\":\"no project\"";
+    if (E.pvOld.size() >= 64) return "\"ok\":false,\"reload\":true,\"error\":\"too many maps since the project was sent\"";
+    std::string miss, err; int okN = 0;
+    std::unique_ptr<ParamTable> T = pmapBuild(m.str("list"), (uint64_t)std::max(0.0, m.num("gen", 0)), g, miss, okN, err);
+    if (!T) return "\"ok\":false,\"error\":" + jstr(err);
     const int n = T->n; const uint64_t gen = T->gen;
+    // task VE7: lanes that came by 'auto' find their handles in the new table (the hand's base and hold then count for them). A
+    // graph that came by 'pgraph' names handles of its own generation: it plays on against the table it was made for until the
+    // editor sends the new generation's 'pgraph'.
+    Eng::AutoSet* relink = nullptr;
+    if (!E.pgOn && !E.autoText.empty() && E.autoText != "[]") { std::string am, ae; relink = resolveAuto(E.autoText, g, am, ae, T.get()); }
+    E.pmapText = m.str("list"); E.pmapGen = gen;
     ParamTable* old = E.pvTab.exchange(T.release(), std::memory_order_acq_rel);
     if (old) E.pvOld.emplace_back(old);   // an audio thread may still be in it: freed at the next project load
+    if (relink) mgInstall(relink);
     E.pvMaps++;
     return "\"ok\":true,\"gen\":" + std::to_string(gen) + ",\"handles\":" + std::to_string(n) + ",\"resolved\":" + std::to_string(std::max(0, okN)) + ",\"missing\":[" + miss + "]";
 }
 // {"cmd":"pv","gen":G,"e":"h base raw h base raw ..."} (numbers with spaces between them: no JSON to read for a knob; raw "-" =
 // the value is the handle's map at base). Fire and forget: answered only when it carries "req". Stale or unknown ones are counted.
-static std::string pvCmd(const Msg& m) {
-    E.pvIn++;
-    ParamTable* T = E.pvTab.load(std::memory_order_acquire);
-    if (!T || T->graph != E.graph || (uint64_t)std::max(0.0, m.num("gen", -1)) != T->gen || !m.has("gen")) { E.pvStale++; return "\"ok\":false,\"stale\":true"; }
-    const std::string s = m.str("e"); const char* p = s.c_str(); int n = 0, unk = 0, badN = 0;
+static void pvPost(ParamTable* T, const std::string& s, int& n, int& unk, int& badN) {
+    const char* p = s.c_str();
     auto skip = [&]() { while (*p == ' ' || *p == ',') p++; };
     while (true) {
         skip(); if (!*p) break;
@@ -961,13 +1000,21 @@ static std::string pvCmd(const Msg& m) {
         else { r = std::strtod(p, &q); if (q == p) { badN++; break; } p = q; hr = true; }
         if (!std::isfinite(b) || (hr && !std::isfinite(r)) || !(h >= 0) || h != std::floor(h) || h > 65535) { badN++; continue; }
         const int hi = (int)h;
-        if (!hr && T->ok(hi) && T->e[hi].map.size() < 2) { badN++; continue; }   // neither a raw value nor a map to read it from
+        if (!hr && T->ok(hi) && T->e[hi].map.size() < 2 && T->e[hi].kind != PK_CTL) { badN++; continue; }   // neither a raw value nor a map to read it from (a control is its base)
         if (T->post(hi, (float)std::max(0.0, std::min(1.0, b)), r, hr)) n++; else unk++;
     }
+}
+static std::string pvCmd(const Msg& m) {
+    E.pvIn++;
+    ParamTable* T = E.pvTab.load(std::memory_order_acquire);
+    if (!T || T->graph != E.graph || (uint64_t)std::max(0.0, m.num("gen", -1)) != T->gen || !m.has("gen")) { E.pvStale++; return "\"ok\":false,\"stale\":true"; }
+    int n = 0, unk = 0, badN = 0;
+    pvPost(T, m.str("e"), n, unk, badN);
     E.pvVals += (uint64_t)n; E.pvUnknown += (uint64_t)unk; E.pvBad += (uint64_t)badN;
     return "\"ok\":true,\"values\":" + std::to_string(n) + ",\"unknown\":" + std::to_string(unk) + ",\"bad\":" + std::to_string(badN);
 }
-// {"cmd":"ph","gen":G,"h":h,"on":0|1}: the hand took or let go of a parameter. Stored (status pv.held); task VE7's value law reads it.
+// {"cmd":"ph","gen":G,"h":h,"on":0|1}: the hand took or let go of a parameter (status pv.held). The modulation graph's value law reads it
+// (task VE7): while it is on, the parameter's lane does not apply and the hand's value is the base.
 static std::string phCmd(const Msg& m) {
     ParamTable* T = E.pvTab.load(std::memory_order_acquire);
     if (!T || T->graph != E.graph || !m.has("gen") || (uint64_t)std::max(0.0, m.num("gen", -1)) != T->gen) { E.pvStale++; return "\"ok\":false,\"stale\":true"; }
@@ -1053,6 +1100,8 @@ static std::string clipsStatus() {
 }
 
 static void applyAuto(BusGraph* g, long long frame);   // task NB, automation in the engine (below)
+static bool applyAutoStand(BusGraph* g, long long frame);   // task VE7
+static inline Eng::AutoSet* mgTakeNext();
 
 // task NB, live notes: the queued keys and controllers into the playing (or standing) project, on the device's thread
 enum { LV_ON, LV_OFF, LV_CC, LV_BEND, LV_PRESS, LV_PANIC, LV_MON, LV_MOFF, LV_MBEND, LV_MPRESS };   // task NP 23: LV_M*, live MPE
@@ -1253,6 +1302,8 @@ static void renderProject(float* L, float* R, int frames) {
     NPC.begin();   // task NP 29: the count-in set a 'play' handed over
     applyParams(g);
     pvApplyOwn(g, false, nullptr);   // task VE3: values by handle
+    mgTakeNext();   // task VE7: a graph the command thread handed over is the current one from this callback on, also while the song stands
+                    // (before, a set sent while stopped was taken at the first played quantum: the playback path rendered its first slots ahead with the old one)
     monApply(g);   // task NB, input monitoring
     applyLive(g);   // task NB, live notes
     if (g) {   // task NB, meters: a new period asked for: hand over the sums (no lock, no allocation)
@@ -1309,7 +1360,8 @@ static void renderProject(float* L, float* R, int frames) {
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
-                if (E.qRead >= E.qFill) { monFetch(g); g->renderQuantum((size_t)std::max(0LL, pf), E.qL.data(), E.qR.data()); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }
+                if (E.qRead >= E.qFill) { monFetch(g); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
+                    g->renderQuantum((size_t)std::max(0LL, pf), E.qL.data(), E.qR.data()); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
                 L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; E.qRead++;
             }
@@ -1762,96 +1814,28 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
 // {"n":"<node id>"|"@master","k":"vol"|"pan"|"gain"|"fx"|"inst"|"send"(0.45: "n" the return, "from" the sending track),"i":<the scene's fx index>,"key":"<knob>",
 //  "pts":[beat,value,curve, ...] (values 0..1 as the page draws them, curve as the page's crvF), "map":[raw at 0, ..., raw at 1]
 // (the knob's own scale sampled evenly: the page's spec.v, so the engine needs no table of scales)}.
-struct Eng::AutoSet {
-    // task SLF: a modulator on the lane (the page's mlX/modVal for LFO, Random and Steps, the same numbers)
-    struct Mod { int type = 0, sh = 0, mode = 0, rt = 0, n = 16, sd = 0; double per = 0, hz = 1, ph = 0, amt = 1, d = 0, gl = 0; bool uni = false, bi = false;
-                 double st[16] = {}; double trig = -1; uint32_t ons = 0xFFFFFFFFu; };   // ons: not seen yet
-    struct Lane { int node = -1, kind = 0, slot = -1; std::string key; std::vector<double> b, v, c, map; JValue obj; double last = NAN;
-                  std::vector<Mod> mods; uint64_t parSeen = 0; double fLast = -1; };
-    const BusGraph* g = nullptr; std::vector<Lane> lanes;
-};
-static double autoCurve(double t, double c) { if (c == 0) return t; const double pw = 1 + std::fabs(c) * 4; return c > 0 ? std::pow(t, pw) : 1 - std::pow(1 - t, pw); }
-static double autoMapV(const Eng::AutoSet::Lane& L, double v);
-static double autoValue(const Eng::AutoSet::Lane& L, double beat, double modSum = 0) {
-    const size_t n = L.b.size(); double v;
-    if (beat <= L.b[0]) v = L.v[0];
-    else if (beat >= L.b[n - 1]) v = L.v[n - 1];
-    else {   // the segment that holds the beat (binary search: long recorded lanes)
-        size_t lo = 0, hi = n - 1;
-        while (hi - lo > 1) { const size_t m = (lo + hi) / 2; if (L.b[m] < beat) lo = m; else hi = m; }
-        const double t = (beat - L.b[lo]) / std::max(1e-9, L.b[hi] - L.b[lo]);
-        v = L.v[lo] + (L.v[hi] - L.v[lo]) * autoCurve(t, L.c[lo]);
+// ---- task VE7 (alengine 1.44): the modulation graph (core/mod_graph.h). Eng::AutoSet is ModGraph: an 'auto' list is converted
+// into one here (each lane a target, each of its "mods" a source of its own with a route), a 'pgraph' names its targets by handle. ----
+// a handle of table T at the same place in the sound as lane L (an 'auto' lane finds its handle: the hand's base and hold count for it)
+static void mgLink(ModGraph::Lane& L, ParamTable* T) {
+    if (!T) return;
+    for (int h = 0; h < T->n; h++) {
+        if (!T->ok(h)) continue;
+        ParamTable::Ent& x = T->e[h];
+        if (x.node != L.node || x.kind != L.kind || x.slot != L.slot || x.kind == PK_CTL) continue;
+        if ((x.kind == PK_FX || x.kind == PK_INST) && x.key != L.key) continue;
+        L.h = h; L.ent = &x; return;
     }
-    return autoMapV(L, v + modSum);
 }
-static double autoMapV(const Eng::AutoSet::Lane& L, double v) {
-    v = std::max(0.0, std::min(1.0, v));
-    const size_t m = L.map.size();
-    if (m < 2) return m ? L.map[0] : v;
-    const double x = v * (double)(m - 1); const size_t i = std::min(m - 2, (size_t)x);
-    return L.map[i] + (L.map[i + 1] - L.map[i]) * (x - (double)i);
-}
-// ---- task SLF: the page's modulators, sample for sample the same formulas as its modVal (task MLF) ----
-static double slfH(double k, double sd) { const double x = al::js::sin(k * 12.9898 + sd * 78.233) * 43758.5453; return (x - std::floor(x)) * 2 - 1; }
-static double slfSm(double c, double sd) { const double k = std::floor(c), ph = c - k, a = slfH(k - 1, sd), z = slfH(k, sd); return a + (z - a) * (.5 - .5 * al::js::cos(ph * M_PI)); }
-// beat: the song's beat; fs: seconds on the Free clock; bpm: the tempo (Note with a beat rate)
-static double slfVal(const Eng::AutoSet::Mod& M, double beat, double fs, double bpm) {
-    const double per = M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
-    double x;
-    if (M.rt == 1) x = M.trig >= 0 ? std::max(0.0, fs - M.trig) * rate : 0.0;
-    else if (M.rt == 2) x = fs * rate;
-    else x = per > 0 ? beat / per : fs * rate;
-    double v;
-    if (M.type == 2) {   // Steps
-        const int n = std::max(2, std::min(16, M.n)); const double k = std::floor(x), fr = x - k;
-        const long long kk = (long long)k; const int i = (int)(((kk % n) + n) % n);
-        const double a = M.st[i], nx = M.st[(i + 1) % n];
-        v = (fr < 1 - M.gl || M.gl == 0) ? a : a + (nx - a) * ((fr - (1 - M.gl)) / M.gl);
-        if (M.bi) v = v * 2 - 1;
-    } else {
-        const double c = x + M.ph, k = std::floor(c), ph = c - k, sd = M.sd;
-        if (M.type == 0) switch (M.sh) {
-            case 0: v = al::js::sin(ph * 6.2832); break;
-            case 1: v = 1 - 4 * std::fabs(ph - .5); break;
-            case 2: v = ph * 2 - 1; break;
-            case 3: v = 1 - ph * 2; break;
-            case 4: v = ph < .5 ? 1 : -1; break;
-            case 5: v = slfH(k, sd); break;
-            default: v = slfSm(c, sd);
-        }
-        else v = M.mode == 0 ? slfH(k, sd) : M.mode == 1 ? slfSm(c, sd) : std::max(-1.0, std::min(1.0, .65 * slfSm(c, sd) + .45 * slfSm(c * 2.71 + 17.3, sd + 7)));
-        if (M.uni) v = v * .5 + .5;
-    }
-    return v * M.amt;
-}
-// a lane's modulators at this quantum (the Note ones restart at the track's newest note: one in this quantum's clip notes, else a live key)
-static double slfSum(Eng::AutoSet::Lane& L, BusGraph* g, long long frame, double beat, double fs, double fs0) {
-    if (L.fLast >= 0 && fs0 < L.fLast) for (auto& M : L.mods) M.trig = -1;   // Play again: the Free clock started over
-    L.fLast = fs0;
-    double s = 0;
-    for (auto& M : L.mods) {
-        if (M.rt == 1 && L.node >= 0 && L.node < (int)g->nodes.size()) {
-            BusNode& nd = g->nodes[L.node]; const long long Q = g->quantum; long long at = -1;
-            for (size_t i = nd.notePos; i < nd.notes.size() && nd.notes[i].frame < frame + Q; i++) if (nd.notes[i].on == 1) at = std::max<long long>(at, nd.notes[i].frame);
-            for (auto& xl : nd.nx) for (size_t i = xl.pos; i < xl.notes.size() && xl.notes[i].frame < frame + Q; i++) if (xl.notes[i].on == 1) at = std::max<long long>(at, xl.notes[i].frame);
-            if (at >= 0) M.trig = fs0 + (double)(std::max(frame, at) - frame) / g->sr;
-            else if (M.ons != 0xFFFFFFFFu && M.ons != nd.liveOns) M.trig = fs0;
-            M.ons = nd.liveOns;
-        }
-        s += slfVal(M, beat, fs, g->ctx.lineBpm()) * M.d;
-    }
-    return s;
-}
-// ---- end task SLF ----
 // the lanes against a graph (command thread, or loadProject before its swap); what does not resolve is named
-static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std::string& miss, std::string& err) {
+static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std::string& miss, std::string& err, ParamTable* T) {
     JValue a;
-    if (list.empty()) return new Eng::AutoSet();
+    if (list.empty()) { Eng::AutoSet* S = new Eng::AutoSet(); S->seal(); return S; }
     if (!parseJson(list, a, err) || a.t != JValue::Array) { if (err.empty()) err = "not a list"; return nullptr; }
-    std::unique_ptr<Eng::AutoSet> S(new Eng::AutoSet()); S->g = g;
+    std::unique_ptr<Eng::AutoSet> S(new Eng::AutoSet()); S->g = g; S->tab = (T && T->graph == g) ? T : nullptr; S->gen = S->tab ? S->tab->gen : 0;
     auto bad = [&](const std::string& w) { miss += (miss.empty() ? "" : ",") + jstr(w); };
     for (auto& e : a.a) {
-        Eng::AutoSet::Lane L; const std::string id = e["n"].str(), k = e["k"].str(); const bool mst = id == "@master";
+        ModGraph::Lane L; const std::string id = e["n"].str(), k = e["k"].str(); const bool mst = id == "@master";
         if (!g) { bad(id); continue; }
         if (!mst) { L.node = g->find(id); if (L.node < 0) { bad(id); continue; } } else L.node = -2;
         const JValue& P = e["pts"]; const JValue& M = e["map"];
@@ -1878,50 +1862,213 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
             L.kind = PK_SEND; L.slot = s;
         }
         else { bad(id + " " + k); continue; }
-        if (e["mods"].t == JValue::Array) for (auto& q : e["mods"].a) {   // task SLF
-            Eng::AutoSet::Mod M; M.type = (int)q["t"].num(0); M.sh = (int)q["sh"].num(0); M.mode = (int)q["mode"].num(1); M.rt = (int)q["rt"].num(0);
-            M.n = (int)q["n"].num(16); M.sd = (int)q["sd"].num(0); M.per = q["per"].num(0); M.hz = q["hz"].num(1); M.ph = q["ph"].num(0);
-            M.amt = q["amt"].num(1); M.d = q["d"].num(0); M.gl = q["gl"].num(0); M.uni = q["uni"].num(0) != 0; M.bi = q["bi"].num(0) != 0;
-            const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
-            bool ok = M.type >= 0 && M.type <= 2 && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.d) && std::isfinite(M.gl) && M.per >= 0;
-            for (double x : M.st) ok = ok && std::isfinite(x);
-            if (ok) L.mods.push_back(M); else bad(id + " " + k + " modulator");
+        if (e["mods"].t == JValue::Array) {   // task SLF: the lane's modulators, each a source of its own on the lane's track
+            std::vector<std::pair<ModGraph::Src, double>> ms;
+            for (auto& q : e["mods"].a) {
+                ModGraph::Src M; const double d = q["d"].num(0);
+                if (ModGraph::readSrc(q, q, M) && M.type <= ModGraph::STEPS && std::isfinite(d)) { M.node = L.node; ms.push_back({M, d}); } else bad(id + " " + k + " modulator");
+            }
+            for (size_t i = 0; i < ms.size(); i++) {   // the id: where a Note LFO stands goes on when the same lane comes again with as many modulators
+                ms[i].first.id = "a:" + std::to_string(L.node) + ":" + std::to_string(L.kind) + ":" + std::to_string(L.slot) + ":" + L.key + "#" + std::to_string(i) + "/" + std::to_string(ms.size());
+                L.routes.push_back({(int)S->src.size(), ms[i].second}); S->src.push_back(ms[i].first);
+            }
         }
+        mgLink(L, S->tab);
         S->lanes.push_back(std::move(L));
     }
+    S->seal();
     return S.release();
+}
+// {"cmd":"pgraph","gen":G,"g":"{...}"}: the graph as one JSON object in a string (commands are flat objects):
+//   "lanes":  [{"h":<handle>,"pts":[beat,value,curve, ...],"b":<base 0..1>}]   pts: the automation lane (as 'auto'); b: the base, taken when
+//             the table has no value for the handle yet (give it with every target: it is what a target without a lane, or one
+//             whose lane rests while the song stands, is modulated around). An entry with neither just names a target.
+//   "src":    [{"id":"<name>","t":"lfo"|"rnd"|"steps"|"x" (or 0..3),"node":"<track>" (its notes restart a Note source), sh,mode,rt,per,hz,ph,uni,amt,sd,n,gl,bi,st (as 'auto' mods; also under "p"),"x":<its number in 'px'>}]
+//   "routes": [{"s":"<source id>","h":<handle>,"d":<depth>}]
+//   "macros": [{"h":<a control handle>,"routes":[{"h":<handle>,"a":<at 0>,"b":<at 1>,"inv":0|1}]}]
+//   "idle":1  sources and routes also run while the song stands
+// Targets are handles of the table of generation G ('pmap'): the target's place, scale and ramp come from there.
+static Eng::AutoSet* resolveGraph(const std::string& text, const BusGraph* g, ParamTable* T, std::string& miss, std::string& err) {
+    JValue o;
+    if (!parseJson(text.empty() ? std::string("{}") : text, o, err) || o.t != JValue::Object) { if (err.empty()) err = "not an object"; return nullptr; }
+    std::unique_ptr<Eng::AutoSet> S(new Eng::AutoSet()); S->g = g;
+    if (!g || !T || T->graph != g) { S->seal(); return S.release(); }   // no table for it (a project just loaded): nothing until the editor sends pmap and pgraph
+    S->tab = T; S->gen = T->gen; S->idle = o["idle"].num(0) != 0 || o["idle"].b;
+    auto bad = [&](const std::string& w) { miss += (miss.empty() ? "" : ",") + jstr(w); };
+    std::vector<int> at((size_t)T->n, -1);
+    auto hOf = [](const JValue& v) -> int { const double h = v.num(-1); return h >= 0 && h <= 65535 && h == std::floor(h) ? (int)h : -1; };
+    auto tgt = [&](int h) -> int {
+        if (!T->ok(h)) return -1;
+        if (at[(size_t)h] >= 0) return at[(size_t)h];
+        ParamTable::Ent& x = T->e[h]; ModGraph::Lane L;
+        L.node = x.node; L.kind = x.kind; L.slot = x.slot; L.key = x.key; L.map = x.map; L.h = h; L.ent = &x; L.viaTab = true; L.ctl = x.kind == PK_CTL;
+        S->lanes.push_back(std::move(L)); return at[(size_t)h] = (int)S->lanes.size() - 1;
+    };
+    const JValue& MC = o["macros"];
+    if (MC.t == JValue::Array) for (auto& q : MC.a) { const int h = hOf(q["h"]); if (h < 0 || !T->ok(h) || T->e[h].kind != PK_CTL) bad("macro " + std::to_string(h)); else tgt(h); }   // the controls first: a driven target reads its control's value of the same quantum
+    const JValue& LN = o["lanes"];
+    if (LN.t == JValue::Array) for (auto& q : LN.a) {
+        const int h = hOf(q["h"]), ti = h < 0 ? -1 : tgt(h);
+        if (ti < 0) { bad("lane " + std::to_string(h)); continue; }
+        ModGraph::Lane& L = S->lanes[(size_t)ti];
+        const JValue& P = q["pts"];
+        if (P.t == JValue::Array && !P.a.empty()) {
+            std::vector<double> b, v, c; bool ok = P.a.size() >= 3 && P.a.size() % 3 == 0;
+            for (size_t i = 0; ok && i + 2 < P.a.size(); i += 3) { b.push_back(P.a[i].num(NAN)); v.push_back(P.a[i + 1].num(NAN)); c.push_back(P.a[i + 2].num(0)); ok = std::isfinite(b.back()) && std::isfinite(v.back()) && std::isfinite(c.back()) && (b.size() < 2 || b.back() >= b[b.size() - 2]); }
+            if (ok) { L.b.swap(b); L.v.swap(v); L.c.swap(c); } else bad("lane " + std::to_string(h) + " points");
+        }
+        const double b0 = q["b"].num(NAN);
+        if (std::isfinite(b0) && T->e[h].ver.load() == 0) T->post(h, (float)std::max(0.0, std::min(1.0, b0)), 0, false);   // the base it starts from; a value the hand sent is newer and stays
+    }
+    const JValue& SR = o["src"];
+    if (SR.t == JValue::Array) for (auto& q : SR.a) {
+        ModGraph::Src M; M.id = q["id"].str();
+        if (M.id.empty() || S->findSrc(M.id) >= 0 || !ModGraph::readSrc(q, q["p"].t == JValue::Object ? q["p"] : q, M)) { bad("source " + M.id); continue; }
+        const std::string n = q["node"].str();   // ("n" is a Steps source's number of steps)
+        M.node = n == "@master" ? -2 : n.empty() ? -1 : g->find(n);
+        S->src.push_back(M);
+    }
+    const JValue& RT = o["routes"];
+    if (RT.t == JValue::Array) for (auto& q : RT.a) {
+        const int si = S->findSrc(q["s"].str()), h = hOf(q["h"]), ti = h < 0 ? -1 : tgt(h); const double d = q["d"].num(NAN);
+        if (si < 0 || ti < 0 || !std::isfinite(d)) { bad("route " + q["s"].str() + " " + std::to_string(h)); continue; }
+        S->lanes[(size_t)ti].routes.push_back({si, d});
+    }
+    if (MC.t == JValue::Array) for (auto& q : MC.a) {
+        const int hc = hOf(q["h"]); if (hc < 0 || !T->ok(hc) || T->e[hc].kind != PK_CTL) continue;
+        const int ci = tgt(hc); const JValue& R = q["routes"];
+        if (R.t == JValue::Array) for (auto& r : R.a) {
+            const int h = hOf(r["h"]), ti = h < 0 ? -1 : tgt(h); const double a = r["a"].num(0), b = r["b"].num(1);
+            if (ti < 0 || ti <= ci || S->lanes[(size_t)ti].ctl || S->lanes[(size_t)ti].drv >= 0 || !std::isfinite(a) || !std::isfinite(b)) { bad("macro " + std::to_string(hc) + " drive " + std::to_string(h)); continue; }   // a control is not driven, a target has one driver: no loops
+            ModGraph::Lane& L = S->lanes[(size_t)ti]; L.drv = ci; L.da = a; L.db = b; L.dinv = r["inv"].num(0) != 0 || r["inv"].b;
+        }
+    }
+    S->seal();
+    return S.release();
+}
+// task VE8's hook: every value the graph gives a handle passes here (val: 0..1, what sounded). own, frame: which pass made it (a
+// playback-path slot plays later: VE8 reports it when the slot plays).
+static inline void mgOut(ParamTable::Ent* x, double val, int own, long long frame) { (void)own; (void)frame; if (x) x->out.store((float)val, std::memory_order_relaxed); }
+// the device's thread: the graph the command thread handed over becomes the current one
+static inline Eng::AutoSet* mgTakeNext() {
+    Eng::AutoSet* nx = E.autoNext.exchange(nullptr);
+    if (nx) { Eng::AutoSet* old = E.autoCur; E.autoCur = nx; E.autoW.store(nx, std::memory_order_release); Eng::AutoSet* o2 = E.autoOld.exchange(old); (void)o2; }   // o2 is almost always empty (the command thread frees before it hands over); if not, it is left, never freed on this thread
+    return E.autoCur;
 }
 // the device's thread, before each quantum while playing: every lane at the quantum's first beat
 static void applyAuto(BusGraph* g, long long frame) {
-    Eng::AutoSet* nx = E.autoNext.exchange(nullptr);
-    if (nx) { Eng::AutoSet* old = E.autoCur; E.autoCur = nx; E.autoW.store(nx, std::memory_order_release); Eng::AutoSet* o2 = E.autoOld.exchange(old); (void)o2; }   // o2 is almost always empty (the command thread frees before it hands over); if not, it is left, never freed on this thread
-    Eng::AutoSet* S = E.autoCur;
+    Eng::AutoSet* S = mgTakeNext();
     if (!S || !g || S->g != g || S->lanes.empty()) return;
     const int st = E.tbState.load(std::memory_order_acquire);
     applyAutoSet(S, g, frame, E.autoDirty.exchange(false), st == 2 || st == 3 ? 1 : 0, E.cbLive.empty() ? nullptr : E.cbLive.data(), (double)E.modQ.load(std::memory_order_relaxed) * g->quantum / g->sr);   // force: a knob from the page landed on an automated value: put the lane's back
     E.autoQuanta++;
 }
-// task NB, export: the same evaluation for a set of lanes on any graph (the live one above, or an export's own copy)
-// own (task NB H26): 0 every lane; 1 the live path's (live[i] and the master); 2 the playback path's (!live[i])
-static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live, double fsec) {
+// task VE7, the device's thread, before a quantum rendered while the song stands (live keys): lanes rest, the hand's base, the
+// macros' drive and (a graph with "idle") the sources go on. Returns true when the Free clock should run on.
+static bool applyAutoStand(BusGraph* g, long long frame) {
+    Eng::AutoSet* S = mgTakeNext();
+    if (!S || !g || S->g != g || !S->standWork || S->lanes.empty()) return false;
+    applyAutoSet(S, g, frame, false, 0, nullptr, (double)E.modQ.load(std::memory_order_relaxed) * g->quantum / g->sr, false);
+    E.mgStandQ.fetch_add(1, std::memory_order_relaxed);
+    return S->idle;
+}
+// THE VALUE LAW (core/mod_graph.h) for a graph on any graph of tracks (the live one above, or an export's own copy).
+// own (task NB H26): 0 every target; 1 the live path's (live[i] and the master); 2 the playback path's (!live[i]); 3 one node's.
+// playing false: the song stands (lanes rest; sources only for an "idle" graph).
+static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own, const uint8_t* live, double fsec, bool playing) {
     if (!S || !g || S->g != g || S->lanes.empty()) return;
+    if (!playing && !S->standWork) return;
     // volume, pan and the master glide over the quantum (BusNode::volNow): their target is the lane at the quantum's end, so
     // the glide draws the lane's own line; effects and instruments take the value at the quantum's middle (a step is then
     // heard at most half a quantum, 1.3 ms, from its beat)
     const double bpf = g->ctx.lineBpm() / (60.0 * g->sr), bEnd = (double)(frame + g->quantum) * bpf, bMid = ((double)frame + 0.5 * g->quantum) * bpf;
-    for (auto& L : S->lanes) {
-        if (own == 3) { if (!live || L.node < 0 || L.node >= (int)g->nodes.size() || !live[L.node]) continue; }   // task NB H26 step 3: one node's lanes
-        else if (own && live) { const bool m = L.node < 0; const bool lv = m || (L.node < (int)g->nodes.size() && live[L.node]); if ((own == 1) != lv) continue; }
-        const bool mid = L.kind == PK_FX || L.kind == PK_INST;
-        double ms = 0; bool fo = force;
-        if (!L.mods.empty()) {   // task SLF: the lane's modulators at the same moment (the Free clock: fsec, or the frame in an export)
-            const double f0 = fsec >= 0 ? fsec : (double)frame / g->sr, fs = f0 + (mid ? 0.5 : 1.0) * g->quantum / g->sr;
-            ms = slfSum(L, g, frame, mid ? bMid : bEnd, fs, f0);
-            const uint64_t pa = E.parApplied.load(std::memory_order_relaxed); if (pa != L.parSeen) { L.parSeen = pa; fo = true; }   // a knob the page sent: the lane's value back now
+    const int N = (int)g->nodes.size(); const bool srcOn = playing || S->idle;
+    const double f0 = fsec >= 0 ? fsec : (double)frame / g->sr;   // the Free clock: fsec, or the frame in an export
+    auto mine = [&](int node) -> bool {
+        if (own == 3) return live && node >= 0 && node < N && live[node];   // task NB H26 step 3: one node's
+        if (own && live) { const bool m = node < 0; const bool lv = m || (node < N && live[node]); return (own == 1) == lv; }
+        return true;
+    };
+    // the sources that keep a state: a Note one restarts at its track's newest note (one in this quantum's clip notes, else a live key)
+    if (srcOn) for (size_t i = 0; i < S->src.size(); i++) {
+        const ModGraph::Src& M = S->src[i];
+        if (M.rt != 1 || M.type == ModGraph::EXT || !mine(M.node)) continue;
+        ModGraph::SrcSt& st = S->ss[i];
+        const double fl = st.fLast.load(std::memory_order_relaxed);
+        if (fl >= 0 && f0 < fl) st.trig.store(-1, std::memory_order_relaxed);   // Play again: the Free clock started over
+        st.fLast.store(f0, std::memory_order_relaxed);
+        if (M.node < 0 || M.node >= N) continue;
+        BusNode& nd = g->nodes[M.node]; const long long Q = g->quantum; long long at = -1;
+        if (playing) {
+            for (size_t k = nd.notePos; k < nd.notes.size() && nd.notes[k].frame < frame + Q; k++) if (nd.notes[k].on == 1) at = std::max<long long>(at, nd.notes[k].frame);
+            for (auto& xl : nd.nx) for (size_t k = xl.pos; k < xl.notes.size() && xl.notes[k].frame < frame + Q; k++) if (xl.notes[k].on == 1) at = std::max<long long>(at, xl.notes[k].frame);
         }
-        const double v = autoValue(L, mid ? bMid : bEnd, ms);
+        const uint32_t ons = st.ons.load(std::memory_order_relaxed);
+        if (at >= 0) st.trig.store(f0 + (double)(std::max(frame, at) - frame) / g->sr, std::memory_order_relaxed);
+        else if (ons != 0xFFFFFFFFu && ons != nd.liveOns) st.trig.store(f0, std::memory_order_relaxed);
+        st.ons.store(nd.liveOns, std::memory_order_relaxed);
+    }
+    const uint64_t ep = E.pvEpoch.load(std::memory_order_relaxed);
+    const double bpm = g->ctx.lineBpm(), kx = 1 - std::exp(-(double)g->quantum / (0.020 * g->sr));   // an external source reaches its number in about 20 ms
+    for (size_t li = 0; li < S->lanes.size(); li++) {
+        ModGraph::Lane& L = S->lanes[li];
+        if (!mine(L.node)) continue;
+        ParamTable::Ent* x = L.ent;
+        const bool rt = srcOn && !L.routes.empty();
+        if (!playing && !x && L.drv < 0 && !rt) continue;   // a lane without a handle rests while the song stands, as always
+        ModGraph::LaneSt& st = S->ls[li];
+        const bool mid = L.kind == PK_FX || L.kind == PK_INST, held = x && x->hold.load(std::memory_order_relaxed) != 0;
+        const bool laneOn = !L.b.empty() && playing && !held;
+        bool fo = force;
+        if (held != L.wasHeld) { L.wasHeld = held; fo = true; }
+        double hand = NAN;   // the hand's base: a value taken from the table after the lane last ruled
+        if (x) {
+            if (x->curN != L.curSeen) { L.curSeen = x->curN; fo = true; }
+            if (laneOn) st.laneN.store(x->curN, std::memory_order_relaxed);
+            else if (x->curN && x->curN != st.laneN.load(std::memory_order_relaxed)) hand = x->cur;
+            if (held && playing && !L.b.empty()) E.mgHeldQ.fetch_add(1, std::memory_order_relaxed);
+        }
+        const double rest = laneOn ? 0 : (std::isfinite(hand) ? hand : st.base.load(std::memory_order_relaxed));   // no lane now: the hand's value, else where it was
+        if (rt) for (size_t r = 0; r < L.routes.size(); r++) {   // an external source's number, smoothed here (this target's thread)
+            const ModGraph::Route& R = L.routes[r]; if (S->src[(size_t)R.src].type != ModGraph::EXT) continue;
+            std::atomic<double>& c = S->rs[L.r0 + (int)r]; const double xv = S->ss[R.src].x.load(std::memory_order_relaxed), cu = c.load(std::memory_order_relaxed);
+            c.store(std::isfinite(cu) ? cu + (xv - cu) * kx : xv, std::memory_order_relaxed);
+        }
+        auto modAt = [&](bool m) -> double {   // the routes' sum at the quantum's middle or end
+            const double fs = f0 + (m ? 0.5 : 1.0) * g->quantum / g->sr, beat = m ? bMid : bEnd; double s = 0;
+            for (size_t r = 0; r < L.routes.size(); r++) {
+                const ModGraph::Route& R = L.routes[r]; const ModGraph::Src& M = S->src[(size_t)R.src];
+                if (M.type == ModGraph::EXT) s += S->rs[L.r0 + (int)r].load(std::memory_order_relaxed) * R.d;
+                else s += ModGraph::srcVal(M, S->ss[R.src].trig.load(std::memory_order_relaxed), beat, fs, bpm) * R.d;
+            }
+            return s;
+        };
+        if (L.ctl) {   // a control: its value at the middle and at the end, for the targets it drives (they read the one of their own moment)
+            const double bm = laneOn ? ModGraph::laneAt(L, bMid) : rest, be = laneOn ? ModGraph::laneAt(L, bEnd) : rest;
+            if (!std::isfinite(be)) { if (playing || L.b.empty()) E.mgNoBase.fetch_add(1, std::memory_order_relaxed); continue; }
+            const double vm = std::max(0.0, std::min(1.0, bm + (rt ? modAt(true) : 0.0))), ve = std::max(0.0, std::min(1.0, be + (rt ? modAt(false) : 0.0)));
+            st.base.store(be, std::memory_order_relaxed); st.mid.store(vm, std::memory_order_relaxed); st.end.store(ve, std::memory_order_relaxed);
+            mgOut(x, ve, own, frame);
+            continue;
+        }
+        double base = laneOn ? ModGraph::laneAt(L, mid ? bMid : bEnd) : rest;
+        if (L.drv >= 0 && !held) {   // a macro drives: a at the control's 0, b at its 1
+            const ModGraph::LaneSt& c = S->ls[L.drv]; double cv = (mid ? c.mid : c.end).load(std::memory_order_relaxed);
+            if (L.dinv) cv = 1 - cv;
+            base = L.da + (L.db - L.da) * cv;
+        }
+        if (!std::isfinite(base)) { if (playing || L.b.empty()) E.mgNoBase.fetch_add(1, std::memory_order_relaxed); continue; }   // no lane (or it rests) and no value from the hand yet: what sounds stays. Counted when the editor forgot the base ("b")
+        st.base.store(base, std::memory_order_relaxed);
+        double ms = 0;
+        if (rt) {   // task SLF: the modulators at the same moment
+            ms = modAt(mid);
+            const uint64_t pa = E.parApplied.load(std::memory_order_relaxed); if (pa != L.parSeen) { L.parSeen = pa; fo = true; }   // a knob the page sent: the value back now
+        }
+        const double v = ModGraph::mapV(L, base + ms);
         if (!fo && std::fabs(v - L.last) <= 1e-9 * std::max(1.0, std::fabs(v))) continue;
         L.last = v;
+        if (x) mgOut(x, std::max(0.0, std::min(1.0, base + ms)), own, frame);
+        if (L.viaTab) { pvSet(g, *x, v, ep); continue; }   // by its place in the device, in steps where the handle asks
         if (L.kind == PK_MASTER) { g->master = (float)v; continue; }
         if (L.kind == PK_FX && L.node == -2) { Chain* c = g->masterChain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).dev->proc().set(L.obj); } continue; }
         if (L.node < 0 || L.node >= (int)g->nodes.size()) continue;
@@ -2009,20 +2156,71 @@ static void publishAuto(Eng::AutoSet* S) {
     delete prev;   // never seen by the device's thread
     E.autoLanes = S ? (int)S->lanes.size() : 0; E.autoSets++;
 }
+// task VE7: which handles are targets of the graph (ParamTable::Ent::tgt). Before the new graph is handed over: a handle that
+// stops being a target takes its values straight into the sound again at once, a new target's values wait for the graph.
+static void mgFlags(Eng::AutoSet* O, Eng::AutoSet* S) {
+    if (S) for (auto& L : S->lanes) if (L.ent) L.ent->tgt.store(2);
+    if (O) for (auto& L : O->lanes) if (L.ent && L.ent->tgt.load() == 1) L.ent->tgt.store(0);
+    if (S) for (auto& L : S->lanes) if (L.ent) L.ent->tgt.store(1);
+}
+// a new graph for the playing project (command thread): the state of the one before goes on in it, then it is handed over
+static void mgInstall(Eng::AutoSet* S) {
+    Eng::AutoSet* O = E.mgLast;
+    if (O && O->g == S->g) S->carryFrom(*O);   // task SLF: a modulator goes on where it was; only this thread frees a set
+    mgFlags(O, S);
+    E.mgLast = S;
+    if (E.source.load() != 4) { delete E.autoCur; E.autoCur = S; delete E.autoNext.exchange(nullptr); E.autoLanes = (int)S->lanes.size(); E.autoSets++; }   // the device's thread is not on the project
+    else publishAuto(S);
+}
 static std::string setAuto(const std::string& list) {
     std::string miss, err;
-    Eng::AutoSet* S = resolveAuto(list, E.graph, miss, err);
+    Eng::AutoSet* S = resolveAuto(list, E.graph, miss, err, E.pvTab.load(std::memory_order_acquire));
     if (!S) return "\"ok\":false,\"error\":" + jstr("auto: " + err);
-    E.autoText = list; const size_t n = S->lanes.size();
-    if (Eng::AutoSet* O = E.autoCur) if (O->g == S->g)   // task SLF: a modulator goes on where it was (its last note, the clock check); only this thread frees a set
-        for (auto& L : S->lanes) { if (L.mods.empty()) continue;
-            for (auto& K : O->lanes) if (K.node == L.node && K.kind == L.kind && K.slot == L.slot && K.key == L.key && K.mods.size() == L.mods.size()) {
-                L.fLast = K.fLast; for (size_t i = 0; i < L.mods.size(); i++) { L.mods[i].trig = K.mods[i].trig; L.mods[i].ons = K.mods[i].ons; } break; } }
-    if (E.source.load() != 4) { delete E.autoCur; E.autoCur = S; delete E.autoNext.exchange(nullptr); E.autoLanes = (int)n; E.autoSets++; }   // the device's thread is not on the project
-    else publishAuto(S);
+    E.autoText = list; E.pgOn = false; const size_t n = S->lanes.size();
+    mgInstall(S);
     return "\"ok\":true,\"lanes\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }
-
+// {"cmd":"pgraph","gen":G,"g":"{...}"} (task VE7): replaces the project's lanes and modulation (see resolveGraph). Answered.
+static std::string pgraphCmd(const Msg& m) {
+    ParamTable* T = E.pvTab.load(std::memory_order_acquire);
+    if (!E.graph) return "\"ok\":false,\"error\":\"no project\"";
+    if (!T || T->graph != E.graph || !m.has("gen") || (uint64_t)std::max(0.0, m.num("gen", -1)) != T->gen) { E.pvStale++; return "\"ok\":false,\"stale\":true"; }
+    std::string miss, err; const std::string text = m.str("g");
+    Eng::AutoSet* S = resolveGraph(text, E.graph, T, miss, err);
+    if (!S) return "\"ok\":false,\"error\":" + jstr("pgraph: " + err);
+    E.pgText = text; E.pgOn = true; E.autoText.clear(); E.pgSets++;
+    const std::string r = "\"ok\":true,\"gen\":" + std::to_string(T->gen) + ",\"targets\":" + std::to_string(S->lanes.size()) + ",\"lanes\":" + std::to_string(S->lanesWithPts) + ",\"sources\":" + std::to_string(S->src.size()) +
+                          ",\"routes\":" + std::to_string(S->routesN) + ",\"controls\":" + std::to_string(S->ctlN) + ",\"idle\":" + (S->idle ? "true" : "false") + ",\"missing\":[" + miss + "]";
+    mgInstall(S);
+    return r;
+}
+// {"cmd":"px","gen":G,"e":"x v x v ..."} (task VE7): the external sources' numbers (x: the source's "x" in 'pgraph'), fire and forget
+// like 'pv'. "gen" may be left out. A number for a source the newest graph does not have is counted, never applied.
+static std::string pxCmd(const Msg& m) {
+    E.pxIn++;
+    Eng::AutoSet* S = E.mgLast;
+    if (!S || !E.pgOn || S->g != E.graph || (m.has("gen") && (uint64_t)std::max(0.0, m.num("gen", -1)) != S->gen)) { E.pxStale++; return "\"ok\":false,\"stale\":true"; }
+    const std::string s = m.str("e"); const char* p = s.c_str(); int n = 0, unk = 0;
+    while (true) {
+        while (*p == ' ' || *p == ',') p++;
+        if (!*p) break;
+        char* q = nullptr; const double x = std::strtod(p, &q); if (q == p) break; p = q;
+        while (*p == ' ' || *p == ',') p++;
+        const double v = std::strtod(p, &q); if (q == p) break; p = q;
+        if (x >= 0 && x == std::floor(x) && x < (double)S->xsrc.size() && S->xsrc[(size_t)x] >= 0 && std::isfinite(v)) { S->ss[S->xsrc[(size_t)x]].x.store((float)v, std::memory_order_relaxed); n++; } else unk++;
+    }
+    E.pxVals += (uint64_t)n; E.pxUnknown += (uint64_t)unk;
+    return "\"ok\":true,\"values\":" + std::to_string(n) + ",\"unknown\":" + std::to_string(unk);
+}
+static std::string pgStatus() {
+    Eng::AutoSet* S = E.mgLast; int held = 0;
+    if (S) for (auto& L : S->lanes) if (L.ent && L.ent->hold.load(std::memory_order_relaxed)) held++;
+    return ",\"pg\":{\"on\":" + std::string(E.pgOn ? "true" : "false") + ",\"gen\":" + std::to_string(S ? S->gen : 0) + ",\"targets\":" + std::to_string(S ? S->lanes.size() : 0) + ",\"lanes\":" + std::to_string(S ? S->lanesWithPts : 0) +
+           ",\"sources\":" + std::to_string(S ? S->src.size() : 0) + ",\"routes\":" + std::to_string(S ? S->routesN : 0) + ",\"controls\":" + std::to_string(S ? S->ctlN : 0) + ",\"idle\":" + (S && S->idle ? "true" : "false") +
+           ",\"sets\":" + std::to_string(E.pgSets.load()) + ",\"held\":" + std::to_string(held) + ",\"heldQuanta\":" + std::to_string(E.mgHeldQ.load()) + ",\"standQuanta\":" + std::to_string(E.mgStandQ.load()) + ",\"noBase\":" + std::to_string(E.mgNoBase.load()) +
+           ",\"px\":{\"in\":" + std::to_string(E.pxIn.load()) + ",\"values\":" + std::to_string(E.pxVals.load()) + ",\"unknown\":" + std::to_string(E.pxUnknown.load()) + ",\"stale\":" + std::to_string(E.pxStale.load()) + "}}";
+}
+// ---- end task VE7 ----
 // ---- task SM (the user, 8 Dec 2026: "the audio skips when you add a return track or an instrument track or an audio track ...
 // all of this needs to be seamless"). A changed structure (a track added or removed, a device added, a clip edited) loads the
 // whole project again. Before, the new graph started cold: every reverb and delay tail cut, every sounding note cut, the
@@ -2139,7 +2337,12 @@ static std::string loadProject(const std::string& path) {
     size_t devs = g->masterChain ? g->masterChain->size() : 0, insts = 0, aclips = 0;
     for (auto& n : g->nodes) { devs += n.chain ? n.chain->size() : 0; insts += n.inst ? 1 : 0; aclips += n.aclips.size(); }
     const int lat = g->sourceDelay(); const double sr = g->sr; const size_t nodes = g->nodes.size();
-    std::string amiss, aerr; Eng::AutoSet* AS = resolveAuto(E.autoText, g.get(), amiss, aerr);   // task NB, automation: the lanes against the new graph
+    // task NB, automation: the lanes against the new graph. task VE7: a project whose graph came by 'pgraph' gets the table of the
+    // last 'pmap' built again for the new graph (the same handles, found by name), so its lanes and modulation play on through the
+    // reload; the editor's next pmap and pgraph replace both.
+    std::string amiss, aerr, pmiss, perr; int pok = 0; std::unique_ptr<ParamTable> NT;
+    if (E.pgOn && !E.pmapText.empty()) NT = pmapBuild(E.pmapText, E.pmapGen, g.get(), pmiss, pok, perr);
+    Eng::AutoSet* AS = E.pgOn ? resolveGraph(E.pgText, g.get(), NT.get(), amiss, aerr) : resolveAuto(E.autoText, g.get(), amiss, aerr);
     const int was = E.source.load();
     // task SM: everything that needs only the new graph is done before the device's thread is taken off (the swap is short)
     g->costsInit();   // task NB costs: the live graph times its nodes and devices
@@ -2163,7 +2366,10 @@ static std::string loadProject(const std::string& path) {
     { std::lock_guard<std::mutex> cl(E.clipM); for (auto& o : E.clipQ) if (o->state == 0) { o->state = 2; E.clipDropped++; } E.clipPend.store(0); }   // task NB launch: the new project has its clips
     { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear();   // the new project has every value already
       for (auto& m : stMsgs) { m.gen = E.gen; m.seq = 0; E.parQ.push_back(std::move(m)); } }   // task SM: but a device or instrument handed over gets the knobs that differ
+    if (AS && E.mgLast) AS->carryFrom(*E.mgLast, false);   // task VE7: the sources go on where they were (targets are found again by the editor's next graph)
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3: both audio threads are off (quiesce): the old graph's tables go; the editor sends 'pmap' with the project
+    if (NT) E.pvTab.store(NT.release());   // task VE7: the rebuilt table of a 'pgraph' project
+    mgFlags(nullptr, AS); E.mgLast = AS;
     { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
@@ -2215,14 +2421,28 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
     std::vector<std::string> skipped; std::string err; size_t sceneFrames = 0;
     SceneOpts o; o.lenient = true; o.sr = rate; o.quantum = 128; o.skipped = &skipped; o.cache = &E.audioCache;
     if (!loadScene(scene, *g, sceneFrames, {}, err, o)) return "\"ok\":false,\"error\":" + jstr(err);
-    std::string amiss, aerr; Eng::AutoSet* AS = resolveAuto(m.has("auto") ? m.str("auto") : E.autoText, g.get(), amiss, aerr);
-    if (!AS) return "\"ok\":false,\"error\":" + jstr("auto: " + aerr);
+    // task VE7: the export's own parameter table and graph. "pmap" (+ "pgen"), "pv" (bases and values, as the 'pv' command's "e") and
+    // "pgraph" (as the 'pgraph' command's "g") come with the export; without "pgraph" and "auto" the playing project's graph is used
+    // (its 'pgraph' text against its 'pmap' text, or its 'auto' lanes). Values come only with the export ("pv") or from the scene's
+    // own file: the playing table's values are never copied (a value set another way since would be overwritten by an older one).
+    // "auto" given = lanes the old way. The same value law as live, by construction.
+    std::string amiss, aerr, pmiss, perr; int pok = 0; std::unique_ptr<ParamTable> XTu; Eng::AutoSet* AS = nullptr;
+    const bool pgArg = m.has("pgraph"), usePg = pgArg || (!m.has("auto") && E.pgOn);
+    if (m.has("pmap") || (usePg && !E.pmapText.empty())) {
+        XTu = pmapBuild(m.has("pmap") ? m.str("pmap") : E.pmapText, (uint64_t)std::max(0.0, m.num("pgen", (double)E.pmapGen)), g.get(), pmiss, pok, perr);
+        if (!XTu) return "\"ok\":false,\"error\":" + jstr(perr);
+        if (m.has("pv")) { int n = 0, unk = 0, badN = 0; pvPost(XTu.get(), m.str("pv"), n, unk, badN); }
+    }
+    if (usePg) { AS = resolveGraph(pgArg ? m.str("pgraph") : E.pgText, g.get(), XTu.get(), amiss, aerr); if (!AS) return "\"ok\":false,\"error\":" + jstr("pgraph: " + aerr); }
+    else { AS = resolveAuto(m.has("auto") ? m.str("auto") : E.autoText, g.get(), amiss, aerr, XTu.get()); if (!AS) return "\"ok\":false,\"error\":" + jstr("auto: " + aerr); }
+    mgFlags(nullptr, AS);
+    ParamTable* XT = XTu.release();   // freed by the export's thread (or below, when it does not start)
     const double loadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     const double fpb = g->sr * 60.0 / g->ctx.lineBpm();
     const long long f0 = std::llround(from * fpb), n = std::llround((to - from) * fpb) + std::llround(tail * g->sr);
-    if (n <= 0 || n > 0x1fffffffLL) { delete AS; return "\"ok\":false,\"error\":\"the export is too long for one WAV file\""; }
+    if (n <= 0 || n > 0x1fffffffLL) { delete AS; delete XT; return "\"ok\":false,\"error\":\"the export is too long for one WAV file\""; }
     FILE* f = fopen(outp.c_str(), "wb");
-    if (!f || !wavFloatHeader(f, (int)g->sr, (uint32_t)n)) { if (f) fclose(f); delete AS; return "\"ok\":false,\"error\":" + jstr("cannot write " + outp); }
+    if (!f || !wavFloatHeader(f, (int)g->sr, (uint32_t)n)) { if (f) fclose(f); delete AS; delete XT; return "\"ok\":false,\"error\":" + jstr("cannot write " + outp); }
     // playback stops (a VST3 plug-in is shared by the playing project and this copy: never both at once): the 5 ms fade,
     // then the device's thread is taken off the project and put back on it stopped (silence, the graph not touched)
     if (E.playing.load()) { E.stopReq = true; for (int i = 0; i < 100 && E.playing.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1)); std::this_thread::sleep_for(std::chrono::milliseconds(12)); }
@@ -2231,13 +2451,14 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
     if (E.bounceThread.joinable()) E.bounceThread.join();
     std::string sk = "["; for (size_t i = 0; i < skipped.size(); i++) sk += (i ? "," : "") + jstr(skipped[i]); sk += "]";
     BusGraph* G = g.release();
-    E.bounceThread = std::thread([G, AS, f, f0, n, re, outp, sk, amiss, loadMs]() {
+    E.bounceThread = std::thread([G, AS, XT, f, f0, n, re, outp, sk, amiss, loadMs]() {
         al::npsg::quiet() = true;   // task NP 21: an export never reports read-outs
         auto t1 = std::chrono::steady_clock::now(), tp = t1;
         const int Q = G->quantum; const long long lat = G->sourceDelay();
         std::vector<float> qL(Q), qR(Q), io; io.reserve(8192 * 2);
         long long skip = lat, done = 0, renderPos = f0; uint64_t nonFinite = 0; float peak = 0; bool ok = true, cancelled = false;
         G->seek((size_t)f0);   // the graph's sources start 'lat' frames late (delay compensation): that much more is rendered and dropped
+        if (XT) { int direct = 0; for (int s : XT->used) pvTake(XT, G, s, 1, direct); }   // task VE7: the export's table: its values into this graph (a graph target's becomes its base)
         while (done < n) {
             if (E.bounceCancel.load()) { cancelled = true; break; }
             applyAutoSet(AS, G, renderPos, false, 0, nullptr, (double)(renderPos - f0) / G->sr);   // task SLF: Free modulators from the export's start
@@ -2258,7 +2479,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         ok = fclose(f) == 0 && ok;
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
         const double sr = G->sr;
-        delete G; delete AS;
+        delete G; delete AS; delete XT;
         E.bounces++;
         if (cancelled || !ok) unlink(outp.c_str());
         E.bouncing = false;
@@ -2729,6 +2950,7 @@ static std::string statusJson() {
         ",\"droppedTimes\":" + std::to_string(E.ring.skips.load()) + ",\"droppedFrames\":" + std::to_string(E.ring.skippedFrames.load()) + ",\"silentFrames\":" + std::to_string(E.ring.silentFrames.load()) + ",\"connected\":" + tf(E.sockClient.load()) +
         ",\"clock\":" + jstr(E.ring.follow.load() ? "follow" : "exact") + ",\"ppm\":" + jnum(E.ring.ppmMilli.load() / 1000.0) + ",\"ppmMin\":" + jnum(E.ring.ppmMinMilli.load() / 1000.0) + ",\"ppmMax\":" + jnum(E.ring.ppmMaxMilli.load() / 1000.0) + "}";
     s += clipsStatus();   // task NB launch
+    s += pgStatus();   // task VE7
     return s;
 }
 
@@ -2981,7 +3203,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.43\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.44\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3119,6 +3341,8 @@ static int run() {
         else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
         else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
         else if (c == "auto") say(re + setAuto(m.str("list")) + "}");
+        else if (c == "pgraph") say(re + pgraphCmd(m) + "}");   // task VE7: the modulation graph
+        else if (c == "px") { const std::string r = pxCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE7: external sources (fire and forget)
         else if (c == "input") say(re + inputCmd(m) + "}");   // task NB, recording
         else if (c == "record") say(re + recordCmd(m) + "}");
         else if (c == "monitor") say(re + monitorCmd(m) + "}");   // alengine 0.17, input monitoring

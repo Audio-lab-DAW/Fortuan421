@@ -29,7 +29,7 @@
 namespace al {
 
 struct ParamTable {
-    enum Kind { VOL, PAN, FX, INST, MASTER, SEND, NONE = -1 };   // the engine's PK_* order (engine_main.cpp)
+    enum Kind { VOL, PAN, FX, INST, MASTER, SEND, CTL, NONE = -1 };   // the engine's PK_* order (engine_main.cpp). CTL (task VE7): a control (a macro): a value of its own that drives other handles through the modulation graph, nothing in the sound by itself
     struct Ent {
         // ---- written when the table is built (command thread), read-only afterwards ----
         int node = -1;            // the graph's node; -2: the master
@@ -44,12 +44,17 @@ struct ParamTable {
         std::atomic<float> base{0};       // 0..1, as the editor draws it
         std::atomic<double> raw{0};       // the value in the knob's own unit
         std::atomic<uint8_t> hasRaw{0};   // 0: the value is the scale map at base
-        std::atomic<uint8_t> hold{0};     // the hand has it (task VE7 reads it: lanes do not apply)
+        std::atomic<uint8_t> hold{0};     // the hand has it (task VE7's value law reads it: lanes do not apply)
+        std::atomic<uint8_t> tgt{0};      // task VE7: a target of the modulation graph (core/mod_graph.h). Its values are not put into the sound
+                                          // when taken: the graph's value law reads `cur` as the base and puts base + modulation there
         // ---- written by the owner audio thread ----
-        std::atomic<float> out{0};        // the base that sounded (task VE8 reports it)
+        std::atomic<float> out{0};        // the value that sounded, 0..1 (task VE8 reports it): the base for a plain handle, base + modulation
+                                          // (or the lane, or the macro's drive) for a graph target
         // owner only (no other thread reads them): the last version taken, and where the value goes in the device, found by the
         // owner at the first value and checked again whenever `epoch` differs from the engine's (the graph was touched)
         uint32_t seen = 0; uint64_t epoch = ~0ull; int idx = -1; double* ref = nullptr; double lo = 0, hi = 0;
+        // owner only (task VE7): the last base taken from the mailbox and how many were taken (0: none yet; never 0 again after the first)
+        float cur = 0; uint32_t curN = 0;
     };
 
     uint64_t gen = 0;             // the editor's generation: values with another one are stale
@@ -106,7 +111,7 @@ struct ParamTable {
             if (v & 1u) { again = true; continue; }
             const float b = x.base.load(); const double r = x.raw.load(); const bool hr = x.hasRaw.load() != 0;
             if (x.ver.load() != v) { again = true; continue; }
-            x.seen = v;
+            x.seen = v; x.cur = b; if (!++x.curN) x.curN = 1;
             apply(x, hr ? r : scale(x, (double)b), b);
             cnt++;
         }

@@ -14,8 +14,7 @@ Design: docs/perf/value-engine-design.md (section 4, row VE3). Protocol: docs/na
 ## For the next tasks
 - VE4 (page sends values): build the handle list once per structure send, call VE_HOOKS.pv.map(gen, list) after nbSend, then
   VE_HOOKS.pv.send(gen, [h, base, raw, ...]) per frame. Handles in "missing" stay on 'params'. Keep nbKnobs as the counted cross-check.
-- VE7 (ModGraph): the value law reads Ent::base, hold and map; 'control' handles; exports get pmap + pgraph; pv must stop setting
-  autoDirty for held handles (today pv behaves as params: a lane takes the value back at the next quantum).
+- VE7 (ModGraph): done, alengine 1.44, see docs/lanes/ve7-next.md.
 - VE8 (report): Ent::out already holds the base that sounded, written by the owner thread.
 - VE12: 'vst3' handles (VstFx has no settings object: numIdx is -1, values take the counted slow path and do nothing today).
 - Never two engine changes in one native build. Run bash tools/native-lab/ci_local.sh before merging.

@@ -57916,6 +57916,23 @@ try{const H=window.VE_HOOKS=window.VE_HOOKS||{};H.pv={can:vePvCan,on:vePvOn,map:
   /* task VE0's contract: VE_HOOKS.stat is an array of providers that veStat() merges, VE_HOOKS.resets the matching resets */
   H.stat=Array.isArray(H.stat)?H.stat:[];H.resets=Array.isArray(H.resets)?H.resets:[];H.stat.push(()=>({ve3:vePvStat()}));H.resets.push(()=>{for(const k in VEPV)VEPV[k]=0})}catch(e){}
 /* ===== end of task VE3 ===== */
+/* ===== task VE7 (the value engine, docs/perf/value-engine-design.md; Ilja, 14 Dec 2026): the page's door to 421Thalamus' modulation graph
+   (alengine 1.44): lanes, LFO/Random/Steps and external sources, routes and macros by handle; the engine adds them to the base the hand set.
+   ON by default (Ilja, 14 Dec: fully integrated, no lingering off switches); UI.vePg=false is the emergency way back to 'auto'. Task VE9 is its first caller.
+   VE_HOOKS.pg: can() the engine's status has "pg" and the shell has the value channel; on() can() and the switch; set(gen,graph) the graph
+   {lanes:[{h,pts,b}],src:[{id,t,node,...}],routes:[{s,h,d}],macros:[{h,routes:[{h,a,b,inv}]}],idle} ('pgraph', answered: what it could not resolve);
+   px(gen,e) external sources' numbers [x,v,...]; bounce(gen,list,e,graph) the three texts an export takes ({pmap,pgen,pv,pgraph} for nativeEngine.bounce);
+   stat() the page's counts beside the engine's (engine.noBase and px.unknown stay 0); the same numbers are in veStat().ve7. ===== */
+const VEPG={sets:0,px:0,pxVals:0,refused:0,missing:0};
+function vePgCan(){try{const A=nbApi();return !!(A&&typeof A.pv==='function'&&NBE.on&&NBE.st&&NBE.st.pg&&NBE.st.pv)}catch(e){return false}}
+function vePgOn(){let on=true;try{on=UI.vePg!==false}catch(e){}return on&&vePgCan()}
+async function vePgSet(gen,graph){if(!vePgOn()){VEPG.refused++;return null}try{const r=await nbApi().cmd('pgraph',{gen,g:JSON.stringify(graph||{})});if(r&&r.ok){VEPG.sets++;VEPG.missing+=(r.missing||[]).length}return r}catch(er){return null}}
+function vePgPx(gen,e){if(!vePgOn()||!e||!e.length){VEPG.refused++;return false}try{nbApi().pv({gen,x:e});VEPG.px++;VEPG.pxVals+=Math.floor(e.length/2);return true}catch(er){VEPG.refused++;return false}}
+function vePgBounce(gen,list,e,graph){const o={pmap:JSON.stringify(list||[]),pgen:gen};if(e&&e.length){let t='';for(let i=0;i+2<e.length;i+=3)t+=(t?' ':'')+e[i]+' '+e[i+1]+' '+(e[i+2]==null?'-':e[i+2]);o.pv=t}if(graph)o.pgraph=JSON.stringify(graph);return o}
+function vePgStat(){let e=null;try{e=NBE.st&&NBE.st.pg||null}catch(er){}return{on:vePgOn(),can:vePgCan(),page:Object.assign({},VEPG),engine:e}}
+try{const H=window.VE_HOOKS=window.VE_HOOKS||{};H.pg={can:vePgCan,on:vePgOn,set:vePgSet,px:vePgPx,bounce:vePgBounce,stat:vePgStat};
+  H.stat=Array.isArray(H.stat)?H.stat:[];H.resets=Array.isArray(H.resets)?H.resets:[];H.stat.push(()=>({ve7:vePgStat()}));H.resets.push(()=>{for(const k in VEPG)VEPG[k]=0})}catch(e){}
+/* ===== end of task VE7 ===== */
 /* ===== task SSE 2 (11 Dec 2026): work the single stereoscope made useless, switched off. Under the screens three older loops still ran and
    read every track's sound again: the header "stereo field fan" (a live fix of 6 Dec: every 80 ms, s1Field + s1Bal + w9PanDraw per header,
    and it could show the old fan behind the screen), the Mixer's live balance dot per channel (s1MixTick: s1Bal every second frame) and the
