@@ -14,3 +14,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.459 Lightest on old Macs: 421Thalamus comes back by itself, half resolution on Retina, 30 even fps floor
 1.460 Lightest: renders wait while frames are late, stereoscope tweens and header peak colour 30 a second
 1.461 Benchmark reports: engine per step and a loud line when 421Thalamus falls back, restart count, Lightest in page switches, right saved-as name, page memory per second and step
+1.462 Dials sit in one sunk-in screen per row, like the track pan screens; each dial lights its screen's walls with its value; plain flat rows in Lightest
