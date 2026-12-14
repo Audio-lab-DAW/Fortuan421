@@ -4,12 +4,12 @@
    - Same walls as the track screens (dark crisp top wall with a short cast shadow, faint lit bottom wall, lip outside), plus a faint vignette.
      The light engine sees the row as a sunk-in screen (relief -1.5), so a lamp lights its far wall; the old round well of each dial is switched off
      inside rows (relief 0), so a device has one light receiver per row instead of one per dial.
-   - The dials light the walls of their screen (Ilja 19:01): each dial's ::before throws its own colour on the walls round it, stronger the fuller the
+   - The dials light the walls of their screen (Ilja 19:01): since 14 Dec 23:36 each dial is a lamp of the light engine (krwLamp below), brighter the fuller the
      dial. Written in 8 steps and only when the step changes (krwHk, from paintCtl), so an LFO or automation costs a few small repaints a second, no
      layout and no light pass.
    - Lightest (body.fxmin, Ilja 19:01: "a normal square for the really light mode"): the same rows as plain flat squares, no walls, no glow, no light.
    - Off: UI.krwX=false (the dials as before). ===== */
-const KRW={off:false,sig:'',q:0,ro:null,seen:new WeakSet(),pos:new WeakMap(),steps:8,reg:false};
+const KRW={n:0,lay:null,off:false,sig:'',q:0,ro:null,seen:new WeakSet(),pos:new WeakMap(),steps:8,reg:false};
 function krwOn(){try{if(KRW.off||UI.krwX===false)return false}catch(e){}return true}
 function krwSoon(){if(KRW.q)return;KRW.q=1;(window.pcuFirst||requestAnimationFrame)(()=>{KRW.q=0;try{krwScan()}catch(e){console.error('krw',e)}})}
 function krwScan(){const root=document.getElementById('fxin');if(!root)return;const on=krwOn();document.body.classList.toggle('krwOff',!on);
@@ -38,7 +38,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
      screen's z-index -1 still lands behind the whole row). Not as a child of the grid: the device layout counts the grid's children to
      choose its rows (n=kn.children.length), and two extra children gave the Hat designer a third grid row and moved every dial (21:43). */
   const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo)host.add(g.m[0].k);
-  for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const k of p.querySelectorAll(':scope>.kn'))k.classList.remove('krwF','krwL')}
+  for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const k of p.querySelectorAll(':scope>.kn')){k.classList.remove('krwF','krwL');const l=k.querySelector(':scope>i.krwLp');if(l)l.remove();k._krwC=null}}
   for(const e of root.querySelectorAll('.krwR'))if(!host.has(e.parentElement))e.remove();
   if(sig===KRW.sig&&[...host].every(k=>k.querySelectorAll(':scope>.krwR').length===1))return;KRW.sig=sig;
   for(const {p,geo} of plan){p.classList.add('krwP');if(KRW.pos.get(p))p.classList.add('krwPs');
@@ -47,10 +47,22 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
       /* faint divider lines floating between the dials (Ilja 21:16): not reaching the top or bottom wall; worked out here once per layout */
       let D='';for(let j=1;j<g.m.length;j++){const a=g.m[j-1],b=g.m[j];D+=(D?',':'')+'linear-gradient(transparent,rgba(255,255,255,.075) 30%,rgba(255,255,255,.075) 70%,transparent) '+Math.round((a.x+a.w+b.x)/2-g.x)+'px 50%/1px 80% no-repeat'}
       if(D)s.setProperty('--krwD',D);else s.removeProperty('--krwD');
-      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1)})}}
+      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1);krwLamp(o.k,e)})}}
   try{LSP_HOOKS.refresh()}catch(e){}}
 /* the dial's light on the walls, in steps (called by paintCtl for every dial paint) */
-function krwHk(el,n,C){const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;el.style.setProperty('--krwA',(s/KRW.steps).toFixed(3))}
+/* Ilja (14 Dec 23:36): no glow; each dial is a lamp of the light engine, like a lit screen, and lights the walls of its own row screen. The lamp
+   (i.krwLp over the dial's arc, invisible) is laid out with the rest of the light (the #fxin room lists it; it lights only its own .krwR, no pool,
+   no grain light). Its light uses the engine's live-lamp hook: the light is laid out once, and the dial's value only turns --lv-krwN C (its colour,
+   from transparent at 0 to full at 1) on the room's light layer, in 8 steps and only when the step changes: no light pass while an LFO turns it. */
+function krwLamp(k,row){let l=k.querySelector(':scope>i.krwLp');if(!k.querySelector(':scope>svg'))return;
+  if(!l){l=document.createElement('i');l.className='krwLp';l.setAttribute('aria-hidden','true');l.dataset.lspLive='krw'+(++KRW.n);l.dataset.lspPow='1';k.append(l)}
+  l._krwR=row;/* the lamp is the dial's lit area: the whole dial, so its light reaches the walls round it like a screen's picture does */
+  const s=l.style;s.left='3px';s.top='3px';s.width=Math.max(6,k.offsetWidth-6)+'px';s.height=Math.max(6,k.offsetHeight-6)+'px';
+  k._krwC=getComputedStyle(k).getPropertyValue('--c').trim()||'#ff9d2e';k._krwS=-1;krwLv(k)}
+function krwLv(k){const l=k.querySelector(':scope>i.krwLp');if(!l)return;const s=k._krw==null?0:k._krw;if(k._krwS===s)return;k._krwS=s;
+  let lay=KRW.lay;if(!lay||!lay.isConnected)lay=KRW.lay=document.querySelector('#fxin>.lspL');if(!lay)return;
+  lay.style.setProperty('--lv-'+l.dataset.lspLive+'C','color-mix(in srgb,'+k._krwC+' '+Math.round(100*s/KRW.steps)+'%,transparent)')}
+function krwHk(el,n,C){const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;if(el._krwC)krwLv(el)}
 window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!v;KRW.sig='';krwScan()},state:()=>({sig:KRW.sig,rows:document.querySelectorAll('#fxin .krwR').length})};
 {const _rf=renderFx;renderFx=function(){const r=_rf.apply(this,arguments);krwSoon();return r}}
 {const st=document.createElement('style');st.id='krwCss';const W='html body:not(.krwOff) #fxin',C='color-mix(in srgb,var(--c,#ff9d2e) ';
@@ -67,16 +79,10 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!
    'box-shadow:inset 0 0 0 .5px rgba(0,0,0,.6),inset 0 1px 0 0 rgba(0,0,0,.6),inset 0 -1px 0 0 rgba(255,255,255,.08),inset 0 3px 2.5px -1.5px rgba(0,0,0,.55),inset 0 6px 5px -4px rgba(0,0,0,.3),inset 1.5px 0 1.5px -1px rgba(0,0,0,.4),inset -1.5px 0 1.5px -1px rgba(0,0,0,.4)}'+
   /* inside a row the dial is drawn straight on the screen: no round well of its own */
   W+' .krwP>.kn>svg{background:none!important;box-shadow:none!important}'+W+' .krwP>.kn{position:relative}'+
-  /* the dial's light on the screen's walls (Ilja 21:14): a pool of light on the bottom and top wall, brightest straight above and below the dial and
-     falling off like real light toward the corners; the pools of neighbours overlap (the ::before reaches 18 px past each side) so a row reads as one
-     lit wall instead of segments. The row's first and last dial also light the end walls. Inside the screen only a very faint glow. z-index -1: above
-     the screen (-2) and its walls, below every dial, so a neighbour's light never tints a label. Same 8 steps, no light pass. */
-  W+' .krwP>.kn::before{content:"";position:absolute;z-index:-1;inset:0 -18px;pointer-events:none;background:radial-gradient(50% 9px at 50% 100%,'+C+'calc(85% * var(--krwA,0)),transparent),'+C+'calc(38% * var(--krwA,0)),transparent) 38%,'+C+'calc(7% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(50% 7px at 50% 0,'+C+'calc(62% * var(--krwA,0)),transparent),'+C+'calc(28% * var(--krwA,0)),transparent) 38%,'+C+'calc(9% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(42% 40% at 50% 58%,'+C+'calc(7% * var(--krwA,0)),transparent),transparent)}'+
-  W+' .krwP>.kn.krwF::before{inset:0 -18px 0 -2px;background:radial-gradient(50% 9px at calc(50% - 8px) 100%,'+C+'calc(85% * var(--krwA,0)),transparent),'+C+'calc(38% * var(--krwA,0)),transparent) 38%,'+C+'calc(7% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(50% 7px at calc(50% - 8px) 0,'+C+'calc(62% * var(--krwA,0)),transparent),'+C+'calc(28% * var(--krwA,0)),transparent) 38%,'+C+'calc(9% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(7px 48% at 0 52%,'+C+'calc(70% * var(--krwA,0)),transparent),'+C+'calc(32% * var(--krwA,0)),transparent) 38%,'+C+'calc(6% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(42% 40% at calc(50% - 8px) 58%,'+C+'calc(7% * var(--krwA,0)),transparent),transparent)}'+
-  W+' .krwP>.kn.krwL::before{inset:0 -2px 0 -18px;background:radial-gradient(50% 9px at calc(50% + 8px) 100%,'+C+'calc(85% * var(--krwA,0)),transparent),'+C+'calc(38% * var(--krwA,0)),transparent) 38%,'+C+'calc(7% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(50% 7px at calc(50% + 8px) 0,'+C+'calc(62% * var(--krwA,0)),transparent),'+C+'calc(28% * var(--krwA,0)),transparent) 38%,'+C+'calc(9% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(7px 48% at 100% 52%,'+C+'calc(70% * var(--krwA,0)),transparent),'+C+'calc(32% * var(--krwA,0)),transparent) 38%,'+C+'calc(6% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(42% 40% at calc(50% + 8px) 58%,'+C+'calc(7% * var(--krwA,0)),transparent),transparent)}'+
-  W+' .krwP>.kn.krwF.krwL::before{inset:0 -2px;background:radial-gradient(50% 9px at 50% 100%,'+C+'calc(85% * var(--krwA,0)),transparent),'+C+'calc(38% * var(--krwA,0)),transparent) 38%,'+C+'calc(7% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(50% 7px at 50% 0,'+C+'calc(62% * var(--krwA,0)),transparent),'+C+'calc(28% * var(--krwA,0)),transparent) 38%,'+C+'calc(9% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(7px 48% at 0 52%,'+C+'calc(70% * var(--krwA,0)),transparent),'+C+'calc(32% * var(--krwA,0)),transparent) 38%,'+C+'calc(6% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(7px 48% at 100% 52%,'+C+'calc(70% * var(--krwA,0)),transparent),'+C+'calc(32% * var(--krwA,0)),transparent) 38%,'+C+'calc(6% * var(--krwA,0)),transparent) 68%,transparent),radial-gradient(42% 40% at 50% 58%,'+C+'calc(7% * var(--krwA,0)),transparent),transparent)}'+
+  /* the dial's lamp: laid out by the light engine, never seen itself */
+  W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:4px;background:var(--c,#ff9d2e);opacity:0}'+
   /* Lightest: plain flat squares */
-  'html body.fxmin:not(.krwOff) #fxin .krwR{box-shadow:none;background:#15171d}html body.fxmin:not(.krwOff) #fxin .krwR::after,html body.fxmin:not(.krwOff) #fxin .krwP>.kn::before{display:none}'+
+  'html body.fxmin:not(.krwOff) #fxin .krwR{box-shadow:none;background:#15171d}html body.fxmin:not(.krwOff) #fxin .krwR::after{display:none}'+
   'html body.krwOff #fxin .krwR{display:none}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
