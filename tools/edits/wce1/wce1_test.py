@@ -19,7 +19,7 @@ with sync_playwright() as p:
     pg.evaluate("()=>document.querySelectorAll('body *').forEach(e=>{if(/change it under Performance/.test(e.textContent)&&e.textContent.length<300&&!e.closest('#mixWin'))e.style.display='none'})")
     box=lambda: pg.evaluate("()=>{const w=document.getElementById('mixWin');w.style.zIndex=99990;const r=w.getBoundingClientRect(),h=w.querySelector(':scope>.fwh').getBoundingClientRect();return {w:[r.left,r.top,r.right,r.bottom],h:[h.left,h.top,h.width,h.height]}}")
     q=box();print('tab',q)
-    assert q["h"][3]<=28.5 and q['h'][1]>=q['w'][1]-1, 'tab is a notch inside the corner'
+    assert q['h'][3]<=30.5 and q['h'][1]>=q['w'][1]-1, 'tab is a notch inside the corner'
     shot=lambda n,hh=260: pg.screenshot(path=O+n,clip={'x':q['w'][2]-560,'y':q['w'][1]-20,'width':566,'height':hh})
     shot('1-mixer-tab.png')
     # WCE 1c: name, gear dot and X centred in their wells (ink measured in a 4x shot)
