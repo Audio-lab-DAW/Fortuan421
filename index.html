@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.409',BUILD='14 December 2026';
+const VERSION='1.410',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -17958,7 +17958,7 @@ function vmInit(){
       for(const r of m.routes){const e=PAREG.get(r.pid);if(!e)continue;let a=acc.get(r.pid);if(!a){a={e,r:[],sum:0};acc.set(r.pid,a)}a.sum+=(vm?vmOut(c.cur,c.P,r,c.o):v)*r.d;a.r.push(r)}}
     for(const[pid,a] of acc){const e=a.e;let cur;try{cur=e.spec.n(e.get())}catch(err){continue}const R0=a.r[0];if(R0.last!=null&&Math.abs(cur-R0.last)>2e-3)R0.b=cur;
       if(R0.b==null)R0.b=cur;for(const r of a.r)r.b=R0.b;const n=clamp(R0.b+a.sum,0,1);if(Math.abs(n-cur)>5e-4){e.set(e.spec.v(n));PALAST.set(pid,n);for(const r of a.r)r.last=n;MOD.touched=true}else for(const r of a.r)r.last=cur}
-    if(MOD.touched&&FRN%2===0){MOD.touched=false;paintAll($('#fxin')||document);if(typeof syncGraph==='function')sgSoon()}modPaint()};
+    if(MOD.touched&&FRN%2===0){MOD.touched=false;pcaPaint($('#fxin')||document);if(typeof syncGraph==='function')sgSoon()}modPaint()};
   /* buttons, selects and the two range bars of the card */
   const find=el=>{const card=el.closest&&el.closest('.vmcard');return card?modFind(card.dataset.mid):null};
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vmb]');if(!b)return;const R=find(b);if(!R)return;const[k,v]=b.dataset.vmb.split(':');if(k==='tab'){R.m.p.tab=v;renderFx();return}pushUndo();R.m.p[k]=v;changed(false);renderFx()});
@@ -52727,7 +52727,7 @@ function pwauFlush(){if(!PWAU.stale)return;PWAU.stale=false;PWAU.gs=false;PWAU.f
     if(e.owner&&e.owner.read===false)continue;
     const n=envAt(pts,b,.5),cur=e.spec.n(e.get());if(Math.abs(cur-n)<.0005)continue;
     e.set(e.spec.v(n));PALAST.set(e.id,n);if(PWAU.ids.has(e.id)){eng=true;if(!sync&&!PWZ.on){if(N===0)N=pwNeed();sync=!e.owner||!N||N.has(String(e.owner.id))}}else web=true}
-  if(web){PWAU.slow++;PWAU.stale=false;PWAU.gs=false;paintAll(document);changed(false);return}
+  if(web){PWAU.slow++;PWAU.stale=false;PWAU.gs=false;pcaPaint(document);changed(false);return}
   if(PWAU.gs&&!PWZ.on&&PWR.needKey!==PWAU.gsKey)sync=true;
   if(!eng&&!sync)return;if(sync){PWAU.gs=false;PWAU.syncs++;sgSoon()}if(!eng)return;
   PWAU.fast++;PWAU.stale=true;pwauPaint();dirty=true;if(!sync){PWAU.gs=true;PWAU.gsKey=PWR.needKey}}}
@@ -57787,6 +57787,14 @@ function culKnobRow(h){if(typeof CT==='undefined'||typeof paintCtl!=='function')
   for(const el of document.querySelectorAll('[data-c]')){MGLP.all++;let h=el._culH;if(h===undefined)h=el._culH=el.closest('#hdrin .hdr')||null;if(h&&CUL.v.get(h)===false)continue;/* off screen: painted when it comes into view */
     const C=CT.get(el.dataset.c);if(!C)continue;let v;try{v=C.get()}catch(e){continue}if(v===el._mglV)continue;MGLP.n++;paintCtl(el)}}}
 /* ===== end of task CUL 4 ===== */
+/* ===== task PCA (Ilja, 14 Dec 2026: parameter connections audit, docs/perf/connections-audit.md): value paths repaint only the
+   controls whose value changed. pcaPaint(root) = paintAll(root) for controls whose value differs from what they show (el._mglV, kept by
+   task MGL's paintCtl wrapper). Used by PW 4b's slow branch, mlTick and modTick. UI.pcaPaint=false = paintAll as before. ===== */
+const PCA={n:0,seen:0};
+function pcaPaint(root){root=root||document;let off=false;try{off=UI.pcaPaint===false}catch(e){}if(off){paintAll(root);return}
+  for(const el of root.querySelectorAll('[data-c]')){PCA.seen++;const C=CT.get(el.dataset.c);if(!C)continue;let v;try{v=C.get()}catch(e){continue}if(v===el._mglV)continue;PCA.n++;paintCtl(el)}}
+try{window.PCA_HOOKS={stat:()=>({painted:PCA.n,seen:PCA.seen})}}catch(e){}
+/* ===== end of task PCA ===== */
 /* ===== task SSE 2 (11 Dec 2026): work the single stereoscope made useless, switched off. Under the screens three older loops still ran and
    read every track's sound again: the header "stereo field fan" (a live fix of 6 Dec: every 80 ms, s1Field + s1Bal + w9PanDraw per header,
    and it could show the old fan behind the screen), the Mixer's live balance dot per channel (s1MixTick: s1Bal every second frame) and the
@@ -64750,7 +64758,7 @@ function mlTick(now){if(!S||!S.tracks)return;if(!play.on){if(MLF.wasPlay){MLF.wa
     const ids=mlIds();if(ids.size)for(const id of ids){const e=PAREG.get(id);if(!e)continue;try{MLF.base.set(id,e.spec.n(e.get()))}catch(er){}}return}
   const M=mlMerged();if(!M)return;MLF.wasPlay=true;const b=curDisp();let touched=false;
   for(const id in M){if(aqoOff(id))continue;const e=PAREG.get(id);if(!e)continue;const n=envAt(M[id],b,.5);let cur;try{cur=e.spec.n(e.get())}catch(er){continue}if(Math.abs(cur-n)<5e-4)continue;try{e.set(e.spec.v(n))}catch(er){continue}PALAST.set(id,n);touched=true}
-  if(touched&&(MLF.n++)%2===0){try{paintAll($('#fxin')||document)}catch(er){}if(typeof sgSoon==='function')sgSoon()}}
+  if(touched&&(MLF.n++)%2===0){try{pcaPaint($('#fxin')||document)}catch(er){}if(typeof sgSoon==='function')sgSoon()}}
 {const _pt=paTick;paTick=function(now){const r=_pt.apply(this,arguments);try{mlTick(now)}catch(e){if(!mlTick._e){mlTick._e=1;console.warn('MLF clip envelopes',e)}}return r}}
 /* 421Thalamus and exports read parameter lanes: they see the merged lanes */
 function mlWith(fn){if(MLF.sw)return fn();let M=null;try{M=mlMerged()}catch(e){}if(!M)return fn();const pa0=S.pauto;MLF.sw=1;S.pauto=Object.assign({},pa0||{},M);try{return fn()}finally{S.pauto=pa0;MLF.sw=0}}
