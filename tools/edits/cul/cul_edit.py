@@ -9,6 +9,7 @@ s = open(P, encoding='utf-8').read()
 def rep(a, b, n=1):
     global s
     if b in s: return
+    if a not in s and 'function culOccTick(' in s: return  # a level-1 step already rewritten by level 3
     assert s.count(a) == n, (a[:80], s.count(a)); s = s.replace(a, b)
 
 # 0. the shared "is this row near the screen" check: one IntersectionObserver, no box reads in the frame. A margin of half a screen
@@ -35,5 +36,31 @@ rep("for(const{id,bars} of L){const N=NODES.get(id);if(!N||!N.aL)continue;if(bar
     "for(const{h,id,bars} of L){const N=NODES.get(id);if(!N||!N.aL)continue;if(culVis(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);")
 rep("if(bars[1])INM.hdVeil(bars[1],N.aR);\n    if(id===selT){const tb=trackMeters.tb;",
     "if(bars[1])INM.hdVeil(bars[1],N.aR)}\n    if(id===selT){const tb=trackMeters.tb;")
+# Level 3 (CUL 3): header rows whose meter sits fully under the Mixer window (opaque, open, settled) skip the same writes.
+#    culRow(h) = near the screen and not covered. The covered set is measured once 150 ms after anything that could move it settles
+#    (scroll, row height, Mixer moved/resized/opened/closed, window size, rows added); any such change empties it at once, so rows
+#    that come out from under the Mixer are live on the same frame.
+OCC = ("/* task CUL 3: rows whose meter box lies fully under an opaque window (the Mixer) count as hidden. culOccTick() runs once a frame from\n"
+       "   trackMeters: a cheap key of everything that can move a row or the window; when it changes the covered set is emptied at once and measured\n"
+       "   again 150 ms after it settles (in the frame's read phase). UI.culOcc=false = off. */\n"
+       "CUL.oc=new Set();CUL.ok='';CUL.due=0;CUL.done=true;\n"
+       "function culKey(){const m=document.getElementById('mixWin');return(m&&m.isConnected?m.className+'|'+m.style.cssText+'|'+m.hidden:'-')+'|'+V.y+'|'+V.th+'|'+innerWidth+'x'+innerHeight+'|'+ZOOM+'|'+hdrin.childElementCount+'|'+(UI.tracksRight?1:0)}\n"
+       "function culOccTick(){if(UI.culX===false||UI.culOcc===false){if(CUL.oc.size)CUL.oc.clear();return}const k=culKey(),now=performance.now();\n"
+       "  if(k!==CUL.ok){CUL.ok=k;CUL.due=now+150;CUL.done=false;if(CUL.oc.size){CUL.oc.clear();trackMeters.z=0;inmHeaders.t=0}return}\n"
+       "  if(!CUL.done&&now>=CUL.due){CUL.done=true;const k0=k;(window.pcuFirst||requestAnimationFrame)(()=>{try{culOccCheck(k0)}catch(e){}})}}\n"
+       "function culOccCheck(k0){if(culKey()!==k0)return;const m=document.getElementById('mixWin'),L=trackMeters.L;if(!m||!m.isConnected||!L)return;const cs=getComputedStyle(m);\n"
+       "  if(cs.display==='none'||cs.visibility!=='visible'||cs.opacity!=='1'||!/^rgb\\(/.test(cs.backgroundColor))return;/* opaque and settled only */\n"
+       "  const r=m.getBoundingClientRect(),i=14;/* inset: the rounded corners and the border */if(r.width<40||r.height<40)return;const S2=new Set();\n"
+       "  for(const{h} of L){if(!culVis(h))continue;const v=h._culV&&h._culV.isConnected?h._culV:(h._culV=h.querySelector('.vm'));if(!v)continue;const b=v.getBoundingClientRect();\n"
+       "    if(b.width>0&&b.left>=r.left+i&&b.right<=r.right-i&&b.top>=r.top+i&&b.bottom<=r.bottom-i)S2.add(h)}\n"
+       "  if(culKey()===k0)CUL.oc=S2}\n"
+       "function culRow(h){return culVis(h)&&!CUL.oc.has(h)}\n")
+A2 = 'const LV=new Map();\nfunction trackMeters(dt){'
+if 'function culOccTick(' not in s:
+    assert s.count(A2) == 1; s = s.replace(A2, OCC + A2)
+rep("const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culVis(h);/* task CUL */", "const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h);/* task CUL */")
+rep("const fe=hdrin.firstElementChild;if(!trackMeters.L||", "try{culOccTick()}catch(e){}/* task CUL 3 */const fe=hdrin.firstElementChild;if(!trackMeters.L||")
+rep("const b=bars[ci];if(!b||!culVis(h))continue;", "const b=bars[ci];if(!b||!culRow(h))continue;")
+rep("if(culVis(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);", "if(culRow(h)){/* task CUL */if(bars[0])INM.hdVeil(bars[0],N.aL);")
 open(P, 'w', encoding='utf-8').write(s)
 print('task CUL edits applied')
