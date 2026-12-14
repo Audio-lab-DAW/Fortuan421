@@ -16505,3 +16505,9 @@ Summary line: task GEM: added missing UI test `tools/ui-tests/taskWSH.py` (`# fo
 - Likely: taskWS_F.py: the test was last changed by: 0bfbbdcf Shown name is just Fortuan, the digits 4:2:1 stay only in the logo (task FNM, v1.275) (#450)
 - Likely: taskXT_EX2.py: the test was last changed by: 4f1060e0 v0.666: task XT-EX2: theme files (save, open, check card, My themes, drop; commands theme.saveFile/op
 - Installed apps keep v1.367. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
+
+## 14 December 2026, task RG: release gate on GitHub, v1.427 not promoted
+- Snapshot e6a0edf6aa (v1.427) against v1.367; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/49225450333 (logs in its artifacts).
+- Failed: d windows open and close, the update window with long notes [windows]: 24 checks ok; update window 2194x1139: {"open":true,"bs":[{"t":"Later","inView":true,"hit":true},{"t":"Update now","inView":true,"hit":true}],"items":1,"first":"Under the hood: 421Thalamus 1.42 gets a new, much more direct way to receive knob values (the first engine part of the value engine). Nothi
+- Likely: one of 1 releases since v1.367, newest 6d857984 v1.375: compact notification layouts picked by content (task NTFX) (#556), oldest 6d857984 v1.375: compact notification layouts picked by content (task NTFX) (#556)
+- Installed apps keep v1.367. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
