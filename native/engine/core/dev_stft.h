@@ -117,14 +117,27 @@ struct Stft : Processor {
 };
 
 // ---------- Resonance Suppressor ----------
+// task ASG2 (14 Dec): a key input (lane K's sidechain row, f.p.sc, as the web's al-asgreson). With a key, a bin is pulled down
+// where the KEY pokes out of this sound's smoothed spectrum (key level / smoothed input level, the same threshold and
+// curve), so the sound makes room exactly at the key's partials (soothe2's sidechain style). The key is buffered and
+// windowed like the input, so both stay aligned. No key: the code path and every number are as before.
 struct Reson : Stft {
     std::vector<double> gr[2], mag, sm, pre;
+    std::vector<double> kin[2], kre, kim, kmag;   // task ASG2
+    const float* kL = nullptr; const float* kR = nullptr; int ki = 0; bool kOn = false;
     double depth = .5, sel = 1, lo = 80, hi = 12000, att = .5, rel = .1, floorG = .125, soft = 1, grAvg = 0, grMax = 0, grA0 = 0, grM0 = 0;
     int w = 24;
     explicit Reson(RenderContext& c) : Stft(c) {
         for (auto& g : gr) g.assign(NH, 1.0);
         mag.assign(NH, 0); sm.assign(NH, 0); pre.assign(NH + 1, 0);
+        for (auto& k : kin) k.assign(N, 0);
+        kre.assign(N, 0); kim.assign(N, 0); kmag.assign(NH, 0);
     }
+    void process(const float* L, const float* R, float* oL, float* oR, int n) override {
+        kL = keyL ? keyL + keyPos : nullptr; kR = keyR ? keyR + keyPos : kL; ki = 0; kOn = kL != nullptr;
+        Stft::process(L, R, oL, oR, n);
+    }
+    void sample(double, double) override { if (kL) { kin[0][wp] = kL[ki]; kin[1][wp] = kR[ki]; ki++; } }
     void params() override {
         depth = clampd(p.nnNum("depth", 50), 0, 100) / 100;
         sel = std::max(.2, p.nnNum("sel", 1));
@@ -140,6 +153,13 @@ struct Reson : Stft {
     void spectrum(int c) override {
         const double fpb = sr / N;
         for (int k = 0; k < NH; k++) mag[k] = std::hypot(re[k], im[k]);
+        if (kOn) {   // task ASG2: the key's spectrum, same window and frame
+            const double* kb = kin[c].data();
+            for (int i = 0; i < N; i++) { kre[i] = kb[(wp + i) & (N - 1)] * win[i]; kim[i] = 0; }
+            fft.run(kre.data(), kim.data(), false);
+            for (int k = 0; k < NH; k++) kmag[k] = std::hypot(kre[k], kim[k]);
+        }
+        const double* dm = kOn ? kmag.data() : mag.data();
         pre[0] = 0; for (int k = 0; k < NH; k++) pre[k + 1] = pre[k] + mag[k];
         for (int k = 0; k < NH; k++) { const int a = std::max(0, k - w), b = std::min(NH - 1, k + w); sm[k] = (pre[b + 1] - pre[a]) / (b - a + 1) + 1e-9; }
         std::vector<double>& g = gr[c];
@@ -149,7 +169,7 @@ struct Reson : Stft {
             const double f = k * fpb;
             double t = 1;
             if (f >= lo && f <= hi) {
-                const double over = std::max(0.0, std::log2(mag[k] / sm[k] + 1e-30) - th);
+                const double over = std::max(0.0, std::log2(dm[k] / sm[k] + 1e-30) - th);
                 if (over > 0) t = std::exp2(-over * amt);
             }
             const double tg = std::max(floorG, t), g0 = g[k];

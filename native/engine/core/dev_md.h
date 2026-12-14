@@ -67,6 +67,7 @@ struct Trn : Processor {
     bool u = false, cOk = false;
     TrBq C[4];
     double S[48] = {0};
+    double SK[48] = {0};   // task ASG2: the key's own crossover state (Focus on a key)
     int N, w = 0;
     std::vector<double> D;   // per frame: dry L, R, then the three bands of L and of R
     explicit Trn(RenderContext& cx) : c(cx), sr(cx.sampleRate) { N = (int)std::ceil(.0055 * sr) + 2; D.assign((size_t)N * 8, 0.0); }
@@ -100,6 +101,7 @@ struct Trn : Processor {
             if (ch) { C[0] = trBq(f1, sr, false); C[1] = trBq(f1, sr, true); C[2] = trBq(f2, sr, false); C[3] = trBq(f2, sr, true); cOk = true; }
         }
         double q[6];
+        const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : kL;   // task ASG2
         for (int i = 0; i < n; i++) {
             const double av = a.tick(At, ks), sv = su.tick(St, ks), gov = go.tick(Gt, ks), mv = m.tick(Mt, ks);
             const double v0 = w0.tick(T0, ks), v1 = w1.tick(T1, ks), v2 = w2.tick(T2, ks), bv = bw.tick(Bt, ks);
@@ -110,6 +112,11 @@ struct Trn : Processor {
             split(xl, S, q); split(xr, S + 24, q + 3);
             for (int k = 0; k < 6; k++) o[2 + k] = q[k];
             if (fo) det = std::max(std::fabs(q[fo - 1]), std::fabs(q[fo + 2]));
+            if (kL) {   // task ASG2: keyed (lane K's sidechain row, f.p.sc): the key's hits drive the shape, the sound is shaped
+                const double kl = kL[i], kr = kR[i];
+                if (fo) { double kq[6]; split(kl, SK, kq); split(kr, SK + 24, kq + 3); det = std::max(std::fabs(kq[fo - 1]), std::fabs(kq[fo + 2])); }
+                else det = std::max(std::fabs(kl), std::fabs(kr));
+            }
             f += (det > f ? fa : fr) * (det - f);
             s += (det > s ? sa : sr2) * (det - s);
             const double ls = lgd(s), df = (lgd(f) - ls) * sens;
@@ -141,7 +148,7 @@ struct Trn : Processor {
     std::vector<std::pair<std::string, double>> meters() const override {
         return {{"f", f}, {"s", s}, {"g", g}, {"lo", lastLo}, {"hi", lastHi}, {"pf", lastPf}, {"dm", lastDm}};
     }
-    void flushTiny() override { z(f); z(s); for (double& v : S) v = flush(v); }
+    void flushTiny() override { z(f); z(s); for (double& v : S) v = flush(v); for (double& v : SK) v = flush(v); }
 };
 
 // ===================================================== Clipper ======================================================

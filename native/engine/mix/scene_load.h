@@ -377,8 +377,8 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         }
         if (n["fx"].t == JValue::Array)        // the Ducker's trigger track (f.p.src), by its slot in the chain as built
             for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params; if (b.chain->slot(k).type == "duck" && d["src"].t == JValue::String) b.keyNames.push_back({k, d["src"].s});
-                // task NB FX run 37: OTT and Multiband read lane K's sidechain row (f.p.sc.src) the same way; run 53: the EQ (dynamic bands), Compressor and Gate
-                else if ((b.chain->slot(k).type == "ott" || b.chain->slot(k).type == "mband" || b.chain->slot(k).type == "eq" || b.chain->slot(k).type == "comp" || b.chain->slot(k).type == "gate") && d["sc"].t == JValue::Object && d["sc"]["src"].t == JValue::String && !d["sc"]["src"].s.empty()) b.keyNames.push_back({k, d["sc"]["src"].s}); }
+                // task NB FX run 37: OTT and Multiband read lane K's sidechain row (f.p.sc.src) the same way; run 53: the EQ (dynamic bands), Compressor and Gate; task ASG2: Transient Shaper and Resonance Suppressor
+                else if ((b.chain->slot(k).type == "ott" || b.chain->slot(k).type == "mband" || b.chain->slot(k).type == "eq" || b.chain->slot(k).type == "comp" || b.chain->slot(k).type == "gate" || b.chain->slot(k).type == "trans" || b.chain->slot(k).type == "reson") && d["sc"].t == JValue::Object && d["sc"]["src"].t == JValue::String && !d["sc"]["src"].s.empty()) b.keyNames.push_back({k, d["sc"]["src"].s}); }
         // ==== task MD native: the Volume Shaper's sound trigger (trig audio, f.p.src) is its key ====
         if (n["fx"].t == JValue::Array)
             for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params;
