@@ -9,13 +9,13 @@ A mix check (AMX_HOOKS.analyze) turned into numbered items, most urgent first. O
 
 | Finding | Shown when | The move |
 |---|---|---|
-| No headroom | mix peak above -3 dBFS before the master chain (red above -1) | the same Gain on every track, so the mix peaks near -6 dBFS; faders untouched |
+| No headroom | mix peak above -3 dBFS before the master chain (red above -1) | the same Gain on every source track (also one that rests in the bars heard), so the mix peaks near -6 dBFS; faders untouched |
 | Master clips | master output at 0 dBFS | Limiter drive down (by ear when there is no limiter) |
 | Hot track | a track still above -3 dBFS after the move above | Gain on that track to about -6 dBFS |
 | Rumble | more than 15 % of a non-bass track's energy below 60 Hz | 24 dB/oct low cut by role (pad 150, lead 150, pluck 180, hats 350 Hz ...) |
 | Masking pair (top 4) | from the mix check | -2 to -4 dB bell, Q 1.4, on the track with the lower priority (vocal, lead, kick, bass win over chords, pad, FX) |
-| Lost track | more than 25 LU under the loudest track | fader up, at most 6 dB |
-| Squashed drums, dense mix | crest under 6 dB | by ear (ticks without an edit) |
+| Lost track | loud moments more than 25 LU under the loudest track's | fader up, at most 6 dB |
+| Squashed drums, dense mix | drums and snare: peak under 6 dB over the loud-part RMS (kick 3.5 dB); mix: peak to loudness under 8 dB | by ear (ticks without an edit) |
 
 Tick = applied (one undo step). Untick = plain undo while the item is the newest edit; otherwise only the item's own values are put back.
 An undo in the app opens the item again, because "done" is read from the song.
@@ -28,7 +28,7 @@ Joins the Reference tracks panel (its list, band reading, loudness match and Shi
 - Shown: loudness (LUFS), peak to loudness, nine tonal groups, side against mid under 140 Hz, 140 Hz to 2.2 kHz and above, and the share of the low end.
 - Moves: only for differences of 2 dB or more, and only half of the difference: cuts at most 3 dB, boosts at most 2 dB, wide (Q 0.7 on the master, 1.0 on a track).
   A surplus goes to the track that leads that band by 3 dB or more; otherwise to a Pro EQ at the start of the master. Sub and bass move together, so do the top two groups (shelves).
-- Width: lows wider than -18 dB side against mid (and 4 dB wider than the reference) = mono below 120 Hz on the master Stereo Imager. Highs 4 dB narrower = high width 110 to 140 %.
+- Width: lows wider than -18 dB side against mid (and 4 dB wider than the reference) = mono below 120 Hz on the master Stereo Imager. Highs 4 dB narrower = high width 110 to 125 %.
   A mix that is mono up there gets a by-ear item: an imager cannot widen what does not differ between left and right.
 - Loudness comes last (after tone and width): master to the reference loudness, kept between -16 and -6 LUFS, -1 dBTP ceiling.
 - A/B: the card's button switches the panel to the reference and back; the panel plays it at the loudness of the mix.

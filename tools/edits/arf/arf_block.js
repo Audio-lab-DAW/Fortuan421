@@ -14,6 +14,10 @@
      Each with bars and numbers, and a concrete fix as a tick-off item (built from the assistant's own silence_range, add_fx_hit, automate).
    Rules: analysis only on request; a question never edits (AIS.ask); the reference A/B is the panel's loudness-matched flip; no engine
    sound is touched (only Gain, faders, Pro EQ bands, the Stereo Imager, the Limiter gain, clips and clip automation, as the user could).
+   Review ASR2 (14 Dec 2026, docs/assistant/skills-review.md, wave 2): the fix-it list reads the mix check the way the reviewed analyser does (the
+   Gain move goes on every source track, also one that rests in the bars heard; "lost" by the loud moments; "squashed" by peak over loud-part RMS with
+   a lower bar for a kick; the dense mix by peak to loudness; a masking dip at the measured peak of the track that keeps the band); "for reference, …"
+   and "more energy" in a sentence no longer start a comparison or a measurement of the song; the master imager widens the highs to 125 % at most.
    CPU: nothing per frame, no timer, no canvas, no light, no observer; the cards are static HTML redrawn with the chat. Off: UI.arfX=false. */
 const ARF={on:typeof UI!=='object'||!UI||UI.arfX!==false,seq:0,drop:false,arc:null};
 const ARF_HOOKS={};
@@ -106,23 +110,28 @@ const ARF_PRI={vocal:10,lead:9,kick:9,drums:8,bass:8,sub:8,snare:7,pluck:6,keys:
 function arfMixItems(R){const I=[],T=R.tracks.filter(t=>t.lufs>-60),bars='bars '+AIBAR(R.b0)+' to '+(AIBAR(R.b1)-1);
   const add=(lvl,t,fix,ops,why,x)=>I.push(Object.assign({lvl,t,fix,ops:ops||[],why},x||{}));
   const pk=R.bus.peak,mst=R.master&&R.master!==R.bus?R.master:null;let off=0;
-  if(pk>-3&&T.length){off=+(-6-pk).toFixed(1);add(pk>-1?'red':'yellow','The mix peaks at '+arfF1(pk)+' dBFS before the master chain.','Gain '+arfSg(off)+' dB on all '+T.length+' tracks (peaks near -6 dBFS, balance and faders unchanged)',[{k:'trim',ids:T.map(t=>t.id),d:off}],
-    'A master chain needs 3 to 6 dB of room above the peaks. The same Gain move on every track keeps the balance.')}
+  /* every source track gets the move, also one that rests in the bars heard: otherwise the balance changes where it comes in */
+  const src=S.tracks.filter(t=>t.kind!=='group'&&t.kind!=='return'),lvl=[...S.tracks.filter(t=>t.kind==='group'||t.kind==='return').filter(t=>t.fx.some(f=>f.on!==false&&/^(comp|glue|dbus|limit|clip|sat|gate|duck)/.test(f.type))).map(t=>t.name)];
+  if(pk>-3&&T.length){off=+(-6-pk).toFixed(1);add(pk>-1?'red':'yellow','The mix peaks at '+arfF1(pk)+' dBFS before the master chain.','Gain '+arfSg(off)+' dB on all '+src.length+' tracks (peaks near -6 dBFS, balance and faders unchanged)',[{k:'trim',ids:src.map(t=>t.id),d:off}],
+    'A master chain needs 3 to 6 dB of room above the peaks. The same Gain move on every track keeps the balance.'+(lvl.length?' Devices that react to level on '+arfNames(lvl.slice(0,4))+' get '+arfF1(-off)+' dB less: check their thresholds.':''))}
   if(mst&&mst.peak>=-.05){const d=-arfH5(Math.max(1,mst.peak+1.5)),li=(S.mfx||[]).find(f=>f.type==='limit'&&f.on!==false);
     add('red','The master output clips: '+arfF1(mst.peak)+' dBFS after the master chain.',li?'Limiter '+arfSg(d)+' dB of drive':'Lower the level into the master chain by about '+arfF1(-d)+' dB',li?[{k:'lim',d}]:[],'Anything at or over 0 dBFS distorts on every player.')}
   for(const t of T){const p=t.peak+off;if(p>-3){const d=+(-6-p).toFixed(1);add('yellow',t.name+' peaks at '+arfF1(t.peak)+' dBFS on its own'+(off?' ('+arfF1(p)+' after the Gain move on all tracks)':'')+'.',t.name+': Gain '+arfSg(d)+' dB (peak near -6 dBFS)',[{k:'trim',ids:[t.id],d}],
     'Devices that react to level (drive, compressors) behave as designed when a track peaks between -12 and -6 dBFS.',{tid:t.id})}}
-  for(const t of T){if(ARF_LOW.has(t.role)||!(t.lowShare>.15))continue;const hz=ARF_HP[t.role]||100;
+  for(const t of T){if(ARF_LOW.has(t.role)||t.role==='other'||!(t.lowShare>.15))continue;const hz=ARF_HP[t.role]||100;
     add('yellow',t.name+' has '+Math.round(t.lowShare*100)+' % of its energy below 60 Hz.',t.name+': low cut at '+hz+' Hz, 24 dB/oct, on its Pro EQ',[{k:'hp',tid:t.id,hz}],'Rumble from a sound that is not the kick or the bass eats headroom and blurs the low end.',{tid:t.id})}
   for(const m of(R.masks||[]).slice(0,4)){const a=T.find(t=>t.id===m.a),b=T.find(t=>t.id===m.b);if(!a||!b)continue;const pa=ARF_PRI[a.role]||5,pb=ARF_PRI[b.role]||5,lose=pa<pb?a:pb<pa?b:a.lufs<=b.lufs?a:b,win=lose===a?b:a;
-    let hz=Math.sqrt(m.lo*m.hi);if(m.hi<=250&&win.low>=m.lo&&win.low<=m.hi)hz=win.low;const g=-arfH5(2+2*Math.min(1,m.score/.5));
+    /* the dip sits where the track that keeps the band has its measured peak there, not at the band's centre */
+    let hz=Math.sqrt(m.lo*m.hi);const pf=win.pkf&&m.k!=null?win.pkf[m.k]:0;if(pf>=m.lo&&pf<=m.hi)hz=pf;if(m.hi<=250&&win.low>=m.lo&&win.low<=m.hi)hz=win.low;const g=-arfH5(2+2*Math.min(1,m.score/.5));
     add(m.score>.4?'yellow':'blue',a.name+' and '+b.name+' fight in the '+m.band+' ('+arfHz(m.lo)+' to '+arfHz(m.hi)+', '+arfF1(m.gap)+' dB apart).',lose.name+': '+arfF1(g)+' dB bell at '+arfHz(hz)+', Q 1.4 ('+win.name+' keeps the band)',[{k:'bell',tid:lose.id,hz:Math.round(hz),g,q:1.4}],
       'Two sounds at about the same level in one band hide each other. The one that matters less ('+lose.role+') gives way with a small cut.',{tid:lose.id})}
-  const loud=Math.max(-70,...T.map(t=>t.lufs));
-  for(const t of T){const gap=loud-t.lufs;if(gap>25&&t.frac>.2){const d=arfH5(Math.min(6,gap-18));add('blue',t.name+' sits '+arfF1(gap)+' LU under the loudest track.',t.name+': fader '+arfSg(d)+' dB',[{k:'vol',tid:t.id,d}],'More than about 25 LU under the loudest track, a part is inaudible in the mix.',{tid:t.id})}}
-  for(const t of T)if((t.role==='drums'||t.role==='kick'||t.role==='snare')&&t.crest<6&&t.crest>0){const tr=arfT(t.id),c=tr&&tr.fx.find(f=>/^(comp|limit|clip|sat)/.test(f.type)&&f.on!==false);
+  /* by the loud moments (momentary loudness), so a part that plays rarely is not called lost */
+  const lm=t=>t.mom!=null?t.mom:t.lufs,loud=Math.max(-70,...T.map(lm));
+  for(const t of T){const gap=loud-lm(t);if(gap>25&&t.frac>.2){const d=arfH5(Math.min(6,gap-18));add('blue',t.name+' sits '+arfF1(gap)+' LU under the loudest track.',t.name+': fader '+arfSg(d)+' dB',[{k:'vol',tid:t.id,d}],'More than about 25 LU under the loudest track, a part is inaudible in the mix.',{tid:t.id})}}
+  /* crest of the sounding part (peak over loud-part RMS); a long sine-like kick is naturally low, so it gets a lower bar */
+  for(let t of T){const cr=t.loud!=null?t.peak-t.loud:t.crest;if(!((t.role==='drums'||t.role==='snare')&&cr<6&&cr>0||t.role==='kick'&&cr<3.5&&cr>0))continue;t={...t,crest:cr};const tr=arfT(t.id),c=tr&&tr.fx.find(f=>/^(comp|limit|clip|sat)/.test(f.type)&&f.on!==false);
     add('yellow',t.name+' is squashed: crest '+arfF1(t.crest)+' dB.',c?'By ear: ease '+(FXDEF[c.type]?FXDEF[c.type].name:c.type)+' on '+t.name+' until the crest is back over 8 dB':'By ear: pick a punchier sample or lengthen the attack of its dynamics until the crest is over 8 dB',[],'Drums with less than about 6 dB between peak and average lose their punch.',{tid:t.id})}
-  if(R.bus.crest<6&&R.bus.lufs>-60)add('yellow','The whole mix is dense: crest '+arfF1(R.bus.crest)+' dB before the master chain.','By ear: back off bus compression or saturation until the mix crest is over 8 dB',[],'A master limiter needs transients to work with; a mix this dense only gets smaller when pushed.');
+  const plr=R.bus.peak-R.bus.lufs;if(plr<8&&R.bus.lufs>-60)add('yellow','The whole mix is dense: peak to loudness '+arfF1(plr)+' dB before the master chain.','By ear: back off bus compression or saturation until peak to loudness is over 9 dB',[],'A master limiter needs transients to work with; a mix this dense only gets smaller when pushed.');
   return{items:arfNumber(I),bars}}
 async function arfFixList(o){o=o||{};const R=await AMX_HOOKS.analyze({force:true,bars:o.bars});if(!R.tracks.length)return'Nothing is playing in the song yet, so there is nothing to list.';
   const L=arfMixItems(R),n=L.items.length,ear=L.items.filter(x=>!x.ops.length).length;arfPut({kind:'fix',items:L.items,bars:L.bars,mix:{pk:R.bus.peak,lu:R.bus.lufs,cr:R.bus.crest}});
@@ -173,7 +182,7 @@ function arfRefItems(C,R,mx,rf,name){const I=[],T=R?R.tracks.filter(t=>t.lufs>-6
   if(wl.m>-18&&(wl.r==null||wl.m>wl.r+4))add('yellow','The low end is wide: under 140 Hz the side sits '+arfF1(-wl.m)+' dB under the mid'+(wl.r!=null?' (reference '+arfF1(-wl.r)+' dB)':'')+'.','Master Stereo Imager: mono below 120 Hz',[{k:'imager',set:{x1:120,w1:0}}],
     'Bass that differs between left and right partly cancels on a club system and in mono, and wastes headroom.');
   if(wh.r!=null&&wh.m<=-40&&wh.r>-30)add('blue','Nothing in the mix is wide over 2.2 kHz (the mix is mono there); in the reference the side sits '+arfF1(-wh.r)+' dB under the mid.','By ear: give the pads, hats or effects width (pan doubles apart, a chorus, a stereo delay or a hall on a return)',[],'An imager can only widen what already differs between left and right. Width has to come from the parts themselves.');
-  else if(wh.r!=null&&wh.r-wh.m>=4){const pc=Math.round(clamp(100+(wh.r-wh.m)*5,110,140)/5)*5;add('blue','The highs are narrower than the reference: over 2.2 kHz the side is '+arfF1(-wh.m)+' dB under the mid, in the reference '+arfF1(-wh.r)+' dB.',
+  else if(wh.r!=null&&wh.r-wh.m>=4){const pc=Math.round(clamp(100+(wh.r-wh.m)*4,110,125)/5)*5;add('blue','The highs are narrower than the reference: over 2.2 kHz the side is '+arfF1(-wh.m)+' dB under the mid, in the reference '+arfF1(-wh.r)+' dB.',
     'Master Stereo Imager: high width '+pc+' %, high-mid '+Math.round((100+pc)/10)*5+' %',[{k:'imager',set:{w4:pc,w3:Math.round((100+pc)/10)*5}}],'Width in the highs makes a mix feel open; the lows stay centred. Check mono afterwards (Reference tracks, Mono).')}
   else if(wh.r!=null&&wh.m-wh.r>=5)add('blue','The highs are wider than the reference: side '+arfF1(-wh.m)+' dB under the mid over 2.2 kHz, in the reference '+arfF1(-wh.r)+' dB.','By ear: check the mix in mono (Reference tracks, Mono) and narrow the widest pad or effect if it thins out',[],'Very wide highs can collapse in mono.');
   /* loudness and density: last, after the tone and width moves */
@@ -332,14 +341,16 @@ function arfFixRule(q){if(!ARF.on)return null;const s=String(q||'').toLowerCase(
   if(ask&&/^(what is|what's|what are|how does|how do|explain|why)\b/.test(s)&&!/my (mix|song|track)/.test(s))return ARF_Q.fix;return arfFixList({})}
 function arfRefRule(q){if(!ARF.on)return null;const s=String(q||'').toLowerCase().trim(),ask=arfAsk(q);
   if(/re.?check.*reference/.test(s))return arfRefRun({pick:false});
-  if(!/\breference\b|\bref (?:track|song)\b|sound like (?:this|that|a) (?:track|song|record)|compare (?:my |the )?(?:mix|song|track|master) (?:to|with|against)/.test(s))return null;
+  /* review ASR2: the word alone is not a request ("for reference, what is the tempo?") */
+  if(!/\breference (?:tracks?|songs?|tune|record|master|mix|match\w*|compar\w*)\b|\b(?:match|compare|against|like|to|with|use|load|pick|drop|add|versus|vs)\b.*\breference\b|\b(?:my|the|a) reference\b.*\b(?:mix|song|track|master|compare|match|loud|bright|wide|bass)|\bref (?:track|song)\b|sound like (?:this|that|a) (?:track|song|record)|compare (?:my |the )?(?:mix|song|track|master) (?:to|with|against)/.test(s))return null;
   if(/reference (?:tracks? )?(?:panel|window|list)|open (?:the )?reference/.test(s)&&!/match|compare/.test(s))return null;
   if(ask&&/^(what is|what's|what are|how does|how do|explain|why)\b/.test(s)&&!/my (mix|song|track|master)/.test(s))return ARF_Q.ref;
   if(!ask&&/master.*(?:to|like|as loud as).*reference/.test(s)){const sl=arfRefSlot();if(!sl||sl.lufs==null)return arfRefRun({});const t=clamp(arfH5(sl.lufs),-16,-6);return APX_HOOKS.master({target_lufs:t,true_peak:-1})}
   const nm=String(q).match(/[“"]([^”"]{2,60})[”"]/);return arfRefRun({name:nm?nm[1]:null,pick:!ask})}
 function arfNrgRule(q){if(!ARF.on)return null;const s=String(q||'').toLowerCase().trim(),ask=arfAsk(q);
   if(/re.?check.*energy/.test(s))return arfEnergy({});
-  if(!/energy (?:map|arc|curve|flow|check)|\benergy\b.*\b(?:sag|sags|drop|drops|dip|dips|song|arrangement|track)\b|where\b.*\b(?:sag|sags|drag|drags|boring|lose|loses)\b|(?:check|analy[sz]e|review|map)\b.*\b(?:arrangement|structure)\b|arrangement check/.test(s))return null;
+  /* review ASR2: the map is a measurement of the whole song, so it is asked for; "add more energy to this track" is other work */
+  if(!/energy (?:map|arc|curve|flow|check)|\b(?:check|show|map|measure|analy[sz]e|review|where|why|how|does|is)\b.*\benergy\b|\benergy\b.*\b(?:sags?|dips?|drops? off|falls?|flat)\b|where\b.*\b(?:sag|sags|drag|drags|boring|lose|loses)\b|(?:check|analy[sz]e|review|map)\b.*\b(?:arrangement|structure)\b|arrangement check/.test(s))return null;
   if(ask&&/^(what is|what's|what are|how does|how do|explain|why)\b/.test(s)&&!/my (mix|song|track|arrangement)|the (song|arrangement)/.test(s))return ARF_Q.nrg;return arfEnergy({})}
 /* ---------- wiring ---------- */
 if(ARF.on&&window.AIS&&typeof AMX_HOOKS==='object'&&typeof APX_HOOKS==='object'){
