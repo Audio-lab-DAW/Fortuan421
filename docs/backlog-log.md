@@ -16488,3 +16488,20 @@ Summary line: task GEM: added user manual page `docs/manual/drive.md` (Drive) an
 - Standing work (2): wrote `tools/ui-tests/taskWSH.py` (`# for: task GEM-54`, target `task WSH` v1.358: Complex High stretching — covers `#wseCore` `_wseRenderHigh` export & `WSE.rate.cxh`, `wseMName`/`wseLabel`/`wseRk`/`wseKey`/`wseCost` always-heavy 3-bar override, direct WASM worker path verification for slowed busy psy-bass groove `ret=2` vs sped-up groove `ret=1` vs non-bass clicks `ret=1` vs `<1024`-sample short clip `ret=1` & `wseCx(cheap=2)` pitch-shift fallback, full `warpRun`/`WARPBUF`/`srcView`/`nbScene` end-to-end rendering for clicks & busy bass groove, `wseDone` `cxh` rate learning, `wseItems`/`wseMenu`/`clipMenu` 3-chip quality picker + heavy toast + undo + invalid `q` sanitization, `#wzBar` live Normal <-> High switching, `UI.wseX=false` `|qh|x` Smooth fallback, and zero errors); also updated `tools/ui-tests/taskWSE.py` quality chip counts (`in (2, 3)` / `in (7, 8)`) so `GEM-50` passes after WSH added High.
 - Verified with `py_compile`, Node `vm.Script` across all 29 embedded JS snippets, and Node execution directly against `tools/edits/wse/wse.js` WASM (`groove slow ret=2`, `groove fast ret=1`, `clicks slow ret=1`, `short ret=1`, `rmsDiff=0.3799`, pitch fallback `660 Hz`); Playwright/Chromium cannot run in this sandbox so API/QA to run headless. Small note for WSE/WSH owner (`index.html`, not edited here): `warpToggle` (`5933`), `warpReset` (`5934`), `warpBeats` (`5944`), `warpTransients` (`5950`), and `warpTempo` (`5959`) rebuild `c.warp` without copying `c.warp.q`, so A/B toggling or resetting markers silently drops Complex High/Light back to Normal.
 Summary line: task GEM: added missing UI test `tools/ui-tests/taskWSH.py` (`# for: task GEM-54`) for task WSH Complex High stretching and updated `taskWSE.py` chip count checks.
+
+## 14 December 2026, task RG: release gate on GitHub, v1.384 nightly full suite failed (a warning, nothing blocked)
+- Snapshot 6717c5ffb9 (v1.384) against v1.367; run https://github.com/Audio-lab-DAW/Fortuan421/actions/runs/49204006528 (logs in its artifacts).
+- Failed: c start-up smoke test (push1-loop,push1-loop-on,iac-push,iac-push-short; 60 s idle, mouse over the window) [smoke-2]: not clean: push1-loop-on
+- Failed: b UI tests 1/10 (60 run, 6 skipped) [ui-1]: regressions: taskDKF.py, taskIN_L.py
+- Failed: b UI tests 6/10 (60 run, 5 skipped) [ui-6]: regressions: taskPW_12.py, taskXT_EX2.py
+- Failed: b UI tests 7/10 (59 run, 6 skipped) [ui-7]: regressions: taskCET.py, taskWS_F.py
+- Failed: b UI tests 8/10 (58 run, 7 skipped) [ui-8]: regressions: taskAO_electron.js
+- Harness: UI test shards without a result: 9 of 10 came back
+- Likely: taskAO_electron.js: the test was last changed by: bc937777 tools and docs (task QA 10, lane A): taskCF_1 follows the map's live fix timings, taskAO_electron ope
+- Likely: taskCET.py: the test was last changed by: b87df68c Repeat tab restyle: clip's own colour, no outline, fitted icon in header text colour, tab runs into t
+- Likely: taskDKF.py: the test was last changed by: af2b0a3d task DKF: very long clips fold in the clip dock (8 bars) and the loop dock (16 bars), whole file sque
+- Likely: taskIN_L.py: the test was last changed by: fd9e82e9 tools and docs (task QA 14, lane A): taskIN_E, IN_G, IN_L, IN_S, LK follow the v0.358/v0.370/v0.385/v
+- Likely: taskPW_12.py: the test was last changed by: 2f66350c v0.798: task PW 12: an audio engine restart no longer keeps the web engine awake while 421Thalamus is
+- Likely: taskWS_F.py: the test was last changed by: 0bfbbdcf Shown name is just Fortuan, the digits 4:2:1 stay only in the logo (task FNM, v1.275) (#450)
+- Likely: taskXT_EX2.py: the test was last changed by: 4f1060e0 v0.666: task XT-EX2: theme files (save, open, check card, My themes, drop; commands theme.saveFile/op
+- Installed apps keep v1.367. The scheduling chat refires the lane named above; the gate runs again by itself at the next slot.
