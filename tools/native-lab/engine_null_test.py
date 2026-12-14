@@ -330,7 +330,8 @@ r = e.cmd(cmd="source", type="file", path=bw)
 check(not r.get("ok") and e.cmd(cmd="status").get("open") is True, "a broken WAV file is refused, the engine keeps running", r)
 
 # ---- task NB-R4b: what the engine says never holds the sound (review C9); the format restart never waits in the listener ----
-check(ready and ready.get("engine") == "alengine 0.11", "ready says alengine 0.11", ready)
+# 14 Dec 2026: the version moves with every engine change (it stood at 0.11 here and failed ever since); the check is that ready names it
+check(bool(ready) and __import__("re").fullmatch(r"alengine \d+\.\d+", str(ready.get("engine", ""))) is not None, "ready says alengine and its version", ready)
 o = e.cmd(cmd="open", uid="al-null-1", rate=48000, buffer=128)
 r = e.cmd(cmd="source", type="socket", path=sock, pageRate=48000, prefillMs=30, highMs=600)
 with e.cv: na = len(e.answers)
