@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.468',BUILD='14 December 2026';
+const VERSION='1.469',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -40616,29 +40616,36 @@ function krwSoon(){if(KRW.q)return;KRW.q=1;(window.pcuFirst||requestAnimationFra
 function krwScan(){const root=document.getElementById('fxin');if(!root)return;const on=krwOn();document.body.classList.toggle('krwOff',!on);
   if(!KRW.reg&&window.LSP_HOOKS&&LSP_HOOKS.relief){KRW.reg=true;LSP_HOOKS.relief('#fxin .krwP>.kn>svg',0);LSP_HOOKS.relief('#fxin .krwR',-1.5)}
   if(!KRW.ro&&window.ResizeObserver){KRW.ro=new ResizeObserver(krwSoon);KRW.ro.observe(root)}
-  /* read: every dial in a device, grouped by its container and its height */
+  /* read: every dial in a device, grouped by its container and its height. Measured in the container's own CSS pixels (offsetLeft/Top with the
+     container as offsetParent): devices are scaled with CSS zoom, and screen rects (getBoundingClientRect) are in zoomed pixels, which put the
+     screens in the wrong place on Ilja's Mac (21:43). A screen never reaches past its container (it would cover the sliders next to it). */
   const P=new Map();
-  if(on)for(const k of root.querySelectorAll('.dev .kn')){if(k.closest('.lspL'))continue;const r=k.getBoundingClientRect();if(r.width<4||r.height<4)continue;
-    const p=k.parentElement;let a=P.get(p);if(!a){a=[];P.set(p,a)}a.push({k,r})}
+  if(on)for(const k of root.querySelectorAll('.dev .kn')){if(k.closest('.lspL'))continue;const p=k.parentElement;let a=P.get(p);if(!a){a=[];P.set(p,a)}a.push({k})}
+  for(const p of P.keys()){if(!KRW.pos.has(p))KRW.pos.set(p,getComputedStyle(p).position==='static');p.classList.add('krwP');if(KRW.pos.get(p))p.classList.add('krwPs')}
   const plan=[];let sig='';
-  for(const [p,a] of P){const pr=p.getBoundingClientRect(),ox=pr.left+p.clientLeft-p.scrollLeft,oy=pr.top+p.clientTop-p.scrollTop;
-    if(!KRW.pos.has(p))KRW.pos.set(p,getComputedStyle(p).position==='static');
-    a.sort((x,y)=>x.r.top-y.r.top||x.r.left-y.r.left);const rows=[];
-    for(const o of a){let row=rows.find(R=>Math.abs(R.t-o.r.top)<6);if(!row){row={t:o.r.top,m:[]};rows.push(row)}row.m.push(o)}
-    const geo=rows.map(R=>{R.m.sort((x,y)=>x.r.left-y.r.left);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const o of R.m){x0=Math.min(x0,o.r.left);y0=Math.min(y0,o.r.top);x1=Math.max(x1,o.r.right);y1=Math.max(y1,o.r.bottom)}
-      return{m:R.m,x:Math.round(x0-ox-2),y:Math.round(y0-oy-1),w:Math.round(x1-x0+4),h:Math.round(y1-y0+2)}});
+  for(const [p,a0] of P){const cw=p.clientWidth||p.scrollWidth,ch=p.clientHeight||p.scrollHeight;
+    const a=[];for(const o of a0){const k=o.k;if(k.offsetParent!==p||k.offsetWidth<4||k.offsetHeight<4)continue;o.x=k.offsetLeft;o.y=k.offsetTop;o.w=k.offsetWidth;o.h=k.offsetHeight;a.push(o)}
+    if(!a.length)continue;
+    a.sort((x,y)=>x.y-y.y||x.x-y.x);const rows=[];
+    for(const o of a){let row=rows.find(R=>Math.abs(R.t-o.y)<6);if(!row){row={t:o.y,m:[]};rows.push(row)}row.m.push(o)}
+    const geo=rows.map(R=>{R.m.sort((x,y)=>x.x-y.x);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const o of R.m){x0=Math.min(x0,o.x);y0=Math.min(y0,o.y);x1=Math.max(x1,o.x+o.w);y1=Math.max(y1,o.y+o.h)}
+      x0=Math.max(0,x0-2);y0=Math.max(0,y0-1);x1=Math.min(cw,x1+2);y1=Math.min(ch,y1+1);
+      return{m:R.m,x:Math.round(x0),y:Math.round(y0),w:Math.round(x1-x0),h:Math.round(y1-y0)}});
     plan.push({p,geo});sig+=geo.map(g=>g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length).join(';')+'|'}
-  for(const d of root.querySelectorAll(':scope>.dev'))if(KRW.ro&&!KRW.seen.has(d)){KRW.seen.add(d);KRW.ro.observe(d)}
-  /* write: rows that are gone, then the rows of each container */
-  const keep=new Set(plan.map(o=>o.p));
-  for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const e of p.querySelectorAll(':scope>.krwR'))e.remove();for(const k of p.querySelectorAll(':scope>.kn'))k.classList.remove('krwF','krwL')}
-  if(sig===KRW.sig&&plan.every(o=>o.p.classList.contains('krwP')))return;KRW.sig=sig;
+  /* the dial grids and the dials too: a grid can reflow (4 to 5 dials a row) without the device changing size (Kick designer, 21:43), and
+     a dial that grows (its value font arriving) moves the rows of a spaced-out grid (Hat designer). The observer only fires on a size change. */
+  if(KRW.ro)for(const d of [...root.querySelectorAll(':scope>.dev'),...P.keys(),...[].concat(...P.values()).map(o=>o.k)])if(!KRW.seen.has(d)){KRW.seen.add(d);KRW.ro.observe(d)}
+  /* write: each row screen lives inside the FIRST dial of its row (that dial is position:relative and makes no stacking context, so the
+     screen's z-index -1 still lands behind the whole row). Not as a child of the grid: the device layout counts the grid's children to
+     choose its rows (n=kn.children.length), and two extra children gave the Hat designer a third grid row and moved every dial (21:43). */
+  const keep=new Set(plan.map(o=>o.p)),host=new Set();for(const o of plan)for(const g of o.geo)host.add(g.m[0].k);
+  for(const p of root.querySelectorAll('.krwP'))if(!keep.has(p)){p.classList.remove('krwP','krwPs');for(const k of p.querySelectorAll(':scope>.kn'))k.classList.remove('krwF','krwL')}
+  for(const e of root.querySelectorAll('.krwR'))if(!host.has(e.parentElement))e.remove();
+  if(sig===KRW.sig&&[...host].every(k=>k.querySelectorAll(':scope>.krwR').length===1))return;KRW.sig=sig;
   for(const {p,geo} of plan){p.classList.add('krwP');if(KRW.pos.get(p))p.classList.add('krwPs');
-    const old=[...p.querySelectorAll(':scope>.krwR')];
-    geo.forEach((g,i)=>{let e=old[i];if(!e){e=document.createElement('i');e.className='krwR';e.setAttribute('aria-hidden','true');p.append(e)}
-      const s=e.style;s.left=g.x+'px';s.top=g.y+'px';s.width=g.w+'px';s.height=g.h+'px';
-      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1)})});
-    for(let i=geo.length;i<old.length;i++)old[i].remove()}
+    for(const g of geo){const h=g.m[0].k;let e=h.querySelector(':scope>.krwR');if(!e){e=document.createElement('i');e.className='krwR';e.setAttribute('aria-hidden','true');h.append(e)}
+      const s=e.style;s.left=(g.x-g.m[0].x)+'px';s.top=(g.y-g.m[0].y)+'px';s.width=g.w+'px';s.height=g.h+'px';
+      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1)})}}
   try{LSP_HOOKS.refresh()}catch(e){}}
 /* the dial's light on the walls, in steps (called by paintCtl for every dial paint) */
 function krwHk(el,n,C){const a=C&&C.spec&&C.spec.bi?Math.abs(n-.5)*2:n,s=Math.round(Math.max(0,Math.min(1,a))*KRW.steps);if(el._krw===s)return;el._krw=s;el.style.setProperty('--krwA',(s/KRW.steps).toFixed(3))}

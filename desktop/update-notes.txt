@@ -21,3 +21,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.466 Older Macs: the Mixer button's clip flash and automated faders no longer relight every track header; steady frames behind other windows; lighter glass copies
 1.467 Closing Fortuan never asks to save: every open song, saved or never saved, is kept and comes back exactly as you left it the next time you open the app
 1.468 Mixer: the tab is now a small notch inside the corner (name, pin, X); right-click the name for its settings, keep any of them on the tab
+1.469 Dial row screens line up on every device and size: they no longer shift the dials, cover slider names or stay behind when a device reflows
