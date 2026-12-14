@@ -21,6 +21,8 @@ const BMK={VER:'B1',TEST:'T2',run:null,ab:false,last:null,el:null,
   ['devices','Devices panel and track select ×5',10],['warp','Warp view and Find hits',8],['track','Add a track and delete it',6],['push','Push: pads, modes, Mixer mode',10],
   ['behind','Window behind another window',15],['min','Window minimised',10],['idle','Back in front, Stop, idle',10]],
  KEY:'fortuanBmkRuns'};
+/* task BGR: the standard run behind the one Start button (every size, every look, the Mixer pass, a trace per size; never from saved choices) */
+BMK.STD=()=>({size:'all',passes:BMK.PASSES.map(p=>p[0]),push:true,mix:true,trace:'size',keep:false,std:true});
 const bmkSleep=ms=>new Promise(r=>setTimeout(r,ms));
 const bmkSec=st=>(st||BMK.STEPS).reduce((a,s)=>a+s[2],0);
 /* task BGR: the Mixer pass: the Mixer open from the first second, playing, traced; one step so the whole of it is in the trace */
@@ -273,7 +275,7 @@ function bmkHead(txt){const r=BMK.run,R=r&&r.cur;if(!R)return txt;const sz=BMK.S
  return['FORTUAN BENCHMARK '+BMK.VER+' · size '+(sz?sz[1]+' ('+sz[2]+')':R.size)+' · look '+(ps?ps[1]+' ('+ps[2]+')':R.pass)+' · Fortuan '+VERSION,
   'machine: '+(r.mach||'?')+' · screen '+screen.width+'x'+screen.height+' at '+devicePixelRatio+'x, window '+innerWidth+'x'+innerHeight+', zoom '+(typeof ZOOM!=='undefined'?ZOOM:1)+' · Push '+(bmkPush()?(bmkPush().bmkSim?'simulated (none connected)':'connected'):'none'),
   'Computer: '+(r.mach||'?')+(BMK.mem?' · '+BMK.mem+' GB':'')+' · id '+bmkMid(r.mach)+' (the same id = the same computer and screen)',
-  'test '+BMK.TEST+' · steps (s): '+(R.steps.length?R.steps.map(s=>s.k+' '+Math.round((s.t1-s.t0)/1000)):BMK.STEPS.map(s=>s[0]+' '+s[2])).join(', '),'',txt].join('\n')}
+  'test '+BMK.TEST+(r.o&&r.o.std?' · standard run':' · CUSTOM run (not the standard choices)')+' · steps (s): '+(R.steps.length?R.steps.map(s=>s.k+' '+Math.round((s.t1-s.t0)/1000)):BMK.STEPS.map(s=>s[0]+' '+s[2])).join(', '),'',txt].join('\n')}
 function bmkMid(m){let h=2166136261;for(const c of String(m||''))h=Math.imul(h^c.charCodeAt(0),16777619);return(h>>>0).toString(36).toUpperCase()}
 function bmkRows(R){const rows=[],SM=PR2.sm;
  const pc=(mt,f)=>!mt||!mt.procs?null:mt.procs.filter(f).reduce((a,p)=>a+(p.cpu||0),0),isPage=p=>p.type==='Tab'||p.type==='Renderer',isGpu=p=>p.type==='GPU',isAud=p=>/audio/i.test(p.name||'')||/audio/i.test(p.type||'');
@@ -316,19 +318,19 @@ async function bmkOpen(size){await bmkCloseTabs();
  const NS=bmkMake(size),nm='Fortuan Benchmark '+BMK.VER+' · '+(BMK.SIZES.find(s=>s[0]===size)||[0,size])[1];if(!wsNewTab(nm,NS)){toast('Close one project tab first: the benchmark opens as its own project.');return null}
  try{changed(true)}catch(e){}const T={};for(const t of S.tracks){const k={Kick:'kick','Hats & clap':'hats','Audio loop':'loop','Rolling bass':'bass',Pad:'pad',Arp:'arp',Lead:'lead',Fractal:'frac'}[t.name];if(k)T[k]=t}return T}
 async function bmkRun(o){if(BMK.run)return;const sizes=o.size==='all'?['light','normal','heavy']:[o.size],passes=o.passes.length?o.passes:['full'];
- BMK.ab=false;const keep=bmkSave();BMK.run={o,mach:await bmkMach(),push:true,cur:null,out:[],fin:null};try{if(!bmkPush())bmkSimPush(true)}catch(e){}try{closeSet()}catch(e){}
+ BMK.ab=false;const keep=bmkSave(),cap0=UI.fpsCap;UI.fpsCap=-1;/* task BGR: every run with the automatic frame limit, like B1 */BMK.run={o,mach:await bmkMach(),push:true,cur:null,out:[],fin:null};try{if(!bmkPush())bmkSimPush(true)}catch(e){}try{closeSet()}catch(e){}
  try{if(!UI.viz){UI.viz=true;vizApply()}}catch(e){}try{if(UI.mapOff)pvMap(true)}catch(e){}
  const kd=e=>{if(e.key==='Escape'&&BMK.run){BMK.ab=true;bmkNote('Stopping after this step…')}};addEventListener('keydown',kd,true);
  try{let n=0;for(const size of sizes){const T=await bmkOpen(size);if(!T){break}await bmkSleep(2500);
    for(const pass of passes){if(BMK.ab)break;n++;const ps=BMK.PASSES.find(p=>p[0]===pass)||[pass,pass],sz=BMK.SIZES.find(s=>s[0]===size)||[size,size];
-    let R=null;try{R=await bmkPass({size,pass,T,push:true,trace:o.trace==='every'||(o.trace==='first'&&n===1),oldTrace:keep.ltpTrace,label:sz[1]+' · '+ps[1]+' ('+n+' of '+sizes.length*passes.length+(o.mix?' + Mixer':'')+')'})}
+    let R=null;try{R=await bmkPass({size,pass,T,push:true,trace:o.trace==='every'||(o.trace==='first'&&n===1)||(o.trace==='size'&&pass===passes[0]),oldTrace:keep.ltpTrace,label:sz[1]+' · '+ps[1]+' ('+n+' of '+sizes.length*passes.length+(o.mix?' + Mixer':'')+')'})}
     catch(e){console.error('task BGR: pass '+size+' '+pass+' failed, the run goes on',e);try{if(LTP.rec)LTP.recMs=1000}catch(x){}}/* one failing look no longer ends the run */
     if(R){BMK.run.out.push(R);BMK.last=BMK.run.out}}
    /* task BGR: the Mixer pass, traced: the Mixer open from the start for 40 s while playing (the 1.371 traces never reached the Mixer step) */
    if(o.mix&&!BMK.ab){const sz=BMK.SIZES.find(s=>s[0]===size)||[size,size];try{const R=await bmkPass({size,pass:'mixer',T,push:true,trace:o.trace!=='off',steps:BMK.MIXSTEPS,oldTrace:keep.ltpTrace,label:sz[1]+' · Mixer pass'});if(R){BMK.run.out.push(R);BMK.last=BMK.run.out}}catch(e){console.error('task BGR mixer pass',e)}}
    if(BMK.ab)break}}
  catch(e){console.error('task BMK',e)}
- finally{removeEventListener('keydown',kd,true);bmkSimPush(false);try{if(play.on)stop()}catch(e){}bmkRestore(keep);bmkBanner('');const out=BMK.run.out;BMK.run=null;
+ finally{removeEventListener('keydown',kd,true);bmkSimPush(false);UI.fpsCap=cap0;try{if(play.on)stop()}catch(e){}bmkRestore(keep);bmkBanner('');const out=BMK.run.out;BMK.run=null;
   if(!o.keep)bmkCloseTabs();
   try{bmkPaint()}catch(e){}const D=window.audiolabDesktop,f=out.map(r=>r.file).filter(Boolean);
   toast((BMK.ab?'Benchmark stopped. ':'Benchmark done. ')+out.length+' report'+(out.length===1?'':'s')+(f.length?' saved in Downloads/Fortuan performance reports':'')+'. Send them (and the trace) in the chat.');
@@ -345,13 +347,17 @@ function bmkUi(){if(UI.bmkX===false)return;const gv=document.getElementById('gvD
  const pre=(UI.bmkO&&typeof UI.bmkO==='object')?UI.bmkO:{size:'normal',passes:BMK.PASSES.map(p=>p[0]),push:true,trace:'first'};
  const mins=n=>Math.round(n*(bmkSec()+12)/60);
  box.innerHTML='<h4>Developer <small>for building the app: these are tests, not settings</small></h4>'+
+  /* task BGR (Ilja, 14 Dec 02:22: "I just have to press start ... so I don't have the wrong settings on"): one Start button runs the standard,
+     comparable run; nothing to choose. The old choices are folded away under 'Custom run' and say they are not comparable. */
+  '<div class="bmkStd"><button type="button" id="bmkStart">Start performance test</button><p class="hint">The standard run, always the same: Light, Normal and Heavy, every look ('+BMK.PASSES.length+'), plus a Mixer pass per size; the Push (the real one when connected, otherwise simulated); a trace of the first look of each size and of each Mixer pass. About '+Math.round((3*BMK.PASSES.length*(bmkSec()+12)+3*50)/60)+' minutes. Leave the computer alone while it runs (Esc stops). Reports and traces go to Downloads/Fortuan performance reports.</p></div>'+
+  '<details class="bmkCust"><summary>Custom run (not comparable with the standard run)</summary>'+
   '<div class="bmkRun"><b>Run performance test</b><p class="hint">Opens the Fortuan Benchmark project (built-in sounds, the same on every computer), plays it and does the same moves itself: Mixer, scroll and zoom, node editing, devices, Warp, a new track, the Push, the window behind another one and minimised. Once per look you tick. Leave the computer alone while it runs (Esc stops). One report per look is saved in Downloads/Fortuan performance reports and compared with the last run here.</p>'+
   '<div class="bmkRow"><span>Size</span><span class="seg" id="bmkSize">'+BMK.SIZES.map(s=>'<button type="button" data-bs="'+s[0]+'" title="'+s[2]+'">'+s[1]+'</button>').join('')+'<button type="button" data-bs="all" title="Light, then Normal, then Heavy">All</button></span></div>'+
   '<div class="bmkRow bmkPs"><span>Looks</span><span class="bmkPl">'+BMK.PASSES.map(p=>'<label class="chk" title="'+p[2]+'"><input type="checkbox" data-bp="'+p[0]+'"> '+p[1]+'</label>').join('')+'</span></div>'+
   '<div class="bmkRow"><span class="hint" title="task BGR: every run tests the Push">Push: always tested (pads, modes, Mixer mode, also behind and minimised), the real Push 1 when it is connected and on, otherwise a simulated one</span>'+
   '<label class="chk" title="An extra 40 s pass per size with the Mixer open from the start, traced"><input type="checkbox" id="bmkMix"> Mixer pass</label><span>Trace</span><select id="bmkTr"><option value="first">first look only</option><option value="every">every look (large files)</option><option value="off">off</option></select></div>'+
-  '<div class="bmkRow"><button type="button" id="bmkGo">Run</button><button type="button" id="bmkOpen" title="Open the benchmark project to look and listen, without the run">Open the project</button><label class="chk"><input type="checkbox" id="bmkKeep"> keep it open after the run</label><span class="hint" id="bmkEst"></span></div>'+
-  '<div id="bmkRes"></div></div>';
+  '<div class="bmkRow"><button type="button" id="bmkGo">Run</button><button type="button" id="bmkOpen" title="Open the benchmark project to look and listen, without the run">Open the project</button><label class="chk"><input type="checkbox" id="bmkKeep"> keep it open after the run</label><span class="hint" id="bmkEst"></span></div></div></details>'+
+  '<div id="bmkRes"></div>';
  if(lf){box.appendChild(lf);const h=lf.querySelector('h4');if(h)h.textContent='Load from folder'}box.appendChild(gv);{const h=gv.querySelector('h4');if(h)h.textContent='Measure'}
  const o={...pre};const save=()=>{UI.bmkO={...o};saveUI();paint()};
  const paint=()=>{for(const b of box.querySelectorAll('[data-bs]'))b.classList.toggle('on',b.dataset.bs===o.size);for(const c of box.querySelectorAll('[data-bp]'))c.checked=o.passes.includes(c.dataset.bp);
@@ -361,6 +367,7 @@ box.querySelector('#bmkTr').value=o.trace||'first';box.querySelector('#bmkMix').
 box.querySelector('#bmkTr').onchange=e=>{o.trace=e.target.value;save()};box.querySelector('#bmkMix').onchange=e=>{o.mix=e.target.checked;save()};
  box.querySelector('#bmkGo').onclick=()=>{if(BMK.run)return;if(!o.passes.length){toast('Tick at least one look.');return}
   try{ensureCtx()}catch(e){}bmkRun({size:o.size,passes:o.passes.slice(),push:true,mix:o.mix!==false,trace:o.trace||'first',keep:box.querySelector('#bmkKeep').checked})};
+ box.querySelector('#bmkStart').onclick=()=>{if(BMK.run)return;try{ensureCtx()}catch(e){}bmkRun(BMK.STD())};
  box.querySelector('#bmkOpen').onclick=()=>{try{closeSet()}catch(e){}bmkOpen(o.size==='all'?'normal':o.size)};
  paint();bmkPaint()}
 /* the Developer card leaves the Removed drawer: General gets a last sub-page, Developer */
@@ -371,6 +378,8 @@ try{bmkUi()}catch(e){console.error('task BMK',e)}
 {const st=document.createElement('style');st.id='bmkCss';st.textContent=
  '#bmkDev{--bmk:#c9a55a;border-left:3px solid color-mix(in srgb,var(--bmk) 55%,transparent);padding:2px 0 2px 12px;opacity:.62;filter:saturate(.75);transition:opacity .2s,filter .2s}'+
  '#bmkDev:hover,#bmkDev:focus-within{opacity:1;filter:none}#bmkDev h4{color:var(--bmk)}#bmkDev h4 small{font-weight:400;opacity:.7;margin-left:6px;font-size:11px}'+
+ '#bmkDev .bmkStd{margin:8px 0 10px}#bmkDev #bmkStart{color:#1b1406;background:var(--bmk);font-weight:700;font-size:14px;padding:8px 18px;border-radius:8px}'+
+ '#bmkDev .bmkCust{margin:4px 0 10px;opacity:.8}#bmkDev .bmkCust>summary{cursor:pointer;font-size:12px}'+
  '#bmkDev .bmkRun{margin:6px 0 10px}#bmkDev .bmkRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:5px 0}#bmkDev .bmkRow>span:first-child{min-width:46px;opacity:.8}'+
  '#bmkDev .bmkPl{display:grid;grid-template-columns:repeat(4,auto);gap:2px 12px}#bmkDev .seg button.on,#bmkDev #bmkGo{color:#1b1406;background:var(--bmk)}'+
  '#bmkDev #lfRow h4,#bmkDev #gvDev h4{font-size:12px;color:inherit;opacity:.8}#bmkDev #gvDev #gvOut{max-height:120px}'+
