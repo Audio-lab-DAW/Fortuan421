@@ -17,7 +17,7 @@ async()=>{const out={};const sl=ms=>new Promise(r=>setTimeout(r,ms));const fr=()
  // 2. a real drag on the automated fader turns it off at once (before the loop runs)
  UI.veEvt=true;lane();veStat(true);{const up=await drag(4,0);out.drag_ovr={offMid:aqoOff(pid),st:stat()};up();await sl(400)}
  // 3. Write recording from events, cross-check quiet
- lane();UI.autoMode='write';t.autoArm=true;start();await sl(400);veStat(true);{const n0=S.pauto[pid].length;const up=await drag(20,0);up();await sl(500);stop();await sl(200);const s=stat();out.write={pts:S.pauto[pid].length-n0,rec:s.rec,sRec:s.sRec,miss:s.miss,hand:s.hand,err:s.err,sSkip:s.sSkip,off:aqoOff(pid)}}
+ lane();UI.autoMode='write';t.autoArm=true;start();await sl(400);veStat(true);{const n0=S.pauto[pid].length;const up=await drag(20,0);up();await sl(500);stop();await sl(200);const s=stat();out.write={pid,missIds:s.missIds,pts:S.pauto[pid].length-n0,rec:s.rec,sRec:s.sRec,miss:s.miss,hand:s.hand,err:s.err,sSkip:s.sSkip,off:aqoOff(pid)}}
  // 4. Touch: release at pointer up (old: 400 ms after the last move), playing
  const touch=async(on)=>{UI.veEvt=on;pmScan(performance.now());lane();UI.autoMode='touch';t.autoArm=true;start();await sl(500);veStat(true);
    const up=await drag(10,0);const inMid=TL.a.has(pid);await sl(150);const heldStill=TL.a.has(pid);up();const t0=performance.now();let rel=-1;

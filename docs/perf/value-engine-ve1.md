@@ -4,7 +4,7 @@
 inside the main script), edit script `ve1_edit.py`, test `ve1_test.py` (Heavy song, headless). Wrappers only; no loop, canvas or box read.
 
 ## Switches
-- `UI.veGest=true`: value versus edit. **Off by default.** Off = every `changed(false)` runs the whole chain, as before.
+- `UI.veGest`: value versus edit. **On by default since task VE4 (v1.437)**, Ilja's 14 Dec rule (fully integrated); `UI.veGest=false` is the emergency fallback (every `changed(false)` runs the whole chain, as before). The 'nb' value path is task VE4's `pv` send, tested against a pretend 421Thalamus in tools/edits/ve4/ve4_test.py.
 - `UI.veReg=false`: registry and events off, every wrapper passes straight through (default on: it only counts and notes).
 - `UI.veX=false`: no cross-check scan.
 

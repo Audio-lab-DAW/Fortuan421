@@ -5,7 +5,8 @@ inside the main script), edit script `ve5_edit.py`, test `ve5_test.py` (Heavy so
 timer, canvas or box read. Uses task VE1's registry and events (`VE_HOOKS.sub('set'|'touch')`).
 
 ## Switch
-- `UI.veEvt=true`: recording, override and learn follow events. **Off by default** (needs `UI.veReg` on, which is VE1's default).
+- `UI.veEvt`: recording, override and learn follow events. **On by default since task VE4 (v1.437)**, Ilja's 14 Dec rule; `UI.veEvt=false` is the emergency fallback (needs `UI.veReg` on, which is VE1's default).
+- Cross-check change in VE4: with value versus edit on, a hand set counts as the edit for its follow-ups (other tracks' volumes a hand move drags along, the 'Heavy song finding' below), as `changed()` did before; otherwise `ve5_test.py`'s Write check counted them as miss.
   Off = nothing is subscribed and every wrapper passes straight through (one flag read). The switch is read at each `pmScan` (30 a second),
   so flipping it in a console takes effect within one tick.
 
@@ -50,4 +51,4 @@ stamps) with two limits:
 - `PASESS` (350 ms recording sessions, also used by `paApply` to keep playback off a parameter being written) and `AQO.g` stay: other code
   reads them (`paApply`, the PW 4b copy, FT follow, the Map's knob rest). VE9 (engine plays lanes, `hold` flag) replaces them; VE13 deletes
   the loop once `miss` stayed 0.
-- Next: switch `UI.veEvt` on together with `UI.veGest` after a try on the Mac.
+- Switched on together with `UI.veGest` in task VE4 (v1.437).
