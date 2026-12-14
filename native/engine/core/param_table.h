@@ -11,7 +11,7 @@
 //   - The audio thread that OWNS a node reads that node's entries: take(). With the two buffers (task NB H26) there are two audio
 //     threads; each takes only the nodes it owns, and a node changes hands with the engine's own hand-over (the playback queue's
 //     atomics order it), exactly as the node's own state does. The fields marked 'owner' below travel with the node.
-//   - Any thread may read `out` (the value that sounded, for the value report of task VE8) and `hold`.
+//   - Any thread may read `out` (the value that sounded, for the value report of task VE8: see sounding()) and `hold`.
 // Each node keeps a counter (nodeGen): a thread scans a node's entries only when that counter moved.
 //
 // This header knows nothing about the engine's graph: the engine gives take() a function that puts a value into the sound. So
@@ -21,6 +21,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -55,6 +56,42 @@ struct ParamTable {
         uint32_t seen = 0; uint64_t epoch = ~0ull; int idx = -1; double* ref = nullptr; double lo = 0, hi = 0;
         // owner only (task VE7): the last base taken from the mailbox and how many were taken (0: none yet; never 0 again after the first)
         float cur = 0; uint32_t curN = 0;
+        // ---- task VE8 (alengine 1.46): the value report, in time with the sound ----
+        // A value made by the thread that renders AHEAD (the playback path of the two buffers, task NB H26, or the device thread's
+        // catch-up) sounds only when the device plays that slot, up to 250 ms later. Such values go into a small ring, each with the
+        // slot it belongs to (tag: run byte << 24 | slot number, 0 = empty); the meter thread reports the newest one whose slot has
+        // played. Values made for the quantum about to play go to `out` (outNow). One writer at a time (the owner audio thread; a
+        // node changes hands with the engine's own ordered hand-over), any number of readers. A cell is one 64-bit atomic: no tearing,
+        // no lock, no allocation.
+        static constexpr int RQ = 8;
+        std::atomic<uint64_t> rq[RQ] = {};   // (tag << 32) | the float's bits
+        std::atomic<uint8_t> rqHead{0};       // the newest cell
+        std::atomic<uint8_t> viaRq{0};        // 1: the newest value is in the ring (made ahead), 0: in `out`
+        uint32_t rqFirst = 0;                 // owner only: the tag the newest cell was started with (its cell then takes the next step - 1 slots)
+        void outNow(float v) { out.store(v, std::memory_order_relaxed); viaRq.store(0, std::memory_order_release); }
+        // a value for the slot `tag` names; slots closer than `step` to the newest cell's share its cell (the ring then covers
+        // RQ * step slots: the engine picks step from its look-ahead)
+        void outAt(float v, uint32_t tag, uint32_t step) {
+            uint8_t hd = rqHead.load(std::memory_order_relaxed);
+            const uint32_t ct = rqFirst;   // the slot the newest cell was started for
+            if (!(ct && (ct >> 24) == (tag >> 24) && ((tag - ct) & 0xFFFFFFu) < step)) { hd = (uint8_t)((hd + 1) & (RQ - 1)); rqFirst = tag; }
+            uint32_t b; std::memcpy(&b, &v, 4);
+            rq[hd].store((uint64_t)tag << 32 | b, std::memory_order_release);
+            rqHead.store(hd, std::memory_order_release); viaRq.store(1, std::memory_order_release);
+        }
+        // the value that is sounding now (meter thread). run: the current run byte; played: how many slots of that run the device has
+        // played (low 24 bits); ahead: the two buffers run. false: every value in the ring is still ahead of the sound (report later).
+        bool sounding(float& v, uint32_t run, uint32_t played, bool ahead) const {
+            if (!viaRq.load(std::memory_order_acquire)) { v = out.load(std::memory_order_relaxed); return true; }
+            const uint8_t hd = rqHead.load(std::memory_order_acquire);
+            for (int k = 0; k < RQ; k++) {
+                const uint64_t c = rq[(hd - k) & (RQ - 1)].load(std::memory_order_acquire); const uint32_t t = (uint32_t)(c >> 32);
+                if (!t) break;
+                const uint32_t d = (played - t) & 0xFFFFFFu;
+                if (!ahead || (t >> 24) != run || (d >= 1 && d < 0x800000u)) { const uint32_t b = (uint32_t)c; std::memcpy(&v, &b, 4); return true; }
+            }
+            return false;
+        }
     };
 
     uint64_t gen = 0;             // the editor's generation: values with another one are stale

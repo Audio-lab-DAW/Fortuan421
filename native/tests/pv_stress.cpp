@@ -1,4 +1,5 @@
 // for: task VE3
+// (part 3: task VE8)
 // The parameter table (engine/core/param_table.h, task VE3 of the value engine) alone, as the engine uses it.
 //
 // Part 1, threads: one writer posts values for H handles on N nodes while TWO reader threads take them, each only the nodes it
@@ -150,10 +151,63 @@ static void device() {
     s.rampN = 0;
 }
 
+// Part 3 (task VE8, alengine 1.46): the value report's ring. A writer renders slots ahead (outAt with the slot's tag, the value
+// is the slot number) and sometimes for the quantum about to play (outNow); a "device" plays the slots in order; the meter thread
+// reads sounding(). Checked: a value is never one of a slot that has not played yet, never older than the one read before (within
+// a run), and the newest played value is reached; run changes count as played. With -fsanitize=thread a race shows.
+static void ring(double seconds) {
+    ParamTable T(1, 1); ParamTable::Ent& x = T.e[0];
+    std::atomic<uint64_t> played{0}, written{0}; std::atomic<uint32_t> run{1}; std::atomic<bool> stop{false};
+    std::atomic<uint64_t> reads{0}, early{0}, older{0}, ahead{0};
+    const uint64_t AHEAD = 15; const uint32_t STEP = 3;
+    std::thread w([&] {
+        std::mt19937 rng(9);
+        while (!stop.load()) {
+            const uint64_t p = played.load(std::memory_order_acquire), s = written.load(std::memory_order_relaxed);
+            if (s - p < AHEAD) { x.outAt((float)s, run.load() << 24 | (uint32_t)(s & 0xFFFFFFu), STEP); written.store(s + 1, std::memory_order_release); }
+            else std::this_thread::yield();
+            (void)rng;
+        }
+    });
+    std::thread dev([&] {
+        while (!stop.load()) {
+            const uint64_t p = played.load(std::memory_order_relaxed);
+            if (written.load(std::memory_order_acquire) > p) played.store(p + 1, std::memory_order_release);
+            std::this_thread::sleep_for(std::chrono::microseconds(20));
+        }
+    });
+    double last = -1;
+    const auto t0 = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds((int)(seconds * 1000))) {
+        const uint64_t p = played.load(std::memory_order_acquire); float v;
+        if (x.sounding(v, run.load(), (uint32_t)(p & 0xFFFFFFu), true)) {
+            reads++;
+            if ((double)v >= (double)p && p > 0) early++;   // slot v plays only once played > v (before the first write: out, 0)
+            if ((double)v < last) older++;
+            last = v;
+            if (p > (uint64_t)v + AHEAD + 2 * STEP + 8) ahead++;   // far behind what has played
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+    stop = true; w.join(); dev.join();
+    check("report ring: values read while slots were rendered ahead and played", reads.load() > 100 && written.load() > 1000, (double)reads.load());
+    check("report ring: never a value of a slot that has not played yet", early.load() == 0, (double)early.load());
+    check("report ring: never older than the value read before", older.load() == 0, (double)older.load());
+    check("report ring: never far behind the played slots (the ring covers the look-ahead)", ahead.load() <= reads.load() / 100, (double)ahead.load());
+    ParamTable U(1, 1); ParamTable::Ent& y = U.e[0]; float v = -1;
+    y.outAt(5, 2u << 24 | 10, STEP);
+    check("report ring: a value ahead in this run waits", !y.sounding(v, 2, 10, true), v);
+    check("report ring: once its slot played it is the one", y.sounding(v, 2, 11, true) && v == 5, v);
+    check("report ring: a value of an earlier run counts as played", y.sounding(v, 3, 0, true) && v == 5, v);
+    y.outNow(0.25f);
+    check("report ring: a value for the quantum about to play is reported at once", y.sounding(v, 2, 0, true) && v == 0.25f, v);
+}
+
 int main(int argc, char** argv) {
     const double secs = argc > 1 ? atof(argv[1]) : 3;
     threads(secs > 0 ? secs : 3);
     device();
+    ring(secs > 0 ? std::min(secs, 2.0) : 2);
     printf("{\"check\":\"pv_stress\",\"passed\":%d,\"of\":%d}\n", total - fails, total);
     return fails ? 1 : 0;
 }
