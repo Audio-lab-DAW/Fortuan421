@@ -74,5 +74,17 @@ else:
 rep("if(e.isIntersecting)on=true}if(on){try{trackMeters.z=0;inmHeaders.t=0}catch(x){}}}",
     "if(e.isIntersecting){on=true;try{if(typeof culKnobRow==='function'&&UI.culPa!==false)culKnobRow(e.target)}catch(x){}}}if(on){try{trackMeters.z=0;inmHeaders.t=0}catch(x){}}}")
 rep("try{culOccTick()}catch(e){}/* task CUL 3 */", "try{culOccTick();if(typeof culPaTail==='function')culPaTail()}catch(e){}/* task CUL 3, 4 */")
+# CUL 5: Live mode meter rate (2B) and no frames at rest (3B), block after CUL 4
+B5 = open(os.path.join(os.path.dirname(__file__), 'cul5_block.js'), encoding='utf-8').read().strip()
+A5 = '/* ===== end of task CUL 4 ===== */\n'
+if '/* ===== task CUL 5 ' not in s:
+    assert s.count(A5) == 1; s = s.replace(A5, A5 + B5 + '\n')
+else:
+    i = s.index('/* ===== task CUL 5 '); j = s.index('/* ===== end of task CUL 5 ===== */', i) + len('/* ===== end of task CUL 5 ===== */')
+    s = s[:i] + B5 + s[j:]
+rep("const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h);/* task CUL */",
+    "const N=NODES.get(id);if(!N||!N.aL)continue;const cv=culRow(h)&&(typeof culRate!=='function'||culRate(h,id));/* task CUL, CUL 5 */")
+rep("try{culOccTick();if(typeof culPaTail==='function')culPaTail()}catch(e){}/* task CUL 3, 4 */",
+    "try{culOccTick();if(typeof culPaTail==='function')culPaTail();CUL.lv=UI.culLv!==false&&UI.culX!==false&&document.body.classList.contains('lvmL')}catch(e){}/* task CUL 3, 4, 5 */")
 open(P, 'w', encoding='utf-8').write(s)
 print('task CUL edits applied')
