@@ -2,6 +2,8 @@
 
 Compressor evens out the volume of a track by gently (or firmly) turning down the loudest peaks while keeping the quieter parts clear. Use it to add punch to drums, hold a bass or vocal steady in a busy mix, glue a group of tracks together, add parallel crunch, or duck one sound cleanly under another using its external **Sidechain** input. It runs in both 421Thalamus and the web engine, and sits in the **Dynamics** group of the Effects browser.
 
+*(Want a zero-latency console-style bus compressor with stepped `2:1`/`4:1`/`10:1` ratios, dual-stage `Auto` release, `Range` cap, and output `Soft clip`? Use [Glue Compressor](glue-compressor.md).)*
+
 (Source of every name, range, and default below: the Compressor panel, presets, display, and `al-snd-comp` core in `index.html`, and the native engine in `native/engine/core/dev_comp.h`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
