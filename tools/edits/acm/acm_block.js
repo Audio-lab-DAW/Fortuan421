@@ -164,7 +164,7 @@ AITOOLS.push(
   return ACM.on&&typeof x==='string'&&/^I can do risers/.test(x)?x+' Also chords from 48 chord sets, melodies, bass lines and arps: try “neo-soul chords for 8 bars”, then “a melody over the chords”.':x}}
 /* ---- quick chips in the chat: music ones, and piano roll ones while a clip is open there ---- */
 const ACM_QD=['Write chords for 8 bars','Add a melody over the chords','Add a bass line'],ACM_QP=['Chords from a chord set','Neo-soul chords','Melody over these chords','Bass line','Arp','Try another'];
-function acmChips(){const w=document.getElementById('aip'),q=w&&w.querySelector('.aiq');if(!q)return;const pr=!!acmPrClip(),k=pr?'pr':'d';if(q.dataset.acm===k)return;
+function acmChips(){if(window.AIS)return;const w=document.getElementById('aip'),q=w&&w.querySelector('.aiq');if(!q)return;const pr=!!acmPrClip(),k=pr?'pr':'d';if(q.dataset.acm===k)return;
   if(!q.dataset.acm0)q.dataset.acm0=q.innerHTML;q.dataset.acm=k;const b=x=>'<button data-aiq="'+esc(x)+'">'+esc(x)+'</button>';
   q.innerHTML=pr?ACM_QP.map(b).join(''):q.dataset.acm0+ACM_QD.map(b).join('')}
 {const _r=aiRender;aiRender=function(){const r=_r.apply(this,arguments);if(ACM.on)try{acmChips()}catch(e){}return r}}
