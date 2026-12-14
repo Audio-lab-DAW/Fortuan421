@@ -7,7 +7,7 @@
   "ResizeObserver": 61,
   "getComputedStyle": 110,
   "getBoundingClientRect": 500,
-  "box-shadow": 672,
+  "box-shadow": 673,
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 34,
@@ -16,14 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-11",
-   "why": "PR MXC 2: one rAF to re-measure when a Mixer pan screen is created, one getBoundingClientRect per pan screen on layout change; removes ~30 pan canvases' backing stores",
-   "diff": {
-    "requestAnimationFrame": 1,
-    "getBoundingClientRect": 1
-   }
-  },
   {
    "when": "2026-12-11",
    "why": "PPV 11/P1O 3: one getBoundingClientRect in the Push panel mirror's pointerdown/wheel handler (user input only, never per frame)",
@@ -313,6 +305,13 @@
    "why": "task KRW: the lit grain behind the devices is cut to the lamp's own device; one device rect read per lamp per relight (layout time only)",
    "diff": {
     "getBoundingClientRect": 1
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "WCE 1e: one static shadow under the Mixer tab so it reads as raised (no animation)",
+   "diff": {
+    "box-shadow": 1
    }
   }
  ]
