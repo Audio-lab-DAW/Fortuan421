@@ -8,11 +8,3 @@ v1.367 Updates window: Installed and Newest now show the release name next to th
 v1.343 Audio clips: the solid wave now shows how loud the audio sounds, with the peaks as a faint outline behind it, so a steady bass looks big and a thin, spiky stem looks small. Quiet clips still zoom in only while you hover them.
 v1.280 Live mode is manual now: a small grey LIVE button on the transport bar switches it on and off (it never turns on by itself). Right-click it for a CPU saving slider, from Gentle up to Maximum for old or slow computers.
 v1.268 Filament and Resonant Matter: their pictures now move with the sound in 421Thalamus (Filament showed a flat line, Resonant Matter stood still).
-v1.473 Interface size: the whole interface now follows the slider while you drag it, and turns sharp when your hand rests or lets go. The Settings window stays put under the pointer until you release.
-1.474 Mixer tab 20% bigger; under the pointer the gear and X light up and light their own well's edges instead of a glow
-1.475 The texture round a lit button ends at its own device's edge; dial divider lines centred and longer
-1.476 Mixer tab: its light stays inside the tab (nothing above the window or over the strips) and the tab looks raised
-1.477 Dials: no glow; each dial is a lamp of the light engine that lights its screen's walls, brighter the fuller it is
-1.478 Mixer tab: lit buttons and instruments next to it light its raised edges
-1.479 Dial screens: the label, the arc and the value each light the wall next to them; half is much darker than full; thinner, subtler light on the screen's own edge
-1.480 Mixer tab: raised without an outline, rounded joins to the window, hover light only from the piece under the pointer and softer
