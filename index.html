@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.391',BUILD='14 December 2026';
+const VERSION='1.392',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -43302,7 +43302,7 @@ try{for(const id of CT.keys())lnvWrap(id)}catch(e){console.error('Fortuan linked
    the pad and button lights that changed. ===== */
 const PMX={iv:0,n:0,raw:0,mo:false,lv:new Map(),m:-90,clipT:-1e9,pv:null,buf:new Map(),
   THR:[-48,-36,-27,-20,-14,-9,-5,-1.5],PADC:[0,21,21,21,21,13,9,5],SCC:[22,22,22,22,22,16,10,4],
-  COLS:[[48,49],[50,51],[52,53],[54,55],[56,57],[58,59],[60,61],[62,63],[110,111],[112,113],[114]],/* 115 = Pan & Send glows for the open Mixer (task PMX3b) */
+  COLS:[],/* task PMX6 (Ilja, 14 Dec): the two right button columns (Select/Shift, Note/Session, Scales, Mute/Solo, Device/Browse ...) are no longer dark value-line lights: they keep their own lights and work in mixer mode */
   LEAVE:[50,51,58,110,111,52,53,56],OWN:new Set([28,29,36,37,38,39,40,41,42,43]),sends:0};
 for(const r of PMX.COLS)for(const c of r)PMX.OWN.add(c);
 window.PMX=PMX;
@@ -43363,8 +43363,6 @@ function pmxFrame(d){const st=d.p1,row=p1bRow(d),now=performance.now(),T=PMX.THR
   PMX.m=Math.max(pmxDb(mp),PMX.m-1.2);for(let i=0;i<8;i++)pmxBtn(d,36+i,PMX.m>=T[i]?PMX.SCC[i]:0);
   pmxBtnR(d,28,PMX.m>=-.5?127:0);/* Master: the very top of the meter, just under clipping */
   pmxBtnR(d,P1B.CC.stop,now-PMX.clipT<1500?127:0);/* Stop: clipping, held 1.5 s */
-  const pv=PMX.pv,on=pv&&now-pv.at<1200,k=on?Math.round(clamp(pv.n,0,1)*(PMX.COLS.length-1)):-1;
-  PMX.COLS.forEach((r,i)=>{const v=!on?0:i===k?127:i<k?1:0;for(const c of r)pmxBtnR(d,c,v)});
   if(ch&&typeof p1pSoon==='function')try{p1pSoon()}catch(e){}
   PMX.tk=(PMX.tk|0)+1;if(PMX.tk%6===0)pmxDisp(d)}
 function pmxTick(){try{pmxSync();if(!PMX.iv)return;for(const d of pmxDevs())if(d.p1.pmxA)pmxFrame(d)}catch(e){console.error('Fortuan Push mixer mode',e)}}
