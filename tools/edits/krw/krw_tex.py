@@ -22,9 +22,10 @@ SW=[  # (old, new): the lit grain's dark dots, the flat grain's dark dots, the t
  ('band(near[0]);if(near[1])band(near[1])','for(const q of near)band(q)'),
  ('for(const L of Ls){if(L.bulb)continue;',"for(const L of Ls){if(L.bulb||L.krw)continue;/* task KRW: a dial's lamp throws no grain light outside its screen */"),
  ('for(const L of Ls){const e=Math.min(60,38+L.span*.28)','for(const L of Ls){if(L.krw)continue;/* task KRW: and no pool on the device */const e=Math.min(60,38+L.span*.28)'),
- ('cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):Math.min(1.5,Math.max(.9,A*.6)),',"cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?2/* task KRW: the row screen's wall, as wide as it is drawn */:Math.min(1.5,Math.max(.9,A*.6)),"),
+ ('cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):Math.min(1.5,Math.max(.9,A*.6)),',"cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?1.5/* task KRW: the row screen's wall, as wide as it is drawn */:Math.min(1.5,Math.max(.9,A*.6)),"),
  ('P.push([x,y,nx,ny,I<.04?0:cw*e*e*(3-2*e)*(lit>=.5?1:lit<=.15?0:(lit-.15)/.35)])',"P.push([x,y,nx,ny,I<.04?0:KRWS?cw/* task KRW: a row screen's wall is lit as one even band, its brightness alone follows the lamps */:cw*e*e*(3-2*e)*(lit>=.5?1:lit<=.15?0:(lit-.15)/.35)])"),
  ('const band=q=>{const L=q.L;if(L.frame)return;','const band=q=>{const L=q.L;if(L.frame)return;const KRWS=!!L.krw;'),
+ ('out.push(\'<i class="lspH"\'+anc(',"out.push('<i class=\"lspH'+(L.krw?' krwH':'')+'\"'+anc("),
 ]
 for f in FILES:
   p=os.path.join(R,f)
