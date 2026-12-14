@@ -49,7 +49,30 @@ for name, mk in TARGETS.items():
     ms.sort(); row = {"median": round(statistics.median(ms), 2), "p95": round(ms[int(len(ms) * .95) - 1], 2), "max": round(ms[-1], 2)}
     res["params"][name] = row
     print("%-16s %-8s %8.2f %8.2f %8.2f" % (name, "params", row["median"], row["p95"], row["max"]))
-a = E.cmd(cmd="pmap", gen=0, list="[]")
-print("%-16s %-8s skip (VE3: the engine says: %s)" % ("all", "pv", str(a.get("error"))[:50]) if not a.get("ok") else "the engine answers pmap: add the 'pv' rows here")
+# task VE3 (alengine 1.42): the same targets as values by handle ('pv', fire and forget as the page sends it), until status
+# pv.applied counts it. The row is an assert now: median at most 6 ms (design 1.9).
+HANDLES = [{"h": 0, "n": "pad", "k": "vol"}, {"h": 1, "n": "acid", "k": "pan"}, {"h": 2, "n": "pad", "k": "fx", "i": 0, "key": "freq"},
+           {"h": 3, "n": "acid", "k": "inst", "key": "cut"}, {"h": 4, "n": "@master", "k": "gain"}]
+a = E.cmd(cmd="pmap", gen=1, list=json.dumps(HANDLES)); slow = False
+if not a.get("ok"): print("%-16s %-8s skip (VE3: the engine says: %s)" % ("all", "pv", str(a.get("error"))[:50]))
+else:
+    res["pv"] = {}
+    def one_pv(h, raw):
+        n0 = E.cmd(cmd="status").get("pv", {}).get("applied", 0); t0 = time.perf_counter()
+        E.p.stdin.write(json.dumps({"cmd": "pv", "gen": 1, "e": "%d 0.5 %r" % (h, raw)}) + "\n"); E.p.stdin.flush()
+        while True:
+            st = E.cmd(cmd="status")
+            if st.get("pv", {}).get("applied", 0) > n0 or time.perf_counter() - t0 > 2: break
+        return (time.perf_counter() - t0) * 1000
+    for h, (name, mk) in enumerate(TARGETS.items()):
+        ms = []
+        for i in range(20):
+            e = mk((i % 10) / 10 + .05); raw = e["v"] if "v" in e else list(e["p"].values())[0]
+            ms.append(one_pv(h, raw)); time.sleep(0.04)
+        ms.sort(); row = {"median": round(statistics.median(ms), 2), "p95": round(ms[int(len(ms) * .95) - 1], 2), "max": round(ms[-1], 2)}
+        res["pv"][name] = row; slow = slow or row["median"] > 6
+        print("%-16s %-8s %8.2f %8.2f %8.2f" % (name, "pv", row["median"], row["p95"], row["max"]))
+    print(("ok   " if not slow else "FAIL ") + "'pv': every target's median is at most 6 ms (command to value in the sound)")
 E.cmd(cmd="stop"); E.cmd(cmd="close"); E.cmd(cmd="quit"); E.p.wait(5)
 print(json.dumps({"ve_latency": res, "quantumMs": round(128 / 48, 2)}))
+sys.exit(1 if slow else 0)
