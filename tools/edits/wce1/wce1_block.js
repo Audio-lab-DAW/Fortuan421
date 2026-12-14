@@ -7,7 +7,10 @@
    WCE 1c (Ilja 14 Dec 22:10, his pick T5 of PR 666): the tab is 22 px; the name well holds MIXER on the left and an 8-tooth gear on the right
    (opens the Mixer settings); the X sits in a square well; name, gear dot and X are centred on one line; the window's top-right corner is
    rounded and the notch follows it; Pin moved into the menu only; any button under the pointer lights up and lights its neighbours through the
-   light engine (one class on pointerenter/leave + LSP_HOOKS.touch for this room only, no loop). ===== */
+   light engine (one class on pointerenter/leave + LSP_HOOKS.touch for this room only, no loop).
+   WCE 1e (Ilja 14 Dec 23:40): the tab's light and texture stay inside its outline (overflow clip, so nothing above the window or over the
+   strips); the tab looks raised (lit top/left rim, dark lower rim, short shadow); the gear is no longer a <button>, so the engine does not
+   draw a raised band on it. ===== */
 const WCE={ids:['p1mxB','mxVw','mxDev','mxCmp','mxCab','mxSetB'],
   names:{p1mxB:'Push mixer mode',mxVw:'Channel view',mxDev:'Spectrum overlay',mxCmp:'Compact channels',mxCab:'Cables',mxSetB:'Mixer settings'},
   gear:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.34 4.28L10.59 1.49L13.41 1.49L13.66 4.28L16.29 5.36L18.43 3.57L20.43 5.57L18.64 7.71L19.72 10.34L22.51 10.59L22.51 13.41L19.72 13.66L18.64 16.29L20.43 18.43L18.43 20.43L16.29 18.64L13.66 19.72L13.41 22.51L10.59 22.51L10.34 19.72L7.71 18.64L5.57 20.43L3.57 18.43L5.36 16.29L4.28 13.66L1.49 13.41L1.49 10.59L4.28 10.34L5.36 7.71L3.57 5.57L5.57 3.57L7.71 5.36ZM12 8.7a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0 -6.6Z"/></svg>',wasOpen:false};
@@ -15,7 +18,7 @@ function wceOn(){return UI.wceX!==false}
 function wceCss(){if(document.getElementById('wceCss'))return;const st=document.createElement('style');st.id='wceCss';st.textContent=`
 html body #mixWin.wceOn{border-top-right-radius:12px!important}
 html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:28px!important;min-height:0!important;max-width:none!important;padding:0 5px!important;gap:5px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;
-  border-radius:0 12px 0 12px!important;border:1px solid rgba(255,255,255,.24)!important;background:rgb(14,15,20)!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
+  border-radius:0 12px 0 12px!important;border:1px solid!important;border-color:rgba(255,255,255,.2) rgba(255,255,255,.2) rgba(0,0,0,.55) rgba(255,255,255,.3)!important;background:linear-gradient(180deg,rgb(30,32,40),rgb(19,20,26) 55%,rgb(13,14,18))!important;box-shadow:inset 0 -1px 0 rgba(255,255,255,.07),inset 1px 0 0 rgba(255,255,255,.06),-1px 2px 3px rgba(0,0,0,.55)!important;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 html body #mixWin.wceOn>.fwh::before,html body #mixWin.wceOn>.fwh::after{display:none!important}
 html body #mixWin.wceOn>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
 html body #mixWin.wceOn>.fwh .fwx>:not(.wceS),html body #mixWin.wceOn>.fwh #p1mxB:not(.wceS),html body #mixWin>.fwh .wcePin{display:none!important}
@@ -56,15 +59,14 @@ function wceMix(){const w=document.getElementById('mixWin');if(!w)return;wceCss(
   w.classList.toggle('wceOn',on);const h=w.querySelector(':scope>.fwh');if(!h)return;
   const t0=h.querySelector('.fwt');
   if(t0&&!t0.querySelector('.wceN')){const n=document.createElement('span');n.className='wceN';while(t0.firstChild)n.appendChild(t0.firstChild);t0.appendChild(n)}
-  if(t0&&!t0.querySelector('.wceGear')){const b=document.createElement('button');b.type='button';b.className='wceGear';b.title='Mixer settings';b.setAttribute('aria-label','Mixer settings');b.innerHTML=WCE.gear;
+  if(t0&&!t0.querySelector('.wceGear')){const b=document.createElement('span');b.setAttribute('role','button');b.tabIndex=0;b.className='wceGear';b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();wceSettings(w)}};b.title='Mixer settings';b.setAttribute('aria-label','Mixer settings');b.innerHTML=WCE.gear;
     t0.appendChild(b);b.addEventListener('pointerdown',e=>{e.stopPropagation()});b.onclick=e=>{e.stopPropagation();if(!WCE.wasOpen)wceSettings(w);WCE.wasOpen=false;if(e.detail)b.blur()}}
   const xc=h.querySelector('.fwc');if(xc&&!xc.querySelector('.wceXi')){const i=document.createElement('i');i.className='wceXi';xc.appendChild(i)}
   if(!WCE.cap){WCE.cap=1;window.addEventListener('pointerdown',e=>{const g=e.target&&e.target.closest&&e.target.closest('#mixWin .wceGear');if(g){const p=document.getElementById('mxsPop');WCE.wasOpen=!!p&&!p.hidden}},true)}
   if(!w.querySelector(':scope>.wceDot')){const d=document.createElement('i');d.className='wceDot';w.appendChild(d)}
   if(!h._wce){h._wce=1;h.addEventListener('contextmenu',e=>{if(!wceOn())return;e.preventDefault();e.stopPropagation();wceMenu(w,e.clientX,e.clientY)});
     const hot=(e,v)=>{const el=e.target&&e.target.closest&&e.target.closest('.wceGear,.fwc,.wceS,.fwt');if(!el||!h.contains(el))return;if(v&&e.relatedTarget&&el.contains(e.relatedTarget))return;if(!v&&e.relatedTarget&&el.contains(e.relatedTarget))return;
-      el.classList.toggle('wceHot',v);const lp=el.classList.contains('fwc')?el.querySelector('.wceXi'):el.classList.contains('fwt')?el.querySelector('.wceN'):el;if(lp)lp.classList.toggle('wceLamp',v&&!(el.classList.contains('fwt')&&h.querySelector('.wceGear.wceHot')));
-      if(el.classList.contains('wceGear')){const n=h.querySelector('.wceN');if(n)n.classList.toggle('wceLamp',!v&&h.querySelector('.fwt').classList.contains('wceHot'))}
+      el.classList.toggle('wceHot',v);const lp=el.classList.contains('fwc')?el.querySelector('.wceXi'):el.classList.contains('fwt')?null:el;if(lp)lp.classList.toggle('wceLamp',v);
       try{window.LSP_HOOKS&&LSP_HOOKS.touch(el)}catch(_){}};
     h.addEventListener('pointerover',e=>hot(e,true));h.addEventListener('pointerout',e=>hot(e,false));
     try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wceLamp'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
