@@ -82,8 +82,21 @@ const PCU_GPU_FILE = () => path.join(app.getPath('userData'), 'gpu-renderer.json
 let pcuGpu = 'default';
 try { pcuGpu = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).renderer === 'older' ? 'older' : 'default'; } catch (e) { /* none saved */ }
 if (pcuGpu === 'older') app.commandLine.appendSwitch('disable-features', 'SkiaGraphite');
+/* task MGL (14 Dec, benchmark B1 fix #2): on a Mac with two graphics chips (Ilja's MacBook Pro: Intel HD 630 + Radeon Pro 560) Chromium stays on
+   the built-in chip, which drew 1-14 fps. Electron's force_high_performance_gpu picks the discrete chip; machines with one chip ignore it.
+   View > Graphics Card > Built-in (saves battery) turns it off from the next start (saved as "card":"low" in gpu-renderer.json). */
+let mglCard = 'fast';
+try { mglCard = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')).card === 'low' ? 'low' : 'fast'; } catch (e) { /* none saved */ }
+app.commandLine.appendSwitch(mglCard === 'low' ? 'force_low_power_gpu' : 'force_high_performance_gpu');
+function mglCardSet(mode) {
+  let o = {}; try { o = JSON.parse(fs.readFileSync(PCU_GPU_FILE(), 'utf8')) || {}; } catch (e) { o = {}; }
+  o.card = mode;
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify(o)); } catch (e) { return; }
+  const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Restart now', 'Later'], defaultId: 0, message: 'Graphics card: ' + (mode === 'low' ? 'the built-in one (saves battery)' : 'the fast one (discrete, when the Mac has two)'), detail: 'It is used from the next start.' });
+  if (r === 0) { app.relaunch(); app.quit(); }
+}
 function pcuGpuSet(mode) {
-  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify({ renderer: mode })); } catch (e) { return; }
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(PCU_GPU_FILE(), JSON.stringify({ renderer: mode, card: mglCard })); } catch (e) { return; }
   const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Restart now', 'Later'], defaultId: 0, message: 'Graphics renderer: ' + (mode === 'older' ? 'the older one (Ganesh)' : 'the default one (Graphite)'), detail: 'It is used from the next start.' });
   if (r === 0) { app.relaunch(); app.quit(); }
 }
@@ -570,6 +583,9 @@ function buildMenu() {
         { label: 'Graphics Renderer', submenu: [   // task PCU 11: a test switch, used from the next start
           { label: 'Default (Graphite)', type: 'radio', checked: pcuGpu !== 'older', click: () => pcuGpuSet('default') },
           { label: 'Older (Ganesh)', type: 'radio', checked: pcuGpu === 'older', click: () => pcuGpuSet('older') }] },
+        { label: 'Graphics Card', submenu: [   // task MGL: Macs with two chips; used from the next start
+          { label: 'Fast (discrete, when there are two)', type: 'radio', checked: mglCard !== 'low', click: () => mglCardSet('fast') },
+          { label: 'Built-in (saves battery)', type: 'radio', checked: mglCard === 'low', click: () => mglCardSet('low') }] },
         { type: 'separator' },
         { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
         { type: 'separator' },
