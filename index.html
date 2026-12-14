@@ -2261,7 +2261,7 @@ body #bCap.ls .cpd{animation:none}
 #fxglass.gs4{left:var(--gs4i,10px)!important;right:var(--gs4i,10px)!important;border-radius:var(--gs4r,12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.05)}
 /* the device row scrolls inside the rounded glass and is cut at its ends: no device slides over the corners */
 #fx:not(.popped):not(.prdev)>#fxin{margin:0 var(--gs4i,10px) var(--gs4g,4px);border-radius:var(--gs4r,12px)}
-#tr{margin-left:var(--gs4i,10px);margin-right:var(--gs4i,10px);border-radius:var(--gs4r,12px);border-bottom-color:transparent!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.05)}
+#tr{margin-left:var(--gs4i,10px);margin-right:var(--gs4i,10px);border-radius:var(--gs4r,12px);border-bottom-color:transparent!important;border-top-color:transparent!important;box-shadow:none;outline:1px solid rgba(255,255,255,.09);outline-offset:-1px}/* PR MIO: one even ring (was a 1px top border + a 1px top highlight + a side ring: thick on top, thin below) */
 /* the engine's canvas lies above the arrangement canvas and its playhead layer, under the track header column (z-index 2) and the docked panels:
    its faces cover what is under the glass, so the arrangement is no longer cut out (a clip with rounded holes would be masked on every frame) */
 body.gle #glassCv{z-index:1}
@@ -9229,7 +9229,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.385',BUILD='14 December 2026';
+const VERSION='1.386',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -15954,6 +15954,11 @@ function stfBuild(){const sec=document.querySelector('#setBody section[data-page
   {const e=g('trEditBtn'),rs=g('trReset'),au=g('trAuto'),old=box(e);if(e){const c=row(stSvg('<rect x="2.5" y="7" width="19" height="10" rx="2.5"/><path d="M6 10v4l3-2z" fill="currentColor"/><rect x="11" y="10.2" width="3.6" height="3.6" rx=".6"/><circle cx="18" cy="12" r="1.6"/>'),'Transport bar','The bar with play, stop, tempo and the position');
     e.textContent='Edit…';e.classList.remove('pri');e.title='Edit the transport bar: opens the real transport bar in edit mode. Drag modules left and right, make them compact or hide them, and add gaps, dividers and extra modules.';c.append(e);if(rs){rs.title='Put the transport bar back to how it came';c.append(rs)}
     if(au){const l=short(au,'Shrink on small screens','Shrink the modules of the transport bar automatically when the screen is small');if(l){l.style.margin='';c.append(l)}}if(old&&old!==lay&&!old.querySelector('input,select'))old.remove()}}
+  /* PR MIO: MIDI In / Out display, next to the transport bar row (it is the first thing hidden on small screens) */
+  {const c=row(stSvg('<path d="M2 12h5M17 12h5M7 8v8M17 8v8"/>'),'MIDI In / Out','The last note a MIDI device sent and the last note played live, in the transport bar');
+    const l=document.createElement('label');l.className='chk stfc';l.title='Show the MIDI In / Out display in the transport bar. On small screens it is the first thing to disappear.';l.innerHTML='<input type="checkbox" id="mioShow"> Show in transport bar';const cb=l.firstChild;cb.checked=UI.lgmio!==false;
+    cb.onchange=()=>{UI.lgmio=cb.checked?undefined:false;saveUI();if(!cb.checked){if(LGM.el){LGM.el.remove();LGM.el=null}}else lgmMount();trFitSoon()};
+    const bt=document.createElement('button');bt.type='button';bt.className='mini';bt.textContent='MIDI settings…';bt.title='Open the MIDI In / Out settings: devices, controllers and what they do';bt.onclick=()=>{try{openSettings('midi')}catch(e){}};c.append(l,bt)}
   /* track controls: the editor from the Controls button above the tracks */
   {const e=g('hczSetB'),rs=g('hczSetR'),old=box(e);if(e){const c=row(stSvg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6.5 5v14"/><path d="M9.5 9.5h6M9.5 14h3"/><circle cx="17" cy="14" r="1.6"/>'),'Track controls','The buttons and sliders on every track');
     e.textContent='Customise…';e.classList.remove('pri');e.title='Customise track controls: choose which buttons and sliders every track shows and in what order, the icon size, the pan style and the size of Mute and Solo. Also under the Controls button above the tracks, or right-click a track.';{const pv=document.createElement('div');pv.className='hczprev';pv.setAttribute('aria-hidden','true');pv.title='How every track looks now';c.append(pv)}c.append(e);if(rs){rs.title='Put the track controls back to how they came';c.append(rs)}if(old&&old!==lay&&!old.querySelector('input,select'))old.remove()}}
@@ -47747,7 +47752,7 @@ function lgqZ(c){const tg=lgqTarget(c);let e=LGQ.m.get(c.id);if(e&&tg===1&&ad&&a
 const LGM={el:null,i:null,o:null,ti:0,to:0,N:['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']};
 function lgmName(p){p=Math.round(p);return LGM.N[((p%12)+12)%12]+Math.floor(p/12)}/* same names as the piano roll (internal pitch = MIDI note - 24, MIDI 60 = C3) */
 function lgmMount(){if(LGM.el||UI.lgmio===false)return;const a=document.getElementById('posTime'),box=a&&a.closest('.lcd');if(!box)return;
-  if(!document.getElementById('lgmcss')){const st=document.createElement('style');st.id='lgmcss';st.textContent=`#lgmio{order:85;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:1px;box-sizing:border-box;width:150px;min-width:0;max-width:none;height:28px;padding:0 8px;overflow:hidden;cursor:default}
+  if(!document.getElementById('lgmcss')){const st=document.createElement('style');st.id='lgmcss';st.textContent=`#lgmio{order:85;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:1px;box-sizing:border-box;width:150px;min-width:0;max-width:none;height:28px;padding:0 8px;overflow:hidden;cursor:pointer}
 #tr #lgmio{gap:0!important;padding:0 8px!important;height:28px!important;justify-content:center}
 #tr #lgmio,#tr #lgmio .r{font:500 9px/12px "JetBrains Mono",ui-monospace,Menlo,monospace;letter-spacing:.02em}
 #lgmio .r{display:flex;flex:none;gap:6px;white-space:nowrap;height:12px;min-height:12px;overflow:hidden;opacity:.42;transition:opacity .25s}#lgmio .r.on{opacity:1;transition:none}#lgmio .k{flex:none;width:22px;opacity:.6}#lgmio .v{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -47756,9 +47761,10 @@ function lgmMount(){if(LGM.el||UI.lgmio===false)return;const a=document.getEleme
 #tr.trs2 #lgmio{width:96px;padding:0 6px!important}#tr.trs2 #lgmio .k{width:8px;font-size:0}#tr.trs2 #lgmio .k::first-letter{font-size:9px}#tr.trs2 #lgmio .r{gap:4px}
 #tr.trs3 #lgmio{display:none}
 body.fxmin #lgmio{display:none}`;document.head.appendChild(st)}
-  const d=document.createElement('div');d.className='lcd';d.id='lgmio';d.title='MIDI In / Out: the last note a MIDI device sent, and the last note played live on a track. Right-click to hide.';
+  const d=document.createElement('div');d.className='lcd';d.id='lgmio';d.title='MIDI In / Out: the last note a MIDI device sent, and the last note played live on a track. Click to open the MIDI settings. Right-click to hide.';
   d.innerHTML='<div class="r" id="lgmI"><span class="k">IN</span><span class="v">No in</span></div><div class="r" id="lgmO"><span class="k">OUT</span><span class="v">No out</span></div>';
   d.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(e.clientX,e.clientY,[{label:'Hide MIDI In / Out',act:()=>{UI.lgmio=false;saveUI();d.remove();LGM.el=null;toast('MIDI In / Out hidden. Command palette: "MIDI In / Out" brings it back.')}}])});
+  d.addEventListener('click',()=>{try{openSettings('midi')}catch(e){}});d.style.cursor='pointer';
   box.after(d);LGM.el=d;LGM.i=d.querySelector('#lgmI');LGM.o=d.querySelector('#lgmO')}
 function lgmSet(row,txt,tk){if(!row)return;const v=row.lastChild;if(v.textContent!==txt)v.textContent=txt;row.classList.add('on');clearTimeout(LGM[tk]);LGM[tk]=setTimeout(()=>row.classList.remove('on'),1500)}
 {const _m=ctlMsg;ctlMsg=function(d,data){const r=_m.apply(this,arguments);try{if(LGM.i&&data&&(data[0]&0xf0)===0x90&&data[2]>0)lgmSet(LGM.i,lgmName(data[1]-24)+' · '+data[2]+' '+String(d&&d.name||'MIDI').replace(/\s*(MIDI|Port \d+|User Port|Live Port)\s*/gi,' ').trim(),'ti')}catch(e){}return r}}
@@ -51527,9 +51533,9 @@ setInterval(()=>{for(const e of document.querySelectorAll('#tr .trx-tod b')){con
 function trOrder(){const ids=[...TRM.map(m=>m[0]),...(UI.trX||[]).map(x=>x.id)],o=(UI.trOrder||[]).filter(i=>ids.includes(i));for(const i of ids)if(!o.includes(i))o.push(i);return o}
 function trApply(auto){const tr=$('#tr'),mods=trMods(),ord=trOrder(),cp=UI.trCompact||{},hid=UI.trHide||{};mods.forEach(m=>{const ix=ord.indexOf(m.id)*10;m.els.forEach((e,j)=>{e.style.order=ix+j;e.dataset.tm=m.id;e.classList.toggle('tmc',!!cp[m.id]||(auto&&auto.has(m.id)));e.classList.toggle('tmh',!!hid[m.id])})});if(auto===undefined)trFit()}
 function trFit(){const tr=$('#tr');if(!tr)return;const lv=['trs1','trs2','trs3','trs4','trs5'];if(UI.trAuto===false){for(const c of lv)tr.classList.remove(c);return}
-  /* task TRF (Ilja, 12 Dec): the steps run in this order until everything fits: @1 Push and Chords as icons, then the modules one by one (.tmc, as before), then @2 the MIDI In / Out box in short form, @3 without it, @4 tighter gaps, @5 without the clock (the bar position stays). A button that appears (Push, Chords) calls trFitSoon; no observer. Runs on resize and when a button appears, never per frame. */
+  /* task TRF (Ilja, 12 Dec): the steps run in this order until everything fits: @1 Push and Chords as icons, then the modules one by one (.tmc, as before), (PR MIO: the MIDI In / Out box goes FIRST: @2 short form, @3 without it, then @1 and the modules) @4 tighter gaps, @5 without the clock (the bar position stays). A button that appears (Push, Chords) calls trFitSoon; no observer. Runs on resize and when a button appears, never per frame. */
   {const g=$('#p1pG'),m=$('#tr>.mgrp:not(#p1pG)');if(g&&m)g.style.order=(+m.style.order||0)-1}/* the Push group sits just before the Mixer group */
-  const mods=trMods(),cp=UI.trCompact||{},prio=['@1','cpu','mix','time','click','tempo','bars','loc','play','@2','@3','@4','@5'];const set=new Set();
+  const mods=trMods(),cp=UI.trCompact||{},prio=['@2','@3','@1','cpu','mix','time','click','tempo','bars','loc','play','@4','@5'];const set=new Set();
   const apply=()=>{mods.forEach(m=>m.els.forEach(e=>e.classList.toggle('tmc',!!cp[m.id]||set.has(m.id))));lv.forEach((c,i)=>tr.classList.toggle(c,set.has('@'+(i+1))))};apply();
   for(const id of prio){if(tr.scrollWidth<=tr.clientWidth+1)break;set.add(id);apply()}trFit.cur=set}
 {const st=document.createElement('style');st.textContent='#tr.trs1 #p1pG button>span{display:none}#tr.trs1 #p1pG button{padding:0 7px!important;gap:0}#tr.trs1 #p1pB{gap:0}#tr.trs4{gap:4px}#tr.trs4>.sp{flex-basis:0}#tr.trs5>.lcd.mdclk{display:none!important}';document.head.appendChild(st)}
