@@ -5794,7 +5794,8 @@ function start(){play.past=!!(S.loop&&pos>=loopB()-1e-6&&S.loopRange);play.wrapp
   {const tq=performance.now();tick();/* how long the first round took decides how much head start the next Play gets, so the first notes are never late */PLEAD.s=clamp((performance.now()-tq)/1000*1.3+.03,.05,.4)}play.timer=setInterval(tick,25);sclk('go');URS.n=0;URS.last=urNow();$('#bPlay').classList.add('on');$('#bStop').classList.remove('cur')}
 function stop(){if(!play.on)return;LIVEN.length=0;setTimeout(awStop,0);if(REC.on)recStop();clearInterval(play.timer);sclk('stop');setTimeout(autoBufCheck,0);play.on=false;for(const v of VOICES){try{v.stop()}catch(e){}}VOICES.clear();GJ.clear();{/* only the notes of the playback that just stopped are cleared away 0.4 s later. Before v0.184 this cleared everything, also the first notes of a playback started again within that time (a jump of the playhead is a stop and a start) */const old=NGC;NGC=[];setTimeout(()=>{for(const x of old)for(const n of x.L){try{n.disconnect()}catch(e){}}},400)}for(const I of INST.values()){try{I.out.disconnect()}catch(e){}}INST.clear();$('#bPlay').classList.remove('on');$('#bStop').classList.add('cur');dirty=true}
 function toggle(){if(play.on){pos=Math.max(0,curDisp());stop()}else start()}
-function panic(){if(!ctx||!master)return;const now=ctx.currentTime;master.gain.cancelScheduledValues(now);master.gain.setTargetAtTime(0,now,.006);
+function panic(){/* task VKS (Ilja 14 Dec): Stop again also ends 421Thalamus's sound at once (notes, held keys, pedal, tails); before, panic only reached the web engine */try{const A=typeof nbApi==='function'&&nbApi();if(A&&A.cmd&&typeof NBE==='object'&&NBE.on)A.cmd('stop',{hush:true}).catch(()=>{})}catch(e){}
+  if(!ctx||!master)return;const now=ctx.currentTime;master.gain.cancelScheduledValues(now);master.gain.setTargetAtTime(0,now,.006);
   for(const v of VOICES){try{v.stop()}catch(e){}}VOICES.clear();
   setTimeout(()=>{for(const N of NODES.values()){for(const k of['in','vol','pan'])try{N[k].disconnect()}catch(e){}for(const x of N.fxm.values()){try{x.out.disconnect()}catch(e){}try{x.in&&x.in.disconnect()}catch(e){}}}NODES.clear();syncGraph();master.gain.cancelScheduledValues(ctx.currentTime);master.gain.setTargetAtTime(masterGain(),ctx.currentTime,.01);renderFx();renderMixer()},50)}
 
@@ -9236,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.457',BUILD='14 December 2026';
+const VERSION='1.458',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -11382,7 +11383,7 @@ $('#mBtn').addEventListener('wheel',e=>{e.preventDefault();S.master=SPEC_MASTER.
 document.addEventListener('pointerdown',e=>{if(!mPop.hidden&&!mPop.contains(e.target)&&!e.target.closest('#mBtn'))mPop.hidden=true},true);
 $('#bPlay').onclick=toggle;$('#bPlay').addEventListener('contextmenu',e=>{e.preventDefault();const s=UI.flashSrc==='kick'?'kick':'beat',set=v=>()=>{UI.flashSrc=v;saveUI()};openMenu(e.clientX,e.clientY,[{head:'Play button flash'},{label:'Every beat',check:s==='beat',dot:'#3ecf8e',act:set('beat')},{label:'Kick drum only',check:s==='kick',dot:'#3ecf8e',act:set('kick')}])});
 $('#bRec').onclick=()=>{REC.on?(recStop(),stop()):recStart()};
-let STOPT=0;$('#bStop').onclick=()=>{const now=performance.now(),fast=now-STOPT<320;STOPT=now;if(play.on){pos=Math.max(0,curDisp());stop()}else if(fast){pos=0;V.x=Math.min(V.x,0);dirty=true;toast('Back to the start.')}else{panic();$('#bStop').classList.remove('cur')}dirty=true};
+let STOPT=0;$('#bStop').onclick=()=>{const now=performance.now(),fast=now-STOPT<320;STOPT=now;if(play.on){pos=Math.max(0,curDisp());stop()}else{panic();$('#bStop').classList.remove('cur');if(fast){pos=0;V.x=Math.min(V.x,0);toast('Back to the start.')}}dirty=true};   /* task VKS: every Stop while stopped ends all sound (a quick double press also goes back to the start); before, a quick second press only moved the playhead */
 $('#bHome').onclick=()=>{pos=0;V.x=0;if(play.on){stop();start()}dirty=true};
 $('#bLoop').onclick=()=>{S.loop=!S.loop;syncTransportUI();changed(false)};
 $('#bClick').onclick=()=>{S.click=!S.click;syncTransportUI();changed(false)};
