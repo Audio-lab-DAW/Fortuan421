@@ -66,6 +66,8 @@ ${W}>.fwh .wceS>span,${W}>.fwh .wceS>.cr{display:none!important}
 ${W}>.fwh .wceS svg{width:14px!important;height:14px!important}
 html body #mixWin.wceOn .mx.master{padding-top:35px!important}
 ${W} [data-wcerow]{padding-right:calc(var(--wceTW,150px) + 8px)!important;box-sizing:border-box!important;min-height:24px}
+${W} .wtur[data-wcerow]{flex-wrap:wrap;height:auto;row-gap:4px}
+html body #vizWin.wceOn .vzh>b,html body #vizWin.wceOn .vzx,html body #vizWin.wceOn .vzdock{display:none!important}
 ${W} :is(.nhst,.ngst){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${B}>.fwh>.wceRim{display:none}
 ${W}>.fwh>.wceRim{display:block;position:absolute;inset:0;border-radius:inherit;pointer-events:none}
@@ -78,7 +80,7 @@ ${W}.wcePinned>.fwh:hover~.wceDot{opacity:0;transition-delay:0s}
 body.fxmin ${B}.wceOn>.fwh,body.fxmin ${B} .wceDot,body.fxmin ${B} .wceGear svg{transition:none}`;document.head.appendChild(st)}
 /* the window's top-row buttons (the .fwx group): the Mixer names its own; any other window takes each button's title */
 function wceBtns(w){const c=WCE.win[w.id]||{};if(w.id==='mixWin')return WCE.ids.map(id=>({key:id,el:w.querySelector('#'+id),name:WCE.names[id]})).filter(b=>b.el);
-  return [...w.querySelectorAll(':scope>.fwh .fwx>*')].map((el,i)=>{const key=el.id||'b'+i;return {key,el,name:(c.names&&c.names[key])||((el.title||el.getAttribute('aria-label')||el.textContent||'Button').split(/[:.(]/)[0].trim())}})}
+  return [...w.querySelectorAll(':scope>.fwh .fwx>*')].map((el,i)=>{const key=el.dataset.wcek||el.id||'b'+i;return {key,el,name:(c.names&&c.names[key])||((el.title||el.getAttribute('aria-label')||el.textContent||'Button').split(/[:.(]/)[0].trim())}})}
 function wceStarred(w,key){const s=(UI.wceStar||{})[w.id]||{},c=WCE.win[w.id]||{};return key in s?!!s[key]:!!(c.keep&&c.keep.includes(key))}
 function wceStars(w){for(const b of wceBtns(w))b.el.classList.toggle('wceS',wceStarred(w,b.key))}
 function wceSetPin(w,on){w.classList.toggle('wcePinned',!!on);UI.wcePin=UI.wcePin||{};UI.wcePin[w.id]=!!on;saveUI();try{window.LSP_HOOKS&&LSP_HOOKS.touch(w)}catch(_){}}
@@ -90,6 +92,9 @@ function wceApply(w){if(!w||!WCE.win[w.id])return;wceCss();const on=wceOn(),c=WC
     const n=document.createElement('span');n.className='wceN';n.textContent=c.name||k.textContent.split('·')[0].trim();t0.appendChild(n)}
   if(t0&&c.settings&&!t0.querySelector('.wceGear')){const b=document.createElement('span');b.setAttribute('role','button');b.tabIndex=0;b.className='wceGear';b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();c.settings(w)}};const lb=c.gearTip||((c.name||'Window')+' settings');b.title=lb;b.setAttribute('aria-label',lb);b.innerHTML=WCE.gear;
     t0.appendChild(b);b.addEventListener('pointerdown',e=>{e.stopPropagation()});b.onclick=e=>{e.stopPropagation();if(!WCE.wasOpen)c.settings(w);WCE.wasOpen=false;if(e.detail)b.blur()}}
+  /* WCE 2: tab buttons for a window's own buttons (c.tab: [key, glyph, the button's text]); each presses that button inside the window */
+  const fx=h.querySelector('.fwx');if(fx&&c.tab)for(const [k,g,tx] of c.tab)if(!fx.querySelector('[data-wcek="'+k+'"]')){const b=document.createElement('button');b.dataset.wcek=k;b.textContent=g;b.title=tx;b.setAttribute('aria-label',tx);
+    b.onclick=e=>{e.stopPropagation();const el=[...w.querySelectorAll(':scope>.fwb button')].find(q=>q.offsetWidth&&q.textContent.trim().startsWith(tx));if(el)el.click()};fx.appendChild(b)}
   const xc=h.querySelector('.fwc');if(xc&&!xc.querySelector('.wceXi')){const i=document.createElement('i');i.className='wceXi';xc.appendChild(i)}
   if(!WCE.cap){WCE.cap=1;window.addEventListener('pointerdown',e=>{const g=e.target&&e.target.closest&&e.target.closest('#mixWin .wceGear');if(g){const p=document.getElementById('mxsPop');WCE.wasOpen=!!p&&!p.hidden}},true)}
   if(!h.querySelector(':scope>.wceRim')){const r=document.createElement('i');r.className='wceRim';h.appendChild(r)}
@@ -125,7 +130,7 @@ function wceMenu(w,x,y){const c=WCE.win[w.id]||{},full=((w.querySelector(':scope
   /* acts: buttons inside the window that the menu can press too (found by their text when the menu opens) */
   for(const a of c.acts||[]){const el=[...w.querySelectorAll(':scope>.fwb button')].find(e=>e.offsetWidth&&e.textContent.trim().startsWith(a));if(el)own.push({label:el.textContent.trim(),check:el.classList.contains('on')||undefined,act:()=>el.click()})}
   /* a top-row button the window's own rows do not cover yet: one plain row that presses it */
-  if(w.id!=='mixWin')for(const b of bs)if(!c.covers||!c.covers.includes(b.key))own.push({label:b.name,check:b.el.classList.contains('on')||undefined,act:()=>b.el.click()});
+  if(w.id!=='mixWin')for(const b of bs)if(!b.el.dataset.wcek&&(!c.covers||!c.covers.includes(b.key)))own.push({label:b.name,check:b.el.classList.contains('on')||undefined,act:()=>b.el.click()});
   if(own.length){if(items.length>1)items.push('-');items.push(...own)}
   if(bs.length)items.push('-',{label:'Keep on the tab',sub:'a small button beside the name',kids:bs.map(star)});
   items.push('-',{label:'Pin',sub:'the tab tucks away until you point at the corner',sw:1,check:w.classList.contains('wcePinned'),act:()=>wceSetPin(w,!w.classList.contains('wcePinned'))},
@@ -135,9 +140,17 @@ WCE.win.mixWin={name:'Mixer',settings:wceSettings,gearTip:'Mixer settings',setSu
 /* WCE 2 stage 1: the simple tool windows (fit study F1: the first row keeps clear of the tab) */
 Object.assign(WCE.win,{
   cmbWin:{name:'Chord memory',row:'.cmbTop'},fhWin:{name:'Headroom',row:'.fht'},ftcoWin:{name:'Send & notes',row:'.ftc1'},ft27Win:{name:'VCA faders',row:'.ft27>.r1'},
-  ftsnWin:{name:'Snapshots',row:'.ftsn1'},niMap:{name:'Frequency map',row:'.nimt'},niMono:{name:'Mono loss',row:'.nmt',acts:['Hear in mono','Measure again']},
-  niJour:{name:'Level journey',row:'.njt',acts:['Measure again']},niHp:{name:'High-pass hints',row:'.nht',acts:['Measure again']},niGain:{name:'Gain staging',row:'.ngt',acts:['Measure again']},
-  xtWs:{name:'Workshop',row:'.xttabs'},bncWin:{name:'Bounce'},audWin:{name:'Audio devices',keep:['b0']},asmLib:{name:'Load shape'}});
+  ftsnWin:{name:'Snapshots',row:'.ftsn1'},niMap:{name:'Frequency map',row:'.nimt'},niMono:{name:'Mono loss',row:'.nmt',acts:['Hear in mono','Measure again'],tab:[['again','↻','Measure again']]},
+  niJour:{name:'Level journey',row:'.njt',acts:['Measure again'],tab:[['again','↻','Measure again']]},niHp:{name:'High-pass hints',row:'.nht',acts:['Measure again'],tab:[['again','↻','Measure again']]},niGain:{name:'Gain staging',row:'.ngt',acts:['Measure again'],tab:[['again','↻','Measure again']]},
+  xtWs:{name:'Workshop',row:'.xttabs'},bncWin:{name:'Bounce'},audWin:{name:'Audio devices',keep:['b0']},asmLib:{name:'Shapes',row:'.asmlt'}});
+/* WCE 2 phase 2: the rest of the tool windows, each tailored */
+Object.assign(WCE.win,{
+  ftphWin:{name:'Phrases',row:'.ftp1',acts:['Mark intro and outro']},
+  wtuWin:{name:'Wavetable',row:'.wtur',acts:['Import audio','Copy current table','Use on this device']},
+  gridWin:{name:'Grid',row:'.gbar',acts:['＋ Module','Fit'],tab:[['fit','⤢','Fit']],keep:['fit']},
+  vnWin:{name:'Venom'},cdmWin:{name:'Strip silence'},
+  /* the floating Visualizer: its own name and ✕ go (the tab has them); where it sits moves into the menu */
+  vizWin:{name:'Visualizer',row:'.vzh',menu:w=>{const d=UI.vizDock||'bottom';return [{label:'Where it sits',sub:{top:'Top',bottom:'Bottom',left:'Left',right:'Right',float:'Window'}[d]||'',kids:[['top','Top'],['bottom','Bottom'],['left','Left'],['right','Right'],['float','Window']].map(([k,l])=>({label:l,check:d===k,act:()=>{UI.vizDock=k;saveUI();vizApply()}}))}]}}});
 {const _o=openMixer;openMixer=function(){const r=_o.apply(this,arguments);try{wceMix()}catch(e){console.warn('task WCE 1',e)}return r}}
 /* WCE 2: one wrap of fwin; the opener fills its window first, the tab follows in the same task (before the window is painted) */
 {const _f=fwin;fwin=function(id){const w=_f.apply(this,arguments);if(WCE.win[id])queueMicrotask(()=>{try{wceApply(w)}catch(e){console.warn('task WCE 2',e)}});return w}}
