@@ -7066,6 +7066,13 @@ const mpsKnob=()=>{const g=typeof AQO==='object'&&AQO?AQO.g:-1e9;return performa
 {const _s=mapSchedule;mapSchedule=function(ms){if(mpsKnob()){const k=performance.now()-AQO.g;ms=Math.max(ms||150,MPS.rest+50-k)}return _s.call(this,ms)}}
 {const _s=mapSchedule;mapSchedule=function(ms){if(play.on&&UI.pcvMap!==false)ms=Math.max(ms||150,2500);return _s.call(this,ms)}}/* task PCV 7 */ /* while playing, wait for edits to settle before the offline map render */
 /* ===== end of task MPS ===== */
+/* ===== task HVO (14 Dec 2026, bench B1 Heavy: the loudness map's offline renders took 41-44 % of a core while the song played):
+   the map is measured only while stopped. Playing, it shows the instant estimate from the notes (mapEstimate, as before) and the lane reads
+   'updating'; a measurement running at Play stops after its current piece. After Stop the lane's own check (mpqState, every 2 s while it
+   is drawn) finds the pieces that changed and measures them. UI.hvoMap=false: the old pacing while playing. ===== */
+const HVO={mapSkips:0,mapStops:0};
+{const _a=mapAnalyze;mapAnalyze=function(){if(play.on&&UI.hvoMap!==false&&!MPQ.run){HVO.mapSkips++;return Promise.resolve()}return _a.apply(this,arguments)}}
+/* ===== end of task HVO (map) ===== */
 /* how far back to start rendering a piece so notes that are still ringing at its start are heard (pads, held bass) */
 function mapPre(b){let pre=MAPPRE;for(const t of S.tracks){if(!t.inst)continue;for(const c of t.clips){if(c.mute||!c.notes||c.start>=b||c.start+c.len<=b)continue;for(const n of c.notes){if(n.m||n.s<c.off)continue;const nb=c.start+n.s-c.off;if(nb<b&&nb+n.l>b)pre=Math.max(pre,b-nb+.25)}}}return Math.min(32,pre)}
 const mapSigs=()=>{const m=new Map(),mod=new Set();/* a parameter that a modulator (or a modulated macro) keeps moving is not an edit: leave it out, or the map would be re-measured for ever */
@@ -7091,7 +7098,7 @@ function mapLU(D){/* momentary loudness: the mean over a 400 ms window, counting
 async function mapAnalyze(){const end=mapSongEnd();if(!end||!S.tracks.length)return;if(MPQ.run){MAP.again=1;return}MPQ.run=1;dirty=true;const bpm=S.bpm,N=Math.ceil(end*4);
   if(!MAP.d||MAP.d.N!==N||MAP.d.bpm!==bpm)MAP.d=mapGrow(MAP.d,N,end,bpm);
   const D=MAP.d,nch=Math.ceil(end/MAPCH),sr=11025,spq=sr*60/bpm/4,k1=1-Math.exp(-6.2832*200/sr),k2=1-Math.exp(-6.2832*2000/sr),bad=new Set();let back=0;
-  try{for(;;){if(!AOS.fg){back=1;MAP.again=1;break}if(S.bpm!==bpm||MAP.d!==D||IBCTX||mapSongEnd()!==end){MAP.again=1;break}
+  try{for(;;){if(!AOS.fg){back=1;MAP.again=1;break}if(play.on&&UI.hvoMap!==false){back=1;HVO.mapStops++;break}/* task HVO: never while playing; mpqState measures again after Stop */if(S.bpm!==bpm||MAP.d!==D||IBCTX||mapSongEnd()!==end){MAP.again=1;break}
       if(MAP.et||!MAP.A||MAP.A.length!==N){clearTimeout(MAP.et);MAP.et=0;try{mapEstimate()}catch(e){}if(MAP.d!==D){MAP.again=1;break}}
       /* the next piece: out of date and nearest to where you listen (ahead of the playhead first) or look */
       const H=mpqHashes(D),cur=play.on?curDisp()/MAPCH:(V.x+arrW/V.ppb/2)/MAPCH;let ci=-1,bd=1e9,todo=0;for(let c=0;c<nch;c++){if(D.h[c]===H[c])continue;todo++;if(bad.has(c))continue;const m=c+.5-cur,d=play.on&&m<-.5?-m+nch:Math.abs(m);if(d<bd){bd=d;ci=c}}
@@ -9222,7 +9229,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.380',BUILD='14 December 2026';
+const VERSION='1.381',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -9243,9 +9250,9 @@ const CPU={hist:new Float32Array(120),i:0,ui:0,aud:null,late:0,lateT:-9,drop:0,d
 /* real audio load, measured on the audio thread by the master meter (see Met.load). k = device buffer in 128-sample blocks. */
 function cpuLoad(a,p){CPU.ldT=performance.now();if(!(a>=0)){CPU.aud=null;CPU.pk=null;return}CPU.aud=a;CPU.pk=Math.max(p,(CPU.pk||0)*.9);CPU.pkMax=Math.max(CPU.pkMax||0,p);if(p>=.98){CPU.over=(CPU.over||0)+1}}
 setInterval(()=>{try{if(!ctx||!LM.w||!LM.w.node||CPU.rc)return;const k=(ctx.baseLatency||0)*ctx.sampleRate/(ctx.renderQuantumSize||128);if(performance.now()-(CPU.ldT||0)>4000&&CPU.aud!=null&&!(k>=1.5)){CPU.aud=null;CPU.pk=null}if(k!==CPU.k||LM.w.node!==CPU.kn){CPU.k=k;CPU.kn=LM.w.node;LM.w.node.port.postMessage({c:'load',k})}}catch(e){}},1500);
-function cpuInit(){if(!ctx||CPU.ref)return;CPU.ref={a:ctx.currentTime,p:performance.now()};try{if(ctx.renderCapacity&&!CPU.rc){CPU.rc=ctx.renderCapacity;CPU.rc.addEventListener('update',e=>{CPU.aud=e.averageLoad;if(e.underrunRatio>0){CPU.drop++;CPU.dropT=performance.now()}});CPU.rc.start({updateInterval:.5})}}catch(e){}}
+function cpuInit(){if(!ctx||CPU.ref)return;CPU.ref={a:ctx.currentTime,p:performance.now()};try{if(ctx.renderCapacity&&!CPU.rc){CPU.rc=ctx.renderCapacity;CPU.rc.addEventListener('update',e=>{CPU.aud=e.averageLoad;if(e.underrunRatio>0&&!(performance.now()<(CPU.hush||0))){CPU.drop++;CPU.dropT=performance.now()}});CPU.rc.start({updateInterval:.5})}}catch(e){}}
 function cpuFrame(work){const now=performance.now();CPU.ui=CPU.ui*.9+Math.min(1,work/16.7)*.1;cpuInit();
-  if(ctx&&CPU.ref&&ctx.state==='running'){const da=ctx.currentTime-CPU.ref.a,dp=(now-CPU.ref.p)/1000;if(dp>.5){if(dp-da>Math.max(.03,(ctx.baseLatency||.01)*2)&&document.visibilityState==='visible'){CPU.drop++;CPU.dropT=now}CPU.ref={a:ctx.currentTime,p:now}}}else if(ctx)CPU.ref={a:ctx.currentTime,p:now};
+  if(ctx&&CPU.ref&&ctx.state==='running'){const da=ctx.currentTime-CPU.ref.a,dp=(now-CPU.ref.p)/1000;if(dp>.5){if(dp-da>Math.max(.03,(ctx.baseLatency||.01)*2)&&document.visibilityState==='visible'&&!(now<(CPU.hush||0))){CPU.drop++;CPU.dropT=now}CPU.ref={a:ctx.currentTime,p:now}}}else if(ctx)CPU.ref={a:ctx.currentTime,p:now};
   if(RB.on){rbTouch(0);const n=performance.now();if(!RB.w0){RB.w0=n;RB.a0=RB.acc}else if(n-RB.w0>400){RB.cpu=Math.min(1,(RB.acc-RB.a0)/((n-RB.w0)*Math.max(1,navigator.hardwareConcurrency||4)));RB.w0=n;RB.a0=RB.acc}}else RB.cpu=0;
   const load=Math.min(1,Math.max(CPU.pk??CPU.aud??0,CPU.ui,RB.cpu,CPU.aud==null?Math.min(1,VOICES.size/1500):0));CPU.i=(CPU.i+1)%120;CPU.hist[CPU.i]=load;dsT2CpuPush(load,now);
   if(now-CPU.last<100)return;CPU.last=now;INC.tick(now,load);/* IN-C */const cv=$('#cpuC');if(!cv)return;{/* it sits inside the glass top bar: an unchanged graph is not redrawn (each redraw makes the bar's glass recalculate) */const pv=Math.round(load*50),bd=!!cpuBad();if(pv===CPU.dv&&bd===CPU.db&&now-(CPU.dt||0)<1000&&!(DST2.n!==DST2.dn&&dsAC3())){const pop=$('#cpuPop');if(pop&&!pop.hidden&&now-(CPU.pf||0)>=500){CPU.pf=now;cpuPopFill()}return}CPU.dv=pv;CPU.db=bd;CPU.dt=now}const bad=cpuBad();if(dsAC3()){dsT2Cpu(cv,bad);INC.tc(cv)/* IN-C: C1 on lane A's line */}else{DST2.k='';const{g,w,h}=fit(cv);INC.btn(g,w,h)/* IN-C: C1, red only above the budget */}
@@ -32008,6 +32015,7 @@ function ltpSound(t0,t1){const L=[];const sr=ctx?ctx.sampleRate:0,rq=ctx?(ctx.re
  L.push('Buffer: '+(bl&&sr?Math.round(bl*sr/1000)+' samples ('+ltpF(bl,1)+' ms)':'–')+' · render blocks '+rq+' samples · look-ahead '+Math.round(laSec()*1000)+' ms · delay compensation '+(UI.pdc===false?'off':ltpF((CPU.pdc||0)*1000,1)+' ms'));
  L.push('Output latency: '+(ol?ltpF(ol,0)+' ms as the browser reports it = the engine buffer '+ltpF(bl,1)+' ms + '+ltpF(Math.max(0,ol-bl),0)+' ms from the system and the device (Core Audio buffers, the device itself; Bluetooth outputs add 150 to 250 ms; some browsers report a rough value here)':'not reported')+' · what you hear when you play a key: about '+ltpF(bl+(ol?Math.max(0,ol-bl):0)+laSec()*0,0)+' ms');
  L.push(ltpOutDev());
+ {const hv=typeof hvoWebLine==='function'?hvoWebLine():'';if(hv)L.push(hv)}/* task HVO */
  /* per processor: the sum of whole milliseconds on the audio thread over the window */
  const P=LTP.snd.filter(s=>s.at>=t0&&s.at<=t1+600);if(P.length){const span=(P[P.length-1].at-(P[0].at-500))/1000,ms={},bk={},nm={};for(const s of P)for(const id in s.t){ms[id]=(ms[id]||0)+s.t[id];bk[id]=(bk[id]||0)+s.b[id];nm[id]=s.n[id]}
   const M=ltpMapIds(),ids=Object.keys(ms),tot=ids.reduce((a,i)=>a+ms[i],0);L.push('Audio thread per processor ('+ids.length+' live worklet processors, '+span.toFixed(1)+' s, all together '+ltpF(tot/span/10,1)+' % of real time; timed in whole ms, so small ones read 0):');
@@ -52027,6 +52035,14 @@ PWZ.tm=setInterval(pwcTick,250);
 {const _ps=pwStat;pwStat=function(){const r=_ps.apply(this,arguments);try{r.resting=PWZ.on;r.rests=PWZ.n;r.restMs=Math.round(PWZ.ms+(PWZ.on?performance.now()-PWZ.since:0));r.wakes=Object.assign({},PWZ.wakes);r.keepsRunning=PWZ.on?'':pwcWhy();if(PWZ.c)r.ctx=Object.getOwnPropertyDescriptor(BaseAudioContext.prototype,'state').get.call(PWZ.c)}catch(e){}return r};PW_HOOKS.stat=pwStat}
 PW_HOOKS.resting=()=>PWZ.on;PW_HOOKS.wake=pwWake;
 /* ---- end task PW 2c ---- */
+/* ---- task HVO (14 Dec 2026, bench B1: one dropout at every Stop): waking the rested web engine resumes its suspended AudioContext; the
+   first callbacks after a resume start late, and the dropout watch (cpuFrame's clock check, renderCapacity's underruns) counted that as a
+   dropout. The web engine was silent (421Thalamus plays the song), so nothing was heard: the watch now skips the 1.5 s after a wake
+   (CPU.hush). UI.hvoHush=false: as before. The performance report gets a line on the web engine's rests and what woke it. ---- */
+{const _w=pwWake;pwWake=function(why){const was=PWZ.on;const r=_w.apply(this,arguments);if(was&&UI.hvoHush!==false)CPU.hush=performance.now()+1500;return r}}
+function hvoWebLine(){try{if(typeof pwOn!=='function'||!pwOn())return'';const p=pwStat(),w=p.wakes||{},k=Object.keys(w).sort((a,b)=>w[b]-w[a]);
+  return'Web engine beside 421Thalamus: '+(p.resting?'resting':'running'+(p.keepsRunning?' (kept awake by: '+p.keepsRunning+')':''))+' now · '+(p.rests||0)+' rests, '+((p.restMs||0)/1000).toFixed(1)+' s rested since start · woken by '+(k.length?k.map(x=>x+' '+w[x]).join(', '):'nothing')+' · '+(p.restingTracks||0)+' tracks resting'}catch(e){return''}}
+/* ---- end task HVO (web engine) ---- */
 /* ---- v0.735 (task PW 4b): automation that 421Brain plays costs the page nothing but the knobs moving. Before: every 33 ms
    paApply moved each automated value, then repainted EVERY control of the page (paintAll(document): 140 controls, about
    145 ms of main thread a second in Fractals, headless) and called changed(false): a web graph sync, the arrangement's
