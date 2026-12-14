@@ -57877,14 +57877,15 @@ function pcaPaint(root){root=root||document;let off=false;try{off=UI.pcaPaint===
 try{window.PCA_HOOKS={stat:()=>({painted:PCA.n,seen:PCA.seen})}}catch(e){}
 /* ===== end of task PCA ===== */
 /* ===== task VE3 (the value engine, docs/perf/value-engine-design.md; Ilja, 14 Dec 2026): the page's door to 421Thalamus' parameter table
-   (alengine 1.42). Values by handle, fire and forget, no answer. OFF by default: UI.vePv=true switches it on; nothing calls it until task VE4.
+   (alengine 1.42). Values by handle, fire and forget, no answer. ON by default (Ilja, 14 Dec: fully integrated, no lingering off switches); UI.vePv=false is the
+   emergency way back to 'params'. Task VE4 is its first caller.
    VE_HOOKS.pv: can() the shell has the channel and the engine's status has "pv"; on() can() and the switch; map(gen,list) the handle table
    ('pmap', answered: the handles it could not resolve); send(gen,e) values [h,base,raw,...] (raw null = through the handle's scale map);
    hold(gen,h,on) the hand took or let go; stat() the page's counts beside the engine's (the cross-check: page.vals equals engine.values, and
    engine.stale, unknown, bad and slow stay 0); the same numbers are in veStat().ve3 (task VE0's counters). ===== */
 const VEPV={maps:0,msgs:0,vals:0,holds:0,refused:0,missing:0};
 function vePvCan(){try{const A=nbApi();return !!(A&&typeof A.pv==='function'&&NBE.on&&NBE.st&&NBE.st.pv)}catch(e){return false}}
-function vePvOn(){let on=false;try{on=UI.vePv===true}catch(e){}return on&&vePvCan()}
+function vePvOn(){let on=true;try{on=UI.vePv!==false}catch(e){}return on&&vePvCan()}
 function vePvSend(gen,e){if(!vePvOn()||!e||!e.length){VEPV.refused++;return false}try{nbApi().pv({gen,e});VEPV.msgs++;VEPV.vals+=Math.floor(e.length/3);return true}catch(er){VEPV.refused++;return false}}
 function vePvHold(gen,h,on){if(!vePvOn()){VEPV.refused++;return false}try{nbApi().pv({gen,h,on:!!on});VEPV.holds++;return true}catch(er){VEPV.refused++;return false}}
 async function vePvMap(gen,list){if(!vePvOn()){VEPV.refused++;return null}try{const r=await nbApi().cmd('pmap',{gen,list:JSON.stringify(list||[])});if(r&&r.ok){VEPV.maps++;VEPV.missing+=(r.missing||[]).length}return r}catch(er){return null}}

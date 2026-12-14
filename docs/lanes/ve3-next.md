@@ -8,7 +8,7 @@ Design: docs/perf/value-engine-design.md (section 4, row VE3). Protocol: docs/na
 - core/device.h Processor::setNum/numIdx/numAt, WorkletShell::callOff; core/graph.h ChainSlot::ramp + Chain::ramped (4 pieces of 32);
   instruments/instrument.h numRef/setRef.
 - Shell: 'al:native-pv' (desktop/native-engine.js), nativeEngine.pv (preload.js), 'pmap' in COMMANDS.
-- Page: block 'task VE3' (tools/edits/ve3/ve3_edit.py), VE_HOOKS.pv, switch UI.vePv (default off), counters VE_HOOKS.pv.stat().
+- Page: block 'task VE3' (tools/edits/ve3/ve3_edit.py), VE_HOOKS.pv, switch UI.vePv (on by default since Ilja's 14 Dec rule 'fully integrated'; false = emergency fallback to params), counters VE_HOOKS.pv.stat().
 - Checks: tools/native-lab/nb_pv_check.py (in ci_local.sh), native/tests/pv_stress.cpp (target alpvstress; TSan command in nb_pv_check.py).
 
 ## For the next tasks
