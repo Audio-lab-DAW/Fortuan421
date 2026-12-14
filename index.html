@@ -9222,7 +9222,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.377',BUILD='14 December 2026';
+const VERSION='1.378',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -56797,7 +56797,7 @@ addEventListener('resize',()=>{if(MXC.ok)requestAnimationFrame(()=>{try{mxcGeo()
 {const st=document.createElement('style');st.id='mxcCss';st.textContent='.mxcCv{position:absolute;pointer-events:none;z-index:3}#mixWin.mxc .mx canvas.mxv{opacity:0}#mixWin:not(.mxc) .mxcCv{display:none}';document.head.appendChild(st)}
 /* task MXC 2: copy (or clear) one Mixer pan screen on the shared canvas */
 function mxcSse(E,g,clr){if(!MXC.ok||!MXC.g)return;const R=g.R,c=MXC.g,x=Math.round(R.x+(MXC.sl-MXC.ms.scrollLeft)*MXC.ks),y=Math.round(R.y),w=Math.round(R.dw),h=Math.round(R.dh);c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(x,y,w,h);
-  if(!clr){c.imageSmoothingEnabled=true;c.drawImage(E.cv,0,0,SSE.W,SSE.H,x,y,w,h);SSE.n.copy++;
+  if(!clr){c.imageSmoothingEnabled=true;c.drawImage(E.cv,E.ox|0,E.oy|0,SSE.W,SSE.H,x,y,w,h);SSE.n.copy++;
     /* the centre hairline and the pan line, drawn here because the shared canvas lies over the screen's own lines */const q=w/Math.max(1,g.cv.clientWidth||R.w),lw=Math.max(1,Math.round(q)),pn=parseFloat(g.p.style.getPropertyValue('--pn'));
     c.fillStyle='rgba(205,214,235,.3)';c.fillRect(x+Math.round(w/2),y+Math.round(3*q),lw,h-Math.round(6*q));if(isFinite(pn)){c.fillStyle='#eef1f7';c.fillRect(x+Math.round((pn*(w/q-8)+4)*q),y+Math.round(2*q),lw,h-Math.round(4*q))}}c.restore()}
 {const st=document.createElement('style');st.textContent='#mixWin.mxc .mxp canvas.ssec{opacity:0}';document.head.appendChild(st)}
@@ -56977,7 +56977,7 @@ function sseMxCv(p){let cv=p._ssec;if(!cv||!cv.isConnected){cv=document.createEl
 /* the pan line and centre hairline of a Mixer screen (the header's come from task PNS) */
 function sseMxDecor(p){if(p._ssed)return;const n=p.querySelector('.hpn');if(!n)return;p._ssed=1;p.insertAdjacentHTML('beforeend','<i class="pnsC"></i><i class="pnsP"></i>');
   const up=()=>{const x=+n.getAttribute('x2');if(isFinite(x))p.style.setProperty('--pn',(Math.asin(Math.max(-1,Math.min(1,(x-24)/15)))/Math.PI+.5).toFixed(4))};new MutationObserver(up).observe(n,{attributes:true,attributeFilter:['x2']});up()}
-function sseCopy(E,g,W,H){if(g.mxc){mxcSse(E,g,0);return}const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='copy';c.imageSmoothingEnabled=true;c.drawImage(E.cv,0,0,SSE.W,SSE.H,0,0,W,H);c.globalCompositeOperation='source-over';SSE.n.copy++}
+function sseCopy(E,g,W,H){if(g.mxc){mxcSse(E,g,0);return}const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='copy';c.imageSmoothingEnabled=true;c.drawImage(E.cv,E.ox|0,E.oy|0,SSE.W,SSE.H,0,0,W,H);c.globalCompositeOperation='source-over';SSE.n.copy++}
 function sseClear(g){if(g.mxc){mxcSse(null,g,1);return}const c=g.c||(g.c=g.cv.getContext('2d'));c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,g.cv.width,g.cv.height)}
 function sseTick(){try{if(document.hidden)return;
   const nb=typeof nbMLive==='function'&&nbMLive(),web=!!(ctx&&ctx.state==='running'),keys=typeof LIVE==='object'&&LIVE&&LIVE.size>0,go=(play.on||keys||(window.pcuTail&&pcuTail()))&&(web||nb);/* task PCU 23: the run-out after Stop */
@@ -57025,6 +57025,28 @@ s1PanKind=function(){return 'hp'};
 addEventListener('pointerdown',e=>{const p=e.target&&e.target.closest&&e.target.closest('#mixWin .mxp[data-k="hp"]');if(!p)return;p.classList.add('pnsG');const up=()=>{p.classList.remove('pnsG');removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true)};addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)},true);
 try{window.SSE_HOOKS={stat:()=>({tracks:SSE.c.size,on:SSE.on,draw:SSE.n.draw,copy:SSE.n.copy,read:SSE.n.read,last:SSE.t})}}catch(e){}
 /* ===== end of task SSE ===== */
+/* ===== task MGL (14 Dec 2026, benchmark B1 fix #3): the graphics process drew about 40 page canvases a frame (2,077 canvas jobs a second at
+   Normal on the Mac mini). The stereoscope engine alone gave each shown track an offscreen picture (160x40) that was redrawn every frame while
+   playing: one canvas job per track. Now all those pictures are tiles of ONE shared canvas (the atlas), so the engine's drawing is one job a
+   frame whatever the number of tracks; the copies into the header and Mixer screens read their tile. Same pictures, same rate, same look.
+   Tiles are 2 px apart (smoothing never reads a neighbour). Off switch: UI.mglAt=false (back to one canvas per track, from the next track). ===== */
+const MGLA={cv:null,x:null,cols:8,rows:0,pw:0,ph:0,n:0};
+function mglAtOn(){try{return UI.mglAt!==false}catch(e){return true}}
+/* make the atlas big enough for tile i (grows by 8 rows; the old tiles are copied over) */
+function mglAtFit(i){const pw=SSE.W+4,ph=SSE.H+4,need=Math.floor(i/MGLA.cols)+1;if(MGLA.cv&&need<=MGLA.rows)return true;
+ const rows=Math.max(8,Math.ceil(need/8)*8);if(rows>64)return false;/* over 512 tracks: the old way */
+ const cv=document.createElement('canvas');cv.width=MGLA.cols*pw;cv.height=rows*ph;const x=cv.getContext('2d');if(!x)return false;
+ if(MGLA.cv){x.drawImage(MGLA.cv,0,0);for(const E of SSE.c.values())if(E.ma){E.cv=cv;E.x=x}}
+ MGLA.cv=cv;MGLA.x=x;MGLA.rows=rows;MGLA.pw=pw;MGLA.ph=ph;return true}
+{const _o=sseOff;sseOff=function(id){let E=SSE.c.get(id);if(E||!mglAtOn())return _o.apply(this,arguments);
+ const used=new Set();for(const e of SSE.c.values())if(e.ma)used.add(e.ti);let i=0;while(used.has(i))i++;
+ if(!mglAtFit(i))return _o.apply(this,arguments);
+ const ox=(i%MGLA.cols)*MGLA.pw+2,oy=Math.floor(i/MGLA.cols)*MGLA.ph+2;MGLA.x.setTransform(1,0,0,1,0,0);MGLA.x.clearRect(ox-2,oy-2,MGLA.pw,MGLA.ph);
+ E={cv:MGLA.cv,x:MGLA.x,pk:0,q:9,live:false,ma:1,ti:i,ox,oy};SSE.c.set(id,E);MGLA.n=SSE.c.size;return E}}
+/* a tile is drawn with the atlas moved to it: the picture's own code draws at 0,0 to W,H as before */
+{const _d=sseDraw;sseDraw=function(E){if(!E||!E.ma)return _d.apply(this,arguments);const x=E.x;x.setTransform(1,0,0,1,E.ox,E.oy);try{return _d.apply(this,arguments)}finally{x.setTransform(1,0,0,1,0,0)}}}
+try{window.MGL_HOOKS={atlas:()=>({on:mglAtOn(),tiles:[...SSE.c.values()].filter(E=>E.ma).length,w:MGLA.cv?MGLA.cv.width:0,h:MGLA.cv?MGLA.cv.height:0})}}catch(e){}
+/* ===== end of task MGL ===== */
 /* ===== task SSE 2 (11 Dec 2026): work the single stereoscope made useless, switched off. Under the screens three older loops still ran and
    read every track's sound again: the header "stereo field fan" (a live fix of 6 Dec: every 80 ms, s1Field + s1Bal + w9PanDraw per header,
    and it could show the old fan behind the screen), the Mixer's live balance dot per channel (s1MixTick: s1Bal every second frame) and the
