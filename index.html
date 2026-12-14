@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.396',BUILD='14 December 2026';
+const VERSION='1.397',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -43466,7 +43466,7 @@ const pmxMix=()=>{const w=document.getElementById('mixWin');return!!(w&&w.isConn
 const pmxUse=()=>UI.p1mx!==false;
 const pmxOn=d=>!!(d&&d.p1&&d.p1.pmxA);
 const pmxDevs=()=>[...CTL.devs.values()].filter(d=>d.prof&&d.prof.id==='push1'&&d.p1&&!ctlOff(d));
-function pmxWant(d){const st=d.p1;return pmxUse()&&pmxMix()&&!st.pmxOut&&!st.scales&&!st.br&&!ctlOff(d)}
+function pmxWant(d){const st=d.p1;return pmxUse()&&pmxMix()&&st.pmxIn&&!st.pmxOut&&!st.scales&&!st.br&&!ctlOff(d)}
 /* while in mixer mode, the pads, the right-hand meters and the two button columns are this block's: other layers' writes to them are held back */
 function pmxBlock(d,a){if(PMX.raw||(typeof P1W!=='undefined'&&P1W.own)||!d.p1||!d.p1.pmxA||!a||a.length<3)return false;const c=a[0]&0xF0;
   if((c===0x90||c===0x80)&&a[1]>=36&&a[1]<=99)return true;return c===0xB0&&PMX.OWN.has(a[1])}
@@ -43481,7 +43481,7 @@ function pmxPk(an){if(!an||!an.getFloatTimeDomainData)return 0;const n=an.fftSiz
   try{an.getFloatTimeDomainData(b)}catch(e){return 0}let m=0;for(let i=0;i<n;i++){const v=b[i]<0?-b[i]:b[i];if(v>m)m=v}return m}
 const pmxDb=x=>x>1e-6?20*Math.log10(x):-90;
 /* enter / leave, the Mixer's box and button, the timer */
-function pmxSync(){pmxWatch();const mo=pmxMix();if(mo&&!PMX.mo)for(const d of pmxDevs())d.p1.pmxOut=false;if(mo!==PMX.mo&&PMX.ready)pmxCue(mo);PMX.mo=mo;PMX.ready=1;let any=false;
+function pmxSync(){pmxWatch();const mo=pmxMix();if(mo&&!PMX.mo)for(const d of pmxDevs())d.p1.pmxOut=false;if(!mo)for(const d of pmxDevs())d.p1.pmxIn=false;/* task PMX7: only Volume (or the Push button in the Mixer) puts the Push into mixer mode, never just opening the Mixer */if(mo!==PMX.mo&&PMX.ready&&pmxDevs().some(d=>d.p1.pmxA||d.p1.pmxIn))pmxCue(mo);PMX.mo=mo;PMX.ready=1;let any=false;
   for(const d of pmxDevs()){const st=d.p1,want=pmxWant(d),b=p1b(d);
     if(want&&!st.pmxA){st.pmxA=1;st.pmxEm=b.em;if(b.em==='dev')b.em='vol';pmxHook(d);PMX.n++;p1Paint(d)}
     else if(!want&&st.pmxA)pmxLeave(d);
@@ -43495,7 +43495,7 @@ function pmxUi(any){const w=document.getElementById('mixWin');if(!w)return;const
   if(!bt){bt=document.createElement('button');bt.id='p1mxB';bt.className='mvi mvspo p1mxb';bt.type='button';
     bt.title='Push mixer mode: while the Mixer is open your Ableton Push shows the track levels on its pads, the master level on the buttons right of the pads, and its knobs move the volumes. Click to turn it off or on.';
     bt.setAttribute('aria-label','Push mixer mode');bt.innerHTML=(typeof KBP!=='undefined'&&KBP.ICON?KBP.ICON:'')+'<span>Push</span>';
-    bt.onclick=e=>{e.stopPropagation();UI.p1mx=!pmxUse();saveUI();if(UI.p1mx)for(const d of pmxDevs())d.p1.pmxOut=false;pmxSync()};
+    bt.onclick=e=>{e.stopPropagation();UI.p1mx=!pmxUse();saveUI();if(UI.p1mx)for(const d of pmxDevs()){d.p1.pmxOut=false;d.p1.pmxIn=true}pmxSync()};
     bt.addEventListener('pointerdown',e=>e.stopPropagation());h.insertBefore(bt,h.firstChild)}
   const has=pmxDevs().length>0;if(bt.hidden===has)bt.hidden=!has;bt.classList.toggle('on',pmxUse());bt.setAttribute('aria-pressed',pmxUse()?'true':'false');
   if(w.classList.contains('p1mxOn')!==any)w.classList.toggle('p1mxOn',any)}
@@ -43534,7 +43534,7 @@ try{for(const id of CT.keys())pmxWrap(id)}catch(e){}
 /* the Push's messages in mixer mode */
 {const pf=CTL.profs.find(p=>p.id==='push1'),_m=pf.msg,_a=pf.attach,_dt=pf.detach,_y=pf.bye;
   pf.msg=function(d,a){const st=d&&d.p1,s=a[0],c=s&0xf0;if(!st||s>=0xF0||ML.on)return _m.apply(this,arguments);
-    if(!st.pmxA){if(c===0xB0&&a[1]===P1B.CC.vol&&a[2]>0&&st.pmxOut&&pmxMix()&&pmxUse()){st.pmxOut=false;const r=_m.apply(this,arguments);pmxSync();return r}return _m.apply(this,arguments)}
+    if(!st.pmxA){if(c===0xB0&&a[1]===P1B.CC.vol&&a[2]>0&&st.pmxOut&&pmxMix()&&pmxUse()){st.pmxOut=false;st.pmxIn=true;const r=_m.apply(this,arguments);pmxSync();return r}return _m.apply(this,arguments)}
     if((c===0x90||c===0x80)&&a[1]>=36&&a[1]<=99){if(c===0x90&&a[2]>0){const t=p1bRow(d)[(a[1]-36)%8];if(t&&t.id!==selT)selectTrack(t.id)}return}
     if(c===0xA0&&a[1]>=36&&a[1]<=99)return;
     if(c===0xB0){const n=a[1],v=a[2],on=v>0,b=p1b(d);
@@ -43641,20 +43641,20 @@ function pmxClose(){const w=document.getElementById('mixWin'),x=w&&w.querySelect
     const b=p1b(d);if(b.shift&&n===PMX.PAN)return _m.apply(this,arguments);
     if(a[2]===0)return;
     if(n===PMX.VOL){
-      if(!pmxMix()){if(!pmxUse()){UI.p1mx=true;saveUI()}st.pmxOut=false;b.em='vol';openMixer();setTimeout(()=>{try{pmxSync();pmxMode(d,'vol')}catch(e){}},0);return}
-      if(!pmxOn(d)){st.pmxOut=false;if(!pmxUse()){UI.p1mx=true;saveUI()}b.em='vol';pmxSync();pmxMode(d,'vol');return}
+      if(!pmxMix()){if(!pmxUse()){UI.p1mx=true;saveUI()}st.pmxOut=false;st.pmxIn=true;b.em='vol';openMixer();setTimeout(()=>{try{pmxSync();pmxMode(d,'vol')}catch(e){}},0);return}
+      if(!pmxOn(d)){st.pmxOut=false;st.pmxIn=true;if(!pmxUse()){UI.p1mx=true;saveUI()}b.em='vol';pmxSync();pmxMode(d,'vol');return}
       if(b.em!=='vol'){pmxMode(d,'vol');return}
       pmxClose();setTimeout(()=>{try{pmxSync()}catch(e){}},0);return}
     /* Pan & Send */
     if(!pmxMix())return;/* dark and does nothing while the Mixer is closed */
-    if(!pmxOn(d)){st.pmxOut=false;if(!pmxUse()){UI.p1mx=true;saveUI()}pmxSync();pmxMode(d,'pan');return}
+    if(!pmxOn(d)){st.pmxOut=false;st.pmxIn=true;if(!pmxUse()){UI.p1mx=true;saveUI()}pmxSync();pmxMode(d,'pan');return}
     if(b.em!=='pan'&&b.em!=='snd'){pmxMode(d,'pan');return}
     const R=RETN();if(!R.length){pmxMode(d,'pan');return}
     if(b.em==='pan'){b.sret=R[0].id;pmxMode(d,'snd');return}
     const i=R.findIndex(r=>r.id===b.sret);if(i>=0&&i<R.length-1){b.sret=R[i+1].id;pmxMode(d,'snd');return}
     pmxMode(d,'pan')}}
 /* the Mixer opened in the app: volume mode first */
-{const _o=pmxSync;pmxSync=function(){const was=PMX.mo;const r=_o.apply(this,arguments);try{if(PMX.mo&&!was)for(const d of pmxDevs()){const b=p1b(d);if(b.em==='pan'||b.em==='snd'){b.em='vol';b.sret=null}}}catch(e){}return r}}
+{const _o=pmxSync;pmxSync=function(){const was=PMX.mo;const r=_o.apply(this,arguments);try{if(PMX.mo&&!was)for(const d of pmxDevs()){const b=p1b(d);if(d.p1.pmxA&&(b.em==='pan'||b.em==='snd')){b.em='vol';b.sret=null}}}catch(e){}return r}}
 /* PMX5 (Ilja, 10 Dec 23:48): with the Mixer closed Volume must not pulse: the mapping's own "on" for Volume / Pan & Send only counts while the Mixer
    mode is active (then the glow above drives them); otherwise both stay steady (Pan & Send dark) */
 {const _on=P1M.on;P1M.on=function(d,c,a){if((a==='m_volume'||a==='m_pan')&&!pmxOn(d))return false;return _on.apply(this,arguments)}}
