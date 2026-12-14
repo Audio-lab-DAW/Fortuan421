@@ -2,7 +2,7 @@
 
 Bitcrusher lowers **Bit depth** and **sample rate** to turn clean audio into vintage 12-bit sampler crunch, 8-bit chiptune grit, metallic aliasing, robotic voices, or aggressive hi-tech wavefolded shred. It pairs the crusher with clock **Jitter**, triangular **Dither**, **Anti-alias** and **Output LP** tone filters, input **Drive**, four **Quantiser** modes, and a parallel **Mix** control. It runs with zero latency in both 421Thalamus and the web engine and sits in **Tone & colour** in the Effects browser (and **Colour & distortion** in the track Add Effect menu).
 
-*(Want warm analogue/tape saturation, multi-band distortion, or clean harmonic drive without digital stair-stepping? Use [Saturate](saturate.md). Want precision peak shaving for loudness? Use [Clipper](clipper.md). Want rhythmic step-locked stutter and crush patterns? Use Step FX or [Multi Shaper](multi-shaper.md).)*
+*(Want warm analogue/tape saturation, multi-band distortion, or clean harmonic drive without digital stair-stepping? Use [Saturate](saturate.md). Want precision peak shaving for loudness? Use [Clipper](clipper.md). Want rhythmic step-locked stutter and crush patterns? Use [Step FX](step-fx.md) or [Multi Shaper](multi-shaper.md).)*
 
 (Source of every name, range, and default below: the Bitcrusher panel, presets, display, and `al-crush` worklet in `index.html`, and the native engine in `native/engine/core/dev_crush.h`. The recipes are starting points to tune by ear.)
 
