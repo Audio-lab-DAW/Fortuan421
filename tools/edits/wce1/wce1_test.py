@@ -19,7 +19,7 @@ with sync_playwright() as p:
     pg.evaluate("()=>document.querySelectorAll('body *').forEach(e=>{if(/change it under Performance/.test(e.textContent)&&e.textContent.length<300&&!e.closest('#mixWin'))e.style.display='none'})")
     box=lambda: pg.evaluate("()=>{const w=document.getElementById('mixWin');w.style.zIndex=99990;const r=w.getBoundingClientRect(),h=w.querySelector(':scope>.fwh').getBoundingClientRect();return {w:[r.left,r.top,r.right,r.bottom],h:[h.left,h.top,h.width,h.height]}}")
     q=box();print('tab',q)
-    assert q['h'][3]<=23.5 and q['h'][1]>=q['w'][1]-1, 'tab is a notch inside the corner'
+    assert q['h'][3]<=28.5 and q['h'][1]>=q['w'][1]-1, 'tab is a notch inside the corner'
     shot=lambda n,hh=260: pg.screenshot(path=O+n,clip={'x':q['w'][2]-560,'y':q['w'][1]-20,'width':566,'height':hh})
     shot('1-mixer-tab.png')
     # WCE 1c: name, gear dot and X centred in their wells (ink measured in a 4x shot)
@@ -38,9 +38,12 @@ with sync_playwright() as p:
     off={'name':round(nm[0]-wc(rs['t'])[0],2),'gear':round(ge[0]-wc(rs['t'])[0],2),'gear x in its box':round(ge[1]-wc(rs['g'])[1],2),'X':round(xx[0]-wc(rs['x'])[0],2),'X x':round(xx[1]-wc(rs['x'])[1],2),'X well w/h':[rs['x'][2],rs['x'][3]]}
     print('centring (px off centre)',off);assert all(abs(v)<=0.6 for kk,v in off.items() if kk!='X well w/h') and rs['x'][2]==rs['x'][3]
     # hover lights the button (class for the light engine) and the gear opens the settings under itself
-    g=pg.locator('#mixWin .wceGear');g.hover();pg.wait_for_timeout(500);shot('1b-gear-hover.png',120)
+    g=pg.locator('#mixWin .wceGear');g.hover();pg.wait_for_timeout(900);shot('1b-gear-hover.png',120)
+    pg.screenshot(path=O+'1b-gear-zoom.png',clip={'x':H[0],'y':H[1],'width':H[2],'height':H[3]})
     assert pg.evaluate("document.querySelector('#mixWin .wceGear').classList.contains('wceHot')")
-    pg.locator('#mixWin>.fwh .fwc').hover();pg.wait_for_timeout(500);shot('1c-x-hover.png',120)
+    pg.locator('#mixWin>.fwh .fwc').hover();pg.wait_for_timeout(900);shot('1c-x-hover.png',120)
+    pg.screenshot(path=O+'1c-x-zoom.png',clip={'x':H[0],'y':H[1],'width':H[2],'height':H[3]})
+    lamps=pg.evaluate("()=>document.querySelectorAll('#mixWin>.fwh .lspH,#mixWin>.fwh i[class^=lsp],#mixWin .lspH').length");print('light pieces in the tab',lamps)
     assert pg.evaluate("!document.querySelector('#mixWin .wceGear').classList.contains('wceHot')&&document.querySelector('#mixWin>.fwh .fwc').classList.contains('wceHot')")
     g.click();pg.wait_for_timeout(400);pp=pg.evaluate("()=>{const p=document.getElementById('mxsPop'),g=document.querySelector('#mixWin .wceGear').getBoundingClientRect();if(!p||p.hidden)return null;const r=p.getBoundingClientRect();return [r.top-g.bottom,r.right-g.right]}");print('settings under gear',pp)
     assert pp and 0<pp[0]<20;shot('1d-settings.png',300)

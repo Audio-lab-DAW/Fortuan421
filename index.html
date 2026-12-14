@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.473',BUILD='14 December 2026';
+const VERSION='1.474',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -74642,35 +74642,39 @@ const WCE={ids:['p1mxB','mxVw','mxDev','mxCmp','mxCab','mxSetB'],
 function wceOn(){return UI.wceX!==false}
 function wceCss(){if(document.getElementById('wceCss'))return;const st=document.createElement('style');st.id='wceCss';st.textContent=`
 html body #mixWin.wceOn{border-top-right-radius:12px!important}
-html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:23px!important;min-height:0!important;max-width:none!important;padding:0 4px 0 4px!important;gap:4px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;
-  border-radius:0 12px 0 10px!important;border:1px solid rgba(255,255,255,.24)!important;background:rgb(14,15,20)!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
+html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:28px!important;min-height:0!important;max-width:none!important;padding:0 5px!important;gap:5px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;
+  border-radius:0 12px 0 12px!important;border:1px solid rgba(255,255,255,.24)!important;background:rgb(14,15,20)!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 html body #mixWin.wceOn>.fwh::before,html body #mixWin.wceOn>.fwh::after{display:none!important}
 html body #mixWin.wceOn>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
 html body #mixWin.wceOn>.fwh .fwx>:not(.wceS),html body #mixWin.wceOn>.fwh #p1mxB:not(.wceS),html body #mixWin>.fwh .wcePin{display:none!important}
-html body #mixWin.wceOn>.fwh .fwt,html body #mixWin.wceOn>.fwh .fwc{box-sizing:border-box;height:16px!important;min-height:0!important;border-radius:4px;margin:0!important;flex:none;
-  background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.4) 6px)!important;border:1px solid!important;border-color:rgba(0,0,0,.8) rgba(0,0,0,.5) rgba(255,255,255,.12) rgba(0,0,0,.5)!important;transition:background-color .12s,color .12s}
-html body #mixWin.wceOn>.fwh .fwt{display:flex!important;align-items:center;gap:6px;padding:0 2px 0 7px!important;font:600 9px/1 Inter,system-ui,sans-serif!important;letter-spacing:.1em;text-transform:uppercase;color:#b9bdc9;white-space:nowrap;cursor:inherit}
+html body #mixWin.wceOn>.fwh .fwt,html body #mixWin.wceOn>.fwh .fwc{box-sizing:border-box;height:20px!important;min-height:0!important;border-radius:5px;margin:0!important;flex:none;
+  background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.4) 7px)!important;border:1px solid!important;border-color:rgba(0,0,0,.8) rgba(0,0,0,.5) rgba(255,255,255,.12) rgba(0,0,0,.5)!important;transition:border-color .12s,color .12s}
+html body #mixWin.wceOn>.fwh .fwt{display:flex!important;align-items:center;gap:7px;padding:0 3px 0 9px!important;font:600 11px/1 Inter,system-ui,sans-serif!important;letter-spacing:.1em;text-transform:uppercase;color:#b9bdc9;white-space:nowrap;cursor:inherit}
 #mixWin .wceN{display:block;text-box:trim-both cap alphabetic;pointer-events:none}
-html body #mixWin.wceOn>.fwh .fwc{display:grid!important;place-items:center!important;place-content:center!important;width:16px!important;min-width:0!important;max-width:16px!important;padding:0!important;font-size:0!important;line-height:0!important;color:#aeb3c1;cursor:pointer}
-html body #mixWin.wceOn>.fwh .fwc::before{content:'';display:block;margin:0!important;width:8px;height:8px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 1l6 6M7 1l-6 6' stroke='black' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+html body #mixWin.wceOn>.fwh .fwc{display:grid!important;place-items:center!important;place-content:center!important;width:20px!important;min-width:0!important;max-width:20px!important;padding:0!important;font-size:0!important;line-height:0!important;color:#aeb3c1;cursor:pointer}
+#mixWin>.fwh .wceXi{display:none}
+html body #mixWin.wceOn>.fwh .wceXi{display:block;width:10px;height:10px;pointer-events:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 1l6 6M7 1l-6 6' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
 #mixWin>.fwh .wceGear{display:none}
-html body #mixWin.wceOn>.fwh .wceGear{all:unset;display:grid;place-items:center;width:12px;height:12px;border-radius:3px;color:#8f94a3;cursor:pointer;flex:none;transition:color .12s}
-#mixWin .wceGear svg{width:10px;height:10px;display:block;transition:transform .3s}
-html body #mixWin.wceOn>.fwh .fwc.wceHot{color:#ff6b6b;background-color:rgba(255,90,90,.16)!important}
-html body #mixWin.wceOn>.fwh .wceGear.wceHot{color:#fff;filter:drop-shadow(0 0 2.5px rgba(150,195,255,.9))}
+html body #mixWin.wceOn>.fwh .wceGear{all:unset;display:grid;place-items:center;width:14px;height:14px;border-radius:3px;color:#8f94a3;cursor:pointer;flex:none;transition:color .12s}
+#mixWin .wceGear svg{width:12px;height:12px;display:block;transition:transform .3s}
+html body #mixWin.wceOn>.fwh .fwc.wceHot{color:#ff7a7a}
+html body #mixWin.wceOn>.fwh .wceGear.wceHot{color:#fff}
 html body #mixWin.wceOn>.fwh .wceGear.wceHot svg{transform:rotate(22.5deg)}
-html body #mixWin.wceOn>.fwh .fwt.wceHot{color:#e6e9f2}
+html body #mixWin.wceOn>.fwh .fwt.wceHot{color:#eef1f8}
 html body #mixWin.wceOn>.fwh .fwt.wceHot:has(.wceGear.wceHot){color:#b9bdc9}
-html body #mixWin.wceOn>.fwh .wceS,html body #mixWin.wceOn>.fwh #p1mxB.wceS{display:grid!important;place-items:center;height:16px!important;min-height:0!important;width:auto!important;min-width:16px;padding:0 2px!important;margin:0!important;border:0!important;border-radius:4px;background:transparent!important;color:#8f94a3;order:0}
-html body #mixWin.wceOn>.fwh .wceS.wceHot{color:#fff;filter:drop-shadow(0 0 2.5px rgba(150,195,255,.9))}
+html body #mixWin.wceOn>.fwh .fwc.wceHot{border-color:rgba(255,120,120,.42) rgba(255,120,120,.62) rgba(255,130,130,.85) rgba(255,120,120,.62)!important}
+html body #mixWin.wceOn>.fwh .fwt:has(.wceGear.wceHot){border-color:rgba(160,200,255,.32) rgba(160,200,255,.62) rgba(170,210,255,.8) rgba(160,200,255,.4)!important}
+#mixWin>.fwh .wceLamp{--lspLamp:rgb(160,200,255)}#mixWin>.fwh .wceXi.wceLamp{--lspLamp:rgb(255,110,110)}
+html body #mixWin.wceOn>.fwh .wceS,html body #mixWin.wceOn>.fwh #p1mxB.wceS{display:grid!important;place-items:center;height:20px!important;min-height:0!important;width:auto!important;min-width:20px;padding:0 3px!important;margin:0!important;border:0!important;border-radius:5px;background:transparent!important;color:#8f94a3;order:0}
+html body #mixWin.wceOn>.fwh .wceS.wceHot{color:#fff}
 html body #mixWin.wceOn>.fwh .wceS.on{color:#7fb8ff}
 html body #mixWin.wceOn>.fwh .wceS>span,html body #mixWin.wceOn>.fwh .wceS>.cr{display:none!important}
-html body #mixWin.wceOn>.fwh .wceS svg{width:11px!important;height:11px!important}
-html body #mixWin.wceOn .mx.master{padding-top:28px!important}
+html body #mixWin.wceOn>.fwh .wceS svg{width:13px!important;height:13px!important}
+html body #mixWin.wceOn .mx.master{padding-top:33px!important}
 #mixWin .wceDot{display:none}
 html body #mixWin.wceOn.wcePinned>.fwh{opacity:0}
 html body #mixWin.wceOn.wcePinned>.fwh:hover,html body #mixWin.wceOn.wcePinned>.fwh:focus-within,html body #mixWin.wceOn.wcePinned.mv>.fwh{opacity:1;transition-delay:0s}
-html body #mixWin.wceOn.wcePinned>.wceDot{display:block;position:absolute;right:8px;top:8px;width:5px;height:5px;border-radius:50%;background:#ffb054;pointer-events:none;z-index:8;transition:opacity .12s .3s}
+html body #mixWin.wceOn.wcePinned>.wceDot{display:block;position:absolute;right:9px;top:9px;width:6px;height:6px;border-radius:50%;background:#ffb054;pointer-events:none;z-index:8;transition:opacity .12s .3s}
 html body #mixWin.wceOn.wcePinned>.fwh:hover~.wceDot{opacity:0;transition-delay:0s}
 @media (hover:none){html body #mixWin.wceOn.wcePinned>.fwh{opacity:1}}
 body.fxmin #mixWin.wceOn>.fwh,body.fxmin #mixWin .wceDot,body.fxmin #mixWin .wceGear svg{transition:none}`;document.head.appendChild(st)}
@@ -74682,13 +74686,16 @@ function wceMix(){const w=document.getElementById('mixWin');if(!w)return;wceCss(
   if(t0&&!t0.querySelector('.wceN')){const n=document.createElement('span');n.className='wceN';while(t0.firstChild)n.appendChild(t0.firstChild);t0.appendChild(n)}
   if(t0&&!t0.querySelector('.wceGear')){const b=document.createElement('button');b.type='button';b.className='wceGear';b.title='Mixer settings';b.setAttribute('aria-label','Mixer settings');b.innerHTML=WCE.gear;
     t0.appendChild(b);b.addEventListener('pointerdown',e=>{e.stopPropagation()});b.onclick=e=>{e.stopPropagation();if(!WCE.wasOpen)wceSettings(w);WCE.wasOpen=false;if(e.detail)b.blur()}}
+  const xc=h.querySelector('.fwc');if(xc&&!xc.querySelector('.wceXi')){const i=document.createElement('i');i.className='wceXi';xc.appendChild(i)}
   if(!WCE.cap){WCE.cap=1;window.addEventListener('pointerdown',e=>{const g=e.target&&e.target.closest&&e.target.closest('#mixWin .wceGear');if(g){const p=document.getElementById('mxsPop');WCE.wasOpen=!!p&&!p.hidden}},true)}
   if(!w.querySelector(':scope>.wceDot')){const d=document.createElement('i');d.className='wceDot';w.appendChild(d)}
   if(!h._wce){h._wce=1;h.addEventListener('contextmenu',e=>{if(!wceOn())return;e.preventDefault();e.stopPropagation();wceMenu(w,e.clientX,e.clientY)});
     const hot=(e,v)=>{const el=e.target&&e.target.closest&&e.target.closest('.wceGear,.fwc,.wceS,.fwt');if(!el||!h.contains(el))return;if(v&&e.relatedTarget&&el.contains(e.relatedTarget))return;if(!v&&e.relatedTarget&&el.contains(e.relatedTarget))return;
-      el.classList.toggle('wceHot',v);try{window.LSP_HOOKS&&LSP_HOOKS.touch(el)}catch(_){}};
+      el.classList.toggle('wceHot',v);const lp=el.classList.contains('fwc')?el.querySelector('.wceXi'):el.classList.contains('fwt')?el.querySelector('.wceN'):el;if(lp)lp.classList.toggle('wceLamp',v&&!(el.classList.contains('fwt')&&h.querySelector('.wceGear.wceHot')));
+      if(el.classList.contains('wceGear')){const n=h.querySelector('.wceN');if(n)n.classList.toggle('wceLamp',!v&&h.querySelector('.fwt').classList.contains('wceHot'))}
+      try{window.LSP_HOOKS&&LSP_HOOKS.touch(el)}catch(_){}};
     h.addEventListener('pointerover',e=>hot(e,true));h.addEventListener('pointerout',e=>hot(e,false));
-    try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wceHot:not(.fwt)'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
+    try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wceLamp'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
   const t=t0;if(t)t.title=on?'Drag to move · right-click for the Mixer menu':'';
   wceStars(w);wceSetPin(w,on&&!!(UI.wcePin&&UI.wcePin[w.id]))}
 function wceSettings(w){/* the Mixer settings pop-up, placed under the gear (its own button #mxSetB is hidden in the notch) */const g=w.querySelector(':scope>.fwh .wceGear'),b=document.getElementById('mxSetB');
