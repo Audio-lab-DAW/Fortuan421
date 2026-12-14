@@ -42,7 +42,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (newPage) { await page.evaluate(() => { Document.prototype.hasFocus = function () { return !!window.__foc; }; }); await R("(()=>{aoEval('test');return 1})()"); }
   await sleep(600);
   if (newPage && bridge) { const s = await state(); ok(s.host && s.host.focused === false && s.host.visible === true, 'blur: main.js told the page (focused false, window still visible): ' + JSON.stringify(s.host));
-    const t = await waitLv(2); ok(t != null, 'blur: the page froze ' + (t != null ? (t + 0.6).toFixed(1) : '?') + ' s later'); await sleep(400);
+    /* task BGR (Ilja, 14 Dec): behind another window but still visible = 30 fps, timers and audio run, nothing freezes (UI.bgr=false = the old freeze) */
+    if (await R("typeof bgrOn==='function'&&bgrOn()?1:0")) { await sleep(3000); const b = JSON.parse(await R("JSON.stringify({lv:AOS.lv,on:BGR.on,ctx:ctx?ctx.state:'none'})"));
+      ok(b.lv === 1 && b.on && b.ctx === 'running', 'blur (task BGR): behind but visible = level 1, drawing at 30 fps, audio running, not frozen: ' + JSON.stringify(b)); }
+    else { const t = await waitLv(2); ok(t != null, 'blur: the page froze ' + (t != null ? (t + 0.6).toFixed(1) : '?') + ' s later'); }
+    await sleep(400);
     await sleep(8000); }
   else await sleep(11000);
   const blur = await measure('another app in front (window visible)');

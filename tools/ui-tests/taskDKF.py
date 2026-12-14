@@ -5,7 +5,7 @@
 # full 300-bar clip in the song, the loop still starts, the redraw stays cheap, and UI.dkfX=false brings back the old full-length look.
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
-src=sys.argv[1] if len(sys.argv)>1 else 'index.html';shot=sys.argv[2] if len(sys.argv)>2 else None;site='/tmp/dkf/site';os.makedirs(site,exist_ok=True)
+src=sys.argv[1] if len(sys.argv)>1 else 'index.html';shot=sys.argv[2] if len(sys.argv)>2 and sys.argv[2].lower().endswith('.png') else None;site='/tmp/dkf/site';os.makedirs(site,exist_ok=True)
 s=open(src,encoding='utf-8').read();assert 'window.UPD_HOOKS={' in s
 if 'function dkfLen(' not in s:print('task DKF is not in this index.html yet: nothing to test');sys.exit(0)
 open(site+'/index.html','w',encoding='utf-8').write(s.replace('window.UPD_HOOKS={','window.__E=(c)=>eval(c);window.UPD_HOOKS={',1))

@@ -7261,8 +7261,15 @@ const LOGO={
  grid:['#b583ff','#3a1f7a','<rect x="5" y="9" width="12" height="10" rx="2" stroke-width="2.2"/><rect x="31" y="9" width="12" height="10" rx="2" stroke-width="2.2"/><rect x="18" y="29" width="12" height="10" rx="2" stroke-width="2.2"/><path d="M17 14c8 0 6 20 1 20M31 14c-6 0-4 20-1 20" stroke-width="2"/>','MODULAR'],
  kick:['#ff4d6d','#7a0f2e','<path d="M6 9c2 22 8 28 36 29" stroke-width="3.2"/><circle cx="8" cy="10" r="3" fill="currentColor" stroke="none"/>','THUMP']
 };
-function logoSvg(k,sz){const L=LOGO[k]||['#4c8dff','#b583ff','<circle cx="24" cy="24" r="12" stroke-width="3"/>','SYNTH'];const id='lg'+k+(sz||'');
-  return`<svg class="plogo" viewBox="0 0 48 48" width="${sz||44}" height="${sz||44}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L[0]}"/><stop offset="1" stop-color="${L[1]}"/></linearGradient><radialGradient id="${id}h" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect x="1" y="1" width="46" height="46" rx="11" fill="url(#${id})"/><rect x="1" y="1" width="46" height="46" rx="11" fill="url(#${id}h)"/><rect x="1.5" y="1.5" width="45" height="45" rx="10.5" fill="none" stroke="rgba(255,255,255,.35)"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" color="#fff" style="filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))">${L[2]}</g></svg>`}
+/* RGX (14 Dec): the two gradients of a logo live ONCE per instrument in one shared, never-hidden <svg id="lgDefs"> (not inside each logo):
+   the same logo shown twice (two tracks with one preset in the Mixer, devices, browser) made duplicate ids, and a url(#id) that resolves to a copy
+   inside a hidden panel paints nothing. Gradient units are the bounding box, so one pair serves every size. */
+function logoDefs(k,L){const id='lg'+k;if(typeof document==='undefined'||!document.body)return '';let d=document.getElementById('lgDefs');if(d&&d.firstChild&&d.firstChild.querySelector('#'+CSS.escape(id)))return id;
+  if(d&&!d.firstChild)d.remove(),d=null;if(!d){d=document.createElementNS('http://www.w3.org/2000/svg','svg');d.id='lgDefs';d.setAttribute('aria-hidden','true');d.setAttribute('width','0');d.setAttribute('height','0');d.style.cssText='position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';d.appendChild(document.createElementNS('http://www.w3.org/2000/svg','defs'));document.body.appendChild(d)}
+  d.firstChild.insertAdjacentHTML('beforeend',`<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L[0]}"/><stop offset="1" stop-color="${L[1]}"/></linearGradient><radialGradient id="${id}h" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>`);return id}
+function logoSvg(k,sz){const L=LOGO[k]||['#4c8dff','#b583ff','<circle cx="24" cy="24" r="12" stroke-width="3"/>','SYNTH'];let id=logoDefs(k,L),defs='';
+  if(!id){id='lg'+k+(sz||'');defs=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L[0]}"/><stop offset="1" stop-color="${L[1]}"/></linearGradient><radialGradient id="${id}h" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`}
+  return`<svg class="plogo" viewBox="0 0 48 48" width="${sz||44}" height="${sz||44}" aria-hidden="true">${defs}<rect x="1" y="1" width="46" height="46" rx="11" fill="url(#${id})"/><rect x="1" y="1" width="46" height="46" rx="11" fill="url(#${id}h)"/><rect x="1.5" y="1.5" width="45" height="45" rx="10.5" fill="none" stroke="rgba(255,255,255,.35)"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" color="#fff" style="filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))">${L[2]}</g></svg>`}
 const IBV={held:new Map(),oct:4};
 function ibInst(){if(!ib||!ib.sel||ib.mode==='fx')return null;if(!ib.t||ib.t.inst.preset!==ib.sel)ib.t=ibMkTrack(ib.sel);return ib.t.inst}
 const IBGR=()=>ib&&ib.mode==='fx'?FBG:IBG,ibName=k=>ib.mode==='fx'?FXDEF[k].name:PRESETS[k].name,ibDesc=k=>ib.mode==='fx'?(FXDESC[k]||''):PRESETS[k].desc;
@@ -9228,7 +9235,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.427',BUILD='14 December 2026';
+const VERSION='1.428',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -29344,7 +29351,7 @@ const INL={N:600,M:new Float32Array(600),S:new Float32Array(600),i:0,n:0,ref:nul
   push(m,s){INL.M[INL.i]=m;INL.S[INL.i]=s;INL.i=(INL.i+1)%INL.N;if(INL.n<INL.N)INL.n++},
   at(arr,q,cnt){/* q-th of the newest cnt samples, oldest first */return arr[(INL.i-cnt+q+INL.N*2)%INL.N]},
   draw(g,x,y,w,h,secs,o){const cnt=Math.min(INL.n,Math.round(secs*10)),T=lmTarget()[2];return INS.lhist(g,x,y,w,h,Object.assign({lo:T-24,hi:T+9,target:T,n:cnt,span:secs*10,dt:.1,M:q=>INL.at(INL.M,q,cnt),S:q=>INL.at(INL.S,q,cnt),I:LM.I},o||{}))}};
-setInterval(()=>{try{if(LM.hist!==INL.ref){INL.ref=LM.hist;if(!LM.hist.length){INL.n=0;INL.i=0}}if(!LM.w)return;const act=(typeof play==='object'&&play.on)||(typeof LIVE!=='undefined'&&LIVE.size>0)||LM.S>-69||LM.M>-69;if(act)INL.push(LM.M,LM.S)}catch(e){}},100);
+setInterval(()=>{try{if(LM.hist!==INL.ref){INL.ref=LM.hist;INL.n=0;INL.i=0}/* RGX: a new LM.hist (Reset) always clears, even when a meter reading already landed in it before this 100 ms tick */if(!LM.w)return;const act=(typeof play==='object'&&play.on)||(typeof LIVE!=='undefined'&&LIVE.size>0)||LM.S>-69||LM.M>-69;if(act)INL.push(LM.M,LM.S)}catch(e){}},100);
 /* the pop-up's graph (replaces its own drawing), 10 times a second while open */
 function inlPop(){const cv=document.getElementById('lmC');if(!cv||!cv.offsetParent)return;const{g,w,h}=fit(cv);g.clearRect(0,0,w,h);INL.draw(g,28,6,w-34,h-20,30,{lab:true,fs:7.5,tlab:true,legend:true})}
 setInterval(function inlTick(){/* a screen-only timer like lmPaint's, so the background freeze stops it (AOVIS) */if(!LMP||document.hidden)return;INL.pk=(INL.pk+1)%2;if(INS.lite()&&INL.pk)return;try{inlPop()}catch(e){}},100);
@@ -41704,8 +41711,12 @@ function ctlGuard(d,a){const t=performance.now(),r=d.rate||(d.rate={t:t,n:0,e:0}
   const off=a.length===3&&((a[0]&0xf0)===0x80||((a[0]&0xf0)===0x90&&a[2]===0)||((a[0]&0xf0)===0xE0&&d.prof&&d.prof.id==='mcu')||((a[0]&0xf0)===0xB0&&d.prof&&d.prof.id==='hui'&&(a[1]<8||(a[1]>=0x20&&a[1]<0x28)))),E=CTL.echo,s=off?null:E&&E.get(ctlEK(a)),echo=s!=null&&t-s<=1000;/* never dropped: a note-off (a lost one is a stuck note), and the motor faders of Mackie Control (pitch bend) and HUI (two-byte CCs): a touched fader may send the place it was just sent to */if(echo)r.e++;
   if(r.n>HF1.flood){ctlHalt(d,'flood');return true}
   if(r.e>=HF1.loopN&&r.e>=r.n*.6){ctlHalt(d,'loop');return true}
-  if(echo&&t-s<=HF1.win){CTL.n.echo=(CTL.n.echo||0)+1;return true}
+  if(echo&&(t-s<=HF1.win||ctlLightEcho(d,a))){CTL.n.echo=(CTL.n.echo||0)+1;return true}
   return false}
+/* task RGX (14 Dec): a busy page (a long frame) can read a looped-back light later than 50 ms; the Push 1 then took its own Record, Click and
+   Stop lights (values 1 and 4) for presses. A Push 1 button only ever sends 127 (press) or 0 (release), so a button message with any other
+   value that equals a light sent to it in the last second is always an echo, however late it is read. */
+function ctlLightEcho(d,a){return!!(d&&d.p1&&a.length===3&&(a[0]&0xf0)===0xB0&&a[2]!==0&&a[2]!==127&&typeof P1B==='object'&&Object.values(P1B.CC).includes(a[1]))}
 function ctlHalt(d,why){if(d.halt)return;d.halt=why;CTL.n.halt=(CTL.n.halt||0)+1;try{if(d.prof&&d.prof.detach)d.prof.detach(d)}catch(e){}
   console.warn('AudioLab: controller '+d.name+' stopped ('+why+')');
   toast(why==='loop'?'Fortuan stopped listening to '+d.name+': what it sends there comes straight back (a MIDI loop). Turn it on again in Controllers.':'Fortuan stopped listening to '+d.name+': it sends far too many messages. Turn it on again in Controllers.',{ctl:d.name});
