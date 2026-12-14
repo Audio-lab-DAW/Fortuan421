@@ -20,3 +20,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.441 Mixer button: hover it and the level screen slides up with a snappy bounce to show the icon and MIXER; move away and it bounces back to the levels. It lights up white only when you click it (Mixer open).
 1.443 The assistant's settings sheet: several AIs connected at once with a quick switcher, your own OpenAI-compatible AI, fallback, answer mode and length, card density, targets and privacy.
 1.444 Assistant chat: starts as the console with context cards on top (Song, selected and pinned tracks, loop bars), a command grid button, and a search drawer that fills in commands, tracks and genre values as you type.
+1.445 The assistant reports every action with a card (mix check table, applied changes per track, what it wrote, compare switches), an Amount slider with A/B on the newest edit and next-step chips.
