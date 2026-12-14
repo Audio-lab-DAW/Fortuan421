@@ -73115,7 +73115,7 @@ Object.assign(AMK_HOOKS,{phase:amkPhase,phaseCore:amkPhaseCore,mono:amkMono,mono
    Rules: analysis only on request; a question never edits (AIS.ask); the reference A/B is the panel's loudness-matched flip; no engine
    sound is touched (only Gain, faders, Pro EQ bands, the Stereo Imager, the Limiter gain, clips and clip automation, as the user could).
    CPU: nothing per frame, no timer, no canvas, no light, no observer; the cards are static HTML redrawn with the chat. Off: UI.arfX=false. */
-const ARF={on:typeof UI!=='object'||!UI||UI.arfX!==false,seq:0,want:false,arc:null};
+const ARF={on:typeof UI!=='object'||!UI||UI.arfX!==false,seq:0,drop:false,arc:null};
 const ARF_HOOKS={};
 const arfE=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arfF1=x=>(Math.round(x*10)/10).toFixed(1);
@@ -73292,10 +73292,10 @@ function arfRefSlot(name){const H=FT_HOOKS.reference,L=H.slots();if(!L.length)re
 function arfPick(){try{const inp=document.createElement('input');inp.type='file';inp.accept='audio/*,.wav,.aif,.aiff,.flac,.mp3,.m4a,.ogg';inp.onchange=()=>{const f=inp.files&&inp.files[0];if(f)arfRefFile(f)};inp.click();return true}catch(e){return false}}
 /* a file picked or dropped on the chat: into the Reference tracks list (not switched on), then the comparison as a normal request */
 async function arfRefFile(f){try{ensureCtx();const buf=await ctx.decodeAudioData(await f.arrayBuffer()),s=FT_HOOKS.reference.addBuf(buf,f.name.replace(/\.[^.]+$/,''));if(!s)return null;try{await s.p}catch(e){}
-    const st=FT_HOOKS.reference.state();st.last=st.slots.indexOf(s);ARF.want=false;if(AI.busy){toast('Reference "'+s.name+'" is loaded. Say “match my reference” when the assistant is free.');return s}
+    const st=FT_HOOKS.reference.state();st.last=st.slots.indexOf(s);if(AI.busy){toast('Reference "'+s.name+'" is loaded. Say “match my reference” when the assistant is free.');return s}
     aiSend('Match my mix to the reference "'+s.name+'"');return s}catch(e){toast('Could not read that audio file');return null}}
 async function arfRefRun(o){o=o||{};const H=typeof FT_HOOKS==='object'&&FT_HOOKS.reference;if(!H||!H.bands)return'Reference tracks are not available in this build.';const s=arfRefSlot(o.name);
-  if(!s){ARF.want=true;if(o.pick!==false)arfPick();return'Pick the reference track in the file window, or drop an audio file on this chat. I compare as soon as it is loaded: loudness, tonal balance, stereo width and low end, at equal loudness.'}
+  if(!s){if(o.pick!==false)arfPick();return'Pick the reference track in the file window, or drop an audio file on this chat. I compare as soon as it is loaded: loudness, tonal balance, stereo width and low end, at equal loudness.'}
   if(!S.tracks.some(t=>t.clips.some(c=>!c.mute)))return'There is no mix to compare yet: the song has no clips.';
   const W=AMX_HOOKS.window(16);arfProg('Rendering bars '+AIBAR(W.b0)+' to '+(AIBAR(W.b1)-1)+' of your mix…');const mx=await arfSpec(await renderMix(48000,W.b0,W.b1,0,false,null,false));
   if(mx.lufs<-60||!mx.win)return'The mix is silent in '+W.why+', so there is nothing to compare.';
@@ -73382,7 +73382,7 @@ function arfEnergyItems(D,segs){const I=[],nB=D.nB,P=D.P,add=(lvl,t,fix,ops,why,
   return arfNumber(I)}
 async function arfEnergy(o){o=o||{};const nB=Math.ceil(songEnd()/4-1e-6);if(!S.tracks.some(t=>t.clips.some(c=>!c.mute)))return'There is nothing to map yet: the song has no clips.';
   if(nB<16)return'The song is '+nB+' bars long: that is a loop, not an arrangement yet. Say “arrange my loop” first, then ask for the energy map.';
-  arfProg('Measuring the song…');const D=await arfEnergyData();if(D.err)return D.err;const segs=arfSegs(D),items=arfEnergyItems(D,segs),step=nB>256?4:nB>128?2:1,cols=[];
+  arfProg('Measuring the song…'+(play.on?' (quicker with playback stopped)':''));const D=await arfEnergyData();if(D.err)return D.err;const segs=arfSegs(D),items=arfEnergyItems(D,segs),step=nB>256?4:nB>128?2:1,cols=[];
   for(let b=0;b<nB;b+=step){let e=0,k=0,c=0;for(let i=b;i<Math.min(nB,b+step);i++){e+=D.en[i];k+=D.kick[i];c++}cols.push([Math.round(e/c),k*2>=c?1:0])}
   arfPut({kind:'nrg',items,nB,step,cols,segs:segs.map(s=>({a:s.a,b:s.b,nm:s.nm,en:Math.round(s.en),lu:s.lu,tr:s.tr,cls:s.cls,kick:s.kick?1:0})),partial:D.partial?1:0});
   const hi=segs.filter(s=>s.cls==='hi').length,lo=segs.filter(s=>s.cls==='lo').length;
