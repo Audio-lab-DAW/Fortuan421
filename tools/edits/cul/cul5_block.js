@@ -6,11 +6,12 @@
        silent, no mouse/keys/MIDI, no controller connected, no performance test running), the frame gate (AO.gate) shuts: the page asks the
        browser for no frames, so CPU and GPU go quiet. Timers, audio and the Push keep running. Twice a second the waiting frame callbacks run
        once (AO.pump, no browser frame), so anything finishing in the background (a measurement, a notification) still shows within 0.5 s.
-       Any input, MIDI, redraw request, sound or Play opens the gate on the spot (the next screen refresh draws). UI.culIdle=false = off. */
+       Any input, MIDI, redraw request, sound or Play opens the gate on the spot (the next screen refresh draws).
+       OFF since v1.413 (Ilja, 14 Dec 05:14: keep drawing like other DAWs, no risk for live music): only UI.culIdle=true turns it on. */
 CUL.lv=false;
 function culRate(h,id){if(!CUL.lv||id===selT)return true;const n=performance.now();if(n-(h._culT||0)<31)return false;h._culT=n;return true}
 const CULI={on:false,iv:0,wT:0,n:0,k:0,ms:10000};
-function culIdleOK(now){try{if(UI.culIdle===false||UI.culX===false||document.hidden||AO.gate||AO.lv||AOS.lv)return false;
+function culIdleOK(now){try{if(UI.culIdle!==true||UI.culX===false||document.hidden||AO.gate||AO.lv||AOS.lv)return false;
   if(dirty||play.on||LIVE.size||EXFZ||PXF.mods||SZraf||md||ad||GVX.run)return false;
   if(MPQ.run||MPQ.todo>0||(WARPQ.jobs&&WARPQ.jobs.size)||MAP.et||MAP.tm)return false;/* background measuring or rendering still going: it is driven by frames */const r=CULI.ms;
   if(now-LACT<r||now-LINT<r||now-PXF.wake<r||now-PXF.loud<r||now-CULI.wT<r||now-LWH<r)return false;
