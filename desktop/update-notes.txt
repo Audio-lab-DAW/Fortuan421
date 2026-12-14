@@ -16,3 +16,4 @@ v1.485 Interface size: while you drag the slider, Settings goes see-through (onl
 v1.486 Interface size: the size changes once, when you let go of the slider; while you drag, Settings fades away so only the size row stays.
 1.487 Mixer: output menu full size, Mute/Solo/Record back in place, value box under the faders gone, sends start off, no cable tab with cables off, master starts under the channel names
 v1.488: dial screens get a 2 px glossy wall; light and reflections sit exactly in it (labels top, values bottom)
+v1.489: the Mixer's tab (name, X, right-click menu) now on 13 tool windows: Chord memory, Headroom, Send & notes, VCA faders, Snapshots, Frequency map, Mono loss, Level journey, High-pass hints, Gain staging, Workshop, Bounce, Audio devices
