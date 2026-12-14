@@ -26,12 +26,14 @@ AIS.add({id, title, chips(ctx) -> [text], match(text) -> bool, run(text) -> stri
   their reply and the AI is told to explain each change with its numbers.
 
 **The assistant's ears (AMX, mix analyser).** Nothing can be mixed blind. On request only it renders the song offline with the
-same engine as an export (`renderMix`, one pass per track with `only`, plus the full mix through the master chain), at 24 kHz over a
+same engine as an export (`renderMix`, one pass per track with `only` and WITHOUT the master chain at 24 kHz, plus the mix bus
+and the master at 48 kHz, so peaks and the air band are true; review ASR, docs/assistant/skills-review.md), over a
 window of at most 16 bars (the loop range, else the busiest stretch of the song). Per track it measures:
-- sample peak (dBFS), integrated loudness (LUFS, K-weighted with the app's `kFilter`, gated like BS.1770), crest factor
-  (peak minus RMS, dB),
+- sample peak (dBFS), integrated loudness (LUFS, K-weighted with the app's `kFilter`, gated like BS.1770), the loud momentary
+  loudness (95th percentile of the 400 ms blocks: how loud the part is WHEN it plays, used for balance and lost tracks), crest
+  factor (peak minus RMS, dB),
 - energy in nine bands: sub 20-60, bass 60-120, low-mid 120-250, mud 250-500, boxy 500-1k, presence 1-2.5k, edge 2.5-5k,
-  brilliance 5-10k, air 10-16k (FFT 2048, Hann, averaged power),
+  brilliance 5-10k, air 10-16k (FFT 2048, 4096 above 32 kHz, Hann, averaged power; also the density per Hz of each band and its strongest frequency),
 - the strongest low frequency (for kick and bass fundamentals) and the spectral centroid.
 It keeps the result until the song changes. Cost: nothing per frame, no timer, no canvas; one short render per track on request.
 About 0.3 s per track for 16 bars at 120 BPM on Ilja's Mac mini class machine.
@@ -59,18 +61,23 @@ Checks the assistant runs (with severity):
   but it makes drive and dynamics devices behave differently (yellow).
 - **Low headroom:** mix peak above -3 dBFS (yellow), above -1 dBFS (red).
 - **Hot track:** track peak above -3 dBFS.
-- **Lost track:** more than 25 LU quieter than the loudest track, while playing (probably forgotten or muted by mistake).
+- **Lost track:** its loud momentary level is more than 25 LU under the loudest track's (probably forgotten or muted by mistake).
 - **Rumble:** a non-bass track with more than 15 % of its energy below 60 Hz (needs a low cut).
-- **Squashed:** crest factor under 6 dB on drums or a full mix (over-compressed); under 4 dB anywhere.
+- **Squashed:** peak minus loudness under 6 dB on drums or a snare, under 3.5 dB on a kick; peak to loudness ratio (PLR) of the
+  mix bus under 8 dB before any mastering (the limiter will have nothing left).
 - **Masking:** see section 2.
 
 Fixes:
-- **Gain staging** (`fix gain staging`): one trim offset for every track (Fortuan's per-track Trim, `t.trim` in dB, before the
-  fader), so the mix peaks at -6 dBFS. The fader balance does not change. A track that still peaks above -3 dBFS gets its own trim cut.
+- **Gain staging** (`fix gain staging`): ONE Gain offset on every track (`t.trim` in dB, after the devices, before the fader), also
+  on tracks that rest in the measured window, so the mix peaks at -6 dBFS and the balance cannot change. The offset is limited so the
+  hottest track stays under -3 dBFS; no track gets its own cut (that would change the balance). Groups, returns and the master are
+  not touched, and the reply names level-dependent devices on them (compressor, saturation, limiter) whose drive changes with the offset.
 - **Rough balance** (`balance my mix`, a separate ask, because it changes the balance): faders set so each role sits at a classic
   loudness relative to the kick (or the loudest drum or bass if there is no kick) *(own, from common static-mix practice)*:
   kick 0, snare and clap -2, bass and sub -3, full drum kit 0, lead and vocal -4, chords and keys -7, pluck -7, pad -10, hats -11,
-  perc -12, fx -14 LU. After that, the trim offset again.
+  perc -12, fx -14 LU, measured as loud momentary loudness. With a vocal in a pop, R&B, rock or acoustic song the vocal is the
+  anchor instead (vocal 0, kick -2, snare -2, bass -4, chords -8). A fader move is at most 6 dB per run and moves under 1.5 dB are
+  skipped; capped moves are named. After that, the Gain offset again.
 
 ## 2. EQ carving (masking)
 
@@ -91,17 +98,19 @@ Who keeps the band (priority by role, highest first):
 The moves (Pro EQ on the track that gives way, one per conflict, added to an existing Pro EQ when there is one):
 | Conflict | Move on the lower-priority track | Optional move on the owner |
 |---|---|---|
-| kick vs bass (kick owns) | bell -3 to -5 dB, Q 2, at the kick's fundamental (50-70 Hz) | none; a sidechain duck is the alternative |
+| kick vs bass (kick owns) | bell -2 to -5 dB (deeper the stronger the overlap), Q 2, at the kick's measured fundamental | none; a sidechain duck is the alternative |
 | bass vs kick (bass owns) | bell -3 dB, Q 1.6, at the bass fundamental; keep the kick's 80-120 Hz knock | none |
 | lead/vocal vs chords, pads, keys | bell -2.5 dB, Q 1.2, at the lead's presence peak (1.5-4 kHz) | +1 dB, Q 1 at the same place |
 | mud (chords, pads, keys vs bass) | bell -3 dB, Q 1.4, 250-400 Hz | none |
 | snare vs chords | bell -2 dB, Q 1.4, at the snare body (180-250 Hz) or crack (2-4 kHz) | none |
 | hats vs lead | high shelf -1.5 dB above 8 kHz on the lead | none |
-Rules: a cut is never deeper than -6 dB; a boost never more than +2 dB; boosts are always smaller than the cut that goes with them.
+Rules: a cut is never deeper than -6 dB; a boost never more than +2 dB; boosts are always smaller than the cut that goes with them
+and only happen above 1 kHz. The dip sits at the owner's measured peak frequency in that band, not at the band centre.
 
 Low cuts by role (high-pass, 24 dB/oct; skip if the track's own lowest content is above it) *(iZotope ranges, own picks)*:
 pad 150 Hz, chords and keys 120 Hz, lead 150 Hz, pluck 180 Hz, vocal 100 Hz, hats 350 Hz, perc 200 Hz, snare 80 Hz, fx 150 Hz,
-reverb/delay returns 250 Hz (with a high cut at 10 kHz). Kick, bass and sub get only a 25-30 Hz rumble cut.
+reverb/delay returns 250 Hz (with a high cut at 10 kHz). Kick, bass and sub get only a 12 dB/oct cut one octave under their measured
+fundamental (at most 24 to 28 Hz), so a low 808 keeps its weight.
 
 ## 3. Mastering chain per genre
 
@@ -111,9 +120,9 @@ guide (iZotope, Sage Audio, LANDR).
 
 | Device | Setting | Why |
 |---|---|---|
-| Pro EQ | low cut 28 Hz, 24 dB/oct; low shelf 120 Hz and high shelf 10 kHz from the tonal balance (max +/-2 dB); bell 300 Hz -1 to -2 dB if mud is high | correct, don't redesign |
-| Compressor | ratio 2:1, attack 30 ms, release 150 ms, knee 6 dB, threshold set for 1-2 dB of reduction, makeup equal to that | glue: transients pass, the body is held together |
-| Saturate | drive 8-15 % per band, mix 40 % (EDM, hip-hop, rock, DnB) | density without more limiting |
+| Pro EQ | low cut 24 Hz, 12 dB/oct; low shelf 120 Hz and high shelf 10 kHz from the tonal balance (max +/-2 dB); bell 300 Hz -1 to -2 dB if mud is high | correct, don't redesign |
+| Compressor (the Glue Compressor when that device exists) | ratio 2:1, attack 30 ms, release 150 ms or auto, knee 6 dB, threshold 3 dB under the measured loud level (1 to 2 dB of reduction), output matched by measurement | glue: transients pass, the body is held together |
+| Saturate | drive 4 / 8 / 8 % (low, mid, high) at mix 40 %, turned down until it costs at most about 1 dB of peak to loudness, output matched (EDM, hip-hop, rock, DnB) | density without more limiting |
 | Stereo Imager | low band (below 120 Hz) width 0 % = mono; highs 110 % | bass mono for clubs and vinyl; a little air |
 | Limiter | ceiling -1.0 dBTP (streaming) or -0.3 (club), true peak on, release 120 ms, lookahead 3 ms; input gain set by measurement | reach the loudness target |
 | Meter | target = the chosen LUFS and true peak | the user sees where it landed |
@@ -135,14 +144,18 @@ Loudness targets (integrated LUFS / true peak):
 The assistant asks nothing: it masters to the genre's value and says how much streaming services will turn it down (or masters to -14
 when the user says "for streaming" or "for Spotify").
 
-How it reaches the target: render the loudest 8 bars through the chain, measure integrated LUFS, change the limiter gain by the
-difference, repeat (at most 4 passes) until within 0.5 LU. If more than 8 dB of limiter gain is needed, it adds the Clipper before
-the limiter (ceiling -1.5 dB, up to 3 dB) and says the mix itself is quiet. If the limiter would have to work very hard (crest below 6 dB
-after), it says so.
+How it reaches the target (review ASR): every stage before the limiter is level matched by measurement, so only the limiter makes
+the master louder (the Compressor and Saturate add level by themselves: a default Saturate is +18 LU, which is how the first version
+landed 2 dB over its own target). Then: render the loudest 8 bars through the chain, measure integrated LUFS, change the limiter gain
+by the difference, repeat (at most 5 passes) until within 0.3 LU. The Clipper goes before the limiter only when the peaks would
+otherwise go more than 6 dB into it. The reply says the landed LUFS, how many dB the limiter takes off and the PLR, and warns when
+the limiter works hard. `level match` turns the master's output down to the mix's own loudness for an honest before/after;
+`full loudness` puts it back.
 
 Tonal balance: commercial masters fall about 4.5 dB per octave above 100 Hz on an averaged spectrum (that is why Fortuan's Meter slope
 defaults to 4.5; iZotope Tonal Balance Control, Sonible). Bass-heavy genres (hip-hop, trap, EDM, DnB, dubstep, reggaeton) sit about
-+3 dB above that line below 120 Hz; acoustic and jazz about -2 dB. The analyser compares octave bands of the mix against that line and
++3 dB above that line below 120 Hz; acoustic and jazz about -2 dB. The analyser compares the DENSITY per Hz of each band against
+that line (band sums fall only 1.5 dB per octave; comparing sums to the 4.5 line always read "too much low, too little high") and
 sets the shelves (limit +/-2 dB, half the difference: mastering corrects, it does not redesign).
 
 ## 4. Drum programming
@@ -160,7 +173,7 @@ open hat 46, conga 47, shaker 48, crash 49, cowbell 50, ride 51, toms 41/43/45; 
 | Trance / psytrance | 138-148 | 1 5 9 13 | clap 13 | open 3 7 11 15, closed 16ths | ride 16ths | 50 |
 | Hardstyle | 150-160 | 1 5 9 13 (long) | clap 5 13 | open 3 7 11 15 | | 50 |
 | Trap | 130-150 (half time) | 1, 8, 11 (bar 2: 1 4 11) | clap 9 | closed 8ths with 1/32 rolls at steps 7-8 and 15-16 | open hat 16 | 50 |
-| Drill | 140-145 | 1 4 11 (bar 2: 3 8 11) | snare 9, 16 (bar 2: 9) | triplet-feel hats with rolls | | 50 |
+| Drill | 140-145 | 1 4 11 (bar 2: 3 8 11) | snare 9 (bar 2: 13), the drill signature: beat 3, then beat 4 | hats in threes (1 4 7 9 12 15) with rolls | | 50 |
 | Boom bap | 85-95 | 1 4 11 (bar 2: 1 8 11) | 5 13, ghost 16 | closed 8ths | | 60 |
 | Lo-fi hip-hop | 70-90 | 1 8 11 | 5 13, ghosts 7 15 | closed 8ths soft, open 15 | shaker | 63 |
 | Drum and bass | 170-176 | 1 11 | 5 13, ghosts 8 10 | closed 8ths, ghosts | ride | 52 |

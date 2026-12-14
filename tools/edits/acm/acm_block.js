@@ -9,6 +9,8 @@
    Off: UI.acmX=false (rules, tools and the button stay out after a reload). ACM_HOOKS.info(). */
 const ACM={on:typeof UI!=='object'||!UI||UI.acmX!==false,last:null,key:null,ico:null,q:'',
   PROG:[[1,5,6,4],[1,6,4,5],[6,4,1,5],[1,4,6,5],[1,6,2,5],[4,5,3,6],[1,3,4,5],[2,5,1,6],[1,4,1,5],[6,5,4,5]],
+  /* minor keys (pad 1 = i, 3 = III, 6 = VI, 7 = VII): the progressions minor songs really use, none through the diminished ii (review ASR) */
+  PROGM:[[1,6,3,7],[1,7,6,7],[1,4,6,5],[1,6,7,5],[1,3,7,6],[6,7,1,1],[1,4,7,3],[1,5,6,4],[1,7,6,5],[4,1,5,1]],
   /* style words that are not in a set's own name */
   AL:[['jazz','Jazz ii-V-I'],['soul','Neo-soul'],['neo soul','Neo-soul'],['r&b','R&B slow jam'],['rnb','R&B slow jam'],['hip hop','Boom bap'],['hip-hop','Boom bap'],['hiphop','Boom bap'],
    ['lo-fi','Lofi'],['lo fi','Lofi'],['dnb','Liquid DnB'],['drum and bass','Liquid DnB'],['drum & bass','Liquid DnB'],['house','Deep house'],['techno','Melodic techno'],['edm','Progressive'],
@@ -50,7 +52,7 @@ function acmPads(q){const s=String(q||'');const m=s.match(/(?:^|\s)([1-8](?:\s*[
 function acmChords(o){const L=acmSetsAll();let set=o.set!=null?(typeof o.set==='number'?L.find(x=>x.i===o.set):acmFindSet(o.set)||L.find(x=>acmLow(x.name)===acmLow(o.set))):null;
   if(!set)set=L.find(x=>x.i===cmbCfg().p)||L[0];if(!set)throw new Error('No chord sets found.');const S0=cmbSet(set.i),key=acmSetKey(S0);
   const row=o.rich?8:0,ord=acmScaleOrder(S0);let pads=Array.isArray(o.pads)&&o.pads.length?o.pads.map(x=>Math.max(1,Math.min(8,x|0))):null;
-  if(!pads){if(ord){const P=ACM.PROG.filter(p=>key.minor?p[0]!==2:true);pads=P[((o.seed||1)-1)%P.length]}else pads=[1,2,3,4]}
+  if(!pads){if(ord){const P=key.minor?ACM.PROGM:ACM.PROG;pads=P[((o.seed||1)-1)%P.length]}else pads=[1,2,3,4]}
   let ch=pads.map(p=>S0.ch[row+p-1]||S0.ch[p-1]).filter(Boolean).map(c=>({r:c.r|0,q:c.q,inv:c.inv}));if(!ch.length)throw new Error('That chord set has no chords on those pads.');
   let shift=0;if(o.root!=null){const want=((o.root|0)%12+12)%12,base=o.minor===true&&!key.minor?(want+3)%12:o.minor===false&&key.minor?(want+9)%12:want;shift=((base-key.root)%12+12)%12;if(shift>6)shift-=12}
   if(shift){ch=ch.map(c=>({...c,r:((c.r+shift)%12+12)%12}));key.root=((key.root+shift)%12+12)%12}
@@ -119,8 +121,12 @@ function acmOpenGen(o){o=o||{};const P=acmPrClip();if(!P)throw new Error('Open a
 function acmBars(s){const m=s.match(/(\d+)\s*bars?(?!\s*(?:per|each|a))/);return m?Math.max(1,Math.min(64,+m[1])):null}
 function acmBpc(s){let m=s.match(/(\d+|one|two|four|half)\s*(?:bars?|beats?)?\s*(?:per|each|a)\s*chord/)||s.match(/chords?\s*every\s*(\d+|one|two|four|half)\s*(bars?|beats?)?/);
   if(m){const w={one:1,two:2,four:4,half:.5}[m[1]]??+m[1],beats=/beat/.test(m[0]);return beats?w/4:w}return/\bslow|ballad|ambient|half.?time/.test(s)?2:/\bfast|double/.test(s)?.5:null}
-function acmKeyIn(s){const m=s.match(/\bin\s+([a-g])\s*(#|b|sharp|flat)?\s*(major|minor|maj|min|m)?\b/i);if(!m)return null;const B={c:0,d:2,e:4,f:5,g:7,a:9,b:11}[m[1].toLowerCase()];let r=B+(m[2]==='#'||m[2]==='sharp'?1:m[2]==='b'||m[2]==='flat'?-1:0);
+function acmKeyIn(s){const m=s.match(/\bin\s+(?:the\s+)?(?:key\s+of\s+)?([a-g])\s*(#|b|sharp|flat)?\s*(major|minor|maj|min|m)?(?=$|[\s,.;!?])/i);if(!m)return null;
+  /* "in a jazz style", "in a higher octave": a bare letter only counts as a key at the end or before for/with/and/a number */
+  if(!m[2]&&!m[3]&&!/key\s+of/i.test(m[0])){const rest=s.slice(m.index+m[0].length).trim();if(rest&&!/^(for|with|and|over|on|at|from|[,.;!?]|\d)/i.test(rest))return null}const B={c:0,d:2,e:4,f:5,g:7,a:9,b:11}[m[1].toLowerCase()];let r=B+(m[2]==='#'||m[2]==='sharp'?1:m[2]==='b'||m[2]==='flat'?-1:0);
   return{root:(r+12)%12,minor:m[3]?/^m(in)?$|minor/.test(m[3].toLowerCase()):null}}
+function acmDiatonic(root,minor){const st=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],q=minor?['m','dim','','m','m','','']:['','m','m','','','m','dim'],rn=minor?['i','ii°','III','iv','v','VI','VII']:['I','ii','iii','IV','V','vi','vii°'],L=st.map((x,i)=>rn[i]+' '+acmNN(root+x)+q[i]);
+  return'Chords in '+acmNN(root)+(minor?' minor':' major')+': '+L.join(', ')+'. '+(minor?'Common moves: i VI III VII, i VII VI VII, i iv VI v; the major V ('+acmNN(root+7)+') pulls harder back to '+acmNN(root)+'m.':'Common moves: I V vi IV, I vi IV V, ii V I, vi IV I V.')+' Say “chords in '+acmNN(root)+(minor?' minor':' major')+' for 8 bars” and I write them.'}
 function acmRoleOf(s){if(/\bbass ?line|\bbassline|\bwrite (a |the )?bass\b|\bbass melody/.test(s))return'bassl';if(/\barp(eggio|eggiate|s)?\b/.test(s)&&!/\bchords?\b/.test(s))return'arp';if(/\bhook|\btopline|\bvocal/.test(s))return'hook';if(/\bpluck/.test(s))return'pluck';
   if(/\bmelod|\blead\b|\btune\b|\briff\b|\bcounter/.test(s))return'lead';return null}
 function acmRule(q){if(!ACM.on)return null;const s=acmLow(q).trim(),out=[];if(!s)return null;
@@ -133,6 +139,8 @@ function acmRule(q){if(!ACM.on)return null;const s=acmLow(q).trim(),out=[];if(!s
     return L.kind==='chords'?'Another one. '+acmWriteChords(o):'Another one. '+acmWriteMelody(o)}
   if(/\b(generate|generator|melody builder)\b/.test(s)&&acmPrClip()){const g=acmFindGenre(s,null),R=GNX.ROLES.find(r=>acmWord(s,acmLow(r[1]))||acmWord(s,r[0]))||(acmRoleOf(s)?GNX.ROLES.find(r=>r[0]===acmRoleOf(s)):null);
     return acmOpenGen({genre:g,role:R?R[0]:null,preview:/\b(play|preview|hear|listen)\b/.test(s)})}
+  /* a question changes nothing (review ASR): "what chords go with A minor?" gets the chords of the key in words */
+  if(window.AIS&&AIS.ask&&AIS.ask(s)){const k=acmKeyIn(s.replace(/\b(with|for|of|to)\s+(?=[a-g]\s*(#|b|sharp|flat)?\s*(major|minor|maj|min)\b)/,'in '));if(k&&/\bchords?\b|progression|harmon|\bkey\b|scale/.test(s))return acmDiatonic(k.root,!!k.minor);return null}
   const role0=acmRoleOf(s),overCh=!!role0&&/\b(over|on|to|with|follow\w*|fits?|under)\s+(the|these|this|my|those|our)?\s*(chords?|progression|harmony)\b/.test(s),wantCh=!overCh&&/\bchords?\b|\bprogression|\bharmon/.test(s)&&!/\bchord sets?\b/.test(s)||/\bchord sets?\b/.test(s)&&/\b(write|make|give|add|from)\b/.test(s),role=role0;
   if(!wantCh&&!role)return null;const set=acmFindSet(s),kin=acmKeyIn(s),bars=acmBars(s),genre=acmFindGenre(s,set),seed=1;
   if(wantCh){const o={q:s,set:set?set.i:null,pads:acmPads(s),rich:/\brich|jazz|7th|seventh|9th|lush|fancy|colou?r/.test(s),bars,bars_per_chord:acmBpc(s),bass:/\bwith (a )?bass|\band bass\b|\broot/.test(s)&&!role,seed};
