@@ -14,3 +14,4 @@ v1.268 Filament and Resonant Matter: their pictures now move with the sound in 4
 1.484 Mixer tab another 10% larger
 v1.485 Interface size: while you drag the slider, Settings goes see-through (only the size row stays), so you watch the whole interface grow or shrink live; it turns sharp when you let go.
 v1.486 Interface size: the size changes once, when you let go of the slider; while you drag, Settings fades away so only the size row stays.
+1.487 Mixer: output menu full size, Mute/Solo/Record back in place, value box under the faders gone, sends start off, no cable tab with cables off, master starts under the channel names
