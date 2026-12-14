@@ -26,3 +26,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.448 New devices: Glue Compressor (SSL-style bus glue) and Drum Bus (drive, transients, boom), in the web engine and 421Thalamus.
 1.449 Assistant: six measured checks: kick and bass phase line-up, mono and small-speaker check, a vocal chain built from the take (level-matched, ducked delay and plate), stereo width staging, vocal or lead rides as Volume dots, and an export check (true peak, loudness per platform, clicks, silence, DC offset).
 1.450: the assistant's glue recipes use the new Glue Compressor and Drum Bus (gentle, drum punch, master), new recipe G16 Drum Bus
+1.451 Assistant: a fix-it list for the mix (each item ticks off as one undo step), reference track match (drop a finished song in the chat: loudness, tone, width and low end compared, with concrete moves and a level-matched A/B), and an energy map of the arrangement that shows where the song sags or never drops.
