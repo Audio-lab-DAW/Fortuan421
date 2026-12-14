@@ -1,7 +1,7 @@
 {
  "counts": {
-  "setInterval": 174,
-  "requestAnimationFrame": 230,
+  "setInterval": 175,
+  "requestAnimationFrame": 231,
   "new canvas": 115,
   "MutationObserver": 62,
   "ResizeObserver": 60,
@@ -307,6 +307,14 @@
    "why": "task VE4: the 25 ms knob check timer (NBE.knobT) is replaced by veNbTimer at the same rate (old path, or the 200 ms cross-check); one timer at run time as before",
    "diff": {
     "setInterval": 1
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "task BMA: one 1 s timer for the 421Thalamus comeback; the vizFrame wrapper reschedules the Visualizer's own frame (no new loop)",
+   "diff": {
+    "setInterval": 1,
+    "requestAnimationFrame": 1
    }
   }
  ]
