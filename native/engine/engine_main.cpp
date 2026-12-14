@@ -158,6 +158,9 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.41 (task HVO, 14 Dec, bench B1 Heavy: overloads from 'Add a track and delete it' until Stop): after a reload while
+//   playing, the playback path renders ahead again from the next callback (tbRearm, hvoArm; no seek, nothing cut), instead of the
+//   device's thread rendering every track alone until the next Play. status twoBuf gets rearms, rearmGaps. Check nb_seamless_check.
 // alengine 1.38 (task SLF, 10 Dec, Ilja: "let's have smooth LFOs"): an 'auto' lane can carry "mods" (the page's LFO, Random and
 //   Steps modulators that target this knob, see autoMod): the engine adds them to the lane's value at every quantum from its own
 //   play position (Song), seconds since Play (Free, and Hz rates) or the track's last note (Note), so modulation moves with the
@@ -768,6 +771,11 @@ struct Eng {
     std::vector<float> cuRing; std::vector<uint8_t> cuMask; std::vector<const float*> cuSrcL, cuSrcR;
     std::atomic<long long> tbRetAt{-1}, tbRetOk{-1}; std::atomic<int> tbRetK{-1};
     std::atomic<uint64_t> tbReturns{0}, tbRetStops{0}, tbRetRenders{0};
+    // task HVO (14 Dec 2026, bench B1 Heavy: overloads from 'Add a track and delete it' until Stop): a reload while playing left the
+    // device's thread rendering every node alone (state 1) until the next Play or jump. The command thread now asks for the playback
+    // path again (tbRearm); the device's thread arms it at the frame it stands on (no seek, so nothing is cut) and waits for the first
+    // slots in that one callback (tbPrimeSpin, at most 3 ms) instead of playing a gap.
+    std::atomic<bool> tbRearm{false}; bool tbPrimeSpin = false; std::atomic<uint64_t> tbRearms{0}, tbRearmGaps{0};
     // task NB: the playback thread on the Mac audio workgroup (status twoBuf.workgroup)
     std::atomic<bool> wgJoined{false}, wgRt{false}; std::atomic<uint32_t> wgDev{0}; std::atomic<uint64_t> wgJoins{0}, wgLeaves{0}, wgCancels{0}, wgFails{0};
     std::mutex wgM; std::string wgWhy;
@@ -1074,6 +1082,24 @@ static void monFetch(BusGraph* g) {
     for (int i = 0; i < Q; i++) memcpy(d + (size_t)i * M, E.monRing.data() + ((r + (uint64_t)i) % Eng::MONCAP) * M, sizeof(float) * M);
     E.monR.store(r + (uint64_t)Q, std::memory_order_release);
 }
+// task NB H26 (factored out by task HVO): the device's thread hands the playback nodes to the playback path from frame sk on.
+// Every node must stand at sk (after a seek, or at playFrame between quanta). Returns false when the path cannot run.
+static bool hvoArm(BusGraph* g, long long sk) {
+        if (!(E.tbState.load(std::memory_order_acquire) == 1 && E.tbOn.load() && E.tbNodes == (int)g->nodes.size() && E.tbK > 0)) return false;
+        {
+            const int64_t nowNs = steadyNs();
+            for (int i = 0; i < Eng::TBN; i++) {
+                bool keep = false;
+                if (i < (int)g->nodes.size()) { const BusNode& nd = g->nodes[i]; keep = (E.tbLastNote[i] && nowNs - E.tbLastNote[i] < 4000000000LL) || nd.monOn || nd.monG > 0.f; if (nd.inst) for (int k = 0; k < 128 && !keep; k++) keep = nd.liveHeld[k]; }
+                E.tbDyn[i].store(keep ? 1 : 0, std::memory_order_relaxed);
+            }
+            std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)0);   // until the first slot says which are live, the device's thread touches none
+            E.tbStart.store(sk); E.tbW.store(0); E.tbR.store(0); E.tbPrime = true; E.tbPrimes++; E.tbRuns++;
+            E.cuK = -1; E.cuTick = 0; E.tbRetAt.store(-1); E.tbRetOk.store(-1); E.tbRetK.store(-1); std::fill(E.cuMask.begin(), E.cuMask.end(), (uint8_t)0);
+            E.tbState.store(2, std::memory_order_release);
+        }
+        return true;
+}
 static void renderProject(float* L, float* R, int frames) {
     BusGraph* g = E.graph;
     PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0);   // task PW 5: a new click set, this callback's clicks
@@ -1154,18 +1180,11 @@ static void renderProject(float* L, float* R, int frames) {
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
         // played in the last 4 s; the rest goes (back) to the playback path.
-        if (E.tbState.load(std::memory_order_acquire) == 1 && E.tbOn.load() && E.tbNodes == (int)g->nodes.size() && E.tbK > 0) {
-            const int64_t nowNs = steadyNs();
-            for (int i = 0; i < Eng::TBN; i++) {
-                bool keep = false;
-                if (i < (int)g->nodes.size()) { const BusNode& nd = g->nodes[i]; keep = (E.tbLastNote[i] && nowNs - E.tbLastNote[i] < 4000000000LL) || nd.monOn || nd.monG > 0.f; if (nd.inst) for (int k = 0; k < 128 && !keep; k++) keep = nd.liveHeld[k]; }
-                E.tbDyn[i].store(keep ? 1 : 0, std::memory_order_relaxed);
-            }
-            std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)0);   // until the first slot says which are live, the device's thread touches none
-            E.tbStart.store(sk); E.tbW.store(0); E.tbR.store(0); E.tbPrime = true; E.tbPrimes++; E.tbRuns++;
-            E.cuK = -1; E.cuTick = 0; E.tbRetAt.store(-1); E.tbRetOk.store(-1); E.tbRetK.store(-1); std::fill(E.cuMask.begin(), E.cuMask.end(), (uint8_t)0);
-            E.tbState.store(2, std::memory_order_release);
-        }
+        E.tbRearm = false; E.tbPrimeSpin = false; hvoArm(g, sk);   // task HVO: the arming is shared with the re-arm after a reload
+    }
+    else if (on && E.tbRearm.load(std::memory_order_acquire) && E.fade == 0 && E.waitFrames.load(std::memory_order_relaxed) == 0 && !E.tbDrain.load(std::memory_order_acquire)) {
+        E.tbRearm = false;   // task HVO: after a reload while playing, the playback path takes its nodes back from the frame the sound stands on
+        if (hvoArm(g, E.playFrame.load(std::memory_order_relaxed))) { E.tbPrimeSpin = true; E.tbRearms++; }
     }
     // task NB, recording: the graph frame of the next sample handed to the device, and now
     if (on && !E.tbPrime) { E.outPub.store(E.playFrame.load(std::memory_order_relaxed) - (E.qFill - E.qRead) - E.waitFrames.load(std::memory_order_relaxed)); E.outFpb.store(g->sr * 60.0 / g->ctx.lineBpm());
@@ -1184,7 +1203,13 @@ static void renderProject(float* L, float* R, int frames) {
             std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)1); E.tbPrime = false; two = false; E.tbDrains++;
         }
         if (E.qRead >= E.qFill && two) {   // task NB H26: the next quantum from the playback path's queue, the live nodes rendered now
-            const uint64_t r = E.tbR.load(std::memory_order_relaxed), w = E.tbW.load(std::memory_order_acquire);
+            const uint64_t r = E.tbR.load(std::memory_order_relaxed); uint64_t w = E.tbW.load(std::memory_order_acquire);
+            if (E.tbPrime && E.tbPrimeSpin) {   // task HVO: a re-arm mid-song waits here for the first two slots instead of a gap
+                E.tbPrimeSpin = false; const uint64_t need = (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), 2));
+                const auto t0 = std::chrono::steady_clock::now();
+                while (w - r < need && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(3)) w = E.tbW.load(std::memory_order_acquire);
+                if (w > r) E.tbPrime = false; else E.tbRearmGaps++;
+            }
             if (E.tbPrime) {   // the first quanta are in hand before the sound starts (a few ms after Play)
                 if (w - r < (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), 4))) { E.tbPrimeFrames++; L[i] = R[i] = 0.f; continue; }
                 E.tbPrime = false;
@@ -1993,6 +2018,7 @@ static std::string loadProject(const std::string& path) {
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
     E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; plResolve();   // task NB H29, the played-track rule
     tbAlloc(); tbResolveDecl();   // task NB H26
+    E.tbRearm = E.playing.load() && E.tbOn.load() && E.tbK > 0;   // task HVO: the playback path runs again from the next callback
     E.source = 4; E.stSwap = false;
     const double swapUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - tq).count();   // task SM: how long the device's thread was off
     (void)was;
@@ -2488,7 +2514,7 @@ static std::string tbJson() {
            ",\"liveNodes\":" + std::to_string(st == 2 ? E.tbLiveN.load() : 0) + ",\"rendered\":" + std::to_string(st == 2 ? E.tbPlayN.load() : 0) +
            ",\"late\":" + std::to_string(E.tbLate.load()) + ",\"liveRuns\":" + std::to_string(E.stream.overloads.load()) + ",\"handovers\":" + std::to_string(E.tbHandovers.load()) +
            ",\"keysWaited\":" + std::to_string(E.tbDeferred.load()) + ",\"quanta\":" + std::to_string(E.tbQuanta.load()) + ",\"runs\":" + std::to_string(E.tbRuns.load()) +
-           ",\"returns\":" + std::to_string(E.tbReturns.load()) + ",\"returnStops\":" + std::to_string(E.tbRetStops.load()) + ",\"returning\":" + std::string(tf(st == 2 && E.tbRetK.load() >= 0)) +
+           ",\"rearms\":" + std::to_string(E.tbRearms.load()) + ",\"rearmGaps\":" + std::to_string(E.tbRearmGaps.load()) + ",\"returns\":" + std::to_string(E.tbReturns.load()) + ",\"returnStops\":" + std::to_string(E.tbRetStops.load()) + ",\"returning\":" + std::string(tf(st == 2 && E.tbRetK.load() >= 0)) +
            ",\"primeMs\":" + jnum(E.tbPrimes.load() ? std::round(E.tbPrimeFrames.load() * 1000.0 / std::max(1.0, E.rate.load()) / E.tbPrimes.load() * 10) / 10 : 0) +
            ",\"workgroup\":{\"joined\":" + std::string(tf(E.wgJoined.load())) + ",\"device\":" + std::to_string(E.wgDev.load()) + ",\"realtime\":" + tf(E.wgRt.load()) +
            ",\"joins\":" + std::to_string(E.wgJoins.load()) + ",\"leaves\":" + std::to_string(E.wgLeaves.load()) + ",\"rejoins\":" + std::to_string(E.wgCancels.load()) + ",\"fails\":" + std::to_string(E.wgFails.load()) +
@@ -2804,7 +2830,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.40\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.41\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut

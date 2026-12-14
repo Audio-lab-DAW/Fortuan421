@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # for: task MQ
+# changed by task HVO (14 Dec 2026): step 4, the map is measured after Stop, not while playing
 # target: task MQ 1 (master loudness map: instant edit response, undo restore, effects ignored, play-time updates, status label)
 """Task MQ 1: the master loudness map reacts at once to edits, ignores effect-only edits,
    restores the previous measurement on undo without re-rendering, keeps measuring while playing,
@@ -167,21 +168,27 @@ with sync_playwright() as sync:
     ok(abs(u['lu1'] - pre_undo_lu) < 0.01,
        'undo restores exact prior LUFS values', [pre_undo_lu, u['lu1']])
 
-    # 4. Measuring continues while playing; muting a track with clips only in chunk 0 updates only chunk 0
+    # 4. Task HVO (14 Dec 2026): no offline render while playing; the estimate follows at once, the measurement waits for Stop.
+    #    Muting a track with clips only in chunk 0 then re-measures only chunk 0.
     R("UI.countIn=false;S.click=false;S.loop=true;ensureCtx();ctx.resume();pos=0;start()")
     ok(R("play.on") is True, 'playback started')
     R("window.__mq.renders=0;window.__mq.ests=[];pushUndo();S.tracks[1].mute=true;changed(true)")
+    pg.wait_for_function("()=>AudioLab.run('play.on && window.__mq.ests.length>0')", timeout=10000)
+    pg.wait_for_timeout(5000)
+    est_p = J("window.__mq.ests[0]")
+    mid_p = J("{playing:play.on,todo:MPQ.todo,renders:window.__mq.renders,skips:HVO.mapSkips+HVO.mapStops,label:window.__mqLabel()}")
+    ok(est_p['todo'] == 1 and est_p['st0'] == 3 and est_p['st1'] == 2 and est_p['st2'] == 2 and 'updating' in est_p['label'],
+       'muting a chunk-0 track only invalidates chunk 0 (estimate at once, label updating)', est_p)
+    ok(mid_p['playing'] and mid_p['renders'] == 0 and mid_p['todo'] == 1 and 'updating' in mid_p['label'],
+       'task HVO: no map render while playing (5 s after the edit)', mid_p)
+    R("stop()")
     pg.wait_for_function(
-        "()=>AudioLab.run('play.on && window.__mq.ests.length>0 && !MPQ.run && !MAP.tm && !MAP.et && MPQ.todo===0 && MAP.d.st.every(x=>x===2)')",
+        "()=>AudioLab.run('!play.on && !MPQ.run && !MAP.tm && !MAP.et && MPQ.todo===0 && MAP.d.st.every(x=>x===2)')",
         timeout=30000
     )
-    est_p = J("window.__mq.ests[0]")
     post_p = J("{playing:play.on,todo:MPQ.todo,all2:MAP.d.st.every(x=>x===2),renders:window.__mq.renders,label:window.__mqLabel()}")
-    ok(est_p['todo'] == 1 and est_p['st0'] == 3 and est_p['st1'] == 2 and est_p['st2'] == 2 and 'updating 66 %' in est_p['label'],
-       'muting a chunk-0 track only invalidates chunk 0 (66 % up to date)', est_p)
-    ok(post_p['playing'] and post_p['todo'] == 0 and post_p['all2'] and post_p['renders'] == 1 and 'up to date' in post_p['label'],
-       'map re-measures only the affected chunk while playback is running', post_p)
-    R("stop()")
+    ok(not post_p['playing'] and post_p['todo'] == 0 and post_p['all2'] and post_p['renders'] == 1 and 'up to date' in post_p['label'],
+       'after Stop the map re-measures only the affected chunk', post_p)
 
     # 5. Pointer drag gate (mpqHands)
     R("window.dispatchEvent(new Event('pointerup'))")
