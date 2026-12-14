@@ -2233,7 +2233,7 @@ body #bCap.ls .cpd{animation:none}
 #niClip .nifix button.pri{background:linear-gradient(#ff7a7a,#d94848);border-color:#5e1414;color:#fff}
 #niClip .nifix button[hidden]{display:none}
 #niClip .ninote{font-size:var(--fs1);color:var(--mut);line-height:1.4}#niClip .ninote:empty{display:none}
-#mBtn.clfA::after,#mBtn.clfB::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:rgba(255,40,50,.6);opacity:0}#mBtn.clfA,#mBtn.clfB{--lspLamp:rgb(255,40,50)}#mBtn.clfA::after{animation:clfa .7s ease-out}#mBtn.clfB::after{animation:clfb .7s ease-out}@keyframes clfa{0%{opacity:1}100%{opacity:0}}@keyframes clfb{0%{opacity:1}100%{opacity:0}}
+#mBtn.clfA::after,#mBtn.clfB::after{content:'';position:absolute;inset:-16px -22px;border-radius:50%;pointer-events:none;z-index:3;background:radial-gradient(closest-side,rgba(255,70,80,.9) 30%,rgba(255,40,50,.45) 62%,rgba(255,30,40,0) 100%);opacity:0}#mBtn.clfA,#mBtn.clfB{--lspLamp:rgb(255,40,50)}#mBtn.clfA::after{animation:clfa 1s ease-out}#mBtn.clfB::after{animation:clfb 1s ease-out}@keyframes clfa{0%{opacity:1;transform:scale(.85)}28%{opacity:.4}45%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1.25)}}@keyframes clfb{0%{opacity:1;transform:scale(.85)}28%{opacity:.4}45%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1.25)}}
 #peakBox.niev{position:relative}#peakBox.niev::after{content:'!';position:absolute;left:4px;top:3px;width:11px;height:11px;border-radius:2px;background:#ff9a3c;color:#1a0b05;font:800 9px/11px var(--ffu);text-align:center}
 /* lane D (task NI-2b): the kick and bass lab. Instrument look: units on every read-out, equal-width digits, the canvas drawn once per measurement */
 #niKB{width:540px;align-items:stretch;gap:7px;padding:10px 12px 12px;font-size:var(--fs2);z-index:60}
@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.388',BUILD='14 December 2026';
+const VERSION='1.389',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -27069,7 +27069,7 @@ function NI_evLabel(e){const w=NI_bb(Math.round(e.t*2)/2),d=(e.db>=0?'+':'')+e.d
 /* task CLF (Ilja, 14 Dec): the Clip button is gone; the Mixer button flashes red once per clip event instead (CSS animation, no timer, no loop) */
 NI.clipUI=e=>{clfFlash();if(e.src!=='master')return;const b=$('#peakBox');if(!b)return;b.classList.add('niev');b.dataset.niT=b.dataset.niT||b.title;b.title='The mix went over (or the safety limiter was at its ceiling) while it played. Click to see why. The orange dot stays until you clear it in that card.'};
 /* two alternating classes restart the animation without a forced reflow; nothing runs when nothing clips */
-let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB');/* the flash is a lamp of the light engine (red --lspLamp while the class is on): it lights the neighbours once, no loop of its own */if(!m._clf){m._clf=1;m.addEventListener('animationend',e=>{if(e.target!==m&&e.pseudoElement==null)return;m.classList.remove('clfA','clfB');try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}})}try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}}
+let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB');m.dataset.lspBoost='3';/* the flash is a lamp of the light engine (red --lspLamp while the class is on): it lights the neighbours once, no loop of its own */if(!m._clf){m._clf=1;m.addEventListener('animationend',e=>{if(e.target!==m&&e.pseudoElement==null)return;m.classList.remove('clfA','clfB');delete m.dataset.lspBoost;try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}})}try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}}
 /* right-click the Mixer button, then 'Where it clipped': opens the clipping map when the clipping log window exists (built in another task), otherwise the older explain card */
 function clfShow(anchor){const f=window.CLG&&(CLG.open||CLG.show);if(typeof f==='function'){try{f.call(CLG,anchor);return true}catch(_){}}if(NI_clipLog().length){NI_clipCard(null,anchor);return true}toast('Nothing has clipped in this song yet.');return false}
 function NI_cardEl(){let W=NI.card.el;if(W&&W.isConnected)return W;W=document.createElement('div');W.id='niClip';W.className='pop';W.hidden=true;W.setAttribute('role','dialog');W.setAttribute('aria-label','Why is this clipping?');
@@ -69836,7 +69836,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   for(const el of els){const pc=el.id==='bLogo'?'':lspPaint(el);if(pc==null)continue;const b=box(el);if(!b)continue;if(pc)b.col='--lspC:'+pc+';';
    b.frame=el.matches(FRAME);b.pow=b.frame?.3:el.matches(SOFT)?.5:1;if(+el.dataset.lspPow>0)b.pow*=Math.min(1,+el.dataset.lspPow);/* task PPV 17 hook: a smaller, softer lamp */
    /* a lamp can name its own colour and a round bulb in its middle (the sun of the Settings mark) */
-   const d=el.dataset;if(d.lspC)b.col='--lspC:'+d.lspC.replace(/[^#\w(),.% ]/g,'')+';';if(+d.lspBulb){const s=+d.lspBulb,cy=d.lspY!=null&&d.lspY!==''?+d.lspY:b.h/2;b.x+=b.w/2-s/2;b.y+=cy-s/2;b.w=b.h=s;b.rad='50%';b.bulb=true}
+   const d=el.dataset;if(+d.lspBoost>1)b.pow*=+d.lspBoost;/* task CLF: the clip flash is a much stronger lamp, so its light lands farther */if(d.lspC)b.col='--lspC:'+d.lspC.replace(/[^#\w(),.% ]/g,'')+';';if(+d.lspBulb){const s=+d.lspBulb,cy=d.lspY!=null&&d.lspY!==''?+d.lspY:b.h/2;b.x+=b.w/2-s/2;b.y+=cy-s/2;b.w=b.h=s;b.rad='50%';b.bulb=true}
    b.col=b.col||'';b.span=b.frame?Math.min(b.w,b.h):Math.max(b.w,b.h);b.grp=b.frame?null:el.parentElement;b.tight=!!(b.grp&&b.grp.matches(GRP+',.cb'));b.i=Ls.length;Ls.push(b)}
   {const lit=new Set(Ls.map(l=>l.el)),C=[],ALL=[];
    /* everything in relief near a lamp, measured once */
