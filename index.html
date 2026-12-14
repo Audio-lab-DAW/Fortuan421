@@ -71196,7 +71196,7 @@ function asgKickRegular(k){if(!k)return false;const on=new Set();for(const c of 
 /* ---------- building blocks ---------- */
 function asgFx(V,t,type,pre,p,pos){if(!FXDEF[type])throw new Error('No '+type+' device.');const f=mkFx(type);if(pre&&FXPRE[type]&&FXPRE[type][pre]){Object.assign(f.p,JSON.parse(JSON.stringify(FXPRE[type][pre][1])));f.p.pre=pre}
  Object.assign(f.p,p||{});f.asg=V.set;t.fx=t.fx||[];if(pos==='first')t.fx.unshift(f);else t.fx.push(f);V.fx.push(f.id);V.on.push(t.id);return f}
-function asgKey(V,f,trg,tap){if(!trg)throw new Error('This one needs a trigger track.');if(f.type==='duck'){const me=(abxFind(f.id)||{}).t;if(me&&abxReach(me,trg))throw new Error(me.name+' already plays into '+trg.name+', so this would make a loop.');f.p.src=trg.id;return}
+function asgKey(V,f,trg,tap){if(!trg)throw new Error('This one needs a trigger track.');if(f.type!=='duck'&&!MXSCT[f.type])throw new Error(FXDEF[f.type].name+' has no sidechain input in this version');if(f.type==='duck'){const me=(abxFind(f.id)||{}).t;if(me&&abxReach(me,trg))throw new Error(me.name+' already plays into '+trg.name+', so this would make a loop.');f.p.src=trg.id;return}
  const c=mxScCan(f,trg.id);if(!c.ok)throw new Error(c.why);f.p.sc={src:trg.id,tap:tap&&MXTAP[tap]?tap:'fx'}}
 function asgSilent(fn){const pu=pushUndo,to=typeof toast==='function'?toast:null;pushUndo=()=>{};if(to)toast=()=>{};try{return fn()}finally{pushUndo=pu;if(to)toast=to}}
 function asgGroupOf(list){if(list.length===1&&list[0].kind==='group')return{g:list[0],made:false};const p=grpOf(list[0]);if(p&&grpMembers(p).length===list.length&&list.every(t=>grpOf(t)===p))return{g:p,made:false};

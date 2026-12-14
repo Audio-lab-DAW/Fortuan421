@@ -48,7 +48,10 @@ ok('get_song lists the sidechain',R("(()=>{const o=AIT.get_song();return o.routi
 # every buildable sidechain recipe on the pad
 ids=R("ASG_RX.filter(r=>r.k==='sc'&&!r.info&&!r.ret).map(r=>r.id)")
 res=R("(()=>{const out={};for(const id of %s){const before=JSON.stringify(S.tracks.map(t=>t.fx.length));let r;try{r=AIT.sidechain({target_ids:['Pad'],trigger_id:'Kick',recipes:[id]})}catch(e){r='ERR '+e.message}const C=S.cmp[S.cmp.length-1];out[id]={ok:!!C&&C.vars.length===1&&C.vars[0].id===id,txt:String(r).slice(0,90)};if(C)ASG_HOOKS.remove(C)}return out})()"%str(ids).replace("'",'"'))
-for k,v in res.items():ok('sidechain recipe '+k+' builds and removes cleanly',v['ok'],v['txt'] if not v['ok'] else '')
+keyed=R("({S9:!!MXSCT.reson,S10:!!MXSCT.trans})")
+for k,v in res.items():
+    if k in keyed and not keyed[k]: ok('sidechain recipe '+k+' is refused until its device has a key input',not v['ok'] and 'has no sidech' in v['txt'],v['txt'])
+    else: ok('sidechain recipe '+k+' builds and removes cleanly',v['ok'],v['txt'] if not v['ok'] else '')
 ok('remove leaves no assistant devices',R("S.tracks.every(t=>t.fx.every(f=>!f.asg))&&!S.tracks.some(t=>t.name==='Ghost trigger')"))
 # reverb ducking
 R("(()=>{const r=retNew('hall');r.name='Verb';S.tracks.find(t=>t.name==='Vocal').sends={[r.id]:.3};return 1})()")
