@@ -886,7 +886,7 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
 
 // ---- task VE3 (alengine 1.42): the parameter table. Values by handle, read by the audio thread that owns the node ----
 // task VE8 (alengine 1.46): the slot a pass renders for, on the thread that renders ahead (see mgOut); 0 = the quantum about to play
-static thread_local uint32_t mgTag = 0, mgStep = 1;
+static thread_local uint32_t mgTag = 0, mgStep = 1, mgPlayed = 0xFFFFFFFFu;
 static inline uint32_t mgTagOf(uint64_t run, uint64_t slot) { return (uint32_t)(run % 255 + 1) << 24 | (uint32_t)(slot & 0xFFFFFFu); }
 // one new value into the sound (the audio thread that owns x's node). The same places 'params' writes; an effect's or an
 // instrument's number goes in where it is kept (found once per entry, looked up again after the graph was touched)
@@ -1066,7 +1066,7 @@ static std::string pvsubCmd(const Msg& m) {
 // value (0..1) times 4095, rounded; G the handle table's generation; F the device's play frame the values belong to. A value made
 // ahead of the sound (the two buffers) is reported when its slot plays (ParamTable::Ent::sounding). Nothing for a handle that is
 // not a target (its value is the editor's own). No lock: the table is held by the hazard pointer pvMtUse.
-struct PvRep { const ParamTable* T = nullptr; uint64_t gen = UINT64_MAX; std::vector<int> q; };
+struct PvRep { const ParamTable* T = nullptr; uint64_t gen = UINT64_MAX; std::vector<int> q; std::vector<uint32_t> t; };
 static std::string pvReport(PvRep& R) {
     if (!E.pvSub.load(std::memory_order_relaxed)) { R.T = nullptr; return std::string(); }
     const auto t0 = std::chrono::steady_clock::now();
@@ -1074,7 +1074,7 @@ static std::string pvReport(PvRep& R) {
     E.pvMtUse.store(T);
     if (!T || T != E.pvTab.load()) { E.pvMtUse.store(nullptr); return std::string(); }
     const bool all = E.pvSubAll.exchange(false);
-    if (T != R.T || T->gen != R.gen || all) { R.T = T; R.gen = T->gen; R.q.assign((size_t)T->n, -1); if (all) E.pvrFull++; }
+    if (T != R.T || T->gen != R.gen || all) { R.T = T; R.gen = T->gen; R.q.assign((size_t)T->n, -1); R.t.assign((size_t)T->n, 0); if (all) E.pvrFull++; }
     const int st = E.tbState.load(std::memory_order_acquire); const bool ahead = st == 2;
     const uint32_t run = (uint32_t)(E.tbRuns.load(std::memory_order_relaxed) % 255 + 1), played = (uint32_t)(E.tbR.load(std::memory_order_acquire) & 0xFFFFFFu);
     const long long pf = E.playFrame.load(std::memory_order_relaxed);
@@ -1082,8 +1082,10 @@ static std::string pvReport(PvRep& R) {
     for (int h = 0; h < T->n; h++) {
         const ParamTable::Ent& x = T->e[h];
         if (!x.tgt.load(std::memory_order_relaxed) || !T->ok(h)) continue;
-        float v;
-        if (!x.sounding(v, run, played, ahead)) { E.pvrAhead++; continue; }
+        float v; uint32_t tg = 0;
+        if (!x.sounding(v, run, played, ahead, &tg)) { E.pvrAhead++; continue; }
+        if (ParamTable::Ent::olderThan(tg, R.t[(size_t)h])) { E.pvrAhead++; continue; }   // never step back to an older slot's value
+        R.t[(size_t)h] = tg;
         if (!std::isfinite(v)) continue;
         const int q = (int)std::lrint(std::max(0.f, std::min(1.f, v)) * 4095.f);
         int& last = R.q[(size_t)h];
@@ -1784,7 +1786,7 @@ static void tbWorker() {
         }
         applyParamsOwn(g, true, live.data());
         pvApplyOwn(g, true, live.data());   // task VE3
-        mgTag = mgTagOf(run, w); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6);   // task VE8: this slot's values are reported when it plays
+        mgTag = mgTagOf(run, w); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_acquire) & 0xFFFFFFu);   // task VE8: this slot's values are reported when it plays
         {   // its own automation lanes (hazard pointer: the command thread frees a set only when this one has let it go)
             Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
             if (S == E.autoW.load(std::memory_order_acquire) && S) applyAutoSet(S, g, pos, false, 2, live.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (w - r)) * Q / g->sr);   // task SLF: the slot plays w - r quanta from now
@@ -2040,7 +2042,7 @@ static Eng::AutoSet* resolveGraph(const std::string& text, const BusGraph* g, Pa
 // with the slot it belongs to (mgTag, set by that thread before the pass) and reported when the device plays the slot.
 static inline void mgOut(ParamTable::Ent* x, double val, int own, long long frame) {
     (void)frame; if (!x) return;
-    if ((own == 2 || own == 3) && mgTag) x->outAt((float)val, mgTag, mgStep); else x->outNow((float)val);
+    if ((own == 2 || own == 3) && mgTag) x->outAt((float)val, mgTag, mgStep, mgPlayed); else x->outNow((float)val);
 }
 // the device's thread: the graph the command thread handed over becomes the current one
 static inline Eng::AutoSet* mgTakeNext() {
@@ -2181,7 +2183,7 @@ static bool cuRender(BusGraph* g, int k, uint64_t a) {
     for (auto& c : nd.in) { if (sa.live[c.from]) return false; E.cuSrcL[c.from] = sa.data.data() + (size_t)c.from * 2 * Q; E.cuSrcR[c.from] = E.cuSrcL[c.from] + Q; }
     for (auto& kk : nd.keys) { if (sa.live[kk.second]) return false; E.cuSrcL[kk.second] = sa.data.data() + (size_t)kk.second * 2 * Q; E.cuSrcR[kk.second] = E.cuSrcL[kk.second] + Q; }
     if (sa.frame != E.cuFrame) BusGraph::seekNode(nd, (size_t)sa.frame);   // the loop's wrap, as the queue made it
-    mgTag = mgTagOf(E.tbRuns.load(std::memory_order_relaxed), a); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6);   // task VE8: reported when slot a plays
+    mgTag = mgTagOf(E.tbRuns.load(std::memory_order_relaxed), a); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_relaxed) & 0xFFFFFFu);   // task VE8: reported when slot a plays
     Eng::AutoSet* S = E.autoCur; if (S && S->g == g) applyAutoSet(S, g, sa.frame, false, 3, E.cuMask.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (a - E.tbR.load(std::memory_order_relaxed))) * Q / g->sr);
     g->ctx.currentFrame = (double)sa.frame; g->tempoHere((size_t)sa.frame);   // task NB tempo
     float* w[8] = {g->wL.data(), g->wR.data(), g->wtL.data(), g->wtR.data(), g->wvL.data(), g->wvR.data(), g->wsL.data(), g->wsR.data()};

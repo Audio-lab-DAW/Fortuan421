@@ -70,28 +70,37 @@ struct ParamTable {
         uint32_t rqFirst = 0;                 // owner only: the tag the newest cell was started with (its cell then takes the next step - 1 slots)
         void outNow(float v) { out.store(v, std::memory_order_relaxed); viaRq.store(0, std::memory_order_release); }
         // a value for the slot `tag` names; slots closer than `step` to the newest cell's share its cell (the ring then covers
-        // RQ * step slots: the engine picks step from its look-ahead)
-        void outAt(float v, uint32_t tag, uint32_t step) {
+        // RQ * step slots: the engine picks step from its look-ahead). played: the slots the device has played (low 24 bits), as
+        // the writer last saw them: a cell whose value already sounds is never overwritten (a new one is started), so the value
+        // that sounds stays in the ring
+        void outAt(float v, uint32_t tag, uint32_t step, uint32_t played = 0xFFFFFFFFu) {
             uint8_t hd = rqHead.load(std::memory_order_relaxed);
             const uint32_t ct = rqFirst;   // the slot the newest cell was started for
-            if (!(ct && (ct >> 24) == (tag >> 24) && ((tag - ct) & 0xFFFFFFu) < step)) { hd = (uint8_t)((hd + 1) & (RQ - 1)); rqFirst = tag; }
+            bool fresh = !(ct && (ct >> 24) == (tag >> 24) && ((tag - ct) & 0xFFFFFFu) < step);
+            if (!fresh && played != 0xFFFFFFFFu) { const uint32_t ht = (uint32_t)(rq[hd].load(std::memory_order_relaxed) >> 32), d = (played - ht) & 0xFFFFFFu; fresh = d >= 1 && d < 0x800000u; }
+            if (fresh) { hd = (uint8_t)((hd + 1) & (RQ - 1)); rqFirst = tag; }
             uint32_t b; std::memcpy(&b, &v, 4);
             rq[hd].store((uint64_t)tag << 32 | b, std::memory_order_release);
             rqHead.store(hd, std::memory_order_release); viaRq.store(1, std::memory_order_release);
         }
         // the value that is sounding now (meter thread). run: the current run byte; played: how many slots of that run the device has
         // played (low 24 bits); ahead: the two buffers run. false: every value in the ring is still ahead of the sound (report later).
-        bool sounding(float& v, uint32_t run, uint32_t played, bool ahead) const {
+        // tag (optional): the cell's tag (0: the value came from `out`); a reader that keeps the last tag it reported can refuse an
+        // older one (olderThan), so what it shows never steps back
+        bool sounding(float& v, uint32_t run, uint32_t played, bool ahead, uint32_t* tag = nullptr) const {
+            if (tag) *tag = 0;
             if (!viaRq.load(std::memory_order_acquire)) { v = out.load(std::memory_order_relaxed); return true; }
             const uint8_t hd = rqHead.load(std::memory_order_acquire);
             for (int k = 0; k < RQ; k++) {
                 const uint64_t c = rq[(hd - k) & (RQ - 1)].load(std::memory_order_acquire); const uint32_t t = (uint32_t)(c >> 32);
                 if (!t) break;
                 const uint32_t d = (played - t) & 0xFFFFFFu;
-                if (!ahead || (t >> 24) != run || (d >= 1 && d < 0x800000u)) { const uint32_t b = (uint32_t)c; std::memcpy(&v, &b, 4); return true; }
+                if (!ahead || (t >> 24) != run || (d >= 1 && d < 0x800000u)) { const uint32_t b = (uint32_t)c; std::memcpy(&v, &b, 4); if (tag) *tag = t; return true; }
             }
             return false;
         }
+        // tag a is of the same run as b and an earlier slot
+        static bool olderThan(uint32_t a, uint32_t b) { if (!a || !b || (a >> 24) != (b >> 24)) return false; const uint32_t d = (b - a) & 0xFFFFFFu; return d >= 1 && d < 0x800000u; }
     };
 
     uint64_t gen = 0;             // the editor's generation: values with another one are stale

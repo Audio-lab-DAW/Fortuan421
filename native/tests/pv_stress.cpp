@@ -164,7 +164,7 @@ static void ring(double seconds) {
         std::mt19937 rng(9);
         while (!stop.load()) {
             const uint64_t p = played.load(std::memory_order_acquire), s = written.load(std::memory_order_relaxed);
-            if (s - p < AHEAD) { x.outAt((float)s, run.load() << 24 | (uint32_t)(s & 0xFFFFFFu), STEP); written.store(s + 1, std::memory_order_release); }
+            if (s - p < AHEAD) { x.outAt((float)s, run.load() << 24 | (uint32_t)(s & 0xFFFFFFu), STEP, (uint32_t)(played.load(std::memory_order_acquire) & 0xFFFFFFu)); written.store(s + 1, std::memory_order_release); }
             else std::this_thread::yield();
             (void)rng;
         }
@@ -176,12 +176,13 @@ static void ring(double seconds) {
             std::this_thread::sleep_for(std::chrono::microseconds(20));
         }
     });
-    double last = -1;
+    double last = -1; uint32_t lastTag = 0; uint64_t holds = 0;
     const auto t0 = std::chrono::steady_clock::now();
     while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds((int)(seconds * 1000))) {
-        const uint64_t p = played.load(std::memory_order_acquire); float v;
-        if (x.sounding(v, run.load(), (uint32_t)(p & 0xFFFFFFu), true)) {
-            reads++;
+        const uint64_t p = played.load(std::memory_order_acquire); float v; uint32_t tg = 0;
+        if (x.sounding(v, run.load(), (uint32_t)(p & 0xFFFFFFu), true, &tg)) {
+            if (ParamTable::Ent::olderThan(tg, lastTag)) { holds++; std::this_thread::sleep_for(std::chrono::microseconds(100)); continue; }   // the meter's rule: keep the newer value
+            lastTag = tg; reads++;
             if ((double)v >= (double)p && p > 0) early++;   // slot v plays only once played > v (before the first write: out, 0)
             if ((double)v < last) older++;
             last = v;
@@ -193,6 +194,7 @@ static void ring(double seconds) {
     check("report ring: values read while slots were rendered ahead and played", reads.load() > 100 && written.load() > 1000, (double)reads.load());
     check("report ring: never a value of a slot that has not played yet", early.load() == 0, (double)early.load());
     check("report ring: never older than the value read before", older.load() == 0, (double)older.load());
+    check("report ring: the reader rarely has to hold its last value (the writer keeps the sounding cell)", holds <= reads.load() / 50, (double)holds);
     check("report ring: never far behind the played slots (the ring covers the look-ahead)", ahead.load() <= reads.load() / 100, (double)ahead.load());
     ParamTable U(1, 1); ParamTable::Ent& y = U.e[0]; float v = -1;
     y.outAt(5, 2u << 24 | 10, STEP);
