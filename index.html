@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.465',BUILD='14 December 2026';
+const VERSION='1.466',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -27137,7 +27137,7 @@ function NI_evLabel(e){const w=NI_bb(Math.round(e.t*2)/2),d=(e.db>=0?'+':'')+e.d
 /* task CLF (Ilja, 14 Dec): the Clip button is gone; the Mixer button flashes red once per clip event instead (CSS animation, no timer, no loop) */
 NI.clipUI=e=>{clfFlash();if(e.src!=='master')return;const b=$('#peakBox');if(!b)return;b.classList.add('niev');b.dataset.niT=b.dataset.niT||b.title;b.title='The mix went over (or the safety limiter was at its ceiling) while it played. Click to see why. The orange dot stays until you clear it in that card.'};
 /* two alternating classes restart the animation without a forced reflow; nothing runs when nothing clips */
-let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;if(!m.querySelector('#clfHalo')){const h=document.createElement('i');h.id='clfHalo';m.appendChild(h)}m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB');m.dataset.lspBoost=window.MBS_ON?'1':'8';/* the flash is a lamp of the light engine (red --lspLamp while the class is on): it lights the neighbours once, no loop of its own */if(!m._clf){m._clf=1;m.addEventListener('animationend',e=>{if(e.target.id!=='clfHalo')return;m.classList.remove('clfA','clfB');delete m.dataset.lspBoost;try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}})}try{window.LSP_HOOKS&&LSP_HOOKS.touch()}catch(_){}}
+let CLF_AB=0;function clfFlash(){const m=document.getElementById('mBtn');if(!m)return;if(!m.querySelector('#clfHalo')){const h=document.createElement('i');h.id='clfHalo';m.appendChild(h)}m.classList.remove(CLF_AB?'clfA':'clfB');CLF_AB^=1;m.classList.add(CLF_AB?'clfA':'clfB');m.dataset.lspBoost=window.MBS_ON?'1':'8';/* the flash is a lamp of the light engine (red --lspLamp while the class is on): it lights the neighbours once, no loop of its own */if(!m._clf){m._clf=1;m.addEventListener('animationend',e=>{if(e.target.id!=='clfHalo')return;m.classList.remove('clfA','clfB');delete m.dataset.lspBoost;try{window.LSP_HOOKS&&LSP_HOOKS.touch(m)}catch(_){}})}try{window.LSP_HOOKS&&LSP_HOOKS.touch(m)}catch(_){}}
 /* right-click the Mixer button, then 'Where it clipped': opens the clipping map when the clipping log window exists (built in another task), otherwise the older explain card */
 function clfShow(anchor){const f=window.CLG&&(CLG.open||CLG.show);if(typeof f==='function'){try{f.call(CLG,anchor);return true}catch(_){}}if(NI_clipLog().length){NI_clipCard(null,anchor);return true}toast('Nothing has clipped in this song yet.');return false}
 function NI_cardEl(){let W=NI.card.el;if(W&&W.isConnected)return W;W=document.createElement('div');W.id='niClip';W.className='pop';W.hidden=true;W.setAttribute('role','dialog');W.setAttribute('aria-label','Why is this clipping?');
@@ -74433,6 +74433,36 @@ setTimeout(()=>{try{if(typeof SCA==='undefined'||typeof SCM==='undefined'||SCM.h
 function bmaFloorHz(){try{return UI.bmaLf!==false&&pmEff()===0?30:60}catch(e){return 60}}
 try{const _v=vizFrame;vizFrame=function(now){try{if(UI.bmaLf!==false&&pmEff()===0&&typeof now==='number'&&now-BMA.vz<62){VZ.raf=requestAnimationFrame(vizFrame);return}BMA.vz=now}catch(e){}return _v.apply(this,arguments)};try{Object.defineProperty(vizFrame,'name',{value:'vizFrame'})}catch(e){}}catch(e){}
 /* ===== end of task BMA ===== */
+/* ===== task OMT (14 Dec 2026): main-thread cost on the old Intel Mac (benchmark B1 1.455, MacBook Pro 2017; brief OPUS 3) and the
+   background rules there. Nothing here changes how the app looks or works on a fast computer. Switches (false = as before):
+   UI.omtLsp   the Mixer button's red clip flash relights only the transport bar (it relit every room, all track headers too: 22 ms a frame on the MacBook)
+   UI.omtCap   a fader cap that automation moves relights the Mixer only when it moved 1.5 % or more (and once when it comes to rest)
+   UI.omtUvp   glass page copies (the picture behind a floating window while playing) wait 20x their own cost before the next one
+   UI.omtIv    instrument pictures (devices panel) at most 30 a second while the page struggles (PR4 engine: frames slower than ~26 ms)
+   UI.omtBg    behind another window: 30 frames a second counted from the last frame (was: every 2nd refresh, so late frames halved the rate),
+               and when one frame costs more than ~27 ms a whole refresh is left free after it, so timers, sound and controllers always get their turn
+   UI.omtGate  minimised or hidden (the frame gate shut): the frame limit no longer asks the browser for a frame every refresh
+   Names start with omt / OMT. ===== */
+const OMT={la:0,t:-1,v:true,cap:new Set(),capT:0,n:{capSkip:0,capLit:0,uvpWait:0,ivSkip:0,bgSkip:0,bgRun:0,gate:0}};
+function omtOn(k){try{return UI['omt'+k]!==false}catch(e){return true}}
+/* the light engine's watcher asks this for a fader cap's style write: true = no relight now (it moved less than 1.5 %); the last small move is relit 0.4 s after the cap stops */
+function omtCapSkip(el,room){if(!omtOn('Cap'))return false;const s=el.getAttribute('style')||'',v=s.match(/-?\d+(?:\.\d+)?/g)||[],L=el._omtCap;
+ if(L&&L.s===s.replace(/-?\d+(?:\.\d+)?/g,'#')&&L.v.length===v.length){let d=0;for(let i=0;i<v.length;i++)d=Math.max(d,Math.abs(v[i]-L.v[i]));
+  if(d<1.5){OMT.n.capSkip++;OMT.cap.add([el,room]);clearTimeout(OMT.capT);OMT.capT=setTimeout(omtCapRest,400);return true}}
+ el._omtCap={s:s.replace(/-?\d+(?:\.\d+)?/g,'#'),v:v.map(Number)};OMT.n.capLit++;return false}
+function omtCapRest(){const L=[...OMT.cap];OMT.cap.clear();const seen=new Set();for(const[el,room]of L){if(seen.has(room)||!el.isConnected)continue;seen.add(room);el._omtCap=null;room.flatDirty=true;try{LSP_HOOKS.touch(el)}catch(e){}}}
+/* glass page copies: a copy that took X ms waits 20 X before the next (fast computers: a few ms, so the old 0.5 s while playing stays) */
+try{const _pp=uvPPaint;uvPPaint=function(T){const a=performance.now();try{return _pp.apply(this,arguments)}finally{try{if(omtOn('Uvp')&&T){const ms=performance.now()-a,dt=play.on?UVP.dtPlay:UVP.dt,w=Math.min(5000,ms*20)-dt;if(w>0){T.t=performance.now()+w;OMT.n.uvpWait++}}}catch(e){}}}}catch(e){console.warn('task OMT uvp',e)}
+/* instrument pictures: at most 30 a second while the page struggles (the same PR4 rate engine as the bubbles and the visualizer) */
+try{const _iv=drawIV;drawIV=function(){if(omtOn('Iv')&&pr4Skip('omtIv',30)){OMT.n.ivSkip++;return}return _iv.apply(this,arguments)}}catch(e){console.warn('task OMT iv',e)}
+/* behind: 30 a second counted from the last frame; a frame that costs more than 80 % of that (MTC's measure: frame start to the first task after it) gets one free refresh after it */
+try{const _g=pr3DynGate;pr3DynGate=function(now){if(!(typeof BGR==='object'&&BGR.on)||!omtOn('Bg'))return _g.apply(this,arguments);if(OMT.t===now)return OMT.v;OMT.t=now;
+  let hz=60;try{hz=FPS.real||FPS.hz||60}catch(e){}const vs=1000/hz,per=Math.max(1,Math.round(hz/30))*vs;let c=0;try{c=window.MTC&&MTC.cap?MTC.cap.c||0:0}catch(e){}
+  const v=!OMT.la||now<OMT.la||now-OMT.la>=Math.max(per-vs*.5,c>per*.8?Math.min(1000,c+vs):0);if(v){OMT.la=now;OMT.n.bgRun++}else OMT.n.bgSkip++;return OMT.v=v}}catch(e){console.warn('task OMT bg',e)}
+/* the frame gate shut (minimised, hidden): let the frame through to the queue instead of asking for the next refresh again and again */
+try{const _pg=AO.pcu.g;if(typeof _pg==='function')AO.pcu.g=function(t){if(AO.gate&&omtOn('Gate')){OMT.n.gate++;return false}return _pg.apply(this,arguments)}}catch(e){console.warn('task OMT gate',e)}
+window.OMT_HOOKS={st:OMT,n:()=>({...OMT.n})};
+/* ===== end of task OMT ===== */
 /* ===== task BMA2 (14 Dec 2026, Ilja: "just finish everything on your own"): Lightest leftovers on slow machines.
    While frames come late in Lightest (more than 20 % late in the last seconds of the frame cap's window) and a song plays:
    1. the background freeze renders (bgfRender) and the render-ahead windows (ltLpRender) wait; they run as before when stopped or when frames are even.
@@ -74842,7 +74872,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  [0,90,180,270].forEach((az,i)=>{const m='var(--m),'+lobe((az+270)%360);css+='.lspL .lspG>b:nth-child('+(i+1)+'){background-image:'+tile(az)+';-webkit-mask-image:'+m+';mask-image:'+m+';-webkit-mask-composite:source-in;mask-composite:intersect}'});
  st.textContent=css;document.head.appendChild(st);
  let tA=0,tB=0;const seen=new WeakSet();
- window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{material(sel,kind){LSP_MAT.unshift([kind==='glass'?'glass':'matte',sel]);lspDirty()},relief(sel,h){LSP_MAP.unshift([sel,+h||0]);RCV=LSP_MAP.map(m=>m[0]).join(',');lspDirty()},map:()=>LSP_MAP.map(m=>m.slice()),refresh(){lspDirty()},touch(){lspSoon()},room(o){/* task P1P: a room of another lane (a window of its own) */if(o&&o.sel&&!ROOMS.some(r=>r.sel===o.sel))ROOMS.push(o);lspDirty()}});
+ window.LSP_HOOKS=Object.assign(window.LSP_HOOKS||{},{material(sel,kind){LSP_MAT.unshift([kind==='glass'?'glass':'matte',sel]);lspDirty()},relief(sel,h){LSP_MAP.unshift([sel,+h||0]);RCV=LSP_MAP.map(m=>m[0]).join(',');lspDirty()},map:()=>LSP_MAP.map(m=>m.slice()),refresh(){lspDirty()},touch(el){/* task OMT: a lamp of one room relights that room only */if(el&&el.nodeType===1&&UI.omtLsp!==false){const r=ROOMS.find(q=>{const f=document.querySelector(q.sel);return !!f&&f.contains(el)});if(r){lspSoon(r);return}}lspSoon()},room(o){/* task P1P: a room of another lane (a window of its own) */if(o&&o.sel&&!ROOMS.some(r=>r.sel===o.sel))ROOMS.push(o);lspDirty()}});
  let RCV=LSP_MAP.map(m=>m[0]).join(',');
  /* task LSP 8: is this button lit, and in which colour? Read from its own paint (first colour of its gradient, else its background); kept per button until its class changes */
  const paint=new WeakMap(),SHP=new WeakMap();let epoch=0;
@@ -75086,7 +75116,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   lamp()}
  /* task LSP 8: a room is watched from the moment it exists (the mixer window is built when first opened) */
  function lspWatch(r,fx){ro.observe(fx);new MutationObserver(ms=>{if(r.lay&&!r.lay.isConnected&&fx.isConnected)fx.appendChild(r.lay);for(const m of ms){if(own(m.target))continue;
-     if(m.type==='attributes'){/* 8 Dec (0.908 trace): a class written again with the same value (classList.add of a class that is there) is no change: it started a light pass 9 times a second with the Mixer open */if(m.attributeName==='class'&&m.oldValue===m.target.getAttribute('class'))continue;if(m.attributeName==='style'?cap(m.target):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx,.mxi .slot')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
+     if(m.type==='attributes'){/* 8 Dec (0.908 trace): a class written again with the same value (classList.add of a class that is there) is no change: it started a light pass 9 times a second with the Mixer open */if(m.attributeName==='class'&&m.oldValue===m.target.getAttribute('class'))continue;if(m.attributeName==='style'?cap(m.target)&&!(typeof omtCapSkip==='function'&&omtCapSkip(m.target,r)):(m.target.tagName==='BUTTON'||m.target.matches('.dev,.hdr,.mx,.mxi .slot')||m.target===fx)){if(m.target.tagName!=='BUTTON'||m.attributeName==='hidden')r.flatDirty=true;lspSoon(r);return}}
      else{for(const n of m.addedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}for(const n of m.removedNodes)if(ctl(n)){r.flatDirty=true;lspSoon(r);return}}}})
     .observe(fx,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['class','aria-pressed','hidden','style']})}
  /* task LSP 25 (Ilja, 9 Dec 02:23): while pinch-zooming, the view engine holds the header's layout and only moves each row (transform) and
