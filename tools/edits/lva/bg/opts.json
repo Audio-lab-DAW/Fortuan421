@@ -15,10 +15,10 @@
  },
  "C": {
   "title": "C  Water line",
-  "note": "the surface across the panel, rays above, head below",
+  "note": "the surface across the panel, rays above, head below, the tail ending at the top of the suggestions",
   "w": 380,
   "h": 559,
-  "css": "left:0;bottom:0"
+  "css": "left:0;bottom:86px"
  },
  "D": {
   "title": "D  Peek over the message box",

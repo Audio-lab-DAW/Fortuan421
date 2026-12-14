@@ -12,8 +12,10 @@ def bake(name,src,box,cssw,key='water',floor=.16,gamma=1.15,peak=.34,fade=(.22,.
     a=np.asarray(im).astype(np.float32)/255
     if key=='water':
         R=a[...,0]; b0=.72*R+.23*a[...,1]+.05*a[...,2]      # red-heavy: body light, teal water dark
-        sat=np.clip((R-np.maximum(a[...,1],a[...,2]))/(R+1e-3),0,1)*smooth(R,.04,.12)*(1-smooth(a[...,1]/(R+1e-3),.28,.42))
+        sat=np.clip((R-np.maximum(a[...,1],a[...,2]))/(R+1e-3),0,1)*smooth(R,.04,.12)*(1-smooth(a[...,1]/(R+1e-3),.28,.42))*smooth((a[...,2]-a[...,1])/(R+1e-3),-.12,.02)   # crimson only (blue >= green): the orange mouth is not lifted
         g=np.maximum(b0,np.clip(sat*(.25+R*3.2),0,.85))     # the dark red gill fringe lifted by its hue, strands kept
+        org=np.clip((R-a[...,2])/(R+1e-3),0,1)*smooth(R,.45,.7)*smooth((a[...,1]-a[...,2])/(R+1e-3),.18,.34)*(1-smooth(a[...,1]/(R+1e-3),.5,.62))
+        g=g*(1-.55*org)                                      # the saturated orange inside the mouth reads as a soft dark line
         g=np.clip((g-floor)/(1-floor),0,1)
     else:
         g=(.5*a[...,0]+.35*a[...,1]+.15*a[...,2]); g=np.clip((g-floor)/(1-floor),0,1)*a[...,3]+.10*a[...,3]
@@ -36,7 +38,7 @@ wh=bake('A',W,(1000,270,1640,960),560,floor=.13,fade=(.2,.1,0,0)); add('A','A  G
 # B face, large, half off the right edge
 wh=bake('B',W,(640,400,1560,1237),620,fade=(.2,0,0,.12)); add('B','B  Face, half off frame','large face, cut by the right edge and the bottom',wh,'left:40px;bottom:-150px')
 # C water line across the panel
-wh=bake('C',W,(660,0,1500,1237),380,floor=.2,peak=.36,fade=(.3,0,.0,0)); add('C','C  Water line','the surface across the panel, rays above, head below',wh,'left:0;bottom:0')
+wh=bake('C',W,(660,0,1500,1237),380,floor=.2,peak=.36,fade=(.3,0,.05,0)); add('C','C  Water line','the surface across the panel, rays above, head below, the tail ending at the top of the suggestions',wh,'left:0;bottom:86px')
 # D peek: eyes over the message box
 wh=bake('D',W,(560,280,1480,640),440,fade=(.3,.12,0,.12)); add('D','D  Peek over the message box','only eyes, forehead and gill tips above the suggestions',wh,'left:-30px;bottom:86px')
 # E tail (older blue model)

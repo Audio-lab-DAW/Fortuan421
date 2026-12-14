@@ -12,3 +12,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.433 Smoother with automation playing on big songs: knobs and faders are repainted from one shared list instead of searching the whole page for them up to 48 times a frame
 1.434 Sidechain for the Transient Shaper and the Resonance Suppressor: let the kick shape the bass's attack or carve room where a vocal sits (also in 421Thalamus); without a sidechain they sound exactly as before
 1.435 Assistant chat: the grey axolotl behind the chat is now a gills close-up cut from the water render, larger and cut off by the edge, on a solid panel with solid message bubbles so text stays readable
+1.436 Assistant chat: opens on the axolotl at the water line with the welcome text on top; once the chat starts the picture sinks slowly until only eyes and gill tips peek over the message box. The mouth no longer shows as a bright cut-out.
