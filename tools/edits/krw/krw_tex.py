@@ -14,6 +14,7 @@ SW=[  # (old, new): the lit grain's dark dots, the flat grain's dark dots, the t
  ("MXS.paper()+' right 0 bottom 0/96px 96px","MXS.paper()+' right 0 bottom 0/115px 115px"),
  ("const soft=v=>.62*Math.pow(v,.6);","/* task KRW (Ilja, 14 Dec 21:15: still too harsh on the button right beside a lit one): another 40 % gentler right beside the lamp, the reach unchanged */const soft=v=>.62*Math.pow(v,.6)*(1-.4*v);"),
  ("+mix(a*.2,40)+' '+(c1*100).toFixed(1)+'%,'+mix(a*.08,30)","+mix(a*.1,40)+' '+(c1*100).toFixed(1)+'%,'+mix(a*.05,30)"),
+ ("sf=M[1]===fx||(room.open&&!glass)?null:loc(M[1].getBoundingClientRect())","sf=M[1]===fx||(room.open&&!glass)?(fx.id==='fxin'&&L.el.closest&&L.el.closest('#fxin .dev')?loc(L.el.closest('#fxin .dev').getBoundingClientRect()):null)/* task KRW (Ilja, 14 Dec 23:33): behind the devices the lit grain ends at the lamp's own device, never past its edge */:loc(M[1].getBoundingClientRect())"),
 ]
 for f in FILES:
   p=os.path.join(R,f)
