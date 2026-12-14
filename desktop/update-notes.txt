@@ -45,3 +45,4 @@ v1.403 Smoother with automation playing: moving automated knobs no longer makes 
 v1.404 Chord sets: a Chord sets page in Settings > Record and MIDI, a Chords tab in the browser drawer, and the Sets button in the Push window where you can drag sets to reorder or pin them.
 v1.405 Mixer: Add effect (right-click a strip or + Add effect) opens a solid grid of effect tiles: your pinned ones first, then your VST3 plug-ins, then the built-in devices by kind, with search. Right-click or the pin pins a tile to the top. Menus over the Mixer are no longer see-through.
 v1.406 Warp: the track headers below the warped track stay level with their rows while the Warp view is open.
+v1.407 Performance box: the number sits exactly in the middle, in the bar's own font and colour, with a thin load line under it. Only the number and line turn red at the limit.
