@@ -11,8 +11,7 @@
    WCE 1e (Ilja 14 Dec 23:40): the tab's light and texture stay inside its outline (overflow clip, so nothing above the window or over the
    strips); the tab looks raised (lit top/left rim, dark lower rim, short shadow); the gear is no longer a <button>, so the engine does not
    draw a raised band on it.
-   WCE 1g (Ilja 15 Dec 00:00): no outline (a raised piece, shaded, joined to the frame by two small round fillets placed with CSS anchor
-   positioning); hover light is local: only the piece under the pointer lights the nearby part of its own well's walls (a ring with a radial
+   WCE 1g (Ilja 15 Dec 00:00): no outline (a raised piece, shaded, its top-left and bottom-right corners rounded a little (Ilja 00:17)); hover light is local: only the piece under the pointer lights the nearby part of its own well's walls (a ring with a radial
    fall-off), the name lights brighter, everything a little more subtle.
    WCE 1f: the tab is a raised piece of the light engine (.wceRim, height 2.5); lamps of the strips next to it light its sides through the
    engine hook room.ext (added in lspRoom; reads only lamps within reach, only when this room is relit). ===== */
@@ -23,7 +22,7 @@ function wceOn(){return UI.wceX!==false}
 function wceCss(){if(document.getElementById('wceCss'))return;const st=document.createElement('style');st.id='wceCss';st.textContent=`
 html body #mixWin.wceOn{border-top-right-radius:12px!important}
 html body #mixWin.wceOn>.fwh{top:-1px!important;right:-1px!important;left:auto!important;height:28px!important;min-height:0!important;max-width:none!important;padding:0 5px!important;gap:5px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;
-  border-radius:0 12px 0 12px!important;border:0!important;background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;anchor-name:--wceTab;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
+  border-radius:6px 12px 6px 12px!important;border:0!important;background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;anchor-name:--wceTab;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 html body #mixWin.wceOn>.fwh::before,html body #mixWin.wceOn>.fwh::after{display:none!important}
 html body #mixWin.wceOn>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
 html body #mixWin.wceOn>.fwh .fwx>:not(.wceS),html body #mixWin.wceOn>.fwh #p1mxB:not(.wceS),html body #mixWin>.fwh .wcePin{display:none!important}
@@ -49,10 +48,7 @@ html body #mixWin.wceOn>.fwh .fwt.wceHot::after{opacity:1;--wceLx:38%;--wceLr:46
 html body #mixWin.wceOn>.fwh .fwt.wceHot:has(.wceGear.wceHot)::after{--wceLx:calc(100% - 10px);--wceLr:26px;--wceLa:.4;--wceLc:170,205,255}
 html body #mixWin.wceOn>.fwh .fwc.wceHot::after{opacity:1;--wceLr:20px;--wceLa:.4;--wceLc:255,120,120}
 html body #mixWin.wceOn>.fwh .fwt.wceHot .wceN{color:#f4f6fb}
-#mixWin>.wceFil{display:none}
-html body #mixWin.wceOn:not(.wcePinned)>.wceFil{display:block;position:absolute;position-anchor:--wceTab;width:8px;height:8px;pointer-events:none;z-index:41}
-html body #mixWin.wceOn>.wceFil.a{right:anchor(left);top:anchor(top);background:radial-gradient(circle at 0 100%,transparent 7.5px,rgb(27,29,36) 8px)}
-html body #mixWin.wceOn>.wceFil.b{right:anchor(right);top:anchor(bottom);background:radial-gradient(circle at 0 100%,transparent 7.5px,rgb(16,17,22) 8px)}
+#mixWin>.wceFil{display:none!important}
 html body #mixWin.wceOn>.fwh .wceS,html body #mixWin.wceOn>.fwh #p1mxB.wceS{display:grid!important;place-items:center;height:20px!important;min-height:0!important;width:auto!important;min-width:20px;padding:0 3px!important;margin:0!important;border:0!important;border-radius:5px;background:transparent!important;color:#8f94a3;order:0}
 html body #mixWin.wceOn>.fwh .wceS.wceHot{color:#fff}
 html body #mixWin.wceOn>.fwh .wceS.on{color:#7fb8ff}
@@ -79,7 +75,6 @@ function wceMix(){const w=document.getElementById('mixWin');if(!w)return;wceCss(
   const xc=h.querySelector('.fwc');if(xc&&!xc.querySelector('.wceXi')){const i=document.createElement('i');i.className='wceXi';xc.appendChild(i)}
   if(!WCE.cap){WCE.cap=1;window.addEventListener('pointerdown',e=>{const g=e.target&&e.target.closest&&e.target.closest('#mixWin .wceGear');if(g){const p=document.getElementById('mxsPop');WCE.wasOpen=!!p&&!p.hidden}},true)}
   if(!h.querySelector(':scope>.wceRim')){const r=document.createElement('i');r.className='wceRim';h.appendChild(r)}
-  if(!w.querySelector(':scope>.wceFil')){for(const c of ['a','b']){const f=document.createElement('i');f.className='wceFil '+c;w.appendChild(f)}}
   if(!w.querySelector(':scope>.wceDot')){const d=document.createElement('i');d.className='wceDot';w.appendChild(d)}
   if(!h._wce){h._wce=1;h.addEventListener('contextmenu',e=>{if(!wceOn())return;e.preventDefault();e.stopPropagation();wceMenu(w,e.clientX,e.clientY)});
     const setHot=t=>{const g=t&&t.closest&&t.closest('.wceGear'),x=t&&t.closest&&t.closest('.fwc'),st=t&&t.closest&&t.closest('.wceS'),f=t&&t.closest&&t.closest('.fwt'),want=new Set([g,x,st,f].filter(Boolean));
