@@ -19,7 +19,7 @@ const shots = process.argv[3] || '';
     const live = () => [...T.LIVE().entries()].map(([k, L]) => [k, L.p + 24, L.hs.map(h => h.t.id).join('+')]);
     const msg = a => d.prof.msg(d, a);
     UI.cmb = { on: false, p: 0, ps: [{ name: 'Verse', ch: [{ r: 9, q: 'min', o: 4, inv: 0 }, { r: 5, q: 'maj', o: 4, inv: 'a' }, { r: 0, q: 'maj', o: 4, inv: 'a' }, { r: 7, q: '7', o: 4, inv: 'a' }, null, null, null, null] }], ct: t1.id, mt: t2.id, fit: 'chord' };
-    o.btn = !!document.getElementById('cmbB');
+    o.btnMoved = !document.getElementById('cmbB');
     // Shift + Note: strip on
     msg([0xB0, 49, 127]); msg([0xB0, 50, 127]); msg([0xB0, 50, 0]); msg([0xB0, 49, 0]); await w(50);
     o.on = UI.cmb.on; o.line3 = d.p1.disp[3]; o.line2 = d.p1.disp[2];
@@ -45,7 +45,7 @@ const shots = process.argv[3] || '';
     t1.arm = true; noteOn(40, .8, 'kq1'); noteOn(44, .8, 'kq2'); noteOn(47, .8, 'kq3'); noteOff('kq1'); noteOff('kq2'); noteOff('kq3');
     msg([0xB0, 49, 127]); msg([0x90, 98, 100]); msg([0x80, 98, 0]); msg([0xB0, 49, 0]); o.stored = UI.cmb.ps[0].ch[6]; t1.arm = false;
     // window
-    cmbOpen(); await w(80); const W = document.getElementById('cmbWin'); o.win = !!W && !W.hidden; o.slots = [...W.querySelectorAll('.cmbS b')].map(x => x.textContent).join(' ');
+    cmbOpen(true); await w(80); const W = document.getElementById('cmbWin'); o.win = !!W && !W.hidden; o.slots = [...W.querySelectorAll('.cmbS b')].map(x => x.textContent).join(' ');
     o.scalesYield = (() => { d.p1.scales = true; p1Paint(d); const r = d.p1.disp[3]; d.p1.scales = false; p1Paint(d); return !/Am/.test(r) })();
     // Shift + Note again: off, pads back to the note grid
     msg([0xB0, 49, 127]); msg([0xB0, 50, 127]); msg([0xB0, 50, 0]); msg([0xB0, 49, 0]); await w(30); o.off = !UI.cmb.on; o.offLine3 = d.p1.disp[3];
