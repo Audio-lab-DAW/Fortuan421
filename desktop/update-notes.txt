@@ -10,3 +10,4 @@ v1.280 Live mode is manual now: a small grey LIVE button on the transport bar sw
 v1.268 Filament and Resonant Matter: their pictures now move with the sound in 421Thalamus (Filament showed a flat line, Resonant Matter stood still).
 1.481 Dial screens: each value mirrors faintly in the bottom wall; dimmer white text light; the light band on the screen edge is even
 1.482 Mixer tab: its own top left and bottom right corners are rounded (the joins are gone)
+1.483 Mixer tab: top left and bottom right corners nearly square (2 px rounding)
