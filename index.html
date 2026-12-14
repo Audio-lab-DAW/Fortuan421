@@ -9235,7 +9235,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.438',BUILD='14 December 2026';
+const VERSION='1.439',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71548,11 +71548,11 @@ Object.assign(ASG_HOOKS,{RX:ASG_RX,rule:asgRule,make:asgMake,sidechain:asgSidech
              song is marked edited after one.
    GESTURES  pointer down to pointer up on a control; a wheel step or a controller message (inside ctlMsg) opens one that ends 300 ms after the
              last message; veTouch(pid,on,src) for real touch sensors (Push encoders, Mackie faders: task VE6).
-   VALUE VS EDIT (UI.veGest===true, OFF by default): while a gesture is open, the changed(false) a control's setter calls is a VALUE: it is
+   VALUE VS EDIT (ON by default since task VE4; UI.veGest=false = the emergency fallback): while a gesture is open, the changed(false) a control's setter calls is a VALUE: it is
              counted, the value work runs (VE_HOOKS.onValue: 421Thalamus knob send, web engine graph, controller feedback) and the edit chain
              (Map, warp, crossfades, glass scene, clip envelope merge, save timer, the other ~35 wrappers) is skipped. At the end of the
              gesture, or after the hand rested 1 s, changed(false) runs ONCE. Every other changed() call passes untouched. UI.veGest off = as before.
-   SWITCHES  UI.veReg=false: the wrappers pass straight through (no registry, no events). UI.veGest=true: value versus edit. UI.veX=false: no cross-check.
+   SWITCHES  UI.veReg=false: the wrappers pass straight through (no registry, no events). UI.veGest=false: no value versus edit (fallback). UI.veX=false: no cross-check.
    COUNTERS  veStat().ve1: sets by source, gestures, held / passed / flushed changed() calls, controls without a pid, and the cross-check:
              4 times a second every registered value is compared with the last one seen; miss = it moved with no set event and no changed()
              (a writer that goes round the registry), missEdit = it moved with a changed() but no event (presets, undo, paste). */
@@ -71561,7 +71561,7 @@ const VE={reg:new Map(),gen:0,ctx:null,src:null,sc:null,hand:null,open:new Set()
   n:{set:0,tb:0,te:0,late:0,held:0,pass:0,struct:0,flush:0,rest:0,unk:0,noreg:0,miss:0,missEdit:0,seen:0,scan:0,sync:0,err:0}};
 const VE_HAND={user:1,wheel:1,midi:1,mackie:1,push:1,osc:1,plugin:1};
 function veRegOn(){try{return UI.veReg!==false}catch(e){return false}}
-function veGestOn(){try{return UI.veGest===true&&UI.veReg!==false}catch(e){return false}}
+function veGestOn(){try{return UI.veGest!==false&&UI.veReg!==false}catch(e){return false}}   /* ON by default since task VE4 (v1.43x, Ilja's 14 Dec rule: fully integrated); UI.veGest=false = emergency fallback */
 /* the parameter id of a control id (CT), or null when the control is not a registered parameter */
 function vePid(cid){if(typeof cid!=='string')return null;
   if(cid==='ms'||cid==='hp:master'||cid==='mx:master')return'm:master';
@@ -71674,14 +71674,14 @@ function veCross(E){const R=VE.reg,N=VE.n,m0=N.miss;N.scan++;const fresh=VE.S!==
              registered control is open the events are the truth: what the loop finds meanwhile is a program writer and is not recorded,
              learned or switched off (sSkip; the old loop could link macro learn to a value something else moved during or just after your
              drag, so macro learn also ignores the loop for 1 s after a hand event).
-   SWITCH    UI.veEvt===true (OFF by default; needs UI.veReg on). Off = nothing subscribed, every wrapper passes straight through (one flag read).
+   SWITCH    ON by default since task VE4 (Ilja, 14 Dec: fully integrated; needs UI.veReg on); UI.veEvt=false is the emergency fallback. Off = nothing subscribed, every wrapper passes straight through (one flag read).
    COUNTERS  veStat().ve5: hand events and what they did (rec, ovr, learn, follow, rel = Touch releases at gesture end, hold), what the loop still
              found (sRec, sFollow, sLearn, sStamp, sOvr, ovrSkip = false "automation off" avoided) and the cross-check: miss = the loop found a moved
              value while a hand was active and no edit ran (should stay 0 for registered controls), edit = same with an edit (presets, undo),
              prog = moved with no hand (program writers that go round the registry). Also VE_HOOKS.cross('ve5.miss', ..). */
-const VE5={on:false,off:[],ev:new Set(),lk:new Map(),ps:new Set(),sk:new Set(),scan:0,act:0,hd:false,ed:false,xchg:0,mt:-1e9,ht:-1e9,missIds:[],progIds:[],
+const VE5={hc:0,xhc:0,on:false,off:[],ev:new Set(),lk:new Map(),ps:new Set(),sk:new Set(),scan:0,act:0,hd:false,ed:false,xchg:0,mt:-1e9,ht:-1e9,missIds:[],progIds:[],
   n:{set:0,hand:0,rec:0,ovr:0,learn:0,follow:0,stamp:0,rel:0,hold:0,ml:0,sRec:0,sFollow:0,sLearn:0,sStamp:0,sOvr:0,ovrSkip:0,sSkip:0,miss:0,edit:0,prog:0,err:0}};
-function ve5On(){try{return UI.veEvt===true&&UI.veReg!==false}catch(e){return false}}
+function ve5On(){try{return UI.veEvt!==false&&UI.veReg!==false}catch(e){return false}}   /* ON by default since task VE4 (Ilja's 14 Dec rule); UI.veEvt=false = emergency fallback */
 /* subscribe while the switch is on, nothing while it is off (VE1 emits nothing without subscribers) */
 function ve5Arm(){const on=ve5On();if(on===VE5.on)return on;VE5.on=on;
   if(on)VE5.off.push(veOn('set',ve5Set),veOn('touch',ve5Touch));else{for(const f of VE5.off)f();VE5.off=[];VE5.ev.clear();VE5.lk.clear();VE5.ps.clear()}return on}
@@ -71691,7 +71691,7 @@ function ve5Hand(src){if(VE_HAND[src])return src;if(src==='link'){const c=VE.ctx
 function ve5Set(rec,src){const N=VE5.n;N.set++;if(VE5.act)return;const h=ve5Hand(src),e=rec.e;if(!h||!e)return;
   let raw;try{raw=e.get()}catch(er){return}if(typeof raw!=='number'||!isFinite(raw))return;
   const id=rec.pid,n=e.spec.n(raw),now=performance.now();let last=PALAST.get(id);if(last===undefined)last=rec.g&&rec.g.n0!=null?rec.g.n0:n;
-  PALAST.set(id,n);N.hand++;VE5.ht=now;
+  PALAST.set(id,n);N.hand++;VE5.hc++;VE5.ht=now;
   if(src==='link'){const c=VE.ctx;if(c&&c.rec&&c.rec!==rec)VE5.lk.set(id,c.rec)}
   if(h==='midi'||h==='push')VE5.ps.add(id);else VE5.ps.delete(id);
   if(Math.abs(n-last)<1e-4)return;
@@ -71728,7 +71728,7 @@ function ve5Miss(id){if(VE5.sk.has(id))return;VE5.sk.add(id);const N=VE5.n;
 function ve5Busy(){return VE.open.size>0}
 function ve5HandNow(){const now=performance.now();return MPDOWN||now-MINP<150||now-VE5.mt<300}
 {const _ps=pmScan;pmScan=function(now){if(!ve5Arm())return _ps.apply(this,arguments);
-  VE5.sk.clear();VE5.hd=aqoUser(now==null?performance.now():now);VE5.ed=VE.chg!==VE5.xchg;VE5.xchg=VE.chg;const m0=VE5.n.miss;VE5.scan=1;
+  VE5.sk.clear();VE5.hd=aqoUser(now==null?performance.now():now);VE5.ed=VE.chg!==VE5.xchg||VE5.hc!==VE5.xhc;VE5.xchg=VE.chg;VE5.xhc=VE5.hc;/* task VE4: with value versus edit on (default), a hand set is the edit for its follow-ups (macro targets moved by macFollow/macApply) */const m0=VE5.n.miss;VE5.scan=1;
   try{return _ps.apply(this,arguments)}finally{VE5.scan=0;if(VE5.hd)try{if(VE_HOOKS.cross)VE_HOOKS.cross('ve5.miss',VE5.n.miss===m0,VE5.missIds[VE5.missIds.length-1])}catch(e){}}}}
 {const _f=macFollow;macFollow=function(e,n){if(VE5.scan&&e&&e.id){ve5Miss(e.id);VE5.n.sFollow++}return _f.apply(this,arguments)}}
 {const _l=macLearn;macLearn=function(e,last,n){if(VE5.scan&&e&&e.id){ve5Miss(e.id);if(ve5Busy()||performance.now()-VE5.ht<1000){VE5.n.sSkip++;return}VE5.n.sLearn++}return _l.apply(this,arguments)}}
@@ -71917,6 +71917,117 @@ function vePaintC(cid){const s=VE2.byC.get(cid);if(!s)return 0;let n=0;for(const
   H.stat.push(()=>({ve2:Object.assign({on:!!VE2.mo,els:VE2.all.size,ids:VE2.byC.size,pins:VE2.pn.size},VE2.n)}));
   H.resets.push(()=>{for(const k in VE2.n)VE2.n[k]=0})}
 /* ===== end of task VE2 ===== */
+/* ===== task VE4 (Ilja, 14 Dec 2026: "one consolidated engine", "fully integrated, no half-baked stuff"; the value engine, docs/perf/value-engine-design.md section 4 row VE4, notes in docs/perf/value-engine-ve4.md) =====
+   The page sends values to 421Thalamus by handle (alengine 1.42, task VE3's parameter table), fire and forget, in the same frame.
+   HANDLES   after every project send (and only then) every value the engine can take by handle gets one: a track's volume and pan, a send,
+             the master, every number knob of every effect (also the master chain) and of every instrument. The list comes from the values
+             the project send itself just sent (NBP.vals: the same nbScene/nbVals with all their lanes' wrappers, so racks, VCA, fair compare
+             and the rest are in it), goes once as 'pmap' (VE_HOOKS.pv.map), and the handles the engine could not resolve stay on 'params'.
+   VALUES    whatever asks the knob send to run (changed(), the held value of a gesture: VE1's onValue 'nb', a parameter set from a program:
+             modulators, macros; a lane calling nbKnobs) now asks once and the send runs once per task, in a microtask (pointer input
+             already comes once a frame). It builds the same light scene and the same values as before (nbKnobs, with task PW 4b's mask
+             of the lanes 421Thalamus plays itself), but what changed goes as 'pv' (h, base, raw), no answer, no waiting for the previous
+             one: before it was a 'params' round trip, one in flight, and the next value waited for it (or for the 25 ms check). Mute, solo
+             and VCA changes are volume values like any other (the scene's volume already carries them). Values with no handle (a key an
+             effect did not have at the project send, text and on/off settings) still go as 'params', in order.
+   CHECK     the old 25 ms knob check (NBE.knobT) becomes the counted cross-check: every 200 ms it runs the old path once; a value it still
+             finds changed went round every signal (veStat().ve4.miss, missIds; VE_HOOKS.cross('ve4.miss')) and is sent at once anyway.
+             The same for the once-a-second project check (nbSend with the same structure): what it still finds is counted as miss too.
+   HOLD      VE1's gesture begin and end go to the engine as 'ph' (stored there; task VE7's value law reads it).
+   FALLBACK  an older engine or shell (no "pv" in status, no channel), the album player, UI.vePv=false or UI.veNb=false: the old path
+             exactly (nbKnobs every 25 ms through task PW 4a's gate, 'params' round trips).
+   SWITCH    ON by default (Ilja's 14 Dec rule; cross-checked by tools/edits/ve4/ve4_test.py). UI.veNb=false is the emergency fallback only. */
+const VE4={gen:0,loads:-1,sk:null,ok:false,busy:false,tried:'',want:0,wantT:0,remaps:0,h:new Map(),pid:[],byPid:new Map(),T:0,tk:0,tc:0,soon:false,t0:0,
+  force:false,k:false,fast:false,chk:false,inner:null,missIds:[],parKeys:[],
+  n:{req:0,flush:0,pv:0,pvVals:0,par:0,maps:0,mapFail:0,handles:0,missing:0,newKeys:0,nobase:0,chk:0,chkSkip:0,miss:0,holds:0,old:0,err:0,latN:0,latSum:0,latMax:0}};
+function veNbOn(){try{return UI.veNb!==false}catch(e){return false}}
+function veNbAlbum(){try{return typeof NPAL!=='undefined'&&!!NPAL.pl}catch(e){return false}}
+/* the new path may run (the engine and shell know 'pv'); the transport is 'pv' only once the handle table of this very project is in */
+function veNbActive(){try{return veNbOn()&&!!(window.VE_HOOKS&&VE_HOOKS.pv&&VE_HOOKS.pv.on())&&!veNbAlbum()}catch(e){return false}}
+function veNbLive(){return VE4.ok&&VE4.loads===NBE.loads&&VE4.sk===NBP.skLite&&veNbActive()}
+/* the parameter id behind an instrument's number key (for the 'base' the engine keeps for task VE7) */
+function veNbInstPid(n,key){const a='i:'+n+':'+key;if(PAREG.has(a))return a;const p='c:'+n+':',z=':'+key;
+  for(const id of PAREG.keys())if(id.startsWith(p)&&id.endsWith(z)){const s=id.split(':');if(s.length===4&&NBA_INST.has(s[2]))return id}return null}
+function veNbBase(h){const p=VE4.pid[h];const e=p?PAREG.get(p):null;if(!e||!e.spec||typeof e.get!=='function'){VE4.n.nobase++;return 0}
+  try{const n=+e.spec.n(e.get());return n>0?(n<1?n:1):0}catch(er){VE4.n.nobase++;return 0}}
+/* the handle table from the values the project send just sent: one 'pmap', answered with what did not resolve */
+function veNbMap(){const V=NBP.vals||{},gen=++VE4.gen,loads=NBE.loads,sk=NBP.skLite,list=[],H=new Map(),pid=[],byPid=new Map();let h=0,sc=null;
+  try{sc=nbScene(true).scene}catch(e){}
+  const fxId=(n,i)=>{try{const L=n==='@master'?sc.masterFx:(sc.nodes.find(x=>String(x.id)===n)||{}).fx;const f=L&&L[i];return f&&f.id!=null?String(f.id):null}catch(e){return null}};
+  const add=(key,o,p)=>{if(h>65535)return;o.h=h;H.set(key,h);pid[h]=p||null;if(p){let a=byPid.get(p);if(!a)byPid.set(p,a=[]);a.push(h)}list.push(o);h++};
+  for(const k in V){const a=k.split('|'),n=a[0],w=a[1];
+    if(w==='gain')add(k,{n:'@master',k:'gain'},'m:master');
+    else if(w==='vol'||w==='pan')add(k,{n,k:w},'t:'+n+':'+w);
+    else if(w==='send')add(k,{n,k:'send',from:a[2]},'t:'+a[2]+':sd-'+n);
+    else if(w==='fx'||w==='inst'){let p;try{p=JSON.parse(V[k])}catch(e){continue}if(!p||typeof p!=='object')continue;const i=+a[2],fid=w==='fx'&&n!=='@master'?fxId(n,i):null;
+      for(const x in p){const v=p[x];if(typeof v!=='number'||!isFinite(v)||x.includes('|'))continue;
+        if(w==='fx')add(k+'|'+x,{n,k:'fx',i,key:x},fid?'f:'+n+':'+fid+':'+x:null);else add(k+'|'+x,{n,k:'inst',key:x},veNbInstPid(n,x))}}}
+  VE4.busy=true;VE4.tried=loads+'|'+sk.length+'|'+VE4.want;VE4.want=0;
+  return Promise.resolve(VE_HOOKS.pv.map(gen,list)).then(r=>{
+    if(gen!==VE4.gen)return;
+    if(r&&r.ok&&+r.gen===gen){for(const m of r.missing||[]){for(const[k,x]of H)if(x===m){H.delete(k);break}}
+      VE4.h=H;VE4.pid=pid;VE4.byPid=byPid;VE4.ok=true;VE4.loads=loads;VE4.sk=sk;VE4.n.maps++;VE4.n.handles=H.size;VE4.n.missing=(r.missing||[]).length}
+    else{VE4.ok=false;VE4.n.mapFail++;if(r&&r.reload)VE4.tried='reload|'+loads}}).catch(()=>{VE4.n.mapFail++}).finally(()=>{VE4.busy=false})}
+function veNbMapSoon(){try{if(VE4.busy||!veNbActive()||!NBE.on||!NBE.ready||!NBP.skLite||!NBE.loads)return;
+  const cur=VE4.ok&&VE4.loads===NBE.loads&&VE4.sk===NBP.skLite;if(cur&&!VE4.want)return;
+  if(VE4.tried==='reload|'+NBE.loads)return;   /* the engine wants a new project before more maps */
+  if(!cur&&VE4.tried===NBE.loads+'|'+NBP.skLite.length+'|0'&&!VE4.ok)return;   /* this project's map failed once: params until the next send */
+  if(cur){const now=performance.now();if(now-VE4.wantT<1000||VE4.remaps>=20)return;VE4.wantT=now;VE4.remaps++}else VE4.remaps=0;
+  veNbMap()}catch(e){VE4.n.err++}}
+/* one request: the send runs once, in a microtask */
+function veNbSoon(){VE4.n.req++;if(VE4.soon)return;VE4.soon=true;VE4.t0=performance.now();queueMicrotask(veNbFlush)}
+function veNbFlush(){VE4.soon=false;if(!NBE.on||!NBE.ready)return;VE4.n.flush++;VE4.force=true;try{VE4.inner()}catch(e){VE4.n.err++;console.error('task VE4',e)}finally{VE4.force=false;VE4.k=false}}
+/* the timer of the old 25 ms check: the old path when the new one cannot run, else the 200 ms cross-check */
+function veNbTimer(){if(!veNbActive()){VE4.n.old++;return VE4.inner()}const now=performance.now();if(now-VE4.tc<200)return;VE4.tc=now;VE4.tk++;veNbMapSoon();
+  if(VE4.soon||NBP.busy||!NBE.on||!NBE.ready){VE4.n.chkSkip++;return}VE4.n.chk++;VE4.chk=true;VE4.force=true;
+  try{VE4.inner()}catch(e){VE4.n.err++}finally{VE4.chk=false;VE4.force=false;VE4.k=false}}
+/* which values still took 'params' (the last 12 keys, for the notes and the next tasks) */
+function veNbWhy(k){const L=VE4.parKeys;if(L.length<12&&!L.includes(k))L.push(k)}
+/* the values that changed: by handle as 'pv', the rest through the old 'params' (in order) */
+function veNbSend(P,orig,self,args){const V=NBP.vals,H=VE4.h,e=[],up=[],ids=VE4.chk||(!VE4.force&&!VE4.soon&&!NBP.busy)?[]:null;let rest=false;
+  for(const k in P){const a=P[k],b=V[k];if(a===b)continue;const w=k.split('|')[1];
+    if(w==='fx'||w==='inst'){let x,y;try{x=JSON.parse(a);y=b===undefined?null:JSON.parse(b)}catch(er){rest=true;continue}
+      if(!y||!x||typeof x!=='object'){rest=true;if(ids)ids.push(k);continue}const d=[];let ok=true;
+      for(const q in x){const v=x[q];if(v===y[q]||(v&&typeof v==='object'&&JSON.stringify(v)===JSON.stringify(y[q])))continue;const h=H.get(k+'|'+q);if(h===undefined||typeof v!=='number'||!isFinite(v)){ok=false;veNbWhy(k+'|'+q);if(h===undefined&&typeof v==='number')VE4.n.newKeys++,VE4.want=1;break}d.push(h,v)}
+      if(!ok){rest=true;if(ids)ids.push(k);continue}for(let i=0;i<d.length;i+=2)e.push(d[i],0,d[i+1]);up.push(k);if(ids)ids.push(k)}
+    else{const h=H.get(k);let v;try{v=JSON.parse(a)}catch(er){v=null}if(h===undefined||typeof v!=='number'||!isFinite(v)){rest=true;veNbWhy(k);if(ids)ids.push(k);continue}e.push(h,0,v);up.push(k);if(ids)ids.push(k)}}
+  /* the once-a-second project check also sends the lanes 421Thalamus plays itself (PW 4b masks them only in the knob check): not a miss */
+  if(ids&&ids.length&&!VE4.chk)try{if(pwauOn()&&PWAU.keys.size){const L=ids.filter(k=>!PWAU.keys.has(k));ids.length=0;ids.push(...L)}}catch(er){}
+  if(ids&&ids.length){VE4.n.miss+=ids.length;for(const k of ids)if(VE4.missIds.length<12&&!VE4.missIds.includes(k))VE4.missIds.push(k)}
+  if(ids)try{if(VE_HOOKS.cross)VE_HOOKS.cross('ve4.miss',!(ids&&ids.length),ids&&ids[0])}catch(er){}
+  if(e.length){for(let i=0;i<e.length;i+=3)e[i+1]=veNbBase(e[i]);
+    if(VE_HOOKS.pv.send(VE4.gen,e)){for(const k of up)V[k]=P[k];VE4.n.pv++;VE4.n.pvVals+=e.length/3;
+      if(VE4.fast&&!VE4.chk&&VE4.t0){const l=performance.now()-VE4.t0;VE4.n.latN++;VE4.n.latSum+=l;if(l>VE4.n.latMax)VE4.n.latMax=l;VE4.t0=0}
+      try{NBE.lastPv={gen:VE4.gen,at:performance.now(),n:e.length/3}}catch(er){}}
+    else rest=true}
+  if(VE4.want)veNbMapSoon();
+  if(!rest)return Promise.resolve(true);VE4.n.par++;
+  return VE4.fast?nbRun(()=>orig.apply(self,args)):orig.apply(self,args)}
+/* wrappers (outermost: this block is the last of the main script) */
+{const _np=nbParams;nbParams=function(P){if(!veNbLive()){try{veNbMapSoon()}catch(e){}if(VE4.fast){const a=arguments,t=this;return nbRun(()=>_np.apply(t,a))}return _np.apply(this,arguments)}try{return veNbSend(P,_np,this,arguments)}catch(e){VE4.n.err++;console.error('task VE4',e);return _np.apply(this,arguments)}}}
+/* the knob send (base nbKnobs) hands its 'params' to nbRun's queue; a VE4 run takes it at once instead (no wait behind round trips): armed by the gate, right before the base */
+{const _r=nbRun;nbRun=function(f){if(VE4.k&&VE4.force&&NBP.busy){VE4.k=false;VE4.fast=true;let p;try{p=f()}catch(e){p=Promise.reject(e)}finally{VE4.fast=false}
+  return Promise.resolve(p).catch(e=>console.warn('421Thalamus',e))}return _r.apply(this,arguments)}}
+/* task PW 4a's gate: a VE4 run always passes (it was asked for), with the gate's own bookkeeping, so PW 4b's mask behaves as before */
+{const _g=pwKnobGate;pwKnobGate=function(){if(VE4.force){if(PWKN.gen!==PWKN.seen){PWKN.seen=PWKN.gen;PWKN.hot=performance.now()+400}VE4.k=true;return true}return _g.apply(this,arguments)}}
+{const _nk=nbKnobs;VE4.inner=_nk;nbKnobs=function(){if(!veNbActive())return _nk.apply(this,arguments);veNbSoon()}}
+/* a project send: the handle table of the new project */
+{const _s=nbSend;nbSend=function(){const p=_s.apply(this,arguments);try{return Promise.resolve(p).then(r=>{veNbMapSoon();return r})}catch(e){return p}}}
+/* the 25 ms knob check timer: the same rate, through veNbTimer (old path, or the 200 ms cross-check) */
+{const _ns=nbSet;nbSet=async function(){const r=await _ns.apply(this,arguments);try{if(NBE.on&&NBE.knobT&&NBE.knobT!==VE4.T){clearInterval(NBE.knobT);NBE.knobT=VE4.T=setInterval(veNbTimer,25)}}catch(e){}return r}}
+/* VE1's events (after the script: the order of the VE blocks does not matter) */
+queueMicrotask(()=>{try{const H=window.VE_HOOKS;if(!H)return;
+  if(Array.isArray(H.onValue)){const i=H.onValue.findIndex(o=>o&&o.k==='nb'),o={k:'nb',f(){PWKN.gen++;if(NBE.on&&NBE.ready){if(veNbActive())veNbSoon();else queueMicrotask(nbKnobs)}}};if(i>=0)H.onValue[i]=o;else H.onValue.push(o)}
+  if(typeof H.sub==='function'){
+    /* a program set (modulators, macros, the Assistant, other lanes): the knob send runs now, not at the next check. The lanes 421Thalamus plays itself are not sent (PW 4b). */
+    H.sub('set',(rec,src)=>{try{if(!NBE.on||!NBE.ready||!veNbActive())return;if(src==='prog'&&typeof PWAU!=='undefined'&&PWAU.ids&&PWAU.ids.has(rec.pid)&&pwauOn())return;veNbSoon()}catch(e){VE4.n.err++}});
+    H.sub('touch',(rec,on)=>{try{if(!veNbLive())return;const L=VE4.byPid.get(rec.pid);if(L)for(const h of L)if(H.pv.hold(VE4.gen,h,on))VE4.n.holds++}catch(e){VE4.n.err++}})}
+  H.stat=Array.isArray(H.stat)?H.stat:[];H.resets=Array.isArray(H.resets)?H.resets:[];
+  H.stat.push(()=>{const n=VE4.n;let eng=null;try{eng=NBE.st&&NBE.st.pv||null}catch(e){}
+    return{ve4:Object.assign({on:veNbOn(),active:veNbActive(),live:veNbLive(),gen:VE4.gen,missIds:VE4.missIds.slice(),parKeys:VE4.parKeys.slice(),latAvg:n.latN?n.latSum/n.latN:0,engine:eng},n)}});
+  H.resets.push(()=>{for(const k in VE4.n)if(k!=='handles'&&k!=='missing')VE4.n[k]=0;VE4.missIds=[];VE4.parKeys=[]});
+  H.nb={live:veNbLive,active:veNbActive,map:veNbMap,soon:veNbSoon,state:()=>({gen:VE4.gen,loads:VE4.loads,ok:VE4.ok,handles:VE4.h.size})}}catch(e){console.error('task VE4 hooks',e)}});
+/* ===== end of task VE4 ===== */
 }
 
 {const u=document.querySelector('#bUndo'),g=u&&u.parentElement,t=document.getElementById('ptabs');if(g&&t)t.appendChild(g)}
