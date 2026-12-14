@@ -45,7 +45,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
     for(const g of geo){const h=g.m[0].k;let e=h.querySelector(':scope>.krwR');if(!e){e=document.createElement('i');e.className='krwR';e.setAttribute('aria-hidden','true');h.append(e)}
       const s=e.style;s.left=(g.x-g.m[0].x)+'px';s.top=(g.y-g.m[0].y)+'px';s.width=g.w+'px';s.height=g.h+'px';
       /* faint divider lines floating between the dials (Ilja 21:16): not reaching the top or bottom wall; worked out here once per layout */
-      let D='';for(let j=1;j<g.m.length;j++){const a=g.m[j-1],b=g.m[j];D+=(D?',':'')+'linear-gradient(transparent,rgba(255,255,255,.075) 50%,transparent) '+Math.round((a.x+a.w+b.x)/2-g.x)+'px 26%/1px 48% no-repeat'}
+      let D='';for(let j=1;j<g.m.length;j++){const a=g.m[j-1],b=g.m[j];D+=(D?',':'')+'linear-gradient(transparent,rgba(255,255,255,.075) 30%,rgba(255,255,255,.075) 70%,transparent) '+Math.round((a.x+a.w+b.x)/2-g.x)+'px 50%/1px 80% no-repeat'}
       if(D)s.setProperty('--krwD',D);else s.removeProperty('--krwD');
       g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1)})}}
   try{LSP_HOOKS.refresh()}catch(e){}}

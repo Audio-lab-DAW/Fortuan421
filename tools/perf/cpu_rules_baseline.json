@@ -6,7 +6,7 @@
   "MutationObserver": 62,
   "ResizeObserver": 61,
   "getComputedStyle": 110,
-  "getBoundingClientRect": 499,
+  "getBoundingClientRect": 500,
   "box-shadow": 672,
   "blur filter": 10,
   "backdrop-filter": 38,
@@ -16,18 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-11",
-   "why": "PR MXC: 3 getBoundingClientRect reads only on layout change (Mixer fit/resize), replacing ~32 per-channel canvases with one shared canvas",
-   "diff": {
-    "setInterval": -1,
-    "requestAnimationFrame": 3,
-    "new canvas": 2,
-    "getComputedStyle": 1,
-    "getBoundingClientRect": 3,
-    "box-shadow": -2
-   }
-  },
   {
    "when": "2026-12-11",
    "why": "PR MXC 2: one rAF to re-measure when a Mixer pan screen is created, one getBoundingClientRect per pan screen on layout change; removes ~30 pan canvases' backing stores",
@@ -318,6 +306,13 @@
    "diff": {
     "requestAnimationFrame": 2,
     "will-change": 1
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "task KRW: the lit grain behind the devices is cut to the lamp's own device; one device rect read per lamp per relight (layout time only)",
+   "diff": {
+    "getBoundingClientRect": 1
    }
   }
  ]
