@@ -85,7 +85,7 @@ def meter_us(st0, st1):
     return (b["usAvg"] * b["lines"] - a["usAvg"] * a["lines"]) / n if n > 0 else float("nan")
 
 E = Engine(); time.sleep(0.3)
-check(E.ready and E.ready.get("pvr") == 1 and "1.46" in E.ready.get("engine", ""), "'ready' says alengine 1.46 and \"pvr\":1", E.ready)
+check(E.ready and E.ready.get("pvr") == 1 and float((E.ready.get("engine", "") + " 0").split()[1] or 0) >= 1.46, "'ready' says alengine 1.46 or later and \"pvr\":1", E.ready)
 check(E.cmd(cmd="open", rate=48000, buffer=256).get("ok"), "device opens")
 check(E.cmd(cmd="project", path=sp).get("ok"), "the song loads")
 a = E.cmd(cmd="pmap", gen=7, list=json.dumps(HANDLES)); g = E.cmd(cmd="pgraph", gen=7, g=json.dumps(GRAPH))

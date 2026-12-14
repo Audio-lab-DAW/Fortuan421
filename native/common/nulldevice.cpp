@@ -144,6 +144,7 @@ bool setIntegerFormat(uint32_t dev, double rate, int bits, bool mixable, std::st
     bool ok; { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); if (!d) { err = "no such device"; return false; }
       bool rateOk = false; for (double r : d->rates) if (r == rate) rateOk = true;
       if (!rateOk) { err = "the device does not offer " + jnum(rate) + " Hz"; now = infoOf(*d).physicalFormat; return false; }
+      if (d->bits == bits && !d->isFloat && d->mixable == mixable && d->rate == rate) { now = infoOf(*d).physicalFormat; return true; }   // task VKS: as coreaudio.cpp, never set again
       ok = true; d->bits = bits; d->isFloat = false; d->mixable = mixable; d->rate = rate; now = infoOf(*d).physicalFormat; }
     post("format", dev);   // as the HAL tells a listener: the stream starts again in the new layout
     return ok;
@@ -320,6 +321,12 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       else if (what == "default") { gDefault = d->id; ev = "default-output"; }   // task NB N0
       else if (what == "reuid") { d->uid = "al-null-" + std::to_string(d->id) + "-port" + std::to_string((int)value); ev = "devices"; }   // task NB 1.03: plugged into another port, a new uid
       else if (what == "hog") { d->hogPid = (int)value; ev = "exclusive"; }
+      // task VKS: the system's repeats with nothing changed (one per channel element on a volume step; rate, buffer and
+      // format again when another program, such as the volume key's feedback click, starts its own sound on the device)
+      else if (what == "repeat-volume") ev = "volume";
+      else if (what == "repeat-rate") ev = "rate";
+      else if (what == "repeat-buffer") ev = "buffer";
+      else if (what == "repeat-format") ev = "format";
       // task NB-R4: another program changes the device's format (32 float and mixable, or 24 or 16 integer and not mixable)
       else if (what == "format") { int b = (int)value; if (b != 32 && b != 24 && b != 16) return "32, 24 or 16"; d->bits = b; d->isFloat = b == 32; d->mixable = b == 32; ev = "format"; }
       else return "unknown change"; }
