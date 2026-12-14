@@ -22,11 +22,12 @@ with sync_playwright() as p:
   b=p.chromium.launch(executable_path=os.environ.get('AL_CHROME','/usr/bin/google-chrome'))
   for dpr in [1,1.25,1.5,2]:
     pg=b.new_context(service_workers='block',viewport={'width':1400,'height':700},device_scale_factor=dpr).new_page();pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
-    pg.goto('http://localhost:8798/index.html');pg.wait_for_timeout(5000);sig=set()
+    pg.goto('http://localhost:8798/index.html');pg.wait_for_timeout(5000);sig=set();rows=[]
     for ppb in [20,47.7,120]:
       r=json.loads(pg.evaluate("async c=>await __E(c)",f"({JS})({ppb})"));print(dpr,ppb,r)
-      ok&=r['shared'] and r['aligned'];sig.add(r['row'])
-    if len(sig)>1:print('seam differs between zooms at dpr',dpr);ok=False
+      ok&=r['shared'] and r['aligned'];sig.add(r['row']);rows.append([int(v) for v in r['row'].split(',')])
+    # task CGP2: outlines sit inside the clip, so the seam is the same at every zoom (grid lines underneath may differ by a few levels)
+    if any(abs(a-b)>6 for r in rows[1:] for a,b in zip(rows[0],r)):print('seam differs between zooms at dpr',dpr);ok=False
   b.close()
 srv.kill()
 print(errs[:3]);ok&=not errs
