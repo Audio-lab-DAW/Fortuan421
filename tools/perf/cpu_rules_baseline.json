@@ -7,7 +7,7 @@
   "ResizeObserver": 61,
   "getComputedStyle": 111,
   "getBoundingClientRect": 504,
-  "box-shadow": 673,
+  "box-shadow": 674,
   "blur filter": 10,
   "backdrop-filter": 38,
   "mask-image": 34,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-12",
-   "why": "LGF: Drag mode button places its menu on click only",
-   "diff": {
-    "getBoundingClientRect": 1
-   }
-  },
   {
    "when": "2026-12-12",
    "why": "LGF E: tool buttons place their menu on click only",
@@ -312,6 +305,13 @@
    "why": "KRW glossy walls: two rect reads once per row layout (not per frame) for sub-pixel reflection placement",
    "diff": {
     "getBoundingClientRect": 2
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "KRW edge slope: static wall shading on the row screen, drawn once",
+   "diff": {
+    "box-shadow": 1
    }
   }
  ]

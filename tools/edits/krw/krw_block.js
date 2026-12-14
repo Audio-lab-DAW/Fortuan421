@@ -62,6 +62,8 @@ function krwMk(k,cls,row){let l=k.querySelector(':scope>i.'+cls);if(!l){l=docume
 function krwBox(l,x,y,w,h){const s=l.style;s.left=Math.round(x)+'px';s.top=Math.round(y)+'px';s.width=Math.max(4,Math.round(w))+'px';s.height=Math.max(4,Math.round(h))+'px'}
 /* a clip that keeps two bands of an element (one along it, the wall, and the element itself), joined by a hair-thin bridge 20 px outside it;
    bands are [from,to] in the element's own pixels, down the element (side 0) or across it (side 1); w is the element's size the other way */
+/* the width of the screen's inside wall, the glossy slope that takes the light and the reflections (Ilja 00:44: thinner, more 3D) */
+const KRWW=1.5;
 function krwCut(w,A,B,side){const [a,b]=A[0]<B[0]?[A,B]:[B,A],P=side?[[a[0],-20],[a[1],-20],[a[1],-19.9],[b[0],-19.9],[b[0],-20],[b[1],-20],[b[1],w+20],[a[0],w+20]]
   :[[-20,a[0]],[w+20,a[0]],[w+20,a[1]],[-19.9,a[1]],[-19.9,b[0]],[w+20,b[0]],[w+20,b[1]],[-20,b[1]]];return 'polygon('+P.map(p=>p[0].toFixed(2)+'px '+p[1].toFixed(2)+'px').join(',')+')'}
 function krwLamp(k,row,rb,rt){if(!k.querySelector(':scope>svg'))return;const sp=k.querySelector(':scope>span'),op=k.querySelector(':scope>output'),W=k.offsetWidth,
@@ -71,22 +73,22 @@ function krwLamp(k,row,rb,rt){if(!k.querySelector(':scope>svg'))return;const sp=
    t0=sp?sp.offsetTop+sp.offsetHeight:0,t1=op?op.offsetTop:k.offsetHeight,txt=(e,pw)=>{const w=Math.min(e.offsetWidth,W-4,(e.textContent||'').trim().length*pw+4);return[(W-w)/2,e.offsetTop+2,w,e.offsetHeight-4]};
   /* the arc: the round area between the label and the value; its strength is the dial's value */
   const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2,d,d)}
-  if(sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row),cs=krwCs(sp);l.dataset.lspPow='.3';l.style.background=cs.color;krwBox(l,...txt(sp,5.4));
+  if(sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row),cs=krwCs(sp);l.dataset.lspPow='.14';l.style.background=cs.color;krwBox(l,...txt(sp,5.4));
    /* and the label mirrors in the top wall (Ilja 00:22): the reflection is cut to the wall's 2 px by a clip, so it never shows inside the screen or past it */
-   if(RR){const fs=parseFloat(cs.fontSize)||10,Y=yy(sp),H=Y[1]-Y[0],pt=Math.max(0,(H-fs)/2+fs*.03),d=Math.round(Y[0]-pt-RR[0]-2);
-    sp.style.setProperty('--krwRd',d+'px');sp.style.setProperty('--krwRp',pt.toFixed(2)+'px');sp.style.clipPath=krwCut(W,[RR[0]-Y[0],RR[0]-Y[0]+2],[Math.max(pt-.4,RR[0]-Y[0]+2),H+20],0)}}
-  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',row),cs=krwCs(op);l.dataset.lspPow='.4';l.style.background=cs.color;krwBox(l,...txt(op,6.2));
+   if(RR){const fs=parseFloat(cs.fontSize)||10,Y=yy(sp),H=Y[1]-Y[0],pt=Math.max(0,(H-fs)/2+fs*.03),d=Math.round(Y[0]-pt-RR[0]-KRWW);
+    sp.style.setProperty('--krwRd',d+'px');sp.style.setProperty('--krwRp',pt.toFixed(2)+'px');sp.style.clipPath=krwCut(W,[RR[0]-Y[0],RR[0]-Y[0]+KRWW],[Math.max(pt-.4,RR[0]-Y[0]+KRWW),H+20],0)}}
+  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',row),cs=krwCs(op);l.dataset.lspPow='.18';l.style.background=cs.color;krwBox(l,...txt(op,6.2));
    /* Ilja (15 Dec 00:07, 00:22): the value mirrors faintly in the bottom wall, the glossy plastic 2 px round the screen. A box reflection (painted
       with the text, no layer, no loop) with the glyphs' feet at the wall's top, cut by a clip to exactly the wall (the browser places reflections
       on whole pixels, so the clip, not the mask, sets the edges) */
-   if(RR){const fs=parseFloat(cs.fontSize)||10,Y=yy(op),H=Y[1]-Y[0],pad=Math.max(0,(H-fs)/2+fs*.2),wt=RR[1]-2-Y[0],d=Math.round(wt-H-pad)-1/* measured: the reflection lands about a pixel low; the clip trims any extra */;
-    op.style.setProperty('--krwRd',d+'px');op.style.setProperty('--krwRp',pad.toFixed(2)+'px');op.style.clipPath=krwCut(W,[-20,Math.max(H-pad+.4,-19)],[Math.max(wt,H-pad+.4),wt+2],0)}}
+   if(RR){const fs=parseFloat(cs.fontSize)||10,Y=yy(op),H=Y[1]-Y[0],pad=Math.max(0,(H-fs)/2+fs*.2),wt=RR[1]-KRWW-Y[0],d=Math.round(wt-H-pad)-1/* measured: the reflection lands about a pixel low; the clip trims any extra */;
+    op.style.setProperty('--krwRd',d+'px');op.style.setProperty('--krwRp',pad.toFixed(2)+'px');op.style.clipPath=krwCut(W,[-20,Math.max(H-pad+.4,-19)],[Math.max(wt,H-pad+.4),wt+KRWW],0)}}
   /* the side walls mirror a dial only when its ring comes within 4 px of them (Ilja 00:22: "only when it comes close to the sides") */
   {const v=k.querySelector(':scope>svg'),X=RR&&yy(v),q=2;let side='',cut='';
-   if(X&&k.classList.contains('krwF')&&X[2]+q-(RR[2]+2)<4){side='left';v.style.setProperty('--krwSd',Math.round(X[2]-q-2-RR[2])+'px');
-    cut=krwCut(X[1]-X[0],[RR[2]-X[2],RR[2]-X[2]+2],[Math.min(q-.4,RR[2]-X[2]+2),X[3]-X[2]+20],1)}
-   else if(X&&k.classList.contains('krwL')&&RR[3]-2-(X[3]-q)<4){side='right';v.style.setProperty('--krwSd',Math.round(RR[3]-2-X[3]-q)+'px');
-    const w=X[3]-X[2];cut=krwCut(X[1]-X[0],[-20,Math.max(w-q+.4,RR[3]-2-X[2])],[RR[3]-2-X[2],RR[3]-X[2]],1)}
+   if(X&&k.classList.contains('krwF')&&X[2]+q-(RR[2]+KRWW)<4){side='left';v.style.setProperty('--krwSd',Math.round(X[2]-q-KRWW-RR[2])+'px');
+    cut=krwCut(X[1]-X[0],[RR[2]-X[2],RR[2]-X[2]+KRWW],[Math.min(q-.4,RR[2]-X[2]+KRWW),X[3]-X[2]+20],1)}
+   else if(X&&k.classList.contains('krwL')&&RR[3]-KRWW-(X[3]-q)<4){side='right';v.style.setProperty('--krwSd',Math.round(RR[3]-KRWW-X[3]-q)+'px');
+    const w=X[3]-X[2];cut=krwCut(X[1]-X[0],[-20,Math.max(w-q+.4,RR[3]-KRWW-X[2])],[RR[3]-KRWW-X[2],RR[3]-X[2]],1)}
    if(side){v.dataset.krwS=side;v.style.clipPath=cut}else if(v.dataset.krwS){delete v.dataset.krwS;v.style.clipPath=''}}
   k._krwC=krwCs(k).getPropertyValue('--c').trim()||'#ff9d2e';k._krwS=-1;krwLv(k)}
 /* how bright the arc's light is for a value: a steep curve (Ilja: at half much darker, at full clearly the brightest) */
@@ -99,7 +101,8 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!
 {const st=document.createElement('style');st.id='krwCss';const W='html body:not(.krwOff) #fxin',C='color-mix(in srgb,var(--c,#ff9d2e) ';
  st.textContent=W+' .krwP{isolation:isolate}'+W+' .krwP.krwPs{position:relative}'+
   /* the row screen: the track pan screen's floor, lip and walls */
-  W+' .krwR{position:absolute;z-index:-2;pointer-events:none;border-radius:3px;background:var(--krwD,none),#15171d;box-shadow:0 -.5px 0 rgba(0,0,0,.45),0 .5px 0 rgba(255,255,255,.05)}'+
+  W+' .krwR{position:absolute;z-index:-2;pointer-events:none;border-radius:3px;background:var(--krwD,none),#15171d;box-shadow:0 -.5px 0 rgba(0,0,0,.5),0 .75px 0 rgba(255,255,255,.06)}'+
+  'html body #fxin .lspL i.krwH{opacity:.6!important}'+/* Ilja 00:44: the light on the screen wall is see-through, the wall shows under it */
   W+' .krwR::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;'+
    /* 19:24 Ilja's picks from the effects page: glass edge (a hair-thin lit line inside the bottom wall, a faint sheen under the top wall), the vignette,
      wall shade (each wall shades the screen a little further in) and picture under the glass (the top wall's shadow reaches further down). All fixed: drawn once. */
@@ -107,9 +110,13 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!
    /* wall shade + picture under the glass as plain gradients (not blurred shadows: a moving dial re-rasters what lies under it, and gradients are far cheaper) */
    'linear-gradient(to bottom,rgba(0,0,0,.3) 0,rgba(0,0,0,.14) 4px,rgba(0,0,0,.05) 8px,transparent 12px),linear-gradient(to top,rgba(0,0,0,.14) 0,rgba(0,0,0,.05) 3px,transparent 7px),'+
    'linear-gradient(to right,rgba(0,0,0,.16) 0,rgba(0,0,0,.05) 3px,transparent 8px),linear-gradient(to left,rgba(0,0,0,.16) 0,rgba(0,0,0,.05) 3px,transparent 8px);'+
-   /* Ilja (15 Dec 00:22): the screen's inside edge is one 2 px wall of glossy plastic all round (brighter at the bottom, where it faces up); the light
-     and the reflections lie exactly on it; a fine dark line where it meets the floor */
-   'box-shadow:inset 0 -2px 0 0 rgba(255,255,255,.05),inset 0 0 0 2px rgba(255,255,255,.045),inset 0 0 0 2.5px rgba(0,0,0,.3),inset 0 0 0 .5px rgba(0,0,0,.6),inset 0 3px 2.5px -1.5px rgba(0,0,0,.55),inset 0 6px 5px -4px rgba(0,0,0,.3),inset 1.5px 0 1.5px -1px rgba(0,0,0,.4),inset -1.5px 0 1.5px -1px rgba(0,0,0,.4)}'+
+   /* Ilja (15 Dec 00:22, 00:44): the screen's inside edge is a 1.5 px slope of glossy plastic all round, lit from above like a real recess: the top wall
+     faces down and lies in shade, the bottom wall faces up and catches the room light, the sides between. Each wall is shaded across its width (lighter
+     at the rim, darker where it meets the glass), with a hair-thin specular lip on the bottom rim and a dark crease at the foot, so it reads as an
+     edge with depth, not a flat line. The light and the reflections lie on it. Plain box-shadows: drawn once */
+   'box-shadow:inset 0 -.5px 0 0 rgba(255,255,255,.09),inset 0 -.9px 0 0 rgba(255,255,255,.04),inset 0 -1.5px 0 0 rgba(255,255,255,.045),'+
+   'inset 0 .6px 0 0 rgba(0,0,0,.22),inset 0 1.5px 0 0 rgba(0,0,0,.3),inset .6px 0 0 0 rgba(255,255,255,.02),inset -.6px 0 0 0 rgba(255,255,255,.02),'+
+   'inset 1.5px 0 0 0 rgba(255,255,255,.018),inset -1.5px 0 0 0 rgba(255,255,255,.018),inset 0 0 0 2px rgba(0,0,0,.32),inset 0 3px 2.5px -1.5px rgba(0,0,0,.55),inset 0 6px 5px -4px rgba(0,0,0,.3),inset 1.5px 0 1.5px -1px rgba(0,0,0,.4),inset -1.5px 0 1.5px -1px rgba(0,0,0,.4)}'+
   /* inside a row the dial is drawn straight on the screen: no round well of its own */
   W+' .krwP>.kn>svg{background:none!important;box-shadow:none!important}'+W+' .krwP>.kn{position:relative}'+
   /* the dial's lamp: laid out by the light engine, never seen itself */
