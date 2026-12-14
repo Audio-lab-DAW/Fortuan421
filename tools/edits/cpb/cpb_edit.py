@@ -23,7 +23,9 @@ else:
 # 2. cpuFrame: no graph drawn into the hidden canvas, no redraw just because the history moved, the class goes through cpbSet
 rep("&&!(DST2.n!==DST2.dn&&dsAC3())){const pop=$('#cpuPop')", "&&!(DST2.n!==DST2.dn&&dsAC3()&&!window.CPB_ON)){const pop=$('#cpuPop')")
 rep("const bad=cpuBad();if(dsAC3()){dsT2Cpu(cv,bad)", "const bad=cpuBad();if(window.CPB_ON){/* task CPB: the box shows no graph */}else if(dsAC3()){dsT2Cpu(cv,bad)")
-rep("$('#cpu').classList.toggle('bad',!!bad);const pop=$('#cpuPop')", "cpbSet(!!bad,now);const pop=$('#cpuPop')")
+if "cpbSet(!!bad,now,load);const pop" not in s:
+    rep("$('#cpu').classList.toggle('bad',!!bad);const pop=$('#cpuPop')", "cpbSet(!!bad,now);const pop=$('#cpuPop')")
+    rep("cpbSet(!!bad,now);const pop=$('#cpuPop')", "cpbSet(!!bad,now,load);const pop=$('#cpuPop')")
 # the old red frame and glow round the box are not for the new one
 rep(".cpum.bad{border-color:#ff4d4d;box-shadow:0 0 8px rgba(255,77,77,.5)}", ".cpum.bad:not(.cpb){border-color:#ff4d4d;box-shadow:0 0 8px rgba(255,77,77,.5)}")
 # 3. light engine: the screen is a lamp of the transport bar's room, and has the shared walls of the track screens
