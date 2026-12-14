@@ -29,5 +29,8 @@ rep("lit:'#bLogo.lspOn,#cpu.cpb,'+GEN,", "lit:'#bLogo.lspOn,#cpu.cpb.bad,#mBtn.m
 rep("html body #hdrin .hdr .lfpw:not(.lfpf),html body #tr #cpu.cpb.cpb{box-shadow:0 1px 0", "html body #hdrin .hdr .lfpw:not(.lfpf),html body #tr #cpu.cpb.cpb,html body #tr#tr#tr .mgrp.mbsG #mBtn#mBtn.mbs{box-shadow:0 1px 0")
 rep("html body #hdrin .hdr .lfpw:not(.lfpf)::after,html body #tr #cpu.cpb.cpb::after{content:\"\";", "html body #hdrin .hdr .lfpw:not(.lfpf)::after,html body #tr #cpu.cpb.cpb::after,html body #tr#tr#tr .mgrp.mbsG #mBtn#mBtn.mbs::after{content:\"\";")
 rep("b.w=b.h=s;b.rad='50%';b.bulb=true}\n", "b.w=b.h=s;b.rad='50%';b.bulb=true}\n   /* task MBS hook: a live lamp (data-lsp-live=\"name\"): its lights are laid out once; --lv-<name>A (strength) and --lv-<name>C (colour) on the room's light layer turn them, with no light pass */\n   if(d.lspLive){const n=d.lspLive.replace(/[^\\w-]/g,''),c0=/--lspC:([^;]+);/.exec(b.col||'');b.col='--lspC:var(--lv-'+n+'C,'+(c0?c0[1]:G)+');opacity:var(--lv-'+n+'A,1);'}\n")
+# 4. 05:36 Ilja: the clip flash glows less (a weaker lamp while the Mixer button is the screen)
+rep("m.dataset.lspBoost='8';", "m.dataset.lspBoost=window.MBS_ON?'2':'8';")
 open(P, 'w', encoding='utf8').write(s)
 print('ok')
+
