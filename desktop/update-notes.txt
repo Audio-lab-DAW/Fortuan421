@@ -11,3 +11,4 @@ v1.238 Track right-click menu: Mute and Solo toggle at once (icon changes), Rena
 1.432 Assistant: the greeting now reads "Hi, I'm axolotl."
 1.433 Smoother with automation playing on big songs: knobs and faders are repainted from one shared list instead of searching the whole page for them up to 48 times a frame
 1.434 Sidechain for the Transient Shaper and the Resonance Suppressor: let the kick shape the bass's attack or carve room where a vocal sits (also in 421Thalamus); without a sidechain they sound exactly as before
+1.435 Assistant chat: the grey axolotl behind the chat is now a gills close-up cut from the water render, larger and cut off by the edge, on a solid panel with solid message bubbles so text stays readable
