@@ -8,11 +8,11 @@
              song is marked edited after one.
    GESTURES  pointer down to pointer up on a control; a wheel step or a controller message (inside ctlMsg) opens one that ends 300 ms after the
              last message; veTouch(pid,on,src) for real touch sensors (Push encoders, Mackie faders: task VE6).
-   VALUE VS EDIT (UI.veGest===true, OFF by default): while a gesture is open, the changed(false) a control's setter calls is a VALUE: it is
+   VALUE VS EDIT (ON by default since task VE4; UI.veGest=false = the emergency fallback): while a gesture is open, the changed(false) a control's setter calls is a VALUE: it is
              counted, the value work runs (VE_HOOKS.onValue: 421Thalamus knob send, web engine graph, controller feedback) and the edit chain
              (Map, warp, crossfades, glass scene, clip envelope merge, save timer, the other ~35 wrappers) is skipped. At the end of the
              gesture, or after the hand rested 1 s, changed(false) runs ONCE. Every other changed() call passes untouched. UI.veGest off = as before.
-   SWITCHES  UI.veReg=false: the wrappers pass straight through (no registry, no events). UI.veGest=true: value versus edit. UI.veX=false: no cross-check.
+   SWITCHES  UI.veReg=false: the wrappers pass straight through (no registry, no events). UI.veGest=false: no value versus edit (fallback). UI.veX=false: no cross-check.
    COUNTERS  veStat().ve1: sets by source, gestures, held / passed / flushed changed() calls, controls without a pid, and the cross-check:
              4 times a second every registered value is compared with the last one seen; miss = it moved with no set event and no changed()
              (a writer that goes round the registry), missEdit = it moved with a changed() but no event (presets, undo, paste). */
@@ -21,7 +21,7 @@ const VE={reg:new Map(),gen:0,ctx:null,src:null,sc:null,hand:null,open:new Set()
   n:{set:0,tb:0,te:0,late:0,held:0,pass:0,struct:0,flush:0,rest:0,unk:0,noreg:0,miss:0,missEdit:0,seen:0,scan:0,sync:0,err:0}};
 const VE_HAND={user:1,wheel:1,midi:1,mackie:1,push:1,osc:1,plugin:1};
 function veRegOn(){try{return UI.veReg!==false}catch(e){return false}}
-function veGestOn(){try{return UI.veGest===true&&UI.veReg!==false}catch(e){return false}}
+function veGestOn(){try{return UI.veGest!==false&&UI.veReg!==false}catch(e){return false}}   /* ON by default since task VE4 (v1.43x, Ilja's 14 Dec rule: fully integrated); UI.veGest=false = emergency fallback */
 /* the parameter id of a control id (CT), or null when the control is not a registered parameter */
 function vePid(cid){if(typeof cid!=='string')return null;
   if(cid==='ms'||cid==='hp:master'||cid==='mx:master')return'm:master';

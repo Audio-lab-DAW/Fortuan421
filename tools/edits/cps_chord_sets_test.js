@@ -16,7 +16,7 @@ const html = fs.readFileSync(process.argv[2], 'utf8').replace('const PRP={', 'wi
     CTL.devs.set(d.id, d); pf.attach(d);
     const ins = S.tracks.filter(x => x.kind === 'inst'); let t1 = ins[0]; if (!t1) { t1 = T.mk('inst', 'saw'); S.tracks.push(t1) } selectTrack(t1.id); await w(100);
     const { cmbCount, cmbName, cmbStrip, cmbRows, P1 } = T.K(), msg = a => d.prof.msg(d, a), pcs = c => new Set(T.Q().find(q => q[0] === c.q)[3].map(i => (c.r + i) % 12));
-    UI.cmb = null; const c = cmbCfg(); c.ct = t1.id; c.mt = t1.id;
+    UI.cmb = null; UI.cmbBrL = 'grid'/* task CPB: this test is for the everything-at-once page */; const c = cmbCfg(); c.ct = t1.id; c.mt = t1.id;
     c.ps.push({ name: 'Minor vibe', pin: false, ch: [{ r: 9, q: 'min', o: 4, inv: 0 }, ...Array(31).fill(null)] }); cmbCfg(); const n = c.ps.length, NB = () => cmbCfg().ps.length;
     // 1. 48 sets after the user's
     o.n48 = cmbCount() - n === 48 && LIB.length === 48; o.namesOk = LIB.every((L, k) => cmbMeta(n + k).name === L[0] && cmbMeta(n + k).g === (k >> 3)); o.builtinFlag = cmbSet(n).bi === true && !cmbSet(0).bi;

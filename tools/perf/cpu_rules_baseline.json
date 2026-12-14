@@ -1,6 +1,6 @@
 {
  "counts": {
-  "setInterval": 173,
+  "setInterval": 174,
   "requestAnimationFrame": 230,
   "new canvas": 115,
   "MutationObserver": 62,
@@ -300,6 +300,13 @@
    "diff": {
     "requestAnimationFrame": 1,
     "MutationObserver": 1
+   }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "task VE4: the 25 ms knob check timer (NBE.knobT) is replaced by veNbTimer at the same rate (old path, or the 200 ms cross-check); one timer at run time as before",
+   "diff": {
+    "setInterval": 1
    }
   }
  ]
