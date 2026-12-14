@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.480',BUILD='14 December 2026';
+const VERSION='1.481',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -40649,7 +40649,7 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
       /* faint divider lines floating between the dials (Ilja 21:16): not reaching the top or bottom wall; worked out here once per layout */
       let D='';for(let j=1;j<g.m.length;j++){const a=g.m[j-1],b=g.m[j];D+=(D?',':'')+'linear-gradient(transparent,rgba(255,255,255,.075) 30%,rgba(255,255,255,.075) 70%,transparent) '+Math.round((a.x+a.w+b.x)/2-g.x)+'px 50%/1px 80% no-repeat'}
       if(D)s.setProperty('--krwD',D);else s.removeProperty('--krwD');
-      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1);krwLamp(o.k,e)})}}
+      g.m.forEach((o,j)=>{o.k.classList.toggle('krwF',j===0);o.k.classList.toggle('krwL',j===g.m.length-1);krwLamp(o.k,e,g.y+g.h-o.y)})}}
   try{LSP_HOOKS.refresh()}catch(e){}}
 /* the dial's light on the walls, in steps (called by paintCtl for every dial paint) */
 /* Ilja (14 Dec 23:36): no glow; each dial is a lamp of the light engine, like a lit screen, and lights the walls of its own row screen. The lamp
@@ -40662,12 +40662,16 @@ function krwCs(e){return getComputedStyle(e)}
    distance). The label and the value are steady, dim, in their own ink; the arc follows the dial's value. */
 function krwMk(k,cls,row){let l=k.querySelector(':scope>i.'+cls);if(!l){l=document.createElement('i');l.className='krwLp '+cls;l.setAttribute('aria-hidden','true');k.append(l)}l._krwR=row;return l}
 function krwBox(l,x,y,w,h){const s=l.style;s.left=Math.round(x)+'px';s.top=Math.round(y)+'px';s.width=Math.max(4,Math.round(w))+'px';s.height=Math.max(4,Math.round(h))+'px'}
-function krwLamp(k,row){if(!k.querySelector(':scope>svg'))return;const sp=k.querySelector(':scope>span'),op=k.querySelector(':scope>output'),W=k.offsetWidth,
+function krwLamp(k,row,rb){if(!k.querySelector(':scope>svg'))return;const sp=k.querySelector(':scope>span'),op=k.querySelector(':scope>output'),W=k.offsetWidth,
    t0=sp?sp.offsetTop+sp.offsetHeight:0,t1=op?op.offsetTop:k.offsetHeight,txt=(e,pw)=>{const w=Math.min(e.offsetWidth,W-4,(e.textContent||'').trim().length*pw+4);return[(W-w)/2,e.offsetTop+2,w,e.offsetHeight-4]};
   /* the arc: the round area between the label and the value; its strength is the dial's value */
   const a=krwMk(k,'krwLa',row);if(!a.dataset.lspLive)a.dataset.lspLive='krw'+(++KRW.n);{const d=Math.max(8,t1-t0-2);krwBox(a,(W-d)/2,(t0+t1-d)/2,d,d)}
-  if(sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row);l.dataset.lspPow='.45';l.style.background=krwCs(sp).color;krwBox(l,...txt(sp,5.4))}
-  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',row);l.dataset.lspPow='.65';l.style.background=krwCs(op).color;krwBox(l,...txt(op,6.2))}
+  if(sp&&sp.offsetHeight>5){const l=krwMk(k,'krwLt',row);l.dataset.lspPow='.3';l.style.background=krwCs(sp).color;krwBox(l,...txt(sp,5.4))}
+  if(op&&op.offsetHeight>5){const l=krwMk(k,'krwLo',row),cs=krwCs(op);l.dataset.lspPow='.4';l.style.background=cs.color;krwBox(l,...txt(op,6.2));
+   /* Ilja (15 Dec 00:07): the value mirrors faintly in the bottom wall. A box reflection (painted with the text, no layer, no loop), placed so the
+      glyphs' feet meet the wall's top, and masked to the wall's depth (2.8 px) so it never reaches past the screen's edge */
+   if(rb){const fs=parseFloat(cs.fontSize)||10,bb=op.offsetTop+op.offsetHeight,pad=Math.max(0,(op.offsetHeight-fs)/2+fs*.2),wt=rb-4.2;
+    op.style.setProperty('--krwRd',(wt-bb-pad).toFixed(1)+'px');op.style.setProperty('--krwRp',pad.toFixed(1)+'px')}}
   k._krwC=krwCs(k).getPropertyValue('--c').trim()||'#ff9d2e';k._krwS=-1;krwLv(k)}
 /* how bright the arc's light is for a value: a steep curve (Ilja: at half much darker, at full clearly the brightest) */
 function krwLv(k){const l=k.querySelector(':scope>i.krwLa');if(!l)return;const s=k._krw==null?0:k._krw;if(k._krwS===s)return;k._krwS=s;
@@ -40691,9 +40695,10 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,off(v){KRW.off=!!
   /* inside a row the dial is drawn straight on the screen: no round well of its own */
   W+' .krwP>.kn>svg{background:none!important;box-shadow:none!important}'+W+' .krwP>.kn{position:relative}'+
   /* the dial's lamp: laid out by the light engine, never seen itself */
+  W+' .krwP>.kn>output{-webkit-box-reflect:below var(--krwRd,0px) linear-gradient(transparent calc(100% - var(--krwRp,4px) - 2.8px),rgba(0,0,0,.06) calc(100% - var(--krwRp,4px) - 2.8px),rgba(0,0,0,.22) calc(100% - var(--krwRp,4px)),transparent calc(100% - var(--krwRp,4px)))/* the mask lies on the text before it is mirrored: its bottom is the top of the reflection */}'+
   W+' .krwP>.kn>i.krwLp{position:absolute;pointer-events:none;border-radius:3px;background:var(--c,#ff9d2e);opacity:0}'+W+' .krwP>.kn>i.krwLa{border-radius:50%}'+
   /* Lightest: plain flat squares */
-  'html body.fxmin:not(.krwOff) #fxin .krwR{box-shadow:none;background:#15171d}html body.fxmin:not(.krwOff) #fxin .krwR::after{display:none}'+
+  'html body.fxmin:not(.krwOff) #fxin .krwR{box-shadow:none;background:#15171d}html body.fxmin:not(.krwOff) #fxin .krwR::after{display:none}html body.fxmin #fxin .krwP>.kn>output{-webkit-box-reflect:none}'+
   'html body.krwOff #fxin .krwR{display:none}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
@@ -75294,13 +75299,13 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
        is comes from the distance to the lamp, point by point (close = bright, falling off fast like an LED), with a short whiter glint where the edge mirrors the lamp itself.
        In a sunk-in control the lamp-side rim keeps the lower part of the far wall in shadow when the lamp is far away, so the band gets thinner there.
        All the edges one lamp lights are ONE clipped element with a gradient centred on the lamp: no blur, no mask, nothing per frame. */
-    const band=q=>{const L=q.L;if(L.frame)return;/* the selected track is no lamp for edges: it only tints the surface round itself */const S=shape(el),rim=!!RIMEL&&el.matches(RIMEL),b0=rim?0:Math.min(S.bw||0,2),bw=b0?Math.max(1,Math.floor(b0*k*DPR+.01))/(k*DPR):0,RX=snx(R.x),RY=sny(R.y),fw=snx(R.x+R.w)-RX-2*bw,fh=sny(R.y+R.h)-RY-2*bw;if(fw<4||fh<4)return;
+    const band=q=>{const L=q.L;if(L.frame)return;const KRWS=!!L.krw;/* the selected track is no lamp for edges: it only tints the surface round itself */const S=shape(el),rim=!!RIMEL&&el.matches(RIMEL),b0=rim?0:Math.min(S.bw||0,2),bw=b0?Math.max(1,Math.floor(b0*k*DPR+.01))/(k*DPR):0,RX=snx(R.x),RY=sny(R.y),fw=snx(R.x+R.w)-RX-2*bw,fh=sny(R.y+R.h)-RY-2*bw;if(fw<4||fh<4)return;
       const m=Math.min(fw,fh)/2,rs=S.map(v=>Math.min(m,Math.max(0,v-bw))),P=[],X0=RX+bw,Y0=RY+bw,lx0=L.x-X0,lx1=L.x+L.w-X0,ly0=L.y-Y0,ly1=L.y+L.h-Y0,sd=lspS0(L,FAR),
        cw=up?Math.min(1.7,Math.max(1,Math.min(fw,fh)*.075)):el.classList.contains('krwR')?1.6/* task KRW: the row screen's wall, as wide as it is drawn */:Math.min(1.5,Math.max(.9,A*.6)),
        add=(x,y,nx,ny)=>{const qx=Math.min(Math.max(x,lx0),lx1),qy=Math.min(Math.max(y,ly0),ly1),dx=qx-x,dy=qy-y,d=Math.hypot(dx,dy)||.01;let f=(dx*nx+dy*ny)/d,lit=1;
         if(!up){f=-f;if(f>0){/* how far the light travels over the opening before it meets this wall, and from that how deep the wall is lit */
           let t=d;if(dx>0)t=Math.min(t,(fw-x)*d/dx);else if(dx<0)t=Math.min(t,-x*d/dx);if(dy>0)t=Math.min(t,(fh-y)*d/dy);else if(dy<0)t=Math.min(t,-y*d/dy);lit=Math.min(1,2.5*t/(Math.max(.5,d-t)*A))}}
-        const I=1/(1+d*d*d/(sd*sd*sd)),e=f<=.12?0:f>=.5?1:(f-.12)/.38;/* task LSP 33: the band ends inside the corner, it does not run on along the next side */P.push([x,y,nx,ny,I<.04?0:cw*e*e*(3-2*e)*(lit>=.5?1:lit<=.15?0:(lit-.15)/.35)])},
+        const I=1/(1+d*d*d/(sd*sd*sd)),e=f<=.12?0:f>=.5?1:(f-.12)/.38;/* task LSP 33: the band ends inside the corner, it does not run on along the next side */P.push([x,y,nx,ny,I<.04?0:KRWS?cw/* task KRW: a row screen's wall is lit as one even band, its brightness alone follows the lamps */:cw*e*e*(3-2*e)*(lit>=.5?1:lit<=.15?0:(lit-.15)/.35)])},
        edge=(x0,y0,x1,y1,nx,ny)=>{const n=Math.max(2,Math.min(18,Math.round(Math.hypot(x1-x0,y1-y0)/2.5)));for(let i=0;i<=n;i++)add(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,nx,ny)},
        corner=(cx,cy,r,a0)=>{if(r<.3)return;for(let i=1;i<6;i++){const a=a0+i*Math.PI/12;add(cx+Math.cos(a)*r,cy+Math.sin(a)*r,Math.cos(a),Math.sin(a))}};
       edge(rs[0],0,fw-rs[1],0,0,-1);corner(fw-rs[1],rs[1],rs[1],-Math.PI/2);edge(fw,rs[1],fw,fh-rs[2],1,0);corner(fw-rs[2],fh-rs[2],rs[2],0);edge(fw-rs[3],fh,rs[3],fh,0,1);corner(rs[3],fh-rs[3],rs[3],Math.PI/2);edge(0,fh-rs[3],0,rs[0],-1,0);corner(rs[0],rs[0],rs[0],Math.PI);

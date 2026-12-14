@@ -8,3 +8,4 @@ v1.367 Updates window: Installed and Newest now show the release name next to th
 v1.343 Audio clips: the solid wave now shows how loud the audio sounds, with the peaks as a faint outline behind it, so a steady bass looks big and a thin, spiky stem looks small. Quiet clips still zoom in only while you hover them.
 v1.280 Live mode is manual now: a small grey LIVE button on the transport bar switches it on and off (it never turns on by itself). Right-click it for a CPU saving slider, from Gentle up to Maximum for old or slow computers.
 v1.268 Filament and Resonant Matter: their pictures now move with the sound in 421Thalamus (Filament showed a flat line, Resonant Matter stood still).
+1.481 Dial screens: each value mirrors faintly in the bottom wall; dimmer white text light; the light band on the screen edge is even
