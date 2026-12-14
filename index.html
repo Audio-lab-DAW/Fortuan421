@@ -6846,7 +6846,8 @@ function dsAutoCol(k){const A=S.acol||(S.acol={});if(A[k])return A[k];if(ENVCOL[
 function dsAutoPick(k){const i=document.createElement('input');i.type='color';i.value=dsAutoCol(k).length===7?dsAutoCol(k):'#ffe08a';i.style.cssText='position:fixed;left:-99px;top:0;opacity:0';document.body.appendChild(i);
   i.addEventListener('input',()=>{(S.acol||(S.acol={}))[k]=i.value;renderHeaders();changed(false)});i.addEventListener('change',()=>i.remove());i.click()}
 function dsAutoIds(t){if(t._dsAo&&t._dsAo.n===FRN)return t._dsAo.ids;const ids=[];for(const id in(S.pauto||{})){const p=S.pauto[id];if(!p||!p.length||aqoOff(id))continue;let o=null;try{o=paOwner(id)}catch(e){}if(o===t)ids.push(id)}t._dsAo={n:FRN,ids};return ids}
-function dsAutoOver(g,t,c,G){if((t.lanes&&t.lanes.length)||G.bh<16||G.w<6)return;const ks=[];for(const k of ENVK){const p=c.env&&c.env[k];if(p&&p.length&&!(c.envOff&&c.envOff[k]))ks.push([k,p,0])}
+/* task DAH: while the pointer is over a clip, the folded automation drawn over it steps aside so the notes / wave read clearly (UI.dah=false = old look). hovC changes already trigger one redraw; no loop, no layer. */
+function dsAutoOver(g,t,c,G){if((t.lanes&&t.lanes.length)||G.bh<16||G.w<6)return;if(c.id===hovC&&UI.dah!==false)return;const ks=[];for(const k of ENVK){const p=c.env&&c.env[k];if(p&&p.length&&!(c.envOff&&c.envOff[k]))ks.push([k,p,0])}
   if(S.pauto)for(const id of dsAutoIds(t)){const p=S.pauto[id];if(p&&p.length)ks.push(['p:'+id,p,1])}
   if(!ks.length)return;g.save();g.beginPath();g.rect(G.x+1,G.by+1,G.w-2,G.y+G.h-G.by-2);g.clip();g.lineJoin='round';
   for(const pass of[0,1])for(const[k,pts,ab] of ks){const d=ab?.5:ENVDEF[k],o=ab?c.start:0,xf=b=>G.x+(b-o)*V.ppb,e0=ab?c.start:0,e1=ab?c.start+c.len:c.len;
@@ -9235,7 +9236,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.441',BUILD='14 December 2026';
+const VERSION='1.442',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
