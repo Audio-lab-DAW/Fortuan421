@@ -983,7 +983,7 @@ ipcMain.handle('al:perf-show', (e, f) => { try { if (f && String(f).startsWith(P
 
 /* task BMK: the benchmark's window steps. cover = another window in front of Fortuan's for ms (Fortuan is behind another window and not in front),
    min = minimise for ms, restore = bring it back. Both end by themselves, so a throttled page cannot leave the window away.
-   task BGR (14 Dec, benchmark repair): the cover now hides only part of Fortuan (the lower right 45 %), so the window stays VISIBLE behind it
+   task BGR (14 Dec, benchmark repair): the cover was only the lower right 45 % (BGR2: now the whole window again but translucent, see below), so the window stays VISIBLE behind it
    (a full-size cover made macOS stop drawing Fortuan, so the step measured 'covered', not 'behind'); it is a child of Fortuan's window, so it
    also shows inside a full-screen space (a plain window opened on another space and took Fortuan's screen away). min leaves full screen first
    (macOS ignores minimise in full screen; the 1.371 runs kept drawing 39-192 fps there), waits until the window really is minimised and puts
@@ -1000,8 +1000,11 @@ ipcMain.handle('al:bmk-win', async (e, a, ms) => {
   if (a === 'state') return bmkState(w, t0);
   clearTimeout(bmkT); bmkT = null; try { if (bmkCover && !bmkCover.isDestroyed()) bmkCover.destroy(); } catch (x) { /* ignore */ } bmkCover = null;
   if (a === 'cover') {
-    const b = w.getBounds(), cw = Math.round(b.width * 0.45), ch = Math.round(b.height * 0.45);
-    bmkCover = new BrowserWindow({ parent: w, x: b.x + b.width - cw - 24, y: b.y + b.height - ch - 24, width: cw, height: ch, frame: false, show: false, backgroundColor: '#1d2029', skipTaskbar: true, hasShadow: true, focusable: true, fullscreenable: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    /* task BGR2 (Ilja 14 Dec: the cover should be full screen again): the cover fills Fortuan's whole window, but is translucent (setOpacity), so macOS
+       does not count Fortuan as fully covered and keeps drawing it (the opaque full-size cover of 1.371 made it stop); Fortuan stays visible through it. */
+    const b = w.getBounds();
+    bmkCover = new BrowserWindow({ parent: w, x: b.x, y: b.y, width: b.width, height: b.height, frame: false, show: false, backgroundColor: '#1d2029', skipTaskbar: true, hasShadow: false, focusable: true, fullscreenable: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    try { bmkCover.setOpacity(0.72); } catch (x) { /* ignore */ }
     bmkCover.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;display:grid;place-items:center;height:100vh;background:#1d2029;color:#c9a55a;font:600 15px -apple-system,Segoe UI,sans-serif;text-align:center;padding:0 20px">Fortuan Benchmark: this window is in front, Fortuan is behind it (still visible) for ' + Math.round(ms / 1000) + ' s</body>'));
     const shown = bmkWait(bmkCover, 'focus', 2500);
     bmkCover.once('ready-to-show', () => { try { bmkCover.show(); bmkCover.focus(); } catch (x) { /* ignore */ } });
