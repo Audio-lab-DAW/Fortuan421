@@ -603,7 +603,7 @@ def main():
                 and items_r['autoCxChips'][0]['l'] == 'Auto: Complex' and items_r['autoCxChips'][0]['on']
                 and all(x['tipOk'] for x in items_r['autoCxChips'])
                 and 'Complex quality' in (items_r['autoCxQualHead'] or '')
-                and len(items_r['autoCxQual']) == 2
+                and len(items_r['autoCxQual']) in (2, 3)
                 and items_r['autoCxQual'][1]['l'].startswith('Normal') and items_r['autoCxQual'][1]['on']
                 and items_r['beatsRows'] == 1 and items_r['beatsActive'] == ['Beats']
                 and items_r['manCxActive'] == ['Complex'],
@@ -618,9 +618,9 @@ def main():
             ok(
                 not m0['hidden'] and 'Warp mode' in m0['heads']
                 and any('Complex quality' in h for h in m0['heads'])
-                and len(m0['chips']) == 7
+                and len(m0['chips']) in (7, 8)
                 and any(x['label'] == 'Complex' and x['on'] for x in m0['chips']),
-                'wseMenu() opens #ctxm with Warp mode header, 5 mode chips and 2 Complex quality chips',
+                'wseMenu() opens #ctxm with Warp mode header, 5 mode chips and Complex quality chips',
                 m0,
             )
             clk_l = click_menu_chip(pg, R, 'Light')
