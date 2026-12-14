@@ -9237,7 +9237,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.476',BUILD='14 December 2026';
+const VERSION='1.477',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -74638,7 +74638,9 @@ try{const _bp=bmkPass;bmkPass=async function(o){try{if(o&&o.trace&&o.size==='hea
    light engine (one class on pointerenter/leave + LSP_HOOKS.touch for this room only, no loop).
    WCE 1e (Ilja 14 Dec 23:40): the tab's light and texture stay inside its outline (overflow clip, so nothing above the window or over the
    strips); the tab looks raised (lit top/left rim, dark lower rim, short shadow); the gear is no longer a <button>, so the engine does not
-   draw a raised band on it. ===== */
+   draw a raised band on it.
+   WCE 1f: the tab is a raised piece of the light engine (.wceRim, height 2.5); lamps of the strips next to it light its sides through the
+   engine hook room.ext (added in lspRoom; reads only lamps within reach, only when this room is relit). ===== */
 const WCE={ids:['p1mxB','mxVw','mxDev','mxCmp','mxCab','mxSetB'],
   names:{p1mxB:'Push mixer mode',mxVw:'Channel view',mxDev:'Spectrum overlay',mxCmp:'Compact channels',mxCab:'Cables',mxSetB:'Mixer settings'},
   gear:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.34 4.28L10.59 1.49L13.41 1.49L13.66 4.28L16.29 5.36L18.43 3.57L20.43 5.57L18.64 7.71L19.72 10.34L22.51 10.59L22.51 13.41L19.72 13.66L18.64 16.29L20.43 18.43L18.43 20.43L16.29 18.64L13.66 19.72L13.41 22.51L10.59 22.51L10.34 19.72L7.71 18.64L5.57 20.43L3.57 18.43L5.36 16.29L4.28 13.66L1.49 13.41L1.49 10.59L4.28 10.34L5.36 7.71L3.57 5.57L5.57 3.57L7.71 5.36ZM12 8.7a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0 -6.6Z"/></svg>',wasOpen:false};
@@ -74674,6 +74676,8 @@ html body #mixWin.wceOn>.fwh .wceS.on{color:#7fb8ff}
 html body #mixWin.wceOn>.fwh .wceS>span,html body #mixWin.wceOn>.fwh .wceS>.cr{display:none!important}
 html body #mixWin.wceOn>.fwh .wceS svg{width:13px!important;height:13px!important}
 html body #mixWin.wceOn .mx.master{padding-top:33px!important}
+#mixWin>.fwh>.wceRim{display:none}
+html body #mixWin.wceOn>.fwh>.wceRim{display:block;position:absolute;inset:0;border-radius:inherit;pointer-events:none}
 #mixWin .wceDot{display:none}
 html body #mixWin.wceOn.wcePinned>.fwh{opacity:0}
 html body #mixWin.wceOn.wcePinned>.fwh:hover,html body #mixWin.wceOn.wcePinned>.fwh:focus-within,html body #mixWin.wceOn.wcePinned.mv>.fwh{opacity:1;transition-delay:0s}
@@ -74691,13 +74695,14 @@ function wceMix(){const w=document.getElementById('mixWin');if(!w)return;wceCss(
     t0.appendChild(b);b.addEventListener('pointerdown',e=>{e.stopPropagation()});b.onclick=e=>{e.stopPropagation();if(!WCE.wasOpen)wceSettings(w);WCE.wasOpen=false;if(e.detail)b.blur()}}
   const xc=h.querySelector('.fwc');if(xc&&!xc.querySelector('.wceXi')){const i=document.createElement('i');i.className='wceXi';xc.appendChild(i)}
   if(!WCE.cap){WCE.cap=1;window.addEventListener('pointerdown',e=>{const g=e.target&&e.target.closest&&e.target.closest('#mixWin .wceGear');if(g){const p=document.getElementById('mxsPop');WCE.wasOpen=!!p&&!p.hidden}},true)}
+  if(!h.querySelector(':scope>.wceRim')){const r=document.createElement('i');r.className='wceRim';h.appendChild(r)}
   if(!w.querySelector(':scope>.wceDot')){const d=document.createElement('i');d.className='wceDot';w.appendChild(d)}
   if(!h._wce){h._wce=1;h.addEventListener('contextmenu',e=>{if(!wceOn())return;e.preventDefault();e.stopPropagation();wceMenu(w,e.clientX,e.clientY)});
     const hot=(e,v)=>{const el=e.target&&e.target.closest&&e.target.closest('.wceGear,.fwc,.wceS,.fwt');if(!el||!h.contains(el))return;if(v&&e.relatedTarget&&el.contains(e.relatedTarget))return;if(!v&&e.relatedTarget&&el.contains(e.relatedTarget))return;
       el.classList.toggle('wceHot',v);const lp=el.classList.contains('fwc')?el.querySelector('.wceXi'):el.classList.contains('fwt')?null:el;if(lp)lp.classList.toggle('wceLamp',v);
       try{window.LSP_HOOKS&&LSP_HOOKS.touch(el)}catch(_){}};
     h.addEventListener('pointerover',e=>hot(e,true));h.addEventListener('pointerout',e=>hot(e,false));
-    try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wceLamp'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
+    try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wceLamp',ext:'#mixWin .mxs'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh>.wceRim',2.5);LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
   const t=t0;if(t)t.title=on?'Drag to move · right-click for the Mixer menu':'';
   wceStars(w);wceSetPin(w,on&&!!(UI.wcePin&&UI.wcePin[w.id]))}
 function wceSettings(w){/* the Mixer settings pop-up, placed under the gear (its own button #mxSetB is hidden in the notch) */const g=w.querySelector(':scope>.fwh .wceGear'),b=document.getElementById('mxSetB');
@@ -75131,7 +75136,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  function lspHeight(el){const key=RCV.length+'|'+(typeof el.className==='string'?el.className:'');let h=HGT.get(el);if(h&&h.key===key)return h.v;let v=0;for(const m of LSP_MAP)if(el.matches(m[0])){v=m[1];break}HGT.set(el,{key,v});return v}
  /* the part of a box that its clipping parents let through */
  function lspClip(el,r,root,cache){let x0=r.left,y0=r.top,x1=r.right,y1=r.bottom;
-  for(let p=el.parentElement;p&&p!==root;p=p.parentElement){let q=cache.get(p);
+  for(let p=el.parentElement;p&&p!==root&&p!==document.body/* task WCE 1f: a lamp from outside the room (room.ext) walks up to the body, whose overflow is the viewport's, not a clip */;p=p.parentElement){let q=cache.get(p);
    if(q===undefined){const o=getComputedStyle(p);q=(o.overflowX!=='visible'||o.overflowY!=='visible')?p.getBoundingClientRect():null;cache.set(p,q)}
    if(q){x0=Math.max(x0,q.left);y0=Math.max(y0,q.top);x1=Math.min(x1,q.right);y1=Math.min(y1,q.bottom)}}
   return x1-x0>2&&y1-y0>2?{x:x0,y:y0,w:x1-x0,h:y1-y0}:null}
@@ -75146,7 +75151,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
  function lspGrad(L,R,a,w,reach,k){/* one lamp seen from one box: full strength over the lamp itself, then an exponential fall */
   const rx=L.w/2+reach,ry=L.h/2+reach,c0=Math.min(.6,Math.max(L.w,L.h)/2/Math.max(rx,ry));let s='radial-gradient(ellipse '+rx.toFixed(1)+'px '+ry.toFixed(1)+'px at '+(L.x+L.w/2-R.x).toFixed(1)+'px '+(L.y+L.h/2-R.y).toFixed(1)+'px,'+mix(a,w)+' '+(c0*100).toFixed(1)+'%';
   for(const u of [.15,.3,.45,.6,.8])s+=','+mix(a*Math.exp(-(k||3.4)*u),w)+' '+((c0+(1-c0)*u)*100).toFixed(1)+'%';return s+',transparent 100%)'}
- function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(fx.classList.contains('uvz')&&room.lay&&room.lay.isConnected)return;/* task LSP 25: a pinch holds the header; its lights follow the rows (lspUv) */if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));const flats=fx.matches(FLAT)?[fx]:(room.own?[fx]:[]).concat([...fx.querySelectorAll(FLAT)]);
+ function lspRoom(room){const fx=document.querySelector(room.sel);if(!fx)return;if(fx.classList.contains('uvz')&&room.lay&&room.lay.isConnected)return;/* task LSP 25: a pinch holds the header; its lights follow the rows (lspUv) */if(room.el!==fx){room.el=fx;room.lay=null;lspWatch(room,fx)}let lay=room.lay&&room.lay.isConnected&&room.lay.parentElement===fx?room.lay:fx.querySelector(':scope>.lspL');let els=fx.querySelectorAll((room.lit||GEN)+','+FRAME);if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));/* task WCE 1f hook (Ilja 14 Dec 23:40): room.ext names containers outside this room whose lamps also light it (the Mixer tab catches the strips' light); only lamps within reach count, measured only when this room is relit */if(room.ext){const f0=fx.getBoundingClientRect(),xs=[];for(const c of document.querySelectorAll(room.ext))for(const e of c.querySelectorAll(GEN+','+FRAME)){if(room.skip&&e.closest(room.skip))continue;const r=e.getBoundingClientRect();if(r.width&&Math.max(f0.left-r.right,r.left-f0.right,f0.top-r.bottom,r.top-f0.bottom)<REACH)xs.push(e)}if(xs.length)els=[...els,...xs]}const flats=fx.matches(FLAT)?[fx]:(room.own?[fx]:[]).concat([...fx.querySelectorAll(FLAT)]);
   if(!els.length&&!flats.length){if(lay&&lay.firstChild)lay.replaceChildren();return}
   const GN=room.gain||1,FAR=room.far||1,fr=fx.getBoundingClientRect(),k=(fx.offsetWidth&&fr.width/fx.offsetWidth)||1,ox=fr.left+fx.clientLeft*k,oy=fr.top+fx.clientTop*k,sx=fx.scrollLeft,sy=fx.scrollTop,cache=new Map(),
    loc=r=>({x:(r.left-ox)/k+sx,y:(r.top-oy)/k+sy,w:r.width/k,h:r.height/k}),

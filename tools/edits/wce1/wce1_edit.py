@@ -14,5 +14,16 @@ else:
     A = '/* ===== end of task MGW ===== */\n'
     assert s.count(A) == 1, 'anchor'
     s = s.replace(A, A + B)
+# WCE 1f: light-engine hook room.ext (lamps of nearby containers outside the room also light it)
+HA = "if(room.skip)els=[...els].filter(e=>!e.closest(room.skip));"
+HK = "/* task WCE 1f hook (Ilja 14 Dec 23:40): room.ext names containers outside this room whose lamps also light it (the Mixer tab catches the strips' light); only lamps within reach count, measured only when this room is relit */if(room.ext){const f0=fx.getBoundingClientRect(),xs=[];for(const c of document.querySelectorAll(room.ext))for(const e of c.querySelectorAll(GEN+','+FRAME)){if(room.skip&&e.closest(room.skip))continue;const r=e.getBoundingClientRect();if(r.width&&Math.max(f0.left-r.right,r.left-f0.right,f0.top-r.bottom,r.top-f0.bottom)<REACH)xs.push(e)}if(xs.length)els=[...els,...xs]}"
+if HK not in s:
+    assert s.count(HA) == 1, 'hook anchor'
+    s = s.replace(HA, HA + HK)
+CA = "for(let p=el.parentElement;p&&p!==root;p=p.parentElement){let q=cache.get(p);"
+CB = "for(let p=el.parentElement;p&&p!==root&&p!==document.body/* task WCE 1f: a lamp from outside the room (room.ext) walks up to the body, whose overflow is the viewport's, not a clip */;p=p.parentElement){let q=cache.get(p);"
+if CB not in s:
+    assert s.count(CA) == 1, 'clip anchor'
+    s = s.replace(CA, CB)
 open(P, 'w', encoding='utf-8').write(s)
 print('task WCE 1 applied')

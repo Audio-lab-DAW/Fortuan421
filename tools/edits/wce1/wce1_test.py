@@ -9,7 +9,7 @@ src=open(R+'/index.html',encoding='utf8').read()
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
     cx=b.new_context(viewport={'width':1728,'height':1000},device_scale_factor=2);cx.add_init_script('window.LSP_DPR=1')
-    pg=cx.new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
+    pg=cx.new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)[:200]));pg.on('console',lambda m:print(m.text[:200]) if 'WCEDBG' in m.text else None)
     pg.route('https://app.test/**',alsong(lambda r:r.fulfill(body=src,content_type='text/html')))
     pg.goto('https://app.test/');pg.wait_for_function('()=>window.AudioLab&&window.AudioLab.version',timeout=180000);pg.wait_for_timeout(6000)
     pg.evaluate("AudioLab.run('try{openDemoFractals()}catch(e){}')");pg.wait_for_timeout(4000)
@@ -37,6 +37,13 @@ with sync_playwright() as p:
     nm=ink(rs['t'],rs['t'][0]+2,rs['g'][0]-1);ge=ink(rs['g'],rs['g'][0],rs['g'][0]+rs['g'][2]);xx=ink(rs['x'])
     off={'name':round(nm[0]-wc(rs['t'])[0],2),'gear':round(ge[0]-wc(rs['t'])[0],2),'gear x in its box':round(ge[1]-wc(rs['g'])[1],2),'X':round(xx[0]-wc(rs['x'])[0],2),'X x':round(xx[1]-wc(rs['x'])[1],2),'X well w/h':[rs['x'][2],rs['x'][3]]}
     print('centring (px off centre)',off);assert all(abs(v)<=0.6 for kk,v in off.items() if kk!='X well w/h') and rs['x'][2]==rs['x'][3]
+    # WCE 1f: a lit strip button near the tab lights the tab's sides (light-engine hook room.ext)
+    n0=pg.evaluate("document.querySelectorAll('#mixWin>.fwh .lspL *').length")
+    lit=pg.evaluate('''()=>{const m=document.querySelector('#mixWin .mx.master'),h=document.querySelector('#mixWin>.fwh').getBoundingClientRect(),r=m.getBoundingClientRect(),b=document.createElement('button');b.className='on wceTestLamp';b.textContent='LIT';b.style.cssText='position:absolute;z-index:5;top:'+(h.bottom-r.top+14)+'px;left:'+(h.left-r.left+10)+'px;width:50px;height:18px;background:rgb(70,150,255)!important;border:0;border-radius:5px';m.appendChild(b);return [b.className,14]}''')
+    pg.keyboard.press('Shift');pg.wait_for_timeout(1200);n1=pg.evaluate("document.querySelectorAll('#mixWin>.fwh .lspL *').length");print('lamp near the tab',lit,'tab light pieces',n0,'->',n1)
+    pg.screenshot(path=O+'1e-side-light.png',clip={'x':H[0]-160,'y':H[1]-10,'width':H[2]+170,'height':H[3]+90})
+    assert n1>n0,'the strip lamp lights the tab'
+    pg.evaluate("()=>document.querySelectorAll('.wceTestLamp').forEach(b=>b.remove())")
     # hover lights the button (class for the light engine) and the gear opens the settings under itself
     g=pg.locator('#mixWin .wceGear');g.hover();pg.wait_for_timeout(900);shot('1b-gear-hover.png',120)
     pg.screenshot(path=O+'1b-gear-zoom.png',clip={'x':H[0],'y':H[1],'width':H[2],'height':H[3]})

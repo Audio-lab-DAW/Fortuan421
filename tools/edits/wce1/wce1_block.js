@@ -10,7 +10,9 @@
    light engine (one class on pointerenter/leave + LSP_HOOKS.touch for this room only, no loop).
    WCE 1e (Ilja 14 Dec 23:40): the tab's light and texture stay inside its outline (overflow clip, so nothing above the window or over the
    strips); the tab looks raised (lit top/left rim, dark lower rim, short shadow); the gear is no longer a <button>, so the engine does not
-   draw a raised band on it. ===== */
+   draw a raised band on it.
+   WCE 1f: the tab is a raised piece of the light engine (.wceRim, height 2.5); lamps of the strips next to it light its sides through the
+   engine hook room.ext (added in lspRoom; reads only lamps within reach, only when this room is relit). ===== */
 const WCE={ids:['p1mxB','mxVw','mxDev','mxCmp','mxCab','mxSetB'],
   names:{p1mxB:'Push mixer mode',mxVw:'Channel view',mxDev:'Spectrum overlay',mxCmp:'Compact channels',mxCab:'Cables',mxSetB:'Mixer settings'},
   gear:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.34 4.28L10.59 1.49L13.41 1.49L13.66 4.28L16.29 5.36L18.43 3.57L20.43 5.57L18.64 7.71L19.72 10.34L22.51 10.59L22.51 13.41L19.72 13.66L18.64 16.29L20.43 18.43L18.43 20.43L16.29 18.64L13.66 19.72L13.41 22.51L10.59 22.51L10.34 19.72L7.71 18.64L5.57 20.43L3.57 18.43L5.36 16.29L4.28 13.66L1.49 13.41L1.49 10.59L4.28 10.34L5.36 7.71L3.57 5.57L5.57 3.57L7.71 5.36ZM12 8.7a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0 -6.6Z"/></svg>',wasOpen:false};
@@ -46,6 +48,8 @@ html body #mixWin.wceOn>.fwh .wceS.on{color:#7fb8ff}
 html body #mixWin.wceOn>.fwh .wceS>span,html body #mixWin.wceOn>.fwh .wceS>.cr{display:none!important}
 html body #mixWin.wceOn>.fwh .wceS svg{width:13px!important;height:13px!important}
 html body #mixWin.wceOn .mx.master{padding-top:33px!important}
+#mixWin>.fwh>.wceRim{display:none}
+html body #mixWin.wceOn>.fwh>.wceRim{display:block;position:absolute;inset:0;border-radius:inherit;pointer-events:none}
 #mixWin .wceDot{display:none}
 html body #mixWin.wceOn.wcePinned>.fwh{opacity:0}
 html body #mixWin.wceOn.wcePinned>.fwh:hover,html body #mixWin.wceOn.wcePinned>.fwh:focus-within,html body #mixWin.wceOn.wcePinned.mv>.fwh{opacity:1;transition-delay:0s}
@@ -63,13 +67,14 @@ function wceMix(){const w=document.getElementById('mixWin');if(!w)return;wceCss(
     t0.appendChild(b);b.addEventListener('pointerdown',e=>{e.stopPropagation()});b.onclick=e=>{e.stopPropagation();if(!WCE.wasOpen)wceSettings(w);WCE.wasOpen=false;if(e.detail)b.blur()}}
   const xc=h.querySelector('.fwc');if(xc&&!xc.querySelector('.wceXi')){const i=document.createElement('i');i.className='wceXi';xc.appendChild(i)}
   if(!WCE.cap){WCE.cap=1;window.addEventListener('pointerdown',e=>{const g=e.target&&e.target.closest&&e.target.closest('#mixWin .wceGear');if(g){const p=document.getElementById('mxsPop');WCE.wasOpen=!!p&&!p.hidden}},true)}
+  if(!h.querySelector(':scope>.wceRim')){const r=document.createElement('i');r.className='wceRim';h.appendChild(r)}
   if(!w.querySelector(':scope>.wceDot')){const d=document.createElement('i');d.className='wceDot';w.appendChild(d)}
   if(!h._wce){h._wce=1;h.addEventListener('contextmenu',e=>{if(!wceOn())return;e.preventDefault();e.stopPropagation();wceMenu(w,e.clientX,e.clientY)});
     const hot=(e,v)=>{const el=e.target&&e.target.closest&&e.target.closest('.wceGear,.fwc,.wceS,.fwt');if(!el||!h.contains(el))return;if(v&&e.relatedTarget&&el.contains(e.relatedTarget))return;if(!v&&e.relatedTarget&&el.contains(e.relatedTarget))return;
       el.classList.toggle('wceHot',v);const lp=el.classList.contains('fwc')?el.querySelector('.wceXi'):el.classList.contains('fwt')?null:el;if(lp)lp.classList.toggle('wceLamp',v);
       try{window.LSP_HOOKS&&LSP_HOOKS.touch(el)}catch(_){}};
     h.addEventListener('pointerover',e=>hot(e,true));h.addEventListener('pointerout',e=>hot(e,false));
-    try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wceLamp'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
+    try{if(window.LSP_HOOKS){LSP_HOOKS.room({sel:'#mixWin>.fwh',lit:'#mixWin>.fwh .wceLamp',ext:'#mixWin .mxs'});LSP_HOOKS.relief('#mixWin.wceOn>.fwh>.wceRim',2.5);LSP_HOOKS.relief('#mixWin.wceOn>.fwh .fwt,#mixWin.wceOn>.fwh .fwc',-1.5)}}catch(_){}}
   const t=t0;if(t)t.title=on?'Drag to move · right-click for the Mixer menu':'';
   wceStars(w);wceSetPin(w,on&&!!(UI.wcePin&&UI.wcePin[w.id]))}
 function wceSettings(w){/* the Mixer settings pop-up, placed under the gear (its own button #mxSetB is hidden in the notch) */const g=w.querySelector(':scope>.fwh .wceGear'),b=document.getElementById('mxSetB');
