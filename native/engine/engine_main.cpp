@@ -158,6 +158,12 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.47 (task VKS, 14 Dec, Ilja: the sound skipped whenever the Mac's volume went up or down): Core Audio repeats its
+//   notifications (a volume step once per channel element; rate, buffer and format again with nothing changed when another
+//   program, such as the volume key's feedback click, starts its own sound on the device). A repeat is now let go: no volume
+//   event unless the level or mute changed, no rate or buffer event (and no "deepest" format set again, which made the device
+//   start over) unless the value changed, no format event for the same format; setIntegerFormat never sets the format that is
+//   already on the wire. status "watchRepeatsIgnored". Check volume_keys_check.py.
 // alengine 1.46 (task VE8, 14 Dec, the value engine, docs/perf/value-engine-design.md): THE ENGINE REPORTS THE VALUES. After
 // {"cmd":"pvsub","on":true} the meter line carries "pv":[G, h,q, h,q, ...] and "pvf" about 30 times a second: every target of the
 // modulation graph whose sounding value (base + modulation, the lane, a macro's drive) moved by more than 1/2048, q = value x 4095.
@@ -655,6 +661,11 @@ struct Eng {
     // after a rate change from outside); deepBits is that depth at the current rate, for the settings page's warning
     std::atomic<bool> wantDeepest{false}, deepMixable{true}; std::atomic<int> deepBits{0}; bool deepReq = false;
     std::thread rampThread; std::atomic<bool> ramping{false}, rampStop{false};
+    // task VKS (Ilja 14 Dec: the sound skipped whenever the Mac's volume went up or down): the system repeats its
+    // notifications (one per channel element, and again when another program, such as the volume key's feedback click,
+    // starts its own sound on the device). Only a real change is passed on; a repeat touches nothing (no format set, no
+    // project resent). watchSame counts the repeats that were let go.
+    std::mutex watchM; double volSaid = -2; int muteSaid = -1; uint32_t bufSaid = 0; std::atomic<uint64_t> watchSame{0};
     std::map<uint32_t, double> ceiling;      // per device: the loudest level it has had (command thread only)
     std::mutex ceilLock;
     // task NB, the bridge: the project's graph. Swapped only while the device's thread is off it (quiesce); the
@@ -3035,7 +3046,7 @@ static std::string statusJson() {
         ",\"ringLatencyFrames\":" + std::to_string(E.source.load() == 3 && E.ring.frames ? E.ring.fill() : 0) +
         ",\"latencyNote\":" + jstr("device part (buffer, device, safety and stream latency) plus, for sound from the page, the ring; the page's own output buffering is not included") +
         ",\"protect\":{\"nonFinite\":" + std::to_string(E.nonFinite.load()) + ",\"clipped\":" + std::to_string(E.clipped.load()) + "}" +
-        ",\"dither\":" + tf(E.stream.dither16) + ",\"formatRestarts\":" + std::to_string(E.formatRestarts.load()) +
+        ",\"dither\":" + tf(E.stream.dither16) + ",\"formatRestarts\":" + std::to_string(E.formatRestarts.load()) + ",\"watchRepeatsIgnored\":" + std::to_string(E.watchSame.load()) +
         ",\"output\":{\"waiting\":" + std::to_string(out::waiting.load()) + ",\"waitingMax\":" + std::to_string(out::waitingMax.load()) + ",\"eventsDropped\":" + std::to_string(out::dropped.load()) + "}" + ",\"volumeCeiling\":" + jnum(ceilingOf(E.dev)) + ",\"ramping\":" + tf(E.ramping.load()) +
         ",\"callbacks\":" + std::to_string(cb) + ",\"framesPerCallbackMin\":" + std::to_string(cb ? E.stream.minFrames.load() : 0) + ",\"framesPerCallbackMax\":" + std::to_string(E.stream.maxFrames.load()) +
         ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"renderAvgMicroseconds\":" + jnum(cb ? E.stream.sumNs.load() / 1000.0 / cb : 0) + ",\"renderWorstMicroseconds\":" + jnum(E.stream.worstNs.load() / 1000.0) +
@@ -3169,6 +3180,7 @@ static std::string openDevice(const Msg& m) {
     bool ok = E.stream.start(want, render, nullptr, err);
     E.isOpen = ok;
     E.watcher.watchDevice(want);
+    { std::lock_guard<std::mutex> g(E.watchM); E.volSaid = -2; E.muteSaid = -1; E.bufSaid = deviceInfo(want).buffer; }   // task VKS: a new device says its first real change
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return std::string("\"ok\":") + tf(ok) + ",\"error\":" + jstr(err) + ",\"notes\":" + jstr(notes) + ",\"tookMilliseconds\":" + jnum(ms) + "," + statusJson();
 }
@@ -3194,7 +3206,7 @@ static void formatWorker() {
             std::lock_guard<std::mutex> g(E.devLock);
             if (E.isOpen) {
                 std::string now = virtualFormatText(E.dev);
-                if (now == E.stream.formatText) say("{\"ev\":\"format\",\"handedToUs\":" + jstr(now) + ",\"restarted\":false}");
+                if (now == E.stream.formatText) E.watchSame++;   // task VKS: the same format again: the stream keeps running, nothing to say
                 else {
                     bool d16 = E.stream.dither16; E.stream.stop(); E.stream.dither16 = d16;
                     std::string err; bool ok = E.stream.start(E.dev, render, nullptr, err); E.isOpen = ok; E.formatRestarts++;
@@ -3253,6 +3265,11 @@ static void onWatch(void*, const char* what, uint32_t dev) {
     if (w == "volume" || w == "mute") {
         if (E.ramping.load()) return;   // task NB-R4: the ramp's own steps; one event comes when it ends
         double v = -1; getVolume(E.dev, v); bool mu = false; getMute(E.dev, mu);
+        {   // task VKS: one volume step arrives once per channel element; only a new level or mute is said
+            std::lock_guard<std::mutex> g(E.watchM);
+            if (v == E.volSaid && (int)mu == E.muteSaid) { E.watchSame++; return; }
+            E.volSaid = v; E.muteSaid = (int)mu;
+        }
         raiseCeiling(E.dev, v);         // a level set outside the engine (the user in Audio MIDI Setup, the DAC's knob reported back)
         say("{\"ev\":\"volume\",\"value\":" + jnum(v) + ",\"mute\":" + tf(mu) + "}");
     }
@@ -3266,13 +3283,19 @@ static void onWatch(void*, const char* what, uint32_t dev) {
         // task NB-R2: the device changed rate (the user, Audio MIDI Setup, another program). While the page sends at the
         // old rate the device plays silence; the page is told to make its context again at the new rate and send
         // "source" again. If the device comes back to the page's rate, sound resumes by itself.
-        DeviceInfo d = deviceInfo(E.dev); E.rate = d.rate;
+        DeviceInfo d = deviceInfo(E.dev);
+        if (d.rate > 0 && d.rate == E.rate.load()) { E.watchSame++; return; }   // task VKS: a repeat at the same rate changes nothing
+        E.rate = d.rate;
         if (E.wantDeepest.load()) { { std::lock_guard<std::mutex> g(E.fmtM); E.deepReq = true; } E.fmtCv.notify_one(); }   // task NB-N1c, not on this thread
         else E.deepBits = deepestIntegerBits(E.dev, d.rate, E.deepMixable.load());
         bool sock = E.source.load() == 3; double pr = E.pageRate.load(); bool ok = !sock || pr == d.rate; bool was = E.rateOk.exchange(ok);
         say("{\"ev\":\"rate\",\"value\":" + jnum(d.rate) + (sock ? ",\"pageRate\":" + jnum(pr) + ",\"soundPaused\":" + tf(!ok) + ",\"resumed\":" + tf(ok && !was) : std::string()) + "}");
     }
-    else if (w == "buffer") { say("{\"ev\":\"buffer\",\"value\":" + std::to_string(deviceInfo(E.dev).buffer) + "}"); }
+    else if (w == "buffer") {   // task VKS: said only when the size really changed
+        const uint32_t b = deviceInfo(E.dev).buffer;
+        { std::lock_guard<std::mutex> g(E.watchM); if (b == E.bufSaid) { E.watchSame++; return; } E.bufSaid = b; }
+        say("{\"ev\":\"buffer\",\"value\":" + std::to_string(b) + "}");
+    }
     else if (w == "exclusive") { say("{\"ev\":\"exclusive\",\"owner\":" + std::to_string(deviceInfo(E.dev).hogPid) + "}"); }
     else if (w == "default-output") { say("{\"ev\":\"default-output\",\"id\":" + std::to_string(defaultOutputDevice()) + ",\"name\":" + jstr(deviceInfo(defaultOutputDevice()).name) + "}"); }
     else if (w == "devices" || w == "alive") {
@@ -3300,7 +3323,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.46\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.47\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3391,6 +3414,7 @@ static int run() {
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));   // the last step's own event passes while ramping is still set
                 E.ramping = false;
                 double v = -1; getVolume(dev, v); bool mu = false; getMute(dev, mu);
+                { std::lock_guard<std::mutex> g(E.watchM); E.volSaid = v; E.muteSaid = (int)mu; }   // task VKS
                 say("{\"ev\":\"volume\",\"value\":" + jnum(v) + ",\"mute\":" + tf(mu) + ",\"ramped\":true}");
             });
             int steps = (int)std::ceil(std::fabs(want - cur) / 0.02);

@@ -393,9 +393,11 @@ bool setIntegerFormat(uint32_t dev, double rate, int bits, bool mixable, std::st
     AudioStreamBasicDescription c = {};
     if (!pick) { err = "the device does not offer " + std::to_string(bits) + "-bit integer at this rate"; if (get(st, a, c)) now = fmtName(c); return false; }
     AudioStreamBasicDescription want = *pick; want.mSampleRate = rate;
+    auto okNow = [&] { return c.mSampleRate == rate && (int)c.mBitsPerChannel == bits && !(c.mFormatFlags & kAudioFormatFlagIsFloat) && ((c.mFormatFlags & kAudioFormatFlagIsNonMixable) == 0) == mixable; };
+    // task VKS: already on the wire: setting it again makes the device start over (an audible skip), so leave it alone
+    if (get(st, a, c) && okNow() && c.mBytesPerFrame == want.mBytesPerFrame) { now = fmtName(c); return true; }
     OSStatus e = AudioObjectSetPropertyData(st, &a, 0, nullptr, sizeof want, &want);
     if (e != noErr) err = "error " + osErr(e);
-    auto okNow = [&] { return c.mSampleRate == rate && (int)c.mBitsPerChannel == bits && !(c.mFormatFlags & kAudioFormatFlagIsFloat) && ((c.mFormatFlags & kAudioFormatFlagIsNonMixable) == 0) == mixable; };
     for (int i = 0; i < 40; i++) { get(st, a, c); if (okNow()) break; usleep(50000); }
     now = fmtName(c);
     return e == noErr && okNow();
