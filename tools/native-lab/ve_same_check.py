@@ -48,7 +48,7 @@ T = midi[0]["id"]                      # the track that sounds first: the export
 START = int(first_note(midi[0]) // 4) * 4; BEATS = START + 8; TAIL = 0.25
 scene["frames"] = round(BEATS * FPB) + 48000
 print("scene:", source, "| nodes:", len(scene["nodes"]), "| bpm:", scene["bpm"], "| track", T, "first note at beat", first_note(midi[0]), "| export to beat", BEATS)
-VOL, PAN, GAIN = 0.37, -0.25, 0.8
+VOL, PAN, GAIN = 0.37, -0.25, (0.8 if abs(scene.get("master", 1) - 0.8) > 0.05 else 0.6)   # task VE3: never the value the song already has (the test song's master is 0.8)
 
 TARGETS = {   # name: (how the scene holds it, the lane, the live params entry)
     "vol":    (lambda s, n: n.update(vol=VOL) if n["id"] == T else None, {"n": T, "k": "vol", "pts": [0, VOL, 0], "map": [0, 1]}, {"n": T, "k": "vol", "v": VOL}),
@@ -86,6 +86,7 @@ def export(name, project, pre=None, auto=None):
     E.cmd(cmd="auto", list="[]")
     return (wav_floats(o), o) if b.get("ok") else (None, b)
 base, _ = export("orig", sp)
+HAS_PV = bool(E.cmd(cmd="pmap", gen=0, list="[]").get("ok"))   # task VE3: an older engine has no 'pmap'
 check(base is not None, "the unchanged song exports")
 paths = {}
 for names in (["vol"], ["pan"], ["master"], ["vol", "pan", "master"]):
@@ -102,11 +103,36 @@ for names in (["vol"], ["pan"], ["master"], ["vol", "pan", "master"]):
         if x is None: check(False, "%s: path '%s' exports" % (key, name), _); continue
         w, db = diff(x, ref); row[name] = {"worst": round(w, 6), "rmsDb": round(db, 1)}
         print("     %-18s %-7s worst %.3g   rms %.1f dB against the reference" % (key, name, w, db))
+    # task VE3 (alengine 1.42): the same values by handle ('pmap' + 'pv'). A live value, like 'params': an export loads the project's
+    # own file, so neither reaches it yet (task VE7 gives the export pmap + pgraph; this row then becomes worst <= TOL). What VE3 must
+    # show here: 'pv' gives exactly what 'params' gives (the same samples), and every value was taken by the engine. That the two
+    # sound the same while playing, sample for sample, is nb_pv_check.py.
+    if HAS_PV:
+        HK = {"vol": {"n": T, "k": "vol"}, "pan": {"n": T, "k": "pan"}, "master": {"n": "@master", "k": "gain"}}
+        RAW = {"vol": VOL, "pan": PAN, "master": GAIN}
+        took = {}
+        def pre_pv():
+            a = E.cmd(cmd="pmap", gen=7, list=json.dumps([dict(HK[nm], h=i) for i, nm in enumerate(names)]))
+            n0 = E.cmd(cmd="status").get("pv", {}).get("applied", 0)
+            b = E.cmd(cmd="pv", req=1, gen=7, e=" ".join("%d 0.5 %r" % (i, RAW[nm]) for i, nm in enumerate(names)))
+            for _ in range(200):
+                st = E.cmd(cmd="status").get("pv", {})
+                if st.get("applied", 0) >= n0 + len(names): break
+            took.update(ok=bool(a.get("ok")) and not a.get("missing") and b.get("values") == len(names) and st.get("applied", 0) == n0 + len(names), pv=st)
+        x, _ = export("pv_" + key, sp, pre_pv, None)
+        xp, _ = export("params2_" + key, sp, lambda: E.cmd(cmd="params", seq=2, list=json.dumps(par)), None)
+        if x is None or xp is None: check(False, "%s: path 'pv' exports" % key, _)
+        else:
+            w, db = diff(x, ref); row["pv"] = {"worst": round(w, 6), "rmsDb": round(db, 1)}
+            print("     %-18s %-7s worst %.3g   rms %.1f dB against the reference" % (key, "pv", w, db))
+            check(took.get("ok"), "%s: 'pmap' resolves the handles and the engine takes every 'pv' value" % key, took.get("pv"))
+            check(diff(x, xp)[0] == 0, "%s: 'pv' gives exactly what 'params' gives (sample for sample)" % key, {"worst": diff(x, xp)[0]})
     paths[key] = row
-for name, cmdname, why in (("pv", "pmap", "VE3: pmap/pv/ph commands"), ("pgraph", "pgraph", "VE7: pgraph command")):
+for name, cmdname, why in (("pgraph", "pgraph", "VE7: pgraph command"),):
     a = E.cmd(cmd=cmdname, gen=0, list="[]")
     if a.get("ok"): print("     %-8s the engine answers it: add its export here" % name)
     else: print("     %-8s skip (%s; the engine says: %s)" % (name, why, str(a.get("error"))[:60]))
+if not HAS_PV: print("     pv       skip (VE3: this engine has no pmap)")
 E.cmd(cmd="close"); E.cmd(cmd="quit"); E.p.wait(5)
 # what the old paths do today is the baseline (printed). Later tasks: every path that exists must show worst <= TOL.
 print(json.dumps({"ve_same": paths, "scene": source, "protocol": proto}))

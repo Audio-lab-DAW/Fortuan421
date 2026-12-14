@@ -118,3 +118,36 @@ Not proven yet: the page side inside the real app (N2c), the cost in Chromium an
 - 64 MB of undo history in the engine, oldest dropped first; five older copies of a save.
 - Plug-in blobs move into a side store by content hash when they pass 64 KB.
 - The page commits at most once per screen frame; the engine autosaves its document 2 s after the last edit and every 2 minutes while editing goes on; the page checks the hash after 2 s without changes and before every save.
+
+## 13. Values by handle: the parameter table (task VE3, alengine 1.42)
+
+The first engine part of the value engine (docs/perf/value-engine-design.md). It is the part meant to survive a fully native app: any editor (today the page, later a native interface) speaks these same messages. Nothing changes until a `pmap` arrives; `params` and `auto` work as before.
+
+**Why.** `params` parses JSON on the command thread, queues under a lock the audio threads try, and merges settings by text key on the audio thread. With the table, a value is two numbers written into a fixed slot and read by the audio thread that owns the track at its next quantum (128 frames, 2.7 ms at 48 kHz). No lock, no allocation and no text on an audio thread. The last value wins (a mailbox, not a queue): a knob needs only its newest value and the table cannot overflow.
+
+**Messages** (one flat JSON object per line, as every engine command; lists are text inside a string):
+
+| Message | When | Answer |
+|---|---|---|
+| `{"cmd":"pmap","gen":G,"list":"[{h,n,k,i,key,from,map,ramp}, ...]"}` | after every project send (the handles belong to that graph) | `{"ok":true,"gen":G,"handles":N,"resolved":R,"missing":[h, ...]}` |
+| `{"cmd":"pv","gen":G,"e":"h base raw h base raw ..."}` | whenever values change | none (only with `"req"`: `values`, `unknown`, `bad`, or `stale`) |
+| `{"cmd":"ph","gen":G,"h":h,"on":0\|1}` | the hand takes or lets go of a parameter | none (only with `"req"`) |
+
+- `h`: a whole number 0 to 65535 the editor chooses per parameter for one generation `G`. The table is sized by the highest `h`.
+- A `pmap` entry names its target as `params` and `auto` do: `n` the node id or `"@master"`; `k` one of `vol`, `pan`, `gain` (the master), `fx` (with `i`, the scene's fx index, and `key`), `inst` (with `key`), `send` (`n` the return, `from` the sending track). `control` (macros) and `vst3` handles come with tasks VE7 and VE12 and are listed as missing until then.
+- `map`: the knob's scale sampled evenly (raw at 0 to raw at 1, 2 or more points, usually 65), only where a lane, macro or modulator will need it. `ramp`: 1 = an effect number reaches a new value in four steps of 32 frames inside the quantum (for devices with no smoothing of their own; volume, pan, sends and the master already glide).
+- A `pv` value is three numbers: the handle, `base` (0 to 1, as the editor draws it) and `raw` (the value in the knob's own unit). `raw` written as `-` means: the handle's `map` at `base`. The engine applies `raw` when it is given, so a hand move is exact; `base` is kept for the value law of task VE7 and reported back by task VE8.
+- A value whose `gen` is not the table's is stale: counted, never applied. A project load lets the table go (both audio threads are off the graph then), so the editor sends `pmap` again with each project.
+- `ph` is stored (status `pv.held`); the value law that makes lanes skip a held parameter is task VE7. Until then a value sent with `pv` behaves like one sent with `params`: an automation lane on the same parameter takes over again at the next quantum.
+
+**Threads.** One writer (the command thread). The audio thread that owns a node reads that node's handles; with the two buffers (H26) each of the two audio threads takes only its own nodes, the master belongs to the device's thread, and a node's entries change hands with the node. Each node has a counter, so a thread scans a node's handles only when something was posted for it. A value written while it is being read is taken at the next quantum (a version number, odd while writing); a reader never waits.
+
+**Into the device.** An effect number goes in by its place in the device's settings (`Processor::setNum(idx, v)`): the owning audio thread finds the place once and checks it again after the graph was touched. A device with its own `set()` is told through that same `set()` with an empty object, so `setNum` does exactly what `set({key: v})` does. An instrument number goes in through a pointer to where the instrument keeps it (`Instrument::setRef`). The one case that still takes the old way is a key the device or instrument does not hold yet (its first number); status counts it as `pv.slow`.
+
+**Status** `"pv":{gen, handles, resolved, maps, in, values, applied, stale, unknown, bad, slow, ramps, holds, held}`: the cross-check counters. In a healthy run `values` equals what the editor sent, `applied` follows it (a newer value may replace an older one before it is read, so `applied` can be lower under a burst), and `stale`, `unknown`, `bad` and `slow` stay at or near 0. `"ready"` says `"pv":1`.
+
+**The shell.** `nativeEngine.pv({gen, e: [h, base, raw, ...]})` or `nativeEngine.pv({gen, h, on})` on the channel `al:native-pv`, fire and forget like live notes; `nativeEngine.cmd('pmap', {gen, list})` is answered. The page's door is `VE_HOOKS.pv` (block 'task VE3', on by default, `UI.vePv=false` is the emergency way back to `params`; task VE4 is its first caller). An older shell or engine has no channel or no `pv` in status: `VE_HOOKS.pv.can()` is false and the page keeps `params`.
+
+**Proven** (`tools/native-lab/nb_pv_check.py` in ci_local, `native/tests/pv_stress.cpp`): every kind of handle reaches the sound within one quantum plus the trip, with no reload; the same song with the same values sent by `params` and by `pv` (raw, and through a map) plays sample for sample the same; the two buffers each take their own tracks' values; the table holds under two reader threads with nodes changing owner (also with ThreadSanitizer); `setNum` equals `set` bit for bit on the Filter; a block run in four pieces with nothing changing equals one call bit for bit.
+
+**Not done here:** exports do not read the table (an export loads its own scene with the values in it; task VE7 gives it `pmap` and `pgraph`); the ramp is for effect numbers only, and a ramped number that changes a device's latency is checked for delay compensation one block late.

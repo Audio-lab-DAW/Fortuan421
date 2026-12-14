@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld('audiolabDesktop', {
     stop: () => ipcRenderer.invoke('al:native-stop'),
     cmd: (name, o) => ipcRenderer.invoke('al:native-cmd', String(name), o || {}),
     live: (o) => ipcRenderer.send('al:native-live', o || {}),   // task NB, live notes (fire and forget)
+    pv: (o) => ipcRenderer.send('al:native-pv', o || {}),   // task VE3 (alengine 1.42): values by handle { gen, e: [h, base, raw, ...] } or a hold { gen, h, on } (fire and forget)
     mpe: (o) => ipcRenderer.send('al:native-mpe', o || {}),   // task NP 23 (alengine 0.77): live MPE, one channel's note (fire and forget)
     sound: (o) => ipcRenderer.invoke('al:native-sound', o || {}),
     silence: () => ipcRenderer.invoke('al:native-silence'),

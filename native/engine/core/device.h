@@ -112,6 +112,16 @@ struct Processor {
     virtual void ready() {}
     // port.onmessage {p}: Object.assign(this.p, d.p); this.pv++
     virtual void set(const JValue& np) { p.assign(np); pv++; }
+    // ---- task VE3 (alengine 1.42): one number by its place in the settings, for the parameter table (param_table.h). The audio
+    // thread that owns the device finds the place once (numIdx) and then writes the number where it is: no text, no merge, no
+    // allocation. A device with its own set() (a dirty flag, new coefficients) is told through that same set() with an empty
+    // object, so setNum(idx, v) does exactly what set({key: v}) does when the settings already hold the key. ----
+    int numIdx(const std::string& key) const { for (size_t i = 0; i < p.v.o.size(); i++) if (p.v.o[i].first == key) return (int)i; return -1; }
+    bool numAt(int idx, const std::string& key) const { return idx >= 0 && (size_t)idx < p.v.o.size() && p.v.o[(size_t)idx].first == key; }
+    double numGet(int idx) const { return Params::toNumber(p.v.o[(size_t)idx].second); }
+    static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
+    void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
+    // ---- end task VE3 ----
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
     virtual void flushTiny() = 0;
     virtual std::vector<std::pair<std::string, double>> meters() const { return {}; }
@@ -182,7 +192,7 @@ public:
             bool sil = ts > 0;
             for (int i = 0; i < n && sil; i++) if (L[i] != 0 || R[i] != 0) sil = false;
             if (sil && tq_ > std::max(3.0, ts) * sr_) { for (int i = 0; i < n; i++) { oL[i] = 0; oR[i] = 0; } tq_ += n; return; }
-            p_->keyPos = 0; p_->auxPos = 0; p_->process(L, R, oL, oR, n);
+            p_->keyPos = callOff; p_->auxPos = callOff; p_->process(L, R, oL, oR, n);
             if (ts > 0) { if (sil && quiet(oL, oR, n)) tq_ += n; else tq_ = 0; }
             return;
         }
@@ -192,11 +202,14 @@ public:
             const int W = win();
             const int off = (int)std::fmod(frame, (double)W);
             const int m = std::min(n - done, W - off);
-            p_->keyPos = done; p_->auxPos = done;   // task NB 0.84: the second output too
+            p_->keyPos = callOff + done; p_->auxPos = callOff + done;   // task NB 0.84: the second output too
             piece(L + done, R + done, oL + done, oR + done, m, frame - off, off);
             done += m;
         }
     }
+    // task VE3: the frame of the caller's block this call starts at (0 unless the chain runs the block in pieces, Chain::ramped):
+    // the key input and the second output are given for the whole block
+    int callOff = 0;
     bool skipping() const { return q_ > sr_ * 3; }
     bool tailAsleep() const { const double ts = p_->tailSleepSec(); return ts > 0 && (p_->worklet() ? q_ : tq_) > std::max(3.0, ts) * sr_; }   // task NB 1.21
     long catchUpFrames() const { return catchUp_; }

@@ -46,6 +46,17 @@ struct ChainSlot {
     bool on = true;
     std::unique_ptr<WorkletShell> dev;
     JValue params;                           // the settings it was made with (the scene loader reads the Ducker's src)
+    // task VE3 (alengine 1.42): numbers on their way to a new value. The audio thread that owns the chain adds them before the
+    // block (rampAdd) and Chain::process takes them: the block runs in four pieces and the number moves a quarter of the way
+    // before each, so a device with no smoothing of its own hears a knob in steps of 32 frames, not one step.
+    struct NumRamp { int idx; double from, to; };
+    static constexpr int kRamps = 4;
+    NumRamp ramp[kRamps]; int rampN = 0;
+    bool rampAdd(int idx, double from, double to) {
+        for (int i = 0; i < rampN; i++) if (ramp[i].idx == idx) { ramp[i].to = to; return true; }   // still waiting: only the goal moves
+        if (rampN >= kRamps || !std::isfinite(from) || !std::isfinite(to)) return false;
+        ramp[rampN].idx = idx; ramp[rampN].from = from; ramp[rampN].to = to; rampN++; return true;
+    }
 };
 
 class Chain {
@@ -99,14 +110,16 @@ public:
         bool m = mono && *mono;
         for (size_t si = 0; si < slots_.size(); si++) {
             auto& s = slots_[si];
-            if (!s.on) continue;
+            if (!s.on) { if (s.rampN) rampEnd(s); continue; }   // task VE3: a device that is off takes its waiting numbers at once
             Processor& pr = s.dev->proc();
             pr.monoIn = m;
             if (slotNs && si < nSlotNs) {
                 const auto a = std::chrono::steady_clock::now();
+                if (s.rampN) ramped(s, L, R, tL, tR, n); else
                 s.dev->process(L, R, tL, tR, n);
                 slotNs[si] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - a).count();
-            } else
+            } else if (s.rampN) ramped(s, L, R, tL, tR, n);   // task VE3
+            else
             s.dev->process(L, R, tL, tR, n);
             m = pr.worklet() ? false : pr.monoOut;
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
@@ -114,7 +127,24 @@ public:
         if (mono) *mono = m;
     }
 
+    // task VE3: how many pieces a block with waiting numbers ran in, in all (the engine's status counts them)
+    uint64_t rampPieces = 0;
 private:
+    // task VE3: a slot's waiting numbers (ChainSlot::ramp). The block in four pieces (the shell keeps the web engine's grid
+    // whatever the size of its calls, so the pieces change no bit by themselves); before each piece the numbers move on.
+    static void rampEnd(ChainSlot& s) { Processor& pr = s.dev->proc(); for (int r = 0; r < s.rampN; r++) pr.setNum(s.ramp[r].idx, s.ramp[r].to); s.rampN = 0; }
+    void ramped(ChainSlot& s, const float* L, const float* R, float* oL, float* oR, int n) {
+        Processor& pr = s.dev->proc();
+        const int K = n >= 32 ? 4 : 1; const double f0 = ctx_.currentFrame;
+        for (int j = 0, o = 0; j < K; j++) {
+            const int len = j == K - 1 ? n - o : n / K;
+            for (int r = 0; r < s.rampN; r++) { const auto& q = s.ramp[r]; pr.setNum(q.idx, j == K - 1 ? q.to : q.from + (q.to - q.from) * ((double)(j + 1) / K)); }
+            ctx_.currentFrame = f0 + o; s.dev->callOff = o;
+            s.dev->process(L + o, R + o, oL + o, oR + o, len);
+            o += len; rampPieces++;
+        }
+        ctx_.currentFrame = f0; s.dev->callOff = 0; s.rampN = 0;
+    }
     RenderContext& ctx_;
     std::vector<ChainSlot> slots_;
 };
