@@ -48,3 +48,4 @@ v1.406 Warp: the track headers below the warped track stay level with their rows
 v1.407 Performance box: the number sits exactly in the middle, in the bar's own font and colour, with a thin load line under it. Only the number and line turn red at the limit.
 v1.408 Chord sets: 48 built-in chord sets in six families (pop, soul and jazz, hip-hop, house, techno and trance, score and world) on the Push's hold-Note page, each with its own key, colours by chord job and a Safe scale for the note pads; the Arpeggiator, Scales and Chords tabs of the Push panel glow a little dimmer.
 v1.409 Chord memory window: looks like the Push pads (chords on top, notes below, drag the grip to move the split). Pick a note and a mood for a pad; the musical settings are under More settings. Solid background, no help text.
+v1.410 Performance box: a small CPU label in front of the number, and the bar's texture and light now line up around it.
