@@ -50,7 +50,7 @@ const res = []; const check = (ok, what, x) => { res.push(!!ok); console.log((ok
     const where = await app.evaluate(({ app }) => ({ userData: app.getPath('userData'), appData: app.getPath('appData'), name: app.getName(), packaged: app.isPackaged, resources: process.resourcesPath }));
     check(av && av.engine && av.bridge && av.feeder, (PACKAGED ? 'packaged app' : 'repo layout') + ": 'al:native-available' says engine, bridge and feeder", { av, name: where.name, packaged: where.packaged });
     // task RN (5 Dec 2026): the app 'Fortuan 4:2:1 Alpha' has its own folder (a copy of '<appData>/AudioLab Studio' on its first start); any other name keeps the old one
-    const rnF = /fortuan 4[-:]2[-:]1 alpha/i.test(String(where.name || '')) ? 'Fortuan 4-2-1 Alpha' : 'AudioLab Studio';
+    const rnF = /^fortuan( 4[-:]2[-:]1 alpha)?$/i.test(String(where.name || '').trim())   /* 14 Dec 2026: the shown name is just 'Fortuan' (desktop/rn-rename.js) */ ? 'Fortuan 4-2-1 Alpha' : 'AudioLab Studio';
     check(where.userData === path.join(where.appData, rnF), 'the settings folder is <appData>/' + rnF + ' (task RN: Fortuan 4-2-1 Alpha for the new app, AudioLab Studio before)', where);
     page.on('pageerror', e => errs.push(String(e).slice(0, 300)));
     await app.context().addInitScript(require(path.join(ROOT, 'tools', 'test-songs', 'alsong.js')).initScript());
