@@ -60,7 +60,12 @@ ok('a question about the vocal chain only answers',isinstance(r,str) and 'Say' i
 r=R("aiLocal('mono check')")
 ok('mono check reports bands, tracks and small speakers',isinstance(r,str) and r.startswith('Mono check') and 'Small speakers' in r and R("JSON.stringify(S.tracks.map(t=>t.fx.length))")==n0,r)
 ok('the sub-only bass is flagged for small speakers',"Bass loses" in r,r)
+lo0=R("(async()=>{const t=S.tracks.find(t=>t.name==='Bass'),W=amxWindow(16);return(await amkLowHigh(t,W)).lo})()")
 r=R("aiLocal('add harmonics to the bass')")
+# review ASR2: the harmonics fix keeps the low end at its measured level (it was +7 dB)
+lo1=R("(async()=>{const t=S.tracks.find(t=>t.name==='Bass'),W=amxWindow(16);const x=await amkLowHigh(t,W);return[x.lo,x.hi]})()")
+import math
+ok('harmonics: the low end keeps its level (within 0.5 dB), overtones are new',abs(10*math.log10(lo1[0]/lo0))<.5 and 'low end' in r,(10*math.log10(lo1[0]/lo0),r))
 ok('add harmonics puts a Saturate on the bass',isinstance(r,str) and R("S.tracks.find(t=>t.name==='Bass').fx.some(f=>f.type==='sat'&&f.amk==='hm')"),r)
 R("undo();1")
 # --- width
@@ -102,6 +107,19 @@ ok('fix the export answers',isinstance(r,str) and (r.startswith('Fixed for the e
 R("(()=>{const b=document.getElementById('bAI');if(b)b.click();else aiOpen();return 1})()");al.page.wait_for_timeout(300)
 chips=R("[...document.querySelectorAll('#aip .aiq button')].map(b=>b.textContent)")
 ok('chips in the chat',all(c in chips for c in ['Kick and bass phase','Mono check','Export check']),chips)
+# review ASR2: sentences that are other work start no measurement; one named track is simply set
+runs=R("AMK_HOOKS.rule?1:0")
+for q in ["add a ride cymbal","add a narrow cut at 300 Hz on the bass","translate this to french","put a wide reverb on the snare","export the song as wav","set the bass to mono mode"]:
+    rr=R("AMK_HOOKS.rule(%r)"%q);ok('not ours: '+q,rr is None,str(rr)[:80])
+w0=R("S.tracks.find(t=>t.name==='Pad').width??100")
+rr=R("aiLocal('widen the pad')");ok('widen the pad: one plain move, no measurement',isinstance(rr,str) and rr.startswith('Pad: width') and R("S.tracks.find(t=>t.name==='Pad').width")==w0+20,rr)
+rr=R("aiLocal('make the vocal mono')");ok('make the vocal mono: width 0 on that track',isinstance(rr,str) and R("S.tracks.find(t=>t.name==='Vocal').width")==0,rr)
+rr=R("aiLocal('should I widen the pad?')");ok('a question about width changes nothing',R("S.tracks.find(t=>t.name==='Pad').width")==w0+20,str(rr)[:80])
+R("undo();undo();1")
+# width staging never widens past 2 dB of loss in mono, and leaves a part that was panned on purpose
+cap=R("(async()=>{const p=S.tracks.find(t=>t.name==='Pad'),v=S.tracks.find(t=>t.name==='Vocal');const kp=p.pan,kv=v.pan,kw=p.width;p.pan=0;p.width=100;v.pan=-.5;v.width=100;const ch=mkFx('chorus');p.fx.push(ch);changed(false);await AMK_HOOKS.width({apply:true});const W=amxWindow(16),b=await amkRender(24000,W.b0,W.b1,p.id,true),s=AMK_HOOKS.stereo(b);const out={w:p.width,drop:s.drop,vpan:v.pan};return out})()")
+ok('widened pad loses at most about 2 dB in mono',cap['drop']>-2.6,cap)
+ok('a vocal panned on purpose stays where it is',abs(cap['vpan']+.5)<1e-6,cap)
 ok('no new loop or timer while idle',R("typeof AMK==='object'&&!AMK.busy"))
 al.stop()
 print('FAILED: '+', '.join(bad) if bad else 'ALL OK');sys.exit(1 if bad else 0)

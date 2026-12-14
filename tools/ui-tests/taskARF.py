@@ -152,6 +152,16 @@ c=R("(()=>{const c=%s;return{segs:c.segs.map(s=>[s.nm,s.cls]),items:c.items.map(
 ok('the sections of the song are used',[s[0] for s in c['segs']][:3]==['Intro','Groove','Breakdown'],c['segs'])
 ok('drops read as full, breakdowns as low, the build as a build',dict(c['segs']).get('Drop')=='hi' and dict(c['segs']).get('Breakdown')=='lo' and dict(c['segs']).get('Build')=='build',c['segs'])
 ok('a sound arrangement gets no warning and the build is not flagged',not any(i[0] in('red','yellow') for i in c['items']) and not any('Build' in i[1] for i in c['items']),c['items'])
+# ---------- review ASR2 ----------
+# the word "reference" or "energy" in a sentence that is other work starts nothing
+for q in ["for reference, what is the tempo?","add more energy to this track","give the drop more energy"]:
+    rr=R("(()=>{const a=ARF_HOOKS.info?1:0;let x=null;for(const sk of AIS.list.filter(s=>/^arf-/.test(s.id))){x=sk.run(%s);if(x!=null)break}return x==null?null:String(x).slice(0,80)})()"%json.dumps(q))
+    ok('not ours: '+q,rr is None,rr)
+# the Gain move of the fix-it list goes on every source track, also one that rests in the bars heard
+song(16)
+R("(()=>{const t=mkTrack('inst','keys','Late');t.clips.push(mkClip({start:64,len:4,notes:[{id:rid(),p:60,s:0,l:1,v:.8}]}));S.tracks.push(t);S.tracks.forEach(t=>{t.trim=8});S.loopRange={a:0,b:16};changed(true);return 1})()")
+items=R("(async()=>{const Rr=await AMX_HOOKS.analyze({force:true}),L=ARF_HOOKS.mixItems(Rr);const g=L.items.find(i=>i.ops&&i.ops[0]&&i.ops[0].k==='trim'&&i.ops[0].ids.length>1);return{pk:Rr.bus.peak,heard:Rr.tracks.map(t=>t.name),ids:g?g.ops[0].ids.length:0,late:g?g.ops[0].ids.includes(S.tracks.find(t=>t.name==='Late').id):false,n:S.tracks.filter(t=>t.kind!=='group'&&t.kind!=='return').length}})()")
+ok('headroom item: the Gain move includes the track that rests in the bars heard',items['ids']==items['n'] and items['late'] and 'Late' not in items['heard'],items)
 ok('no page errors',not al.errors,al.errors[:3])
 al.stop() if hasattr(al,'stop') else None
 print('PASS' if not bad else 'FAIL '+str(len(bad))+': '+', '.join(bad))
