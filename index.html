@@ -2233,7 +2233,7 @@ body #bCap.ls .cpd{animation:none}
 #niClip .nifix button.pri{background:linear-gradient(#ff7a7a,#d94848);border-color:#5e1414;color:#fff}
 #niClip .nifix button[hidden]{display:none}
 #niClip .ninote{font-size:var(--fs1);color:var(--mut);line-height:1.4}#niClip .ninote:empty{display:none}
-#clfHalo{display:none}#tr .tmc.mgrp #mBtn.clfA>#clfHalo,#tr .tmc.mgrp #mBtn.clfB>#clfHalo,#mBtn.clfA>#clfHalo,#mBtn.clfB>#clfHalo{display:block!important;position:absolute;inset:-24px -44px;border-radius:50%;pointer-events:none;z-index:3;background:radial-gradient(closest-side,rgba(255,70,80,.9) 30%,rgba(255,40,50,.45) 62%,rgba(255,30,40,0) 100%);opacity:0}#mBtn.clfA,#mBtn.clfB{--lspLamp:rgb(255,40,50)}#mBtn.clfA>#clfHalo{animation:clfa 1s ease-out}#mBtn.clfB>#clfHalo{animation:clfb 1s ease-out}@keyframes clfa{0%{opacity:1;transform:scale(.85)}28%{opacity:.4}45%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1.25)}}@keyframes clfb{0%{opacity:1;transform:scale(.85)}28%{opacity:.4}45%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1.25)}}
+#clfHalo{display:none}#tr .tmc.mgrp #mBtn.clfA>#clfHalo,#tr .tmc.mgrp #mBtn.clfB>#clfHalo,#mBtn.clfA>#clfHalo,#mBtn.clfB>#clfHalo{display:block!important;position:absolute;inset:-1px;border-radius:inherit;box-sizing:border-box;pointer-events:none;z-index:3;border:2px solid rgba(255,70,80,.95);background:radial-gradient(closest-side,rgba(255,40,50,0) 55%,rgba(255,40,50,.32) 100%);mix-blend-mode:screen;opacity:0}#mBtn.clfA,#mBtn.clfB{--lspLamp:rgb(255,40,50)}#mBtn.clfA>#clfHalo{animation:clfa 1s ease-out}#mBtn.clfB>#clfHalo{animation:clfb 1s ease-out}@keyframes clfa{0%{opacity:1}28%{opacity:.35}45%{opacity:1}100%{opacity:0}}@keyframes clfb{0%{opacity:1}28%{opacity:.35}45%{opacity:1}100%{opacity:0}}
 #peakBox.niev{position:relative}#peakBox.niev::after{content:'!';position:absolute;left:4px;top:3px;width:11px;height:11px;border-radius:2px;background:#ff9a3c;color:#1a0b05;font:800 9px/11px var(--ffu);text-align:center}
 /* lane D (task NI-2b): the kick and bass lab. Instrument look: units on every read-out, equal-width digits, the canvas drawn once per measurement */
 #niKB{width:540px;align-items:stretch;gap:7px;padding:10px 12px 12px;font-size:var(--fs2);z-index:60}
@@ -9228,7 +9228,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.394',BUILD='14 December 2026';
+const VERSION='1.395',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
