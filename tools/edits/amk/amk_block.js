@@ -9,6 +9,11 @@
    6 export check before bouncing (true peak, loudness per platform, clicks at start and end, silence, DC offset).
    Checks only measure; fixes only run when asked in words that are not a question. Engine sound is never changed: every fix is a normal
    device, switch, send or automation dot, undone with one undo.
+   Review ASR2 (14 Dec 2026, docs/assistant/skills-review.md, wave 2): "add a ride cymbal", "a narrow cut at 300 Hz", "translate this" and "make the
+   kick mono" no longer start a measurement of the whole mix (one named track is simply set); harmonics for a sub-only bass keep the low end at its
+   measured level; width staging never widens past what the fold to mono allows and leaves parts that were panned on purpose; the vocal chain's second
+   compressor is set from what the first one puts out, narrow cuts skip the sung notes' harmonics, and a synth lead is not taken for a vocal; rides
+   are measured before the track's devices, where the Volume dots act.
    CPU: nothing per frame, no timer, no canvas, no light, no observer; offline renders only while a request runs. Off: UI.amkX=false. */
 const AMK={on:typeof UI!=='object'||!UI||UI.amkX!==false,last:{},busy:false};
 const AMK_HOOKS={};
@@ -103,11 +108,18 @@ async function amkMono(o){o=o||{};const W=amxWindow(16),sr=48000;const T=await a
   if(!gone.length&&!stereoLow.length&&!phone.length&&!bl.length)Lx.push('🟢 Nothing disappears in mono and the low end reaches small speakers.');
   const fx=[];if(stereoLow.length)fx.push('“make the lows mono”');if(phone.length)fx.push('“add harmonics to the '+phone[0].name+'”');if(gone.length)fx.push('“stage the stereo width”');if(fx.length)Lx.push('Say '+fx.join(' or ')+' and I fix it.');
   return Lx.join('\n')}
-async function amkMonoFix(o){o=o||{};let r=AMK.last.mono;if(!r)await amkMono({}),r=AMK.last.mono;if(!r)return'Nothing plays yet.';const a0=AI.acts.length;aiPush();let n=0;
+/* the low end (below 150 Hz, mid) and the small-speaker level (above 150 Hz) of one track, as power */
+async function amkLowHigh(t,W){const b=await amkRender(24000,W.b0,W.b1,t.id,true),[L,R]=amkCh(b),M=amkMid(L,R),n=Math.max(1,M.length);return{lo:amkE(amkLR(M,24000,'lp',150))/n,hi:amkE(amkLR(M,24000,'hp',150))/n}}
+async function amkMonoFix(o){o=o||{};let r=AMK.last.mono;if(!r)await amkMono({}),r=AMK.last.mono;if(!r)return'Nothing plays yet.';const a0=AI.acts.length;aiPush();let n=0;const notes=[];
   if(o.lows!==false&&r.stereoLow.length){S.bmono={on:true,f:120};n++;apxDid('Master: lows in mono below 120 Hz','Below about 120 Hz you cannot hear direction, but stereo lows cancel on mono systems and vinyl.')}
-  if(o.harmonics!==false)for(const m of r.phone.filter(x=>!o.track||x.id===o.track.id).slice(0,2)){const t=trkById(m.id);if(!t||t.fx.some(f=>f.amk==='hm'))continue;const f=mkFx('sat');f.amk='hm';Object.assign(f.p,{d1:14,d2:8,d3:0,mix:60});t.fx.push(f);n++;
-    apxDid(t.name+': Saturate for harmonics','Saturation adds overtones at 2x and 3x the bass notes, which phones can play, so the brain hears the low note.')}
-  aiDone();try{syncGraph()}catch(e){}AMK.last.mono=null;return n?'Done: '+AI.acts.slice(a0).join('; ')+'.'+apxTeachTail():'Nothing to fix for mono.'}
+  if(o.harmonics!==false)for(const m of r.phone.filter(x=>!o.track||x.id===o.track.id).slice(0,2)){const t=trkById(m.id);if(!t||t.fx.some(f=>f.amk==='hm'))continue;/* review ASR2: at Saturate's own level the fix made the bass about 7 dB louder (measured on a sine sub). The drive only works on the low band, and
+       the output is set by measurement so the low end stays exactly where it was: only the overtones are new. */
+    let b0=null;try{b0=await amkLowHigh(t,r.W)}catch(e){}
+    const f=mkFx('sat');f.amk='hm';Object.assign(f.p,{d1:10,d2:0,d3:0,mix:50,out:0});t.fx.push(f);n++;let b1=null;
+    if(b0&&b0.lo>1e-12)for(let pass=0;pass<3;pass++){try{changed(false)}catch(e){}try{apxProgress('Matching the low end of '+t.name+'…')}catch(e){}try{b1=await amkLowHigh(t,r.W)}catch(e){break}const d=amkDb(b0.lo/Math.max(1e-20,b1.lo));if(Math.abs(d)<.3)break;f.p.out=+Math.max(-24,Math.min(6,(+f.p.out||0)+d)).toFixed(1)}
+    if(b0&&b1)notes.push(t.name+': low end '+amkSgn(amkDb(b1.lo/Math.max(1e-20,b0.lo)))+' dB (kept), level above 150 Hz '+amkSgn(amkDb(b1.hi/Math.max(1e-20,b0.hi)))+' dB');
+    apxDid(t.name+': Saturate for harmonics (low band 10 %, mix 50 %, output '+amkSgn(+f.p.out||0)+' dB)','Saturation adds overtones at 2x and 3x the bass notes, which phones can play, so the brain hears the low note. The output is set so the low end keeps its measured level: only the overtones are new.')}
+  aiDone();try{syncGraph()}catch(e){}AMK.last.mono=null;return n?'Done: '+AI.acts.slice(a0).join('; ')+'.'+(notes.length?' Measured: '+notes.join('; ')+'.':'')+apxTeachTail():'Nothing to fix for mono.'}
 /* ---------- skill 4: stereo width staging ---------- */
 const AMK_WR={kick:{w:0,c:1},sub:{w:0,c:1},bass:{w:100,c:1,bm:1},snare:{w:80,c:1},vocal:{w:100,c:1},lead:{w:100},drums:{w:100,bm:1},chords:{w:120,bm:1},keys:{w:110,bm:1},pluck:{w:120,bm:1},
   synth:{w:110,bm:1},pad:{w:140,bm:1},hats:{w:100},perc:{w:100},fx:{w:140,bm:1},audio:{w:100},other:{w:100}};
@@ -115,7 +127,10 @@ async function amkWidth(o){o=o||{};const W=amxWindow(16),T=await amkTracks(W,240
   for(const m of T){const t=trkById(m.id);if(!t)continue;const R=AMK_WR[m.role]||AMK_WR.other,cur=t.width??100;let w=R.w;
     if(m.drop<-3||m.corr<.2)w=Math.min(w,Math.min(cur,80));
     if(m.side<-30&&w>100)w=100;/* a mono source gains nothing from more width: it stays where it is */
-    const p={id:m.id,name:m.name,role:m.role,cur,w,pan:t.pan||0,pan2:R.c?0:t.pan||0,bm:!!R.bm&&m.lowE>1e-9&&m.sideLow>-20&&!(t.bmono&&t.bmono.on),warn:m.drop<-3||m.corr<.2?m:null};plan.push(p)}
+    /* review ASR2: Width scales the side signal, so the loss in mono after widening is known before it is done: 10·log10(1 + g²·side/mid).
+       Nothing is widened past 2 dB of loss; a track that is already wider than that is left where it is (the warning below handles the bad ones). */
+    if(w>100&&m.side>-60){const cap=Math.floor(Math.sqrt((Math.pow(10,.2)-1)/Math.pow(10,m.side/10))*20)*5;if(w>cap)w=Math.max(Math.min(cur,w),Math.min(w,Math.max(100,cap)))}
+    const p={id:m.id,name:m.name,role:m.role,cur,w,pan:t.pan||0,pan2:R.c&&(m.role==='kick'||m.role==='sub'||m.role==='bass'||Math.abs(t.pan||0)<.15)?0:t.pan||0,bm:!!R.bm&&m.lowE>1e-9&&m.sideLow>-20&&!(t.bmono&&t.bmono.on),warn:m.drop<-3||m.corr<.2?m:null};plan.push(p)}
   const per=plan.filter(p=>(p.role==='hats'||p.role==='perc')&&Math.abs(p.pan)<.05);if(per.length>=2)per.forEach((p,i)=>p.pan2=(i%2?-1:1)*(.15+.1*Math.floor(i/2)));
   AMK.last.width={W,plan};const ch=plan.filter(p=>p.w!==p.cur||Math.abs(p.pan2-p.pan)>.02||p.bm);
   const Lx=['Stereo width ('+W.why+'): centre = '+plan.filter(p=>AMK_WR[p.role]&&AMK_WR[p.role].c).map(p=>p.name).join(', ')+(plan.some(p=>(AMK_WR[p.role]||{}).w>110)?'; wide = '+plan.filter(p=>(AMK_WR[p.role]||{}).w>110).map(p=>p.name).join(', '):'')+'.'];
@@ -134,7 +149,10 @@ function amkVocalPlan(buf,bpm){const sr=buf.sampleRate,sp=amkSpec(buf,4096),[L,R
   let f0=150,best=-999;for(const g of G)if(g.f>=80&&g.f<=400&&g.d>best){best=g.d;f0=g.f}const male=f0<165,hp=Math.round(Math.max(70,Math.min(140,f0*.75)));
   /* resonances: narrow peaks over the one-octave average between 200 Hz and 6 kHz */
   const brd=G.map((g,i)=>{let s=0,c=0;for(let j=Math.max(0,i-12);j<=Math.min(G.length-1,i+12);j++){s+=G[j].d;c++}return s/c}),cand=[];
-  G.forEach((g,i)=>{if(g.f<200||g.f>6000||i<1||i>=G.length-1)return;const x=g.d-brd[i];if(x>4&&g.d>=G[i-1].d&&g.d>=G[i+1].d)cand.push({f:g.f,x})});cand.sort((a,b)=>b.x-a.x);const res=[];for(const c of cand){if(res.every(r=>Math.abs(Math.log2(r.f/c.f))>.5))res.push(c);if(res.length>=2)break}
+  /* review ASR2: a sung note and its first harmonics are narrow peaks too, and cutting them cuts the performance. A peak within 4 % of a multiple
+     (1 to 8) of the strongest pitch is the voice, not the room or the microphone, and is left alone. */
+  const sung=f=>{const k=Math.round(f/f0);return k>=1&&k<=8&&Math.abs(f/(k*f0)-1)<.04};
+  G.forEach((g,i)=>{if(g.f<200||g.f>6000||i<1||i>=G.length-1||sung(g.f))return;const x=g.d-brd[i];if(x>4&&g.d>=G[i-1].d&&g.d>=G[i+1].d)cand.push({f:g.f,x})});cand.sort((a,b)=>b.x-a.x);const res=[];for(const c of cand){if(res.every(r=>Math.abs(Math.log2(r.f/c.f))>.5))res.push(c);if(res.length>=2)break}
   const band=(a,b)=>amkDb(amkBandSum(sp.pS,sp,a,b)/Math.max(1,sp.fa)/Math.max(1,(b-a)*sp.N/sp.sr)),body=band(200,1000),mud=band(250,500),mid=band(1000,2500),pres=band(3000,5000),air=band(10000,16000),sib=band(5000,10000);
   let sf=6500,sv=-999;for(const g of G)if(g.f>=4500&&g.f<=10000&&g.d>sv){sv=g.d;sf=g.f}
   const H=amkLR(M,sr,'hp',Math.min(4500,sf*.75)),sb=amkBlocks(H,sr,5).filter(x=>x>-80),fb=amkBlocks(M,sr,10),act=fb.filter(x=>x>amkPct(fb,.98)-30&&x>-70),slow=amkBlocks(M,sr,300).filter(x=>x>-60);
@@ -142,7 +160,9 @@ function amkVocalPlan(buf,bpm){const sr=buf.sampleRate,sp=amkSpec(buf,4096),[L,R
   return{f0:Math.round(f0),male,hp,res,body,mud,mid,pres,air,sib,sf:Math.round(sf),sibDb,sibThr:Math.max(-50,Math.min(-10,Math.round(amkPct(sb,.99)-6))),pk:amkPct(act,.98),med:amkPct(slow,.5),lufs:amxLufs(buf)}}
 function amkRet(name,type,p,tag,owner){let r=S.tracks.find(x=>x.kind==='return'&&x.amkv===owner+'|'+tag);if(r){const f=r.fx.find(x=>x.type===type);if(f)Object.assign(f.p,p);return r}
   r=amkSilent(()=>retNew(type));r.name=name;r.amkv=owner+'|'+tag;if(r.fx[0]){Object.assign(r.fx[0].p,p);r.fx[0].amk='v'}return r}
-async function amkVocal(o){o=o||{};const t=amkPick(o.track_id,['vocal','lead','audio'],true);if(!t)return'I need a vocal track: name it Vocal, or select it and ask again.';
+async function amkVocal(o){o=o||{};/* review ASR2: a vocal track, or the selected track (never a synth lead that happens to be first) */
+  const selV=S.tracks.find(x=>x.id===selT),t=amkPick(o.track_id,['vocal'],true)||(selV&&selV.kind!=='group'&&selV.kind!=='return'&&selV.clips.length&&!['kick','sub','bass','drums','hats','snare','perc'].includes(amkRole(selV))?selV:null);
+  if(!t)return'I need a vocal track: name it Vocal, or select the track with the voice and ask again.';
   const W=amkWin([t.id],16);
   /* measure the take as it is, without an older assistant chain */
   const old=t.fx.filter(f=>f.amk==='v');old.forEach(f=>f.on=false);let buf;try{buf=await amkRender(48000,W.b0,W.b1,t.id,true)}finally{old.forEach(f=>f.on=true)}
@@ -150,7 +170,7 @@ async function amkVocal(o){o=o||{};const t=amkPick(o.track_id,['vocal','lead','a
   aiPush();t.fx=t.fx.filter(f=>f.amk!=='v');
   /* 1 clean-up EQ: high pass under the voice, the two strongest narrow resonances, mud */
   const e1=mkFx('eq');e1.amk='v';e1.p.bands.forEach(b=>{b.on=false;b.g=0});const B=e1.p.bands;B[0].t='highpass';B[0].f=V.hp;B[0].sl=24;B[0].on=true;
-  V.res.forEach((r,i)=>{const b=B[2+i];b.t='peaking';b.f=Math.round(r.f);b.g=-+Math.min(5,Math.max(2,r.x-1)).toFixed(1);b.q=5;b.on=true});
+  V.res.forEach((r,i)=>{const b=B[2+i];b.t='peaking';b.f=Math.round(r.f);b.g=-+Math.min(4,Math.max(2,r.x-1)).toFixed(1);b.q=5;b.on=true});
   if(V.mud-V.mid>3){const b=B[4];b.t='peaking';b.f=350;b.g=-2;b.q=1;b.on=true}
   /* 2 de-esser on the measured sibilance */
   const ds=mkFx('deess');ds.amk='v';Object.assign(ds.p,{freq:Math.max(4000,Math.min(11000,V.sf)),q:1.5,thr:V.sibThr,ratio:4,range:V.sibDb>-12?10:5,att:1,rel:60,out:0,mode:'split'});
@@ -160,8 +180,11 @@ async function amkVocal(o){o=o||{};const t=amkPick(o.track_id,['vocal','lead','a
   /* 5 presence and air, and the level match at its output */
   const e2=mkFx('eq');e2.amk='v';e2.p.bands.forEach(b=>{b.on=false;b.g=0});const P=e2.p.bands,lift=V.pres<V.mid-4?3:V.pres<V.mid-1?2:1;P[3].t='peaking';P[3].f=V.male?3500:4500;P[3].g=lift;P[3].q=.8;P[3].on=true;
   if(V.air<V.pres-18){P[5].t='highshelf';P[5].f=12000;P[5].g=1.5;P[5].on=true}
-  t.fx.push(e1,ds,c1,c2,e2);
-  apxDid(t.name+': high pass '+V.hp+' Hz'+(V.res.length?', cuts at '+V.res.map(r=>apxHz(r.f)).join(' and '):''),'The voice sits around '+V.f0+' Hz, so nothing useful is under '+V.hp+' Hz; '+(V.res.length?'narrow peaks '+V.res.map(r=>amkF1(r.x)+' dB').join(' and ')+' above their surroundings ring out (room or mic), a narrow cut takes them down.':'the take has no ringing peaks to cut.'));
+  t.fx.push(e1,ds,c1);
+  /* review ASR2: the second compressor hears what the first one puts out (its own gain included), so its threshold comes from that level, measured */
+  try{changed(false);try{apxProgress('Listening after the first compressor…')}catch(e){}const bm=await amkRender(24000,W.b0,W.b1,t.id,true),[l2,r2]=amkCh(bm),sl=amkBlocks(amkMid(l2,r2),24000,300).filter(x=>x>-60);if(sl.length)c2.p.threshold=Math.round(Math.max(-40,Math.min(-6,amkPct(sl,.5)-1)))}catch(e){}
+  t.fx.push(c2,e2);
+  apxDid(t.name+': high pass '+V.hp+' Hz'+(V.res.length?', cuts at '+V.res.map(r=>apxHz(r.f)).join(' and '):''),'The voice sits around '+V.f0+' Hz, so nothing useful is under '+V.hp+' Hz; '+(V.res.length?'narrow peaks '+V.res.map(r=>amkF1(r.x)+' dB').join(' and ')+' above their surroundings, away from the sung notes and their harmonics, ring out (room or mic); a narrow cut takes them down. Switch each cut off and on by ear: the peak that looks biggest is not always the one that hurts.':'the take has no ringing peaks to cut.'));
   apxDid('De-esser at '+apxHz(ds.p.freq)+', threshold '+ds.p.thr+' dB','The esses peak at '+apxHz(V.sf)+' ('+amkF1(V.sibDb)+' dB against the 1-4 kHz body); the threshold sits 6 dB under the loudest esses so only they are turned down.');
   apxDid('Compressor 1: 4:1, 3 ms, threshold '+c1.p.threshold+' dB','A fast compressor catches the peaks first (about 4 to 6 dB on the loudest syllables)...');
   apxDid('Compressor 2: 2:1, slow, threshold '+c2.p.threshold+' dB','...then a slow 2:1 one evens out whole phrases; two gentle stages sound more natural than one hard one.');
@@ -186,11 +209,17 @@ function amkRdp(P,tol){if(P.length<3)return P.slice();const keep=new Uint8Array(
   return P.filter((_,i)=>keep[i])}
 async function amkRides(o){o=o||{};const t=amkPick(o.track_id,['vocal','lead'],true);if(!t)return'I need a vocal or lead track: select it and ask again.';
   const cl=t.clips.filter(c=>!c.mute);if(!cl.length)return t.name+' has no clips.';const amt=Math.max(0,Math.min(100,o.amount!=null?+o.amount:70))/100,rng=Math.max(1,Math.min(12,o.range_db!=null?+o.range_db:6));
-  const b0=Math.min(...cl.map(c=>c.start)),b1=Math.min(Math.max(...cl.map(c=>c.start+c.len)),b0+256),sr=24000,buf=await amkRender(sr,b0,b1,t.id,true),[L,R]=amkCh(buf),K=kFilter(amkMid(L,R),sr);
+  const b0=Math.min(...cl.map(c=>c.start)),b1=Math.min(Math.max(...cl.map(c=>c.start+c.len)),b0+256),sr=24000;
+  /* review ASR2: a clip's Volume dots act before the track's devices (measured: -12 dB on the clip gives -1.6 LU after a hard compressor), so the
+     ride is read from the performance before them; the spread before and after is still measured as it is heard, with the devices. */
+  const dyn=t.fx.filter(f=>f.on!==false&&!(FXDEF[f.type]&&FXDEF[f.type].midi));let buf,wet=null;dyn.forEach(f=>f.on=false);try{buf=await amkRender(sr,b0,b1,t.id,true)}finally{dyn.forEach(f=>f.on=true)}
+  if(dyn.length)try{wet=await amkRender(sr,b0,b1,t.id,true)}catch(e){}
+  const[L,R]=amkCh(buf),K=kFilter(amkMid(L,R),sr);
   /* momentary loudness (400 ms) every 100 ms */
   const hop=Math.round(sr*.1),win=Math.round(sr*.4),fr=[];for(let i=0;i+win<=K.length;i+=hop){let a=0;for(let j=i;j<i+win;j++)a+=K[j]*K[j];fr.push({s:(i+win/2)/sr,l:-.691+amkDb(a/win)})}
   const act=fr.filter(x=>x.l>-55),tgt=o.target_lufs!=null?+o.target_lufs:amkPct(act.map(x=>x.l),.5);if(act.length<6)return t.name+' barely plays in bars '+amkBar(b0)+' to '+amkBar(b1)+'; there is nothing to ride.';
-  const spread0=amkPct(act.map(x=>x.l),.9)-amkPct(act.map(x=>x.l),.1);
+  let spread0=amkPct(act.map(x=>x.l),.9)-amkPct(act.map(x=>x.l),.1);
+  if(wet)try{const Kw=kFilter(amkMid(...amkCh(wet)),sr),fw=[];for(let i=0;i+win<=Kw.length;i+=hop){let x=0;for(let j=i;j<i+win;j++)x+=Kw[j]*Kw[j];const l=-.691+amkDb(x/win);if(l>-55)fw.push(l)}if(fw.length>5)spread0=amkPct(fw,.9)-amkPct(fw,.1)}catch(e){}
   /* the ride: towards the target, never boosting breaths or gaps, smoothed both ways (no lag) */
   let g=fr.map(x=>x.l>-55&&x.l>tgt-14?Math.max(-rng,Math.min(rng,(tgt-x.l)*amt)):null);let last=0;g=g.map(v=>v==null?last*.7:(last=v));
   const a=.55;for(let i=1;i<g.length;i++)g[i]=g[i-1]+(g[i]-g[i-1])*a;for(let i=g.length-2;i>=0;i--)g[i]=g[i+1]+(g[i]-g[i+1])*a;
@@ -202,7 +231,7 @@ async function amkRides(o){o=o||{};const t=amkPick(o.track_id,['vocal','lead'],t
     pts.sort((x,y)=>x.b-y.b);if(pts[0].b>.01)pts.unshift({b:0,v:pts[0].v});if(pts[pts.length-1].b<c.len-.01)pts.push({b:c.len,v:pts[pts.length-1].v});
     c.env=c.env||{};c.env.vol=pts.map(p=>({b:Math.max(0,Math.min(c.len,p.b)),v:+clamp(p.v,0,1).toFixed(4)}));c.envShow='vol';dots+=c.env.vol.length}
   t.lanes=t.lanes||[];if(!t.lanes.includes('vol'))t.lanes.push('vol');
-  const mx=Math.max(...g)+lift,mn=Math.min(...g)+lift;apxDid(t.name+': rides '+amkSgn(mn)+' to '+amkSgn(mx)+' dB, '+dots+' Volume dots','Short-term loudness moved '+amkF1(spread0)+' LU between quiet and loud phrases; rides towards the median ('+amkF1(tgt)+' LUFS) at '+Math.round(amt*100)+'% keep every word at a similar level before the compressor has to.');
+  const mx=Math.max(...g)+lift,mn=Math.min(...g)+lift;apxDid(t.name+': rides '+amkSgn(mn)+' to '+amkSgn(mx)+' dB, '+dots+' Volume dots','Short-term loudness moved '+amkF1(spread0)+' LU between quiet and loud phrases; rides towards the median ('+amkF1(tgt)+' LUFS) at '+Math.round(amt*100)+'% keep every word at a similar level before the compressor has to (the dots act before the track\'s devices).');
   aiDone();let spread1=null;try{const b2=await amkRender(sr,b0,b1,t.id,true),K2=kFilter(amkMid(...amkCh(b2)),sr),f2=[];for(let i=0;i+win<=K2.length;i+=hop){let x=0;for(let j=i;j<i+win;j++)x+=K2[j]*K2[j];const l=-.691+amkDb(x/win);if(l>-55)f2.push(l)}spread1=amkPct(f2,.9)-amkPct(f2,.1)}catch(e){}
   return'Rode '+t.name+' (bars '+amkBar(b0)+' to '+amkBar(b1)+'): '+dots+' dots on its Volume lane, '+amkSgn(mn)+' to '+amkSgn(mx)+' dB at '+Math.round(amt*100)+'%. Quiet-to-loud spread '+amkF1(spread0)+' LU'+(spread1!=null?' → '+amkF1(spread1)+' LU':'')+'. Every dot is yours to drag; one undo takes them all back.'+apxTeachTail()}
 /* ---------- skill 6: export check before bouncing ---------- */
@@ -234,6 +263,7 @@ async function amkExport(o){o=o||{};const q=id=>document.getElementById(id),tail
   const probs=Lx.length-L0;
   const pl=AMK_PLAT.map(([nm,t,c,how])=>{if(t==null)return nm+': plays as it is';const d=t-lu;if(d<-.5)return nm+': turns it down '+amkF1(-d)+' dB';if(d>.5)return nm+': '+(how==='up'?'turns it up '+amkF1(Math.min(d,Math.max(0,c-R2.tpDb)))+' dB'+(c-R2.tpDb<d?' (peaks limit it)':''):'plays it '+amkF1(d)+' dB quieter than louder songs');return nm+': about right'});
   Lx.push('Per platform (about): '+pl.join('; ')+'.');
+  if(lu>-14&&R2.tpDb>-2&&R2.tpDb<=-1)Lx.push('🔵 Louder than -14 LUFS: Spotify asks for -2 dBTP on masters this loud, because its lossy versions overshoot more.');
   const tp2=AMK_PLAT.filter(p=>R2.tpDb>p[2]).map(p=>p[0]);if(tp2.length&&R2.tpDb<=-1)Lx.push('🔵 Above '+tp2.join(', ')+'\'s peak limit.');
   if(!probs)Lx.splice(1,0,'🟢 No clicks, no silence, no DC offset, no clipping: ready to bounce.');
   const fx=[];if(R2.tpDb>-1||clips)fx.push('limit the true peak');if(R2.tailMax>.003||R2.tailRms>-50)fx.push('lengthen the tail');if(R2.dcDb>-60)fx.push('remove the DC offset');if(bits<=16&&dith==='off')fx.push('turn on dither');if(fx.length)Lx.push('Say “fix the export” and I '+fx.join(', ')+'.');
@@ -247,27 +277,41 @@ function amkExportFix(){const R2=AMK.last.exp;if(!R2)return'Run the export check
   aiDone();try{syncGraph()}catch(e){}AMK.last.exp=null;if(!done.length)return'Nothing to fix: the export check found no problems I can fix here.';for(const d of done)aiLog(d);
   return'Fixed for the export: '+done.join('; ')+'. Say “export check” to measure again.'}
 /* ---------- the built-in rules ---------- */
+/* the track a sentence names (longest name first), and one plain width move on it: no measurement, one undo */
+function amkNamed(s){return S.tracks.filter(t=>t.kind!=='return'&&t.name&&t.name.length>1&&new RegExp('\\b'+amkLow(t.name).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b').test(s)).sort((a,b)=>b.name.length-a.name.length)[0]||null}
+function amkWidthOne(t,w,why){const cur=t.width??100;w=Math.max(0,Math.min(200,Math.round(w/5)*5));if(w===cur)return t.name+' is already at width '+cur+' %.';aiPush();t.width=w;apxDid(t.name+' width '+cur+' → '+w+' %',why);aiDone();try{changed(false);syncGraph()}catch(e){}try{renderHeaders()}catch(e){}
+  return t.name+': width '+cur+' → '+w+' %'+(w===0?' (mono)':'')+'.'+(w>cur&&w>100?' Wider also means more is lost when the mix is folded to mono: say “mono check” to measure it.':'')+apxTeachTail()}
 function amkRule(q){if(!AMK.on)return null;const s=amkLow(q).trim();if(!s)return null;const ask=amkAsk(s),act=v=>!ask&&v;
   const kb=/\b(kick|bd)\b/.test(s)&&/\b(bass|808|sub)\b/.test(s)||/\blow end\b/.test(s);
   if(kb&&/\b(phase|polarity|line(d)? ?up|align|cancel|in phase|out of phase|flip|nudge)\b/.test(s))return amkPhase({apply:act(/\b(fix|line ?up|align|correct|flip|nudge|sort out|make)\b/.test(s)&&!/\b(check|test|measure|analy[sz]e|is|are)\b/.test(s))});
   if(/\b(vocal|vox)\b/.test(s)&&/\bchain\b/.test(s)&&/\b(off|bypass|dry)\b/.test(s))return amkVocalAB(false);
   if(/\b(vocal|vox)\b/.test(s)&&/\bchain\b/.test(s)&&/\bon\b/.test(s)&&!/\b(build|make|set up)\b/.test(s)&&AMK.last.vocal)return amkVocalAB(true);
-  if(/\b(ride|rides|riding|gain rid)/.test(s)||/\b(even out|level out|smooth out)\b.*\b(vocal|vox|lead)/.test(s)||/\bvocal automation\b/.test(s)){if(ask)return'I can ride the vocal or lead: I measure its short-term loudness and write Volume dots towards the median, at 70% by default and at most ±6 dB. Say “ride the vocal” (or “ride the lead at 50%”).';
+  /* review ASR2: a ride cymbal is not a volume ride */
+  const rideW=/\b(ride|rides|riding)\b/.test(s)&&!(/\bcymbal|\bride (pattern|bell|hit|sound|sample)|\bdrums?\b|\bhats?\b|\bbeat\b|\bgroove\b/.test(s)||/\b(add|put|write|program|play)\b.*\bride\b/.test(s)&&!/\b(vocal|vox|voice|lead|volume|level)\b/.test(s));
+  if(rideW||/\bgain rid/.test(s)||/\b(even out|level out|smooth out)\b.*\b(vocal|vox|lead)/.test(s)||/\bvocal automation\b/.test(s)){if(ask)return'I can ride the vocal or lead: I measure its short-term loudness and write Volume dots towards the median, at 70% by default and at most ±6 dB. Say “ride the vocal” (or “ride the lead at 50%”).';
     const am=(s.match(/(\d{1,3})\s*%/)||[])[1],rg=(s.match(/(\d{1,2})\s*db/)||[])[1];return amkRides({track_id:/\blead\b/.test(s)&&!/\bvocal/.test(s)?(S.tracks.find(t=>amkRole(t)==='lead')||{}).id:null,amount:am!=null?+am:null,range_db:rg!=null?+rg:null})}
   if(/\b(vocal|vox|voice)\b/.test(s)&&(/\bchain\b/.test(s)||/\b(mix|process|treat|set up|build|polish)\b.*\b(vocal|vox|voice)/.test(s)||/\bde-?ess/.test(s))){if(ask)return'I can build a vocal chain from the measured take: high pass, resonance cuts, de-esser, two compressors, presence lift, and ducked delay and plate sends, level-matched so you can switch it off and on fairly. Say “build a vocal chain”.';return amkVocal({sends:!/\bno sends?\b/.test(s)})}
   if(/\bexport\b|\bbounc|\brender(ing)?\b/.test(s)&&/\b(check|ready|before|safe|problems?|ok)\b/.test(s)||/\btrue.?peak\b/.test(s)&&/\b(check|what|how)\b/.test(s)||/\b(loudness|lufs)\b.*\b(platforms?|spotify|apple music|youtube|tidal|streaming)\b/.test(s)&&!/\bmaster\b/.test(s)){if(/\bfix\b/.test(s)&&!ask)return amkExportFix();return amkExport({})}
   if(/\bfix (the )?export\b/.test(s)&&!ask)return amkExportFix();
+  /* review ASR2: one named track asked to be mono, wider or narrower is simply set; nothing is measured */
+  const nm=amkNamed(s),wEq=/\b(eq|cut|bell|band|notch|shelf|reverb|delay|echo|filter|chorus|hz|khz|pulse|q)\b/.test(s);
+  if(nm&&!ask&&/\bmono\b/.test(s)&&/\b(make|set|put|sum|turn|switch|keep|fold)\b/.test(s)&&!/\b(check|test|synth|mode|voice)\b/.test(s)&&!/\b(lows?|low end) (in |to )?mono\b/.test(s))return amkWidthOne(nm,0,'A mono track sits in the centre and sounds the same on every speaker.');
+  if(nm&&!ask&&!wEq&&!/\bmono\b/.test(s)&&!/\bmake (a|an|me)\b/.test(s)&&(/\b(widen|wider|narrow(er)?)\b/.test(s)||/\b(wide|width)\b/.test(s)&&/\b(make|set|put|turn)\b/.test(s))){const pc=(s.match(/(\d{1,3})\s*%/)||[])[1],cur=nm.width??100;
+    return amkWidthOne(nm,pc!=null?+pc:/\bnarrow/.test(s)?cur-30:cur<100?100:cur+20,/\bnarrow/.test(s)?'Less width moves a part towards the centre and makes it safer in mono.':'More width takes a supporting part out of the middle.')}
   if(/\b(make|put|keep|set) (the )?(lows?|low end|bass(es)?|sub) (in )?mono\b|\bmono (the )?(lows?|low end)\b/.test(s)&&!ask)return amkMonoFix({harmonics:false});
   if(/\badd harmonics\b|\bharmonics (to|on)\b/.test(s)&&!ask){const nm=S.tracks.filter(t=>t.kind!=='return'&&t.name.length>1&&s.includes(amkLow(t.name))).sort((a,b)=>b.name.length-a.name.length)[0];return amkMonoFix({lows:false,track:nm||null})}
-  if(/\b(width|stereo (image|field|staging|spread|width)|widen|wide|narrow)\b/.test(s)&&!/\bmono\b/.test(s)&&!/\b(pad|lead|reese|supersaw)\b.*\bmake\b/.test(s)){
+  /* review ASR2: "a narrow cut at 300 Hz" and "a wide reverb" are not about the stereo field */
+  if(!wEq&&(/\b(width|stereo (image|field|staging|spread|width)|widen|wider|narrower)\b/.test(s)||/\b(wide|narrow)\b/.test(s)&&/\b(stereo|mix|sounds?|too|check)\b/.test(s))&&!/\bmono\b/.test(s)&&!/\bmake (a|an|me)\b/.test(s)){
     const doIt=act(/\b(stage|set( up)?|fix|do|apply|sort|organi[sz]e|place)\b/.test(s)&&!/\b(check|analy[sz]e|look|how)\b/.test(s));return amkWidth({apply:doIt})}
-  if(/\bmono\b|\btranslat|\b(small|phone|laptop|tiny|car) speakers?\b|\bon (a )?phone\b/.test(s)&&!/\bmono (synth|mode|sum (the )?track)\b/.test(s)){if(/\bfix\b/.test(s)&&!ask)return amkMonoFix({});return amkMono({})}
+  /* review ASR2: the mono check is a measurement of the whole mix, so it needs to be asked for ("mono check", "how does it sound in mono", "does the mix
+     translate"); "translate this" or "a mono synth" is not that */
+  if((/\bmono\b/.test(s)&&(/\b(check|test|compat\w*|fold\w*|collaps\w*|how|sounds?|listen|hear|fix)\b/.test(s)||/\bin mono\b/.test(s)||/^mono\??$/.test(s))||/\btranslat\w*/.test(s)&&/\b(mix|song|track|master|speakers?|phones?|systems?|well|car|club)\b/.test(s)||/\b(small|phone|laptop|tiny|car) speakers?\b|\bon (a )?phone\b/.test(s))&&!/\bmono (synth|mode|sum (the )?track)\b/.test(s)){if(/\bfix\b/.test(s)&&!ask)return amkMonoFix({});return amkMono({})}
   return null}
 /* ---------- register right after the sidechain skill (it keeps the front), ahead of the older ones, so “check my mix in mono” is not taken by the mix check ---------- */
 if(typeof AIS==='object'&&AIS&&AIS.add&&AMK.on){
  AIS.add({id:'amk',title:'Measured mixing checks',chips:ctx=>ctx==='pr'?[]:['Kick and bass phase','Mono check','Build a vocal chain','Stereo width check','Ride the vocal','Export check'],
-  match:s=>/phase|polarity|mono|translat|speaker|width|wide|vocal|vox|ride|export|bounce|true.?peak|lufs/i.test(s),run:amkRule,
-  sys:()=>'Measured checks: check_kick_bass_phase measures polarity and timing of kick and bass at the fundamental (apply:true flips or nudges the bass); mono_check folds the mix to mono and reports what disappears and what small speakers lose; mono_fix makes the master lows mono and adds harmonics to a sub-only bass; stereo_width plans centre/wide/lows-mono staging and warns about tracks that cancel in mono (apply:true does it); vocal_chain builds a measured, level-matched vocal chain with ducked delay and plate sends; ride_track writes Volume automation rides on a vocal or lead from short-term loudness; export_check renders the export and reports true peak, loudness per platform, clicks at start and end, silence and DC offset; export_fix fixes what it can. Checks only measure; act only when the user asks for the change.',
+  match:s=>/phase|polarity|line.?up|align|mono|translat|speaker|phone|width|wide|widen|narrow|harmonic|vocal|vox|ride|export|bounce|true.?peak|lufs/i.test(s),run:amkRule,
+  sys:()=>'Measured checks: check_kick_bass_phase measures polarity and timing of kick and bass at the fundamental (apply:true flips or nudges the bass); mono_check folds the mix to mono and reports what disappears and what small speakers lose; mono_fix makes the master lows mono and adds harmonics to a sub-only bass; stereo_width plans centre/wide/lows-mono staging, never widens past 2 dB of loss in mono, leaves deliberate pans, and warns about tracks that cancel in mono (apply:true does it); vocal_chain builds a measured, level-matched vocal chain with ducked delay and plate sends; ride_track writes Volume automation rides on a vocal or lead from short-term loudness; export_check renders the export and reports true peak, loudness per platform, clicks at start and end, silence and DC offset; export_fix fixes what it can. Checks only measure; act only when the user asks for the change.',
   tools:[
    {name:'check_kick_bass_phase',description:'Render kick and bass alone where they play together and measure the low end (<150 Hz) at the kick hits for: as is, bass flipped, bass nudged (±8 ms), both. Report the sum in dB for each. apply:true flips the bass polarity and/or adds a Sample Delay to the bass, whichever sums strongest (one undo). Optional kick_id, bass_id.',inputSchema:{type:'object',properties:{apply:{type:'boolean'},kick_id:{type:'string'},bass_id:{type:'string'}}},run:i=>amkPhase(i||{})},
    {name:'mono_check',description:'Fold the mix to mono and report the loudness change, bands that thin out, tracks that lose level or vanish (with correlation), stereo lows, and what a small speaker (nothing under 150 Hz) loses, including basses that live only under 60 Hz. Measures only.',inputSchema:{type:'object',properties:{}},run:()=>amkMono({})},
