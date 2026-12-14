@@ -31,3 +31,4 @@ v1.388 The Mixer clip flash is now a red lamp of the light engine, so it also li
 v1.389 The Mixer clip flash is much stronger: a big red halo that pulses twice and a lamp three times as strong, so its light reaches much farther.
 v1.390 Chords moved into the Push panel: chord rows on top, note rows below that always fit the held chord, chord sets you can pin and load by holding Note, and right-click pad colours and effects.
 v1.391 The clip flash halo now shows: it is its own small element, because the Mixer button's pseudo-elements were already taken.
+v1.392 Push in mixer mode: Note, Session, Shift, Select, Scales, Mute, Solo, Device, Browse and the other buttons stay lit and work while the Mixer is open (they were dark; the parameter line that used them is gone).
