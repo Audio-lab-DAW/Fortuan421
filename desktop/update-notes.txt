@@ -9,3 +9,4 @@ v1.343 Audio clips: the solid wave now shows how loud the audio sounds, with the
 v1.280 Live mode is manual now: a small grey LIVE button on the transport bar switches it on and off (it never turns on by itself). Right-click it for a CPU saving slider, from Gentle up to Maximum for old or slow computers.
 v1.268 Filament and Resonant Matter: their pictures now move with the sound in 421Thalamus (Filament showed a flat line, Resonant Matter stood still).
 1.469 Dial row screens line up on every device and size: they no longer shift the dials, cover slider names or stay behind when a device reflows
+1.470 Mixer tab: bigger, name on the left with a gear for the settings on the right, a square X, all centred; buttons light up under the pointer; Pin is in the right-click menu

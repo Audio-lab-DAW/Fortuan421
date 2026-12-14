@@ -326,6 +326,11 @@
     "getBoundingClientRect": 2,
     "box-shadow": 4
    }
+  },
+  {
+   "when": "2026-12-14",
+   "why": "WCE 1c: two rect reads when the gear opens the Mixer settings (one click, not per frame)",
+   "diff": {}
   }
  ]
 }
