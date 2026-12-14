@@ -9236,7 +9236,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.445',BUILD='14 December 2026';
+const VERSION='1.448',BUILD='14 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70544,6 +70544,220 @@ function peqClick(e){const f=PEQ.f;if(!f)return;const b=e.target.closest('button
 {const _em=eqsMenu;eqsMenu=function(f,x,y){if(UI.peqX===false)return _em.apply(this,arguments);EQS3.opens++;openMenu(x,y,[{head:'Analyser'}]);peqShow(f,null,x,y)}}
 window.PEQ=PEQ;
 /* ===== end task PEQ ===== */
+/* ===== task GDB (Ilja, 14 Dec 2026: "Yes, build those as well"): two new devices for gluing and drums =====
+   Glue Compressor ('glue'): a bus compressor in the classic console style. Ratio 2, 4 or 10; attack 0.1 to 30 ms; release 0.1 to 1.2 s or
+   Auto (two stages: a fast one after short peaks, a slow one after long squeezing); a high-pass on what it listens to (Detector, 20 Hz = off),
+   Range (the most it may turn down), Make-up, Mix (parallel) and a soft clip on the output. Feed-forward, stereo linked, soft knee, no look-ahead
+   (no latency).
+   Drum Bus ('dbus'): drive, crunch, damp, transients and a tuned low boom in one device, with an optional fixed compressor in front.
+   Both: one AudioWorklet processor each in the web engine (gdbGlueCore / gdbBusCore, plain arithmetic, the same code runs on the main thread
+   for tests) and the same design in 421Thalamus (native/engine/core/dev_gdb.h), close in sound, not bit for bit (streamline N1). No other
+   device changes, so every existing sound stays as it was.
+   CPU rules (docs/perf/cpu-rules.md): no loop, timer, canvas or light of their own. The pictures are drawn by the shared device display loop
+   (VIZX) and read the reports the processors post (about 47 a second); 421Thalamus feeds the same reports through the meter line ("dr").
+   A silent input costs nearly nothing (the processors write zeros). UI.gdbTabs=false shows the plain parameter list instead of the tabs.
+   Layout (Ilja's device standard, 9 Dec): picture on the left, parameters on the right in tabs, presets at the top of the parameter side. ===== */
+const GDB={ver:1,st:new Map(),
+  tabs:{glue:[['comp','Glue',['thr','ratio','att','rel','range'],'Threshold, ratio, attack, release and range'],['det','Detector',['hpf'],'What the compressor listens to'],['out','Output',['makeup','mix','clip'],'Make-up, parallel mix and the soft clip']],
+    dbus:[['drv','Drive',['drive','shape','crunch','damp'],'Drive, its shape, crunch on the highs and damping'],['trn','Transients',['trans','comp'],'Transients and the fixed compressor'],['boom','Boom',['boom','freq','decay'],'The tuned low boom'],['out','Output',['out','mix'],'Output level and dry/wet']]}};
+/* ---------- the DSP (runs in the worklet; the main thread can run it too) ---------- */
+function gdbGlueCore(){
+  const LOG20=8.685889638065035,EXP20=0.11512925464970229,TAU=6.283185307179586;
+  const num=(v,d)=>{v=+v;return v===v&&v!==Infinity&&v!==-Infinity?v:d},cl=(v,a,b)=>v<a?a:v>b?b:v;
+  /* reduction in dB (>= 0) for a level x dB: soft knee W dB around threshold T, ratio R */
+  function red(x,T,R,W){const d=x-T,ir=1/R-1;if(2*d<-W)return 0;if(2*d<=W){const t=d+W*0.5;return -ir*t*t/(2*W)}return -ir*d}
+  /* the output's soft clip: straight up to 0.7, then a tanh knee to 1.0 */
+  function sclip(v){const a=v<0?-v:v;if(a<=0.7)return v;const s=0.7+0.3*Math.tanh((a-0.7)/0.3);return v<0?-s:s}
+  class Engine{
+    constructor(sr){this.sr=sr;this.yF=0;this.yS=0;this.z=new Float64Array(8);this.mkS=0;this.mixS=1;this.sm=1-Math.exp(-1/(0.02*sr));this.first=true;
+      this.mg=0;this.mi=0;this.mo=0;this.cnt=0;this.set({});this.first=true}
+    set(p){const sr=this.sr;this.T=cl(num(p.thr,-10),-60,0);this.R=cl(num(p.ratio,4),1,20);this.W=6;
+      const at=cl(num(p.att,10),0.05,200);this.aA=Math.exp(-3/(at*0.001*sr));
+      const rl=+p.rel;this.auto=!(rl>0);this.aR=Math.exp(-3/((this.auto?0.1:cl(rl,0.02,5))*sr));this.aSA=Math.exp(-3/(0.4*sr));this.aSR=Math.exp(-3/(1.6*sr));
+      this.mk=cl(num(p.makeup,0),-24,36);this.rg=cl(num(p.range,24),0,60);this.mix=cl(num(p.mix,100)/100,0,1);this.clip=p.clip===true||p.clip==='true'||p.clip===1;
+      const hz=num(p.hpf,20);this.hp=hz>20.5;if(this.hp){const f=Math.min(hz,sr*0.45),w=TAU*f/sr,c=Math.cos(w),al=Math.sin(w)/(2*0.7071067811865476),a0=1+al;
+        this.b0=(1+c)/2/a0;this.b1=-(1+c)/a0;this.b2=this.b0;this.a1=-2*c/a0;this.a2=(1-al)/a0}
+      if(this.first){this.first=false;this.mkS=this.mk;this.mixS=this.mix}}
+    /* one block; inR may equal inL (mono) */
+    block(inL,inR,oL,oR,n){let pk=0;for(let i=0;i<n;i++){const a=inL[i]<0?-inL[i]:inL[i],b=inR[i]<0?-inR[i]:inR[i];if(a>pk)pk=a;if(b>pk)pk=b}
+      if(pk===0&&this.yF<1e-6&&this.yS<1e-6){for(let i=0;i<n;i++){oL[i]=0;oR[i]=0}this.yF=0;this.yS=0;this.z.fill(0);this.mkS=this.mk;this.mixS=this.mix;this.cnt+=n;return}
+      const z=this.z,T=this.T,R=this.R,W=this.W,rg=this.rg,aA=this.aA,aR=this.aR,aSA=this.aSA,aSR=this.aSR,auto=this.auto,hp=this.hp,sm=this.sm,mk=this.mk,mx=this.mix,clip=this.clip,
+        b0=this.b0,b1=this.b1,b2=this.b2,a1=this.a1,a2=this.a2;
+      let yF=this.yF,yS=this.yS,mkS=this.mkS,mixS=this.mixS,mg=this.mg,mo=this.mo;
+      for(let i=0;i<n;i++){const xl=inL[i],xr=inR[i];let sl=xl,sr=xr;
+        if(hp){sl=b0*xl+b1*z[0]+b2*z[1]-a1*z[2]-a2*z[3];z[1]=z[0];z[0]=xl;z[3]=z[2];z[2]=sl;sr=b0*xr+b1*z[4]+b2*z[5]-a1*z[6]-a2*z[7];z[5]=z[4];z[4]=xr;z[7]=z[6];z[6]=sr}
+        const al=sl<0?-sl:sl,ar=sr<0?-sr:sr,a=al>ar?al:ar,L=a>1e-9?LOG20*Math.log(a):-180;let g=red(L,T,R,W);if(g>rg)g=rg;
+        yF=g>yF?aA*yF+(1-aA)*g:aR*yF+(1-aR)*g;let y=yF;
+        if(auto){yS=yF>yS?aSA*yS+(1-aSA)*yF:aSR*yS+(1-aSR)*yF;if(yS>y)y=yS}
+        if(y>mg)mg=y;mkS+=sm*(mk-mkS);mixS+=sm*(mx-mixS);
+        const gl=Math.exp((mkS-y)*EXP20),k=1+mixS*(gl-1);let l=xl*k,r=xr*k;if(clip){l=sclip(l);r=sclip(r)}
+        oL[i]=l;oR[i]=r;const ol=l<0?-l:l,or=r<0?-r:r;if(ol>mo)mo=ol;if(or>mo)mo=or}
+      for(let j=0;j<8;j++)if(z[j]<1e-30&&z[j]>-1e-30)z[j]=0;
+      this.yF=yF<1e-30?0:yF;this.yS=yS<1e-30?0:yS;this.mkS=mkS;this.mixS=mixS;this.mg=mg;this.mo=mo;if(pk>this.mi)this.mi=pk;this.cnt+=n}
+    /* since the last report: the deepest reduction (dB, <= 0), input and output peaks (linear) */
+    report(){const r={gr:-this.mg,i:this.mi,o:this.mo};this.mg=0;this.mi=0;this.mo=0;this.cnt=0;return r}}
+  return{v:1,Engine,red,sclip}}
+function gdbBusCore(){
+  const LOG20=8.685889638065035,EXP20=0.11512925464970229,TAU=6.283185307179586;
+  const num=(v,d)=>{v=+v;return v===v&&v!==Infinity&&v!==-Infinity?v:d},cl=(v,a,b)=>v<a?a:v>b?b:v;
+  function red(x,T,R,W){const d=x-T,ir=1/R-1;if(2*d<-W)return 0;if(2*d<=W){const t=d+W*0.5;return -ir*t*t/(2*W)}return -ir*d}
+  /* the three drive shapes: soft (tanh), medium (asymmetric tanh: even harmonics), hard (a smooth clip) */
+  function sh(s,u){if(s===2)return u/Math.sqrt(Math.sqrt(Math.sqrt(1+u*u*u*u*u*u*u*u)));if(s===1)return Math.tanh(u+0.25)-0.24491866240370913;return Math.tanh(u)}
+  class Engine{
+    constructor(sr){this.sr=sr;this.first=true;this.s=new Float64Array(24);this.cy=0;this.f=0;this.sl=0;this.tg=0;this.dS=0;this.outS=1;this.mixS=1;this.bS=0;
+      this.sm=1-Math.exp(-1/(0.02*sr));this.mi=0;this.mo=0;this.mb=0;this.tlo=0;this.thi=0;this.mg=0;this.set({});this.first=true}
+    set(p){const sr=this.sr;this.d=cl(num(p.drive,20)/100,0,1);this.shape=p.shape==='hard'?2:p.shape==='medium'?1:0;
+      this.c=cl(num(p.crunch,0)/100,0,1);this.cA=1-Math.exp(-TAU*1500/sr);this.cg=1+30*this.c;this.cn=Math.pow(this.cg,-0.7);
+      const dh=num(p.damp,20000);this.dOn=dh<19900;if(this.dOn){const f=Math.min(cl(dh,200,20000),sr*0.45),w=TAU*f/sr,c=Math.cos(w),al=Math.sin(w)/(2*0.7071067811865476),a0=1+al;
+        this.lb0=(1-c)/2/a0;this.lb1=(1-c)/a0;this.lb2=this.lb0;this.la1=-2*c/a0;this.la2=(1-al)/a0}
+      this.T=cl(num(p.trans,0)/100,-1,1);this.fA=Math.exp(-1/(0.0005*sr));this.fR=Math.exp(-1/(0.02*sr));this.sA=Math.exp(-1/(0.015*sr));this.sR=Math.exp(-1/(0.15*sr));this.gc=1-Math.exp(-1/(0.001*sr));
+      this.b=cl(num(p.boom,0)/100,0,1);const f0=cl(num(p.freq,60),30,150),dc=cl(num(p.decay,40)/100,0,1),Q=2+dc*dc*80,w=TAU*f0/sr,al=Math.sin(w)/(2*Q),a0=1+al;this.bq=1.5+0.1*Q;
+      this.bb0=al/a0;this.bb2=-al/a0;this.ba1=-2*Math.cos(w)/a0;this.ba2=(1-al)/a0;this.bl=1-Math.exp(-TAU*2*f0/sr);
+      this.comp=p.comp===true||p.comp==='true'||p.comp===1;this.cAt=Math.exp(-3/(0.003*sr));this.cRl=Math.exp(-3/(0.12*sr));
+      this.out=Math.exp(cl(num(p.out,0),-24,24)*EXP20);this.mix=cl(num(p.mix,100)/100,0,1);this.dcR=Math.exp(-TAU*8/sr);
+      if(this.first){this.first=false;this.dS=this.d;this.outS=this.out;this.mixS=this.mix;this.bS=this.b}}
+    block(inL,inR,oL,oR,n){let pk=0;for(let i=0;i<n;i++){const a=inL[i]<0?-inL[i]:inL[i],b=inR[i]<0?-inR[i]:inR[i];if(a>pk)pk=a;if(b>pk)pk=b}
+      const s=this.s;let ring=0;for(let j=16;j<20;j++){const v=s[j]<0?-s[j]:s[j];if(v>ring)ring=v}
+      if(pk===0&&ring<1e-7&&this.cy<1e-6&&(this.tg<1e-6&&this.tg>-1e-6)){for(let i=0;i<n;i++){oL[i]=0;oR[i]=0}s.fill(0);this.cy=0;this.f=0;this.sl=0;this.tg=0;this.dS=this.d;this.outS=this.out;this.mixS=this.mix;this.bS=this.b;return}
+      /* drive glides per block (k and its level match are worked out once per block) */
+      this.dS+=(this.d-this.dS)*(1-Math.pow(1-this.sm,n));if(Math.abs(this.dS-this.d)<1e-5)this.dS=this.d;
+      const d=this.dS,shp=this.shape,xa=d*10>1?1:d*10,k=Math.exp(d*24*EXP20),nrm=0.25/sh(shp,k*0.25),dcOn=shp===1&&xa>0;
+      const c=this.c,cA=this.cA,cg=this.cg,cn=this.cn,dOn=this.dOn,lb0=this.lb0,lb1=this.lb1,lb2=this.lb2,la1=this.la1,la2=this.la2,T=this.T,fA=this.fA,fR=this.fR,sA=this.sA,sR=this.sR,gc=this.gc,
+        bOn=this.b>0||this.bS>1e-5,bq=this.bq,bb0=this.bb0,bb2=this.bb2,ba1=this.ba1,ba2=this.ba2,bl=this.bl,comp=this.comp,cAt=this.cAt,cRl=this.cRl,sm=this.sm,out=this.out,mx=this.mix,bt=this.b,dcR=this.dcR;
+      let cy=this.cy,f=this.f,sl=this.sl,tg=this.tg,outS=this.outS,mixS=this.mixS,bS=this.bS,mo=this.mo,mb=this.mb,tlo=this.tlo,thi=this.thi,mg=this.mg;
+      for(let i=0;i<n;i++){const xl=inL[i],xr=inR[i];let l=xl,r=xr;
+        if(comp){const al=l<0?-l:l,ar=r<0?-r:r,a=al>ar?al:ar,L=a>1e-9?LOG20*Math.log(a):-180,g=red(L,-16,3,6);cy=g>cy?cAt*cy+(1-cAt)*g:cRl*cy+(1-cRl)*g;if(cy>mg)mg=cy;const gg=Math.exp((3-cy)*EXP20);l*=gg;r*=gg}
+        if(xa>0){l+=xa*(sh(shp,k*l)*nrm-l);r+=xa*(sh(shp,k*r)*nrm-r);
+          if(dcOn){const yl=l-s[0]+dcR*s[1];s[0]=l;s[1]=yl;l=yl;const yr=r-s[2]+dcR*s[3];s[2]=r;s[3]=yr;r=yr}}
+        if(c>0){s[4]+=cA*(l-s[4]);const hl=l-s[4];l+=c*(Math.tanh(cg*hl)*cn-hl);s[5]+=cA*(r-s[5]);const hr=r-s[5];r+=c*(Math.tanh(cg*hr)*cn-hr)}
+        if(dOn){const yl=lb0*l+lb1*s[6]+lb2*s[7]-la1*s[8]-la2*s[9];s[7]=s[6];s[6]=l;s[9]=s[8];s[8]=yl;l=yl;const yr=lb0*r+lb1*s[10]+lb2*s[11]-la1*s[12]-la2*s[13];s[11]=s[10];s[10]=r;s[13]=s[12];s[12]=yr;r=yr}
+        if(T!==0){const al=l<0?-l:l,ar=r<0?-r:r,m=al>ar?al:ar;f=m>f?fA*f+(1-fA)*m:fR*f+(1-fR)*m;sl=m>sl?sA*sl+(1-sA)*m:sR*sl+(1-sR)*m;
+          const lf=f>1e-9?LOG20*Math.log(f):-180,ls=sl>1e-9?LOG20*Math.log(sl):-180;let at=lf-ls;at=at<0?0:at>20?20:at;let q=T*(0.8*at-3);q=q>12?12:q<-12?-12:q;
+          const fl=(ls+70)/10;if(fl<1)q*=fl>0?fl:0;tg+=gc*(q-tg);const gl=Math.exp(tg*EXP20);l*=gl;r*=gl;if(tg<tlo)tlo=tg;if(tg>thi)thi=tg}
+        else if(tg!==0){tg+=gc*(0-tg);if(tg<1e-6&&tg>-1e-6)tg=0;const gl=Math.exp(tg*EXP20);l*=gl;r*=gl}
+        if(bOn){bS+=sm*(bt-bS);const mono=(xl+xr)*0.5;s[14]+=bl*(mono-s[14]);const ex=s[14],y=bb0*ex+bb2*s[17]-ba1*s[18]-ba2*s[19];s[17]=s[16];s[16]=ex;s[19]=s[18];s[18]=y;
+          const bo=Math.tanh(y*bq)*bS*0.9;l+=bo;r+=bo;const ab=bo<0?-bo:bo;if(ab>mb)mb=ab}
+        outS+=sm*(out-outS);mixS+=sm*(mx-mixS);l*=outS;r*=outS;l=xl+mixS*(l-xl);r=xr+mixS*(r-xr);
+        oL[i]=l;oR[i]=r;const ol=l<0?-l:l,or=r<0?-r:r;if(ol>mo)mo=ol;if(or>mo)mo=or}
+      for(let j=0;j<24;j++)if(s[j]<1e-30&&s[j]>-1e-30)s[j]=0;
+      this.cy=cy<1e-30?0:cy;this.f=f<1e-30?0:f;this.sl=sl<1e-30?0:sl;this.tg=tg;this.outS=outS;this.mixS=mixS;this.bS=bS<1e-30?0:bS;this.mo=mo;this.mb=mb;this.tlo=tlo;this.thi=thi;this.mg=mg;if(pk>this.mi)this.mi=pk}
+    /* since the last report: input and output peaks, boom peak (linear), transient gain low and high (dB), compressor reduction (dB, <= 0) */
+    report(){const r={i:this.mi,o:this.mo,b:this.mb,tl:this.tlo,th:this.thi,gr:-this.mg};this.mi=0;this.mo=0;this.mb=0;this.tlo=0;this.thi=0;this.mg=0;return r}}
+  return{v:1,Engine,sh,red}}
+/* the worklet processors, appended to the shared DSP kit's module */
+function gdbWL(){const proc=(name,core)=>"registerProcessor('"+name+"',class extends AudioWorkletProcessor{constructor(o){super();const q=(o&&o.processorOptions)||{};this.e=new ("+core+".Engine)(sampleRate);this.e.set(q.p||{});this.t=0;"+
+    "this.port.onmessage=e=>{const d=e.data||{};if(d.p)this.e.set(d.p)}}process(ins,outs){const i=ins[0]||[],o=outs[0];if(!o||!o[0])return true;const n=o[0].length,z=GDBZ.length>=n?GDBZ:(GDBZ=new Float32Array(n)),L=i[0]||z,R=i[1]||L;"+
+    "this.e.block(L,R,o[0],o[1]||o[0],n);this.t+=n;if(this.t>=1024){this.t=0;this.port.postMessage(this.e.report())}return true}});\n";
+  return '\n/* ===== task GDB: Glue Compressor and Drum Bus processors ===== */\nlet GDBZ=new Float32Array(128);\nconst GDBG=('+gdbGlueCore.toString()+')();\nconst GDBB=('+gdbBusCore.toString()+')();\n'+proc('al-gdb-glue','GDBG')+proc('al-gdb-bus','GDBB')}
+{const _w=sndWL;sndWL=function(){return _w()+gdbWL()}}
+const GDB_GLUE_P=['thr','ratio','att','rel','makeup','range','hpf','mix','clip'],GDB_BUS_P=['drive','shape','crunch','damp','trans','boom','freq','decay','comp','out','mix'];
+const gdbPick=K=>p=>{const o={};for(const k of K)if(p&&p[k]!==undefined)o[k]=p[k];return o};
+/* a device's node: the worklet, its last report in x.m (wk does that), a short history for the pictures */
+function gdbNode(c,name,K){const x=wk(c,name);x.sp=gdbPick(K);x.H=[];x.onmsg=m=>{const H=x.H;if(H.length&&m.i===0&&m.o===0&&H[H.length-1].o===0)return;H.push(m);if(H.length>120)H.shift()};return x}
+/* ---------- the pictures (drawn by the shared device display loop; numbers from x.m) ---------- */
+const gdbL=()=>{const L=INS.look();return{L,bg:(LOOK.tm&&LOOK.tm.display)||'#07080c'}};
+/* the needle eases toward the reading like a moving-coil meter (300 ms); state per device */
+function gdbNeedle(id,v){const now=performance.now();let s=GDB.st.get(id);if(!s){s={v:0,t:now};GDB.st.set(id,s)}const dt=Math.min(.2,(now-s.t)/1000);s.t=now;s.v+=(v-s.v)*(1-Math.exp(-dt/.09));return s.v}
+function gdbGlueGeo(w,h){const mw=Math.round(w*.58),cx=mw/2,cy=h-16,r=Math.max(30,Math.min(mw/2-16,h-44)),bx=mw+14,bw=Math.max(60,w-bx-10),bt=22,bh=Math.max(40,h-bt-26);return{mw,cx,cy,r,bx,bw,bt,bh}}
+function gdbGlueDraw(g,w,h,f,X){const p=f.p||{},{L,bg}=gdbL(),G=gdbGlueGeo(w,h),hr=1/INS.dpr(g),m=(X&&X.m)||{},gr=Math.max(0,-(+m.gr||0)),R=+p.ratio||4,T=+p.thr||-10,rg=+p.range||24,AMB='#ffb347';
+  vbg(g,w,h,bg);const v=gdbNeedle(f.id,Math.min(20,gr)),A0=Math.PI*1.16,A1=Math.PI*1.84,ang=d=>A1-(A1-A0)*Math.min(20,d)/20;
+  /* the meter face: an arc from 0 (right) to 20 dB (left), ticks every 2 dB, labels every 4 */
+  g.lineWidth=hr*1.5;g.strokeStyle=L.gMaj;g.beginPath();g.arc(G.cx,G.cy,G.r,A0,A1);g.stroke();g.font='7px '+L.mono;g.textAlign='center';g.textBaseline='middle';
+  for(let d=0;d<=20;d+=2){const a=ang(d),c=Math.cos(a),s=Math.sin(a),l=d%4===0?7:4;g.strokeStyle=d>=12?'rgba(255,107,107,.7)':L.lab;g.beginPath();g.moveTo(G.cx+c*G.r,G.cy+s*G.r);g.lineTo(G.cx+c*(G.r-l),G.cy+s*(G.r-l));g.stroke();
+    if(d%4===0){g.fillStyle=L.mut;g.fillText(String(d),G.cx+c*(G.r+9),G.cy+s*(G.r+9))}}
+  g.fillStyle=L.mut;g.fillText('GAIN REDUCTION  DB',G.cx,G.cy-G.r*.42);
+  /* the needle */{const a=ang(v);g.strokeStyle=AMB;g.lineWidth=1.6;g.beginPath();g.moveTo(G.cx,G.cy);g.lineTo(G.cx+Math.cos(a)*(G.r-3),G.cy+Math.sin(a)*(G.r-3));g.stroke();g.fillStyle=L.ink;g.beginPath();g.arc(G.cx,G.cy,3,0,7);g.fill()}
+  g.textAlign='left';g.textBaseline='top';{const[val,u]=INS.parts(-gr,'dB',{d:1});g.font='600 11px '+L.mono;g.fillStyle=L.ink;g.fillText(val,6,5);const vw=g.measureText(val).width;g.font='8px '+L.mono;g.fillStyle=L.unit;g.fillText(u,9+vw,7)}
+  /* the curve: input -40..0 dB on both axes, the threshold as a dot to drag, the input now as a small mark */
+  const{bx,bw,bt,bh}=G,X0=db=>bx+(db+40)/40*bw,Y0=db=>bt+bh-(Math.max(-40,Math.min(0,db))+40)/40*bh;
+  g.lineWidth=hr;g.strokeStyle=L.gMid;g.strokeRect(INS.px(g,bx),INS.px(g,bt),Math.round(bw),Math.round(bh));g.beginPath();g.moveTo(X0(-40),Y0(-40));g.lineTo(X0(0),Y0(0));g.setLineDash([2,2]);g.stroke();g.setLineDash([]);
+  g.strokeStyle=AMB;g.lineWidth=1.4;g.beginPath();for(let k=0;k<=48;k++){const x=-40+k*40/48,o=x-Math.min(rg,GDBG_M.red(x,T,R,6))+(+p.makeup||0);k?g.lineTo(X0(x),Y0(o)):g.moveTo(X0(x),Y0(o))}g.stroke();
+  {const i=+m.i||0,idb=i>1e-5?20*Math.log10(i):-99;if(idb>-40){const o=idb-Math.min(rg,GDBG_M.red(idb,T,R,6))+(+p.makeup||0);g.fillStyle=L.ink;g.beginPath();g.arc(X0(idb),Y0(o),2.2,0,7);g.fill()}}
+  g.font='7px '+L.mono;g.fillStyle=L.lab;g.fillText('IN  OUT',bx,bt-10);
+  const rl=+p.rel>0?(+p.rel>=1?(+p.rel).toFixed(1)+' S':Math.round(+p.rel*1000)+' MS'):'AUTO',hz=+p.hpf||20;
+  INS.corner(g,'RATIO '+R+':1  ATK '+(+p.att||10)+' MS  REL '+rl+(hz>20.5?'  HPF '+Math.round(hz)+' HZ':'')+((p.mix??100)<100?'  MIX '+Math.round(+p.mix)+'%':'')+(p.clip?'  CLIP':''),bx,h-12)}
+const GDBG_M=gdbGlueCore(),GDBB_M=gdbBusCore();
+function gdbGlueHnd(p,w,h){const G=gdbGlueGeo(w,h),{bx,bw,bt,bh}=G,T=+p.thr||-10,X0=db=>bx+(db+40)/40*bw,Y0=db=>bt+bh-(db+40)/40*bh;
+  return[{x:X0(T),y:Y0(T+(+p.makeup||0)),c:'#ffb347',l:'Threshold',v:Math.round(T*10)/10+' dB',drag:(x)=>{p.thr=clamp(Math.round(((x-bx)/bw*40-40)*2)/2,-40,0)}}]}
+function gdbBusGeo(w,h){const sq=Math.max(50,Math.min(h-36,w*.36)),sx=8,sy=20,bxs=sx+sq+18,bw=Math.max(60,w-bxs-10);return{sq,sx,sy,bxs,bw,by:20,bh:h-46}}
+function gdbBusDraw(g,w,h,f,X){const p=f.p||{},{L,bg}=gdbL(),G=gdbBusGeo(w,h),hr=1/INS.dpr(g),m=(X&&X.m)||{},H=(X&&X.H)||[],AMB='#ff9a3c',CY='#4cc9f0';
+  vbg(g,w,h,bg);g.lineWidth=hr;g.font='7px '+L.mono;g.textBaseline='top';g.textAlign='left';
+  /* the drive curve: what a level from -1 to 1 comes out as (drive, shape and level match as the processor works) */
+  const{sq,sx,sy}=G,d=Math.max(0,Math.min(1,(+p.drive||0)/100)),shp=p.shape==='hard'?2:p.shape==='medium'?1:0,xa=Math.min(1,d*10),k=Math.exp(d*24*.11512925464970229),nrm=.25/GDBB_M.sh(shp,k*.25);
+  g.strokeStyle=L.gMid;g.strokeRect(INS.px(g,sx),INS.px(g,sy),Math.round(sq),Math.round(sq));g.beginPath();g.moveTo(sx,sy+sq/2);g.lineTo(sx+sq,sy+sq/2);g.moveTo(sx+sq/2,sy);g.lineTo(sx+sq/2,sy+sq);g.stroke();
+  g.strokeStyle=AMB;g.lineWidth=1.4;g.beginPath();for(let i=0;i<=48;i++){const u=-1+i/24,o=Math.max(-1.2,Math.min(1.2,u+xa*(GDBB_M.sh(shp,k*u)*nrm-u))),x=sx+(u+1)/2*sq,y=sy+sq/2-o/1.2*sq/2;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+  {const pk=Math.min(1,+m.i||0);if(pk>1e-4){g.fillStyle='rgba(255,154,60,.18)';const x0=sx+(1-pk)/2*sq;g.fillRect(x0,sy+1,pk*sq,sq-2)}}
+  g.fillStyle=L.lab;g.fillText('DRIVE '+Math.round(d*100)+'%  '+(['SOFT','MEDIUM','HARD'][shp]),sx,5);
+  /* boom: rings at the tuned note, brighter while it rings; the transient gain scrolls under them */
+  const{bxs,bw,by,bh}=G,bcx=bxs+bw*.5,bcy=by+bh*.38,br=Math.min(bh*.36,bw*.3),bl=Math.min(1,(+m.b||0)*3),bm=(+p.boom||0)/100;
+  for(let j=3;j>=1;j--){g.strokeStyle='rgba(76,201,240,'+(0.12+bm*.25+bl*.5/j).toFixed(3)+')';g.lineWidth=j===1?1.6:hr;g.beginPath();g.arc(bcx,bcy,br*j/3,0,7);g.stroke()}
+  g.fillStyle=L.lab;g.textAlign='center';g.fillText('BOOM '+Math.round(+p.freq||60)+' HZ',bcx,bcy-4);g.fillStyle=L.mut;g.fillText(INS.note(+p.freq||60).name+'  '+Math.round(bm*100)+'%',bcx,bcy+5);g.textAlign='left';
+  const ty=by+bh*.8,th=bh*.18,n=H.length,dx=bw/120;g.strokeStyle=L.gMid;g.beginPath();g.moveTo(bxs,ty);g.lineTo(bxs+bw,ty);g.stroke();
+  if(n>1){g.fillStyle='rgba(255,154,60,.35)';g.beginPath();for(let i=0;i<n;i++)g.lineTo(bxs+bw-(n-1-i)*dx,ty-Math.max(-12,Math.min(12,+H[i].th||0))/12*th);for(let i=n-1;i>=0;i--)g.lineTo(bxs+bw-(n-1-i)*dx,ty-Math.max(-12,Math.min(12,+H[i].tl||0))/12*th);g.closePath();g.fill()}
+  g.fillStyle=L.mut;g.fillText('TRANSIENTS '+((+p.trans||0)>0?'+':'')+Math.round(+p.trans||0)+'%',bxs,ty+th+3);
+  {const out=+m.o||0,[val,u]=INS.parts(out>1e-5?20*Math.log10(out):-60,'dB',{d:1});g.textAlign='right';g.font='600 10px '+L.mono;g.fillStyle=L.ink;g.fillText(val,w-22,5);g.font='8px '+L.mono;g.fillStyle=L.unit;g.fillText(u,w-6,6);g.textAlign='left'}
+  if(p.comp){g.font='7px '+L.mono;g.fillStyle=CY;g.fillText('COMP '+(Math.abs(+m.gr||0)).toFixed(1)+' DB',bxs,5)}}
+function gdbBusHnd(p,w,h){const G=gdbBusGeo(w,h),{sq,sx,sy,bxs,bw,by,bh}=G,d=(+p.drive||0)/100,f0=+p.freq||60,bcx=bxs+bw*.5,bcy=by+bh*.38;
+  return[{x:sx+sq*.85,y:sy+sq*(1-d),c:'#ff9a3c',l:'Drive',v:Math.round(d*100)+'%',drag:(x,y)=>{p.drive=clamp(Math.round((1-(y-sy)/sq)*100),0,100)}},
+    {x:bxs+bw*Math.log(f0/30)/Math.log(5),y:bcy+Math.min(bh*.36,bw*.3)*(1-((+p.boom||0)/100)*2),c:'#4cc9f0',l:'Boom',v:Math.round(f0)+' Hz · '+Math.round(+p.boom||0)+'%',
+      drag:(x,y)=>{p.freq=clamp(Math.round(30*Math.pow(5,clamp((x-bxs)/bw,0,1))),30,150);const r=Math.min(bh*.36,bw*.3);p.boom=clamp(Math.round((1-(y-bcy)/r)/2*100),0,100)}}]}
+/* ---------- the devices ---------- */
+const gdbG=(thr,ratio,att,rel,makeup,o)=>Object.assign({thr,ratio:String(ratio),att:String(att),rel:String(rel),makeup,range:24,hpf:20,mix:100,clip:false},o||{});
+const gdbB=(drive,o)=>Object.assign({drive,shape:'soft',crunch:0,damp:20000,trans:0,boom:0,freq:60,decay:40,comp:false,out:0,mix:100},o||{});
+try{if(typeof ND==='function'&&!FXDEF.glue){
+  ND('glue',{name:'Glue Compressor',vw:420,grp:['Dynamics','#ff9a3c'],desc:'A bus compressor in the classic console style: holds a group or a mix together, with auto release, 2/4/10 ratios and a detector high-pass',
+    hint:'Drag the dot on the curve to set the threshold · the needle shows how much it turns down',
+    logo:['#ffb347','#ff6b6b','<path d="M8 34a16 16 0 0 1 32 0" stroke-width="2.4"/><path d="M24 34L33 20" stroke-width="2.8"/><circle cx="24" cy="34" r="2.4"/>','GLUE'],
+    p:{thr:[-40,0,-10,'dB'],makeup:[0,24,0,'dB'],range:[1,24,24,'dB'],hpf:[20,300,20,'Hz',1],mix:[0,100,100,'%']},dial:['thr','makeup','range','hpf','mix'],
+    lab:{thr:'Threshold',makeup:'Make-up',range:'Range',hpf:'Detector HPF',mix:'Mix'},init:{ratio:'4',att:'10',rel:'auto',clip:false},
+    sel:[['ratio','Ratio',[['2','2:1'],['4','4:1'],['10','10:1']]],['att','Attack',[['0.1','0.1 ms'],['0.3','0.3 ms'],['1','1 ms'],['3','3 ms'],['10','10 ms'],['30','30 ms']]],
+      ['rel','Release',[['0.1','0.1 s'],['0.3','0.3 s'],['0.6','0.6 s'],['1.2','1.2 s'],['auto','Auto']]],['clip','Soft clip',null,'chk']],
+    pre:mergePre(PRS('Bus',[['gentle','Gentle mix glue',gdbG(-10,2,30,'auto',1)],['drums','Drum bus glue',gdbG(-16,4,10,'auto',3,{hpf:90})],['punch','Drum punch (slow attack)',gdbG(-18,4,30,'0.1',4,{hpf:60})],
+        ['slam','Drum slam (parallel)',gdbG(-28,10,0.3,'0.1',10,{mix:45,clip:true})],['music','Music bus',gdbG(-12,2,10,'0.6',1.5,{hpf:60})],['vox','Vocal group',gdbG(-14,4,3,'0.3',3,{hpf:120})]]),
+      PRS('Master',[['master','Master glue (1-2 dB)',gdbG(-8,2,30,'auto',1,{range:6,hpf:60})],['loud','Loud master',gdbG(-14,4,10,'auto',3,{range:8,hpf:90,clip:true})]])),
+    node:c=>gdbNode(c,'al-gdb-glue',GDB_GLUE_P),draw:(g,w,h,f,X)=>gdbGlueDraw(g,w,h,f,X),hnd:gdbGlueHnd});
+  ND('dbus',{name:'Drum Bus',vw:420,grp:['Colour & distortion','#ff6b6b'],desc:'Drive, crunch, transients and a tuned low boom for drums in one device',
+    hint:'Drag the orange dot for drive · the blue dot sets the boom note (sideways) and amount (up)',
+    logo:['#ff6b6b','#4cc9f0','<circle cx="24" cy="24" r="14" stroke-width="2.4"/><circle cx="24" cy="24" r="7" stroke-width="2" opacity=".6"/><path d="M6 24h4M38 24h4" stroke-width="2.4"/>','DRUM BUS'],
+    p:{drive:[0,100,20,'%'],crunch:[0,100,0,'%'],damp:[1000,20000,20000,'Hz',1],trans:[-100,100,0,'%'],boom:[0,100,0,'%'],freq:[30,150,60,'Hz',1],decay:[0,100,40,'%'],out:[-12,12,0,'dB'],mix:[0,100,100,'%']},
+    dial:['drive','crunch','damp','trans','boom','freq','decay','out','mix'],lab:{drive:'Drive',crunch:'Crunch',damp:'Damp',trans:'Transients',boom:'Boom',freq:'Boom freq',decay:'Boom decay',out:'Output',mix:'Dry/wet'},
+    init:{shape:'soft',comp:false},sel:[['shape','Shape',[['soft','Soft'],['medium','Medium'],['hard','Hard']]],['comp','Compressor',null,'chk']],
+    pre:mergePre(PRS('Drums',[['warm','Warm bus',gdbB(20)],['punch','Punchy kit',gdbB(30,{trans:40,comp:true})],['boom','808 boom',gdbB(15,{boom:45,freq:50,decay:60})],
+        ['crush','Crushed room',gdbB(70,{shape:'hard',crunch:50,damp:9000,trans:-30,mix:70})],['tight','Tight and dry',gdbB(25,{trans:-40,damp:14000})],['lofi','Lo-fi loop',gdbB(55,{shape:'medium',crunch:30,damp:6000,mix:80})]]),
+      PRS('Single drums',[['kick','Kick weight',gdbB(25,{boom:35,freq:55,decay:45,trans:20})],['snare','Snare crack',gdbB(35,{crunch:40,trans:50})],['hats','Hats grit',gdbB(30,{shape:'hard',crunch:60,damp:16000,trans:20,mix:60})]])),
+    node:c=>gdbNode(c,'al-gdb-bus',GDB_BUS_P),draw:(g,w,h,f,X)=>gdbBusDraw(g,w,h,f,X),hnd:gdbBusHnd});
+  /* the add-effect grid, the mixer's short names, icons and preset notes */
+  try{const c=FXCAT.find(x=>x[0]==='Dynamics');if(c&&!c[1].includes('glue')){const i=c[1].indexOf('comp');c[1].splice(i+1,0,'glue')}const d=FXCAT.find(x=>x[0]==='Colour & distortion');if(d&&!d[1].includes('dbus'))d[1].push('dbus')}catch(e){}
+  try{SDL_FX.glue='Glue';SDL_FX.dbus='DrumBus'}catch(e){}
+  try{FXIC.glue='<path d="M4 18a8 8 0 0 1 16 0"/><path d="M12 18l5-6"/>';FXIC.dbus='<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" opacity=".6"/>'}catch(e){}
+  try{Object.assign(FXMETA.glue=FXMETA.glue||{},{gentle:{t:'About 1 dB on a whole mix: it holds together without sounding squeezed.'},drums:{t:'2 to 4 dB on a drum group; the detector ignores the kick\'s lowest notes.'},punch:{t:'Slow attack lets the hits through, fast release pumps a little.'},slam:{t:'Heavy squeeze blended under the dry drums (New York style).'},music:{t:'Synths, guitars or keys on one bus.'},vox:{t:'Backing vocals or a vocal group.'},master:{t:'The classic last touch on a master: 1 to 2 dB, slow attack, auto release.'},loud:{t:'More squeeze and the soft clip for a loud master.'}})}catch(e){}
+  try{Object.assign(FXMETA.dbus=FXMETA.dbus||{},{warm:{t:'A little drive for the whole kit.'},punch:{t:'Transients up and the compressor on.'},boom:{t:'A tuned low ring under the kick, like an 808.'},crush:{t:'Hard drive and crunch, blended under the dry kit.'},tight:{t:'Shorter tails, softer highs.'},lofi:{t:'Dark and gritty, for loops.'},kick:{t:'Weight and a bit of click for a single kick.'},snare:{t:'Crunch and attack on a snare.'},hats:{t:'Gritty, brighter hats.'}})}catch(e){}
+  vizHelp.glue='Drag the dot on the curve for the threshold; the needle shows the gain reduction';vizHelp.dbus='Drag the orange dot for drive, the blue dot for the boom note and amount';
+}}catch(e){console.warn('task GDB',e)}
+/* ---------- the tabs (Ilja's device standard): presets stay at the top of the parameter side, the tab's controls under them ---------- */
+function gdbTabbed(h,f){const tabs=GDB.tabs[f.type],T=document.createElement('template');T.innerHTML=h;const D=T.content.querySelector('.dev'),side=D&&D.querySelector('.fxsl');if(!side)return h;
+  const U=UI.acxTabs=UI.acxTabs||{},tab=tabs.find(x=>x[0]===U[f.type])||tabs[0],tb=D.querySelector(':scope>.ndtb'),kn=[],sw=[];
+  for(const k of tab[2]){const el=side.querySelector(`[data-c="fx:${f.id}:${k}"]`);if(el){kn.push(el.outerHTML);continue}const s=tb&&tb.querySelector(`[data-x="${k}"]`),lb=s&&(s.closest('label')||s);if(lb)sw.push(lb.outerHTML)}
+  const bar=`<div class="acxTabs gdbtabs" role="tablist" aria-label="${esc(FXDEF[f.type].name)} parameters">${tabs.map(([k,n,,tp])=>`<button class="acxT${k===tab[0]?' on':''}" role="tab" aria-selected="${k===tab[0]}" data-acxt="${k}" data-acxu="${f.type}" title="${esc(tp)}">${esc(n)}</button>`).join('')}</div>`;
+  side.innerHTML=bar+`<div class="fxk gdbk" role="tabpanel" data-gdbt="${tab[0]}">${kn.join('')}</div>`+(sw.length?`<div class="gdbsw">${sw.join('')}</div>`:'');side.className='spside gdbside';/* not .fxsl: the generic layout (devLayout) would regroup the controls and drop the tabs */if(tb)tb.remove();D.classList.add('gdbdev');return T.innerHTML}
+{const _d=fxDevHtml;fxDevHtml=function(t,f,kn){const h=_d.apply(this,arguments);if(!f||!GDB.tabs[f.type]||UI.gdbTabs===false)return h;try{return gdbTabbed(h,f)}catch(e){console.warn('task GDB tabs',e);return h}}}
+{const st=document.createElement('style');st.textContent=`#fxin .gdbdev .gdbside{display:flex;flex-direction:column;gap:4px}
+#fxin .gdbdev .gdbtabs{flex:0 0 auto}
+#fxin .gdbdev .gdbk{display:flex!important;flex-direction:row!important;flex-wrap:wrap;gap:4px 8px;align-items:flex-start;grid-template-columns:none}
+#fxin .gdbdev .gdbk>.kn{margin:0!important}
+#fxin .gdbdev .gdbsw{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:11px}
+#fxin .gdbdev .gdbsw>label{display:flex;align-items:center;gap:4px;white-space:nowrap}
+#fxin .gdbdev .gdbsw select{height:20px;font-size:11px;padding:0 4px}`;document.head.appendChild(st)}
+/* ---------- 421Thalamus: the processors' reports arrive in the meter line ("dr"); each goes into the device's node like the worklet's ---------- */
+const GDBN={ix:new Map(),at:-1e9,fed:0};
+function gdbX(id){let o=GDBN.ix.get(id);const now=performance.now();if(o||now-GDBN.at<500)return o;GDBN.at=now;GDBN.ix=new Map();
+  try{for(const t of S.tracks.concat([MSTO])){const fx=t.fx||[];const M=t===MSTO?MFXM:(NODES.get(t.id)||{}).fxm;if(!M)continue;for(const f of fx)if(f&&(f.type==='glue'||f.type==='dbus')){const X=M.get(f.id);if(X)GDBN.ix.set(String(f.id),{X,t:f.type})}}}catch(e){}return GDBN.ix.get(id)}
+function gdbIn(e){if(!e||!e.dr)return;for(const id in e.dr){const v=e.dr[id];if(!Array.isArray(v))continue;const o=gdbX(id);if(!o||!o.X)continue;const n=Math.max(1,Math.min(16,v[0]|0));let m=null;
+  if(o.t==='glue'&&v.length===4)m={gr:+v[1],i:+v[2],o:+v[3]};else if(o.t==='dbus'&&v.length===7)m={i:+v[1],o:+v[2],b:+v[3],tl:+v[4],th:+v[5],gr:+v[6]};if(!m)continue;
+  Object.assign(o.X.m=o.X.m||{},m);if(o.X.onmsg)for(let k=0;k<n;k++)o.X.onmsg(m);GDBN.fed+=n}}
+{const _mi=nbMIn;nbMIn=function(e){const r=_mi.apply(this,arguments);try{if(e&&e.dr)gdbIn(e)}catch(err){}return r}}
+window.GDB_HOOKS={types:['glue','dbus'],glue:gdbGlueCore,bus:gdbBusCore,stat:()=>({fed:GDBN.fed})};
+/* ===== end task GDB ===== */
 /* ===== task MTC (Ilja, 14 Dec 2026, benchmark B1 v1.371, fixes 5 to 11: main-thread cost at Heavy) =====
    Same look and behaviour, less work on the page's main thread. UI.mtc=false switches all of it off, UI.mtc<Part>=false one part. */
 window.MTC={on:k=>{try{return UI.mtc!==false&&UI['mtc'+k]!==false}catch(e){return true}},
@@ -71584,6 +71798,267 @@ if(ASG.on){
   const i=AIS.list.findIndex(x=>x.id==='asg');if(i>0)AIS.list.unshift(AIS.list.splice(i,1)[0])}}
 Object.assign(ASG_HOOKS,{RX:ASG_RX,rule:asgRule,make:asgMake,sidechain:asgSidechainTool,glue:asgGlueTool,compare:asgCompareTool,switch:asgSwitch,keep:asgKeep,remove:asgRemove,sets:asgSets,extra:asgSongExtra,kickRegular:asgKickRegular});
 /* ===== end task ASG ===== */
+/* ===== task ATB (Ilja, 14 Dec 2026: the assistant learns transitions, bass lines locked to the kick, loop variations and shared spaces) =====
+   Four rule and data based skills in the shared registry (AIS). No audio analysis, nothing per frame: every skill reads the clips, the
+   tempo and the chords that are already in the song, and writes notes, clip envelopes, returns and sends.
+   - Transitions kit (atr): at a chosen bar, a drum fill, a crash, a reverse tail or riser, a filter sweep, a tape-stop style fade, a
+     silence gap; three variants to A/B. Everything returns to full level on the downbeat of the chosen bar.
+   - Bass lock (abl): reads where the kick hits (kick track, or the kick pad of a drum kit), puts the bass roots (chord track, else the key)
+     in the gaps, on the hits or leading into them; three variants, velocity matched by note length.
+   - Variation maker (avm): a B version of the selected MIDI clip as a new clip right after it (rhythm shift, inversion, octave + fewer notes).
+   - Spaces (asp): two or three shared returns (room, hall, echo) timed to the tempo (decay in beats, pre-delay as a note value, echo as a
+     note value), sends by role, optional bypass of the per-track reverbs; three variants, sends level-matched by decay.
+   A/B: every skill builds a set of variants (S-less, in ATB.sets, one undo step); chips under the chat (A / B / C, Off, Keep) switch at
+   once. A variant is a list of reversible operations (notes, envelopes, clips, tracks, sends, parameters). Questions never edit.
+   CPU: nothing per frame, no timer, no canvas, no light. Off: UI.atbX=false. */
+const ATB={on:typeof UI!=='object'||!UI||UI.atbX!==false,sets:[],last:null,n:0};
+const ATB_HOOKS={};
+const atbLow=s=>String(s||'').toLowerCase();
+const atbClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const atbLetter=i=>String.fromCharCode(65+i);
+const atbBeatS=()=>60/Math.max(40,+S.bpm||120);
+const atbRole=t=>typeof apxRole==='function'?apxRole(t):'other';
+const atbClone=x=>x==null?x:JSON.parse(JSON.stringify(x));
+/* ---------- reversible operations ---------- */
+function atbOp(o){return o}
+const ATBO={
+ addNotes:(c,ns)=>({g:0,do(){c.notes=c.notes||[];for(const n of ns)c.notes.push(n);c.notes.sort((a,b)=>a.s-b.s||a.p-b.p)},undo(){const s=new Set(ns);c.notes=(c.notes||[]).filter(n=>!s.has(n))}}),
+ delNotes:(c,ns)=>({g:0,do(){const s=new Set(ns);c.notes=(c.notes||[]).filter(n=>!s.has(n))},undo(){c.notes=c.notes||[];for(const n of ns)c.notes.push(n);c.notes.sort((a,b)=>a.s-b.s||a.p-b.p)}}),
+ env:(c,k,pts)=>{const old=c.env&&c.env[k]?atbClone(c.env[k]):null,had=!!(c.env&&c.env[k]);return{g:0,do(){c.env=c.env||{};c.env[k]=pts},undo(){c.env=c.env||{};if(had)c.env[k]=atbClone(old);else delete c.env[k]}}},
+ clip:(t,c)=>({g:0,do(){if(!t.clips.includes(c))t.clips.push(c)},undo(){t.clips=t.clips.filter(x=>x!==c)}}),
+ track:(t)=>({g:1,do(){if(!S.tracks.includes(t))S.tracks.push(t)},undo(){S.tracks=S.tracks.filter(x=>x!==t)}}),
+ prop:(o,k,v)=>{const had=Object.prototype.hasOwnProperty.call(o,k),old=o[k];return{g:1,do(){o[k]=v},undo(){if(had)o[k]=old;else delete o[k]}}}};
+/* run fn (it may use the ordinary assistant tools); the clips and tracks it made become operations, and the song is put back */
+function atbCapture(fn){const T0=S.tracks.slice(),C0=new Map(S.tracks.map(t=>[t,t.clips.slice()]));fn();const ops=[];
+ for(const t of S.tracks){if(!T0.includes(t)){ops.push(ATBO.track(t));continue}for(const c of t.clips)if(!C0.get(t).includes(c))ops.push(ATBO.clip(t,c))}return ops}
+function atbRevert(ops){for(let i=ops.length-1;i>=0;i--)ops[i].undo()}
+function atbDo(ops){for(const o of ops)o.do()}
+function atbRefresh(graph){try{changed(false)}catch(e){}if(graph)try{syncGraph()}catch(e){console.error('AudioLab ATB',e)}try{renderTracks()}catch(e){}try{renderHeaders()}catch(e){}try{if(typeof PR==='object'&&PR.open)drawPR()}catch(e){}dirty=true;atbChipsDirty()}
+const atbGraph=ops=>ops.some(o=>o.g);
+/* ---------- the variant sets ---------- */
+function atbMake(kind,title,vars){const C={id:'atb'+(++ATB.n),kind,title,vars,cur:-1};ATB.sets.push(C);ATB.last=C.id;return C}
+const atbSet=id=>ATB.sets.find(c=>c.id===id)||null;
+function atbSwitch(C,to,undo){if(!C)throw new Error('There is no variant set.');const i=to==null||to<0?-1:to;if(i>=C.vars.length)throw new Error('This set has '+C.vars.length+' variants.');if(undo!==false)pushUndo();
+ if(C.cur>=0)atbRevert(C.vars[C.cur].ops);C.cur=i;if(i>=0)atbDo(C.vars[i].ops);atbRefresh(C.vars.some(v=>atbGraph(v.ops)));
+ return i<0?C.title+': all variants off.':C.title+': '+atbLetter(i)+' '+C.vars[i].n+' is on.'}
+function atbKeep(C,i){if(!C)throw new Error('There is no variant set.');if(!(i>=0&&i<C.vars.length))throw new Error('Pick a variant to keep.');if(C.cur!==i)atbSwitch(C,i);ATB.sets=ATB.sets.filter(x=>x!==C);atbChipsDirty();return'Kept '+atbLetter(i)+' '+C.vars[i].n+'; the others are gone.'}
+function atbRemove(C){if(!C)throw new Error('There is no variant set.');if(C.cur>=0){pushUndo();atbRevert(C.vars[C.cur].ops);atbRefresh(true)}ATB.sets=ATB.sets.filter(x=>x!==C);atbChipsDirty();return'Removed the variants ('+C.title+').'}
+/* build: every variant is made, measured, taken out again; then A goes on. One undo step. */
+function atbFinish(kind,title,vars){const C=atbMake(kind,title,vars);pushUndo();C.cur=0;atbDo(vars[0].ops);atbRefresh(vars.some(v=>atbGraph(v.ops)));AIS.lastId=kind;return C}
+function atbSummary(C,extra){return C.title+': '+C.vars.map((v,i)=>atbLetter(i)+' '+v.n+(v.note?' ('+v.note+')':'')).join(', ')+'. A is on; say “hear B”, “hear C”, “hear off”, “take B” to keep one, or use the buttons under the chat.'+(extra?' '+extra:'')}
+/* ---------- question guard: questions explain, they never edit ---------- */
+const ATB_DO=/\b(add|make|build|set ?up|create|put|give|write|insert|place|use|do|apply|lock|generate|drop|try|want|need|let'?s|please|can you|could you|would you)\b/;
+function atbIsQuestion(s){s=atbLow(s).trim();if(/\b(can|could|would) you\b|^please\b|\bfor me\b/.test(s))return false;if(/^(what|why|how|when|which|should|does|is|are|explain|tell me|teach|do i|whats|what's)\b/.test(s)&&!/^how about\b/.test(s))return true;return/\?\s*$/.test(s)&&!ATB_DO.test(s)}
+/* ---------- shared readers ---------- */
+function atbBarIn(s,dflt){const m=s.match(/\bbars?\s*(\d+)/)||s.match(/\bat\s+(\d+)\b/);return m?Math.max(1,+m[1]):dflt}
+function atbDefaultBar(){if(S.loopRange&&S.loopRange.b>S.loopRange.a)return Math.round(AIBAR(S.loopRange.b));const b=Math.floor((+pos||0)/4)+1;return b>1?b:9}
+function atbEnvAt(c,k,b){const p=c.env&&c.env[k];if(!p||!p.length)return ENVDEF[k]!=null?ENVDEF[k]:1;if(b<=p[0].b)return p[0].v;for(let i=1;i<p.length;i++)if(b<=p[i].b){const a=p[i-1],q=p[i],u=q.b===a.b?1:(b-a.b)/(q.b-a.b);return a.v+(q.v-a.v)*u}return p[p.length-1].v}
+/* new envelope points for [a,b] (clip-local beats) over the clip's existing ones: edges keep the existing value so nothing jumps outside */
+function atbEnvOp(c,k,a,b,mid){const old=(c.env&&c.env[k])||[],pts=old.filter(p=>p.b<a-1e-6||p.b>b+1e-6).map(p=>({...p})),va=atbEnvAt(c,k,a),vb=atbEnvAt(c,k,b);
+ const add=[{b:a,v:va},...mid,{b:b,v:vb}];for(const p of add)pts.push({b:+atbClamp(p.b,0,c.len).toFixed(4),v:+atbClamp(p.v,0,1).toFixed(4)});pts.sort((x,y)=>x.b-y.b);return ATBO.env(c,k,pts)}
+function atbClipsAt(t,x0,x1){return t.clips.filter(c=>c.start<x1-1e-6&&c.start+c.len>x0+1e-6)}
+const ATB_SWEEP=new Set(['pad','chords','keys','lead','pluck','synth','vocal','audio','other','bass','sub']);
+function atbMusic(){return S.tracks.filter(t=>t.kind!=='return'&&t.kind!=='group'&&ATB_SWEEP.has(atbRole(t)))}
+function atbDrumTrack(){const sel=S.tracks.find(x=>x.id===selT);if(sel&&sel.inst&&sel.inst.preset==='drums')return sel;return S.tracks.find(x=>x.inst&&x.inst.preset==='drums')||S.tracks.find(x=>atbRole(x)==='drums')||null}
+/* ======================= 1. TRANSITIONS ======================= */
+const ATB_TR=[['fill',/\bfills?\b|roll|drum break/],['crash',/\bcrash|cymbal/],['reverse',/\breverse|reversed|rev tail/],['riser',/\brisers?|build.?up/],['sweep',/\bsweep|filter|low.?pass|high.?pass/],['tape',/\btape.?stops?|tape stop|vinyl stop|slow.?down/],['gap',/\bsilence|\bgap|drop.?out|\bstop\b|\bcut out|\bbreath/],['impact',/\bimpact|boom|hit\b/]];
+function atbTrComps(s){const L=[];for(const[k,r]of ATB_TR)if(r.test(s))L.push(k);return L}
+function atbBeatsIn(s,d){const m=s.match(/(\d+(?:\.\d+)?|half a|half|one|two|three|four|a)\s*(beats?|bars?)\b/);if(!m)return d;const w={'half a':.5,half:.5,one:1,two:2,three:3,four:4,a:1}[m[1]]??+m[1];return m[2][0]==='b'&&/^bar/.test(m[2])?w*4:w}
+/* one component of a variant. X = beat of the downbeat, style 0..2. Returns operations (not yet applied). */
+function atbTrPart(comp,X,style,o){const ops=[],bar=Math.round(AIBAR(X)),len=o.len||1;
+ if(comp==='fill'||comp==='crash'){const t=atbDrumTrack();if(!t||typeof apxPad!=='function')return{ops:[],skip:'no drum kit track'};const c=t.clips.find(x=>x.notes&&x.start<=X-1+1e-6&&x.start+x.len>=X-1e-6);if(!c)return{ops:[],skip:'no drum clip under bar '+(bar-1)};
+  const L=X-c.start+(c.off||0);
+  if(comp==='crash'){const p=apxPad(t,'cr');ops.push(ATBO.addNotes(c,[{id:rid(),p,s:+L.toFixed(4),l:1,v:.9}]));return{ops}}
+  const from=X-Math.min(len,2)*(style===2?1:1)-(style===2?0:0),f0=Math.max(c.start,X-(style===1?1:Math.max(1,len))),span=X-f0,rm=c.notes.filter(n=>n.s+c.start-(c.off||0)>=f0-1e-6&&n.s+c.start-(c.off||0)<X-1e-6&&[apxPad(t,'s'),apxPad(t,'c'),apxPad(t,'o'),apxPad(t,'t1'),apxPad(t,'t2'),apxPad(t,'t3')].includes(n.p)),add=[];
+  const n16=Math.round(span*4);for(let i=0;i<n16;i++){const s=f0-c.start+(c.off||0)+i*.25,u=i/Math.max(1,n16-1),v=+(.45+.5*u).toFixed(3);
+   if(style===0)add.push({id:rid(),p:apxPad(t,'s'),s,l:.2,v});
+   else if(style===1){const part=u<.34?'t1':u<.67?'t2':'t3';add.push({id:rid(),p:apxPad(t,part),s,l:.2,v})}
+   else{if(i%2===0)add.push({id:rid(),p:apxPad(t,'s'),s,l:.15,v});if(i>=n16-4){add.push({id:rid(),p:apxPad(t,'s'),s:s+.125,l:.1,v:+(v*.8).toFixed(3)})}if(i%4===0)add.push({id:rid(),p:apxPad(t,'k'),s,l:.2,v:.8})}}
+  if(rm.length)ops.push(ATBO.delNotes(c,rm));ops.push(ATBO.addNotes(c,add));return{ops,what:['snare roll','tom run','stutter'][style]+' fill'}}
+ if(comp==='reverse'||comp==='riser'||comp==='impact'){const n=len;const o0=atbCapture(()=>{if(comp==='impact')AIT.add_fx_hit({kind:'impact',start_bar:bar,bars:1});else AIT.add_fx_hit({kind:comp==='reverse'?'reverse':'riser',start_bar:Math.max(1,bar-Math.max(1,n)),bars:Math.max(1,n)})});atbRevert(o0);return{ops:o0,what:comp==='reverse'?'reverse tail':comp==='riser'?'riser':'impact'}}
+ if(comp==='sweep'){const T=atbMusic(),down=style===1,L=Math.max(1,len)*4;let n=0;for(const t of T)for(const c of atbClipsAt(t,X-L,X)){const a=Math.max(0,X-L-c.start),b=Math.min(c.len,X-c.start);if(b-a<.5)continue;n++;
+   const mid=down?[{b:b-.02,v:.12}]:[{b:a+.02,v:.1},{b:b-.02,v:.92}];ops.push(atbEnvOp(c,'cut',a,b,mid));if(!down){/* back to the clip's own value on the downbeat */}}
+  return{ops,what:'filter sweep '+(down?'closing':'opening')+' over '+len+' bar'+(len>1?'s':''),skip:n?null:'no clips under the sweep'}}
+ if(comp==='tape'){const ts=atbClamp(o.tape||[1.5,1,2][style],.5,4);let n=0;for(const t of S.tracks){if(t.kind==='return'||t.kind==='group'||atbRole(t)==='fx')continue;for(const c of atbClipsAt(t,X-ts,X)){const a=Math.max(0,X-ts-c.start),b=Math.min(c.len,X-c.start);if(b-a<.25)continue;n++;
+    ops.push(atbEnvOp(c,'vol',a,b,[{b:a+(b-a)*.35,v:atbEnvAt(c,'vol',a)*.8},{b:b-.03,v:0}]));ops.push(atbEnvOp(c,'cut',a,b,[{b:b-.03,v:.1}]))}}
+  return{ops,what:'tape-stop style fade ('+ts+' beat'+(ts>1?'s':'')+')',skip:n?null:'nothing playing there'}}
+ if(comp==='gap'){const g=atbClamp(o.gap||[1,.5,2][style],.25,4);let n=0;for(const t of S.tracks){if(t.kind==='return'||t.kind==='group'||atbRole(t)==='fx')continue;for(const c of atbClipsAt(t,X-g,X)){const a=Math.max(0,X-g-c.start),b=Math.min(c.len,X-c.start);if(b-a<.1)continue;n++;
+    ops.push(atbEnvOp(c,'vol',a,b,[{b:Math.min(b,a+.02),v:0},{b:Math.max(a,b-.02),v:0}]))}}
+  return{ops,what:'silence gap ('+g+' beat'+(g!==1?'s':'')+')',skip:n?null:'nothing playing there'}}
+ return{ops:[],skip:'unknown part'}}
+const ATB_TRV=[['fill','crash','reverse'],['sweep','gap'],['tape','impact']];
+const ATB_TRN=['Fill, crash and reverse tail','Filter sweep and silence gap','Tape stop and impact'];
+function atbTransitions(o){o=o||{};const bar=Math.max(2,+o.bar||atbDefaultBar()),X=AIB(bar),named=(o.parts||[]).filter(x=>ATB_TR.some(t=>t[0]===x));
+ const combos=named.length?[0,1,2].map(i=>named):ATB_TRV,wantN=named.length?(o.variants||3):3,vars=[],skips=new Set();
+ for(let i=0;i<Math.min(3,wantN);i++){const parts=combos[i],ops=[],what=[];for(const p of parts){const r=atbTrPart(p,X,named.length?i:Math.min(2,i),o);if(r.skip&&!r.ops.length){skips.add(r.skip);continue}ops.push(...r.ops);if(r.what)what.push(r.what)}
+  if(!ops.length)continue;vars.push({n:named.length?(i===0?'As asked':['Variant B','Variant C'][i-1]):ATB_TRN[i],note:what.join(', '),ops})}
+ if(!vars.length)throw new Error('Nothing to do at bar '+bar+(skips.size?': '+[...skips].join(', '):'')+'. Put a drum clip or other clips before it first.');
+ aiPush();const C=atbFinish('atr','Transition into bar '+bar,vars);
+ apxDid('Built '+vars.length+' transitions into bar '+bar,'A transition marks a section change: energy drops or rises in the last one or two bars, then the new section lands at full level on the downbeat. Hearing three versions at the same level is how you choose by ear, not by habit.');
+ aiDone();return atbSummary(C,'Everything is back at full level on the downbeat of bar '+bar+'.'+(skips.size?' Skipped: '+[...skips].join(', ')+'.':'')+(vars.some(v=>/tape/.test(v.note||''))?' (The tape stop is a fade plus a closing filter: clips have no pitch bend.)':'')+apxTeachTail())}
+/* ======================= 2. BASS LOCKED TO THE KICK ======================= */
+function atbKickHits(a,b){const out=new Set(),tr=S.tracks.filter(t=>t.kind==='inst'||t.kind==='audio');for(const t of tr){const r=atbRole(t);if(r!=='kick'&&!(t.inst&&t.inst.preset==='drums'))continue;const kp=r==='kick'?null:(typeof apxPad==='function'?apxPad(t,'k'):36);
+  for(const c of t.clips){if(!c.notes||c.mute)continue;const k=c.len>0?c.len:0;const rep=c.start+k;for(const n of c.notes){if(kp!=null&&n.p!==kp)continue;if(n.s<(c.off||0)-1e-6||n.s>=(c.off||0)+c.len-1e-6)continue;const x=c.start+n.s-(c.off||0);if(x>=a-1e-6&&x<b-1e-6)out.add(+x.toFixed(3))}}}
+ return[...out].sort((x,y)=>x-y)}
+function atbKey(){try{if(typeof ACM==='object'&&ACM.key)return{root:ACM.key.root|0,minor:!!ACM.key.minor}}catch(e){}try{const k=gnxKey();return{root:k.root|0,minor:!!k.minor}}catch(e){return{root:9,minor:true}}}
+function atbRootAt(x,K){const ch=Array.isArray(S.chords)?S.chords.find(c=>x>=c.b-1e-6&&x<c.b+c.l-1e-6):null;return ch&&ch.r!=null?((ch.r%12)+12)%12:K.root}
+const atbBassPitch=pc=>{let p=24+pc;while(p<28)p+=12;while(p>39)p-=12;return p};
+function atbBassTrack(o){let t=o.track_id!=null&&typeof aiTrack==='function'?aiTrack(o.track_id):null;if(t)return{t};const sel=S.tracks.find(x=>x.id===selT);if(sel&&['bass','sub'].includes(atbRole(sel)))return{t:sel};
+ t=S.tracks.find(x=>x.kind==='inst'&&['bass','sub'].includes(atbRole(x)));if(t)return{t};t=mkTrack('inst',PRESETS.bass?'bass':'keys','Bass');S.tracks.push(t);return{t,made:true}}
+function atbBassLine(kind,hits,a,b,K,rnd){const out=[],K4=[],bars=Math.round((b-a)/4);
+ const kicksIn=(x0,x1)=>hits.filter(h=>h>=x0-1e-6&&h<x1-1e-6);
+ for(let i=0;i<bars;i++){const x0=a+i*4,x1=x0+4,ks=kicksIn(x0,x1),root=atbRootAt(x0,K),p=atbBassPitch(root);
+  if(!ks.length){out.push({p,s:x0,l:3.5});continue}
+  const edges=ks.concat([x1]);
+  if(kind==='gap'){/* the bass plays in the gap after each kick, not on it */
+   for(let j=0;j<ks.length;j++){const g=edges[j+1]-ks[j];if(g<.75)continue;const s=ks[j]+Math.min(.5,Math.round(g*.5*4)/4),l=Math.min(g-(s-ks[j])-.05,1);if(l>=.1)out.push({p:(i+j)%4===3?p+12:p,s,l})}}
+  else if(kind==='hit'){/* tight: root on every kick, short, so kick and bass start together */
+   for(let j=0;j<ks.length;j++){const g=edges[j+1]-ks[j];out.push({p,s:ks[j],l:Math.max(.1,Math.min(g*.6,.75))})}}
+  else{/* push: a note a 16th before each kick, and the fifth leading into the last one */
+   for(let j=0;j<ks.length;j++){const s=ks[j]-.25;if(s<x0-1e-6)continue;if(ks.some(k=>Math.abs(k-s)<.01))continue;const last=j===ks.length-1;out.push({p:last&&j>0?p+7:p,s,l:.2})}
+   const g0=edges[1]-ks[0];if(g0>=1)out.push({p,s:ks[0]+.5,l:Math.min(g0-.6,.75)})}}
+ return out}
+const ATB_BL=[['gap','Between the kicks','Bass sits in the gaps; the kick keeps the low end on each hit.'],['hit','On the kick, tight','Root starts with every kick and stays short.'],['push','Pushing into the kick','Notes land a 16th before each kick.']];
+function atbBass(o){o=o||{};const a0=S.loopRange&&S.loopRange.b>S.loopRange.a?S.loopRange.a:0;let bars=Math.max(1,Math.min(32,+o.bars||(S.loopRange?Math.round((S.loopRange.b-S.loopRange.a)/4):8)));const sb=o.start_bar?AIB(o.start_bar):a0,a=sb,b=a+bars*4;
+ const hits=atbKickHits(a,b);if(hits.length<2)throw new Error('I need a kick pattern to lock to: no kick hits found in bars '+Math.round(AIBAR(a))+'-'+Math.round(AIBAR(b)-1)+'. Write drums first (“write house drums”), or select the loop.');
+ const K=atbKey(),{t,made}=atbBassTrack(o);aiPush();const rnd=apxRnd?apxRnd(7):Math.random;let kinds=ATB_BL.filter(x=>!o.kinds||!o.kinds.length||o.kinds.includes(x[0]));if(!kinds.length)kinds=ATB_BL;
+ const vars=[];let refW=0;const mk=[];for(const[k,n,why]of kinds){const raw=atbBassLine(k,hits,a,b,K,rnd);mk.push({k,n,why,raw})}
+ /* level match: the same total (length x velocity) in every variant */
+ const tot=m=>m.raw.reduce((s,x)=>s+x.l,0),ref=mk[0]?Math.max(2,tot(mk[0])):1;
+ for(const m of mk){const w=tot(m)||1,v=atbClamp(.82*ref/w,.45,1);
+  const c=mkClip({start:a,len:bars*4,name:'Bass lock '+atbLetter(vars.length),notes:m.raw.map(x=>({id:rid(),p:x.p,s:+(x.s-a).toFixed(4),l:+x.l.toFixed(4),v:+v.toFixed(3)}))});
+  const ops=[];if(made&&!vars.length)ops.push(ATBO.track(t));
+  ops.push(ATBO.clip(t,c));
+  const over=t.clips.filter(x=>x!==c&&x.start<b-1e-6&&x.start+x.len>a+1e-6&&x.notes);if(over.length)ops.push(...over.map(x=>ATBO.prop(x,'mute',true)));
+  vars.push({n:m.n,note:m.why,ops})}
+ if(made){/* the new track exists from the start so every variant can add its clip */vars.forEach((v,i)=>{if(i)v.ops.unshift(ATBO.track(t))})}
+ const C=atbFinish('abl','Bass locked to the kick',vars);
+ try{selT=t.id}catch(e){}
+ apxDid('Wrote a bass line locked to the kick on '+t.name,'Kick and bass fight for the same low frequencies, so the bass is placed against the kick pattern: in its gaps, together with it, or leading into it. The roots follow '+(Array.isArray(S.chords)&&S.chords.length?'the chord track':'the key')+'.');
+ aiDone();return atbSummary(C,'Kick hits found: '+hits.length+' in '+bars+' bars; roots from '+(Array.isArray(S.chords)&&S.chords.length?'the chord track':'the key ('+(['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][K.root])+(K.minor?' minor':' major')+')')+(made?'; new Bass track':'; on '+t.name+', its clips under it are muted while a variant is on')+'. If the lows still clash, say “sidechain the bass to the kick”.'+apxTeachTail())}
+/* ======================= 3. VARIATION MAKER ======================= */
+function atbSourceClip(){const hit=(t,c)=>c&&c.notes&&c.notes.length?{t,c}:null;try{const P=typeof acmPrClip==='function'?acmPrClip():null;if(P&&P.c&&P.c.notes&&P.c.notes.length)return{t:P.t,c:P.c}}catch(e){}
+ for(const t of S.tracks){const c=t.clips.find(x=>x.id===selC);if(c){const h=hit(t,c);if(h)return h}}
+ const t=S.tracks.find(x=>x.id===selT);if(t&&t.clips){const L=S.loopRange,cs=t.clips.filter(c=>c.notes&&c.notes.length&&(!L||(c.start<L.b&&c.start+c.len>L.a)));if(cs.length)return{t,c:cs[0]}}return null}
+function atbMeanV(ns){return ns.length?ns.reduce((s,n)=>s+(n.v==null?.8:n.v),0)/ns.length:.8}
+const atbRid=()=>typeof rid==='function'?rid():Math.random().toString(36).slice(2,8);
+function atbGroups(ns){const g=[];for(const n of ns){const l=g[g.length-1];if(l&&Math.abs(l[0].s-n.s)<.03)l.push(n);else g.push([n])}return g}
+function atbVar(kind,c,rnd){const src=c.notes.slice().sort((a,b)=>a.s-b.s||a.p-b.p).map(n=>({...n})),out=[];
+ if(kind==='rhythm'){/* off-beat 8ths push early, some on-beat notes lag, bar downbeats stay */
+  for(const n of src){const f=((n.s%1)+1)%1,bar=n.s%4;let s=n.s;if(Math.abs(bar)<.02||Math.abs(bar-4)<.02){}else if(Math.abs(f-.5)<.02)s-=.25;else if(f<.02&&rnd()<.4)s+=.25;out.push({...n,id:atbRid(),s:+Math.max(0,s).toFixed(4)})}
+  return out}
+ if(kind==='invert'){const G=atbGroups(src);if(G.some(g=>g.length>=3)){let bi=0;for(const g of G){const bar=Math.floor(g[0].s/4);if(g.length>=3){const k=1+((bar)%2),srt=g.slice().sort((a,b)=>a.p-b.p);srt.forEach((n,i)=>out.push({...n,id:atbRid(),p:i<k?n.p+12:n.p}))}else g.forEach(n=>out.push({...n,id:atbRid()}))}return out}
+  /* a line: mirror the contour around its middle, snapped to the notes it already uses */
+  const pcs=[...new Set(src.map(n=>((n.p%12)+12)%12))],mid=(Math.max(...src.map(n=>n.p))+Math.min(...src.map(n=>n.p)))/2;
+  for(const n of src){let p=Math.round(2*mid-n.p),best=p,d=99;for(let q=p-6;q<=p+6;q++){if(!pcs.includes(((q%12)+12)%12))continue;const e=Math.abs(q-p);if(e<d){d=e;best=q}}out.push({...n,id:atbRid(),p:atbClamp(best,12,108)})}return out}
+ /* octave and fewer: second half of each bar an octave up, the quietest off-beat notes dropped */
+ const drop=new Set();const cand=src.filter(n=>Math.abs(n.s%1)>.02&&(n.v==null?.8:n.v)<=Math.max(...src.map(x=>x.v||.8))*.95).sort((a,b)=>(a.v||.8)-(b.v||.8));for(let i=0;i<Math.floor(src.length*.25)&&i<cand.length;i++)drop.add(cand[i]);
+ for(const n of src){if(drop.has(n))continue;const bp=n.s%4,up=bp>=2&&n.p+12<=96;out.push({...n,id:atbRid(),p:up?n.p+12:n.p})}return out}
+const ATB_VM=[['rhythm','Rhythm shift','Off-beats push early, a few beats lag; same notes.'],['invert','Inversion','Chords turn over; a line is mirrored inside its own notes.'],['octave','Octave and fewer notes','Second half of each bar up an octave, a quarter of the quiet off-beat notes removed.']];
+function atbVariation(o){o=o||{};const src=o.src||atbSourceClip();if(!src)throw new Error('Select a MIDI clip (or open it in the piano roll) and I will make a B version of it.');const{t,c}=src;if(!c.notes||!c.notes.length)throw new Error('That clip has no notes. Variations work on MIDI clips.');
+ const kinds=ATB_VM.filter(x=>!o.kinds||!o.kinds.length||o.kinds.includes(x[0]));const rnd=apxRnd(((o.seed|0)||1)*131+Math.round(c.len)),mv=atbMeanV(c.notes);
+ /* where B goes: right after the clip on its track when free, else on a new track below */
+ const start=+(c.start+c.len).toFixed(4),busy=t.clips.some(x=>x!==c&&x.start<start+c.len-1e-6&&x.start+x.len>start+1e-6);let t2=t,made=false;
+ if(busy){t2=mkTrack('inst',t.inst&&t.inst.preset||'keys',t.name+' B');if(t.inst)t2.inst=atbClone(t.inst);made=true}
+ aiPush();const vars=[];
+ for(const[k,n,why]of kinds){let ns=atbVar(k,c,rnd);const m=atbMeanV(ns);if(m>0)ns=ns.map(x=>({...x,v:+atbClamp((x.v==null?.8:x.v)*mv/m,.05,1).toFixed(3)}));
+  const nc=mkClip({start,len:c.len,name:(c.name||t.name)+' B ('+k+')',notes:ns});const ops=[];if(made)ops.push(ATBO.track(t2));ops.push(ATBO.clip(t2,nc));vars.push({n,note:why+' '+ns.length+' of '+c.notes.length+' notes.',ops})}
+ const C=atbFinish('avm','B version of '+(c.name||t.name),vars);
+ apxDid('Made a B version of '+(c.name||t.name),'A loop that repeats unchanged for 16 bars stops being heard after about 4. A B version keeps the same notes and the same feel, so it still belongs, but moves the rhythm, the voicing or the octave.');
+ aiDone();return atbSummary(C,'B goes at bar '+Math.round(AIBAR(start))+', right after the original'+(made?' (on a new track, the place was taken)':'')+'. The average velocity is kept the same.'+apxTeachTail())}
+/* ======================= 4. SHARED SPACES ======================= */
+const ATB_REVFX=/reverb|hall|conv|room|plate|space|verb/;
+function atbSpaceRet(tag,type,name,make){let r=S.tracks.find(t=>t.kind==='return'&&t.atb===tag);if(r)return{r,made:false};const pu=pushUndo,to=typeof toast==='function'?toast:null;pushUndo=()=>{};if(to)toast=()=>{};try{r=retNew(type)}finally{pushUndo=pu;if(to)toast=to}
+ r.name=name;r.atb=tag;if(r.fx[0]){r.fx[0].p.mix=100;if(make)make(r.fx[0].p)}return{r,made:true}}
+/* the send each role gets: [room, hall, echo] (fraction of the track's level); kick and bass stay dry */
+const ATB_SEND={kick:[0,0,0],sub:[0,0,0],bass:[0,0,0],snare:[.22,.1,0],drums:[.12,.05,0],hats:[.08,0,0],perc:[.14,.06,.06],vocal:[.08,.22,.2],lead:[.08,.18,.18],pluck:[.1,.16,.12],pad:[.05,.26,.04],chords:[.08,.22,.08],keys:[.1,.2,.1],synth:[.08,.18,.1],fx:[0,.28,.12],audio:[.1,.16,.08],other:[.08,.14,.08]};
+/* variants: decay in beats [room, hall], pre-delay as a note fraction of a beat, echo as a note value in beats */
+const ATB_SP=[{n:'Tight and clean',room:.75,hall:4,pre:[1/16,1/8],echo:1,fb:30},{n:'Roomy',room:1.5,hall:6,pre:[1/16,1/8],echo:.75,fb:38},{n:'Big and slow',room:2,hall:10,pre:[1/8,1/4],echo:1.5,fb:42}];
+function atbSpaces(o){o=o||{};const bs=atbBeatS(),want=o.two?2:3,tracks=S.tracks.filter(t=>t.kind!=='return'&&t.kind!=='group');if(!tracks.length)throw new Error('There are no tracks to send anywhere yet.');aiPush();
+ const room=atbSpaceRet('room','reverb','Room',p=>Object.assign(p,{decay:.6,predelay:15,damp:7000,lowcut:200})),hall=want>2||o.two?atbSpaceRet('hall','reverb','Hall',p=>Object.assign(p,{decay:3,predelay:30,damp:5500,lowcut:300})):null,echo=atbSpaceRet('echo','delay','Echo',p=>Object.assign(p,{time:bs*.75,feedback:35,lowcut:350,highcut:5500}));
+ const rets=[{r:room.r,i:0,f:room.r.fx[0]},...(hall?[{r:hall.r,i:1,f:hall.r.fx[0]}]:[]),{r:echo.r,i:2,f:echo.r.fx[0]}].filter(x=>x.f);
+ if(!room.made&&!echo.made&&(!hall||!hall.made)){}
+ const per=tracks.filter(t=>ATB_REVFX.test(t.fx.map(f=>f.type).join(' '))),replace=!!o.replace&&per.length,ref=ATB_SP[0];
+ const sc=(i,V)=>{const dRef=i===0?ref.room:ref.hall,d=i===0?V.room:V.hall;return atbClamp(Math.sqrt(dRef/d),.55,1.3)};
+ const vars=ATB_SP.map((V,vi)=>{const ops=[],lines=[];
+  for(const x of rets){const p=x.f.p;if(x.i===0){ops.push(ATBO.prop(p,'decay',+atbClamp(V.room*bs,.3,8).toFixed(3)));ops.push(ATBO.prop(p,'predelay',+atbClamp(V.pre[0]*bs*1000,0,200).toFixed(1)))}
+   else if(x.i===1){ops.push(ATBO.prop(p,'decay',+atbClamp(V.hall*bs,.3,8).toFixed(3)));ops.push(ATBO.prop(p,'predelay',+atbClamp(V.pre[1]*bs*1000,0,200).toFixed(1)))}
+   else{ops.push(ATBO.prop(p,'time',+atbClamp(V.echo*bs,.02,2).toFixed(3)));ops.push(ATBO.prop(p,'feedback',V.fb))}}
+  for(const t of tracks){const S0=ATB_SEND[atbRole(t)]||ATB_SEND.other;t.sends=t.sends||{};for(const x of rets){const base=S0[x.i]||0,lv=x.i===2?base:+atbClamp(base*sc(x.i,V),0,1).toFixed(3);if(typeof mxSendOk==='function'&&!mxSendOk(t,x.r.id))continue;ops.push(ATBO.prop(t.sends,x.r.id,lv))}}
+  if(replace)for(const t of per)for(const f of t.fx)if(ATB_REVFX.test(f.type))ops.push(ATBO.prop(f,'on',false));
+  return{n:V.n,note:'room '+(V.room)+' beat'+(V.room>1?'s':'')+', hall '+(V.hall/4)+' bar'+(V.hall>4?'s':'')+', echo '+(V.echo===.75?'dotted 8th':V.echo===1?'quarter':'dotted quarter'),ops}});
+ const C=atbFinish('asp','Shared spaces',vars);
+ apxDid('Set up shared spaces: Room'+(hall?', Hall':'')+' and Echo','One reverb on a return for the whole mix is one place for the sound to be, so the parts sit together and the mix stays clear. Tails timed to the tempo end before the next hit, and a short pre-delay keeps the dry sound in front.');
+ aiDone();const ms=n=>Math.round(n*bs*1000);
+ return atbSummary(C,'Returns: Room'+(room.made?' (new)':'')+(hall?', Hall'+(hall.made?' (new)':''):'')+', Echo'+(echo.made?' (new)':'')+' at '+S.bpm+' BPM (1 beat = '+ms(1)+' ms). Kick and bass stay dry. Sends are level-matched by decay.'+(per.length?(replace?' '+per.length+' per-track reverb'+(per.length>1?'s are':' is')+' bypassed while a variant is on.':' '+per.length+' track'+(per.length>1?'s have':' has')+' their own reverb: say “replace the reverbs on every track” and I bypass them.'):'')+apxTeachTail())}
+/* ======================= rules ======================= */
+const ATB_EXPLAIN={atr:'A transition tells the listener a new section is coming: take energy away (a gap, a closing filter) or add it (fill, riser, reverse tail) in the last one or two bars, then land everything at full level on the downbeat. Say, for example, “add a transition into bar 17” or “tape stop and a fill at bar 33”.',
+ abl:'A bass locked to the kick plays against its pattern so the two never fight for the same low frequencies: in the gaps after each kick, together with it (short), or leading into it. Say “lock the bass to the kick”.',
+ avm:'A B version keeps the notes and feel but moves the rhythm, turns the chords over, or lifts a half-bar an octave with fewer notes, so 16 bars do not repeat. Select the clip and say “make a B version”.',
+ asp:'Two or three shared returns (a short room, a hall, a tempo-timed echo) instead of a reverb on every track: the parts sit in one space, the mix stays clear and the CPU stays low. Say “set up shared spaces”.'};
+function atbSetFor(s,kind){const m=s.match(/\b(?:hear|play|show|take|keep|use|variant|version)\s*([a-d])\b/);const C=atbSet(ATB.last)||[...ATB.sets].reverse().find(c=>!kind||c.kind===kind);return{C,i:m?m[1].charCodeAt(0)-97:null}}
+function atbRule(q){if(!ATB.on)return null;const s=atbLow(q).trim();if(!s)return null;
+ /* A/B in words: "hear B", "hear off", "take B" (keep), "undo the variants" */
+ if(ATB.sets.length){let m=s.match(/^(?:please )?(?:hear|play|audition|show me)\s+(?:variant |version )?([a-d])\b/);if(m){const C=atbSet(ATB.last)||ATB.sets[ATB.sets.length-1];return atbSwitch(C,m[1].charCodeAt(0)-97)}
+  if(/^(?:please )?(?:hear|play) (?:it )?(?:off|dry|without)\b/.test(s)){return atbSwitch(atbSet(ATB.last)||ATB.sets[ATB.sets.length-1],-1)}
+  m=s.match(/^(?:please )?(?:take|keep|i(?:'ll| will)? take|go with)\s+(?:variant |version )?([a-d])\b/);if(m){const C=atbSet(ATB.last)||ATB.sets[ATB.sets.length-1];return atbKeep(C,m[1].charCodeAt(0)-97)}
+  if(/^(?:remove|undo|discard|clear) (?:the |all )?(?:variants?|transitions?|variations?)\b/.test(s))return atbRemove(atbSet(ATB.last)||ATB.sets[ATB.sets.length-1])}
+ const FL=/\bfills?\b/.test(s)&&!/\bno fills?\b|without (?:a |any )?fills?|fills? off/.test(s)&&/\b(?:add|put|insert|place|need|want|give me)\b.*\bfills?\b|\bfills? (?:at|into|before)\b/.test(s)&&!/\b(?:beat|drums|write|trap|house|techno|dnb|hip.?hop)\b/.test(s),
+  T=FL||/\btransitions?\b|reverse (?:tail|cymbal)|tape.?stop|filter sweep|silence gap|\bimpact\b|section change|before the drop|into the drop|into bar \d+|\bturnaround/.test(s)&&!/\bsidechain|\bduck|\bglue\b/.test(s),
+  B=/\b(lock|locked|tie|tied|glue)\b.*\bbass\b.*\bkick\b|\bbass\b.*\b(locked|lock|follow\w*|against|around|with|to|fit\w*|groove\w*)\b.*\bkick\b|\bkick\b.*\bbass ?line\b|\bbass ?line\b.*\bkick\b|\bbass\b.*\bkick pattern|lock the bass/.test(s)&&!/\bsidechain|\bduck|\bpump/.test(s),
+  V=/\b(b version|b-version|b section|variation|variations|vary|varied|a variant|so (?:the )?\d+ bars? (?:do ?n[o']?t|don'?t) repeat|not repeat|stop repeating|alternate (?:version|take)|second version)\b/.test(s)&&!/\bsidechain|\bduck/.test(s),
+  P=/\b(?:how many|which|what) (?:reverbs?|delays?|spaces?)\b|\bshared (?:spaces?|reverbs?|rooms?)|\breverb (?:design|bus|returns?)|\b(?:two|2|three|3) (?:shared )?(?:reverbs?|spaces)\b|\breverb and delay design|\bspaces?\b.*\b(?:tempo|timed|return)|(?:one|a) reverb (?:for|on) (?:everything|all|the mix)|instead of (?:a )?reverb on every|replace the reverbs?|reverbs? (?:on|for) every track|set up (?:the )?(?:reverbs?|reverb and delay)/.test(s);
+ if(!(T||B||V||P))return null;const kind=P?'asp':B?'abl':V?'avm':'atr';
+ if(atbIsQuestion(s))return ATB_EXPLAIN[kind];
+ try{
+  if(P)return atbSpaces({two:/\b(two|2)\b/.test(s)&&!/\b(three|3)\b/.test(s),replace:/\b(replace|instead of|remove|clean up|consolidate|bypass|every track|each track)\b/.test(s)});
+  if(B){const kinds=ATB_BL.filter(x=>new RegExp('\\b('+({gap:'gap|between|offbeat|off-beat',hit:'on the kick|with the kick|tight|unison',push:'push|anticipat|leading|into the kick'})[x[0]]+')').test(s)).map(x=>x[0]);return atbBass({kinds,bars:(s.match(/(\d+)\s*bars?/)||[])[1],start_bar:(s.match(/\bfrom bar\s*(\d+)/)||[])[1]})}
+  if(V){const kinds=ATB_VM.filter(x=>({rhythm:/shift|rhythm|syncop/,invert:/invert|inversion|voicing/,octave:/octave|fewer|thinner|sparser|less notes/})[x[0]].test(s)).map(x=>x[0]);return atbVariation({kinds,seed:/another|again|different/.test(s)?2:1})}
+  const parts=atbTrComps(s);return atbTransitions({bar:atbBarIn(s,null),parts,len:/\b(2|two)\s*bars?\b/.test(s)?2:1,gap:/\bhalf a beat\b/.test(s)?.5:null,tape:/\btape/.test(s)?atbBeatsIn(s.replace(/.*tape.?stop\s*/,''),null):null})
+ }catch(e){return'I could not do that: '+(e&&e.message||e)}}
+/* ---------- tools ---------- */
+const atbToolRes=r=>r;
+function atbToolTr(o){o=o||{};return atbTransitions({bar:o.bar,parts:o.parts||[],len:o.bars_before||1,variants:o.variants,gap:o.gap_beats,tape:o.tape_beats})}
+function atbToolBass(o){o=o||{};return atbBass({track_id:o.track_id,bars:o.bars,start_bar:o.start_bar,kinds:o.kinds||[]})}
+function atbToolVar(o){o=o||{};let src=null;if(o.clip_id){for(const t of S.tracks){const c=t.clips.find(x=>x.id===o.clip_id);if(c){src={t,c};break}}if(!src)throw new Error('Unknown clip '+o.clip_id)}return atbVariation({src,kinds:o.kinds||[],seed:o.seed})}
+function atbToolSp(o){o=o||{};return atbSpaces({two:o.shared_spaces===2,replace:!!o.replace_track_reverbs})}
+function atbToolSet(o){o=o||{};const C=o.set?atbSet(o.set):(atbSet(ATB.last)||ATB.sets[ATB.sets.length-1]);if(!C&&ATB.sets.length===0)return'There are no variants to switch.';if(!C)throw new Error('Unknown set');
+ if(o.remove)return atbRemove(C);if(o.keep!=null&&o.keep!=='')return atbKeep(C,String(o.keep).toLowerCase().charCodeAt(0)-97);if(o.off)return atbSwitch(C,-1);if(o.pick!=null&&o.pick!=='')return atbSwitch(C,String(o.pick).toLowerCase().charCodeAt(0)-97);
+ return C.title+': '+C.vars.map((v,i)=>atbLetter(i)+' '+v.n+(i===C.cur?' (on)':'')).join(', ')}
+function atbSongExtra(){return ATB.sets.map(C=>({id:C.id,title:C.title,on:C.cur>=0?atbLetter(C.cur):'off',variants:C.vars.map((v,i)=>atbLetter(i)+' '+v.n)}))}
+/* ---------- chips under the chat ---------- */
+function atbChipsDirty(){try{const q=document.querySelector('#aip .aiq');if(q){q.dataset.ais='';if(typeof aisChips==='function')aisChips()}}catch(e){}}
+function atbChipRow(){const q=document.querySelector('#aip .aiq');if(!q)return;q.querySelectorAll('.atbB').forEach(b=>b.remove());const C=atbSet(ATB.last);if(!C||!ATB.sets.includes(C))return;
+ const mk=(t,a,on)=>{const b=document.createElement('button');b.type='button';b.className='atbB'+(on?' on':'');b.dataset.atb=a;b.textContent=t;return b},L=[];
+ C.vars.forEach((v,i)=>L.push(mk(atbLetter(i)+' '+v.n,'p'+i,C.cur===i)));L.push(mk('Off','p-1',C.cur<0));if(C.cur>=0&&C.vars.length>1)L.push(mk('Keep '+atbLetter(C.cur),'k'+C.cur));L.reverse().forEach(b=>q.prepend(b))}
+if(ATB.on){
+ if(!document.getElementById('atbCss')){const st=document.createElement('style');st.id='atbCss';st.textContent='#aip .aiq .atbB{border-color:rgba(124,200,255,.45)}#aip .aiq .atbB.on{background:rgba(124,200,255,.2);border-color:#7cc8ff;color:#fff}';document.head.appendChild(st)}
+ document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#aip .atbB');if(!b)return;e.preventDefault();e.stopPropagation();const C=atbSet(ATB.last);if(!C)return;const a=b.dataset.atb;let r;
+  try{r=a[0]==='k'?atbKeep(C,+a.slice(1)):atbSwitch(C,+a.slice(1))}catch(err){r=String(err&&err.message||err)}try{AI.msgs.push({r:'a',t:r,acts:[]});aiRender()}catch(err){}},true);
+ if(typeof aisChips==='function'){const _c=aisChips;aisChips=function(){const r=_c.apply(this,arguments);try{atbChipRow()}catch(e){}return r}}
+ /* undo and redo rebuild the song from a snapshot: the variants hold the old objects, so they are dropped */
+ {const _u=undo,_r=redo,drop=()=>{if(ATB.sets.length){ATB.sets.length=0;atbChipsDirty()}};undo=function(){if(UNDO.length)drop();return _u.apply(this,arguments)};redo=function(){if(REDO.length)drop();return _r.apply(this,arguments)}}
+ if(typeof AIT==='object'&&typeof AIT.get_song==='function'){const _g=AIT.get_song;AIT.get_song=function(){const r=_g.apply(this,arguments);try{const o=typeof r==='string'?JSON.parse(r):r;if(ATB.sets.length)Object.assign(o,{variant_sets:atbSongExtra()});return typeof r==='string'?JSON.stringify(o):o}catch(e){return r}}}
+ if(typeof AIS==='object'&&AIS&&AIS.add){
+  const tidy=(id,fn)=>{fn()};
+  AIS.add({id:'atr',title:'Transitions',chips:ctx=>ctx==='pr'?[]:['Transition into bar 17','Tape stop and fill'],match:s=>/transition|\bfill\b|tape.?stop|filter sweep|reverse tail|silence gap/i.test(s),run:atbRule,
+   sys:()=>'Transitions kit: the transitions tool builds up to three variants (A/B/C) of fills, crash, reverse tail, riser, impact, filter sweep, tape-stop style fade and silence gap into a chosen bar (parts = any of fill, crash, reverse, riser, sweep, tape, gap, impact; none = three ready-made combinations). Everything is back at full level on the downbeat. Use variant_sets to switch (pick A-C, off, keep, remove). Questions are answered in words; never edit on a question.',
+   tools:[{name:'transitions',description:'Build transition variants into a bar: bar (the downbeat the new section starts on), parts (fill, crash, reverse, riser, sweep, tape, gap, impact; omit for three combinations), bars_before (length of the sweep, riser or fill, default 1), gap_beats, tape_beats, variants (1-3). Variant A is on; switch with variant_sets.',inputSchema:{type:'object',properties:{bar:{type:'number'},parts:{type:'array',items:{type:'string'}},bars_before:{type:'number'},gap_beats:{type:'number'},tape_beats:{type:'number'},variants:{type:'number'}},required:['bar']},run:atbToolTr}]});
+  AIS.add({id:'abl',title:'Bass locked to the kick',chips:ctx=>ctx==='pr'?[]:['Lock the bass to the kick'],match:s=>/\bbass\b.*\bkick\b|\bkick\b.*\bbass\b/i.test(s),run:atbRule,
+   sys:()=>'Bass lock: the bass_lock tool reads the kick pattern (kick track or the kick pad of a drum kit) and writes a bass line against it with roots from the chord track, else the key. Three variants: between the kicks, on the kick (short), pushing into the kick; velocities matched by note length. It needs drums first. For ducking use the sidechain tool.',
+   tools:[{name:'bass_lock',description:'Write a bass line locked to the kick pattern as variants A-C: track_id (default the selected or first bass track, a new Bass track is made if none), start_bar, bars (default the loop or 8), kinds (gap, hit, push; default all three).',inputSchema:{type:'object',properties:{track_id:{type:'string'},start_bar:{type:'number'},bars:{type:'number'},kinds:{type:'array',items:{type:'string'}}}},run:atbToolBass}]});
+  AIS.add({id:'avm',title:'Variation maker',chips:ctx=>ctx==='pr'?['Make a B version']:['Make a B version of this loop'],match:s=>/b.?version|variation|vary|not repeat|stop repeating|second version/i.test(s),run:atbRule,
+   sys:()=>'Variation maker: the variation tool makes a B version of a MIDI clip (clip_id, default the open or selected clip) as a new clip right after it, as variants A-C: rhythm shift, inversion (chords turned over, a line mirrored), octave and fewer notes. Same average velocity.',
+   tools:[{name:'variation',description:'Make B versions of a MIDI clip: clip_id (default the open or selected clip), kinds (rhythm, invert, octave; default all three), seed.',inputSchema:{type:'object',properties:{clip_id:{type:'string'},kinds:{type:'array',items:{type:'string'}},seed:{type:'number'}}},run:atbToolVar}]});
+  AIS.add({id:'asp',title:'Shared spaces',chips:ctx=>ctx==='pr'?[]:['Set up shared spaces'],match:s=>/shared (?:space|reverb|room)|reverb and delay|reverb design|instead of (?:a )?reverb|replace the reverb|spaces/i.test(s),run:atbRule,
+   sys:()=>'Spaces: the spaces tool makes two or three shared returns (Room, Hall, Echo) timed to the tempo (decay in beats, pre-delay as a note value, echo as a note value), sends by role (kick and bass stay dry), three level-matched variants (tight, roomy, big and slow); replace_track_reverbs bypasses reverbs that sit on single tracks while a variant is on.',
+   tools:[{name:'spaces',description:'Set up shared spaces: shared_spaces 2 (room + echo) or 3 (room, hall, echo; default), replace_track_reverbs true to bypass the per-track reverbs. Variants A-C are level-matched; A is on.',inputSchema:{type:'object',properties:{shared_spaces:{type:'number'},replace_track_reverbs:{type:'boolean'}}},run:atbToolSp}]});
+  AIS.add({id:'atbset',title:'Variant sets',chips:()=>[],match:s=>/^(?:hear|take|keep|play)\b/i.test(s),run:s=>ATB.sets.length?atbRule(s):null,sys:()=>'',
+   tools:[{name:'variant_sets',description:'Work the newest transition, bass, variation or spaces variant set: pick (A-D) to hear it, off true for none, keep (letter) to keep one and drop the rest, remove true to take the set out. No arguments lists the variants.',inputSchema:{type:'object',properties:{set:{type:'string'},pick:{type:'string'},off:{type:'boolean'},keep:{type:'string'},remove:{type:'boolean'}}},run:atbToolSet}]});
+  /* ahead of the mixing rules, behind the sidechain skill (which moves itself to the front) */
+  const mine=['atbset','asp','avm','abl','atr'].map(id=>AIS.list.find(x=>x.id===id)).filter(Boolean);AIS.list=AIS.list.filter(x=>!mine.includes(x));const at=AIS.list.findIndex(x=>x.id==='asg')+1;AIS.list.splice(at,0,...mine)}}
+Object.assign(ATB_HOOKS,{rule:atbRule,transitions:atbTransitions,bass:atbBass,variation:atbVariation,spaces:atbSpaces,switch:atbSwitch,keep:atbKeep,remove:atbRemove,sets:()=>ATB.sets,kickHits:atbKickHits,isQuestion:atbIsQuestion});
+/* ===== end task ATB ===== */
 /* ===== task AXC (Ilja, 14 Dec 2026: the assistant as a console for people who know what they are doing; design "1 Console") =====
    Ilja: "tell me what the song needs ... a more professional explanation ... you can use technical language", "a better way to show the
    suggestions. They shouldn't be transparent ... you cannot scroll sideways if you don't have a trackpad", "for professional musicians".
@@ -71760,17 +72235,19 @@ function axcByName(txt,T,out,max){const s=' '+String(txt||'').toLowerCase()+' ';
     if(new RegExp('[^a-z0-9]'+axcReEsc(n)+'[^a-z0-9]').test(s))out.push(t)}}
 function axcCtxList(){const T=(S.tracks||[]).filter(t=>t&&t.id!=null),by=id=>T.find(t=>t.id===id),C=[];for(const id of[...AXC.pin])if(!by(id))AXC.pin.delete(id);
   const add=(t,why)=>{if(!t)return;const o=C.find(x=>x.t===t);if(o){if(!o.w.includes(why))o.w.push(why)}else C.push({t,w:[why]})};
-  const ms=typeof TSEL!=='undefined'&&TSEL&&TSEL.size>1?T.filter(t=>TSEL.has(t.id)):[by(selT)].filter(Boolean);ms.forEach(t=>add(t,'sel'));
+  const mst=selT==='__m',ms=mst?[]:typeof TSEL!=='undefined'&&TSEL&&TSEL.size>1?T.filter(t=>TSEL.has(t.id)):[by(selT)].filter(Boolean);ms.forEach(t=>add(t,'sel'));
   for(const id of AXC.pin)add(by(id),'pin');
   let clip=null;try{const o=typeof acmPrClip==='function'?acmPrClip():(typeof PR==='object'&&PR.open&&typeof prClip==='function'?prClip():null);if(o&&o.t&&o.c)clip=o}catch(e){}
   const X=[];try{const m=[...(AI.msgs||[])].reverse().find(x=>x.r==='a'&&x.acts&&x.acts.length);if(m)axcByName(m.acts.join(' · '),T,X,3)}catch(e){}
   try{const R=typeof AMX_HOOKS==='object'&&AMX_HOOKS.last?AMX_HOOKS.last():null;if(R){for(const k of(R.masks||[]).slice(0,3))axcByName(k.an+' · '+k.bn,T,X,3);for(const f of R.findings||[])axcByName(f.txt,T,X,3)}}catch(e){}
   for(const t of X)add(t,X.indexOf(t)>=0&&(AI.msgs||[]).some(m=>m.r==='a'&&m.acts&&m.acts.length&&new RegExp(axcReEsc(String(t.name).toLowerCase())).test(m.acts.join(' ').toLowerCase()))?'edit':'mix');
-  return{C:C.slice(0,8),clip,bars:axcBars(S.loopRange)}}
-function axcCtxRow(force){const w=document.getElementById('aip');if(!w||!AXC.on)return;const h=w.querySelector(':scope>.aih');if(!h)return;let X=w.querySelector(':scope>.axcX');
+  return{mst,C:C.slice(0,8),clip,bars:axcBars(S.loopRange)}}
+function axcCtxRow(force){const w=document.getElementById('aip');if(!w||!AXC.on||w.hidden||!AI.open)return;const h=w.querySelector(':scope>.aih');if(!h)return;let X=w.querySelector(':scope>.axcX');
   if(!X){X=document.createElement('div');X.className='axcX';X.setAttribute('role','toolbar');X.setAttribute('aria-label','Context');h.after(X)}
   const L=axcCtxList(),tag={sel:'sel',pin:'',edit:'edit',mix:'mix'},tip={sel:'selected',pin:'pinned',edit:'touched by the last edit',mix:'named by the mix check'};
   let html='<button type="button" class="axcC axcCs'+(AXC.song?' on':'')+'" data-axcx="song" aria-expanded="'+AXC.song+'" title="Song status: tempo, tracks, master numbers from the last mix check">Song<em>'+axcEsc((+S.bpm||0).toFixed(S.bpm%1?1:0))+' BPM</em></button>';
+  if(L.mst){let mt='The master: the final output of the song.';try{const R=typeof AMX_HOOKS==='object'&&AMX_HOOKS.last?AMX_HOOKS.last():null,m=R&&(R.master||R.bus);if(m&&isFinite(m.lufs))mt+=' Last mix check: '+(+m.lufs).toFixed(1)+' LUFS, peak '+(+m.peak).toFixed(1)+' dBFS.'}catch(e){}
+    html+='<button type="button" class="axcC pin" data-axcx="mst" aria-pressed="true" title="'+axcEsc(mt)+' It is selected; press to go back to the previous track."><i style="background:#cfd3db"></i>Master<em>sel</em></button>'}
   for(const c of L.C){const p=AXC.pin.has(c.t.id),w0=c.w.find(x=>x!=='pin');html+='<button type="button" class="axcC'+(p?' pin':'')+'" data-axcx="t" data-id="'+axcEsc(String(c.t.id))+'" aria-pressed="'+p+'" title="'+axcEsc(c.t.name)+': '+c.w.map(x=>tip[x]).join(', ')+'. '+(p?'Pinned as context; press to unpin.':'Press to pin it as context (it also selects it).')+'"><i style="background:'+axcEsc(c.t.color||'#555')+'"></i>'+axcEsc(c.t.name)+(w0&&tag[w0]?'<em>'+tag[w0]+'</em>':'')+'</button>'}
   if(L.bars)html+='<button type="button" class="axcC'+(AXC.loopOn?' pin':'')+'" data-axcx="loop" aria-pressed="'+AXC.loopOn+'" title="Loop range. '+(AXC.loopOn?'In scope for the model; press to leave it out.':'Press to put it in scope.')+'">Bars '+L.bars[0]+'–'+L.bars[1]+'</button>';
   if(L.clip)html+='<button type="button" class="axcC" data-axcx="clip" data-id="'+axcEsc(String(L.clip.t.id))+'" title="Open in the piano roll: '+axcEsc(L.clip.c.name||L.clip.t.name)+'. Press to pin its track.">Clip<em>'+axcEsc(L.clip.c.name||L.clip.t.name)+'</em></button>';
@@ -71786,7 +72263,7 @@ function axcSongPop(on){const w=document.getElementById('aip');if(!w)return;let 
   if(!AXC.song){if(P)P.remove();return}if(!P){P=document.createElement('div');P.className='axcSp';P.setAttribute('role','dialog');P.setAttribute('aria-label','Song');w.appendChild(P)}
   const X=w.querySelector(':scope>.axcX');P.style.top=(X?X.offsetTop+X.offsetHeight+4:48)+'px';P.innerHTML=axcCard()}
 function axcDress(){const w=document.getElementById('aip');if(!w||!AXC.on)return;const ta=w.querySelector('textarea');if(ta){ta.placeholder='Ask, or type / for commands';ta.setAttribute('aria-label','Message axolotl; type / for commands, @ for tracks')}
-  if(w.dataset.axc)return;w.dataset.axc='1';
+  if(w.dataset.axcOn)return;w.dataset.axcOn='1';
   w.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-axc],[data-axct],[data-axcab],[data-axcte],[data-axcq],[data-axcg],[data-axcgx],[data-axcx]');
     if(AXC.song&&!(e.target.closest&&e.target.closest('.axcSp,[data-axcx="song"]')))axcSongPop(false);
     if(!t||!w.contains(t))return;e.preventDefault();e.stopPropagation();
@@ -71799,6 +72276,7 @@ function axcDress(){const w=document.getElementById('aip');if(!w||!AXC.on)return
     else if(d.axcte!=null){const b=q&&q.querySelector('button.aisT');if(b)b.click()}
     else if(d.axcq!=null){axcSongPop(false);axcSend(d.axcq)}
     else if(d.axcx==='song')axcSongPop(!AXC.song);
+    else if(d.axcx==='mst'){try{selMaster()}catch(e){}}
     else if(d.axcx==='t'||d.axcx==='clip')axcPin(d.id,d.axcx==='clip'?true:undefined);
     else if(d.axcx==='loop'){AXC.loopOn=!AXC.loopOn;axcCtxRow(true)}});
   /* capture: runs before the textarea's own Enter-to-send handler; only while something of ours is open */
@@ -71820,6 +72298,8 @@ if(typeof aisChips==='function'){const _c=aisChips;aisChips=function(){const r=_
 {const _r=aiRender;aiRender=function(){const r=_r.apply(this,arguments);try{axcDress();const ta=axcTa();if(AXC.dr&&ta&&!ta.value){AXC.dr=false;AXC.picks=[];AXC.sup=null}axcSync();axcWelcome();axcCtxRow()}catch(e){}return r}}
 /* the selection changes the cards: the existing selectTrack and hdrMark calls (no observers) */
 if(typeof selectTrack==='function'){const _f=selectTrack;selectTrack=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
+if(typeof selMaster==='function'){const _f=selMaster;selMaster=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
+if(typeof renderHeaders==='function'){const _f=renderHeaders;renderHeaders=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
 if(typeof hdrMark==='function'){const _f=hdrMark;hdrMark=function(){const r=_f.apply(this,arguments);try{if(AI.open)axcCtxRow()}catch(e){}return r}}
 /* persona: an engineer talking to an engineer */
 {const _s=AISYS;AISYS=function(){let t=_s.apply(this,arguments);if(!AXC.on)return t;

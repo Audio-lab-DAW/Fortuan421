@@ -97,6 +97,7 @@ CHECKS=(
   "nb_pv_check:out-pv"  # task VE3 (14 Dec, alengine 1.42, the value engine): values by handle through the parameter table: every kind reaches the sound, 'pv' = 'params' sample for sample; the table under two threads (alpvstress)
   "nb_graph_check:out-graph"  # task VE7 (14 Dec, alengine 1.45, the value engine): the modulation graph: 'pgraph' = 'auto' sample for sample, base + modulation, hold, macros, px, exports, two buffers
   "nb_pvreport_check:out-pvreport"  # task VE8 (14 Dec, alengine 1.46, the value engine): the engine reports the sounding values ("pv" on the meter line, 30/s, changed only, in time with render-ahead tracks); 200 modulated knobs under 3 KB
+  "gdb_check:out-gdb"  # task GDB (14 Dec): the Glue Compressor and the Drum Bus against the page's own processors run in node (same samples), plus their knobs act as named
 )
 n=0; ok=0; failed=(); retried=()
 RETRY_TIMING="nb_slf_check nb_pvreport_check nb_twobuf_check nb_live_check nb_meters_check nb_quasar_check as3_acen_check nb_record_check"   # (nb_record: a second play's take 6 ms off once under load, 3 of 3 alone, 6 Dec 14:00) (nb_quasar: inst_check's CPU and silent-tail timing, 6 Dec) timing checks on the null device: one more try each (nb_meters: its render-time comparison, 5 Dec)

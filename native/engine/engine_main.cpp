@@ -173,6 +173,8 @@
 // and a modulated knob moved with 'pv' keeps its modulation. 'auto' is converted into the same graph on the command thread and
 // plays bit for bit as before (nb_auto_check, nb_slf_check). 'bounce' takes "pmap", "pv" and "pgraph". "ready" says "pgraph":1,
 // status has "pg". Check nb_graph_check; ve_same_check's pv and pgraph rows null.
+// alengine 1.44 (task GDB, 14 Dec): two new devices, the Glue Compressor ('glue', core/dev_gdb.h) and the Drum Bus ('dbus'),
+// the same DSP as the page's processors (tools/native-lab/gdb_check.py); no existing device changed.
 // alengine 1.43 (task ASG2, 14 Dec): the Transient Shaper and the Resonance Suppressor take lane K's sidechain key (f.p.sc);
 // without a key both are exactly as before.
 // alengine 1.42 (task VE3, 14 Dec, the value engine, docs/perf/value-engine-design.md): THE PARAMETER TABLE. 'pmap' gives every
