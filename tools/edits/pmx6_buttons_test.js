@@ -13,7 +13,7 @@ const fs = require('fs'); const html = fs.readFileSync(process.argv[2], 'utf8').
     CTL.devs.set(d.id, d); pf.attach(d);
     const wait = ms => new Promise(r => setTimeout(r, ms)), vis = () => { const w = document.getElementById('mixWin'); return !!w && !w.hidden };
     const lit = n => { const a = out.filter(x => x[0] === 0xB0 && x[1] === n); return a.length ? a[a.length - 1][2] : null };
-    const R = {}; await wait(500); window.__T.openMixer(); await wait(800); R.mixerMode = [vis(), !!d.p1.pmxA];
+    const R = {}; await wait(500); pf.msg(d,[0xB0,114,127]); pf.msg(d,[0xB0,114,0]); await wait(800); R.mixerMode = [vis(), !!d.p1.pmxA];
     out.length = 0; d.p1.btn.clear(); try { P1M.sent = {} } catch (e) {} window.__T.p1Btns(d); await wait(200);
     R.lit = { select: lit(48), shift: lit(49), note: lit(50), session: lit(51), scales: lit(58), mute: lit(60), solo: lit(61), device: lit(110), browse: lit(111) };
     R.noLineWrites = out.filter(x => x[0] === 0xB0 && [48,49,50,51,58,60,61,110,111].includes(x[1]) && x[2] === 0 && 0).length;
