@@ -57876,6 +57876,21 @@ function pcaPaint(root){root=root||document;let off=false;try{off=UI.pcaPaint===
   for(const el of root.querySelectorAll('[data-c]')){PCA.seen++;const C=CT.get(el.dataset.c);if(!C)continue;let v;try{v=C.get()}catch(e){continue}if(v===el._mglV)continue;PCA.n++;paintCtl(el)}}
 try{window.PCA_HOOKS={stat:()=>({painted:PCA.n,seen:PCA.seen})}}catch(e){}
 /* ===== end of task PCA ===== */
+/* ===== task VE3 (the value engine, docs/perf/value-engine-design.md; Ilja, 14 Dec 2026): the page's door to 421Thalamus' parameter table
+   (alengine 1.42). Values by handle, fire and forget, no answer. OFF by default: UI.vePv=true switches it on; nothing calls it until task VE4.
+   VE_HOOKS.pv: can() the shell has the channel and the engine's status has "pv"; on() can() and the switch; map(gen,list) the handle table
+   ('pmap', answered: the handles it could not resolve); send(gen,e) values [h,base,raw,...] (raw null = through the handle's scale map);
+   hold(gen,h,on) the hand took or let go; stat() the page's counts beside the engine's (the cross-check: page.vals equals engine.values, and
+   engine.stale, unknown, bad and slow stay 0). ===== */
+const VEPV={maps:0,msgs:0,vals:0,holds:0,refused:0,missing:0};
+function vePvCan(){try{const A=nbApi();return !!(A&&typeof A.pv==='function'&&NBE.on&&NBE.st&&NBE.st.pv)}catch(e){return false}}
+function vePvOn(){let on=false;try{on=UI.vePv===true}catch(e){}return on&&vePvCan()}
+function vePvSend(gen,e){if(!vePvOn()||!e||!e.length){VEPV.refused++;return false}try{nbApi().pv({gen,e});VEPV.msgs++;VEPV.vals+=Math.floor(e.length/3);return true}catch(er){VEPV.refused++;return false}}
+function vePvHold(gen,h,on){if(!vePvOn()){VEPV.refused++;return false}try{nbApi().pv({gen,h,on:!!on});VEPV.holds++;return true}catch(er){VEPV.refused++;return false}}
+async function vePvMap(gen,list){if(!vePvOn()){VEPV.refused++;return null}try{const r=await nbApi().cmd('pmap',{gen,list:JSON.stringify(list||[])});if(r&&r.ok){VEPV.maps++;VEPV.missing+=(r.missing||[]).length}return r}catch(er){return null}}
+function vePvStat(){let e=null;try{e=NBE.st&&NBE.st.pv||null}catch(er){}return{on:vePvOn(),can:vePvCan(),page:Object.assign({},VEPV),engine:e}}
+try{window.VE_HOOKS=window.VE_HOOKS||{};window.VE_HOOKS.pv={can:vePvCan,on:vePvOn,map:vePvMap,send:vePvSend,hold:vePvHold,stat:vePvStat}}catch(e){}
+/* ===== end of task VE3 ===== */
 /* ===== task SSE 2 (11 Dec 2026): work the single stereoscope made useless, switched off. Under the screens three older loops still ran and
    read every track's sound again: the header "stereo field fan" (a live fix of 6 Dec: every 80 ms, s1Field + s1Bal + w9PanDraw per header,
    and it could show the old fan behind the screen), the Mixer's live balance dot per channel (s1MixTick: s1Bal every second frame) and the

@@ -42,6 +42,14 @@ public:
             if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; changed(key); return; }
         setExtra(key, v);
     }
+    // task VE3 (alengine 1.42): a knob's number where it is kept, for the parameter table (engine/core/param_table.h). numRef: the
+    // audio thread that owns the instrument asks once (null: the key is not one of params() or has no number yet; set() then
+    // does it the first time); setRef then does what set() does with no search and no allocation.
+    double* numRef(const std::string& key, double& lo, double& hi) {
+        for (const ParamInfo& p : params()) if (p.key == key) { auto it = vals_.find(key); if (it == vals_.end()) return nullptr; lo = p.min; hi = p.max; return &it->second; }
+        return nullptr;
+    }
+    void setRef(double* ref, double lo, double hi, const std::string& key, double v) { *ref = std::max(lo, std::min(hi, v)); changed(key); }
     double get(const std::string& key) const {
         auto it = vals_.find(key);
         if (it != vals_.end()) return it->second;

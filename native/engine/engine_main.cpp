@@ -158,6 +158,12 @@
 //   as live values), the master chain too; the playback path plays out what it rendered ahead first; the rest of the playing
 //   quantum is kept; a callback that falls in the swap waits for it instead of playing silence. The answer to "project" says
 //   "kept", "swapUs", "drains", "swapWaits", "swapGaps". Check nb_seamless_check.
+// alengine 1.42 (task VE3, 14 Dec, the value engine, docs/perf/value-engine-design.md): THE PARAMETER TABLE. 'pmap' gives every
+// parameter a handle for one structure generation; 'pv' then sends values by handle into a mailbox table (core/param_table.h) that
+// the audio thread owning the node reads at its next quantum: no lock, no allocation and no text on an audio thread, the last value
+// wins. 'ph' says the hand holds a parameter (stored for task VE7). Effect numbers go in by their place in the device's settings
+// (Processor::setNum), optionally in four steps inside the quantum ("ramp"). 'params' and 'auto' work as before; nothing changes
+// until a 'pmap' arrives. "ready" says "pv":1.
 // alengine 1.41 (task HVO, 14 Dec, bench B1 Heavy: overloads from 'Add a track and delete it' until Stop): after a reload while
 //   playing, the playback path renders ahead again from the next callback (tbRearm, hvoArm; no seek, nothing cut), instead of the
 //   device's thread rendering every track alone until the next Play. status twoBuf gets rearms, rearmGaps. Check nb_seamless_check.
@@ -410,6 +416,7 @@ static al::pw::Click PWK;
 #include "mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
 #include "mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
+#include "core/param_table.h"   // task VE3: the parameter table (values by handle)
 static al::np::Retro NPR;
 static al::np::CountIn NPC;   // task NP 29
 #include "plug/plug_keys.h"   // task NB N1: keys from a plug-in window
@@ -643,6 +650,13 @@ struct Eng {
     // gen: the project they were resolved against (a reload makes older ones stale). parDone: the last seq applied.
     struct ParMsg { int node = -1; int kind = 0; int slot = -1; double v = 0; JValue p; uint64_t gen = 0; uint64_t seq = 0; };
     std::mutex parM; std::vector<ParMsg> parQ; uint64_t gen = 0;
+    // task VE3 (alengine 1.42): the parameter table of the playing graph (core/param_table.h). The command thread builds one per
+    // 'pmap' and publishes it here; the audio threads read the pointer at each quantum. A table that was replaced waits in pvOld and
+    // is freed, with the current one, only when a project load has both audio threads off the graph (loadProject), so a thread never
+    // holds a freed table and a table never outlives its graph. pvEpoch: counts every time the graph was touched with the audio
+    // threads off (quiesce); an entry's found place in its device is looked up again then.
+    std::atomic<ParamTable*> pvTab{nullptr}; std::vector<std::unique_ptr<ParamTable>> pvOld; std::atomic<uint64_t> pvEpoch{1};
+    std::atomic<uint64_t> pvMaps{0}, pvIn{0}, pvVals{0}, pvApplied{0}, pvStale{0}, pvUnknown{0}, pvBad{0}, pvSlow{0}, pvRamps{0}, pvHolds{0};
     // task NB launch (alengine 0.56): clips waiting to be swapped in (command thread fills, a render thread swaps under try_lock,
     // the command thread frees what is done: no allocation or freeing on a render thread)
     struct ClipSwap { int node = -1; uint64_t gen = 0; long long at = -1; bool hasNotes = false, hasAc = false; int state = 0;   // 0 waiting, 1 done, 2 dropped
@@ -838,6 +852,137 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
     E.parApplied += n; if (last > E.parDone.load(std::memory_order_relaxed)) E.parDone = last;
     if (n) E.autoDirty = true;   // task NB, automation: an automated value the page set gets the lane's value back at the next quantum
 }
+
+// ---- task VE3 (alengine 1.42): the parameter table. Values by handle, read by the audio thread that owns the node ----
+// one new value into the sound (the audio thread that owns x's node). The same places 'params' writes; an effect's or an
+// instrument's number goes in where it is kept (found once per entry, looked up again after the graph was touched)
+static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
+    if (x.kind == PK_MASTER) { g->master = (float)v; return; }
+    const bool mst = x.node == -2;
+    if (!mst && (x.node < 0 || x.node >= (int)g->nodes.size())) return;
+    if (x.kind == PK_FX) {
+        Chain* c = mst ? g->masterChain.get() : g->nodes[x.node].chain.get();
+        if (!c || x.slot < 0 || x.slot >= (int)c->size()) return;
+        ChainSlot& s = c->slot((size_t)x.slot); Processor& pr = s.dev->proc();
+        if (x.epoch != ep || !pr.numAt(x.idx, x.key)) { x.idx = pr.numIdx(x.key); x.epoch = ep; }
+        if (x.idx < 0) {   // the device's settings do not hold the key yet: its own merge adds it (the one case that may allocate, counted)
+            x.obj.o[0].second.n = v; pr.set(x.obj); E.pvSlow.fetch_add(1, std::memory_order_relaxed);
+        } else if (x.ramp && s.rampAdd(x.idx, pr.numGet(x.idx), v)) { E.pvRamps.fetch_add(1, std::memory_order_relaxed); return; }   // Chain::process takes it with the block
+        else pr.setNum(x.idx, v);
+        if (!mst) devLatCheck(g, x.node);
+        return;
+    }
+    if (mst) return;
+    BusNode& nd = g->nodes[x.node];
+    if (x.kind == PK_VOL) nd.vol = (float)v;
+    else if (x.kind == PK_PAN) nd.pan = (float)std::max(-1.0, std::min(1.0, v));
+    else if (x.kind == PK_SEND) { if (x.slot >= 0 && x.slot < (int)nd.in.size()) nd.in[x.slot].level = (float)std::max(0.0, std::min(4.0, v)); }
+    else if (x.kind == PK_INST && nd.inst) {
+        if (x.epoch != ep || !x.ref) { x.ref = nd.inst->numRef(x.key, x.lo, x.hi); x.epoch = ep; }
+        if (x.ref) nd.inst->setRef(x.ref, x.lo, x.hi, x.key, v);
+        else { nd.inst->set(x.key, v); E.pvSlow.fetch_add(1, std::memory_order_relaxed); }   // a key outside params(), or its first number
+    }
+}
+// each path takes the new values of its own nodes (as applyParamsOwn); the master is the device's thread's
+static void pvApplyOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {
+    ParamTable* T = E.pvTab.load(std::memory_order_acquire);
+    if (!T || !g || T->graph != g || T->nodes != (int)g->nodes.size()) return;
+    const uint64_t ep = E.pvEpoch.load(std::memory_order_acquire); int n = 0;
+    for (int s : T->used) {
+        const bool master = s == T->nodes;
+        const bool mine = playbackPath ? (!master && !live[s]) : (master || cbOwns(s));
+        if (!mine) continue;
+        n += T->take(s, [&](ParamTable::Ent& x, double v, float b) { pvSet(g, x, v, ep); x.out.store(b, std::memory_order_relaxed); });
+    }
+    if (n) { E.pvApplied.fetch_add((uint64_t)n, std::memory_order_relaxed); E.parApplied.fetch_add((uint64_t)n, std::memory_order_relaxed); E.autoDirty = true; }   // as 'params': an automated value the hand set gets the lane's value back at the next quantum (until task VE7's hold)
+}
+// {"cmd":"pmap","gen":G,"list":"[...]"} (the list as JSON text: commands are flat objects). Each entry: {"h":<handle>,"n":"<node id>"|"@master",
+// "k":"vol"|"pan"|"gain"|"fx"|"inst"|"send","i":<the scene's fx index>,"key":"<knob>","from":"<sending track>","map":[raw at 0 .. raw at 1],
+// "ramp":1}. Replaces the table. Handles that do not resolve are listed in "missing" (the editor then uses 'params' for them, or
+// sends the project); "control" and "vst3" handles come with tasks VE7 and VE12.
+static std::string pmapCmd(const Msg& m) {
+    BusGraph* g = E.graph;
+    if (!g) return "\"ok\":false,\"error\":\"no project\"";
+    JValue a; std::string err;
+    if (!parseJson(m.str("list"), a, err) || a.t != JValue::Array) return "\"ok\":false,\"error\":" + jstr("pmap: " + (err.empty() ? std::string("not a list") : err));
+    if (E.pvOld.size() >= 64) return "\"ok\":false,\"reload\":true,\"error\":\"too many maps since the project was sent\"";
+    int top = -1;
+    for (auto& e : a.a) { const double h = e["h"].num(-1); if (!(h >= 0) || h > 65535 || h != std::floor(h)) return "\"ok\":false,\"error\":\"h must be a whole number, 0 to 65535\""; top = std::max(top, (int)h); }
+    std::unique_ptr<ParamTable> T(new ParamTable(top + 1, (int)g->nodes.size()));
+    T->gen = (uint64_t)std::max(0.0, m.num("gen", 0)); T->graph = g;
+    std::string miss; int okN = 0;
+    for (auto& e : a.a) {
+        const int h = (int)e["h"].num(-1); ParamTable::Ent& x = T->e[h];
+        auto bad = [&]() { x.kind = ParamTable::NONE; miss += (miss.empty() ? "" : ",") + std::to_string(h); };
+        if (x.kind != ParamTable::NONE) { okN--; bad(); continue; }   // a handle given twice names nothing
+        const std::string id = e["n"].str(), k = e["k"].str(); const bool mst = id == "@master";
+        if (!mst) { x.node = g->find(id); if (x.node < 0) { bad(); continue; } } else x.node = -2;
+        x.key = e["key"].str(); x.ramp = e["ramp"].num(0) != 0 || e["ramp"].b;
+        const JValue& M = e["map"]; bool fin = true;
+        if (M.t == JValue::Array) for (auto& q : M.a) { x.map.push_back(q.num(NAN)); if (!std::isfinite(x.map.back())) fin = false; }
+        if (!fin || x.map.size() == 1) { bad(); continue; }
+        if (k == "vol" && !mst) x.kind = PK_VOL;
+        else if (k == "pan" && !mst) x.kind = PK_PAN;
+        else if (k == "gain" && mst) x.kind = PK_MASTER;
+        else if (k == "fx" && !x.key.empty()) {
+            const std::vector<int>& mp = mst ? g->masterFxMap : g->nodes[x.node].fxMap; const int i = (int)e["i"].num(-1);
+            if (i < 0 || i >= (int)mp.size() || mp[i] < 0) { bad(); continue; }
+            x.kind = PK_FX; x.slot = mp[i];
+            x.obj.t = JValue::Object; JValue num; num.t = JValue::Number; num.n = 0; x.obj.o.push_back({x.key, num});
+        }
+        else if (k == "inst" && !mst && !x.key.empty() && g->nodes[x.node].inst) x.kind = PK_INST;
+        else if (k == "send" && !mst) { const int sl = sendSlot(g, x.node, e["from"].str()); if (sl < 0) { bad(); continue; } x.kind = PK_SEND; x.slot = sl; }
+        else { bad(); continue; }
+        okN++;
+    }
+    T->index();
+    const int n = T->n; const uint64_t gen = T->gen;
+    ParamTable* old = E.pvTab.exchange(T.release(), std::memory_order_acq_rel);
+    if (old) E.pvOld.emplace_back(old);   // an audio thread may still be in it: freed at the next project load
+    E.pvMaps++;
+    return "\"ok\":true,\"gen\":" + std::to_string(gen) + ",\"handles\":" + std::to_string(n) + ",\"resolved\":" + std::to_string(std::max(0, okN)) + ",\"missing\":[" + miss + "]";
+}
+// {"cmd":"pv","gen":G,"e":"h base raw h base raw ..."} (numbers with spaces between them: no JSON to read for a knob; raw "-" =
+// the value is the handle's map at base). Fire and forget: answered only when it carries "req". Stale or unknown ones are counted.
+static std::string pvCmd(const Msg& m) {
+    E.pvIn++;
+    ParamTable* T = E.pvTab.load(std::memory_order_acquire);
+    if (!T || T->graph != E.graph || (uint64_t)std::max(0.0, m.num("gen", -1)) != T->gen || !m.has("gen")) { E.pvStale++; return "\"ok\":false,\"stale\":true"; }
+    const std::string s = m.str("e"); const char* p = s.c_str(); int n = 0, unk = 0, badN = 0;
+    auto skip = [&]() { while (*p == ' ' || *p == ',') p++; };
+    while (true) {
+        skip(); if (!*p) break;
+        char* q = nullptr; const double h = std::strtod(p, &q); if (q == p) { badN++; break; } p = q; skip();
+        const double b = std::strtod(p, &q); if (q == p) { badN++; break; } p = q; skip();
+        double r = 0; bool hr = false;
+        if (*p == '-' && (p[1] == ' ' || p[1] == ',' || !p[1])) p++;
+        else { r = std::strtod(p, &q); if (q == p) { badN++; break; } p = q; hr = true; }
+        if (!std::isfinite(b) || (hr && !std::isfinite(r)) || !(h >= 0) || h != std::floor(h) || h > 65535) { badN++; continue; }
+        const int hi = (int)h;
+        if (!hr && T->ok(hi) && T->e[hi].map.size() < 2) { badN++; continue; }   // neither a raw value nor a map to read it from
+        if (T->post(hi, (float)std::max(0.0, std::min(1.0, b)), r, hr)) n++; else unk++;
+    }
+    E.pvVals += (uint64_t)n; E.pvUnknown += (uint64_t)unk; E.pvBad += (uint64_t)badN;
+    return "\"ok\":true,\"values\":" + std::to_string(n) + ",\"unknown\":" + std::to_string(unk) + ",\"bad\":" + std::to_string(badN);
+}
+// {"cmd":"ph","gen":G,"h":h,"on":0|1}: the hand took or let go of a parameter. Stored (status pv.held); task VE7's value law reads it.
+static std::string phCmd(const Msg& m) {
+    ParamTable* T = E.pvTab.load(std::memory_order_acquire);
+    if (!T || T->graph != E.graph || !m.has("gen") || (uint64_t)std::max(0.0, m.num("gen", -1)) != T->gen) { E.pvStale++; return "\"ok\":false,\"stale\":true"; }
+    const double h = m.num("h", -1);
+    if (!(h >= 0) || h != std::floor(h) || !T->setHold((int)h, m.num("on", 0) != 0 || m.flag("on"))) { E.pvUnknown++; return "\"ok\":false,\"unknown\":true"; }
+    E.pvHolds++;
+    return "\"ok\":true";
+}
+static std::string pvStatus() {
+    ParamTable* T = E.pvTab.load(std::memory_order_acquire); int held = 0, res = 0;
+    if (T) for (int h = 0; h < T->n; h++) { if (T->ok(h)) res++; if (T->e[h].hold.load(std::memory_order_relaxed)) held++; }
+    return ",\"pv\":{\"gen\":" + std::to_string(T ? T->gen : 0) + ",\"handles\":" + std::to_string(T ? T->n : 0) + ",\"resolved\":" + std::to_string(res) + ",\"maps\":" + std::to_string(E.pvMaps.load()) +
+           ",\"in\":" + std::to_string(E.pvIn.load()) + ",\"values\":" + std::to_string(E.pvVals.load()) + ",\"applied\":" + std::to_string(E.pvApplied.load()) + ",\"stale\":" + std::to_string(E.pvStale.load()) +
+           ",\"unknown\":" + std::to_string(E.pvUnknown.load()) + ",\"bad\":" + std::to_string(E.pvBad.load()) + ",\"slow\":" + std::to_string(E.pvSlow.load()) + ",\"ramps\":" + std::to_string(E.pvRamps.load()) +
+           ",\"holds\":" + std::to_string(E.pvHolds.load()) + ",\"held\":" + std::to_string(held) + "}";
+}
+// ---- end task VE3 ----
 
 // task NB launch (alengine 0.56): the waiting clips of the nodes this thread renders, before the quantum at frame P.
 // mode 0: every node (one path); 1: the device's thread on the two paths (its live nodes); 2: the playback thread (live: its mask)
@@ -1105,6 +1250,7 @@ static void renderProject(float* L, float* R, int frames) {
     PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0);   // task PW 5: a new click set, this callback's clicks
     NPC.begin();   // task NP 29: the count-in set a 'play' handed over
     applyParams(g);
+    pvApplyOwn(g, false, nullptr);   // task VE3: values by handle
     monApply(g);   // task NB, input monitoring
     applyLive(g);   // task NB, live notes
     if (g) {   // task NB, meters: a new period asked for: hand over the sums (no lock, no allocation)
@@ -1498,6 +1644,7 @@ static void tbWorker() {
             if (ok) { live[k] = 0; E.tbRetOk.store((long long)w, std::memory_order_release); E.tbReturns++; }
         }
         applyParamsOwn(g, true, live.data());
+        pvApplyOwn(g, true, live.data());   // task VE3
         {   // its own automation lanes (hazard pointer: the command thread frees a set only when this one has let it go)
             Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
             if (S == E.autoW.load(std::memory_order_acquire) && S) applyAutoSet(S, g, pos, false, 2, live.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (w - r)) * Q / g->sr);   // task SLF: the slot plays w - r quanta from now
@@ -1566,6 +1713,7 @@ static void quiesce() {
     E.source = 0;
     for (int i = 0; E.inRender.load() && !E.inSpin.load() && i < 200000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));   // task SM: a waiting callback (inSpin) touches nothing
     tbHalt();   // task NB H26: and the playback path's thread off the graph
+    E.pvEpoch.fetch_add(1);   // task VE3: both audio threads are off: whatever the caller changes in the graph now, the parameter table's found places are looked up again
 }
 
 // task NB, live knobs: {"cmd":"params","seq":N,"list":"[...]"} (the list as JSON text: commands are flat objects). Each entry:
@@ -2013,6 +2161,7 @@ static std::string loadProject(const std::string& path) {
     { std::lock_guard<std::mutex> cl(E.clipM); for (auto& o : E.clipQ) if (o->state == 0) { o->state = 2; E.clipDropped++; } E.clipPend.store(0); }   // task NB launch: the new project has its clips
     { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear();   // the new project has every value already
       for (auto& m : stMsgs) { m.gen = E.gen; m.seq = 0; E.parQ.push_back(std::move(m)); } }   // task SM: but a device or instrument handed over gets the knobs that differ
+    delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3: both audio threads are off (quiesce): the old graph's tables go; the editor sends 'pmap' with the project
     { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
@@ -2570,7 +2719,7 @@ static std::string statusJson() {
         ",\"output\":{\"waiting\":" + std::to_string(out::waiting.load()) + ",\"waitingMax\":" + std::to_string(out::waitingMax.load()) + ",\"eventsDropped\":" + std::to_string(out::dropped.load()) + "}" + ",\"volumeCeiling\":" + jnum(ceilingOf(E.dev)) + ",\"ramping\":" + tf(E.ramping.load()) +
         ",\"callbacks\":" + std::to_string(cb) + ",\"framesPerCallbackMin\":" + std::to_string(cb ? E.stream.minFrames.load() : 0) + ",\"framesPerCallbackMax\":" + std::to_string(E.stream.maxFrames.load()) +
         ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"renderAvgMicroseconds\":" + jnum(cb ? E.stream.sumNs.load() / 1000.0 / cb : 0) + ",\"renderWorstMicroseconds\":" + jnum(E.stream.worstNs.load() / 1000.0) +
-        ",\"source\":" + std::to_string(E.source.load()) + ",\"playing\":" + tf(E.playing.load()) + ",\"beat\":" + jnum((double)E.playFrame.load() / framesPerBeat()) + ",\"projectQuanta\":" + std::to_string(E.projQuanta.load()) + ",\"paramsDone\":" + std::to_string(E.parDone.load()) + ",\"paramsApplied\":" + std::to_string(E.parApplied.load()) + ",\"autoLanes\":" + std::to_string(E.autoLanes.load()) + ",\"autoQuanta\":" + std::to_string(E.autoQuanta.load()) + ",\"autoSets\":" + std::to_string(E.autoSets.load()) + ",\"projectLoads\":" + std::to_string(E.loads.load()) + ",\"inputOn\":" + tf(E.inOn.load()) + ",\"recording\":" + tf(E.recOn.load()) + ",\"recArmed\":" + tf(E.recArmed.load()) + ",\"recFrames\":" + std::to_string(E.recFrames.load()) + ",\"inPeak\":" + jnum(E.inPeak.exchange(0)) + ",\"takes\":" + std::to_string(E.takesDone.load()) + ",\"live\":{\"in\":" + std::to_string(E.liveIn.load()) + ",\"applied\":" + std::to_string(E.liveApplied.load()) + ",\"unknown\":" + std::to_string(E.liveUnknown.load()) + ",\"dropped\":" + std::to_string(E.liveDropped.load()) + ",\"waitMaxUs\":" + std::to_string(E.liveWaitMaxUs.load()) + ",\"waitAvgUs\":" + std::to_string(E.liveApplied.load() ? E.liveWaitSumUs.load() / E.liveApplied.load() : 0) + "}" + ",\"monitor\":{\"live\":" + tf(E.monLive.load()) + ",\"want\":" + tf(E.monWant.load()) + ",\"drop\":" + std::to_string(E.monDrop.load()) + ",\"under\":" + std::to_string(E.monUnder.load()) + ",\"skip\":" + std::to_string(E.monSkip.load()) + ",\"marginFrames\":" + std::to_string(E.monMargin.load()) + "}" + ",\"meters\":{\"on\":" + tf(E.mtWanted.load()) + ",\"lines\":" + std::to_string(E.mtMsgs.load()) + ",\"usAvg\":" + jnum(E.mtMsgs.load() ? std::round(E.mtUsSum.load() * 10.0 / E.mtMsgs.load()) / 10 : 0) + ",\"usMax\":" + std::to_string(E.mtUsMax.load()) + ",\"handOverNsAvg\":" + std::to_string(E.mtPubs.load() ? E.mtPubNs.load() / E.mtPubs.load() : 0) + "}" + tbJson() + ",\"exporting\":" + tf(E.bouncing.load()) + ",\"exports\":" + std::to_string(E.bounces.load()) + ",\"peak\":" + jnum(E.peak.load()) +
+        ",\"source\":" + std::to_string(E.source.load()) + ",\"playing\":" + tf(E.playing.load()) + ",\"beat\":" + jnum((double)E.playFrame.load() / framesPerBeat()) + ",\"projectQuanta\":" + std::to_string(E.projQuanta.load()) + ",\"paramsDone\":" + std::to_string(E.parDone.load()) + ",\"paramsApplied\":" + std::to_string(E.parApplied.load()) + ",\"autoLanes\":" + std::to_string(E.autoLanes.load()) + ",\"autoQuanta\":" + std::to_string(E.autoQuanta.load()) + ",\"autoSets\":" + std::to_string(E.autoSets.load()) + ",\"projectLoads\":" + std::to_string(E.loads.load()) + ",\"inputOn\":" + tf(E.inOn.load()) + ",\"recording\":" + tf(E.recOn.load()) + ",\"recArmed\":" + tf(E.recArmed.load()) + ",\"recFrames\":" + std::to_string(E.recFrames.load()) + ",\"inPeak\":" + jnum(E.inPeak.exchange(0)) + ",\"takes\":" + std::to_string(E.takesDone.load()) + ",\"live\":{\"in\":" + std::to_string(E.liveIn.load()) + ",\"applied\":" + std::to_string(E.liveApplied.load()) + ",\"unknown\":" + std::to_string(E.liveUnknown.load()) + ",\"dropped\":" + std::to_string(E.liveDropped.load()) + ",\"waitMaxUs\":" + std::to_string(E.liveWaitMaxUs.load()) + ",\"waitAvgUs\":" + std::to_string(E.liveApplied.load() ? E.liveWaitSumUs.load() / E.liveApplied.load() : 0) + "}" + ",\"monitor\":{\"live\":" + tf(E.monLive.load()) + ",\"want\":" + tf(E.monWant.load()) + ",\"drop\":" + std::to_string(E.monDrop.load()) + ",\"under\":" + std::to_string(E.monUnder.load()) + ",\"skip\":" + std::to_string(E.monSkip.load()) + ",\"marginFrames\":" + std::to_string(E.monMargin.load()) + "}" + ",\"meters\":{\"on\":" + tf(E.mtWanted.load()) + ",\"lines\":" + std::to_string(E.mtMsgs.load()) + ",\"usAvg\":" + jnum(E.mtMsgs.load() ? std::round(E.mtUsSum.load() * 10.0 / E.mtMsgs.load()) / 10 : 0) + ",\"usMax\":" + std::to_string(E.mtUsMax.load()) + ",\"handOverNsAvg\":" + std::to_string(E.mtPubs.load() ? E.mtPubNs.load() / E.mtPubs.load() : 0) + "}" + tbJson() + pvStatus() + ",\"exporting\":" + tf(E.bouncing.load()) + ",\"exports\":" + std::to_string(E.bounces.load()) + ",\"peak\":" + jnum(E.peak.load()) +
         ",\"pageRate\":" + jnum(E.pageRate.load()) + ",\"rateOk\":" + tf(E.source.load() != 3 || E.rateOk.load()) + ",\"framesAtWrongRate\":" + std::to_string(E.mismatchFrames.load()) +
         ",\"ring\":{\"fill\":" + std::to_string(E.ring.frames ? E.ring.fill() : 0) + ",\"received\":" + std::to_string(E.sockFrames.load()) + ",\"ranEmpty\":" + std::to_string(E.ring.underruns.load()) +
         ",\"fillMinMs\":" + (E.ring.fillMin.load() == UINT64_MAX || E.ring.fillMinResetReq.load() ? std::string("null") : jnum(std::round(E.ring.fillMin.load() * 10000.0 / E.rate.load()) / 10)) +   // task NB-R5
@@ -2830,7 +2979,7 @@ static int run() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.41\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.42\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -3028,6 +3177,9 @@ static int run() {
         else if (c == "vxk") {   // task NP 13b (alengine 0.61): a Mouth Kit track's gate, window, teaching and examples
             al::JValue v; std::string e; const bool ok = al::parseJson(m.str("cfg"), v, e) && v.t == al::JValue::Object && al::inst::vxkSetCfg(m.str("track"), v, e);
             say(re + (ok ? std::string("\"ok\":true}") : "\"ok\":false,\"error\":" + jstr(e.empty() ? "cfg is not an object" : e) + "}")); }   // task NP 13 (alengine 0.57): what this engine can do
+        else if (c == "pv") { const std::string r = pvCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE3: values by handle (fire and forget)
+        else if (c == "ph") { const std::string r = phCmd(m); if (!rq.empty()) say(re + r + "}"); }
+        else if (c == "pmap") say(re + pmapCmd(m) + "}");
         else if (c == "params") say(re + queueParams(m.str("list"), (uint64_t)std::max(0.0, m.num("seq", 0))) + "}");   // task NB, live knobs
         else if (c == "play") {
             double beat = 0, inMs = 0; std::string e;
@@ -3131,6 +3283,7 @@ static int run() {
     E.input.stop();
     E.source = 0;
     quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join();   // task NB H26
+    delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3
     delete E.graph; E.graph = nullptr;
     stopRamp();
     stopSocket();
