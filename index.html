@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.498',BUILD='15 December 2026';
+const VERSION='1.499',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -14854,7 +14854,7 @@ const PVN={n:0};let PVTAG=1;
 /* ----- grain engine (v0.146): the Sampler's granular mode runs inside one worklet per track (see GWL) ----- */
 const GVS=new WeakMap(),GVF={off:0,lowpass:1,highpass:2,bandpass:3,notch:4};
 const gvOK=I=>!!I&&UI.poly!==false&&I.preset==='sampler'&&I.mode==='grain';
-const pvAny=I=>pvOK(I)||gvOK(I)||emOK(I)||vgOK(I)||vfmOK(I)||fm6OK(I)||(typeof grwOK==='function'&&grwOK(I))||orbOK(I)||(typeof sbsOK==='function'&&sbsOK(I))||(typeof bbiOK==='function'&&bbiOK(I))||(typeof psbOK==='function'&&psbOK(I))||(typeof crkOK==='function'&&crkOK(I))||(typeof xsiOK==='function'&&xsiOK(I));
+const pvAny=I=>pvOK(I)||gvOK(I)||emOK(I)||vgOK(I)||vfmOK(I)||fm6OK(I)||(typeof grwOK==='function'&&grwOK(I))||orbOK(I)||(typeof sbsOK==='function'&&sbsOK(I))||(typeof bbiOK==='function'&&bbiOK(I))||(typeof psbOK==='function'&&psbOK(I))||(typeof crkOK==='function'&&crkOK(I))||(typeof xsiOK==='function'&&xsiOK(I))||(typeof fweOK==='function'&&fweOK(I));
 /* the grain engine's parameter set (H21: also built for the live pass; `tn` = the Tune the set was made with, so a waiting or sounding note can be re-pitched) */
 function gvPar(I,bid,rv,og){const ft=I.ftype||'lowpass',A=I.a,DD=I.d??.3,fe=I.fenv||0;og=og??(I.og?Math.pow(10,I.og/20):1);const off0=ft==='off',cut=off0?20000:I.cut;
   return{buf:bid,rv:rv?1:0,gain:I.gain*og,a:A,dtc:DD/3+.001,s:I.s??1,rtc:I.r/3+.001,rend:I.r*3+.05,tail:I.r*2,ft:GVF[ft]||0,fc:cut,fe:fe>0&&!off0?Math.min(18000,cut*Math.pow(2,fe/100*5)):cut,ftc:DD/3+.001,q:I.res??.7,lfor:I.lfor||4,lfoa:off0?0:(I.lfoa||0)/100*2400,
@@ -55104,7 +55104,7 @@ function phyDraw(g,w,h,f,fn,key){const r=PHY.reg[f.type],rp=PHY.st.get(String(f.
   const dpr=Math.max(1,(g.getTransform?g.getTransform().a:1)||1);let c=PHY.cache.get(f);
   if(!c||c.k!==k||c.dpr!==dpr){if(!c){c={cv:document.createElement('canvas')};PHY.cache.set(f,c)}c.cv.width=Math.max(1,Math.round(w*dpr));c.cv.height=Math.max(1,Math.round(h*dpr));
     const cg=c.cv.getContext('2d');cg.setTransform(dpr,0,0,dpr,0,0);fn(cg,w,h,f,rp&&rp.at>0?rp.v:null,dpr);
-    if(!phyNative()){const T=(window.LOOK||{}).tm||{};cg.fillStyle='rgba(7,8,12,.74)';cg.fillRect(0,h-34,w,34);txt(cg,r.name+' plays in 421Thalamus only',w/2,h-19,'rgba(255,255,255,.88)',11,'center');
+    if(!phyNative()&&!(typeof fweIs==='function'&&fweIs(f.type))){const T=(window.LOOK||{}).tm||{};cg.fillStyle='rgba(7,8,12,.74)';cg.fillRect(0,h-34,w,34);txt(cg,r.name+' plays in 421Thalamus only',w/2,h-19,'rgba(255,255,255,.88)',11,'center');
       txt(cg,nbApi()?'Turn it on in View > Play Through 421Thalamus. Until then the sound passes through.':'It plays in the Fortuan desktop app. Here the sound passes through.',w/2,h-6,'rgba(255,255,255,.6)',9,'center')}
     c.k=k;c.dpr=dpr}
   PHY.drawnAt=performance.now();g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(c.cv,0,0);g.restore()}
@@ -55216,14 +55216,14 @@ setTimeout(()=>{try{if(typeof PX_HOOKS==='object'&&PX_HOOKS&&PX_HOOKS.busy&&!PX_
 function phiList(){if(PHYI.seen!==PHYI.gen||PHYI.cv.some(c=>!c.isConnected)){PHYI.seen=PHYI.gen;PHYI.cv=[...document.querySelectorAll('canvas.phiviz')]}return PHYI.cv}
 function phiTick(){PHYI.vt=performance.now();if(PHYI.seen===PHYI.gen&&!PHYI.cv.length)return;const L=phiList();if(!L.length)return;
   for(const cv of L){if(!cvVis(cv))continue;const t=S.tracks.find(x=>String(x.id)===cv.dataset.pht),r=PHY.reg[cv.dataset.pho];if(!t||!r||!phiOK(t.inst,r.type))continue;PHYI.drawnAt=PHYI.vt;
-    try{const I=t.inst,now=performance.now(),s=PHYI.st.get(String(t.id)),live=!!(phyNative()&&s&&now-s.at<1500),rect=fitRect(cv);if(!rect.width||!rect.height)continue;
+    try{const I=t.inst,now=performance.now(),s=PHYI.st.get(String(t.id)),live=!!((phyNative()||(typeof fweIs==='function'&&fweIs(r.type)))&&s&&now-s.at<1500),rect=fitRect(cv);if(!rect.width||!rect.height)continue;
       const T=(window.LOOK&&LOOK.tm)||{},key=r.key(I)+'|'+rect.width+'x'+rect.height+'|'+ZOOM+'|'+(window.devicePixelRatio||1)+'|'+(T.display||'')+(T.inkD||'')+'|'+(phyNative()?1:0)+'|'+(live?s.seq:-1);
       if(cv._phk===key)continue;const{g,w,h}=fit(cv),sc=cv.width/Math.max(1,w);r.paint(g,w,h,{p:I,type:r.type},live?s.v:null,sc);
-      if(!phyNative()){g.fillStyle='rgba(7,8,12,.74)';g.fillRect(0,h-30,w,30);txt(g,r.name+' plays in 421Thalamus only',w/2,h-16,'rgba(255,255,255,.88)',11,'center');txt(g,'Here it is silent.',w/2,h-5,'rgba(255,255,255,.6)',9,'center')}
+      if(!phyNative()&&!(typeof fweIs==='function'&&fweIs(r.type))){g.fillStyle='rgba(7,8,12,.74)';g.fillRect(0,h-30,w,30);txt(g,r.name+' plays in 421Thalamus only',w/2,h-16,'rgba(255,255,255,.88)',11,'center');txt(g,'Here it is silent.',w/2,h-5,'rgba(255,255,255,.6)',9,'center')}
       cv._phk=key}catch(e){if(!PHYI.err){PHYI.err=1;console.warn(r.name+' display',e)}}}}
 try{const _d=drawIV;drawIV=function(){const r=_d.apply(this,arguments);if(!IBCTX)phiTick();return r}}catch(e){console.warn('task PHY3 P2',e)}
 try{const _r=renderFx;renderFx=function(){const r=_r.apply(this,arguments);PHYI.gen++;return r}}catch(e){}
-function phiWeb(r){if(PHYI.warned.has(r.type)||phyNative())return;PHYI.warned.add(r.type);try{toast(r.name+' plays in 421Thalamus only. '+(typeof nbApi==='function'&&nbApi()?'Turn it on in View > Play Through 421Thalamus.':'It plays in the Fortuan desktop app.'))}catch(e){}}
+function phiWeb(r){if(PHYI.warned.has(r.type)||phyNative()||(typeof fweIs==='function'&&fweIs(r.type)))return;PHYI.warned.add(r.type);try{toast(r.name+' plays in 421Thalamus only. '+(typeof nbApi==='function'&&nbApi()?'Turn it on in View > Play Through 421Thalamus.':'It plays in the Fortuan desktop app.'))}catch(e){}}
 function phiAdd(r){try{pushUndo()}catch(e){}const t=mkTrack('inst',r.type);S.tracks.push(t);selT=t.id;changed(true);try{renderFx()}catch(e){}return t}
 function phiCur(r){const t=typeof curT==='function'?curT():null;return t&&phiOK(t.inst,r.type)?t:(S.tracks.find(x=>phiOK(x.inst,r.type))||null)}
 function phiTrim(buf,db){const th=Math.pow(10,(db||-90)/20);let e=0;for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);for(let i=d.length-1;i>=e;i--)if(Math.abs(d[i])>th){e=i+1;break}}
@@ -55241,7 +55241,7 @@ async function phiRender(r,t){const I=t&&t.inst;if(!phiOK(I,r.type))return false
   catch(e){console.warn(r.name+' render',e);try{toast(r.name+' could not render: '+((e&&e.message)||'no answer from 421Thalamus')+'.')}catch(x){}return false}
   finally{PHYI.busy=false}}
 function phiHearOff(){const h=PHYI.hear;PHYI.hear=null;try{if(h&&h.off)h.off()}catch(e){}}
-function phiHearOn(r,t){if(!phiOK(t&&t.inst,r.type))return;phiHearOff();if(!phyNative()){phiWeb(r);return}try{PHYI.hear=voiceOn(t,60,.85)}catch(e){PHYI.hear=null}}
+function phiHearOn(r,t){if(!phiOK(t&&t.inst,r.type))return;phiHearOff();if(!phyNative()&&!(typeof fweIs==='function'&&fweIs(r.type))){phiWeb(r);return}try{PHYI.hear=voiceOn(t,60,.85)}catch(e){PHYI.hear=null}}
 /* registers the instrument half: preset entry, browser tile, panel, silent web engine, automation, commands */
 function phiReg(r){const IP={init:{n:'Default',g:'Basics',t:r.defNote}},ins=r.pre.filter(q=>q.values.mode!=='Effect');
   for(const q of ins)IP[phiSlug(q.name)]={n:q.name,g:'Starting points',t:q.note,p:phiFlat(q.values)};
@@ -55294,7 +55294,7 @@ function phiReg(r){const IP={init:{n:'Default',g:'Basics',t:r.defNote}},ins=r.pr
 /* task PHYUI: the preset row's Preview on Resonant Matter and Filament: press plays middle C in 421Thalamus, release (at least 0.35 s later) lets it ring out */
 {let pv=null,pvT=0,pvB=null;const off=()=>{const h=pv;pv=null;if(pvB){pvB.classList.remove('on');pvB=null}try{if(h&&h.off)h.off()}catch(e){}};
   fxin.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"]');if(!b||e.button)return;const t=curT(),ty=t&&t.inst&&t.inst.preset;if(ty!=='rmat'&&ty!=='fila')return;
-    e.preventDefault();e.stopPropagation();off();if(!phyNative()){try{toast((PRESETS[ty]||{}).name+' plays in 421Thalamus only. '+(typeof nbApi==='function'&&nbApi()?'Turn it on in View > Play Through 421Thalamus.':'It plays in the Fortuan desktop app.'))}catch(x){}return}
+    e.preventDefault();e.stopPropagation();off();if(!phyNative()&&!(typeof fweIs==='function'&&fweIs(ty))){try{toast((PRESETS[ty]||{}).name+' plays in 421Thalamus only. '+(typeof nbApi==='function'&&nbApi()?'Turn it on in View > Play Through 421Thalamus.':'It plays in the Fortuan desktop app.'))}catch(x){}return}
     try{pv=voiceOn(t,60,.85)}catch(x){pv=null}pvT=performance.now();pvB=b;b.classList.add('on')},true);
   fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"]');if(b){e.stopPropagation();e.preventDefault()}},true);
   const up=()=>{if(!pv)return;setTimeout(off,Math.max(0,350-(performance.now()-pvT)))};addEventListener('pointerup',up);addEventListener('pointercancel',up);addEventListener('blur',up)}
@@ -55417,6 +55417,275 @@ try{if(typeof ND==='function'&&!FXDEF.fila){
     key:f=>R.key(f.p||{})+'|'+((f.p||{}).mix),paint:R.paint}));
   phiReg(R)}}catch(e){console.warn('Fortuan Filament',e)}
 /* ===== end task PHY3 P3 ===== */
+/* ===== task FWE: Filament in the web engine (fila.cpp and phy_kit.h line for line, the same samples as 421Thalamus; tests tools/native-lab/fwe_check.py,
+   tools/ui-tests/taskFWE.py; edit tools/edits/fwe/ and re-run fwe_insert.py). Before: Filament played in 421Thalamus only and the web
+   engine stayed silent. Off switch UI.fweOn=false. ===== */
+const FWE_ATAB=new Float32Array([-0.0149436016,-0.0109360255,-0.0187264662,-0.0184523128,-0.0198230762,-0.0157507826,-0.0117584839,-0.0195489246,-0.0192747712,-0.0206455365,-0.0149436016,-0.0109360255,-0.0187264662,-0.0184523128,-0.0198230762,-0.00793562178,-0.0187017452,-0.0118232034,-0.0115243299,-0.0129598128,-0.0149436016,-0.0109360255,-0.0187664647,-0.0184523128,-0.0199277941,-0.0187911838,-0.0148388846,-0.00789562333,-0.00762147084,-0.00922638923,-0.0149436016,-0.0109360255,-0.0187664647,-0.0184923112,-0.0203066636,-0.00198425539,-0.0128950942,-0.0206702556,-0.0204361007,-0.00800034031,-0.0149436016,-0.0109360255,-0.0187664647,-0.0185570307,-0.00698372582,-0.0158954971,-0.0119279204,-0.0197583586,-0.0196136422,-0.00977469515,-0.0149436016,-0.010976024,-0.0188311823,-0.0188311823,-0.0120726358,-0.015451909,-0.0114843315,-0.0193794891,-0.0197183602,-0.00305614667,-0.00755675184,-0.0184275918,-0.011653767,-0.0125809433,-0.00314558554,-0.0078309048,-0.0187911838,-0.0121773528,-0.0140811447,-0.0137422727,-0.0114596114,-0.0074920333,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.855779469,-0.855779469,-0.855779469,-0.855754733,-0.855141699,-0.802318275,-0.802318275,-0.802318275,-0.80221355,-0.799995601,-0.732389033,-0.732389033,-0.732324302,-0.731945455,-0.724808037,-0.643773794,-0.643733799,-0.643499613,-0.642273605,-0.620781362,-0.536472559,-0.536367834,-0.535480618,-0.531891942,-0.470769733,-0.414776474,-0.414477587,-0.412687957,-0.401937097,-0.220634326,-0.288918644,-0.288176179,-0.283426166,-0.260199547,-0.0203066636,-0.175641313,-0.172730356,-0.16493991,-0.121801257,-0.00800034031,-0.0922196954,-0.0756069273,-0.0738725662,-0.0212185625,-0.00698372582,-0.0444204472,-0.0406623036,-0.0151777565,-0.0196136422,-0.00977469515,-0.0210891236,-0.0151130371,-0.0188311823,-0.0188311823,-0.0120726358,-0.015451909,-0.0114843315,-0.0193794891,-0.0197183602,-0.00305614667,-0.00755675184,-0.0184275918,-0.011653767,-0.0125809433,-0.00314558554,-0.0078309048,-0.0187911838,-0.0121773528,-0.0140811447,-0.0137422727,-0.0114596114,-0.0074920333,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.908184052,-0.908184052,-0.908184052,-0.908159316,-0.90805459,-0.872666419,-0.872666419,-0.872666419,-0.872626424,-0.872182786,-0.824802399,-0.824762404,-0.824762404,-0.824697733,-0.823262215,-0.761527002,-0.761527002,-0.761527002,-0.761188149,-0.75705111,-0.680283308,-0.680258632,-0.680049181,-0.679226696,-0.668201745,-0.579950094,-0.579925358,-0.579167604,-0.576675534,-0.550368488,-0.463044018,-0.462809861,-0.461204946,-0.455019444,-0.399300307,-0.33766979,-0.33596018,-0.33268562,-0.318370789,-0.21024707,-0.214852393,-0.212230861,-0.207650259,-0.187359333,-0.021702148,-0.120874085,-0.117704242,-0.109051347,-0.0833973661,-0.00977469515,-0.057235077,-0.0535816513,-0.047186695,-0.0188311823,-0.0120726358,-0.0234517828,-0.0194194876,-0.0193794891,-0.0197183602,-0.00305614667,-0.00287143281,-0.0184275918,-0.011653767,-0.0125809433,-0.00314558554,-0.0078309048,-0.0187911838,-0.0121773528,-0.0140811447,-0.0137422727,-0.0114596114,-0.0074920333,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00141122937,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.929611564,-0.929611564,-0.929611564,-0.929611564,-0.929571569,-0.901933789,-0.901933789,-0.901933789,-0.901933789,-0.901739657,-0.864182949,-0.864182949,-0.864182949,-0.864158213,-0.863569915,-0.813528001,-0.813488007,-0.813488007,-0.813358545,-0.81154418,-0.746808589,-0.746808589,-0.746768594,-0.746325016,-0.741614938,-0.661742032,-0.661742032,-0.66153264,-0.660241842,-0.648992121,-0.557376504,-0.557505906,-0.557037592,-0.553957224,-0.530077577,-0.437051177,-0.437470049,-0.436059266,-0.428099394,-0.384960741,-0.312459409,-0.31188637,-0.308152974,-0.29493475,-0.219303563,-0.195932239,-0.193295419,-0.188246518,-0.168060318,-0.078921482,-0.108268887,-0.104994334,-0.0992923975,-0.0740020052,-0.0120726358,-0.051533144,-0.0352992415,-0.0337590389,-0.0197183602,-0.00305614667,-0.0223151725,-0.0184275918,-0.011653767,-0.0125809433,-0.00314558554,-0.0078309048,-0.0187911838,-0.0121773528,-0.0140811447,-0.0137422727,-0.0114596114,-0.0074920333,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00212897081,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.941369593,-0.941369593,-0.941369593,-0.941369593,-0.941329598,-0.91810298,-0.91810298,-0.91810298,-0.91810298,-0.917998254,-0.886158764,-0.886158764,-0.886158764,-0.886158764,-0.885779917,-0.842875421,-0.842900097,-0.842900097,-0.842795372,-0.84173876,-0.785277188,-0.785277188,-0.785197198,-0.785003066,-0.78234154,-0.710348487,-0.710388482,-0.710323751,-0.709436595,-0.702872217,-0.616514862,-0.616579592,-0.616434872,-0.614047527,-0.599837422,-0.504867196,-0.504802465,-0.503705859,-0.499334693,-0.471422762,-0.381920338,-0.380275428,-0.377469182,-0.369992882,-0.326265931,-0.258280486,-0.257418007,-0.25226438,-0.236683518,-0.181826845,-0.154084355,-0.151148662,-0.146019757,-0.123301461,-0.0679612011,-0.074864462,-0.0675176159,-0.0613320917,-0.0423319414,-0.00305614667,-0.0304444842,-0.032871861,-0.00441163313,-0.0125809433,-0.00314558554,-0.015790781,-0.0187911838,-0.0121773528,-0.0140811447,-0.0137422727,-0.0114596114,-0.0074920333,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00278199371,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.948701143,-0.948701143,-0.948701143,-0.948701143,-0.948676467,-0.9282161,-0.9282161,-0.9282161,-0.9282161,-0.92813611,-0.900030017,-0.900030017,-0.900030017,-0.900030017,-0.899755836,-0.861586094,-0.861586094,-0.861586094,-0.861521423,-0.860803664,-0.810003996,-0.810043991,-0.810003996,-0.80983454,-0.807850778,-0.742332697,-0.742332697,-0.742163241,-0.741639674,-0.736929655,-0.656104803,-0.656144857,-0.655725956,-0.654056311,-0.644426823,-0.551594555,-0.550747395,-0.549247146,-0.545997322,-0.528432667,-0.431453943,-0.430083185,-0.427695811,-0.422437459,-0.390557975,-0.304160655,-0.305087835,-0.301160246,-0.287797332,-0.239723921,-0.185520262,-0.182778731,-0.178028703,-0.167641446,-0.117873684,-0.0987040922,-0.0932363123,-0.087404944,-0.0748244673,-0.00305614667,-0.0450087488,-0.0265169051,-0.0196536407,-0.0125809433,-0.00314558554,-0.0226940438,-0.0187911838,-0.0121773528,-0.0140811447,-0.0137422727,-0.0114596114,-0.0074920333,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.0034197385,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.953660607,-0.953660607,-0.953660607,-0.953660607,-0.953620613,-0.935079336,-0.935079336,-0.935079336,-0.935079336,-0.935014606,-0.909450114,-0.909450114,-0.909450114,-0.909425378,-0.909215927,-0.874400735,-0.874376059,-0.874376059,-0.874336004,-0.873747706,-0.827060342,-0.827085078,-0.827085078,-0.826915622,-0.825350702,-0.764567435,-0.764502704,-0.764397979,-0.764059126,-0.760599852,-0.684226215,-0.683807313,-0.683597863,-0.682581246,-0.675169706,-0.583748221,-0.584127069,-0.583683491,-0.581151366,-0.56673187,-0.469269544,-0.468068212,-0.465994984,-0.461439103,-0.433801323,-0.344468355,-0.34265399,-0.33944416,-0.332476169,-0.290418863,-0.224666625,-0.222134531,-0.217658639,-0.198085457,-0.162761971,-0.120744646,-0.11755953,-0.112067029,-0.100179575,-0.0323635563,-0.064163059,-0.0411706083,-0.0345167778,-0.0272099264,-0.00314558554,-0.0292184353,-0.0238153748,-0.0121773528,-0.0140811447,-0.0137422727,-0.0114596114,-0.0074920333,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00404804107,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.957184613,-0.957184613,-0.957184613,-0.957184613,-0.957144618,-0.939958811,-0.939958811,-0.939958811,-0.939958811,-0.939934134,-0.916183889,-0.916183889,-0.916183889,-0.916183889,-0.915974498,-0.883561969,-0.883561969,-0.883561969,-0.883497238,-0.883013666,-0.83939141,-0.83939141,-0.839351416,-0.839221954,-0.837915897,-0.780696571,-0.780696571,-0.780527174,-0.780188262,-0.777237296,-0.704711258,-0.70434767,-0.704162955,-0.7032758,-0.696831405,-0.609272778,-0.608644426,-0.608450294,-0.606361806,-0.595361531,-0.496568441,-0.496528447,-0.495262384,-0.490826517,-0.471318066,-0.370331764,-0.369130433,-0.36701721,-0.359291494,-0.32776615,-0.251925528,-0.24956286,-0.245441124,-0.22715871,-0.193544865,-0.143657103,-0.140656695,-0.135423064,-0.124163918,-0.0600260459,-0.077356562,-0.0738725662,-0.0629370138,-0.0414200425,-0.0180487223,-0.037113592,-0.03331545,-0.00483050104,-0.0140811447,-0.0137422727,-0.0170168299,-0.01076659,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00466106553,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.959781468,-0.959781468,-0.959781468,-0.959781468,-0.959781468,-0.943612278,-0.943612278,-0.943612278,-0.943612278,-0.943547547,-0.921168089,-0.921168089,-0.921168089,-0.921168089,-0.920998693,-0.890385211,-0.890385211,-0.890385211,-0.89032048,-0.889876902,-0.848577321,-0.848577321,-0.848537326,-0.8484326,-0.847271264,-0.792793512,-0.792818189,-0.792648792,-0.792349875,-0.78981781,-0.720267415,-0.719913304,-0.719719112,-0.718896687,-0.713493586,-0.628507078,-0.628467083,-0.62791878,-0.625870228,-0.615144134,-0.51823014,-0.518254876,-0.517198265,-0.513270676,-0.49635902,-0.394356102,-0.394525528,-0.392332315,-0.384073555,-0.361444712,-0.271119833,-0.270442098,-0.265627325,-0.254312903,-0.213247478,-0.165463492,-0.16259253,-0.157608345,-0.145092577,-0.0861388966,-0.0901711881,-0.0867766365,-0.076574102,-0.0552112907,-0.0180487223,-0.0441062935,-0.0274440814,-0.0268957764,-0.0140811447,-0.0137422727,-0.0195089262,-0.0155166276,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00527408998,-0.00103235932,-0.00103235932,-0.00103235932,-0.00103235932,-0.961789966,-0.961789966,-0.961789966,-0.961789966,-0.961749971,-0.946378529,-0.946378529,-0.946378529,-0.946378529,-0.946313798,-0.925030947,-0.925030947,-0.925030947,-0.924990952,-0.92486155,-0.895618856,-0.895618856,-0.895618856,-0.895578861,-0.895135283,-0.855650008,-0.855650008,-0.855610013,-0.855505288,-0.854448676,-0.802148819,-0.802108824,-0.802044153,-0.801705241,-0.799382567,-0.732074857,-0.732074857,-0.731880724,-0.73105824,-0.726308227,-0.643629074,-0.643459618,-0.642677188,-0.640733361,-0.632015765,-0.53639257,-0.536158383,-0.534997046,-0.531473041,-0.515488625,-0.416486084,-0.415050626,-0.412518531,-0.406986028,-0.380066007,-0.29343453,-0.291321307,-0.287627876,-0.278950274,-0.241328835,-0.185689703,-0.182883456,-0.177625105,-0.157842502,-0.110865705,-0.102631673,-0.0993171185,-0.0897923186,-0.0686389431,-0.0180487223,-0.0511142761,-0.0474208482,-0.0351298042,-0.0140811447,-0.0137422727,-0.0263474695,-0.0155166276,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00582239591,-0.00117707485,-0.00103235932,-0.00103235932,-0.00103235932,-0.96333015,-0.96333015,-0.96333015,-0.96333015,-0.96333015,-0.948531747,-0.948531747,-0.948531747,-0.948531747,-0.948507011,-0.928006649,-0.928006649,-0.928006649,-0.928006649,-0.927837193,-0.899755836,-0.899755836,-0.899715841,-0.899691164,-0.899272263,-0.861222506,-0.861222506,-0.861182511,-0.861077785,-0.860085905,-0.809535682,-0.809495687,-0.809455693,-0.80911684,-0.806963623,-0.741744399,-0.741679668,-0.741470218,-0.740663052,-0.736356616,-0.655596495,-0.655177653,-0.65477407,-0.653104424,-0.644935131,-0.551086247,-0.550577939,-0.549077749,-0.545827925,-0.531278908,-0.432066977,-0.430696219,-0.428308845,-0.423075199,-0.397655398,-0.308765978,-0.30675748,-0.303208768,-0.295523047,-0.25895822,-0.196141675,-0.19439204,-0.188859537,-0.178198129,-0.122728437,-0.114768557,-0.111543447,-0.102631673,-0.0816877335,-0.03253299,-0.0596624538,-0.0556548797,-0.0412106067,-0.0287748463,-0.0137422727,-0.0263474695,-0.0225246083,-0.0162096489,-0.0197583586,-0.0136775542,-0.0194442067,-0.0156213446,-0.00966997817,-0.0156613439,-0.00198425539,-0.0060965484,-0.0183875933,-0.0131292483,-0.00612126896,-0.0141211431,-0.0110407425,-0.00745203486,-0.0205408186,-0.015790781,-0.0111854579,-0.00639542192,-0.00191953673,-0.00103235932,-0.00103235932,-0.00103235932]);
+/* the core: native/instruments/fila.cpp and phy_kit.h line for line, in plain JavaScript (doubles as there, float buffers as
+   there, the same random generator to the bit), so the web engine and 421Thalamus play the same samples. Runs in the audio
+   thread (the function is turned into text, as the other worklet engines) and in node for tools/native-lab/fwe_check.py.
+   The stiff string's all-pass table (fila.cpp aTable, a slow fit) is not made here: FWE_ATAB below is the table 421Thalamus
+   makes, dumped by tools/native-lab/fwe_atab_dump.cpp, passed in as T. */
+function fweCore(T){
+ const kPi=Math.PI,kV=8,kBlk=32,kMd=32,kSy=6,kDrN=64,kLines=3+kSy,kIn=8192;
+ const MS=0,MSt=1,MR=2,MJ=3,EMal=0,EPl=1,EBow=2,EBr=3,EAu=4;
+ const MODELS=['String','Stiff string','Tube (reed)','Tube (jet)'],EXCS=['Mallet','Pluck','Bow','Breath','Audio'],SYSN=['Octaves','Fifths','Chord','Song key'],BODYN=['None','Guitar','Violin','Sitar bridge','Box'];
+ const BODIES=[[],[[98,8,.8],[205,10,.7],[410,12,.5],[1100,14,.3]],[[280,14,.7],[450,12,.6],[530,14,.5],[700,16,.4],[1500,18,.25]],[[160,9,.5],[330,12,.5],[760,16,.4],[1800,20,.3]],[[180,8,.8],[330,9,.6],[570,10,.5]]],BODYCNT=[0,4,5,4,3];
+ const PAR=[['loss',.05,60,4],['bright',0,100,60],['stiff',0,100,0],['len',.25,4,1],['nonlin',0,100,0],['symp',-90,0,-90],['hard',0,100,50],['bpres',0,100,50],['bspd',0,100,50],
+  ['noise',-90,0,-90],['strike',0,100,23],['pick',0,100,20],['pwid',0,100,50],['voices',1,8,4],['glide',0,2000,0],['tune',-36,36,0],['fine',-100,100,0],['knote',0,127,60],['mix',0,100,100]];
+ const PI={};for(const q of PAR)PI[q[0]]=q;
+ const clampd=(v,lo,hi)=>v<lo?lo:(v>hi?hi:v),dbToGain=db=>Math.pow(10,db/20),gainToDb=g=>g>1e-10?20*Math.log10(g):-200;
+ const lround=x=>x<0?-Math.round(-x):Math.round(x),fl=v=>(v+1e-25)-1e-25;
+ const softLimit=(x,knee,ceil)=>{const a=Math.abs(x);if(a<=knee)return x;const room=ceil-knee,over=a-knee,y=knee+room*over/(over+room);return x<0||(x===0&&1/x<0)?-y:y};
+ const ap1Phase=(a,w)=>-w+2*Math.atan(a*Math.sin(w)/(1+a*Math.cos(w))),ap1Delay=(a,w)=>-ap1Phase(a,w)/w,ap1Group=(a,w)=>(1-a*a)/(1+2*a*Math.cos(w)+a*a);
+ const lp1Phase=(c,w)=>-Math.atan(c*Math.sin(w)/(1-c*Math.cos(w))),lp1Delay=(c,w)=>-lp1Phase(c,w)/w,lp1Group=(c,w)=>(c*Math.cos(w)-c*c)/(1-2*c*Math.cos(w)+c*c),lp1Mag=(c,w)=>(1-c)/Math.sqrt(1-2*c*Math.cos(w)+c*c);
+ const ap1ForDelay=(d,w0)=>{let lo=-.45,hi=.6;for(let i=0;i<52;i++){const m=.5*(lo+hi);if(ap1Delay(m,w0)>d)lo=m;else hi=m}return .5*(lo+hi)};
+ const fold01=x=>{x=x%2;if(x<0)x+=2;return x>1?2-x:x};
+ const stkBow=(dv,P)=>{const s=Math.abs(dv*(5-4*P))+.75,s2=s*s;return Math.min(1,1/(s2*s2))},stkBowPress=p=>.1+.8*p/100,stkBowSpeed=p=>.05+.4*p/100;
+ const noteOfName=s=>{if(!s)return-1;s=String(s);const base=[9,11,0,2,4,5,7];let c0=s[0];if(c0>='a'&&c0<='g')c0=c0.toUpperCase();
+  if(!(c0>='A'&&c0<='G')){const v=s.trim()===''?NaN:Number(s);return Number.isFinite(v)&&/^[+-]?\d+$/.test(s.trim())?clampd(v,0,127):-1}
+  let n=base[c0.charCodeAt(0)-65],i=1;if(s[i]==='#'){n++;i++}else if(s[i]==='b'){n--;i++}const m=/^[+-]?\d+/.exec(s.slice(i));if(!m)return-1;return clampd(n+(parseInt(m[0],10)+2)*12,0,127)};
+ /* xorshift64* in two 32-bit halves: the same numbers as phy::Rng */
+ class Rng{constructor(){this.hi=0x9E3779B9;this.lo=0x7F4A7C15}
+  seed(h,l){if(!h&&!l){h=0x9E3779B9;l=0x7F4A7C15}this.hi=h>>>0;this.lo=l>>>0}
+  uni(){let h=this.hi,l=this.lo;
+   l=(l^((l>>>12)|(h<<20)))>>>0;h=(h^(h>>>12))>>>0;
+   h=(h^((h<<25)|(l>>>7)))>>>0;l=(l^(l<<25))>>>0;
+   l=(l^((l>>>27)|(h<<5)))>>>0;h=(h^(h>>>27))>>>0;
+   this.hi=h;this.lo=l;
+   /* the low 64 bits of s x 2685821657736338717 (0x2545F4914F6CDD1D) */
+   const KH=0x2545F491,KL=0x4F6CDD1D,a0=l&0xffff,a1=l>>>16,b0=KL&0xffff,b1=KL>>>16,p00=a0*b0,mid=a0*b1+a1*b0,p11=a1*b1;
+   const low=p00+(mid%65536)*65536,lo32=low%4294967296,car=Math.floor(low/4294967296);
+   const hi32=(p11+Math.floor(mid/65536)+car+Math.imul(h,KL)+Math.imul(l,KH))>>>0;
+   return(hi32*2097152+Math.floor(lo32/2048))*(1/9007199254740992)}
+  gauss(){let u=this.uni();if(u<1e-300)u=1e-300;return Math.sqrt(-2*Math.log(u))*Math.cos(2*kPi*this.uni())}}
+ class Mallet{constructor(){this.W=0;this.k=0;this.norm=0;this.amp=0}
+  start(hard,vel,fs){this.W=Math.max(2,lround(8e-3*Math.pow(.02,hard/100)*fs));let e2=0;for(let i=0;i<this.W;i++){const e=1-Math.cos(2*kPi*i/this.W);e2+=e*e}this.norm=1/Math.sqrt(e2);this.amp=vel;this.k=0}
+  tick(){if(this.k>=this.W)return 0;const e=(1-Math.cos(2*kPi*this.k/this.W))*this.norm*this.amp;this.k++;return e}
+  done(){return this.k>=this.W}}
+ class PluckBurst{constructor(){this.b=new Float32Array(1024);this.e=new Float64Array(1024);this.n=0;this.k=0}
+  start(hard,vel,fs,rng){this.n=Math.min(1024,Math.trunc(fs*.003));this.k=0;const e=this.e,n=this.n;let e2=0,z=0;const a=1-Math.exp(-2*kPi*1500*Math.pow(8,hard/100)/fs);
+   for(let i=0;i<n;i++){const h=n>1?.5-.5*Math.cos(2*kPi*i/(n-1)):1;z+=a*(rng.gauss()*h-z);e[i]=z;e2+=z*z}const g=vel/(Math.sqrt(e2)+1e-9);for(let i=0;i<n;i++)this.b[i]=e[i]*g}
+  tick(){return this.k<this.n?this.b[this.k++]:0}
+  done(){return this.k>=this.n}}
+ /* the stiff string's loop design */
+ const stiffB=s=>.003*(s/100)*(s/100),loopC=b=>.85*(1-b/100);
+ const loopPhase=(w,eta,c,a,M)=>-ap1Phase(eta,w)-lp1Phase(c,w)-(M?M*ap1Phase(a,w):0),loopGroup=(w,eta,c,a,M)=>ap1Group(eta,w)+lp1Group(c,w)+(M?M*ap1Group(a,w):0);
+ function resonance(n,guess,Dint,eta,c,a,M){let w=Math.min(guess,.999*kPi);
+  for(let it=0;it<30;it++){const f=w*Dint+loopPhase(w,eta,c,a,M)-2*kPi*n,d=Dint+loopGroup(w,eta,c,a,M);let nw=w-f/Math.max(d,1e-3);nw=clampd(nw,.5*w,Math.min(1.5*w,.9999*kPi));if(Math.abs(nw-w)<1e-13){w=nw;break}w=nw}return w}
+ function tuneLoop(w0,c,a,M){const Dreq=2*kPi/w0-lp1Delay(c,w0)-(M?M*ap1Delay(a,w0):0),Di=Math.floor(Dreq-.5);return{Dint:Di,eta:ap1ForDelay(Dreq-Di,w0)}}
+ const kTS=11,kTF=19,kTC=5,kTF0=20/48000;
+ function aLookup(s,fn,c){if(!T)return 0;const si=clampd(s/10,0,kTS-1.0001),fj=clampd(2*Math.log2(Math.max(fn,kTF0)/kTF0),0,kTF-1.0001),ck=clampd(c/.85*(kTC-1),0,kTC-1.0001);
+  const i=Math.trunc(si),j=Math.trunc(fj),k=Math.trunc(ck),u=si-i,v=fj-j,x=ck-k;let r=0;
+  for(let di=0;di<2;di++)for(let dj=0;dj<2;dj++)for(let dk=0;dk<2;dk++)r+=(di?u:1-u)*(dj?v:1-v)*(dk?x:1-x)*T[((i+di)*kTF+(j+dj))*kTC+(k+dk)];return r}
+ class Voice{constructor(){this.on=false;this.held=false;this.note=60;this.born=0;this.vel=1;this.f0=261.6;this.fGo=261.6;this.fNow=261.6;this.fade=0;this.fadeN=1;
+   this.Dint=100;this.nb=50;this.nn=50;this.Dl=1;this.Dr=1;this.M=0;this.c=0;this.g=0;this.eta=0;this.a=0;this.tDi=10;this.tFr=0;this.rend=.99;
+   this.lpz=0;this.apx=0;this.apy=0;this.dx=new Float64Array(kMd);this.dy=new Float64Array(kMd);this.en=0;this.shiftC=0;this.bAtt=0;this.bRel=1;this.w=0;this.nsy=0;
+   this.sy=[];for(let k=0;k<kSy;k++)this.sy.push({D:0,eta:0,g:0,lp:0,ax:0,ay:0,lvl:0});this.blkPeak=0;this.pkDec=.5;this.mal=new Mallet();this.plk=new PluckBurst()}
+  clear(){const n=new Voice();for(const k in n)if(k!=='dx'&&k!=='dy'&&k!=='sy'&&k!=='mal'&&k!=='plk')this[k]=n[k];this.dx.fill(0);this.dy.fill(0);for(const s of this.sy){s.D=0;s.eta=0;s.g=0;s.lp=0;s.ax=0;s.ay=0;s.lvl=0}
+   this.mal=new Mallet();this.plk.n=this.plk.k=0}}
+ class Engine{
+  constructor(sr){this.sr=sr;this.vals={};for(const q of PAR)this.vals[q[0]]=q[3];this.drV=new Float32Array(kDrN);this.drSeq=0;this.drBlk=0;
+   this.modelA=MS;this.excA=EPl;this.sysA=1;this.bodyA=0;this.ksrcA=0;this.effA=false;this.dirty=true;this.model=MS;this.exc=EPl;this.sys=1;this.body=0;this.eff=false;
+   this.loss=4;this.bright=60;this.stiff=0;this.len=1;this.nonlin=0;this.symp=-90;this.hard=50;this.bpres=50;this.bspd=50;this.noise=-90;this.strike=23;this.pick=20;this.pwid=50;this.glideMs=0;this.tune=0;this.fine=0;this.mix=1;this.knote=60;
+   this.bb0=new Float64Array(5);this.bb2=new Float64Array(5);this.ba1=new Float64Array(5);this.ba2=new Float64Array(5);this.bg=new Float64Array(5);this.bz=new Float64Array(20);
+   this.sg=0;this.ng=0;this.ea=0;this.dcL=0;this.dcR=0;this.prePeak=0;this.outLvl=0;this.rng=new Rng();this.count=0;this.blk=0;this.inBuf=new Float32Array(kIn);this.inW=0;this.inR=0;this.effHeld=-1;this.pm=1;this.pmUsed=1;
+   this.v=[];for(let k=0;k<kV;k++)this.v.push(new Voice());
+   /* prepare(): every line holds one period of the lowest note (16 Hz) plus room */
+   const need=Math.trunc(sr/16)+64;let n=1024;while(n<need)n<<=1;this.lineN=n;this.mask=n-1;this.mem=new Float64Array(n*kLines*kV);
+   this.reset()}
+  /* the control side: numbers clamped to the knob, the rest as fila.cpp setText / setExtra */
+  setNum(k,v){const q=PI[k];if(q){this.vals[k]=Math.max(q[1],Math.min(q[2],v));this.dirty=true;return}this.setExtra(k,v)}
+  setExtra(k,v){const i=Number.isFinite(v)?Math.floor(v):0;
+   if(k==='body')this.modelA=clampd(i,0,3);else if(k==='exc')this.excA=clampd(i,0,4);else if(k==='syset')this.sysA=clampd(i,0,3);else if(k==='bodyr')this.bodyA=clampd(i,0,4);
+   else if(k==='mode')this.effA=i===1;else if(k==='ksrc')this.ksrcA=clampd(i,0,2);this.dirty=true}
+  setText(k,v){if(k==='body'){const i=MODELS.indexOf(v);if(i>=0)this.modelA=i}else if(k==='exc'){const i=EXCS.indexOf(v);if(i>=0)this.excA=i}else if(k==='syset'){const i=SYSN.indexOf(v);if(i>=0)this.sysA=i}
+   else if(k==='bodyr'){const i=BODYN.indexOf(v);if(i>=0)this.bodyA=i}else if(k==='len'){if(v==='Real')this.setNum('len',1);else{const x=parseFloat(v);if(Number.isFinite(x))this.setNum('len',x)}}
+   else if(k==='mode')this.effA=v==='Effect';else if(k==='ksrc')this.ksrcA=v==='Song key'?1:v==='MIDI track'?2:0;else if(k==='knote'){const n=noteOfName(v);if(n>=0)this.setNum('knote',n)}
+   this.dirty=true}
+  set(o){if(!o)return;for(const k in o){const v=o[k];if(typeof v==='number')this.setNum(k,v);else if(typeof v==='boolean')this.setNum(k,v?1:0);else if(typeof v==='string')this.setText(k,v)}this.dirty=true}
+  p(k){return this.vals[k]}
+  wantsInput(){return this.effA||this.excA===EAu}
+  reset(){for(let k=0;k<kV;k++){this.v[k].clear();this.clearLines(k)}this.bz.fill(0);this.dcL=this.dcR=0;this.rng.seed(0,0xF11A0421);this.count=0;this.blk=0;this.dirty=true;
+   this.inW=this.inR=0;this.effHeld=-1;this.prePeak=0;this.pm=this.pmUsed=1}
+  line(vi,k){return(vi*kLines+k)*this.lineN}
+  clearLines(vi){this.mem.fill(0,this.line(vi,0),this.line(vi,0)+this.lineN*kLines);this.v[vi].w=0}
+  clearTail(vi){const v=this.v[vi];let need=Math.trunc((this.tube()?v.tDi:v.Dint)*5/4)+16;for(let k=0;k<v.nsy;k++)need=Math.max(need,v.sy[k].D+8);need=Math.min(need,this.lineN);
+   for(let k=0;k<kLines;k++){const o=this.line(vi,k);this.mem.fill(0,o+this.lineN-need,o+this.lineN)}v.w=0}
+  readAll(){const sr=this.sr;this.model=this.modelA;this.exc=this.excA;this.sys=this.sysA;this.body=this.bodyA;this.eff=this.effA;
+   this.loss=this.p('loss');this.bright=this.p('bright');this.stiff=this.p('stiff');this.len=this.p('len');this.nonlin=this.p('nonlin');this.symp=this.p('symp');
+   this.hard=this.p('hard');this.bpres=this.p('bpres');this.bspd=this.p('bspd');this.noise=this.p('noise');this.strike=this.p('strike');this.pick=this.p('pick');
+   this.pwid=this.p('pwid');this.sg=dbToGain(this.symp);this.ng=this.noise>-89?dbToGain(this.noise):0;this.ea=1-Math.exp(-1/(.03*sr));this.glideMs=this.p('glide');this.tune=this.p('tune');this.fine=this.p('fine');this.mix=this.p('mix')/100;this.knote=lround(this.p('knote'));
+   for(let k=0;k<BODYCNT[this.body];k++){const b=BODIES[this.body][k],w=2*kPi*Math.min(b[0],.45*sr)/sr,al=Math.sin(w)/(2*b[1]),a0=1+al;
+    this.bb0[k]=al/a0;this.bb2[k]=-al/a0;this.ba1[k]=-2*Math.cos(w)/a0;this.ba2[k]=(1-al)/a0;this.bg[k]=2*b[2]}}
+  tube(){return this.model===MR||this.model===MJ}
+  noteHz(note){return 440*Math.pow(2,(note-69+this.tune+this.fine/100)/12)}
+  design(v){const sr=this.sr,f=clampd(v.fNow*this.pm,16,sr/8),w0=2*kPi*f/sr;
+   if(this.tube()){const D=this.model===MR?sr/f/2-1.5+1.1:sr/f-1.5+1.15;v.tDi=Math.max(1,Math.floor(D));v.tFr=D-v.tDi;if(v.tDi>this.lineN-4)v.tDi=this.lineN-4;
+    v.pkDec=Math.pow(.1,kBlk/(2*v.tDi+kBlk));v.c=.6*(1-this.bright/100)+.05;v.rend=Math.min(.995,Math.pow(10,-3/(this.loss*f*2)));return}
+   v.c=loopC(this.bright);v.M=(this.model===MSt&&this.stiff>0)?kMd:0;v.a=v.M?aLookup(this.stiff,f/sr,v.c):0;
+   const t=tuneLoop(w0,v.c,v.a,v.M);v.Dint=Math.max(4,Math.min(t.Dint,this.lineN-64));v.eta=t.eta;
+   v.g=Math.min(1,Math.pow(10,-3/(this.loss*f))/lp1Mag(v.c,w0));v.pkDec=Math.pow(.1,kBlk/(v.Dint+kBlk));
+   const s=clampd(fold01(this.strike/100*this.len),.02,.98);v.nb=Math.max(2,lround(v.Dint*(1-s)));v.nn=Math.max(2,v.Dint-v.nb);
+   const wd=.4*this.pwid/100,pk=this.pick/100;
+   v.Dl=Math.max(1,lround(clampd(fold01(Math.max(pk-wd/2,0)*this.len),.02,.98)*v.Dint));v.Dr=Math.max(1,lround(clampd(fold01(Math.max(pk+wd/2,0)*this.len),.02,.98)*v.Dint))}
+  designSym(v){v.nsy=0;if(this.tube()||this.symp<=-89)return;const sr=this.sr,f0=v.f0,fr=[0,0,0,0,0,0];
+   if(this.sys===0){const x=[2,.5,4,.25,8,1.0007];for(let k=0;k<kSy;k++)fr[k]=f0*x[k]}
+   else if(this.sys===1){const x=[1.5,3,.75,2,4.5,6];for(let k=0;k<kSy;k++)fr[k]=f0*x[k]}
+   else if(this.sys===2){const x=[1.25,1.5,2,2.5,3,4];for(let k=0;k<kSy;k++)fr[k]=f0*x[k]}
+   else{const r=f0,b=[r,r*Math.pow(2,4/12),r*Math.pow(2,7/12)];for(let k=0;k<3;k++){fr[k]=b[k]*Math.pow(2,Math.ceil(Math.log2(f0/b[k])));fr[k+3]=2*fr[k]}}
+   const c=.2;for(let k=0;k<kSy;k++){const f=fr[k];if(!(f>0&&f<.4*sr))continue;const w0=2*kPi*f/sr,req=sr/f-lp1Delay(c,w0),D=Math.floor(req-.5);if(D<2||D>this.lineN-4)continue;
+    const s=v.sy[v.nsy++];s.D=D;s.eta=ap1ForDelay(req-D,w0);s.g=Math.min(1,Math.pow(10,-3/(8*f))/lp1Mag(c,w0));s.lp=s.ax=s.ay=0;s.lvl=0}}
+  start(vi,note,vel,from){const v=this.v[vi];v.on=true;v.held=true;v.note=note;v.vel=vel;v.born=this.count;v.fade=0;
+   v.f0=this.noteHz(note);v.fGo=v.f0;v.fNow=(this.glideMs>0&&from>0)?from:v.f0;v.lpz=v.apx=v.apy=v.en=0;v.dx.fill(0);v.dy.fill(0);v.bAtt=0;v.bRel=1;v.blkPeak=1;
+   this.design(v);this.designSym(v);if(v.fNow!==v.f0||this.eff)this.clearLines(vi);else this.clearTail(vi);
+   v.mal.k=v.mal.W=0;v.plk.n=v.plk.k=0;if(!this.tube()&&!this.eff){if(this.exc===EMal)v.mal.start(this.hard,vel,this.sr);else if(this.exc===EPl)v.plk.start(this.hard,vel,this.sr,this.rng)}}
+  effNote(pitch){this.effHeld=pitch;const v=this.v[0];if(!v.on){this.start(0,pitch,1,-1);return}v.note=pitch;v.f0=v.fGo=this.noteHz(pitch);if(this.glideMs<=0){v.fNow=v.f0;this.design(v)}}
+  noteOn(pitch,vel){if(!(vel>0)){this.noteOff(pitch);return}this.update();if(this.eff){this.effNote(pitch);return}
+   const poly=lround(clampd(this.p('voices'),1,8)),V=this.v;let live=0,slot=-1,from=-1,nbn=-1;
+   for(const v of V)if(v.on&&v.fade===0)live++;for(const v of V)if(v.on&&v.born>nbn){nbn=v.born;from=v.fNow}
+   if(live>=poly){let old=null;for(const v of V)if(v.on&&v.fade===0&&(!old||v.born<old.born))old=v;if(old)old.fade=old.fadeN=Math.max(1,Math.trunc(.003*this.sr))}
+   for(let k=0;k<kV;k++)if(!V[k].on){slot=k;break}
+   if(slot<0)for(let k=0;k<kV;k++){const v=V[k];if(slot<0||(v.fade>0&&(V[slot].fade===0||v.fade<V[slot].fade)))slot=k}
+   this.start(slot,pitch,vel,from)}
+  noteOff(pitch){for(const v of this.v)if(v.on&&v.held&&v.note===pitch)v.held=false;if(this.eff&&pitch===this.effHeld)this.effHeld=-1}
+  allOff(){for(const v of this.v)if(v.on){v.held=false;v.fade=v.fadeN=Math.max(1,Math.trunc(.003*this.sr))}}
+  input(x,n){for(let i=0;i<n;i++){this.inBuf[this.inW&(kIn-1)]=x[i];this.inW++}}
+  update(){if(!this.dirty)return;this.dirty=false;const oModel=this.model,oSys=this.sys,oBody=this.body,oEff=this.eff,oSymp=this.symp;this.readAll();
+   for(const v of this.v)if(v.on){if(this.model!==oModel){v.on=false;continue}this.design(v);if(this.sys!==oSys||(oSymp<=-89)!==(this.symp<=-89))this.designSym(v)}
+   if(this.eff!==oEff)for(const v of this.v)v.on=false;if(this.body!==oBody)this.bz.fill(0)}
+  blockStart(){this.update();if(this.eff&&!this.v[0].on)this.start(0,this.knote,1,-1);this.pm=1;
+   const gk=this.glideMs>0?1-Math.exp(-kBlk/(this.glideMs*1e-3*this.sr/3)):1;
+   for(const v of this.v)if(v.on){let rt=this.pm!==this.pmUsed;if(v.fNow!==v.fGo){v.fNow=Math.exp(Math.log(v.fNow)+gk*(Math.log(v.fGo)-Math.log(v.fNow)));if(Math.abs(v.fNow/v.fGo-1)<1e-6)v.fNow=v.fGo;rt=true}if(rt)this.design(v);v.blkPeak*=v.pkDec}
+   this.pmUsed=this.pm}
+  /* writes n frames (does not add); inp: the effect's mono input for these frames (or null) */
+  render(L,R,n,inp,o0){o0=o0|0;if(inp&&this.wantsInput())this.input(inp,n);
+   const V=this.v,mem=this.mem,bz=this.bz;
+   for(let i=0;i<n;i++){if(this.blk===0)this.blockStart();let inx=0;if(this.wantsInput()&&this.inR<this.inW){inx=this.inBuf[this.inR&(kIn-1)];this.inR++}
+    this.oL=0;this.oR=0;for(let k=0;k<kV;k++)if(V[k].on)this.tickVoice(k,inx);let oL=this.oL,oR=this.oR;
+    const B=this.body;if(B>0){let aL=oL,aR=oR;for(let k=0;k<BODYCNT[B];k++){const b0=this.bb0[k],b2=this.bb2[k],a1=this.ba1[k],a2=this.ba2[k],z=k*4;
+      let y=b0*oL+bz[z];bz[z]=-a1*y+bz[z+1];bz[z+1]=b2*oL-a2*y;aL+=this.bg[k]*y;y=b0*oR+bz[z+2];bz[z+2]=-a1*y+bz[z+3];bz[z+3]=b2*oR-a2*y;aR+=this.bg[k]*y}oL=aL;oR=aR}
+    this.dcL+=.0005*(oL-this.dcL);this.dcR+=.0005*(oR-this.dcR);let yl=oL-this.dcL,yr=oR-this.dcR;
+    this.prePeak=Math.max(this.prePeak,Math.max(Math.abs(yl),Math.abs(yr)));if(!Number.isFinite(yl)||!Number.isFinite(yr)){this.emergency();yl=yr=0}
+    this.outLvl=Math.max(this.outLvl,Math.abs(yl));if(this.eff){yl=inx+this.mix*(yl-inx);yr=inx+this.mix*(yr-inx)}
+    L[o0+i]=softLimit(yl,.9,1);R[o0+i]=softLimit(yr,.9,1);this.count++;if(++this.blk===kBlk){this.blk=0;this.blockEnd()}}}
+  tickVoice(vi,inx){const v=this.v[vi],w=v.w,m=this.mask,fs=this.sr,mem=this.mem,tube=this.tube(),exc=this.exc;
+   if(tube||exc===EBr){v.bAtt=Math.min(1,v.bAtt+1/(.04*fs));if(!v.held)v.bRel=Math.max(0,v.bRel-1/(.05*fs))}
+   let outL,outR;
+   if(tube){const T0=this.line(vi,0),nz=Math.max(this.ng,.01);let br=(.25+.55*this.bpres/100)*v.vel*v.bAtt*v.bRel;if(this.eff||exc===EAu)br+=inx;
+    const yd=(1-v.tFr)*mem[T0+((w-v.tDi)&m)]+v.tFr*mem[T0+((w-v.tDi-1)&m)];v.lpz=(1-v.c)*yd+v.c*v.lpz;let wv;
+    if(this.model===MR){const brn=br*(1+nz*this.rng.gauss()*.3),pd=-v.rend*v.lpz-brn,rt=clampd(.7-(.2+.3*this.hard/100)*pd,-1,1);wv=brn+pd*rt}
+    else{const drive=1+3*this.hard/100,gl=v.rend*(.92+.6*Math.min(1,br/.5)),u=gl*v.lpz+.08*br*nz*this.rng.gauss();wv=Math.tanh(u*drive)/drive}
+    mem[T0+(w&m)]=softLimit(wv,4,8);outL=outR=yd;v.blkPeak=Math.max(v.blkPeak,Math.abs(yd)+br)}
+   else{const Bo=this.line(vi,0),No=this.line(vi,1),Ho=this.line(vi,2);let shift=0;
+    if(this.nonlin>0){const dP=.05*this.nonlin/100*v.en/(v.en+.002);shift=v.nb*(1-1/(1+dP))}
+    const rd=v.nb-1-shift,ri=Math.floor(rd),fr=rd-ri,yb=(1-fr)*mem[Bo+((w-1-ri)&m)]+fr*mem[Bo+((w-2-ri)&m)],yn=mem[No+((w-v.nn)&m)];
+    v.lpz=(1-v.c)*yb+v.c*v.lpz;let t=v.g*v.lpz;if(this.body===3&&t>.04)t=.04+.3*(t-.04);
+    const a=v.a,dx=v.dx,dy=v.dy;for(let k=0;k<v.M;k++){const y=a*t+dx[k]-a*dy[k];dx[k]=t;dy[k]=y;t=y}
+    const ya=v.eta*t+v.apx-v.eta*v.apy;v.apx=t;v.apy=ya;const bref=-ya,nref=-yn;let nv;
+    if(this.eff||exc===EAu)nv=inx;
+    else if(exc===EBow){const dv=stkBowSpeed(this.bspd)*(v.held?1:0)-(bref+nref);nv=dv*stkBow(dv,stkBowPress(this.bpres))*.25}
+    else if(exc===EBr)nv=.05*(.25+.55*this.bpres/100)*v.vel*v.bAtt*v.bRel*this.rng.gauss();
+    else nv=exc===EMal?v.mal.tick():v.plk.tick();
+    if(this.ng>0&&v.held)nv+=this.ng*.05*this.rng.gauss();
+    mem[No+(w&m)]=softLimit(bref+nv,4,8);mem[Bo+(w&m)]=softLimit(nref+nv,4,8);v.en+=this.ea*(yb*yb-v.en);v.shiftC=shift;
+    let tot=yb;if(v.nsy){const x=this.sg*yb;for(let k=0;k<v.nsy;k++){const s=v.sy[k],So=this.line(vi,3+k),y=mem[So+((w-s.D)&m)];s.lp=.8*y+.2*s.lp;
+      const tt=s.g*s.lp,ya2=s.eta*tt+s.ax-s.eta*s.ay;s.ax=tt;s.ay=ya2;mem[So+(w&m)]=softLimit(ya2+x,4,8);tot+=y;s.lvl=Math.max(s.lvl,Math.abs(y))}}
+    mem[Ho+(w&m)]=tot;outL=.7*(tot-mem[Ho+((w-v.Dl)&m)]);outR=.7*(tot-mem[Ho+((w-v.Dr)&m)]);v.blkPeak=Math.max(v.blkPeak,Math.abs(tot))}
+   v.w=(w+1)&0x3fffffff;let gn=1;if(v.fade>0){gn=v.fade/v.fadeN;if(--v.fade===0){v.on=false;return}}this.oL+=gn*outL;this.oR+=gn*outR}
+  blockEnd(){const tube=this.tube(),exc=this.exc;
+   for(let k=0;k<kV;k++){const v=this.v[k];if(!v.on)continue;v.lpz=fl(v.lpz);v.apx=fl(v.apx);v.apy=fl(v.apy);v.en=fl(v.en);
+    const exciting=(this.eff&&k===0)||exc===EAu||(tube?v.bRel>0:((v.held&&(exc===EBow||exc===EBr||this.noise>-89))||!v.mal.done()||!v.plk.done()));
+    const young=this.count-v.born<2*(tube?v.tDi:v.Dint)+2*kBlk;if(!exciting&&!young&&v.blkPeak<1e-7)v.on=false}
+   if(++this.drBlk*kBlk>=this.sr/48)this.report()}
+  report(){const d=this.drV,V=this.v;let nv=null,nOn=0;for(const v of V)if(v.on){nOn++;if(!nv||v.born>nv.born)nv=v}d.fill(0);d[0]=this.model;d[5]=nOn;
+   const s=clampd(fold01(this.strike/100*this.len),.02,.98),wd=.4*this.pwid/100,pk=this.pick/100;d[2]=s;d[3]=clampd(fold01(Math.max(pk-wd/2,0)*this.len),.02,.98);d[4]=clampd(fold01(Math.max(pk+wd/2,0)*this.len),.02,.98);
+   d[14]=gainToDb(this.outLvl);this.outLvl=0;for(let k=0;k<6;k++)d[8+k]=-200;
+   if(nv){const vi=V.indexOf(nv),v=nv,mem=this.mem;d[1]=v.fNow*this.pm;d[6]=v.nsy;d[7]=v.shiftC>0?1200*Math.log2(v.nb/Math.max(1,v.nb-v.shiftC)):0;
+    for(let k=0;k<v.nsy;k++){d[8+k]=gainToDb(v.sy[k].lvl);v.sy[k].lvl=0}const m=this.mask,w=v.w;
+    for(let j=0;j<32;j++){const x=j/31;let y;
+     if(this.tube()){const T0=this.line(vi,0),dd=Math.trunc(x*v.tDi);y=mem[T0+((w-1-dd)&m)]}
+     else{const Bo=this.line(vi,0),No=this.line(vi,1);if(x<=s){const u=x/s,d1=Math.trunc((1-u)*v.nn/2),d2=v.nn-1-d1;y=mem[No+((w-1-d1)&m)]+mem[No+((w-1-d2)&m)]}
+      else{const u=(x-s)/(1-s),d1=Math.trunc(u*v.nb/2),d2=v.nb-1-d1;y=mem[Bo+((w-1-d1)&m)]+mem[Bo+((w-1-d2)&m)]}}d[16+j]=y}}
+   this.drBlk=0;this.drSeq++}
+  emergency(){for(let k=0;k<kV;k++){const v=this.v[k];this.clearLines(k);v.lpz=v.apx=v.apy=v.en=0;v.dx.fill(0);v.dy.fill(0);for(const s of v.sy)s.lp=s.ax=s.ay=0}this.bz.fill(0);this.dcL=this.dcR=0}
+  /* nothing sounds and nothing will by itself: the worklet may skip the maths (an effect waits for input) */
+  idle(){if(this.effA||this.eff)return false;for(const v of this.v)if(v.on)return false;return Math.abs(this.dcL)<1e-9&&Math.abs(this.dcR)<1e-9}
+  quiet(){this.bz.fill(0);this.dcL=this.dcR=0}
+  voices(){let n=0;for(const v of this.v)if(v.on)n++;return n}}
+ return{Engine,aLookup,noteOfName,Rng}}
+/* the worklets: 'al-fila' plays notes (the pooled voice engine's messages, as al-fm6: {P,id,sw}, {n:[[when,dur,hz,vel,id,tag,pitch]]},
+   {off:[tag,fast]}, {x}, {live}, {die}); 'al-fila-fx' is the effect (Mode Effect: the input rings the string at Key note). Both skip
+   the maths once nothing has sounded for 0.25 s (an effect: 3 s of silent input), so an idle Filament costs nothing. */
+function fweProc(T){const C=fweCore(T),SR=sampleRate;
+ const rep=(e,o,n)=>{o.set(e.drV);if(!n)o[5]=0;return o};
+ class Fila extends AudioWorkletProcessor{
+  constructor(o){super();this.e=new C.Engine(SR);this.pp=new Map();this.pid=-1;this.pend=[];this.tg=new Map();this.live=0;this.dead=0;this.q=0;this.pc=0;this.had=0;this.zz=new Float32Array(128);
+   this.port.onmessage=e=>this.apply(e.data);const po=(o&&o.processorOptions)||{};for(const d of(po.msgs||[]))this.apply(d)}
+  apply(d){if(!d)return;
+   if(d.P){this.pp.set(d.id,d.P);if(this.pp.size>64)this.pp.delete(this.pp.keys().next().value);if(d.sw||this.pid<0){this.e.set(d.P);this.pid=d.id}}
+   if(d.n)for(const q of d.n){const s=Math.round(q[0]*SR),p=Math.round(q[6]!=null?q[6]:69+12*Math.log2(q[2]/440)),tg=q[5]||0;
+    this.pend.push([s,1,p,q[3],tg,q[4]]);this.pend.push([s+Math.max(1,Math.round(q[1]*SR)),0,p,0,tg,0])}
+   if(d.off){const tg=d.off[0];let on=false;for(let k=this.pend.length-1;k>=0;k--){const x=this.pend[k];if(x[4]===tg){if(x[1]===1)on=true;this.pend.splice(k,1)}}
+    if(!on&&this.tg.has(tg)){this.e.noteOff(this.tg.get(tg));this.tg.delete(tg)}}
+   if(d.x){this.pend.length=0;this.tg.clear();this.e.allOff()}
+   if(d.live)this.live=1;if(d.die){this.dead=1;this.pend.length=0}}
+  fire(x){if(x[1]){if(x[5]!==this.pid&&this.pp.has(x[5])){this.e.set(this.pp.get(x[5]));this.pid=x[5]}if(x[4])this.tg.set(x[4],x[2]);this.e.noteOn(x[2],x[3])}
+   else{if(x[4])this.tg.delete(x[4]);this.e.noteOff(x[2])}}
+  process(ins,outs){const out=outs[0],L=out[0],R=out[1]||(this.zz.length>=L.length?this.zz:(this.zz=new Float32Array(L.length))),N=L.length,f0=currentFrame,e=this.e;if(this.dead)return true;
+   let due=null;const pd=this.pend;if(pd.length){for(let k=pd.length-1;k>=0;k--)if(pd[k][0]<f0+N){(due||(due=[])).push(pd[k]);pd.splice(k,1)}if(due&&due.length>1)due.sort((a,b)=>a[0]-b[0]||a[1]-b[1])}
+   if(!due&&this.q>SR*.25){L.fill(0);R.fill(0);return true}
+   let done=0;if(due)for(const x of due){const off=Math.max(0,Math.min(N,x[0]-f0));if(off>done){e.render(L,R,off-done,null,done);done=off}this.fire(x)}
+   if(done<N)e.render(L,R,N-done,null,done);
+   const nv=e.voices();if(nv||due)this.q=0;else{let pk=0;for(let i=0;i<N;i++){const a=Math.abs(L[i])+Math.abs(R[i]);if(a>pk)pk=a}if(pk<1e-7){this.q+=N;if(this.q>SR*.25)e.quiet()}else this.q=0}
+   if(this.live){this.pc+=N;if(this.pc>=SR/30){this.pc=0;if(nv||this.had){this.had=nv?1:0;this.port.postMessage({fr:rep(e,new Float32Array(64),nv)})}}}
+   return true}}
+ registerProcessor('al-fila',Fila);
+ class FilaFx extends AudioWorkletProcessor{
+  constructor(o){super();this.e=new C.Engine(SR);const po=(o&&o.processorOptions)||{};this.set(po.p);this.m=new Float32Array(128);this.q=0;this.pc=0;this.had=0;
+   this.port.onmessage=e=>{const d=e.data||{};if(d.p)this.set(d.p)}}
+  set(p){this.e.set(Object.assign({},p||{},{mode:'Effect'}))}
+  process(ins,outs){const i=ins[0]||[],o=outs[0];if(!o||!o[0])return true;const N=o[0].length,L=o[0],R=o[1]||o[0];if(this.m.length<N)this.m=new Float32Array(N);const m=this.m,a=i[0],b=i[1]||i[0];
+   let sil=true;if(a){for(let k=0;k<N;k++){const v=(a[k]+b[k])*.5;m[k]=v;if(v!==0)sil=false}}else m.fill(0,0,N);
+   if(sil){this.q+=N;if(this.q>SR*3){if(this.q-N<=SR*3)this.e.quiet();L.fill(0);if(R!==L)R.fill(0);return true}}else this.q=0;
+   this.e.render(L,R,N,m,0);
+   this.pc+=N;if(this.pc>=SR/30){this.pc=0;let pk=0;for(let k=0;k<N;k++){const v=Math.abs(L[k]);if(v>pk)pk=v}const on=pk>1e-5?1:0;if(on||this.had){this.had=on;this.port.postMessage({fr:rep(this.e,new Float32Array(64),on)})}}
+   return true}}
+ registerProcessor('al-fila-fx',FilaFx)}
+function fweWL(){return '\n/* ===== task FWE: Filament in the web engine (fila.cpp line for line) ===== */\n'+fweCore.toString()+'\n('+fweProc.toString()+')(new Float32Array('+JSON.stringify(Array.from(FWE_ATAB))+'));\n'}
+{const _w=sndWL;sndWL=function(){return _w()+fweWL()}}
+/* ---------- main thread ---------- */
+/* off switch: UI.fweOn=false brings back the old silent web engine (Filament then plays in 421Thalamus only) */
+function fweOn(){return!(typeof UI==='object'&&UI&&UI.fweOn===false)}
+function fweIs(ty){return ty==='fila'&&fweOn()}
+function fweOK(I){return!!I&&I.preset==='fila'&&fweOn()}
+const FWES=new WeakMap(),FWEK=Object.keys(PHYFR.p).concat(PHYFR.sel.map(s=>s[0]));
+/* the knobs and choices the engine reads, nothing else of the track */
+function fwePar(I){const o={};for(const k of FWEK){const v=I[k];if(typeof v==='number'||typeof v==='string'||typeof v==='boolean')o[k]=v}return o}
+function fweSendP(st,I,c){const P=fwePar(I),sig=JSON.stringify(P);if(sig!==st.sig){st.sig=sig;st.pid=st.nid++;pvSend(st,{P,id:st.pid,sw:c===ctx?1:0})}return st.pid}
+/* the picture: the worklet's report (the same 64 numbers as 421Thalamus's 'di') into the same place the engine's goes */
+function fweRep(I,a){try{const t=S.tracks.find(x=>x.inst===I);if(!t)return;const id=String(t.id),v=phyConv('fila',a,id);if(!v){PHYI.st.delete(id);return}
+  const s=PHYI.st.get(id)||{v:new Float32Array(38),seq:0,at:0};s.v.set(v);s.seq++;s.at=PHYI.last=performance.now();PHYI.st.set(id,s)}catch(e){}}
+function fwePlay(c,I,ch,p,w,dur,v,tag){const key=ch.triv?ch.dest:ch.in,st=pvState(c,key,'al-fila',FWES),id=fweSendP(st,I,c);if(!id)return null;
+ if(c===ctx){st.I=I;if(!st.hk){st.hk=1;pvSend(st,{live:1});const hook=n=>{if(st.node)st.node.port.onmessage=e=>{if(e.data&&e.data.fr)fweRep(st.I,e.data.fr)};else if(n<200)setTimeout(()=>hook(n+1),50)};hook(0)}}
+ if(!st.nb){st.nb=[];if(c===ctx)queueMicrotask(()=>pvFlush(st))}st.nb.push([w,Math.max(.005,dur),440*Math.pow(2,(p-69)/12),Math.max(0,Math.min(1.5,v)),id,tag||0,p]);
+ if(c===ctx){reg(c,st.stub||(st.stub={stop(){st.nb=null;pvSend(st,{x:1})},onended:null}));if(!ch.triv&&!st.tmo)st.tmo=setTimeout(()=>pvDrop(c,st),Math.max(0,(ch.end-c.currentTime)*1000)+20000)}
+ try{hitMark(c,I,w,p,tag?.3:dur)}catch(e){}return st}
+function fwePush(I){if(!ctx)return;const m=FWES.get(ctx);if(!m)return;for(const st of m.values())if(st.I===I)fweSendP(st,I,ctx)}
+{const _s=synth0;synth0=function(c,I,dest,p,w,dur,v){if(fweOK(I)&&!phyNative()){if(c===ctx||c._wl){if(PVCH&&!CAPTS)fwePlay(c,I,PVCH,p,w,dur,v);else fwePlay(c,I,{triv:false,dest,in:dest,end:w+dur+9},p,w,dur,v,0)}return}return _s.apply(this,arguments)}}
+{const _v=voiceOn;voiceOn=function(t,p,v){if(t&&fweOK(t.inst)&&!(typeof nbLiveOk==='function'&&nbLiveOk(t))&&!phyNative()){ensureCtx();if(ctx.state!=='running')ctx.resume();let N=NODES.get(t.id);if(!N){syncGraph();N=NODES.get(t.id)}if(!N)return null;
+  const tag=PVTAG++,st=fwePlay(ctx,t.inst,{triv:true,dest:N.in,in:N.in,end:0},p,ctx.currentTime+.002,3600,v||.85,tag);if(!st)return null;pvFlush(st);return{off(fast){pvSend(st,{off:[tag,fast?1:0]})}}}return _v.apply(this,arguments)}}
+if(typeof OfflineAudioContext!=='undefined'&&!OfflineAudioContext.prototype._fwe){const sr0=OfflineAudioContext.prototype.startRendering;OfflineAudioContext.prototype.startRendering=function(){const m=FWES.get(this);if(m)for(const st of m.values())st.fin&&st.fin();return sr0.apply(this,arguments)};OfflineAudioContext.prototype._fwe=1}
+try{CHSENG.push(['al-fila',()=>FWES,I=>fweOK(I)])}catch(e){}
+/* a knob or choice that moves while a note rings reaches the engine at once (as 421Thalamus's) */
+try{const _c=changed;changed=function(){const r=_c.apply(this,arguments);try{const t=typeof curT==='function'?curT():null;if(t&&fweOK(t.inst))fwePush(t.inst)}catch(e){}return r}}catch(e){}
+/* the effect half: the worklet instead of the pass-through, and its report to the picture */
+try{if(FXDEF.fila&&NDN.fila){NDN.fila=c=>fweOn()&&!phyNative()?wk(c,'al-fila-fx'):NDN.fila0(c);NDN.fila0=c=>{const g=c.createGain();return{in:g,out:g,set(){}}};
+  const _d=VIZX.fila;VIZX.fila=function(g,w,h,f,X){try{if(X&&X.m&&X.m.fr&&X._fwr!==X.m.fr){X._fwr=X.m.fr;if(!phyFeed(String(f.id),X.m.fr,38,'fila'))PHY.st.delete(String(f.id))}}catch(e){}return _d.apply(this,arguments)}}}catch(e){console.warn('task FWE effect',e)}
+/* words: Filament plays here now */
+try{PHYFR.hint='Model sets the string or tube, Sustain how long it rings';if(PRESETS.fila)PRESETS.fila.desc=PHYFR.desc+'. Plays in the web engine and in 421Thalamus.';
+  Object.defineProperty(FXDESC,'fila',{get:()=>PHYFR.desc+'. Plays in the web engine and in 421Thalamus.',enumerable:true,configurable:true})}catch(e){}
+/* ===== end task FWE ===== */
 /* ===== task AS4 C1: Proxima Centauri ('acen'), the page side of the alien spaceship synth that plays only in 421Thalamus (engine:
    task AS3, native/instruments/acen.cpp). The contract is docs/alpha-centauri-instrument.md, section 2: every id, range and default
    below comes from it (AS3's envelope defaults where the contract says only "fast pluck"). Every value lives on t.inst and reaches

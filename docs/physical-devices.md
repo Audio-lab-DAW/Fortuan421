@@ -97,6 +97,7 @@ Hi-Fi (`sqHq(I)` / the Quality switch): 2x oversampling for the nonlinear parts 
 - Physics [check]: stiff string partials f_n = n f0 sqrt(1 + B n^2) (Fletcher); tube reed: only odd harmonics strong (clarinet), jet: all (flute).
 - **Display:** the string or tube drawn horizontally, its actual displacement drawn live from 32 points of the delay line (report), the strike and pick-up as small markers, sympathetic strings as thinner lines that start to shimmer.
 - Presets [guess, PHY1 makes 12]: Nylon Pluck, Steel Harp, Hammered Dulcimer, Stiff Piano String, Sitar Drone, Bowed Cello, Glass Bow, Clarinet-ish, Breath Flute, 100 m Cable, Psy Pluck Bass, Kick Through String (effect).
+- **Web engine (task FWE, 15 Dec 2026):** Filament also plays in the web engine. `fweCore` in index.html is fila.cpp and phy_kit.h line for line (same random generator, float buffers where fila.cpp has them, the stiff string's all-pass table copied as `FWE_ATAB` from `tools/native-lab/fwe_atab_dump.cpp`), run by the worklets `al-fila` (instrument, the pooled voice messages of al-fm6) and `al-fila-fx` (effect). `tools/native-lab/fwe_check.py` renders every preset, 4 models x 4 exciters, voice stealing, 44.1 kHz and the effect against 421Thalamus: bit-equal (worst -163 dB). Any change to fila.cpp must be made in `tools/edits/fwe/fwe_core.js` too (then `python3 tools/edits/fwe/fwe_insert.py`). Off switch `UI.fweOn=false`.
 
 ## 4. Lattice (mass-spring grid, instrument and effect), type id `latt`
 
