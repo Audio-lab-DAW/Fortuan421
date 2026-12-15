@@ -152,6 +152,7 @@ body.tr-right #hglass{border-right:0;border-left:1px solid rgba(255,255,255,.1)}
 /* live fix: full screen has no resize handles, and the devices strip (opaque, same grey as the roll, wide scrollbar) */#pr.full .rzh{display:none!important}body.prfull #main{visibility:hidden!important}html body.prfull #dockB>#tr,html body.prfull #dockB>#tr:last-child{margin-top:0!important;margin-bottom:0!important}html body.prfull:not(.map-top) #mapw .mapgrip{top:0!important}html body.prfull #mapw.cfon{z-index:60!important}/* live fix: a hidden map that comes up stays above the full-screen roll and devices *//* live fix: no black strip around the transport in full screen; the Map handle sits inside the Map and shows when the pointer is near */body.prfull{background:#000}#fx.prdev{background:rgb(18,18,22)!important}html body #fx.prdev>#fxTitle{background:rgb(18,18,22)!important;box-shadow:none!important}html body #fx.prdev>#fxTitle.lftabsoff{background:none!important}#fx.prdev #fxin{scrollbar-width:auto;scrollbar-color:rgba(255,255,255,.4) rgba(255,255,255,.08);padding-bottom:5px}html body #fx.prdev>#fxin{margin:0 0 0 0!important;padding:5px 0 5px!important;overflow-y:hidden!important;overflow-x:auto!important;left:0;right:0;width:100%!important;box-sizing:border-box}html body #fx.prdev>#fxin>:first-child{margin-left:10px!important}html body #fx.prdev>#fxin>:last-child{margin-right:10px!important}
 #pr.full,#pr.float{position:fixed!important;z-index:45;border:1px solid rgba(255,255,255,.1);box-shadow:0 20px 60px rgba(0,0,0,.6)}
 #pr.full{left:0;right:0;border-radius:0;transition:none}
+#pr.prnoanim{transition:none!important}
 #pr.float{border-radius:12px;resize:both;min-width:520px;min-height:260px;transition:none}
 #pr.float .prbar{cursor:move}
 #fx.prdev{position:fixed!important;left:0;right:0;z-index:46;height:222px!important}
@@ -9271,7 +9272,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.590',BUILD='15 December 2026';
+const VERSION='1.591',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -10449,12 +10450,12 @@ function clampPR(){const gh=prc.clientHeight-VELH-PRUL;PR.rh=clamp(PR.rh,4,40);P
 function zoomPR(f,x,y){const b=bAt(x),row=(y-PRUL+PR.y)/PR.rh;PR.ppb*=f;PR.rh*=f;clampPR();PR.x=b-(x-KEYW)/PR.ppb;PR.y=row*PR.rh-(y-PRUL);clampPR();dirty=true}
 function openPR(t,c){
   PR.open=true;PR.tid=t.id;PR.cid=c.id;PR.x=Math.max(0,c.off-1);focusArea='pr';selC=c.id;
-  $('#pr').classList.add('open');prMode(UI.prMode==='full'?'full':'float')/* live fix: always floating unless full screen */;$('#prTitle').textContent=`${t.name} · ${c.name}`;
+  $('#pr').classList.remove('prnoanim');$('#pr').classList.add('open');prMode(UI.prMode==='full'?'full':'float')/* live fix: always floating unless full screen */;$('#prTitle').textContent=`${t.name} · ${c.name}`;
   const ps=c.notes.map(n=>n.p),mid=ps.length?(Math.max(...ps)+Math.min(...ps))/2:(t.inst&&t.inst.preset==='drums'?40:60);
   setTimeout(()=>{const gh=prc.clientHeight-VELH-PRUL;PR.ppb=Math.max(30,(prc.clientWidth-KEYW)/Math.max(4,c.len+1));PR.y=(127-mid)*PR.rh-gh/2;clampPR();dirty=true},230);
   dirty=true;
 }
-function closePR(){try{pqzRestore()}catch(e){}prevOff();PR.open=false;const pe=$('#pr');pe.classList.remove('open','full','float');for(const k of['left','top','width','height','right','bottom'])pe.style[k]='';document.body.classList.remove('prfull');prDevShow(false);focusArea='arr';dirty=true}
+function closePR(){try{pqzRestore()}catch(e){}prevOff();PR.open=false;const pe=$('#pr');/* PRX: a window (floating or full screen) vanishes at once, no height slide through the docked position; docked keeps its slide */const prWin=pe.classList.contains('float')||pe.classList.contains('full');if(prWin)pe.classList.add('prnoanim');pe.classList.remove('open','full','float');if(prWin)void pe.offsetHeight;/* prnoanim is dropped by the next openPR */for(const k of['left','top','width','height','right','bottom'])pe.style[k]='';document.body.classList.remove('prfull');prDevShow(false);focusArea='arr';dirty=true}
 const py=p=>PRUL+(127-p)*PR.rh-PR.y;
 const bAt=x=>PR.x+(x-KEYW)/PR.ppb;
 const pAt=y=>clamp(127-Math.floor((y-PRUL+PR.y)/PR.rh),0,127);
