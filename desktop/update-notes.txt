@@ -71,3 +71,4 @@ v1.593: warp Quantize: one drop-down (Off, 1/4 to 1/32, triplets), live Amount s
 v1.594: far fewer notifications: small 'you just did X' confirmations go quietly into the bell list, how-it-works tips show once ever, errors and important changes still pop up
 v1.595: when Fortuan gets stuck for 1.5 s or more it now records where (the function and what started it), keeps the last 12 even across a reload, shows a short note after 4 s, and lists them under "Stalls" in the performance report
 v1.596: warp Hit markers: placed even while the hits are still being found, go down as well as up, a second press turns them off; grid lines you can see follow Snap
+v1.597: every performance recording (each benchmark look too) ends with a Stalls, hitches and errors section: stalls of 1.5 s+, hitches of 250 ms+ with what ran them, and every error the page hit, with a !!! line when something went wrong
