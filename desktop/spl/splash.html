@@ -20,13 +20,16 @@ h1 sup i{font-style:normal;color:#5c78eb}
 .s{position:absolute;left:64px;bottom:42px;font-size:15px;letter-spacing:.4px;color:rgba(190,215,218,.7);transition:opacity .18s}
 .s.f{opacity:.25}
 </style></head>
-<body><div class="c" id="c">
+<body><div id="k" style="transform-origin:center"><div class="c" id="c">
 <div class="t"><h1>Fortuan<sup>4<i>:</i>2<i>:</i>1</sup></h1>
 <div class="v" id="v">VERSION</div><div class="r"><b>AXOLOTL</b><span>·</span><span>ALPHA</span></div></div>
-<div class="s" id="s">Starting</div></div>
+<div class="s" id="s">Starting</div></div></div>
 <script>
 var q=new URLSearchParams(location.search);document.getElementById('v').textContent='VERSION '+(q.get('v')||'');
 var se=document.getElementById('s');
+/* task SPC: shrink the whole card to fit when the window is smaller than the 1180x740 plan (small screens), so nothing is cropped */
+function fit(){var k=Math.min(1,innerWidth/1000,innerHeight/640);document.getElementById('k').style.transform='scale('+(k>0?k:1)+')'}
+fit();addEventListener('resize',fit);
 window.splSet=function(t){se.classList.add('f');setTimeout(function(){se.textContent=t+'…';se.classList.remove('f')},180)};
 se.textContent='Starting Fortuan…';
 window.splOut=function(){se.textContent='Ready';document.getElementById('c').classList.add('out')};

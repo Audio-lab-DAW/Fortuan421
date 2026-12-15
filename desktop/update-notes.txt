@@ -1,4 +1,5 @@
 v1.535 Start-up splash stays on screen at least 2 seconds.
+v1.536 Start-up splash fits small screens (no cropped card).
 1.534 Updates: the app is now named just Fortuan, and its Updates window did not recognise that, so it only offered the small page update and never the full app; it now offers the newest full app (needs the next native build, this one still has to be installed by hand once).
 1.532: dial screens are 1 px deeper (walls, light, shadows and bottom reflections follow)
 1.529: dials: only vertical lines between them, dials 10 % smaller, smaller change number inside the dial while turning, long dial labels shrink to fit instead of running out, wider and larger scrolling ticks
