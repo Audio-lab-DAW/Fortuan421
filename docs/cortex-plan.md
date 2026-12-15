@@ -225,6 +225,13 @@ CX-L1; Cortex as an effect on audio tracks (input monitoring and clips), `src` A
 input; latency per mode reported to delay compensation and to the page (the panel's ms read-out); `gate`, `snap`, `glide`,
 `dyn`, `fshift`. Check against CX-L1's tracker references. Block P applies.
 
+**CX-E2 result (15 Dec, alengine 1.51).** `cortex_feat.h`: resampler to 16 kHz, Live and Studio trackers exactly as
+section 2 of docs/cortex-dsp.md (against tracker.cxref: 1e-4 cents), Low notes Off = 150 Hz and up (default). Cortex with
+`src` Audio listens to the track (Effect mode or monitored input); fixed delay to delay compensation 4.4 ms Live, 44.4 ms
+Studio (48 kHz), report [5] adds Live's two periods; gate, snap (semitones until the page sends the scale), glide, dyn,
+fshift, mix with the delayed dry sound; idle and free 1 s after the input stops. Audio in costs 0.87 % of a core (Live, cloud
+x64). Sidechain plays the track's own input until lane K hands instruments a key input. Next engine stage: CX-E3.
+
 **CX-U2 (Sonnet).** The deep section (all ids of the contract; absent layers dimmed from the model header) and the two display
 views (Map, Harmonics) drawn inside the device display's existing canvas from the engine report, on the frame batch at most
 30/s, nothing when idle or scrolled away, no new canvas. Block P applies.
