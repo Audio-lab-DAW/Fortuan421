@@ -16745,3 +16745,4 @@ Summary line: task GEM: added Vector Grain user manual page (`docs/manual/vector
 
 ## task SNG1 (16 Dec 2026): Sing to notes on the Cortex tracker (v1.605)
 - sngCore (tools/edits/sng1/): Cortex Live tracker in JS + live note finder (scoop retune, own-tuning, re-attacks) + take decoder (Viterbi) when Record stops. Real voices: notes right 76% -> 96%, delay 52 -> 24 ms (tools/sing/sing_eval.js). UI.sngOld=true = old YIN path. Plan for the Sing device: docs/sing/sing-plan.md.
+- task SNG2 (16 Dec): Sing device (ND sing, MIDI group): Listen plays the track instrument from the voice via sngCore, Glide = pitch bend in 421Thalamus, armed+Record writes the take. Test taskSNG2.py 11/11. (v1.606)
