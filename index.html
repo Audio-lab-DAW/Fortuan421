@@ -7778,7 +7778,7 @@ function clipMenu(x,y,t,c){
     {label:'Split into stems…',sub:'drums, bass, vocals, other',dis:!BUFS.has(c.buf),act:()=>stemsFor(t,c)},
     {label:'Convert to MIDI…',sub:'melody, chords or drums',dis:!BUFS.has(c.buf),act:()=>openA2M(t,c)},
     {label:'Slice…',sub:'to drum pads or the Sampler',dis:!BUFS.has(c.buf),act:()=>ftSlOpen(t,c)},...cdmItems(t,c),
-    {label:'Normalize',dis:!BUFS.has(c.buf),act:()=>normalize(c)},{label:'Reverse',dis:!BUFS.has(c.buf),act:()=>reverseClip(c)},
+    {label:'Normalize',sub:'peak to −1 dBFS (clip gain)',dis:!BUFS.has(c.buf),act:()=>normalize(c,-1,t),kids:[{label:'Peak to −1 dBFS',act:()=>normalize(c,-1,t)},{label:'Peak to 0 dBFS',act:()=>normalize(c,0,t)},{label:'Peak to −3 dBFS',act:()=>normalize(c,-3,t)},{label:'Peak to −6 dBFS',act:()=>normalize(c,-6,t)}]},{label:'Reverse',dis:!BUFS.has(c.buf),act:()=>reverseClip(c)},
     {label:'Remove fades',dis:!(c.fi||c.fo),act:()=>{pushUndo();c.fi=c.fo=0;changed(false)}},{label:'Reset clip gain',dis:!c.gain,act:()=>{pushUndo();c.gain=0;changed(false)}},...tail]);
 }
 /* task CDM (13 Dec 2026): editing commands for audio clips in the clip menu.
@@ -7872,8 +7872,12 @@ function cdmItems(t,c){if(!cdmOn())return[];const dis=!BUFS.has(c.buf),n=cdmTarg
     {label:'Crop to selection',sub:'keep only the selected time range',dis:dis||!SELR||SELR.b1<=c.start||SELR.b0>=c.start+c.len,act:()=>cdmCrop(t,c,true)}]},
     {label:'Consolidate',sub:same?same.length+' clips into one':'select several clips on one track',dis:!same,act:()=>cdmConsolidate(t,c)},
     {label:'Bounce in place',sub:'through the track’s devices, to a new track',dis,act:()=>cdmBounce(t,c)}]}
-function normalize(c){const B=srcView(c),full=B.full,P=B.peaks,N=P.length/2;let pk=0;for(let k=Math.floor(c.off/full*N);k<Math.min(N,Math.ceil((c.off+c.len)/full*N));k++)pk=Math.max(pk,Math.abs(P[2*k]),Math.abs(P[2*k+1]));
-  if(pk<1e-5)return;pushUndo();c.gain=clamp(-20*Math.log10(pk)-.3,-24,24);changed(false);toast('Clip gain set to '+(c.gain>0?'+':'')+c.gain.toFixed(1)+' dB (peak at −0.3 dB).')}
+function normPeak(c){const B=srcView(c),full=B.full,P=B.peaks,N=P.length/2;let pk=0;for(let k=Math.floor(c.off/full*N);k<Math.min(N,Math.ceil((c.off+c.len)/full*N));k++)pk=Math.max(pk,Math.abs(P[2*k]),Math.abs(P[2*k+1]));return pk}
+/* Normalize (right-click, Ilja 15 Dec): sets the clip gain so the loudest peak lands at db dBFS (default -1). Non-destructive (c.gain, one undo step), works on warped clips (peaks of what plays), several selected clips each get their own gain. */
+function normalize(c,db,t){if(db==null)db=-1;const L=(t&&typeof cdmTargets==='function'?cdmTargets(t,c):[]).map(x=>x.c);if(!L.length)L.push(c);
+  const J=L.map(k=>({k,pk:normPeak(k)})).filter(j=>j.pk>=1e-5);if(!J.length){toast('Nothing to normalize: the clip is silent.');return}
+  pushUndo();for(const j of J)j.k.gain=clamp(db-20*Math.log10(j.pk),-24,24);changed(false);
+  toast(J.length>1?J.length+' clips normalized (peak at '+db+' dBFS).':'Clip gain set to '+(J[0].k.gain>0?'+':'')+J[0].k.gain.toFixed(1)+' dB (peak at '+db+' dBFS).')}
 function reverseClip(c){const B=BUFS.get(c.buf).buf,r=ctx.createBuffer(B.numberOfChannels,B.length,B.sampleRate);for(let ch=0;ch<B.numberOfChannels;ch++){const s=B.getChannelData(ch),d=r.getChannelData(ch);for(let i=0,n=s.length;i<n;i++)d[i]=s[n-1-i]}
   pushUndo();c.buf=addBuf(r);c.off=Math.max(0,fullBeats(c)-c.off-c.len);[c.fi,c.fo]=[c.fo||0,c.fi||0];c.name=c.name.endsWith(' (rev)')?c.name.slice(0,-6):c.name+' (rev)';changed(false)}
 async function bounceRender(t,c,prog,rq,seed,tail0,tap){const sr=44100,spb=60/S.bpm,tail=tail0>0?tail0:3,len=c.len*spb+tail,oc=quietMeters(rq>128&&RQOK?new OfflineAudioContext({numberOfChannels:2,length:Math.ceil(len*sr),sampleRate:sr,renderSizeHint:rq}):new OfflineAudioContext(2,Math.ceil(len*sr),sr));await wlLoad(oc);
@@ -9242,7 +9246,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.563',BUILD='15 December 2026';
+const VERSION='1.564',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -66281,7 +66285,7 @@ function cdvRender(t,c){CDV.shown=c.id;CDV.sel=c.id;for(const k of[...CT.keys()]
   const T=$('#fxTitle');T.innerHTML=`<span class="fxtn">Devices</span><span class="cdvsw"><button class="on" data-cdvd="clip" title="The selected clip’s own devices">Clip</button><button data-cdvd="track" title="Show the track’s devices">Track</button></span><span class="cdvtn" style="--c:${t.color}"><i></i>${esc(c.name||'Audio clip')} <em>on ${esc(t.name)}</em></span>`;
   const sel=cdvSelClips();let pane='';
   if(tab==='clip')pane=`<div class="fxk">${kn('st','Transpose',specD([-24,24,0,'st']),()=>d.st||0,v=>set('st',Math.round(v)))}${kn('ct','Fine',specD([-100,100,0,'ct']),()=>d.ct||0,v=>set('ct',Math.round(v)))}<div class="cdvfm${cdvWse()?'':' off'}" title="${cdvWse()?'Formant: moves the voice character up or down without changing the notes':'Formant comes with the new stretch engine'}">${kn('fm','Formant',specD([-12,12,0,'st']),()=>d.fm||0,v=>{if(cdvWse())set('fm',Math.round(v*2)/2)})}</div></div>
-    <span class="cdvlb cdvcap">Direction and channels</span><div class="cdvtgs">${tg('rev','◀ Reverse','Play the clip backwards (switch it off any time)')}${tg('pol','Ø Polarity','Flip the polarity (phase) of the clip')}${tg('mono','Mono','Sum the clip to mono')}${tg('swap','L⇄R Swap','Swap the left and right channels')}<button class="tdbtn" data-cdva="norm" title="Set the gain so the loudest peak is at −0.3 dB">Normalize</button></div>`;
+    <span class="cdvlb cdvcap">Direction and channels</span><div class="cdvtgs">${tg('rev','◀ Reverse','Play the clip backwards (switch it off any time)')}${tg('pol','Ø Polarity','Flip the polarity (phase) of the clip')}${tg('mono','Mono','Sum the clip to mono')}${tg('swap','L⇄R Swap','Swap the left and right channels')}<button class="tdbtn" data-cdva="norm" title="Set the gain so the loudest peak is at −1 dBFS">Normalize</button></div>`;
   else if(tab==='fades')pane=`<div class="fxk">${kn('fi','Fade in',specD([0,Math.max(.25,c.len/2),0,'f1']),()=>c.fi||0,v=>{c.fi=clamp(v,0,c.len-(c.fo||0));changed(false)})}${kn('fic','In curve',specD([-1,1,0,'x']),()=>c.fic||0,v=>{c.fic=Math.abs(v)<.06?0:v;changed(false)})}${kn('fo','Fade out',specD([0,Math.max(.25,c.len/2),0,'f1']),()=>c.fo||0,v=>{c.fo=clamp(v,0,c.len-(c.fi||0));changed(false)})}${kn('foc','Out curve',specD([-1,1,0,'x']),()=>c.foc||0,v=>{c.foc=Math.abs(v)<.06?0:v;changed(false)})}</div>
     <div class="cdvtgs">${[['In','fic','cdvfi'],['Out','foc','cdvfo']].map(([n,key,at])=>`<span class="cdvlb cdvcap">${n}</span>`+[['Straight',0,'M2 12L20 2'],['Slow start',.5,'M2 12C14 12 19 8 20 2'],['Fast start',-.5,'M2 12C3 6 8 2 20 2'],['S-curve: slow start and slow end','s','M2 12C12 12 10 2 20 2']].map(([l,v,pth])=>`<button class="tdbtn cdvsh${(v==='s'?!!c[key==='fic'?'fis':'fos']:!c[key==='fic'?'fis':'fos']&&(c[key]||0)===v)?' on':''}" data-${at}="${v}" title="${n==='In'?'Fade in':'Fade out'}: ${l.toLowerCase()}" aria-label="${n==='In'?'Fade in':'Fade out'} shape: ${l}"><svg viewBox="0 0 22 14" aria-hidden="true"><path d="${pth}"/></svg></button>`).join('')).join('<i class="cdvgap"></i>')}<i class="cdvgap"></i><button class="tdbtn" data-cdva="nofade">No fades</button></div>`;
   else if(tab==='warp'){const W=c.warp,M=CDV_HOOKS.warpModes||[['','Smooth'],['beats','Beats'],['pitch','Re-Pitch']];
