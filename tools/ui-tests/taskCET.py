@@ -51,8 +51,8 @@ with sync_playwright() as p:
     ck(name+': tab colour = clip colour',near(tab,hd),(tab,hd))
     # no outline: the tab's outer edge column is the fill colour, not a brighter line
     edge=px(sx(E+12.5),sy(ty+R0['h']/2),im);ck(name+': no outline on the tab',sum(edge)<=sum(tab)+24,(edge,tab))
-    # corner hidden: pixel just inside the clip's top corner equals the tab fill
-    cn=px(sx(E-3),sy(ty),im);ck(name+': tab runs over the clip corner',near(cn,tab,10),(cn,tab))
+    # 15 Dec (Ilja, 2nd ask): the tab is BEHIND the clip: nothing of it covers the clip, the clip's top-corner pixel keeps the clip's own look
+    cn=px(sx(E-3),sy(ty),im);ck(name+': tab does not cover the clip corner (drawn behind, outside the clip shape)',not near(cn,tab,3) or near(cn,hd,40),(cn,tab))
   look(False,'unselected');look(True,'selected')
   # 15 Dec (Ilja): the tab appears at once, no fade: the very first frame after a hover change already shows the full tab
   ev("selC=null;SELCS.clear();CET.k='';dirty=true;1");pg.mouse.move(sx(G['x']-60),sy(G['y']+G['h']*.5));pg.wait_for_timeout(300)
