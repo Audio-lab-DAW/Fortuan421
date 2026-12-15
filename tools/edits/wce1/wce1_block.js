@@ -15,6 +15,7 @@
    fall-off), the name lights brighter, everything a little more subtle.
    WCE 1f: the tab is a raised piece of the light engine (.wceRim, height 2.5); lamps of the strips next to it light its sides through the
    engine hook room.ext (added in lspRoom; reads only lamps within reach, only when this room is relit).
+   WCE 2e (Ilja 15 Dec 01:41): the window's top edge light carries on over the tab and curves round its corner (same inset line as the window's ::after).
    WCE 2c (Ilja 15 Dec 01:33, 'fix corners like these'): the tab sits inside the window's frame (top/right 0), so the window draws its own rounded corner and edges unbroken;
    the tab only adds the line along its left and bottom.
    WCE 2b (Ilja 15 Dec 01:22): the window's edge line runs round the tab (border in the window's own colour), the window body's top-right corner is rounded so nothing shows behind the tab, hover also by CSS :hover, the Push tab is smaller and shrinks with the panel.
@@ -35,7 +36,7 @@ ${W}{border-top-right-radius:12px!important}
 ${W}:not(#mixWin){grid-template-rows:minmax(0,1fr)!important}
 ${W}>.fwb{border-top-right-radius:11px!important}
 ${W}>.fwh{position:absolute!important;top:0!important;right:0!important;left:auto!important;height:30px!important;min-height:0!important;max-width:none!important;padding:calc(1px / var(--wceZ,1)) 6px 0!important;/* top padding = the bottom line, so the wells stay centred */gap:6px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;transform:none!important;
-  border-radius:0 11px 0 13px!important;border:0 solid!important;border-width:0 0 calc(1px / var(--wceZ,1)) calc(1px / var(--wceZ,1))!important;border-color:inherit!important;zoom:var(--wceZ,1);background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
+  border-radius:0 11px 0 13px!important;border:0 solid!important;border-width:0 0 calc(1px / var(--wceZ,1)) calc(1px / var(--wceZ,1))!important;border-color:inherit!important;zoom:var(--wceZ,1);background:linear-gradient(180deg,rgb(27,29,36),rgb(20,21,27) 60%,rgb(15,16,21))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,calc(.16*var(--edge,.6))),inset 0 -2px 2px -1px rgba(0,0,0,.55),inset 2px 0 2px -1px rgba(255,255,255,.05)!important;/* WCE 2e: the window's top edge light (its ::after, under the tab) carries on over the tab and round its corner */overflow:clip!important;z-index:41!important;cursor:grab;transition:opacity .12s .3s}
 ${W}>.fwh::before,${W}>.fwh::after{display:none!important}
 ${W}>.fwh .fwx{display:flex!important;align-items:center;gap:2px;min-width:0}
 ${W}>.fwh .fwx>:not(.wceS),${W}>.fwh #p1mxB:not(.wceS),${B}>.fwh .wcePin,${B}>.fwh .wceT0{display:none!important}
