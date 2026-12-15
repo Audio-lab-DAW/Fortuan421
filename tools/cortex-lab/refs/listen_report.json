@@ -1,0 +1,14 @@
+{
+ "proxima-beam": {
+  "fine_tuned": 10.083,
+  "light": 10.244,
+  "base_with_embedding": 10.244,
+  "silence_reference": 20.13
+ },
+ "psy-bass": {
+  "fine_tuned": 8.568,
+  "light": 9.319,
+  "base_with_embedding": 8.836,
+  "silence_reference": 21.713
+ }
+}

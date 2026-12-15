@@ -218,6 +218,31 @@ input; latency per mode reported to delay compensation and to the page (the pane
 views (Map, Harmonics) drawn inside the device display's existing canvas from the engine report, on the frame batch at most
 30/s, nothing when idle or scrolled away, no new canvas. Block P applies.
 
+**CX-L1 result (15 Dec).** tools/cortex-lab/ + docs/cortex-dsp.md + docs/cortex-listen.html. Tracker (NSynth test
+notes, against SwiftF0): Live within 50 cents on 96.5 % of sung-voice frames, 95.5 % guitar, 89.8 % bass; Studio 98.4 / 96.9 /
+91.2 %; delay as the physics says (24 ms at 80 Hz, 12 at 200, 8 at 400 on clean tones). Models from 15 minutes of our own
+device renders (Proxima beam, Proxima talk, Quasar drone, Black Hole swell, Venom saw lead, Psy bass): base GRU 128 in 37 min,
+Light GRU 64 in 36 min, each fine-tune 9 min (cloud CPU, 2 threads). Held-out distance (training loss, silence = 20 to 22):
+Proxima beam 10.1 (Light 10.2, base alone 10.2), Psy bass 8.6 (Light 9.3, base alone 8.8). Files: 345 KB (GRU 128), 109 KB
+(GRU 64). Engine notes for CX-E1: run the decoder one frame ahead (interpolation needs frame k+1); nothing above 12 kHz in v1
+(`band_hz`); noise scaled by sqrt(sr / 24000); reset the GRU state on a note from silence.
+
+**CX-L2 (Opus, lab, no engine change).** In tools/cortex-lab/: (a) wavetable layer (16 learned single-cycle waves, mixed per
+frame) and shaper layer (sine at f0 through learned curves, learned drive) in ddsp.py and refsynth.py, `arch`
+ddsp-gru128-v2, header `layers` says which a model uses; (b) the short learned room per model (tensor `room`); (c) training at
+a higher rate if the 12 kHz top is missed (raise `band_hz`); (d) the performer: a GRU 64 from note on/off + velocity to f0 and
+loudness curves (vibrato, scoops, swells), trained on the same renders, exported as its own `.cortex` with arch
+`performer-gru64-v1`; (e) starter set v2: real instruments from Ilja's own recordings AND openly licensed sets (Ilja, 15
+Dec: both), a licence row per set, models downloaded on first use; (f) the Low notes setting for Live (Ilja, 15 Dec: yes, off
+by default) measured on the bass set; (g) new reference bundles and docs/cortex-dsp.md sections for every new formula. Block P
+applies (lab part).
+
+**CX-L3 (Opus, shell only).** `cortex-train`: the lab's train.py fine-tune frozen into one download per platform by CI
+(PyTorch; MPS on Apple Silicon, CPU elsewhere with the Light model), started by the shell like the voice worker, input =
+folder or clips, labels by SwiftF0 through the shell's ONNX Runtime, progress + "listen now" snapshots as `.cortex`, low
+priority, pauses on Play. Starts from `tools/cortex-lab/models/base*.cortex` (they carry the embedding table). Time per
+platform measured and written in the PR. Block P applies.
+
 **CX-L2, CX-E3, CX-E4, CX-L3, CX-U3, CX-W1, RV-L1, RV-E1, RV-U1:** as the table says, each written as a full brief by the
 thread that finishes the stage before it (it knows the real numbers by then). Block P applies to each.
 
