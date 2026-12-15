@@ -30,3 +30,4 @@ v1.417 Under the hood: counters and test tools for the new parameter system (not
 1.552 Extra light: no soft (blurred) shadows, hard edges kept
 1.553 Normal looks: section names and the Pro EQ curve glow drawn once and copied, Mixer pictures at 1.5x on Retina (looks the same)
 1.554 Performance report header: graphics backend (Metal/OpenGL), Skia renderer (Graphite/Ganesh), GPU features
+1.555 Faster drawing: the invisible glass edge light (edge light 0 = default) is no longer drawn on every panel
