@@ -26,5 +26,7 @@ rep("box=el=>{const r=el.getBoundingClientRect();if(r.width<3||r.height<3)return
     "box=el=>{const r=el.getBoundingClientRect();if(r.width<3||r.height<3)return null;if((el.classList.contains('krwR')||el.classList.contains('krwLp'))&&el.checkVisibility&&!el.checkVisibility({visibilityProperty:true}))return null/* task KRW: a hidden tab's screens and lamps give and take no light */;")
 rep("for(const x of D.querySelectorAll('[data-phpg]'))x.classList.toggle('on',+x.dataset.phpg===k)});",
     "for(const x of D.querySelectorAll('[data-phpg]'))x.classList.toggle('on',+x.dataset.phpg===k);try{LSP_HOOKS.refresh()}catch(e){}/* task KRW: the new tab's dial screens take their light */});")
+# Ilja 15 Dec 05:52: a lit button (Mono) lit the old round well of every dial that is not in a row screen (a light ring round the dial). Dials take no light of their own any more; only a screen's sides do.
+rep("['.kn>svg',-2.5", "['.kn>svg',0")
 open(P, 'w', encoding='utf8').write(s)
 print('ok')
