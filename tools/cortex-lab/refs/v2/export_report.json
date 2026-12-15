@@ -1,0 +1,204 @@
+{
+ "base": {
+  "bytes": 789648,
+  "loss": 9.4889,
+  "minutes": 85.6
+ },
+ "proxima-beam": {
+  "bytes": 440736,
+  "loss": 7.0905,
+  "tune_minutes": 12.5,
+  "torch_vs_numpy": {
+   "raw": 2.6853748913424624e-06,
+   "wavetable": 6.889903889795851e-06,
+   "shaper": 5.97413177975091e-07,
+   "harmonic": 6.685058307774605e-06
+  }
+ },
+ "psy-bass": {
+  "bytes": 440720,
+  "loss": 6.2908,
+  "tune_minutes": 27.4,
+  "torch_vs_numpy": {
+   "raw": 3.6332048161114017e-06,
+   "wavetable": 1.0780125869469526e-06,
+   "shaper": 1.0383067951154346e-06,
+   "harmonic": 9.701178263668564e-06
+  }
+ },
+ "strings": {
+  "bytes": 440784,
+  "loss": 9.7904,
+  "tune_minutes": 12.6,
+  "torch_vs_numpy": {
+   "raw": 3.365643993724632e-06,
+   "wavetable": 4.172257644922961e-06,
+   "shaper": 2.763192115784463e-06,
+   "harmonic": 9.98095255128062e-06
+  }
+ },
+ "brass": {
+  "bytes": 440768,
+  "loss": 12.0663,
+  "tune_minutes": 8.1,
+  "torch_vs_numpy": {
+   "raw": 4.114928890963654e-06,
+   "wavetable": 3.0193101196347716e-06,
+   "shaper": 2.4814793803118462e-06,
+   "harmonic": 1.0459986629067497e-05
+  }
+ },
+ "flute": {
+  "bytes": 440768,
+  "loss": 12.6812,
+  "tune_minutes": 7.9,
+  "torch_vs_numpy": {
+   "raw": 3.6821467146452846e-06,
+   "wavetable": 9.383124541351151e-06,
+   "shaper": 6.069304869654735e-07,
+   "harmonic": 9.868346857427879e-06
+  }
+ },
+ "reed": {
+  "bytes": 440784,
+  "loss": 13.1557,
+  "tune_minutes": 8.0,
+  "torch_vs_numpy": {
+   "raw": 3.4752617601441216e-06,
+   "wavetable": 1.2435117441134819e-05,
+   "shaper": 4.856643927020343e-07,
+   "harmonic": 1.6553699917848386e-05
+  }
+ },
+ "voice": {
+  "bytes": 440784,
+  "loss": 9.2313,
+  "tune_minutes": 7.5,
+  "torch_vs_numpy": {
+   "raw": 4.751031118743754e-06,
+   "wavetable": 5.155187248417903e-06,
+   "shaper": 1.2820879771854518e-07,
+   "harmonic": 1.2201688378954412e-05
+  }
+ },
+ "base-light": {
+  "bytes": 541584,
+  "loss": 10.639,
+  "minutes": 82.8
+ },
+ "proxima-beam-light": {
+  "bytes": 198816,
+  "loss": 8.2022,
+  "tune_minutes": 13.8,
+  "torch_vs_numpy": {
+   "raw": 1.999763721727277e-06,
+   "wavetable": 7.781087234676187e-06,
+   "shaper": 1.0819798945682635e-08,
+   "harmonic": 2.1290546911121623e-05
+  }
+ },
+ "psy-bass-light": {
+  "bytes": 198800,
+  "loss": 6.4828,
+  "tune_minutes": 27.4,
+  "torch_vs_numpy": {
+   "raw": 2.4502917170821092e-06,
+   "wavetable": 5.263789115677459e-07,
+   "shaper": 1.4187086937633882e-09,
+   "harmonic": 1.4048956682541358e-05
+  }
+ },
+ "strings-light": {
+  "bytes": 198864,
+  "loss": 11.7296,
+  "tune_minutes": 7.6,
+  "torch_vs_numpy": {
+   "raw": 2.2570791768927734e-06,
+   "wavetable": 2.86284094004087e-06,
+   "shaper": 3.0832339536308526e-09,
+   "harmonic": 6.9874861713024004e-06
+  }
+ },
+ "brass-light": {
+  "bytes": 198848,
+  "loss": 12.8728,
+  "tune_minutes": 7.5,
+  "torch_vs_numpy": {
+   "raw": 7.295339479185259e-06,
+   "wavetable": 2.9363817517225055e-06,
+   "shaper": 7.522567549347187e-10,
+   "harmonic": 5.7827076469646466e-06
+  }
+ },
+ "flute-light": {
+  "bytes": 198848,
+  "loss": 13.6769,
+  "tune_minutes": 7.4,
+  "torch_vs_numpy": {
+   "raw": 2.3989260000689683e-06,
+   "wavetable": 7.141582370077948e-06,
+   "shaper": 1.487768842367912e-09,
+   "harmonic": 6.250005982574858e-06
+  }
+ },
+ "reed-light": {
+  "bytes": 198864,
+  "loss": 13.7105,
+  "tune_minutes": 7.5,
+  "torch_vs_numpy": {
+   "raw": 4.612573874851478e-06,
+   "wavetable": 8.419857563791641e-06,
+   "shaper": 3.782767256442325e-09,
+   "harmonic": 7.1111172682525835e-06
+  }
+ },
+ "voice-light": {
+  "bytes": 198848,
+  "loss": 9.5944,
+  "tune_minutes": 8.1,
+  "torch_vs_numpy": {
+   "raw": 2.949425555343055e-06,
+   "wavetable": 3.4340788887914087e-06,
+   "shaper": 1.460820640126169e-09,
+   "harmonic": 5.515352123827699e-06
+  }
+ },
+ "proxima-beam.perf": {
+  "bytes": 79104,
+  "torch_vs_numpy": 6.638464069008698e-07,
+  "loss": 0.062
+ },
+ "psy-bass.perf": {
+  "bytes": 79088,
+  "torch_vs_numpy": 8.849975791300202e-07,
+  "loss": 0.0767
+ },
+ "strings.perf": {
+  "bytes": 79136,
+  "torch_vs_numpy": 8.902016002121371e-08,
+  "loss": 0.2301
+ },
+ "brass.perf": {
+  "bytes": 79120,
+  "torch_vs_numpy": 1.0329846722445524e-07,
+  "loss": 0.1822
+ },
+ "flute.perf": {
+  "bytes": 79120,
+  "torch_vs_numpy": 2.7724157541930694e-07,
+  "loss": 0.1056
+ },
+ "reed.perf": {
+  "bytes": 79136,
+  "torch_vs_numpy": 1.373853962816085e-07,
+  "loss": 0.1373
+ },
+ "voice.perf": {
+  "bytes": 79136,
+  "torch_vs_numpy": 1.3212504956783278e-07,
+  "loss": 0.0415
+ },
+ "base.perf": {
+  "bytes": 82064
+ }
+}

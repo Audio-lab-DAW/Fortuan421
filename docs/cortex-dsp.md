@@ -1,4 +1,4 @@
-# Cortex DSP: the exact formulas (task CX-L1, 15 December 2026)
+# Cortex DSP: the exact formulas (tasks CX-L1 and CX-L2, 15 December 2026)
 
 This is what the engine (CX-E1, CX-E2) implements, written from the lab's reference code in `tools/cortex-lab/`. The lab trained
 the models with exactly these formulas, so a model only sounds right when the engine follows them. Contract for ids and ranges:
@@ -20,7 +20,7 @@ Reference code (Python, numpy, float64): `features.py` (section 2), `refsynth.py
 | 12+L.. | the blob: float32 little endian, row-major tensors, each starting on a multiple of 4 floats |
 
 Header keys the engine reads: `arch` (`ddsp-gru128-v1` or `ddsp-gru64-v1`; refuse anything else), `hidden` (H), `layers`
-(`["harmonic","noise"]` in v1; `wavetable`, `shaper`, `room` come with CX-L2), `band_hz` (12000), `noise_ref_sr` (24000),
+(`["harmonic","noise"]` in v1; v2 adds `wavetable`, `shaper`, `room`: section 7), `band_hz` (12000), `noise_ref_sr` (24000),
 `n_harm` (64), `n_noise` (64), `noise_bias` (-5), `frame_rate` (250), `report_units` (24 indices into the dense layer, for
 the display), `tensors` and `blob` (`floats`, `crc32` of the blob bytes: check it on load, refuse a damaged file). Everything
 else (name, author, source, licence, training notes, inputs, outputs) is for people and the model menu.
@@ -215,3 +215,194 @@ Psy bass; 2 to 6 presets each; `make_data.py`), 1 s chunks, batch 12, Adam with 
 Distance = the training loss on a phrase the models never saw (silence scores 20 to 22). Listen: docs/cortex-listen.html.
 The fine-tune gain is small on the beam (its zaps sweep four octaves in 150 ms, the hardest material in the set); the room,
 wavetable and shaper layers of CX-L2 are where the beam should gain most.
+
+---
+
+## 7. Version 2 (task CX-L2, 15 December 2026): wavetable, shaper, room, 48 kHz, performer
+
+Models with `arch` `ddsp-gru128-v2` / `ddsp-gru64-v2` (files in `tools/cortex-lab/models/v2/`, references in
+`tools/cortex-lab/refs/v2/`). Everything of sections 1 to 6 holds unless this section says otherwise. Reference code:
+`ddsp2.py` (PyTorch, what was trained), `refsynth.py` (second half, numpy, the engine's form), `performer.py`, `export2.py`.
+The engine plays v1 and v2 by `arch`: v1 is harmonic + noise (CX-E1), v2 adds the three layers (CX-E3) and the room (CX-E4).
+
+### 7.1 What changed and why
+
+| Change | Why | Measured |
+|---|---|---|
+| Trained and compared at **48 kHz** (hop 192), `band_hz` **20000**, `noise_ref_sr` **48000** | v1 had nothing above 12 kHz. Proxima's Vowel Zap has 5 % of its energy above 12 kHz, Clean Zap 1.3 % | see 7.11 (48 kHz distance) |
+| Labels: where SwiftF0 is unsure, the **Studio tracker's f0** is the label (then the played note) | SwiftF0's 64 ms window cannot follow the beam's 3 to 4 octave falls in 80 to 220 ms: it was sure on only 43 to 62 % of the beam's loud frames, so most of the beam was labelled as noise | the beam's frames labelled as pitched went from 14 to 25 % of all frames (22 to 48 % of all frames are loud) |
+| Four sound layers + a room | contract docs/cortex-device.md 2.4 / 2.5 | 7.3 to 7.5 |
+| A performer per model | MIDI play with the device's (or the player's) own pitch and level movement | 7.6 |
+| Real instruments from NSynth (CC BY 4.0) | starter set v2 until Ilja's own recordings come in (plan section 8) | 7.8 |
+
+### 7.2 Decoder outputs (150 per frame)
+
+Same GRU and dense layers as section 3; `d2` is 150 x H. `n_out` = 150 in the header.
+
+| Index | What | Scale |
+|---|---|---|
+| 0 | amplitude of the harmonic layer | `S(o)` |
+| 1..64 | harmonic distribution | `S(o)`, cut and normalised as 4.1 |
+| 65..128 | noise band gains | `S(o - 5)` |
+| 129 | wavetable amplitude | `S(o - 2)` |
+| 130..145 | weights of the 16 waves | softmax over the 16 |
+| 146..147 | shaper drive d_s, s = 0, 1 | sigmoid |
+| 148..149 | shaper gain g_s | `S(o - 3)` |
+
+`S(v) = 2 sigmoid(v)^ln(10) + 1e-7`. "Top" below = `min(band_hz, sr / 2)` and every cut is decided per frame with that
+frame's f0, then the controls are interpolated per sample as 4.2 says (so a harmonic fades out over one frame when it crosses
+the top).
+
+### 7.3 Wavetable layer
+
+Tensor `waves` (16, 128, 2): wave w, harmonic k = 1..128, [sin, cos] coefficient. Per frame:
+
+    c_k = wtamp * sum_w weight_w * waves[w][k-1]     (both parts), set to 0 when k * f0 >= top
+    table[m] = sum_k c_k,sin sin(2 pi k m / 2048) + c_k,cos cos(2 pi k m / 2048),   m = 0..2047
+
+(an inverse real FFT of size 2048 with bin k = (c_cos - i c_sin) * 1024). Per sample n between frame k and k+1, with the
+harmonic layer's phase phi[n] (4.3, the same phase): `p = phi / (2 pi) * 2048`, `i = floor(p) mod 2048`, `f = p - floor(p)`,
+read `a = lerp(table_k[i], table_k[i+1 mod 2048], f)` and `b` the same from table_{k+1}, output `a + (b - a) (n - k hop) / hop`.
+Cost per voice: one 2048-point inverse FFT per frame (250/s) and 4 table reads per sample.
+
+### 7.4 Shaper layer (NEWT-style)
+
+Tensor `shape` (2, 12): Chebyshev coefficients `c_s,j` of T_1..T_12 per curve. Per frame: `cs_s,j = c_s,j` when
+`j * f0 < top`, else 0 (T_j of a cosine is exactly harmonic j, so the cut keeps it alias-free); the DC of each curve:
+
+    dc_s = (1/64) sum_{m=0..63} sum_j cs_s,j T_j(d_s cos(2 pi (m + 0.5) / 64))
+
+Per sample, with d, g, cs and dc interpolated like everything else and `x = cos(phi[n])`:
+
+    y_shaper = sum_s g_s (sum_j cs_s,j T_j(d_s x) - dc_s),   T_1 = u, T_2 = 2u^2 - 1, T_j+1 = 2u T_j - T_j-1
+
+Cost: 2 x 12 recursion steps and multiply-adds per sample per voice.
+
+### 7.5 Room
+
+Tensor `room`: 16800 values (0.35 s at 48 kHz; a base model has one row per instrument). `y = dry + dry * room` (causal
+convolution, `room[0]` is about 0), applied once per device after the voices are summed, before the Room knob's dry/wet
+(contract: `room` 0..100 % scales the wet part, `rsize` stretches it by resampling the impulse). Other sample rates:
+resample the impulse once on load. Engine: uniform partitioned FFT convolution (block 128 or the host block); estimate
+1 to 2 % of a core per device; Light may cut the impulse to 0.15 s.
+
+Order of the sum: `dry = harmonic + noise + wavetable + shaper` (each through its Layers trim `lh ln lw ls`), then room.
+
+### 7.6 Performer (`*.perf.cortex`, arch `performer-gru64-v1`)
+
+A GRU 64 + dense 64 (ReLU) + dense 2, the same step as section 3 with 9 inputs, one frame every 4 ms, run one frame ahead like
+the decoder. Inputs per frame (time t = k / 250 s, notes monophonic, the newest note wins):
+
+| x | What |
+|---|---|
+| 0 | MIDI pitch / 127 of the current (or last) note |
+| 1 | gate: 1 while the key is held |
+| 2 | velocity 0..1 |
+| 3, 4 | `exp(-t_on / 0.05)`, `exp(-t_on / 0.5)`, t_on = seconds since the note began (a note counts from frame ceil(start * 250)) |
+| 5, 6 | `exp(-t_off / 0.05)`, `exp(-t_off / 0.5)` after the release, 0 while held |
+| 7 | legato: 1 when the note began within 30 ms of the previous note's end |
+| 8 | `clip((pitch - previous pitch) / 24, -1, 1)`, 0 for the first note |
+
+Outputs: `cents = tanh(o0) * 4800` (relative to the note), `x1 = sigmoid(o1)` (the decoder's loudness input). Then
+`f0 = 440 * 2^((pitch - 69) / 12) * 2^(cents / 1200)` and the decoder gets `x0 = midi(f0) / 127, x1, 0, 0, 0` (has_timbre 0).
+The Vibrato knob (`vib`, 0..200 %) scales `cents`; `vrate` only drives the hand-vibrato fallback of models without a
+performer. Reset the performer's state with the decoder's (a note from silence). Base: `base.perf.cortex` keeps the 4-value
+embedding (tensor `embed`, 6 rows) for the Train helper; playable performers have it folded into `gru.b_ih`.
+Reference: `refs/v2/<model>.perf.cxref` (500 frames of four test notes; tolerance 1 cent, 1e-3).
+
+### 7.7 Light and CPU
+
+GRU 64 for Light as before. New per-voice cost on top of section 1's estimate: the wavetable's inverse FFT (about 25,000
+operations per frame) and 4 reads per sample, the shaper's 24 steps per sample, the performer (GRU 64, 30,000 multiply-adds per
+frame, MIDI only). The room is per device, not per voice. CX-E3 and CX-E4 measure and write the real numbers.
+
+### 7.8 Data sets and licences (starter set v2)
+
+| Set | Source | Licence | May ship a model trained on it? | Top |
+|---|---|---|---|---|
+| Our devices (beam, talk, drone, swell, saw, Psy bass) | 421Thalamus renders (`make_data.py`) | ours | yes | 20 kHz |
+| strings, brass, flute, reed, voice | NSynth acoustic notes (Engel et al. 2017), Hugging Face copy `mteb/nsynth-mini` (train split): 216 / 126 / 53 / 134 / 33 notes | CC BY 4.0 | yes, with the credit (in each model's `licence`) | 8 kHz (16 kHz source) |
+| Ilja's own recordings | `sets.py folder NAME DIR` (any rate, mono, one instrument) | his | yes | up to 20 kHz |
+| URMP, Philharmonia | checked, not used | URMP: research licence; Philharmonia: own terms | no (not clearly open-source compatible) | |
+
+NSynth notes are single held notes (3 s held, 1 s release): good for tone, weak for phrasing, so their performers learn
+attack, release and level, not phrasing. Models are downloaded on first use (plan section 3), not bundled.
+
+### 7.9 Low notes switch (Live), measured
+
+Live with **Low notes off** (the default) only looks for periods of 150 Hz and up (`tau <= ceil(16000 / 150)` = 107);
+**on** = down to 50 Hz as in 2.1. Measured on NSynth low notes (bass electronic + synthetic, low acoustic strings, brass,
+reeds; `lownotes_eval.py`, `refs/lownotes_report.json`):
+
+| Material | Pitch | Low notes | Accuracy | Octave errors | Delay median / p90 (ms) | Not found |
+|---|---|---|---|---|---|---|
+| bass (48) | under 150 Hz | off | 0.0 % | 14.2 % | 1814.0 / 2945.2 | 46 |
+| bass (48) | under 150 Hz | on | 81.6 % | 9.6 % | 26.0 / 75.6 | 6 |
+| bass (22) | 150 Hz up | off | 92.8 % | 0.2 % | 12.0 / 63.6 | 0 |
+| bass (22) | 150 Hz up | on | 92.5 % | 0.6 % | 12.0 / 63.6 | 0 |
+| string (44) | under 150 Hz | off | 0.0 % | 4.0 % | 1628.0 / 2885.6 | 42 |
+| string (44) | under 150 Hz | on | 90.4 % | 3.7 % | 30.0 / 83.6 | 2 |
+| string (26) | 150 Hz up | off | 94.2 % | 3.0 % | 18.0 / 54.0 | 0 |
+| string (26) | 150 Hz up | on | 94.0 % | 3.3 % | 18.0 / 54.0 | 0 |
+| brass (35) | under 150 Hz | off | 0.0 % | 4.3 % | 3036.0 / 3036.0 | 34 |
+| brass (35) | under 150 Hz | on | 94.8 % | 1.0 % | 28.0 / 51.2 | 2 |
+| brass (30) | 150 Hz up | off | 99.3 % | 0.2 % | 8.0 / 20.0 | 2 |
+| brass (30) | 150 Hz up | on | 99.3 % | 0.2 % | 8.0 / 20.4 | 0 |
+| reed (26) | under 150 Hz | off | 0.0 % | 3.7 % | 3312.0 / 3312.0 | 25 |
+| reed (26) | under 150 Hz | on | 94.8 % | 0.4 % | 16.0 / 58.0 | 0 |
+| reed (25) | 150 Hz up | off | 98.2 % | 0.8 % | 4.0 / 18.4 | 0 |
+| reed (25) | 150 Hz up | on | 98.2 % | 0.8 % | 4.0 / 18.4 | 0 |
+
+(The delays of the "off, under 150 Hz" rows are not real delays: almost none of those notes is ever found.) So: from 150 Hz
+up, off and on are the same (accuracy and delay); under 150 Hz, off gives no pitch for strings, brass and reeds (the voice
+holds its last pitch and the loudness carries it, as for any unvoiced sound), but on bass synths it locks an octave up on
+14 % of the frames; on tracks the low notes with the longer delay the physics needs (median 16 to 30 ms). CX-E2 builds the
+switch exactly like this, and the panel's hint says "Low notes off: notes under 150 Hz may jump an octave up or not track".
+
+### 7.10 Reference bundles v2 (`tools/cortex-lab/refs/v2/`)
+
+| File | Contents |
+|---|---|
+| `proxima-beam.cxref`, `proxima-beam-light.cxref`, `psy-bass.cxref`, `strings.cxref` | the 250 test frames of section 5; raw (150), act, harm, noise, `wt` (mixed coefficients, 250 x 128 x 2), drive, sgain, sdc; 0.5 s at 48 kHz of each layer (`audio_harm`, `audio_noise`, `audio_wt`, `audio_shaper`) and of the sum through the room (`audio_out`) |
+| `*.perf.cxref` | performer: inputs (500 x 9), note pitch, cents, loudness |
+
+Tolerances as section 5, plus wavetable and shaper audio 1e-3 and `audio_out` 2e-3. The numpy form agrees with the PyTorch
+training code to 2e-05 or better (raw outputs and each deterministic layer) (export2.py, `refs/v2/export_report.json`).
+
+### 7.11 The v2 models (`tools/cortex-lab/models/v2/`)
+
+| File | Arch | Size | Training (cloud CPU, 2 threads) | Final training loss |
+|---|---|---|---|---|
+| `base.cortex` | ddsp-gru128-v2 + embedding (6) + 6 rooms | 771 KB | from v1 base + 3000 steps, 86 min | 9.49 |
+| `base-light.cortex` | ddsp-gru64-v2 + embedding (6) + 6 rooms | 528 KB | from v1 base + 3000 steps, 83 min | 10.64 |
+| `proxima-beam.cortex` | ddsp-gru128-v2 | 430 KB | base + 500 steps, 12 min | 7.09 |
+| `proxima-beam-light.cortex` | ddsp-gru64-v2 | 194 KB | base-light + 500 steps, 14 min | 8.20 |
+| `psy-bass.cortex` | ddsp-gru128-v2 | 430 KB | base + 1000 steps, 27 min | 6.29 |
+| `psy-bass-light.cortex` | ddsp-gru64-v2 | 194 KB | base-light + 1000 steps, 27 min | 6.48 |
+| `strings.cortex` | ddsp-gru128-v2 | 430 KB | base + 500 steps, 13 min | 9.79 |
+| `strings-light.cortex` | ddsp-gru64-v2 | 194 KB | base-light + 300 steps, 8 min | 11.73 |
+| `brass.cortex` | ddsp-gru128-v2 | 430 KB | base + 300 steps, 8 min | 12.07 |
+| `brass-light.cortex` | ddsp-gru64-v2 | 194 KB | base-light + 300 steps, 7 min | 12.87 |
+| `flute.cortex` | ddsp-gru128-v2 | 430 KB | base + 300 steps, 8 min | 12.68 |
+| `flute-light.cortex` | ddsp-gru64-v2 | 194 KB | base-light + 300 steps, 7 min | 13.68 |
+| `reed.cortex` | ddsp-gru128-v2 | 430 KB | base + 300 steps, 8 min | 13.16 |
+| `reed-light.cortex` | ddsp-gru64-v2 | 194 KB | base-light + 300 steps, 7 min | 13.71 |
+| `voice.cortex` | ddsp-gru128-v2 | 430 KB | base + 300 steps, 8 min | 9.23 |
+| `voice-light.cortex` | ddsp-gru64-v2 | 194 KB | base-light + 300 steps, 8 min | 9.59 |
+| `*.perf.cortex` (7 + `base.perf.cortex`) | performer-gru64-v1 | 78 KB | base 4000 steps (9 min), each 800 to 1500 steps (2 to 4 min) | |
+
+Held-out distance (a phrase never trained on, rendered by the device; the training loss at 24 kHz / at 48 kHz, with a
+-100 dBFS floor added to both signals; lower is closer; `refs/v2/listen_report.json`):
+
+| Model | v1 (CX-L1) | v2 | v2 Light | v2 from MIDI (performer, no audio in) | silence |
+|---|---|---|---|---|---|
+| proxima-beam | 5.35 / 7.27 | 6.09 / 6.54 | 6.59 / 6.40 | 7.09 / 7.46 | 12.57 / 11.17 |
+| psy-bass | 5.14 / 4.99 | 6.20 / 5.75 | 6.24 / 5.73 | 6.54 / 6.08 | 10.23 / 7.74 |
+
+Reading it honestly: the beam is closer than v1 over the full range (48 kHz: 6.5 against 7.3, the new top end and the sweep
+labels) but a little further below 12 kHz (6.1 against 5.4); Psy bass, which has nothing above 12 kHz, is a little further on
+both (v1 had 7500 steps at 24 kHz, its v2 fine-tune 1000 at 48 kHz). The loss keeps falling with more steps (the beam went from
+6.4 to 6.2 at 48 kHz with 500 more), so the lever is training time, not the design: a long cloud run of the v2 base (CX-L2b,
+about 6 hours on 4 cores, or the Train helper on a Mac) is the next step for sound. Both v1 and v2 come out 6 to 10 dB quieter
+than the device (the log loss prefers a little too quiet over a little wrong); turning them up makes the distance worse, so the
+Level knob (contract, 0 dB) is the place, and CX-U1's presets may start Cortex at +6 dB. Listen: docs/cortex-listen.html.

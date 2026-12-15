@@ -164,6 +164,7 @@ def run(a, ctl):
         if ctl.wait():
             break
         x, f0, y, _ = train2.batch(D, idx, rng, B, T, P)
+        y = y + 1e-5 * torch.randn_like(y)          # the -100 dBFS floor of train2.py (silence must not decide the loss)
         inst = torch.full((B,), iid, dtype=torch.long)
         raw, _, _ = model(x.to(dev), inst.to(dev))
         u = torch.rand(B, T + P + 1, 2 * V2_HOP, device=dev) * 2 - 1
