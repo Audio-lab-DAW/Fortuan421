@@ -36,14 +36,14 @@ def highpass(x, sr=FEAT_SR, hz=HP_HZ):
     return lfilter([a, -a], [1, -a], np.asarray(x, np.float64))
 
 
-def nsdf_frames(x, n_ends):
+def nsdf_frames(x, n_ends, tau_max=None):
     """NSDF n(tau) = 2 r / m for tau = TAU_MIN..TAU_MAX at each window end n (exclusive), W = max(tau, WMIN):
     r = sum_{j=1..W} x[n-j] x[n-j-tau], m = sum_{j=1..W} x[n-j]^2 + x[n-j-tau]^2. Not enough history (n < W + tau) or m tiny: 0.
     Returns (frames, taus)."""
     x = np.asarray(x, np.float64)
     n_ends = np.asarray(n_ends, np.int64)
     ce = np.concatenate([[0.0], np.cumsum(x * x)])
-    taus = np.arange(TAU_MIN, TAU_MAX + 1)
+    taus = np.arange(TAU_MIN, (tau_max or TAU_MAX) + 1)
     out = np.zeros((len(n_ends), len(taus)))
     N = len(x)
     ne = np.minimum(n_ends, N)
@@ -138,12 +138,15 @@ def candidates(nrow, taus):
     return out
 
 
-def track_live(x16, return_debug=False):
+LOW_OFF_HZ = 150.0    # CX-L2: Live with "Low notes" off (the default, Ilja 15 Dec) only looks for periods of 150 Hz and up
+
+
+def track_live(x16, return_debug=False, low_notes=True):
     """Live tracker on 16 kHz audio. Returns dict of per-frame arrays: f0 (Hz, held through short gaps, 0 before the first
     note), voiced (0/1), periodicity, loud_db, centroid, delay_hint (2 periods + 4 ms, ms)."""
     x = highpass(x16)
     ends = frame_ends(len(x))
-    N, taus = nsdf_frames(x, ends)
+    N, taus = nsdf_frames(x, ends, None if low_notes else int(np.ceil(FEAT_SR / LOW_OFF_HZ)))
     loud, cen = loudness_centroid(x, ends)
     F = len(ends)
     f0 = np.zeros(F); vo = np.zeros(F); per = np.zeros(F); guard = 0
@@ -250,7 +253,7 @@ def model_inputs(f0, loud_db, periodicity, centroid, has_timbre=1.0):
     return np.stack([x0, x1, x2, x3, ht], -1).astype(np.float32)
 
 
-def train_features(x_any, sr, swift, notes=None):
+def train_features(x_any, sr, swift, notes=None, sweeps=False):
     """Training labels for one recording: f0 from SwiftF0 (centred, MIT, 16 kHz), loudness and centroid from a window centred on
     the frame, periodicity = our NSDF at SwiftF0's period, centred. notes ([start s, len s, midi, vel], our own renders only):
     where SwiftF0 is not sure (confidence < 0.5: short bass notes, below its 47 Hz floor) the played note's pitch is used
@@ -268,6 +271,14 @@ def train_features(x_any, sr, swift, notes=None):
     else:
         f0 = np.full(F, 220.0)
     vconf = np.interp(ft, t, conf)
+    if sweeps:
+        # CX-L2: SwiftF0's 64 ms window cannot follow fast sweeps (Proxima's beam falls 3 to 4 octaves in 80 to 220 ms; SwiftF0
+        # is sure on only 43 to 62 % of its loud frames, our Studio tracker calls 83 to 92 % voiced). Where SwiftF0 is unsure
+        # and the Studio tracker is voiced, its f0 is the label; the played note is only the last fallback.
+        st = track_studio(x16)
+        use_st = (vconf < 0.5) & (np.asarray(st['voiced'][:F]) > 0)
+        f0 = np.where(use_st, np.asarray(st['f0'][:F]), f0)
+        vconf = np.where(use_st, 1.0, vconf)
     if notes:
         nf = np.zeros(F)
         for st, ln, p, _ in sorted(notes):

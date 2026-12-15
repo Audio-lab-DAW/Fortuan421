@@ -57,3 +57,17 @@ def resample(x, sr_in, sr_out):
     from scipy.signal import resample_poly
     g = gcd(int(sr_in), int(sr_out))
     return resample_poly(np.asarray(x, np.float64), int(sr_out) // g, int(sr_in) // g)
+
+# ---- v2 (task CX-L2, 15 Dec 2026): arch ddsp-gru128-v2 / ddsp-gru64-v2. Trained and compared at 48 kHz, so the top is no
+# longer 12 kHz; adds the wavetable, shaper and room layers (docs/cortex-dsp.md section 7). v1 constants above stay for v1.
+V2_SR = 48000
+V2_HOP = V2_SR // FRAME_RATE   # 192
+V2_BAND_HZ = 20000.0           # default top for models trained on our 48 kHz renders (a model's header may say less)
+N_WT = 16                      # learned single-cycle waves
+WT_HARM = 128                  # each wave = 128 harmonics (sin and cos parts)
+WT_LEN = 2048                  # per-frame mixed table length (linear read)
+N_SHAPE = 2                    # shaper curves
+SHAPE_ORDER = 12               # Chebyshev terms T_1..T_12 per curve
+DC_POINTS = 64                 # points for the shaper's per-frame DC estimate
+ROOM_LEN = 16800               # learned room impulse, 0.35 s at 48 kHz
+PRE_FRAMES = 88                # training pre-roll so the room tail and the GRU are warmed up (>= ROOM_LEN / V2_HOP)
