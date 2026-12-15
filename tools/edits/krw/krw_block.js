@@ -62,8 +62,8 @@ function krwScan(){const root=document.getElementById('fxin');if(!root)return;co
           pt=KRWW+.5+1,pb=KRWW+.5+2/* Ilja 02:18: 1 px more room above the ring, 2 px below */,sc=ih?Math.max(.8,Math.min(1.1,(dh-pt-pb)/ih)):1,cc=(dt+pt+db-pb)/2+.5;
         if(C.length===R.m.length){g.d={y:+dt.toFixed(2),h:+dh.toFixed(2)};g.v={y:+vt2.toFixed(2),h:+vh.toFixed(2)};const set=(k,key,cssv,y)=>{y=+y.toFixed(2);if(k[key]!==y){k[key]=y;k.style.setProperty(cssv,y+(cssv==='--krwS'?'':'px'))}};
           for(const [o,m,c0] of C){set(o.k,'_krwSc','--krwS',sc);set(o.k,'_krwY','--krwY',cc-(c0+sc*(m-c0)))}
-          for(const [o,f,tb] of V){set(o.k,'_krwV','--krwV',vc-(f-gh/2));set(o.k,'_krwTb','--krwTb',tb)}
-          for(const [o,f] of L)set(o.k,'_krwL','--krwL',lh-f)}}
+          for(const [o,f,tb] of V){set(o.k,'_krwV','--krwV',vc-(f-gh/2)-1/* Ilja 02:27: a pixel higher, room for the ticks */);set(o.k,'_krwTb','--krwTb',tb)}
+          for(const [o,f] of L)set(o.k,'_krwL','--krwL',lh-f+1/* Ilja 02:27: a pixel lower, more room under the screens above */)}}
       return g});
     plan.push({p,geo});sig+=geo.map(g=>g.x+','+g.y+','+g.w+','+g.h+'/'+g.m.length+(g.d?'s'+g.d.y+','+g.d.h+','+g.v.y+','+g.v.h:'')).join(';')+'|'}
   /* the dial grids and the dials too: a grid can reflow (4 to 5 dials a row) without the device changing size (Kick designer, 21:43), and
@@ -188,7 +188,7 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,split(v){KRW.spli
 function krwTurnOn(){try{return krwOn()&&(typeof scxOn!=='function'||scxOn())}catch(e){return false}}
 function krwTurnP(C){let t='';try{t=String(C.spec.f(C.get()))}catch(e){return null}const m=[...t.replace(/ | /g,' ').matchAll(/([−\-+]?)(\d*\.?\d+)\s*(kHz|Hz|ms|s|dB|st|ct|%|×|x)?/g)].pop();if(!m)return null;let v=parseFloat(m[2])*(m[1]==='−'||m[1]==='-'?-1:1),u=m[3]||'';const dec=(m[2].split('.')[1]||'').length;if(u==='kHz'){v*=1000;u='Hz'}return{v,u,dec}}
 function krwTurnTx(k,C){if(!k._krwDl)return;let t='';try{const a0=k._krwA0,a1=C&&krwTurnP(C);if(a0&&a1&&a1.u===a0.u){const d=a1.v-a0.v,q=Math.abs(d),sg=q<Math.pow(10,-a1.dec)/2?'±':d<0?'−':'+';
-  t=a1.u==='Hz'?sg+(q>=1000?(q/1000).toFixed(q>=10000?0:1)+'k':Math.round(q)):sg+q.toFixed(Math.min(2,a1.dec))+(a1.u==='Hz'?'':a1.u)}}catch(e){}if(k._krwDl._t!==t){k._krwDl._t=t;k._krwDl.textContent=t}}
+  /* Ilja 02:27: no unit at all (+1.6, +45) */t=a1.u==='Hz'?sg+(q>=1000?(q/1000).toFixed(q>=10000?0:1):Math.round(q)):sg+q.toFixed(Math.min(2,a1.dec))}}catch(e){}if(k._krwDl._t!==t){k._krwDl._t=t;k._krwDl.textContent=t}}
 function krwTurnStart(k){const sv=k.querySelector(':scope>svg');if(!sv)return;KRW.turn=k;let d=k._krwDl;if(!d){d=document.createElement('i');d.className='krwDl';d.setAttribute('aria-hidden','true');k.appendChild(d);k._krwDl=d}
   /* the ring ink box, in the dial own pixels: the change sits in the gap at the bottom of the ring, under the pointer */
   const z=krwZ(k),K=k.getBoundingClientRect();let t=1e9,b=-1e9,l=1e9,r=-1e9;for(const e of sv.children){const q=e.getBoundingClientRect();if(!q.height&&!q.width)continue;t=Math.min(t,q.top);b=Math.max(b,q.bottom);l=Math.min(l,q.left);r=Math.max(r,q.right)}
@@ -204,7 +204,7 @@ document.addEventListener('pointerdown',()=>{try{KRW.g0=cd&&cd.C?cd.C.get():null
  st.textContent='html body.krwTurn #scxChip,html body.krwTurn #scxTick,html body.krwTurn #lfScxD,html body.krwTurn #lfScxL{display:none!important}'+
   /* the value never turns red and keeps its digits the same width */
   W+'.act>output{color:var(--krwOc,inherit)}'+W+'>output{font-variant-numeric:tabular-nums}'+
-  W+'>i.krwDl{position:absolute;left:var(--krwDX,50%);top:var(--krwDT,0px);height:7px;margin:-3.5px 0 0;font:600 5.5px/7px var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;'+
+  W+'>i.krwDl{position:absolute;left:var(--krwDX,50%);top:var(--krwDT,0px);height:7px;margin:-3.5px 0 0;font:600 4.5px/6px var(--ffu,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;'+
    'text-align:center;white-space:nowrap;color:rgba(236,238,244,.62);pointer-events:none;opacity:0;transform:translate(-50%,3px) scale(.7);transition:transform 220ms '+E+',opacity 120ms linear;z-index:1}'+
   W+'.krwTn>i.krwDl{opacity:1;transform:translate(-50%,0) scale(1)}'+
   'html body.fxmin #fxin .kn.krw2>i.krwDl{transition:none}@media (prefers-reduced-motion:reduce){'+W+'>i.krwDl{transition:none}}';
@@ -222,10 +222,10 @@ function krwTk(k,n){if(!k.classList.contains('krw2')||!isFinite(n))return;const 
   k._krwTp=Math.max(-36,Math.min(36,(k._krwTp||0)+tg-k._krwTg));k._krwTg=tg;KRWT.on.add(k);if(!KRWT.q){KRWT.q=1;(window.pcuFirst||requestAnimationFrame)(krwTkStep)}}
 {const _h=krwHk;krwHk=function(el,n,C){_h(el,n,C);try{krwTk(el,n)}catch(e){}};window.krwHk=krwHk}
 {const st=document.createElement('style');st.id='krwTkCss';const W='html body:not(.krwOff) #fxin .krwP>.kn.krw2',
-  T='background:linear-gradient(90deg,rgba(255,255,255,.5) 0 1px,transparent 1px) var(--krwTx,0px) 100%/20px 2.5px repeat-x,linear-gradient(90deg,rgba(255,255,255,.26) 0 1px,transparent 1px) var(--krwTx,0px) 100%/5px 1.5px repeat-x;'+
+  T='background:linear-gradient(90deg,rgba(255,255,255,.46) 0 1px,transparent 1px) var(--krwTx,0px) 100%/16px 2px repeat-x,linear-gradient(90deg,rgba(255,255,255,.24) 0 1px,transparent 1px) var(--krwTx,0px) 100%/4px 1px repeat-x;'+
     '-webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)';
- st.textContent=W+'>output::after{content:"";position:absolute;left:-2px;right:-2px;bottom:calc(var(--krwTb,2px) - 4px);height:2.5px;pointer-events:none;'+T+'}'+
-  W+'>i.krwMw>b::after{content:"";position:absolute;left:-2px;right:-2px;bottom:calc(var(--krwTb,2px) - 4px);height:2.5px;'+T+'}'+
+ st.textContent=W+'>output::after{content:"";position:absolute;left:50%;width:48px;margin-left:-24px;bottom:calc(var(--krwTb,2px) - 4px);height:2px;pointer-events:none;'+T+'}'+
+  W+'>i.krwMw>b::after{content:"";position:absolute;left:50%;width:48px;margin-left:-24px;bottom:calc(var(--krwTb,2px) - 4px);height:2px;'+T+'}'+
   'html body.fxmin #fxin .kn.krw2>output::after{opacity:.7}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
