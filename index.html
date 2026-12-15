@@ -9239,7 +9239,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.509',BUILD='15 December 2026';
+const VERSION='1.510',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -40797,6 +40797,26 @@ window.krwHk=krwHk;window.KRW_HOOKS={scan:krwScan,soon:krwSoon,split(v){KRW.spli
   /* Lightest: plain flat squares */
   'html body.fxmin:not(.krwOff) #fxin .krwR{box-shadow:none;background:#15171d}html body.fxmin:not(.krwOff) #fxin .krwR::after{display:none}html body.fxmin #fxin .krwP>.kn>output,html body.fxmin #fxin .krwP>.kn>span,html body.fxmin #fxin .krwP>.kn>svg{-webkit-box-reflect:none}html body.fxmin #fxin .krwP>.kn>i.krwMw{display:none}'+
   'html body.krwOff #fxin .krwR{display:none}';
+ document.head.appendChild(st)}
+/* Ilja (15 Dec 02:01): no tooltips on the device dials. While a dial turns, its value moves up a little smaller in its own value screen and the change
+   (+196 Hz) pops up under it in a very small font, with the Mixer button hover bounce (cubic-bezier(.2,1.5,.32,1), 220 ms). Classes are written once at
+   the start and once at the end of a turn; the change text only when it changes (from krwHk, the dial paint). Other controls keep the old badge. */
+function krwTurnOn(){try{return krwOn()&&(typeof scxOn!=='function'||scxOn())}catch(e){return false}}
+function krwTurnTx(k,C){if(!k._krwDl)return;let t='';try{if(SCX.a0&&C){const a1=scxText(C,C.get());if(a1&&a1.u===SCX.a0.u)t=scxDelta(C,SCX.a0,a1).split('  ×')[0]}}catch(e){}if(k._krwDl._t!==t){k._krwDl._t=t;k._krwDl.textContent=t}}
+function krwTurnStart(k){const o=k.querySelector(':scope>output');if(!o)return;KRW.turn=k;let d=k._krwDl;if(!d){d=document.createElement('i');d.className='krwDl';d.setAttribute('aria-hidden','true');k.appendChild(d);k._krwDl=d}
+  k.style.setProperty('--krwDT',(o.offsetTop+o.offsetHeight/2).toFixed(1)+'px');try{krwTurnTx(k,cd&&cd.C)}catch(e){}document.body.classList.add('krwTurn');void d.offsetWidth;k.classList.add('krwTn')}
+function krwTurnEnd(){const k=KRW.turn;KRW.turn=null;document.body.classList.remove('krwTurn');if(k)k.classList.remove('krwTn')}
+document.addEventListener('pointermove',()=>{if(KRW.turn)return;try{if(!cd||!cd.pushed||!cd.el||!krwTurnOn())return;const k=cd.el.closest&&cd.el.closest('#fxin .kn.krw2');if(k)krwTurnStart(k)}catch(e){}});
+document.addEventListener('pointerup',krwTurnEnd);document.addEventListener('pointercancel',krwTurnEnd);addEventListener('blur',krwTurnEnd);
+{const _h=krwHk;krwHk=function(el,n,C){_h(el,n,C);if(el===KRW.turn)krwTurnTx(el,C)};window.krwHk=krwHk}
+{const st=document.createElement('style');st.id='krwTurnCss';const W='html body:not(.krwOff) #fxin .krwP>.kn.krw2',E='cubic-bezier(.2,1.5,.32,1)';
+ st.textContent='html body.krwTurn #scxChip,html body.krwTurn #scxTick,html body.krwTurn #lfScxD,html body.krwTurn #lfScxL{display:none!important}'+
+  W+'>output{transition:transform 220ms '+E+';transform-origin:50% 50%}'+
+  W+'.krwTn>output{transform:translateY(calc(var(--krwV,0px) - 3.5px)) scale(.8)}'+
+  W+'>i.krwDl{position:absolute;left:0;right:0;top:calc(var(--krwDT,0px) - 4px);height:8px;font:600 6.5px/8px var(--ffu,Inter,system-ui,sans-serif);letter-spacing:.02em;text-align:center;white-space:nowrap;'+
+   'color:rgba(236,238,244,.5);pointer-events:none;opacity:0;transform:translateY(calc(var(--krwV,0px) + 9px));transition:transform 220ms '+E+',opacity 120ms linear}'+
+  W+'.krwTn>i.krwDl{opacity:1;transform:translateY(calc(var(--krwV,0px) + 5.5px))}'+
+  'html body.fxmin #fxin .kn.krw2>output,html body.fxmin #fxin .kn.krw2>i.krwDl{transition:none}@media (prefers-reduced-motion:reduce){'+W+'>output,'+W+'>i.krwDl{transition:none}}';
  document.head.appendChild(st)}
 /* ===== end task KRW ===== */
 /* ===== task MBS (Ilja, 14 Dec 2026, 05:02 to 05:21): the Mixer button is a sunk-in live screen, like the CPU screen next to it.
