@@ -2,7 +2,7 @@
 // (offline renders, every check) and alengine (the bridge: the engine plays the project the page sends).
 // Lenient mode (the bridge): a device or instrument the engine has no native version of yet is left out and named in
 // `skipped`, so a real song plays with what there is; the checks use strict mode, where it is an error.
-// Audio clips (the bridge): "aclips":[{"file":"k.wav","at":beat,"off":seconds,"dur":seconds,"gain":1,"fi":s,"fo":s,"ki":1,"ko":1}] on a node; the
+// Audio clips (the bridge): "aclips":[{"file":"k.wav","at":beat,"off":seconds,"dur":seconds,"gain":1,"fi":s,"fo":s,"ki":1,"ko":1,"si":0,"so":0}] on a node; the
 // file is a 32-bit float WAV (mono or stereo), read once per load (and kept in `cache` across loads), resampled
 // linearly when its rate is not the graph's.
 #pragma once
@@ -129,6 +129,7 @@ inline bool sceneAudioClips(const JValue& ac, double sr, double fpb, const std::
         // task NB, clip fades: "fi"/"fo" in seconds, "ki"/"ko" the curve exponents (1 = straight)
         a.fi = std::max(0L, std::min(a.len, std::lround(c["fi"].num(0) * sr))); a.fo = std::max(0L, std::min(a.len, std::lround(c["fo"].num(0) * sr)));
         a.ki = (float)std::max(0.05, std::min(20.0, c["ki"].num(1))); a.ko = (float)std::max(0.05, std::min(20.0, c["ko"].num(1)));
+        a.si = c["si"].num(0) != 0; a.so = c["so"].num(0) != 0;   // task CDS: S-shaped fades
         if (c["env"].t == JValue::Object) {   // task NB 1.25: the clip's envelopes
             auto e = std::make_shared<ClipEnv>(); e->read(c, fpb, sr, false); e->at = a.at; e->len = a.len;
             if (e->active()) a.env = e;
