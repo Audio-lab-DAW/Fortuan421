@@ -175,8 +175,10 @@ with sync_playwright() as p:
   ev("WZ.bk='';wzBarPaint()");pg.click('#wzBar [data-wz=wfm]',force=True);pg.wait_for_timeout(300)
   t=ev("ctxm.innerText");ck('Mode drop-down: Auto on top, then the modes, a tip line at the bottom, no render times',t.split('\n')[0].startswith('Auto') and all(k in t for k in ('Beats','Complex','Re-Pitch','Tones','Texture','Smooth')) and ' s\n' not in t and ev("!!ctxm.querySelector('.wfxFoot')"))
   ev("closeMenu();wseSetMode(WZ.c,'cx');WZ.bk='';wzBarPaint()");pg.wait_for_timeout(200)
-  ck('Quality drop-down only for Complex (%s)'%ev("(WZ.bar.querySelector('[data-wz=wfq]')||{}).textContent"),ev("(WZ.bar.querySelector('[data-wz=wfq]')||{}).textContent")=='Normal ▾')
-  ev("wseSetMode(WZ.c,'beats');WZ.bk='';wzBarPaint()");ck('...and gone for Beats',ev("!WZ.bar.querySelector('[data-wz=wfq]')"))
+  ck('stage 15: Mode button names the Complex quality (%s), no separate Quality button'%ev("WZ.bar.querySelector('[data-wz=wfm]').textContent"),ev("WZ.bar.querySelector('[data-wz=wfm]').textContent").startswith('Complex · ') and ev("!WZ.bar.querySelector('[data-wz=wfq]')"))
+  ev("wfxModeMenu(WZ.c,WZ.bar.querySelector('[data-wz=wfm]'))");ck('stage 15: the Mode menu holds the Quality slider under Complex',ev("!!ctxm.querySelector('.wfxQS input')"))
+  ev("(()=>{const I=ctxm.querySelector('.wfxQS input');I.value=0;I.dispatchEvent(new Event('change'))})()");ck('stage 15: slider to Fast sets Light quality',ev("WZ.c.warp.q==='l'"));ev("closeMenu()")
+  ev("wseSetMode(WZ.c,'beats');WZ.bk='';wzBarPaint()");ck('...and no Complex quality for Beats',ev("!WZ.bar.querySelector('[data-wz=wfm]').textContent.includes('·')"))
   # stage 14: Find Hit Markers while the hits are still being found places them when they arrive; the slider then moves them; the grid follows Snap
   ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.hf=0;for(const q of c.warp.pts)delete q.hf;if(wfxHpOn())wzHpClose();changed(false)})()");pg.wait_for_timeout(1200)
   n0=ev("(()=>{const c=WZ.c;window.__O=WRPON.get(c.buf);WRPON.set(c.buf,'p');wzBarAct('hits');return c.warp.pts.length})()")
