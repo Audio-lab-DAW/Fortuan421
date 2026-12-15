@@ -1,7 +1,7 @@
 {
  "counts": {
   "setInterval": 175,
-  "requestAnimationFrame": 232,
+  "requestAnimationFrame": 233,
   "new canvas": 115,
   "MutationObserver": 63,
   "ResizeObserver": 61,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "task ASU: one hourly check for a new native app build (network only, no drawing, skipped while hidden)",
-   "diff": {
-    "setInterval": 1
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "PR task PRT: one getBoundingClientRect to place a tool's right-click menu, only on right-click",
@@ -316,6 +309,13 @@
    "why": "task KRW flash fix: one observer on #fxin lays out dials added without renderFx before they paint (no old-look frame); ignores text and the light layer",
    "diff": {
     "MutationObserver": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task XLT: the Visualizer's own loop re-requests itself when Extra light skips a frame (same loop, 10 a second)",
+   "diff": {
+    "requestAnimationFrame": 1
    }
   }
  ]
