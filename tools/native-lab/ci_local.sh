@@ -19,7 +19,7 @@ NOBUILD=0; APP=0; for a in "$@"; do case $a in --no-build) NOBUILD=1;; --app) AP
 if [ $NOBUILD = 0 ]; then
   J=${CI_JOBS:-4}
   cmake -S native -B build -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; echo "ci_local: FAIL cmake"; exit 1; }
-  cmake --build build --target alengine albus quasar_check acen_check inst_check alauxcheck as_ref_dump as_field_level as_consonant_check api_fx_idle_cost phy_check alstftcheck alvoccheck alpvstress -j "$J" || { echo "ci_local: FAIL build"; exit 1; }
+  cmake --build build --target alengine albus quasar_check acen_check inst_check alauxcheck as_ref_dump as_field_level as_consonant_check api_fx_idle_cost phy_check cortex_check alstftcheck alvoccheck alpvstress -j "$J" || { echo "ci_local: FAIL build"; exit 1; }
 fi
 # every check gets an ABSOLUTE out dir (songs name their audio clips by path; a relative one doubled, runs #12 to #14)
 CHECKS=(
@@ -100,6 +100,7 @@ CHECKS=(
   "nb_graph_check:out-graph"  # task VE7 (14 Dec, alengine 1.45, the value engine): the modulation graph: 'pgraph' = 'auto' sample for sample, base + modulation, hold, macros, px, exports, two buffers
   "nb_pvreport_check:out-pvreport"  # task VE8 (14 Dec, alengine 1.46, the value engine): the engine reports the sounding values ("pv" on the meter line, 30/s, changed only, in time with render-ahead tracks); 200 modulated knobs under 3 KB
   "gdb_check:out-gdb"  # task GDB (14 Dec): the Glue Compressor and the Drum Bus against the page's own processors run in node (same samples), plus their knobs act as named
+  "cx_cortex_check:out-cortex"  # task CX-E1 (15 Dec, alengine 1.50): Cortex against the lab's reference bundles (decoder, harmonics, noise), the instrument, a project's own model file, CPU per voice printed
   "fwe_check:out-fwe"  # task FWE (15 Dec): Filament in the web engine (fweCore in node) = 421Thalamus's fila.cpp sample for sample, every preset, model, exciter and the effect
 )
 n=0; ok=0; failed=(); retried=()

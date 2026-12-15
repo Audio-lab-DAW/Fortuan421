@@ -209,6 +209,17 @@ Check `native/instruments/tests/cortex_check.cpp` against CX-L1's reference vect
 ci_local. Measure CPU per voice on Apple Silicon and x64 and write it in the PR. One alengine number, assigned by the
 coordinator. Block P applies.
 
+**CX-E1 result (15 Dec, alengine 1.50).** `crx_nn.h` (NEON / SSE2 / AVX2+FMA kernel by cpuid, rows padded to 8),
+`cortex_model.h` (container + CRC, models compiled into the engine from tools/cortex-lab/models at configure time, base
+models play the mean embedding, `-light` twin by default on an Intel Mac, a project's own file through `mafile`/`mbfile`),
+`cortex_dsp.h` (controls, Chebyshev harmonic bank in double, noise layer with its own mixed-radix FFT, N = 384 at 48 kHz),
+`cortex.cpp` (8 voices, per-voice frame clock so the one-frame look-ahead adds no delay, plain curves, A/B morph: shapes on a
+log scale, levels linear). Against the lab's references: raw 1.4e-6, harmonic audio 6e-6, noise audio 2e-7 (tolerances 2e-3 /
+1e-3). CPU per voice (cloud x64, AVX2): 0.65 % GRU 128, 0.52 % Light; Apple Silicon and Intel numbers on each native build's
+summary (cortex_check runs in the mac, mac-intel and windows jobs). Report layout for CX-U2: docs/cortex-engine.md. Page
+side still to do (panel thread): drop the "engine not built yet" texts, read the report. Block P: no allocation, lock or file
+access on the audio thread; idle voices cost nothing; the report is sent only while sounding, at most 30/s.
+
 **CX-E2 (Opus, engine build 2).** `cortex_feat.h`: the Live and Studio tracker and loudness of section 2 as written up by
 CX-L1; Cortex as an effect on audio tracks (input monitoring and clips), `src` Audio / MIDI / Sidechain through lane K's key
 input; latency per mode reported to delay compensation and to the page (the panel's ms read-out); `gate`, `snap`, `glide`,
