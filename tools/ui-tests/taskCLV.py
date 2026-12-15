@@ -235,6 +235,21 @@ def main():
         if SHOT:
             pg.screenshot(path=SHOT.replace('.png', '-rec.png'))
         ok(not logs, 'no console errors after stage 3', logs[:4])
+
+        # 14. stage 4/5: faded song clips while a track plays launcher clips, Record to song, the Push box
+        R("clvSetView('both');(()=>{for(const k of [...FTL8B.st.keys()])FTL8B.st.delete(k)})()")
+        s = J(R, "(()=>{const L=S.tracks[0],c=L.clips[0];const a=clvFaded(L,c);ftF8bLaunch(L.id,'sA');const b=clvFaded(L,c);const dk=clvFaded(L,ftF8Slot(L.id,'sA'));ftF8bBack();if(play.on)stop();for(const k of [...FTL8B.st.keys()])FTL8B.st.delete(k);return{a,b,dk}})()")
+        ok(not s['a'] and s['b'] and not s['dk'], 'song clips of a track playing a launcher clip are drawn faded (slot clips are not)', s)
+        R("clvSetView('clips')"); pg.wait_for_timeout(200)
+        bb = pg.locator('#clvw [data-c="rs"]').bounding_box(); pg.mouse.click(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.evaluate(O.WAIT_FRAME)
+        s = J(R, "({arm:FTL8C.arm,lit:CLV.bar.querySelector('[data-c=rs]').classList.contains('lit')})")
+        ok(s['arm'] and s['lit'], 'Record to song arms the launcher recording and lights up', s)
+        pg.mouse.click(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.evaluate(O.WAIT_FRAME)
+        ok(J(R, "FTL8C.arm") is False, 'a second click disarms it')
+        R("clvPushWin=()=>[{row:S.tracks.slice(0,8).map(t=>String(t.id)),so:0}];clvDraw()")
+        s = J(R, "(()=>{const g=CLV.g,d=CLV.dpr,y=Math.round((CLV_K.HR+1+CLV_K.RH*0.5)*d),x=Math.round(1*d),p=g.getImageData(x,y,1,1).data;return[p[0],p[1],p[2]]})()")
+        ok(s[0] > 180 and s[1] > 110 and s[2] < 120, 'a Push in Session mode shows its 8 x 8 window as an orange box on the grid', s)
+        ok(not logs, 'no console errors after stage 4/5', logs[:4])
         b.close()
     print(f"{O.N[0] - len(O.FAIL)}/{O.N[0]} passed")
     sys.exit(1 if O.FAIL else 0)
