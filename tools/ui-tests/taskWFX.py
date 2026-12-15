@@ -6,6 +6,7 @@
 # 4. one right-click on a line removes it
 # 5. old piled markers are merged by the once-a-second warp check
 # 6. (stage 2) a right-click that slips 6 px still removes the marker; Scissors do nothing in the warp view; closing an untouched view leaves no draft
+# 8. (stage 3) the bar has Markers on hits (as many markers as hits shown) and Find hits shows its sensitivity
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -84,6 +85,11 @@ with sync_playwright() as p:
     pg.wait_for_timeout(100)
     if ev("WARPBUF.has(warpKey(WZ.c))&&!WFX.run.size"):break
   nr=ev("__n");ck('five quick edits: fewer renders than edits (%d), the last edit rendered'%nr,nr<=3 and ev("WARPBUF.has(warpKey(WZ.c))"))
+  # stage 3
+  ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.hs=.2;WZ.sgK='';changed(false);WZ.bk='';wzBarPaint()})()");pg.wait_for_timeout(200)
+  lab=ev("(document.querySelector('#wzBar [data-wz=hits]')||{}).textContent||''");ck('Find hits shows the sensitivity (%s)'%lab,lab.endswith('20%'))
+  shown=ev("WZ_HOOKS.sug(WZ.c).length");pg.click('#wzBar [data-wz=mk]',force=True);pg.wait_for_timeout(200)
+  ck('Markers on hits adds a marker on each shown hit (%d shown)'%shown,len(geo()['pts'])-2==shown)
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()

@@ -9246,7 +9246,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.570',BUILD='15 December 2026';
+const VERSION='1.571',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70713,6 +70713,15 @@ addEventListener('contextmenu',e=>{if(e.target===arr&&WFX.eat&&performance.now()
 /* a marker just made by a press-drag on the wave that was let go right next to another one is not kept (it would sit on that line) */
 addEventListener('pointerup',()=>{if(UI.wfxX===false||typeof ad!=='object'||!ad||ad.k!=='wm'||!ad.wfxN||!ad.c||!ad.c.warp)return;const c=ad.c,P=c.warp.pts,i=ad.pt,q=P[i];if(!q||i<=0||i>=P.length-1)return;
   const gg=wfxGap(c,true)*1.05;if(q.b-P[i-1].b<=gg||P[i+1].b-q.b<=gg){P.splice(i,1);ad.pt=null;if(typeof WZ==='object')WZ.sel.delete(q)}},true);
+/* task WFX stage 3 (Ilja 15 Dec 2026: "Make markers on all" easier to click, Find hits live): the bar gets "Markers on hits" (a marker on every
+   hit Find hits shows, same as the button in its panel) and Find hits shows the sensitivity it uses ("Find hits · 50%"), updated live
+   while the slider moves. Look only, joins the bar's own paint. */
+function wfxHitsLabel(c){return 'Find hits · '+Math.round(wzSens(c)*100)+'%'}
+{const _bp=wzBarPaint;wzBarPaint=function(){const r=_bp.apply(this,arguments);const b=WZ.bar,c=WZ.c;if(!b||!c||UI.wfxX===false)return r;const h=b.querySelector('[data-wz="hits"]');if(!h)return r;
+  const t=wfxHitsLabel(c);if(h.textContent!==t)h.textContent=t;h.title='Show the hits and set how many count (Quantize and Markers on hits use the same ones)';
+  if(!b.querySelector('[data-wz="mk"]')){const el=document.createElement('button');el.type='button';el.dataset.wz='mk';el.textContent='Markers on hits';el.title='Put a warp marker on every hit Find hits shows';h.after(el)}return r}}
+{const _hc=wzHpCount;wzHpCount=function(){const r=_hc.apply(this,arguments);const b=WZ.bar,c=WZ.c;if(b&&c&&UI.wfxX!==false){const h=b.querySelector('[data-wz="hits"]'),t=wfxHitsLabel(c);if(h&&h.textContent!==t)h.textContent=t}return r}}
+{const _a=wzBarAct;wzBarAct=function(id){const c=WZ.c;if(id==='mk'&&c){const L=wzSug(c);if(!L){wrpOns(c);toast('The hits of this clip are still being found. Try again in a moment.');return}if(!c.warp||!c.warp.on)warpToggle(c);const n=wzAddHits(c,L);toast(n?n+' markers added on the hits Find hits shows ('+Math.round(wzSens(c)*100)+'%). Undo with ⌘Z.':'Every hit already has a marker.');dirty=true;return}return _a.apply(this,arguments)}}
 /* task DCR (13 Dec 2026, Ilja): double-click puts a value back to its default, everywhere. One shared helper, so every new value
    readout only needs to call DCR.reset. Already covered before this task: every [data-c] knob/fader/slider (CT, line "dblclick ... C.spec.d"),
    Mixer settings sliders (data-mxs), balance, EQ gain/band, Orbit dials, Proxima, LFO handles, Capture, Map height, panel dividers.
