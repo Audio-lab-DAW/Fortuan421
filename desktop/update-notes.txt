@@ -49,3 +49,4 @@ v1.511: the splash window itself dives in and fades when the app is ready (fade 
 1.520: the Mixer's top bar always fits inside the window (two tracks, long output device name) and the selected channel's blue frame stays under it
 1.521: the Map wave in Bars style no longer shows fixed fine stripes that stayed still while the wave scrolled (125 / 150 % screens)
 1.522: the Mixer's output volume is always in the tab as a small speaker with the level; move the mouse to it and the slider slides out from behind the Mixer (the device name next to it), at every width
+1.523: the Mac app icon is checked in every build so it can never ship as noise, and after each update the app clears the system's icon cache so the Dock and Launchpad redraw the real logo
