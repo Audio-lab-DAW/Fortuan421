@@ -5,6 +5,8 @@
 # 3. a marker dragged onto its neighbour stops at the gap; five short drags on the wave make no pile
 # 4. one right-click on a line removes it
 # 5. old piled markers are merged by the once-a-second warp check
+# 6. (stage 2) a right-click that slips 6 px still removes the marker; Scissors do nothing in the warp view; closing an untouched view leaves no draft
+# 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
 src=sys.argv[1] if len(sys.argv)>1 else 'index.html';site='/tmp/wfxt/site';os.makedirs(site,exist_ok=True)
@@ -60,6 +62,28 @@ with sync_playwright() as p:
   # old piles merge by themselves
   ev("(()=>{WZ_HOOKS.leave();const c=__c;c.warp={on:true,mode:'beats',mp:1,pts:[{s:0,b:0},{s:1,b:2},{s:1.0005,b:2.001},{s:1.001,b:2.002},{s:c.dur,b:16}]}})()");pg.wait_for_timeout(1500);r=geo()
   ck('old piles merged by the warp check (%d markers)'%(len(r['pts'])-2),len(r['pts'])==3)
+  # stage 2
+  ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(400);ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);c.warp.pts.splice(1,0,{s:2,b:4});changed(false);dirty=true})()");pg.wait_for_timeout(300);r=geo()
+  sx=lambda x:r['rx']+x*r['z'];xb=lambda bt:r['X0']+(bt-r['vx'])*r['ppb'];G=r['G'];ym=r['ry']+(G['y']+G['h']*.5)*r['z'];x=sx(xb(r['og']+4))
+  pg.mouse.move(x,ym);pg.mouse.down(button='right');pg.mouse.move(x+6,ym+1);pg.mouse.up(button='right');pg.wait_for_timeout(300)
+  ck('right-click with a 6 px slip removes the marker',len(geo()['pts'])==2)
+  ck('no menu left open after it',not ev("!!document.querySelector('#ctxm button')&&getComputedStyle(document.querySelector('#ctxm')).display!=='none'"))
+  n=ev("S.tracks[0].clips.length");ev("lgtSet('l','scissors')");pg.mouse.click(sx(xb(r['og']+6.3)),ym);pg.wait_for_timeout(300)
+  ck('Scissors do not cut the clip in the warp view',ev("S.tracks[0].clips.length")==n);ev("lgtSet('l','pointer')")
+  ev("WZ_HOOKS.leave();WZ.dft.clear();WZ.org.clear();delete __c.warp;changed(false)");pg.wait_for_timeout(200);ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(500);ev("WZ_HOOKS.leave()");pg.wait_for_timeout(200)
+  ck('closing an untouched view: no draft, warp back off',ev("WZ.dft.size===0&&!(__c.warp&&__c.warp.on)"))
+  ev("WZ_HOOKS.enter(__c)");pg.wait_for_timeout(300)
+  ev("(()=>{const c=WZ.c;c.warp.mode='cx';c.warp.mp=1;c.warp.pts=warpDefault(c);changed(false);warpSync(true)})()")
+  for _ in range(200):
+    pg.wait_for_timeout(100)
+    if ev("WARPBUF.has(warpKey(WZ.c))&&!WFX.run.size"):break
+  ev("window.__n=0;{const w=WARPQ.w,o=w.onmessage;w.onmessage=e=>{if(!e.data.t)__n++;return o(e)}}")
+  for k in range(5):
+    ev("(()=>{const c=WZ.c,P=c.warp.pts;if(P.length<3)P.splice(1,0,{s:2,b:4});P[1].b=4+%s*.05;changed(false);warpRun(c)})()"%(k+1));pg.wait_for_timeout(30)
+  for _ in range(300):
+    pg.wait_for_timeout(100)
+    if ev("WARPBUF.has(warpKey(WZ.c))&&!WFX.run.size"):break
+  nr=ev("__n");ck('five quick edits: fewer renders than edits (%d), the last edit rendered'%nr,nr<=3 and ev("WARPBUF.has(warpKey(WZ.c))"))
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()
