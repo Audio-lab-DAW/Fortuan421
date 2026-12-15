@@ -73,3 +73,4 @@ v1.595: when Fortuan gets stuck for 1.5 s or more it now records where (the func
 v1.596: warp Hit markers: placed even while the hits are still being found, go down as well as up, a second press turns them off; grid lines you can see follow Snap
 v1.597: every performance recording (each benchmark look too) ends with a Stalls, hitches and errors section: stalls of 1.5 s+, hitches of 250 ms+ with what ran them, and every error the page hit, with a !!! line when something went wrong
 v1.598: warp Mode menu: a Quality slider (Fast, Normal, High) right under Complex; the Mode button names the quality
+v1.599: undo history: right-click Undo or Redo for a compact list that scrolls; each step shows a floating icon, the action, the name and what exactly changed; click a step to jump there
