@@ -9240,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.530',BUILD='15 December 2026';
+const VERSION='1.531',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -75818,8 +75818,21 @@ try{ISL.init()}catch(e){console.error('ISL',e)}
         a fit restyles ~200 elements, not ~6,500. Code reading or writing ms.style '--fh' etc. keeps working (the .mxs style object
         answers from the sheet). UI.mxoVar=false = old (takes effect at the next Mixer open).
    3.   The light engine relights only the Mixer's rooms when the Mixer changes size (it relit every room of the app 5 times per open).
+   Part 2 (playing with the Mixer open):
+   1b.  A fader moved by automation relit the whole Mixer room ~10 times a second (each move of its cap). Now at most once a second
+        while it moves, and once when it rests (task OMT's rest pass); a fader you hold relights at once. UI.mxoCap=false = old.
+   3.   Strip pictures and level bars of the other strips draw at most 30 times a second (no in-between frames); the selected strip and
+        the master keep the full rate. UI.mxoRate=false. The pan stereoscope lives only on the selected strip (the master has its own
+        scope); the other strips' stereoscope screens are cleared once and stay still. UI.mxoSse=false.
+   4.   The effects lists' screen light (lspMxScr) is worked out only when a list, its size or the awake strips changed, and never for
+        sleeping strips (it read every slot of all 64 strips after each Mixer relight). UI.mxoScr=false.
+   5.   Cables off: no cable list is worked out on each change and no cable geometry is measured. UI.mxoCab=false.
+   6.   The headroom Guard read-out on the master redraws at most 10 times a second (it ran on every change). UI.mxoHg=false.
+   7.   Level wells: below Full effects (Performance stop Optimised or lower) the wells are flat (no level-lit walls); in Full effects
+        they keep their light. UI.mxoWell=false.
+   Wrapped functions declared inside a block (omtCapSkip and others) are also set on window, where callers in other blocks look.
    UI.mxoX=false = all of task MXO off. Counters: MXO_HOOKS.n(). */
-const MXO={v:{},st:null,n:{fit:0,cull:0,wake:0,sleep:0},sl:0};
+const MXO={v:{},st:null,n:{fit:0,cull:0,wake:0,sleep:0,capLet:0,capHeld:0,full:0,few:0,scrSkip:0,scrRun:0,cabSkip:0,hgSkip:0},sl:0,capT:0,rt:0,few:null,fewK:null,fewS:null,hgT:0,hgP:0,cabWas:false,flat:null};
 function mxoOn(k){return UI.mxoX!==false&&(!k||UI['mxo'+k]!==false)}
 const MXO_K={'--fh':'#mixWin .mxs .mxf .fwrap','--sh':'#mixWin .mxs .mxi .slot','--fxh':'#mixWin .mxs .mxi','--mxzTop':'#mixWin .mxs>.mx.master'},
  MXO_KW={'--msq':'#mixWin .mx:not(.master) .mxv','--msqh':'#mixWin .mx:not(.master) .mxv'},MXO_SEL=Object.assign({},MXO_K,MXO_KW);
@@ -75862,7 +75875,34 @@ function mxoOver(ms,z){let n=-1e9;for(const mx of mxoMeasured(ms)){const r=mx.ge
    so its resizes (5 while it opens) relight only the Mixer's own rooms. UI.mxoLro=false = old */
 function mxoRoMix(ents,rooms){if(!mxoOn('Lro')||!ents||!ents.length)return null;const w=document.getElementById('mixWin');if(!w)return null;
   for(const en of ents)if(!w.contains(en.target))return null;return rooms.filter(r=>r.el&&r.el.isConnected&&w.contains(r.el))}
-window.MXO_HOOKS={roMix:mxoRoMix,n:()=>Object.assign({},MXO.n,{v:Object.assign({},MXO.v),off:document.querySelectorAll('#mixWin .mx.mxoOff').length}),cull:mxoCull};
+/* 1b: automated fader caps */
+{const _c=omtCapSkip;omtCapSkip=function(el,room){if(!mxoOn('Cap')||!el||!el.closest||!el.closest('#mixWin')||lfMxDrag)return _c.apply(this,arguments);
+  const now=performance.now();if(now-MXO.capT>=1000){MXO.capT=now;MXO.n.capLet++;return _c.apply(this,arguments)}
+  MXO.n.capHeld++;try{OMT.cap.add([el,room]);clearTimeout(OMT.capT);OMT.capT=setTimeout(omtCapRest,400)}catch(e){}return true};if(window.omtCapSkip===_c)window.omtCapSkip=omtCapSkip}
+/* 3: the other strips at most 30 a second, only on the frames that draw everything (even frames), while playing */
+function mxoFew(){const all=MXV;if(MXO.fewK!==all||MXO.fewS!==selT){MXO.few=all.filter(cv=>{const id=cv.dataset.id;return id==='master'||id===selT});MXO.fewK=all;MXO.fewS=selT}return MXO.few}
+{const _d=drawMixer;drawMixer=function(){if(!mxoOn())return _d.apply(this,arguments);
+  {const w=document.getElementById('mixWin');if(w){const fl=mxoOn('Well')&&pmEff()<3;if(MXO.flat!==fl||w.classList.contains('mxoFlat')!==fl){MXO.flat=fl;w.classList.toggle('mxoFlat',fl)}}}
+  if(!mxoOn('Rate')||!MXV||!(play.on||(typeof LIVE==='object'&&LIVE&&LIVE.size>0)))return _d.apply(this,arguments);
+  const now=performance.now();if(!(FRN%2)&&now-MXO.rt>=25){MXO.rt=now;MXO.n.full++;return _d.apply(this,arguments)}
+  const all=MXV,few=mxoFew();MXO.n.few++;MXV=few;try{return _d.apply(this,arguments)}finally{if(MXV===few)MXV=all}}}
+{const st=document.createElement('style');st.id='mxoCss2';st.textContent='html body #mixWin.mxoFlat .mxf .fm>i.lspWw{display:none!important}';document.head.appendChild(st)}
+/* 3: stereoscope only on the selected strip */
+{const _s=sseMxCv;sseMxCv=function(p){if(!mxoOn('Sse'))return _s.apply(this,arguments);const mx=p&&p.closest&&p.closest('.mx[data-id]');
+  if(mx&&mx.dataset.id!==selT){if(p._mxoCl!==1){const g=_s.apply(this,arguments);if(g)try{sseClear(g)}catch(e){}p._mxoCl=1}return null}p._mxoCl=0;return _s.apply(this,arguments)};if(window.sseMxCv===_s)window.sseMxCv=sseMxCv}
+/* 4: the effects lists' screen light: skipped when nothing it reads can have changed */
+function mxoScrSame(r,fx,w){if(!mxoOn('Scr'))return false;let k=w.className+'|'+(MXO.v['--fxh']||'')+'|'+(MXO.v['--sh']||'')+'|'+(r.cull||'')+'|'+(typeof ZOOM!=='undefined'?ZOOM:1)+'|'+(fx.clientWidth|0);
+  for(const m of fx.querySelectorAll('.mxi')){const st=m.parentElement;if(r.cull&&m.closest(r.cull)){k+='z';continue}k+='#'+(st?st.dataset.id+st.className+(st.getAttribute('style')||''):'');for(const sl of m.children)k+=sl.className+(sl.dataset.fid||'')+',';}
+  if(r._mxoScr===k){MXO.n.scrSkip++;return true}r._mxoScr=k;MXO.n.scrRun++;return false}
+/* 5: cables off = no cable list and no cable geometry */
+{const _cc=cabChanged;cabChanged=function(){if(!mxoOn('Cab')||cabOn())return _cc.apply(this,arguments);const w=document.getElementById('mixWin');if(!w||w.hidden)return;const T=CAB.rT;
+  if(!T||T.length!==S.tracks.length||S.tracks.some((t,i)=>t!==T[i]))return _cc.apply(this,arguments);MXO.n.cabSkip++};if(window.cabChanged===_cc)window.cabChanged=cabChanged}
+{const _cd=cabDraw;cabDraw=function(){const on=cabOn();if(!mxoOn('Cab')||on||MXO.cabWas){MXO.cabWas=on;return _cd.apply(this,arguments)}
+  const w=document.getElementById('mixWin');if(w&&w.classList.contains('mxcab'))w.classList.remove('mxcab');if(w&&w.querySelector('.mxs>svg.cabs'))return _cd.apply(this,arguments);MXO.n.cabSkip++};if(window.cabDraw===_cd)window.cabDraw=cabDraw}
+/* 6: the Guard read-out at most 10 a second */
+{const _h=mdHgPaint;mdHgPaint=function(){if(!mxoOn('Hg'))return _h.apply(this,arguments);const now=performance.now();if(now-MXO.hgT>=100){MXO.hgT=now;return _h.apply(this,arguments)}
+  MXO.n.hgSkip++;if(!MXO.hgP)MXO.hgP=setTimeout(()=>{MXO.hgP=0;MXO.hgT=performance.now();try{_h()}catch(e){}},Math.max(10,100-(now-MXO.hgT)))};if(window.mdHgPaint===_h)window.mdHgPaint=mdHgPaint}
+window.MXO_HOOKS={scrSame:mxoScrSame,roMix:mxoRoMix,n:()=>Object.assign({},MXO.n,{v:Object.assign({},MXO.v),off:document.querySelectorAll('#mixWin .mx.mxoOff').length}),cull:mxoCull};
 /* ===== end of task MXO ===== */
 }
 
@@ -76597,7 +76637,7 @@ try{fbmCard()}catch(e){console.warn('Fortuan mark, Settings card',e)}
   MXS.off=window.LSP_MX_OFF===true;/* set by the main block from UI.lspMx (UI is not reachable from here) */if(document.documentElement.classList.contains('lspMxOff')!==MXS.off)document.documentElement.classList.toggle('lspMxOff',MXS.off);if(MXS.off)return;lspMxWrap();
   /* the bars' own gradient, once per fader design */
   if(MXS.gk!==w.className){const u=w.querySelector('.mx:not(.master) .fm u');if(u){MXS.gk=w.className;const g=lspMxFirst(getComputedStyle(u).backgroundImage||'');if(/gradient/.test(g)&&g!==MXS.g){MXS.g=g;MXS.wst.textContent=MXS.ww(g)}}}
-  for(const m of fx.querySelectorAll('.mxi')){const R=m.getBoundingClientRect();if(R.width<6||R.height<6){if(m._lk){m._lk='';m.style.removeProperty('background')}continue}
+  if(window.MXO_HOOKS&&MXO_HOOKS.scrSame&&MXO_HOOKS.scrSame(r,fx,w))return;/* task MXO: effect lists unchanged */for(const m of fx.querySelectorAll('.mxi')){if(r.cull&&m.closest(r.cull))continue;const R=m.getBoundingClientRect();if(R.width<6||R.height<6){if(m._lk){m._lk='';m.style.removeProperty('background')}continue}
    const k=(m.offsetWidth&&R.width/m.offsetWidth)||1,W=R.width/k,H=R.height/k,L=[];
    for(const sl of m.children){const cl=sl.classList;if(!cl||!cl.contains('slot')||cl.contains('add')||cl.contains('off'))continue;const b=sl.getBoundingClientRect();if(b.width<2||b.bottom<=R.top+1||b.top>=R.bottom-1)continue;
     if(cl.contains('inst')){const c=getComputedStyle(sl).getPropertyValue('--c').trim();if(c)L.push({x:(b.left-R.left)/k,y:(b.top-R.top)/k,w:b.width/k,h:b.height/k,c,a:.9,s:15})}
