@@ -1,0 +1,131 @@
+{
+ "low-bass/under_150/off": {
+  "notes": 48,
+  "accuracy": 0.0,
+  "octave_errors": 14.2,
+  "delay_ms_median": 1814.0,
+  "delay_ms_p90": 2945.2,
+  "never_found": 46
+ },
+ "low-bass/150_up/off": {
+  "notes": 22,
+  "accuracy": 92.8,
+  "octave_errors": 0.2,
+  "delay_ms_median": 12.0,
+  "delay_ms_p90": 63.6,
+  "never_found": 0
+ },
+ "low-bass/under_150/on": {
+  "notes": 48,
+  "accuracy": 81.6,
+  "octave_errors": 9.6,
+  "delay_ms_median": 26.0,
+  "delay_ms_p90": 75.6,
+  "never_found": 6
+ },
+ "low-bass/150_up/on": {
+  "notes": 22,
+  "accuracy": 92.5,
+  "octave_errors": 0.6,
+  "delay_ms_median": 12.0,
+  "delay_ms_p90": 63.6,
+  "never_found": 0
+ },
+ "low-brass/under_150/off": {
+  "notes": 35,
+  "accuracy": 0.0,
+  "octave_errors": 4.3,
+  "delay_ms_median": 3036.0,
+  "delay_ms_p90": 3036.0,
+  "never_found": 34
+ },
+ "low-brass/150_up/off": {
+  "notes": 30,
+  "accuracy": 99.3,
+  "octave_errors": 0.2,
+  "delay_ms_median": 8.0,
+  "delay_ms_p90": 20.0,
+  "never_found": 2
+ },
+ "low-brass/under_150/on": {
+  "notes": 35,
+  "accuracy": 94.8,
+  "octave_errors": 1.0,
+  "delay_ms_median": 28.0,
+  "delay_ms_p90": 51.2,
+  "never_found": 2
+ },
+ "low-brass/150_up/on": {
+  "notes": 30,
+  "accuracy": 99.3,
+  "octave_errors": 0.2,
+  "delay_ms_median": 8.0,
+  "delay_ms_p90": 20.4,
+  "never_found": 0
+ },
+ "low-reed/under_150/off": {
+  "notes": 26,
+  "accuracy": 0.0,
+  "octave_errors": 3.7,
+  "delay_ms_median": 3312.0,
+  "delay_ms_p90": 3312.0,
+  "never_found": 25
+ },
+ "low-reed/150_up/off": {
+  "notes": 25,
+  "accuracy": 98.2,
+  "octave_errors": 0.8,
+  "delay_ms_median": 4.0,
+  "delay_ms_p90": 18.4,
+  "never_found": 0
+ },
+ "low-reed/under_150/on": {
+  "notes": 26,
+  "accuracy": 94.8,
+  "octave_errors": 0.4,
+  "delay_ms_median": 16.0,
+  "delay_ms_p90": 58.0,
+  "never_found": 0
+ },
+ "low-reed/150_up/on": {
+  "notes": 25,
+  "accuracy": 98.2,
+  "octave_errors": 0.8,
+  "delay_ms_median": 4.0,
+  "delay_ms_p90": 18.4,
+  "never_found": 0
+ },
+ "low-string/under_150/off": {
+  "notes": 44,
+  "accuracy": 0.0,
+  "octave_errors": 4.0,
+  "delay_ms_median": 1628.0,
+  "delay_ms_p90": 2885.6,
+  "never_found": 42
+ },
+ "low-string/150_up/off": {
+  "notes": 26,
+  "accuracy": 94.2,
+  "octave_errors": 3.0,
+  "delay_ms_median": 18.0,
+  "delay_ms_p90": 54.0,
+  "never_found": 0
+ },
+ "low-string/under_150/on": {
+  "notes": 44,
+  "accuracy": 90.4,
+  "octave_errors": 3.7,
+  "delay_ms_median": 30.0,
+  "delay_ms_p90": 83.6,
+  "never_found": 2
+ },
+ "low-string/150_up/on": {
+  "notes": 26,
+  "accuracy": 94.0,
+  "octave_errors": 3.3,
+  "delay_ms_median": 18.0,
+  "delay_ms_p90": 54.0,
+  "never_found": 0
+ },
+ "note": "on = Live with Low notes on (periods down to 50 Hz), off = the default (periods down to 150 Hz). Accuracy = frames within 50 cents of SwiftF0 where SwiftF0 is sure; octave = off by one or two octaves; delay = onset to 3 agreeing frames, the frame included."
+}

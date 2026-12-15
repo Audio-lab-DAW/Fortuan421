@@ -129,3 +129,118 @@ def noise(noise_g, sr, band_hz, noise_ref_sr, rng=None):
         lo = max(a, 0)
         out[lo:a + N] += y[lo - a:]
     return out[:(T1 - 1) * hop]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# v2 (task CX-L2): wavetable, shaper and room layers; docs/cortex-dsp.md section 7. Same decoder step (outputs 150).
+from common import N_WT, WT_HARM, WT_LEN, N_SHAPE, SHAPE_ORDER, DC_POINTS
+
+O_WTA, O_WTW = 129, 130
+O_SDR = O_WTW + N_WT
+O_SGN = O_SDR + N_SHAPE
+
+
+def softmax(x):
+    e = np.exp(x - x.max(-1, keepdims=True))
+    return e / e.sum(-1, keepdims=True)
+
+
+def cheb(x, order):
+    out = [x]; t0, t1 = np.ones_like(x), x
+    for _ in range(order - 1):
+        t0, t1 = t1, 2 * x * t1 - t0
+        out.append(t1)
+    return np.stack(out, -1)
+
+
+def controls2(raw, f0, band_hz, nyq, waves, shape):
+    """-> dict: harm (T,64), noise (T,64), wt (T,128,2) mixed wave coefficients, drive (T,2), sgain (T,2), scoef (T,2,12),
+    sdc (T,2). Everything that has harmonics is cut where k * f0 >= min(band_hz, sr / 2) for that frame."""
+    top = min(band_hz, nyq)
+    f0 = np.asarray(f0, np.float64)
+    harm, noi = controls(raw[:, :129], f0, band_hz, nyq)
+    wta = exp_sigmoid(raw[:, O_WTA:O_WTA + 1] - 2.0)
+    wtw = softmax(raw[:, O_WTW:O_WTW + N_WT])
+    kw = np.arange(1, WT_HARM + 1)
+    wm = (f0[:, None] * kw < top)
+    coef = np.einsum('tw,wkc->tkc', wtw, np.asarray(waves, np.float64)) * (wta * wm)[..., None]
+    drive = sigmoid(raw[:, O_SDR:O_SDR + N_SHAPE])
+    sgain = exp_sigmoid(raw[:, O_SGN:O_SGN + N_SHAPE] - 3.0)
+    js = np.arange(1, SHAPE_ORDER + 1)
+    sm = (f0[:, None] * js < top)
+    scoef = np.asarray(shape, np.float64)[None] * sm[:, None, :]
+    th = np.cos(2 * np.pi * (np.arange(DC_POINTS) + 0.5) / DC_POINTS)
+    Tm = cheb(drive[..., None] * th, SHAPE_ORDER)                     # (T,S,M,J)
+    sdc = (Tm * scoef[:, :, None, :]).sum(-1).mean(-1)
+    return dict(harm=harm, noise=noi, wt=coef, drive=drive, sgain=sgain, scoef=scoef, sdc=sdc)
+
+
+def wave_tables(coef):
+    """(T,128,2) -> (T,2048): table[m] = sum_k a_k sin(2 pi k m / 2048) + b_k cos(2 pi k m / 2048)"""
+    X = np.zeros((coef.shape[0], WT_LEN // 2 + 1), np.complex128)
+    X[:, 1:WT_HARM + 1] = (coef[..., 1] - 1j * coef[..., 0]) * (WT_LEN / 2)
+    return np.fft.irfft(X, WT_LEN)
+
+
+def phase_run(f0, sr):
+    hop = int(round(sr / FRAME_RATE))
+    f = frame_lerp(f0, hop)[:, 0]
+    return np.mod(np.cumsum(2 * np.pi * f / sr), 2 * np.pi), hop
+
+
+def wavetable(coef, f0, sr):
+    phi, hop = phase_run(f0, sr)
+    tab = wave_tables(coef)
+    N = WT_LEN
+    p = phi / (2 * np.pi) * N
+    i0 = np.floor(p).astype(np.int64) % N; fr = p - np.floor(p); i1 = (i0 + 1) % N
+    T = len(f0) - 1
+    k = np.repeat(np.arange(T), hop)
+    w = np.tile(np.arange(hop) / hop, T)
+    ya = tab[k, i0] + (tab[k, i1] - tab[k, i0]) * fr
+    yb = tab[k + 1, i0] + (tab[k + 1, i1] - tab[k + 1, i0]) * fr
+    return ya + (yb - ya) * w
+
+
+def shaper(c, f0, sr):
+    phi, hop = phase_run(f0, sr)
+    cs = np.cos(phi)
+    d = frame_lerp(c['drive'], hop); g = frame_lerp(c['sgain'], hop); dc = frame_lerp(c['sdc'], hop)
+    T1, S, J = c['scoef'].shape
+    sc = frame_lerp(c['scoef'].reshape(T1, S * J), hop).reshape(-1, S, J)
+    Tn = cheb(d * cs[:, None], J)
+    return (g * ((Tn * sc).sum(-1) - dc)).sum(-1)
+
+
+def harmonic2(harm, f0, sr):
+    return harmonic(harm, f0, sr)
+
+
+def room(dry, ir):
+    """y = dry + (dry * room): causal linear convolution with the model's impulse (48 kHz; resample it for other rates)"""
+    n = len(dry) + len(ir)
+    nf = 1 << (n - 1).bit_length()
+    wet = np.fft.irfft(np.fft.rfft(dry, nf) * np.fft.rfft(ir, nf), nf)[:len(dry)]
+    return dry + wet
+
+
+def play2(h, T, X, f0, sr=48000, rng=None, layers=('harmonic', 'noise', 'wavetable', 'shaper', 'room'), emb=None, room_i=0):
+    """decoder + all layers of a v2 model -> (audio, parts dict, raw, act)"""
+    m = Model(h, T)
+    raw, act = m.run(X, emb)
+    c = controls2(raw, f0, h['band_hz'], sr / 2, T['waves'], T['shape'])
+    parts = {}
+    if 'harmonic' in layers:
+        parts['harmonic'] = harmonic(c['harm'], f0, sr)
+    if 'noise' in layers:
+        parts['noise'] = noise(c['noise'], sr, h['band_hz'], h['noise_ref_sr'], rng)
+    if 'wavetable' in layers:
+        parts['wavetable'] = wavetable(c['wt'], f0, sr)
+    if 'shaper' in layers:
+        parts['shaper'] = shaper(c, f0, sr)
+    dry = sum(parts.values())
+    ir = np.asarray(T['room'], np.float64)
+    if ir.ndim == 2:
+        ir = ir[room_i]
+    y = room(dry, ir) if 'room' in layers else dry
+    return y, parts, raw, act, c

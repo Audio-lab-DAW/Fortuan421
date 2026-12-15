@@ -1196,6 +1196,7 @@ if (!gotLock) {
     createWindow();
     setupUpdater();
     try { require('./voice-ai').setup({ ipcMain, app }); } catch (e) { console.warn('AI voices', e); }  // task Z2: AI voices (desktop/voice-ai.js)
+    try { let CT; try { CT = require('./cortex-train'); } catch (e) { CT = require('./app/cortex-train.js'); } CT.setup({ ipcMain, app }); } catch (e) { console.warn('Cortex Train helper', e); }  // task CX-L3: Cortex Train helper (desktop/cortex-train.js)
     try { require('./native-engine').setup({ ipcMain, app }); } catch (e) { console.warn('native engine', e); }  // task NB-N2b: idle until the page asks (desktop/native-engine.js)
     try { require('./lt-midi').setup({ ipcMain, app, BrowserWindow, session, scheme: SCHEME }); } catch (e) { console.warn('fast MIDI notes', e); }  // task LT-3a: notes past the page's main thread (desktop/lt-midi.js)
     try { require('./lt-rec').setup({ ipcMain, app }); } catch (e) { console.warn('takes on disk', e); }  // task LT H22 R1: web engine takes written to disk while they record (desktop/lt-rec.js)

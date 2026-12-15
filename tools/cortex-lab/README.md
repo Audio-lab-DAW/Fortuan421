@@ -1,4 +1,4 @@
-# Cortex lab (task CX-L1, 15 December 2026)
+# Cortex lab (tasks CX-L1, CX-L2, CX-L3, 15 December 2026)
 
 Python lab for the Cortex device (docs/cortex-device.md, plan docs/cortex-plan.md, formulas docs/cortex-dsp.md). No app code
 and no engine change: it makes the feature extractor's reference, the models, the `.cortex` files and the reference outputs
@@ -18,7 +18,13 @@ for training labels; training audio only from our own devices rendered by 421Tha
 | `cortexfile.py` | the `.cortex` container (also `.cxref` reference bundles) |
 | `refsynth.py` | the engine's form in numpy: decoder frame by frame, controls, harmonic bank, noise layer, noise generator |
 | `export.py` | writes `models/*.cortex` and `refs/*.cxref`, checks numpy against PyTorch |
-| `listen.py` | held-out check and docs/cortex-listen.html |
+| `listen.py` | held-out check of v1 (CX-L1) |
+| `ddsp2.py`, `train2.py` | **v2** (CX-L2): 48 kHz, wavetable + shaper + room layers, base warm-started from v1 |
+| `performer.py` | **v2**: the performer (MIDI notes to pitch and loudness curves), GRU 64 |
+| `sets.py` | **v2**: real-instrument sets (NSynth, CC BY 4.0) and Ilja's own recordings (`folder`) |
+| `lownotes_eval.py` | **v2**: measures Live's Low notes switch on low material |
+| `export2.py`, `listen2.py` | **v2**: models/v2, refs/v2, and docs/cortex-listen.html |
+| `cortex_train.py` | **CX-L3**: the Train page's helper (frozen by .github/workflows/cortex-train.yml, started by desktop/cortex-train.js) |
 | `data/presets_used.json` | the exact preset settings the training audio was rendered with (from the page, 15 Dec) |
 | `models/` | `base`, `proxima-beam`, `psy-bass` (GRU 128) and their `-light` (GRU 64) versions |
 | `refs/` | reference bundles for the engine checks, `export_report.json`, `listen_report.json`, `tracker_report.json` |
@@ -41,6 +47,26 @@ cd tools/cortex-lab
 /tmp/cxenv/bin/python listen.py /tmp/presets.json /tmp/render_dev
 # tracker numbers: nsynth_subset.py on mteb/nsynth-mini (test split, Hugging Face), then tracker_eval.py
 ```
+
+## v2 (CX-L2), after the v1 steps above (about 4 hours on 4 cloud CPU cores)
+
+```
+cd tools/cortex-lab   # make_data.py now also keeps the 48 kHz audio and uses the sweep labels (CX_LABELS=v1 for the old ones)
+/tmp/cxenv/bin/python make_data.py /tmp/presets.json /tmp/render_dev 4
+/tmp/cxenv/bin/python sets.py nsynth PATH/train-00000-of-00001.parquet     # Hugging Face mteb/nsynth-mini, train split
+/tmp/cxenv/bin/python train2.py base --hidden 128 --init-v1 models/base.cortex --steps 3000 --out base128v2.pt
+/tmp/cxenv/bin/python train2.py base --hidden 64 --init-v1 models/base-light.cortex --steps 3000 --seed 2 --out base64v2.pt
+/tmp/cxenv/bin/python train2.py tune --init base128v2.pt --inst beam --steps 1500 --out beam128v2.pt          # and psyb, 64
+/tmp/cxenv/bin/python train2.py tune --init base128v2.pt --set strings --like drone --band 8000 --steps 700 --out strings128v2.pt
+/tmp/cxenv/bin/python performer.py base --steps 4000 --out perf_base.pt
+/tmp/cxenv/bin/python performer.py tune --init perf_base.pt --inst beam --steps 1500 --out perf_beam.pt       # and the others
+/tmp/cxenv/bin/python export2.py && /tmp/cxenv/bin/python listen2.py /tmp/presets.json /tmp/render_dev
+/tmp/cxenv/bin/python lownotes_eval.py PATH/train-00000-of-00001.parquet
+```
+
+Ilja's own recordings: `sets.py folder cello DIR` then `train2.py tune --set cello --like drone` and `performer.py tune --set cello`
+(or the app's Train page, which runs the same through `cortex_train.py`). The `--like` instrument gives the starting embedding
+and room (drone for bowed, talk for voice and flute, saw for brass and reeds).
 
 Work files (renders, datasets, checkpoints) go to `$CX_WORK` (default `/tmp/cortex-work`), never into the repository.
 

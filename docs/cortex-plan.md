@@ -170,10 +170,10 @@ merge, wait for the build, then the next. Lab and page stages do not change the 
 | 3 | **CX-E1** core + MIDI instrument (harmonic + noise) | Opus | L | **yes (1)** | 1 |
 | 4 | **CX-E2** audio in: tracker, Live/Studio, effect on audio tracks | Opus | L | **yes (2)** | 3 |
 | 5 | **CX-U2** deep section + the two display views | Sonnet | M | no | 3 (report format) |
-| 6 | **CX-L2** lab: wavetable + shaper layers, room, performer, starter set v2 with licences | Opus | L | no | 1 |
+| 6 | **CX-L2** lab: wavetable + shaper layers, room, performer, starter set v2 with licences (done 15 Dec) | Opus | L | no | 1 |
 | 7 | **CX-E3** performer, wavetable, shaper, morph and the 4-model map | Opus | L | **yes (3)** | 6 |
 | 8 | **CX-E4** body (phy_kit) + room | Opus | M | **yes (4)** | 7 |
-| 9 | **CX-L3** `cortex-train` helper, fine-tune from the base, timed per platform | Opus | L | no (shell only) | 1 |
+| 9 | **CX-L3** `cortex-train` helper, fine-tune from the base, timed per platform (done 15 Dec; Mac timing from CI) | Opus | L | no (shell only) | 1 |
 | 10 | **CX-U3** Train page, "Mine" models, presets, ids, tests | Sonnet | M | no | 9 |
 | 11 | **CX-W1** (optional) the core as a WASM worklet for the web build | Opus | M | no | 4 |
 | 12 | **RV-L1** lab: causal RAVE-style model, Lite size, measured on both Macs | Opus | L | no | 3 |
@@ -243,7 +243,50 @@ folder or clips, labels by SwiftF0 through the shell's ONNX Runtime, progress + 
 priority, pauses on Play. Starts from `tools/cortex-lab/models/base*.cortex` (they carry the embedding table). Time per
 platform measured and written in the PR. Block P applies.
 
-**CX-L2, CX-E3, CX-E4, CX-L3, CX-U3, CX-W1, RV-L1, RV-E1, RV-U1:** as the table says, each written as a full brief by the
+**CX-L2 result (15 Dec).** tools/cortex-lab/ v2 (`ddsp2.py`, `train2.py`, `performer.py`, `sets.py`, `export2.py`,
+`listen2.py`, `lownotes_eval.py`), models in `tools/cortex-lab/models/v2/`, references in `refs/v2/`, formulas in
+docs/cortex-dsp.md section 7, page docs/cortex-listen.html (v2). Everything trains at 48 kHz now (top 20 kHz). The base v2
+started from the v1 base (3000 steps, 86 min); fine-tunes 1000 to 1500 steps (beam, Psy bass), 300 to 500 (real
+instruments). Findings: (1) SwiftF0 could not follow the beam's sweeps, so the beam was mostly labelled as noise; the Studio
+tracker fills in (pitched labels on the beam doubled). (2) A free learned room grew to 3x the dry level on the beam and
+filled the silences: the room is now bounded (wet at most the dry level, decay 10 to 350 ms). (3) The log spectral loss was
+dominated by digital silence between notes; fine-tunes add a -100 dBFS floor to the target and the scores are taken with it.
+Held-out distance (24 kHz / 48 kHz, lower is closer): Proxima beam v1 5.35 / 7.27, v2 6.09 / 6.54; Psy bass v1 5.14 / 4.99, v2 6.20 / 5.75 (docs/cortex-dsp.md 7.11). So v2 wins where the top end matters and lags v1 a little
+below 12 kHz where v1 had twice the training steps; more fine-tune steps (the Train helper does exactly that) close it.
+v1 files stay for CX-E1. Low notes switch measured (section 7.9 of the dsp doc). Performers trained for all seven models.
+
+**CX-L3 result (15 Dec).** `tools/cortex-lab/cortex_train.py` (labels, decoder fine-tune, performer fine-tune, snapshots,
+JSON lines out, pause/resume/stop in, low priority, half the cores), `desktop/cortex-train.js` (download from the fixed
+release `cortex-train` with SHA-256, one job at a time, IPC `al:crx-train-*`, preload `window.audiolab.cortexTrain`),
+`.github/workflows/cortex-train.yml` (PyInstaller per platform: macos-15, macos-15-intel, windows-2025; 20-step timing on each
+runner; `timings.json` on the release). Labels run inside the helper (SwiftF0's own ONNX Runtime), not in the shell: one
+process, nothing to pass between them. Cloud CPU (2 threads, Light, 8 s of audio): about 1.05 s per step at batch 8 (GRU 64 or 128 alike), so the default 10 minutes is about 570 steps; labels 8 s and the performer 300 steps take about 35 s more. Apple Silicon GPU (MPS) is
+picked when available; its real time per step needs a run on the Mac (the Train page shows sec/step live).
+
+**CX-E3 (Opus, engine build 3, full brief).** Needs CX-E1 (core, `crx_nn.h`, MIDI voices). In `native/instruments/cortex.cpp`
+and `cortex_model.h`: load `ddsp-gru128-v2` / `-gru64-v2` by `arch` (150 outputs; keep v1); the wavetable layer (one
+2048-point inverse real FFT per voice per frame into a double-buffered table, linear read with the harmonic layer's phase,
+crossfade between frame tables, docs/cortex-dsp.md 7.3), the shaper (7.4, Chebyshev recursion, per-frame DC), the Layers trims
+`lh ln lw ls` and `sdrive`; the performer (`*.perf.cortex`, 7.6) for MIDI voices with the `vib` knob scaling cents (the
+plain curves of CX-E1 stay as the fallback for models without a performer); morph between two models and the 4-model map
+(blend control frames: harmonic and wavetable amplitudes in log, noise in dB, contract section 2.6). Check:
+`cortex_check.cpp` against `refs/v2/*.cxref` (tolerances in their headers) and `*.perf.cxref`. CPU per voice measured on
+Apple Silicon and x64, written in the PR. One alengine number from the coordinator. Block P applies.
+
+**CX-E4 (Opus, engine build 4).** The room (7.5: uniform partitioned FFT convolution per device, Room and `rsize` knobs; Light
+may cut the impulse to 0.15 s) and the body insert (String waveguide, Struck modal body) as the first parts of
+`native/instruments/phy_kit.h`. Block P applies.
+
+**CX-U3 (Sonnet, full brief).** The Train page on the Cortex panel: pick recordings (files or clips of the song), name,
+minutes, "like" (start from: voice, bowed, brass/reed); first use downloads the helper (`cortexTrain.download`, progress
+bar); `cortexTrain.start`, progress from `onProgress` (`label`, `progress` with sec/step and eta, `snapshot`), a "listen now"
+button that loads `snapshot.cortex` through `cortexTrain.read` into the device (no reload, CX-E1's pointer swap), Stop.
+**Pause on Play, resume on Stop** (Ilja's rule; call `cortexTrain.pause/resume` from the transport hook). Finished models go
+to the model menu under Mine and are saved inside the project (contract 2.3). Behind/minimised rules as Block P; no timer
+while idle (progress comes as events). UI test with `# for: task CX-U3`. Block P applies.
+
+
+**CX-W1, RV-L1, RV-E1, RV-U1:** as the table says, each written as a full brief by the
 thread that finishes the stage before it (it knows the real numbers by then). Block P applies to each.
 
 ## 8. Ilja's answers (15 Dec 2026, 05:16 Brussels)

@@ -16,12 +16,12 @@ from common import FEAT_SR, FEAT_HOP, read_wav, resample, midi_to_hz
 from features import track_live, track_studio, highpass, loudness_centroid, frame_ends, LAG
 
 
-def evaluate(notes_dir):
+def evaluate(notes_dir, modes=None):
     from swift_f0 import SwiftF0
     sw = SwiftF0(threads=2)
     meta = json.load(open(os.path.join(notes_dir, 'notes.json')))
     res = {}
-    cost = {'live': 0.0, 'studio': 0.0, 'seconds': 0.0}
+    cost = {'seconds': 0.0}
     for m in meta:
         x, sr = read_wav(os.path.join(notes_dir, m['file']))
         x16 = resample(x, sr, FEAT_SR)
@@ -34,8 +34,8 @@ def evaluate(notes_dir):
         pk = loud.max(); on = np.nonzero(loud > pk - 20)[0]
         on = int(on[0]) if len(on) else 0
         cost['seconds'] += len(x16) / FEAT_SR
-        for mode, fn in (('live', track_live), ('studio', track_studio)):
-            t0 = time.time(); tr = fn(x16); cost[mode] += time.time() - t0
+        for mode, fn in (modes or (('live', track_live), ('studio', track_studio))):
+            t0 = time.time(); tr = fn(x16); cost[mode] = cost.get(mode, 0.0) + time.time() - t0
             c = 1200 * np.log2(np.maximum(tr['f0'], 1e-3) / ref)
             ok = sure & (tr['voiced'] > 0) & (np.abs(c) < 50)
             octv = sure & (tr['voiced'] > 0) & ((np.abs(np.abs(c) - 1200) < 100) | (np.abs(np.abs(c) - 2400) < 100))
@@ -49,6 +49,7 @@ def evaluate(notes_dir):
             e = res.setdefault((fam, mode), dict(n=0, ok=0, oct=0, cents=[], delay=[], miss=0, notes=0, hz=[]))
             e['n'] += int(sure.sum()); e['ok'] += int(ok.sum()); e['oct'] += int(octv.sum())
             e['cents'] += list(np.abs(c[ok])); e['notes'] += 1
+            e.setdefault('per_note', []).append(dict(hz=nom, ok=int(ok.sum()), n=int(sure.sum()), oct=int(octv.sum()), delay=d))
             if d is None:
                 e['miss'] += 1
             else:
@@ -64,14 +65,15 @@ def evaluate(notes_dir):
             delay_ms_p90=round(float(np.percentile(dl, 90)), 1) if len(dl) else None,
             two_periods_plus_frame_ms_median=round(float(np.median(2000.0 / hz + 4.0)), 1) if len(hz) else None,
             never_found=e['miss'])
+        out['_per_note/%s/%s' % (fam, mode)] = e['per_note']
     out['cost'] = dict(seconds_of_audio=round(cost['seconds'], 1),
-                       live_python_x_realtime=round(cost['seconds'] / max(cost['live'], 1e-9), 1),
-                       studio_python_x_realtime=round(cost['seconds'] / max(cost['studio'], 1e-9), 1))
+                       **{m + '_python_x_realtime': round(cost['seconds'] / max(v, 1e-9), 1) for m, v in cost.items() if m != 'seconds'})
     return out
 
 
 if __name__ == '__main__':
     o = evaluate(sys.argv[1])
+    o = {k: v for k, v in o.items() if not k.startswith('_')}
     print(json.dumps(o, indent=1))
     if len(sys.argv) > 2:
         json.dump(o, open(sys.argv[2], 'w'), indent=1)
