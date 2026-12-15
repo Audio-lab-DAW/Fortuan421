@@ -522,6 +522,116 @@ jobs:
           path: publish-macx64/
           retention-days: 30
 
+  # task CXB (16 Dec 2026): GitHub's hosted Macs (macos-15-intel and macos-15) were not handed out to this repository from
+  # 15 Dec ~14:30 UTC on ("The job was not acquired by Runner of type hosted even after multiple attempts", cancelled after
+  # 15 min), so Intel Macs got no build. When the hosted Intel job does not succeed, this job builds the same Intel app on
+  # the Mac mini as a cross-build (clang -arch x86_64, electron-builder --x64); the checks that run the x86_64 programs
+  # run under Rosetta when the Mac has it, and are skipped with a warning when it has not. Same safety lock as the mac job.
+  mac-intel-own:
+    needs: [mac, mac-intel]
+    if: >-
+      !cancelled() && github.repository_owner_id == '360039460' && github.repository_id == '1468147080' &&
+      github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && !inputs.publish_from_run &&
+      needs.mac.result == 'success' && needs.mac-intel.result != 'success'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 90
+    concurrency:
+      group: native-mac-intel-own
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      AL_ENGINE_NO_UI: '1'
+      AL_HIDDEN: '1'
+    steps:
+      - name: Tools on this Mac, Rosetta
+        run: |
+          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+          rm -rf "$RUNNER_TEMP"/vst3sdk* "$RUNNER_TEMP/appdata"
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then echo "RUNX=1" >> "$GITHUB_ENV"; echo "Intel cross-build on the Mac mini, checks under Rosetta" >> "$GITHUB_STEP_SUMMARY"
+          else echo "RUNX=0" >> "$GITHUB_ENV"; echo "::warning title=no Rosetta::the Intel programs are built but not run here (install Rosetta: softwareupdate --install-rosetta)"; fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5
+        with:
+          node-version: 22
+      - name: Machine
+        run: |
+          { echo "arch: $(uname -m)"; sw_vers; clang --version | head -1; cmake --version | head -1; cargo --version || true; } | tee machine.txt
+          mkdir -p "$RUNNER_TEMP/appdata"; echo "AL_TEST_APPDATA=$RUNNER_TEMP/appdata" >> "$GITHUB_ENV"
+      - name: "Get Steinberg's VST 3 SDK (MIT licence)"
+        run: |
+          . tools/native-lab/ci_retry.sh
+          al_retry_dl "VST3 SDK download" "rm -rf '$RUNNER_TEMP/vst3sdk'" git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+      - name: Build the engine for Intel (alengine x86_64, with VST3)
+        run: |
+          cmake -S native -B build -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_BUILD_TYPE=Release > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
+          cmake --build build --target alengine cortex_check -j "$(sysctl -n hw.ncpu)"
+          file build/alengine
+          [ "$RUNX" = 1 ] && build/alengine selftest | tail -1
+          if [ "$RUNX" = 1 ]; then
+          # task CX-E1: Cortex's reference checks and CPU per voice on Intel (SSE2 / AVX2 kernel)
+          r=0; build/instruments/cortex_check > cortex.txt 2>&1 || r=$?; cat cortex.txt
+          [ "$r" = 0 ] || { echo "::error title=cortex_check (Intel)::$(grep -E '^FAIL' cortex.txt | head -1)"; exit 1; }
+          grep -E '^cpu' cortex.txt | sed 's/^/- Cortex on Intel (Rosetta): /' >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          mkdir -p desktop/bin && cp build/alengine desktop/bin/alengine && codesign --force --sign - desktop/bin/alengine
+      - name: "npm ci (3 tries)"
+        working-directory: desktop
+        run: |
+          . ../tools/native-lab/ci_retry.sh
+          al_retry_dl "npm ci" "rm -rf node_modules" npm ci
+      - name: Build the Core Audio volume helper (x86_64)
+        working-directory: desktop
+        run: |
+          mkdir -p bin
+          swiftc -O -target x86_64-apple-macos11 native/alvol.swift -o bin/alvol
+          codesign --force --sign - bin/alvol
+      - name: Compile the Icon Composer app icon (needs Xcode 26; the test app may go without it)
+        id: icon
+        continue-on-error: true
+        working-directory: desktop
+        run: bash scripts/build-mac-icon.sh
+      - name: Make it the test app (Intel targets)
+        env:
+          AL_MAC_ARCH: x64
+        run: |
+          node tools/native-lab/make_native_test_pkg.js
+          cd desktop && node scripts/sync-app.js
+          test -f app/engine-bridge.js
+      - name: Build the Intel app
+        working-directory: desktop
+        run: |
+          if [ "${{ steps.icon.outcome }}" != "success" ]; then unset CI; fi
+          npx electron-builder --mac --x64 --publish never
+      - name: Check what is inside the app
+        run: |
+          A=$(ls -d desktop/dist/mac*/*.app | head -1); echo "$A"
+          test -x "$A/Contents/Resources/bin/alengine"
+          file "$A/Contents/Resources/bin/alengine" | grep -q x86_64
+          X=$(ls "$A/Contents/MacOS/" | head -1); file "$A/Contents/MacOS/$X" | grep -q x86_64
+          codesign --verify --deep --strict "$A" && echo "signature valid"
+          # task ICG (15 Dec 2026): the icon in the finished app must decode to the Fortuan logo (not noise), same for the Dock picture
+          python3 -I tools/mac-icon/icns_check.py "$A/Contents/Resources/icon.icns" desktop/dock-icon.png
+          if [ "$RUNX" != 1 ]; then ls -la desktop/dist/*.zip desktop/dist/*.dmg; exit 0; fi
+          "$A/Contents/Resources/bin/alengine" selftest | tail -1
+          AL_NATIVE_SELFCHECK="$PWD/selfcheck.json" "$A/Contents/MacOS/$X" > /dev/null 2>&1 &
+          P=$!
+          for i in $(seq 1 120); do [ -s selfcheck.json ] && break; sleep 1; done
+          sleep 1; kill "$P" 2>/dev/null || true; sleep 2; kill -9 "$P" 2>/dev/null || true; pkill -9 -f -- "$GITHUB_WORKSPACE/desktop/dist/" 2>/dev/null || true
+          node tools/native-lab/selfcheck_verify.js selfcheck.json || { echo "::error title=intel selfcheck::the packaged Intel app did not load the engine, the bridge or the feeder: $(head -c 250 selfcheck.json 2>/dev/null)"; exit 1; }
+          ls -la desktop/dist/*.zip desktop/dist/*.dmg
+          echo "intel: $(ls desktop/dist/*.dmg | xargs -n1 basename)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the Intel files for the publish job
+        run: mkdir -p publish-macx64 && cp desktop/dist/*Intel*.zip desktop/dist/*Intel*.dmg publish-macx64/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: native-publish-macx64
+          path: publish-macx64/
+          retention-days: 30
+
+
   # The release, the manifest and the feed exactly as before (H25), from GitHub's Linux machine: the write token never
   # reaches the Mac mini.
   # task NB build retry (4 Dec): it only downloads the Mac job's kept files, so it can run again on its own: "Re-run
@@ -531,7 +641,7 @@ jobs:
   # task NB N3 W6 part 2: it also waits for the windows job and adds its installer when there is one; a failed or
   # missing Windows installer never stops the Mac release.
   publish:
-    needs: [mac, windows, mac-intel]
+    needs: [mac, windows, mac-intel, mac-intel-own]
     if: >-
       !cancelled() && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' &&
       ((needs.mac.result == 'success' && (inputs.publish || github.event_name == 'push')) ||
@@ -582,7 +692,7 @@ jobs:
           run-id: ${{ inputs.publish_from_run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       # task PCV: the Intel Mac files, when that run's mac-intel job made them
-      - if: ${{ !inputs.publish_from_run && needs.mac-intel.result == 'success' }}
+      - if: ${{ !inputs.publish_from_run && (needs.mac-intel.result == 'success' || needs.mac-intel-own.result == 'success') }}
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
