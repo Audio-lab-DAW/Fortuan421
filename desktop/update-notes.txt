@@ -69,3 +69,4 @@ v1.591: closing the piano roll in window mode (floating or full screen) hides it
 v1.592: warp bar: Mode and Quality are drop-downs (Auto on top; Light, Normal, High for Complex), what a row does shows at the bottom of the menu
 v1.593: warp Quantize: one drop-down (Off, 1/4 to 1/32, triplets), live Amount slider, faint grid lines at the chosen division; hit ticks at the bottom removed
 v1.594: far fewer notifications: small 'you just did X' confirmations go quietly into the bell list, how-it-works tips show once ever, errors and important changes still pop up
+v1.595: when Fortuan gets stuck for 1.5 s or more it now records where (the function and what started it), keeps the last 12 even across a reload, shows a short note after 4 s, and lists them under "Stalls" in the performance report
