@@ -28,3 +28,4 @@ v1.497: Pitch tool on the clip: drag a note sideways to move it in time, drag it
 v1.498 Audio Clip device: S-shaped fades (fourth fade shape: slow start and slow end, also in 421Thalamus with the next native build) and warp markers in the device picture on the Warp tab (drag, double-click to add on a hit, right-click to remove), with hit and marker counts, Warp tool and Quantize.
 v1.499: Filament (the string and tube instrument) now plays in the web engine too, sounding exactly as in 421Thalamus; its picture moves and Preview works without 421Thalamus
 v1.500: window tabs: the window's edge line runs round the tab, no corner behind it, hover light also by plain hover; Push tab smaller and shrinks with the panel
+v1.501: dial and value screens get up to 3.5 px more room above and below (as much as fits); dial light on the walls subtler
