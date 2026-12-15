@@ -18,3 +18,4 @@ v1.457 Sound: turning the Mac's volume up or down no longer makes 421Thalamus sk
 v1.421 Assistant: writes chords from the 48 chord sets, melodies, hooks, arps and bass lines that follow them, opens Generate with a genre; new Ask button in the piano roll.
 v1.417 Under the hood: counters and test tools for the new parameter system (nothing changes on screen; off by default).
 1.538 Cortex: Strings, Brass, Flute, Reed and Voice download on first use (small, checked, kept for offline use), with a Real instruments box showing size and progress
+1.543 Dials: no more one-frame flash of the old round dials when a device opens or redraws; the dial screens are laid out before anything is drawn
