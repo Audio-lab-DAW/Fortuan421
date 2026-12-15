@@ -15,9 +15,13 @@ function openHeld(BrowserWindow, parent) { const h = held; held = null; if (!h |
 function open(BrowserWindow, version, parent) {
   if (process.env.AL_SPLWIN === '0' || on()) return false;
   try {
+    // task SPC (Ilja, 15 Dec 2026: the splash looked cut off on the Intel Mac): the see-through window is never bigger than the screen it opens on
+    // (macOS squeezes a larger frameless window, which cropped the card); the card scales down to whatever size the window really has
+    let w = W, h = H;
+    try { const { screen } = require('electron'); const b = (parent && !parent.isDestroyed() ? screen.getDisplayMatching(parent.getBounds()) : screen.getPrimaryDisplay()).bounds; w = Math.min(W, Math.max(480, b.width - 40)); h = Math.min(H, Math.max(300, b.height - 40)); } catch (e) { /* ignore */ }
     spl = new BrowserWindow({
       // task SPW 3: a see-through window a bit larger than the 960x600 card, so the card can grow 1.22 times when it fades
-      width: W, height: H, center: true, ...(parent && !parent.isDestroyed() ? { parent } : {}), frame: false, resizable: false, maximizable: false, minimizable: false,
+      width: w, height: h, useContentSize: true, center: true, ...(parent && !parent.isDestroyed() ? { parent } : {}), frame: false, resizable: false, maximizable: false, minimizable: false,
       fullscreenable: false, show: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, title: 'Fortuan',
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false }
     });
