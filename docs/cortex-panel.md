@@ -7,3 +7,16 @@ Source: `tools/edits/cxu1/cxu1_block.js`, inserted by `python3 tools/edits/cxu1/
 - Hook in the kit: `r.gI` = the Output box's knobs and switches (phiPanel). `fweIs('cortex')` is true so the kit adds no "plays in 421Thalamus only" notice; Cortex shows its own.
 - **Engine interface (for CX-E1/E2):** the engine answers `cmd('caps')` with `{cortex:true}`; until then `CRX_HOOKS.ready()` is false, the picture says "sound engine is not ready", notes, the preview button and Render show one toast per 8 s and stay silent. The instrument object (all ids of docs/cortex-device.md section 3, plus `lat`, `low`) is sent as the scene's `inst` unchanged (niSmpInst returns it). Model ids are in `ma mb mc md` ('none' = empty). `CRX_HOOKS.setModels([{id,name,g}])` replaces the model list (g: 'Our devices', 'Shipped', 'Mine'); `CRX_HOOKS.store(id,{name,g,...})` keeps a project's own model in `S.crxModels` (saved with the project). `CRX_HOOKS.report` is empty: CX-U2 fills it with the engine's report. `UI.crxEng=true` pretends the engine is there (tests only).
 - Models in the starter list: Proxima beam, Psy bass (Our devices), Base (Shipped), from tools/cortex-lab/models.
+
+## CX-U2 (page side, 15 Dec 2026, v1.533)
+
+Source `tools/edits/cxu2/cxu2_block.js` (insert: `python3 tools/edits/cxu1/cxu1_insert.py && python3 tools/edits/cxu2/cxu2_insert.py`), test `tools/ui-tests/taskCXU2.py`.
+
+- **Report:** the device registers `rep:64`, so the kit keeps the newest 64-number report (docs/cortex-engine.md 'The display report', engine says `di` for the instrument, `dr` for the effect). `crxDecode(v)` unpacks it into `CRXD` in place (bytes 3 to a number); `CRX_HOOKS.report()` returns it. The picture repaints only when a report arrives (at most 30 a second, nothing when idle), from the kit's frame batch (`phiTick` / the device draw), never while scrolled away.
+- **Views:** Map (weights of A to D from the report, or worked out from Morph / Map X,Y while idle; the blend dot at the weighted position; the 24 units as 3 x 8 dots) and Harmonics (64 bars, harmonics in use, 16 noise bands, badges v2 / performer / wave dB / shaper dB). Two tabs are drawn in the picture; a press in a tab sets `inst.dview` / `fx.p.dview` ('Map' | 'Harmonics', saved with the project). Hit boxes in `CRXTAB`.
+- **Models:** `proxima-beam-v2`, `psy-bass-v2`, `base-v2` in the list (+ two v2 presets); with caps `cortexV2` false their names say "(needs a newer engine)".
+- **Caps:** `CRX.cap` = {cortex, cortexIn, cortexV2, cortexBody} from `cmd('caps')`; `CRX_HOOKS.caps()`. Ready = `cortex`.
+- **Dimmed, never hidden** (`crxDimSet`): without `cortexIn` the tracking controls; without `cortexV2` wavetable, shaper, wave offset, shaper drive, map; without `cortexBody` body and room; a v1 model A has no room, v1 models only have no wavetable or shaper. Instrument panel: classes put into the html in the `phiPanel` wrapper; effect: `vis`. The model header is not on the page, so the model id says v1 or v2 (unknown ids dim nothing).
+- "Engine not built yet" texts are gone (device description, hint, toast, picture notice now say Cortex plays in 421Thalamus only).
+- Gotcha found: the kit's `phiTick` calls `r.key(inst)` with the inst itself, `phyDraw` with `{p}`; the Cortex key accepts both.
+- Not done: Train page (CX-U3), downloading NSynth models.

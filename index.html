@@ -9240,7 +9240,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.532',BUILD='15 December 2026';
+const VERSION='1.533',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -71473,25 +71473,28 @@ window.GDB_HOOKS={types:['glue','dbus'],glue:gdbGlueCore,bus:gdbBusCore,stat:()=
 /* ===== task CX-U1 (Ilja, 15 Dec 2026: "build the whole Cortex device"): the page side of Cortex ('cortex'), the neural instrument and effect.
    Contract docs/cortex-device.md, plan docs/cortex-plan.md, panel notes docs/cortex-panel.md. It reuses the physical family's panel kit
    (task PHY3: phyReg for the effect on audio tracks, phiReg for the instrument on MIDI tracks, phiPanel/phiTick for the tabbed panel and the
-   cached display), so it adds no loop, timer, canvas or light of its own (docs/perf/cpu-rules.md). The engine (task CX-E1/E2, 421Thalamus)
-   does not exist yet: the panel says so on the picture and in a toast, the sound is silent, nothing is faked. When the engine answers
+   cached display), so it adds no loop, timer, canvas or light of its own (docs/perf/cpu-rules.md). The engine (tasks CX-E1 to CX-E4, 421Thalamus 1.50 to 1.53)
+   plays it; where it is missing (the web build, an old app) the panel says so on the picture and in a toast, the sound is silent, nothing is faked. When the engine answers
    'caps' with {cortex:true} the notice goes away by itself; CRX_HOOKS is the interface for it (ready, setModels, store, report).
    Instrument values live on t.inst (preset 'cortex', controls 'fx:cx:<id>', automation 'c:<track>:cx:<id>'); as an effect the device
    'cortex' (src Audio). Models are named by id in ma/mb/mc/md ('none' = empty); a model that is not shipped sits in S.crxModels
    (saved with the project, so a project reopens with everything). Off switch: UI.crxOn=false (plain display). ===== */
-const CRX={caps:null,busy:false,toastAt:-1e9,err:0};
+const CRX={caps:null,cap:null,busy:false,toastAt:-1e9,err:0};
 const CRX_HOOKS=window.CRX_HOOKS||{};window.CRX_HOOKS=CRX_HOOKS;
 /* the model list: [id, name, group]; the engine thread replaces it from the models folder with CRX_HOOKS.setModels(list) */
-const CRXLIST=[['proxima-beam','Proxima beam','Our devices'],['psy-bass','Psy bass','Our devices'],['base','Base (all starter sounds)','Shipped']];
+const CRXLIST=[['proxima-beam','Proxima beam','Our devices'],['psy-bass','Psy bass','Our devices'],['base','Base (all starter sounds)','Shipped'],
+  /* task CX-U2: the v2 models of 421Thalamus 1.52 (wavetable, shaper, room, performer): same instruments, a wider and quieter top end */
+  ['proxima-beam-v2','Proxima beam v2','Our devices'],['psy-bass-v2','Psy bass v2','Our devices'],['base-v2','Base v2 (all starter sounds)','Shipped']];
 const CRXOPT=[];
-function crxModels(){const o=CRXLIST.map(m=>({id:m[0],name:m[1],g:m[2]}));try{const M=S&&S.crxModels;if(M)for(const id in M)if(!o.some(x=>x.id===id))o.push({id,name:M[id].name||id,g:M[id].g||'Mine'})}catch(e){}return o}
+function crxModels(){const o=CRXLIST.map(m=>({id:m[0],name:m[1]+(CRX.cap&&!CRX.cap.cortexV2&&/-v2$/.test(m[0])?' (needs a newer engine)':''),g:m[2]}));try{const M=S&&S.crxModels;if(M)for(const id in M)if(!o.some(x=>x.id===id))o.push({id,name:M[id].name||id,g:M[id].g||'Mine'})}catch(e){}return o}
 function crxSync(){const o=crxModels();CRXOPT.length=0;CRXOPT.push(['none','None']);for(const m of o)CRXOPT.push([m.id,m.g+' · '+m.name])}
 function crxName(id){if(!id||id==='none')return'';const m=crxModels().find(x=>x.id===id);return m?m.name:String(id)}
 /* is the engine there? one 'caps' question per time the engine comes on; true only when it says cortex */
-function crxReady(){try{if(UI.crxEng===true)return true;if(!(typeof NBE==='object'&&NBE.on)){CRX.caps=null;return false}if(CRX.caps!==null||CRX.busy)return CRX.caps===true;
-  const A=nbApi();if(!A||!A.cmd)return false;CRX.busy=true;Promise.resolve().then(()=>A.cmd('caps')).then(r=>{CRX.caps=!!(r&&r.ok&&r.cortex)}).catch(()=>{CRX.caps=false}).finally(()=>{CRX.busy=false;try{renderFx()}catch(e){}})}catch(e){}
+function crxReady(){try{if(UI.crxEng===true)return true;if(!(typeof NBE==='object'&&NBE.on)){CRX.caps=null;CRX.cap=null;return false}if(CRX.caps!==null||CRX.busy)return CRX.caps===true;
+  const A=nbApi();if(!A||!A.cmd)return false;CRX.busy=true;Promise.resolve().then(()=>A.cmd('caps')).then(r=>{CRX.caps=!!(r&&r.ok&&r.cortex);CRX.cap=CRX.caps?{cortex:true,cortexIn:!!r.cortexIn,cortexV2:!!r.cortexV2,cortexBody:!!r.cortexBody}:null}).catch(()=>{CRX.caps=false}).finally(()=>{CRX.busy=false;try{renderFx()}catch(e){}})}catch(e){}
   return false}
 CRX_HOOKS.ready=crxReady;
+CRX_HOOKS.caps=()=>CRX.cap;
 CRX_HOOKS.models=crxModels;
 CRX_HOOKS.setModels=list=>{if(!Array.isArray(list))return;CRXLIST.length=0;for(const m of list)if(m&&m.id)CRXLIST.push([String(m.id),String(m.name||m.id),String(m.g||m.group||'Shipped')]);crxSync();try{renderFx()}catch(e){}};
 /* a model that belongs to the project (a trained one, or one from another machine): kept in S.crxModels with its header, bytes optional */
@@ -71522,9 +71525,14 @@ const CRXS={p:{morph:[0,100,0,'%'],oct:[-3,3,0,'cx:oct'],tune:[-12,12,0,'st'],br
     mapx:'Map X: where the blend dot sits across the map of four models.',mapy:'Map Y: where the blend dot sits down the map of four models.',lh:'Harmonic layer level.',ln:'Noise layer level.',lw:'Wavetable layer level.',ls:'Shaper layer level.',
     hcount:'Harmonics: how many partials the harmonic layer uses (fewer is lighter on the computer).',oddeven:'Odd / even: favours the odd or the even harmonics.',wpos:'Wave offset: moves through the model\'s learned waves.',sdrive:'Shaper drive: how hard the waveshaper is pushed.',
     btype:'Body type: what rings along with the sound: a string, a bar, a bell, a glass or a plate.',bdec:'Body decay: how long the body rings.',bbright:'Body brightness.',rsize:'Room size: scales the learned room.'}};
+/* task CX-U2: parameters that cannot act (the engine lacks the layer, or the chosen model has none) are shown dimmed, never hidden */
+function crxV2(id){id=String(id||'');if(!id||id==='none')return null;if(/-v2(-light)?$/.test(id))return true;if(/^(proxima-beam|psy-bass|base)(-light)?$/.test(id))return false;return null}
+function crxDimSet(p){p=p||{};const s=new Set(),c=CRX.cap,add=(...a)=>a.forEach(k=>s.add(k));
+  if(c){if(!c.cortexIn)add('gate','snap','glide','lat','low');if(!c.cortexV2)add('lw','ls','wpos','sdrive','mapx','mapy','mc','md');if(!c.cortexBody)add('body','bdec','bbright','btype','room','rsize')}
+  const ids=[p.ma,p.mb,p.mc,p.md].filter(i=>i&&i!=='none');if(ids.length&&ids.every(i=>crxV2(i)===false))add('lw','ls','wpos','sdrive');if(crxV2(p.ma)===false)add('room','rsize');return s}
 const CRXR={type:'cortex',pfx:'cx',name:'Cortex',cat:'Pitch & voice',vw:640,grp:['Pitch & voice','#ff7ab6'],
   desc:'A small trained network that turns pitch and loudness into the sound of an instrument. Sing, hum or play into it, or play it from notes',
-  hint:'Cortex needs its sound engine (not built yet) · Model picks the instrument, Input where the pitch comes from',
+  hint:'Plays in 421Thalamus (the desktop app) · Model picks the instrument, Input where the pitch comes from',
   logo:['#ff7ab6','#2a0f1d','<circle cx="12" cy="14" r="3.2" stroke-width="2"/><circle cx="12" cy="34" r="3.2" stroke-width="2"/><circle cx="24" cy="24" r="3.6" stroke-width="2"/><circle cx="36" cy="14" r="3.2" stroke-width="2"/><circle cx="36" cy="34" r="3.2" stroke-width="2"/><path d="M15 15.5L21 22M15 32.5L21 26M27 22L33 15.5M27 26L33 32.5" stroke-width="1.8"/>','CORTEX'],
   icon:'<circle cx="5" cy="7" r="1.8"/><circle cx="5" cy="17" r="1.8"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="7" r="1.8"/><circle cx="19" cy="17" r="1.8"/><path d="M6.5 8l4 3M6.5 16l4-3M13.5 11l4-3M13.5 13l4 3"/>',
   p:CRXS.p,lab:CRXS.lab,init:{src:'MIDI',ma:'proxima-beam',mb:'none',mc:'none',md:'none',lat:'Live',low:'Off',btype:'String'},
@@ -71541,8 +71549,9 @@ const CRXR={type:'cortex',pfx:'cx',name:'Cortex',cat:'Pitch & voice',vw:640,grp:
     ['Map',[['Map']],'Blend up to four models on a map'],['Train',[['Train']],'Make a model from your own recordings']],
   fold0:['Performer','Voices','Layers','Harmonics','Wave and shaper','Body','Space','Map','Train'],tip:CRXS.tip,short:{},
   pre:[{name:'Proxima beam',note:'The Proxima Centauri beam voice: a clean, glassy lead.',values:{ma:'proxima-beam',mb:'none'}},{name:'Psy bass',note:'Psy bass, an octave lower: a rolling bass.',values:{ma:'psy-bass',mb:'none',oct:-1}},
-    {name:'Beam to bass',note:'Half the beam, half the bass in one sound.',values:{ma:'proxima-beam',mb:'psy-bass',morph:50}},{name:'Base model',note:'The base model all the others start from.',values:{ma:'base',mb:'none'}}],
-  defNote:'The Proxima beam model, played from notes.',rep:0,
+    {name:'Beam to bass',note:'Half the beam, half the bass in one sound.',values:{ma:'proxima-beam',mb:'psy-bass',morph:50}},{name:'Base model',note:'The base model all the others start from.',values:{ma:'base',mb:'none'}},
+    {name:'Proxima beam v2',note:'The v2 beam: wavetable, shaper, room and a performer that plays vibrato and scoops.',values:{ma:'proxima-beam-v2',mb:'none',room:35}},{name:'Psy bass v2',note:'The v2 Psy bass an octave lower, with its room.',values:{ma:'psy-bass-v2',mb:'none',oct:-1,room:25}}],
+  defNote:'The Proxima beam model, played from notes.',rep:64,
   key:I=>crxKey(I),paint:crxPaint};
 function crxKey(p){p=p||{};return[p.ma,p.mb,p.mc,p.md,p.morph,p.mapx,p.mapy,p.src,p.lat,p.low,crxReady()?1:0,CRXOPT.length,UI.crxOn===false?0:1].join(',')}
 /* the display: the model map (up to four models, the blend dot), a small network and a read-out row; drawn only when a shown value changed */
@@ -71568,7 +71577,7 @@ function crxPaint(g,w,h,f,v,sc){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink
   const src=p.src||'MIDI',lat=src==='MIDI'?'none (MIDI)':(p.lat==='Studio'?'about 50 ms':(p.low==='On'?'9 to 29 ms':'9 to 15 ms'));
   txt(g,'Cortex · '+(act.length?act.map(a=>crxName(a[2])).join(' + '):'no model'),10,14,ink,10);txt(g,'Input '+src,w-10,14,mut,9,'right');
   txt(g,'f0 —   loudness —',10,h-(ready?14:30),mut,9);txt(g,'delay '+lat,w-10,h-(ready?14:30),mut,9,'right');
-  if(!ready){g.fillStyle='rgba(7,8,12,.78)';g.fillRect(0,h-26,w,26);txt(g,'Cortex sound engine is not ready yet: no sound',w/2,h-14,'rgba(255,255,255,.9)',10.5,'center');txt(g,'The panel and its values are saved with the project.',w/2,h-4,'rgba(255,255,255,.6)',8.5,'center')}}
+  if(!ready){g.fillStyle='rgba(7,8,12,.78)';g.fillRect(0,h-26,w,26);txt(g,'Cortex plays in 421Thalamus only: no sound here',w/2,h-14,'rgba(255,255,255,.9)',10.5,'center');txt(g,'The panel and its values are saved with the project.',w/2,h-4,'rgba(255,255,255,.6)',8.5,'center')}}
 /* the panel shows the web side as "playing" (it is silent on purpose) so the physical kit adds no second notice; the notice is Cortex's own */
 {const _f=fweIs;fweIs=function(ty){return ty==='cortex'||_f.apply(this,arguments)}}
 /* model menus: groups (Our devices / Shipped / Mine); a model that is not installed stays selectable so a project keeps its choice */
@@ -71583,21 +71592,24 @@ function crxPaint(g,w,h,f,v,sc){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink
   const tr='<section class="phis crxtr" data-ps="Train"><span class="phih">Train your own model</span><div class="crxtb"><div class="crxdz">Drop 5 to 15 minutes of one instrument here, one voice at a time</div>'
     +'<div class="crxst"><b>Not available yet.</b> The training helper comes in a later build. Models you make will appear under Mine in the model menus and are saved with the project.</div>'
     +'<div class="crxrw"><select disabled aria-label="Start from"><option>Start from: Base model</option></select><button type="button" disabled>Train</button><button type="button" disabled>Listen now</button></div><div class="crxpb"><i></i></div></div></section>';
-  return h.replace(/<section class="phis" data-ps="Train">[\s\S]*?<\/section>/,tr)}}
+  let o=h.replace(/<section class="phis" data-ps="Train">[\s\S]*?<\/section>/,tr);
+  for(const k of crxDimSet(I))o=o.replace('<div class="kn" data-c="fx:cx:'+k+'"','<div class="kn phoff" data-c="fx:cx:'+k+'"').replace('<label class="phisel" data-bk="'+k+'"','<label class="phisel phoff" data-bk="'+k+'"');
+  return o}}
 /* register: the effect (audio tracks), then the instrument (MIDI tracks); the instrument goes in the browser's Voice group, not Physical */
 try{if(typeof ND==='function'&&!FXDEF.cortex){
   const R=CRXR,effPre=R.pre.map(q=>({name:q.name,note:q.note,values:Object.assign({src:'Audio'},q.values)}));
   phyReg(Object.assign({},R,{init:Object.assign({},R.init,{src:'Audio'}),pre:effPre,defNote:'The Proxima beam model, following the sound on this track.',
     sec:R.sec.filter(s=>s[0]!=='Train'),fold0:R.fold0.filter(n=>n!=='Train'),
-    vis:(p,q)=>{const m=p.src==='MIDI';for(const k of['gate','snap','glide','dyn','fshift','lat','low']){const e=q(k);if(e)e.classList.toggle('phoff',m)}for(const k of['vib','vrate','scoop','human','voices']){const e=q(k);if(e)e.classList.toggle('phoff',!m)}},
+    vis:(p,q)=>{const m=p.src==='MIDI',D=crxDimSet(p);for(const k of['gate','snap','glide','dyn','fshift','lat','low']){const e=q(k);if(e)e.classList.toggle('phoff',m||D.has(k))}for(const k of['vib','vrate','scoop','human','voices']){const e=q(k);if(e)e.classList.toggle('phoff',!m)}
+      for(const k of D)if(!['gate','snap','glide','dyn','fshift','lat','low'].includes(k)){const e=q(k);if(e)e.classList.add('phoff')}},
     key:f=>crxKey(f.p||{})+'|'+((f.p||{}).mix),paint:R.paint}));
   phiReg(R);
-  try{PRESETS.cortex.cat='Voice';PRESETS.cortex.desc=R.desc+'. Needs its sound engine, which is not built yet.';
+  try{PRESETS.cortex.cat='Voice';PRESETS.cortex.desc=R.desc+'. Plays in 421Thalamus (the desktop app).';
     const P=IBG.find(x=>x[0]==='Physical');if(P)P[2]=P[2].filter(x=>x!=='cortex');let V=IBG.find(x=>x[0]==='Voice');if(!V){V=['Voice',typeof VXSAC==='string'?VXSAC:'#ff7ab6',[]];IBG.push(V)}if(!V[2].includes('cortex'))V[2].push('cortex')}catch(e){console.warn('task CX-U1 browser',e)}
-  Object.defineProperty(FXDESC,'cortex',{get:()=>R.desc+'. '+(crxReady()?'Plays in 421Thalamus.':'Needs its sound engine, which is not built yet.'),enumerable:true,configurable:true});
+  Object.defineProperty(FXDESC,'cortex',{get:()=>R.desc+'. '+(crxReady()?'Plays in 421Thalamus.':'Plays in 421Thalamus only (the desktop app, View > Play Through 421Thalamus).'),enumerable:true,configurable:true});
 }}catch(e){console.warn('Fortuan Cortex',e)}
 /* no sound and no pretending: notes, the preview button and Render say the engine is not ready (once in 8 s) */
-function crxSay(){const now=performance.now();if(now-CRX.toastAt<8000)return;CRX.toastAt=now;try{toast('Cortex: the sound engine is not ready yet, so there is no sound for now.')}catch(e){}}
+function crxSay(){const now=performance.now();if(now-CRX.toastAt<8000)return;CRX.toastAt=now;try{toast('Cortex plays in 421Thalamus only (the desktop app, View > Play Through 421Thalamus), so there is no sound here.')}catch(e){}}
 {const _v=voiceOn;voiceOn=function(t,p,v){if(t&&phiOK(t.inst,'cortex')&&!crxReady()){crxSay();return{off(){}}}return _v.apply(this,arguments)}}
 fxin.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.phid [data-ip="play"]');if(!b||e.button)return;const t=curT();if(!t||!phiOK(t.inst,'cortex'))return;e.preventDefault();e.stopPropagation();
   if(!crxReady()){crxSay();return}let h=null;try{h=voiceOn(t,60,.85)}catch(x){}const off=()=>{try{h&&h.off&&h.off()}catch(x){}};b.classList.add('on');const up=()=>{b.classList.remove('on');setTimeout(off,300);removeEventListener('pointerup',up);removeEventListener('pointercancel',up)};addEventListener('pointerup',up);addEventListener('pointercancel',up)},true);
@@ -71609,8 +71621,80 @@ fxin.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.p
 .phid .crxrw{display:flex;gap:6px;align-items:center}.phid .crxrw select{height:20px;font-size:11px;flex:1;min-width:0}.phid .crxrw button{height:22px;min-height:22px;font-size:11px;padding:0 10px;margin:0;opacity:.45}
 .phid .crxpb{height:4px;border-radius:2px;background:color-mix(in srgb,currentColor 12%,transparent)}.phid .crxpb>i{display:block;width:0;height:100%}
 .phid .phitabs>button.on{background:color-mix(in srgb,#ff7ab6 18%,transparent);border-color:color-mix(in srgb,#ff7ab6 60%,transparent);color:#ffb3d9}
-.phid .phiglob>.phih{color:#ff7ab6}`;document.head.appendChild(st)}
+.phid .phiglob>.phih{color:#ff7ab6}.phid .phik>.phoff,.phid .phisel.phoff{opacity:.38}`;document.head.appendChild(st)}
 /* ===== end task CX-U1 ===== */
+/* ===== task CX-U2 (Ilja, 15 Dec 2026: "keep going until the whole device is finished"): the Cortex display driven by the engine's report, and the
+   deep section made honest. Report layout: docs/cortex-engine.md 'The display report' (64 numbers in "di" for the instrument, "dr" for the effect;
+   the page keeps the newest in PHYI.st / PHY.st because the Cortex device registers rep:64). Two views drawn in the device display's own canvas:
+   Map (the models' weights, the blend dot, the 24 report units) and Harmonics (64 harmonic bars, 16 noise bands, layer badges). The view is
+   t.inst.dview / fx.p.dview ('Map' or 'Harmonics', saved with the project, switched by the two small tabs drawn in the picture). No loop, timer or
+   canvas of its own: the paint runs from the frame batch (phiTick / the device draw), only when the report changed (the engine sends at most 30
+   a second while a voice sounds and nothing when idle) and never while the picture is scrolled away (cvVis). Off: UI.crxOn=false. ===== */
+const CRXD={ok:false,n:0,st:0,f0:0,ld:-100,lat:0,morph:0,harm:64,H:new Float32Array(64),N:new Float32Array(16),A:new Float32Array(24),fl:0,wdb:-100,sdb:-100,W:[1,0,0,0]};
+/* the report -> CRXD (in place, no garbage): bytes are packed 3 to a number (b0 + 256 b1 + 65536 b2), 0..255 */
+function crxDecode(v){const D=CRXD;D.ok=false;if(!v||v.length<51||v[0]!==1)return null;const B=i=>((v[i]|0)&16777215);
+  D.n=v[2]|0;D.st=v[1]|0;D.f0=+v[3]||0;D.ld=+v[4];D.lat=+v[5]||0;D.morph=+v[6]||0;D.harm=Math.max(0,Math.min(64,v[7]|0));
+  for(let i=0;i<64;i++)D.H[i]=((B(8+(i/3|0))>>(8*(i%3)))&255)/255;
+  for(let i=0;i<16;i++)D.N[i]=((B(30+(i/3|0))>>(8*(i%3)))&255)/255;
+  for(let i=0;i<24;i++)D.A[i]=((B(36+(i/3|0))>>(8*(i%3)))&255)/255;
+  D.fl=v[44]|0;D.wdb=+v[45];D.sdb=+v[46];for(let i=0;i<4;i++)D.W[i]=Math.max(0,+v[47+i]||0);D.ok=true;return D}
+const CRXNN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function crxNote(f){if(!(f>20))return'';const x=69+12*Math.log2(f/440),m=Math.round(x),c=Math.round((x-m)*100);return CRXNN[((m%12)+12)%12]+(Math.floor(m/12)-1)+' '+(c>=0?'+':'')+c+'c'}
+const CRXTAB={w:300,h:172,r:[[0,0,0,0],[0,0,0,0]]};
+function crxKey2(p){p=p||{};return crxKey(p)+','+(p.dview==='Harmonics'?1:0)+','+(CRX.cap?(CRX.cap.cortexIn?1:0)+''+(CRX.cap.cortexV2?1:0)+(CRX.cap.cortexBody?1:0):'x')}
+function crxPaint2(g,w,h,f,v,sc){const p=f.p||{},L=window.LOOK||{},T=L.tm||{},ink=T.inkD||L.ink||'#ececf1',mut=L.mut||'#9f9fab',un=L.unit||'#e8a255',pk='#ff7ab6',PI=Math.PI;
+  vbg(g,w,h,T.display||'#07080c');if(UI.crxOn===false)return;
+  const ready=crxReady(),D=ready?crxDecode(v):null,live=!!(D&&D.n>0),view=p.dview==='Harmonics'?1:0,top=26,bot=h-(ready?36:44),mh=bot-top,mx=10;
+  const ids=[p.ma,p.mb,p.mc,p.md],name=ids.map(i=>(!i||i==='none')?'':crxName(i)),act=ids.filter(i=>i&&i!=='none');
+  /* header: title, then the two view tabs (the hit boxes are kept for the click) */
+  txt(g,'Cortex · '+(act.length?name.filter(Boolean).slice(0,2).join(' + ')+(act.length>2?' +'+(act.length-2):''):'no model'),mx,14,ink,10);
+  {const lab=['Map','Harmonics'],wd=[30,56];let x=w-8;for(let k=1;k>=0;k--){x-=wd[k];CRXTAB.r[k]=[x,3,x+wd[k],19];
+    g.save();g.globalAlpha=k===view?.95:.35;g.strokeStyle=k===view?pk:ink;g.lineWidth=1;g.beginPath();g.roundRect(x+.5,3.5,wd[k]-1,15,7);g.stroke();if(k===view){g.globalAlpha=.14;g.fillStyle=pk;g.fill()}g.restore();
+    txt(g,lab[k],x+wd[k]/2,14,k===view?ink:mut,9,'center');x-=4}CRXTAB.w=w;CRXTAB.h=h}
+  /* weights of the four models: from the report, or worked out from the values (Morph, or the map when a third or fourth model is on it) */
+  const W=[1,0,0,0];if(D){for(let i=0;i<4;i++)W[i]=D.W[i]}else{const four=(p.mc&&p.mc!=='none')||(p.md&&p.md!=='none'),mxv=four?(+p.mapx||0)/100:(+p.morph||0)/100,myv=four?(+p.mapy||0)/100:0;
+    W[0]=(1-mxv)*(1-myv);W[1]=mxv*(1-myv);W[2]=(1-mxv)*myv;W[3]=mxv*myv}
+  if(!view){
+    const mw=Math.round(w*.62),Wd=mw-20,pos=[[0,0],[1,0],[0,1],[1,1]];
+    g.save();g.strokeStyle=ink;g.globalAlpha=.16;g.lineWidth=1;g.strokeRect(mx+.5,top+.5,Wd,mh);
+    for(let i=1;i<4;i++){const x=mx+Wd*i/4,y=top+mh*i/4;g.beginPath();g.moveTo(x,top);g.lineTo(x,top+mh);g.moveTo(mx,y);g.lineTo(mx+Wd,y);g.stroke()}g.restore();
+    const P=pos.map(q=>[mx+8+(Wd-16)*q[0],top+10+(mh-20)*q[1]]);let bx=0,by=0,sw=0;
+    g.save();for(let i=0;i<4;i++){const id=ids[i];if(!id||id==='none')continue;const X=P[i][0],Y=P[i][1],wt=W[i];
+      for(let r=1;r<=3;r++){g.globalAlpha=(.12+.3*wt)/r;g.strokeStyle=pk;g.beginPath();g.arc(X,Y,6+r*9,0,2*PI);g.stroke()}
+      g.globalAlpha=.4+.55*wt;g.fillStyle=pk;g.beginPath();g.arc(X,Y,3.5+2.5*wt,0,2*PI);g.fill();
+      const nm=crxName(id);txt(g,'ABCD'[i]+' '+(nm.length>14?nm.slice(0,13)+'…':nm)+(D&&wt>0?' '+Math.round(wt*100)+'%':''),X+(pos[i][0]?-8:8),Y+(pos[i][1]?-9:15),ink,9,pos[i][0]?'right':'left')}g.restore();
+    for(let i=0;i<4;i++){if(!ids[i]||ids[i]==='none')continue;bx+=P[i][0]*W[i];by+=P[i][1]*W[i];sw+=W[i]}
+    if(sw>0){bx/=sw;by/=sw;g.save();g.globalAlpha=.9;g.strokeStyle=un;g.lineWidth=1.5;g.beginPath();g.arc(bx,by,7,0,2*PI);g.stroke();g.fillStyle=un;g.beginPath();g.arc(bx,by,2.5,0,2*PI);g.fill();g.restore()}
+    /* the 24 report units: 3 columns of 8, size and glow by activation; dim and still until a note sounds */
+    const nx=mw+16,nw=w-nx-14;g.save();g.fillStyle=live?pk:ink;
+    for(let c=0;c<3;c++)for(let r=0;r<8;r++){const a=D?D.A[c*8+r]:0,X=nx+nw*c/2,Y=top+8+(mh-16)*(r+.5)/8;g.globalAlpha=live?.18+.82*a:.2;g.beginPath();g.arc(X,Y,1.6+(live?2.4*a:.6),0,2*PI);g.fill()}g.restore();
+    txt(g,'units',nx+nw/2,top+mh+9,mut,8,'center');
+  }else{
+    const x0=mx,x1=w-mx,bw=(x1-x0)/64,hh=Math.round(mh*.66),nh=mh-hh-14,yb=top+hh;
+    txt(g,'Harmonics',x0,top-1,mut,8);if(live)txt(g,D.harm+' in use',x1,top-1,mut,8,'right');
+    g.save();g.strokeStyle=ink;g.globalAlpha=.14;g.lineWidth=1;g.beginPath();g.moveTo(x0,yb+.5);g.lineTo(x1,yb+.5);g.stroke();g.restore();
+    g.save();for(let i=0;i<64;i++){const a=live?D.H[i]:0,hgt=Math.max(1,a*(hh-3));g.globalAlpha=live?(i<D.harm?.9:.3):.16;g.fillStyle=live?(i%2===0?pk:'#ffa3cf'):ink;g.fillRect(x0+i*bw+.5,yb-hgt,Math.max(1,bw-1),hgt)}g.restore();
+    txt(g,'Noise',x0,yb+11,mut,8);const nb=(x1-x0)/16;
+    g.save();for(let i=0;i<16;i++){const a=live?D.N[i]:0,hgt=Math.max(1,a*(nh-2));g.globalAlpha=live?.85:.16;g.fillStyle=live?un:ink;g.fillRect(x0+i*nb+1,yb+14+nh-hgt,Math.max(1,nb-2),hgt)}g.restore();
+    if(!live)txt(g,ready?'Play a note to see its harmonics':'Harmonics show here when a note sounds',w/2,top+hh*.45,mut,9.5,'center')}
+  /* read-outs: pitch and loudness of the newest voice, the layer badges, the delay */
+  const src=p.src||'MIDI',lat=live&&D.lat>0?D.lat.toFixed(1)+' ms':(src==='MIDI'?'none (MIDI)':(p.lat==='Studio'?'about 50 ms':(p.low==='On'?'9 to 29 ms':'9 to 15 ms')));
+  const y1=h-(ready?14:30);
+  txt(g,live&&D.f0>0?'f0 '+D.f0.toFixed(1)+' Hz  '+crxNote(D.f0)+'   '+(D.ld>-99?D.ld.toFixed(0)+' dB':''):'f0 —   loudness —',mx,y1,live?ink:mut,9);
+  txt(g,'delay '+lat,w-mx,y1,mut,9,'right');
+  if(ready){let b='';if(D){if(D.fl&1)b+='v2  ';if(D.fl&2)b+='performer  ';if(D.fl&4)b+='wave '+Math.round(D.wdb)+' dB  ';if(D.fl&8)b+='shaper '+Math.round(D.sdb)+' dB'}
+    txt(g,b||(src==='MIDI'?'Input MIDI':'Input '+src),mx,h-3,mut,8.5)}
+  if(!ready){g.fillStyle='rgba(7,8,12,.78)';g.fillRect(0,h-26,w,26);txt(g,'Cortex plays in 421Thalamus only: no sound here',w/2,h-14,'rgba(255,255,255,.9)',10.5,'center');txt(g,'The panel and its values are saved with the project.',w/2,h-4,'rgba(255,255,255,.6)',8.5,'center')}}
+/* take the new paint and key over: the instrument panel (CRXR) and the device (PHY.reg, which the frame batch reads) */
+CRXR.paint=crxPaint2;CRXR.key=I=>crxKey2(I);try{const q=PHY.reg.cortex;if(q){q.paint=crxPaint2;q.key=f=>{const p=f&&f.p&&typeof f.p==='object'?f.p:(f||{});return crxKey2(p)+'|'+p.mix};q.rep=64}}catch(e){console.warn('task CX-U2',e)}
+CRX_HOOKS.report=()=>CRXD.ok?CRXD:null;
+/* the two view tabs: a press on the picture inside a tab's box switches the view (event only, nothing runs between presses) */
+fxin.addEventListener('pointerdown',e=>{if(e.button||UI.crxOn===false)return;const cv=e.target.closest&&e.target.closest('canvas');if(!cv)return;let I=null;
+  if(cv.classList.contains('phiviz')){const t=S.tracks.find(x=>String(x.id)===cv.dataset.pht);if(t&&phiOK(t.inst,'cortex'))I=t.inst}
+  else{const D=cv.closest('.dev.phdev'),f=D&&phyOfD(D);if(f&&f.type==='cortex')I=f.p}
+  if(!I)return;if(!cv.clientWidth||!cv.clientHeight)return;const x=e.offsetX/cv.clientWidth*CRXTAB.w,y=e.offsetY/cv.clientHeight*CRXTAB.h;
+  for(let k=0;k<2;k++){const b=CRXTAB.r[k];if(x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]){e.preventDefault();e.stopPropagation();const nv=k?'Harmonics':'Map';if((I.dview||'Map')!==nv){I.dview=nv;changed(false)}return}}},true);
+/* ===== end task CX-U2 ===== */
 /* ===== task MTC (Ilja, 14 Dec 2026, benchmark B1 v1.371, fixes 5 to 11: main-thread cost at Heavy) =====
    Same look and behaviour, less work on the page's main thread. UI.mtc=false switches all of it off, UI.mtc<Part>=false one part. */
 window.MTC={on:k=>{try{return UI.mtc!==false&&UI['mtc'+k]!==false}catch(e){return true}},
