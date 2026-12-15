@@ -2,12 +2,12 @@
  "counts": {
   "setInterval": 175,
   "requestAnimationFrame": 234,
-  "new canvas": 119,
-  "MutationObserver": 63,
+  "new canvas": 120,
+  "MutationObserver": 64,
   "ResizeObserver": 61,
-  "getComputedStyle": 117,
-  "getBoundingClientRect": 518,
-  "box-shadow": 685,
+  "getComputedStyle": 119,
+  "getBoundingClientRect": 519,
+  "box-shadow": 686,
   "blur filter": 13,
   "backdrop-filter": 38,
   "mask-image": 34,
@@ -16,13 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "PR CDX: Clip FX renders a clip's effect chain once (idle, offline) so playback costs nothing",
-   "diff": {
-    "OfflineAudioContext": 1
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "MVW 341: window clamp/drag runs only on open, resize and drag events, no loop",
@@ -321,6 +314,17 @@
     "getBoundingClientRect": 1,
     "box-shadow": 5,
     "canvas shadowBlur": 1
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "task BAK 2 (filmstrip dials): one getBoundingClientRect per dial in the debounced dial scan (250 ms after a change, never per frame); box-shadow +1 was already on main from task NLC 1.557",
+   "diff": {
+    "new canvas": 1,
+    "MutationObserver": 1,
+    "getComputedStyle": 2,
+    "getBoundingClientRect": 1,
+    "box-shadow": 1
    }
   }
  ]

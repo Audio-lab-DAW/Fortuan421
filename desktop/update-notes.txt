@@ -33,3 +33,4 @@ v1.417 Under the hood: counters and test tools for the new parameter system (not
 1.555 Faster drawing: the invisible glass edge light (edge light 0 = default) is no longer drawn on every panel
 1.556 Normal looks: the Mixer's blurred inset well shadows drawn once into a picture (looks the same)
 1.557 Normal looks: the shadow bake check runs a moment after the Mixer opens, never inside the open
+1.558 Device dials are drawn from a pre-made filmstrip picture on sharp screens (no re-layout when they move)
