@@ -8,6 +8,7 @@
 # 6. (stage 2) a right-click that slips 6 px still removes the marker; Scissors do nothing in the warp view; closing an untouched view leaves no draft
 # 8. (stage 3) the bar has Markers on hits (as many markers as hits shown) and Find hits shows its sensitivity
 # 9. (stage 4) warp on with nothing moved: Smooth, Beats and Re-Pitch give the source back; Complex never goes over the source peak
+# 10. (stage 5) Beats Preserve/Loop/Envelope, Texture and Smooth grain size render (right length, no NaN, not silent); Quantize 1/16 triplets at 50 %
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -100,6 +101,18 @@ with sync_playwright() as p:
     q=json.loads(ev("""(()=>{const c=WZ.c,W=WARPBUF.get(warpKey(c)),y=BUFS.get(c.buf).buf;let d=0,e=0,pw=0,ps=0;for(let ch=0;ch<y.numberOfChannels;ch++){const a=W.buf.getChannelData(ch),b=y.getChannelData(ch),n=Math.min(a.length,b.length);for(let i=0;i<n;i++){d+=(a[i]-b[i])**2;e+=b[i]*b[i];pw=Math.max(pw,Math.abs(a[i]));ps=Math.max(ps,Math.abs(b[i]))}}return JSON.stringify({db:10*Math.log10(d/e+1e-12),pw,ps})})()"""))
     if m=='cx':ck('Complex not over the source peak (%.3f vs %.3f)'%(q['pw'],q['ps']),q['pw']<=q['ps']+1e-4)
     else:ck('%s with nothing moved gives the source back (%.1f dB)'%(m or 'smooth',q['db']),q['db']<-60)
+  # stage 5
+  for name,setup in (('beats 1/8 off env 50',"c.warp.mode='beats';c.warp.bp=.5;c.warp.bl='o';c.warp.be=50"),('beats back and forth',"c.warp.mode='beats';delete c.warp.bp;c.warp.bl='b';delete c.warp.be"),('texture',"c.warp.mode='tex';c.warp.tg=40;c.warp.tf=.5"),('smooth grain 46 ms',"delete c.warp.mode;c.warp.tg=46")):
+    ev("(()=>{const c=WZ.c;c.warp.pts=[{s:0,b:0},{s:4,b:10},{s:c.dur,b:16}];c.warp.mp=1;%s;changed(false);warpRun(c)})()"%setup)
+    for _ in range(200):
+      pg.wait_for_timeout(100)
+      if ev("WARPBUF.has(warpKey(WZ.c))"):break
+    q=json.loads(ev("""(()=>{const c=WZ.c,W=WARPBUF.get(warpKey(c));if(!W)return JSON.stringify({len:0});const a=W.buf.getChannelData(0);let e=0,bad=0;for(let i=0;i<a.length;i++){if(!isFinite(a[i]))bad++;e+=a[i]*a[i]}return JSON.stringify({len:W.buf.duration,rms:Math.sqrt(e/a.length),bad})})()"""))
+    ck('%s renders (%.2f s, rms %.3f)'%(name,q['len'],q.get('rms',0)),abs(q['len']-8)<.01 and q.get('bad',1)==0 and q.get('rms',0)>.01)
+  ev("(()=>{const c=WZ.c;c.warp.pts=warpDefault(c);delete c.warp.bp;delete c.warp.bl;delete c.warp.tg;delete c.warp.tf;c.warp.hs=1;WZ.sgK='';changed(false)})()");ev("warpQuantize(WZ.c,1/6,.5)");r=geo()
+  ck('quantize 1/16 triplets at 50 %%: no piles (%d markers)'%(len(r['pts'])-2),len(r['pts'])>2 and mingap(r)>=r['gap']-1e-9)
+  ev("WZ.bk='';wzBarPaint();wzBarAct('wse',null)");pg.wait_for_timeout(200)
+  ck('mode menu offers Texture',ev("[...document.querySelectorAll('#ctxm *')].some(e=>e.textContent.trim()==='Texture')"))
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()

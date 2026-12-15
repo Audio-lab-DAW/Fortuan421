@@ -110,3 +110,36 @@ All modes render the whole clip once in the warp worker and the clip draws that 
 - **Data:** no format change. `wrpNorm` on load cleans old projects. Marker keeps `hit`; add nothing.
 - **Tests:** turn tests A, B, C, F, G, H, J of `wau_repro.py` into a gate test (`tools/ui-tests/taskWAU.py`): after any Quantize, drag or grab no two markers are closer than the minimum; Quantize at 20 % makes at most 13 markers; one right-click clears a line; Scissors does nothing in the view; the Warp row opens the view.
 - **Research to do first (Ableton):** how Ableton quantizes audio (which transients get markers, what happens to the ones between), its transient sensitivity and "Preserve" setting in Beats, pseudo markers on hover, what Shift-drag and double-click do, and which settings Fortuan still lacks (Ilja asked for this list).
+
+## Fixed (task WFX, 15 Dec 2026)
+
+| Stage | PR | Version | What |
+|---|---|---|---|
+| 1 | 790 | 1.569 | One gap rule (`wrpNorm`, 10 ms / 4 px), Quantize from the shown hits, one marker per grid line, drag/grab stop at the gap, one right-click clears a line |
+| 2 | 791 | 1.570 | One render per clip in the worker (newest wins), neighbours' hits after the open clip, right press removes a marker at once, Warp row switch opens the view, other tools leave the warped clip alone, untouched close says nothing |
+| 3 | 792 | 1.571 | Bar: Markers on hits, Find hits shows its sensitivity live |
+| 4 | 793 | 1.572 | Smooth anchored on the map (sample-exact with nothing moved), Beats equal crossfades, Complex limited at the source peak |
+| 5 | 794 | 1.573 | Ableton settings below |
+
+Gate test: `tools/ui-tests/taskWFX.py`. Edit scripts: `tools/edits/wfx/wfx1..5_edit.py` (run in order). Off switch for all of it: `UI.wfxX=false`.
+
+## Ableton settings: what Fortuan has, what was added, what is left
+
+Source: [Live 12 manual, chapter 9](https://www.ableton.com/en/live-manual/12/audio-clips-tempo-and-warping).
+
+| Ableton | Fortuan before | Now |
+|---|---|---|
+| Warp modes Beats, Tones, Texture, Re-Pitch, Complex, Complex Pro | Beats, Smooth (WSOLA, close to Tones), Re-Pitch, Complex Light/Normal/High, Auto | **Texture** added (overlapping grains, no alignment search) |
+| Beats: Preserve (transients or a grid division) | cut at every detected hit | **Preserve: Hits** (the hits Find hits shows) **/ 1/16 / 1/8 / 1/4** |
+| Beats: Transient Loop Mode (Off, Forward, Back-and-Forth) | Forward only | **Off / Forward / Back and forth** |
+| Beats: Transient Envelope 0-100 | none | **100 / 75 / 50 / 25 / 0** |
+| Tones: Grain Size | fixed 23 ms | **Grain size 12 / 23 / 46 / 93 ms** on Smooth |
+| Texture: Grain Size, Fluctuation | none | **Grain size 20-250 ms, Flux 0-100 %** |
+| Quantize: grid incl. triplets, Amount % | 1/4-1/32, 50 % on two items | **1/8 and 1/16 triplets, strength 25/50/75/100 % (kept)** |
+| Transients shown, pseudo markers on hover, double-click to make | hits rail, double-click, sensitivity slider | unchanged (already there) |
+| Shift-drag moves the audio under a marker | yes | unchanged |
+| Insert warp markers on the transients in a selection (Cmd+I) | Markers on hits (all), picked hits | unchanged |
+| Complex Pro: Formants, Envelope | Complex High; formants in the Audio Clip device's Transpose | not added (only matter with transposing) |
+| Warp From Here / Straight / Set 1.1.1 Here / Warp as x-bar loop | Warp to beats (auto), warp from a tempo | left for later: these set the tempo map of a clip from one marker |
+| Tempo Leader / Follower | no | left for later (changes the song tempo from a clip) |
+| Save default warp markers with the sample | no | left for later |
