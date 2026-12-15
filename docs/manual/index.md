@@ -4,6 +4,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 
 ## Instruments
 - [Acid](acid.md) — Classic 303-style monophonic acid synth with diode ladder filter, internal drive, accent sweep, overlapping slides, keyboard tracking, and sub oscillator.
+- [Filament](filament.md) — Physical waveguide string and wind-tube synthesizer (and resonator) with `String`, `Stiff string` (32-stage dispersion), `Tube (reed)`, and `Tube (jet)` models, `Pluck`/`Mallet`/`Bow`/`Breath`/`Audio` exciters, `Tension mod` twang, up to 6 `Sympathetic` strings, 4 acoustic `Resonator bodies` (including `Sitar bridge` jawari buzz), folded `Length`, draggable `Strike`/`Pick-up`/`Width` dots, one-click `Render`, and 12 presets (421Thalamus).
 - [Fractal](fractal.md) — Pulse-pattern synth (and effect) with step and freehand drawing for gates, pumps, tuned growls, rattles, and crackle clouds.
 - [Kick Designer](kick-designer.md) — Synthesized kick drum with draggable and freehand pitch/amp curves, five click layers, anti-aliased drive, key tracking, and Drum kit stacking.
 - [Proxima Centauri](proxima-centauri.md) — Alien spaceship synth for tight bass, metallic ticks, laser zaps, talking transmissions, and risers (421Thalamus).
@@ -30,6 +31,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Ducker](ducker.md) — Audio-rate sidechain ducker with mixer cable window, live and preview curves, look-ahead, filtered and 32-band Spectral focus, single-band clash ducking, and one-click return tail ducking.
 - [Echo delay](echo-delay.md) — Zero-latency tempo-synced stereo and ping-pong delay with feedback-loop `Low cut`/`High cut` filters, progressive `Diffusion`, automatic `Duck`ing, live echo-trail display with direct handles, and 30 presets.
 - [Echo Tape](echo-tape.md) — Tape and analogue echo with seven machines, four modes, swing, smear, ducking, and a live echo-trail display (421Thalamus).
+- [Filament](filament.md) — Physical waveguide string and tube resonator (and synthesizer) with `String`, `Stiff string`, `Tube (reed)`, and `Tube (jet)` models, `Sustain`, `Brightness`, `Stiffness`, `Length`, `Tension mod`, 6 `Sympathetic` strings, `Resonator body`, and 12 instrument + 2 effect presets (421Thalamus; also an instrument).
 - [Filter](filter.md) — Seven-model character and utility filter (Ladder 24, Diode 24, MS-20 12, SVF 12/24, Comb, and Formant vowels) with built-in drive, smooth sweeps, and 2× oversampling.
 - [Fractal](fractal.md) — Pulse-pattern gate, stutter, sidechain pump, and audio-rate chopper with step and freehand drawing, phaser, and 3D width (also an instrument).
 - [Frequency Shifter](frequency-shifter.md) — Single-sideband Bode-style frequency shifter and ring modulator (`±2000 Hz`) with `Shift + ring` mode, `Feedback`, sine LFO, `Spectrum direction` flip, live input/output spectrum, and 20 presets.
