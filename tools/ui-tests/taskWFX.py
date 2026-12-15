@@ -12,6 +12,7 @@
 # 11. (stage 6/7) the warped track grows taller once on opening, steady, back on close; moving one marker renders only around it, and the result matches a full render
 # 12. (stage 8) Tones: a 55 Hz bass stretched 0.8x stays clean (off-harmonic energy under -30 dB, Smooth smears it), the menu offers Tones, the worker renders it
 # 13. (stage 11) A | B button: A = warp off, a drag on A switches to B (lit); Reset goes back to the state on opening
+# 14. (stage 12) Mode drop-down (Auto on top, modes, tip line) and a Quality drop-down only for Complex
 # 7. (stage 2) five quick edits run at most two renders of the clip (newest wins)
 import subprocess,time,sys,os,json
 from playwright.sync_api import sync_playwright
@@ -169,6 +170,12 @@ with sync_playwright() as p:
   pg.mouse.move(sx(xb(r['og']+4)),ym);pg.mouse.down();pg.mouse.move(sx(xb(r['og']+5)),ym,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
   ck('a drag on A switches to B, lit, and moves the marker',ev("WZ.c.warp.on&&WZ.bar.querySelector('[data-wz=\"ab:b\"]').classList.contains('wfxOn')&&Math.abs(WZ.c.warp.pts[1].b-5)<.05"))
   pg.click('#wzBar [data-wz="rst"]',force=True);pg.wait_for_timeout(200);ck('Reset puts the markers back to how they were on opening',ev("Math.abs(WZ.c.warp.pts[1].b-4)<1e-6"))
+  # stage 12: Mode and Quality drop-downs
+  ev("WZ.bk='';wzBarPaint()");pg.click('#wzBar [data-wz=wfm]',force=True);pg.wait_for_timeout(300)
+  t=ev("ctxm.innerText");ck('Mode drop-down: Auto on top, then the modes, a tip line at the bottom, no render times',t.split('\n')[0].startswith('Auto') and all(k in t for k in ('Beats','Complex','Re-Pitch','Tones','Texture','Smooth')) and ' s\n' not in t and ev("!!ctxm.querySelector('.wfxFoot')"))
+  ev("closeMenu();wseSetMode(WZ.c,'cx');WZ.bk='';wzBarPaint()");pg.wait_for_timeout(200)
+  ck('Quality drop-down only for Complex (%s)'%ev("(WZ.bar.querySelector('[data-wz=wfq]')||{}).textContent"),ev("(WZ.bar.querySelector('[data-wz=wfq]')||{}).textContent")=='Normal ▾')
+  ev("wseSetMode(WZ.c,'beats');WZ.bk='';wzBarPaint()");ck('...and gone for Beats',ev("!WZ.bar.querySelector('[data-wz=wfq]')"))
   ck('no page errors',not pg.errs)
   if pg.errs:print(pg.errs[:3])
   b.close()
