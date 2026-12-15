@@ -4,9 +4,9 @@
   "requestAnimationFrame": 234,
   "new canvas": 123,
   "MutationObserver": 64,
-  "ResizeObserver": 62,
-  "getComputedStyle": 123,
-  "getBoundingClientRect": 524,
+  "ResizeObserver": 63,
+  "getComputedStyle": 127,
+  "getBoundingClientRect": 527,
   "box-shadow": 688,
   "blur filter": 13,
   "backdrop-filter": 38,
@@ -16,14 +16,6 @@
   "OfflineAudioContext": 25
  },
  "log": [
-  {
-   "when": "2026-12-13",
-   "why": "task BMK: the benchmark run's synthetic input (one frame loop and the arrangement's rect per synthetic pointer/wheel event) runs only while a benchmark run is going; zero cost otherwise",
-   "diff": {
-    "requestAnimationFrame": 2,
-    "getBoundingClientRect": 2
-   }
-  },
   {
    "when": "2026-12-13",
    "why": "task GNX: the rebuilt Generate window keeps the old window's one shadow; only one of the two styles is ever added",
@@ -326,6 +318,15 @@
     "getBoundingClientRect": 5,
     "box-shadow": 2,
     "mask-image": 6
+   }
+  },
+  {
+   "when": "2026-12-15",
+   "why": "PR GMC 3: header meter places and looks are read once per layout change (not per frame) to replace per-frame mask/box-shadow writes on every header bar",
+   "diff": {
+    "ResizeObserver": 1,
+    "getComputedStyle": 4,
+    "getBoundingClientRect": 3
    }
   }
  ]
