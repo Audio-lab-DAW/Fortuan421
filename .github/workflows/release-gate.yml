@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # task FUP: a promotion starts the native build
 
 concurrency:
   group: release-gate
@@ -120,6 +121,17 @@ jobs:
           rc=${PIPESTATUS[0]}
           { echo '```'; tail -60 "$RUNNER_TEMP/decide.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
+      # task FUP (Ilja, 15 Dec 2026: "every update must replace the whole app"): installed native apps now take only full builds, so every
+      # promotion starts a native build (Mac and Windows) of main, whose page is the promoted one or newer. The build publishes to native-feed.
+      - name: Start the native build for this promotion
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if grep -q '^PROMOTED v' "$RUNNER_TEMP/decide.txt" 2>/dev/null; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/native-app.yml/dispatches" -f ref=main -F publish=true -f machine=own 2>&1 | tail -3 \
+              && echo "Native build started for the promoted release." >> "$GITHUB_STEP_SUMMARY" || echo "Could not start the native build (start it by hand: native-app.yml)." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
