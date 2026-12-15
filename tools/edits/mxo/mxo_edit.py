@@ -18,6 +18,8 @@ REP = [
   "for(const cv of fx.querySelectorAll('canvas')){if(room.cull&&cv.closest(room.cull))continue;const r=cv.getBoundingClientRect();"),
  (" function lspRO(ents){for(const q of ROOMS)q.flatDirty=true;lspSoon();",
   " function lspRO(ents){const mxoR=window.MXO_HOOKS&&MXO_HOOKS.roMix&&MXO_HOOKS.roMix(ents,ROOMS);/* task MXO: the Mixer window (it floats) resized: only its own rooms are relit */if(mxoR){for(const q of mxoR){q.flatDirty=true;lspSoon(q)}}else{for(const q of ROOMS)q.flatDirty=true;lspSoon()}"),
+ ("for(const m of fx.querySelectorAll('.mxi')){const R=m.getBoundingClientRect();",
+  "if(window.MXO_HOOKS&&MXO_HOOKS.scrSame&&MXO_HOOKS.scrSame(r,fx,w))return;/* task MXO: effect lists unchanged */for(const m of fx.querySelectorAll('.mxi')){if(r.cull&&m.closest(r.cull))continue;const R=m.getBoundingClientRect();"),
  ("room(o){/* task P1P: a room of another lane (a window of its own) */",
   "roomOf(sel){/* task MXO: a room's settings object (cull) */return ROOMS.find(r=>r.sel===sel)||null},room(o){/* task P1P: a room of another lane (a window of its own) */"),
 ]
