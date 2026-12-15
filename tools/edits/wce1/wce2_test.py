@@ -35,7 +35,7 @@ with sync_playwright() as p:
         pg.evaluate('c=>AudioLab.run(c)',RUN%code);pg.wait_for_timeout(900)
         g=pg.evaluate(GEO,wid);print(wid,kind,json.dumps(g));assert g and g['on'],wid+' has the tab'
         W=g['w'][2]-g['w'][0]
-        if kind=='notch':assert abs(g['h'][3]-30)<1 and g['hit']==0,wid
+        if kind=='notch':assert 15<g['h'][3]<=27 and g['hit']==0,wid+' smaller notch (scales with the panel)'
         if kind=='band':assert g['h'][2]>W-4 and abs(g['h'][1]-g['w'][1])<2,wid+' band across the top'
         if kind=='spine':assert abs(g['h'][2]-30)<1 and g['h'][3]>80,wid+' spine down the right edge'
         pg.mouse.move(2,990);pg.wait_for_timeout(250);pg.screenshot(path=O+wid+'.png',clip={'x':max(0,g['w'][2]-520),'y':max(0,g['w'][1]-6),'width':526,'height':200})
