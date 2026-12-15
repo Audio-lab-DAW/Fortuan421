@@ -44,3 +44,4 @@ v1.417 Under the hood: counters and test tools for the new parameter system (not
 1.566 Start-up splash: the old orbit picture (4 : 2 : 1 on the grid) is gone everywhere in the page; start, reload, project open and Show now all show the axolotl card (task SPO)
 v1.567: warp view no longer zooms the clip, warp bar always shown and kept in view, Clear all button
 v1.568: zooming or scrolling in the warp view keeps warp open
+v1.569: warp markers never pile up any more (one rule keeps them apart, old piles merge by themselves), Quantize uses the hits Find hits shows with one marker per grid line, one right-click clears a marker line
