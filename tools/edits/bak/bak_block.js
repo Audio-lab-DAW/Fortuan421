@@ -13,6 +13,10 @@
             degrees (about a third of a device pixel at the arc end on a 38 px dial). On by default on sharp (Retina) screens only, where the
             picture is identical to the eye; on a 1x screen it is slightly softer, so there it is opt-in (UI.bakDial=true). Measured headless
             with all 17 dials of a device moving every frame: dial layout 49.5 -> 38.7 ms/s; small, the dial's own text and lights cost more.
+     Solid  the arrangement canvas #arr is made with alpha:false (bak_edit.py puts a tiny getContext patch at the top of the first script,
+            because context attributes are fixed at the first call). It paints every pixel itself (checked in all themes and looks); the
+            glass holes are a clip-path, so they stay holes. The compositor can then skip the full-size glass canvas under it.
+            UI.bakSolid=false = transparent as before, from the next start.
    Counters: BAK_HOOKS.n(). Names start with bak / BAK. */
 const BAK={n:{edge:0,kfScan:0,kfBake:0,kfUse:0,kfOff:0,kfMove:0,kfSkip:0}};
 function bakOn(k){try{return UI.bakX!==false&&(!k||UI['bak'+k]!==false)}catch(e){return false}}
@@ -96,5 +100,5 @@ try{BKF.mo=new MutationObserver(()=>bakKfSoon());BKF.mo.observe(document.documen
 {const _t=tmApply;tmApply=function(){const r=_t.apply(this,arguments);bakKfSoon();return r}}
 {const _m=pmApply;pmApply=function(){const r=_m.apply(this,arguments);bakKfSoon();return r}}
 bakKfSoon(1500);
-window.BAK_HOOKS={n:()=>({...BAK.n,kfCache:BKF.cache.size}),edge:bakEdge,dials:bakKfScan};
+window.BAK_HOOKS={n:()=>({...BAK.n,kfCache:BKF.cache.size,solid:!!window.__bakSolid}),edge:bakEdge,dials:bakKfScan};
 /* ===== end of task BAK ===== */
