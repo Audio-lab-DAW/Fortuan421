@@ -9241,7 +9241,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.556',BUILD='15 December 2026';
+const VERSION='1.557',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -76427,19 +76427,19 @@ function nlcBakeScan(){if(!document.body)return;const on=nlcOn('Bake'),Z=(typeof
       const v=r.style.getPropertyValue('box-shadow');if(!v||v.indexOf('inset')<0||/var\(|calc\(/.test(v))continue;const parts=nlcbSplit(v).map(nlcbParse);if(parts.some(x=>!x))continue;
       const soft=parts.filter(x=>x.inset&&x.b>.5);if(soft.length)C.push({sel:r.selectorText,parts,soft})}catch(e){}}};
     for(const sh of document.styleSheets){if(sh.ownerNode===el||(sh.ownerNode&&/^(xltSoft|kind)/.test(sh.ownerNode.id||'')))continue;try{walk(sh.cssRules)}catch(e){}}NLCB.cand=C}
-  if(el.sheet)el.sheet.disabled=true;/* measure without our own pictures */
-  const out=[];NLCB.rules=[];const seen=new Set();
+  const mine=new Set(NLCB.rules.map(x=>x[0]));/* our own pictures stay on (switching the sheet off and on would restyle the whole page twice) */
+  const out=[];const seen=new Set(),done=[];
   for(const{sel,parts,soft}of NLCB.cand||[]){try{if(seen.has(sel))continue;let els;try{els=[...document.querySelectorAll(sel)].filter(e=>e.closest('#mixWin,#fxin'))}catch(e){continue}if(!els.length)continue;
     let R=null,bw=null,ok=true,minS=1e9;for(const e of els.slice(0,40)){const cs=getComputedStyle(e);if(cs.display==='none')continue;const rs=[cs.borderTopLeftRadius,cs.borderTopRightRadius,cs.borderBottomLeftRadius,cs.borderBottomRightRadius].map(parseFloat);
       const bs=[cs.borderTopWidth,cs.borderRightWidth,cs.borderBottomWidth,cs.borderLeftWidth].map(parseFloat);const bc=[cs.borderTopColor,cs.borderRightColor,cs.borderBottomColor,cs.borderLeftColor];
-      if(rs.some(x=>x!==rs[0])||/%/.test(cs.borderTopLeftRadius)||bs.some(x=>x!==bs[0])||bc.some((c,i)=>bs[i]>0&&nlcbAlpha(c)>0)||cs.borderImageSource!=='none'||nlcbSplit(cs.boxShadow).length!==parts.length){ok=false;break}
+      if(rs.some(x=>x!==rs[0])||/%/.test(cs.borderTopLeftRadius)||bs.some(x=>x!==bs[0])||bc.some((c,i)=>bs[i]>0&&nlcbAlpha(c)>0)||(cs.borderImageSource!=='none'&&!(mine.has(sel)&&cs.borderImageSource.indexOf('data:image/png')>=0))||(nlcbSplit(cs.boxShadow).length!==parts.length&&!(mine.has(sel)&&nlcbSplit(cs.boxShadow).length===parts.length-soft.length))){ok=false;break}
       if(R==null){R=rs[0];bw=bs[0]}else if(R!==rs[0]||bw!==bs[0]){ok=false;break}const b=e.getBoundingClientRect();if(b.width>1)minS=Math.min(minS,b.width,b.height)/Z}
     if(!ok||R==null)continue;const S=Math.ceil(Math.max(...soft.map(x=>Math.abs(x.x)+Math.abs(x.y)+Math.max(0,x.s)+1.5*x.b))+R+bw+1);if(minS<2*S+1)continue;
     seen.add(sel);const key=sel+'|'+k+'|'+R+'|'+bw;let url=NLCB.img.get(key);if(!url){url=nlcbImg(soft,R,bw,k,S).toDataURL('image/png');NLCB.img.set(key,url)}
     const keep=parts.filter(x=>!(x.inset&&x.b>.5)).map(x=>x.src).join(', ')||'none';
-    out.push(sel.split(',').map(x=>x.trim()+':not(#nlcBakeX)').join(',')+'{box-shadow:'+keep+'!important;border-image:url('+url+') '+Math.round(S*k)+' / '+S+'px / 0 stretch!important}');NLCB.rules.push([sel,soft.length,els.length,S])}catch(e){}}
-  if(el.sheet)el.sheet.disabled=false;const tx=out.join('\n');if(el.textContent!==tx)el.textContent=tx;NLCB.n=out.length;NLCB.ms=performance.now()-NLCB.t0}
-function nlcBakeSoon(){try{nlcBakeScan()}catch(e){console.error('task NLC bake',e)}clearTimeout(NLCB.t);NLCB.t=setTimeout(()=>{try{nlcBakeScan()}catch(e){}},700)/* the light engine adds its Mixer sheet a moment later */}
+    out.push(sel.split(',').map(x=>x.trim()+':not(#nlcBakeX)').join(',')+'{box-shadow:'+keep+'!important;border-image:url('+url+') '+Math.round(S*k)+' / '+S+'px / 0 stretch!important}');done.push([sel,soft.length,els.length,S])}catch(e){}}NLCB.rules=done;
+  const tx=out.join('\n');if(el.textContent!==tx)el.textContent=tx;NLCB.n=out.length;NLCB.ms=performance.now()-NLCB.t0}
+function nlcBakeSoon(){clearTimeout(NLCB.t);NLCB.t=setTimeout(()=>{try{nlcBakeScan()}catch(e){console.error('task NLC bake',e)}},700)/* after the open has been painted (styles are ready then, and the light engine has added its Mixer sheet); never in the open itself */}
 {const _r=renderMixer;renderMixer=function(){const r=_r.apply(this,arguments);nlcBakeSoon();return r};if(window.renderMixer===_r)window.renderMixer=renderMixer}
 {const _f=renderFx;renderFx=function(){const r=_f.apply(this,arguments);nlcBakeSoon();return r};if(window.renderFx===_f)window.renderFx=renderFx}
 {const _p=pmApply;pmApply=function(){const r=_p.apply(this,arguments);NLCB.sig='';try{nlcBakeScan()}catch(e){}return r}}
