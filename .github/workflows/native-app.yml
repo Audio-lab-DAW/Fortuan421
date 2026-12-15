@@ -297,6 +297,8 @@ jobs:
           ls -la "$A/Contents/Resources/bin"
           test -x "$A/Contents/Resources/bin/alengine"
           codesign --verify --deep --strict "$A" && echo "signature valid"
+          # task ICG (15 Dec 2026): the icon in the finished app must decode to the Fortuan logo (not noise), same for the Dock picture
+          python3 -I tools/mac-icon/icns_check.py "$A/Contents/Resources/icon.icns" desktop/dock-icon.png
           "$A/Contents/Resources/bin/alengine" selftest | tail -1
           ls -la desktop/dist/*.zip
           # the packaged app says what it can load and quits. Self-check mode (desktop/main.js) is headless: a temporary
@@ -488,6 +490,8 @@ jobs:
           file "$A/Contents/Resources/bin/alengine" | grep -q x86_64
           X=$(ls "$A/Contents/MacOS/" | head -1); file "$A/Contents/MacOS/$X" | grep -q x86_64
           codesign --verify --deep --strict "$A" && echo "signature valid"
+          # task ICG (15 Dec 2026): the icon in the finished app must decode to the Fortuan logo (not noise), same for the Dock picture
+          python3 -I tools/mac-icon/icns_check.py "$A/Contents/Resources/icon.icns" desktop/dock-icon.png
           "$A/Contents/Resources/bin/alengine" selftest | tail -1
           AL_NATIVE_SELFCHECK="$PWD/selfcheck.json" "$A/Contents/MacOS/$X" > /dev/null 2>&1 &
           P=$!

@@ -306,6 +306,15 @@ function macIconRefresh() {
     let last = ''; try { last = JSON.parse(fs.readFileSync(f, 'utf8')).key; } catch (e) { /* first run */ }
     if (last === key) return;
     const now = new Date(); fs.utimesSync(bundle, now, now);
+    /* task ICG (15 Dec 2026): a Dock/Launchpad icon that shows noise or an old picture is the system's icon cache (Icon Services), not the file.
+       Register the bundle again and drop this user's icon cache once per version; the agent rebuilds it, the Dock redraws. No password needed. */
+    const { execFile } = require('child_process'), lsr = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
+    execFile(lsr, ['-f', bundle], { timeout: 20000 }, () => {
+      execFile('/usr/bin/getconf', ['DARWIN_USER_CACHE_DIR'], { timeout: 5000 }, (e, out) => {
+        try { const d = String(out || '').trim(); if (!e && d) { fs.rmSync(path.join(d, 'com.apple.iconservices'), { recursive: true, force: true }); fs.rmSync(path.join(d, 'com.apple.iconservices.store'), { recursive: true, force: true }); } } catch (x) { /* a nicety */ }
+        execFile('/usr/bin/killall', ['iconservicesagent'], () => execFile('/usr/bin/killall', ['Dock'], () => {}));
+      });
+    });
     fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ key }));
   } catch (e) { /* a nicety */ }
 }
