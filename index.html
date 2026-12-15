@@ -9271,7 +9271,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.585',BUILD='15 December 2026';
+const VERSION='1.586',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -66131,7 +66131,8 @@ function cetAct(){if(!cetOn())return null;
 /* geometry of both ends; null when the clip is too small or off screen */
 function cetGeo(t,ms){const i=S.tracks.indexOf(t);if(i<0||HIDT.has(t)||!ms.length)return null;const c0=ms[0],cN=ms[ms.length-1],G0=clipGeom(i,c0),GN=clipGeom(i,cN);
   const W=GN.x+GN.w-G0.x;if(G0.h<16||W<24)return null;const z=G0.h<44||W<70?'s':(V.ppb>=CET.big&&G0.h>=80?'l':'m'),Z=CET.sz[z];
-  let h=G0.top>0?clamp(G0.top,Z.h*.8,Z.h*1.25):Z.h;h=Math.min(h,G0.h-4);
+  /* 15 Dec (Ilja): exactly the header's height and top, so tab and header are one strip (no header: the old size) */
+  let h=G0.top>0?G0.top:Z.h;h=Math.min(h,G0.h-4);
   const tab=(E,s)=>({x:s>0?E-(Z.w-Z.o):E-Z.o,y:G0.y,w:Z.w,h,E,s});
   return{i,c0,cN,G0,GN,Z,z,h,R:tab(GN.x+GN.w,1),L:tab(G0.x,-1)}}
 /* the clip's own fill, so the tab reads as part of the clip (same layers as drawClip / chlSel) */
@@ -66140,19 +66141,28 @@ function cetFill(g,t,c,sel){const mu=c.mute||(t.mute&&!t.solo),col=mu?'#5b5f66':
   if(dsAC3()){const CA=(UI.clipA??60)/100*dsBody();return{lay:[[TH.bg||'#0a0a0c',1],['rgba(8,9,12,.3)',1],[col,mu?CA*.45:CA]],ink:upClipInk(col),col,li:upClipInk(col)}}
   const hb=TH.hd==='none'?col:shade(col,TH.hdk??-.3);return{lay:[[TH.bg||'#0a0a0c',1],[hb,mu?.5:.92]],ink:inkOn(hb),col,li:upClipInk(col)}}
 function cetCount(C){const r=(C.B-C.A)/C.L,q=Math.round(r);return '×'+(Math.abs(r-q)<.03?q:r.toFixed(1))}
-function cetTab(g,T,F,Z,state,txt){const s=T.s;let out=Z.o;
+function cetTab(g,T,F,Z,state,txt,G){const s=T.s;let out=Z.o;
   if(txt){g.font='700 '+Z.f+'px Inter,system-ui,sans-serif';out=Math.max(out,g.measureText(txt).width+Z.w*.55)}
   /* 14 Dec (Ilja): no outline, the clip's own colour (selected = the selected header colour), and the tab runs ov px into the clip so it
      covers the clip's rounded corner and edge line: one shape growing out of the clip. Only the outer corners are round. */
-  const ov=Math.max(6,(TH.cr??4)+2),x0=s>0?T.E-ov:T.E-out,w=ov+out,rad=s>0?[0,Z.r,Z.r,0]:[Z.r,0,0,Z.r],y=T.y-.5,h=T.h+.5;
-  g.save();for(const[f,a]of F.lay){g.globalAlpha=a*CET.al;g.fillStyle=f;g.beginPath();g.roundRect(x0,y,w,h,rad);g.fill()}g.globalAlpha=1;
-  if(state==='on'&&!txt){g.fillStyle='rgba(255,255,255,'+(.07*CET.al)+')';g.beginPath();g.roundRect(x0,y,w,h,rad);g.fill()}
-  const cx=T.E+s*out/2,cy=T.y+T.h/2;g.fillStyle=g.strokeStyle=F.ink;g.globalAlpha=(state==='dim'?.4:.62)*CET.al;/* the colour of the header text (notes · bars) */
+  const ov=Math.max(6,(TH.cr??4)+2),x0=s>0?T.E-ov:T.E-out,w=ov+out,rad=s>0?[0,Z.r,Z.r,0]:[Z.r,0,0,Z.r],y=T.y,h=T.h;
+  g.save();if(!cetCopy(g,T,G,x0,y,w,h,rad)){for(const[f,a]of F.lay){g.globalAlpha=a*CET.al;g.fillStyle=f;g.beginPath();g.roundRect(x0,y,w,h,rad);g.fill()}g.globalAlpha=1}
+  const cx=T.E+s*out/2,cy=T.y+T.h/2;g.fillStyle=g.strokeStyle=F.ink;g.globalAlpha=(state==='dim'?.4:state==='on'?.9:.62)*CET.al;/* the colour of the header text (notes · bars) */
   if(txt){g.globalAlpha=.85*CET.al;g.textAlign='center';g.textBaseline='middle';g.fillText(txt,cx,cy+.5);g.textAlign='left';g.textBaseline='alphabetic'}
   else{g.lineWidth=Math.max(1.2,Z.w/12);const r=Math.max(2,Math.min((out-2-g.lineWidth)/2,(T.h-2-g.lineWidth)/2.5)),iy=cy+.2*r;/* the arrow lies fully inside the visible tab */
     g.lineCap='round';g.lineJoin='round';g.beginPath();g.arc(cx,iy,r,-.4*Math.PI,1.3*Math.PI);
     g.moveTo(cx+.48*r,iy-1.39*r);g.lineTo(cx+.17*r,iy-.91*r);g.lineTo(cx+.74*r,iy-.61*r);g.stroke()}
   g.restore()}
+/* 15 Dec (Ilja, 4th ask: "the colour doesn't match the header, it needs to look like one"): the tab is filled with the header itself. One
+   column of the clip's header, 3 px in from its end (past the rounded corner, clear of the name and the "bars" text), as it is on screen after
+   every overlay (selection look, range tint, theme transparency), is stretched over the tab: a GPU copy inside the canvas, no pixel read-back.
+   Returns false when there is no header to copy (thin clips, another canvas): then the computed fill is used. */
+function cetCopy(g,T,G,x0,y,w,h,rad){if(!G||!(G.top>2)||g.canvas!==arr||UI.cetCopy===false)return false;
+  const m=g.getTransform(),xs=T.s>0?G.x+G.w-cgHp()-3:G.x+3;if(xs<X0+1)return false;
+  const sx=Math.floor(m.a*xs+m.e),sy=Math.round(m.d*G.y+m.f),sh=Math.max(1,Math.round(m.d*G.top)),dx=Math.floor(m.a*x0+m.e),dw=Math.ceil(m.a*(x0+w)+m.e)-dx;
+  if(sx<0||sx>=arr.width||sy<0||sy+sh>arr.height||dw<1)return false;
+  g.save();g.beginPath();g.roundRect(x0,y,w,h,rad);g.clip();g.setTransform(1,0,0,1,0,0);g.imageSmoothingEnabled=false;g.globalAlpha=1;g.globalCompositeOperation='source-over';
+  g.drawImage(arr,sx,sy,1,sh,dx,sy,dw,sh);g.restore();return true}
 function cetLine(g,G,T,F,state){const s=T.s,a=T.y+T.h+3,b=G.y+G.h-3;if(b-a<4)return;const x=s>0?T.E-2:T.E+1;g.save();
   if(state==='on'){if(!document.body.classList.contains('fxmin')){const wd=13,gr=g.createLinearGradient(T.E,0,T.E-s*wd,0);gr.addColorStop(0,F.li);gr.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=.35*CET.al;g.fillStyle=gr;g.fillRect(s>0?T.E-wd:T.E,a,wd,b-a)}
     g.globalAlpha=CET.al;g.fillStyle=F.li;g.fillRect(s>0?T.E-3:T.E+1,a,2,b-a)}
@@ -66169,9 +66179,10 @@ function cetOver(g){const A=cetAct();if(!A){CET.fid='';return}const Q=cetGeo(A.t
        shape (even-odd clip, 0.75 px inset so no seam shows): it fills the notch of the clip's rounded corner and the part sticking out, and never
        covers the clip's name or wave. Both tabs are painted in this one pass, so they always appear in the same frame. */
     g.save();const cr=TH.cr??4,gw=G.w-(typeof cgHp==='function'?cgHp():0);g.beginPath();g.rect(G.x-80,G.y-60,gw+160,G.h+120);g.roundRect(G.x+.75,G.y+.75,Math.max(1,gw-1.5),Math.max(1,G.h-1.5),Math.max(0,cr-.75));g.clip('evenodd');
-    cetTab(g,T,F,Q.Z,st('rep'),A.drag==='rep'&&isS&&A.C?cetCount(A.C):null);g.restore()}
+    cetTab(g,T,F,Q.Z,st('rep'),A.drag==='rep'&&isS&&A.C?cetCount(A.C):null,G);g.restore()}
   g.restore()}
-{const _x=drawXfades;drawXfades=function(g,w,h){const r=_x.apply(this,arguments);try{cetOver(g)}catch(e){console.error('Fortuan clip edge tabs',e)}return r}}
+/* 15 Dec: drawn after everything that lies over the clips (the range tint is drawn after the clips), so the copied header is the final one */
+{const _u=thUnder;thUnder=function(g,w,h){try{cetOver(g)}catch(e){console.error('Fortuan clip edge tabs',e)}return _u.apply(this,arguments)}}
 /* the CHL hover hint (dotted line, pads) is replaced */
 {const _e=chlEdges;chlEdges=function(){if(cetOn())return;return _e.apply(this,arguments)}}
 /* tab pick (Ilja 14 Dec: easier to grab from outside; selected clips win; nothing selected = the nearest one, no fight between touching clips).
