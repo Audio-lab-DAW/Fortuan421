@@ -109,5 +109,12 @@ arr.addEventListener('pointermove',e=>{if(!(ad&&(ad.k==='cetr'||ad.k==='cetl')))
   const C=a.C,b=V.x+(x-X0)/V.ppb,d=b-a.b0;cetLay(C,(C.side==='r'?C.B0:C.A0)+d,e.altKey);a.moved=true;dirty=true}catch(er){console.error('Fortuan clip edge tabs',er)}},true);
 arr.addEventListener('pointerup',e=>{if(!(ad&&(ad.k==='cetr'||ad.k==='cetl')))return;const a=ad;ad=null;const C=a.C;dirty=true;if(!C)return;
   SELR=null;SELCS.clear();if(C.ms.length>1)for(const q of C.ms)SELCS.add(q.id);selC=(C.ms[0]||a.c).id;changed(false)},true);
+/* 15 Dec (Ilja, 3rd ask: "they still scan in"). Root cause, found in a frame-by-frame recording of a real pointer path: a hover only changes the
+   hovered clip, so the view engine (task UV, uvPrep 'edit' mode) repaints just that clip's box plus 5 px, and the tabs, which stick out 9 to 18 px,
+   were cut to a 5 px stub until some later full redraw drew the rest (the scan). The same box was too small to wipe a tab away on leave. Fix: the
+   boxes of the chain that shows tabs are widened by the tab's reach (CET.uvM px each side), so the frame the hover changes repaints both whole
+   tabs, and the frame it ends wipes them. Every clip of the chain is widened, so a repeat chain's far tab is repainted too. */
+CET.uvM=48;
+{const _u=uvClips;uvClips=function(){const m=_u.apply(this,arguments);try{const A=cetAct();if(A){const M=CET.uvM;for(const c of A.ms){const a=m.get(c.id);if(a){const b=a.slice();b[0]-=M;b[2]+=2*M;b[4]+='|cet';m.set(c.id,b)}}}}catch(e){console.error('Fortuan clip edge tabs',e)}return m}}
 window.CET_HOOKS={state:()=>({k:CET.k,on:cetOn(),act:(()=>{const A=cetAct();if(!A)return null;const Q=cetGeo(A.t,A.ms);return Q?{n:A.ms.length,z:Q.z,R:Q.R,L:Q.L,drag:A.drag||null}:null})()})};
 /* ===== end of task CET ===== */

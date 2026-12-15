@@ -52,3 +52,4 @@ v1.573: Ableton-style warp settings: Beats Preserve (hits or 1/16, 1/8, 1/4), Tr
 v1.574: the start splash lets the app load and draw behind it (in the app and in the browser), and the browser splash now fades out with the same 0.75 s dive as the app
 v1.575: the repeat tabs sit behind the clip as part of its shape (never over the clip's name or wave) and both appear in the same frame
 v1.576: warp view fills the screen with the clip and keeps the track height (no taller wave on hover), a moved warp marker re-renders only around itself so you hear it at once, Markers on hits replaces all markers with the hits at the set sensitivity
+v1.577: the repeat tabs appear whole on both sides in the very first frame of a hover and vanish in the first frame after it (no more scanning in from the clip edge)
