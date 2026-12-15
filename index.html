@@ -9241,7 +9241,7 @@ async function sampFile(I,fl){ensureCtx();try{const buf=await ctx.decodeAudioDat
 fxin.addEventListener('dragover',e=>{if(e.target.closest('canvas.ivz[data-k=samp]'))e.preventDefault()});
 fxin.addEventListener('drop',e=>{const cv=e.target.closest('canvas.ivz[data-k=samp]');if(!cv)return;e.preventDefault();e.stopPropagation();const fl=e.dataTransfer.files[0];if(fl)sampFile(curT().inst,fl)});
 /* ====================== v0.26 ====================== */
-const VERSION='1.548',BUILD='15 December 2026';
+const VERSION='1.549',BUILD='15 December 2026';
 /* task RLN: the beta's release name (Mexico theme, Ilja picks it; empty = nothing extra is shown). Set it here only. */
 const RELEASE_NAME='Axolotl';function rlnTag(){return RELEASE_NAME?' · '+RELEASE_NAME:''}
 {const n=document.getElementById('navVer');if(n)n.textContent='v'+VERSION+rlnTag()}
@@ -70679,7 +70679,7 @@ const BMK={VER:'B1',TEST:'T2',run:null,ab:false,last:null,el:null,
   ['behind','Window behind another window',15],['min','Window minimised',10],['idle','Back in front, Stop, idle',10]],
  KEY:'fortuanBmkRuns'};
 /* task BGR: the standard run behind the one Start button (every size, every look, the Mixer pass, a trace per size; never from saved choices) */
-BMK.STD=()=>({size:'all',passes:BMK.PASSES.map(p=>p[0]),push:true,mix:true,trace:'size',keep:false,std:true});
+BMK.STD=()=>({size:'all',passes:BMK.PASSES.map(p=>p[0]),push:true,mix:true,trace:'every',keep:false,std:true});
 const bmkSleep=ms=>new Promise(r=>setTimeout(r,ms));
 const bmkSec=st=>(st||BMK.STEPS).reduce((a,s)=>a+s[2],0);
 /* task BGR: the Mixer pass: the Mixer open from the first second, playing, traced; one step so the whole of it is in the trace */
@@ -70897,13 +70897,13 @@ async function bmkBgPads(c){const d=bmkPush(),t0=performance.now(),R=BMK.run&&BM
 function bmkNote(s){let n=document.getElementById('bmkBan');if(!n)return;const m=n.querySelector('.m');if(m)m.textContent=s}
 function bmkBanner(s){let n=document.getElementById('bmkBan');if(!s){if(n)n.remove();return}if(!n){n=document.createElement('div');n.id='bmkBan';n.innerHTML='<b></b><span class="m"></span>';document.body.appendChild(n)}n.querySelector('b').textContent=s}
 /* ---------- one pass ---------- */
-async function bmkPass(o){const R={pass:o.pass,size:o.size,steps:[],push:[],t0:0,t1:0,file:'',trace:''};BMK.run.cur=R;
+async function bmkPass(o){const R={pass:o.pass,size:o.size,steps:[],push:[],t0:0,t1:0,file:'',trace:'',wantTrace:!!o.trace};BMK.run.cur=R;
  bmkLook(o.pass);bmkBanner('Fortuan Benchmark · '+o.label+' · getting ready');await bmkSleep(4000);
  /* the same start every pass: song start, a fixed view, playing */
  try{closeSet()}catch(e){}V.x=0;V.y=0;V.ppb=Math.max(4,arrW/(32*4));V.th=Math.max(60,V.th);clampV();layoutRows();renderHeaders();if(UI.fxHide)devHide(false);selectTrack(o.T.lead.id);
  try{if(play.on)stop()}catch(e){}pos=0;await bmkSleep(300);try{ensureCtx();start()}catch(e){console.warn('task BMK start',e)}
  if(o.steps===BMK.MIXSTEPS){try{if(!$('#mixWin')||$('#mixWin').hidden)runCommand('mixer')}catch(e){}await bmkSleep(1200)}
- UI.ltpTrace=o.trace?o.oldTrace:false;LTP.recMs=(bmkSec(o.steps)+30)*1000;const btn=document.createElement('span');
+ UI.ltpTrace=!!o.trace;/* task BTR (Ilja 15 Dec): a traced pass switches tracing on itself; it used to copy the Record trace switch, which was off in all 27 Mac mini reports */LTP.recMs=(bmkSec(o.steps)+30)*1000;const btn=document.createElement('span');
  const done=new Promise(res=>{BMK.run.fin=res});ltpRecStart(btn);
  {const w0=performance.now();while(!LTP.rec&&!BMK.ab&&performance.now()-w0<10000)await bmkSleep(50)}if(BMK.ab||!LTP.rec){BMK.run.fin=null;return R}R.t0=LTP.rec.t0;BMKP.res=[];BMKP.miss=0;
  for(const[k,nm,s] of(o.steps||BMK.STEPS)){if(BMK.ab)break;const a=performance.now();bmkBanner('Fortuan Benchmark · '+o.label+' · '+nm+' ('+s+' s) · Esc stops');bmkLog(nm);
@@ -70991,7 +70991,8 @@ async function bmkRun(o){if(BMK.run)return;const sizes=o.size==='all'?['light','
  finally{removeEventListener('keydown',kd,true);bmkSimPush(false);UI.fpsCap=cap0;try{if(play.on)stop()}catch(e){}bmkRestore(keep);bmkBanner('');const out=BMK.run.out;BMK.run=null;
   if(!o.keep)bmkCloseTabs();
   try{bmkPaint()}catch(e){}const D=window.audiolabDesktop,f=out.map(r=>r.file).filter(Boolean);
-  toast((BMK.ab?'Benchmark stopped. ':'Benchmark done. ')+out.length+' report'+(out.length===1?'':'s')+(f.length?' saved in Downloads/Fortuan performance reports':'')+'. Send them (and the trace) in the chat.');
+  const tf=out.filter(r=>r.trace).length,want=out.filter(r=>r.wantTrace).length;
+  toast((BMK.ab?'Benchmark stopped. ':'Benchmark done. ')+out.length+' report'+(out.length===1?'':'s')+(f.length?' saved in Downloads/Fortuan performance reports':'')+(want?', '+tf+' of '+want+' traces':'')+(want&&tf<want?' (TRACES MISSING: the reports say why)':'')+'. Send them (and the traces) in the chat.');
   try{if(f.length&&D&&D.perf&&D.perf.show)D.perf.show(f[f.length-1])}catch(e){}}}
 /* ---------- Settings > General > Developer (always shown, last sub-page of General, its own muted amber, a little greyed out) ---------- */
 function bmkPaint(){const box=document.getElementById('bmkRes');if(!box)return;const all=bmkLoad(),K=Object.keys(all).sort((a,b)=>all[b].at-all[a].at).slice(0,8);
@@ -71002,31 +71003,35 @@ function bmkPaint(){const box=document.getElementById('bmkRes');if(!box)return;c
   return'<tr><td>'+esc(((BMK.SIZES.find(s=>s[0]===size)||[0,size])[1])+' · '+((BMK.PASSES.find(p=>p[0]===pass)||[0,pass])[1]))+'</td><td>'+esc(new Date(e.at).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))+'</td><td>'+F(nf,0)+'</td><td>'+F(av(r=>r.w1),1)+'</td><td>'+F(av(r=>r.ms),2)+'</td><td>'+(pf&&nf?((nf-pf)/pf*100>=0?'+':'')+((nf-pf)/pf*100).toFixed(0)+' % fps':'–')+'</td></tr>'}).join('')+'</table>'}
 function bmkUi(){if(UI.bmkX===false)return;const gv=document.getElementById('gvDev'),lf=document.getElementById('lfRow');if(!gv||document.getElementById('bmkDev'))return;
  const box=document.createElement('div');box.id='bmkDev';box.className='bmkDev';gv.before(box);
- const pre=(UI.bmkO&&typeof UI.bmkO==='object')?UI.bmkO:{size:'normal',passes:BMK.PASSES.map(p=>p[0]),push:true,trace:'first'};
+ const pre=(UI.bmkO&&typeof UI.bmkO==='object')?UI.bmkO:{size:'normal',passes:BMK.PASSES.map(p=>p[0]),push:true,trace:'every'};
+ if(pre.trv!==2){pre.trace='every';pre.trv=2}/* task BTR: the old saved choice 'first look only' is reset once */
  const mins=n=>Math.round(n*(bmkSec()+12)/60);
  box.innerHTML='<h4>Developer <small>for building the app: these are tests, not settings</small></h4>'+
   /* task BGR (Ilja, 14 Dec 02:22: "I just have to press start ... so I don't have the wrong settings on"): one Start button runs the standard,
      comparable run; nothing to choose. The old choices are folded away under 'Custom run' and say they are not comparable. */
-  '<div class="bmkStd"><button type="button" id="bmkStart">Start performance test</button><p class="hint">The standard run, always the same: Light, Normal and Heavy, every look ('+BMK.PASSES.length+'), plus a Mixer pass per size; the Push (the real one when connected, otherwise simulated); a trace of the first look and of the Mixer pass of Light and Normal (Heavy is not traced: its trace alone needed about 1 GB of memory). About '+Math.round((3*BMK.PASSES.length*(bmkSec()+12)+3*50)/60)+' minutes. Leave the computer alone while it runs (Esc stops). Reports and traces go to Downloads/Fortuan performance reports.</p></div>'+
+  '<div class="bmkStd"><button type="button" id="bmkStart">Start performance test</button><p class="hint">The standard run, always the same: Light, Normal and Heavy, every look ('+BMK.PASSES.length+'), plus a Mixer pass per size; the Push (the real one when connected, otherwise simulated); a full Chromium trace of EVERY look and of each Mixer pass (large files, saved next to each report; the trace switch next to Record does not matter here). About '+Math.round((3*BMK.PASSES.length*(bmkSec()+12)+3*50)/60)+' minutes. Leave the computer alone while it runs (Esc stops). Reports and traces go to Downloads/Fortuan performance reports.</p></div>'+
   '<details class="bmkCust"><summary>Custom run (not comparable with the standard run)</summary>'+
   '<div class="bmkRun"><b>Run performance test</b><p class="hint">Opens the Fortuan Benchmark project (built-in sounds, the same on every computer), plays it and does the same moves itself: Mixer, scroll and zoom, node editing, devices, Warp, a new track, the Push, the window behind another one and minimised. Once per look you tick. Leave the computer alone while it runs (Esc stops). One report per look is saved in Downloads/Fortuan performance reports and compared with the last run here.</p>'+
   '<div class="bmkRow"><span>Size</span><span class="seg" id="bmkSize">'+BMK.SIZES.map(s=>'<button type="button" data-bs="'+s[0]+'" title="'+s[2]+'">'+s[1]+'</button>').join('')+'<button type="button" data-bs="all" title="Light, then Normal, then Heavy">All</button></span></div>'+
   '<div class="bmkRow bmkPs"><span>Looks</span><span class="bmkPl">'+BMK.PASSES.map(p=>'<label class="chk" title="'+p[2]+'"><input type="checkbox" data-bp="'+p[0]+'"> '+p[1]+'</label>').join('')+'</span></div>'+
   '<div class="bmkRow"><span class="hint" title="task BGR: every run tests the Push">Push: always tested (pads, modes, Mixer mode, also behind and minimised), the real Push 1 when it is connected and on, otherwise a simulated one</span>'+
-  '<label class="chk" title="An extra 40 s pass per size with the Mixer open from the start, traced"><input type="checkbox" id="bmkMix"> Mixer pass</label><span>Trace</span><select id="bmkTr"><option value="first">first look only</option><option value="every">every look (large files)</option><option value="off">off</option></select></div>'+
+  '<label class="chk" title="An extra 40 s pass per size with the Mixer open from the start, traced"><input type="checkbox" id="bmkMix"> Mixer pass</label><span>Trace</span><select id="bmkTr"><option value="every">every look (large files)</option><option value="first">first look only</option><option value="off">off</option></select></div>'+
   '<div class="bmkRow"><button type="button" id="bmkGo">Run</button><button type="button" id="bmkOpen" title="Open the benchmark project to look and listen, without the run">Open the project</button><label class="chk"><input type="checkbox" id="bmkKeep"> keep it open after the run</label><span class="hint" id="bmkEst"></span></div></div></details>'+
-  '<div id="bmkRes"></div>';
+  '<p class="hint" id="bmkTrWarn" hidden></p><div id="bmkRes"></div>';
  if(lf){box.appendChild(lf);const h=lf.querySelector('h4');if(h)h.textContent='Load from folder'}box.appendChild(gv);{const h=gv.querySelector('h4');if(h)h.textContent='Measure'}
- const o={...pre};const save=()=>{UI.bmkO={...o};saveUI();paint()};
+ const o={...pre};const save=()=>{UI.bmkO={...o,trv:2};saveUI();paint()};
  const paint=()=>{for(const b of box.querySelectorAll('[data-bs]'))b.classList.toggle('on',b.dataset.bs===o.size);for(const c of box.querySelectorAll('[data-bp]'))c.checked=o.passes.includes(c.dataset.bp);
-box.querySelector('#bmkTr').value=o.trace||'first';box.querySelector('#bmkMix').checked=o.mix!==false;const sz=o.size==='all'?3:1,mx=o.mix!==false?sz:0,n=sz*Math.max(1,o.passes.length)+mx;box.querySelector('#bmkEst').textContent='about '+(mins(n-mx)+Math.round(mx*50/60))+' min · '+n+' report'+(n>1?'s':'')};
+box.querySelector('#bmkTr').value=o.trace||'every';box.querySelector('#bmkMix').checked=o.mix!==false;const sz=o.size==='all'?3:1,mx=o.mix!==false?sz:0,n=sz*Math.max(1,o.passes.length)+mx;box.querySelector('#bmkEst').textContent='about '+(mins(n-mx)+Math.round(mx*50/60))+' min · '+n+' report'+(n>1?'s':'')};
  box.querySelector('#bmkSize').onclick=e=>{const b=e.target.closest('[data-bs]');if(b){o.size=b.dataset.bs;save()}};
  box.querySelector('.bmkPl').onchange=e=>{const c=e.target.closest('[data-bp]');if(!c)return;o.passes=BMK.PASSES.map(p=>p[0]).filter(k=>k===c.dataset.bp?c.checked:o.passes.includes(k));save()};
 box.querySelector('#bmkTr').onchange=e=>{o.trace=e.target.value;save()};box.querySelector('#bmkMix').onchange=e=>{o.mix=e.target.checked;save()};
  box.querySelector('#bmkGo').onclick=()=>{if(BMK.run)return;if(!o.passes.length){toast('Tick at least one look.');return}
-  try{ensureCtx()}catch(e){}bmkRun({size:o.size,passes:o.passes.slice(),push:true,mix:o.mix!==false,trace:o.trace||'first',keep:box.querySelector('#bmkKeep').checked})};
+  try{ensureCtx()}catch(e){}bmkRun({size:o.size,passes:o.passes.slice(),push:true,mix:o.mix!==false,trace:o.trace||'every',keep:box.querySelector('#bmkKeep').checked})};
  box.querySelector('#bmkStart').onclick=()=>{if(BMK.run)return;try{ensureCtx()}catch(e){}bmkRun(BMK.STD())};
  box.querySelector('#bmkOpen').onclick=()=>{try{closeSet()}catch(e){}bmkOpen(o.size==='all'?'normal':o.size)};
+ {const D=window.audiolabDesktop,w=box.querySelector('#bmkTrWarn'),ok=!!(D&&D.perf&&D.perf.traceStart);
+  if(!ok){w.hidden=false;w.style.color='#e0735a';w.textContent=D&&D.perf?'No traces will be recorded: this desktop app is too old to record traces. Install the newest Fortuan app build, then run again.':'No traces will be recorded: traces only work in the desktop app, not in the browser.'}
+  else{w.hidden=false;w.textContent='Traces: '+(o.trace==='off'?'OFF for the custom run.':'a full trace is recorded by itself on '+(o.trace==='first'?'the first look only':'every look')+'; the Record trace switch is not used. The standard run traces every look.')}}
  paint();bmkPaint()}
 /* the Developer card leaves the Removed drawer: General gets a last sub-page, Developer */
 try{if(UI.bmkX!==false&&typeof SFB==='object'){SFB.R=SFB.R.filter(r=>r[0]!=='genDev');
